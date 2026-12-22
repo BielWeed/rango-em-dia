@@ -2,7 +2,6 @@
 
 > **Situação: esperando a aprovação do Gabriel.** Nenhum código foi escrito. O nome do aplicativo está em aberto (§9).
 > Palavras dele: `PEDIDO-DO-DONO.md`. Pesquisa e fontes: `docs/pesquisa-2026-12-22.md`.
-> Este documento substitui `docs/decisoes-em-andamento.md`.
 
 ## 0. Em uma página, para o Gabriel
 
@@ -12,7 +11,7 @@ sanduíche ou o pastel por números, pega endereço e pagamento e entrega o pedi
 
 - **Um aplicativo para qualquer casa.** A pessoa marca o que vende e já recebe tudo montado. Depois ajusta.
 - **Mais de um cardápio, cada um no seu horário.** Marmita de dia, pizza à noite.
-- **Bebida alcoólica é escolha da casa:** não vende, só cerveja, ou bebida em geral. Vem desligada.
+- **Bebida alcoólica é escolha da casa:** ela vende o que puser no cardápio, só cerveja, de tudo ou nada.
 - **Pago uma vez, roda no celular da casa, sem mensalidade nossa e sem nuvem.** Os concorrentes cobram por mês.
 - **Serve bem até uns 25 a 30 pedidos por hora** (estimativa). Casa maior que isso no pico não é o nosso cliente.
 
@@ -49,7 +48,6 @@ fiscal, conferência automática de Pix, contagem de estoque, taxa por quilômet
 | Espera de 2,5 a 6 s antes de cada resposta | O cliente pode mandar mais números antes de a resposta sair (§4.3) |
 | O robô só responde a quem acabou de escrever | "Saiu para entrega" é um toque da casa, com a frase pronta |
 | O WhatsApp não entrega o telefone do cliente ao aplicativo | O robô reconhece a conversa pelo nome, como nos outros três |
-| O WhatsApp proíbe promover álcool | §5.4 |
 | Custo zero, sem servidor, distribuição por APK | Tudo no celular da casa |
 
 ## 3. Caminhos considerados
@@ -208,21 +206,16 @@ Cliente: `1 2 4`
 Cliente: `1 2` → "Pizza grande, metade calabresa e metade frango com catupiry, R$ 51,00".
 Ao tirar ingrediente, a lista diz de qual metade: `1 Cebola, na calabresa`.
 
-### 5.4 Bebida alcoólica: a casa decide
+### 5.4 Bebida alcoólica: mais uma parte do cardápio
 
-- **Decisão dele:** a casa escolhe entre **não vender**, **só cerveja** e **bebida alcoólica em geral**.
-- **Recomendações para ele aprovar:**
-  - Vem em "não vender". Ao ligar, a tela explica: "O WhatsApp não permite anunciar bebida alcoólica. Se alguém
-    denunciar, o número pode ser bloqueado, e ele é o mesmo que recebe os pedidos de comida. Use um número só para o robô."
-    A casa toca em "Entendi, quero vender".
-  - Cada item é marcado como sem álcool, cerveja (inclui chope) ou outra bebida alcoólica. Nome conhecido já sugere a marca,
-    e a casa confirma. Item acima do nível ligado não aparece para o cliente.
-  - **A pergunta dos 18 anos só aparece para quem escolhe álcool**, uma vez por cliente. Na Adega ela vem antes do
-    cardápio; aqui faria quem quer marmita gastar uma mensagem à toa.
-  - Quem diz não ter 18 segue o pedido sem álcool. Isso vale só para aquela conversa.
-  - Vem da Adega: "CONFERIR DOCUMENTO" no pedido e na mensagem do entregador, e o horário opcional para parar de vender.
-    "Repetir o último" passa pelas mesmas regras.
-- A pergunta não prova a idade. Quem protege a casa é conferir o documento na entrega.
+- **Decisão dele:** fica disponível, cada casa escolhe o que vende, e nenhuma tela avisa sobre bloqueio do número.
+- **Como fica:** é um item como outro qualquer, sem chave para ligar e sem passo extra. Quem não vende não cadastra; quem só
+  vende cerveja cadastra cerveja. O item tem a marca "tem álcool", que o aplicativo já sugere pelo nome.
+- **Venda a menor, proposta para ele aprovar com o documento:** o robô pergunta se a pessoa tem 18 anos só quando ela
+  escolhe álcool, uma vez por cliente, e o pedido sai com "CONFERIR DOCUMENTO", como na Adega.
+- Quem diz não ter 18 segue o pedido sem álcool. Isso vale só para aquela conversa. "Repetir o último" passa pela mesma
+  regra. A resposta não prova a idade: quem protege a casa é conferir o documento na entrega.
+- O horário para parar de vender álcool, que a Adega tem, continua opcional em Casa.
 
 ### 5.5 Alergia e observação
 
@@ -276,7 +269,7 @@ grupos. Para uma pessoa, o cadastro da cozinha entra bloqueado para o robô, e a
 | **Pedidos** | Robô e casa ligados, o que vale agora, "Pausar", "+15", fila com alertas, resumo do dia |
 | **Cardápio** | Cardápios com horário, itens, preço, "Acabou" em um toque, lista da casa, montar item |
 | **Clientes** | Igual aos outros três: bloquear, devolver ao robô, importar contatos |
-| **Casa** | Horários, entrega e retirada, bairros, pagamento, cozinha, bebida alcoólica, mensagens |
+| **Casa** | Horários, entrega e retirada, bairros, pagamento, cozinha, mensagens |
 
 Mais Instalação (ativação, atualização, cópia de segurança) e "Testar o robô", que simula a conversa com o cardápio da
 casa. O visual segue a família: claro, minimalista, com uma cor própria. As telas ficam em `docs/design/2026-12-restaurante/`.
@@ -313,7 +306,8 @@ A fase 0 vem antes de qualquer trabalho em paralelo. A compilação usa a fila d
 
 ## 8. Riscos
 
-1. **Bloqueio do número.** Existe em todo robô deste tipo e cresce com álcool. Número separado e só responder.
+1. **Bloqueio do número.** Existe em todo robô deste tipo e cresce para quem vende álcool, que o WhatsApp não
+   permite promover. O dono conhece o risco e decidiu manter disponível, sem aviso na tela. Número separado e só responder.
 2. **Pico acima do limite.** Medir as mensagens na fase 2. Se passar de 11, enxugar antes das telas.
 3. **Cliente não entender "1 2 4".** Mostrar a conversa a três casas antes de vender.
 4. **Cozinha que não olha o celular.** Se o piloto mostrar isso, a impressora sobe de prioridade.
@@ -324,7 +318,7 @@ A fase 0 vem antes de qualquer trabalho em paralelo. A compilação usa a fila d
 ## 9. O que é do Gabriel
 
 1. **Nome.** Recomendação: **Fogão Flow**. Reserva: **Restaurante em Dia**.
-2. **As recomendações sobre álcool** em §5.4.
+2. **A pergunta dos 18 anos** em §5.4.
 3. **Preço de venda.** Fica para depois do desenho. O sócio sugere entre R$ 597 e R$ 797.
 4. **Este documento e as telas.**
 

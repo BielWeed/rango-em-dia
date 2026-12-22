@@ -35,3 +35,9 @@ Pergunta: "Posso deixar cerveja e bebida alcoólica fora do robô?"
 > Tem restaurante que só vende cerveja e o resto é bebida normal. Então, depende muito do restaurante."
 
 Decidido: a casa escolhe entre não vender, vender só cerveja ou vender bebida alcoólica em geral.
+
+## Correção do dono sobre o aviso de risco (22/12/2026, por voz, repassada pela sessão do Barber Flow)
+
+> "Não, pode deixar disponível, mas não precisa nem deixar o aviso, não, cara."
+
+Decidido: bebida alcoólica fica disponível, e nenhuma tela avisa sobre bloqueio do número.
