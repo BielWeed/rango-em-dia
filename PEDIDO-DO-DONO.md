@@ -17,3 +17,12 @@ Transcrição automática da fala dele: palavra estranha pode ser erro de reconh
 
 Leitura das sessões, ainda não confirmada por ele: cardápio e montagem configuráveis pelo dono da casa, com modelos
 prontos (marmita, pizza, hambúrguer, pastel) para começar.
+
+## Resposta do dono sobre os modelos prontos (22/12/2026, por voz, repassada pela sessão do Barber Flow)
+
+Pergunta: "Posso seguir com modelos prontos que a casa ajusta?"
+
+> "Sim, ou vende mais de um, entendeu? Ou vende um no horário, ou vende o outro no horário, de outro horário, por
+> exemplo, restaurante. Vende marmita mais de dia e alguns é pizzaria à noite."
+
+O sim vale para o rumo. Documento e telas ainda dependem da aprovação dele antes de qualquer código.
