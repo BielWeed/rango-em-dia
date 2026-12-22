@@ -4,9 +4,12 @@ const val MAX_ETAPAS: Int = 8
 const val MAX_OPCOES: Int = 20
 const val MAX_SABORES: Int = 40
 
+/** Itens ligados numa categoria de "vários de uma vez": a lista vai inteira numa mensagem só, sem páginas. */
+const val MAX_VARIOS: Int = MAX_LINHAS
+
 enum class Defeito {
     SEM_PRINCIPAL, REFERENCIA_QUEBRADA, NOME_INVALIDO, PRECO_INVALIDO, PRECO_EM_DOIS_LUGARES, SEM_ETAPA_DO_PRECO, DOIS_TAMANHOS,
-    DUAS_ETAPAS_DE_SABORES, LIMITE_INVALIDO, ETAPAS_DEMAIS, OPCOES_DEMAIS, VARIOS_COM_ETAPAS,
+    DUAS_ETAPAS_DE_SABORES, LIMITE_INVALIDO, ETAPAS_DEMAIS, OPCOES_DEMAIS, VARIOS_COM_ETAPAS, VARIOS_DEMAIS,
     NOME_REPETIDO,
 }
 
@@ -45,6 +48,9 @@ fun conferir(c: CardapioDaCasa): List<Problema> {
     c.categorias.forEach {
         nome(it.nome)
         if (it.cardapioId !in cardapios) acha(Defeito.REFERENCIA_QUEBRADA, it.nome)
+    }
+    c.categorias.filter { it.variosDeUmaVez }.forEach { categoria ->
+        if (c.itens.filter { it.categoriaId == categoria.id }.count { it.ativo } > MAX_VARIOS) acha(Defeito.VARIOS_DEMAIS, categoria.nome)
     }
     c.lista.forEach { opcao ->
         nome(opcao.nome)

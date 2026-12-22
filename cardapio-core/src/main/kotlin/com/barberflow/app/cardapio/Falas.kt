@@ -1,0 +1,186 @@
+package com.barberflow.app.cardapio
+
+import java.time.Instant
+import java.time.ZoneId
+
+data class OpcaoDaFala(val texto: String, val grupo: String? = null)
+
+/** Uma mensagem do robô, na ordem em que aparece. O `0 Menu principal` fecha todas. */
+data class Fala(
+    val avisos: List<String> = emptyList(),
+    val titulo: String? = null,
+    val corpo: List<String> = emptyList(),
+    val opcoes: List<OpcaoDaFala> = emptyList(),
+    val extra: List<String> = emptyList(),
+)
+
+/** O texto que vai para o WhatsApp, igual às telas aprovadas (`docs/design/2026-12-restaurante`). */
+fun texto(fala: Fala): String = buildList<String> {
+    if (fala.avisos.isNotEmpty()) { addAll(fala.avisos); add("") }
+    fala.titulo?.let { add("*$it*") }
+    addAll(fala.corpo)
+    var grupo: String? = null
+    fala.opcoes.forEachIndexed { i, opcao ->
+        if (opcao.grupo != grupo) opcao.grupo?.let { add("_${limpo(it)}_") }
+        grupo = opcao.grupo
+        add("${i + 1} ${opcao.texto}")
+    }
+    if (fala.extra.isNotEmpty()) { add(""); addAll(fala.extra) }
+    add("0 Menu principal")
+}.joinToString("\n")
+
+/** Frases que vêm no topo da mensagem. Nenhuma culpa o cliente. */
+internal object Avisos {
+    const val CHEIO = "Seu pedido chegou ao limite por aqui. Para pedir mais, fale com a casa."
+    const val NADA_NOVO = "Agora não dá para incluir mais nada, mas seu pedido está guardado."
+
+    fun acabou(nomes: List<String>): String = if (nomes.isEmpty()) "" else "Acabou agora: ${emListaCurta(nomes.map(::limpo))}."
+    fun encerrou(cardapio: String): String = "${limpo(cardapio)}: pedidos encerrados por agora."
+    fun menor(nome: String): String = "${limpo(nome)} não pode entrar no pedido: é só para maiores de 18."
+    fun tirei(nome: String): String = "Tirei do pedido: ${limpo(nome)}."
+
+    fun contem(itens: List<Item>): String? {
+        val nomes = itens.flatMap { it.contem }.distinct().sorted().map { NOMES_CONTEM.getValue(it) }
+        return if (nomes.isEmpty()) null else "Contém ${emLista(nomes)}. Tem alergia? Fale com a casa antes de pedir."
+    }
+
+    private val NOMES_CONTEM = mapOf(
+        Contem.GLUTEN to "glúten", Contem.LEITE to "leite", Contem.OVO to "ovo", Contem.AMENDOIM to "amendoim", Contem.CASTANHAS to "castanhas",
+        Contem.SOJA to "soja", Contem.PEIXE to "peixe", Contem.CRUSTACEOS to "crustáceos",
+    )
+
+    fun motivo(motivo: MotivoRuim, limite: Limite, detalhe: String): String = when (motivo) {
+        MotivoRuim.NAO_ENTENDI -> "Não entendi. Responda só com o número."
+        MotivoRuim.FORA_DA_LISTA -> if (limite.max > 1) "Não achei esse número na lista. Separe os números com espaço." else "Não achei esse número na lista."
+        MotivoRuim.PASSOU -> if (limite.max == 1) "Aqui é um número só." else "Aqui dá para escolher até ${limite.max}."
+        MotivoRuim.FALTOU -> "Aqui é preciso escolher pelo menos ${limite.min}."
+        MotivoRuim.NENHUM_COM_OUTROS -> "O último número da lista vai sozinho."
+        MotivoRuim.ZERO_COM_OUTROS -> "O 0 é do menu principal e vai sozinho."
+        MotivoRuim.QUANTIDADES_DIFERENTES -> "Mande uma quantidade para cada item, na mesma ordem."
+        MotivoRuim.QUANTIDADE_INVALIDA -> "A quantidade vai de 1 a $QUANTIDADE_MAXIMA."
+        MotivoRuim.NAO_MISTURA -> "${limpo(detalhe)} só vai sozinho."
+    }
+
+    fun mudanca(m: Mudanca): String = when (m) {
+        is Mudanca.Preco -> "${limpo(m.nome)} mudou de ${reais(m.antesCents)} para ${reais(m.agoraCents)}."
+        is Mudanca.Saiu -> "${limpo(m.nome)} saiu do pedido: não está mais à venda agora."
+        is Mudanca.SoMaior -> menor(m.nome)
+        is Mudanca.Refeita -> "${limpo(m.nome)}: a casa mudou as opções deste item."
+        is Mudanca.Acabou -> "${limpo(m.nome)}: acabou ${emLista(m.opcoes.map(::limpo))}."
+        is Mudanca.NaoDaParaTirar -> "${limpo(m.nome)}: não dá mais para tirar ${limpo(m.ingrediente)}."
+    }
+}
+
+fun texto(mudanca: Mudanca): String = Avisos.mudanca(mudanca)
+
+// ---- A linha do pedido
+
+/** "3x Esfirra de carne, R$ 21,00"; com uma unidade, sem o "1x". */
+fun tituloDaLinha(l: LinhaDoCarrinho): String = (if (l.quantidade > 1) "${l.quantidade}x " else "") + "${limpo(l.retrato.nome)}, ${reais(l.totalCents)}"
+
+/** "Metade calabresa SEM cebola, metade frango." · "Com ovo e queijo a mais. SEM tomate." · `null` = nada a dizer. */
+fun detalheDaLinha(l: LinhaDoCarrinho): String? {
+    val sem = l.sem.groupBy { it.chave.substringBefore('/') }
+    fun semDe(dono: String) = sem[dono].orEmpty().map { "SEM ${minuscula(limpo(it.nome))}" }
+    fun opcao(o: OpcaoEscolhida) = (listOf(minuscula(limpo(o.nome))) + semDe(o.id)).joinToString(" ")
+    val frases = l.retrato.detalhes.filter { it.jeito != Jeito.TAMANHO }.map { d ->
+        val nomes = d.opcoes.map(::opcao)
+        when (d.jeito) {
+            Jeito.METADES -> if (nomes.size == 2) nomes.joinToString(", ") { "metade $it" } else emLista(nomes)
+            Jeito.A_MAIS -> "com ${emLista(nomes)} a mais"
+            Jeito.COM_NOME -> "${limpo(d.etapa)}: ${emLista(nomes)}"
+            else -> nomes.joinToString(", ")
+        }
+    } + listOf(semDe("item").joinToString(", ")).filter { it.isNotEmpty() }
+    return if (frases.isEmpty()) null else frases.joinToString(" ") { "${maiuscula(it)}." }
+}
+
+/** Para as telas que mostram muitas linhas: a mensagem inteira precisa caber no WhatsApp. */
+internal fun detalheCurto(l: LinhaDoCarrinho): String? = detalheDaLinha(l)?.let { if (it.length <= 160) it else it.take(159).trimEnd() + "…" }
+
+// ---- Perguntas
+
+/** "Marmita M: escolha até 3 acompanhamentos" · "X-Bacon: quer adicionais? Até 3" · "Pizza grande: escolha 1 ou 2 sabores". */
+internal fun pergunta(item: String, etapa: EtapaAVenda, limite: Limite): String {
+    val nome = limpo(etapa.etapa.nome)
+    return when {
+        etapa.etapa.tipo == TipoEtapa.TAMANHO -> "$item: qual ${minuscula(nome)}?"
+        limite.min == 0 && etapa.paga -> "$item: quer ${noNumero(nome, limite.max)}?" + (if (limite.max > 1) " Até ${limite.max}" else "")
+        limite.min == 0 && limite.max == 1 -> "$item: escolha 1 ${noNumero(nome, 1)}, se quiser"
+        else -> "$item: escolha ${quantos(nome, limite, exato = true)}"
+    }
+}
+
+/** "1 mistura" · "até 2 misturas". Com [exato], diz também o mínimo: "1 ou 2 sabores", "de 2 a 4 doces". */
+internal fun quantos(nome: String, limite: Limite, exato: Boolean = false): String {
+    val quanto = when {
+        limite.min == limite.max || limite.max == 1 -> "${limite.max}"
+        limite.min == 0 || !exato -> "até ${limite.max}"
+        limite.max == limite.min + 1 -> "${limite.min} ou ${limite.max}"
+        else -> "de ${limite.min} a ${limite.max}"
+    }
+    return "$quanto ${noNumero(nome, limite.max)}"
+}
+
+internal fun semEscolha(etapa: String, max: Int): String = if (max == 1) "Sem ${noNumero(limpo(etapa), 1)}" else "Nenhum"
+
+/** A frase com um exemplo que o robô aceitaria: só números de [validos] (os que podem ir juntos), dentro do limite. */
+internal fun exemplo(frase: String, validos: List<Int>, max: Int, min: Int = 1): List<String> {
+    if (validos.size < 2 || max < 2) return emptyList()
+    val numeros = when {
+        min > 2 -> validos.take(min)
+        max >= 3 && validos.size >= 4 -> listOf(validos[0], validos[1], validos[3])
+        validos.size >= 3 -> listOf(validos[0], validos[2])
+        else -> validos
+    }
+    return listOf("$frase Exemplo: ${numeros.joinToString(" ")}")
+}
+
+// ---- Português
+
+/** A casa escreve "mistura" ou "sabores"; a pergunta concorda com o número. Mexe só na primeira palavra: "pontos da carne". */
+internal fun noNumero(nome: String, quantos: Int): String {
+    val primeira = minuscula(nome.substringBefore(' '))
+    val resto = nome.drop(nome.substringBefore(' ').length)
+    return (if (quantos == 1) singular(primeira) else plural(primeira)) + resto
+}
+
+private fun troca(palavra: String, regras: List<Pair<String, String>>): String =
+    regras.firstOrNull { palavra.endsWith(it.first) }?.let { palavra.dropLast(it.first.length) + it.second } ?: palavra
+
+private fun singular(p: String) = troca(p, listOf("ões" to "ão", "ães" to "ão", "ais" to "al", "ores" to "or", "ens" to "em", "s" to ""))
+
+private fun plural(p: String) = troca(
+    p, listOf("s" to "s", "ão" to "ões", "al" to "ais", "m" to "ns", "r" to "res", "z" to "zes", "a" to "as", "e" to "es", "i" to "is", "o" to "os", "u" to "us"),
+)
+
+internal fun emLista(nomes: List<String>): String = if (nomes.size < 2) nomes.joinToString() else nomes.dropLast(1).joinToString(", ") + " e " + nomes.last()
+
+/** Com muitos nomes, diz os primeiros e quantos faltam. */
+internal fun emListaCurta(nomes: List<String>): String = if (nomes.size <= 6) emLista(nomes) else nomes.take(5).joinToString(", ") + " e mais ${nomes.size - 5}"
+
+/** "na calabresa", "no frango com requeijão", "nos ovos". */
+internal fun em(nome: String): String {
+    val primeira = nome.substringBefore(' ').lowercase()
+    val artigo = when { primeira.endsWith("as") -> "nas"; primeira.endsWith("os") -> "nos"; primeira.endsWith("a") -> "na"; else -> "no" }
+    return "$artigo ${minuscula(nome)}"
+}
+
+/** Nome no meio da frase: "Grande" vira "grande", mas "M", "X-Bacon" e "500 ml" ficam como estão. */
+internal fun minuscula(nome: String): String = if (nome.length > 1 && nome[1].isLowerCase()) nome.replaceFirstChar { it.lowercase() } else nome
+
+internal fun maiuscula(nome: String): String = nome.replaceFirstChar { it.uppercase() }
+
+internal fun comTamanho(item: String, tamanho: String?): String = if (tamanho == null) item else "$item ${minuscula(tamanho)}"
+
+/** Nome digitado pela casa, sem os sinais que o WhatsApp usa para negrito e itálico. */
+internal fun limpo(nome: String): String = nome.filterNot { it in "*_~`" }.trim()
+
+/** 5100 → "R$ 51,00"; 123456 → "R$ 1.234,56". */
+fun reais(cents: Long): String {
+    val inteiros = (cents / 100).toString().reversed().chunked(3).joinToString(".").reversed()
+    return "R$ $inteiros,${(cents % 100).toString().padStart(2, '0')}"
+}
+
+/** "18h" ou "18h30". */
+internal fun hora(quando: Instant, fuso: ZoneId): String = quando.atZone(fuso).let { if (it.minute == 0) "${it.hour}h" else "${it.hour}h${it.minute.toString().padStart(2, '0')}" }
