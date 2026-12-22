@@ -1,0 +1,68 @@
+# Gradle / Kotlin
+.gradle/
+**/build/
+build/
+out/
+*.class
+*.hprof
+.kotlin/
+
+# Android / IDE
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.apks
+*.jks
+*.keystore
+*.pk8
+*.kid
+keystore.properties
+**/keystore.properties
+registro.csv
+BarberFlow-Licencas/
+AdegaFlow-Licencas/
+*.der
+*.pem
+*.p12
+.idea/
+*.iml
+.vscode/
+
+# Environment and credentials
+.env
+.env.*
+!.env.example
+google-services.json
+**/google-services.json
+secrets.properties
+**/secrets.properties
+
+# Operating systems / editors
+.DS_Store
+Thumbs.db
+Desktop.ini
+*~
+*.swp
+*.swo
+
+# Test and generated reports
+coverage/
+reports/
+test-results/
+*.log
+
+
+# Python test caches
+__pycache__/
+*.py[cod]
+
+node_modules/
+
+.serena/
+.galeria-suporte/
+
+# adb-copiloto: screenshots e dumps do celular (podem conter conteudo pessoal)
+.adb/

@@ -1,0 +1,695 @@
+package com.barberflow.app
+
+import android.content.ContentResolver
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.barberflow.app.adega.ui.AdegaScreen
+import com.barberflow.app.adega.ui.CardapioScreen
+import com.barberflow.app.adega.ui.PedidosScreen
+import com.barberflow.app.data.*
+import com.barberflow.app.instalacao.BateriaScreen
+import com.barberflow.app.instalacao.EtapaInstalacao
+import com.barberflow.app.instalacao.GuiaPrimaryStepButton
+import com.barberflow.app.instalacao.RoboGuiaScreen
+import com.barberflow.app.instalacao.rememberEtapasPendentes
+import com.barberflow.app.screens.ClientesScreen
+import com.barberflow.app.screens.AppData
+import com.barberflow.app.screens.CopiaActions
+import com.barberflow.app.screens.InstalacaoItemScreen
+import com.barberflow.app.screens.InstalacaoScreen
+import com.barberflow.app.screens.ScreenHost
+import com.barberflow.app.ui.FeedbackBanner
+import com.barberflow.app.ui.FeedbackKind
+import com.barberflow.app.ui.FeedbackNotice
+import com.barberflow.app.ui.LocalFeedbackBottomReserve
+import com.barberflow.app.ui.feedbackAutoDismissMs
+import com.barberflow.app.ui.operationalExecute
+import com.barberflow.app.ui.parseFeedbackKind
+import com.barberflow.app.ui.shell.AppNavigationState
+import com.barberflow.app.ui.shell.AppShell
+import com.barberflow.app.ui.shell.Destination
+import com.barberflow.app.ui.shell.InstallItem
+import com.barberflow.app.ui.shell.MainTab
+import com.barberflow.app.ui.shell.ScreenColumn
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.time.*
+import java.util.concurrent.atomic.AtomicBoolean
+
+internal const val EXPORT_LIMIT_WARNING_MESSAGE =
+    "Todos os dados foram exportados. Este arquivo excede 25 MB ou 60 mil registros e não pode ser restaurado nesta versão. Guarde-o para consulta ou migração assistida."
+internal const val EXPORT_ERROR_MESSAGE =
+    "Exportação não concluída. Seus dados locais permanecem disponíveis."
+internal const val EXPORT_OUT_OF_MEMORY_MESSAGE =
+    "Faltou memória no celular para fazer a cópia. Feche outros apps e tente novamente. Seus dados locais permanecem disponíveis."
+internal const val RESTORE_COMPLETE_MESSAGE =
+    "Dados restaurados. Automação pausada; respostas antigas não serão reenviadas."
+internal const val RESTORE_PREFERENCES_CLEANUP_NOTICE =
+    "Dados restaurados. A automação permanece pausada, mas não foi possível limpar suas preferências. Confira o consentimento em Instalação › Ligar o robô antes de reativar."
+internal const val ERASE_COMPLETE_MESSAGE =
+    "Dados excluídos. Automação pausada e consentimento removido."
+internal const val ERASE_PREFERENCES_CLEANUP_NOTICE =
+    "Dados excluídos. A automação permanece pausada, mas não foi possível limpar suas preferências. Confira o consentimento em Instalação › Ligar o robô antes de reativar."
+internal const val CONVERSATIONS_RETRY_MIN_MS = 600L
+
+internal fun exportBackupFailureMessage(error: Throwable): String = when (error) {
+    is OutOfMemoryError -> EXPORT_OUT_OF_MEMORY_MESSAGE
+    else -> EXPORT_ERROR_MESSAGE
+}
+
+/**
+ * Envolve a criação e a coleta de um [Flow] do banco com [Flow.catch], preservando sempre
+ * [CancellationException] e erros fatais fora de [Exception].
+ */
+internal fun <T> safeDatabaseFlow(
+    create: () -> Flow<T>,
+    onFailure: () -> Unit = {},
+): Flow<T> = flow {
+    emitAll(create())
+}.catch { error ->
+    if (error is CancellationException) throw error
+    if (error !is Exception) throw error
+    onFailure()
+}
+
+internal class OperationalDataFlows(
+    val clients: () -> Flow<List<ClientEntity>>,
+    val messagingBindings: () -> Flow<List<MessagingBindingEntity>>,
+    val settings: () -> Flow<BotSettingsEntity?>,
+    /** Sessões das conversas do robô (para o cartão "Esperando atendimento" da tela Clientes). */
+    val conversations: () -> Flow<List<ConversationSessionEntity>> = { flowOf(emptyList()) },
+) {
+    companion object {
+        fun from(db: AppDatabase): OperationalDataFlows = OperationalDataFlows(
+            clients = { db.dao().clients() },
+            messagingBindings = { db.dao().messagingBindings() },
+            settings = { db.dao().settings() },
+            conversations = { db.dao().conversations() },
+        )
+    }
+}
+
+/**
+ * Dono do banco e das ações que gravam (exportar, restaurar, apagar, `execute`, aviso de resultado).
+ * Onde o usuário está vem de [AppNavigationState] (sobrevive à rotação); cada tela recebe o banco, os dados já
+ * lidos ([AppData]) e as ações do host ([ScreenHost]). O host não rola: cada tela rola por conta própria.
+ * Mensagens do WhatsApp exigem consentimento explícito e ativação do aparelho.
+ */
+@Composable
+fun OperationalApp(
+    db: AppDatabase,
+    initialState: AppNavigationState? = null,
+    openUpdatesRequest: Int = 0,
+    openActivationRequest: Int = 0,
+    openTabRequest: Int = 0,
+    openTab: MainTab? = null,
+    openRoboGuiaRequest: Int = 0,
+    openBateriaRequest: Int = 0,
+) {
+    val defaultFlows = remember(db) { OperationalDataFlows.from(db) }
+    OperationalApp(
+        db = db,
+        initialState = initialState,
+        dataFlows = defaultFlows,
+        openUpdatesRequest = openUpdatesRequest,
+        openActivationRequest = openActivationRequest,
+        openTabRequest = openTabRequest,
+        openTab = openTab,
+        openRoboGuiaRequest = openRoboGuiaRequest,
+        openBateriaRequest = openBateriaRequest,
+    )
+}
+
+@Composable
+internal fun OperationalApp(
+    db: AppDatabase,
+    initialState: AppNavigationState? = null,
+    dataFlows: OperationalDataFlows,
+    openUpdatesRequest: Int = 0,
+    openActivationRequest: Int = 0,
+    openTabRequest: Int = 0,
+    openTab: MainTab? = null,
+    openRoboGuiaRequest: Int = 0,
+    openBateriaRequest: Int = 0,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // Falha ao abrir/ler o banco não pode fechar o app: mostra a tela de recuperação e tenta de novo sob pedido.
+    var dbReadFailed by remember(db, dataFlows) { mutableStateOf(false) }
+    var dbRetry by remember(db, dataFlows) { mutableIntStateOf(0) }
+    val onDbFailure: () -> Unit = { dbReadFailed = true }
+    val clientsOrNull: List<ClientEntity>? by remember(dataFlows, dbRetry) { safeDatabaseFlow(dataFlows.clients, onDbFailure) }.collectAsState(initial = null)
+    val messagingBindingsOrNull: List<MessagingBindingEntity>? by remember(dataFlows, dbRetry) { safeDatabaseFlow(dataFlows.messagingBindings, onDbFailure) }.collectAsState(initial = null)
+    // Leitura OPCIONAL (só alimenta o cartão "Esperando atendimento"): se a tabela das conversas falhar, o cartão some e o
+    // app segue, em vez de virar a tela cheia de "Não deu para abrir seus dados". Só esta leitura falha em silêncio de propósito,
+    // mas Clientes avisa: o estado de cada conversa vem dela, e a lista sem ele não seria confiável.
+    // Não zera no retry: o collectAsState guarda a última lista até o novo fluxo emitir, então limpar antes piscaria estado velho.
+    var conversationsFailed by remember(db, dataFlows) { mutableStateOf(false) }
+    // "Tentando…": número da tentativa pedida no botão, a última que respondeu (bem ou mal) e a última que já ficou o tempo
+    // mínimo na tela. Sem o mínimo, uma falha imediata voltaria no mesmo quadro e o botão pareceria morto.
+    var retrySeq by remember(db, dataFlows) { mutableIntStateOf(0) }
+    var retryAnswered by remember(db, dataFlows) { mutableIntStateOf(0) }
+    var retryShown by remember(db, dataFlows) { mutableIntStateOf(0) }
+    fun isRetryingConversations(): Boolean = minOf(retryAnswered, retryShown) < retrySeq
+    LaunchedEffect(db, dataFlows, retrySeq) {
+        val seq = retrySeq
+        delay(CONVERSATIONS_RETRY_MIN_MS)
+        retryShown = seq
+    }
+    val conversationsOrNull: List<ConversationSessionEntity>? by remember(dataFlows, dbRetry) {
+        val seq = retrySeq
+        safeDatabaseFlow(
+            create = { dataFlows.conversations().onEach { conversationsFailed = false; retryAnswered = seq } },
+            onFailure = { conversationsFailed = true; retryAnswered = seq },
+        )
+    }.collectAsState(initial = null)
+    val botSettings: BotSettingsEntity? by remember(dataFlows, dbRetry) { safeDatabaseFlow(dataFlows.settings, onDbFailure) }.collectAsState(initial = null)
+    var nav by rememberSaveable(stateSaver = AppNavigationState.Saver) {
+        mutableStateOf(initialState ?: AppNavigationState.Initial)
+    }
+    if (dbReadFailed) {
+        DatabaseReadErrorScreen(onRetry = { dbReadFailed = false; dbRetry += 1 })
+        return
+    }
+    val clients = clientsOrNull.orEmpty()
+    val messagingBindings = messagingBindingsOrNull.orEmpty()
+    val zone = remember(botSettings?.timezone) { runCatching { ZoneId.of(botSettings?.timezone ?: "America/Sao_Paulo") }.getOrDefault(ZoneId.of("America/Sao_Paulo")) }
+    var feedback by rememberSaveable { mutableStateOf("") }
+    var feedbackKindName by rememberSaveable { mutableStateOf(FeedbackKind.SUCCESS.name) }
+    var feedbackSeq by rememberSaveable { mutableIntStateOf(0) }
+    val feedbackKind = parseFeedbackKind(feedbackKindName)
+    val showFeedback: (String, FeedbackKind) -> Unit = { message, kind ->
+        feedback = message
+        feedbackKindName = if (message.isNotEmpty()) kind.name else FeedbackKind.SUCCESS.name
+        if (message.isNotEmpty()) feedbackSeq += 1
+    }
+    val clearFeedback = {
+        feedback = ""
+        feedbackKindName = FeedbackKind.SUCCESS.name
+    }
+    LaunchedEffect(feedback, feedbackKind, feedbackSeq) {
+        if (feedback.isNotEmpty()) {
+            val dismissMs = feedbackAutoDismissMs(feedbackKind)
+            if (dismissMs != null) {
+                delay(dismissMs)
+                clearFeedback()
+            }
+        }
+    }
+    var busy by remember { mutableStateOf(false) }
+    // Em texto (e não Uri) para sobreviver à rotação enquanto o diálogo de restaurar está aberto.
+    var restoreUriText by rememberSaveable { mutableStateOf<String?>(null) }
+    val executeInFlight = remember { AtomicBoolean(false) }
+    val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> restoreUriText = uri?.toString() }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            val appContext = context.applicationContext ?: context
+            if (!executeInFlight.compareAndSet(false, true)) {
+                showFeedback(EXPORT_ERROR_MESSAGE, FeedbackKind.ERROR)
+            } else {
+                busy = true
+                val job = try {
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        try {
+                            val supportsRestore = exportBackupToUri(appContext, db, uri)
+                            showFeedback(
+                                if (supportsRestore) "Dados exportados no arquivo escolhido."
+                                else EXPORT_LIMIT_WARNING_MESSAGE,
+                                if (supportsRestore) FeedbackKind.SUCCESS else FeedbackKind.WARNING,
+                            )
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (oom: OutOfMemoryError) {
+                            showFeedback(exportBackupFailureMessage(oom), FeedbackKind.ERROR)
+                        } catch (error: Exception) {
+                            showFeedback(exportBackupFailureMessage(error), FeedbackKind.ERROR)
+                        } finally {
+                            if (executeInFlight.compareAndSet(true, false)) {
+                                busy = false
+                            }
+                        }
+                    }
+                } catch (failure: Throwable) {
+                    if (executeInFlight.compareAndSet(true, false)) {
+                        busy = false
+                    }
+                    throw failure
+                }
+                job.invokeOnCompletion {
+                    if (executeInFlight.compareAndSet(true, false)) {
+                        busy = false
+                    }
+                }
+            }
+        }
+    }
+    val execute = operationalExecute(
+        scope = scope,
+        onBusyChange = { busy = it },
+        onFeedback = showFeedback,
+        inFlight = executeInFlight,
+    )
+    // Trocar de lugar limpa o aviso da tela anterior (como a troca de aba sempre fez).
+    val go: (AppNavigationState) -> Unit = { next ->
+        nav = next
+        clearFeedback()
+    }
+    // Toque na notificação "versão nova" (MainActivity): abre a tela de atualizar uma vez por toque.
+    var handledOpenUpdatesRequest by remember { mutableIntStateOf(0) }
+    LaunchedEffect(openUpdatesRequest) {
+        if (openUpdatesRequest > handledOpenUpdatesRequest) {
+            handledOpenUpdatesRequest = openUpdatesRequest
+            go(nav.navigate(Destination.InstalacaoItem(InstallItem.ATUALIZACOES)))
+        }
+    }
+    var handledOpenActivationRequest by remember { mutableIntStateOf(0) }
+    LaunchedEffect(openActivationRequest) {
+        if (openActivationRequest > handledOpenActivationRequest) {
+            handledOpenActivationRequest = openActivationRequest
+            go(nav.navigate(Destination.InstalacaoItem(InstallItem.ATIVACAO)))
+        }
+    }
+    var handledOpenRoboGuiaRequest by remember { mutableIntStateOf(0) }
+    LaunchedEffect(openRoboGuiaRequest) {
+        if (openRoboGuiaRequest > handledOpenRoboGuiaRequest) {
+            handledOpenRoboGuiaRequest = openRoboGuiaRequest
+            go(nav.navigate(Destination.RoboGuia))
+        }
+    }
+    var handledOpenBateriaRequest by remember { mutableIntStateOf(0) }
+    LaunchedEffect(openBateriaRequest) {
+        if (openBateriaRequest > handledOpenBateriaRequest) {
+            handledOpenBateriaRequest = openBateriaRequest
+            go(nav.navigate(Destination.Bateria))
+        }
+    }
+    // Toque na notificação de cliente ou de pedido (MainActivity): abre a aba pedida, uma vez por toque.
+    var handledOpenTabRequest by remember { mutableIntStateOf(0) }
+    LaunchedEffect(openTabRequest) {
+        if (openTabRequest > handledOpenTabRequest) {
+            handledOpenTabRequest = openTabRequest
+            val tab = openTab
+            if (tab != null) go(nav.navigate(Destination.Tab(tab)))
+        }
+    }
+    val navigate: (Destination) -> Unit = { go(nav.navigate(it)) }
+    val openEtapaInstalacao: (EtapaInstalacao) -> Unit = { etapa ->
+        navigate(
+            when (etapa) {
+                EtapaInstalacao.ATIVACAO -> Destination.InstalacaoItem(InstallItem.ATIVACAO)
+                EtapaInstalacao.ROBO -> Destination.RoboGuia
+                EtapaInstalacao.BATERIA -> Destination.Bateria
+            },
+        )
+    }
+    val data = AppData(
+        clients = clients,
+        messagingBindings = messagingBindings,
+        botSettings = botSettings,
+        zone = zone,
+        clientsLoaded = clientsOrNull != null,
+        messagingBindingsLoaded = messagingBindingsOrNull != null,
+        conversations = conversationsOrNull.orEmpty(),
+        conversationsLoaded = conversationsOrNull != null,
+        conversationsFailed = conversationsFailed,
+        conversationsRetrying = isRetryingConversations(),
+    )
+    val host = ScreenHost(
+        busy = busy, execute = execute, navigate = navigate,
+        openClientesComVoce = { go(nav.openClientesComVoce()) },
+    )
+    val copia = CopiaActions(
+        restoreUri = restoreUriText?.let { android.net.Uri.parse(it) },
+        onExport = { export.launch("adega-flow-dados.json") },
+        onPickBackup = { pickBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+        onRestoreDismiss = { restoreUriText = null },
+        onRestoreConfirm = { uri ->
+            restoreUriText = null
+            execute {
+                val appContext = context.applicationContext ?: context
+                val messaging = com.barberflow.app.messaging.MessagingSettings(appContext)
+                val transfer = LocalDataTransfer(db, context = appContext)
+                // Read and validate once in streaming: an invalid or newer-version file pauses nothing and changes nothing.
+                when (restoreBackupFromUri(
+                    context = appContext,
+                    db = db,
+                    uri = uri,
+                    validateStream = { transfer.validateBackupStream(it) },
+                    maintenancePause = MaintenancePause(messaging),
+                    restoreValidated = { transfer.restoreValidated(it) },
+                    clearPreferences = {
+                        // O robô vai ficar desligado: o aviso de parada, o modo "robô ligado" e o vigia saem junto.
+                        com.barberflow.app.messaging.clearLocalDataAndStopRobotExtras(appContext) { messaging.clearLocalData() }
+                    },
+                )) {
+                    RestoreCompletion.COMPLETE -> RESTORE_COMPLETE_MESSAGE
+                    RestoreCompletion.PREFERENCES_CLEANUP_PENDING -> throw FeedbackNotice(RESTORE_PREFERENCES_CLEANUP_NOTICE)
+                }
+            }
+        },
+        onEraseConfirmed = {
+            execute {
+                val messaging = com.barberflow.app.messaging.MessagingSettings(context)
+                val maintenancePause = MaintenancePause(messaging)
+                when (eraseAllLocalData(
+                    pauseBeforeWrite = maintenancePause::pause,
+                    undoPauseOnFailure = maintenancePause::undo,
+                    erase = { LocalDataTransfer(db).erase(context) },
+                    clearPreferences = {
+                        com.barberflow.app.messaging.clearLocalDataAndStopRobotExtras(context) { messaging.clearLocalData() }
+                    },
+                )) {
+                    RestoreCompletion.COMPLETE -> ERASE_COMPLETE_MESSAGE
+                    RestoreCompletion.PREFERENCES_CLEANUP_PENDING -> throw FeedbackNotice(ERASE_PREFERENCES_CLEANUP_NOTICE)
+                }
+            }
+        },
+    )
+    val destination = nav.destination
+    // Cada aba guarda o próprio estado (filtro, rolagem, folhas) quando o usuário sai para outra tela e volta.
+    val tabStates = rememberSaveableStateHolder()
+    // Exportar, restaurar ou apagar em andamento: o voltar (Android e seta) não tira o usuário da Cópia de segurança no meio.
+    val backBlocked = busy && destination == Destination.InstalacaoItem(InstallItem.COPIA)
+    // A tela aberta pode ocupar o pé (a faixa Desfazer de Clientes): o aviso geral sobe esse tanto em vez de cobri-la.
+    val feedbackBottomReserve = remember { mutableStateOf(0.dp) }
+    AppShell(state = nav, onStateChange = go, backBlocked = backBlocked) {
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (destination) {
+                is Destination.Tab -> tabStates.SaveableStateProvider("tab-${destination.tab.name}") { when (destination.tab) {
+                    MainTab.CLIENTES -> CompositionLocalProvider(LocalFeedbackBottomReserve provides feedbackBottomReserve) {
+                        ClientesScreen(
+                            db, data, host,
+                            abrirComVoce = nav.clientesComVoce,
+                            // Direto em `nav` (não por `go`): atender o pedido não é navegar e não pode apagar o aviso na tela.
+                            onComVoceAtendido = { nav = nav.consumeClientesComVoce() },
+                            // 02d: relê tudo; a falha das conversas só sai depois da primeira leitura boa da nova tentativa.
+                            onTentarDeNovo = {
+                                if (!isRetryingConversations()) {
+                                    retrySeq += 1
+                                    dbRetry += 1
+                                }
+                            },
+                        )
+                    }
+                    MainTab.PEDIDOS -> PedidosScreen(db, data, host)
+                    MainTab.CARDAPIO -> CardapioScreen(db, host)
+                    MainTab.ADEGA -> AdegaScreen(db, data, host)
+                } }
+                Destination.Bateria -> {
+                    val etapasPendentes = rememberEtapasPendentes()
+                    BateriaScreen(
+                        onBack = { nav.onBack()?.let(go) },
+                        etapasPendentes = etapasPendentes,
+                        onProximo = openEtapaInstalacao,
+                    )
+                }
+                Destination.RoboGuia -> {
+                    val etapasPendentes = rememberEtapasPendentes()
+                    RoboGuiaScreen(
+                        onBack = { nav.onBack()?.let(go) },
+                        etapasPendentes = etapasPendentes,
+                        onProximo = openEtapaInstalacao,
+                    )
+                }
+                Destination.Instalacao -> InstalacaoScreen(db, data, host, onBack = { nav.onBack()?.let(go) }, onOpen = { navigate(Destination.InstalacaoItem(it)) })
+                is Destination.InstalacaoItem -> {
+                    val etapasPendentes = if (destination.item == InstallItem.ATIVACAO) rememberEtapasPendentes() else emptyList()
+                    InstalacaoItemScreen(
+                        item = destination.item, db = db, data = data, host = host, copia = copia,
+                        onBack = { if (!backBlocked) nav.onBack()?.let(go) },
+                        etapasPendentes = etapasPendentes, onProximoEtapa = openEtapaInstalacao,
+                        backBlocked = backBlocked,
+                    )
+                }
+            }
+            if (feedback.isNotEmpty()) {
+                FeedbackBanner(
+                    message = feedback,
+                    kind = feedbackKind,
+                    onDismiss = clearFeedback,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .imePadding()
+                        .padding(start = 24.dp, end = 24.dp, bottom = 16.dp + feedbackBottomReserve.value),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DatabaseReadErrorScreen(onRetry: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.ErrorOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(40.dp),
+            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+            ) {
+                Text(
+                    text = "Não deu para abrir seus dados",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = "Nada foi apagado. Feche outros apps e tente de novo. Se continuar, reinicie o celular.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            GuiaPrimaryStepButton(
+                label = "Tentar novamente",
+                onClick = onRetry,
+            )
+        }
+    }
+}
+
+private const val EXPORT_COPY_BUFFER_BYTES = 16 * 1024
+private const val EXPORT_TEMP_PREFIX = "barber-flow-export-"
+private const val EXPORT_TEMP_SUFFIX = ".json.tmp"
+internal const val EXPORT_TEMP_MAX_AGE_MS = 60L * 60L * 1_000L
+
+internal fun purgeStaleExportTempFiles(
+    cacheDir: File,
+    nowMs: Long = System.currentTimeMillis(),
+    maxAgeMs: Long = EXPORT_TEMP_MAX_AGE_MS,
+) {
+    val entries = runCatching { cacheDir.listFiles() }.getOrNull() ?: return
+    for (entry in entries) {
+        val isExportTemp = runCatching {
+            entry.isFile &&
+                entry.name.startsWith(EXPORT_TEMP_PREFIX) &&
+                entry.name.endsWith(EXPORT_TEMP_SUFFIX)
+        }.getOrDefault(false)
+        if (!isExportTemp) continue
+        val lastModified = runCatching { entry.lastModified() }.getOrDefault(0L)
+        if (lastModified > 0L && nowMs > lastModified && nowMs - lastModified > maxAgeMs) {
+            runCatching { entry.delete() }
+        }
+    }
+}
+
+internal suspend fun exportBackupToUri(
+    context: Context,
+    db: AppDatabase,
+    uri: Uri,
+    exportToStream: suspend (OutputStream) -> LocalDataTransfer.ExportSummary = { output ->
+        LocalDataTransfer(db).exportToStream(output, context.applicationContext ?: context)
+    },
+    openOutputStream: (ContentResolver, Uri) -> OutputStream? = { resolver, target ->
+        resolver.openOutputStream(target, "wt")
+    },
+    deleteDocument: (ContentResolver, Uri) -> Boolean = { resolver, target ->
+        DocumentsContract.deleteDocument(resolver, target)
+    },
+    now: () -> Long = System::currentTimeMillis,
+): Boolean {
+    val appContext = context.applicationContext ?: context
+    val resolver = appContext.contentResolver
+    return withContext(Dispatchers.IO + NonCancellable) {
+        // Export to a temporary file in cacheDir first (streaming, without buffering the full backup in RAM)
+        // so a database read failure never truncates or deletes an existing backup chosen for replacement.
+        // Only after staging completes do we open the destination with "wt" and copy the file; only a
+        // destination already truncated is deleted if copying fails.
+        val cacheDir = appContext.cacheDir
+        if (!cacheDir.exists()) {
+            cacheDir.mkdirs()
+        }
+        purgeStaleExportTempFiles(cacheDir, nowMs = now())
+        val tempFile = File.createTempFile(EXPORT_TEMP_PREFIX, EXPORT_TEMP_SUFFIX, cacheDir)
+        var opened = false
+        try {
+            val summary = FileOutputStream(tempFile).use { stagedOutput ->
+                exportToStream(stagedOutput)
+            }
+            val stream = openOutputStream(resolver, uri) ?: error("Destination unavailable")
+            opened = true
+            stream.use { destination ->
+                FileInputStream(tempFile).use { stagedInput ->
+                    stagedInput.copyTo(destination, bufferSize = EXPORT_COPY_BUFFER_BYTES)
+                }
+                destination.flush()
+            }
+            summary.supportsRestore
+        } catch (error: OutOfMemoryError) {
+            if (opened) runCatching { deleteDocument(resolver, uri) }
+            throw error
+        } catch (error: Exception) {
+            if (opened) runCatching { deleteDocument(resolver, uri) }
+            throw error
+        } finally {
+            runCatching { tempFile.delete() }
+        }
+    }
+}
+
+internal suspend fun restoreBackupFromUri(
+    context: Context,
+    db: AppDatabase,
+    uri: Uri,
+    openInputStream: (ContentResolver, Uri) -> InputStream? = { resolver, target ->
+        resolver.openInputStream(target)
+    },
+    validateStream: (InputStream) -> LocalDataTransfer.ValidatedBackup = { input ->
+        LocalDataTransfer(db, context = context.applicationContext ?: context).validateBackupStream(input)
+    },
+    maintenancePause: MaintenancePause = MaintenancePause(
+        com.barberflow.app.messaging.MessagingSettings(context.applicationContext ?: context),
+    ),
+    pauseBeforeWrite: () -> Unit = maintenancePause::pause,
+    undoPauseOnFailure: () -> Unit = maintenancePause::undo,
+    restoreValidated: suspend (LocalDataTransfer.ValidatedBackup) -> RestoreCompletion = { validated ->
+        LocalDataTransfer(db, context = context.applicationContext ?: context).restoreValidated(validated)
+    },
+    clearPreferences: () -> Unit = {
+        com.barberflow.app.messaging.MessagingSettings(context.applicationContext ?: context).clearLocalData()
+    },
+): RestoreCompletion {
+    val appContext = context.applicationContext ?: context
+    val resolver = appContext.contentResolver
+    return validateAndRestoreWithCompletion(
+        prepare = {
+            try {
+                val input = openInputStream(resolver, uri) ?: error("Arquivo indisponível")
+                input.use { validateStream(it) }
+            } catch (oom: OutOfMemoryError) {
+                throw BackupValidationException(BackupValidationError.OUT_OF_MEMORY, cause = oom)
+            }
+        },
+        pauseBeforeWrite = {
+            try {
+                pauseBeforeWrite()
+            } catch (oom: OutOfMemoryError) {
+                throw BackupValidationException(BackupValidationError.OUT_OF_MEMORY, cause = oom)
+            }
+        },
+        restore = restoreValidated,
+        clearPreferences = clearPreferences,
+        undoPauseOnFailure = undoPauseOnFailure,
+    )
+}
+
+/**
+ * A pausa do robô durante restaurar/apagar: guarda como o robô estava ANTES de pausar, para devolver se a troca dos dados
+ * falhar e o banco voltar atrás (a mensagem "Nada foi alterado" tem de ser verdade também para o robô).
+ */
+internal class MaintenancePause(private val messaging: com.barberflow.app.messaging.MessagingSettings) {
+    private var undoPause: (() -> Unit)? = null
+
+    fun pause() {
+        undoPause = messaging.pauseForMaintenance()
+    }
+
+    fun undo() {
+        undoPause?.invoke()
+        undoPause = null
+    }
+}
+
+internal suspend fun eraseAllLocalData(
+    pauseBeforeWrite: () -> Unit,
+    erase: suspend () -> RestoreCompletion,
+    clearPreferences: () -> Unit,
+    undoPauseOnFailure: () -> Unit = {},
+): RestoreCompletion = DataMaintenanceLock.withMaintenance {
+    // A pausa roda DENTRO do desfazer: se ela falhar, o banco continua intocado e a memória do robô não pode ser zerada.
+    val eraseCompletion = undoPauseIfItFailed(undoPauseOnFailure) { pauseBeforeWrite(); erase() }
+    val cleanupCompletion = try {
+        clearPreferences()
+        RestoreCompletion.COMPLETE
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Throwable) {
+        // The database deletion has already committed. Never claim rollback here: any failure (an Error that is not
+        // out of memory, like NoClassDefFoundError, included) is cleanup pending, never a crash.
+        RestoreCompletion.PREFERENCES_CLEANUP_PENDING
+    }
+    if (eraseCompletion == RestoreCompletion.PREFERENCES_CLEANUP_PENDING ||
+        cleanupCompletion == RestoreCompletion.PREFERENCES_CLEANUP_PENDING
+    ) {
+        RestoreCompletion.PREFERENCES_CLEANUP_PENDING
+    } else {
+        RestoreCompletion.COMPLETE
+    }
+}

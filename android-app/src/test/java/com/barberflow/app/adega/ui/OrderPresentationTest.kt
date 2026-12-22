@@ -1,0 +1,450 @@
+package com.barberflow.app.adega.ui
+
+import com.barberflow.app.adega.domain.CashierDay
+import com.barberflow.app.adega.domain.Order
+import com.barberflow.app.adega.domain.OrderItem
+import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.OrderWithItems
+import com.barberflow.app.adega.domain.PaymentMethod
+import com.barberflow.app.adega.domain.Temperature
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+class OrderPresentationTest {
+    private val zone = ZoneId.of("America/Sao_Paulo")
+    private val thursday = LocalDate.of(2026, 12, 17)
+    private val friday = LocalDate.of(2026, 12, 18)
+
+    private fun epochMs(date: LocalDate, hour: Int, minute: Int, second: Int = 0): Long =
+        ZonedDateTime.of(date, LocalTime.of(hour, minute, second), zone).toInstant().toEpochMilli()
+
+    private fun pngOrder24(
+        status: OrderStatus = OrderStatus.NEW,
+        paymentMethod: PaymentMethod = PaymentMethod.CASH,
+        cashChangeForCents: Long? = 10_000L,
+        createdAt: Long = epochMs(thursday, 21, 38),
+    ): OrderWithItems {
+        val heineken = OrderItem(
+            id = "o24:0",
+            orderId = "ord-24",
+            productId = "p-hnk",
+            variantId = "v-fardo",
+            productNameSnapshot = "Heineken 350 ml",
+            variantLabelSnapshot = "fardo c/ 12",
+            temperature = Temperature.COLD,
+            quantity = 1,
+            unitPriceCents = 6990L,
+            lineTotalCents = 6990L,
+            isAlcoholicSnapshot = true,
+            hasReturnableDepositSnapshot = false,
+            customerBringsDeposit = null,
+            depositUnitCentsSnapshot = 0L,
+            depositLineTotalCents = 0L,
+        )
+        val gelo = OrderItem(
+            id = "o24:1",
+            orderId = "ord-24",
+            productId = "p-gelo",
+            variantId = "v-gelo",
+            productNameSnapshot = "Gelo 5 kg",
+            variantLabelSnapshot = "",
+            temperature = Temperature.NONE,
+            quantity = 1,
+            unitPriceCents = 1400L,
+            lineTotalCents = 1400L,
+            isAlcoholicSnapshot = false,
+            hasReturnableDepositSnapshot = false,
+            customerBringsDeposit = null,
+            depositUnitCentsSnapshot = 0L,
+            depositLineTotalCents = 0L,
+        )
+        val order = Order(
+            id = "ord-24",
+            orderNumber = 24,
+            clientId = "cli-ana",
+            conversationId = "wa:ana",
+            status = status,
+            subtotalCents = 8390L,
+            depositTotalCents = 0L,
+            deliveryFeeCents = 600L,
+            totalCents = 8990L,
+            paymentMethod = paymentMethod,
+            cashChangeForCents = if (paymentMethod == PaymentMethod.CASH) cashChangeForCents else null,
+            pixPrepayRequired = false,
+            neighborhoodId = "b-jardim",
+            neighborhoodName = "Jardim América",
+            deliveryAddress = "Rua das Flores, 120",
+            deliveryReference = "portão azul",
+            hasLocationPin = false,
+            customerNameSnapshot = "Ana Paula",
+            customerPhoneSnapshot = "5534999990000",
+            isNewCustomer = true,
+            containsAlcohol = true,
+            age18ConfirmedAt = createdAt - 60_000L,
+            needsBottleExchange = false,
+            estimatedDeliveryLabel = "30 a 45 min",
+            createdAt = createdAt,
+        )
+        return OrderWithItems(order, listOf(heineken, gelo))
+    }
+
+    private fun simpleOrder(
+        id: String,
+        number: Int,
+        status: OrderStatus,
+        totalCents: Long,
+        paymentMethod: PaymentMethod = PaymentMethod.PIX,
+        createdAt: Long,
+    ): OrderWithItems {
+        val item = OrderItem(
+            id = "$id:0",
+            orderId = id,
+            productId = "p-1",
+            variantId = "v-1",
+            productNameSnapshot = "Produto",
+            variantLabelSnapshot = "",
+            temperature = Temperature.NONE,
+            quantity = 1,
+            unitPriceCents = totalCents,
+            lineTotalCents = totalCents,
+            isAlcoholicSnapshot = false,
+            hasReturnableDepositSnapshot = false,
+            customerBringsDeposit = null,
+            depositUnitCentsSnapshot = 0L,
+            depositLineTotalCents = 0L,
+        )
+        val order = Order(
+            id = id,
+            orderNumber = number,
+            clientId = "cli-1",
+            conversationId = "wa:1",
+            status = status,
+            subtotalCents = totalCents,
+            depositTotalCents = 0L,
+            deliveryFeeCents = 0L,
+            totalCents = totalCents,
+            paymentMethod = paymentMethod,
+            cashChangeForCents = null,
+            pixPrepayRequired = false,
+            neighborhoodId = "b-centro",
+            neighborhoodName = "Centro",
+            deliveryAddress = "Rua A, 10",
+            deliveryReference = "",
+            hasLocationPin = false,
+            customerNameSnapshot = "Lucas",
+            customerPhoneSnapshot = "",
+            isNewCustomer = false,
+            containsAlcohol = false,
+            age18ConfirmedAt = null,
+            needsBottleExchange = false,
+            estimatedDeliveryLabel = "30 a 45 min",
+            createdAt = createdAt,
+        )
+        return OrderWithItems(order, listOf(item))
+    }
+
+    @Test
+    fun `card shows png lines`() {
+        val order = pngOrder24()
+        val now = epochMs(thursday, 21, 40)
+
+        val card = orderCardModel(order, now, zone)
+
+        assertEquals("ord-24", card.orderId)
+        assertEquals("#24 · 21:38 · há 2 min", card.header)
+        assertEquals("NOVO", card.statusLabel)
+        assertEquals("Ana Paula", card.customerName)
+        assertEquals(
+            listOf(
+                "1× Heineken 350 ml · fardo c/ 12 · gelada",
+                "1× Gelo 5 kg",
+            ),
+            card.itemLines,
+        )
+        assertEquals("Jardim América · Rua das Flores, 120 — portão azul", card.addressLine)
+        assertEquals("Dinheiro · troco p/ R$ 100", card.paymentChip)
+        assertEquals(listOf(OrderBadge.NEW_CUSTOMER, OrderBadge.CHECK_ID), card.badges)
+        assertEquals("R$ 89,90", card.totalText)
+    }
+
+    @Test
+    fun `elapsed minutes disappear after 59 minutes`() {
+        val order = pngOrder24(createdAt = epochMs(thursday, 21, 38))
+
+        assertEquals("#24 · 21:38 · há 59 min", orderCardModel(order, epochMs(thursday, 22, 37), zone).header)
+        assertEquals("#24 · 21:38", orderCardModel(order, epochMs(thursday, 22, 38), zone).header)
+        assertEquals("#24 · 21:38", orderCardModel(order, epochMs(thursday, 21, 38), zone).header)
+    }
+
+    @Test
+    fun `actions follow status`() {
+        val now = epochMs(thursday, 21, 40)
+
+        assertEquals(
+            listOf(OrderAction.REJECT, OrderAction.ACCEPT),
+            orderCardModel(pngOrder24(status = OrderStatus.NEW), now, zone).actions,
+        )
+        assertEquals(
+            listOf(OrderAction.DISPATCH, OrderAction.SEND_TO_COURIER, OrderAction.CANCEL),
+            orderCardModel(pngOrder24(status = OrderStatus.ACCEPTED), now, zone).actions,
+        )
+        assertEquals(
+            listOf(
+                OrderAction.DELIVER,
+                OrderAction.NOTIFY_CUSTOMER,
+                OrderAction.SEND_TO_COURIER,
+                OrderAction.CANCEL,
+            ),
+            orderCardModel(pngOrder24(status = OrderStatus.OUT_FOR_DELIVERY), now, zone).actions,
+        )
+        assertEquals(
+            emptyList<OrderAction>(),
+            orderCardModel(pngOrder24(status = OrderStatus.DELIVERED), now, zone).actions,
+        )
+        assertEquals(
+            emptyList<OrderAction>(),
+            orderCardModel(pngOrder24(status = OrderStatus.CANCELLED), now, zone).actions,
+        )
+    }
+
+    @Test
+    fun `sheet payment line shows change due`() {
+        val now = epochMs(thursday, 21, 40)
+        val sheet = orderSheetModel(pngOrder24(), now, zone)
+
+        assertEquals("Dinheiro · levar troco de R$ 10,10", sheet.paymentLine)
+        assertEquals("R$ 89,90", sheet.totalText)
+        assertEquals(
+            "CONFERIR DOCUMENTO com foto na entrega: tem bebida alcoólica.",
+            sheet.documentWarning,
+        )
+        assertEquals(OrderAction.ACCEPT, sheet.primaryAction)
+        assertEquals(
+            listOf(
+                "1× Heineken 350 ml · fardo c/ 12 · gelada" to "R$ 69,90",
+                "1× Gelo 5 kg" to "R$ 14,00",
+                "Entrega Jardim América" to "R$ 6,00",
+            ),
+            sheet.lines,
+        )
+        assertEquals(
+            listOf(
+                "Novo" to StepState.CURRENT,
+                "Aceito" to StepState.TODO,
+                "Saiu" to StepState.TODO,
+                "Entregue" to StepState.TODO,
+            ),
+            sheet.steps,
+        )
+
+        val noChange = orderSheetModel(pngOrder24(cashChangeForCents = null), now, zone)
+        assertEquals("Dinheiro (sem troco)", noChange.paymentLine)
+
+        val card = orderSheetModel(pngOrder24(paymentMethod = PaymentMethod.CARD), now, zone)
+        assertEquals("Cartão na maquininha (levar maquininha)", card.paymentLine)
+
+        val cancelled = orderSheetModel(pngOrder24(status = OrderStatus.CANCELLED), now, zone)
+        assertEquals(
+            listOf(
+                "Novo" to StepState.TODO,
+                "Aceito" to StepState.TODO,
+                "Saiu" to StepState.TODO,
+                "Entregue" to StepState.TODO,
+            ),
+            cancelled.steps,
+        )
+        assertNull(cancelled.primaryAction)
+    }
+
+    @Test
+    fun `sheet shows deposit line only when deposit is charged`() {
+        val now = epochMs(thursday, 21, 40)
+        val litrao = OrderItem(
+            id = "dep:0",
+            orderId = "ord-dep",
+            productId = "p-brahma",
+            variantId = "v-litrao",
+            productNameSnapshot = "Brahma Litrão",
+            variantLabelSnapshot = "1 L",
+            temperature = Temperature.COLD,
+            quantity = 2,
+            unitPriceCents = 999L,
+            lineTotalCents = 1998L,
+            isAlcoholicSnapshot = true,
+            hasReturnableDepositSnapshot = true,
+            customerBringsDeposit = false,
+            depositUnitCentsSnapshot = 800L,
+            depositLineTotalCents = 1600L,
+        )
+        val order = Order(
+            id = "ord-dep",
+            orderNumber = 25,
+            clientId = "cli-1",
+            conversationId = "wa:1",
+            status = OrderStatus.ACCEPTED,
+            subtotalCents = 1998L,
+            depositTotalCents = 1600L,
+            deliveryFeeCents = 500L,
+            totalCents = 4098L,
+            paymentMethod = PaymentMethod.CARD,
+            cashChangeForCents = null,
+            pixPrepayRequired = false,
+            neighborhoodId = "b-centro",
+            neighborhoodName = "Centro",
+            deliveryAddress = "Rua B, 40",
+            deliveryReference = "",
+            hasLocationPin = false,
+            customerNameSnapshot = "Carlos",
+            customerPhoneSnapshot = "",
+            isNewCustomer = false,
+            containsAlcohol = true,
+            age18ConfirmedAt = now - 60_000L,
+            needsBottleExchange = false,
+            estimatedDeliveryLabel = "30 a 45 min",
+            createdAt = now - 120_000L,
+        )
+
+        val sheet = orderSheetModel(OrderWithItems(order, listOf(litrao)), now, zone)
+
+        assertEquals(
+            listOf(
+                "2× Brahma Litrão · 1 L · gelada" to "R$ 19,98",
+                "Entrega Centro" to "R$ 5,00",
+                "Casco (2)" to "R$ 16,00",
+            ),
+            sheet.lines,
+        )
+        assertEquals(OrderAction.DISPATCH, sheet.primaryAction)
+    }
+
+    @Test
+    fun `pix order asks to check bank`() {
+        val now = epochMs(thursday, 21, 40)
+        val pixOrder = pngOrder24(paymentMethod = PaymentMethod.PIX)
+
+        val card = orderCardModel(pixOrder, now, zone)
+        val sheet = orderSheetModel(pixOrder, now, zone)
+
+        assertEquals("Pix", card.paymentChip)
+        assertEquals(
+            listOf(OrderBadge.NEW_CUSTOMER, OrderBadge.CHECK_ID, OrderBadge.PIX_CHECK),
+            card.badges,
+        )
+        assertEquals("Pix — CONFERIR NO BANCO ANTES DE SAIR", sheet.paymentLine)
+    }
+
+    @Test
+    fun `cashier counts only accepted out and delivered`() {
+        val at2000 = epochMs(thursday, 20, 0)
+        val orders = listOf(
+            simpleOrder("o-new", 1, OrderStatus.NEW, 5000L, PaymentMethod.PIX, at2000),
+            simpleOrder("o-can", 2, OrderStatus.CANCELLED, 7000L, PaymentMethod.CASH, at2000 + 1_000L),
+            simpleOrder("o-acc", 3, OrderStatus.ACCEPTED, 6120L, PaymentMethod.PIX, at2000 + 2_000L),
+            simpleOrder("o-out", 4, OrderStatus.OUT_FOR_DELIVERY, 4300L, PaymentMethod.CARD, at2000 + 3_000L),
+            simpleOrder("o-del", 5, OrderStatus.DELIVERED, 2420L, PaymentMethod.CASH, at2000 + 4_000L),
+        )
+
+        val board = buildOrdersBoard(orders, epochMs(thursday, 21, 0), zone)
+
+        assertEquals(3, board.cashier.orderCount)
+        assertEquals("R$ 128,40", board.cashier.totalText)
+        assertEquals("Pix R$ 61,20 · Cartão R$ 43 · Dinheiro R$ 24,20", board.cashier.breakdown)
+        assertEquals(1, board.newCount)
+    }
+
+    @Test
+    fun `open order from previous business day stays in queue but not in cashier`() {
+        val yesterday2300 = epochMs(thursday, 23, 0)
+        val today0610 = epochMs(friday, 6, 10)
+        val openNew = simpleOrder("o-old-new", 10, OrderStatus.NEW, 4500L, PaymentMethod.PIX, yesterday2300)
+        val openAccepted = simpleOrder("o-old-acc", 11, OrderStatus.ACCEPTED, 6000L, PaymentMethod.CARD, yesterday2300 + 60_000L)
+
+        val board = buildOrdersBoard(listOf(openNew, openAccepted), today0610, zone)
+
+        assertEquals(listOf("o-old-new", "o-old-acc"), board.queue.map { it.order.id })
+        assertEquals(1, board.newCount)
+        assertEquals(0, board.cashier.orderCount)
+        assertEquals("R$ 0", board.cashier.totalText)
+        assertEquals("Pix R$ 0 · Cartão R$ 0 · Dinheiro R$ 0", board.cashier.breakdown)
+
+        assertEquals(CashierDay.window(friday, zone).fromEpochMs, ordersBoardFrom(today0610, zone))
+    }
+
+    @Test
+    fun `same order coming from open and today lists counts once`() {
+        val at2000 = epochMs(thursday, 20, 0)
+        val accepted = simpleOrder("o-acc", 3, OrderStatus.ACCEPTED, 6120L, PaymentMethod.PIX, at2000)
+        val delivered = simpleOrder("o-del", 5, OrderStatus.DELIVERED, 2420L, PaymentMethod.CASH, at2000 + 1_000L)
+
+        val board = buildOrdersBoard(listOf(accepted, delivered, accepted), epochMs(thursday, 21, 0), zone)
+
+        assertEquals(2, board.cashier.orderCount)
+        assertEquals("R$ 85,40", board.cashier.totalText)
+        assertEquals(listOf("o-acc"), board.queue.map { it.order.id })
+    }
+
+    @Test
+    fun `queue orders new oldest first then accepted then out`() {
+        val t1 = epochMs(thursday, 20, 0)
+        val t2 = epochMs(thursday, 20, 10)
+        val t3 = epochMs(thursday, 20, 20)
+        val orders = listOf(
+            simpleOrder("out-newer", 6, OrderStatus.OUT_FOR_DELIVERY, 2000L, createdAt = t3),
+            simpleOrder("acc-newer", 4, OrderStatus.ACCEPTED, 2000L, createdAt = t2),
+            simpleOrder("new-newer", 2, OrderStatus.NEW, 2000L, createdAt = t2),
+            simpleOrder("out-older", 5, OrderStatus.OUT_FOR_DELIVERY, 2000L, createdAt = t1),
+            simpleOrder("new-older", 1, OrderStatus.NEW, 2000L, createdAt = t1),
+            simpleOrder("acc-older", 3, OrderStatus.ACCEPTED, 2000L, createdAt = t1),
+        )
+
+        val board = buildOrdersBoard(orders, epochMs(thursday, 21, 0), zone)
+
+        assertEquals(
+            listOf("new-older", "new-newer", "acc-older", "acc-newer", "out-older", "out-newer"),
+            board.queue.map { it.order.id },
+        )
+        assertEquals(2, board.newCount)
+    }
+
+    @Test
+    fun `closed today excludes yesterday`() {
+        val yesterday2300 = epochMs(thursday, 23, 0)
+        val today0700 = epochMs(friday, 7, 0)
+        val today0800 = epochMs(friday, 8, 0)
+        val orders = listOf(
+            simpleOrder("yest-del", 1, OrderStatus.DELIVERED, 3000L, createdAt = yesterday2300),
+            simpleOrder("yest-can", 2, OrderStatus.CANCELLED, 3000L, createdAt = yesterday2300 + 1_000L),
+            simpleOrder("today-del", 3, OrderStatus.DELIVERED, 4000L, createdAt = today0700),
+            simpleOrder("today-can", 4, OrderStatus.CANCELLED, 5000L, createdAt = today0800),
+        )
+
+        val board = buildOrdersBoard(orders, epochMs(friday, 9, 0), zone)
+
+        assertEquals(listOf("today-can", "today-del"), board.closedToday.map { it.order.id })
+    }
+
+    @Test
+    fun `other open order badge shows with the number of the other order and not without it`() {
+        val order = pngOrder24()
+        val now = epochMs(thursday, 21, 40)
+
+        val without = orderCardModel(order, now, zone)
+        assertEquals(false, OrderBadge.OTHER_OPEN_ORDER in without.badges)
+        assertNull(without.otherOpenOrderNumber)
+
+        val with = orderCardModel(order, now, zone, otherOpenOrderNumber = 12)
+        assertEquals(
+            listOf(OrderBadge.NEW_CUSTOMER, OrderBadge.CHECK_ID, OrderBadge.OTHER_OPEN_ORDER),
+            with.badges,
+        )
+        assertEquals("OUTRO PEDIDO ABERTO: #12", with.badgeText(OrderBadge.OTHER_OPEN_ORDER))
+        // As outras etiquetas não mudam de texto.
+        assertEquals("CLIENTE NOVO", with.badgeText(OrderBadge.NEW_CUSTOMER))
+        assertEquals("TROCAR CASCO", with.badgeText(OrderBadge.BOTTLE_EXCHANGE))
+    }
+}

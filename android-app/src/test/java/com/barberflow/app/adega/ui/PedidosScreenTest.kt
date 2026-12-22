@@ -1,0 +1,662 @@
+package com.barberflow.app.adega.ui
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.test.core.app.ApplicationProvider
+import com.barberflow.app.adega.data.OrderStore
+import com.barberflow.app.adega.data.RoomCatalogRepository
+import com.barberflow.app.adega.data.RoomStoreRepository
+import com.barberflow.app.adega.domain.Category
+import com.barberflow.app.adega.domain.CreateOrderResult
+import com.barberflow.app.adega.domain.Neighborhood
+import com.barberflow.app.adega.domain.OrderDraft
+import com.barberflow.app.adega.domain.OrderDraftItem
+import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.OrderWithItems
+import com.barberflow.app.adega.domain.PaymentMethod
+import com.barberflow.app.adega.domain.Product
+import com.barberflow.app.adega.domain.ProductVariant
+import com.barberflow.app.adega.domain.StatusChangeResult
+import com.barberflow.app.adega.domain.StoreSettings
+import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.data.BotSettingsEntity
+import com.barberflow.app.data.ClientEntity
+import com.barberflow.app.messaging.ManualNotifyEcho
+import com.barberflow.app.messaging.WHATSAPP_BUSINESS_PACKAGE
+import com.barberflow.app.ui.FreshSandboxRunner
+import com.barberflow.app.ui.ShellHarness
+import com.barberflow.app.ui.ShellTestActivity
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+@RunWith(FreshSandboxRunner::class)
+@Config(sdk = [34], qualifiers = "w360dp-h800dp")
+class PedidosScreenTest : ShellHarness() {
+
+    private val zone: ZoneId = ZoneId.systemDefault()
+    private val fixedNow: Long = ZonedDateTime.of(
+        LocalDate.of(2026, 12, 17),
+        LocalTime.of(21, 40),
+        zone,
+    ).toInstant().toEpochMilli()
+    private val twoMinutesBeforeNow: Long = fixedNow - 120_000L
+
+    private val chatAna = "wa:" + "a".repeat(64)
+    private val chatMarcos = "wa:" + "b".repeat(64)
+
+    private val catBeer = Category("cat-cerveja", "Cervejas", sortOrder = 1)
+    private val catIce = Category("cat-gelo", "Gelo", sortOrder = 2)
+    private val heineken = Product(
+        id = "p-hnk",
+        categoryId = catBeer.id,
+        name = "Heineken 350 ml",
+        isAlcoholic = true,
+        temperatureApplies = true,
+    )
+    private val fardo = ProductVariant(
+        id = "v-fardo",
+        productId = heineken.id,
+        label = "fardo c/ 12",
+        naturalPriceCents = 5900L,
+        coldPriceCents = 6990L,
+    )
+    private val gelo = Product(
+        id = "p-gelo",
+        categoryId = catIce.id,
+        name = "Gelo 5 kg",
+        isAlcoholic = false,
+        temperatureApplies = false,
+    )
+    private val geloPack = ProductVariant(
+        id = "v-gelo",
+        productId = gelo.id,
+        label = "5 kg",
+        naturalPriceCents = 1400L,
+        coldPriceCents = null,
+    )
+    private val jardimAmerica = Neighborhood(
+        id = "b-jardim",
+        name = "Jardim América",
+        deliveryFeeCents = 600L,
+        sortOrder = 1,
+    )
+
+    @Before
+    fun seedAdega() = runBlocking<Unit> {
+        pedidosNowEpochMs = { fixedNow }
+
+        db.dao().saveSettings(BotSettingsEntity(paused = true, timezone = zone.id))
+
+        val catalogRepo = RoomCatalogRepository(db)
+        val storeRepo = RoomStoreRepository(db)
+        catalogRepo.saveCategory(catBeer)
+        catalogRepo.saveCategory(catIce)
+        assertTrue(catalogRepo.saveProduct(heineken))
+        assertTrue(catalogRepo.saveVariant(fardo))
+        assertTrue(catalogRepo.saveProduct(gelo))
+        assertTrue(catalogRepo.saveVariant(geloPack))
+        storeRepo.saveNeighborhood(jardimAmerica)
+        storeRepo.saveSettings(
+            StoreSettings(
+                storeName = "Adega Teste",
+                isOpen = true,
+                minOrderCents = 0L,
+                pixKey = "adega@teste.com",
+                pixHolderName = "Adega Teste",
+                maxOpenOrdersPerClient = 10,
+            ),
+        )
+
+        db.dao().saveClient(
+            ClientEntity(
+                id = "cli-ana",
+                name = "Ana Paula",
+                phone = "34999990000",
+                nameConfirmed = true,
+                age18ConfirmedAt = fixedNow - 600_000L,
+                lgpdNoticeShownAt = fixedNow - 600_000L,
+                createdAt = fixedNow - 600_000L,
+            ),
+        )
+        db.dao().saveClient(
+            ClientEntity(
+                id = "cli-marcos",
+                name = "Marcos Silva",
+                phone = "34988880000",
+                nameConfirmed = true,
+                age18ConfirmedAt = fixedNow - 600_000L,
+                lgpdNoticeShownAt = fixedNow - 600_000L,
+                createdAt = fixedNow - 600_000L,
+            ),
+        )
+        db.dao().saveClient(
+            ClientEntity(
+                id = "cli-sem-tel",
+                name = "Cliente removido",
+                phone = "",
+                nameConfirmed = false,
+                age18ConfirmedAt = fixedNow - 600_000L,
+                lgpdNoticeShownAt = fixedNow - 600_000L,
+                createdAt = fixedNow - 600_000L,
+            ),
+        )
+    }
+
+    @After
+    fun resetClock() {
+        pedidosNowEpochMs = System::currentTimeMillis
+    }
+
+    private suspend fun createAnaCashOrder(orderKey: String = "ord-ana-1"): OrderWithItems {
+        val draft = OrderDraft(
+            orderKey = orderKey,
+            clientId = "cli-ana",
+            conversationId = chatAna,
+            items = listOf(
+                OrderDraftItem(
+                    productId = heineken.id,
+                    variantId = fardo.id,
+                    temperature = Temperature.COLD,
+                    quantity = 1,
+                    expectedUnitPriceCents = 6990L,
+                ),
+                OrderDraftItem(
+                    productId = gelo.id,
+                    variantId = geloPack.id,
+                    temperature = Temperature.NONE,
+                    quantity = 1,
+                    expectedUnitPriceCents = 1400L,
+                ),
+            ),
+            customerBringsDeposit = null,
+            neighborhoodId = jardimAmerica.id,
+            deliveryAddress = "Rua das Flores, 120",
+            deliveryReference = "portão azul",
+            hasLocationPin = false,
+            paymentMethod = PaymentMethod.CASH,
+            cashChangeForCents = 10_000L,
+            expectedTotalCents = 8990L,
+        )
+        val result = OrderStore(db).createOrder(draft, twoMinutesBeforeNow)
+        assertTrue("esperava pedido criado, veio $result", result is CreateOrderResult.Created)
+        return (result as CreateOrderResult.Created).order
+    }
+
+    private suspend fun createMarcosPixOrder(orderKey: String = "ord-marcos-2"): OrderWithItems {
+        val draft = OrderDraft(
+            orderKey = orderKey,
+            clientId = "cli-marcos",
+            conversationId = chatMarcos,
+            items = listOf(
+                OrderDraftItem(
+                    productId = heineken.id,
+                    variantId = fardo.id,
+                    temperature = Temperature.NATURAL,
+                    quantity = 1,
+                    expectedUnitPriceCents = 5900L,
+                ),
+            ),
+            customerBringsDeposit = null,
+            neighborhoodId = jardimAmerica.id,
+            deliveryAddress = "Av. Brasil, 400",
+            deliveryReference = "",
+            hasLocationPin = false,
+            paymentMethod = PaymentMethod.PIX,
+            cashChangeForCents = null,
+            expectedTotalCents = 6500L,
+        )
+        val result = OrderStore(db).createOrder(draft, twoMinutesBeforeNow + 1_000L)
+        assertTrue("esperava pedido criado, veio $result", result is CreateOrderResult.Created)
+        return (result as CreateOrderResult.Created).order
+    }
+
+    private suspend fun createOrderWithoutPhoneOrConversation(orderKey: String = "ord-lgpd-1"): OrderWithItems {
+        val draft = OrderDraft(
+            orderKey = orderKey,
+            clientId = "cli-sem-tel",
+            conversationId = null,
+            items = listOf(
+                OrderDraftItem(
+                    productId = gelo.id,
+                    variantId = geloPack.id,
+                    temperature = Temperature.NONE,
+                    quantity = 1,
+                    expectedUnitPriceCents = 1400L,
+                ),
+            ),
+            customerBringsDeposit = null,
+            neighborhoodId = jardimAmerica.id,
+            deliveryAddress = "Rua Sem Telefone, 10",
+            deliveryReference = "",
+            hasLocationPin = false,
+            paymentMethod = PaymentMethod.PIX,
+            cashChangeForCents = null,
+            expectedTotalCents = 2000L,
+        )
+        val result = OrderStore(db).createOrder(draft, twoMinutesBeforeNow)
+        assertTrue("esperava pedido criado, veio $result", result is CreateOrderResult.Created)
+        return (result as CreateOrderResult.Created).order
+    }
+
+    private fun <T> awaitDb(read: suspend () -> T, predicate: (T) -> Boolean): T {
+        var value = runBlocking { read() }
+        var tries = 0
+        while (!predicate(value) && tries++ < 40) {
+            Thread.sleep(25)
+            settle()
+            value = runBlocking { read() }
+        }
+        return value
+    }
+
+    private fun ShellTestActivity.awaitStartedActivity(): Intent {
+        var started = shadowOf(this).nextStartedActivity
+        var tries = 0
+        while (started == null && tries++ < 40) {
+            Thread.sleep(25)
+            settle()
+            started = shadowOf(this).nextStartedActivity
+        }
+        assertNotNull("esperava abrir uma Activity após o toque", started)
+        return started!!
+    }
+
+    private fun ShellTestActivity.isButtonDisabled(label: String): Boolean {
+        val node = roots(this).asReversed().flatMap { it.walk().toList() }.firstOrNull { node ->
+            node.config.contains(SemanticsActions.OnClick) &&
+                node.walk().any { child ->
+                    child.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label }
+                }
+        } ?: error("nenhum botão '$label' na tela; tem: ${texts(this)}")
+        return node.config.contains(SemanticsProperties.Disabled)
+    }
+
+    @Test
+    fun `shows cashier and new order card`() {
+        runBlocking {
+            createAnaCashOrder()
+            val marcos = createMarcosPixOrder()
+            val moved = OrderStore(db).moveStatus(marcos.order.id, OrderStatus.ACCEPTED, fixedNow - 60_000L)
+            assertTrue(moved is StatusChangeResult.Moved)
+        }
+
+        val activity = launch(null)
+        activity.shows(
+            "QUINTA, 17 DE DEZEMBRO",
+            "Boa noite",
+            "Loja aberta",
+            "PEDIDOS HOJE",
+            "VENDIDO",
+            "R$ 65",
+            "Pix R$ 65 · Cartão R$ 0 · Dinheiro R$ 0",
+            "Novos · 1",
+            "#1",
+            "CLIENTE NOVO",
+            "Ana Paula",
+            "1× Heineken 350 ml · fardo c/ 12 · gelada",
+            "1× Gelo 5 kg",
+            "CONFERIR DOCUMENTO",
+            "Dinheiro · troco p/ R$ 100",
+            "R$ 89,90",
+            "Recusar",
+            "Aceitar",
+        )
+    }
+
+    @Test
+    fun `activation banner shows above the first order card without pushing its buttons out of the viewport`() {
+        runBlocking { createAnaCashOrder() }
+
+        // A casca de teste não tem licença: o banner "Ative o aparelho" aparece junto com a fila.
+        val activity = launch(null)
+        activity.shows(
+            "Ative o aparelho para o robô responder",
+            "Ativar",
+            "#1",
+            "Ana Paula",
+            "Dinheiro · troco p/ R$ 100",
+            "R$ 89,90",
+            "Recusar",
+            "Aceitar",
+        )
+
+        val windowHeight = activity.window.decorView.height
+        assertTrue("a janela de teste precisa ter altura medida", windowHeight > 0)
+        for (label in listOf("Ativar", "Recusar", "Aceitar")) {
+            val button = roots(activity).asReversed().flatMap { it.walk().toList() }.firstOrNull { node ->
+                node.config.contains(SemanticsActions.OnClick) &&
+                    node.walk().any { child ->
+                        child.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label }
+                    }
+            } ?: error("nenhum botão '$label' na tela; tem: ${texts(activity)}")
+            val bounds = button.boundsInWindow
+            assertTrue("'$label' começa dentro da janela (top=${bounds.top})", bounds.top >= 0f)
+            assertTrue(
+                "'$label' cabe na janela de $windowHeight px (bottom=${bounds.bottom}): o banner empurrou o cartão para fora",
+                bounds.bottom <= windowHeight.toFloat(),
+            )
+        }
+    }
+
+    @Test
+    fun `read failure shows retry instead of empty queue`() {
+        val created = runBlocking { createAnaCashOrder() }
+        db.openHelper.writableDatabase.execSQL("UPDATE orders SET status = 'QUEBRADO' WHERE id = ?", arrayOf<Any>(created.order.id))
+
+        val activity = launch(null)
+        activity.shows(ORDERS_READ_FAILED_MESSAGE, "Tentar de novo")
+        activity.doesNotShow("Nenhum pedido em andamento")
+
+        db.openHelper.writableDatabase.execSQL("UPDATE orders SET status = 'NEW' WHERE id = ?", arrayOf<Any>(created.order.id))
+        activity.click("Tentar de novo")
+        activity.shows("Ana Paula", "Aceitar")
+        activity.doesNotShow(ORDERS_READ_FAILED_MESSAGE)
+    }
+
+    @Test
+    fun `accept moves order to accepted`() {
+        val created = runBlocking { createAnaCashOrder() }
+
+        val activity = launch(null)
+        activity.shows("#1", "Ana Paula", "Aceitar")
+
+        activity.click("Aceitar")
+
+        val updated = awaitDb({ OrderStore(db).order(created.order.id) }) {
+            it?.order?.status == OrderStatus.ACCEPTED
+        }
+        assertEquals(OrderStatus.ACCEPTED, updated?.order?.status)
+        activity.shows("Pedido #1 aceito.", "ACEITO")
+    }
+
+    @Test
+    fun `double tap accept is silent`() {
+        val created = runBlocking { createAnaCashOrder() }
+
+        val activity = launch(null)
+        activity.shows("#1", "Ana Paula", "Aceitar")
+
+        // Simula segundo toque / outro aparelho movendo o pedido antes do clique chegar ao repositório.
+        runBlocking {
+            val moved = OrderStore(db).moveStatus(created.order.id, OrderStatus.ACCEPTED, fixedNow - 1_000L)
+            assertTrue(moved is StatusChangeResult.Moved)
+        }
+
+        activity.click("Aceitar")
+        activity.shows("ACEITO")
+        // Espera o host.execute (IO) terminar antes de afirmar o silêncio (revisão Opus T3, M2).
+        repeat(10) {
+            Thread.sleep(30)
+            settle()
+        }
+
+        val stored = runBlocking { OrderStore(db).order(created.order.id) }
+        assertEquals(OrderStatus.ACCEPTED, stored?.order?.status)
+        activity.doesNotShow(
+            ORDER_ALREADY_CHANGED_MESSAGE,
+            "Pedido #1 aceito.",
+            "Não foi possível salvar. Seus dados anteriores foram preservados.",
+        )
+    }
+
+    @Test
+    fun `reject asks confirmation and cancels with reason`() {
+        val created = runBlocking { createAnaCashOrder() }
+
+        val activity = launch(null)
+        activity.shows("#1", "Recusar")
+
+        activity.click("Recusar")
+        activity.shows("Recusar o pedido #1?", "O cliente não é avisado sozinho.", "Recusar pedido")
+
+        // Enquanto não confirmar no diálogo, o pedido permanece NEW no banco.
+        assertEquals(OrderStatus.NEW, runBlocking { OrderStore(db).order(created.order.id)?.order?.status })
+
+        activity.click("Recusar pedido")
+
+        val cancelled = awaitDb({ OrderStore(db).order(created.order.id) }) {
+            it?.order?.status == OrderStatus.CANCELLED
+        }
+        assertEquals(OrderStatus.CANCELLED, cancelled?.order?.status)
+        assertEquals(REJECT_CANCEL_REASON, cancelled?.order?.cancelReason)
+        activity.shows("Pedido #1 cancelado.")
+    }
+
+    @Test
+    fun `notify customer records echo and opens whatsapp business`() {
+        val created = runBlocking {
+            val order = createAnaCashOrder()
+            val store = OrderStore(db)
+            assertTrue(store.moveStatus(order.order.id, OrderStatus.ACCEPTED, fixedNow - 60_000L) is StatusChangeResult.Moved)
+            assertTrue(store.moveStatus(order.order.id, OrderStatus.OUT_FOR_DELIVERY, fixedNow - 30_000L) is StatusChangeResult.Moved)
+            requireNotNull(store.order(order.order.id))
+        }
+
+        val activity = launch(null)
+        activity.shows("SAIU PARA ENTREGA", "Ana Paula", "Avisar cliente no WhatsApp")
+
+        activity.click("Avisar cliente no WhatsApp")
+
+        val started = activity.awaitStartedActivity()
+        val expectedBody = OrderMessages.customerDispatchText(created, withEmojis = true)
+
+        val manualRows = awaitDb({ db.dao().outboxMessages().filter { it.state == ManualNotifyEcho.STATE } }) {
+            it.isNotEmpty()
+        }
+        assertEquals(1, manualRows.size)
+        assertEquals(chatAna, manualRows.single().conversationId)
+        assertEquals(expectedBody, manualRows.single().body)
+
+        assertEquals(Intent.ACTION_VIEW, started.action)
+        assertEquals(WHATSAPP_BUSINESS_PACKAGE, started.`package`)
+        val dataUrl = requireNotNull(started.dataString)
+        assertTrue("esperava wa.me com 5534999990000; veio $dataUrl", dataUrl.startsWith("https://wa.me/5534999990000"))
+        assertEquals(expectedBody, Uri.parse(dataUrl).getQueryParameter("text"))
+    }
+
+    @Test
+    fun `notify for order without client keeps no text and uses no number`() {
+        val created = runBlocking {
+            val order = createAnaCashOrder("ord-sem-cliente")
+            val store = OrderStore(db)
+            assertTrue(store.moveStatus(order.order.id, OrderStatus.ACCEPTED, fixedNow - 60_000L) is StatusChangeResult.Moved)
+            assertTrue(store.moveStatus(order.order.id, OrderStatus.OUT_FOR_DELIVERY, fixedNow - 30_000L) is StatusChangeResult.Moved)
+            // Revisão Opus T3, M3: pedido cuja ficha de cliente sumiu (clientId nulo) é tratado como apagado.
+            db.openHelper.writableDatabase.execSQL("UPDATE orders SET clientId = NULL WHERE id = ?", arrayOf<Any>(order.order.id))
+            requireNotNull(store.order(order.order.id))
+        }
+        assertEquals(null, created.order.clientId)
+        assertTrue(created.order.conversationId != null)
+
+        val startedIntents = mutableListOf<Intent>()
+        val recordingContext = object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
+            override fun startActivity(intent: Intent) {
+                startedIntents += intent
+            }
+        }
+        val outcome = runBlocking { notifyCustomer(recordingContext, db, created, withEmojis = true) }
+
+        assertEquals(NotifyOutcome.OPENED_SHARE, outcome)
+        val manualRows = runBlocking { db.dao().outboxMessages().filter { it.state == ManualNotifyEcho.STATE } }
+        assertTrue("pedido sem cliente não pode ter texto guardado; veio $manualRows", manualRows.isEmpty())
+        val started = startedIntents.single()
+        assertEquals(Intent.ACTION_SEND, started.action)
+        assertEquals(null, started.dataString)
+    }
+
+    @Test
+    fun `notify for erased client keeps no text and uses no number`() {
+        val created = runBlocking {
+            val order = createAnaCashOrder()
+            val store = OrderStore(db)
+            assertTrue(store.moveStatus(order.order.id, OrderStatus.ACCEPTED, fixedNow - 60_000L) is StatusChangeResult.Moved)
+            assertTrue(store.moveStatus(order.order.id, OrderStatus.OUT_FOR_DELIVERY, fixedNow - 30_000L) is StatusChangeResult.Moved)
+            // A cliente pediu APAGAR com o pedido ainda em entrega: o pedido segue com conversa e telefone.
+            val clientId = requireNotNull(order.order.clientId)
+            val client = requireNotNull(db.dao().client(clientId))
+            db.dao().saveClient(client.copy(anonymizedAt = fixedNow - 10_000L))
+            requireNotNull(store.order(order.order.id))
+        }
+        assertTrue(created.order.conversationId != null)
+
+        val startedIntents = mutableListOf<Intent>()
+        val recordingContext = object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
+            override fun startActivity(intent: Intent) {
+                startedIntents += intent
+            }
+        }
+        val outcome = runBlocking { notifyCustomer(recordingContext, db, created, withEmojis = true) }
+
+        assertEquals(NotifyOutcome.OPENED_SHARE, outcome)
+        val manualRows = runBlocking { db.dao().outboxMessages().filter { it.state == ManualNotifyEcho.STATE } }
+        assertTrue("cliente apagada não pode ter texto guardado; veio $manualRows", manualRows.isEmpty())
+        val started = startedIntents.single()
+        assertEquals(Intent.ACTION_SEND, started.action)
+        assertTrue("não pode usar o número de quem pediu para apagar", started.dataString == null)
+    }
+
+    @Test
+    fun `notify without phone and conversation shares without echo`() {
+        val created = runBlocking {
+            val order = createOrderWithoutPhoneOrConversation()
+            val store = OrderStore(db)
+            assertTrue(store.moveStatus(order.order.id, OrderStatus.ACCEPTED, fixedNow - 60_000L) is StatusChangeResult.Moved)
+            assertTrue(store.moveStatus(order.order.id, OrderStatus.OUT_FOR_DELIVERY, fixedNow - 30_000L) is StatusChangeResult.Moved)
+            requireNotNull(store.order(order.order.id))
+        }
+
+        val activity = launch(null)
+        activity.shows("SAIU PARA ENTREGA", "Cliente removido", "Avisar cliente no WhatsApp")
+
+        activity.click("Avisar cliente no WhatsApp")
+
+        val started = activity.awaitStartedActivity()
+        val expectedBody = OrderMessages.customerDispatchText(created, withEmojis = true)
+
+        val manualRows = runBlocking { db.dao().outboxMessages().filter { it.state == ManualNotifyEcho.STATE } }
+        assertTrue("sem conversa não deve gravar eco MANUAL_NOTIFY; veio $manualRows", manualRows.isEmpty())
+
+        assertEquals(Intent.ACTION_SEND, started.action)
+        assertEquals("text/plain", started.type)
+        assertEquals(WHATSAPP_BUSINESS_PACKAGE, started.`package`)
+        assertEquals(expectedBody, started.getStringExtra(Intent.EXTRA_TEXT))
+
+        // Sem WhatsApp Business instalado (ActivityNotFoundException), notifyCustomer devolve WHATSAPP_MISSING.
+        val missingWhatsAppContext = object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
+            override fun startActivity(intent: Intent) {
+                throw ActivityNotFoundException("WhatsApp Business ausente")
+            }
+        }
+        val missingOutcome = runBlocking {
+            notifyCustomer(missingWhatsAppContext, db, created, withEmojis = true)
+        }
+        assertEquals(NotifyOutcome.WHATSAPP_MISSING, missingOutcome)
+    }
+
+    @Test
+    fun `delivered button in sheet moves dispatched order to delivered`() {
+        val created = runBlocking {
+            val order = createAnaCashOrder()
+            val store = OrderStore(db)
+            assertTrue(store.moveStatus(order.order.id, OrderStatus.ACCEPTED, fixedNow - 60_000L) is StatusChangeResult.Moved)
+            assertTrue(store.moveStatus(order.order.id, OrderStatus.OUT_FOR_DELIVERY, fixedNow - 30_000L) is StatusChangeResult.Moved)
+            requireNotNull(store.order(order.order.id))
+        }
+
+        val activity = launch(null)
+        activity.shows("SAIU PARA ENTREGA", "Ana Paula")
+        activity.click("Ana Paula")
+        activity.shows("Entregue", "Mandar ao entregador", "Avisar cliente")
+
+        // Diretor da Fase 4, achado C: o botão "Entregue" não tinha prova nenhuma.
+        activity.click("Entregue")
+        val stored = awaitDb({ OrderStore(db).order(created.order.id) }, { it?.order?.status == OrderStatus.DELIVERED })
+        assertEquals(OrderStatus.DELIVERED, stored?.order?.status)
+    }
+
+    @Test
+    fun `order detail sheet guards notify until dispatched, shares with courier and cancels with confirmation`() {
+        val created = runBlocking {
+            val order = createAnaCashOrder()
+            val store = OrderStore(db)
+            assertTrue(store.moveStatus(order.order.id, OrderStatus.ACCEPTED, fixedNow - 60_000L) is StatusChangeResult.Moved)
+            requireNotNull(store.order(order.order.id))
+        }
+
+        val activity = launch(null)
+        activity.shows("ACEITO", "Ana Paula")
+
+        activity.click("Ana Paula")
+        activity.shows(
+            "✓ Novo",
+            "Aceito",
+            "Saiu",
+            "Entregue",
+            "Dinheiro · levar troco de R$ 10,10",
+            "CONFERIR DOCUMENTO com foto na entrega: tem bebida alcoólica.",
+            "Saiu para entrega",
+            "Mandar ao entregador",
+            "Avisar cliente",
+            "Cancelar pedido",
+        )
+        assertTrue("Avisar cliente deve ficar desligado enquanto ACEITO", activity.isButtonDisabled("Avisar cliente"))
+
+        activity.click("Mandar ao entregador")
+        val chooserIntent = activity.awaitStartedActivity()
+        assertEquals(Intent.ACTION_CHOOSER, chooserIntent.action)
+        assertEquals("Mandar ao entregador", chooserIntent.getStringExtra(Intent.EXTRA_TITLE))
+        @Suppress("DEPRECATION")
+        val innerIntent = chooserIntent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+        assertNotNull(innerIntent)
+        assertEquals(Intent.ACTION_SEND, innerIntent!!.action)
+        assertEquals("text/plain", innerIntent.type)
+        assertNull("compartilhamento com entregador não deve fixar pacote", innerIntent.`package`)
+        assertEquals(
+            OrderMessages.courierText(created, withEmojis = true, zone = zone),
+            innerIntent.getStringExtra(Intent.EXTRA_TEXT),
+        )
+
+        activity.click("Saiu para entrega")
+        val dispatched = awaitDb({ OrderStore(db).order(created.order.id) }) {
+            it?.order?.status == OrderStatus.OUT_FOR_DELIVERY
+        }
+        assertEquals(OrderStatus.OUT_FOR_DELIVERY, dispatched?.order?.status)
+        activity.shows("Pedido #1 saiu para entrega.", "✓ Aceito")
+        var waitTries = 0
+        while (activity.isButtonDisabled("Avisar cliente") && waitTries++ < 40) {
+            Thread.sleep(25)
+            settle()
+        }
+        assertFalse("Avisar cliente deve habilitar após Saiu", activity.isButtonDisabled("Avisar cliente"))
+
+        activity.click("Cancelar pedido")
+        activity.shows("Cancelar o pedido #1?", "O cliente não é avisado sozinho.", "Confirmar cancelamento")
+        activity.click("Confirmar cancelamento")
+
+        val cancelled = awaitDb({ OrderStore(db).order(created.order.id) }) {
+            it?.order?.status == OrderStatus.CANCELLED
+        }
+        assertEquals(OrderStatus.CANCELLED, cancelled?.order?.status)
+        activity.shows("Pedido #1 cancelado.")
+    }
+}

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://barberflow.local/contracts/license-claims.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "licenseId", "businessId", "deviceId", "plan", "status", "issuedAt", "expiresAt"],
+  "properties": {
+    "version": { "const": 1 },
+    "licenseId": { "type": "string", "format": "uuid" },
+    "businessId": { "type": "string", "format": "uuid" },
+    "deviceId": { "type": "string", "format": "uuid" },
+    "plan": { "enum": ["trial", "monthly", "lifetime"] },
+    "status": { "enum": ["trialing", "active", "past_due", "expired", "blocked", "revoked"] },
+    "issuedAt": { "type": "string", "format": "date-time" },
+    "expiresAt": { "type": ["string", "null"], "format": "date-time" }
+  },
+  "if": { "properties": { "plan": { "const": "lifetime" } } },
+  "then": { "properties": { "expiresAt": { "type": "null" }, "status": { "const": "active" } } },
+  "else": { "properties": { "expiresAt": { "type": "string", "format": "date-time" } } }
+}

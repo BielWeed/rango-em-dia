@@ -1,0 +1,906 @@
+package com.barberflow.app.update
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.SystemClock
+import android.provider.Settings
+import com.barberflow.app.AppStartup
+import com.barberflow.app.BuildConfig
+import com.barberflow.app.MainActivity
+import com.barberflow.app.R
+import com.barberflow.app.messaging.KeepAlive
+import com.barberflow.app.messaging.MessagingSettings
+import com.barberflow.app.messaging.RoboLigadoService
+import com.barberflow.app.messaging.RobotAlerts
+import com.barberflow.app.messaging.RobotWatchdog
+import com.barberflow.app.messaging.RobotWatchdogReceiver
+import com.barberflow.app.messaging.robotLicenseProvider
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
+import java.io.IOException
+import java.net.URL
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.security.cert.Certificate
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ssl.HttpsURLConnection
+
+/**
+ * Checagem em segundo plano (carona no vigia do robô) e notificação de nova versão:
+ * uma notificação por versionCode, falhas silenciosas sem quebrar o vigia, janela de 1 h
+ * própria respeitando checagem na abertura, toque levando à tela de atualização, limpeza
+ * após atualizar e respeito total à permissão POST_NOTIFICATIONS.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class UpdateBackgroundCheckTest {
+    private val context: Context get() = RuntimeEnvironment.getApplication()
+    private val alarmManager: AlarmManager get() = context.getSystemService(AlarmManager::class.java)
+    private val notifications: NotificationManager get() = context.getSystemService(NotificationManager::class.java)
+    private val store: SharedPrefsUpdateCheckStore get() = SharedPrefsUpdateCheckStore(context)
+
+    private val originalRebinder = AppStartup.listenerRebinder
+    private val originalLicense = robotLicenseProvider
+    private val originalKeepAliveEnabled = KeepAlive.enabled
+    private val originalKeepAliveStarter = KeepAlive.starter
+    private val originalWatchdogBackground = RobotWatchdog.background
+
+    private lateinit var keys: KeyPair
+    private lateinit var testConfig: UpdateConfiguration
+    private var clock = 1_800_000_000_000L
+    private var installedVersion = BuildConfig.VERSION_CODE
+    private var rebinds = 0
+    private val listener =
+        "${RuntimeEnvironment.getApplication().packageName}/com.barberflow.app.messaging.WhatsAppNotificationService"
+
+    private fun updateNotification(): Notification? =
+        shadowOf(notifications).getNotification(UpdateNotification.NOTIFICATION_ID)
+
+    private fun alarms() = shadowOf(alarmManager).scheduledAlarms
+
+    private fun grantListener(granted: Boolean) =
+        Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners", if (granted) listener else "")
+
+    private fun signedManifest(
+        versionCode: Int,
+        versionName: String = "0.6.$versionCode",
+        issuedAt: Long = clock - 60_000L,
+        expiresAt: Long = clock + 30L * 86_400_000L,
+        tamperSignature: Boolean = false,
+    ): String {
+        val payload = JSONObject()
+            .put("packageName", BuildConfig.APPLICATION_ID)
+            .put("versionCode", versionCode)
+            .put("versionName", versionName)
+            .put("issuedAt", issuedAt)
+            .put("expiresAt", expiresAt)
+            .put("downloadUrl", "https://updates.example.test/releases/v$versionCode.apk")
+            .put("sha256", "a".repeat(64))
+            .toString()
+            .toByteArray(Charsets.UTF_8)
+        val signatureBytes = if (tamperSignature) {
+            ByteArray(70)
+        } else {
+            Signature.getInstance("SHA256withECDSA").apply {
+                initSign(keys.private)
+                update(payload)
+            }.sign()
+        }
+        return JSONObject()
+            .put("payload", Base64.getEncoder().encodeToString(payload))
+            .put("signature", Base64.getEncoder().encodeToString(signatureBytes))
+            .toString()
+    }
+
+    @Before
+    fun setUp() {
+        UpdateRuntime.resetForTest()
+        UpdateBackgroundCheck.resetForTest()
+        UpdateBackgroundCheck.cancelAlarm(context)
+        UpdateBackgroundCheck.alarmBackground = { it.run() }
+        UpdateCleanup.updatesDir(context).deleteRecursively()
+        context.getSharedPreferences(SharedPrefsUpdateCheckStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        context.getSharedPreferences("robot_watch", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        notifications.cancelAll()
+        shadowOf(alarmManager).scheduledAlarms.clear()
+
+        keys = KeyPairGenerator.getInstance("EC")
+            .apply { initialize(ECGenParameterSpec("secp256r1")) }
+            .generateKeyPair()
+        testConfig = UpdateConfiguration(
+            manifestUrl = "https://updates.example.test/manifest.json",
+            publicKey = Base64.getEncoder().encodeToString(keys.public.encoded),
+        )
+
+        clock = 1_800_000_000_000L
+        installedVersion = BuildConfig.VERSION_CODE
+        rebinds = 0
+
+        UpdateRuntime.configProvider = { testConfig }
+        UpdateRuntime.clockMillis = { clock }
+        UpdateRuntime.installedVersionCodeProvider = { installedVersion }
+
+        KeepAlive.resetPendingForTest()
+        KeepAlive.enabled = { true }
+        KeepAlive.starter = { _, _ -> }
+        robotLicenseProvider = { true }
+        RobotWatchdog.background = { it.run() }
+        AppStartup.listenerRebinder = { rebinds++ }
+        MessagingSettings(context).apply {
+            setListenerConnected(false)
+            operationalEnabled = true
+            paused = false
+        }
+        grantListener(true)
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(notifications).setNotificationsEnabled(true)
+    }
+
+    @After
+    fun tearDown() {
+        UpdateBackgroundCheck.cancelAlarm(context)
+        UpdateRuntime.resetForTest()
+        UpdateBackgroundCheck.resetForTest()
+        UpdateCleanup.updatesDir(context).deleteRecursively()
+        context.getSharedPreferences(SharedPrefsUpdateCheckStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        AppStartup.listenerRebinder = originalRebinder
+        robotLicenseProvider = originalLicense
+        KeepAlive.enabled = originalKeepAliveEnabled
+        KeepAlive.starter = originalKeepAliveStarter
+        RobotWatchdog.background = originalWatchdogBackground
+        MessagingSettings(context).setListenerConnected(false)
+        grantListener(false)
+    }
+
+    // ---------- notificação: uma vez por versão, sobe para versão maior ----------
+
+    @Test(timeout = 30_000)
+    fun `watchdog run with new signed version posts once, does not repeat same version, and notifies again on higher version`() {
+        val v1 = installedVersion + 1
+        val v2 = installedVersion + 2
+        var currentBody = signedManifest(versionCode = v1, versionName = "0.6.0")
+        val fetches = AtomicInteger(0)
+        var lastConnection: FakeConnection? = null
+
+        UpdateBackgroundCheck.connectionOpener = {
+            fetches.incrementAndGet()
+            FakeConnection(200, currentBody, currentBody.toByteArray(Charsets.UTF_8).size.toLong()).also {
+                lastConnection = it
+            }
+        }
+
+        // 1ª rodada do vigia: baixa manifesto assinado, verifica e posta a notificação uma vez.
+        RobotWatchdog.run(context)
+        assertEquals(1, fetches.get())
+        assertEquals(1, alarms().size)
+
+        val conn = requireNotNull(lastConnection)
+        assertEquals(UpdateBackgroundCheck.CONNECT_TIMEOUT_MS, conn.connectTimeout)
+        assertEquals(UpdateBackgroundCheck.READ_TIMEOUT_MS, conn.readTimeout)
+        assertTrue(conn.disconnected)
+
+        val posted = requireNotNull(updateNotification())
+        assertNotEquals("ID próprio diferente do aviso do robô", RobotAlerts.NOTIFICATION_ID, UpdateNotification.NOTIFICATION_ID)
+        assertNotEquals("ID próprio diferente do modo ligado", RoboLigadoService.NOTIFICATION_ID, UpdateNotification.NOTIFICATION_ID)
+        assertEquals("versao_nova", posted.channelId)
+        assertEquals("Nova versão do Adega Flow", UpdateNotification.TITLE)
+        assertEquals("Nova versão do ${UpdateNotification.APP_NAME}", UpdateNotification.TITLE)
+        assertEquals("Toque para atualizar o app. Leva menos de um minuto.", UpdateNotification.TEXT)
+        assertEquals(UpdateNotification.TITLE, posted.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals(UpdateNotification.TEXT, posted.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals(UpdateNotification.TEXT, posted.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString())
+        assertEquals(Notification.VISIBILITY_PUBLIC, posted.visibility)
+        assertTrue("autoCancel obrigatório", posted.flags and Notification.FLAG_AUTO_CANCEL != 0)
+        assertEquals(R.drawable.ic_stat_robo, posted.icon)
+        // Sem dado de cliente na notificação.
+        assertNull(posted.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
+        assertNull(posted.extras.getCharSequence(Notification.EXTRA_INFO_TEXT))
+        assertNull(posted.extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT))
+        assertFalse(posted.extras.containsKey(Notification.EXTRA_MESSAGES))
+
+        val channel: NotificationChannel = requireNotNull(notifications.getNotificationChannel("versao_nova"))
+        assertEquals("Atualizações do app", channel.name.toString())
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, channel.importance)
+        assertEquals(Notification.VISIBILITY_PUBLIC, channel.lockscreenVisibility)
+
+        // Também grava o update no cache para o painel já abrir com "Atualizar agora", sem baixar nem instalar sozinho.
+        assertEquals(v1, store.readCachedUpdate()?.versionCode)
+        assertEquals(v1, store.readLastNotifiedVersionCode())
+        assertFalse("nunca baixa APK sozinho", UpdateCleanup.updatesDir(context).exists())
+        assertTrue("nunca inicia sessão de instalação sozinho", context.packageManager.packageInstaller.mySessions.isEmpty())
+
+        // 2ª rodada logo depois (dentro de 1 h): nem vai à rede nem repete.
+        RobotWatchdog.run(context)
+        assertEquals(1, fetches.get())
+
+        // Mesmo depois de 1 h e mesmo se a dona dispensou a notificação da bandeja, a MESMA versão v1 não repete.
+        notifications.cancel(UpdateNotification.NOTIFICATION_ID)
+        assertNull(updateNotification())
+        clock += UpdateBackgroundCheck.INTERVAL_MS
+        RobotWatchdog.run(context)
+        assertEquals("após 1 h consulta a rede de novo", 2, fetches.get())
+        assertNull("mesma versão v1 já foi avisada: não repete", updateNotification())
+        assertEquals(v1, store.readLastNotifiedVersionCode())
+
+        // Sai uma versão maior (v2): após mais 1 h volta a notificar.
+        currentBody = signedManifest(versionCode = v2, versionName = "0.7.0")
+        clock += UpdateBackgroundCheck.INTERVAL_MS
+        RobotWatchdog.run(context)
+        assertEquals(3, fetches.get())
+        assertNotNull("versão mais nova v2 deve notificar novamente", updateNotification())
+        assertEquals(v2, store.readLastNotifiedVersionCode())
+        assertEquals(v2, store.readCachedUpdate()?.versionCode)
+    }
+
+    @Test(timeout = 30_000)
+    fun `watchdog run checks updates even when the listener is connected`() {
+        MessagingSettings(context).setListenerConnected(true)
+        val body = signedManifest(versionCode = installedVersion + 1)
+        UpdateBackgroundCheck.connectionOpener = { FakeConnection(200, body, body.length.toLong()) }
+
+        RobotWatchdog.run(context)
+
+        assertEquals("ouvinte conectado nunca chama recover", 0, rebinds)
+        assertNull(shadowOf(notifications).getNotification(RobotAlerts.NOTIFICATION_ID))
+        assertNotNull("com ouvinte conectado a checagem de versão continua rodando", updateNotification())
+        assertEquals(1, alarms().size)
+    }
+
+    @Test(timeout = 30_000)
+    fun `watchdog broadcast receiver ACTION_TICK triggers the background update check`() {
+        val body = signedManifest(versionCode = installedVersion + 1)
+        UpdateBackgroundCheck.connectionOpener = { FakeConnection(200, body, body.length.toLong()) }
+
+        RobotWatchdogReceiver().onReceive(context, Intent(RobotWatchdog.ACTION_TICK))
+
+        assertNotNull(updateNotification())
+        assertEquals(1, alarms().size)
+        assertEquals(1, rebinds)
+    }
+
+    // ---------- caca G1: versao retirada do canal tira o aviso da bandeja ----------
+
+    private fun verified(versionCode: Int) = VerifiedUpdate(
+        versionCode = versionCode,
+        versionName = "0.6.$versionCode",
+        downloadUrl = "https://updates.example.test/releases/v$versionCode.apk",
+        sha256 = "a".repeat(64),
+        expiresAt = clock + 30L * 86_400_000L,
+    )
+
+    @Test(timeout = 30_000)
+    fun `caca G1 - version withdrawn from the channel takes its notice off the tray`() {
+        val withdrawn = installedVersion + 1
+        var served: VerifiedUpdate? = verified(withdrawn)
+        var servedIssuedAt = clock
+        UpdateBackgroundCheck.manifestReader = { _, _, _ -> ManifestReading(served, servedIssuedAt) }
+
+        UpdateBackgroundCheck.runIfDue(context)
+        assertNotNull("o aviso da versao nova saiu", updateNotification())
+        assertEquals(withdrawn, store.readLastNotifiedVersionCode())
+
+        // O canal retira a versao (manifesto sem atualizacao, assinado depois): o celular continua na versao antiga.
+        clock += UpdateBackgroundCheck.INTERVAL_MS + 1_000L
+        served = null
+        servedIssuedAt = clock
+        UpdateBackgroundCheck.runIfDue(context)
+        assertNull("versao retirada: o aviso nao pode ficar na bandeja convidando a atualizar", updateNotification())
+    }
+
+    @Test(timeout = 30_000)
+    fun `caca G1 - control - failed fetch does not take the notice off the tray`() {
+        val v = installedVersion + 1
+        // Aviso COM carimbo, para a falha nao passar so porque o aviso nao tem carimbo. A guarda fetchSucceeded do vigia e travada
+        // tambem pelo teste da espera de 15 min (falha nao grava readLastBackgroundSuccessMs) e pelo cache conferido aqui.
+        UpdateBackgroundCheck.manifestReader = { _, _, _ -> ManifestReading(verified(v), clock) }
+        UpdateBackgroundCheck.runIfDue(context)
+        assertNotNull(updateNotification())
+        assertEquals("o aviso guardou o carimbo do manifesto", clock, store.readLastNotifiedManifestIssuedAt())
+
+        // Rede fora: nao se sabe se a versao foi retirada, o aviso fica.
+        clock += UpdateBackgroundCheck.INTERVAL_MS + 1_000L
+        UpdateBackgroundCheck.manifestReader = { _, _, _ -> throw IOException("sem internet") }
+        UpdateBackgroundCheck.runIfDue(context)
+        assertNotNull("sem resposta do canal o aviso continua", updateNotification())
+        assertEquals("sem resposta do canal a versao guardada continua", v, store.readCachedUpdate()?.versionCode)
+    }
+
+    @Test(timeout = 30_000)
+    fun `caca G1 - control - version still offered keeps its notice`() {
+        val v = installedVersion + 1
+        // Aviso COM carimbo e uma leitura POSTERIOR que ainda oferece a versao: o carimbo posterior sozinho limparia o aviso se a
+        // checagem tratasse "versao ainda oferecida" como retirada.
+        var servedIssuedAt = clock
+        UpdateBackgroundCheck.manifestReader = { _, _, _ -> ManifestReading(verified(v), servedIssuedAt) }
+        UpdateBackgroundCheck.runIfDue(context)
+        assertNotNull(updateNotification())
+
+        clock += UpdateBackgroundCheck.INTERVAL_MS + 1_000L
+        servedIssuedAt = clock
+        UpdateBackgroundCheck.runIfDue(context)
+        assertNotNull("a versao segue no canal: o aviso fica", updateNotification())
+    }
+
+    @Test(timeout = 30_000)
+    fun `caca G1 - after the withdrawal a higher version notifies again and a repeated check is harmless`() {
+        val withdrawn = installedVersion + 1
+        var served: VerifiedUpdate? = verified(withdrawn)
+        var servedIssuedAt = clock
+        UpdateBackgroundCheck.manifestReader = { _, _, _ -> ManifestReading(served, servedIssuedAt) }
+        UpdateBackgroundCheck.runIfDue(context)
+        assertNotNull(updateNotification())
+
+        clock += UpdateBackgroundCheck.INTERVAL_MS + 1_000L
+        served = null
+        servedIssuedAt = clock
+        UpdateBackgroundCheck.runIfDue(context)
+        assertNull(updateNotification())
+        // Repetir a checagem (nada a limpar) nao lanca nem recria nada.
+        clock += UpdateBackgroundCheck.INTERVAL_MS + 1_000L
+        servedIssuedAt = clock
+        UpdateBackgroundCheck.runIfDue(context)
+        assertNull(updateNotification())
+
+        // Sai uma versao MAIOR: volta a avisar (o carimbo de "ja avisado" continua valendo so ate a versao retirada).
+        clock += UpdateBackgroundCheck.INTERVAL_MS + 1_000L
+        servedIssuedAt = clock
+        served = verified(withdrawn + 1)
+        UpdateBackgroundCheck.runIfDue(context)
+        assertNotNull("versao maior que a retirada avisa de novo", updateNotification())
+        assertEquals(withdrawn + 1, store.readLastNotifiedVersionCode())
+    }
+
+    // ---------- falhas silenciosas sem jamais quebrar o vigia ----------
+
+    @Test(timeout = 30_000)
+    fun `network failure, missing config, bad signature, 404, expired manifest and timeout fail silently and keep watchdog working`() {
+        val unconfiguredFetches = AtomicInteger(0)
+        val cases: List<Pair<String, () -> Unit>> = listOf(
+            "falha de rede" to {
+                UpdateBackgroundCheck.connectionOpener = { throw IOException("sem internet") }
+            },
+            "canal não configurado (ex.: Play Store)" to {
+                UpdateRuntime.configProvider = { null }
+                UpdateBackgroundCheck.connectionOpener = {
+                    unconfiguredFetches.incrementAndGet()
+                    throw IOException("não deveria abrir rede")
+                }
+            },
+            "assinatura inválida" to {
+                val bad = signedManifest(versionCode = installedVersion + 1, tamperSignature = true)
+                UpdateBackgroundCheck.connectionOpener = { FakeConnection(200, bad, bad.length.toLong()) }
+            },
+            "Error da plataforma na rede (AssertionError do HttpsURLConnection)" to {
+                UpdateBackgroundCheck.connectionOpener = { throw AssertionError("getsockname failed: EBADF") }
+            },
+            "canal 404 / repositório ausente" to {
+                UpdateBackgroundCheck.connectionOpener = { FakeConnection(404, "Not Found", 9L) }
+            },
+            "manifesto expirado" to {
+                val expired = signedManifest(
+                    versionCode = installedVersion + 1,
+                    issuedAt = clock - 10_000L,
+                    expiresAt = clock,
+                )
+                UpdateBackgroundCheck.connectionOpener = { FakeConnection(200, expired, expired.length.toLong()) }
+            },
+            "timeout dentro do orçamento do goAsync" to {
+                val block = CountDownLatch(1)
+                UpdateBackgroundCheck.fetchTimeoutMs = 100L
+                UpdateBackgroundCheck.connectionOpener = {
+                    block.await(5, TimeUnit.SECONDS)
+                    throw IOException("late")
+                }
+            },
+        )
+
+        for ((label, arrange) in cases) {
+            setUp()
+            arrange()
+
+            RobotWatchdog.run(context)
+
+            assertNull("$label não pode postar notificação", updateNotification())
+            assertEquals("$label não pode impedir o vigia de rearmar o alarme", 1, alarms().size)
+            assertEquals("$label não pode impedir AppStartup.recover", 1, rebinds)
+            assertFalse("$label não pode colocar erro na tela", UpdateRuntime.state.value is UpdateCheckState.Failed)
+            assertEquals("$label não pode gravar versão avisada", 0, store.readLastNotifiedVersionCode())
+        }
+        assertEquals("canal não configurado nunca abre conexão de rede", 0, unconfiguredFetches.get())
+    }
+
+    /** Hoje o canal da adega (repositório BielWeed/adega-flow) ainda não existe: o endereço padrão responde 404. */
+    @Test(timeout = 30_000)
+    fun `adega default channel answering 404 stays silent and the watchdog keeps rearming`() {
+        val adegaChannel = "https://raw.githubusercontent.com/BielWeed/adega-flow/canal-atualizacao/manifest.json"
+        val opened = mutableListOf<String>()
+        UpdateRuntime.configProvider = { UpdateConfiguration(adegaChannel, testConfig.publicKey) }
+        UpdateBackgroundCheck.connectionOpener = { url ->
+            opened += url.toString()
+            FakeConnection(404, "Not Found", 9L)
+        }
+
+        RobotWatchdog.run(context)
+
+        assertEquals("a checagem foi ao canal da adega", listOf(adegaChannel), opened)
+        assertNull("sem notificação", updateNotification())
+        assertFalse("sem erro na tela", UpdateRuntime.state.value is UpdateCheckState.Failed)
+        assertEquals("sem versão avisada", 0, store.readLastNotifiedVersionCode())
+        assertEquals("o vigia rearma o alarme", 1, alarms().size)
+        assertEquals("AppStartup.recover continua", 1, rebinds)
+    }
+
+    @Test(timeout = 30_000)
+    fun `when robot is not configured watchdog cancels itself and skips background update check`() {
+        MessagingSettings(context).clearLocalData()
+        val fetches = AtomicInteger(0)
+        UpdateBackgroundCheck.connectionOpener = {
+            fetches.incrementAndGet()
+            val body = signedManifest(versionCode = installedVersion + 1)
+            FakeConnection(200, body, body.length.toLong())
+        }
+
+        RobotWatchdog.run(context)
+
+        assertEquals(0, fetches.get())
+        assertNull(updateNotification())
+        assertTrue(alarms().isEmpty())
+    }
+
+    // ---------- janela de 1 h própria do vigia + checagem na abertura conta ----------
+
+    @Test(timeout = 30_000)
+    fun `one hour interval uses its own timestamp, counts check on open, and recovers if clock moves backwards`() = runBlocking {
+        val fetches = AtomicInteger(0)
+        val body = signedManifest(versionCode = installedVersion) // versão atual -> sem notificação, só mede frequência
+        UpdateBackgroundCheck.connectionOpener = {
+            fetches.incrementAndGet()
+            FakeConnection(200, body, body.length.toLong())
+        }
+
+        // 1) Checagem em segundo plano respeita 1 h e não mexe no carimbo da abertura.
+        val t0 = clock
+        RobotWatchdog.run(context)
+        assertEquals(1, fetches.get())
+        assertEquals(t0, store.readLastBackgroundCheckMs())
+        assertEquals("não reutiliza o carimbo de 1 h da abertura", 0L, store.readLastCheckMs())
+
+        clock = t0 + UpdateBackgroundCheck.INTERVAL_MS - 1L
+        RobotWatchdog.run(context)
+        assertEquals("antes de 1 h não consulta de novo", 1, fetches.get())
+
+        clock = t0 + UpdateBackgroundCheck.INTERVAL_MS
+        RobotWatchdog.run(context)
+        assertEquals("exatamente 1 h depois consulta de novo", 2, fetches.get())
+        assertEquals(clock, store.readLastBackgroundCheckMs())
+        assertEquals(0L, store.readLastCheckMs())
+
+        // 2) Uma checagem ao abrir o app também conta como "checado" para a janela de 1 h do vigia.
+        setUp()
+        val openFetches = AtomicInteger(0)
+        val bgFetches = AtomicInteger(0)
+        UpdateRuntime.manifestFetcher = {
+            openFetches.incrementAndGet()
+            null
+        }
+        // setUp() gera chave nova: o manifesto tem de ser assinado de novo, senão a consulta do vigia FALHA
+        // (assinatura inválida) e só a falha seria contada — exatamente o que a abertura não pode aproveitar.
+        val freshBody = signedManifest(versionCode = installedVersion)
+        UpdateBackgroundCheck.connectionOpener = {
+            bgFetches.incrementAndGet()
+            FakeConnection(200, freshBody, freshBody.length.toLong())
+        }
+
+        val t1 = clock
+        UpdateRuntime.runStartupTasks(context)
+        assertEquals(1, openFetches.get())
+        assertEquals(t1, store.readLastCheckMs())
+        assertEquals(0L, store.readLastBackgroundCheckMs())
+
+        clock = t1 + 10L * 60_000L
+        RobotWatchdog.run(context)
+        assertEquals("10 min depois da abertura não consulta no vigia", 0, bgFetches.get())
+
+        clock = t1 + UpdateBackgroundCheck.INTERVAL_MS - 1L
+        RobotWatchdog.run(context)
+        assertEquals("1 ms antes de completar o intervalo do vigia ainda não consulta", 0, bgFetches.get())
+
+        val t2 = t1 + UpdateBackgroundCheck.INTERVAL_MS
+        clock = t2
+        RobotWatchdog.run(context)
+        assertEquals("após o intervalo da abertura o vigia consulta", 1, bgFetches.get())
+        assertEquals("carimbo da abertura segue intacto", t1, store.readLastCheckMs())
+        assertEquals(t2, store.readLastBackgroundCheckMs())
+
+        // A abertura também conta a consulta que o vigia acabou de fazer (t2): 10 min depois dela não consulta de novo.
+        clock = t2 + 10L * 60_000L
+        UpdateRuntime.runStartupTasks(context)
+        assertEquals("o vigia consultou há 10 min: abrir o app não repete a rede", 1, openFetches.get())
+
+        // Nova abertura 1 h depois da consulta mais recente (a do vigia) segue seu ciclo sem tocar o carimbo do vigia.
+        val t3 = t2 + UpdateAutoChecker.INTERVAL_MS
+        clock = t3
+        UpdateRuntime.runStartupTasks(context)
+        assertEquals(2, openFetches.get())
+        assertEquals(t3, store.readLastCheckMs())
+        assertEquals("carimbo do vigia segue intacto após a abertura", t2, store.readLastBackgroundCheckMs())
+
+        // Mesmo depois de vencer o carimbo próprio do vigia (t2), a abertura recente (t3) faz o vigia pular.
+        clock = maxOf(t3 + 10L * 60_000L, t2 + UpdateBackgroundCheck.INTERVAL_MS)
+        RobotWatchdog.run(context)
+        assertEquals("abertura recente faz o vigia pular mesmo após vencer o próprio carimbo", 1, bgFetches.get())
+
+        // 3) Relógio voltando para trás não trava permanentemente nem vira tempestade a cada 10 min.
+        store.writeLastBackgroundCheckMs(clock + 24L * 60L * 60_000L)
+        store.writeLastCheckMs(clock + 24L * 60L * 60_000L)
+        RobotWatchdog.run(context)
+        assertEquals("relógio atrasado permite rodar uma vez", 2, bgFetches.get())
+        assertEquals(clock, store.readLastBackgroundCheckMs())
+
+        clock += 10L * 60_000L
+        RobotWatchdog.run(context)
+        assertEquals("10 min depois não repete mesmo com last_auto_check_ms ainda no futuro", 2, bgFetches.get())
+    }
+
+    // ---------- toque abre MainActivity direto na tela de Atualizações ----------
+
+    @Test(timeout = 30_000)
+    fun `tapping notification carries MainActivity intent to update screen with FLAG_IMMUTABLE and autoCancel`() {
+        val body = signedManifest(versionCode = installedVersion + 1)
+        UpdateBackgroundCheck.connectionOpener = { FakeConnection(200, body, body.length.toLong()) }
+
+        RobotWatchdog.run(context)
+
+        val posted = requireNotNull(updateNotification())
+        assertTrue(posted.flags and Notification.FLAG_AUTO_CANCEL != 0)
+        val pending: PendingIntent = requireNotNull(posted.contentIntent)
+        val shadow = shadowOf(pending)
+        assertTrue(shadow.isActivityIntent)
+        assertEquals(MainActivity::class.java.name, shadow.savedIntent.component!!.className)
+        assertTrue("Intent deve pedir abertura da tela de atualização", MainActivity.wantsOpenUpdates(shadow.savedIntent))
+        assertTrue("FLAG_IMMUTABLE obrigatório", shadow.flags and PendingIntent.FLAG_IMMUTABLE != 0)
+    }
+
+    // ---------- limpeza quando instalada >= avisada ----------
+
+    @Test(timeout = 30_000)
+    fun `notification is cleared once installed version reaches or exceeds notified version on watchdog, app open and package replaced`() =
+        runBlocking {
+            val base = installedVersion
+            val fetches = AtomicInteger(0)
+            var advertised = base + 1
+            UpdateBackgroundCheck.connectionOpener = {
+                fetches.incrementAndGet()
+                val body = signedManifest(versionCode = advertised)
+                FakeConnection(200, body, body.length.toLong())
+            }
+
+            // A) Limpa no vigia, mesmo DENTRO da janela de 1 h (sem precisar ir à rede).
+            RobotWatchdog.run(context)
+            assertNotNull(updateNotification())
+            assertEquals(1, fetches.get())
+
+            // Ainda na versão antiga: não limpa.
+            clock += 10L * 60_000L
+            RobotWatchdog.run(context)
+            assertNotNull("enquanto instalada < avisada o aviso fica", updateNotification())
+            UpdateRuntime.ensureStartupCleanup(context)
+            assertNotNull("abrir na versão antiga também mantém o aviso", updateNotification())
+
+            // Atualizou para versão igual à avisada: próxima rodada do vigia (ainda < 1 h) já limpa!
+            installedVersion = advertised
+            clock += 10L * 60_000L
+            RobotWatchdog.run(context)
+            assertNull("instalada == avisada deve limpar no vigia", updateNotification())
+            assertEquals("limpeza não depende de nova chamada de rede", 1, fetches.get())
+
+            // B) Limpa ao abrir o app (instalada > avisada).
+            advertised = base + 3
+            installedVersion = base
+            clock += UpdateBackgroundCheck.INTERVAL_MS
+            RobotWatchdog.run(context)
+            assertNotNull(updateNotification())
+
+            installedVersion = base + 4
+            UpdateRuntime.manifestFetcher = { null }
+            UpdateRuntime.runStartupTasks(context)
+            assertNull("instalada > avisada deve limpar ao abrir o app", updateNotification())
+
+            // C) Limpa logo após ACTION_MY_PACKAGE_REPLACED.
+            advertised = base + 5
+            installedVersion = base
+            clock += UpdateBackgroundCheck.INTERVAL_MS
+            RobotWatchdog.run(context)
+            assertNotNull(updateNotification())
+
+            installedVersion = base + 5
+            RobotWatchdogReceiver().onReceive(context, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+            assertNull("ACTION_MY_PACKAGE_REPLACED com nova versão instalada limpa na hora", updateNotification())
+        }
+
+    // ---------- permissão POST_NOTIFICATIONS, notificações desligadas e SecurityException ----------
+
+    @Test(timeout = 30_000)
+    fun `without POST_NOTIFICATIONS, notifications disabled, or on SecurityException nothing is posted and nothing breaks`() {
+        val v1 = installedVersion + 1
+        val body = signedManifest(versionCode = v1)
+        UpdateBackgroundCheck.connectionOpener = { FakeConnection(200, body, body.length.toLong()) }
+
+        // 1) Sem POST_NOTIFICATIONS no Android 13+.
+        shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        assertFalse(UpdateNotification.canPost(context))
+        RobotWatchdog.run(context)
+        assertNull(updateNotification())
+        assertEquals("não queima a versão enquanto sem permissão", 0, store.readLastNotifiedVersionCode())
+        assertEquals(1, alarms().size)
+        assertEquals(1, rebinds)
+
+        // 2) Com permissão, mas notificações do app desligadas nas configurações do celular.
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(notifications).setNotificationsEnabled(false)
+        assertFalse(UpdateNotification.canPost(context))
+        clock += UpdateBackgroundCheck.INTERVAL_MS
+        RobotWatchdog.run(context)
+        assertNull(updateNotification())
+        assertEquals(0, store.readLastNotifiedVersionCode())
+
+        // 3) SecurityException vinda do sistema ao postar.
+        shadowOf(notifications).setNotificationsEnabled(true)
+        var notifyAttempts = 0
+        UpdateBackgroundCheck.notificationNotifier = { _, _ ->
+            notifyAttempts++
+            throw SecurityException("sem permissão")
+        }
+        clock += UpdateBackgroundCheck.INTERVAL_MS
+        RobotWatchdog.run(context)
+        assertEquals(1, notifyAttempts)
+        assertNull(updateNotification())
+        assertEquals("SecurityException não deixa versão marcada como avisada", 0, store.readLastNotifiedVersionCode())
+
+        // 4) Com tudo liberado depois, a próxima rodada entrega normalmente.
+        UpdateBackgroundCheck.notificationNotifier = null
+        clock += UpdateBackgroundCheck.INTERVAL_MS
+        RobotWatchdog.run(context)
+        assertNotNull(updateNotification())
+        assertEquals(v1, store.readLastNotifiedVersionCode())
+    }
+
+    // ---------- janela de 1 h: abertura do app, vigia e "Procurar atualização" não repetem a rede ----------
+
+    @Test(timeout = 30_000)
+    fun `opening the app a minute after the watchdog already checked does not fetch again`() = runBlocking {
+        val body = signedManifest(versionCode = installedVersion)
+        val backgroundFetches = AtomicInteger(0)
+        val openFetches = AtomicInteger(0)
+        UpdateBackgroundCheck.connectionOpener = {
+            backgroundFetches.incrementAndGet()
+            FakeConnection(200, body, body.length.toLong())
+        }
+        UpdateRuntime.manifestFetcher = {
+            openFetches.incrementAndGet()
+            null
+        }
+        val t0 = clock
+
+        RobotWatchdog.run(context)
+        assertEquals(1, backgroundFetches.get())
+
+        clock = t0 + 60_000L
+        UpdateRuntime.runStartupTasks(context)
+        assertEquals("o vigia acabou de consultar: abrir o app não repete a rede", 0, openFetches.get())
+
+        clock = t0 + UpdateAutoChecker.INTERVAL_MS
+        UpdateRuntime.runStartupTasks(context)
+        assertEquals("passada 1 h, a abertura consulta", 1, openFetches.get())
+        assertEquals(clock, store.readLastCheckMs())
+    }
+
+    @Test(timeout = 30_000)
+    fun `a failed watchdog check waits 15 minutes in background and does not stop the app from checking when it opens`() = runBlocking {
+        val backgroundFetches = AtomicInteger(0)
+        val openFetches = AtomicInteger(0)
+        var failBackground = true
+        val body = signedManifest(versionCode = installedVersion)
+        UpdateBackgroundCheck.connectionOpener = {
+            backgroundFetches.incrementAndGet()
+            if (failBackground) throw IOException("sem internet")
+            FakeConnection(200, body, body.length.toLong())
+        }
+        UpdateRuntime.manifestFetcher = {
+            openFetches.incrementAndGet()
+            null
+        }
+        val t0 = clock
+
+        RobotWatchdog.run(context)
+        assertEquals(1, backgroundFetches.get())
+        assertEquals("falha não queima o carimbo de sucesso em segundo plano", 0L, store.readLastBackgroundCheckMs())
+        assertEquals("falha grava janela curta de nova tentativa", t0, store.readLastBackgroundFailureMs())
+        assertEquals("falha não grava carimbo de sucesso do vigia", 0L, store.readLastBackgroundSuccessMs())
+
+        clock = t0 + 5L * 60_000L
+        RobotWatchdog.run(context)
+        assertEquals("dentro dos 15 min após falha o vigia aguarda", 1, backgroundFetches.get())
+
+        UpdateRuntime.runStartupTasks(context)
+        assertEquals("vigia falhou em t0: abrir o app 5 min depois deve consultar", 1, openFetches.get())
+        assertEquals(clock, store.readLastCheckMs())
+
+        // Limpa carimbo da abertura para testar a retomada automática em segundo plano após 15 min.
+        store.writeLastCheckMs(0L)
+        failBackground = false
+        clock = t0 + UpdateAutoChecker.FAILURE_RETRY_INTERVAL_MS
+        RobotWatchdog.run(context)
+        assertEquals("após 15 min o segundo plano tenta de novo sem esperar 1 h", 2, backgroundFetches.get())
+        assertEquals(clock, store.readLastBackgroundCheckMs())
+        assertEquals(0L, store.readLastBackgroundFailureMs())
+    }
+
+    @Test(timeout = 30_000)
+    fun `standalone 4h update alarm runs UpdateCheckReceiver even with robot off and unlicensed and rearms on boot`() {
+        MessagingSettings(context).clearLocalData()
+        robotLicenseProvider = { false }
+        val body = signedManifest(versionCode = installedVersion + 1)
+        val fetches = AtomicInteger(0)
+        UpdateBackgroundCheck.connectionOpener = {
+            fetches.incrementAndGet()
+            FakeConnection(200, body, body.length.toLong())
+        }
+
+        UpdateBackgroundCheck.ensureAlarmArmed(context)
+        assertEquals(1, alarms().size)
+        val alarm = alarms().single()
+        assertEquals(AlarmManager.ELAPSED_REALTIME_WAKEUP, alarm.type)
+        assertEquals(UpdateBackgroundCheck.ALARM_INTERVAL_MS, alarm.interval)
+        val shadowPending = shadowOf(alarm.operation)
+        assertTrue(shadowPending.isBroadcastIntent)
+        assertEquals(UpdateCheckReceiver::class.java.name, shadowPending.savedIntent.component!!.className)
+        assertEquals(UpdateBackgroundCheck.ACTION_CHECK, shadowPending.savedIntent.action)
+        assertTrue("FLAG_IMMUTABLE obrigatório", shadowPending.flags and PendingIntent.FLAG_IMMUTABLE != 0)
+
+        // Chamar ensureAlarmArmed de novo não duplica nem empurra o alarme: o horário do disparo fica o mesmo
+        // mesmo com o relógio andando (abrir o app toda hora não pode adiar a checagem para sempre).
+        val firstTrigger = alarms().single().triggerAtTime
+        SystemClock.sleep(10 * 60_000L)
+        UpdateBackgroundCheck.ensureAlarmArmed(context)
+        assertEquals(1, alarms().size)
+        assertEquals("ensureAlarmArmed não empurra o alarme já agendado", firstTrigger, alarms().single().triggerAtTime)
+        // Rearmar de verdade (boot, troca de versão) em cima do alarme existente substitui, nunca empilha, e recomeça a contagem.
+        UpdateBackgroundCheck.armAlarm(context)
+        UpdateBackgroundCheck.armAlarm(context)
+        assertEquals("rearmar substitui o alarme anterior em vez de empilhar", 1, alarms().size)
+        assertTrue("o relógio andou e armAlarm recomeçou a contagem", alarms().single().triggerAtTime > firstTrigger)
+
+        // Disparo do alarme próprio checa e notifica mesmo sem robô e sem licença.
+        UpdateCheckReceiver().onReceive(context, Intent(UpdateBackgroundCheck.ACTION_CHECK))
+        assertEquals(1, fetches.get())
+        assertNotNull("deve notificar nova versão mesmo com robô desligado", updateNotification())
+
+        // BOOT_COMPLETED e MY_PACKAGE_REPLACED limpam aviso já instalado e rearmam o alarme.
+        installedVersion += 1
+        for (action in listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)) {
+            UpdateBackgroundCheck.cancelAlarm(context)
+            shadowOf(alarmManager).scheduledAlarms.clear()
+            UpdateCheckReceiver().onReceive(context, Intent(action))
+            assertEquals("$action deve rearmar o alarme de atualização", 1, alarms().size)
+            assertNull("$action deve limpar notificação já instalada", updateNotification())
+            val found = context.packageManager.queryBroadcastReceivers(Intent(action).setPackage(context.packageName), 0)
+            assertTrue(
+                "$action sem UpdateCheckReceiver no manifest",
+                found.any { it.activityInfo.name == UpdateCheckReceiver::class.java.name },
+            )
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun `unconfigured update channel never arms standalone update alarm`() {
+        UpdateRuntime.configProvider = { null }
+        UpdateBackgroundCheck.armAlarm(context)
+        UpdateBackgroundCheck.ensureAlarmArmed(context)
+        assertTrue(alarms().isEmpty())
+    }
+
+    @Test(timeout = 30_000)
+    fun `a watchdog stamp in the future because the clock went back never blocks the app opening`() = runBlocking {
+        val openFetches = AtomicInteger(0)
+        UpdateRuntime.manifestFetcher = {
+            openFetches.incrementAndGet()
+            null
+        }
+        store.writeLastBackgroundCheckMs(clock + 24L * 60L * 60_000L)
+        store.writeLastBackgroundSuccessMs(clock + 24L * 60L * 60_000L)
+
+        UpdateRuntime.runStartupTasks(context)
+
+        assertEquals(1, openFetches.get())
+    }
+
+    @Test(timeout = 30_000)
+    fun `a manual check counts as checked for the app opening and for the watchdog`() = runBlocking {
+        val manualFetches = AtomicInteger(0)
+        val backgroundFetches = AtomicInteger(0)
+        val body = signedManifest(versionCode = installedVersion)
+        UpdateRuntime.manifestFetcher = {
+            manualFetches.incrementAndGet()
+            null
+        }
+        UpdateBackgroundCheck.connectionOpener = {
+            backgroundFetches.incrementAndGet()
+            FakeConnection(200, body, body.length.toLong())
+        }
+        val t0 = clock
+
+        UpdateRuntime.checkForUpdates(context)
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (UpdateRuntime.state.value !is UpdateCheckState.UpToDate && System.nanoTime() < deadline) Thread.sleep(10)
+        assertEquals(UpdateCheckState.UpToDate, UpdateRuntime.state.value)
+        assertEquals(1, manualFetches.get())
+        assertEquals("a checagem manual grava o carimbo da abertura", t0, store.readLastCheckMs())
+
+        clock = t0 + 60_000L
+        UpdateRuntime.runStartupTasks(context)
+        RobotWatchdog.run(context)
+        assertEquals("a abertura não repete a consulta que a dona acabou de pedir", 1, manualFetches.get())
+        assertEquals("o vigia também não", 0, backgroundFetches.get())
+    }
+
+    @Test(timeout = 30_000)
+    fun `a failed manual check does not count as checked`() = runBlocking {
+        UpdateRuntime.manifestFetcher = { throw IOException("sem rede") }
+
+        UpdateRuntime.checkForUpdates(context)
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (UpdateRuntime.state.value !is UpdateCheckState.Failed && System.nanoTime() < deadline) Thread.sleep(10)
+        assertTrue(UpdateRuntime.state.value is UpdateCheckState.Failed)
+
+        assertEquals("falhou: a próxima abertura ainda pode tentar", 0L, store.readLastCheckMs())
+    }
+
+    private class FakeConnection(
+        private val code: Int,
+        private val body: String,
+        private val length: Long,
+    ) : HttpsURLConnection(URL("https://updates.example.test/manifest.json")) {
+        var disconnected = false
+        override fun getResponseCode() = code
+        override fun getContentLengthLong() = length
+        override fun getInputStream() = ByteArrayInputStream(body.toByteArray(Charsets.UTF_8))
+        override fun disconnect() { disconnected = true }
+        override fun usingProxy() = false
+        override fun connect() = Unit
+        override fun getCipherSuite() = "TEST_ONLY"
+        override fun getLocalCertificates(): Array<Certificate>? = null
+        override fun getServerCertificates(): Array<Certificate> = emptyArray()
+    }
+}

@@ -1,0 +1,153 @@
+package com.barberflow.app.adega.ui
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
+import com.barberflow.app.adega.domain.OrderWithItems
+import com.barberflow.app.conversation.ConversationStyles
+import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.messaging.ManualNotifyEcho
+import com.barberflow.app.messaging.WHATSAPP_BUSINESS_PACKAGE
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal const val ECHO_RECORD_FAILED_WARNING =
+    "Não deu para avisar o robô: ele vai pausar esta conversa quando você mandar."
+internal const val WHATSAPP_BUSINESS_MISSING_MESSAGE =
+    "WhatsApp Business não encontrado neste celular."
+
+internal enum class NotifyOutcome {
+    OPENED_CHAT,
+    OPENED_SHARE,
+    WHATSAPP_MISSING,
+}
+
+internal data class NotifyCustomerResult(
+    val outcome: NotifyOutcome,
+    val echoRecordFailed: Boolean,
+)
+
+/**
+ * Lê o estilo configurado para a adega (`conversation_preferences.stylePresetId`) para decidir
+ * se as mensagens manuais de pedido levam emojis decorativos. Padrão sem linha gravada: com emojis.
+ */
+internal suspend fun readOrderMessagesUseEmojis(db: AppDatabase): Boolean {
+    val prefs = db.dao().conversationPreferences()
+    return prefs?.let { ConversationStyles.usesDecorativeEmojis(it.stylePresetId) } ?: true
+}
+
+/**
+ * Grava o eco `MANUAL_NOTIFY` (quando há conversa vinculada) com o MESMO texto pré-preenchido e
+ * abre o WhatsApp Business (`com.whatsapp.w4b`) em conversa direta (`wa.me`) ou compartilhamento.
+ */
+internal suspend fun notifyCustomer(
+    context: Context,
+    db: AppDatabase,
+    order: OrderWithItems,
+    withEmojis: Boolean,
+): NotifyOutcome = notifyCustomerDetailed(context, db, order, withEmojis).outcome
+
+internal suspend fun notifyCustomerDetailed(
+    context: Context,
+    db: AppDatabase,
+    order: OrderWithItems,
+    withEmojis: Boolean,
+): NotifyCustomerResult {
+    val text = OrderMessages.customerDispatchText(order, withEmojis = withEmojis)
+    var echoRecordFailed = false
+    // Cliente que pediu APAGAR (ou que não existe mais): nada de texto dele guardado nem número usado.
+    // O aviso vai pelo compartilhar comum; o pedido em andamento ainda tem a conversa, mas o eco ficaria para sempre.
+    val erased = isClientErased(db, order.order.clientId)
+    val conversationId = order.order.conversationId.takeUnless { erased }
+    if (conversationId != null) {
+        try {
+            ManualNotifyEcho.record(db, conversationId, text)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            echoRecordFailed = true
+        }
+    }
+
+    val digits = if (erased) null else OrderMessages.waMeDigits(order.order.customerPhoneSnapshot)
+    val outcome = withContext(Dispatchers.Main.immediate) {
+        openWhatsAppBusiness(context, digits, text)
+    }
+    return NotifyCustomerResult(
+        outcome = outcome,
+        echoRecordFailed = echoRecordFailed,
+    )
+}
+
+private suspend fun isClientErased(db: AppDatabase, clientId: String?): Boolean {
+    if (clientId == null) return true
+    val client = try {
+        db.dao().client(clientId)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null // sem conseguir ler, o caminho seguro é não guardar texto nem usar o número
+    } ?: return true
+    return client.anonymizedAt != null
+}
+
+/** Abre o seletor de compartilhamento do Android com o texto pronto para o entregador (sem pacote fixo). */
+internal fun shareWithCourier(context: Context, text: String) {
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    val chooser = Intent.createChooser(sendIntent, "Mandar ao entregador")
+    startActivitySafely(context, chooser)
+}
+
+private fun openWhatsAppBusiness(
+    context: Context,
+    digits: String?,
+    text: String,
+): NotifyOutcome {
+    if (digits != null) {
+        val chatIntent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://wa.me/$digits?text=${Uri.encode(text)}"),
+        ).apply {
+            setPackage(WHATSAPP_BUSINESS_PACKAGE)
+        }
+        if (startActivitySafely(context, chatIntent)) {
+            return NotifyOutcome.OPENED_CHAT
+        }
+    }
+
+    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+        setPackage(WHATSAPP_BUSINESS_PACKAGE)
+    }
+    return if (startActivitySafely(context, shareIntent)) {
+        NotifyOutcome.OPENED_SHARE
+    } else {
+        NotifyOutcome.WHATSAPP_MISSING
+    }
+}
+
+private fun startActivitySafely(context: Context, intent: Intent): Boolean {
+    if (context.findActivity() == null) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    return try {
+        context.startActivity(intent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}

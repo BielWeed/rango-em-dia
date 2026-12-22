@@ -1,0 +1,508 @@
+package com.barberflow.app.adega.conversation.sample
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.barberflow.app.instalacao.GuiaButtonShape
+import com.barberflow.app.mensagens.parseWhatsAppMarkdown
+import com.barberflow.app.ui.TelaCheiaDialog
+import com.barberflow.app.ui.ladosLivres
+import com.barberflow.app.ui.safeBottomBarPadding
+import kotlinx.coroutines.launch
+
+private val SimulatorHeaderGreen = Color(0xFF075E54)
+private val SimulatorAvatarBackground = Color(0xFF128C7E)
+private val SimulatorHeaderSubtitle = Color(0xFFD7EBE8)
+private val SimulatorChatWallpaper = Color(0xFFECE5DD)
+private val SimulatorClientBubbleColor = Color(0xFFDCF8C6)
+private val SimulatorClientBubbleBorder = Color(0xFFC5E5AD)
+private val SimulatorBotBubbleColor = Color.White
+private val SimulatorBotBubbleBorder = Color(0xFFE0D9CE)
+private val SimulatorHandoffBubbleColor = Color(0xFFE5DFD5)
+private val SimulatorHandoffBubbleBorder = Color(0xFFD0C8BC)
+private val SimulatorBubbleTextColor = Color(0xFF111B21)
+private val SimulatorNoticeBackground = Color(0xFFFFF5C4)
+private val SimulatorNoticeText = Color(0xFF54656F)
+
+private val SimulatorClientBubbleShape = RoundedCornerShape(
+    topStart = 14.dp,
+    topEnd = 4.dp,
+    bottomEnd = 14.dp,
+    bottomStart = 14.dp,
+)
+
+private val SimulatorBotBubbleShape = RoundedCornerShape(
+    topStart = 4.dp,
+    topEnd = 14.dp,
+    bottomEnd = 14.dp,
+    bottomStart = 14.dp,
+)
+
+private const val TEST_NOTICE_TEXT =
+    "Conversa de teste com o cardápio de exemplo. Nada aqui vira pedido de verdade."
+
+/**
+ * Tela cheia "Testar o robô" em estilo WhatsApp, ligada ao [RobotSimulator] em memória
+ * com o cardápio de exemplo da Adega do Zé. Nunca grava no banco nem envia mensagens reais.
+ */
+@Composable
+fun TestarRoboDialog(
+    onDismiss: () -> Unit,
+) {
+    val simulator = remember { RobotSimulator() }
+    val scope = rememberCoroutineScope()
+    val bubbles by simulator.bubbles.collectAsState()
+    var withEmojis by remember { mutableStateOf(simulator.withEmojis) }
+    var inputText by remember { mutableStateOf("") }
+    val scrollState = rememberScrollState()
+
+    LaunchedEffect(bubbles.size, scrollState.maxValue) {
+        if (bubbles.isEmpty()) {
+            scrollState.scrollTo(0)
+        } else {
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
+    }
+
+    fun submitDraft() {
+        val text = inputText.trim()
+        if (text.isEmpty()) return
+        inputText = ""
+        scope.launch { simulator.send(text) }
+    }
+
+    // O cabeçalho verde fica por trás da barra de status: ícones claros nela.
+    TelaCheiaDialog(
+        onDismissRequest = onDismiss,
+        iconesEscurosNaBarraDeStatus = false,
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = SimulatorChatWallpaper,
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Cabeçalho estilo WhatsApp
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = SimulatorHeaderGreen,
+                    shadowElevation = 2.dp,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .ladosLivres()
+                            .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(SimulatorAvatarBackground),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "A",
+                                color = Color.White,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(1.dp),
+                        ) {
+                            Text(
+                                text = "Testar o robô",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = 16.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics { heading() },
+                            )
+                            Text(
+                                text = "Adega do Zé · exemplo",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                ),
+                                color = SimulatorHeaderSubtitle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TextButton(
+                            onClick = onDismiss,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text(
+                                text = "Fechar",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = Color.White,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+
+                // Aviso fixo no topo da conversa de teste
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = SimulatorNoticeBackground,
+                    shadowElevation = 0.5.dp,
+                ) {
+                    Text(
+                        text = TEST_NOTICE_TEXT,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = SimulatorNoticeText,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .ladosLivres()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+
+                // Lista rolável de bolhas (cliente à direita, robô à esquerda)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .background(SimulatorChatWallpaper)
+                        .ladosLivres()
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (bubbles.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color.White.copy(alpha = 0.85f),
+                                border = BorderStroke(0.5.dp, SimulatorBotBubbleBorder),
+                            ) {
+                                Text(
+                                    text = "Digite \"Oi\" abaixo para começar a conversa de teste.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SimulatorNoticeText,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        bubbles.forEach { bubble ->
+                            SimulatorChatBubble(bubble = bubble)
+                        }
+                    }
+                }
+
+                // Painel inferior: emojis, recomeçar, mídia e envio de texto
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 4.dp,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .ladosLivres()
+                            .safeBottomBarPadding()
+                            .imePadding(),
+                    ) {
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .toggleable(
+                                            value = withEmojis,
+                                            role = Role.Switch,
+                                            onValueChange = { checked ->
+                                                withEmojis = checked
+                                                simulator.withEmojis = checked
+                                            },
+                                        )
+                                        .padding(end = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Switch(
+                                        checked = withEmojis,
+                                        onCheckedChange = null,
+                                    )
+                                    Text(
+                                        text = "Com emojis",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        simulator.restart()
+                                        inputText = ""
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.surface,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                ) {
+                                    Text(
+                                        text = "Recomeçar",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                SimulatorMediaButton(
+                                    label = "📍 Localização",
+                                    onClick = { scope.launch { simulator.sendLocation() } },
+                                )
+                                SimulatorMediaButton(
+                                    label = "🎤 Áudio",
+                                    onClick = { scope.launch { simulator.sendAudio() } },
+                                )
+                                SimulatorMediaButton(
+                                    label = "📷 Foto",
+                                    onClick = { scope.launch { simulator.sendPhoto() } },
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedTextField(
+                                    value = inputText,
+                                    onValueChange = { inputText = it },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp),
+                                    placeholder = {
+                                        Text(
+                                            text = "Digite sua mensagem",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                    keyboardActions = KeyboardActions(onSend = { submitDraft() }),
+                                )
+                                Button(
+                                    onClick = { submitDraft() },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    shape = GuiaButtonShape,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                ) {
+                                    Text(
+                                        text = "Enviar",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SimulatorMediaButton(
+    label: String,
+    onClick: () -> Unit,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = 48.dp),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@Composable
+private fun SimulatorChatBubble(bubble: SimBubble) {
+    val isClient = bubble.fromClient
+    val isHandoffNote = !isClient && bubble.text == RobotSimulator.HANDOFF_NOTE
+    val formattedBotText = remember(bubble.text, isClient) {
+        if (isClient) null else parseWhatsAppMarkdown(bubble.text)
+    }
+
+    val backgroundColor = when {
+        isClient -> SimulatorClientBubbleColor
+        isHandoffNote -> SimulatorHandoffBubbleColor
+        else -> SimulatorBotBubbleColor
+    }
+    val borderColor = when {
+        isClient -> SimulatorClientBubbleBorder
+        isHandoffNote -> SimulatorHandoffBubbleBorder
+        else -> SimulatorBotBubbleBorder
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = if (isClient) 44.dp else 0.dp,
+                end = if (isClient) 0.dp else 44.dp,
+            ),
+        contentAlignment = if (isClient) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Surface(
+            modifier = Modifier.widthIn(min = 76.dp),
+            shape = if (isClient) SimulatorClientBubbleShape else SimulatorBotBubbleShape,
+            color = backgroundColor,
+            border = BorderStroke(width = 0.5.dp, color = borderColor),
+            shadowElevation = 0.5.dp,
+        ) {
+            val textModifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
+            val textStyle = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 14.5.sp,
+                lineHeight = 20.sp,
+                fontStyle = if (isHandoffNote) FontStyle.Italic else FontStyle.Normal,
+            )
+            val textColor = if (isHandoffNote) SimulatorNoticeText else SimulatorBubbleTextColor
+
+            if (formattedBotText != null) {
+                Text(
+                    text = formattedBotText,
+                    style = textStyle,
+                    color = textColor,
+                    modifier = textModifier,
+                )
+            } else {
+                Text(
+                    text = bubble.text,
+                    style = textStyle,
+                    color = textColor,
+                    modifier = textModifier,
+                )
+            }
+        }
+    }
+}

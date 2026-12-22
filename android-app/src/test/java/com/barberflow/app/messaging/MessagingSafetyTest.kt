@@ -1,0 +1,638 @@
+package com.barberflow.app.messaging
+
+import android.content.Context
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.launch
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
+class MessagingSafetyTest {
+    private val context: Context get() = RuntimeEnvironment.getApplication()
+    @Before fun reset() { context.getSharedPreferences("messaging_safety", 0).edit().clear().commit() }
+    private fun event(id: String = "event", chat: String = "chat") = IncomingMessage(id, chat, "Cliente", "teste adega flow", 1000)
+
+    @Test fun `default paused and consent disabled`() {
+        val settings = MessagingSettings(context)
+        assertTrue(settings.paused)
+        assertFalse(settings.testRepliesEnabled)
+        assertFalse(settings.operationalEnabled)
+    }
+
+    @Test fun `switching modes pauses and disables the previous consent`() {
+        val settings = enabled()
+        settings.operationalEnabled = true
+        assertTrue(settings.paused)
+        assertFalse(settings.testRepliesEnabled)
+        settings.paused = false
+        settings.testRepliesEnabled = true
+        assertTrue(settings.paused)
+        assertFalse(settings.operationalEnabled)
+        settings.clearLocalData()
+        assertFalse(settings.operationalEnabled)
+    }
+    @Test fun `operational rate limit persists across instances and isolates conversations`() {
+        val settings = MessagingSettings(context)
+        repeat(20) { assertTrue(settings.claimOperationalReply("chat", 1000L + it)) }
+        assertFalse(MessagingSettings(context).claimOperationalReply("chat", 2000))
+        assertTrue(settings.claimOperationalReply("other", 2000))
+        assertFalse(settings.claimOperationalReply("chat", 999))
+        assertTrue(settings.claimOperationalReply("chat", 61000))
+    }
+    @Test(timeout = 30_000) fun `a normal long order of 25 replies at 3 seconds apart is never cut by the per conversation limits`() {
+        val settings = MessagingSettings(context).apply {
+            operationalEnabled = true
+            paused = false
+        }
+        val base = 10_000L
+        // Caso medido no celular (17/12): o cliente escolheu o bairro e o robô calou. Um pedido de adega
+        // passa de 12 respostas num minuto; 3 s entre respostas respeita o espaçamento mínimo de 2,5 s.
+        repeat(25) { i ->
+            assertEquals(
+                "resposta $i de um pedido normal não pode ser barrada",
+                OperationalQuotaResult.ALLOWED,
+                settings.claimOperationalReplyOutcome("pedido", base + i * 3_000L, generation = 1L),
+            )
+        }
+        assertNull(settings.conversationPauseReason("pedido"))
+        assertFalse(settings.paused)
+    }
+    @Test(timeout = 30_000) fun `a long conversation of 45 replies in 4 and a half minutes is never cut by the per conversation limits`() {
+        val settings = MessagingSettings(context).apply {
+            operationalEnabled = true
+            paused = false
+        }
+        val base = 10_000L
+        // 45 respostas a cada 6 s = 10 por minuto: não toca no limite por minuto, mas passava das 30 por hora antigas.
+        repeat(45) { i ->
+            assertEquals(
+                "resposta $i de um pedido longo não pode ser barrada",
+                OperationalQuotaResult.ALLOWED,
+                settings.claimOperationalReplyOutcome("pedido-longo", base + i * 6_000L, generation = 1L),
+            )
+        }
+        assertNull(settings.conversationPauseReason("pedido-longo"))
+    }
+    @Test fun `per conversation limits are 20 per minute and 90 per hour while the global cap stays 300`() {
+        assertEquals(20, MessagingSettings.MAX_CONVERSATION_MINUTE_REPLIES)
+        assertEquals(90, MessagingSettings.MAX_CONVERSATION_HOURLY_REPLIES)
+        assertEquals(300, MessagingSettings.MAX_HOURLY_REPLIES)
+    }
+    @Test(timeout = 30_000) fun `global hourly cap pauses automation with safety diagnostic and resets after one hour`() {
+        val settings = MessagingSettings(context).apply {
+            operationalEnabled = true
+            paused = false
+        }
+        val base = 10_000L
+        assertEquals(300, MessagingSettings.MAX_HOURLY_REPLIES)
+        repeat(MessagingSettings.MAX_HOURLY_REPLIES) { index ->
+            val chat = "chat-${index / 10}"
+            assertTrue("claim $index should succeed", settings.claimOperationalReply(chat, base + index))
+        }
+        assertFalse(settings.paused)
+        assertFalse(settings.claimOperationalReply("chat-extra", base + MessagingSettings.MAX_HOURLY_REPLIES))
+        assertTrue("Global hourly cap must pause automation", settings.paused)
+        assertEquals("Muitas respostas em pouco tempo; robô pausado por segurança.", settings.lastDiagnostic)
+        settings.recordOperationalResult(SendResult.Unavailable("Vínculo ou autorização alterados"))
+        assertEquals("Muitas respostas em pouco tempo; robô pausado por segurança.", settings.lastDiagnostic)
+        settings.paused = false
+        assertTrue(settings.claimOperationalReply("chat-extra", base + 3_600_000L))
+    }
+    @Test(timeout = 30_000) fun `hourly window resets to now when clock moves backwards`() {
+        val prefs = context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE)
+        assertTrue(
+            prefs.edit()
+                .putLong("op_hour_window", 500_000L)
+                .putInt("op_hour_count", MessagingSettings.MAX_HOURLY_REPLIES)
+                .commit(),
+        )
+        val settings = MessagingSettings(context).apply {
+            operationalEnabled = true
+            paused = false
+        }
+
+        val now = 10_000L
+        assertTrue("Relógio voltando deve abrir janela nova em now", settings.claimOperationalReply("chat-back", now))
+        assertFalse(settings.paused)
+        assertEquals(now, prefs.getLong("op_hour_window", -1L))
+        assertEquals(1, prefs.getInt("op_hour_count", -1))
+
+        repeat(MessagingSettings.MAX_HOURLY_REPLIES - 1) { index ->
+            assertTrue("claim ${index + 1} na janela nova deve passar", settings.claimOperationalReply("chat-n-${index / 10}", now + 1 + index))
+        }
+        assertFalse(settings.claimOperationalReply("chat-over", now + MessagingSettings.MAX_HOURLY_REPLIES))
+        assertTrue(settings.paused)
+        settings.paused = false
+        assertTrue(settings.claimOperationalReply("chat-after-hour", now + 3_600_000L))
+        assertEquals(now + 3_600_000L, prefs.getLong("op_hour_window", -1L))
+    }
+    @Test(timeout = 30_000) fun `per conversation hourly cap blocks only that conversation without global pause and resets on resume or after one hour`() {
+        val settings = MessagingSettings(context).apply {
+            operationalEnabled = true
+            paused = false
+        }
+        val base = 10_000L
+        // 90 replies in 9 minutes (10 per minute: below 20/min, hits 90/h per conversation).
+        for (minute in 0 until 9) {
+            for (i in 0 until 10) {
+                val at = base + minute * 60_000L + i
+                assertEquals(
+                    OperationalQuotaResult.ALLOWED,
+                    settings.claimOperationalReplyOutcome("busy", at, generation = 1L),
+                )
+            }
+        }
+        val afterLimit = base + 540_000L
+        assertEquals(
+            OperationalQuotaResult.CONVERSATION_HOURLY_LIMIT,
+            settings.checkOperationalQuota("busy", afterLimit, generation = 1L),
+        )
+        assertEquals(
+            OperationalQuotaResult.CONVERSATION_HOURLY_LIMIT,
+            settings.claimOperationalReplyOutcome("busy", afterLimit, generation = 1L),
+        )
+        assertFalse("Per-conversation cap must never pause the robot globally", settings.paused)
+        assertEquals(MessagingSettings.CONVERSATION_HOURLY_PAUSE_REASON, settings.conversationPauseReason("busy"))
+        assertEquals(
+            OperationalQuotaResult.ALLOWED,
+            settings.claimOperationalReplyOutcome("other", afterLimit, generation = 1L),
+        )
+
+        // Operator resume advances automationSince (generation) and clears only that conversation's quota.
+        assertEquals(
+            OperationalQuotaResult.ALLOWED,
+            settings.checkOperationalQuota("busy", afterLimit + 1_000L, generation = 2L),
+        )
+        assertEquals(
+            OperationalQuotaResult.ALLOWED,
+            settings.claimOperationalReplyOutcome("busy", afterLimit + 1_000L, generation = 2L),
+        )
+        assertNull(settings.conversationPauseReason("busy"))
+
+        // Without generation bump, per-conversation hourly cap naturally resets after 1 hour.
+        for (minute in 0 until 9) {
+            for (i in 0 until 10) {
+                val at = base + minute * 60_000L + i
+                assertEquals(OperationalQuotaResult.ALLOWED, settings.claimOperationalReplyOutcome("slow", at))
+            }
+        }
+        assertEquals(OperationalQuotaResult.CONVERSATION_HOURLY_LIMIT, settings.checkOperationalQuota("slow", afterLimit))
+        assertEquals(
+            OperationalQuotaResult.ALLOWED,
+            settings.claimOperationalReplyOutcome("slow", base + MessagingSettings.HOUR_WINDOW_MS),
+        )
+    }
+    @Test(timeout = 30_000) fun `quota unavailable results never increment operational failures or pause robot`() {
+        val prefs = context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE)
+        val settings = MessagingSettings(context).apply {
+            operationalEnabled = true
+            paused = false
+        }
+        val reasons = listOf(
+            MessagingSettings.CONVERSATION_MINUTE_PAUSE_REASON,
+            MessagingSettings.CONVERSATION_HOURLY_PAUSE_REASON,
+            MessagingSettings.RATE_LIMIT_UNAVAILABLE_REASON,
+        )
+        repeat(5) {
+            for (reason in reasons) {
+                settings.recordOperationalResult(SendResult.Unavailable(reason))
+            }
+        }
+        assertFalse("Rate-limit unavailability must never trigger global pause", settings.paused)
+        assertEquals(0, prefs.getInt("op_failures", 0))
+    }
+
+    @Test(timeout = 30_000) fun `per conversation quota recovers after ahead clock is corrected with or without generation reset`() {
+        val prefs = context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE)
+        val settings = MessagingSettings(context).apply {
+            operationalEnabled = true
+            paused = false
+        }
+        val realNow = 10_000_000L
+        val ahead = realNow + 86_400_000L
+
+        // Parte 1: conversa respondeu com relógio adiantado; após corrigir o relógio e acionar resume/relink/unblock/separate,
+        // nextGeneration puxa automationSince de volta para realNow (< storedGen) e a cota por conversa precisa destravar.
+        assertEquals(
+            OperationalQuotaResult.ALLOWED,
+            settings.claimOperationalReplyOutcome("chat-resume", ahead, generation = ahead),
+        )
+        val pulledBackGen = nextGeneration(current = ahead, now = realNow)
+        assertEquals(realNow, pulledBackGen)
+        assertEquals(
+            OperationalQuotaResult.ALLOWED,
+            settings.checkOperationalQuota("chat-resume", realNow + 5_000L, generation = pulledBackGen),
+        )
+        assertEquals(
+            OperationalQuotaResult.ALLOWED,
+            settings.claimOperationalReplyOutcome("chat-resume", realNow + 5_000L, generation = pulledBackGen),
+        )
+        val resumeDigest = NotificationParser.digest("chat-resume")
+        assertEquals(realNow + 5_000L, prefs.getLong("op_window_$resumeDigest", -1L))
+        assertEquals(pulledBackGen, prefs.getLong("op_chat_gen_$resumeDigest", -1L))
+
+        // Parte 2: mesmo sem trocar geração, relógio corrigido > FUTURE_GENERATION_TOLERANCE_MS reabre a janela de minuto em now.
+        assertEquals(
+            OperationalQuotaResult.ALLOWED,
+            settings.claimOperationalReplyOutcome("chat-clock", ahead, generation = 1L),
+        )
+        assertEquals(
+            OperationalQuotaResult.ALLOWED,
+            settings.checkOperationalQuota("chat-clock", realNow + 5_000L, generation = 1L),
+        )
+        assertEquals(
+            OperationalQuotaResult.ALLOWED,
+            settings.claimOperationalReplyOutcome("chat-clock", realNow + 5_000L, generation = 1L),
+        )
+        // Pequeno recuo dentro da tolerância continua rejeitado.
+        assertEquals(
+            OperationalQuotaResult.REJECTED,
+            settings.checkOperationalQuota("chat-clock", realNow + 4_999L, generation = 1L),
+        )
+    }
+
+    @Test(timeout = 30_000) fun `diagnostic writes do not overwrite hourly limit pause or break unavailable failure protection`() {
+        val prefs = context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE)
+        val settings = MessagingSettings(context).apply {
+            operationalEnabled = true
+            paused = false
+        }
+        settings.pauseForGlobalHourlyLimit()
+        assertTrue(settings.paused)
+        assertEquals(MessagingSettings.HOURLY_LIMIT_DIAGNOSTIC, settings.lastDiagnostic)
+
+        settings.diagnostic("Notificação sem metadados seguros; nenhum pedido processado.")
+        assertEquals(MessagingSettings.HOURLY_LIMIT_DIAGNOSTIC, settings.lastDiagnostic)
+
+        settings.recordOperationalResult(SendResult.Unavailable("Vínculo ou autorização alterados"))
+        assertEquals(0, prefs.getInt("op_failures", 0))
+        assertEquals(MessagingSettings.HOURLY_LIMIT_DIAGNOSTIC, settings.lastDiagnostic)
+
+        // Depois que o operador despausa o robô, diagnóstico e contabilização de falhas voltam ao normal.
+        settings.paused = false
+        settings.diagnostic("Robô retomado.")
+        assertEquals("Robô retomado.", settings.lastDiagnostic)
+        settings.recordOperationalResult(SendResult.Unavailable("Sem ação de resposta"))
+        assertEquals(1, prefs.getInt("op_failures", 0))
+    }
+    @Test fun `resuming after three failures needs three new failures to pause again`() {
+        val settings = enabled()
+        repeat(3) { settings.recordOperationalResult(SendResult.Failed("internal detail")) }
+        assertTrue(settings.paused)
+        settings.paused = false
+        settings.recordOperationalResult(SendResult.Failed("internal detail"))
+        assertFalse("uma falha logo depois de religar nao pode pausar o robo de novo", settings.paused)
+        repeat(2) { settings.recordOperationalResult(SendResult.Failed("internal detail")) }
+        assertTrue(settings.paused)
+    }
+
+    @Test fun `three operational failures protect diagnostic from subsequent paused diagnostics until resumed`() {
+        val settings = MessagingSettings(context).apply {
+            operationalEnabled = true
+            paused = false
+        }
+        repeat(3) { settings.recordOperationalResult(SendResult.Failed("erro")) }
+        assertTrue(settings.paused)
+        assertEquals(MessagingSettings.FAILURE_PAUSE_DIAGNOSTIC, settings.lastDiagnostic)
+
+        // Próxima mensagem durante a pausa não pode apagar a causa da pausa por 3 falhas.
+        settings.diagnostic("Robô desligado; não respondeu (Cliente)")
+        assertEquals(MessagingSettings.FAILURE_PAUSE_DIAGNOSTIC, settings.lastDiagnostic)
+
+        settings.recordOperationalResult(SendResult.Unavailable("Sem ação de resposta"))
+        assertEquals(MessagingSettings.FAILURE_PAUSE_DIAGNOSTIC, settings.lastDiagnostic)
+
+        // Religar limpa a proteção e volta a permitir novos diagnósticos.
+        settings.paused = false
+        settings.diagnostic("Robô retomado.")
+        assertEquals("Robô retomado.", settings.lastDiagnostic)
+
+        // Pausar manualmente depois de religar não reativa a trava de pausa por falhas.
+        settings.paused = true
+        settings.diagnostic("Robô desligado; não respondeu (Outro)")
+        assertEquals("Robô desligado; não respondeu (Outro)", settings.lastDiagnostic)
+    }
+
+    @Test fun `dismissed confirmation warning persists across later sent replies and clears only on acknowledge`() {
+        val settings = MessagingSettings(context).apply {
+            operationalEnabled = true
+            paused = false
+        }
+        val warningJoao =
+            "A resposta do pedido de João já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp."
+        val warningMaria =
+            "A resposta do pedido de Maria já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp."
+
+        settings.recordDismissedConfirmationWarning(warningJoao, 1_700_000_001_000L)
+        settings.diagnostic(warningJoao)
+        assertEquals(listOf(DismissedConfirmationWarning(warningJoao, 1_700_000_001_000L)), settings.dismissedConfirmationWarnings)
+
+        // Próximo Sent de outro cliente sobrescreve lastDiagnostic, mas o aviso persistente continua lá.
+        settings.recordOperationalResult(SendResult.Sent)
+        assertEquals("Resposta encaminhada à ação Android; entrega não confirmada.", settings.lastDiagnostic)
+        assertEquals(listOf(DismissedConfirmationWarning(warningJoao, 1_700_000_001_000L)), settings.dismissedConfirmationWarnings)
+
+        // Religar também não apaga o aviso pendente de conferência.
+        settings.paused = true
+        settings.paused = false
+        assertEquals(1, settings.dismissedConfirmationWarnings.size)
+
+        // Novo aviso é mantido em lista curta (mais recente primeiro), sem apagar o anterior.
+        settings.recordDismissedConfirmationWarning(warningMaria, 1_700_000_002_000L)
+        assertEquals(
+            listOf(
+                DismissedConfirmationWarning(warningMaria, 1_700_000_002_000L),
+                DismissedConfirmationWarning(warningJoao, 1_700_000_001_000L),
+            ),
+            MessagingSettings(context).dismissedConfirmationWarnings,
+        )
+
+        // Só some quando a dona toca "Já conferi" (clearDismissedConfirmationWarnings).
+        assertEquals(2, settings.clearDismissedConfirmationWarnings())
+        assertTrue(settings.dismissedConfirmationWarnings.isEmpty())
+        assertEquals("Resposta encaminhada à ação Android; entrega não confirmada.", settings.lastDiagnostic)
+
+        // Quando lastDiagnostic ainda era o próprio aviso dispensado, conferir limpa ambos.
+        settings.recordDismissedConfirmationWarning(warningJoao, 1_700_000_003_000L)
+        settings.diagnostic(warningJoao)
+        assertEquals(1, settings.clearDismissedConfirmationWarnings())
+        assertTrue(settings.dismissedConfirmationWarnings.isEmpty())
+        assertEquals("Nenhum evento", settings.lastDiagnostic)
+        assertEquals(0L, settings.lastDiagnosticAt)
+    }
+    @Test fun `operational repeated failures pause and successful send resets failures`() {
+        val settings = enabled()
+        repeat(2) { settings.recordOperationalResult(SendResult.Failed("internal detail")) }
+        assertFalse(settings.paused)
+        settings.recordOperationalResult(SendResult.Sent)
+        repeat(2) { settings.recordOperationalResult(SendResult.Failed("internal detail")) }
+        assertFalse(settings.paused)
+        settings.recordOperationalResult(SendResult.Failed("internal detail"))
+        assertTrue(settings.paused)
+        assertFalse(settings.lastDiagnostic.contains("internal detail"))
+    }
+
+    @Test fun `single unavailable message exhausting all retries counts only one operational failure and does not pause robot`() = runTest {
+        val prefs = context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE)
+        val settings = MessagingSettings(context).apply {
+            operationalEnabled = true
+            paused = false
+        }
+        val chat = "wa:" + "a".repeat(64)
+        val batch = OperationalBatch(
+            identityHash = chat,
+            identitySource = OperationalIdentitySource.SHORTCUT,
+            displayLabel = "Cliente",
+            events = listOf(OperationalEvent("m1", "oi", 1_000L, own = false)),
+        )
+        val unavailable = SendResult.Unavailable("Sem ação de resposta")
+
+        // Tentativa 0: retry agendado -> não contabiliza falha.
+        val retry0 = finalizeOperationalAttempt(
+            result = unavailable,
+            work = QueuedOperationalWork(batch, "key-1", attempt = 0),
+            settings = settings,
+            canRetry = { true },
+            findPendingRetryAt = { 2_000L },
+        )
+        assertEquals(RetryDirective(2_000L), retry0)
+        assertEquals(0, prefs.getInt("op_failures", 0))
+        assertFalse(settings.paused)
+
+        // Tentativa 1: retry agendado -> ainda não contabiliza falha.
+        val retry1 = finalizeOperationalAttempt(
+            result = unavailable,
+            work = QueuedOperationalWork(batch, "key-1", attempt = 1),
+            settings = settings,
+            canRetry = { true },
+            findPendingRetryAt = { 7_000L },
+        )
+        assertEquals(RetryDirective(7_000L), retry1)
+        assertEquals(0, prefs.getInt("op_failures", 0))
+        assertFalse(settings.paused)
+
+        // Tentativa 2 (MAX_RETRIES): resultado terminal -> contabiliza exatamente 1 falha e mantém robô ativo.
+        val retry2 = finalizeOperationalAttempt(
+            result = unavailable,
+            work = QueuedOperationalWork(batch, "key-1", attempt = OperationalEventDispatcher.MAX_RETRIES),
+            settings = settings,
+            canRetry = { true },
+            findPendingRetryAt = { 12_000L },
+        )
+        assertNull(retry2)
+        assertEquals(1, prefs.getInt("op_failures", 0))
+        assertFalse("Uma única mensagem falhando todas as tentativas não pode pausar o robô", settings.paused)
+    }
+
+    @Test fun `terminal results count at most one failure per message reset on sent and pause only after three terminal failures`() = runTest {
+        val prefs = context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE)
+        val settings = MessagingSettings(context).apply {
+            operationalEnabled = true
+            paused = false
+        }
+        val chat = "wa:" + "b".repeat(64)
+        fun work(eventId: String, attempt: Int) = QueuedOperationalWork(
+            batch = OperationalBatch(
+                identityHash = chat,
+                identitySource = OperationalIdentitySource.SHORTCUT,
+                displayLabel = "Cliente",
+                events = listOf(OperationalEvent(eventId, "oi", 1_000L, own = false)),
+            ),
+            notificationKey = "key-$eventId",
+            attempt = attempt,
+        )
+
+        // Mensagem 1: Failed é terminal imediatamente -> 1 falha.
+        assertNull(
+            finalizeOperationalAttempt(
+                result = SendResult.Failed("erro"),
+                work = work("f1", attempt = 0),
+                settings = settings,
+                canRetry = { true },
+                findPendingRetryAt = { 2_000L },
+            ),
+        )
+        assertEquals(1, prefs.getInt("op_failures", 0))
+        assertFalse(settings.paused)
+
+        // Mensagem 2: Unavailable sem nova tentativa pendente é terminal -> 2 falhas.
+        assertNull(
+            finalizeOperationalAttempt(
+                result = SendResult.Unavailable("Sem ação"),
+                work = work("f2", attempt = 0),
+                settings = settings,
+                canRetry = { true },
+                findPendingRetryAt = { null },
+            ),
+        )
+        assertEquals(2, prefs.getInt("op_failures", 0))
+        assertFalse(settings.paused)
+
+        // Mensagem 3: Unavailable na tentativa 0 com retry agendado não soma a 3ª falha nem pausa.
+        assertEquals(
+            RetryDirective(2_000L),
+            finalizeOperationalAttempt(
+                result = SendResult.Unavailable("Temporário"),
+                work = work("ok3", attempt = 0),
+                settings = settings,
+                canRetry = { true },
+                findPendingRetryAt = { 2_000L },
+            ),
+        )
+        assertEquals(2, prefs.getInt("op_failures", 0))
+        assertFalse(settings.paused)
+
+        // Mensagem 3 envia na tentativa 1 -> zera falhas.
+        assertNull(
+            finalizeOperationalAttempt(
+                result = SendResult.Sent,
+                work = work("ok3", attempt = 1),
+                settings = settings,
+                canRetry = { true },
+                findPendingRetryAt = { null },
+            ),
+        )
+        assertEquals(0, prefs.getInt("op_failures", 0))
+        assertFalse(settings.paused)
+
+        // Resultado null e Unavailable de cota nunca contam falha.
+        assertNull(
+            finalizeOperationalAttempt(
+                result = null,
+                work = work("n1", attempt = 0),
+                settings = settings,
+                canRetry = { false },
+                findPendingRetryAt = { null },
+            ),
+        )
+        assertNull(
+            finalizeOperationalAttempt(
+                result = SendResult.Unavailable(MessagingSettings.RATE_LIMIT_UNAVAILABLE_REASON),
+                work = work("q1", attempt = 0),
+                settings = settings,
+                canRetry = { true },
+                findPendingRetryAt = { 2_000L },
+            ),
+        )
+        assertEquals(0, prefs.getInt("op_failures", 0))
+
+        // Três mensagens distintas com falha terminal pausam o robô apenas na 3ª.
+        assertNull(
+            finalizeOperationalAttempt(
+                result = SendResult.Unavailable("Sem ação de resposta"),
+                work = work("t1", attempt = 0),
+                settings = settings,
+                canRetry = { false },
+                findPendingRetryAt = { 2_000L },
+            ),
+        )
+        assertEquals(1, prefs.getInt("op_failures", 0))
+        assertFalse(settings.paused)
+
+        assertNull(
+            finalizeOperationalAttempt(
+                result = SendResult.Failed("erro"),
+                work = work("t2", attempt = 0),
+                settings = settings,
+                canRetry = { true },
+                findPendingRetryAt = { 2_000L },
+            ),
+        )
+        assertEquals(2, prefs.getInt("op_failures", 0))
+        assertFalse(settings.paused)
+
+        assertNull(
+            finalizeOperationalAttempt(
+                result = SendResult.Unavailable("Sem ação de resposta"),
+                work = work("t3", attempt = OperationalEventDispatcher.MAX_RETRIES),
+                settings = settings,
+                canRetry = { true },
+                findPendingRetryAt = { 2_000L },
+            ),
+        )
+        assertEquals(3, prefs.getInt("op_failures", 0))
+        assertTrue(settings.paused)
+    }
+
+    @Test fun `pause and consent each block replies`() = runTest {
+        val settings = MessagingSettings(context)
+        val adapter = FakeMessagingAdapter()
+        val processor = TestReplyProcessor(settings, adapter) { 2000L }
+        processor.process(event())
+        settings.paused = false
+        processor.process(event("second"))
+        assertTrue(adapter.sent.isEmpty())
+    }
+
+    @Test fun `dedup survives processor and settings recreation`() = runTest {
+        val settings = enabled()
+        val adapter = FakeMessagingAdapter()
+        TestReplyProcessor(settings, adapter) { 2000L }.process(event())
+        TestReplyProcessor(MessagingSettings(context), adapter) { 100000L }.process(event())
+        assertEquals(1, adapter.sent.size)
+        assertFalse(settings.lastDiagnostic.contains("Cliente"))
+        assertFalse(settings.lastDiagnostic.contains("teste adega flow"))
+    }
+
+    @Test fun `only explicit test command replies and replies cannot cascade`() = runTest {
+        val settings = enabled()
+        val adapter = FakeMessagingAdapter()
+        val processor = TestReplyProcessor(settings, adapter) { 2000L }
+        assertEquals("Adega Flow: resposta de teste recebida. Nenhum pedido foi criado.", TestReplyProcessor.REPLY)
+        processor.process(event().copy(body = "Olá"))
+        processor.process(event("echo").copy(body = TestReplyProcessor.REPLY))
+        assertTrue(adapter.sent.isEmpty())
+    }
+
+    @Test fun `per conversation cooldown preserves independent chats`() = runTest {
+        val adapter = FakeMessagingAdapter()
+        val processor = TestReplyProcessor(enabled(), adapter) { 2000L }
+        processor.process(event())
+        processor.process(event("second"))
+        processor.process(event("third", "other"))
+        assertEquals(2, adapter.sent.size)
+    }
+
+    @Test fun `three failures pause automatically and are not retried`() = runTest {
+        val settings = enabled()
+        val processor = TestReplyProcessor(settings, FakeMessagingAdapter(fail = true)) { 2000L }
+        repeat(3) { processor.process(event("e$it", "c$it")) }
+        assertTrue(settings.paused)
+    }
+
+    @Test fun `stale notification does not trigger delayed reply`() = runTest {
+        val adapter = FakeMessagingAdapter()
+        TestReplyProcessor(enabled(), adapter) { 600001L }.process(event())
+        assertTrue(adapter.sent.isEmpty())
+    }
+
+    @Test fun `clearing local data disables sending and removes consent`() = runTest {
+        val settings = enabled()
+        val adapter = FakeMessagingAdapter()
+        TestReplyProcessor(settings, adapter) { 2000L }.process(event())
+        settings.clearLocalData()
+        val reopened = MessagingSettings(context)
+        TestReplyProcessor(reopened, adapter) { 3000L }.process(event())
+        assertTrue(reopened.paused)
+        assertFalse(reopened.testRepliesEnabled)
+        assertEquals(1, adapter.sent.size)
+    }
+
+    @Test fun `concurrent consumers cannot send the same event twice`() = runTest {
+        val settings = enabled()
+        val adapter = FakeMessagingAdapter()
+        repeat(10) {
+            launch { TestReplyProcessor(settings, adapter) { 2000L }.process(event()) }
+        }
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, adapter.sent.size)
+    }
+
+    private fun enabled() = MessagingSettings(context).apply { paused = false; testRepliesEnabled = true }
+}

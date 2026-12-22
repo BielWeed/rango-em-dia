@@ -1,0 +1,243 @@
+package com.barberflow.app
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import com.barberflow.app.activation.ActivationRuntime
+import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.data.DataMaintenanceLock
+import com.barberflow.app.diagnostics.*
+import com.barberflow.app.instalacao.formatRobotDiagnosticTime
+import com.barberflow.app.instalacao.settingsActivityLauncher
+import com.barberflow.app.instalacao.startSettingsActivitySafely
+import com.barberflow.app.messaging.DismissedConfirmationWarning
+import com.barberflow.app.messaging.MessagingSettings
+import com.barberflow.app.messaging.RobotDiary
+import com.barberflow.app.messaging.RobotWatchState
+import com.barberflow.app.messaging.UNSUPPORTED_ANDROID_ROBOT_MESSAGE
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.ZoneId
+
+@Composable
+fun HealthPanel(
+    db: AppDatabase,
+    zone: ZoneId = ZoneId.of("America/Sao_Paulo"),
+    externalRefreshKey: Int = 0,
+    onAcknowledged: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var snapshot by remember { mutableStateOf<DiagnosticSnapshot?>(null) }
+    var dismissedWarnings by remember { mutableStateOf<List<DismissedConfirmationWarning>>(emptyList()) }
+    var diagnosticNowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    var loading by remember { mutableStateOf(false) }
+    var feedback by remember { mutableStateOf("") }
+    var feedbackIsError by remember { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var unrestrictedBattery by remember { mutableStateOf<Boolean?>(null) }
+    var diaryLines by remember { mutableStateOf<List<String>>(emptyList()) }
+    suspend fun capture(): DiagnosticSnapshot = withContext(Dispatchers.IO) {
+        val settings = MessagingSettings(context)
+        val activation = ActivationRuntime.get(context).also { it.initialize() }
+        DiagnosticReport.capture(db, DiagnosticSafetySnapshot(settings.paused, settings.operationalEnabled,
+            settings.testRepliesEnabled, settings.listenerConnected,
+            NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName),
+            activation.view().automationAllowed, Build.VERSION.SDK_INT, BuildConfig.VERSION_CODE))
+    }
+    LaunchedEffect(refresh, externalRefreshKey) {
+        loading = true
+        try {
+            snapshot = capture()
+            dismissedWarnings = withContext(Dispatchers.IO) {
+                MessagingSettings(context).dismissedConfirmationWarnings
+            }
+            diagnosticNowMs = System.currentTimeMillis()
+            unrestrictedBattery = context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+            diaryLines = withContext(Dispatchers.IO) { RobotDiary(context).report(RobotWatchState(context)) }
+            feedback = "Estado atualizado localmente."
+            feedbackIsError = false
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) {
+            snapshot = null
+            feedback = "Não foi possível consultar o diagnóstico. Tente atualizar."
+            feedbackIsError = true
+        }
+        finally { loading = false }
+    }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            loading = true
+            try {
+                val report = capture()
+                withContext(Dispatchers.IO) {
+                    val stream = context.contentResolver.openOutputStream(uri, "wt") ?: error("Destination unavailable")
+                    stream.bufferedWriter(Charsets.UTF_8).use { it.write(report.toJson()) }
+                }
+                snapshot = report
+                feedback = "Diagnóstico salvo no destino escolhido. Nenhum arquivo foi enviado ao suporte."
+                feedbackIsError = false
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                feedback = "Arquivo não concluído. Escolha outro destino e tente novamente."
+                feedbackIsError = true
+            }
+            finally { loading = false }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Saúde do sistema", style = MaterialTheme.typography.titleLarge)
+        Text("Consulta local, sem enviar informações ao servidor. Atualize após alterar permissões ou voltar do WhatsApp.")
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Text(
+            text = feedback,
+            modifier = if (feedback.isNotBlank()) {
+                Modifier.semantics {
+                    liveRegion = if (feedbackIsError) LiveRegionMode.Assertive else LiveRegionMode.Polite
+                }
+            } else {
+                Modifier
+            },
+        )
+        snapshot?.let { report ->
+            val state = report.safety
+            Text("Automação: ${if (state.paused) "pausada" else "ativada"}")
+            Text("Consentimento operacional: ${if (state.operationalConsent) "registrado" else "não concedido"}; teste técnico: ${if (state.testConsent) "autorizado" else "desativado"}")
+            Text("Notificações: ${if (state.notificationPermission) "permissão concedida" else "permissão pendente"}; serviço ${if (state.listenerConnected) "conectado" else "desconectado"}")
+            Text("Licença: ${if (state.licenseAllowed) "válida para automação" else "automação não autorizada pelo cache local"}")
+            Text("Bateria: ${when (unrestrictedBattery) { true -> "sem otimização para o aplicativo"; false -> "otimização ativa; teste a operação em segundo plano"; null -> "estado não consultado" }}")
+            Text("Respostas: ${report.outbox.pending} pendentes, ${report.outbox.failed} falhas, ${report.outbox.uncertain} incertas, ${report.outbox.sent} marcadas como enviadas (inclui simulador), ${report.outbox.cancelled} canceladas.")
+            if (diaryLines.isNotEmpty()) {
+                Text("Diário do robô", style = MaterialTheme.typography.titleMedium)
+                diaryLines.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+            if (report.outbox.uncertain > 0 || dismissedWarnings.isNotEmpty()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (report.outbox.uncertain > 0) {
+                            Text(
+                                text = "Confira as conversas com resultado incerto. Elas não serão repetidas automaticamente.",
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                        dismissedWarnings.forEach { warning ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = warning.message,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                                val warningTime = formatRobotDiagnosticTime(
+                                    nowEpochMs = diagnosticNowMs,
+                                    atEpochMs = warning.recordedAt,
+                                    zone = zone,
+                                )
+                                if (warningTime != null) {
+                                    Text(
+                                        text = warningTime,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
+                            }
+                        }
+                        OutlinedButton(
+                            enabled = !loading,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            onClick = {
+                                scope.launch {
+                                    loading = true
+                                    try {
+                                        // Sob a mesma trava do envio: nunca marca como falha uma mensagem
+                                        // que está no meio do adapter.send.
+                                        val (updated, clearedDismissed) = withContext(Dispatchers.IO) {
+                                            val ackUncertain = DataMaintenanceLock.withProcessingIfIdle {
+                                                db.dao().acknowledgeUncertainOutbox()
+                                            } ?: 0
+                                            val cleared = MessagingSettings(context).clearDismissedConfirmationWarnings()
+                                            ackUncertain to cleared
+                                        }
+                                        dismissedWarnings = emptyList()
+                                        snapshot = capture()
+                                        onAcknowledged()
+                                        feedback = when {
+                                            updated > 0 && clearedDismissed > 0 ->
+                                                "Respostas incertas e avisos de confirmação marcados como conferidos. Nada foi reenviado."
+                                            updated > 0 ->
+                                                "Respostas incertas marcadas como conferidas. Nada foi reenviado."
+                                            clearedDismissed > 0 ->
+                                                "Avisos de confirmação marcados como conferidos. Nada foi reenviado."
+                                            else ->
+                                                "Nenhuma resposta incerta pendente."
+                                        }
+                                        feedbackIsError = false
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        feedback = "Não foi possível atualizar o aviso agora. Tente novamente."
+                                        feedbackIsError = true
+                                    } finally {
+                                        loading = false
+                                    }
+                                }
+                            },
+                        ) {
+                            Text("Já conferi")
+                        }
+                    }
+                }
+            }
+            if (report.outbox.unknown > 0) Text("Há ${report.outbox.unknown} registros com estado não reconhecido; procure suporte com o diagnóstico.")
+            Text("Banco v${report.schemaVersion} • Android API ${state.androidApi} • versão ${state.appVersionCode}")
+            if (state.androidApi < Build.VERSION_CODES.P) Text(UNSUPPORTED_ANDROID_ROBOT_MESSAGE)
+            Text("Aceite pelo Android não confirma entrega. Reinício precisa de nova notificação compatível; validação física permanece pendente.")
+        }
+        OutlinedButton(enabled = !loading, onClick = { refresh++ }) { Text("Atualizar diagnóstico") }
+        OutlinedButton(onClick = {
+            if (!openBatterySettingsFromHealth(context)) {
+                feedback = "Não foi possível abrir as configurações de bateria. Abra Configurações › Apps › Adega Flow."
+                feedbackIsError = true
+            }
+        }) { Text("Conferir configurações de bateria") }
+        Text("O arquivo de suporte contém versões, permissões e contagens. Não contém nomes, telefones, mensagens, identificadores ou tokens. Ele é diferente da exportação completa de dados, em Instalação › Cópia de segurança.")
+        Button(enabled = !loading, onClick = { export.launch("adega-flow-diagnostico.json") }) { Text("Salvar diagnóstico sem dados pessoais") }
+    }
+}
+
+internal fun openBatterySettingsFromHealth(
+    context: Context,
+    launcher: (Context, Intent) -> Unit = settingsActivityLauncher,
+): Boolean {
+    val intents = listOf(
+        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+        Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null),
+        ),
+    )
+    return intents.any { startSettingsActivitySafely(context, it, launcher) }
+}

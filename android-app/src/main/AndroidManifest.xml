@@ -1,0 +1,56 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
+        tools:ignore="BatteryLife"/>
+    <!-- Only granted via adb (pm grant) where the OEM ignores requestRebind after reboot; inert elsewhere.
+         System-only at install by design; the adb grant is the documented Tasker-style exception. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions"/>
+    <!-- Avisos ao dono quando o robô para (RobotAlerts). Android 13+: o app pergunta no botão, nunca ao abrir. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Vigia (alarme de ~10 min) volta a armar depois de reiniciar o celular. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- Modo "robô ligado" (RoboLigadoService, removível pela flag BuildConfig.KEEP_ALIVE_FGS). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <!-- Mantém a CPU acordada durante a cadência e o envio da resposta com a tela apagada. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <!-- Contatos do celular ("Trazer dos contatos" e "Bloquear dos contatos"): SÓ LEITURA, pedida apenas no toque em "Continuar"
+         depois da tela de explicação. O app nunca pede para gravar contatos e nada sai do celular. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS"/>
+    <queries>
+        <package android:name="com.whatsapp.w4b"/>
+    </queries>
+    <application android:name=".BarberFlowApplication" android:allowBackup="false" android:icon="@drawable/ic_adega_flow" android:label="Adega Flow" android:theme="@style/Theme.BarberFlow" android:supportsRtl="true">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <service android:name=".messaging.WhatsAppNotificationService" android:label="Adega Flow — mensagens" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+        </service>
+        <receiver android:name=".update.UpdateInstallReceiver" android:exported="false"/>
+        <!-- Botão "Já atendi, devolver ao robô" da notificação de pedido da loja. Não exportado: só a intenção imutável do próprio app chega aqui. -->
+        <receiver android:name=".messaging.ReturnToRobotReceiver" android:exported="false"/>
+        <service android:name=".messaging.RoboLigadoService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Mantém o atendimento automático do WhatsApp Business da adega"/>
+        </service>
+        <!-- Vigia: alarme interno (explícito) + religar depois de reiniciar ou atualizar o app. Não exportado: só o sistema entrega esses avisos. -->
+        <receiver android:name=".messaging.RobotWatchdogReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
+        <!-- Atualizações: alarme inexato próprio (explícito) + rearmar depois de reiniciar ou atualizar o app, independente do robô. -->
+        <receiver android:name=".update.UpdateCheckReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

@@ -1,0 +1,363 @@
+package com.barberflow.app.messaging
+
+import android.app.Notification
+import android.app.RemoteInput
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.UserHandle
+import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
+import java.security.MessageDigest
+import java.util.Locale
+
+enum class OperationalIdentitySource { SHORTCUT, PERSON_KEY, PERSON_URI }
+data class OperationalEvent(
+    val eventKey: String,
+    val body: String,
+    val timestamp: Long,
+    val own: Boolean,
+    val media: Boolean = false,
+    val mediaKind: MediaKind = if (media) MediaKind.OTHER else MediaKind.TEXT,
+    /**
+     * `true` quando [media] vem SÓ do texto (marcador do WhatsApp como "📍 Localização") e a notificação não trouxe
+     * anexo (nem mime, nem uri). Texto assim pode ser o eco de uma resposta do robô que começa com o marcador; um anexo
+     * de verdade (`false`, o padrão seguro) nunca é eco.
+     */
+    val mediaFromBodyOnly: Boolean = false,
+) {
+    init {
+        require((mediaKind == MediaKind.TEXT) == !media)
+        require(!mediaFromBodyOnly || media)
+    }
+}
+data class OperationalBatch(
+    val identityHash: String,
+    val identitySource: OperationalIdentitySource,
+    val displayLabel: String,
+    val events: List<OperationalEvent>,
+    val detectedPhone: String? = null,
+)
+
+object OperationalNotificationParser {
+    private const val PACKAGE = "com.whatsapp.w4b"
+    private const val MAX_EVENTS = 25
+    private const val MAX_BODY = 4096
+    private const val MAX_IDENTITY = 1024
+    private const val WHATSAPP_JID_SUFFIX = "@s.whatsapp.net"
+    private const val TEL_URI_PREFIX = "tel:"
+
+    private data class ParsedMessage(
+        val body: String,
+        val timestamp: Long,
+        val own: Boolean,
+        val media: Boolean,
+        val mediaKind: MediaKind,
+        val mediaFromBodyOnly: Boolean,
+    )
+
+    private const val PREFIX_PHOTO = "\uD83D\uDCF7"    // 📷 Foto
+    private const val PREFIX_VIDEO = "\uD83C\uDFA5"    // 🎥 Vídeo
+    private const val PREFIX_CAMCORDER = "\uD83D\uDCF9" // 📹 Vídeo
+    private const val PREFIX_GIF = "\uD83C\uDF9E"      // 🎞 GIF
+    private const val PREFIX_GIF_ALIEN = "\uD83D\uDC7E" // 👾 GIF
+    private const val PREFIX_VOICE = "\uD83C\uDFA4"    // 🎤 Mensagem de voz
+    private const val PREFIX_AUDIO = "\uD83C\uDFB5"    // 🎵 Áudio
+    private const val PREFIX_HEADPHONE = "\uD83C\uDFA7" // 🎧 Áudio
+    private const val PREFIX_STICKER = "\uD83D\uDC9F"  // 💟 Figurinha
+    private const val PREFIX_DOCUMENT = "\uD83D\uDCC4" // 📄 Documento
+    private const val PREFIX_POLL = "\uD83D\uDCCA"     // 📊 Enquete
+    private const val PREFIX_LOCATION = "\uD83D\uDCCD" // 📍 Localização
+    private const val PREFIX_CONTACT = "\uD83D\uDC64"  // 👤 Contato
+    private const val PREFIX_DELETED = "\uD83D\uDEAB"  // 🚫 Mensagem apagada
+
+    private val NON_TEXT_PREFIXES = listOf(
+        PREFIX_PHOTO,
+        PREFIX_VIDEO,
+        PREFIX_CAMCORDER,
+        PREFIX_GIF,
+        PREFIX_GIF_ALIEN,
+        PREFIX_VOICE,
+        PREFIX_AUDIO,
+        PREFIX_HEADPHONE,
+        PREFIX_STICKER,
+        PREFIX_DOCUMENT,
+        PREFIX_POLL,
+        PREFIX_LOCATION,
+        PREFIX_CONTACT,
+        PREFIX_DELETED,
+    )
+
+    private val DELETED_EXACT_BODIES = setOf(
+        "mensagem apagada",
+        "esta mensagem foi apagada",
+        "você apagou esta mensagem",
+        "voce apagou esta mensagem",
+        "this message was deleted",
+        "you deleted this message",
+        "se eliminó este mensaje",
+        "eliminaste este mensaje",
+        "mensaje eliminado",
+        "esta mensagem foi eliminada",
+        "eliminaste esta mensagem",
+        "apagou esta mensagem",
+    )
+
+    private val NON_TEXT_EXACT_BODIES = DELETED_EXACT_BODIES + setOf(
+        "gif",
+        "\uD83D\uDC7E gif", // 👾 GIF
+    )
+
+    private val REACTION_PREFIX = Regex(
+        "^(?:reagiu\\s+com\\s+\\S+\\s+[aà]|reacted\\s+\\S+\\s+to|reaccion[oó]\\s+con\\s+\\S+\\s+a)(?::|\\s+[\"\u201C\u00AB])",
+    )
+
+    private val IMAGE_DEFAULT_CAPTIONS = setOf("foto", "photo", "imagem", "image")
+
+    /** Metadata identifies an app conversation, not an authenticated customer. A local binding is still required. */
+    fun parse(packageName: String, profileSerial: Long, notification: Notification): OperationalBatch? {
+        if (packageName != PACKAGE || profileSerial < 0 || notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
+        @Suppress("DEPRECATION")
+        val rawMessages = notification.extras?.getParcelableArray(Notification.EXTRA_MESSAGES)
+        if (rawMessages != null && rawMessages.size > MAX_EVENTS) return null
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification) ?: return null
+        if (style.isGroupConversation || style.conversationTitle != null) return null
+        val messages = style.messages
+        if (messages.isEmpty() || messages.size > MAX_EVENTS) return null
+        val shortcut = notification.shortcutId
+        if (shortcut != null && (shortcut.isBlank() || shortcut.length > MAX_IDENTITY)) return null
+        // Core 1.15's compat extractor restores only the display name for platform-built styles.
+        val identityUser = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            @Suppress("DEPRECATION")
+            val platformUser = notification.extras.getParcelable<android.app.Person>(Notification.EXTRA_MESSAGING_PERSON)
+            if (platformUser == null) style.user else Person.Builder().setName(platformUser.name)
+                .setKey(platformUser.key).setUri(platformUser.uri).build()
+        } else style.user
+        val self = personIdentity(identityUser)
+        val selfName = identityUser.name?.toString()?.trim()
+        val peers = mutableSetOf<Pair<OperationalIdentitySource, String>>()
+        var label = "Conversa"
+        var hasPeerMessage = false
+        var peerUri: String? = null
+        var peerName: String? = null
+        val parsed = mutableListOf<ParsedMessage>()
+        var anonymousName: String? = null
+        val alignedRaw = rawMessages?.takeIf { it.size == messages.size }
+        for ((index, message) in messages.withIndex()) {
+            val rawBundle = alignedRaw?.get(index) as? Bundle
+            val rawMime = rawBundle?.getString("type")
+            @Suppress("DEPRECATION")
+            val rawUri = rawBundle?.getParcelable<Uri>("uri")
+            val mime = message.dataMimeType ?: rawMime
+            val hasMediaData = mime != null || message.dataUri != null || rawUri != null
+            if (message.timestamp <= 0) return null
+            val person = message.person
+            val identity = person?.let { personIdentity(it) }
+            val senderName = person?.name?.toString()?.trim()
+            val own = person == null ||
+                (self != null && identity == self) ||
+                (identity == null && !selfName.isNullOrEmpty() && senderName == selfName)
+            if (!own) {
+                if (identity == null) {
+                    // WhatsApp omits key/uri for a sender it has not linked to a phonebook contact (new chats),
+                    // and may also omit key/uri on the self Person (leaving only its display name, e.g. "Você").
+                    // The conversation shortcut still identifies the 1:1 chat while our own messages stay
+                    // distinguishable through either a self identity or a non-empty self display name.
+                    if (shortcut == null || (self == null && selfName.isNullOrEmpty())) return null
+                    // One anonymous sender per batch, always named and never with our own name: anything else is ambiguous.
+                    if (selfName.isNullOrEmpty() || senderName.isNullOrEmpty() || senderName == selfName) return null
+                    if (anonymousName != null && anonymousName != senderName) return null
+                    anonymousName = senderName
+                } else {
+                    peers += identity
+                }
+                if (peers.size > 1 || (anonymousName != null && peers.isNotEmpty())) return null
+                label = person?.name?.toString()?.take(160)?.takeIf { it.isNotBlank() } ?: "Conversa"
+                hasPeerMessage = true
+                peerUri = person?.uri
+                peerName = person?.name?.toString()
+            }
+            val fullBody = message.text?.toString()
+            // Mensagem do cliente acima de MAX_BODY é ignorada sozinha, sem derrubar o lote nem as mensagens curtas dele.
+            // Fala própria acima de MAX_BODY nunca é eco do robô (todo envio sai com no máximo MAX_OUTBOUND_BODY_LENGTH):
+            // é o dono escrevendo. Ela segue cortada, para o robô reconhecer a fala do dono e se calar.
+            if (fullBody != null && fullBody.length > MAX_BODY && !own) continue
+            val rawBody = fullBody?.let { if (it.length > MAX_BODY) truncateWithEllipsis(it, MAX_BODY) else it }
+            val body = rawBody?.takeIf { it.isNotBlank() }
+                ?: if (hasMediaData) {
+                    mime?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_BODY } ?: "media"
+                } else if (!own) {
+                    // Mensagem vazia/só espaços invisíveis do cliente (ou anexo sem mime/uri) é ignorada sozinha,
+                    // sem derrubar o lote. Fala própria sem texto/mime falha fechado para não responder por cima do dono.
+                    continue
+                } else {
+                    return null
+                }
+            val media = hasMediaData || isNonTextBody(body)
+            val mediaKind = mediaKindOf(body, mime, rawBody, media, hasMediaData)
+            // Anexo real = a notificação traz mime/uri (hasMediaData). Só o texto parecer mídia não conta como anexo.
+            parsed += ParsedMessage(body, message.timestamp, own, media, mediaKind, mediaFromBodyOnly = media && !hasMediaData)
+        }
+        if (parsed.isEmpty()) return null
+        val source = if (shortcut != null) OperationalIdentitySource.SHORTCUT else peers.singleOrNull()?.first ?: return null
+        val value = shortcut ?: peers.single().second
+        val conversation = "wa:" + digest(packageName, profileSerial.toString(), source.name, value)
+        val events = parsed.sortedBy { it.timestamp }.map { (body, timestamp, own, media, mediaKind, mediaFromBodyOnly) ->
+            OperationalEvent(
+                digest(conversation, timestamp.toString(), own.toString(), body),
+                body,
+                timestamp,
+                own,
+                media,
+                mediaKind,
+                mediaFromBodyOnly,
+            )
+        }.distinctBy { it.eventKey }
+        val phone = if (hasPeerMessage) detectedPhone(shortcut, peerUri, peerName) else null
+        return OperationalBatch(conversation, source, label, events, phone)
+    }
+
+    private fun trimNonText(body: String): String = body.trim {
+        it.isWhitespace() || it == '\uFE0F' || it == '\u200E' || it == '\u200F' || it == '\uFEFF'
+    }
+
+    private fun isNonTextBody(body: String): Boolean {
+        val trimmed = trimNonText(body)
+        if (trimmed.isEmpty()) return false
+        if (NON_TEXT_PREFIXES.any { trimmed.startsWith(it) }) return true
+        val normalized = trimmed.replace("\uFE0F", "").trimEnd('.').lowercase(Locale.ROOT)
+        return normalized in NON_TEXT_EXACT_BODIES || REACTION_PREFIX.containsMatchIn(normalized)
+    }
+
+    private fun mediaKindOf(body: String, mime: String?, rawText: String?, media: Boolean, hasMediaData: Boolean): MediaKind {
+        if (!media) return MediaKind.TEXT
+        val trimmed = trimNonText(body)
+        val normalizedExact = trimmed.replace("\uFE0F", "").trimEnd('.').lowercase(Locale.ROOT)
+        if (trimmed.startsWith(PREFIX_DELETED) || normalizedExact in DELETED_EXACT_BODIES) {
+            return MediaKind.DELETED
+        }
+        if (!hasMediaData && REACTION_PREFIX.containsMatchIn(normalizedExact)) {
+            return MediaKind.REACTION
+        }
+        if (trimmed.startsWith(PREFIX_LOCATION)) {
+            return MediaKind.LOCATION
+        }
+        val normalizedMime = mime?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
+        if (trimmed.startsWith(PREFIX_VOICE) || trimmed.startsWith(PREFIX_AUDIO) || trimmed.startsWith(PREFIX_HEADPHONE) ||
+            normalizedMime?.startsWith("audio/") == true
+        ) {
+            return MediaKind.AUDIO
+        }
+        if (trimmed.startsWith(PREFIX_STICKER) || normalizedMime == "image/webp") {
+            return MediaKind.STICKER
+        }
+        if (trimmed.startsWith(PREFIX_PHOTO) || normalizedMime?.startsWith("image/") == true) {
+            if (rawText.isNullOrBlank()) return MediaKind.IMAGE
+            val caption = trimNonText(trimmed.removePrefix(PREFIX_PHOTO))
+                .replace("\uFE0F", "")
+                .trim()
+                .lowercase(Locale.ROOT)
+            val isSyntheticBody = (mime != null && trimmed.equals(mime.trim(), ignoreCase = true)) || trimmed == "media"
+            return if (isSyntheticBody || caption.isEmpty() || caption in IMAGE_DEFAULT_CAPTIONS) {
+                MediaKind.IMAGE
+            } else {
+                MediaKind.IMAGE_WITH_CAPTION
+            }
+        }
+        if (trimmed.startsWith(PREFIX_DOCUMENT) || normalizedMime?.startsWith("application/") == true) {
+            return MediaKind.DOCUMENT
+        }
+        return MediaKind.OTHER
+    }
+
+    // Best-effort wa.me phone extraction from notification metadata; never enters identityHash or eventKey.
+    private fun detectedPhone(shortcut: String?, peerUri: String?, peerName: String?): String? {
+        val trimmedShortcut = shortcut?.trim()
+        if (trimmedShortcut != null && trimmedShortcut.endsWith(WHATSAPP_JID_SUFFIX, ignoreCase = true)) {
+            // A JID user part is already the full international number (country code included, no '+').
+            val jidUser = trimmedShortcut.dropLast(WHATSAPP_JID_SUFFIX.length)
+            if (jidUser.length in 8..15 && jidUser.all { it in '0'..'9' }) return jidUser
+        }
+        val trimmedUri = peerUri?.trim()
+        if (trimmedUri != null && trimmedUri.startsWith(TEL_URI_PREFIX, ignoreCase = true)) {
+            normalizePhone(trimmedUri.substring(TEL_URI_PREFIX.length))?.let { return it }
+        }
+        if (peerName != null) {
+            normalizeContactNamePhone(peerName)?.let { return it }
+        }
+        return null
+    }
+
+    private fun normalizeContactNamePhone(raw: String): String? {
+        val cleaned = raw
+            .filterNot { it == '\u200E' || it == '\u200F' || it in '\u202A'..'\u202E' || it in '\u2066'..'\u2069' }
+            .trim { it.isWhitespace() || Character.isSpaceChar(it) }
+        if (!cleaned.startsWith('+') || cleaned.indexOf('+', startIndex = 1) != -1) return null
+        val remainder = cleaned.filterNot {
+            it == '+' || it == '-' || it == '(' || it == ')' || it.isWhitespace() || Character.isSpaceChar(it)
+        }
+        if (remainder.length !in 12..13 || !remainder.startsWith("55")) return null
+        if (!remainder.all { it in '0'..'9' }) return null
+        return remainder
+    }
+
+    private fun normalizePhone(raw: String): String? {
+        val cleaned = raw
+            .filterNot { it == '\u200E' || it == '\u200F' || it in '\u202A'..'\u202E' || it in '\u2066'..'\u2069' }
+            .trim { it.isWhitespace() || Character.isSpaceChar(it) }
+        if (cleaned.isEmpty()) return null
+        if (!cleaned.all {
+                it in '0'..'9' || it.isWhitespace() || Character.isSpaceChar(it) ||
+                    it == '+' || it == '(' || it == ')' || it == '-' || it == '.'
+            }
+        ) return null
+        val hasPlus = cleaned.startsWith('+')
+        if (cleaned.indexOf('+', startIndex = 1) != -1) return null
+        val digits = cleaned.filter { it in '0'..'9' }
+        return when {
+            hasPlus -> digits.takeIf { it.length in 10..15 }
+            digits.length in 10..11 -> "55$digits"
+            digits.length in 12..13 && digits.startsWith("55") -> digits
+            else -> null
+        }
+    }
+
+    private fun personIdentity(person: Person): Pair<OperationalIdentitySource, String>? {
+        // Do not synthesize Person's legacy name URI: display names are never stable identity.
+        val key = person.key
+        val uri = person.uri
+        if ((key != null && (key.isBlank() || key.length > MAX_IDENTITY)) ||
+            (uri != null && (uri.isBlank() || uri.length > MAX_IDENTITY))) return null
+        return when {
+            key != null -> OperationalIdentitySource.PERSON_KEY to key
+            uri != null && !uri.startsWith("name:", ignoreCase = true) -> OperationalIdentitySource.PERSON_URI to uri
+            else -> null
+        }
+    }
+
+    private fun digest(vararg values: String): String {
+        val encoded = values.joinToString("") { "${it.length}:$it" }
+        return MessageDigest.getInstance("SHA-256").digest(encoded.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    fun replyAction(
+        packageName: String,
+        profileSerial: Long,
+        notification: Notification,
+        profileSerialForUser: (UserHandle) -> Long,
+    ): Pair<Notification.Action, RemoteInput>? {
+        if (packageName != PACKAGE || profileSerial < 0 || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        for (action in notification.actions.orEmpty()) {
+            if (action.semanticAction != Notification.Action.SEMANTIC_ACTION_REPLY) continue
+            val pending = action.actionIntent ?: continue
+            if (pending.creatorPackage != packageName) continue
+            val creator = pending.creatorUserHandle ?: continue
+            val serial = try { profileSerialForUser(creator) } catch (_: RuntimeException) { continue }
+            if (serial != profileSerial) continue
+            val input = action.remoteInputs.orEmpty().firstOrNull { it.allowFreeFormInput && it.resultKey.isNotBlank() } ?: continue
+            return action to input
+        }
+        return null
+    }
+}

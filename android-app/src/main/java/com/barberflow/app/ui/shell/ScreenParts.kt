@@ -1,0 +1,113 @@
+package com.barberflow.app.ui.shell
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.barberflow.app.ui.AoLadoOuEmbaixo
+
+/** Margem lateral das telas do desenho. */
+private val ScreenMargin = 24.dp
+
+/** Pílula "Instalação" (engrenagem + texto): o único caminho para o que é técnico. */
+@Composable
+fun InstalacaoPill(onClick: () -> Unit, modifier: Modifier = Modifier, label: String = "Instalação", icon: Boolean = true) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (icon) {
+                Icon(Icons.Outlined.Settings, contentDescription = null, Modifier.padding(end = 8.dp))
+            }
+            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+/**
+ * Cabeçalho das quatro abas: sobretítulo pequeno em caixa alta, título grande e a pílula Instalação
+ * no canto direito. Toda tela de aba começa por ele. Com a letra tão grande que uma palavra do título não cabe ao lado da
+ * pílula, ela desce para a linha de baixo.
+ */
+@Composable
+fun TabHeader(overline: String, title: String, onOpenInstalacao: () -> Unit, modifier: Modifier = Modifier) {
+    AoLadoOuEmbaixo(
+        principal = {
+            Column(Modifier.padding(end = 12.dp)) {
+                Text(overline.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+            }
+        },
+        lateral = { InstalacaoPill(onOpenInstalacao) },
+        modifier = modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
+        vaoEmbaixo = 8.dp,
+    )
+}
+
+/** Cabeçalho da Instalação e dos seus itens: seta de voltar + título (+ ação opcional à direita). */
+@Composable
+fun SubHeader(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    backEnabled: Boolean = true,
+    trailing: @Composable () -> Unit = {},
+) {
+    // start = 12.dp + 12.dp internos do IconButton (48.dp) alinha o ícone de 24.dp à margem de 24.dp do conteúdo.
+    Row(
+        modifier.fillMaxWidth().padding(start = 12.dp, end = ScreenMargin, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = { if (backEnabled) onBack() }, enabled = backEnabled) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+        }
+        Text(
+            title,
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.weight(1f).padding(end = 8.dp).semantics { heading() },
+        )
+        trailing()
+    }
+}
+
+/**
+ * Corpo rolável com a margem do desenho. Os painéis antigos não têm rolagem própria nem espaçamento
+ * entre os blocos: é esta coluna que dá os dois. O host NÃO rola mais: cada tela rola por conta própria
+ * (uma tela com lista preguiçosa não usa esta coluna).
+ */
+@Composable
+fun ScreenColumn(modifier: Modifier = Modifier, scrollState: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier.fillMaxSize().imePadding().verticalScroll(scrollState).padding(horizontal = ScreenMargin, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
+}

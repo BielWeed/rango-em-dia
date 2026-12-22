@@ -1,0 +1,405 @@
+package com.barberflow.app.adega.ui
+
+import com.barberflow.app.adega.domain.Order
+import com.barberflow.app.adega.domain.OrderItem
+import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.OrderWithItems
+import com.barberflow.app.adega.domain.PaymentMethod
+import com.barberflow.app.adega.domain.Temperature
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+class OrderMessagesTest {
+    private val zone = ZoneId.of("America/Sao_Paulo")
+    private val thursday = LocalDate.of(2026, 12, 17)
+
+    private fun epochMs(hour: Int, minute: Int): Long =
+        ZonedDateTime.of(thursday, LocalTime.of(hour, minute), zone).toInstant().toEpochMilli()
+
+    private fun lucasOrder14(): OrderWithItems {
+        val heineken = OrderItem(
+            id = "o14:0",
+            orderId = "ord-14",
+            productId = "p-hnk",
+            variantId = "v-fardo",
+            productNameSnapshot = "Heineken 350 ml",
+            variantLabelSnapshot = "fardo c/ 12",
+            temperature = Temperature.COLD,
+            quantity = 1,
+            unitPriceCents = 6490L,
+            lineTotalCents = 6490L,
+            isAlcoholicSnapshot = true,
+            hasReturnableDepositSnapshot = false,
+            customerBringsDeposit = null,
+            depositUnitCentsSnapshot = 0L,
+            depositLineTotalCents = 0L,
+        )
+        val gelo = OrderItem(
+            id = "o14:1",
+            orderId = "ord-14",
+            productId = "p-gelo",
+            variantId = "v-gelo",
+            productNameSnapshot = "Gelo filtrado 5 kg",
+            variantLabelSnapshot = "",
+            temperature = Temperature.NONE,
+            quantity = 1,
+            unitPriceCents = 2200L,
+            lineTotalCents = 2200L,
+            isAlcoholicSnapshot = false,
+            hasReturnableDepositSnapshot = false,
+            customerBringsDeposit = null,
+            depositUnitCentsSnapshot = 0L,
+            depositLineTotalCents = 0L,
+        )
+        val order = Order(
+            id = "ord-14",
+            orderNumber = 14,
+            clientId = "cli-lucas",
+            conversationId = "wa:lucas",
+            status = OrderStatus.ACCEPTED,
+            subtotalCents = 8690L,
+            depositTotalCents = 0L,
+            deliveryFeeCents = 500L,
+            totalCents = 9190L,
+            paymentMethod = PaymentMethod.CASH,
+            cashChangeForCents = 10_000L,
+            pixPrepayRequired = false,
+            neighborhoodId = "b-centro",
+            neighborhoodName = "Centro",
+            deliveryAddress = "Rua das Flores, 120",
+            deliveryReference = "portão azul",
+            hasLocationPin = false,
+            customerNameSnapshot = "Lucas",
+            customerPhoneSnapshot = "(34) 99999-0000",
+            isNewCustomer = true,
+            containsAlcohol = true,
+            age18ConfirmedAt = epochMs(21, 10),
+            needsBottleExchange = false,
+            estimatedDeliveryLabel = "30 a 45 min",
+            createdAt = epochMs(21, 14),
+        )
+        return OrderWithItems(order, listOf(heineken, gelo))
+    }
+
+    @Test
+    fun `courier text matches roteiro example`() {
+        val expected = """
+            🛵 *ENTREGA — PEDIDO #14* (21:14)
+
+            ⚠️ *CONFERIR DOCUMENTO (+18)*
+            🆕 *CLIENTE NOVO*
+
+            *Cliente:* Lucas
+            *Endereço:* Rua das Flores, 120, portão azul
+            *Bairro:* Centro
+
+            *Itens:*
+            • 1x Heineken 350 ml (fardo c/ 12) · gelada
+            • 1x Gelo filtrado 5 kg
+
+            *Cobrar na entrega:* *R$ 91,90* em *dinheiro*
+            *Troco para:* R$ 100,00 (*levar R$ 8,10 de troco*)
+        """.trimIndent()
+
+        assertEquals(expected, OrderMessages.courierText(lucasOrder14(), withEmojis = true, zone = zone))
+    }
+
+    @Test
+    fun `courier text without emojis has no emoji`() {
+        val litrao = OrderItem(
+            id = "o16:0",
+            orderId = "ord-16",
+            productId = "p-skol",
+            variantId = "v-litrao",
+            productNameSnapshot = "Skol Litrão 1 L",
+            variantLabelSnapshot = "",
+            temperature = Temperature.COLD,
+            quantity = 3,
+            unitPriceCents = 1090L,
+            lineTotalCents = 3270L,
+            isAlcoholicSnapshot = true,
+            hasReturnableDepositSnapshot = true,
+            customerBringsDeposit = true,
+            depositUnitCentsSnapshot = 500L,
+            depositLineTotalCents = 0L,
+        )
+        val order = Order(
+            id = "ord-16",
+            orderNumber = 16,
+            clientId = "cli-rafael",
+            conversationId = "wa:rafael",
+            status = OrderStatus.ACCEPTED,
+            subtotalCents = 3270L,
+            depositTotalCents = 0L,
+            deliveryFeeCents = 600L,
+            totalCents = 3870L,
+            paymentMethod = PaymentMethod.CARD,
+            cashChangeForCents = null,
+            pixPrepayRequired = false,
+            neighborhoodId = "b-jardim",
+            neighborhoodName = "Jardim América",
+            deliveryAddress = "Casa 48",
+            deliveryReference = "em frente à padaria Pão Quente",
+            hasLocationPin = true,
+            customerNameSnapshot = "Rafael",
+            customerPhoneSnapshot = "",
+            isNewCustomer = true,
+            containsAlcohol = true,
+            age18ConfirmedAt = epochMs(22, 30),
+            needsBottleExchange = true,
+            estimatedDeliveryLabel = "30 a 45 min",
+            createdAt = epochMs(22, 34),
+        )
+
+        val text = OrderMessages.courierText(OrderWithItems(order, listOf(litrao)), withEmojis = false, zone = zone)
+
+        val expected = """
+            *ENTREGA — PEDIDO #16* (22:34)
+
+            *ATENÇÃO: CONFERIR DOCUMENTO (+18)*
+            *TROCAR CASCO:* recolher 3 cascos
+            *CLIENTE NOVO*
+            *LEVAR MAQUININHA*
+
+            *Cliente:* Rafael
+            *Endereço:* Casa 48, em frente à padaria Pão Quente
+            *Bairro:* Jardim América
+            *Mandou localização — ver na conversa da loja*
+
+            *Itens:*
+            • 3x Skol Litrão 1 L · gelada
+
+            *Cobrar na entrega:* *R$ 38,70* na *maquininha*
+        """.trimIndent()
+
+        assertEquals(expected, text)
+        assertTrue(
+            text.none { ch ->
+                Character.isSurrogate(ch) || ch.code in 0x2600..0x27BF || ch == '\uFE0F'
+            },
+        )
+    }
+
+    @Test
+    fun `customer text with bottle and document lines`() {
+        val litrao = OrderItem(
+            id = "o20:0",
+            orderId = "ord-20",
+            productId = "p-brahma",
+            variantId = "v-litrao",
+            productNameSnapshot = "Brahma Litrão",
+            variantLabelSnapshot = "1 L",
+            temperature = Temperature.COLD,
+            quantity = 2,
+            unitPriceCents = 999L,
+            lineTotalCents = 1998L,
+            isAlcoholicSnapshot = true,
+            hasReturnableDepositSnapshot = true,
+            customerBringsDeposit = true,
+            depositUnitCentsSnapshot = 800L,
+            depositLineTotalCents = 0L,
+        )
+        val order = Order(
+            id = "ord-20",
+            orderNumber = 20,
+            clientId = "cli-ana",
+            conversationId = "wa:ana",
+            status = OrderStatus.OUT_FOR_DELIVERY,
+            subtotalCents = 1998L,
+            depositTotalCents = 0L,
+            deliveryFeeCents = 502L,
+            totalCents = 2500L,
+            paymentMethod = PaymentMethod.CASH,
+            cashChangeForCents = 5000L,
+            pixPrepayRequired = false,
+            neighborhoodId = "b-centro",
+            neighborhoodName = "Centro",
+            deliveryAddress = "Rua A, 10",
+            deliveryReference = "",
+            hasLocationPin = false,
+            customerNameSnapshot = "Ana Paula",
+            customerPhoneSnapshot = "34999990000",
+            isNewCustomer = false,
+            containsAlcohol = true,
+            age18ConfirmedAt = epochMs(20, 0),
+            needsBottleExchange = true,
+            estimatedDeliveryLabel = "30 a 45 min",
+            createdAt = epochMs(21, 0),
+        )
+
+        val withEmojis = OrderMessages.customerDispatchText(OrderWithItems(order, listOf(litrao)), withEmojis = true)
+        val expectedWithEmojis = """
+            🛵 *Seu pedido #20 saiu para entrega, Ana!*
+
+            *Total:* R$ 25,00 (dinheiro)
+            O entregador leva *R$ 25,00* de troco (para R$ 50,00).
+            🔄 Deixe *2 cascos* separado(s) para trocar na entrega.
+            ⚠️ Tenha um *documento com foto* em mãos (bebida alcoólica).
+        """.trimIndent()
+        assertEquals(expectedWithEmojis, withEmojis)
+
+        val withoutEmojis = OrderMessages.customerDispatchText(OrderWithItems(order, listOf(litrao)), withEmojis = false)
+        assertTrue(withoutEmojis.contains("Deixe *2 cascos* separado(s) para trocar na entrega."))
+        assertTrue(withoutEmojis.contains("Tenha um *documento com foto* em mãos (bebida alcoólica)."))
+        assertTrue(
+            withoutEmojis.none { ch ->
+                Character.isSurrogate(ch) || ch.code in 0x2600..0x27BF || ch == '\uFE0F'
+            },
+        )
+    }
+
+    @Test
+    fun `customer text drops empty lines`() {
+        val gelo = OrderItem(
+            id = "o21:0",
+            orderId = "ord-21",
+            productId = "p-gelo",
+            variantId = "v-gelo",
+            productNameSnapshot = "Gelo 5 kg",
+            variantLabelSnapshot = "",
+            temperature = Temperature.NONE,
+            quantity = 1,
+            unitPriceCents = 1400L,
+            lineTotalCents = 1400L,
+            isAlcoholicSnapshot = false,
+            hasReturnableDepositSnapshot = false,
+            customerBringsDeposit = null,
+            depositUnitCentsSnapshot = 0L,
+            depositLineTotalCents = 0L,
+        )
+        val order = Order(
+            id = "ord-21",
+            orderNumber = 21,
+            clientId = null,
+            conversationId = null,
+            status = OrderStatus.OUT_FOR_DELIVERY,
+            subtotalCents = 1400L,
+            depositTotalCents = 0L,
+            deliveryFeeCents = 600L,
+            totalCents = 2000L,
+            paymentMethod = PaymentMethod.PIX,
+            cashChangeForCents = null,
+            pixPrepayRequired = false,
+            neighborhoodId = "b-centro",
+            neighborhoodName = "Centro",
+            deliveryAddress = "Rua A, 10",
+            deliveryReference = "",
+            hasLocationPin = false,
+            customerNameSnapshot = "",
+            customerPhoneSnapshot = "",
+            isNewCustomer = false,
+            containsAlcohol = false,
+            age18ConfirmedAt = null,
+            needsBottleExchange = false,
+            estimatedDeliveryLabel = "30 a 45 min",
+            createdAt = epochMs(21, 0),
+        )
+
+        val text = OrderMessages.customerDispatchText(OrderWithItems(order, listOf(gelo)), withEmojis = true)
+        val expected = """
+            🛵 *Seu pedido #21 saiu para entrega!*
+
+            *Total:* R$ 20,00 (Pix)
+        """.trimIndent()
+
+        assertEquals(expected, text)
+        assertFalse(text.contains("\n\n\n"))
+        assertFalse(text.endsWith("\n"))
+    }
+
+    @Test
+    fun `pix courier text and singular bottle wording`() {
+        val litrao = OrderItem(
+            id = "o22:0",
+            orderId = "ord-22",
+            productId = "p-brahma",
+            variantId = "v-litrao",
+            productNameSnapshot = "Brahma Litrão",
+            variantLabelSnapshot = "1 L",
+            temperature = Temperature.NATURAL,
+            quantity = 1,
+            unitPriceCents = 999L,
+            lineTotalCents = 999L,
+            isAlcoholicSnapshot = true,
+            hasReturnableDepositSnapshot = true,
+            customerBringsDeposit = true,
+            depositUnitCentsSnapshot = 800L,
+            depositLineTotalCents = 0L,
+        )
+        val order = Order(
+            id = "ord-22",
+            orderNumber = 22,
+            clientId = "cli-1",
+            conversationId = "wa:1",
+            status = OrderStatus.OUT_FOR_DELIVERY,
+            subtotalCents = 999L,
+            depositTotalCents = 0L,
+            deliveryFeeCents = 500L,
+            totalCents = 1499L,
+            paymentMethod = PaymentMethod.PIX,
+            cashChangeForCents = null,
+            pixPrepayRequired = false,
+            neighborhoodId = "b-centro",
+            neighborhoodName = "Centro",
+            deliveryAddress = "Rua C, 15",
+            deliveryReference = "",
+            hasLocationPin = false,
+            customerNameSnapshot = "João",
+            customerPhoneSnapshot = "",
+            isNewCustomer = false,
+            containsAlcohol = true,
+            age18ConfirmedAt = epochMs(20, 0),
+            needsBottleExchange = true,
+            estimatedDeliveryLabel = "30 a 45 min",
+            createdAt = epochMs(21, 5),
+        )
+        val withItems = OrderWithItems(order, listOf(litrao))
+
+        val courier = OrderMessages.courierText(withItems, withEmojis = true, zone = zone)
+        assertTrue(courier.contains("🔄 *TROCAR CASCO:* recolher 1 casco"))
+        assertTrue(courier.contains("🏦 *PIX — CONFERIR NO BANCO ANTES DE SAIR*"))
+        assertTrue(courier.contains("• 1x Brahma Litrão (1 L) · natural"))
+        assertTrue(courier.contains("*Cobrar na entrega:* R$ 0,00 (Pix — confirmar com a loja se caiu no banco)"))
+
+        val customer = OrderMessages.customerDispatchText(withItems, withEmojis = false)
+        assertTrue(customer.contains("Deixe *1 casco* separado(s) para trocar na entrega."))
+    }
+
+    @Test
+    fun `customer text names card payment as card on delivery`() {
+        val cash = lucasOrder14()
+        val card = cash.copy(order = cash.order.copy(paymentMethod = PaymentMethod.CARD, cashChangeForCents = null))
+
+        val text = OrderMessages.customerDispatchText(card, withEmojis = false)
+
+        assertTrue(text.contains("*Total:* R$ 91,90 (cartão na entrega)"))
+        assertFalse(text.contains("troco"))
+    }
+
+    @Test
+    fun `wa me digits`() {
+        assertEquals("5534999990000", OrderMessages.waMeDigits("(34) 99999-0000"))
+        assertEquals("5534999990000", OrderMessages.waMeDigits("+55 34 99999-0000"))
+        assertEquals("553432110000", OrderMessages.waMeDigits("(34) 3211-0000"))
+        assertEquals("5534999990000", OrderMessages.waMeDigits("5534999990000"))
+        assertEquals("351912345678", OrderMessages.waMeDigits("+351 912 345 678"))
+        assertEquals("5534999990000", OrderMessages.waMeDigits("\u200E+55 34 99999-0000"))
+
+        assertNull(OrderMessages.waMeDigits(""))
+        assertNull(OrderMessages.waMeDigits("   "))
+        assertNull(OrderMessages.waMeDigits("123"))
+        assertNull(OrderMessages.waMeDigits("123456789"))
+        assertNull(OrderMessages.waMeDigits("1234567890123456"))
+        assertNull(OrderMessages.waMeDigits("90873639526453@lid"))
+        assertNull(OrderMessages.waMeDigits("wa:5534999990000"))
+        assertNull(OrderMessages.waMeDigits("034 99999-0000"))
+        assertNull(OrderMessages.waMeDigits("0 34 3211-0000"))
+    }
+}

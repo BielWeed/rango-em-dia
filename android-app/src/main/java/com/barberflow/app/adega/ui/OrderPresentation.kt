@@ -1,0 +1,374 @@
+package com.barberflow.app.adega.ui
+
+import com.barberflow.app.adega.domain.CashierDay
+import com.barberflow.app.adega.domain.OrderItem
+import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.OrderWithItems
+import com.barberflow.app.adega.domain.PaymentMethod
+import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.adega.domain.summarizeOrders
+import java.time.Instant
+import java.time.ZoneId
+
+private const val MILLIS_PER_MINUTE = 60_000L
+private const val DEFAULT_CUSTOMER_NAME = "Cliente"
+
+internal enum class OrderBadge(val text: String) {
+    NEW_CUSTOMER("CLIENTE NOVO"),
+    CHECK_ID("CONFERIR DOCUMENTO"),
+    BOTTLE_EXCHANGE("TROCAR CASCO"),
+    PIX_CHECK("PIX — CONFERIR NO BANCO"),
+    LOCATION("LOCALIZAÇÃO NA CONVERSA"),
+    /** O mesmo cliente já tinha outro pedido em andamento quando este chegou; o texto leva o número: [orderBadgeText]. */
+    OTHER_OPEN_ORDER("OUTRO PEDIDO ABERTO"),
+}
+
+internal enum class OrderAction {
+    ACCEPT,
+    REJECT,
+    DISPATCH,
+    DELIVER,
+    CANCEL,
+    NOTIFY_CUSTOMER,
+    SEND_TO_COURIER,
+}
+
+internal data class OrderCardModel(
+    val orderId: String,
+    val header: String,
+    val statusLabel: String,
+    val customerName: String,
+    val itemLines: List<String>,
+    val addressLine: String,
+    val paymentChip: String,
+    val badges: List<OrderBadge>,
+    /** Número do outro pedido que estava em andamento do mesmo cliente quando este chegou (null = nenhum). */
+    val otherOpenOrderNumber: Int? = null,
+    val totalText: String,
+    val actions: List<OrderAction>,
+) {
+    /** Texto da etiqueta; "OUTRO PEDIDO ABERTO" leva o número do outro pedido ("OUTRO PEDIDO ABERTO: #12"). */
+    fun badgeText(badge: OrderBadge): String =
+        if (badge == OrderBadge.OTHER_OPEN_ORDER && otherOpenOrderNumber != null) {
+            "${badge.text}: #$otherOpenOrderNumber"
+        } else {
+            badge.text
+        }
+}
+
+internal enum class StepState { DONE, CURRENT, TODO }
+
+internal data class OrderSheetModel(
+    val card: OrderCardModel,
+    val steps: List<Pair<String, StepState>>,
+    val lines: List<Pair<String, String>>,
+    val totalText: String,
+    val addressBlock: String,
+    val paymentLine: String,
+    val documentWarning: String?,
+    val primaryAction: OrderAction?,
+)
+
+internal data class CashierCardModel(
+    val orderCount: Int,
+    val totalText: String,
+    val breakdown: String,
+)
+
+internal data class OrdersBoard(
+    val cashier: CashierCardModel,
+    val newCount: Int,
+    val queue: List<OrderWithItems>,
+    val closedToday: List<OrderWithItems>,
+)
+
+internal fun orderCardModel(
+    order: OrderWithItems,
+    nowEpochMs: Long,
+    zone: ZoneId,
+    otherOpenOrderNumber: Int? = null,
+): OrderCardModel {
+    val o = order.order
+    val timeText = formatClockTime(o.createdAt, zone)
+    val elapsedMinutes = if (nowEpochMs >= o.createdAt) {
+        (nowEpochMs - o.createdAt) / MILLIS_PER_MINUTE
+    } else {
+        -1L
+    }
+    val header = if (elapsedMinutes in 1L..59L) {
+        "#${o.orderNumber} · $timeText · há $elapsedMinutes min"
+    } else {
+        "#${o.orderNumber} · $timeText"
+    }
+
+    val statusLabel = when (o.status) {
+        OrderStatus.NEW -> "NOVO"
+        OrderStatus.ACCEPTED -> "ACEITO"
+        OrderStatus.OUT_FOR_DELIVERY -> "SAIU PARA ENTREGA"
+        OrderStatus.DELIVERED -> "ENTREGUE"
+        OrderStatus.CANCELLED -> "CANCELADO"
+    }
+
+    val customerName = o.customerNameSnapshot.trim().ifEmpty { DEFAULT_CUSTOMER_NAME }
+    val itemLines = order.items.map(::formatCardItemLine)
+
+    val addressWithReference = listOf(o.deliveryAddress.trim(), o.deliveryReference.trim())
+        .filter { it.isNotEmpty() }
+        .joinToString(" — ")
+    val addressLine = listOf(o.neighborhoodName.trim(), addressWithReference)
+        .filter { it.isNotEmpty() }
+        .joinToString(" · ")
+
+    val paymentChip = when (o.paymentMethod) {
+        PaymentMethod.PIX -> "Pix"
+        PaymentMethod.CARD -> "Cartão"
+        PaymentMethod.CASH -> {
+            val changeFor = o.cashChangeForCents
+            if (changeFor != null) {
+                "Dinheiro · troco p/ ${AdegaMoney.formatShort(changeFor)}"
+            } else {
+                "Dinheiro"
+            }
+        }
+    }
+
+    val badges = buildList {
+        if (o.isNewCustomer) add(OrderBadge.NEW_CUSTOMER)
+        if (o.containsAlcohol) add(OrderBadge.CHECK_ID)
+        if (o.needsBottleExchange) add(OrderBadge.BOTTLE_EXCHANGE)
+        if (o.paymentMethod == PaymentMethod.PIX) add(OrderBadge.PIX_CHECK)
+        if (o.hasLocationPin) add(OrderBadge.LOCATION)
+        if (otherOpenOrderNumber != null) add(OrderBadge.OTHER_OPEN_ORDER)
+    }
+
+    val actions = when (o.status) {
+        OrderStatus.NEW -> listOf(OrderAction.REJECT, OrderAction.ACCEPT)
+        OrderStatus.ACCEPTED -> listOf(OrderAction.DISPATCH, OrderAction.SEND_TO_COURIER, OrderAction.CANCEL)
+        OrderStatus.OUT_FOR_DELIVERY -> listOf(
+            OrderAction.DELIVER,
+            OrderAction.NOTIFY_CUSTOMER,
+            OrderAction.SEND_TO_COURIER,
+            OrderAction.CANCEL,
+        )
+        OrderStatus.DELIVERED, OrderStatus.CANCELLED -> emptyList()
+    }
+
+    return OrderCardModel(
+        orderId = o.id,
+        header = header,
+        statusLabel = statusLabel,
+        customerName = customerName,
+        itemLines = itemLines,
+        addressLine = addressLine,
+        paymentChip = paymentChip,
+        badges = badges,
+        otherOpenOrderNumber = otherOpenOrderNumber,
+        totalText = AdegaMoney.format(o.totalCents),
+        actions = actions,
+    )
+}
+
+internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: ZoneId): OrderSheetModel {
+    val o = order.order
+    val card = orderCardModel(order, nowEpochMs, zone)
+
+    val steps = when (o.status) {
+        OrderStatus.NEW -> listOf(
+            "Novo" to StepState.CURRENT,
+            "Aceito" to StepState.TODO,
+            "Saiu" to StepState.TODO,
+            "Entregue" to StepState.TODO,
+        )
+        OrderStatus.ACCEPTED -> listOf(
+            "Novo" to StepState.DONE,
+            "Aceito" to StepState.CURRENT,
+            "Saiu" to StepState.TODO,
+            "Entregue" to StepState.TODO,
+        )
+        OrderStatus.OUT_FOR_DELIVERY -> listOf(
+            "Novo" to StepState.DONE,
+            "Aceito" to StepState.DONE,
+            "Saiu" to StepState.CURRENT,
+            "Entregue" to StepState.TODO,
+        )
+        OrderStatus.DELIVERED -> listOf(
+            "Novo" to StepState.DONE,
+            "Aceito" to StepState.DONE,
+            "Saiu" to StepState.DONE,
+            "Entregue" to StepState.DONE,
+        )
+        OrderStatus.CANCELLED -> listOf(
+            "Novo" to StepState.TODO,
+            "Aceito" to StepState.TODO,
+            "Saiu" to StepState.TODO,
+            "Entregue" to StepState.TODO,
+        )
+    }
+
+    val lines = buildList {
+        for (item in order.items) {
+            add(formatCardItemLine(item) to AdegaMoney.format(item.lineTotalCents))
+        }
+        val neighborhood = o.neighborhoodName.trim()
+        val deliveryLabel = if (neighborhood.isNotEmpty()) "Entrega $neighborhood" else "Entrega"
+        add(deliveryLabel to AdegaMoney.format(o.deliveryFeeCents))
+        if (o.depositTotalCents > 0L) {
+            val chargedBottles = order.items
+                .filter { it.depositLineTotalCents > 0L }
+                .sumOf { it.quantity }
+            val depositLabel = if (chargedBottles > 0) "Casco ($chargedBottles)" else "Casco"
+            add(depositLabel to AdegaMoney.format(o.depositTotalCents))
+        }
+    }
+
+    val addressBlock = buildList {
+        val streetAndRef = listOf(o.deliveryAddress.trim(), o.deliveryReference.trim())
+            .filter { it.isNotEmpty() }
+            .joinToString(" — ")
+        if (streetAndRef.isNotEmpty()) add(streetAndRef)
+        val hood = o.neighborhoodName.trim()
+        if (hood.isNotEmpty()) add(hood)
+        if (o.hasLocationPin) add("Localização na conversa")
+    }.joinToString("\n")
+
+    val paymentLine = when (o.paymentMethod) {
+        PaymentMethod.PIX -> "Pix — CONFERIR NO BANCO ANTES DE SAIR"
+        PaymentMethod.CARD -> "Cartão na maquininha (levar maquininha)"
+        PaymentMethod.CASH -> {
+            val changeDue = o.changeDueCents
+            if (changeDue != null) {
+                "Dinheiro · levar troco de ${AdegaMoney.format(changeDue)}"
+            } else {
+                "Dinheiro (sem troco)"
+            }
+        }
+    }
+
+    val documentWarning = if (o.containsAlcohol) {
+        "CONFERIR DOCUMENTO com foto na entrega: tem bebida alcoólica."
+    } else {
+        null
+    }
+
+    val primaryAction = when (o.status) {
+        OrderStatus.NEW -> OrderAction.ACCEPT
+        OrderStatus.ACCEPTED -> OrderAction.DISPATCH
+        OrderStatus.OUT_FOR_DELIVERY -> OrderAction.DELIVER
+        OrderStatus.DELIVERED, OrderStatus.CANCELLED -> null
+    }
+
+    return OrderSheetModel(
+        card = card,
+        steps = steps,
+        lines = lines,
+        totalText = AdegaMoney.format(o.totalCents),
+        addressBlock = addressBlock,
+        paymentLine = paymentLine,
+        documentWarning = documentWarning,
+        primaryAction = primaryAction,
+    )
+}
+
+/**
+ * Início da janela de leitura da aba Pedidos: início do dia de caixa (06:00). Os abertos de dias
+ * anteriores chegam por `OrderStore.observeOpenOrders()`, sem janela.
+ */
+internal fun ordersBoardFrom(nowEpochMs: Long, zone: ZoneId): Long {
+    val businessDate = CashierDay.businessDate(nowEpochMs, zone)
+    return CashierDay.window(businessDate, zone).fromEpochMs
+}
+
+/**
+ * Monta o quadro da aba Pedidos:
+ * - caixa calculado exclusivamente via [summarizeOrders] no dia comercial de [nowEpochMs];
+ * - `queue`: todos os pedidos em aberto (mesmo os da véspera), ordenados por NEW, ACCEPTED,
+ *   OUT_FOR_DELIVERY e, dentro de cada etapa, mais antigos primeiro;
+ * - `closedToday`: entregues e cancelados criados no dia comercial atual, mais novos primeiro.
+ */
+internal fun buildOrdersBoard(rawOrders: List<OrderWithItems>, nowEpochMs: Long, zone: ZoneId): OrdersBoard {
+    // A tela junta "abertos" e "do dia": o mesmo pedido pode vir duas vezes e não pode somar duas vezes no caixa.
+    val orders = rawOrders.distinctBy { it.order.id }
+    val businessDate = CashierDay.businessDate(nowEpochMs, zone)
+    val window = CashierDay.window(businessDate, zone)
+    val summary = summarizeOrders(orders.map { it.order }, businessDate, zone)
+
+    val pixCents = summary.byPayment[PaymentMethod.PIX]?.totalCents ?: 0L
+    val cardCents = summary.byPayment[PaymentMethod.CARD]?.totalCents ?: 0L
+    val cashCents = summary.byPayment[PaymentMethod.CASH]?.totalCents ?: 0L
+    val cashier = CashierCardModel(
+        orderCount = summary.cashierOrderCount,
+        totalText = AdegaMoney.formatShort(summary.cashierTotalCents),
+        breakdown = "Pix ${AdegaMoney.formatShort(pixCents)} · Cartão ${AdegaMoney.formatShort(cardCents)} · Dinheiro ${AdegaMoney.formatShort(cashCents)}",
+    )
+
+    val queue = orders
+        .filter { it.order.status.isOpen }
+        .sortedWith(
+            compareBy<OrderWithItems>(
+                { queueRank(it.order.status) },
+                { it.order.createdAt },
+                { it.order.orderNumber },
+                { it.order.id },
+            ),
+        )
+
+    val closedToday = orders
+        .filter { !it.order.status.isOpen && it.order.createdAt >= window.fromEpochMs && it.order.createdAt < window.untilEpochMs }
+        .sortedWith(
+            compareByDescending<OrderWithItems> { it.order.createdAt }
+                .thenByDescending { it.order.orderNumber }
+                .thenBy { it.order.id },
+        )
+
+    return OrdersBoard(
+        cashier = cashier,
+        newCount = queue.count { it.order.status == OrderStatus.NEW },
+        queue = queue,
+        closedToday = closedToday,
+    )
+}
+
+private fun queueRank(status: OrderStatus): Int = when (status) {
+    OrderStatus.NEW -> 0
+    OrderStatus.ACCEPTED -> 1
+    OrderStatus.OUT_FOR_DELIVERY -> 2
+    OrderStatus.DELIVERED, OrderStatus.CANCELLED -> 3
+}
+
+private fun formatClockTime(epochMs: Long, zone: ZoneId): String {
+    val zoned = Instant.ofEpochMilli(epochMs).atZone(zone)
+    val hour = zoned.hour.toString().padStart(2, '0')
+    val minute = zoned.minute.toString().padStart(2, '0')
+    return "$hour:$minute"
+}
+
+private fun formatCardItemLine(item: OrderItem): String = buildString {
+    val product = item.productNameSnapshot.trim()
+    val variant = item.variantLabelSnapshot.trim()
+    append(item.quantity)
+    append('×')
+    append(' ')
+    append(product)
+    if (!isRedundantVariantLabel(product, variant)) {
+        append(" · ")
+        append(variant)
+    }
+    temperatureSuffix(item.temperature)?.let { temp ->
+        append(" · ")
+        append(temp)
+    }
+}
+
+private fun isRedundantVariantLabel(productName: String, variantLabel: String): Boolean {
+    if (variantLabel.isEmpty()) return true
+    if (productName.equals(variantLabel, ignoreCase = true)) return true
+    if (productName.startsWith("$variantLabel ", ignoreCase = true)) return true
+    if (productName.endsWith(" $variantLabel", ignoreCase = true)) return true
+    return false
+}
+
+private fun temperatureSuffix(temperature: Temperature): String? = when (temperature) {
+    Temperature.COLD -> "gelada"
+    Temperature.NATURAL -> "natural"
+    Temperature.NONE -> null
+}

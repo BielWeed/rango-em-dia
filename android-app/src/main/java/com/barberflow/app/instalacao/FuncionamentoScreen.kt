@@ -1,0 +1,579 @@
+package com.barberflow.app.instalacao
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.barberflow.app.HealthPanel
+import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.messaging.DismissedConfirmationWarning
+import com.barberflow.app.messaging.MessagingSettings
+import com.barberflow.app.messaging.StoppedWithoutWarning
+import com.barberflow.app.messaging.StoppedWithoutWarningCounts
+import com.barberflow.app.messaging.UNSAFE_METADATA_DIAGNOSTIC
+import com.barberflow.app.messaging.rememberRobotStatus
+import com.barberflow.app.saveBusinessTimezone
+import com.barberflow.app.screens.Execute
+import com.barberflow.app.ui.theme.BarberColors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * Tela Funcionamento no visual aprovado da Bateria:
+ * 1) Cartão "Como está o robô" em linguagem simples, lendo as mesmas fontes da Instalação e do HealthPanel;
+ * 2) Cartão "Último aviso do robô" com o último diagnóstico registrado em linguagem simples;
+ * 3) Cartão "Horário da adega" com escolha por lista de rádio (sem digitar fuso técnico);
+ * 4) Cartão recolhido "Ferramentas de suporte" com diagnóstico completo.
+ */
+@Composable
+internal fun FuncionamentoPanel(
+    db: AppDatabase,
+    zone: ZoneId,
+    busy: Boolean,
+    execute: Execute,
+) {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val settings = remember(context) { MessagingSettings(context) }
+
+    val robot by rememberRobotStatus(db)
+    var health by remember(db) { mutableStateOf(InstallationHealth()) }
+    var lastDiagnostic by remember(settings) { mutableStateOf(settings.lastDiagnostic) }
+    var lastDiagnosticAt by remember(settings) { mutableStateOf(settings.lastDiagnosticAt) }
+    var dismissedWarnings by remember(settings) {
+        mutableStateOf<List<DismissedConfirmationWarning>>(settings.dismissedConfirmationWarnings)
+    }
+    var diagnosticNowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    var stoppedWithoutWarning by remember { mutableStateOf<StoppedWithoutWarningCounts?>(null) }
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var healthPanelRefresh by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(db, owner, settings, refreshTick) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                health = try {
+                    readInstallationHealth(context, db)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    InstallationHealth(outbox = null, batteryRestricted = null, failed = true)
+                }
+                try {
+                    val (diagnostic, diagnosticAt, dismissed) = withContext(Dispatchers.IO) {
+                        Triple(
+                            settings.lastDiagnostic,
+                            settings.lastDiagnosticAt,
+                            settings.dismissedConfirmationWarnings,
+                        )
+                    }
+                    lastDiagnostic = diagnostic
+                    lastDiagnosticAt = diagnosticAt
+                    dismissedWarnings = dismissed
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Mantém os últimos valores conhecidos em caso de falha transitória.
+                }
+                try {
+                    stoppedWithoutWarning = withContext(Dispatchers.IO) { StoppedWithoutWarning.read(context) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Sem o contador a linha some; o resto da tela segue.
+                }
+                diagnosticNowMs = System.currentTimeMillis()
+                delay(3_000L)
+            }
+        }
+    }
+
+    val avisosLines = remember(robot, stoppedWithoutWarning, zone) {
+        buildFuncionamentoAvisosLines(robot, stoppedWithoutWarning, zone)
+    }
+    // "Avisos ligados/desligados" fica no cartão principal. O contador "parou sem avisar" é de suporte: a dona pediu que
+    // ficasse escondido (17/12), então só aparece dentro de "Ferramentas de suporte", recolhido por padrão.
+    val statusLines = remember(robot, health, dismissedWarnings, zone, avisosLines) {
+        buildFuncionamentoStatusLines(
+            robot = robot,
+            outbox = health.outbox,
+            batteryRestricted = health.batteryRestricted,
+            diagnosticFailed = health.failed,
+            zone = zone,
+            dismissedConfirmations = dismissedWarnings.size,
+        ) + avisosLines.filter { it.id != STOPPED_WITHOUT_WARNING_LINE_ID }
+    }
+    val stoppedWithoutWarningLine = avisosLines.firstOrNull { it.id == STOPPED_WITHOUT_WARNING_LINE_ID }
+
+    InstalacaoCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Como está o robô",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.semantics { heading() },
+            )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                statusLines.forEachIndexed { index, line ->
+                    if (index > 0) {
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                        )
+                    }
+                    StatusLineRow(line = line)
+                }
+            }
+        }
+    }
+
+    val diagnosticText = remember(lastDiagnostic) {
+        friendlyRobotDiagnostic(lastDiagnostic)
+    }
+    val hasDiagnosticWarning = remember(lastDiagnostic) {
+        val clean = lastDiagnostic.trim()
+        clean.isNotEmpty() && clean != "Nenhum evento"
+    }
+    val diagnosticTimeLabel = remember(lastDiagnosticAt, diagnosticNowMs, zone) {
+        if (lastDiagnosticAt > 0L) {
+            formatRobotDiagnosticTime(
+                nowEpochMs = diagnosticNowMs,
+                atEpochMs = lastDiagnosticAt,
+                zone = zone,
+            )
+        } else {
+            null
+        }
+    }
+
+    val showGeneralDiagnostic = dismissedWarnings.isEmpty() ||
+        dismissedWarnings.none { it.message == lastDiagnostic.trim() }
+
+    InstalacaoCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "Último aviso do robô",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.semantics { heading() },
+            )
+            if (dismissedWarnings.isNotEmpty()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                    shadowElevation = 0.dp,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        dismissedWarnings.forEach { warning ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = warning.message,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                                val warningTime = formatRobotDiagnosticTime(
+                                    nowEpochMs = diagnosticNowMs,
+                                    atEpochMs = warning.recordedAt,
+                                    zone = zone,
+                                )
+                                if (warningTime != null) {
+                                    Text(
+                                        text = warningTime,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
+                            }
+                        }
+                        OutlinedButton(
+                            enabled = !busy,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            onClick = {
+                                execute {
+                                    val cleared = settings.clearDismissedConfirmationWarnings()
+                                    val (nextDiagnostic, nextDiagnosticAt) =
+                                        settings.lastDiagnostic to settings.lastDiagnosticAt
+                                    withContext(Dispatchers.Main) {
+                                        dismissedWarnings = emptyList()
+                                        lastDiagnostic = nextDiagnostic
+                                        lastDiagnosticAt = nextDiagnosticAt
+                                        healthPanelRefresh++
+                                        refreshTick++
+                                    }
+                                    if (cleared > 0) {
+                                        "Avisos de confirmação marcados como conferidos. Nada foi reenviado."
+                                    } else {
+                                        "Nenhum aviso de confirmação pendente."
+                                    }
+                                }
+                            },
+                        ) {
+                            Text("Já conferi")
+                        }
+                    }
+                }
+            }
+            if (showGeneralDiagnostic) {
+                Text(
+                    text = diagnosticText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (hasDiagnosticWarning) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+                if (diagnosticTimeLabel != null) {
+                    Text(
+                        text = diagnosticTimeLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+
+    var timezoneTouched by rememberSaveable { mutableStateOf(false) }
+    var selectedZoneId by rememberSaveable { mutableStateOf(zone.id) }
+    LaunchedEffect(zone.id) {
+        if (!timezoneTouched) {
+            selectedZoneId = zone.id
+        }
+    }
+    val timezoneOptions = remember(zone.id, selectedZoneId) {
+        val base = timezoneOptionsFor(zone.id)
+        val clean = selectedZoneId.trim()
+        if (clean.isEmpty() || base.any { it.id == clean }) {
+            base
+        } else {
+            base + TimezoneOption(id = clean, label = timezoneLabel(clean))
+        }
+    }
+
+    InstalacaoCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Horário da adega",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = "Atual: ${timezoneLabel(zone.id)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                timezoneOptions.forEach { option ->
+                    TimezoneOptionCard(
+                        option = option,
+                        selected = selectedZoneId == option.id,
+                        enabled = !busy,
+                        onSelect = {
+                            timezoneTouched = true
+                            selectedZoneId = option.id
+                        },
+                    )
+                }
+            }
+
+            GuiaPrimaryStepButton(
+                label = "Salvar horário",
+                enabled = !busy,
+                onClick = {
+                    val chosenZoneId = selectedZoneId.trim()
+                    execute {
+                        val validZone = ZoneId.of(chosenZoneId)
+                        saveBusinessTimezone(db, validZone)
+                        withContext(Dispatchers.Main) {
+                            timezoneTouched = false
+                            selectedZoneId = validZone.id
+                        }
+                        formatTimezoneSaveMessage()
+                    }
+                },
+            )
+        }
+    }
+
+    var supportToolsOpen by rememberSaveable { mutableStateOf(false) }
+
+    InstalacaoCard {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clickable(role = Role.Button) { supportToolsOpen = !supportToolsOpen }
+                    .semantics { stateDescription = if (supportToolsOpen) "Expandido" else "Recolhido" }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "Ferramentas de suporte",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(
+                        text = "Diagnóstico técnico do aparelho",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    imageVector = if (supportToolsOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (supportToolsOpen) {
+                HorizontalDivider(
+                    thickness = 1.dp,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    if (stoppedWithoutWarningLine != null) StatusLineRow(line = stoppedWithoutWarningLine)
+                    HealthPanel(
+                        db = db,
+                        zone = zone,
+                        externalRefreshKey = healthPanelRefresh,
+                        onAcknowledged = {
+                            dismissedWarnings = emptyList()
+                            refreshTick++
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    Spacer(Modifier.height(16.dp))
+}
+
+private val DIAGNOSTIC_LOCALE: Locale = Locale.forLanguageTag("pt-BR")
+private val DIAGNOSTIC_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", DIAGNOSTIC_LOCALE)
+private val DIAGNOSTIC_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM", DIAGNOSTIC_LOCALE)
+
+internal fun formatTimezoneSaveMessage(): String =
+    "Fuso horário salvo. O horário dos pedidos já registrados foi preservado."
+
+/**
+ * Traduz textos técnicos conhecidos de [MessagingSettings.lastDiagnostic] para linguagem simples.
+ * Mensagens não mapeadas são devolvidas como estão.
+ */
+fun friendlyRobotDiagnostic(raw: String): String = when (raw.trim()) {
+    UNSAFE_METADATA_DIAGNOSTIC ->
+        "Chegou uma mensagem que o robô não conseguiu identificar com segurança, então ele não respondeu."
+    "Resposta encaminhada à ação Android; entrega não confirmada." ->
+        "O robô respondeu a última mensagem."
+    "Resposta não concluída; confira a conversa. Nenhum reenvio incerto será feito." ->
+        "O robô tentou responder e não conseguiu. Confira a conversa no WhatsApp."
+    "Automação pausada após três falhas. Confira notificações e conversas." ->
+        "O robô parou depois de três tentativas sem sucesso. Confira as notificações e as conversas."
+    "Nenhum evento", "" ->
+        "Nenhum aviso até agora."
+    else -> raw
+}
+
+/**
+ * Formata o instante do último aviso do robô no fuso informado:
+ * - hoje: "HH:mm"
+ * - ontem: "Ontem às HH:mm"
+ * - outro dia: "dd/MM às HH:mm"
+ * Retorna `null` quando `atEpochMs <= 0`.
+ */
+fun formatRobotDiagnosticTime(
+    nowEpochMs: Long,
+    atEpochMs: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+): String? {
+    if (atEpochMs <= 0L) return null
+    val target = Instant.ofEpochMilli(atEpochMs).atZone(zone)
+    val today = Instant.ofEpochMilli(nowEpochMs).atZone(zone).toLocalDate()
+    val time = target.format(DIAGNOSTIC_TIME_FORMATTER)
+    return when (val date = target.toLocalDate()) {
+        today -> time
+        today.minusDays(1) -> "Ontem às $time"
+        else -> "${date.format(DIAGNOSTIC_DATE_FORMATTER)} às $time"
+    }
+}
+
+@Composable
+private fun StatusLineRow(line: FuncionamentoStatusLine) {
+    val dotColor = when (line.tone) {
+        FuncionamentoStatusTone.OK -> BarberColors.Ok
+        FuncionamentoStatusTone.ATTENTION -> MaterialTheme.colorScheme.primary
+        FuncionamentoStatusTone.ERROR -> MaterialTheme.colorScheme.error
+        FuncionamentoStatusTone.CHECKING -> GuiaFutureCircleBorder
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(dotColor),
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = line.text,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = if (line.tone == FuncionamentoStatusTone.ERROR) FontWeight.Medium else FontWeight.Normal,
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun TimezoneOptionCard(
+    option: TimezoneOption,
+    selected: Boolean,
+    enabled: Boolean,
+    onSelect: () -> Unit,
+) {
+    val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    val borderWidth = if (selected) 2.dp else 1.dp
+    val backgroundColor = if (selected) MaterialTheme.colorScheme.surface else GuiaCardFutureBackground
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = onSelect,
+            ),
+        shape = RoundedCornerShape(12.dp),
+        color = backgroundColor,
+        border = BorderStroke(borderWidth, borderColor),
+        shadowElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(
+                selected = selected,
+                onClick = null,
+                enabled = enabled,
+                colors = RadioButtonDefaults.colors(
+                    selectedColor = MaterialTheme.colorScheme.primary,
+                    unselectedColor = GuiaFutureCircleBorder,
+                ),
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = option.label,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}

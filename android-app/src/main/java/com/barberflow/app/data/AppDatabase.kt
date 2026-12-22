@@ -1,0 +1,219 @@
+package com.barberflow.app.data
+
+import android.content.Context
+import androidx.room.*
+import com.barberflow.app.adega.data.AdegaCustomerDao
+import com.barberflow.app.adega.data.CatalogDao
+import com.barberflow.app.adega.data.CategoryEntity
+import com.barberflow.app.adega.data.ErasedClientEntity
+import com.barberflow.app.adega.data.NeighborhoodEntity
+import com.barberflow.app.adega.data.OrderDao
+import com.barberflow.app.adega.data.OrderEntity
+import com.barberflow.app.adega.data.OrderEventEntity
+import com.barberflow.app.adega.data.OrderItemEntity
+import com.barberflow.app.adega.data.ProductEntity
+import com.barberflow.app.adega.data.ProductVariantEntity
+import com.barberflow.app.adega.data.StoreDao
+import com.barberflow.app.adega.data.StoreHoursEntity
+import com.barberflow.app.adega.data.StoreSettingsEntity
+import com.barberflow.app.conversation.ConversationMenuDao
+import com.barberflow.app.conversation.ConversationMenuEntity
+import kotlinx.coroutines.flow.Flow
+
+@Entity(tableName = "inbound_events")
+data class InboundEventEntity(@PrimaryKey val eventKey: String, val receivedAt: Long)
+
+@Entity(tableName = "outbox", indices = [Index(value = ["deduplicationKey"], unique = true)])
+data class OutboxEntity(
+    @PrimaryKey val id: String,
+    val conversationId: String,
+    val body: String,
+    val deduplicationKey: String,
+    val state: String = "PENDING",
+    val attempts: Int = 0,
+    @ColumnInfo(defaultValue = "0") val nextAttemptAt: Long = 0,
+)
+
+@Entity(tableName = "bot_settings")
+data class BotSettingsEntity(
+    @PrimaryKey val singleton: Int = 1,
+    val paused: Boolean = true,
+    val timezone: String = "America/Sao_Paulo",
+)
+
+@Entity(tableName = "conversation_preferences")
+data class ConversationPreferencesEntity(
+    @PrimaryKey val singleton: Int = 1,
+    val timeoutMinutes: Int = 30,
+    @ColumnInfo(defaultValue = "'PADRAO'") val stylePresetId: String = "PADRAO",
+) {
+    init {
+        require(singleton == 1 && timeoutMinutes in 1..120)
+        require(stylePresetId in setOf("PADRAO", "FORMAL", "DESCONTRAIDO", "ENXUTO", "PERSONALIZADO"))
+    }
+}
+
+@Entity(tableName = "messaging_bindings")
+data class MessagingBindingEntity(
+    @PrimaryKey val conversationId: String,
+    val displayLabel: String,
+    val clientId: String?,
+    val paused: Boolean,
+    val lastSeenAt: Long,
+    val automationSince: Long = 0,
+    val lastProcessedAt: Long = 0,
+    @ColumnInfo(defaultValue = "0") val blocked: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val invalidStreak: Int = 0,
+    val detectedPhone: String? = null,
+    val attentionReason: String? = null,
+    val attentionAt: Long? = null,
+    /**
+     * Hora (ms) em que a pausa desta conversa começou ou foi renovada pela última fala do dono; a pausa acaba sozinha 1 hora
+     * depois (ver `pauseExpired`). `0` = pausa que nunca acaba sozinha (ligar/desligar cliente, bloqueio, cliente ligado a
+     * outra conversa, limite sobre pedido da loja ainda sem resposta) ou conversa não pausada.
+     */
+    @ColumnInfo(defaultValue = "0") val pausedAt: Long = 0,
+)
+
+@Entity(tableName = "clients")
+data class ClientEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val phone: String,
+    val source: String? = null,
+    @ColumnInfo(defaultValue = "1") val nameConfirmed: Boolean = true,
+    val savedAddress: String? = null,
+    val savedReference: String? = null,
+    val savedNeighborhoodId: String? = null,
+    val age18ConfirmedAt: Long? = null,
+    val lgpdNoticeShownAt: Long? = null,
+    @ColumnInfo(defaultValue = "0") val createdAt: Long = 0L,
+    val lastOrderAt: Long? = null,
+    val anonymizedAt: Long? = null,
+) {
+    init { require(id.isNotBlank()); require(name.isNotBlank()) }
+}
+
+@Entity(tableName = "conversation_sessions", indices = [Index("clientId")])
+data class ConversationSessionEntity(
+    @PrimaryKey val conversationId: String,
+    val clientId: String,
+    val step: String,
+    val updatedAt: Long,
+    val orderKey: String,
+)
+
+@Dao
+interface AppDao {
+    @Query("SELECT * FROM conversation_preferences WHERE singleton=1") suspend fun conversationPreferences(): ConversationPreferencesEntity?
+    @Query("SELECT * FROM conversation_preferences WHERE singleton=1") fun conversationPreferencesFlow(): Flow<ConversationPreferencesEntity?>
+    @Upsert suspend fun saveConversationPreferences(value: ConversationPreferencesEntity)
+    @Query("SELECT * FROM messaging_bindings WHERE conversationId=:id") suspend fun messagingBinding(id: String): MessagingBindingEntity?
+    @Query("SELECT * FROM messaging_bindings WHERE clientId=:clientId AND blocked = 0") suspend fun bindingsForClient(clientId: String): List<MessagingBindingEntity>
+    @Query("SELECT * FROM messaging_bindings ORDER BY lastSeenAt DESC") fun messagingBindings(): Flow<List<MessagingBindingEntity>>
+    @Upsert suspend fun saveMessagingBinding(value: MessagingBindingEntity)
+    @Query("DELETE FROM conversation_sessions WHERE conversationId=:id") suspend fun deleteConversation(id: String)
+    @Query("DELETE FROM messaging_bindings WHERE clientId IS NULL AND blocked = 0 AND paused = 0 AND lastSeenAt<:before") suspend fun pruneUnknownBindings(before: Long)
+    @Query("SELECT COUNT(*) FROM messaging_bindings WHERE clientId IS NULL AND blocked = 0 AND paused = 0") suspend fun unknownBindingCount(): Int
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertEvent(value: InboundEventEntity): Long
+    @Query("SELECT COUNT(*) FROM inbound_events WHERE eventKey=:eventKey") suspend fun inboundEventCount(eventKey: String): Int
+    @Query("DELETE FROM inbound_events WHERE eventKey=:eventKey") suspend fun deleteInboundEvent(eventKey: String)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun enqueue(value: OutboxEntity): Long
+    @Query("SELECT * FROM bot_settings WHERE singleton=1") fun settings(): Flow<BotSettingsEntity?>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveSettings(value: BotSettingsEntity)
+    @Query("SELECT * FROM bot_settings WHERE singleton=1") suspend fun settingsValue(): BotSettingsEntity?
+    @Query("SELECT * FROM clients ORDER BY name") fun clients(): Flow<List<ClientEntity>>
+    @Query("SELECT * FROM clients WHERE id=:id") suspend fun client(id: String): ClientEntity?
+    @Upsert suspend fun saveClient(value: ClientEntity)
+    @Query("SELECT * FROM conversation_sessions WHERE conversationId=:id") suspend fun conversation(id: String): ConversationSessionEntity?
+    @Query("SELECT * FROM conversation_sessions ORDER BY updatedAt DESC") fun conversations(): Flow<List<ConversationSessionEntity>>
+    @Upsert suspend fun saveConversation(value: ConversationSessionEntity)
+    @Query("SELECT * FROM outbox ORDER BY rowid") suspend fun outboxMessages(): List<OutboxEntity>
+    @Query("SELECT * FROM outbox WHERE conversationId=:id ORDER BY rowid DESC LIMIT MIN(MAX(:limit,0),100)") suspend fun outboxForConversation(id: String, limit: Int): List<OutboxEntity>
+    @Query("SELECT * FROM outbox WHERE conversationId=:id AND state='PENDING' ORDER BY rowid LIMIT 100") suspend fun pendingOutboxForConversation(id: String): List<OutboxEntity>
+    @Query("SELECT * FROM outbox WHERE conversationId=:id AND state='PENDING' AND deduplicationKey LIKE 'confirm:%' ORDER BY rowid") suspend fun pendingConfirmations(id: String): List<OutboxEntity>
+    @Query("UPDATE outbox SET state='CANCELLED' WHERE conversationId=:id AND state='PENDING' AND deduplicationKey NOT LIKE 'confirm:%'") suspend fun cancelSupersededOutbox(id: String)
+    @Query("UPDATE outbox SET state='CANCELLED' WHERE id=:id AND state='PENDING'") suspend fun cancelOutboxById(id: String): Int
+    /** O texto que de fato foi entregue ao WhatsApp numa linha reivindicada (o aviso que leva a confirmação do pedido junto). */
+    @Query("UPDATE outbox SET body=:body WHERE id=:id AND state='UNCERTAIN'") suspend fun setClaimedOutboxBody(id: String, body: String): Int
+    @Query("UPDATE outbox SET nextAttemptAt=0 WHERE id=:id AND state='PENDING'") suspend fun resetPendingOutboxBackoff(id: String): Int
+    @Query("UPDATE outbox SET state='CANCELLED' WHERE conversationId=:id AND state='PENDING'") suspend fun cancelPendingOutbox(id: String)
+    /** Avisos e lembretes do pedido de uma pessoa da loja (`handoff:`/`wait:`), do mais novo para o mais antigo. A hora vive na chave. */
+    @Query("SELECT * FROM outbox WHERE conversationId=:id AND (deduplicationKey LIKE 'handoff:%' OR deduplicationKey LIKE 'wait:%') ORDER BY rowid DESC LIMIT 50") suspend fun humanNoticeRows(id: String): List<OutboxEntity>
+    /**
+     * Cancela o que está pendente, MENOS o aviso e o lembrete da espera pela loja (esses só se cancelam por decisão própria) e
+     * a confirmação de PEDIDO JÁ GRAVADO (`confirm:...|o:<pedido>`): o cliente precisa saber que o pedido entrou, e ela sai NA
+     * MESMA mensagem do aviso (ver `OutboxDispatcher.dispatch`). Quem decide o destino dela é o processador, que a confere
+     * contra o lote (`eligiblePendingConfirmations`), e o dono que cancela o pedido a cancela (`cancelConfirmationsForOrder`).
+     */
+    @Query("UPDATE outbox SET state='CANCELLED' WHERE conversationId=:id AND state='PENDING' AND deduplicationKey NOT LIKE 'handoff:%' AND deduplicationKey NOT LIKE 'wait:%' AND NOT (deduplicationKey LIKE 'confirm:%' AND deduplicationKey LIKE '%|o:%')") suspend fun cancelPendingOutboxExceptHumanNotices(id: String)
+    /** Cancela o que está pendente, MENOS a confirmação de pedido já gravado (o cliente que volta ao robô com "0" ainda precisa saber que o pedido entrou). */
+    @Query("UPDATE outbox SET state='CANCELLED' WHERE conversationId=:id AND state='PENDING' AND NOT (deduplicationKey LIKE 'confirm:%' AND deduplicationKey LIKE '%|o:%')") suspend fun cancelPendingOutboxExceptCommittedConfirmations(id: String)
+    @Query("UPDATE outbox SET state='CANCELLED' WHERE state='PENDING'") suspend fun cancelAllPendingOutbox()
+    @Query("SELECT * FROM outbox WHERE id=:id") suspend fun outboxMessage(id: String): OutboxEntity?
+    @Query("UPDATE outbox SET state='UNCERTAIN', attempts=attempts+1 WHERE id=:id AND state='PENDING' AND nextAttemptAt<=:now AND attempts<3") suspend fun claimOutbox(id: String, now: Long): Int
+    @Query("UPDATE outbox SET state='PENDING', attempts=CASE WHEN attempts>0 THEN attempts-1 ELSE 0 END WHERE id=:id AND state='UNCERTAIN'") suspend fun unclaimOutbox(id: String): Int
+    /** A hora de um aviso/lembrete do pedido da loja vive na chave; ao reivindicar a linha, ela passa a ser a hora do envio. */
+    @Query("UPDATE outbox SET deduplicationKey=:key WHERE id=:id AND state='UNCERTAIN'") suspend fun rekeyClaimedOutbox(id: String, key: String): Int
+    @Query("UPDATE outbox SET state='PENDING', nextAttemptAt=:next WHERE id=:id AND state='UNCERTAIN' AND attempts<3") suspend fun retryOutbox(id: String, next: Long): Int
+    @Query("UPDATE outbox SET state=:state WHERE id=:id AND state='UNCERTAIN'") suspend fun finishOutbox(id: String, state: String)
+    @Query("UPDATE outbox SET state='FAILED' WHERE state='UNCERTAIN'") suspend fun acknowledgeUncertainOutbox(): Int
+}
+
+@Database(
+    entities = [
+        InboundEventEntity::class,
+        OutboxEntity::class,
+        BotSettingsEntity::class,
+        ClientEntity::class,
+        ConversationSessionEntity::class,
+        MessagingBindingEntity::class,
+        ConversationPreferencesEntity::class,
+        ConversationMenuEntity::class,
+        CategoryEntity::class,
+        ProductEntity::class,
+        ProductVariantEntity::class,
+        NeighborhoodEntity::class,
+        StoreSettingsEntity::class,
+        StoreHoursEntity::class,
+        OrderEntity::class,
+        OrderItemEntity::class,
+        OrderEventEntity::class,
+        ErasedClientEntity::class,
+    ],
+    version = 4,
+    exportSchema = true,
+)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun dao(): AppDao
+    abstract fun menus(): ConversationMenuDao
+    abstract fun catalog(): CatalogDao
+    abstract fun store(): StoreDao
+    abstract fun orders(): OrderDao
+    abstract fun adegaCustomers(): AdegaCustomerDao
+    abstract fun clientesDao(): ClientesDao
+
+    companion object {
+        internal const val DATABASE_NAME: String = "adega-flow.db"
+        @Volatile private var instance: AppDatabase? = null
+        @Volatile private var instanceAppContext: Context? = null
+        internal fun appContextFor(db: AppDatabase): Context? =
+            if (instance === db) instanceAppContext else null
+
+        fun open(context: Context): AppDatabase = instance ?: synchronized(this) {
+            val appContext = context.applicationContext ?: context
+            instance ?: Room.databaseBuilder(appContext, AppDatabase::class.java, DATABASE_NAME)
+                .addMigrations(*AppMigrations.ALL)
+                .build().also {
+                    instanceAppContext = appContext
+                    instance = it
+                }
+        }
+
+        internal fun closeForTest() = synchronized(this) {
+            instance?.close()
+            instance = null
+            instanceAppContext = null
+        }
+    }
+}

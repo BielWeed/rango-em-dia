@@ -1,0 +1,56 @@
+package com.barberflow.app.instalacao
+
+/** As 3 telas da configuração inicial, na ordem em que o dono precisa passar por elas. */
+enum class EtapaInstalacao { ATIVACAO, ROBO, BATERIA }
+
+/**
+ * Devolve as etapas ainda pendentes na ordem ATIVACAO -> ROBO -> BATERIA.
+ *
+ * `roboPronto` equivale a termo aceito && notificações liberadas && serviço conectado.
+ * `bateriaLivre == null` (ainda desconhecida ou sem leitura) conta como pendente.
+ */
+fun etapasPendentes(
+    licensed: Boolean,
+    roboPronto: Boolean,
+    bateriaLivre: Boolean?,
+): List<EtapaInstalacao> = buildList(3) {
+    if (!licensed) add(EtapaInstalacao.ATIVACAO)
+    if (!roboPronto) add(EtapaInstalacao.ROBO)
+    if (bateriaLivre != true) add(EtapaInstalacao.BATERIA)
+}
+
+/** Primeira etapa pendente diferente de [atual], ou `null` quando não há próxima. */
+fun proximaEtapa(
+    pendentes: List<EtapaInstalacao>,
+    atual: EtapaInstalacao?,
+): EtapaInstalacao? = pendentes.firstOrNull { it != atual }
+
+/**
+ * Rótulo do botão principal no topo da Instalação:
+ * - nenhuma etapa feita ([pendentes] >= [total]): "Configurar tudo"
+ * - falta 1 etapa: "Continuar configuração · falta 1"
+ * - faltam 2 ou mais: "Continuar configuração · faltam N"
+ * - nenhuma pendente ([pendentes] <= 0): vazio (o botão não deve aparecer)
+ */
+fun rotuloBotao(pendentes: Int, total: Int = 3): String = when {
+    pendentes <= 0 -> ""
+    pendentes >= total -> "Configurar tudo"
+    pendentes == 1 -> "Continuar configuração · falta 1"
+    else -> "Continuar configuração · faltam $pendentes"
+}
+
+/** Sobrecarga de conveniência de [rotuloBotao] recebendo a lista de etapas pendentes. */
+fun rotuloBotao(pendentes: List<EtapaInstalacao>, total: Int = 3): String =
+    rotuloBotao(pendentes.size, total)
+
+/** Nome curto usado no botão "Próximo passo: {nome}" ao fim de cada tela. */
+fun nomeEtapaInstalacao(etapa: EtapaInstalacao): String = when (etapa) {
+    EtapaInstalacao.ATIVACAO -> "ativar o aparelho"
+    EtapaInstalacao.ROBO -> "ligar o robô"
+    EtapaInstalacao.BATERIA -> "liberar a bateria"
+}
+
+/** Rótulo do botão final de cada tela quando ela termina: leva à próxima etapa ou volta à Instalação. */
+fun rotuloBotaoFinal(proxima: EtapaInstalacao?): String =
+    if (proxima != null) "Próximo passo: ${nomeEtapaInstalacao(proxima)}"
+    else "Voltar para a Instalação"

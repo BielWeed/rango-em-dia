@@ -1,0 +1,822 @@
+package com.barberflow.app.messaging
+
+import android.content.Context
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+
+data class DismissedConfirmationWarning(
+    val message: String,
+    val recordedAt: Long,
+)
+
+/** Sinal gravado dentro da trava de segurança e entregue FORA dela (ver [RobotAlerts.drain]). */
+internal sealed interface AlertSignal {
+    data object Clear : AlertSignal
+    data object Failures : AlertSignal
+    data class HourlyPause(val resumeAt: Long) : AlertSignal
+}
+
+internal enum class OperationalQuotaResult {
+    ALLOWED,
+    CONVERSATION_MINUTE_LIMIT,
+    CONVERSATION_HOURLY_LIMIT,
+    GLOBAL_HOURLY_LIMIT,
+    REJECTED,
+}
+
+class MessagingSettings(
+    context: Context,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE)
+    var paused: Boolean
+        get() = synchronized(operationalLock) {
+            releaseExpiredHourlyLimitPauseIfNeeded()
+            preferences.getBoolean("paused", true)
+        }
+        set(value) = synchronized(operationalLock) {
+            val wasPaused = preferences.getBoolean("paused", true)
+            val editor = preferences.edit()
+                .putBoolean("paused", value)
+                .putBoolean(KEY_HOURLY_LIMIT_PAUSED, false)
+                .remove(KEY_HOURLY_LIMIT_RESUME_AT)
+                // O setter puro nunca GRAVA sinal de aviso; so descarta o que ficou velho (quem pausou ou religou decidiu).
+                .remove(KEY_ALERT_SIGNAL)
+                // Quem pausa ou religa (a dona, uma parada de seguranca) assume o estado: a pausa da manutencao deixa de valer.
+                .remove(KEY_MAINTENANCE_PAUSE)
+            // Religar e um recomeco: sem zerar, a 1a falha depois de religar ja pausava de novo (3 + 1 -> 3).
+            if (!value) editor.remove(KEY_FAILURE_PAUSED).putInt("op_failures", 0)
+            check(editor.commit())
+            // Transição pausado -> ligado: grava sinal de vida (se já houve algum) para que uma reconexão posterior
+            // nunca abra janela de cegueira cobrindo o período em que o robô estava pausado. A janela de uma queda
+            // ANTERIOR à pausa também some: se ficasse, a próxima reconexão (dentro de 60 min dela) a juntaria com a nova e
+            // o início voltaria por cima da pausa, respondendo o que chegou enquanto a dona tinha o robô parado.
+            // (O desfazer da pausa de manutenção NÃO entra aqui: ver restoreAfterFailedMaintenance.)
+            if (wasPaused && !value && preferences.getBoolean("operational", false)) {
+                try {
+                    val watch = RobotWatchState(appContext, now = now)
+                    watch.clearBlindWindow()
+                    if (watch.lastAliveAt > 0L) {
+                        watch.recordAlive(now(), force = true)
+                    }
+                } catch (_: RuntimeException) { }
+            }
+        }
+    /**
+     * `paused` como está gravado, SEM soltar uma pausa por limite vencida e sem a trava: não grava nada, então serve para o primeiro
+     * quadro de uma tela na thread principal (a leitura de verdade, `paused`, vem depois fora dela). Pode estar atrasado no máximo até
+     * a próxima leitura de `paused`.
+     */
+    internal val pausedAsStored: Boolean get() = preferences.getBoolean("paused", true)
+
+    var testRepliesEnabled: Boolean
+        get() = preferences.getBoolean("test_replies", false)
+        set(value) = synchronized(operationalLock) {
+            val editor = preferences.edit().putBoolean("test_replies", value)
+            if (value) {
+                if (operationalEnabled) {
+                    editor.putBoolean("paused", true)
+                        .remove(KEY_MAINTENANCE_PAUSE)
+                        .putBoolean(KEY_HOURLY_LIMIT_PAUSED, false)
+                        .remove(KEY_HOURLY_LIMIT_RESUME_AT)
+                }
+                editor.putBoolean("operational", false)
+            }
+            check(editor.commit())
+        }
+    var operationalEnabled: Boolean
+        get() = preferences.getBoolean("operational", false)
+        set(value) = synchronized(operationalLock) {
+            val editor = preferences.edit()
+                .putBoolean("operational", value)
+                .putBoolean("paused", true)
+                .remove(KEY_MAINTENANCE_PAUSE)
+                .putBoolean(KEY_HOURLY_LIMIT_PAUSED, false)
+                .remove(KEY_HOURLY_LIMIT_RESUME_AT)
+                .remove(KEY_ALERT_SIGNAL)
+            if (value) editor.putBoolean("test_replies", false)
+            check(editor.commit())
+        }
+    val listenerConnected: Boolean get() = connected
+    val lastDiagnostic: String get() = preferences.getString("diagnostic", "Nenhum evento") ?: "Nenhum evento"
+    val lastDiagnosticAt: Long get() = preferences.getLong("diagnostic_at", 0)
+    val dismissedConfirmationWarnings: List<DismissedConfirmationWarning>
+        get() = synchronized(operationalLock) { readDismissedConfirmationWarnings() }
+    val lastNotificationObservation: String get() = preferences.getString("notification_observation", "Nenhuma notificação individual observada nesta versão.") ?: ""
+    val lastNotificationObservedAt: Long get() = preferences.getLong("notification_observed_at", 0)
+
+    internal fun recordNotificationObservation(value: String) {
+        check(preferences.edit().putString("notification_observation", value)
+            .putLong("notification_observed_at", now()).commit())
+    }
+
+    internal fun setListenerConnected(value: Boolean) {
+        connected = value
+        // A marca "estava conectado" sobrevive a processo morto: e o que o contador "parou sem avisar" le na proxima abertura.
+        RobotWatchState(appContext).lastKnownConnected = value
+    }
+
+    /**
+     * Entrega UMA vez o sinal de aviso que a trava gravou junto com a pausa (falhas, pausa da hora) ou com o fim dela.
+     * Devolve `null` se nao ha sinal ou se ele ja ficou velho (a dona religou, a hora de voltar passou). Quem chama
+     * posta/limpa a notificacao FORA da trava ([RobotAlerts.drain]); a trava so registra, nunca fala com o sistema.
+     */
+    internal fun takeAlertSignal(): AlertSignal? = synchronized(operationalLock) {
+        val raw = preferences.getString(KEY_ALERT_SIGNAL, null) ?: return@synchronized null
+        check(preferences.edit().remove(KEY_ALERT_SIGNAL).commit())
+        val paused = preferences.getBoolean("paused", true)
+        when {
+            raw == SIGNAL_CLEAR -> AlertSignal.Clear
+            raw == SIGNAL_FAILURES ->
+                if (paused && isPausedForFailures()) AlertSignal.Failures else null
+            raw.startsWith(SIGNAL_HOURLY_PREFIX) -> {
+                val resumeAt = raw.removePrefix(SIGNAL_HOURLY_PREFIX).toLongOrNull() ?: return@synchronized null
+                val stillThatPause = paused && preferences.getBoolean(KEY_HOURLY_LIMIT_PAUSED, false) &&
+                    preferences.getLong(KEY_HOURLY_LIMIT_RESUME_AT, -1L) == resumeAt
+                if (stillThatPause && resumeAt > now()) AlertSignal.HourlyPause(resumeAt) else null
+            }
+            else -> null
+        }
+    }
+
+    /**
+     * The last status line shown on the setup screen. Written with apply(): it is informational, may be
+     * called on the main thread, and a blocking commit() here held the processing lock while waiting on
+     * disk (it hung the whole test JVM on CI twice on 16/12/2026). Safety state (claims, pause) still commits.
+     */
+    internal fun diagnostic(value: String) {
+        if (isPausedForGlobalHourlyLimit() || isPausedForFailures()) return
+        preferences.edit().putString("diagnostic", value).putLong("diagnostic_at", now()).apply()
+    }
+
+    internal fun recordDismissedConfirmationWarning(
+        message: String,
+        atEpochMs: Long = now(),
+        warnedOutboxIds: Collection<String> = emptyList(),
+    ) = synchronized(operationalLock) {
+        val clean = message.trim()
+        if (clean.isEmpty()) return@synchronized
+        val timestamp = if (atEpochMs > 0L) atEpochMs else now()
+        val existing = readDismissedConfirmationWarnings().filterNot { it.message == clean }
+        val updated = (listOf(DismissedConfirmationWarning(clean, timestamp)) + existing)
+            .take(MAX_DISMISSED_CONFIRMATION_WARNINGS)
+        val array = JSONArray()
+        for (item in updated) {
+            array.put(
+                JSONObject()
+                    .put("message", item.message)
+                    .put("recordedAt", item.recordedAt),
+            )
+        }
+        val editor = preferences.edit().putString(KEY_DISMISSED_CONFIRMATIONS, array.toString())
+        val newIds = warnedOutboxIds.asSequence().map { it.trim() }.filter { it.isNotEmpty() }.distinct().toList()
+        if (newIds.isNotEmpty()) {
+            val previousIds = readWarnedConfirmationOutboxIds().filterNot { it in newIds }
+            val mergedIds = (newIds + previousIds).take(MAX_WARNED_CONFIRMATION_OUTBOX_IDS)
+            val idsArray = JSONArray()
+            for (id in mergedIds) idsArray.put(id)
+            editor.putString(KEY_WARNED_CONFIRMATION_OUTBOX_IDS, idsArray.toString())
+        }
+        check(editor.commit())
+    }
+
+    internal fun isConfirmationWarningRecorded(outboxId: String): Boolean = synchronized(operationalLock) {
+        val clean = outboxId.trim()
+        clean.isNotEmpty() && clean in readWarnedConfirmationOutboxIds()
+    }
+
+    fun clearDismissedConfirmationWarnings(): Int = synchronized(operationalLock) {
+        val existing = readDismissedConfirmationWarnings()
+        if (existing.isEmpty() && !preferences.contains(KEY_DISMISSED_CONFIRMATIONS)) {
+            return@synchronized 0
+        }
+        val editor = preferences.edit().remove(KEY_DISMISSED_CONFIRMATIONS)
+        val currentDiagnostic = preferences.getString("diagnostic", null)?.trim()
+        if (currentDiagnostic != null && existing.any { it.message == currentDiagnostic }) {
+            editor.remove("diagnostic").remove("diagnostic_at")
+        }
+        check(editor.commit())
+        existing.size
+    }
+
+    /** Claim before dispatch. An uncertain send is never retried: RemoteInput has no delivery receipt. */
+    internal fun claim(message: IncomingMessage, now: Long): Boolean {
+        val eventKey = "event_${NotificationParser.digest(message.eventKey)}"
+        if (preferences.contains(eventKey)) return false
+        val chatKey = "chat_${NotificationParser.digest(message.conversationId)}"
+        val previous = preferences.getLong(chatKey, Long.MIN_VALUE)
+        if (previous != Long.MIN_VALUE && now - previous < 60_000) return false
+        val entries = preferences.all.filterKeys { it.startsWith("event_") || it.startsWith("chat_") }
+        val retained = entries.filterValues { it is Long && now - it <= 600_000 }
+        if (retained.size >= 2048) return false
+        val editor = preferences.edit()
+        (entries.keys - retained.keys).forEach { editor.remove(it) }
+        return editor.putLong(eventKey, now).putLong(chatKey, now).commit()
+    }
+
+    internal fun recordResult(result: SendResult) {
+        val failures = if (result == SendResult.Sent) 0 else preferences.getInt("failures", 0) + 1
+        val editor = preferences.edit().putInt("failures", failures)
+        if (failures >= 3) editor.putBoolean("paused", true).remove(KEY_MAINTENANCE_PAUSE)
+        check(editor.commit())
+        diagnostic(when {
+            failures >= 3 -> "Pausado após três falhas; confira permissões e notificações."
+            result == SendResult.Sent -> "Resposta de teste entregue à ação Android; recebimento não confirmado."
+            result is SendResult.Unavailable -> "Evento sem ação de resposta disponível."
+            else -> "Falha ao acionar resposta; não será repetida automaticamente."
+        })
+    }
+
+    fun clearLocalData() = synchronized(operationalLock) { check(preferences.edit().clear().commit()) }
+
+    fun conversationPauseReason(conversationId: String): String? = synchronized(operationalLock) {
+        preferences.getString("$KEY_CHAT_PAUSE_REASON_PREFIX${NotificationParser.digest(conversationId)}", null)
+    }
+
+    /** Pure quota check used before mutating conversation or booking state. */
+    internal fun checkOperationalQuota(
+        conversationId: String,
+        now: Long,
+        generation: Long? = null,
+    ): OperationalQuotaResult = synchronized(operationalLock) {
+        evaluateOperationalQuota(conversationId, now, generation).result
+    }
+
+    internal fun claimOperationalReply(
+        conversationId: String,
+        now: Long,
+        generation: Long? = null,
+    ): Boolean = claimOperationalReplyOutcome(conversationId, now, generation) == OperationalQuotaResult.ALLOWED
+
+    internal fun claimOperationalReplyOutcome(
+        conversationId: String,
+        now: Long,
+        generation: Long? = null,
+    ): OperationalQuotaResult = synchronized(operationalLock) {
+        val evaluated = evaluateOperationalQuota(conversationId, now, generation)
+        when (evaluated.result) {
+            OperationalQuotaResult.GLOBAL_HOURLY_LIMIT -> {
+                if (isPausedByOtherReason()) return@synchronized OperationalQuotaResult.GLOBAL_HOURLY_LIMIT
+                val currentTime = this.now()
+                val resumeAt = computeHourlyLimitResumeAt(clockNow = currentTime, claimNow = now)
+                check(
+                    preferences.edit()
+                        .putBoolean("paused", true)
+                        .remove(KEY_MAINTENANCE_PAUSE)
+                        .putBoolean(KEY_HOURLY_LIMIT_PAUSED, true)
+                        .putLong(KEY_HOURLY_LIMIT_RESUME_AT, resumeAt)
+                        .putString("diagnostic", HOURLY_LIMIT_DIAGNOSTIC)
+                        .putLong("diagnostic_at", currentTime)
+                        .putString(KEY_ALERT_SIGNAL, "$SIGNAL_HOURLY_PREFIX$resumeAt")
+                        .commit(),
+                )
+                return@synchronized OperationalQuotaResult.GLOBAL_HOURLY_LIMIT
+            }
+            OperationalQuotaResult.CONVERSATION_MINUTE_LIMIT,
+            OperationalQuotaResult.CONVERSATION_HOURLY_LIMIT -> {
+                writeConversationPauseReason(conversationId, evaluated.result, generation)
+                return@synchronized evaluated.result
+            }
+            OperationalQuotaResult.REJECTED -> return@synchronized OperationalQuotaResult.REJECTED
+            OperationalQuotaResult.ALLOWED -> Unit
+        }
+        val editor = preferences.edit()
+        val all = preferences.all
+        val minuteWindows = all.filterKeys { it.startsWith(KEY_CHAT_MIN_WINDOW_PREFIX) }
+        val expiredMinute = minuteWindows.filterValues { it is Long && now >= it && now - it >= 600_000L }.keys
+        expiredMinute.forEach {
+            editor.remove(it).remove(it.replace(KEY_CHAT_MIN_WINDOW_PREFIX, KEY_CHAT_MIN_COUNT_PREFIX))
+        }
+        if (!preferences.contains(evaluated.minKey) && minuteWindows.size - expiredMinute.size >= 2048) {
+            return@synchronized OperationalQuotaResult.REJECTED
+        }
+        val chatHourWindows = all.filterKeys { it.startsWith(KEY_CHAT_HOUR_WINDOW_PREFIX) }
+        val expiredChatHour = chatHourWindows.filterValues { it is Long && now >= it && now - it >= HOUR_WINDOW_MS }.keys
+        expiredChatHour.forEach { key ->
+            val digest = key.removePrefix(KEY_CHAT_HOUR_WINDOW_PREFIX)
+            editor.remove(key).remove("$KEY_CHAT_HOUR_COUNT_PREFIX$digest").remove("$KEY_CHAT_GEN_PREFIX$digest")
+        }
+        if (!preferences.contains(evaluated.chatHourKey) && chatHourWindows.size - expiredChatHour.size >= 2048) {
+            return@synchronized OperationalQuotaResult.REJECTED
+        }
+        editor.putLong(evaluated.minKey, if (evaluated.inMinWindow) evaluated.minStart else now)
+            .putInt(evaluated.minCountKey, evaluated.minCount + 1)
+            .putLong(evaluated.chatHourKey, if (evaluated.inChatHourWindow) evaluated.chatHourStart else now)
+            .putInt(evaluated.chatHourCountKey, evaluated.chatHourCount + 1)
+            .putLong(KEY_HOUR_WINDOW, if (evaluated.inGlobalHourWindow) evaluated.globalHourStart else now)
+            .putInt(KEY_HOUR_COUNT, evaluated.globalHourCount + 1)
+            .remove(evaluated.pauseReasonKey)
+        if (generation != null) editor.putLong(evaluated.genKey, generation)
+        check(editor.commit())
+        OperationalQuotaResult.ALLOWED
+    }
+
+    /**
+     * O aviso `kind` ainda faz sentido AGORA? É conferido por quem vai postar, já dentro da trava do aviso
+     * ([RobotAlerts]) e logo antes de falar com o sistema: entre gravar o sinal e entregá-lo a dona pode ter pausado,
+     * religado ou apagado tudo, e um aviso velho tocando com o robô já em outro estado é pior que nenhum.
+     * Só lê; ordem de travas fixa: a do aviso, depois esta (nada aqui dentro chama [RobotAlerts]).
+     */
+    internal fun alertStillApplies(kind: RobotAlertKind, resumeAt: Long? = null): Boolean = synchronized(operationalLock) {
+        if (!preferences.getBoolean("operational", false)) return@synchronized false
+        when (kind) {
+            // Parada por segurança (falhas, erro fatal, fila indisponível): vale enquanto o robô segue parado.
+            RobotAlertKind.FALHAS -> preferences.getBoolean("paused", true)
+            RobotAlertKind.PAUSA_HORA -> {
+                val expected = resumeAt ?: return@synchronized false
+                preferences.getBoolean("paused", true) &&
+                    preferences.getBoolean(KEY_HOURLY_LIMIT_PAUSED, false) &&
+                    preferences.getLong(KEY_HOURLY_LIMIT_RESUME_AT, -1L) == expected &&
+                    expected > now()
+            }
+            // Robô ligado que perdeu a conexão ou a permissão: só vale se ele ainda está ligado (não pausado, ou na pausa da
+            // hora, que volta sozinha) E o ouvinte continua desconectado: quem decidiu avisar pode ter perdido a corrida
+            // para `onListenerConnected`.
+            RobotAlertKind.DESCONECTADO, RobotAlertKind.PERMISSAO ->
+                (!paused || isPausedForGlobalHourlyLimit()) && !listenerConnected
+            RobotAlertKind.ATIVACAO, RobotAlertKind.TESTE_VENCIDO, RobotAlertKind.PLANO_VENCIDO -> true
+        }
+    }
+
+    /**
+     * Pausa de segurança que a dona não pediu. Devolve `true` se o robô "estava rodando" para efeito de aviso: ligado,
+     * OU em pausa da hora (que volta sozinha; trocá-la por uma pausa permanente é novidade que a dona precisa saber).
+     * Lê e grava na mesma trava, para não haver janela entre uma coisa e outra.
+     */
+    internal fun pauseForSafety(): Boolean = synchronized(operationalLock) {
+        val wasRunning = !paused || isPausedForGlobalHourlyLimit()
+        paused = true
+        wasRunning
+    }
+
+    /**
+     * Pausa o robô enquanto a cópia é restaurada ou os dados são apagados e devolve o "desfazer": se a troca falhar ANTES
+     * de gravar (o banco volta atrás e a tela diz "Nada foi alterado"), quem chamou desfaz e o robô fica como estava:
+     * ligado, ou na pausa da hora que volta sozinha (com a marca de volta e o aviso), ou pausado pelo dono.
+     * Só vale dentro da trava de manutenção, que impede o robô de mexer nestas chaves enquanto isso.
+     */
+    internal fun pauseForMaintenance(): () -> Unit = synchronized(operationalLock) {
+        // Lê as chaves cruas: o getter de `paused` pode soltar uma pausa da hora vencida e mexer no que se quer guardar.
+        val before = MaintenanceSnapshot(
+            paused = preferences.getBoolean("paused", true),
+            // Ausente é diferente de falso: instalação anterior à 0.5.2 só tem o texto do diagnóstico (ver isPausedForGlobalHourlyLimit).
+            hourlyPaused = if (preferences.contains(KEY_HOURLY_LIMIT_PAUSED)) preferences.getBoolean(KEY_HOURLY_LIMIT_PAUSED, false) else null,
+            hourlyResumeAt = if (preferences.contains(KEY_HOURLY_LIMIT_RESUME_AT)) preferences.getLong(KEY_HOURLY_LIMIT_RESUME_AT, -1L) else null,
+            alertSignal = preferences.getString(KEY_ALERT_SIGNAL, null),
+            failurePaused = preferences.getBoolean(KEY_FAILURE_PAUSED, false),
+            failures = preferences.getInt("op_failures", 0),
+        )
+        try {
+            paused = true
+            // Depois do setter (que apaga a marca): a pausa agora e a da manutencao e so ela pode ser desfeita.
+            check(preferences.edit().putBoolean(KEY_MAINTENANCE_PAUSE, true).commit())
+        } catch (failure: Throwable) {
+            // A pausa falhou no MEIO (o robo ja pode estar pausado, sem a marca): ninguem recebe o "desfazer", entao devolve aqui,
+            // sem depender da marca. Estamos dentro da trava de manutencao, ninguem mais mexe nestas chaves.
+            try {
+                applyMaintenanceSnapshot(before)
+            } catch (undoFailure: Throwable) {
+                failure.addSuppressed(undoFailure)
+            }
+            throw failure
+        }
+        return@synchronized { synchronized(operationalLock) { restoreAfterFailedMaintenance(before) } }
+    }
+
+    private class MaintenanceSnapshot(
+        val paused: Boolean,
+        val hourlyPaused: Boolean?,
+        val hourlyResumeAt: Long?,
+        val alertSignal: String?,
+        val failurePaused: Boolean,
+        val failures: Int,
+    )
+
+    private fun restoreAfterFailedMaintenance(before: MaintenanceSnapshot) {
+        // A foto foi tirada ANTES da manutencao. Se a dona pausou/religou, ou uma parada de seguranca agiu, no meio do
+        // caminho, a marca sumiu e o estado de agora vale mais que a foto: nada a devolver. Nao se compara o valor de
+        // `paused`: a pausa da dona tambem grava `true`.
+        if (!preferences.getBoolean(KEY_MAINTENANCE_PAUSE, false)) return
+        applyMaintenanceSnapshot(before)
+    }
+
+    /** Devolve as chaves da pausa ao que a foto guardou, sem olhar a marca (quem chama decide se ainda vale devolver). */
+    private fun applyMaintenanceSnapshot(before: MaintenanceSnapshot) {
+        val editor = preferences.edit()
+            .remove(KEY_MAINTENANCE_PAUSE)
+            .putBoolean("paused", before.paused)
+            .putInt("op_failures", before.failures)
+        if (before.hourlyPaused != null) editor.putBoolean(KEY_HOURLY_LIMIT_PAUSED, before.hourlyPaused) else editor.remove(KEY_HOURLY_LIMIT_PAUSED)
+        if (before.hourlyResumeAt != null) editor.putLong(KEY_HOURLY_LIMIT_RESUME_AT, before.hourlyResumeAt) else editor.remove(KEY_HOURLY_LIMIT_RESUME_AT)
+        if (before.alertSignal != null) editor.putString(KEY_ALERT_SIGNAL, before.alertSignal) else editor.remove(KEY_ALERT_SIGNAL)
+        if (before.failurePaused) editor.putBoolean(KEY_FAILURE_PAUSED, true) else editor.remove(KEY_FAILURE_PAUSED)
+        check(editor.commit())
+        // Mesma regra do despausar manual para o sinal de vida: a janela de cegueira nunca cobre o tempo em que o robô ficou
+        // pausado aqui. A janela de uma queda anterior NÃO se zera: a manutenção durou segundos, segurou a trava de
+        // processamento (nada foi consumido) e falhou antes de gravar, então a memória do robô segue valendo
+        // (ver DataMaintenanceLock.markDatabaseUntouched). Zerar a janela da dona (setter de `paused`) é outro caso.
+        if (!before.paused && preferences.getBoolean("operational", false)) {
+            try {
+                val watch = RobotWatchState(appContext, now = now)
+                if (watch.lastAliveAt > 0L) watch.recordAlive(now(), force = true)
+            } catch (_: RuntimeException) { }
+        }
+    }
+
+    /** Segura a trava das pausas (reentrante): o que decide a partir de `paused` e grava junto não é interrompido por uma pausa nem por uma liberação. */
+    internal fun <T> underOperationalLock(block: () -> T): T = synchronized(operationalLock) { block() }
+
+    /** Em pausa só pelo limite da hora, que volta sozinha: para efeito de aviso, o robô conta como ligado. */
+    internal fun pausedOnlyForHourlyLimit(): Boolean = synchronized(operationalLock) { isPausedForGlobalHourlyLimit() }
+
+    /** Parado pelas 3 falhas de envio (e ainda pausado)? É a única pausa de segurança que deixa marca no disco. */
+    internal fun pausedForFailures(): Boolean = synchronized(operationalLock) { isPausedForFailures() }
+
+    internal fun pauseForGlobalHourlyLimit() = synchronized(operationalLock) {
+        if (isPausedByOtherReason()) return@synchronized
+        val currentTime = now()
+        val resumeAt = computeHourlyLimitResumeAt(clockNow = currentTime)
+        val editor = preferences.edit()
+            .putBoolean("paused", true)
+            .remove(KEY_MAINTENANCE_PAUSE)
+            .putBoolean(KEY_HOURLY_LIMIT_PAUSED, true)
+            .putLong(KEY_HOURLY_LIMIT_RESUME_AT, resumeAt)
+            .putString("diagnostic", HOURLY_LIMIT_DIAGNOSTIC)
+            .putLong("diagnostic_at", currentTime)
+            .putString(KEY_ALERT_SIGNAL, "$SIGNAL_HOURLY_PREFIX$resumeAt")
+        if (preferences.getLong(KEY_HOUR_WINDOW, -1L) < 0L) {
+            editor.putLong(KEY_HOUR_WINDOW, currentTime)
+        }
+        check(editor.commit())
+    }
+
+    internal fun recordConversationQuotaPause(
+        conversationId: String,
+        reason: OperationalQuotaResult,
+        generation: Long? = null,
+    ) = synchronized(operationalLock) {
+        writeConversationPauseReason(conversationId, reason, generation)
+    }
+
+    internal fun recordOperationalResult(result: SendResult) = synchronized(operationalLock) {
+        if (result is SendResult.Unavailable && (isPausedForGlobalHourlyLimit() || isPausedForFailures())) {
+            return@synchronized
+        }
+        // Per-conversation or global rate-limit refusals are safety throttles, never device failures.
+        if (isQuotaUnavailable(result)) {
+            return@synchronized
+        }
+        // Normal notification races (dismissed, replaced, updated, expired, binding/pause changed)
+        // never count toward the global failure circuit breaker or reset an existing failure streak.
+        if (isRaceUnavailable(result)) {
+            diagnostic("Resposta não concluída; confira a conversa. Nenhum reenvio incerto será feito.")
+            return@synchronized
+        }
+        val failures = if (result == SendResult.Sent) 0 else (preferences.getInt("op_failures", 0) + 1).coerceAtMost(3)
+        val editor = preferences.edit().putInt("op_failures", failures)
+        if (failures >= 3) {
+            // So avisa a dona se o robo estava LIGADO: se ela ja o tinha pausado (ou ja estava parado), nao ha novidade.
+            // A pausa da hora conta como "ligado": a 3a falha a troca por uma pausa que NAO volta sozinha, e o aviso
+            // quieto "volta sozinho as HH:mm" ficaria na bandeja mentindo. Le a marca da hora ANTES de apaga-la abaixo.
+            val wasRunningOrHourly = !preferences.getBoolean("paused", true) || isPausedForGlobalHourlyLimit()
+            if (wasRunningOrHourly) editor.putString(KEY_ALERT_SIGNAL, SIGNAL_FAILURES)
+            editor.putBoolean("paused", true)
+            editor.remove(KEY_MAINTENANCE_PAUSE)
+            editor.putBoolean(KEY_FAILURE_PAUSED, true)
+            editor.putBoolean(KEY_HOURLY_LIMIT_PAUSED, false)
+            editor.remove(KEY_HOURLY_LIMIT_RESUME_AT)
+        } else if (result == SendResult.Sent) {
+            editor.remove(KEY_FAILURE_PAUSED)
+        }
+        check(editor.putString("diagnostic", when {
+            failures >= 3 -> FAILURE_PAUSE_DIAGNOSTIC
+            result == SendResult.Sent -> "Resposta encaminhada à ação Android; entrega não confirmada."
+            else -> "Resposta não concluída; confira a conversa. Nenhum reenvio incerto será feito."
+        }).putLong("diagnostic_at", now()).commit())
+    }
+
+    private data class QuotaEvaluation(
+        val result: OperationalQuotaResult,
+        val minKey: String = "",
+        val minCountKey: String = "",
+        val minStart: Long = -1L,
+        val inMinWindow: Boolean = false,
+        val minCount: Int = 0,
+        val chatHourKey: String = "",
+        val chatHourCountKey: String = "",
+        val chatHourStart: Long = -1L,
+        val inChatHourWindow: Boolean = false,
+        val chatHourCount: Int = 0,
+        val globalHourStart: Long = -1L,
+        val inGlobalHourWindow: Boolean = false,
+        val globalHourCount: Int = 0,
+        val genKey: String = "",
+        val pauseReasonKey: String = "",
+    )
+
+    private fun evaluateOperationalQuota(
+        conversationId: String,
+        now: Long,
+        generation: Long?,
+    ): QuotaEvaluation {
+        if (now < 0) return QuotaEvaluation(OperationalQuotaResult.REJECTED)
+        val digest = NotificationParser.digest(conversationId)
+        val minKey = "$KEY_CHAT_MIN_WINDOW_PREFIX$digest"
+        val minCountKey = "$KEY_CHAT_MIN_COUNT_PREFIX$digest"
+        val chatHourKey = "$KEY_CHAT_HOUR_WINDOW_PREFIX$digest"
+        val chatHourCountKey = "$KEY_CHAT_HOUR_COUNT_PREFIX$digest"
+        val genKey = "$KEY_CHAT_GEN_PREFIX$digest"
+        val pauseReasonKey = "$KEY_CHAT_PAUSE_REASON_PREFIX$digest"
+
+        val storedGen = preferences.getLong(genKey, -1L)
+        // Explicit operator resume/relink/unblock changes automationSince and clears per-conversation quota.
+        val resetForGeneration = generation != null && storedGen >= 0L && generation != storedGen
+
+        val minStart = if (resetForGeneration) -1L else preferences.getLong(minKey, -1L)
+        if (!resetForGeneration && minStart >= 0 && now < minStart && minStart - now <= FUTURE_GENERATION_TOLERANCE_MS) {
+            return QuotaEvaluation(OperationalQuotaResult.REJECTED)
+        }
+        val inMinWindow = !resetForGeneration && minStart >= 0 && now >= minStart && now - minStart < MINUTE_WINDOW_MS
+        val minCount = if (inMinWindow) preferences.getInt(minCountKey, 0) else 0
+        if (minCount >= MAX_CONVERSATION_MINUTE_REPLIES) {
+            return QuotaEvaluation(OperationalQuotaResult.CONVERSATION_MINUTE_LIMIT)
+        }
+
+        val chatHourStart = if (resetForGeneration) -1L else preferences.getLong(chatHourKey, -1L)
+        val inChatHourWindow = !resetForGeneration && chatHourStart >= 0 && now >= chatHourStart && now - chatHourStart < HOUR_WINDOW_MS
+        val chatHourCount = if (inChatHourWindow) preferences.getInt(chatHourCountKey, 0) else 0
+        if (chatHourCount >= MAX_CONVERSATION_HOURLY_REPLIES) {
+            return QuotaEvaluation(OperationalQuotaResult.CONVERSATION_HOURLY_LIMIT)
+        }
+
+        val globalHourStart = preferences.getLong(KEY_HOUR_WINDOW, -1L)
+        val inGlobalHourWindow = globalHourStart >= 0 && now >= globalHourStart && now - globalHourStart < HOUR_WINDOW_MS
+        val globalHourCount = if (inGlobalHourWindow) preferences.getInt(KEY_HOUR_COUNT, 0) else 0
+        if (globalHourCount >= MAX_HOURLY_REPLIES) {
+            return QuotaEvaluation(OperationalQuotaResult.GLOBAL_HOURLY_LIMIT)
+        }
+
+        return QuotaEvaluation(
+            result = OperationalQuotaResult.ALLOWED,
+            minKey = minKey,
+            minCountKey = minCountKey,
+            minStart = minStart,
+            inMinWindow = inMinWindow,
+            minCount = minCount,
+            chatHourKey = chatHourKey,
+            chatHourCountKey = chatHourCountKey,
+            chatHourStart = chatHourStart,
+            inChatHourWindow = inChatHourWindow,
+            chatHourCount = chatHourCount,
+            globalHourStart = globalHourStart,
+            inGlobalHourWindow = inGlobalHourWindow,
+            globalHourCount = globalHourCount,
+            genKey = genKey,
+            pauseReasonKey = pauseReasonKey,
+        )
+    }
+
+    private fun writeConversationPauseReason(
+        conversationId: String,
+        reason: OperationalQuotaResult,
+        generation: Long?,
+    ) {
+        val text = when (reason) {
+            OperationalQuotaResult.CONVERSATION_MINUTE_LIMIT -> CONVERSATION_MINUTE_PAUSE_REASON
+            OperationalQuotaResult.CONVERSATION_HOURLY_LIMIT -> CONVERSATION_HOURLY_PAUSE_REASON
+            else -> return
+        }
+        val digest = NotificationParser.digest(conversationId)
+        val editor = preferences.edit().putString("$KEY_CHAT_PAUSE_REASON_PREFIX$digest", text)
+        if (generation != null) editor.putLong("$KEY_CHAT_GEN_PREFIX$digest", generation)
+        if (!isPausedForGlobalHourlyLimit() && !isPausedForFailures()) {
+            editor.putString("diagnostic", text).putLong("diagnostic_at", now())
+        }
+        check(editor.commit())
+    }
+
+    private fun readDismissedConfirmationWarnings(): List<DismissedConfirmationWarning> {
+        val raw = preferences.getString(KEY_DISMISSED_CONFIRMATIONS, null) ?: return emptyList()
+        if (raw.isBlank()) return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            buildList(array.length()) {
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    val message = obj.optString("message", "").trim()
+                    val recordedAt = obj.optLong("recordedAt", 0L)
+                    if (message.isNotEmpty()) {
+                        add(DismissedConfirmationWarning(message = message, recordedAt = recordedAt))
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun readWarnedConfirmationOutboxIds(): List<String> {
+        val raw = preferences.getString(KEY_WARNED_CONFIRMATION_OUTBOX_IDS, null) ?: return emptyList()
+        if (raw.isBlank()) return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            buildList(array.length()) {
+                for (i in 0 until array.length()) {
+                    val id = array.optString(i, "").trim()
+                    if (id.isNotEmpty()) add(id)
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    // A pause the owner (or a safety stop) already set must never be turned into one that resumes by itself:
+    // `paused` is read outside this lock before the claim, so the 301st claim can land right after "Pausar".
+    private fun isPausedByOtherReason(): Boolean =
+        preferences.getBoolean("paused", false) && !preferences.getBoolean(KEY_HOURLY_LIMIT_PAUSED, false)
+
+    private fun releaseExpiredHourlyLimitPauseIfNeeded() {
+        // Only a pause this version marked as hourly-limit is released by itself. A 0.5.x install paused with
+        // just the diagnostic text may be a manual or safety pause the owner made afterwards (Opus review 17/12).
+        if (!preferences.getBoolean("paused", false) || !preferences.getBoolean(KEY_HOURLY_LIMIT_PAUSED, false)) return
+        if (isPausedForFailures()) return
+        val currentTime = now()
+        val storedResumeAt = preferences.getLong(KEY_HOURLY_LIMIT_RESUME_AT, -1L)
+        val windowStart = preferences.getLong(KEY_HOUR_WINDOW, -1L)
+        val resumeAt = when {
+            storedResumeAt >= 0L -> storedResumeAt
+            windowStart >= 0L -> addClamped(windowStart, HOUR_WINDOW_MS)
+            else -> return
+        }
+        // Relógio que andou para trás (data adiantada acertada pela rede): uma pausa que foi marcada com o relógio
+        // adiantado ficaria presa pelo tamanho inteiro do recuo, horas ou dias, depois de o aviso já ter sumido. Nunca
+        // se marca "volta em" mais longe que a janela de 1 h; mais que isso (com folga para ajuste pequeno) só vem de recuo.
+        val clockWentBack = resumeAt - currentTime > HOUR_WINDOW_MS + CLOCK_BACK_SLACK_MS
+        if (currentTime < resumeAt && !clockWentBack) return
+        // Mesma regra do despausar manual: a janela de cegueira nunca cobre o tempo em que o limite por hora pausava. (Esta liberação
+        // grava as preferências direto, sem passar pelo setter de `paused`, que é quem limpa a janela quando a dona despausa.)
+        // A barreira e o sinal de vida vão ANTES de `paused = false`, num commit só (caça K2b): um processo que morre entre as duas
+        // gravações deixa o robô pausado e a liberação roda de novo, sem mudar nada que já gravou. Na ordem inversa o `paused = false`
+        // chegava ao disco sozinho e o processo novo nunca mais liberava: a janela abria do sinal de vida antigo, DENTRO da pausa.
+        // Sem gravar a barreira não se solta o robô (o disco que recusa aqui recusaria `paused` também): tenta de novo na próxima leitura.
+        // Com o relógio recuado, resumeAt está no futuro distante: gravar isso como "vivo até lá" cobriria dias de cegueira.
+        val releasedAt = if (clockWentBack) currentTime else resumeAt
+        // A janela de uma queda ANTERIOR à pausa NÃO se apaga aqui (ela pode estar sendo atendida, com o ouvinte conectado: uma
+        // pausa de 2 min não pode recusar por idade os chats dela, mesmo erro do desfazer da manutenção). O que se impede é uma
+        // queda POSTERIOR juntar-se a ela por cima do tempo pausado: ela fica intacta até lá e, se uma queda nova vier, é
+        // substituída (ver markPauseReleased).
+        val watchSaved = try {
+            RobotWatchState(appContext, now = now).markPauseReleasedAndAlive(releasedAt)
+        } catch (_: RuntimeException) {
+            false
+        }
+        if (!watchSaved) return
+        check(
+            preferences.edit()
+                .putBoolean("paused", false)
+                .remove(KEY_HOURLY_LIMIT_PAUSED)
+                .remove(KEY_HOURLY_LIMIT_RESUME_AT)
+                .remove(KEY_HOUR_COUNT)
+                .remove(KEY_HOUR_WINDOW)
+                .putString("diagnostic", HOURLY_LIMIT_RECOVERED_DIAGNOSTIC)
+                .putLong("diagnostic_at", currentTime)
+                .putString(KEY_ALERT_SIGNAL, SIGNAL_CLEAR)
+                .commit(),
+        )
+    }
+
+    private fun computeHourlyLimitResumeAt(clockNow: Long, claimNow: Long? = null): Long {
+        val windowStart = preferences.getLong(KEY_HOUR_WINDOW, -1L)
+        if (windowStart >= 0L && clockNow >= windowStart && clockNow - windowStart < HOUR_WINDOW_MS) {
+            return addClamped(windowStart, HOUR_WINDOW_MS)
+        }
+        if (claimNow != null && windowStart >= 0L && claimNow >= windowStart && claimNow - windowStart < HOUR_WINDOW_MS) {
+            val remainingMs = HOUR_WINDOW_MS - (claimNow - windowStart)
+            return addClamped(clockNow, remainingMs)
+        }
+        return addClamped(clockNow, HOUR_WINDOW_MS)
+    }
+
+    private fun addClamped(base: Long, delta: Long): Long =
+        if (base > Long.MAX_VALUE - delta) Long.MAX_VALUE else base + delta
+
+    private fun isPausedForGlobalHourlyLimit(): Boolean =
+        preferences.getBoolean("paused", false) &&
+            (preferences.getBoolean(KEY_HOURLY_LIMIT_PAUSED, false) ||
+                // Installs paused by the hourly limit before 0.5.2 have only the diagnostic text.
+                (!preferences.contains(KEY_HOURLY_LIMIT_PAUSED) &&
+                    preferences.getString("diagnostic", null) == HOURLY_LIMIT_DIAGNOSTIC))
+
+    private fun isPausedForFailures(): Boolean =
+        preferences.getBoolean("paused", false) &&
+            (preferences.getBoolean(KEY_FAILURE_PAUSED, false) ||
+                preferences.getInt("op_failures", 0) >= 3)
+
+    companion object {
+        @Volatile private var connected = false
+        private val operationalLock = Any()
+        private const val KEY_HOURLY_LIMIT_PAUSED = "op_hourly_limit_paused"
+        private const val KEY_HOURLY_LIMIT_RESUME_AT = "op_hourly_limit_resume_at"
+        private const val KEY_FAILURE_PAUSED = "op_failure_paused"
+        private const val KEY_ALERT_SIGNAL = "op_alert_signal"
+        /** Marca "esta pausa e a da manutencao" (restaurar/apagar): qualquer outra escrita de `paused` a apaga. */
+        private const val KEY_MAINTENANCE_PAUSE = "op_maintenance_pause"
+        private const val SIGNAL_CLEAR = "clear"
+        private const val SIGNAL_FAILURES = "failures"
+        private const val SIGNAL_HOURLY_PREFIX = "hourly:"
+        private const val KEY_DISMISSED_CONFIRMATIONS = "op_dismissed_confirmations"
+        private const val KEY_WARNED_CONFIRMATION_OUTBOX_IDS = "op_warned_confirmation_outbox_ids"
+        internal const val MAX_DISMISSED_CONFIRMATION_WARNINGS = 5
+        private const val MAX_WARNED_CONFIRMATION_OUTBOX_IDS = 64
+        internal const val FAILURE_PAUSE_DIAGNOSTIC =
+            "Automação pausada após três falhas. Confira notificações e conversas."
+        private const val KEY_HOUR_WINDOW = "op_hour_window"
+        private const val KEY_HOUR_COUNT = "op_hour_count"
+        private const val KEY_CHAT_MIN_WINDOW_PREFIX = "op_window_"
+        private const val KEY_CHAT_MIN_COUNT_PREFIX = "op_count_"
+        private const val KEY_CHAT_HOUR_WINDOW_PREFIX = "op_chat_hour_window_"
+        private const val KEY_CHAT_HOUR_COUNT_PREFIX = "op_chat_hour_count_"
+        private const val KEY_CHAT_GEN_PREFIX = "op_chat_gen_"
+        private const val KEY_CHAT_PAUSE_REASON_PREFIX = "op_chat_pause_reason_"
+        internal const val MAX_HOURLY_REPLIES = 300
+        // Por conversa: um pedido de adega (cardápio, carrinho, bairro, endereço, pagamento, resumo) passa de
+        // 12 respostas num minuto e de 30 na hora; o espaçamento de 2,5 a 6 s já limita a ~24/min, então estes
+        // tetos só barram rajada anormal. Laço robô-robô não é daqui: o loop-breaker e o eco cuidam do que o robô
+        // não entende, e a "loja fechada" tem trava própria (avisa uma vez por conversa, em OrderStateMachine),
+        // porque essa resposta não conta como "não entendi" e zerava o loop-breaker.
+        internal const val MAX_CONVERSATION_MINUTE_REPLIES = 20
+        internal const val MAX_CONVERSATION_HOURLY_REPLIES = 90
+        internal const val MINUTE_WINDOW_MS = 60_000L
+        internal const val HOUR_WINDOW_MS = 3_600_000L
+        /** Folga para ajuste pequeno do relógio (rede) antes de tratar o recuo como "data errada acertada". */
+        private const val CLOCK_BACK_SLACK_MS = 10 * 60_000L
+        internal const val HOURLY_LIMIT_DIAGNOSTIC = "Muitas respostas em pouco tempo; robô pausado por segurança."
+        internal const val HOURLY_LIMIT_RECOVERED_DIAGNOSTIC = "Limite da hora terminou; robô voltou a responder."
+        internal const val CONVERSATION_MINUTE_PAUSE_REASON =
+            "Conversa pausada por excesso de mensagens em 1 minuto; demais clientes seguem normalmente."
+        internal const val CONVERSATION_HOURLY_PAUSE_REASON =
+            "Conversa pausada por excesso de respostas na última hora; demais clientes seguem normalmente."
+        internal const val RATE_LIMIT_UNAVAILABLE_REASON = "Limite de envio atingido nesta conversa."
+
+        internal fun isQuotaUnavailable(result: SendResult): Boolean =
+            result is SendResult.Unavailable && result.reason in QUOTA_UNAVAILABLE_REASONS
+
+        internal fun isRaceUnavailable(result: SendResult): Boolean =
+            result is SendResult.Unavailable && result.reason in RACE_UNAVAILABLE_REASONS
+
+        private val QUOTA_UNAVAILABLE_REASONS = setOf(
+            HOURLY_LIMIT_DIAGNOSTIC,
+            CONVERSATION_MINUTE_PAUSE_REASON,
+            CONVERSATION_HOURLY_PAUSE_REASON,
+            RATE_LIMIT_UNAVAILABLE_REASON,
+        )
+
+        private val RACE_UNAVAILABLE_REASONS = setOf(
+            "Notificação substituída",
+            "Notificação atualizada",
+            "Notificação indisponível",
+            "Evento fora do prazo",
+            "Evento indisponível",
+            "Automação pausada",
+            "Vínculo ou autorização alterados",
+            "Conversa não vinculada",
+        )
+    }
+}
+
+class TestReplyProcessor(
+    private val settings: MessagingSettings,
+    private val adapter: MessagingAdapter,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    suspend fun process(message: IncomingMessage) = processing.withLock {
+        if (settings.paused || !settings.testRepliesEnabled) {
+            settings.diagnostic("Evento observado; respostas de teste desativadas.")
+            return@withLock
+        }
+        val currentTime = now()
+        if (currentTime < message.timestamp || currentTime - message.timestamp > 300_000) {
+            settings.diagnostic("Evento antigo ou data inválida; resposta ignorada.")
+            return@withLock
+        }
+        if (message.body.trim().lowercase(Locale.ROOT) != "teste adega flow") {
+            settings.diagnostic("Evento observado; não é o comando de teste.")
+            return@withLock
+        }
+        if (!settings.claim(message, currentTime)) {
+            settings.diagnostic("Evento duplicado ou limitado; nenhuma resposta enviada.")
+            return@withLock
+        }
+        if (settings.paused || !settings.testRepliesEnabled) return@withLock
+        settings.recordResult(adapter.send(message.conversationId, REPLY))
+    }
+    companion object {
+        private val processing = Mutex()
+        const val REPLY = "Adega Flow: resposta de teste recebida. Nenhum pedido foi criado."
+    }
+}

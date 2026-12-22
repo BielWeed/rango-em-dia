@@ -1,0 +1,410 @@
+package com.barberflow.app.conversas
+
+import com.barberflow.app.data.ClientEntity
+import com.barberflow.app.data.ConversationSessionEntity
+import com.barberflow.app.data.MessagingBindingEntity
+import com.barberflow.app.messaging.PAUSE_AUTO_RESUME_MS
+import com.barberflow.app.messaging.UNSUPPORTED_ANDROID_ROBOT_MESSAGE
+import com.barberflow.app.messaging.isAndroidSupportedForRobot
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ConversasPresentationTest {
+
+    @Test
+    fun `avatarInitial extracts first uppercase letter ignoring leading spaces and symbols`() {
+        assertEquals("L", avatarInitial("Lucas"))
+        assertEquals("A", avatarInitial("  ana maria"))
+        assertEquals("É", avatarInitial("élder"))
+        assertEquals("J", avatarInitial("✂️ João"))
+        assertEquals("5", avatarInitial("+55 11 99999-0000"))
+        assertEquals("?", avatarInitial(""))
+        assertEquals("?", avatarInitial("   "))
+        assertEquals("?", avatarInitial("✂️🔥"))
+    }
+
+    @Test
+    fun `avatarColorIndex and avatarColorsFor are stable case-insensitive and always in bounds`() {
+        val lucas1 = avatarColorIndex("Lucas")
+        val lucas2 = avatarColorIndex("  lucas  ")
+        val lucas3 = avatarColorIndex("LUCAS")
+        assertEquals(lucas1, lucas2)
+        assertEquals(lucas1, lucas3)
+        assertEquals(avatarColorsFor("Lucas"), avatarColorsFor("lucas"))
+
+        val samples = listOf(
+            "",
+            "   ",
+            "Lucas",
+            "Rafael",
+            "João Pedro",
+            "Maria Clara",
+            "Carlos Eduardo",
+            "Ana",
+            "Bruno",
+            "Thiago",
+            "polygenelubricants", // gera hashCode Int.MIN_VALUE em JVM
+            "Contato muito longo com acentuação çãõéíóú",
+        )
+        val seenIndices = mutableSetOf<Int>()
+        for (name in samples) {
+            val idx = avatarColorIndex(name)
+            assertTrue("Índice fora do intervalo para '$name': $idx", idx in CONVERSAS_AVATAR_PALETTE.indices)
+            assertNotNull(avatarColorsFor(name))
+            seenIndices += idx
+        }
+        assertTrue("Paleta deve distribuir cores diferentes entre nomes variados", seenIndices.size >= 3)
+    }
+
+    @Test
+    fun `formatLastMessageRelative formats human relative times and hides missing or invalid timestamps`() {
+        val now = 1_765_900_000_000L // 2025-12-16
+        assertNull(formatLastMessageRelative(0L, now))
+        assertNull(formatLastMessageRelative(-100L, now))
+        assertNull(formatLastMessageRelative(400L, now)) // timestamp sintético antigo (1970)
+        assertNull(formatLastMessageRelative(now + 10 * 60_000L, now)) // futuro absurdo
+
+        assertEquals("Última mensagem agora", formatLastMessageRelative(now + 60_000L, now)) // leve folga de relógio
+        assertEquals("Última mensagem agora", formatLastMessageRelative(now - 30_000L, now))
+        assertEquals("Última mensagem há 1 min", formatLastMessageRelative(now - 60_000L, now))
+        assertEquals("Última mensagem há 5 min", formatLastMessageRelative(now - 5 * 60_000L, now))
+        assertEquals("Última mensagem há 59 min", formatLastMessageRelative(now - 59 * 60_000L, now))
+        assertEquals("Última mensagem há 1 h", formatLastMessageRelative(now - 60 * 60_000L, now))
+        assertEquals("Última mensagem há 4 h", formatLastMessageRelative(now - 4 * 3_600_000L, now))
+        assertEquals("Última mensagem ontem", formatLastMessageRelative(now - 24 * 3_600_000L, now))
+        assertEquals("Última mensagem ontem", formatLastMessageRelative(now - 36 * 3_600_000L, now))
+        assertEquals("Última mensagem há 3 dias", formatLastMessageRelative(now - 3 * 86_400_000L, now))
+        assertEquals("Última mensagem há 1 mês", formatLastMessageRelative(now - 35L * 86_400_000L, now))
+        assertEquals("Última mensagem há 2 meses", formatLastMessageRelative(now - 70L * 86_400_000L, now))
+        assertNull(formatLastMessageRelative(now - 400L * 86_400_000L, now))
+    }
+
+    @Test
+    fun `summarizeConversationStates counts robot owner and needsYou while excluding blocked`() {
+        val bindings = listOf(
+            MessagingBindingEntity("wa:1", "Lucas", "c1", paused = false, lastSeenAt = 1000),
+            MessagingBindingEntity("wa:2", "Pedro", "c2", paused = false, lastSeenAt = 900),
+            MessagingBindingEntity("wa:3", "Rafael", "c3", paused = true, lastSeenAt = 800),
+            MessagingBindingEntity("wa:4", "Bot", "c4", paused = true, lastSeenAt = 700, invalidStreak = 3),
+            MessagingBindingEntity("wa:5", "Carlos", "c5", paused = false, lastSeenAt = 600),
+            MessagingBindingEntity("wa:6", "Spam", null, paused = true, lastSeenAt = 500, blocked = true),
+        )
+        val sessions = mapOf(
+            "wa:5" to ConversationSessionEntity(
+                conversationId = "wa:5",
+                clientId = "c5",
+                step = "HUMAN",
+                updatedAt = 600,
+                orderKey = "bk5",
+            ),
+        )
+
+        val counts = summarizeConversationStates(bindings, sessions)
+        assertEquals(ConversasSummaryCounts(robotActive = 2, ownerTookOver = 1, needsYou = 2), counts)
+        assertEquals(ConversasSummaryCounts(0, 0, 0), summarizeConversationStates(emptyList(), emptyMap()))
+    }
+
+    @Test
+    fun `robotHeaderStatus covers on paused disconnected and missing prerequisites`() {
+        val on = robotHeaderStatus(consent = true, permission = true, licensed = true, paused = false, serviceBound = true)
+        assertEquals("Respondendo quem escrever", on.statusText)
+        assertEquals(RobotHeaderTone.ON, on.tone)
+        assertFalse(on.showSetupButton)
+
+        val paused = robotHeaderStatus(consent = true, permission = true, licensed = true, paused = true, serviceBound = true)
+        assertEquals("Pausado — ninguém recebe resposta", paused.statusText)
+        assertEquals(RobotHeaderTone.PAUSED, paused.tone)
+        assertFalse(paused.showSetupButton)
+
+        val disconnected = robotHeaderStatus(consent = true, permission = true, licensed = true, paused = false, serviceBound = false)
+        assertEquals(RobotHeaderTone.ATTENTION, disconnected.tone)
+        assertTrue(disconnected.showSetupButton)
+
+        val missingSetup = robotHeaderStatus(consent = false, permission = false, licensed = false, paused = true, serviceBound = false)
+        assertEquals(RobotHeaderTone.ATTENTION, missingSetup.tone)
+        assertTrue(missingSetup.showSetupButton)
+        assertTrue(missingSetup.statusText.contains("Ligar o robô"))
+
+        val missingLicense = robotHeaderStatus(consent = true, permission = true, licensed = false, paused = true, serviceBound = true)
+        assertEquals(RobotHeaderTone.ATTENTION, missingLicense.tone)
+        assertTrue(missingLicense.showSetupButton)
+        assertTrue(missingLicense.statusText.contains("ativar", ignoreCase = true))
+    }
+
+    @Test
+    fun `evaluateConversationsRobotSwitch disables switch without prerequisites and offers explicit force pause when unpaused`() {
+        val active = evaluateConversationsRobotSwitch(consent = true, permission = true, licensed = true, paused = false)
+        assertEquals(RobotMasterSwitchState(robotOn = true, switchEnabled = true, canForcePause = false), active)
+
+        val pausedReady = evaluateConversationsRobotSwitch(consent = true, permission = true, licensed = true, paused = true)
+        assertEquals(RobotMasterSwitchState(robotOn = false, switchEnabled = true, canForcePause = false), pausedReady)
+
+        // Sem pré-requisitos e pausado: switch desligado e desabilitado, sem botão extra.
+        val pausedMissingPrereq = evaluateConversationsRobotSwitch(consent = false, permission = true, licensed = true, paused = true)
+        assertEquals(RobotMasterSwitchState(robotOn = false, switchEnabled = false, canForcePause = false), pausedMissingPrereq)
+
+        // Sem pré-requisitos e NÃO pausado: switch desligado e DESABILITADO, mas oferece "Pausar robô agora".
+        for (state in listOf(
+            evaluateConversationsRobotSwitch(consent = false, permission = true, licensed = true, paused = false),
+            evaluateConversationsRobotSwitch(consent = true, permission = false, licensed = true, paused = false),
+            evaluateConversationsRobotSwitch(consent = true, permission = true, licensed = false, paused = false),
+            evaluateConversationsRobotSwitch(consent = false, permission = false, licensed = false, paused = false),
+        )) {
+            assertEquals(RobotMasterSwitchState(robotOn = false, switchEnabled = false, canForcePause = true), state)
+        }
+    }
+
+    @Test
+    fun `evaluateConversationsRobotSwitch keeps switch off and offers force pause when service is disconnected`() {
+        val disconnectedUnpaused = evaluateConversationsRobotSwitch(
+            consent = true,
+            permission = true,
+            licensed = true,
+            paused = false,
+            serviceBound = false,
+        )
+        assertEquals(
+            RobotMasterSwitchState(robotOn = false, switchEnabled = false, canForcePause = true),
+            disconnectedUnpaused,
+        )
+
+        val disconnectedPaused = evaluateConversationsRobotSwitch(
+            consent = true,
+            permission = true,
+            licensed = true,
+            paused = true,
+            serviceBound = false,
+        )
+        assertEquals(
+            RobotMasterSwitchState(robotOn = false, switchEnabled = true, canForcePause = false),
+            disconnectedPaused,
+        )
+
+        val connectedActive = evaluateConversationsRobotSwitch(
+            consent = true,
+            permission = true,
+            licensed = true,
+            paused = false,
+            serviceBound = true,
+        )
+        assertEquals(
+            RobotMasterSwitchState(robotOn = true, switchEnabled = true, canForcePause = false),
+            connectedActive,
+        )
+    }
+
+    @Test
+    fun `safeConversationName never leaks technical ids and formats confirmation copy`() {
+        val confirmedClient = ClientEntity("c1", "Lucas", "", nameConfirmed = true)
+        val unconfirmedClient = ClientEntity("c2", "Contato Auto", "", nameConfirmed = false)
+
+        val withConfirmed = MessagingBindingEntity("wa:abc", "Lucas Zap", "c1", paused = false, lastSeenAt = 100)
+        assertEquals("Lucas", safeConversationName(withConfirmed, confirmedClient))
+
+        val withLabel = MessagingBindingEntity("wa:abc", "Bot Externo", "c2", paused = true, lastSeenAt = 100)
+        assertEquals("Bot Externo", safeConversationName(withLabel, unconfirmedClient))
+
+        val withTechnicalLabel = MessagingBindingEntity("wa:abc", "wa:123456", null, paused = false, lastSeenAt = 100)
+        assertEquals("Contato", safeConversationName(withTechnicalLabel, null))
+
+        assertEquals("Bloquear Rafael?", blockConfirmationTitle("Rafael"))
+        assertEquals(
+            "O robô não vai mais responder essa pessoa. Você pode desbloquear depois.",
+            BLOCK_CONFIRMATION_MESSAGE,
+        )
+        assertEquals("1 pessoa bloqueada", blockedCountSubtitle(1))
+        assertEquals("3 pessoas bloqueadas", blockedCountSubtitle(3))
+    }
+
+    @Test
+    fun `summarizeConversationStates includes shared client conversations in needsYou and ignores blocked duplicates`() {
+        val bindings = listOf(
+            MessagingBindingEntity("wa:1", "Carlos", "c1", paused = false, lastSeenAt = 500),
+            MessagingBindingEntity("wa:2", "João", "c1", paused = true, lastSeenAt = 400),
+            MessagingBindingEntity("wa:3", "Lucas", "c2", paused = false, lastSeenAt = 300),
+            MessagingBindingEntity("wa:4", "Spam", "c2", paused = true, lastSeenAt = 200, blocked = true),
+        )
+        val counts = summarizeConversationStates(bindings, emptyMap())
+        assertEquals(ConversasSummaryCounts(robotActive = 1, ownerTookOver = 0, needsYou = 2), counts)
+    }
+
+    @Test
+    fun `summarizeConversationStates counts HANDOFF as needsYou and REVIEW as robotActive`() {
+        val bindings = listOf(
+            MessagingBindingEntity("wa:1", "Ana", "c1", paused = false, lastSeenAt = 500),
+            MessagingBindingEntity("wa:2", "Bruno", "c2", paused = false, lastSeenAt = 400),
+        )
+        val sessions = mapOf(
+            "wa:1" to ConversationSessionEntity("wa:1", "c1", "HANDOFF", 500, "ord-1"),
+            "wa:2" to ConversationSessionEntity("wa:2", "c2", "REVIEW", 400, "ord-2"),
+        )
+        val counts = summarizeConversationStates(bindings, sessions)
+        assertEquals(ConversasSummaryCounts(robotActive = 1, ownerTookOver = 0, needsYou = 1), counts)
+    }
+
+    @Test
+    fun `safeContactName safeClientName and separate confirmation copy never leak technical ids`() {
+        val client = ClientEntity("c1", "Carlos", "", nameConfirmed = true)
+        val binding = MessagingBindingEntity("wa:abc", "João Zap", "c1", paused = false, lastSeenAt = 100)
+        assertEquals("João Zap", safeContactName(binding, client))
+        assertEquals("Carlos", safeClientName(client))
+        assertEquals("Separar João Zap do cadastro Carlos?", separateConfirmationTitle("João Zap", "Carlos"))
+        assertEquals(
+            "Os pedidos continuam no cadastro Carlos. Na próxima mensagem, o robô pergunta o nome dessa pessoa e cria um cadastro novo para ela.",
+            separateConfirmationMessage("Carlos"),
+        )
+        assertEquals(
+            "Duas conversas estão no mesmo cliente. Toque em ⋮ e escolha \"Separar\" numa delas.",
+            SHARED_CLIENT_CARD_MESSAGE,
+        )
+
+        val technicalBinding = MessagingBindingEntity("wa:abc", "wa:999999", "c1", paused = false, lastSeenAt = 100)
+        assertEquals("Carlos", safeContactName(technicalBinding, client))
+        assertEquals("Contato", safeContactName(technicalBinding, null))
+        assertEquals("atual", safeClientName(null))
+    }
+
+    @Test
+    fun `checking state stays neutral and disables switch and force pause before first status read`() {
+        val switchState = evaluateConversationsRobotSwitch(
+            consent = true,
+            permission = true,
+            licensed = false,
+            paused = false,
+            serviceBound = true,
+            statusRead = false,
+        )
+        assertEquals(
+            RobotMasterSwitchState(robotOn = false, switchEnabled = false, canForcePause = false),
+            switchState,
+        )
+
+        val header = robotHeaderStatus(
+            consent = true,
+            permission = true,
+            licensed = false,
+            paused = false,
+            serviceBound = true,
+            statusRead = false,
+        )
+        assertEquals("Conferindo…", header.statusText)
+        assertEquals(RobotHeaderTone.CHECKING, header.tone)
+        assertFalse(header.showSetupButton)
+    }
+
+    @Test
+    fun `missing WhatsApp Business disables robot switch and shows install warning in header`() {
+        val header = robotHeaderStatus(
+            consent = true,
+            permission = true,
+            licensed = true,
+            paused = false,
+            serviceBound = true,
+            whatsappBusinessInstalled = false,
+        )
+        assertEquals("Instale o WhatsApp Business para o robô responder.", header.statusText)
+        assertEquals(RobotHeaderTone.ATTENTION, header.tone)
+        assertTrue(header.showSetupButton)
+
+        val unpaused = evaluateConversationsRobotSwitch(
+            consent = true,
+            permission = true,
+            licensed = true,
+            paused = false,
+            serviceBound = true,
+            whatsappBusinessInstalled = false,
+        )
+        assertEquals(RobotMasterSwitchState(robotOn = false, switchEnabled = false, canForcePause = true), unpaused)
+
+        val paused = evaluateConversationsRobotSwitch(
+            consent = true,
+            permission = true,
+            licensed = true,
+            paused = true,
+            serviceBound = true,
+            whatsappBusinessInstalled = false,
+        )
+        assertEquals(RobotMasterSwitchState(robotOn = false, switchEnabled = false, canForcePause = false), paused)
+    }
+
+    @Test
+    fun `unsupported android disables robot switch hides setup button and shows android 9 requirement message`() {
+        for (sdk in listOf(26, 27)) {
+            val supported = isAndroidSupportedForRobot(sdk)
+            assertFalse(supported)
+
+            for (paused in listOf(false, true)) {
+                val header = robotHeaderStatus(
+                    consent = true,
+                    permission = true,
+                    licensed = true,
+                    paused = paused,
+                    serviceBound = true,
+                    whatsappBusinessInstalled = true,
+                    androidSupported = supported,
+                )
+                assertEquals(UNSUPPORTED_ANDROID_ROBOT_MESSAGE, header.statusText)
+                assertEquals(RobotHeaderTone.ATTENTION, header.tone)
+                assertFalse(header.showSetupButton)
+
+                val switchState = evaluateConversationsRobotSwitch(
+                    consent = true,
+                    permission = true,
+                    licensed = true,
+                    paused = paused,
+                    serviceBound = true,
+                    whatsappBusinessInstalled = true,
+                    androidSupported = supported,
+                )
+                assertEquals(
+                    RobotMasterSwitchState(
+                        robotOn = false,
+                        switchEnabled = false,
+                        canForcePause = !paused,
+                    ),
+                    switchState,
+                )
+            }
+        }
+
+        val supported28 = isAndroidSupportedForRobot(28)
+        assertTrue(supported28)
+        val header28 = robotHeaderStatus(
+            consent = true,
+            permission = true,
+            licensed = true,
+            paused = false,
+            serviceBound = true,
+            androidSupported = supported28,
+        )
+        assertEquals(RobotHeaderTone.ON, header28.tone)
+        assertEquals("Respondendo quem escrever", header28.statusText)
+    }
+
+    @Test
+    fun `summarizeConversationStates counts expired pauses as robotActive instead of ownerTookOver or needsYou`() {
+        val t0 = 1_700_000_000_000L
+        val bindings = listOf(
+            MessagingBindingEntity("wa:1", "Dono", "c1", paused = true, lastSeenAt = t0, pausedAt = t0),
+            MessagingBindingEntity("wa:2", "Cota", "c2", paused = true, lastSeenAt = t0, invalidStreak = 3, pausedAt = t0),
+            MessagingBindingEntity("wa:3", "Permanente", "c3", paused = true, lastSeenAt = t0, pausedAt = 0L),
+            MessagingBindingEntity("wa:4", "Esperando", "c4", paused = false, lastSeenAt = t0, pausedAt = 0L),
+        )
+        val sessions = mapOf(
+            "wa:4" to ConversationSessionEntity("wa:4", "c4", "HANDOFF", t0, "k4"),
+        )
+
+        assertEquals(
+            ConversasSummaryCounts(robotActive = 0, ownerTookOver = 2, needsYou = 2),
+            summarizeConversationStates(bindings, sessions, now = t0 + PAUSE_AUTO_RESUME_MS - 1L),
+        )
+        assertEquals(
+            ConversasSummaryCounts(robotActive = 2, ownerTookOver = 1, needsYou = 1),
+            summarizeConversationStates(bindings, sessions, now = t0 + PAUSE_AUTO_RESUME_MS),
+        )
+    }
+}

@@ -1,0 +1,824 @@
+package com.barberflow.app.update
+
+import android.app.AlarmManager
+import android.app.Application
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import androidx.core.app.NotificationCompat
+import androidx.test.core.app.ApplicationProvider
+import com.barberflow.app.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.File
+import java.io.IOException
+import java.security.KeyPairGenerator
+import java.security.MessageDigest
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class UpdateRuntimeTest {
+    private val app: Application
+        get() = ApplicationProvider.getApplicationContext()
+
+    private lateinit var testConfig: UpdateConfiguration
+    private val nowMs = 1_800_000_000_000L
+
+    @Before
+    fun setUp() {
+        UpdateRuntime.resetForTest()
+        UpdateCleanup.updatesDir(app).deleteRecursively()
+        app.getSharedPreferences(SharedPrefsUpdateCheckStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        val keyPair = KeyPairGenerator.getInstance("EC")
+            .apply { initialize(ECGenParameterSpec("secp256r1")) }
+            .generateKeyPair()
+        testConfig = UpdateConfiguration(
+            manifestUrl = "https://updates.example.test/manifest.json",
+            publicKey = Base64.getEncoder().encodeToString(keyPair.public.encoded),
+        )
+        UpdateRuntime.configProvider = { testConfig }
+        UpdateRuntime.clockMillis = { nowMs }
+        UpdateRuntime.canInstallChecker = { true }
+    }
+
+    @After
+    fun tearDown() {
+        UpdateRuntime.resetForTest()
+        UpdateCleanup.updatesDir(app).deleteRecursively()
+        app.getSharedPreferences(SharedPrefsUpdateCheckStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+    }
+
+    private fun sampleUpdate(versionCode: Int = 6, versionName: String = "0.5.0", sha256: String = "a".repeat(64)) =
+        VerifiedUpdate(
+            versionCode = versionCode,
+            versionName = versionName,
+            downloadUrl = "https://updates.example.test/v$versionCode.apk",
+            sha256 = sha256,
+            expiresAt = nowMs + 86_400_000L,
+        )
+
+    private fun writeCachedApk(versionCode: Int, content: ByteArray = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 1, 2)): Pair<File, String> {
+        val dir = UpdateCleanup.updatesDir(app).apply { mkdirs() }
+        val file = File(dir, "$versionCode.apk").apply { writeBytes(content) }
+        val sha = MessageDigest.getInstance("SHA-256").digest(content).toLowerHex()
+        return file to sha
+    }
+
+    private fun awaitState(predicate: (UpdateCheckState) -> Boolean): UpdateCheckState {
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline) {
+            val current = UpdateRuntime.state.value
+            if (predicate(current)) return current
+            Thread.sleep(10)
+        }
+        return UpdateRuntime.state.value
+    }
+
+    @Test(timeout = 30_000)
+    fun `install failed for incompatible blocked failed or http error deletes cached apk and refetches manifest`() {
+        val freshManifestUpdate = sampleUpdate(versionCode = 7, versionName = "0.6.0")
+
+        // 1) Falhas vindas do PackageInstaller: incompatível, bloqueada e falha genérica.
+        for (reason in listOf(
+            UpdateFailureReason.INSTALL_INCOMPATIBLE,
+            UpdateFailureReason.INSTALL_BLOCKED,
+            UpdateFailureReason.INSTALL_FAILED,
+        )) {
+            UpdateRuntime.resetForTest()
+            UpdateRuntime.configProvider = { testConfig }
+            UpdateRuntime.clockMillis = { nowMs }
+            UpdateRuntime.canInstallChecker = { true }
+            UpdateRuntime.ensureStartupCleanup(app)
+
+            val (cachedApk, sha) = writeCachedApk(versionCode = 6)
+            val brokenUpdate = sampleUpdate(versionCode = 6, sha256 = sha)
+            assertTrue(cachedApk.exists())
+
+            val fetchCalls = AtomicInteger(0)
+            UpdateRuntime.manifestFetcher = {
+                fetchCalls.incrementAndGet()
+                freshManifestUpdate
+            }
+            UpdateRuntime.setAwaitingInstallForTest(brokenUpdate, sessionId = 50)
+            UpdateInstaller.dispatchInstallEvent(InstallCallbackEvent.Failed(50, reason))
+
+            assertEquals(UpdateCheckState.InstallFailed(reason, brokenUpdate), UpdateRuntime.state.value)
+            assertFalse("APK em cache deve ser apagado ao falhar com $reason", cachedApk.exists())
+
+            UpdateRuntime.onSecondaryAction(app)
+            val next = awaitState { it is UpdateCheckState.Available }
+            assertEquals(UpdateCheckState.Available(freshManifestUpdate), next)
+            assertEquals("Tentar de novo após $reason deve buscar o manifesto novamente", 1, fetchCalls.get())
+        }
+
+        // 2) Falha HTTP 404/500 no download -> DOWNLOAD_UNAVAILABLE -> apaga cache e busca o manifesto novamente.
+        UpdateRuntime.resetForTest()
+        UpdateRuntime.configProvider = { testConfig }
+        UpdateRuntime.clockMillis = { nowMs }
+        UpdateRuntime.canInstallChecker = { true }
+
+        val staleUpdate = sampleUpdate(versionCode = 6, sha256 = "b".repeat(64))
+        val fetchCalls = AtomicInteger(0)
+        UpdateRuntime.manifestFetcher = {
+            fetchCalls.incrementAndGet()
+            freshManifestUpdate
+        }
+        UpdateRuntime.apkDownloader = { _, _, _, _ ->
+            throw UpdateDownloadException(UpdateDownloadFailure.HTTP_ERROR, "Unexpected HTTP status 404")
+        }
+
+        UpdateRuntime.startUpdate(app, staleUpdate)
+        val failed = awaitState { it is UpdateCheckState.InstallFailed }
+        assertEquals(UpdateCheckState.InstallFailed(UpdateFailureReason.DOWNLOAD_UNAVAILABLE, staleUpdate), failed)
+
+        UpdateRuntime.onSecondaryAction(app)
+        val refetched = awaitState { it is UpdateCheckState.Available }
+        assertEquals(UpdateCheckState.Available(freshManifestUpdate), refetched)
+        assertEquals(1, fetchCalls.get())
+    }
+
+    @Test(timeout = 30_000)
+    fun `install cancelled keeps cached apk and retries install without refetching manifest`() {
+        UpdateRuntime.ensureStartupCleanup(app)
+        val (cachedApk, sha) = writeCachedApk(versionCode = 6)
+        val update = sampleUpdate(versionCode = 6, sha256 = sha)
+
+        val fetchCalls = AtomicInteger(0)
+        val installCalls = AtomicInteger(0)
+        UpdateRuntime.manifestFetcher = {
+            fetchCalls.incrementAndGet()
+            null
+        }
+        UpdateRuntime.apkValidator = { _, _, _ -> ApkValidationResult.Valid }
+        UpdateRuntime.apkInstaller = { _, _, _, _, onCreated ->
+            installCalls.incrementAndGet()
+            onCreated(61)
+            61
+        }
+
+        UpdateRuntime.setAwaitingInstallForTest(update, sessionId = 60)
+        UpdateInstaller.dispatchInstallEvent(InstallCallbackEvent.Failed(60, UpdateFailureReason.INSTALL_CANCELLED))
+
+        assertEquals(UpdateCheckState.InstallFailed(UpdateFailureReason.INSTALL_CANCELLED, update), UpdateRuntime.state.value)
+        assertTrue("Cancelamento pelo usuário deve preservar APK válido em cache", cachedApk.exists())
+
+        UpdateRuntime.onSecondaryAction(app)
+        val awaiting = awaitState { it is UpdateCheckState.AwaitingConfirmation }
+        assertEquals(UpdateCheckState.AwaitingConfirmation(update), awaiting)
+        assertEquals(1, installCalls.get())
+        assertEquals(0, fetchCalls.get())
+    }
+
+    @Test(timeout = 30_000)
+    fun `startUpdate enters Preparing synchronously and ignores concurrent checkForUpdates without parallel work`() {
+        val apkBytes = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 7, 8, 9)
+        val expectedSha = MessageDigest.getInstance("SHA-256").digest(apkBytes).toLowerHex()
+        val update = sampleUpdate(versionCode = 6, sha256 = expectedSha)
+
+        val abandonReached = CountDownLatch(1)
+        val releaseAbandon = CountDownLatch(1)
+        val downloadStarted = CountDownLatch(1)
+        val releaseDownload = CountDownLatch(1)
+        val fetchCalls = AtomicInteger(0)
+        val downloadCalls = AtomicInteger(0)
+        val installCalls = AtomicInteger(0)
+
+        UpdateRuntime.manifestFetcher = {
+            fetchCalls.incrementAndGet()
+            null
+        }
+        UpdateRuntime.sessionAbandoner = { _, _ ->
+            abandonReached.countDown()
+            assertTrue(releaseAbandon.await(5, TimeUnit.SECONDS))
+        }
+        UpdateRuntime.apkDownloader = { dir, target, _, _ ->
+            downloadCalls.incrementAndGet()
+            downloadStarted.countDown()
+            assertTrue(releaseDownload.await(5, TimeUnit.SECONDS))
+            dir.mkdirs()
+            File(dir, "${target.versionCode}.apk").apply { writeBytes(apkBytes) }
+        }
+        UpdateRuntime.apkValidator = { _, _, _ -> ApkValidationResult.Valid }
+        UpdateRuntime.apkInstaller = { _, _, _, _, onCreated ->
+            installCalls.incrementAndGet()
+            onCreated(90)
+            90
+        }
+
+        // Mantém uma sessão anterior para pausar o início da corrotina IO exatamente em Preparing.
+        UpdateRuntime.setAwaitingInstallForTest(update, sessionId = 42)
+        UpdateRuntime.startUpdate(app, update)
+
+        assertEquals(
+            "startUpdate deve publicar Preparing imediatamente antes de concluir no IO",
+            UpdateCheckState.Preparing(update),
+            UpdateRuntime.state.value,
+        )
+        assertTrue(abandonReached.await(5, TimeUnit.SECONDS))
+
+        // Tocar "Procurar atualização" imediatamente após "Atualizar agora" não pode rodar em paralelo nem cancelar.
+        UpdateRuntime.checkForUpdates(app)
+        UpdateRuntime.onSecondaryAction(app)
+        assertEquals(UpdateCheckState.Preparing(update), UpdateRuntime.state.value)
+        assertEquals(0, fetchCalls.get())
+
+        releaseAbandon.countDown()
+        assertTrue(downloadStarted.await(5, TimeUnit.SECONDS))
+
+        // Tocar de novo durante o download também é ignorado.
+        UpdateRuntime.checkForUpdates(app)
+        assertEquals(0, fetchCalls.get())
+
+        releaseDownload.countDown()
+        val finalState = awaitState { it is UpdateCheckState.AwaitingConfirmation }
+        assertEquals(UpdateCheckState.AwaitingConfirmation(update), finalState)
+        assertEquals(0, fetchCalls.get())
+        assertEquals(1, downloadCalls.get())
+        assertEquals(1, installCalls.get())
+    }
+
+    @Test(timeout = 30_000)
+    fun `cancelled download exception never turns into false network InstallFailed`() {
+        val update = sampleUpdate(versionCode = 6)
+        val downloadAttempted = CountDownLatch(1)
+        val fetchCalls = AtomicInteger(0)
+
+        UpdateRuntime.apkDownloader = { _, _, _, _ ->
+            downloadAttempted.countDown()
+            throw UpdateDownloadException(UpdateDownloadFailure.CANCELLED, "Download cancelled")
+        }
+        UpdateRuntime.manifestFetcher = {
+            fetchCalls.incrementAndGet()
+            null
+        }
+
+        UpdateRuntime.startUpdate(app, update)
+        assertTrue(downloadAttempted.await(5, TimeUnit.SECONDS))
+
+        val settled = awaitState { it is UpdateCheckState.Available || it is UpdateCheckState.InstallFailed }
+        assertEquals(
+            "Cancelamento do download deve voltar para Available, nunca virar erro de rede (InstallFailed)",
+            UpdateCheckState.Available(update),
+            settled,
+        )
+
+        // Depois do cancelamento, uma nova busca de atualização volta a funcionar normalmente.
+        UpdateRuntime.checkForUpdates(app)
+        assertEquals(UpdateCheckState.UpToDate, awaitState { it is UpdateCheckState.UpToDate })
+        assertEquals(1, fetchCalls.get())
+    }
+
+    @Test(timeout = 30_000)
+    fun `checkForUpdates abandons previous PackageInstaller session`() {
+        val (apkFile, sha) = writeCachedApk(versionCode = 6)
+        val update = sampleUpdate(versionCode = 6, sha256 = sha)
+        val packageInstaller = app.packageManager.packageInstaller
+        val sessionId = UpdateInstaller.install(app, apkFile, expectedVersionCode = 6)
+        assertNotNull("Sessão inicial deve existir", packageInstaller.getSessionInfo(sessionId))
+
+        UpdateRuntime.manifestFetcher = { null }
+        UpdateRuntime.setAwaitingInstallForTest(update, sessionId = sessionId)
+
+        UpdateRuntime.checkForUpdates(app)
+        val finalState = awaitState { it is UpdateCheckState.UpToDate }
+        assertEquals(UpdateCheckState.UpToDate, finalState)
+        assertNull("checkForUpdates deve abandonar a sessão pendente anterior", packageInstaller.getSessionInfo(sessionId))
+    }
+
+    @Test(timeout = 30_000)
+    fun `startUpdate abandons previous PackageInstaller session when going to NeedsPermission`() {
+        val (apkFile, sha) = writeCachedApk(versionCode = 6)
+        val update = sampleUpdate(versionCode = 6, sha256 = sha)
+        val packageInstaller = app.packageManager.packageInstaller
+        val sessionId = UpdateInstaller.install(app, apkFile, expectedVersionCode = 6)
+        assertNotNull("Sessão inicial deve existir", packageInstaller.getSessionInfo(sessionId))
+
+        UpdateRuntime.canInstallChecker = { false }
+        UpdateRuntime.setAwaitingInstallForTest(update, sessionId = sessionId)
+
+        UpdateRuntime.startUpdate(app, update)
+
+        assertEquals(UpdateCheckState.NeedsPermission(update), UpdateRuntime.state.value)
+        assertNull("startUpdate indo para NeedsPermission deve abandonar a sessão anterior", packageInstaller.getSessionInfo(sessionId))
+    }
+
+    @Test(timeout = 30_000)
+    fun `cancelling runStartupTasks caller does not cancel auto check or lose update banner`() = runBlocking {
+        val newerVersion = BuildConfig.VERSION_CODE + 1
+        val expected = sampleUpdate(versionCode = newerVersion, versionName = "0.9.0")
+        val fetchStarted = CountDownLatch(1)
+        val releaseFetch = CountDownLatch(1)
+        val fetchCalls = AtomicInteger(0)
+
+        UpdateRuntime.manifestFetcher = {
+            fetchCalls.incrementAndGet()
+            fetchStarted.countDown()
+            assertTrue(releaseFetch.await(5, TimeUnit.SECONDS))
+            expected
+        }
+
+        // Simula o LaunchedEffect da aba Hoje sendo cancelado ao trocar para Agenda nos primeiros instantes.
+        val callerJob = launch(Dispatchers.Default) {
+            UpdateRuntime.runStartupTasks(app)
+        }
+        assertTrue(fetchStarted.await(5, TimeUnit.SECONDS))
+        callerJob.cancel()
+        callerJob.join()
+
+        releaseFetch.countDown()
+        val settled = awaitState { it is UpdateCheckState.Available }
+        assertEquals(UpdateCheckState.Available(expected), settled)
+        assertEquals(expected, UpdateRuntime.availableBannerUpdate.value)
+        assertEquals(1, fetchCalls.get())
+        assertEquals(expected, SharedPrefsUpdateCheckStore(app).readCachedUpdate())
+    }
+
+    @Test(timeout = 30_000)
+    fun `available update persists across process restart within one hour throttle and clears when expired or installed`() = runBlocking {
+        val newerVersion = BuildConfig.VERSION_CODE + 1
+        val expected = sampleUpdate(versionCode = newerVersion, versionName = "0.9.0")
+        val fetchCalls = AtomicInteger(0)
+        UpdateRuntime.manifestFetcher = {
+            fetchCalls.incrementAndGet()
+            expected
+        }
+
+        // 1ª abertura: consulta a rede e guarda o aviso.
+        UpdateRuntime.runStartupTasks(app)
+        assertEquals(1, fetchCalls.get())
+        assertEquals(expected, UpdateRuntime.availableBannerUpdate.value)
+        assertEquals(UpdateCheckState.Available(expected), UpdateRuntime.state.value)
+
+        // Simula processo encerrado e reaberto 5 minutos depois (dentro da janela de 1 h).
+        UpdateRuntime.resetForTest()
+        UpdateRuntime.configProvider = { testConfig }
+        UpdateRuntime.clockMillis = { nowMs + 5L * 60_000L }
+        UpdateRuntime.manifestFetcher = {
+            fetchCalls.incrementAndGet()
+            null
+        }
+        UpdateRuntime.runStartupTasks(app)
+        assertEquals("Reabertura dentro de 1 h não deve refazer requisição de rede", 1, fetchCalls.get())
+        assertEquals("Banner de atualização deve reaparecer ao reabrir o app", expected, UpdateRuntime.availableBannerUpdate.value)
+        assertEquals(
+            "Tela Atualizações deve continuar em Available ao reabrir o app",
+            UpdateCheckState.Available(expected),
+            UpdateRuntime.state.value,
+        )
+
+        // Após atualizar o app para a versão igual/superior, o aviso em cache deve ser limpo.
+        UpdateRuntime.resetForTest()
+        UpdateRuntime.configProvider = { testConfig }
+        UpdateRuntime.clockMillis = { nowMs + 10L * 60_000L }
+        UpdateRuntime.installedVersionCodeProvider = { newerVersion }
+        UpdateRuntime.manifestFetcher = {
+            fetchCalls.incrementAndGet()
+            null
+        }
+        UpdateRuntime.runStartupTasks(app)
+        assertNull(UpdateRuntime.availableBannerUpdate.value)
+        assertNull(SharedPrefsUpdateCheckStore(app).readCachedUpdate())
+
+        // Se o aviso salvo expirou, também deve ser limpo sem aparecer.
+        SharedPrefsUpdateCheckStore(app).writeCachedUpdate(expected)
+        SharedPrefsUpdateCheckStore(app).writeLastCheckMs(expected.expiresAt - 60_000L)
+        UpdateRuntime.resetForTest()
+        UpdateRuntime.configProvider = { testConfig }
+        UpdateRuntime.clockMillis = { expected.expiresAt }
+        UpdateRuntime.manifestFetcher = {
+            fetchCalls.incrementAndGet()
+            null
+        }
+        UpdateRuntime.runStartupTasks(app)
+        assertNull(UpdateRuntime.availableBannerUpdate.value)
+        assertNull(SharedPrefsUpdateCheckStore(app).readCachedUpdate())
+    }
+
+    @Test(timeout = 30_000)
+    fun `startup auto check and cache hydration publish available update after Failed or InstallFailed`() = runBlocking {
+        var currentNow = nowMs
+        UpdateRuntime.clockMillis = { currentNow }
+
+        val firstNewer = VerifiedUpdate(
+            versionCode = BuildConfig.VERSION_CODE + 1,
+            versionName = "0.9.1",
+            downloadUrl = "https://updates.example.test/v1.apk",
+            sha256 = "a".repeat(64),
+            expiresAt = currentNow + 7L * 86_400_000L,
+        )
+        val secondNewer = VerifiedUpdate(
+            versionCode = BuildConfig.VERSION_CODE + 2,
+            versionName = "0.9.2",
+            downloadUrl = "https://updates.example.test/v2.apk",
+            sha256 = "b".repeat(64),
+            expiresAt = currentNow + 7L * 86_400_000L,
+        )
+
+        // 1) Após Failed(NETWORK), a checagem de 1 h publica Available e o banner.
+        UpdateRuntime.manifestFetcher = { throw IOException("offline") }
+        UpdateRuntime.checkForUpdates(app)
+        assertEquals(UpdateCheckState.Failed(UpdateErrorKind.NETWORK), awaitState { it is UpdateCheckState.Failed })
+        assertNull(UpdateRuntime.availableBannerUpdate.value)
+
+        currentNow += UpdateAutoChecker.INTERVAL_MS
+        UpdateRuntime.manifestFetcher = { firstNewer }
+        UpdateRuntime.runStartupTasks(app)
+        assertEquals(UpdateCheckState.Available(firstNewer), UpdateRuntime.state.value)
+        assertEquals(firstNewer, UpdateRuntime.availableBannerUpdate.value)
+
+        // 2) Após InstallFailed (sem cache salvo), a próxima checagem de 1 h publica Available e o banner.
+        val store = SharedPrefsUpdateCheckStore(app)
+        store.writeCachedUpdate(null)
+        UpdateRuntime.setAvailableUpdateForTest(null)
+        UpdateRuntime.setInstallFailedForTest(UpdateFailureReason.DOWNLOAD_NETWORK, firstNewer)
+        assertEquals(
+            UpdateCheckState.InstallFailed(UpdateFailureReason.DOWNLOAD_NETWORK, firstNewer),
+            UpdateRuntime.state.value,
+        )
+        assertNull(UpdateRuntime.availableBannerUpdate.value)
+
+        currentNow += UpdateAutoChecker.INTERVAL_MS
+        UpdateRuntime.manifestFetcher = { secondNewer }
+        UpdateRuntime.runStartupTasks(app)
+        assertEquals(UpdateCheckState.Available(secondNewer), UpdateRuntime.state.value)
+        assertEquals(secondNewer, UpdateRuntime.availableBannerUpdate.value)
+
+        // 3) Dentro da janela de 1 h, hydrateCachedUpdate também recupera de Failed e InstallFailed sem rede.
+        store.writeCachedUpdate(secondNewer)
+        store.writeLastCheckMs(currentNow)
+        val autoFetchCalls = AtomicInteger(0)
+
+        UpdateRuntime.manifestFetcher = { throw IOException("offline") }
+        UpdateRuntime.checkForUpdates(app)
+        assertEquals(UpdateCheckState.Failed(UpdateErrorKind.NETWORK), awaitState { it is UpdateCheckState.Failed })
+        UpdateRuntime.setAvailableUpdateForTest(null)
+
+        UpdateRuntime.manifestFetcher = {
+            autoFetchCalls.incrementAndGet()
+            null
+        }
+        UpdateRuntime.runStartupTasks(app)
+        assertEquals("Dentro de 1 h a hidratação não deve refazer requisição de rede", 0, autoFetchCalls.get())
+        assertEquals(UpdateCheckState.Available(secondNewer), UpdateRuntime.state.value)
+        assertEquals(secondNewer, UpdateRuntime.availableBannerUpdate.value)
+
+        UpdateRuntime.setAvailableUpdateForTest(null)
+        UpdateRuntime.setInstallFailedForTest(UpdateFailureReason.DOWNLOAD_NETWORK, secondNewer)
+        UpdateRuntime.ensureStartupCleanup(app)
+        assertEquals(0, autoFetchCalls.get())
+        assertEquals(UpdateCheckState.Available(secondNewer), UpdateRuntime.state.value)
+        assertEquals(secondNewer, UpdateRuntime.availableBannerUpdate.value)
+    }
+
+    @Test(timeout = 30_000)
+    fun `needs permission marks still-denied on resume, allows recheck, and updates target when newer version arrives`() = runBlocking {
+        var currentNow = nowMs
+        UpdateRuntime.clockMillis = { currentNow }
+
+        val oldVersionCode = BuildConfig.VERSION_CODE + 1
+        val newVersionCode = BuildConfig.VERSION_CODE + 2
+        val oldUpdate = VerifiedUpdate(
+            versionCode = oldVersionCode,
+            versionName = "0.9.1",
+            downloadUrl = "https://updates.example.test/v$oldVersionCode.apk",
+            sha256 = "a".repeat(64),
+            expiresAt = currentNow + 60_000L,
+        )
+        val newApkBytes = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 10, 20, 30)
+        val newApkSha = MessageDigest.getInstance("SHA-256").digest(newApkBytes).toLowerHex()
+        val newerUpdate = VerifiedUpdate(
+            versionCode = newVersionCode,
+            versionName = "0.9.2",
+            downloadUrl = "https://updates.example.test/v$newVersionCode.apk",
+            sha256 = newApkSha,
+            expiresAt = currentNow + 7L * 86_400_000L,
+        )
+
+        val downloadedVersion = AtomicInteger(-1)
+        val installedVersion = AtomicInteger(-1)
+        UpdateRuntime.canInstallChecker = { false }
+        UpdateRuntime.apkDownloader = { dir, target, _, _ ->
+            downloadedVersion.set(target.versionCode)
+            dir.mkdirs()
+            File(dir, "${target.versionCode}.apk").apply { writeBytes(newApkBytes) }
+        }
+        UpdateRuntime.apkValidator = { _, _, _ -> ApkValidationResult.Valid }
+        UpdateRuntime.apkInstaller = { _, _, expectedVersionCode, _, onCreated ->
+            installedVersion.set(expectedVersionCode)
+            onCreated(77)
+            77
+        }
+
+        // 1) Sem permissão -> entra em NeedsPermission(oldUpdate, permissionStillDenied = false).
+        UpdateRuntime.setAvailableUpdateForTest(oldUpdate)
+        UpdateRuntime.startUpdate(app, oldUpdate)
+        assertEquals(
+            UpdateCheckState.NeedsPermission(oldUpdate, permissionStillDenied = false),
+            UpdateRuntime.state.value,
+        )
+
+        // 2) ON_RESUME sem ter ido aos Ajustes (ex.: rotação) mantém permissionStillDenied = false.
+        UpdateRuntime.onResumeInUpdatePanel(app)
+        assertEquals(
+            UpdateCheckState.NeedsPermission(oldUpdate, permissionStillDenied = false),
+            UpdateRuntime.state.value,
+        )
+
+        // 2b) Volta dos Ajustes ainda sem permissão -> marca permissionStillDenied = true para orientar o barbeiro.
+        UpdateRuntime.openPermissionSettings(app)
+        UpdateRuntime.onResumeInUpdatePanel(app)
+        assertEquals(
+            UpdateCheckState.NeedsPermission(oldUpdate, permissionStillDenied = true),
+            UpdateRuntime.state.value,
+        )
+
+        // 3) Passa 1 h (oldUpdate já venceu) e sai newerUpdate -> executeStartupTasks troca o alvo para newerUpdate.
+        currentNow += UpdateAutoChecker.INTERVAL_MS
+        assertTrue(isUpdateExpired(oldUpdate, currentNow))
+        UpdateRuntime.manifestFetcher = { newerUpdate }
+        UpdateRuntime.runStartupTasks(app)
+        assertEquals(
+            UpdateCheckState.NeedsPermission(newerUpdate, permissionStillDenied = true),
+            UpdateRuntime.state.value,
+        )
+        assertEquals(newerUpdate, UpdateRuntime.availableBannerUpdate.value)
+
+        // 4) Ao liberar a permissão depois, baixa e instala a versão nova (nunca a antiga nem EXPIRED).
+        UpdateRuntime.canInstallChecker = { true }
+        UpdateRuntime.onResumeInUpdatePanel(app)
+        val awaiting = awaitState { it is UpdateCheckState.AwaitingConfirmation }
+        assertEquals(UpdateCheckState.AwaitingConfirmation(newerUpdate), awaiting)
+        assertEquals(newVersionCode, downloadedVersion.get())
+        assertEquals(newVersionCode, installedVersion.get())
+
+        // 5) Em NeedsPermission, a saída "Procurar atualização" sai do estado e consulta o manifesto.
+        UpdateRuntime.resetForTest()
+        UpdateRuntime.configProvider = { testConfig }
+        UpdateRuntime.clockMillis = { currentNow }
+        UpdateRuntime.canInstallChecker = { false }
+        UpdateRuntime.startUpdate(app, newerUpdate)
+        assertEquals(UpdateCheckState.NeedsPermission(newerUpdate), UpdateRuntime.state.value)
+
+        UpdateRuntime.manifestFetcher = { null }
+        UpdateRuntime.onSecondaryAction(app)
+        assertEquals(UpdateCheckState.UpToDate, awaitState { it is UpdateCheckState.UpToDate })
+    }
+
+    @Test(timeout = 30_000)
+    fun `manual check rejection for security or out of validity clears banner and cache while network failure preserves them`() {
+        val cachedUpdate = sampleUpdate(versionCode = BuildConfig.VERSION_CODE + 1, versionName = "0.9.5")
+        val store = SharedPrefsUpdateCheckStore(app)
+
+        // Popula banner e cache via consulta bem-sucedida.
+        UpdateRuntime.manifestFetcher = { cachedUpdate }
+        UpdateRuntime.checkForUpdates(app)
+        assertEquals(UpdateCheckState.Available(cachedUpdate), awaitState { it is UpdateCheckState.Available })
+        assertEquals(cachedUpdate, UpdateRuntime.availableBannerUpdate.value)
+        assertEquals(cachedUpdate, store.readCachedUpdate())
+
+        // 1) Erro de rede (passageiro) preserva banner e cache.
+        UpdateRuntime.manifestFetcher = { throw IOException("offline") }
+        UpdateRuntime.checkForUpdates(app)
+        assertEquals(UpdateCheckState.Failed(UpdateErrorKind.NETWORK), awaitState { it is UpdateCheckState.Failed })
+        assertEquals(cachedUpdate, UpdateRuntime.availableBannerUpdate.value)
+        assertEquals(cachedUpdate, store.readCachedUpdate())
+
+        // 2) SECURITY_REJECTED limpa banner e cache (não reaparece ao reabrir o app).
+        UpdateRuntime.manifestFetcher = { throw IllegalArgumentException("Update manifest rejected") }
+        UpdateRuntime.checkForUpdates(app)
+        assertEquals(
+            UpdateCheckState.Failed(UpdateErrorKind.SECURITY_REJECTED),
+            awaitState { it == UpdateCheckState.Failed(UpdateErrorKind.SECURITY_REJECTED) },
+        )
+        assertNull(UpdateRuntime.availableBannerUpdate.value)
+        assertNull(store.readCachedUpdate())
+
+        UpdateRuntime.resetForTest()
+        UpdateRuntime.configProvider = { testConfig }
+        UpdateRuntime.clockMillis = { nowMs }
+        UpdateRuntime.ensureStartupCleanup(app)
+        assertNull(UpdateRuntime.availableBannerUpdate.value)
+        assertFalse(UpdateRuntime.state.value is UpdateCheckState.Available)
+
+        // 3) OUT_OF_VALIDITY também limpa banner e cache (não reaparece ao reabrir o app).
+        UpdateRuntime.manifestFetcher = { cachedUpdate }
+        UpdateRuntime.checkForUpdates(app)
+        assertEquals(UpdateCheckState.Available(cachedUpdate), awaitState { it is UpdateCheckState.Available })
+        assertEquals(cachedUpdate, UpdateRuntime.availableBannerUpdate.value)
+        assertEquals(cachedUpdate, store.readCachedUpdate())
+
+        UpdateRuntime.manifestFetcher = { throw UpdateManifestValidityException() }
+        UpdateRuntime.checkForUpdates(app)
+        assertEquals(
+            UpdateCheckState.Failed(UpdateErrorKind.OUT_OF_VALIDITY),
+            awaitState { it == UpdateCheckState.Failed(UpdateErrorKind.OUT_OF_VALIDITY) },
+        )
+        assertNull(UpdateRuntime.availableBannerUpdate.value)
+        assertNull(store.readCachedUpdate())
+
+        UpdateRuntime.resetForTest()
+        UpdateRuntime.configProvider = { testConfig }
+        UpdateRuntime.clockMillis = { nowMs }
+        UpdateRuntime.ensureStartupCleanup(app)
+        assertNull(UpdateRuntime.availableBannerUpdate.value)
+        assertFalse(UpdateRuntime.state.value is UpdateCheckState.Available)
+    }
+
+    @Test(timeout = 30_000)
+    fun `U6 needs permission only marks still-denied after returning from openPermissionSettings, not on rotation resume`() {
+        val apkBytes = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 11, 22, 33)
+        val apkSha = MessageDigest.getInstance("SHA-256").digest(apkBytes).toLowerHex()
+        val update = sampleUpdate(versionCode = BuildConfig.VERSION_CODE + 1, versionName = "0.9.6", sha256 = apkSha)
+        var settingsOpened = 0
+
+        UpdateRuntime.canInstallChecker = { false }
+        UpdateRuntime.permissionSettingsOpener = {
+            settingsOpened++
+            true
+        }
+        UpdateRuntime.apkDownloader = { dir, target, _, _ ->
+            dir.mkdirs()
+            File(dir, "${target.versionCode}.apk").apply { writeBytes(apkBytes) }
+        }
+        UpdateRuntime.apkValidator = { _, _, _ -> ApkValidationResult.Valid }
+        UpdateRuntime.apkInstaller = { _, _, _, _, onCreated ->
+            onCreated(81)
+            81
+        }
+
+        UpdateRuntime.startUpdate(app, update)
+        assertEquals(
+            UpdateCheckState.NeedsPermission(update, permissionStillDenied = false),
+            UpdateRuntime.state.value,
+        )
+
+        // Simula rotação (ON_PAUSE -> ON_RESUME) sem abrir Ajustes: não pode dizer que a permissão "ainda não foi liberada".
+        UpdateRuntime.onPauseInUpdatePanel()
+        UpdateRuntime.onResumeInUpdatePanel(app)
+        UpdateRuntime.onPauseInUpdatePanel()
+        UpdateRuntime.onResumeInUpdatePanel(app)
+        assertEquals(0, settingsOpened)
+        assertEquals(
+            UpdateCheckState.NeedsPermission(update, permissionStillDenied = false),
+            UpdateRuntime.state.value,
+        )
+
+        // Se falhar ao abrir Ajustes, entra em InstallFailed e não deixa flag pendente para a próxima tentativa.
+        UpdateRuntime.permissionSettingsOpener = { false }
+        UpdateRuntime.openPermissionSettings(app)
+        assertEquals(
+            UpdateCheckState.InstallFailed(UpdateFailureReason.PERMISSION_SETTINGS_UNAVAILABLE, update),
+            UpdateRuntime.state.value,
+        )
+        UpdateRuntime.startUpdate(app, update)
+        UpdateRuntime.onResumeInUpdatePanel(app)
+        assertEquals(
+            UpdateCheckState.NeedsPermission(update, permissionStillDenied = false),
+            UpdateRuntime.state.value,
+        )
+
+        // Após ida real aos Ajustes e retorno ainda sem permissão -> marca permissionStillDenied = true.
+        UpdateRuntime.permissionSettingsOpener = {
+            settingsOpened++
+            true
+        }
+        UpdateRuntime.openPermissionSettings(app)
+        assertEquals(1, settingsOpened)
+        UpdateRuntime.onPauseInUpdatePanel()
+        UpdateRuntime.onResumeInUpdatePanel(app)
+        assertEquals(
+            UpdateCheckState.NeedsPermission(update, permissionStillDenied = true),
+            UpdateRuntime.state.value,
+        )
+
+        // Girar de novo depois da ida real preserva permissionStillDenied = true.
+        UpdateRuntime.onPauseInUpdatePanel()
+        UpdateRuntime.onResumeInUpdatePanel(app)
+        assertEquals(
+            UpdateCheckState.NeedsPermission(update, permissionStillDenied = true),
+            UpdateRuntime.state.value,
+        )
+
+        // Quando a permissão é finalmente liberada, ON_RESUME retoma a instalação normalmente.
+        UpdateRuntime.canInstallChecker = { true }
+        UpdateRuntime.onResumeInUpdatePanel(app)
+        assertEquals(
+            UpdateCheckState.AwaitingConfirmation(update),
+            awaitState { it is UpdateCheckState.AwaitingConfirmation },
+        )
+    }
+
+    @Test(timeout = 30_000)
+    fun `when SELF_UPDATE_ENABLED is false runtime acts as NotConfigured and never checks downloads installs or schedules alarm`() =
+        runBlocking {
+            val fetchCalls = AtomicInteger(0)
+            val downloadCalls = AtomicInteger(0)
+            val installCalls = AtomicInteger(0)
+            val canInstallCalls = AtomicInteger(0)
+            val settingsCalls = AtomicInteger(0)
+            val alarmManager = app.getSystemService(AlarmManager::class.java)
+            shadowOf(alarmManager).scheduledAlarms.clear()
+
+            // O APK de venda deixou o alarme de ~4 h armado e um aviso de versão nova na bandeja; a versão Play
+            // instalada por cima (mesma chave) precisa apagar os dois na abertura.
+            UpdateRuntime.selfUpdateEnabled = { true }
+            UpdateBackgroundCheck.armAlarm(app)
+            assertTrue("pré-condição: alarme herdado do APK", shadowOf(alarmManager).scheduledAlarms.isNotEmpty())
+            val notifications = app.getSystemService(NotificationManager::class.java)
+            notifications.notify(
+                UpdateNotification.NOTIFICATION_ID,
+                NotificationCompat.Builder(app, "x").setSmallIcon(android.R.drawable.stat_sys_download_done).build(),
+            )
+            assertEquals(1, shadowOf(notifications).allNotifications.size)
+
+            UpdateRuntime.selfUpdateEnabled = { false }
+            UpdateRuntime.manifestFetcher = {
+                fetchCalls.incrementAndGet()
+                sampleUpdate(versionCode = BuildConfig.VERSION_CODE + 1)
+            }
+            UpdateRuntime.apkDownloader = { _, _, _, _ ->
+                downloadCalls.incrementAndGet()
+                error("não deve baixar quando SELF_UPDATE_ENABLED é false")
+            }
+            UpdateRuntime.apkInstaller = { _, _, _, _, _ ->
+                installCalls.incrementAndGet()
+                error("não deve instalar quando SELF_UPDATE_ENABLED é false")
+            }
+            UpdateRuntime.canInstallChecker = {
+                canInstallCalls.incrementAndGet()
+                true
+            }
+            UpdateRuntime.permissionSettingsOpener = {
+                settingsCalls.incrementAndGet()
+                true
+            }
+            UpdateBackgroundCheck.alarmBackground = { it.run() }
+
+            assertNull(UpdateRuntime.configuredOrNull())
+            assertEquals(UpdateCheckState.NotConfigured, UpdateRuntime.initialStateFromBuildConfig())
+
+            val candidate = sampleUpdate(versionCode = BuildConfig.VERSION_CODE + 1)
+            // Quem instala a versão Play por cima do APK herda as preferências: uma atualização guardada pelo
+            // atualizador antigo não pode acender o aviso "versão nova" (ele levaria a uma tela sem botão).
+            SharedPrefsUpdateCheckStore(app).writeCachedUpdate(candidate)
+            UpdateRuntime.ensureStartupCleanup(app)
+            assertNull("cache herdado do APK não acende o aviso na versão Play", UpdateRuntime.availableBannerUpdate.value)
+            UpdateRuntime.runStartupTasks(app)
+            assertTrue("alarme herdado do APK cancelado na abertura", shadowOf(alarmManager).scheduledAlarms.isEmpty())
+            assertTrue("aviso herdado do APK sai da bandeja", shadowOf(notifications).allNotifications.isEmpty())
+            UpdateRuntime.checkForUpdates(app)
+            UpdateRuntime.startUpdate(app, candidate)
+            UpdateRuntime.openPermissionSettings(app)
+            UpdateRuntime.onResumeInUpdatePanel(app)
+            UpdateRuntime.onSecondaryAction(app)
+            UpdateRuntime.publishBackgroundUpdate(app, candidate)
+
+            UpdateBackgroundCheck.armAlarm(app)
+            UpdateBackgroundCheck.ensureAlarmArmed(app)
+            assertFalse(UpdateBackgroundCheck.runIfDue(app))
+            UpdateCheckReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+            UpdateCheckReceiver().onReceive(app, Intent(UpdateBackgroundCheck.ACTION_CHECK))
+            UpdateInstallReceiver().onReceive(
+                app,
+                Intent(UpdateInstaller.ACTION_INSTALL_RESULT).apply {
+                    putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
+                    putExtra(PackageInstaller.EXTRA_SESSION_ID, 99)
+                    putExtra(Intent.EXTRA_INTENT, Intent("android.content.pm.action.CONFIRM_INSTALL"))
+                },
+            )
+
+            assertNull(UpdateRuntime.availableBannerUpdate.value)
+            assertEquals(0, fetchCalls.get())
+            assertEquals(0, downloadCalls.get())
+            assertEquals(0, installCalls.get())
+            assertEquals(0, canInstallCalls.get())
+            assertEquals(0, settingsCalls.get())
+            assertTrue("não deve agendar alarme de atualização quando SELF_UPDATE_ENABLED é false", shadowOf(alarmManager).scheduledAlarms.isEmpty())
+            assertNull("UpdateInstallReceiver não deve abrir atividade quando SELF_UPDATE_ENABLED é false", shadowOf(app).nextStartedActivity)
+        }
+}

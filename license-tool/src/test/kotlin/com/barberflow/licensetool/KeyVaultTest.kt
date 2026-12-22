@@ -1,0 +1,403 @@
+package com.barberflow.licensetool
+
+import com.barberflow.licensing.DeviceCode
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.PrintStream
+import com.sun.nio.file.ExtendedOpenOption
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
+import java.security.KeyFactory
+import java.security.MessageDigest
+import java.security.Signature
+import java.security.interfaces.ECPublicKey
+import java.security.spec.X509EncodedKeySpec
+import java.time.Instant
+import java.util.Base64
+import java.util.UUID
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Assume
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class KeyVaultTest {
+    @Rule
+    @JvmField
+    val tempFolder = TemporaryFolder()
+
+    @Test
+    fun vault_createRefusesOverwrite() {
+        val dir = File(tempFolder.root, "cofre-overwrite")
+        val vault = KeyVault(dir)
+
+        val publicBase64 = vault.create("bf-venda-test")
+        assertTrue(publicBase64.isNotBlank())
+
+        val publicKey = KeyFactory.getInstance("EC").generatePublic(
+            X509EncodedKeySpec(Base64.getDecoder().decode(publicBase64)),
+        ) as ECPublicKey
+        requireP256(publicKey.params)
+
+        val pkFile = File(dir, KeyVault.PRIVATE_KEY_FILE)
+        val kidFile = File(dir, KeyVault.KID_FILE)
+        val originalHash = sha256(pkFile.readBytes())
+        assertEquals("bf-venda-test", Files.readString(kidFile.toPath(), Charsets.UTF_8))
+
+        assertThrows(IllegalStateException::class.java) {
+            vault.create("bf-venda-outro")
+        }
+
+        assertArrayEquals(originalHash, sha256(pkFile.readBytes()))
+        assertEquals("bf-venda-test", Files.readString(kidFile.toPath(), Charsets.UTF_8))
+    }
+
+    @Test
+    fun vault_createNeverPrintsPrivate() {
+        val dir = File(tempFolder.root, "cofre-sigilo")
+        val vault = KeyVault(dir)
+
+        val originalOut = System.out
+        val originalErr = System.err
+        val capturedOut = ByteArrayOutputStream()
+        val capturedErr = ByteArrayOutputStream()
+        val publicBase64: String
+        try {
+            System.setOut(PrintStream(capturedOut, true, Charsets.UTF_8))
+            System.setErr(PrintStream(capturedErr, true, Charsets.UTF_8))
+            publicBase64 = vault.create("bf-venda-sigilo")
+        } finally {
+            System.setOut(originalOut)
+            System.setErr(originalErr)
+        }
+
+        assertTrue(publicBase64.isNotBlank())
+        val pkBytes = File(dir, KeyVault.PRIVATE_KEY_FILE).readBytes()
+        val (_, loadedPrivateKey) = vault.load()
+
+        val combinedOutput = capturedOut.toString(Charsets.UTF_8) + "\n" + capturedErr.toString(Charsets.UTF_8)
+        assertPrivateMaterialAbsent(combinedOutput, pkBytes, loadedPrivateKey.s.toString(16))
+
+        // Também valida a saída do comando CLI `nova-chave`.
+        val cliDir = File(tempFolder.root, "cofre-cli-sigilo")
+        val cliOut = ByteArrayOutputStream()
+        val cliErr = ByteArrayOutputStream()
+        val exitCode = runCli(
+            args = arrayOf("nova-chave", "bf-cli-sigilo", "--pasta", cliDir.absolutePath),
+            out = PrintStream(cliOut, true, Charsets.UTF_8),
+            err = PrintStream(cliErr, true, Charsets.UTF_8),
+        )
+        assertEquals(0, exitCode)
+        val cliPkBytes = File(cliDir, KeyVault.PRIVATE_KEY_FILE).readBytes()
+        val (_, cliLoadedKey) = KeyVault(cliDir).load()
+        val cliCombined = cliOut.toString(Charsets.UTF_8) + "\n" + cliErr.toString(Charsets.UTF_8)
+        assertPrivateMaterialAbsent(cliCombined, cliPkBytes, cliLoadedKey.s.toString(16))
+        assertTrue(cliOut.toString(Charsets.UTF_8).contains("pen drive", ignoreCase = true))
+    }
+
+    @Test
+    fun vault_recordAppends() {
+        val dir = File(tempFolder.root, "cofre-registro")
+        val vault = KeyVault(dir)
+
+        val id1 = UUID.fromString("10000000-0000-4000-8000-000000000001")
+        val id2 = UUID.fromString("20000000-0000-4000-8000-000000000002")
+        val code1 = DeviceCode.format(id1)
+        val code2 = DeviceCode.format(id2)
+        val lic1 = "30000000-0000-4000-8000-000000000001"
+        val lic2 = "40000000-0000-4000-8000-000000000002"
+
+        vault.record(code1, lic1, "tok.um.sig")
+        vault.record(code2, lic2, "tok.dois.sig", cliente = "Barbearia do João")
+
+        val rows = readCsv(File(dir, KeyVault.REGISTER_FILE))
+        assertEquals(3, rows.size)
+        assertEquals(
+            listOf("data", "cliente", "codigo_aparelho", "license_id", "codigo_ativacao", "tipo", "vence"),
+            rows[0],
+        )
+        assertEquals("data,cliente,codigo_aparelho,license_id,codigo_ativacao,tipo,vence", KeyVault.CSV_HEADER)
+
+        assertEquals(7, rows[1].size)
+        Instant.parse(rows[1][0])
+        assertEquals(listOf("", code1, lic1, "tok.um.sig", "permanente", ""), rows[1].drop(1))
+
+        assertEquals(7, rows[2].size)
+        Instant.parse(rows[2][0])
+        assertEquals(listOf("Barbearia do João", code2, lic2, "tok.dois.sig", "permanente", ""), rows[2].drop(1))
+    }
+
+    @Test
+    fun vault_recordWritesBomOnlyOnceSoExcelReadsAccents() {
+        val dir = File(tempFolder.root, "cofre-bom")
+        val vault = KeyVault(dir)
+        repeat(3) { vault.record("CODIGO", "lic-$it", "tok.$it.sig", cliente = "José") }
+
+        val bytes = File(dir, KeyVault.REGISTER_FILE).readBytes()
+        assertArrayEquals(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()), bytes.copyOfRange(0, 3))
+        val text = String(bytes, Charsets.UTF_8)
+        assertEquals("BOM só no começo do arquivo", 1, text.count { it == '\uFEFF' })
+        assertEquals(4, readCsv(File(dir, KeyVault.REGISTER_FILE)).size)
+    }
+
+    @Test
+    fun vault_recordEscapesCsvCorrectly() {
+        val dir = File(tempFolder.root, "cofre-csv")
+        val vault = KeyVault(dir)
+        vault.record("CODIGO-1", "lic-1", "tok.1.sig", cliente = "Silva, Barbearia Centro")
+        vault.record("CODIGO-2", "lic-2", "tok.2.sig", cliente = "Zé \"Tesoura\" & Cia")
+        vault.record("CODIGO-3", "lic-3", "tok.3.sig", cliente = "linha um\nlinha dois\r\nlinha tres")
+        vault.record("CODIGO-4", "lic-4", "tok.4.sig", cliente = "  ")
+
+        val raw = File(dir, KeyVault.REGISTER_FILE).readText(Charsets.UTF_8)
+        assertTrue(raw.contains(",\"Silva, Barbearia Centro\","))
+        assertTrue(raw.contains(",\"Zé \"\"Tesoura\"\" & Cia\","))
+
+        val rows = readCsv(File(dir, KeyVault.REGISTER_FILE))
+        assertEquals("cabeçalho + 4 registros, uma linha cada", 5, rows.size)
+        for (row in rows) assertEquals(7, row.size)
+        assertEquals("Silva, Barbearia Centro", rows[1][1])
+        assertEquals("Zé \"Tesoura\" & Cia", rows[2][1])
+        assertEquals("linha um linha dois linha tres", rows[3][1])
+        assertEquals("", rows[4][1])
+        assertEquals("tok.4.sig", rows[4][4])
+    }
+
+    @Test
+    fun vault_loadWithoutKeyExplainsInPlainPortuguese() {
+        val dir = File(tempFolder.root, "cofre-vazio")
+        val error = assertThrows(IllegalStateException::class.java) { KeyVault(dir).load() }
+        assertTrue(error.message!!.contains("chave de venda", ignoreCase = true))
+        assertTrue(error.message!!.contains("pen drive", ignoreCase = true))
+        assertFalse("load não pode criar a pasta nem arquivos", dir.exists())
+    }
+
+    @Test
+    fun cli_gerar_acceptsLenientCodeAndRejectsInvalidCode() {
+        val dir = File(tempFolder.root, "cofre-cli")
+        val vault = KeyVault(dir)
+        val publicBase64 = vault.create("bf-venda-cli")
+        val publicKey = KeyFactory.getInstance("EC").generatePublic(
+            X509EncodedKeySpec(Base64.getDecoder().decode(publicBase64)),
+        ) as ECPublicKey
+
+        val deviceId = UUID(0x0040_0000_0000_0000L, 1L)
+        val formatted = DeviceCode.format(deviceId)
+        val lenientCode = formatted.lowercase().replace("-", " ").replace('0', 'O').replace('1', 'I')
+
+        val outOk = ByteArrayOutputStream()
+        val errOk = ByteArrayOutputStream()
+        val codeOk = runCli(
+            args = arrayOf("gerar", lenientCode, "--cliente", "Barbearia Teste, Centro", "--pasta", dir.absolutePath),
+            out = PrintStream(outOk, true, Charsets.UTF_8),
+            err = PrintStream(errOk, true, Charsets.UTF_8),
+        )
+        assertEquals(0, codeOk)
+        assertEquals("", errOk.toString(Charsets.UTF_8))
+
+        val outLines = outOk.toString(Charsets.UTF_8).trim().lines()
+        assertEquals("`gerar` deve imprimir apenas o código de ativação", 1, outLines.size)
+        val token = outLines[0]
+        val parts = token.split('.')
+        assertEquals(3, parts.size)
+
+        val sig = Base64.getUrlDecoder().decode(parts[2])
+        assertEquals(64, sig.size)
+        val valid = Signature.getInstance("SHA256withECDSAinP1363Format").run {
+            initVerify(publicKey)
+            update("${parts[0]}.${parts[1]}".toByteArray(Charsets.US_ASCII))
+            verify(sig)
+        }
+        assertTrue(valid)
+        val claims = String(Base64.getUrlDecoder().decode(parts[1]), Charsets.UTF_8)
+        assertTrue("o token fica preso ao aparelho do código digitado", claims.contains("\"deviceId\":\"$deviceId\""))
+        assertFalse("a chave privada nunca aparece na saída", outOk.toString(Charsets.UTF_8).contains(
+            Base64.getEncoder().encodeToString(File(dir, KeyVault.PRIVATE_KEY_FILE).readBytes()),
+        ))
+
+        // Código com erro de digitação deve retornar exit 2 e a mensagem esperada em português.
+        val raw = formatted.replace("-", "")
+        val replacement = if (raw[0] == '0') '2' else '0'
+        val typoCode = "$replacement${raw.substring(1)}"
+
+        val outBad = ByteArrayOutputStream()
+        val errBad = ByteArrayOutputStream()
+        val codeBad = runCli(
+            args = arrayOf("gerar", typoCode, "--pasta", dir.absolutePath),
+            out = PrintStream(outBad, true, Charsets.UTF_8),
+            err = PrintStream(errBad, true, Charsets.UTF_8),
+        )
+        assertEquals(2, codeBad)
+        assertEquals("", outBad.toString(Charsets.UTF_8))
+        assertEquals(
+            "Código do aparelho inválido. Peça para o cliente copiar de novo em Instalação > Ativação.",
+            errBad.toString(Charsets.UTF_8).trim(),
+        )
+
+        // O registro deve conter somente o código válido emitido (cabeçalho + 1 linha), com cliente.
+        val rows = readCsv(File(dir, KeyVault.REGISTER_FILE))
+        assertEquals(2, rows.size)
+        assertEquals(listOf("Barbearia Teste, Centro", formatted), rows[1].subList(1, 3))
+        assertEquals(token, rows[1][4])
+        assertEquals(UUID.fromString(rows[1][3]).toString(), rows[1][3])
+    }
+
+    @Test
+    fun cli_gerar_acceptsCodeSplitIntoSeveralArguments() {
+        // O .bat pode entregar o código entre aspas; digitado à mão no terminal ele vira vários argumentos.
+        val dir = File(tempFolder.root, "cofre-cli-varios")
+        KeyVault(dir).create("bf-venda-cli")
+        val formatted = DeviceCode.format(DeviceCode.deviceIdFor("0123456789abcdef", "com.barberflow.app"))
+
+        val out = ByteArrayOutputStream()
+        val code = runCli(
+            args = arrayOf("gerar", *formatted.split('-').toTypedArray(), "--pasta", dir.absolutePath),
+            out = PrintStream(out, true, Charsets.UTF_8),
+            err = PrintStream(ByteArrayOutputStream(), true, Charsets.UTF_8),
+        )
+        assertEquals(0, code)
+        assertEquals(3, out.toString(Charsets.UTF_8).trim().split('.').size)
+    }
+
+    @Test
+    fun cli_gerar_withoutKeyFailsClearlyAndWritesNothing() {
+        val dir = File(tempFolder.root, "cofre-cli-sem-chave")
+        val formatted = DeviceCode.format(UUID(1L, 2L))
+        val out = ByteArrayOutputStream()
+        val err = ByteArrayOutputStream()
+        val code = runCli(
+            args = arrayOf("gerar", formatted, "--pasta", dir.absolutePath),
+            out = PrintStream(out, true, Charsets.UTF_8),
+            err = PrintStream(err, true, Charsets.UTF_8),
+        )
+        assertEquals(1, code)
+        assertEquals("", out.toString(Charsets.UTF_8))
+        assertTrue(err.toString(Charsets.UTF_8).contains("chave de venda", ignoreCase = true))
+        assertFalse("sem chave nada é criado", dir.exists())
+    }
+
+    @Test
+    fun cli_gerar_clienteWithoutValueIsRejected() {
+        val dir = File(tempFolder.root, "cofre-cli-cliente")
+        KeyVault(dir).create("bf-venda-cli")
+        val formatted = DeviceCode.format(UUID(1L, 2L))
+        val err = ByteArrayOutputStream()
+        val code = runCli(
+            args = arrayOf("gerar", formatted, "--cliente", "--pasta", dir.absolutePath),
+            out = PrintStream(ByteArrayOutputStream(), true, Charsets.UTF_8),
+            err = PrintStream(err, true, Charsets.UTF_8),
+        )
+        assertEquals(1, code)
+        assertFalse("nenhum registro gravado", File(dir, KeyVault.REGISTER_FILE).exists())
+    }
+
+    private val registerLockedMessage =
+        "O arquivo registro.csv está aberto em outro programa (ex.: Excel). Feche-o e tente de novo."
+
+    @Test
+    fun cli_gerar_registerLockedByExcelEmitsNoCode() {
+        // Excel abre o .csv sem permitir outra gravação (NOSHARE_WRITE). Só dá para reproduzir no Windows.
+        Assume.assumeTrue(System.getProperty("os.name").startsWith("Windows"))
+        val dir = File(tempFolder.root, "cofre-cli-excel")
+        KeyVault(dir).create("bf-venda-cli")
+        val formatted = DeviceCode.format(UUID(1L, 2L))
+        val register = File(dir, KeyVault.REGISTER_FILE)
+        Files.writeString(register.toPath(), "\uFEFF${KeyVault.CSV_HEADER}\n", Charsets.UTF_8)
+        val before = register.readBytes()
+
+        val out = ByteArrayOutputStream()
+        val err = ByteArrayOutputStream()
+        val code = Files.newByteChannel(
+            register.toPath(),
+            StandardOpenOption.READ,
+            ExtendedOpenOption.NOSHARE_WRITE,
+        ).use {
+            runCli(
+                args = arrayOf("gerar", formatted, "--pasta", dir.absolutePath),
+                out = PrintStream(out, true, Charsets.UTF_8),
+                err = PrintStream(err, true, Charsets.UTF_8),
+            )
+        }
+
+        assertEquals(1, code)
+        assertEquals("nenhum código pode sair se o registro não foi gravado", "", out.toString(Charsets.UTF_8))
+        assertEquals(registerLockedMessage, err.toString(Charsets.UTF_8).trim())
+        assertArrayEquals("o registro existente não muda", before, register.readBytes())
+
+        // Fechado o Excel, a mesma chamada funciona e registra.
+        val outAgain = ByteArrayOutputStream()
+        val codeAgain = runCli(
+            args = arrayOf("gerar", formatted, "--pasta", dir.absolutePath),
+            out = PrintStream(outAgain, true, Charsets.UTF_8),
+            err = PrintStream(ByteArrayOutputStream(), true, Charsets.UTF_8),
+        )
+        assertEquals(0, codeAgain)
+        assertEquals(2, readCsv(register).size)
+    }
+
+    @Test
+    fun cli_gerar_registerNotWritableEmitsNoCode() {
+        // Qualquer plataforma: registro.csv que não dá para abrir para gravação (aqui, uma pasta no lugar do arquivo).
+        val dir = File(tempFolder.root, "cofre-cli-registro-pasta")
+        KeyVault(dir).create("bf-venda-cli")
+        File(dir, KeyVault.REGISTER_FILE).mkdirs()
+        val formatted = DeviceCode.format(UUID(1L, 2L))
+
+        val out = ByteArrayOutputStream()
+        val err = ByteArrayOutputStream()
+        val code = runCli(
+            args = arrayOf("gerar", formatted, "--pasta", dir.absolutePath),
+            out = PrintStream(out, true, Charsets.UTF_8),
+            err = PrintStream(err, true, Charsets.UTF_8),
+        )
+
+        assertEquals(1, code)
+        assertEquals("", out.toString(Charsets.UTF_8))
+        assertEquals(registerLockedMessage, err.toString(Charsets.UTF_8).trim())
+    }
+
+    @Test
+    fun defaultVaultDir_pointsToAdegaFlowLicencasInsideDocuments() {
+        val dir = defaultVaultDir()
+        assertEquals("AdegaFlow-Licencas", dir.name)
+        assertEquals("Documents", dir.parentFile?.name)
+    }
+
+    /** Lê o CSV como o Excel lê: aspas duplas protegem vírgulas e quebras; "" é uma aspa; BOM é ignorado. */
+    private fun readCsv(file: File): List<List<String>> {
+        val text = file.readText(Charsets.UTF_8).removePrefix("\uFEFF")
+        val rows = mutableListOf<List<String>>()
+        var row = mutableListOf<String>()
+        val cell = StringBuilder()
+        var quoted = false
+        var i = 0
+        while (i < text.length) {
+            val ch = text[i]
+            when {
+                quoted && ch == '"' && i + 1 < text.length && text[i + 1] == '"' -> { cell.append('"'); i++ }
+                ch == '"' -> quoted = !quoted
+                !quoted && ch == ',' -> { row.add(cell.toString()); cell.clear() }
+                !quoted && ch == '\n' -> { row.add(cell.toString()); cell.clear(); rows.add(row); row = mutableListOf() }
+                else -> cell.append(ch)
+            }
+            i++
+        }
+        if (cell.isNotEmpty() || row.isNotEmpty()) { row.add(cell.toString()); rows.add(row) }
+        return rows
+    }
+
+    private fun assertPrivateMaterialAbsent(output: String, pkBytes: ByteArray, scalarHex: String) {
+        assertFalse(output.contains(Base64.getEncoder().encodeToString(pkBytes)))
+        assertFalse(output.contains(Base64.getUrlEncoder().withoutPadding().encodeToString(pkBytes)))
+        assertFalse(output.contains(pkBytes.joinToString("") { "%02x".format(it) }, ignoreCase = true))
+        assertFalse(output.contains(scalarHex, ignoreCase = true))
+        assertFalse(output.contains(String(pkBytes, Charsets.ISO_8859_1)))
+    }
+
+    private fun sha256(bytes: ByteArray): ByteArray =
+        MessageDigest.getInstance("SHA-256").digest(bytes)
+}
