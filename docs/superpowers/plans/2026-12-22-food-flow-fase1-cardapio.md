@@ -24,11 +24,13 @@
 
 ## Review Focus
 
-1. Cliente responde com os números em desenho do teclado, "1️⃣ 3️⃣" ou "1️⃣3️⃣": vale 1 e 3 (Task 5).
+1. Cliente responde com os números em desenho do teclado: "1️⃣ 3️⃣" vale 1 e 3; "1️⃣2️⃣" colado é 12, nunca 1 e 2 (Task 5).
 2. Acabou o tamanho G, mas o preço do G estava vazio: o item continua à venda nos outros tamanhos (Task 3).
 3. A casa abre só Bebidas, sem nenhum cardápio principal: Bebidas vira principal, e o robô não fica mudo (Task 7).
 4. Pedido montado às 5h55 num turno que termina às 6h: os 15 minutos de tolerância atravessam a virada do dia (Task 6).
 5. Todos os sabores que sobraram "não misturam", e a pizza exige 2: o item some com motivo, em vez de prender o cliente numa pergunta sem resposta (Task 3).
+
+**Ficam para a fase 2** (regras de §4 que são da conversa, não do cardápio): espera de 5 a 6 segundos nos balões separados, balão atrasado de 2 segundos, páginas de 10 na escolha única, lista inteira na escolha múltipla e o teto de 30 linhas por pedido.
 
 ## Estrutura
 
@@ -98,18 +100,17 @@ enum class OndeFicaOPreco { ITEM, TAMANHO, SABORES }
 enum class Contem { GLUTEN, LEITE, OVO, AMENDOIM, CASTANHAS, SOJA, PEIXE, CRUSTACEOS }
 data class Item(val id: String, val categoriaId: String, val nome: String, val descricao: String = "", val ondeFicaOPreco: OndeFicaOPreco = OndeFicaOPreco.ITEM, val precoCents: Long? = null, val contem: Set<Contem> = emptySet(), val dias: Dias = Dias.TODOS, val acabou: Acabou? = null, val alcool: Boolean = false, val retiraveis: List<Ingrediente> = emptyList(), val ordem: Int = 0, val ativo: Boolean = true)
 enum class TipoEtapa { TAMANHO, SABORES, ESCOLHA }
-data class Limite(val min: Int, val max: Int)
 data class Etapa(val id: String, val itemId: String, val tipo: TipoEtapa, val nome: String, val limite: Limite, val limitePorTamanho: Map<String, Limite> = emptyMap(), val ordem: Int = 0, val ativa: Boolean = true)
 /** precoPorTamanho usa o id da OpcaoDaEtapa de TAMANHO. Preço null = ainda não preenchido. */
 data class OpcaoDaEtapa(val id: String, val etapaId: String, val opcaoDaCasaId: String, val precoCents: Long? = null, val precoPorTamanho: Map<String, Long> = emptyMap(), val naoMistura: Boolean = false, val grupo: String? = null, val ordem: Int = 0, val ativa: Boolean = true)
 data class CardapioDaCasa(val cardapios: List<Cardapio>, val categorias: List<Categoria>, val itens: List<Item>, val etapas: List<Etapa>, val opcoes: List<OpcaoDaEtapa>, val lista: List<OpcaoDaCasa>)
-enum class Defeito { SEM_PRINCIPAL, REFERENCIA_QUEBRADA, NOME_INVALIDO, PRECO_INVALIDO, PRECO_EM_DOIS_LUGARES, SEM_ETAPA_DO_PRECO, DOIS_TAMANHOS, TAMANHO_NAO_E_O_PRIMEIRO, DUAS_ETAPAS_DE_SABORES, LIMITE_INVALIDO, ETAPAS_DEMAIS, OPCOES_DEMAIS, VARIOS_COM_ETAPAS }
+enum class Defeito { SEM_PRINCIPAL, REFERENCIA_QUEBRADA, NOME_INVALIDO, PRECO_INVALIDO, PRECO_EM_DOIS_LUGARES, SEM_ETAPA_DO_PRECO, DOIS_TAMANHOS, DUAS_ETAPAS_DE_SABORES, LIMITE_INVALIDO, ETAPAS_DEMAIS, OPCOES_DEMAIS, VARIOS_COM_ETAPAS }
 data class Problema(val defeito: Defeito, val onde: String)
 fun conferir(c: CardapioDaCasa): List<Problema>
 ```
 
 Regras de `conferir`, só sobre o que está ativo, exceto referência quebrada, que vale para tudo:
-- **Preço principal num lugar só.** `ITEM`: o preço mora em `Item.precoCents`, e opção de Tamanho ou de Sabores não pode ter preço. `TAMANHO`: nas opções do Tamanho; `Item.precoCents` e Sabores vazios. `SABORES`: nas opções de Sabores (por tamanho, se houver Tamanho); item e Tamanho vazios. Violação: `PRECO_EM_DOIS_LUGARES`. Só a etapa `ESCOLHA` tem acréscimo; preço `null` nela é zero.
+- **Preço principal num lugar só.** `ITEM`: o preço mora em `Item.precoCents`, e opção de Tamanho ou de Sabores não pode ter preço. `TAMANHO`: nas opções do Tamanho; `Item.precoCents` e Sabores vazios. `SABORES`: nas opções de Sabores (por tamanho, se houver Tamanho); item e Tamanho vazios. Violação: `PRECO_EM_DOIS_LUGARES`. Só a etapa `ESCOLHA` tem acréscimo; sem custo é `0` escrito, e `null` esconde a opção naquele tamanho: nada sai de graça por esquecimento. Com Tamanho, o preço do sabor é sempre por tamanho, sem valor geral de reserva.
 - Preço ainda vazio **não** é defeito: o item só não aparece (Task 3).
 - `TAMANHO` tem limite `1..1`. Em toda etapa `0 <= min <= max` e `max >= 1`; o mesmo em `limitePorTamanho`. `SABORES` tem `min >= 1`.
 - Nome: 1 a 60 letras (item 80), sem quebra de linha. Descrição até 240.
@@ -176,7 +177,8 @@ data class PrecoDoItem(val principalCents: Long, val acrescimosCents: Long) { va
 enum class ErroDeEscolha { ETAPA_DESCONHECIDA, OPCAO_FORA, REPETIDA, FALTOU, PASSOU, NAO_MISTURA, INGREDIENTE_FORA, VALOR_ALTO }
 sealed interface ResultadoDaConta { data class Ok(val preco: PrecoDoItem) : ResultadoDaConta; data class Erro(val erro: ErroDeEscolha, val etapaId: String?) : ResultadoDaConta }
 fun calcular(item: ItemAVenda, escolhas: Escolhas): ResultadoDaConta
-fun retiraveis(item: ItemAVenda, escolhas: Escolhas): List<Pair<Ingrediente, String?>>  // ingrediente e a opção de onde vem ("Cebola", "Calabresa"); null = do próprio item
+data class Retiravel(val chave: String, val nome: String, val de: String?)  // de = "Calabresa"; null = do próprio item
+fun retiraveis(item: ItemAVenda, escolhas: Escolhas): List<Retiravel>
 fun temAlcool(item: ItemAVenda, escolhas: Escolhas): Boolean
 fun linha(preco: PrecoDoItem, quantidade: Int): Long?   // null fora de 1..99 ou acima do teto
 ```
@@ -201,10 +203,10 @@ fun linha(preco: PrecoDoItem, quantidade: Int): Long?   // null fora de 1..99 ou
 ```
 Mais um teste de propriedade com semente fixa (2.000 pedidos sorteados sobre as quatro fixtures): a ordem das escolhas não muda o preço; `unidadeCents == principal + acréscimos`; o principal de Sabores fica entre o menor e o maior preço escolhido.
 - [ ] **Step 2:** FAIL. **Step 3:** Implementar. **Step 4:** PASS.
-- [ ] **Step 5: Prova de que os testes pegam erro de dinheiro:** trocar, um de cada vez, a média por maior valor, o arredondamento para cima e ignorar `precoPorTamanho`. Cada troca derruba ao menos um teste. Desfazer com `git checkout HEAD -- <arquivo>` depois de já ter commitado o verde.
-- [ ] **Step 6: Commit** `Cardapio: uma unica conta de preco`
+- [ ] **Step 5: Commit** `Cardapio: uma unica conta de preco`
+- [ ] **Step 6: Prova de que os testes pegam erro de dinheiro:** trocar, um de cada vez, a média por maior valor, o arredondamento para cima e ignorar `precoPorTamanho`. Cada troca derruba ao menos um teste. Desfazer com `git checkout HEAD -- <arquivo>`.
 
-### Task 5: Ler vários números (independe das tasks 2 a 4)
+### Task 5: Ler vários números (define `Limite`, que a Task 2 usa; vem logo depois da Task 1)
 
 **Files:** Create `Resposta.kt`; Test `RespostaTest.kt`
 
@@ -216,13 +218,14 @@ sealed interface Resposta { data class Numeros(val valores: List<Int>) : Respost
 fun lerEscolhas(baloes: List<String>, opcoes: Int, limite: Limite): Resposta
 fun lerQuantidades(baloes: List<String>, esperadas: Int): Resposta   // ordem conta, repetido vale, 1..99
 ```
-Separadores: espaço, vírgula, a palavra "e" e quebra de linha. Ponto ou exclamação só no fim. Número-emoji (`1️⃣`) vira o dígito e separa do seguinte. Qualquer outro caractere, como `1-3`, `1/2`, `1.3` e `2x`, é `NAO_ENTENDI`: pode querer dizer duas coisas. "nenhum" e "nenhuma" escritos valem como a opção Nenhum. Repetido conta uma vez, na ordem em que apareceu. Se o último balão for só `0`, é `Menu`, sem olhar os outros.
+Separadores: espaço, vírgula, a palavra "e" e quebra de linha. Ponto ou exclamação só no fim. Número-emoji (`1️⃣`) vira só o dígito, sem separar do seguinte; `🔟` é 10. Qualquer outro caractere, como `1-3`, `1/2`, `1.3` e `2x`, é `NAO_ENTENDI`: pode querer dizer duas coisas. "nenhum" e "nenhuma" escritos valem como a opção Nenhum. Repetido conta uma vez, na ordem em que apareceu. Se o último balão for só `0`, é `Menu`, sem olhar os outros.
 
 - [ ] **Step 1: Testes** (tabela entrada → resultado, lista de 9, limite 0..3, salvo indicação)
 
 | Balões | Resultado |
 |---|---|
-| `1 3 5` · `1,3,5` · `1, 3 e 5` · `1`+`3`+`5` · `1 3 5.` · `1️⃣3️⃣5️⃣` | `[1,3,5]` |
+| `1 3 5` · `1,3,5` · `1, 3 e 5` · `1`+`3`+`5` · `1 3 5.` · `1️⃣ 3️⃣ 5️⃣` | `[1,3,5]` |
+| `1️⃣2️⃣` com 20 opções | `[12]` |
 | `3 1 3` | `[3,1]` |
 | `135` | `FORA_DA_LISTA` |
 | `1 3 5 7` | `PASSOU` |
@@ -249,11 +252,11 @@ sealed interface Pausa { data class Ate(val quando: Instant) : Pausa; data objec
 data class CasaAgora(val fechada: Acabou? = null, val pausa: Pausa? = null)
 data class Janela(val cardapioId: String, val aceitaDe: Instant, val entregaDe: Instant, val aceitaAte: Instant)
 enum class EstadoDaCasa { ABERTA, PAUSADA, FECHADA_PELA_CASA, FORA_DO_HORARIO }
-data class Momento(val dia: LocalDate, val estado: EstadoDaCasa, val valendo: List<Janela>, val acompanhantes: List<String>, val aindaHoje: List<Janela>, val proxima: Janela?, val voltaAs: Instant?)
+data class Momento(val dia: LocalDate, val estado: EstadoDaCasa, val valendo: List<Janela>, val acompanhantes: List<String>, val emTolerancia: List<Janela>, val aindaHoje: List<Janela>, val proxima: Janela?, val voltaAs: Instant?)
 fun momento(cardapios: List<Cardapio>, turnos: List<Turno>, casa: CasaAgora, agora: Instant, fuso: ZoneId): Momento
 enum class Confirmacao { PODE, SO_O_QUE_JA_ESTA, NAO }
 fun podeConfirmar(cardapioId: String, cardapios: List<Cardapio>, turnos: List<Turno>, casa: CasaAgora, agora: Instant, fuso: ZoneId): Confirmacao
-fun previsao(cardapiosDoPedido: Set<String>, janelas: List<Janela>, prazoMin: Int, agora: Instant): Instant
+fun previsao(cardapiosDoPedido: Set<String>, momento: Momento, prazoMin: Int, agora: Instant): Instant
 ```
 
 Regras:
@@ -263,7 +266,7 @@ Regras:
 - `proxima`: a primeira abertura nos próximos 8 dias, respeitando "fechado só hoje" por dia; `null` com fechamento "até eu abrir" ou sem turno.
 - `voltaAs`: na pausa com hora, essa hora se cair dentro de um turno; senão a próxima abertura depois dela. `AteEuVoltar` → `null`.
 - `podeConfirmar`: dentro do turno `PODE`; até 15 minutos depois do fim `SO_O_QUE_JA_ESTA`; acompanhante segue o principal que ainda estiver valendo ou na tolerância. Casa ou cardápio fechado à mão, ou pausa: `NAO`, sem tolerância.
-- `previsao`: o maior entre `agora + prazoMin` e o `entregaDe` mais tarde dos cardápios do pedido.
+- `previsao`: o maior entre `agora + prazoMin` e o `entregaDe` mais tarde dos cardápios do pedido, contando turno na tolerância. Pedido só de acompanhante usa o primeiro `entregaDe`.
 
 - [ ] **Step 1: Testes** (fuso de São Paulo, marmita 9h–14h com entrega às 11h, pizza 18h–0h30)
 
@@ -291,7 +294,7 @@ data class Modelo(val id: String, val nome: String, val grupo: GrupoModelo)
 val MODELOS: List<Modelo>                                    // 15, na ordem da tabela de §4.4
 fun montar(ids: Set<String>, novoId: () -> String): CardapioDaCasa
 ```
-O conteúdo é a tabela de §4.4, com 3 a 6 nomes de exemplo por lista e **todo preço principal e acréscimo vazio**. Acréscimo de adicional também nasce vazio, e adicional sem preço conta como R$ 0,00 só depois de a casa confirmar: por isso cada opção paga nasce com `ativa = false` até ganhar preço, e a tela da fase 3 mostra "falta preço". Acompanhamento sem custo nasce ativo com `precoCents = 0`. Nenhum exemplo usa marca. "Cerveja" nasce com álcool ligado. "Feijão", se dois modelos usarem, é uma opção só na lista da casa. Marcado só acompanhante, o primeiro vira `PRINCIPAL`. "Outro" cria um cardápio "Meu cardápio" com uma categoria "Itens" vazia.
+O conteúdo é a tabela de §4.4, com 3 a 6 nomes de exemplo por lista e **todo preço principal e acréscimo vazio**. Adicional pago nasce com preço vazio, e por isso escondido; a tela da fase 3 mostra "falta preço". Acompanhamento sem custo nasce com `precoCents = 0`. Nenhum exemplo usa marca. "Cerveja" nasce com álcool ligado. Ingrediente e adicional são compartilhados na lista da casa (acabou o bacon, acabou em todos os lanches); tamanho e sabor são só daquele item (acabar o "G" da marmita não mexe no açaí). Marcado só acompanhante, o primeiro vira `PRINCIPAL`. "Outro" cria um cardápio "Meu cardápio" com uma categoria "Itens" vazia.
 
 - [ ] **Step 1: Testes**
 
@@ -303,7 +306,7 @@ O conteúdo é a tabela de §4.4, com 3 a 6 nomes de exemplo por lista e **todo 
 @Test fun comPrecoTudoAparece()                          // preenchendo 1000 onde o preço mora, todo item fica AVenda e calcular() dá Ok na escolha mínima
 @Test fun soBebidasViraPrincipal()
 @Test fun variosDeUmaVezSoOndeADescricaoDiz()            // espetinhos, peças avulsas, esfirras, salgado unidade, doces, bebidas
-@Test fun nenhumAdicionalPagoNasceLigado()
+@Test fun acabarUmTamanhoNaoMexeEmOutroItem()
 ```
 - [ ] **Step 2:** FAIL. **Step 3:** Implementar. **Step 4:** PASS. **Step 5: Commit** `Modelos: os 15 cardapios prontos`
 

@@ -19,7 +19,7 @@
 - Cor `#445C2B` (texto escuro `#34481F`, claro `#E9EFDF`).
 - Banco `food-flow.db`. Variáveis de ambiente com prefixo `FOOD_FLOW_`. Pasta de chaves, só como nome: `Documents\FoodFlow-Licencas`.
 - **Nenhuma chave é criada, lida ou copiada.** `android-app/licensing-keys.json` fica `{}`. A chave da Adega (`af-venda-2026-12`) não pode sobrar. Nunca abrir `*.pk8`, `keystore.properties`, `.env*`, `BarberFlow-Licencas`, `SalaoEmDia-Licencas`, `AdegaFlow-Licencas`.
-- **Sem canal de atualização:** nenhum endereço de repositório no código. Criar repositório, chave ou publicar depende do sim do Gabriel.
+- **Sem canal de atualização:** nenhum endereço de repositório no aplicativo. Os scripts de publicação citam `BielWeed/food-flow`, que não existe, e param sem chave. Criar repositório, chave ou publicar depende do sim do Gabriel.
 - Git só local, sem remoto e sem push. `adega-bot`, `barber-flow` e `salao-app` são somente leitura.
 - Gradle só pela fila de `C:/rt/gradle-duas-vagas.md`, com `--no-daemon`, nunca `--stop`; pegar e soltar a vaga no mesmo script; nunca apagar vaga alheia. `java.io.tmpdir` do Robolectric em `C:\rt\ff`, apagado ao terminar.
 - No Bash, não usar o operador de "e" duplo.
@@ -42,6 +42,7 @@
 - Create: `BASE-LEIA.md` (de qual projeto e SHA veio, o que ficou de fora, como trazer uma correção: sempre da Adega para cá, nunca o contrário)
 
 - [ ] **Step 1:** Extrair o arquivo com as exclusões, num diretório temporário novo, conferir e copiar para a raiz.
+- [ ] **Step 1b:** `docs/adega/roteiro-conversa.md` vem junto: o teste `RoteiroTranscriptTest` lê esse arquivo. Sai na fase 5.
 - [ ] **Step 2: Conferir que nada sensível veio.** `git ls-files -o --exclude-standard` não pode listar `*.pk8`, `*.keystore`, `*.jks`, `keystore.properties`, `.env*`, `registro.csv`. Esperado: nenhuma linha.
 - [ ] **Step 3: Commit** `Base: codigo da Adega 0.4.4 (85a3df2), ainda sem identidade propria`. Este commit é a referência para comparar tudo o que mudar depois.
 
@@ -71,16 +72,16 @@
     assertTrue(ActivationRuntime.publicKeys().isEmpty())
 }
 @Test fun chavesDosOutrosAplicativosNaoEntram() {
-    for (kid in listOf("bf-venda", "af-venda", "sd-venda")) assertFalse(BuildConfig.LICENSE_KEYS_JSON.contains(kid))
+    for (kid in listOf("bf-venda", "af-venda", "sed-venda")) assertFalse(BuildConfig.LICENSE_KEYS_JSON.contains(kid))
 }
 ```
 
 - [ ] **Step 2: Ver falhar.** `./gradlew.bat --no-daemon :android-app:testDebugUnitTest --tests "com.barberflow.app.IdentityTest" --tests "com.barberflow.app.activation.ActivationRuntimeTest"` → FAIL.
 - [ ] **Step 3: `build.gradle.kts`**
-  - `licensing-keys.json`: `{}` é aceito. Tamanho permitido `0..16`. As demais conferências continuam, e o kid começando por `bf-`, `af-` ou `sd-` derruba a construção com `"licensing-keys.json tem chave de outro aplicativo ($kid). O Food Flow só aceita chave própria."`
+  - `licensing-keys.json`: `{}` é aceito. Tamanho permitido `0..16`. As demais conferências continuam, e só entra chave com nome próprio (`ff-`); o conteúdo das três chaves públicas dos outros também é recusado, para trocar o nome não bastar
   - Versão de venda (`wantsReleaseBuild`) com zero chaves: `GradleException("O Food Flow ainda não tem chave de venda própria. Sem ela ninguém conseguiria ativar. A criação da chave depende da autorização do Gabriel.")`. Vem antes da conferência de assinatura.
   - Canal: `defaultUpdateManifestUrl` some. Versão de venda fora da Play sem `FOOD_FLOW_UPDATE_MANIFEST_URL` para com mensagem equivalente. A de teste continua sem canal.
-  - Trava de pasta: a expressão passa a recusar `barber[\s_-]*flow`, `salao[\s_-]*em[\s_-]*dia` e `adega[\s_-]*flow`, com os mesmos quatro modos de conferir caminho que já existem, e nome de função neutro (`pointsToOtherApp`, `refuseOtherAppKeys`). Mensagem: `"Esta pasta é de outro aplicativo. O Food Flow tem chaves próprias em Documents\\FoodFlow-Licencas."`
+  - Trava de pasta: a expressão passa a recusar Barber Flow, Salão em Dia (com ou sem til), `salao-app`, Adega Flow e `adega-bot`, com os mesmos quatro modos de conferir caminho que já existem, e nome de função neutro (`pointsToOtherApp`, `refuseOtherAppKeys`). Mensagem: `"Esta pasta é de outro aplicativo. O Food Flow tem chaves próprias em Documents\\FoodFlow-Licencas."`
 - [ ] **Step 4: Trocar o resto dos nomes** da lista de arquivos e rodar os testes do Step 2 e `:license-tool:test` → PASS.
 - [ ] **Step 5: Provar as travas**, guardando a saída: (a) `:android-app:assembleRelease` sem nada → para com a frase da chave de venda; (b) com `FOOD_FLOW_RELEASE_DIR` apontando para uma pasta **vazia criada no scratchpad** chamada `AdegaFlow-Licencas` → para com "Esta pasta é de outro aplicativo". Não usar as pastas verdadeiras.
 - [ ] **Step 6: Commit** `Food Flow: identidade propria, sem chave e sem canal`
