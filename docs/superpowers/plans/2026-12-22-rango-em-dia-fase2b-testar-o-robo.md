@@ -4,7 +4,11 @@
 
 **Goal:** o Gabriel abre "Testar o robô", pede uma marmita e uma pizza com cerveja do começo ao fim, e a conversa é a das telas aprovadas.
 
-**Architecture:** um passo novo, `MONTAGEM`, guarda `Montagem` no estado e chama o motor de `:cardapio-core`. Os passos `CATEGORY`, `PRODUCT`, `VARIANT`, `TEMPERATURE`, `QUANTITY`, `CART`, `RETURNABLE_BOTTLE` e `ASK_AGE_18` saem. O resto da máquina da Adega fica: nome, menu, loja fechada, comprovante, apagar dados, atendente, endereço, bairro, pagamento, troco, resumo. O cardápio chega por uma porta (`CardapioRepository`): exemplo na memória para o simulador e, no banco, vazio até a fase 3.
+**Architecture:** o motor puro de `:cardapio-core` ganha a segunda metade, `Fechamento.kt`: entregar ou retirar, bairro, endereço, pagamento, troco, observação, resumo. Montagem e fechamento viram um objeto só, `Pedido`, com uma porta só, `responder`. Na máquina da Adega entra **um passo novo**, `PEDIDO`, que guarda esse objeto e não sabe o que tem dentro. Ela continua dona da casca: nome, menu principal, loja fechada, "Meu pedido", comprovante, apagar dados, atendente, mídia, corrida de mensagens e envio.
+
+**Só acrescenta.** Os passos da adega ficam no código, sem ninguém chegar neles quando há cardápio (`ctx.loja != null`), e saem na fase 5. Assim cada commit compila e a suíte da Adega continua protegendo a casca.
+
+**Por que mudou.** A primeira versão mantinha o fechamento da Adega (`OrderCheckout.kt`, 1.895 linhas). A leitura crítica achou 12 problemas, e a maioria nascia aí: retirada, observação, "Igual à última vez", conferência que volta sem perder endereço e dois horários brigando. Quase tudo teria de ser reescrito por dentro de código que também cuida de casco e estoque.
 
 **Tech Stack:** Kotlin, Room, org.json, JUnit 4, Robolectric. Nada novo.
 
@@ -12,93 +16,136 @@
 
 ## Global Constraints
 
-- O motor decide item, preço, idade e carrinho. A máquina nunca soma preço de item nem lê `Escolhas`.
+- O motor decide item, preço, taxa, total, idade e pagamento. A casca nunca soma nada.
 - `0` volta ao menu e o carrinho fica. Só some com 2 horas parado, pedido feito ou dados apagados.
-- Endereço, bairro, forma de pagamento e troco não se perdem quando a conferência manda o cliente de volta a uma etapa.
-- Pedido só nasce de um resumo que saiu para o cliente, com a conferência feita na mesma hora.
+- Endereço, bairro, pagamento, troco e observação não se perdem quando a conferência faz uma pergunta no meio.
+- Pedido só nasce de um resumo que saiu para o cliente, com a conferência feita na mesma hora, uma vez só.
 - O robô nunca pergunta a idade em pedido sem álcool.
-- Nenhum passo ou texto novo cita bloqueio do número. Exemplos sem marca e sem dado de pessoa real.
+- Exemplos sem marca e sem dado de pessoa real. Nada sobre bloqueio do número.
 - Commit local por task. Sem push. Gradle só pela fila.
 
 ## Review Focus
 
-1. Cerveja escolhida e um "1" mandado antes de a pergunta de idade sair: o "1" não confirma nada (Task 3).
-2. `0` com duas marmitas no carrinho, depois "1 Fazer pedido": as duas estão lá (Task 2).
-3. O bife acaba entre o resumo e o "1": o cliente escolhe outra mistura e volta ao resumo novo, com o mesmo endereço e pagamento (Task 4).
-4. Três respostas sem sentido numa etapa: chama a casa, com o carrinho guardado (Task 2).
-5. A casa pausa com o cliente no resumo: ele recebe o aviso com a hora da volta, e o carrinho fica (Task 4).
+1. Cerveja escolhida e um "1" mandado antes de a pergunta de idade sair, ou depois de o envio dela falhar: o "1" não confirma nada (Task 3).
+2. `0` com duas marmitas no carrinho, depois "1 Fazer pedido": as duas estão lá (Task 3).
+3. O bife acaba entre o resumo e o "1": o cliente escolhe outra mistura e volta ao resumo novo, com o mesmo endereço e pagamento; se o total passou do troco, só o troco é perguntado de novo (Task 1).
+4. Quem retirou uma vez não perde o endereço salvo de entrega (Task 4).
+5. A casa pausa com o cliente no resumo, ou o turno acabou há 10 minutos: no primeiro caso ele recebe o aviso e o carrinho fica; no segundo, o pedido entra (Tasks 1 e 3).
 
 ## Fica fora daqui
 
-- Telas de cadastro e tabelas do cardápio (fase 3). Comanda da cozinha e estados do pedido (fase 4). Espera dos balões separados e balão atrasado (fase 4). Remover o que sobrar de adega (fase 5).
+- Telas de cadastro e tabelas do cardápio (fase 3). Comanda da cozinha e estados do pedido (fase 4). Espera dos balões separados e balão atrasado (fase 4). Remover o que é de adega (fase 5).
 
 ---
 
-### Task 1: Cardápio na porta e estado gravado
+### Task 1: O fechamento, puro
 
-**Files:** Create `adega/conversation/MontagemCodec.kt`, `adega/domain/CardapioRepository.kt`; Modify `OrderConversationState.kt`, `OrderStateCodec.kt`, `OrderTurnContext.kt`, `OrderTurnRunner.kt`, `OrderEngineFactory.kt`; Test `MontagemCodecTest.kt`
+**Files:** Create `cardapio-core/.../Fechamento.kt`, `cardapio-core/.../TelasDoFechamento.kt`; Test `FechamentoTest.kt`, `FalasDoFechamentoTest.kt`
 
-**Produces:**
+**Consumes:** `comecar`, `responder`, `reexibir`, `reconferir`, `repetir`, `Passo`, `Fala`. **Produces:**
 ```kotlin
-data class CardapioVigente(val cardapio: CardapioDaCasa, val turnos: List<Turno>, val casa: CasaAgora)
-interface CardapioRepository { suspend fun vigente(): CardapioVigente }
-object MontagemCodec { fun encode(m: Montagem): JSONObject; fun decode(json: JSONObject): Montagem }
-fun encodeLinha(l: LinhaDoCarrinho): String; fun decodeLinha(json: String): LinhaDoCarrinho?   // null = não abre
-// OrderTurnContext ganha: val casa: CasaNoTurno, val volta: Momento (com a pausa, para dizer a hora)
-// OrderConversationState ganha: val montagem: Montagem = Montagem(); CURRENT_VERSION = 1 continua, campo que falta = Montagem()
+enum class Recebimento { ENTREGA, RETIRADA }
+enum class Pagamento { PIX, CARTAO, DINHEIRO }
+data class Bairro(val id: String, val nome: String, val taxaCents: Long)          // "Outro bairro" é um deles
+data class Prazo(val minMin: Int, val maxMin: Int)
+data class LojaNoTurno(
+    val casa: CasaNoTurno, val turno: Momento /* com a pausa */, val agora: Instant,
+    val entrega: Prazo?, val retirada: Prazo?, val enderecoDaCasa: String,          // null = a casa não faz
+    val bairros: List<Bairro>, val minimoCents: Long, val pagamentos: Set<Pagamento>,
+)
+data class Habitual(val recebimento: Recebimento, val bairroId: String?, val endereco: String?, val pagamento: Pagamento, val comTroco: Boolean)
+enum class Parte { MONTANDO, IGUAL, RECEBER, BAIRRO, ENDERECO, PAGAMENTO, TROCO, OBSERVACAO, RESUMO }
+data class Pedido(
+    val montagem: Montagem = Montagem(), val parte: Parte = Parte.MONTANDO,
+    val mostrados: List<String> = emptyList(), val limite: Limite = Limite(1, 1), val pagina: Int = 0,
+    val recebimento: Recebimento? = null, val bairroId: String? = null, val endereco: String? = null, val temLocalizacao: Boolean = false,
+    val pagamento: Pagamento? = null, val comTroco: Boolean = false, val trocoCents: Long? = null, val observacao: String = "",
+    val visto: Visto? = null, // o que o último resumo mostrou: linhas, taxa e total
+)
+sealed interface Andamento {
+    data class Fala(pedido, fala, refeita, naoEntendi: MotivoRuim?) ; data class Menu(pedido) ; data class NadaAVenda(pedido, avisos)
+    data class Parada(pedido, voltaAs: Instant?) ; data class SemPagamento(pedido) /* a casa não aceita nenhum: chama uma pessoa */
+    data class Confirmado(pedido, val fechado: PedidoFechado)
+}
+data class PedidoFechado(val linhas: List<LinhaDoCarrinho>, val subtotalCents: Long, val taxaCents: Long, val totalCents: Long, val recebimento, val bairro: Bairro?, val endereco: String?, val pagamento, val trocoCents: Long?, val observacao: String, val conferirIdade: Boolean, val previsaoDe: Instant, val previsaoAte: Instant)
+fun fazerPedido(p, loja): Andamento ; fun repetirUltimo(linhas, perdidas, p, habitual, loja): Andamento
+fun responder(p, baloes, habitual, loja): Andamento ; fun reexibir(p, habitual, loja): Andamento
+fun localizacao(p, habitual, loja): Andamento ; fun conferirParaGravar(p, loja): PedidoFechado?   // null = algo mudou
+fun entende(p, texto): Boolean                                                    // resposta possível a esta tela, para a rajada
 ```
-- [ ] **Step 1: Teste que falha:** cada `Montagem` de 500 passeios ao acaso (mesmo gerador da 2a) sobrevive a `encode` e `decode` igual; JSON com campo desconhecido abre; `tela` desconhecida devolve o estado limpo, pelo `catch` que já existe.
-- [ ] **Step 2: Implementar.** No banco, `vigente()` devolve cardápio vazio até a fase 3, com um comentário dizendo isso.
-- [ ] **Step 3: Testes verdes, commit** `Conversa: cardapio e montagem no estado`
 
-### Task 2: O passo MONTAGEM
+**Regras** (só o que o desenho não diz sozinho)
+- Fechar o carrinho abaixo do mínimo mantém o carrinho, com "Falta R$ X para o pedido mínimo de R$ Y".
+- Só um jeito de receber ligado: não pergunta. Retirada pula bairro, endereço e taxa.
+- "Igual à última vez?" aparece só se tudo dela ainda vale agora: jeito de receber, bairro ativo, endereço e pagamento. Com dinheiro e troco, o "1" ainda pergunta o valor.
+- Endereço de 5 a 200 letras, com ao menos uma letra; linhas novas viram espaço. Com localização, o robô pede só número e referência.
+- Troco: valor maior que o total, aceito como `100`, `100,00` e `R$ 100`. Igual ao total vira "sem troco".
+- Resumo: `1 Confirmar · 2 Escrever uma observação · 3 Mudar o pedido · 4 Mudar entrega ou pagamento`. Mudar volta ao resumo assim que o que faltava estiver respondido.
+- Previsão: `previsao(...)` com o prazo de cada jeito. Se a entrega ainda não começou, diz a hora ("a partir das 11h30").
+- "1" no resumo: `reconferir`, bairro e taxa, mínimo, pagamento, troco. Qualquer diferença do `visto` mostra resumo novo com as frases do que mudou e espera outro "1".
 
-**Files:** Modify `OrderStateMachine.kt`, `OrderReply.kt`, `OrderReplyFormatter.kt`; Test `MontagemStepTest.kt`; os testes dos passos que saem são apagados junto, e cada proteção do mapa §3 ganha o seu teste em `MONTAGEM`
+- [ ] **Step 1: Testes que falham:** um para cada regra acima e Review Focus 3 e 5.
+- [ ] **Step 2:** textos letra por letra das telas 06 e 07 (receber, bairro, endereço, pagamento, troco, resumo, observação).
+- [ ] **Step 3:** passeio ao acaso até `Confirmado`, com cardápio, taxa, mínimo, pagamento e pausa mudando no meio: o total sempre é subtotal mais taxa; o confirmado é igual ao `visto`; retirada nunca tem taxa; dinheiro com troco sempre tem valor maior que o total; nenhum álcool sem idade; ninguém fica preso (em toda tela existe resposta que muda algo).
+- [ ] **Step 4: Implementar, testes verdes, commit** `Fechamento do pedido, puro`
 
-**Produces:** `OrderStep.MONTAGEM`; `OrderReply.Montando(fala: Fala)`, formatado por `texto(fala)`; uma função só, `aplicar(state, passo, ctx): OrderDecision`, que traduz `Passo` em resposta:
+### Task 2: Gravar o estado e a linha do pedido
 
-| `Passo` | Vira |
+**Files:** Create `adega/conversation/PedidoCodec.kt`; Test `PedidoCodecTest.kt`
+
+**Produces:** `fun encode(p: Pedido): JSONObject`, `fun decode(json: JSONObject): Pedido`, `fun encodeLinha(l: LinhaDoCarrinho): String`, `fun decodeLinha(texto: String?): LinhaDoCarrinho?` (`null` = não abre).
+
+- [ ] **Step 1: Testes que falham:** cada estado dos passeios volta igual; um exemplo de cada `Mudanca`; campo desconhecido é ignorado; quantidade 0, preço negativo, 31 linhas e JSON quebrado são recusados sem estourar fora do codec.
+- [ ] **Step 2: Implementar, testes verdes, commit** `Conversa: pedido no estado gravado`
+
+### Task 3: O passo PEDIDO na casca
+
+**Files:** Create `adega/domain/LojaRepository.kt`, `adega/conversation/PedidoStep.kt`; Modify `OrderConversationState.kt`, `OrderStateCodec.kt`, `OrderTurnContext.kt`, `OrderTurnRunner.kt`, `OrderEngineFactory.kt`, `OrderStateMachine.kt`, `OrderConversationCoordinator.kt`, `OrderInputParsing.kt`, `OrderReply.kt`, `OrderReplyFormatter.kt`; Test `PedidoStepTest.kt`, `PedidoRaceTest.kt`
+
+**Produces:** `OrderStep.PEDIDO`; `OrderConversationState.pedido: Pedido`; `OrderTurnContext.loja: LojaNoTurno?` (`null` = caminho antigo) e `habitual: Habitual?`; `interface LojaRepository { suspend fun loja(agora: Instant): LojaNoTurno?; suspend fun habitual(clientId: String): Habitual? }`; `OrderReply.DoPedido(fala: Fala)`; `PedidoStep.aplicar(state, andamento, ctx): OrderDecision`, a única tradução:
+
+| `Andamento` | Vira |
 |---|---|
-| `Mostrar` | fica em `MONTAGEM`, zera os contadores, `menuRebuilt = refeita` |
-| `NaoEntendi` | soma `invalidCount`; na 3ª, `loopBreaker`; antes disso `unrecognizedInput = true` |
-| `Fechar` | mínimo do pedido; falta valor: carrinho com "Falta R$ X para o pedido mínimo"; senão, receber (Task 3) |
-| `MenuPrincipal` | `MAIN_MENU` com o carrinho |
-| `NadaAVenda` | casa aberta: aviso e menu; fechada: aviso de loja fechada |
-| `CasaParada` | "Demos uma pausa. Voltamos às X", carrinho guardado |
-| `Conferido` | Task 4 |
+| `Fala` | fica em `PEDIDO`; entendeu: zera os contadores; `naoEntendi`: soma, e na 3ª chama a casa; `menuRebuilt = refeita` |
+| `Menu` | `MAIN_MENU`, com o pedido guardado |
+| `NadaAVenda` | casa aberta: avisos e menu; fechada: aviso de loja fechada, com o carrinho guardado |
+| `Parada` | "Demos uma pausa. Voltamos às X", carrinho guardado |
+| `Confirmado` | `PlaceOrder` (Task 4) |
 
-- [ ] **Step 1: Testes que falham:** Review Focus 2 e 4; cliente novo dá o nome e cai direto na lista (§5.1: nome, lista); cadastro completo é só o nome confirmado; áudio e localização em `MONTAGEM` usam `reexibir`; alergia em qualquer passo chama a casa e guarda o carrinho; limite de pedidos abertos barra antes da lista, também no primeiro contato.
-- [ ] **Step 2: Implementar.** O texto de "contém" já vem do motor.
-- [ ] **Step 3: Testes verdes, commit** `Conversa: passo de montagem`
+**Regras**
+- Com `loja != null`, aberta ou fechada sai de `loja.turno`, nunca de `storeStatus`. Quem está em `PEDIDO` com carrinho e turno na tolerância segue até o fim. Fechada: diz qual cardápio abre primeiro e a que horas, no máximo uma vez por hora.
+- Cadastro completo é só o nome. O primeiro contato vai do nome direto para a lista, passando pelo limite de pedidos abertos.
+- Toda entrada em `PEDIDO` vinda de um número (menu, nome, resumo) sai com `menuRebuilt = true`. Lista igual para a corrida = `pedido` igual.
+- Áudio, foto e localização usam `reexibir` e `localizacao`, mantendo as contas de mídia de hoje.
+- Alergia ("alergia", "alérgico", "intolerante", "celíaco", com ou sem acento) é comando geral, como "atendente": passa na frente de pergunta pendente e nunca entra em endereço ou observação.
+- Menu: `1 Fazer pedido · 2 Repetir o último · 3 Meu pedido · 4 Falar com a casa · 5 Apagar meus dados`. O 2 só com pedido anterior, sem pular número dos outros.
+- `vendeAlcool = storeStatus.alcoholAllowed`. Prazo de carrinho parado: 120 minutos.
 
-### Task 3: Rajada de mensagens e entregar ou retirar
+- [ ] **Step 1: Testes que falham:** Review Focus 1 (pendente, falhou, cancelada), 2 e 5; um teste para cada regra acima; as proteções 1 a 7 e 10 do mapa §3, cada uma com a sua conversa em `PEDIDO`.
+- [ ] **Step 2: Implementar.** Suíte antiga verde sem alterar teste, exceto os que contam o menu com 4 opções.
+- [ ] **Step 3: Commit** `Conversa: passo do pedido na casca`
 
-**Files:** Modify `OrderConversationCoordinator.kt`, `OrderCheckout.kt`, `Store.kt` (entrega e retirada ligadas); Test `MontagemRaceTest.kt`, `RecebimentoTest.kt`
+### Task 4: Gravar o pedido
 
-- [ ] **Step 1: Testes que falham (Review Focus 1):** com a pergunta `PENDING`, em `Tela.IDADE` nada vale; em etapa de vários números, `1 3` é resposta válida; a lista refeita segura os números até sair, comparando `montagem.tela`, `mostrados` e `pagina` no lugar de `menu`.
-- [ ] **Step 2: Testes que falham (receber, §5.1 item 6):** cliente novo vê só o que a casa liga; com um só ligado, não pergunta; retirar pula bairro, endereço e taxa; cliente conhecido recebe "Igual à última vez?" com 1 Sim, 2 Mudar entrega, 3 Mudar pagamento, e só se tudo daquilo ainda vale.
-- [ ] **Step 3: Implementar, testes verdes, commit** `Conversa: receber e rajada`
+**Files:** Modify `Order.kt`, `OrderStore.kt`, `AdegaEntities.kt`, `AdegaDaos.kt`, `AppDatabase.kt` (versão 5), `AppMigrations.kt`, `schemas/.../5.json`, `LocalDataTransfer.kt`, `InMemoryAdega.kt`; Test `PedidoFechadoStoreTest.kt`, `Migration4To5Test.kt`, e os testes que fixam a versão 4
 
-### Task 4: Resumo, conferência e gravação
+**Decisões**
+- Caminho próprio: `createOrder(fechado: PedidoFechado, ...)`, sem passar por `OrderRules` (que é estoque, casco e catálogo antigo). Dentro da transação chama `conferirParaGravar` com a loja daquele instante; `null` devolve a conversa ao resumo novo.
+- Migração 4 para 5, só com colunas novas: `order_items.detailsJson TEXT`; em `orders`, `recebimento TEXT NOT NULL DEFAULT 'ENTREGA'`, `observacao TEXT NOT NULL DEFAULT ''`, `previsaoDe INTEGER`, `previsaoAte INTEGER`; em `store_settings`, `fazEntrega INTEGER NOT NULL DEFAULT 1`, `fazRetirada INTEGER NOT NULL DEFAULT 0`, `enderecoDaCasa TEXT NOT NULL DEFAULT ''` e o prazo de retirada.
+- Nas colunas antigas: `productNameSnapshot = retrato.nome`, `variantLabelSnapshot = detalheDaLinha`, `variantId = null`, `temperature = "NONE"`. As telas de hoje continuam lendo.
+- Mesma confirmação duas vezes: compara `orderKey`, `detailsJson`, quantidade, preço e total.
+- Retirada não toca no endereço salvo. "Apagar meus dados" limpa também a observação. A cópia de segurança leva as colunas novas e aceita arquivo sem elas.
+- `Habitual` sai do último pedido entregue, retirado ou aberto, com o endereço salvo do cliente.
 
-**Files:** Modify `OrderCheckout.kt`, `Order.kt`, `OrderRules.kt`, `OrderStore.kt`, `AdegaEntities.kt`, `AppMigrations.kt`, `LocalDataTransfer.kt`, `InMemoryAdega.kt`; Test `ResumoTest.kt`, `OrderStoreLinhasTest.kt`, `MigrationTest`
-
-**Decisões:**
-- `OrderDraft` leva `linhas: List<LinhaDoCarrinho>`. Em `order_items`: `productNameSnapshot = retrato.nome`, `variantLabelSnapshot = detalheDaLinha`, `variantId = null`, `temperature = "NONE"`, e uma coluna nova `detailsJson TEXT` com `encodeLinha` (migração aditiva 4 para 5, e a cópia de segurança aceita com e sem ela). É ela que permite "Repetir o último".
-- Dentro da transação, `OrderStore` chama `reconferir` de novo com o cardápio daquele instante. Só grava se voltar `Conferido` sem mudanças e com as mesmas linhas. O total é `subtotal(linhas)` mais a taxa, e tem de bater com `reviewedTotalCents`.
-- Idade vale por pedido: `maiorDeIdade == true` é exigido na gravação quando houver linha +18. `clients.age18ConfirmedAt` deixa de ser lido.
-
-- [ ] **Step 1: Testes que falham (Review Focus 3 e 5):** "1" no resumo chama `reconferir`; sem mudança grava uma vez só; com mudança, resumo novo com as frases de `texto(mudanca)` e outro "1"; pergunta no meio volta ao resumo com endereço, pagamento e troco iguais; pausa avisa e guarda.
-- [ ] **Step 2:** resumo com `1 Confirmar · 2 Escrever uma observação · 3 Mudar o pedido · 4 Mudar entrega ou pagamento`; observação de até 200 letras, sem mexer no preço; com álcool, "Tenha um documento com foto na entrega" (ou "na retirada").
-- [ ] **Step 3:** "Repetir o último" lê `detailsJson`; linha que não abre vira `Saiu`; pedido com cerveja pergunta a idade.
-- [ ] **Step 4: Implementar, testes verdes, commit** `Conversa: resumo, conferencia e gravacao`
+- [ ] **Step 1: Testes que falham:** Review Focus 4; cada decisão acima; número do pedido não pula quando a gravação recusa.
+- [ ] **Step 2: Implementar, testes verdes, commit** `Pedido do restaurante gravado`
 
 ### Task 5: "Testar o robô" com a Cantina da Vila
 
 **Files:** Create `sample/SampleRestaurante.kt`; Modify `RobotSimulator.kt`, `TestarRoboDialog.kt`; Test `RobotSimulatorTest.kt`, `QuinzeModelosConversaTest.kt`
 
-- [ ] **Step 1:** exemplo com marmita, pizza, sanduíche, esfirra e bebidas, com os preços das telas aprovadas, sem marca e com chave Pix `pix@cantinadavila.exemplo`. Um seletor simples troca qual dos 15 modelos está sendo testado.
-- [ ] **Step 2: Testes que falham:** as conversas das telas 06, 07, 10 e 11, resposta a resposta, com o texto do robô inteiro; cada um dos 15 modelos até "Recebemos seu pedido"; contagem de mensagens impressa (§5.1: até 12 cliente novo, 9 conhecido, 5 repetindo).
+- [ ] **Step 1:** exemplo com um cardápio por vez, preços das telas aprovadas, sem marca, Pix `pix@cantinadavila.exemplo`, aberto 24 horas. Um seletor no topo troca qual dos 15 modelos está sendo testado. O modelo "Outro" recebe um item de exemplo.
+- [ ] **Step 2: Testes que falham:** as conversas das telas 06, 07, 10 e 11, resposta a resposta; cada um dos 15 modelos até "Recebemos seu pedido"; e a conta de mensagens com limite: marmita com três etapas em até 12 (cliente novo), 9 (conhecido) e 5 (repetir).
 - [ ] **Step 3: Implementar, testes verdes, commit** `Testar o robo com a Cantina da Vila`
 
 ### Task 6: Conferência
