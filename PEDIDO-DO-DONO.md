@@ -26,3 +26,12 @@ Pergunta: "Posso seguir com modelos prontos que a casa ajusta?"
 > exemplo, restaurante. Vende marmita mais de dia e alguns é pizzaria à noite."
 
 O sim vale para o rumo. Documento e telas ainda dependem da aprovação dele antes de qualquer código.
+
+## Resposta do dono sobre bebida alcoólica (22/12/2026, por voz, repassada pela sessão do Barber Flow)
+
+Pergunta: "Posso deixar cerveja e bebida alcoólica fora do robô?"
+
+> "isso aí depende muito do restaurante. Tem restaurante que não vende bebida alcoólica, tem restaurante que já vende.
+> Tem restaurante que só vende cerveja e o resto é bebida normal. Então, depende muito do restaurante."
+
+Decidido: a casa escolhe entre não vender, vender só cerveja ou vender bebida alcoólica em geral.
