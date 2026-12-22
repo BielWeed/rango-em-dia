@@ -1,5 +1,6 @@
 package com.barberflow.app.adega.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -16,6 +17,7 @@ import com.barberflow.app.adega.domain.ProductVariant
 import com.barberflow.app.adega.domain.StoreHours
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.data.ClientEntity
 
 @Entity(
@@ -174,6 +176,10 @@ data class OrderEntity(
     val deliveredAt: Long? = null,
     val cancelledAt: Long? = null,
     val cancelReason: String? = null,
+    @ColumnInfo(defaultValue = "ENTREGA") val recebimento: String = Recebimento.ENTREGA.name,
+    @ColumnInfo(defaultValue = "") val observacao: String = "",
+    val previsaoDe: Long? = null,
+    val previsaoAte: Long? = null,
 )
 
 @Entity(
@@ -204,6 +210,7 @@ data class OrderItemEntity(
     val customerBringsDeposit: Boolean?,
     val depositUnitCentsSnapshot: Long,
     val depositLineTotalCents: Long,
+    val detailsJson: String? = null,
 )
 
 @Entity(
@@ -423,6 +430,10 @@ fun OrderEntity.toDomain(): Order = Order(
     deliveredAt = deliveredAt,
     cancelledAt = cancelledAt,
     cancelReason = cancelReason,
+    recebimento = Recebimento.valueOf(recebimento),
+    observacao = observacao,
+    previsaoDe = previsaoDe,
+    previsaoAte = previsaoAte,
 )
 
 fun Order.toEntity(): OrderEntity = OrderEntity(
@@ -456,6 +467,10 @@ fun Order.toEntity(): OrderEntity = OrderEntity(
     deliveredAt = deliveredAt,
     cancelledAt = cancelledAt,
     cancelReason = cancelReason,
+    recebimento = recebimento.name,
+    observacao = observacao,
+    previsaoDe = previsaoDe,
+    previsaoAte = previsaoAte,
 )
 
 fun OrderItemEntity.toDomain(): OrderItem = OrderItem(
@@ -474,6 +489,7 @@ fun OrderItemEntity.toDomain(): OrderItem = OrderItem(
     customerBringsDeposit = customerBringsDeposit,
     depositUnitCentsSnapshot = depositUnitCentsSnapshot,
     depositLineTotalCents = depositLineTotalCents,
+    detailsJson = detailsJson,
 )
 
 fun OrderItem.toEntity(): OrderItemEntity = OrderItemEntity(
@@ -492,6 +508,7 @@ fun OrderItem.toEntity(): OrderItemEntity = OrderItemEntity(
     customerBringsDeposit = customerBringsDeposit,
     depositUnitCentsSnapshot = depositUnitCentsSnapshot,
     depositLineTotalCents = depositLineTotalCents,
+    detailsJson = detailsJson,
 )
 
 fun ClientEntity.toCustomerProfile(): CustomerProfile = CustomerProfile(

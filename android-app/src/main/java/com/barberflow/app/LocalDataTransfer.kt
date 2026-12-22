@@ -9,7 +9,6 @@ import android.util.MalformedJsonException
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.barberflow.app.adega.data.CategoryEntity
-import com.barberflow.app.adega.domain.CITY_NEIGHBORHOOD_ID
 import com.barberflow.app.adega.data.ErasedClientEntity
 import com.barberflow.app.adega.data.NeighborhoodEntity
 import com.barberflow.app.adega.data.OrderEntity
@@ -23,20 +22,18 @@ import com.barberflow.app.adega.data.reapplyErasure
 import com.barberflow.app.adega.data.toDomain
 import com.barberflow.app.adega.data.toEntity
 import com.barberflow.app.adega.domain.AttentionReason
+import com.barberflow.app.adega.domain.CITY_NEIGHBORHOOD_ID
 import com.barberflow.app.adega.domain.Cents
 import com.barberflow.app.adega.domain.ProductVariant
 import com.barberflow.app.adega.domain.StoreSettings
-import com.barberflow.app.messaging.PAUSE_AUTO_RESUME_MS
+import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.ConversationPreferencesEntity
 import com.barberflow.app.data.DataMaintenanceLock
 import com.barberflow.app.data.MessagingBindingEntity
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
+import com.barberflow.app.messaging.PAUSE_AUTO_RESUME_MS
 import java.io.BufferedOutputStream
 import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
@@ -51,6 +48,10 @@ import java.time.DateTimeException
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 enum class BackupValidationError(val userMessage: String) {
     FILE_TOO_LARGE("Arquivo grande demais para restaurar (limite de 25 MB)."),
@@ -1404,6 +1405,10 @@ class LocalDataTransfer(
         var deliveredAt: Long? = null
         var cancelledAt: Long? = null
         var cancelReason: String? = null
+        var recebimento: String = Recebimento.ENTREGA.name
+        var observacao = ""
+        var previsaoDe: Long? = null
+        var previsaoAte: Long? = null
         while (stream.hasNext()) {
             when (stream.nextName()) {
                 "id" -> id = readStrictString(stream, "id")
@@ -1458,6 +1463,10 @@ class LocalDataTransfer(
                         readStrictString(stream, "cancelReason", allowBlank = true)
                     }
                 }
+                "recebimento" -> recebimento = readStrictString(stream, "recebimento")
+                "observacao" -> observacao = readStrictString(stream, "observacao", allowBlank = true)
+                "previsaoDe" -> previsaoDe = readOptionalEpoch(stream, "previsaoDe")
+                "previsaoAte" -> previsaoAte = readOptionalEpoch(stream, "previsaoAte")
                 else -> stream.skipValue()
             }
         }
@@ -1493,6 +1502,10 @@ class LocalDataTransfer(
             deliveredAt = deliveredAt,
             cancelledAt = cancelledAt,
             cancelReason = cancelReason,
+            recebimento = recebimento,
+            observacao = observacao,
+            previsaoDe = previsaoDe,
+            previsaoAte = previsaoAte,
         ).also { it.toDomain() }
     }
 
@@ -1514,6 +1527,7 @@ class LocalDataTransfer(
         var customerBringsDeposit: Boolean? = null
         var depositUnitCentsSnapshot: Long? = null
         var depositLineTotalCents: Long? = null
+        var detailsJson: String? = null
         while (stream.hasNext()) {
             when (stream.nextName()) {
                 "id" -> id = readStrictString(stream, "id")
@@ -1543,6 +1557,7 @@ class LocalDataTransfer(
                 }
                 "depositUnitCentsSnapshot" -> depositUnitCentsSnapshot = readStrictLong(stream, "depositUnitCentsSnapshot")
                 "depositLineTotalCents" -> depositLineTotalCents = readStrictLong(stream, "depositLineTotalCents")
+                "detailsJson" -> detailsJson = readOptionalText(stream, "detailsJson")
                 else -> stream.skipValue()
             }
         }
@@ -1563,6 +1578,7 @@ class LocalDataTransfer(
             customerBringsDeposit = customerBringsDeposit,
             depositUnitCentsSnapshot = requireField(depositUnitCentsSnapshot, "depositUnitCentsSnapshot"),
             depositLineTotalCents = requireField(depositLineTotalCents, "depositLineTotalCents"),
+            detailsJson = detailsJson,
         ).also { it.toDomain() }
     }
 

@@ -182,7 +182,7 @@ interface AppDao {
         OrderEventEntity::class,
         ErasedClientEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {

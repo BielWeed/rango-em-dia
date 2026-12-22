@@ -1,0 +1,167 @@
+package com.barberflow.app.adega.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.barberflow.app.LocalDataTransfer
+import com.barberflow.app.adega.conversation.sample.SampleRestaurante
+import com.barberflow.app.adega.domain.Order
+import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.PaymentMethod
+import com.barberflow.app.adega.domain.ResultadoDaGravacao
+import com.barberflow.app.cardapio.Andamento
+import com.barberflow.app.cardapio.CardapioDaCasa
+import com.barberflow.app.cardapio.LojaNoTurno
+import com.barberflow.app.cardapio.Pagamento
+import com.barberflow.app.cardapio.Parte
+import com.barberflow.app.cardapio.Pedido
+import com.barberflow.app.cardapio.Recebimento
+import com.barberflow.app.cardapio.fazerPedido
+import com.barberflow.app.cardapio.responder
+import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.data.ClientEntity
+import com.barberflow.app.data.MessagingBindingEntity
+import java.time.Instant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** O pedido confirmado, gravado no banco de verdade: uma vez só, com o valor que o cliente viu, ou não gravado. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
+class PedidoDoRestauranteStoreTest {
+    private lateinit var db: AppDatabase
+    private lateinit var store: OrderStore
+    private val agora = Instant.parse("2026-12-25T15:00:00Z").toEpochMilli()
+    private val cardapio = SampleRestaurante.cardapio("marmita")
+
+    @Before fun setUp() = runBlocking {
+        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), AppDatabase::class.java).allowMainThreadQueries().build()
+        store = OrderStore(db)
+        db.dao().saveClient(ClientEntity(id = "ana", name = "Ana", phone = "", nameConfirmed = true, createdAt = 1L, savedAddress = "Rua Velha, 1", savedNeighborhoodId = "jardim"))
+        db.dao().saveMessagingBinding(MessagingBindingEntity(conversationId = "conversa", displayLabel = "Ana", clientId = "ana", paused = false, lastSeenAt = 1L, detectedPhone = "34999990000"))
+    }
+
+    @After fun tearDown() = db.close()
+
+    private fun loja(c: CardapioDaCasa = cardapio): LojaNoTurno = SampleRestaurante.loja(c, Instant.ofEpochMilli(agora))
+
+    /** Conversa até o resumo, escolhendo pela opção que começa com cada texto. */
+    private fun noResumo(vararg fim: String, c: CardapioDaCasa = cardapio): Pedido {
+        var a: Andamento = fazerPedido(Pedido(), null, loja(c))
+        for (f in listOf("Marmita", "M,", "Bife", "1 2", "Fechar") + fim) {
+            val opcoes = (a as Andamento.Falar).fala.opcoes
+            val i = opcoes.indexOfFirst { it.texto.startsWith(f) }
+            a = responder(a.pedido, listOf(if (i >= 0) "${i + 1}" else f), null, loja(c))
+        }
+        assertEquals(Parte.RESUMO, a.pedido.parte)
+        return a.pedido
+    }
+    private fun entrega() = noResumo("Entregar", "Centro", "Rua das Flores, 120", "Dinheiro, com", "100")
+    private fun retirada() = noResumo("Retirar", "Pix")
+
+    private fun gravar(p: Pedido, chave: String = "k1", c: CardapioDaCasa = cardapio, quando: Long = agora) =
+        runBlocking { store.gravarDoRestaurante(chave, "ana", "conversa", p, quando) { loja(c) } }
+    private fun novo(r: ResultadoDaGravacao): Order = (r as ResultadoDaGravacao.Gravado).also { assertTrue(it.novo) }.pedido
+    private fun quantos() = runBlocking { db.orders().ordersBetween(0L, Long.MAX_VALUE).size }
+
+    @Test fun gravaOQueOClienteViu() = runBlocking {
+        val p = entrega(); val o = novo(gravar(p)); val lido = store.order("k1")!!
+        assertEquals(o, lido.order)
+        assertEquals(p.visto!!.totalCents, o.totalCents); assertEquals(2_200L, o.subtotalCents); assertEquals(500L, o.deliveryFeeCents); assertEquals(10_000L, o.cashChangeForCents)
+        assertEquals(listOf(1, "Ana", "34999990000", "Rua das Flores, 120", "Centro"), listOf(o.orderNumber, o.customerNameSnapshot, o.customerPhoneSnapshot, o.deliveryAddress, o.neighborhoodName))
+        assertEquals(PaymentMethod.CASH, o.paymentMethod); assertEquals(agora + 40 * 60_000L, o.previsaoDe); assertEquals(agora + 60 * 60_000L, o.previsaoAte)
+        val item = lido.items.single()
+        assertEquals("Marmita M", item.productNameSnapshot); assertTrue(item.variantLabelSnapshot, item.variantLabelSnapshot.contains("Bife acebolado"))
+        assertEquals(p.montagem.carrinho, store.ultimoDoRestaurante("ana")!!.linhas)
+        val ana = db.adegaCustomers().client("ana")!!
+        assertEquals("Rua das Flores, 120", ana.savedAddress); assertEquals("centro", ana.savedNeighborhoodId); assertEquals(agora, ana.lastOrderAt)
+    }
+
+    @Test fun retiradaNaoMexeNoEnderecoSalvo() = runBlocking {
+        val o = novo(gravar(retirada()))
+        assertEquals(Recebimento.RETIRADA, o.recebimento); assertEquals("", o.deliveryAddress); assertEquals(0L, o.deliveryFeeCents); assertNull(o.neighborhoodId)
+        val ana = db.adegaCustomers().client("ana")!!; assertEquals("Rua Velha, 1", ana.savedAddress); assertEquals("jardim", ana.savedNeighborhoodId); assertEquals(agora, ana.lastOrderAt)
+        val h = store.ultimoDoRestaurante("ana")!!.habitual!!; assertEquals(Recebimento.RETIRADA, h.recebimento); assertEquals(Pagamento.PIX, h.pagamento)
+    }
+
+    @Test fun aMesmaConfirmacaoDuasVezesGravaUma() {
+        val p = entrega(); novo(gravar(p))
+        val outra = gravar(p) as ResultadoDaGravacao.Gravado; assertEquals(false, outra.novo); assertEquals(1, outra.pedido.orderNumber); assertEquals(1, quantos())
+        assertEquals("a mesma chave com outro conteúdo não passa por igual", ResultadoDaGravacao.ChaveUsada, gravar(retirada())); assertEquals(1, quantos())
+        // Mesmos itens e mesmo total, e ainda assim outro pedido.
+        for (fim in listOf(arrayOf("Entregar", "Centro", "Rua das Flores, 120", "Pix"), arrayOf("Entregar", "Centro", "Rua das Flores, 122", "Dinheiro, com", "100"), arrayOf("Entregar", "Centro", "Rua das Flores, 120", "Dinheiro, com", "50"))) {
+            assertEquals(fim.toList().toString(), ResultadoDaGravacao.ChaveUsada, gravar(noResumo(*fim)))
+        }
+        assertEquals(ResultadoDaGravacao.ChaveUsada, gravar(p.copy(observacao = "sem talher"))); assertEquals(1, quantos())
+    }
+
+    @Test fun confirmacoesAoMesmoTempoGravamUma() = runBlocking {
+        val p = entrega()
+        val r = List(6) { async(Dispatchers.Default) { store.gravarDoRestaurante("k1", "ana", "conversa", p, agora) { loja() } } }.awaitAll()
+        assertEquals(1, r.count { (it as ResultadoDaGravacao.Gravado).novo }); assertEquals(1, quantos())
+    }
+
+    @Test fun oQueMudouDepoisDoResumoNaoGravaENaoPulaNumero() {
+        val p = entrega()
+        val maisCara = cardapio.copy(opcoes = cardapio.opcoes.map { if (it.precoCents == 2_200L) it.copy(precoCents = 2_300L) else it })
+        assertEquals(ResultadoDaGravacao.Mudou, gravar(p, c = maisCara)); assertEquals(0, quantos())
+        assertEquals("Rua Velha, 1", runBlocking { db.adegaCustomers().client("ana")!!.savedAddress })
+        assertEquals("o número não pulou", 1, novo(gravar(p)).orderNumber)
+    }
+
+    @Test fun clienteNovoTemUmPedidoAbertoPorVez() = runBlocking {
+        novo(gravar(entrega()))
+        assertEquals(ResultadoDaGravacao.LimiteDeAbertos(1), gravar(retirada(), "k2"))
+        for (s in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) store.moveStatus("k1", s, agora + 1, null)
+        assertEquals(2, novo(gravar(retirada(), "k2")).orderNumber)
+        assertEquals("quem já recebeu pode ter dois", 3, novo(gravar(entrega(), "k3")).orderNumber)
+    }
+
+    @Test fun semClienteNaoGrava() = runBlocking {
+        val p = entrega()
+        assertEquals(ResultadoDaGravacao.SemCliente, store.gravarDoRestaurante("k1", "ninguem", null, p, agora) { loja() })
+        db.dao().saveClient(db.adegaCustomers().client("ana")!!.copy(nameConfirmed = false))
+        assertEquals(ResultadoDaGravacao.SemCliente, gravar(p)); assertEquals(0, quantos())
+    }
+
+    @Test fun apagarDadosLimpaAObservacao() = runBlocking {
+        novo(gravar(entrega().copy(observacao = "campainha da Ana, fundos", temLocalizacao = true))); assertTrue(store.order("k1")!!.order.hasLocationPin)
+        for (s in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) store.moveStatus("k1", s, agora + 1, null)
+        assertEquals(agora, db.adegaCustomers().client("ana")!!.lastOrderAt)
+        db.orders().anonymizeClosedOrdersForClient("ana", "Cliente removido"); db.adegaCustomers().anonymizeClient("ana", "Cliente removido", agora + 2)
+        assertNull("a hora ligaria a conversa ao pedido", db.adegaCustomers().client("ana")!!.lastOrderAt)
+        val o = store.order("k1")!!.order; assertEquals("", o.observacao); assertEquals("", o.deliveryAddress); assertEquals(false, o.hasLocationPin); assertEquals("a conta fica", 2_700L, o.totalCents)
+    }
+
+    @Test fun pedidoAbertoDeQuemApagouLimpaAoFechar() = runBlocking {
+        novo(gravar(entrega().copy(observacao = "campainha da Ana")))
+        db.dao().saveClient(db.adegaCustomers().client("ana")!!.copy(anonymizedAt = agora))
+        store.moveStatus("k1", OrderStatus.CANCELLED, agora + 1, "teste")
+        assertEquals("", store.order("k1")!!.order.observacao)
+    }
+
+    @Test fun copiaDeSegurancaLevaETrazOPedido() = runBlocking {
+        novo(gravar(entrega().copy(observacao = "sem talher"))); val antes = store.order("k1")!!
+        val copia = LocalDataTransfer(db).exportJson()
+        LocalDataTransfer(db).restoreJson(copia); assertEquals(antes, store.order("k1"))
+        // Arquivo antigo, sem os campos novos.
+        val velha = JSONObject(copia); val tabelas = velha.getJSONObject("tables")
+        tabelas.getJSONArray("orders").getJSONObject(0).let { o -> for (k in listOf("recebimento", "observacao", "previsaoDe", "previsaoAte")) assertTrue(k, o.remove(k) != null) }
+        assertTrue(tabelas.getJSONArray("order_items").getJSONObject(0).remove("detailsJson") != null)
+        LocalDataTransfer(db).restoreJson(velha.toString())
+        val o = store.order("k1")!!; assertEquals(Recebimento.ENTREGA, o.order.recebimento); assertEquals("", o.order.observacao); assertNull(o.order.previsaoDe); assertNull(o.items.single().detailsJson)
+        assertEquals("a linha que não abre vira aviso", listOf("Marmita M"), store.ultimoDoRestaurante("ana")!!.perdidas)
+    }
+}

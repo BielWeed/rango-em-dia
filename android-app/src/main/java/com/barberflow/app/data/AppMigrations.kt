@@ -55,7 +55,21 @@ object AppMigrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+    /**
+     * 4 -> 5: o pedido do restaurante. Os pedidos que já existem são todos de entrega, sem observação, sem previsão em hora do
+     * relógio e sem o detalhe da linha (`NULL`: "Repetir o último" avisa que aquele item não abre mais).
+     */
+    val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            addColumnIfMissing(db, "orders", "recebimento", "TEXT NOT NULL DEFAULT 'ENTREGA'")
+            addColumnIfMissing(db, "orders", "observacao", "TEXT NOT NULL DEFAULT ''")
+            addColumnIfMissing(db, "orders", "previsaoDe", "INTEGER")
+            addColumnIfMissing(db, "orders", "previsaoAte", "INTEGER")
+            addColumnIfMissing(db, "order_items", "detailsJson", "TEXT")
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
     /** Devolve `true` quando a coluna foi criada agora, `false` quando já existia. */
     private fun addColumnIfMissing(db: SupportSQLiteDatabase, table: String, column: String, type: String): Boolean {

@@ -200,6 +200,8 @@ interface OrderDao {
             "customerPhoneSnapshot = '', " +
             "deliveryAddress = '', " +
             "deliveryReference = '', " +
+            "observacao = '', " +
+            "hasLocationPin = 0, " +
             "clientId = NULL, " +
             "conversationId = NULL " +
             "WHERE clientId = :clientId AND status IN ('DELIVERED', 'CANCELLED')",
@@ -211,6 +213,10 @@ interface OrderDao {
 interface AdegaCustomerDao {
     @Query("SELECT * FROM clients WHERE id = :id")
     suspend fun client(id: String): ClientEntity?
+
+    /** Pedido para retirar: o endereço de entrega salvo continua como está. */
+    @Query("UPDATE clients SET lastOrderAt = :at WHERE id = :clientId")
+    suspend fun lembrarRetirada(clientId: String, at: Long): Int
 
     @Query(
         "UPDATE clients SET savedAddress = :address, savedReference = :reference, " +
@@ -253,6 +259,8 @@ interface AdegaCustomerDao {
             "savedNeighborhoodId = NULL, " +
             "age18ConfirmedAt = NULL, " +
             "lgpdNoticeShownAt = NULL, " +
+            // A hora do último pedido ligaria esta conversa ao pedido já sem nome.
+            "lastOrderAt = NULL, " +
             // A origem guarda o nome do contato, o apelido e a chave do contato (cliente trazido dos contatos): tudo é dado pessoal.
             "source = NULL, " +
             "anonymizedAt = :now " +

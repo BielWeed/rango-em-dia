@@ -4,6 +4,8 @@ import androidx.room.withTransaction
 import com.barberflow.app.adega.domain.CITY_NEIGHBORHOOD_ID
 import com.barberflow.app.adega.domain.CatalogSnapshot
 import com.barberflow.app.adega.domain.CreateOrderResult
+import com.barberflow.app.adega.domain.CustomerProfile
+import com.barberflow.app.adega.domain.GavetaDePedidos
 import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderDraft
@@ -16,13 +18,20 @@ import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.PricingOutcome
 import com.barberflow.app.adega.domain.ProductVariant
+import com.barberflow.app.adega.domain.ResultadoDaGravacao
 import com.barberflow.app.adega.domain.StatusChangeResult
 import com.barberflow.app.adega.domain.StoreAvailability
 import com.barberflow.app.adega.domain.StoreSettings
+import com.barberflow.app.adega.domain.UltimoPedido
+import com.barberflow.app.adega.domain.comoUltimo
+import com.barberflow.app.adega.domain.gravarPedido
+import com.barberflow.app.cardapio.LojaNoTurno
+import com.barberflow.app.cardapio.Pedido
+import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.data.AppDatabase
+import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import java.time.Instant
 
 /**
  * [onOrderCancelled] (opcional) é chamado com o id do pedido DEPOIS que a transação do cancelamento gravou, e só quando
@@ -188,6 +197,42 @@ class OrderStore(
         CreateOrderResult.Created(OrderWithItems(order, items))
     }
 
+    /** O pedido do restaurante. Tudo numa transação só: a conferência usa a [loja] lida aqui dentro, e recusa não grava nada. */
+    suspend fun gravarDoRestaurante(
+        chave: String, clientId: String, conversationId: String?, pedido: Pedido, agora: Long, loja: suspend () -> LojaNoTurno,
+    ): ResultadoDaGravacao = db.withTransaction { Gaveta().gravarPedido(chave, clientId, conversationId, pedido, loja(), agora) }
+
+    suspend fun ultimoDoRestaurante(clientId: String): UltimoPedido? = db.withTransaction {
+        lastOrderForClient(clientId)?.comoUltimo(db.adegaCustomers().client(clientId)?.toCustomerProfile())
+    }
+
+    private inner class Gaveta : GavetaDePedidos {
+        override suspend fun pedido(id: String): OrderWithItems? = order(id)
+        override suspend fun cliente(clientId: String): CustomerProfile? = db.adegaCustomers().client(clientId)?.toCustomerProfile()
+        override suspend fun clienteNovo(clientId: String): Boolean = db.orders().deliveredCountForClient(clientId) == 0
+        override suspend fun abertos(clientId: String): List<Order> = openOrdersForClient(clientId)
+        override suspend fun telefoneDaConversa(conversationId: String): String? = db.dao().messagingBinding(conversationId)?.detectedPhone
+
+        override suspend fun proximoNumero(): Int {
+            val ajustes = db.store().settings()
+            if (ajustes == null) db.store().upsertSettings(StoreSettings().toEntity(nextOrderNumber = 2)) else db.store().incrementOrderNumber()
+            return ajustes?.nextOrderNumber ?: 1
+        }
+
+        override suspend fun inserir(pedido: OrderWithItems) {
+            val o = pedido.order
+            db.orders().insertOrder(o.toEntity())
+            db.orders().insertItems(pedido.items.map { it.toEntity() })
+            db.orders().insertEvent(OrderEventEntity(id = "created:${o.id}", kind = "ORDER_CREATED", orderId = o.id, occurredAt = o.createdAt))
+            val clientId = requireNotNull(o.clientId)
+            if (o.recebimento == Recebimento.ENTREGA) {
+                db.adegaCustomers().rememberDelivery(clientId = clientId, address = o.deliveryAddress, reference = null, neighborhoodId = o.neighborhoodId, at = o.createdAt)
+            } else {
+                db.adegaCustomers().lembrarRetirada(clientId, o.createdAt)
+            }
+        }
+    }
+
     override suspend fun moveStatus(
         orderId: String,
         to: OrderStatus,
@@ -267,6 +312,8 @@ class OrderStore(
                 customerPhoneSnapshot = "",
                 deliveryAddress = "",
                 deliveryReference = "",
+                observacao = "",
+                hasLocationPin = false,
             )
         } else {
             stamped

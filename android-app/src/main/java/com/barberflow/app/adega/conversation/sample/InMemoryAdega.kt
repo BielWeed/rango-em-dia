@@ -570,6 +570,7 @@ class InMemoryAdega(
             savedNeighborhoodId = null,
             age18ConfirmedAt = null,
             lgpdNoticeShownAt = null,
+            lastOrderAt = null,
             anonymizedAt = now,
         )
 
@@ -635,6 +636,8 @@ class InMemoryAdega(
         customerPhoneSnapshot = "",
         deliveryAddress = "",
         deliveryReference = "",
+        observacao = "",
+        hasLocationPin = false,
     )
 
     private fun refreshCatalog() {
