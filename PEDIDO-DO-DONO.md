@@ -9,3 +9,11 @@
 > "Tem que ser numa sessão nova, tudo novo, né? Só para esse projeto."
 
 Transcrição automática da fala dele: palavra estranha pode ser erro de reconhecimento.
+
+## Acréscimo do dono (22/12/2026, por voz, repassado pela sessão do Barber Flow)
+
+> "Sim, só para lembrar, né? Esse do restaurante tem que ser adaptativo, porque ele tem que se servir para
+> restaurante, pizzaria, hamburgueria, pastelaria, tudo mais, entendeu?"
+
+Leitura das sessões, ainda não confirmada por ele: cardápio e montagem configuráveis pelo dono da casa, com modelos
+prontos (marmita, pizza, hambúrguer, pastel) para começar.
