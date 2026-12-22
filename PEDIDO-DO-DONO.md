@@ -41,3 +41,10 @@ Decidido: a casa escolhe entre não vender, vender só cerveja ou vender bebida 
 > "Não, pode deixar disponível, mas não precisa nem deixar o aviso, não, cara."
 
 Decidido: bebida alcoólica fica disponível, e nenhuma tela avisa sobre bloqueio do número.
+
+## Resposta do dono sobre venda a menor de idade (22/12/2026, por voz, repassada pela sessão do Barber Flow)
+
+> "sobre venda de menor de idade, isso aí você já decide aí, cara. Porque assim, restaurante é livre para todas as
+> idades, né? (...) Então acho que só se for no caso de bebida alcoólica, né?"
+
+Decidido: a idade só é perguntada a quem escolhe bebida alcoólica, uma vez por pedido (regra completa no desenho, §5.4).

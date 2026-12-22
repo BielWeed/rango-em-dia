@@ -209,13 +209,28 @@ Ao tirar ingrediente, a lista diz de qual metade: `1 Cebola, na calabresa`.
 ### 5.4 Bebida alcoólica: mais uma parte do cardápio
 
 - **Decisão dele:** fica disponível, cada casa escolhe o que vende, e nenhuma tela avisa sobre bloqueio do número.
-- **Como fica:** é um item como outro qualquer, sem chave para ligar e sem passo extra. Quem não vende não cadastra; quem só
-  vende cerveja cadastra cerveja. O item tem a marca "tem álcool", que o aplicativo já sugere pelo nome.
-- **Venda a menor, proposta para ele aprovar com o documento:** o robô pergunta se a pessoa tem 18 anos só quando ela
-  escolhe álcool, uma vez por cliente, e o pedido sai com "CONFERIR DOCUMENTO", como na Adega.
-- Quem diz não ter 18 segue o pedido sem álcool. Isso vale só para aquela conversa. "Repetir o último" passa pela mesma
-  regra. A resposta não prova a idade: quem protege a casa é conferir o documento na entrega.
-- O horário para parar de vender álcool, que a Adega tem, continua opcional em Casa.
+- **Como fica:** é um item como outro qualquer, sem passo extra para liberar. Quem não vende não cadastra; quem só vende
+  cerveja cadastra cerveja. No cadastro do item há a chave **"Tem álcool (+18)"**, que aqui nasce **desligada**, porque a
+  maioria dos itens é comida. Se o nome parecer de bebida alcoólica, a tela sugere ligar.
+
+**Idade** (decidido em 22/12: o dono delegou e disse "só se for no caso de bebida alcoólica"; não perguntar de novo)
+
+1. Pedido sem álcool: o robô nunca pergunta a idade.
+2. Na primeira bebida alcoólica escolhida, o robô pergunta, **uma vez por pedido**: `1 Tenho 18 anos ou mais · 2 Tenho menos
+   de 18`. A pergunta vem antes de a bebida entrar no carrinho.
+3. Respondeu 2: a bebida não entra, e o resto do pedido continua como estava, sem recomeçar. Se escolher outra bebida
+   alcoólica no mesmo pedido, o robô diz que ela não pode entrar, sem perguntar de novo.
+4. Pedido com álcool chega à casa marcado **"CONFERIR DOCUMENTO NA ENTREGA"** (ou "NA RETIRADA"). Se o cliente tirar a
+   bebida antes de confirmar, a marca sai junto.
+5. "Repetir o último" com álcool passa pela mesma pergunta, porque é um pedido novo.
+
+> **Para incluir a cerveja, confirme: você tem 18 anos ou mais?**
+> 1 Tenho 18 anos ou mais
+> 2 Tenho menos de 18
+> 0 Menu principal
+
+Os textos vêm da Adega; o momento da pergunta, não: lá ela vem antes do cardápio. A resposta não prova a idade: quem
+protege a casa é conferir o documento. O horário para parar de vender álcool, que a Adega tem, continua opcional em Casa.
 
 ### 5.5 Alergia e observação
 
@@ -318,9 +333,8 @@ A fase 0 vem antes de qualquer trabalho em paralelo. A compilação usa a fila d
 ## 9. O que é do Gabriel
 
 1. **Nome.** Recomendação: **Fogão Flow**. Reserva: **Restaurante em Dia**.
-2. **A pergunta dos 18 anos** em §5.4.
-3. **Preço de venda.** Fica para depois do desenho. O sócio sugere entre R$ 597 e R$ 797.
-4. **Este documento e as telas.**
+2. **Preço de venda.** Fica para depois do desenho. O sócio sugere entre R$ 597 e R$ 797.
+3. **Este documento e as telas.**
 
 ## 10. Decido sozinho durante a construção
 
