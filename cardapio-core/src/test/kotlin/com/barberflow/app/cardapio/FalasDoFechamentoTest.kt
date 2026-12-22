@@ -1,0 +1,170 @@
+package com.barberflow.app.cardapio
+
+import kotlin.random.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Letra por letra, contra as telas aprovadas 06 e 07. */
+class FalasDoFechamentoTest {
+    private val opcoesDoResumo = "1 Confirmar\n2 Escrever uma observação\n3 Mudar o pedido\n4 Mudar entrega ou pagamento\n0 Menu principal"
+
+    @Test fun marmitaClienteNovo() {
+        val c = marmitaPronta()
+        assertEquals("*Como quer receber?*\n1 Entregar\n2 Retirar na casa\n0 Menu principal", c.faz("Fechar").texto)
+        assertEquals("*Qual é o seu bairro?*\n1 Centro, R$ 5,00\n2 Jardim América, R$ 6,00\n3 Outro bairro, R$ 9,00\n0 Menu principal", c.diz("1").texto)
+        assertEquals("*Rua, número e um ponto de referência?*", c.diz("1").texto)
+        assertEquals("*Como vai pagar?*\n1 Pix\n2 Cartão na entrega\n3 Dinheiro, sem troco\n4 Dinheiro, com troco\n0 Menu principal", c.diz("Rua das Flores, 120, portão azul").texto)
+        assertEquals(
+            "*Confira seu pedido*\n1x Marmita M: frango grelhado, arroz, feijão, salada\nEntrega: Rua das Flores, 120, portão azul, Centro\nPix\n\n" +
+                "*Total: R$ 27,00, com a entrega*\nPrevisão: 40 a 60 min\n\n$opcoesDoResumo",
+            c.diz("1").texto,
+        )
+        assertEquals(
+            "*Recebemos seu pedido #20.*\nA casa vai conferir e avisar por aqui.\n\n*Chave Pix*\npix@cantinadavila.exemplo\nCantina da Vila, R$ 27,00\n" +
+                "Mande o comprovante nesta conversa.\n\nNÃO É DOCUMENTO FISCAL",
+            textoRecebido(20, c.diz("1").fechado, c.loja),
+        )
+    }
+
+    @Test fun pizzaComCervejaClienteConhecido() {
+        val c = Fechando(pizza().comBebidas()).comeca()
+        c.habitual = Habitual(Recebimento.ENTREGA, Pagamento.DINHEIRO, comTroco = true, bairroId = "jardim", endereco = "Rua Ipê, 45, casa 2")
+        c.faz("Pizza", "Grande", "1 3", "Sem borda", "Tirar ingrediente", "Cebola", "Pedir mais", "Bebidas", "Cerveja", "Tenho 18", "1")
+        assertEquals(
+            "*Igual à última vez?*\nEntregar: Rua Ipê, 45, casa 2, Jardim América, R$ 6,00\nPagar: dinheiro, com troco\n\n1 Sim\n2 Mudar entrega\n3 Mudar pagamento\n0 Menu principal",
+            c.faz("Fechar").texto,
+        )
+        assertEquals("*Troco para quanto?*\nExemplo: 100", c.diz("1").texto)
+        val resumo = c.diz("100").texto
+        assertTrue(resumo, resumo.startsWith("*Confira seu pedido*\n1x Pizza grande: metade calabresa SEM cebola, metade frango com catupiry"))
+        assertTrue(resumo, resumo.endsWith("1x Cerveja 600 ml\nEntrega: Rua Ipê, 45, casa 2, Jardim América\nDinheiro, troco para R$ 100,00\n\n*Total: R$ 73,00, com a entrega*\nPrevisão: 40 a 60 min\n\n$opcoesDoResumo"))
+        assertEquals("*Escreva sua observação.*\nEla não muda o preço.", c.diz("2").texto)
+        assertTrue(c.diz("cortar em 12 pedaços").texto.contains("\nObservação: cortar em 12 pedaços\n\n*Total: R$ 73,00"))
+        assertEquals(
+            "*Recebemos seu pedido #31.*\nA casa vai conferir e avisar por aqui.\nTenha um documento com foto na entrega.\n\nNÃO É DOCUMENTO FISCAL",
+            textoRecebido(31, c.diz("1").fechado, c.loja),
+        )
+    }
+
+    @Test fun retirada() {
+        val c = marmitaPronta().faz("Fechar", "Retirar", "Dinheiro, sem")
+        assertEquals("*Confira seu pedido*\n1x Marmita M: frango grelhado, arroz, feijão, salada\nRetirar em: Rua do Mercado, 10\nDinheiro, sem troco\n\n*Total: R$ 22,00*\nPrevisão: 20 a 30 min\n\n$opcoesDoResumo", c.texto)
+    }
+
+    @Test fun entregaQueAindaNaoComecou() {
+        val turnos = listOf(Turno("t", marmita().cardapios.single().id, 5, 480, 690, 900))
+        val c = Fechando(marmita(), "2026-12-25T09:00:00", turnos).comeca().faz("Marmita", "M,", "Frango", "1 2 4", "Fechar", "Retirar", "Pix")
+        assertTrue(c.texto, c.texto.contains("\nPrevisão: a partir das 11h30\n"))
+    }
+
+    @Test fun entregaGratis() {
+        val c = marmitaPronta().casa { l -> l.copy(bairros = listOf(Bairro("centro", "Centro", 0))) }.faz("Fechar", "Entregar")
+        assertEquals("Centro, entrega grátis", c.opcoes.single())
+        assertTrue(c.faz("Centro", "Rua das Flores, 120", "Pix").texto.contains("*Total: R$ 22,00, com entrega grátis*"))
+    }
+
+    @Test fun muitosBairrosEmPaginas() {
+        val c = marmitaPronta().casa { l -> l.copy(bairros = (1..23).map { Bairro("b$it", "Bairro $it", 100L * it) }) }.faz("Fechar", "Entregar")
+        assertEquals(11, c.opcoes.size); assertEquals("Ver mais", c.opcoes.last())
+        c.faz("Ver mais", "Ver mais"); assertEquals(listOf("Bairro 21, R$ 21,00", "Bairro 22, R$ 22,00", "Bairro 23, R$ 23,00", "Ver os anteriores"), c.opcoes)
+        assertEquals("b23", c.diz("3").p.bairroId)
+    }
+
+    @Test fun textoDoClienteNaoViraFormatacao() {
+        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro").diz("Rua *Total: R$ 1,00* 5").faz("Pix")
+        assertFalse(c.texto, c.texto.contains("*Total: R$ 1,00*"))
+    }
+
+    @Test fun pedidoEnormeCabeNaMensagem() {
+        val c = marmitaPronta()
+        val linha = c.p.montagem.carrinho.single()
+        val nomes = linha.retrato.copy(nome = "Marmita com um nome bem comprido mesmo, daquelas de quem escreve tudo no nome do prato")
+        c.p = c.p.copy(montagem = c.p.montagem.copy(carrinho = List(MAX_LINHAS) { linha.copy(quantidade = it + 1, retrato = nomes) }))
+        c.faz("Fechar", "Entregar", "Centro").diz("R".repeat(200)).faz("Pix", "Escrever").diz("o".repeat(200))
+        assertEquals(Parte.RESUMO, c.parte); assertTrue("${c.texto.length}", c.texto.length <= MAX_MENSAGEM)
+        assertEquals("nenhuma linha some", MAX_LINHAS, c.texto.lines().count { it.contains("x Marmita") })
+    }
+
+    // ---- Passeio
+
+    private fun mexe(c: Fechando, r: Random) {
+        when (r.nextInt(9)) {
+            0 -> c.muda { it.acabou(listOf("frango", "bife", "arroz", "feijao").random(r)) }
+            1 -> c.muda { it.copy(lista = it.lista.map { o -> o.copy(acabou = null) }) }
+            2 -> c.muda { it.opcao("tam.m") { o -> o.copy(precoCents = r.nextLong(1_000, 6_000)) } }
+            3 -> c.muda { it.item("cerveja") { i -> i.copy(precoCents = r.nextLong(500, 3_000)) } }
+            4 -> c.casa { l -> l.copy(bairros = listOf("centro", "jardim", "outro").filter { r.nextInt(4) > 0 }.map { Bairro(it, it, r.nextLong(0, 1_500)) }) }
+            5 -> c.casa { l -> l.copy(pagamentos = Pagamento.entries.filter { r.nextInt(4) > 0 }.toSet()) }
+            6 -> c.casa { it.copy(minimoCents = r.nextLong(0, 4_000)) }
+            7 -> c.casa { it.copy(entrega = if (r.nextInt(4) > 0) Prazo(40, 60) else null, retirada = if (r.nextInt(4) > 0) Prazo(20, 30) else null) }
+            else -> { c.casaAgora = if (r.nextBoolean()) CasaAgora(pausa = Pausa.AteEuVoltar) else CasaAgora(); c.vendeAlcool = r.nextInt(4) > 0 }
+        }
+    }
+
+    private fun resposta(c: Fechando, r: Random): String {
+        val n = c.falar.fala.opcoes.size
+        if (r.nextInt(12) == 0) return listOf("0", "quero dois", "${n + 1}", "?").random(r)
+        return when {
+            c.parte == Parte.ENDERECO -> "Rua ${r.nextInt(900)}, casa"
+            c.parte == Parte.TROCO -> "${r.nextInt(5, 200)}"
+            c.parte == Parte.OBSERVACAO -> listOf("mandar talher", "1").random(r)
+            n == 0 -> List(c.p.montagem.escolhidos.size.coerceAtLeast(1)) { "${r.nextInt(1, 4)}" }.joinToString(" ")
+            // Puxa para a frente: fechar e confirmar são a opção 1.
+            (c.parte == Parte.RESUMO || c.p.montagem.tela == Tela.CARRINHO) && r.nextInt(3) > 0 -> "1"
+            else -> "${r.nextInt(1, n + 1)}"
+        }
+    }
+
+    @Test fun passeioAoAcasoAteConfirmar() {
+        var confirmados = 0; var entregas = 0; var comTroco = 0; var comAlcool = 0; var resumosNovos = 0; var paradas = 0
+        repeat(3_000) { semente ->
+            val r = Random(semente); val c = Fechando(marmita().comBebidas()).comeca()
+            if (r.nextBoolean()) c.habitual = Habitual(Recebimento.entries.random(r), Pagamento.entries.random(r), r.nextBoolean(), "centro", "Rua Ipê, 45")
+            for (passo in 1..60) {
+                val onde = "semente $semente, passo $passo, ${c.parte}, ${c.p.montagem.tela}"
+                val mexeu = r.nextInt(6) == 0; if (mexeu) mexe(c, r)
+                val antes = c.p; val eraResumo = (c.a as? Andamento.Falar)?.takeIf { c.parte == Parte.RESUMO }?.let { c.texto }
+                val disse = if (c.a is Andamento.Falar) resposta(c, r) else null
+                when {
+                    disse == null -> c.comeca()
+                    r.nextInt(20) == 0 -> { c.deNovo(); if (!mexeu) assertEquals(onde, antes, c.p); continue }
+                    r.nextInt(40) == 0 -> { c.localiza(); continue }
+                    else -> c.diz(disse)
+                }
+                when (val a = c.a) {
+                    is Andamento.Falar -> {
+                        assertTrue("$onde: ${c.texto.length}", c.texto.length <= MAX_MENSAGEM); assertTrue(onde, a.fala.avisos.none { it.isEmpty() })
+                        if (c.parte == Parte.RESUMO) {
+                            assertEquals("$onde: total", subtotal(c.p.montagem.carrinho)!! + c.p.visto!!.taxaCents, c.p.visto!!.totalCents)
+                            assertTrue(onde, c.texto.contains(reais(c.p.visto!!.totalCents)))
+                            if (eraResumo != null && disse == "1") { resumosNovos++; assertTrue("$onde: resumo novo sem dizer o que mudou", a.refeita) }
+                        }
+                    }
+                    is Andamento.Parada -> { paradas++; assertEquals(onde, antes.montagem.carrinho, c.p.montagem.carrinho) }
+                    is Andamento.Confirmado -> {
+                        confirmados++; val f = a.fechado; val visto = antes.visto!!
+                        assertEquals("$onde: só o 1 no resumo confirma", "1", disse)
+                        assertTrue("$onde: o cliente viu este total", eraResumo!!.contains("*Total: ${reais(f.totalCents)}"))
+                        assertEquals(onde, visto, Visto(f.taxaCents, f.totalCents)); assertEquals(onde, f.subtotalCents + f.taxaCents, f.totalCents)
+                        assertEquals(onde, f.linhas.sumOf { it.totalCents }, f.subtotalCents)
+                        for (l in f.linhas) assertEquals(onde, l.unidadeCents, (calcular(c.loja.casa.cardapio.vende(l.itemId), l.escolhas) as ResultadoDaConta.Ok).preco.unidadeCents)
+                        assertTrue(onde, f.pagamento in c.base.pagamentos); assertTrue(onde, f.subtotalCents >= c.base.minimoCents)
+                        if (f.recebimento == Recebimento.RETIRADA) { assertEquals(onde, 0L, f.taxaCents); assertEquals(onde, null, f.endereco) } else {
+                            entregas++; assertEquals(onde, c.base.bairros.first { it.id == f.bairro!!.id }.taxaCents, f.taxaCents); assertTrue(onde, f.endereco!!.isNotEmpty())
+                        }
+                        f.trocoCents?.let { comTroco++; assertTrue(onde, it > f.totalCents); assertEquals(onde, Pagamento.DINHEIRO, f.pagamento) }
+                        assertEquals(onde, f.linhas.any { it.itemId == "cerveja" }, f.conferirIdade)
+                        if (f.conferirIdade) { comAlcool++; assertEquals("$onde: álcool sem idade", true, c.p.montagem.maiorDeIdade); assertTrue(onde, c.vendeAlcool) }
+                        assertEquals(onde, f, conferirParaGravar(c.p, c.loja)); assertTrue(onde, c.casaAgora.pausa == null)
+                        break
+                    }
+                    else -> {}
+                }
+            }
+        }
+        println("PASSEIO confirmados=$confirmados entregas=$entregas comTroco=$comTroco comAlcool=$comAlcool resumosNovos=$resumosNovos paradas=$paradas")
+        assertTrue("o passeio precisa passar por tudo", confirmados > 500 && entregas > 200 && comTroco > 50 && comAlcool > 100 && resumosNovos > 50 && paradas > 50)
+    }
+}

@@ -33,8 +33,18 @@ internal data class Desenho(
     val corpo: List<String> = emptyList(),
     val extra: List<String> = emptyList(),
     val pagina: Int = 0,
+    val rodape: Boolean = true,
 ) {
-    fun fala(avisos: List<String>) = Fala(avisos.filter { it.isNotEmpty() }, titulo, corpo, opcoes.map { OpcaoDaFala(it.texto, it.grupo) }, extra)
+    fun fala(avisos: List<String>) = Fala(avisos.filter { it.isNotEmpty() }.distinct(), titulo, corpo, opcoes.map { OpcaoDaFala(it.texto, it.grupo) }, extra, rodape)
+}
+
+/** Escolha única: até [POR_PAGINA] opções por mensagem, e depois as de navegação. */
+internal fun paginado(pagina: Int, opcoes: List<Opcao>, fixas: List<Opcao>): Desenho {
+    val paginas = opcoes.chunked(POR_PAGINA)
+    val atual = pagina.coerceIn(0, paginas.lastIndex.coerceAtLeast(0))
+    val mais = if (atual < paginas.lastIndex) listOf(Opcao(MAIS, "Ver mais")) else emptyList()
+    val antes = if (atual > 0) listOf(Opcao(ANTES, "Ver os anteriores")) else emptyList()
+    return Desenho(paginas.getOrElse(atual) { emptyList() } + mais + antes + fixas, pagina = atual)
 }
 
 /** O que cada tela mostra, sempre a partir do que está à venda agora. Não decide nada: só lista. */
@@ -129,22 +139,13 @@ internal class Listas(private val casa: CasaNoTurno) {
 
     private fun inicio(m: Montagem): Desenho? {
         val entradas = entradas().ifEmpty { return null }
-        return paginado(m, entradas.map(::entrada), verCarrinho(m)).copy(titulo = titulo(m), extra = aindaHoje())
+        return paginado(m.pagina, entradas.map(::entrada), verCarrinho(m)).copy(titulo = titulo(m), extra = aindaHoje())
     }
 
     private fun categorias(m: Montagem): Desenho? {
         val id = m.cardapioId?.takeIf(::podeEntrar) ?: return null
         val categorias = visiveis(id).ifEmpty { return null }
-        return paginado(m, categorias.map { entrada("categoria:${it.id}") }, listOf(Opcao(VOLTAR, "Voltar")) + verCarrinho(m)).copy(titulo = nomeCardapio(id))
-    }
-
-    /** Escolha única: até [POR_PAGINA] opções por mensagem, e depois as de navegação. */
-    private fun paginado(m: Montagem, opcoes: List<Opcao>, fixas: List<Opcao>): Desenho {
-        val paginas = opcoes.chunked(POR_PAGINA)
-        val pagina = m.pagina.coerceIn(0, paginas.lastIndex.coerceAtLeast(0))
-        val mais = if (pagina < paginas.lastIndex) listOf(Opcao(MAIS, "Ver mais")) else emptyList()
-        val antes = if (pagina > 0) listOf(Opcao(ANTES, "Ver os anteriores")) else emptyList()
-        return Desenho(paginas.getOrElse(pagina) { emptyList() } + mais + antes + fixas, pagina = pagina)
+        return paginado(m.pagina, categorias.map { entrada("categoria:${it.id}") }, listOf(Opcao(VOLTAR, "Voltar")) + verCarrinho(m)).copy(titulo = nomeCardapio(id))
     }
 
     /** A categoria da tela, enquanto o cardápio dela aceita item novo. */
@@ -160,7 +161,7 @@ internal class Listas(private val casa: CasaNoTurno) {
             val preco = if (item.ondeFicaOPreco == OndeFicaOPreco.ITEM) ", ${reais(item.precoCents ?: 0L)}" else ""
             Opcao("item:${item.id}", limpo(item.nome) + preco + (if (item.descricao.isBlank()) "" else "\n${limpo(item.descricao)}"))
         }
-        return paginado(m, opcoes, navegar + verCarrinho(m))
+        return paginado(m.pagina, opcoes, navegar + verCarrinho(m))
             .copy(titulo = if (direto) titulo(m) else limpo(categoria.nome), extra = if (direto) aindaHoje() else emptyList())
     }
 
@@ -197,7 +198,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         val primeira = r.escolhas.porEtapa.isEmpty() && m.conferencia == null
         val contem = if (primeira) listOfNotNull(Avisos.contem(listOf(item.item))) else emptyList()
         val titulo = pergunta(nome, etapa, limite)
-        if (limite.max == 1 && opcoes.size > POR_PAGINA) return paginado(m, opcoes, nenhum).copy(titulo = titulo, extra = contem)
+        if (limite.max == 1 && opcoes.size > POR_PAGINA) return paginado(m.pagina, opcoes, nenhum).copy(titulo = titulo, extra = contem)
         return Desenho(opcoes + nenhum, limite, titulo, extra = ajudaDaEtapa(item, etapa, possiveis, limite) + contem)
     }
 
@@ -251,7 +252,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         val linhas = when {
             destaque.isNotEmpty() -> destaque.flatMap { listOf("*${tituloDaLinha(it)}*") + listOfNotNull(detalheDaLinha(it)) }
             m.carrinho.size <= COM_DETALHE -> m.carrinho.flatMap { listOf("*${tituloDaLinha(it)}*") + listOfNotNull(detalheCurto(it)) }
-            else -> m.carrinho.map(::tituloDaLinha)
+            else -> m.carrinho.map { cortado(tituloDaLinha(it), 110) }
         }
         val ingrediente = if (comRetiraveis(m).isEmpty()) emptyList() else listOf(Opcao(INGREDIENTE, "Tirar ingrediente"))
         val repetir = if (m.carrinho.last().retrato.temEtapas) listOf(Opcao(REPETIR, "Repetir com mudança")) else emptyList()
@@ -271,7 +272,7 @@ internal class Listas(private val casa: CasaNoTurno) {
             Acao.INGREDIENTE -> "Tirar ingrediente de qual?"
             else -> "Mudar a quantidade de qual?"
         }
-        return paginado(m, opcoes, verCarrinho(m)).copy(titulo = titulo)
+        return paginado(m.pagina, opcoes, verCarrinho(m)).copy(titulo = titulo)
     }
 
     private fun ingredientes(m: Montagem): Desenho? {

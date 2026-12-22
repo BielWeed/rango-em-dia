@@ -1,0 +1,381 @@
+package com.barberflow.app.cardapio
+
+import java.time.Duration
+import java.time.Instant
+
+enum class Recebimento { ENTREGA, RETIRADA }
+
+enum class Pagamento { PIX, CARTAO, DINHEIRO }
+
+/** "Outro bairro", quando a casa entrega na cidade toda, é um destes, no fim da lista. */
+data class Bairro(val id: String, val nome: String, val taxaCents: Long)
+
+data class Prazo(val minMin: Int, val maxMin: Int)
+
+/** A casa no instante do turno: o que o fechamento precisa saber de fora. [entrega] e [retirada] `null` = a casa não faz. */
+data class LojaNoTurno(
+    val casa: CasaNoTurno,
+    val agora: Instant,
+    /** Quando a casa volta a aceitar pedido, para o aviso de pausa. `null` = ninguém sabe. */
+    val voltaAs: Instant? = null,
+    val nome: String = "",
+    val entrega: Prazo? = null,
+    val retirada: Prazo? = null,
+    val enderecoDaCasa: String = "",
+    val bairros: List<Bairro> = emptyList(),
+    val minimoCents: Long = 0L,
+    val pagamentos: Set<Pagamento> = emptySet(),
+    val pixChave: String = "",
+    val pixTitular: String = "",
+)
+
+/** Como o cliente recebeu e pagou da última vez. */
+data class Habitual(
+    val recebimento: Recebimento,
+    val pagamento: Pagamento,
+    val comTroco: Boolean = false,
+    val bairroId: String? = null,
+    val endereco: String? = null,
+)
+
+enum class Parte { MONTANDO, IGUAL, RECEBER, BAIRRO, ENDERECO, PAGAMENTO, TROCO, RESUMO, OBSERVACAO, MUDAR }
+
+/** O pedido inteiro em andamento: o que o aplicativo grava entre uma mensagem e outra. */
+data class Pedido(
+    val montagem: Montagem = Montagem(),
+    val parte: Parte = Parte.MONTANDO,
+    val mostrados: List<String> = emptyList(),
+    val pagina: Int = 0,
+    val recebimento: Recebimento? = null,
+    val bairroId: String? = null,
+    val endereco: String? = null,
+    val temLocalizacao: Boolean = false,
+    val pagamento: Pagamento? = null,
+    val comTroco: Boolean = false,
+    val trocoCents: Long? = null,
+    val observacao: String = "",
+    /** Já respondeu "Igual à última vez?" neste pedido. */
+    val igualRespondido: Boolean = false,
+    /** Taxa e total que o último resumo mostrou. O "1" só fecha se ainda forem os mesmos. */
+    val visto: Visto? = null,
+)
+
+data class Visto(val taxaCents: Long, val totalCents: Long)
+
+/** O pedido confirmado pelo cliente, com tudo congelado. */
+data class PedidoFechado(
+    val linhas: List<LinhaDoCarrinho>,
+    val subtotalCents: Long,
+    val taxaCents: Long,
+    val totalCents: Long,
+    val recebimento: Recebimento,
+    val bairro: Bairro?,
+    val endereco: String?,
+    val temLocalizacao: Boolean,
+    val pagamento: Pagamento,
+    val trocoCents: Long?,
+    val observacao: String,
+    /** Tem bebida alcoólica: a casa confere o documento na entrega ou na retirada. */
+    val conferirIdade: Boolean,
+    val previsaoDe: Instant,
+    val previsaoAte: Instant,
+    /** "40 a 60 min" ou "a partir das 11h30", como o cliente viu. */
+    val previsao: String,
+)
+
+sealed interface Andamento {
+    val pedido: Pedido
+
+    /** [refeita]: como em [Passo.Mostrar]. [entendeu] `false` conta para chamar uma pessoa da casa. */
+    data class Falar(override val pedido: Pedido, val fala: Fala, val refeita: Boolean = false, val entendeu: Boolean = true) : Andamento
+    data class Menu(override val pedido: Pedido) : Andamento
+    data class NadaAVenda(override val pedido: Pedido, val avisos: List<String> = emptyList()) : Andamento
+    data class Parada(override val pedido: Pedido, val voltaAs: Instant?) : Andamento
+    /** A casa não tem como receber ou cobrar agora: só uma pessoa resolve. */
+    data class ChamarPessoa(override val pedido: Pedido) : Andamento
+    data class Confirmado(override val pedido: Pedido, val fechado: PedidoFechado) : Andamento
+}
+
+fun fazerPedido(p: Pedido, habitual: Habitual?, loja: LojaNoTurno): Andamento = Fechador(loja, habitual).run { daMontagem(p, comecar(p.montagem, loja.casa)) }
+
+/** [perdidas]: nomes das linhas gravadas que não abriram mais. */
+fun repetirUltimo(linhas: List<LinhaDoCarrinho>, perdidas: List<String>, p: Pedido, habitual: Habitual?, loja: LojaNoTurno): Andamento =
+    Fechador(loja, habitual).run { daMontagem(p, repetir(linhas, p.montagem, loja.casa, perdidas)) }
+
+fun responder(p: Pedido, baloes: List<String>, habitual: Habitual?, loja: LojaNoTurno): Andamento = Fechador(loja, habitual).responder(p, baloes)
+
+fun reexibir(p: Pedido, habitual: Habitual?, loja: LojaNoTurno): Andamento = Fechador(loja, habitual).reexibir(p)
+
+/** O cliente mandou a localização pelo WhatsApp, em qualquer momento. */
+fun localizacao(p: Pedido, habitual: Habitual?, loja: LojaNoTurno): Andamento = Fechador(loja, habitual).localizacao(p)
+
+/** A última conferência, dentro da gravação. `null` = algo mudou desde o resumo que o cliente viu. */
+fun conferirParaGravar(p: Pedido, loja: LojaNoTurno): PedidoFechado? = (Fechador(loja, null).confirmar(p) as? Andamento.Confirmado)?.fechado
+
+/** O texto pode responder à tela de agora? Pergunta de idade e resumo só depois de lidos: ali nada mandado antes vale. */
+fun entende(p: Pedido, texto: String): Boolean {
+    val m = p.montagem
+    val lida = when {
+        p.parte == Parte.RESUMO || (p.parte == Parte.MONTANDO && m.tela == Tela.IDADE) -> return false
+        p.parte == Parte.ENDERECO || p.parte == Parte.OBSERVACAO || p.parte == Parte.TROCO -> return texto.any { it.isLetterOrDigit() }
+        p.parte != Parte.MONTANDO -> lerEscolhas(listOf(texto), p.mostrados.size, Limite(1, 1))
+        m.tela == Tela.QUANTAS -> lerQuantidades(listOf(texto), m.escolhidos.size)
+        m.tela == Tela.QUANTIDADE -> lerQuantidades(listOf(texto), 1)
+        else -> lerEscolhas(listOf(texto), m.mostrados.size - (if (m.limite.min == 0) 1 else 0), m.limite)
+    }
+    return lida !is Resposta.Ruim
+}
+
+internal class Fechador(private val loja: LojaNoTurno, private val habitual: Habitual?) {
+    private val telas = TelasDoFechamento(loja)
+
+    // ---- A montagem por dentro do pedido
+
+    fun daMontagem(p: Pedido, passo: Passo): Andamento {
+        val novo = p.copy(montagem = passo.montagem, parte = Parte.MONTANDO, mostrados = emptyList(), pagina = 0)
+        return when (passo) {
+            is Passo.Mostrar -> Andamento.Falar(novo, passo.fala, passo.refeita)
+            is Passo.NaoEntendi -> Andamento.Falar(novo, passo.fala, passo.refeita, entendeu = false)
+            is Passo.Fechar -> seguir(novo)
+            is Passo.MenuPrincipal -> Andamento.Menu(novo)
+            is Passo.NadaAVenda -> Andamento.NadaAVenda(novo, passo.avisos)
+            is Passo.CasaParada -> Andamento.Parada(novo, loja.voltaAs)
+            is Passo.Conferido -> {
+                val mudou = passo.mudancas.map(Avisos::mudanca)
+                // Só agora o repetido toma o lugar do pedido que estava começado: desistir no meio não perde nada.
+                val limpo = if (passo.repetindo) Pedido(novo.montagem, temLocalizacao = novo.temLocalizacao) else novo
+                // No pedido repetido, o cliente precisa ver o carrinho que mudou antes de seguir. Na conferência do resumo, vê o resumo.
+                if (passo.repetindo && mudou.isNotEmpty()) carrinho(limpo, mudou) else seguir(limpo, mudou, refeita = true)
+            }
+        }
+    }
+
+    private fun carrinho(p: Pedido, avisos: List<String>): Andamento = daMontagem(p, mostrarCarrinho(p.montagem, loja.casa, avisos))
+
+    // ---- O que falta perguntar
+
+    private val jeitos: List<Recebimento> = listOfNotNull(
+        Recebimento.ENTREGA.takeIf { loja.entrega != null && loja.bairros.isNotEmpty() },
+        Recebimento.RETIRADA.takeIf { loja.retirada != null },
+    )
+
+    private fun bairro(p: Pedido): Bairro? = loja.bairros.firstOrNull { it.id == p.bairroId }
+
+    /** Tira o que não vale mais e vai para a primeira pergunta sem resposta, ou para o resumo. */
+    private fun seguir(p: Pedido, avisos: List<String> = emptyList(), refeita: Boolean = false): Andamento {
+        if (p.montagem.carrinho.isEmpty()) return daMontagem(p, comecar(p.montagem, loja.casa))
+        if (jeitos.isEmpty() || loja.pagamentos.isEmpty()) return Andamento.ChamarPessoa(p)
+        val subtotal = subtotal(p.montagem.carrinho) ?: return carrinho(p, avisos + Avisos.CHEIO)
+        if (subtotal < loja.minimoCents) return carrinho(p, avisos + telas.faltaParaOMinimo(subtotal))
+
+        val ditos = avisos.toMutableList()
+        var q = p
+        if (q.recebimento != null && q.recebimento !in jeitos) {
+            ditos += telas.naoFazMais(q.recebimento!!)
+            q = q.copy(recebimento = null, bairroId = null, endereco = null)
+        }
+        if (q.recebimento == Recebimento.ENTREGA && q.bairroId != null && bairro(q) == null) {
+            ditos += TelasDoFechamento.SEM_BAIRRO
+            q = q.copy(bairroId = null, endereco = null)
+        }
+        if (q.pagamento != null && q.pagamento !in loja.pagamentos) {
+            ditos += telas.naoAceitaMais(q.pagamento!!)
+            q = q.copy(pagamento = null, comTroco = false, trocoCents = null)
+        }
+
+        // Saiu uma opção: a lista nova tem outros números, e nada mandado antes de ela chegar escolhe nela.
+        fun pergunta(x: Pedido): Andamento = mostrar(x, ditos, refeita || ditos.size > avisos.size)
+        val primeiraVez = q.recebimento == null && q.pagamento == null && !q.igualRespondido && !q.temLocalizacao
+        if (primeiraVez && habitualVale()) return pergunta(q.copy(parte = Parte.IGUAL))
+        if (q.recebimento == null) {
+            if (jeitos.size > 1) return pergunta(q.copy(parte = Parte.RECEBER))
+            q = q.copy(recebimento = jeitos.single())
+        }
+        if (q.recebimento == Recebimento.ENTREGA) {
+            if (q.bairroId == null) return pergunta(q.copy(parte = Parte.BAIRRO))
+            if (q.endereco == null) return pergunta(q.copy(parte = Parte.ENDERECO))
+        }
+        val taxa = if (q.recebimento == Recebimento.ENTREGA) bairro(q)!!.taxaCents else 0L
+        val total = Cents.plus(subtotal, taxa)
+        if (!Cents.isValid(total)) return carrinho(q, ditos + Avisos.CHEIO)
+        if (q.pagamento == null) {
+            val unico = loja.pagamentos.singleOrNull()?.takeIf { it != Pagamento.DINHEIRO } ?: return pergunta(q.copy(parte = Parte.PAGAMENTO))
+            q = q.copy(pagamento = unico, comTroco = false, trocoCents = null)
+        }
+        // Troco só existe em dinheiro, e só quando sobra.
+        if (q.pagamento != Pagamento.DINHEIRO || q.trocoCents == total) q = q.copy(comTroco = false, trocoCents = null)
+        if (q.comTroco) {
+            val troco = q.trocoCents
+            if (troco != null && troco <= total) ditos += telas.trocoNaoCobre(troco, total)
+            if (troco == null || troco <= total) return pergunta(q.copy(parte = Parte.TROCO, trocoCents = null))
+        }
+        val antes = q.visto
+        if (antes != null && antes.taxaCents != taxa) ditos += telas.taxaMudou(bairro(q), taxa)
+        return pergunta(q.copy(parte = Parte.RESUMO, visto = Visto(taxa, total)))
+    }
+
+    /** "Igual à última vez?" só aparece se tudo dela ainda vale agora. */
+    private fun habitualVale(): Boolean {
+        val h = habitual ?: return false
+        val entregaVale = h.recebimento == Recebimento.RETIRADA || (loja.bairros.any { it.id == h.bairroId } && !h.endereco.isNullOrBlank())
+        return h.recebimento in jeitos && entregaVale && h.pagamento in loja.pagamentos
+    }
+
+    private fun mostrar(p: Pedido, avisos: List<String> = emptyList(), refeita: Boolean = false, entendeu: Boolean = true): Andamento {
+        val pagina = p.pagina.takeIf { p.parte == Parte.BAIRRO } ?: 0
+        val d = telas.desenhar(p.copy(pagina = pagina), habitual)
+        return Andamento.Falar(p.copy(mostrados = d.opcoes.map { it.token }, pagina = d.pagina), d.fala(avisos), refeita, entendeu)
+    }
+
+    fun reexibir(p: Pedido): Andamento {
+        if (p.parte == Parte.MONTANDO) return daMontagem(p, reexibir(p.montagem, loja.casa))
+        // MUDAR e OBSERVACAO são telas que o cliente pediu: não estão entre as que faltam.
+        if (p.parte == Parte.MUDAR || p.parte == Parte.OBSERVACAO) return mostrar(p)
+        val novo = if (p.parte == Parte.IGUAL && !habitualVale()) seguir(p.copy(igualRespondido = true)) else seguir(p)
+        return if (novo is Andamento.Falar) novo.copy(refeita = novo.refeita || novo.pedido.parte != p.parte || novo.pedido.mostrados != p.mostrados || novo.pedido.visto != p.visto) else novo
+    }
+
+    private fun naoEntendi(p: Pedido, aviso: String): Andamento {
+        val novo = reexibir(p)
+        return if (novo is Andamento.Falar) novo.copy(fala = novo.fala.copy(avisos = novo.fala.avisos + aviso), entendeu = false) else novo
+    }
+
+    fun localizacao(p: Pedido): Andamento {
+        val novo = reexibir(p.copy(temLocalizacao = true))
+        return if (novo is Andamento.Falar) novo.copy(fala = novo.fala.copy(avisos = listOf(TelasDoFechamento.LOCALIZACAO) + novo.fala.avisos)) else novo
+    }
+
+    // ---- Resposta do cliente
+
+    fun responder(p: Pedido, baloes: List<String>): Andamento {
+        if (p.parte == Parte.MONTANDO) return daMontagem(p, responder(p.montagem, baloes, loja.casa))
+        if (lerEscolhas(baloes, 1, Limite(1, 1)) == Resposta.Menu) return daMontagem(p, Passo.MenuPrincipal(p.montagem.semPendencia()))
+        val escrito = baloes.joinToString(" ").replace(ESPACOS, " ").trim()
+        return when (p.parte) {
+            Parte.ENDERECO -> endereco(p, escrito)
+            Parte.TROCO -> troco(p, escrito)
+            Parte.OBSERVACAO -> observacao(p, escrito)
+            else -> when (val lida = lerEscolhas(baloes, p.mostrados.size, Limite(1, 1))) {
+                is Resposta.Numeros -> escolher(p, p.mostrados[lida.valores.single() - 1])
+                is Resposta.Ruim -> naoEntendi(p, Avisos.motivo(lida.motivo, Limite(1, 1), ""))
+                else -> naoEntendi(p, Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""))
+            }
+        }
+    }
+
+    private fun escolher(p: Pedido, token: String): Andamento {
+        val id = token.substringAfter(':')
+        val h = habitual
+        return when (token.substringBefore(':')) {
+            MAIS -> mostrar(p.copy(pagina = p.pagina + 1), refeita = true)
+            ANTES -> mostrar(p.copy(pagina = p.pagina - 1), refeita = true)
+            "igual" -> {
+                val r = p.copy(igualRespondido = true)
+                if (h == null || !habitualVale()) return seguir(r, refeita = true)
+                val comEntrega = r.copy(recebimento = h.recebimento, bairroId = h.bairroId, endereco = h.endereco)
+                val comPagamento = r.copy(pagamento = h.pagamento, comTroco = h.comTroco, trocoCents = null)
+                seguir(when (id) {
+                    "entrega" -> comPagamento
+                    "pagamento" -> comEntrega
+                    else -> comEntrega.copy(pagamento = h.pagamento, comTroco = h.comTroco, trocoCents = null)
+                })
+            }
+            "receber" -> seguir(p.copy(recebimento = Recebimento.valueOf(id), bairroId = null, endereco = null))
+            "bairro" -> seguir(p.copy(bairroId = id))
+            "pagar" -> seguir(p.copy(pagamento = Pagamento.valueOf(id.substringBefore('+')), comTroco = id.endsWith("+troco"), trocoCents = null))
+            "mudar" -> when (id) {
+                "entrega" -> seguir(p.copy(recebimento = null, bairroId = null, endereco = null, igualRespondido = true, visto = null))
+                else -> seguir(p.copy(pagamento = null, comTroco = false, trocoCents = null, igualRespondido = true))
+            }
+            "confirmar" -> confirmar(p)
+            "observacao" -> mostrar(p.copy(parte = Parte.OBSERVACAO)).lida()
+            "itens" -> daMontagem(p, comecar(p.montagem, loja.casa)).lida()
+            else -> mostrar(p.copy(parte = Parte.MUDAR)).lida()
+        }
+    }
+
+    /** Veio do resumo: um número mandado em seguida, sem ler, não pode escolher nada na tela nova. */
+    private fun Andamento.lida(): Andamento = if (this is Andamento.Falar) copy(refeita = true) else this
+
+    private fun endereco(p: Pedido, escrito: String): Andamento {
+        val curto = !p.temLocalizacao && (escrito.length < 5 || escrito.none { it.isLetter() })
+        return when {
+            escrito.none { it.isLetterOrDigit() } || curto -> naoEntendi(p, TelasDoFechamento.ENDERECO_CURTO)
+            escrito.length > MAX_TEXTO -> naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
+            else -> seguir(p.copy(endereco = escrito))
+        }
+    }
+
+    private fun troco(p: Pedido, escrito: String): Andamento {
+        val total = totalDe(p) ?: return seguir(p, refeita = true)
+        val valor = lerDinheiro(escrito) ?: return naoEntendi(p, TelasDoFechamento.TROCO_RUIM)
+        return when {
+            valor < total -> naoEntendi(p, telas.trocoNaoCobre(valor, total))
+            valor == total -> seguir(p.copy(comTroco = false, trocoCents = null))
+            else -> seguir(p.copy(trocoCents = valor))
+        }
+    }
+
+    private fun observacao(p: Pedido, escrito: String): Andamento = when {
+        escrito.length > MAX_TEXTO -> naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
+        escrito == "1" && p.observacao.isNotEmpty() -> seguir(p.copy(observacao = ""))
+        escrito.none { it.isLetter() } -> naoEntendi(p, TelasDoFechamento.OBSERVACAO_RUIM)
+        else -> seguir(p.copy(observacao = escrito))
+    }
+
+    private fun totalDe(p: Pedido): Long? {
+        val taxa = if (p.recebimento == Recebimento.ENTREGA) (bairro(p) ?: return null).taxaCents else 0L
+        return subtotal(p.montagem.carrinho)?.let { Cents.plus(it, taxa) }?.takeIf(Cents::isValid)
+    }
+
+    // ---- Confirmar
+
+    /** Confere tudo de novo. Se nada mudou desde o resumo que ele viu, fecha; se mudou, mostra o resumo novo e espera outro "1". */
+    fun confirmar(p: Pedido): Andamento {
+        val passo = reconferir(p.montagem, loja.casa)
+        if (passo !is Passo.Conferido || passo.mudancas.isNotEmpty()) return daMontagem(p, passo).lida()
+        val q = p.copy(montagem = passo.montagem)
+        val depois = seguir(q, refeita = true)
+        val igual = depois is Andamento.Falar && depois.pedido.parte == Parte.RESUMO && depois.pedido.visto == p.visto && depois.fala.avisos.isEmpty()
+        return if (igual) Andamento.Confirmado(q, fechar(depois.pedido)) else depois
+    }
+
+    private fun fechar(p: Pedido): PedidoFechado {
+        val carrinho = p.montagem.carrinho
+        val visto = p.visto!!
+        val entrega = p.recebimento == Recebimento.ENTREGA
+        val (de, ate) = telas.previsaoDe(p)
+        return PedidoFechado(
+            linhas = carrinho,
+            subtotalCents = subtotal(carrinho)!!,
+            taxaCents = visto.taxaCents,
+            totalCents = visto.totalCents,
+            recebimento = p.recebimento!!,
+            bairro = if (entrega) bairro(p) else null,
+            endereco = if (entrega) p.endereco else null,
+            temLocalizacao = entrega && p.temLocalizacao,
+            pagamento = p.pagamento!!,
+            trocoCents = p.trocoCents,
+            observacao = p.observacao,
+            conferirIdade = carrinho.any { it.retrato.alcool },
+            previsaoDe = de,
+            previsaoAte = ate,
+            previsao = telas.previsaoEmTexto(p),
+        )
+    }
+}
+
+/** Endereço e observação. */
+const val MAX_TEXTO: Int = 200
+private val ESPACOS = Regex("\\s+")
+private val DINHEIRO = Regex("(?:(?:troco )?(?:para|pra|p/) |nota de )?(?:r\\$ ?)?([0-9]{1,3}(?:\\.[0-9]{3})+|[0-9]{1,7})(?:[,.]([0-9]{2}))?(?: ?reais)?")
+
+/** "100", "100,00", "R$ 1.200", "troco para 50". `null` = não dá para ter certeza do valor. */
+internal fun lerDinheiro(escrito: String): Long? {
+    val achado = DINHEIRO.matchEntire(escrito.lowercase().trim().trimEnd('.', '!')) ?: return null
+    val inteiros = achado.groupValues[1].replace(".", "").toLongOrNull()?.takeIf { it <= Cents.MAX / 100 } ?: return null
+    val centavos = achado.groupValues[2].ifEmpty { "0" }.toLong()
+    return (inteiros * 100 + centavos).takeIf { it > 0 }?.takeIf(Cents::isValid)
+}
+
+internal fun mais(agora: Instant, minutos: Int): Instant = agora.plus(Duration.ofMinutes(minutos.toLong()))

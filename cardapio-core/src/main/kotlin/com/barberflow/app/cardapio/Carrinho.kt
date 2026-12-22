@@ -47,7 +47,7 @@ fun montarLinha(item: ItemAVenda, cardapioId: String, escolhas: Escolhas, quanti
         val opcoes = etapa.opcoes.filter { it.id in pedidas }.map { OpcaoEscolhida(it.id, it.nome) }
         if (opcoes.isEmpty()) null else DetalheDaEtapa(etapa.etapa.id, etapa.etapa.nome, jeito(item, etapa), opcoes)
     }
-    val tamanho = detalhes.firstOrNull { it.jeito == Jeito.TAMANHO }?.opcoes?.first()?.nome
+    val tamanho = detalhes.firstOrNull { it.jeito == Jeito.TAMANHO }?.opcoes?.first()
     return LinhaDoCarrinho(
         itemId = item.item.id,
         cardapioId = cardapioId,
@@ -55,11 +55,11 @@ fun montarLinha(item: ItemAVenda, cardapioId: String, escolhas: Escolhas, quanti
         quantidade = quantidade,
         unidadeCents = preco.unidadeCents,
         retrato = Retrato(
-            nome = comTamanho(item.item.nome, tamanho),
+            nome = comTamanho(item.item.nome, tamanho?.nome),
             detalhes = detalhes,
             retiraveis = retiraveis(item, escolhas),
             alcool = temAlcool(item, escolhas),
-            temEtapas = item.etapas.isNotEmpty(),
+            temEtapas = item.etapasPara(tamanho?.id).isNotEmpty(),
         ),
     )
 }

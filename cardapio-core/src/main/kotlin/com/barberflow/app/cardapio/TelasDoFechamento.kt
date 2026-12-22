@@ -1,0 +1,126 @@
+package com.barberflow.app.cardapio
+
+import java.time.Instant
+
+/** O texto e as opções de cada tela do fechamento, iguais às telas aprovadas 06 e 07. Não decide nada. */
+internal class TelasDoFechamento(private val loja: LojaNoTurno) {
+    fun desenhar(p: Pedido, habitual: Habitual?): Desenho = when (p.parte) {
+        Parte.MONTANDO -> error("a montagem tem as telas dela")
+        Parte.IGUAL -> igual(habitual!!)
+        Parte.RECEBER -> Desenho(listOf(Opcao("receber:ENTREGA", "Entregar"), Opcao("receber:RETIRADA", "Retirar na casa")), titulo = "Como quer receber?")
+        Parte.BAIRRO -> paginado(p.pagina, loja.bairros.map { Opcao("bairro:${it.id}", "${limpo(it.nome)}, ${taxa(it.taxaCents)}") }, emptyList()).copy(titulo = "Qual é o seu bairro?")
+        Parte.ENDERECO -> Desenho(titulo = if (p.temLocalizacao) "Qual é o número e um ponto de referência?" else "Rua, número e um ponto de referência?", rodape = false)
+        Parte.PAGAMENTO -> pagamento(p)
+        Parte.TROCO -> Desenho(titulo = "Troco para quanto?", corpo = listOf("Exemplo: 100"), rodape = false)
+        Parte.OBSERVACAO -> Desenho(
+            titulo = "Escreva sua observação.",
+            corpo = listOf("Ela não muda o preço.") + (if (p.observacao.isEmpty()) emptyList() else listOf("Para tirar a que já está no pedido, mande 1.")),
+            rodape = false,
+        )
+        Parte.MUDAR -> Desenho(listOf(Opcao("mudar:entrega", "Entrega ou retirada"), Opcao("mudar:pagamento", "Pagamento")), titulo = "O que quer mudar?")
+        Parte.RESUMO -> resumo(p)
+    }
+
+    private fun taxa(cents: Long) = if (cents == 0L) "entrega grátis" else reais(cents)
+    private fun bairro(id: String?) = loja.bairros.firstOrNull { it.id == id }
+
+    private fun igual(h: Habitual): Desenho {
+        val onde = if (h.recebimento == Recebimento.RETIRADA) "Retirar na casa" else bairro(h.bairroId)!!.let { "Entregar: ${limpo(h.endereco!!)}, ${limpo(it.nome)}, ${taxa(it.taxaCents)}" }
+        val como = when (h.pagamento) {
+            Pagamento.PIX -> "Pix"
+            Pagamento.CARTAO -> "cartão"
+            Pagamento.DINHEIRO -> if (h.comTroco) "dinheiro, com troco" else "dinheiro, sem troco"
+        }
+        return Desenho(
+            listOf(Opcao("igual:sim", "Sim"), Opcao("igual:entrega", "Mudar entrega"), Opcao("igual:pagamento", "Mudar pagamento")),
+            titulo = "Igual à última vez?", corpo = listOf(onde, "Pagar: $como", ""),
+        )
+    }
+
+    private fun pagamento(p: Pedido): Desenho {
+        val onde = if (p.recebimento == Recebimento.RETIRADA) "na retirada" else "na entrega"
+        val opcoes = Pagamento.entries.filter { it in loja.pagamentos }.flatMap {
+            when (it) {
+                Pagamento.PIX -> listOf(Opcao("pagar:PIX", "Pix"))
+                Pagamento.CARTAO -> listOf(Opcao("pagar:CARTAO", "Cartão $onde"))
+                Pagamento.DINHEIRO -> listOf(Opcao("pagar:DINHEIRO", "Dinheiro, sem troco"), Opcao("pagar:DINHEIRO+troco", "Dinheiro, com troco"))
+            }
+        }
+        return Desenho(opcoes, titulo = "Como vai pagar?")
+    }
+
+    private fun resumo(p: Pedido): Desenho {
+        val visto = p.visto!!
+        val b = bairro(p.bairroId)
+        val onde = when (p.recebimento!!) {
+            Recebimento.ENTREGA -> "Entrega: ${limpo(p.endereco!!)}, ${limpo(b!!.nome)}"
+            Recebimento.RETIRADA -> if (loja.enderecoDaCasa.isBlank()) "Retirar na casa" else "Retirar em: ${limpo(loja.enderecoDaCasa)}"
+        }
+        val como = when (p.pagamento!!) {
+            Pagamento.PIX -> "Pix"
+            Pagamento.CARTAO -> if (p.recebimento == Recebimento.RETIRADA) "Cartão na retirada" else "Cartão na entrega"
+            Pagamento.DINHEIRO -> p.trocoCents?.let { "Dinheiro, troco para ${reais(it)}" } ?: "Dinheiro, sem troco"
+        }
+        val total = when {
+            p.recebimento == Recebimento.RETIRADA -> ""
+            visto.taxaCents == 0L -> ", com entrega grátis"
+            else -> ", com a entrega"
+        }
+        return Desenho(
+            opcoes = listOf(
+                Opcao("confirmar", "Confirmar"), Opcao("observacao", "Escrever uma observação"), Opcao("itens", "Mudar o pedido"), Opcao("mudar-entrega", "Mudar entrega ou pagamento"),
+            ),
+            titulo = "Confira seu pedido",
+            corpo = linhasDoResumo(p.montagem.carrinho) + listOf(onde, como) + (if (p.observacao.isEmpty()) emptyList() else listOf("Observação: ${limpo(p.observacao)}")) +
+                listOf("", "*Total: ${reais(visto.totalCents)}$total*", "Previsão: ${previsaoEmTexto(p)}", ""),
+        )
+    }
+
+    fun previsaoDe(p: Pedido): Pair<Instant, Instant> {
+        val prazo = (if (p.recebimento == Recebimento.RETIRADA) loja.retirada else loja.entrega) ?: Prazo(0, 0)
+        val cardapios = p.montagem.carrinho.map { it.cardapioId }.toSet()
+        return previsao(cardapios, loja.casa.momento, prazo.minMin, loja.agora) to previsao(cardapios, loja.casa.momento, prazo.maxMin, loja.agora)
+    }
+
+    /** "40 a 60 min", ou a hora em que começa a sair, para quem pede a marmita às 9h. */
+    fun previsaoEmTexto(p: Pedido): String {
+        val prazo = (if (p.recebimento == Recebimento.RETIRADA) loja.retirada else loja.entrega) ?: Prazo(0, 0)
+        val (de, _) = previsaoDe(p)
+        return when {
+            de.isAfter(mais(loja.agora, prazo.minMin)) -> "a partir das ${hora(de, loja.casa.fuso)}"
+            prazo.minMin == prazo.maxMin -> "${prazo.minMin} min"
+            else -> "${prazo.minMin} a ${prazo.maxMin} min"
+        }
+    }
+
+    // ---- Avisos
+
+    fun faltaParaOMinimo(subtotal: Long) = "Faltam ${reais(loja.minimoCents - subtotal)} para o pedido mínimo de ${reais(loja.minimoCents)}."
+    fun naoFazMais(r: Recebimento) = if (r == Recebimento.ENTREGA) "A casa não está entregando agora." else "A casa não está com retirada agora."
+    fun naoAceitaMais(p: Pagamento) = "A casa não está aceitando ${when (p) { Pagamento.PIX -> "Pix"; Pagamento.CARTAO -> "cartão"; Pagamento.DINHEIRO -> "dinheiro" }} agora."
+    fun trocoNaoCobre(valor: Long, total: Long) = "O total é ${reais(total)}, e ${reais(valor)} não cobre."
+    fun taxaMudou(b: Bairro?, taxa: Long) = if (b == null) "" else "Entrega para ${limpo(b.nome)}: ${taxa(taxa)}."
+
+    companion object {
+        const val SEM_BAIRRO = "A casa não está mais entregando nesse bairro."
+        const val LOCALIZACAO = "Recebi sua localização. Ela vai junto com o endereço."
+        const val ENDERECO_CURTO = "Preciso do endereço completo. Exemplo: Rua das Flores, 120, portão azul"
+        const val TEXTO_LONGO = "Ficou longo demais. Escreva em até $MAX_TEXTO letras."
+        const val OBSERVACAO_RUIM = "Escreva a observação com palavras. Exemplo: mandar talher"
+        const val TROCO_RUIM = "Não entendi o valor. Mande só o número. Exemplo: 100"
+    }
+}
+
+/** "Recebemos seu pedido #20.", com a chave Pix e o documento, quando for o caso. */
+fun textoRecebido(numero: Int, f: PedidoFechado, loja: LojaNoTurno): String = textoRecebido(numero, f.conferirIdade, f.recebimento, f.pagamento, f.totalCents, loja)
+
+fun textoRecebido(numero: Int, conferirIdade: Boolean, recebimento: Recebimento, pagamento: Pagamento, totalCents: Long, loja: LojaNoTurno): String = buildList<String> {
+    add("*Recebemos seu pedido #$numero.*")
+    add("A casa vai conferir e avisar por aqui.")
+    if (conferirIdade) add("Tenha um documento com foto na ${if (recebimento == Recebimento.ENTREGA) "entrega" else "retirada"}.")
+    add("")
+    if (pagamento == Pagamento.PIX) {
+        addAll(listOf("*Chave Pix*", loja.pixChave, "${limpo(loja.pixTitular.ifBlank { loja.nome })}, ${reais(totalCents)}", "Mande o comprovante nesta conversa.", ""))
+    }
+    add("NÃO É DOCUMENTO FISCAL")
+}.joinToString("\n")

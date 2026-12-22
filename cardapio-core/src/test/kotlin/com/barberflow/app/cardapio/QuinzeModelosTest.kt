@@ -65,13 +65,15 @@ class QuinzeModelosTest {
     }
 
     /** Muda uma peça qualquer: acabou, voltou, trocou de preço, desligou, tamanho com outro limite, virou bebida alcoólica. */
-    private fun mexe(c: CardapioDaCasa, r: Random): CardapioDaCasa = when (r.nextInt(8)) {
+    private fun mexe(c: CardapioDaCasa, r: Random): CardapioDaCasa = when (r.nextInt(11)) {
         0 -> c.item(c.itens.random(r).id) { it.copy(acabou = if (it.acabou == null) Acabou(null) else null) }
         1, 2 -> c.daCasa(c.lista.random(r).id) { it.copy(acabou = if (it.acabou == null) Acabou(null) else null) }
         3 -> c.item(c.itens.random(r).id) { if (it.precoCents == null) it else it.copy(precoCents = r.nextLong(100, 9_000)) }
         4 -> c.opcao(c.opcoes.random(r).id) { if (it.precoCents == null) it else it.copy(precoCents = r.nextLong(0, 9_000)) }
         5 -> c.etapa(c.etapas.random(r).id) { if (it.tipo == TipoEtapa.ESCOLHA) it.copy(ativa = !it.ativa) else it }
         6 -> c.etapa(c.etapas.random(r).id) { if (it.tipo == TipoEtapa.ESCOLHA) it.copy(limite = Limite(r.nextInt(0, 3), 3)) else it }
+        7, 8 -> c.item(c.itens.random(r).id) { it.copy(alcool = !it.alcool) }
+        9 -> c.opcao(c.opcoes.filter { it.precoPorTamanho.isNotEmpty() }.random(r).id) { o -> o.copy(precoPorTamanho = o.precoPorTamanho.mapValues { r.nextLong(100, 9_000) }, naoMistura = r.nextInt(4) == 0) }
         else -> c.daCasa(c.lista.random(r).id) { it.copy(alcool = !it.alcool, retiraveis = if (r.nextBoolean()) emptyList() else listOf(Ingrediente("x", "Cebola"))) }
     }
 
@@ -87,7 +89,7 @@ class QuinzeModelosTest {
 
     @Test fun passeioAoAcaso() {
         val base = modelo("marmita", "pizza", "hamburguer", "salgados", "acai", "bebidas")
-        var fechados = 0; var conferidos = 0; var comAlcool = 0; var mudaram = 0
+        var fechados = 0; var conferidos = 0; var comAlcool = 0; var mudaram = 0; var subiram = 0
         repeat(2_000) { semente ->
             val r = Random(semente); val c = Conversa(base).comeca()
             repeat(40) { passo ->
@@ -110,23 +112,34 @@ class QuinzeModelosTest {
                 assertTrue(onde, c.carrinho.size <= MAX_LINHAS)
                 for (l in c.carrinho) if (l.retrato.alcool) { comAlcool++; if (c.m.conferencia == null && antes.conferencia == null) assertEquals("$onde: álcool sem idade", true, c.m.maiorDeIdade) }
                 // Quem acabou de entrar no carrinho tem o preço da conta naquele momento.
+                // Tirar um ingrediente destaca a linha que já estava lá, com o preço que o cliente viu: não é item novo.
                 if (p is Passo.Mostrar) for (i in c.m.destaque) {
                     val l = c.carrinho[i]
                     val agora = (situacao(c.cardapio, l.itemId, SEXTA) as? Situacao.AVenda)?.item
-                    if (l !in antes.carrinho && l.itemId !in antes.carrinho.map { it.itemId }) assertEquals(onde, agora?.let { calcular(it, l.escolhas) }.let { (it as ResultadoDaConta.Ok).preco.unidadeCents }, l.unidadeCents)
+                    if (antes.carrinho.none { it.itemId == l.itemId && it.escolhas.porEtapa == l.escolhas.porEtapa }) {
+                        val conta = agora?.let { calcular(it, l.escolhas) }
+                        assertEquals("$onde: ${l.retrato.nome}, $conta, antes ${antes.tela}", (conta as? ResultadoDaConta.Ok)?.preco?.unidadeCents, l.unidadeCents)
+                    }
                 }
                 if (p is Passo.Conferido) {
                     conferidos++; if (p.mudancas.isNotEmpty()) mudaram++
-                    for (l in c.carrinho) {
+                    // Conferência de várias mensagens: a casa pode mexer numa linha já conferida. O "1" do resumo confere tudo de novo, e é ele que fecha.
+                    if (antes.conferencia == null) for (l in c.carrinho) {
                         val item = c.cardapio.vende(l.itemId)
                         assertEquals(onde, l.unidadeCents, (calcular(item, l.escolhas) as ResultadoDaConta.Ok).preco.unidadeCents)
                         assertTrue(onde, !temAlcool(item, l.escolhas) || c.m.maiorDeIdade == true)
                     }
-                    if (p.mudancas.isEmpty() && antes.conferencia == null) assertEquals("$onde: mudou em silêncio", subtotal(antes.carrinho), subtotal(c.carrinho))
+                    // Também quando a conferência levou várias mensagens: comparado com o carrinho de antes dela.
+                    val originais = antes.conferencia?.originais ?: antes.carrinho
+                    fun essencia(ls: List<LinhaDoCarrinho>) = ls.map { listOf(it.itemId, it.quantidade, it.unidadeCents, it.escolhas.porEtapa.values.flatten().toSet()) }
+                    if (p.mudancas.isEmpty()) assertEquals("$onde: mudou em silêncio", essencia(originais), essencia(c.carrinho))
+                    if (originais.size == c.carrinho.size) for ((a, d) in originais.zip(c.carrinho)) {
+                        if (d.unidadeCents > a.unidadeCents) { subiram++; assertTrue("$onde: ${d.retrato.nome} subiu calado, ${p.mudancas}", p.mudancas.any { it is Mudanca.Preco && it.agoraCents == d.unidadeCents }) }
+                    }
                 }
             }
         }
-        println("PASSEIO fechados=$fechados conferidos=$conferidos mudaram=$mudaram linhasComAlcool=$comAlcool")
-        assertTrue("o passeio precisa passar por tudo", fechados > 300 && conferidos > 300 && mudaram > 100 && comAlcool > 100)
+        println("PASSEIO fechados=$fechados conferidos=$conferidos mudaram=$mudaram linhasComAlcool=$comAlcool subiram=$subiram")
+        assertTrue("o passeio precisa passar por tudo", fechados > 300 && conferidos > 300 && mudaram > 100 && comAlcool > 100 && subiram > 50)
     }
 }

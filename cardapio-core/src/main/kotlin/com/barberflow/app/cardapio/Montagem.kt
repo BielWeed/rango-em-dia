@@ -139,6 +139,9 @@ fun reconferir(m: Montagem, casa: CasaNoTurno): Passo {
 fun repetir(linhas: List<LinhaDoCarrinho>, m: Montagem, casa: CasaNoTurno, perdidas: List<String> = emptyList()): Passo =
     Motor(casa).conferir(m.semPendencia(), linhas.take(MAX_LINHAS), repetindo = true, jaSabe = perdidas.map { Mudanca.Saiu(it) })
 
+/** O carrinho inteiro, com avisos do fechamento (pedido mínimo, o que mudou no pedido repetido). */
+internal fun mostrarCarrinho(m: Montagem, casa: CasaNoTurno, avisos: List<String>): Passo = Motor(casa).verCarrinho(m, avisos = avisos, refeita = true)
+
 /** Larga o que estava pela metade. O carrinho fica, e uma conferência interrompida devolve o carrinho de antes dela. */
 fun Montagem.semPendencia(): Montagem = when (val k = conferencia) {
     null -> Montagem(maiorDeIdade = maiorDeIdade, carrinho = carrinho)
@@ -199,16 +202,18 @@ internal class Motor(private val casa: CasaNoTurno) {
 
     fun reexibir(m: Montagem): Passo {
         val novo = when {
-            m.tela == Tela.ETAPA || (m.tela == Tela.IDADE && m.rascunho != null) -> continuar(m)
+            m.tela == Tela.ETAPA || (m.tela == Tela.IDADE && m.rascunho != null) -> retomar(m)
             m.tela == Tela.QUANTAS || (m.tela == Tela.IDADE && m.escolhidos.isNotEmpty()) -> continuarVarios(m)
             else -> mostrar(m)
         }
-        return if (novo is Passo.Mostrar) novo.copy(refeita = novo.refeita || novo.montagem.mostrados != m.mostrados) else novo
+        return if (novo is Passo.Mostrar) novo.copy(refeita = novo.refeita || novo.montagem.mostrados != m.mostrados || novo.montagem.limite != m.limite) else novo
     }
 
     private fun naoEntendi(m: Montagem, motivo: MotivoRuim, detalhe: String = ""): Passo {
         val novo = reexibir(m)
         if (novo !is Passo.Mostrar) return novo
+        // A tela dele não existe mais: vale o aviso do que mudou, e não o erro da lista antiga em cima da nova.
+        if (novo.montagem.tela != m.tela || novo.montagem.etapaId != m.etapaId) return novo.copy(refeita = true)
         return Passo.NaoEntendi(novo.montagem, motivo, novo.fala.copy(avisos = novo.fala.avisos + Avisos.motivo(motivo, m.limite, detalhe)), novo.refeita)
     }
 
@@ -239,8 +244,8 @@ internal class Motor(private val casa: CasaNoTurno) {
         val token = tokens.first()
         val id = token.substringAfter(':')
         return when {
-            token == MAIS -> mostrar(m.copy(pagina = m.pagina + 1), refeita = true)
-            token == ANTES -> mostrar(m.copy(pagina = m.pagina - 1), refeita = true)
+            token == MAIS -> virar(m.copy(pagina = m.pagina + 1))
+            token == ANTES -> virar(m.copy(pagina = m.pagina - 1))
             token == VOLTAR -> abrir(m)
             token == VER_CARRINHO -> verCarrinho(m)
             m.tela == Tela.VARIOS -> escolherVarios(m, tokens.map { it.substringAfter(':') })
@@ -255,6 +260,8 @@ internal class Motor(private val casa: CasaNoTurno) {
         }
     }
 
+    private fun virar(m: Montagem): Passo = if (m.tela == Tela.ETAPA) retomar(m, refeita = true) else mostrar(m, refeita = true)
+
     // ---- Um item
 
     private fun escolherItem(m: Montagem, itemId: String): Passo {
@@ -263,16 +270,54 @@ internal class Motor(private val casa: CasaNoTurno) {
         return continuar(m.copy(rascunho = Rascunho(itemId, cardapioId)))
     }
 
+    /** A pergunta de agora, sem resposta nova. O que ele via e acabou nesse meio-tempo é dito antes de seguir. */
+    private fun retomar(m: Montagem, refeita: Boolean = false): Passo {
+        val r = m.rascunho
+        val item = r?.let { listas.itemDe(m, it) }
+        if (r == null || item == null) return continuar(m, refeita = refeita)
+        semTamanho(m, r, item)?.let { return it }
+        val etapa = item.etapas.firstOrNull { it.etapa.id == m.etapaId }
+        val pulada = etapa == null || listas.possiveis(m, etapa, listas.tamanhoDe(item, r.escolhas)).isEmpty() && etapa.etapa.limite.min == 0
+        val nomes = if (m.tela == Tela.ETAPA && pulada) m.mostrados.filter { it.startsWith("opcao:") }.map { listas.nomeDaOpcao(it.substringAfter(':')) } else emptyList()
+        val (novo, avisos) = acabaram(m, nomes)
+        return continuar(novo, avisos, refeita || avisos.isNotEmpty())
+    }
+
+    /** O tamanho escolhido acabou: avisa e pergunta de novo. */
+    private fun semTamanho(m: Montagem, r: Rascunho, item: ItemAVenda): Passo? {
+        val etapaId = item.tamanho?.etapa?.id ?: return null
+        val pedido = r.escolhas.porEtapa[etapaId].orEmpty()
+        if (pedido.isEmpty() || listas.tamanhoDe(item, r.escolhas) != null) return null
+        val (novo, avisos) = acabaram(m, pedido.map(listas::nomeDaOpcao))
+        return continuar(novo.copy(rascunho = r.copy(escolhas = r.escolhas.copy(porEtapa = r.escolhas.porEtapa - etapaId))), avisos, refeita = true)
+    }
+
+    /** Na conferência, o que acabou também conta como mudança: o pedido precisa de um resumo novo. */
+    private fun acabaram(m: Montagem, nomes: List<String>): Pair<Montagem, List<String>> {
+        val ditos = nomes.filter { it.isNotEmpty() }
+        val k = m.conferencia
+        if (ditos.isEmpty()) return m to emptyList()
+        if (k == null) return m to listOf(Avisos.acabou(ditos))
+        val mudou = Mudanca.Acabou(k.atual?.retrato?.nome.orEmpty(), ditos)
+        return m.copy(conferencia = k.copy(mudancas = k.mudancas + mudou)) to listOf(Avisos.mudanca(mudou))
+    }
+
     private fun responderEtapa(m: Montagem, ids: List<String>): Passo {
         val r = m.rascunho ?: return abrir(m)
         val etapaId = m.etapaId.orEmpty()
         val item = listas.itemDe(m, r) ?: return perdeu(m, Avisos.acabou(listOf(listas.nomeDoItem(r.itemId))))
+        semTamanho(m, r, item)?.let { return it }
         val tamanhoId = listas.tamanhoDe(item, r.escolhas)
-        val tamanhoPedido = item.tamanho?.let { r.escolhas.porEtapa[it.etapa.id] }.orEmpty()
-        if (tamanhoId == null && tamanhoPedido.isNotEmpty()) return continuar(m, listOf(Avisos.acabou(tamanhoPedido.map(listas::nomeDaOpcao))), refeita = true)
-        val possiveis = item.etapas.firstOrNull { it.etapa.id == etapaId }?.let { listas.possiveis(m, it, tamanhoId) }.orEmpty()
+        val etapa = item.etapas.firstOrNull { it.etapa.id == etapaId }
+        val possiveis = etapa?.let { listas.possiveis(m, it, tamanhoId) }.orEmpty()
         val sumiram = ids.filter { id -> possiveis.none { it.id == id } }
-        if (sumiram.isNotEmpty()) return continuar(m, listOf(Avisos.acabou(sumiram.map(listas::nomeDaOpcao))), refeita = true)
+        if (sumiram.isNotEmpty()) { val (novo, avisos) = acabaram(m, sumiram.map(listas::nomeDaOpcao)); return continuar(novo, avisos, refeita = true) }
+        // A casa mudou quantos podem ser escolhidos depois que a lista saiu.
+        val limite = etapa?.let { listas.limite(it, tamanhoId, possiveis) }
+        if (limite != null) {
+            if (ids.size > limite.max) return continuar(m, listOf(Avisos.motivo(MotivoRuim.PASSOU, limite, "")), refeita = true)
+            if (ids.size < limite.min) return continuar(m, listOf(Avisos.motivo(MotivoRuim.FALTOU, limite, "")), refeita = true)
+        }
         val sozinho = possiveis.filter { it.id in ids }.firstOrNull { it.opcao.naoMistura }
         if (ids.size > 1) { if (sozinho != null) return naoEntendi(m, MotivoRuim.NAO_MISTURA, sozinho.nome) }
         val novas = r.escolhas.copy(porEtapa = r.escolhas.porEtapa + (etapaId to ids))
@@ -326,7 +371,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         if (m.conferencia != null) return linhaConferida(m, m.conferencia, linha, avisos)
         if (!listas.podeEntrar(r.cardapioId)) return perdeu(m, encerrou(r.cardapioId), avisos)
         val junto = juntar(m.carrinho, linha) ?: return verCarrinho(m, avisos = avisos + Avisos.CHEIO, refeita = true)
-        val contem = if (item.etapas.isEmpty()) listOfNotNull(Avisos.contem(listOf(item.item))) else emptyList()
+        val contem = if (!linha.retrato.temEtapas) listOfNotNull(Avisos.contem(listOf(item.item))) else emptyList()
         return verCarrinho(m.copy(carrinho = junto.carrinho), listOf(junto.indice), avisos + contem, refeita)
     }
 
@@ -367,7 +412,9 @@ internal class Motor(private val casa: CasaNoTurno) {
 
     private fun quantas(m: Montagem, valores: List<Int>): Passo {
         val itens = m.escolhidos.mapNotNull(listas::aVenda)
-        if (itens.size != m.escolhidos.size) return continuarVarios(m)
+        // Acabou, ou virou bebida alcoólica, depois da pergunta das quantidades.
+        val faltaIdade = m.maiorDeIdade != true && itens.any { it.item.alcool }
+        if (itens.size != m.escolhidos.size || faltaIdade) return continuarVarios(m)
         val cardapioId = m.cardapioId.orEmpty()
         if (!listas.podeEntrar(cardapioId)) return abrir(m, listOf(encerrou(cardapioId)), refeita = true)
         var carrinho = m.carrinho
@@ -389,7 +436,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         val nomes = barradas.map(listas::nomeDaOpcao)
         // Na conferência, o chope que saiu do combo conta como mudança: o pedido precisa de um resumo novo.
         val anotado = novo.conferencia?.let { k -> k.copy(mudancas = k.mudancas + nomes.map { Mudanca.SoMaior(it) }) }
-        return continuar(novo.copy(conferencia = anotado), nomes.map(Avisos::menor))
+        return continuar(novo.copy(conferencia = anotado), nomes.map(Avisos::menor), refeita = barradas.isNotEmpty())
     }
 
     // ---- O carrinho
@@ -441,6 +488,12 @@ internal class Motor(private val casa: CasaNoTurno) {
     /** Copia a última linha e pergunta de novo a etapa escolhida. As outras só voltam se não couberem mais (troca de tamanho). */
     private fun repetirMudando(m: Montagem, etapaId: String): Passo {
         val ultima = m.carrinho.last()
+        if (!listas.podeEntrar(ultima.cardapioId)) return verCarrinho(m, avisos = listOf(encerrou(ultima.cardapioId)), refeita = true)
+        // Sem o que perguntar, ele ganharia mais um item igual sem ter pedido.
+        if (listas.etapasDaUltima(m).none { it.etapa.id == etapaId }) {
+            val nome = c.etapas.firstOrNull { it.id == etapaId }?.nome ?: listas.nomeDoItem(ultima.itemId)
+            return verCarrinho(m, avisos = listOf(Avisos.acabou(listOf(nome))), refeita = true)
+        }
         val escolhas = ultima.escolhas.copy(porEtapa = ultima.escolhas.porEtapa - etapaId)
         return continuar(m.copy(rascunho = Rascunho(ultima.itemId, ultima.cardapioId, escolhas, doCarrinho = true)))
     }
@@ -483,6 +536,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         val porEtapa = linha.escolhas.porEtapa.toMutableMap()
         val refazer = mutableSetOf<String>()
         val perdidas = mutableListOf<String>()
+        val mudancas = mutableListOf<Mudanca>()
         val tamanhoId = listas.tamanhoDe(item, linha.escolhas)
         val faltaTamanho = item.tamanho != null && tamanhoId == null
         for ((etapaId, ids) in linha.escolhas.porEtapa) {
@@ -493,12 +547,22 @@ internal class Motor(private val casa: CasaNoTurno) {
                 else -> listas.possiveis(m, etapa, tamanhoId).map { it.id }.toSet()
             }
             val sumiram = ids.filter { it !in agora }
-            if (etapa != null) { if (sumiram.isEmpty()) continue }
-            perdidas += sumiram
+            if (etapa != null) {
+                val possiveis = if (faltaTamanho) emptyList() else listas.possiveis(m, etapa, tamanhoId)
+                if (sumiram.isEmpty()) {
+                    val limite = listas.limite(etapa, tamanhoId, possiveis)
+                    if (faltaTamanho || possiveis.size < limite.min || serve(ids, possiveis, limite)) continue
+                    // Tudo à venda, mas a casa mudou quantos podem ou o que mistura.
+                    mudancas += Mudanca.Refeita(linha.retrato.nome)
+                }
+            }
+            // O que ainda está à venda só some da lista dele por ser bebida alcoólica.
+            val barradas = if (etapa == null || faltaTamanho) emptySet() else etapa.opcoesPara(tamanhoId).map { it.id }.toSet().intersect(sumiram.toSet())
+            mudancas += barradas.map { Mudanca.SoMaior(listas.nomeDaOpcao(it)) }
+            perdidas += sumiram - barradas
             porEtapa.remove(etapaId)
             if (etapa != null) refazer += etapaId
         }
-        val mudancas = mutableListOf<Mudanca>()
         val nomes = linha.retrato.detalhes.flatMap { it.opcoes }.associate { it.id to it.nome }
         if (perdidas.isNotEmpty()) mudancas += Mudanca.Acabou(linha.retrato.nome, perdidas.map { nomes[it].orEmpty() })
         val restam = Escolhas(porEtapa)
@@ -513,13 +577,15 @@ internal class Motor(private val casa: CasaNoTurno) {
     private fun linhaConferida(m: Montagem, k: EmConferencia, nova: LinhaDoCarrinho, avisos: List<String>): Passo {
         val antes = k.atual
         val mesma = antes != null && escolhidasDe(antes) == escolhidasDe(nova)
-        val preco = if (antes != null && mesma && antes.unidadeCents != nova.unidadeCents) {
+        // Com escolhas diferentes, a queda se explica pelo que saiu. Pagar mais nunca passa calado.
+        val preco = if (antes != null && (if (mesma) antes.unidadeCents != nova.unidadeCents else antes.unidadeCents < nova.unidadeCents)) {
             listOf(Mudanca.Preco(nova.retrato.nome, antes.unidadeCents, nova.unidadeCents))
         } else {
             emptyList()
         }
         // Resposta diferente da original nunca fecha sem resumo novo, mesmo quando nada "acabou" (a casa criou uma etapa).
-        val refeita = if (!mesma && k.mudancas.isEmpty()) listOf(Mudanca.Refeita(nova.retrato.nome)) else emptyList()
+        val desta = setOf(nova.retrato.nome) + (antes?.let { a -> a.retrato.detalhes.flatMap { d -> d.opcoes.map { it.nome } } + a.retrato.nome }.orEmpty())
+        val refeita = if (!mesma && preco.isEmpty() && k.mudancas.none { nomeDe(it) in desta }) listOf(Mudanca.Refeita(nova.retrato.nome)) else emptyList()
         val coube = subtotal(m.carrinho + nova) != null
         val novas = if (coube) preco + refeita else listOf(Mudanca.Saiu(nova.retrato.nome))
         val seguinte = k.copy(atual = null, mudancas = k.mudancas + novas)
@@ -527,11 +593,22 @@ internal class Motor(private val casa: CasaNoTurno) {
         return prosseguir(m.copy(carrinho = carrinho, rascunho = null, etapaId = null, conferencia = seguinte), avisos)
     }
 
+    private fun nomeDe(m: Mudanca): String = when (m) {
+        is Mudanca.Preco -> m.nome
+        is Mudanca.Saiu -> m.nome
+        is Mudanca.Acabou -> m.nome
+        is Mudanca.SoMaior -> m.nome
+        is Mudanca.Refeita -> m.nome
+        is Mudanca.NaoDaParaTirar -> m.nome
+    }
+
     private fun escolhidasDe(l: LinhaDoCarrinho) = l.escolhas.porEtapa.values.flatten().toSet()
 
     private fun conferido(m: Montagem, k: EmConferencia, avisos: List<String>): Passo {
-        val pronta = m.copy(conferencia = null).semPendencia()
-        if (pronta.carrinho.isEmpty()) return abrir(pronta, (avisos + k.mudancas.map(Avisos::mudanca)).distinct(), refeita = true)
+        // Nada do pedido antigo está à venda: o carrinho que ele já tinha continua como estava.
+        val fica = if (k.repetindo && m.carrinho.isEmpty()) m.copy(carrinho = k.originais, maiorDeIdade = k.idadeAntes) else m
+        val pronta = fica.copy(conferencia = null).semPendencia()
+        if (m.carrinho.isEmpty()) return abrir(pronta, (avisos + k.mudancas.map(Avisos::mudanca)).distinct(), refeita = true)
         return Passo.Conferido(pronta.copy(tela = Tela.CARRINHO), k.mudancas, k.repetindo)
     }
 }

@@ -5,17 +5,21 @@ import java.time.ZoneId
 
 data class OpcaoDaFala(val texto: String, val grupo: String? = null)
 
-/** Uma mensagem do robô, na ordem em que aparece. O `0 Menu principal` fecha todas. */
+/** Uma mensagem do robô, na ordem em que aparece. [rodape]: a linha "0 Menu principal". O `0` vale até onde ela não aparece. */
 data class Fala(
     val avisos: List<String> = emptyList(),
     val titulo: String? = null,
     val corpo: List<String> = emptyList(),
     val opcoes: List<OpcaoDaFala> = emptyList(),
     val extra: List<String> = emptyList(),
+    val rodape: Boolean = true,
+    /** "Prazer, Ana Paula!", colada na pergunta que vem embaixo. */
+    val saudacao: String? = null,
 )
 
 /** O texto que vai para o WhatsApp, igual às telas aprovadas (`docs/design/2026-12-restaurante`). */
 fun texto(fala: Fala): String = buildList<String> {
+    fala.saudacao?.let { add(it) }
     if (fala.avisos.isNotEmpty()) { addAll(fala.avisos); add("") }
     fala.titulo?.let { add("*$it*") }
     addAll(fala.corpo)
@@ -26,7 +30,7 @@ fun texto(fala: Fala): String = buildList<String> {
         add("${i + 1} ${opcao.texto}")
     }
     if (fala.extra.isNotEmpty()) { add(""); addAll(fala.extra) }
-    add("0 Menu principal")
+    if (fala.rodape) add("0 Menu principal")
 }.joinToString("\n")
 
 /** Frases que vêm no topo da mensagem. Nenhuma culpa o cliente. */
@@ -66,7 +70,7 @@ internal object Avisos {
         is Mudanca.Saiu -> "${limpo(m.nome)} saiu do pedido: não está mais à venda agora."
         is Mudanca.SoMaior -> menor(m.nome)
         is Mudanca.Refeita -> "${limpo(m.nome)}: a casa mudou as opções deste item."
-        is Mudanca.Acabou -> "${limpo(m.nome)}: acabou ${emLista(m.opcoes.map(::limpo))}."
+        is Mudanca.Acabou -> "${limpo(m.nome)}: acabou ${emListaCurta(m.opcoes.map(::limpo))}."
         is Mudanca.NaoDaParaTirar -> "${limpo(m.nome)}: não dá mais para tirar ${limpo(m.ingrediente)}."
     }
 }
@@ -79,11 +83,13 @@ fun texto(mudanca: Mudanca): String = Avisos.mudanca(mudanca)
 fun tituloDaLinha(l: LinhaDoCarrinho): String = (if (l.quantidade > 1) "${l.quantidade}x " else "") + "${limpo(l.retrato.nome)}, ${reais(l.totalCents)}"
 
 /** "Metade calabresa SEM cebola, metade frango." · "Com ovo e queijo a mais. SEM tomate." · `null` = nada a dizer. */
-fun detalheDaLinha(l: LinhaDoCarrinho): String? {
+fun detalheDaLinha(l: LinhaDoCarrinho): String? = partes(l).let { frases -> if (frases.isEmpty()) null else frases.joinToString(" ") { "${maiuscula(it)}." } }
+
+private fun partes(l: LinhaDoCarrinho): List<String> {
     val sem = l.sem.groupBy { it.chave.substringBefore('/') }
     fun semDe(dono: String) = sem[dono].orEmpty().map { "SEM ${minuscula(limpo(it.nome))}" }
     fun opcao(o: OpcaoEscolhida) = (listOf(minuscula(limpo(o.nome))) + semDe(o.id)).joinToString(" ")
-    val frases = l.retrato.detalhes.filter { it.jeito != Jeito.TAMANHO }.map { d ->
+    return l.retrato.detalhes.filter { it.jeito != Jeito.TAMANHO }.map { d ->
         val nomes = d.opcoes.map(::opcao)
         when (d.jeito) {
             Jeito.METADES -> if (nomes.size == 2) nomes.joinToString(", ") { "metade $it" } else emLista(nomes)
@@ -92,11 +98,28 @@ fun detalheDaLinha(l: LinhaDoCarrinho): String? {
             else -> nomes.joinToString(", ")
         }
     } + listOf(semDe("item").joinToString(", ")).filter { it.isNotEmpty() }
-    return if (frases.isEmpty()) null else frases.joinToString(" ") { "${maiuscula(it)}." }
+}
+
+/**
+ * As linhas do resumo: "1x Marmita M: frango grelhado, arroz, feijão". Pedido enorme perde detalhe, nunca linha: a mensagem inteira
+ * precisa caber no WhatsApp, e o carrinho mostra o detalhe de cada um.
+ */
+internal fun linhasDoResumo(linhas: List<LinhaDoCarrinho>): List<String> {
+    fun com(detalhe: Int) = linhas.map { l ->
+        val partes = partes(l).joinToString(", ")
+        val nome = "${l.quantidade}x ${limpo(l.retrato.nome)}"
+        if (partes.isEmpty() || detalhe == 0) cortado(nome, 90) else "$nome: ${cortado(partes, detalhe)}"
+    }
+    return listOf(MAX_MENSAGEM, 160, 60).map(::com).firstOrNull { tentativa -> tentativa.sumOf { it.length + 1 } <= 3_000 } ?: com(0)
 }
 
 /** Para as telas que mostram muitas linhas: a mensagem inteira precisa caber no WhatsApp. */
-internal fun detalheCurto(l: LinhaDoCarrinho): String? = detalheDaLinha(l)?.let { if (it.length <= 160) it else it.take(159).trimEnd() + "…" }
+internal fun detalheCurto(l: LinhaDoCarrinho): String? = detalheDaLinha(l)?.let { cortado(it, 160) }
+
+internal fun cortado(texto: String, max: Int): String = if (texto.length <= max) texto else texto.take(max - 1).trimEnd() + "…"
+
+/** O maior texto que o robô manda de uma vez. */
+const val MAX_MENSAGEM: Int = 4_096
 
 // ---- Perguntas
 

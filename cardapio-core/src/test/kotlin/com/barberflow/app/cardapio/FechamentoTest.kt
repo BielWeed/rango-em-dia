@@ -1,0 +1,308 @@
+package com.barberflow.app.cardapio
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FechamentoTest {
+    private val ipe = Habitual(Recebimento.ENTREGA, Pagamento.DINHEIRO, comTroco = true, bairroId = "jardim", endereco = "Rua Ipê, 45, casa 2")
+
+    // ---- O caminho comum
+
+    @Test fun entregaNoPix() {
+        val f = noResumo().diz("1").fechado
+        assertEquals(listOf(2_200L, 500L, 2_700L), listOf(f.subtotalCents, f.taxaCents, f.totalCents))
+        assertEquals("Centro", f.bairro?.nome); assertEquals("Rua das Flores, 120, portão azul", f.endereco)
+        assertEquals(Pagamento.PIX, f.pagamento); assertNull(f.trocoCents); assertFalse(f.conferirIdade)
+        assertEquals(hora("2026-12-25T12:40:00"), f.previsaoDe); assertEquals(hora("2026-12-25T13:00:00"), f.previsaoAte)
+    }
+
+    @Test fun retiradaPulaBairroEnderecoETaxa() {
+        val c = marmitaPronta().faz("Fechar", "Retirar")
+        assertEquals(Parte.PAGAMENTO, c.parte); assertEquals("Cartão na retirada", c.opcoes[1])
+        val f = c.faz("Cartão", "Confirmar").fechado
+        assertEquals(0L, f.taxaCents); assertEquals(2_200L, f.totalCents); assertNull(f.bairro); assertNull(f.endereco)
+        assertEquals(hora("2026-12-25T12:20:00"), f.previsaoDe)
+    }
+
+    @Test fun umJeitoSoNaoEPerguntado() {
+        assertEquals(Parte.BAIRRO, marmitaPronta().casa { it.copy(retirada = null) }.faz("Fechar").parte)
+        assertEquals(Parte.PAGAMENTO, marmitaPronta().casa { it.copy(entrega = null) }.faz("Fechar").parte)
+        val soPix = marmitaPronta().casa { it.copy(entrega = null, pagamentos = setOf(Pagamento.PIX)) }.faz("Fechar")
+        assertEquals("um pagamento só também não", Parte.RESUMO, soPix.parte)
+        assertEquals("dinheiro ainda pergunta do troco", Parte.PAGAMENTO, marmitaPronta().casa { it.copy(entrega = null, pagamentos = setOf(Pagamento.DINHEIRO)) }.faz("Fechar").parte)
+    }
+
+    @Test fun semComoReceberOuCobrarChamaUmaPessoa() {
+        assertTrue(marmitaPronta().casa { it.copy(entrega = null, retirada = null) }.faz("Fechar").a is Andamento.ChamarPessoa)
+        assertTrue(marmitaPronta().casa { it.copy(bairros = emptyList(), retirada = null) }.faz("Fechar").a is Andamento.ChamarPessoa)
+        val c = marmitaPronta().casa { it.copy(pagamentos = emptySet()) }.faz("Fechar")
+        assertTrue(c.a is Andamento.ChamarPessoa); assertEquals("o carrinho fica", 1, c.p.montagem.carrinho.size)
+    }
+
+    // ---- Pedido mínimo
+
+    @Test fun abaixoDoMinimoFicaNoCarrinho() {
+        val c = marmitaPronta().casa { it.copy(minimoCents = 3_000) }.faz("Fechar")
+        assertEquals(Tela.CARRINHO, c.p.montagem.tela); assertEquals("Faltam R$ 8,00 para o pedido mínimo de R$ 30,00.", c.avisos)
+        assertEquals("a taxa não conta para o mínimo", Parte.MONTANDO, c.parte)
+        assertEquals(Parte.RECEBER, c.faz("Mudar quantidade", "2", "Fechar").parte)
+    }
+
+    // ---- Igual à última vez
+
+    @Test fun igualAUltimaVez() {
+        val c = marmitaPronta(); c.habitual = ipe
+        assertEquals(Parte.IGUAL, c.faz("Fechar").parte)
+        assertEquals("com troco, ainda pergunta o valor", Parte.TROCO, c.faz("Sim").parte)
+        val f = c.faz("50", "Confirmar").fechado
+        assertEquals(600L, f.taxaCents); assertEquals(5_000L, f.trocoCents); assertEquals("Rua Ipê, 45, casa 2", f.endereco)
+    }
+
+    @Test fun trocoSoExisteEmDinheiro() {
+        val c = marmitaPronta(); c.habitual = ipe.copy(pagamento = Pagamento.CARTAO)
+        val f = c.faz("Fechar", "Sim", "Confirmar").fechado
+        assertEquals(Pagamento.CARTAO, f.pagamento); assertNull(f.trocoCents)
+    }
+
+    @Test fun igualMudandoUmaParte() {
+        val entrega = marmitaPronta(); entrega.habitual = ipe.copy(pagamento = Pagamento.CARTAO, comTroco = false)
+        val f = entrega.faz("Fechar", "Mudar entrega", "Retirar", "Confirmar").fechado
+        assertEquals(Recebimento.RETIRADA, f.recebimento); assertEquals(Pagamento.CARTAO, f.pagamento)
+        val pagar = marmitaPronta(); pagar.habitual = ipe
+        val g = pagar.faz("Fechar", "Mudar pagamento", "Pix", "Confirmar").fechado
+        assertEquals("Rua Ipê, 45, casa 2", g.endereco); assertEquals(Pagamento.PIX, g.pagamento); assertNull(g.trocoCents)
+    }
+
+    @Test fun igualSoSeTudoAindaVale() {
+        fun parte(h: Habitual, casa: (LojaNoTurno) -> LojaNoTurno = { it }): Parte { val c = marmitaPronta().casa(casa); c.habitual = h; return c.faz("Fechar").parte }
+        assertEquals(Parte.IGUAL, parte(ipe))
+        assertEquals("bairro saiu", Parte.RECEBER, parte(ipe) { l -> l.copy(bairros = l.bairros.filter { it.id != "jardim" }) })
+        assertEquals("dinheiro não", Parte.RECEBER, parte(ipe) { it.copy(pagamentos = setOf(Pagamento.PIX)) })
+        assertEquals("sem entrega", Parte.PAGAMENTO, parte(ipe) { it.copy(entrega = null) })
+        assertEquals("sem endereço", Parte.RECEBER, parte(ipe.copy(endereco = null)))
+        assertEquals("quem retirou", Parte.IGUAL, parte(Habitual(Recebimento.RETIRADA, Pagamento.PIX)))
+    }
+
+    @Test fun igualDeixaDeValerEntreAPerguntaEAResposta() {
+        val c = marmitaPronta(); c.habitual = ipe
+        c.faz("Fechar").casa { l -> l.copy(bairros = l.bairros.filter { it.id != "jardim" }) }.faz("Sim")
+        assertEquals(Parte.RECEBER, c.parte); assertTrue(c.falar.refeita)
+    }
+
+    // ---- Endereço, troco e observação
+
+    @Test fun endereco() {
+        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro")
+        for (ruim in listOf("120", "Rua", "12345", "😀😀😀😀😀", "R".repeat(201))) {
+            c.diz(ruim); assertEquals(ruim, Parte.ENDERECO, c.parte); assertFalse(c.falar.entendeu); assertTrue(c.avisos.isNotEmpty())
+        }
+        c.diz("Rua das Flores,", "120", "portão\nazul")
+        assertEquals("Rua das Flores, 120 portão azul", c.p.endereco)
+    }
+
+    @Test fun zeroNoEnderecoVoltaAoMenuSemPerderNada() {
+        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro").diz("0")
+        assertTrue(c.a is Andamento.Menu)
+        assertEquals("volta ao carrinho", Tela.CARRINHO, c.comeca().p.montagem.tela)
+        assertEquals("e o bairro continua respondido", Parte.ENDERECO, c.faz("Fechar").parte)
+    }
+
+    @Test fun localizacaoPedeSoNumeroEReferencia() {
+        val c = marmitaPronta().localiza()
+        assertEquals("no meio da montagem, a lista continua", Tela.CARRINHO, c.p.montagem.tela); assertEquals("Recebi sua localização. Ela vai junto com o endereço.", c.avisos)
+        c.faz("Fechar", "Entregar", "Centro")
+        assertTrue(c.texto.startsWith("*Qual é o número e um ponto de referência?*"))
+        assertEquals("120", c.diz("120").p.endereco); assertTrue(c.faz("Pix", "Confirmar").fechado.temLocalizacao)
+    }
+
+    @Test fun troco() {
+        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Dinheiro, com")
+        assertEquals("O total é R$ 27,00, e R$ 20,00 não cobre.", c.diz("20").avisos); assertEquals(Parte.TROCO, c.parte)
+        assertEquals("Não entendi o valor. Mande só o número. Exemplo: 100", c.diz("uma nota grande").avisos)
+        assertEquals("exato vira sem troco", "Dinheiro, sem troco", c.diz("27").texto.lines()[3]); assertNull(c.p.trocoCents)
+        assertEquals(10_000L, c.faz("Mudar entrega ou", "Pagamento", "Dinheiro, com", "R$ 100,00").p.trocoCents)
+    }
+
+    @Test fun lerValores() {
+        val certos = mapOf("100" to 10_000L, "100,00" to 10_000L, "R$ 100" to 10_000L, "r$100" to 10_000L, "1.200" to 120_000L, "50.50" to 5_050L, "nota de 50" to 5_000L, "troco para 100 reais" to 10_000L, "100." to 10_000L)
+        for ((escrito, valor) in certos) assertEquals(escrito, valor, lerDinheiro(escrito))
+        for (ruim in listOf("", "0", "cem", "100 200", "-50", "50,5", "1.20.0", "100,000", "99999999", "50 e pouco", "2x50")) assertNull(ruim, lerDinheiro(ruim))
+    }
+
+    @Test fun observacao() {
+        val c = noResumo().faz("Escrever"); assertEquals(Parte.OBSERVACAO, c.parte)
+        assertEquals("um número solto não é observação", Parte.OBSERVACAO, c.diz("1").parte); assertFalse(c.falar.entendeu)
+        assertEquals(Parte.OBSERVACAO, c.diz("a".repeat(201)).parte)
+        assertEquals("cortar em 12 pedaços", c.diz("cortar em 12 pedaços").p.observacao); assertEquals(Parte.RESUMO, c.parte)
+        assertEquals("mandar 1 tira", "", c.faz("Escrever").diz("1").p.observacao); assertEquals(Parte.RESUMO, c.parte)
+        assertEquals("sem talher", c.faz("Escrever").diz("sem talher").diz("1").fechado.observacao)
+    }
+
+    // ---- Mudar no resumo
+
+    @Test fun mudarSoOPagamentoGuardaAEntrega() {
+        val c = noResumo().faz("Mudar entrega ou", "Pagamento", "Cartão")
+        assertEquals(Parte.RESUMO, c.parte); assertEquals("Rua das Flores, 120, portão azul", c.p.endereco); assertEquals(Pagamento.CARTAO, c.p.pagamento)
+    }
+
+    @Test fun mudarSoAEntregaGuardaOPagamento() {
+        val c = noResumo().faz("Mudar entrega ou", "Entrega", "Entregar", "Jardim", "Rua Ipê, 45")
+        assertEquals(Parte.RESUMO, c.parte); assertEquals("quem escolheu já viu a taxa", "", c.avisos); assertEquals(2_800L, c.faz("Confirmar").fechado.totalCents)
+    }
+
+    @Test fun mudarOPedidoVoltaAoCarrinhoEDepoisAoResumo() {
+        val c = noResumo().faz("Mudar o pedido"); assertEquals(Tela.CARRINHO, c.p.montagem.tela); assertTrue(c.falar.refeita)
+        assertEquals("sem perguntar entrega nem pagamento", Parte.RESUMO, c.faz("Mudar quantidade", "2", "Fechar").parte)
+        assertEquals(4_900L, c.faz("Confirmar").fechado.totalCents)
+    }
+
+    // ---- A conferência do "1"
+
+    @Test fun misturaAcabouEntreOResumoEOUm() {
+        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Dinheiro, com", "50").muda { it.acabou("frango") }.diz("1")
+        assertEquals(Tela.ETAPA, c.p.montagem.tela); assertTrue("precisa ser lida", c.falar.refeita)
+        c.faz("Bife"); assertEquals(Parte.RESUMO, c.parte); assertEquals(5_000L, c.p.trocoCents); assertEquals("Rua das Flores, 120", c.p.endereco)
+        assertTrue(c.falar.refeita); assertEquals(2_700L, c.diz("1").fechado.totalCents)
+    }
+
+    @Test fun precoSubiuMostraResumoNovo() {
+        val c = noResumo().muda { it.opcao("tam.m") { o -> o.copy(precoCents = 2_500) } }.diz("1")
+        assertEquals(Parte.RESUMO, c.parte); assertEquals("Marmita M mudou de R$ 22,00 para R$ 25,00.", c.avisos); assertEquals(3_000L, c.diz("1").fechado.totalCents)
+    }
+
+    @Test fun trocoQueNaoCobreMaisSoEleEPerguntado() {
+        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Dinheiro, com", "30").muda { it.opcao("tam.m") { o -> o.copy(precoCents = 2_600) } }.diz("1")
+        assertEquals(Parte.TROCO, c.parte); assertEquals("Marmita M mudou de R$ 22,00 para R$ 26,00. O total é R$ 31,00, e R$ 30,00 não cobre.", c.avisos)
+        val f = c.diz("50").diz("1").fechado; assertEquals(3_100L, f.totalCents); assertEquals(5_000L, f.trocoCents)
+    }
+
+    @Test fun trocoQueFicouExatoViraSemTroco() {
+        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Dinheiro, com", "30").muda { it.opcao("tam.m") { o -> o.copy(precoCents = 2_500) } }.diz("1")
+        assertEquals(Parte.RESUMO, c.parte); assertNull(c.diz("1").fechado.trocoCents)
+    }
+
+    @Test fun taxaMudou() {
+        val c = noResumo().casa { l -> l.copy(bairros = l.bairros.map { if (it.id == "centro") it.copy(taxaCents = 800) else it }) }.diz("1")
+        assertEquals(Parte.RESUMO, c.parte); assertEquals("Entrega para Centro: R$ 8,00.", c.avisos); assertEquals(3_000L, c.diz("1").fechado.totalCents)
+    }
+
+    @Test fun bairroSaiuPedeBairroEEnderecoDeNovo() {
+        val c = noResumo().casa { l -> l.copy(bairros = l.bairros.drop(1)) }.diz("1")
+        assertEquals(Parte.BAIRRO, c.parte); assertEquals("A casa não está mais entregando nesse bairro.", c.avisos); assertTrue(c.falar.refeita)
+        assertEquals("endereço do outro bairro não serve", Parte.ENDERECO, c.faz("Jardim").parte)
+    }
+
+    @Test fun pagamentoEJeitoQueACasaDesligou() {
+        val pix = noResumo().casa { it.copy(pagamentos = setOf(Pagamento.CARTAO, Pagamento.DINHEIRO)) }.diz("1")
+        assertEquals(Parte.PAGAMENTO, pix.parte); assertEquals("A casa não está aceitando Pix agora.", pix.avisos)
+        val soRetira = noResumo().casa { it.copy(entrega = null) }.diz("1")
+        assertEquals(Parte.RESUMO, soRetira.parte); assertTrue(soRetira.avisos.contains("A casa não está entregando agora.")); assertEquals(2_200L, soRetira.diz("1").fechado.totalCents)
+    }
+
+    @Test fun minimoSubiuVoltaAoCarrinho() {
+        val c = noResumo().casa { it.copy(minimoCents = 5_000) }.diz("1")
+        assertEquals(Tela.CARRINHO, c.p.montagem.tela); assertTrue(c.falar.refeita); assertEquals("Rua das Flores, 120, portão azul", c.p.endereco)
+    }
+
+    @Test fun pausaNoResumoGuardaTudo() {
+        val c = noResumo(); c.casaAgora = CasaAgora(pausa = Pausa.AteEuVoltar)
+        assertTrue(c.diz("1").a is Andamento.Parada); assertEquals(1, c.p.montagem.carrinho.size); assertEquals(Pagamento.PIX, c.p.pagamento)
+        c.casaAgora = CasaAgora()
+        assertEquals(2_700L, c.comeca().faz("Fechar", "Confirmar").fechado.totalCents)
+    }
+
+    @Test fun turnoAcabouHaDezMinutosAindaEntra() {
+        val turnos = listOf(Turno("t", "marmitas", 5, 600, 660, 720))
+        fun ate(quando: String): Fechando {
+            val c = Fechando(marmita(), "2026-12-25T11:50:00", turnos.map { it.copy(cardapioId = marmita().cardapios.single().id) })
+            c.comeca().faz("Marmita", "M,", "Frango", "1 2 4", "Fechar", "Retirar", "Pix"); c.quando = quando; return c.diz("1")
+        }
+        assertEquals(2_200L, ate("2026-12-25T12:10:00").fechado.totalCents)
+        assertTrue("depois da tolerância, não", ate("2026-12-25T12:16:00").a is Andamento.NadaAVenda)
+    }
+
+    @Test fun gravarConfereMaisUmaVez() {
+        val c = noResumo().diz("1")
+        assertEquals(c.fechado.copy(), conferirParaGravar(c.p, c.loja))
+        c.muda { it.acabou("frango") }; assertNull(conferirParaGravar(c.p, c.loja))
+        val d = noResumo().diz("1"); d.casaAgora = CasaAgora(pausa = Pausa.AteEuVoltar); assertNull(conferirParaGravar(d.p, d.loja))
+        val e = noResumo().diz("1").casa { l -> l.copy(bairros = l.bairros.map { it.copy(taxaCents = 1) }) }; assertNull(conferirParaGravar(e.p, e.loja))
+    }
+
+    // ---- Idade
+
+    @Test fun cervejaLevaAMarcaDoDocumento() {
+        val c = marmitaPronta(marmita().comBebidas()).faz("Pedir mais", "Bebidas", "Cerveja")
+        assertEquals(Tela.IDADE, c.p.montagem.tela); assertFalse("nada mandado antes confirma a idade", entende(c.p, "1"))
+        c.faz("Tenho 18", "1", "Fechar", "Retirar", "Pix")
+        assertTrue(c.diz("1").fechado.conferirIdade)
+        val sem = noResumo(marmita().comBebidas()).diz("1").fechado; assertFalse(sem.conferirIdade)
+    }
+
+    // ---- Repetir
+
+    @Test fun repetirSemMudancaVaiDiretoParaIgual() {
+        val linhas = marmitaPronta().p.montagem.carrinho
+        val c = Fechando(marmita()); c.habitual = ipe.copy(comTroco = false)
+        assertEquals(Parte.IGUAL, c.repete(linhas).parte); assertEquals(2_800L, c.faz("Sim", "Confirmar").fechado.totalCents)
+    }
+
+    @Test fun repetirComMudancaMostraOCarrinhoAntes() {
+        val linhas = marmitaPronta().p.montagem.carrinho
+        val caro = Fechando(marmita().opcao("tam.m") { it.copy(precoCents = 2_500) }).repete(linhas)
+        assertEquals(Tela.CARRINHO, caro.p.montagem.tela); assertEquals("Marmita M mudou de R$ 22,00 para R$ 25,00.", caro.avisos)
+        assertEquals("Pastel saiu do pedido: não está mais à venda agora.", Fechando(marmita()).repete(linhas, listOf("Pastel")).avisos)
+    }
+
+    // ---- Rajada
+
+    @Test fun entendeSoOQueRespondeATela() {
+        val c = marmitaPronta().faz("Fechar")
+        assertTrue(entende(c.p, "2")); assertFalse(entende(c.p, "3")); assertFalse(entende(c.p, "Rua das Flores"))
+        c.faz("Entregar", "Centro"); assertTrue(entende(c.p, "Rua das Flores")); assertFalse(entende(c.p, "?"))
+        assertFalse("o resumo precisa ser lido", entende(noResumo().p, "1"))
+    }
+
+    @Test fun reexibirNaoMudaNada() {
+        for (passos in 0..5) {
+            val c = marmitaPronta(); listOf("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Pix").take(passos).forEach { c.faz(it) }
+            val antes = c.p; val fala = c.texto
+            c.deNovo(); assertEquals(antes, c.p); assertEquals(fala, c.texto); assertFalse(c.falar.refeita)
+        }
+        assertNotNull(noResumo().faz("Mudar entrega ou").deNovo().falar)
+    }
+
+    @Test fun telaNovaVindaDoResumoSoValeDepoisDeLida() {
+        for (opcao in listOf("Escrever", "Mudar")) { val c = noResumo().faz(opcao); assertTrue("$opcao, ${c.parte}", c.falar.refeita) }
+    }
+
+    @Test fun listaQueMudouDeNumeroSoValeDepoisDeLida() {
+        val semPix: (LojaNoTurno) -> LojaNoTurno = { it.copy(pagamentos = setOf(Pagamento.CARTAO, Pagamento.DINHEIRO)) }
+        val c = marmitaPronta().faz("Fechar", "Retirar"); assertFalse("andar normal não segura", c.falar.refeita)
+        c.casa(semPix).diz("1"); assertEquals(Parte.PAGAMENTO, c.parte); assertTrue(c.falar.refeita); assertTrue(c.avisos.isNotEmpty())
+        val d = marmitaPronta().faz("Fechar", "Entregar").casa { l -> l.copy(bairros = l.bairros.filter { it.id != "centro" }) }.diz("1")
+        assertEquals(Parte.BAIRRO, d.parte); assertTrue(d.falar.refeita)
+    }
+
+    @Test fun desistirDeRepetirNaoPerdeNada() {
+        val chope = marmitaPronta(marmita().comBebidas()).faz("Pedir mais", "Bebidas", "Cerveja", "Tenho 18", "1").p.montagem.carrinho
+        val c = noResumo(marmita().comBebidas()).diz("0"); val antes = c.p
+        c.repete(chope); assertEquals("pergunta a idade", Tela.IDADE, c.p.montagem.tela)
+        c.diz("0"); assertEquals(antes.montagem.carrinho, c.p.montagem.carrinho); assertEquals(antes.endereco, c.p.endereco); assertEquals(antes.pagamento, c.p.pagamento)
+        c.repete(chope).diz("1"); assertEquals("repetido vale por inteiro", 2, c.p.montagem.carrinho.size); assertEquals(null, c.p.endereco); assertEquals(null, c.p.pagamento)
+    }
+
+    @Test fun dinheiroGrandeDemaisNaoViraOutroValor() {
+        assertEquals(null, lerDinheiro("184.467.440.737.095.567")); assertEquals(100_000_000L, lerDinheiro("1.000.000")); assertEquals(null, lerDinheiro("1.000.001"))
+    }
+
+    @Test fun pausaQuePassaDoTurnoDizODia() {
+        val c = marmitaPronta(); val amanha = c.loja.agora.plusSeconds(23 * 3_600)
+        fun aviso(volta: java.time.Instant) = c.loja.let { l -> TextosDaCasa.fechada(l.copy(casa = l.casa.copy(parada = true), voltaAs = volta), guardado = false) }
+        assertEquals("Demos uma pausa nos pedidos. Voltamos amanhã às 11h.", aviso(amanha)); assertEquals("Demos uma pausa nos pedidos. Voltamos às 13h.", aviso(c.loja.agora.plusSeconds(3_600)))
+    }
+}

@@ -1,0 +1,83 @@
+package com.barberflow.app.cardapio
+
+import java.time.Instant
+import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+/** O que o robô diz fora do pedido, igual às telas aprovadas 06 e 07: boas-vindas, menu, casa fechada, meu pedido e apagar dados. */
+object TextosDaCasa {
+    const val NOME_RUIM = "Não entendi seu nome. Mande só o nome, por favor. Exemplo: Ana Paula"
+    const val PESSOA = "Certo! Já avisei a casa. Alguém vai responder por aqui.\n\nPara voltar ao atendimento automático, mande 0."
+    const val ALERGIA = "Para sua segurança, quem responde sobre alergia é uma pessoa da casa. Já avisei, e alguém vai falar com você por aqui.\n\n" +
+        "Para voltar ao atendimento automático, mande 0."
+    const val DESISTI = "Não consegui entender. Já avisei a casa, e alguém vai continuar por aqui."
+    const val SO_PESSOA = "Para fechar este pedido, preciso de uma pessoa da casa. Já avisei, e seu pedido está guardado."
+    const val MIDIA = "Por aqui não consigo ouvir áudio nem ver foto, mas já avisei a casa."
+    const val SEM_ULTIMO = "Ainda não tenho um pedido seu para repetir."
+    const val SEM_PEDIDO = "Você não tem pedido em andamento."
+    const val NAO_APAGUEI = "Pronto, não apaguei nada."
+    const val APAGAR = "*Apagar seus dados?*\nVamos apagar seu nome, endereço e histórico deste atendimento.\n1 Sim, apagar\n2 Não\n0 Menu principal"
+    private const val MENU = "1 Fazer pedido\n2 Repetir o último\n3 Meu pedido\n4 Falar com a casa\n5 Apagar meus dados"
+
+    /** Quantas opções o menu tem. A 2 aparece sempre: as boas-vindas prometem o número 5 para apagar os dados. */
+    const val OPCOES_DO_MENU = 5
+
+    fun boasVindas(casa: String) =
+        "Olá! Aqui é o atendimento automático ${daCasa(casa)}.\n\nUsamos seu nome e endereço só para entregar. Para apagar, use o número 5 do menu.\n\n*Qual é o seu nome?*"
+
+    fun menu(nome: String, avisos: List<String> = emptyList()): String =
+        (if (avisos.isEmpty()) "Olá, ${limpo(nome)}!" else avisos.joinToString("\n") + "\n") + "\n" + MENU
+
+    fun prazer(nome: String) = "Prazer, ${limpo(nome)}!"
+
+    fun outroAberto(numero: Int) = "Você já tem o pedido #$numero em andamento. Este será outro pedido, separado."
+
+    fun limite(numero: Int) = "Seu pedido #$numero ainda está em andamento. Como é o primeiro com a gente, o próximo fica liberado quando este for entregue."
+
+    fun comprovante(numero: Int) = "Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #$numero."
+
+    /** Pausada, fechada na mão ou fora do horário. [guardado]: ele tem um pedido começado. */
+    fun fechada(loja: LojaNoTurno, guardado: Boolean, saudacao: String? = null): String {
+        val m = loja.casa.momento
+        val abre = m.proxima
+        val linhas = when {
+            loja.casa.parada && m.estado == EstadoDaCasa.ABERTA ->
+                listOf("Demos uma pausa nos pedidos." + (loja.voltaAs?.let { " Voltamos ${dia(it, loja).takeIf { d -> d != "hoje" }?.plus(" ").orEmpty()}às ${hora(it, loja.casa.fuso)}." } ?: " Voltamos em breve."))
+            abre == null -> listOf("Estamos fechados agora. Quando abrirmos, é só mandar uma mensagem.")
+            else -> {
+                val cardapio = loja.casa.cardapio.cardapios.firstOrNull { it.id == abre.cardapioId }?.nome.orEmpty()
+                listOf("Estamos fechados agora.", "${limpo(cardapio)}: ${dia(abre.aceitaDe, loja)} a partir das ${hora(abre.aceitaDe, loja.casa.fuso)}")
+            }
+        }
+        val guarda = if (guardado) listOf("Seu pedido está guardado por 2 horas.") else emptyList()
+        return (listOfNotNull(saudacao) + linhas + guarda).joinToString("\n")
+    }
+
+    private fun dia(quando: Instant, loja: LojaNoTurno): String {
+        val data = quando.atZone(loja.casa.fuso).toLocalDate()
+        return when (ChronoUnit.DAYS.between(loja.agora.atZone(loja.casa.fuso).toLocalDate(), data)) {
+            0L -> "hoje"
+            1L -> "amanhã"
+            else -> data.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.forLanguageTag("pt-BR"))
+        }
+    }
+
+    private fun daCasa(nome: String) = if (nome.isBlank()) "da casa" else "da ${limpo(nome)}"
+}
+
+/** A casa aceita pedido novo agora. */
+val LojaNoTurno.recebendo: Boolean get() = !casa.parada && casa.momento.estado == EstadoDaCasa.ABERTA
+
+/**
+ * Não dá mais para terminar este pedido: passaram os 15 minutos, ou a casa fechou na mão. A pausa fica de fora: quem está montando só
+ * recebe o aviso ao confirmar (§4.5, regra 9).
+ */
+fun LojaNoTurno.acabou(p: Pedido): Boolean = casa.momento.estado != EstadoDaCasa.ABERTA && !algumFecha(p)
+
+/** O carrinho dele ainda pode ser fechado, pela tolerância de 15 minutos, mesmo com a casa já fechada. */
+fun LojaNoTurno.aindaFecha(p: Pedido): Boolean =
+    !casa.parada && algumFecha(p)
+
+private fun LojaNoTurno.algumFecha(p: Pedido): Boolean =
+    p.montagem.semPendencia().carrinho.any { (casa.conferencias[it.cardapioId]?.pode ?: Confirmacao.NAO) != Confirmacao.NAO }
