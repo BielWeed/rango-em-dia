@@ -1,0 +1,76 @@
+package com.barberflow.app.cardapio
+
+/** Quantas opções o cliente pode escolher. Mínimo zero = etapa opcional, e a lista ganha a opção "Nenhum". */
+data class Limite(val min: Int, val max: Int)
+
+enum class MotivoRuim {
+    NAO_ENTENDI, FORA_DA_LISTA, PASSOU, FALTOU, NENHUM_COM_OUTROS, ZERO_COM_OUTROS, QUANTIDADES_DIFERENTES, QUANTIDADE_INVALIDA
+}
+
+sealed interface Resposta {
+    data class Numeros(val valores: List<Int>) : Resposta
+    data object Nenhum : Resposta
+    data object Menu : Resposta
+    data class Ruim(val motivo: MotivoRuim) : Resposta
+}
+
+const val QUANTIDADE_MAXIMA: Int = 99
+
+/**
+ * Número-emoji do teclado: dígito + (U+FE0F opcional) + U+20E3. Vira só o dígito, sem separar do seguinte: 1️⃣2️⃣ é como o cliente
+ * escreve 12, e ler "1 e 2" venderia o que ele não pediu.
+ */
+private val EMOJI_NUMERO = Regex("([0-9])\\uFE0F?\\u20E3")
+private const val EMOJI_DEZ = "\uD83D\uDD1F"
+private val SEPARADOR = Regex("[\\s\\u00A0,]+")
+private val FIM = Regex("[\\s.!]+$")
+private val PALAVRAS_NENHUM = setOf("nenhum", "nenhuma")
+
+/**
+ * Lê os números de um ou mais balões. `null` = tem algo que não é número nem separador conhecido ("1-3", "1/2", "1.3", "2x"): pode
+ * querer dizer duas coisas, e o robô nunca adivinha (§4.3). [nenhum]: o número que a palavra "nenhum" representa, se a lista tem.
+ */
+private fun lerNumeros(baloes: List<String>, nenhum: Int? = null): List<Int>? {
+    val texto = baloes.joinToString("\n") { it.replace(EMOJI_NUMERO, "$1").replace(EMOJI_DEZ, " 10 ").replace(FIM, "") }
+    val partes = texto.lowercase().split(SEPARADOR).filter { it.isNotEmpty() && it != "e" }
+    if (partes.isEmpty()) return null
+    return partes.map { parte ->
+        if (nenhum != null) { if (parte in PALAVRAS_NENHUM) return@map nenhum }
+        if (!parte.all { it in '0'..'9' }) return null
+        parte.toIntOrNull() ?: return null
+    }
+}
+
+/** O último balão é só `0`: o cliente desistiu da resposta e quer o menu, seja o que for que mandou antes. */
+private fun terminaEmZero(baloes: List<String>): Boolean = baloes.lastOrNull()?.let { lerNumeros(listOf(it)) } == listOf(0)
+
+/**
+ * Resposta a uma lista numerada de 1 a [opcoes]. Com `limite.min == 0` existe também "Nenhum", no número `opcoes + 1`.
+ * Repetido conta uma vez. Qualquer defeito recusa a resposta inteira: nada é aproveitado pela metade.
+ */
+fun lerEscolhas(baloes: List<String>, opcoes: Int, limite: Limite): Resposta {
+    if (terminaEmZero(baloes)) return Resposta.Menu
+    val nenhum = if (limite.min == 0) opcoes + 1 else null
+    val numeros = lerNumeros(baloes, nenhum)?.distinct() ?: return Resposta.Ruim(MotivoRuim.NAO_ENTENDI)
+    if (0 in numeros) return Resposta.Ruim(MotivoRuim.ZERO_COM_OUTROS)
+    if (nenhum in numeros) {
+        return if (numeros.size == 1) Resposta.Nenhum else Resposta.Ruim(MotivoRuim.NENHUM_COM_OUTROS)
+    }
+    return when {
+        numeros.any { it > opcoes } -> Resposta.Ruim(MotivoRuim.FORA_DA_LISTA)
+        numeros.size > limite.max -> Resposta.Ruim(MotivoRuim.PASSOU)
+        numeros.size < limite.min -> Resposta.Ruim(MotivoRuim.FALTOU)
+        else -> Resposta.Numeros(numeros)
+    }
+}
+
+/** "Quantas de cada, nesta ordem?": a ordem conta e número repetido vale ("2 2" são duas de cada). */
+fun lerQuantidades(baloes: List<String>, esperadas: Int): Resposta {
+    if (terminaEmZero(baloes)) return Resposta.Menu
+    val numeros = lerNumeros(baloes) ?: return Resposta.Ruim(MotivoRuim.NAO_ENTENDI)
+    return when {
+        numeros.any { it !in 1..QUANTIDADE_MAXIMA } -> Resposta.Ruim(MotivoRuim.QUANTIDADE_INVALIDA)
+        numeros.size != esperadas -> Resposta.Ruim(MotivoRuim.QUANTIDADES_DIFERENTES)
+        else -> Resposta.Numeros(numeros)
+    }
+}
