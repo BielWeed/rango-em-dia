@@ -1,6 +1,6 @@
-# Robô de delivery para restaurante: desenho (22/12/2026)
+# Food Flow, robô de delivery para restaurante: desenho (22/12/2026)
 
-> **Situação: esperando a aprovação do Gabriel.** Nenhum código foi escrito. O nome do aplicativo está em aberto (§9).
+> **Situação: esperando a aprovação do Gabriel.** Nenhum código foi escrito. Nome escolhido por ele: Food Flow, com um risco de marca (§9).
 > Palavras dele: `PEDIDO-DO-DONO.md`. Pesquisa e fontes: `docs/pesquisa-2026-12-22.md`.
 
 ## 0. Em uma página, para o Gabriel
@@ -381,8 +381,10 @@ A fase 0 vem antes de qualquer trabalho em paralelo. A compilação usa a fila d
 
 ## 9. O que é do Gabriel
 
-1. **Nome.** Recomendação: **Fogão Flow**. Reserva: **Restaurante em Dia**. Não achei outro sistema de restaurante no Brasil
-   com esses nomes; o registro de marcas (INPI) não foi consultado.
+1. **Nome: Food Flow**, escolhido por ele em 22/12. **Atenção:** "FOODFLOW" já é marca registrada em vigor no INPI para
+   programa de computador, e há outros sistemas de restaurante com esse nome no Brasil (pesquisa, §8). O risco é ter de
+   trocar o nome depois de vender. Manter ou trocar é decisão dele. O identificador interno do aplicativo só é criado
+   depois disso.
 2. **Preço e forma de cobrar** (uma vez ou por meses). Fica para depois do desenho. O sócio sugere entre R$ 597 e R$ 797.
 3. **Este documento e as telas.**
 
