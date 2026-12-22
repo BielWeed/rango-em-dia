@@ -12,8 +12,10 @@ sanduíche ou o pastel por números, pega endereço e pagamento e entrega o pedi
 - **Um aplicativo para qualquer casa.** A pessoa marca o que vende e já recebe tudo montado. Depois ajusta.
 - **Mais de um cardápio, cada um no seu horário.** Marmita de dia, pizza à noite.
 - **Bebida alcoólica é escolha da casa:** ela vende o que puser no cardápio, só cerveja, de tudo ou nada.
-- **Pago uma vez, roda no celular da casa, sem mensalidade nossa e sem nuvem.** Os concorrentes cobram por mês.
-- **Serve bem até uns 25 a 30 pedidos por hora** (estimativa). Casa maior que isso no pico não é o nosso cliente.
+- **Roda no celular da casa, sem nuvem.** Dá para vender uma vez só, enquanto os concorrentes cobram por mês. A ativação
+  também aceita códigos por meses, como nos outros três. A forma de cobrar é decisão do Gabriel, junto com o preço (§9).
+- **Serve bem até uns 20 a 30 pedidos por hora** (estimativa; cai para uns 16 se todos personalizarem muito). Casa maior que
+  isso no pico não é o nosso cliente.
 
 ## 1. Para quem e por quê
 
@@ -44,10 +46,10 @@ fiscal, conferência automática de Pix, contagem de estoque, taxa por quilômet
 
 | Limite | Consequência |
 |---|---|
-| Trava de 300 respostas por hora, 90 por hora e 20 por minuto em cada conversa (Adega 0.4.4) | Pedido em 10 a 12 respostas. Vários números numa resposta só |
+| Trava de 300 respostas por hora, 90 por hora e 20 por minuto em cada conversa (Adega 0.4.4) | Pedido simples em 9 a 12 respostas. Vários números numa resposta só |
 | Espera de 2,5 a 6 s antes de cada resposta | O cliente pode mandar mais números antes de a resposta sair (§4.3) |
 | O robô só responde a quem acabou de escrever | "Saiu para entrega" é um toque da casa, com a frase pronta |
-| O WhatsApp não entrega o telefone do cliente ao aplicativo | O robô reconhece a conversa pelo nome, como nos outros três |
+| O WhatsApp nem sempre mostra o telefone do cliente ao aplicativo | O robô reconhece a conversa pelo nome, como nos outros três |
 | Custo zero, sem servidor, distribuição por APK | Tudo no celular da casa |
 
 ## 3. Caminhos considerados
@@ -75,11 +77,12 @@ fiscal, conferência automática de Pix, contagem de estoque, taxa por quilômet
 - **Cardápio** (Marmitas, Pizzas): tem horário e abre a casa. Um cardápio **acompanhante** (Bebidas, Sobremesas) não tem
   horário: vale enquanto algum principal valer. É obrigatório ter ao menos um principal.
 - **Categoria:** agrupa itens. Com uma categoria só, o robô pula essa pergunta.
-- **Item:** nome, descrição curta, preço base (pode ser zero quando o preço vem do tamanho), "contém" (opcional, §5.5),
-  dias em que vale, "acabou".
+- **Item:** nome, descrição curta, **onde fica o preço** (no item, no tamanho ou nos sabores: um lugar só), "contém"
+  (opcional, §5.5), dias em que vale, "acabou".
 - **Etapa:** uma pergunta que o robô faz ao montar o item.
 - **Opção:** uma resposta possível. Vem de uma **lista da casa**: "Feijão" existe uma vez e aparece em todas as marmitas.
-  Marcar "acabou o feijão" tira de todas.
+  Marcar "acabou o feijão" tira de todas. A opção também tem **dias em que vale**: "feijoada, quarta e sábado" troca a
+  mistura do dia sem ninguém mexer.
 
 ### 4.2 A etapa
 
@@ -89,27 +92,35 @@ fiscal, conferência automática de Pix, contagem de estoque, taxa por quilômet
 | Tipo | **Tamanho**, **Sabores** (partes do mesmo item), **Escolha** (mistura, borda, ponto da carne, adicionais) |
 | Mínimo e máximo | Mínimo zero = opcional, e aparece um número para "Nenhum". O limite pode mudar com o tamanho |
 | Preço da opção | Zero ou acréscimo; pode mudar com o tamanho |
-| Pode repetir | Permite "2x bacon". Vem desligado |
+
+"Bacon em dobro" é uma opção própria, com o seu preço: repetir número não dobra nada.
 
 **Regras**
 1. Um item tem no máximo um Tamanho, e ele vem primeiro. No máximo uma etapa de Sabores.
-2. **Conta do item** = preço base + tamanho + **média** dos sabores + soma das outras opções. Centavo quebrado da média é
-   arredondado para baixo, a favor do cliente. Uma única função faz essa conta em todo lugar.
-3. Sabores: a casa define o máximo por tamanho e pode marcar sabor que "não mistura".
-4. **Ingredientes que podem ser tirados** ficam no item ou, na pizza, em cada sabor. Tirar não muda o preço.
-5. Se a etapa obrigatória ficar sem opções suficientes (acabou tudo), o item some do cardápio, e a casa vê o motivo.
-6. Limites: 8 etapas por item, 20 opções por etapa, 30 linhas por pedido.
+2. **Conta do item** = preço principal + soma dos acréscimos. O preço principal vem de **um lugar só**: do item, do tamanho
+   ou da **média** dos sabores naquele tamanho. A tela não deixa preencher em dois lugares, para nunca cobrar duas vezes.
+   Centavo quebrado da média é arredondado para baixo, a favor do cliente. Uma única função faz essa conta em todo lugar.
+3. Item só aparece para o cliente quando o preço principal está preenchido em todos os tamanhos e sabores à venda.
+4. Sabores: a casa define o máximo por tamanho e pode marcar sabor que "não mistura". A cobrança é sempre pela média: o
+   "maior valor" não é oferecido, porque vários Procons o tratam como abuso (pesquisa, §5).
+5. **Ingredientes que podem ser tirados** ficam no item ou na opção: a cebola é do bife acebolado e da calabresa, não da
+   marmita nem da pizza. O robô só oferece tirar o que está no que o cliente escolheu. Tirar não muda o preço.
+6. Se a etapa obrigatória ficar sem opções suficientes (acabou tudo), o item some do cardápio, e a casa vê o motivo.
+7. Limites: 8 etapas por item, 20 opções por etapa (40 em Sabores, separados em grupos como Tradicionais e Especiais, com a
+   numeração seguida), 30 linhas por pedido.
 
 ### 4.3 Resposta com vários números
 
 - Aceita `1 3 5`, `1,3,5`, `1, 3 e 5` e um número por linha.
 - **Nunca adivinha.** `135` numa lista de 9 opções não vira 1, 3 e 5: o robô pede de novo, com o exemplo.
-- Número repetido conta uma vez, a não ser que a etapa permita repetir.
+- Número repetido conta uma vez.
 - Passou do máximo, faltou para o mínimo ou veio número fora da lista: nada é aproveitado, e o robô diz o motivo.
-- `0` junto com outros números não vale.
-- **Números em balões separados** ("1", "3", "5"): enquanto a resposta não saiu, os novos números se somam à mesma etapa.
-  Eles nunca são usados na pergunta seguinte, que o cliente ainda não viu.
-- Lista com vários números não tem páginas: sai inteira, até 20 linhas. Lista de escolha única tem páginas de 10.
+- `0` ou "Nenhum" junto com outros números não vale.
+- **Números em balões separados** ("1", "3", "5"): nestas perguntas o robô espera de 5 a 6 segundos desde o primeiro balão e
+  só então confere tudo junto, inclusive o mínimo. Se o último balão for `0`, vale o `0`.
+- **Balão atrasado:** número que chega até 2 segundos depois da pergunta seguinte não responde a ela, porque ninguém leu
+  tão rápido. O robô repete a pergunta. Assim, o "2" de um sabor nunca vira "borda de cheddar, + R$ 8".
+- A lista sai inteira, sem páginas, numa mensagem só. Lista de escolha única tem páginas de 10.
 
 ### 4.4 Modelos prontos
 
@@ -121,7 +132,7 @@ vazio**: item sem preço não aparece para o cliente, e a tela mostra o que falt
 | Marmita | Tamanho (P, M, G) → mistura (P e M 1, G até 2) → acompanhamentos (até 3) |
 | Prato pronto | Nenhuma |
 | Pizza | Tamanho → sabores (broto 1, grande até 2) → borda (opcional) |
-| Hambúrguer | Adicionais (opcional, até 5). O sanduíche é o item |
+| Hambúrguer | Adicionais (opcional, até 5). O sanduíche é o item. "Ponto da carne" vem pronto e desligado |
 | Pastel | Adicionais (opcional). O sabor é o item |
 | Bebidas e sobremesas | Nenhuma. Nascem como cardápio acompanhante (§4.1) |
 | Em branco | A casa cria as etapas (açaí, esfiha, porção) |
@@ -133,16 +144,21 @@ horário, entrega e pagamento.
 
 1. Cada cardápio principal tem, por dia da semana, um ou dois turnos com três horas: **aceita pedidos a partir de**,
    **entrega a partir de** e **aceita pedidos até**. Um toque copia para outros dias.
-2. O turno pode passar da meia-noite e pertence ao dia em que abriu.
-3. Dois principais valendo juntos: o robô mostra os dois, e o pedido pode misturar. Vale o maior prazo.
-4. Pedido feito antes da entrega começar mostra a previsão a partir dela: "chega a partir das 11h".
+2. **O dia da casa vira às 6h da manhã**, em tudo: turno, dias em que vale, "só hoje" e caixa. O turno de sexta que vai até
+   0h30 é todo de sexta. Nenhum turno passa das 6h.
+3. Dois principais valendo juntos: o robô mostra os dois, e o pedido pode misturar. A entrega começa no mais tarde.
+4. O **prazo** é um só para a casa (um de entrega, um de retirada). A previsão é a mais tarde entre "agora mais o prazo" e a
+   hora em que a entrega começa. A mesma hora vale para retirar.
 5. **Terminou o turno no meio do pedido:** o que já está no carrinho pode ser confirmado por mais 15 minutos. Item novo
-   daquele cardápio não entra, e item que acabou sai.
+   daquele cardápio não entra, e item que acabou sai. As bebidas do carrinho seguem a mesma regra.
 6. Cardápio que ainda abre hoje aparece sem número: "Pizzas: hoje a partir das 18h". Com tudo fechado, o robô diz o que
-   abre primeiro e quando, uma vez só, e fica quieto por até uma hora.
-7. **Fechar agora**, da casa ou de um cardápio, manda em qualquer horário. A casa escolhe "só hoje" ou "até eu abrir".
-8. **Acabou** (item ou opção): "só hoje" volta às 6h da manhã, a mesma virada do caixa; ou "até eu religar".
-9. **Pausar pedidos** (30 min, 1 h, até eu voltar): quem está montando recebe o aviso ao confirmar, e o carrinho fica.
+   abre primeiro e quando, uma vez só, e fica quieto por até uma hora. **Quem tem pedido em andamento não cai nesse
+   silêncio:** "Meu pedido" e "Falar com a casa" funcionam até o pedido ser entregue.
+7. **Fechar agora**, da casa ou de um cardápio, manda em qualquer horário. A casa escolhe "só hoje" (até as 6h) ou "até eu
+   abrir".
+8. **Acabou** (item ou opção): "só hoje" (até as 6h) ou "até eu religar".
+9. **Pausar pedidos** (30 min, 1 h, até eu voltar): quem está montando recebe o aviso ao confirmar, e o carrinho fica. O
+   aviso diz a hora da volta ou, se o turno acabar antes, quando a casa abre de novo.
 
 ## 5. A conversa
 
@@ -154,21 +170,31 @@ horário, entrega e pagamento.
    mais valendo: pergunta qual. Categoria só aparece quando houver mais de uma.
 4. Item e as etapas dele, uma mensagem por etapa.
 5. **Carrinho:** mostra o item montado e o subtotal: `1 Fechar pedido · 2 Pedir mais · 3 Mudar quantidade · 4 Tirar um
-   item · 5 Tirar ingrediente · 6 Repetir com mudança`. As duas últimas só aparecem quando servem ao último item, e por
-   isso ficam no fim: os números de 1 a 4 nunca mudam e nenhum número é pulado.
-6. **Receber:** `1 Entregar no último endereço · 2 Outro endereço · 3 Retirar na casa`. Só aparece o que a casa liga.
+   item · 5 Tirar ingrediente · 6 Repetir com mudança`. A 5 só aparece se algum item permitir, e a 6 se o
+   último item tiver etapas. Por isso ficam no fim: os números de 1 a 4 nunca mudam e nenhum número é pulado.
+   - **Tirar ingrediente:** se mais de um item permitir, o robô pergunta qual. A lista sempre termina com "Não tirar nada".
+   - **Repetir com mudança:** copia o item e pergunta qual etapa mudar. Se mudar o tamanho, refaz só o que não cabe mais.
+6. **Receber.** Cliente novo: `1 Entregar · 2 Retirar na casa`, só com o que a casa liga. Cliente conhecido, numa pergunta
+   só: "Igual à última vez? Rua Ipê, 45. Dinheiro." `1 Sim · 2 Mudar entrega · 3 Mudar pagamento`.
 7. Bairro com a taxa, endereço e referência, quando for entrega.
 8. **Pagamento:** Pix, cartão, dinheiro sem troco, dinheiro com troco.
 9. **Resumo curto e total:** `1 Confirmar · 2 Escrever uma observação · 3 Mudar o pedido · 4 Mudar entrega ou pagamento`.
-10. "Recebemos seu pedido #12. A casa vai conferir."
+10. **Recebido:** "Recebemos seu pedido #12. A casa vai conferir." No Pix, a mesma mensagem leva a **chave, o nome de quem
+    recebe e o pedido do comprovante**, como na Adega. No fim, "NÃO É DOCUMENTO FISCAL".
 
-`0` volta ao menu em qualquer lugar, como nos outros três, e o carrinho fica guardado. Toda escolha é por número. Só nome, endereço, troco,
+Carrinho parado por 2 horas é esvaziado, e o próximo "oi" começa do menu.
+
+`0` volta ao menu em qualquer lugar, como nos outros três, e o carrinho fica guardado. Toda escolha é por número. Só
+nome, endereço, troco,
 quantidade e observação são digitados.
 
 **Conta de respostas do robô** (uma marmita com três etapas): cliente novo 12 (nome, lista, tamanho, mistura,
-acompanhamentos, carrinho, receber, bairro, endereço, pagamento, resumo, recebido); cliente conhecido 10 (menu no lugar do
-nome, sem bairro e endereço); repetir pedido 5. Tirar ingrediente ou pedir bebida soma de 2 a 3.
-Falta medir numa conversa real.
+acompanhamentos, carrinho, receber, bairro, endereço, pagamento, resumo, recebido); cliente conhecido 9 (menu, lista, três
+etapas, carrinho, igual à última vez, resumo, recebido); repetir pedido 5. Cada extra soma: tirar ingrediente 2, bebida 3,
+troco 1. Uma pizza com ingrediente
+tirado, cerveja, troco e observação chega a 18 (telas 07). Com 300 respostas por hora, são de 20 a 30 pedidos comuns, ou uns
+16 se todos forem assim. Falta medir numa
+conversa real.
 
 ### 5.2 Exemplo: marmita
 
@@ -216,7 +242,8 @@ Ao tirar ingrediente, a lista diz de qual metade: `1 Cebola, na calabresa`.
 - **Decisão dele:** fica disponível, cada casa escolhe o que vende, e nenhuma tela avisa sobre bloqueio do número.
 - **Como fica:** é um item como outro qualquer, sem passo extra para liberar. Quem não vende não cadastra; quem só vende
   cerveja cadastra cerveja. No cadastro do item há a chave **"Tem álcool (+18)"**, que aqui nasce **desligada**, porque a
-  maioria dos itens é comida. Se o nome parecer de bebida alcoólica, a tela sugere ligar.
+  maioria dos itens é comida. A mesma chave existe na opção, para o chope que vem num combo. Se o nome parecer de bebida
+  alcoólica, a tela sugere ligar.
 
 **Idade** (decidido em 22/12: o dono delegou e disse "só se for no caso de bebida alcoólica"; não perguntar de novo)
 
@@ -224,39 +251,43 @@ Ao tirar ingrediente, a lista diz de qual metade: `1 Cebola, na calabresa`.
 2. Na primeira bebida alcoólica escolhida, o robô pergunta, **uma vez por pedido**: `1 Tenho 18 anos ou mais · 2 Tenho menos
    de 18`. A pergunta vem antes de a bebida entrar no carrinho.
 3. Respondeu 2: a bebida não entra, e o resto do pedido continua como estava, sem recomeçar. Se escolher outra bebida
-   alcoólica no mesmo pedido, o robô diz que ela não pode entrar, sem perguntar de novo.
+   alcoólica no mesmo pedido, o robô diz que ela não pode entrar, sem perguntar de novo, e volta à lista.
 4. Pedido com álcool chega à casa marcado **"CONFERIR DOCUMENTO NA ENTREGA"** (ou "NA RETIRADA"). Se o cliente tirar a
    bebida antes de confirmar, a marca sai junto.
-5. "Repetir o último" com álcool passa pela mesma pergunta, porque é um pedido novo.
+5. "Repetir o último" com álcool passa pela mesma pergunta, porque é um pedido novo. Se a resposta for 2, ou se já passou
+   do horário de vender álcool, só a bebida sai.
 
 > **Para incluir a cerveja, confirme: você tem 18 anos ou mais?**
 > 1 Tenho 18 anos ou mais
 > 2 Tenho menos de 18
 > 0 Menu principal
 
-Os textos vêm da Adega; o momento da pergunta, não: lá ela vem antes do cardápio. A resposta não prova a idade: quem
+Os textos são adaptados da Adega, e o momento muda: lá a pergunta vem antes do cardápio. A resposta não prova a idade: quem
 protege a casa é conferir o documento. O horário para parar de vender álcool, que a Adega tem, continua opcional em Casa.
 
 ### 5.5 Alergia e observação
 
 - "Contém" é opcional por item (glúten, leite, ovo, amendoim, castanhas, soja, peixe, crustáceos) e aparece quando o
-  cliente escolhe o item. Item sem preenchimento não diz nada: o robô nunca afirma "não contém".
+  cliente escolhe o item, com a frase "Tem alergia? Fale com a casa antes de pedir". Item sem preenchimento não diz
+  nada: o robô nunca afirma "não contém".
 - Mensagem com "alergia", "alérgico", "intolerante" ou "celíaco", em qualquer passo, chama uma pessoa, e o robô para
   naquela conversa. O carrinho fica guardado.
 - A observação tem até 200 letras, vai em destaque para a casa e a cozinha, e não muda o preço.
 
 ### 5.6 O que muda no meio do caminho
 
-Ao confirmar, tudo é conferido de novo de uma vez: casa aberta, turno, item, opções, preço, taxa, mínimo e pagamento. Se
+Ao confirmar, tudo é conferido de novo de uma vez: casa aberta, turno (com os 15 minutos), item, opções, preço, taxa,
+mínimo e pagamento. Se
 algo mudou, o robô mostra o novo resumo e espera outro "1". Confirmar duas vezes não cria dois pedidos. Opção que
-acabou: o robô diz qual e volta só naquela etapa.
+acabou: o robô diz qual e volta só naquela etapa. Se for mais de uma, resolve uma por vez e volta ao resumo, sem perguntar de
+novo entrega nem pagamento.
 
 ## 6. A casa
 
 ### 6.1 Caminho do pedido
 
 `Novo → Em preparo → Saiu para entrega (ou Pronto para retirar) → Entregue (ou Retirado)`. Cancelar vale até o fim, com
-motivo.
+motivo. Pedido novo também pode ser **recusado**: a casa escolhe o motivo, e o cliente recebe a frase pronta.
 
 - **Aceitar e mandar para a cozinha:** passa a "Em preparo" e abre o WhatsApp com a comanda pronta. A pessoa ainda toca
   em enviar. Casa que cozinha e atende sozinha desliga a cozinha, e o botão vira só "Aceitar".
@@ -269,7 +300,7 @@ motivo.
 > **PEDIDO 12, ENTREGA, 12h05**
 >
 > **1x Marmita M**
-> Frango grelhado
+> Bife acebolado
 > Arroz, feijão, salada
 > **SEM cebola**
 >
@@ -297,8 +328,11 @@ do vinho dos outros três.
 
 **Telas desenhadas** (`docs/design/2026-12-restaurante/`, arquivo editável `restaurante.figcraft`): 01 pedidos · 02 cardápio ·
 03 o que sua casa vende · 04 montar item · 05 horários · 06 conversa da marmita (duas partes) · 07 conversa da pizza com
-cerveja (duas partes) · 08 pedido aberto · 09 o que a cozinha recebe · 10 sanduíche com adicional. Se texto e tela
+cerveja (três partes) · 08 pedido aberto · 09 o que a cozinha recebe · 10 sanduíche com adicional. Se texto e tela
 discordarem, vale este documento.
+
+**Ainda sem desenho, seguem a Adega:** abas Clientes e Casa, passos 2 e 3 da primeira vez, Instalação, casa fechada e a
+resposta "menos de 18". Mudança grande nelas volta para ele com a tela antes.
 
 ## 7. Como se constrói (decisões técnicas minhas)
 
@@ -307,8 +341,12 @@ ativação (inclusive teste de 7 dias e códigos por meses), bairros, dinheiro e
 **Sai:** casco, gelada ou natural, embalagem e contagem de estoque.
 
 **Dados novos:** cardápio, turno, categoria, item, etapa, opção da lista da casa, opção na etapa, preço por tamanho, limite
-por tamanho, ingrediente retirável. O pedido guarda uma cópia congelada de cada escolha, com nome e preço. Mudar o cardápio
+por tamanho, dias em que vale, ingrediente retirável. O pedido guarda uma cópia congelada de cada escolha, com nome e
+preço. Mudar o cardápio
 depois não muda pedido antigo. O carrinho fica no estado da conversa.
+
+**Orquestrador:** hoje a Adega guarda a pergunta que ainda não saiu quando chegam mensagens em rajada. As regras de balões de
+§4.3 mudam esse trecho, que mexe em envio: tarefa própria, com revisão rigorosa.
 
 **Motor:** um passo genérico de etapa no lugar de um passo por tipo de comida. A máquina de conversa e a conta do preço são
 funções puras, testadas sem celular. Nenhum texto ou regra pode depender de "é pizza" ou "é marmita".
@@ -334,7 +372,7 @@ A fase 0 vem antes de qualquer trabalho em paralelo. A compilação usa a fila d
 
 1. **Bloqueio do número.** Existe em todo robô deste tipo e cresce para quem vende álcool, que o WhatsApp não
    permite promover. O dono conhece o risco e decidiu manter disponível, sem aviso na tela. Número separado e só responder.
-2. **Pico acima do limite.** Medir as mensagens na fase 2. Se passar de 12, enxugar antes das telas.
+2. **Pico acima do limite.** Medir as mensagens na fase 2. Se o pedido simples passar de 12, enxugar antes das telas.
 3. **Cliente não entender "1 2 4".** Mostrar a conversa a três casas antes de vender.
 4. **Cozinha que não olha o celular.** Se o piloto mostrar isso, a impressora sobe de prioridade.
 5. **Configuração difícil.** É o preço de servir a todos. Os modelos e a fase 3 respondem por isso.
@@ -343,8 +381,9 @@ A fase 0 vem antes de qualquer trabalho em paralelo. A compilação usa a fila d
 
 ## 9. O que é do Gabriel
 
-1. **Nome.** Recomendação: **Fogão Flow**. Reserva: **Restaurante em Dia**.
-2. **Preço de venda.** Fica para depois do desenho. O sócio sugere entre R$ 597 e R$ 797.
+1. **Nome.** Recomendação: **Fogão Flow**. Reserva: **Restaurante em Dia**. Não achei outro sistema de restaurante no Brasil
+   com esses nomes; o registro de marcas (INPI) não foi consultado.
+2. **Preço e forma de cobrar** (uma vez ou por meses). Fica para depois do desenho. O sócio sugere entre R$ 597 e R$ 797.
 3. **Este documento e as telas.**
 
 ## 10. Decido sozinho durante a construção
