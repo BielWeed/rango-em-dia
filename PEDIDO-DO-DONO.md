@@ -48,3 +48,10 @@ Decidido: bebida alcoólica fica disponível, e nenhuma tela avisa sobre bloquei
 > idades, né? (...) Então acho que só se for no caso de bebida alcoólica, né?"
 
 Decidido: a idade só é perguntada a quem escolhe bebida alcoólica, uma vez por pedido (regra completa no desenho, §5.4).
+
+## O aplicativo é só para delivery (22/12/2026, por voz, repassado pela sessão do Barber Flow)
+
+> "Não, não, negócio de mesa, garçom, impressora, não, meu amigo. Isso aí é só para delivery."
+
+Decidido: mesa, garçom e impressora saem do produto, não ficam para depois. Da retirada no balcão ele não falou: continua
+como opção que a casa liga ou não. Isto não é a aprovação do documento nem das telas.

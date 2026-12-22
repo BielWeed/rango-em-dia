@@ -1,11 +1,11 @@
-# Robô de pedidos para restaurante: desenho (22/12/2026)
+# Robô de delivery para restaurante: desenho (22/12/2026)
 
 > **Situação: esperando a aprovação do Gabriel.** Nenhum código foi escrito. O nome do aplicativo está em aberto (§9).
 > Palavras dele: `PEDIDO-DO-DONO.md`. Pesquisa e fontes: `docs/pesquisa-2026-12-22.md`.
 
 ## 0. Em uma página, para o Gabriel
 
-O cliente chama o restaurante no WhatsApp. O robô mostra o que está valendo naquela hora, monta a marmita, a pizza, o
+**O aplicativo é só para delivery.** O cliente chama o restaurante no WhatsApp. O robô mostra o que está valendo naquela hora, monta a marmita, a pizza, o
 sanduíche ou o pastel por números, pega endereço e pagamento e entrega o pedido pronto na tela da casa. A casa toca em
 "Aceitar e mandar para a cozinha", e a cozinha recebe o pedido escrito, com cada troca em destaque.
 
@@ -39,7 +39,10 @@ trocado, a mistura que acabou é vendida, o troco não bate, e "o que tem hoje?"
 - Dizer "pagamento confirmado" ou "pedido aceito" sem uma pessoa ter confirmado.
 - Mexer em qualquer coisa dos outros três aplicativos.
 
-**Fora da primeira versão:** mesa e garçom, impressora, encomenda com hora marcada, cupom e fidelidade, fotos, nota
+**O produto é delivery** (decisão dele, 22/12). O atendimento no salão não faz parte dele, nem agora nem depois. Retirar no
+balcão continua como opção que a casa liga ou não.
+
+**Fora da primeira versão:** encomenda com hora marcada, cupom e fidelidade, fotos, nota
 fiscal, conferência automática de Pix, contagem de estoque, taxa por quilômetro, entender áudio ou texto livre.
 
 ## 2. Limites que mandam no desenho
@@ -185,16 +188,13 @@ horário, entrega e pagamento.
 Carrinho parado por 2 horas é esvaziado, e o próximo "oi" começa do menu.
 
 `0` volta ao menu em qualquer lugar, como nos outros três, e o carrinho fica guardado. Toda escolha é por número. Só
-nome, endereço, troco,
-quantidade e observação são digitados.
+nome, endereço, troco, quantidade e observação são digitados.
 
 **Conta de respostas do robô** (uma marmita com três etapas): cliente novo 12 (nome, lista, tamanho, mistura,
 acompanhamentos, carrinho, receber, bairro, endereço, pagamento, resumo, recebido); cliente conhecido 9 (menu, lista, três
 etapas, carrinho, igual à última vez, resumo, recebido); repetir pedido 5. Cada extra soma: tirar ingrediente 2, bebida 3,
-troco 1. Uma pizza com ingrediente
-tirado, cerveja, troco e observação chega a 18 (telas 07). Com 300 respostas por hora, são de 20 a 30 pedidos comuns, ou uns
-16 se todos forem assim. Falta medir numa
-conversa real.
+troco 1. Uma pizza com ingrediente tirado, cerveja, troco e observação chega a 18 (telas 07). Com 300 respostas por
+hora, são de 20 a 30 pedidos comuns, ou uns 16 se todos forem assim. Falta medir numa conversa real.
 
 ### 5.2 Exemplo: marmita
 
@@ -289,13 +289,13 @@ novo entrega nem pagamento.
 `Novo → Em preparo → Saiu para entrega (ou Pronto para retirar) → Entregue (ou Retirado)`. Cancelar vale até o fim, com
 motivo. Pedido novo também pode ser **recusado**: a casa escolhe o motivo, e o cliente recebe a frase pronta.
 
-- **Aceitar e mandar para a cozinha:** passa a "Em preparo" e abre o WhatsApp com a comanda pronta. A pessoa ainda toca
+- **Aceitar e mandar para a cozinha:** passa a "Em preparo" e abre o WhatsApp com o pedido escrito. A pessoa ainda toca
   em enviar. Casa que cozinha e atende sozinha desliga a cozinha, e o botão vira só "Aceitar".
 - O alerta de pedido novo insiste até alguém abrir.
 - **Prazo** em faixa, um para entrega e outro para retirada, com "+15" e "+30" até a próxima abertura.
 - Avisar o cliente, mandar ao entregador e resumo do dia: iguais aos da Adega.
 
-### 6.2 Comanda da cozinha
+### 6.2 O que a cozinha recebe no WhatsApp
 
 > **PEDIDO 12, ENTREGA, 12h05**
 >
@@ -374,7 +374,7 @@ A fase 0 vem antes de qualquer trabalho em paralelo. A compilação usa a fila d
    permite promover. O dono conhece o risco e decidiu manter disponível, sem aviso na tela. Número separado e só responder.
 2. **Pico acima do limite.** Medir as mensagens na fase 2. Se o pedido simples passar de 12, enxugar antes das telas.
 3. **Cliente não entender "1 2 4".** Mostrar a conversa a três casas antes de vender.
-4. **Cozinha que não olha o celular.** Se o piloto mostrar isso, a impressora sobe de prioridade.
+4. **Cozinha que não olha o celular.** O contato pode ser um grupo, com mais gente vendo. Medir no piloto.
 5. **Configuração difícil.** É o preço de servir a todos. Os modelos e a fase 3 respondem por isso.
 6. **Preço errado.** Conta única, congelada no pedido e revisada com o rigor de dinheiro.
 7. **Lei de alergênicos por estado.** Ceará, Paraíba e Tocantins já têm. O campo "contém" ajuda; cumprir é da casa.
