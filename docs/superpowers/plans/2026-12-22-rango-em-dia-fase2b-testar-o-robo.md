@@ -4,7 +4,7 @@
 
 **Goal:** o Gabriel abre "Testar o robô", pede uma marmita e uma pizza com cerveja do começo ao fim, e a conversa é a das telas aprovadas.
 
-**Architecture:** o motor puro de `:cardapio-core` ganha a segunda metade, `Fechamento.kt`: entregar ou retirar, bairro, endereço, pagamento, troco, observação, resumo. Montagem e fechamento viram um objeto só, `Pedido`, com uma porta só, `responder`. Na máquina da Adega entra **um passo novo**, `PEDIDO`, que guarda esse objeto e não sabe o que tem dentro. Ela continua dona da casca: nome, menu principal, loja fechada, "Meu pedido", comprovante, apagar dados, atendente, mídia, corrida de mensagens e envio.
+**Architecture:** o motor puro de `:cardapio-core` ganha a segunda metade, `Fechamento.kt`: entregar ou retirar, bairro, endereço, pagamento, troco, observação, resumo. Montagem e fechamento viram um objeto só, `Pedido`, com uma porta só, `responder`. Em volta dele, uma **máquina própria e curta**, `ConversaDoRestaurante` (nome, menu, casa fechada, "Meu pedido", comprovante, apagar dados, pessoa da casa, mídia), com o passo novo `PEDIDO`, que guarda o objeto e não sabe o que tem dentro. A máquina da Adega só passa a vez quando `ctx.loja != null`. Corrida de mensagens e envio continuam no coordenador de hoje.
 
 **Só acrescenta.** Os passos da adega ficam no código, sem ninguém chegar neles quando há cardápio (`ctx.loja != null`), e saem na fase 5. Assim cada commit compila e a suíte da Adega continua protegendo a casca.
 
@@ -98,19 +98,13 @@ fun entende(p, texto): Boolean                                                  
 - [ ] **Step 1: Testes que falham:** cada estado dos passeios volta igual; um exemplo de cada `Mudanca`; campo desconhecido é ignorado; quantidade 0, preço negativo, 31 linhas e JSON quebrado são recusados sem estourar fora do codec.
 - [ ] **Step 2: Implementar, testes verdes, commit** `Conversa: pedido no estado gravado`
 
-### Task 3: O passo PEDIDO na casca
+### Task 3: A conversa do restaurante
 
-**Files:** Create `adega/domain/LojaRepository.kt`, `adega/conversation/PedidoStep.kt`; Modify `OrderConversationState.kt`, `OrderStateCodec.kt`, `OrderTurnContext.kt`, `OrderTurnRunner.kt`, `OrderEngineFactory.kt`, `OrderStateMachine.kt`, `OrderConversationCoordinator.kt`, `OrderInputParsing.kt`, `OrderReply.kt`, `OrderReplyFormatter.kt`; Test `PedidoStepTest.kt`, `PedidoRaceTest.kt`
+**Files:** Create `cardapio-core/.../TextosDaCasa.kt`, `adega/domain/PedidoDoRestaurante.kt`, `adega/conversation/ConversaDoRestaurante.kt`; Modify `OrderConversationState.kt`, `OrderStateCodec.kt`, `OrderTurnContext.kt`, `OrderTurnRunner.kt`, `OrderStateMachine.kt`, `OrderConversationCoordinator.kt`, `OrderReply.kt`, `OrderReplyFormatter.kt`
 
-**Produces:** `OrderStep.PEDIDO`; `OrderConversationState.pedido: Pedido`; `OrderTurnContext.loja: LojaNoTurno?` (`null` = caminho antigo) e `habitual: Habitual?`; `interface LojaRepository { suspend fun loja(agora: Instant): LojaNoTurno?; suspend fun habitual(clientId: String): Habitual? }`; `OrderReply.DoPedido(fala: Fala)`; `PedidoStep.aplicar(state, andamento, ctx): OrderDecision`, a única tradução:
+**Decisão (22/12):** a primeira versão desta task costurava exceções dentro da `OrderStateMachine` (2.730 linhas). Uma máquina separada tem menos caminho para testar e sai inteira quando a da Adega sair.
 
-| `Andamento` | Vira |
-|---|---|
-| `Fala` | fica em `PEDIDO`; entendeu: zera os contadores; `naoEntendi`: soma, e na 3ª chama a casa; `menuRebuilt = refeita` |
-| `Menu` | `MAIN_MENU`, com o pedido guardado |
-| `NadaAVenda` | casa aberta: avisos e menu; fechada: aviso de loja fechada, com o carrinho guardado |
-| `Parada` | "Demos uma pausa. Voltamos às X", carrinho guardado |
-| `Confirmado` | `PlaceOrder` (Task 4) |
+**Produces:** `OrderStep.PEDIDO`; `OrderConversationState.pedido`; `OrderTurnContext.loja` e `ultimo`; `LojaRepository { loja, ultimo, gravar }`, `null` por padrão no `OrderTurnRunner`; `OrderReply.Texto`; `OrderDecision.GravarPedido`; `ResultadoDaGravacao`; `GavetaDePedidos.gravarPedido`, a regra única de gravação para o banco e para o teste.
 
 **Regras**
 - Com `loja != null`, aberta ou fechada sai de `loja.turno`, nunca de `storeStatus`. Quem está em `PEDIDO` com carrinho e turno na tolerância segue até o fim. Fechada: diz qual cardápio abre primeiro e a que horas, no máximo uma vez por hora.
@@ -118,20 +112,20 @@ fun entende(p, texto): Boolean                                                  
 - Toda entrada em `PEDIDO` vinda de um número (menu, nome, resumo) sai com `menuRebuilt = true`. Lista igual para a corrida = `pedido` igual.
 - Áudio, foto e localização usam `reexibir` e `localizacao`, mantendo as contas de mídia de hoje.
 - Alergia ("alergia", "alérgico", "intolerante", "celíaco", com ou sem acento) é comando geral, como "atendente": passa na frente de pergunta pendente e nunca entra em endereço ou observação.
-- Menu: `1 Fazer pedido · 2 Repetir o último · 3 Meu pedido · 4 Falar com a casa · 5 Apagar meus dados`. O 2 só com pedido anterior, sem pular número dos outros.
-- `vendeAlcool = storeStatus.alcoholAllowed`. Prazo de carrinho parado: 120 minutos.
+- Menu: `1 Fazer pedido · 2 Repetir o último · 3 Meu pedido · 4 Falar com a casa · 5 Apagar meus dados`. Sempre com as 5 opções, porque as boas-vindas aprovadas prometem o número 5: sem pedido anterior, o 2 responde que ainda não há o que repetir.
+- Prazo de carrinho parado: 120 minutos.
 
 - [ ] **Step 1: Testes que falham:** Review Focus 1 (pendente, falhou, cancelada), 2 e 5; um teste para cada regra acima; as proteções 1 a 7 e 10 do mapa §3, cada uma com a sua conversa em `PEDIDO`.
 - [ ] **Step 2: Implementar.** Suíte antiga verde sem alterar teste, exceto os que contam o menu com 4 opções.
-- [ ] **Step 3: Commit** `Conversa: passo do pedido na casca`
+- [ ] **Step 3: Commit** `Conversa do restaurante`
 
 ### Task 4: Gravar o pedido
 
 **Files:** Modify `Order.kt`, `OrderStore.kt`, `AdegaEntities.kt`, `AdegaDaos.kt`, `AppDatabase.kt` (versão 5), `AppMigrations.kt`, `schemas/.../5.json`, `LocalDataTransfer.kt`, `InMemoryAdega.kt`; Test `PedidoFechadoStoreTest.kt`, `Migration4To5Test.kt`, e os testes que fixam a versão 4
 
 **Decisões**
-- Caminho próprio: `createOrder(fechado: PedidoFechado, ...)`, sem passar por `OrderRules` (que é estoque, casco e catálogo antigo). Dentro da transação chama `conferirParaGravar` com a loja daquele instante; `null` devolve a conversa ao resumo novo.
-- Migração 4 para 5, só com colunas novas: `order_items.detailsJson TEXT`; em `orders`, `recebimento TEXT NOT NULL DEFAULT 'ENTREGA'`, `observacao TEXT NOT NULL DEFAULT ''`, `previsaoDe INTEGER`, `previsaoAte INTEGER`; em `store_settings`, `fazEntrega INTEGER NOT NULL DEFAULT 1`, `fazRetirada INTEGER NOT NULL DEFAULT 0`, `enderecoDaCasa TEXT NOT NULL DEFAULT ''` e o prazo de retirada.
+- Caminho próprio: `OrderStore.gravarDoRestaurante(...)`, sem passar por `OrderRules` (que é estoque, casco e catálogo antigo). Dentro da transação chama `conferirParaGravar` com a loja daquele instante; `null` devolve a conversa ao resumo novo.
+- Migração 4 para 5, só com colunas novas: `order_items.detailsJson TEXT`; em `orders`, `recebimento TEXT NOT NULL DEFAULT 'ENTREGA'`, `observacao TEXT NOT NULL DEFAULT ''`, `previsaoDe INTEGER`, `previsaoAte INTEGER`. O que é cadastro da casa (faz entrega, faz retirada, endereço, prazo de retirada) entra na fase 3, junto com as telas que o preenchem.
 - Nas colunas antigas: `productNameSnapshot = retrato.nome`, `variantLabelSnapshot = detalheDaLinha`, `variantId = null`, `temperature = "NONE"`. As telas de hoje continuam lendo.
 - Mesma confirmação duas vezes: compara `orderKey`, `detailsJson`, quantidade, preço e total.
 - Retirada não toca no endereço salvo. "Apagar meus dados" limpa também a observação. A cópia de segurança leva as colunas novas e aceita arquivo sem elas.
@@ -141,6 +135,8 @@ fun entende(p, texto): Boolean                                                  
 - [ ] **Step 2: Implementar, testes verdes, commit** `Pedido do restaurante gravado`
 
 ### Task 5: "Testar o robô" com a Cantina da Vila
+
+Vem antes da Task 4: usa a gravação em memória, pela mesma regra. No WhatsApp de verdade, a conversa nova só liga na fase 3, com as tabelas do cardápio.
 
 **Files:** Create `sample/SampleRestaurante.kt`; Modify `RobotSimulator.kt`, `TestarRoboDialog.kt`; Test `RobotSimulatorTest.kt`, `QuinzeModelosConversaTest.kt`
 
@@ -155,3 +151,12 @@ fun entende(p, texto): Boolean                                                  
 - [ ] **Step 3:** revisão Opus do commit final (dinheiro, idade, migração, dado de cliente).
 - [ ] **Step 4:** `diretor`: a conversa ainda é a que o Gabriel aprovou?
 - [ ] **Step 5:** mostrar ao Gabriel a tela funcionando ao lado da aprovada, com uma pergunta só: quer mudar alguma coisa?
+
+## Fica para a fase 3, antes de ligar a conversa no WhatsApp
+
+- **O carrinho some depois de "Falar com a casa" ou alergia.** `OperationalMessageProcessor` (o "0" do cliente) e
+  `ConversationBindings` (o dono devolve, ou a volta sozinha depois de 1 hora) apagam a sessão inteira. O texto promete que o
+  pedido fica guardado por 2 horas. Fazer: dentro do prazo, gravar `OrderStateMachine.resumed(state)` com o `updatedAt`
+  **original** (voltar não estica as 2 horas); vencido, apagar como hoje. O mesmo `updatedAt` vale em `OrderTurnRunner.resume`.
+  Teste com banco real: carrinho, alergia, "0", "1 Fazer pedido" mostra o carrinho; depois de 2 horas, não mostra.
+- **Ligar `restaurante` em `roomOrderTurnRunner`**, com as tabelas do cardápio e as colunas de `store_settings`.

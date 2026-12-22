@@ -1,6 +1,6 @@
 package com.barberflow.app.adega.conversation
 
-import com.barberflow.app.adega.conversation.sample.RobotSimulator
+
 import com.barberflow.app.adega.domain.CatalogSnapshot
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.PaymentMethod
@@ -39,9 +39,9 @@ class NumberedHelpOptionsTest {
         }
     }
 
-    private suspend fun RobotSimulator.sendAll(vararg texts: String) = texts.forEach { send(it) }
+    private suspend fun SimuladorDaAdega.sendAll(vararg texts: String) = texts.forEach { send(it) }
 
-    private fun RobotSimulator.lastBot(): String = bubbles.value.last().text
+    private fun SimuladorDaAdega.lastBot(): String = bubbles.value.last().text
 
     // Exemplo (a) do roteiro até o pedido confirmado (o último "1" confirma).
     private val untilConfirmed = arrayOf(
@@ -54,7 +54,7 @@ class NumberedHelpOptionsTest {
     @Test
     fun `after the confirmed order the text says 3 and typing 3 shows the order status`() = runBlocking {
         for (emojis in listOf(true, false)) {
-            val sim = RobotSimulator(clock = advancingClock())
+            val sim = SimuladorDaAdega(clock = advancingClock())
             sim.withEmojis = emojis
             sim.sendAll(*untilConfirmed)
             val confirmed = sim.lastBot()
@@ -72,17 +72,17 @@ class NumberedHelpOptionsTest {
 
     @Test
     fun `after the confirmed order typing 4 reaches the store, and the words still work`() = runBlocking {
-        val four = RobotSimulator(clock = advancingClock())
+        val four = SimuladorDaAdega(clock = advancingClock())
         four.sendAll(*untilConfirmed)
         four.send("4")
         assertTrue(four.lastBot(), four.lastBot().contains("a loja assume a conversa"))
 
-        val statusWord = RobotSimulator(clock = advancingClock())
+        val statusWord = SimuladorDaAdega(clock = advancingClock())
         statusWord.sendAll(*untilConfirmed)
         statusWord.send("STATUS")
         assertTrue(statusWord.lastBot(), statusWord.lastBot().contains("*Pedido #1*"))
 
-        val storeWord = RobotSimulator(clock = advancingClock())
+        val storeWord = SimuladorDaAdega(clock = advancingClock())
         storeWord.sendAll(*untilConfirmed)
         storeWord.send("loja")
         assertTrue(storeWord.lastBot(), storeWord.lastBot().contains("a loja assume a conversa"))
@@ -90,7 +90,7 @@ class NumberedHelpOptionsTest {
 
     @Test
     fun `typing 3 at the end of an order does not break the next order - other numbers still open the menu`() = runBlocking {
-        val sim = RobotSimulator(clock = advancingClock())
+        val sim = SimuladorDaAdega(clock = advancingClock())
         sim.sendAll(*untilConfirmed)
         // Controle: um texto qualquer depois do pedido continua levando ao menu principal, como sempre levou.
         sim.send("obrigado")
@@ -131,13 +131,13 @@ class NumberedHelpOptionsTest {
     @Test
     fun `inside a step 3 and 4 keep their own meaning`() = runBlocking {
         // Quantidade: "4" são 4 unidades, não "falar com a loja".
-        val qty = RobotSimulator(clock = advancingClock())
+        val qty = SimuladorDaAdega(clock = advancingClock())
         qty.sendAll("Oi, boa noite", "Lucas", "1", "1", "1", "1")
         assertTrue(qty.lastBot(), qty.lastBot().contains("Quantos você quer"))
         qty.send("4")
         assertTrue(qty.lastBot(), qty.lastBot().contains("Adicionado: 4x"))
 
-        val qty3 = RobotSimulator(clock = advancingClock())
+        val qty3 = SimuladorDaAdega(clock = advancingClock())
         qty3.sendAll("Oi, boa noite", "Lucas", "1", "1", "1", "1")
         qty3.send("3")
         assertTrue(qty3.lastBot(), qty3.lastBot().contains("Adicionado: 3x"))
@@ -148,7 +148,7 @@ class NumberedHelpOptionsTest {
             arrayOf("Oi, boa noite", "Lucas", "1", "1", "1", "1", "1", "1"), // NEIGHBORHOOD
         )) {
             for (n in listOf("3", "4")) {
-                val sim = RobotSimulator(clock = advancingClock())
+                val sim = SimuladorDaAdega(clock = advancingClock())
                 sim.sendAll(*steps)
                 sim.send(n)
                 val text = sim.lastBot()

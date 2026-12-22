@@ -23,6 +23,7 @@ class OrderReplyFormatter(private val withEmojis: Boolean) {
 
     /** Formata a mensagem completa pronta para envio no WhatsApp. */
     fun format(reply: OrderReply): String = when (reply) {
+        is OrderReply.Texto -> reply.corpo
         is OrderReply.AskName -> joinBlocks(
             "*Olá!* Bem-vindo à *${safe(reply.storeName)}*.${suffix(" 🍻")}",
             "Usamos seu nome e endereço só para entregar seus pedidos. Para excluir seus dados, responda *APAGAR*.",
@@ -362,6 +363,7 @@ class OrderReplyFormatter(private val withEmojis: Boolean) {
      * sem cabeçalho, para reapresentar em `InvalidInput`, `MediaNotSupported` e `LocationNoted`.
      */
     fun options(reply: OrderReply): String = when (reply) {
+        is OrderReply.Texto -> reply.corpo
         is OrderReply.AskName -> "Antes de começarmos, qual é o seu *nome*?"
         OrderReply.NameInvalid -> "Por favor, me diga apenas o seu *nome* para continuarmos."
         is OrderReply.AskAge18 -> joinBlocks(

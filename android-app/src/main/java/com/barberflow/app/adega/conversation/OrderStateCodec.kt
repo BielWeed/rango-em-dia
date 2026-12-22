@@ -2,6 +2,7 @@ package com.barberflow.app.adega.conversation
 
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.cardapio.Pedido
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -42,6 +43,7 @@ object OrderStateCodec {
         state.selectedProductId?.let { root.put("selectedProductId", it) }
         state.selectedVariantId?.let { root.put("selectedVariantId", it) }
         state.selectedTemperature?.let { root.put("selectedTemperature", it.name) }
+        if (state.pedido != Pedido()) root.put("pedido", PedidoCodec.encode(state.pedido))
         return root.toString()
     }
 
@@ -94,6 +96,7 @@ object OrderStateCodec {
             selectedProductId = root.optionalString("selectedProductId"),
             selectedVariantId = root.optionalString("selectedVariantId"),
             selectedTemperature = selectedTemperature,
+            pedido = root.optJSONObject("pedido")?.let(PedidoCodec::decode) ?: Pedido().also { require(!root.has("pedido")) { "pedido inválido" } },
             version = version,
         )
     }

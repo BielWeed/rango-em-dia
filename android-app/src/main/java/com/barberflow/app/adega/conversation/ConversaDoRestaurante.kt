@@ -1,0 +1,323 @@
+package com.barberflow.app.adega.conversation
+
+import com.barberflow.app.adega.domain.AttentionReason
+import com.barberflow.app.adega.domain.OpenOrderPolicy
+import com.barberflow.app.adega.domain.Order
+import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.PaymentMethod
+import com.barberflow.app.adega.domain.ResultadoDaGravacao
+import com.barberflow.app.cardapio.Andamento
+import com.barberflow.app.cardapio.LojaNoTurno
+import com.barberflow.app.cardapio.Pagamento
+import com.barberflow.app.cardapio.Parte
+import com.barberflow.app.cardapio.Recebimento
+import com.barberflow.app.cardapio.Pedido
+import com.barberflow.app.cardapio.TextosDaCasa
+import com.barberflow.app.cardapio.acabou
+import com.barberflow.app.cardapio.aindaFecha
+import com.barberflow.app.cardapio.fazerPedido
+import com.barberflow.app.cardapio.localizacao
+import com.barberflow.app.cardapio.reais
+import com.barberflow.app.cardapio.recebendo
+import com.barberflow.app.cardapio.reexibir
+import com.barberflow.app.cardapio.repetirUltimo
+import com.barberflow.app.cardapio.responder
+import com.barberflow.app.cardapio.semPendencia
+import com.barberflow.app.cardapio.texto
+import com.barberflow.app.cardapio.textoRecebido
+import com.barberflow.app.messaging.MediaKind
+
+/**
+ * A conversa do restaurante, do "oi" ao pedido gravado. Pura: não toca banco nem relógio. O pedido em si (item, preço, idade, entrega,
+ * pagamento) é todo do motor em `:cardapio-core`; aqui ficam nome, menu, casa fechada, "Meu pedido", comprovante, apagar dados, pessoa
+ * da casa e mídia. Usa só os passos START, ASK_NAME, MAIN_MENU, PEDIDO, COMPLETE, LGPD_CONFIRM e HANDOFF.
+ */
+internal class ConversaDoRestaurante(private val novaChave: () -> String) {
+
+    fun responder(antes: OrderConversationState, input: OrderInput, ctx: OrderTurnContext): OrderDecision {
+        val loja = requireNotNull(ctx.loja) { "conversa do restaurante sem a casa" }
+        if (antes.step == OrderStep.HANDOFF) return OrderDecision.Reply(antes, reply = null)
+        if (input.mediaKind == MediaKind.DELETED || input.mediaKind == MediaKind.REACTION) return OrderDecision.Reply(antes, reply = null)
+
+        // 2 horas parado: começa do zero, antes de qualquer comando. Casa aberta encerra o silêncio do aviso de casa fechada.
+        val atual = if (ctx.timedOut) OrderConversationState(orderKey = novaChave()).comAvisoDe(antes) else antes
+        val aberta = if (loja.recebendo) atual.copy(closedNoticeUntil = null, closedNoticeOutboxId = null) else atual
+        // A chave do pedido gravado nunca segue adiante: com ela, o próximo pedido seria tomado por repetição deste e se perderia.
+        val s = if (aberta.step == OrderStep.COMPLETE) aberta.copy(orderKey = novaChave(), pedido = Pedido(temLocalizacao = aberta.pedido.temLocalizacao)) else aberta
+        if (input.mediaKind != MediaKind.TEXT) return midia(s, input.mediaKind, ctx, loja)
+
+        val dito = normalizeCommand(input.text)
+        val noMenu = s.step == OrderStep.MAIN_MENU
+        return when {
+            isApagarCommand(dito) || (noMenu && dito == "5") -> s.vai(OrderStep.LGPD_CONFIRM).diz(TextosDaCasa.APAGAR, segura = true)
+            falaDeAlergia(dito) -> pessoa(s, TextosDaCasa.ALERGIA)
+            isStatusRequest(dito, noMenu) -> meuPedido(s, ctx, loja)
+            isHumanRequest(dito, noMenu) || dito == FALAR_COM_A_CASA -> pessoa(s, TextosDaCasa.PESSOA)
+            isMenuCommand(dito) -> menu(s.copy(pedido = s.pedido.guardado()), ctx, loja)
+            s.step == OrderStep.LGPD_CONFIRM -> apagar(s, dito, ctx, loja)
+            s.step == OrderStep.ASK_NAME -> nome(s, input.text, ctx, loja)
+            s.step == OrderStep.PEDIDO -> noPedido(s, input.text, ctx, loja)
+            s.step == OrderStep.MAIN_MENU -> noMenu(s, dito, ctx, loja)
+            else -> inicio(s, ctx, loja)
+        }
+    }
+
+    /** O pedido foi gravado (agora ou na confirmação repetida), ou a última conferência achou diferença. */
+    fun depoisDeGravar(s: OrderConversationState, r: ResultadoDaGravacao, ctx: OrderTurnContext): OrderDecision.Reply {
+        val loja = requireNotNull(ctx.loja)
+        return when (r) {
+            is ResultadoDaGravacao.Gravado -> OrderDecision.Reply(
+                next = OrderConversationState(step = OrderStep.COMPLETE, orderKey = r.pedido.id),
+                reply = OrderReply.Texto(recebido(r.pedido, loja)),
+                isConfirmation = true,
+                orderId = r.pedido.id,
+            )
+            is ResultadoDaGravacao.LimiteDeAbertos -> s.copy(pedido = s.pedido.guardado()).vai(OrderStep.MAIN_MENU)
+                .diz(TextosDaCasa.menu(ctx.customer.name, listOf(TextosDaCasa.limite(r.numero))))
+            ResultadoDaGravacao.ChaveUsada -> resumoNovo(s.copy(orderKey = novaChave()), ctx, loja)
+            ResultadoDaGravacao.Mudou -> resumoNovo(s, ctx, loja)
+            ResultadoDaGravacao.SemCliente -> pergunta(s, ctx)
+        }
+    }
+
+    /** O "1" que não gravou: responde de novo com a casa de agora. Se por acaso tudo voltou a bater, mostra o resumo e espera outro "1". */
+    private fun resumoNovo(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
+        val a = responder(s.pedido, listOf("1"), ctx.habitual, loja)
+        return aplicar(s, if (a is Andamento.Confirmado) reexibir(s.pedido, ctx.habitual, loja) else a, ctx, loja, chegou = true)
+    }
+
+    private fun recebido(o: Order, loja: LojaNoTurno): String {
+        val pagamento = when (o.paymentMethod) { PaymentMethod.PIX -> Pagamento.PIX; PaymentMethod.CARD -> Pagamento.CARTAO; PaymentMethod.CASH -> Pagamento.DINHEIRO }
+        return textoRecebido(o.orderNumber, o.containsAlcohol, o.recebimento, pagamento, o.totalCents, loja)
+    }
+
+    // ---- Começo, nome e menu
+
+    private fun inicio(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply = when {
+        !ctx.customer.nameConfirmed -> pergunta(s, ctx)
+        !atende(s, loja) -> fechada(s, ctx, loja)
+        else -> s.vai(OrderStep.MAIN_MENU).diz(TextosDaCasa.menu(ctx.customer.name))
+    }
+
+    private fun pergunta(s: OrderConversationState, ctx: OrderTurnContext): OrderDecision.Reply =
+        s.vai(OrderStep.ASK_NAME).diz(TextosDaCasa.boasVindas(ctx.settings.storeName), listOf(OrderEffect.MarkLgpdNoticeShown))
+
+    private fun menu(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno, avisos: List<String> = emptyList()): OrderDecision.Reply = when {
+        !ctx.customer.nameConfirmed -> pergunta(s, ctx)
+        !atende(s, loja) -> fechada(s, ctx, loja)
+        else -> s.vai(OrderStep.MAIN_MENU).diz(TextosDaCasa.menu(ctx.customer.name, avisos))
+    }
+
+    private fun nome(s: OrderConversationState, escrito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
+        if (ctx.customer.nameConfirmed) return inicio(s, ctx, loja)
+        val nome = parseOrderClientName(escrito) ?: return naoEntendeu(s) { it.diz(TextosDaCasa.NOME_RUIM) }
+        val gravar = listOf(OrderEffect.ConfirmName(nome))
+        // O nome só é gravado depois deste turno, mas já vale nele: senão a conversa pergunta de novo.
+        val conhecido = ctx.copy(customer = ctx.customer.copy(name = nome, nameConfirmed = true))
+        val bloqueado = limite(ctx)
+        return when {
+            !loja.recebendo -> fechada(s, ctx, loja, TextosDaCasa.prazer(nome)).copy(effects = gravar)
+            bloqueado != null -> s.vai(OrderStep.MAIN_MENU).diz(TextosDaCasa.menu(nome, listOf(TextosDaCasa.limite(bloqueado.orderNumber))), gravar)
+            else -> aplicar(s, fazerPedido(s.pedido, ctx.habitual, loja).saudando(TextosDaCasa.prazer(nome)), conhecido, loja, chegou = true, efeitos = gravar)
+        }
+    }
+
+    private fun noMenu(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
+        if (!atende(s, loja)) return fechada(s, ctx, loja)
+        val escolha = parseMenuNumber(dito)
+        if (escolha != 1 && escolha != 2) return naoEntendeu(s) { it.diz(TextosDaCasa.menu(ctx.customer.name, listOf(NAO_ENTENDI_O_MENU))) }
+        // Número novo com pedido em andamento não monta outro. Quem é conhecido pode, e fica sabendo que são dois.
+        limite(ctx)?.let { return menu(s, ctx, loja, listOf(TextosDaCasa.limite(it.orderNumber))) }
+        val outro = OpenOrderPolicy.latestCounting(ctx.openOrders, ctx.now)?.let { TextosDaCasa.outroAberto(it.orderNumber) }
+        if (escolha == 1) return aplicar(s, fazerPedido(s.pedido, ctx.habitual, loja).avisando(outro), ctx, loja, chegou = true)
+        val ultimo = ctx.ultimo ?: return menu(s, ctx, loja, listOf(TextosDaCasa.SEM_ULTIMO))
+        return aplicar(s, repetirUltimo(ultimo.linhas, ultimo.perdidas, s.pedido, ctx.habitual, loja).avisando(outro), ctx, loja, chegou = true)
+    }
+
+    private fun limite(ctx: OrderTurnContext): Order? =
+        OpenOrderPolicy.countingOpenOrders(ctx.openOrders, ctx.now).takeIf { OpenOrderPolicy.blocksNewOrder(ctx.isNewCustomer, it.size) }?.first()
+
+    // ---- O pedido
+
+    private fun noPedido(s: OrderConversationState, escrito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision {
+        // A mensagem que ele deveria ter lido não saiu: o que digitou responde à tela velha. Manda de novo a de agora.
+        if (ctx.rebuiltMenuUndelivered) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja, chegou = true)
+        // Passou dos 15 minutos, ou a casa fechou na mão: não faz ele responder o resto para nada.
+        if (loja.acabou(s.pedido)) return fechada(s, ctx, loja)
+        val a = responder(s.pedido, listOf(escrito), ctx.habitual, loja)
+        if (a is Andamento.Confirmado) return OrderDecision.GravarPedido(s.copy(pedido = a.pedido).semErros())
+        return aplicar(s, a, ctx, loja)
+    }
+
+    /**
+     * A única tradução do que o motor respondeu. [chegou]: o cliente acaba de entrar no pedido, por um número ou pelo nome; o que ele
+     * mandar antes de ver a lista não escolhe nada nela.
+     */
+    private fun aplicar(
+        s: OrderConversationState, a: Andamento, ctx: OrderTurnContext, loja: LojaNoTurno, chegou: Boolean = false, efeitos: List<OrderEffect> = emptyList(),
+    ): OrderDecision.Reply {
+        val com = s.copy(pedido = a.pedido)
+        return when (a) {
+            is Andamento.Falar -> {
+                // O resumo também precisa ter saído: o pedido só nasce de um resumo que o cliente recebeu.
+                val segura = chegou || a.refeita || a.pedido.parte == Parte.RESUMO
+                val fala = OrderReply.Texto(texto(a.fala))
+                if (a.entendeu) OrderDecision.Reply(com.vai(OrderStep.PEDIDO), fala, efeitos, menuRebuilt = segura)
+                else naoEntendeu(com) { OrderDecision.Reply(it.copy(step = OrderStep.PEDIDO), fala, menuRebuilt = segura) }
+            }
+            is Andamento.Menu -> menu(com, ctx, loja).somando(efeitos)
+            is Andamento.NadaAVenda ->
+                (if (loja.recebendo) menu(com, ctx, loja, a.avisos + NADA_A_VENDA) else fechada(com, ctx, loja, a.avisos.joinToString(" ").ifEmpty { null })).somando(efeitos)
+            is Andamento.Parada -> fechada(com, ctx, loja).somando(efeitos)
+            is Andamento.ChamarPessoa -> pessoa(com, TextosDaCasa.SO_PESSOA)
+            is Andamento.Confirmado -> error("confirmação só sai de noPedido")
+        }
+    }
+
+    // ---- Casa fechada ou em pausa
+
+    /** Aberta, ou ele tem um carrinho que ainda cabe nos 15 minutos depois do fim do turno. */
+    private fun atende(s: OrderConversationState, loja: LojaNoTurno) = loja.recebendo || loja.aindaFecha(s.pedido)
+
+    /**
+     * Uma vez por hora no máximo, e nunca de novo antes da reabertura: outro robô do outro lado não vira laço. Com [saudacao] é resposta
+     * a algo que ele acabou de fazer e sai sempre. O pedido fica guardado.
+     */
+    private fun fechada(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno, saudacao: String? = null): OrderDecision.Reply {
+        val agora = loja.agora.toEpochMilli()
+        val parado = s.copy(pedido = s.pedido.guardado()).vai(OrderStep.START)
+        val ate = s.closedNoticeUntil
+        if (saudacao == null && ate != null && agora < ate && ctx.closedNoticeDelivered) return OrderDecision.Reply(parado, reply = null)
+        val volta = (loja.voltaAs ?: loja.casa.momento.proxima?.aceitaDe)?.toEpochMilli()?.takeIf { it > agora }
+        val fim = minOf(agora + JANELA_FECHADA_MS, volta ?: Long.MAX_VALUE)
+        return OrderDecision.Reply(
+            next = parado.copy(closedNoticeUntil = fim, closedNoticeOutboxId = null),
+            reply = OrderReply.Texto(TextosDaCasa.fechada(loja, guardado = parado.pedido.montagem.carrinho.isNotEmpty(), saudacao = saudacao)),
+            closedNoticeIssued = true,
+        )
+    }
+
+    // ---- Meu pedido, pessoa, apagar
+
+    private fun meuPedido(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
+        val abertos = openOrdersNewestFirst(ctx.openOrders)
+        val linhas = if (abertos.isEmpty()) listOf(TextosDaCasa.SEM_PEDIDO) else abertos.take(MAX_PEDIDOS).map(::situacao) +
+            (if (abertos.size > MAX_PEDIDOS) listOf("E mais ${abertos.size - MAX_PEDIDOS} em andamento.") else emptyList())
+        val limpo = s.semErros()
+        return when (s.step) {
+            // No meio de algo, a pergunta continua valendo: a conversa não anda.
+            OrderStep.PEDIDO, OrderStep.LGPD_CONFIRM -> OrderDecision.Reply(limpo, OrderReply.Texto((linhas + CONTINUE).joinToString("\n\n")))
+            OrderStep.ASK_NAME -> OrderDecision.Reply(limpo, OrderReply.Texto((linhas + "*Qual é o seu nome?*").joinToString("\n\n")))
+            else -> when {
+                !ctx.customer.nameConfirmed -> pergunta(s, ctx)
+                !atende(s, loja) -> fechada(s, ctx, loja, linhas.joinToString("\n\n") + "\n")
+                else -> menu(limpo, ctx, loja, listOf(linhas.joinToString("\n\n")))
+            }
+        }
+    }
+
+    private fun situacao(o: Order): String {
+        val onde = when (o.status) {
+            OrderStatus.NEW -> "Recebido. A casa vai conferir."
+            OrderStatus.ACCEPTED -> "Em preparo."
+            OrderStatus.OUT_FOR_DELIVERY -> if (o.recebimento == Recebimento.RETIRADA) "Pronto para retirar." else "Saiu para entrega."
+            OrderStatus.DELIVERED -> "Entregue."
+            OrderStatus.CANCELLED -> "Cancelado."
+        }
+        val como = when (o.paymentMethod) { PaymentMethod.PIX -> "Pix"; PaymentMethod.CARD -> "cartão"; PaymentMethod.CASH -> "dinheiro" }
+        return "*Pedido #${o.orderNumber}*\n$onde\nTotal: ${reais(o.totalCents)}, $como"
+    }
+
+    private fun pessoa(s: OrderConversationState, fala: String, motivo: AttentionReason = AttentionReason.HUMAN): OrderDecision.Reply =
+        s.copy(pedido = s.pedido.guardado()).vai(OrderStep.HANDOFF).diz(fala, listOf(OrderEffect.MarkAttention(motivo)))
+
+    private fun apagar(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply = when {
+        // A pergunta não saiu: o "1" era para outra tela.
+        ctx.rebuiltMenuUndelivered -> s.diz(TextosDaCasa.APAGAR, segura = true)
+        dito == "1" -> OrderDecision.Reply(
+            next = OrderConversationState(orderKey = novaChave()),
+            reply = OrderReply.LgpdDeleted(openOrderNumber = latestOpenOrder(ctx.openOrders)?.orderNumber),
+            effects = listOf(OrderEffect.EraseCustomer),
+        )
+        dito == "2" ->
+            if (ctx.customer.nameConfirmed && !atende(s, loja)) fechada(s, ctx, loja, TextosDaCasa.NAO_APAGUEI) else menu(s, ctx, loja, listOf(TextosDaCasa.NAO_APAGUEI))
+        else -> naoEntendeu(s) { it.diz(TextosDaCasa.APAGAR, segura = true) }
+    }
+
+    // ---- Áudio, foto e localização
+
+    private fun midia(s: OrderConversationState, tipo: MediaKind, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
+        if (tipo == MediaKind.LOCATION) return local(s, ctx, loja)
+        val parado = s.step == OrderStep.START || s.step == OrderStep.MAIN_MENU || s.step == OrderStep.COMPLETE
+        if (parado && tipo in COMPROVANTES) {
+            val pix = ctx.openOrders.filter { it.paymentMethod == PaymentMethod.PIX }.filter { it.status == OrderStatus.NEW || it.status == OrderStatus.ACCEPTED }.maxByOrNull { it.createdAt }
+            if (pix != null) return OrderDecision.Reply(
+                s.semErros(), OrderReply.Texto(TextosDaCasa.comprovante(pix.orderNumber), comprovanteDe = pix.orderNumber), listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)),
+            )
+        }
+        val avisa = listOf(OrderEffect.MarkAttention(AttentionReason.MEDIA))
+        // Casa fechada: vale o aviso único, e áudio não conta como erro. A casa fica sabendo que chegou.
+        if (parado && ctx.customer.nameConfirmed && !atende(s, loja)) return fechada(s, ctx, loja).somando(avisa)
+        if (s.invalidCount + 1 >= MAX_ERROS) return pessoa(s, TextosDaCasa.DESISTI, AttentionReason.LOOP)
+        val r = comAviso(s, TextosDaCasa.MIDIA, ctx, loja) { reexibir(s.pedido, ctx.habitual, loja).avisando(TextosDaCasa.MIDIA) }
+        return r.somando(avisa).copy(
+            next = r.next.copy(invalidCount = s.invalidCount + 1, mediaCount = s.mediaCount + 1),
+            unrecognizedInput = s.mediaCount >= 1,
+        )
+    }
+
+    private fun local(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
+        val com = s.copy(pedido = s.pedido.copy(temLocalizacao = true)).semErros()
+        return comAviso(com, LOCAL, ctx, loja) { localizacao(s.pedido, ctx.habitual, loja) }
+    }
+
+    /** Repete a pergunta de agora com um aviso em cima. No pedido, quem repete é o motor, com o que está à venda agora. */
+    private fun comAviso(s: OrderConversationState, aviso: String, ctx: OrderTurnContext, loja: LojaNoTurno, pedido: () -> Andamento): OrderDecision.Reply = when (s.step) {
+        OrderStep.PEDIDO -> aplicar(s, pedido(), ctx, loja, chegou = ctx.rebuiltMenuUndelivered)
+        OrderStep.LGPD_CONFIRM -> s.diz("$aviso\n\n${TextosDaCasa.APAGAR}", segura = ctx.rebuiltMenuUndelivered)
+        OrderStep.ASK_NAME -> s.diz("$aviso\n\n*Qual é o seu nome?*")
+        else -> menu(s, ctx, loja, listOf(aviso))
+    }
+
+    // ---- Miudezas
+
+    private fun naoEntendeu(s: OrderConversationState, fala: (OrderConversationState) -> OrderDecision.Reply): OrderDecision.Reply {
+        val erros = s.invalidCount + 1
+        if (erros >= MAX_ERROS) return pessoa(s, TextosDaCasa.DESISTI, AttentionReason.LOOP)
+        return fala(s).let { it.copy(next = it.next.copy(invalidCount = erros), unrecognizedInput = true) }
+    }
+
+    private fun OrderConversationState.semErros() = copy(invalidCount = 0, mediaCount = 0, softErrorCount = 0)
+    private fun OrderConversationState.vai(passo: OrderStep) = semErros().copy(step = passo)
+    private fun OrderConversationState.comAvisoDe(s: OrderConversationState) = copy(closedNoticeUntil = s.closedNoticeUntil, closedNoticeOutboxId = s.closedNoticeOutboxId)
+    private fun OrderConversationState.diz(fala: String, efeitos: List<OrderEffect> = emptyList(), segura: Boolean = false) =
+        OrderDecision.Reply(this, OrderReply.Texto(fala), efeitos, menuRebuilt = segura)
+    private fun OrderDecision.Reply.somando(efeitos: List<OrderEffect>) = copy(effects = efeitos + effects)
+
+    /** Sai da pergunta pela metade; carrinho, endereço, pagamento e observação ficam. */
+    private fun Pedido.guardado() = copy(montagem = montagem.semPendencia(), parte = Parte.MONTANDO, mostrados = emptyList(), pagina = 0)
+    private fun Andamento.avisando(aviso: String?): Andamento = when {
+        aviso == null -> this
+        this is Andamento.Falar -> copy(fala = fala.copy(avisos = listOf(aviso) + fala.avisos))
+        this is Andamento.NadaAVenda -> copy(avisos = listOf(aviso) + avisos)
+        else -> this
+    }
+    private fun Andamento.saudando(ola: String): Andamento = if (this is Andamento.Falar) copy(fala = fala.copy(saudacao = ola)) else avisando(ola)
+
+    private companion object {
+        const val JANELA_FECHADA_MS = 60L * 60_000L
+        const val MAX_ERROS = 3
+        const val MAX_PEDIDOS = 5
+        const val NAO_ENTENDI_O_MENU = "Não entendi. Responda só com o número."
+        const val NADA_A_VENDA = "Não temos nada à venda agora."
+        const val CONTINUE = "Para continuar, responda à última pergunta."
+        const val LOCAL = "Recebi sua localização. Ela vai junto com o endereço."
+        val COMPROVANTES = setOf(MediaKind.IMAGE, MediaKind.IMAGE_WITH_CAPTION, MediaKind.DOCUMENT)
+    }
+}
+
+internal const val FALAR_COM_A_CASA = "falar com a casa"
+private val ALERGIA = Regex("\\b(alergi[ac]\\w*|intoleran\\w*|celiac\\w*|anafila\\w*)\\b")
+
+/** [normalizado] já vem sem acento. Vale em qualquer passo, inclusive no meio do endereço e da observação (§5.5). */
+internal fun falaDeAlergia(normalizado: String): Boolean = ALERGIA.containsMatchIn(normalizado)

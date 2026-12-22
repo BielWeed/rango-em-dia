@@ -1,0 +1,99 @@
+package com.barberflow.app.adega.conversation
+
+import com.barberflow.app.adega.conversation.sample.SampleRestaurante
+import com.barberflow.app.adega.domain.AttentionReason
+import com.barberflow.app.adega.domain.CustomerProfile
+import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.cardapio.CardapioDaCasa
+import com.barberflow.app.cardapio.CasaAgora
+import com.barberflow.app.cardapio.LojaNoTurno
+import com.barberflow.app.cardapio.Acabou
+import com.barberflow.app.cardapio.Parte
+import com.barberflow.app.cardapio.Pausa
+import com.barberflow.app.cardapio.Recebimento
+import com.barberflow.app.cardapio.TipoCardapio
+import com.barberflow.app.cardapio.Turno
+import com.barberflow.app.cardapio.casaNoTurno
+import com.barberflow.app.messaging.MediaKind
+import java.time.Instant
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** A conversa do restaurante com a casa abrindo, fechando e pausando no meio. */
+class ConversaDoRestauranteTest {
+    /** Almoço das 11h às 14h, todo dia. */
+    private class Papo(var hora: String, var cardapio: CardapioDaCasa = SampleRestaurante.cardapio("marmita"), var cliente: CustomerProfile = AdegaTestFixture.confirmedCustomer()) {
+        var casa = CasaAgora()
+        var chaves = 0
+        var avisoSaiu = true
+        val conversa = ConversaDoRestaurante { "k${++chaves}" }
+        var s = OrderConversationState(orderKey = "k0")
+        lateinit var d: OrderDecision.Reply
+        val fala: String? get() = (d.reply as OrderReply.Texto?)?.corpo
+
+        private fun ctx(): OrderTurnContext {
+            val agora = Instant.parse("2026-12-25T$hora:00-03:00")
+            val turnos = cardapio.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }.flatMap { c -> (1..7).map { Turno("${c.id}-$it", c.id, it, 660, 660, 840) } }
+            val loja: LojaNoTurno = SampleRestaurante.loja(cardapio, agora).copy(casa = casaNoTurno(cardapio, turnos, casa, agora, SampleRestaurante.FUSO))
+            return AdegaTestFixture.context(customer = cliente, now = agora.toEpochMilli()).copy(loja = loja, closedNoticeDelivered = avisoSaiu)
+        }
+
+        fun diz(vararg falas: String): Papo {
+            for (f in falas) vai(OrderInput(f, MediaKind.TEXT))
+            return this
+        }
+        fun manda(tipo: MediaKind) = vai(OrderInput("", tipo))
+        private fun vai(i: OrderInput): Papo { d = conversa.responder(s, i, ctx()) as OrderDecision.Reply; s = d.next; return this }
+    }
+
+    private fun naEntrega() = Papo("13:50").diz("oi", "1", "1", "2", "1", "1", "1").also { assertEquals(Parte.RECEBER, it.s.pedido.parte) }
+
+    @Test fun depoisDosQuinzeMinutosNaoPerguntaMaisNada() {
+        val p = naEntrega(); p.hora = "14:10"; p.diz("1"); assertEquals("dentro dos 15 minutos segue", Parte.BAIRRO, p.s.pedido.parte)
+        p.hora = "14:20"; p.diz("1"); assertTrue(p.fala, p.fala!!.startsWith("Estamos fechados agora.")); assertTrue(p.fala, p.fala!!.endsWith("Seu pedido está guardado por 2 horas."))
+        assertEquals(1, p.s.pedido.montagem.carrinho.size)
+    }
+
+    @Test fun fechadaNaMaoParaNaHoraEPausaSoNoFim() {
+        val f = naEntrega(); f.casa = CasaAgora(fechada = Acabou(null)); f.diz("1"); assertTrue(f.fala, f.fala!!.startsWith("Estamos fechados agora."))
+        val p = naEntrega(); p.casa = CasaAgora(pausa = Pausa.AteEuVoltar); p.diz("2", "1"); assertEquals("quem está montando continua", Parte.RESUMO, p.s.pedido.parte)
+        p.diz("1"); assertTrue(p.fala, p.fala!!.startsWith("Demos uma pausa nos pedidos."))
+    }
+
+    @Test fun audioComACasaFechadaNaoContaComoErro() {
+        val p = Papo("20:00").diz("oi"); assertTrue(p.fala, p.fala!!.startsWith("Estamos fechados agora."))
+        repeat(4) {
+            p.manda(MediaKind.AUDIO); assertNull(p.fala); assertEquals(OrderStep.START, p.s.step); assertEquals(0, p.s.invalidCount)
+            assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.MEDIA)), p.d.effects)
+        }
+    }
+
+    @Test fun nomeComNadaAVendaNaoPerguntaDeNovo() {
+        val vazio = SampleRestaurante.cardapio("marmita").let { c -> c.copy(itens = c.itens.map { it.copy(ativo = false) }) }
+        val p = Papo("12:00", vazio, AdegaTestFixture.newCustomer()).diz("oi", "Ana Paula")
+        assertEquals("Prazer, Ana Paula!\nNão temos nada à venda agora.\n\n1 Fazer pedido\n2 Repetir o último\n3 Meu pedido\n4 Falar com a casa\n5 Apagar meus dados", p.fala)
+        assertEquals(OrderStep.MAIN_MENU, p.s.step); assertEquals(listOf(OrderEffect.ConfirmName("Ana Paula")), p.d.effects)
+    }
+
+    @Test fun chaveDoPedidoGravadoNuncaSegueAdiante() {
+        for (fala in listOf("0", "menu", "oi", "meu pedido", "apagar", "falar com a casa")) {
+            val p = Papo("12:00"); p.s = OrderConversationState(step = OrderStep.COMPLETE, orderKey = "gravado"); p.diz(fala); assertTrue(fala, p.s.orderKey != "gravado")
+        }
+        for (tipo in listOf(MediaKind.AUDIO, MediaKind.LOCATION, MediaKind.IMAGE)) {
+            val p = Papo("12:00"); p.s = OrderConversationState(step = OrderStep.COMPLETE, orderKey = "gravado"); p.manda(tipo); assertTrue("$tipo", p.s.orderKey != "gravado")
+        }
+    }
+
+    @Test fun retiradaProntaNaoSaiParaEntrega() {
+        val pronto = AdegaTestFixture.sampleOrder(status = OrderStatus.OUT_FOR_DELIVERY)
+        fun situacao(r: Recebimento): String {
+            val agora = Instant.parse("2026-12-25T12:00:00-03:00")
+            val ctx = AdegaTestFixture.context(openOrders = listOf(pronto.copy(recebimento = r)), now = agora.toEpochMilli()).copy(loja = SampleRestaurante.loja(SampleRestaurante.cardapio("marmita"), agora))
+            val d = ConversaDoRestaurante { "k" }.responder(OrderConversationState(orderKey = "k0"), OrderInput("meu pedido", MediaKind.TEXT), ctx) as OrderDecision.Reply
+            return (d.reply as OrderReply.Texto).corpo
+        }
+        assertTrue(situacao(Recebimento.RETIRADA).contains("Pronto para retirar.")); assertTrue(situacao(Recebimento.ENTREGA).contains("Saiu para entrega."))
+    }
+}

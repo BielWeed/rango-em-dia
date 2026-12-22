@@ -62,8 +62,8 @@ class StagedOrderBoundaryTest {
     @Test
     fun `new steps sit at the end of the enum, the version does not move and old states keep decoding`() {
         val steps = OrderStep.entries
-        assertEquals(listOf(OrderStep.VARIANT, OrderStep.TEMPERATURE), steps.takeLast(2))
-        assertEquals("o último passo antigo continua logo antes dos novos", OrderStep.HANDOFF, steps[steps.size - 3])
+        assertEquals(listOf(OrderStep.VARIANT, OrderStep.TEMPERATURE, OrderStep.PEDIDO), steps.takeLast(3))
+        assertEquals("o último passo antigo continua logo antes dos novos", OrderStep.HANDOFF, steps[steps.size - 4])
         assertEquals(1, OrderConversationState.CURRENT_VERSION)
         assertEquals(1, OrderConversationState(orderKey = "k").version)
     }

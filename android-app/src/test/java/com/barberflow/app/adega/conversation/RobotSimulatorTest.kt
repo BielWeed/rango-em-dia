@@ -1,0 +1,163 @@
+package com.barberflow.app.adega.conversation
+
+import com.barberflow.app.adega.conversation.sample.RobotSimulator
+import com.barberflow.app.cardapio.MODELOS
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** A conversa inteira no "Testar o robô", do "oi" ao pedido recebido, contra as telas aprovadas. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], manifest = Config.NONE)
+class RobotSimulatorTest {
+    private val meioDia = java.time.Instant.parse("2026-12-25T15:00:00Z").toEpochMilli()
+
+    private class Papo(modelo: String, inicio: Long) {
+        var agora = inicio
+        val robo = RobotSimulator(clock = { agora }, modeloId = modelo)
+        var respostas = 0
+        val fala: String get() = robo.bubbles.value.last { !it.fromClient }.text
+
+        /** O texto como o cliente digita, ou o começo da opção que ele quer. */
+        fun diz(vararg falas: String): Papo {
+            for (f in falas) {
+                val linha = if (robo.bubbles.value.isEmpty()) null else fala.lines().firstOrNull { it.substringAfter(' ', "").startsWith(f) }?.takeIf { it.first().isDigit() }
+                val antes = robo.bubbles.value.count { !it.fromClient }
+                runBlocking { robo.send(linha?.substringBefore(' ') ?: f) }
+                agora += 10_000; respostas += robo.bubbles.value.count { !it.fromClient } - antes
+            }
+            return this
+        }
+    }
+
+    private fun papo(modelo: String = "marmita") = Papo(modelo, meioDia)
+
+    @Test fun clienteNovoPedeMarmita() {
+        val p = papo().diz("oi, tem marmita hoje?")
+        assertEquals(
+            "Olá! Aqui é o atendimento automático da Cantina da Vila.\n\nUsamos seu nome e endereço só para entregar. Para apagar, use o número 5 do menu.\n\n*Qual é o seu nome?*",
+            p.fala,
+        )
+        p.diz("Ana Paula"); assertTrue(p.fala, p.fala.startsWith("Prazer, Ana Paula!\n*O que vai ser hoje?*\n1 Marmita"))
+        p.diz("Marmita", "M,", "Frango", "1 2 4", "Fechar", "Entregar", "Centro", "Rua das Flores, 120, portão azul", "Pix")
+        assertTrue(p.fala, p.fala.startsWith("*Confira seu pedido*\n1x Marmita M: ")); assertTrue(p.fala, p.fala.contains("*Total: R$ 27,00, com a entrega*"))
+        p.diz("Confirmar")
+        assertEquals(
+            "*Recebemos seu pedido #1.*\nA casa vai conferir e avisar por aqui.\n\n*Chave Pix*\npix@cantinadavila.exemplo\nCantina da Vila, R$ 27,00\nMande o comprovante nesta conversa.\n\nNÃO É DOCUMENTO FISCAL",
+            p.fala,
+        )
+        assertTrue("cliente novo em até 12 respostas: ${p.respostas}", p.respostas <= 12)
+    }
+
+    @Test fun clienteConhecidoERepetir() {
+        val p = papo().diz("oi", "Ana", "Marmita", "M,", "Frango", "1 2 4", "Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Pix", "Confirmar")
+        p.respostas = 0
+        assertEquals("Olá, Ana!\n1 Fazer pedido\n2 Repetir o último\n3 Meu pedido\n4 Falar com a casa\n5 Apagar meus dados", p.diz("boa noite").fala)
+        p.diz("Fazer pedido"); assertTrue(p.fala, p.fala.startsWith("Você já tem o pedido #1 em andamento. Este será outro pedido, separado.\n\n*O que vai ser hoje?*"))
+        p.diz("Marmita", "G,", "1 2", "1", "Fechar")
+        assertTrue(p.fala, p.fala.startsWith("*Igual à última vez?*\nEntregar: Rua das Flores, 120, Centro, R$ 5,00\nPagar: Pix\n"))
+        p.diz("Sim", "Confirmar"); assertTrue(p.fala, p.fala.startsWith("*Recebemos seu pedido #2.*"))
+        assertTrue("conhecido em até 9 respostas: ${p.respostas}", p.respostas <= 9)
+        p.respostas = 0
+        p.diz("oi", "Repetir", "Sim", "Confirmar"); assertTrue(p.fala, p.fala.startsWith("*Recebemos seu pedido #3.*")); assertTrue("repetir em até 5: ${p.respostas}", p.respostas <= 5)
+    }
+
+    @Test fun pizzaComCervejaTrocoEObservacao() {
+        val p = papo("pizza").diz("oi", "Rafael", "Pizza", "Grande", "1 3", "Sem borda", "Tirar ingrediente", "1", "Pedir mais", "Bebidas", "Cerveja")
+        assertEquals("*Para incluir Cerveja lata, confirme: você tem 18 anos ou mais?*\n1 Tenho 18 anos ou mais\n2 Tenho menos de 18\n0 Menu principal", p.fala)
+        p.diz("Tenho 18", "1", "Fechar", "Entregar", "Jardim", "Rua Ipê, 45", "Dinheiro, com", "100", "Escrever", "cortar em 12 pedaços")
+        assertTrue(p.fala, p.fala.contains("SEM cebola") && p.fala.contains("Dinheiro, troco para R$ 100,00\nObservação: cortar em 12 pedaços"))
+        p.diz("Confirmar"); assertTrue(p.fala, p.fala.contains("\nTenha um documento com foto na entrega.\n"))
+    }
+
+    @Test fun menorDeIdadeSoPerdeABebida() {
+        val p = papo().diz("oi", "Ana", "Marmita", "M,", "Frango", "1", "Pedir mais", "Bebidas", "Cerveja", "Tenho menos")
+        assertTrue(p.fala, p.fala.contains("não pode entrar no pedido: é só para maiores de 18."))
+        p.diz("0", "Fazer pedido", "Fechar", "Retirar", "Pix", "Confirmar"); assertFalse(p.fala, p.fala.contains("documento com foto"))
+    }
+
+    @Test fun zeroGuardaOCarrinho() {
+        val p = papo().diz("oi", "Ana", "Marmita", "M,", "Frango", "1", "Pedir mais", "Marmita", "0")
+        assertTrue(p.fala, p.fala.startsWith("Olá, Ana!\n1 Fazer pedido")); p.diz("Fazer pedido"); assertTrue(p.fala, p.fala.contains("*Subtotal: R$ 22,00*"))
+    }
+
+    @Test fun carrinhoParadoDuasHorasSome() {
+        val p = papo().diz("oi", "Ana", "Marmita", "M,", "Frango", "1")
+        p.agora += 119 * 60_000L; p.diz("Mudar quantidade", "2"); assertTrue(p.fala, p.fala.contains("*Subtotal: R$ 44,00*"))
+        p.agora += 121 * 60_000L; p.diz("1"); assertTrue("o número velho não vale: ${p.fala}", p.fala.startsWith("Olá, Ana!"))
+        p.diz("Fazer pedido"); assertTrue(p.fala, p.fala.startsWith("*O que vai ser hoje?*"))
+    }
+
+    @Test fun alergiaChamaUmaPessoaEmQualquerPasso() {
+        for (antes in listOf(listOf("oi"), listOf("oi", "Ana"), listOf("oi", "Ana", "Marmita", "M,", "Frango", "1", "Fechar", "Entregar", "Centro"))) {
+            val p = papo().diz(*antes.toTypedArray()); val quantas = p.robo.bubbles.value.count { !it.fromClient }
+            p.diz("minha filha é ALÉRGICA a ovo")
+            val nova = p.robo.bubbles.value.filter { !it.fromClient }[quantas].text; assertTrue(nova, nova.startsWith("Para sua segurança"))
+            val depois = p.robo.bubbles.value.count { !it.fromClient }; p.diz("1"); assertEquals("o robô para", depois, p.robo.bubbles.value.count { !it.fromClient })
+            p.diz("0"); assertTrue("o 0 devolve: ${p.fala}", p.robo.bubbles.value.count { !it.fromClient } == depois + 1)
+        }
+    }
+
+    @Test fun tresVezesSemEntenderChamaACasa() {
+        val p = papo().diz("oi", "Ana", "quero pizza", "de calabresa"); assertTrue(p.fala, p.fala.startsWith("Não entendi."))
+        val quantas = p.robo.bubbles.value.count { !it.fromClient }; p.diz("alô?")
+        assertTrue(p.robo.bubbles.value.filter { !it.fromClient }[quantas].text.startsWith("Não consegui entender. Já avisei a casa"))
+    }
+
+    @Test fun audioFotoELocalizacao() {
+        val p = papo().diz("oi", "Ana", "Marmita")
+        runBlocking { p.robo.sendAudio() }; assertTrue(p.fala, p.fala.startsWith("Por aqui não consigo ouvir áudio") && p.fala.contains("qual tamanho?*"))
+        runBlocking { p.robo.sendLocation() }; assertTrue(p.fala, p.fala.startsWith("Recebi sua localização.") && p.fala.contains("qual tamanho?*"))
+        p.diz("M,", "Frango", "1", "Fechar", "Entregar", "Centro"); assertEquals("*Qual é o número e um ponto de referência?*", p.fala)
+        p.diz("120", "Pix", "Confirmar"); runBlocking { p.robo.sendPhoto() }
+        assertEquals("Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #1.", p.fala)
+    }
+
+    @Test fun meuPedidoEApagarDados() {
+        val p = papo().diz("oi", "Ana", "Marmita", "M,", "Frango", "1", "Fechar", "Retirar", "Cartão", "Confirmar", "oi", "Meu pedido")
+        assertTrue(p.fala, p.fala.startsWith("*Pedido #1*\nRecebido. A casa vai conferir.\nTotal: R$ 22,00, cartão\n\n1 Fazer pedido"))
+        assertTrue(p.diz("Apagar").fala.startsWith("*Apagar seus dados?*")); p.diz("Não"); assertTrue(p.fala, p.fala.startsWith("Pronto, não apaguei nada."))
+        p.diz("Apagar", "Sim"); assertTrue(p.fala, p.fala.contains("apagados")); assertTrue(p.diz("oi").fala.endsWith("*Qual é o seu nome?*"))
+    }
+
+    @Test fun segundoPedidoIgualNuncaSePerde() {
+        // Do pedido recebido até o menu, por todos os caminhos: a chave do pedido gravado não pode seguir para o próximo.
+        for (volta in listOf(listOf("0"), listOf("menu"), listOf("meu pedido"), listOf("apagar", "Não"), listOf("oi"))) {
+            val p = papo().diz("oi", "Ana", "Marmita", "M,", "Frango", "1", "Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Pix", "Confirmar")
+            p.diz(*volta.toTypedArray()).diz("Repetir", "Sim", "Confirmar"); assertTrue("$volta: ${p.fala}", p.fala.startsWith("*Recebemos seu pedido #2.*"))
+        }
+    }
+
+    @Test fun quemApagouOsDadosPodePedirDeNovo() {
+        val pedir = arrayOf("oi", "Ana", "Marmita", "M,", "Frango", "1", "Fechar", "Retirar", "Pix", "Confirmar")
+        val p = papo().diz(*pedir).diz("oi", "Apagar", "Sim").diz(*pedir); assertTrue(p.fala, p.fala.startsWith("*Recebemos seu pedido #2.*"))
+    }
+
+    @Test fun osQuinzeModelosChegamAoPedidoRecebido() {
+        for (m in MODELOS) {
+            val p = papo(m.id).diz("oi", "Ana")
+            var voltas = 0
+            while (!p.fala.startsWith("*Recebemos seu pedido")) {
+                val opcoes = p.fala.lines().filter { it.matches(Regex("[1-9][0-9]? .+")) }
+                val nova = when {
+                    p.fala.contains("Rua, número") -> "Rua das Flores, 120"
+                    p.fala.contains(": quantas?") -> "2"
+                    opcoes.isNotEmpty() -> "1"
+                    else -> error("${m.nome} parou em: ${p.fala}")
+                }
+                runBlocking { p.robo.send(nova) }; p.agora += 5_000
+                check(++voltas < 25) { "${m.nome} não termina: ${p.fala}" }
+            }
+        }
+    }
+
+    @Test fun trocarDeModeloRecomeca() {
+        val p = papo().diz("oi", "Ana"); p.robo.trocarModelo("pizza"); assertTrue(p.robo.bubbles.value.isEmpty())
+        p.diz("oi", "Ana"); assertTrue(p.fala, p.fala.contains("1 Pizza"))
+    }
+}

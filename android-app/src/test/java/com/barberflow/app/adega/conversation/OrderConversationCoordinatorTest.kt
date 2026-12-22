@@ -126,6 +126,7 @@ class OrderConversationCoordinatorTest {
     private fun newRunner(
         keyPrefix: String = "ord",
         sessions: OrderSessionStore = RoomOrderSessionStore(db),
+        restaurante: com.barberflow.app.adega.domain.LojaRepository? = null,
     ): OrderTurnRunner {
         var counter = 0
         return OrderTurnRunner(
@@ -137,6 +138,7 @@ class OrderConversationCoordinatorTest {
             sessions = sessions,
             storeStatus = DefaultStoreStatusProvider,
             newOrderKey = { "$keyPrefix-${++counter}" },
+            restaurante = restaurante,
         )
     }
 
@@ -614,6 +616,40 @@ class OrderConversationCoordinatorTest {
         assertFalse(db.dao().client("c-st")!!.nameConfirmed)
     }
 
+    /** Até o endereço da Cantina da Vila, com cada pergunta entregue. */
+    private suspend fun noEnderecoDoRestaurante(pagamentos: Set<com.barberflow.app.cardapio.Pagamento>): OrderConversationCoordinator {
+        seedClient()
+        val casa = com.barberflow.app.adega.conversation.sample.LojaDeExemplo(com.barberflow.app.adega.conversation.sample.SampleRestaurante.cardapio("marmita"), InMemoryAdega())
+        val loja = object : com.barberflow.app.adega.domain.LojaRepository by casa {
+            override suspend fun loja(clientId: String, agora: Long) =
+                com.barberflow.app.adega.conversation.sample.SampleRestaurante.loja(com.barberflow.app.adega.conversation.sample.SampleRestaurante.cardapio("marmita"), java.time.Instant.ofEpochMilli(agora)).copy(pagamentos = pagamentos)
+        }
+        val coord = coordinator(runner = newRunner(restaurante = loja))
+        for (fala in listOf("Oi", "1", "1", "2", "1", "1", "1", "1", "1")) markSent(requireNotNull(coord.process(turn(fala), preservePendingPrompt = true).outboxId))
+        assertEquals(com.barberflow.app.cardapio.Parte.ENDERECO, RoomOrderSessionStore(db).load(chat)!!.state.pedido.parte)
+        return coord
+    }
+
+    @Test
+    fun `number sent right after the street completes the address and never picks a payment`() = runBlocking<Unit> {
+        val coord = noEnderecoDoRestaurante(com.barberflow.app.cardapio.Pagamento.entries.toSet())
+        val pergunta = coord.process(turn("Rua das Flores"), preservePendingPrompt = true)
+        assertNull(coord.process(turn("2"), preservePendingPrompt = true).reply)
+        val pedido = RoomOrderSessionStore(db).load(chat)!!.state.pedido
+        assertEquals("Rua das Flores, 2", pedido.endereco); assertNull(pedido.pagamento)
+        markSent(requireNotNull(pergunta.outboxId)); coord.process(turn("2"), preservePendingPrompt = true)
+        assertEquals("depois de ler, o número escolhe", com.barberflow.app.cardapio.Pagamento.CARTAO, RoomOrderSessionStore(db).load(chat)!!.state.pedido.pagamento)
+    }
+
+    @Test
+    fun `with a single payment the summary is sent again with the whole address`() = runBlocking<Unit> {
+        val coord = noEnderecoDoRestaurante(setOf(com.barberflow.app.cardapio.Pagamento.PIX))
+        val meio = coord.process(turn("Rua das Flores"), preservePendingPrompt = true)
+        val inteiro = coord.process(turn("120"), preservePendingPrompt = true)
+        assertTrue(inteiro.reply, inteiro.reply!!.contains("Rua das Flores, 120")); assertEquals("CANCELLED", db.dao().outboxMessage(meio.outboxId!!)!!.state)
+        assertNull("o 1 antes de o resumo sair não confirma", coord.process(turn("1"), preservePendingPrompt = true).orderCreatedId)
+    }
+
     @Test
     fun `after a timeout the old name question does not count for the new one`() = runBlocking<Unit> {
         seedClient(clientId = "c-new", name = "Contato", nameConfirmed = false, age18ConfirmedAt = null)
@@ -622,7 +658,7 @@ class OrderConversationCoordinatorTest {
         val firstAsk = coord.process(turn("Oi", eventId = "to-1", clientId = "c-new"), preservePendingPrompt = true)
         markSent(requireNotNull(firstAsk.outboxId))
 
-        val later = baseNow + 31 * 60_000L
+        val later = baseNow + 121 * 60_000L
         val secondAsk = coord.process(turn("Oi", eventId = "to-2", clientId = "c-new", now = later), preservePendingPrompt = true)
         assertTrue(secondAsk.reply!!.contains("qual é o seu *nome*?"))
 

@@ -10,6 +10,9 @@ import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.StoreHours
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.adega.domain.StoreStatus
+import com.barberflow.app.adega.domain.UltimoPedido
+import com.barberflow.app.cardapio.Habitual
+import com.barberflow.app.cardapio.LojaNoTurno
 import com.barberflow.app.messaging.MediaKind
 import java.time.ZoneId
 
@@ -54,7 +57,13 @@ data class OrderTurnContext(
      */
     val rebuiltMenuUndelivered: Boolean = false,
     val withEmojis: Boolean = true,
-)
+    /** A casa e o cardápio do restaurante neste instante. `null` = conversa antiga, da adega (sai na fase 5). */
+    val loja: LojaNoTurno? = null,
+    /** O último pedido, para "Repetir o último" e "Igual à última vez?". */
+    val ultimo: UltimoPedido? = null,
+) {
+    val habitual: Habitual? get() = ultimo?.habitual
+}
 
 /** Efeitos colaterais declarados pela máquina pura para o executor aplicar fora dela. */
 sealed interface OrderEffect {
@@ -87,4 +96,7 @@ sealed interface OrderDecision {
         val state: OrderConversationState,
         val draft: OrderDraft,
     ) : OrderDecision
+
+    /** O cliente confirmou o resumo do restaurante: gravar [state].pedido com a chave de [state]. */
+    data class GravarPedido(val state: OrderConversationState) : OrderDecision
 }

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -27,12 +26,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,7 +46,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
@@ -57,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.barberflow.app.cardapio.MODELOS
 import com.barberflow.app.instalacao.GuiaButtonShape
 import com.barberflow.app.mensagens.parseWhatsAppMarkdown
 import com.barberflow.app.ui.TelaCheiaDialog
@@ -97,7 +96,7 @@ private const val TEST_NOTICE_TEXT =
 
 /**
  * Tela cheia "Testar o robô" em estilo WhatsApp, ligada ao [RobotSimulator] em memória
- * com o cardápio de exemplo da Adega do Zé. Nunca grava no banco nem envia mensagens reais.
+ * com um dos 15 cardápios de exemplo da Cantina da Vila. Nunca grava no banco nem envia mensagens reais.
  */
 @Composable
 fun TestarRoboDialog(
@@ -106,7 +105,7 @@ fun TestarRoboDialog(
     val simulator = remember { RobotSimulator() }
     val scope = rememberCoroutineScope()
     val bubbles by simulator.bubbles.collectAsState()
-    var withEmojis by remember { mutableStateOf(simulator.withEmojis) }
+    var modeloId by remember { mutableStateOf(simulator.modeloId) }
     var inputText by remember { mutableStateOf("") }
     val scrollState = rememberScrollState()
 
@@ -157,7 +156,7 @@ fun TestarRoboDialog(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "A",
+                                text = "CV",
                                 color = Color.White,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
@@ -181,7 +180,7 @@ fun TestarRoboDialog(
                                 modifier = Modifier.semantics { heading() },
                             )
                             Text(
-                                text = "Adega do Zé · exemplo",
+                                text = "${SampleRestaurante.NOME} · exemplo",
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontSize = 12.sp,
                                     lineHeight = 16.sp,
@@ -230,6 +229,31 @@ fun TestarRoboDialog(
                             .ladosLivres()
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                     )
+                }
+
+                // Qual dos 15 cardápios de exemplo está em teste
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .ladosLivres()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MODELOS.forEach { modelo ->
+                        FilterChip(
+                            selected = modelo.id == modeloId,
+                            onClick = {
+                                if (modelo.id != modeloId) {
+                                    modeloId = modelo.id
+                                    simulator.trocarModelo(modelo.id)
+                                }
+                            },
+                            label = { Text(modelo.nome, maxLines = 1, softWrap = false) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        )
+                    }
                 }
 
                 // Lista rolável de bolhas (cliente à direita, robô à esquerda)
@@ -299,33 +323,12 @@ fun TestarRoboDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .toggleable(
-                                            value = withEmojis,
-                                            role = Role.Switch,
-                                            onValueChange = { checked ->
-                                                withEmojis = checked
-                                                simulator.withEmojis = checked
-                                            },
-                                        )
-                                        .padding(end = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Switch(
-                                        checked = withEmojis,
-                                        onCheckedChange = null,
-                                    )
-                                    Text(
-                                        text = "Com emojis",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
+                                Text(
+                                    text = "Teste cada tipo de cardápio",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                )
 
                                 OutlinedButton(
                                     onClick = {

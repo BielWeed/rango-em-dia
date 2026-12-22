@@ -1,6 +1,6 @@
 package com.barberflow.app.adega.conversation
 
-import com.barberflow.app.adega.conversation.sample.RobotSimulator
+
 import com.barberflow.app.adega.conversation.sample.SimBubble
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -10,7 +10,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
 
-class RobotSimulatorTest {
+class SimuladorDaAdegaTest {
 
     private fun advancingClock(
         startMs: Long = BASE_NOW_MS,
@@ -25,7 +25,7 @@ class RobotSimulatorTest {
 
     @Test
     fun `hello gets name question`() = runBlocking {
-        val simulator = RobotSimulator(clock = advancingClock())
+        val simulator = SimuladorDaAdega(clock = advancingClock())
 
         simulator.send("Oi")
 
@@ -45,7 +45,7 @@ class RobotSimulatorTest {
 
     @Test
     fun `full example a runs in the simulator`() = runBlocking {
-        val simulator = RobotSimulator(clock = advancingClock())
+        val simulator = SimuladorDaAdega(clock = advancingClock())
         val clientMessages = listOf(
             "Oi, boa noite",
             "Lucas",
@@ -81,7 +81,7 @@ class RobotSimulatorTest {
 
     @Test
     fun `location button feeds location kind`() = runBlocking {
-        val simulator = RobotSimulator(clock = advancingClock())
+        val simulator = SimuladorDaAdega(clock = advancingClock())
         // Leva a conversa até ADDRESS_TEXT (cadastro -> 18+ -> Cervejas -> Heineken -> Gelada -> 1x -> fechar -> Centro)
         val stepsToAddressText = listOf("Oi, boa noite", "Lucas", "1", "1", "1", "1", "1", "1", "1")
         for (message in stepsToAddressText) {
@@ -107,7 +107,7 @@ class RobotSimulatorTest {
 
     @Test
     fun `restart clears bubbles and customer`() = runBlocking {
-        val simulator = RobotSimulator(clock = advancingClock())
+        val simulator = SimuladorDaAdega(clock = advancingClock())
         simulator.send("Oi")
         simulator.send("Lucas")
         assertTrue(simulator.bubbles.value.isNotEmpty())
@@ -127,7 +127,7 @@ class RobotSimulatorTest {
 
     @Test
     fun `emoji switch changes next reply`() = runBlocking {
-        val simulator = RobotSimulator(clock = advancingClock())
+        val simulator = SimuladorDaAdega(clock = advancingClock())
 
         simulator.send("Oi")
         val firstBotReply = simulator.bubbles.value.last().text
@@ -148,7 +148,7 @@ class RobotSimulatorTest {
 
     @Test
     fun `handoff note appears once`() = runBlocking {
-        val simulator = RobotSimulator(clock = advancingClock())
+        val simulator = SimuladorDaAdega(clock = advancingClock())
 
         simulator.send("loja")
         val afterFirst = simulator.bubbles.value
@@ -160,7 +160,7 @@ class RobotSimulatorTest {
             afterFirst[1].text.contains("Adega do Zé"),
         )
         assertEquals(
-            SimBubble(fromClient = false, text = RobotSimulator.HANDOFF_NOTE),
+            SimBubble(fromClient = false, text = SimuladorDaAdega.HANDOFF_NOTE),
             afterFirst[2],
         )
 
@@ -170,14 +170,14 @@ class RobotSimulatorTest {
         assertEquals(SimBubble(fromClient = true, text = "tem alguém aí?"), afterSecond[3])
         assertEquals(
             1,
-            afterSecond.count { !it.fromClient && it.text == RobotSimulator.HANDOFF_NOTE },
+            afterSecond.count { !it.fromClient && it.text == SimuladorDaAdega.HANDOFF_NOTE },
         )
 
         simulator.restart()
         simulator.send("loja")
         assertEquals(
             1,
-            simulator.bubbles.value.count { !it.fromClient && it.text == RobotSimulator.HANDOFF_NOTE },
+            simulator.bubbles.value.count { !it.fromClient && it.text == SimuladorDaAdega.HANDOFF_NOTE },
         )
     }
 
@@ -185,7 +185,7 @@ class RobotSimulatorTest {
     fun `blank text is ignored`() = runBlocking {
         var calls = 0
         val baseClock = advancingClock()
-        val simulator = RobotSimulator(clock = {
+        val simulator = SimuladorDaAdega(clock = {
             calls++
             baseClock()
         })
@@ -199,7 +199,7 @@ class RobotSimulatorTest {
 
     @Test
     fun `audio and photo buttons feed media kinds`() = runBlocking {
-        val simulator = RobotSimulator(clock = advancingClock())
+        val simulator = SimuladorDaAdega(clock = advancingClock())
 
         simulator.sendAudio()
         val afterAudio = simulator.bubbles.value

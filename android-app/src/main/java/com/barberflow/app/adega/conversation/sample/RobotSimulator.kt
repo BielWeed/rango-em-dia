@@ -4,6 +4,7 @@ import com.barberflow.app.adega.conversation.DefaultStoreStatusProvider
 import com.barberflow.app.adega.conversation.OrderInput
 import com.barberflow.app.adega.conversation.OrderStep
 import com.barberflow.app.adega.conversation.OrderTurnRunner
+import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.messaging.MediaKind
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,16 +19,21 @@ data class SimBubble(
 )
 
 /**
- * Simulador em memória da conversa da adega sobre [OrderTurnRunner], [InMemoryAdega] e
- * [SampleCatalog.adegaDoZe]. Nunca acessa banco Room, arquivo ou rede.
+ * A conversa de teste do restaurante, em memória, com um dos 15 modelos de cardápio por vez ([SampleRestaurante]).
+ * Nunca acessa banco Room, arquivo ou rede.
  */
 class RobotSimulator(
     private val clock: () -> Long = System::currentTimeMillis,
+    modeloId: String = "marmita",
 ) {
+    var modeloId: String = modeloId
+        private set
+
     private class Session(
         val generation: Long,
         val conversationId: String,
-        val clientId: String,
+        var clientId: String,
+        val memoria: InMemoryAdega,
         val runner: OrderTurnRunner,
         var handoffNoteShown: Boolean = false,
     )
@@ -39,9 +45,6 @@ class RobotSimulator(
 
     private val _bubbles = MutableStateFlow<List<SimBubble>>(emptyList())
     val bubbles: StateFlow<List<SimBubble>> = _bubbles.asStateFlow()
-
-    @Volatile
-    var withEmojis: Boolean = true
 
     suspend fun send(text: String) {
         val cleaned = text.trim()
@@ -73,6 +76,12 @@ class RobotSimulator(
         )
     }
 
+    /** Troca o cardápio de exemplo e recomeça a conversa. */
+    fun trocarModelo(id: String) {
+        synchronized(sessionLock) { modeloId = SampleRestaurante.modelo(id).id }
+        restart()
+    }
+
     fun restart() {
         synchronized(sessionLock) {
             val nextGen = ++generation
@@ -85,12 +94,18 @@ class RobotSimulator(
         mutex.withLock {
             val currentSession = synchronized(sessionLock) { session }
             val now = clock()
+            // Como no WhatsApp de verdade: quem apagou os dados volta como cliente novo.
+            if (currentSession.memoria.profile(currentSession.clientId)?.anonymizedAt != null) currentSession.clientId += "n"
+            // Como no WhatsApp de verdade: o 0 devolve ao robô a conversa que estava com a casa.
+            if (input.mediaKind == MediaKind.TEXT && HumanWaiting.isReturnCommand(input.text) && currentSession.runner.resume(currentSession.conversationId, now)) {
+                currentSession.handoffNoteShown = false
+            }
             val outcome = currentSession.runner.run(
                 conversationId = currentSession.conversationId,
                 clientId = currentSession.clientId,
                 input = input,
                 now = now,
-                withEmojis = withEmojis,
+                withEmojis = false,
                 timeoutMinutes = TIMEOUT_MINUTES,
             )
             synchronized(sessionLock) {
@@ -112,30 +127,32 @@ class RobotSimulator(
     }
 
     private fun createSession(gen: Long): Session {
-        val adega = SampleCatalog.adegaDoZe().toInMemory(nextOrderNumber = 1)
+        val memoria = InMemoryAdega(zone = SampleRestaurante.FUSO, settings = SampleRestaurante.AJUSTES)
         val runner = OrderTurnRunner(
-            catalog = adega,
-            store = adega,
-            orders = adega,
-            customers = adega,
-            writes = adega,
-            sessions = adega,
+            catalog = memoria,
+            store = memoria,
+            orders = memoria,
+            customers = ClienteConhecido(memoria),
+            writes = memoria,
+            sessions = memoria,
             storeStatus = DefaultStoreStatusProvider,
+            restaurante = LojaDeExemplo(SampleRestaurante.cardapio(modeloId), memoria),
         )
         return Session(
             generation = gen,
             conversationId = "sim-conv-$gen",
             clientId = "sim-client-$gen",
+            memoria = memoria,
             runner = runner,
         )
     }
 
     companion object {
-        const val TIMEOUT_MINUTES: Int = 30
+        const val TIMEOUT_MINUTES: Int = 120
         const val LOCATION_BUBBLE_TEXT: String = "📍 Localização"
         const val AUDIO_BUBBLE_TEXT: String = "🎤 Mensagem de voz"
         const val PHOTO_BUBBLE_TEXT: String = "📷 Foto"
         const val HANDOFF_NOTE: String =
-            "(a loja assume a conversa — no WhatsApp real o robô fica em silêncio)"
+            "(a casa assume a conversa: no WhatsApp de verdade o robô fica em silêncio)"
     }
 }

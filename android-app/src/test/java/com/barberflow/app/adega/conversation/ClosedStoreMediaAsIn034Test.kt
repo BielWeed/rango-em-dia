@@ -1,6 +1,7 @@
 package com.barberflow.app.adega.conversation
 
 import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.messaging.MediaKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -129,7 +130,8 @@ class ClosedStoreMediaAsIn034Test {
                             if (decision == null) {
                                 case.append("erro: ").append(result.exceptionOrNull()!!::class.simpleName).append('\n')
                             } else {
-                                case.append(decision.toString()).append('\n')
+                                // O pedido do restaurante nasceu depois da referência. Vazio, não conta; mexido, aparece e o teste falha.
+                                case.append(decision.toString().replace(", pedido=${Pedido()}", "")).append('\n')
                                 val reply = (decision as? OrderDecision.Reply)?.reply
                                 if (reply != null) {
                                     case.append("[emoji] ").append(withEmojis.format(reply)).append('\n')

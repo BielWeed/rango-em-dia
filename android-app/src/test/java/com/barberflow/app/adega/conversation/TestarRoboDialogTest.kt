@@ -136,7 +136,7 @@ class TestarRoboDialogTest {
         val afterSendTexts = allTexts(activity)
         assertTrue(
             "Após enviar 'Oi', o robô deveria perguntar o nome; textos: $afterSendTexts",
-            afterSendTexts.any { it.contains("qual é o seu") && it.contains("nome") },
+            afterSendTexts.any { it.contains("Qual é o seu") && it.contains("nome") },
         )
 
         clickButton(activity, "Recomeçar")
@@ -144,7 +144,7 @@ class TestarRoboDialogTest {
         val afterRestartTexts = allTexts(activity)
         assertFalse(
             "Após tocar em 'Recomeçar', as bolhas anteriores deveriam ser limpas; textos: $afterRestartTexts",
-            afterRestartTexts.any { it.contains("qual é o seu") },
+            afterRestartTexts.any { it.contains("Qual é o seu") },
         )
         assertTrue(
             "O aviso fixo deveria continuar visível após recomeçar; textos: $afterRestartTexts",

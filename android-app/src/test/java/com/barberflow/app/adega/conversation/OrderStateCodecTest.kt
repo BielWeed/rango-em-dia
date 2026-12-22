@@ -299,6 +299,7 @@ class OrderStateCodecTest {
             OrderStep.ADDRESS_TEXT,
             OrderStep.ADDRESS_LOCATION_COMPLEMENT,
             OrderStep.CHANGE,
+            OrderStep.PEDIDO,
         )
         val actual = OrderStep.entries.filter { it.acceptsFreeText }.toSet()
         assertEquals(expected, actual)

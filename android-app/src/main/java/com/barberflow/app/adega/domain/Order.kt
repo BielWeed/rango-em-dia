@@ -1,5 +1,7 @@
 package com.barberflow.app.adega.domain
 
+import com.barberflow.app.cardapio.Recebimento
+
 /**
  * Fila do pedido: novo → aceito → saiu → entregue; cancelar vale até antes de entregar.
  * Entregue e cancelado são finais (v1 não desfaz).
@@ -58,6 +60,11 @@ data class Order(
     val deliveredAt: Long? = null,
     val cancelledAt: Long? = null,
     val cancelReason: String? = null,
+    val recebimento: Recebimento = Recebimento.ENTREGA,
+    val observacao: String = "",
+    /** Previsão dita ao cliente, em hora do relógio. `null` nos pedidos antigos. */
+    val previsaoDe: Long? = null,
+    val previsaoAte: Long? = null,
 ) {
     init {
         require(id.isNotBlank() && orderNumber >= 1) { "pedido sem identidade" }
@@ -92,6 +99,8 @@ data class OrderItem(
     val customerBringsDeposit: Boolean?,
     val depositUnitCentsSnapshot: Long,
     val depositLineTotalCents: Long,
+    /** A linha do restaurante como o cliente escolheu, para a cozinha e para "Repetir o último". `null` nos itens antigos. */
+    val detailsJson: String? = null,
 ) {
     init {
         require(id.isNotBlank() && orderId.isNotBlank()) { "item sem identidade" }

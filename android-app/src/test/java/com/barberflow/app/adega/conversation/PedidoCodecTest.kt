@@ -1,0 +1,110 @@
+package com.barberflow.app.adega.conversation
+
+import com.barberflow.app.adega.conversation.sample.SampleRestaurante
+import com.barberflow.app.cardapio.Andamento
+import com.barberflow.app.cardapio.EmConferencia
+import com.barberflow.app.cardapio.Mudanca
+import com.barberflow.app.cardapio.Parte
+import com.barberflow.app.cardapio.Pedido
+import com.barberflow.app.cardapio.fazerPedido
+import com.barberflow.app.cardapio.responder
+import java.time.Instant
+import kotlin.random.Random
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Com o JSON de verdade do Android: o da biblioteca de testes aceita coisas que ele recusa. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], manifest = Config.NONE)
+class PedidoCodecTest {
+    private val agora: Instant = Instant.parse("2026-12-25T15:00:00Z")
+
+    private fun volta(p: Pedido): Pedido = PedidoCodec.decode(JSONObject(PedidoCodec.encode(p).toString()))
+
+    /** Conversas ao acaso; cada estado precisa voltar igual. */
+    @Test fun todoEstadoVoltaIgual() {
+        val partes = mutableSetOf<Parte>(); var estados = 0
+        for (modelo in listOf("marmita", "pizza", "hamburguer", "salgados", "acai")) {
+            val loja = SampleRestaurante.loja(SampleRestaurante.cardapio(modelo), agora)
+            repeat(40) { semente ->
+                val r = Random(semente); var p = Pedido(); var a: Andamento = fazerPedido(p, null, loja)
+                repeat(40) {
+                    p = a.pedido; assertEquals(p, volta(p)); partes += p.parte; estados++
+                    val atual = a
+                    a = if (atual !is Andamento.Falar) fazerPedido(p, null, loja) else responder(p, listOf(when {
+                        p.parte == Parte.ENDERECO -> "Rua das Flores, 120"
+                        p.parte == Parte.TROCO -> "500"
+                        p.parte == Parte.OBSERVACAO -> "mandar talher"
+                        atual.fala.opcoes.isEmpty() -> List(p.montagem.escolhidos.size.coerceAtLeast(1)) { "2" }.joinToString(" ")
+                        r.nextInt(3) == 0 -> "1"
+                        else -> "${r.nextInt(1, atual.fala.opcoes.size + 1)}"
+                    }), null, loja)
+                }
+            }
+        }
+        assertTrue("$partes", partes.containsAll(Parte.entries - Parte.IGUAL)); assertTrue(estados > 5_000)
+    }
+
+    private fun comUmaLinha(): Pedido {
+        val loja = SampleRestaurante.loja(SampleRestaurante.cardapio("marmita"), agora)
+        var p = fazerPedido(Pedido(), null, loja).pedido
+        for (r in listOf("1", "2", "1", "1 2")) p = responder(p, listOf(r), null, loja).pedido
+        assertEquals(1, p.montagem.carrinho.size)
+        return p
+    }
+
+    @Test fun conferenciaComTodasAsMudancas() {
+        val p = comUmaLinha(); val linha = p.montagem.carrinho.single()
+        val k = EmConferencia(
+            fila = listOf(linha), originais = listOf(linha, linha), repetindo = true, idadeAntes = false, atual = linha,
+            mudancas = listOf(
+                Mudanca.Preco("A", 1, 2), Mudanca.Saiu("B"), Mudanca.Acabou("C", listOf("x", "y")), Mudanca.SoMaior("D"), Mudanca.Refeita("E"), Mudanca.NaoDaParaTirar("F", "cebola"),
+            ),
+        )
+        val com = p.copy(montagem = p.montagem.copy(conferencia = k, maiorDeIdade = null))
+        assertEquals(com, volta(com))
+    }
+
+    @Test fun campoDesconhecidoEIgnorado() {
+        val p = comUmaLinha()
+        assertEquals(p, PedidoCodec.decode(PedidoCodec.encode(p).put("campoDeAmanha", 1)))
+    }
+
+    @Test fun oQueNaoFechaERecusado() {
+        val p = comUmaLinha()
+        fun recusa(nome: String, estraga: (JSONObject) -> Unit) {
+            val j = PedidoCodec.encode(p).also(estraga)
+            assertTrue(nome, runCatching { PedidoCodec.decode(j) }.isFailure)
+        }
+        fun linha(j: JSONObject) = j.getJSONObject("montagem").getJSONArray("carrinho").getJSONObject(0)
+        recusa("quantidade zero") { linha(it).put("quantidade", 0) }
+        recusa("quantidade cem") { linha(it).put("quantidade", 100) }
+        recusa("preço negativo") { linha(it).put("unidadeCents", -1) }
+        recusa("preço em texto") { linha(it).put("unidadeCents", "2200") }
+        recusa("31 linhas") { j -> val c = j.getJSONObject("montagem").getJSONArray("carrinho"); repeat(30) { c.put(linha(j)) } }
+        recusa("tela desconhecida") { it.getJSONObject("montagem").put("tela", "OUTRA") }
+        recusa("resumo sem total") { it.put("parte", "RESUMO") }
+        recusa("sem montagem") { it.remove("montagem") }
+    }
+
+    @Test fun linhaDoPedidoGravado() {
+        val linha = comUmaLinha().montagem.carrinho.single()
+        assertEquals(linha, PedidoCodec.decodeLinha(PedidoCodec.encodeLinha(linha)))
+        for (ruim in listOf(null, "", "{}", "[]", "marmita", """{"itemId":"x"}""")) assertNull(ruim, PedidoCodec.decodeLinha(ruim))
+    }
+
+    @Test fun estadoDaConversaGuardaOPedido() {
+        val s = OrderConversationState(step = OrderStep.PEDIDO, orderKey = "k", pedido = comUmaLinha())
+        assertEquals(s, OrderStateCodec.decode(OrderStateCodec.encode(s)) { "nova" })
+        val quebrado = OrderStateCodec.encode(s).replace("\"quantidade\":1", "\"quantidade\":0")
+        assertNotEquals("o teste precisa mesmo estragar", OrderStateCodec.encode(s), quebrado)
+        assertEquals("meio pedido é pior que nenhum", OrderConversationState(orderKey = "nova"), OrderStateCodec.decode(quebrado) { "nova" })
+    }
+}

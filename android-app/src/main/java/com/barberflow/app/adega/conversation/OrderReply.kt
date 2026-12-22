@@ -63,6 +63,9 @@ data class OrderStatusLine(
  * Separado da formatação para que a máquina de estados permaneça pura e testável.
  */
 sealed interface OrderReply {
+    /** Mensagem pronta da conversa do restaurante. [comprovanteDe]: número do pedido Pix, quando ela responde a um comprovante. */
+    data class Texto(val corpo: String, val comprovanteDe: Int? = null) : OrderReply
+
     /** Boas-vindas do primeiro contato com aviso LGPD e pedido do nome (`ask_name`). */
     data class AskName(val storeName: String) : OrderReply
 

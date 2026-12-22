@@ -6,6 +6,8 @@ import com.barberflow.app.adega.domain.CreateOrderResult
 import com.barberflow.app.adega.domain.CustomerProfile
 import com.barberflow.app.adega.domain.CustomerRepository
 import com.barberflow.app.adega.domain.EraseResult
+import com.barberflow.app.adega.domain.LojaRepository
+import com.barberflow.app.adega.domain.ResultadoDaGravacao
 import com.barberflow.app.adega.domain.OrderRepository
 import com.barberflow.app.adega.domain.StoreAvailability
 import com.barberflow.app.adega.domain.StoreHours
@@ -97,8 +99,11 @@ class OrderTurnRunner(
     private val sessions: OrderSessionStore,
     private val storeStatus: StoreStatusProvider = DefaultStoreStatusProvider,
     private val newOrderKey: () -> String = { UUID.randomUUID().toString() },
+    /** A casa e o cardápio do restaurante. `null` = conversa antiga, da adega (sai na fase 5). */
+    private val restaurante: LojaRepository? = null,
 ) {
     private val machine = OrderStateMachine(newOrderKey)
+    internal val atendeRestaurante: Boolean get() = restaurante != null
 
     suspend fun run(
         conversationId: String,
@@ -178,6 +183,15 @@ class OrderTurnRunner(
                 }
                 machine.afterOrder(decision.state, draft, result, afterCtx)
             }
+            is OrderDecision.GravarPedido -> {
+                val resultado = requireNotNull(restaurante).gravar(decision.state.orderKey, clientId, conversationId, decision.state.pedido, now)
+                val gravado = resultado as? ResultadoDaGravacao.Gravado
+                if (gravado?.novo == true) createdOrderId = gravado.pedido.id
+                val depois = if (gravado != null) ctx else buildContext(
+                    clientId = clientId, currentStep = decision.state.step, now = now, withEmojis = withEmojis, timedOut = false, reviewUndelivered = false,
+                )
+                machine.depoisDeGravar(decision.state, resultado, depois)
+            }
         }
 
         var erased = false
@@ -219,9 +233,9 @@ class OrderTurnRunner(
             menuRebuilt = replyDecision.menuRebuilt && !erased,
             humanRequested = replyDecision.effects.any { it is OrderEffect.MarkAttention && it.reason == AttentionReason.HUMAN },
             createdOrderId = createdOrderId,
-            pixReceiptOrderId = (finalReply as? OrderReply.MediaPixReceipt)?.let { receipt ->
+            pixReceiptOrderId = ((finalReply as? OrderReply.MediaPixReceipt)?.orderNumber ?: (finalReply as? OrderReply.Texto)?.comprovanteDe)?.let { numero ->
                 // O comprovante nasce de um pedido aberto de `ctx.openOrders`; sem achá-lo pelo número, o número serve de marca.
-                ctx.openOrders.firstOrNull { it.orderNumber == receipt.orderNumber }?.id ?: receipt.orderNumber.toString()
+                ctx.openOrders.firstOrNull { it.orderNumber == numero }?.id ?: numero.toString()
             },
         )
     }
@@ -301,6 +315,8 @@ class OrderTurnRunner(
             closedNoticeDelivered = closedNoticeDelivered,
             rebuiltMenuUndelivered = rebuiltMenuUndelivered,
             withEmojis = withEmojis,
+            loja = restaurante?.loja(clientId, now),
+            ultimo = if (anonymized) null else restaurante?.ultimo(clientId),
         )
     }
 

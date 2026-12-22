@@ -5,6 +5,9 @@ import com.barberflow.app.adega.conversation.CartLine
 import com.barberflow.app.adega.conversation.OrderConversationState
 import com.barberflow.app.adega.conversation.OrderStep
 import com.barberflow.app.adega.conversation.RoomOrderSessionStore
+import com.barberflow.app.cardapio.Parte
+import com.barberflow.app.cardapio.Pedido
+import com.barberflow.app.cardapio.Visto
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ConversationPreferencesEntity
 import kotlinx.coroutines.runBlocking
@@ -352,6 +355,16 @@ class OrderRepeatedAnswerTest : OwnerNoticeHarness() {
 
     private suspend fun saveStep(step: OrderStep, updatedAt: Long) {
         RoomOrderSessionStore(db).save(chat, "client", OrderConversationState(step = step, orderKey = "k-${step.name}"), updatedAt)
+    }
+
+    @Test fun `restaurant order - the repeated 1 is redundant only on the summary`() = runBlocking {
+        val engine = orderEngine()
+        for (parte in Parte.entries) {
+            val pedido = Pedido(parte = parte, visto = Visto(0L, 100L))
+            RoomOrderSessionStore(db).save(chat, "client", OrderConversationState(step = OrderStep.PEDIDO, orderKey = "k", pedido = pedido), base - 1_000L)
+            assertEquals("$parte", parte == Parte.RESUMO, engine.isRedundantRepeat(db, chat, "1", null, base))
+            assertFalse("$parte", engine.isRedundantRepeat(db, chat, "2", null, base))
+        }
     }
 
     @Test fun `engine allowlist - only the summary with 1 and the just placed order are redundant repeats, in no other step`() = runBlocking {

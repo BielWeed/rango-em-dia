@@ -4,6 +4,10 @@ import androidx.room.withTransaction
 import com.barberflow.app.adega.data.storeRegistered
 import com.barberflow.app.adega.domain.OrderRules
 import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.cardapio.MAX_TEXTO
+import com.barberflow.app.cardapio.Parte
+import com.barberflow.app.cardapio.TextosDaCasa
+import com.barberflow.app.cardapio.entende
 import com.barberflow.app.conversation.ConversationStyles
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.data.AppDatabase
@@ -64,11 +68,15 @@ class OrderInboundEngine(
         if (now - session.updatedAt > timeoutMinutes.toLong() * 60_000L) return false
         return when (session.step) {
             OrderStep.REVIEW.name -> priorReplyDedupKey == null
+            OrderStep.PEDIDO.name -> priorReplyDedupKey == null && noResumo(db, conversationId)
             OrderStep.COMPLETE.name ->
                 priorReplyDedupKey != null && priorReplyDedupKey.startsWith(OrderConversationCoordinator.CONFIRMATION_DEDUP_PREFIX)
             else -> false
         }
     }
+
+    private suspend fun noResumo(db: AppDatabase, conversationId: String): Boolean =
+        RoomOrderSessionStore(db).load(conversationId)?.state?.pedido?.parte == Parte.RESUMO
 
     override fun open(
         db: AppDatabase,
@@ -195,6 +203,8 @@ class OrderConversationCoordinator(
             )
         }
 
+        var enderecoJunto: String? = null
+
         // f. Prompt pendente preservado durante rajadas antes do envio.
         if (pendingPrompt != null && stored != null && turn.mediaKind == MediaKind.TEXT) {
             val state = stored.state
@@ -203,7 +213,7 @@ class OrderConversationCoordinator(
             // (1) ASK_NAME: engole enquanto a pergunta do nome DESTA fase ainda não chegou ao cliente, ou enquanto há um
             // "não entendi" na fila e o balão seguinte também não é nome: o nome válido continua passando.
             if (state.step == OrderStep.ASK_NAME &&
-                !isGlobalCommand(normalized) &&
+                !comandoGeral(normalized) &&
                 (!nameQuestionReachedClient(turn.conversationId, turn.clientId, state.orderKey) ||
                     parseOrderClientName(turn.body) == null)
             ) {
@@ -241,11 +251,27 @@ class OrderConversationCoordinator(
                 )
             }
 
+            // (2-bis) O mesmo no pedido do restaurante: "Rua das Flores" e logo "120". Número também completa o endereço: a pergunta
+            // seguinte ainda não chegou, ele não pode estar respondendo a ela.
+            val endereco = state.pedido.endereco
+            if (state.step == OrderStep.PEDIDO && state.pedido.parte in DEPOIS_DO_ENDERECO && endereco != null &&
+                state.addressPromptOutboxId == pendingPrompt.id && !comandoGeral(normalized)
+            ) {
+                val complemento = turn.body.trim().replace(WHITESPACE_COLLAPSE, " ")
+                val junto = (if (complemento.isEmpty()) endereco else "$endereco, $complemento").take(MAX_TEXTO)
+                if (state.pedido.parte == Parte.PAGAMENTO || complemento.isEmpty()) {
+                    runner.saveSession(turn.conversationId, turn.clientId, state.copy(pedido = state.pedido.copy(endereco = junto)), turn.now)
+                    return@withTransaction InboundTurnResult(duplicate = false, reply = null, outboxId = pendingPrompt.id, unrecognizedInput = false)
+                }
+                // O resumo na fila mostra o endereço pela metade: sai outro, com ele inteiro.
+                enderecoJunto = junto
+            }
+
             // (3) Entrada de texto não efetiva para o passo atual (incluindo opções numéricas de
             // ASK_AGE_18 e REVIEW enquanto o prompt ainda não saiu): mantém o prompt pendente sem contar erro.
             // Lista refeita ainda na fila: número NÃO escolhe item (vem da tela velha), então também é engolido aqui.
             val rebuiltReached = rebuiltMenuReachedClient(turn.conversationId, state)
-            if (!isEffectiveInputForStep(state, turn.body, normalized, rebuiltReached)) {
+            if (enderecoJunto == null && !isEffectiveInputForStep(state, turn.body, normalized, rebuiltReached)) {
                 return@withTransaction InboundTurnResult(
                     duplicate = false,
                     reply = null,
@@ -258,7 +284,8 @@ class OrderConversationCoordinator(
         val previousStep = stored?.state?.step
         val fromTypedAddress = !timedOut &&
             turn.mediaKind == MediaKind.TEXT &&
-            (previousStep == OrderStep.ADDRESS_TEXT || previousStep == OrderStep.ADDRESS_LOCATION_COMPLEMENT)
+            (previousStep == OrderStep.ADDRESS_TEXT || previousStep == OrderStep.ADDRESS_LOCATION_COMPLEMENT ||
+                (previousStep == OrderStep.PEDIDO && (enderecoJunto != null || stored?.state?.pedido?.parte == Parte.ENDERECO)))
 
         // g. Transição normal: cancela prompts antigos não-confirmação e executa o turno.
         // O resumo da chave atual precisa ter SAÍDO (SENT/UNCERTAIN) para o "1" gravar o pedido:
@@ -275,15 +302,15 @@ class OrderConversationCoordinator(
                     .any { it.id == id && (it.state == OUTBOX_STATE_SENT || it.state == OUTBOX_STATE_UNCERTAIN) }
             }
         // Lista refeita (item mostrado deixou de valer) só libera os números quando a mensagem dela SAIU.
-        val rebuiltMenuUndelivered = stored != null && !timedOut &&
+        val rebuiltMenuUndelivered = stored != null && !timedOut && enderecoJunto == null &&
             !rebuiltMenuReachedClient(turn.conversationId, stored.state)
         val previousOrderKey = stored?.state?.orderKey
         dao.cancelSupersededOutbox(turn.conversationId)
         val outcome = runner.executeWithSession(
-            stored = stored,
+            stored = if (enderecoJunto == null) stored else stored?.let { it.copy(state = it.state.copy(pedido = it.state.pedido.copy(parte = Parte.ENDERECO))) },
             conversationId = turn.conversationId,
             clientId = turn.clientId,
-            input = OrderInput(text = turn.body, mediaKind = turn.mediaKind),
+            input = OrderInput(text = enderecoJunto ?: turn.body, mediaKind = turn.mediaKind),
             now = turn.now,
             withEmojis = withEmojis,
             timeoutMinutes = timeoutMinutes,
@@ -336,6 +363,9 @@ class OrderConversationCoordinator(
                 outboxId != null ->
                 outcome.state.copy(addressPromptOutboxId = outboxId)
 
+            fromTypedAddress && outcome.step == OrderStep.PEDIDO && outcome.state.pedido.parte in DEPOIS_DO_ENDERECO && outboxId != null ->
+                outcome.state.copy(addressPromptOutboxId = outboxId)
+
             outcome.state.addressPromptOutboxId != null ->
                 outcome.state.copy(addressPromptOutboxId = null)
 
@@ -359,7 +389,7 @@ class OrderConversationCoordinator(
         val finalState = when {
             outcome.menuRebuilt -> closedTrackedState.copy(rebuiltOutboxId = outboxId ?: REBUILT_UNSENT)
             previousRebuiltId != null && stored != null && rebuiltMenuUndelivered &&
-                outcome.state.step == stored.state.step && outcome.state.menu == stored.state.menu ->
+                outcome.state.step == stored.state.step && outcome.state.menu == stored.state.menu && outcome.state.pedido == stored.state.pedido ->
                 closedTrackedState.copy(rebuiltOutboxId = previousRebuiltId)
 
             else -> closedTrackedState.copy(rebuiltOutboxId = null)
@@ -389,11 +419,15 @@ class OrderConversationCoordinator(
     private suspend fun cutsThroughPixReceiptGuard(turn: InboundTurn, state: OrderConversationState): Boolean {
         if (turn.mediaKind != MediaKind.TEXT) return false
         val normalized = normalizeCommand(turn.body)
-        if (isApagarCommand(normalized)) return true
+        if (isApagarCommand(normalized) || (runner.atendeRestaurante && (falaDeAlergia(normalized) || normalized == FALAR_COM_A_CASA))) return true
         val menuNumbers = (normalized == "3" || normalized == "4") &&
             runner.shortcutsActiveFor(turn.clientId, state, turn.now)
         return isStatusRequest(normalized, menuNumbers) || isHumanRequest(normalized, menuNumbers)
     }
+
+    /** O que passa na frente de qualquer pergunta. Alergia e "falar com a casa" só existem na conversa do restaurante. */
+    private fun comandoGeral(normalized: String): Boolean =
+        isGlobalCommand(normalized) || (runner.atendeRestaurante && (falaDeAlergia(normalized) || normalized == FALAR_COM_A_CASA))
 
     private fun isGlobalCommand(normalized: String): Boolean =
         isApagarCommand(normalized) ||
@@ -417,7 +451,8 @@ class OrderConversationCoordinator(
         normalized: String,
         rebuiltReached: Boolean,
     ): Boolean {
-        if (isGlobalCommand(normalized)) return true
+        if (comandoGeral(normalized)) return true
+        if (state.step == OrderStep.PEDIDO) return rebuiltReached && entende(state.pedido, text)
         val choice = parseMenuNumber(text)
         // Lista refeita que ainda não saiu: número de lista não é entrada efetiva (a tela do cliente é a velha).
         // Mesma regra que a máquina usa para reenviar a lista (uma definição só).
@@ -437,7 +472,7 @@ class OrderConversationCoordinator(
             OrderStep.LGPD_CONFIRM,
             -> false
 
-            OrderStep.MAIN_MENU -> choice != null && choice in 1..4
+            OrderStep.MAIN_MENU -> choice != null && choice in 1..(if (runner.atendeRestaurante) TextosDaCasa.OPCOES_DO_MENU else 4)
             OrderStep.CATEGORY -> choice != null && state.menu.getOrNull(choice - 1) != null
             OrderStep.PRODUCT,
             OrderStep.VARIANT,
@@ -462,7 +497,7 @@ class OrderConversationCoordinator(
                 (choice != null && state.menu.getOrNull(choice - 1) != null)
 
             OrderStep.CHANGE -> isBackCommand(normalized) || parseCashChange(text) != CashAnswer.Invalid
-            OrderStep.START, OrderStep.HANDOFF -> false
+            OrderStep.START, OrderStep.HANDOFF, OrderStep.PEDIDO -> false
         }
     }
 
@@ -520,6 +555,9 @@ class OrderConversationCoordinator(
          * Prefixo da chave de dedup da pergunta do nome: leva o cliente e a chave do pedido (com o tamanho de cada um, para
          * a chave ser inequívoca), para que resposta de OUTRO cadastro da mesma conversa nunca conte como "a pergunta saiu".
          */
+        /** Telas que podem vir logo depois do endereço digitado. */
+        private val DEPOIS_DO_ENDERECO = setOf(Parte.PAGAMENTO, Parte.TROCO, Parte.RESUMO)
+
         internal fun askNamePrefix(clientId: String, orderKey: String): String =
             "askname:${clientId.length}:$clientId:${orderKey.length}:$orderKey:"
         private const val OUTBOX_STATE_PENDING: String = "PENDING"

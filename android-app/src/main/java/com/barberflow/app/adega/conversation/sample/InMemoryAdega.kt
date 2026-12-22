@@ -49,6 +49,7 @@ class InMemoryAdega(
     private val zone: ZoneId = ZoneId.of("America/Sao_Paulo"),
     /** Relógio usado para carimbar `stockSetAt` quando a dona digita a contagem (testes injetam um fixo). */
     private val clock: () -> Long = System::currentTimeMillis,
+    settings: StoreSettings = StoreSettings(),
 ) : CatalogRepository,
     StoreRepository,
     OrderRepository,
@@ -66,7 +67,7 @@ class InMemoryAdega(
     private val variantsById = LinkedHashMap<String, ProductVariant>()
     private val catalogFlow = MutableStateFlow(CatalogSnapshot(emptyList(), emptyList(), emptyList()))
 
-    private val settingsFlow = MutableStateFlow(StoreSettings())
+    private val settingsFlow = MutableStateFlow(settings)
     private val hoursById = LinkedHashMap<String, StoreHours>()
     private val hoursFlow = MutableStateFlow<List<StoreHours>>(emptyList())
     private val neighborhoodsById = LinkedHashMap<String, Neighborhood>()

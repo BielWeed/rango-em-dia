@@ -3,6 +3,7 @@ package com.barberflow.app.adega.conversation
 import com.barberflow.app.adega.domain.Cents
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.cardapio.Pedido
 
 /**
  * Passos da conversa de pedido do robô da adega.
@@ -31,6 +32,8 @@ enum class OrderStep(val acceptsFreeText: Boolean = false) {
     HANDOFF,
     VARIANT,
     TEMPERATURE,
+    /** O pedido do restaurante inteiro, do cardápio ao resumo: o que falta perguntar está em [OrderConversationState.pedido]. */
+    PEDIDO(acceptsFreeText = true),
 }
 
 /**
@@ -135,6 +138,8 @@ data class OrderConversationState(
     val selectedVariantId: String? = null,
     /** Temperatura escolhida enquanto o cliente informa a quantidade para adicionar ao carrinho. */
     val selectedTemperature: Temperature? = null,
+    /** O pedido do restaurante em andamento. Fica guardado quando o cliente volta ao menu. */
+    val pedido: Pedido = Pedido(),
     val version: Int = CURRENT_VERSION,
 ) {
     init {

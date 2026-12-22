@@ -2,6 +2,7 @@ package com.barberflow.app.adega.conversation
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderItem
 import com.barberflow.app.adega.domain.OrderStatus
@@ -66,6 +67,10 @@ class RobotTextNeverLooksLikeMediaTest {
     )
 
     private fun samples(): List<OrderReply> = buildList {
+        with(TextosDaCasa) {
+            val prontos = listOf(NOME_RUIM, PESSOA, ALERGIA, DESISTI, SO_PESSOA, MIDIA, SEM_ULTIMO, SEM_PEDIDO, NAO_APAGUEI, APAGAR, boasVindas("Cantina da Vila"), menu("Ana"), menu("Ana", listOf(MIDIA)), prazer("Ana"), outroAberto(3), limite(3), comprovante(3))
+            prontos.forEach { add(OrderReply.Texto(it)) }
+        }
         add(OrderReply.AskName("Adega Teste"))
         add(OrderReply.NameInvalid)
         add(OrderReply.AskAge18("Lucas"))

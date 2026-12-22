@@ -13,6 +13,7 @@ import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Product
 import com.barberflow.app.adega.domain.ProductVariant
+import com.barberflow.app.adega.domain.ResultadoDaGravacao
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.adega.domain.Temperature
 import com.barberflow.app.conversation.paginateMenuItems
@@ -42,12 +43,14 @@ private const val BACK_TOKEN = "back"
 class OrderStateMachine(
     private val newOrderKey: () -> String = { UUID.randomUUID().toString() },
 ) {
+    private val restaurante = ConversaDoRestaurante(newOrderKey)
 
     fun handle(
         state: OrderConversationState,
         input: OrderInput,
         ctx: OrderTurnContext,
     ): OrderDecision {
+        if (ctx.loja != null) return restaurante.responder(state, input, ctx)
         val decision = decide(state, input, ctx)
         return if (decision is OrderDecision.Reply) applyClosedNoticeWindow(state, decision, ctx) else decision
     }
@@ -209,8 +212,13 @@ class OrderStateMachine(
             OrderStep.COMPLETE -> handleComplete(state, ctx)
             OrderStep.LGPD_CONFIRM -> handleLgpdConfirm(state, input, ctx)
             OrderStep.HANDOFF -> OrderDecision.Reply(next = state, reply = null)
+            // Só existe com a casa do restaurante no contexto; sem ela, recomeça.
+            OrderStep.PEDIDO -> handleStart(OrderConversationState(orderKey = newOrderKey()), ctx)
         }
     }
+
+    fun depoisDeGravar(state: OrderConversationState, resultado: ResultadoDaGravacao, ctx: OrderTurnContext): OrderDecision.Reply =
+        restaurante.depoisDeGravar(state, resultado, ctx)
 
     fun afterOrder(
         state: OrderConversationState,
@@ -222,7 +230,7 @@ class OrderStateMachine(
     /** Devolve a conversa ao robô após atendimento humano (`HANDOFF` → `START`, novo `orderKey`). */
     fun resumed(state: OrderConversationState): OrderConversationState =
         if (state.step == OrderStep.HANDOFF) {
-            OrderConversationState(step = OrderStep.START, orderKey = newOrderKey())
+            OrderConversationState(step = OrderStep.START, orderKey = newOrderKey(), pedido = state.pedido)
         } else {
             state
         }
@@ -2500,7 +2508,7 @@ private fun promptForStep(state: OrderConversationState, ctx: OrderTurnContext):
 
     OrderStep.ASK_NAME -> OrderReply.AskName(storeDisplayName(ctx.settings))
     OrderStep.ASK_AGE_18 -> OrderReply.AskAge18(ctx.customer.name)
-    OrderStep.MAIN_MENU -> OrderReply.MainMenu(ctx.customer.name)
+    OrderStep.MAIN_MENU, OrderStep.PEDIDO -> OrderReply.MainMenu(ctx.customer.name)
 
     // As listas abaixo saem SEMPRE dos tokens guardados em `state.menu` (a tela que o cliente tem), nunca da configuração de
     // agora: o número que ele digitar é lido nesses mesmos tokens. Lista que não bate mais com o catálogo é refeita antes

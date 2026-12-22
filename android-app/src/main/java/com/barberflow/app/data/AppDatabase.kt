@@ -44,7 +44,8 @@ data class BotSettingsEntity(
 @Entity(tableName = "conversation_preferences")
 data class ConversationPreferencesEntity(
     @PrimaryKey val singleton: Int = 1,
-    val timeoutMinutes: Int = 30,
+    /** Carrinho parado some depois de 2 horas (§5.1). */
+    val timeoutMinutes: Int = 120,
     @ColumnInfo(defaultValue = "'PADRAO'") val stylePresetId: String = "PADRAO",
 ) {
     init {
