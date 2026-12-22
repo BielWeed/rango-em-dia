@@ -61,3 +61,25 @@ como opção que a casa liga ou não. Isto não é a aprovação do documento ne
 > "Então, aí falando de aprovar aí, o nome eu já não gostei. A gente pode botar Food Flow."
 
 Recusou "Fogão Flow" e escolheu "Food Flow". Ainda não aprovou o documento nem as telas.
+
+## Aprovação do desenho (22/12/2026, por voz, repassada pela sessão do Barber Flow)
+
+Ouviu um resumo do desenho e a pergunta "Você aprova assim, com o nome Food Flow?". Resposta:
+
+> "Isso, isso aí, também vender açaí, né, essas coisas todas."
+
+Desenho aprovado, com açaí como modelo pronto e o modelo "Outro" servindo a casas parecidas. A aprovação foi pelo resumo falado:
+mostrar a primeira tela funcionando e deixar fácil pedir mudança. Continua sem GitHub, sem publicar e sem chave nova.
+
+## Mais modelos e aprovação confirmada (22/12/2026, por voz, repassado pela sessão do Barber Flow)
+
+> "Açaí, esfirra. O que mais que tem? Sushi."
+>
+> "agora pode botar isso aí que você já falou também, entendeu? Lanche salgado, não sei o quê, do japonês, do churrasco, do
+> espetinho. Pode botar tudo aí."
+>
+> "Tá certo aí. Eu aprovo."
+
+São 15 modelos: marmita, prato pronto, pizza, hambúrguer e lanche, pastel, bebidas, açaí, esfirra, sushi e comida japonesa,
+cachorro-quente, espetinho e churrasco, salgados, sorvete, doces e bolos, e "outro". O aplicativo só vai para ele como pronto
+com a lista inteira. Não autoriza GitHub, publicação, chave nova nem gasto.

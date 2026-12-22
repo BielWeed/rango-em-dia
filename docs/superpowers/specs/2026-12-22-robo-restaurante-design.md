@@ -1,6 +1,8 @@
 # Food Flow, robô de delivery para restaurante: desenho (22/12/2026)
 
-> **Situação: esperando a aprovação do Gabriel.** Nenhum código foi escrito. Nome escolhido por ele: Food Flow, com um risco de marca (§9).
+> **Situação: APROVADO pelo Gabriel em 22/12/2026, por voz**, a partir de um resumo falado, e confirmado depois: "Tá certo
+> aí. Eu aprovo". Não se sabe se ele abriu as imagens: a primeira tela funcionando é comparada com a imagem e
+> mostrada a ele, com espaço para mudar. Nome escolhido por ele: Food Flow, com um risco de marca (§9).
 > Palavras dele: `PEDIDO-DO-DONO.md`. Pesquisa e fontes: `docs/pesquisa-2026-12-22.md`.
 
 ## 0. Em uma página, para o Gabriel
@@ -42,7 +44,7 @@ trocado, a mistura que acabou é vendida, o troco não bate, e "o que tem hoje?"
 **O produto é delivery** (decisão dele, 22/12). O atendimento no salão não faz parte dele, nem agora nem depois. Retirar no
 balcão continua como opção que a casa liga ou não.
 
-**Fora da primeira versão:** encomenda com hora marcada, cupom e fidelidade, fotos, nota
+**Fora da primeira versão:** encomenda para outro dia ou com hora marcada, cupom e fidelidade, fotos, nota
 fiscal, conferência automática de Pix, contagem de estoque, taxa por quilômetro, entender áudio ou texto livre.
 
 ## 2. Limites que mandam no desenho
@@ -79,7 +81,7 @@ fiscal, conferência automática de Pix, contagem de estoque, taxa por quilômet
 
 - **Cardápio** (Marmitas, Pizzas): tem horário e abre a casa. Um cardápio **acompanhante** (Bebidas, Sobremesas) não tem
   horário: vale enquanto algum principal valer. É obrigatório ter ao menos um principal.
-- **Categoria:** agrupa itens. Com uma categoria só, o robô pula essa pergunta.
+- **Categoria:** agrupa itens. Pode vender "vários de uma vez" (§4.4). Com uma categoria só, o robô pula essa pergunta.
 - **Item:** nome, descrição curta, **onde fica o preço** (no item, no tamanho ou nos sabores: um lugar só), "contém"
   (opcional, §5.5), dias em que vale, "acabou".
 - **Etapa:** uma pergunta que o robô faz ao montar o item.
@@ -130,18 +132,58 @@ fiscal, conferência automática de Pix, contagem de estoque, taxa por quilômet
 Ao abrir pela primeira vez, a pessoa marca **tudo** o que vende. Cada modelo vem com etapas, nomes de exemplo e **preço
 vazio**: item sem preço não aparece para o cliente, e a tela mostra o que falta preencher.
 
-| Modelo | Etapas |
-|---|---|
-| Marmita | Tamanho (P, M, G) → mistura (P e M 1, G até 2) → acompanhamentos (até 3) |
-| Prato pronto | Nenhuma |
-| Pizza | Tamanho → sabores (broto 1, grande até 2) → borda (opcional) |
-| Hambúrguer | Adicionais (opcional, até 5). O sanduíche é o item. "Ponto da carne" vem pronto e desligado |
-| Pastel | Adicionais (opcional). O sabor é o item |
-| Bebidas e sobremesas | Nenhuma. Nascem como cardápio acompanhante (§4.1) |
-| Em branco | A casa cria as etapas (açaí, esfiha, porção) |
+São 15 modelos (lista fechada por ele em 22/12), mostrados em quatro grupos para a tela continuar fácil de ler. O aplicativo só
+vai para ele como pronto com a lista inteira.
 
-Os números entre parênteses são ponto de partida. A casa muda tudo. São três passos: o que vende, os preços e depois
-horário, entrega e pagamento.
+| Grupo | Modelo | Montagem |
+|---|---|---|
+| Refeição | Marmita | Tamanho (P, M, G) → mistura (P e M 1, G até 2) → acompanhamentos (até 3) |
+| | Prato pronto | Item com preço, sem etapas |
+| | Espetinho e churrasco | Espetinhos: vários de uma vez. Carne por peso: tamanho (300 g, 500 g, 1 kg), cada um com o seu preço |
+| | Sushi e comida japonesa | Combinado: item com o número de peças → adicionais (shoyu, gengibre, hashi). Peças avulsas por porção: vários de uma vez. Temaki: item → adicionais |
+| Lanche | Pizza | Tamanho → sabores, com o preço aqui (broto 1, grande até 2) → borda (opcional) |
+| | Hambúrguer e lanche | Adicionais (opcional, até 5). "Ponto da carne" vem pronto e desligado |
+| | Pastel | Adicionais (opcional). O sabor é o item |
+| | Esfirra | Categorias Abertas, Fechadas e Doces. O sabor é o item: vários de uma vez |
+| | Cachorro-quente | Adicionais (opcional) e o que pode tirar |
+| | Salgados | Unidade: vários de uma vez. Cento: tamanho (25, 50, 100), com o preço aqui → sabores |
+| Doce e gelado | Açaí | Tamanho → acompanhamentos já no preço (até 3, o limite muda com o tamanho) → adicionais pagos (opcional, até 5) |
+| | Sorvete | Tamanho (1, 2, 3 bolas), com o preço aqui → sabores → coberturas (opcional) |
+| | Doces e bolos | Doces: vários de uma vez. Caixa: tamanho (4, 6, 12) → sabores. Bolo: fatia ou inteiro, como itens |
+| Mais | Bebidas | Vários de uma vez. Nasce como cardápio acompanhante (§4.1) |
+| | Outro | A casa monta com as mesmas peças |
+
+Os números entre parênteses são ponto de partida. A casa muda tudo, inclusive se um cardápio abre a casa ou só acompanha. São
+três passos: o que vende, os preços e depois horário, entrega e pagamento.
+
+**Sabores não obriga o preço a ficar nos sabores.** Quando o preço está no tamanho (cento, caixa, sorvete), eles só dividem o item.
+
+**Carne por peso** é vendida em pesos fechados, com preço certo. O robô não aceita "437 g": o total mostrado ao cliente nunca muda
+depois da balança.
+
+**Sem encomenda para outro dia.** Bolo de festa e cento de salgados saem no dia, dentro do horário do cardápio. Quem quer outra
+data usa "Falar com a casa". Encomenda com data é a primeira candidata para depois da primeira versão.
+
+#### Vários de uma vez
+
+Uma categoria em que nenhum item tem etapas pode ligar "vários de uma vez". São sempre duas mensagens, qualquer que seja a
+quantidade de sabores:
+
+> **Esfirras abertas: escolha uma ou mais**
+> 1 Carne, R$ 7,00
+> 2 Queijo, R$ 7,50
+> 3 Frango, R$ 7,00
+
+Cliente: `1 2`
+
+> **Quantas de cada, nesta ordem?**
+> Carne, Queijo
+> Exemplo: 3 2
+
+Cliente: `3 2` → entram no carrinho 3 de carne e 2 de queijo, R$ 36,00, como linhas separadas. Com um só sabor, a pergunta é
+"Quantas?". Quantidade a mais ou a menos que os sabores escolhidos, zero ou acima de 99: o robô pede de novo e não aproveita
+nada. A regra dos balões separados (§4.3) vale nas duas mensagens; aqui a ordem conta e número repetido **é** aproveitado
+("2 2" são duas de cada).
 
 ### 4.5 Horários
 
@@ -328,7 +370,8 @@ do vinho dos outros três.
 
 **Telas desenhadas** (`docs/design/2026-12-restaurante/`, arquivo editável `restaurante.figcraft`): 01 pedidos · 02 cardápio ·
 03 o que sua casa vende · 04 montar item · 05 horários · 06 conversa da marmita (duas partes) · 07 conversa da pizza com
-cerveja (três partes) · 08 pedido aberto · 09 o que a cozinha recebe · 10 sanduíche com adicional. Se texto e tela
+cerveja (três partes) · 08 pedido aberto · 09 o que a cozinha recebe · 10 sanduíche com adicional · 11 esfirras, vários de
+uma vez. Se texto e tela
 discordarem, vale este documento.
 
 **Ainda sem desenho, seguem a Adega:** abas Clientes e Casa, passos 2 e 3 da primeira vez, Instalação, casa fechada e a
@@ -360,7 +403,7 @@ trazer correções da Adega. A construção recusa as chaves dos outros três. N
 |---|---|---|
 | 0 | Identidade separada | Instala ao lado dos outros sem tocar em nada deles |
 | 1 | Cardápio, etapas, horários e conta | Testes puros, com casos de borda de cada regra de §4 |
-| 2 | Conversa no "Testar o robô" | Marmita, pizza, hambúrguer e pastel do começo ao fim, com contagem de mensagens |
+| 2 | Conversa no "Testar o robô" | Os 15 modelos do começo ao fim, com contagem de mensagens |
 | 3 | Telas e modelos prontos | Um leigo monta uma marmitaria sem ajuda |
 | 4 | Pedido, cozinha, entrega e retirada | Pedido inteiro no emulador |
 | 5 | Remover o que é de adega, cópia de segurança | Suíte inteira |
