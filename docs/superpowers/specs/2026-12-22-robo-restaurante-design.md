@@ -44,7 +44,7 @@ fiscal, conferência automática de Pix, contagem de estoque, taxa por quilômet
 
 | Limite | Consequência |
 |---|---|
-| Trava de 300 respostas por hora, 90 por hora e 20 por minuto em cada conversa (Adega 0.4.4) | Pedido em 9 a 11 respostas. Vários números numa resposta só |
+| Trava de 300 respostas por hora, 90 por hora e 20 por minuto em cada conversa (Adega 0.4.4) | Pedido em 10 a 12 respostas. Vários números numa resposta só |
 | Espera de 2,5 a 6 s antes de cada resposta | O cliente pode mandar mais números antes de a resposta sair (§4.3) |
 | O robô só responde a quem acabou de escrever | "Saiu para entrega" é um toque da casa, com a frase pronta |
 | O WhatsApp não entrega o telefone do cliente ao aplicativo | O robô reconhece a conversa pelo nome, como nos outros três |
@@ -123,9 +123,11 @@ vazio**: item sem preço não aparece para o cliente, e a tela mostra o que falt
 | Pizza | Tamanho → sabores (broto 1, grande até 2) → borda (opcional) |
 | Hambúrguer | Adicionais (opcional, até 5). O sanduíche é o item |
 | Pastel | Adicionais (opcional). O sabor é o item |
+| Bebidas e sobremesas | Nenhuma. Nascem como cardápio acompanhante (§4.1) |
 | Em branco | A casa cria as etapas (açaí, esfiha, porção) |
 
-Os números entre parênteses são ponto de partida. A casa muda tudo.
+Os números entre parênteses são ponto de partida. A casa muda tudo. São três passos: o que vende, os preços e depois
+horário, entrega e pagamento.
 
 ### 4.5 Horários
 
@@ -148,21 +150,24 @@ Os números entre parênteses são ponto de partida. A casa muda tudo.
 
 1. **Primeira vez:** boas-vindas, aviso de uma linha sobre os dados e o nome.
 2. **Cliente conhecido:** `1 Fazer pedido · 2 Repetir o último · 3 Meu pedido · 4 Falar com a casa · 5 Apagar meus dados`.
-3. Cardápio e categoria, só quando houver mais de um.
+3. Um cardápio principal valendo: o robô já lista os itens dele, com Bebidas e Sobremesas como últimos números. Dois ou
+   mais valendo: pergunta qual. Categoria só aparece quando houver mais de uma.
 4. Item e as etapas dele, uma mensagem por etapa.
-5. **Carrinho:** mostra o item montado e o subtotal: `1 Fechar pedido · 2 Pedir mais · 3 Tirar ingrediente · 4 Mudar
-   quantidade · 5 Repetir com mudança · 6 Tirar um item`. A opção 3 só aparece quando o último item permite.
+5. **Carrinho:** mostra o item montado e o subtotal: `1 Fechar pedido · 2 Pedir mais · 3 Mudar quantidade · 4 Tirar um
+   item · 5 Tirar ingrediente · 6 Repetir com mudança`. As duas últimas só aparecem quando servem ao último item, e por
+   isso ficam no fim: os números de 1 a 4 nunca mudam e nenhum número é pulado.
 6. **Receber:** `1 Entregar no último endereço · 2 Outro endereço · 3 Retirar na casa`. Só aparece o que a casa liga.
 7. Bairro com a taxa, endereço e referência, quando for entrega.
 8. **Pagamento:** Pix, cartão, dinheiro sem troco, dinheiro com troco.
 9. **Resumo curto e total:** `1 Confirmar · 2 Escrever uma observação · 3 Mudar o pedido · 4 Mudar entrega ou pagamento`.
 10. "Recebemos seu pedido #12. A casa vai conferir."
 
-`0` volta ao menu em qualquer lugar, como nos outros três. Toda escolha é por número. Só nome, endereço, troco,
+`0` volta ao menu em qualquer lugar, como nos outros três, e o carrinho fica guardado. Toda escolha é por número. Só nome, endereço, troco,
 quantidade e observação são digitados.
 
-**Conta de respostas do robô** (marmita com três etapas, um item): cliente novo 11 (nome, tamanho, mistura,
-acompanhamentos, carrinho, entrega, bairro, endereço, pagamento, resumo, recebido); cliente conhecido 9; repetir pedido 5.
+**Conta de respostas do robô** (uma marmita com três etapas): cliente novo 12 (nome, lista, tamanho, mistura,
+acompanhamentos, carrinho, receber, bairro, endereço, pagamento, resumo, recebido); cliente conhecido 10 (menu no lugar do
+nome, sem bairro e endereço); repetir pedido 5. Tirar ingrediente ou pedir bebida soma de 2 a 3.
 Falta medir numa conversa real.
 
 ### 5.2 Exemplo: marmita
@@ -185,10 +190,10 @@ Cliente: `1 2 4`
 > Subtotal: R$ 22,00
 > 1 Fechar pedido
 > 2 Pedir mais
-> 3 Tirar ingrediente
-> 4 Mudar quantidade
-> 5 Repetir com mudança
-> 6 Tirar um item
+> 3 Mudar quantidade
+> 4 Tirar um item
+> 5 Tirar ingrediente
+> 6 Repetir com mudança
 > 0 Menu principal
 
 "Repetir com mudança" serve ao pedido do escritório: cada marmita é uma linha própria, com as suas trocas.
@@ -287,7 +292,13 @@ grupos. Para uma pessoa, o cadastro da cozinha entra bloqueado para o robô, e a
 | **Casa** | Horários, entrega e retirada, bairros, pagamento, cozinha, mensagens |
 
 Mais Instalação (ativação, atualização, cópia de segurança) e "Testar o robô", que simula a conversa com o cardápio da
-casa. O visual segue a família: claro, minimalista, com uma cor própria. As telas ficam em `docs/design/2026-12-restaurante/`.
+casa. O visual segue a família: claro, minimalista, com cor própria, **verde-oliva** (`#445C2B`), longe do cobre, do rosado e
+do vinho dos outros três.
+
+**Telas desenhadas** (`docs/design/2026-12-restaurante/`, arquivo editável `restaurante.figcraft`): 01 pedidos · 02 cardápio ·
+03 o que sua casa vende · 04 montar item · 05 horários · 06 conversa da marmita (duas partes) · 07 conversa da pizza com
+cerveja (duas partes) · 08 pedido aberto · 09 o que a cozinha recebe · 10 sanduíche com adicional. Se texto e tela
+discordarem, vale este documento.
 
 ## 7. Como se constrói (decisões técnicas minhas)
 
@@ -323,7 +334,7 @@ A fase 0 vem antes de qualquer trabalho em paralelo. A compilação usa a fila d
 
 1. **Bloqueio do número.** Existe em todo robô deste tipo e cresce para quem vende álcool, que o WhatsApp não
    permite promover. O dono conhece o risco e decidiu manter disponível, sem aviso na tela. Número separado e só responder.
-2. **Pico acima do limite.** Medir as mensagens na fase 2. Se passar de 11, enxugar antes das telas.
+2. **Pico acima do limite.** Medir as mensagens na fase 2. Se passar de 12, enxugar antes das telas.
 3. **Cliente não entender "1 2 4".** Mostrar a conversa a três casas antes de vender.
 4. **Cozinha que não olha o celular.** Se o piloto mostrar isso, a impressora sobe de prioridade.
 5. **Configuração difícil.** É o preço de servir a todos. Os modelos e a fase 3 respondem por isso.
