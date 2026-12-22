@@ -59,15 +59,15 @@ class BateriaGuiaTest {
     @Test
     fun `textosDoPasso2 returns brand specific title and explanation`() {
         assertEquals(
-            "Deixar iniciar sozinho" to "Ligue o Adega Flow nesta tela. Depois, em Informações do app > Economia de bateria, escolha Sem restrições.",
+            "Deixar iniciar sozinho" to "Ligue o Rango em Dia nesta tela. Depois, em Informações do app > Economia de bateria, escolha Sem restrições.",
             textosDoPasso2(Marca.XIAOMI),
         )
         assertEquals(
-            "Tirar da lista de apps em suspensão" to "Adicione o Adega Flow na lista de apps que nunca entram em suspensão.",
+            "Tirar da lista de apps em suspensão" to "Adicione o Rango em Dia na lista de apps que nunca entram em suspensão.",
             textosDoPasso2(Marca.SAMSUNG),
         )
         assertEquals(
-            "Deixar rodar em segundo plano" to "Em Bateria, escolha Sem restrições para o Adega Flow.",
+            "Deixar rodar em segundo plano" to "Em Bateria, escolha Sem restrições para o Rango em Dia.",
             textosDoPasso2(Marca.OUTRA),
         )
     }
@@ -75,9 +75,9 @@ class BateriaGuiaTest {
     @Test
     fun `xiaomi step 2 asks for both autostart and unrestricted battery saver on every screen variant`() {
         val expectedAutostart =
-            "Deixar iniciar sozinho" to "Ligue o Adega Flow nesta tela. Depois, em Informações do app > Economia de bateria, escolha Sem restrições."
+            "Deixar iniciar sozinho" to "Ligue o Rango em Dia nesta tela. Depois, em Informações do app > Economia de bateria, escolha Sem restrições."
         val expectedFallback =
-            "Deixar iniciar sozinho" to "Ligue Início automático e, em Economia de bateria, escolha Sem restrições para o Adega Flow."
+            "Deixar iniciar sozinho" to "Ligue Início automático e, em Economia de bateria, escolha Sem restrições para o Rango em Dia."
 
         assertEquals(expectedAutostart, textosDoPasso2(Marca.XIAOMI, telaAberta = null))
         assertEquals(expectedAutostart, textosDoPasso2(Marca.XIAOMI, TelaAjustePasso2.AUTOSTART))
@@ -100,21 +100,21 @@ class BateriaGuiaTest {
         val abriuAutostart = escolherTelaPasso2(Marca.XIAOMI) { it == TelaAjustePasso2.AUTOSTART }
         assertEquals(TelaAjustePasso2.AUTOSTART, abriuAutostart)
         assertEquals(
-            "Deixar iniciar sozinho" to "Ligue o Adega Flow nesta tela. Depois, em Informações do app > Economia de bateria, escolha Sem restrições.",
+            "Deixar iniciar sozinho" to "Ligue o Rango em Dia nesta tela. Depois, em Informações do app > Economia de bateria, escolha Sem restrições.",
             textosDoPasso2(Marca.XIAOMI, abriuAutostart),
         )
 
         val abriuPlanoB = escolherTelaPasso2(Marca.XIAOMI) { it == TelaAjustePasso2.INFORMACOES_APP }
         assertEquals(TelaAjustePasso2.INFORMACOES_APP, abriuPlanoB)
         assertEquals(
-            "Deixar iniciar sozinho" to "Ligue Início automático e, em Economia de bateria, escolha Sem restrições para o Adega Flow.",
+            "Deixar iniciar sozinho" to "Ligue Início automático e, em Economia de bateria, escolha Sem restrições para o Rango em Dia.",
             textosDoPasso2(Marca.XIAOMI, abriuPlanoB),
         )
 
         val naoAbriuNada = escolherTelaPasso2(Marca.XIAOMI) { false }
         assertEquals(TelaAjustePasso2.NENHUMA, naoAbriuNada)
         assertEquals(
-            "Deixar iniciar sozinho" to "Ligue Início automático e, em Economia de bateria, escolha Sem restrições para o Adega Flow.",
+            "Deixar iniciar sozinho" to "Ligue Início automático e, em Economia de bateria, escolha Sem restrições para o Rango em Dia.",
             textosDoPasso2(Marca.XIAOMI, naoAbriuNada),
         )
     }
@@ -122,9 +122,9 @@ class BateriaGuiaTest {
     @Test
     fun `samsung step 2 tries never sleeping list first and adapts explanation on fallback`() {
         val expectedDirect =
-            "Tirar da lista de apps em suspensão" to "Adicione o Adega Flow na lista de apps que nunca entram em suspensão."
+            "Tirar da lista de apps em suspensão" to "Adicione o Rango em Dia na lista de apps que nunca entram em suspensão."
         val expectedFallback =
-            "Tirar da lista de apps em suspensão" to "Em Bateria, deixe o Adega Flow como Sem restrições."
+            "Tirar da lista de apps em suspensão" to "Em Bateria, deixe o Rango em Dia como Sem restrições."
 
         assertEquals(
             listOf(TelaAjustePasso2.SAMSUNG_NUNCA_SUSPENDER, TelaAjustePasso2.INFORMACOES_APP),

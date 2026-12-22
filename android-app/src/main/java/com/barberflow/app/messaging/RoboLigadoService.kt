@@ -122,7 +122,7 @@ class RoboLigadoService : Service() {
         private const val CHANNEL_NAME = "Robô ligado"
         const val NOTIFICATION_ID = 7102
         private const val REQUEST_OPEN_APP = 7102
-        const val TITLE = "Adega Flow"
+        const val TITLE = "Rango em Dia"
         const val TEXT = "Mantém o robô do WhatsApp pronto para responder."
 
         /** Costura de teste: o `startForeground` de verdade (via ServiceCompat, que cuida das versões do Android). */

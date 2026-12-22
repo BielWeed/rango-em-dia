@@ -83,3 +83,11 @@ mostrar a primeira tela funcionando e deixar fácil pedir mudança. Continua sem
 São 15 modelos: marmita, prato pronto, pizza, hambúrguer e lanche, pastel, bebidas, açaí, esfirra, sushi e comida japonesa,
 cachorro-quente, espetinho e churrasco, salgados, sorvete, doces e bolos, e "outro". O aplicativo só vai para ele como pronto
 com a lista inteira. Não autoriza GitHub, publicação, chave nova nem gasto.
+
+## O nome passou a ser Rango em Dia (22/12/2026, por voz, repassado pela sessão do Barber Flow)
+
+Soube que "Foodflow" é marca registrada em vigor, pediu uma indicação e aceitou esta:
+
+> "Pode ser esse aí mesmo, rango em dia."
+
+Lembrou que o produto é aplicativo, não site: não precisa de domínio. O resto do que estava aprovado continua igual.

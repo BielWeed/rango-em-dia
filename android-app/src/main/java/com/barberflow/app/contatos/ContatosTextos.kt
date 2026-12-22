@@ -49,7 +49,7 @@ internal object ContatosTextos {
     val PASSOS: List<String> = listOf(PASSO_1, PASSO_2, PASSO_3, PASSO_4)
     /** Só aparece se o celular não tem a tela de configurações do app: o caminho escrito abaixo dos passos. */
     const val ERRO_ABRIR_CONFIGURACOES =
-        "Não deu para abrir as configurações. Abra Configurações do celular, toque em Apps, depois em Adega Flow, Permissões e Contatos."
+        "Não deu para abrir as configurações. Abra Configurações do celular, toque em Apps, depois em Rango em Dia, Permissões e Contatos."
     const val DE_VEZ_AO_VOLTAR = "Ao voltar para o app, a lista de contatos abre sozinha."
 
     // ---- 09 a 09g: a lista "Contatos do celular"

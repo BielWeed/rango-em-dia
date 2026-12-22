@@ -141,7 +141,7 @@ internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
             title = { Text("Restaurar substitui os dados atuais da adega. Continuar?") },
             text = {
                 Text(
-                    text = "Os clientes, o cardápio, os bairros, os pedidos e as configurações da adega deste celular serão substituídos pelo arquivo escolhido. As conversas em andamento serão limpas, e clientes que pediram exclusão continuam excluídos. O jeito de falar do robô e o pagamento vêm da cópia, e o robô fica pausado. O arquivo deve ser uma cópia do Adega Flow de até 25 MB.",
+                    text = "Os clientes, o cardápio, os bairros, os pedidos e as configurações da adega deste celular serão substituídos pelo arquivo escolhido. As conversas em andamento serão limpas, e clientes que pediram exclusão continuam excluídos. O jeito de falar do robô e o pagamento vêm da cópia, e o robô fica pausado. O arquivo deve ser uma cópia do Rango em Dia de até 25 MB.",
                     modifier = Modifier
                         .heightIn(max = 320.dp)
                         .verticalScroll(rememberScrollState()),

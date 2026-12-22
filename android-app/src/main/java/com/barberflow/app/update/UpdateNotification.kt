@@ -181,7 +181,7 @@ internal class UpdateNotification(
         private val LOCK = Any()
 
         /** Ponto único do nome do app neste aviso (para facilitar portar para outros apps da família). */
-        const val APP_NAME: String = "Adega Flow"
+        const val APP_NAME: String = "Rango em Dia"
 
         const val CHANNEL_ID: String = "versao_nova"
         const val CHANNEL_NAME: String = "Atualizações do app"

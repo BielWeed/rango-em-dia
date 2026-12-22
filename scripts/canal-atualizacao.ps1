@@ -16,18 +16,18 @@ param(
   [Parameter(Mandatory = $true)][ValidateSet('publicar', 'retirar', 'reassinar')][string]$Modo,
   [Parameter(Mandatory = $true)][ValidatePattern('^[0-9][0-9A-Za-z.+_-]*$')][string]$Versao,
   [Parameter(Mandatory = $true)][string]$Pasta,
-  [ValidateNotNullOrEmpty()][string]$Cofre = "$env:USERPROFILE\Documents\AdegaFlow-Release",
-  [ValidateNotNullOrEmpty()][string]$Repositorio = 'https://github.com/BielWeed/adega-flow.git'
+  [ValidateNotNullOrEmpty()][string]$Cofre = "$env:USERPROFILE\Documents\RangoEmDia-Release",
+  [ValidateNotNullOrEmpty()][string]$Repositorio = 'https://github.com/BielWeed/rango-em-dia.git'
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-# A chave PUBLICA que esta dentro dos aparelhos (docs/PUBLICAR-VERSAO.md). Nao e' parametro de proposito:
-# manifesto assinado com outra chave e' recusado por todo celular.
-$ChavePublica = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEiwlErTPAkQO5IpF/a+9AGQ+4Eq3maQx4bU6r1ui6pJ3Pu0A2PwfII0IBvboCTLqUDXuccxNv7FewjeYhuGQs6w=='
+# A chave PUBLICA que esta dentro dos aparelhos. Nao e' parametro de proposito: manifesto assinado com outra chave
+# e' recusado por todo celular. Vazia: o Rango em Dia ainda nao tem canal, e cria-lo depende da autorizacao do Gabriel.
+$ChavePublica = ''
 $UrlRelogio = 'https://github.com'
-$RepoGitHub = 'BielWeed/adega-flow'
-$Pacote = 'com.adegaflow.app'
+$RepoGitHub = 'BielWeed/rango-em-dia'
+$Pacote = 'com.robopedidos.app'
 
 function Parar([string]$motivo) {
   Write-Host "PARE: $motivo"
@@ -145,6 +145,8 @@ function Gravar-Metadados($codigo, $nome) {
 
 function Barra([string]$caminho) { return $caminho -replace '\\', '/' }
 
+if (-not $ChavePublica) { Parar "o Rango em Dia ainda nao tem chave de atualizacao propria. Nada foi feito." }
+if ($Cofre -match '(?i)barber[\s_-]*flow|sal(a|\u00E3)o[\s_-]*(em[\s_-]*dia|app)|adega[\s_-]*(flow|bot)') { Parar "a pasta do cofre e' de outro aplicativo. Nada foi feito." }
 if ($Pasta -notmatch '^[A-Za-z]:[\\/]') { Parar "-Pasta precisa ser um caminho completo (C:\...). Nada foi feito." }
 if ($Pasta -match '\s' -or $Cofre -match '\s') { Parar "-Pasta e -Cofre nao podem ter espaco no caminho. Nada foi feito." }
 

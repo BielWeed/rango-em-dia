@@ -18,9 +18,9 @@ class DeviceCodeExtractionTest {
     @JvmField
     val tempFolder = TemporaryFolder()
 
-    private val idA = DeviceCode.deviceIdFor("0123456789abcdef", "com.adegaflow.app")
+    private val idA = DeviceCode.deviceIdFor("0123456789abcdef", "com.robopedidos.app")
     private val codeA = DeviceCode.format(idA)
-    private val idB = DeviceCode.deviceIdFor("fedcba9876543210", "com.adegaflow.app")
+    private val idB = DeviceCode.deviceIdFor("fedcba9876543210", "com.robopedidos.app")
     private val codeB = DeviceCode.format(idB)
 
     @Test
@@ -33,11 +33,11 @@ class DeviceCodeExtractionTest {
     }
 
     @Test
-    fun `extracts device code pasted inside Adega Flow share text and WhatsApp bubbles`() {
-        val shareText = "Código do meu aparelho (Adega Flow): $codeA"
+    fun `extracts device code pasted inside Rango em Dia share text and WhatsApp bubbles`() {
+        val shareText = "Código do meu aparelho (Rango em Dia): $codeA"
         assertEquals(idA, parseDeviceCodeInput(shareText))
 
-        val whatsappCopy = "[18/12/2026 14:32] João da Adega: Código do meu aparelho (Adega Flow): $codeA\nPode liberar por favor?"
+        val whatsappCopy = "[18/12/2026 14:32] João da Adega: Código do meu aparelho (Rango em Dia): $codeA\nPode liberar por favor?"
         assertEquals(idA, parseDeviceCodeInput(whatsappCopy))
 
         val spacedInMessage = "Oi, segue o código ${codeA.replace('-', ' ')} obrigado!"
@@ -79,8 +79,8 @@ class DeviceCodeExtractionTest {
         assertEquals(idA, parseDeviceCodeInput("*$codeA*"))
         assertEquals(idA, parseDeviceCodeInput("_${codeA.lowercase()}_"))
         assertEquals(idA, parseDeviceCodeInput("~$codeA~"))
-        assertEquals(idA, parseDeviceCodeInput("Código do meu aparelho (Adega Flow): *$codeA*."))
-        assertEquals(idA, parseDeviceCodeInput("Código do meu aparelho (Adega Flow):\n$codeA"))
+        assertEquals(idA, parseDeviceCodeInput("Código do meu aparelho (Rango em Dia): *$codeA*."))
+        assertEquals(idA, parseDeviceCodeInput("Código do meu aparelho (Rango em Dia):\n$codeA"))
         assertEquals(idA, parseDeviceCodeInput("${codeA.substring(0, 15)}\n${codeA.substring(15)}"))
     }
 
@@ -119,7 +119,7 @@ class DeviceCodeExtractionTest {
                 // O/I/L valem como 0/1 no parse; só interessa a troca que muda o valor do caractere.
                 if (DeviceCode.parse(changed) != null) continue
                 checked++
-                val pasted = "Código do meu aparelho (Adega Flow): " + changed.chunked(4).joinToString("-")
+                val pasted = "Código do meu aparelho (Rango em Dia): " + changed.chunked(4).joinToString("-")
                 assertNull("posição $i trocada por $other foi aceita: $pasted", parseDeviceCodeInput(pasted))
                 assertNull("posição $i trocada por $other foi aceita sozinha", parseDeviceCodeInput(changed))
             }
@@ -138,7 +138,7 @@ class DeviceCodeExtractionTest {
         // Alterar 1 caractere quebra a conferência mod 1021.
         val replacement = if (codeA[0] == '0') '1' else '0'
         val typo = replacement + codeA.substring(1)
-        assertNull(parseDeviceCodeInput("Código do meu aparelho (Adega Flow): $typo"))
+        assertNull(parseDeviceCodeInput("Código do meu aparelho (Rango em Dia): $typo"))
 
         // Entrada exageradamente grande é recusada.
         assertNull(parseDeviceCodeInput("a ".repeat(2_500) + codeA))
@@ -151,7 +151,7 @@ class DeviceCodeExtractionTest {
 
         val outOk = ByteArrayOutputStream()
         val errOk = ByteArrayOutputStream()
-        val whatsappMessage = "Código do meu aparelho (Adega Flow): $codeA"
+        val whatsappMessage = "Código do meu aparelho (Rango em Dia): $codeA"
         val exitOk = runCli(
             args = arrayOf("gerar", "--pasta", dir.absolutePath, "--cliente", "Adega do Zé", whatsappMessage),
             out = PrintStream(outOk, true, Charsets.UTF_8),

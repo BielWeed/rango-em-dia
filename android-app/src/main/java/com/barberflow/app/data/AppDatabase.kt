@@ -194,7 +194,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun clientesDao(): ClientesDao
 
     companion object {
-        internal const val DATABASE_NAME: String = "adega-flow.db"
+        internal const val DATABASE_NAME: String = "rango-em-dia.db"
         @Volatile private var instance: AppDatabase? = null
         @Volatile private var instanceAppContext: Context? = null
         internal fun appContextFor(db: AppDatabase): Context? =

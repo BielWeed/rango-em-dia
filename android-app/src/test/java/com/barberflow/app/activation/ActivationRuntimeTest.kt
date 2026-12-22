@@ -88,49 +88,41 @@ class ActivationRuntimeTest {
         val id = DeviceCode.deviceIdFor("0123456789abcdef", context.packageName)
         assertEquals(ActivationResult.INVALID_CODE, c.activate(keys.issuer().issue(id)))
         assertFalse(c.view().automationAllowed)
-        // e o APK carrega a chave de venda, nunca a de teste antiga
-        assertTrue(BuildConfig.LICENSE_KEYS_JSON.contains("af-venda-2026-12"))
-        assertFalse(BuildConfig.LICENSE_KEYS_JSON.contains("bf-teste-2026-09-a"))
-        assertFalse(BuildConfig.LICENSE_KEYS_JSON.contains("bf-dev"))
     }
 
-    @Test fun publicKeys_carriesTheBundledSaleKeyAsP256() {
-        // A chave de venda embutida no APK chega ao verificador como chave EC P-256 carregada.
-        val loaded = ActivationRuntime.publicKeys()
-        assertEquals(setOf("af-venda-2026-12"), loaded.keys)
-        val key = loaded.getValue("af-venda-2026-12") as java.security.interfaces.ECPublicKey
-        assertEquals(256, key.params.order.bitLength())
-        assertEquals(256, key.params.curve.field.fieldSize)
+    /** O Rango em Dia nasce sem chave de venda: até a chave própria existir, nenhum código ativa. */
+    @Test fun startsWithNoSaleKeyAtAll() {
+        assertEquals("{}", BuildConfig.LICENSE_KEYS_JSON)
+        assertTrue(ActivationRuntime.publicKeys().isEmpty())
     }
 
-    @Test fun barberFlowSaleKeyIsNotAccepted() = runBlocking {
-        assertFalse(BuildConfig.LICENSE_KEYS_JSON.contains("bf-venda-2026-12"))
-        val barberFlowKeys = TestKeys(temporary.newFolder("bf"), kid = "bf-venda-2026-12")
+    @Test fun codesWithTheKeyNamesOfTheOtherAppsAreRefused() = runBlocking {
         val c = ActivationRuntime.get(context)
         c.initialize()
         val id = DeviceCode.deviceIdFor("0123456789abcdef", context.packageName)
-        assertEquals(ActivationResult.INVALID_CODE, c.activate(barberFlowKeys.issuer().issue(id)))
-        assertFalse(c.view().automationAllowed)
+        for (kid in listOf("bf-venda-2026-12", "sed-venda-2026-12", "af-venda-2026-12")) {
+            val other = TestKeys(temporary.newFolder(kid), kid = kid)
+            assertEquals(kid, ActivationResult.INVALID_CODE, c.activate(other.issuer().issue(id)))
+            assertFalse(kid, c.view().automationAllowed)
+        }
     }
 
-    @Test fun bundledSaleKey_verifiesCodeIssuedByTheRealSaleTool() = runBlocking {
-        // Ponta a ponta: código emitido em 17/12/2026 pela ferramenta real (`gerar`, chave af-venda-2026-12) para um
-        // aparelho IMPOSSÍVEL: deviceIdFor("0123456789abcdef", "teste:nenhum-app-instalavel"). ":" não vale em nome
-        // de pacote Android, então nenhum app instalado chega a esse id e o código não ativa nada de verdade. Só prova
-        // que a chave pública embutida no APK é o par da chave de venda guardada no cofre do dono.
+    @Test fun realAdegaCodeIsRefused() = runBlocking {
+        // Código permanente emitido em 17/12/2026 pela ferramenta real da Adega para um aparelho IMPOSSÍVEL (":" não vale em nome de
+        // pacote Android). Na Adega a chave embutida o reconhece; aqui a assinatura dela não vale nem para esse aparelho.
         val impossible = DeviceCode.deviceIdFor("0123456789abcdef", "teste:nenhum-app-instalavel")
-        val verified = LicenseVerifier(ActivationRuntime.publicKeys())
-            .verify(REAL_TOOL_CODE_FOR_IMPOSSIBLE_DEVICE, impossible, impossible, Instant.now())
-        assertNotNull(verified)
-        // e o mesmo código NÃO ativa o Adega Flow neste aparelho (mesmo ANDROID_ID, pacote real).
+        assertNull(
+            LicenseVerifier(ActivationRuntime.publicKeys())
+                .verify(REAL_ADEGA_CODE_FOR_IMPOSSIBLE_DEVICE, impossible, impossible, Instant.now()),
+        )
         val c = ActivationRuntime.get(context)
         c.initialize()
-        assertTrue(c.activate(REAL_TOOL_CODE_FOR_IMPOSSIBLE_DEVICE) != ActivationResult.ACTIVATED)
+        assertEquals(ActivationResult.INVALID_CODE, c.activate(REAL_ADEGA_CODE_FOR_IMPOSSIBLE_DEVICE))
         assertFalse(c.view().automationAllowed)
     }
 
     private companion object {
-        const val REAL_TOOL_CODE_FOR_IMPOSSIBLE_DEVICE: String =
+        const val REAL_ADEGA_CODE_FOR_IMPOSSIBLE_DEVICE: String =
             "eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImFmLXZlbmRhLTIwMjYtMTIifQ.eyJ2ZXJzaW9uIjoxLCJsaWNlb" +
             "nNlSWQiOiIwZWU4MDA4NC1hNzM5LTQwMTAtOWFkMC01NzI3ZmZlMGI3ZTciLCJidXNpbmVzc0lkIjoiM2M5ZTZkYmQtOTI1Z" +
             "i04YmY4LTk0ZjYtMDAzYTRkN2UzMTNhIiwiZGV2aWNlSWQiOiIzYzllNmRiZC05MjVmLThiZjgtOTRmNi0wMDNhNGQ3ZTMxM" +

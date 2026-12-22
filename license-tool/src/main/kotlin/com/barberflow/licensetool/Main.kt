@@ -14,7 +14,7 @@ import kotlin.system.exitProcess
 // O cofre padrao e' o de VENDAS: uma chave de atualizacao criada ou usada ali assina manifesto que nenhum
 // aparelho aceita. Por isso os dois comandos de atualizacao nao tem pasta padrao.
 private const val UPDATE_DIR_REQUIRED_MESSAGE =
-    "Informe --pasta <diretorio> com a pasta da chave de atualização (Documents\\AdegaFlow-Release)."
+    "Informe --pasta <diretorio> com a pasta da chave de atualização (Documents\\RangoEmDia-Release)."
 
 private const val INVALID_DEVICE_CODE_MESSAGE =
     "Código do aparelho inválido. Peça para o cliente copiar de novo em Instalação > Ativação."
@@ -67,7 +67,7 @@ fun main(args: Array<String>) {
 internal fun defaultVaultDir(): File {
     val home = System.getenv("USERPROFILE")?.takeIf { it.isNotBlank() }
         ?: System.getProperty("user.home")
-    return File(File(home, "Documents"), "AdegaFlow-Licencas")
+    return File(File(home, "Documents"), "RangoEmDia-Licencas")
 }
 
 internal fun runCli(
@@ -389,7 +389,7 @@ private fun handleNewKey(
     err: PrintStream,
 ): Int {
     if (positional.size != 2) {
-        err.println("Informe um nome para a chave. Exemplo: nova-chave af-venda-2026-12")
+        err.println("Informe um nome para a chave. Exemplo: nova-chave rango-venda-2026-12")
         return 1
     }
     val kid = positional[1]

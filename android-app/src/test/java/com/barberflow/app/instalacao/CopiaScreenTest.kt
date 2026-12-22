@@ -184,7 +184,7 @@ class CopiaScreenTest {
         assertTrue(
             "Diálogo deve informar os dados da adega, exclusão preservada, jeito de falar e pagamento; tinha: $texts",
             combined.contains(
-                "Os clientes, o cardápio, os bairros, os pedidos e as configurações da adega deste celular serão substituídos pelo arquivo escolhido. As conversas em andamento serão limpas, e clientes que pediram exclusão continuam excluídos. O jeito de falar do robô e o pagamento vêm da cópia, e o robô fica pausado. O arquivo deve ser uma cópia do Adega Flow de até 25 MB.",
+                "Os clientes, o cardápio, os bairros, os pedidos e as configurações da adega deste celular serão substituídos pelo arquivo escolhido. As conversas em andamento serão limpas, e clientes que pediram exclusão continuam excluídos. O jeito de falar do robô e o pagamento vêm da cópia, e o robô fica pausado. O arquivo deve ser uma cópia do Rango em Dia de até 25 MB.",
             ),
         )
         assertTrue(

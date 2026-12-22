@@ -817,6 +817,6 @@ class TestReplyProcessor(
     }
     companion object {
         private val processing = Mutex()
-        const val REPLY = "Adega Flow: resposta de teste recebida. Nenhum pedido foi criado."
+        const val REPLY = "Rango em Dia: resposta de teste recebida. Nenhum pedido foi criado."
     }
 }

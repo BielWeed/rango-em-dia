@@ -45,14 +45,14 @@ object BarberColors {
 }
 
 internal val BarberColorScheme = lightColorScheme(
-    primary = Color(0xFF8E2A3B),
+    primary = Color(0xFF445C2B),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFF7E7DE),
-    onPrimaryContainer = Color(0xFF7A3416),
+    primaryContainer = Color(0xFFE9EFDF),
+    onPrimaryContainer = Color(0xFF34481F),
     secondary = Color(0xFF16181B),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFF7E7DE),
-    onSecondaryContainer = Color(0xFF7A3416),
+    secondaryContainer = Color(0xFFE9EFDF),
+    onSecondaryContainer = Color(0xFF34481F),
     tertiary = BarberColors.Ok,
     onTertiary = Color.White,
     tertiaryContainer = Color(0xFFDFF0E6),
@@ -63,7 +63,7 @@ internal val BarberColorScheme = lightColorScheme(
     onSurface = Color(0xFF16181B),
     surfaceVariant = Color(0xFFEFEAE2),
     onSurfaceVariant = Color(0xFF6B6760),
-    surfaceTint = Color(0xFF8E2A3B),
+    surfaceTint = Color(0xFF445C2B),
     // outline = contorno de campo/botão (precisa de contraste ≥3:1); outlineVariant = borda de cartão do desenho.
     outline = Color(0xFF8E877D),
     outlineVariant = Color(0xFFE9E4DC),

@@ -112,7 +112,7 @@ class UpdateInstallerTest {
         val sampleUpdate = VerifiedUpdate(
             versionCode = 6,
             versionName = "0.5.0",
-            downloadUrl = "https://github.com/BielWeed/adega-flow/releases/download/v0.5.0/app.apk",
+            downloadUrl = "https://github.com/BielWeed/rango-em-dia/releases/download/v0.5.0/app.apk",
             sha256 = "a".repeat(64),
             expiresAt = System.currentTimeMillis() + 86_400_000L,
         )
@@ -146,7 +146,7 @@ class UpdateInstallerTest {
         val sampleUpdate = VerifiedUpdate(
             versionCode = 6,
             versionName = "0.5.0",
-            downloadUrl = "https://github.com/BielWeed/adega-flow/releases/download/v0.5.0/app.apk",
+            downloadUrl = "https://github.com/BielWeed/rango-em-dia/releases/download/v0.5.0/app.apk",
             sha256 = "a".repeat(64),
             expiresAt = System.currentTimeMillis() + 86_400_000L,
         )

@@ -174,7 +174,7 @@ internal class StoreRequestAlerts(
 
         /** `data` única por conversa: sem isso o Android trataria as intenções de duas conversas como a mesma. */
         internal fun dataFor(conversationId: String): Uri =
-            Uri.Builder().scheme("adegaflow").authority("pedido-loja").appendPath(conversationId).build()
+            Uri.Builder().scheme("rangoemdia").authority("pedido-loja").appendPath(conversationId).build()
 
         private fun requestCode(conversationId: String): Int = NOTIFICATION_ID * 31 + conversationId.hashCode()
 
@@ -229,8 +229,8 @@ class ReturnToRobotReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "ReturnToRobotReceiver"
-        const val ACTION_RETURN_TO_ROBOT = "com.adegaflow.app.action.RETURN_TO_ROBOT"
-        const val EXTRA_CONVERSATION_ID = "com.adegaflow.app.extra.CONVERSATION_ID"
+        const val ACTION_RETURN_TO_ROBOT = "com.robopedidos.app.action.RETURN_TO_ROBOT"
+        const val EXTRA_CONVERSATION_ID = "com.robopedidos.app.extra.CONVERSATION_ID"
         private const val TIMEOUT_MS = 8_000L
         private val ID_REGEX = Regex("wa:[0-9a-f]{64}")
         private val worker = Executors.newSingleThreadExecutor { task -> Thread(task, "devolver-ao-robo").apply { isDaemon = true } }

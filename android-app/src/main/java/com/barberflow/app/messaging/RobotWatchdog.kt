@@ -42,7 +42,7 @@ import kotlinx.coroutines.runBlocking
  * 10 a 15 minutos) e isso basta para "avisar em até algumas dezenas de minutos".
  */
 internal object RobotWatchdog {
-    const val ACTION_TICK = "com.adegaflow.app.ROBOT_WATCHDOG_TICK"
+    const val ACTION_TICK = "com.robopedidos.app.ROBOT_WATCHDOG_TICK"
     const val INTERVAL_MS = 10 * 60_000L
     /** Um carimbo do próximo alarme mais distante que isto só pode vir de um relógio que andou para trás. */
     private const val MAX_AHEAD_MS = 2 * INTERVAL_MS

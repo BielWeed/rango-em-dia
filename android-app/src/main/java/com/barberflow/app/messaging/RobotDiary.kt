@@ -15,7 +15,7 @@ import java.time.format.DateTimeFormatter
  * (App Standby) e se a bateria está liberada. Só horas e números: nunca nome, telefone ou texto de cliente.
  *
  * Arquivo próprio ("robot_diary"), fora da trava de segurança. Nenhum método lança: medir nunca pode derrubar o robô.
- * Leitura: tela Saúde do sistema, ou `adb shell dumpsys activity service com.adegaflow.app/com.barberflow.app.messaging.WhatsAppNotificationService`.
+ * Leitura: tela Saúde do sistema, ou `adb shell dumpsys activity service com.robopedidos.app/com.barberflow.app.messaging.WhatsAppNotificationService`.
  */
 internal class RobotDiary(context: Context, private val now: () -> Long = System::currentTimeMillis) {
     private val preferences = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)

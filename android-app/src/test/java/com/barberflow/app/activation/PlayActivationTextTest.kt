@@ -79,7 +79,7 @@ class PlayActivationTextTest {
     fun `battery step one explains the dialog on apk and the general list on play`() {
         assertEquals("Toque e responda Permitir.", bateriaPasso1Explicacao(directExemption = true))
         val play = bateriaPasso1Explicacao(directExemption = false)
-        assertTrue(play.contains("Adega Flow"))
+        assertTrue(play.contains("Rango em Dia"))
         assertFalse(play.contains("Permitir"))
     }
 }

@@ -85,7 +85,7 @@ class BateriaScreenTest : ShellHarness() {
             activity.shows(
                 "Seu celular: Xiaomi",
                 "Deixar iniciar sozinho",
-                "Ligue o Adega Flow nesta tela. Depois, em Informações do app > Economia de bateria, escolha Sem restrições.",
+                "Ligue o Rango em Dia nesta tela. Depois, em Informações do app > Economia de bateria, escolha Sem restrições.",
                 "Abrir ajuste",
             )
 
@@ -94,13 +94,13 @@ class BateriaScreenTest : ShellHarness() {
             assertEquals(2, tried.size)
             assertEquals("com.miui.securitycenter", tried[0].component?.packageName)
             assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, tried[1].action)
-            activity.shows("Ligue Início automático e, em Economia de bateria, escolha Sem restrições para o Adega Flow.")
-            activity.doesNotShow("Ligue o Adega Flow nesta tela. Depois, em Informações do app > Economia de bateria, escolha Sem restrições.")
+            activity.shows("Ligue Início automático e, em Economia de bateria, escolha Sem restrições para o Rango em Dia.")
+            activity.doesNotShow("Ligue o Rango em Dia nesta tela. Depois, em Informações do app > Economia de bateria, escolha Sem restrições.")
 
             controller!!.pause(); settle()
             controller!!.resume(); settle()
             activity.shows(
-                "Ligue Início automático e, em Economia de bateria, escolha Sem restrições para o Adega Flow.",
+                "Ligue Início automático e, em Economia de bateria, escolha Sem restrições para o Rango em Dia.",
                 "Já fiz",
                 "Abrir de novo",
             )
@@ -134,7 +134,7 @@ class BateriaScreenTest : ShellHarness() {
             assertEquals(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, tried[0].action)
             assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, tried[1].action)
             assertEquals("package:${context.packageName}", tried[1].dataString)
-            activity.doesNotShow("Não foi possível abrir as configurações de bateria. Abra Configurações › Apps › Adega Flow.")
+            activity.doesNotShow("Não foi possível abrir as configurações de bateria. Abra Configurações › Apps › Rango em Dia.")
 
             // 2) Ambos os intents lançam SecurityException: app segue de pé e mostra a orientação manual.
             tried.clear()
@@ -146,7 +146,7 @@ class BateriaScreenTest : ShellHarness() {
             activity.click("Conferir configurações de bateria")
             assertFalse(activity.isFinishing)
             assertEquals(2, tried.size)
-            activity.shows("Não foi possível abrir as configurações de bateria. Abra Configurações › Apps › Adega Flow.")
+            activity.shows("Não foi possível abrir as configurações de bateria. Abra Configurações › Apps › Rango em Dia.")
         } finally {
             settingsActivityLauncher = previousLauncher
         }
@@ -185,7 +185,7 @@ class BateriaScreenTest : ShellHarness() {
             settingsActivityLauncher = { _, intent -> launched += intent }
 
             val activity = launch(AppNavigationState().navigate(Destination.Bateria))
-            activity.shows("Passo 1 de 3", "Liberar a bateria", "Na lista, escolha Adega Flow e marque Não otimizar.", "Liberar")
+            activity.shows("Passo 1 de 3", "Liberar a bateria", "Na lista, escolha Rango em Dia e marque Não otimizar.", "Liberar")
 
             activity.click("Liberar")
             assertFalse(activity.isFinishing)

@@ -29,7 +29,7 @@ class UpdateManifestToolTest {
     val tempFolder = TemporaryFolder()
 
     private val fixedNow: Instant = Instant.parse("2026-12-16T15:00:00Z")
-    private val releaseUrl = "https://github.com/BielWeed/adega-flow/releases/download/v0.5.0/android-app-release.apk"
+    private val releaseUrl = "https://github.com/BielWeed/rango-em-dia/releases/download/v0.5.0/android-app-release.apk"
 
     private fun writeAgpMetadata(
         file: File,
@@ -492,7 +492,7 @@ class UpdateManifestToolTest {
                     "atualizacao-manifesto",
                     "--apk", apk.absolutePath,
                     "--metadata", metadata.absolutePath,
-                    "--url", "http://github.com/BielWeed/adega-flow/releases/download/v0.5.0/app.apk",
+                    "--url", "http://github.com/BielWeed/rango-em-dia/releases/download/v0.5.0/app.apk",
                     "--primeira",
                     "--saida", output.absolutePath,
                     "--pasta", dir.absolutePath,
@@ -692,7 +692,7 @@ class UpdateManifestToolTest {
         val dir = File(tempFolder.root, "cofre-primeira")
         UpdateKeyVault(dir).create()
         val apk = writeFakeApk(File(tempFolder.root, "android-app-release.apk"))
-        val meta6 = writeAgpMetadata(File(tempFolder.root, "meta-6.json"), applicationId = "com.adegaflow.app", versionCode = 6, versionName = "0.5.0")
+        val meta6 = writeAgpMetadata(File(tempFolder.root, "meta-6.json"), applicationId = "com.robopedidos.app", versionCode = 6, versionName = "0.5.0")
         val existingOut = File(tempFolder.root, "saida-existente.json").apply {
             writeText("manifesto-intacto", Charsets.UTF_8)
         }
@@ -821,8 +821,8 @@ class UpdateManifestToolTest {
         val dir = File(tempFolder.root, "cofre-carimbo-anterior")
         val publicBase64 = UpdateKeyVault(dir).create()
         val apk = writeFakeApk(File(tempFolder.root, "android-app-release.apk"))
-        val meta6 = writeAgpMetadata(File(tempFolder.root, "meta-6.json"), applicationId = "com.adegaflow.app", versionCode = 6, versionName = "0.5.0")
-        val meta7 = writeAgpMetadata(File(tempFolder.root, "meta-7.json"), applicationId = "com.adegaflow.app", versionCode = 7, versionName = "0.6.0")
+        val meta6 = writeAgpMetadata(File(tempFolder.root, "meta-6.json"), applicationId = "com.robopedidos.app", versionCode = 6, versionName = "0.5.0")
+        val meta7 = writeAgpMetadata(File(tempFolder.root, "meta-7.json"), applicationId = "com.robopedidos.app", versionCode = 7, versionName = "0.6.0")
         val manifestFile = File(tempFolder.root, "manifest.json")
 
         assertEquals(
@@ -934,7 +934,7 @@ class UpdateManifestToolTest {
         assertEquals("erro inesperado: ${errNewer.toString(Charsets.UTF_8)}", 0, codeNewer)
         val verified = UpdateManifestValidator.verifyEnvelope(
             envelope = Files.readString(manifestFile.toPath(), Charsets.UTF_8),
-            expectedPackageName = "com.adegaflow.app",
+            expectedPackageName = "com.robopedidos.app",
             publicKeyBase64 = publicBase64,
             nowMs = newerClock.toEpochMilli(),
         )
@@ -947,9 +947,9 @@ class UpdateManifestToolTest {
         val dir = File(tempFolder.root, "cofre-canal")
         val publicBase64 = UpdateKeyVault(dir).create()
         val apk = writeFakeApk(File(tempFolder.root, "android-app-release.apk"))
-        val meta6 = writeAgpMetadata(File(tempFolder.root, "meta-6.json"), applicationId = "com.adegaflow.app", versionCode = 6, versionName = "0.5.0")
-        val meta5 = writeAgpMetadata(File(tempFolder.root, "meta-5.json"), applicationId = "com.adegaflow.app", versionCode = 5, versionName = "0.4.9")
-        val meta4 = writeAgpMetadata(File(tempFolder.root, "meta-4.json"), applicationId = "com.adegaflow.app", versionCode = 4, versionName = "0.4.8")
+        val meta6 = writeAgpMetadata(File(tempFolder.root, "meta-6.json"), applicationId = "com.robopedidos.app", versionCode = 6, versionName = "0.5.0")
+        val meta5 = writeAgpMetadata(File(tempFolder.root, "meta-5.json"), applicationId = "com.robopedidos.app", versionCode = 5, versionName = "0.4.9")
+        val meta4 = writeAgpMetadata(File(tempFolder.root, "meta-4.json"), applicationId = "com.robopedidos.app", versionCode = 4, versionName = "0.4.8")
         val channelFile = File(tempFolder.root, "canal-manifest.json")
 
         assertEquals(
@@ -1062,7 +1062,7 @@ class UpdateManifestToolTest {
         assertEquals("erro inesperado: ${errRollbackEq.toString(Charsets.UTF_8)}", 0, codeRollbackEq)
         val verifiedV5 = UpdateManifestValidator.verifyEnvelope(
             envelope = Files.readString(channelFile.toPath(), Charsets.UTF_8),
-            expectedPackageName = "com.adegaflow.app",
+            expectedPackageName = "com.robopedidos.app",
             publicKeyBase64 = publicBase64,
             nowMs = t1.toEpochMilli(),
         )
@@ -1096,9 +1096,9 @@ class UpdateManifestToolTest {
         val dir = File(tempFolder.root, "cofre-ambos")
         UpdateKeyVault(dir).create()
         val apk = writeFakeApk(File(tempFolder.root, "android-app-release.apk"))
-        val meta6 = writeAgpMetadata(File(tempFolder.root, "meta-6.json"), applicationId = "com.adegaflow.app", versionCode = 6, versionName = "0.5.0")
-        val meta7 = writeAgpMetadata(File(tempFolder.root, "meta-7.json"), applicationId = "com.adegaflow.app", versionCode = 7, versionName = "0.6.0")
-        val meta8 = writeAgpMetadata(File(tempFolder.root, "meta-8.json"), applicationId = "com.adegaflow.app", versionCode = 8, versionName = "0.7.0")
+        val meta6 = writeAgpMetadata(File(tempFolder.root, "meta-6.json"), applicationId = "com.robopedidos.app", versionCode = 6, versionName = "0.5.0")
+        val meta7 = writeAgpMetadata(File(tempFolder.root, "meta-7.json"), applicationId = "com.robopedidos.app", versionCode = 7, versionName = "0.6.0")
+        val meta8 = writeAgpMetadata(File(tempFolder.root, "meta-8.json"), applicationId = "com.robopedidos.app", versionCode = 8, versionName = "0.7.0")
         val anteriorFile = File(tempFolder.root, "anterior-v6.json")
         val canalFile = File(tempFolder.root, "canal-v7.json")
         val outFile = File(tempFolder.root, "saida.json").apply { writeText("antes-dos-dois", Charsets.UTF_8) }
@@ -1213,7 +1213,7 @@ class UpdateManifestToolTest {
         val dir = File(tempFolder.root, "cofre-invalidos")
         UpdateKeyVault(dir).create()
         val apk = writeFakeApk(File(tempFolder.root, "android-app-release.apk"))
-        val meta7 = writeAgpMetadata(File(tempFolder.root, "meta-7.json"), applicationId = "com.adegaflow.app", versionCode = 7, versionName = "0.6.0")
+        val meta7 = writeAgpMetadata(File(tempFolder.root, "meta-7.json"), applicationId = "com.robopedidos.app", versionCode = 7, versionName = "0.6.0")
         val validOldIssuedAt = fixedNow.minusSeconds(3600).toEpochMilli() - UpdateManifestValidator.DAY_MS
 
         // Pacote diferente em --canal e em --anterior: recusa e mantém arquivo igual byte a byte.
@@ -1245,13 +1245,13 @@ class UpdateManifestToolTest {
 
         // issuedAt ausente, não inteiro ou <= 0: recusa tanto em --canal quanto em --anterior, preservando --saida.
         val badPayloads = mapOf(
-            "ausente" to """{"packageName":"com.adegaflow.app","versionCode":6}""",
-            "string" to """{"packageName":"com.adegaflow.app","versionCode":6,"issuedAt":"$validOldIssuedAt"}""",
-            "decimal" to """{"packageName":"com.adegaflow.app","versionCode":6,"issuedAt":1700000000000.5}""",
-            "boolean" to """{"packageName":"com.adegaflow.app","versionCode":6,"issuedAt":true}""",
-            "null" to """{"packageName":"com.adegaflow.app","versionCode":6,"issuedAt":null}""",
-            "zero" to """{"packageName":"com.adegaflow.app","versionCode":6,"issuedAt":0}""",
-            "negativo" to """{"packageName":"com.adegaflow.app","versionCode":6,"issuedAt":-1}""",
+            "ausente" to """{"packageName":"com.robopedidos.app","versionCode":6}""",
+            "string" to """{"packageName":"com.robopedidos.app","versionCode":6,"issuedAt":"$validOldIssuedAt"}""",
+            "decimal" to """{"packageName":"com.robopedidos.app","versionCode":6,"issuedAt":1700000000000.5}""",
+            "boolean" to """{"packageName":"com.robopedidos.app","versionCode":6,"issuedAt":true}""",
+            "null" to """{"packageName":"com.robopedidos.app","versionCode":6,"issuedAt":null}""",
+            "zero" to """{"packageName":"com.robopedidos.app","versionCode":6,"issuedAt":0}""",
+            "negativo" to """{"packageName":"com.robopedidos.app","versionCode":6,"issuedAt":-1}""",
         )
         for ((caseName, payloadJson) in badPayloads) {
             val badFile = writeRawManifest(File(tempFolder.root, "bad-issuedAt-$caseName.json"), payloadJson)
@@ -1284,7 +1284,7 @@ class UpdateManifestToolTest {
         val dir = File(tempFolder.root, "cofre-reassinar")
         val publicBase64 = UpdateKeyVault(dir).create()
         val apk = writeFakeApk(File(tempFolder.root, "android-app-release.apk"))
-        val meta6 = writeAgpMetadata(File(tempFolder.root, "meta-6.json"), applicationId = "com.adegaflow.app", versionCode = 6, versionName = "0.5.0")
+        val meta6 = writeAgpMetadata(File(tempFolder.root, "meta-6.json"), applicationId = "com.robopedidos.app", versionCode = 6, versionName = "0.5.0")
         val canalFile = File(tempFolder.root, "canal-manifest.json")
         fun rodar(clockAt: Instant, saida: File, vararg extra: String): Pair<Int, String> {
             val err = ByteArrayOutputStream()
@@ -1314,7 +1314,7 @@ class UpdateManifestToolTest {
         assertEquals("erro inesperado: $erro", 0, codigo)
         val verificado = UpdateManifestValidator.verifyEnvelope(
             envelope = Files.readString(novo.toPath(), Charsets.UTF_8),
-            expectedPackageName = "com.adegaflow.app",
+            expectedPackageName = "com.robopedidos.app",
             publicKeyBase64 = publicBase64,
             nowMs = depoisDeVencer.toEpochMilli(),
         )
@@ -1340,11 +1340,11 @@ class UpdateManifestToolTest {
     fun cli_atualizacao_exigePasta_semCairNoCofreDeVendas() {
         // O cofre padrao da ferramenta e' o de VENDAS. Aqui ele ja tem uma chave de atualizacao (errada):
         // sem a exigencia de --pasta, o manifesto sairia assinado por ela e nenhum aparelho o aceitaria.
-        val cofreDeVendas = File(tempFolder.root, "AdegaFlow-Licencas")
+        val cofreDeVendas = File(tempFolder.root, "RangoEmDia-Licencas")
         UpdateKeyVault(cofreDeVendas).create()
         val cofreLimpo = File(tempFolder.root, "vendas-sem-chave")
         val apk = writeFakeApk(File(tempFolder.root, "android-app-release.apk"))
-        val meta6 = writeAgpMetadata(File(tempFolder.root, "meta-6.json"), applicationId = "com.adegaflow.app", versionCode = 6, versionName = "0.5.0")
+        val meta6 = writeAgpMetadata(File(tempFolder.root, "meta-6.json"), applicationId = "com.robopedidos.app", versionCode = 6, versionName = "0.5.0")
         val saida = File(tempFolder.root, "manifest.json")
 
         val errManifesto = ByteArrayOutputStream()
@@ -1378,7 +1378,7 @@ class UpdateManifestToolTest {
         for (erro in listOf(errManifesto, errChaves)) {
             val msg = erro.toString(Charsets.UTF_8)
             assertTrue(msg, msg.contains("--pasta"))
-            assertTrue(msg, msg.contains("AdegaFlow-Release"))
+            assertTrue(msg, msg.contains("RangoEmDia-Release"))
         }
 
         // Chave ausente: a mensagem aponta a pasta de publicacao e nao manda procurar no cofre de vendas.
@@ -1401,8 +1401,8 @@ class UpdateManifestToolTest {
             ),
         )
         val semChave = errSemChave.toString(Charsets.UTF_8)
-        assertTrue(semChave, semChave.contains("AdegaFlow-Release"))
-        assertFalse(semChave, semChave.contains("AdegaFlow-Licencas"))
+        assertTrue(semChave, semChave.contains("RangoEmDia-Release"))
+        assertFalse(semChave, semChave.contains("RangoEmDia-Licencas"))
     }
 
     private fun writeRawManifest(file: File, payloadJson: String): File {

@@ -3,7 +3,7 @@ setlocal EnableExtensions DisableDelayedExpansion
 chcp 65001 >nul
 
 rem ==========================================================================
-rem  Adega Flow - Gerador de Codigo de Ativacao (so o dono usa)
+rem  Rango em Dia - Gerador de Codigo de Ativacao (so o dono usa)
 rem  Duplo clique, cole o codigo do aparelho que o cliente mandou, e pronto:
 rem  o codigo de ativacao fica copiado, e so colar no WhatsApp dele.
 rem  Antes ele pergunta o tipo: 1 - Permanente (venda), 2 - Teste gratis (7 dias),
@@ -15,7 +15,7 @@ rem   dentro de arquivo .bat. Os acentos do nome do cliente funcionam.)
 rem ==========================================================================
 
 set "ROOT=%~dp0"
-set "VAULT=%USERPROFILE%\Documents\AdegaFlow-Licencas"
+set "VAULT=%USERPROFILE%\Documents\RangoEmDia-Licencas"
 set "TOOL_HOME=%VAULT%\bin"
 set "TOOL_LIB=%TOOL_HOME%\lib"
 set "JBR_HOME=C:\Program Files\Android\Android Studio\jbr"
@@ -51,7 +51,7 @@ exit /b 1
 
 :java_ok
 
-rem ---- 2. Instalar a ferramenta em AdegaFlow-Licencas\bin; se o projeto tiver uma versao diferente, atualizar ----
+rem ---- 2. Instalar a ferramenta em RangoEmDia-Licencas\bin; se o projeto tiver uma versao diferente, atualizar ----
 set "REPO_TOOL=%ROOT%license-tool\build\install\license-tool"
 if not exist "%TOOL_LIB%\license-tool.jar" goto :tool_first
 rem Sem build no projeto: usa a que ja esta instalada.
@@ -101,7 +101,7 @@ exit /b 1
 
 rem ---- 3. Perguntar o tipo, o codigo do aparelho e o nome do cliente ----
 echo ==================================================
-echo   Adega Flow - Gerador de Codigo de Ativacao
+echo   Rango em Dia - Gerador de Codigo de Ativacao
 echo ==================================================
 echo.
 echo Que tipo de codigo voce quer gerar?

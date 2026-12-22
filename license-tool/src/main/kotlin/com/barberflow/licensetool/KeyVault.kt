@@ -78,7 +78,7 @@ class KeyVault(private val dir: File) {
             throw IllegalStateException(
                 "A chave de venda não foi encontrada em ${dir.absolutePath}. " +
                     "Se este computador é novo, copie para essa pasta a cópia de segurança (pen drive) " +
-                    "da pasta AdegaFlow-Licencas. Sem a chave não é possível gerar códigos de ativação.",
+                    "da pasta RangoEmDia-Licencas. Sem a chave não é possível gerar códigos de ativação.",
             )
         }
 

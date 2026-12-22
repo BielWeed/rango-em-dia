@@ -82,7 +82,7 @@ private const val POLL_INTERVAL_MS = 1_500L
 
 /** Texto aprovado (spec A): vem logo acima de "Ligar o robô agora" quando o celular vai perguntar sobre notificações. */
 internal const val AVISO_PERGUNTA_NOTIFICACAO =
-    "O celular vai perguntar se o Adega Flow pode mostrar notificações. " +
+    "O celular vai perguntar se o Rango em Dia pode mostrar notificações. " +
         "Toque em Permitir: é assim que o app te avisa se o robô parar."
 
 /** Texto aprovado (spec E): o cuidado que mantém o robô respondendo. */
@@ -93,7 +93,7 @@ private const val REBIND_WAIT_MS = 5_000L
 private const val NOTIFICATION_SETTINGS_FALLBACK =
     "Abra as Configurações do celular e procure “Acesso a notificações”."
 private const val APP_DETAILS_SETTINGS_FALLBACK =
-    "Não foi possível abrir as informações do app. Abra Configurações › Apps › Adega Flow."
+    "Não foi possível abrir as informações do app. Abra Configurações › Apps › Rango em Dia."
 internal const val WHATSAPP_BUSINESS_PACKAGE = com.barberflow.app.messaging.WHATSAPP_BUSINESS_PACKAGE
 internal const val WHATSAPP_BUSINESS_MARKET_URI = "market://details?id=$WHATSAPP_BUSINESS_PACKAGE"
 internal const val WHATSAPP_BUSINESS_PLAY_WEB_URI =
@@ -458,7 +458,7 @@ fun RoboGuiaScreen(
                     GuiaStepCard(
                         number = 2,
                         title = "Liberar as notificações",
-                        explanation = "Na lista que vai abrir, ligue o Adega Flow e toque em Permitir. Assim o robô consegue ver as mensagens do WhatsApp.",
+                        explanation = "Na lista que vai abrir, ligue o Rango em Dia e toque em Permitir. Assim o robô consegue ver as mensagens do WhatsApp.",
                         state = progresso.passo2,
                         errorMessage = if (progresso.passoAtual == 2) erroPasso else null,
                         actionContent = {

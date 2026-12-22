@@ -104,13 +104,13 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        const val EXTRA_OPEN_UPDATES: String = "com.adegaflow.app.EXTRA_OPEN_UPDATES"
-        const val EXTRA_OPEN_ACTIVATION: String = "com.adegaflow.app.EXTRA_OPEN_ACTIVATION"
-        const val EXTRA_OPEN_ROBO_GUIA: String = "com.adegaflow.app.EXTRA_OPEN_ROBO_GUIA"
-        const val EXTRA_OPEN_BATERIA: String = "com.adegaflow.app.EXTRA_OPEN_BATERIA"
+        const val EXTRA_OPEN_UPDATES: String = "com.robopedidos.app.EXTRA_OPEN_UPDATES"
+        const val EXTRA_OPEN_ACTIVATION: String = "com.robopedidos.app.EXTRA_OPEN_ACTIVATION"
+        const val EXTRA_OPEN_ROBO_GUIA: String = "com.robopedidos.app.EXTRA_OPEN_ROBO_GUIA"
+        const val EXTRA_OPEN_BATERIA: String = "com.robopedidos.app.EXTRA_OPEN_BATERIA"
 
         /** Nome de uma aba ([MainTab.name]) que a notificação quer abrir (Clientes para o pedido da loja, Pedidos para pedido novo). */
-        const val EXTRA_OPEN_TAB: String = "com.adegaflow.app.EXTRA_OPEN_TAB"
+        const val EXTRA_OPEN_TAB: String = "com.robopedidos.app.EXTRA_OPEN_TAB"
 
         /** Abre o app numa aba. [data] só torna a intenção única por notificação (o Android compara por ela e não pelos extras). */
         fun openTabIntent(context: Context, tab: MainTab, data: Uri? = null): Intent =

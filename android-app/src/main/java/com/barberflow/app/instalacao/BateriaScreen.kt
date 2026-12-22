@@ -261,7 +261,7 @@ fun BateriaScreen(
                     GuiaStepCard(
                         number = 3,
                         title = "Travar na tela de recentes",
-                        explanation = "Abra os apps recentes, segure o Adega Flow e toque no cadeado.",
+                        explanation = "Abra os apps recentes, segure o Rango em Dia e toque no cadeado.",
                         state = estadoPasso3,
                         errorMessage = null,
                         illustration = { highlighted ->
@@ -461,7 +461,7 @@ private fun lerBateriaLivre(context: Context): Boolean? = try {
 
 /** Passo 1: com o pedido direto o Android pergunta "Permitir"; sem ele (versão Play) abre a lista geral. */
 internal fun bateriaPasso1Explicacao(directExemption: Boolean = directBatteryExemptionEnabled()): String =
-    if (directExemption) "Toque e responda Permitir." else "Na lista, escolha Adega Flow e marque Não otimizar."
+    if (directExemption) "Toque e responda Permitir." else "Na lista, escolha Rango em Dia e marque Não otimizar."
 
 @SuppressLint("BatteryLife")
 internal fun intentsLiberacaoBateria(

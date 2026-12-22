@@ -214,7 +214,7 @@ class UpdateBackgroundCheckTest {
         assertNotEquals("ID próprio diferente do aviso do robô", RobotAlerts.NOTIFICATION_ID, UpdateNotification.NOTIFICATION_ID)
         assertNotEquals("ID próprio diferente do modo ligado", RoboLigadoService.NOTIFICATION_ID, UpdateNotification.NOTIFICATION_ID)
         assertEquals("versao_nova", posted.channelId)
-        assertEquals("Nova versão do Adega Flow", UpdateNotification.TITLE)
+        assertEquals("Nova versão do Rango em Dia", UpdateNotification.TITLE)
         assertEquals("Nova versão do ${UpdateNotification.APP_NAME}", UpdateNotification.TITLE)
         assertEquals("Toque para atualizar o app. Leva menos de um minuto.", UpdateNotification.TEXT)
         assertEquals(UpdateNotification.TITLE, posted.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
@@ -440,12 +440,12 @@ class UpdateBackgroundCheckTest {
         assertEquals("canal não configurado nunca abre conexão de rede", 0, unconfiguredFetches.get())
     }
 
-    /** Hoje o canal da adega (repositório BielWeed/adega-flow) ainda não existe: o endereço padrão responde 404. */
+    /** O Rango em Dia ainda não tem canal. Um endereço que responde 404 não pode incomodar ninguém. */
     @Test(timeout = 30_000)
-    fun `adega default channel answering 404 stays silent and the watchdog keeps rearming`() {
-        val adegaChannel = "https://raw.githubusercontent.com/BielWeed/adega-flow/canal-atualizacao/manifest.json"
+    fun `channel answering 404 stays silent and the watchdog keeps rearming`() {
+        val missingChannel = "https://raw.githubusercontent.com/BielWeed/rango-em-dia/canal-atualizacao/manifest.json"
         val opened = mutableListOf<String>()
-        UpdateRuntime.configProvider = { UpdateConfiguration(adegaChannel, testConfig.publicKey) }
+        UpdateRuntime.configProvider = { UpdateConfiguration(missingChannel, testConfig.publicKey) }
         UpdateBackgroundCheck.connectionOpener = { url ->
             opened += url.toString()
             FakeConnection(404, "Not Found", 9L)
@@ -453,7 +453,7 @@ class UpdateBackgroundCheckTest {
 
         RobotWatchdog.run(context)
 
-        assertEquals("a checagem foi ao canal da adega", listOf(adegaChannel), opened)
+        assertEquals("a checagem foi ao canal", listOf(missingChannel), opened)
         assertNull("sem notificação", updateNotification())
         assertFalse("sem erro na tela", UpdateRuntime.state.value is UpdateCheckState.Failed)
         assertEquals("sem versão avisada", 0, store.readLastNotifiedVersionCode())

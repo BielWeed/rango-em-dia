@@ -39,8 +39,8 @@ class ReviewLicenseTest {
     private val privateKey = keyPair.private as ECPrivateKey
     private val publicKey = keyPair.public
 
-    private val deviceA = DeviceCode.deviceIdFor("0123456789abcdef", "com.adegaflow.app")
-    private val kid = "af-venda-test"
+    private val deviceA = DeviceCode.deviceIdFor("0123456789abcdef", "com.robopedidos.app")
+    private val kid = "rango-venda-test"
     private val noon = Instant.parse("2026-12-19T15:30:00Z") // 19/12/2026 12:30 em São Paulo
 
     private val vaultKeys = mutableMapOf<File, PublicKey>()

@@ -357,7 +357,7 @@ internal fun OperationalApp(
     )
     val copia = CopiaActions(
         restoreUri = restoreUriText?.let { android.net.Uri.parse(it) },
-        onExport = { export.launch("adega-flow-dados.json") },
+        onExport = { export.launch("rango-em-dia-dados.json") },
         onPickBackup = { pickBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
         onRestoreDismiss = { restoreUriText = null },
         onRestoreConfirm = { uri ->

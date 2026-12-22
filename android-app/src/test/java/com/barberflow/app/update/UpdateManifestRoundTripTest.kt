@@ -66,7 +66,7 @@ class UpdateManifestRoundTripTest {
 
         val outputFile = File(tempFolder.root, "manifest.json")
         val now = Instant.parse("2026-12-16T15:00:00Z")
-        val downloadUrl = "https://github.com/BielWeed/adega-flow/releases/download/v0.5.0/android-app-release.apk"
+        val downloadUrl = "https://github.com/BielWeed/rango-em-dia/releases/download/v0.5.0/android-app-release.apk"
 
         val published = UpdateManifestPublisher(vault, clock = { now }).publish(
             UpdateManifestRequest(
@@ -81,7 +81,7 @@ class UpdateManifestRoundTripTest {
 
         val manifestJson = outputFile.readText(Charsets.UTF_8)
         val config = UpdateConfiguration(
-            manifestUrl = "https://raw.githubusercontent.com/BielWeed/adega-flow/canal-atualizacao/manifest.json",
+            manifestUrl = "https://raw.githubusercontent.com/BielWeed/rango-em-dia/canal-atualizacao/manifest.json",
             publicKey = publicKeyBase64,
         )
         val verifier = UpdateVerifier(config)

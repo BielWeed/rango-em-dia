@@ -27,7 +27,7 @@ $cp = ($jars + $stdlib.FullName) -join ';'
 $T = Join-Path ([IO.Path]::GetTempPath()) "canal-teste-$PID-$(Get-Random)"
 if ($T -match '\s') { "A pasta temporaria tem espaco no caminho: $T"; exit 2 }
 $antigos = @{}
-foreach ($nome in 'PATH', 'ANDROID_HOME', 'ANDROID_SDK_ROOT', 'GIT_CONFIG_GLOBAL', 'GIT_ALLOW_PROTOCOL', 'ADEGA_FLOW_RELEASE_DIR', 'CANAL_TESTE', 'CANAL_TESTE_CP') {
+foreach ($nome in 'PATH', 'ANDROID_HOME', 'ANDROID_SDK_ROOT', 'GIT_CONFIG_GLOBAL', 'GIT_ALLOW_PROTOCOL', 'RANGO_EM_DIA_RELEASE_DIR', 'CANAL_TESTE', 'CANAL_TESTE_CP') {
   $antigos[$nome] = [Environment]::GetEnvironmentVariable($nome)
 }
 $pastaAntiga = (Get-Location).Path
@@ -115,7 +115,7 @@ exit 0
 
   $texto = [IO.File]::ReadAllText((Resolve-Path $Script), [Text.Encoding]::UTF8)
   foreach ($troca in @(
-      @("(?m)^\`$ChavePublica = '[^']+'", "`$ChavePublica = '$chave'"),
+      @("(?m)^\`$ChavePublica = '[^']*'", "`$ChavePublica = '$chave'"),
       @("(?m)^\`$UrlRelogio = 'https://github.com'", "`$UrlRelogio = 'http://127.0.0.1:$porta/'"))) {
     if ([regex]::Matches($texto, $troca[0]).Count -ne 1) { throw "o teste nao achou no script a linha $($troca[0])" }
     $texto = [regex]::Replace($texto, $troca[0], $troca[1].Replace('$', '$$'))
@@ -123,18 +123,18 @@ exit 0
   [IO.File]::WriteAllText("$repo\scripts\canal-atualizacao.ps1", $texto)
 
   # ---------- ajudantes ----------
-  function Apk($arquivo, $codigo, $nome, $pacote = 'com.adegaflow.app', $conteudo = 'a') {
+  function Apk($arquivo, $codigo, $nome, $pacote = 'com.robopedidos.app', $conteudo = 'a') {
     New-Item -ItemType Directory -Force (Split-Path $arquivo) | Out-Null
     Set-Content -Encoding ASCII $arquivo "$pacote $codigo $nome $conteudo"
   }
   function Metadados($pasta, $codigo, $nome) {
-    Set-Content -Encoding ASCII "$pasta\output-metadata.json" "{`"applicationId`":`"com.adegaflow.app`",`"elements`":[{`"outputFile`":`"android-app-release.apk`",`"versionCode`":$codigo,`"versionName`":`"$nome`"}]}"
+    Set-Content -Encoding ASCII "$pasta\output-metadata.json" "{`"applicationId`":`"com.robopedidos.app`",`"elements`":[{`"outputFile`":`"android-app-release.apk`",`"versionCode`":$codigo,`"versionName`":`"$nome`"}]}"
   }
-  function Release($codigo, $nome, $pacote = 'com.adegaflow.app', $conteudo = 'a') { Apk "$T\releases\v$nome.apk" $codigo $nome $pacote $conteudo }
+  function Release($codigo, $nome, $pacote = 'com.robopedidos.app', $conteudo = 'a') { Apk "$T\releases\v$nome.apk" $codigo $nome $pacote $conteudo }
   function SemRelease($nome) { Remove-Item "$T\releases\v$nome.apk" -ErrorAction SilentlyContinue }
   # pasta de publicacao: APK e metadados em <pasta>, e a Release com o mesmo APK
   function Build($pasta, $codigo, $nome, $conteudo = 'a') {
-    Apk "$pasta\android-app-release.apk" $codigo $nome 'com.adegaflow.app' $conteudo
+    Apk "$pasta\android-app-release.apk" $codigo $nome 'com.robopedidos.app' $conteudo
     Metadados $pasta $codigo $nome
     New-Item -ItemType Directory -Force "$T\releases" | Out-Null
     Copy-Item -Force "$pasta\android-app-release.apk" "$T\releases\v$nome.apk"
@@ -165,7 +165,7 @@ exit 0
   git init --quiet --bare $remoto
   git init --quiet "$T\semente"
   git -C "$T\semente" checkout --quiet -b canal-atualizacao
-  Ferramenta atualizacao-manifesto --apk "$T\semente-apk\android-app-release.apk" --metadata "$T\semente-apk\output-metadata.json" --url https://github.com/BielWeed/adega-flow/releases/download/v0.3.8/android-app-release.apk --primeira --saida "$T\semente\manifest.json" --pasta $cofre | Out-Null
+  Ferramenta atualizacao-manifesto --apk "$T\semente-apk\android-app-release.apk" --metadata "$T\semente-apk\output-metadata.json" --url https://github.com/BielWeed/rango-em-dia/releases/download/v0.3.8/android-app-release.apk --primeira --saida "$T\semente\manifest.json" --pasta $cofre | Out-Null
   git -C "$T\semente" add manifest.json
   git -C "$T\semente" commit --quiet -m 'canal inicial'
   git -C "$T\semente" push --quiet $remoto canal-atualizacao
@@ -180,7 +180,7 @@ exit 0
   SemRelease '0.3.9'
   Canal enviar publicar 0.3.9 $out; Para 'Release ausente' 'nao consegui baixar o APK'
   Intacto 'Release ausente' $antes
-  Release 21 '0.3.9' 'com.adegaflow.app' 'recompilado'
+  Release 21 '0.3.9' 'com.robopedidos.app' 'recompilado'
   Canal enviar publicar 0.3.9 $out; Para 'APK da Release diferente' 'NAO e'' o do manifesto'
   Intacto 'APK da Release diferente' $antes
   Confere 'e o clone do canal nao foi tocado' ((Ler (Get-Content "$out\canal\manifest.json" -Raw)).versionCode -eq 20) 'clone alterado'
@@ -216,7 +216,7 @@ exit 0
   '=== manifesto trocado ou adulterado'
   $antes = Cabeca
   Canal assinar publicar 0.4.0 $out
-  $u = 'https://github.com/BielWeed/adega-flow/releases/download/v0.4.0/android-app-release.apk'
+  $u = 'https://github.com/BielWeed/rango-em-dia/releases/download/v0.4.0/android-app-release.apk'
   Ferramenta atualizacao-manifesto --apk "$out\android-app-release.apk" --metadata "$out\output-metadata.json" --url $u --primeira --saida "$out\manifest.json" --pasta $outroCofre | Out-Null
   Canal enviar publicar 0.4.0 $out; Para 'manifesto assinado com outra chave' 'assinatura do manifesto nao confere'
   Intacto 'outra chave' $antes
@@ -255,14 +255,14 @@ exit 0
   SemRelease '0.3.9'
   Canal assinar retirar 0.3.9 $base; Para 'Release ausente' 'nao consegui baixar o APK'
   Release 21 '0.3.7'; Copy-Item -Force "$T\releases\v0.3.7.apk" "$T\releases\v0.3.9.apk"
-  Canal assinar retirar 0.3.9 $base; Para 'APK de outra versao' 'com.adegaflow.app 0.3.7'
+  Canal assinar retirar 0.3.9 $base; Para 'APK de outra versao' 'com.robopedidos.app 0.3.7'
   Release 21 '0.3.9' 'com.barberflow.app'
   Canal assinar retirar 0.3.9 $base; Para 'APK de outro aplicativo' 'com.barberflow.app'
   Release 21 '0.3.9'
   Canal assinar retirar 0.3.9 $base; Passa 'assinar retirada'
   Confere 'versionCode lido do APK' ((Ler (Get-Content "$base\retirada\manifest.json" -Raw)).versionCode -eq 21) 'codigo errado'
   Canal enviar publicar 0.3.9 $base; Para 'modo errado no envio' 'nao achei o manifesto'
-  Release 21 '0.3.9' 'com.adegaflow.app' 'trocado-depois'
+  Release 21 '0.3.9' 'com.robopedidos.app' 'trocado-depois'
   Canal enviar retirar 0.3.9 $base; Para 'Release trocada depois de assinar' 'NAO e'' o do manifesto'
   Intacto 'Release trocada' $antes
   Release 21 '0.3.9'
@@ -277,7 +277,7 @@ exit 0
   Canal assinar reassinar 0.4.0 $r; Para 'versao que nao esta no ar' 'o canal oferece'
   SemRelease '0.3.9'
   Canal assinar reassinar 0.3.9 $r; Para 'gh falhou' 'nao consegui baixar o APK'
-  Release 21 '0.3.9' 'com.adegaflow.app' 'outro'
+  Release 21 '0.3.9' 'com.robopedidos.app' 'outro'
   Canal assinar reassinar 0.3.9 $r; Para 'APK diferente do canal' 'nao e'' o que o canal oferece'
   Release 21 '0.3.9'
   $carimbo = (NoAr).issuedAt

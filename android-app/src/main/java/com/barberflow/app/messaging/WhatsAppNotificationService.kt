@@ -1026,7 +1026,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
         }
     }
 
-    /** `adb shell dumpsys activity service com.adegaflow.app/com.barberflow.app.messaging.WhatsAppNotificationService`: o diário do robô. */
+    /** `adb shell dumpsys activity service com.robopedidos.app/com.barberflow.app.messaging.WhatsAppNotificationService`: o diário do robô. */
     override fun dump(fd: java.io.FileDescriptor?, writer: java.io.PrintWriter?, args: Array<out String>?) {
         val out = writer ?: return
         try {
@@ -1055,7 +1055,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
     }
 
     companion object {
-        private const val WAKE_LOCK_TAG = "AdegaFlow:resposta"
+        private const val WAKE_LOCK_TAG = "RangoEmDia:resposta"
         private const val WAKE_LOCK_TIMEOUT_MS = 30_000L
         private const val TRAY_UNREADABLE_RETRY_MS = 1_000L
         /** Atrasos curtos (1 s e 3 s) para reler activeNotifications quando falha ou vem nulo na reconexão. */

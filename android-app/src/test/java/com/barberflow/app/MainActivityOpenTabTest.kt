@@ -34,10 +34,10 @@ class MainActivityOpenTabTest {
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     @Test fun `the open tab intent carries the tab name, a unique data and the single top flags`() {
-        val intent = MainActivity.openTabIntent(context, MainTab.PEDIDOS, Uri.parse("adegaflow://pedido/novo%3Ao1"))
+        val intent = MainActivity.openTabIntent(context, MainTab.PEDIDOS, Uri.parse("rangoemdia://pedido/novo%3Ao1"))
         assertEquals("PEDIDOS", intent.getStringExtra(MainActivity.EXTRA_OPEN_TAB))
         assertEquals(MainActivity::class.java.name, intent.component!!.className)
-        assertEquals("adegaflow://pedido/novo%3Ao1", intent.dataString)
+        assertEquals("rangoemdia://pedido/novo%3Ao1", intent.dataString)
         assertTrue(intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
         assertTrue(intent.flags and Intent.FLAG_ACTIVITY_SINGLE_TOP != 0)
         assertTrue(intent.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP != 0)
@@ -52,7 +52,7 @@ class MainActivityOpenTabTest {
     }
 
     @Test fun `launching from the notification lands on Clientes and drops the extra`() {
-        val intent = MainActivity.openTabIntent(context, MainTab.CLIENTES, Uri.parse("adegaflow://pedido-loja/x"))
+        val intent = MainActivity.openTabIntent(context, MainTab.CLIENTES, Uri.parse("rangoemdia://pedido-loja/x"))
         val controller = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
         try {
             // Aba certa E leituras chegadas: o estado vazio só aparece depois delas, e o cartão do robô sai de "Conferindo…".

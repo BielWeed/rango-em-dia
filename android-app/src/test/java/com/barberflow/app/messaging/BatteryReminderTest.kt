@@ -189,7 +189,7 @@ class BatteryReminderTest {
         assertEquals(7114, shadow.requestCode)
         assertEquals(BatteryReminder.REQUEST_OPEN_BATERIA, shadow.requestCode)
         assertTrue("FLAG_IMMUTABLE", shadow.flags and PendingIntent.FLAG_IMMUTABLE != 0)
-        assertEquals("com.adegaflow.app.EXTRA_OPEN_BATERIA", MainActivity.EXTRA_OPEN_BATERIA)
+        assertEquals("com.robopedidos.app.EXTRA_OPEN_BATERIA", MainActivity.EXTRA_OPEN_BATERIA)
         assertEquals(MainActivity::class.java.name, shadow.savedIntent.component?.className)
         assertTrue(MainActivity.wantsOpenBateria(shadow.savedIntent))
         assertFalse(MainActivity.wantsOpenRoboGuia(shadow.savedIntent))

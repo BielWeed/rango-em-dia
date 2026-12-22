@@ -1,7 +1,7 @@
 package com.barberflow.app.adega.domain
 
 /**
- * Dinheiro do Adega Flow: sempre `Long` em centavos, nunca negativo, somado e multiplicado com
+ * Dinheiro do Rango em Dia: sempre `Long` em centavos, nunca negativo, somado e multiplicado com
  * `Math.addExact`/`Math.multiplyExact` (D5 do desenho). Estouro lança [ArithmeticException]; quem
  * monta pedido converte isso em [OrderRejection.AmountOverflow], nunca em valor truncado.
  */

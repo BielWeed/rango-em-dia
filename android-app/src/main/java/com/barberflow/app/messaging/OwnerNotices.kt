@@ -210,7 +210,7 @@ internal class OrderAlerts(
             MainActivity.openTabIntent(
                 context,
                 MainTab.PEDIDOS,
-                Uri.Builder().scheme("adegaflow").authority("pedido").appendPath(tag).build(),
+                Uri.Builder().scheme("rangoemdia").authority("pedido").appendPath(tag).build(),
             ),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )

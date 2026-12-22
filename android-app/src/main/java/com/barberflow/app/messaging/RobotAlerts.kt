@@ -275,7 +275,7 @@ internal class RobotAlerts(
         const val TEXT_PERMISSAO =
             "O celular tirou a permissão de ler as mensagens. Toque aqui e siga o passo a passo para liberar de novo."
         const val TEXT_ATIVACAO =
-            "O Adega Flow não está ativado neste aparelho; o robô parou. Toque para ativar."
+            "O Rango em Dia não está ativado neste aparelho; o robô parou. Toque para ativar."
         const val TEXT_TESTE_VENCIDO =
             "Seu teste grátis acabou; o atendimento automático parou. Toque aqui para continuar."
         const val TEXT_PLANO_VENCIDO =

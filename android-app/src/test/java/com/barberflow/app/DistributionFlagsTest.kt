@@ -5,12 +5,12 @@ import org.junit.Test
 
 /**
  * Flags de distribuição conferidas contra a distribuição que o Gradle compilou (`-Pdistribuicao`, padrão `apk`).
- * O Gradle passa o valor por `adegaflow.distribuicao`: assim o teste do APK nunca aceita flags da Play nem o
+ * O Gradle passa o valor por `rangoemdia.distribuicao`: assim o teste do APK nunca aceita flags da Play nem o
  * contrário, e a mesma classe roda nas duas chamadas.
  */
 class DistributionFlagsTest {
-    private val distribuicao: String = System.getProperty("adegaflow.distribuicao")
-        ?: error("o Gradle deve passar -Dadegaflow.distribuicao aos testes")
+    private val distribuicao: String = System.getProperty("rangoemdia.distribuicao")
+        ?: error("o Gradle deve passar -Drangoemdia.distribuicao aos testes")
 
     @Test
     fun `compiled flags match the distribution gradle built`() {

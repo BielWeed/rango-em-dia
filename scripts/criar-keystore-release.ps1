@@ -1,5 +1,5 @@
 param(
-  [string]$Pasta = "$env:USERPROFILE\Documents\AdegaFlow-Release"
+  [string]$Pasta = "$env:USERPROFILE\Documents\RangoEmDia-Release"
 )
 $ErrorActionPreference = 'Stop'
 
@@ -36,12 +36,12 @@ if ((Test-Path -LiteralPath $keystore) -or (Test-Path -LiteralPath $props)) {
 New-Item -ItemType Directory -Force -Path $Pasta | Out-Null
 
 $senha = New-Senha
-$env:ADEGA_FLOW_KS_PASS = $senha
+$env:RANGO_EM_DIA_KS_PASS = $senha
 try {
   $ErrorActionPreference = 'Continue'
-  $saida = & $keytool -genkeypair -keystore $keystore -storetype PKCS12 -alias adegaflow `
-    -keyalg RSA -keysize 4096 -validity 10000 -dname 'CN=Adega Flow, O=Adega Flow, C=BR' `
-    '-storepass:env' ADEGA_FLOW_KS_PASS '-keypass:env' ADEGA_FLOW_KS_PASS 2>&1
+  $saida = & $keytool -genkeypair -keystore $keystore -storetype PKCS12 -alias rangoemdia `
+    -keyalg RSA -keysize 4096 -validity 10000 -dname 'CN=Rango em Dia, O=Rango em Dia, C=BR' `
+    '-storepass:env' RANGO_EM_DIA_KS_PASS '-keypass:env' RANGO_EM_DIA_KS_PASS 2>&1
   $codigo = $LASTEXITCODE
   $ErrorActionPreference = 'Stop'
   if ($codigo -ne 0 -or -not (Test-Path -LiteralPath $keystore)) {
@@ -53,12 +53,12 @@ try {
   $linhas = @(
     'storeFile=release.keystore',
     "storePassword=$senha",
-    'keyAlias=adegaflow',
+    'keyAlias=rangoemdia',
     "keyPassword=$senha"
   )
   [IO.File]::WriteAllLines($props, $linhas, (New-Object Text.UTF8Encoding($false)))
 } finally {
-  Remove-Item Env:\ADEGA_FLOW_KS_PASS -ErrorAction SilentlyContinue
+  Remove-Item Env:\RANGO_EM_DIA_KS_PASS -ErrorAction SilentlyContinue
   $senha = $null
 }
 

@@ -220,7 +220,7 @@ class LocalDataTransferTest {
 
         val json = LocalDataTransfer(sourceDb, now = { exportNow }).exportJson()
         val parsed = JSONObject(json)
-        assertEquals("Adega Flow", parsed.getString("application"))
+        assertEquals("Rango em Dia", parsed.getString("application"))
         assertEquals(LocalDataTransfer.BACKUP_FORMAT_VERSION, parsed.getInt("databaseVersion"))
 
         LocalDataTransfer(targetDb, now = { restoreNow }).restoreJson(json)
@@ -406,15 +406,20 @@ class LocalDataTransferTest {
     }
 
     @Test
-    fun rejectsBarberFlowBackup() = withDatabase { db ->
+    fun rejectsBackupsOfTheOtherThreeApps() = withDatabase { db ->
         seedRichAdega(db)
         val transfer = LocalDataTransfer(db, now = { baseNow + 10_000L })
         val valid = transfer.exportJson()
 
-        val barberFlowJson = JSONObject(valid).put("application", "Barber Flow").toString()
-        val error = runCatching { transfer.restoreJson(barberFlowJson) }.exceptionOrNull() as? BackupValidationException
-        assertNotNull("Esperava BackupValidationException para cópia do Barber Flow", error)
-        assertEquals(BackupValidationError.NOT_ADEGA_FLOW, error!!.error)
+        for (other in listOf("Barber Flow", "Salão em Dia", "Adega Flow")) {
+            val otherJson = JSONObject(valid).put("application", other).toString()
+            val error = runCatching { transfer.restoreJson(otherJson) }.exceptionOrNull() as? BackupValidationException
+            assertNotNull("Esperava BackupValidationException para cópia do $other", error)
+            assertEquals(other, BackupValidationError.NOT_RANGO_EM_DIA, error!!.error)
+        }
+        val semNome = JSONObject(valid).apply { remove("application") }.toString()
+        val semNomeError = runCatching { transfer.restoreJson(semNome) }.exceptionOrNull() as? BackupValidationException
+        assertEquals("cópia sem o nome do aplicativo", BackupValidationError.NOT_RANGO_EM_DIA, semNomeError?.error)
         assertNotNull(db.orders().order("ord-closed"))
         assertNotNull(db.orders().order("ord-open"))
     }
@@ -465,7 +470,7 @@ class LocalDataTransferTest {
         for (malformed in listOf("", "{", "[]", "null", "nao-e-json")) {
             val error = runCatching { transfer.restoreJson(malformed) }.exceptionOrNull() as? BackupValidationException
             assertNotNull("Esperava BackupValidationException para: $malformed", error)
-            assertEquals(BackupValidationError.NOT_ADEGA_FLOW, error!!.error)
+            assertEquals(BackupValidationError.NOT_RANGO_EM_DIA, error!!.error)
         }
 
         assertNotNull(db.orders().order("ord-closed"))
@@ -872,7 +877,7 @@ class LocalDataTransferTest {
 
         // 1) Stream acima de 25 MB.
         // Um único texto gigante: o limite de bytes tem de disparar antes de qualquer validação de linha.
-        val prefix = """{"application":"Adega Flow","databaseVersion":1,"exportedAt":"2026-12-18T23:00:00Z","tables":{"clients":[{"id":"c","name":"""".toByteArray(Charsets.UTF_8)
+        val prefix = """{"application":"Rango em Dia","databaseVersion":1,"exportedAt":"2026-12-18T23:00:00Z","tables":{"clients":[{"id":"c","name":"""".toByteArray(Charsets.UTF_8)
         val chunk = "a".repeat(4000).toByteArray(Charsets.UTF_8)
         val oversizedStream = object : InputStream() {
             private var emitted = 0L
@@ -987,7 +992,7 @@ class LocalDataTransferTest {
     fun exportAndRestoreUriHelpersHandleFailuresAndOomSafely() = withDatabase { db ->
         seedRichAdega(db)
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val existingContent = """{"application":"Adega Flow","existing":"copia-antiga"}"""
+        val existingContent = """{"application":"Rango em Dia","existing":"copia-antiga"}"""
         val existingFile = File(context.cacheDir, "existing-v1-${System.nanoTime()}.json")
         existingFile.writeText(existingContent, Charsets.UTF_8)
         val existingUri = Uri.fromFile(existingFile)
@@ -1026,7 +1031,7 @@ class LocalDataTransferTest {
             )
             assertTrue(supportsRestore)
             val written = JSONObject(existingFile.readText(Charsets.UTF_8))
-            assertEquals("Adega Flow", written.getString("application"))
+            assertEquals("Rango em Dia", written.getString("application"))
             assertEquals(1, written.getInt("databaseVersion"))
 
             // OOM dentro da transação de restoreBackupFromUri faz rollback e mantém o banco intacto.

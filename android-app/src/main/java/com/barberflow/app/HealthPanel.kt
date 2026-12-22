@@ -219,12 +219,12 @@ fun HealthPanel(
         OutlinedButton(enabled = !loading, onClick = { refresh++ }) { Text("Atualizar diagnóstico") }
         OutlinedButton(onClick = {
             if (!openBatterySettingsFromHealth(context)) {
-                feedback = "Não foi possível abrir as configurações de bateria. Abra Configurações › Apps › Adega Flow."
+                feedback = "Não foi possível abrir as configurações de bateria. Abra Configurações › Apps › Rango em Dia."
                 feedbackIsError = true
             }
         }) { Text("Conferir configurações de bateria") }
         Text("O arquivo de suporte contém versões, permissões e contagens. Não contém nomes, telefones, mensagens, identificadores ou tokens. Ele é diferente da exportação completa de dados, em Instalação › Cópia de segurança.")
-        Button(enabled = !loading, onClick = { export.launch("adega-flow-diagnostico.json") }) { Text("Salvar diagnóstico sem dados pessoais") }
+        Button(enabled = !loading, onClick = { export.launch("rango-em-dia-diagnostico.json") }) { Text("Salvar diagnóstico sem dados pessoais") }
     }
 }
 

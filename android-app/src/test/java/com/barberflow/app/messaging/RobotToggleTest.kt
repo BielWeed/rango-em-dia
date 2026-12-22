@@ -46,8 +46,8 @@ class RobotToggleTest {
     private val originalEnabled = KeepAlive.enabled
     private val originalStarter = KeepAlive.starter
     private val originalSdk = robotSdkIntProvider
-    private val distribuicao: String = System.getProperty("adegaflow.distribuicao")
-        ?: error("o Gradle deve passar -Dadegaflow.distribuicao aos testes")
+    private val distribuicao: String = System.getProperty("rangoemdia.distribuicao")
+        ?: error("o Gradle deve passar -Drangoemdia.distribuicao aos testes")
 
     private lateinit var keys: TestKeys
     private lateinit var device: UUID

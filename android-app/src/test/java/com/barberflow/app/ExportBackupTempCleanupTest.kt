@@ -84,7 +84,7 @@ class ExportBackupTempCleanupTest {
             assertTrue("Diretório com o mesmo padrão não deve ser apagado", samePatternDir.exists())
 
             val parsed = JSONObject(outFile.readText(Charsets.UTF_8))
-            assertEquals("Adega Flow", parsed.getString("application"))
+            assertEquals("Rango em Dia", parsed.getString("application"))
             assertEquals(LocalDataTransfer.BACKUP_FORMAT_VERSION, parsed.getInt("databaseVersion"))
             assertEquals("Cliente Teste", parsed.getJSONObject("tables").getJSONArray("clients").getJSONObject(0).getString("name"))
         } finally {

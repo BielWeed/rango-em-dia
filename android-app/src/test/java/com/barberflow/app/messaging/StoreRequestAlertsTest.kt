@@ -430,8 +430,8 @@ class StoreRequestAlertsTest : OwnerNoticeHarness() {
     @Test fun `the receiver is private, declared in the manifest, and speaks the adega identity`() {
         val info = context.packageManager.getReceiverInfo(ComponentName(context, ReturnToRobotReceiver::class.java), 0)
         assertFalse("o receptor não pode ser exportado", info.exported)
-        assertTrue(ReturnToRobotReceiver.ACTION_RETURN_TO_ROBOT.startsWith("com.adegaflow.app."))
-        assertTrue(MainActivity.EXTRA_OPEN_TAB.startsWith("com.adegaflow.app."))
+        assertTrue(ReturnToRobotReceiver.ACTION_RETURN_TO_ROBOT.startsWith("com.robopedidos.app."))
+        assertTrue(MainActivity.EXTRA_OPEN_TAB.startsWith("com.robopedidos.app."))
     }
 
     // ---------- o aviso sai da bandeja quando a conversa deixa de esperar ----------

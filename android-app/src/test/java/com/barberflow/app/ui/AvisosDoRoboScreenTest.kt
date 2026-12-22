@@ -38,7 +38,7 @@ import java.io.File
 class AvisosDoRoboScreenTest : ShellHarness() {
     private var keysDir: File? = null
     private val context: Context get() = ApplicationProvider.getApplicationContext()
-    private val asking = "O celular vai perguntar se o Adega Flow pode mostrar notificações. " +
+    private val asking = "O celular vai perguntar se o Rango em Dia pode mostrar notificações. " +
         "Toque em Permitir: é assim que o app te avisa se o robô parar."
     private val guide = "Deixe as notificações do WhatsApp Business ligadas. Não silencie nem arquive conversa de cliente. " +
         "Conversa aberta na tela enquanto você digita, o robô não responde: é você atendendo."

@@ -54,7 +54,7 @@ class FreshInstallDatabaseTest {
 
     @Test
     fun newInstallOpensRecordsAndKeepsOrder() = runBlocking<Unit> {
-        val expectedDbFile = context.getDatabasePath("adega-flow.db")
+        val expectedDbFile = context.getDatabasePath("rango-em-dia.db")
         assertFalse(expectedDbFile.exists())
         val now = 1_797_500_000_000L
         val conversationId = "wa:" + "a".repeat(64)
@@ -92,8 +92,8 @@ class FreshInstallDatabaseTest {
 
         val activeDb = openProductionDatabase()
         assertSame(AppDatabase.open(context), activeDb)
-        assertEquals("adega-flow.db", AppDatabase.DATABASE_NAME)
-        assertEquals("adega-flow.db", activeDb.openHelper.databaseName)
+        assertEquals("rango-em-dia.db", AppDatabase.DATABASE_NAME)
+        assertEquals("rango-em-dia.db", activeDb.openHelper.databaseName)
 
         val catalog = RoomCatalogRepository(activeDb)
         val store = RoomStoreRepository(activeDb)
@@ -159,15 +159,15 @@ class FreshInstallDatabaseTest {
         assertEquals(2, createdItems.size)
         val readableBeforeClose = activeDb.openHelper.readableDatabase
         assertEquals(4, readableBeforeClose.version)
-        assertTrue("Esperava arquivo físico adega-flow.db em ${expectedDbFile.absolutePath}", expectedDbFile.exists())
-        assertEquals("adega-flow.db", expectedDbFile.name)
-        assertEquals("adega-flow.db", File(requireNotNull(readableBeforeClose.path)).name)
+        assertTrue("Esperava arquivo físico rango-em-dia.db em ${expectedDbFile.absolutePath}", expectedDbFile.exists())
+        assertEquals("rango-em-dia.db", expectedDbFile.name)
+        assertEquals("rango-em-dia.db", File(requireNotNull(readableBeforeClose.path)).name)
 
         AppDatabase.closeForTest()
 
         val reopened = openProductionDatabase()
         assertNotSame(activeDb, reopened)
-        assertEquals("adega-flow.db", reopened.openHelper.databaseName)
+        assertEquals("rango-em-dia.db", reopened.openHelper.databaseName)
         assertEquals(4, reopened.openHelper.readableDatabase.version)
 
         val persistedOrder = reopened.orders().order(createdId)
@@ -181,12 +181,12 @@ class FreshInstallDatabaseTest {
     @Test
     fun schemaHasNoAgendaTables() {
         val db = openProductionDatabase()
-        assertEquals("adega-flow.db", db.openHelper.databaseName)
+        assertEquals("rango-em-dia.db", db.openHelper.databaseName)
         val readable = db.openHelper.readableDatabase
         assertEquals(4, readable.version)
-        val dbFile = context.getDatabasePath("adega-flow.db")
-        assertTrue("Esperava arquivo físico adega-flow.db em ${dbFile.absolutePath}", dbFile.exists())
-        assertEquals("adega-flow.db", File(requireNotNull(readable.path)).name)
+        val dbFile = context.getDatabasePath("rango-em-dia.db")
+        assertTrue("Esperava arquivo físico rango-em-dia.db em ${dbFile.absolutePath}", dbFile.exists())
+        assertEquals("rango-em-dia.db", File(requireNotNull(readable.path)).name)
 
         val tables = mutableSetOf<String>()
         readable.query("SELECT name FROM sqlite_master WHERE type = 'table'").use { cursor ->

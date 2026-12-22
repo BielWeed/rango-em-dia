@@ -53,7 +53,7 @@ import java.time.ZoneId
 
 /** Texto mostrado depois de tentar ativar. Função pura: os textos são congelados em teste. */
 internal fun activationMessage(result: ActivationResult): String = when (result) {
-    ActivationResult.ACTIVATED -> "Pronto! Adega Flow ativado neste aparelho."
+    ActivationResult.ACTIVATED -> "Pronto! Rango em Dia ativado neste aparelho."
     ActivationResult.INVALID_CODE -> "Código inválido. Confira se copiou o código inteiro."
     ActivationResult.WRONG_DEVICE -> "Este código é de outro aparelho. Mande o código deste aparelho para quem te vendeu."
     ActivationResult.NO_DEVICE_ID -> "Não foi possível ler o código deste aparelho."
@@ -82,7 +82,7 @@ internal fun activationProblemMessage(
 }
 
 /** Mensagem enviada pelo WhatsApp: só o código do aparelho (nunca o código de ativação). */
-internal fun deviceShareText(deviceCode: String): String = "Código do meu aparelho (Adega Flow): $deviceCode"
+internal fun deviceShareText(deviceCode: String): String = "Código do meu aparelho (Rango em Dia): $deviceCode"
 
 /** O que a tela diz depois de ativar: com plano com prazo, até quando vale (o dia no fuso do negócio). */
 internal fun activationSuccessMessage(view: ActivationView, zone: ZoneId): String {
@@ -130,10 +130,10 @@ internal fun shareDeviceCode(context: Context, deviceCode: String): Boolean {
 internal const val PLAY_CONTACT_WHATSAPP = "(34) 99958-8039"
 
 internal const val APK_DEVICE_CODE_HINT =
-    "Mande este código para quem te vendeu o Adega Flow. Ele devolve o código de ativação."
+    "Mande este código para quem te vendeu o Rango em Dia. Ele devolve o código de ativação."
 
 internal const val PLAY_DEVICE_CODE_HINT =
-    "Para receber o código de ativação, fale com o Adega Flow pelo WhatsApp $PLAY_CONTACT_WHATSAPP e informe o código deste aparelho."
+    "Para receber o código de ativação, fale com o Rango em Dia pelo WhatsApp $PLAY_CONTACT_WHATSAPP e informe o código deste aparelho."
 
 internal fun activationDeviceCodeHint(playDistribution: Boolean): String =
     if (playDistribution) PLAY_DEVICE_CODE_HINT else APK_DEVICE_CODE_HINT
@@ -307,7 +307,7 @@ fun ActivationPanel(
             }
         }
 
-        Text("Instale o Adega Flow no perfil principal do celular (fora de Apps Duplos ou Segundo Espaço).")
+        Text("Instale o Rango em Dia no perfil principal do celular (fora de Apps Duplos ou Segundo Espaço).")
         Text("Guarde o código de ativação: se reinstalar o app neste celular, ele vale de novo.")
     }
 }

@@ -38,7 +38,7 @@ import javax.net.ssl.HttpsURLConnection
 internal object UpdateBackgroundCheck {
     private const val TAG = "UpdateBackgroundCheck"
 
-    const val ACTION_CHECK: String = "com.adegaflow.app.UPDATE_CHECK_TICK"
+    const val ACTION_CHECK: String = "com.robopedidos.app.UPDATE_CHECK_TICK"
     const val INTERVAL_MS: Long = 1L * 60L * 60L * 1000L
     const val ALARM_INTERVAL_MS: Long = 4L * 60L * 60L * 1000L
     const val CONNECT_TIMEOUT_MS: Int = 3_000

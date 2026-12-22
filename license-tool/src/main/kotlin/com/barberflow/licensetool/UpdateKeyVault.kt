@@ -105,7 +105,7 @@ class UpdateKeyVault internal constructor(
         if (!privateKeyFile.isFile) {
             throw IllegalStateException(
                 "A chave de atualização ($PRIVATE_KEY_FILE) não foi encontrada em ${dir.absolutePath}. " +
-                    "Confira o --pasta: ela fica em Documents\\AdegaFlow-Release (ou na cópia de segurança " +
+                    "Confira o --pasta: ela fica em Documents\\RangoEmDia-Release (ou na cópia de segurança " +
                     "dessa pasta, no pen drive). Não crie outra: os aparelhos instalados recusam chave nova.",
             )
         }

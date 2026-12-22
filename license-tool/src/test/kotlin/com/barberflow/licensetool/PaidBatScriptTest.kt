@@ -17,7 +17,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 /**
- * O `Gerar-Codigo-Adega-Flow.bat`: forma do arquivo (CRLF, sem acento, `DisableDelayedExpansion`, menu 1 a 5,
+ * O `Gerar-Codigo-Rango-em-Dia.bat`: forma do arquivo (CRLF, sem acento, `DisableDelayedExpansion`, menu 1 a 5,
  * limite de 30 tentativas, `--do-zero`, aviso do app 0.2.7) e, no Windows, o fluxo de verdade rodado por
  * `cmd.exe` contra um cofre falso (USERPROFILE temporário, área de transferência falsa).
  */
@@ -205,11 +205,11 @@ class PaidBatScriptTest {
     private fun locateBat(): File {
         var dir: File? = File(System.getProperty("user.dir")).absoluteFile
         while (dir != null) {
-            val candidate = File(dir, "Gerar-Codigo-Adega-Flow.bat")
+            val candidate = File(dir, "Gerar-Codigo-Rango-em-Dia.bat")
             if (candidate.isFile) return candidate
             dir = dir.parentFile
         }
-        error("Gerar-Codigo-Adega-Flow.bat não encontrado a partir de ${System.getProperty("user.dir")}")
+        error("Gerar-Codigo-Rango-em-Dia.bat não encontrado a partir de ${System.getProperty("user.dir")}")
     }
 
     private class BatRun(val exit: Int, val output: String) {
@@ -226,7 +226,7 @@ class PaidBatScriptTest {
      */
     private inner class WindowsEnv(val root: File) {
         val home = File(root, "home")
-        val vaultDir = File(home, "Documents\\AdegaFlow-Licencas")
+        val vaultDir = File(home, "Documents\\RangoEmDia-Licencas")
         val lib = File(vaultDir, "bin\\lib")
         val work = File(root, "work")
         val registerFile = File(vaultDir, KeyVault.REGISTER_FILE)

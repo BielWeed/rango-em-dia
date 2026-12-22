@@ -4,7 +4,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Migrações do banco `adega-flow.db`. Regras: toda migração é ADITIVA (não apaga tabela, coluna nem linha), roda
+ * Migrações do banco `rango-em-dia.db`. Regras: toda migração é ADITIVA (não apaga tabela, coluna nem linha), roda
  * dentro da transação que o Room abre para a atualização do banco (tudo ou nada) e pode rodar de novo sem erro.
  * Sem `fallbackToDestructiveMigration`: um caminho que falte derruba a abertura em vez de apagar a loja do cliente.
  */

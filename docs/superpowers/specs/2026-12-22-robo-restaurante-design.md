@@ -1,8 +1,8 @@
-# Food Flow, robô de delivery para restaurante: desenho (22/12/2026)
+# Rango em Dia, robô de delivery para restaurante: desenho (22/12/2026)
 
 > **Situação: APROVADO pelo Gabriel em 22/12/2026, por voz**, a partir de um resumo falado, e confirmado depois: "Tá certo
 > aí. Eu aprovo". Não se sabe se ele abriu as imagens: a primeira tela funcionando é comparada com a imagem e
-> mostrada a ele, com espaço para mudar. Nome escolhido por ele: Food Flow, com um risco de marca (§9).
+> mostrada a ele, com espaço para mudar. Nome escolhido por ele: Rango em Dia, no lugar de "Food Flow" (§9).
 > Palavras dele: `PEDIDO-DO-DONO.md`. Pesquisa e fontes: `docs/pesquisa-2026-12-22.md`.
 
 ## 0. Em uma página, para o Gabriel
@@ -424,10 +424,10 @@ A fase 0 vem antes de qualquer trabalho em paralelo. A compilação usa a fila d
 
 ## 9. O que é do Gabriel
 
-1. **Nome: Food Flow**, escolhido por ele em 22/12. **Atenção:** "FOODFLOW" já é marca registrada em vigor no INPI para
-   programa de computador, e há outros sistemas de restaurante com esse nome no Brasil (pesquisa, §8). O risco é ter de
-   trocar o nome depois de vender. Manter ou trocar é decisão dele. O identificador interno do aplicativo só é criado
-   depois disso.
+1. **Nome: Rango em Dia**, escolhido por ele em 22/12, no lugar de "Food Flow", que já é marca registrada de outra empresa.
+   Uma busca por radical no INPI, no mesmo dia, não achou "rango em dia" nem "rangoemdia". Isso não garante o registro.
+   Existe o UaiRango, aplicativo de delivery de outra empresa: não imitar nome, ícone nem cor. O produto é um aplicativo, sem
+   site: não precisa de domínio. O identificador interno é `com.robopedidos.app`, neutro, e não muda se o nome mudar.
 2. **Preço e forma de cobrar** (uma vez ou por meses). Fica para depois do desenho. O sócio sugere entre R$ 597 e R$ 797.
 3. **Este documento e as telas.**
 

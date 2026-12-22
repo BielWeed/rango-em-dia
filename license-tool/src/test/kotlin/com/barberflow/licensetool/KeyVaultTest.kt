@@ -361,9 +361,9 @@ class KeyVaultTest {
     }
 
     @Test
-    fun defaultVaultDir_pointsToAdegaFlowLicencasInsideDocuments() {
+    fun defaultVaultDir_pointsToRangoEmDiaLicencasInsideDocuments() {
         val dir = defaultVaultDir()
-        assertEquals("AdegaFlow-Licencas", dir.name)
+        assertEquals("RangoEmDia-Licencas", dir.name)
         assertEquals("Documents", dir.parentFile?.name)
     }
 

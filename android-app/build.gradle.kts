@@ -34,8 +34,17 @@ val playBuild = distribuicao == "play"
 
 fun publicBuildValue(name: String): String = providers.environmentVariable(name).orElse("").get()
 fun javaLiteral(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r") + "\""
+// Chaves PÚBLICAS dos outros três aplicativos, só para recusar. As de atualização do Barber Flow e do Salão não estão em
+// repositório nenhum; para elas vale a trava de pasta (otherAppPath).
+val otherAppsPublicKeys = mapOf(
+    "Barber Flow, venda" to "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEOJ86XlW1KlVvjStzOzASs6RIVC1xWiYUwzgRpKWgX6eSupRDH3+ZfwEDX11PHdbsfuOZ/JW4FnbMrBriWnAUdQ==",
+    "Salão em Dia, venda" to "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKDL7lQExyGYGiTwk9GROG4Tfqvy9QzdPX9AnfC9axMd1ZKlpLlCqMUo5TgmENmwesqO71XYwjqh3vLflRfMcJw==",
+    "Adega, venda" to "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAETKqD2F/HLiJ1WeCcI6L6LZ6IuraGAvI2DHV8bP5E3nt4azsi/Mq6SPlw/HOw1MO1G8L5Jo4OIqwL7RfSshoklw==",
+    "Adega, atualização" to "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEiwlErTPAkQO5IpF/a+9AGQ+4Eq3maQx4bU6r1ui6pJ3Pu0A2PwfII0IBvboCTLqUDXuccxNv7FewjeYhuGQs6w==",
+)
 // Chaves públicas de venda versionadas em android-app/licensing-keys.json ({"<kid>": "<SPKI base64>"}).
-// Arquivo ausente, vazio ou inválido derruba o build: um APK sem chave nunca liberaria ninguém.
+// Arquivo ausente ou inválido derruba o build. `{}` (nenhuma chave) é aceito só no APK de teste: o Rango em Dia ainda não tem chave
+// de venda própria, nenhum código ativa, e o APK de venda se recusa a sair (ver a trava antes de wantsReleaseBuild).
 val licensingKeysText = providers.fileContents(layout.projectDirectory.file("licensing-keys.json")).asText
 val publicLicenseKeys: String = run {
     val raw = try {
@@ -51,7 +60,7 @@ val publicLicenseKeys: String = run {
     val canonical: Map<String, String> = try {
         require(raw.length <= 16_384)
         val values = groovy.json.JsonSlurper().parseText(raw) as Map<*, *>
-        require(values.size in 1..16)
+        require(values.size in 0..16)
         val curve = AlgorithmParameters.getInstance("EC").apply {
             init(ECGenParameterSpec("secp256r1"))
         }.getParameterSpec(ECParameterSpec::class.java)
@@ -68,10 +77,20 @@ val publicLicenseKeys: String = run {
     if (canonical.containsKey(retiredKid) || canonical.containsValue(retiredPublicKey)) {
         throw GradleException("android-app/licensing-keys.json contém a chave de teste antiga ($retiredKid). Ela nunca pode entrar num APK; use só a chave de venda.")
     }
+    // Chaves PÚBLICAS de venda dos outros três aplicativos: um código deles nunca pode liberar o Rango em Dia. O nome tem de ser
+    // próprio (rango-) e o conteúdo não pode ser o de nenhum deles, para que trocar só o kid não os faça passar.
+    for ((appName, known) in otherAppsPublicKeys) {
+        if (canonical.containsValue(known)) {
+            throw GradleException("android-app/licensing-keys.json tem a chave de outro aplicativo ($appName). O Rango em Dia só aceita chave própria.")
+        }
+    }
+    canonical.keys.firstOrNull { !it.startsWith("rango-") }?.let {
+        throw GradleException("android-app/licensing-keys.json tem a chave \"$it\". O Rango em Dia só aceita chave própria, com nome começado por rango-.")
+    }
     groovy.json.JsonOutput.toJson(canonical)
 }
 
-val defaultUpdateManifestUrl = "https://raw.githubusercontent.com/BielWeed/adega-flow/canal-atualizacao/manifest.json"
+// O Rango em Dia ainda não tem canal de atualização: nenhum endereço fica gravado aqui. Criar um depende da autorização do Gabriel.
 
 fun validateUpdateManifestUrl(url: String) {
     try {
@@ -94,6 +113,7 @@ fun validateUpdateManifestUrl(url: String) {
 
 fun validateUpdatePublicKey(publicKey: String): String = try {
     require(publicKey.length in 1..1024 && publicKey.none { it.isWhitespace() || it.code < 32 })
+    require(publicKey !in otherAppsPublicKeys.values)
     val key = KeyFactory.getInstance("EC").generatePublic(
         X509EncodedKeySpec(Base64.getDecoder().decode(publicKey)),
     ) as ECPublicKey
@@ -111,32 +131,32 @@ fun validateUpdatePublicKey(publicKey: String): String = try {
     throw GradleException("Update inputs require HTTPS and a base64 SPKI public EC P-256 key.")
 }
 
-// Trava do Adega Flow: nunca assinar com as chaves do Barber Flow. Confere o nome cru, o caminho absoluto,
+// Trava do Rango em Dia: nunca assinar com as chaves dos outros três aplicativos. Confere o nome cru, o caminho absoluto,
 // o canônico (expande nome curto 8.3) e o real (resolve junção/atalho), aceitando "BarberFlow", "Barber Flow",
 // "barber-flow" e "barber_flow". Roda antes de abrir qualquer arquivo da pasta.
-val barberFlowPath = Regex("barber[\\s_-]*flow", RegexOption.IGNORE_CASE)
-fun pointsToBarberFlow(raw: String, target: java.io.File): Boolean =
-    barberFlowPath.containsMatchIn(raw) ||
-        barberFlowPath.containsMatchIn(target.absolutePath) ||
-        runCatching { barberFlowPath.containsMatchIn(target.canonicalPath) }.getOrDefault(false) ||
-        runCatching { barberFlowPath.containsMatchIn(target.toPath().toRealPath().toString()) }.getOrDefault(false)
-fun refuseBarberFlowKeys(): Nothing = throw GradleException("Esta pasta é do Barber Flow. O Adega Flow tem chaves próprias em Documents\\AdegaFlow-Release; nunca assine o Adega Flow com a chave do Barber Flow.")
+val otherAppPath = Regex("barber[\\s_-]*flow|sal[aã]o[\\s_-]*em[\\s_-]*dia|sal[aã]o[\\s_-]*app|adega[\\s_-]*(flow|bot)", RegexOption.IGNORE_CASE)
+fun pointsToOtherApp(raw: String, target: java.io.File): Boolean =
+    otherAppPath.containsMatchIn(raw) ||
+        otherAppPath.containsMatchIn(target.absolutePath) ||
+        runCatching { otherAppPath.containsMatchIn(target.canonicalPath) }.getOrDefault(false) ||
+        runCatching { otherAppPath.containsMatchIn(target.toPath().toRealPath().toString()) }.getOrDefault(false)
+fun refuseOtherAppKeys(): Nothing = throw GradleException("Esta pasta é de outro aplicativo. O Rango em Dia tem chaves próprias em Documents\\RangoEmDia-Release; nunca assine o Rango em Dia com a chave dos outros.")
 
-val releaseDir: java.io.File? = providers.environmentVariable("ADEGA_FLOW_RELEASE_DIR").orNull
+val releaseDir: java.io.File? = providers.environmentVariable("RANGO_EM_DIA_RELEASE_DIR").orNull
     ?.takeIf { it.isNotBlank() }
     ?.let { raw ->
         val dir = file(raw)
-        if (pointsToBarberFlow(raw, dir)) refuseBarberFlowKeys()
+        if (pointsToOtherApp(raw, dir)) refuseOtherAppKeys()
         dir
     }
 val releaseProps: java.io.File? = releaseDir?.resolve("keystore.properties")?.takeIf { it.isFile }
 // keystore.properties pode apontar storeFile para fora da pasta (absoluto, "..\\" ou atalho): a trava vale
 // também para o arquivo que vai assinar e para os próprios arquivos da pasta.
 val releaseStoreFile: java.io.File? = releaseProps?.let { props ->
-    if (pointsToBarberFlow(props.path, props)) refuseBarberFlowKeys()
+    if (pointsToOtherApp(props.path, props)) refuseOtherAppKeys()
     val storeName = Properties().apply { props.inputStream().use { load(it) } }.getProperty("storeFile", "release.keystore")
     val store = releaseDir!!.resolve(storeName)
-    if (pointsToBarberFlow(storeName, store)) refuseBarberFlowKeys()
+    if (pointsToOtherApp(storeName, store)) refuseOtherAppKeys()
     store
 }
 val hasReleaseSigning = releaseStoreFile?.isFile == true
@@ -144,15 +164,12 @@ val wantsReleaseBuild = gradle.startParameter.taskNames.any { task ->
     val name = task.substringAfterLast(':').lowercase()
     (name.startsWith("assemble") || name.startsWith("bundle") || name.startsWith("package")) && name.contains("release")
 }
-if (wantsReleaseBuild && !hasReleaseSigning) {
-    throw GradleException("Para gerar o APK de venda, defina ADEGA_FLOW_RELEASE_DIR com a pasta que tem release.keystore e keystore.properties.")
-}
 
-val envUpdateManifestUrl = publicBuildValue("ADEGA_FLOW_UPDATE_MANIFEST_URL")
-val envUpdatePublicKey = publicBuildValue("ADEGA_FLOW_UPDATE_PUBLIC_KEY")
+val envUpdateManifestUrl = publicBuildValue("RANGO_EM_DIA_UPDATE_MANIFEST_URL")
+val envUpdatePublicKey = publicBuildValue("RANGO_EM_DIA_UPDATE_PUBLIC_KEY")
 
-// Debug nunca lê chave-atualizacao.pub de ADEGA_FLOW_RELEASE_DIR: fica vazio (NotConfigured),
-// salvo quando ADEGA_FLOW_UPDATE_PUBLIC_KEY for definida explicitamente. Na distribuição Play
+// Debug nunca lê chave-atualizacao.pub de RANGO_EM_DIA_RELEASE_DIR: fica vazio (NotConfigured),
+// salvo quando RANGO_EM_DIA_UPDATE_PUBLIC_KEY for definida explicitamente. Na distribuição Play
 // o autoatualizador fica desligado e as entradas são sempre vazias nos dois buildTypes.
 val debugUpdatePublicKey: String = if (!playBuild && envUpdatePublicKey.isNotEmpty()) {
     validateUpdatePublicKey(envUpdatePublicKey)
@@ -160,25 +177,27 @@ val debugUpdatePublicKey: String = if (!playBuild && envUpdatePublicKey.isNotEmp
     ""
 }
 val debugUpdateManifestUrl: String = if (!playBuild && debugUpdatePublicKey.isNotEmpty()) {
-    envUpdateManifestUrl.ifEmpty { defaultUpdateManifestUrl }.also { validateUpdateManifestUrl(it) }
+    if (envUpdateManifestUrl.isEmpty()) throw GradleException("RANGO_EM_DIA_UPDATE_PUBLIC_KEY sem RANGO_EM_DIA_UPDATE_MANIFEST_URL: o Rango em Dia não tem canal de atualização padrão.")
+    envUpdateManifestUrl.also { validateUpdateManifestUrl(it) }
 } else {
     ""
 }
 
-// Release (APK) usa a URL padrão fixa (sobrescrevível por ADEGA_FLOW_UPDATE_MANIFEST_URL) e lê somente
-// chave-atualizacao.pub de ADEGA_FLOW_RELEASE_DIR (ou cai para ADEGA_FLOW_UPDATE_PUBLIC_KEY).
+// Release (APK) exige a URL em RANGO_EM_DIA_UPDATE_MANIFEST_URL (não há padrão) e lê somente
+// chave-atualizacao.pub de RANGO_EM_DIA_RELEASE_DIR (ou cai para RANGO_EM_DIA_UPDATE_PUBLIC_KEY).
 // Na distribuição Play fica vazio e a trava da chave de atualização não se aplica.
 val releaseUpdateManifestUrl: String = if (playBuild) {
     ""
 } else {
-    envUpdateManifestUrl.ifEmpty { defaultUpdateManifestUrl }.also { validateUpdateManifestUrl(it) }
+    if (envUpdateManifestUrl.isNotEmpty()) validateUpdateManifestUrl(envUpdateManifestUrl)
+    envUpdateManifestUrl
 }
 
 val releaseUpdatePubFile: java.io.File? = if (playBuild) {
     null
 } else {
     releaseDir?.resolve("chave-atualizacao.pub")?.takeIf { it.isFile }
-        ?.also { if (pointsToBarberFlow(it.path, it)) refuseBarberFlowKeys() }
+        ?.also { if (pointsToOtherApp(it.path, it)) refuseOtherAppKeys() }
 }
 val releaseUpdatePublicKeyRaw: String = when {
     playBuild -> ""
@@ -196,23 +215,36 @@ val releaseUpdatePublicKey: String = if (releaseUpdatePublicKeyRaw.isNotEmpty())
 } else {
     ""
 }
-if (!playBuild && wantsReleaseBuild && releaseUpdatePublicKey.isEmpty()) {
-    throw GradleException(
+// O que falta para gerar a versão de venda; null = nada.
+val releaseProblem: String? = when {
+    publicLicenseKeys == "{}" ->
+        "O Rango em Dia ainda não tem chave de venda própria: ninguém conseguiria ativar este APK. Criar a chave depende da autorização do Gabriel."
+    !hasReleaseSigning -> "Para gerar o APK de venda, defina RANGO_EM_DIA_RELEASE_DIR com a pasta que tem release.keystore e keystore.properties."
+    !playBuild && releaseUpdateManifestUrl.isEmpty() ->
+        "Para gerar o APK de venda falta o canal de atualização (RANGO_EM_DIA_UPDATE_MANIFEST_URL). Criar o canal depende da autorização do Gabriel."
+    !playBuild && releaseUpdatePublicKey.isEmpty() ->
         "Para gerar o APK de venda falta a chave pública de atualização (chave-atualizacao.pub). " +
-            "Confira se ADEGA_FLOW_RELEASE_DIR aponta para a pasta AdegaFlow-Release; se os arquivos sumiram, " +
-            "restaure a cópia de segurança (pen drive) dessa pasta. Não crie outra chave: os aparelhos instalados recusam.",
-    )
+            "Confira se RANGO_EM_DIA_RELEASE_DIR aponta para a pasta RangoEmDia-Release; se os arquivos sumiram, " +
+            "restaure a cópia de segurança (pen drive) dessa pasta. Não crie outra chave: os aparelhos instalados recusam."
+    else -> null
+}
+if (wantsReleaseBuild) releaseProblem?.let { throw GradleException(it) }
+// O nome digitado não basta: "assemble", "build" e "installRelease" também empacotam a versão de venda. Aqui a trava olha as tarefas
+// que vão mesmo rodar. Teste e lint da versão de venda não empacotam nada e continuam livres.
+val releasePackagingTasks = setOf("packageRelease", "assembleRelease", "installRelease", "packageReleaseBundle", "signReleaseBundle", "bundleRelease")
+gradle.taskGraph.whenReady {
+    if (allTasks.any { it.project == project && it.name in releasePackagingTasks }) releaseProblem?.let { throw GradleException(it) }
 }
 
 android {
     namespace = "com.barberflow.app"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.adegaflow.app"
+        applicationId = "com.robopedidos.app"
         minSdk = 26
         targetSdk = if (playBuild) 36 else 35
-        versionCode = 26
-        versionName = "0.4.4"
+        versionCode = 1
+        versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "LICENSE_KEYS_JSON", javaLiteral(publicLicenseKeys))
         // Modo "robô ligado" (serviço em primeiro plano, ADR-0011): reforço removível. A versão da Play Store
@@ -471,7 +503,7 @@ tasks.withType<Test>().configureEach {
     }
     systemProperty("robolectric.logging.enabled", "true")
     // DistributionFlagsTest confere as flags compiladas contra a distribuição desta chamada (apk ou play).
-    systemProperty("adegaflow.distribuicao", distribuicao)
+    systemProperty("rangoemdia.distribuicao", distribuicao)
     testLogging {
         events("started", "passed", "skipped", "failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
@@ -481,6 +513,7 @@ tasks.withType<Test>().configureEach {
 
 dependencies {
     implementation(project(":licensing-core"))
+    implementation(project(":cardapio-core"))
     implementation("com.google.dagger:hilt-android:2.52")
     ksp("com.google.dagger:hilt-compiler:2.52")
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")

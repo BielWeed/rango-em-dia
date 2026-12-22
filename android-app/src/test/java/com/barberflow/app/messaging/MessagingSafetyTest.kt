@@ -584,7 +584,7 @@ class MessagingSafetyTest {
         val settings = enabled()
         val adapter = FakeMessagingAdapter()
         val processor = TestReplyProcessor(settings, adapter) { 2000L }
-        assertEquals("Adega Flow: resposta de teste recebida. Nenhum pedido foi criado.", TestReplyProcessor.REPLY)
+        assertEquals("Rango em Dia: resposta de teste recebida. Nenhum pedido foi criado.", TestReplyProcessor.REPLY)
         processor.process(event().copy(body = "Olá"))
         processor.process(event("echo").copy(body = TestReplyProcessor.REPLY))
         assertTrue(adapter.sent.isEmpty())

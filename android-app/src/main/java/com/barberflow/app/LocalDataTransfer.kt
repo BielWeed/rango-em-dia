@@ -55,7 +55,7 @@ import kotlin.coroutines.coroutineContext
 enum class BackupValidationError(val userMessage: String) {
     FILE_TOO_LARGE("Arquivo grande demais para restaurar (limite de 25 MB)."),
     TOO_MANY_RECORDS("Esta cópia passa do limite de 60 mil registros e não pode ser restaurada nesta versão."),
-    NOT_ADEGA_FLOW("Arquivo não é uma cópia do Adega Flow."),
+    NOT_RANGO_EM_DIA("Arquivo não é uma cópia do Rango em Dia."),
     NEWER_APP_VERSION("Esta cópia foi feita numa versão mais nova do app."),
     OLDER_UNSUPPORTED_VERSION("Esta cópia é de uma versão antiga demais e não pode ser restaurada."),
     CORRUPTED_DATA("Arquivo de cópia inválido ou corrompido. Nada foi alterado."),
@@ -80,7 +80,7 @@ class LocalDataTransfer(
         const val BACKUP_FORMAT_VERSION = 1
         const val MAX_RESTORE_BYTES = 25 * 1024 * 1024
         const val MAX_RESTORE_RECORDS = 60_000
-        private const val APPLICATION_NAME = "Adega Flow"
+        private const val APPLICATION_NAME = "Rango em Dia"
         private const val MIN_SUPPORTED_SCHEMA_VERSION = BACKUP_FORMAT_VERSION.toLong()
         private const val MAX_SUPPORTED_SCHEMA_VERSION = BACKUP_FORMAT_VERSION.toLong()
         // Banco das versões de teste (Fases 0–4, herdado do Barber Flow): número maior, cópia MAIS ANTIGA que o v1.
@@ -503,22 +503,22 @@ class LocalDataTransfer(
     }
 
     private fun parseAndValidateReader(inputReader: Reader): ValidatedBackup {
-        var identifiedAdegaFlow = false
+        var identifiedRangoEmDia = false
         try {
             val stream = JsonStream(JsonReader(inputReader))
             val firstToken = try {
                 stream.peek()
             } catch (e: MalformedJsonException) {
-                throw BackupValidationException(BackupValidationError.NOT_ADEGA_FLOW, cause = e)
+                throw BackupValidationException(BackupValidationError.NOT_RANGO_EM_DIA, cause = e)
             } catch (e: EOFException) {
-                throw BackupValidationException(BackupValidationError.NOT_ADEGA_FLOW, cause = e)
+                throw BackupValidationException(BackupValidationError.NOT_RANGO_EM_DIA, cause = e)
             } catch (e: java.io.IOException) {
                 // android.util.JsonReader (modo estrito) recusa documento que não começa com { ou [
                 // ("null", número, texto) com IOException simples, não MalformedJsonException.
-                throw BackupValidationException(BackupValidationError.NOT_ADEGA_FLOW, cause = e)
+                throw BackupValidationException(BackupValidationError.NOT_RANGO_EM_DIA, cause = e)
             }
             if (firstToken != JsonToken.BEGIN_OBJECT) {
-                throw BackupValidationException(BackupValidationError.NOT_ADEGA_FLOW)
+                throw BackupValidationException(BackupValidationError.NOT_RANGO_EM_DIA)
             }
 
             val nowMs = now().coerceAtLeast(0L)
@@ -569,7 +569,7 @@ class LocalDataTransfer(
                         if (stream.peek() == JsonToken.STRING) {
                             application = stream.nextString()
                             if (application == APPLICATION_NAME) {
-                                identifiedAdegaFlow = true
+                                identifiedRangoEmDia = true
                             }
                         } else {
                             stream.skipValue()
@@ -641,18 +641,18 @@ class LocalDataTransfer(
                 stream.peek()
             } catch (e: MalformedJsonException) {
                 throw BackupValidationException(
-                    if (identifiedAdegaFlow) BackupValidationError.CORRUPTED_DATA else BackupValidationError.NOT_ADEGA_FLOW,
+                    if (identifiedRangoEmDia) BackupValidationError.CORRUPTED_DATA else BackupValidationError.NOT_RANGO_EM_DIA,
                     cause = e,
                 )
             }
             if (trailing != JsonToken.END_DOCUMENT) {
                 throw BackupValidationException(
-                    if (identifiedAdegaFlow) BackupValidationError.CORRUPTED_DATA else BackupValidationError.NOT_ADEGA_FLOW,
+                    if (identifiedRangoEmDia) BackupValidationError.CORRUPTED_DATA else BackupValidationError.NOT_RANGO_EM_DIA,
                 )
             }
 
             if (application != APPLICATION_NAME) {
-                throw BackupValidationException(BackupValidationError.NOT_ADEGA_FLOW)
+                throw BackupValidationException(BackupValidationError.NOT_RANGO_EM_DIA)
             }
             val resolvedVersion = if (!seenVersion || versionInvalid) null else databaseVersion
             if (resolvedVersion == null) {
@@ -691,12 +691,12 @@ class LocalDataTransfer(
             throw BackupValidationException(BackupValidationError.OUT_OF_MEMORY, cause = oom)
         } catch (e: MalformedJsonException) {
             throw BackupValidationException(
-                if (identifiedAdegaFlow) BackupValidationError.CORRUPTED_DATA else BackupValidationError.NOT_ADEGA_FLOW,
+                if (identifiedRangoEmDia) BackupValidationError.CORRUPTED_DATA else BackupValidationError.NOT_RANGO_EM_DIA,
                 cause = e,
             )
         } catch (e: EOFException) {
             throw BackupValidationException(
-                if (identifiedAdegaFlow) BackupValidationError.CORRUPTED_DATA else BackupValidationError.NOT_ADEGA_FLOW,
+                if (identifiedRangoEmDia) BackupValidationError.CORRUPTED_DATA else BackupValidationError.NOT_RANGO_EM_DIA,
                 cause = e,
             )
         } catch (e: IllegalArgumentException) {

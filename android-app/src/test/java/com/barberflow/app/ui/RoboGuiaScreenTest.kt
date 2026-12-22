@@ -175,7 +175,7 @@ class RoboGuiaScreenTest : ShellHarness() {
     }
 
     @Test
-    fun `app details shortcut failing with SecurityException keeps guide alive and points to Apps Adega Flow`() {
+    fun `app details shortcut failing with SecurityException keeps guide alive and points to Apps Rango em Dia`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val settings = MessagingSettings(context)
         val previousLauncher = settingsActivityLauncher
@@ -188,7 +188,7 @@ class RoboGuiaScreenTest : ShellHarness() {
 
             activity.click("Abrir informações do app")
             assertFalse(activity.isFinishing)
-            activity.shows("Não foi possível abrir as informações do app. Abra Configurações › Apps › Adega Flow.")
+            activity.shows("Não foi possível abrir as informações do app. Abra Configurações › Apps › Rango em Dia.")
             activity.doesNotShow("Abra as Configurações do celular e procure “Acesso a notificações”.")
         } finally {
             settingsActivityLauncher = previousLauncher

@@ -237,10 +237,10 @@ class ContatosPermissaoTelasTest : ClientesHarness() {
     @Test
     fun `a phone that cannot open the settings gets the way written out, and nothing crashes`() {
         abrir(celularPronto = Celular(pediuAntes = true, configuracaoAbre = false))
-        naoMostra("Não deu para abrir as configurações. Abra Configurações do celular, toque em Apps, depois em Adega Flow, Permissões e Contatos.")
+        naoMostra("Não deu para abrir as configurações. Abra Configurações do celular, toque em Apps, depois em Rango em Dia, Permissões e Contatos.")
         clicar("Abrir configurações")
         assertEquals(1, celular.configuracoes)
-        mostra("Não deu para abrir as configurações. Abra Configurações do celular, toque em Apps, depois em Adega Flow, Permissões e Contatos.")
+        mostra("Não deu para abrir as configurações. Abra Configurações do celular, toque em Apps, depois em Rango em Dia, Permissões e Contatos.")
         mostra("Toque em Abrir configurações", "Escolha Permitir")
         assertEquals(0, celular.pedidos)
     }

@@ -40,7 +40,7 @@ class MainActivityTest {
     @Test fun `openRoboGuiaIntent targets MainActivity with EXTRA_OPEN_ROBO_GUIA and standard flags`() {
         val app = ApplicationProvider.getApplicationContext<Context>()
         val intent = MainActivity.openRoboGuiaIntent(app)
-        assertEquals("com.adegaflow.app.EXTRA_OPEN_ROBO_GUIA", MainActivity.EXTRA_OPEN_ROBO_GUIA)
+        assertEquals("com.robopedidos.app.EXTRA_OPEN_ROBO_GUIA", MainActivity.EXTRA_OPEN_ROBO_GUIA)
         assertEquals(MainActivity::class.java.name, intent.component?.className)
         assertTrue(intent.getBooleanExtra(MainActivity.EXTRA_OPEN_ROBO_GUIA, false))
         assertTrue(MainActivity.wantsOpenRoboGuia(intent))

@@ -48,10 +48,10 @@ internal const val UPDATE_VERIFYING_MESSAGE = "Conferindo o arquivo…"
 internal const val UPDATE_PERMISSION_TITLE = "Falta uma permissão"
 
 internal const val UPDATE_PERMISSION_HINT =
-    "Permita que o Adega Flow instale atualizações e depois volte para esta tela."
+    "Permita que o Rango em Dia instale atualizações e depois volte para esta tela."
 
 internal const val UPDATE_PERMISSION_STILL_DENIED_MESSAGE =
-    "A permissão ainda não foi liberada. Em Ajustes, ative 'Permitir desta fonte' para o Adega Flow."
+    "A permissão ainda não foi liberada. Em Ajustes, ative 'Permitir desta fonte' para o Rango em Dia."
 
 internal const val UPDATE_PERMISSION_BUTTON_LABEL = "Permitir atualizações"
 
@@ -215,7 +215,7 @@ internal fun formatInstallFailureMessage(reason: UpdateFailureReason): String {
         UpdateFailureReason.INTEGRITY_FAILED ->
             "o arquivo baixado não passou na conferência de segurança. Toque em Tentar de novo para procurar outra vez."
         UpdateFailureReason.INVALID_PACKAGE ->
-            "o arquivo baixado não é do Adega Flow. Toque em Tentar de novo para procurar outra vez."
+            "o arquivo baixado não é do Rango em Dia. Toque em Tentar de novo para procurar outra vez."
         UpdateFailureReason.INSTALL_CANCELLED -> "a instalação foi cancelada."
         UpdateFailureReason.STORAGE_FULL -> "falta espaço livre no celular."
         UpdateFailureReason.INSTALL_BLOCKED ->
