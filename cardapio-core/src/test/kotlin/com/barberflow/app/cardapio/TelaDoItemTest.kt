@@ -91,14 +91,14 @@ class TelaDoItemTest {
         // Pizza da fixture (só Grande tem limite próprio) e do modelo (todos os tamanhos têm limite próprio).
         assertEquals("Escolhe 1 · até 2 na grande · preço pela média", linhasDasEtapas(pizza(), "pizza")[1].regra)
         val pizzaModelo = montar(setOf("pizza"), ids("pz"))
-        assertEquals("Até 1 no broto, até 2 na grande · preço pela média", linhasDasEtapas(pizzaModelo, pizzaModelo.itens.single().id)[1].regra)
+        assertEquals("Escolhe 1 no broto, até 2 na grande · preço pela média", linhasDasEtapas(pizzaModelo, pizzaModelo.itens.single().id)[1].regra)
 
         // Gênero dos tamanhos: termina em "a" ou "grande"/"G" -> "na"; senão "no".
         val generos = pizza()
             .daCasa("broto") { it.copy(nome = "P") }
             .daCasa("grande") { it.copy(nome = "Família") }
             .etapa("sab") { it.copy(limitePorTamanho = mapOf("tam.broto" to Limite(1, 1), "tam.grande" to Limite(1, 3))) }
-        assertEquals("Até 1 no P, até 3 na família · preço pela média", linhasDasEtapas(generos, "pizza")[1].regra)
+        assertEquals("Escolhe 1 no P, até 3 na família · preço pela média", linhasDasEtapas(generos, "pizza")[1].regra)
 
         // SABORES com preço no tamanho (ou máximo 1) não mostra "preço pela média".
         val precoNoTamanho = pizza().precoEm("pizza", OndeFicaOPreco.TAMANHO)

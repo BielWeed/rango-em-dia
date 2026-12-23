@@ -455,6 +455,8 @@ internal class Motor(private val casa: CasaNoTurno) {
         val sozinho = possiveis.filter { it.id in juntas }.firstOrNull { it.opcao.naoMistura }
         if (juntas.size > 1) { if (sozinho != null) return naoEntendi(m, MotivoRuim.NAO_MISTURA, sozinho.nome) }
         val cabeMais = juntas.size < limite.max && sozinho == null && possiveis.any { it.id !in juntas && !it.opcao.naoMistura }
+        // Tudo marcado e ele manda um que já está: quer tirar ou só confirmar? A lista fica, com "Escolher de novo", em vez de cobrar calada.
+        if (!disseFim && (terminou || !cabeMais) && ids.isNotEmpty() && juntas.size == m.marcados.size) return continuar(m, listOf(Avisos.jaEscolhido(ids.map(listas::nomeDaOpcao))))
         if (!terminou && cabeMais) {
             val repetidas = if (juntas.size == m.marcados.size) listOf(Avisos.jaEscolhido(ids.map(listas::nomeDaOpcao))) else emptyList()
             // Passa por todas as etapas: a mistura que acabou enquanto ele escolhia a salada é perguntada agora, e não no fim.
@@ -510,9 +512,7 @@ internal class Motor(private val casa: CasaNoTurno) {
                 val marcados = if (mesma) m.marcados.filter { marcado -> possiveis.any { it.id == marcado && !it.opcao.naoMistura } }
                     // Voltou para mudar com tudo marcado: as marcas ficam. Onde só cabe uma, escolher outra é trocar, e a lista vem limpa.
                     .takeIf { it.size < limite.max || (it.size == limite.max && limite.max > 1) }.orEmpty() else emptyList()
-                // O "sem cebola" era do que saiu: a resposta nova começa inteira.
-                val limpo = if (conferindo) r else r.copy(escolhas = r.escolhas.sem(pedidas.orEmpty()))
-                return mostrar(m.copy(tela = Tela.ETAPA, etapaId = id, pagina = if (mesma) m.pagina else 0, marcados = marcados, rascunho = limpo), avisos, refeita)
+                return mostrar(m.copy(tela = Tela.ETAPA, etapaId = id, pagina = if (mesma) m.pagina else 0, marcados = marcados), avisos, refeita)
             }
             prontas[id] = pedidas.orEmpty()
         }

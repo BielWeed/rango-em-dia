@@ -40,6 +40,22 @@ class UmPorVezTest {
         c.pronto(); assertEquals(antes, c.m.rascunho!!.escolhas.porEtapa.values.flatten())
     }
 
+    @Test fun repetirUmJaMarcadoComTudoCheioNaoFechaCalado() {
+        val c = xis(); c.diz(c.numero("Colocar")); val quantos = c.m.limite.max
+        (1..quantos).forEach { c.diz("$it") }; c.diz(c.numero("Mudar")); val antes = c.m.marcados
+        c.diz("1")
+        assertEquals(Tela.ETAPA, c.m.tela); assertEquals(antes, c.m.marcados); assertTrue(c.avisos, c.avisos.startsWith("Já está na lista")); assertTrue(c.opcoes.any { "Escolher de novo" in it })
+        c.diz(c.numero("Escolher de novo")).diz("1"); assertEquals("recomeça e fica só com o que ele quer", listOf(antes.first()), c.m.marcados)
+    }
+
+    /** Trocar o tamanho não é trocar o pedido: a mesma calabresa, na broto, continua sem cebola. */
+    @Test fun trocarOTamanhoGuardaOSemCebola() {
+        val c = duasMetades().escolhe("Tirar ingrediente"); c.diz(c.numero("Cebola, na calabresa")); c.pronto()
+        c.escolhe("Repetir com mudança").escolhe("Tamanho").escolhe("Broto").escolhe("Calabresa")
+        while (c.m.tela == Tela.ETAPA) c.escolhe("Sem borda")
+        assertEquals(1, c.carrinho[1].escolhas.semIngredientes.size)
+    }
+
     private fun duasMetades() = Conversa(pizza()).comeca().escolhe("Pizza").escolhe("Grande").escolhe("Calabresa", "Portuguesa").escolhe("Sem borda")
 
     @Test fun comCebolaNasDuasMetadesDizDeQualSaiu() {
