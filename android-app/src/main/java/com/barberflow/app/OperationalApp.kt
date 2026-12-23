@@ -77,6 +77,8 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.time.*
 
+internal const val EXPORT_COMPLETE_MESSAGE =
+    "Dados exportados no arquivo escolhido."
 internal const val EXPORT_LIMIT_WARNING_MESSAGE =
     "Todos os dados foram exportados. Este arquivo excede 25 MB ou 60 mil registros e não pode ser restaurado nesta versão. Guarde-o para consulta ou migração assistida."
 internal const val EXPORT_ERROR_MESSAGE =
@@ -96,6 +98,22 @@ internal const val CONVERSATIONS_RETRY_MIN_MS = 600L
 internal fun exportBackupFailureMessage(error: Throwable): String = when (error) {
     is OutOfMemoryError -> EXPORT_OUT_OF_MEMORY_MESSAGE
     else -> EXPORT_ERROR_MESSAGE
+}
+
+/** Mensagem e tipo do aviso após salvar a cópia: completa, parcial (com data do corte) ou acima do limite. */
+internal fun exportBackupFeedback(
+    summary: LocalDataTransfer.ExportSummary,
+    zone: ZoneId = ZoneId.of("America/Sao_Paulo"),
+): Pair<String, FeedbackKind> = when {
+    !summary.supportsRestore -> EXPORT_LIMIT_WARNING_MESSAGE to FeedbackKind.WARNING
+    summary.ordersFromEpochMs != null -> {
+        val date = Instant.ofEpochMilli(summary.ordersFromEpochMs).atZone(zone).toLocalDate()
+        val formatted = "${date.dayOfMonth.toString().padStart(2, '0')}/" +
+            "${date.monthValue.toString().padStart(2, '0')}/" +
+            date.year.toString().padStart(4, '0')
+        "Cópia salva. Ela leva os pedidos desde $formatted; os mais antigos continuam neste celular." to FeedbackKind.WARNING
+    }
+    else -> EXPORT_COMPLETE_MESSAGE to FeedbackKind.SUCCESS
 }
 
 /**
@@ -325,14 +343,10 @@ internal fun OperationalApp(
                 val job = try {
                     scope.launch(start = CoroutineStart.UNDISPATCHED) {
                         try {
-                            val supportsRestore = exportBackupToUri(appContext, db, uri)
+                            val summary = exportBackupToUri(appContext, db, uri)
                             executionState.markCommitted()
-                            executionState.deliverFeedback(
-                                compositionTelaId,
-                                if (supportsRestore) "Dados exportados no arquivo escolhido."
-                                else EXPORT_LIMIT_WARNING_MESSAGE,
-                                if (supportsRestore) FeedbackKind.SUCCESS else FeedbackKind.WARNING,
-                            )
+                            val (message, kind) = exportBackupFeedback(summary, zone)
+                            executionState.deliverFeedback(compositionTelaId, message, kind)
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
                             throw cancelled
                         } catch (oom: OutOfMemoryError) {
@@ -672,7 +686,7 @@ internal suspend fun exportBackupToUri(
         DocumentsContract.deleteDocument(resolver, target)
     },
     now: () -> Long = System::currentTimeMillis,
-): Boolean {
+): LocalDataTransfer.ExportSummary {
     val appContext = context.applicationContext ?: context
     val resolver = appContext.contentResolver
     return finishDespiteRotation {
@@ -700,7 +714,7 @@ internal suspend fun exportBackupToUri(
                     }
                     destination.flush()
                 }
-                summary.supportsRestore
+                summary
             } catch (error: OutOfMemoryError) {
                 if (opened) runCatching { deleteDocument(resolver, uri) }
                 throw error

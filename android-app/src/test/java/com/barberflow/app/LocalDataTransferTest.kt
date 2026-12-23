@@ -20,7 +20,10 @@ import com.barberflow.app.contatos.ehConversaDaDonaSemCliente
 import com.barberflow.app.conversas.waitingForStore
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.adega.data.ErasedClientEntity
+import com.barberflow.app.adega.data.OrderEventEntity
+import com.barberflow.app.adega.data.OrderItemEntity
 import com.barberflow.app.adega.data.OrderStore
+import com.barberflow.app.adega.data.RestauranteEntity
 import com.barberflow.app.adega.data.RoomCatalogRepository
 import com.barberflow.app.adega.data.RoomCustomerRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
@@ -65,6 +68,7 @@ import com.barberflow.app.messaging.adegaRoomEngine
 import com.barberflow.app.messaging.clearLocalDataAndStopRobotExtras
 import com.barberflow.app.messaging.isWaitingForStore
 import com.barberflow.app.messaging.seedAdegaCatalog
+import com.barberflow.app.ui.FeedbackKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -84,11 +88,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -1049,14 +1055,15 @@ class LocalDataTransferTest {
             }
 
             // Exportação bem-sucedida grava o arquivo v1.
-            val supportsRestore = exportBackupToUri(
+            val summary = exportBackupToUri(
                 context = context,
                 db = db,
                 uri = existingUri,
                 openOutputStream = { _, _ -> FileOutputStream(existingFile) },
                 deleteDocument = { _, _ -> error("sucesso não pode apagar o destino") },
             )
-            assertTrue(supportsRestore)
+            assertTrue(summary.supportsRestore)
+            assertNull(summary.ordersFromEpochMs)
             val written = JSONObject(existingFile.readText(Charsets.UTF_8))
             assertEquals("Rango em Dia", written.getString("application"))
             assertEquals(1, written.getInt("databaseVersion"))
@@ -2272,6 +2279,497 @@ class LocalDataTransferTest {
             .exceptionOrNull() as? BackupValidationException
         assertNotNull(sizeError)
         assertEquals(BackupValidationError.FILE_TOO_LARGE, sizeError!!.error)
+    }
+
+    @Test
+    fun compactJsonIsExportedAndLegacyIndentedBackupStillRestores() = withTwoDatabases { sourceDb, targetDb ->
+        seedRichAdega(sourceDb)
+        sourceDb.restaurante().salvar(RestauranteEntity(enderecoDaCasa = "Rua da Casa, 10"))
+        val exportNow = baseNow + 60_000L
+        val restoreNow = baseNow + 120_000L
+
+        val report = LocalDataTransfer(sourceDb, now = { exportNow }).exportReport()
+        assertTrue(report.supportsRestore)
+        assertNull("cópia pequena leva todos os pedidos", report.ordersFromEpochMs)
+        assertFalse("JSON exportado deve ser compacto, sem quebras de linha", report.json.contains('\n'))
+
+        val indented = JSONObject(report.json).toString(2)
+        assertTrue(
+            "JSON compacto precisa ser menor que a versão indentada antiga",
+            report.json.toByteArray(Charsets.UTF_8).size < indented.toByteArray(Charsets.UTF_8).size,
+        )
+
+        // Cópia pequena compacta restaura com o mesmo conteúdo de sempre.
+        LocalDataTransfer(targetDb, now = { restoreNow }).restoreJson(report.json)
+        assertEquals(sourceDb.catalog().categories(), targetDb.catalog().categories())
+        assertEquals(sourceDb.catalog().products(), targetDb.catalog().products())
+        assertEquals(sourceDb.catalog().variants(), targetDb.catalog().variants())
+        assertEquals(sourceDb.store().neighborhoods(), targetDb.store().neighborhoods())
+        assertEquals(sourceDb.store().settings(), targetDb.store().settings())
+        assertEquals(sourceDb.store().hours(), targetDb.store().hours())
+        assertEquals(sourceDb.restaurante().casa(), targetDb.restaurante().casa())
+        assertEquals(sourceDb.dao().clients().first(), targetDb.dao().clients().first())
+        assertEquals(sourceDb.orders().order("ord-closed"), targetDb.orders().order("ord-closed"))
+        assertEquals(sourceDb.orders().order("ord-open"), targetDb.orders().order("ord-open"))
+
+        // Cópia velha indentada continua restaurando normalmente.
+        val restoreTransfer = LocalDataTransfer(targetDb, now = { restoreNow + 1_000L })
+        restoreTransfer.erase()
+        restoreTransfer.restoreJson(indented)
+        assertEquals(sourceDb.catalog().products(), targetDb.catalog().products())
+        assertEquals(sourceDb.restaurante().casa(), targetDb.restaurante().casa())
+        assertEquals(sourceDb.dao().clients().first(), targetDb.dao().clients().first())
+        assertEquals(sourceDb.orders().order("ord-closed"), targetDb.orders().order("ord-closed"))
+        assertEquals(sourceDb.orders().items("ord-closed"), targetDb.orders().items("ord-closed"))
+        assertEquals(sourceDb.orders().order("ord-open"), targetDb.orders().order("ord-open"))
+    }
+
+    @Test(timeout = 30_000)
+    fun oversizedBackupByRecordsPrunesOldClosedOrdersWithTenPercentHeadroomAndRestores() = withTwoDatabases { sourceDb, targetDb ->
+        seedRichAdega(sourceDb)
+        val dayMs = 24L * 60L * 60L * 1_000L
+        val exportNow = baseNow + 60_000L
+        val restoreNow = exportNow + 60_000L
+
+        // Dados protegidos fora de orders: restaurante, lápide, bloqueado, marca da dona e evento sem pedido.
+        sourceDb.restaurante().salvar(RestauranteEntity(enderecoDaCasa = "Rua da Casa, 10"))
+        sourceDb.store().upsertSettings(storeSettings.toEntity(nextOrderNumber = 500))
+        sourceDb.dao().saveClient(ClientEntity("cli-antigo", "Antigo Freguês", "11900000003"))
+        sourceDb.adegaCustomers().insertErasedClient(ErasedClientEntity("cli-apagado-antigo", exportNow - 200L * dayMs))
+        sourceDb.dao().saveMessagingBinding(
+            MessagingBindingEntity(chatBlocked, "Bloqueado", null, paused = true, lastSeenAt = exportNow, blocked = true),
+        )
+        sourceDb.dao().insertEvent(InboundEventEntity("solta:$chatMaria", exportNow - 10_000L))
+        sourceDb.orders().insertEvent(OrderEventEntity("ev-erased-global", "CLIENT_ERASED", null, exportNow - 200L * dayMs))
+
+        // Pedidos protegidos: aberto antigo, último não cancelado de cli-antigo, e dois nos últimos 90 dias.
+        insertRawOrderWithChildren(
+            db = sourceDb,
+            id = "ord-open-old",
+            orderNumber = 10,
+            clientId = "cli-1",
+            status = "NEW",
+            createdAt = exportNow - 150L * dayMs,
+            itemCount = 1,
+            eventCount = 1,
+        )
+        insertRawOrderWithChildren(
+            db = sourceDb,
+            id = "ord-last-antigo",
+            orderNumber = 11,
+            clientId = "cli-antigo",
+            status = "DELIVERED",
+            createdAt = exportNow - 130L * dayMs,
+            deliveredAt = exportNow - 130L * dayMs,
+            itemCount = 1,
+            eventCount = 1,
+        )
+        insertRawOrderWithChildren(
+            db = sourceDb,
+            id = "ord-recent-89d",
+            orderNumber = 12,
+            clientId = "cli-1",
+            status = "DELIVERED",
+            createdAt = exportNow - 89L * dayMs,
+            deliveredAt = exportNow - 89L * dayMs,
+            itemCount = 1,
+            eventCount = 1,
+        )
+        insertRawOrderWithChildren(
+            db = sourceDb,
+            id = "ord-delivered-85d",
+            orderNumber = 13,
+            clientId = "cli-1",
+            status = "DELIVERED",
+            createdAt = exportNow - 95L * dayMs,
+            deliveredAt = exportNow - 85L * dayMs,
+            itemCount = 1,
+            eventCount = 1,
+        )
+
+        // Cancelado de 110 dias atrás para cli-antigo: NÃO substitui o último não cancelado (130d) e pode ser podado.
+        insertRawOrderWithChildren(
+            db = sourceDb,
+            id = "ord-cancelled-antigo",
+            orderNumber = 14,
+            clientId = "cli-antigo",
+            status = "CANCELLED",
+            createdAt = exportNow - 110L * dayMs,
+            cancelledAt = exportNow - 110L * dayMs,
+            itemCount = 1,
+            eventCount = 1,
+        )
+
+        // 20 pedidos encerrados antigos de cli-1 (5 registros cada = 100 registros podáveis, de 180d até 123d atrás).
+        for (i in 0 until 20) {
+            val createdAt = exportNow - (180L - i * 3L) * dayMs
+            val delivered = i % 2 == 0
+            insertRawOrderWithChildren(
+                db = sourceDb,
+                id = "ord-old-$i",
+                orderNumber = 100 + i,
+                clientId = "cli-1",
+                status = if (delivered) "DELIVERED" else "CANCELLED",
+                createdAt = createdAt,
+                deliveredAt = if (delivered) createdAt else null,
+                cancelledAt = if (!delivered) createdAt else null,
+                itemCount = 2,
+                eventCount = 2,
+            )
+        }
+
+        val maxRecords = 100
+        val out = ByteArrayOutputStream()
+        val summary = LocalDataTransfer(
+            db = sourceDb,
+            now = { exportNow },
+            maxRestoreRecords = maxRecords,
+        ).exportToStream(out)
+        val json = out.toString("UTF-8")
+
+        assertTrue("cópia podada deve caber na restauração", summary.supportsRestore)
+        assertTrue(
+            "deve sobrar ao menos 10% de folga em registros (veio ${summary.restorableRecordCount})",
+            summary.restorableRecordCount <= (maxRecords * 9L) / 10L,
+        )
+        assertEquals(exportNow - (180L - 13L * 3L) * dayMs, summary.ordersFromEpochMs)
+
+        // Restaura respeitando o mesmo limite reduzido.
+        LocalDataTransfer(targetDb, now = { restoreNow }, maxRestoreRecords = maxRecords).restoreJson(json)
+
+        // Os 13 pedidos mais velhos saíram junto com seus itens e eventos.
+        for (i in 0 until 13) {
+            assertNull("ord-old-$i devia ter sido podado", targetDb.orders().order("ord-old-$i"))
+            assertTrue("itens de ord-old-$i deviam ter saído", targetDb.orders().items("ord-old-$i").isEmpty())
+            assertTrue("eventos de ord-old-$i deviam ter saído", targetDb.orders().eventsForOrder("ord-old-$i").isEmpty())
+        }
+        // Os 7 mais novos do lote e o cancelado de 110 dias ficaram intactos.
+        for (i in 13 until 20) {
+            assertNotNull("ord-old-$i devia ter ficado", targetDb.orders().order("ord-old-$i"))
+            assertEquals(2, targetDb.orders().items("ord-old-$i").size)
+            assertEquals(2, targetDb.orders().eventsForOrder("ord-old-$i").size)
+        }
+        assertNotNull(targetDb.orders().order("ord-cancelled-antigo"))
+
+        // Nada protegido ficou de fora.
+        assertEquals(sourceDb.catalog().categories(), targetDb.catalog().categories())
+        assertEquals(sourceDb.catalog().products(), targetDb.catalog().products())
+        assertEquals(sourceDb.catalog().variants(), targetDb.catalog().variants())
+        assertEquals(sourceDb.store().neighborhoods(), targetDb.store().neighborhoods())
+        assertEquals(sourceDb.store().hours(), targetDb.store().hours())
+        assertEquals(sourceDb.restaurante().casa(), targetDb.restaurante().casa())
+        assertEquals(500, targetDb.store().settings()?.nextOrderNumber)
+        assertEquals(sourceDb.dao().clients().first(), targetDb.dao().clients().first())
+        assertEquals(sourceDb.adegaCustomers().erasedClients(), targetDb.adegaCustomers().erasedClients())
+        assertTrue(requireNotNull(targetDb.dao().messagingBinding(chatBlocked)).blocked)
+        assertEquals(1, targetDb.dao().inboundEventCount("solta:$chatMaria"))
+        assertTrue(targetDb.orders().recentEventsFlow().first().any { it.id == "ev-erased-global" && it.orderId == null })
+        assertNotNull(targetDb.orders().order("ord-open-old"))
+        assertNotNull(targetDb.orders().order("ord-last-antigo"))
+        assertEquals("ord-last-antigo", OrderStore(targetDb).lastOrderForClient("cli-antigo")?.order?.id)
+        assertNotNull(targetDb.orders().order("ord-recent-89d"))
+        assertNotNull(targetDb.orders().order("ord-delivered-85d"))
+        assertNotNull(targetDb.orders().order("ord-closed"))
+        assertNotNull(targetDb.orders().order("ord-open"))
+    }
+
+    @Test(timeout = 30_000)
+    fun oversizedBackupByBytesPrunesOldClosedOrdersWithTenPercentHeadroomAndRestores() = withTwoDatabases { sourceDb, targetDb ->
+        seedRichAdega(sourceDb)
+        val dayMs = 24L * 60L * 60L * 1_000L
+        val exportNow = baseNow + 60_000L
+        val restoreNow = exportNow + 60_000L
+
+        sourceDb.dao().saveClient(ClientEntity("cli-antigo", "Antigo Freguês", "11900000003"))
+        insertRawOrderWithChildren(
+            db = sourceDb,
+            id = "ord-open-old",
+            orderNumber = 10,
+            clientId = "cli-1",
+            status = "ACCEPTED",
+            createdAt = exportNow - 150L * dayMs,
+            itemCount = 1,
+            eventCount = 1,
+        )
+        insertRawOrderWithChildren(
+            db = sourceDb,
+            id = "ord-last-antigo",
+            orderNumber = 11,
+            clientId = "cli-antigo",
+            status = "DELIVERED",
+            createdAt = exportNow - 130L * dayMs,
+            deliveredAt = exportNow - 130L * dayMs,
+            itemCount = 1,
+            eventCount = 1,
+        )
+
+        // Poucos registros, mas cada pedido antigo ocupa ~1,5 KB (estoura o limite de bytes, não o de registros).
+        for (i in 0 until 15) {
+            val createdAt = exportNow - (180L - i * 3L) * dayMs
+            insertRawOrderWithChildren(
+                db = sourceDb,
+                id = "ord-bytes-$i",
+                orderNumber = 200 + i,
+                clientId = "cli-1",
+                status = "DELIVERED",
+                createdAt = createdAt,
+                deliveredAt = createdAt,
+                observacao = "o".repeat(200),
+                itemDetails = "d".repeat(400),
+                itemCount = 2,
+                eventCount = 1,
+            )
+        }
+
+        val fullSize = LocalDataTransfer(sourceDb, now = { exportNow }).exportJson().toByteArray(Charsets.UTF_8).size
+        val maxBytes = 14_000
+        assertTrue("massa de teste precisa estourar $maxBytes bytes (tinha $fullSize)", fullSize > maxBytes)
+
+        val out = ByteArrayOutputStream()
+        val summary = LocalDataTransfer(
+            db = sourceDb,
+            now = { exportNow },
+            maxRestoreBytes = maxBytes,
+            maxRestoreRecords = LocalDataTransfer.MAX_RESTORE_RECORDS,
+        ).exportToStream(out)
+        val json = out.toString("UTF-8")
+
+        assertTrue(summary.supportsRestore)
+        assertTrue(
+            "deve caber com folga de 10% em bytes (veio ${summary.byteCount})",
+            summary.byteCount <= (maxBytes * 9L) / 10L,
+        )
+        assertNotNull(summary.ordersFromEpochMs)
+
+        LocalDataTransfer(
+            db = targetDb,
+            now = { restoreNow },
+            maxRestoreBytes = maxBytes,
+            maxRestoreRecords = LocalDataTransfer.MAX_RESTORE_RECORDS,
+        ).restoreJson(json)
+
+        assertNull("pedido encerrado mais velho devia ter saído", targetDb.orders().order("ord-bytes-0"))
+        assertTrue(targetDb.orders().items("ord-bytes-0").isEmpty())
+        assertNotNull("pedido encerrado mais novo do lote devia ter ficado", targetDb.orders().order("ord-bytes-14"))
+        assertNotNull("pedido aberto antigo nunca sai", targetDb.orders().order("ord-open-old"))
+        assertNotNull("último pedido do cliente nunca sai", targetDb.orders().order("ord-last-antigo"))
+    }
+
+    @Test(timeout = 30_000)
+    fun whenAllPrunableOrdersAreDroppedOrdersFromUsesRecentWindowAndProtectedStay() = withTwoDatabases { sourceDb, targetDb ->
+        seedRichAdega(sourceDb)
+        val dayMs = 24L * 60L * 60L * 1_000L
+        val exportNow = baseNow + 60_000L
+        val restoreNow = exportNow + 60_000L
+
+        sourceDb.dao().saveClient(ClientEntity("cli-antigo", "Antigo Freguês", "11900000003"))
+        insertRawOrderWithChildren(
+            db = sourceDb,
+            id = "ord-last-antigo",
+            orderNumber = 11,
+            clientId = "cli-antigo",
+            status = "DELIVERED",
+            createdAt = exportNow - 130L * dayMs,
+            deliveredAt = exportNow - 130L * dayMs,
+            itemCount = 1,
+            eventCount = 1,
+        )
+        insertRawOrderWithChildren(
+            db = sourceDb,
+            id = "ord-cancelled-antigo",
+            orderNumber = 12,
+            clientId = "cli-antigo",
+            status = "CANCELLED",
+            createdAt = exportNow - 110L * dayMs,
+            cancelledAt = exportNow - 110L * dayMs,
+            itemCount = 1,
+            eventCount = 1,
+        )
+        for (i in 0 until 10) {
+            val createdAt = exportNow - (180L - i * 3L) * dayMs
+            insertRawOrderWithChildren(
+                db = sourceDb,
+                id = "ord-drop-$i",
+                orderNumber = 300 + i,
+                clientId = "cli-1",
+                status = "DELIVERED",
+                createdAt = createdAt,
+                deliveredAt = createdAt,
+                itemCount = 1,
+                eventCount = 1,
+            )
+        }
+
+        // Protegidos = 34 registros; alvo 90% de 40 = 36 -> precisa tirar todos os 11 podáveis (33 registros).
+        val out = ByteArrayOutputStream()
+        val summary = LocalDataTransfer(
+            db = sourceDb,
+            now = { exportNow },
+            maxRestoreRecords = 40,
+        ).exportToStream(out)
+        val json = out.toString("UTF-8")
+
+        assertTrue(summary.supportsRestore)
+        assertEquals(34L, summary.restorableRecordCount)
+        assertEquals("com todos os podáveis fora, a data parte do primeiro pedido da janela de 90 dias", baseNow, summary.ordersFromEpochMs)
+
+        LocalDataTransfer(targetDb, now = { restoreNow }, maxRestoreRecords = 40).restoreJson(json)
+        assertNotNull("último pedido não cancelado de cli-antigo fica", targetDb.orders().order("ord-last-antigo"))
+        assertNull("cancelado antigo de cli-antigo sai", targetDb.orders().order("ord-cancelled-antigo"))
+        for (i in 0 until 10) {
+            assertNull(targetDb.orders().order("ord-drop-$i"))
+        }
+        assertNotNull(targetDb.orders().order("ord-closed"))
+        assertNotNull(targetDb.orders().order("ord-open"))
+    }
+
+    @Test
+    fun whenProtectedDataAloneExceedsLimitExportKeepsAllDataAndMarksUnsupported() = withDatabase { db ->
+        seedRichAdega(db)
+        val dayMs = 24L * 60L * 60L * 1_000L
+        val exportNow = baseNow + 60_000L
+
+        insertRawOrderWithChildren(
+            db = db,
+            id = "ord-old-extra",
+            orderNumber = 50,
+            clientId = "cli-1",
+            status = "DELIVERED",
+            createdAt = exportNow - 180L * dayMs,
+            deliveredAt = exportNow - 180L * dayMs,
+            itemCount = 1,
+            eventCount = 1,
+        )
+
+        // Só os dados protegidos já passam de 20 registros: não poda à toa e avisa que excede o limite.
+        val report = LocalDataTransfer(db, now = { exportNow }, maxRestoreRecords = 20).exportReport()
+        assertFalse(report.supportsRestore)
+        assertNull(report.ordersFromEpochMs)
+        val exportedOrderIds = JSONObject(report.json).getJSONObject("tables").getJSONArray("orders").let { arr ->
+            (0 until arr.length()).map { arr.getJSONObject(it).getString("id") }.toSet()
+        }
+        assertTrue("sem conseguir caber na restauração, leva tudo como antes", "ord-old-extra" in exportedOrderIds)
+    }
+
+    @Test
+    fun busyStoreWhoseLast90DaysDoNotFitShrinksTheWindowInsteadOfGivingUp() = withDatabase { db ->
+        seedRichAdega(db)
+        val dayMs = 24L * 60L * 60L * 1_000L
+        val exportNow = baseNow + 60_000L
+        val base = LocalDataTransfer(db, now = { exportNow }).exportReport().let { JSONObject(it.json).getJSONObject("tables") }
+        val fixos = base.keys().asSequence().sumOf { base.getJSONArray(it).length() }
+        // 20 pedidos de 60 dias atrás e 5 de 10 dias: três registros cada, todos dentro dos 90 dias.
+        repeat(25) { i ->
+            val at = exportNow - (if (i < 20) 60L else 10L) * dayMs + i
+            insertRawOrderWithChildren(
+                db = db, id = "cheia-$i", orderNumber = 500 + i, clientId = null, status = "DELIVERED",
+                createdAt = at, deliveredAt = at, itemCount = 1, eventCount = 1,
+            )
+        }
+        val report = LocalDataTransfer(db, now = { exportNow }, maxRestoreRecords = (fixos + 30) * 10 / 9 + 1).exportReport()
+        assertTrue("a cópia tem de abrir no celular novo", report.supportsRestore)
+        val levados = JSONObject(report.json).getJSONObject("tables").getJSONArray("orders").let { arr ->
+            (0 until arr.length()).map { arr.getJSONObject(it).getString("id") }.toSet()
+        }
+        assertTrue("os dos últimos 30 dias vão todos", (20..24).all { "cheia-$it" in levados })
+        assertFalse("sai do mais velho para o mais novo", "cheia-0" in levados)
+        assertNotNull("a dona fica sabendo desde quando", report.ordersFromEpochMs)
+    }
+
+    @Test
+    fun exportBackupFeedbackFormatsFullPartialAndLimitWarningMessages() {
+        val full = LocalDataTransfer.ExportSummary(
+            byteCount = 1_000L,
+            restorableRecordCount = 30L,
+            supportsRestore = true,
+            ordersFromEpochMs = null,
+        )
+        assertEquals(EXPORT_COMPLETE_MESSAGE to FeedbackKind.SUCCESS, exportBackupFeedback(full, saoPauloZone))
+
+        // 2026-06-05T02:30:00Z = 04/06/2026 23:30 em São Paulo e 05/06/2026 02:30 em UTC.
+        val cutoffMs = Instant.parse("2026-06-05T02:30:00Z").toEpochMilli()
+        val partial = LocalDataTransfer.ExportSummary(
+            byteCount = 20_000_000L,
+            restorableRecordCount = 50_000L,
+            supportsRestore = true,
+            ordersFromEpochMs = cutoffMs,
+        )
+        assertEquals(
+            "Cópia salva. Ela leva os pedidos desde 04/06/2026; os mais antigos continuam neste celular." to FeedbackKind.WARNING,
+            exportBackupFeedback(partial, saoPauloZone),
+        )
+        assertEquals(
+            "Cópia salva. Ela leva os pedidos desde 05/06/2026; os mais antigos continuam neste celular." to FeedbackKind.WARNING,
+            exportBackupFeedback(partial, ZoneId.of("UTC")),
+        )
+
+        val unsupported = LocalDataTransfer.ExportSummary(
+            byteCount = 30_000_000L,
+            restorableRecordCount = 70_000L,
+            supportsRestore = false,
+            ordersFromEpochMs = null,
+        )
+        assertEquals(EXPORT_LIMIT_WARNING_MESSAGE to FeedbackKind.WARNING, exportBackupFeedback(unsupported, saoPauloZone))
+    }
+
+    private suspend fun insertRawOrderWithChildren(
+        db: AppDatabase,
+        id: String,
+        orderNumber: Int,
+        clientId: String?,
+        status: String,
+        createdAt: Long,
+        deliveredAt: Long? = null,
+        cancelledAt: Long? = null,
+        observacao: String = "",
+        itemDetails: String? = null,
+        itemCount: Int = 1,
+        eventCount: Int = 1,
+    ) {
+        val order = testOrderEntity(
+            id = id,
+            orderNumber = orderNumber,
+            clientId = clientId,
+            status = status,
+            createdAt = createdAt,
+        ).copy(
+            deliveredAt = deliveredAt,
+            cancelledAt = cancelledAt,
+            observacao = observacao,
+        )
+        db.orders().insertOrder(order)
+        val items = (0 until itemCount).map { idx ->
+            OrderItemEntity(
+                id = "$id:item:$idx",
+                orderId = id,
+                productId = heineken.id,
+                variantId = fardo.id,
+                productNameSnapshot = heineken.name,
+                variantLabelSnapshot = fardo.label,
+                temperature = Temperature.COLD.name,
+                quantity = 1,
+                unitPriceCents = 1_000L,
+                lineTotalCents = 1_000L,
+                isAlcoholicSnapshot = true,
+                hasReturnableDepositSnapshot = false,
+                customerBringsDeposit = null,
+                depositUnitCentsSnapshot = 0L,
+                depositLineTotalCents = 0L,
+                detailsJson = itemDetails,
+            )
+        }
+        if (items.isNotEmpty()) db.orders().insertItems(items)
+        val kinds = listOf("ORDER_CREATED", "ORDER_DELIVERED", "ORDER_CANCELLED")
+        for (idx in 0 until eventCount) {
+            db.orders().insertEvent(
+                OrderEventEntity(
+                    id = "$id:ev:$idx",
+                    kind = kinds[idx % kinds.size],
+                    orderId = id,
+                    occurredAt = createdAt + idx * 1_000L,
+                ),
+            )
+        }
     }
 
     private suspend fun seedRichAdega(db: AppDatabase) {

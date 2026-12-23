@@ -59,7 +59,7 @@ class ExportBackupTempCleanupTest {
 
             var staleStillPresentDuringExport = true
             var recentStillPresentDuringExport = false
-            val supportsRestore = exportBackupToUri(
+            val summary = exportBackupToUri(
                 context = context,
                 db = db,
                 uri = Uri.fromFile(outFile),
@@ -73,7 +73,8 @@ class ExportBackupTempCleanupTest {
                 now = { nowMs },
             )
 
-            assertTrue(supportsRestore)
+            assertTrue(summary.supportsRestore)
+            assertEquals(null, summary.ordersFromEpochMs)
             assertFalse("Temporário órfão antigo deve ser apagado antes de exportar", staleStillPresentDuringExport)
             assertTrue("Temporário recente deve permanecer durante a nova exportação", recentStillPresentDuringExport)
             assertFalse("Temporário órfão antigo (>1h) deve ter sumido", staleOrphan.exists())
@@ -115,7 +116,7 @@ class ExportBackupTempCleanupTest {
             freshTemp.writeText("""{"fresh":true}""", Charsets.UTF_8)
             assertTrue(oldOrphan.setLastModified(twoHoursAgoMs))
 
-            val supportsRestore = exportBackupToUri(
+            val summary = exportBackupToUri(
                 context = context,
                 db = db,
                 uri = Uri.fromFile(outFile),
@@ -123,7 +124,8 @@ class ExportBackupTempCleanupTest {
                 deleteDocument = { _, _ -> error("sucesso não pode apagar o destino") },
             )
 
-            assertTrue(supportsRestore)
+            assertTrue(summary.supportsRestore)
+            assertEquals(null, summary.ordersFromEpochMs)
             assertFalse("Órfão de 2 horas atrás deve sumir com o relógio padrão", oldOrphan.exists())
             assertTrue("Temporário recém-criado deve permanecer com o relógio padrão", freshTemp.exists())
         } finally {
