@@ -23,7 +23,7 @@ internal fun processorHandles(
 ): Boolean = !event.media || engine.handlesMedia(event.mediaKind)
 
 internal const val STORE_NOT_REGISTERED_SILENCE =
-    "Loja não cadastrada; o robô não respondeu. Cadastre a loja na aba Adega."
+    "Loja não cadastrada; o robô não respondeu. Cadastre a loja na aba Casa."
 
 class OperationalMessageProcessor(
     private val db: AppDatabase,

@@ -955,9 +955,9 @@ internal fun AdegaStoreHoursSheet(
             SheetSwitchRow(
                 title = "Seguir horário",
                 subtitle = if (settings.useSchedule) {
-                    "Fora dos turnos cadastrados o robô avisa que a adega está fechada."
+                    "Fora dos turnos cadastrados o robô avisa que a casa está fechada."
                 } else {
-                    "Desligado: você abre e fecha a adega manualmente."
+                    "Desligado: você abre e fecha a casa manualmente."
                 },
                 checked = settings.useSchedule,
                 enabled = !busy,
@@ -1371,7 +1371,7 @@ internal fun AdegaStoreNameSheet(
     var nameError by rememberSaveable { mutableStateOf<String?>(null) }
     var sheetError by rememberSaveable { mutableStateOf<String?>(null) }
 
-    SettingsModalSheet(title = "Nome da adega", busy = busy, onDismiss = onDismiss) {
+    SettingsModalSheet(title = "Nome da casa", busy = busy, onDismiss = onDismiss) {
         Text(
             text = "Aparece no topo da tela e nas mensagens do robô.",
             style = MaterialTheme.typography.bodySmall,
@@ -1385,8 +1385,8 @@ internal fun AdegaStoreNameSheet(
                 nameError = null
                 sheetError = null
             },
-            label = { Text("Nome da adega") },
-            placeholder = { Text("Ex.: Adega do Zé") },
+            label = { Text("Nome da casa") },
+            placeholder = { Text("Ex.: Cantina da Vila") },
             singleLine = true,
             enabled = !busy,
             isError = nameError != null,
@@ -1419,7 +1419,7 @@ internal fun AdegaStoreNameSheet(
                     nameError = null
                     sheetError = null
                     onSaveSettings(
-                        "Nome da adega salvo.",
+                        "Nome da casa salvo.",
                         { sheetError = it },
                         onDismiss,
                     ) { current -> current.copy(storeName = trimmed) }

@@ -370,7 +370,7 @@ class UpdatePresentationTest {
     @Test(timeout = 30_000)
     fun `no state exposes technical jargon or browser references to the user`() {
         assertEquals(
-            "Ao procurar atualização, nenhum dado da adega ou dos clientes é enviado.",
+            "Ao procurar atualização, nenhum dado do restaurante ou dos clientes é enviado.",
             UPDATE_PRIVACY_NOTE,
         )
         val forbidden = listOf(

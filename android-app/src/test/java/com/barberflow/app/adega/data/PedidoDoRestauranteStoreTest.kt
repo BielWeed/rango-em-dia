@@ -96,6 +96,14 @@ class PedidoDoRestauranteStoreTest {
         val h = store.ultimoDoRestaurante("ana")!!.habitual!!; assertEquals(Recebimento.RETIRADA, h.recebimento); assertEquals(Pagamento.PIX, h.pagamento)
     }
 
+    @Test fun enderecoQueDependiaDaLocalizacaoNaoVoltaSemEla() = runBlocking {
+        val p = entrega()
+        assertEquals("Rua das Flores, 120", novo(gravar(p)).let { store.ultimoDoRestaurante("ana")!!.habitual!!.endereco })
+        for (st in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) store.moveStatus("k1", st, agora + 1, null)
+        novo(gravar(p.copy(endereco = "120", temLocalizacao = true), "k2", quando = agora + 60_000))
+        assertNull("120 de qual rua?", store.ultimoDoRestaurante("ana")!!.habitual!!.endereco)
+    }
+
     @Test fun aMesmaConfirmacaoDuasVezesGravaUma() {
         val p = entrega(); novo(gravar(p))
         val outra = gravar(p) as ResultadoDaGravacao.Gravado; assertEquals(false, outra.novo); assertEquals(1, outra.pedido.orderNumber); assertEquals(1, quantos())

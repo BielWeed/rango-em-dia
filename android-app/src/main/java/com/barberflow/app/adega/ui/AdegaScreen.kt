@@ -200,13 +200,13 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     val overline = settingsOrNull?.storeName
         ?.trim()
         .orEmpty()
-        .ifEmpty { "Sua adega" }
+        .ifEmpty { "Sua casa" }
         .uppercase(PT_BR)
 
     ScreenColumn {
         TabHeader(
             overline = overline,
-            title = "Sua adega",
+            title = "Sua casa",
             onOpenInstalacao = host::openInstalacao,
         )
 
@@ -219,7 +219,7 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = "Não foi possível carregar as configurações da adega.",
+                        text = "Não foi possível carregar as configurações da casa.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -373,7 +373,7 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                 SectionLabel("Loja e mensagens")
                 SettingsCard {
                     SettingsValueRow(
-                        title = "Nome da adega",
+                        title = "Nome da casa",
                         value = storeNameText,
                         enabled = enabled,
                         onClick = { activeSheetName = AdegaSheet.STORE_NAME.name },

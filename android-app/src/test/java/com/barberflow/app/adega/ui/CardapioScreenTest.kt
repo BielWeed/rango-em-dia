@@ -408,7 +408,7 @@ class CardapioScreenTest : ShellHarness() {
         activity.shows("Cervejas", "Sem álcool", "Heineken 350 ml")
         activity.doesNotShow("Água 500 ml")
 
-        activity.setTextByContentDescription("Buscar bebida, gelo, combo…", "agua")
+        activity.setTextByContentDescription("Buscar no cardápio…", "agua")
 
         activity.shows("Água 500 ml")
         activity.doesNotShow("Heineken 350 ml")

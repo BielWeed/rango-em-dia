@@ -64,11 +64,22 @@ fun TelaCheiaDialog(
 
 /**
  * Pede à janela do Dialog a tela inteira, sem se encaixar entre as barras do sistema, e acerta a cor dos ícones das barras.
- * Só do Android 15 em diante: antes disso o Dialog já ficava certo e não se mexe no que funciona. Pode rodar várias vezes
+ * Fora o teclado, só do Android 15 em diante: antes disso o Dialog já ficava certo. Pode rodar várias vezes
  * (a janela só é atualizada se faltar algo).
  */
 internal fun Window.prepararTelaCheia(iconesEscurosNaBarraDeStatus: Boolean) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+    // Do Android 10 para trás nada muda: não foi visto em aparelho, e ali não existe `fitInsetsTypes` para segurar a janela.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+    // O Compose 1.7.6 não diz à janela do Dialog como tratar o teclado. Sem isto o sistema empurra a janela para cima E o
+    // `imePadding` sobe o conteúdo de novo: a conversa some (visto no Android 14, 22/12/2026).
+    @Suppress("DEPRECATION")
+    setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+        // Com ADJUST_RESIZE, o sistema acrescenta o teclado ao `fitInsetsTypes` de quem não o definiu: a janela encolhe, o
+        // Compose segue medindo a altura cheia e o teclado cobre o campo. Definir "só as barras" (o que já valia) impede isso.
+        attributes = attributes.apply { fitInsetsTypes = android.view.WindowInsets.Type.systemBars() }
+        return
+    }
     @Suppress("DEPRECATION")
     val pedido = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_INSET_DECOR
     val antes = attributes
@@ -85,10 +96,6 @@ internal fun Window.prepararTelaCheia(iconesEscurosNaBarraDeStatus: Boolean) {
     if (attributes.layoutInDisplayCutoutMode != WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS) {
         attributes = attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
     }
-    // O Compose 1.7.6 não diz à janela do Dialog como tratar o teclado (Android 12+); sem isto o `imePadding` pode não
-    // receber o inset e o sistema empurra a janela para cima.
-    @Suppress("DEPRECATION")
-    setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     val controle = WindowCompat.getInsetsController(this, decorView)
     controle.isAppearanceLightStatusBars = iconesEscurosNaBarraDeStatus
     controle.isAppearanceLightNavigationBars = true

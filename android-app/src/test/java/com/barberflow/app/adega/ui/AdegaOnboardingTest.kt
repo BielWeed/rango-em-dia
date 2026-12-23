@@ -218,7 +218,7 @@ class AdegaOnboardingTest : ShellHarness() {
             val activity = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.AJUDA)))
             activity.shows(
                 "Ajuda",
-                "Primeiros passos da adega",
+                "Primeiros passos da casa",
                 "0 de 5 passos concluídos",
                 "Ativar o aparelho",
                 "Ligar o robô",
@@ -427,7 +427,7 @@ class AdegaOnboardingTest : ShellHarness() {
             val backToAjuda1 = relaunch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.AJUDA)))
             backToAjuda1.shows("Bairros e taxas")
             backToAjuda1.click("Bairros e taxas")
-            backToAjuda1.shows("Sua adega", "ADEGA DA PRAÇA")
+            backToAjuda1.shows("Sua casa", "ADEGA DA PRAÇA")
 
             val backToAjuda2 = relaunch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.AJUDA)))
             backToAjuda2.shows("Ativar o aparelho")

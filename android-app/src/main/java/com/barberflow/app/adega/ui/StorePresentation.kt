@@ -34,7 +34,7 @@ internal fun applyPixGuard(before: StoreSettings, after: StoreSettings): PixGuar
 }
 
 internal const val NO_SHIFTS_LABEL = "Fechada · sem turnos"
-internal const val NO_SHIFTS_WARNING = "Sem turnos cadastrados: o robô vai dizer que a adega está fechada o tempo todo."
+internal const val NO_SHIFTS_WARNING = "Sem turnos cadastrados: o robô vai dizer que a casa está fechada o tempo todo."
 internal const val UNREGISTERED_STORE_WARNING = "Cadastre a loja para o robô começar a responder"
 
 /** Resume os turnos da loja para a linha de horário da aba Adega. */

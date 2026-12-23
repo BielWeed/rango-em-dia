@@ -126,6 +126,15 @@ class TelaCheiaDialogTest : ClientesHarness() {
         )
     }
 
+    @Test
+    @Config(sdk = [34])
+    fun `no Android 14 o teclado tambem chega como inset em vez de empurrar a janela`() {
+        val janela = mostrarTelaCheia()
+        @Suppress("DEPRECATION")
+        val ajuste = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        assertEquals(ajuste, janela.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
+    }
+
     // ---- recorte da câmera e teclado -------------------------------------------------------------------------------------
 
     @Test

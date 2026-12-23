@@ -806,7 +806,7 @@ private fun NumeroAdegaCard(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "Use um número só da adega",
+                    text = "Use um número só do restaurante",
                     fontSize = 15.sp,
                     lineHeight = 20.sp,
                     fontWeight = FontWeight.Bold,
@@ -815,12 +815,12 @@ private fun NumeroAdegaCard(
                 )
             }
             Text(
-                text = "O robô responde todo mundo que escrever no WhatsApp Business deste celular. Use um chip só da adega, não o seu número pessoal, para a família e os amigos não receberem o cardápio.",
+                text = "O robô responde todo mundo que escrever no WhatsApp Business deste celular. Use um chip só do restaurante, não o seu número pessoal, para a família e os amigos não receberem o cardápio.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = "Para o WhatsApp confiar no número: use um chip que já tenha algum tempo de uso, preencha o perfil da adega no Business e nunca use este número para mandar propaganda em massa.",
+                text = "Para o WhatsApp confiar no número: use um chip que já tenha algum tempo de uso, preencha o perfil do restaurante no Business e nunca use este número para mandar propaganda em massa.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

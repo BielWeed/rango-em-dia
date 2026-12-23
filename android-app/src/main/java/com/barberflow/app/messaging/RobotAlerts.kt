@@ -288,7 +288,7 @@ internal class RobotAlerts(
         fun pauseTitle(resumeAt: Long, zone: ZoneId): String = "Robô em pausa até ${clock(resumeAt, zone)}"
 
         fun pauseText(resumeAt: Long, zone: ZoneId): String =
-            "Chegaram muitas mensagens de uma vez. Para proteger o número da adega, ele volta sozinho às ${clock(resumeAt, zone)}. " +
+            "Chegaram muitas mensagens de uma vez. Para proteger o número do restaurante, ele volta sozinho às ${clock(resumeAt, zone)}. " +
                 "Quem escrever até lá fica sem resposta automática."
 
         /**

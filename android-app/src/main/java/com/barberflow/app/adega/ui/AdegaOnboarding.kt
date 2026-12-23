@@ -176,7 +176,7 @@ internal fun evaluateAdegaOnboarding(
             subtitle = if (paymentReady) {
                 "Loja e pagamento configurados"
             } else {
-                "Informe o nome da adega e como recebe (Pix pede chave)"
+                "Informe o nome da casa e como recebe (Pix pede chave)"
             },
             done = paymentReady,
             target = Destination.Tab(MainTab.ADEGA),
@@ -223,7 +223,7 @@ internal fun AdegaOnboarding(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = "Primeiros passos da adega",
+            text = "Primeiros passos da casa",
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.semantics { heading() },
@@ -238,7 +238,7 @@ internal fun AdegaOnboarding(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = "Não foi possível conferir os dados da adega.",
+                        text = "Não foi possível conferir os dados da casa.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -275,7 +275,7 @@ internal fun AdegaOnboarding(
                             color = BarberColors.OkText,
                         )
                         Text(
-                            text = "${state.completedCount} de ${state.totalCount} passos concluídos. Sua adega já pode receber pedidos no WhatsApp.",
+                            text = "${state.completedCount} de ${state.totalCount} passos concluídos. Sua casa já pode receber pedidos no WhatsApp.",
                             style = MaterialTheme.typography.bodySmall,
                             color = GuiaAllDoneBannerBody,
                         )

@@ -106,6 +106,7 @@ fun validateUpdateManifestUrl(url: String) {
                 uri.rawFragment == null &&
                 uri.port in listOf(-1, 443),
         )
+        require(!otherAppPath.containsMatchIn(url)) // o canal de outro aplicativo nunca serve a este
     } catch (_: Exception) {
         throw GradleException("Update inputs require HTTPS and a base64 SPKI public EC P-256 key.")
     }
@@ -126,7 +127,8 @@ fun validateUpdatePublicKey(publicKey: String): String = try {
             key.params.order == curve.order &&
             key.params.cofactor == curve.cofactor,
     )
-    Base64.getEncoder().encodeToString(key.encoded)
+    // De novo, já no formato único: sem o "==" do fim, a mesma chave passaria na comparação de cima.
+    Base64.getEncoder().encodeToString(key.encoded).also { require(it !in otherAppsPublicKeys.values) }
 } catch (_: Exception) {
     throw GradleException("Update inputs require HTTPS and a base64 SPKI public EC P-256 key.")
 }

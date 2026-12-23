@@ -32,7 +32,7 @@ class ShellScreensTest : ShellHarness() {
             InstallItem.FUNCIONAMENTO to "Como está o robô",
             InstallItem.ATUALIZACOES to "Versão do app",
             InstallItem.COPIA to "Fazer cópia agora",
-            InstallItem.AJUDA to "Primeiros passos da adega",
+            InstallItem.AJUDA to "Primeiros passos da casa",
         )
         assertEquals("todo item precisa de um teste", InstallItem.entries.toSet(), marker.keys)
         for ((item, text) in marker) {
@@ -65,7 +65,7 @@ class ShellScreensTest : ShellHarness() {
     @Test fun `Ajuda shows the five adega onboarding steps and never talks about the barbershop`() {
         val activity = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.AJUDA)))
         activity.shows(
-            "Primeiros passos da adega",
+            "Primeiros passos da casa",
             "Ativar o aparelho",
             "Ligar o robô",
             "Cadastrar o cardápio",
@@ -84,7 +84,7 @@ class ShellScreensTest : ShellHarness() {
             MainTab.PEDIDOS to "Pedidos",
             MainTab.CARDAPIO to "Cardápio",
             MainTab.CLIENTES to "NENHUM CADASTRADO",
-            MainTab.ADEGA to "Sua adega",
+            MainTab.ADEGA to "Sua casa",
         )
         assertEquals("toda aba precisa de um teste", MainTab.entries.toSet(), expected.keys)
         for ((tab, marker) in expected) {

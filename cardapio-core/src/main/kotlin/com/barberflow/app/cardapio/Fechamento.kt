@@ -79,7 +79,7 @@ data class PedidoFechado(
     val conferirIdade: Boolean,
     val previsaoDe: Instant,
     val previsaoAte: Instant,
-    /** "40 a 60 min" ou "a partir das 11h30", como o cliente viu. */
+    /** "40 a 60 min" ou "a partir das 11h30", contado da hora em que confirmou. */
     val previsao: String,
 )
 

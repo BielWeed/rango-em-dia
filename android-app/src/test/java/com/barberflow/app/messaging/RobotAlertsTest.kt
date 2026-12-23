@@ -68,7 +68,7 @@ class RobotAlertsTest {
         val resumeAt = clock + 47 * minute
         assertEquals("Robô em pausa até 20:00", RobotAlerts.pauseTitle(resumeAt, saoPaulo))
         assertEquals(
-            "Chegaram muitas mensagens de uma vez. Para proteger o número da adega, ele volta sozinho às 20:00. " +
+            "Chegaram muitas mensagens de uma vez. Para proteger o número do restaurante, ele volta sozinho às 20:00. " +
                 "Quem escrever até lá fica sem resposta automática.",
             RobotAlerts.pauseText(resumeAt, saoPaulo),
         )

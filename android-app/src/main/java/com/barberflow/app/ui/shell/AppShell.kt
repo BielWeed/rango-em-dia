@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.Liquor
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +28,7 @@ enum class MainTab(val label: String) {
     PEDIDOS("Pedidos"),
     CARDAPIO("Cardápio"),
     CLIENTES("Clientes"),
-    ADEGA("Adega"),
+    ADEGA("Casa"),
     ;
 
     companion object {
@@ -99,5 +99,5 @@ private fun MainTab.icon(): ImageVector = when (this) {
     MainTab.CLIENTES -> Icons.Outlined.Person
     MainTab.PEDIDOS -> Icons.AutoMirrored.Outlined.ReceiptLong
     MainTab.CARDAPIO -> Icons.AutoMirrored.Outlined.MenuBook
-    MainTab.ADEGA -> Icons.Outlined.Liquor
+    MainTab.ADEGA -> Icons.Outlined.Home
 }
