@@ -840,7 +840,7 @@ class ReconhecerAposDevolverTest {
         assertEquals("robô calado", sentAntes, fake.sent.size)
         assertNull(db.dao().conversation(chat))
         assertEquals("nenhum cadastro provisório", 1, clientCount())
-        assertEquals("a agenda só diz se há outra pessoa com o mesmo nome", 1, fonte.chamadas)
+        assertEquals("conversa separada não lê a agenda", 0, fonte.chamadas)
 
         assertTrue(bindings.unblock(chat, tNova + 10_000L))
         val tDepois = tNova + 20_000L
