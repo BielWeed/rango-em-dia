@@ -299,7 +299,8 @@ class PedidoGrandeTest {
         val soEsfirras = Conversa(esfirras()).comeca().diz("1").diz("2").escolhe("Pedir mais")
         assertEquals(Tela.VARIOS, soEsfirras.m.tela)
         assertEquals(listOf("Carne, R$ 7,00", "Frango, R$ 7,00", "Queijo, R$ 7,50", "Ver carrinho"), soEsfirras.opcoes)
-        assertEquals(MotivoRuim.NAO_ENTENDI, soEsfirras.diz("voltar").motivo)
+        // Escrito, leva ao carrinho, de onde ele veio.
+        assertEquals(Tela.CARRINHO, soEsfirras.diz("voltar").m.tela); soEsfirras.escolhe("Pedir mais")
         assertEquals(Tela.CARRINHO, soEsfirras.diz("4").m.tela)
     }
 }

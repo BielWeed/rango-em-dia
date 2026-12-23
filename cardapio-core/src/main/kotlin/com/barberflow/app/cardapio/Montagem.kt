@@ -397,7 +397,7 @@ internal class Motor(private val casa: CasaNoTurno) {
     /** Desfaz uma pergunta. O carrinho nunca perde linha. */
     private fun voltar(m: Montagem): Passo = when (m.tela) {
         Tela.CATEGORIAS -> abrir(m, refeita = true)
-        Tela.ITENS, Tela.VARIOS -> voltarDaLista(m)
+        Tela.ITENS, Tela.VARIOS -> if (VOLTAR in m.mostrados) voltarDaLista(m) else voltarDaPrimeiraLista(m)
         Tela.QUANTAS -> mostrar(m.copy(tela = Tela.VARIOS, escolhidos = emptyList(), pagina = 0), refeita = true)
         Tela.QUANTIDADE, Tela.QUAL_LINHA, Tela.QUAL_ETAPA -> verCarrinho(m, refeita = true)
         Tela.INGREDIENTES -> when {
@@ -409,11 +409,13 @@ internal class Motor(private val casa: CasaNoTurno) {
         Tela.IDADE -> voltarDaIdade(m)
         Tela.COMO_QUER -> voltarDoRascunho(m)
         Tela.ETAPA -> voltarDaEtapa(m)
-        // Antes da primeira lista só há o carrinho, que ele deixou com "voltar" ou "Pedir mais"; sem carrinho, a lista de novo.
-        Tela.INICIO -> if (m.carrinho.isEmpty()) abrir(m, refeita = true) else verCarrinho(m, refeita = true)
+        Tela.INICIO -> voltarDaPrimeiraLista(m)
         // No carrinho, "voltar" segue o mesmo caminho de "Pedir mais" (que trata carrinho cheio) e nunca tira item.
         Tela.CARRINHO -> pedirMais(m, refeita = true)
     }
+
+    /** Antes da primeira lista só há o carrinho, que ele deixou com "voltar" ou "Pedir mais"; sem carrinho, a lista de novo. */
+    private fun voltarDaPrimeiraLista(m: Montagem): Passo = if (m.carrinho.isEmpty()) abrir(m, refeita = true) else verCarrinho(m, refeita = true)
 
     private fun voltarDaLista(m: Montagem): Passo {
         val cardapioId = m.cardapioId
