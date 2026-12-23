@@ -220,14 +220,15 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         if (readFailed) return@remember null
         val casa = casaOrNull ?: return@remember null
         val guardado = guardadoOrNull ?: return@remember null
+        val atraso = casa.atrasoEm(Instant.ofEpochMilli(nowEpochMs))
         val entrega = Prazo(
             storeSettings.estimatedDeliveryMinMinutes,
             storeSettings.estimatedDeliveryMaxMinutes,
-        ).takeIf { casa.entregaAtiva }
+        ).comAtraso(atraso).takeIf { casa.entregaAtiva }
         val retirada = Prazo(
             casa.retiradaMinMinutes,
             casa.retiradaMaxMinutes,
-        ).takeIf { casa.retiradaAtiva }
+        ).comAtraso(atraso).takeIf { casa.retiradaAtiva }
         when (guardado) {
             Guardado.Nenhum -> estadoSemCardapio(entrega, retirada)
             Guardado.Estragado -> estadoCardapioEstragado(entrega, retirada)
@@ -420,6 +421,16 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     estado = estadoCasa,
                     busy = host.busy,
                     onPausar = { if (!host.busy) showPauseDialog = true },
+                    atraso = casaOrNull?.atrasoEm(Instant.ofEpochMilli(nowEpochMs)) ?: 0,
+                    onAtrasar = { minutos ->
+                        if (!host.busy) host.execute {
+                            val ficou = casaRepo.atrasar(minutos, Instant.ofEpochMilli(pedidosNowEpochMs())) ?: throw FeedbackNotice("O horário acabou agora: o prazo não mudou.")
+                            "Prazo com $ficou min a mais até o fim deste horário."
+                        }
+                    },
+                    onPrazoNormal = {
+                        if (!host.busy) host.execute { casaRepo.voltarAoPrazoNormal(); "Prazo de volta ao normal." }
+                    },
                     onVoltar = {
                         if (!host.busy) {
                             host.execute {
@@ -760,11 +771,15 @@ private fun StatusChipsRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CasaStatusCard(
     estado: EstadoNaTela,
     busy: Boolean,
     onPausar: () -> Unit,
+    atraso: Int,
+    onAtrasar: (Int) -> Unit,
+    onPrazoNormal: () -> Unit,
     onVoltar: () -> Unit,
 ) {
     val cores = MaterialTheme.colorScheme
@@ -859,6 +874,7 @@ private fun CasaStatusCard(
         border = BorderStroke(1.dp, borderColor),
         modifier = Modifier.fillMaxWidth(),
     ) {
+        Column {
         if (!temAcao) {
             Box(
                 modifier = Modifier
@@ -887,7 +903,33 @@ private fun CasaStatusCard(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             )
         }
+        if (estado.situacao == SituacaoNaTela.ABERTA && !semRecebimento) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (atraso < RestauranteEntity.ATRASO_MAXIMO) {
+                    BotaoDePrazo("+15 min", busy) { onAtrasar(15) }
+                    BotaoDePrazo("+30 min", busy) { onAtrasar(30) }
+                }
+                if (atraso > 0) BotaoDePrazo("Tirar os $atraso min a mais", busy, onPrazoNormal)
+            }
+        }
+        }
     }
+}
+
+@Composable
+private fun BotaoDePrazo(texto: String, busy: Boolean, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = !busy,
+        shape = RoundedCornerShape(50),
+        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        modifier = Modifier.heightIn(min = 48.dp),
+    ) { Text(texto, style = MaterialTheme.typography.labelLarge) }
 }
 
 private data class OpcaoDialogoCasa(

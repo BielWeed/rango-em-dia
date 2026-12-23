@@ -1,5 +1,6 @@
 package com.barberflow.app.adega.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.PrimaryKey
@@ -60,6 +61,9 @@ data class RestauranteEntity(
     val fechadaPelaCasa: String? = null,
     val pausadaAte: Long? = null,
     val umPorVez: Boolean = true,
+    /** "+15 min" e "+30 min": quanto o prazo está maior que o normal, até [atrasoAte]. Passada a hora, vale zero sozinho. */
+    @ColumnInfo(defaultValue = "0") val atrasoMinutes: Int = 0,
+    val atrasoAte: Long? = null,
 ) {
     init {
         require(singleton == 1) { "a casa é uma só" }
@@ -67,7 +71,10 @@ data class RestauranteEntity(
         require(enderecoDaCasa.length <= 200) { "endereço longo demais" }
         require(fechadaPelaCasa == null || fechadaPelaCasa == SEMPRE || runCatching { LocalDate.parse(fechadaPelaCasa) }.isSuccess) { "fechamento inválido" }
         require(pausadaAte == null || pausadaAte >= ATE_EU_VOLTAR) { "pausa inválida" }
+        require(atrasoMinutes in 0..ATRASO_MAXIMO) { "atraso inválido" }
     }
+
+    fun atrasoEm(agora: Instant): Int = if (atrasoAte != null && agora.toEpochMilli() < atrasoAte) atrasoMinutes else 0
 
     fun casaAgora() = CasaAgora(
         fechada = fechadaPelaCasa?.let { Acabou(if (it == SEMPRE) null else LocalDate.parse(it)) },
@@ -77,6 +84,7 @@ data class RestauranteEntity(
     companion object {
         const val SEMPRE: String = "SEMPRE"
         const val ATE_EU_VOLTAR: Long = -1L
+        const val ATRASO_MAXIMO: Int = 120
     }
 }
 
@@ -158,6 +166,21 @@ class RoomCasaRepository(private val db: AppDatabase) {
 
     /** [ate] `null` = até eu voltar. */
     suspend fun pausar(ate: Instant?) = estado { it.copy(pausadaAte = ate?.toEpochMilli() ?: RestauranteEntity.ATE_EU_VOLTAR) }
+
+    /**
+     * Soma [minutos] ao prazo de entrega e de retirada até o fim do turno que está valendo. Devolve o atraso que ficou; `null` = nada mudou,
+     * porque nenhum cardápio está valendo agora. Quem já confirmou continua com a previsão que recebeu.
+     */
+    suspend fun atrasar(minutos: Int, agora: Instant): Int? = db.withTransaction {
+        val casa = db.restaurante().casa() ?: return@withTransaction null
+        val g = casa.guardado() as? Guardado.Pronto ?: return@withTransaction null
+        val fim = momento(g.cardapio.cardapios, g.turnos, casa.casaAgora(), agora, resolveStoreTimeZone(db)).valendo.maxOfOrNull { it.aceitaAte } ?: return@withTransaction null
+        val novo = (casa.atrasoEm(agora) + minutos).coerceAtMost(RestauranteEntity.ATRASO_MAXIMO)
+        db.restaurante().salvar(casa.copy(atrasoMinutes = novo, atrasoAte = fim.toEpochMilli()))
+        novo
+    }
+
+    suspend fun voltarAoPrazoNormal() = estado { it.copy(atrasoMinutes = 0, atrasoAte = null) }
 
     suspend fun voltarDaPausa() = estado { it.copy(pausadaAte = null) }
 
@@ -256,14 +279,15 @@ internal fun lojaDoTurno(
     agora: Instant,
     fuso: ZoneId,
 ): LojaNoTurno {
+    val atraso = casa.atrasoEm(agora)
     val vendeAlcool = StoreAvailability.alcoholAllowed(ajustes, agora.atZone(fuso).toLocalTime())
     return LojaNoTurno(
         casa = casaNoTurno(cardapio, turnos, estado, agora, fuso, vendeAlcool, casa.umPorVez),
         agora = agora,
         voltaAs = momento(cardapio.cardapios, turnos, estado, agora, fuso).voltaAs,
         nome = ajustes.storeName,
-        entrega = Prazo(ajustes.estimatedDeliveryMinMinutes, ajustes.estimatedDeliveryMaxMinutes).takeIf { casa.entregaAtiva },
-        retirada = Prazo(casa.retiradaMinMinutes, casa.retiradaMaxMinutes).takeIf { casa.retiradaAtiva },
+        entrega = Prazo(ajustes.estimatedDeliveryMinMinutes, ajustes.estimatedDeliveryMaxMinutes).comAtraso(atraso).takeIf { casa.entregaAtiva },
+        retirada = Prazo(casa.retiradaMinMinutes, casa.retiradaMaxMinutes).comAtraso(atraso).takeIf { casa.retiradaAtiva },
         enderecoDaCasa = casa.enderecoDaCasa,
         bairros = bairros,
         minimoCents = ajustes.minOrderCents,

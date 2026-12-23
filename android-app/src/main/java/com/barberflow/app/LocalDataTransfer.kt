@@ -1379,6 +1379,9 @@ class LocalDataTransfer(
         var fechadaPelaCasa: String? = null
         var pausadaAte: Long? = null
         var umPorVez: Boolean? = null
+        // Cópia feita antes do "+15 min" não traz os dois: a casa volta sem atraso.
+        var atrasoMinutes = 0
+        var atrasoAte: Long? = null
         while (stream.hasNext()) {
             when (stream.nextName()) {
                 "singleton" -> singleton = readStrictInt(stream, "singleton")
@@ -1391,6 +1394,8 @@ class LocalDataTransfer(
                 "fechadaPelaCasa" -> fechadaPelaCasa = readOptionalText(stream, "fechadaPelaCasa")
                 "pausadaAte" -> pausadaAte = if (skipIfNull(stream)) null else readStrictLong(stream, "pausadaAte")
                 "umPorVez" -> umPorVez = readStrictFlag(stream, "umPorVez")
+                "atrasoMinutes" -> atrasoMinutes = readStrictInt(stream, "atrasoMinutes")
+                "atrasoAte" -> atrasoAte = if (skipIfNull(stream)) null else readStrictLong(stream, "atrasoAte")
                 else -> stream.skipValue()
             }
         }
@@ -1406,6 +1411,8 @@ class LocalDataTransfer(
             fechadaPelaCasa = fechadaPelaCasa,
             pausadaAte = pausadaAte,
             umPorVez = requireField(umPorVez, "umPorVez"),
+            atrasoMinutes = atrasoMinutes,
+            atrasoAte = atrasoAte,
         )
     }
 

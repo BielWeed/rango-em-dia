@@ -72,7 +72,7 @@ class PedidoDoRestauranteMigrationTest {
         val db = abrir()
         try {
             val lido = runBlocking { OrderStore(db).order("o1") }!!
-            assertEquals(6, db.openHelper.writableDatabase.version)
+            assertEquals(7, db.openHelper.writableDatabase.version)
             assertEquals(listOf(7, 7_190L, 10_000L, "Rua A, 1", "Ana"), listOf(lido.order.orderNumber, lido.order.totalCents, lido.order.cashChangeForCents, lido.order.deliveryAddress, lido.order.customerNameSnapshot))
             assertEquals(Recebimento.ENTREGA, lido.order.recebimento); assertEquals("", lido.order.observacao); assertNull(lido.order.previsaoDe); assertNull(lido.order.previsaoAte)
             assertEquals("Heineken", lido.items.single().productNameSnapshot); assertNull(lido.items.single().detailsJson)
@@ -94,7 +94,24 @@ class PedidoDoRestauranteMigrationTest {
         } finally { db.close() }
     }
 
-    /** O Room confere sozinho as colunas ao abrir; isto garante que o arquivo 6.json guardado é o do código. */
+    /** 6 -> 7: a casa que já estava montada continua igual, sem atraso nenhum. */
+    @Test fun aCasaMontadaNaoNasceAtrasada() {
+        criar(6) { db ->
+            db.execSQL(
+                "INSERT INTO restaurante (singleton, cardapioJson, entregaAtiva, retiradaAtiva, retiradaMinMinutes, retiradaMaxMinutes, enderecoDaCasa, fechadaPelaCasa, pausadaAte, umPorVez) " +
+                    "VALUES (1, '{\"v\":1}', 1, 1, 15, 25, 'Rua do Mercado, 10', 'SEMPRE', -1, 0)",
+            )
+        }
+        val db = abrir()
+        try {
+            assertEquals(
+                RestauranteEntity(1, "{\"v\":1}", true, true, 15, 25, "Rua do Mercado, 10", "SEMPRE", -1L, false, atrasoMinutes = 0, atrasoAte = null),
+                runBlocking { db.restaurante().casa() },
+            )
+        } finally { db.close() }
+    }
+
+    /** O Room confere sozinho as colunas ao abrir; isto garante que o arquivo 7.json guardado é o do código. */
     @Test fun bancoNovoEBancoAtualizadoTemAsMesmasColunas() {
         fun colunas(db: AppDatabase, tabela: String) = db.openHelper.writableDatabase.query("PRAGMA table_info($tabela)").use { c -> buildSet { while (c.moveToNext()) add(listOf(c.getString(1), c.getString(2), c.getString(3), c.getString(4))) } }
         criar(4) {}
@@ -103,7 +120,7 @@ class PedidoDoRestauranteMigrationTest {
         val novo = abrir(); val novas = listOf("orders", "order_items", "restaurante").map { colunas(novo, it) }; novo.close()
         assertEquals(novas, velhas)
         for ((i, tabela) in listOf("orders", "order_items", "restaurante").withIndex()) {
-            val campos = esquema(6).getJSONArray("entities").let { a -> (0 until a.length()).map(a::getJSONObject) }.first { it.getString("tableName") == tabela }.getJSONArray("fields")
+            val campos = esquema(7).getJSONArray("entities").let { a -> (0 until a.length()).map(a::getJSONObject) }.first { it.getString("tableName") == tabela }.getJSONArray("fields")
             assertEquals(tabela, novas[i].map { it[0] }.toSet(), (0 until campos.length()).map { campos.getJSONObject(it).getString("columnName") }.toSet())
         }
     }

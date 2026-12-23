@@ -781,6 +781,28 @@ class PedidosScreenTest : ShellHarness() {
     }
 
     @Test
+    fun `extra minutes change what the robot promises until the shift ends`() {
+        val lojaRepo = RoomLojaRepository(db)
+        val normal = runBlocking { lojaRepo.loja("cli-ana", fixedNow) }
+        val activity = launch(null)
+        activity.shows("+15 min", "+30 min"); activity.doesNotShow("Tirar os")
+
+        activity.click("+15 min")
+        awaitDb({ db.restaurante().casa()?.atrasoMinutes }) { it == 15 }
+        activity.shows("Prazo com 15 min a mais até o fim deste horário.", "Tirar os 15 min a mais")
+        activity.click("+30 min")
+        awaitDb({ db.restaurante().casa()?.atrasoMinutes }) { it == 45 }
+        val apertada = runBlocking { lojaRepo.loja("cli-ana", fixedNow) }
+        assertEquals(normal.entrega?.comAtraso(45), apertada.entrega); assertEquals(normal.retirada?.comAtraso(45), apertada.retirada)
+        val fim = runBlocking { db.restaurante().casa()?.atrasoAte }!!
+        assertEquals("no fim do turno o prazo volta sozinho", normal.entrega, runBlocking { lojaRepo.loja("cli-ana", fim) }.entrega)
+
+        activity.shows("Tirar os 45 min a mais"); activity.click("Tirar os 45 min a mais")
+        awaitDb({ db.restaurante().casa()?.atrasoMinutes }) { it == 0 }
+        assertEquals(normal.entrega, runBlocking { lojaRepo.loja("cli-ana", fixedNow) }.entrega)
+    }
+
+    @Test
     fun `repeated tap on pause and close options writes only once`() {
         val sqlDb = db.openHelper.writableDatabase
         sqlDb.execSQL("CREATE TABLE _write_log (n INTEGER)")

@@ -10,7 +10,10 @@ enum class Pagamento { PIX, CARTAO, DINHEIRO }
 /** "Outro bairro", quando a casa entrega na cidade toda, é um destes, no fim da lista. */
 data class Bairro(val id: String, val nome: String, val taxaCents: Long)
 
-data class Prazo(val minMin: Int, val maxMin: Int)
+data class Prazo(val minMin: Int, val maxMin: Int) {
+    /** A cozinha apertou: os dois lados andam juntos. */
+    fun comAtraso(minutos: Int) = Prazo(minMin + minutos, maxMin + minutos)
+}
 
 /** A casa no instante do turno: o que o fechamento precisa saber de fora. [entrega] e [retirada] `null` = a casa não faz. */
 data class LojaNoTurno(

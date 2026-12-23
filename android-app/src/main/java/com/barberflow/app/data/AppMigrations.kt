@@ -80,7 +80,15 @@ object AppMigrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+    /** 6 -> 7: "+15 min" no prazo. Nenhuma casa nasce atrasada; nada que existe muda. */
+    val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            addColumnIfMissing(db, "restaurante", "atrasoMinutes", "INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, "restaurante", "atrasoAte", "INTEGER")
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 
     /** Devolve `true` quando a coluna foi criada agora, `false` quando já existia. */
     private fun addColumnIfMissing(db: SupportSQLiteDatabase, table: String, column: String, type: String): Boolean {

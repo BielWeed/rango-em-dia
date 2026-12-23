@@ -128,7 +128,7 @@ class StockMigrationTest {
             val colsAfter = columns(migrated.openHelper.writableDatabase, "product_variants")
             assertTrue("stockCount" in colsAfter)
             assertTrue("stockSetAt" in colsAfter)
-            assertEquals(6, migrated.openHelper.writableDatabase.version)
+            assertEquals(7, migrated.openHelper.writableDatabase.version)
         } finally {
             migrated.close()
         }
@@ -204,7 +204,7 @@ class StockMigrationTest {
             .allowMainThreadQueries()
             .build()
         try {
-            assertEquals(6, migrated.openHelper.writableDatabase.version)
+            assertEquals(7, migrated.openHelper.writableDatabase.version)
             val variant = requireNotNull(runBlocking { RoomCatalogRepository(migrated).snapshot().variant("v-fardo") })
             assertNull(variant.stockCount)
             assertNull(variant.stockSetAt)
