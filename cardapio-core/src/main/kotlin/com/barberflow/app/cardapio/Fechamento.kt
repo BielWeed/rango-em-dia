@@ -473,10 +473,10 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     }
 }
 
-/** Na pergunta do endereço: quer a pergunta de antes. */
 /** Na hora do endereço, isto não é rua: volta aos bairros ou, se a casa tem retirada, troca para ela. */
 fun ordemNoEndereco(escrito: String, loja: LojaNoTurno): Boolean = nomeSimples(escrito).let { it in QUER_VOLTAR || (loja.retirada != null && PARA_RETIRAR.matches(it)) }
 
+/** Na pergunta do endereço: quer a pergunta de antes. */
 private val QUER_VOLTAR = setOf("voltar", "volta", "voltar para o bairro", "mudar o bairro", "mudar bairro", "bairro errado")
 
 /** Entrou na observação e desistiu: "OBS: não" só confundiria a cozinha. */

@@ -599,6 +599,8 @@ class OrderConversationCoordinator(
         }
         // "1" e logo "aceita cartão?": a pergunta não escolhe nada na tela que ainda não saiu, e a resposta vai junto dela.
         if (state.step == OrderStep.PEDIDO && runner.perguntaDaCasa(turn.clientId, text, turn.now)) return true
+        // "Av 7" e logo "obrigada": a rua ainda falta, e o agradecimento não é ela.
+        if (state.step == OrderStep.PEDIDO && state.pedido.parte == Parte.ENDERECO && ehCortesia(normalized)) return false
         if (state.step == OrderStep.PEDIDO) return desiste(normalized) || queixaDeOutroPedido(normalized) || (rebuiltReached && runner.entendeNoPedido(turn.clientId, state.pedido, text, turn.now))
         val choice = parseMenuNumber(text)
         return when (state.step) {

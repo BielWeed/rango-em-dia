@@ -1389,7 +1389,7 @@ class RestauranteWhatsAppTest {
     @Test
     fun `audio followed by a number still says the robot cannot hear`() = runBlocking<Unit> {
         seedCasaDaPraca(retiradaAtiva = true); reachCart(); now += 60_000L
-        processor().process(batch(event("", mediaKind = MediaKind.AUDIO, time = now - 300L), event("1", time = now)))
+        processor().process(batch(event("🎤 Mensagem de voz (0:05)", mediaKind = MediaKind.AUDIO, time = now - 300L), event("1", time = now)))
         assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith(TextosDaCasa.MIDIA)); assertEquals(Parte.RECEBER, pedido().parte)
     }
 
@@ -1406,6 +1406,17 @@ class RestauranteWhatsAppTest {
         reachCart(); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1"))
         baloes("Rua das Flores, 120", "obrigada")
         assertEquals("Rua das Flores, 120", pedido().endereco); assertEquals(Parte.CONFERE_ENDERECO, pedido().parte)
+        assertEquals(SendResult.Sent, say("cancelar"))
+        reachCart(); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1"))
+        baloes("Av 7", "obrigada"); assertEquals(Parte.ENDERECO, pedido().parte); assertNull(pedido().endereco)
+        assertEquals(SendResult.Sent, say("obrigada")); assertEquals("sozinha também não é a rua", Parte.ENDERECO, pedido().parte); assertNull(pedido().endereco)
+    }
+
+    @Test
+    fun `question at the summary and then cancel never says both things`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachSummary(); baloes("aceita cartão?", "cancelar")
+        val fala = fake.sent.last().second
+        assertTrue(fala, "Aceitamos " in fala); assertTrue(fala, "nada foi enviado para a casa" in fala); assertFalse(fala, "continua como está" in fala)
     }
 
     @Test

@@ -253,8 +253,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Para as 19h" não responde nenhuma das duas, e calar seria deixar o cliente esperando para as 19h.
         val respondendo = !pergunta && (parte == Parte.PAGAMENTO || parte == Parte.RESUMO)
         val resposta = if (parte == Parte.TROCO || (respondendo && !falaDeOutraHora(normalizeCommand(escrito)))) null
-            else duvida(s, normalizeCommand(escrito), loja)?.let { if (parte == Parte.RESUMO) "$it\nSeu pedido continua como está no resumo." else it }
-        fun responde(r: String) = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(r), ctx, loja).contandoDuvida(s).copy(aviso = r)
+            else duvida(s, normalizeCommand(escrito), loja)?.let { if (parte == Parte.RESUMO) it + CONTINUA_NO_RESUMO else it }
+        fun responde(r: String) = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(r), ctx, loja).contandoDuvida(s).copy(aviso = r.removeSuffix(CONTINUA_NO_RESUMO))
+        // "Obrigada" depois de escolher o bairro não é a rua: a pergunta volta, com o mesmo teto das dúvidas.
+        if (parte == Parte.ENDERECO && ehCortesia(normalizeCommand(escrito)) && s.softErrorCount < MAX_DUVIDAS) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja).contandoDuvida(s)
         // "Aceita cartão?" não pode virar a rua da entrega; "Rua X, 120, ok?" pode.
         // "Pode entregar na portaria?" na observação é o próprio recado.
         val recado = parte == Parte.OBSERVACAO && mexeNoPedido(normalizeCommand(escrito), loja)
@@ -494,6 +496,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         const val MAX_DUVIDAS = 5
         const val NAO_ENTENDI_O_MENU = "Não entendi. Responda só com o número."
         const val CONTINUE = "Para continuar, responda à última pergunta."
+        const val CONTINUA_NO_RESUMO = "\nSeu pedido continua como está no resumo."
         const val LOCAL = "Recebi sua localização. Ela vai junto com o endereço."
         val COMPROVANTES = setOf(MediaKind.IMAGE, MediaKind.IMAGE_WITH_CAPTION, MediaKind.DOCUMENT)
     }
