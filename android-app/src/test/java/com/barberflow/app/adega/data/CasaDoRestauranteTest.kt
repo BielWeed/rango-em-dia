@@ -144,13 +144,25 @@ class CasaDoRestauranteTest {
     }
 
     @Test fun copiaDeSegurancaLevaETraz() = runBlocking {
-        monta("marmita", "pizza", "bebidas"); casa.mudarCasa { it.copy(entregaAtiva = false, retiradaAtiva = true, enderecoDaCasa = "Rua do Mercado, 10") }; casa.pausar(null)
+        monta("marmita", "pizza", "bebidas"); casa.mudarCasa { it.copy(entregaAtiva = false, retiradaAtiva = true, enderecoDaCasa = "Rua do Mercado, 10", mandarParaCozinha = false, atrasoMinutes = 30, atrasoAte = 1_800_000_000_000L) }; casa.pausar(null)
         val copia = LocalDataTransfer(db).exportJson(); val antes = db.restaurante().casa()
         val outro = novoBanco()
         try {
             RoomCasaRepository(outro).mudar { _, _ -> montar(setOf("acai")) { "x${n++}" } to emptyList() }
             LocalDataTransfer(outro).restoreJson(copia)
             assertEquals(antes, outro.restaurante().casa())
+        } finally { outro.close() }
+    }
+
+    @Test fun copiaDeAntesDosCamposNovosAbreComOValorDeSempre() = runBlocking {
+        monta("marmita"); casa.mudarCasa { it.copy(mandarParaCozinha = false, atrasoMinutes = 15, atrasoAte = 1_800_000_000_000L) }
+        val copia = org.json.JSONObject(LocalDataTransfer(db).exportJson())
+        val linha = copia.getJSONObject("tables").getJSONArray("restaurante").getJSONObject(0)
+        for (campo in listOf("mandarParaCozinha", "atrasoMinutes", "atrasoAte")) { assertTrue(campo, linha.has(campo)); linha.remove(campo) }
+        val outro = novoBanco()
+        try {
+            LocalDataTransfer(outro).restoreJson(copia.toString())
+            assertEquals(db.restaurante().casa()!!.copy(mandarParaCozinha = true, atrasoMinutes = 0, atrasoAte = null), outro.restaurante().casa())
         } finally { outro.close() }
     }
 
