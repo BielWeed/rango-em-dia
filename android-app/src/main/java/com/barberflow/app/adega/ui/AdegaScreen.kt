@@ -525,6 +525,7 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                         title = "Mandar para a cozinha ao aceitar",
                         checked = casa.mandarParaCozinha,
                         enabled = enabled,
+                        ajuda = "Se a cozinha responder pelo WhatsApp, bloqueie o contato dela em Clientes. Senão o robô atende.",
                         onCheckedChange = { checked ->
                             host.execute {
                                 casaRepo.mudarCasa { it.copy(mandarParaCozinha = checked) }
@@ -840,6 +841,7 @@ private fun SettingsSwitchRow(
     title: String,
     checked: Boolean,
     enabled: Boolean,
+    ajuda: String? = null,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
@@ -856,12 +858,14 @@ private fun SettingsSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            ajuda?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
         Switch(
             checked = checked,
             onCheckedChange = null,
