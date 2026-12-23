@@ -48,6 +48,13 @@ class UmPorVezTest {
         c.diz(c.numero("Escolher de novo")).diz("1"); assertEquals("recomeça e fica só com o que ele quer", listOf(antes.first()), c.m.marcados)
     }
 
+    @Test fun tudoJuntoRepetirUmJaMarcadoTambemPergunta() {
+        val c = juntos(hamburguer()).escolhe("X-salada"); c.diz(c.numero("Colocar")).diz("1"); assertEquals(Tela.COMO_QUER, c.m.tela)
+        c.diz(c.numero("Mudar")).diz("1")
+        assertEquals(Tela.ETAPA, c.m.tela); assertTrue(c.avisos, c.avisos.startsWith("Já está na lista"))
+        c.pronto(); assertEquals(Tela.COMO_QUER, c.m.tela); assertEquals(listOf("adi.bacon"), c.m.rascunho!!.escolhas.porEtapa["adi"])
+    }
+
     /** Trocar o tamanho não é trocar o pedido: a mesma calabresa, na broto, continua sem cebola. */
     @Test fun trocarOTamanhoGuardaOSemCebola() {
         val c = duasMetades().escolhe("Tirar ingrediente"); c.diz(c.numero("Cebola, na calabresa")); c.pronto()
