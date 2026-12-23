@@ -121,6 +121,24 @@ class FechamentoTest {
         assertEquals("120", c.diz("120").p.endereco); assertTrue(c.faz("Está certo", "Pix", "Confirmar").fechado.temLocalizacao)
     }
 
+    @Test fun quemEscreveONomeDaOpcaoEscolhe() {
+        val c = marmitaPronta().diz("fechar pedido"); assertEquals(Parte.RECEBER, c.parte)
+        assertEquals(Parte.BAIRRO, c.diz("Entregar").parte)
+        c.diz("Vila Longe"); assertEquals(Parte.BAIRRO, c.parte); assertFalse(c.falar.entendeu)
+        assertEquals("Não achei esse bairro na lista. Se o seu não aparece, mande 0 e depois 4 para falar com a casa.", c.avisos)
+        assertEquals(Parte.ENDERECO, c.diz("centro!").parte)
+        c.diz("Rua das Flores, 120").diz("sim"); assertEquals(Parte.PAGAMENTO, c.parte)
+        c.diz("dinheiro"); assertEquals("com ou sem troco: na dúvida, pergunta", Parte.PAGAMENTO, c.parte); assertFalse(c.falar.entendeu)
+        assertEquals(Pagamento.CARTAO, c.diz("cartao").p.pagamento)
+    }
+
+    @Test fun nomeDaOpcaoNaMontagem() {
+        val c = marmitaPronta().diz("pedir mais").diz("marmita").diz("m").diz("frango")
+        assertTrue(c.texto, c.texto.startsWith("*Montando: Marmita M*\n✓ Frango grelhado"))
+        c.diz("feijao"); assertTrue(c.texto, "✓ Feijão" in c.texto); c.diz("arroz e salada"); assertFalse("duas coisas numa frase não se adivinha", c.falar.entendeu)
+        assertEquals(2, c.diz("pronto").p.montagem.carrinho.size)
+    }
+
     @Test fun simConfirmaOResumo() {
         fun noResumo() = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Pix")
         for (fala in listOf("sim", "Confirmo", "confirmar")) assertTrue(fala, noResumo().diz(fala).a is Andamento.Confirmado)

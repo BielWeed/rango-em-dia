@@ -251,7 +251,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
     // ---- Resposta do cliente
 
-    fun responder(p: Pedido, baloes: List<String>): Andamento {
+    fun responder(p: Pedido, ditos: List<String>): Andamento {
+        val baloes = peloNome(p, ditos)
         if (p.parte == Parte.MONTANDO) return daMontagem(p, responder(p.montagem, baloes, loja.casa))
         if (lerEscolhas(baloes, 1, Limite(1, 1)) == Resposta.Menu) return daMontagem(p, Passo.MenuPrincipal(p.montagem.semPendencia()))
         val escrito = baloes.joinToString(" ").replace(ESPACOS, " ").trim()
@@ -261,10 +262,29 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             Parte.OBSERVACAO -> observacao(p, escrito)
             else -> when (val lida = lerEscolhas(if (p.parte == Parte.CONFERE_ENDERECO || p.parte == Parte.RESUMO) listOf(simOuNao(escrito, p.parte)) else baloes, p.mostrados.size, Limite(1, 1))) {
                 is Resposta.Numeros -> escolher(p, p.mostrados[lida.valores.single() - 1])
-                is Resposta.Ruim -> naoEntendi(p, Avisos.motivo(lida.motivo, Limite(1, 1), ""))
+                is Resposta.Ruim -> {
+                    val bairro = p.parte == Parte.BAIRRO && escrito.any { it.isLetter() }
+                    naoEntendi(p, if (bairro) TelasDoFechamento.BAIRRO_FORA else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
+                }
                 else -> naoEntendi(p, Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""))
             }
         }
+    }
+
+    /**
+     * Quem escreve "calabresa", "pix" ou "pronto" escolheu o que está na lista que acabou de ler. Vale o nome inteiro, ou o começo dele, e só
+     * quando uma opção só combina: na dúvida, a mensagem segue como veio e o robô pede o número. Idade, endereço e resumo ficam de fora.
+     */
+    private fun peloNome(p: Pedido, baloes: List<String>): List<String> {
+        val escrito = nomeSimples(baloes.singleOrNull() ?: return baloes)
+        if (escrito.none { it.isLetter() } || p.parte in SO_NUMERO || (p.parte == Parte.MONTANDO && p.montagem.tela == Tela.IDADE)) return baloes
+        val agora = reexibir(p) as? Andamento.Falar ?: return baloes
+        val mesmaLista = agora.pedido.parte == p.parte && agora.pedido.mostrados == p.mostrados && agora.pedido.montagem.mostrados == p.montagem.mostrados
+        if (agora.refeita || !mesmaLista) return baloes
+        val nomes = agora.fala.opcoes.map { nomeSimples(it.texto.substringBefore(", ").substringBefore(" (").removeSuffix(" ✓")) }
+        val iguais = nomes.indices.filter { nomes[it] == escrito }
+        val achados = iguais.ifEmpty { if (escrito.length < 3) emptyList() else nomes.indices.filter { nomes[it].startsWith("$escrito ") } }
+        return achados.singleOrNull()?.let { listOf("${it + 1}") } ?: baloes
     }
 
     /** "Está certo?" pede um "sim" escrito. Só a palavra sozinha: "sim, mas é casa 2" não confirma nada. No resumo, "não" não diz o que mudar. */
@@ -386,6 +406,12 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
 /** Endereço e observação. */
 const val MAX_TEXTO: Int = 200
+/** Sem acento, sem enfeite nas pontas e com um espaço só: "  Pão de Açúcar! " e "pao de acucar" são o mesmo nome. */
+private fun nomeSimples(texto: String): String =
+    java.text.Normalizer.normalize(texto.lowercase(), java.text.Normalizer.Form.NFD).filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
+        .replace(ESPACOS, " ").trim { !it.isLetterOrDigit() }
+
+private val SO_NUMERO = setOf(Parte.ENDERECO, Parte.TROCO, Parte.OBSERVACAO, Parte.RESUMO, Parte.CONFERE_ENDERECO)
 private val SEM_TROCO = setOf("nao", "nao precisa", "nao preciso", "nao precisa de troco", "sem troco", "nao quero troco", "trocado", "valor exato", "exato", "certinho")
 private val ESPACOS = Regex("\\s+")
 private val DINHEIRO = Regex("(?:(?:troco )?(?:para|pra|p/) |nota de )?(?:r\\$ ?)?([0-9]{1,3}(?:\\.[0-9]{3})+|[0-9]{1,7})(?:[,.]([0-9]{2}))?(?: ?reais)?")

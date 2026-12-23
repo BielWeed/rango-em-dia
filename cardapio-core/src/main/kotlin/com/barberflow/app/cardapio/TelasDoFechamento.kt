@@ -110,6 +110,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
 
     companion object {
         const val SEM_BAIRRO = "A casa não está mais entregando nesse bairro."
+        const val BAIRRO_FORA = "Não achei esse bairro na lista. Se o seu não aparece, mande 0 e depois 4 para falar com a casa."
         const val LOCALIZACAO = "Recebi sua localização. Ela vai junto com o endereço."
         const val ENDERECO_CURTO = "Preciso do endereço completo. Exemplo: Rua das Flores, 120, portão azul"
         const val TEXTO_LONGO = "Ficou longo demais. Escreva em até $MAX_TEXTO letras."
