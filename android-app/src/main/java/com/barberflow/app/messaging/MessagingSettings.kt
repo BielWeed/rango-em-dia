@@ -208,9 +208,10 @@ class MessagingSettings(
             editor.putString(KEY_DISMISSED_CONFIRMATIONS, array.toString())
         }
         val diagnostico = preferences.getString("diagnostic", null).orEmpty()
+        val citado = limpos.firstOrNull { diagnostico.endsWith(" ($it)") }
         when {
             limpos.any { diagnostico == respostaNaoEnviada(it) } -> editor.putString("diagnostic", respostaNaoEnviada(null))
-            limpos.any { diagnostico.endsWith("($it)") } -> editor.putString("diagnostic", diagnostico.substringBeforeLast(" ("))
+            citado != null -> editor.putString("diagnostic", diagnostico.removeSuffix(" ($citado)"))
         }
         check(editor.commit())
     }

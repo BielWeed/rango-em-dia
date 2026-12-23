@@ -73,18 +73,19 @@ class DuvidasTest {
 
     /** "Quero pedir" e "retirar" enganavam: um abria outro pedido, o outro respondia onde a casa fica. */
     @Test fun pedidoDeMudancaComPalavraDeOutraCoisa() {
-        for (d in listOf("quero pedir pra tirar a cebola", "pode retirar a cebola?", "da pra retirar o tomate da marmita?", "leva troco pra 100", "pode levar troco pra 100?", "vou pagar no cartao", "traz a maquininha")) {
+        for (d in listOf("quero pedir pra tirar a cebola", "pode retirar a cebola?", "da pra retirar o tomate da marmita?", "leva troco pra 100", "pode levar troco pra 100?", "vou pagar no cartao", "traz a maquininha", "ja saiu? leva troco pra 100", "queria pedir pra voces trocarem o endereco")) {
             assertEquals(d, EmPalavras.RECADO, menuEmPalavras(d, loja, temPedido = true)); assertTrue("casa fechada: $d", recadoDoPedido(d, loja))
         }
-        for (d in listOf("quero fazer outro pedido", "quero outro pedido", "fazer um novo pedido sem cebola", "quero pedir uma marmita sem salada")) assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja, temPedido = true))
-        for (d in listOf("posso retirar o pedido?", "posso retirar a marmita ai?", "tem troco pra 100?", "posso pagar no cartao?", "aceita cartao")) assertTrue(d, menuEmPalavras(d, loja, temPedido = true) != EmPalavras.RECADO)
+        for (d in listOf("quero fazer outro pedido", "quero outro pedido", "fazer um novo pedido sem cebola", "quero pedir uma marmita sem salada", "boa noite, gostaria de pedir", "queria pedir", "posso pedir?", "queria outro pedido sem cebola", "quero pedir para amanha uma marmita sem salada")) assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja, temPedido = true))
+        for (d in listOf("posso retirar o pedido?", "posso retirar a marmita ai?", "posso retirar a partir das 19h?", "posso retirar a noite?", "posso retirar a quentinha ai?", "tem troco pra 100?", "posso pagar no cartao?", "aceita cartao")) assertTrue(d, menuEmPalavras(d, loja, temPedido = true) != EmPalavras.RECADO)
         assertNull("tirar a cebola não é perguntar onde fica", respostaDaCasa("pode retirar a cebola?", loja))
-        assertTrue("onde retirar, sim", respostaDaCasa("posso retirar o pedido?", loja)!!.startsWith("Ficamos em "))
+        for (d in listOf("posso retirar o pedido?", "posso retirar a partir das 19h?", "posso retirar a noite?", "posso retirar a quentinha ai?")) assertTrue(d, respostaDaCasa(d, loja)!!.startsWith("Ficamos em "))
+        assertTrue(pedeParaMandar("manda talher por favor", loja)); for (d in listOf("manda uma marmita", "manda o cardapio", "gostaria de pedir", "tem refrigerante?")) assertFalse(d, pedeParaMandar(d, loja))
     }
 
     @Test fun observacaoEmDoisBaloes() {
         assertEquals("sem cebola, e manda talher", observacaoCom("sem cebola", "e manda talher")); assertEquals("sem cebola, pode mandar talher", observacaoCom("sem cebola", "pode mandar talher?"))
-        for (d in listOf("1", "sim", "Confirmar", "nada", "👍")) assertNull(d, observacaoCom("sem cebola", d))
+        for (d in listOf("1", "sim", "Confirmar", "nada", "👍", "e entrega mais tarde", "pode ser pras 19h?")) assertNull(d, observacaoCom("sem cebola", d))
         assertNull("não corta pela metade", observacaoCom("a".repeat(MAX_TEXTO - 3), "talher"))
     }
 

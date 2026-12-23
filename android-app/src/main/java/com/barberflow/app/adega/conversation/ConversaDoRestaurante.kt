@@ -14,6 +14,7 @@ import com.barberflow.app.cardapio.falaDeOutraHora
 import com.barberflow.app.cardapio.menuEmPalavras
 import com.barberflow.app.cardapio.mexeNoPedido
 import com.barberflow.app.cardapio.mudaOPedidoFeito
+import com.barberflow.app.cardapio.pedeParaMandar
 import com.barberflow.app.cardapio.recadoDoPedido
 import com.barberflow.app.cardapio.respostaDaCasa
 import com.barberflow.app.cardapio.Andamento
@@ -115,8 +116,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Casa fechada ou em pausa: o "oi" já levou a conversa ao começo, mas "pode deixar na portaria" continua sendo do pedido dele.
         s.step == OrderStep.START && !atende(s, loja) && ehRecado(dito) && recadoDoPedido(dito, loja) ->
             pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
-        // Horas depois, ou devolvida pela casa, a conversa recomeça; o recado continua sendo do pedido aberto, como seria com o menu na tela.
-        s.step == OrderStep.START && atende(s, loja) && ehRecado(dito) && menuEmPalavras(dito, loja, temPedido = true) == EmPalavras.RECADO ->
+        // Horas depois, ou devolvida pela casa, a conversa recomeça; o recado continua sendo do pedido aberto.
+        s.step == OrderStep.START && atende(s, loja) && ehRecado(dito) && pedeParaMandar(dito, loja) ->
             pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
         s.step != OrderStep.COMPLETE || dito.none { it.isLetter() } || SAUDACAO.matches(dito) -> null
         else -> pessoa(s, TextosDaCasa.recado(aberto.orderNumber))

@@ -462,10 +462,12 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 /** Entrou na observação e desistiu: "OBS: não" só confundiria a cozinha. */
 private val SEM_RECADO = setOf("voltar", "volta", "nao", "nada", "nenhuma", "nenhum", "sem observacao", "nao quero", "nao precisa", "nao tenho", "deixa", "deixa pra la", "esquece")
 
-/** A observação com o balão seguinte. `null`: ele não é parte dela ("sim", "nada mais", só números). */
+/** A observação com o balão seguinte. `null`: ele não é parte dela ("sim", "nada", só números, hora marcada). */
 fun observacaoCom(antes: String, pedaco: String): String? {
     val dito = pedaco.trim().trimEnd('?').trim()
     if (dito.none { it.isLetter() } || dito.lowercase().trimEnd('.', '!').let { it in SIM || it in CONFIRMA } || nomeSimples(dito) in SEM_RECADO) return null
+    // O robô não marca hora: juntar "entrega às 19h" faria a observação inteira ser recusada, e "sem cebola" se perderia.
+    if (falaDeOutraHora(nomeSimples(dito))) return null
     return "$antes, $dito".takeIf { it.length <= MAX_TEXTO }
 }
 

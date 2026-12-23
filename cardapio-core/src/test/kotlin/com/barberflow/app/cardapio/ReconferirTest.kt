@@ -137,7 +137,7 @@ class ReconferirTest {
         val feito = marmitaCom().bebida("Cerveja", idade = "1"); val so = feito.carrinho.drop(1)
         val c = Conversa(marmita().comBebidas()).also { it.m = Montagem(maiorDeIdade = true, carrinho = feito.carrinho) }.repete(so).diz("2")
         assertEquals(false, c.m.maiorDeIdade)
-        assertEquals("sai na hora, e não só ao fechar", listOf("marmita"), c.carrinho.map { it.itemId }); assertEquals("Cerveja não pode entrar no pedido: é só para maiores de 18.", c.avisos)
+        assertEquals("sai na hora, e não só ao fechar", listOf("marmita"), c.carrinho.map { it.itemId }); assertEquals("Cerveja 600 ml não pode entrar no pedido: é só para maiores de 18.", c.avisos)
         assertEquals("sem segunda chance com o carrinho vazio", false, Conversa(marmita().comBebidas()).repete(so).diz("2").m.maiorDeIdade)
     }
 

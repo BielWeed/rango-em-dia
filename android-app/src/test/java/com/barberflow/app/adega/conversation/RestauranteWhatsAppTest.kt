@@ -1182,6 +1182,8 @@ class RestauranteWhatsAppTest {
         reachSummary(); assertEquals(SendResult.Sent, say("2")); baloes("sem cebola", "e manda talher", "1")
         assertEquals(Parte.RESUMO to "sem cebola, e manda talher", pedido().let { it.parte to it.observacao })
         assertTrue("o 1 antes de ler o resumo não confirma", allOrders().isEmpty()); assertFalse(isWaitingForStoreNow(db, chat))
+        assertEquals(SendResult.Sent, say("2")); baloes("sem alface", "e entrega mais tarde")
+        assertEquals("hora marcada não derruba o que ele já disse", "sem alface", pedido().observacao)
         assertEquals(SendResult.Sent, say("1")); assertEquals(1, allOrders().size)
     }
 

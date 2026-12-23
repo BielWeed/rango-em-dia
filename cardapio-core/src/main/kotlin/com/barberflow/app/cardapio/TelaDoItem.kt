@@ -441,7 +441,13 @@ private val BEBIDAS_ALCOOLICAS = setOf(
 private val SEM_ALCOOL_QUANDO_ZERO = setOf("cerveja", "cervejas", "chope", "chopp", "brahma", "heineken", "budweiser", "itaipava", "amstel", "corona")
 
 /** "Cerveja lata" já nasce com +18 marcado, e a casa pode desmarcar. Esquecer de marcar venderia álcool a menor sem perguntar a idade. */
-fun pareceAlcool(nome: String): Boolean = nomeSimples(nome).split('+').any(::parteTemAlcool)
+fun pareceAlcool(nome: String): Boolean = nomeSimples(nome).split(PARTES).any(::parteTemAlcool)
+
+/** O nome novo do produto. Como nas opções: "Cerveja lata" já nasce com +18 ligado, a chave fica à vista e a casa pode desligar. */
+fun Item.comNome(novo: String): Item = copy(nome = novo, alcool = alcool || (pareceAlcool(novo) && !pareceAlcool(nome)))
+
+/** "Coca zero e cerveja lata" são duas coisas; "cerveja, sem álcool" é uma só. */
+private val PARTES = Regex("\\+|/| e | ou |,(?! ?(sem|zero))")
 
 private fun parteTemAlcool(nome: String): Boolean {
     val palavras = nome.split(' ', ',', '.', '/', '-', '(', ')', '+').filter { it.isNotEmpty() }

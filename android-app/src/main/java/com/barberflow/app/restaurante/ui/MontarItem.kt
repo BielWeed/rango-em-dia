@@ -99,6 +99,7 @@ import com.barberflow.app.cardapio.TipoEtapa
 import com.barberflow.app.cardapio.cabeMaisUm
 import com.barberflow.app.cardapio.comCopiaDoItem
 import com.barberflow.app.cardapio.comEtapa
+import com.barberflow.app.cardapio.comNome
 import com.barberflow.app.cardapio.comPreco
 import com.barberflow.app.cardapio.conferir
 import com.barberflow.app.cardapio.exemploDaConta
@@ -616,7 +617,7 @@ internal fun MontarItem(
                 val nomeLimpo = nomeDigitado.trim().replace(Regex("[\r\n]+"), " ").take(MAX_NOME_ITEM)
                 if (nomeLimpo.isNotEmpty()) {
                     val descLimpa = descricaoDigitada.trim().take(MAX_DESCRICAO_ITEM)
-                    atualizarItem { it.copy(nome = nomeLimpo, descricao = descLimpa) }
+                    atualizarItem { it.comNome(nomeLimpo).copy(descricao = descLimpa) }
                     editandoNome = false
                 }
             },
