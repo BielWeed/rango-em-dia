@@ -250,7 +250,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val h = habitual
         val igual = p.igualRespondido && h != null && h.endereco != null && p.endereco == h.endereco && p.bairroId == h.bairroId
         if (!igual) return p.copy(recebimento = null)
-        return p.copy(recebimento = null, bairroId = null, endereco = null, pagamento = null, comTroco = false, trocoCents = null, igualRespondido = false)
+        return p.semEndereco().copy(recebimento = null, pagamento = null, comTroco = false, trocoCents = null, igualRespondido = false)
     }
 
     /** "Igual à última vez?" só aparece se tudo dela ainda vale agora. */
@@ -439,7 +439,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     /** A pergunta anterior ao pagamento: conferir o endereço (entrega), entregar/retirar, ou o carrinho. */
     private fun voltarAntesDoPagamento(p: Pedido): Andamento = when {
         p.recebimento == Recebimento.ENTREGA && p.endereco != null -> seguir(p.copy(enderecoConferido = false), refeita = true)
-        jeitos.size > 1 -> seguir(p.copy(recebimento = null, igualRespondido = true), refeita = true)
+        jeitos.size > 1 -> seguir(p.semEndereco().copy(recebimento = null, igualRespondido = true), refeita = true)
         else -> carrinho(p.copy(recebimento = null), emptyList())
     }
 

@@ -213,6 +213,21 @@ class FechamentoTest {
         assertEquals(Parte.RESUMO, taxa.parte); assertEquals("foi ele que mudou o bairro, não a casa", "", taxa.avisos)
     }
 
+    /** Do resumo de retirada para entrega: a localização é nova, e a taxa ele leu na lista. */
+    @Test fun daRetiradaParaAEntregaALocalizacaoNovaFica() {
+        fun trocou() = marmitaPronta().faz("Fechar", "Retirar", "Pix").diz("voltar").diz("voltar").also { assertEquals(Parte.RECEBER, it.parte) }.faz("Entregar", "Centro")
+        assertTrue(trocou().localiza().diz("120").faz("Corrigir").p.temLocalizacao)
+        val c = trocou().diz("Rua das Flores, 120").faz("Está certo", "Pix"); assertEquals(Parte.RESUMO, c.parte); assertEquals("", c.avisos)
+    }
+
+    /** Aceitou o igual, mandou a localização e ficou abaixo do mínimo: ao completar, a mesma pergunta volta, como prometido. */
+    @Test fun igualComLocalizacaoVoltaAPerguntarDepoisDoMinimo() {
+        val c = marmitaPronta(); c.habitual = Habitual(Recebimento.ENTREGA, Pagamento.PIX, bairroId = "jardim", endereco = "Rua Ipê, 45")
+        c.faz("Fechar", "Sim").localiza(); assertEquals(Parte.RESUMO, c.parte)
+        c.casa { it.copy(minimoCents = 3_000) }.faz("Confirmar"); assertEquals(Parte.MONTANDO, c.parte)
+        c.casa { it.copy(minimoCents = 0) }.faz("Fechar"); assertEquals(Parte.IGUAL, c.parte)
+    }
+
     @Test fun quemIaRetirarEMandouALocalizacaoNaoPerdeEla() {
         val c = marmitaPronta().faz("Fechar", "Retirar", "Pix").localiza()
         c.faz("Mudar entrega ou pagamento", "Entrega ou retirada", "Entregar", "Centro").diz("120")
