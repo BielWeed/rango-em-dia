@@ -61,7 +61,7 @@ object OpenOrderPolicy {
 
     /**
      * Para cada pedido aberto da fila, o número de outro pedido aberto do MESMO cliente feito a menos de 12 h dele (o mais recente).
-     * Vale para os dois lados: quem abre qualquer um deles vê que dá para mandar junto. Cliente apagado não liga os pedidos.
+     * Vale para os dois lados: quem abre qualquer um deles vê que dá para mandar junto. Sem `clientId` (pedido encerrado de cliente apagado) não liga.
      */
     fun outrosAbertos(orders: List<Order>): Map<String, Int> = buildMap {
         for (doCliente in orders.filter { it.status.isOpen && it.clientId != null }.groupBy { it.clientId }.values) {
