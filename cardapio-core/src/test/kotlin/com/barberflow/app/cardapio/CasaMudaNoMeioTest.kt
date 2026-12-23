@@ -40,6 +40,11 @@ class CasaMudaNoMeioTest {
         assertEquals(Tela.COMO_QUER, q.m.tela)
     }
 
+    @Test fun tamanhoQueAcabaNaPerguntaDoSaborNaoInventaPreco() {
+        val c = Conversa(pizza()).comeca().escolhe("Pizza").escolhe("Grande"); assertEquals("sab", c.m.etapaId)
+        c.muda { it.acabou("grande") }.diz("1"); assertEquals("Acabou agora: Grande.", c.avisos); assertEquals("tam", c.m.etapaId); assertTrue(c.refeita)
+    }
+
     @Test fun conversaDeAntesDestaVersaoSegueNormal() {
         val c = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("M"); c.m = c.m.copy(lidos = emptyList()); val n = c.numero("Frango")
         c.muda { it.opcaoDaCasa(it.idNaLista("Frango")) { o -> o.copy(nome = "Carne de panela") } }.diz(n); assertEquals("aco", c.m.etapaId)

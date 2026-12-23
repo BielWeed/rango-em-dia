@@ -303,6 +303,8 @@ internal class Motor(private val casa: CasaNoTurno) {
         val mudaram = numeros.map { it - 1 }.filter { m.lidos[it] != 0 }.mapNotNull { i -> agora[m.mostrados[i]]?.takeIf { it.lido != m.lidos[i] } }
         if (mudaram.isEmpty()) return null
         val novo = reexibir(m) as? Passo.Mostrar ?: return null
+        // O tamanho acabou e a pergunta já é outra: sem ele, o sabor sairia por "R$ 0,00". Basta o que a pergunta nova já diz.
+        if (novo.montagem.tela != m.tela || novo.montagem.etapaId != m.etapaId) return novo.copy(refeita = true)
         return novo.copy(fala = novo.fala.copy(avisos = novo.fala.avisos + Avisos.mudouNaLista(mudaram.map { it.rotulo })), refeita = true)
     }
 
