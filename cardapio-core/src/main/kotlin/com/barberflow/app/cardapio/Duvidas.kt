@@ -6,6 +6,7 @@ enum class EmPalavras { PEDIR, REPETIR, PESSOA, RECADO }
 private const val BAIRROS_NA_RESPOSTA = 8
 private val PEDIR_CLARO = Regex("\\b(cardapio|(fazer|faco) (um |o |meu )?pedido|quero (pedir|comprar))\\b")
 private val PEDIR_TALVEZ = Regex("\\b(quero|queria|gostaria|pedir|pedido|comprar|encomendar|tem|preco|precos|valor|valores|quanto|qual|quais|sabores|fome|manda|me ve)\\b")
+private val MUDANCA = Regex("\\b(tir(a|ar|em|e)|troc(a|ar|quem|que)|mud(a|ar|em|e)|alter(a|ar)|sem)\\b")
 private val PEDE_REPETIR = Regex("\\b(repet\\w*|de sempre|o mesmo|a mesma|igual (a|o) (ultim[ao]|outr[ao]))\\b")
 private val PESSOA = Regex("\\b(falar com|atendente|alguem (ai|pode|me)|humano|gerente)\\b")
 private val NEGA = Regex("\\b(nao|cancel\\w*|desist\\w*|reclam\\w*|problema)\\b")
@@ -31,6 +32,7 @@ fun menuEmPalavras(dito: String, loja: LojaNoTurno, temPedido: Boolean = false):
     PESSOA.containsMatchIn(dito) -> EmPalavras.PESSOA
     PEDE_REPETIR.containsMatchIn(dito) -> EmPalavras.REPETIR
     PEDIR_CLARO.containsMatchIn(dito) -> EmPalavras.PEDIR
+    temPedido && MUDANCA.containsMatchIn(dito) -> EmPalavras.RECADO
     respostaDaCasa(dito, loja) != null -> null
     citaOCardapio(dito, loja) -> EmPalavras.PEDIR
     PEDIR_TALVEZ.containsMatchIn(dito) -> if (temPedido) EmPalavras.RECADO else EmPalavras.PEDIR

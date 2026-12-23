@@ -47,7 +47,7 @@ class DuvidasTest {
     }
 
     @Test fun recadoDeQuemJaPediuNaoAbreOutroPedido() {
-        for (d in listOf("manda talher por favor", "quero sem cebola", "tem como tirar a cebola?")) assertEquals(d, EmPalavras.RECADO, menuEmPalavras(d, loja, temPedido = true))
+        for (d in listOf("manda talher por favor", "quero sem cebola", "tem como tirar a cebola?", "tira a cebola da marmita", "uma marmita sem salada, por favor")) assertEquals(d, EmPalavras.RECADO, menuEmPalavras(d, loja, temPedido = true))
         for (d in listOf("quero mais uma marmita", "quero fazer outro pedido, quero pedir")) assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja, temPedido = true))
     }
 

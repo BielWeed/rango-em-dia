@@ -62,6 +62,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         return when {
             isApagarCommand(dito) || (noMenu && dito == "5") -> s.vai(OrderStep.LGPD_CONFIRM).diz(TextosDaCasa.APAGAR, segura = true)
             falaDeAlergia(dito) -> pessoa(s, TextosDaCasa.ALERGIA)
+            // Em qualquer passo e com qualquer pedido: quem já fez outro pedido depois do cancelado continua tendo o Pix a receber.
+            DINHEIRO_DE_VOLTA.containsMatchIn(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             isStatusRequest(dito, noMenu) -> meuPedido(s, ctx, loja)
             isHumanRequest(dito, noMenu) || pedeCasa(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             isMenuCommand(dito) -> menu(s.copy(pedido = s.pedido.guardado()), ctx, loja)
@@ -89,10 +91,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      */
     private fun sobreOPedido(s: OrderConversationState, dito: String, aberto: Order?, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? = when {
         aberto == null && ctx.ultimo == null && ctx.cancelado == null -> null
-        // Dinheiro a receber de volta é sempre com a casa, mesmo dito como pergunta ("tem como mandar o pix de volta?") ou com outro pedido aberto.
-        ctx.cancelado?.paymentMethod == PaymentMethod.PIX && (if (aberto == null) PIX_DE_VOLTA.containsMatchIn(dito) else "de volta" in dito) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
+        // Dinheiro a receber de volta é sempre com a casa, mesmo dito como pergunta ("qual o prazo pra cair meu pix?").
+        aberto == null && ctx.cancelado?.paymentMethod == PaymentMethod.PIX && PIX_DE_VOLTA.containsMatchIn(dito) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
         isApagarCommand(dito) || falaDeAlergia(dito) || isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) || isMenuCommand(dito) -> null
-        PROBLEMA.containsMatchIn(dito) || (aberto != null && CANCELAR.containsMatchIn(dito)) -> pessoa(s, TextosDaCasa.PESSOA)
+        PROBLEMA.containsMatchIn(dito) || DINHEIRO_DE_VOLTA.containsMatchIn(dito) || (aberto != null && CANCELAR.containsMatchIn(dito)) -> pessoa(s, TextosDaCasa.PESSOA)
         aberto == null && ctx.cancelado != null && respondeAoCancelamento(s, dito, ctx.cancelado, ctx.now) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
         aberto == null || PEDIR.containsMatchIn(dito) -> null
         SITUACAO.containsMatchIn(dito) -> meuPedido(s, ctx, loja)
@@ -202,7 +204,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val parte = s.pedido.parte
         val pergunta = escrito.trim().endsWith('?')
         // "Dinheiro" na hora de pagar e "muda pra pix" no resumo são respostas, não dúvidas: o que falta é ensinar o número.
-        val resposta = if (parte == Parte.TROCO || (!pergunta && (parte == Parte.PAGAMENTO || parte == Parte.RESUMO))) null else duvida(s, normalizeCommand(escrito), loja)
+        val resposta = if (parte == Parte.TROCO || (!pergunta && (parte == Parte.PAGAMENTO || parte == Parte.RESUMO))) null
+            else duvida(s, normalizeCommand(escrito), loja)?.let { if (parte == Parte.RESUMO) "$it\nSeu pedido continua como está no resumo." else it }
         fun responde(r: String) = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(r), ctx, loja).contandoDuvida(s)
         // "Aceita cartão?" não pode virar a rua da entrega; "Rua X, 120, ok?" pode.
         if (parte == Parte.ENDERECO && pergunta && escrito.none { it.isDigit() } && resposta != null) return responde(resposta)
@@ -437,6 +440,7 @@ private val SITUACAO = Regex(
         "previsao|quanto tempo|que horas|(ta|esta|ficou|fica) pronto|paguei|(ta|esta|foi) pago|comprovante)\\b",
 )
 private val PERGUNTA_DE_VENDA = Regex("^(voces |vcs |vc )?(tem|teria|aceita\\w*|qual|quais|quanto (custa|e|fica))\\b")
+private val DINHEIRO_DE_VOLTA = Regex("\\b(pix|dinheiro|valor)\\b.*\\bde volta\\b|\\bde volta\\b.*\\b(pix|dinheiro|valor)\\b")
 private val PIX_DE_VOLTA = Regex("\\b(de volta|meu (pix|dinheiro|valor|reembolso)|cair|caiu|ja (fiz|paguei|mandei|transferi))\\b")
 private val FALA_DE_PIX = Regex("\\b(pix|pag(uei|o|amento)|comprovante|dinheiro|transfer\\w*|fiz)\\b")
 private const val RESPOSTA_AO_CANCELAMENTO_MS = 2 * 3_600_000L

@@ -811,6 +811,28 @@ class RestauranteWhatsAppTest {
     }
 
     @Test
+    fun `asking for the pix back reaches the house even after a newer order`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary()
+        assertEquals(SendResult.Sent, say("1"))
+        assertTrue(OrderStore(db).moveStatus(allOrders().single().order.id, OrderStatus.CANCELLED, now, "Acabou um item") is StatusChangeResult.Moved)
+        // Segundo pedido: o endereço já é conhecido, então o número de perguntas pode ser outro.
+        reachCart()
+        repeat(8) {
+            if (allOrders().size == 2) return@repeat
+            val parte = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido.parte
+            assertEquals("parte $parte", SendResult.Sent, say(if (parte == Parte.ENDERECO) "Rua das Flores, 120" else "1"))
+        }
+        assertEquals(2, allOrders().size)
+        for (fala in listOf("cadê meu pix de volta?", "manda meu pix de volta", "tem como mandar o pix de volta?")) {
+            assertHouseCalled(fala)
+            // O 0 devolve ao robô e deixa o menu na tela: a próxima fala chega por lá.
+            assertEquals(SendResult.Sent, say("0"))
+            assertFalse(isWaitingForStoreNow(db, chat))
+        }
+    }
+
+    @Test
     fun `audio, pix photo and three misunderstandings warn the house as the reply promises`() = runBlocking<Unit> {
         seedCasaDaPraca()
         fun motivos() = avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo }

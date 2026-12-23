@@ -3,11 +3,13 @@ package com.barberflow.app
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.barberflow.app.adega.data.RestauranteEntity
 import com.barberflow.app.data.AppDatabase
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -31,6 +33,8 @@ class BusinessTimezoneTest {
     @Test fun casaNovaNasceNaHoraDoCelularEDepoisNinguemMexe() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), AppDatabase::class.java).allowMainThreadQueries().build()
         try {
+            db.restaurante().salvar(RestauranteEntity(cardapioJson = "{}")); comecarNoFusoDoCelular(db, ZoneId.of("America/Manaus"), agora)
+            assertNull("casa já montada não muda sozinha", db.dao().settingsValue()); db.restaurante().salvar(RestauranteEntity())
             comecarNoFusoDoCelular(db, ZoneId.of("America/Manaus"), agora); assertEquals("America/Manaus", db.dao().settingsValue()?.timezone)
             saveBusinessTimezone(db, ZoneId.of("America/Cuiaba")); comecarNoFusoDoCelular(db, ZoneId.of("America/Sao_Paulo"), agora)
             assertEquals("a escolha da casa fica", "America/Cuiaba", db.dao().settingsValue()?.timezone)

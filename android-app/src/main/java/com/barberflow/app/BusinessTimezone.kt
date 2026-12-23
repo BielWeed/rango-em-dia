@@ -11,7 +11,8 @@ import java.time.ZoneId
  * ninguém escolheu ainda; depois disso vale o que está em "Horário da casa". Celular fora do Brasil fica no de Brasília.
  */
 suspend fun comecarNoFusoDoCelular(db: AppDatabase, celular: ZoneId = ZoneId.systemDefault(), agora: Instant = Instant.now()) = db.withTransaction {
-    if (db.dao().settingsValue() == null) db.dao().saveSettings(BotSettingsEntity(timezone = fusoDoBrasil(celular, agora)))
+    // Casa já montada pode ter acertado os horários contando com a hora de Brasília: não muda por baixo dela.
+    if (db.dao().settingsValue() == null && db.restaurante().casa()?.cardapioJson == null) db.dao().saveSettings(BotSettingsEntity(timezone = fusoDoBrasil(celular, agora)))
 }
 
 /** Um dos cinco que a tela oferece. Os outros nomes do Brasil (Campo Grande, Fortaleza, Porto Velho) entram pela hora que marcam. */

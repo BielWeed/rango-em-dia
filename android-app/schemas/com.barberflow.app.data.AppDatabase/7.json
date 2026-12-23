@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 7,
-    "identityHash": "ed6519c02553a4f21089ed389f638bc5",
+    "identityHash": "379e3af038466d9f9da6755a0dca9e5a",
     "entities": [
       {
         "tableName": "inbound_events",
@@ -1421,7 +1421,7 @@
       },
       {
         "tableName": "restaurante",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`singleton` INTEGER NOT NULL, `cardapioJson` TEXT, `entregaAtiva` INTEGER NOT NULL, `retiradaAtiva` INTEGER NOT NULL, `retiradaMinMinutes` INTEGER NOT NULL, `retiradaMaxMinutes` INTEGER NOT NULL, `enderecoDaCasa` TEXT NOT NULL, `fechadaPelaCasa` TEXT, `pausadaAte` INTEGER, `umPorVez` INTEGER NOT NULL, `atrasoMinutes` INTEGER NOT NULL DEFAULT 0, `atrasoAte` INTEGER, `mandarParaCozinha` INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(`singleton`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`singleton` INTEGER NOT NULL, `cardapioJson` TEXT, `entregaAtiva` INTEGER NOT NULL, `retiradaAtiva` INTEGER NOT NULL, `retiradaMinMinutes` INTEGER NOT NULL, `retiradaMaxMinutes` INTEGER NOT NULL, `enderecoDaCasa` TEXT NOT NULL, `fechadaPelaCasa` TEXT, `pausadaAte` INTEGER, `umPorVez` INTEGER NOT NULL, `atrasoMinutes` INTEGER NOT NULL DEFAULT 0, `atrasoAte` INTEGER, `mandarParaCozinha` INTEGER NOT NULL DEFAULT 1, `telefoneDaCozinha` TEXT NOT NULL DEFAULT '', PRIMARY KEY(`singleton`))",
         "fields": [
           {
             "fieldPath": "singleton",
@@ -1502,6 +1502,13 @@
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "1"
+          },
+          {
+            "fieldPath": "telefoneDaCozinha",
+            "columnName": "telefoneDaCozinha",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
           }
         ],
         "primaryKey": {
@@ -1517,7 +1524,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ed6519c02553a4f21089ed389f638bc5')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '379e3af038466d9f9da6755a0dca9e5a')"
     ]
   }
 }
