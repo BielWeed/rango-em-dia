@@ -99,8 +99,8 @@ private fun regraNoTamanho(l: Limite, nomeTamanho: String): String {
     val lugar = emTamanho(nomeTamanho)
     return when {
         l.min == 0 && l.max == 1 -> "opcional $lugar"
-        l.min <= 1 -> "até ${l.max} $lugar"
         l.min == l.max -> "escolhe ${l.min} $lugar"
+        l.min <= 1 -> "até ${l.max} $lugar"
         else -> "de ${l.min} a ${l.max} $lugar"
     }
 }

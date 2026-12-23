@@ -66,7 +66,7 @@ import java.time.ZonedDateTime
 import java.util.TimeZone
 
 @RunWith(FreshSandboxRunner::class)
-@Config(sdk = [34], qualifiers = "w360dp-h800dp")
+@Config(sdk = [34], qualifiers = "w360dp-h1400dp")
 class PedidosScreenTest : ShellHarness() {
 
     private val zone: ZoneId = ZoneId.systemDefault()

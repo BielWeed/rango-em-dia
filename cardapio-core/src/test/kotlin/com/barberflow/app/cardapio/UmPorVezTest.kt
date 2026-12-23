@@ -28,6 +28,37 @@ class UmPorVezTest {
         assertTrue(c.texto, c.texto.startsWith("*Montando: Marmita G*\n✓ Bife acebolado\n✓ Frango grelhado\n\n*Escolha até 3 acompanhamentos*\n"))
     }
 
+    // ---- Mudar o que já estava escolhido (caça dos pedidos difíceis, 23/12)
+
+    @Test fun voltarAosAdicionaisComTudoMarcadoNaoApagaNada() {
+        val c = xis(); c.diz(c.numero("Colocar"))
+        val quantos = c.m.limite.max; assertTrue("precisa caber mais de um", quantos > 1)
+        (1..quantos).forEach { c.diz("$it") }; assertEquals(Tela.COMO_QUER, c.m.tela)
+        val antes = c.m.rascunho!!.escolhas.porEtapa.values.flatten(); assertEquals(quantos, antes.size)
+        c.diz(c.numero("Mudar"))
+        assertEquals(antes, c.m.marcados); assertTrue(c.texto, "*Está certo assim?*" in c.texto); assertEquals(quantos, c.opcoes.count { it.endsWith(" ✓") })
+        c.pronto(); assertEquals(antes, c.m.rascunho!!.escolhas.porEtapa.values.flatten())
+    }
+
+    private fun duasMetades() = Conversa(pizza()).comeca().escolhe("Pizza").escolhe("Grande").escolhe("Calabresa", "Portuguesa").escolhe("Sem borda")
+
+    @Test fun comCebolaNasDuasMetadesDizDeQualSaiu() {
+        val c = duasMetades().escolhe("Tirar ingrediente"); c.diz(c.numero("Cebola, na calabresa"))
+        assertTrue(c.texto, "SEM cebola, na calabresa" in c.texto)
+    }
+
+    @Test fun oSemCebolaDaPrimeiraPizzaNaoPassaParaASegunda() {
+        val c = duasMetades().escolhe("Tirar ingrediente"); c.diz(c.numero("Cebola, na calabresa")); c.pronto()
+        assertEquals(1, c.carrinho.single().escolhas.semIngredientes.size)
+        c.escolhe("Repetir com mudança").escolhe("Sabores").escolhe("Calabresa", "Frango")
+        assertEquals("a primeira continua sem", 1, c.carrinho[0].escolhas.semIngredientes.size); assertEquals("a segunda vem inteira", emptySet<String>(), c.carrinho[1].escolhas.semIngredientes)
+    }
+
+    @Test fun tirarIngredienteDeTresDizQueValeParaOsTres() {
+        val c = duasMetades().escolhe("Mudar quantidade").diz("3").escolhe("Tirar ingrediente")
+        assertTrue(c.texto, "Vale para os 3." in c.texto)
+    }
+
     @Test fun prontoSegueComOQueTem() {
         assertEquals("aco", naG().diz("1").diz("3").m.etapaId)
         for (palavra in listOf("pronto", "Pronto!")) assertEquals(palavra, listOf("mis.bife"), naG().diz("1").diz(palavra).m.rascunho!!.escolhas.porEtapa["mis"])

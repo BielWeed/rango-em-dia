@@ -15,7 +15,8 @@ class QuinzeModelosTest {
         fun vai(resposta: String) { conversa.diz(resposta); mensagens++ }
         val categoria = c.categorias.first { it.id == item.categoriaId }
         if (conversa.m.tela == Tela.INICIO) vai(conversa.numero(categoria.nome))
-        if (item.alcool) { vai(conversa.numero(item.nome)); assertEquals(Tela.IDADE, conversa.m.tela); vai("1") } else vai(conversa.numero(item.nome))
+        if (item.alcool) { vai(conversa.numero(item.nome)); assertEquals(Tela.IDADE, conversa.m.tela); vai("1") }
+        else if (conversa.m.tela == Tela.ITENS || conversa.m.tela == Tela.VARIOS) vai(conversa.numero(item.nome))
         while (conversa.m.tela != Tela.CARRINHO) {
             when (conversa.m.tela) {
                 Tela.QUANTAS -> vai("2")

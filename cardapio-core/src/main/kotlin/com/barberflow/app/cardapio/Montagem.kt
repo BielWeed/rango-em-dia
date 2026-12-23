@@ -190,6 +190,9 @@ fun cabeNaResposta(p: Pedido, antes: List<String>, pedaco: String): Boolean {
     return escolhasDe(m, listOf(pedaco)).isNotEmpty() && escolhasDe(m, antes + pedaco).size <= m.limite.max
 }
 
+/** O que ele tirou destas opções deixa de valer junto com elas. */
+private fun Escolhas.sem(opcoes: List<String>) = copy(semIngredientes = semIngredientes.filterNot { it.substringBefore('/') in opcoes }.toSet())
+
 private val VOLTA_A_LISTA = setOf("voltar", "volta")
 private val SAIDAS = setOf(NENHUM, PRONTO, DE_NOVO, VOLTAR, VER_CARRINHO)
 
@@ -504,8 +507,12 @@ internal class Motor(private val casa: CasaNoTurno) {
             if (!valida && !assumeNenhum) {
                 val mesma = m.tela == Tela.ETAPA && m.etapaId == id
                 // O que acabou sai das marcadas; se a casa baixou o limite para menos do que ele marcou, a pergunta recomeça.
-                val marcados = if (mesma) m.marcados.filter { marcado -> possiveis.any { it.id == marcado && !it.opcao.naoMistura } }.takeIf { it.size < limite.max }.orEmpty() else emptyList()
-                return mostrar(m.copy(tela = Tela.ETAPA, etapaId = id, pagina = if (mesma) m.pagina else 0, marcados = marcados), avisos, refeita)
+                val marcados = if (mesma) m.marcados.filter { marcado -> possiveis.any { it.id == marcado && !it.opcao.naoMistura } }
+                    // Voltou para mudar com tudo marcado: as marcas ficam. Onde só cabe uma, escolher outra é trocar, e a lista vem limpa.
+                    .takeIf { it.size < limite.max || (it.size == limite.max && limite.max > 1) }.orEmpty() else emptyList()
+                // O "sem cebola" era do que saiu: a resposta nova começa inteira.
+                val limpo = if (conferindo) r else r.copy(escolhas = r.escolhas.sem(pedidas.orEmpty()))
+                return mostrar(m.copy(tela = Tela.ETAPA, etapaId = id, pagina = if (mesma) m.pagina else 0, marcados = marcados, rascunho = limpo), avisos, refeita)
             }
             prontas[id] = pedidas.orEmpty()
         }
@@ -669,7 +676,7 @@ internal class Motor(private val casa: CasaNoTurno) {
             val nome = c.etapas.firstOrNull { it.id == etapaId }?.nome ?: listas.nomeDoItem(ultima.itemId)
             return verCarrinho(m, avisos = listOf(Avisos.acabou(listOf(nome))), refeita = true)
         }
-        val escolhas = ultima.escolhas.copy(porEtapa = ultima.escolhas.porEtapa - etapaId)
+        val escolhas = ultima.escolhas.sem(ultima.escolhas.porEtapa[etapaId].orEmpty()).copy(porEtapa = ultima.escolhas.porEtapa - etapaId)
         return continuar(m.copy(rascunho = Rascunho(ultima.itemId, ultima.cardapioId, escolhas, doCarrinho = true)))
     }
 

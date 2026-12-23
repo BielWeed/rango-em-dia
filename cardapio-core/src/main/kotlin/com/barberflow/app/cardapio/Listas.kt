@@ -94,7 +94,11 @@ internal class Listas(private val casa: CasaNoTurno) {
         etapa.opcoesPara(tamanhoId).filter { m.maiorDeIdade != false || !it.casa.alcool }
 
     fun limite(etapa: EtapaAVenda, tamanhoId: String?, possiveis: List<OpcaoAVenda>): Limite =
-        etapa.limitePara(tamanhoId).let { Limite(it.min, minOf(it.max, possiveis.size)) }
+        etapa.limitePara(tamanhoId).let { l ->
+            // Sem o sabor com álcool, pode sobrar um que mistura e um que só vai sozinho: aí cabe um, e não dois.
+            val cabem = if (etapa.etapa.tipo == TipoEtapa.SABORES) maxOf(possiveis.count { !it.opcao.naoMistura }, minOf(possiveis.size, 1)) else possiveis.size
+            Limite(l.min, minOf(l.max, cabem))
+        }
 
     /** O que foi pedido nesta etapa ainda cabe nela, do tamanho de agora. */
     fun serve(pedidas: List<String>, possiveis: List<OpcaoAVenda>, limite: Limite): Boolean {
@@ -294,6 +298,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         val cabem = minOf(limite.max - marcados.size, possiveis.count { it.id !in marcados && !it.opcao.naoMistura })
         val primeiraPergunta = pergunta(nome, etapa, limite)
         val titulo = when {
+            marcados.isNotEmpty() && cabem <= 0 && marcados.size >= limite.min -> "Está certo assim?"
             marcados.isNotEmpty() -> perguntaDeNovo(etapa.etapa.nome, limite.min - marcados.size, cabem)
             montando.isNotEmpty() -> maiuscula(primeiraPergunta.removePrefix("$nome: "))
             else -> primeiraPergunta
@@ -320,13 +325,19 @@ internal class Listas(private val casa: CasaNoTurno) {
             val possiveis = possiveis(m, etapa, tamanhoId)
             return serve(r.escolhas.porEtapa[etapa.etapa.id].orEmpty(), possiveis, limite(etapa, tamanhoId, possiveis))
         }
-        val ids = item.etapas.filter { it.etapa.tipo != TipoEtapa.TAMANHO && cabe(it) }.flatMap { r.escolhas.porEtapa[it.etapa.id].orEmpty() } + marcados
+        val cabem = item.etapas.filter { it.etapa.tipo == TipoEtapa.TAMANHO || cabe(it) }.map { it.etapa.id }.toSet()
+        val ids = item.etapas.filter { it.etapa.tipo != TipoEtapa.TAMANHO && it.etapa.id in cabem }.flatMap { r.escolhas.porEtapa[it.etapa.id].orEmpty() } + marcados
         // Quem disse ser menor não vê "✓ Chope" logo depois de ouvir que ele não vai.
         val nomes = ids.distinct().filter { m.maiorDeIdade != false || !opcaoTemAlcool(it) }.map { limpo(nomeDaOpcao(it)) }.filter { it.isNotEmpty() }
-        val sem = retiraveis(item, r.escolhas).filter { it.chave in r.escolhas.semIngredientes }.map { "SEM ${minuscula(limpo(it.nome))}" }
+        val tiraveis = retiraveis(item, r.escolhas.copy(porEtapa = r.escolhas.porEtapa.filterKeys { it in cabem }))
+        val sem = tiraveis.filter { it.chave in r.escolhas.semIngredientes }.map { semIsto(it, tiraveis) }
         val linhas = nomes.map { "✓ ${cortado(it, 60)}" } + sem
         return if (linhas.isEmpty()) emptyList() else listOf("Montando: $nome") + linhas.takeLast(ESCOLHAS_A_VISTA)
     }
+
+    /** "SEM cebola, na calabresa": com cebola nas duas metades, só o nome não diz de qual ela saiu. */
+    private fun semIsto(r: Retiravel, todos: List<Retiravel>) =
+        "SEM ${minuscula(limpo(r.nome))}" + r.de?.takeIf { todos.count { t -> t.nome == r.nome } > 1 }?.let { ", ${em(limpo(it))}" }.orEmpty()
 
     private fun textoDaOpcao(item: ItemAVenda, etapa: EtapaAVenda, opcao: OpcaoAVenda, tamanhoId: String?): String {
         val nome = limpo(opcao.nome)
@@ -406,17 +417,18 @@ internal class Listas(private val casa: CasaNoTurno) {
         val nome = m.rascunho?.let { nomeDoItem(it.itemId) } ?: m.linha?.let(m.carrinho::getOrNull)?.retrato?.nome ?: return null
         val retiraveis = retiraveisAgora(m).ifEmpty { return null }
         val marcados = retiraveis.filter { it.chave in m.marcados }
+        val iguais = if (m.rascunho == null) m.linha?.let(m.carrinho::getOrNull)?.quantidade ?: 1 else 1
         return Desenho(
             opcoes = retiraveis.map { Opcao("tirar:${it.chave}", limpo(it.nome) + it.de?.let { de -> ", ${em(limpo(de))}" }.orEmpty() + (if (it in marcados) " ✓" else "")) } +
                 saida(marcados.size, 0, "Não tirar nada"),
             limite = Limite(0, retiraveis.size),
             titulo = when (marcados.size) { 0 -> "O que quer tirar?"; retiraveis.size -> "Está certo assim?"; else -> "Quer tirar mais algum?" },
-            extra = when {
+            extra = (if (iguais > 1) listOf("Vale para os $iguais.") else emptyList()) + when {
                 !casa.umPorVez -> exemplo("Pode mandar mais de um, com espaço.", retiraveis.indices.map { it + 1 }, 2)
                 retiraveis.size > 1 -> listOf(UM_POR_VEZ)
                 else -> emptyList()
             },
-            montando = if (marcados.isEmpty()) emptyList() else listOf(limpo(nome)) + marcados.takeLast(ESCOLHAS_A_VISTA).map { "SEM ${minuscula(limpo(it.nome))}" },
+            montando = if (marcados.isEmpty()) emptyList() else listOf(limpo(nome)) + marcados.takeLast(ESCOLHAS_A_VISTA).map { semIsto(it, retiraveis) },
         )
     }
 

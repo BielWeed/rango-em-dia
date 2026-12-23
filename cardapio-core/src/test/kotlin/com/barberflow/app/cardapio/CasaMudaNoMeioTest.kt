@@ -63,7 +63,7 @@ class CasaMudaNoMeioTest {
         val base = marmita().comBebidas(); val principal = base.cardapios.first { it.tipo == TipoCardapio.PRINCIPAL }
         val outro = Cardapio("jantar", "Jantar", TipoCardapio.PRINCIPAL); val cat = Categoria("cat-j", "jantar", "Pratos")
         val dois = base.copy(cardapios = base.cardapios + outro, categorias = base.categorias + cat, itens = base.itens + Item("prato-j", "cat-j", "Prato da noite", precoCents = 2_000))
-        val c = Conversa(dois).comeca().escolhe(principal.nome).escolhe("Marmita").escolhe("M"); assertEquals("mis", c.m.etapaId)
+        val c = Conversa(dois).comeca().escolhe(principal.nome).escolhe("M"); assertEquals("mis", c.m.etapaId)
         c.turnos = c.turnos.filterNot { it.cardapioId == principal.id }; c.diz("1")
         assertEquals("${principal.nome}: pedidos encerrados por agora.", c.avisos); assertTrue(c.refeita); assertTrue(c.carrinho.isEmpty()); assertNull(c.m.rascunho)
     }
