@@ -24,6 +24,11 @@ class RespostaTest {
         assertEquals(n(1, 3, 5), ler("1", "3 5"))
     }
 
+    @Test fun numeroComEnfeiteQueSoPodeSerUmNumero() {
+        for (texto in listOf("2)", "2 )", "opção 2", "Opcao 2", "número 2", "nº 2")) assertEquals(texto, n(2), ler(texto))
+        assertEquals("quantidade continua ambígua", ruim(NAO_ENTENDI), ler("2 marmitas"))
+    }
+
     @Test fun repetidoContaUmaVezNaOrdemEmQueApareceu() {
         assertEquals(n(3, 1), ler("3 1 3"))
         assertEquals("o repetido não estoura o máximo", n(1, 2, 3), ler("1 2 3 3"))

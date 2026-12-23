@@ -193,7 +193,7 @@ internal fun OrderDetailSheet(
             ) {
                 when (val result = orderStore.moveStatus(orderId, target, pedidosNowEpochMs(), cancelReason)) {
                     is StatusChangeResult.Moved -> {
-                        val successText = statusMovedMessage(result.order.orderNumber, target)
+                        val successText = statusMovedMessage(result.order.orderNumber, target, result.order.isPickup)
                         if (closeOnSuccess) {
                             withContext(Dispatchers.Main) {
                                 sheetNotice = null
@@ -263,6 +263,7 @@ internal fun OrderDetailSheet(
                 val baseHeader = sheet.card.header.substringBefore(" · há ")
                 val overlineText = buildString {
                     append(baseHeader)
+                    append(if (order.isPickup) " · RETIRADA" else " · ENTREGA")
                     if (order.status == OrderStatus.CANCELLED) {
                         append(" · CANCELADO")
                     } else if (order.isNewCustomer) {
@@ -328,18 +329,27 @@ internal fun OrderDetailSheet(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.Top,
                         ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (isItemLine) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 12.dp),
-                            )
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (isItemLine) FontWeight.SemiBold else FontWeight.Normal),
+                                    color = if (isItemLine) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                sheet.details.getOrNull(index).orEmpty().forEach { parte ->
+                                    if (parte.troca) {
+                                        Surface(shape = RoundedCornerShape(8.dp), color = SheetWarningBg, modifier = Modifier.padding(vertical = 2.dp)) {
+                                            Text(
+                                                text = parte.texto,
+                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                                color = SheetWarningText,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            )
+                                        }
+                                    } else {
+                                        Text(parte.texto, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                    }
+                                }
+                            }
                             Text(
                                 text = amount,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -377,6 +387,9 @@ internal fun OrderDetailSheet(
                     }
                 }
             }
+
+            sheet.card.note?.let { CustomerNote(it) }
+            sheet.card.promise?.let { OrderPromise(it, sheet.card.late) }
 
             // Endereço em linhas (rua + referência / bairro / localização na conversa).
             if (sheet.addressBlock.isNotBlank()) {
@@ -468,8 +481,8 @@ internal fun OrderDetailSheet(
             sheet.primaryAction?.let { primary ->
                 val (label, targetStatus, closeOnSuccess) = when (primary) {
                     OrderAction.ACCEPT -> Triple("Aceitar", OrderStatus.ACCEPTED, false)
-                    OrderAction.DISPATCH -> Triple("Saiu para entrega", OrderStatus.OUT_FOR_DELIVERY, false)
-                    OrderAction.DELIVER -> Triple("Entregue", OrderStatus.DELIVERED, true)
+                    OrderAction.DISPATCH -> Triple(if (order.isPickup) "Pronto para retirar" else "Saiu para entrega", OrderStatus.OUT_FOR_DELIVERY, false)
+                    OrderAction.DELIVER -> Triple(if (order.isPickup) "Retirado" else "Entregue", OrderStatus.DELIVERED, true)
                     else -> null
                 } ?: return@let
 
@@ -493,6 +506,35 @@ internal fun OrderDetailSheet(
                 }
             }
 
+            if (order.status == OrderStatus.ACCEPTED) {
+                OutlinedButton(
+                    onClick = {
+                        sheetNotice = null
+                        sheetNoticeIsWarning = false
+                        host.execute {
+                            runInsideOverlay(
+                                onError = { message ->
+                                    sheetNotice = message
+                                    sheetNoticeIsWarning = true
+                                },
+                            ) {
+                                val full = orderStore.order(orderId) ?: throw FeedbackNotice(ORDER_ALREADY_CHANGED_MESSAGE)
+                                val text = OrderMessages.kitchenText(full, zone)
+                                withContext(Dispatchers.Main.immediate) { shareWithKitchen(context, text) }
+                                ""
+                            }
+                        }
+                    },
+                    enabled = !host.busy,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
+                ) {
+                    Text("Mandar para a cozinha", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+                }
+            }
+
             // Botões secundários lado a lado: "Mandar ao entregador" e "Avisar cliente".
             // "Avisar cliente" aparece também em ACCEPTED (como no PNG), mas desligado até "Saiu".
             val showSecondaryActions =
@@ -503,7 +545,7 @@ internal fun OrderDetailSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    OutlinedButton(
+                    if (!order.isPickup) OutlinedButton(
                         onClick = {
                             sheetNotice = null
                             sheetNoticeIsWarning = false

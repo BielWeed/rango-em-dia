@@ -89,6 +89,29 @@ fun tituloDaLinha(l: LinhaDoCarrinho): String = (if (l.quantidade > 1) "${l.quan
 /** "Metade calabresa SEM cebola, metade frango." · "Com ovo e queijo a mais. SEM tomate." · `null` = nada a dizer. */
 fun detalheDaLinha(l: LinhaDoCarrinho): String? = partes(l).let { frases -> if (frases.isEmpty()) null else frases.joinToString(" ") { "${maiuscula(it)}." } }
 
+/** Um pedaço da linha para quem prepara. [troca]: o que NÃO vai, sempre em destaque. */
+data class ParteDoPreparo(val texto: String, val troca: Boolean = false)
+
+/** A linha do pedido para a cozinha, um pedaço por linha: "1/2 Calabresa" · "SEM cebola" · "Arroz, feijão". Sem preço. */
+fun preparoDaLinha(l: LinhaDoCarrinho): List<ParteDoPreparo> {
+    val sem = l.sem.groupBy { it.chave.substringBefore('/') }
+    fun semDe(dono: String, de: String? = null) = sem[dono].orEmpty().map { ParteDoPreparo("SEM ${minuscula(limpo(it.nome))}" + (de?.let { d -> " em ${minuscula(limpo(d))}" } ?: ""), troca = true) }
+    return l.retrato.detalhes.filter { it.jeito != Jeito.TAMANHO && it.opcoes.isNotEmpty() }.flatMap { d ->
+        val nomes = d.opcoes.map { limpo(it.nome) }
+        if (d.jeito == Jeito.METADES && d.opcoes.size > 1) {
+            d.opcoes.flatMap { o -> listOf(ParteDoPreparo("1/${d.opcoes.size} ${maiuscula(limpo(o.nome))}")) + semDe(o.id) }
+        } else {
+            val lista = nomes.mapIndexed { i, n -> if (i == 0) n else minuscula(n) }.joinToString(", ")
+            val texto = when (d.jeito) {
+                Jeito.A_MAIS -> "A mais: ${nomes.joinToString(", ") { minuscula(it) }}"
+                Jeito.COM_NOME -> "${limpo(d.etapa)}: ${nomes.joinToString(", ") { minuscula(it) }}"
+                else -> maiuscula(lista)
+            }
+            listOf(ParteDoPreparo(texto)) + d.opcoes.flatMap { o -> semDe(o.id, o.nome.takeIf { d.opcoes.size > 1 }) }
+        }
+    } + semDe("item")
+}
+
 private fun partes(l: LinhaDoCarrinho): List<String> {
     val sem = l.sem.groupBy { it.chave.substringBefore('/') }
     fun semDe(dono: String) = sem[dono].orEmpty().map { "SEM ${minuscula(limpo(it.nome))}" }

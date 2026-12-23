@@ -1,11 +1,20 @@
 package com.barberflow.app.adega.ui
 
+import com.barberflow.app.adega.conversation.PedidoCodec
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderItem
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.cardapio.DetalheDaEtapa
+import com.barberflow.app.cardapio.Escolhas
+import com.barberflow.app.cardapio.Jeito
+import com.barberflow.app.cardapio.LinhaDoCarrinho
+import com.barberflow.app.cardapio.OpcaoEscolhida
+import com.barberflow.app.cardapio.Recebimento
+import com.barberflow.app.cardapio.Retiravel
+import com.barberflow.app.cardapio.Retrato
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -110,6 +119,39 @@ class OrderMessagesTest {
 
         assertEquals(expected, OrderMessages.courierText(lucasOrder14(), withEmojis = true, zone = zone))
     }
+
+    @Test
+    fun `kitchen gets every swap and the note but nothing about the customer`() {
+        val base = lucasOrder14()
+        val linha = cardapioLinha()
+        val item = base.items[1].copy(productNameSnapshot = "Marmita *M*", variantLabelSnapshot = "Bife. SEM cebola.", quantity = 2, lineTotalCents = base.items[1].unitPriceCents * 2, detailsJson = PedidoCodec.encodeLinha(linha))
+        val order = OrderWithItems(base.order.copy(observacao = "mandar\n*talher*"), listOf(item))
+        val texto = OrderMessages.kitchenText(order, zone)
+        assertEquals("*PEDIDO 14, ENTREGA, 21h14*\n\n*2x Marmita M*\nBife\n*SEM cebola*\nArroz, feijão\n\n*OBS: mandar talher*", texto)
+        for (privado in listOf("Lucas", "99999", "Flores", "R$", "Centro")) assertFalse(privado, texto.contains(privado))
+        assertTrue(OrderMessages.kitchenText(order.copy(order = order.order.copy(recebimento = Recebimento.RETIRADA)), zone).startsWith("*PEDIDO 14, RETIRADA, 21h14*"))
+        assertTrue("item antigo, sem escolhas gravadas", OrderMessages.kitchenText(order.copy(items = listOf(item.copy(detailsJson = null))), zone).contains("*2x Marmita M*\nBife. SEM cebola."))
+        assertTrue("o entregador confere a observação", OrderMessages.courierText(order, withEmojis = false, zone = zone).contains("*OBS: mandar talher*"))
+    }
+
+    @Test
+    fun `pickup customer is told it is ready and not on the way`() {
+        val base = lucasOrder14()
+        val o = base.copy(order = base.order.copy(recebimento = Recebimento.RETIRADA))
+        for (emojis in listOf(true, false)) {
+            val t = OrderMessages.customerDispatchText(o, withEmojis = emojis)
+            assertTrue(t, t.startsWith("*Seu pedido #14 está pronto para retirar, Lucas!*")); assertFalse(t, t.contains("entrega")); assertFalse(t, t.contains("O entregador"))
+        }
+    }
+
+    private fun cardapioLinha(): LinhaDoCarrinho = LinhaDoCarrinho(
+        itemId = "marmita", cardapioId = "almoco", escolhas = Escolhas(emptyMap(), setOf("bife/cebola")), quantidade = 2, unidadeCents = 1400L,
+        retrato = Retrato(
+            "Marmita M",
+            listOf(DetalheDaEtapa("mis", "mistura", Jeito.LISTA, listOf(OpcaoEscolhida("bife", "Bife"))), DetalheDaEtapa("aco", "acompanhamentos", Jeito.LISTA, listOf(OpcaoEscolhida("arroz", "Arroz"), OpcaoEscolhida("feijao", "Feijão")))),
+            retiraveis = listOf(Retiravel("bife/cebola", "Cebola", de = "Bife")), alcool = false, temEtapas = true,
+        ),
+    )
 
     @Test
     fun `courier text without emojis has no emoji`() {

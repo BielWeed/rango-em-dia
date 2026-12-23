@@ -101,7 +101,9 @@ class FechamentoTest {
             c.diz(ruim); assertEquals(ruim, Parte.ENDERECO, c.parte); assertFalse(c.falar.entendeu); assertTrue(c.avisos.isNotEmpty())
         }
         c.diz("Rua das Flores,", "120", "portão\nazul")
-        assertEquals("Rua das Flores, 120 portão azul", c.p.endereco)
+        assertEquals("Rua das Flores, 120 portão azul", c.p.endereco); assertFalse("Faltou o número" in c.texto)
+        c.faz("Corrigir").diz("Rua das Flores, portão azul"); assertTrue(c.texto, "Faltou o número da casa? Mande 2 para corrigir." in c.texto)
+        assertEquals("sem número também vale: chácara não tem", Parte.PAGAMENTO, c.faz("Está certo").parte)
     }
 
     @Test fun zeroNoEnderecoVoltaAoMenuSemPerderNada() {
@@ -119,12 +121,20 @@ class FechamentoTest {
         assertEquals("120", c.diz("120").p.endereco); assertTrue(c.faz("Está certo", "Pix", "Confirmar").fechado.temLocalizacao)
     }
 
+    @Test fun simConfirmaOResumo() {
+        fun noResumo() = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Pix")
+        for (fala in listOf("sim", "Confirmo", "confirmar")) assertTrue(fala, noResumo().diz(fala).a is Andamento.Confirmado)
+        for (fala in listOf("não", "sim, mas sem cebola", "ok", "certo?")) { val c = noResumo().diz(fala); assertEquals(fala, Parte.RESUMO, c.parte); assertFalse(fala, c.falar.entendeu) }
+    }
+
     @Test fun troco() {
         val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com")
         assertEquals("O total é R$ 27,00, e R$ 20,00 não cobre.", c.diz("20").avisos); assertEquals(Parte.TROCO, c.parte)
         assertEquals("Não entendi o valor. Mande só o número. Exemplo: 100", c.diz("uma nota grande").avisos)
         assertEquals("exato vira sem troco", "Dinheiro, sem troco", c.diz("27").texto.lines()[3]); assertNull(c.p.trocoCents)
         assertEquals(10_000L, c.faz("Mudar entrega ou", "Pagamento", "Dinheiro, com", "R$ 100,00").p.trocoCents)
+        for (fala in listOf("não precisa", "Não", "sem troco")) assertEquals(fala, Parte.RESUMO, c.faz("Mudar entrega ou", "Pagamento", "Dinheiro, com", fala).parte)
+        assertNull(c.p.trocoCents)
     }
 
     @Test fun lerValores() {

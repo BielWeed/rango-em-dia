@@ -48,17 +48,42 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
         val dito = normalizeCommand(input.text)
         val noMenu = s.step == OrderStep.MAIN_MENU
+        val aberto = openOrdersNewestFirst(ctx.openOrders).firstOrNull()
+        // "Obrigada!" depois do pedido não pede resposta: mandar o menu de novo só atrapalha.
+        if (ehCortesia(dito)) { if (antes.step == OrderStep.COMPLETE || (noMenu && aberto != null)) return OrderDecision.Reply(antes, reply = null) }
+        // Fora de uma pergunta, quem já pediu e escreve com palavras está falando do pedido dele.
+        if (s.step == OrderStep.COMPLETE || noMenu || s.step == OrderStep.START) sobreOPedido(s, dito, aberto, ctx, loja)?.let { return it }
         return when {
             isApagarCommand(dito) || (noMenu && dito == "5") -> s.vai(OrderStep.LGPD_CONFIRM).diz(TextosDaCasa.APAGAR, segura = true)
             falaDeAlergia(dito) -> pessoa(s, TextosDaCasa.ALERGIA)
             isStatusRequest(dito, noMenu) -> meuPedido(s, ctx, loja)
             isHumanRequest(dito, noMenu) || pedeCasa(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             isMenuCommand(dito) -> menu(s.copy(pedido = s.pedido.guardado()), ctx, loja)
+            // Antes de confirmar nada foi enviado: desistir só esvazia o carrinho.
+            s.step == OrderStep.PEDIDO && dito.trim { !it.isLetterOrDigit() } in DESISTE -> menu(s.copy(pedido = Pedido()), ctx, loja, listOf(TextosDaCasa.ESVAZIEI))
             s.step == OrderStep.LGPD_CONFIRM -> apagar(s, dito, ctx, loja)
             s.step == OrderStep.ASK_NAME -> nome(s, input.text, ctx, loja)
             s.step == OrderStep.PEDIDO -> noPedido(s, input.text, ctx, loja)
             s.step == OrderStep.MAIN_MENU -> noMenu(s, dito, ctx, loja)
             else -> inicio(s, ctx, loja)
+        }
+    }
+
+    /**
+     * Reclamação ou cancelamento é com a casa; "cadê?" recebe a situação. Qualquer outro recado logo depois de confirmar ("esqueci: sem
+     * cebola") avisa a casa uma vez: o robô não muda pedido gravado, e responder com o menu faria o cliente achar que mudou.
+     */
+    private fun sobreOPedido(s: OrderConversationState, dito: String, aberto: Order?, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? = when {
+        aberto == null && ctx.ultimo == null -> null
+        isApagarCommand(dito) || falaDeAlergia(dito) || isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) || isMenuCommand(dito) -> null
+        PROBLEMA.containsMatchIn(dito) -> pessoa(s, TextosDaCasa.PESSOA)
+        aberto == null -> null
+        SITUACAO.containsMatchIn(dito) -> meuPedido(s, ctx, loja)
+        s.step != OrderStep.COMPLETE || dito.none { it.isLetter() } || SAUDACAO.matches(dito) -> null
+        else -> {
+            val avisa = listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN))
+            val fala = OrderReply.Texto(TextosDaCasa.recado(aberto.orderNumber)).takeIf { s.invalidCount == 0 }
+            OrderDecision.Reply(s.copy(invalidCount = 1), fala, avisa)
         }
     }
 
@@ -323,6 +348,19 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         const val LOCAL = "Recebi sua localização. Ela vai junto com o endereço."
         val COMPROVANTES = setOf(MediaKind.IMAGE, MediaKind.IMAGE_WITH_CAPTION, MediaKind.DOCUMENT)
     }
+}
+
+private val DESISTE = setOf("cancelar", "cancela", "cancelar pedido", "cancelar o pedido", "cancela o pedido", "desisti", "desisto", "nao quero mais")
+private val CORTESIA = Regex("(ok|okay|obrigad[oa]|muito|obg|brigad[oa]|valeu|vlw|blz|beleza|perfeito|otimo|certo|ta|bom|bem|show|joia|maravilha|top|de|nada|amem|tchau|ate|mais|combinado|isso|deus|abencoe)")
+private val PROBLEMA = Regex("\\b(cancel\\w*|reclam\\w*|errad[oa]s?|falt(ou|ando|aram)|nao (chegou|veio|recebi)|veio (sem|fri[oa])|estorn\\w*|reembols\\w*)\\b")
+private val SITUACAO = Regex("\\b(cade|demor\\w*|atras\\w*|saiu|cheg(a|ar|ando)|previsao|quanto tempo|que horas|pronto|paguei|pago|comprovante)\\b")
+private val SAUDACAO = Regex("\\W*((oi+|ola|opa|bom dia|boa tarde|boa noite|e ai|tudo bem)\\W*)+")
+
+/** Só agradecimento, "ok" ou figurinha digitada (👍). [normalizado] já vem minúsculo e sem acento. */
+internal fun ehCortesia(normalizado: String): Boolean {
+    if (normalizado.none { it.isLetterOrDigit() }) return normalizado.any { !it.isWhitespace() && it != '?' }
+    val palavras = normalizado.split(' ').map { p -> p.filter { it.isLetterOrDigit() } }.filter { it.isNotEmpty() }
+    return palavras.size <= 6 && palavras.all(CORTESIA::matches)
 }
 
 internal const val FALAR_COM_A_CASA = "falar com a casa"

@@ -149,7 +149,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         Tela.IDADE -> idade(m)
         Tela.CARRINHO -> carrinho(m)
         Tela.QUAL_LINHA -> qualLinha(m)
-        Tela.QUANTIDADE -> m.linha?.let(m.carrinho::getOrNull)?.let { Desenho(titulo = "${it.retrato.nome}: quantas?", extra = listOf("Mande um número de 1 a $QUANTIDADE_MAXIMA.")) }
+        Tela.QUANTIDADE -> m.linha?.let(m.carrinho::getOrNull)?.let { Desenho(titulo = "${it.retrato.nome}: quantas unidades?", extra = listOf("Mande um número de 1 a $QUANTIDADE_MAXIMA.")) }
         Tela.INGREDIENTES -> ingredientes(m)
         Tela.QUAL_ETAPA -> qualEtapa(m)
     }
@@ -212,7 +212,7 @@ internal class Listas(private val casa: CasaNoTurno) {
 
     private fun quantas(m: Montagem): Desenho {
         val nomes = m.escolhidos.map { limpo(nomeDoItem(it)) }
-        if (nomes.size == 1) return Desenho(titulo = "${nomes.single()}: quantas?", extra = listOf("Mande um número de 1 a $QUANTIDADE_MAXIMA."))
+        if (nomes.size == 1) return Desenho(titulo = "${nomes.single()}: quantas unidades?", extra = listOf("Mande um número de 1 a $QUANTIDADE_MAXIMA."))
         val exemplo = nomes.indices.joinToString(" ") { "${3 - it % 3}" }
         return Desenho(titulo = "Quantas de cada, nesta ordem?", corpo = listOf(nomes.joinToString(", ")), extra = listOf("Exemplo: $exemplo"))
     }

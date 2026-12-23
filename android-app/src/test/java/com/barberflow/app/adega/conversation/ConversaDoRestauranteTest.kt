@@ -89,6 +89,43 @@ class ConversaDoRestauranteTest {
         }
     }
 
+    private fun depoisDoPedido() = Papo("12:00").apply {
+        abertos = listOf(AdegaTestFixture.sampleOrder(orderNumber = 14, status = OrderStatus.ACCEPTED))
+        s = OrderConversationState(step = OrderStep.COMPLETE, orderKey = "gravado")
+    }
+
+    @Test fun agradecerDepoisDoPedidoNaoTrazOMenu() {
+        for (fala in listOf("obrigado", "Obrigada!", "ok", "muito obrigada, valeu", "tá bom", "👍", "🙏🙏")) {
+            val p = depoisDoPedido().diz(fala)
+            assertNull(fala, p.fala); assertEquals(fala, OrderStep.COMPLETE, p.s.step)
+        }
+        assertTrue("saudação ainda abre o menu", depoisDoPedido().diz("boa noite").fala!!.contains("1 Fazer pedido"))
+    }
+
+    @Test fun quemPerguntaDoPedidoRecebeASituacao() {
+        for (fala in listOf("cadê?", "vai demorar muito?", "já saiu?", "que horas chega", "já paguei")) assertTrue(fala, depoisDoPedido().diz(fala).fala!!.startsWith("*Pedido #14*\nEm preparo."))
+    }
+
+    @Test fun cancelarEReclamarChamamACasa() {
+        for (fala in listOf("quero cancelar", "veio errado", "faltou a coca", "não chegou ainda")) {
+            val p = depoisDoPedido().diz(fala)
+            assertEquals(fala, OrderStep.HANDOFF, p.s.step); assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)), p.d.effects)
+        }
+    }
+
+    @Test fun recadoDepoisDoPedidoAvisaACasaUmaVez() {
+        val p = depoisDoPedido().diz("esqueci de falar, é sem cebola")
+        assertEquals("Avisei a casa para ler sua mensagem sobre o pedido #14.\n\nPara fazer outro pedido, mande 0.", p.fala)
+        assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)), p.d.effects)
+        p.diz("e manda talher por favor"); assertNull("não repete", p.fala); assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)), p.d.effects)
+        assertTrue(p.diz("0").fala!!.contains("1 Fazer pedido"))
+    }
+
+    @Test fun desistirNoMeioEsvaziaOCarrinho() {
+        val p = naEntrega().diz("cancelar")
+        assertTrue(p.fala, p.fala!!.startsWith("Pronto, cancelei: nada foi enviado para a casa.")); assertTrue(p.s.pedido.montagem.carrinho.isEmpty())
+    }
+
     @Test fun retiradaProntaNaoSaiParaEntrega() {
         val pronto = AdegaTestFixture.sampleOrder(status = OrderStatus.OUT_FOR_DELIVERY)
         fun situacao(r: Recebimento): String {

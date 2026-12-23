@@ -407,7 +407,7 @@ class PedidosScreenTest : ShellHarness() {
             it?.order?.status == OrderStatus.ACCEPTED
         }
         assertEquals(OrderStatus.ACCEPTED, updated?.order?.status)
-        activity.shows("Pedido #1 aceito.", "ACEITO")
+        activity.shows("Pedido #1 aceito.", "EM PREPARO")
     }
 
     @Test
@@ -424,7 +424,7 @@ class PedidosScreenTest : ShellHarness() {
         }
 
         activity.click("Aceitar")
-        activity.shows("ACEITO")
+        activity.shows("EM PREPARO")
         // Espera o host.execute (IO) terminar antes de afirmar o silêncio (revisão Opus T3, M2).
         repeat(10) {
             Thread.sleep(30)
@@ -596,6 +596,28 @@ class PedidosScreenTest : ShellHarness() {
     }
 
     @Test
+    fun `restaurant order shows note, swap and pickup from card to retirado`() {
+        val created = runBlocking { createAnaCashOrder() }
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE orders SET recebimento = 'RETIRADA', observacao = 'cortar em 12', deliveryFeeCents = 0, totalCents = subtotalCents, neighborhoodName = '', deliveryAddress = '', deliveryReference = '' WHERE id = ?",
+            arrayOf<Any>(created.order.id),
+        )
+        val activity = launch(null)
+        activity.shows("RETIRADA NA CASA", "Observação do cliente", "cortar em 12", "Aceitar")
+        activity.click("Ana Paula")
+        activity.shows("O cliente vem buscar", "Dinheiro · separar troco de R$ 16,10", "Retirado")
+        activity.click("Aceitar")
+        awaitDb({ OrderStore(db).order(created.order.id) }, { it?.order?.status == OrderStatus.ACCEPTED })
+        activity.shows("Mandar para a cozinha", "Pronto para retirar")
+        activity.doesNotShow("Mandar ao entregador", "Saiu para entrega")
+        activity.click("Pronto para retirar")
+        awaitDb({ OrderStore(db).order(created.order.id) }, { it?.order?.status == OrderStatus.OUT_FOR_DELIVERY })
+        activity.shows("Pedido #1 pronto para retirar.")
+        activity.click("Retirado")
+        assertEquals(OrderStatus.DELIVERED, awaitDb({ OrderStore(db).order(created.order.id) }, { it?.order?.status == OrderStatus.DELIVERED })?.order?.status)
+    }
+
+    @Test
     fun `delivered button in sheet moves dispatched order to delivered`() {
         val created = runBlocking {
             val order = createAnaCashOrder()
@@ -626,12 +648,12 @@ class PedidosScreenTest : ShellHarness() {
         }
 
         val activity = launch(null)
-        activity.shows("ACEITO", "Ana Paula")
+        activity.shows("EM PREPARO", "Ana Paula")
 
         activity.click("Ana Paula")
         activity.shows(
             "✓ Novo",
-            "Aceito",
+            "Em preparo",
             "Saiu",
             "Entregue",
             "Dinheiro · levar troco de R$ 10,10",
@@ -641,7 +663,7 @@ class PedidosScreenTest : ShellHarness() {
             "Avisar cliente",
             "Cancelar pedido",
         )
-        assertTrue("Avisar cliente deve ficar desligado enquanto ACEITO", activity.isButtonDisabled("Avisar cliente"))
+        assertTrue("Avisar cliente deve ficar desligado enquanto EM PREPARO", activity.isButtonDisabled("Avisar cliente"))
 
         activity.click("Mandar ao entregador")
         val chooserIntent = activity.awaitStartedActivity()
@@ -658,12 +680,18 @@ class PedidosScreenTest : ShellHarness() {
             innerIntent.getStringExtra(Intent.EXTRA_TEXT),
         )
 
+        activity.click("Mandar para a cozinha")
+        val cozinha = activity.awaitStartedActivity()
+        assertEquals("Mandar para a cozinha", cozinha.getStringExtra(Intent.EXTRA_TITLE))
+        @Suppress("DEPRECATION")
+        assertEquals(OrderMessages.kitchenText(created, zone), cozinha.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.getStringExtra(Intent.EXTRA_TEXT))
+
         activity.click("Saiu para entrega")
         val dispatched = awaitDb({ OrderStore(db).order(created.order.id) }) {
             it?.order?.status == OrderStatus.OUT_FOR_DELIVERY
         }
         assertEquals(OrderStatus.OUT_FOR_DELIVERY, dispatched?.order?.status)
-        activity.shows("Pedido #1 saiu para entrega.", "✓ Aceito")
+        activity.shows("Pedido #1 saiu para entrega.", "✓ Em preparo")
         var waitTries = 0
         while (activity.isButtonDisabled("Avisar cliente") && waitTries++ < 40) {
             Thread.sleep(25)

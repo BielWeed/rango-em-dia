@@ -1,12 +1,17 @@
 package com.barberflow.app.adega.ui
 
+import com.barberflow.app.adega.conversation.PedidoCodec
 import com.barberflow.app.adega.domain.CashierDay
+import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderItem
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Temperature
 import com.barberflow.app.adega.domain.summarizeOrders
+import com.barberflow.app.cardapio.ParteDoPreparo
+import com.barberflow.app.cardapio.Recebimento
+import com.barberflow.app.cardapio.preparoDaLinha
 import java.time.Instant
 import java.time.ZoneId
 
@@ -14,6 +19,7 @@ private const val MILLIS_PER_MINUTE = 60_000L
 private const val DEFAULT_CUSTOMER_NAME = "Cliente"
 
 internal enum class OrderBadge(val text: String) {
+    PICKUP("RETIRADA NA CASA"),
     NEW_CUSTOMER("CLIENTE NOVO"),
     CHECK_ID("CONFERIR DOCUMENTO"),
     BOTTLE_EXCHANGE("TROCAR CASCO"),
@@ -31,7 +37,10 @@ internal enum class OrderAction {
     CANCEL,
     NOTIFY_CUSTOMER,
     SEND_TO_COURIER,
+    SEND_TO_KITCHEN,
 }
+
+internal val Order.isPickup: Boolean get() = recebimento == Recebimento.RETIRADA
 
 internal data class OrderCardModel(
     val orderId: String,
@@ -46,6 +55,11 @@ internal data class OrderCardModel(
     val otherOpenOrderNumber: Int? = null,
     val totalText: String,
     val actions: List<OrderAction>,
+    /** O que o cliente escreveu ("cortar em 12"). Vai em destaque: é o que mais se perde na correria. */
+    val note: String? = null,
+    /** "Prometido até 12:25", só com o pedido em andamento. */
+    val promise: String? = null,
+    val late: Boolean = false,
 ) {
     /** Texto da etiqueta; "OUTRO PEDIDO ABERTO" leva o número do outro pedido ("OUTRO PEDIDO ABERTO: #12"). */
     fun badgeText(badge: OrderBadge): String =
@@ -62,6 +76,8 @@ internal data class OrderSheetModel(
     val card: OrderCardModel,
     val steps: List<Pair<String, StepState>>,
     val lines: List<Pair<String, String>>,
+    /** O que vai em cada item, na ordem das primeiras [lines]. Vazio nos itens sem escolha. */
+    val details: List<List<ParteDoPreparo>>,
     val totalText: String,
     val addressBlock: String,
     val paymentLine: String,
@@ -103,9 +119,9 @@ internal fun orderCardModel(
 
     val statusLabel = when (o.status) {
         OrderStatus.NEW -> "NOVO"
-        OrderStatus.ACCEPTED -> "ACEITO"
-        OrderStatus.OUT_FOR_DELIVERY -> "SAIU PARA ENTREGA"
-        OrderStatus.DELIVERED -> "ENTREGUE"
+        OrderStatus.ACCEPTED -> "EM PREPARO"
+        OrderStatus.OUT_FOR_DELIVERY -> if (o.isPickup) "PRONTO PARA RETIRAR" else "SAIU PARA ENTREGA"
+        OrderStatus.DELIVERED -> if (o.isPickup) "RETIRADO" else "ENTREGUE"
         OrderStatus.CANCELLED -> "CANCELADO"
     }
 
@@ -133,6 +149,7 @@ internal fun orderCardModel(
     }
 
     val badges = buildList {
+        if (o.isPickup) add(OrderBadge.PICKUP)
         if (o.isNewCustomer) add(OrderBadge.NEW_CUSTOMER)
         if (o.containsAlcohol) add(OrderBadge.CHECK_ID)
         if (o.needsBottleExchange) add(OrderBadge.BOTTLE_EXCHANGE)
@@ -143,15 +160,18 @@ internal fun orderCardModel(
 
     val actions = when (o.status) {
         OrderStatus.NEW -> listOf(OrderAction.REJECT, OrderAction.ACCEPT)
-        OrderStatus.ACCEPTED -> listOf(OrderAction.DISPATCH, OrderAction.SEND_TO_COURIER, OrderAction.CANCEL)
-        OrderStatus.OUT_FOR_DELIVERY -> listOf(
+        OrderStatus.ACCEPTED -> listOfNotNull(OrderAction.DISPATCH, OrderAction.SEND_TO_KITCHEN, OrderAction.SEND_TO_COURIER.takeUnless { o.isPickup }, OrderAction.CANCEL)
+        OrderStatus.OUT_FOR_DELIVERY -> listOfNotNull(
             OrderAction.DELIVER,
             OrderAction.NOTIFY_CUSTOMER,
-            OrderAction.SEND_TO_COURIER,
+            OrderAction.SEND_TO_COURIER.takeUnless { o.isPickup },
             OrderAction.CANCEL,
         )
         OrderStatus.DELIVERED, OrderStatus.CANCELLED -> emptyList()
     }
+
+    val until = o.previsaoAte?.takeIf { o.status == OrderStatus.NEW || o.status == OrderStatus.ACCEPTED }
+    val late = until != null && nowEpochMs > until
 
     return OrderCardModel(
         orderId = o.id,
@@ -165,6 +185,9 @@ internal fun orderCardModel(
         otherOpenOrderNumber = otherOpenOrderNumber,
         totalText = AdegaMoney.format(o.totalCents),
         actions = actions,
+        note = o.observacao.trim().ifEmpty { null },
+        promise = until?.let { (if (late) "ATRASADO: prometido até " else "Prometido até ") + formatClockTime(it, zone) },
+        late = late,
     )
 }
 
@@ -172,46 +195,50 @@ internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: Zone
     val o = order.order
     val card = orderCardModel(order, nowEpochMs, zone)
 
+    val sent = if (o.isPickup) "Pronto" else "Saiu"
+    val done = if (o.isPickup) "Retirado" else "Entregue"
     val steps = when (o.status) {
         OrderStatus.NEW -> listOf(
             "Novo" to StepState.CURRENT,
-            "Aceito" to StepState.TODO,
-            "Saiu" to StepState.TODO,
-            "Entregue" to StepState.TODO,
+            "Em preparo" to StepState.TODO,
+            sent to StepState.TODO,
+            done to StepState.TODO,
         )
         OrderStatus.ACCEPTED -> listOf(
             "Novo" to StepState.DONE,
-            "Aceito" to StepState.CURRENT,
-            "Saiu" to StepState.TODO,
-            "Entregue" to StepState.TODO,
+            "Em preparo" to StepState.CURRENT,
+            sent to StepState.TODO,
+            done to StepState.TODO,
         )
         OrderStatus.OUT_FOR_DELIVERY -> listOf(
             "Novo" to StepState.DONE,
-            "Aceito" to StepState.DONE,
-            "Saiu" to StepState.CURRENT,
-            "Entregue" to StepState.TODO,
+            "Em preparo" to StepState.DONE,
+            sent to StepState.CURRENT,
+            done to StepState.TODO,
         )
         OrderStatus.DELIVERED -> listOf(
             "Novo" to StepState.DONE,
-            "Aceito" to StepState.DONE,
-            "Saiu" to StepState.DONE,
-            "Entregue" to StepState.DONE,
+            "Em preparo" to StepState.DONE,
+            sent to StepState.DONE,
+            done to StepState.DONE,
         )
         OrderStatus.CANCELLED -> listOf(
             "Novo" to StepState.TODO,
-            "Aceito" to StepState.TODO,
-            "Saiu" to StepState.TODO,
-            "Entregue" to StepState.TODO,
+            "Em preparo" to StepState.TODO,
+            sent to StepState.TODO,
+            done to StepState.TODO,
         )
     }
 
+    val details = order.items.map { item -> PedidoCodec.decodeLinha(item.detailsJson)?.let(::preparoDaLinha).orEmpty() }
     val lines = buildList {
-        for (item in order.items) {
-            add(formatCardItemLine(item) to AdegaMoney.format(item.lineTotalCents))
+        order.items.forEachIndexed { i, item ->
+            val label = if (details[i].isEmpty()) formatCardItemLine(item) else "${item.quantity}× ${item.productNameSnapshot.trim()}"
+            add(label to AdegaMoney.format(item.lineTotalCents))
         }
         val neighborhood = o.neighborhoodName.trim()
         val deliveryLabel = if (neighborhood.isNotEmpty()) "Entrega $neighborhood" else "Entrega"
-        add(deliveryLabel to AdegaMoney.format(o.deliveryFeeCents))
+        if (!o.isPickup) add(deliveryLabel to AdegaMoney.format(o.deliveryFeeCents))
         if (o.depositTotalCents > 0L) {
             val chargedBottles = order.items
                 .filter { it.depositLineTotalCents > 0L }
@@ -222,6 +249,7 @@ internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: Zone
     }
 
     val addressBlock = buildList {
+        if (o.isPickup) add("O cliente vem buscar")
         val streetAndRef = listOf(o.deliveryAddress.trim(), o.deliveryReference.trim())
             .filter { it.isNotEmpty() }
             .joinToString(" — ")
@@ -232,12 +260,12 @@ internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: Zone
     }.joinToString("\n")
 
     val paymentLine = when (o.paymentMethod) {
-        PaymentMethod.PIX -> "Pix — CONFERIR NO BANCO ANTES DE SAIR"
-        PaymentMethod.CARD -> "Cartão na maquininha (levar maquininha)"
+        PaymentMethod.PIX -> if (o.isPickup) "Pix — CONFERIR NO BANCO ANTES DE ENTREGAR" else "Pix — CONFERIR NO BANCO ANTES DE SAIR"
+        PaymentMethod.CARD -> if (o.isPickup) "Cartão na maquininha" else "Cartão na maquininha (levar maquininha)"
         PaymentMethod.CASH -> {
             val changeDue = o.changeDueCents
             if (changeDue != null) {
-                "Dinheiro · levar troco de ${AdegaMoney.format(changeDue)}"
+                (if (o.isPickup) "Dinheiro · separar troco de " else "Dinheiro · levar troco de ") + AdegaMoney.format(changeDue)
             } else {
                 "Dinheiro (sem troco)"
             }
@@ -245,7 +273,7 @@ internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: Zone
     }
 
     val documentWarning = if (o.containsAlcohol) {
-        "CONFERIR DOCUMENTO com foto na entrega: tem bebida alcoólica."
+        "CONFERIR DOCUMENTO com foto na ${if (o.isPickup) "retirada" else "entrega"}: tem bebida alcoólica."
     } else {
         null
     }
@@ -261,6 +289,7 @@ internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: Zone
         card = card,
         steps = steps,
         lines = lines,
+        details = details,
         totalText = AdegaMoney.format(o.totalCents),
         addressBlock = addressBlock,
         paymentLine = paymentLine,

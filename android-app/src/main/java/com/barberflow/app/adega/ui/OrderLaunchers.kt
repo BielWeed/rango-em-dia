@@ -97,12 +97,17 @@ private suspend fun isClientErased(db: AppDatabase, clientId: String?): Boolean 
 
 /** Abre o seletor de compartilhamento do Android com o texto pronto para o entregador (sem pacote fixo). */
 internal fun shareWithCourier(context: Context, text: String) {
+    shareText(context, text, "Mandar ao entregador")
+}
+
+internal fun shareWithKitchen(context: Context, text: String) = shareText(context, text, "Mandar para a cozinha")
+
+private fun shareText(context: Context, text: String, title: String) {
     val sendIntent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, text)
     }
-    val chooser = Intent.createChooser(sendIntent, "Mandar ao entregador")
-    startActivitySafely(context, chooser)
+    startActivitySafely(context, Intent.createChooser(sendIntent, title))
 }
 
 private fun openWhatsAppBusiness(

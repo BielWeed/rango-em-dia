@@ -1,9 +1,11 @@
 package com.barberflow.app.adega.ui
 
+import com.barberflow.app.adega.conversation.PedidoCodec
 import com.barberflow.app.adega.domain.OrderItem
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.cardapio.preparoDaLinha
 import java.time.Instant
 import java.time.ZoneId
 
@@ -13,6 +15,24 @@ import java.time.ZoneId
  */
 internal object OrderMessages {
     private val WHITESPACE = Regex("\\s+")
+
+    /** O pedido para quem prepara: o que fazer, cada troca numa linha e a observação. Sem nome, telefone, endereço nem preço. */
+    fun kitchenText(order: OrderWithItems, zone: ZoneId): String {
+        val o = order.order
+        val header = "*PEDIDO ${o.orderNumber}, ${if (o.isPickup) "RETIRADA" else "ENTREGA"}, ${formatClockTime(o.createdAt, zone).replace(':', 'h')}*"
+        val items = order.items.map { item ->
+            val linha = PedidoCodec.decodeLinha(item.detailsJson)
+            val detalhes = linha?.let { l -> preparoDaLinha(l).map { if (it.troca) "*${it.texto}*" else it.texto } } ?: listOf(plain(item.variantLabelSnapshot)).filter { it.isNotEmpty() }
+            (listOf("*${item.quantity}x ${plain(item.productNameSnapshot)}*") + detalhes).joinToString("\n")
+        }
+        val note = noteOf(o.observacao)?.let { "*OBS: $it*" }
+        return (listOf(header) + items + listOfNotNull(note)).joinToString("\n\n")
+    }
+
+    /** Asterisco do cliente ou do cardápio quebraria o negrito da mensagem; quebra de linha também. */
+    private fun plain(text: String): String = text.replace("*", "").replace(WHITESPACE, " ").trim()
+
+    private fun noteOf(text: String): String? = plain(text).ifEmpty { null }
 
     /** Monta a mensagem sem preços por item para enviar ao entregador (`roteiro-conversa.md` §4.2). */
     fun courierText(order: OrderWithItems, withEmojis: Boolean, zone: ZoneId): String {
@@ -77,6 +97,7 @@ internal object OrderMessages {
             for (item in order.items) {
                 add(formatCourierItemLine(item))
             }
+            noteOf(o.observacao)?.let { add("*OBS: $it*") }
         }
 
         val total = AdegaMoney.format(o.totalCents)
@@ -111,7 +132,9 @@ internal object OrderMessages {
         val o = order.order
         val firstName = firstNameOf(o.customerNameSnapshot)
         val namePart = if (firstName.isNotEmpty()) ", $firstName" else ""
-        val header = if (withEmojis) {
+        val header = if (o.isPickup) {
+            "*Seu pedido #${o.orderNumber} está pronto para retirar$namePart!*"
+        } else if (withEmojis) {
             "🛵 *Seu pedido #${o.orderNumber} saiu para entrega$namePart!*"
         } else {
             "*Seu pedido #${o.orderNumber} saiu para entrega$namePart!*"
@@ -119,7 +142,7 @@ internal object OrderMessages {
 
         val paymentShort = when (o.paymentMethod) {
             PaymentMethod.PIX -> "Pix"
-            PaymentMethod.CARD -> "cartão na entrega"
+            PaymentMethod.CARD -> if (o.isPickup) "cartão" else "cartão na entrega"
             PaymentMethod.CASH -> "dinheiro"
         }
 
@@ -130,7 +153,7 @@ internal object OrderMessages {
             add("*Total:* ${AdegaMoney.format(o.totalCents)} ($paymentShort)")
             val changeFor = o.cashChangeForCents
             val changeDue = o.changeDueCents
-            if (o.paymentMethod == PaymentMethod.CASH && changeFor != null && changeDue != null) {
+            if (!o.isPickup && o.paymentMethod == PaymentMethod.CASH && changeFor != null && changeDue != null) {
                 add("O entregador leva *${AdegaMoney.format(changeDue)}* de troco (para ${AdegaMoney.format(changeFor)}).")
             }
             if (o.needsBottleExchange && bottleQty > 0) {

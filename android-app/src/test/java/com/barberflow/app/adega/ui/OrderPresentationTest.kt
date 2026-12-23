@@ -7,8 +7,11 @@ import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.cardapio.Recebimento
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalTime
@@ -235,7 +238,7 @@ class OrderPresentationTest {
         assertEquals(
             listOf(
                 "Novo" to StepState.CURRENT,
-                "Aceito" to StepState.TODO,
+                "Em preparo" to StepState.TODO,
                 "Saiu" to StepState.TODO,
                 "Entregue" to StepState.TODO,
             ),
@@ -252,13 +255,44 @@ class OrderPresentationTest {
         assertEquals(
             listOf(
                 "Novo" to StepState.TODO,
-                "Aceito" to StepState.TODO,
+                "Em preparo" to StepState.TODO,
                 "Saiu" to StepState.TODO,
                 "Entregue" to StepState.TODO,
             ),
             cancelled.steps,
         )
         assertNull(cancelled.primaryAction)
+    }
+
+    @Test
+    fun `note promise and lateness are on the card`() {
+        val base = pngOrder24()
+        val o = base.copy(order = base.order.copy(observacao = " cortar em 12 ", previsaoAte = epochMs(thursday, 22, 20)))
+        val card = orderCardModel(o, epochMs(thursday, 22, 20), zone)
+        assertEquals("cortar em 12", card.note); assertEquals("Prometido até 22:20", card.promise); assertEquals(false, card.late)
+        val late = orderCardModel(o, epochMs(thursday, 22, 21), zone)
+        assertEquals("ATRASADO: prometido até 22:20", late.promise); assertEquals(true, late.late)
+        assertNull("já saiu", orderCardModel(o.copy(order = o.order.copy(status = OrderStatus.OUT_FOR_DELIVERY)), epochMs(thursday, 23, 0), zone).promise)
+        assertNull(orderCardModel(base, epochMs(thursday, 21, 40), zone).note)
+    }
+
+    @Test
+    fun `pickup never talks about delivery`() {
+        val base = pngOrder24()
+        fun pickup(status: OrderStatus, pay: PaymentMethod = PaymentMethod.CASH) = base.copy(order = base.order.copy(
+            status = status, recebimento = Recebimento.RETIRADA, deliveryFeeCents = 0L, totalCents = 8390L, neighborhoodId = null, neighborhoodName = "",
+            deliveryAddress = "", deliveryReference = "", paymentMethod = pay, cashChangeForCents = if (pay == PaymentMethod.CASH) 10_000L else null,
+        ))
+        val now = epochMs(thursday, 21, 40)
+        for (status in OrderStatus.entries) for (pay in PaymentMethod.entries) {
+            val s = orderSheetModel(pickup(status, pay), now, zone)
+            val tudo = (listOf(s.card.statusLabel, s.paymentLine, s.addressBlock, s.documentWarning) + s.steps.map { it.first } + s.lines.map { it.first }).joinToString("|")
+            for (ruim in listOf("Entrega ", "ENTREGA", "SAIU", "Saiu", "na entrega", "levar", "SAIR", "Entregue")) assertFalse("$status $pay: $ruim em $tudo", tudo.contains(ruim))
+            assertFalse(OrderAction.SEND_TO_COURIER in s.card.actions); assertTrue(OrderBadge.PICKUP in s.card.badges)
+        }
+        assertEquals("Dinheiro · separar troco de R$ 16,10", orderSheetModel(pickup(OrderStatus.NEW), now, zone).paymentLine)
+        assertEquals("PRONTO PARA RETIRAR", orderCardModel(pickup(OrderStatus.OUT_FOR_DELIVERY), now, zone).statusLabel)
+        assertEquals("Pedido #24 pronto para retirar.", statusMovedMessage(24, OrderStatus.OUT_FOR_DELIVERY, pickup = true))
     }
 
     @Test

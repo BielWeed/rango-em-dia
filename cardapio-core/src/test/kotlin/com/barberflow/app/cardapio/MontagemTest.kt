@@ -198,7 +198,7 @@ class MontagemTest {
         assertEquals(MotivoRuim.QUANTIDADES_DIFERENTES, c.diz("3").motivo); assertEquals(MotivoRuim.QUANTIDADE_INVALIDA, c.diz("3 100").motivo)
         assertTrue(c.carrinho.isEmpty()); assertEquals(2, c.diz("1 1").carrinho.size)
         val um = Conversa(esfirras()).comeca().diz("1")
-        assertEquals("Carne: quantas?", um.fala.titulo); assertEquals("Aqui é um número só.", um.diz("3 2").avisos)
+        assertEquals("Carne: quantas unidades?", um.fala.titulo); assertEquals("Aqui é um número só.", um.diz("3 2").avisos)
     }
 
     @Test fun acabouEntreAEscolhaEAQuantidade() {

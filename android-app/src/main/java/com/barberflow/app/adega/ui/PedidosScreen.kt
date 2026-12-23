@@ -133,10 +133,10 @@ internal const val REJECT_CANCEL_REASON = "Recusado pela casa"
 @Volatile
 internal var pedidosNowEpochMs: () -> Long = System::currentTimeMillis
 
-internal fun statusMovedMessage(orderNumber: Int, to: OrderStatus): String = when (to) {
+internal fun statusMovedMessage(orderNumber: Int, to: OrderStatus, pickup: Boolean = false): String = when (to) {
     OrderStatus.ACCEPTED -> "Pedido #$orderNumber aceito."
-    OrderStatus.OUT_FOR_DELIVERY -> "Pedido #$orderNumber saiu para entrega."
-    OrderStatus.DELIVERED -> "Pedido #$orderNumber entregue."
+    OrderStatus.OUT_FOR_DELIVERY -> if (pickup) "Pedido #$orderNumber pronto para retirar." else "Pedido #$orderNumber saiu para entrega."
+    OrderStatus.DELIVERED -> if (pickup) "Pedido #$orderNumber retirado." else "Pedido #$orderNumber entregue."
     OrderStatus.CANCELLED -> "Pedido #$orderNumber cancelado."
     OrderStatus.NEW -> ""
 }
@@ -1455,6 +1455,9 @@ private fun NewOrderCard(
                     }
                 }
 
+                card.note?.let { CustomerNote(it) }
+                card.promise?.let { OrderPromise(it, card.late) }
+
                 if (card.addressLine.isNotBlank()) {
                     Text(
                         text = card.addressLine,
@@ -1469,6 +1472,7 @@ private fun NewOrderCard(
                 ) {
                     detailBadges.forEach { badge ->
                         val (bg, fg) = when (badge) {
+                            OrderBadge.PICKUP -> MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.onPrimary
                             OrderBadge.CHECK_ID,
                             OrderBadge.BOTTLE_EXCHANGE,
                             OrderBadge.OTHER_OPEN_ORDER,
@@ -1595,6 +1599,7 @@ private fun CompactOrderCard(
     val compactSummary = remember(card.itemLines, order.needsBottleExchange, card.paymentChip) {
         buildList {
             addAll(card.itemLines)
+            if (order.isPickup) add("Retirada na casa")
             if (order.needsBottleExchange) add("troca casco")
             if (card.paymentChip.isNotBlank()) add(card.paymentChip)
         }.joinToString(" · ")
@@ -1661,6 +1666,8 @@ private fun CompactOrderCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (order.status.isOpen) card.note?.let { CustomerNote(it) }
+                card.promise?.let { OrderPromise(it, card.late) }
             }
 
             if (showNotifyButton) {
@@ -1686,6 +1693,26 @@ private fun CompactOrderCard(
             }
         }
     }
+}
+
+/** O que o cliente escreveu, no verde da casa, do jeito da tela aprovada. */
+@Composable
+internal fun CustomerNote(note: String) {
+    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text("Observação do cliente", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text(note, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSecondaryContainer)
+        }
+    }
+}
+
+@Composable
+internal fun OrderPromise(text: String, late: Boolean) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall.copy(fontWeight = if (late) FontWeight.Bold else FontWeight.Medium),
+        color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable

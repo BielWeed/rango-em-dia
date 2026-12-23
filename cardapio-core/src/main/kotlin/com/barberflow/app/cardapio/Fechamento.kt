@@ -259,7 +259,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             Parte.ENDERECO -> endereco(p, escrito)
             Parte.TROCO -> troco(p, escrito)
             Parte.OBSERVACAO -> observacao(p, escrito)
-            else -> when (val lida = lerEscolhas(if (p.parte == Parte.CONFERE_ENDERECO) listOf(simOuNao(escrito)) else baloes, p.mostrados.size, Limite(1, 1))) {
+            else -> when (val lida = lerEscolhas(if (p.parte == Parte.CONFERE_ENDERECO || p.parte == Parte.RESUMO) listOf(simOuNao(escrito, p.parte)) else baloes, p.mostrados.size, Limite(1, 1))) {
                 is Resposta.Numeros -> escolher(p, p.mostrados[lida.valores.single() - 1])
                 is Resposta.Ruim -> naoEntendi(p, Avisos.motivo(lida.motivo, Limite(1, 1), ""))
                 else -> naoEntendi(p, Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""))
@@ -267,10 +267,11 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         }
     }
 
-    /** "Está certo?" pede um "sim" escrito. Só a palavra sozinha: "sim, mas é casa 2" não confirma nada. */
-    private fun simOuNao(escrito: String): String = when (escrito.lowercase().trimEnd('.', '!')) {
+    /** "Está certo?" pede um "sim" escrito. Só a palavra sozinha: "sim, mas é casa 2" não confirma nada. No resumo, "não" não diz o que mudar. */
+    private fun simOuNao(escrito: String, parte: Parte): String = when (escrito.lowercase().trimEnd('.', '!')) {
         "sim", "certo", "está certo", "esta certo", "isso" -> "1"
-        "não", "nao" -> "2"
+        "confirmar", "confirmo", "confirma", "confirmado", "pode confirmar" -> if (parte == Parte.RESUMO) "1" else escrito
+        "não", "nao" -> if (parte == Parte.CONFERE_ENDERECO) "2" else escrito
         else -> escrito
     }
 
@@ -325,6 +326,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
     private fun troco(p: Pedido, escrito: String): Andamento {
         val total = totalDe(p) ?: return seguir(p, refeita = true)
+        if (escrito.lowercase().replace('ã', 'a').trimEnd('.', '!') in SEM_TROCO) return seguir(p.copy(comTroco = false, trocoCents = null))
         val valor = lerDinheiro(escrito) ?: return naoEntendi(p, TelasDoFechamento.TROCO_RUIM)
         return when {
             valor < total -> naoEntendi(p, telas.trocoNaoCobre(valor, total))
@@ -384,6 +386,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
 /** Endereço e observação. */
 const val MAX_TEXTO: Int = 200
+private val SEM_TROCO = setOf("nao", "nao precisa", "nao preciso", "nao precisa de troco", "sem troco", "nao quero troco", "trocado", "valor exato", "exato", "certinho")
 private val ESPACOS = Regex("\\s+")
 private val DINHEIRO = Regex("(?:(?:troco )?(?:para|pra|p/) |nota de )?(?:r\\$ ?)?([0-9]{1,3}(?:\\.[0-9]{3})+|[0-9]{1,7})(?:[,.]([0-9]{2}))?(?: ?reais)?")
 

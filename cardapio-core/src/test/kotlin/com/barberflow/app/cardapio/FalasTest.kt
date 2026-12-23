@@ -60,6 +60,15 @@ class FalasTest {
         assertTrue(c.diz("1").texto, c.texto.startsWith("*X-salada, R$ 40,00*\nCom bacon e ovo a mais. Bebida do combo: suco. SEM tomate, SEM cebola.\n\n*Subtotal: R$ 40,00*\n"))
     }
 
+    @Test fun oQueACozinhaPrepara() {
+        val p = Conversa(pizza()).comeca().dizTudo("1", "2", "1 3").diz("1")
+        val l = p.carrinho.single().let { it.copy(escolhas = it.escolhas.copy(semIngredientes = it.retrato.retiraveis.filter { r -> r.nome == "Cebola" }.map { r -> r.chave }.toSet())) }
+        assertEquals(listOf("1/2 Calabresa", "SEM cebola", "1/2 Frango com catupiry", "Borda: cheddar"), preparoDaLinha(l).map { it.texto })
+        assertEquals("só a troca vai em destaque", listOf("SEM cebola"), preparoDaLinha(l).filter { it.troca }.map { it.texto })
+        val marmita = Conversa(marmita()).comeca().escolhe("Marmita").dizTudo("2", "2").diz("1 2 4").carrinho.single()
+        assertEquals("o tamanho já está no nome", listOf("Frango grelhado", "Arroz, feijão, salada"), preparoDaLinha(marmita).map { it.texto })
+    }
+
     @Test fun conversaDasEsfirras() {
         val c = Conversa(esfirras()).comeca()
         assertEquals("*Esfirras: qual vai ser?*\n1 Carne, R$ 7,00\n2 Frango, R$ 7,00\n3 Queijo, R$ 7,50\n\nMande um número por vez. Depois dá para pedir mais.\n0 Menu principal", c.texto)

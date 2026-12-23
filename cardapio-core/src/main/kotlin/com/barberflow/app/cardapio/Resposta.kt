@@ -24,7 +24,9 @@ const val QUANTIDADE_MAXIMA: Int = 99
 private val EMOJI_NUMERO = Regex("([0-9])\\uFE0F?\\u20E3")
 private const val EMOJI_DEZ = "\uD83D\uDD1F"
 private val SEPARADOR = Regex("[\\s\\u00A0,]+")
-private val FIM = Regex("[\\s.!]+$")
+private val FIM = Regex("[\\s.!)]+$")
+/** "opção 2", "número 2", "nº 2": a palavra só diz que vem um número. */
+private val ANTES_DO_NUMERO = Regex("^\\s*(op[cç][aã]o|n[uú]mero|n[º°])\\s*(?=[0-9])", RegexOption.IGNORE_CASE)
 private val PALAVRAS_NENHUM = setOf("nenhum", "nenhuma", "pronto")
 
 /**
@@ -32,7 +34,7 @@ private val PALAVRAS_NENHUM = setOf("nenhum", "nenhuma", "pronto")
  * querer dizer duas coisas, e o robô nunca adivinha (§4.3). [nenhum]: o número que "nenhum" ou "pronto" representa, se a lista tem.
  */
 private fun lerNumeros(baloes: List<String>, nenhum: Int? = null): List<Int>? {
-    val texto = baloes.joinToString("\n") { it.replace(EMOJI_NUMERO, "$1").replace(EMOJI_DEZ, " 10 ").replace(FIM, "") }
+    val texto = baloes.joinToString("\n") { it.replace(EMOJI_NUMERO, "$1").replace(EMOJI_DEZ, " 10 ").replace(FIM, "").replace(ANTES_DO_NUMERO, "") }
     val partes = texto.lowercase().split(SEPARADOR).filter { it.isNotEmpty() && it != "e" }
     if (partes.isEmpty()) return null
     return partes.map { parte ->

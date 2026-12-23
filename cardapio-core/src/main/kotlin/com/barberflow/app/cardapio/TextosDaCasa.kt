@@ -17,6 +17,7 @@ object TextosDaCasa {
     const val SEM_ULTIMO = "Ainda não tenho um pedido seu para repetir."
     const val SEM_PEDIDO = "Você não tem pedido em andamento."
     const val NAO_APAGUEI = "Pronto, não apaguei nada."
+    const val ESVAZIEI = "Pronto, cancelei: nada foi enviado para a casa."
     const val APAGAR = "*Apagar seus dados?*\nVamos apagar seu nome, endereço e histórico deste atendimento.\n1 Sim, apagar\n2 Não\n0 Menu principal"
     private const val MENU = "1 Fazer pedido\n2 Repetir o último\n3 Meu pedido\n4 Falar com a casa\n5 Apagar meus dados"
 
@@ -34,6 +35,8 @@ object TextosDaCasa {
     fun outroAberto(numero: Int) = "Você já tem o pedido #$numero em andamento. Este será outro pedido, separado."
 
     fun limite(numero: Int) = "Seu pedido #$numero ainda está em andamento. Como é o primeiro com a gente, o próximo fica liberado quando este for entregue."
+
+    fun recado(numero: Int) = "Avisei a casa para ler sua mensagem sobre o pedido #$numero.\n\nPara fazer outro pedido, mande 0."
 
     fun comprovante(numero: Int) = "Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #$numero."
 

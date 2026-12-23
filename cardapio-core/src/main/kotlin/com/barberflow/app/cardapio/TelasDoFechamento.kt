@@ -14,7 +14,8 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
             listOf(Opcao("endereco:certo", "Está certo"), Opcao("endereco:corrigir", "Corrigir o endereço")) +
                 (if (loja.bairros.size > 1) listOf(Opcao("endereco:bairro", "Mudar o bairro")) else emptyList()),
             titulo = "Confira o endereço. Está certo?",
-            corpo = listOf(limpo(p.endereco!!), bairro(p.bairroId)!!.let { "${limpo(it.nome)}, ${taxa(it.taxaCents)}" }, ""),
+            corpo = listOf(limpo(p.endereco!!), bairro(p.bairroId)!!.let { "${limpo(it.nome)}, ${taxa(it.taxaCents)}" }) +
+                (if (p.endereco.none { it.isDigit() } && !p.temLocalizacao) listOf("Faltou o número da casa? Mande 2 para corrigir.") else emptyList()) + "",
         )
         Parte.PAGAMENTO -> pagamento(p)
         Parte.TROCO -> Desenho(titulo = "Troco para quanto?", corpo = listOf("Exemplo: 100"), rodape = false)
