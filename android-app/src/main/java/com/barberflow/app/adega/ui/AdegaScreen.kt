@@ -490,7 +490,7 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     )
                     RowDivider()
                     SettingsSwitchRow(
-                        title = "Dinheiro com troco",
+                        title = "Dinheiro",
                         checked = settings.acceptCash,
                         enabled = enabled,
                         onCheckedChange = { checked ->

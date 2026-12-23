@@ -3,10 +3,10 @@ package com.barberflow.app.clientes
 import com.barberflow.app.adega.data.NeighborhoodEntity
 import com.barberflow.app.adega.domain.CITY_NEIGHBORHOOD_ID
 import com.barberflow.app.adega.domain.CITY_NEIGHBORHOOD_NAME
+import com.barberflow.app.adega.domain.CashierDay
 import com.barberflow.app.data.ClientEntity
 import java.text.Collator
 import java.text.Normalizer
-import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 
@@ -418,7 +418,7 @@ internal fun visibleClients(clients: List<ClientEntity>): List<ClientEntity> =
 /** Formata a data do último pedido como "Último pedido: dd/MM" no fuso da adega, ou "Ainda sem pedido". */
 internal fun formatLastOrderLabel(lastOrderAt: Long?, zone: ZoneId): String {
     if (lastOrderAt == null || lastOrderAt <= 0L) return "Ainda sem pedido"
-    val date = Instant.ofEpochMilli(lastOrderAt).atZone(zone).toLocalDate()
+    val date = CashierDay.businessDate(lastOrderAt, zone)
     val day = date.dayOfMonth.toString().padStart(2, '0')
     val month = date.monthValue.toString().padStart(2, '0')
     return "Último pedido: $day/$month"

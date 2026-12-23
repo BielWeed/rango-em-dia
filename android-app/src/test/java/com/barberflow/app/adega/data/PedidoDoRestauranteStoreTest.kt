@@ -27,6 +27,7 @@ import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
@@ -104,6 +105,15 @@ class PedidoDoRestauranteStoreTest {
         for (st in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) store.moveStatus("k1", st, agora + 1, null)
         novo(gravar(p.copy(endereco = "120", temLocalizacao = true), "k2", quando = agora + 60_000))
         assertNull("120 de qual rua?", store.ultimoDoRestaurante("ana")!!.habitual!!.endereco)
+    }
+
+    /** Recusado não é "último pedido": quem nunca comprou volta a "ainda sem pedido", e quem já comprou volta à compra de verdade. */
+    @Test fun pedidoCanceladoNaoFicaComoOUltimoDoCliente() = runBlocking {
+        novo(gravar(entrega())); assertEquals(agora, db.dao().client("ana")!!.lastOrderAt)
+        store.moveStatus("k1", OrderStatus.CANCELLED, agora + 1, "Trote"); assertNull(db.dao().client("ana")!!.lastOrderAt)
+        novo(gravar(entrega(), "k2", quando = agora + 60_000)); novo(gravar(retirada(), "k3", quando = agora + 120_000))
+        store.moveStatus("k3", OrderStatus.CANCELLED, agora + 130_000, "Acabou"); assertEquals(agora + 60_000, db.dao().client("ana")!!.lastOrderAt)
+        assertEquals("o pedido encerrado hoje aparece hoje", listOf("k3", "k1"), db.orders().ordersSinceFlow(agora + 1).first().map { it.id }.filter { it != "k2" })
     }
 
     /** Pediu em "Outro bairro" e depois a casa cadastrou o bairro dele, com outra taxa: ele escolhe na lista uma vez. */

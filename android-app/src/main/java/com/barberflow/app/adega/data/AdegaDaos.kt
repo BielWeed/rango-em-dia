@@ -152,7 +152,11 @@ interface OrderDao {
     @Update
     suspend fun updateOrder(value: OrderEntity)
 
-    @Query("SELECT * FROM orders WHERE createdAt >= :from ORDER BY createdAt DESC, orderNumber DESC")
+    /** Feitos, aceitos ou encerrados desde [from]: o pedido da véspera encerrado hoje não some da tela. */
+    @Query(
+        "SELECT * FROM orders WHERE createdAt >= :from OR acceptedAt >= :from OR deliveredAt >= :from OR cancelledAt >= :from " +
+            "ORDER BY createdAt DESC, orderNumber DESC",
+    )
     fun ordersSinceFlow(from: Long): Flow<List<OrderEntity>>
 
     @Query("SELECT * FROM orders WHERE status IN ('NEW', 'ACCEPTED', 'OUT_FOR_DELIVERY') ORDER BY createdAt ASC, orderNumber ASC")
@@ -230,6 +234,10 @@ interface AdegaCustomerDao {
     /** Pedido para retirar: o endereço de entrega salvo continua como está. */
     @Query("UPDATE clients SET lastOrderAt = :at WHERE id = :clientId")
     suspend fun lembrarRetirada(clientId: String, at: Long): Int
+
+    /** O pedido mais novo foi recusado ou cancelado: vale a data do último que ficou de pé, ou nenhuma. */
+    @Query("UPDATE clients SET lastOrderAt = (SELECT MAX(createdAt) FROM orders WHERE clientId = :clientId AND status != 'CANCELLED') WHERE id = :clientId")
+    suspend fun refazerUltimoPedido(clientId: String): Int
 
     @Query(
         "UPDATE clients SET savedAddress = :address, savedReference = :reference, " +

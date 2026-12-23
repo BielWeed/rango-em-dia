@@ -147,7 +147,7 @@ class AdegaScreenTest : ShellHarness() {
             "PAGAMENTO",
             "Pix com a chave da casa",
             "Cartão na maquininha",
-            "Dinheiro com troco",
+            "Dinheiro",
             "BEBIDA ALCOÓLICA",
             "Parar álcool a partir de",
             "Desligado",
@@ -476,8 +476,8 @@ class AdegaScreenTest : ShellHarness() {
         val activity = launchAdega()
         activity.click("Cartão na maquininha")
         activity.shows("Pagamento atualizado.")
-        activity.awaitEnabled("Dinheiro com troco")
-        activity.click("Dinheiro com troco")
+        activity.awaitEnabled("Dinheiro")
+        activity.click("Dinheiro")
         activity.shows("Sem nenhuma forma de pagamento, o robô não fecha pedido.")
     }
 

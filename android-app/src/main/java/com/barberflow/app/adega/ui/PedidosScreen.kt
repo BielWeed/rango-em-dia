@@ -266,7 +266,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     LaunchedEffect(atendidos) { OrderAlerts(context).tirarAtendidos(atendidos) }
 
     val zonedNow = remember(nowEpochMs, zone) { Instant.ofEpochMilli(nowEpochMs).atZone(zone) }
-    val dateHeader = remember(zonedNow.toLocalDate()) { formatTodayDateHeader(zonedNow.toLocalDate()) }
+    val dateHeader = remember(businessDate) { formatTodayDateHeader(businessDate) }
     val greeting = remember(zonedNow.hour) { adegaGreetingFor(zonedNow.toLocalTime()) }
 
     var showClosedToday by rememberSaveable { mutableStateOf(false) }

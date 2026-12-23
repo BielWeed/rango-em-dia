@@ -461,6 +461,17 @@ class OrderPresentationTest {
     }
 
     @Test
+    fun `order of yesterday closed today is on the list of today and says it is from yesterday`() {
+        val ontem = simpleOrder("virada", 1, OrderStatus.DELIVERED, 3000L, createdAt = epochMs(thursday, 23, 30)).let { o -> o.copy(order = o.order.copy(acceptedAt = epochMs(thursday, 23, 40), deliveredAt = epochMs(friday, 9, 0))) }
+        val board = buildOrdersBoard(listOf(ontem), epochMs(friday, 9, 30), zone)
+        assertEquals(listOf("virada"), board.closedToday.map { it.order.id })
+        assertEquals("a venda é do dia em que foi aceita", 0, board.cashier.orderCount)
+        assertEquals("#1 · ontem, 23:30", orderCardModel(ontem, epochMs(friday, 9, 30), zone).header)
+        assertEquals("de madrugada ainda é o mesmo dia", "#1 · 23:30", orderCardModel(ontem, epochMs(friday, 1, 0), zone).header)
+        assertEquals("#1 · 17 dez, 23:30", orderCardModel(ontem, epochMs(friday, 9, 30) + 2 * 86_400_000L, zone).header)
+    }
+
+    @Test
     fun `closed today excludes yesterday`() {
         val yesterday2300 = epochMs(thursday, 23, 0)
         val today0700 = epochMs(friday, 7, 0)

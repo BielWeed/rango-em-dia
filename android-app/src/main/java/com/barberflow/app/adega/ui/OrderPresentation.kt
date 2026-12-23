@@ -9,7 +9,9 @@ import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.adega.domain.horaDoEncerramento
 import com.barberflow.app.adega.domain.summarizeOrders
+import com.barberflow.app.clientesconversas.formatDiaMesCurto
 import com.barberflow.app.cardapio.ParteDoPreparo
 import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.preparoDaLinha
@@ -108,7 +110,7 @@ internal fun orderCardModel(
     otherOpenOrderNumber: Int? = null,
 ): OrderCardModel {
     val o = order.order
-    val timeText = formatClockTime(o.createdAt, zone)
+    val timeText = diaSeForOutro(o.createdAt, nowEpochMs, zone) + formatClockTime(o.createdAt, zone)
     val elapsedMinutes = if (nowEpochMs >= o.createdAt) {
         (nowEpochMs - o.createdAt) / MILLIS_PER_MINUTE
     } else {
@@ -332,7 +334,7 @@ internal fun ordersBoardFrom(nowEpochMs: Long, zone: ZoneId): Long {
  * - caixa calculado exclusivamente via [summarizeOrders] no dia comercial de [nowEpochMs];
  * - `queue`: todos os pedidos em aberto (mesmo os da véspera), ordenados por NEW, ACCEPTED,
  *   OUT_FOR_DELIVERY e, dentro de cada etapa, mais antigos primeiro;
- * - `closedToday`: entregues e cancelados criados no dia comercial atual, mais novos primeiro.
+ * - `closedToday`: entregues e cancelados encerrados no dia comercial atual, mais novos primeiro.
  */
 internal fun buildOrdersBoard(rawOrders: List<OrderWithItems>, nowEpochMs: Long, zone: ZoneId): OrdersBoard {
     // A tela junta "abertos" e "do dia": o mesmo pedido pode vir duas vezes e não pode somar duas vezes no caixa.
@@ -362,7 +364,7 @@ internal fun buildOrdersBoard(rawOrders: List<OrderWithItems>, nowEpochMs: Long,
         )
 
     val closedToday = orders
-        .filter { !it.order.status.isOpen && it.order.createdAt >= window.fromEpochMs && it.order.createdAt < window.untilEpochMs }
+        .filter { !it.order.status.isOpen && it.order.horaDoEncerramento() in window.fromEpochMs until window.untilEpochMs }
         .sortedWith(
             compareByDescending<OrderWithItems> { it.order.createdAt }
                 .thenByDescending { it.order.orderNumber }
@@ -378,6 +380,17 @@ internal fun buildOrdersBoard(rawOrders: List<OrderWithItems>, nowEpochMs: Long,
             it.status != OrderStatus.NEW && it.createdAt < window.fromEpochMs && !OpenOrderPolicy.counts(it, nowEpochMs)
         },
     )
+}
+
+/** "ontem, " ou "20 dez, ": pedido de outro dia da casa não pode parecer de agora. A madrugada ainda é o mesmo dia. */
+private fun diaSeForOutro(epochMs: Long, nowEpochMs: Long, zone: ZoneId): String {
+    val dia = Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate()
+    val hoje = Instant.ofEpochMilli(nowEpochMs).atZone(zone).toLocalDate()
+    return when {
+        CashierDay.businessDate(epochMs, zone) >= CashierDay.businessDate(nowEpochMs, zone) || dia >= hoje -> ""
+        dia == hoje.minusDays(1) -> "ontem, "
+        else -> "${formatDiaMesCurto(dia)}, "
+    }
 }
 
 private fun queueRank(status: OrderStatus): Int = when (status) {

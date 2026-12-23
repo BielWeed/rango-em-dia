@@ -256,7 +256,7 @@ class FechamentoTest {
         val desceu = marmitaPronta().casa { it.copy(minimoCents = 2_200, retirada = null) }.muda { it.opcao("tam.m") { o -> o.copy(precoCents = 2_000) } }.faz("Fechar")
         assertEquals(desceu.texto, Parte.MONTANDO, desceu.parte); assertTrue(desceu.avisos, "Faltam R$ 2,00" in desceu.avisos)
         val acabou = marmitaPronta().muda { it.acabou("frango") }.faz("Fechar")
-        assertEquals(acabou.texto, Parte.MONTANDO, acabou.parte); assertTrue(acabou.avisos, "acabou frango grelhado" in acabou.avisos)
+        assertEquals(acabou.texto, Parte.MONTANDO, acabou.parte); assertTrue(acabou.avisos, "acabou Frango grelhado" in acabou.avisos)
         val igual = marmitaPronta().faz("Fechar"); assertEquals("", igual.avisos); assertFalse(igual.falar.refeita)
     }
 

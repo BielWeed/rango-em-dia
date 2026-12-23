@@ -17,6 +17,7 @@ import com.barberflow.app.data.ConversationSessionEntity
 import com.barberflow.app.data.MessagingBindingEntity
 import com.barberflow.app.messaging.sharedClientIds
 import java.text.Collator
+import com.barberflow.app.adega.domain.CashierDay
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -287,7 +288,7 @@ private fun pessoaCliente(
     val ids = ativas.map { it.conversationId } + conversas.filter { it.blocked }.map { it.conversationId }
     val telefone = formatPhone(cliente.phone)
     // O último pedido que o robô gravou no cliente (`lastOrderAt`), que é o que a tela de sempre já mostra. Sem pedido: sem data.
-    val pedido = cliente.lastOrderAt?.takeIf { it > 0L }?.let { ClientesTextos.pedido(formatDiaMesCurto(diaDe(it, zone))) }
+    val pedido = cliente.lastOrderAt?.takeIf { it > 0L }?.let { ClientesTextos.pedido(formatDiaMesCurto(CashierDay.businessDate(it, zone))) }
     val maisRecente = ativas.maxOfOrNull { it.lastSeenAt } ?: 0L
     val nome = cliente.name.trim()
     return PessoaBase(

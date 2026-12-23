@@ -83,7 +83,7 @@ import com.barberflow.app.ui.runInsideOverlay
 import com.barberflow.app.ui.theme.BarberColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.time.Instant
+import com.barberflow.app.adega.domain.CashierDay
 import java.time.ZoneId
 
 // =====================================================================================================================
@@ -296,7 +296,7 @@ private fun subtitulos(
     val primeira = listOf(formatPhone(cliente.phone), origem).filter { it.isNotEmpty() }.joinToString(" · ")
     // O último pedido que o robô gravou no cliente (`lastOrderAt`), o mesmo dado que a lista mostra como "Pedido 28 nov".
     val segunda = cliente.lastOrderAt?.takeIf { it > 0L }
-        ?.let { ClientesTextos.ultimoPedido(formatDiaMesCurto(Instant.ofEpochMilli(it).atZone(zone).toLocalDate())) }
+        ?.let { ClientesTextos.ultimoPedido(formatDiaMesCurto(CashierDay.businessDate(it, zone))) }
         ?: ClientesTextos.AINDA_NAO_PEDIU
     return listOf(primeira, segunda)
 }

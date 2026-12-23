@@ -324,6 +324,7 @@ class OrderStore(
         }
 
         ordersDao.updateOrder(updated.toEntity())
+        if (to == OrderStatus.CANCELLED && updated.clientId != null) db.adegaCustomers().refazerUltimoPedido(updated.clientId)
         ordersDao.insertEvent(
             OrderEventEntity(
                 id = "$eventKind:$orderId",

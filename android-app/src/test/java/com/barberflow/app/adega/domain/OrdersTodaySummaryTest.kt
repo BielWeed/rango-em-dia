@@ -78,6 +78,14 @@ class OrdersTodaySummaryTest {
         assertEquals(PaymentTotals(1, 8000L), fridaySummary.byPayment[PaymentMethod.CASH])
     }
 
+    /** Pediu às 5h55 e a casa aceitou às 6h05: sem isto a venda não entrava no caixa de dia nenhum que a tela mostra. */
+    @Test
+    fun `order accepted after the turn of the day is a sale of the new day`() {
+        val pedido = order("ord-virada", 1, OrderStatus.DELIVERED, 5000L, PaymentMethod.PIX, createdAt = epochMs(friday, 5, 55)).copy(acceptedAt = epochMs(friday, 6, 5))
+        assertEquals(1, summarizeOrders(listOf(pedido), friday, zone).cashierOrderCount)
+        assertEquals("e só dele", 0, summarizeOrders(listOf(pedido), thursday, zone).cashierOrderCount)
+    }
+
     @Test
     fun `only accepted out and delivered enter the cashier`() {
         val at2000 = epochMs(thursday, 20, 0)

@@ -29,6 +29,12 @@ data class CashierWindow(
     val untilEpochMs: Long,
 )
 
+/** Pedido das 5h55 aceito às 6h05 é venda do dia novo: na virada ele ainda não estava em caixa nenhum. */
+internal fun Order.horaDoCaixa(): Long = if (status.countsInCashier) maxOf(createdAt, acceptedAt ?: createdAt) else createdAt
+
+/** Quando o pedido foi encerrado. Sem a data (pedido antigo), vale a hora em que foi feito. */
+internal fun Order.horaDoEncerramento(): Long = maxOf(createdAt, deliveredAt ?: createdAt, cancelledAt ?: createdAt)
+
 data class PaymentTotals(
     val count: Int,
     val totalCents: Long,
@@ -44,7 +50,7 @@ data class OrdersTodaySummary(
 )
 
 /**
- * Resumo puro do dia comercial: considera somente pedidos com `createdAt` dentro da janela
+ * Resumo puro do dia comercial: considera somente pedidos cuja [horaDoCaixa] cai dentro da janela
  * `[06:00, próximo dia 06:00)` em [zone]. Somente status `countsInCashier` (`ACCEPTED`,
  * `OUT_FOR_DELIVERY`, `DELIVERED`) entram em `cashierOrderCount`, `cashierTotalCents` e
  * `byPayment` (sempre contendo todas as formas de pagamento, inclusive com zero).
@@ -63,7 +69,8 @@ fun summarizeOrders(
     val totalsByPayment = mutableMapOf<PaymentMethod, Long>()
 
     for (order in orders) {
-        if (order.createdAt < window.fromEpochMs || order.createdAt >= window.untilEpochMs) continue
+        val hora = order.horaDoCaixa()
+        if (hora < window.fromEpochMs || hora >= window.untilEpochMs) continue
         if (order.status.countsInCashier) {
             cashierOrderCount++
             cashierTotalCents = Cents.plus(cashierTotalCents, order.totalCents)

@@ -363,8 +363,8 @@ class ClientPresentationTest {
     fun `formatLastOrderLabel formats dd_MM in store timezone or falls back to Ainda sem pedido`() {
         val sp = ZoneId.of("America/Sao_Paulo")
         val utc = ZoneId.of("UTC")
-        // 2026-12-18T01:30:00Z = 17/12 22:30 em São Paulo, 18/12 01:30 em UTC.
-        val instantMs = Instant.parse("2026-12-18T01:30:00Z").toEpochMilli()
+        // 4h30 da madrugada em São Paulo ainda é o dia 17 da casa; em UTC já são 7h30 do dia 18.
+        val instantMs = Instant.parse("2026-12-18T07:30:00Z").toEpochMilli()
 
         assertEquals("Ainda sem pedido", formatLastOrderLabel(null, sp))
         assertEquals("Ainda sem pedido", formatLastOrderLabel(0L, sp))
