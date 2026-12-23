@@ -396,7 +396,7 @@ internal class Motor(private val casa: CasaNoTurno) {
 
     /** Desfaz uma pergunta. O carrinho nunca perde linha. */
     private fun voltar(m: Montagem): Passo = when (m.tela) {
-        Tela.CATEGORIAS -> abrir(m, refeita = true)
+        Tela.CATEGORIAS -> if (VOLTAR in m.mostrados) abrir(m, refeita = true) else voltarDaPrimeiraLista(m)
         Tela.ITENS, Tela.VARIOS -> if (VOLTAR in m.mostrados) voltarDaLista(m) else voltarDaPrimeiraLista(m)
         Tela.QUANTAS -> mostrar(m.copy(tela = Tela.VARIOS, escolhidos = emptyList(), pagina = 0), refeita = true)
         Tela.QUANTIDADE, Tela.QUAL_LINHA, Tela.QUAL_ETAPA -> verCarrinho(m, refeita = true)

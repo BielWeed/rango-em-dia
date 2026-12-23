@@ -284,7 +284,11 @@ interface AdegaCustomerDao {
     @Query("UPDATE messaging_bindings SET detectedPhone = :phone WHERE conversationId = :conversationId")
     suspend fun setDetectedPhone(conversationId: String, phone: String?): Int
 
-    @Query("UPDATE messaging_bindings SET attentionReason = :reason, attentionAt = :at WHERE conversationId = :conversationId")
+    /** O comprovante não cobre um áudio ou foto ainda por ouvir: o cartão do pedido acende por ele, e o Pix tem aviso próprio. */
+    @Query(
+        "UPDATE messaging_bindings SET attentionReason = :reason, attentionAt = :at WHERE conversationId = :conversationId " +
+            "AND NOT (:reason = 'PIX_RECEIPT' AND IFNULL(attentionReason, '') = 'MEDIA')",
+    )
     suspend fun markAttention(conversationId: String, reason: String, at: Long): Int
 
     @Query("UPDATE messaging_bindings SET attentionReason = NULL, attentionAt = NULL WHERE conversationId = :conversationId")

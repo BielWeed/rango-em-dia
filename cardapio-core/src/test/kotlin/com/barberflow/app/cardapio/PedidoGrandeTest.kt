@@ -33,7 +33,7 @@ class PedidoGrandeTest {
         assertTrue("deve dizer quantos avisos ficaram de fora ($esperado): $saida", esperado in saida)
 
         // Exatamente 1 mudança de fora usa singular.
-        val umDeFora = texto(Fala(avisos = listOf("A".repeat(45), "B".repeat(45)), corpo = listOf("x".repeat(4_000))))
+        val umDeFora = texto(Fala(avisos = listOf("A".repeat(45), "B".repeat(45)), corpo = listOf("x".repeat(MAX_MENSAGEM - 96))))
         assertTrue("${umDeFora.length}", umDeFora.length <= MAX_MENSAGEM)
         assertTrue(umDeFora, "A".repeat(45) in umDeFora)
         assertFalse(umDeFora, "B".repeat(45) in umDeFora)

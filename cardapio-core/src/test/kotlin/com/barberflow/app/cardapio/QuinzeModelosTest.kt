@@ -108,7 +108,7 @@ class QuinzeModelosTest {
                 }
                 val p = c.passo
                 if (p is Passo.Mostrar || p is Passo.NaoEntendi) {
-                    assertEquals(onde, c.m.mostrados.size, c.opcoes.size); assertTrue(onde, c.texto.length <= 4_096)
+                    assertEquals(onde, c.m.mostrados.size, c.opcoes.size); assertTrue(onde, c.texto.length <= MAX_MENSAGEM)
                     val digita = c.m.tela == Tela.QUANTAS || c.m.tela == Tela.QUANTIDADE
                     assertTrue(onde, digita || c.opcoes.isNotEmpty()); assertTrue(onde, c.fala.titulo != null || c.m.tela == Tela.CARRINHO)
                 }

@@ -147,6 +147,6 @@ class FalasTest {
         val textos = mutableListOf(s.texto, s.diz("oi").texto, v.texto)
         val todos = (1..MAX_VARIOS).joinToString(" ")
         textos += v.diz(todos).texto; textos += v.diz("1").texto; textos += v.diz(todos).texto; textos += v.escolhe("Mudar").texto
-        textos.forEach { assertTrue("${it.length} letras: ${it.take(80)}", it.length <= 4_096) }
+        textos.forEach { assertTrue("${it.length} letras: ${it.take(80)}", it.length <= MAX_MENSAGEM) }
     }
 }

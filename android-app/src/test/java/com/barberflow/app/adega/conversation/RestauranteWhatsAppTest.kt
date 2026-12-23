@@ -1502,6 +1502,11 @@ class RestauranteWhatsAppTest {
         suspend fun acesos() = pedidosComRecadoSemResposta(allOrders().map { it.order }, db.dao().messagingBindings().first(), db.dao().openOrderHandoffs().first())
         say("Áudio", mediaKind = MediaKind.AUDIO)
         assertEquals(1, acesos().size)
+        // Logo depois vem o comprovante do Pix, e o áudio continua por ouvir.
+        now += 3_000L
+        say("Foto", mediaKind = MediaKind.IMAGE)
+        assertTrue("o Pix tem aviso próprio", avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().any { it.motivo == AttentionReason.PIX_RECEIPT })
+        assertEquals(1, acesos().size)
         now += 3_000L
         processor().process(batch(event("Ouvi, vai sem cebola!", time = now, own = true)))
         assertTrue(acesos().isEmpty())

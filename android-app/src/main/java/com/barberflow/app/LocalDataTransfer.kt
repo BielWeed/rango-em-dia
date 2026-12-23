@@ -612,7 +612,7 @@ class LocalDataTransfer internal constructor(
 
     /**
      * Escolhe os pedidos encerrados mais velhos para deixar de fora até caber com folga de 10%.
-     * Nunca ficam de fora: abertos, os da janela [recentWindowMs] o último pedido não cancelado e a última entrega de cada cliente.
+     * Nunca ficam de fora: abertos, os da janela [recentWindowMs], o último pedido não cancelado e a última entrega de cada cliente.
      * `null` = com esta janela não cabe.
      */
     private fun planOrderPruning(
