@@ -369,6 +369,8 @@ internal suspend fun deliverOperationalReply(
     conversationId: String,
     now: () -> Long,
     extraPermitted: () -> Boolean,
+    /** A conversa parou agora por excesso de mensagens: a casa precisa saber que o cliente ficou sem resposta. */
+    onQuotaPaused: suspend () -> Unit = {},
     effect: () -> SendResult,
 ): SendResult {
     if (expected == null) return SendResult.Unavailable("Conversa não vinculada")
@@ -390,10 +392,12 @@ internal suspend fun deliverOperationalReply(
     return when (quotaOutcome) {
         OperationalQuotaResult.CONVERSATION_MINUTE_LIMIT -> {
             bindings.pause(conversationId, needsAttention = true, now = now())
+            onQuotaPaused()
             SendResult.Unavailable(MessagingSettings.CONVERSATION_MINUTE_PAUSE_REASON)
         }
         OperationalQuotaResult.CONVERSATION_HOURLY_LIMIT -> {
             bindings.pause(conversationId, needsAttention = true, now = now())
+            onQuotaPaused()
             SendResult.Unavailable(MessagingSettings.CONVERSATION_HOURLY_PAUSE_REASON)
         }
         OperationalQuotaResult.GLOBAL_HOURLY_LIMIT ->
@@ -738,6 +742,13 @@ class WhatsAppNotificationService : NotificationListenerService() {
                     now = { clock() },
                     extraPermitted = {
                         ActivationRuntime.get(this@WhatsAppNotificationService).view().automationAllowed && currentMatches()
+                    },
+                    onQuotaPaused = {
+                        OwnerNoticeDelivery.deliver(
+                            applicationContext,
+                            db,
+                            OwnerNotice.PrecisaOlhar(batch.identityHash, AttentionReason.QUOTA, clock()),
+                        )
                     },
                     effect = effect,
                 )

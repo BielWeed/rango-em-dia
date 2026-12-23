@@ -409,6 +409,19 @@ class ConcurrentClientsTest {
                 assertEquals("CANCELLED", db.dao().outboxMessage("reply:t44-i4-direct-13")?.state)
                 assertTrue(requireNotNull(bindings.get(directChat)).paused)
                 assertFalse(settings.paused)
+
+                // A casa fica sabendo na hora, e só da mensagem que não pôde sair.
+                val avisoChat = chatId(10, 3)
+                registerLinkedClient(avisoChat, "t44-aviso", "Contato Aviso")
+                val alvo = requireNotNull(bindings.get(avisoChat))
+                var avisos = 0
+                val enviar: suspend () -> SendResult = {
+                    deliverOperationalReply(bindings, settings, alvo, avisoChat, { nextTimestamp() }, { true }, { avisos++ }) { SendResult.Sent }
+                }
+                repeat(MessagingSettings.MAX_CONVERSATION_MINUTE_REPLIES) { assertEquals(SendResult.Sent, enviar()) }
+                assertEquals(0, avisos)
+                assertEquals(SendResult.Unavailable(MessagingSettings.CONVERSATION_MINUTE_PAUSE_REASON), enviar())
+                assertEquals(1, avisos)
                 assertEquals(0, prefs.getInt("op_failures", 0))
             }
         }
