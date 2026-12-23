@@ -848,16 +848,18 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
     }
 
     @Test
-    fun `codificarRascunhoParaBundle returns null above 200k characters`() {
+    fun `a very large menu draft still fits when the phone rotates`() {
         val pequeno = cardapioComDoisItens()
         val jsonPequeno = codificarRascunhoParaBundle(pequeno)
         assertNotNull(jsonPequeno)
-        assertEquals(pequeno, CardapioCodec.decode(jsonPequeno)?.first)
+        assertEquals(pequeno, CardapioCodec.decode(jsonDoRascunhoSalvo(jsonPequeno!!))?.first)
+        assertNull("nem comprimido cabe", codificarRascunhoParaBundle(pequeno, limite = 50))
+        assertNull("texto estragado não derruba a tela", jsonDoRascunhoSalvo("gz:isto não é um rascunho"))
 
         val grande = pequeno.copy(
             itens = List(1_500) { i ->
                 Item(
-                    id = "it-grande-$i",
+                    id = UUID.randomUUID().toString(),
                     categoriaId = "cat-1",
                     nome = "Item número $i com nome comprido para encher o rascunho",
                     descricao = "Descrição longa do item $i para ultrapassar o limite de duzentos mil caracteres no Bundle do Android.",
@@ -867,7 +869,9 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
             },
         )
         assertTrue(CardapioCodec.encode(grande, emptyList()).length > LIMITE_RASCUNHO_SALVO)
-        assertNull(codificarRascunhoParaBundle(grande))
+        val salvo = codificarRascunhoParaBundle(grande)
+        assertNotNull("1.500 itens cabem comprimidos", salvo)
+        assertEquals(grande, CardapioCodec.decode(jsonDoRascunhoSalvo(salvo!!))?.first)
     }
 
     private fun cardapioComDoisItens(): CardapioDaCasa = CardapioDaCasa(

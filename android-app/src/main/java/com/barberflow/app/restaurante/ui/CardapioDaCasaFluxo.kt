@@ -87,12 +87,17 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 
 internal const val LIMITE_RASCUNHO_SALVO: Int = 200_000
 
@@ -233,11 +238,19 @@ internal fun mensagemDeRecusa(recusada: ResultadoDaMudanca.Recusada): String = w
     else -> MSG_CONFIRA_PRECOS
 }
 
-/** Devolve o JSON do rascunho quando cabe no limite do Bundle, ou `null` quando precisa ficar só em memória. */
-internal fun codificarRascunhoParaBundle(cardapio: CardapioDaCasa): String? {
-    val texto = CardapioCodec.encode(cardapio, emptyList())
-    return texto.takeIf { it.length <= LIMITE_RASCUNHO_SALVO }
+private const val MARCA_COMPRIMIDO = "gz:"
+
+/** O rascunho para o Bundle, ou `null` se nem comprimido couber. Uma lanchonete de 45 lanches com 20 adicionais passa de 200 mil letras. */
+internal fun codificarRascunhoParaBundle(cardapio: CardapioDaCasa, limite: Int = LIMITE_RASCUNHO_SALVO): String? {
+    val saida = ByteArrayOutputStream()
+    GZIPOutputStream(saida).use { it.write(CardapioCodec.encode(cardapio, emptyList()).toByteArray(Charsets.UTF_8)) }
+    return (MARCA_COMPRIMIDO + Base64.getEncoder().encodeToString(saida.toByteArray())).takeIf { it.length <= limite }
 }
+
+/** O JSON do que [codificarRascunhoParaBundle] guardou; `null` se não abrir. */
+internal fun jsonDoRascunhoSalvo(salvo: String): String? = runCatching {
+    GZIPInputStream(ByteArrayInputStream(Base64.getDecoder().decode(salvo.removePrefix(MARCA_COMPRIMIDO)))).use { it.readBytes().toString(Charsets.UTF_8) }
+}.getOrNull()
 
 /** "Só hoje" vale para o dia do toque: a tela pode estar aberta desde ontem. */
 internal fun noDiaDeAgora(pedido: Acabou?, agora: Instant, fuso: ZoneId): Acabou? =
@@ -331,13 +344,17 @@ internal fun CardapioDaCasaFluxo(
     var cardapioDoNovoId by rememberSaveable { mutableStateOf<String?>(null) }
     var rascunhoMudou by rememberSaveable { mutableStateOf(false) }
 
-    var rascunhoSalvoJson by rememberSaveable { mutableStateOf<String?>(null) }
-    var rascunhoExcedeuLimite by rememberSaveable { mutableStateOf(false) }
-    var idsIniciaisSalvos by rememberSaveable(stateSaver = ListaDeStringsSaver) { mutableStateOf(emptyList()) }
+    // Só vira texto quando o Android manda guardar (girar, trocar de aplicativo): a cada tecla, o cardápio inteiro travaria a digitação.
+    val rascunhoSaver = remember(decodificarRascunho) {
+        Saver<CardapioDaCasa?, String>(
+            save = { it?.let { rascunho -> codificarRascunhoParaBundle(rascunho) } },
+            restore = { salvo -> decodificarRascunho(jsonDoRascunhoSalvo(salvo))?.first },
+        )
+    }
+    var idsIniciais by rememberSaveable(stateSaver = ListaDeStringsSaver) { mutableStateOf(emptyList()) }
 
-    var rascunhoMemoria by remember { mutableStateOf<CardapioDaCasa?>(null) }
+    var rascunhoAberto by rememberSaveable(stateSaver = rascunhoSaver) { mutableStateOf<CardapioDaCasa?>(null) }
     var baseDoRascunho by remember { mutableStateOf<CardapioDaCasa?>(null) }
-    var idsIniciaisMemoria by remember { mutableStateOf<Set<String>?>(null) }
 
     var casaParaTestar by remember { mutableStateOf<CasaParaTestar?>(null) }
     val abrindoTeste = remember { AtomicBoolean(false) }
@@ -377,12 +394,9 @@ internal fun CardapioDaCasaFluxo(
         itemAbertoId = null
         etapaAbertaId = null
         rascunhoMudou = false
-        rascunhoSalvoJson = null
-        rascunhoExcedeuLimite = false
-        idsIniciaisSalvos = emptyList()
-        rascunhoMemoria = null
+        idsIniciais = emptyList()
+        rascunhoAberto = null
         baseDoRascunho = null
-        idsIniciaisMemoria = null
         casaParaTestar = null
     }
 
@@ -398,14 +412,9 @@ internal fun CardapioDaCasaFluxo(
         itemId: String,
         jaMudou: Boolean,
     ) {
-        val codificado = codificarRascunhoParaBundle(inicial)
-        val idsIniciais = base.itens.map { it.id }.toSet()
         baseDoRascunho = base
-        rascunhoMemoria = inicial
-        rascunhoSalvoJson = codificado
-        rascunhoExcedeuLimite = codificado == null
-        idsIniciaisMemoria = idsIniciais
-        idsIniciaisSalvos = if (codificado != null) idsIniciais.toList() else emptyList()
+        rascunhoAberto = inicial
+        idsIniciais = base.itens.map { it.id }.distinct()
         itemAbertoId = itemId
         etapaAbertaId = null
         rascunhoMudou = jaMudou
@@ -415,12 +424,7 @@ internal fun CardapioDaCasaFluxo(
     }
 
     fun atualizarRascunho(novo: CardapioDaCasa) {
-        rascunhoMemoria = novo
-        val codificado = codificarRascunhoParaBundle(novo)
-        rascunhoSalvoJson = codificado
-        rascunhoExcedeuLimite = codificado == null
-        val idsAtuais = idsIniciaisMemoria ?: idsIniciaisSalvos.toSet()
-        idsIniciaisSalvos = if (codificado != null) idsAtuais.toList() else emptyList()
+        rascunhoAberto = novo
         val base = baseDoRascunho
         rascunhoMudou = if (base != null) novo != base else true
     }
@@ -546,25 +550,14 @@ internal fun CardapioDaCasaFluxo(
 
     // Restaura o rascunho salvo depois de girar ou recriar o processo; se não abrir, volta ao cardápio avisando.
     val precisaDeRascunho = tela == TelaDoFluxo.ITEM || tela == TelaDoFluxo.PERGUNTA
-    val rascunhoAtivo = remember(precisaDeRascunho, rascunhoMemoria, rascunhoSalvoJson, decodificarRascunho) {
-        if (!precisaDeRascunho) {
-            null
-        } else {
-            rascunhoMemoria ?: rascunhoSalvoJson?.let { decodificarRascunho(it)?.first }
-        }
-    }
-    LaunchedEffect(guardadoOrNull, precisaDeRascunho, rascunhoAtivo, itemAbertoId, rascunhoExcedeuLimite) {
+    val rascunhoAtivo = if (precisaDeRascunho) rascunhoAberto else null
+    LaunchedEffect(guardadoOrNull, precisaDeRascunho, rascunhoAtivo, itemAbertoId) {
         if (guardadoOrNull !is Guardado.Pronto || !precisaDeRascunho) return@LaunchedEffect
         val id = itemAbertoId
         val restaurado = rascunhoAtivo
         if (restaurado == null || id == null || restaurado.itens.none { it.id == id }) {
             fecharSubtela(manterAviso = true)
             mostrarAviso(MSG_RASCUNHO_PERDIDO, FeedbackKind.WARNING)
-        } else if (rascunhoMemoria == null) {
-            rascunhoMemoria = restaurado
-            if (idsIniciaisMemoria == null) {
-                idsIniciaisMemoria = idsIniciaisSalvos.toSet()
-            }
         }
     }
 
@@ -821,7 +814,7 @@ internal fun CardapioDaCasaFluxo(
                                 },
                                 onSalvar = {
                                     val snapshotRascunho = rascunho
-                                    val iniciais = idsIniciaisMemoria ?: idsIniciaisSalvos.toSet()
+                                    val iniciais = idsIniciais.toSet()
                                     executarMudanca(aoGravar = { fecharSubtela() }) { atual, turnos ->
                                         // Itens que já existiam ao abrir o rascunho e outra tela apagou não podem voltar como novos.
                                         val idsAtuais = atual.itens.mapTo(HashSet()) { it.id }
@@ -831,7 +824,7 @@ internal fun CardapioDaCasaFluxo(
                                     }
                                 },
                                 onApagar = {
-                                    val iniciais = idsIniciaisMemoria ?: idsIniciaisSalvos.toSet()
+                                    val iniciais = idsIniciais.toSet()
                                     if (idAtual !in iniciais) {
                                         fecharSubtela()
                                     } else {
