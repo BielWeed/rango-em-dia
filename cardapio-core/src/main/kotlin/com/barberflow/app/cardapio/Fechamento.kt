@@ -393,8 +393,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             "bairro" -> seguir(p.copy(bairroId = id, enderecoConferido = false))
             "endereco" -> when (id) {
                 "certo" -> seguir(p.copy(enderecoConferido = true))
-                "bairro" -> seguir(p.copy(bairroId = null), refeita = true)
-                else -> seguir(p.copy(endereco = null), refeita = true)
+                "bairro" -> seguir(p.semPinoVelho().copy(bairroId = null), refeita = true)
+                else -> seguir(p.semPinoVelho().copy(endereco = null), refeita = true)
             }
             "pagar" -> seguir(p.copy(pagamento = Pagamento.valueOf(id.substringBefore('+')), comTroco = id.endsWith("+troco"), trocoCents = null))
             "mudar" -> when (id) {
@@ -414,13 +414,19 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         Parte.IGUAL, Parte.RECEBER -> carrinho(p, emptyList())
         Parte.BAIRRO -> if (jeitos.size > 1) seguir(p.copy(recebimento = null, igualRespondido = true), refeita = true) else carrinho(p.copy(recebimento = null), emptyList())
         // Mesmo caminho de "Corrigir o endereço": limpa só a rua para digitar de novo, com `refeita = true`.
-        Parte.CONFERE_ENDERECO -> seguir(p.copy(endereco = null), refeita = true)
+        Parte.CONFERE_ENDERECO -> seguir(p.semPinoVelho().copy(endereco = null), refeita = true)
         Parte.PAGAMENTO -> voltarAntesDoPagamento(p)
         // Com mais de um pagamento (ou dinheiro com troco), volta a "Como vai pagar?"; senão, à pergunta anterior que existir.
         Parte.RESUMO -> if (telas.soUmPagamento) voltarAntesDoPagamento(p) else seguir(p.copy(pagamento = null, comTroco = false, trocoCents = null, igualRespondido = true), refeita = true)
         Parte.MUDAR -> seguir(p, refeita = true)
         else -> reexibir(p)
     }
+
+    /**
+     * Já viu o resumo e voltou para trocar a rua ou o bairro: a localização era do endereço de antes, e com ela o entregador iria ao
+     * lugar errado. A pergunta volta inteira, com a rua. Quem ainda não viu o resumo está só acertando a digitação, e o pino fica.
+     */
+    private fun Pedido.semPinoVelho() = copy(temLocalizacao = temLocalizacao && visto == null)
 
     /** A pergunta anterior ao pagamento: conferir o endereço (entrega), entregar/retirar, ou o carrinho. */
     private fun voltarAntesDoPagamento(p: Pedido): Andamento = when {

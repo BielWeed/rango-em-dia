@@ -163,6 +163,19 @@ class FechamentoTest {
         assertEquals("Rua Nova, 45", f.endereco); assertFalse("o pino era do endereço de antes", f.temLocalizacao)
     }
 
+    /** "Voltar" do resumo até os bairros: a pergunta curta deixava o pedido sem rua e com o pino do endereço antigo. */
+    @Test fun voltarDoResumoParaOutroEnderecoLargaALocalizacao() {
+        fun noResumoComPino() = marmitaPronta().localiza().also { it.faz("Fechar", "Entregar", "Centro").diz("120"); it.faz("Está certo", "Pix"); assertEquals(Parte.RESUMO, it.parte); assertTrue(it.p.temLocalizacao) }
+        val v = noResumoComPino().diz("voltar"); assertEquals(Parte.PAGAMENTO, v.parte); v.diz("voltar"); assertEquals(Parte.CONFERE_ENDERECO, v.parte)
+        assertTrue("só conferir não perde o pino", v.p.temLocalizacao)
+        v.diz("voltar"); assertEquals(Parte.ENDERECO, v.parte); assertTrue(v.texto, v.texto.startsWith("*Rua, número"))
+        v.diz("voltar"); assertEquals(Parte.BAIRRO, v.parte); v.faz("Centro").diz("Rua Nova, 45")
+        assertFalse("o pino era do endereço de antes", v.faz("Está certo", "Pix", "Confirmar").fechado.temLocalizacao)
+        for (opcao in listOf("Corrigir", "Mudar o bairro")) assertFalse(opcao, noResumoComPino().diz("voltar").diz("voltar").faz(opcao).p.temLocalizacao)
+        val antes = marmitaPronta().localiza().faz("Fechar", "Entregar", "Centro").diz("120").faz("Corrigir")
+        assertTrue("antes do resumo é só acerto de digitação", antes.p.temLocalizacao)
+    }
+
     @Test fun quemIaRetirarEMandouALocalizacaoNaoPerdeEla() {
         val c = marmitaPronta().faz("Fechar", "Retirar", "Pix").localiza()
         c.faz("Mudar entrega ou pagamento", "Entrega ou retirada", "Entregar", "Centro").diz("120")

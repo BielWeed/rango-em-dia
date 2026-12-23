@@ -195,6 +195,9 @@ class ConversaDoRestauranteTest {
             repeat(6) { if (papo.s.step == passo) papo.diz("obrigada") }
             assertTrue("$nome: com o teto cheio volta a contar como erro", papo.s.invalidCount > 0 || papo.s.step != passo)
         }
+        val resumo = naEntrega().diz("2", "1"); assertEquals(Parte.RESUMO, resumo.s.pedido.parte); resumo.diz("certo, obrigada")
+        assertTrue(resumo.fala, "Falta confirmar o pedido: mande 1." in resumo.fala!!); assertTrue(resumo.fala, "1 Confirmar" in resumo.fala!!)
+        assertEquals("agradecer não confirma", Parte.RESUMO, resumo.s.pedido.parte)
         assertTrue(soAgradece("ok obrigada")); assertFalse("pode ser resposta", soAgradece("ok")); assertFalse(soAgradece("obrigada quero uma coca"))
     }
 

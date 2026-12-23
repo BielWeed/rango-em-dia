@@ -268,7 +268,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Aceita cartão?" no meio do pedido: responde e repete a pergunta de agora.
         if (a is Andamento.Falar && !a.entendeu && resposta != null) return responde(resposta)
         // "Obrigada" depois da dúvida respondida não é erro. A tela volta (calar no resumo faria parecer pedido feito), com o mesmo teto.
-        if (a is Andamento.Falar && !a.entendeu && soAgradece(normalizeCommand(escrito)) && s.softErrorCount < MAX_DUVIDAS) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja).contandoDuvida(s)
+        if (a is Andamento.Falar && !a.entendeu && soAgradece(normalizeCommand(escrito)) && s.softErrorCount < MAX_DUVIDAS) {
+            // "Certo, obrigada" no resumo é de quem acha que já pediu.
+            return aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(FALTA_CONFIRMAR.takeIf { parte == Parte.RESUMO }), ctx, loja).contandoDuvida(s)
+        }
         val r = aplicar(s, a, ctx, loja)
         // "1" e logo "3", ou "Av 7" e logo "120": se o próximo balão chegar antes desta resposta sair, os dois são uma resposta só.
         val entendeu = a !is Andamento.Falar || a.entendeu
@@ -498,6 +501,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         const val MAX_DUVIDAS = 5
         const val NAO_ENTENDI_O_MENU = "Não entendi. Responda só com o número."
         const val CONTINUE = "Para continuar, responda à última pergunta."
+        const val FALTA_CONFIRMAR = "Falta confirmar o pedido: mande 1."
         const val CONTINUA_NO_RESUMO = "\nSeu pedido continua como está no resumo."
         const val LOCAL = "Recebi sua localização. Ela vai junto com o endereço."
         val COMPROVANTES = setOf(MediaKind.IMAGE, MediaKind.IMAGE_WITH_CAPTION, MediaKind.DOCUMENT)
