@@ -189,7 +189,11 @@ internal fun orderCardModel(
         totalText = AdegaMoney.format(o.totalCents),
         actions = actions,
         note = o.observacao.trim().ifEmpty { null },
-        promise = until?.let { (if (late) "ATRASADO: prometido até " else "Prometido até ") + formatClockTime(it, zone) },
+        promise = until?.let {
+            // Pedido feito às 8h para as 11h: sem o começo da faixa, a cozinha acharia que é para agora.
+            val from = o.previsaoDe?.takeIf { de -> de < it && !late }
+            (if (late) "ATRASADO: prometido " else "Prometido ") + (if (from == null) "até " else "entre ${formatClockTime(from, zone)} e ") + formatClockTime(it, zone)
+        },
         late = late,
     )
 }

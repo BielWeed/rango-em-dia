@@ -272,6 +272,8 @@ class OrderPresentationTest {
         assertEquals("cortar em 12", card.note); assertEquals("Prometido até 22:20", card.promise); assertEquals(false, card.late)
         val late = orderCardModel(o, epochMs(thursday, 22, 21), zone)
         assertEquals("ATRASADO: prometido até 22:20", late.promise); assertEquals(true, late.late)
+        val cedo = o.copy(order = o.order.copy(previsaoDe = epochMs(thursday, 21, 50)))
+        assertEquals("Prometido entre 21:50 e 22:20", orderCardModel(cedo, epochMs(thursday, 21, 0), zone).promise)
         assertNull("já saiu", orderCardModel(o.copy(order = o.order.copy(status = OrderStatus.OUT_FOR_DELIVERY)), epochMs(thursday, 23, 0), zone).promise)
         assertNull(orderCardModel(base, epochMs(thursday, 21, 40), zone).note)
     }
