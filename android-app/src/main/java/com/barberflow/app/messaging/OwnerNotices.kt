@@ -246,7 +246,7 @@ internal class OrderAlerts(
     companion object {
         private const val TAG = "OrderAlerts"
         const val CHANNEL_ID = "pedidos_adega"
-        const val CHANNEL_NAME = "Pedidos da adega"
+        const val CHANNEL_NAME = "Pedidos da casa"
         const val NOTIFICATION_ID = 7106
 
         fun tagFor(notice: OrderNotice): String = when (notice.kind) {

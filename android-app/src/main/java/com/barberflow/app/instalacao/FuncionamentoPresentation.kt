@@ -45,7 +45,7 @@ fun timezoneLabel(zoneId: String): String {
 }
 
 /**
- * Monta a lista de opções para o cartão "Horário da adega".
+ * Monta a lista de opções para o cartão "Horário da casa".
  * Se o fuso salvo não estiver entre os 5 do Brasil, inclui "Outro: {id}" ao fim.
  */
 fun timezoneOptionsFor(savedZoneId: String): List<TimezoneOption> {

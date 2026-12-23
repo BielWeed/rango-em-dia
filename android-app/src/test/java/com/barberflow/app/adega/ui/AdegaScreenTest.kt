@@ -143,7 +143,7 @@ class AdegaScreenTest : ShellHarness() {
 
         activity.shows(
             "ADEGA DO ZÉ",
-            "Sua adega",
+            "Sua casa",
             "Instalação",
             "ENTREGA",
             "Bairros e taxas",
@@ -163,7 +163,7 @@ class AdegaScreenTest : ShellHarness() {
             "Desligado",
             "Cliente novo paga Pix antes",
             "LOJA E MENSAGENS",
-            "Nome da adega",
+            "Nome da casa",
             "Mensagens com emojis",
         )
         activity.doesNotShow("Cadastre a loja para o robô começar a responder")
@@ -415,7 +415,7 @@ class AdegaScreenTest : ShellHarness() {
         val activity = launchAdega()
         activity.shows("Fechada · sem turnos")
         activity.click("Horário de funcionamento")
-        activity.shows("Sem turnos cadastrados: o robô vai dizer que a adega está fechada o tempo todo.")
+        activity.shows("Sem turnos cadastrados: o robô vai dizer que a casa está fechada o tempo todo.")
     }
 
     @Test
@@ -491,7 +491,7 @@ class AdegaScreenTest : ShellHarness() {
 
         // 1) Banco vazio (sem linha em store_settings): aviso aparece.
         val activity = launchAdega()
-        activity.shows(warning, "Nome da adega")
+        activity.shows(warning, "Nome da casa")
 
         // 2) Linha gravada sem nome (ex.: chave "aberta") ou só com espaços: aviso continua visível.
         runBlocking { repo.setOpen(true) }
@@ -503,9 +503,9 @@ class AdegaScreenTest : ShellHarness() {
         activity.shows(warning)
 
         // 3) Salva o nome da adega na folha: aviso some.
-        activity.click("Nome da adega")
+        activity.click("Nome da casa")
         activity.shows("Salvar")
-        activity.setText("Nome da adega", "Adega da Praça")
+        activity.setText("Nome da casa", "Adega da Praça")
         activity.click("Salvar")
 
         val saved = awaitDb({ repo.settings() }, { it.storeName == "Adega da Praça" })

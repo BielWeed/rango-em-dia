@@ -91,7 +91,7 @@ class ShellInteractionTest : ShellHarness() {
 
     @Test fun `Funcionamento shows simple status, saves chosen timezone, and keeps support tools collapsed`() {
         val activity = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)))
-        activity.shows("Como está o robô", "Horário da adega", "Horário de Brasília", "Salvar horário", "Ferramentas de suporte")
+        activity.shows("Como está o robô", "Horário da casa", "Horário de Brasília", "Salvar horário", "Ferramentas de suporte")
         assertFalse("as ferramentas de suporte começam recolhidas", texts(activity).any { it == "Saúde do sistema" })
         assertFalse("o teste de mensagens não pode estar aberto sem o dono pedir", texts(activity).any { it == "Teste de mensagens" })
 

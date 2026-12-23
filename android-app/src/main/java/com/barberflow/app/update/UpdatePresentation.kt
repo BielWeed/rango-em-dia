@@ -10,7 +10,7 @@ internal const val UPDATE_INSTALL_HINT =
     "O app baixa e confere a versão nova aqui mesmo; depois é só tocar em Atualizar na tela do Android."
 
 internal const val UPDATE_PRIVACY_NOTE =
-    "Ao procurar atualização, nenhum dado da adega ou dos clientes é enviado."
+    "Ao procurar atualização, nenhum dado do restaurante ou dos clientes é enviado."
 
 internal const val UPDATE_NOT_CONFIGURED_MESSAGE =
     "As atualizações automáticas ainda não foram ligadas neste aparelho. Quando houver versão nova, o suporte te envia."

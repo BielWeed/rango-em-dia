@@ -56,7 +56,7 @@ internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
                 modifier = Modifier.semantics { heading() },
             )
             Text(
-                text = "Guarde uma cópia dos pedidos, do cardápio, dos clientes e das configurações da adega fora do celular. Se trocar de aparelho, é só restaurar.",
+                text = "Guarde uma cópia dos pedidos, do cardápio, dos clientes e das configurações da casa fora do celular. Se trocar de aparelho, é só restaurar.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -106,7 +106,7 @@ internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
                         modifier = Modifier.size(20.dp),
                     )
                     Text(
-                        text = "Restaurar substitui os pedidos, o cardápio, os clientes e os dados atuais da adega deste celular. Faça uma cópia antes se precisar guardar o que já existe.",
+                        text = "Restaurar substitui os pedidos, o cardápio, os clientes e os dados atuais da casa deste celular. Faça uma cópia antes se precisar guardar o que já existe.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.weight(1f),
@@ -138,10 +138,10 @@ internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
     if (restoreUri != null) {
         AlertDialog(
             onDismissRequest = { if (!busy) actions.onRestoreDismiss() },
-            title = { Text("Restaurar substitui os dados atuais da adega. Continuar?") },
+            title = { Text("Restaurar substitui os dados atuais da casa. Continuar?") },
             text = {
                 Text(
-                    text = "Os clientes, o cardápio, os bairros, os pedidos e as configurações da adega deste celular serão substituídos pelo arquivo escolhido. As conversas em andamento serão limpas, e clientes que pediram exclusão continuam excluídos. O jeito de falar do robô e o pagamento vêm da cópia, e o robô fica pausado. O arquivo deve ser uma cópia do Rango em Dia de até 25 MB.",
+                    text = "Os clientes, o cardápio, os bairros, os pedidos e as configurações da casa deste celular serão substituídos pelo arquivo escolhido. As conversas em andamento serão limpas, e clientes que pediram exclusão continuam excluídos. O jeito de falar do robô e o pagamento vêm da cópia, e o robô fica pausado. O arquivo deve ser uma cópia do Rango em Dia de até 25 MB.",
                     modifier = Modifier
                         .heightIn(max = 320.dp)
                         .verticalScroll(rememberScrollState()),
@@ -181,7 +181,7 @@ internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
                 modifier = Modifier.semantics { heading() },
             )
             Text(
-                text = "Apaga clientes, cardápio, bairros, pedidos e configurações da adega deste aparelho. Clientes que pediram exclusão continuam excluídos. Faça uma cópia antes se precisar guardar.",
+                text = "Apaga clientes, cardápio, bairros, pedidos e configurações da casa deste aparelho. Clientes que pediram exclusão continuam excluídos. Faça uma cópia antes se precisar guardar.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -206,7 +206,7 @@ internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
             onDismissRequest = { if (!busy) eraseDialog = false },
             title = { Text("Apagar dados deste aparelho?") },
             text = {
-                Text("Clientes, cardápio, bairros, pedidos e configurações da adega serão apagados deste aparelho. Clientes que pediram exclusão continuam excluídos. Faça uma cópia antes se precisar guardar.")
+                Text("Clientes, cardápio, bairros, pedidos e configurações da casa serão apagados deste aparelho. Clientes que pediram exclusão continuam excluídos. Faça uma cópia antes se precisar guardar.")
             },
             confirmButton = {
                 TextButton(

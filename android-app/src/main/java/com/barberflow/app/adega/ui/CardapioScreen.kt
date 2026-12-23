@@ -104,7 +104,7 @@ private val CARDAPIO_CARD_SHAPE_BOTTOM = RoundedCornerShape(
 private val OutOfStockRowBackground = Color(0xFFF6F2EC)
 private val SwitchOffTrackColor = Color(0xFFD9D3C9)
 private const val OUT_OF_STOCK_LINE = "EM FALTA — o robô não oferece"
-private const val SEARCH_PLACEHOLDER = "Buscar bebida, gelo, combo…"
+private const val SEARCH_PLACEHOLDER = "Buscar no cardápio…"
 
 @Composable
 internal fun cardapioSwitchColors() = SwitchDefaults.colors(
@@ -403,7 +403,7 @@ internal fun CardapioScreen(db: AppDatabase, host: ScreenHost) {
                 item(key = "empty-categories") {
                     EmptyCardapioCard(
                         title = "Seu cardápio está vazio",
-                        detail = "Crie a primeira categoria (ex.: Cervejas, Destilados) para cadastrar os produtos.",
+                        detail = "Crie a primeira categoria (ex.: Marmitas, Bebidas) para cadastrar os produtos.",
                         actionLabel = "Criar categoria",
                         onAction = {
                             editingCategoryId = null

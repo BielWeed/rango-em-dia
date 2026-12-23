@@ -11,7 +11,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Resumo na aba Adega e orientação inicial com a "Taxa para o resto da cidade". */
+/** Resumo na aba Casa e orientação inicial com a "Taxa para o resto da cidade". */
 class CityFeePresentationTest {
     private val centro = Neighborhood("b1", "Centro", 500L)
     private val vila = Neighborhood("b2", "Vila Nova", 700L)

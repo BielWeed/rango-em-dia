@@ -16,7 +16,7 @@ class AppNavigationStateTest {
     private fun state() = AppNavigationState()
 
     @Test fun `the shell has the four adega tabs and starts on Pedidos`() {
-        assertEquals(listOf("Pedidos", "Cardápio", "Clientes", "Adega"), MainTab.entries.map { it.label })
+        assertEquals(listOf("Pedidos", "Cardápio", "Clientes", "Casa"), MainTab.entries.map { it.label })
         assertEquals(MainTab.PEDIDOS, MainTab.HOME)
         assertEquals(tab(MainTab.PEDIDOS), state().destination)
     }

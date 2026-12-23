@@ -26,7 +26,7 @@ class AdegaShellTest : ShellHarness() {
 
     @Test fun `adega mode shows the four adega tabs`() {
         val activity = launch(null)
-        activity.shows("Pedidos", "Cardápio", "Clientes", "Adega", "Instalação")
+        activity.shows("Pedidos", "Cardápio", "Clientes", "Casa", "Instalação")
         activity.doesNotShow("Hoje", "Agenda", "Barbearia", "Vamos preparar sua barbearia")
         assertEquals("Pedidos", activity.selectedBarTab())
         assertFalse(activity.isFinishing)
@@ -34,19 +34,19 @@ class AdegaShellTest : ShellHarness() {
 
     @Test fun `adega back from adega tab returns to pedidos`() {
         val activity = launch(null)
-        activity.shows("Pedidos", "Cardápio", "Clientes", "Adega")
+        activity.shows("Pedidos", "Cardápio", "Clientes", "Casa")
 
         activity.click("Clientes")
         activity.shows("NENHUM CADASTRADO")
 
-        activity.click("Adega")
-        activity.shows("Sua adega")
-        assertEquals("Adega", activity.selectedBarTab())
+        activity.click("Casa")
+        activity.shows("Sua casa")
+        assertEquals("Casa", activity.selectedBarTab())
 
         activity.onBackPressedDispatcher.onBackPressed()
         settle()
         activity.shows("Pedidos")
-        activity.doesNotShow("Sua adega")
+        activity.doesNotShow("Sua casa")
         assertEquals("Pedidos", activity.selectedBarTab())
         assertFalse("voltar de Adega para Pedidos não pode fechar o app", activity.isFinishing)
 

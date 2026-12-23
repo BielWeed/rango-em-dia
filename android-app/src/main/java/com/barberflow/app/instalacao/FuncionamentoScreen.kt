@@ -74,7 +74,7 @@ import java.util.Locale
  * Tela Funcionamento no visual aprovado da Bateria:
  * 1) Cartão "Como está o robô" em linguagem simples, lendo as mesmas fontes da Instalação e do HealthPanel;
  * 2) Cartão "Último aviso do robô" com o último diagnóstico registrado em linguagem simples;
- * 3) Cartão "Horário da adega" com escolha por lista de rádio (sem digitar fuso técnico);
+ * 3) Cartão "Horário da casa" com escolha por lista de rádio (sem digitar fuso técnico);
  * 4) Cartão recolhido "Ferramentas de suporte" com diagnóstico completo.
  */
 @Composable
@@ -328,7 +328,7 @@ internal fun FuncionamentoPanel(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Horário da adega",
+                    text = "Horário da casa",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.semantics { heading() },

@@ -63,7 +63,7 @@ class OrderAlertsTest : OwnerNoticeHarness() {
         assertEquals("pedidos_adega", notification.channelId)
         assertEquals(R.drawable.ic_stat_robo, notification.icon)
         val channel = requireNotNull(manager.getNotificationChannel("pedidos_adega"))
-        assertEquals("Pedidos da adega", channel.name.toString())
+        assertEquals("Pedidos da casa", channel.name.toString())
         assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.importance)
         assertEquals(Notification.VISIBILITY_PRIVATE, channel.lockscreenVisibility)
 
