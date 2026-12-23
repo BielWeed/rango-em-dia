@@ -463,6 +463,18 @@ class PedidosScreenTest : ShellHarness() {
     }
 
     @Test
+    fun `forgotten orders of another day are closed with one tap`() {
+        val created = runBlocking { createAnaCashOrder() }
+        assertTrue(runBlocking { OrderStore(db).moveStatus(created.order.id, OrderStatus.ACCEPTED, fixedNow) } is StatusChangeResult.Moved)
+        db.openHelper.writableDatabase.execSQL("UPDATE orders SET createdAt = createdAt - 172800000 WHERE id = ?", arrayOf<Any>(created.order.id))
+        val activity = launch(null)
+        activity.shows("1 pedido de outro dia continua aberto.", "Foi entregue")
+        activity.click("Foi entregue")
+        assertEquals(OrderStatus.DELIVERED, awaitDb({ OrderStore(db).order(created.order.id) }, { it?.order?.status == OrderStatus.DELIVERED })?.order?.status)
+        activity.doesNotShow("continua aberto")
+    }
+
+    @Test
     fun `reject asks confirmation and cancels with reason`() {
         val created = runBlocking { createAnaCashOrder() }
 

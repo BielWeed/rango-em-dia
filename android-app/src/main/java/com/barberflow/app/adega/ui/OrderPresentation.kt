@@ -2,6 +2,7 @@ package com.barberflow.app.adega.ui
 
 import com.barberflow.app.adega.conversation.PedidoCodec
 import com.barberflow.app.adega.domain.CashierDay
+import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderItem
 import com.barberflow.app.adega.domain.OrderStatus
@@ -96,6 +97,8 @@ internal data class OrdersBoard(
     val newCount: Int,
     val queue: List<OrderWithItems>,
     val closedToday: List<OrderWithItems>,
+    /** Aceitos em outro dia da casa, há mais de 12 h, que ninguém marcou como entregues. */
+    val forgotten: List<Order> = emptyList(),
 )
 
 internal fun orderCardModel(
@@ -354,6 +357,9 @@ internal fun buildOrdersBoard(rawOrders: List<OrderWithItems>, nowEpochMs: Long,
         newCount = queue.count { it.order.status == OrderStatus.NEW },
         queue = queue,
         closedToday = closedToday,
+        forgotten = queue.map { it.order }.filter {
+            it.status != OrderStatus.NEW && it.createdAt < window.fromEpochMs && !OpenOrderPolicy.counts(it, nowEpochMs)
+        },
     )
 }
 

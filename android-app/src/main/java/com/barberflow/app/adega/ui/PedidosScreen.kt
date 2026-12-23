@@ -452,6 +452,25 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             )
         }
 
+        if (board.forgotten.isNotEmpty() && ordersReady) {
+            item(key = "forgotten") {
+                val quantos = board.forgotten.size
+                PedidosActionBanner(
+                    text = if (quantos == 1) "1 pedido de outro dia continua aberto." else "$quantos pedidos de outro dia continuam abertos.",
+                    actionLabel = if (quantos == 1) "Foi entregue" else "Foram entregues",
+                    onClick = {
+                        if (!host.busy) host.execute {
+                            for (antigo in board.forgotten) {
+                                orderStore.moveStatus(antigo.id, OrderStatus.OUT_FOR_DELIVERY, pedidosNowEpochMs(), null)
+                                orderStore.moveStatus(antigo.id, OrderStatus.DELIVERED, pedidosNowEpochMs(), null)
+                            }
+                            if (quantos == 1) "Pedido antigo encerrado." else "$quantos pedidos antigos encerrados."
+                        }
+                    },
+                )
+            }
+        }
+
         if (readFailed) {
             item(key = "read-error") {
                 OrdersReadErrorCard(

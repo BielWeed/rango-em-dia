@@ -50,7 +50,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
         val dito = normalizeCommand(input.text)
         val noMenu = s.step == OrderStep.MAIN_MENU
-        val aberto = openOrdersNewestFirst(ctx.openOrders).firstOrNull()
+        val aberto = emAndamento(ctx).firstOrNull()
         // "Obrigada!" depois do pedido não pede resposta: mandar o menu de novo só atrapalha.
         if (ehCortesia(dito)) { if (antes.step == OrderStep.COMPLETE || (noMenu && aberto != null)) return OrderDecision.Reply(antes, reply = null) }
         // Fora de uma pergunta, quem já pediu e escreve com palavras está falando do pedido dele.
@@ -226,8 +226,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     // ---- Meu pedido, pessoa, apagar
 
+    /** Do mais novo para o mais antigo. O que a casa esqueceu de encerrar ontem não é mais assunto: ninguém pergunta "cadê?" dele. */
+    private fun emAndamento(ctx: OrderTurnContext): List<Order> = OpenOrderPolicy.countingOpenOrders(ctx.openOrders, ctx.now)
+
     private fun meuPedido(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
-        val abertos = openOrdersNewestFirst(ctx.openOrders)
+        val abertos = emAndamento(ctx)
         val linhas = if (abertos.isEmpty()) listOf(TextosDaCasa.SEM_PEDIDO) else abertos.take(MAX_PEDIDOS).map { situacao(it, loja) } +
             (if (abertos.size > MAX_PEDIDOS) listOf("E mais ${abertos.size - MAX_PEDIDOS} em andamento.") else emptyList())
         val limpo = s.semErros()
@@ -287,7 +290,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (tipo == MediaKind.LOCATION) return local(s, ctx, loja)
         val parado = s.step == OrderStep.START || s.step == OrderStep.MAIN_MENU || s.step == OrderStep.COMPLETE
         if (parado && tipo in COMPROVANTES) {
-            val pix = ctx.openOrders.filter { it.paymentMethod == PaymentMethod.PIX }.filter { it.status == OrderStatus.NEW || it.status == OrderStatus.ACCEPTED }.maxByOrNull { it.createdAt }
+            val pix = emAndamento(ctx).filter { it.paymentMethod == PaymentMethod.PIX }.filter { it.status == OrderStatus.NEW || it.status == OrderStatus.ACCEPTED }.maxByOrNull { it.createdAt }
             if (pix != null) return OrderDecision.Reply(
                 s.semErros(), OrderReply.Texto(TextosDaCasa.comprovante(pix.orderNumber), comprovanteDe = pix.orderNumber), listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)),
             )
@@ -306,7 +309,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun local(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
         // Logo depois de confirmar, o cliente costuma mandar o pino para a entrega: avisa a casa sem criar outro pedido nem mudar o endereço.
         if (s.step == OrderStep.COMPLETE) {
-            val aberto = openOrdersNewestFirst(ctx.openOrders).firstOrNull()
+            val aberto = emAndamento(ctx).firstOrNull()
             if (aberto != null) return OrderDecision.Reply(
                 next = s.semErros(),
                 reply = OrderReply.Texto(TextosDaCasa.localizacaoDoPedido(aberto.orderNumber)),

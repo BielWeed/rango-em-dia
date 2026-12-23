@@ -52,6 +52,8 @@ class ConversaDoRestauranteTest {
         private fun vai(i: OrderInput): Papo { d = conversa.responder(s, i, ctx()) as OrderDecision.Reply; s = d.next; return this }
     }
 
+    private companion object { val MEIO_DIA = Instant.parse("2026-12-25T12:00:00-03:00").toEpochMilli() }
+
     private fun naEntrega() = Papo("13:50").diz("oi", "1", "1", "2", "1", "1", "pronto", "1").also { assertEquals(Parte.RECEBER, it.s.pedido.parte) }
 
     @Test fun depoisDosQuinzeMinutosNaoPerguntaMaisNada() {
@@ -91,7 +93,7 @@ class ConversaDoRestauranteTest {
     }
 
     private fun depoisDoPedido() = Papo("12:00").apply {
-        abertos = listOf(AdegaTestFixture.sampleOrder(orderNumber = 14, status = OrderStatus.ACCEPTED))
+        abertos = listOf(AdegaTestFixture.sampleOrder(orderNumber = 14, status = OrderStatus.ACCEPTED, createdAt = MEIO_DIA - 1_800_000L))
         s = OrderConversationState(step = OrderStep.COMPLETE, orderKey = "gravado")
     }
 
@@ -118,6 +120,12 @@ class ConversaDoRestauranteTest {
         assertTrue(atrasado.fala, "Passou da hora prevista. Avisei a casa." in atrasado.fala!!); assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)), atrasado.d.effects)
         val saiu = pergunta("11:50", OrderStatus.OUT_FOR_DELIVERY)
         assertFalse(saiu.fala, "hora prevista" in saiu.fala!!); assertTrue(saiu.d.effects.isEmpty())
+    }
+
+    @Test fun pedidoEsquecidoDeOutroDiaNaoEhMaisAssunto() {
+        val p = depoisDoPedido().apply { abertos = abertos.map { it.copy(createdAt = MEIO_DIA - 13 * 3_600_000L) }; s = OrderConversationState(orderKey = "k0") }
+        p.diz("cadê meu pedido?"); assertFalse(p.fala, "#14" in p.fala!!)
+        p.diz("obrigado"); assertFalse("a casa não é chamada por ele", p.d.effects.contains(OrderEffect.MarkAttention(AttentionReason.HUMAN)))
     }
 
     @Test fun cancelarEReclamarChamamACasa() {
@@ -147,7 +155,7 @@ class ConversaDoRestauranteTest {
     }
 
     @Test fun retiradaProntaNaoSaiParaEntrega() {
-        val pronto = AdegaTestFixture.sampleOrder(status = OrderStatus.OUT_FOR_DELIVERY)
+        val pronto = AdegaTestFixture.sampleOrder(status = OrderStatus.OUT_FOR_DELIVERY, createdAt = MEIO_DIA - 1_800_000L)
         fun situacao(r: Recebimento): String {
             val agora = Instant.parse("2026-12-25T12:00:00-03:00")
             val ctx = AdegaTestFixture.context(openOrders = listOf(pronto.copy(recebimento = r)), now = agora.toEpochMilli()).copy(loja = SampleRestaurante.loja(SampleRestaurante.cardapio("marmita"), agora))
@@ -158,7 +166,7 @@ class ConversaDoRestauranteTest {
     }
 
     @Test fun localizacaoLogoDepoisDeConfirmarAvisaACasaSemAbrirOutroPedido() {
-        val aberto = AdegaTestFixture.sampleOrder(orderNumber = 14, status = OrderStatus.NEW)
+        val aberto = AdegaTestFixture.sampleOrder(orderNumber = 14, status = OrderStatus.NEW, createdAt = MEIO_DIA - 1_800_000L)
         val p = Papo("12:00")
         p.abertos = listOf(aberto)
         p.s = OrderConversationState(step = OrderStep.COMPLETE, orderKey = "gravado")

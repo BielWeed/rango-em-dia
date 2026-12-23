@@ -446,6 +446,19 @@ class OrderPresentationTest {
     }
 
     @Test
+    fun `accepted orders of another day are offered to be closed and new ones are not`() {
+        val ontem = epochMs(thursday, 20, 0)
+        val orders = listOf(
+            simpleOrder("acc", 1, OrderStatus.ACCEPTED, 2000L, createdAt = ontem),
+            simpleOrder("out", 2, OrderStatus.OUT_FOR_DELIVERY, 2000L, createdAt = ontem),
+            simpleOrder("new", 3, OrderStatus.NEW, 2000L, createdAt = ontem),
+            simpleOrder("hoje", 4, OrderStatus.ACCEPTED, 2000L, createdAt = epochMs(friday, 11, 0)),
+        )
+        assertEquals(listOf("acc", "out"), buildOrdersBoard(orders, epochMs(friday, 11, 30), zone).forgotten.map { it.id })
+        assertEquals("na madrugada ainda é o mesmo dia", emptyList<String>(), buildOrdersBoard(orders.take(3), epochMs(friday, 2, 0), zone).forgotten.map { it.id })
+    }
+
+    @Test
     fun `closed today excludes yesterday`() {
         val yesterday2300 = epochMs(thursday, 23, 0)
         val today0700 = epochMs(friday, 7, 0)
