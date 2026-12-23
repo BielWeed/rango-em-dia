@@ -597,7 +597,7 @@ internal fun AdegaMinOrderSheet(
 
     SettingsModalSheet(title = "Pedido mínimo", busy = busy, onDismiss = onDismiss) {
         Text(
-            text = "Valor mínimo dos itens para fechar o pedido. Use 0,00 para não exigir mínimo.",
+            text = "Valor mínimo dos itens para entregar. Quem retira na casa não tem mínimo. Use 0,00 para não exigir.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

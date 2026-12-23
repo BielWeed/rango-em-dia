@@ -172,7 +172,9 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (p.montagem.carrinho.isEmpty()) return daMontagem(p, comecar(p.montagem, loja.casa))
         if (jeitos.isEmpty() || loja.pagamentos.isEmpty()) return Andamento.ChamarPessoa(p)
         val subtotal = subtotal(p.montagem.carrinho) ?: return carrinho(p, avisos + Avisos.CHEIO)
-        if (subtotal < loja.minimoCents) return carrinho(p, avisos + telas.faltaParaOMinimo(subtotal))
+        // O mínimo é da entrega: quem vem buscar pode levar um salgado só.
+        val abaixo = subtotal < loja.minimoCents
+        if (abaixo && jeitos == listOf(Recebimento.ENTREGA)) return carrinho(p, avisos + telas.faltaParaOMinimo(subtotal, retira = false))
 
         val ditos = avisos.toMutableList()
         var q = p
@@ -197,6 +199,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             if (jeitos.size > 1) return pergunta(q.copy(parte = Parte.RECEBER))
             q = q.copy(recebimento = jeitos.single())
         }
+        // Volta sem o "entregar" escolhido: ao fechar de novo, ele pode pedir mais ou trocar para retirada.
+        if (abaixo && q.recebimento == Recebimento.ENTREGA) return carrinho(q.copy(recebimento = null), ditos + telas.faltaParaOMinimo(subtotal, retira = true))
         if (q.recebimento == Recebimento.ENTREGA) {
             if (q.bairroId == null) return pergunta(q.copy(parte = Parte.BAIRRO))
             if (q.endereco == null) return pergunta(q.copy(parte = Parte.ENDERECO))
@@ -267,6 +271,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                 is Resposta.Numeros -> escolher(p, p.mostrados[lida.valores.single() - 1])
                 is Resposta.Ruim -> {
                     val bairro = p.parte == Parte.BAIRRO && escrito.any { it.isLetter() }
+                    if (bairro) bairroPeloNome(escrito)?.let { return escolher(p, "bairro:${it.id}") }
                     naoEntendi(p, if (bairro) TelasDoFechamento.BAIRRO_FORA else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
                 }
                 else -> naoEntendi(p, Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""))
@@ -289,6 +294,9 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val achados = iguais.ifEmpty { if (escrito.length < 3) emptyList() else nomes.indices.filter { nomes[it].startsWith("$escrito ") } }
         return achados.singleOrNull()?.let { listOf("${it + 1}") } ?: baloes
     }
+
+    /** O nome inteiro do bairro vale mesmo se ele está em outra página da lista. */
+    private fun bairroPeloNome(escrito: String): Bairro? = loja.bairros.filter { nomeSimples(it.nome) == nomeSimples(escrito) }.singleOrNull()
 
     /** "Está certo?" pede um "sim" escrito. Só a palavra sozinha: "sim, mas é casa 2" não confirma nada. No resumo, "não" não diz o que mudar. */
     private fun simOuNao(escrito: String, parte: Parte): String = when (escrito.lowercase().trimEnd('.', '!')) {

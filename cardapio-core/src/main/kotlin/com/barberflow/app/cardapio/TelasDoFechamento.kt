@@ -102,7 +102,8 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
 
     // ---- Avisos
 
-    fun faltaParaOMinimo(subtotal: Long) = "Faltam ${reais(loja.minimoCents - subtotal)} para o pedido mínimo de ${reais(loja.minimoCents)}."
+    fun faltaParaOMinimo(subtotal: Long, retira: Boolean) =
+        "Faltam ${reais(loja.minimoCents - subtotal)} para o pedido mínimo de ${reais(loja.minimoCents)}" + if (retira) " na entrega. Para retirar na casa, não tem mínimo." else "."
     fun naoFazMais(r: Recebimento) = if (r == Recebimento.ENTREGA) "A casa não está entregando agora." else "A casa não está com retirada agora."
     fun naoAceitaMais(p: Pagamento) = "A casa não está aceitando ${when (p) { Pagamento.PIX -> "Pix"; Pagamento.CARTAO -> "cartão"; Pagamento.DINHEIRO -> "dinheiro" }} agora."
     fun trocoNaoCobre(valor: Long, total: Long) = "O total é ${reais(total)}, e ${reais(valor)} não cobre."

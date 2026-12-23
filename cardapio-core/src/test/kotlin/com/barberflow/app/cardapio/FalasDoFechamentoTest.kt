@@ -154,7 +154,7 @@ class FalasDoFechamentoTest {
                         assertEquals(onde, visto, Visto(f.taxaCents, f.totalCents)); assertEquals(onde, f.subtotalCents + f.taxaCents, f.totalCents)
                         assertEquals(onde, f.linhas.sumOf { it.totalCents }, f.subtotalCents)
                         for (l in f.linhas) assertEquals(onde, l.unidadeCents, (calcular(c.loja.casa.cardapio.vende(l.itemId), l.escolhas) as ResultadoDaConta.Ok).preco.unidadeCents)
-                        assertTrue(onde, f.pagamento in c.base.pagamentos); assertTrue(onde, f.subtotalCents >= c.base.minimoCents)
+                        assertTrue(onde, f.pagamento in c.base.pagamentos); assertTrue(onde, f.recebimento == Recebimento.RETIRADA || f.subtotalCents >= c.base.minimoCents)
                         if (f.recebimento == Recebimento.RETIRADA) { assertEquals(onde, 0L, f.taxaCents); assertEquals(onde, null, f.endereco) } else {
                             entregas++; assertEquals(onde, c.base.bairros.first { it.id == f.bairro!!.id }.taxaCents, f.taxaCents); assertTrue(onde, f.endereco!!.isNotEmpty())
                         }

@@ -46,10 +46,25 @@ class FechamentoTest {
     // ---- Pedido mínimo
 
     @Test fun abaixoDoMinimoFicaNoCarrinho() {
-        val c = marmitaPronta().casa { it.copy(minimoCents = 3_000) }.faz("Fechar")
+        val c = marmitaPronta().casa { it.copy(minimoCents = 3_000, retirada = null) }.faz("Fechar")
         assertEquals(Tela.CARRINHO, c.p.montagem.tela); assertEquals("Faltam R$ 8,00 para o pedido mínimo de R$ 30,00.", c.avisos)
         assertEquals("a taxa não conta para o mínimo", Parte.MONTANDO, c.parte)
-        assertEquals(Parte.RECEBER, c.faz("Mudar quantidade", "2", "Fechar").parte)
+        assertEquals(Parte.BAIRRO, c.faz("Mudar quantidade", "2", "Fechar").parte)
+    }
+
+    @Test fun quemRetiraNaoTemMinimo() {
+        val c = marmitaPronta().casa { it.copy(minimoCents = 3_000) }.faz("Fechar", "Entregar")
+        assertEquals(Tela.CARRINHO, c.p.montagem.tela)
+        assertEquals("Faltam R$ 8,00 para o pedido mínimo de R$ 30,00 na entrega. Para retirar na casa, não tem mínimo.", c.avisos)
+        assertEquals("pode trocar de ideia", Parte.RECEBER, c.faz("Fechar").parte)
+        assertEquals(Parte.PAGAMENTO, c.faz("Retirar").parte)
+        assertEquals(2_200L, c.faz("Pix", "Confirmar").fechado.subtotalCents)
+    }
+
+    @Test fun bairroDeOutraPaginaPeloNome() {
+        val muitos = (1..30).map { Bairro("b$it", "Bairro ${it}º", 500L + it) } + Bairro("ze", "São José", 900L)
+        val c = marmitaPronta().casa { it.copy(bairros = muitos) }.faz("Fechar", "Entregar"); assertFalse("São José" in c.texto)
+        assertEquals(Parte.ENDERECO, c.diz("sao jose").parte); assertEquals("ze", c.p.bairroId)
     }
 
     // ---- Igual à última vez
