@@ -128,7 +128,7 @@ private val SoftWarningText = Color(0xFF8A5A00)
 private val PaymentChipBg = Color(0xFFF2EFEA)
 
 internal const val ORDER_ALREADY_CHANGED_MESSAGE = "Este pedido já mudou. Veja a lista."
-internal const val REJECT_CANCEL_REASON = "Recusado pela loja"
+internal const val REJECT_CANCEL_REASON = "Recusado pela casa"
 
 @Volatile
 internal var pedidosNowEpochMs: () -> Long = System::currentTimeMillis
@@ -1396,6 +1396,7 @@ private fun NewOrderCard(
 ) {
     val isNewCustomer = OrderBadge.NEW_CUSTOMER in card.badges
     val detailBadges = card.badges.filter { it != OrderBadge.NEW_CUSTOMER }
+    val empilhar = LocalDensity.current.fontScale > 1.5f
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -1487,60 +1488,86 @@ private fun NewOrderCard(
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = card.totalText,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-                Spacer(Modifier.width(8.dp))
+            val botaoRecusar: @Composable (Modifier) -> Unit = { mod ->
+                OutlinedButton(
+                    onClick = onReject,
+                    enabled = !busy,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = mod.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = "Recusar",
+                        style = MaterialTheme.typography.labelLarge,
+                        textAlign = TextAlign.Center,
+                        maxLines = if (empilhar) Int.MAX_VALUE else 1,
+                        softWrap = empilhar,
+                    )
+                }
+            }
+            val botaoAceitar: @Composable (Modifier) -> Unit = { mod ->
+                Button(
+                    onClick = onAccept,
+                    enabled = !busy,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = mod.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = "Aceitar",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        textAlign = TextAlign.Center,
+                        maxLines = if (empilhar) Int.MAX_VALUE else 1,
+                        softWrap = empilhar,
+                    )
+                }
+            }
+
+            if (empilhar) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = card.totalText,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    botaoAceitar(Modifier.fillMaxWidth())
+                    botaoRecusar(Modifier.fillMaxWidth())
+                }
+            } else {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedButton(
-                        onClick = onReject,
-                        enabled = !busy,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                        modifier = Modifier.heightIn(min = 44.dp),
+                    Text(
+                        text = card.totalText,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "Recusar",
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                    Button(
-                        onClick = onAccept,
-                        enabled = !busy,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                        modifier = Modifier.heightIn(min = 44.dp),
-                    ) {
-                        Text(
-                            text = "Aceitar",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                        botaoRecusar(Modifier)
+                        botaoAceitar(Modifier)
                     }
                 }
             }
@@ -1648,13 +1675,12 @@ private fun CompactOrderCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
-                        .heightIn(min = 46.dp),
+                        .heightIn(min = 48.dp),
                 ) {
                     Text(
                         text = "Avisar cliente no WhatsApp",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
                     )
                 }
             }

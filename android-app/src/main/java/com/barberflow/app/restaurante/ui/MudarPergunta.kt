@@ -219,6 +219,7 @@ internal fun MudarPergunta(
     var tirandoDaOpcaoId by rememberSaveable(etapaId) { mutableStateOf<String?>(null) }
     var tiraDaOpcao by rememberSaveable(etapaId, stateSaver = IngredientesSaver) { mutableStateOf(emptyList()) }
     var novoTira by rememberSaveable(etapaId) { mutableStateOf("") }
+    var erroTira by rememberSaveable(etapaId) { mutableStateOf<String?>(null) }
     var confirmarApagarTamanhoId by rememberSaveable(etapaId) { mutableStateOf<String?>(null) }
     var confirmarApagarPergunta by rememberSaveable(etapaId) { mutableStateOf(false) }
 
@@ -632,26 +633,41 @@ internal fun MudarPergunta(
 
     val casaTirando = tirandoDaOpcaoId?.let { id -> opcoesDaEtapa.firstOrNull { it.first.id == id }?.second }
     if (casaTirando != null) {
-        fun comDigitado(): List<Ingrediente> {
+        /** A lista com o que está digitado, ou `null` (e o aviso na tela) quando ele já está nela. */
+        fun comDigitado(): List<Ingrediente>? {
             val limpo = novoTira.trim()
-            val repetido = tiraDaOpcao.any { it.nome.trim().lowercase(LOCALE_PT_BR) == limpo.lowercase(LOCALE_PT_BR) }
-            return if (limpo.isEmpty() || repetido) tiraDaOpcao else tiraDaOpcao + Ingrediente(novoId(), limpo)
+            if (limpo.isEmpty()) return tiraDaOpcao
+            if (ingredienteJaExiste(tiraDaOpcao, limpo)) {
+                erroTira = "Já está na lista."
+                return null
+            }
+            return tiraDaOpcao + Ingrediente(novoId(), limpo)
         }
         DialogoRetiraveis(
             ingredientes = tiraDaOpcao,
             novoTexto = novoTira,
             empilhar = empilhar,
-            onMudarTexto = { novoTira = it.replace("\n", " ").replace("\r", " ").take(MAX_NOME) },
-            onAcrescentar = {
-                tiraDaOpcao = comDigitado()
-                novoTira = ""
+            erroNovo = erroTira,
+            onMudarTexto = {
+                novoTira = it.replace("\n", " ").replace("\r", " ").take(MAX_NOME)
+                erroTira = null
             },
-            onRemover = { id -> tiraDaOpcao = tiraDaOpcao.filterNot { it.id == id } },
+            onAcrescentar = {
+                comDigitado()?.let {
+                    tiraDaOpcao = it
+                    novoTira = ""
+                }
+            },
+            onRemover = { id ->
+                tiraDaOpcao = tiraDaOpcao.filterNot { it.id == id }
+                erroTira = null
+            },
             onCancelar = { tirandoDaOpcaoId = null },
             onPronto = {
-                tirandoDaOpcaoId = null
-                val novos = comDigitado()
-                mudar(rascunho.copy(lista = rascunho.lista.map { if (it.id == casaTirando.id) it.copy(retiraveis = novos) else it }))
+                comDigitado()?.let { novos ->
+                    tirandoDaOpcaoId = null
+                    mudar(rascunho.copy(lista = rascunho.lista.map { if (it.id == casaTirando.id) it.copy(retiraveis = novos) else it }))
+                }
             },
             explicacao = "Vale para todo produto que usa ${casaTirando.nome.trim()}.",
         )
@@ -687,6 +703,7 @@ internal fun MudarPergunta(
                 menuOpcaoId = null
                 tiraDaOpcao = casaAlvo.retiraveis
                 novoTira = ""
+                erroTira = null
                 tirandoDaOpcaoId = opAlvo.id
             },
             onSubir = {

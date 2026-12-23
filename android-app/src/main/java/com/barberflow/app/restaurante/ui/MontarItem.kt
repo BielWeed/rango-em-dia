@@ -90,7 +90,9 @@ import com.barberflow.app.cardapio.Ingrediente
 import com.barberflow.app.cardapio.Item
 import com.barberflow.app.cardapio.Limite
 import com.barberflow.app.cardapio.LinhaDaEtapa
+import com.barberflow.app.cardapio.MotivoSumiu
 import com.barberflow.app.cardapio.OndeFicaOPreco
+import com.barberflow.app.cardapio.Situacao
 import com.barberflow.app.cardapio.TipoEtapa
 import com.barberflow.app.cardapio.comCopiaDoItem
 import com.barberflow.app.cardapio.comEtapa
@@ -105,10 +107,12 @@ import com.barberflow.app.cardapio.oQueContem
 import com.barberflow.app.cardapio.oQuePodeTirar
 import com.barberflow.app.cardapio.ondeFicaOPreco
 import com.barberflow.app.cardapio.precoEm
+import com.barberflow.app.cardapio.situacao
 import com.barberflow.app.cardapio.textoDosDias
 import com.barberflow.app.ui.ladosLivres
 import com.barberflow.app.ui.safeBottomBarPadding
 import java.time.LocalDate
+import java.util.Locale
 
 private val FormaCartaoItem = RoundedCornerShape(20.dp)
 private val FormaDialogoItem = RoundedCornerShape(24.dp)
@@ -121,6 +125,7 @@ private const val MAX_NOME_ETAPA = 60
 private const val MAX_NOME_INGREDIENTE = 60
 private const val ESCALA_EMPILHAR_ITEM = 1.5f
 private const val TRAVA_TOQUE_MS = 250L
+private val LOCALE_PT_BR_ITEM: Locale = Locale.forLanguageTag("pt-BR")
 
 private val DIAS_SEMANA_ITEM: List<Pair<Int, String>> = listOf(
     1 to "Segunda",
@@ -213,6 +218,9 @@ internal fun MontarItem(
     val detalheContem = remember(item) { oQueContem(item) }
     val detalheDias = remember(item.dias) { textoDosDias(item.dias.iso) }
     val exemplo = remember(rascunho, itemId, dia) { exemploDaConta(rascunho, itemId, dia) }
+    val motivoSemExemplo = remember(rascunho, item, dia, exemplo) {
+        if (exemplo == null) motivoSemExemploDoItem(rascunho, item, dia) else null
+    }
     val problemas = remember(rascunho) { conferir(rascunho) }
     val primeiroDefeito = remember(problemas) { problemas.firstOrNull()?.let(::mensagemDoProblema) }
 
@@ -232,6 +240,7 @@ internal fun MontarItem(
     var editandoRetiraveis by rememberSaveable { mutableStateOf(false) }
     var retiraveisEditados by rememberSaveable(stateSaver = IngredientesSaver) { mutableStateOf(emptyList()) }
     var novoIngredienteTexto by rememberSaveable { mutableStateOf("") }
+    var erroNovoIngrediente by rememberSaveable { mutableStateOf<String?>(null) }
 
     var editandoContem by rememberSaveable { mutableStateOf(false) }
     var contemEditado by rememberSaveable(stateSaver = ContemSaver) { mutableStateOf(emptySet()) }
@@ -241,27 +250,31 @@ internal fun MontarItem(
 
     var confirmarApagar by rememberSaveable { mutableStateOf(false) }
     var pedirConfirmacaoSaida by rememberSaveable { mutableStateOf(false) }
-    var avisoCopia by rememberSaveable { mutableStateOf(false) }
+    var avisoCopia by rememberSaveable(itemId) { mutableStateOf(false) }
 
-    // Trava toque duplo no Salvar até `ocupado` completar um ciclo ou o rascunho mudar.
-    var aguardandoSalvar by remember { mutableStateOf(false) }
-    var viuOcupadoSalvar by remember { mutableStateOf(false) }
+    // Trava toque duplo no mesmo quadro sem prender o botão caso a gravação falhe antes de `ocupado` virar true.
+    var enviandoSalvar by remember { mutableStateOf(false) }
+    var copiando by remember { mutableStateOf(false) }
+    var ultimoToqueCopiar by remember { mutableLongStateOf(-TRAVA_TOQUE_MS) }
     var ultimoToqueTestar by remember { mutableLongStateOf(-TRAVA_TOQUE_MS) }
 
-    LaunchedEffect(ocupado) {
-        if (ocupado) {
-            if (aguardandoSalvar) viuOcupadoSalvar = true
-        } else if (aguardandoSalvar && viuOcupadoSalvar) {
-            aguardandoSalvar = false
-            viuOcupadoSalvar = false
+    LaunchedEffect(enviandoSalvar, ocupado) {
+        if (enviandoSalvar && !ocupado) {
+            enviandoSalvar = false
         }
     }
-    LaunchedEffect(rascunho, mudou) {
-        aguardandoSalvar = false
-        viuOcupadoSalvar = false
+    LaunchedEffect(copiando, rascunho) {
+        if (copiando) {
+            copiando = false
+        }
+    }
+    LaunchedEffect(mudou) {
+        if (!mudou) {
+            avisoCopia = false
+        }
     }
 
-    val podeSalvar = mudou && !ocupado && primeiroDefeito == null && !aguardandoSalvar
+    val podeSalvar = mudou && !ocupado && primeiroDefeito == null
 
     fun atualizarItem(transformar: (Item) -> Item) {
         if (ocupado) return
@@ -296,10 +309,22 @@ internal fun MontarItem(
     }
 
     fun clicarSalvar() {
-        if (mudou && !ocupado && primeiroDefeito == null && !aguardandoSalvar) {
-            aguardandoSalvar = true
-            viuOcupadoSalvar = false
+        if (mudou && !ocupado && primeiroDefeito == null && !enviandoSalvar) {
+            enviandoSalvar = true
             onSalvar()
+        }
+    }
+
+    fun clicarCopiar() {
+        if (ocupado || copiando) return
+        val agora = SystemClock.uptimeMillis()
+        if (agora - ultimoToqueCopiar < TRAVA_TOQUE_MS) return
+        val copiado = rascunho.comCopiaDoItem(itemId, nomeDaCopia(item.nome), novoId)
+        if (copiado != rascunho) {
+            copiando = true
+            ultimoToqueCopiar = agora
+            onMudar(copiado)
+            avisoCopia = true
         }
     }
 
@@ -477,6 +502,7 @@ internal fun MontarItem(
                     onTocarTirar = {
                         retiraveisEditados = item.retiraveis
                         novoIngredienteTexto = ""
+                        erroNovoIngrediente = null
                         editandoRetiraveis = true
                     },
                     onTocarContem = {
@@ -494,7 +520,10 @@ internal fun MontarItem(
 
                 Spacer(Modifier.height(4.dp))
 
-                CartaoExemploDaConta(exemplo = exemplo)
+                CartaoExemploDaConta(
+                    exemplo = exemplo,
+                    motivoSemExemplo = motivoSemExemplo,
+                )
 
                 if (avisoCopia) {
                     Text(
@@ -515,15 +544,8 @@ internal fun MontarItem(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     TextButton(
-                        onClick = {
-                            if (ocupado) return@TextButton
-                            val copiado = rascunho.comCopiaDoItem(itemId, nomeDaCopia(item.nome), novoId)
-                            if (copiado != rascunho) {
-                                onMudar(copiado)
-                                avisoCopia = true
-                            }
-                        },
-                        enabled = !ocupado,
+                        onClick = ::clicarCopiar,
+                        enabled = !ocupado && !copiando,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp),
@@ -657,24 +679,47 @@ internal fun MontarItem(
         DialogoRetiraveis(
             ingredientes = retiraveisEditados,
             novoTexto = novoIngredienteTexto,
+            erroNovo = erroNovoIngrediente,
             empilhar = empilhar,
             onMudarTexto = { valor ->
                 novoIngredienteTexto = valor.replace('\n', ' ').replace('\r', ' ').take(MAX_NOME_INGREDIENTE)
+                erroNovoIngrediente = null
             },
             onAcrescentar = {
-                val limpo = novoIngredienteTexto.trim().replace(Regex("[\r\n]+"), " ").take(MAX_NOME_INGREDIENTE)
+                val limpo = limparNomeIngrediente(novoIngredienteTexto)
                 if (limpo.isNotEmpty()) {
-                    retiraveisEditados = retiraveisEditados + Ingrediente(novoId(), limpo)
-                    novoIngredienteTexto = ""
+                    if (ingredienteJaExiste(retiraveisEditados, limpo)) {
+                        erroNovoIngrediente = "Já está na lista."
+                    } else {
+                        retiraveisEditados = retiraveisEditados + Ingrediente(novoId(), limpo)
+                        novoIngredienteTexto = ""
+                        erroNovoIngrediente = null
+                    }
                 }
             },
             onRemover = { idRemover ->
                 retiraveisEditados = retiraveisEditados.filterNot { it.id == idRemover }
+                erroNovoIngrediente = null
             },
-            onCancelar = { editandoRetiraveis = false },
+            onCancelar = {
+                erroNovoIngrediente = null
+                editandoRetiraveis = false
+            },
             onPronto = {
                 if (ocupado) return@DialogoRetiraveis
-                atualizarItem { it.copy(retiraveis = retiraveisEditados) }
+                val limpo = limparNomeIngrediente(novoIngredienteTexto)
+                val listaFinal = if (limpo.isNotEmpty()) {
+                    if (ingredienteJaExiste(retiraveisEditados, limpo)) {
+                        erroNovoIngrediente = "Já está na lista."
+                        return@DialogoRetiraveis
+                    }
+                    retiraveisEditados + Ingrediente(novoId(), limpo)
+                } else {
+                    retiraveisEditados
+                }
+                novoIngredienteTexto = ""
+                erroNovoIngrediente = null
+                atualizarItem { it.copy(retiraveis = listaFinal) }
                 editandoRetiraveis = false
             },
         )
@@ -1061,7 +1106,10 @@ private fun ChaveAlcool(
 }
 
 @Composable
-private fun CartaoExemploDaConta(exemplo: ExemploDaConta?) {
+private fun CartaoExemploDaConta(
+    exemplo: ExemploDaConta?,
+    motivoSemExemplo: String?,
+) {
     val cores = MaterialTheme.colorScheme
     Surface(
         shape = FormaCartaoItem,
@@ -1089,7 +1137,7 @@ private fun CartaoExemploDaConta(exemplo: ExemploDaConta?) {
                 )
             } else {
                 Text(
-                    text = "Falta preço para o item aparecer para o cliente.",
+                    text = motivoSemExemplo ?: "Falta preço para o item aparecer para o cliente.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = cores.onSurfaceVariant,
                 )
@@ -1621,6 +1669,7 @@ private fun DialogoOndeFicaOPreco(
 internal fun DialogoRetiraveis(
     ingredientes: List<Ingrediente>,
     novoTexto: String,
+    erroNovo: String?,
     empilhar: Boolean,
     onMudarTexto: (String) -> Unit,
     onAcrescentar: () -> Unit,
@@ -1681,63 +1730,60 @@ internal fun DialogoRetiraveis(
             }
         }
 
+        val campoNovoIngrediente: @Composable (Modifier) -> Unit = { mod ->
+            OutlinedTextField(
+                value = novoTexto,
+                onValueChange = onMudarTexto,
+                label = { Text("Novo ingrediente") },
+                placeholder = { Text("Ex.: Cebola") },
+                singleLine = true,
+                isError = erroNovo != null,
+                supportingText = erroNovo?.let { msg ->
+                    {
+                        Text(
+                            text = msg,
+                            color = cores.error,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                        )
+                    }
+                },
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { if (podeAcrescentar) onAcrescentar() }),
+                modifier = mod,
+            )
+        }
+        val botaoAdicionar: @Composable (Modifier) -> Unit = { mod ->
+            OutlinedButton(
+                onClick = onAcrescentar,
+                enabled = podeAcrescentar,
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.dp, if (podeAcrescentar) cores.outline else cores.outlineVariant),
+                modifier = mod.heightIn(min = 48.dp),
+            ) {
+                Text("Adicionar", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+
         if (empilhar) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
-                    value = novoTexto,
-                    onValueChange = onMudarTexto,
-                    label = { Text("Novo ingrediente") },
-                    placeholder = { Text("Ex.: Cebola") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { if (podeAcrescentar) onAcrescentar() }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedButton(
-                    onClick = onAcrescentar,
-                    enabled = podeAcrescentar,
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, if (podeAcrescentar) cores.outline else cores.outlineVariant),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                ) {
-                    Text("Adicionar", style = MaterialTheme.typography.labelLarge)
-                }
+                campoNovoIngrediente(Modifier.fillMaxWidth())
+                botaoAdicionar(Modifier.fillMaxWidth())
             }
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
-                    value = novoTexto,
-                    onValueChange = onMudarTexto,
-                    label = { Text("Novo ingrediente") },
-                    placeholder = { Text("Ex.: Cebola") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { if (podeAcrescentar) onAcrescentar() }),
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedButton(
-                    onClick = onAcrescentar,
-                    enabled = podeAcrescentar,
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, if (podeAcrescentar) cores.outline else cores.outlineVariant),
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text("Adicionar", style = MaterialTheme.typography.labelLarge)
+                campoNovoIngrediente(Modifier.weight(1f))
+                Box(modifier = Modifier.padding(top = 8.dp)) {
+                    botaoAdicionar(Modifier)
                 }
             }
         }
@@ -2085,4 +2131,55 @@ private fun nomeDaCopia(nomeOriginal: String): String {
     val limpo = nomeOriginal.trim()
     val base = limpo.take(MAX_NOME_ITEM - sufixo.length).trimEnd()
     return "$base$sufixo"
+}
+
+private fun limparNomeIngrediente(texto: String): String =
+    texto.trim().replace(Regex("[\r\n]+"), " ").take(MAX_NOME_INGREDIENTE)
+
+internal fun ingredienteJaExiste(lista: List<Ingrediente>, limpo: String): Boolean {
+    val chave = limpo.lowercase(LOCALE_PT_BR_ITEM)
+    return lista.any { it.nome.trim().lowercase(LOCALE_PT_BR_ITEM) == chave }
+}
+
+private fun limparTextoItem(nome: String): String = nome.filterNot { it in "*_~`" }.trim()
+
+private fun minusculaNaFrase(nome: String): String =
+    if (nome.length > 1 && nome[1].isLowerCase()) nome.replaceFirstChar { it.lowercase() } else nome
+
+private fun motivoSemExemploDoItem(c: CardapioDaCasa, item: Item, dia: LocalDate): String {
+    val sit = when (val hoje = situacao(c, item.id, dia)) {
+        is Situacao.Sumiu -> if (hoje.motivo == MotivoSumiu.FORA_DO_DIA) {
+            val proximoDia = (1L..7L).map(dia::plusDays).firstOrNull { it in item.dias }
+            if (proximoDia != null) situacao(c, item.id, proximoDia) else hoje
+        } else {
+            hoje
+        }
+        is Situacao.AVenda -> hoje
+    }
+    return when (sit) {
+        is Situacao.Sumiu -> when (sit.motivo) {
+            MotivoSumiu.SEM_PRECO -> "Falta preço para o item aparecer para o cliente."
+            MotivoSumiu.SEM_OPCAO -> {
+                val pergunta = minusculaNaFrase(limparTextoItem(sit.onde))
+                if (pergunta.isNotEmpty()) {
+                    "Não aparece: faltam opções em $pergunta"
+                } else {
+                    "Não aparece: faltam opções"
+                }
+            }
+            MotivoSumiu.ACABOU -> if (item.acabou?.soNoDia != null) {
+                "ACABOU · só hoje, volta às 6h"
+            } else {
+                "ACABOU · até você religar"
+            }
+            MotivoSumiu.DESLIGADO -> when {
+                !item.ativo -> "Não aparece: item desligado"
+                c.categorias.firstOrNull { it.id == item.categoriaId }?.ativa != true ->
+                    "Não aparece: categoria desligada"
+                else -> "Não aparece: cardápio desligado"
+            }
+            MotivoSumiu.FORA_DO_DIA -> "Hoje não aparece"
+        }
+        is Situacao.AVenda -> "Falta preço para o item aparecer para o cliente."
+    }
 }

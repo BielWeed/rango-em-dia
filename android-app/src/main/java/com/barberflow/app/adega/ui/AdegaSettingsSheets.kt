@@ -287,7 +287,7 @@ internal fun AdegaNeighborhoodsSheet(
     SettingsModalSheet(title = sheetTitle, busy = busy, onDismiss = onDismiss) {
         if (!editingOpen) {
             Text(
-                text = "Defina a taxa de cada bairro. Para retirada, cadastre \"Retirar na loja\" com taxa R$ 0,00.",
+                text = "Defina a taxa de cada bairro.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -458,7 +458,7 @@ internal fun AdegaNeighborhoodsSheet(
                     sheetError = null
                 },
                 label = { Text("Nome do bairro") },
-                placeholder = { Text("Ex.: Jardim América ou Retirar na loja") },
+                placeholder = { Text("Ex.: Jardim América") },
                 singleLine = true,
                 enabled = !busy,
                 isError = nameError != null,
@@ -802,7 +802,7 @@ internal fun AdegaPixSheet(
         else -> normalizePixKey(trimmedPreview)
     }
 
-    SettingsModalSheet(title = "Pix com a chave da loja", busy = busy, onDismiss = onDismiss) {
+    SettingsModalSheet(title = "Pix com a chave da casa", busy = busy, onDismiss = onDismiss) {
         Text(
             text = "O robô envia esta chave quando o cliente escolhe Pix. Deixe vazio para remover.",
             style = MaterialTheme.typography.bodySmall,

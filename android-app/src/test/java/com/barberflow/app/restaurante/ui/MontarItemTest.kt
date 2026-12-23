@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
+import com.barberflow.app.cardapio.Acabou
 import com.barberflow.app.cardapio.Cardapio
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.Categoria
@@ -52,6 +53,7 @@ class MontarItemTest : ClientesHarness() {
     private var apagou = 0
     private var voltou = 0
     private var proximoId = 0
+    private var aoSalvarExtra: () -> Unit = {}
 
     private fun abrir(
         rascunho: CardapioDaCasa = pizzaDaImagem(),
@@ -71,6 +73,7 @@ class MontarItemTest : ClientesHarness() {
         apagou = 0
         voltou = 0
         proximoId = 0
+        aoSalvarExtra = {}
         mostrar(fontScale = escala) {
             MontarItem(
                 rascunho = rascunhoEstado,
@@ -89,7 +92,10 @@ class MontarItemTest : ClientesHarness() {
                     perguntasAbertas += id
                 },
                 onTestar = { testou++ },
-                onSalvar = { salvou++ },
+                onSalvar = {
+                    salvou++
+                    aoSalvarExtra()
+                },
                 onApagar = { apagou++ },
                 onVoltar = { voltou++ },
             )
@@ -558,6 +564,112 @@ class MontarItemTest : ClientesHarness() {
             "acima de 1,5x Salvar vai para baixo de Testar conversa",
             salvarG.boundsInRoot.top >= testarG.boundsInRoot.bottom - 1f,
         )
+    }
+
+    @Test
+    fun `fast save failure under one frame does not lock save button and still guards double tap`() {
+        abrir(mudou = true)
+        aoSalvarExtra = {
+            ocupadoEstado = true
+            ocupadoEstado = false
+        }
+
+        val salvar = clickableWithText("Salvar")
+        val acao = salvar.config[SemanticsActions.OnClick].action!!
+        acao.invoke()
+        runCatching { acao.invoke() }
+        settle()
+
+        assertEquals("toque duplo no mesmo quadro chama onSalvar uma vez", 1, salvou)
+        assertTrue("falha rápida não pode travar o Salvar", clickableWithText("Salvar").isEnabled())
+
+        clicar("Salvar")
+        assertEquals("permite tentar salvar de novo após falha rápida", 2, salvou)
+
+        ocupadoEstado = true
+        settle()
+        assertFalse("enquanto ocupado o Salvar fica desligado", nodeWithText("Salvar").isEnabled())
+        ocupadoEstado = false
+        settle()
+        assertTrue("quando ocupado volta a falso o Salvar religa", clickableWithText("Salvar").isEnabled())
+    }
+
+    @Test
+    fun `example card shows real reason for missing options, acabou and disabled item`() {
+        val semOpcao = pizzaDaImagem().copy(
+            opcoes = pizzaDaImagem().opcoes.filterNot { it.etapaId == "sab" },
+        )
+        abrir(rascunho = semOpcao)
+        mostra("Não aparece: faltam opções em sabores")
+        naoMostra("Falta preço para o item aparecer para o cliente.")
+        fechaHarness()
+
+        val acabouHoje = pizzaDaImagem().copy(
+            itens = pizzaDaImagem().itens.map { it.copy(acabou = Acabou(sexta)) },
+        )
+        abrir(rascunho = acabouHoje)
+        mostra("ACABOU · só hoje, volta às 6h")
+        naoMostra("Falta preço para o item aparecer para o cliente.")
+        fechaHarness()
+
+        val acabouSempre = pizzaDaImagem().copy(
+            itens = pizzaDaImagem().itens.map { it.copy(acabou = Acabou(null)) },
+        )
+        abrir(rascunho = acabouSempre)
+        mostra("ACABOU · até você religar")
+        naoMostra("Falta preço para o item aparecer para o cliente.")
+        fechaHarness()
+
+        val desligado = pizzaDaImagem().copy(
+            itens = pizzaDaImagem().itens.map { it.copy(ativo = false) },
+        )
+        abrir(rascunho = desligado)
+        mostra("Não aparece: item desligado")
+        naoMostra("Falta preço para o item aparecer para o cliente.")
+    }
+
+    @Test
+    fun `retiraveis pronto includes typed ingredient and refuses duplicate without closing`() {
+        abrir(rascunho = pratoSemPerguntas(), itemId = "prato")
+
+        clicar("O cliente pode tirar")
+        digitar("Novo ingrediente", "Cebola")
+        clicar("Pronto")
+
+        naoMostra("Novo ingrediente")
+        assertEquals(listOf("Cebola"), rascunhoEstado.itens.single().retiraveis.map { it.nome })
+        mostra("Cebola")
+
+        // Ingrediente repetido ao tocar Pronto mostra erro e mantém o diálogo aberto.
+        clicar("O cliente pode tirar")
+        digitar("Novo ingrediente", "cebola")
+        clicar("Pronto")
+
+        mostra("Já está na lista.", "Novo ingrediente")
+        assertEquals(listOf("Cebola"), rascunhoEstado.itens.single().retiraveis.map { it.nome })
+
+        // Alterar o texto limpa o erro e Pronto inclui o novo ingrediente.
+        digitar("Novo ingrediente", "Tomate")
+        naoMostra("Já está na lista.")
+        clicar("Pronto")
+
+        naoMostra("Novo ingrediente")
+        assertEquals(listOf("Cebola", "Tomate"), rascunhoEstado.itens.single().retiraveis.map { it.nome })
+    }
+
+    @Test
+    fun `double tap on copy item creates only one copy and shows notice`() {
+        abrir()
+
+        val botao = clickableWithText("Copiar item")
+        val acao = botao.config[SemanticsActions.OnClick].action!!
+        acao.invoke()
+        runCatching { acao.invoke() }
+        settle()
+
+        mostra("Cópia criada. Salve para guardar.")
+        assertEquals("toque duplo em Copiar item só cria uma cópia", 2, rascunhoEstado.itens.size)
+        assertTrue("botão volta a ficar habilitado depois de mostrar o resultado", clickableWithText("Copiar item").isEnabled())
     }
 
     private fun pizzaDaImagem(): CardapioDaCasa = CardapioDaCasa(

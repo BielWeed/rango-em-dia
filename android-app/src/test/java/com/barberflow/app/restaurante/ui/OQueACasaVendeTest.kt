@@ -23,13 +23,23 @@ import org.robolectric.annotation.Config
 class OQueACasaVendeTest : ClientesHarness() {
     private var ocupado by mutableStateOf(false)
     private val chamadas = mutableListOf<Set<String>>()
+    private var voltou = 0
+    private var aoMontarExtra: () -> Unit = {}
 
     private fun abrir(primeiraVez: Boolean = true, escala: Float? = null) {
+        ocupado = false
+        chamadas.clear()
+        voltou = 0
+        aoMontarExtra = {}
         mostrar(fontScale = escala) {
             OQueACasaVende(
                 primeiraVez = primeiraVez,
                 ocupado = ocupado,
-                onMontar = { chamadas += it },
+                onMontar = {
+                    chamadas += it
+                    aoMontarExtra()
+                },
+                onVoltar = { voltou++ },
             )
         }
     }
@@ -107,8 +117,12 @@ class OQueACasaVendeTest : ClientesHarness() {
     }
 
     @Test
-    fun `double tap calls onMontar once until busy finishes or selection changes`() {
+    fun `double tap calls onMontar once and fast failure does not lock button`() {
         abrir()
+        aoMontarExtra = {
+            ocupado = true
+            ocupado = false
+        }
 
         clicar("Pizza")
         val botao = clickableWithText("Montar com 1 marcado")
@@ -119,9 +133,13 @@ class OQueACasaVendeTest : ClientesHarness() {
         settle()
 
         assertEquals(listOf(setOf("pizza")), chamadas)
-        assertFalse("depois do primeiro toque o botão fica desligado", nodeWithText("Montar com 1 marcado").isEnabled())
+        assertTrue("falha rápida não pode travar o Montar", clickableWithText("Montar com 1 marcado").isEnabled())
 
-        // Religa quando `ocupado` vai a verdadeiro e volta a falso.
+        // Permite tentar de novo imediatamente após falha rápida.
+        clicar("Montar com 1 marcado")
+        assertEquals(listOf(setOf("pizza"), setOf("pizza")), chamadas)
+
+        // Enquanto ocupado o botão fica desligado e volta a ligar ao terminar.
         ocupado = true
         settle()
         assertFalse(nodeWithText("Montar com 1 marcado").isEnabled())
@@ -129,13 +147,7 @@ class OQueACasaVendeTest : ClientesHarness() {
         settle()
         assertTrue("voltou de ocupado: pode enviar de novo", clickableWithText("Montar com 1 marcado").isEnabled())
 
-        clicar("Montar com 1 marcado")
-        assertEquals(2, chamadas.size)
-        assertFalse(nodeWithText("Montar com 1 marcado").isEnabled())
-
-        // Religa também quando a marcação muda.
         clicar("Pastel")
-        assertTrue(clickableWithText("Montar com 2 marcados").isEnabled())
         clicar("Montar com 2 marcados")
         assertEquals(listOf(setOf("pizza"), setOf("pizza"), setOf("pizza", "pastel")), chamadas)
     }
@@ -157,14 +169,27 @@ class OQueACasaVendeTest : ClientesHarness() {
     }
 
     @Test
-    fun `step indicator appears only on first time`() {
+    fun `step indicator is removed and back arrow appears only when not first time`() {
         abrir(primeiraVez = true)
-        mostra("PASSO 1 DE 3")
+        naoMostra("PASSO 1 DE 3")
+        assertTrue("na primeira vez não há seta de voltar", descriptions().none { it == "Voltar" })
         fechaHarness()
 
         abrir(primeiraVez = false)
         naoMostra("PASSO 1 DE 3")
         mostra("O que sua casa vende?")
+        val voltar = nodeWithDescription("Voltar")
+        assertTrue("seta de voltar precisa de 48 dp; veio ${voltar.heightDp()}", voltar.heightDp() >= 47.5f)
+        tocar(voltar, "Voltar")
+        assertEquals(1, voltou)
+
+        ocupado = true
+        settle()
+        val voltarOcupado = nodeWithDescription("Voltar")
+        assertFalse("ocupado desabilita a seta de voltar", voltarOcupado.isEnabled())
+        voltarOcupado.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+        settle()
+        assertEquals(1, voltou)
     }
 
     @Test

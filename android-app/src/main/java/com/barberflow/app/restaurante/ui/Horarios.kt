@@ -246,15 +246,10 @@ private fun assinatura(grupos: List<GrupoDeDias>): Map<Int, List<HorarioDaTela>>
     }
 }
 
-private fun mesmosTurnos(
-    idsPrincipais: List<String>,
-    a: Map<String, List<GrupoDeDias>>,
-    b: Map<String, List<GrupoDeDias>>,
-): Boolean = idsPrincipais.all { id ->
-    val ga = a[id].orEmpty()
-    val gb = b[id].orEmpty()
-    ga.all { erroDoGrupo(it) == null } && assinatura(ga) == assinatura(gb)
-}
+private fun mesmoCardapio(
+    a: List<GrupoDeDias>,
+    b: List<GrupoDeDias>,
+): Boolean = a.all { erroDoGrupo(it) == null } && assinatura(a) == assinatura(b)
 
 @Composable
 internal fun Horarios(
@@ -274,61 +269,69 @@ internal fun Horarios(
     val cores = MaterialTheme.colorScheme
     val empilhado = LocalDensity.current.fontScale > 1.5f
     val idsPrincipais = remember(cardapios) { cardapios.filterNot { it.acompanhante }.map { it.id } }
+    val idsPrincipaisSet = remember(idsPrincipais) { idsPrincipais.toSet() }
     val baseAtual = remember(cardapios, turnos) { rascunhoInicial(cardapios, turnos) }
 
-    var rascunho by rememberSaveable(stateSaver = RascunhoSaver) { mutableStateOf(baseAtual) }
-    var editado by rememberSaveable { mutableStateOf(false) }
+    // Só os cardápios editados pelo dono entram aqui; os demais são lidos sempre do estado atual.
+    var rascunho by rememberSaveable(stateSaver = RascunhoSaver) {
+        mutableStateOf<Map<String, List<GrupoDeDias>>>(emptyMap())
+    }
 
     var editandoHora by rememberSaveable(stateSaver = EdicaoDeHoraSaver) { mutableStateOf<EdicaoDeHora?>(null) }
     var editandoDias by rememberSaveable(stateSaver = EdicaoDeDiasSaver) { mutableStateOf<EdicaoDeDias?>(null) }
     var cardapioNoDialogoId by rememberSaveable { mutableStateOf<String?>(null) }
     var pedirConfirmacaoSaida by rememberSaveable { mutableStateOf(false) }
 
-    var aguardandoEnvio by remember { mutableStateOf(false) }
-    var viuOcupado by remember { mutableStateOf(false) }
+    var enviandoEnvio by remember { mutableStateOf(false) }
 
-    // Sem mudança local, acompanha `turnos` vindo de fora; com mudança local, mantém o rascunho até coincidir ou salvar.
-    LaunchedEffect(baseAtual) {
-        if (!editado) {
-            rascunho = baseAtual
-        } else {
-            val mesclado = idsPrincipais.associateWith { id -> rascunho[id] ?: baseAtual[id].orEmpty() }
-            if (mesmosTurnos(idsPrincipais, mesclado, baseAtual)) {
-                rascunho = baseAtual
-                editado = false
+    // Limpa do rascunho qualquer cardápio que sumiu ou já coincide com o estado salvo.
+    LaunchedEffect(idsPrincipaisSet, baseAtual) {
+        if (rascunho.isNotEmpty()) {
+            val filtrado = LinkedHashMap<String, List<GrupoDeDias>>()
+            for ((id, grupos) in rascunho) {
+                if (id in idsPrincipaisSet && !mesmoCardapio(grupos, baseAtual[id].orEmpty())) {
+                    filtrado[id] = grupos
+                }
+            }
+            if (filtrado != rascunho) {
+                rascunho = filtrado
             }
         }
     }
 
-    // Trava toque duplo: depois de enviar, só religa quando `ocupado` completar um ciclo true -> false ou o rascunho mudar.
-    LaunchedEffect(ocupado) {
-        if (ocupado) {
-            if (aguardandoEnvio) viuOcupado = true
-        } else if (aguardandoEnvio && viuOcupado) {
-            aguardandoEnvio = false
-            viuOcupado = false
+    // Trava toque duplo no mesmo quadro sem prender o botão caso a gravação falhe antes de `ocupado` virar true.
+    LaunchedEffect(enviandoEnvio, ocupado) {
+        if (enviandoEnvio && !ocupado) {
+            enviandoEnvio = false
         }
     }
 
-    val gruposVisiveis = if (!editado) {
-        baseAtual
-    } else {
-        idsPrincipais.associateWith { id -> rascunho[id] ?: baseAtual[id].orEmpty() }
+    val rascunhoAtivo = remember(idsPrincipaisSet, rascunho, baseAtual) {
+        rascunho.filter { (id, grupos) ->
+            id in idsPrincipaisSet && !mesmoCardapio(grupos, baseAtual[id].orEmpty())
+        }
     }
-    val houveMudanca = editado && !mesmosTurnos(idsPrincipais, gruposVisiveis, baseAtual)
-    val temErro = idsPrincipais.any { id ->
-        gruposVisiveis[id].orEmpty().any { erroDoGrupo(it) != null }
+    val gruposVisiveis = remember(idsPrincipais, rascunhoAtivo, baseAtual) {
+        idsPrincipais.associateWith { id -> rascunhoAtivo[id] ?: baseAtual[id].orEmpty() }
     }
-    val podeSalvar = houveMudanca && !temErro && !ocupado && !aguardandoEnvio
+    val houveMudanca = rascunhoAtivo.isNotEmpty()
+    val temErro = rascunhoAtivo.values.any { grupos ->
+        grupos.any { erroDoGrupo(it) != null }
+    }
+    val podeSalvar = houveMudanca && !temErro && !ocupado
 
     fun atualizarCardapio(cardapioId: String, transformar: (List<GrupoDeDias>) -> List<GrupoDeDias>) {
         if (ocupado) return
-        val baseEdicao = LinkedHashMap<String, List<GrupoDeDias>>(gruposVisiveis)
-        baseEdicao[cardapioId] = transformar(baseEdicao[cardapioId].orEmpty())
-        rascunho = baseEdicao
-        editado = !mesmosTurnos(idsPrincipais, baseEdicao, baseAtual)
-        aguardandoEnvio = false
-        viuOcupado = false
+        val atual = rascunhoAtivo[cardapioId] ?: baseAtual[cardapioId].orEmpty()
+        val novo = transformar(atual)
+        val proximo = LinkedHashMap<String, List<GrupoDeDias>>(rascunhoAtivo)
+        if (mesmoCardapio(novo, baseAtual[cardapioId].orEmpty())) {
+            proximo.remove(cardapioId)
+        } else {
+            proximo[cardapioId] = novo
+        }
+        rascunho = proximo
+        enviandoEnvio = false
     }
 
     fun tentarVoltar() {
@@ -457,12 +460,12 @@ internal fun Horarios(
         ) {
             Button(
                 onClick = {
-                    if (houveMudanca && !temErro && !ocupado && !aguardandoEnvio) {
-                        aguardandoEnvio = true
-                        viuOcupado = false
+                    if (houveMudanca && !temErro && !ocupado && !enviandoEnvio) {
+                        enviandoEnvio = true
                         var resultado = turnos
                         for (id in idsPrincipais) {
-                            resultado = turnosDe(id, gruposVisiveis[id].orEmpty(), resultado, novoId)
+                            val gruposEditados = rascunhoAtivo[id] ?: continue
+                            resultado = turnosDe(id, gruposEditados, resultado, novoId)
                         }
                         onSalvar(resultado)
                     }
@@ -1179,16 +1182,15 @@ private fun DialogoDias(
                     ) {
                         Text("Apagar este horário", style = MaterialTheme.typography.labelLarge)
                     }
-                } else {
-                    TextButton(
-                        onClick = onCancelar,
-                        colors = ButtonDefaults.textButtonColors(contentColor = cores.onSurfaceVariant),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                    ) {
-                        Text("Cancelar", style = MaterialTheme.typography.labelLarge)
-                    }
+                }
+                TextButton(
+                    onClick = onCancelar,
+                    colors = ButtonDefaults.textButtonColors(contentColor = cores.onSurfaceVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Text("Cancelar", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }

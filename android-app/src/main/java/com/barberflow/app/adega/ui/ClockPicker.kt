@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -232,6 +234,7 @@ internal fun ClockPicker(
                         for (col in 0 until 6) {
                             val hour = row * 6 + col
                             val selected = selectedHour == hour
+                            val hourDescription = if (hour == 1) "1 hora" else "$hour horas"
                             val cellColor = when {
                                 selected && enabled -> MaterialTheme.colorScheme.primary
                                 selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
@@ -255,6 +258,7 @@ internal fun ClockPicker(
                                     .weight(1f)
                                     .heightIn(min = 44.dp)
                                     .clip(HOUR_CELL_SHAPE)
+                                    .semantics { contentDescription = hourDescription }
                                     .selectable(
                                         selected = selected,
                                         enabled = enabled,
@@ -309,6 +313,7 @@ internal fun ClockPicker(
                 ) {
                     minuteOptions.forEach { minute ->
                         val selected = currentMinute == minute
+                        val minuteDescription = if (minute == 1) "1 minuto" else "$minute minutos"
                         val segmentColor = when {
                             selected && minutesEnabled -> MaterialTheme.colorScheme.surface
                             selected -> MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
@@ -328,6 +333,7 @@ internal fun ClockPicker(
                                 .weight(1f)
                                 .heightIn(min = 44.dp)
                                 .clip(MINUTE_SEGMENT_SHAPE)
+                                .semantics { contentDescription = minuteDescription }
                                 .selectable(
                                     selected = selected,
                                     enabled = minutesEnabled,

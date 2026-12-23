@@ -647,6 +647,7 @@ internal fun CardapioDaCasaFluxo(
                         OQueACasaVende(
                             primeiraVez = false,
                             ocupado = ocupado,
+                            onVoltar = { if (!ocupado) fecharSubtela() },
                             onMontar = { ids ->
                                 executarMudanca(aoGravar = { fecharSubtela() }) { atual, turnos ->
                                     val novo = montar(ids, novoId)

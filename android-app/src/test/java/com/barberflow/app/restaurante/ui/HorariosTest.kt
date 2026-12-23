@@ -69,6 +69,7 @@ class HorariosTest : ClientesHarness() {
     private val abriuCardapio = mutableListOf<String>()
     private var voltou = 0
     private var proximoId = 0
+    private var aoSalvarExtra: () -> Unit = {}
 
     private fun abrir(
         cardapios: List<CardapioNaTela> = listOf(marmitas, pizzas, bebidas),
@@ -80,6 +81,7 @@ class HorariosTest : ClientesHarness() {
         turnosEstado = turnos
         casaFechadaEstado = casaFechada
         ocupadoEstado = false
+        aoSalvarExtra = {}
         mostrar(fontScale = escala) {
             Horarios(
                 cardapios = cardapiosEstado,
@@ -87,7 +89,10 @@ class HorariosTest : ClientesHarness() {
                 casaFechada = casaFechadaEstado,
                 ocupado = ocupadoEstado,
                 novoId = { "novo-${++proximoId}" },
-                onSalvar = { salvos += it },
+                onSalvar = {
+                    salvos += it
+                    aoSalvarExtra()
+                },
                 onFecharCasa = { fechouCasa += it },
                 onAbrirCasa = { abriuCasa++ },
                 onFecharCardapio = { id, soHoje -> fechouCardapio += id to soHoje },
@@ -419,5 +424,102 @@ class HorariosTest : ClientesHarness() {
         val ateGrande = nodeWithDescription("Pedidos até, 14:00")
         assertTrue("entrega embaixo de pedidos acima de 1,5x", entregaGrande.boundsInRoot.top >= deGrande.boundsInRoot.bottom - 1f)
         assertTrue("até embaixo de entrega acima de 1,5x", ateGrande.boundsInRoot.top >= entregaGrande.boundsInRoot.bottom - 1f)
+    }
+
+    @Test
+    fun `fast save failure under one frame does not lock save button and allows retry`() {
+        abrir()
+        aoSalvarExtra = {
+            ocupadoEstado = true
+            ocupadoEstado = false
+        }
+
+        tocar(nodeWithDescription("Pedidos até, 14:00"), "Pedidos até, 14:00")
+        clicar("15")
+        clicar(":00")
+        clicar("Pronto")
+
+        val botao = clickableWithText("Salvar horários")
+        val acao = botao.config[SemanticsActions.OnClick].action!!
+        acao.invoke()
+        runCatching { acao.invoke() }
+        settle()
+
+        assertEquals("toque duplo no mesmo quadro chama onSalvar uma vez", 1, salvos.size)
+        assertTrue("falha rápida não pode travar o Salvar horários", clickableWithText("Salvar horários").isEnabled())
+
+        clicar("Salvar horários")
+        assertEquals("permite tentar salvar de novo após falha rápida", 2, salvos.size)
+
+        ocupadoEstado = true
+        settle()
+        assertFalse(nodeWithText("Salvar horários").isEnabled())
+        ocupadoEstado = false
+        settle()
+        assertTrue(clickableWithText("Salvar horários").isEnabled())
+    }
+
+    @Test
+    fun `external change in untouched cardapio stays live and is not overwritten on save`() {
+        abrir()
+
+        // Dono edita apenas Marmitas (14:00 -> 15:00).
+        tocar(nodeWithDescription("Pedidos até, 14:00"), "Pedidos até, 14:00")
+        clicar("15")
+        clicar(":00")
+        clicar("Pronto")
+        mostra("15:00")
+
+        // Enquanto isso, Pizzas muda por fora (23:00 -> 22:00).
+        val turnosComPizzasAtualizadas = turnosIniciais.map { t ->
+            if (t.cardapioId == "pizza" && t.diaIso in setOf(2, 3, 4, 7)) t.copy(aceitaAte = 1320) else t
+        }
+        turnosEstado = turnosComPizzasAtualizadas
+        settle()
+
+        mostra("15:00", "22:00")
+        naoMostra("23:00")
+
+        clicar("Salvar horários")
+        assertEquals(1, salvos.size)
+        val resultado = salvos.single()
+        assertTrue(resultado.filter { it.cardapioId == "marmita" }.all { it.aceitaAte == 900 })
+        assertEquals(
+            "cardápio não editado mantém o estado atual sem ser sobrescrito",
+            turnosComPizzasAtualizadas.filter { it.cardapioId == "pizza" },
+            resultado.filter { it.cardapioId == "pizza" },
+        )
+    }
+
+    @Test
+    fun `existing schedule days dialog has cancel button and discards changes`() {
+        abrir()
+
+        clicar("Terça a quinta e domingo")
+        mostra("Apagar este horário", "Cancelar")
+        clicar("Sexta")
+        clicar("Cancelar")
+
+        naoMostra("Apagar este horário")
+        mostra("Terça a quinta e domingo", "Sexta e sábado")
+        assertFalse("cancelar não marca mudança para salvar", nodeWithText("Salvar horários").isEnabled())
+    }
+
+    @Test
+    fun `clock picker cells expose hour and minute content descriptions`() {
+        abrir()
+
+        tocar(nodeWithDescription("Pedidos até, 14:00"), "Pedidos até, 14:00")
+        nodeWithDescription("0 horas")
+        nodeWithDescription("1 hora")
+        nodeWithDescription("18 horas")
+        nodeWithDescription("0 minutos")
+        nodeWithDescription("30 minutos")
+
+        tocar(nodeWithDescription("18 horas"), "18 horas")
+        tocar(nodeWithDescription("30 minutos"), "30 minutos")
+        clicar("Pronto")
+
+        mostra("18:30")
     }
 }

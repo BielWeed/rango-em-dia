@@ -66,8 +66,8 @@ internal object OrderMessages {
             if (neighborhood.isNotEmpty()) add("*Bairro:* $neighborhood")
             if (o.hasLocationPin) {
                 add(
-                    if (withEmojis) "📍 *Mandou localização — ver na conversa da loja*"
-                    else "*Mandou localização — ver na conversa da loja*",
+                    if (withEmojis) "📍 *Mandou localização — ver na conversa da casa*"
+                    else "*Mandou localização — ver na conversa da casa*",
                 )
             }
         }
@@ -83,7 +83,7 @@ internal object OrderMessages {
         val changeFor = o.cashChangeForCents
         val changeDue = o.changeDueCents
         val collectLine = when (o.paymentMethod) {
-            PaymentMethod.PIX -> "R$ 0,00 (Pix — confirmar com a loja se caiu no banco)"
+            PaymentMethod.PIX -> "R$ 0,00 (Pix — confirmar com a casa se caiu no banco)"
             PaymentMethod.CARD -> "*$total* na *maquininha*"
             PaymentMethod.CASH -> if (changeFor != null) "*$total* em *dinheiro*" else "*$total* em *dinheiro* (sem troco)"
         }

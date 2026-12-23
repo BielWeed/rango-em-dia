@@ -19,14 +19,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,34 +70,29 @@ internal fun OQueACasaVende(
     primeiraVez: Boolean,
     ocupado: Boolean,
     onMontar: (Set<String>) -> Unit,
+    onVoltar: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val cores = MaterialTheme.colorScheme
     val grupos = remember { MODELOS.groupBy { it.grupo } }
     var marcados by rememberSaveable(stateSaver = ConjuntoDeIdsSaver) { mutableStateOf(emptySet()) }
-    var aguardandoEnvio by remember { mutableStateOf(false) }
-    var viuOcupado by remember { mutableStateOf(false) }
+    var enviandoEnvio by remember { mutableStateOf(false) }
 
-    // Trava toque duplo: depois de enviar, só religa quando `ocupado` completar um ciclo true -> false
-    // ou quando o usuário alterar a seleção.
-    LaunchedEffect(ocupado) {
-        if (ocupado) {
-            if (aguardandoEnvio) viuOcupado = true
-        } else if (aguardandoEnvio && viuOcupado) {
-            aguardandoEnvio = false
-            viuOcupado = false
+    // Trava toque duplo no mesmo quadro sem prender o botão caso a gravação falhe antes de `ocupado` virar true.
+    LaunchedEffect(enviandoEnvio, ocupado) {
+        if (enviandoEnvio && !ocupado) {
+            enviandoEnvio = false
         }
     }
 
     fun alternar(id: String) {
         if (ocupado) return
         marcados = if (id in marcados) marcados - id else marcados + id
-        aguardandoEnvio = false
-        viuOcupado = false
+        enviandoEnvio = false
     }
 
     val umaColuna = LocalDensity.current.fontScale > 1.5f
-    val podeMontar = marcados.isNotEmpty() && !ocupado && !aguardandoEnvio
+    val podeMontar = marcados.isNotEmpty() && !ocupado
 
     Column(
         modifier = modifier
@@ -110,44 +106,66 @@ internal fun OQueACasaVende(
                 .fillMaxWidth()
                 .ladosLivres()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 24.dp),
+                .padding(bottom = 24.dp),
         ) {
-            if (primeiraVez) {
-                BarraDePasso()
-                Spacer(Modifier.height(16.dp))
+            if (!primeiraVez) {
+                // start = 12.dp + 12.dp internos do IconButton (48.dp) alinha o ícone à margem de 24.dp.
+                Box(modifier = Modifier.padding(start = 12.dp, top = 8.dp)) {
+                    IconButton(
+                        onClick = { if (!ocupado) onVoltar() },
+                        enabled = !ocupado,
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Voltar",
+                            tint = cores.onSurface,
+                        )
+                    }
+                }
             }
 
-            Text(
-                text = "O que sua casa vende?",
-                style = MaterialTheme.typography.headlineMedium,
-                color = cores.onSurface,
-                modifier = Modifier.semantics { heading() },
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Marque tudo. O cardápio já vem montado, e você só troca nomes e coloca os preços.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = cores.onSurfaceVariant,
-            )
-
-            for (grupo in GrupoModelo.entries) {
-                val modelosDoGrupo = grupos[grupo].orEmpty()
-                if (modelosDoGrupo.isEmpty()) continue
-                Spacer(Modifier.height(20.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = 24.dp,
+                        end = 24.dp,
+                        top = if (primeiraVez) 16.dp else 0.dp,
+                    ),
+            ) {
                 Text(
-                    text = grupo.rotulo(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cores.onSurfaceVariant,
+                    text = "O que sua casa vende?",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = cores.onSurface,
                     modifier = Modifier.semantics { heading() },
                 )
-                Spacer(Modifier.height(8.dp))
-                GradeDeModelos(
-                    modelos = modelosDoGrupo,
-                    marcados = marcados,
-                    habilitado = !ocupado,
-                    umaColuna = umaColuna,
-                    onAlternar = { alternar(it) },
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Marque tudo. O cardápio já vem montado, e você só troca nomes e coloca os preços.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cores.onSurfaceVariant,
                 )
+
+                for (grupo in GrupoModelo.entries) {
+                    val modelosDoGrupo = grupos[grupo].orEmpty()
+                    if (modelosDoGrupo.isEmpty()) continue
+                    Spacer(Modifier.height(20.dp))
+                    Text(
+                        text = grupo.rotulo(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cores.onSurfaceVariant,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    GradeDeModelos(
+                        modelos = modelosDoGrupo,
+                        marcados = marcados,
+                        habilitado = !ocupado,
+                        umaColuna = umaColuna,
+                        onAlternar = { alternar(it) },
+                    )
+                }
             }
         }
 
@@ -160,9 +178,8 @@ internal fun OQueACasaVende(
         ) {
             Button(
                 onClick = {
-                    if (marcados.isNotEmpty() && !ocupado && !aguardandoEnvio) {
-                        aguardandoEnvio = true
-                        viuOcupado = false
+                    if (marcados.isNotEmpty() && !ocupado && !enviandoEnvio) {
+                        enviandoEnvio = true
                         onMontar(marcados.toSet())
                     }
                 },
@@ -185,34 +202,6 @@ internal fun OQueACasaVende(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun BarraDePasso() {
-    val cores = MaterialTheme.colorScheme
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(CircleShape)
-                .background(cores.outlineVariant),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(1f / 3f)
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(cores.primary),
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "PASSO 1 DE 3",
-            style = MaterialTheme.typography.labelSmall,
-            color = cores.onSurfaceVariant,
-        )
     }
 }
 

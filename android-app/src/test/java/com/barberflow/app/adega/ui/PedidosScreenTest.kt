@@ -460,6 +460,7 @@ class PedidosScreenTest : ShellHarness() {
         }
         assertEquals(OrderStatus.CANCELLED, cancelled?.order?.status)
         assertEquals(REJECT_CANCEL_REASON, cancelled?.order?.cancelReason)
+        assertEquals("Recusado pela casa", cancelled?.order?.cancelReason)
         activity.shows("Pedido #1 cancelado.")
     }
 
@@ -834,5 +835,61 @@ class PedidosScreenTest : ShellHarness() {
         broken.shows("Cardápio com problema", "O cardápio não abriu. Veja a aba Cardápio.")
         assertTrue("chip Cardápio com problema deve ficar desabilitado", broken.isButtonDisabled("Cardápio com problema"))
         broken.doesNotShow("Pausar pedidos")
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h1600dp")
+    fun `order action buttons meet 48dp height and stack above 1_5 font scale`() {
+        runBlocking {
+            createAnaCashOrder()
+            val marcos = createMarcosPixOrder()
+            val store = OrderStore(db)
+            assertTrue(store.moveStatus(marcos.order.id, OrderStatus.ACCEPTED, fixedNow - 60_000L) is StatusChangeResult.Moved)
+            assertTrue(store.moveStatus(marcos.order.id, OrderStatus.OUT_FOR_DELIVERY, fixedNow - 30_000L) is StatusChangeResult.Moved)
+        }
+
+        fun buttonNode(activity: ShellTestActivity, label: String) =
+            roots(activity).asReversed().flatMap { it.walk().toList() }.firstOrNull { node ->
+                node.config.contains(SemanticsActions.OnClick) &&
+                    node.walk().any { child ->
+                        child.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label }
+                    }
+            } ?: error("nenhum botão '$label' na tela; tem: ${texts(activity)}")
+
+        fun heightDp(activity: ShellTestActivity, label: String): Float =
+            buttonNode(activity, label).boundsInRoot.height / activity.resources.displayMetrics.density
+
+        val normal = launch(null)
+        normal.shows("Recusar", "Aceitar", "Avisar cliente no WhatsApp")
+        for (label in listOf("Recusar", "Aceitar", "Avisar cliente no WhatsApp")) {
+            val h = heightDp(normal, label)
+            assertTrue("'$label' precisa de no mínimo 48 dp; veio $h", h >= 47.5f)
+        }
+        val recusarNormal = buttonNode(normal, "Recusar")
+        val aceitarNormal = buttonNode(normal, "Aceitar")
+        assertEquals(
+            "em escala normal Recusar e Aceitar ficam na mesma linha",
+            recusarNormal.boundsInRoot.top,
+            aceitarNormal.boundsInRoot.top,
+            2f,
+        )
+
+        try {
+            ShellTestActivity.fontScale = 1.6f
+            val grande = relaunch(null)
+            grande.shows("Recusar", "Aceitar", "Avisar cliente no WhatsApp")
+            for (label in listOf("Recusar", "Aceitar", "Avisar cliente no WhatsApp")) {
+                val h = heightDp(grande, label)
+                assertTrue("'$label' com letra grande precisa de no mínimo 48 dp; veio $h", h >= 47.5f)
+            }
+            val aceitarGrande = buttonNode(grande, "Aceitar")
+            val recusarGrande = buttonNode(grande, "Recusar")
+            assertTrue(
+                "acima de 1,5x Recusar empilha abaixo de Aceitar",
+                recusarGrande.boundsInRoot.top >= aceitarGrande.boundsInRoot.bottom - 1f,
+            )
+        } finally {
+            ShellTestActivity.fontScale = null
+        }
     }
 }

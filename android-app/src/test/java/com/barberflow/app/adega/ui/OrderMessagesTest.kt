@@ -171,7 +171,7 @@ class OrderMessagesTest {
             *Cliente:* Rafael
             *Endereço:* Casa 48, em frente à padaria Pão Quente
             *Bairro:* Jardim América
-            *Mandou localização — ver na conversa da loja*
+            *Mandou localização — ver na conversa da casa*
 
             *Itens:*
             • 3x Skol Litrão 1 L · gelada
@@ -366,7 +366,7 @@ class OrderMessagesTest {
         assertTrue(courier.contains("🔄 *TROCAR CASCO:* recolher 1 casco"))
         assertTrue(courier.contains("🏦 *PIX — CONFERIR NO BANCO ANTES DE SAIR*"))
         assertTrue(courier.contains("• 1x Brahma Litrão (1 L) · natural"))
-        assertTrue(courier.contains("*Cobrar na entrega:* R$ 0,00 (Pix — confirmar com a loja se caiu no banco)"))
+        assertTrue(courier.contains("*Cobrar na entrega:* R$ 0,00 (Pix — confirmar com a casa se caiu no banco)"))
 
         val customer = OrderMessages.customerDispatchText(withItems, withEmojis = false)
         assertTrue(customer.contains("Deixe *1 casco* separado(s) para trocar na entrega."))

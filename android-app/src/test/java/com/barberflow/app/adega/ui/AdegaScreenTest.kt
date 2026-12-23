@@ -145,20 +145,20 @@ class AdegaScreenTest : ShellHarness() {
             "Endereço da casa",
             "Não informado",
             "PAGAMENTO",
-            "Pix com a chave da loja",
+            "Pix com a chave da casa",
             "Cartão na maquininha",
             "Dinheiro com troco",
             "BEBIDA ALCOÓLICA",
             "Parar álcool a partir de",
             "Desligado",
-            "LOJA E MENSAGENS",
+            "CASA E MENSAGENS",
             "Nome da casa",
             "Mensagens com emojis",
         )
         assertEquals(ToggleableState.On, activity.toggleState("Fazer entrega"))
         assertEquals(ToggleableState.Off, activity.toggleState("Retirada na casa"))
         activity.doesNotShow(
-            "Cadastre a loja para o robô começar a responder",
+            "Cadastre a casa para o robô começar a responder",
             "HORÁRIO E SEGURANÇA",
             "Horário de funcionamento",
             "Cliente novo paga Pix antes",
@@ -187,9 +187,9 @@ class AdegaScreenTest : ShellHarness() {
         }
 
         val activity = launchAdega()
-        activity.shows("Pix com a chave da loja")
+        activity.shows("Pix com a chave da casa")
 
-        activity.clickByContentDescription("Ativar Pix com a chave da loja")
+        activity.clickByContentDescription("Ativar Pix com a chave da casa")
 
         activity.shows("Cliente novo paga Pix antes foi desligado: sem Pix não dá para exigir.")
         val saved = awaitDb({ repo.settings() }, { !it.acceptPix && !it.newNumberPixFirst })
@@ -201,9 +201,9 @@ class AdegaScreenTest : ShellHarness() {
     fun `pix key with holder is saved normalized`() {
         val repo = RoomStoreRepository(db)
         val activity = launchAdega()
-        activity.shows("Pix com a chave da loja")
+        activity.shows("Pix com a chave da casa")
 
-        activity.click("Pix com a chave da loja")
+        activity.click("Pix com a chave da casa")
         activity.shows("Chave Pix", "Nome do titular", "Salvar")
 
         activity.setText("Chave Pix", "chave-invalida")
@@ -272,9 +272,9 @@ class AdegaScreenTest : ShellHarness() {
         }
 
         val activity = launchAdega()
-        activity.shows("R$ 25", "Pix com a chave da loja")
+        activity.shows("R$ 25", "Pix com a chave da casa")
 
-        activity.click("Pix com a chave da loja")
+        activity.click("Pix com a chave da casa")
         activity.shows("Chave Pix", "Salvar")
         activity.setText("Chave Pix", "")
         activity.click("Salvar")
@@ -334,8 +334,17 @@ class AdegaScreenTest : ShellHarness() {
         activity.shows("Bairros e taxas")
 
         activity.click("Bairros e taxas")
+        activity.shows("Defina a taxa de cada bairro.")
+        assertTrue(
+            "não deve instruir cadastrar Retirar na loja",
+            texts(activity).none { it.contains("Retirar na loja") },
+        )
         activity.click("+ Bairro")
         activity.shows("Novo bairro", "Nome do bairro", "Taxa de entrega")
+        assertTrue(
+            "placeholder do bairro não deve citar Retirar na loja",
+            texts(activity).none { it.contains("Retirar na loja") },
+        )
         activity.setText("Nome do bairro", "Centro")
         activity.setText("Taxa de entrega", "abc")
         activity.click("Salvar")
@@ -368,7 +377,7 @@ class AdegaScreenTest : ShellHarness() {
 
     @Test
     fun `unregistered store warning shows without store or name and disappears after saving`() {
-        val warning = "Cadastre a loja para o robô começar a responder"
+        val warning = "Cadastre a casa para o robô começar a responder"
         val repo = RoomStoreRepository(db)
 
         // 1) Banco vazio (sem linha em store_settings): aviso aparece.

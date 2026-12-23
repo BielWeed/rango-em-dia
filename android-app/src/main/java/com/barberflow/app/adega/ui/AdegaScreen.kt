@@ -446,7 +446,7 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     )
                 }
 
-                SectionLabel("Loja e mensagens")
+                SectionLabel("Casa e mensagens")
                 SettingsCard {
                     SettingsValueRow(
                         title = "Nome da casa",
@@ -749,7 +749,7 @@ private fun PixRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Pix com a chave da loja",
+                text = "Pix com a chave da casa",
                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -764,7 +764,7 @@ private fun PixRow(
                 enabled = enabled,
                 colors = greenSwitchColors(),
                 modifier = Modifier.semantics {
-                    contentDescription = "Ativar Pix com a chave da loja"
+                    contentDescription = "Ativar Pix com a chave da casa"
                 },
             )
         }

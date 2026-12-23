@@ -192,8 +192,6 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
     fun `first time selects Marmita and Pizza and opens cardapio with both`() {
         abrirFluxo()
         esperar("primeira vez abre O que sua casa vende") { texts().contains("O que sua casa vende?") }
-        mostra("PASSO 1 DE 3")
-
         clicar("Marmita")
         clicar("Pizza")
         clicar("Montar com 2 marcados")
