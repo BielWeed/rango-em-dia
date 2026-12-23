@@ -160,6 +160,8 @@ interface AppDao {
     @Query("UPDATE outbox SET deduplicationKey=:key WHERE id=:id AND state='UNCERTAIN'") suspend fun rekeyClaimedOutbox(id: String, key: String): Int
     @Query("UPDATE outbox SET state='PENDING', nextAttemptAt=:next WHERE id=:id AND state='UNCERTAIN' AND attempts<3") suspend fun retryOutbox(id: String, next: Long): Int
     @Query("UPDATE outbox SET state=:state WHERE id=:id AND state='UNCERTAIN'") suspend fun finishOutbox(id: String, state: String)
+    /** Depois de enviada, a linha não tem próxima tentativa: a coluna guarda a hora em que a mensagem saiu. */
+    @Query("UPDATE outbox SET nextAttemptAt=:at WHERE id=:id AND state='SENT'") suspend fun markOutboxSentAt(id: String, at: Long)
     @Query("UPDATE outbox SET state='FAILED' WHERE state='UNCERTAIN'") suspend fun acknowledgeUncertainOutbox(): Int
 }
 

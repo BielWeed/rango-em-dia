@@ -210,7 +210,7 @@ class RestauranteWhatsAppTest {
         conversationId: String = chat,
         label: String = "Lucas",
         mediaKind: MediaKind = MediaKind.TEXT,
-        stepMs: Long = 1_000L,
+        stepMs: Long = 3_000L,
     ): SendResult? {
         now += stepMs
         return processor().process(batch(event(body, time = now, mediaKind = mediaKind), conversationId = conversationId, label = label))
@@ -489,7 +489,7 @@ class RestauranteWhatsAppTest {
         reachSummary()
         val sentBefore = fake.sent.size
 
-        now += 1_500L
+        now += 3_000L
         val confirm = event("1", id = "same-batch-confirm", time = now - 500L)
         val location = event("📍 Localização", id = "same-batch-loc", time = now, mediaKind = MediaKind.LOCATION)
         assertEquals(SendResult.Sent, processor().process(batch(confirm, location)))
@@ -512,7 +512,7 @@ class RestauranteWhatsAppTest {
         seedCasaDaPraca()
 
         // Duplicação concorrente no "Oi" inicial.
-        now += 1_000L
+        now += 3_000L
         val hiEvent = event("Oi", id = "dup-hi", time = now)
         val hiResults = coroutineScope {
             val one = async { processor().process(batch(hiEvent)) }
@@ -533,7 +533,7 @@ class RestauranteWhatsAppTest {
         val sentBeforeConfirm = fake.sent.size
 
         // Duplicação concorrente da mesma confirmação ("1").
-        now += 1_000L
+        now += 3_000L
         val confirmEvent = event("1", id = "dup-confirm", time = now)
         val confirmResults = coroutineScope {
             val one = async { processor().process(batch(confirmEvent)) }
@@ -553,7 +553,7 @@ class RestauranteWhatsAppTest {
         seedCasaDaPraca()
         assertEquals(ResultadoDaMudanca.Gravada, RoomCasaRepository(db).mudar { c, t -> c.copy(itens = listOf(Item(id = "cerveja", categoriaId = "pratos", nome = "Cerveja lata", precoCents = 600L, alcool = true))) to t })
         say("Oi"); say("1")
-        now += 1_500L
+        now += 3_000L
         processor().process(batch(event("1", id = "dobro-1", time = now - 500L), event("1", id = "dobro-2", time = now)))
         var p = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
         assertNull("ninguém respondeu a idade", p.montagem.maiorDeIdade); assertTrue(p.montagem.carrinho.isEmpty())
@@ -564,11 +564,24 @@ class RestauranteWhatsAppTest {
     }
 
     @Test
+    fun `a number that was already on its way does not answer the question that just went out`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart()
+        assertEquals(SendResult.Sent, say("1")) // fechar -> bairro
+        val antes = fake.sent.last().second
+        assertEquals("a pergunta volta", SendResult.Sent, say("1", stepMs = 1_000L))
+        assertEquals(Parte.BAIRRO, RoomOrderSessionStore(db).load(chat)?.state?.pedido?.parte)
+        assertEquals(antes, fake.sent.last().second)
+        assertEquals(SendResult.Sent, say("1"))
+        assertEquals(Parte.ENDERECO, RoomOrderSessionStore(db).load(chat)?.state?.pedido?.parte)
+    }
+
+    @Test
     fun `two messages sent together in one batch are handled in order`() = runBlocking<Unit> {
         seedCasaDaPraca(retiradaAtiva = true)
 
         // Rajada 1: "Oi" + "1" juntos -> abre direto o cardápio em ordem, numa única resposta final.
-        now += 1_500L
+        now += 3_000L
         val r1 = processor().process(
             batch(
                 event("Oi", id = "ord-1", time = now - 500L),
@@ -586,7 +599,7 @@ class RestauranteWhatsAppTest {
 
         // Rajada 2: "1" (Entregar) + "1" juntos: o segundo não escolhe bairro (e taxa) de uma lista que o cliente ainda não viu.
         val sentBeforeBurst = fake.sent.size
-        now += 1_500L
+        now += 3_000L
         val r2 = processor().process(
             batch(
                 event("1", id = "ord-3", time = now - 500L),
@@ -605,7 +618,7 @@ class RestauranteWhatsAppTest {
         assertEquals(Parte.ENDERECO, pedido.parte)
 
         // Rajada 3: endereço em duas mensagens juntas -> unidas em ordem.
-        now += 1_500L
+        now += 3_000L
         val r3 = processor().process(
             batch(
                 event("Rua das Flores", id = "ord-5", time = now - 500L),
@@ -625,7 +638,7 @@ class RestauranteWhatsAppTest {
         val sentBefore = fake.sent.size
 
         // Caso A: dois "1" no mesmo lote -> descarta o segundo "1" redundante e grava um pedido só.
-        now += 1_400L
+        now += 3_000L
         val res = processor().process(
             batch(
                 event("1", id = "c2-a1", time = now - 400L),
@@ -645,7 +658,7 @@ class RestauranteWhatsAppTest {
         val unavailable = object : MessagingAdapter {
             override suspend fun send(conversationId: String, body: String) = SendResult.Unavailable("Notificação indisponível")
         }
-        now += 1_000L
+        now += 3_000L
         val firstConfirmEvent = event("1", id = "c2-b1", time = now)
         val firstAttempt = processor(adapter = unavailable).process(
             batch(firstConfirmEvent, conversationId = otherChat, label = "Maria"),
@@ -654,7 +667,7 @@ class RestauranteWhatsAppTest {
         assertEquals("PENDING", db.dao().outboxMessage("reply:c2-b1")?.state)
         assertEquals(2, allOrders().size)
 
-        now += 2_000L
+        now += 3_000L
         val secondConfirmEvent = event("1", id = "c2-b2", time = now)
         val secondConfirm = processor().process(
             batch(firstConfirmEvent, secondConfirmEvent, conversationId = otherChat, label = "Maria"),
@@ -678,7 +691,7 @@ class RestauranteWhatsAppTest {
         assertEquals(Parte.PAGAMENTO, RoomOrderSessionStore(db).load(chat)?.state?.pedido?.parte)
 
         // Cliente manda "1" (Pix) e logo "1" (tentando confirmar antes de ver o resumo) no mesmo lote.
-        now += 1_300L
+        now += 3_000L
         assertEquals(
             SendResult.Sent,
             processor().process(
@@ -864,7 +877,7 @@ class RestauranteWhatsAppTest {
         seedCasaDaPraca()
         reachCart()
         assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1"))
-        now += 1_300L
+        now += 3_000L
         processor().process(batch(event("Rua das Flores, 120", id = "rua", time = now - 300L), event("cancelar", id = "desiste", time = now)))
         val pedido = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
         assertTrue("esvaziou: $pedido", pedido.montagem.carrinho.isEmpty())

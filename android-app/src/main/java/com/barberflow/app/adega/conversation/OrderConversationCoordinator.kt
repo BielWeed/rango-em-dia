@@ -269,7 +269,7 @@ class OrderConversationCoordinator(
             // (3) Entrada de texto não efetiva para o passo atual (incluindo opções numéricas de
             // ASK_AGE_18 e REVIEW enquanto o prompt ainda não saiu): mantém o prompt pendente sem contar erro.
             // Lista refeita ainda na fila: número NÃO escolhe item (vem da tela velha), então também é engolido aqui.
-            val rebuiltReached = rebuiltMenuReachedClient(turn.conversationId, state)
+            val rebuiltReached = rebuiltMenuReachedClient(turn.conversationId, state, turn.now)
             if (enderecoJunto == null && !isEffectiveInputForStep(state, turn.body, normalized, rebuiltReached)) {
                 return@withTransaction InboundTurnResult(
                     duplicate = false,
@@ -302,7 +302,7 @@ class OrderConversationCoordinator(
             }
         // Lista refeita (item mostrado deixou de valer) só libera os números quando a mensagem dela SAIU.
         val rebuiltMenuUndelivered = stored != null && !timedOut && enderecoJunto == null &&
-            !rebuiltMenuReachedClient(turn.conversationId, stored.state)
+            !rebuiltMenuReachedClient(turn.conversationId, stored.state, turn.now)
         val previousOrderKey = stored?.state?.orderKey
         dao.cancelSupersededOutbox(turn.conversationId)
         val outcome = runner.executeWithSession(
@@ -529,15 +529,18 @@ class OrderConversationCoordinator(
      * Sem lista refeita pendente, vale `true`. A linha precisa ser desta conversa; id que não existe mais ou cancelado
      * não conta (a tela do cliente segue sendo a velha).
      */
-    private suspend fun rebuiltMenuReachedClient(conversationId: String, state: OrderConversationState): Boolean {
+    private suspend fun rebuiltMenuReachedClient(conversationId: String, state: OrderConversationState, now: Long): Boolean {
         val id = state.rebuiltOutboxId ?: return true
         return db.dao().outboxMessage(id)?.let {
-            it.conversationId == conversationId && (it.state == OUTBOX_STATE_SENT || it.state == OUTBOX_STATE_UNCERTAIN)
+            it.conversationId == conversationId && (it.state == OUTBOX_STATE_SENT || it.state == OUTBOX_STATE_UNCERTAIN) &&
+                // No restaurante, número que chega até 2 s depois da pergunta já vinha a caminho: ninguém lê tão rápido (§4.3).
+                !(state.step == OrderStep.PEDIDO && it.state == OUTBOX_STATE_SENT && now - it.nextAttemptAt in 0 until BALAO_ATRASADO_MS)
         } == true
     }
 
 
     companion object {
+        internal const val BALAO_ATRASADO_MS: Long = 2_000L
         internal const val REPLY_ID_PREFIX: String = "reply:"
         internal const val CONFIRMATION_DEDUP_PREFIX: String = "confirm:"
         internal const val CONFIRMATION_ORDER_MARKER: String = "|o:"

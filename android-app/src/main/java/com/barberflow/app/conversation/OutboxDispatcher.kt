@@ -148,6 +148,7 @@ class OutboxDispatcher(
             withContext(NonCancellable) {
                 db.withTransaction {
                     db.dao().finishOutbox(id, terminalState)
+                    if (terminalState == "SENT") db.dao().markOutboxSentAt(id, now())
                     for (partner in partners) db.dao().finishOutbox(partner.id, terminalState)
                 }
             }
