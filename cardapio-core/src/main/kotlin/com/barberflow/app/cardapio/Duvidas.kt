@@ -8,6 +8,7 @@ private val PEDIR_CLARO = Regex("\\b(cardapio|(fazer|faco) (um |o |meu )?pedido|
 private val PEDIR_TALVEZ = Regex("\\b(quero|queria|gostaria|pedir|pedido|comprar|encomendar|tem|preco|precos|valor|valores|quanto|qual|quais|sabores|fome|manda|me ve)\\b")
 private val MUDANCA = Regex("\\b(tir(a|ar|em|e)|troc(a|ar|quem|que)|mud(a|ar|em|e)|alter(a|ar)|sem)\\b")
 private val ACRESCENTA = Regex("\\b(esqueci|esquecemos|acrescent\\w*|adicion\\w*|incluir|inclua|coloc\\w*|poe|bota|junta)\\b")
+private val SO_PERGUNTA = Regex("\\besquec\\w+ (de )?(perguntar|saber|ver|confirmar)\\b")
 /** O que se diz a quem entrega. "Entrega na portaria" não é pergunta de taxa. */
 private val AO_ENTREGAR = Regex("\\b(portaria|porteir[oa]|campainha|interfone|portao)\\b")
 private val PEDE_REPETIR = Regex("\\b(repet\\w*|de sempre|o mesmo|a mesma|igual (a|o) (ultim[ao]|outr[ao]))\\b")
@@ -43,9 +44,15 @@ fun menuEmPalavras(dito: String, loja: LojaNoTurno, temPedido: Boolean = false):
     else -> null
 }
 
-/** "Esqueci de perguntar, aceita cartão?" tem resposta pronta: não precisa esperar uma pessoa. */
-private fun mexeNoPedido(dito: String, loja: LojaNoTurno): Boolean =
-    listOf(MUDANCA, ACRESCENTA, AO_ENTREGAR).any { it.containsMatchIn(dito) } && !(dito.trim().endsWith("?") && respostaDaCasa(dito, loja) != null)
+/**
+ * "Esqueci de perguntar, aceita cartão?" tem resposta pronta. "Pode trocar o pagamento pra cartão?" não: responder "aceitamos cartão" soaria
+ * como um sim, e a casa ficaria sem saber.
+ */
+private fun mexeNoPedido(dito: String, loja: LojaNoTurno): Boolean = when {
+    MUDANCA.containsMatchIn(dito) || AO_ENTREGAR.containsMatchIn(dito) -> true
+    ACRESCENTA.containsMatchIn(dito) -> !(SO_PERGUNTA.containsMatchIn(dito) && respostaDaCasa(dito, loja) != null)
+    else -> false
+}
 
 /**
  * Com a casa fechada e um pedido já feito: [dito] é sobre esse pedido? "Vocês abrem amanhã?" e "o mesmo de sempre" são do próximo, e
