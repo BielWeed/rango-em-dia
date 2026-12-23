@@ -68,7 +68,7 @@ class RobotTextNeverLooksLikeMediaTest {
 
     private fun samples(): List<OrderReply> = buildList {
         with(TextosDaCasa) {
-            val prontos = listOf(NOME_RUIM, PESSOA, ALERGIA, DESISTI, SO_PESSOA, MIDIA, SEM_ULTIMO, SEM_PEDIDO, NAO_APAGUEI, APAGAR, boasVindas("Cantina da Vila"), menu("Ana"), menu("Ana", listOf(MIDIA)), prazer("Ana"), outroAberto(3), limite(3), comprovante(3), localizacaoDoPedido(3))
+            val prontos = listOf(NOME_RUIM, PESSOA, ALERGIA, DESISTI, SO_PESSOA, MIDIA, FIGURINHA, OUTRA_HORA, SEM_ULTIMO, SEM_PEDIDO, NAO_APAGUEI, APAGAR, boasVindas("Cantina da Vila"), menu("Ana"), menu("Ana", listOf(MIDIA)), prazer("Ana"), outroAberto(3), limite(3), comprovante(3), localizacaoDoPedido(3))
             prontos.forEach { add(OrderReply.Texto(it)) }
         }
         add(OrderReply.AskName("Adega Teste"))

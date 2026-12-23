@@ -321,6 +321,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun midia(s: OrderConversationState, tipo: MediaKind, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
         if (tipo == MediaKind.LOCATION) return local(s, ctx, loja)
+        if (tipo == MediaKind.STICKER) return figurinha(s, ctx, loja)
         val parado = s.step == OrderStep.START || s.step == OrderStep.MAIN_MENU || s.step == OrderStep.COMPLETE
         if (parado && tipo in COMPROVANTES) {
             val pix = emAndamento(ctx).filter { it.paymentMethod == PaymentMethod.PIX }.filter { it.status == OrderStatus.NEW || it.status == OrderStatus.ACCEPTED }.maxByOrNull { it.createdAt }
@@ -339,6 +340,15 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             next = r.next.copy(invalidCount = s.invalidCount + 1, mediaCount = s.mediaCount + 1),
             unrecognizedInput = s.mediaCount >= 1,
         )
+    }
+
+    /** Figurinha quase sempre é um "obrigado": não toca o celular da casa, e fora de uma pergunta nem pede resposta. */
+    private fun figurinha(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
+        if (s.step == OrderStep.COMPLETE || (s.step == OrderStep.MAIN_MENU && emAndamento(ctx).isNotEmpty())) return OrderDecision.Reply(s, reply = null)
+        if (s.step == OrderStep.START) return inicio(s, ctx, loja)
+        if (s.invalidCount + 1 >= MAX_ERROS) return pessoa(s, TextosDaCasa.DESISTI)
+        val r = comAviso(s, TextosDaCasa.FIGURINHA, ctx, loja) { reexibir(s.pedido, ctx.habitual, loja).avisando(TextosDaCasa.FIGURINHA) }
+        return r.copy(next = r.next.copy(invalidCount = s.invalidCount + 1))
     }
 
     private fun local(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {

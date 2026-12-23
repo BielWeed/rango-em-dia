@@ -177,6 +177,13 @@ class ConversaDoRestauranteTest {
         assertTrue(p.fala, "O pedido #14 continua com a casa." in p.fala!!); assertFalse(p.fala, "nada foi enviado" in p.fala!!); assertTrue(p.s.pedido.montagem.carrinho.isEmpty())
     }
 
+    @Test fun figurinhaNaoTocaOCelularDaCasa() {
+        val p = Papo("12:00").diz("oi").manda(MediaKind.STICKER)
+        assertTrue(p.fala, p.fala!!.startsWith(TextosDaCasa.FIGURINHA + "\n\n1 Fazer pedido")); assertTrue(p.d.effects.isEmpty())
+        p.manda(MediaKind.STICKER); chamouACasa("terceira seguida", p.manda(MediaKind.STICKER))
+        assertNull("figurinha de obrigado depois do pedido", Papo("12:00").apply { s = s.copy(step = OrderStep.COMPLETE) }.manda(MediaKind.STICKER).fala)
+    }
+
     @Test fun menuEntendeAOpcaoEmPalavras() {
         for (fala in listOf("quero ver o cardápio", "quero uma marmita", "Fazer pedido")) assertEquals(fala, OrderStep.PEDIDO, Papo("12:00").diz("oi", fala).s.step)
         chamouACasa("pessoa", Papo("12:00").diz("oi", "queria falar com alguém"))

@@ -185,12 +185,12 @@ class StoreRequestAlertsTest : OwnerNoticeHarness() {
         val later = clock + 3_600_000L
         processor(now = { later }).process(batch(chat, event("late1", "oi", later - 1_000L), event("late2", "tem alguém aí?", later)))
         assertEquals(clock, requireNotNull(bindings.get(chat)).attentionAt)
-        assertEquals(1, delivered)
+        assertEquals("o pedido e o lembrete: o robô disse de novo que a casa já foi avisada", 2, delivered)
     }
 
     // ---------- só os pedidos de pessoa avisam ----------
 
-    @Test fun `a loop breaker handoff is not a request to talk to the store and posts nothing`() = runBlocking {
+    @Test fun `a loop breaker handoff is not a request to talk to the store and stickers alone never ring`() = runBlocking {
         for (i in 1..3) {
             processor(now = { clock + i * 1_000L }).process(
                 batch(chat, event("stk$i", "💟 Figurinha", clock + i * 1_000L, mediaKind = MediaKind.STICKER)),
@@ -198,7 +198,7 @@ class StoreRequestAlertsTest : OwnerNoticeHarness() {
         }
         assertEquals(OrderStep.HANDOFF, step())
         assertEquals(AttentionReason.LOOP.name, requireNotNull(bindings.get(chat)).attentionReason)
-        assertEquals(0, delivered)
+        assertEquals("só o aviso de que o robô parou nesta conversa", 1, delivered)
         assertNull(storeRequestPosted())
         // E a rota segura recusa: não é um pedido de atendente.
         assertEquals(ReturnToRobotResult.NOT_WAITING, bindings.returnToRobot(chat, requireWaitingForStore = true))

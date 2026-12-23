@@ -14,6 +14,7 @@ object TextosDaCasa {
     const val DESISTI = "Não consegui entender. Já avisei a casa, e alguém vai continuar por aqui.\n\nPara tentar de novo com o atendimento automático, mande 0."
     const val SO_PESSOA = "Para fechar este pedido, preciso de uma pessoa da casa. Já avisei, e seu pedido está guardado.\n\nPara voltar a ele, mande 0."
     const val MIDIA = "Por aqui não consigo ouvir áudio nem ver foto, mas já avisei a casa."
+    const val FIGURINHA = "Aqui é o atendimento automático, e não entendo figurinha."
     /** Quem escreve "para meio-dia" ou "amanhã" não pode achar que a hora foi anotada. */
     const val OUTRA_HORA = "Por aqui o pedido é para hoje, na hora que aparecer na previsão. Para combinar outra hora ou outro dia, mande *falar com a casa*."
     const val SEM_ULTIMO = "Ainda não tenho um pedido seu para repetir."

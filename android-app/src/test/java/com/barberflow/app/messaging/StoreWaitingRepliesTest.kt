@@ -916,7 +916,7 @@ class StoreWaitingRepliesTest : OwnerNoticeHarness() {
 
     // ---------- a pausa da loja volta sozinha 1 hora depois da última fala dela ----------
 
-    @Test fun `a request nobody answered never goes back to the robot by itself, however long the client waits`() = runBlocking {
+    @Test fun `a request nobody answered stays with the store for three hours, then a new message is served again`() = runBlocking {
         clientSays("ask", "atendente", 0)
         assertEquals("HANDOFF", step())
         assertFalse(bindings.get(chat)!!.paused)
@@ -924,8 +924,6 @@ class StoreWaitingRepliesTest : OwnerNoticeHarness() {
 
         clientSays("late-1", "tem alguém aí?", 61)
         clientSays("late-2", "oi", 200)
-        clientSays("late-3", "por favor", 500)
-
         assertEquals("sem resposta da loja o pedido continua parado na loja", "HANDOFF", step())
         assertEquals("HUMAN", bindings.get(chat)!!.attentionReason)
         assertFalse(bindings.get(chat)!!.paused)
@@ -933,6 +931,10 @@ class StoreWaitingRepliesTest : OwnerNoticeHarness() {
         assertNotNull("o aviso do dono continua na bandeja", posted())
         // Só o aviso e os lembretes (no máximo 3) saíram: nenhum menu do robô por cima do pedido.
         assertTrue(sent().all { it == confirmation || it == reminder })
+
+        clientSays("late-3", "por favor", 500)
+        assertTrue("cinco horas depois ninguém fica falando sozinho", step() != "HANDOFF")
+        assertNull(bindings.get(chat)!!.attentionReason)
     }
 
     @Test fun `once the store answered, the first client message after 1 hour brings the robot back with a clean slate and takes the notice away`() = runBlocking {
