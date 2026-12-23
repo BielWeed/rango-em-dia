@@ -132,15 +132,16 @@ internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String):
     val opcoesBrutas = rascunho.opcoes.filter { it.etapaId in idsEtapasTrazidas }
 
     val atualPorId = lista.associateBy { it.id }
+    val rascunhoPorId = rascunho.lista.associateBy { it.id }
     val atualPorNome = HashMap<String, OpcaoDaCasa>(lista.size)
     val tamanhosDaqui = tamanhos()
     val tamanhosDoRascunho = rascunho.tamanhos()
     for (opcao in lista) {
         if (opcao.id in tamanhosDaqui) continue
+        // Mudou de nome no rascunho: o nome antigo ficou livre para uma opção nova.
+        if (rascunhoPorId[opcao.id]?.let { chaveNomeOpcao(it.nome) != chaveNomeOpcao(opcao.nome) } == true) continue
         atualPorNome.putIfAbsent(chaveNomeOpcao(opcao.nome), opcao)
     }
-    val rascunhoPorId = rascunho.lista.associateBy { it.id }
-
     val mapaDaCasa = HashMap<String, String>()
     val novasDaCasa = mutableListOf<OpcaoDaCasa>()
     val adicionadasPorId = HashSet<String>()

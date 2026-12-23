@@ -51,7 +51,7 @@ fiscal, conferência automática de Pix, contagem de estoque, taxa por quilômet
 
 | Limite | Consequência |
 |---|---|
-| Trava de 300 respostas por hora, 150 por hora e 20 por minuto em cada conversa (a da Adega era 90; subiu porque um por vez usa cerca de 7 respostas por marmita) | Pedido simples em 9 a 12 respostas. Vários números numa resposta só |
+| Trava de 300 respostas por hora, 120 por hora e 20 por minuto em cada conversa (a da Adega era 90; subiu porque um por vez usa cerca de 7 respostas por marmita) | Pedido simples em 9 a 12 respostas. Vários números numa resposta só |
 | Espera de 2,5 a 6 s antes de cada resposta | O cliente pode mandar mais números antes de a resposta sair (§4.3) |
 | O robô só responde a quem acabou de escrever | "Saiu para entrega" é um toque da casa, com a frase pronta |
 | O WhatsApp nem sempre mostra o telefone do cliente ao aplicativo | O robô reconhece a conversa pelo nome, como nos outros três |
@@ -472,7 +472,9 @@ A fase 0 vem antes de qualquer trabalho em paralelo. A compilação usa a fila d
 
 1. **Bloqueio do número.** Existe em todo robô deste tipo e cresce para quem vende álcool, que o WhatsApp não
    permite promover. O dono conhece o risco e decidiu manter disponível, sem aviso na tela. Número separado e só responder.
-2. **Pico acima do limite.** Medir as mensagens na fase 2. Se o pedido simples passar de 12, enxugar antes das telas.
+2. **Pico acima do limite.** Com um número por vez, cada pedido usa mais respostas (estimativa: de 15 a 20, falta medir). O teto
+   geral de 300 por hora daria então de 15 a 20 pedidos por hora, e quando ele bate o robô para para todos os clientes. Medir a
+   conversa nova e decidir o teto **antes** do primeiro restaurante de verdade.
 3. **Cliente não entender "1 2 4".** Mostrar a conversa a três casas antes de vender.
 4. **Cozinha que não olha o celular.** O contato pode ser um grupo, com mais gente vendo. Medir no piloto.
 5. **Configuração difícil.** É o preço de servir a todos. Os modelos e a fase 3 respondem por isso.

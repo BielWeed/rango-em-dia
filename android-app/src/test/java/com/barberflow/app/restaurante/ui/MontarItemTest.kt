@@ -356,7 +356,7 @@ class MontarItemTest : ClientesHarness() {
         abrir(rascunho = pratoSemPerguntas(), itemId = "prato")
 
         clicar("O cliente pode tirar")
-        mostra("Do item. O que é de cada opção fica na lista da casa.")
+        mostra("Do produto inteiro. O que é só de uma opção, como a cebola da calabresa, muda na própria opção.")
         digitar("Novo ingrediente", "Cebola")
         clicar("Adicionar")
         digitar("Novo ingrediente", "Tomate")

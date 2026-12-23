@@ -750,8 +750,8 @@ class MessagingSettings(
         // não entende, e a "loja fechada" tem trava própria (avisa uma vez por conversa, em OrderStateMachine),
         // porque essa resposta não conta como "não entendi" e zerava o loop-breaker.
         internal const val MAX_CONVERSATION_MINUTE_REPLIES = 20
-        // Restaurante, um número por vez: são cerca de 7 respostas por marmita. 150 deixa um escritório pedir umas 20 numa hora.
-        internal const val MAX_CONVERSATION_HOURLY_REPLIES = 150
+        // Restaurante, um número por vez: são cerca de 7 respostas por marmita. 120 deixa um escritório pedir umas 17 numa hora, sem uma conversa só comer metade do teto geral.
+        internal const val MAX_CONVERSATION_HOURLY_REPLIES = 120
         internal const val MINUTE_WINDOW_MS = 60_000L
         internal const val HOUR_WINDOW_MS = 3_600_000L
         /** Folga para ajuste pequeno do relógio (rede) antes de tratar o recuo como "data errada acertada". */

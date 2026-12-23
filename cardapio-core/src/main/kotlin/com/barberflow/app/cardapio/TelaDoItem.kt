@@ -438,8 +438,10 @@ private val BEBIDAS_ALCOOLICAS = setOf(
 /** "Cerveja lata" já nasce com +18 marcado, e a casa pode desmarcar. Esquecer de marcar venderia álcool a menor sem perguntar a idade. */
 fun pareceAlcool(nome: String): Boolean {
     val palavras = nome.lowercase().split(' ', ',', '.', '/', '-', '(', ')', '+').filter { it.isNotEmpty() }
-    if ("molho" in palavras || "zero" in palavras || nome.lowercase().replace('á', 'a').contains("sem alcool")) return false
-    return palavras.any { it in BEBIDAS_ALCOOLICAS }
+    if ("molho" in palavras || nome.lowercase().replace('á', 'a').contains("sem alcool")) return false
+    // "Filé ao vinho" é comida, e "zero" só tira o álcool de cerveja e chope: gin tônica zero é zero açúcar.
+    val bebidas = palavras.filterIndexed { i, p -> p in BEBIDAS_ALCOOLICAS && palavras.getOrNull(i - 1) !in setOf("ao", "na", "no") }
+    return if ("zero" in palavras) bebidas.any { it !in setOf("cerveja", "cervejas", "chope", "chopp") } else bebidas.isNotEmpty()
 }
 
 fun CardapioDaCasa.comOpcao(
@@ -549,9 +551,11 @@ fun CardapioDaCasa.comNomeDaOpcao(opcaoId: String, nome: String, novoId: () -> S
     val tamanhos = tamanhos()
     val mesma = if (etapa.tipo == TipoEtapa.TAMANHO) null else lista.firstOrNull { it.id != daCasa.id && it.id !in tamanhos && it.nome.trim().lowercase() == chave }
     fun apontar(id: String) = opcoes.map { if (it.id == opcaoId) it.copy(opcaoDaCasaId = id) else it }
-    if (mesma != null) return copy(opcoes = apontar(mesma.id))
+    // Só marca pelo nome quando é o nome novo que traz a bebida: a casa pode ter desmarcado "Filé com vinho" de propósito.
+    val alcool = daCasa.alcool || (etapa.tipo != TipoEtapa.TAMANHO && pareceAlcool(novo) && !pareceAlcool(daCasa.nome))
+    if (mesma != null) return copy(opcoes = apontar(mesma.id), lista = lista.map { if (it.id == mesma.id && alcool) it.copy(alcool = true) else it })
 
-    val renomeada = daCasa.copy(nome = novo, alcool = daCasa.alcool || (etapa.tipo != TipoEtapa.TAMANHO && pareceAlcool(novo)))
+    val renomeada = daCasa.copy(nome = novo, alcool = alcool)
     val daquiMesmo = etapas.filter { it.itemId == etapa.itemId }.map { it.id }.toSet()
     if (opcoes.none { it.opcaoDaCasaId == daCasa.id && it.etapaId !in daquiMesmo }) return copy(lista = lista.map { if (it.id == daCasa.id) renomeada else it })
     val id = novoId()

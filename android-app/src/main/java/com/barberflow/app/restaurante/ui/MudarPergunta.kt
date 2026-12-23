@@ -456,6 +456,7 @@ internal fun MudarPergunta(
                 CartaoOpcao(
                     opcao = opcao,
                     nome = casa.nome.trim(),
+                    alcool = casa.alcool,
                     etapaTipo = etapa.tipo,
                     modoPreco = modoPreco,
                     habilitado = !ocupado,
@@ -1168,6 +1169,7 @@ private fun BotaoContador(
 private fun CartaoOpcao(
     opcao: OpcaoDaEtapa,
     nome: String,
+    alcool: Boolean,
     etapaTipo: TipoEtapa,
     modoPreco: ModoDePreco,
     habilitado: Boolean,
@@ -1206,6 +1208,9 @@ private fun CartaoOpcao(
                     )
                     opcao.grupo?.let { grupo ->
                         Text(text = grupo, style = MaterialTheme.typography.bodySmall, color = cores.onSurfaceVariant)
+                    }
+                    if (alcool) {
+                        Text(text = "Tem álcool (+18)", style = MaterialTheme.typography.bodySmall, color = cores.onSurfaceVariant)
                     }
                     if (!opcao.ativa) {
                         Text(
@@ -1978,7 +1983,7 @@ private fun opcoesOrdenadas(
         .groupBy { it.first.grupo }.values.flatten()
 }
 
-/** Sobe ou desce uma casa. Na divisa entre dois grupos, a opção passa para o grupo vizinho. */
+/** Sobe ou desce uma casa. Na divisa entre dois grupos, a opção passa para o grupo vizinho; sozinha no grupo, é o grupo que muda de lugar. */
 private fun moverOpcao(
     rascunho: CardapioDaCasa,
     etapaId: String,
@@ -1990,8 +1995,16 @@ private fun moverOpcao(
     val destino = idx + delta
     if (idx < 0 || destino !in ordenadas.indices) return rascunho
     val grupoVizinho = ordenadas[destino].grupo
-    val trocaDeGrupo = ordenadas[idx].grupo != grupoVizinho
-    if (!trocaDeGrupo) ordenadas.add(destino, ordenadas.removeAt(idx))
+    val grupo = ordenadas[idx].grupo
+    val sozinha = grupo != null && ordenadas.count { it.grupo == grupo } == 1
+    val trocaDeGrupo = grupo != grupoVizinho && !sozinha
+    when {
+        grupo == grupoVizinho -> ordenadas.add(destino, ordenadas.removeAt(idx))
+        sozinha -> {
+            val movida = ordenadas.removeAt(idx)
+            ordenadas.add(if (delta < 0) ordenadas.indexOfFirst { it.grupo == grupoVizinho } else ordenadas.indexOfLast { it.grupo == grupoVizinho } + 1, movida)
+        }
+    }
     val novasOrdens = HashMap<String, Int>(ordenadas.size)
     ordenadas.forEachIndexed { i, op -> novasOrdens[op.id] = i }
     return rascunho.copy(

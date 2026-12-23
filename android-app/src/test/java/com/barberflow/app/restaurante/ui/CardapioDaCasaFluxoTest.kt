@@ -21,6 +21,7 @@ import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.cardapio.Acabou
+import com.barberflow.app.cardapio.comNomeDaOpcao
 import com.barberflow.app.cardapio.Cardapio
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.Categoria
@@ -597,6 +598,20 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
         assertEquals("mistura do dia", resultado.etapas.first { it.id == "et-1" }.nome)
         assertEquals(2_400L, resultado.opcoes.first { it.id == "op-1" }.precoCents)
         assertEquals(emptyList<Problema>(), conferir(resultado))
+    }
+
+    @Test
+    fun `renaming an option and creating another with the old name saves both`() {
+        val base = montar(setOf("hamburguer"), ::gerarId)
+        val op = base.opcoes.first { o -> base.lista.first { it.id == o.opcaoDaCasaId }.nome == "Bacon" }
+        val etapa = base.etapas.first { it.id == op.etapaId }
+        // A opção precisa ser só deste item, senão o nome novo vira uma cópia.
+        val so = base.copy(opcoes = base.opcoes.filterNot { it.opcaoDaCasaId == op.opcaoDaCasaId && it.id != op.id })
+        val rascunho = so.comNomeDaOpcao(op.id, "Bacon crocante", ::gerarId).comOpcao(etapa.id, "Bacon", ::gerarId)
+        val salvo = so.comItemDe(rascunho, etapa.itemId)
+        assertEquals(emptyList<Any>(), conferir(salvo).filter { it.defeito == Defeito.REFERENCIA_QUEBRADA })
+        val nomes = salvo.opcoes.filter { it.etapaId == etapa.id }.map { o -> salvo.lista.first { it.id == o.opcaoDaCasaId }.nome }
+        assertTrue(nomes.toString(), "Bacon" in nomes && "Bacon crocante" in nomes)
     }
 
     @Test
