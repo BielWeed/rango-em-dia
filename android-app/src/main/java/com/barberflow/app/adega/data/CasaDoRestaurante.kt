@@ -66,6 +66,8 @@ data class RestauranteEntity(
     val atrasoAte: Long? = null,
     /** "Aceitar" já abre o WhatsApp com o pedido escrito para a cozinha. Quem cozinha e atende sozinho desliga. */
     @ColumnInfo(defaultValue = "1") val mandarParaCozinha: Boolean = true,
+    /** WhatsApp de quem cozinha. Vazio: a casa escolhe para quem mandar a cada pedido (é assim que se manda a um grupo). */
+    @ColumnInfo(defaultValue = "''") val telefoneDaCozinha: String = "",
 ) {
     init {
         require(singleton == 1) { "a casa é uma só" }
@@ -73,6 +75,7 @@ data class RestauranteEntity(
         require(enderecoDaCasa.length <= 200) { "endereço longo demais" }
         require(fechadaPelaCasa == null || fechadaPelaCasa == SEMPRE || runCatching { LocalDate.parse(fechadaPelaCasa) }.isSuccess) { "fechamento inválido" }
         require(pausadaAte == null || pausadaAte >= ATE_EU_VOLTAR) { "pausa inválida" }
+        require(telefoneDaCozinha.length <= 40) { "telefone da cozinha longo demais" }
         require(atrasoMinutes in 0..ATRASO_MAXIMO) { "atraso inválido" }
     }
 

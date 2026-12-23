@@ -215,7 +215,7 @@ internal fun OrderDetailSheet(
                                 sheetNotice = successText
                                 sheetNoticeIsWarning = false
                             }
-                            if (target == OrderStatus.ACCEPTED && mandarAoAceitar) mandarParaCozinha(context, orderStore, orderId, zone)
+                            if (target == OrderStatus.ACCEPTED && mandarAoAceitar) mandarParaCozinha(context, db, orderStore, orderId, zone)
                             ""
                         }
                     }
@@ -528,7 +528,7 @@ internal fun OrderDetailSheet(
                                     sheetNoticeIsWarning = true
                                 },
                             ) {
-                                mandarParaCozinha(context, orderStore, orderId, zone)
+                                mandarParaCozinha(context, db, orderStore, orderId, zone)
                                 ""
                             }
                         }

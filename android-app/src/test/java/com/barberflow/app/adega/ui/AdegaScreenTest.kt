@@ -274,6 +274,20 @@ class AdegaScreenTest : ShellHarness() {
     }
 
     @Test
+    fun `kitchen phone is checked and saved`() {
+        val activity = launchAdega()
+        activity.shows("WhatsApp da cozinha", "Escolher a cada pedido")
+        activity.click("Escolher a cada pedido")
+        activity.setText("Telefone com DDD", "99999-0000")
+        activity.click("Salvar")
+        activity.shows("Escreva o telefone com DDD, sem o zero na frente.")
+        assertEquals("", runBlocking { db.restaurante().casa() }?.telefoneDaCozinha.orEmpty())
+        activity.setText("Telefone com DDD", "34 99999-0000")
+        activity.click("Salvar")
+        assertEquals("34 99999-0000", awaitDb({ db.restaurante().casa() }, { it?.telefoneDaCozinha == "34 99999-0000" })?.telefoneDaCozinha)
+    }
+
+    @Test
     fun `emoji switch writes enxuto preset`() {
         val activity = launchAdega()
         activity.shows("Mensagens com emojis")

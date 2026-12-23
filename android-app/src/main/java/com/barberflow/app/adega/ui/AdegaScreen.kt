@@ -103,6 +103,7 @@ private enum class AdegaSheet {
     DELIVERY_TIME,
     PICKUP_TIME,
     HOUSE_ADDRESS,
+    KITCHEN_PHONE,
     PIX,
     ALCOHOL,
     STORE_NAME,
@@ -533,6 +534,15 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                             }
                         },
                     )
+                    if (casa.mandarParaCozinha) {
+                        RowDivider()
+                        SettingsValueRow(
+                            title = "WhatsApp da cozinha",
+                            value = casa.telefoneDaCozinha.ifBlank { "Escolher a cada pedido" },
+                            enabled = enabled,
+                            onClick = { activeSheetName = AdegaSheet.KITCHEN_PHONE.name },
+                        )
+                    }
                     RowDivider()
                     SettingsValueRow(
                         title = "Testar o robô",
@@ -633,6 +643,12 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             )
             AdegaSheet.HOUSE_ADDRESS -> AdegaHouseAddressSheet(
                 address = casa.enderecoDaCasa,
+                busy = host.busy,
+                onSaveCasa = saveCasaFromSheet,
+                onDismiss = closeSheet,
+            )
+            AdegaSheet.KITCHEN_PHONE -> AdegaKitchenPhoneSheet(
+                telefone = casa.telefoneDaCozinha,
                 busy = host.busy,
                 onSaveCasa = saveCasaFromSheet,
                 onDismiss = closeSheet,

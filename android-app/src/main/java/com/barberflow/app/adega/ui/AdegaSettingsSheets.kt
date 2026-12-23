@@ -1552,6 +1552,65 @@ internal fun AdegaPickupTimeSheet(
     }
 }
 
+/** Guardado o telefone, "Aceitar e mandar" abre direto a conversa da cozinha. Em branco, a casa escolhe a cada pedido (grupo, por exemplo). */
+@Composable
+internal fun AdegaKitchenPhoneSheet(
+    telefone: String,
+    busy: Boolean,
+    onSaveCasa: (
+        successMessage: String,
+        onError: (String) -> Unit,
+        onSuccess: () -> Unit,
+        update: (RestauranteEntity) -> RestauranteEntity,
+    ) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var escrito by rememberSaveable { mutableStateOf(telefone) }
+    var erro by rememberSaveable { mutableStateOf<String?>(null) }
+
+    SettingsModalSheet(title = "WhatsApp da cozinha", busy = busy, onDismiss = onDismiss) {
+        Text(
+            text = "Ao aceitar, o WhatsApp abre direto na conversa da cozinha. Para mandar a um grupo, deixe em branco e escolha a cada pedido.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            value = escrito,
+            onValueChange = { escrito = it.take(40); erro = null },
+            label = { Text("Telefone com DDD") },
+            placeholder = { Text("Ex.: 34 99999-0000") },
+            singleLine = true,
+            enabled = !busy,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            text = "Bloqueie esse contato em Clientes. Senão o robô atende quando a cozinha responder.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        SheetErrorText(erro)
+        SheetPrimaryButton(
+            label = "Salvar",
+            enabled = !busy,
+            onClick = {
+                val novo = escrito.trim()
+                if (novo.isNotEmpty() && OrderMessages.waMeDigits(novo) == null) {
+                    erro = "Escreva o telefone com DDD, sem o zero na frente."
+                } else {
+                    erro = null
+                    onSaveCasa(
+                        if (novo.isEmpty()) "A casa escolhe para quem mandar a cada pedido." else "WhatsApp da cozinha salvo.",
+                        { erro = it },
+                        onDismiss,
+                    ) { it.copy(telefoneDaCozinha = novo) }
+                }
+            },
+        )
+        SheetSecondaryButton(label = "Cancelar", enabled = !busy, onClick = onDismiss)
+    }
+}
+
 @Composable
 internal fun AdegaHouseAddressSheet(
     address: String,

@@ -125,11 +125,18 @@ internal fun shareWithCourier(context: Context, text: String) {
 
 internal fun shareWithKitchen(context: Context, text: String) = shareText(context, text, "Mandar para a cozinha")
 
-/** Lê o pedido de novo: a cozinha recebe o que está gravado, não o que a tela tinha. */
-internal suspend fun mandarParaCozinha(context: Context, store: OrderStore, orderId: String, zone: ZoneId) {
+/**
+ * Lê o pedido de novo: a cozinha recebe o que está gravado, não o que a tela tinha. Com o telefone da cozinha guardado, abre direto
+ * a conversa dela; sem ele (ou para um grupo), a casa escolhe para quem mandar.
+ */
+internal suspend fun mandarParaCozinha(context: Context, db: AppDatabase, store: OrderStore, orderId: String, zone: ZoneId) {
     val full = store.order(orderId) ?: throw FeedbackNotice(ORDER_ALREADY_CHANGED_MESSAGE)
     val text = OrderMessages.kitchenText(full, zone)
-    withContext(Dispatchers.Main.immediate) { shareWithKitchen(context, text) }
+    val digits = db.restaurante().casa()?.telefoneDaCozinha?.let(OrderMessages::waMeDigits)
+    withContext(Dispatchers.Main.immediate) {
+        if (digits == null) shareWithKitchen(context, text)
+        else if (openWhatsAppBusiness(context, digits, text) == NotifyOutcome.WHATSAPP_MISSING) throw FeedbackNotice(WHATSAPP_BUSINESS_MISSING_MESSAGE)
+    }
 }
 
 private fun shareText(context: Context, text: String, title: String) {

@@ -86,6 +86,7 @@ object AppMigrations {
             addColumnIfMissing(db, "restaurante", "atrasoMinutes", "INTEGER NOT NULL DEFAULT 0")
             addColumnIfMissing(db, "restaurante", "atrasoAte", "INTEGER")
             addColumnIfMissing(db, "restaurante", "mandarParaCozinha", "INTEGER NOT NULL DEFAULT 1")
+            addColumnIfMissing(db, "restaurante", "telefoneDaCozinha", "TEXT NOT NULL DEFAULT ''")
         }
     }
 

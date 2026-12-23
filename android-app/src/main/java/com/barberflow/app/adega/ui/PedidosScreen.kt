@@ -505,7 +505,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                                 )
                             ) {
                                 is StatusChangeResult.Moved -> {
-                                    if (mandarAoAceitar) mandarParaCozinha(context, orderStore, order.id, zone)
+                                    if (mandarAoAceitar) mandarParaCozinha(context, db, orderStore, order.id, zone)
                                     statusMovedMessage(result.order.orderNumber, OrderStatus.ACCEPTED)
                                 }
                                 is StatusChangeResult.Unchanged -> ""

@@ -455,10 +455,14 @@ class PedidosScreenTest : ShellHarness() {
         assertEquals(OrderStatus.ACCEPTED, runBlocking { OrderStore(db).order(created.order.id) }?.order?.status)
         activity.shows("EM PREPARO")
 
+        // Com o telefone da cozinha guardado, abre direto a conversa dela, e não a do cliente.
+        runBlocking { RoomCasaRepository(db).mudarCasa { it.copy(telefoneDaCozinha = "34 98888-0000") } }
         val outro = runBlocking { createMarcosPixOrder() }
         activity.shows("Marcos"); activity.click("Marcos Silva"); activity.shows("Cancelar pedido")
         activity.click("Aceitar e mandar")
-        assertEquals("Mandar para a cozinha", activity.awaitStartedActivity().getStringExtra(Intent.EXTRA_TITLE))
+        val direto = activity.awaitStartedActivity()
+        assertEquals(WHATSAPP_BUSINESS_PACKAGE, direto.`package`)
+        assertTrue(direto.dataString, direto.dataString!!.startsWith("https://wa.me/5534988880000?text="))
         assertEquals(OrderStatus.ACCEPTED, runBlocking { OrderStore(db).order(outro.order.id) }?.order?.status)
     }
 
