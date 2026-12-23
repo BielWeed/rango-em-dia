@@ -51,6 +51,14 @@ class DuvidasTest {
         for (d in listOf("quero mais uma marmita", "quero fazer outro pedido, quero pedir")) assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja, temPedido = true))
     }
 
+    /** "Não" na frase não esconde o recado, e "esqueci uma coca" não abre um segundo pedido, com outra taxa de entrega. */
+    @Test fun corrigirOuAcrescentarComPedidoAbertoVaiParaACasa() {
+        for (d in listOf("nao e na rua ipe, muda pra rua nova", "esqueci uma marmita", "acrescenta mais uma marmita", "coloca um refri junto", "nao, tira a cebola")) assertEquals(d, EmPalavras.RECADO, menuEmPalavras(d, loja, temPedido = true))
+        for (d in listOf("nao e na rua ipe, muda pra rua nova", "nao quero mais")) assertNull(d, menuEmPalavras(d, loja))
+        assertEquals(EmPalavras.PEDIR, menuEmPalavras("coloca uma marmita pra mim", loja))
+        assertEquals("o mesmo de sempre, com troca, ainda é repetir", EmPalavras.REPETIR, menuEmPalavras("o mesmo de sempre sem cebola", loja, temPedido = true))
+    }
+
     @Test fun bairroMaisCompridoVence() {
         val dois = loja.copy(bairros = listOf(Bairro("a", "São José", 500), Bairro("b", "São José Operário", 900)))
         assertTrue(respostaDaCasa("entrega no sao jose operario?", dois)!!.startsWith("Entregamos em São José Operário (R$ 9,00)."))

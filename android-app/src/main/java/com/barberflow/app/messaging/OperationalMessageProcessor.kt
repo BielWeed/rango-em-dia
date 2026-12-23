@@ -824,7 +824,11 @@ class OperationalMessageProcessor(
                         cancelAllPending()
                         TransactionOutcome.ConversationQuotaPaused(quota, effectiveBinding.automationSince)
                     }
-                    OperationalQuotaResult.GLOBAL_HOURLY_LIMIT -> TransactionOutcome.GlobalQuotaPaused
+                    OperationalQuotaResult.GLOBAL_HOURLY_LIMIT -> {
+                        // A confirmação de um pedido já gravado não sai mais: a casa precisa saber.
+                        cancelAllPending()
+                        TransactionOutcome.GlobalQuotaPaused
+                    }
                     OperationalQuotaResult.REJECTED ->
                         TransactionOutcome.Silent("Limite temporário de envio; o robô não respondeu")
                 }
@@ -871,6 +875,7 @@ class OperationalMessageProcessor(
                 }
                 OperationalQuotaResult.GLOBAL_HOURLY_LIMIT -> {
                     if (!snapshotCurrent()) throw StaleBatchException()
+                    cancelAllPending()
                     for (event in events) dao.insertEvent(InboundEventEntity(event.eventKey, currentTime))
                     return@withTransaction TransactionOutcome.GlobalQuotaPaused
                 }
@@ -975,6 +980,7 @@ class OperationalMessageProcessor(
                         mediaKind = event.mediaKind,
                         now = currentTime,
                         detectedPhone = batch.detectedPhone,
+                        chegouEm = effectiveReceivedAt[event.eventKey],
                     ),
                     preservePendingPrompt = true,
                 )
@@ -1002,6 +1008,11 @@ class OperationalMessageProcessor(
                     if (result.apagou) ownerNotices += OwnerNotice.LeftWaiting(batch.identityHash, resetThrottle = true)
                     result.olharPor?.takeUnless { event.mediaKind == MediaKind.STICKER && it == AttentionReason.MEDIA }?.let { ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, it, currentTime) }
                     result.orderCreatedId?.let { ownerNotices += OwnerNotice.OrderCreated(it) }
+                    // O resto deste lote era do cadastro que acabou de ser apagado: seguir cancelaria "Seus dados foram apagados".
+                    if (result.apagou) {
+                        for (resto in eligibleInbound.drop(eligibleInbound.indexOf(event) + 1)) dao.insertEvent(InboundEventEntity(resto.eventKey, currentTime))
+                        break
+                    }
                 }
             }
             // A newer notification can replace this snapshot while a confirmation is being persisted.

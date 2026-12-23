@@ -134,8 +134,23 @@ class ConversaDoRestauranteTest {
         val montando = naEntrega().apply { abertos = atrasado.abertos.map { it.copy(createdAt = MEIO_DIA + 3_600_000L) } }.diz("meu pedido")
         assertEquals("no meio de outro pedido a conversa segue", OrderStep.PEDIDO, montando.s.step); assertTrue(montando.fala, "mande *falar com a casa*" in montando.fala!!)
         assertTrue(montando.d.effects.isEmpty())
-        val saiu = pergunta("11:50", OrderStatus.OUT_FOR_DELIVERY)
-        assertFalse(saiu.fala, "hora prevista" in saiu.fala!!); assertTrue(saiu.d.effects.isEmpty())
+        chamouACasa("saiu e não chegou", pergunta("11:50", OrderStatus.OUT_FOR_DELIVERY))
+        val aCaminho = pergunta("12:30", OrderStatus.OUT_FOR_DELIVERY)
+        assertTrue(aCaminho.fala, "Saiu para entrega." in aCaminho.fala!!); assertTrue(aCaminho.d.effects.isEmpty())
+        // Pronto para retirar espera pelo cliente, e não pela casa.
+        val pronto = depoisDoPedido().apply {
+            abertos = abertos.map { it.copy(status = OrderStatus.OUT_FOR_DELIVERY, recebimento = Recebimento.RETIRADA, previsaoAte = MEIO_DIA - 600_000L) }
+        }.diz("cadê meu pedido?")
+        assertFalse(pronto.fala, "hora prevista" in pronto.fala!!); assertTrue(pronto.d.effects.isEmpty())
+    }
+
+    /** O "oi" com a casa em pausa leva a conversa ao começo, e o recado seguinte sumia sem ninguém ler. */
+    @Test fun recadoDoPedidoComACasaEmPausaChegaNela() {
+        fun emPausa() = depoisDoPedido().apply { casa = CasaAgora(pausa = Pausa.AteEuVoltar) }.diz("oi").also { assertEquals(OrderStep.START, it.s.step) }
+        for (fala in listOf("pode deixar na portaria", "manda talher", "o interfone está quebrado")) chamouACasa(fala, emPausa().diz(fala))
+        for (fala in listOf("boa noite", "tudo bem?", "ok obrigada", "oi")) assertTrue(fala, emPausa().diz(fala).d.effects.isEmpty())
+        val semPedido = Papo("12:00").apply { casa = CasaAgora(pausa = Pausa.AteEuVoltar) }.diz("oi", "pode deixar na portaria")
+        assertTrue("sem pedido não há o que avisar", semPedido.d.effects.isEmpty())
     }
 
     @Test fun pedidoEsquecidoDeOutroDiaNaoEhMaisAssunto() {

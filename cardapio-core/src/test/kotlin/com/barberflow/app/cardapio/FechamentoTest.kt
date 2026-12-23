@@ -284,6 +284,15 @@ class FechamentoTest {
         assertEquals(Parte.RESUMO, soRetira.parte); assertTrue(soRetira.avisos.contains("A casa não está entregando agora.")); assertEquals(2_200L, soRetira.diz("1").fechado.totalCents)
     }
 
+    /** "Mudar entrega" numa casa que só tem retirada devolvia a mesma tela. */
+    @Test fun casaSoComRetiradaNaoOfereceMudarEntrega() {
+        val c = Fechando(marmita()).casa { it.copy(entrega = null) }.comeca(); c.habitual = Habitual(Recebimento.RETIRADA, Pagamento.PIX)
+        c.faz("Marmita", "M", "Frango", "Arroz", "Fechar")
+        assertEquals(Parte.IGUAL, c.parte); assertEquals(listOf("Sim", "Mudar pagamento"), c.opcoes)
+        c.faz("Sim"); assertEquals(Parte.RESUMO, c.parte); assertEquals("Mudar pagamento", c.opcoes.last())
+        assertEquals(Parte.PAGAMENTO, c.faz("Mudar pagamento").parte); assertEquals(Pagamento.CARTAO, c.faz("Cartão").p.pagamento)
+    }
+
     @Test fun minimoSubiuVoltaAoCarrinho() {
         val c = noResumo().casa { it.copy(minimoCents = 5_000) }.diz("1")
         assertEquals(Tela.CARRINHO, c.p.montagem.tela); assertTrue(c.falar.refeita); assertEquals("Rua das Flores, 120, portão azul", c.p.endereco)

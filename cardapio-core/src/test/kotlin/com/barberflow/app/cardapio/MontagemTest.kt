@@ -153,6 +153,13 @@ class MontagemTest {
         assertEquals("Acabou agora: M.", c.avisos); assertEquals("tam", c.m.etapaId); assertEquals(2, c.opcoes.size)
     }
 
+    /** Voltar à mistura sem dizer por quê parece defeito: o frango que ele já tinha escolhido acabou enquanto ele olhava os acompanhamentos. */
+    @Test fun oQueEleJaEscolheuAcabouNaPerguntaSeguinte() {
+        val c = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("M").escolhe("Frango"); assertEquals("aco", c.m.etapaId)
+        c.muda { it.acabou("frango") }.escolhe("Arroz")
+        assertEquals("Acabou agora: Frango grelhado.", c.avisos); assertEquals("mis", c.m.etapaId); assertTrue(c.refeita); assertEquals(listOf("Bife acebolado"), c.opcoes)
+    }
+
     @Test fun oItemSumiuNoMeio() {
         val c = Conversa(marmita().comBebidas()).comeca().escolhe("Marmita").escolhe("M").muda { it.item("marmita") { i -> i.copy(ativo = false) } }.diz("1")
         assertEquals("Acabou agora: Marmita.", c.avisos); assertNull(c.m.rascunho); assertTrue(c.refeita); assertTrue(c.carrinho.isEmpty())

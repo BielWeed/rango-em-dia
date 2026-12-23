@@ -590,6 +590,21 @@ class RestauranteWhatsAppTest {
         assertEquals(Parte.ENDERECO, RoomOrderSessionStore(db).load(chat)?.state?.pedido?.parte)
     }
 
+    /** Sexta à noite: o "1" chegou junto da pergunta e só foi lido segundos depois. Conta a hora em que ele chegou. */
+    @Test
+    fun `a number that waited in the queue does not answer the question that went out after it`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart()
+        assertEquals(SendResult.Sent, say("1")) // fechar -> bairro
+        val chegou = now + 500L
+        now += 9_000L
+        processor().process(batch(event("1", id = "na-fila", time = chegou)), receivedAt = mapOf("na-fila" to chegou))
+        assertEquals(Parte.BAIRRO, RoomOrderSessionStore(db).load(chat)?.state?.pedido?.parte)
+        now += 3_000L
+        processor().process(batch(event("1", id = "lido", time = now)), receivedAt = mapOf("lido" to now))
+        assertEquals(Parte.ENDERECO, RoomOrderSessionStore(db).load(chat)?.state?.pedido?.parte)
+    }
+
     @Test
     fun `two messages sent together in one batch are handled in order`() = runBlocking<Unit> {
         seedCasaDaPraca(retiradaAtiva = true)
@@ -989,6 +1004,29 @@ class RestauranteWhatsAppTest {
         now += 60_000L
         processor().process(batch(event("1", time = now - 300L), event("cancela meu pedido também", time = now)))
         assertTrue(fake.sent.last().second, "apagados" in fake.sent.last().second || "apaguei" in fake.sent.last().second.lowercase())
+    }
+
+    @Test
+    fun `erasing the data survives any command sent in the same burst`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        assertEquals(SendResult.Sent, say("Oi")); assertEquals(SendResult.Sent, say("apagar"))
+        now += 60_000L
+        val lote = batch(event("1", id = "sim", time = now - 300L), event("falar com a casa", id = "depois", time = now))
+        processor().process(lote)
+        assertTrue(fake.sent.last().second, "apagados" in fake.sent.last().second || "apaguei" in fake.sent.last().second.lowercase())
+        assertFalse("ninguém fica esperando a casa por um cadastro apagado", isWaitingForStoreNow(db, chat))
+        val saiu = fake.sent.size; now += 3_000L
+        processor().process(lote); assertEquals("a mesma rajada não volta", saiu, fake.sent.size)
+    }
+
+    @Test
+    fun `note sent right after the greeting reaches the house even when it is closed`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1"))
+        RoomCasaRepository(db).fechar(soHoje = false, agora = java.time.Instant.ofEpochMilli(now))
+        now += 60_000L
+        processor().process(batch(event("boa noite", time = now - 300L), event("pode deixar na portaria", time = now)))
+        assertTrue("a casa precisa ser avisada", isWaitingForStoreNow(db, chat))
     }
 
     @Test

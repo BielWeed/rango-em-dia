@@ -16,6 +16,8 @@ data class InboundTurn(
     val mediaKind: MediaKind,
     val now: Long,
     val detectedPhone: String? = null,
+    /** Quando a mensagem chegou neste aparelho. Com fila, [now] é bem depois. */
+    val chegouEm: Long? = null,
 )
 
 data class InboundTurnResult(

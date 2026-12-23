@@ -106,6 +106,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         aberto == null && ctx.cancelado != null && respondeAoCancelamento(s, dito, ctx.cancelado, ctx.now) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
         aberto == null || PEDIR.containsMatchIn(dito) -> null
         SITUACAO.containsMatchIn(dito) -> meuPedido(s, ctx, loja)
+        // Casa fechada ou em pausa: o "oi" já levou a conversa ao começo, mas "pode deixar na portaria" continua sendo do pedido dele.
+        s.step == OrderStep.START && !atende(s, loja) && ehRecado(dito) && respostaDaCasa(dito, loja) == null && menuEmPalavras(dito, loja, temPedido = true) != EmPalavras.PEDIR ->
+            pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
         s.step != OrderStep.COMPLETE || dito.none { it.isLetter() } || SAUDACAO.matches(dito) -> null
         else -> pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
     }
@@ -322,8 +325,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         }
     }
 
-    private fun atrasado(o: Order, loja: LojaNoTurno): Boolean =
-        o.previsaoAte != null && (o.status == OrderStatus.NEW || o.status == OrderStatus.ACCEPTED) && loja.agora.toEpochMilli() > o.previsaoAte
+    /** Quem já saiu para entregar e não chegou na hora também está atrasado. O que está pronto para retirar espera por ele, e não pela casa. */
+    private fun atrasado(o: Order, loja: LojaNoTurno): Boolean {
+        val falta = o.status == OrderStatus.NEW || o.status == OrderStatus.ACCEPTED || (o.status == OrderStatus.OUT_FOR_DELIVERY && o.recebimento == Recebimento.ENTREGA)
+        return falta && o.previsaoAte != null && loja.agora.toEpochMilli() > o.previsaoAte
+    }
 
     private fun situacao(o: Order, loja: LojaNoTurno): String {
         val onde = when (o.status) {
@@ -492,6 +498,10 @@ private const val SIM_REPETIDO_MS = 60_000L
 private const val RESPOSTA_AO_CANCELAMENTO_MS = 2 * 3_600_000L
 private const val CHAMAR_A_CASA = "Para chamar a casa, mande *falar com a casa*."
 private val SAUDACAO = Regex("\\W*((oi+|ola|opa|bom dia|boa tarde|boa noite|e ai|(tudo|td) (bem|bom|certo)|como vai)\\W*)+")
+
+/** Duas palavras ou mais que não são saudação nem agradecimento: ele quer dizer alguma coisa. */
+internal fun ehRecado(normalizado: String): Boolean =
+    normalizado.split(' ').count { p -> p.any { it.isLetter() } } >= 2 && !SAUDACAO.matches(normalizado) && !ehCortesia(normalizado, comSim = true)
 
 /** Só agradecimento, "ok" ou figurinha digitada (👍). [normalizado] já vem minúsculo e sem acento. */
 internal fun ehCortesia(normalizado: String, comSim: Boolean = false): Boolean {

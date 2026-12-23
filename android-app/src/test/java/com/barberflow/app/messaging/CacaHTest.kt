@@ -536,6 +536,26 @@ class CacaHTest : OwnerNoticeHarness() {
         assertTrue("e da 2ª, que morreu junto com a pausa da conversa", settings.isConfirmationWarningRecorded("reply:h8g-c2"))
     }
 
+    @Test fun `caca H8 - the hourly cap kills a confirmation that was still waiting and the house is told`() = runBlocking {
+        goToReview()
+        t += 2_000L
+        val e1 = event("h8n-c1", "1", t)
+        var valid = true
+        proc(pacing = ReplyPacing { valid = false }, snapshotCurrent = { valid }).process(batch(chat, e1))
+        assertEquals("PENDING", db.dao().outboxMessage("reply:h8n-c1")?.state)
+        t += 1_000L
+        val generation = binding().automationSince
+        var i = 0
+        while (settings.checkOperationalQuota(chat, t, generation) == OperationalQuotaResult.ALLOWED) {
+            assertTrue(settings.claimOperationalReply("wa:" + (0x100 + i++ / 10).toString(16).padStart(64, '0'), t))
+        }
+        assertFalse(settings.paused)
+        proc().process(batch(chat, e1))
+        assertTrue(settings.paused); assertTrue(fake.sent.isEmpty())
+        assertEquals("CANCELLED", db.dao().outboxMessage("reply:h8n-c1")?.state)
+        assertTrue("o pedido entrou e o cliente não soube", settings.isConfirmationWarningRecorded("reply:h8n-c1"))
+    }
+
     @Test fun `caca H8 - owner cancels the order and the notification goes away while the notice with the confirmation waits - no warning`() = runBlocking {
         goToReview()
         t += 2_000L

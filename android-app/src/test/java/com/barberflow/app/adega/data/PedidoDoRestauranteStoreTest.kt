@@ -10,8 +10,10 @@ import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.ResultadoDaGravacao
 import com.barberflow.app.cardapio.Andamento
+import com.barberflow.app.cardapio.Bairro
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.LojaNoTurno
+import com.barberflow.app.cardapio.OUTRO_BAIRRO
 import com.barberflow.app.cardapio.Pagamento
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Pedido
@@ -102,6 +104,16 @@ class PedidoDoRestauranteStoreTest {
         for (st in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) store.moveStatus("k1", st, agora + 1, null)
         novo(gravar(p.copy(endereco = "120", temLocalizacao = true), "k2", quando = agora + 60_000))
         assertNull("120 de qual rua?", store.ultimoDoRestaurante("ana")!!.habitual!!.endereco)
+    }
+
+    /** Pediu em "Outro bairro" e depois a casa cadastrou o bairro dele, com outra taxa: ele escolhe na lista uma vez. */
+    @Test fun outroBairroVoltaAPerguntarDepoisQueACasaCadastraBairro() = runBlocking {
+        val cidade = loja().copy(bairros = loja().bairros + Bairro(OUTRO_BAIRRO, "Outro bairro", 900))
+        val p = entrega().copy(bairroId = OUTRO_BAIRRO)
+        assertTrue(runCatching { store.gravarDoRestaurante("k1", "ana", "conversa", p.copy(visto = p.visto!!.copy(taxaCents = 900, totalCents = 3_100)), agora) { cidade } }.getOrThrow() is ResultadoDaGravacao.Gravado)
+        assertEquals(OUTRO_BAIRRO, store.ultimoDoRestaurante("ana")!!.habitual!!.bairroId)
+        db.dao().saveClient(db.dao().client("ana")!!.copy(savedNeighborhoodId = null))
+        assertNull(store.ultimoDoRestaurante("ana")!!.habitual!!.bairroId)
     }
 
     /** "Não entregamos aí": a casa recusou o segundo, e o "igual à última vez" é o do primeiro, com o bairro e a taxa dele. */

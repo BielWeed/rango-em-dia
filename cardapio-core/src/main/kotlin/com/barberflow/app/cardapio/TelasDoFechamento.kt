@@ -35,6 +35,9 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
     private fun taxa(cents: Long) = if (cents == 0L) "entrega grátis" else reais(cents)
     private fun bairro(id: String?) = loja.bairros.firstOrNull { it.id == id }
 
+    /** Só há um jeito de receber, sem endereço para trocar: "Mudar entrega" devolveria a mesma tela. */
+    val soRetira: Boolean = loja.retirada != null && (loja.entrega == null || loja.bairros.isEmpty())
+
     private fun igual(h: Habitual): Desenho {
         val onde = if (h.recebimento == Recebimento.RETIRADA) "Retirar no local" else bairro(h.bairroId)!!.let { "Entregar: ${limpo(h.endereco!!)}, ${limpo(it.nome)}, ${taxa(it.taxaCents)}" }
         val como = when (h.pagamento) {
@@ -43,7 +46,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
             Pagamento.DINHEIRO -> if (h.comTroco) "dinheiro, com troco" else "dinheiro, sem troco"
         }
         return Desenho(
-            listOf(Opcao("igual:sim", "Sim"), Opcao("igual:entrega", "Mudar entrega"), Opcao("igual:pagamento", "Mudar pagamento")),
+            listOfNotNull(Opcao("igual:sim", "Sim"), Opcao("igual:entrega", "Mudar entrega").takeUnless { soRetira }, Opcao("igual:pagamento", "Mudar pagamento")),
             titulo = "Igual à última vez?", corpo = listOf(onde, "Pagar: $como", ""),
         )
     }
@@ -80,7 +83,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         }
         return Desenho(
             opcoes = listOf(
-                Opcao("confirmar", "Confirmar"), Opcao("observacao", "Escrever uma observação"), Opcao("itens", "Mudar o pedido"), Opcao("mudar-entrega", "Mudar entrega ou pagamento"),
+                Opcao("confirmar", "Confirmar"), Opcao("observacao", "Escrever uma observação"), Opcao("itens", "Mudar o pedido"), if (soRetira) Opcao("mudar:pagamento", "Mudar pagamento") else Opcao("mudar-entrega", "Mudar entrega ou pagamento"),
             ),
             titulo = "Confira seu pedido",
             corpo = linhasDoResumo(p.montagem.carrinho) + listOf(onde, como) + (if (p.observacao.isEmpty()) emptyList() else listOf("Observação: ${limpo(p.observacao)}")) +

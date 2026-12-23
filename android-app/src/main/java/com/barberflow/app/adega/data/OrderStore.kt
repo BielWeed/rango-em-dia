@@ -204,7 +204,10 @@ class OrderStore(
     ): ResultadoDaGravacao = db.withTransaction { Gaveta().gravarPedido(chave, clientId, conversationId, pedido, loja(), agora) }
 
     suspend fun ultimoDoRestaurante(clientId: String): UltimoPedido? = db.withTransaction {
-        lastOrderForClient(clientId)?.comoUltimo()
+        val ultimo = lastOrderForClient(clientId) ?: return@withTransaction null
+        // Bairro cadastrado depois de um pedido em "Outro bairro" pode ser o dele, com outra taxa: o cliente escolhe na lista uma vez.
+        val escolheDeNovo = ultimo.order.neighborhoodId == CITY_NEIGHBORHOOD_ID && db.adegaCustomers().client(clientId)?.savedNeighborhoodId != CITY_NEIGHBORHOOD_ID
+        ultimo.comoUltimo().let { if (escolheDeNovo) it.copy(habitual = it.habitual?.copy(bairroId = null)) else it }
     }
 
     private inner class Gaveta : GavetaDePedidos {

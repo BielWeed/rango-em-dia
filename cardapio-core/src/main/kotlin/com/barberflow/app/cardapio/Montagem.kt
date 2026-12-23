@@ -454,6 +454,12 @@ internal class Motor(private val casa: CasaNoTurno) {
             val naoPediu = perguntaComoQuer && listas.adicional(etapa) && !(m.tela == Tela.ETAPA && m.etapaId == id)
             val assumeNenhum = pedidas == null && limite.min == 0 && (naoPediu || (conferindo && id !in r.refazer))
             val valida = pedidas != null && serve(pedidas, possiveis, limite)
+            // O que ele já tinha escolhido aqui acabou enquanto respondia outra pergunta: voltar a esta sem dizer por quê confunde.
+            val acabou = pedidas.orEmpty().filter { p -> !conferindo && etapa.opcoesPara(tamanhoId).none { it.id == p } }
+            if (acabou.isNotEmpty()) {
+                val ficam = r.copy(escolhas = r.escolhas.copy(porEtapa = r.escolhas.porEtapa - id))
+                return continuar(m.copy(rascunho = ficam, marcados = emptyList()), avisos + Avisos.acabou(acabou.map(listas::nomeDaOpcao)), refeita = true)
+            }
             if (!valida && !assumeNenhum) {
                 val mesma = m.tela == Tela.ETAPA && m.etapaId == id
                 // O que acabou sai das marcadas; se a casa baixou o limite para menos do que ele marcou, a pergunta recomeça.

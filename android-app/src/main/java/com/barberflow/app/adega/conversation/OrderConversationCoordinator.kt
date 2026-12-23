@@ -291,7 +291,7 @@ class OrderConversationCoordinator(
             // (3) Entrada de texto não efetiva para o passo atual (incluindo opções numéricas de
             // ASK_AGE_18 e REVIEW enquanto o prompt ainda não saiu): mantém o prompt pendente sem contar erro.
             // Lista refeita ainda na fila: número NÃO escolhe item (vem da tela velha), então também é engolido aqui.
-            val rebuiltReached = rebuiltMenuReachedClient(turn.conversationId, state, turn.now)
+            val rebuiltReached = rebuiltMenuReachedClient(turn.conversationId, state, minOf(turn.chegouEm ?: turn.now, turn.now))
             if (!juntou && !isEffectiveInputForStep(turn, state, turn.body, normalized, rebuiltReached, pendingPrompt)) {
                 return@withTransaction InboundTurnResult(
                     duplicate = false,
@@ -324,7 +324,7 @@ class OrderConversationCoordinator(
             }
         // Lista refeita (item mostrado deixou de valer) só libera os números quando a mensagem dela SAIU.
         val rebuiltMenuUndelivered = stored != null && !timedOut && enderecoJunto == null && numerosJuntos == null &&
-            !rebuiltMenuReachedClient(turn.conversationId, stored.state, turn.now)
+            !rebuiltMenuReachedClient(turn.conversationId, stored.state, minOf(turn.chegouEm ?: turn.now, turn.now))
         val previousOrderKey = stored?.state?.orderKey
         dao.cancelSupersededOutbox(turn.conversationId)
         val outcome = runner.executeWithSession(
@@ -492,7 +492,7 @@ class OrderConversationCoordinator(
         // Casa fechada ou em pausa: "boa noite" e logo "meu pedido veio errado" não pode sumir atrás do aviso. "Seus dados foram apagados"
         // também deixa o passo em START, e essa o cliente precisa ler.
         if (state.step == OrderStep.START && runner.atendeRestaurante) {
-            return state.closedNoticeOutboxId == pendente.id && temAssunto(normalized)
+            return state.closedNoticeOutboxId == pendente.id && (temAssunto(normalized) || ehRecado(normalized))
         }
         if (state.step == OrderStep.PEDIDO) return desiste(normalized) || queixaDeOutroPedido(normalized) || (rebuiltReached && runner.entendeNoPedido(turn.clientId, state.pedido, text, turn.now))
         val choice = parseMenuNumber(text)
@@ -571,12 +571,13 @@ class OrderConversationCoordinator(
      * Sem lista refeita pendente, vale `true`. A linha precisa ser desta conversa; id que não existe mais ou cancelado
      * não conta (a tela do cliente segue sendo a velha).
      */
-    private suspend fun rebuiltMenuReachedClient(conversationId: String, state: OrderConversationState, now: Long): Boolean {
+    private suspend fun rebuiltMenuReachedClient(conversationId: String, state: OrderConversationState, chegouEm: Long): Boolean {
         val id = state.rebuiltOutboxId ?: return true
         return db.dao().outboxMessage(id)?.let {
             it.conversationId == conversationId && (it.state == OUTBOX_STATE_SENT || it.state == OUTBOX_STATE_UNCERTAIN) &&
                 // No restaurante, número que chega até 2 s depois da pergunta já vinha a caminho: ninguém lê tão rápido (§4.3).
-                !(state.step == OrderStep.PEDIDO && it.state == OUTBOX_STATE_SENT && now - it.nextAttemptAt in 0 until BALAO_ATRASADO_MS)
+                // Conta a hora em que ele chegou, e não a da vez dele na fila: na sexta à noite as duas ficam longe.
+                !(state.step == OrderStep.PEDIDO && it.state == OUTBOX_STATE_SENT && chegouEm < it.nextAttemptAt + BALAO_ATRASADO_MS)
         } == true
     }
 
