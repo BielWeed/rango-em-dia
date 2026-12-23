@@ -412,7 +412,9 @@ internal class Motor(private val casa: CasaNoTurno) {
         val etapa = item?.etapas?.firstOrNull { it.etapa.id == m.etapaId }
         // Subtela de adicional do produto pronto: volta ao "Como você quer?" com o que já estava confirmado, sem o que marcou agora.
         if (item != null && etapa != null && listas.perguntaComoQuer(m, r, item) && listas.adicional(etapa)) {
-            val como = if (r.antesDeMudar.isEmpty()) r else r.copy(escolhas = r.escolhas.copy(porEtapa = r.escolhas.porEtapa + (etapa.etapa.id to r.antesDeMudar)))
+            // O chope de quem disse ser menor ainda está nas escolhas: sem tirá-lo, a mesma pergunta voltaria para sempre.
+            val semEla = r.escolhas.porEtapa - etapa.etapa.id
+            val como = r.copy(escolhas = r.escolhas.copy(porEtapa = if (r.antesDeMudar.isEmpty()) semEla else semEla + (etapa.etapa.id to r.antesDeMudar)))
             return continuar(m.copy(tela = Tela.COMO_QUER, rascunho = como, etapaId = null, marcados = emptyList(), pagina = 0), refeita = true)
         }
         return voltarDoRascunho(m)

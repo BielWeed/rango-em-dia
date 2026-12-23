@@ -147,11 +147,11 @@ class VoltarTest {
 
     @Test fun desistirDeMudarOAdicionalMantemOQueJaEstavaConfirmado() {
         val c = Conversa(hamburguer()).comeca().escolhe("X-salada").escolhe("Colocar adicionais").diz("1").pronto()
-        assertTrue(c.fala.titulo, "30,00" in c.fala.titulo)
+        assertTrue(c.texto, "30,00" in c.texto)
         c.escolhe("Mudar adicionais").diz(c.numero("Ovo")).clicaVoltar()
         assertEquals(Tela.COMO_QUER, c.m.tela)
         assertEquals("fica só o bacon", listOf("adi.bacon"), c.m.rascunho!!.escolhas.porEtapa["adi"])
-        assertTrue(c.fala.titulo, "30,00" in c.fala.titulo)
+        assertTrue(c.texto, "30,00" in c.texto)
         c.diz("1"); assertEquals("entra com o bacon e o preço dele", 3_000L, c.total)
 
         // Escolha única, passando pela tela de idade: o suco de antes volta, e o chope não entra
@@ -166,6 +166,15 @@ class VoltarTest {
         // Quem mudou de verdade não vê o antigo voltar
         b.escolhe("Mudar bebida").escolhe("Sem").escolhe("Colocar bebida").clicaVoltar()
         assertTrue(b.m.rascunho!!.escolhas.porEtapa["beb"].isNullOrEmpty())
+    }
+
+    @Test fun menorDeIdadeConsegueVoltarDaBebida() {
+        val c = Conversa(hamburguer()).comeca().escolhe("X-salada").escolhe("Colocar bebida").escolhe("Chope")
+        assertEquals(Tela.IDADE, c.m.tela)
+        c.escolhe("Tenho menos"); assertEquals("beb", c.m.etapaId)
+        c.clicaVoltar()
+        assertEquals(Tela.COMO_QUER, c.m.tela); assertEquals(false, c.m.maiorDeIdade)
+        c.diz("1"); assertEquals("sem bebida", 2_500L, c.total)
     }
 
     @Test fun voltarDaPerguntaRefeitaNaoApagaAEtapaSeguinte() {

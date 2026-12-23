@@ -346,7 +346,7 @@ class DatabasePrunerTest {
         assertEquals(t0, bindings.get(chatNormal)?.lastProcessedAt)
 
         // 2) 31 dias depois, com a casa ainda recebendo mensagem, a poda remove a chave antiga de inbound_events.
-        db.dao().insertEvent(InboundEventEntity("b".repeat(64), t1 - dayMs))
+        db.dao().insertEvent(InboundEventEntity("c".repeat(64), t1 - dayMs))
         val pruned = DatabasePruner.pruneNow(db, t1)
         assertTrue(pruned.ran)
         assertEquals(0, db.dao().inboundEventCount(oldEventKey))
