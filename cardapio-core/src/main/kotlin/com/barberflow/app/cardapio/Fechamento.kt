@@ -311,16 +311,16 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         }
     }
 
+    /** O nome de um bairro, ou "vou buscar" onde dá para retirar. */
+    fun respondeOBairro(escrito: String): Boolean =
+        escrito.any { it.isLetter() } && (bairroPeloNome(escrito) != null || (Recebimento.RETIRADA in jeitos && PARA_RETIRAR.matches(nomeSimples(escrito))))
+
     /**
      * Quem escreve "calabresa", "pix" ou "pronto" escolheu o que está na lista que acabou de ler. Vale o nome inteiro, ou o começo dele, e só
      * quando uma opção só combina: na dúvida, a mensagem segue como veio e o robô pede o número. Idade, endereço e resumo ficam de fora.
      * Bairro só pelo nome inteiro ("São José" não é "São José Operário", e a taxa muda), e lista com mais de uma página também: o outro pode
      * estar na página que ele não viu.
      */
-    /** O nome de um bairro, ou "vou buscar" onde dá para retirar. */
-    fun respondeOBairro(escrito: String): Boolean =
-        escrito.any { it.isLetter() } && (bairroPeloNome(escrito) != null || (Recebimento.RETIRADA in jeitos && PARA_RETIRAR.matches(nomeSimples(escrito))))
-
     fun peloNome(p: Pedido, baloes: List<String>): List<String> {
         return doNome(p, nomeSimples(baloes.singleOrNull() ?: return baloes))?.let { listOf(it) } ?: baloes
     }

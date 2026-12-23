@@ -312,7 +312,8 @@ class OrderConversationCoordinator(
                     return@withTransaction InboundTurnResult(duplicate = false, reply = null, outboxId = pendingPrompt.id, unrecognizedInput = false)
                 }
                 // A conferência na fila mostra o endereço pela metade: sai outra, com ele inteiro. Pergunta não é pedaço do endereço.
-                if (!complemento.endsWith('?') || complemento.any { it.isDigit() }) enderecoJunto = junto
+                // "Pode deixar na portaria?" é, e o entregador precisa ler.
+                if (!runner.perguntaDaCasa(turn.clientId, complemento, turn.now)) enderecoJunto = junto
             }
 
             // (2-ter) A resposta em pedaços: "Av 7" e logo "120", ou "1" e logo "3" na pergunta que aceita vários. O robô refaz a resposta
@@ -321,8 +322,7 @@ class OrderConversationCoordinator(
             if (state.step == OrderStep.PEDIDO && balao != null && enderecoJunto == null && !comandoGeral(normalized) && !desiste(normalized) && !queixaDeOutroPedido(normalized)) {
                 val pedaco = turn.body.trim().replace(WHITESPACE_COLLAPSE, " ")
                 if (balao.pedido.parte == Parte.ENDERECO) {
-                    val pergunta = pedaco.endsWith('?') && pedaco.none { it.isDigit() }
-                    if (pedaco.isNotEmpty() && !pergunta) enderecoJunto = (balao.textos + pedaco).joinToString(", ").take(MAX_TEXTO)
+                    if (pedaco.isNotEmpty() && !runner.perguntaDaCasa(turn.clientId, pedaco, turn.now)) enderecoJunto = (balao.textos + pedaco).joinToString(", ").take(MAX_TEXTO)
                 } else if (balao.pedido.parte == Parte.OBSERVACAO) {
                     val junta = if (ehCortesia(normalized, comSim = true) || runner.perguntaDaCasa(turn.clientId, pedaco, turn.now)) null else observacaoCom(balao.textos.joinToString(" "), pedaco)
                     if (junta != null) numerosJuntos = balao.copy(textos = listOf(junta))

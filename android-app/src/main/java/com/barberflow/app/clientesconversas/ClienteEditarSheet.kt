@@ -73,6 +73,7 @@ import com.barberflow.app.clientes.isValidClientPhone
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.MessagingBindingEntity
+import com.barberflow.app.contatos.isContactPreBlock
 import com.barberflow.app.messaging.OwnerNotice
 import com.barberflow.app.messaging.OwnerNoticeDelivery
 import com.barberflow.app.messaging.StoreRequestAlerts
@@ -481,7 +482,7 @@ internal fun ClienteEditarSheet(
     if (confirmandoApagar && cliente != null) {
         ConfirmacaoPilula(
             titulo = ClientesTextos.apagarDadosTitulo(cliente.name),
-            mensagem = ClientesTextos.APAGAR_DADOS_MENSAGEM,
+            mensagem = ClientesTextos.apagarDadosMensagem(bloqueadoAntes = conversasDoCliente.any { isContactPreBlock(it) }),
             confirmar = ClientesTextos.APAGAR_DADOS_CONFIRMAR,
             destrutiva = true,
             ocupado = host.busy,

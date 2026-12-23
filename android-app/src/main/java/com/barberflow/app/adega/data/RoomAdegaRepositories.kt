@@ -17,6 +17,8 @@ import com.barberflow.app.adega.domain.StoreRepository
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.adega.domain.Temperature
 import com.barberflow.app.adega.domain.neighborhoodBecomesAvailable
+import com.barberflow.app.contatos.apagarMarcasDoMarcador
+import com.barberflow.app.contatos.isContactPreBlock
 import com.barberflow.app.data.AppDatabase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -287,6 +289,11 @@ private suspend fun applyErasureCore(db: AppDatabase, clientId: String, now: Lon
     val customers = db.adegaCustomers()
     customers.anonymizeClient(clientId, ANONYMIZED_CLIENT_NAME, now)
     val anonymizedOrders = db.orders().anonymizeClosedOrdersForClient(clientId, ANONYMIZED_CLIENT_NAME)
+    // O bloqueio "antes de escrever" só existe pelo nome, que sai agora: sem isto sobraria em Bloqueados uma linha que não bloqueia ninguém.
+    for (marcador in db.clientesDao().bindingsOfClientAll(clientId).filter { isContactPreBlock(it) }) {
+        apagarMarcasDoMarcador(db.dao(), marcador.conversationId)
+        db.clientesDao().deleteMessagingBinding(marcador.conversationId)
+    }
     // Atualiza bindings ANTES de apagar conversation_sessions para preservar a união de conversas.
     customers.anonymizeBindingsForClient(clientId, ANONYMIZED_CONVERSATION_LABEL)
     return anonymizedOrders

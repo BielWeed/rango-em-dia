@@ -106,7 +106,7 @@ internal class TelefoneGravado(val clientId: String, val telefone: String)
 internal class MarcadorGravado(val id: String, val nomeContato: String, val umNumeroSo: Boolean)
 internal class BloqueioGravado(val nomeContato: String, val foto: FotoBloqueio)
 /** Marcador já existente cuja hora `marcado:` esta importação renovou: o Desfazer devolve [antesEm] (ou apaga) se ainda for [gravadoEm]. */
-internal class MarcadorRenovado(val id: String, val antesEm: Long?, val gravadoEm: Long)
+internal class MarcadorRenovado(val id: String, val antesEm: Long?, val gravadoEm: Long, val criouVarios: Boolean = false)
 /** Marca `junto:` criada por esta importação: o Desfazer só a apaga se continuar com [gravadoEm], preservando as anteriores. */
 internal class JuntoGravado(val marcadorId: String, val conversaId: String, val gravadoEm: Long)
 
@@ -749,7 +749,7 @@ internal class ContatosImportacao(
                 // Já existe um marcador com este NOME (de outra semente, por exemplo o de um cliente removido): reaproveita-o em vez de
                 // criar um segundo, que a 1ª mensagem da pessoa não saberia consumir junto e deixaria um bloqueio fantasma.
                 if (atual.marcadorId != null || dao.messagingBinding(id) != null || marcadorDoNome(nome)) {
-                    renovarMarcadores(nome, listOfNotNull(atual.marcadorId, id))
+                    renovarMarcadores(nome, listOfNotNull(atual.marcadorId, id), numerosDistintos(contato).size > 1)
                     return pular(nome, MotivoPulo.TEM_MARCADOR)
                 }
                 gravarMarcador(id, rotulo, contato, variosNumeros = numerosDistintos(contato).size > 1)
@@ -778,7 +778,7 @@ internal class ContatosImportacao(
                 if (faltaOutroNumero) {
                     gravarMarcador(id, rotulo, contato, variosNumeros = faltando > 1)
                 } else {
-                    renovarMarcadores(nome, listOfNotNull(atual.marcadorId, id))
+                    renovarMarcadores(nome, listOfNotNull(atual.marcadorId, id), faltando > 1)
                 }
                 // O marcador deste contato e as conversas dele são a mesma pessoa: desbloquear à mão solta os dois.
                 if (dao.messagingBinding(id)?.let { isContactPreBlock(it) } == true) {
@@ -816,7 +816,8 @@ internal class ContatosImportacao(
         }
 
         /** O dono pediu o bloqueio de novo e o marcador já existia: vale a hora de agora, mais nova que qualquer desbloqueio à mão. */
-        private suspend fun renovarMarcadores(nome: String, ids: List<String>) {
+        /** [variosNumeros]: o contato ganhou outro número desde o bloqueio; sem a marca, o primeiro que escrevesse gastaria o marcador. */
+        private suspend fun renovarMarcadores(nome: String, ids: List<String>, variosNumeros: Boolean) {
             val chavesDoNome = chavesDoMarcador(nome)
             val doNome = conversas.filter { isContactPreBlock(it) && contactNameKey(it.displayLabel) in chavesDoNome }
             for (id in (ids + doNome.map { it.conversationId }).distinct()) {
@@ -826,8 +827,11 @@ internal class ContatosImportacao(
                 // Se renovado mais de uma vez na mesma importação, preserva a hora original de antes dela.
                 val antesEm = if (id in marcadoresRenovados) marcadoresRenovados.getValue(id).antesEm else dao.inboundEventAt(chave)
                 gravarEscolhaDoDono(dao, chave, agoraMs)
+                // Só no marcador deste contato: o de outra pessoa com o mesmo nome segue valendo para um número.
+                val criouVarios = marcadoresRenovados[id]?.criouVarios == true ||
+                    (variosNumeros && id in ids && dao.insertEvent(InboundEventEntity(variosEventKey(id), agoraMs)) != -1L)
                 val gravadoEm = dao.inboundEventAt(chave) ?: continue
-                marcadoresRenovados[id] = MarcadorRenovado(id, antesEm, gravadoEm)
+                marcadoresRenovados[id] = MarcadorRenovado(id, antesEm, gravadoEm, criouVarios)
             }
         }
 
@@ -1096,6 +1100,7 @@ internal class ContatosImportacao(
                 if (!isContactPreBlock(atual)) continue
                 val chave = marcadoEventKey(renovado.id)
                 if (dao.inboundEventAt(chave) != renovado.gravadoEm) continue
+                if (renovado.criouVarios) dao.deleteInboundEvent(variosEventKey(renovado.id))
                 if (renovado.antesEm != null) {
                     gravarMarcaComHora(dao, chave, renovado.antesEm)
                 } else {

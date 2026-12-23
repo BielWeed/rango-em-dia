@@ -4360,6 +4360,28 @@ class ContatosImportacaoTest {
     }
 
     @Test
+    fun `contact blocked before writing that gains a second number is blocked on both and undo takes only that back`() {
+        configurarRobo()
+        var relogio = Instant.parse("2026-09-16T12:00:00Z").toEpochMilli()
+        val imp = ContatosImportacao(db, fonte, agora = { relogio }, novoId = { "dois-${++sequencia}" })
+        val um = contato("k-maria-dois", "Maria", "(34) 99810-3003")
+        val marcador = preBlockId(um.chave)
+        fonte.leitura = lidos(listOf(um))
+        val escolhas = daTela(listOf(um), cliqueBloquear(um))
+        recibo(runBlocking { imp.gravar(escolhas) })
+        assertEquals(0, runBlocking { dao.inboundEventCount(variosEventKey(marcador)) })
+
+        relogio += 5_000L
+        fonte.leitura = lidos(listOf(contato("k-maria-dois", "Maria", "(34) 99810-3003", "(34) 99810-4004")))
+        val segundo = recibo(runBlocking { imp.gravar(escolhas) })
+        assertEquals("sem a marca, o primeiro número que escrevesse gastaria o bloqueio", 1, runBlocking { dao.inboundEventCount(variosEventKey(marcador)) })
+
+        runBlocking { imp.desfazer(segundo) }
+        assertNotNull("o bloqueio de antes continua", runBlocking { dao.messagingBinding(marcador) })
+        assertEquals(0, runBlocking { dao.inboundEventCount(variosEventKey(marcador)) })
+    }
+
+    @Test
     fun `re-importing a block when the marker already existed records junto and manually unblocking releases both numbers`() {
         configurarRobo()
         val chat1 = "wa:" + "e4".repeat(32)

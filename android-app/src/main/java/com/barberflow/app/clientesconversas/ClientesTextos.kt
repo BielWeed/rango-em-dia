@@ -270,6 +270,8 @@ internal object ClientesTextos {
     fun apagarDadosTitulo(nome: String): String = if (nome.isNotBlank()) "Apagar dados de ${nome.trim()}?" else "Apagar dados deste cliente?"
     const val APAGAR_DADOS_MENSAGEM =
         "Nome, telefone e endereço somem do cadastro. Os pedidos ficam no histórico sem identificar a pessoa, e o número não volta a ser reconhecido. Se houver pedido em andamento, a entrega segue e os dados somem ao finalizar."
+    fun apagarDadosMensagem(bloqueadoAntes: Boolean): String =
+        APAGAR_DADOS_MENSAGEM + if (bloqueadoAntes) " O bloqueio pelo nome também sai: se a pessoa escrever, o robô responde." else ""
     const val APAGAR_DADOS_CONFIRMAR = "Confirmar exclusão"
     const val DADOS_APAGADOS = "Dados do cliente apagados."
     const val DADOS_APAGADOS_PEDIDO_ABERTO = "Dados apagados. O pedido em andamento segue até finalizar."

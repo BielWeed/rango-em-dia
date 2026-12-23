@@ -1115,6 +1115,21 @@ class RestauranteWhatsAppTest {
         assertEquals("Rua das Flores, 120", pedido.endereco); assertEquals(Parte.CONFERE_ENDERECO, pedido.parte)
         assertTrue(fake.sent.last().second, "Aceitamos " in fake.sent.last().second)
         assertTrue(fake.sent.last().second, "Confira o endereço" in fake.sent.last().second)
+        assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1"))
+        assertEquals(Parte.OBSERVACAO, requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido.parte)
+        baloes("sem cebola", "aceita pix?")
+        val noResumo = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
+        assertEquals("sem cebola", noResumo.observacao); assertEquals(Parte.RESUMO, noResumo.parte)
+        assertTrue(fake.sent.last().second, "Aceitamos " in fake.sent.last().second)
+    }
+
+    @Test
+    fun `delivery instruction written as a question reaches the courier`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart(); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1"))
+        baloes("Rua das Flores, 120", "pode deixar na portaria?")
+        val pedido = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
+        assertEquals("Rua das Flores, 120, pode deixar na portaria?", pedido.endereco); assertEquals(Parte.CONFERE_ENDERECO, pedido.parte)
     }
 
     @Test

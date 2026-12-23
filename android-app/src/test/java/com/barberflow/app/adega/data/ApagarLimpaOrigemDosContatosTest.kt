@@ -7,9 +7,12 @@ import com.barberflow.app.LocalDataTransfer
 import com.barberflow.app.adega.domain.EraseResult
 import com.barberflow.app.contatos.OrigemCliente
 import com.barberflow.app.contatos.encodeOrigem
+import com.barberflow.app.contatos.marcadoEventKey
 import com.barberflow.app.contatos.preBlockId
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ClientEntity
+import com.barberflow.app.data.InboundEventEntity
+import com.barberflow.app.data.MessagingBindingEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -58,6 +61,19 @@ class ApagarLimpaOrigemDosContatosTest {
         assertEquals("", apagado.phone)
         assertEquals(listOf("c-outro"), db.clientesDao().clientsFromContacts().map { it.id })
         assertNotNull("quem não foi apagado mantém a origem", db.dao().client("c-outro")!!.source)
+    }
+
+    @Test fun `erase takes the block made before the client ever wrote`() = runBlocking {
+        semear()
+        db.dao().saveMessagingBinding(MessagingBindingEntity(chave, "Carlos Mendes", "c-carlos", paused = true, lastSeenAt = 0, blocked = true, pausedAt = 0))
+        db.dao().insertEvent(InboundEventEntity(marcadoEventKey(chave), 1_000L))
+        db.dao().saveMessagingBinding(MessagingBindingEntity("wa:" + "a1".repeat(32), "Carlos Mendes", "c-carlos", paused = true, lastSeenAt = 900L, blocked = true, pausedAt = 0))
+
+        RoomCustomerRepository(db).eraseClient("c-carlos", 5_000L)
+
+        assertNull("sobraria em Bloqueados uma linha que não bloqueia ninguém", db.dao().messagingBinding(chave))
+        assertEquals(0, db.dao().inboundEventCount(marcadoEventKey(chave)))
+        assertTrue("a conversa que já existe segue bloqueada", requireNotNull(db.dao().messagingBinding("wa:" + "a1".repeat(32))).blocked)
     }
 
     @Test fun `the backup exported after erasing carries no contact name alias or key`() = runBlocking {

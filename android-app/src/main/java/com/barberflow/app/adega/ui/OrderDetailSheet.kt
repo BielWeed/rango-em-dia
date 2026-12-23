@@ -73,6 +73,7 @@ import com.barberflow.app.data.MessagingBindingEntity
 import com.barberflow.app.messaging.ConversationBindings
 import com.barberflow.app.messaging.OrderAlerts
 import com.barberflow.app.messaging.MessagingSettings
+import com.barberflow.app.messaging.StoreRequestAlerts
 import com.barberflow.app.messaging.recordUnsentConfirmationWarning
 import com.barberflow.app.safeDatabaseFlow
 import com.barberflow.app.screens.ScreenHost
@@ -656,11 +657,16 @@ internal fun OrderDetailSheet(
                 OutlinedButton(
                     onClick = {
                         clearNotice()
+                        startPendingAction(acao = "kitchen", closeOnSuccess = false)
                         host.execute {
                             runInsideOverlay(
-                                onError = { message -> showNotice(message, isWarning = true) },
+                                onError = { message ->
+                                    clearPendingAction()
+                                    showNotice(message, isWarning = true)
+                                },
                             ) {
                                 mandarParaCozinha(context, db, orderStore, orderId, zone)
+                                withContext(Dispatchers.Main.immediate) { clearPendingAction() }
                                 ""
                             }
                         }
@@ -954,6 +960,7 @@ internal fun OrderDetailSheet(
                         val blocked = finishDespiteRotation {
                             ConversationBindings(
                                 db,
+                                onLeftWaiting = { StoreRequestAlerts(context).ownerReturned(it) },
                                 onLabelBlockedConfirmations = { clientId, confirmations ->
                                     recordUnsentConfirmationWarning(db, messagingSettings, clientId, confirmations)
                                 },

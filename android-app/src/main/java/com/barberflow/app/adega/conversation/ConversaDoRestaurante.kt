@@ -238,7 +238,13 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Este pedido ainda não foi confirmado: quem já pagou está falando do Pix que a casa cancelou.
         if (ctx.pixCancelado != null && PAGOU.containsMatchIn(normalizeCommand(escrito))) return pessoa(s, if (outroPix(ctx)) TextosDaCasa.PESSOA else TextosDaCasa.recado(ctx.pixCancelado.orderNumber))
         // A mensagem que ele deveria ter lido não saiu: o que digitou responde à tela velha. Manda de novo a de agora.
-        if (ctx.screenUndelivered) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja, chegou = true)
+        // "Aceita cartão?" logo depois do endereço também é respondida: a conferência ainda não saiu, e as duas vão juntas.
+        if (ctx.screenUndelivered) {
+            val dito = normalizeCommand(escrito)
+            val resposta = if (escrito.trim().endsWith('?') && escrito.none { it.isDigit() } && !mexeNoPedido(dito, loja)) duvida(s, dito, loja) else null
+            val tela = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(resposta), ctx, loja, chegou = true)
+            return if (resposta == null) tela else tela.contandoDuvida(s)
+        }
         // Passou dos 15 minutos, ou a casa fechou na mão: não faz ele responder o resto para nada.
         if (loja.acabou(s.pedido)) return fechada(s, ctx, loja)
         val parte = s.pedido.parte

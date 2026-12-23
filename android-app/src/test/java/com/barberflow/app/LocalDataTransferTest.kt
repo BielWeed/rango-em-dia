@@ -1383,6 +1383,8 @@ class LocalDataTransferTest {
         restoreTransfer.erase()
         restoreTransfer.restoreJson(exported)
 
+        assertEquals("as 3 horas da espera contam da última mensagem, e não da próxima", tAsk, dao.messagingBinding(chatPediu)?.lastProcessedAt)
+
         // Efeito observável no processador real: chatPediu continua esperando a loja (lembrete uma vez, sem aviso repetido, sem retomar carrinho).
         val postFake = FakeMessagingAdapter()
         val postNotices = mutableListOf<OwnerNotice>()
@@ -1407,7 +1409,7 @@ class LocalDataTransferTest {
             ),
         )
         assertEquals(listOf(chatPediu to HumanWaiting.REMINDER), postFake.sent)
-        assertTrue("não pode avisar a dona de novo para pedido já em andamento", postNotices.none { it is OwnerNotice.StoreRequested })
+        assertEquals("o lembrete diz que a casa foi avisada: toca uma vez de novo", 1, postNotices.count { it is OwnerNotice.StoreRequested })
         assertEquals(tAsk, dao.conversation(chatPediu)?.updatedAt)
         assertEquals(tAsk, dao.messagingBinding(chatPediu)?.attentionAt)
 
@@ -1457,7 +1459,7 @@ class LocalDataTransferTest {
             ),
         )
         assertEquals(1, postFake.sent.size)
-        assertTrue("novo 'atendente' em HANDOFF não repete aviso ao dono", postNotices.none { it is OwnerNotice.StoreRequested })
+        assertEquals("novo 'atendente' em HANDOFF não repete aviso ao dono", 1, postNotices.count { it is OwnerNotice.StoreRequested })
 
         // "0" devolve ao robô, mostra o menu principal e "1" abre categorias sem ressuscitar o carrinho antigo.
         postNow += 5_000L
@@ -1477,7 +1479,7 @@ class LocalDataTransferTest {
         assertEquals(OrderStep.MAIN_MENU.name, dao.conversation(chatPediu)?.step)
         assertNull(dao.messagingBinding(chatPediu)?.attentionReason)
         assertTrue(postNotices.any { it is OwnerNotice.LeftWaiting && it.conversationId == chatPediu })
-        assertTrue(postNotices.none { it is OwnerNotice.StoreRequested })
+        assertEquals(1, postNotices.count { it is OwnerNotice.StoreRequested })
 
         postNow += 5_000L
         assertEquals(

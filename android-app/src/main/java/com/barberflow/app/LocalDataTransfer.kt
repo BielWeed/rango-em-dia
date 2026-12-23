@@ -1215,7 +1215,8 @@ class LocalDataTransfer(
                 lastSeenAt = raw.lastSeenAt,
                 // Nunca herda automationSince no futuro (relógio adiantado) nem reprocessa histórico anterior ao restore.
                 automationSince = nowMs,
-                lastProcessedAt = 0L,
+                // Quem espera a casa volta ao robô 3 horas depois da última mensagem: sem ela, essa conta só começaria na próxima.
+                lastProcessedAt = if (restoreHandoff && !wasPaused) raw.lastProcessedAt.coerceIn(0L, nowMs) else 0L,
                 blocked = raw.blocked,
                 // Preserva o motivo "O robô não entendeu" só quando o vínculo restaurado continua pausado.
                 invalidStreak = if (!raw.blocked && wasPaused && raw.invalidStreak >= OperationalMessageProcessor.LOOP_BREAKER_LIMIT) {
