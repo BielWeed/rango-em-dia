@@ -16,6 +16,7 @@ import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.data.RoomCatalogRepository
 import com.barberflow.app.adega.data.RoomLojaRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
+import com.barberflow.app.cardapio.Item
 import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.cardapio.montar
@@ -146,7 +147,9 @@ class PedidosScreenTest : ShellHarness() {
             val turnos = (1..7).map { dia ->
                 Turno("tp-$dia", principalId, diaIso = dia, aceitaDe = 1080, entregaDe = 1110, aceitaAte = 1380)
             }
-            cardapio to turnos
+            // Sem um produto com preço a tela diz, com razão, que não há nada à venda.
+            val daPizza = cardapio.categorias.first { it.cardapioId == principalId && it.ativa }.id
+            cardapio.copy(itens = cardapio.itens + Item("calabresa", daPizza, "Calabresa", precoCents = 4_500L)) to turnos
         }
         assertEquals(ResultadoDaMudanca.Gravada, seededMenu)
 

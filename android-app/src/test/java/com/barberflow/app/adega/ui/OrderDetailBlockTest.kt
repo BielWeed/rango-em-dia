@@ -424,6 +424,7 @@ class OrderDetailBlockTest : ShellHarness() {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h1600dp") // os encerrados ficam no fim da lista
     fun `blocking cancelled order conversation cancels pending confirmation without recording warning`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE).edit().clear().commit()
