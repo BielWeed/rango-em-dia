@@ -70,7 +70,7 @@ class MainActivityOpenTabTest {
             assertTrue("esperava a aba Clientes já carregada; tem: $on", chegou(on))
             assertFalse("o extra sai da intenção (não reabre a aba na rotação)", controller.get().intent.hasExtra(MainActivity.EXTRA_OPEN_TAB))
         } finally {
-            controller.destroy()
+            controller.fecharSemSobra()
         }
     }
 
@@ -88,7 +88,7 @@ class MainActivityOpenTabTest {
             controller.get().dispatchTouchEvent(toque); toque.recycle()
             assertFalse(toca("o2"))
         } finally {
-            controller.destroy()
+            controller.fecharSemSobra()
         }
     }
 
