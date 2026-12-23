@@ -1,0 +1,258 @@
+package com.barberflow.app.cardapio
+
+import java.text.Collator
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+data class EstadoDoCardapio(val valendo: Boolean, val titulo: String, val detalhe: String)
+
+data class LinhaDoItem(
+    val itemId: String,
+    val nome: String,
+    val preco: String,
+    val detalhe: String,
+    val alerta: String?,
+    val ligado: Boolean,
+)
+
+data class LinhaDaOpcao(
+    val opcaoDaCasaId: String,
+    val nome: String,
+    val detalhe: String,
+    val alerta: String?,
+    val ligado: Boolean,
+)
+
+fun topoDoCardapio(c: CardapioDaCasa, dia: LocalDate): String {
+    val ativos = c.cardapios.count { it.ativo }
+    val cardapios = if (ativos == 1) "1 cardápio" else "$ativos cardápios"
+    val acabaram = c.itens.count { it.ativo && it.acabou?.valeEm(dia) == true } +
+        c.lista.count { it.acabou?.valeEm(dia) == true }
+    return when (acabaram) {
+        0 -> cardapios
+        1 -> "$cardapios · 1 item acabou"
+        else -> "$cardapios · $acabaram itens acabaram"
+    }
+}
+
+fun estadoDoCardapio(
+    c: CardapioDaCasa,
+    turnos: List<Turno>,
+    casa: CasaAgora,
+    cardapioId: String,
+    agora: Instant,
+    fuso: ZoneId,
+): EstadoDoCardapio {
+    val cardapio = c.cardapios.firstOrNull { it.id == cardapioId }
+        ?: return EstadoDoCardapio(false, "Fechado agora", "")
+    val dia = diaDaCasa(agora, fuso)
+
+    val fechadoCasa = casa.fechada?.takeIf { it.valeEm(dia) }
+    val fechadoCardapio = cardapio.fechado?.takeIf { it.valeEm(dia) }
+    if (fechadoCasa != null || fechadoCardapio != null) {
+        val ateAbrir = (fechadoCasa != null && fechadoCasa.soNoDia == null) ||
+            (fechadoCardapio != null && fechadoCardapio.soNoDia == null)
+        return EstadoDoCardapio(false, "Fechado por você", if (ateAbrir) "Até você abrir" else "Só hoje, volta às 6h")
+    }
+
+    val mCasa = momento(c.cardapios, turnos, casa, agora, fuso)
+    if (mCasa.estado == EstadoDaCasa.PAUSADA) {
+        val detalhe = when (val pausa = casa.pausa) {
+            is Pausa.Ate -> "Volta às ${hora(pausa.quando, fuso)}"
+            Pausa.AteEuVoltar, null -> "Até você voltar"
+        }
+        return EstadoDoCardapio(false, "Pedidos em pausa", detalhe)
+    }
+
+    if (cardapio.tipo == TipoCardapio.ACOMPANHANTE) {
+        val valendo = cardapioId in mCasa.acompanhantes
+        return EstadoDoCardapio(
+            valendo = valendo,
+            titulo = if (valendo) "Valendo agora" else "Fechado agora",
+            detalhe = "Sem horário: acompanha o que estiver aberto",
+        )
+    }
+
+    if (turnos.none { it.cardapioId == cardapioId }) {
+        return EstadoDoCardapio(false, "Sem horário", "Coloque os dias e as horas para o robô vender.")
+    }
+
+    // Avalia só este principal para não misturar o turno dele com o de outro cardápio.
+    val mCardapio = momento(listOf(cardapio), turnos, casa, agora, fuso)
+    mCardapio.valendo.firstOrNull()?.let { j ->
+        return EstadoDoCardapio(true, "Valendo agora", "Hoje: pedidos das ${hora(j.aceitaDe, fuso)} às ${hora(j.aceitaAte, fuso)}")
+    }
+    mCardapio.aindaHoje.firstOrNull()?.let { j ->
+        return EstadoDoCardapio(false, "Fechado agora", "Hoje: pedidos a partir das ${hora(j.aceitaDe, fuso)}")
+    }
+    val proxima = mCardapio.proxima ?: return EstadoDoCardapio(false, "Fechado agora", "")
+    return EstadoDoCardapio(
+        valendo = false,
+        titulo = "Fechado agora",
+        detalhe = "Abre ${diaDaAbertura(proxima.aceitaDe, agora, fuso)} às ${hora(proxima.aceitaDe, fuso)}",
+    )
+}
+
+fun linhasDosItens(c: CardapioDaCasa, cardapioId: String, dia: LocalDate): List<LinhaDoItem> {
+    val listaPorId = c.lista.associateBy { it.id }
+    val etapasPorItem = c.etapas.filter { it.ativa }.groupBy { it.itemId }
+    val opcoesPorEtapa = c.opcoes.filter { it.ativa }.groupBy { it.etapaId }
+    return itensAtivosDoCardapio(c, cardapioId).map { item ->
+        val etapas = etapasPorItem[item.id].orEmpty()
+            .sortedWith(compareBy<Etapa> { it.tipo != TipoEtapa.TAMANHO }.thenBy { it.ordem }.thenBy { it.id })
+        val acabouHoje = item.acabou?.valeEm(dia) == true
+        // Desligado explica sempre, mesmo no dia em que o item não vale: a chave apagada sem motivo parece defeito.
+        val alerta = if (acabouHoje) alertaAcabou(item.acabou) else when (val s = situacao(c, item.id, dia)) {
+            is Situacao.AVenda -> null
+            is Situacao.Sumiu -> when (s.motivo) {
+                MotivoSumiu.SEM_PRECO -> "Não aparece: falta o preço"
+                MotivoSumiu.SEM_OPCAO -> "Não aparece: faltam opções em ${minuscula(limpo(s.onde))}"
+                MotivoSumiu.ACABOU, MotivoSumiu.FORA_DO_DIA, MotivoSumiu.DESLIGADO -> null
+            }
+        }
+        LinhaDoItem(
+            itemId = item.id,
+            nome = limpo(item.nome),
+            preco = precoDoItem(item, etapas, opcoesPorEtapa, listaPorId),
+            detalhe = detalheDoItem(item, etapas, dia),
+            alerta = alerta,
+            ligado = !acabouHoje,
+        )
+    }
+}
+
+fun oQueTemHoje(c: CardapioDaCasa, cardapioId: String, dia: LocalDate): List<LinhaDaOpcao> {
+    val listaPorId = c.lista.associateBy { it.id }
+    val etapasPorItem = c.etapas.filter { it.ativa && it.tipo != TipoEtapa.TAMANHO }.groupBy { it.itemId }
+    val opcoesPorEtapa = c.opcoes.filter { it.ativa }.groupBy { it.etapaId }
+    val etapasPorOpcao = LinkedHashMap<String, LinkedHashSet<String>>()
+
+    for (item in itensAtivosDoCardapio(c, cardapioId)) {
+        val etapas = etapasPorItem[item.id].orEmpty()
+            .sortedWith(compareBy<Etapa> { it.ordem }.thenBy { it.id })
+        for (etapa in etapas) {
+            val nomeEtapa = minuscula(limpo(etapa.nome))
+            for ((_, daCasa) in opcoesAtivas(opcoesPorEtapa, listaPorId, etapa.id)) {
+                val nomes = etapasPorOpcao.getOrPut(daCasa.id) { LinkedHashSet() }
+                if (nomeEtapa.isNotEmpty()) nomes += nomeEtapa
+            }
+        }
+    }
+
+    return etapasPorOpcao.map { (id, nomesEtapas) ->
+        val daCasa = listaPorId.getValue(id)
+        val acabouHoje = daCasa.acabou?.valeEm(dia) == true
+        LinhaDaOpcao(
+            opcaoDaCasaId = daCasa.id,
+            nome = limpo(daCasa.nome),
+            detalhe = maiuscula(nomesEtapas.joinToString(", ")),
+            alerta = if (acabouHoje) alertaAcabou(daCasa.acabou) else null,
+            ligado = !acabouHoje,
+        )
+    }
+}
+
+private fun itensAtivosDoCardapio(c: CardapioDaCasa, cardapioId: String): List<Item> {
+    val categorias = c.categorias.filter { it.cardapioId == cardapioId && it.ativa }.associateBy { it.id }
+    return c.itens.filter { it.ativo && it.categoriaId in categorias }
+        .sortedWith(
+            compareBy<Item> { categorias.getValue(it.categoriaId).ordem }
+                .thenBy(porNome) { categorias.getValue(it.categoriaId).nome }
+                .thenBy { categorias.getValue(it.categoriaId).id }
+                .thenBy { it.ordem }
+                .thenBy(porNome) { it.nome }
+                .thenBy { it.id },
+        )
+}
+
+private fun opcoesAtivas(
+    opcoesPorEtapa: Map<String, List<OpcaoDaEtapa>>,
+    listaPorId: Map<String, OpcaoDaCasa>,
+    etapaId: String,
+): List<Pair<OpcaoDaEtapa, OpcaoDaCasa>> = opcoesPorEtapa[etapaId].orEmpty()
+    .mapNotNull { opcao -> listaPorId[opcao.opcaoDaCasaId]?.let { opcao to it } }
+    .sortedWith(compareBy<Pair<OpcaoDaEtapa, OpcaoDaCasa>> { it.first.ordem }.thenBy(porNome) { it.second.nome }.thenBy { it.first.id })
+    .groupBy { it.first.grupo }.values.flatten()
+
+private fun precoDoItem(
+    item: Item,
+    etapas: List<Etapa>,
+    opcoesPorEtapa: Map<String, List<OpcaoDaEtapa>>,
+    listaPorId: Map<String, OpcaoDaCasa>,
+): String = when (item.ondeFicaOPreco) {
+    OndeFicaOPreco.ITEM -> item.precoCents?.let(::dinheiro) ?: "Coloque o preço"
+    OndeFicaOPreco.TAMANHO -> {
+        val tamanhos = etapas.firstOrNull { it.tipo == TipoEtapa.TAMANHO }
+            ?.let { opcoesAtivas(opcoesPorEtapa, listaPorId, it.id) }.orEmpty()
+        if (tamanhos.isEmpty() || tamanhos.all { it.first.precoCents == null }) {
+            "Coloque o preço"
+        } else {
+            tamanhos.joinToString(" · ") { (op, casa) ->
+                val nome = limpo(casa.nome)
+                op.precoCents?.let { "$nome ${dinheiro(it)}" } ?: "$nome sem preço"
+            }
+        }
+    }
+    OndeFicaOPreco.SABORES -> {
+        val sabores = etapas.firstOrNull { it.tipo == TipoEtapa.SABORES }
+            ?.let { opcoesAtivas(opcoesPorEtapa, listaPorId, it.id) }.orEmpty()
+        if (sabores.isEmpty()) {
+            "Coloque o preço"
+        } else {
+            val tamanhos = etapas.firstOrNull { it.tipo == TipoEtapa.TAMANHO }
+                ?.let { opcoesAtivas(opcoesPorEtapa, listaPorId, it.id) }.orEmpty()
+            if (tamanhos.isEmpty()) {
+                val valores = sabores.mapNotNull { it.first.principalEm(null) }
+                if (valores.isEmpty()) "Coloque o preço" else faixaDePreco(valores)
+            } else {
+                val porTamanho = tamanhos.map { (tam, casa) ->
+                    limpo(casa.nome) to sabores.mapNotNull { it.first.principalEm(tam.id) }
+                }
+                if (porTamanho.all { it.second.isEmpty() }) {
+                    "Coloque o preço"
+                } else {
+                    porTamanho.joinToString(" · ") { (nome, valores) ->
+                        if (valores.isEmpty()) "$nome sem preço" else "$nome ${faixaDePreco(valores)}"
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun faixaDePreco(valores: List<Long>): String {
+    val min = valores.min()
+    val max = valores.max()
+    return if (min == max) dinheiro(min) else "${dinheiro(min)} a ${dinheiro(max)}"
+}
+
+private fun detalheDoItem(item: Item, etapas: List<Etapa>, dia: LocalDate): String {
+    if (item.dias != Dias.TODOS) {
+        val dias = "Só ${minuscula(textoDosDias(item.dias.iso))}."
+        return if (dia in item.dias) dias else "$dias Hoje não aparece"
+    }
+    val nomes = etapas.map { minuscula(limpo(it.nome)) }.filter { it.isNotEmpty() }
+    return if (nomes.isEmpty()) "" else maiuscula(nomes.joinToString(", "))
+}
+
+private fun diaDaAbertura(quando: Instant, agora: Instant, fuso: ZoneId): String {
+    val data = quando.atZone(fuso).toLocalDate()
+    return when (ChronoUnit.DAYS.between(agora.atZone(fuso).toLocalDate(), data)) {
+        0L -> "hoje"
+        1L -> "amanhã"
+        else -> minuscula(textoDosDias(setOf(data.dayOfWeek.value)))
+    }
+}
+
+private fun alertaAcabou(acabou: Acabou?): String =
+    if (acabou?.soNoDia != null) "ACABOU · só hoje, volta às 6h" else "ACABOU · até você religar"
+
+private fun dinheiro(cents: Long): String = reais(cents).removeSuffix(",00")
+
+private val porNome: Comparator<String> = run {
+    val collator = Collator.getInstance(Locale("pt", "BR")).apply { strength = Collator.SECONDARY }
+    Comparator { a, b -> synchronized(collator) { collator.compare(a, b) } }
+}
