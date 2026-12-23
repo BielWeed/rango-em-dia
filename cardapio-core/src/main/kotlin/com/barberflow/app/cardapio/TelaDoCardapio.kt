@@ -111,9 +111,15 @@ fun oQueFaltaNoCardapio(c: CardapioDaCasa, turnos: List<Turno>, dia: LocalDate):
     // Dias da semana em que cada cardápio tem o que vender.
     val vende = itens.mapValues { (_, lista) -> semana.filter { d -> lista.any { situacao(semAcabou, it.id, d) is Situacao.AVenda } }.map { it.dayOfWeek.value }.toSet() }
     if (vende.values.all { it.isEmpty() }) {
-        val motivos = itens.values.flatten().flatMap { item -> semana.mapNotNull { (situacao(semAcabou, item.id, it) as? Situacao.Sumiu)?.motivo } }
-        val soFaltaOpcao = MotivoSumiu.SEM_OPCAO in motivos && MotivoSumiu.SEM_PRECO !in motivos
-        return if (soFaltaOpcao) "Complete as opções dos produtos" else "Coloque o preço dos produtos"
+        // Opção sem preço também some do cardápio: só faltam opções se, com todo preço preenchido, ainda não desse para vender.
+        val comPreco = semAcabou.copy(
+            itens = semAcabou.itens.map { it.copy(precoCents = it.precoCents ?: 100) },
+            opcoes = semAcabou.opcoes.map { it.copy(precoCents = it.precoCents ?: 100) },
+        )
+        val soFaltaPreco = itens.values.flatten().any { item ->
+            semana.any { d -> situacao(comPreco, item.id, d).let { it is Situacao.AVenda || (it as? Situacao.Sumiu)?.motivo == MotivoSumiu.SEM_PRECO } }
+        }
+        return if (soFaltaPreco) "Coloque o preço dos produtos" else "Complete as opções dos produtos"
     }
     val doPrincipal = turnos.filter { it.cardapioId in vende }
     if (doPrincipal.none { vende.getValue(it.cardapioId).isNotEmpty() }) return "Coloque os dias e as horas de atendimento"
