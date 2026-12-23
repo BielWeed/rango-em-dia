@@ -23,6 +23,7 @@ import com.barberflow.app.cardapio.Pausa
 import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.Prazo
 import com.barberflow.app.cardapio.Problema
+import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.cardapio.casaNoTurno
 import com.barberflow.app.cardapio.conferir
@@ -156,8 +157,11 @@ class RoomCasaRepository(private val db: AppDatabase) {
 
     suspend fun voltarDaPausa() = estado { it.copy(pausadaAte = null) }
 
-    /** Fotografia só de leitura da casa para "Testar o robô". `null` sem cardápio pronto gravado. */
-    suspend fun paraTestar(rascunho: CardapioDaCasa? = null, agora: Instant): CasaParaTestar? = db.withTransaction {
+    /**
+     * Fotografia só de leitura da casa para "Testar o robô". `null` sem cardápio pronto gravado. Com [itemId], a hora do teste é uma
+     * em que o cardápio DELE atende: quem edita a marmita à noite quer ver a marmita, mesmo com a pizza aberta.
+     */
+    suspend fun paraTestar(rascunho: CardapioDaCasa? = null, itemId: String? = null, agora: Instant): CasaParaTestar? = db.withTransaction {
         val casa = db.restaurante().casa() ?: return@withTransaction null
         val guardado = casa.guardado() as? Guardado.Pronto ?: return@withTransaction null
         val cardapio = rascunho ?: guardado.cardapio
@@ -165,7 +169,10 @@ class RoomCasaRepository(private val db: AppDatabase) {
         val ajustes = db.store().settings()?.toDomain() ?: StoreSettings()
         val fuso = resolveStoreTimeZone(db)
         val bairros = bairrosDaCasa(db.store().neighborhoods(), ajustes)
-        val fingeQueE = momento(cardapio.cardapios, turnos, CasaAgora(), agora, fuso).voltaAs
+        val categoriaId = cardapio.itens.firstOrNull { it.id == itemId }?.categoriaId
+        val cardapioId = cardapio.categorias.firstOrNull { it.id == categoriaId }?.cardapioId
+        val olhados = cardapio.cardapios.filter { it.id == cardapioId && it.tipo == TipoCardapio.PRINCIPAL }.ifEmpty { cardapio.cardapios }
+        val fingeQueE = momento(olhados, turnos, CasaAgora(), agora, fuso).voltaAs
         CasaParaTestar(
             nome = ajustes.storeName,
             fingeQueE = fingeQueE,

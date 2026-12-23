@@ -422,7 +422,7 @@ internal fun CardapioDaCasaFluxo(
         ResultadoDaMudanca.Gravada
     }
 
-    fun abrirTeste(rascunho: CardapioDaCasa) {
+    fun abrirTeste(rascunho: CardapioDaCasa, itemId: String?) {
         if (ocupado || casaParaTestar != null || !abrindoTeste.compareAndSet(false, true)) return
         ocupadoLocal = true
         val instante = agora()
@@ -431,7 +431,7 @@ internal fun CardapioDaCasaFluxo(
                 try {
                     val foto = try {
                         withContext(Dispatchers.IO) {
-                            repo.paraTestar(rascunho = rascunho, agora = instante)
+                            repo.paraTestar(rascunho = rascunho, itemId = itemId, agora = instante)
                         }
                     } catch (cancelado: CancellationException) {
                         throw cancelado
@@ -704,7 +704,7 @@ internal fun CardapioDaCasaFluxo(
                                     }
                                 },
                                 onTestar = {
-                                    abrirTeste(rascunho)
+                                    abrirTeste(rascunho, itemAbertoId)
                                 },
                                 onSalvar = {
                                     val snapshotRascunho = rascunho

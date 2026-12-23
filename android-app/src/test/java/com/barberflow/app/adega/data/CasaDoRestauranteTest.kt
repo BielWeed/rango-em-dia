@@ -240,6 +240,21 @@ class CasaDoRestauranteTest {
         assertTrue(roboFechado.bubbles.value.last { !it.fromClient }.text.contains("Estamos fechados agora"))
     }
 
+    @Test fun testarUmItemFingeAHoraDoCardapioDele() = runBlocking {
+        // Sexta: marmita das 10h às 14h, pizza das 18h às 23h.
+        casa.mudar { _, _ ->
+            val c = montar(setOf("marmita", "pizza")) { "h${n++}" }
+            fun id(nome: String) = c.cardapios.first { it.nome == nome }.id
+            c to listOf(Turno("t-m", id("Marmitas"), 5, 600, 660, 840), Turno("t-p", id("Pizzas"), 5, 1_080, 1_110, 1_380))
+        }.also { assertEquals(ResultadoDaMudanca.Gravada, it) }
+        val c = pronto().cardapio
+        val marmita = c.itens.first { i -> c.cardapios.first { it.nome == "Marmitas" }.id == c.categorias.first { it.id == i.categoriaId }.cardapioId }
+        val vinteHoras = Instant.parse("2026-12-25T23:00:00Z")
+        assertNull("a casa está aberta, com pizza", casa.paraTestar(agora = vinteHoras)!!.fingeQueE)
+        assertEquals("a próxima marmita é sexta que vem", Instant.parse("2027-01-01T13:00:00Z"), casa.paraTestar(itemId = marmita.id, agora = vinteHoras)!!.fingeQueE)
+        assertNull("ao meio-dia a marmita já vale", casa.paraTestar(itemId = marmita.id, agora = meioDia)!!.fingeQueE)
+    }
+
     @Test fun simuladorComACasaFechaPedidoComPrecoDoRascunhoSemTocarOBanco() = runBlocking {
         val gravado = casa.mudar { _, _ ->
             val cardapio = montar(setOf("prato")) { "s${n++}" }

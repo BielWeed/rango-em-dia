@@ -197,7 +197,7 @@ class TestarRoboDialogTest {
             "aviso do cardápio da casa com hora fingida; textos: $textos",
             textos.contains(
                 "Conversa de teste com o seu cardápio. Nada aqui vira pedido de verdade. " +
-                    "A casa está fechada agora: o teste finge que é quinta, 11:00.",
+                    "Está fora do horário agora: o teste finge que é quinta, 11:00.",
             ),
         )
         assertTrue("botão Recomeçar continua visível; textos: $textos", textos.contains("Recomeçar"))
@@ -231,6 +231,6 @@ class TestarRoboDialogTest {
             "aviso sem frase de casa fechada; textos: $textos",
             textos.contains("Conversa de teste com o seu cardápio. Nada aqui vira pedido de verdade."),
         )
-        assertFalse("não menciona casa fechada; textos: $textos", textos.any { it.contains("A casa está fechada agora") })
+        assertFalse("não menciona casa fechada; textos: $textos", textos.any { it.contains("fora do horário") })
     }
 }

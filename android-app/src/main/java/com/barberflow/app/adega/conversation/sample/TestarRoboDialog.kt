@@ -132,7 +132,7 @@ private fun avisoDoTeste(casa: CasaParaTestar?): String {
     val fingida = casa.fingeQueE ?: return HOUSE_TEST_NOTICE_TEXT
     val local = fingida.atZone(casa.fuso)
     val hora = "${local.hour.toString().padStart(2, '0')}:${local.minute.toString().padStart(2, '0')}"
-    return "$HOUSE_TEST_NOTICE_TEXT A casa está fechada agora: o teste finge que é ${nomeDiaSemana(local.dayOfWeek)}, $hora."
+    return "$HOUSE_TEST_NOTICE_TEXT Está fora do horário agora: o teste finge que é ${nomeDiaSemana(local.dayOfWeek)}, $hora."
 }
 
 /**
