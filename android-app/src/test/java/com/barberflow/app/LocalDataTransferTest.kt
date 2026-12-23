@@ -2503,6 +2503,7 @@ class LocalDataTransferTest {
             eventCount = 1,
         )
 
+        val semOLote = LocalDataTransfer(sourceDb, now = { exportNow }).exportJson().toByteArray(Charsets.UTF_8).size
         // Poucos registros, mas cada pedido antigo ocupa ~1,5 KB (estoura o limite de bytes, não o de registros).
         for (i in 0 until 15) {
             val createdAt = exportNow - (180L - i * 3L) * dayMs
@@ -2522,7 +2523,8 @@ class LocalDataTransferTest {
         }
 
         val fullSize = LocalDataTransfer(sourceDb, now = { exportNow }).exportJson().toByteArray(Charsets.UTF_8).size
-        val maxBytes = 14_000
+        // Com a folga de 10%, cabe perto de metade do lote.
+        val maxBytes = (semOLote + (fullSize - semOLote) / 2) * 10 / 9
         assertTrue("massa de teste precisa estourar $maxBytes bytes (tinha $fullSize)", fullSize > maxBytes)
 
         val out = ByteArrayOutputStream()

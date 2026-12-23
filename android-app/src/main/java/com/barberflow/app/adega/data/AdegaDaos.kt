@@ -154,7 +154,10 @@ interface OrderDao {
 
     /** Feitos, aceitos ou encerrados desde [from]: o pedido da véspera encerrado hoje não some da tela. */
     @Query(
-        "SELECT * FROM orders WHERE createdAt >= :from OR acceptedAt >= :from OR deliveredAt >= :from OR cancelledAt >= :from " +
+        // Com OR, o SQLite preferia ler a tabela inteira na ordem do createdAt: separada assim, cada data usa o índice dela.
+        "SELECT * FROM orders WHERE id IN (" +
+            "SELECT id FROM orders WHERE createdAt >= :from UNION SELECT id FROM orders WHERE acceptedAt >= :from " +
+            "UNION SELECT id FROM orders WHERE deliveredAt >= :from UNION SELECT id FROM orders WHERE cancelledAt >= :from) " +
             "ORDER BY createdAt DESC, orderNumber DESC",
     )
     fun ordersSinceFlow(from: Long): Flow<List<OrderEntity>>
@@ -167,7 +170,10 @@ interface OrderDao {
     fun ultimaVendaFlow(antes: Long): Flow<Long?>
 
     /** Tudo o que pode ser do dia [from, until): quem fecha a conta é `diaDeVenda`. */
-    @Query("SELECT * FROM orders WHERE createdAt < :until AND (createdAt >= :from OR acceptedAt >= :from)")
+    @Query(
+        "SELECT * FROM orders WHERE createdAt < :until AND id IN (" +
+            "SELECT id FROM orders WHERE createdAt >= :from UNION SELECT id FROM orders WHERE acceptedAt >= :from)",
+    )
     fun pedidosDoDiaFlow(from: Long, until: Long): Flow<List<OrderEntity>>
 
     @Query("SELECT * FROM orders WHERE status IN ('NEW', 'ACCEPTED', 'OUT_FOR_DELIVERY') ORDER BY createdAt ASC, orderNumber ASC")
