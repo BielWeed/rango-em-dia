@@ -552,7 +552,6 @@ class OperationalMessageProcessor(
                 // O "recebemos seu pedido" que ainda esperava para sair morre com a pausa: a casa precisa saber que o cliente não o recebeu.
                 cancelAllPending()
                 bindings.pause(batch.identityHash, now = ownPauseAt(unseenOwnAt, currentTime))
-                if (esperandoACasa) ownerNotices += OwnerNotice.LeftWaiting(batch.identityHash)
                 return@withTransaction TransactionOutcome.Silent(
                     "Você respondeu nesta conversa; o robô volta nela 1 hora depois da sua última mensagem",
                 )
