@@ -346,7 +346,7 @@ class StoreWaitingRepliesTest : OwnerNoticeHarness() {
         assertNull("o aviso sai da bandeja", posted())
         val after = bindings.get(chat)!!
         assertEquals("o \"0\" do cliente não anda a geração", before.automationSince, after.automationSince)
-        assertEquals("nem zera o contador anti-laço", 2, after.invalidStreak)
+        assertEquals("não zera o contador anti-laço, mas deixa um erro antes de calar", 1, after.invalidStreak)
         assertFalse(after.blocked)
         assertFalse(after.paused)
         assertNull(after.attentionReason)
