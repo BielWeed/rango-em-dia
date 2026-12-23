@@ -781,7 +781,9 @@ internal fun MudarPergunta(
             },
             onApagar = {
                 menuOpcaoId = null
-                if (etapa.tipo == TipoEtapa.TAMANHO) {
+                // "Apagar" fica ao lado de "Cancelar": com preço já digitado, um toque errado custaria refazer os quatro tamanhos.
+                val temPreco = (opAlvo.precoPorTamanho.values + listOfNotNull(opAlvo.precoCents)).any { it > 0L }
+                if (etapa.tipo == TipoEtapa.TAMANHO || temPreco) {
                     confirmarApagarTamanhoId = opAlvo.id
                 } else {
                     mudar(rascunho.semOpcao(opAlvo.id))
@@ -814,7 +816,7 @@ internal fun MudarPergunta(
         val nomeTam = casaTam.nome.trim()
         DialogoConfirmacao(
             titulo = "Apagar $nomeTam?",
-            texto = "Os preços deste tamanho somem.",
+            texto = if (etapa.tipo == TipoEtapa.TAMANHO) "Os preços deste tamanho somem." else "O preço some junto. Para parar de vender só por um tempo, use Desligar.",
             rotuloConfirmar = "Apagar",
             habilitado = !ocupado,
             onConfirmar = {
@@ -1443,6 +1445,8 @@ private fun CampoDeDinheiro(
         else -> null
     }
     val mostrarBotaoSemCusto = escolha && estaVazio
+    // Zero num sabor ou tamanho tira o item do ar igual ao vazio: também fica vermelho.
+    val faltaPreco = valorCents == null || (!escolha && valorCents == 0L)
 
     val campoTextField: @Composable (Modifier) -> Unit = { mod ->
         OutlinedTextField(
@@ -1477,12 +1481,12 @@ private fun CampoDeDinheiro(
             placeholder = { Text("0,00") },
             singleLine = true,
             enabled = habilitado,
-            isError = valorCents == null,
+            isError = faltaPreco,
             supportingText = apoioTexto?.let { msg ->
                 {
                     Text(
                         text = msg,
-                        color = if (valorCents == null) cores.error else cores.onSurfaceVariant,
+                        color = if (faltaPreco) cores.error else cores.onSurfaceVariant,
                     )
                 }
             },

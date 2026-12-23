@@ -328,12 +328,26 @@ internal class Motor(private val casa: CasaNoTurno) {
         }
     }
 
+    /** As opções de cada página desta pergunta, com o que está à venda agora. */
+    private fun paginas(m: Montagem): List<List<Opcao>> =
+        generateSequence(0) { it + 1 }.map { listas.desenhar(m.copy(pagina = it)) to it }.takeWhile { (d, i) -> d?.pagina == i }.map { it.first!!.opcoes }.toList()
+
+    /** A página em que [token] está agora, para voltar à lista onde ele parou e não à primeira. */
+    private fun paginaDe(m: Montagem, token: String?): Int = paginas(m).indexOfFirst { p -> p.any { it.token == token } }.coerceAtLeast(0)
+
+    /** "Ver mais" segue depois do último que ele leu: se um item da página acabou, os de baixo sobem e pular uma página os esconderia. */
+    private fun proximaPagina(m: Montagem): Int {
+        fun semNavegacao(tokens: List<String>) = tokens.takeWhile { it != MAIS && it != ANTES }
+        val todos = paginas(m).flatMap { p -> semNavegacao(p.map { it.token }) }
+        val ultimo = semNavegacao(m.mostrados).lastOrNull { it in todos } ?: return m.pagina + 1
+        return (todos.indexOf(ultimo) + 1) / POR_PAGINA
+    }
+
     /** A casa trocou o nome ou o preço do que ele escolheu depois que a lista saiu: o número era do que ele leu, então a lista vai de novo. */
     private fun mudouDesdeQueLeu(m: Montagem, numeros: List<Int>): Passo? {
         if (m.lidos.size != m.mostrados.size) return null
         // Todas as páginas: se a casa criou itens, o que ele escolheu pode ter ido para a seguinte.
-        val paginas = generateSequence(0) { it + 1 }.map { listas.desenhar(m.copy(pagina = it)) to it }.takeWhile { (d, i) -> d?.pagina == i }
-        val agora = paginas.flatMap { it.first!!.opcoes }.associateBy { it.token }
+        val agora = paginas(m).flatten().associateBy { it.token }
         // O que ele já tinha marcado também: o preço novo da calabresa entraria calado junto com o frango de agora.
         val jaMarcados = m.marcados.map { m.mostrados.indexOf("opcao:$it") }.filter { it >= 0 }
         val mudaram = (jaMarcados + numeros.map { it - 1 }).distinct().filter { m.lidos[it] != 0 }.mapNotNull { i -> agora[m.mostrados[i]]?.takeIf { it.lido != m.lidos[i] } }
@@ -359,7 +373,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         val terminou = NENHUM in tokens || PRONTO in tokens
         val escolhas = tokens.filter { it != NENHUM && it != PRONTO }.map { it.substringAfter(':') }
         return when {
-            token == MAIS -> virar(m.copy(pagina = m.pagina + 1))
+            token == MAIS -> virar(m.copy(pagina = proximaPagina(m)))
             token == ANTES -> virar(m.copy(pagina = m.pagina - 1))
             token == VOLTAR -> voltar(m)
             token == VER_CARRINHO -> verCarrinho(m)
@@ -447,7 +461,8 @@ internal class Motor(private val casa: CasaNoTurno) {
             // Etapa que ficou sem opções desde então também é pulada ao voltar.
             if (listas.possiveis(m, anterior, tamanhoId).isEmpty()) continue
             val novo = r.copy(escolhas = escolhas, refazer = refazer, perguntadas = depois + historico)
-            return continuar(m.copy(tela = Tela.ETAPA, rascunho = novo, etapaId = anteriorId, marcados = emptyList(), pagina = 0), refeita = true)
+            val volta = m.copy(tela = Tela.ETAPA, rascunho = novo, etapaId = anteriorId, marcados = emptyList(), pagina = 0)
+            return continuar(volta.copy(pagina = paginaDe(volta, removidas.firstOrNull()?.let { "opcao:$it" })), refeita = true)
         }
         return voltarDaPrimeiraPergunta(m, r)
     }
@@ -485,7 +500,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         return when {
             catId == null -> abrir(limpa, refeita = true)
             pulouLista -> voltarDaLista(limpa.copy(cardapioId = m.cardapioId ?: r.cardapioId, categoriaId = catId))
-            else -> mostrar(limpa.copy(tela = Tela.ITENS, cardapioId = m.cardapioId ?: r.cardapioId, categoriaId = catId), refeita = true)
+            else -> limpa.copy(tela = Tela.ITENS, cardapioId = m.cardapioId ?: r.cardapioId, categoriaId = catId).let { mostrar(it.copy(pagina = paginaDe(it, "item:${r.itemId}")), refeita = true) }
         }
     }
 

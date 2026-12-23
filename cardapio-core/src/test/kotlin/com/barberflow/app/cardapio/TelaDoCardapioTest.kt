@@ -270,6 +270,9 @@ class TelaDoCardapioTest {
 
         val semPreco = linhasDosItens(marmita().opcao("tam.p") { it.copy(precoCents = null) }, "c", SEXTA).single()
         assertEquals("Não aparece: falta o preço", semPreco.alerta)
+        // Um sabor sem preço num tamanho tira a pizza inteira do ar: a dona precisa saber qual.
+        val pizza = linhasDosItens(pizza().opcao("sab.portuguesa") { it.copy(precoPorTamanho = mapOf("tam.broto" to 3_200L, "tam.grande" to 0L)) }, "c", SEXTA).single()
+        assertEquals("Não aparece: falta o preço de Portuguesa", pizza.alerta)
         assertTrue(semPreco.ligado)
 
         val semMistura = linhasDosItens(marmita().acabou("frango", "bife"), "c", SEXTA).single()

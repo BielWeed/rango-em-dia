@@ -526,8 +526,11 @@ class MudarPerguntaTest : ClientesHarness() {
         assertTrue(opcaoAtual("op-p-portuguesa").ativa)
         naoMostra("Desligada")
 
-        // Apagar sabor apaga direto sem confirmação.
+        // Sabor com preço digitado pergunta antes: "Apagar" fica ao lado de "Cancelar".
         tocar(nodeWithDescription("Mais opções de Portuguesa"), "Mais opções de Portuguesa")
+        clicar("Apagar")
+        mostra("Apagar Portuguesa?")
+        assertTrue(rascunhoEstado.opcoes.any { it.id == "op-p-portuguesa" })
         clicar("Apagar")
         assertFalse(rascunhoEstado.opcoes.any { it.id == "op-p-portuguesa" })
     }

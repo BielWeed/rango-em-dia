@@ -78,6 +78,41 @@ class MontagemTest {
         assertEquals("i22", c.diz("2").carrinho.single().itemId)
     }
 
+    /** Dois da primeira página acabam enquanto ele lê: o 11 e o 12 sobem, e pular para a página 2 os esconderia. */
+    @Test fun verMaisNaoPulaQuemSubiuDePagina() {
+        val c = Conversa(lista(23)).comeca().muda { it.item("i1") { i -> i.copy(ativo = false) }.item("i2") { i -> i.copy(ativo = false) } }
+        c.escolhe("Ver mais"); assertTrue(c.texto, c.opcoes.any { it.startsWith("Prato 11,") }); assertTrue(c.opcoes.any { it.startsWith("Prato 12,") })
+        c.escolhe("Ver mais"); assertEquals("Prato 13, R$ 130,00", c.opcoes[0])
+        c.escolhe("Ver mais"); assertEquals("Prato 23, R$ 230,00", c.opcoes[0]); assertFalse("Ver mais" in c.opcoes)
+        // Se a última página inteira acabou, ele fica na que sobrou, com saída.
+        val fim = Conversa(lista(12)).comeca().muda { it.item("i11") { i -> i.copy(ativo = false) }.item("i12") { i -> i.copy(ativo = false) } }
+        fim.escolhe("Ver mais"); assertEquals("Prato 1, R$ 10,00", fim.opcoes[0]); assertEquals(10, fim.opcoes.size)
+    }
+
+    @Test fun voltarDoItemCaiNaPaginaDele() {
+        val com = lista(35).let { l ->
+            l.copy(etapas = listOf(Etapa("cor", "i24", TipoEtapa.ESCOLHA, "molho", Limite(1, 1)), Etapa("bor", "i24", TipoEtapa.ESCOLHA, "borda", Limite(1, 1), ordem = 1)),
+                opcoes = (1..12).map { OpcaoDaEtapa("cor.$it", "cor", "o$it", 0, ordem = it) } + (1..2).map { OpcaoDaEtapa("bor.$it", "bor", "o$it", 0, ordem = it) },
+                lista = (1..12).map { OpcaoDaCasa("o$it", "Molho $it") })
+        }
+        val c = Conversa(com).comeca().escolhe("Ver mais").escolhe("Ver mais").escolhe("Prato 24")
+        c.escolhe("Ver mais").escolhe("Molho 12"); assertEquals("bor", c.m.etapaId)
+        c.diz("voltar"); assertEquals("cor", c.m.etapaId); assertEquals("a página do que ele tinha escolhido", "Molho 11", c.opcoes[0])
+        c.diz("voltar"); assertEquals(Tela.ITENS, c.m.tela); assertEquals("Prato 21, R$ 210,00", c.opcoes[0]); assertTrue(c.refeita)
+    }
+
+    /** O envio corta em 4.000 letras: em nome comprido a lista encurta o nome, e nunca some preço nem saída. */
+    @Test fun trintaNomesCompridosCabemComPrecoESaida() {
+        val nome = "Combinado especial da casa com salmão grelhado cream cheese e cebolinha fresca"
+        val base = lista(MAX_VARIOS, varios = true).let { l -> l.copy(itens = l.itens.map { it.copy(nome = "$nome ${it.ordem}".takeLast(80), descricao = "d".repeat(50)) }) }
+        for (umPorVez in listOf(true, false)) {
+            val c = Conversa(base, umPorVez = umPorVez).comeca()
+            assertEquals(Tela.VARIOS, c.m.tela); assertEquals(c.m.mostrados.size, c.opcoes.size)
+            assertTrue("${c.texto.length}", c.texto.length <= MAX_MENSAGEM); assertTrue(c.texto, c.texto.endsWith("0 Menu principal"))
+            (1..MAX_VARIOS).forEach { assertTrue("$it", Regex("(?m)^$it\\)? .*, R\\$ ${it * 10},00$").containsMatchIn(c.texto)) }
+        }
+    }
+
     @Test fun paginaNaoPassaParaAEtapaDoItem() {
         val doze = lista(12).let { l ->
             l.copy(etapas = listOf(Etapa("cor", "i12", TipoEtapa.ESCOLHA, "molho", Limite(1, 1))),

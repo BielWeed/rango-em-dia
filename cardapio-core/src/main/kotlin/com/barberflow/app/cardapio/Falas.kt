@@ -22,13 +22,29 @@ data class Fala(
 /** O texto que vai para o WhatsApp, igual às telas aprovadas (`docs/design/2026-12-restaurante`). */
 fun texto(fala: Fala): String {
     val completo = montarTexto(fala, fala.avisos)
-    if (completo.length <= MAX_MENSAGEM || fala.avisos.isEmpty()) return completo
+    if (completo.length <= MAX_MENSAGEM) return completo
     // Quando há muitos avisos, corta só o fim deles para nunca perder o total nem as opções no rodapé.
     for (k in fala.avisos.size - 1 downTo 0) {
         val tentativa = montarTexto(fala, fala.avisos.take(k) + maisAvisos(fala.avisos.size - k))
         if (tentativa.length <= MAX_MENSAGEM) return tentativa
     }
-    return montarTexto(fala, emptyList())
+    return encurtado(fala)
+}
+
+/** Nome comprido demais em lista sem página: encurta os nomes, nunca o preço, e nunca some opção, "Voltar" nem "0 Menu principal". */
+private fun encurtado(fala: Fala): String {
+    fun com(muda: (String) -> String) = montarTexto(fala.copy(opcoes = fala.opcoes.map { it.copy(texto = muda(it.texto)) }), emptyList())
+    val semDescricao = com { it.substringBefore('\n') }
+    if (semDescricao.length <= MAX_MENSAGEM) return semDescricao
+    return (50 downTo 20 step 5).asSequence().map { max -> com { nomeEncurtado(it.substringBefore('\n'), max) } }.let { tentativas ->
+        tentativas.firstOrNull { it.length <= MAX_MENSAGEM } ?: tentativas.last()
+    }
+}
+
+/** "Nome bem comprido, R$ 50,00 ✓" com o nome em até [max] letras: o que vem do preço para a frente fica inteiro. */
+private fun nomeEncurtado(texto: String, max: Int): String {
+    val fim = listOf(", R$", ", + R$", SO_SOZINHO, " ✓").map { texto.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: texto.length
+    return cortado(texto.take(fim), max) + texto.drop(fim)
 }
 
 /** "Avisos", e não "mudanças": o que sobra pode ser a taxa que mudou ou um "Não entendi". */
@@ -215,8 +231,8 @@ internal fun detalheCurto(l: LinhaDoCarrinho): String? = detalheDaLinha(l)?.let 
 
 internal fun cortado(texto: String, max: Int): String = if (texto.length <= max) texto else texto.take(max - 1).trimEnd() + "…"
 
-/** O maior texto que o robô manda de uma vez. */
-const val MAX_MENSAGEM: Int = 4_096
+/** O maior texto que o robô manda de uma vez. O envio corta em 4.000 (`MAX_OUTBOUND_BODY_LENGTH`): acima disso, sumia o fim da lista. */
+const val MAX_MENSAGEM: Int = 4_000
 
 // ---- Perguntas
 

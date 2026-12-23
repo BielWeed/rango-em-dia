@@ -127,6 +127,8 @@ fun oQueFaltaNoCardapio(c: CardapioDaCasa, turnos: List<Turno>, dia: LocalDate):
     return if (doPrincipal.any { it.diaIso in vende.getValue(it.cardapioId) }) null else "Os produtos e os horários estão em dias diferentes"
 }
 
+private fun temPreco(o: OpcaoDaEtapa) = (o.precoPorTamanho.values + listOfNotNull(o.precoCents)).any { it > 0L }
+
 fun linhasDosItens(c: CardapioDaCasa, cardapioId: String, dia: LocalDate): List<LinhaDoItem> {
     val listaPorId = c.lista.associateBy { it.id }
     val etapasPorItem = c.etapas.filter { it.ativa }.groupBy { it.itemId }
@@ -139,7 +141,9 @@ fun linhasDosItens(c: CardapioDaCasa, cardapioId: String, dia: LocalDate): List<
         val alerta = if (acabouHoje) alertaAcabou(item.acabou) else when (val s = situacao(c, item.id, dia)) {
             is Situacao.AVenda -> avisoDeTamanho(c, item.id, dia)
             is Situacao.Sumiu -> when (s.motivo) {
-                MotivoSumiu.SEM_PRECO -> "Não aparece: falta o preço"
+                // Um sabor sem preço entre quarenta tira a pizza inteira do ar: sem o nome dele, a dona procura às cegas.
+                MotivoSumiu.SEM_PRECO -> "Não aparece: falta o preço" +
+                    if (item.ondeFicaOPreco == OndeFicaOPreco.SABORES && etapas.filter { it.tipo == TipoEtapa.SABORES }.any { e -> opcoesPorEtapa[e.id].orEmpty().any(::temPreco) }) " de ${limpo(s.onde)}" else ""
                 MotivoSumiu.SEM_OPCAO -> "Não aparece: faltam opções em ${minuscula(limpo(s.onde))}"
                 MotivoSumiu.ACABOU, MotivoSumiu.FORA_DO_DIA, MotivoSumiu.DESLIGADO -> null
             }
