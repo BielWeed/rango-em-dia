@@ -342,7 +342,7 @@ class PedidosScreenTest : ShellHarness() {
             "Casa aberta",
             "Pizzas valendo até 23h",
             "Entrega 30 a 45 min",
-            "Pausar pedidos",
+            "Pausar",
             "PEDIDOS HOJE",
             "VENDIDO",
             "R$ 65",
@@ -921,7 +921,7 @@ class PedidosScreenTest : ShellHarness() {
         assertTrue(runBlocking { lojaRepo.loja("cli-ana", fixedNow).recebendo })
 
         val activity = launch(null)
-        activity.shows("Casa aberta", "Pizzas valendo até 23h", "Entrega 30 a 45 min", "Pausar pedidos")
+        activity.shows("Casa aberta", "Pizzas valendo até 23h", "Entrega 30 a 45 min", "Pausar")
 
         activity.click("Casa aberta")
         activity.shows("Fechar a casa?", "Só hoje, até as 6h", "Até eu abrir", "Cancelar")
@@ -931,7 +931,7 @@ class PedidosScreenTest : ShellHarness() {
         assertFalse(closed)
         assertEquals("2026-12-17", runBlocking { db.restaurante().casa()?.fechadaPelaCasa })
         activity.shows("Casa fechada", "Fechada só hoje, volta às 6h")
-        activity.doesNotShow("Pausar pedidos")
+        activity.doesNotShow("Pausar")
 
         // Reabrir dentro do horário devolve "Casa aberta." e o robô volta a receber.
         activity.click("Casa fechada")
@@ -961,9 +961,9 @@ class PedidosScreenTest : ShellHarness() {
         assertTrue(runBlocking { lojaRepo.loja("cli-ana", fixedNow).recebendo })
 
         val activity = launch(null)
-        activity.shows("Casa aberta", "Pausar pedidos")
+        activity.shows("Casa aberta", "Pausar")
 
-        activity.click("Pausar pedidos")
+        activity.click("Pausar")
         activity.shows("30 minutos", "1 hora", "Até eu voltar", "Cancelar")
         activity.click("30 minutos")
 
@@ -976,13 +976,13 @@ class PedidosScreenTest : ShellHarness() {
             runBlocking { lojaRepo.loja("cli-ana", expectedUntil).recebendo },
         )
         activity.shows("Pedidos pausados", "Pausado até 22h10", "Voltar a receber")
-        activity.doesNotShow("Pausar pedidos")
+        activity.doesNotShow("Pausar")
 
         activity.click("Voltar a receber")
         val resumed = awaitDb({ lojaRepo.loja("cli-ana", fixedNow).recebendo }) { it }
         assertTrue(resumed)
         assertNull(runBlocking { db.restaurante().casa()?.pausadaAte })
-        activity.shows("Casa aberta", "Pizzas valendo até 23h", "Pausar pedidos")
+        activity.shows("Casa aberta", "Pizzas valendo até 23h", "Pausar")
     }
 
     @Test
@@ -1018,8 +1018,8 @@ class PedidosScreenTest : ShellHarness() {
         }
 
         val activity = launch(null)
-        activity.shows("Pausar pedidos")
-        activity.click("Pausar pedidos")
+        activity.shows("Pausar")
+        activity.click("Pausar")
         activity.shows("30 minutos")
 
         val pauseOption = roots(activity).asReversed().flatMap { it.walk().toList() }.first { node ->
@@ -1083,13 +1083,13 @@ class PedidosScreenTest : ShellHarness() {
         val empty = launch(null)
         empty.shows("Sem cardápio", "Monte o cardápio para o robô vender")
         assertTrue("chip Sem cardápio deve ficar desabilitado", empty.isButtonDisabled("Sem cardápio"))
-        empty.doesNotShow("Pausar pedidos")
+        empty.doesNotShow("Pausar")
 
         runBlocking { db.restaurante().salvar(RestauranteEntity(cardapioJson = "{estragado")) }
         val broken = relaunch(null)
         broken.shows("Cardápio com problema", "O cardápio não abriu. Veja a aba Cardápio.")
         assertTrue("chip Cardápio com problema deve ficar desabilitado", broken.isButtonDisabled("Cardápio com problema"))
-        broken.doesNotShow("Pausar pedidos")
+        broken.doesNotShow("Pausar")
     }
 
     @Test

@@ -28,8 +28,24 @@ class MontagemTest {
     @Test fun doisPrincipaisPerguntaQual() {
         val c = Conversa(marmita().mais(esfirras(), "esf").comBebidas()).comeca()
         assertEquals(listOf("Marmitas", "Esfirras", "Bebidas"), c.opcoes)
-        assertEquals(listOf("Marmita", "Voltar"), c.diz("1").opcoes); assertEquals(3, c.diz("2").opcoes.size)
+        // Uma marmita só: a lista repetiria o nome, então já vem o tamanho. "Voltar" escrito ainda volta, enquanto nada foi escolhido.
+        assertEquals(3, c.diz("1").opcoes.size); assertEquals(Tela.ETAPA, c.m.tela); assertTrue("o segundo 1 de quem já decorou não vira tamanho", c.refeita)
+        assertEquals(listOf("Marmitas", "Esfirras", "Bebidas"), c.diz("voltar").opcoes)
+        c.dizTudo("1", "1"); assertTrue("com o tamanho escolhido, voltar não apaga nada", c.diz("voltar").passo is Passo.NaoEntendi)
     }
+
+    @Test fun listaDeUmItemFicaQuandoDizAlgoNovo() {
+        fun abre(muda: (Item) -> Item) = marmita().mais(esfirras(), "esf").let { base ->
+            Conversa(base.copy(itens = base.itens.map { if (it.id == "marmita") muda(it) else it })).comeca().diz("1").m.tela
+        }
+        assertEquals(Tela.ETAPA, abre { it })
+        assertEquals("a descrição só aparece ali", Tela.ITENS, abre { it.copy(descricao = "Serve uma pessoa") })
+        assertEquals("a idade não vem antes da escolha", Tela.ITENS, abre { it.copy(alcool = true) })
+        assertEquals("o preço precisa ser visto", Tela.ITENS, abre { it.copy(ondeFicaOPreco = OndeFicaOPreco.ITEM, precoCents = 2_000L) })
+    }
+
+    /** "Pedir mais" com uma categoria só mostra a lista: ele não escolheu entrar em nada. */
+    @Test fun robozinhoSozinhoNaoPulaALista() = assertEquals(Tela.ITENS, Conversa(marmita()).comeca().m.tela)
 
     @Test fun variasCategoriasApareceSoQuandoTemMaisDeUma() {
         val c = Conversa(lista(2).copy(categorias = listOf(Categoria("cat", "c", "Pratos"), Categoria("vazia", "c", "Sobremesas", ordem = 1)))).comeca()

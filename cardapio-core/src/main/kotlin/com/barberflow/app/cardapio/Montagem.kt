@@ -190,6 +190,7 @@ fun cabeNaResposta(p: Pedido, antes: List<String>, pedaco: String): Boolean {
     return escolhasDe(m, listOf(pedaco)).isNotEmpty() && escolhasDe(m, antes + pedaco).size <= m.limite.max
 }
 
+private val VOLTA_A_LISTA = setOf("voltar", "volta")
 private val SAIDAS = setOf(NENHUM, PRONTO, DE_NOVO, VOLTAR, VER_CARRINHO)
 
 /** Os números que são opções de verdade na lista que ele leu, sem repetir. Vazio se algum não for. */
@@ -222,24 +223,29 @@ internal class Motor(private val casa: CasaNoTurno) {
         }
     }
 
-    private fun seguir(m: Montagem, token: String, avisos: List<String>, refeita: Boolean): Passo {
+    /** [escolheu]: ele acabou de tocar nisto. A lista que o robô abre sozinho não pula nada: "Pedir mais" não pode cair dentro da marmita. */
+    private fun seguir(m: Montagem, token: String, avisos: List<String>, refeita: Boolean, escolheu: Boolean = false): Passo {
         val id = token.substringAfter(':')
-        return if (token.startsWith("cardapio:")) abrirCardapio(m, id, avisos, refeita) else abrirCategoria(m, id, avisos, refeita)
+        return if (token.startsWith("cardapio:")) abrirCardapio(m, id, avisos, refeita, escolheu) else abrirCategoria(m, id, avisos, refeita, escolheu)
     }
 
-    private fun abrirCardapio(m: Montagem, id: String, avisos: List<String>, refeita: Boolean): Passo {
+    private fun abrirCardapio(m: Montagem, id: String, avisos: List<String>, refeita: Boolean, escolheu: Boolean): Passo {
         val categorias = listas.visiveis(id)
         if (categorias.isEmpty() || !listas.podeEntrar(id)) return abrir(m, avisos + encerrou(id), refeita = true)
-        if (categorias.size == 1) return abrirCategoria(m, categorias.single().id, avisos, refeita)
+        if (categorias.size == 1) return abrirCategoria(m, categorias.single().id, avisos, refeita, escolheu)
         return mostrar(m.copy(tela = Tela.CATEGORIAS, cardapioId = id, categoriaId = null, pagina = 0), avisos, refeita)
     }
 
-    private fun abrirCategoria(m: Montagem, id: String, avisos: List<String>, refeita: Boolean): Passo {
+    private fun abrirCategoria(m: Montagem, id: String, avisos: List<String>, refeita: Boolean, escolheu: Boolean = false): Passo {
         val categoria = c.categorias.firstOrNull { it.id == id } ?: return abrir(m, avisos, refeita = true)
         if (listas.visiveis(categoria.cardapioId).none { it.id == id }) return abrir(m, avisos + Avisos.acabou(listOf(categoria.nome)), refeita = true)
         if (!listas.podeEntrar(categoria.cardapioId)) return abrir(m, avisos + encerrou(categoria.cardapioId), refeita = true)
         val tela = if (categoria.variosDeUmaVez) Tela.VARIOS else Tela.ITENS
-        return mostrar(m.copy(tela = tela, cardapioId = categoria.cardapioId, categoriaId = id, pagina = 0), avisos, refeita)
+        val lista = m.copy(tela = tela, cardapioId = categoria.cardapioId, categoriaId = id, pagina = 0)
+        // "Pizzas" e logo "1 Pizza": lista que só repete o nome não pergunta nada. Com `refeita`, o segundo "1" de quem já decorou não vira tamanho.
+        val unico = if (escolheu && tela == Tela.ITENS) listas.soRepeteONome(id) else null
+        if (unico != null) return escolherItem(lista, unico).let { if (it is Passo.Mostrar) it.copy(refeita = true) else it }
+        return mostrar(lista, avisos, refeita)
     }
 
     private fun encerrou(cardapioId: String) = Avisos.encerrou(c.cardapios.firstOrNull { it.id == cardapioId }?.nome.orEmpty())
@@ -276,6 +282,9 @@ internal class Motor(private val casa: CasaNoTurno) {
     // ---- Resposta do cliente
 
     fun responder(m: Montagem, baloes: List<String>): Passo {
+        // Na primeira pergunta do item, sem nada escolhido, "voltar" escrito volta à lista, mesmo sem a opção na tela.
+        if ((m.tela == Tela.ETAPA || m.tela == Tela.COMO_QUER) && m.marcados.isEmpty() && m.linha == null && m.conferencia == null &&
+            m.rascunho?.escolhas == Escolhas() && baloes.singleOrNull()?.let(::nomeSimples) in VOLTA_A_LISTA) return abrir(m, refeita = true)
         val lida = when {
             m.tela == Tela.QUANTAS -> lerQuantidades(baloes, m.escolhidos.size)
             m.tela == Tela.QUANTIDADE -> lerQuantidades(baloes, 1)
@@ -342,7 +351,7 @@ internal class Motor(private val casa: CasaNoTurno) {
             m.tela == Tela.QUAL_LINHA -> comLinha(m, id.toInt())
             m.tela == Tela.QUAL_ETAPA -> repetirMudando(m, id)
             token.startsWith("item:") -> escolherItem(m, id)
-            else -> seguir(m, token, emptyList(), refeita = false)
+            else -> seguir(m, token, emptyList(), refeita = false, escolheu = true)
         }
     }
 

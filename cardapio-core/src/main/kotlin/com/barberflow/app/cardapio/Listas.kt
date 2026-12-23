@@ -153,6 +153,13 @@ internal class Listas(private val casa: CasaNoTurno) {
     fun atalho(): String? = principais().singleOrNull()
         ?.let { visiveis(it).singleOrNull() }?.takeIf { !it.variosDeUmaVez }?.id
 
+    /**
+     * O único item da categoria, quando a lista não diria nada além do nome dele. Preço no próprio item, descrição e bebida alcoólica
+     * precisam ser vistos antes de escolher: aí a lista fica.
+     */
+    fun soRepeteONome(categoriaId: String): String? = itensDaCategoria(c, categoriaId, hoje).singleOrNull()?.item
+        ?.takeIf { it.ondeFicaOPreco != OndeFicaOPreco.ITEM && it.descricao.isBlank() && !it.alcool }?.id
+
     // ---- Telas
 
     fun desenhar(m: Montagem): Desenho? = when (m.tela) {

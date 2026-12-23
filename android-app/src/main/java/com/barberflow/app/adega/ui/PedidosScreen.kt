@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -341,6 +342,21 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         }
     }
 
+    // Teste grátis em andamento: faixa com o dia em que termina. Nos 2 últimos dias fica em cima, porque esquecer ali para o robô.
+    val trial = if (zoneLoaded) buildTrialBanner(robotStatus, data.zone) else null
+    fun LazyListScope.faixaDoTeste() {
+        if (trial == null) return
+        item(key = "trial-banner") {
+            PedidosActionBanner(
+                text = trial.text,
+                actionLabel = trial.actionLabel,
+                highlighted = trial.highlighted,
+                onClick = { host.navigate(Destination.InstalacaoItem(InstallItem.ATIVACAO)) },
+            )
+        }
+    }
+
+    // A ordem é fixa (quem está com pressa toca de memória): o que impede de vender, a casa, os pedidos e só depois o dinheiro do dia.
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 32.dp),
@@ -420,19 +436,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             }
         }
 
-        // Teste grátis em andamento: faixa fixa com o dia em que termina (destaque faltando 2 dias ou menos).
-        if (zoneLoaded) {
-            buildTrialBanner(robotStatus, data.zone)?.let { banner ->
-                item(key = "trial-banner") {
-                    PedidosActionBanner(
-                        text = banner.text,
-                        actionLabel = banner.actionLabel,
-                        highlighted = banner.highlighted,
-                        onClick = { host.navigate(Destination.InstalacaoItem(InstallItem.ATIVACAO)) },
-                    )
-                }
-            }
-        }
+        if (trial?.highlighted == true) faixaDoTeste()
 
         // O robô responde, mas se parar a dona não fica sabendo: um toque religa os avisos (mesma frase do Funcionamento).
         buildAlertsOffLine(robotStatus)?.let { line ->
@@ -447,23 +451,6 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                         Text(text = line.actionLabel, style = MaterialTheme.typography.labelLarge)
                     }
                 }
-            }
-        }
-
-        if (availableUpdate != null) {
-            item(key = "update-available") {
-                PedidosActionBanner(
-                    text = UPDATE_BANNER_TITLE,
-                    actionLabel = "Ver",
-                    onClick = { host.navigate(Destination.InstalacaoItem(InstallItem.ATUALIZACOES)) },
-                )
-            }
-        }
-
-        // Caixa só aparece com leitura boa: R$ 0 durante falha/carregamento pareceria dinheiro real.
-        if (ordersReady) {
-            item(key = "cashier") {
-                CashierDarkCard(model = board.cashier)
             }
         }
 
@@ -603,6 +590,25 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                         }
                     },
                 )
+            }
+        }
+
+        if (trial?.highlighted == false) faixaDoTeste()
+
+        if (availableUpdate != null) {
+            item(key = "update-available") {
+                PedidosActionBanner(
+                    text = UPDATE_BANNER_TITLE,
+                    actionLabel = "Ver",
+                    onClick = { host.navigate(Destination.InstalacaoItem(InstallItem.ATUALIZACOES)) },
+                )
+            }
+        }
+
+        // Caixa só aparece com leitura boa: R$ 0 durante falha/carregamento pareceria dinheiro real.
+        if (ordersReady) {
+            item(key = "cashier") {
+                CashierDarkCard(model = board.cashier)
             }
         }
 
@@ -918,7 +924,7 @@ private fun CasaStatusCard(
 
     val blocoTexto: @Composable () -> Unit = {
         Column(
-            modifier = if (temAcao && !empilhar) Modifier.padding(end = 12.dp) else Modifier,
+            modifier = if (estado.situacao == SituacaoNaTela.PAUSADA && !empilhar) Modifier.padding(end = 12.dp) else Modifier,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
@@ -948,7 +954,7 @@ private fun CasaStatusCard(
                     .then(if (empilhar) Modifier.fillMaxWidth() else Modifier),
             ) {
                 Text(
-                    text = "Pausar pedidos",
+                    text = "Pausar",
                     style = MaterialTheme.typography.labelLarge,
                     textAlign = TextAlign.Center,
                 )
@@ -983,7 +989,9 @@ private fun CasaStatusCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column {
-        if (!temAcao) {
+        // Aberta: o texto usa a largura toda e "Pausar" fica na linha dos minutos. O cartão mais baixo deixa o "Aceitar" do pedido novo à vista.
+        val aberta = estado.situacao == SituacaoNaTela.ABERTA && !empilhar
+        if (!temAcao || aberta) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1011,17 +1019,18 @@ private fun CasaStatusCard(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             )
         }
-        if (estado.situacao == SituacaoNaTela.ABERTA && !semRecebimento) {
+        if (aberta || (estado.situacao == SituacaoNaTela.ABERTA && !semRecebimento)) {
             FlowRow(
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (atraso < RestauranteEntity.ATRASO_MAXIMO) {
+                if (!semRecebimento && atraso < RestauranteEntity.ATRASO_MAXIMO) {
                     BotaoDePrazo("+15 min", busy) { onAtrasar(15) }
                     BotaoDePrazo("+30 min", busy) { onAtrasar(30) }
                 }
-                if (atraso > 0) BotaoDePrazo("Tirar os $atraso min a mais", busy, onPrazoNormal)
+                if (aberta) botaoAcao()
+                if (!semRecebimento && atraso > 0) BotaoDePrazo("Tirar os $atraso min a mais", busy, onPrazoNormal)
             }
         }
         }
