@@ -221,6 +221,7 @@ class TestarRoboDialogTest {
             cardapio = CardapioDaCasa(),
             turnos = emptyList(),
             fotografadaEm = agora,
+            pausada = true,
         )
 
         val activity = launch(casa)
@@ -230,7 +231,10 @@ class TestarRoboDialogTest {
         assertTrue("fallback das iniciais; textos: $textos", textos.contains("SC"))
         assertTrue(
             "aviso sem frase de casa fechada; textos: $textos",
-            textos.contains("Conversa de teste com o seu cardápio. Nada aqui vira pedido de verdade."),
+            textos.contains(
+                "Conversa de teste com o seu cardápio. Nada aqui vira pedido de verdade. " +
+                    "Falta o nome da casa: sem ele, o robô não responde no WhatsApp. Os pedidos estão pausados: no teste o robô vende assim mesmo.",
+            ),
         )
         assertFalse("não menciona casa fechada; textos: $textos", textos.any { it.contains("fora do horário") })
     }

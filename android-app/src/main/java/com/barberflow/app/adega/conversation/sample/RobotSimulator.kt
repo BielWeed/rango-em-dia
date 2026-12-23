@@ -39,6 +39,7 @@ class RobotSimulator(
         val memoria: InMemoryAdega,
         val runner: OrderTurnRunner,
         var handoffNoteShown: Boolean = false,
+        var avisouFechada: Boolean = false,
     )
 
     private val mutex = Mutex()
@@ -116,7 +117,10 @@ class RobotSimulator(
                 now = now,
                 withEmojis = false,
                 timeoutMinutes = TIMEOUT_MINUTES,
+                // Como no WhatsApp de verdade: o aviso de casa fechada sai uma vez por hora, não a cada mensagem.
+                closedNoticeDelivered = currentSession.avisouFechada,
             )
+            if (outcome.closedNoticeIssued) currentSession.avisouFechada = true
             synchronized(sessionLock) {
                 if (currentSession.generation == generation) {
                     val added = buildList {

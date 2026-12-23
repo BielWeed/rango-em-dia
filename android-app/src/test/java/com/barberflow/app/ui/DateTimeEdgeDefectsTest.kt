@@ -151,7 +151,7 @@ class DateTimeEdgeDefectsTest : ShellHarness() {
     }
 
     @Test
-    fun `Instalacao warns on Funcionamento for another Brazilian offset and stays quiet for Fortaleza or foreign zone`() {
+    fun `Instalacao never shows the unapproved timezone sentence`() {
         val previousTimeZone = TimeZone.getDefault()
         val mismatchText = "O celular e a adega estão em horários diferentes. Toque aqui para conferir."
         try {
@@ -159,11 +159,11 @@ class DateTimeEdgeDefectsTest : ShellHarness() {
                 db.dao().saveSettings(BotSettingsEntity(paused = true, timezone = "America/Sao_Paulo"))
             }
 
-            // Celular em Manaus (UTC-4) com adega em São Paulo (UTC-3): acende Atenção e mostra o aviso.
+            // Celular em Manaus com a casa em São Paulo: a frase sobre horários diferentes não foi aprovada para este aplicativo.
             TimeZone.setDefault(TimeZone.getTimeZone("America/Manaus"))
             val mismatchActivity = launch(AppNavigationState().navigate(Destination.Instalacao))
-            mismatchActivity.shows("Funcionamento", "Atenção", mismatchText)
-            mismatchActivity.doesNotShow("Diagnóstico e fuso horário")
+            mismatchActivity.shows("Funcionamento")
+            mismatchActivity.doesNotShow(mismatchText)
 
             // Controle São Paulo x Fortaleza (mesmo horário agora, UTC-3): não avisa.
             TimeZone.setDefault(TimeZone.getTimeZone("America/Fortaleza"))

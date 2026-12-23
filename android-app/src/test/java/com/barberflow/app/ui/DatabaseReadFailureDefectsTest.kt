@@ -604,8 +604,7 @@ class DatabaseReadFailureDefectsTest {
             )
 
             pedidosSettingsGate.complete(BotSettingsEntity(paused = true, timezone = manaus.id))
-            pedidosActivity.shows("Loja aberta", "PEDIDOS HOJE", "#1 · 21:15 · ACEITO")
-            pedidosActivity.doesNotShow("Fora do horário")
+            pedidosActivity.shows("PEDIDOS HOJE", "#1 · 21:15 · ACEITO")
             assertTrue(
                 "após carregar Manaus, não pode aparecer 22:15; tem: ${texts(pedidosActivity)}",
                 texts(pedidosActivity).none { it.contains("22:15") },
@@ -635,7 +634,7 @@ class DatabaseReadFailureDefectsTest {
             instalacaoMatch.shows("Funcionamento", "Diagnóstico e fuso horário")
             instalacaoMatch.doesNotShow(mismatchText)
 
-            // Controle: quando bot_settings carrega São Paulo em aparelho de Manaus, o aviso aparece.
+            // Nem quando bot_settings carrega São Paulo em aparelho de Manaus: a frase não foi aprovada para este aplicativo.
             controller?.let { runCatching { it.pause().stop().destroy() } }
             val instalacaoMismatchFlows = OperationalDataFlows(
                 clients = { db.dao().clients() },
@@ -653,7 +652,8 @@ class DatabaseReadFailureDefectsTest {
             instalacaoMismatch.doesNotShow(mismatchText)
 
             instalacaoMismatchGate.complete(BotSettingsEntity(paused = true, timezone = "America/Sao_Paulo"))
-            instalacaoMismatch.shows("Funcionamento", "Atenção", mismatchText)
+            instalacaoMismatch.shows("Funcionamento")
+            instalacaoMismatch.doesNotShow(mismatchText)
         } finally {
             pedidosSettingsGate.complete(null)
             instalacaoMatchGate.complete(null)

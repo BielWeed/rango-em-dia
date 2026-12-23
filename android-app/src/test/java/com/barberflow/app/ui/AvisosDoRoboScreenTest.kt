@@ -305,10 +305,10 @@ class AvisosDoRoboScreenTest : ShellHarness() {
         readyRobot(paused = false)
         shadowOf(context as android.app.Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
 
-        // "Pedidos da adega" desligado: a tela de Pedidos precisa dizer, senão o pedido novo chega calado.
+        // "Pedidos da casa" desligado: a tela de Pedidos precisa dizer, senão o pedido novo chega calado.
         blockChannel(OrderAlerts.CHANNEL_ID)
         val orderBlocked = launch(AppNavigationState().navigate(Destination.Tab(com.barberflow.app.ui.shell.MainTab.PEDIDOS)))
-        orderBlocked.shows("Robô atendendo", "Um aviso está desligado no celular: Pedidos da adega", "Ligar avisos")
+        orderBlocked.shows("Robô atendendo", "Um aviso está desligado no celular: Pedidos da casa", "Ligar avisos")
         orderBlocked.doesNotShow("Avisos desligados: se o robô parar, você não fica sabendo.")
         unblockChannel(OrderAlerts.CHANNEL_ID)
 
@@ -320,12 +320,12 @@ class AvisosDoRoboScreenTest : ShellHarness() {
         assertTrue(texts(blindBlocked).none { it.contains("Clientes sem resposta") })
         unblockChannel(BlindWindowNotice.CHANNEL_ID)
 
-        // "Cliente pediu a loja" desligado: mostra o nome do canal e o botão abre as configurações do app.
+        // "Cliente pediu a casa" desligado: mostra o nome do canal e o botão abre as configurações do app.
         blockChannel(StoreRequestAlerts.CHANNEL_ID)
         val storeBlocked = relaunch(AppNavigationState().navigate(Destination.Tab(com.barberflow.app.ui.shell.MainTab.PEDIDOS)))
         storeBlocked.shows(
             "Robô atendendo",
-            "Um aviso está desligado no celular: Cliente pediu a loja",
+            "Um aviso está desligado no celular: Cliente pediu a casa",
             "Ligar avisos",
         )
         storeBlocked.doesNotShow("Avisos desligados: se o robô parar, você não fica sabendo.")
@@ -343,7 +343,7 @@ class AvisosDoRoboScreenTest : ShellHarness() {
 
         blockChannel(OrderAlerts.CHANNEL_ID)
         val orderBlocked = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)))
-        orderBlocked.shows("Um aviso está desligado no celular: Pedidos da adega")
+        orderBlocked.shows("Um aviso está desligado no celular: Pedidos da casa")
         orderBlocked.doesNotShow(
             "Avisos desligados: se o robô parar, você não fica sabendo.",
             "Avisos ligados: o celular te avisa se o robô parar",
@@ -360,7 +360,7 @@ class AvisosDoRoboScreenTest : ShellHarness() {
 
         blockChannel(StoreRequestAlerts.CHANNEL_ID)
         val twoBlocked = relaunch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)))
-        twoBlocked.shows("Avisos desligados no celular: Cliente pediu a loja e Clientes sem resposta")
+        twoBlocked.shows("Avisos desligados no celular: Cliente pediu a casa e Clientes sem resposta")
         twoBlocked.doesNotShow(
             "Avisos ligados: o celular te avisa se o robô parar",
             "Avisos desligados: se o robô parar, você não fica sabendo.",

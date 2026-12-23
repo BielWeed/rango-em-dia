@@ -133,7 +133,10 @@ private fun avisoDoTeste(casa: CasaParaTestar?): String {
         casa.semHorario.isEmpty() -> ""
         else -> " Falta colocar o horário de ${casa.semHorario.joinToString(" e ")}: no teste fica aberto o dia todo."
     } + when {
-        casa.fechadoNaMao.isEmpty() -> ""
+        casa.nome.isBlank() -> " Falta o nome da casa: sem ele, o robô não responde no WhatsApp."
+        else -> ""
+    } + when {
+        casa.fechadoNaMao.isEmpty() -> if (casa.pausada) " Os pedidos estão pausados: no teste o robô vende assim mesmo." else ""
         else -> " Você fechou ${casa.fechadoNaMao.joinToString(" e ")}: no teste o robô vende assim mesmo."
     }
     val fingida = casa.fingeQueE ?: return HOUSE_TEST_NOTICE_TEXT + falta

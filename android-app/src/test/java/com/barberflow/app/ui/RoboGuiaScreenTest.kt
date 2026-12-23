@@ -336,7 +336,7 @@ class RoboGuiaScreenTest : ShellHarness() {
         val settings = MessagingSettings(context)
         val previousLauncher = settingsActivityLauncher
         val fallbackNotificacoes = "Abra as Configurações do celular e procure “Acesso a notificações”."
-        val fallbackAppInfo = "Não foi possível abrir as informações do app. Abra Configurações › Apps › Adega Flow."
+        val fallbackAppInfo = "Não foi possível abrir as informações do app. Abra Configurações › Apps › Rango em Dia."
         try {
             settings.operationalEnabled = true
             settingsActivityLauncher = { _, _ -> throw SecurityException("bloqueado pela ROM") }

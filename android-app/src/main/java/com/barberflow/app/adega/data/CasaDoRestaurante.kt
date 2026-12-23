@@ -213,7 +213,9 @@ class RoomCasaRepository(private val db: AppDatabase) {
             (1..7).map { Turno("teste-${c.id}-$it", c.id, it, VIRADA_MINUTO, VIRADA_MINUTO, FIM_DO_DIA_MINUTO) }
         }
         val fingeQueE = momento(olhados, if (comHorario.isEmpty()) turnos else guardado.turnos, CasaAgora(), agora, fuso).voltaAs
-        val hoje = diaDaCasa(agora, fuso)
+        // "Fechada só hoje" e pausa de meia hora já acabaram na hora que o teste finge: avisar delas confundiria.
+        val naHoraDoTeste = fingeQueE ?: agora
+        val hoje = diaDaCasa(naHoraDoTeste, fuso)
         val fechados = comoEsta.cardapios.filter { it.ativo && it.fechado?.valeEm(hoje) == true }.map { it.nome.trim() }
         CasaParaTestar(
             nome = ajustes.storeName,
@@ -227,6 +229,7 @@ class RoomCasaRepository(private val db: AppDatabase) {
             fotografadaEm = agora,
             semHorario = semHorario.map { it.nome.trim() },
             fechadoNaMao = if (casa.casaAgora().fechada?.valeEm(hoje) == true) listOf("a casa") else fechados,
+            pausada = when (val pausa = casa.casaAgora().pausa) { null -> false; Pausa.AteEuVoltar -> true; is Pausa.Ate -> pausa.quando.isAfter(naHoraDoTeste) },
         )
     }
 
@@ -253,6 +256,8 @@ data class CasaParaTestar(
     val semHorario: List<String> = emptyList(),
     /** O que a casa fechou na mão ("a casa" ou os cardápios): no teste vende assim mesmo, e a tela avisa. */
     val fechadoNaMao: List<String> = emptyList(),
+    /** Pedidos pausados na casa de verdade: no teste vende assim mesmo, e a tela avisa. */
+    val pausada: Boolean = false,
 ) {
     fun loja(agora: Instant): LojaNoTurno = lojaNaHora(horaNoTeste(agora))
 

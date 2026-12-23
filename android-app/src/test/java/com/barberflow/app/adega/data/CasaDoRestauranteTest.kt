@@ -239,6 +239,9 @@ class CasaDoRestauranteTest {
         val fotoFechadaHoje = casa.paraTestar(agora = meioDia)!!
         assertNull(fotoFechadaHoje.fingeQueE)
         assertTrue(fotoFechadaHoje.loja(meioDia).recebendo)
+        assertEquals(listOf("a casa"), fotoFechadaHoje.fechadoNaMao); assertTrue(fotoFechadaHoje.pausada)
+        // Depois do turno, o teste finge a sexta seguinte: o "só hoje" já não vale lá.
+        assertTrue(casa.paraTestar(agora = meioDia.plusSeconds(3 * 3_600L))!!.fechadoNaMao.isEmpty())
 
         casa.fechar(soHoje = false, meioDia)
         assertTrue(casa.paraTestar(agora = meioDia)!!.loja(meioDia).recebendo)
@@ -246,6 +249,7 @@ class CasaDoRestauranteTest {
         casa.abrir()
         casa.pausar(meioDia.plusSeconds(1_800))
         assertTrue(casa.paraTestar(agora = meioDia)!!.loja(meioDia).recebendo)
+        assertTrue(casa.paraTestar(agora = meioDia)!!.pausada); assertFalse(casa.paraTestar(agora = meioDia.plusSeconds(1_801))!!.pausada)
 
         val cedo = Instant.parse("2026-12-25T11:00:00Z")
         val abertura = Instant.parse("2026-12-25T14:00:00Z")
@@ -267,6 +271,19 @@ class CasaDoRestauranteTest {
         robo.send("Bia")
         assertFalse(robo.bubbles.value.last { !it.fromClient }.text.contains("Estamos fechados agora"))
         assertTrue("o teste não grava horário", pronto().turnos.isEmpty())
+    }
+
+    @Test fun testeComACasaFechadaAvisaUmaVezSo() = runBlocking {
+        casa.mudar { _, _ ->
+            val c = montar(setOf("prato")) { "f${n++}" }; val id = c.cardapios.first { it.tipo == TipoCardapio.PRINCIPAL }.id
+            c to listOf(Turno("t-sex", id, diaIso = 5, aceitaDe = 660, entregaDe = 690, aceitaAte = 840))
+        }.also { assertEquals(ResultadoDaMudanca.Gravada, it) }
+        var agora = Instant.parse("2026-12-25T16:59:00Z") // sexta, 13:59
+        val robo = RobotSimulator(clock = { agora.toEpochMilli() }, casa = casa.paraTestar(agora = agora)!!)
+        robo.send("oi"); robo.send("Bia"); agora = agora.plusSeconds(1_800)
+        fun doRobo() = robo.bubbles.value.count { !it.fromClient }
+        val antes = doRobo(); robo.send("oi"); assertEquals("avisa que fechou", antes + 1, doRobo())
+        robo.send("oi"); assertEquals("não repete", antes + 1, doRobo())
     }
 
     @Test fun testarComUmCardapioSemHorarioOuFechadoNaMao() = runBlocking {

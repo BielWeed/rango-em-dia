@@ -130,6 +130,7 @@ class OrderTurnRunner(
         withEmojis: Boolean,
         timeoutMinutes: Int,
         reviewUndelivered: Boolean = false,
+        closedNoticeDelivered: Boolean = false,
     ): OrderTurnOutcome {
         val stored = sessions.load(conversationId)
         val outcome = executeWithSession(
@@ -141,6 +142,7 @@ class OrderTurnRunner(
             withEmojis = withEmojis,
             timeoutMinutes = timeoutMinutes,
             reviewUndelivered = reviewUndelivered,
+            closedNoticeDelivered = closedNoticeDelivered,
         )
         sessions.save(conversationId, clientId, outcome.state, now)
         return outcome
