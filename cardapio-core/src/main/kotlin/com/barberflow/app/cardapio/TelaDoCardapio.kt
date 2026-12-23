@@ -98,22 +98,26 @@ fun estadoDoCardapio(
 }
 
 /**
- * O que falta para o robô vender alguma coisa, para a lista de primeiros passos; `null` = já dá para vender. Olha a semana inteira
- * e ignora o "acabou": prato só de sexta conta, e feijão que acabou hoje não desfaz o passo.
+ * O que falta para a casa vender, para a lista de primeiros passos; `null` = já dá para vender. Só olha os cardápios principais:
+ * bebida acompanha, não abre a casa. Olha a semana inteira e ignora o "acabou": feijão que acabou hoje não desfaz o passo.
  */
 fun oQueFaltaNoCardapio(c: CardapioDaCasa, turnos: List<Turno>, dia: LocalDate): String? {
     val semAcabou = c.copy(itens = c.itens.map { it.copy(acabou = null) }, lista = c.lista.map { it.copy(acabou = null) })
-    val ligados = c.cardapios.filter { it.ativo }
-    val itens = ligados.associate { it.id to itensAtivosDoCardapio(semAcabou, it.id) }
-    if (itens.values.all { it.isEmpty() }) return "Escolha o que a casa vende"
-    val vendem = ligados.filter { cardapio ->
-        itens.getValue(cardapio.id).any { item -> (0L..6L).any { situacao(semAcabou, item.id, dia.plusDays(it)) is Situacao.AVenda } }
+    val principais = c.cardapios.filter { it.ativo && it.tipo == TipoCardapio.PRINCIPAL }
+    if (principais.isEmpty()) return "Escolha o que a casa vende"
+    val itens = principais.associate { it.id to itensAtivosDoCardapio(semAcabou, it.id) }
+    if (itens.values.all { it.isEmpty() }) return "Crie pelo menos um produto"
+    val semana = (0L..6L).map { dia.plusDays(it) }
+    // Dias da semana em que cada cardápio tem o que vender.
+    val vende = itens.mapValues { (_, lista) -> semana.filter { d -> lista.any { situacao(semAcabou, it.id, d) is Situacao.AVenda } }.map { it.dayOfWeek.value }.toSet() }
+    if (vende.values.all { it.isEmpty() }) {
+        val motivos = itens.values.flatten().flatMap { item -> semana.mapNotNull { (situacao(semAcabou, item.id, it) as? Situacao.Sumiu)?.motivo } }
+        val soFaltaOpcao = MotivoSumiu.SEM_OPCAO in motivos && MotivoSumiu.SEM_PRECO !in motivos
+        return if (soFaltaOpcao) "Complete as opções dos produtos" else "Coloque o preço dos produtos"
     }
-    if (vendem.isEmpty()) return "Coloque o preço dos produtos"
-    // Bebidas acompanham o que estiver aberto: sozinhas, sem horário de um cardápio principal, não abrem a casa.
-    val comHorario = turnos.map { it.cardapioId }.toSet()
-    if (vendem.none { it.tipo == TipoCardapio.PRINCIPAL && it.id in comHorario }) return "Coloque os dias e as horas de atendimento"
-    return null
+    val doPrincipal = turnos.filter { it.cardapioId in vende }
+    if (doPrincipal.none { vende.getValue(it.cardapioId).isNotEmpty() }) return "Coloque os dias e as horas de atendimento"
+    return if (doPrincipal.any { it.diaIso in vende.getValue(it.cardapioId) }) null else "Os produtos e os horários estão em dias diferentes"
 }
 
 fun linhasDosItens(c: CardapioDaCasa, cardapioId: String, dia: LocalDate): List<LinhaDoItem> {

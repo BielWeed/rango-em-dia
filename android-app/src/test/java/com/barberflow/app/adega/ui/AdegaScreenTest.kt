@@ -236,6 +236,22 @@ class AdegaScreenTest : ShellHarness() {
     }
 
     @Test
+    fun `hours summary never keeps a closing that already ended`() {
+        val sabado = java.time.LocalDate.of(2026, 12, 26)
+        val c = com.barberflow.app.adega.conversation.sample.SampleRestaurante.cardapio("marmita")
+        val turnos = c.cardapios.map { com.barberflow.app.cardapio.Turno(it.id, it.id, 6, 600, 600, 840) }
+        val pronto = com.barberflow.app.adega.data.Guardado.Pronto(c, turnos)
+        fun casa(fechada: String?) = com.barberflow.app.adega.data.RestauranteEntity(fechadaPelaCasa = fechada)
+        assertEquals("Ver e mudar", resumoDosHorarios(pronto, casa(null), sabado))
+        assertEquals("Fechada por você", resumoDosHorarios(pronto, casa("2026-12-26"), sabado))
+        assertEquals("o fechado de ontem já acabou", "Ver e mudar", resumoDosHorarios(pronto, casa("2026-12-25"), sabado))
+        val todosFechados = c.copy(cardapios = c.cardapios.map { it.copy(fechado = com.barberflow.app.cardapio.Acabou(null)) })
+        assertEquals("Fechada por você", resumoDosHorarios(pronto.copy(cardapio = todosFechados), casa(null), sabado))
+        assertEquals("Falta colocar", resumoDosHorarios(pronto.copy(turnos = emptyList()), casa(null), sabado))
+        assertEquals("O cardápio não abriu", resumoDosHorarios(com.barberflow.app.adega.data.Guardado.Estragado, casa(null), sabado))
+    }
+
+    @Test
     fun `owner chooses how the customer answers and the robot obeys`() {
         val activity = launchAdega()
         activity.shows("Como o cliente escolhe")

@@ -515,7 +515,11 @@ internal fun CardapioDaCasaFluxo(
     LaunchedEffect(abrirHorarios, guardadoOrNull) {
         val g = guardadoOrNull ?: return@LaunchedEffect
         if (!abrirHorarios) return@LaunchedEffect
-        if (g is Guardado.Pronto && tela == TelaDoFluxo.CARDAPIO) telaNome = TelaDoFluxo.HORARIOS.name
+        // Com um item aberto pela metade ele fica: abrir os horários por cima perderia o rascunho.
+        if (g is Guardado.Pronto && tela != TelaDoFluxo.ITEM && tela != TelaDoFluxo.PERGUNTA) {
+            limparAviso()
+            telaNome = TelaDoFluxo.HORARIOS.name
+        }
         onHorariosAtendido()
     }
 

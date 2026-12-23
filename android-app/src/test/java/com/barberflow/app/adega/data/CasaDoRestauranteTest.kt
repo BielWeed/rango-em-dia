@@ -232,7 +232,7 @@ class CasaDoRestauranteTest {
         assertEquals(ResultadoDaMudanca.Gravada, casa.mudar { c, _ -> c to emptyList() })
         val semTurno = casa.paraTestar(agora = meioDia)!!
         assertNull(semTurno.fingeQueE)
-        assertTrue(semTurno.semHorario); assertFalse(fotoFora.semHorario)
+        assertTrue(semTurno.semHorario.isNotEmpty()); assertTrue(fotoFora.semHorario.isEmpty())
         // Às 3h da manhã também: quem está cadastrando de madrugada quer ver o robô vender, não "estamos fechados".
         for (hora in listOf(meioDia, meioDia.plusSeconds(15 * 3_600L))) assertTrue(casa.paraTestar(agora = hora)!!.loja(hora).recebendo)
         val robo = RobotSimulator(clock = { meioDia.toEpochMilli() }, casa = semTurno)
@@ -240,6 +240,21 @@ class CasaDoRestauranteTest {
         robo.send("Bia")
         assertFalse(robo.bubbles.value.last { !it.fromClient }.text.contains("Estamos fechados agora"))
         assertTrue("o teste não grava horário", pronto().turnos.isEmpty())
+    }
+
+    @Test fun testarComUmCardapioSemHorarioOuFechadoNaMao() = runBlocking {
+        // Marmita das 10h às 14h e fechada na mão; pizza ainda sem horário. Sexta, 20h.
+        casa.mudar { _, _ ->
+            val c = montar(setOf("marmita", "pizza")) { "s${n++}" }
+            val marmita = c.cardapios.first { it.nome == "Marmitas" }.id
+            c.copy(cardapios = c.cardapios.map { if (it.id == marmita) it.copy(fechado = Acabou(null)) else it }) to (1..7).map { Turno("t$it", marmita, it, 600, 660, 840) }
+        }.also { assertEquals(ResultadoDaMudanca.Gravada, it) }
+        val noite = Instant.parse("2026-12-25T23:00:00Z")
+        val foto = casa.paraTestar(agora = noite)!!
+        assertEquals(listOf("Pizzas"), foto.semHorario)
+        assertEquals("finge a abertura da marmita, com a pizza junto", Instant.parse("2026-12-26T13:00:00Z"), foto.fingeQueE)
+        assertEquals(2, foto.loja(noite).casa.momento.valendo.size)
+        assertTrue("fechar na mão continua gravado", pronto().cardapio.cardapios.any { it.fechado != null })
     }
 
     @Test fun testarUmItemFingeAHoraDoCardapioDele() = runBlocking {

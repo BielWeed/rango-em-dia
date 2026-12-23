@@ -25,6 +25,18 @@ class TelaDoCardapioTest {
         // O que acabou hoje não desfaz o passo, e o horário de outro cardápio não serve.
         assertNull(oQueFaltaNoCardapio(casa.copy(itens = casa.itens.map { it.copy(acabou = Acabou(null)) }), turnos, SEXTA))
         assertEquals("Coloque os dias e as horas de atendimento", oQueFaltaNoCardapio(casa, turnos.map { it.copy(cardapioId = "outro") }, SEXTA))
+        // Cardápio criado e ainda sem produto; produto só de sábado com horário só de sexta.
+        assertEquals("Crie pelo menos um produto", oQueFaltaNoCardapio(casa.copy(itens = emptyList()), turnos, SEXTA))
+        assertEquals("Os produtos e os horários estão em dias diferentes", oQueFaltaNoCardapio(casa.copy(itens = casa.itens.map { it.copy(dias = Dias(setOf(6))) }), turnos, SEXTA))
+        // Falta opção numa pergunta obrigatória: o preço está lá, então não é ele que falta.
+        val semMistura = casa.copy(opcoes = casa.opcoes.filter { it.etapaId != "mis" })
+        assertEquals("Complete as opções dos produtos", oQueFaltaNoCardapio(semMistura, turnos, SEXTA))
+        // Bebida com preço não esconde que a marmita ainda está sem preço, com ou sem horário.
+        val comAgua = semPreco.copy(
+            cardapios = semPreco.cardapios + bebidas, categorias = semPreco.categorias + Categoria("c-beb", "bebidas", "Bebidas"),
+            itens = semPreco.itens + Item("agua", "c-beb", "Água", precoCents = 400),
+        )
+        for (t in listOf(emptyList(), turnos)) assertEquals("Coloque o preço dos produtos", oQueFaltaNoCardapio(comAgua, t, SEXTA))
     }
 
     // ---- 1. Topo do cardápio

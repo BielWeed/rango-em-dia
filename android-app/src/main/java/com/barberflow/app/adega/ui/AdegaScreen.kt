@@ -61,6 +61,7 @@ import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.conversation.ConversationStyles
 import com.barberflow.app.cardapio.TipoCardapio
+import com.barberflow.app.cardapio.diaDaCasa
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ConversationPreferencesEntity
 import com.barberflow.app.adega.conversation.sample.TestarRoboDialog
@@ -80,6 +81,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -115,12 +118,21 @@ private data class TesteRoboAberto(
     val casa: CasaParaTestar?,
 )
 
-internal fun resumoDosHorarios(cardapio: Guardado?, fechadaPelaCasa: Boolean): String = when {
-    cardapio == null -> ""
-    cardapio !is Guardado.Pronto -> "Monte o cardápio primeiro"
-    fechadaPelaCasa -> "Fechada por você"
-    cardapio.cardapio.cardapios.any { c -> c.ativo && c.tipo == TipoCardapio.PRINCIPAL && cardapio.turnos.none { it.cardapioId == c.id } } -> "Falta colocar"
-    else -> "Ver e mudar"
+internal fun resumoDosHorarios(guardado: Guardado?, casa: RestauranteEntity, dia: LocalDate): String {
+    val pronto = when (guardado) {
+        null -> return ""
+        Guardado.Nenhum -> return "Monte o cardápio primeiro"
+        Guardado.Estragado -> return "O cardápio não abriu"
+        is Guardado.Pronto -> guardado
+    }
+    val principais = pronto.cardapio.cardapios.filter { it.ativo && it.tipo == TipoCardapio.PRINCIPAL }
+    // "Fechar só hoje" fica gravado com a data: no dia seguinte já não vale.
+    val casaFechada = casa.casaAgora().fechada?.valeEm(dia) == true
+    return when {
+        casaFechada || (principais.isNotEmpty() && principais.all { it.fechado?.valeEm(dia) == true }) -> "Fechada por você"
+        principais.any { c -> pronto.turnos.none { it.cardapioId == c.id } } -> "Falta colocar"
+        else -> "Ver e mudar"
+    }
 }
 
 @Suppress("UNUSED_PARAMETER")
@@ -313,7 +325,7 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                 SettingsCard {
                     SettingsValueRow(
                         title = "Horários de atendimento",
-                        value = resumoDosHorarios(cardapioOrNull, casa.fechadaPelaCasa != null),
+                        value = resumoDosHorarios(cardapioOrNull, casa, diaDaCasa(Instant.now(), ZoneId.systemDefault())),
                         enabled = enabled,
                         onClick = host.openHorarios,
                     )

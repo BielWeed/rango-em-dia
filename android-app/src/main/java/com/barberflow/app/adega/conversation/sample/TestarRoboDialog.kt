@@ -129,11 +129,14 @@ private fun nomeDiaSemana(dia: DayOfWeek): String = when (dia) {
 
 private fun avisoDoTeste(casa: CasaParaTestar?): String {
     if (casa == null) return TEST_NOTICE_TEXT
-    if (casa.semHorario) return "$HOUSE_TEST_NOTICE_TEXT Falta colocar os horários: o teste finge que a casa está aberta."
-    val fingida = casa.fingeQueE ?: return HOUSE_TEST_NOTICE_TEXT
+    val falta = when {
+        casa.semHorario.isEmpty() -> ""
+        else -> " Falta colocar o horário de ${casa.semHorario.joinToString(" e ")}: no teste fica aberto o dia todo."
+    }
+    val fingida = casa.fingeQueE ?: return HOUSE_TEST_NOTICE_TEXT + falta
     val local = fingida.atZone(casa.fuso)
     val hora = "${local.hour.toString().padStart(2, '0')}:${local.minute.toString().padStart(2, '0')}"
-    return "$HOUSE_TEST_NOTICE_TEXT Está fora do horário agora: o teste finge que é ${nomeDiaSemana(local.dayOfWeek)}, $hora."
+    return "$HOUSE_TEST_NOTICE_TEXT Está fora do horário agora: o teste finge que é ${nomeDiaSemana(local.dayOfWeek)}, $hora.$falta"
 }
 
 /**
