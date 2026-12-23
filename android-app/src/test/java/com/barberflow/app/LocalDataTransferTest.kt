@@ -2625,6 +2625,30 @@ class LocalDataTransferTest {
         assertNotNull(targetDb.orders().order("ord-open"))
     }
 
+    /** Freguês antigo com um pedido aberto: sem nenhuma entrega na cópia, voltava como cliente novo e pagava o Pix antes. */
+    @Test
+    fun regularCustomerWithAnOpenOrderIsNotNewAfterRestoringATrimmedBackup() = withTwoDatabases { sourceDb, targetDb ->
+        seedRichAdega(sourceDb)
+        val dayMs = 24L * 60L * 60L * 1_000L
+        val exportNow = baseNow + 60_000L
+        sourceDb.dao().saveClient(ClientEntity("cli-fiel", "Freguês Fiel", "11900000004"))
+        for (i in 0 until 12) {
+            val at = exportNow - (200L - i) * dayMs
+            insertRawOrderWithChildren(db = sourceDb, id = "ord-fiel-$i", orderNumber = 400 + i, clientId = "cli-fiel", status = "DELIVERED", createdAt = at, deliveredAt = at, itemCount = 1, eventCount = 1)
+        }
+        insertRawOrderWithChildren(db = sourceDb, id = "ord-fiel-aberto", orderNumber = 420, clientId = "cli-fiel", status = "NEW", createdAt = exportNow - 1_000L, itemCount = 1, eventCount = 1)
+        val inteira = LocalDataTransfer(sourceDb, now = { exportNow }).exportToStream(ByteArrayOutputStream()).restorableRecordCount.toInt()
+
+        val out = ByteArrayOutputStream()
+        val resumo = LocalDataTransfer(sourceDb, now = { exportNow }, maxRestoreRecords = inteira).exportToStream(out)
+        assertNotNull("a cópia precisa ter sido encurtada", resumo.ordersFromEpochMs)
+        LocalDataTransfer(targetDb, now = { exportNow + 60_000L }, maxRestoreRecords = inteira).restoreJson(out.toString("UTF-8"))
+
+        assertNull("as mais velhas saem", targetDb.orders().order("ord-fiel-0"))
+        assertNotNull("a última entrega fica", targetDb.orders().order("ord-fiel-11"))
+        assertTrue(targetDb.orders().deliveredCountForClient("cli-fiel") > 0)
+    }
+
     @Test
     fun whenProtectedDataAloneExceedsLimitExportKeepsAllDataAndMarksUnsupported() = withDatabase { db ->
         seedRichAdega(db)
@@ -2697,16 +2721,16 @@ class LocalDataTransferTest {
             ordersFromEpochMs = cutoffMs,
         )
         assertEquals(
-            "Cópia salva com os pedidos desde 04/06/2026. Os mais antigos só existem neste celular: restaurar aqui apaga esses." to FeedbackKind.WARNING,
+            "Cópia salva com os pedidos desde 04/06/2026. Dos mais antigos, foram só os últimos de cada cliente: restaurar aqui apaga o resto." to FeedbackKind.WARNING,
             exportBackupFeedback(partial, saoPauloZone),
         )
         assertEquals(
-            "Cópia salva com os pedidos desde 05/06/2026. Os mais antigos só existem neste celular: restaurar aqui apaga esses." to FeedbackKind.WARNING,
+            "Cópia salva com os pedidos desde 05/06/2026. Dos mais antigos, foram só os últimos de cada cliente: restaurar aqui apaga o resto." to FeedbackKind.WARNING,
             exportBackupFeedback(partial, ZoneId.of("UTC")),
         )
         // O corte caiu no meio do dia 04: a manhã dele ficou de fora, e a promessa começa no dia 05.
         assertEquals(
-            "Cópia salva com os pedidos desde 05/06/2026. Os mais antigos só existem neste celular: restaurar aqui apaga esses." to FeedbackKind.WARNING,
+            "Cópia salva com os pedidos desde 05/06/2026. Dos mais antigos, foram só os últimos de cada cliente: restaurar aqui apaga o resto." to FeedbackKind.WARNING,
             exportBackupFeedback(partial.copy(lastLeftOutEpochMs = cutoffMs - 3_600_000L), saoPauloZone),
         )
 

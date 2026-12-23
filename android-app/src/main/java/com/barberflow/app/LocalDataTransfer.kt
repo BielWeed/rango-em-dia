@@ -612,7 +612,7 @@ class LocalDataTransfer internal constructor(
 
     /**
      * Escolhe os pedidos encerrados mais velhos para deixar de fora até caber com folga de 10%.
-     * Nunca ficam de fora: abertos, os da janela [recentWindowMs] e o último pedido não cancelado de cada cliente.
+     * Nunca ficam de fora: abertos, os da janela [recentWindowMs] o último pedido não cancelado e a última entrega de cada cliente.
      * `null` = com esta janela não cabe.
      */
     private fun planOrderPruning(
@@ -624,19 +624,25 @@ class LocalDataTransfer internal constructor(
     ): PruningPlan? {
         val recentCutoff = (exportNowMs - recentWindowMs).coerceAtLeast(0L)
 
-        // Último pedido não cancelado de cada cliente ("Repetir o último"), sem window functions (SQLite 3.18 / API 26).
+        // Último pedido não cancelado de cada cliente ("Repetir o último") e a última entrega dele: com um pedido aberto, as entregas
+        // velhas saíam todas, e o freguês antigo voltava como cliente novo (Pix antes, um pedido por vez). Sem window functions (API 26).
         val protectedLastOrderIds = HashSet<String>()
         readable.query(
-            "SELECT id, clientId FROM orders " +
+            "SELECT id, clientId, status FROM orders " +
                 "WHERE clientId IS NOT NULL AND status != 'CANCELLED' " +
                 "ORDER BY clientId, createdAt DESC, orderNumber DESC, id DESC",
         ).use { cursor ->
             var lastClientId: String? = null
+            var lastDeliveredOf: String? = null
             while (cursor.moveToNext()) {
                 val clientId = cursor.getString(1)
                 if (clientId != lastClientId) {
                     protectedLastOrderIds.add(cursor.getString(0))
                     lastClientId = clientId
+                }
+                if (clientId != lastDeliveredOf && cursor.getString(2) == "DELIVERED") {
+                    protectedLastOrderIds.add(cursor.getString(0))
+                    lastDeliveredOf = clientId
                 }
             }
         }
