@@ -128,10 +128,18 @@ internal class Listas(private val casa: CasaNoTurno) {
 
     fun comRetiraveis(m: Montagem): List<Int> = m.carrinho.indices.filter { m.carrinho[it].retrato.retiraveis.isNotEmpty() }
 
-    fun etapasDaUltima(m: Montagem): List<EtapaAVenda> {
-        val ultima = m.carrinho.lastOrNull() ?: return emptyList()
-        val item = aVenda(ultima.itemId) ?: return emptyList()
-        val tamanhoId = tamanhoDe(item, ultima.escolhas)
+    /** A linha que "Repetir com mudança" copia: a já escolhida em `linha`, a única do destaque com etapas, ou a última. */
+    fun linhaParaRepetir(m: Montagem): Int? {
+        if (m.carrinho.isEmpty()) return null
+        m.linha?.takeIf { it in m.carrinho.indices }?.let { return it }
+        m.destaque.singleOrNull()?.takeIf { m.carrinho.getOrNull(it)?.retrato?.temEtapas == true }?.let { return it }
+        return m.carrinho.lastIndex
+    }
+
+    fun etapasParaRepetir(m: Montagem): List<EtapaAVenda> {
+        val alvo = linhaParaRepetir(m)?.let(m.carrinho::getOrNull) ?: return emptyList()
+        val item = aVenda(alvo.itemId) ?: return emptyList()
+        val tamanhoId = tamanhoDe(item, alvo.escolhas)
         return item.etapas.filter { possiveis(m, it, tamanhoId).isNotEmpty() }
     }
 
@@ -228,14 +236,15 @@ internal class Listas(private val casa: CasaNoTurno) {
     private fun varios(m: Montagem): Desenho? {
         val categoria = categoria(m) ?: return null
         val itens = itensDaCategoria(c, categoria.id, hoje).ifEmpty { return null }
-        // A saída vai sozinha, como o "Nenhum": por isso é uma só.
-        val saida = verCarrinho(m).ifEmpty { if (entradas(m).size > 1) listOf(Opcao(VOLTAR, "Voltar")) else emptyList() }
+        val temVolta = entradas(m).size > 1 || visiveis(categoria.cardapioId).size > 1
+        // "Ver carrinho" vem na posição de saída de `lerEscolhas` e "Voltar" por último, só quando há para onde voltar.
+        val saidas = verCarrinho(m) + if (temVolta) listOf(Opcao(VOLTAR, "Voltar")) else emptyList()
         // Trinta itens com descrição comprida não cabem numa mensagem: aí fica só nome e preço em todos.
         val comDescricao = itens.sumOf { it.item.descricao.length } <= MAX_DESCRICOES
         fun descricao(i: Item) = if (comDescricao && i.descricao.isNotBlank()) "\n${limpo(i.descricao)}" else ""
         return Desenho(
-            opcoes = itens.map { Opcao("item:${it.item.id}", "${limpo(it.item.nome)}, ${reais(it.item.precoCents ?: 0L)}${descricao(it.item)}") } + saida,
-            limite = Limite(if (saida.isEmpty()) 1 else 0, itens.size),
+            opcoes = itens.map { Opcao("item:${it.item.id}", "${limpo(it.item.nome)}, ${reais(it.item.precoCents ?: 0L)}${descricao(it.item)}") } + saidas,
+            limite = Limite(if (saidas.isEmpty()) 1 else 0, itens.size),
             titulo = "${limpo(categoria.nome)}: ${if (casa.umPorVez) "qual vai ser?" else "escolha uma ou mais"}",
             extra = when {
                 !casa.umPorVez -> exemplo(TUDO_JUNTO, itens.indices.map { it + 1 }, itens.size)
@@ -256,7 +265,14 @@ internal class Listas(private val casa: CasaNoTurno) {
         val nomes = m.escolhidos.map { limpo(nomeDoItem(it)) }
         if (nomes.size == 1) return quantasDe(nomes.single(), c.itens.firstOrNull { it.id == m.escolhidos.single() }?.precoCents)
         val exemplo = nomes.indices.joinToString(" ") { "${3 - it % 3}" }
-        return Desenho(titulo = "Quantas de cada, nesta ordem?", corpo = if (nomes.any { ',' in it || CONTAGEM.containsMatchIn(it) }) nomes else listOf(nomes.joinToString(", ")), extra = listOf("Exemplo: $exemplo"))
+        val temContagem = nomes.any { CONTAGEM.containsMatchIn(it) }
+        // Nome com contagem já leva várias peças por 1: sem avisar, quem quer 8 peças responde 8 e paga 8 porções.
+        val porcao = if (temContagem) listOf("O número 1 já leva a porção inteira.") else emptyList()
+        return Desenho(
+            titulo = "Quantas de cada, nesta ordem?",
+            corpo = if (temContagem || nomes.any { ',' in it }) nomes else listOf(nomes.joinToString(", ")),
+            extra = porcao + "Exemplo: $exemplo",
+        )
     }
 
     private fun comoQuer(m: Montagem): Desenho? {
@@ -391,10 +407,11 @@ internal class Listas(private val casa: CasaNoTurno) {
         val linhas = when {
             destaque.isNotEmpty() -> destaque.flatMap { listOf("*${tituloDaLinha(it)}*") + listOfNotNull(detalheDaLinha(it)) }
             m.carrinho.size <= COM_DETALHE -> m.carrinho.flatMap { listOf("*${tituloDaLinha(it)}*") + listOfNotNull(detalheCurto(it)) }
-            else -> m.carrinho.map { cortado(tituloDaLinha(it), 110) }
+            else -> linhasDoCarrinho(m.carrinho)
         }
         val ingrediente = if (comRetiraveis(m).isEmpty()) emptyList() else listOf(Opcao(INGREDIENTE, "Tirar ingrediente"))
-        val repetir = if (m.carrinho.last().retrato.temEtapas) listOf(Opcao(REPETIR, "Repetir com mudança")) else emptyList()
+        val alvo = linhaParaRepetir(m)?.let(m.carrinho::getOrNull)
+        val repetir = if (alvo?.retrato?.temEtapas == true) listOf(Opcao(REPETIR, "Repetir com mudança")) else emptyList()
         return Desenho(
             opcoes = listOf(Opcao(FECHAR, "Fechar pedido"), Opcao(PEDIR, "Pedir mais"), Opcao(MUDAR_QUANTIDADE, "Mudar quantidade"), Opcao(TIRAR, "Tirar um item")) +
                 ingrediente + repetir,
@@ -434,8 +451,12 @@ internal class Listas(private val casa: CasaNoTurno) {
     }
 
     private fun qualEtapa(m: Montagem): Desenho? {
-        val etapas = etapasDaUltima(m).ifEmpty { return null }
-        return Desenho(etapas.map { Opcao("etapa:${it.etapa.id}", maiuscula(limpo(it.etapa.nome))) } + verCarrinho(m), titulo = "O que quer mudar?")
+        val alvo = linhaParaRepetir(m)?.let(m.carrinho::getOrNull) ?: return null
+        val etapas = etapasParaRepetir(m).ifEmpty { return null }
+        return Desenho(
+            etapas.map { Opcao("etapa:${it.etapa.id}", maiuscula(limpo(it.etapa.nome))) } + verCarrinho(m),
+            titulo = "${limpo(alvo.retrato.nome)}: o que quer mudar?",
+        )
     }
 }
 

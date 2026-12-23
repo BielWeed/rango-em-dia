@@ -20,9 +20,22 @@ data class Fala(
 )
 
 /** O texto que vai para o WhatsApp, igual às telas aprovadas (`docs/design/2026-12-restaurante`). */
-fun texto(fala: Fala): String = buildList<String> {
+fun texto(fala: Fala): String {
+    val completo = montarTexto(fala, fala.avisos)
+    if (completo.length <= MAX_MENSAGEM || fala.avisos.isEmpty()) return completo
+    // Quando há muitos avisos, corta só o fim deles para nunca perder o total nem as opções no rodapé.
+    for (k in fala.avisos.size - 1 downTo 0) {
+        val tentativa = montarTexto(fala, fala.avisos.take(k) + maisMudancas(fala.avisos.size - k))
+        if (tentativa.length <= MAX_MENSAGEM) return tentativa
+    }
+    return montarTexto(fala, emptyList())
+}
+
+private fun maisMudancas(quantas: Int): String = if (quantas == 1) "E mais 1 mudança." else "E mais $quantas mudanças."
+
+private fun montarTexto(fala: Fala, avisos: List<String>): String = buildList<String> {
     fala.saudacao?.let { add(it) }
-    if (fala.avisos.isNotEmpty()) { addAll(fala.avisos); add("") }
+    if (avisos.isNotEmpty()) { addAll(avisos); add("") }
     if (fala.montando.isNotEmpty()) { add("*${fala.montando.first()}*"); addAll(fala.montando.drop(1)); add("") }
     fala.titulo?.let { add("*$it*") }
     addAll(fala.corpo)
@@ -127,11 +140,11 @@ fun preparoDaLinha(l: LinhaDoCarrinho): List<ParteDoPreparo> {
 /** "Borda de requeijão" na pergunta "borda" já diz tudo: "Borda: borda de requeijão" repete. */
 private fun jaDizAEtapa(d: DetalheDaEtapa) = d.opcoes.isNotEmpty() && d.opcoes.all { minuscula(limpo(it.nome)).startsWith(minuscula(limpo(d.etapa))) }
 
-private fun partes(l: LinhaDoCarrinho): List<String> {
+private fun partes(l: LinhaDoCarrinho, semPrimeiro: Boolean = false): List<String> {
     val sem = l.sem.groupBy { it.chave.substringBefore('/') }
     fun semDe(dono: String) = sem[dono].orEmpty().map { "SEM ${minuscula(limpo(it.nome))}" }
-    fun opcao(o: OpcaoEscolhida) = (listOf(minuscula(limpo(o.nome))) + semDe(o.id)).joinToString(" ")
-    return l.retrato.detalhes.filter { it.jeito != Jeito.TAMANHO }.map { d ->
+    fun opcao(o: OpcaoEscolhida) = (listOf(minuscula(limpo(o.nome))) + if (semPrimeiro) emptyList() else semDe(o.id)).joinToString(" ")
+    val escolhas = l.retrato.detalhes.filter { it.jeito != Jeito.TAMANHO }.map { d ->
         val nomes = d.opcoes.map(::opcao)
         when (d.jeito) {
             Jeito.METADES -> when (nomes.size) { 1 -> nomes.single(); 2 -> nomes.joinToString(", ") { "metade $it" }; else -> nomes.joinToString(", ") { "1/${nomes.size} $it" } }
@@ -139,20 +152,59 @@ private fun partes(l: LinhaDoCarrinho): List<String> {
             Jeito.COM_NOME -> if (jaDizAEtapa(d)) emLista(nomes) else "${limpo(d.etapa)}: ${emLista(nomes)}"
             else -> nomes.joinToString(", ")
         }
-    } + listOf(semDe("item").joinToString(", ")).filter { it.isNotEmpty() }
+    }
+    if (!semPrimeiro) return escolhas + listOf(semDe("item").joinToString(", ")).filter { it.isNotEmpty() }
+    // Ao cortar o texto, o que NÃO vai precisa vir antes das escolhas para nunca sumir no corte.
+    val todosSem = l.sem.map { r ->
+        "SEM ${minuscula(limpo(r.nome))}" + r.de?.takeIf { l.retrato.retiraveis.count { t -> t.nome == r.nome } > 1 }?.let { " ${em(limpo(it))}" }.orEmpty()
+    }
+    return listOf(todosSem.joinToString(", ")).filter { it.isNotEmpty() } + escolhas
+}
+
+private const val TETO_LINHAS = 3_000
+private const val MIN_DETALHE = 10
+
+/** Procura por busca binária o maior tamanho de detalhe que cabe em [teto], sem degrau brusco; `null` = nem o mínimo cabe. */
+private fun maiorDetalheQueCabe(max: Int, teto: Int = TETO_LINHAS, montar: (Int) -> List<String>): List<String>? {
+    if (max <= 0) return null
+    val min = minOf(MIN_DETALHE, max)
+    fun cabe(n: Int) = montar(n).sumOf { it.length + 1 } <= teto
+    if (!cabe(min)) return null
+    if (cabe(max)) return montar(max)
+    var lo = min
+    var hi = max
+    while (lo < hi) {
+        val meio = (lo + hi + 1) / 2
+        if (cabe(meio)) lo = meio else hi = meio - 1
+    }
+    return montar(lo)
 }
 
 /**
  * As linhas do resumo: "1x Marmita M: frango grelhado, arroz, feijão". Pedido enorme perde detalhe, nunca linha: a mensagem inteira
- * precisa caber no WhatsApp, e o carrinho mostra o detalhe de cada um.
+ * precisa caber no WhatsApp, e quando precisa cortar o "SEM ..." vem primeiro para não sumir.
  */
 internal fun linhasDoResumo(linhas: List<LinhaDoCarrinho>): List<String> {
-    fun com(detalhe: Int) = linhas.map { l ->
-        val partes = partes(l).joinToString(", ")
+    val inteiras = linhas.map { l ->
+        val p = partes(l).joinToString(", ")
         val nome = "${l.quantidade}x ${limpo(l.retrato.nome)}"
-        if (partes.isEmpty() || detalhe == 0) cortado(nome, 90) else "$nome: ${cortado(partes, detalhe)}"
+        if (p.isEmpty()) cortado(nome, 90) else "$nome: $p"
     }
-    return listOf(MAX_MENSAGEM, 160, 60).map(::com).firstOrNull { tentativa -> tentativa.sumOf { it.length + 1 } <= 3_000 } ?: com(0)
+    if (inteiras.sumOf { it.length + 1 } <= TETO_LINHAS) return inteiras
+    val preparadas = linhas.map { l -> cortado("${l.quantidade}x ${limpo(l.retrato.nome)}", 90) to partes(l, semPrimeiro = true).joinToString(", ") }
+    val max = preparadas.maxOfOrNull { it.second.length } ?: 0
+    return maiorDetalheQueCabe(max) { detalhe ->
+        preparadas.map { (nome, p) -> if (p.isEmpty()) nome else "$nome: ${cortado(p, detalhe)}" }
+    } ?: preparadas.map { it.first }
+}
+
+/** Carrinho grande sem destaque: mantém um detalhe curto (com o "SEM ..." primeiro) enquanto couber; só tira o detalhe se não couber. */
+internal fun linhasDoCarrinho(linhas: List<LinhaDoCarrinho>): List<String> {
+    val preparadas = linhas.map { l -> cortado(tituloDaLinha(l), 110) to partes(l, semPrimeiro = true).joinToString(", ") }
+    val max = minOf(160, preparadas.maxOfOrNull { it.second.length } ?: 0)
+    return maiorDetalheQueCabe(max) { detalhe ->
+        preparadas.map { (titulo, p) -> if (p.isEmpty()) titulo else "$titulo: ${cortado(p, detalhe)}" }
+    } ?: preparadas.map { it.first }
 }
 
 /** Para as telas que mostram muitas linhas: a mensagem inteira precisa caber no WhatsApp. */

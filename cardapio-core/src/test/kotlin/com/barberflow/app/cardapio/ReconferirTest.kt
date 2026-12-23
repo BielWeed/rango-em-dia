@@ -103,7 +103,7 @@ class ReconferirTest {
     @Test fun passouDaHoraDeVenderAlcool() {
         val c = marmitaCom().bebida("Cerveja", idade = "1"); c.vendeAlcool = false
         assertEquals(listOf(Mudanca.Saiu("Cerveja 600 ml")), c.confere().conferido.mudancas); assertEquals(1, c.carrinho.size)
-        assertEquals(listOf("Água, R$ 4,00", "Refrigerante lata, R$ 6,00", "Ver carrinho"), c.comeca().escolhe("Pedir mais").escolhe("Bebidas").opcoes)
+        assertEquals(listOf("Água, R$ 4,00", "Refrigerante lata, R$ 6,00", "Ver carrinho", "Voltar"), c.comeca().escolhe("Pedir mais").escolhe("Bebidas").opcoes)
         val combo = Conversa(hamburguer()).comeca().escolhe("X-salada").escolhe("Colocar bebida"); assertEquals(4, combo.opcoes.size)
         combo.vendeAlcool = false; assertEquals(listOf("Suco, + R$ 7,00", "Sem bebida do combo", "Voltar"), combo.deNovo().opcoes)
     }

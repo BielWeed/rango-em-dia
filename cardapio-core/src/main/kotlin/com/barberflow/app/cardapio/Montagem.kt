@@ -476,7 +476,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         }
         if (r.doCarrinho) {
             val limpa = m.copy(rascunho = null, etapaId = null, marcados = emptyList(), pagina = 0)
-            return if (listas.etapasDaUltima(limpa).size > 1) mostrar(limpa.copy(tela = Tela.QUAL_ETAPA), refeita = true) else verCarrinho(limpa, refeita = true)
+            return if (listas.etapasParaRepetir(limpa).size > 1) mostrar(limpa.copy(tela = Tela.QUAL_ETAPA), refeita = true) else verCarrinho(limpa, refeita = true)
         }
         val limpa = m.copy(rascunho = null, etapaId = null, marcados = emptyList(), pagina = 0)
         val catId = m.categoriaId ?: c.itens.firstOrNull { it.id == r.itemId }?.categoriaId
@@ -789,25 +789,28 @@ internal class Motor(private val casa: CasaNoTurno) {
     }
 
     private fun qualEtapa(m: Montagem): Passo {
-        val ultima = m.carrinho.last()
+        val indice = listas.linhaParaRepetir(m) ?: return verCarrinho(m)
+        val alvo = m.carrinho[indice]
         if (m.carrinho.size >= MAX_LINHAS) return verCarrinho(m, m.destaque, listOf(Avisos.CHEIO))
-        if (!listas.podeEntrar(ultima.cardapioId)) return verCarrinho(m, m.destaque, listOf(encerrou(ultima.cardapioId)))
-        val etapas = listas.etapasDaUltima(m)
-        if (etapas.isEmpty()) return verCarrinho(m, m.destaque, listOf(Avisos.acabou(listOf(listas.nomeDoItem(ultima.itemId)))))
-        return if (etapas.size == 1) repetirMudando(m, etapas.single().etapa.id) else mostrar(m.copy(tela = Tela.QUAL_ETAPA, pagina = 0))
+        if (!listas.podeEntrar(alvo.cardapioId)) return verCarrinho(m, m.destaque, listOf(encerrou(alvo.cardapioId)))
+        // Guarda o índice em `linha` para sobreviver à tela QUAL_ETAPA sem campo novo no estado gravado.
+        val comLinha = m.copy(linha = indice)
+        val etapas = listas.etapasParaRepetir(comLinha)
+        if (etapas.isEmpty()) return verCarrinho(m, m.destaque, listOf(Avisos.acabou(listOf(listas.nomeDoItem(alvo.itemId)))))
+        return if (etapas.size == 1) repetirMudando(comLinha, etapas.single().etapa.id) else mostrar(comLinha.copy(tela = Tela.QUAL_ETAPA, pagina = 0))
     }
 
-    /** Copia a última linha e pergunta de novo a etapa escolhida. As outras só voltam se não couberem mais (troca de tamanho). */
+    /** Copia a linha escolhida e pergunta de novo a etapa escolhida. As outras só voltam se não couberem mais (troca de tamanho). */
     private fun repetirMudando(m: Montagem, etapaId: String): Passo {
-        val ultima = m.carrinho.last()
-        if (!listas.podeEntrar(ultima.cardapioId)) return verCarrinho(m, avisos = listOf(encerrou(ultima.cardapioId)), refeita = true)
+        val alvo = listas.linhaParaRepetir(m)?.let(m.carrinho::getOrNull) ?: return verCarrinho(m)
+        if (!listas.podeEntrar(alvo.cardapioId)) return verCarrinho(m, avisos = listOf(encerrou(alvo.cardapioId)), refeita = true)
         // Sem o que perguntar, ele ganharia mais um item igual sem ter pedido.
-        if (listas.etapasDaUltima(m).none { it.etapa.id == etapaId }) {
-            val nome = c.etapas.firstOrNull { it.id == etapaId }?.nome ?: listas.nomeDoItem(ultima.itemId)
+        if (listas.etapasParaRepetir(m).none { it.etapa.id == etapaId }) {
+            val nome = c.etapas.firstOrNull { it.id == etapaId }?.nome ?: listas.nomeDoItem(alvo.itemId)
             return verCarrinho(m, avisos = listOf(Avisos.acabou(listOf(nome))), refeita = true)
         }
-        val escolhas = ultima.escolhas.sem(ultima.escolhas.porEtapa[etapaId].orEmpty()).copy(porEtapa = ultima.escolhas.porEtapa - etapaId)
-        return continuar(m.copy(rascunho = Rascunho(ultima.itemId, ultima.cardapioId, escolhas, doCarrinho = true)))
+        val escolhas = alvo.escolhas.sem(alvo.escolhas.porEtapa[etapaId].orEmpty()).copy(porEtapa = alvo.escolhas.porEtapa - etapaId)
+        return continuar(m.copy(rascunho = Rascunho(alvo.itemId, alvo.cardapioId, escolhas, doCarrinho = true)))
     }
 
     // ---- Conferência
