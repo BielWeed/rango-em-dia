@@ -471,7 +471,7 @@ class PedidosScreenTest : ShellHarness() {
         activity.shows("1 pedido de outro dia continua aberto.", "Foi entregue")
         activity.click("Foi entregue")
         assertEquals(OrderStatus.DELIVERED, awaitDb({ OrderStore(db).order(created.order.id) }, { it?.order?.status == OrderStatus.DELIVERED })?.order?.status)
-        activity.doesNotShow("continua aberto")
+        activity.shows("Pedido antigo encerrado."); activity.doesNotShow("continua aberto")
     }
 
     @Test
