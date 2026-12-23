@@ -369,7 +369,7 @@ class OrderTurnRunnerTest {
         assertEquals(OrderStep.START, erased.step)
         assertTrue(erased.state.cart.isEmpty())
         assertTrue(erased.reply!!.contains("Seus dados foram apagados"))
-        assertTrue(erased.reply!!.contains("O pedido #19 que já está em andamento segue normalmente até a entrega."))
+        assertTrue(erased.reply!!.contains("O pedido #19 que já está em andamento segue normalmente."))
 
         val profileAfter = adega.profile(clientId)!!
         assertNotNull(profileAfter.anonymizedAt)

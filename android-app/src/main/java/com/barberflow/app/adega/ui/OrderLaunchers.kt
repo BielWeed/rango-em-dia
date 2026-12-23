@@ -147,12 +147,15 @@ private fun shareText(context: Context, text: String, title: String) {
     startActivitySafely(context, Intent.createChooser(sendIntent, title))
 }
 
+private const val MAX_TEXTO_NO_ENDERECO = 2_000
+
 private fun openWhatsAppBusiness(
     context: Context,
     digits: String?,
     text: String,
 ): NotifyOutcome {
-    if (digits != null) {
+    // Pedido enorme não cabe num endereço de internet: vai pelo compartilhar, inteiro, e a casa escolhe o contato.
+    if (digits != null && text.length <= MAX_TEXTO_NO_ENDERECO) {
         val chatIntent = Intent(
             Intent.ACTION_VIEW,
             Uri.parse("https://wa.me/$digits?text=${Uri.encode(text)}"),

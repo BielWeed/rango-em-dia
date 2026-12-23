@@ -65,6 +65,11 @@ class FalasTest {
         val l = p.carrinho.single().let { it.copy(escolhas = it.escolhas.copy(semIngredientes = it.retrato.retiraveis.filter { r -> r.nome == "Cebola" }.map { r -> r.chave }.toSet())) }
         assertEquals(listOf("1/2 Calabresa", "SEM cebola", "1/2 Frango com catupiry", "Borda: cheddar"), preparoDaLinha(l).map { it.texto })
         assertEquals("só a troca vai em destaque", listOf("SEM cebola"), preparoDaLinha(l).filter { it.troca }.map { it.texto })
+        val inteira = Conversa(pizza().item("pizza") { it.copy(retiraveis = listOf(Ingrediente("oregano", "Orégano"))) }).comeca().dizTudo("1", "2", "1 3").diz("1").carrinho.single()
+        val semOregano = inteira.copy(escolhas = inteira.escolhas.copy(semIngredientes = inteira.retrato.retiraveis.filter { r -> r.nome == "Orégano" }.map { r -> r.chave }.toSet()))
+        assertEquals("troca da pizza inteira não parece ser da última metade", "SEM orégano em tudo", preparoDaLinha(semOregano).last().texto)
+        val borda = pizza().copy(lista = pizza().lista.map { if (it.id == "cheddar") it.copy(nome = "Borda de cheddar") else it })
+        assertEquals("Borda de cheddar", preparoDaLinha(Conversa(borda).comeca().dizTudo("1", "2", "1 3").diz("1").carrinho.single()).last().texto)
         val marmita = Conversa(marmita()).comeca().escolhe("Marmita").dizTudo("2", "2").diz("1 2 4").carrinho.single()
         assertEquals("o tamanho já está no nome", listOf("Frango grelhado", "Arroz, feijão, salada"), preparoDaLinha(marmita).map { it.texto })
     }

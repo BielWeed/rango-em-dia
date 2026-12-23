@@ -37,7 +37,7 @@ object TextosDaCasa {
 
     fun outroAberto(numero: Int) = "Você já tem o pedido #$numero em andamento. Este será outro pedido, separado."
 
-    fun limite(numero: Int) = "Seu pedido #$numero ainda está em andamento. Como é o primeiro com a gente, o próximo fica liberado quando este for entregue."
+    fun limite(numero: Int) = "Seu pedido #$numero ainda está em andamento. Como é o primeiro com a gente, o próximo fica liberado quando este terminar."
 
     /** [enviado]: o pedido que já está com a casa. Quem escreve "cancelar" montando o segundo pode estar falando do primeiro. */
     fun esvaziei(enviado: Int?) = if (enviado == null) "Pronto, cancelei: nada foi enviado para a casa." else

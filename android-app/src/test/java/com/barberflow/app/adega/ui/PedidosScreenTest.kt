@@ -467,6 +467,14 @@ class PedidosScreenTest : ShellHarness() {
     }
 
     @Test
+    fun `order in the kitchen still shows the payment and what to check`() {
+        runBlocking { createMarcosPixOrder() }
+        val activity = launch(null)
+        activity.shows("Aceitar"); activity.click("Aceitar")
+        activity.shows("EM PREPARO", "Pix", "PIX — CONFERIR NO BANCO")
+    }
+
+    @Test
     fun `forgotten orders of another day are closed after a confirmation`() {
         val created = runBlocking { createAnaCashOrder() }
         assertTrue(runBlocking { OrderStore(db).moveStatus(created.order.id, OrderStatus.ACCEPTED, fixedNow) } is StatusChangeResult.Moved)

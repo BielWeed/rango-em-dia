@@ -332,7 +332,7 @@ class OrderReplyFormatter(private val withEmojis: Boolean) {
 
         is OrderReply.LgpdDeleted -> {
             val openOrderBlock = reply.openOrderNumber?.let {
-                "O pedido #$it que já está em andamento segue normalmente até a entrega."
+                "O pedido #$it que já está em andamento segue normalmente."
             }.orEmpty()
             joinBlocks(
                 "Seus dados foram apagados deste atendimento. Se quiser fazer um novo pedido no futuro, é só mandar uma mensagem por aqui.",

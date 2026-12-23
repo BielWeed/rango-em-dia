@@ -44,6 +44,7 @@ fun AppEntry(
     LaunchedEffect(Unit) {
         try {
             withContext(Dispatchers.IO) {
+                try { comecarNoFusoDoCelular(db) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
                 // Primeiro uso do processo: lê o código de ativação guardado.
                 ActivationRuntime.get(context).initialize()
                 AppStartup.recover(context)

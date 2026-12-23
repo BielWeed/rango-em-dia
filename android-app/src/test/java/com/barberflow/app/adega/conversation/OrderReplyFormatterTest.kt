@@ -1642,7 +1642,7 @@ class OrderReplyFormatterTest {
         assertEquals(withoutOrder, plain.format(OrderReply.LgpdDeleted()))
 
         val withOrder = "Seus dados foram apagados deste atendimento. Se quiser fazer um novo pedido no futuro, é só mandar uma mensagem por aqui.\n\n" +
-            "O pedido #14 que já está em andamento segue normalmente até a entrega."
+            "O pedido #14 que já está em andamento segue normalmente."
         assertEquals(withOrder, withEmojis.format(OrderReply.LgpdDeleted(openOrderNumber = 14)))
         assertEquals(withOrder, plain.format(OrderReply.LgpdDeleted(openOrderNumber = 14)))
     }

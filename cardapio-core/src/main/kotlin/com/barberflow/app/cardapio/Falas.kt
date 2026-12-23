@@ -96,6 +96,7 @@ data class ParteDoPreparo(val texto: String, val troca: Boolean = false)
 fun preparoDaLinha(l: LinhaDoCarrinho): List<ParteDoPreparo> {
     val sem = l.sem.groupBy { it.chave.substringBefore('/') }
     fun semDe(dono: String, de: String? = null) = sem[dono].orEmpty().map { ParteDoPreparo("SEM ${minuscula(limpo(it.nome))}" + (de?.let { d -> " em ${minuscula(limpo(d))}" } ?: ""), troca = true) }
+    val dividida = l.retrato.detalhes.any { it.jeito == Jeito.METADES && it.opcoes.size > 1 }
     return l.retrato.detalhes.filter { it.jeito != Jeito.TAMANHO && it.opcoes.isNotEmpty() }.flatMap { d ->
         val nomes = d.opcoes.map { limpo(it.nome) }
         if (d.jeito == Jeito.METADES && d.opcoes.size > 1) {
@@ -104,13 +105,17 @@ fun preparoDaLinha(l: LinhaDoCarrinho): List<ParteDoPreparo> {
             val lista = nomes.mapIndexed { i, n -> if (i == 0) n else minuscula(n) }.joinToString(", ")
             val texto = when (d.jeito) {
                 Jeito.A_MAIS -> "A mais: ${nomes.joinToString(", ") { minuscula(it) }}"
-                Jeito.COM_NOME -> "${maiuscula(limpo(d.etapa))}: ${nomes.joinToString(", ") { minuscula(it) }}"
+                Jeito.COM_NOME -> if (jaDizAEtapa(d)) maiuscula(lista) else "${maiuscula(limpo(d.etapa))}: ${nomes.joinToString(", ") { minuscula(it) }}"
                 else -> maiuscula(lista)
             }
             listOf(ParteDoPreparo(texto)) + d.opcoes.flatMap { o -> semDe(o.id, o.nome.takeIf { d.opcoes.size > 1 }) }
         }
-    } + semDe("item")
+    // Na pizza dividida, o que sai da pizza inteira não pode parecer troca da última metade.
+    } + semDe("item").map { if (dividida) it.copy(texto = "${it.texto} em tudo") else it }
 }
+
+/** "Borda de requeijão" na pergunta "borda" já diz tudo: "Borda: borda de requeijão" repete. */
+private fun jaDizAEtapa(d: DetalheDaEtapa) = d.opcoes.isNotEmpty() && d.opcoes.all { minuscula(limpo(it.nome)).startsWith(minuscula(limpo(d.etapa))) }
 
 private fun partes(l: LinhaDoCarrinho): List<String> {
     val sem = l.sem.groupBy { it.chave.substringBefore('/') }
@@ -119,9 +124,9 @@ private fun partes(l: LinhaDoCarrinho): List<String> {
     return l.retrato.detalhes.filter { it.jeito != Jeito.TAMANHO }.map { d ->
         val nomes = d.opcoes.map(::opcao)
         when (d.jeito) {
-            Jeito.METADES -> if (nomes.size == 2) nomes.joinToString(", ") { "metade $it" } else emLista(nomes)
+            Jeito.METADES -> when (nomes.size) { 1 -> nomes.single(); 2 -> nomes.joinToString(", ") { "metade $it" }; else -> nomes.joinToString(", ") { "1/${nomes.size} $it" } }
             Jeito.A_MAIS -> "com ${emLista(nomes)} a mais"
-            Jeito.COM_NOME -> "${limpo(d.etapa)}: ${emLista(nomes)}"
+            Jeito.COM_NOME -> if (jaDizAEtapa(d)) emLista(nomes) else "${limpo(d.etapa)}: ${emLista(nomes)}"
             else -> nomes.joinToString(", ")
         }
     } + listOf(semDe("item").joinToString(", ")).filter { it.isNotEmpty() }

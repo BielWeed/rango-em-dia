@@ -13,7 +13,7 @@ import com.barberflow.app.ui.FeedbackNotice
 /** Por que a casa não vai fazer o pedido. [frase] é o que o cliente lê; a casa ainda confere e toca em enviar. */
 internal enum class MotivoDaRecusa(val rotulo: String, val frase: String) {
     ACABOU("Acabou um item", "Um item do seu pedido acabou e não vamos conseguir preparar. Desculpe! Para escolher outra coisa, mande *oi*."),
-    CHEIA("Cozinha cheia", "A cozinha está cheia e não vamos conseguir entregar no prazo. Desculpe!"),
+    CHEIA("Cozinha cheia", "A cozinha está cheia e não vamos conseguir preparar no prazo. Desculpe!"),
     LONGE("Não entregamos nesse endereço", "Não conseguimos entregar no seu endereço. Desculpe!"),
     OUTRO("Outro motivo", "Não vamos conseguir atender esse pedido agora. Desculpe!"),
     ;

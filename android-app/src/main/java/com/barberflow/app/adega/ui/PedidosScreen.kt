@@ -173,13 +173,13 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         }
     }
 
-    val zone = ZoneId.systemDefault()
-    // Mesmo fuso de RoomLojaRepository: evita a aba Pedidos discordar do robô no WhatsApp.
+    // Mesmo fuso de RoomLojaRepository em tudo (cartões, cozinha, entregador): a casa não pode ler outra hora que a prometida ao cliente.
     val casaZone = remember(data.botSettings?.timezone) {
         val raw = data.botSettings?.timezone?.trim().orEmpty()
         if (raw.isEmpty()) DEFAULT_STORE_ZONE
         else runCatching { ZoneId.of(raw) }.getOrDefault(DEFAULT_STORE_ZONE)
     }
+    val zone = casaZone
     val businessDate = CashierDay.businessDate(nowEpochMs, zone)
     // Falha de leitura nunca vira "sem pedidos": mostra aviso com "Tentar de novo" (revisão Opus T3, I1).
     var readRetry by remember(orderStore) { mutableIntStateOf(0) }
@@ -458,7 +458,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                 val quantos = board.forgotten.size
                 PedidosActionBanner(
                     text = if (quantos == 1) "1 pedido de outro dia continua aberto." else "$quantos pedidos de outro dia continuam abertos.",
-                    actionLabel = if (quantos == 1) "Foi entregue" else "Foram entregues",
+                    actionLabel = if (quantos > 1) "Foram entregues" else if (board.forgotten.single().isPickup) "Foi retirado" else "Foi entregue",
                     onClick = { if (!host.busy) encerrarAntigos = true },
                 )
             }
@@ -618,10 +618,10 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     if (encerrarAntigos && board.forgotten.isNotEmpty()) {
         val antigos = board.forgotten
         DialogoOpcoesCasa(
-            titulo = if (antigos.size == 1) "O pedido #${antigos.single().orderNumber} foi entregue?" else "Os ${antigos.size} pedidos foram entregues?",
-            descricao = "Eles contam como venda. Se algum não foi entregue, cancele no próprio pedido.",
+            titulo = if (antigos.size == 1) "O pedido #${antigos.single().orderNumber} foi ${if (antigos.single().isPickup) "retirado" else "entregue"}?" else "Os ${antigos.size} pedidos foram entregues?",
+            descricao = "Conta como venda. Se algum não saiu, cancele no próprio pedido.",
             opcoes = listOf(
-                OpcaoDialogoCasa(if (antigos.size == 1) "Sim, foi entregue" else "Sim, todos foram", preenchido = true) {
+                OpcaoDialogoCasa(if (antigos.size == 1) "Sim, foi ${if (antigos.single().isPickup) "retirado" else "entregue"}" else "Sim, todos foram", preenchido = true) {
                     encerrarAntigos = false
                     if (!host.busy) host.execute {
                         val ficaram = antigos.filterNot { encerrarComoEntregue(orderStore, it.id) }
@@ -1659,6 +1659,7 @@ private fun NewOrderCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CompactOrderCard(
     order: Order,
@@ -1676,14 +1677,10 @@ private fun CompactOrderCard(
         OrderStatus.NEW -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val statusHeader = "${card.header.substringBefore(" · há ")} · ${card.statusLabel}"
-    val compactSummary = remember(card.itemLines, order.needsBottleExchange, card.paymentChip) {
-        buildList {
-            addAll(card.itemLines)
-            if (order.isPickup) add("Retirada na casa")
-            if (order.needsBottleExchange) add("troca casco")
-            if (card.paymentChip.isNotBlank()) add(card.paymentChip)
-        }.joinToString(" · ")
-    }
+    // Separado dos itens: uma marmita bem montada ocupa as duas linhas, e a casa não pode perder de vista a retirada nem o pagamento.
+    val itens = remember(card.itemLines) { card.itemLines.joinToString(" · ") }
+    val comoSai = listOfNotNull("Retirada na casa".takeIf { order.isPickup }, card.paymentChip.takeIf { it.isNotBlank() }).joinToString(" · ")
+    val conferir = if (order.status.isOpen) card.badges.filter { it == OrderBadge.CHECK_ID || it == OrderBadge.PIX_CHECK } else emptyList()
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -1737,14 +1734,22 @@ private fun CompactOrderCard(
                         softWrap = false,
                     )
                 }
-                if (compactSummary.isNotBlank()) {
+                if (itens.isNotBlank()) {
                     Text(
-                        text = compactSummary,
+                        text = itens,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+                if (comoSai.isNotBlank()) {
+                    Text(text = comoSai, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+                }
+                if (conferir.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        conferir.forEach { SmallPillChip(text = card.badgeText(it), containerColor = SoftWarningBg, contentColor = SoftWarningText) }
+                    }
                 }
                 if (order.status.isOpen) card.note?.let { CustomerNote(it) }
                 card.promise?.let { OrderPromise(it, card.late) }
