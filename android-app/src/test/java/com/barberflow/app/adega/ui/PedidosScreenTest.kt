@@ -717,6 +717,8 @@ class PedidosScreenTest : ShellHarness() {
     }
 
     @Test
+    // Tela alta: a faixa do que falta na casa empurra "Em preparo" para fora da lista, que só monta o que cabe.
+    @Config(sdk = [34], qualifiers = "w360dp-h1600dp")
     fun `accepted order leaves the tray and still says the client has another one open`() {
         val (primeiro, segundo) = runBlocking {
             // Só quem já recebeu um pedido pode ter dois abertos.
