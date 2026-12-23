@@ -304,6 +304,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val nomes = agora.fala.opcoes.map { nomeSimples(it.texto.substringBefore(", ").removeSuffix(SO_SOZINHO).removeSuffix(" ✓")) }
         val temOutraPagina = (if (p.parte == Parte.MONTANDO) p.montagem.mostrados else p.mostrados).any { it == MAIS || it == ANTES }
         val soInteiro = escrito.length < 3 || p.parte == Parte.BAIRRO || temOutraPagina
+        jeitoDeDizer(p.parte, escrito)?.let { comeco -> nomes.indices.filter { nomes[it].startsWith(comeco) }.singleOrNull()?.let { return listOf("${it + 1}") } }
         val achados = nomes.indices.filter { nomes[it] == escrito }.ifEmpty { if (soInteiro) emptyList() else nomes.indices.filter { nomes[it].startsWith("$escrito ") } }
         return achados.singleOrNull()?.let { listOf("${it + 1}") } ?: baloes
     }
@@ -435,9 +436,22 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 /** Endereço e observação. */
 const val MAX_TEXTO: Int = 200
 /** Sem acento, sem enfeite nas pontas e com um espaço só: "  Pão de Açúcar! " e "pao de acucar" são o mesmo nome. */
-private fun nomeSimples(texto: String): String =
+internal fun nomeSimples(texto: String): String =
     java.text.Normalizer.normalize(texto.lowercase(), java.text.Normalizer.Form.NFD).filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
         .replace(ESPACOS, " ").trim { !it.isLetterOrDigit() }
+
+private val PARA_ENTREGAR = Regex("(e |eh )?((para|pra) )?(entrega|entregar|entregue)")
+private val PARA_RETIRAR = Regex("(e |eh |vou )?((para|pra) )?(retirada|retirar|retiro|buscar|busco)( (ai|na casa|na loja))?")
+private val NO_CARTAO = Regex("(vai ser |vou pagar )?((no|em|de|com) )?(cartao|credito|debito|(cartao|maquininha) (de|no) (credito|debito))")
+
+/** "Entrega", "vou buscar", "no débito": a mesma opção com outra palavra. Pergunta ("tem entrega?") não entra aqui. */
+private fun jeitoDeDizer(parte: Parte, escrito: String): String? = when {
+    parte == Parte.RECEBER && PARA_ENTREGAR.matches(escrito) -> "entregar"
+    parte == Parte.RECEBER && PARA_RETIRAR.matches(escrito) -> "retirar"
+    parte == Parte.PAGAMENTO && NO_CARTAO.matches(escrito) -> "cartao"
+    parte == Parte.PAGAMENTO && escrito in setOf("no pix", "por pix", "pelo pix") -> "pix"
+    else -> null
+}
 
 private val SO_NUMERO = setOf(Parte.ENDERECO, Parte.TROCO, Parte.OBSERVACAO, Parte.RESUMO, Parte.CONFERE_ENDERECO)
 private val SEM_TROCO = setOf("nao", "nao precisa", "nao preciso", "nao precisa de troco", "sem troco", "nao quero troco", "trocado", "valor exato", "exato", "certinho")

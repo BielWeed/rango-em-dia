@@ -164,3 +164,6 @@ private fun voltaDaPausa(cardapios: List<Cardapio>, turnos: List<Turno>, casa: C
     val aberta = janelasDoDia(cardapios, turnos, casa, diaDaCasa(fim, fuso), fuso).any { it.aceitaEm(fim) }
     return if (aberta) fim else primeiraAbertura(cardapios, turnos, casa, fim, fuso)?.aceitaDe
 }
+
+/** Quem vende marmita ou prato abre no almoço: é o primeiro horário que a tela sugere. */
+fun vendeNoAlmoco(nomeDoCardapio: String): Boolean = Regex("(?i)marmit|almo[cç]o|prato|quentinha|self|executiv").containsMatchIn(nomeDoCardapio)

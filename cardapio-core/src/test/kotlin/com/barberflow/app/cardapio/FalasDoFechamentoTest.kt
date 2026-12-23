@@ -26,7 +26,7 @@ class FalasDoFechamentoTest {
             c.diz("1").texto,
         )
         assertEquals(
-            "*Recebemos seu pedido #20.*\nA casa vai conferir e avisar por aqui.\nPrevisão: até 13h.\n\n*Chave Pix*\npix@cantinadavila.exemplo\nCantina da Vila, R$ 27,00\n" +
+            "*Recebemos seu pedido #20.*\nA casa vai conferir e avisar por aqui.\nPrevisão: entre 12h40 e 13h.\n\n*Chave Pix*\npix@cantinadavila.exemplo\nCantina da Vila, R$ 27,00\n" +
                 "Mande o comprovante nesta conversa.\n\nNÃO É DOCUMENTO FISCAL",
             textoRecebido(20, c.diz("1").fechado, c.loja),
         )
@@ -47,7 +47,7 @@ class FalasDoFechamentoTest {
         assertEquals("*Escreva sua observação.*\nEla não muda o preço.", c.diz("2").texto)
         assertTrue(c.diz("cortar em 12 pedaços").texto.contains("\nObservação: cortar em 12 pedaços\n\n*Total: R$ 73,00"))
         assertEquals(
-            "*Recebemos seu pedido #31.*\nA casa vai conferir e avisar por aqui.\nPrevisão: até 13h.\nTenha um documento com foto na entrega.\n\nNÃO É DOCUMENTO FISCAL",
+            "*Recebemos seu pedido #31.*\nA casa vai conferir e avisar por aqui.\nPrevisão: entre 12h40 e 13h.\nTenha um documento com foto na entrega.\n\nNÃO É DOCUMENTO FISCAL",
             textoRecebido(31, c.diz("1").fechado, c.loja),
         )
     }
@@ -60,7 +60,10 @@ class FalasDoFechamentoTest {
     @Test fun entregaQueAindaNaoComecou() {
         val turnos = listOf(Turno("t", marmita().cardapios.single().id, 5, 480, 690, 900))
         val c = Fechando(marmita(), "2026-12-25T09:00:00", turnos).comeca().faz("Marmita", "M,", "Frango", "1 2 4", "Fechar", "Retirar", "Pix")
-        assertTrue(c.texto, c.texto.contains("\nPrevisão: a partir das 11h30\n"))
+        assertTrue(c.texto, c.texto.contains("\nPrevisão: entre 11h30 e 12h\n"))
+        val f = c.diz("1").fechado
+        assertEquals("a promessa gravada é a mesma do resumo", hora("2026-12-25T11:30:00") to hora("2026-12-25T12:00:00"), f.previsaoDe to f.previsaoAte)
+        assertTrue(textoRecebido(1, f, c.loja).contains("\nPrevisão: entre 11h30 e 12h.\n"))
     }
 
     @Test fun entregaGratis() {

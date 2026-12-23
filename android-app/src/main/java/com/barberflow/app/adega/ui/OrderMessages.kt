@@ -5,6 +5,8 @@ import com.barberflow.app.adega.domain.OrderItem
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.cardapio.faixa
+import com.barberflow.app.cardapio.hora
 import com.barberflow.app.cardapio.preparoDaLinha
 import java.time.Instant
 import java.time.ZoneId
@@ -20,13 +22,28 @@ internal object OrderMessages {
     fun kitchenText(order: OrderWithItems, zone: ZoneId): String {
         val o = order.order
         val header = "*PEDIDO ${o.orderNumber}, ${if (o.isPickup) "RETIRADA" else "ENTREGA"}, ${formatClockTime(o.createdAt, zone).replace(':', 'h')}*"
+        val para = o.previsaoAte?.let { "*PARA ${horaDe(o.previsaoDe, it, zone)}*" }
         val items = order.items.map { item ->
             val linha = PedidoCodec.decodeLinha(item.detailsJson)
             val detalhes = linha?.let { l -> preparoDaLinha(l).map { if (it.troca) "*${it.texto}*" else it.texto } } ?: listOf(plain(item.variantLabelSnapshot)).filter { it.isNotEmpty() }
             (listOf("*${item.quantity}x ${plain(item.productNameSnapshot)}*") + detalhes).joinToString("\n")
         }
         val note = noteOf(o.observacao)?.let { "*OBS: $it*" }
-        return (listOf(header) + items + listOfNotNull(note)).joinToString("\n\n")
+        return (listOf(listOfNotNull(header, para).joinToString("\n")) + items + listOfNotNull(note)).joinToString("\n\n")
+    }
+
+    private fun horaDe(de: Long?, ate: Long, zone: ZoneId): String {
+        val fim = hora(Instant.ofEpochMilli(ate), zone)
+        val comeco = de?.let { hora(Instant.ofEpochMilli(it), zone) }
+        return if (comeco == null || comeco == fim) fim else "$comeco A $fim"
+    }
+
+    /** "+55 34 99999-0000". `null`: o WhatsApp não mostrou o número. */
+    internal fun phoneForCourier(raw: String): String? {
+        val d = waMeDigits(raw) ?: return null
+        if (!d.startsWith("55") || d.length !in 12..13) return "+$d"
+        val local = d.drop(4)
+        return "+55 ${d.substring(2, 4)} ${local.dropLast(4)}-${local.takeLast(4)}"
     }
 
     /** Asterisco do cliente ou do cardápio quebraria o negrito da mensagem; quebra de linha também. */
@@ -35,7 +52,7 @@ internal object OrderMessages {
     private fun noteOf(text: String): String? = plain(text).ifEmpty { null }
 
     /** Monta a mensagem sem preços por item para enviar ao entregador (`roteiro-conversa.md` §4.2). */
-    fun courierText(order: OrderWithItems, withEmojis: Boolean, zone: ZoneId): String {
+    fun courierText(order: OrderWithItems, withEmojis: Boolean, zone: ZoneId, clienteApagado: Boolean = false): String {
         val o = order.order
         val createdTime = formatClockTime(o.createdAt, zone)
         val header = if (withEmojis) {
@@ -82,6 +99,8 @@ internal object OrderMessages {
 
         val deliveryBlock = buildList {
             add("*Cliente:* $customerName")
+            // Portão sem resposta: o entregador liga. Quem apagou os dados não tem o número passado adiante.
+            if (!clienteApagado && !o.isPickup) phoneForCourier(o.customerPhoneSnapshot)?.let { add("*Telefone:* $it (só para esta entrega)") }
             if (addressText.isNotEmpty()) add("*Endereço:* $addressText")
             if (neighborhood.isNotEmpty()) add("*Bairro:* $neighborhood")
             if (o.hasLocationPin) {
@@ -131,7 +150,7 @@ internal object OrderMessages {
     fun customerAcceptedText(order: OrderWithItems, zone: ZoneId, now: Long): String {
         val o = order.order
         val nome = firstNameOf(o.customerNameSnapshot).let { if (it.isEmpty()) "" else ", $it" }
-        val previsao = o.previsaoAte?.takeIf { it > now }?.let { "\n${if (o.isPickup) "Pronto" else "Entrega"} até ${formatClockTime(it, zone).replace(':', 'h')}." }.orEmpty()
+        val previsao = o.previsaoAte?.takeIf { it > now }?.let { "\n${if (o.isPickup) "Pronto" else "Entrega"} ${faixa(o.previsaoDe?.let(Instant::ofEpochMilli), Instant.ofEpochMilli(it), zone)}." }.orEmpty()
         return "*Seu pedido #${o.orderNumber} foi aceito$nome!*\nJá está em preparo.$previsao"
     }
 

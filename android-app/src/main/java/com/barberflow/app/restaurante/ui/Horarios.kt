@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import com.barberflow.app.adega.ui.ClockPicker
 import com.barberflow.app.adega.ui.formatClockMinute
+import com.barberflow.app.cardapio.vendeNoAlmoco
 import com.barberflow.app.cardapio.Acabou
 import com.barberflow.app.cardapio.ErroDeHorario
 import com.barberflow.app.cardapio.GrupoDeDias
@@ -447,6 +448,12 @@ internal fun Horarios(
                     )
                 }
 
+                Text(
+                    text = "Quer receber pedidos antes de começar a entregar? Adiante só \"Pedidos desde\". Exemplo: pedidos desde 8h, entrega desde 11h.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cores.onSurfaceVariant,
+                )
+
                 CartaoFecharCasa(
                     casaFechada = casaFechada,
                     ocupado = ocupado,
@@ -556,7 +563,8 @@ internal fun Horarios(
                         if (indice != null) {
                             comDias(atuais, indice, diasAtual.dias)
                         } else {
-                            val comNovo = atuais + GrupoDeDias(emptySet(), listOf(HORARIO_PADRAO))
+                            val almoco = cardapios.firstOrNull { it.id == diasAtual.cardapioId }?.let { vendeNoAlmoco(it.nome) } == true
+                            val comNovo = atuais + GrupoDeDias(emptySet(), listOf(if (almoco) HORARIO_ALMOCO else HORARIO_PADRAO))
                             comDias(comNovo, comNovo.lastIndex, diasAtual.dias)
                         }
                     }

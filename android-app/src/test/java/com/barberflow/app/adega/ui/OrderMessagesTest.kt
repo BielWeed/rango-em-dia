@@ -106,6 +106,7 @@ class OrderMessagesTest {
             🆕 *CLIENTE NOVO*
 
             *Cliente:* Lucas
+            *Telefone:* +55 34 99999-0000 (só para esta entrega)
             *Endereço:* Rua das Flores, 120, portão azul
             *Bairro:* Centro
 
@@ -141,6 +142,19 @@ class OrderMessagesTest {
         assertEquals("*Seu pedido #14 foi aceito, Lucas!*\nJá está em preparo.\nEntrega até 13h05.", OrderMessages.customerAcceptedText(o, zone, treze - 1))
         assertEquals("*Seu pedido #14 foi aceito, Lucas!*\nJá está em preparo.", OrderMessages.customerAcceptedText(o, zone, treze))
         assertTrue(OrderMessages.customerAcceptedText(o.copy(order = o.order.copy(recebimento = Recebimento.RETIRADA)), zone, 0L).endsWith("Pronto até 13h05."))
+        assertTrue(OrderMessages.customerAcceptedText(o.copy(order = o.order.copy(previsaoDe = epochMs(12, 45))), zone, 0L).endsWith("Entrega entre 12h45 e 13h05."))
+    }
+
+    @Test
+    fun `kitchen sees the time the food is for and the courier gets the phone`() {
+        val base = lucasOrder14()
+        val o = base.copy(order = base.order.copy(previsaoDe = epochMs(11, 0), previsaoAte = epochMs(11, 30), customerPhoneSnapshot = "(34) 99999-0000"))
+        val cozinha = OrderMessages.kitchenText(o, zone)
+        assertTrue(cozinha, cozinha.startsWith("*PEDIDO 14, ENTREGA, 21h14*\n*PARA 11h A 11h30*\n\n")); assertFalse(cozinha, "99999" in cozinha)
+        val moto = OrderMessages.courierText(o, withEmojis = false, zone = zone)
+        assertTrue(moto, "\n*Telefone:* +55 34 99999-0000 (só para esta entrega)\n" in moto)
+        assertFalse(OrderMessages.courierText(o, withEmojis = false, zone = zone, clienteApagado = true).contains("99999"))
+        assertFalse(OrderMessages.courierText(o.copy(order = o.order.copy(customerPhoneSnapshot = "abc@lid")), withEmojis = false, zone = zone).contains("Telefone"))
     }
 
     @Test

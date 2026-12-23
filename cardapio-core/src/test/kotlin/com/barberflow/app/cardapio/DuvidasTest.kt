@@ -1,0 +1,55 @@
+package com.barberflow.app.cardapio
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Dúvida fixa se responde com o cadastro da casa. O que não está cadastrado não se inventa. */
+class DuvidasTest {
+    private val loja = Fechando(marmita()).loja
+
+    @Test fun comoPaga() {
+        for (d in listOf("aceita cartao?", "tem pix?", "quais as formas de pagamento", "tem troco pra 100?")) assertEquals(d, "Aceitamos Pix, cartão e dinheiro.", respostaDaCasa(d, loja))
+        assertEquals("Aceitamos Pix.", respostaDaCasa("aceita cartao?", loja.copy(pagamentos = setOf(Pagamento.PIX))))
+        assertNull("vale não está no cadastro", respostaDaCasa("aceita vale refeicao?", loja))
+        assertNull(respostaDaCasa("aceita cartao?", loja.copy(pagamentos = emptySet())))
+    }
+
+    @Test fun ondeEntregaEPorQuanto() {
+        val so = loja.copy(bairros = loja.bairros.take(2))
+        assertEquals("Entregamos em Centro (R$ 5,00) e Jardim América (R$ 6,00). Leva de 40 a 60 min.", respostaDaCasa("qual a taxa de entrega?", so))
+        assertEquals("Entregamos em Jardim América (R$ 6,00). Leva de 40 a 60 min.", respostaDaCasa("entrega no jardim america?", so))
+        val cidade = so.copy(bairros = so.bairros + Bairro(OUTRO_BAIRRO, "Outro bairro", 900), minimoCents = 2000)
+        assertEquals("Entregamos em Centro (R$ 5,00), Jardim América (R$ 6,00) e outros bairros, com taxa de R$ 9,00. Leva de 40 a 60 min. Pedido mínimo para entrega: R$ 20,00.", respostaDaCasa("voces entregam?", cidade))
+        assertEquals("Entregamos na cidade toda, sem taxa. Leva de 40 a 60 min.", respostaDaCasa("tem frete?", so.copy(bairros = listOf(Bairro(OUTRO_BAIRRO, "Outro bairro", 0)))))
+        val muitos = so.copy(bairros = (1..9).map { Bairro("b$it", "Vila $it", 100L * it) })
+        assertEquals("Entregamos em 9 bairros, com taxa de R$ 1,00 a R$ 9,00. Você escolhe o seu ao fechar o pedido. Leva de 40 a 60 min.", respostaDaCasa("entrega em quais bairros", muitos))
+        assertEquals("Não fazemos entrega. Dá para retirar na casa.", respostaDaCasa("faz entrega?", so.copy(entrega = null)))
+        assertNull("casa sem bairro cadastrado", respostaDaCasa("faz entrega?", so.copy(bairros = emptyList())))
+    }
+
+    @Test fun ondeFicaEAteQueHoras() {
+        assertEquals("Ficamos em Rua do Mercado, 10. Para retirar, fica pronto em 20 a 30 min.", respostaDaCasa("onde fica?", loja))
+        assertNull(respostaDaCasa("onde fica?", loja.copy(enderecoDaCasa = "", retirada = null)))
+        assertTrue(respostaDaCasa("ate que horas voces atendem?", loja)!!.contains(": agora, até as "))
+    }
+
+    @Test fun horaMarcada() {
+        for (d in listOf("quero uma marmita para meio dia", "pra 12h30", "marmita pras 12h", "e pra amanha", "quero encomendar um cento", "12:30")) assertTrue(d, falaDeOutraHora(d))
+        for (d in listOf("troco para 100", "rua 12, 340", "quero 2 marmitas", "voces abrem amanha?", "ate que horas?", "oi")) assertTrue(d, !falaDeOutraHora(d))
+    }
+
+    @Test fun mesmaOpcaoComOutraPalavra() {
+        val e = marmitaPronta().faz("Fechar").diz("é pra entrega"); assertEquals(Parte.BAIRRO, e.parte)
+        val r = marmitaPronta().faz("Fechar").diz("vou buscar"); assertEquals(Parte.PAGAMENTO, r.parte)
+        assertEquals(Pagamento.CARTAO, r.diz("no débito").p.pagamento)
+    }
+
+    @Test fun opcaoDoMenuEmPalavras() {
+        for (d in listOf("quero ver o cardapio", "fazer pedido", "quero uma marmita", "marmita", "quanto e a marmita?", "tem de frango?", "me ve duas marmitas")) assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja))
+        for (d in listOf("repetir", "o mesmo de sempre", "quero repetir o ultimo")) assertEquals(d, EmPalavras.REPETIR, menuEmPalavras(d, loja))
+        for (d in listOf("quero falar com alguem", "atendente por favor", "tem algum humano ai")) assertEquals(d, EmPalavras.PESSOA, menuEmPalavras(d, loja))
+        for (d in listOf("nao quero mais", "cancelar pedido", "aceita cartao?", "qual a taxa pro centro", "banana", "7", "")) assertNull(d, menuEmPalavras(d, loja))
+    }
+}

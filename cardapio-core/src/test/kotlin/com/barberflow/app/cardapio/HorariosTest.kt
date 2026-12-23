@@ -5,7 +5,9 @@ import com.barberflow.app.cardapio.Confirmacao.PODE
 import com.barberflow.app.cardapio.Confirmacao.SO_O_QUE_JA_ESTA
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Marmita das 9h às 14h, com entrega a partir das 11h. Pizza das 18h à 0h30, com entrega a partir das 18h30. Todo dia. */
@@ -134,6 +136,11 @@ class HorariosTest {
         assertEquals("cardápio fechado não conta como volta", hora("2026-12-25T18:00:00"), em("2026-12-25T11:00:00", ate("2026-12-25T12:00:00"), semMarmita).voltaAs)
         val sem = em("2026-12-25T12:00:00", CasaAgora(pausa = Pausa.AteEuVoltar))
         assertEquals(EstadoDaCasa.PAUSADA, sem.estado); assertNull(sem.voltaAs)
+    }
+
+    @Test fun quemVendeMarmitaComecaPeloAlmoco() {
+        for (n in listOf("Marmitas", "Almoço da Lu", "Pratos", "Quentinhas")) assertTrue(n, vendeNoAlmoco(n))
+        for (n in listOf("Pizzas", "Lanches", "Açaí", "Japonesa")) assertFalse(n, vendeNoAlmoco(n))
     }
 
     @Test fun previsaoDeEntrega() {

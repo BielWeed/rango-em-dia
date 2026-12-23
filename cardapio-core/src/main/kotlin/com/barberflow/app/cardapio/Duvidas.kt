@@ -1,0 +1,96 @@
+package com.barberflow.app.cardapio
+
+/** Uma opção do menu pedida em palavras. Montar o pedido continua sendo por número: isto só abre a porta certa. */
+enum class EmPalavras { PEDIR, REPETIR, PESSOA }
+
+private const val BAIRROS_NA_RESPOSTA = 8
+private val PEDIR_CLARO = Regex("\\b(cardapio|(fazer|faco) (um |o |meu )?pedido|quero (pedir|comprar))\\b")
+private val PEDIR_TALVEZ = Regex("\\b(quero|queria|gostaria|pedir|pedido|comprar|encomendar|tem|preco|precos|valor|valores|quanto|qual|quais|sabores|fome|manda|me ve)\\b")
+private val REPETIR = Regex("\\b(repet\\w*|de sempre|o mesmo|a mesma|igual (a|o) (ultim[ao]|outr[ao]))\\b")
+private val PESSOA = Regex("\\b(falar com|atendente|alguem (ai|pode|me)|humano|gerente)\\b")
+private val NEGA = Regex("\\b(nao|cancel\\w*|desist\\w*|reclam\\w*|problema)\\b")
+
+private val PAGAMENTO = Regex("\\b(cartao|cartoes|credito|debito|pix|dinheiro|troco|pagamentos?|como (eu )?pag\\w+|posso pagar)\\b")
+private val ENTREGA = Regex("\\b(taxas?|frete|entreg\\w+|bairros?|(pedido|valor) minimo|quanto tempo|demora\\w*)\\b")
+private val ONDE = Regex("\\b(onde (voces |vcs |vc |que )?(fica\\w*|e|sao)|(qual|passa) (e )?o endereco|endereco de voces|retira\\w*|buscar)\\b")
+private val HORARIO = Regex("\\b(que horas|horarios?|abert[oa]s?|fecha\\w*|abre\\w*|funciona\\w*)\\b")
+
+private val OUTRA_HORA = Regex(
+    "\\b(meio dia|meio-dia|mais tarde|amanha|depois de amanha|encomend\\w*|agendar|agendad[oa]|(para|pra|pras|as|la pelas) (as )?[0-9]{1,2} ?(h|hs|hr|hrs|horas)|[0-9]{1,2}(h|:)[0-9]{2})\\b",
+)
+
+/** Falou de hora ou de outro dia ao pedir. "Troco para 100" e "Rua 12, 340" não são hora. */
+fun falaDeOutraHora(dito: String): Boolean = OUTRA_HORA.containsMatchIn(dito) && !HORARIO.containsMatchIn(dito)
+
+/** [dito] sem acento e em minúsculas. `null`: não dá para ter certeza, e o robô segue pedindo o número. */
+fun menuEmPalavras(dito: String, loja: LojaNoTurno): EmPalavras? = when {
+    NEGA.containsMatchIn(dito) -> null
+    PESSOA.containsMatchIn(dito) -> EmPalavras.PESSOA
+    REPETIR.containsMatchIn(dito) -> EmPalavras.REPETIR
+    PEDIR_CLARO.containsMatchIn(dito) -> EmPalavras.PEDIR
+    respostaDaCasa(dito, loja) != null -> null
+    PEDIR_TALVEZ.containsMatchIn(dito) || citaOCardapio(dito, loja) -> EmPalavras.PEDIR
+    else -> null
+}
+
+/** "Uma marmita", "calabresa": nome que está no cardápio desta casa. */
+private fun citaOCardapio(dito: String, loja: LojaNoTurno): Boolean {
+    val c = loja.casa.cardapio
+    val nomes = c.cardapios.filter { it.ativo }.map { it.nome } + c.categorias.map { it.nome } + c.itens.filter { it.ativo }.map { it.nome }
+    return nomes.any { citado(dito, nomeSimples(it)) || citado(dito, nomeSimples(it).removeSuffix("s")) }
+}
+
+private fun citado(dito: String, nome: String) = nome.length >= 3 && Regex("\\b${Regex.escape(nome)}\\b").containsMatchIn(dito)
+
+/**
+ * As dúvidas que todo cliente tem antes de pedir, respondidas com o que a casa cadastrou: como paga, onde entrega e por quanto, onde
+ * fica e até que horas. O que a casa não cadastrou não se inventa: `null`.
+ */
+fun respostaDaCasa(dito: String, loja: LojaNoTurno): String? = listOfNotNull(
+    if (PAGAMENTO.containsMatchIn(dito)) pagamentos(loja) else null,
+    if (ENTREGA.containsMatchIn(dito)) entrega(dito, loja) else null,
+    if (ONDE.containsMatchIn(dito)) onde(loja) else null,
+    if (HORARIO.containsMatchIn(dito)) horario(loja) else null,
+).ifEmpty { null }?.joinToString("\n")
+
+private fun pagamentos(loja: LojaNoTurno): String? = loja.pagamentos.sorted()
+    .map { when (it) { Pagamento.PIX -> "Pix"; Pagamento.CARTAO -> "cartão"; Pagamento.DINHEIRO -> "dinheiro" } }
+    .ifEmpty { null }?.let { "Aceitamos ${emLista(it)}." }
+
+private fun entrega(dito: String, loja: LojaNoTurno): String? {
+    val prazo = loja.entrega ?: return if (loja.retirada != null) "Não fazemos entrega. Dá para retirar na casa." else null
+    val outros = loja.bairros.firstOrNull { it.id == OUTRO_BAIRRO }
+    val doNome = loja.bairros.filter { it.id != OUTRO_BAIRRO }
+    if (loja.bairros.isEmpty()) return null
+    val citados = doNome.filter { citado(dito, nomeSimples(it.nome)) }
+    val lugares = when {
+        citados.isNotEmpty() -> "Entregamos em ${emLista(citados.map(::comTaxa))}."
+        doNome.isEmpty() -> "Entregamos na cidade toda, ${taxa(outros!!.taxaCents)}."
+        doNome.size <= BAIRROS_NA_RESPOSTA -> "Entregamos em ${emLista(doNome.map(::comTaxa) + listOfNotNull(outros?.let { "outros bairros, ${taxa(it.taxaCents)}" }))}."
+        else -> {
+            val taxas = loja.bairros.map { it.taxaCents }
+            val quanto = if (taxas.min() == taxas.max()) taxa(taxas.min()) else "com taxa de ${reais(taxas.min())} a ${reais(taxas.max())}"
+            "Entregamos em ${doNome.size} bairros${if (outros != null) " e no resto da cidade" else ""}, $quanto. Você escolhe o seu ao fechar o pedido."
+        }
+    }
+    val minimo = if (loja.minimoCents > 0) " Pedido mínimo para entrega: ${reais(loja.minimoCents)}." else ""
+    return "$lugares Leva de ${prazo.minMin} a ${prazo.maxMin} min.$minimo"
+}
+
+private fun comTaxa(b: Bairro) = "${limpo(b.nome)} (${taxa(b.taxaCents).removePrefix("com taxa de ")})"
+private fun taxa(cents: Long) = if (cents == 0L) "sem taxa" else "com taxa de ${reais(cents)}"
+
+private fun onde(loja: LojaNoTurno): String? {
+    val lugar = limpo(loja.enderecoDaCasa).takeIf { it.isNotEmpty() }?.let { "Ficamos em $it." }
+    val retirada = loja.retirada?.let { "Para retirar, fica pronto em ${it.minMin} a ${it.maxMin} min." }
+    return listOfNotNull(lugar, retirada).ifEmpty { null }?.joinToString(" ")
+}
+
+private fun horario(loja: LojaNoTurno): String? {
+    val m = loja.casa.momento
+    fun nome(j: Janela) = limpo(loja.casa.cardapio.cardapios.firstOrNull { it.id == j.cardapioId }?.nome.orEmpty())
+    return (m.valendo.map { "${nome(it)}: agora, até as ${hora(it.aceitaAte, loja.casa.fuso)}." } +
+        m.aindaHoje.map { "${nome(it)}: hoje a partir das ${hora(it.aceitaDe, loja.casa.fuso)}." }).ifEmpty { null }?.joinToString("\n")
+}
+
+private fun emLista(partes: List<String>) = if (partes.size < 2) partes.joinToString() else partes.dropLast(1).joinToString(", ") + " e " + partes.last()

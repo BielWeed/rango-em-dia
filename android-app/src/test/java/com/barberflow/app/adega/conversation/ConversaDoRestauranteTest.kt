@@ -177,6 +177,31 @@ class ConversaDoRestauranteTest {
         assertTrue(p.fala, "O pedido #14 continua com a casa." in p.fala!!); assertFalse(p.fala, "nada foi enviado" in p.fala!!); assertTrue(p.s.pedido.montagem.carrinho.isEmpty())
     }
 
+    @Test fun menuEntendeAOpcaoEmPalavras() {
+        for (fala in listOf("quero ver o cardápio", "quero uma marmita", "Fazer pedido")) assertEquals(fala, OrderStep.PEDIDO, Papo("12:00").diz("oi", fala).s.step)
+        chamouACasa("pessoa", Papo("12:00").diz("oi", "queria falar com alguém"))
+        assertTrue(Papo("12:00").diz("oi", "repetir").fala!!.startsWith("Ainda não tenho um pedido seu"))
+    }
+
+    @Test fun duvidaFixaERespondidaSemContarErro() {
+        val p = Papo("12:00").diz("oi", "vocês aceitam cartão?")
+        assertTrue(p.fala, p.fala!!.startsWith("Aceitamos Pix, cartão e dinheiro.\n\n1 Fazer pedido")); assertEquals(0, p.s.invalidCount)
+        assertTrue("logo na primeira mensagem", Papo("12:00").diz("vocês entregam?").fala!!.startsWith("Entregamos em "))
+        val meio = naEntrega().diz("qual a taxa?"); assertEquals(Parte.RECEBER, meio.s.pedido.parte); assertTrue(meio.fala, meio.fala!!.startsWith("Entregamos em "))
+        val novo = Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz("oi", "aceita pix?"); assertEquals("Aceitamos Pix, cartão e dinheiro.\n\n*Qual é o seu nome?*", novo.fala)
+    }
+
+    @Test fun horaMarcadaNaoFicaNoAr() {
+        val menu = Papo("12:00").diz("quero uma marmita pra 13h30"); assertTrue(menu.fala, menu.fala!!.startsWith(TextosDaCasa.OUTRA_HORA)); assertTrue(menu.d.effects.isEmpty())
+        val pedindo = Papo("12:00").diz("oi", "quero uma marmita pra mais tarde"); assertEquals(OrderStep.PEDIDO, pedindo.s.step); assertTrue(pedindo.fala, TextosDaCasa.OUTRA_HORA in pedindo.fala!!)
+        chamouACasa("e a frase ensinada funciona", pedindo.diz("falar com a casa"))
+    }
+
+    @Test fun outroRoboFalandoDeHorarioNaoViraLaco() {
+        val p = Papo("12:00").diz("oi"); var vezes = 0
+        while (p.s.step != OrderStep.HANDOFF) { p.diz("Nosso horário de funcionamento é das 8h às 18h."); assertTrue("para sozinho", vezes++ < 12) }
+    }
+
     @Test fun palavraDeComidaNaoViraNome() {
         for (fala in listOf("marmita", "Pizza grande", "tem açaí?", "pronto", "quanto é a marmita")) {
             val p = Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz("oi").diz(fala); assertEquals(fala, OrderStep.ASK_NAME, p.s.step); assertEquals(TextosDaCasa.NOME_RUIM, p.fala)

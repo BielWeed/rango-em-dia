@@ -571,6 +571,7 @@ internal fun OrderDetailSheet(
                                         order = full,
                                         withEmojis = withEmojis,
                                         zone = zone,
+                                        clienteApagado = isClientErased(db, full.order.clientId),
                                     )
                                     withContext(Dispatchers.Main.immediate) {
                                         shareWithCourier(context, text)

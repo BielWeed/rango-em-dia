@@ -46,7 +46,7 @@ class RobotSimulatorTest {
     @Test fun clienteNovoPedeMarmita() {
         val p = papo().diz("oi, tem marmita hoje?")
         assertEquals(
-            "Olá! Aqui é o atendimento automático da Cantina da Vila.\n\nUsamos seu nome e endereço só para entregar. Para apagar, use o número 5 do menu.\n\n*Qual é o seu nome?*",
+            "Olá! Aqui é o atendimento automático da Cantina da Vila.\n\nUsamos seu nome, endereço e telefone só para a entrega, feita pela casa ou pelo entregador dela. Para apagar, use o número 5 do menu.\n\n*Qual é o seu nome?*",
             p.fala,
         )
         p.diz("Ana Paula"); assertTrue(p.fala, p.fala.startsWith("Prazer, Ana Paula!\n*O que vai ser hoje?*\n1 Marmita"))
@@ -55,9 +55,9 @@ class RobotSimulatorTest {
         p.diz("Confirmar")
         assertEquals(
             "*Recebemos seu pedido #1.*\nA casa vai conferir e avisar por aqui.\n\n*Chave Pix*\npix@cantinadavila.exemplo\nCantina da Vila, R$ 27,00\nMande o comprovante nesta conversa.\n\nNÃO É DOCUMENTO FISCAL",
-            p.fala.replace(Regex("Previsão: até 13h[0-9]*\\.\n"), ""),
+            p.fala.replace(Regex("Previsão: entre 12h[0-9]* e 13h[0-9]*\\.\n"), ""),
         )
-        assertTrue(p.fala, "\nPrevisão: até 13h" in p.fala)
+        assertTrue(p.fala, "\nPrevisão: entre 12h" in p.fala)
         assertTrue("cliente novo em até 13 respostas, com o endereço conferido: ${p.respostas}", p.respostas <= 13)
     }
 
@@ -127,7 +127,7 @@ class RobotSimulatorTest {
 
     @Test fun meuPedidoEApagarDados() {
         val p = papo().diz("oi", "Ana", "Marmita", "M,", "Frango", "1", "Fechar", "Retirar", "Cartão", "Confirmar", "oi", "Meu pedido")
-        assertTrue(p.fala, Regex("\\*Pedido #1\\*\nRecebido\\. A casa vai conferir\\.\nPrevisão: até \\d+h\\d*\\.\nTotal: R\\$ 22,00, cartão\n\n1 Fazer pedido.*", RegexOption.DOT_MATCHES_ALL).matches(p.fala))
+        assertTrue(p.fala, Regex("\\*Pedido #1\\*\nRecebido\\. A casa vai conferir\\.\nPrevisão: entre \\d+h\\d* e \\d+h\\d*\\.\nTotal: R\\$ 22,00, cartão\n\n1 Fazer pedido.*", RegexOption.DOT_MATCHES_ALL).matches(p.fala))
         assertTrue(p.diz("Apagar").fala.startsWith("*Apagar seus dados?*")); p.diz("Não"); assertTrue(p.fala, p.fala.startsWith("Pronto, não apaguei nada."))
         p.diz("Apagar", "Sim"); assertTrue(p.fala, p.fala.contains("apagados")); assertTrue(p.diz("oi").fala.endsWith("*Qual é o seu nome?*"))
     }

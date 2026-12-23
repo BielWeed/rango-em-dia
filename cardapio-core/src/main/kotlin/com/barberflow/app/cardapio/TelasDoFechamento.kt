@@ -86,15 +86,19 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
     fun previsaoDe(p: Pedido): Pair<Instant, Instant> {
         val prazo = (if (p.recebimento == Recebimento.RETIRADA) loja.retirada else loja.entrega) ?: Prazo(0, 0)
         val cardapios = p.montagem.carrinho.map { it.cardapioId }.toSet()
-        return previsao(cardapios, loja.casa.momento, prazo.minMin, loja.agora) to previsao(cardapios, loja.casa.momento, prazo.maxMin, loja.agora)
+        val de = previsao(cardapios, loja.casa.momento, prazo.minMin, loja.agora)
+        val ate = previsao(cardapios, loja.casa.momento, prazo.maxMin, loja.agora)
+        // Pedido feito cedo: ninguém entrega todos no minuto em que a entrega começa. A promessa é uma faixa, nunca um instante.
+        val folga = maxOf(FOLGA_DA_PRIMEIRA_ENTREGA, prazo.maxMin - prazo.minMin)
+        return de to (if (de.isAfter(mais(loja.agora, prazo.minMin))) maxOf(ate, mais(de, folga)) else ate)
     }
 
     /** "40 a 60 min", ou a hora em que começa a sair, para quem pede a marmita às 9h. */
     fun previsaoEmTexto(p: Pedido): String {
         val prazo = (if (p.recebimento == Recebimento.RETIRADA) loja.retirada else loja.entrega) ?: Prazo(0, 0)
-        val (de, _) = previsaoDe(p)
+        val (de, ate) = previsaoDe(p)
         return when {
-            de.isAfter(mais(loja.agora, prazo.minMin)) -> "a partir das ${hora(de, loja.casa.fuso)}"
+            de.isAfter(mais(loja.agora, prazo.minMin)) -> faixa(de, ate, loja.casa.fuso)
             prazo.minMin == prazo.maxMin -> "${prazo.minMin} min"
             else -> "${prazo.minMin} a ${prazo.maxMin} min"
         }
@@ -121,17 +125,26 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
     }
 }
 
+private const val FOLGA_DA_PRIMEIRA_ENTREGA = 30
+
+/** "entre 11h e 11h30"; sem o começo, "até 11h30". A mesma frase no resumo, na confirmação, em "Meu pedido" e na casa. */
+fun faixa(de: Instant?, ate: Instant, fuso: java.time.ZoneId): String {
+    val fim = hora(ate, fuso)
+    val comeco = de?.let { hora(it, fuso) }
+    return if (comeco == null || comeco == fim) "até $fim" else "entre $comeco e $fim"
+}
+
 /** O bairro que cobra a taxa do resto da cidade. Começa com `@` para nunca ser o id de um bairro cadastrado. */
 const val OUTRO_BAIRRO: String = "@resto-da-cidade"
 
 /** "Recebemos seu pedido #20.", com a chave Pix e o documento, quando for o caso. */
-fun textoRecebido(numero: Int, f: PedidoFechado, loja: LojaNoTurno): String = textoRecebido(numero, f.conferirIdade, f.recebimento, f.pagamento, f.totalCents, f.previsaoAte, loja)
+fun textoRecebido(numero: Int, f: PedidoFechado, loja: LojaNoTurno): String = textoRecebido(numero, f.conferirIdade, f.recebimento, f.pagamento, f.totalCents, f.previsaoDe, f.previsaoAte, loja)
 
-fun textoRecebido(numero: Int, conferirIdade: Boolean, recebimento: Recebimento, pagamento: Pagamento, totalCents: Long, previsaoAte: Instant?, loja: LojaNoTurno): String = buildList<String> {
+fun textoRecebido(numero: Int, conferirIdade: Boolean, recebimento: Recebimento, pagamento: Pagamento, totalCents: Long, previsaoDe: Instant?, previsaoAte: Instant?, loja: LojaNoTurno): String = buildList<String> {
     add("*Recebemos seu pedido #$numero.*")
     add("A casa vai conferir e avisar por aqui.")
     // A promessa gravada: se o prazo mudou depois do resumo, é aqui que o cliente fica sabendo.
-    previsaoAte?.let { add("Previsão: até ${hora(it, loja.casa.fuso)}.") }
+    previsaoAte?.let { add("Previsão: ${faixa(previsaoDe, it, loja.casa.fuso)}.") }
     if (conferirIdade) add("Tenha um documento com foto na ${if (recebimento == Recebimento.ENTREGA) "entrega" else "retirada"}.")
     add("")
     if (pagamento == Pagamento.PIX) {

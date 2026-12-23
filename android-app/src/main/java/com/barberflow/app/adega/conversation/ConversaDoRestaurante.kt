@@ -6,6 +6,10 @@ import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.ResultadoDaGravacao
+import com.barberflow.app.cardapio.EmPalavras
+import com.barberflow.app.cardapio.falaDeOutraHora
+import com.barberflow.app.cardapio.menuEmPalavras
+import com.barberflow.app.cardapio.respostaDaCasa
 import com.barberflow.app.cardapio.Andamento
 import com.barberflow.app.cardapio.LojaNoTurno
 import com.barberflow.app.cardapio.Pagamento
@@ -16,7 +20,7 @@ import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.acabou
 import com.barberflow.app.cardapio.aindaFecha
 import com.barberflow.app.cardapio.fazerPedido
-import com.barberflow.app.cardapio.hora
+import com.barberflow.app.cardapio.faixa
 import com.barberflow.app.cardapio.localizacao
 import com.barberflow.app.cardapio.reais
 import com.barberflow.app.cardapio.recebendo
@@ -67,9 +71,15 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             s.step == OrderStep.ASK_NAME -> nome(s, input.text, ctx, loja)
             s.step == OrderStep.PEDIDO -> noPedido(s, input.text, ctx, loja)
             s.step == OrderStep.MAIN_MENU -> noMenu(s, dito, ctx, loja)
+            ctx.customer.nameConfirmed && atende(s, loja) -> duvida(s, dito, loja)?.let { menu(s, ctx, loja, listOf(it)).contandoDuvida(s) } ?: inicio(s, ctx, loja)
             else -> inicio(s, ctx, loja)
         }
     }
+
+    /** Resposta pronta não conta como erro, mas tem teto: outro robô do outro lado, falando de "horário" e "entrega", não vira laço. */
+    private fun duvida(s: OrderConversationState, dito: String, loja: LojaNoTurno): String? = if (s.softErrorCount >= MAX_DUVIDAS) null
+        else listOfNotNull(respostaDaCasa(dito, loja), TextosDaCasa.OUTRA_HORA.takeIf { falaDeOutraHora(dito) }).ifEmpty { null }?.joinToString("\n")
+    private fun OrderDecision.Reply.contandoDuvida(s: OrderConversationState) = copy(next = next.copy(softErrorCount = s.softErrorCount + 1, invalidCount = s.invalidCount))
 
     /**
      * Reclamação ou cancelamento é com a casa; "cadê?" recebe a situação. Qualquer outro recado logo depois de confirmar ("esqueci: sem
@@ -122,7 +132,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun recebido(o: Order, loja: LojaNoTurno): String {
         val pagamento = when (o.paymentMethod) { PaymentMethod.PIX -> Pagamento.PIX; PaymentMethod.CARD -> Pagamento.CARTAO; PaymentMethod.CASH -> Pagamento.DINHEIRO }
-        return textoRecebido(o.orderNumber, o.containsAlcohol, o.recebimento, pagamento, o.totalCents, o.previsaoAte?.let(Instant::ofEpochMilli), loja)
+        return textoRecebido(o.orderNumber, o.containsAlcohol, o.recebimento, pagamento, o.totalCents, o.previsaoDe?.let(Instant::ofEpochMilli), o.previsaoAte?.let(Instant::ofEpochMilli), loja)
     }
 
     // ---- Começo, nome e menu
@@ -144,7 +154,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun nome(s: OrderConversationState, escrito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
         if (ctx.customer.nameConfirmed) return inicio(s, ctx, loja)
-        val nome = parseOrderClientName(escrito) ?: return naoEntendeu(s) { it.diz(TextosDaCasa.NOME_RUIM) }
+        val nome = parseOrderClientName(escrito) ?: return naoEntendeu(s) {
+            it.diz(respostaDaCasa(normalizeCommand(escrito), loja)?.let { r -> "$r\n\n*Qual é o seu nome?*" } ?: TextosDaCasa.NOME_RUIM)
+        }
         val gravar = listOf(OrderEffect.ConfirmName(nome))
         // O nome só é gravado depois deste turno, mas já vale nele: senão a conversa pergunta de novo.
         val conhecido = ctx.copy(customer = ctx.customer.copy(name = nome, nameConfirmed = true))
@@ -158,12 +170,16 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun noMenu(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
         if (!atende(s, loja)) return fechada(s, ctx, loja)
-        val escolha = parseMenuNumber(dito)
+        val palavras = menuEmPalavras(dito, loja)
+        if (palavras == EmPalavras.PESSOA) return pessoa(s, TextosDaCasa.PESSOA)
+        val escolha = when (palavras) { EmPalavras.PEDIR -> 1; EmPalavras.REPETIR -> 2; else -> parseMenuNumber(dito) }
+        if (escolha != 1 && escolha != 2) duvida(s, dito, loja)?.let { return menu(s, ctx, loja, listOf(it)).contandoDuvida(s) }
         if (escolha != 1 && escolha != 2) return naoEntendeu(s) { it.diz(TextosDaCasa.menu(ctx.customer.name, listOf(NAO_ENTENDI_O_MENU))) }
         // Número novo com pedido em andamento não monta outro. Quem é conhecido pode, e fica sabendo que são dois.
         limite(ctx)?.let { return menu(s, ctx, loja, listOf(TextosDaCasa.limite(it.orderNumber))) }
         val outro = OpenOrderPolicy.latestCounting(ctx.openOrders, ctx.now)?.let { TextosDaCasa.outroAberto(it.orderNumber) }
-        if (escolha == 1) return aplicar(s, fazerPedido(s.pedido, ctx.habitual, loja).avisando(outro), ctx, loja, chegou = true)
+        val outraHora = TextosDaCasa.OUTRA_HORA.takeIf { falaDeOutraHora(dito) }
+        if (escolha == 1) return aplicar(s, fazerPedido(s.pedido, ctx.habitual, loja).avisando(outro).avisando(outraHora), ctx, loja, chegou = true)
         val ultimo = ctx.ultimo ?: return menu(s, ctx, loja, listOf(TextosDaCasa.SEM_ULTIMO))
         return aplicar(s, repetirUltimo(ultimo.linhas, ultimo.perdidas, s.pedido, ctx.habitual, loja).avisando(outro), ctx, loja, chegou = true)
     }
@@ -180,6 +196,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (loja.acabou(s.pedido)) return fechada(s, ctx, loja)
         val a = responder(s.pedido, listOf(escrito), ctx.habitual, loja)
         if (a is Andamento.Confirmado) return OrderDecision.GravarPedido(s.copy(pedido = a.pedido).semErros())
+        // "Aceita cartão?" no meio do pedido: responde e repete a pergunta de agora.
+        if (a is Andamento.Falar && !a.entendeu) duvida(s, normalizeCommand(escrito), loja)?.let {
+            return aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(it), ctx, loja).contandoDuvida(s)
+        }
         return aplicar(s, a, ctx, loja)
     }
 
@@ -273,7 +293,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val como = when (o.paymentMethod) { PaymentMethod.PIX -> "Pix"; PaymentMethod.CARD -> "cartão"; PaymentMethod.CASH -> "dinheiro" }
         val quando = when {
             atrasado(o, loja) -> "\nPassou da hora prevista."
-            o.previsaoAte != null && (o.status == OrderStatus.NEW || o.status == OrderStatus.ACCEPTED) -> "\nPrevisão: até ${hora(Instant.ofEpochMilli(o.previsaoAte), loja.casa.fuso)}."
+            o.previsaoAte != null && (o.status == OrderStatus.NEW || o.status == OrderStatus.ACCEPTED) -> "\nPrevisão: ${faixa(o.previsaoDe?.let(Instant::ofEpochMilli), Instant.ofEpochMilli(o.previsaoAte), loja.casa.fuso)}."
             else -> ""
         }
         return "*Pedido #${o.orderNumber}*\n$onde$quando\nTotal: ${reais(o.totalCents)}, $como"
@@ -371,6 +391,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         const val JANELA_FECHADA_MS = 60L * 60_000L
         const val MAX_ERROS = 3
         const val MAX_PEDIDOS = 5
+        const val MAX_DUVIDAS = 5
         const val NAO_ENTENDI_O_MENU = "Não entendi. Responda só com o número."
         const val NADA_A_VENDA = "Não temos nada à venda agora."
         const val CONTINUE = "Para continuar, responda à última pergunta."

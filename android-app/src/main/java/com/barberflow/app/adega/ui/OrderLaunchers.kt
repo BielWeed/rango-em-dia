@@ -106,7 +106,7 @@ internal suspend fun abrirConversaDoCliente(context: Context, db: AppDatabase, o
     return true
 }
 
-private suspend fun isClientErased(db: AppDatabase, clientId: String?): Boolean {
+internal suspend fun isClientErased(db: AppDatabase, clientId: String?): Boolean {
     if (clientId == null) return true
     val client = try {
         db.dao().client(clientId)

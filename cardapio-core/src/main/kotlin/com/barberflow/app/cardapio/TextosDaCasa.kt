@@ -14,6 +14,8 @@ object TextosDaCasa {
     const val DESISTI = "Não consegui entender. Já avisei a casa, e alguém vai continuar por aqui.\n\nPara tentar de novo com o atendimento automático, mande 0."
     const val SO_PESSOA = "Para fechar este pedido, preciso de uma pessoa da casa. Já avisei, e seu pedido está guardado.\n\nPara voltar a ele, mande 0."
     const val MIDIA = "Por aqui não consigo ouvir áudio nem ver foto, mas já avisei a casa."
+    /** Quem escreve "para meio-dia" ou "amanhã" não pode achar que a hora foi anotada. */
+    const val OUTRA_HORA = "Por aqui o pedido é para hoje, na hora que aparecer na previsão. Para combinar outra hora ou outro dia, mande *falar com a casa*."
     const val SEM_ULTIMO = "Ainda não tenho um pedido seu para repetir."
     const val SEM_PEDIDO = "Você não tem pedido em andamento."
     const val NAO_APAGUEI = "Pronto, não apaguei nada."
@@ -24,7 +26,7 @@ object TextosDaCasa {
     const val OPCOES_DO_MENU = 5
 
     fun boasVindas(casa: String) =
-        "Olá! Aqui é o atendimento automático ${daCasa(casa)}.\n\nUsamos seu nome e endereço só para entregar. Para apagar, use o número 5 do menu.\n\n*Qual é o seu nome?*"
+        "Olá! Aqui é o atendimento automático ${daCasa(casa)}.\n\nUsamos seu nome, endereço e telefone só para a entrega, feita pela casa ou pelo entregador dela. Para apagar, use o número 5 do menu.\n\n*Qual é o seu nome?*"
 
     fun menu(nome: String, avisos: List<String> = emptyList()): String =
         (if (avisos.isEmpty()) "Olá, ${limpo(nome)}!" else avisos.joinToString("\n") + "\n") + "\n" + MENU
