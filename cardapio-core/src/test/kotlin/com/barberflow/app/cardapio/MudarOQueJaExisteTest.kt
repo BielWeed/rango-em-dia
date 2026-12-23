@@ -62,7 +62,7 @@ class MudarOQueJaExisteTest {
     @Test fun saborMarcadoQueDeixouDeMisturarNaoPrendeOCliente() {
         val c = marcou(pizzaDeTres()); val marcado = c.m.marcados.single(); val outro = (c.m.mostrados.indexOfFirst { it.startsWith("opcao:") && !it.endsWith(marcado) } + 1).toString()
         c.muda { it.opcao(marcado) { o -> o.copy(naoMistura = true) } }.diz(outro)
-        assertTrue(c.m.marcados.isEmpty()); c.diz(outro); assertEquals(1, c.m.marcados.size)
+        assertTrue(c.m.marcados.isEmpty()); c.diz(outro); assertTrue("só sobrou um que mistura: o item segue", c.m.etapaId != "sab")
     }
 
     @Test fun opcaoQuePerdeuOPrecoEhDitaAntesDeVoltar() {

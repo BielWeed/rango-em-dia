@@ -79,10 +79,12 @@ class TiposDeProdutoTest {
         assertEquals("Bacon crocante", mudada.lista.first { l -> l.id == mudada.opcoes.first { it.id == dela.id }.opcaoDaCasaId }.nome)
         assertEquals(dela.precoCents, mudada.opcoes.first { it.id == dela.id }.precoCents); assertEquals(emptyList<Problema>(), conferir(mudada))
         // A cerveja que vira "Brahma" continua +18, mesmo que a casa já tivesse uma "Brahma" sem a marca.
-        val comMarca = c.copy(lista = c.lista.map { if (it.id == op.opcaoDaCasaId) it.copy(alcool = true) else it } + OpcaoDaCasa("brahma", "Brahma")).comNomeDaOpcao(op.id, "Brahma", ::id)
+        // As duas já são usadas em outra pergunta: opção que ninguém usa não volta.
+        fun CardapioDaCasa.usando(id: String) = comEtapa("xis", TipoEtapa.ESCOLHA, "Extras", Limite(0, 3), ::id).let { it.copy(opcoes = it.opcoes + OpcaoDaEtapa("usa-$id", it.etapas.last().id, id, precoCents = 0)) }
+        val comMarca = c.usando("brahma").copy(lista = c.lista.map { if (it.id == op.opcaoDaCasaId) it.copy(alcool = true) else it } + OpcaoDaCasa("brahma", "Brahma")).comNomeDaOpcao(op.id, "Brahma", ::id)
         assertEquals("brahma", comMarca.opcoes.first { it.id == op.id }.opcaoDaCasaId); assertTrue(comMarca.lista.first { it.id == "brahma" }.alcool)
         // A Coca-Cola da casa não vira +18 porque uma cerveja foi trocada por ela.
-        val coca = c.copy(lista = c.lista.map { if (it.id == op.opcaoDaCasaId) it.copy(alcool = true) else it } + OpcaoDaCasa("coca", "Coca-Cola")).comNomeDaOpcao(op.id, "Coca-Cola", ::id)
+        val coca = c.usando("coca").copy(lista = c.lista.map { if (it.id == op.opcaoDaCasaId) it.copy(alcool = true) else it } + OpcaoDaCasa("coca", "Coca-Cola")).comNomeDaOpcao(op.id, "Coca-Cola", ::id)
         assertEquals("coca", coca.opcoes.first { it.id == op.id }.opcaoDaCasaId); assertTrue(!coca.lista.first { it.id == "coca" }.alcool)
         assertEquals("nome de irmã não vale", c, c.comNomeDaOpcao(op.id, "ovo", ::id)); assertEquals(c, c.comNomeDaOpcao(op.id, "  ", ::id))
     }
