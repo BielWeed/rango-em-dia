@@ -25,7 +25,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
@@ -33,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,6 +48,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -59,6 +61,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.barberflow.app.LocalOperationalExecutionState
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderStatus
@@ -69,10 +72,17 @@ import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.MessagingBindingEntity
 import com.barberflow.app.messaging.ConversationBindings
 import com.barberflow.app.messaging.OrderAlerts
+import com.barberflow.app.messaging.MessagingSettings
+import com.barberflow.app.messaging.recordUnsentConfirmationWarning
 import com.barberflow.app.safeDatabaseFlow
 import com.barberflow.app.screens.ScreenHost
 import com.barberflow.app.ui.FeedbackNotice
+import com.barberflow.app.ui.FolhaSemVoltarProprio
+import com.barberflow.app.ui.VoltarDaFolha
+import com.barberflow.app.ui.finishDespiteRotation
+import com.barberflow.app.ui.rememberFechamentoDaFolha
 import com.barberflow.app.ui.runInsideOverlay
+import com.barberflow.app.ui.updateScreenAfterSave
 import com.barberflow.app.ui.theme.BarberColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -129,15 +139,32 @@ internal fun OrderDetailSheet(
     outroAberto: Int? = null,
 ) {
     val context = LocalContext.current
+    val appContext = context.applicationContext
+    val messagingSettings = remember(appContext) { MessagingSettings(appContext) }
+    val executionState = LocalOperationalExecutionState.current
+    val executionFailureSeq = executionState?.failureSeq ?: 0
+    val executionCommitSeq = executionState?.commitSeq ?: 0
     val orderStore = remember(db) { OrderStore(db) }
     var loadedOrder by remember(orderId) { mutableStateOf<OrderWithItems?>(null) }
     var loadCompleted by remember(orderId) { mutableStateOf(false) }
     var reloadTick by remember(orderId) { mutableIntStateOf(0) }
     var sheetNotice by rememberSaveable(orderId) { mutableStateOf<String?>(null) }
     var sheetNoticeIsWarning by rememberSaveable(orderId) { mutableStateOf(false) }
+    // Contador só na memória: ao girar o celular o aviso antigo volta (rememberSaveable), mas
+    // não puxa a rolagem. Cada ação nova incrementa e faz a folha rolar até o aviso.
+    var sheetNoticeSeq by remember(orderId) { mutableIntStateOf(0) }
+    var noticePlaced by remember(orderId) { mutableStateOf(false) }
+    var noticeTop by remember(orderId) { mutableIntStateOf(0) }
+    var noticeHeight by remember(orderId) { mutableIntStateOf(0) }
     var confirmCancel by rememberSaveable(orderId) { mutableStateOf(false) }
     var confirmBlock by rememberSaveable(orderId) { mutableStateOf(false) }
     var mudouEm by remember(orderId) { mutableStateOf<Long?>(null) }
+    // Ação iniciada nesta folha: após giro, fecha ou traz o aviso/erro para dentro da folha recriada.
+    var acaoEmCurso by rememberSaveable(orderId) { mutableStateOf<String?>(null) }
+    var acaoFechaFolha by rememberSaveable(orderId) { mutableStateOf(false) }
+    var acaoAlvoStatus by rememberSaveable(orderId) { mutableStateOf<String?>(null) }
+    var falhaSeqAoIniciar by rememberSaveable(orderId) { mutableIntStateOf(0) }
+    var commitSeqAoIniciar by rememberSaveable(orderId) { mutableIntStateOf(0) }
     val allBindings by remember(db) {
         safeDatabaseFlow({ db.dao().messagingBindings() })
     }.collectAsState(initial = emptyList())
@@ -191,52 +218,135 @@ internal fun OrderDetailSheet(
         confirmValueChange = { target -> target != SheetValue.Hidden || !busyNow },
     )
 
-    fun moveOrderFromSheet(target: OrderStatus, closeOnSuccess: Boolean, cancelReason: String? = null) {
+    fun clearNotice() {
         sheetNotice = null
         sheetNoticeIsWarning = false
+    }
+
+    fun showNotice(message: String, isWarning: Boolean) {
+        if (message.isBlank()) {
+            clearNotice()
+            return
+        }
+        sheetNotice = message
+        sheetNoticeIsWarning = isWarning
+        sheetNoticeSeq += 1
+    }
+
+    fun clearPendingAction() {
+        acaoEmCurso = null
+        acaoFechaFolha = false
+        acaoAlvoStatus = null
+    }
+
+    fun startPendingAction(acao: String, closeOnSuccess: Boolean, targetStatus: OrderStatus? = null) {
+        falhaSeqAoIniciar = executionState?.failureSeq ?: 0
+        commitSeqAoIniciar = executionState?.commitSeq ?: 0
+        acaoEmCurso = acao
+        acaoFechaFolha = closeOnSuccess
+        acaoAlvoStatus = targetStatus?.name
+    }
+
+    LaunchedEffect(executionState, host.busy, acaoEmCurso, falhaSeqAoIniciar, executionFailureSeq) {
+        if (executionState == null || acaoEmCurso == null || host.busy) return@LaunchedEffect
+        if (executionFailureSeq < falhaSeqAoIniciar) {
+            falhaSeqAoIniciar = executionFailureSeq
+        } else if (executionFailureSeq != falhaSeqAoIniciar) {
+            clearPendingAction()
+            executionState.claimFailure()?.let { showNotice(it, isWarning = true) }
+        }
+    }
+    LaunchedEffect(
+        executionState,
+        host.busy,
+        acaoEmCurso,
+        acaoFechaFolha,
+        acaoAlvoStatus,
+        order.status,
+        orderBinding?.blocked,
+        falhaSeqAoIniciar,
+        executionFailureSeq,
+        commitSeqAoIniciar,
+        executionCommitSeq,
+    ) {
+        val acao = acaoEmCurso ?: return@LaunchedEffect
+        if (executionState == null || host.busy || executionFailureSeq != falhaSeqAoIniciar) return@LaunchedEffect
+        if (executionCommitSeq < commitSeqAoIniciar) {
+            commitSeqAoIniciar = executionCommitSeq
+        }
+        val concluidaNoHost = executionCommitSeq != commitSeqAoIniciar
+        val concluidaNoBanco = when (acao) {
+            "move" -> acaoAlvoStatus != null && order.status.name == acaoAlvoStatus
+            "block" -> orderBinding?.blocked == true
+            else -> false
+        }
+        if (concluidaNoHost || concluidaNoBanco) {
+            val fechar = acaoFechaFolha
+            clearPendingAction()
+            if (fechar) {
+                clearNotice()
+                onDismiss()
+            } else {
+                reloadTick += 1
+                executionState.claimNotice()?.let { showNotice(it, isWarning = false) }
+            }
+        }
+    }
+
+    fun moveOrderFromSheet(target: OrderStatus, closeOnSuccess: Boolean, cancelReason: String? = null) {
+        clearNotice()
+        startPendingAction(acao = "move", closeOnSuccess = closeOnSuccess, targetStatus = target)
         host.execute {
             runInsideOverlay(
                 onError = { message ->
-                    sheetNotice = message
-                    sheetNoticeIsWarning = true
+                    clearPendingAction()
+                    showNotice(message, isWarning = true)
                 },
             ) {
-                when (val result = orderStore.moveStatus(orderId, target, pedidosNowEpochMs(), cancelReason)) {
+                val result = finishDespiteRotation {
+                    orderStore.moveStatus(orderId, target, pedidosNowEpochMs(), cancelReason)
+                }
+                when (result) {
                     is StatusChangeResult.Moved -> {
+                        executionState?.markCommitted()
                         val successText = statusMovedMessage(result.order.orderNumber, target, result.order.isPickup)
                         if (closeOnSuccess) {
-                            withContext(Dispatchers.Main) {
-                                sheetNotice = null
-                                sheetNoticeIsWarning = false
+                            updateScreenAfterSave {
+                                clearPendingAction()
+                                clearNotice()
                                 onDismiss()
                             }
                             successText
                         } else {
-                            withContext(Dispatchers.Main) {
+                            val atualizou = updateScreenAfterSave {
+                                clearPendingAction()
                                 mudouEm = SystemClock.elapsedRealtime()
                                 loadedOrder = currentOrder.copy(order = result.order)
                                 reloadTick += 1
-                                sheetNotice = successText
-                                sheetNoticeIsWarning = false
+                                showNotice(successText, isWarning = false)
                             }
-                            if (target == OrderStatus.ACCEPTED && mandarAoAceitar) mandarParaCozinha(context, db, orderStore, orderId, zone)
-                            ""
+                            // A cozinha recebe mesmo que a tela gire logo depois do toque.
+                            if (target == OrderStatus.ACCEPTED && mandarAoAceitar) {
+                                finishDespiteRotation { mandarParaCozinha(context, db, orderStore, orderId, zone) }
+                            }
+                            if (atualizou) "" else successText
                         }
                     }
 
                     is StatusChangeResult.Unchanged -> {
+                        executionState?.markCommitted()
                         if (closeOnSuccess) {
-                            withContext(Dispatchers.Main) {
-                                sheetNotice = null
-                                sheetNoticeIsWarning = false
+                            updateScreenAfterSave {
+                                clearPendingAction()
+                                clearNotice()
                                 onDismiss()
                             }
                         } else {
-                            withContext(Dispatchers.Main) {
+                            updateScreenAfterSave {
+                                clearPendingAction()
                                 loadedOrder = currentOrder.copy(order = result.order)
                                 reloadTick += 1
-                                sheetNotice = null
-                                sheetNoticeIsWarning = false
+                                clearNotice()
                             }
                         }
                         ""
@@ -244,7 +354,7 @@ internal fun OrderDetailSheet(
 
                     StatusChangeResult.NotFound,
                     is StatusChangeResult.NotAllowed -> {
-                        withContext(Dispatchers.Main) { reloadTick += 1 }
+                        updateScreenAfterSave { reloadTick += 1 }
                         throw FeedbackNotice(ORDER_ALREADY_CHANGED_MESSAGE)
                     }
                 }
@@ -252,21 +362,33 @@ internal fun OrderDetailSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = { if (!busyNow) onDismiss() },
+    val fechamento = rememberFechamentoDaFolha(
         sheetState = sheetState,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !host.busy),
+        podeFechar = !host.busy,
+        onFechar = { if (!busyNow) onDismiss() },
+    )
+    ModalBottomSheet(
+        onDismissRequest = fechamento.aoDispensar,
+        sheetState = sheetState,
+        properties = FolhaSemVoltarProprio,
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant) },
     ) {
+        VoltarDaFolha(fechamento)
+        val scrollState = rememberScrollState()
+        LaunchedEffect(orderId, sheetNoticeSeq, noticePlaced) {
+            if (sheetNoticeSeq > 0 && noticePlaced && !sheetNotice.isNullOrBlank()) {
+                scrollState.rolarAteMostrar { noticeTop to noticeHeight }
+            }
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 // A folha é outra janela: encostar nela também cala o toque do pedido que acabou de chegar.
                 .pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) OrderAlerts(context).calar() } }
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .navigationBarsPadding()
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 24.dp),
@@ -461,6 +583,9 @@ internal fun OrderDetailSheet(
 
             // Aviso da ação dentro da própria folha (nunca escondido atrás do scrim).
             sheetNotice?.takeIf { it.isNotBlank() }?.let { message ->
+                DisposableEffect(orderId) {
+                    onDispose { noticePlaced = false }
+                }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = if (sheetNoticeIsWarning) {
@@ -470,6 +595,13 @@ internal fun OrderDetailSheet(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onPlaced { coordinates ->
+                            if (coordinates.size.height > 0) {
+                                noticeTop = coordinates.positionInParent().y.toInt()
+                                noticeHeight = coordinates.size.height
+                                noticePlaced = true
+                            }
+                        }
                         .semantics {
                             liveRegion = if (sheetNoticeIsWarning) {
                                 LiveRegionMode.Assertive
@@ -523,14 +655,10 @@ internal fun OrderDetailSheet(
             if (order.status == OrderStatus.ACCEPTED) {
                 OutlinedButton(
                     onClick = {
-                        sheetNotice = null
-                        sheetNoticeIsWarning = false
+                        clearNotice()
                         host.execute {
                             runInsideOverlay(
-                                onError = { message ->
-                                    sheetNotice = message
-                                    sheetNoticeIsWarning = true
-                                },
+                                onError = { message -> showNotice(message, isWarning = true) },
                             ) {
                                 mandarParaCozinha(context, db, orderStore, orderId, zone)
                                 ""
@@ -559,13 +687,13 @@ internal fun OrderDetailSheet(
                 ) {
                     if (!order.isPickup) OutlinedButton(
                         onClick = {
-                            sheetNotice = null
-                            sheetNoticeIsWarning = false
+                            clearNotice()
+                            startPendingAction(acao = "share", closeOnSuccess = false)
                             host.execute {
                                 runInsideOverlay(
                                     onError = { message ->
-                                        sheetNotice = message
-                                        sheetNoticeIsWarning = true
+                                        clearPendingAction()
+                                        showNotice(message, isWarning = true)
                                     },
                                 ) {
                                     val full = orderStore.order(orderId)
@@ -578,6 +706,7 @@ internal fun OrderDetailSheet(
                                         clienteApagado = isClientErased(db, full.order.clientId),
                                     )
                                     withContext(Dispatchers.Main.immediate) {
+                                        clearPendingAction()
                                         shareWithCourier(context, text)
                                     }
                                     ""
@@ -606,13 +735,13 @@ internal fun OrderDetailSheet(
 
                     Button(
                         onClick = {
-                            sheetNotice = null
-                            sheetNoticeIsWarning = false
+                            clearNotice()
+                            startPendingAction(acao = "notify", closeOnSuccess = false)
                             host.execute {
                                 runInsideOverlay(
                                     onError = { message ->
-                                        sheetNotice = message
-                                        sheetNoticeIsWarning = true
+                                        clearPendingAction()
+                                        showNotice(message, isWarning = true)
                                     },
                                 ) {
                                     val full = orderStore.order(orderId)
@@ -629,7 +758,10 @@ internal fun OrderDetailSheet(
                                             throw FeedbackNotice(WHATSAPP_BUSINESS_MISSING_MESSAGE)
                                         result.echoRecordFailed ->
                                             throw FeedbackNotice(ECHO_RECORD_FAILED_WARNING)
-                                        else -> ""
+                                        else -> {
+                                            updateScreenAfterSave { clearPendingAction() }
+                                            ""
+                                        }
                                     }
                                 }
                             }
@@ -661,14 +793,10 @@ internal fun OrderDetailSheet(
             if (order.status.isOpen) {
                 OutlinedButton(
                     onClick = {
-                        sheetNotice = null
-                        sheetNoticeIsWarning = false
+                        clearNotice()
                         host.execute {
                             runInsideOverlay(
-                                onError = { message ->
-                                    sheetNotice = message
-                                    sheetNoticeIsWarning = true
-                                },
+                                onError = { message -> showNotice(message, isWarning = true) },
                             ) {
                                 if (!abrirConversaDoCliente(context, db, order)) throw FeedbackNotice(CLIENTE_SEM_NUMERO)
                                 ""
@@ -706,8 +834,7 @@ internal fun OrderDetailSheet(
                     OutlinedButton(
                         onClick = {
                             if (orderBinding == null) {
-                                sheetNotice = ORDER_CONVERSATION_NOT_FOUND
-                                sheetNoticeIsWarning = true
+                                showNotice(ORDER_CONVERSATION_NOT_FOUND, isWarning = true)
                             } else {
                                 confirmBlock = true
                             }
@@ -770,22 +897,28 @@ internal fun OrderDetailSheet(
             onEscolher = { motivo ->
                 if (confirmCancel && !host.busy) {
                     confirmCancel = false
-                    sheetNotice = null
-                    sheetNoticeIsWarning = false
+                    clearNotice()
+                    startPendingAction(acao = "move", closeOnSuccess = true, targetStatus = OrderStatus.CANCELLED)
                     host.execute {
                         // Depois de cancelado a folha fecha: o que falhar daí em diante aparece na aba, não numa folha que não existe mais.
                         var fechou = false
                         var depoisDeFechar: FeedbackNotice? = null
                         val feito = runInsideOverlay(
                             onError = { message ->
-                                sheetNotice = message
-                                sheetNoticeIsWarning = true
+                                clearPendingAction()
+                                showNotice(message, isWarning = true)
                             },
                         ) {
                             try {
-                                cancelarPedido(context, db, orderId, motivo, semMotivo = null) {
-                                    fechou = true
-                                    withContext(Dispatchers.Main) { onDismiss() }
+                                finishDespiteRotation {
+                                    cancelarPedido(context, db, orderId, motivo, semMotivo = null) {
+                                        fechou = true
+                                        executionState?.markCommitted()
+                                        updateScreenAfterSave {
+                                            clearPendingAction()
+                                            onDismiss()
+                                        }
+                                    }
                                 }
                             } catch (notice: FeedbackNotice) {
                                 if (!fechou) throw notice
@@ -809,24 +942,33 @@ internal fun OrderDetailSheet(
             busy = host.busy,
             onConfirm = {
                 confirmBlock = false
-                sheetNotice = null
-                sheetNoticeIsWarning = false
+                clearNotice()
+                startPendingAction(acao = "block", closeOnSuccess = false)
                 host.execute {
                     runInsideOverlay(
                         onError = { message ->
-                            sheetNotice = message
-                            sheetNoticeIsWarning = true
+                            clearPendingAction()
+                            showNotice(message, isWarning = true)
                         },
                     ) {
-                        val blocked = ConversationBindings(db).block(conversationIdToBlock)
+                        val blocked = finishDespiteRotation {
+                            ConversationBindings(
+                                db,
+                                onLabelBlockedConfirmations = { clientId, confirmations ->
+                                    recordUnsentConfirmationWarning(db, messagingSettings, clientId, confirmations)
+                                },
+                            ).block(conversationIdToBlock)
+                        }
                         if (!blocked) {
                             throw FeedbackNotice(ORDER_CONVERSATION_NOT_FOUND)
                         }
-                        withContext(Dispatchers.Main) {
-                            sheetNotice = "Conversa bloqueada. Para desbloquear, abra Clientes › Bloqueados."
-                            sheetNoticeIsWarning = false
+                        executionState?.markCommitted()
+                        val aviso = "Conversa bloqueada. Para desbloquear, abra Clientes › Bloqueados."
+                        val atualizou = updateScreenAfterSave {
+                            clearPendingAction()
+                            showNotice(aviso, isWarning = false)
                         }
-                        ""
+                        if (atualizou) "" else aviso
                     }
                 }
             },

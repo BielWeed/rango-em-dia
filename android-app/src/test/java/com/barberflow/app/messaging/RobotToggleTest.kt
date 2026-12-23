@@ -7,12 +7,16 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.provider.Settings
+import androidx.room.Room
 import com.barberflow.app.activation.ActivationController
 import com.barberflow.app.activation.ActivationResult
 import com.barberflow.app.activation.ActivationRuntime
 import com.barberflow.app.activation.MemoryActivationStore
 import com.barberflow.app.activation.MemoryClockStore
 import com.barberflow.app.activation.TestKeys
+import com.barberflow.app.adega.data.StoreSettingsEntity
+import com.barberflow.app.adega.ui.UNREGISTERED_STORE_WARNING
+import com.barberflow.app.data.AppDatabase
 import com.barberflow.licensing.DeviceCode
 import java.time.Instant
 import java.util.UUID
@@ -54,6 +58,7 @@ class RobotToggleTest {
     private lateinit var controller: ActivationController
     private val now = Instant.parse("2026-03-18T15:00:00Z")
     private val pedidosDeServico = mutableListOf<Intent>()
+    private lateinit var db: AppDatabase
 
     @Before fun setUp() {
         Settings.Secure.putString(context.contentResolver, Settings.Secure.ANDROID_ID, "0123456789abcdef")
@@ -69,7 +74,12 @@ class RobotToggleTest {
         pedidosDeServico.clear()
         KeepAlive.starter = { _, intent -> pedidosDeServico += intent }
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        cadastrarLoja("Adega Teste")
     }
+
+    private fun cadastrarLoja(nome: String) =
+        runBlocking { db.store().upsertSettings(StoreSettingsEntity(storeName = nome)) }
 
     @After fun restore() {
         ActivationRuntime.resetForTest()
@@ -77,6 +87,7 @@ class RobotToggleTest {
         KeepAlive.starter = originalStarter
         robotSdkIntProvider = originalSdk
         MessagingSettings(context).setListenerConnected(false)
+        db.close()
     }
 
     private fun ativar() {
@@ -110,7 +121,7 @@ class RobotToggleTest {
         settings.paused = true
     }
 
-    private fun ligar(): ResultadoRobo = runBlocking { ligarRobo(context) }
+    private fun ligar(): ResultadoRobo = runBlocking { ligarRobo(context, db) }
 
     private fun desligar(): ResultadoRobo = desligarRobo(context)
 
@@ -180,6 +191,19 @@ class RobotToggleTest {
         settings.paused = true
         val resultado = ligar()
         assertEquals(ResultadoRobo("Instale o WhatsApp Business para o robô responder.", aviso = true), resultado)
+        assertTrue(settings.paused)
+    }
+
+    @Test fun `turning on without a store name asks to register and stays paused`() {
+        tudoPronto()
+        cadastrarLoja("   ")
+        assertEquals(ResultadoRobo(UNREGISTERED_STORE_WARNING, aviso = true), ligar())
+        assertTrue("continua pausado", settings.paused)
+        assertTrue(alarmes().isEmpty())
+        assertTrue(pedidosDeServico.isEmpty())
+        // Desligar continua possível sem cadastro.
+        settings.paused = false
+        assertEquals(ResultadoRobo("Automação pausada.", aviso = false), desligar())
         assertTrue(settings.paused)
     }
 

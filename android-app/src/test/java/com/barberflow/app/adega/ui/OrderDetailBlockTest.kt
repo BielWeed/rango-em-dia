@@ -1,5 +1,7 @@
 package com.barberflow.app.adega.ui
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.data.RoomCatalogRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
@@ -19,6 +21,8 @@ import com.barberflow.app.adega.domain.Temperature
 import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.MessagingBindingEntity
+import com.barberflow.app.data.OutboxEntity
+import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.ui.FreshSandboxRunner
 import com.barberflow.app.ui.ShellHarness
 import kotlinx.coroutines.runBlocking
@@ -379,5 +383,82 @@ class OrderDetailBlockTest : ShellHarness() {
         assertFalse("nada pode ser bloqueado quando a conversa do pedido não existe", outroAfter?.blocked == true)
         assertFalse(outroAfter?.paused == true)
         assertNull(runBlocking { db.dao().messagingBinding(chatAna) })
+    }
+
+    @Test
+    fun `blocking order conversation with pending confirmation records unsent confirmation warning`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE).edit().clear().commit()
+        val settings = MessagingSettings(context)
+        runBlocking {
+            val openOrder = createOrderFor("ord-ana-conf", "cli-ana", conversationId = chatAna)
+            db.dao().saveMessagingBinding(
+                MessagingBindingEntity(chatAna, "Ana Zap", "cli-ana", paused = false, lastSeenAt = fixedNow),
+            )
+            db.dao().enqueue(
+                OutboxEntity(
+                    id = "reply:ev-od-open",
+                    conversationId = chatAna,
+                    body = "Pedido #${openOrder.order.orderNumber} anotado!",
+                    deduplicationKey = "confirm:ev-od-open|o:${openOrder.order.id}",
+                ),
+            )
+        }
+
+        val activity = launch(null)
+        activity.shows("#1", "Ana Paula")
+        activity.click("Ana Paula")
+        activity.click("Bloquear número")
+        activity.shows("Bloquear Ana Paula?", "Bloquear")
+        activity.click("Bloquear")
+
+        val anaAfter = awaitDb({ db.dao().messagingBinding(chatAna) }) { it?.blocked == true }
+        assertTrue(anaAfter?.blocked == true)
+        activity.shows("Número bloqueado", "Conversa bloqueada.")
+        assertEquals("CANCELLED", runBlocking { db.dao().outboxMessage("reply:ev-od-open")?.state })
+        assertTrue("confirmação pendente cancelada ao bloquear pelo pedido precisa registrar aviso", settings.isConfirmationWarningRecorded("reply:ev-od-open"))
+        assertEquals(
+            listOf("A resposta do pedido de Ana Paula já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp."),
+            settings.dismissedConfirmationWarnings.map { it.message },
+        )
+    }
+
+    @Test
+    fun `blocking cancelled order conversation cancels pending confirmation without recording warning`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE).edit().clear().commit()
+        val settings = MessagingSettings(context)
+        runBlocking {
+            val cancelledOrder = createOrderFor("ord-marcos-canc", "cli-marcos", conversationId = chatMarcos)
+            val entity = requireNotNull(db.orders().order(cancelledOrder.order.id))
+            db.orders().updateOrder(entity.copy(status = "CANCELLED"))
+            db.dao().saveMessagingBinding(
+                MessagingBindingEntity(chatMarcos, "Marcos Zap", "cli-marcos", paused = false, lastSeenAt = fixedNow),
+            )
+            db.dao().enqueue(
+                OutboxEntity(
+                    id = "reply:ev-od-canc",
+                    conversationId = chatMarcos,
+                    body = "Pedido #${cancelledOrder.order.orderNumber} anotado!",
+                    deduplicationKey = "confirm:ev-od-canc|o:${cancelledOrder.order.id}",
+                ),
+            )
+        }
+
+        val activity = launch(null)
+        activity.shows("Ver todos")
+        activity.click("Ver todos")
+        activity.shows("#1", "Marcos Silva")
+        activity.click("Marcos Silva")
+        activity.click("Bloquear número")
+        activity.shows("Bloquear Marcos Silva?", "Bloquear")
+        activity.click("Bloquear")
+
+        val marcosAfter = awaitDb({ db.dao().messagingBinding(chatMarcos) }) { it?.blocked == true }
+        assertTrue(marcosAfter?.blocked == true)
+        activity.shows("Número bloqueado", "Conversa bloqueada.")
+        assertEquals("CANCELLED", runBlocking { db.dao().outboxMessage("reply:ev-od-canc")?.state })
+        assertFalse("pedido já cancelado não gera aviso", settings.isConfirmationWarningRecorded("reply:ev-od-canc"))
+        assertTrue(settings.dismissedConfirmationWarnings.isEmpty())
     }
 }

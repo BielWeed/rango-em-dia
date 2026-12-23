@@ -6,10 +6,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import com.barberflow.app.clientesconversas.ClienteEditarSheet
 import com.barberflow.app.clientesconversas.PodeRemover
 import com.barberflow.app.clientesconversas.podeRemoverDe
 import com.barberflow.app.data.ClientEntity
+import com.barberflow.app.data.OutboxEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,12 +48,14 @@ class ClienteEditarSheetTest : ClientesSheetHarness() {
         aberta = true
         val regra = remocao ?: cliente?.let { podeRemoverDe(it.id, pedidosNoBanco.map { p -> p.clientId }) } ?: PodeRemover.Pode
         val todos = clientesNoBanco.toList()
+        val dele = conversasDoBanco().filter { it.clientId != null && it.clientId == cliente?.id }
         mostrar {
             if (aberta) {
                 ClienteEditarSheet(
                     cliente = cliente,
                     clientes = todos,
                     nomeNoWhatsApp = nomeNoWhatsApp,
+                    conversasDoCliente = dele,
                     remocao = regra,
                     zone = zone,
                     nomesDosBairros = bairros,
@@ -158,6 +163,26 @@ class ClienteEditarSheetTest : ClientesSheetHarness() {
         // A conversa ficou, sem cliente: a próxima mensagem cai em "não é cliente" e o robô pergunta o nome.
         assertNull(binding(conversaGustavo.conversationId)?.clientId)
         assertEquals("a conversa nunca tem de apontar para um cliente que não existe", 0, conversasDoBanco().count { it.clientId == gustavo.id })
+    }
+
+    @Test
+    fun `remove of a blocked client says he stays blocked and never promises an answer`() {
+        val bloqueada = conversa("g1", "Gustavo", gustavo).copy(blocked = true, paused = true)
+        semear(listOf(gustavo), listOf(bloqueada))
+        abrir(gustavo)
+        clicar("Remover cliente")
+        mostra("Ele sai de Clientes, mas continua bloqueado: o robô não responde. Para mudar isso, desbloqueie em Bloqueados.")
+        clicar("Remover")
+        esperar("o cliente saiu") { clienteNoBanco(gustavo.id) == null }
+        assertTrue("remover não desbloqueia", binding(bloqueada.conversationId)!!.blocked)
+    }
+
+    @Test
+    fun `remove of a client with one blocked and one active conversation tells them apart`() {
+        semear(listOf(gustavo), listOf(conversa("g1", "Gustavo", gustavo).copy(blocked = true, paused = true), conversa("g2", "Gustavo Reis", gustavo)))
+        abrir(gustavo)
+        clicar("Remover cliente")
+        mostra("Ele sai de Clientes. A conversa bloqueada continua bloqueada. Na que está ativa, o robô volta a perguntar o nome.")
     }
 
     // ---- Cadastrar e salvar (o formulário que morava na tela) ----------------------------------------------------------------
@@ -284,6 +309,34 @@ class ClienteEditarSheetTest : ClientesSheetHarness() {
     }
 
     @Test
+    fun `apagar dados cancels what was still queued or reserved for the client and keeps none of its text`() {
+        semear(listOf(bruno, gustavo))
+        val chatBruno = conversa("b", "Bruno Lima", bruno)
+        val chatGustavo = conversa("a", "Gustavo Reis", gustavo)
+        semear(conversas = listOf(chatBruno, chatGustavo))
+        val texto = "Resumo do pedido de Bruno Lima, Rua das Palmeiras, 40"
+        runBlocking {
+            for ((id, estado) in listOf("na-fila" to "PENDING", "em-envio" to "UNCERTAIN", "enviada" to "SENT")) {
+                db.dao().enqueue(OutboxEntity(id, chatBruno.conversationId, texto, "reply:$id", state = estado))
+            }
+            db.dao().enqueue(OutboxEntity("do-outro", chatGustavo.conversationId, "Oi, Gustavo", "reply:do-outro"))
+        }
+        abrir(bruno)
+        clicar("Apagar dados")
+        clicar("Confirmar exclusão")
+        esperar("os dados foram apagados") { clienteNoBanco(bruno.id)?.anonymizedAt != null }
+        esperar("a folha fechou") { !aberta }
+
+        val linhas = runBlocking { db.dao().outboxMessages() }.associateBy { it.id }
+        assertEquals("CANCELLED", linhas.getValue("na-fila").state)
+        assertEquals("CANCELLED", linhas.getValue("em-envio").state)
+        assertEquals("SENT", linhas.getValue("enviada").state)
+        for (id in listOf("na-fila", "em-envio", "enviada")) assertEquals(id, "", linhas.getValue(id).body)
+        assertEquals("PENDING", linhas.getValue("do-outro").state)
+        assertEquals("Oi, Gustavo", linhas.getValue("do-outro").body)
+    }
+
+    @Test
     fun `apagar dados of a client already erased says so and closes`() {
         semear(listOf(bruno))
         abrir(bruno)
@@ -364,5 +417,35 @@ class ClienteEditarSheetTest : ClientesSheetHarness() {
         Snapshot.sendApplyNotifications()
         settle()
         assertFalse(desligado("Salvar cliente"))
+    }
+
+    /** Diz se o campo aceitou o texto: o somente leitura não oferece SetText (ou recusa). */
+    private fun tentarDigitar(rotulo: String, valor: String): Boolean =
+        (campo(rotulo).config.getOrNull(SemanticsActions.SetText)?.action?.invoke(AnnotatedString(valor)) == true).also { settle() }
+
+    @Test
+    fun `client edit sheet fields stay read-only while busy and accept edits again once finished`() {
+        semear(listOf(bruno))
+        abrir(bruno)
+        assertEquals("Bruno Lima", valorDoCampo("Nome"))
+        assertEquals("(34) 99702-3344", valorDoCampo("Telefone"))
+
+        ocupado = true
+        Snapshot.sendApplyNotifications()
+        settle()
+
+        assertFalse("campo Nome não pode aceitar texto enquanto grava", tentarDigitar("Nome", "Alterado Durante Gravação"))
+        assertFalse("campo Telefone não pode aceitar texto enquanto grava", tentarDigitar("Telefone", "34911112222"))
+        assertEquals("Bruno Lima", valorDoCampo("Nome"))
+        assertEquals("(34) 99702-3344", valorDoCampo("Telefone"))
+
+        ocupado = false
+        Snapshot.sendApplyNotifications()
+        settle()
+
+        digitar("Nome", "Bruno Editado")
+        digitar("Telefone", "(34) 99111-2222")
+        assertEquals("Bruno Editado", valorDoCampo("Nome"))
+        assertEquals("(34) 99111-2222", valorDoCampo("Telefone"))
     }
 }

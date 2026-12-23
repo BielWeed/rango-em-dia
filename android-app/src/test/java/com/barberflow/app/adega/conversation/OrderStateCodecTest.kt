@@ -128,16 +128,19 @@ class OrderStateCodecTest {
             orderKey = "k-rebuilt",
             menu = listOf("offer:p-a|v-a|COLD", "more"),
             categoryId = "cat-a",
-            rebuiltOutboxId = "reply:ev-9",
+            screenOutboxId = "reply:ev-9",
         )
         val json = JSONObject(OrderStateCodec.encode(rebuilt))
-        assertEquals("reply:ev-9", json.getString("rebuiltOutboxId"))
+        assertEquals("reply:ev-9", json.getString("screenOutboxId"))
         assertEquals(rebuilt, OrderStateCodec.decode(json.toString()) { "unused" })
 
         // Sem lista refeita o campo nem é gravado, e estado de antes do campo lê como "nenhuma lista refeita pendente".
         val plain = JSONObject(OrderStateCodec.encode(OrderConversationState(orderKey = "k-plain")))
-        assertFalse(plain.has("rebuiltOutboxId"))
-        assertNull(OrderStateCodec.decode(plain.toString()) { "unused" }.rebuiltOutboxId)
+        assertFalse(plain.has("screenOutboxId"))
+        assertNull(OrderStateCodec.decode(plain.toString()) { "unused" }.screenOutboxId)
+        // O campo se chamava "rebuiltOutboxId" até a 0.4.4: conversa em andamento na atualização segue segurando.
+        plain.put("rebuiltOutboxId", "reply:ev-8")
+        assertEquals("reply:ev-8", OrderStateCodec.decode(plain.toString()) { "unused" }.screenOutboxId)
         assertEquals(OrderConversationState.CURRENT_VERSION, OrderStateCodec.decode(json.toString()) { "unused" }.version)
     }
 

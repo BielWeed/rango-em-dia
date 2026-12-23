@@ -220,6 +220,8 @@ internal object ClientesTextos {
     const val DEVOLVIDA = "Conversa devolvida ao robô."
     const val DEVOLVER_FALHOU = "Não foi possível devolver ao robô."
     const val DESBLOQUEADA = "Conversa desbloqueada."
+    const val DESBLOQUEADA_COM_MARCADOR =
+        "Conversa desbloqueada. Ainda há um bloqueio ligado a ela em Bloqueados. Se for da mesma pessoa, desbloqueie lá também."
     const val CONVERSA_NAO_ENCONTRADA = "Conversa não encontrada."
     const val CLIENTE_ATUALIZADO = "Cliente da conversa atualizado."
     const val TROCAR_FALHOU = "Não foi possível trocar o cliente."
@@ -244,8 +246,15 @@ internal object ClientesTextos {
     const val REMOVER_CLIENTE = "Remover cliente"
     const val REMOVER_AVISO = "Só dá para remover quem nunca fez pedido."
     fun removerTitulo(nome: String): String = "Remover $nome?"
-    const val REMOVER_MENSAGEM =
+    private const val REMOVER_MENSAGEM =
         "Ele sai de Clientes. Se escrever de novo, volta a aparecer como “não é cliente” e o robô pergunta o nome."
+
+    /** Remover não desbloqueia: com conversa bloqueada, prometer que o robô pergunta o nome seria falso. */
+    fun removerMensagem(temBloqueada: Boolean, temAtiva: Boolean): String = when {
+        !temBloqueada -> REMOVER_MENSAGEM
+        !temAtiva -> "Ele sai de Clientes, mas continua bloqueado: o robô não responde. Para mudar isso, desbloqueie em Bloqueados."
+        else -> "Ele sai de Clientes. A conversa bloqueada continua bloqueada. Na que está ativa, o robô volta a perguntar o nome."
+    }
     const val REMOVER_CONFIRMAR = "Remover"
 
     /** Qualquer pedido (em andamento, entregue ou cancelado) impede: a linha continua no banco e o histórico precisa de dono. */

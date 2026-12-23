@@ -21,6 +21,18 @@ import java.time.format.DateTimeFormatter
 /** Por que o robô parou (spec A). Os avisos graves tocam; a pausa da hora é só um aviso silencioso. */
 enum class RobotAlertKind { FALHAS, DESCONECTADO, PERMISSAO, PAUSA_HORA, ATIVACAO, TESTE_VENCIDO, PLANO_VENCIDO }
 
+/** Estado dos avisos no celular: tudo ligado, aviso de parada desligado, ou só canais específicos desligados. */
+sealed interface RobotAlertsState {
+    /** Todos os avisos acompanhados podem aparecer normalmente. */
+    data object Enabled : RobotAlertsState
+
+    /** Sem permissão, notificações do app desligadas, ou o canal que toca quando o robô para está desligado. */
+    data object StopAlertsOff : RobotAlertsState
+
+    /** O aviso de parada segue ligado, mas a dona desligou outros canais nas configurações do celular. */
+    data class ChannelsOff(val channelNames: List<String>) : RobotAlertsState
+}
+
 /**
  * O aviso à dona, no celular, quando o robô para (spec aprovada 17/12/2026).
  *
@@ -230,6 +242,42 @@ internal class RobotAlerts(
         return builder.build()
     }
 
+    /**
+     * O arquivo de dados se danificou e o robô foi desligado: avisa mesmo com o app fechado. Não passa por [raise], que só fala
+     * com o robô ligado. Nunca lança.
+     */
+    fun raiseDataDamaged() {
+        try {
+            if (!canPost(context)) return
+            ensureChannels()
+            val open = PendingIntent.getActivity(
+                context,
+                DATA_DAMAGED_ID,
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val notification = NotificationCompat.Builder(context, CHANNEL_PARADO)
+                .setSmallIcon(R.drawable.ic_stat_robo)
+                .setContentTitle(TITLE_DATA_DAMAGED)
+                .setContentText(TEXT_DATA_DAMAGED)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(TEXT_DATA_DAMAGED))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .build()
+            context.getSystemService(NotificationManager::class.java)?.notify(DATA_DAMAGED_ID, notification)
+        } catch (error: Exception) {
+            Log.w(TAG, "aviso de dados danificados não saiu: ${error.javaClass.simpleName}")
+        }
+    }
+
+    fun cancelDataDamaged() {
+        runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(DATA_DAMAGED_ID) }
+    }
+
     /** Também usado pelo lembrete do teste grátis, que sai pelo mesmo canal que toca. */
     internal fun ensureChannels() {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -253,7 +301,7 @@ internal class RobotAlerts(
         private const val TAG = "RobotAlerts"
 
         /** Os avisos que dizem "falta licença": só a ativação de verdade os desfaz, nunca a volta do ouvinte. */
-        private fun isActivationKind(kindName: String?): Boolean =
+        internal fun isActivationKind(kindName: String?): Boolean =
             kindName == RobotAlertKind.ATIVACAO.name ||
                 kindName == RobotAlertKind.TESTE_VENCIDO.name ||
                 kindName == RobotAlertKind.PLANO_VENCIDO.name
@@ -266,9 +314,13 @@ internal class RobotAlerts(
         private const val REQUEST_OPEN_APP = 7101
         private const val REQUEST_OPEN_ACTIVATION = 7108
         private const val REQUEST_OPEN_ROBO_GUIA = 7111
+        internal const val DATA_DAMAGED_ID = 7115
         const val SOUND_GUARD_MS = 30 * 60_000L
 
         const val TITLE_STOPPED = "O robô parou de responder no WhatsApp"
+        const val TITLE_DATA_DAMAGED = "Os dados deste celular se danificaram"
+        const val TEXT_DATA_DAMAGED =
+            "O robô foi desligado e ninguém recebe resposta automática. Toque aqui para escolher como continuar."
         const val TEXT_FALHAS =
             "Algumas respostas não saíram e ele parou por segurança. Toque aqui, confira as conversas e ligue o robô de novo."
         const val TEXT_DESCONECTADO = "O celular desligou o robô. Toque aqui para ligar de novo."
@@ -316,29 +368,36 @@ internal class RobotAlerts(
         }
 
         /**
-         * Os avisos vão chegar de verdade? Permissão do Android 13+, notificações do app ligadas e o canal que toca
-         * não bloqueado pela dona. É o que a tela mostra como "Avisos ligados/desligados" (não conta para o robô estar ativo).
+         * Como estão os avisos no celular: tudo ligado, aviso de parada desligado (permissão, app ou canal "Robô parou"),
+         * ou só canais específicos desligados pela dona. Não conta para o robô estar ativo.
          */
-        fun areAlertsEnabled(context: Context): Boolean {
-            val app = context.applicationContext
-            if (!canPost(app)) return false
-            val channel = try {
-                app.getSystemService(NotificationManager::class.java)?.getNotificationChannel(CHANNEL_PARADO)
-            } catch (_: Exception) {
-                null
+        fun alertsState(context: Context): RobotAlertsState {
+            val app = context.applicationContext ?: context
+            if (!canPost(app) || isChannelBlocked(app, CHANNEL_PARADO)) {
+                return RobotAlertsState.StopAlertsOff
             }
-            // Canal que toca bloqueado pela dona nas configurações do celular: o aviso não chega.
-            if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) return false
-            // O aviso "cliente pediu a loja" e o de pedido têm canais próprios: bloqueados, o dono não fica sabendo.
-            return listOf(StoreRequestAlerts.CHANNEL_ID, OrderAlerts.CHANNEL_ID).none { id ->
-                val own = try {
-                    app.getSystemService(NotificationManager::class.java)?.getNotificationChannel(id)
-                } catch (_: Exception) {
-                    null
-                }
-                own != null && own.importance == NotificationManager.IMPORTANCE_NONE
+            val blocked = ArrayList<String>(3)
+            if (isChannelBlocked(app, StoreRequestAlerts.CHANNEL_ID)) {
+                blocked += StoreRequestAlerts.CHANNEL_NAME
+            }
+            if (isChannelBlocked(app, BlindWindowNotice.CHANNEL_ID)) {
+                blocked += BlindWindowNotice.CHANNEL_NAME
+            }
+            if (isChannelBlocked(app, OrderAlerts.CHANNEL_ID)) {
+                blocked += OrderAlerts.CHANNEL_NAME
+            }
+            return if (blocked.isEmpty()) {
+                RobotAlertsState.Enabled
+            } else {
+                RobotAlertsState.ChannelsOff(blocked)
             }
         }
+
+        /**
+         * Os avisos vão chegar de verdade? Permissão do Android 13+, notificações do app ligadas e nenhum canal
+         * acompanhado bloqueado pela dona (não conta para o robô estar ativo).
+         */
+        fun areAlertsEnabled(context: Context): Boolean = alertsState(context) == RobotAlertsState.Enabled
     }
 }
 

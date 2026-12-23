@@ -77,7 +77,7 @@ class ContatosMesmoNumeroRoboTest {
     /** Marca como Cliente os contatos com estes nomes (na ordem da lista) e grava, como a tela faz. */
     private fun marcar(quais: (Int, ContatoCelular) -> Boolean): ReciboImportacao = runBlocking {
         val lidos = agenda()
-        val lista = reconhecerContatos(lidos, db.clientesDao().allClients(), db.clientesDao().allMessagingBindings())
+        val lista = reconhecerContatos(lidos, db.clientesDao().allClients(), db.clientesDao().allMessagingBindings(), truncado = false)
         val marcas = lidos.filterIndexed(quais).associate { it.chave to MarcaContato(TipoEscolha.CLIENTE) }
         val importacao = ContatosImportacao(db, fonte, agora = { t0 + 10_000L }, novoId = { "novo-${++sequencia}" })
         val escolhas = ContatosEscolhas(

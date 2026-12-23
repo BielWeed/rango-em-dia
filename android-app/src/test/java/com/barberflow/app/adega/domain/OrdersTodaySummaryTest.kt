@@ -22,6 +22,10 @@ class OrdersTodaySummaryTest {
         totalCents: Long,
         paymentMethod: PaymentMethod = PaymentMethod.PIX,
         createdAt: Long,
+        acceptedAt: Long? = null,
+        dispatchedAt: Long? = null,
+        deliveredAt: Long? = null,
+        cancelledAt: Long? = null,
     ) = Order(
         id = id,
         orderNumber = number,
@@ -48,6 +52,10 @@ class OrdersTodaySummaryTest {
         needsBottleExchange = false,
         estimatedDeliveryLabel = "30 a 45 min",
         createdAt = createdAt,
+        acceptedAt = acceptedAt,
+        dispatchedAt = dispatchedAt,
+        deliveredAt = deliveredAt,
+        cancelledAt = cancelledAt,
     )
 
     @Test
@@ -195,5 +203,94 @@ class OrdersTodaySummaryTest {
         assertEquals(0, filteredSummary.newOrderCount)
         assertEquals(0, filteredSummary.cancelledCount)
         assertEquals(expectedZeroByPayment, filteredSummary.byPayment)
+    }
+
+    @Test
+    fun `order created at 05h55 and accepted at 06h05 counts today and not yesterday`() {
+        val created0555 = epochMs(friday, 5, 55)
+        val accepted0605 = epochMs(friday, 6, 5)
+        val order = order(
+            id = "ord-turnover",
+            number = 1,
+            status = OrderStatus.ACCEPTED,
+            totalCents = 6500L,
+            paymentMethod = PaymentMethod.PIX,
+            createdAt = created0555,
+            acceptedAt = accepted0605,
+        )
+
+        val yesterdaySummary = summarizeOrders(listOf(order), thursday, zone)
+        assertEquals(0, yesterdaySummary.cashierOrderCount)
+        assertEquals(0L, yesterdaySummary.cashierTotalCents)
+        assertEquals(PaymentTotals(0, 0L), yesterdaySummary.byPayment[PaymentMethod.PIX])
+
+        val todaySummary = summarizeOrders(listOf(order), friday, zone)
+        assertEquals(1, todaySummary.cashierOrderCount)
+        assertEquals(6500L, todaySummary.cashierTotalCents)
+        assertEquals(PaymentTotals(1, 6500L), todaySummary.byPayment[PaymentMethod.PIX])
+    }
+
+    @Test
+    fun `order created and accepted before 06h00 and delivered after counts yesterday and not today`() {
+        val created0540 = epochMs(friday, 5, 40)
+        val accepted0550 = epochMs(friday, 5, 50)
+        val dispatched0605 = epochMs(friday, 6, 5)
+        val delivered0620 = epochMs(friday, 6, 20)
+        val order = order(
+            id = "ord-late-delivery",
+            number = 1,
+            status = OrderStatus.DELIVERED,
+            totalCents = 7200L,
+            paymentMethod = PaymentMethod.CARD,
+            createdAt = created0540,
+            acceptedAt = accepted0550,
+            dispatchedAt = dispatched0605,
+            deliveredAt = delivered0620,
+        )
+
+        val yesterdaySummary = summarizeOrders(listOf(order), thursday, zone)
+        assertEquals(1, yesterdaySummary.cashierOrderCount)
+        assertEquals(7200L, yesterdaySummary.cashierTotalCents)
+        assertEquals(PaymentTotals(1, 7200L), yesterdaySummary.byPayment[PaymentMethod.CARD])
+
+        val todaySummary = summarizeOrders(listOf(order), friday, zone)
+        assertEquals(0, todaySummary.cashierOrderCount)
+        assertEquals(0L, todaySummary.cashierTotalCents)
+        assertEquals(PaymentTotals(0, 0L), todaySummary.byPayment[PaymentMethod.CARD])
+    }
+
+    @Test
+    fun `new and cancelled orders still use createdAt and accepted without acceptedAt falls back to createdAt`() {
+        val at0550 = epochMs(friday, 5, 50)
+        val at0555 = epochMs(friday, 5, 55)
+        val at0605 = epochMs(friday, 6, 5)
+        val at0610 = epochMs(friday, 6, 10)
+        val orders = listOf(
+            order("o-new", 1, OrderStatus.NEW, 3000L, PaymentMethod.PIX, createdAt = at0555),
+            order(
+                id = "o-can",
+                number = 2,
+                status = OrderStatus.CANCELLED,
+                totalCents = 4000L,
+                paymentMethod = PaymentMethod.CASH,
+                createdAt = at0555,
+                acceptedAt = at0605,
+                cancelledAt = at0610,
+            ),
+            order("o-legacy-acc", 3, OrderStatus.ACCEPTED, 4500L, PaymentMethod.CARD, createdAt = at0550),
+        )
+
+        val yesterdaySummary = summarizeOrders(orders, thursday, zone)
+        assertEquals(1, yesterdaySummary.newOrderCount)
+        assertEquals(1, yesterdaySummary.cancelledCount)
+        assertEquals(1, yesterdaySummary.cashierOrderCount)
+        assertEquals(4500L, yesterdaySummary.cashierTotalCents)
+        assertEquals(PaymentTotals(1, 4500L), yesterdaySummary.byPayment[PaymentMethod.CARD])
+
+        val todaySummary = summarizeOrders(orders, friday, zone)
+        assertEquals(0, todaySummary.newOrderCount)
+        assertEquals(0, todaySummary.cancelledCount)
+        assertEquals(0, todaySummary.cashierOrderCount)
+        assertEquals(0L, todaySummary.cashierTotalCents)
     }
 }

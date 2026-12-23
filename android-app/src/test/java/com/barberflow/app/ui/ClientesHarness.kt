@@ -152,7 +152,7 @@ abstract class ClientesHarness {
     }
 
     @OptIn(InternalComposeUiApi::class, ExperimentalComposeUiApi::class)
-    private fun flushPendingLayout() {
+    protected fun flushPendingLayout() {
         windows().mapNotNull { findRoot(it) }.forEach { it.measureAndLayoutForTest() }
     }
 

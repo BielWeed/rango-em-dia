@@ -460,6 +460,88 @@ class RobotAlertsTest {
         manager.createNotificationChannel(NotificationChannel("robo_parado", "Robô parou", NotificationManager.IMPORTANCE_NONE))
         assertFalse("canal principal bloqueado pela dona", RobotAlerts.areAlertsEnabled(context))
     }
+
+    @Test fun `alertsState distinguishes stop channel from specific channels`() {
+        fun unblock(channel: String) {
+            manager.deleteNotificationChannel(channel)
+        }
+
+        // Tudo ligado (e canal silencioso da pausa não entra na conta).
+        assertEquals(RobotAlertsState.Enabled, RobotAlerts.alertsState(context))
+        assertTrue(RobotAlerts.areAlertsEnabled(context))
+        blockChannel(RobotAlerts.CHANNEL_PAUSA)
+        assertEquals(RobotAlertsState.Enabled, RobotAlerts.alertsState(context))
+        assertTrue(RobotAlerts.areAlertsEnabled(context))
+        unblock(RobotAlerts.CHANNEL_PAUSA)
+
+        // Permissão negada, notificações do app desligadas ou canal que toca bloqueado -> StopAlertsOff.
+        shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        assertEquals(RobotAlertsState.StopAlertsOff, RobotAlerts.alertsState(context))
+        assertFalse(RobotAlerts.areAlertsEnabled(context))
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+        shadowOf(manager).setNotificationsEnabled(false)
+        assertEquals(RobotAlertsState.StopAlertsOff, RobotAlerts.alertsState(context))
+        assertFalse(RobotAlerts.areAlertsEnabled(context))
+        shadowOf(manager).setNotificationsEnabled(true)
+
+        blockChannel(RobotAlerts.CHANNEL_PARADO)
+        assertEquals(RobotAlertsState.StopAlertsOff, RobotAlerts.alertsState(context))
+        assertFalse(RobotAlerts.areAlertsEnabled(context))
+        unblock(RobotAlerts.CHANNEL_PARADO)
+
+        // Cada um dos três canais específicos bloqueado isoladamente.
+        blockChannel(StoreRequestAlerts.CHANNEL_ID)
+        assertEquals(
+            RobotAlertsState.ChannelsOff(listOf("Cliente pediu a casa")),
+            RobotAlerts.alertsState(context),
+        )
+        assertFalse(RobotAlerts.areAlertsEnabled(context))
+        unblock(StoreRequestAlerts.CHANNEL_ID)
+
+        blockChannel(BlindWindowNotice.CHANNEL_ID)
+        assertEquals(
+            RobotAlertsState.ChannelsOff(listOf("Clientes sem resposta")),
+            RobotAlerts.alertsState(context),
+        )
+        assertFalse(RobotAlerts.areAlertsEnabled(context))
+        unblock(BlindWindowNotice.CHANNEL_ID)
+
+        blockChannel(OrderAlerts.CHANNEL_ID)
+        assertEquals(
+            RobotAlertsState.ChannelsOff(listOf("Pedidos da casa")),
+            RobotAlerts.alertsState(context),
+        )
+        assertFalse(RobotAlerts.areAlertsEnabled(context))
+        unblock(OrderAlerts.CHANNEL_ID)
+
+        // Combinação de canais específicos e precedência do canal de parada.
+        blockChannel(StoreRequestAlerts.CHANNEL_ID)
+        blockChannel(OrderAlerts.CHANNEL_ID)
+        assertEquals(
+            RobotAlertsState.ChannelsOff(listOf("Cliente pediu a casa", "Pedidos da casa")),
+            RobotAlerts.alertsState(context),
+        )
+        assertFalse(RobotAlerts.areAlertsEnabled(context))
+
+        blockChannel(BlindWindowNotice.CHANNEL_ID)
+        assertEquals(
+            RobotAlertsState.ChannelsOff(
+                listOf("Cliente pediu a casa", "Clientes sem resposta", "Pedidos da casa"),
+            ),
+            RobotAlerts.alertsState(context),
+        )
+
+        blockChannel(RobotAlerts.CHANNEL_PARADO)
+        assertEquals("aviso de parada prevalece sobre canais específicos", RobotAlertsState.StopAlertsOff, RobotAlerts.alertsState(context))
+        assertFalse(RobotAlerts.areAlertsEnabled(context))
+    }
+
+    @Test fun `areAlertsEnabled is false when the blind window channel is blocked`() {
+        assertTrue(RobotAlerts.areAlertsEnabled(context))
+        blockChannel(BlindWindowNotice.CHANNEL_ID)
+        assertFalse("canal Clientes sem resposta bloqueado não pode contar como tudo ligado", RobotAlerts.areAlertsEnabled(context))
+    }
 }
 
 /** Lê o carimbo do último toque com som direto das preferências (o teste não depende de como a classe o guarda por dentro). */

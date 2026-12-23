@@ -476,4 +476,21 @@ class OrderMessagesTest {
         assertNull(OrderMessages.waMeDigits("+55 0800 123-4567")); assertNull(OrderMessages.waMeDigits("+55 99999-0000")); assertNull(OrderMessages.waMeDigits("+034 99999-0000"))
         assertNull(OrderMessages.waMeDigits("0 34 3211-0000"))
     }
+
+    @Test
+    fun `wa me digits drops the trunk zero after 55 and refuses Brazil without area code`() {
+        assertEquals("5534999990000", OrderMessages.waMeDigits("+55 034 99999-0000"))
+        assertEquals("5534999990000", OrderMessages.waMeDigits("+55 (034) 99999-0000"))
+        assertEquals("5534999990000", OrderMessages.waMeDigits("55 034 99999-0000"))
+        assertEquals("553432110000", OrderMessages.waMeDigits("+55 034 3211-0000"))
+
+        assertNull(OrderMessages.waMeDigits("+034 99999-0000"))
+        assertNull(OrderMessages.waMeDigits("+55 99999-0000"))
+        assertNull(OrderMessages.waMeDigits("+55 0800 000 0000"))
+
+        // Celular do DDD 55 (Santa Maria) e número de fora continuam como antes.
+        assertEquals("5555999990000", OrderMessages.waMeDigits("(55) 99999-0000"))
+        assertEquals("5555999990000", OrderMessages.waMeDigits("+55 55 99999-0000"))
+        assertEquals("12025550100", OrderMessages.waMeDigits("+1 202 555 0100"))
+    }
 }

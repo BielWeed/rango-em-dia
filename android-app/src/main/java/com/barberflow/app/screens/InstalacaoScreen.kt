@@ -83,6 +83,8 @@ import com.barberflow.app.messaging.ligarRobo
 import com.barberflow.app.messaging.readRobotStatus
 import com.barberflow.app.messaging.rememberRobotStatus
 import com.barberflow.app.ui.FeedbackNotice
+import com.barberflow.app.ui.finishDespiteRotation
+import com.barberflow.app.ui.updateScreenAfterSave
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.MainTab
@@ -91,9 +93,9 @@ import com.barberflow.app.ui.shell.SubHeader
 import com.barberflow.app.ui.theme.BarberColors
 import com.barberflow.app.update.UpdatePanel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.isActive
 
 internal const val PRIVACY_POLICY_URL = "https://bielweed.github.io/privacidade/"
 private const val PRIVACY_POLICY_FALLBACK_MESSAGE = "Abra no navegador: bielweed.github.io/privacidade"
@@ -176,12 +178,12 @@ internal fun InstalacaoScreen(
         } else {
             etapasPendentes(
                 licensed = robot.licensed,
-                roboPronto = robot.androidSupported &&
-                    robot.operationalConsent &&
+                roboPronto = robot.operationalConsent &&
                     robot.notificationPermission &&
                     robot.listenerConnected &&
                     robot.whatsappBusinessInstalled,
                 bateriaLivre = health.batteryRestricted?.not(),
+                androidSuportado = robot.androidSupported,
             )
         }
     }
@@ -195,18 +197,23 @@ internal fun InstalacaoScreen(
     // A mesma porta de Clientes: messaging/RobotToggle.kt (em Dispatchers.IO, via host.execute).
     // Nunca altera operationalEnabled (aceite no passo a passo) nem bot_settings.paused.
     val toggleRobot: (Boolean) -> Unit = { turnOn ->
+        val appContext = context.applicationContext ?: context
         host.execute {
-            val resultado = if (turnOn) ligarRobo(context) else desligarRobo(context)
-            val refreshed = try {
-                readRobotStatus(context, db)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
+            val resultado = finishDespiteRotation {
+                if (turnOn) ligarRobo(appContext, db) else desligarRobo(appContext)
             }
-            withContext(Dispatchers.Main) {
-                toggledRobot = refreshed
-                healthRefresh++
+            if (currentCoroutineContext().isActive) {
+                val refreshed = try {
+                    readRobotStatus(appContext, db)
+                } catch (_: CancellationException) {
+                    null
+                } catch (_: Exception) {
+                    null
+                }
+                updateScreenAfterSave {
+                    toggledRobot = refreshed
+                    healthRefresh++
+                }
             }
             if (resultado.aviso) throw FeedbackNotice(resultado.mensagem)
             resultado.mensagem
@@ -428,7 +435,13 @@ internal fun InstalacaoItemScreen(
                         onVoltar = safeOnBack,
                         zone = data.zone,
                     )
-                    InstallItem.FUNCIONAMENTO -> FuncionamentoPanel(db, data.zone, host.busy, host.execute)
+                    InstallItem.FUNCIONAMENTO -> FuncionamentoPanel(
+                        db = db,
+                        zone = data.zone,
+                        busy = host.busy,
+                        execute = host.execute,
+                        zoneLoaded = data.botSettingsLoaded,
+                    )
                     InstallItem.ATUALIZACOES -> UpdatePanel()
                     InstallItem.COPIA -> CopiaPanel(host.busy, copia)
                     InstallItem.AJUDA -> AdegaOnboarding(

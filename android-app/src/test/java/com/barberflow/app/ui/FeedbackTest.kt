@@ -2,12 +2,23 @@ package com.barberflow.app.ui
 
 import androidx.compose.ui.semantics.LiveRegionMode
 import com.barberflow.app.RESTORE_PREFERENCES_CLEANUP_NOTICE
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -246,5 +257,215 @@ class FeedbackTest {
         }
         assertTrue("CancellationException deve ser relançada", cancelled)
         assertEquals(2, overlayErrors.size)
+    }
+
+    /** Cancela quem pediu (o giro) com o bloco já rodando; ele termina depois, sem suspensão que perceba o cancelamento. */
+    private fun giraAntesDeTerminar(resultado: String): Pair<List<Pair<String, FeedbackKind>>, List<Boolean>> = runBlocking {
+        val shown = mutableListOf<Pair<String, FeedbackKind>>()
+        val busyLog = mutableListOf<Boolean>()
+        val comecou = CompletableDeferred<Unit>()
+        val podeTerminar = CountDownLatch(1)
+        val tela = Job()
+        val execute = operationalExecute(
+            scope = CoroutineScope(coroutineContext + tela),
+            dispatcher = Dispatchers.IO,
+            onBusyChange = { busyLog += it },
+            onFeedback = { text, kind -> shown += text to kind },
+        )
+        execute {
+            comecou.complete(Unit)
+            check(podeTerminar.await(10, TimeUnit.SECONDS)) { "a tela não foi cancelada" }
+            resultado
+        }
+        withTimeout(10_000L) { comecou.await() }
+        tela.cancel()
+        podeTerminar.countDown()
+        withTimeout(10_000L) { tela.join() }
+        shown to busyLog
+    }
+
+    @Test fun `execute still shows the result when rotation cancels the screen before the finished action returns`() {
+        val (shown, busyLog) = giraAntesDeTerminar("Salvo.")
+        assertEquals(listOf("Salvo." to FeedbackKind.SUCCESS), shown)
+        assertEquals(listOf(true, false), busyLog)
+    }
+
+    @Test fun `execute stays silent on rotation when the action finished without a message`() {
+        val (shown, busyLog) = giraAntesDeTerminar("")
+        assertTrue(shown.isEmpty())
+        assertEquals(listOf(true, false), busyLog)
+    }
+
+    /** Gira (cancela quem chamou) durante a gravação, com um filho ainda encerrando, como o `withTransaction` do Room deixa. */
+    private fun resultadoAposGirar(gravar: suspend (suspend () -> String) -> String): String? = runBlocking {
+        val gravando = CompletableDeferred<Unit>()
+        val podeTerminar = CompletableDeferred<Unit>()
+        val filhoTermina = CompletableDeferred<Unit>()
+        var recebido: String? = null
+        val tela = launch(Dispatchers.Default) {
+            recebido = try {
+                gravar {
+                    CoroutineScope(currentCoroutineContext()).launch(start = CoroutineStart.UNDISPATCHED) { filhoTermina.await() }
+                    gravando.complete(Unit)
+                    podeTerminar.await()
+                    "salvo com aviso"
+                }
+            } catch (notice: FeedbackNotice) {
+                "recusa: ${notice.message}"
+            }
+        }
+        withTimeout(10_000L) { gravando.await() }
+        tela.cancel()
+        podeTerminar.complete(Unit)
+        delay(200)
+        filhoTermina.complete(Unit)
+        withTimeout(10_000L) { tela.join() }
+        recebido
+    }
+
+    @Test fun `finishDespiteRotation still returns the result when the screen rotates while saving`() {
+        assertNull(
+            "controle: sem a ajuda o resultado se perde; se isto mudar, finishDespiteRotation pode sair",
+            resultadoAposGirar { gravacao -> withContext(NonCancellable) { gravacao() } },
+        )
+        assertEquals("salvo com aviso", resultadoAposGirar { gravacao -> finishDespiteRotation { gravacao() } })
+        assertEquals(
+            "recusa: não deu",
+            resultadoAposGirar { gravacao ->
+                finishDespiteRotation {
+                    gravacao()
+                    throw FeedbackNotice("não deu")
+                }
+            },
+        )
+    }
+
+    @Test fun `updateScreenAfterSave runs update while active and skips without throwing when cancelled`() = runBlocking {
+        var ranActive = false
+        val activeResult = withContext(Dispatchers.IO) {
+            updateScreenAfterSave(mainDispatcher = Dispatchers.Default) {
+                ranActive = true
+            }
+        }
+        assertTrue(activeResult)
+        assertTrue(ranActive)
+
+        val tela = Job()
+        var ranCancelled = false
+        var cancelledResult: Boolean? = null
+        val job = CoroutineScope(coroutineContext + tela).launch(Dispatchers.IO) {
+            withContext(NonCancellable) {
+                tela.cancel()
+            }
+            cancelledResult = updateScreenAfterSave(mainDispatcher = Dispatchers.Default) {
+                ranCancelled = true
+            }
+        }
+        withTimeout(10_000L) { job.join() }
+        assertEquals(false, cancelledResult)
+        assertFalse(ranCancelled)
+    }
+
+    @Test fun `execute with updateScreenAfterSave delivers success and FeedbackNotice after rotation`() = runBlocking {
+        // 1) Texto de sucesso sobrevive ao giro quando a limpeza da tela usa updateScreenAfterSave.
+        val shownSuccess = mutableListOf<Pair<String, FeedbackKind>>()
+        val busySuccess = mutableListOf<Boolean>()
+        val gravandoSuccess = CompletableDeferred<Unit>()
+        val soltarSuccess = CountDownLatch(1)
+        var limpouTelaSuccess = false
+        val telaSuccess = Job()
+        val executeSuccess = operationalExecute(
+            scope = CoroutineScope(coroutineContext + telaSuccess),
+            dispatcher = Dispatchers.IO,
+            onBusyChange = { busySuccess += it },
+            onFeedback = { text, kind -> shownSuccess += text to kind },
+        )
+        executeSuccess {
+            finishDespiteRotation {
+                gravandoSuccess.complete(Unit)
+                check(soltarSuccess.await(10, TimeUnit.SECONDS)) { "a tela não foi cancelada" }
+            }
+            updateScreenAfterSave(mainDispatcher = Dispatchers.Default) {
+                limpouTelaSuccess = true
+            }
+            "Produto salvo."
+        }
+        withTimeout(10_000L) { gravandoSuccess.await() }
+        telaSuccess.cancel()
+        soltarSuccess.countDown()
+        withTimeout(10_000L) { telaSuccess.join() }
+        assertFalse(limpouTelaSuccess)
+        assertEquals(listOf("Produto salvo." to FeedbackKind.SUCCESS), shownSuccess)
+        assertEquals(listOf(true, false), busySuccess)
+
+        // 2) Ressalva (FeedbackNotice) lançada depois da limpeza também sobrevive ao giro.
+        val shownNotice = mutableListOf<Pair<String, FeedbackKind>>()
+        val busyNotice = mutableListOf<Boolean>()
+        val gravandoNotice = CompletableDeferred<Unit>()
+        val soltarNotice = CountDownLatch(1)
+        var limpouTelaNotice = false
+        val telaNotice = Job()
+        val executeNotice = operationalExecute(
+            scope = CoroutineScope(coroutineContext + telaNotice),
+            dispatcher = Dispatchers.IO,
+            onBusyChange = { busyNotice += it },
+            onFeedback = { text, kind -> shownNotice += text to kind },
+        )
+        executeNotice {
+            finishDespiteRotation {
+                gravandoNotice.complete(Unit)
+                check(soltarNotice.await(10, TimeUnit.SECONDS)) { "a tela não foi cancelada" }
+            }
+            updateScreenAfterSave(mainDispatcher = Dispatchers.Default) {
+                limpouTelaNotice = true
+            }
+            throw FeedbackNotice("Cliente novo paga Pix antes foi desligado: sem Pix não dá para exigir.")
+        }
+        withTimeout(10_000L) { gravandoNotice.await() }
+        telaNotice.cancel()
+        soltarNotice.countDown()
+        withTimeout(10_000L) { telaNotice.join() }
+        assertFalse(limpouTelaNotice)
+        assertEquals(
+            listOf("Cliente novo paga Pix antes foi desligado: sem Pix não dá para exigir." to FeedbackKind.WARNING),
+            shownNotice,
+        )
+        assertEquals(listOf(true, false), busyNotice)
+    }
+
+    @Test fun `runInsideOverlay rethrows failure to host when rotation discards overlay before delivery`() = runBlocking {
+        val shown = mutableListOf<Pair<String, FeedbackKind>>()
+        val overlayErrors = mutableListOf<String>()
+        val gravando = CompletableDeferred<Unit>()
+        val soltar = CountDownLatch(1)
+        val tela = Job()
+        val execute = operationalExecute(
+            scope = CoroutineScope(coroutineContext + tela),
+            dispatcher = Dispatchers.IO,
+            onBusyChange = {},
+            onFeedback = { text, kind -> shown += text to kind },
+        )
+        execute {
+            runInsideOverlay(
+                onError = { overlayErrors += it },
+                mainDispatcher = Dispatchers.Default,
+            ) {
+                finishDespiteRotation {
+                    gravando.complete(Unit)
+                    check(soltar.await(10, TimeUnit.SECONDS)) { "a tela não foi cancelada" }
+                    throw IllegalStateException("falha no banco")
+                }
+            }
+        }
+        withTimeout(10_000L) { gravando.await() }
+        tela.cancel()
+        soltar.countDown()
+        withTimeout(10_000L) { tela.join() }
+
+        assertTrue("folha descartada não deve receber erro", overlayErrors.isEmpty())
+        assertEquals(
+            listOf("Não foi possível salvar. Seus dados anteriores foram preservados." to FeedbackKind.ERROR),
+            shown,
+        )
     }
 }

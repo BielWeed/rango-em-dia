@@ -1,7 +1,8 @@
 package com.barberflow.app.conversation
 
-import com.barberflow.app.cardapio.numeroSozinho
+import com.barberflow.app.adega.conversation.parseMenuNumber
 import com.barberflow.app.data.OutboxEntity
+import com.barberflow.app.data.mayHaveArrived
 
 /**
  * O cliente pediu uma pessoa da loja e a conversa está esperando (sessão em `HANDOFF` com o motivo `HUMAN` no vínculo:
@@ -53,8 +54,8 @@ object HumanWaiting {
     fun withOrderConfirmations(confirmationTexts: List<String>, noticeText: String): String =
         (confirmationTexts + noticeText).joinToString("\n\n")
 
-    /** Só o 0 sozinho devolve ao robô, escrito como for: "0", "0.", "0️⃣". */
-    fun isReturnCommand(body: String): Boolean = numeroSozinho(body) == 0
+    /** Só o 0 sozinho devolve ao robô, escrito como for: "0", "0.", "0)", "*0*", "opção 0", "0️⃣". A mesma leitura do menu. */
+    fun isReturnCommand(body: String): Boolean = parseMenuNumber(body) == 0
 
     private fun noticeTime(conversationId: String, key: String): Long? {
         val rest = when {
@@ -88,14 +89,15 @@ object HumanWaiting {
      * A linha saiu, ou pode ter saído: SENT, ou UNCERTAIN (reivindicada e em voo, sem resultado conhecido).
      *
      * CANCELLED com tentativa NÃO conta, e é seguro: nenhuma consulta da fila cancela uma linha `handoff:`/`wait:` que está em
-     * voo (as de cancelar só tocam PENDING). Uma dessas linhas só chega a CANCELLED com tentativa gravada pelo próprio
+     * voo (as de cancelar só tocam PENDING; a exceção é o "Apagar dados" da dona, que apaga a sessão junto e não deixa espera
+     * para contar). Uma dessas linhas só chega a CANCELLED com tentativa gravada pelo próprio
      * despachante, ou ANTES de chamar o adaptador (a trava voltou a fechar depois da reivindicação), ou com `Unavailable`,
      * que por contrato garante nenhum efeito externo (cota, notificação indisponível). Se o envio estourou NO MEIO a linha
      * fica UNCERTAIN, e essa continua contando. Contar a recusada gastava um dos 3 lembretes e calava 10 min por uma
      * mensagem que nunca saiu.
      */
     private fun counts(row: OutboxEntity): Boolean =
-        row.state == "PENDING" || row.state == "UNCERTAIN" || row.state == "SENT"
+        row.state == "PENDING" || row.mayHaveArrived()
 
     /**
      * @property carry aviso ou lembrete ainda PENDENTE (adiado por pacing ou notificação trocada): continua valendo, não se

@@ -293,6 +293,8 @@ class ClientesScreenTest : ClientesTelaHarness() {
         abrirTela()
         clicar("Gustavo Reis")
         clicar("Editar")
+        // A folha de editar só abre depois de uma leitura do banco.
+        esperar("a folha de editar abriu") { texts().contains("Editar cliente") }
         mostra(
             "Editar cliente",
             "No WhatsApp aparece como “Gustavo Reis”. Mudar o nome aqui não muda isso: o robô continua reconhecendo.",
@@ -460,7 +462,8 @@ class ClientesScreenTest : ClientesTelaHarness() {
         abrirTela()
         clicar("André Souza")
         clicar("Editar")
-        mostra("Editar cliente")
+        // A folha de editar só abre depois de uma leitura do banco.
+        esperar("a folha de editar abriu") { texts().contains("Editar cliente") }
         digitar("Nome", "Rascunho que não é do próximo")
         // O botão por baixo da folha, chamado direto (como um leitor de tela poderia): a folha de "novo" tem de nascer limpa.
         clicar("Novo cliente")

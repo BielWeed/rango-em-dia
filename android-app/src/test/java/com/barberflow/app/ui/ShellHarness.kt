@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -21,6 +22,7 @@ import androidx.compose.ui.unit.Density
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.OperationalApp
+import com.barberflow.app.adega.data.StoreSettingsEntity
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ClientEntity
 import kotlinx.coroutines.runBlocking
@@ -43,6 +45,8 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.annotation.Config
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Activity de teste: sobe o app inteiro no estado pedido, como a MainActivity faz com o banco real. */
 class ShellTestActivity : ComponentActivity() {
@@ -91,9 +95,13 @@ abstract class ShellHarness {
     protected lateinit var db: AppDatabase
     protected var controller: ActivityController<ShellTestActivity>? = null
 
+    /** Ligue nas classes que seguram o banco com [segura]. Nas outras, sem animação, o teste corre à frente da tela que ainda carrega. */
+    protected open val semAnimacao = false
+
     @Before fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        preparaTrava(context, semAnimacao)
+        db = buildTestDatabase(context)
         // Abre o banco já, na thread do teste: o Room abre sob demanda na primeira consulta, e um teste que termina
         // antes disso (só lê a primeira composição) fechava o banco enquanto outra thread ainda o abria. Resultado:
         // tearDown pendurado para sempre (deadlock entre ProcessLock e InvalidationTracker, visto em jstack).
@@ -103,12 +111,20 @@ abstract class ShellHarness {
         ShellTestActivity.fontScale = null
     }
 
+    protected open fun buildTestDatabase(context: Context): AppDatabase =
+        Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+
     @After fun tearDown() {
         controller?.let { runCatching { it.pause().stop().destroy() } }
         ShellTestActivity.database = null
         ShellTestActivity.fontScale = null
         db.close()
+        confereTrava()
     }
+
+    /** Loja com nome na aba Adega: sem ele o robô fica calado para todos, e as telas dizem isso. */
+    protected fun cadastrarLoja(nome: String = "Adega Teste") =
+        runBlocking { db.store().upsertSettings(StoreSettingsEntity(storeName = nome)) }
 
     /** `null` = abre como o app abre de verdade (na aba Pedidos). */
     protected fun launch(state: AppNavigationState?): ShellTestActivity {
@@ -158,11 +174,11 @@ abstract class ShellHarness {
     protected fun texts(activity: ShellTestActivity): List<String> = roots(activity).flatMap { it.walk().toList() }
         .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
 
-    /** Os dados do Room chegam de outra thread: espera um pouco antes de dar a tela por errada. */
+    /** Os dados do Room chegam de outra thread: espera até 5 s antes de dar a tela por errada. */
     protected fun ShellTestActivity.shows(vararg expected: String) {
         var on = texts(this)
         var tries = 0
-        while (expected.any { text -> on.none { it.contains(text) } } && tries++ < 40) { Thread.sleep(25); settle(); on = texts(this) }
+        while (expected.any { text -> on.none { it.contains(text) } } && tries++ < 200) { Thread.sleep(25); settle(); on = texts(this) }
         for (text in expected) assertTrue("esperava '$text' na tela; tem: $on", on.any { it.contains(text) })
     }
 
@@ -188,3 +204,21 @@ abstract class ShellHarness {
         return launch(state)
     }
 }
+
+@Volatile private var travaVenceu = false
+
+/**
+ * Com a gravação em curso, o indicador de progresso anima sem fim e o `idleFor` do Robolectric só volta quando a trava
+ * vence: a gravação falhava por prazo antes de a tela girar. Sem animação, o controle volta na hora.
+ */
+internal fun preparaTrava(context: Context, semAnimacao: Boolean = true) {
+    travaVenceu = false
+    if (semAnimacao) Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+}
+
+/** Segura o banco até o teste soltar. Se vencer sozinha, [confereTrava] reprova: nada foi testado durante a gravação. */
+internal fun CountDownLatch.segura() {
+    if (!await(20, TimeUnit.SECONDS)) travaVenceu = true
+}
+
+internal fun confereTrava() = check(!travaVenceu) { "A trava do banco venceu sozinha: o teste não agiu durante a gravação." }

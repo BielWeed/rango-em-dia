@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.barberflow.app.AppEntry
 import com.barberflow.app.CONVERSATIONS_RETRY_MIN_MS
 import com.barberflow.app.OperationalApp
 import com.barberflow.app.OperationalDataFlows
@@ -31,16 +32,25 @@ import com.barberflow.app.activation.ActivationRuntime
 import com.barberflow.app.activation.MemoryActivationStore
 import com.barberflow.app.activation.MemoryClockStore
 import com.barberflow.app.activation.TestKeys
+import com.barberflow.app.adega.data.RoomCustomerRepository
+import com.barberflow.app.adega.data.RoomStoreRepository
+import com.barberflow.app.adega.domain.EraseResult
+import com.barberflow.app.adega.domain.StoreHours
+import com.barberflow.app.adega.domain.StoreSettings
+import com.barberflow.app.adega.ui.pedidosNowEpochMs
 import com.barberflow.app.clientesconversas.ClientesTextos
 import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.ConversationSessionEntity
 import com.barberflow.app.data.MessagingBindingEntity
 import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.WHATSAPP_BUSINESS_PACKAGE
 import com.barberflow.app.safeDatabaseFlow
+import com.barberflow.app.testOrderEntity
 import com.barberflow.app.ui.shell.AppNavigationState
 import com.barberflow.app.ui.shell.Destination
+import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.MainTab
 import com.barberflow.app.ui.theme.BarberTheme
 import com.barberflow.licensing.DeviceCode
@@ -62,6 +72,11 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -345,6 +360,9 @@ class DatabaseReadFailureDefectsTest {
             settings.operationalEnabled = true
             settings.paused = false
             settings.setListenerConnected(true)
+            runBlocking {
+                db.store().upsertSettings(com.barberflow.app.adega.data.StoreSettingsEntity(storeName = "Adega Teste"))
+            }
 
             db.openHelper.writableDatabase.execSQL("DROP TABLE conversation_sessions")
 
@@ -538,5 +556,195 @@ class DatabaseReadFailureDefectsTest {
                     node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("Com você") }
             },
         )
+    }
+
+    @Test
+    fun `PedidosScreen and InstalacaoScreen do not flicker wrong timezone state before bot_settings loads`() {
+        val previousTimeZone = TimeZone.getDefault()
+        val manaus = ZoneId.of("America/Manaus")
+        // Quinta 17/12/2026 às 21:30 em Manaus (= 22:30 em SP). Turno 18:00–22:00: aberto em Manaus, fechado em SP.
+        val nowAt2130Manaus = ZonedDateTime.of(LocalDate.of(2026, 12, 17), LocalTime.of(21, 30), manaus).toInstant().toEpochMilli()
+        val createdAt2115Manaus = ZonedDateTime.of(LocalDate.of(2026, 12, 17), LocalTime.of(21, 15), manaus).toInstant().toEpochMilli()
+        val mismatchText = "O celular e a adega estão em horários diferentes. Toque aqui para conferir."
+        val pedidosSettingsGate = CompletableDeferred<BotSettingsEntity?>()
+        val instalacaoMatchGate = CompletableDeferred<BotSettingsEntity?>()
+        val instalacaoMismatchGate = CompletableDeferred<BotSettingsEntity?>()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Sao_Paulo"))
+            pedidosNowEpochMs = { nowAt2130Manaus }
+
+            runBlocking {
+                val storeRepo = RoomStoreRepository(db)
+                storeRepo.saveHours(StoreHours("h-qui", dayOfWeek = 4, openMinute = 18 * 60, closeMinute = 22 * 60))
+                storeRepo.saveSettings(StoreSettings(storeName = "Adega Teste", isOpen = true, useSchedule = true))
+                db.orders().insertOrder(
+                    testOrderEntity("ord-1", orderNumber = 1, status = "ACCEPTED", createdAt = createdAt2115Manaus),
+                )
+            }
+
+            // 1) PedidosScreen antes de bot_settings responder: não pisca "Fora do horário", caixa nem hora de SP (22:15).
+            val pedidosFlows = OperationalDataFlows(
+                clients = { db.dao().clients() },
+                messagingBindings = { db.dao().messagingBindings() },
+                settings = { flow { emit(pedidosSettingsGate.await()) } },
+                conversations = { db.dao().conversations() },
+            )
+            val pedidosActivity = launch {
+                OperationalApp(
+                    db = db,
+                    initialState = AppNavigationState().navigate(Destination.Tab(MainTab.PEDIDOS)),
+                    dataFlows = pedidosFlows,
+                )
+            }
+            pedidosActivity.shows("Instalação")
+            pedidosActivity.doesNotShow("Fora do horário", "Loja fechada", "Loja aberta", "PEDIDOS HOJE", "Nenhum pedido em andamento")
+            assertTrue(
+                "antes do fuso carregar, Pedidos não pode mostrar hora de SP (22:15) nem cartão; tem: ${texts(pedidosActivity)}",
+                texts(pedidosActivity).none { it.contains("22:15") || it.contains("#1") },
+            )
+
+            pedidosSettingsGate.complete(BotSettingsEntity(paused = true, timezone = manaus.id))
+            pedidosActivity.shows("Loja aberta", "PEDIDOS HOJE", "#1 · 21:15 · ACEITO")
+            pedidosActivity.doesNotShow("Fora do horário")
+            assertTrue(
+                "após carregar Manaus, não pode aparecer 22:15; tem: ${texts(pedidosActivity)}",
+                texts(pedidosActivity).none { it.contains("22:15") },
+            )
+
+            // 2) InstalacaoScreen em Manaus antes de bot_settings carregar: não pisca aviso falso contra fallback SP.
+            controller?.let { runCatching { it.pause().stop().destroy() } }
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Manaus"))
+            val instalacaoMatchFlows = OperationalDataFlows(
+                clients = { db.dao().clients() },
+                messagingBindings = { db.dao().messagingBindings() },
+                settings = { flow { emit(instalacaoMatchGate.await()) } },
+                conversations = { db.dao().conversations() },
+            )
+            val instalacaoMatch = launch {
+                OperationalApp(
+                    db = db,
+                    initialState = AppNavigationState().navigate(Destination.Instalacao),
+                    dataFlows = instalacaoMatchFlows,
+                )
+            }
+            instalacaoMatch.shows("Funcionamento", "Diagnóstico e fuso horário")
+            instalacaoMatch.doesNotShow(mismatchText)
+
+            instalacaoMatchGate.complete(BotSettingsEntity(paused = true, timezone = manaus.id))
+            settle()
+            instalacaoMatch.shows("Funcionamento", "Diagnóstico e fuso horário")
+            instalacaoMatch.doesNotShow(mismatchText)
+
+            // Controle: quando bot_settings carrega São Paulo em aparelho de Manaus, o aviso aparece.
+            controller?.let { runCatching { it.pause().stop().destroy() } }
+            val instalacaoMismatchFlows = OperationalDataFlows(
+                clients = { db.dao().clients() },
+                messagingBindings = { db.dao().messagingBindings() },
+                settings = { flow { emit(instalacaoMismatchGate.await()) } },
+                conversations = { db.dao().conversations() },
+            )
+            val instalacaoMismatch = launch {
+                OperationalApp(
+                    db = db,
+                    initialState = AppNavigationState().navigate(Destination.Instalacao),
+                    dataFlows = instalacaoMismatchFlows,
+                )
+            }
+            instalacaoMismatch.doesNotShow(mismatchText)
+
+            instalacaoMismatchGate.complete(BotSettingsEntity(paused = true, timezone = "America/Sao_Paulo"))
+            instalacaoMismatch.shows("Funcionamento", "Atenção", mismatchText)
+        } finally {
+            pedidosSettingsGate.complete(null)
+            instalacaoMatchGate.complete(null)
+            instalacaoMismatchGate.complete(null)
+            pedidosNowEpochMs = System::currentTimeMillis
+            TimeZone.setDefault(previousTimeZone)
+        }
+    }
+
+    @Test
+    fun `Salvar horario waits for bot_settings so the default zone cannot replace the saved one`() {
+        val gate = CompletableDeferred<BotSettingsEntity?>()
+        try {
+            val flows = OperationalDataFlows(
+                clients = { db.dao().clients() },
+                messagingBindings = { db.dao().messagingBindings() },
+                settings = { flow { emit(gate.await()) } },
+                conversations = { db.dao().conversations() },
+            )
+            val activity = launch {
+                OperationalApp(
+                    db = db,
+                    initialState = AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)),
+                    dataFlows = flows,
+                )
+            }
+            fun salvarDesligado(): Boolean = roots(activity).flatMap { it.walk().toList() }.first { node ->
+                node.config.contains(SemanticsActions.OnClick) && node.walk().any { child ->
+                    child.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Salvar horário" }
+                }
+            }.config.contains(SemanticsProperties.Disabled)
+
+            activity.shows("Salvar horário")
+            assertTrue("antes de ler o fuso salvo, o botão não pode gravar o padrão", salvarDesligado())
+
+            gate.complete(BotSettingsEntity(paused = true, timezone = "America/Manaus"))
+            activity.shows("Atual: Amazonas, Rondônia e Roraima")
+            assertFalse("com o fuso lido, o botão volta a valer", salvarDesligado())
+        } finally {
+            gate.complete(null)
+        }
+    }
+
+    @Test
+    fun `AppEntry adopts Brazilian timezone on fresh device and in-app erase resets timezone without re-enabling robot`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val messaging = MessagingSettings(context)
+        val previousTimeZone = TimeZone.getDefault()
+        try {
+            messaging.clearLocalData()
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Manaus"))
+
+            // 1) Aparelho novo aberto via AppEntry: grava o fuso do Brasil do celular sem ligar o robô.
+            val freshActivity = launch { AppEntry(db = db) }
+            assertFalse(freshActivity.isFinishing)
+            awaitCondition { runBlocking { db.dao().settingsValue()?.timezone == "America/Manaus" } }
+            assertEquals(BotSettingsEntity(paused = true, timezone = "America/Manaus"), runBlocking { db.dao().settingsValue() })
+            assertFalse("aparelho novo não liga o robô", messaging.operationalEnabled)
+            assertTrue("aparelho novo mantém o robô pausado", messaging.paused)
+
+            // 2) Apagar dados dentro do app (com lápide em erased_clients e robô ligado): volta ao fuso do celular sem religar o robô.
+            controller?.let { runCatching { it.pause().stop().destroy() } }
+            runBlocking {
+                db.dao().saveSettings(BotSettingsEntity(paused = true, timezone = "America/Sao_Paulo"))
+                RoomStoreRepository(db).saveSettings(StoreSettings(storeName = "Adega Teste", isOpen = true))
+                db.dao().saveClient(ClientEntity("cli-1", "Lucas Teste", "34999990000"))
+                assertTrue(RoomCustomerRepository(db).eraseClient("cli-1", 1_797_500_000_000L) is EraseResult.Erased)
+            }
+            messaging.operationalEnabled = true
+            messaging.paused = false
+
+            val copiaActivity = launch {
+                OperationalApp(
+                    db = db,
+                    initialState = AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.COPIA)),
+                )
+            }
+            copiaActivity.shows("Apagar dados do aparelho")
+            copiaActivity.click("Apagar dados do aparelho")
+            copiaActivity.shows("Apagar dados deste aparelho?", "Apagar dados")
+            copiaActivity.click("Apagar dados")
+            copiaActivity.shows("Dados excluídos.")
+
+            awaitCondition { runBlocking { db.dao().settingsValue()?.timezone == "America/Manaus" } }
+            assertEquals("lápide LGPD preservada", 1, runBlocking { db.adegaCustomers().erasedClients().size })
+            assertEquals(BotSettingsEntity(paused = true, timezone = "America/Manaus"), runBlocking { db.dao().settingsValue() })
+            assertFalse("apagar dados não pode religar o robô", messaging.operationalEnabled)
+            assertTrue("apagar dados mantém o robô pausado", messaging.paused)
+        } finally {
+            messaging.clearLocalData()
+            TimeZone.setDefault(previousTimeZone)
+        }
     }
 }

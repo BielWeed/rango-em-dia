@@ -120,8 +120,11 @@ fun conferirParaGravar(p: Pedido, loja: LojaNoTurno): PedidoFechado? = (Fechador
 /** O texto pode responder à tela de agora? Pergunta de idade, endereço para conferir e resumo só depois de lidos: ali nada mandado antes vale. */
 fun entende(p: Pedido, texto: String, loja: LojaNoTurno? = null): Boolean {
     val m = p.montagem
-    // "Arroz" e logo "feijão": o segundo também escolhe, como "1" e logo "2" escolheriam.
-    if (loja != null && p.parte == Parte.MONTANDO && aceitaVarias(m)) Fechador(loja, null).peloNome(p, listOf(texto)).let { if (it != listOf(texto)) return entende(p, it.single()) }
+    // "Arroz" e logo "feijão": o segundo também escolhe, como "1" e logo "2" escolheriam. "Centroo" e logo "Centro": a correção vale.
+    if (loja != null && p.parte != Parte.IGUAL) Fechador(loja, null).let { f ->
+        if (p.parte == Parte.BAIRRO && f.respondeOBairro(texto)) return true
+        f.peloNome(p, listOf(texto)).let { if (it != listOf(texto)) return entende(p, it.single()) }
+    }
     val lida = when {
         p.parte == Parte.RESUMO || p.parte == Parte.CONFERE_ENDERECO || (p.parte == Parte.MONTANDO && m.tela == Tela.IDADE) -> return false
         p.parte == Parte.ENDERECO || p.parte == Parte.OBSERVACAO || p.parte == Parte.TROCO -> return texto.any { it.isLetterOrDigit() }
@@ -288,7 +291,12 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (lerEscolhas(baloes, 1, Limite(1, 1)) == Resposta.Menu) return daMontagem(p, Passo.MenuPrincipal(p.montagem.semPendencia()))
         val escrito = baloes.joinToString(" ").replace(ESPACOS, " ").trim()
         return when (p.parte) {
-            Parte.ENDERECO -> endereco(p, escrito)
+            Parte.ENDERECO -> when {
+                PARA_RETIRAR.matches(nomeSimples(escrito)) && Recebimento.RETIRADA in jeitos -> escolher(p, "receber:${Recebimento.RETIRADA.name}")
+                // Apertou o bairro errado: "voltar" não é nome de rua.
+                nomeSimples(escrito) in QUER_VOLTAR -> if (loja.bairros.size > 1) seguir(p.copy(bairroId = null), refeita = true) else seguir(p.copy(recebimento = null, bairroId = null, igualRespondido = true), refeita = true)
+                else -> endereco(p, escrito)
+            }
             Parte.TROCO -> troco(p, escrito)
             Parte.OBSERVACAO -> observacao(p, escrito)
             else -> when (val lida = lerEscolhas(if (p.parte == Parte.CONFERE_ENDERECO || p.parte == Parte.RESUMO) listOf(simOuNao(escrito, p.parte)) else baloes, p.mostrados.size, Limite(1, 1))) {
@@ -309,6 +317,10 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
      * Bairro só pelo nome inteiro ("São José" não é "São José Operário", e a taxa muda), e lista com mais de uma página também: o outro pode
      * estar na página que ele não viu.
      */
+    /** O nome de um bairro, ou "vou buscar" onde dá para retirar. */
+    fun respondeOBairro(escrito: String): Boolean =
+        escrito.any { it.isLetter() } && (bairroPeloNome(escrito) != null || (Recebimento.RETIRADA in jeitos && PARA_RETIRAR.matches(nomeSimples(escrito))))
+
     fun peloNome(p: Pedido, baloes: List<String>): List<String> {
         return doNome(p, nomeSimples(baloes.singleOrNull() ?: return baloes))?.let { listOf(it) } ?: baloes
     }
@@ -461,8 +473,11 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     }
 }
 
+/** Na pergunta do endereço: quer a pergunta de antes. */
+private val QUER_VOLTAR = setOf("voltar", "volta", "voltar para o bairro", "mudar o bairro", "mudar bairro", "bairro errado")
+
 /** Entrou na observação e desistiu: "OBS: não" só confundiria a cozinha. */
-private val SEM_RECADO = setOf("voltar", "volta", "nao", "nada", "nenhuma", "nenhum", "sem observacao", "nao quero", "nao precisa", "nao tenho", "deixa", "deixa pra la", "esquece")
+private val SEM_RECADO = setOf("nao quero mais", "voltar", "volta", "nao", "nada", "nenhuma", "nenhum", "sem observacao", "nao quero", "nao precisa", "nao tenho", "deixa", "deixa pra la", "esquece")
 
 /** A observação com o balão seguinte. `null`: ele não é parte dela ("sim", "nada", só números, hora marcada). */
 fun observacaoCom(antes: String, pedaco: String): String? {
@@ -496,6 +511,7 @@ private val NO_CARTAO = Regex("(vai ser |vou pagar )?((no|em|de|com) )?(cartao|c
 
 /** "Entrega", "vou buscar", "no débito": a mesma opção com outra palavra. Pergunta ("tem entrega?") não entra aqui. */
 private fun jeitoDeDizer(parte: Parte, escrito: String): String? = when {
+    parte == Parte.MONTANDO && escrito in ACABOU -> "pronto"
     parte == Parte.RECEBER && PARA_ENTREGAR.matches(escrito) -> "entregar"
     parte == Parte.RECEBER && PARA_RETIRAR.matches(escrito) -> "retirar"
     parte == Parte.PAGAMENTO && NO_CARTAO.matches(escrito) -> "cartao"
@@ -503,8 +519,10 @@ private fun jeitoDeDizer(parte: Parte, escrito: String): String? = when {
     else -> null
 }
 
+/** Na pergunta que aceita vários: terminou de escolher. Só vale onde a opção "Pronto" está na tela. */
+private val ACABOU = setOf("nao quero mais", "nao quero mais nada", "so isso", "so isso mesmo", "e so isso", "mais nada", "pronto")
 private val SO_NUMERO = setOf(Parte.ENDERECO, Parte.TROCO, Parte.OBSERVACAO, Parte.RESUMO, Parte.CONFERE_ENDERECO)
-private val SEM_TROCO = setOf("nao", "nao precisa", "nao preciso", "nao precisa de troco", "sem troco", "nao quero troco", "trocado", "valor exato", "exato", "certinho")
+private val SEM_TROCO = setOf("nao quero mais", "nao", "nao precisa", "nao preciso", "nao precisa de troco", "sem troco", "nao quero troco", "trocado", "valor exato", "exato", "certinho")
 private val ESPACOS = Regex("\\s+")
 private val DINHEIRO = Regex("(?:(?:troco )?(?:para|pra|p/) |nota de )?(?:r\\$ ?)?([0-9]{1,3}(?:\\.[0-9]{3})+|[0-9]{1,7})(?:[,.]([0-9]{2}))?(?: ?reais)?")
 

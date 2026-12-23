@@ -169,6 +169,30 @@ class FechamentoTest {
         assertTrue(c.p.temLocalizacao)
     }
 
+    @Test fun naoQueroMaisNaObservacaoENoTrocoSoDesisteDaquilo() {
+        val obs = noResumo().faz("Escrever").diz("não quero mais")
+        assertEquals(Parte.RESUMO, obs.parte); assertEquals("", obs.p.observacao); assertEquals(1, obs.p.montagem.carrinho.size)
+        val troco = marmitaPronta().faz("Fechar", "Retirar", "Dinheiro, com troco"); assertEquals(Parte.TROCO, troco.parte)
+        troco.diz("não quero mais"); assertEquals(Parte.RESUMO, troco.parte); assertFalse(troco.p.comTroco)
+    }
+
+    @Test fun voltarNoEnderecoNaoViraNomeDeRua() {
+        fun noEndereco() = marmitaPronta().faz("Fechar", "Entregar", "Centro").also { assertEquals(Parte.ENDERECO, it.parte) }
+        assertEquals(Parte.BAIRRO, noEndereco().diz("voltar").parte)
+        val busca = noEndereco().diz("vou buscar"); assertEquals(Recebimento.RETIRADA, busca.p.recebimento); assertEquals(Parte.PAGAMENTO, busca.parte)
+        val um = marmitaPronta().casa { it.copy(bairros = it.bairros.take(1)) }.faz("Fechar", "Entregar", "Centro").diz("voltar"); assertEquals(Parte.RECEBER, um.parte)
+        assertEquals("rua de verdade continua valendo", "Rua Volta Redonda, 12", noEndereco().diz("Rua Volta Redonda, 12").p.endereco)
+    }
+
+    @Test fun correcaoPeloNomeContaComoResposta() {
+        val bairro = marmitaPronta().faz("Fechar", "Entregar"); assertEquals(Parte.BAIRRO, bairro.parte)
+        for (d in listOf("Centro", "vou buscar", "no jardim américa")) assertTrue(d, entende(bairro.p, d, bairro.loja))
+        for (d in listOf("Centroo", "pic")) assertFalse(d, entende(bairro.p, d, bairro.loja))
+        val pagar = marmitaPronta().faz("Fechar", "Retirar"); assertTrue(entende(pagar.p, "pix", pagar.loja)); assertFalse(entende(pagar.p, "pic", pagar.loja))
+        val mistura = Fechando(marmita()).comeca().faz("Marmita", "M,"); assertTrue(entende(mistura.p, "frango grelhado", mistura.loja))
+        assertFalse("o resumo só vale depois de lido", noResumo().let { entende(it.p, "sim", it.loja) })
+    }
+
     @Test fun quemEscreveONomeDaOpcaoEscolhe() {
         val c = marmitaPronta().diz("fechar pedido"); assertEquals(Parte.RECEBER, c.parte)
         assertEquals(Parte.BAIRRO, c.diz("Entregar").parte)

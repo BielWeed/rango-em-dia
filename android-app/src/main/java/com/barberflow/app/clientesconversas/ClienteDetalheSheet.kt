@@ -1,6 +1,5 @@
 package com.barberflow.app.clientesconversas
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,13 +30,14 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.barberflow.app.LocalOperationalExecutionState
 import com.barberflow.app.clientes.formatPhone
 import com.barberflow.app.clientes.sortClientsForDisplay
 import com.barberflow.app.contatos.OrigemCliente
@@ -79,10 +80,13 @@ import com.barberflow.app.screens.ScreenHost
 import com.barberflow.app.screens.canDismissClientesSheet
 import com.barberflow.app.screens.clientesNowEpochMs
 import com.barberflow.app.ui.FeedbackNotice
+import com.barberflow.app.ui.FolhaSemVoltarProprio
+import com.barberflow.app.ui.VoltarDaFolha
+import com.barberflow.app.ui.finishDespiteRotation
+import com.barberflow.app.ui.rememberFechamentoDaFolha
 import com.barberflow.app.ui.runInsideOverlay
+import com.barberflow.app.ui.updateScreenAfterSave
 import com.barberflow.app.ui.theme.BarberColors
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import com.barberflow.app.adega.domain.CashierDay
 import java.time.ZoneId
 
@@ -397,6 +401,9 @@ internal fun ClienteDetalheSheet(
     onBloquearAntes: ((clientId: String, nomeNoWhatsApp: String) -> Unit)? = null,
 ) {
     val ocupadoAgora by rememberUpdatedState(host.busy)
+    val executionState = LocalOperationalExecutionState.current
+    val executionFailureSeq = executionState?.failureSeq ?: 0
+    val executionCommitSeq = executionState?.commitSeq ?: 0
     var corrigindo by rememberSaveable { mutableStateOf<String?>(null) }
     var escolhendo by rememberSaveable { mutableStateOf<String?>(null) }
     var escolhido by rememberSaveable { mutableStateOf<String?>(null) }
@@ -404,6 +411,10 @@ internal fun ClienteDetalheSheet(
     var pedindoDesbloquear by rememberSaveable { mutableStateOf(false) }
     var separando by rememberSaveable { mutableStateOf<String?>(null) }
     var erro by rememberSaveable { mutableStateOf<String?>(null) }
+    // Ação iniciada por esta folha: após giro, fecha quando gravar ou traz a falha para dentro da folha.
+    var acaoEmCurso by rememberSaveable { mutableStateOf<String?>(null) }
+    var falhaSeqAoIniciar by rememberSaveable { mutableIntStateOf(0) }
+    var commitSeqAoIniciar by rememberSaveable { mutableIntStateOf(0) }
 
     val itens = (detalhe.whatsapp as? BlocoWhatsApp.Conversas)?.itens.orEmpty()
     val conversaEmFoco = (escolhendo ?: corrigindo)?.let { id -> itens.firstOrNull { it.id == id } }
@@ -414,31 +425,91 @@ internal fun ClienteDetalheSheet(
         else -> Etapa.DETALHE
     }
 
-    fun rodar(bloco: suspend () -> String) {
+    LaunchedEffect(executionState, host.busy, acaoEmCurso, falhaSeqAoIniciar, executionFailureSeq) {
+        if (executionState == null || acaoEmCurso == null || host.busy) return@LaunchedEffect
+        if (executionFailureSeq < falhaSeqAoIniciar) {
+            // O Android matou o app e o contador recomeçou: não se sabe se gravou, então a ficha fica aberta com o estado real.
+            falhaSeqAoIniciar = executionFailureSeq
+        } else if (executionFailureSeq != falhaSeqAoIniciar) {
+            acaoEmCurso = null
+            executionState.claimFailure()?.let { erro = it }
+        }
+    }
+    LaunchedEffect(
+        executionState,
+        host.busy,
+        acaoEmCurso,
+        falhaSeqAoIniciar,
+        executionFailureSeq,
+        commitSeqAoIniciar,
+        executionCommitSeq,
+    ) {
+        if (acaoEmCurso == null || executionState == null || host.busy || executionFailureSeq != falhaSeqAoIniciar) return@LaunchedEffect
+        if (executionCommitSeq < commitSeqAoIniciar) {
+            commitSeqAoIniciar = executionCommitSeq
+        }
+        if (executionCommitSeq != commitSeqAoIniciar) {
+            acaoEmCurso = null
+            onFechar()
+        }
+    }
+
+    fun rodar(acao: String, bloco: suspend () -> String) {
         erro = null
-        host.execute { runInsideOverlay(onError = { erro = it }, block = bloco) }
+        falhaSeqAoIniciar = executionState?.failureSeq ?: 0
+        commitSeqAoIniciar = executionState?.commitSeq ?: 0
+        acaoEmCurso = acao
+        host.execute {
+            runInsideOverlay(
+                onError = {
+                    acaoEmCurso = null
+                    erro = it
+                },
+                block = bloco,
+            )
+        }
     }
 
     suspend fun desbloquear(ids: List<String>): String {
-        if (acoes.desbloquear(ids, clientesNowEpochMs()) == 0) throw FeedbackNotice(ClientesTextos.CONVERSA_NAO_ENCONTRADA)
-        withContext(Dispatchers.Main) { onFechar() }
-        return ClientesTextos.DESBLOQUEADA
+        val sobrou = finishDespiteRotation {
+            var ligado = false
+            if (acoes.desbloquear(ids, clientesNowEpochMs()) { ligado = true } == 0) {
+                throw FeedbackNotice(ClientesTextos.CONVERSA_NAO_ENCONTRADA)
+            }
+            ligado || acoes.marcadorQueFicou(ids)
+        }
+        executionState?.markCommitted()
+        updateScreenAfterSave {
+            acaoEmCurso = null
+            onFechar()
+        }
+        return if (sobrou) ClientesTextos.DESBLOQUEADA_COM_MARCADOR else ClientesTextos.DESBLOQUEADA
     }
 
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { alvo -> alvo != SheetValue.Hidden || canDismissClientesSheet(ocupadoAgora) },
     )
-    BackHandler(enabled = etapa != Etapa.DETALHE && !host.busy) {
-        if (etapa == Etapa.ESCOLHER) escolhendo = null else corrigindo = null
-    }
-    ModalBottomSheet(
-        onDismissRequest = { if (canDismissClientesSheet(ocupadoAgora)) onFechar() },
+    val fechamento = rememberFechamentoDaFolha(
         sheetState = sheetState,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = canDismissClientesSheet(host.busy) && etapa == Etapa.DETALHE),
+        podeFechar = canDismissClientesSheet(host.busy),
+        onFechar = { if (canDismissClientesSheet(ocupadoAgora)) onFechar() },
+    )
+    ModalBottomSheet(
+        onDismissRequest = fechamento.aoDispensar,
+        sheetState = sheetState,
+        properties = FolhaSemVoltarProprio,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
+        VoltarDaFolha(
+            fechamento,
+            passoAnterior = when (etapa) {
+                Etapa.DETALHE -> null
+                Etapa.CORRIGIR -> ({ corrigindo = null })
+                Etapa.ESCOLHER -> ({ escolhendo = null })
+            },
+        )
         when (etapa) {
             Etapa.DETALHE -> Column(
                 modifier = Modifier
@@ -453,10 +524,14 @@ internal fun ClienteDetalheSheet(
                     erro = erro,
                     onEditar = onEditar,
                     onDevolver = { id ->
-                        rodar {
-                            when (bindings.returnToRobot(id)) {
+                        rodar("devolver") {
+                            when (finishDespiteRotation { bindings.returnToRobot(id) }) {
                                 ReturnToRobotResult.RETURNED -> {
-                                    withContext(Dispatchers.Main) { onFechar() }
+                                    executionState?.markCommitted()
+                                    updateScreenAfterSave {
+                                        acaoEmCurso = null
+                                        onFechar()
+                                    }
                                     ClientesTextos.DEVOLVIDA
                                 }
                                 ReturnToRobotResult.CLIENT_LINKED_ELSEWHERE -> throw FeedbackNotice(CLIENT_LINKED_ELSEWHERE_MESSAGE)
@@ -471,7 +546,7 @@ internal fun ClienteDetalheSheet(
                         if (detalhe.desbloquearPedeConfirmacao) {
                             pedindoDesbloquear = true
                         } else {
-                            rodar { desbloquear(ids) }
+                            rodar("desbloquear") { desbloquear(ids) }
                         }
                     },
                     onJaTenho = { id ->
@@ -515,13 +590,22 @@ internal fun ClienteDetalheSheet(
                     onVoltar = { escolhendo = null },
                     onConfirmar = confirmar@{
                         val clienteId = escolhido ?: return@confirmar
-                        rodar {
+                        rodar("religar") {
+                            val (religou, outroCliente) = finishDespiteRotation {
+                                val ok = acoes.religarELimpar(id, clienteId, clientesNowEpochMs())
+                                val elsewhere = if (ok) false else bindings.clientLinkedElsewhere(id, clienteId)
+                                ok to elsewhere
+                            }
                             when {
-                                acoes.religarELimpar(id, clienteId, clientesNowEpochMs()) -> {
-                                    withContext(Dispatchers.Main) { onFechar() }
+                                religou -> {
+                                    executionState?.markCommitted()
+                                    updateScreenAfterSave {
+                                        acaoEmCurso = null
+                                        onFechar()
+                                    }
                                     ClientesTextos.CLIENTE_ATUALIZADO
                                 }
-                                bindings.clientLinkedElsewhere(id, clienteId) -> throw FeedbackNotice(CLIENT_LINKED_ELSEWHERE_MESSAGE)
+                                outroCliente -> throw FeedbackNotice(CLIENT_LINKED_ELSEWHERE_MESSAGE)
                                 else -> throw FeedbackNotice(ClientesTextos.TROCAR_FALHOU)
                             }
                         }
@@ -540,16 +624,20 @@ internal fun ClienteDetalheSheet(
             ocupado = host.busy,
             onConfirmar = {
                 pedindoBloquear = false
-                rodar {
+                val ids = detalhe.bloquearConversaIds
+                val avisoTexto = ClientesTextos.bloqueadoAviso(detalhe.nome)
+                rodar("bloquear") {
                     // Foto e bloqueio numa transação só: uma mensagem entre os dois não pode sumir no Desfazer.
-                    val fotos = acoes.bloquearComFotos(detalhe.bloquearConversaIds)
+                    val fotos = finishDespiteRotation { acoes.bloquearComFotos(ids) }
                     if (fotos.isEmpty()) throw FeedbackNotice(ClientesTextos.CONVERSA_NAO_ENCONTRADA)
-                    withContext(Dispatchers.Main) {
-                        onBloqueou(ClientesTextos.bloqueadoAviso(detalhe.nome), fotos)
+                    executionState?.markCommitted()
+                    val mostrouFaixa = updateScreenAfterSave {
+                        acaoEmCurso = null
+                        onBloqueou(avisoTexto, fotos)
                         onFechar()
                     }
-                    // O aviso com Desfazer é a mensagem (03d): o topo da tela não repete.
-                    ""
+                    // Sem giro, a faixa Desfazer é o aviso (03d) e o topo não repete; após giro a foto não existe mais.
+                    if (mostrouFaixa) "" else avisoTexto
                 }
             },
             onCancelar = { pedindoBloquear = false },
@@ -564,7 +652,8 @@ internal fun ClienteDetalheSheet(
             ocupado = host.busy,
             onConfirmar = {
                 pedindoDesbloquear = false
-                rodar { desbloquear(detalhe.desbloquearConversaIds) }
+                val ids = detalhe.desbloquearConversaIds
+                rodar("desbloquear") { desbloquear(ids) }
             },
             onCancelar = { pedindoDesbloquear = false },
         )
@@ -580,9 +669,15 @@ internal fun ClienteDetalheSheet(
             ocupado = host.busy,
             onConfirmar = {
                 separando = null
-                rodar {
-                    if (!bindings.separate(idParaSeparar, clientesNowEpochMs())) throw FeedbackNotice(ClientesTextos.SEPARAR_FALHOU)
-                    withContext(Dispatchers.Main) { onFechar() }
+                rodar("separar") {
+                    if (!finishDespiteRotation { bindings.separate(idParaSeparar, clientesNowEpochMs()) }) {
+                        throw FeedbackNotice(ClientesTextos.SEPARAR_FALHOU)
+                    }
+                    executionState?.markCommitted()
+                    updateScreenAfterSave {
+                        acaoEmCurso = null
+                        onFechar()
+                    }
                     ClientesTextos.CONVERSA_SEPARADA
                 }
             },

@@ -200,7 +200,7 @@ internal fun ContatosListaTela(
     val cores = MaterialTheme.colorScheme
     val lidos = leitura as? LeituraContatos.Lidos
     val lista = remember(leitura, clientes, conversas) {
-        if (lidos != null) reconhecerContatos(lidos.contatos, clientes, conversas) else emptyList()
+        if (lidos != null) reconhecerContatos(lidos.contatos, clientes, conversas, lidos.truncado) else emptyList()
     }
     val tamanhoDosGrupos = remember(lista) { lista.groupingBy { contactNameKey(it.contato.nome) }.eachCount() }
     val chavesUnicas = remember(lista) { lista.mapTo(HashSet()) { it.chave }.size == lista.size }

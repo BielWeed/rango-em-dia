@@ -16,6 +16,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.barberflow.app.activation.ActivationRuntime
 import com.barberflow.app.activation.isPaidEndingSoon
 import com.barberflow.app.activation.isTrialEndingSoon
+import com.barberflow.app.adega.data.storeRegistered
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ConversationSessionEntity
 import com.barberflow.app.data.MessagingBindingEntity
@@ -38,13 +39,14 @@ internal fun isAndroidSupportedForRobot(sdkInt: Int = robotSdkIntProvider()): Bo
 
 internal fun isWhatsAppBusinessInstalled(context: Context): Boolean = try {
     val pm = context.packageManager
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         pm.getPackageInfo(WHATSAPP_BUSINESS_PACKAGE, PackageManager.PackageInfoFlags.of(0))
     } else {
         @Suppress("DEPRECATION")
         pm.getPackageInfo(WHATSAPP_BUSINESS_PACKAGE, 0)
     }
-    true
+    // App desativado nas configurações do Android continua listado no PackageManager, mas com enabled = false.
+    info.applicationInfo?.enabled ?: true
 } catch (_: PackageManager.NameNotFoundException) {
     false
 } catch (_: RuntimeException) {
@@ -93,6 +95,10 @@ data class RobotStatus(
     val paidEndingSoon: Boolean = false,
     /** O plano pago guardado neste aparelho já venceu (o robô parou, os dados continuam). */
     val paidExpired: Boolean = false,
+    /** Loja com nome na aba Adega ([storeRegistered]). Em branco o robô fica calado para todos, então nunca está ativo. */
+    val storeRegistered: Boolean = true,
+    /** Estado detalhado dos avisos no celular; quando nulo (testes antigos), cai em [alertsEnabled]. */
+    val alertsState: RobotAlertsState? = null,
 ) {
     val isActive: Boolean get() =
         !paused &&
@@ -101,9 +107,12 @@ data class RobotStatus(
             listenerConnected &&
             licensed &&
             whatsappBusinessInstalled &&
-            androidSupported
+            androidSupported &&
+            storeRegistered
     val needsAttention: Boolean get() = pausedConversations > 0
     val unsupportedAndroidMessage: String? get() = if (androidSupported) null else UNSUPPORTED_ANDROID_ROBOT_MESSAGE
+    val effectiveAlertsState: RobotAlertsState
+        get() = alertsState ?: if (alertsEnabled) RobotAlertsState.Enabled else RobotAlertsState.StopAlertsOff
 }
 
 /** Estado exibido na tela Conversas para cada conversa observada. */
@@ -135,8 +144,9 @@ fun conversationDisplayState(
     sharedClients: Set<String> = emptySet(),
     now: Long = System.currentTimeMillis(),
 ): ConversationDisplayState {
-    // Pausa de mais de 1 hora (ver [pauseExpired]) já vale como robô ativo: o robô volta na próxima mensagem do cliente.
-    val expired = pauseExpired(binding, now)
+    // Pausa ou parada por anti-laço de mais de 1 hora ([pauseExpired], [loopHandoffExpired]) já vale como robô ativo:
+    // o robô volta na próxima mensagem do cliente.
+    val expired = pauseExpired(binding, now) || loopHandoffExpired(binding, session, now)
     val effectivePaused = binding.paused && !expired
     val effectiveInvalidStreak = if (expired) 0 else binding.invalidStreak
     val waitingOwner = stepNeedsOwner(session?.step) && !expired
@@ -211,9 +221,13 @@ suspend fun readRobotStatus(
     // Plano pago guarda o vencimento tanto ativo (faixa dos últimos 5 dias) quanto vencido ("terminou em dd/MM").
     val paidEndsAt = if (view.paidActive || view.paidExpired) view.expiresAt else null
     // Esta leitura roda a cada 1,5 s com a tela aberta: entrega aqui o aviso que a trava deixou gravado (fora dela) e,
-    // se o robô voltou, apaga o aviso. Nunca derruba a leitura.
+    // se o robô voltou (ou a licença voltou a valer), apaga o aviso. Nunca derruba a leitura.
     try {
-        RobotAlerts(context).also { it.drain(settings); it.clearIfRunning(settings, licensed = licensed) }
+        RobotAlerts(context).also {
+            it.drain(settings)
+            if (licensed) it.clearActivationAlert()
+            it.clearIfRunning(settings, licensed = licensed)
+        }
     } catch (_: RuntimeException) {
         // O aviso é um extra: nunca derruba a leitura do estado.
     }
@@ -225,6 +239,10 @@ suspend fun readRobotStatus(
         // A contagem das conversas é acessória: falha só nela não pode travar o estado nem a chave do robô.
         ConversationStatusCounts()
     }
+    // Sem try de propósito: falha ao ler o cadastro deixa o estado desconhecido ("Conferindo…"), como a da ativação. Sem ter
+    // lido, a tela não diz "respondendo" nem manda cadastrar quem já cadastrou.
+    val lojaCadastrada = storeRegistered(db)
+    val alertsState = RobotAlerts.alertsState(context)
     RobotStatus(
         licensed = licensed,
         notificationPermission = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName),
@@ -236,7 +254,7 @@ suspend fun readRobotStatus(
         blockedConversations = counts.blocked,
         whatsappBusinessInstalled = isWhatsAppBusinessInstalled(context),
         androidSupported = isAndroidSupportedForRobot(sdkInt),
-        alertsEnabled = RobotAlerts.areAlertsEnabled(context),
+        alertsEnabled = alertsState == RobotAlertsState.Enabled,
         trialEndsAt = trialEndsAt,
         trialEndingSoon = trialEndsAt != null && isTrialEndingSoon(trialEndsAt, effectiveNow),
         trialExpired = view.trialExpired,
@@ -244,6 +262,8 @@ suspend fun readRobotStatus(
         paidEndsAt = paidEndsAt,
         paidEndingSoon = view.paidActive && paidEndsAt != null && isPaidEndingSoon(paidEndsAt, effectiveNow),
         paidExpired = view.paidExpired,
+        storeRegistered = lojaCadastrada,
+        alertsState = alertsState,
     )
 }
 

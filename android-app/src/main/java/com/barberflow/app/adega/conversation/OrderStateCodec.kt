@@ -39,7 +39,7 @@ object OrderStateCodec {
         state.reviewOutboxId?.let { root.put("reviewOutboxId", it) }
         state.closedNoticeUntil?.let { root.put("closedNoticeUntil", it) }
         state.closedNoticeOutboxId?.let { root.put("closedNoticeOutboxId", it) }
-        state.rebuiltOutboxId?.let { root.put("rebuiltOutboxId", it) }
+        state.screenOutboxId?.let { root.put("screenOutboxId", it) }
         state.selectedProductId?.let { root.put("selectedProductId", it) }
         state.selectedVariantId?.let { root.put("selectedVariantId", it) }
         state.selectedTemperature?.let { root.put("selectedTemperature", it.name) }
@@ -95,7 +95,8 @@ object OrderStateCodec {
             priceUpdatePending = root.optionalBoolean("priceUpdatePending", false),
             closedNoticeUntil = root.optionalLong("closedNoticeUntil"),
             closedNoticeOutboxId = root.optionalString("closedNoticeOutboxId"),
-            rebuiltOutboxId = root.optionalString("rebuiltOutboxId"),
+            // "rebuiltOutboxId": nome do campo até a 0.4.4, quando só a lista refeita era acompanhada.
+            screenOutboxId = root.optionalString("screenOutboxId") ?: root.optionalString("rebuiltOutboxId"),
             selectedProductId = root.optionalString("selectedProductId"),
             selectedVariantId = root.optionalString("selectedVariantId"),
             selectedTemperature = selectedTemperature,

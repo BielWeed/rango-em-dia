@@ -85,6 +85,15 @@ class ConversaDoRestauranteTest {
         }
     }
 
+    /** O aviso saiu com o celular horas adiantado; corrigido o relógio, a casa fechada ficava muda até lá. */
+    @Test fun relogioCorrigidoNaoCalaOAvisoDeFechada() {
+        val p = Papo("23:30").diz("oi"); assertTrue(p.fala, p.fala!!.startsWith("Estamos fechados agora."))
+        p.hora = "20:00"; p.diz("oi"); assertTrue("${p.fala}", p.fala.orEmpty().startsWith("Estamos fechados agora."))
+        p.hora = "20:30"; p.diz("oi"); assertNull("dentro da janela não repete", p.fala)
+        p.hora = "20:25"; p.diz("oi"); assertNull("acerto de minutos não repete", p.fala)
+        p.hora = "21:01"; p.diz("oi"); assertTrue("${p.fala}", p.fala.orEmpty().startsWith("Estamos fechados agora."))
+    }
+
     /** Antes o áudio sumia: as boas-vindas pediam o nome e não diziam que o robô não ouve. */
     @Test fun clienteNovoQueMandaAudioSabeQueORoboNaoOuve() {
         val p = Papo("12:00", cliente = AdegaTestFixture.newCustomer()); p.manda(MediaKind.AUDIO)
@@ -315,6 +324,16 @@ class ConversaDoRestauranteTest {
         for (fala in listOf("quero ver o cardápio", "quero uma marmita", "Fazer pedido")) assertEquals(fala, OrderStep.PEDIDO, Papo("12:00").diz("oi", fala).s.step)
         chamouACasa("pessoa", Papo("12:00").diz("oi", "queria falar com alguém"))
         assertTrue(Papo("12:00").diz("oi", "repetir").fala!!.startsWith("Ainda não tenho um pedido seu"))
+    }
+
+    @Test fun naoQueroMaisNaoApagaOPedido() {
+        val p = naEntrega().diz("não quero mais"); assertTrue("o carrinho sumiu", p.s.pedido.montagem.carrinho.isNotEmpty())
+        val c = naEntrega().diz("cancelar"); assertTrue(c.s.pedido.montagem.carrinho.isEmpty())
+    }
+
+    @Test fun zeroNoEnderecoDeixaEscolherDeNovoComoReceber() {
+        val p = naEntrega().diz("1", "1"); assertEquals(Parte.ENDERECO, p.s.pedido.parte)
+        p.diz("0"); assertNull(p.s.pedido.recebimento); assertNull(p.s.pedido.bairroId); assertTrue(p.s.pedido.montagem.carrinho.isNotEmpty())
     }
 
     @Test fun duvidaFixaERespondidaSemContarErro() {

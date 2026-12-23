@@ -53,7 +53,7 @@ class ContatosImportacaoDuasVezesNaAgendaTest {
             override suspend fun ler(): LeituraContatos = LeituraContatos.Lidos(agenda, false)
         }
         val importacao = ContatosImportacao(db, fonte, agora = { 1_000_000L }, novoId = { "novo-${++sequencia}" })
-        val lista = reconhecerContatos(agenda, db.clientesDao().allClients(), db.clientesDao().allMessagingBindings())
+        val lista = reconhecerContatos(agenda, db.clientesDao().allClients(), db.clientesDao().allMessagingBindings(), truncado = false)
         val marcas = agenda.associate { it.chave to MarcaContato(TipoEscolha.CLIENTE) }
         importacao.gravar(ContatosEscolhas(escolhasValidas(lista, marcas), emptyList()))
     }

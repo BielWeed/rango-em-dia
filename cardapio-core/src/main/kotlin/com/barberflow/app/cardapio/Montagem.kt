@@ -489,7 +489,7 @@ internal class Motor(private val casa: CasaNoTurno) {
             // No produto pronto, o adicional só é perguntado a quem pediu para colocar.
             val naoPediu = perguntaComoQuer && listas.adicional(etapa) && !(m.tela == Tela.ETAPA && m.etapaId == id)
             val assumeNenhum = pedidas == null && limite.min == 0 && (naoPediu || (conferindo && id !in r.refazer))
-            val valida = pedidas != null && serve(pedidas, possiveis, limite)
+            val valida = pedidas != null && listas.serve(pedidas, possiveis, limite)
             if (!valida && !assumeNenhum) {
                 val mesma = m.tela == Tela.ETAPA && m.etapaId == id
                 // O que acabou sai das marcadas; se a casa baixou o limite para menos do que ele marcou, a pergunta recomeça.
@@ -511,12 +511,6 @@ internal class Motor(private val casa: CasaNoTurno) {
             return mostrar(m.copy(tela = Tela.COMO_QUER, rascunho = arrumado, etapaId = null, marcados = emptyList(), pagina = 0), ditos, refeita || naoSai)
         }
         return concluir(m, r, item, prontas, ditos, refeita || naoSai)
-    }
-
-    private fun serve(pedidas: List<String>, possiveis: List<OpcaoAVenda>, limite: Limite): Boolean {
-        val escolhidas = possiveis.filter { it.id in pedidas }
-        val misturaErrada = escolhidas.size > 1 && escolhidas.any { it.opcao.naoMistura }
-        return escolhidas.size == pedidas.size && pedidas.size in limite.min..limite.max && !misturaErrada
     }
 
     private fun concluir(m: Montagem, r: Rascunho, item: ItemAVenda, porEtapa: Map<String, List<String>>, avisos: List<String>, refeita: Boolean): Passo {
@@ -633,7 +627,8 @@ internal class Motor(private val casa: CasaNoTurno) {
         val juntas = (m.marcados + chaves).distinct()
         val retiraveis = listas.retiraveisAgora(m)
         val encheu = retiraveis.size > 1 && !disseFim
-        if (casa.umPorVez && !disseFim && juntas.size < retiraveis.size) {
+        // Repetiu um já tirado (quer de volta?): a tela fica, com "Escolher de novo", em vez de fechar como se tivesse entendido.
+        if (casa.umPorVez && !disseFim && (juntas.size < retiraveis.size || juntas.size == m.marcados.size)) {
             val repetidas = retiraveis.filter { it.chave in chaves }.map { it.nome }
             return mostrar(m.copy(marcados = juntas), if (juntas.size == m.marcados.size) listOf(Avisos.jaEscolhido(repetidas)) else emptyList())
         }
@@ -718,7 +713,7 @@ internal class Motor(private val casa: CasaNoTurno) {
                 val possiveis = if (faltaTamanho) emptyList() else listas.possiveis(m, etapa, tamanhoId)
                 if (sumiram.isEmpty()) {
                     val limite = listas.limite(etapa, tamanhoId, possiveis)
-                    if (faltaTamanho || possiveis.size < limite.min || serve(ids, possiveis, limite)) continue
+                    if (faltaTamanho || possiveis.size < limite.min || listas.serve(ids, possiveis, limite)) continue
                     // Tudo à venda, mas a casa mudou quantos podem ou o que mistura.
                     mudancas += Mudanca.Refeita(linha.retrato.nome)
                 }

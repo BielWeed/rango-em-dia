@@ -1,6 +1,10 @@
 package com.barberflow.app.messaging
 
 import android.content.Context
+import com.barberflow.app.adega.conversation.OrderConversationCoordinator
+import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.data.OutboxEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
@@ -124,6 +128,9 @@ class MessagingSettings(
         RobotWatchState(appContext).lastKnownConnected = value
     }
 
+    internal fun activeOwnSpeechCutoff(at: Long): Long =
+        RobotWatchState(appContext, now = now).activeOwnSpeechCutoff(at)
+
     /**
      * Entrega UMA vez o sinal de aviso que a trava gravou junto com a pausa (falhas, pausa da hora) ou com o fim dela.
      * Devolve `null` se nao ha sinal ou se ele ja ficou velho (a dona religou, a hora de voltar passou). Quem chama
@@ -214,6 +221,23 @@ class MessagingSettings(
             citado != null -> editor.putString("diagnostic", diagnostico.removeSuffix(" ($citado)"))
         }
         check(editor.commit())
+    }
+
+    /** Registra o aviso de confirmação não enviada se ao menos um `outboxId` ainda não foi avisado (checagem e gravação sob a mesma trava). */
+    internal fun recordUnsentConfirmationWarningIfNew(
+        clientName: String?,
+        warnedOutboxIds: Collection<String>,
+        atEpochMs: Long = now(),
+    ): Boolean = synchronized(operationalLock) {
+        val cleanIds = warnedOutboxIds.asSequence().map { it.trim() }.filter { it.isNotEmpty() }.distinct().toList()
+        if (cleanIds.isEmpty()) return@synchronized false
+        val recorded = readWarnedConfirmationOutboxIds().toHashSet()
+        val unwarned = cleanIds.filter { it !in recorded }
+        if (unwarned.isEmpty()) return@synchronized false
+        val message = respostaNaoEnviada(clientName)
+        recordDismissedConfirmationWarning(message, atEpochMs, unwarned)
+        diagnostic(message)
+        true
     }
 
     fun clearDismissedConfirmationWarnings(): Int = synchronized(operationalLock) {
@@ -848,5 +872,37 @@ class TestReplyProcessor(
     companion object {
         private val processing = Mutex()
         const val REPLY = "Rango em Dia: resposta de teste recebida. Nenhum pedido foi criado."
+    }
+}
+
+/**
+ * O pedido ainda está em andamento? Cancelado ou já entregue não pede aviso à dona. A chave `confirm:<evento>|o:<pedido>`
+ * aponta o pedido; sem o ponteiro não há como conferir e vale avisar.
+ */
+internal suspend fun savedOrderStillStands(db: AppDatabase, deduplicationKey: String): Boolean {
+    val orderId = deduplicationKey.substringAfter(OrderConversationCoordinator.CONFIRMATION_ORDER_MARKER, "")
+    if (orderId.isEmpty()) return true
+    return db.orders().order(orderId)?.status.let { it != null && it != "CANCELLED" && it != "DELIVERED" }
+}
+
+internal suspend fun recordUnsentConfirmationWarning(
+    db: AppDatabase,
+    settings: MessagingSettings,
+    clientId: String?,
+    confirmations: List<OutboxEntity>,
+) {
+    if (confirmations.isEmpty()) return
+    try {
+        val standing = confirmations
+            .distinctBy { it.id }
+            .filter { !settings.isConfirmationWarningRecorded(it.id) && savedOrderStillStands(db, it.deduplicationKey) }
+        if (standing.isEmpty()) return
+        val ids = standing.map { it.id }
+        val clientName = clientId?.takeIf { it.isNotBlank() }?.let { db.dao().client(it)?.name }
+        settings.recordUnsentConfirmationWarningIfNew(clientName, ids)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        // A gravação no banco já valeu; falha ao registrar o aviso não pode fazer a ação parecer falhada.
     }
 }

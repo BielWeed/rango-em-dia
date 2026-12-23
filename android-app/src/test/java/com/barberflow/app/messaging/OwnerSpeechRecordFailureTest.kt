@@ -156,10 +156,8 @@ class OwnerSpeechRecordFailureTest {
             }
             service.profileSerialProvider = { 7L }
             service.activeNotificationsProvider = { emptyArray() }
-            service.rebindRequester = { }
-            service.listenerAccessReader = { true }
-            service.onListenerConnected()
-            assertTrue(settings.listenerConnected)
+            // Sem a reconexao de verdade: a varredura dela abriria o banco antes da gravacao.
+            settings.setListenerConnected(true)
 
             service.onNotificationPosted(ownerSpokeSbn(System.currentTimeMillis() - 1_000L))
             waitUntil("a gravacao falhar e o aviso brando ir ao log") {

@@ -39,6 +39,7 @@ import com.barberflow.app.cardapio.responder
 import com.barberflow.app.cardapio.semPendencia
 import com.barberflow.app.cardapio.texto
 import com.barberflow.app.cardapio.textoRecebido
+import com.barberflow.app.messaging.FUTURE_GENERATION_TOLERANCE_MS
 import com.barberflow.app.messaging.MediaKind
 import java.time.Instant
 
@@ -80,7 +81,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             cobraDinheiro(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             isStatusRequest(dito, noMenu) -> meuPedido(s, ctx, loja)
             isHumanRequest(dito, noMenu) || pedeCasa(dito) -> pessoa(s, TextosDaCasa.PESSOA)
-            isMenuCommand(dito) -> menu(s.copy(pedido = s.pedido.guardado()), ctx, loja)
+            isMenuCommand(dito) -> menu(s.copy(pedido = s.pedido.deVoltaAoMenu()), ctx, loja)
             // Antes de confirmar nada foi enviado: desistir só esvazia o carrinho.
             s.step == OrderStep.PEDIDO && desiste(dito) -> menu(s.copy(pedido = Pedido()), ctx, loja, listOf(TextosDaCasa.esvaziei(aberto?.orderNumber)))
             s.step == OrderStep.LGPD_CONFIRM -> apagar(s, dito, ctx, loja)
@@ -236,7 +237,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Este pedido ainda não foi confirmado: quem já pagou está falando do Pix que a casa cancelou.
         if (ctx.pixCancelado != null && PAGOU.containsMatchIn(normalizeCommand(escrito))) return pessoa(s, if (outroPix(ctx)) TextosDaCasa.PESSOA else TextosDaCasa.recado(ctx.pixCancelado.orderNumber))
         // A mensagem que ele deveria ter lido não saiu: o que digitou responde à tela velha. Manda de novo a de agora.
-        if (ctx.rebuiltMenuUndelivered) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja, chegou = true)
+        if (ctx.screenUndelivered) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja, chegou = true)
         // Passou dos 15 minutos, ou a casa fechou na mão: não faz ele responder o resto para nada.
         if (loja.acabou(s.pedido)) return fechada(s, ctx, loja)
         val parte = s.pedido.parte
@@ -284,7 +285,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                 if (a.entendeu) OrderDecision.Reply(com.vai(OrderStep.PEDIDO), fala, efeitos, menuRebuilt = segura)
                 else naoEntendeu(com) { OrderDecision.Reply(it.copy(step = OrderStep.PEDIDO), fala, menuRebuilt = segura) }
             }
-            is Andamento.Menu -> menu(com.copy(pedido = a.pedido.guardado()), ctx, loja).somando(efeitos)
+            is Andamento.Menu -> menu(com.copy(pedido = a.pedido.deVoltaAoMenu()), ctx, loja).somando(efeitos)
             is Andamento.NadaAVenda ->
                 (if (loja.recebendo) menu(com, ctx, loja, a.avisos + NADA_A_VENDA) else fechada(com, ctx, loja, a.avisos.joinToString(" ").ifEmpty { null })).somando(efeitos)
             is Andamento.Parada -> fechada(com, ctx, loja).somando(efeitos)
@@ -305,12 +306,14 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     /**
      * Uma vez por hora no máximo, e nunca de novo antes da reabertura: outro robô do outro lado não vira laço. Com [saudacao] é resposta
      * a algo que ele acabou de fazer e sai sempre. O pedido fica guardado.
+     * Fim além da janela só existe com o relógio adiantado e depois corrigido: esse não cala.
      */
     private fun fechada(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno, saudacao: String? = null): OrderDecision.Reply {
         val agora = loja.agora.toEpochMilli()
         val parado = s.copy(pedido = s.pedido.guardado()).vai(OrderStep.START)
         val ate = s.closedNoticeUntil
-        if (saudacao == null && ate != null && agora < ate && ctx.closedNoticeDelivered) return OrderDecision.Reply(parado, reply = null)
+        val calada = ate != null && agora < ate && ate - agora <= JANELA_FECHADA_MS + FUTURE_GENERATION_TOLERANCE_MS
+        if (saudacao == null && calada && ctx.closedNoticeDelivered) return OrderDecision.Reply(parado, reply = null)
         val volta = (loja.voltaAs ?: loja.casa.momento.proxima?.aceitaDe)?.toEpochMilli()?.takeIf { it > agora }
         val fim = minOf(agora + JANELA_FECHADA_MS, volta ?: Long.MAX_VALUE)
         return OrderDecision.Reply(
@@ -377,7 +380,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun apagar(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply = when {
         // A pergunta não saiu: o "1" era para outra tela.
-        ctx.rebuiltMenuUndelivered -> s.diz(TextosDaCasa.APAGAR, segura = true)
+        ctx.screenUndelivered -> s.diz(TextosDaCasa.APAGAR, segura = true)
         dito == "1" -> OrderDecision.Reply(
             next = OrderConversationState(orderKey = novaChave()),
             reply = OrderReply.LgpdDeleted(openOrderNumber = latestOpenOrder(ctx.openOrders)?.orderNumber, falarComACasa = true),
@@ -445,8 +448,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     /** Repete a pergunta de agora com um aviso em cima. No pedido, quem repete é o motor, com o que está à venda agora. */
     private fun comAviso(s: OrderConversationState, aviso: String, ctx: OrderTurnContext, loja: LojaNoTurno, pedido: () -> Andamento): OrderDecision.Reply = when (s.step) {
-        OrderStep.PEDIDO -> aplicar(s, pedido(), ctx, loja, chegou = ctx.rebuiltMenuUndelivered)
-        OrderStep.LGPD_CONFIRM -> s.diz("$aviso\n\n${TextosDaCasa.APAGAR}", segura = ctx.rebuiltMenuUndelivered)
+        OrderStep.PEDIDO -> aplicar(s, pedido(), ctx, loja, chegou = ctx.screenUndelivered)
+        OrderStep.LGPD_CONFIRM -> s.diz("$aviso\n\n${TextosDaCasa.APAGAR}", segura = ctx.screenUndelivered)
         OrderStep.ASK_NAME -> s.diz("$aviso\n\n*Qual é o seu nome?*")
         else -> menu(s, ctx, loja, listOf(aviso))
     }
@@ -500,7 +503,11 @@ internal fun Pedido.guardado(): Pedido {
     )
 }
 
-private val DESISTE = setOf("cancelar", "cancela", "cancelar pedido", "cancelar o pedido", "cancela o pedido", "desisti", "desisto", "nao quero mais")
+/** Saiu com 0 na pergunta do endereço: pode ter apertado o bairro errado, ou preferir buscar. Volta a poder escolher os dois. */
+internal fun Pedido.deVoltaAoMenu(): Pedido = guardado().let { if (it.recebimento == Recebimento.ENTREGA && it.endereco == null) it.copy(recebimento = null, bairroId = null) else it }
+
+/** "Não quero mais" fica de fora: na observação, no troco e na lista de adicionais ele só não quer aquilo, e o pedido inteiro sumiria. */
+private val DESISTE = setOf("cancelar", "cancela", "cancelar pedido", "cancelar o pedido", "cancela o pedido", "desisti", "desisto")
 /** "Cancelar" sozinho, em qualquer pergunta do pedido: nunca é endereço, nome nem observação. */
 internal fun desiste(normalizado: String): Boolean = normalizado.trim { !it.isLetterOrDigit() } in DESISTE
 private val CORTESIA = Regex("(ok|okay|obrigad[oa]|muito|obg|brigad[oa]|valeu|vlw|blz|beleza|perfeito|otimo|certo|ta|bom|bem|show|joia|maravilha|top|de|nada|amem|tchau|ate|mais|combinado|isso|deus|abencoe|entao|aguardo|aguardando|no|to|estou|fico)")

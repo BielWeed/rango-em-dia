@@ -1107,6 +1107,17 @@ class RestauranteWhatsAppTest {
     }
 
     @Test
+    fun `question right after the address or the note is answered and not glued to it`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart(); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1"))
+        baloes("Rua das Flores, 120", "aceita cartão?")
+        val pedido = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
+        assertEquals("Rua das Flores, 120", pedido.endereco); assertEquals(Parte.CONFERE_ENDERECO, pedido.parte)
+        assertTrue(fake.sent.last().second, "Aceitamos " in fake.sent.last().second)
+        assertTrue(fake.sent.last().second, "Confira o endereço" in fake.sent.last().second)
+    }
+
+    @Test
     fun `address in short pieces is put back together`() = runBlocking<Unit> {
         seedCasaDaPraca()
         for (pedacos in listOf(listOf("Av 7", "120", "portão azul"), listOf("Qd 4", "Lt 8", "Cs 2"))) {
@@ -1269,11 +1280,36 @@ class RestauranteWhatsAppTest {
     @Test
     fun `summary that may not have arrived is sent again before the order is saved`() = runBlocking<Unit> {
         seedCasaDaPraca(); reachSummary()
-        val id = requireNotNull(RoomOrderSessionStore(db).load(chat)?.state?.rebuiltOutboxId)
+        val id = requireNotNull(RoomOrderSessionStore(db).load(chat)?.state?.screenOutboxId)
         db.openHelper.writableDatabase.execSQL("UPDATE outbox SET state = 'UNCERTAIN' WHERE id = ?", arrayOf<Any>(id))
         assertEquals(SendResult.Sent, say("1")); assertTrue("sem certeza do resumo, nada é gravado", allOrders().isEmpty())
         assertEquals(Parte.RESUMO, pedido().parte); assertTrue(fake.sent.last().second, "R$ 40,00" in fake.sent.last().second)
         assertEquals(SendResult.Sent, say("1")); assertEquals(1, allOrders().size)
+    }
+
+    /** "Já conferi" tira o aviso da tela da casa, mas não prova que o cliente leu o resumo: o pedido espera ele ir de novo. */
+    @Test
+    fun `summary the house marked as checked is sent again before the order is saved`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachSummary()
+        val id = requireNotNull(RoomOrderSessionStore(db).load(chat)?.state?.screenOutboxId)
+        db.openHelper.writableDatabase.execSQL("UPDATE outbox SET state = 'UNCERTAIN' WHERE id = ?", arrayOf<Any>(id))
+        db.dao().acknowledgeUncertainOutbox()
+        assertEquals(SendResult.Sent, say("1")); assertTrue("sem certeza do resumo, nada é gravado", allOrders().isEmpty())
+        assertEquals(Parte.RESUMO, pedido().parte); assertTrue(fake.sent.last().second, "R$ 40,00" in fake.sent.last().second)
+        assertEquals(SendResult.Sent, say("1")); assertEquals(1, allOrders().size)
+    }
+
+    /** Nas outras perguntas, o que pode ter chegado vale, antes e depois do "Já conferi": repetir a pergunta só confunde. */
+    @Test
+    fun `question the house marked as checked still takes the answer`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        assertEquals(SendResult.Sent, say("Oi")); assertEquals(SendResult.Sent, say("1"))
+        val sessoes = RoomOrderSessionStore(db); val guardada = requireNotNull(sessoes.load(chat))
+        val ultima = db.dao().outboxForConversation(chat, 1).single()
+        sessoes.save(chat, guardada.clientId, guardada.state.copy(screenOutboxId = ultima.id), now)
+        db.openHelper.writableDatabase.execSQL("UPDATE outbox SET state = 'UNCERTAIN' WHERE id = ?", arrayOf<Any>(ultima.id))
+        db.dao().acknowledgeUncertainOutbox()
+        assertEquals(SendResult.Sent, say("1")); assertEquals("a feijoada entrou", 1, pedido().montagem.carrinho.size)
     }
 
     @Test

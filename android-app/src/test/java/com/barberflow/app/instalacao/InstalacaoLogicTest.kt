@@ -751,4 +751,33 @@ class InstalacaoLogicTest {
             many.detail,
         )
     }
+
+    @Test
+    fun `store without a name is never active and always allows pausing`() {
+        val semLoja = activeRobot.copy(storeRegistered = false)
+        val adega = Destination.Tab(com.barberflow.app.ui.shell.MainTab.ADEGA)
+        assertFalse(semLoja.isActive)
+
+        val resumo = summarizeInstallation(semLoja, cleanOutbox, batteryRestricted = false)
+        assertEquals(InstallStatus.ATTENTION, resumo.status)
+        assertEquals(adega, resumo.actionDestination)
+        assertTrue(shouldShowSummaryCard(resumo))
+
+        val ligado = evaluateRobotSwitch(semLoja)
+        assertFalse(ligado.checked)
+        assertFalse(ligado.switchEnabled)
+        assertTrue("a dona consegue pausar", ligado.canForcePause)
+        assertEquals(adega, ligado.fixDestination)
+        for (servico in listOf(true, false)) {
+            val pausado = evaluateRobotSwitch(semLoja.copy(paused = true, listenerConnected = servico))
+            assertFalse(pausado.switchEnabled)
+            assertFalse(pausado.canForcePause)
+            assertEquals(adega, pausado.fixDestination)
+        }
+
+        // Faltando também outro passo, ele vem primeiro, como antes.
+        val semAtivacao = semLoja.copy(licensed = false)
+        assertEquals(InstallItem.ATIVACAO, summarizeInstallation(semAtivacao, cleanOutbox, false).actionItem)
+        assertEquals(Destination.InstalacaoItem(InstallItem.ATIVACAO), evaluateRobotSwitch(semAtivacao).fixDestination)
+    }
 }

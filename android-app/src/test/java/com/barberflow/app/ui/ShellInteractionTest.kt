@@ -264,6 +264,7 @@ class ShellInteractionTest : ShellHarness() {
             settings.operationalEnabled = true
             settings.paused = true
             settings.setListenerConnected(false)
+            cadastrarLoja()
 
             val activity = launch(AppNavigationState().navigate(Destination.Instalacao))
             activity.shows("Robô ligado", "Desligado · serviço desconectado · toque para ver o passo a passo")
@@ -395,6 +396,7 @@ class ShellInteractionTest : ShellHarness() {
             val messagingSettings = com.barberflow.app.messaging.MessagingSettings(context)
             messagingSettings.operationalEnabled = true
             messagingSettings.setListenerConnected(true)
+            cadastrarLoja()
             // Android 13+: "Ligar o robô agora" pergunta sobre notificações antes de ligar (AvisosDoRoboScreenTest cobre a pergunta);
             // aqui a permissão já está dada, para esta cena seguir testando só o fluxo de ligar.
             shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -552,8 +554,10 @@ class ShellInteractionTest : ShellHarness() {
         // Controle do teste acima: o mesmo mecanismo de espera fecha a mensagem de sucesso sozinho.
         runBlocking { db.dao().saveClient(ClientEntity("c1", "Maria", "34999990000")) }
         val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
+        activity.shows("Maria")
         activity.click("Maria")
         activity.click("Editar")
+        activity.shows("Editar cliente", "Salvar cliente")
         activity.click("Salvar cliente")
         activity.shows("Cliente salvo.")
         Thread.sleep(4_500)

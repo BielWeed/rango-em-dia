@@ -11,10 +11,15 @@ import com.barberflow.app.R
 import com.barberflow.app.adega.conversation.OrderStep
 import com.barberflow.app.adega.conversation.RoomOrderSessionStore
 import com.barberflow.app.adega.domain.AttentionReason
+import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.data.DataMaintenanceLock
+import com.barberflow.app.data.MessagingBindingEntity
+import com.barberflow.app.data.OutboxEntity
+import com.barberflow.app.testOrderEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -460,5 +465,149 @@ class StoreRequestAlertsTest : OwnerNoticeHarness() {
         assertEquals(2, shadowOf(manager).allNotifications.size)
         stopRobotExtras(context)
         assertEquals(0, shadowOf(manager).allNotifications.size)
+    }
+
+    @Test fun `the receiver records an unsent confirmation warning when returning a waiting chat cancels a pending order confirmation and skips cancelled orders`() = runBlocking {
+        val settings = MessagingSettings(context)
+        processor().process(batch(chat, event("ask-conf", "loja", clock - 10)))
+        db.orders().insertOrder(testOrderEntity(id = "ord-recv-open", orderNumber = 21, clientId = "client", status = "NEW"))
+        db.dao().enqueue(OutboxEntity("reply:recv-open", chat, "Pedido #21 anotado!", "confirm:recv-open|o:ord-recv-open"))
+
+        receive(chat)
+
+        assertNull(storeRequestPosted(chat))
+        assertEquals("CANCELLED", db.dao().outboxMessage("reply:recv-open")?.state)
+        assertTrue(settings.isConfirmationWarningRecorded("reply:recv-open"))
+        assertEquals(1, settings.dismissedConfirmationWarnings.size)
+        assertEquals(
+            "A resposta do pedido de Lucas Teste já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp.",
+            settings.dismissedConfirmationWarnings.single().message,
+        )
+
+        // Pedido já cancelado: a confirmação sai da fila sem registrar aviso.
+        assertEquals(1, settings.clearDismissedConfirmationWarnings())
+        processor().process(batch(otherChat, event("ask-conf-canc", "loja", clock - 5)))
+        db.orders().insertOrder(testOrderEntity(id = "ord-recv-canc", orderNumber = 22, clientId = "client2", status = "CANCELLED"))
+        db.dao().enqueue(OutboxEntity("reply:recv-canc", otherChat, "Pedido #22 anotado!", "confirm:recv-canc|o:ord-recv-canc"))
+
+        receive(otherChat)
+
+        assertNull(storeRequestPosted(otherChat))
+        assertEquals("CANCELLED", db.dao().outboxMessage("reply:recv-canc")?.state)
+        assertFalse("pedido já cancelado não gera aviso", settings.isConfirmationWarningRecorded("reply:recv-canc"))
+        assertTrue(settings.dismissedConfirmationWarnings.isEmpty())
+    }
+
+    // ---------- anti-laço (LOOP) volta sozinho em 1 hora ----------
+
+    private suspend fun tripLoopBreaker(chatId: String = chat): Long {
+        say(chatId, "Oi", "99", "99", "99")
+        assertEquals(OrderStep.HANDOFF, step(chatId))
+        val binding = requireNotNull(bindings.get(chatId))
+        assertFalse("loopBreaker não grava pausa no vínculo", binding.paused)
+        assertEquals(0L, binding.pausedAt)
+        assertEquals(AttentionReason.LOOP.name, binding.attentionReason)
+        return requireNotNull(binding.attentionAt)
+    }
+
+    @Test fun `loop handoff stays silent at 59 minutes and resumes automatically at one hour when the customer writes oi`() = runBlocking {
+        val loopAt = tripLoopBreaker(chat)
+        val sentAfterLoop = fake.sent.size
+
+        val at59 = loopAt + 59 * 60_000L
+        assertNull("59 minutos ainda é silêncio", processor(now = { at59 }).process(batch(chat, event("loop-59", "oi", at59))))
+        assertEquals(sentAfterLoop, fake.sent.size)
+        assertEquals(OrderStep.HANDOFF, step(chat))
+        assertEquals(AttentionReason.LOOP.name, bindings.get(chat)?.attentionReason)
+
+        val at60 = loopAt + PAUSE_AUTO_RESUME_MS
+        assertEquals(
+            "em 1 hora o robô volta e responde",
+            SendResult.Sent,
+            processor(now = { at60 }).process(batch(chat, event("loop-60", "oi", at60))),
+        )
+        assertEquals(sentAfterLoop + 1, fake.sent.size)
+        assertNotEquals("sessão saiu de HANDOFF", OrderStep.HANDOFF, step(chat))
+        assertEquals(OrderStep.MAIN_MENU, step(chat))
+        val resumed = requireNotNull(bindings.get(chat))
+        assertFalse(resumed.paused)
+        assertNull(resumed.attentionReason)
+        assertNull(resumed.attentionAt)
+    }
+
+    @Test fun `human handoff without store reply never auto resumes even after more than one hour`() = runBlocking {
+        assertEquals(SendResult.Sent, processor(now = { clock }).process(batch(chat, event("human-ask", "loja", clock))))
+        assertEquals(OrderStep.HANDOFF, step(chat))
+        assertEquals(AttentionReason.HUMAN.name, bindings.get(chat)?.attentionReason)
+        assertFalse(requireNotNull(bindings.get(chat)).paused)
+
+        // Depois de esgotar os 3 lembretes da espera, qualquer mensagem após 1 hora fica em silêncio absoluto.
+        for (i in 1..HumanWaiting.MAX_REMINDERS_PER_WAIT) {
+            val at = clock + i * (HumanWaiting.REMINDER_INTERVAL_MS + 60_000L)
+            assertEquals(SendResult.Sent, processor(now = { at }).process(batch(chat, event("human-rem-$i", "oi", at))))
+            assertEquals(HumanWaiting.REMINDER, fake.sent.last().second)
+        }
+        val sentBefore = fake.sent.size
+        val afterHour = clock + PAUSE_AUTO_RESUME_MS + 5 * 60_000L
+        assertNull(
+            "HUMAN sem resposta não volta sozinho nem depois de 1 hora",
+            processor(now = { afterHour }).process(batch(chat, event("human-after-1h", "oi", afterHour))),
+        )
+        assertEquals(sentBefore, fake.sent.size)
+        assertEquals(OrderStep.HANDOFF, step(chat))
+        assertEquals(AttentionReason.HUMAN.name, bindings.get(chat)?.attentionReason)
+        assertNotNull(storeRequestPosted(chat))
+    }
+
+    @Test fun `expired loop handoff with new owner speech in the same batch does not resume and pauses from owner reply`() = runBlocking {
+        val loopAt = tripLoopBreaker(chat)
+        val sentAfterLoop = fake.sent.size
+        val ownerAt = loopAt + PAUSE_AUTO_RESUME_MS - 1_000L
+        val afterHour = loopAt + PAUSE_AUTO_RESUME_MS + 1_000L
+
+        val result = processor(now = { afterHour }).process(
+            batch(
+                chat,
+                event("owner-reply", "Carlos, já te respondo por aqui", ownerAt, own = true),
+                event("client-oi", "oi", afterHour),
+            ),
+        )
+
+        assertNull("fala nova da dona no mesmo lote impede a volta do LOOP", result)
+        assertEquals(sentAfterLoop, fake.sent.size)
+        val after = requireNotNull(bindings.get(chat))
+        assertTrue(after.paused)
+        assertEquals(ownerAt, after.pausedAt)
+        assertEquals(OrderStep.HANDOFF, step(chat))
+    }
+
+    @Test fun `expired loop handoff does not resume when blocked or when the client is linked to another conversation`() = runBlocking {
+        val loopAt = tripLoopBreaker(chat)
+        assertTrue(bindings.block(chat))
+        val sentAfterBlock = fake.sent.size
+        val afterHour = loopAt + PAUSE_AUTO_RESUME_MS
+        assertNull(
+            "conversa bloqueada não volta após 1 hora",
+            processor(now = { afterHour }).process(batch(chat, event("blocked-oi", "oi", afterHour))),
+        )
+        assertEquals(sentAfterBlock, fake.sent.size)
+        assertTrue(requireNotNull(bindings.get(chat)).blocked)
+
+        val otherLoopAt = tripLoopBreaker(otherChat)
+        val sentBeforeDup = fake.sent.size
+        val extraChat = "wa:" + "c".repeat(64)
+        db.dao().saveMessagingBinding(
+            MessagingBindingEntity(extraChat, "Marina Extra", "client2", paused = false, lastSeenAt = otherLoopAt),
+        )
+        val otherAfterHour = otherLoopAt + PAUSE_AUTO_RESUME_MS
+        assertNull(
+            "LOOP vencido com cliente ligado a outra conversa não volta",
+            processor(now = { otherAfterHour }).process(batch(otherChat, event("dup-oi", "oi", otherAfterHour))),
+        )
+        assertEquals(sentBeforeDup, fake.sent.size)
+        val dup = requireNotNull(bindings.get(otherChat))
+        assertTrue(dup.paused)
+        assertEquals(0L, dup.pausedAt)
+        assertEquals(OrderStep.HANDOFF, step(otherChat))
     }
 }

@@ -118,6 +118,27 @@ class DuvidasTest {
         assertEquals(Pagamento.CARTAO, r.diz("no débito").p.pagamento)
     }
 
+    @Test fun naoQueroMaisNaListaTerminaAEscolha() {
+        for (d in listOf("não quero mais", "só isso")) {
+            val x = Fechando(hamburguer()).comeca().faz("X-salada", "Tirar ingrediente").diz("1"); assertEquals(Tela.INGREDIENTES, x.p.montagem.tela)
+            x.diz(d); assertEquals(d, Tela.COMO_QUER, x.p.montagem.tela); assertEquals(1, x.p.montagem.rascunho!!.escolhas.semIngredientes.size)
+        }
+    }
+
+    @Test fun repetirOIngredienteJaTiradoNaoFechaATela() {
+        val x = Fechando(hamburguer().item("xis") { it.copy(retiraveis = it.retiraveis.take(1)) }).comeca().faz("X-salada", "Tirar ingrediente").diz("1")
+        x.faz("Mudar"); if (x.p.montagem.tela != Tela.INGREDIENTES) x.diz("${x.opcoes.indexOfFirst { "ingrediente" in it } + 1}")
+        assertEquals(x.texto, Tela.INGREDIENTES, x.p.montagem.tela); assertTrue(x.texto, "Está certo assim?" in x.texto)
+        x.diz("1"); assertEquals(Tela.INGREDIENTES, x.p.montagem.tela); assertTrue(x.avisos, "Já está na lista" in x.avisos)
+    }
+
+    @Test fun trocarOTamanhoNaoMostraMarcadoOQueNaoCabe() {
+        val c = marmita(); val m = c.copy(etapas = c.etapas.map { if (it.id == "aco") it.copy(limitePorTamanho = mapOf("tam.p" to Limite(0, 2))) else it })
+        val x = Fechando(m).comeca().faz("Marmita", "G,", "Frango", "Pronto", "1 2 4", "Repetir com mudança", "Tamanho", "P,")
+        assertEquals(x.texto, "aco", x.p.montagem.etapaId); assertFalse(x.texto, "✓ Feijão" in x.texto); assertTrue(x.texto, "✓ Frango" in x.texto)
+        x.diz("1"); assertTrue(x.texto, "✓ Arroz" in x.texto); assertFalse(x.texto, "✓ Salada" in x.texto)
+    }
+
     @Test fun queroCalabresaEscolheACalabresa() {
         val c = Fechando(marmita()).comeca()
         c.diz("quero marmita"); val tamanho = c.opcoes.size; assertTrue(c.texto, tamanho >= 3)

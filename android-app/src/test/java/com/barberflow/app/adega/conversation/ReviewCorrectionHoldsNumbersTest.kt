@@ -51,7 +51,7 @@ class ReviewCorrectionHoldsNumbersTest {
     @Test
     fun `cart number typed before the reopened cart was sent never removes the last item`() {
         val cart = step(reviewState(), "2", AdegaTestFixture.context())
-        val held = AdegaTestFixture.context().copy(rebuiltMenuUndelivered = true)
+        val held = AdegaTestFixture.context().copy(screenUndelivered = true)
 
         // O 3 do cliente é o "3" do RESUMO antigo (alterar endereço), não o "Tirar último item" do carrinho novo.
         val attempt = step(cart.next, "3", held)
@@ -74,9 +74,7 @@ class ReviewCorrectionHoldsNumbersTest {
     @Test
     fun `cart pagination words are also held while the reopened cart is unsent`() {
         val cart = step(reviewState(), "2", AdegaTestFixture.context())
-        val held = AdegaTestFixture.context().copy(rebuiltMenuUndelivered = true)
-        assertTrue(isListDependentChoice(cart.next, "ver mais", "ver mais"))
-        assertTrue(isListDependentChoice(cart.next, "anteriores", "anteriores"))
+        val held = AdegaTestFixture.context().copy(screenUndelivered = true)
         assertEquals(OrderStep.CART, step(cart.next, "ver mais", held).next.step)
     }
 
@@ -94,7 +92,7 @@ class ReviewCorrectionHoldsNumbersTest {
     fun `address choice numbers typed before the reopened choice was sent change nothing`() {
         val ctx = AdegaTestFixture.context(customer = saved)
         val choice = step(reviewState(), "3", ctx)
-        val held = ctx.copy(rebuiltMenuUndelivered = true)
+        val held = ctx.copy(screenUndelivered = true)
 
         // O "1" do cliente é o "1" do resumo antigo (confirmar): não pode virar "usar o endereço salvo".
         val one = step(choice.next, "1", held)
@@ -109,18 +107,5 @@ class ReviewCorrectionHoldsNumbersTest {
         val delivered = step(choice.next, "1", ctx)
         assertEquals(OrderStep.PAYMENT, delivered.next.step)
         assertTrue(delivered.next.addressLocked)
-    }
-
-    @Test
-    fun `numbers of steps with fixed options are not list dependent`() {
-        // Só CART e ADDRESS_CHOICE entraram na regra; passos de opção fixa seguem como antes.
-        for (stepName in listOf(OrderStep.REPEAT_ADDRESS, OrderStep.RETURNABLE_BOTTLE, OrderStep.REVIEW, OrderStep.MAIN_MENU)) {
-            val state = OrderConversationState(step = stepName, orderKey = "rc-fixed")
-            assertFalse("$stepName", isListDependentChoice(state, "1", "1"))
-        }
-        // Comando sem número no ADDRESS_CHOICE (voltar) não é escolha de lista.
-        val choice = OrderConversationState(step = OrderStep.ADDRESS_CHOICE, orderKey = "rc-ac")
-        assertFalse(isListDependentChoice(choice, "voltar", "voltar"))
-        assertTrue(isListDependentChoice(choice, "2", "2"))
     }
 }

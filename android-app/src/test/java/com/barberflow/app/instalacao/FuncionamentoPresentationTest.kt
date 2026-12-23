@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -337,5 +338,35 @@ class FuncionamentoPresentationTest {
             ),
             many.last(),
         )
+    }
+
+    @Test
+    fun `resolveBrazilTimezoneOptionId maps Brazilian zones keeping Manaus distinct from Cuiaba and rejects foreign zones`() {
+        val fixedNow = Instant.parse("2026-12-17T20:00:00Z")
+
+        // As 5 opções da tela preservam seu identificador exato (Manaus não vira Cuiabá).
+        assertEquals("America/Sao_Paulo", resolveBrazilTimezoneOptionId(ZoneId.of("America/Sao_Paulo"), fixedNow))
+        assertEquals("America/Cuiaba", resolveBrazilTimezoneOptionId(ZoneId.of("America/Cuiaba"), fixedNow))
+        assertEquals("America/Manaus", resolveBrazilTimezoneOptionId(ZoneId.of("America/Manaus"), fixedNow))
+        assertEquals("America/Rio_Branco", resolveBrazilTimezoneOptionId(ZoneId.of("America/Rio_Branco"), fixedNow))
+        assertEquals("America/Noronha", resolveBrazilTimezoneOptionId(ZoneId.of("America/Noronha"), fixedNow))
+
+        // Outros identificadores do Brasil caem na opção correspondente da tela.
+        assertEquals("America/Manaus", resolveBrazilTimezoneOptionId(ZoneId.of("America/Porto_Velho"), fixedNow))
+        assertEquals("America/Manaus", resolveBrazilTimezoneOptionId(ZoneId.of("America/Boa_Vista"), fixedNow))
+        assertEquals("America/Manaus", resolveBrazilTimezoneOptionId(ZoneId.of("Brazil/West"), fixedNow))
+        assertEquals("America/Cuiaba", resolveBrazilTimezoneOptionId(ZoneId.of("America/Campo_Grande"), fixedNow))
+        assertEquals("America/Sao_Paulo", resolveBrazilTimezoneOptionId(ZoneId.of("America/Fortaleza"), fixedNow))
+        assertEquals("America/Sao_Paulo", resolveBrazilTimezoneOptionId(ZoneId.of("America/Recife"), fixedNow))
+        assertEquals("America/Sao_Paulo", resolveBrazilTimezoneOptionId(ZoneId.of("America/Bahia"), fixedNow))
+        assertEquals("America/Sao_Paulo", resolveBrazilTimezoneOptionId(ZoneId.of("Brazil/East"), fixedNow))
+        assertEquals("America/Rio_Branco", resolveBrazilTimezoneOptionId(ZoneId.of("America/Eirunepe"), fixedNow))
+        assertEquals("America/Noronha", resolveBrazilTimezoneOptionId(ZoneId.of("Brazil/DeNoronha"), fixedNow))
+
+        // Fusos fora do Brasil não viram Acre nem Brasília.
+        assertNull(resolveBrazilTimezoneOptionId(ZoneId.of("America/New_York"), fixedNow))
+        assertNull(resolveBrazilTimezoneOptionId(ZoneId.of("UTC"), fixedNow))
+        assertNull(resolveBrazilTimezoneOptionId(ZoneId.of("Europe/Lisbon"), fixedNow))
+        assertNull(resolveBrazilTimezoneOptionId(ZoneId.of("America/Argentina/Buenos_Aires"), fixedNow))
     }
 }

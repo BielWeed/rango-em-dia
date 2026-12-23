@@ -198,9 +198,10 @@ abstract class ClientesSheetHarness : ClientesHarness() {
 
     // ---- Campos de texto e botões desligados ----------------------------------------------------------------------
 
-    private fun campo(rotulo: String): SemanticsNode =
+    /** Procura por EditableText, e não por SetText: o campo somente leitura não oferece a ação SetText. */
+    protected fun campo(rotulo: String): SemanticsNode =
         roots().asReversed().flatMap { it.walk().toList() }.firstOrNull { no ->
-            no.config.contains(SemanticsActions.SetText) &&
+            no.config.contains(SemanticsProperties.EditableText) &&
                 no.walk().any { filho -> filho.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == rotulo } }
         } ?: error("nenhum campo '$rotulo' na tela; tem: ${texts()}")
 

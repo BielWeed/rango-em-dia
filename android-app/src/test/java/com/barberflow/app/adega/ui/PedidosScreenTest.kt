@@ -59,6 +59,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.TimeZone
 
 @RunWith(FreshSandboxRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h800dp")
@@ -224,7 +225,7 @@ class PedidosScreenTest : ShellHarness() {
         return (result as CreateOrderResult.Created).order
     }
 
-    private suspend fun createMarcosPixOrder(orderKey: String = "ord-marcos-2"): OrderWithItems {
+    private suspend fun createMarcosPixOrder(orderKey: String = "ord-marcos-2", em: Long = twoMinutesBeforeNow + 1_000L): OrderWithItems {
         val draft = OrderDraft(
             orderKey = orderKey,
             clientId = "cli-marcos",
@@ -247,7 +248,7 @@ class PedidosScreenTest : ShellHarness() {
             cashChangeForCents = null,
             expectedTotalCents = 6500L,
         )
-        val result = OrderStore(db).createOrder(draft, twoMinutesBeforeNow + 1_000L)
+        val result = OrderStore(db).createOrder(draft, em)
         assertTrue("esperava pedido criado, veio $result", result is CreateOrderResult.Created)
         return (result as CreateOrderResult.Created).order
     }
@@ -1113,6 +1114,98 @@ class PedidosScreenTest : ShellHarness() {
             )
         } finally {
             ShellTestActivity.fontScale = null
+        }
+    }
+
+    @Test
+    fun `house in Manaus with device in Sao Paulo keeps badge, cashier, card time, sheet, courier text and robot in agreement`() {
+        val previousTimeZone = TimeZone.getDefault()
+        val manaus = ZoneId.of("America/Manaus")
+        // Quinta 17/12/2026 às 22:30 em Manaus (= 23:30 em São Paulo). A casa aceita até 23h: aberta em Manaus, fechada em SP.
+        val nowAt2230Manaus = ZonedDateTime.of(LocalDate.of(2026, 12, 17), LocalTime.of(22, 30), manaus).toInstant().toEpochMilli()
+        val anaCreatedAt2215Manaus = ZonedDateTime.of(LocalDate.of(2026, 12, 17), LocalTime.of(22, 15), manaus).toInstant().toEpochMilli()
+        // 05:30 em Manaus (= 06:30 em SP): antes da virada das 06:00 em Manaus (ontem), mas depois das 06:00 em SP (hoje).
+        val marcosCreatedAt0530Manaus = ZonedDateTime.of(LocalDate.of(2026, 12, 17), LocalTime.of(5, 30), manaus).toInstant().toEpochMilli()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Sao_Paulo"))
+            pedidosNowEpochMs = { nowAt2230Manaus }
+
+            val createdAna = runBlocking {
+                db.dao().saveSettings(BotSettingsEntity(paused = true, timezone = manaus.id))
+                val store = OrderStore(db)
+                val ana = createAnaCashOrder(em = anaCreatedAt2215Manaus)
+                assertTrue(store.moveStatus(ana.order.id, OrderStatus.ACCEPTED, anaCreatedAt2215Manaus + 60_000L) is StatusChangeResult.Moved)
+                val marcos = createMarcosPixOrder(em = marcosCreatedAt0530Manaus)
+                assertTrue(store.moveStatus(marcos.order.id, OrderStatus.ACCEPTED, marcosCreatedAt0530Manaus + 60_000L) is StatusChangeResult.Moved)
+                assertTrue(store.moveStatus(marcos.order.id, OrderStatus.OUT_FOR_DELIVERY, marcosCreatedAt0530Manaus + 120_000L) is StatusChangeResult.Moved)
+                assertTrue(store.moveStatus(marcos.order.id, OrderStatus.DELIVERED, marcosCreatedAt0530Manaus + 180_000L) is StatusChangeResult.Moved)
+                requireNotNull(store.order(ana.order.id))
+            }
+
+            // Efeito no robô: 22:30 em Manaus ainda é horário da casa.
+            assertTrue(runBlocking { RoomLojaRepository(db).loja("cli-ana", nowAt2230Manaus).recebendo })
+
+            // Efeito na tela Pedidos: selo, caixa "hoje" (só Ana R$ 89,90; Marcos 05:30 Manaus é de ontem) e hora do cartão (22:15).
+            val activity = launch(null)
+            activity.shows(
+                "Casa aberta",
+                "R$ 89,90",
+                "Pix R$ 0 · Cartão R$ 0 · Dinheiro R$ 89,90",
+                "#1 · 22:15 · EM PREPARO",
+                "Ana Paula",
+            )
+            activity.doesNotShow("Fora do horário", "#1 · 23:15 · EM PREPARO", "R$ 154,90")
+
+            // Folha do pedido e texto ao entregador também usam o fuso de Manaus (22:15, não 23:15 de SP).
+            activity.click("Ana Paula")
+            activity.shows("#1 · 22:15 · ENTREGA", "Mandar ao entregador")
+            assertTrue(
+                "folha do pedido não pode mostrar hora de SP (23:15); tem: ${texts(activity)}",
+                texts(activity).none { it.contains("23:15") },
+            )
+            activity.click("Mandar ao entregador")
+            val chooser = activity.awaitStartedActivity()
+            @Suppress("DEPRECATION")
+            val inner = requireNotNull(chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT))
+            val courierBody = requireNotNull(inner.getStringExtra(Intent.EXTRA_TEXT))
+            assertEquals(OrderMessages.courierText(createdAna, withEmojis = true, zone = manaus), courierBody)
+            assertTrue("texto ao entregador deve trazer hora de Manaus (22:15); veio: $courierBody", courierBody.contains("(22:15)"))
+            assertFalse("texto ao entregador não pode trazer hora de SP (23:15)", courierBody.contains("(23:15)"))
+        } finally {
+            TimeZone.setDefault(previousTimeZone)
+        }
+    }
+
+    @Test
+    fun `house in Sao Paulo with device in Manaus keeps badge, card time and robot in agreement`() {
+        val previousTimeZone = TimeZone.getDefault()
+        val saoPaulo = ZoneId.of("America/Sao_Paulo")
+        // Quinta 17/12/2026 às 23:30 em São Paulo (= 22:30 em Manaus). A casa aceita até 23h: fechada em SP, aberta em Manaus.
+        val nowAt2330Sp = ZonedDateTime.of(LocalDate.of(2026, 12, 17), LocalTime.of(23, 30), saoPaulo).toInstant().toEpochMilli()
+        val anaCreatedAt2315Sp = ZonedDateTime.of(LocalDate.of(2026, 12, 17), LocalTime.of(23, 15), saoPaulo).toInstant().toEpochMilli()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Manaus"))
+            pedidosNowEpochMs = { nowAt2330Sp }
+
+            runBlocking {
+                db.dao().saveSettings(BotSettingsEntity(paused = true, timezone = saoPaulo.id))
+                val ana = createAnaCashOrder(em = anaCreatedAt2315Sp)
+                assertTrue(OrderStore(db).moveStatus(ana.order.id, OrderStatus.ACCEPTED, anaCreatedAt2315Sp + 60_000L) is StatusChangeResult.Moved)
+            }
+
+            // Efeito no robô: 23:30 em São Paulo já passou do horário da casa.
+            assertFalse(runBlocking { RoomLojaRepository(db).loja("cli-ana", nowAt2330Sp).recebendo })
+
+            // Efeito na tela Pedidos: concorda com o robô ("Fora do horário") e mostra 23:15 (SP), não 22:15 (Manaus).
+            val activity = launch(null)
+            activity.shows("Fora do horário", "#1 · 23:15 · EM PREPARO", "Ana Paula")
+            activity.doesNotShow("Casa aberta")
+            assertTrue(
+                "tela não pode mostrar hora de Manaus (22:15); tem: ${texts(activity)}",
+                texts(activity).none { it.contains("22:15") },
+            )
+        } finally {
+            TimeZone.setDefault(previousTimeZone)
         }
     }
 }

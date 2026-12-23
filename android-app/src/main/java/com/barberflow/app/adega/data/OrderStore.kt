@@ -32,6 +32,8 @@ import com.barberflow.app.adega.domain.gravarPedido
 import com.barberflow.app.cardapio.LojaNoTurno
 import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.Recebimento
+import com.barberflow.app.adega.ui.OrderMessages
+import com.barberflow.app.clientes.phonesMatchForComparison
 import com.barberflow.app.data.AppDatabase
 import java.time.Instant
 import java.time.ZoneId
@@ -130,9 +132,7 @@ class OrderStore(
         }
 
         val profile = requireNotNull(customer)
-        val phoneSnapshot = profile.phone.takeIf { it.isNotBlank() }
-            ?: draft.conversationId?.let { db.dao().messagingBinding(it)?.detectedPhone }?.takeIf { it.isNotBlank() }
-            ?: ""
+        val phoneSnapshot = telefoneDoPedido(profile.phone, draft.conversationId)
         val trimmedAddress = draft.deliveryAddress.trim()
         val trimmedReference = draft.deliveryReference.trim()
 
@@ -209,7 +209,7 @@ class OrderStore(
     /** O pedido do restaurante. Tudo numa transação só: a conferência usa a [loja] lida aqui dentro, e recusa não grava nada. */
     suspend fun gravarDoRestaurante(
         chave: String, clientId: String, conversationId: String?, pedido: Pedido, agora: Long, loja: suspend () -> LojaNoTurno,
-    ): ResultadoDaGravacao = db.withTransaction { Gaveta().gravarPedido(chave, clientId, conversationId, pedido, loja(), agora) }
+    ): ResultadoDaGravacao = db.withTransaction { Gaveta(conversationId).gravarPedido(chave, clientId, conversationId, pedido, loja(), agora) }
 
     suspend fun ultimoDoRestaurante(clientId: String): UltimoPedido? = db.withTransaction {
         val ultimo = lastOrderForClient(clientId) ?: return@withTransaction null
@@ -218,9 +218,22 @@ class OrderStore(
         ultimo.comoUltimo().let { if (escolheDeNovo) it.copy(habitual = it.habitual?.copy(bairroId = null)) else it }
     }
 
-    private inner class Gaveta : GavetaDePedidos {
+    /** O telefone que fica no pedido: o do cadastro; vazio, o que a conversa mostrou. */
+    private suspend fun telefoneDoPedido(cadastro: String, conversationId: String?): String {
+        val detectado = conversationId?.let { db.dao().messagingBinding(it)?.detectedPhone }.orEmpty()
+        return when {
+            cadastro.isBlank() -> detectado.ifBlank { "" }
+            // Cadastro sem DDD não abre a conversa no "Avisar cliente": vale o detectado, se for o MESMO número completo.
+            OrderMessages.waMeDigits(cadastro) == null && OrderMessages.waMeDigits(detectado) != null &&
+                phonesMatchForComparison(cadastro, detectado) -> detectado
+            else -> cadastro
+        }
+    }
+
+    private inner class Gaveta(private val conversationId: String?) : GavetaDePedidos {
         override suspend fun pedido(id: String): OrderWithItems? = order(id)
-        override suspend fun cliente(clientId: String): CustomerProfile? = db.adegaCustomers().client(clientId)?.toCustomerProfile()
+        override suspend fun cliente(clientId: String): CustomerProfile? =
+            db.adegaCustomers().client(clientId)?.toCustomerProfile()?.let { it.copy(phone = telefoneDoPedido(it.phone, conversationId)) }
         override suspend fun clienteNovo(clientId: String): Boolean = db.orders().deliveredCountForClient(clientId) == 0
         override suspend fun abertos(clientId: String): List<Order> = openOrdersForClient(clientId)
         override suspend fun telefoneDaConversa(conversationId: String): String? = db.dao().messagingBinding(conversationId)?.detectedPhone

@@ -56,7 +56,7 @@ interface OrderRepository {
     suspend fun createOrder(draft: OrderDraft, now: Long): CreateOrderResult
     /** Move na fila, marcando a data da etapa. Cancelar também cancela a confirmação ainda não enviada. */
     suspend fun moveStatus(orderId: String, to: OrderStatus, now: Long, cancelReason: String? = null): StatusChangeResult
-    /** Pedidos criados a partir de [fromEpochMs], mais novos primeiro. */
+    /** Pedidos criados, aceitos, entregues ou cancelados a partir de [fromEpochMs], mais novos primeiro por criação. */
     fun observeOrdersSince(fromEpochMs: Long): Flow<List<Order>>
     /** Pedidos com createdAt em [fromEpochMs, untilEpochMs). */
     suspend fun ordersBetween(fromEpochMs: Long, untilEpochMs: Long): List<Order>

@@ -59,12 +59,18 @@ class RobotExtrasLifecycleTest {
     @Test fun `erasing or restoring leaves no stop alert, no keep-alive service and no watchdog behind`() {
         RobotWatchdog.arm(context)
         assertTrue(RobotAlerts(context).raise(RobotAlertKind.FALHAS))
+        RobotWatchState(context).apply {
+            keepAliveStoppedForLicense = true
+            keepAliveStartRefused = true
+        }
         assertEquals(1, alarms.size)
 
         stopRobotExtras(context)
 
         assertNull("o aviso de parada sumiu", alert())
         assertNull(RobotWatchState(context).activeAlertKind)
+        assertFalse("marca de parada por licença foi limpa", RobotWatchState(context).keepAliveStoppedForLicense)
+        assertFalse("marca de recusa do Android foi limpa", RobotWatchState(context).keepAliveStartRefused)
         assertTrue("o vigia foi cancelado", alarms.isEmpty())
         assertNotNull("o modo robô ligado foi parado", shadowOf(RuntimeEnvironment.getApplication()).nextStoppedService)
     }

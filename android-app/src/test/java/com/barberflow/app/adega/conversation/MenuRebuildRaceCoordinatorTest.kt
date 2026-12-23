@@ -203,7 +203,7 @@ class MenuRebuildRaceCoordinatorTest {
         assertEquals(OrderStep.PRODUCT, state().step)
 
         val stored = requireNotNull(db.menus().get(chat)).itemsJson
-        assertTrue("o id da lista refeita viaja dentro do estado salvo: $stored", stored.contains("\"rebuiltOutboxId\":\"$rebuiltId\""))
+        assertTrue("o id da lista refeita viaja dentro do estado salvo: $stored", stored.contains("\"screenOutboxId\":\"$rebuiltId\""))
 
         markSent(rebuiltId)
         say("2")

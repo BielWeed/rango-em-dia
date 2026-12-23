@@ -9,13 +9,16 @@ import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.clientesconversas.ClientesTextos
+import com.barberflow.app.clientesconversas.horaCurta
 import com.barberflow.app.data.ConversationSessionEntity
 import com.barberflow.app.messaging.ConversationBindings
+import com.barberflow.app.messaging.PAUSE_AUTO_RESUME_MS
 import com.barberflow.app.screens.clientesNowEpochMs
 import com.barberflow.app.ui.shell.AppNavigationState
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.MainTab
 import kotlinx.coroutines.runBlocking
+import java.time.ZoneId
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -182,5 +185,42 @@ class ClientesWaitingForStoreTest : ShellHarness() {
         for (button in buttons) assertTrue("botão com ${button.size.height}px (< 48dp)", button.size.height >= 48 * density - 1)
         // As linhas da lista são preguiçosas: com a letra no máximo o cartão empurra parte delas para fora da tela (por isso a tela alta).
         assertTrue(activity.count("Pediu atendimento") >= 1)
+    }
+
+    @Test fun `recent loop handoff shows return hour in list and sheet and expired loop handoff returns to robot`() {
+        val zone = ZoneId.of("America/Sao_Paulo")
+        val marina = ClientEntity("c-marina", "Marina Teste", "34999990004", nameConfirmed = true)
+        val carlos = ClientEntity("c-carlos", "Carlos Teste", "34999990005", nameConfirmed = true)
+        val chatMarina = "wa:" + "d".repeat(64)
+        val chatCarlos = "wa:" + "e".repeat(64)
+        val recentAt = now - 12 * 60_000L
+        val expiredAt = now - 61 * 60_000L
+        val expectedHour = horaCurta(recentAt + PAUSE_AUTO_RESUME_MS, zone)
+
+        seedConversation(chatMarina, marina, reason = AttentionReason.LOOP, askedAt = recentAt)
+        seedConversation(chatCarlos, carlos, reason = AttentionReason.LOOP, askedAt = expiredAt)
+
+        val activity = clientes()
+        activity.shows("Marina Teste", "Carlos Teste")
+        activity.click("Com você")
+        activity.shows("Marina Teste", ClientesTextos.ROBO_NAO_ENTENDEU, ClientesTextos.voltaSozinho(expectedHour))
+        activity.doesNotShow("Carlos Teste", ClientesTextos.SO_VOLTA_QUANDO_DEVOLVER)
+
+        // Na ficha de quem parou por LOOP recente aparece a hora da volta (não "até você devolver").
+        activity.click("Marina Teste")
+        activity.shows("Marina Teste", ClientesTextos.BOTAO_DEVOLVER, expectedHour)
+        val sheetTexts = roots(activity).last().walk().toList()
+            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
+        assertTrue(
+            "esperava a hora da volta ($expectedHour) na ficha; textos: $sheetTexts",
+            sheetTexts.any {
+                it == ClientesTextos.statusNaoEntendeuTexto(expectedHour) ||
+                    it.contains("Marina continua com você até $expectedHour")
+            },
+        )
+        assertTrue(
+            "LOOP recente não pode aparecer sem prazo; textos: $sheetTexts",
+            sheetTexts.none { it.contains("Só volta quando você devolver") || it.contains("até você devolver") },
+        )
     }
 }

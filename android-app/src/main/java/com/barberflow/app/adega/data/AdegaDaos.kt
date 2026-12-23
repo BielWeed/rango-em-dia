@@ -308,6 +308,20 @@ interface AdegaCustomerDao {
     suspend fun anonymizeBindingsForClient(clientId: String, label: String): Int
 
     /**
+     * "Apagar dados" pela DONA: o que ainda está na fila (PENDING) ou reservado para sair (UNCERTAIN) não sai mais. Roda na
+     * mesma transação do apagamento e ANTES de [clearFinishedOutboxBodiesForClient] (que então limpa o texto destas linhas) e
+     * de [deleteSessionsForClient] (a sessão também diz quais conversas são do cliente). O APAGAR pedido pelo cliente no
+     * WhatsApp não passa por aqui.
+     */
+    @Query(
+        "UPDATE outbox SET state='CANCELLED' " +
+            "WHERE state IN ('PENDING', 'UNCERTAIN') " +
+            "AND (conversationId IN (SELECT conversationId FROM messaging_bindings WHERE clientId = :clientId) " +
+            "OR conversationId IN (SELECT conversationId FROM conversation_sessions WHERE clientId = :clientId))",
+    )
+    suspend fun cancelUnsentOutboxForClient(clientId: String): Int
+
+    /**
      * APAGAR: texto das mensagens já encerradas (SENT/FAILED/CANCELLED) e dos avisos manuais
      * registrados pelo dono (MANUAL_NOTIFY) some; PENDING (a resposta do próprio APAGAR) e
      * UNCERTAIN (em envio) ficam. A chave da confirmação e a do comprovante terminam com o id do pedido, e ele

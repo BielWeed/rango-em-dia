@@ -2,21 +2,34 @@ package com.barberflow.app.data
 
 import android.content.Context
 import android.database.sqlite.SQLiteConstraintException
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.LocalDataModule
+import com.barberflow.app.LocalDataTransfer
+import com.barberflow.app.RestoreCompletion
+import com.barberflow.app.adega.data.OrderEventEntity
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.data.RoomCatalogRepository
+import com.barberflow.app.adega.data.RoomCustomerRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
 import com.barberflow.app.adega.domain.Category
 import com.barberflow.app.adega.domain.CreateOrderResult
+import com.barberflow.app.adega.domain.EraseResult
 import com.barberflow.app.adega.domain.Neighborhood
 import com.barberflow.app.adega.domain.OrderDraft
 import com.barberflow.app.adega.domain.OrderDraftItem
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Product
 import com.barberflow.app.adega.domain.ProductVariant
+import com.barberflow.app.adega.domain.StoreHours
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.conversation.ConversationMenuEntity
+import com.barberflow.app.eraseAllLocalData
+import com.barberflow.app.initializeStoreTimezoneIfEmpty
+import com.barberflow.app.messaging.MessagingSettings
+import com.barberflow.app.messaging.clearLocalDataAndStopRobotExtras
+import com.barberflow.app.testOrderEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -32,6 +45,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.time.Instant
+import java.util.TimeZone
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -362,5 +377,135 @@ class FreshInstallDatabaseTest {
             }
         }
         return columns
+    }
+
+    @Test
+    fun `initializeStoreTimezoneIfEmpty adopts device Brazilian timezone on empty database without turning robot on`() = runBlocking<Unit> {
+        val previousTimeZone = TimeZone.getDefault()
+        val fixedNow = Instant.parse("2026-12-17T20:00:00Z")
+        val messaging = MessagingSettings(context)
+        try {
+            messaging.clearLocalData()
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Manaus"))
+            val db = openProductionDatabase()
+
+            assertEquals("America/Manaus", initializeStoreTimezoneIfEmpty(db, now = fixedNow))
+            assertEquals(BotSettingsEntity(paused = true, timezone = "America/Manaus"), db.dao().settingsValue())
+            assertFalse("criar bot_settings nunca pode ligar o robô", messaging.operationalEnabled)
+            assertTrue("criar bot_settings nunca pode despausar o robô", messaging.paused)
+
+            // Com bot_settings já salvo, mudar o fuso do celular nunca sobrescreve o fuso da adega.
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Rio_Branco"))
+            assertNull(initializeStoreTimezoneIfEmpty(db, now = fixedNow))
+            assertEquals("America/Manaus", db.dao().settingsValue()?.timezone)
+
+            // Celular fora do Brasil em banco vazio não grava linha em bot_settings.
+            val foreignDb = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+            try {
+                TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"))
+                assertNull(initializeStoreTimezoneIfEmpty(foreignDb, now = fixedNow))
+                assertNull(foreignDb.dao().settingsValue())
+            } finally {
+                foreignDb.close()
+            }
+        } finally {
+            messaging.clearLocalData()
+            TimeZone.setDefault(previousTimeZone)
+        }
+    }
+
+    @Test
+    fun `initializeStoreTimezoneIfEmpty never writes timezone when database already has any business data`() = runBlocking<Unit> {
+        val previousTimeZone = TimeZone.getDefault()
+        val fixedNow = Instant.parse("2026-12-17T20:00:00Z")
+        val nowMs = fixedNow.toEpochMilli()
+        val convId = "wa:" + "a".repeat(64)
+        val cases: List<Pair<String, suspend (AppDatabase) -> Unit>> = listOf(
+            "store_settings" to { d -> RoomStoreRepository(d).saveSettings(StoreSettings(storeName = "Adega do Zé")) },
+            "categories" to { d -> RoomCatalogRepository(d).saveCategory(Category("cat-beer", "Cervejas")) },
+            "products" to { d ->
+                val cat = RoomCatalogRepository(d)
+                cat.saveCategory(Category("cat-beer", "Cervejas"))
+                cat.saveProduct(Product("p-hnk", "cat-beer", "Heineken 350 ml"))
+            },
+            "product_variants" to { d ->
+                val cat = RoomCatalogRepository(d)
+                cat.saveCategory(Category("cat-beer", "Cervejas"))
+                cat.saveProduct(Product("p-hnk", "cat-beer", "Heineken 350 ml"))
+                cat.saveVariant(ProductVariant("v-fardo", "p-hnk", "Fardo c/ 12", 5990L, 6490L))
+            },
+            "neighborhoods" to { d -> RoomStoreRepository(d).saveNeighborhood(Neighborhood("b-centro", "Centro", 700L)) },
+            "store_hours" to { d -> RoomStoreRepository(d).saveHours(StoreHours("h-sex", dayOfWeek = 5, openMinute = 1080, closeMinute = 1320)) },
+            "clients" to { d -> d.dao().saveClient(ClientEntity("cli-1", "Lucas Teste", "34999990000")) },
+            "messaging_bindings" to { d ->
+                d.dao().saveMessagingBinding(MessagingBindingEntity(convId, "Lucas Teste", null, paused = false, lastSeenAt = nowMs))
+            },
+            "conversation_sessions" to { d ->
+                d.dao().saveConversation(ConversationSessionEntity(convId, "cli-1", "MAIN_MENU", nowMs, "ord-1"))
+            },
+            "conversation_preferences" to { d ->
+                d.dao().saveConversationPreferences(ConversationPreferencesEntity(stylePresetId = "ENXUTO"))
+            },
+            "conversation_menus" to { d ->
+                d.menus().save(ConversationMenuEntity(convId, "CATEGORIES", "[]", nowMs))
+            },
+            "inbound_events" to { d -> d.dao().insertEvent(InboundEventEntity("ev-1", nowMs)) },
+            "outbox" to { d -> d.dao().enqueue(OutboxEntity("out-1", convId, "Oi", "k-1")) },
+            "orders" to { d -> d.orders().insertOrder(testOrderEntity("ord-1", createdAt = nowMs)) },
+            "order_events" to { d -> d.orders().insertEvent(OrderEventEntity("ev-ord-1", "ORDER_CREATED", "ord-1", nowMs)) },
+        )
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Manaus"))
+            for ((label, seed) in cases) {
+                val caseDb = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+                try {
+                    seed(caseDb)
+                    assertEquals("tabela $label deve contar como dado existente", 1, caseDb.dao().hasAnyBusinessData())
+                    assertNull("tabela $label não pode deixar gravar fuso sozinho", initializeStoreTimezoneIfEmpty(caseDb, now = fixedNow))
+                    assertNull("bot_settings deve continuar vazio para $label", caseDb.dao().settingsValue())
+                } finally {
+                    caseDb.close()
+                }
+            }
+        } finally {
+            TimeZone.setDefault(previousTimeZone)
+        }
+    }
+
+    @Test
+    fun `after erasing data with erased_clients tombstones kept the device behaves like fresh install without re-enabling robot`() = runBlocking<Unit> {
+        val previousTimeZone = TimeZone.getDefault()
+        val fixedNow = Instant.parse("2026-12-17T20:00:00Z")
+        val nowMs = fixedNow.toEpochMilli()
+        val messaging = MessagingSettings(context)
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Manaus"))
+            val db = openProductionDatabase()
+            db.dao().saveSettings(BotSettingsEntity(paused = true, timezone = "America/Sao_Paulo"))
+            RoomStoreRepository(db).saveSettings(StoreSettings(storeName = "Adega do Zé", isOpen = true))
+            db.dao().saveClient(ClientEntity("cli-1", "Lucas Teste", "34999990000", createdAt = nowMs - 60_000L))
+            assertTrue(RoomCustomerRepository(db).eraseClient("cli-1", nowMs) is EraseResult.Erased)
+            messaging.clearLocalData()
+            messaging.operationalEnabled = true
+            messaging.paused = false
+
+            val completion = eraseAllLocalData(
+                pauseBeforeWrite = { messaging.paused = true },
+                erase = { LocalDataTransfer(db).erase(context) },
+                clearPreferences = { clearLocalDataAndStopRobotExtras(context) { messaging.clearLocalData() } },
+            )
+            assertEquals(RestoreCompletion.COMPLETE, completion)
+            assertEquals("lápide LGPD sobrevive ao Apagar dados", 1, db.adegaCustomers().erasedClients().size)
+            assertEquals("erased_clients não pode impedir comportamento de aparelho novo", 0, db.dao().hasAnyBusinessData())
+            assertNull(db.dao().settingsValue())
+
+            assertEquals("America/Manaus", initializeStoreTimezoneIfEmpty(db, now = fixedNow))
+            assertEquals(BotSettingsEntity(paused = true, timezone = "America/Manaus"), db.dao().settingsValue())
+            assertFalse("robô continua desligado após Apagar dados e inicializar fuso", messaging.operationalEnabled)
+            assertTrue("robô continua pausado após Apagar dados e inicializar fuso", messaging.paused)
+        } finally {
+            messaging.clearLocalData()
+            TimeZone.setDefault(previousTimeZone)
+        }
     }
 }

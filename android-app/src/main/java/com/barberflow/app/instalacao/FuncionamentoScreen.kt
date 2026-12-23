@@ -60,6 +60,8 @@ import com.barberflow.app.messaging.UNSAFE_METADATA_DIAGNOSTIC
 import com.barberflow.app.messaging.rememberRobotStatus
 import com.barberflow.app.saveBusinessTimezone
 import com.barberflow.app.screens.Execute
+import com.barberflow.app.ui.finishDespiteRotation
+import com.barberflow.app.ui.updateScreenAfterSave
 import com.barberflow.app.ui.theme.BarberColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +85,7 @@ internal fun FuncionamentoPanel(
     zone: ZoneId,
     busy: Boolean,
     execute: Execute,
+    zoneLoaded: Boolean = true,
 ) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
@@ -258,10 +261,11 @@ internal fun FuncionamentoPanel(
                             modifier = Modifier.heightIn(min = 48.dp),
                             onClick = {
                                 execute {
-                                    val cleared = settings.clearDismissedConfirmationWarnings()
-                                    val (nextDiagnostic, nextDiagnosticAt) =
-                                        settings.lastDiagnostic to settings.lastDiagnosticAt
-                                    withContext(Dispatchers.Main) {
+                                    val (cleared, nextDiagnostic, nextDiagnosticAt) = finishDespiteRotation {
+                                        val count = settings.clearDismissedConfirmationWarnings()
+                                        Triple(count, settings.lastDiagnostic, settings.lastDiagnosticAt)
+                                    }
+                                    updateScreenAfterSave {
                                         dismissedWarnings = emptyList()
                                         lastDiagnostic = nextDiagnostic
                                         lastDiagnosticAt = nextDiagnosticAt
@@ -361,13 +365,14 @@ internal fun FuncionamentoPanel(
 
             GuiaPrimaryStepButton(
                 label = "Salvar horário",
-                enabled = !busy,
+                // Antes de ler o banco, a tela mostra o fuso padrão: salvar aqui trocaria Manaus por São Paulo.
+                enabled = !busy && zoneLoaded,
                 onClick = {
                     val chosenZoneId = selectedZoneId.trim()
                     execute {
                         val validZone = ZoneId.of(chosenZoneId)
-                        saveBusinessTimezone(db, validZone)
-                        withContext(Dispatchers.Main) {
+                        finishDespiteRotation { saveBusinessTimezone(db, validZone) }
+                        updateScreenAfterSave {
                             timezoneTouched = false
                             selectedZoneId = validZone.id
                         }

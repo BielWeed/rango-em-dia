@@ -1,8 +1,10 @@
 package com.barberflow.app.clientesconversas
 
 import com.barberflow.app.contatos.preBlockId
+import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.ConversationSessionEntity
 import com.barberflow.app.data.MessagingBindingEntity
+import com.barberflow.app.messaging.loopHandoffExpired
 import com.barberflow.app.messaging.pauseExpired
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,6 +37,7 @@ class ConversaEstadoTest {
         blocked: Boolean = false,
         lastSeenAt: Long = at("09:00"),
         attentionReason: String? = null,
+        attentionAt: Long? = null,
     ) = MessagingBindingEntity(
         conversationId = "wa:" + id.padEnd(64, '0'),
         displayLabel = label,
@@ -45,6 +48,7 @@ class ConversaEstadoTest {
         invalidStreak = invalidStreak,
         pausedAt = pausedAt,
         attentionReason = attentionReason,
+        attentionAt = attentionAt,
     )
 
     /** A espera da loja do robô de pedidos: sessão `HANDOFF`, e o motivo HUMAN gravado no vínculo (é ele que a decide). */
@@ -336,6 +340,106 @@ class ConversaEstadoTest {
             } else {
                 semHora++
                 assertFalse(rotulo, pauseExpired(b, now + 3650L * 24 * hour))
+            }
+        }
+        assertTrue("a grade precisa exercitar os dois lados", comHora > 0 && semHora > 0)
+    }
+
+    @Test
+    fun `unpaused loop handoff shows return hour in NaoEntendeu and sheet and returns to robot after one hour`() {
+        val marina = binding(
+            "m1",
+            "Marina Silva",
+            "c-marina",
+            paused = false,
+            pausedAt = 0L,
+            attentionReason = "LOOP",
+            attentionAt = at("08:51"),
+        )
+        val s = humanSession(marina, at("08:51"))
+
+        val recente = estado(marina, s)
+        assertEquals(ConversaEstado.NaoEntendeu(at("09:51")), recente)
+        assertEquals("O robô não entendeu", recente.seloComVoce())
+        assertEquals("Volta sozinho às 09:51", recente.linhaDeVolta(zone))
+        assertTrue(recente.estaComVoce)
+
+        // Na ficha com o robô ligado, o texto já mostra a hora de volta.
+        val clienteMarina = ClientEntity("c-marina", "Marina Silva", "34999990011", nameConfirmed = true)
+        val modelo = montarClientes(listOf(clienteMarina), listOf(marina), listOf(s), now, zone, FiltroClientes.COM_VOCE)
+        val detalhe = montarDetalhe(
+            linha = modelo.linhas.single(),
+            clients = listOf(clienteMarina),
+            bindings = listOf(marina),
+            sessions = listOf(s),
+            now = now,
+            zone = zone,
+            robo = RoboAgora.RESPONDE,
+        )
+        assertEquals(ClientesTextos.ROBO_NAO_ENTENDEU, detalhe.status.titulo)
+        assertEquals(
+            "O robô não entendeu as últimas mensagens e parou. Ele volta sozinho às 09:51.",
+            detalhe.status.texto,
+        )
+
+        // 59m59.999s ainda fica com você; 1h exata volta ao robô.
+        assertEquals(ConversaEstado.NaoEntendeu(at("09:51")), estado(marina, s, at = at("09:51") - 1L))
+        assertFalse(loopHandoffExpired(marina, s, at("09:51") - 1L))
+        assertTrue(loopHandoffExpired(marina, s, at("09:51")))
+        assertEquals(ConversaEstado.RoboResponde, estado(marina, s, at = at("09:51")))
+
+        // Com o robô geral desligado: recente continua com você até 09:51; vencido já volta ao robô.
+        val recenteOff = estado(marina, s, roboLigado = false) as ConversaEstado.RoboDesligadoParaTodos
+        assertEquals(QuandoLigar.ContinuaComVoce(at("09:51")), recenteOff.quandoLigar)
+        assertEquals("Quando ligar, Marina continua com você até 09:51", recenteOff.linhaQuandoLigar("Marina", zone))
+        val vencidoOff = estado(marina, s, at = at("10:30"), roboLigado = false) as ConversaEstado.RoboDesligadoParaTodos
+        assertEquals(ConversaEstado.RoboResponde, vencidoOff.debaixo)
+        assertEquals(QuandoLigar.JaVoltaAoRobo, vencidoOff.quandoLigar)
+        assertEquals("Quando ligar, Marina já volta ao robô", vencidoOff.linhaQuandoLigar("Marina", zone))
+
+        // Sem attentionAt (nulo ou 0): não promete hora e não vence sozinho.
+        assertEquals(ConversaEstado.NaoEntendeu(null), estado(marina.copy(attentionAt = null), s, at = at("12:00")))
+        assertEquals(ConversaEstado.NaoEntendeu(null), estado(marina.copy(attentionAt = 0L), s, at = at("12:00")))
+
+        // Se a dona respondeu em cima do LOOP, manda a pausa da dona (pausedAt), não attentionAt.
+        val respondidoPelaDona = marina.copy(paused = true, pausedAt = at("08:55"))
+        assertEquals(ConversaEstado.NaoEntendeu(at("09:55")), estado(respondidoPelaDona, s, at = at("09:51")))
+        assertEquals(ConversaEstado.RoboResponde, estado(respondidoPelaDona, s, at = at("09:55")))
+
+        // HUMAN sem pausa continua sem hora mesmo após mais de 1 hora.
+        val carlos = binding("m2", "Carlos Souza", "c-carlos", paused = false, attentionReason = "HUMAN", attentionAt = at("08:51"))
+        val sessaoCarlos = humanSession(carlos, at("08:51"))
+        assertEquals(ConversaEstado.PediuAtendimento(null), estado(carlos, sessaoCarlos, at = at("12:00")))
+    }
+
+    @Test
+    fun `every promised return time for LOOP and HUMAN matches pauseExpired or loopHandoffExpired`() {
+        val pausedAts = listOf(0L, at("08:58"))
+        val attentionAts = listOf(null, 0L, at("08:51"))
+        val reasons = listOf(null, "LOOP", "HUMAN")
+        val steps = listOf(null, "HANDOFF", "MENU")
+        var comHora = 0
+        var semHora = 0
+        for (paused in listOf(false, true)) for (pausedAt in pausedAts) for (reason in reasons) for (attAt in attentionAts) for (step in steps) {
+            val b = binding("g1", "Carlos", "c-x", paused = paused, pausedAt = pausedAt, attentionReason = reason, attentionAt = attAt)
+            val s = step?.let { ConversationSessionEntity(b.conversationId, "c-x", it, at("09:06"), "k") }
+            val e = estado(b, s)
+            val volta: Long? = when (e) {
+                is ConversaEstado.ComVoceRespondeu -> e.voltaEm
+                is ConversaEstado.PediuAtendimento -> e.voltaEm
+                is ConversaEstado.NaoEntendeu -> e.voltaEm
+                else -> null
+            }
+            val rotulo = "paused=$paused pausedAt=$pausedAt reason=$reason attAt=$attAt step=$step -> $e"
+            fun expires(t: Long) = pauseExpired(b, t) || loopHandoffExpired(b, s, t)
+            if (volta != null) {
+                comHora++
+                assertTrue(rotulo, expires(volta))
+                assertFalse(rotulo, expires(volta - 1L))
+                assertEquals(rotulo, ConversaEstado.RoboResponde, estado(b, s, at = volta))
+            } else {
+                semHora++
+                assertFalse(rotulo, expires(now + 3650L * 24 * hour))
             }
         }
         assertTrue("a grade precisa exercitar os dois lados", comHora > 0 && semHora > 0)

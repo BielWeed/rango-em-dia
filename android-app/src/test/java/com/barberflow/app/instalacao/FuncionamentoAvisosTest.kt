@@ -1,7 +1,9 @@
 package com.barberflow.app.instalacao
 
+import com.barberflow.app.messaging.RobotAlertsState
 import com.barberflow.app.messaging.RobotStatus
 import com.barberflow.app.messaging.StoppedWithoutWarningCounts
+import com.barberflow.app.messaging.StoreRequestAlerts
 import com.barberflow.app.adega.ui.buildAlertsOffLine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -88,5 +90,129 @@ class FuncionamentoAvisosTest {
     @Test fun `existing status lines are untouched by the new ones`() {
         val lines = buildFuncionamentoStatusLines(robot = ok, outbox = null, batteryRestricted = false)
         assertTrue(lines.none { it.id == "alerts" || it.id == "stopped_without_warning" })
+    }
+
+    // ---------- canais específicos desligados ----------
+
+    @Test fun `effectiveAlertsState keeps alertsEnabled compatibility and never counts toward isActive`() {
+        assertEquals(RobotAlertsState.Enabled, ok.effectiveAlertsState)
+        assertEquals(RobotAlertsState.StopAlertsOff, ok.copy(alertsEnabled = false).effectiveAlertsState)
+
+        val ordersOff = ok.copy(
+            alertsEnabled = false,
+            alertsState = RobotAlertsState.ChannelsOff(listOf("Pedidos da casa")),
+        )
+        assertEquals(RobotAlertsState.ChannelsOff(listOf("Pedidos da casa")), ordersOff.effectiveAlertsState)
+        assertTrue(ordersOff.isActive)
+        assertTrue(ok.copy(alertsState = RobotAlertsState.StopAlertsOff).isActive)
+    }
+
+    @Test fun `Funcionamento shows specific blocked channel names instead of stop alerts off`() {
+        val oneOrder = buildFuncionamentoAvisosLines(
+            ok.copy(alertsEnabled = false, alertsState = RobotAlertsState.ChannelsOff(listOf("Pedidos da casa"))),
+            null,
+        ).single { it.id == "alerts" }
+        assertEquals(FuncionamentoStatusTone.ATTENTION, oneOrder.tone)
+        assertEquals("Um aviso está desligado no celular: Pedidos da casa", oneOrder.text)
+
+        val oneBlind = buildFuncionamentoAvisosLines(
+            ok.copy(alertsEnabled = false, alertsState = RobotAlertsState.ChannelsOff(listOf("Clientes sem resposta"))),
+            null,
+        ).single { it.id == "alerts" }
+        assertEquals(FuncionamentoStatusTone.ATTENTION, oneBlind.tone)
+        assertEquals("Um aviso está desligado no celular: Clientes sem resposta", oneBlind.text)
+
+        val two = buildFuncionamentoAvisosLines(
+            ok.copy(
+                alertsEnabled = false,
+                alertsState = RobotAlertsState.ChannelsOff(
+                    listOf("Cliente pediu a casa", "Pedidos da casa"),
+                ),
+            ),
+            null,
+        ).single { it.id == "alerts" }
+        assertEquals(FuncionamentoStatusTone.ATTENTION, two.tone)
+        assertEquals("Avisos desligados no celular: Cliente pediu a casa e Pedidos da casa", two.text)
+
+        val three = buildFuncionamentoAvisosLines(
+            ok.copy(
+                alertsEnabled = false,
+                alertsState = RobotAlertsState.ChannelsOff(
+                    listOf("Cliente pediu a casa", "Clientes sem resposta", "Pedidos da casa"),
+                ),
+            ),
+            null,
+        ).single { it.id == "alerts" }
+        assertEquals(FuncionamentoStatusTone.ATTENTION, three.tone)
+        assertEquals(
+            "Avisos desligados no celular: Cliente pediu a casa, Clientes sem resposta e Pedidos da casa",
+            three.text,
+        )
+
+        val stopOff = buildFuncionamentoAvisosLines(
+            ok.copy(alertsEnabled = false, alertsState = RobotAlertsState.StopAlertsOff),
+            null,
+        ).single { it.id == "alerts" }
+        assertEquals(FuncionamentoStatusTone.ATTENTION, stopOff.tone)
+        assertEquals(ALERTS_OFF_TEXT, stopOff.text)
+    }
+
+    @Test fun `Pedidos banner names the order and store request channels, and hides only the unanswered list`() {
+        val ordersOnly = buildAlertsOffLine(
+            ok.copy(alertsEnabled = false, alertsState = RobotAlertsState.ChannelsOff(listOf("Pedidos da casa"))),
+        )!!
+        assertEquals("Um aviso está desligado no celular: Pedidos da casa", ordersOnly.text)
+        assertNull(
+            buildAlertsOffLine(
+                ok.copy(alertsEnabled = false, alertsState = RobotAlertsState.ChannelsOff(listOf("Clientes sem resposta"))),
+            ),
+        )
+        val blindAndOrder = buildAlertsOffLine(
+            ok.copy(
+                alertsEnabled = false,
+                alertsState = RobotAlertsState.ChannelsOff(listOf("Clientes sem resposta", "Pedidos da casa")),
+            ),
+        )!!
+        assertEquals("Um aviso está desligado no celular: Pedidos da casa", blindAndOrder.text)
+
+        val storeOnly = buildAlertsOffLine(
+            ok.copy(
+                alertsEnabled = false,
+                alertsState = RobotAlertsState.ChannelsOff(
+                    listOf(StoreRequestAlerts.CHANNEL_NAME),
+                ),
+            ),
+        )!!
+        assertEquals("Um aviso está desligado no celular: Cliente pediu a casa", storeOnly.text)
+        assertEquals("Ligar avisos", storeOnly.actionLabel)
+
+        val storeAndOrder = buildAlertsOffLine(
+            ok.copy(
+                alertsEnabled = false,
+                alertsState = RobotAlertsState.ChannelsOff(
+                    listOf(StoreRequestAlerts.CHANNEL_NAME, "Pedidos da casa"),
+                ),
+            ),
+        )!!
+        assertEquals("Avisos desligados no celular: Cliente pediu a casa e Pedidos da casa", storeAndOrder.text)
+        assertEquals("Ligar avisos", storeAndOrder.actionLabel)
+
+        val stopOff = buildAlertsOffLine(
+            ok.copy(alertsEnabled = false, alertsState = RobotAlertsState.StopAlertsOff),
+        )!!
+        assertEquals(ALERTS_OFF_TEXT, stopOff.text)
+        assertEquals("Ligar avisos", stopOff.actionLabel)
+
+        assertNull(
+            buildAlertsOffLine(
+                ok.copy(
+                    paused = true,
+                    alertsEnabled = false,
+                    alertsState = RobotAlertsState.ChannelsOff(
+                        listOf(StoreRequestAlerts.CHANNEL_NAME),
+                    ),
+                ),
+            ),
+        )
     }
 }

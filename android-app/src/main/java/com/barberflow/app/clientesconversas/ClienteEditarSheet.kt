@@ -25,7 +25,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
@@ -34,7 +33,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.CircleShape
+import com.barberflow.app.LocalOperationalExecutionState
 import com.barberflow.app.clientes.clientPhoneErrorText
 import com.barberflow.app.adega.domain.EraseResult
 import com.barberflow.app.adega.data.RoomCustomerRepository
@@ -70,6 +72,7 @@ import com.barberflow.app.clientes.formatDuplicatePhoneWarning
 import com.barberflow.app.clientes.isValidClientPhone
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ClientEntity
+import com.barberflow.app.data.MessagingBindingEntity
 import com.barberflow.app.messaging.OwnerNotice
 import com.barberflow.app.messaging.OwnerNoticeDelivery
 import com.barberflow.app.messaging.StoreRequestAlerts
@@ -79,9 +82,12 @@ import com.barberflow.app.screens.canDismissClientesSheet
 import com.barberflow.app.screens.clientesNowEpochMs
 import com.barberflow.app.screens.saveAdegaClient
 import com.barberflow.app.ui.FeedbackNotice
+import com.barberflow.app.ui.FolhaSemVoltarProprio
+import com.barberflow.app.ui.VoltarDaFolha
+import com.barberflow.app.ui.finishDespiteRotation
+import com.barberflow.app.ui.rememberFechamentoDaFolha
 import com.barberflow.app.ui.runInsideOverlay
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.barberflow.app.ui.updateScreenAfterSave
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
@@ -114,6 +120,7 @@ internal fun ClienteEditarSheet(
     cliente: ClientEntity?,
     clientes: List<ClientEntity>,
     nomeNoWhatsApp: String?,
+    conversasDoCliente: List<MessagingBindingEntity>,
     remocao: PodeRemover,
     zone: ZoneId,
     nomesDosBairros: Map<String, String>,
@@ -123,10 +130,13 @@ internal fun ClienteEditarSheet(
     onFechar: () -> Unit,
     onUsarCliente: (String) -> Unit,
 ) {
-    val contexto = LocalContext.current
+    val contexto = LocalContext.current.let { it.applicationContext ?: it }
     val ocupadoAgora by rememberUpdatedState(host.busy)
+    val executionState = LocalOperationalExecutionState.current
+    val executionFailureSeq = executionState?.failureSeq ?: 0
+    val executionCommitSeq = executionState?.commitSeq ?: 0
     // O nome de quando a folha abriu: se o robô renomear o cliente enquanto a folha está aberta, salvar só o telefone não pode
-    // desfazer o nome novo (mergeEditedClient compara o nome enviado com ESTE, não com o que o banco tem agora).
+    // desfazer o nome novo (saveAdegaClient compara o nome enviado com ESTE, não com o que o banco tem agora).
     val nomeInicial = rememberSaveable(cliente?.id) { cliente?.name.orEmpty() }
     var nome by rememberSaveable { mutableStateOf(nomeInicial) }
     var telefone by rememberSaveable { mutableStateOf(cliente?.phone.orEmpty()) }
@@ -143,6 +153,75 @@ internal fun ClienteEditarSheet(
     // A recusa de agora (dentro da transação) vale mais que a que a folha calculou ao abrir.
     var recusaAgora by rememberSaveable { mutableStateOf<String?>(null) }
     val recusa = recusaAgora ?: textoRemocaoRecusada(remocao)
+    // Ação iniciada por esta folha: após giro, fecha quando gravar ou traz a falha/recusa para dentro dela.
+    var salvandoAcao by rememberSaveable { mutableStateOf<String?>(null) }
+    var salvandoAlvoId by rememberSaveable { mutableStateOf<String?>(null) }
+    var salvandoNome by rememberSaveable { mutableStateOf("") }
+    var salvandoTelefone by rememberSaveable { mutableStateOf("") }
+    var salvandoSemMudanca by rememberSaveable { mutableStateOf(false) }
+    var falhaSeqAoIniciar by rememberSaveable { mutableIntStateOf(0) }
+    var commitSeqAoIniciar by rememberSaveable { mutableIntStateOf(0) }
+
+    LaunchedEffect(executionState, host.busy, salvandoAcao, falhaSeqAoIniciar, executionFailureSeq) {
+        val acao = salvandoAcao ?: return@LaunchedEffect
+        if (executionState == null || host.busy) return@LaunchedEffect
+        if (executionFailureSeq < falhaSeqAoIniciar) {
+            // O Android matou o app e o contador recomeçou: ainda não se sabe se gravou, quem responde é o banco.
+            falhaSeqAoIniciar = executionFailureSeq
+        } else if (executionFailureSeq != falhaSeqAoIniciar) {
+            salvandoAcao = null
+            salvandoAlvoId = null
+            executionState.claimFailure()?.let { mensagem ->
+                // Recusa de remoção volta para a faixa própria na folha (não duplica em ErroDaFolha).
+                if (acao == "remover" &&
+                    (mensagem == ClientesTextos.REMOVER_RECUSADO_PEDIDOS || mensagem == ClientesTextos.CLIENTE_APAGADO)
+                ) {
+                    recusaAgora = mensagem
+                } else {
+                    erro = mensagem
+                }
+            }
+        }
+    }
+    LaunchedEffect(
+        executionState,
+        host.busy,
+        salvandoAcao,
+        salvandoAlvoId,
+        clientes,
+        cliente,
+        falhaSeqAoIniciar,
+        executionFailureSeq,
+        commitSeqAoIniciar,
+        executionCommitSeq,
+    ) {
+        val acao = salvandoAcao ?: return@LaunchedEffect
+        val alvoId = salvandoAlvoId ?: return@LaunchedEffect
+        if (executionState == null || host.busy || executionFailureSeq != falhaSeqAoIniciar) return@LaunchedEffect
+        if (executionCommitSeq < commitSeqAoIniciar) {
+            commitSeqAoIniciar = executionCommitSeq
+        }
+        val concluidaNoBanco = when (acao) {
+            "novo" -> clientes.any { it.id == alvoId }
+            "editar" -> {
+                val atual = cliente?.takeIf { it.id == alvoId } ?: clientes.firstOrNull { it.id == alvoId }
+                atual != null && (
+                    salvandoSemMudanca || (
+                        atual.phone == salvandoTelefone &&
+                            (salvandoNome == nomeInicial.trim() || atual.name == salvandoNome)
+                        )
+                    )
+            }
+            "remover" -> clientes.none { it.id == alvoId }
+            "apagar" -> clientes.none { it.id == alvoId && it.anonymizedAt == null }
+            else -> false
+        }
+        if (executionCommitSeq != commitSeqAoIniciar || concluidaNoBanco) {
+            salvandoAcao = null
+            salvandoAlvoId = null
+            onFechar()
+        }
+    }
 
     fun salvar() {
         val nomeLimpo = nome.trim()
@@ -155,19 +234,39 @@ internal fun ClienteEditarSheet(
         if (!nomeOk || !telefoneOk) return
         val existenteId = cliente?.id
         val alvoId = existenteId ?: idNovo
+        falhaSeqAoIniciar = executionState?.failureSeq ?: 0
+        commitSeqAoIniciar = executionState?.commitSeq ?: 0
+        salvandoAcao = if (existenteId == null) "novo" else "editar"
+        salvandoAlvoId = alvoId
+        salvandoNome = nomeLimpo
+        salvandoTelefone = telefoneLimpo
+        salvandoSemMudanca = cliente != null && cliente.name == nomeLimpo && cliente.phone == telefoneLimpo
         host.execute {
-            runInsideOverlay(onError = { erro = it }) {
-                // Cliente apagado ou anonimizado enquanto a folha estava aberta: saveAdegaClient recusa, na própria transação.
-                saveAdegaClient(
-                    db = db,
-                    editingClientId = existenteId,
-                    name = nomeLimpo,
-                    phone = telefoneLimpo,
-                    nowEpochMs = clientesNowEpochMs(),
-                    newClientId = alvoId,
-                    initialName = if (existenteId != null) nomeInicial else null,
-                )
-                withContext(Dispatchers.Main) { onFechar() }
+            runInsideOverlay(
+                onError = {
+                    salvandoAcao = null
+                    salvandoAlvoId = null
+                    erro = it
+                },
+            ) {
+                finishDespiteRotation {
+                    // Cliente apagado ou anonimizado enquanto a folha estava aberta: saveAdegaClient recusa, na própria transação.
+                    saveAdegaClient(
+                        db = db,
+                        editingClientId = existenteId,
+                        name = nomeLimpo,
+                        phone = telefoneLimpo,
+                        nowEpochMs = clientesNowEpochMs(),
+                        newClientId = alvoId,
+                        initialName = if (existenteId != null) nomeInicial else null,
+                    )
+                }
+                executionState?.markCommitted()
+                updateScreenAfterSave {
+                    salvandoAcao = null
+                    salvandoAlvoId = null
+                    onFechar()
+                }
                 ClientesTextos.CLIENTE_SALVO
             }
         }
@@ -195,13 +294,19 @@ internal fun ClienteEditarSheet(
         skipPartiallyExpanded = true,
         confirmValueChange = { alvo -> alvo != SheetValue.Hidden || canDismissClientesSheet(ocupadoAgora) },
     )
-    ModalBottomSheet(
-        onDismissRequest = { if (canDismissClientesSheet(ocupadoAgora)) onFechar() },
+    val fechamento = rememberFechamentoDaFolha(
         sheetState = sheetState,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = canDismissClientesSheet(host.busy)),
+        podeFechar = canDismissClientesSheet(host.busy),
+        onFechar = { if (canDismissClientesSheet(ocupadoAgora)) onFechar() },
+    )
+    ModalBottomSheet(
+        onDismissRequest = fechamento.aoDispensar,
+        sheetState = sheetState,
+        properties = FolhaSemVoltarProprio,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
+        VoltarDaFolha(fechamento)
         val cores = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
@@ -221,11 +326,15 @@ internal fun ClienteEditarSheet(
             OutlinedTextField(
                 value = nome,
                 onValueChange = {
+                    salvandoAcao = null
+                    salvandoAlvoId = null
                     nome = it
                     if (erroNome && it.isNotBlank()) erroNome = false
                     erro = null
                 },
                 label = { Text(ClientesTextos.CAMPO_NOME) },
+                // Não aceita edição enquanto a gravação está em curso (evita limpar o controle de gravação e editar por cima).
+                readOnly = host.busy,
                 singleLine = true,
                 isError = erroNome,
                 supportingText = if (erroNome) {
@@ -239,6 +348,8 @@ internal fun ClienteEditarSheet(
             OutlinedTextField(
                 value = telefone,
                 onValueChange = {
+                    salvandoAcao = null
+                    salvandoAlvoId = null
                     telefone = it
                     duplicadoId = null
                     if (erroTelefone && isValidClientPhone(it)) erroTelefone = false
@@ -249,6 +360,8 @@ internal fun ClienteEditarSheet(
                 // não de um placeholder, porque o placeholder só aparece com o campo em foco e com a etiqueta levantada.
                 placeholder = if (editando) null else ({ Text(ClientesTextos.TELEFONE_EXEMPLO) }),
                 visualTransformation = if (editando) SemTelefone(cores.outline) else VisualTransformation.None,
+                // Não aceita edição enquanto a gravação está em curso (evita limpar o controle de gravação e editar por cima).
+                readOnly = host.busy,
                 singleLine = true,
                 isError = erroTelefone,
                 supportingText = if (erroTelefone) {
@@ -376,25 +489,55 @@ internal fun ClienteEditarSheet(
             onConfirmar = {
                 confirmandoApagar = false
                 erro = null
+                falhaSeqAoIniciar = executionState?.failureSeq ?: 0
+                commitSeqAoIniciar = executionState?.commitSeq ?: 0
+                salvandoAcao = "apagar"
+                salvandoAlvoId = cliente.id
                 host.execute {
-                    runInsideOverlay(onError = { erro = it }) {
-                        val atual = db.adegaCustomers().client(cliente.id) ?: throw FeedbackNotice(ClientesTextos.CLIENTE_APAGADO)
-                        if (atual.anonymizedAt != null) {
-                            withContext(Dispatchers.Main) { onFechar() }
-                            return@runInsideOverlay ClientesTextos.DADOS_JA_APAGADOS
-                        }
-                        val ligadas = db.clientesDao().bindingsOfClientAll(cliente.id)
-                        val conversas = ligadas.map { it.conversationId }
-                        val nomes = listOf(atual.name) + ligadas.map { it.displayLabel }
-                        when (val r = RoomCustomerRepository(db).eraseClient(cliente.id, clientesNowEpochMs())) {
-                            is EraseResult.Erased -> {
-                                // O aviso na bandeja leva o nome que acabou de ser apagado.
-                                for (conversa in conversas) {
-                                    StoreRequestAlerts(contexto).ownerReturned(conversa)
-                                    OwnerNoticeDelivery.deliver(contexto, db, OwnerNotice.DadosApagados(conversa, nomes))
+                    runInsideOverlay(
+                        onError = {
+                            salvandoAcao = null
+                            salvandoAlvoId = null
+                            erro = it
+                        },
+                    ) {
+                        val resultado = finishDespiteRotation {
+                            val atual = db.adegaCustomers().client(cliente.id)
+                                ?: throw FeedbackNotice(ClientesTextos.CLIENTE_APAGADO)
+                            if (atual.anonymizedAt != null) {
+                                null
+                            } else {
+                                val ligadas = db.clientesDao().bindingsOfClientAll(cliente.id)
+                                val nomes = listOf(atual.name) + ligadas.map { it.displayLabel }
+                                RoomCustomerRepository(db).eraseClientByOwner(cliente.id, clientesNowEpochMs()).also { apagou ->
+                                    if (apagou is EraseResult.Erased) {
+                                        // O aviso na bandeja leva o nome que acabou de ser apagado. Aqui dentro para o giro da tela não o deixar para trás.
+                                        for (conversa in ligadas.map { it.conversationId }) {
+                                            StoreRequestAlerts(contexto).ownerReturned(conversa)
+                                            OwnerNoticeDelivery.deliver(contexto, db, OwnerNotice.DadosApagados(conversa, nomes))
+                                        }
+                                    }
                                 }
-                                withContext(Dispatchers.Main) { onFechar() }
-                                if (r.openOrdersKept > 0) ClientesTextos.DADOS_APAGADOS_PEDIDO_ABERTO else ClientesTextos.DADOS_APAGADOS
+                            }
+                        }
+                        when (resultado) {
+                            null -> {
+                                executionState?.markCommitted()
+                                updateScreenAfterSave {
+                                    salvandoAcao = null
+                                    salvandoAlvoId = null
+                                    onFechar()
+                                }
+                                ClientesTextos.DADOS_JA_APAGADOS
+                            }
+                            is EraseResult.Erased -> {
+                                executionState?.markCommitted()
+                                updateScreenAfterSave {
+                                    salvandoAcao = null
+                                    salvandoAlvoId = null
+                                    onFechar()
+                                }
+                                if (resultado.openOrdersKept > 0) ClientesTextos.DADOS_APAGADOS_PEDIDO_ABERTO else ClientesTextos.DADOS_APAGADOS
                             }
                             EraseResult.NotFound -> throw FeedbackNotice(ClientesTextos.CLIENTE_APAGADO)
                         }
@@ -407,7 +550,10 @@ internal fun ClienteEditarSheet(
     if (confirmandoRemocao && cliente != null) {
         ConfirmacaoPilula(
             titulo = ClientesTextos.removerTitulo(cliente.name),
-            mensagem = ClientesTextos.REMOVER_MENSAGEM,
+            mensagem = ClientesTextos.removerMensagem(
+                temBloqueada = conversasDoCliente.any { it.blocked },
+                temAtiva = conversasDoCliente.any { !it.blocked },
+            ),
             confirmar = ClientesTextos.REMOVER_CONFIRMAR,
             destrutiva = true,
             ocupado = host.busy,
@@ -415,15 +561,36 @@ internal fun ClienteEditarSheet(
             onConfirmar = {
                 confirmandoRemocao = false
                 erro = null
+                falhaSeqAoIniciar = executionState?.failureSeq ?: 0
+                commitSeqAoIniciar = executionState?.commitSeq ?: 0
+                salvandoAcao = "remover"
+                salvandoAlvoId = cliente.id
                 host.execute {
-                    runInsideOverlay(onError = { erro = it }) {
-                        when (val r = acoes.removerCliente(cliente.id, clientesNowEpochMs())) {
+                    runInsideOverlay(
+                        onError = {
+                            salvandoAcao = null
+                            salvandoAlvoId = null
+                            erro = it
+                        },
+                    ) {
+                        when (val r = finishDespiteRotation { acoes.removerCliente(cliente.id, clientesNowEpochMs()) }) {
                             ResultadoRemocao.Removido -> {
-                                withContext(Dispatchers.Main) { onFechar() }
+                                executionState?.markCommitted()
+                                updateScreenAfterSave {
+                                    salvandoAcao = null
+                                    salvandoAlvoId = null
+                                    onFechar()
+                                }
                                 ClientesTextos.CLIENTE_REMOVIDO
                             }
                             is ResultadoRemocao.Recusado -> {
-                                recusaAgora = textoRemocaoRecusada(r.motivo)
+                                val texto = textoRemocaoRecusada(r.motivo)
+                                val atualizou = updateScreenAfterSave {
+                                    salvandoAcao = null
+                                    salvandoAlvoId = null
+                                    recusaAgora = texto
+                                }
+                                if (!atualizou && !texto.isNullOrBlank()) throw FeedbackNotice(texto)
                                 ""
                             }
                         }

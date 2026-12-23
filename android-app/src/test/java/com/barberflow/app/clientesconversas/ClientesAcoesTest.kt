@@ -5,18 +5,25 @@ import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.contatos.isContactPreBlock
-import com.barberflow.app.testOrderEntity
+import com.barberflow.app.contatos.juntoEventKey
+import com.barberflow.app.contatos.marcadoEventKey
 import com.barberflow.app.contatos.preBlockId
+import com.barberflow.app.contatos.soltaEventKey
+import com.barberflow.app.contatos.variosEventKey
 import com.barberflow.app.conversation.ConversationMenuEntity
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.ConversationSessionEntity
+import com.barberflow.app.data.InboundEventEntity
 import com.barberflow.app.data.MessagingBindingEntity
 import com.barberflow.app.data.OutboxEntity
+import com.barberflow.app.testOrderEntity
 import com.barberflow.app.messaging.ConversationBindings
 import com.barberflow.app.messaging.ConversationDisplayState
+import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.conversationDisplayState
 import com.barberflow.app.messaging.pauseExpired
+import com.barberflow.app.messaging.recordUnsentConfirmationWarning
 import com.barberflow.app.messaging.sharedClientIds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -116,6 +123,19 @@ class ClientesAcoesTest {
         db.orders().insertOrder(testOrderEntity(id = "p-${proximoNumero}", orderNumber = proximoNumero++, clientId = clientId, status = status, createdAt = createdAt))
 
     // ------------------------------------------------------------------ desfazer bloqueio
+
+    @Test
+    fun `undoing a block gives back the earlier manual unblock with its original time`() = runBlocking {
+        dao.saveMessagingBinding(conversa(brunoId, "Bruno Lima", null, lastSeenAt = at("08:00")).copy(blocked = true, paused = true))
+        assertTrue(bindings.unblock(brunoId, at("08:30")))
+        assertEquals(at("08:30"), dao.inboundEventAt(soltaEventKey(brunoId)))
+
+        val fotos = acoes.bloquearComFotos(listOf(brunoId))
+        assertNull("bloquear apaga o desbloqueio anterior", dao.inboundEventAt(soltaEventKey(brunoId)))
+        assertTrue(acoes.desfazerBloqueios(fotos, at("09:12")))
+        assertFalse(requireNotNull(dao.messagingBinding(brunoId)).blocked)
+        assertEquals("volta com a hora de antes", at("08:30"), dao.inboundEventAt(soltaEventKey(brunoId)))
+    }
 
     @Test
     fun `undo after block restores com voce volta 09 58 and the attention request session`() = runBlocking {
@@ -818,5 +838,268 @@ class ClientesAcoesTest {
         }
         assertEquals(PodeRemover.TemPedidos, podeRemoverDe("c-cancelado", idsComPedido))
         assertEquals(PodeRemover.Pode, podeRemoverDe("c-sem", idsComPedido))
+    }
+
+    @Test
+    fun `unblock releases the real conversation and deletes the name-matched marker in one transaction and protects a homonym marker`() = runBlocking {
+        // Parte 1: conversa real + marcador solto na mesma transação (falha ao apagar o marcador reverte o desbloqueio).
+        val marcadorId = preBlockId("k-caio")
+        dao.saveMessagingBinding(conversa(brunoId, "Caio", null, paused = true, blocked = true))
+        dao.saveMessagingBinding(conversa(marcadorId, "Caio", null, paused = true, blocked = true, lastSeenAt = 0L))
+        // Contato com vários números: junto: prova que o marcador e a conversa são da mesma pessoa.
+        dao.insertEvent(InboundEventEntity(variosEventKey(marcadorId), now))
+        dao.insertEvent(InboundEventEntity(juntoEventKey(marcadorId, brunoId), now))
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER nao_apaga_marcador BEFORE DELETE ON messaging_bindings BEGIN SELECT RAISE(ABORT, 'falha de teste'); END",
+        )
+        val falhou = runCatching { acoes.desbloquear(listOf(brunoId, marcadorId), at("09:12")) }
+        assertTrue(falhou.isFailure)
+        assertTrue("rollback mantém a conversa bloqueada", requireNotNull(dao.messagingBinding(brunoId)).blocked)
+        assertNotNull("rollback mantém o marcador", dao.messagingBinding(marcadorId))
+        assertEquals("rollback mantém junto:", 1, dao.inboundEventCount(juntoEventKey(marcadorId, brunoId)))
+        assertTrue("aviso só sai depois de gravar", saiuDaEspera.isEmpty())
+
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER nao_apaga_marcador")
+        assertEquals(2, acoes.desbloquear(listOf(brunoId, marcadorId), at("09:12")))
+        assertFalse(requireNotNull(dao.messagingBinding(brunoId)).blocked)
+        assertNull(dao.messagingBinding(marcadorId))
+        assertEquals(0, dao.inboundEventCount(juntoEventKey(marcadorId, brunoId)))
+        assertEquals(listOf(brunoId), saiuDaEspera)
+
+        // Parte 2: havendo outra conversa real bloqueada com o mesmo nome (homônimo), o marcador não é apagado junto.
+        val marcadorHomonimo = preBlockId("k-caio-homonimo")
+        dao.saveMessagingBinding(conversa(felipeId, "Caio", null, paused = true, blocked = true))
+        dao.saveMessagingBinding(conversa(gustavoId, "caio ", null, paused = true, blocked = true))
+        dao.saveMessagingBinding(conversa(marcadorHomonimo, "Caio", null, paused = true, blocked = true, lastSeenAt = 0L))
+
+        assertEquals(1, acoes.desbloquear(listOf(felipeId, marcadorHomonimo), at("09:13")))
+        assertFalse("a conversa escolhida foi desbloqueada", requireNotNull(dao.messagingBinding(felipeId)).blocked)
+        assertTrue("a conversa do homônimo continua bloqueada", requireNotNull(dao.messagingBinding(gustavoId)).blocked)
+        assertNotNull("na dúvida de homônimo, o marcador continua", dao.messagingBinding(marcadorHomonimo))
+
+        // Desbloquear o marcador diretamente na linha própria dele continua apagando.
+        assertEquals(1, acoes.desbloquear(listOf(marcadorHomonimo), at("09:14")))
+        assertNull(dao.messagingBinding(marcadorHomonimo))
+    }
+
+    @Test
+    fun `unblocking one person keeps the contacts block of another person with the same name`() = runBlocking {
+        // Ana 1 foi bloqueada na conversa (rótulo de telefone) e depois salva como "Ana"; Ana 2 foi bloqueada pelos contatos e não escreveu.
+        val ana1 = brunoId
+        val ana2 = preBlockId("k-ana-2")
+        dao.saveMessagingBinding(conversa(ana1, "Ana", null, paused = true, blocked = true))
+        dao.saveMessagingBinding(conversa(ana2, "Ana", null, paused = true, blocked = true, lastSeenAt = 0L))
+        dao.insertEvent(InboundEventEntity(marcadoEventKey(ana2), at("09:00")))
+
+        assertEquals(1, acoes.desbloquear(listOf(ana1, ana2), at("09:12")))
+        assertFalse(requireNotNull(dao.messagingBinding(ana1)).blocked)
+        assertNotNull("quem ainda não escreveu continua bloqueada", dao.messagingBinding(ana2))
+        assertEquals(1, dao.inboundEventCount(marcadoEventKey(ana2)))
+        assertTrue("a tela avisa que sobrou um bloqueio", acoes.marcadorQueFicou(listOf(ana1, ana2)))
+
+        // Na linha própria, desbloquear apaga o marcador como sempre.
+        assertEquals(1, acoes.desbloquear(listOf(ana2), at("09:13")))
+        assertNull(dao.messagingBinding(ana2))
+        assertFalse(acoes.marcadorQueFicou(listOf(ana2)))
+
+        // A marca de "mesma pessoa" amarra o marcador a UMA conversa: a de outra conversa não solta a Ana 2.
+        dao.saveMessagingBinding(conversa(ana1, "Ana", null, paused = true, blocked = true))
+        dao.saveMessagingBinding(conversa(ana2, "Ana", null, paused = true, blocked = true, lastSeenAt = 0L))
+        val deOutraConversa = juntoEventKey(ana2, "wa:" + "e".repeat(64))
+        dao.insertEvent(InboundEventEntity(deOutraConversa, at("09:15")))
+        assertEquals(1, acoes.desbloquear(listOf(ana1, ana2), at("09:16")))
+        assertNotNull(dao.messagingBinding(ana2))
+        // Bloqueados juntos pela importação: são a mesma pessoa, os dois saem e as marcas também.
+        dao.saveMessagingBinding(conversa(ana1, "Ana", null, paused = true, blocked = true))
+        dao.insertEvent(InboundEventEntity(juntoEventKey(ana2, ana1), at("09:17")))
+        assertEquals(2, acoes.desbloquear(listOf(ana1, ana2), at("09:18")))
+        assertNull(dao.messagingBinding(ana2))
+        assertEquals(0, dao.inboundEventCount(juntoEventKey(ana2, ana1)))
+        assertEquals(0, dao.inboundEventCount(deOutraConversa))
+    }
+
+    @Test
+    fun `unblock manages solta and varios flags atomically and keeps varios until the last same-name conversation is unblocked`() = runBlocking {
+        // Parte 1: apagar marcador por desbloquear remove varios: na mesma transação (e rollback mantém ambos).
+        val mJoao = preBlockId("k-joao-varios")
+        dao.saveMessagingBinding(conversa(mJoao, "João", null, paused = true, blocked = true, lastSeenAt = 0L))
+        dao.insertEvent(InboundEventEntity(variosEventKey(mJoao), now))
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER bloqueia_delete_varios BEFORE DELETE ON inbound_events BEGIN SELECT RAISE(ABORT, 'falha'); END",
+        )
+        assertTrue(runCatching { acoes.desbloquear(listOf(mJoao), at("09:12")) }.isFailure)
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER bloqueia_delete_varios")
+        assertNotNull("rollback mantém o marcador", dao.messagingBinding(mJoao))
+        assertEquals("rollback mantém varios:", 1, dao.inboundEventCount(variosEventKey(mJoao)))
+
+        assertEquals(1, acoes.desbloquear(listOf(mJoao), at("09:12")))
+        assertNull(dao.messagingBinding(mJoao))
+        assertEquals(0, dao.inboundEventCount(variosEventKey(mJoao)))
+
+        // Parte 2: desbloquearMarcador também limpa varios:.
+        val mPedro = preBlockId("k-pedro-varios")
+        dao.saveMessagingBinding(conversa(mPedro, "Pedro", null, paused = true, blocked = true, lastSeenAt = 0L))
+        dao.insertEvent(InboundEventEntity(variosEventKey(mPedro), now))
+        assertTrue(acoes.desbloquearMarcador(mPedro))
+        assertNull(dao.messagingBinding(mPedro))
+        assertEquals(0, dao.inboundEventCount(variosEventKey(mPedro)))
+
+        // Parte 3: desbloquear conversa real grava solta: e bloquearComFotos apaga solta:.
+        dao.saveMessagingBinding(conversa(brunoId, "+55 34 99702-3344", null, paused = true, blocked = true))
+        assertEquals(1, acoes.desbloquear(listOf(brunoId), at("09:13")))
+        assertEquals(1, dao.inboundEventCount(soltaEventKey(brunoId)))
+        assertEquals(1, acoes.bloquearComFotos(listOf(brunoId)).size)
+        assertEquals(0, dao.inboundEventCount(soltaEventKey(brunoId)))
+
+        // Parte 4: com duas conversas bloqueadas pelo marcador (varios: + junto:), o 1º desbloqueio protege o marcador e o 2º apaga marcador + marcas.
+        val mCaio = preBlockId("k-caio-dois-nums")
+        dao.saveMessagingBinding(conversa(felipeId, "Caio", null, paused = true, blocked = true))
+        dao.saveMessagingBinding(conversa(gustavoId, "Caio", null, paused = true, blocked = true))
+        dao.saveMessagingBinding(conversa(mCaio, "Caio", null, paused = true, blocked = true, lastSeenAt = 0L))
+        dao.insertEvent(InboundEventEntity(variosEventKey(mCaio), now))
+        dao.insertEvent(InboundEventEntity(juntoEventKey(mCaio, felipeId), now))
+        dao.insertEvent(InboundEventEntity(juntoEventKey(mCaio, gustavoId), now))
+
+        assertEquals(1, acoes.desbloquear(listOf(felipeId, mCaio), at("09:15")))
+        assertFalse(dao.messagingBinding(felipeId)!!.blocked)
+        assertEquals(1, dao.inboundEventCount(soltaEventKey(felipeId)))
+        assertNotNull("enquanto sobra outra conversa bloqueada, o marcador fica", dao.messagingBinding(mCaio))
+        assertEquals(1, dao.inboundEventCount(variosEventKey(mCaio)))
+        assertEquals(1, dao.inboundEventCount(juntoEventKey(mCaio, gustavoId)))
+
+        assertEquals(2, acoes.desbloquear(listOf(gustavoId, mCaio), at("09:16")))
+        assertFalse(dao.messagingBinding(gustavoId)!!.blocked)
+        assertEquals(1, dao.inboundEventCount(soltaEventKey(gustavoId)))
+        assertNull("ao soltar a última bloqueada de mesmo nome, o marcador sai", dao.messagingBinding(mCaio))
+        assertEquals("a marca varios: sai junto do marcador", 0, dao.inboundEventCount(variosEventKey(mCaio)))
+        assertEquals("as marcas junto: saem junto do marcador", 0, dao.inboundEventCount(juntoEventKey(mCaio, felipeId)))
+        assertEquals(0, dao.inboundEventCount(juntoEventKey(mCaio, gustavoId)))
+    }
+
+    @Test
+    fun `unblocking one person keeps a varios marker of another person with the same name when there is no junto`() = runBlocking {
+        // Ana A (2 números, nunca escreveu) foi bloqueada pelos contatos (varios:, sem junto:); Ana B tem conversa bloqueada à mão.
+        val anaB = brunoId
+        val marcadorAnaA = preBlockId("k-ana-a-dois-nums")
+        dao.saveMessagingBinding(conversa(anaB, "Ana", null, paused = true, blocked = true))
+        dao.saveMessagingBinding(conversa(marcadorAnaA, "Ana", null, paused = true, blocked = true, lastSeenAt = 0L))
+        dao.insertEvent(InboundEventEntity(variosEventKey(marcadorAnaA), at("09:00")))
+        dao.insertEvent(InboundEventEntity(marcadoEventKey(marcadorAnaA), at("09:00")))
+
+        assertEquals(1, acoes.desbloquear(listOf(anaB, marcadorAnaA), at("09:12")))
+        assertFalse("Ana B foi desbloqueada", requireNotNull(dao.messagingBinding(anaB)).blocked)
+        assertNotNull("varios: sozinha não prova que são a mesma pessoa: marcador da Ana A fica", dao.messagingBinding(marcadorAnaA))
+        assertEquals(1, dao.inboundEventCount(variosEventKey(marcadorAnaA)))
+        assertEquals(1, dao.inboundEventCount(marcadoEventKey(marcadorAnaA)))
+        assertTrue("a tela mostra o aviso de marcador que ficou", acoes.marcadorQueFicou(listOf(anaB, marcadorAnaA)))
+
+        // Com junto: (a importação provou que são do mesmo contato), desbloquear a linha solta os dois e limpa tudo.
+        val anaA1 = felipeId
+        dao.saveMessagingBinding(conversa(anaA1, "Ana", null, paused = true, blocked = true))
+        dao.insertEvent(InboundEventEntity(juntoEventKey(marcadorAnaA, anaA1), at("09:13")))
+        assertEquals(2, acoes.desbloquear(listOf(anaA1, marcadorAnaA), at("09:14")))
+        assertFalse(requireNotNull(dao.messagingBinding(anaA1)).blocked)
+        assertNull(dao.messagingBinding(marcadorAnaA))
+        assertEquals(0, dao.inboundEventCount(variosEventKey(marcadorAnaA)))
+        assertEquals(0, dao.inboundEventCount(marcadoEventKey(marcadorAnaA)))
+        assertEquals(0, dao.inboundEventCount(juntoEventKey(marcadorAnaA, anaA1)))
+        assertFalse(acoes.marcadorQueFicou(listOf(anaA1, marcadorAnaA)))
+    }
+
+    private fun acoesComRegistro(): Pair<ClientesAcoes, MessagingSettings> {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE).edit().clear().commit()
+        val settings = MessagingSettings(context)
+        val comRegistro = ClientesAcoes(
+            db,
+            onLeftWaiting = { saiuDaEspera += it },
+            onCancelledConfirmations = { clientId, confirmations ->
+                recordUnsentConfirmationWarning(db, settings, clientId, confirmations)
+            },
+        )
+        return comRegistro to settings
+    }
+
+    @Test
+    fun `bloquearComFotos records unsent confirmation warning after commit, keeps it after undo, skips cancelled order and skips on rollback`() = runBlocking {
+        val (acoesComAviso, settings) = acoesComRegistro()
+        dao.saveClient(cliente("c-paulo", "Paulo Cesar", "34997021111"))
+        db.orders().insertOrder(testOrderEntity(id = "ord-paulo", orderNumber = 1, clientId = "c-paulo", status = "NEW", createdAt = at("11:00", "2026-12-21")))
+        dao.saveMessagingBinding(conversa(brunoId, "Paulo Cesar", "c-paulo"))
+        dao.enqueue(OutboxEntity("reply:ev-bloq-foto", brunoId, "Pedido #1 anotado!", "confirm:ev-bloq-foto|o:ord-paulo"))
+
+        val fotos = acoesComAviso.bloquearComFotos(listOf(brunoId))
+
+        assertEquals(1, fotos.size)
+        assertEquals("CANCELLED", dao.outboxMessage("reply:ev-bloq-foto")?.state)
+        assertTrue(settings.isConfirmationWarningRecorded("reply:ev-bloq-foto"))
+        assertEquals(1, settings.dismissedConfirmationWarnings.size)
+        assertEquals(
+            "A resposta do pedido de Paulo Cesar já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp.",
+            settings.dismissedConfirmationWarnings.single().message,
+        )
+
+        // Desfazer o bloqueio não devolve a confirmação cancelada: o aviso continua em Funcionamento.
+        assertTrue(acoesComAviso.desfazerBloqueios(fotos, at("09:11")))
+        assertEquals(1, settings.dismissedConfirmationWarnings.size)
+        assertTrue(settings.isConfirmationWarningRecorded("reply:ev-bloq-foto"))
+
+        // Pedido já cancelado não gera aviso ao bloquear.
+        assertEquals(1, settings.clearDismissedConfirmationWarnings())
+        db.orders().insertOrder(testOrderEntity(id = "ord-paulo-canc", orderNumber = 2, clientId = "c-paulo", status = "CANCELLED", createdAt = at("11:05", "2026-12-21")))
+        dao.enqueue(OutboxEntity("reply:ev-bloq-canc", brunoId, "Pedido #2 anotado!", "confirm:ev-bloq-canc|o:ord-paulo-canc"))
+        assertEquals(1, acoesComAviso.bloquearComFotos(listOf(brunoId)).size)
+        assertEquals("CANCELLED", dao.outboxMessage("reply:ev-bloq-canc")?.state)
+        assertFalse(settings.isConfirmationWarningRecorded("reply:ev-bloq-canc"))
+        assertTrue("pedido já cancelado não gera aviso", settings.dismissedConfirmationWarnings.isEmpty())
+
+        // Rollback na transação não pode gravar aviso.
+        dao.saveClient(cliente("c-luiz", "Luiz Neto", "34997022222"))
+        db.orders().insertOrder(testOrderEntity(id = "ord-luiz", orderNumber = 3, clientId = "c-luiz", status = "NEW", createdAt = at("11:10", "2026-12-21")))
+        dao.saveMessagingBinding(conversa(felipeId, "Luiz Neto", "c-luiz"))
+        dao.enqueue(OutboxEntity("reply:ev-bloq-roll", felipeId, "Pedido #3 anotado!", "confirm:ev-bloq-roll|o:ord-luiz"))
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_bloq_foto_outbox BEFORE UPDATE ON outbox BEGIN SELECT RAISE(ABORT, 'rollback'); END",
+        )
+        val falha = runCatching { acoesComAviso.bloquearComFotos(listOf(felipeId)) }
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_bloq_foto_outbox")
+        assertTrue(falha.isFailure)
+        assertEquals("PENDING", dao.outboxMessage("reply:ev-bloq-roll")?.state)
+        assertFalse(settings.isConfirmationWarningRecorded("reply:ev-bloq-roll"))
+        assertTrue(settings.dismissedConfirmationWarnings.isEmpty())
+    }
+
+    @Test
+    fun `religarELimpar records unsent confirmation warning for the previous client after commit and skips when unchanged or rolled back`() = runBlocking {
+        val (acoesComAviso, settings) = acoesComRegistro()
+        dao.saveClient(cliente("c-paulo", "Paulo Cesar", "34997021111"))
+        dao.saveClient(cliente("c-marcos", "Marcos Dias", "34997023333"))
+        db.orders().insertOrder(testOrderEntity(id = "ord-rel", orderNumber = 1, clientId = "c-paulo", status = "NEW", createdAt = at("11:00", "2026-12-21")))
+        dao.saveMessagingBinding(conversa(brunoId, "Paulo Cesar", "c-paulo"))
+        dao.enqueue(OutboxEntity("reply:ev-rel-1", brunoId, "Pedido #1 anotado!", "confirm:ev-rel-1|o:ord-rel"))
+
+        // Confirmar o mesmo cliente: nada muda, não cancela e não avisa.
+        assertTrue(acoesComAviso.religarELimpar(brunoId, "c-paulo", now))
+        assertEquals("PENDING", dao.outboxMessage("reply:ev-rel-1")?.state)
+        assertTrue(settings.dismissedConfirmationWarnings.isEmpty())
+
+        // Rollback durante religar não pode avisar.
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_religar_outbox BEFORE UPDATE ON outbox BEGIN SELECT RAISE(ABORT, 'rollback'); END",
+        )
+        val falha = runCatching { acoesComAviso.religarELimpar(brunoId, "c-marcos", now) }
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_religar_outbox")
+        assertTrue(falha.isFailure)
+        assertEquals("PENDING", dao.outboxMessage("reply:ev-rel-1")?.state)
+        assertTrue(settings.dismissedConfirmationWarnings.isEmpty())
+
+        // Religar de verdade para outro cliente: cancela a confirmação pendente e avisa com o nome do cliente anterior.
+        assertTrue(acoesComAviso.religarELimpar(brunoId, "c-marcos", now))
+        assertEquals("CANCELLED", dao.outboxMessage("reply:ev-rel-1")?.state)
+        assertTrue(settings.isConfirmationWarningRecorded("reply:ev-rel-1"))
+        assertEquals(
+            "A resposta do pedido de Paulo Cesar já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp.",
+            settings.dismissedConfirmationWarnings.single().message,
+        )
     }
 }

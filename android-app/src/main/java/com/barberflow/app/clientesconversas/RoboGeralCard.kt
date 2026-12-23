@@ -57,6 +57,7 @@ import com.barberflow.app.instalacao.evaluateRobotSwitch
 import com.barberflow.app.messaging.RobotStatus
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
+import com.barberflow.app.ui.shell.MainTab
 import com.barberflow.app.ui.theme.BarberColors
 
 /** Como o robô geral aparece no topo de Clientes (telas 01, 01b, 01c, 01d). */
@@ -93,6 +94,7 @@ internal fun roboGeralEstado(robot: RobotStatus?, atendendoAgora: Int): RoboGera
         serviceBound = robot.listenerConnected,
         whatsappBusinessInstalled = robot.whatsappBusinessInstalled,
         androidSupported = robot.androidSupported,
+        storeRegistered = robot.storeRegistered,
     )
     // Pausado de propósito e com tudo pronto: é só o robô desligado para todos.
     if (cabecalho.tone == RobotHeaderTone.PAUSED) return RoboGeralEstado.Desligado
@@ -118,12 +120,13 @@ internal fun RoboGeralEstado.agora(): RoboAgora = when (this) {
  * ativação (ordem de [robotHeaderStatus]); o destino segue essa mesma ordem, senão o botão levaria a um lugar e a frase
  * falaria de outro.
  */
-private fun destinoDoMotivo(robot: RobotStatus): Destination =
-    if (robot.operationalConsent && robot.notificationPermission && !robot.licensed) {
-        Destination.InstalacaoItem(InstallItem.ATIVACAO)
-    } else {
-        Destination.RoboGuia
-    }
+private fun destinoDoMotivo(robot: RobotStatus): Destination = when {
+    !robot.operationalConsent || !robot.notificationPermission -> Destination.RoboGuia
+    !robot.licensed -> Destination.InstalacaoItem(InstallItem.ATIVACAO)
+    // O nome da casa se escreve na aba Casa.
+    robot.whatsappBusinessInstalled && !robot.storeRegistered -> Destination.Tab(MainTab.ADEGA)
+    else -> Destination.RoboGuia
+}
 
 private val CARTAO_CHAVE = RoundedCornerShape(28.dp)
 private val CARTAO_ATENCAO = RoundedCornerShape(20.dp)

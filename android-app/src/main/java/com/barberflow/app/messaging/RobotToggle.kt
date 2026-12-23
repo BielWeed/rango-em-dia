@@ -3,6 +3,9 @@ package com.barberflow.app.messaging
 import android.content.Context
 import androidx.core.app.NotificationManagerCompat
 import com.barberflow.app.activation.ActivationRuntime
+import com.barberflow.app.adega.data.storeRegistered
+import com.barberflow.app.adega.ui.UNREGISTERED_STORE_WARNING
+import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.instalacao.MotivoNaoPodeLigarRobo
 import com.barberflow.app.instalacao.motivoNaoPodeLigarRobo
 import com.barberflow.app.instalacao.podeLigarRobo
@@ -19,7 +22,7 @@ internal data class ResultadoRobo(val mensagem: String, val aviso: Boolean)
  * parada), o vigia e o serviço em primeiro plano do APK. Nunca mexe no termo aceito (`operationalEnabled`) nem em
  * `bot_settings.paused`, e não para o serviço em primeiro plano: quem confere isso é o `KeepAlive.reconcile`.
  *
- * Lê licença, permissão e preferências: chamar só FORA da thread principal (`host.execute` já roda em Dispatchers.IO).
+ * Lê licença, permissão, preferências e o cadastro da loja: chamar só FORA da thread principal (`host.execute` já roda em Dispatchers.IO).
  * [ligarRobo] é `suspend` porque a ativação se inicializa em corrotina.
  */
 internal fun desligarRobo(context: Context): ResultadoRobo {
@@ -33,7 +36,7 @@ internal fun desligarRobo(context: Context): ResultadoRobo {
  * `KeepAlive` é um no-op: ligar nunca inicia o serviço em primeiro plano. Repetir é seguro: ligar duas vezes dá a mesma
  * resposta e o vigia só se arma se ainda não houver um.
  */
-internal suspend fun ligarRobo(context: Context): ResultadoRobo {
+internal suspend fun ligarRobo(context: Context, db: AppDatabase): ResultadoRobo {
     val settings = MessagingSettings(context)
     val activation = ActivationRuntime.get(context).also { it.initialize() }
     val permission = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
@@ -56,6 +59,8 @@ internal suspend fun ligarRobo(context: Context): ResultadoRobo {
         }
         return ResultadoRobo(texto, aviso = true)
     }
+    // Loja sem nome não recebe resposta (a mesma trava do guia): "Robô ligado." seria mentira.
+    if (!storeRegistered(db)) return ResultadoRobo(UNREGISTERED_STORE_WARNING, aviso = true)
     // Lido ANTES de religar, como a Instalação sempre fez: a decisão do texto não depende do que o religar grava.
     val servicoConectado = settings.listenerConnected
     settings.setPausedByOwner(context, false)

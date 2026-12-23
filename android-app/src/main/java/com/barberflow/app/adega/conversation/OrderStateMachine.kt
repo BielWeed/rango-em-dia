@@ -17,6 +17,7 @@ import com.barberflow.app.adega.domain.ResultadoDaGravacao
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.adega.domain.Temperature
 import com.barberflow.app.conversation.paginateMenuItems
+import com.barberflow.app.messaging.FUTURE_GENERATION_TOLERANCE_MS
 import com.barberflow.app.messaging.MediaKind
 import java.time.Instant
 import java.time.ZoneId
@@ -52,7 +53,13 @@ class OrderStateMachine(
     ): OrderDecision {
         if (ctx.loja != null) return restaurante.responder(state, input, ctx)
         val decision = decide(state, input, ctx)
-        return if (decision is OrderDecision.Reply) applyClosedNoticeWindow(state, decision, ctx) else decision
+        if (decision !is OrderDecision.Reply) return decision
+        val windowed = applyClosedNoticeWindow(state, decision, ctx)
+        // Com a tela perdida, o "0" no cadastro e o APAGAR repetido trazem a pergunta inteira de novo: é ela que precisa sair.
+        val asksAgain = windowed.reply is OrderReply.AskName ||
+            windowed.reply is OrderReply.AskAge18 ||
+            windowed.reply == OrderReply.LgpdConfirm
+        return if (ctx.screenUndelivered && asksAgain) windowed.copy(menuRebuilt = true) else windowed
     }
 
     /**
@@ -81,7 +88,10 @@ class OrderStateMachine(
         // O LgpdKept (cancelar o APAGAR com a loja fechada) traz o aviso de loja fechada: abre ou renova a janela como o
         // StoreClosed, mas NUNCA sai calado, nem com a janela ativa e o aviso anterior entregue (é resposta ao cliente que
         // acabou de pedir para apagar os dados, não repetição do aviso).
-        if (decision.reply is OrderReply.StoreClosed && until != null && ctx.now < until && ctx.closedNoticeDelivered) {
+        // Janela mais longa que a própria janela só existe com o relógio adiantado e depois corrigido: não silencia.
+        if (decision.reply is OrderReply.StoreClosed && until != null && ctx.now < until &&
+            until - ctx.now <= CLOSED_NOTICE_WINDOW_MS + FUTURE_GENERATION_TOLERANCE_MS && ctx.closedNoticeDelivered
+        ) {
             return decision.copy(
                 reply = null,
                 next = decision.next.copy(closedNoticeUntil = until, closedNoticeOutboxId = noticeId),
@@ -135,29 +145,44 @@ class OrderStateMachine(
         }
 
         // 3. STATUS — funciona em qualquer passo e mesmo com a loja fechada.
-        val menuNumbers = menuNumberShortcutsActive(state, ctx)
-        if (isText && isStatusRequest(normalized, menuNumbers)) {
-            return handleStatus(state, ctx)
+        // Tela do passo que não chegou: "3" e "4" também são número de uma tela que o cliente não leu.
+        val screenLost = ctx.screenUndelivered && state.step.answersAScreen()
+        val menuNumbers = !screenLost && menuNumberShortcutsActive(state, ctx)
+        // STATUS e mídia respondem antes da regra 7 e renovam a hora da conversa: sem isto, o pedido abandonado ontem
+        // voltava a valer e um "1" o confirmava.
+        val live = if (ctx.timedOut && state.step.holdsDraft()) {
+            OrderConversationState(step = OrderStep.START, orderKey = newOrderKey())
+        } else {
+            state
+        }
+        if (isText && isStatusRequest(normalized, menuNumbers, input.text)) {
+            return handleStatus(live, ctx)
         }
 
         // 4. Pedido de atendimento humano — funciona em qualquer passo e com a loja fechada.
-        if (isText && isHumanRequest(normalized, menuNumbers)) {
+        if (isText && isHumanRequest(normalized, menuNumbers, input.text)) {
             return handoffHuman(state, ctx)
         }
 
         // 5. Mídia (localização, comprovante Pix, áudio/foto/figurinha/outros).
         if (!isText) {
-            return handleMedia(state, input.mediaKind, ctx)
+            return handleMedia(live, input.mediaKind, ctx)
         }
 
         // 6. 0 / menu / reiniciar.
-        if (isMenuCommand(normalized)) {
+        if (isMenuCommand(normalized, input.text)) {
             return handleMenuReset(state, ctx)
         }
 
         // 7. Tempo esgotado (limpa rascunho e zera minorThisSession).
         if (ctx.timedOut) {
             return handleTimeout(state, ctx)
+        }
+
+        // A tela do passo atual não chegou: nada do que o cliente mandou escolhe, grava ou conta erro. Comandos, mídia e tempo
+        // esgotado já passaram acima; com a loja fechada só os passos que rodam mesmo fechada são reapresentados.
+        if (screenLost && (ctx.storeStatus.open || state.step.runsWithStoreClosed())) {
+            return representScreen(state, ctx)
         }
 
         // Confirmação LGPD precisa funcionar mesmo com a loja fechada.
@@ -180,12 +205,6 @@ class OrderStateMachine(
         // 8. Loja fechada (bloqueia abertura de cardápio, navegação e fechamento).
         if (!ctx.storeStatus.open) {
             return storeClosedDecision(state, ctx)
-        }
-
-        // 8-bis. Lista refeita que ainda não SAIU: o número digitado vem da tela VELHA e cairia num item que o cliente
-        // não viu. Não escolhe nada: reenvia a lista de agora (porte da corrida do menu do Barber Flow, 05a9e04).
-        if (ctx.rebuiltMenuUndelivered && isListDependentChoice(state, input.text, normalized)) {
-            return reprintCurrentList(state, ctx, unrecognized = false)
         }
 
         // 9. Passo atual.
@@ -266,7 +285,15 @@ class OrderStateMachine(
 
         if (latest == null) {
             // Loja fechada: o menu de pedidos do "não encontrei" cairia no silêncio do aviso de loja fechada. Diz só o horário.
-            if (ctx.storeStatus.open) return OrderDecision.Reply(next = nextState, reply = OrderReply.OrderStatusNone)
+            if (ctx.storeStatus.open) {
+                // O "não encontrei" traz as opções do menu principal. Onde o "1" do passo atual confirma algo (o pedido, os
+                // 18 anos, apagar os dados), o "1 Fazer pedido" cairia nessa confirmação: mostra de novo a própria pergunta.
+                return if (nextState.step in CONFIRMING_STEPS) {
+                    representScreen(nextState, ctx)
+                } else {
+                    OrderDecision.Reply(next = nextState, reply = OrderReply.OrderStatusNone)
+                }
+            }
             // A resposta repete o aviso de loja fechada ("assim que abrirmos, é só mandar uma mensagem"), sem menu: o estado
             // tem de ser o desse aviso, em QUALQUER passo. Ficar no passo antigo faria o "oi" da reabertura virar "não consegui
             // entender", nome do cliente (ASK_NAME) ou endereço (ADDRESS_TEXT). É o mesmo reset do storeClosedDecision.
@@ -420,7 +447,7 @@ class OrderStateMachine(
                 ),
                 effects = extraEffects,
                 unrecognizedInput = unrecognized,
-            ).asRebuiltMenu()
+            ).asRepeatedOptions(ctx)
         }
         val optionsText = currentPromptOptions(targetState, ctx)
         return OrderDecision.Reply(
@@ -432,7 +459,7 @@ class OrderStateMachine(
             ),
             effects = extraEffects,
             unrecognizedInput = unrecognized,
-            menuRebuilt = ctx.rebuiltMenuUndelivered && targetState.hasSelectableMenu(),
+            menuRebuilt = ctx.screenUndelivered && targetState.optionsRepeatScreen(),
         )
     }
 
@@ -465,8 +492,13 @@ class OrderStateMachine(
                 page = 0,
                 afterLocation = true,
             ).let { opened ->
-                // Já havia uma lista de bairros na tela do cliente e a nova pode ser outra: segura os números até ela sair.
-                if (state.step == OrderStep.NEIGHBORHOOD && opened.next.menu != state.menu) opened.asRebuiltMenu() else opened
+                // Já havia uma lista de bairros na tela do cliente e a nova pode ser outra, ou a dele nem chegou: a tela
+                // passa a ser esta, e os números esperam ela sair.
+                if (state.step == OrderStep.NEIGHBORHOOD && (ctx.screenUndelivered || opened.next.menu != state.menu)) {
+                    opened.asRebuiltMenu()
+                } else {
+                    opened
+                }
             }
 
             else -> {
@@ -531,14 +563,14 @@ class OrderStateMachine(
                             next = stale.next,
                             reply = OrderReply.LocationNoted(OrderReplyFormatter(ctx.withEmojis).options(requireNotNull(stale.reply))),
                             effects = effects,
-                        ).asRebuiltMenu()
+                        ).asRepeatedOptions(ctx)
                     }
                 } else {
                     OrderDecision.Reply(
                         next = nextState,
                         reply = OrderReply.LocationNoted(currentPromptOptions(nextState, ctx)),
                         effects = effects,
-                        menuRebuilt = ctx.rebuiltMenuUndelivered && nextState.hasSelectableMenu(),
+                        menuRebuilt = ctx.screenUndelivered && nextState.optionsRepeatScreen(),
                     )
                 }
             }
@@ -1151,6 +1183,121 @@ class OrderStateMachine(
         return openQuantityForOffer(state, ctx, offer)
     }
 
+    /** A oferta que esperava a quantidade deixou de valer: a gelada em falta vira natural; senão, volta às embalagens. */
+    private fun quantityOfferGone(
+        state: OrderConversationState,
+        ctx: OrderTurnContext,
+        productId: String,
+        variantId: String,
+        temperature: Temperature,
+    ): OrderDecision.Reply {
+        val includeAlcohol = !state.minorThisSession && ctx.storeStatus.alcoholAllowed
+        val onlyOffer = sellableOffersForProduct(ctx, productId, includeAlcohol)
+            .filter { it.variant.id == variantId }
+            .singleOrNull()
+        if (onlyOffer != null && isColdOutOfStockFor(onlyOffer.product, onlyOffer.variant, onlyOffer.temperature)) {
+            return openQuantityForOffer(state, ctx, onlyOffer)
+        }
+        val outLabel = ctx.catalog.product(productId)?.let { p ->
+            formatItemLabel(p.name, ctx.catalog.variant(variantId)?.label.orEmpty(), temperature)
+        } ?: "Esse item"
+        return openVariants(state, ctx, productId = productId, page = 0, outOfStockItem = outLabel).asRebuiltMenu()
+    }
+
+    /**
+     * A tela do passo atual não chegou ao cliente: ele a recebe de novo, inteira e com o catálogo, o preço e o estoque de
+     * agora, sem escolher nada nem contar erro. Ela só vale depois de sair (`menuRebuilt`).
+     */
+    private fun representScreen(state: OrderConversationState, ctx: OrderTurnContext): OrderDecision.Reply {
+        val screen = currentScreen(state, ctx)
+        val next = if (screen.next.step == state.step) {
+            screen.next.copy(
+                invalidCount = state.invalidCount,
+                mediaCount = state.mediaCount,
+                softErrorCount = state.softErrorCount,
+            )
+        } else {
+            screen.next
+        }
+        return screen.copy(next = next, menuRebuilt = true)
+    }
+
+    private fun currentScreen(state: OrderConversationState, ctx: OrderTurnContext): OrderDecision.Reply {
+        fun asStored() = OrderDecision.Reply(next = state, reply = promptForStep(state, ctx))
+        return when (state.step) {
+            OrderStep.ASK_NAME -> if (ctx.customer.nameConfirmed) handleStart(state, ctx) else asStored()
+            OrderStep.ASK_AGE_18 ->
+                if (ctx.customer.age18ConfirmedAt != null || state.minorThisSession) handleStart(state, ctx) else asStored()
+            OrderStep.CATEGORY -> openCategories(state, ctx, page = state.page).let {
+                if (state.cart.isEmpty()) withOpenOrderNotice(it, ctx) else it
+            }
+            OrderStep.PRODUCT -> openProducts(state, ctx, categoryId = state.categoryId.orEmpty(), page = state.page)
+            OrderStep.VARIANT -> openVariants(state, ctx, productId = state.selectedProductId.orEmpty(), page = state.page)
+            OrderStep.TEMPERATURE -> openTemperatures(
+                state,
+                ctx,
+                productId = state.selectedProductId.orEmpty(),
+                variantId = state.selectedVariantId.orEmpty(),
+            )
+            OrderStep.CART -> if (state.cart.isEmpty()) {
+                openCategories(state, ctx, page = 0)
+            } else {
+                openCart(state, state.cart, ctx, feedback = "", page = state.page)
+            }
+            OrderStep.QUANTITY -> quantityScreen(state, ctx)
+            OrderStep.RETURNABLE_BOTTLE -> OrderCheckout.askBottleReturn(state, ctx)
+            OrderStep.REPEAT_ADDRESS -> withOpenOrderNotice(OrderCheckout.startRepeatLastOrder(state, ctx), ctx)
+            OrderStep.ADDRESS_CHOICE -> OrderCheckout.openAddressChoice(state, ctx)
+            OrderStep.NEIGHBORHOOD ->
+                OrderCheckout.openNeighborhoods(state, ctx, page = state.page, afterLocation = state.hasLocationPin)
+            OrderStep.ADDRESS_TEXT -> if (OrderCheckout.activeNeighborhood(ctx, state.neighborhoodId) == null) {
+                OrderCheckout.openNeighborhoods(state, ctx, page = 0, afterLocation = state.hasLocationPin)
+            } else {
+                asStored()
+            }
+            OrderStep.PAYMENT -> OrderCheckout.openPayment(state, ctx)
+            OrderStep.CHANGE -> if (OrderCheckout.activeNeighborhood(ctx, state.neighborhoodId) == null) {
+                OrderCheckout.openNeighborhoods(state, ctx, page = 0, afterLocation = state.hasLocationPin)
+            } else {
+                asStored()
+            }
+            OrderStep.REVIEW -> OrderCheckout.openReview(state, ctx, newOrderKey)
+            OrderStep.ADDRESS_LOCATION_COMPLEMENT,
+            OrderStep.MAIN_MENU,
+            OrderStep.LGPD_CONFIRM,
+            OrderStep.START,
+            OrderStep.COMPLETE,
+            OrderStep.HANDOFF,
+            // Passo do restaurante: não chega aqui, quem reapresenta é a conversa dele.
+            OrderStep.PEDIDO,
+            -> asStored()
+        }
+    }
+
+    private fun quantityScreen(state: OrderConversationState, ctx: OrderTurnContext): OrderDecision.Reply {
+        val productId = state.selectedProductId
+        val variantId = state.selectedVariantId
+        val temperature = state.selectedTemperature
+        if (productId != null && variantId != null && temperature != null) {
+            val includeAlcohol = !state.minorThisSession && ctx.storeStatus.alcoholAllowed
+            val offer = ctx.catalog.offer(productId, variantId, temperature)
+            return if (offer == null || (!includeAlcohol && offer.product.isAlcoholic)) {
+                quantityOfferGone(state, ctx, productId, variantId, temperature)
+            } else {
+                openQuantityForOffer(state, ctx, offer)
+            }
+        }
+        // Mudando a quantidade do último item do carrinho.
+        val last = state.cart.lastOrNull() ?: return openCategories(state, ctx, page = 0)
+        val stockCount = ctx.catalog.offer(last.productId, last.variantId, last.temperature)?.variant?.stockCount
+            ?: ctx.catalog.variant(last.variantId)?.stockCount
+        return if (remainingStockForVariant(state.cart, last.variantId, stockCount, excludeLastLine = true) == 0) {
+            OrderCheckout.removeUnavailableLine(state, last, ctx)
+        } else {
+            OrderDecision.Reply(next = state, reply = promptForStep(state, ctx))
+        }
+    }
+
     private fun softQuantityError(
         state: OrderConversationState,
         reply: OrderReply,
@@ -1332,17 +1479,7 @@ class OrderStateMachine(
         if (addingNew) {
             val offer = ctx.catalog.offer(selectedProductId, selectedVariantId, selectedTemperature)
             if (offer == null || (!includeAlcohol && offer.product.isAlcoholic)) {
-                val remainingVariantOffers = sellableOffersForProduct(ctx, selectedProductId, includeAlcohol)
-                    .filter { it.variant.id == selectedVariantId }
-                val onlyOffer = remainingVariantOffers.singleOrNull()
-                if (onlyOffer != null && isColdOutOfStockFor(onlyOffer.product, onlyOffer.variant, onlyOffer.temperature)) {
-                    return openQuantityForOffer(state, ctx, onlyOffer)
-                }
-                val outLabel = ctx.catalog.product(selectedProductId)?.let { p ->
-                    formatItemLabel(p.name, ctx.catalog.variant(selectedVariantId)?.label.orEmpty(), selectedTemperature)
-                } ?: "Esse item"
-                return openVariants(state, ctx, productId = selectedProductId, page = 0, outOfStockItem = outLabel)
-                    .asRebuiltMenu()
+                return quantityOfferGone(state, ctx, selectedProductId, selectedVariantId, selectedTemperature)
             }
 
             val qty = parseQuantity(input.text)
@@ -1579,12 +1716,12 @@ internal fun menuNumberShortcutsActive(state: OrderConversationState, customer: 
     state.step == OrderStep.MAIN_MENU || (state.step == OrderStep.COMPLETE && isRegistrationComplete(state, customer))
 
 /** "status"/"meu pedido", ou "3" onde [menuNumbers] (atalho do menu) vale: o pedido de status da máquina e do coordenador. */
-internal fun isStatusRequest(normalized: String, menuNumbers: Boolean): Boolean =
-    isStatusCommand(normalized) || (menuNumbers && normalized == "3")
+internal fun isStatusRequest(normalized: String, menuNumbers: Boolean, rawText: String = normalized): Boolean =
+    isStatusCommand(normalized) || (menuNumbers && parseMenuNumber(rawText) == 3)
 
 /** "loja"/"atendente", ou "4" onde [menuNumbers] (atalho do menu) vale: o pedido de uma pessoa da máquina e do coordenador. */
-internal fun isHumanRequest(normalized: String, menuNumbers: Boolean): Boolean =
-    isHumanCommand(normalized) || (menuNumbers && normalized == "4")
+internal fun isHumanRequest(normalized: String, menuNumbers: Boolean, rawText: String = normalized): Boolean =
+    isHumanCommand(normalized) || (menuNumbers && parseMenuNumber(rawText) == 4)
 
 /** Início de conversa de cliente cadastrado já é o menu principal: é onde "3" e "4" passam a valer. */
 internal fun idleToMainMenu(state: OrderConversationState, ctx: OrderTurnContext): OrderConversationState =
@@ -2006,7 +2143,7 @@ private fun noStockLeft(
             cart = state.cart,
             ctx = ctx,
             feedback = "Você já tem no carrinho todas as unidades disponíveis de $header",
-        )
+        ).asRebuiltMenu()
     }
     return openProducts(
         state = state,
@@ -2047,6 +2184,8 @@ internal fun openQuantityForOffer(
             remainingStock = remaining,
             onlyNaturalNotice = onlyNaturalNotice,
         ),
+        // "Agora só temos natural" troca o que o cliente pediu: a quantidade só vale depois de ele ler o aviso.
+        menuRebuilt = onlyNaturalNotice,
     )
 }
 
@@ -2260,11 +2399,7 @@ internal fun invalidForCurrentStep(state: OrderConversationState, ctx: OrderTurn
     if (nextInvalid >= 3) {
         return loopBreaker(state, ctx)
     }
-    return reprintCurrentList(
-        state.copy(invalidCount = nextInvalid, mediaCount = 0, softErrorCount = 0),
-        ctx,
-        unrecognized = true,
-    )
+    return reprintCurrentList(state.copy(invalidCount = nextInvalid, mediaCount = 0, softErrorCount = 0), ctx)
 }
 
 /**
@@ -2274,11 +2409,7 @@ internal fun invalidForCurrentStep(state: OrderConversationState, ctx: OrderTurn
  * acabou de ver, e não com o que o estado velho guardava (porte do Barber Flow 7cdb2ae/05a9e04). Lista que ainda vale
  * sai igual, sem renumerar (item novo ou preço novo não refaz a lista).
  */
-private fun reprintCurrentList(
-    state: OrderConversationState,
-    ctx: OrderTurnContext,
-    unrecognized: Boolean,
-): OrderDecision.Reply {
+private fun reprintCurrentList(state: OrderConversationState, ctx: OrderTurnContext): OrderDecision.Reply {
     val rebuilt = staleMenuRebuild(state, ctx)
     if (rebuilt != null) {
         val rebuiltReply = rebuilt.reply
@@ -2287,14 +2418,13 @@ private fun reprintCurrentList(
         return OrderDecision.Reply(
             next = refreshed,
             reply = OrderReply.InvalidInput(OrderReplyFormatter(ctx.withEmojis).options(rebuiltReply)),
-            unrecognizedInput = unrecognized,
+            unrecognizedInput = true,
         ).asRebuiltMenu()
     }
     return OrderDecision.Reply(
         next = state,
         reply = OrderReply.InvalidInput(currentPromptOptions(state, ctx)),
-        unrecognizedInput = unrecognized,
-        menuRebuilt = ctx.rebuiltMenuUndelivered && state.hasSelectableMenu(),
+        unrecognizedInput = true,
     )
 }
 
@@ -2314,9 +2444,69 @@ internal fun OrderStep.isListStep(): Boolean = when (this) {
 private fun OrderConversationState.hasSelectableMenu(): Boolean =
     step == OrderStep.CART || step == OrderStep.ADDRESS_CHOICE || (step.isListStep() && menu.isNotEmpty())
 
-/** Marca a resposta como "lista refeita" quando ela deixa uma lista numerada no estado (só aí há o que segurar). */
+/**
+ * As opções sozinhas (sem o título) mostram o que se escolhe? No menu principal e nas listas, sim. As do carrinho não
+ * trazem os itens e as de `ADDRESS_CHOICE` não trazem o endereço: resposta lateral ali não conta como a tela.
+ */
+private fun OrderConversationState.optionsRepeatScreen(): Boolean =
+    step == OrderStep.MAIN_MENU || (step != OrderStep.CART && step.isListStep() && menu.isNotEmpty())
+
+/** Resposta lateral com a lista refeita: os números esperam ela sair. De um carrinho não visto, nem isso: faltam os itens. */
+private fun OrderDecision.Reply.asRepeatedOptions(ctx: OrderTurnContext): OrderDecision.Reply =
+    if (ctx.screenUndelivered && next.step == OrderStep.CART) this else asRebuiltMenu()
+
+/**
+ * A resposta traz o que o cliente precisa para responder o passo [step]? Vale para a resposta lateral que toma o lugar de uma
+ * tela do mesmo lote, ainda não enviada: se traz, é ela que passa a ser a tela.
+ */
+internal fun OrderReply.showsWhatToAnswer(step: OrderStep): Boolean = when (this) {
+    // Trazem só as opções do passo, sem o título: no carrinho, no endereço salvo e no resumo falta do que se trata.
+    is OrderReply.MediaNotSupported, is OrderReply.LocationNoted, is OrderReply.InvalidInput ->
+        step !in setOf(OrderStep.CART, OrderStep.ADDRESS_CHOICE, OrderStep.REPEAT_ADDRESS, OrderStep.REVIEW)
+    // STATUS sem pedido em andamento imprime as opções do menu principal; com pedido, só o andamento.
+    is OrderReply.OrderStatusNone -> step == OrderStep.MAIN_MENU
+    is OrderReply.OrderStatusReply, is OrderReply.MediaPixReceipt -> false
+    // O resto é a própria tela, a pergunta feita de novo ou um aviso. Sem `else`: resposta nova tem de ser classificada aqui.
+    is OrderReply.AskName, is OrderReply.NameInvalid, is OrderReply.AskAge18, is OrderReply.MinorRestricted,
+    is OrderReply.MinorNoItems, is OrderReply.NoItemsAvailable, is OrderReply.MainMenu, is OrderReply.ChooseCategory,
+    is OrderReply.ChooseProduct, is OrderReply.ChooseVariant, is OrderReply.ChooseTemperature,
+    is OrderReply.CartSummary, is OrderReply.CartEmptied, is OrderReply.AskQuantity, is OrderReply.QuantityInvalid,
+    is OrderReply.QuantityTooHigh, is OrderReply.QuantityAboveStock, is OrderReply.MinOrderNotMet,
+    is OrderReply.RepeatLastOrder, is OrderReply.RepeatNoHistory, is OrderReply.AskBottleReturn,
+    is OrderReply.AddressChoice, is OrderReply.ChooseNeighborhood, is OrderReply.AskAddressText,
+    is OrderReply.AddressInvalid, is OrderReply.LocationReceivedAskComplement, is OrderReply.ChoosePayment,
+    is OrderReply.AskChange, is OrderReply.ChangeTooLow, is OrderReply.ChangeInvalid, is OrderReply.Review,
+    is OrderReply.PriceChangedConfirm, is OrderReply.StockShortageConfirm, is OrderReply.OrderConfirmed,
+    is OrderReply.StoreClosed, is OrderReply.AlcoholCutoffMidOrder, is OrderReply.OpenOrdersLimit,
+    is OrderReply.WithOpenOrderNotice, is OrderReply.OrderStatusNoneClosed, is OrderReply.LgpdConfirm,
+    is OrderReply.LgpdDeleted, is OrderReply.LgpdKept, is OrderReply.HandoffHuman, is OrderReply.LoopBreakerHandoff,
+    // A conversa do restaurante não usa esta conta: tem a marca dela.
+    is OrderReply.Texto -> true
+}
+
+/** Passos que respondem mesmo com a loja fechada: o APAGAR e o cadastro. */
+internal fun OrderStep.runsWithStoreClosed(): Boolean =
+    this == OrderStep.LGPD_CONFIRM || this == OrderStep.ASK_NAME || this == OrderStep.ASK_AGE_18
+
+/** Passos em que o "1" confirma algo que não se desfaz com outro número. */
+private val CONFIRMING_STEPS = setOf(OrderStep.REVIEW, OrderStep.ASK_AGE_18, OrderStep.LGPD_CONFIRM)
+
+/** Passos com pedido em montagem ou confirmação pendente, que o tempo esgotado descarta. Cadastro e menu não têm o que vencer. */
+internal fun OrderStep.holdsDraft(): Boolean = when (this) {
+    OrderStep.START, OrderStep.ASK_NAME, OrderStep.ASK_AGE_18, OrderStep.MAIN_MENU, OrderStep.COMPLETE, OrderStep.HANDOFF -> false
+    else -> true
+}
+
+/** Passos em que a mensagem do cliente responde a uma tela: só depois de ela chegar o número (ou o texto) vale. */
+internal fun OrderStep.answersAScreen(): Boolean =
+    this != OrderStep.START && this != OrderStep.COMPLETE && this != OrderStep.HANDOFF
+
+/**
+ * Marca a resposta como "lista refeita" quando ela deixa uma lista numerada no estado (só aí há o que segurar). A lista que
+ * sobrou com uma opção só cai direto na quantidade: o número digitado para a lista velha não pode virar quantidade.
+ */
 internal fun OrderDecision.Reply.asRebuiltMenu(): OrderDecision.Reply =
-    if (next.hasSelectableMenu()) copy(menuRebuilt = true) else this
+    if (next.hasSelectableMenu() || next.step == OrderStep.QUANTITY) copy(menuRebuilt = true) else this
 
 /**
  * Marca a paginação ("Ver mais"/"Anteriores") como lista refeita só quando a página ou a lista exibida
@@ -2333,20 +2523,6 @@ internal fun OrderDecision.Reply.asPageChangeFrom(previous: OrderConversationSta
 /** Categoria escolhida que sumiu: `openProducts` volta à lista de categorias, que é uma lista refeita. */
 internal fun OrderDecision.Reply.fallbackToCategoriesAsRebuilt(): OrderDecision.Reply =
     if (next.step == OrderStep.CATEGORY) asRebuiltMenu() else this
-
-/** O texto do cliente é a escolha de um item/opção de uma lista numerada (e não um comando que não depende dela)? */
-internal fun isListDependentChoice(state: OrderConversationState, text: String, normalized: String): Boolean {
-    val choice = parseMenuNumber(text)
-    return when (state.step) {
-        OrderStep.CART -> {
-            val cmd = normalized.trimEnd { it in "?!.,;:" }.trim()
-            cmd == "ver mais" || cmd == "anteriores" || choice != null
-        }
-
-        OrderStep.ADDRESS_CHOICE -> choice != null
-        else -> state.step.isListStep() && choice != null
-    }
-}
 
 /**
  * Se a lista guardada no estado tem item que o catálogo de agora não aceita mais, devolve a decisão do próprio abridor

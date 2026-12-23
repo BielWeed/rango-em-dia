@@ -10,6 +10,7 @@ import com.barberflow.app.adega.conversation.roomOrderTurnRunner
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.conversation.OutboxDispatcher
 import com.barberflow.app.conversation.OutboxSend
+import com.barberflow.app.data.OUTBOX_ACKNOWLEDGED_UNCERTAIN
 import com.barberflow.app.data.OutboxEntity
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -376,6 +377,23 @@ class StoreWaitingRepliesTest : OwnerNoticeHarness() {
         assertEquals("HANDOFF", step())
         clientSays("zero", "  0  ", 23)
         assertEquals("MAIN_MENU", step())
+    }
+
+    @Test fun `decorated zero returns from human waiting while phrases with zero stay waiting`() = runBlocking {
+        clientSays("ask-keep", "atendente", 0)
+        clientSays("bloco", "bloco 0", 11)
+        assertEquals("HANDOFF", step())
+        clientSays("space-nums", "0 12", 22)
+        assertEquals("HANDOFF", step())
+
+        for ((idx, zero) in listOf("0..", "0.", "0)", "0-", "*0*", "opção 0", "0️⃣", "0\u20E3").withIndex()) {
+            val min = 30L + idx * 2L
+            if (step() != "HANDOFF") clientSays("ask-$idx", "atendente", min)
+            assertEquals("HANDOFF", step())
+            clientSays("zero-$idx", zero, min + 1)
+            assertEquals("'$zero' devolve ao robô", "MAIN_MENU", step())
+            assertNull("'$zero' limpa o aviso", posted())
+        }
     }
 
     @Test fun `zero is accepted even when the 10 minute window is still open, and it is not a reminder`() = runBlocking {
@@ -763,6 +781,10 @@ class StoreWaitingRepliesTest : OwnerNoticeHarness() {
 
         val recent = listOf(row(HumanWaiting.waitKey(chat, now - 60_000L, "r"), "SENT"))
         assertFalse(HumanWaiting.plan(recent, chat, now).reminderDue)
+        val acknowledged = recent.map { it.copy(state = "FAILED", nextAttemptAt = OUTBOX_ACKNOWLEDGED_UNCERTAIN) }
+        assertFalse("incerta que a dona já conferiu pode ter saído: conta", HumanWaiting.plan(acknowledged, chat, now).reminderDue)
+        val failed = recent.map { it.copy(state = "FAILED") }
+        assertTrue("falha de verdade não conta", HumanWaiting.plan(failed, chat, now).reminderDue)
         val future = listOf(row(HumanWaiting.waitKey(chat, now + 60_000L, "f"), "SENT"))
         assertFalse("relógio recuado: na dúvida, calado", HumanWaiting.plan(future, chat, now).reminderDue)
         val carried = listOf(row(HumanWaiting.waitKey(chat, 0L, "p"), "PENDING"))

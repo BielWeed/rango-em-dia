@@ -20,6 +20,8 @@ import java.time.ZoneId
 import java.util.UUID
 import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.entende
+import com.barberflow.app.cardapio.mexeNoPedido
+import com.barberflow.app.cardapio.respostaDaCasa
 
 /** Sessão de conversa persistida por conversa para retomar o estado entre turnos. */
 data class StoredOrderSession(
@@ -74,8 +76,12 @@ data class OrderTurnOutcome(
     val state: OrderConversationState,
     /** true quando a resposta é um aviso "loja fechada" novo (o coordenador grava o id da outbox no estado). */
     val closedNoticeIssued: Boolean = false,
-    /** A resposta traz uma lista refeita do catálogo de agora (o coordenador grava o id da outbox em `rebuiltOutboxId`). */
+    /** A resposta traz uma lista refeita do catálogo de agora (o coordenador grava o id da outbox em `screenOutboxId`). */
     val menuRebuilt: Boolean = false,
+    /** A resposta traz o que o cliente precisa para responder o passo que ficou (ver `showsWhatToAnswer`). */
+    val showsWhatToAnswer: Boolean = false,
+    /** O STATUS com pedidos escondidos manda responder "4" para falar com a loja. */
+    val suggestsStoreNumber: Boolean = false,
     /** O turno levou a conversa ao atendimento da loja a pedido do cliente (efeito `MarkAttention(HUMAN)`). */
     val humanRequested: Boolean = false,
     /** Áudio, foto, comprovante de Pix ou "não entendi" três vezes: a resposta diz que a casa foi avisada, então ela é. */
@@ -111,6 +117,10 @@ class OrderTurnRunner(
 ) {
     private val machine = OrderStateMachine(newOrderKey)
     internal val atendeRestaurante: Boolean get() = restaurante != null
+
+    /** A loja está aberta em [now]? A mesma conta do contexto do turno. */
+    suspend fun storeOpen(now: Long): Boolean =
+        storeStatus.status(store.settings(), store.hours(), now, store.timeZone()).open
 
     suspend fun run(
         conversationId: String,
@@ -151,7 +161,7 @@ class OrderTurnRunner(
         timeoutMinutes: Int,
         reviewUndelivered: Boolean = false,
         closedNoticeDelivered: Boolean = false,
-        rebuiltMenuUndelivered: Boolean = false,
+        screenUndelivered: Boolean = false,
     ): OrderTurnOutcome {
         val currentState = stored?.state ?: OrderConversationState(orderKey = newOrderKey())
         val timedOut = stored != null && (now - stored.updatedAt) > timeoutMinutes.toLong() * 60_000L
@@ -164,7 +174,7 @@ class OrderTurnRunner(
             timedOut = timedOut,
             reviewUndelivered = reviewUndelivered,
             closedNoticeDelivered = closedNoticeDelivered,
-            rebuiltMenuUndelivered = rebuiltMenuUndelivered,
+            screenUndelivered = screenUndelivered,
         )
 
         val decision = machine.handle(currentState, input, ctx)
@@ -238,6 +248,8 @@ class OrderTurnRunner(
             state = finalState,
             closedNoticeIssued = replyDecision.closedNoticeIssued && !erased,
             menuRebuilt = replyDecision.menuRebuilt && !erased,
+            showsWhatToAnswer = finalReply?.showsWhatToAnswer(finalState.step) == true,
+            suggestsStoreNumber = (finalReply as? OrderReply.OrderStatusReply)?.let { it.hiddenCount > 0 && it.menuShortcuts } == true,
             humanRequested = replyDecision.effects.any { it is OrderEffect.MarkAttention && it.reason == AttentionReason.HUMAN },
             olharPor = replyDecision.effects.firstNotNullOfOrNull { (it as? OrderEffect.MarkAttention)?.reason?.takeIf { r -> r != AttentionReason.HUMAN } },
             createdOrderId = createdOrderId,
@@ -285,6 +297,14 @@ class OrderTurnRunner(
     internal suspend fun entendeNoPedido(clientId: String, pedido: Pedido, texto: String, now: Long): Boolean =
         entende(pedido, texto, if (texto.any { it.isLetter() }) restaurante?.loja(clientId, now) else null)
 
+    /** "Aceita cartão?" mandado logo depois do endereço ou da observação: é pergunta que a casa responde, não pedaço do que ele escreveu. */
+    internal suspend fun perguntaDaCasa(clientId: String, texto: String, now: Long): Boolean {
+        if (!texto.trim().endsWith('?') || texto.any { it.isDigit() }) return false
+        val loja = restaurante?.loja(clientId, now) ?: return false
+        val dito = normalizeCommand(texto)
+        return respostaDaCasa(dito, loja) != null && !mexeNoPedido(dito, loja)
+    }
+
     internal suspend fun saveSession(
         conversationId: String,
         clientId: String,
@@ -302,7 +322,7 @@ class OrderTurnRunner(
         timedOut: Boolean,
         reviewUndelivered: Boolean,
         closedNoticeDelivered: Boolean = false,
-        rebuiltMenuUndelivered: Boolean = false,
+        screenUndelivered: Boolean = false,
     ): OrderTurnContext {
         val catalogSnapshot = catalog.snapshot()
         val settings = store.settings()
@@ -331,7 +351,7 @@ class OrderTurnRunner(
             timedOut = timedOut,
             reviewUndelivered = reviewUndelivered,
             closedNoticeDelivered = closedNoticeDelivered,
-            rebuiltMenuUndelivered = rebuiltMenuUndelivered,
+            screenUndelivered = screenUndelivered,
             withEmojis = withEmojis,
             loja = restaurante?.loja(clientId, now),
             ultimo = if (anonymized) null else restaurante?.ultimo(clientId),

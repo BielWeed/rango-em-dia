@@ -1,6 +1,8 @@
 package com.barberflow.app.instalacao
 
+import com.barberflow.app.adega.ui.UNREGISTERED_STORE_WARNING
 import com.barberflow.app.diagnostics.DiagnosticOutboxCounts
+import com.barberflow.app.messaging.RobotAlertsState
 import com.barberflow.app.messaging.RobotStatus
 import com.barberflow.app.messaging.StoppedWithoutWarningCounts
 import com.barberflow.app.messaging.UNSUPPORTED_ANDROID_ROBOT_MESSAGE
@@ -56,6 +58,53 @@ fun timezoneOptionsFor(savedZoneId: String): List<TimezoneOption> {
     return BRAZIL_TIMEZONE_OPTIONS + TimezoneOption(id = clean, label = "Outro: $clean")
 }
 
+/** Identificadores IANA do Brasil (canônicos e aliases legados): fora deles o fuso do celular não serve de palpite. */
+private val BRAZIL_TIMEZONE_IDS: Set<String> = setOf(
+    "America/Araguaina",
+    "America/Bahia",
+    "America/Belem",
+    "America/Boa_Vista",
+    "America/Campo_Grande",
+    "America/Cuiaba",
+    "America/Eirunepe",
+    "America/Fortaleza",
+    "America/Maceio",
+    "America/Manaus",
+    "America/Noronha",
+    "America/Porto_Acre",
+    "America/Porto_Velho",
+    "America/Recife",
+    "America/Rio_Branco",
+    "America/Santarem",
+    "America/Sao_Paulo",
+    "Brazil/Acre",
+    "Brazil/DeNoronha",
+    "Brazil/East",
+    "Brazil/West",
+)
+
+/**
+ * Escolhe qual opção de [BRAZIL_TIMEZONE_OPTIONS] corresponde a [deviceZone] em [now]:
+ * primeiro pelo identificador exato (mantém Manaus distinto de Cuiabá), depois pela primeira
+ * opção com a mesma diferença de UTC agora. Fuso de fora do Brasil devolve `null`: Nova York viraria "Acre".
+ */
+internal fun resolveBrazilTimezoneOptionId(
+    deviceZone: ZoneId,
+    now: Instant = Instant.now(),
+): String? {
+    val cleanId = deviceZone.id.trim()
+    BRAZIL_TIMEZONE_OPTIONS.firstOrNull { it.id == cleanId }?.let { return it.id }
+    if (!isBrazilTimezone(deviceZone)) return null
+    // A tela chama America/Manaus de "Amazonas, Rondônia e Roraima": quem é de lá não pode ver "Mato Grosso".
+    if (cleanId in setOf("America/Porto_Velho", "America/Boa_Vista", "Brazil/West")) return "America/Manaus"
+    val deviceOffset = deviceZone.rules.getOffset(now)
+    return BRAZIL_TIMEZONE_OPTIONS.firstOrNull { option ->
+        ZoneId.of(option.id).rules.getOffset(now) == deviceOffset
+    }?.id
+}
+
+internal fun isBrazilTimezone(zone: ZoneId): Boolean = zone.id.trim() in BRAZIL_TIMEZONE_IDS
+
 /**
  * Monta as linhas do cartão "Como está o robô" usando apenas dados reais vindos do
  * [RobotStatus] e do diagnóstico local ([DiagnosticOutboxCounts] + restrição de bateria).
@@ -109,6 +158,11 @@ fun buildFuncionamentoStatusLines(
             text = "Robô desligado — falta o WhatsApp Business",
             tone = FuncionamentoStatusTone.ERROR,
         )
+        !robot.storeRegistered -> FuncionamentoStatusLine(
+            id = "robot",
+            text = UNREGISTERED_STORE_WARNING,
+            tone = FuncionamentoStatusTone.ERROR,
+        )
         else -> FuncionamentoStatusLine(
             id = "robot",
             text = "Robô pausado",
@@ -140,6 +194,11 @@ fun buildFuncionamentoStatusLines(
         !robot.licensed -> FuncionamentoStatusLine(
             id = "whatsapp",
             text = "Não está respondendo — ative o aparelho",
+            tone = FuncionamentoStatusTone.ERROR,
+        )
+        !robot.storeRegistered -> FuncionamentoStatusLine(
+            id = "whatsapp",
+            text = "Não está respondendo — coloque o nome da casa na aba Casa",
             tone = FuncionamentoStatusTone.ERROR,
         )
         else -> FuncionamentoStatusLine(
@@ -259,16 +318,20 @@ internal fun buildFuncionamentoAvisosLines(
 ): List<FuncionamentoStatusLine> {
     val lines = ArrayList<FuncionamentoStatusLine>(2)
     if (robot != null) {
-        lines += if (robot.alertsEnabled) {
-            FuncionamentoStatusLine(
+        lines += when (val alerts = robot.effectiveAlertsState) {
+            RobotAlertsState.Enabled -> FuncionamentoStatusLine(
                 id = "alerts",
                 text = "Avisos ligados: o celular te avisa se o robô parar",
                 tone = FuncionamentoStatusTone.OK,
             )
-        } else {
-            FuncionamentoStatusLine(
+            RobotAlertsState.StopAlertsOff -> FuncionamentoStatusLine(
                 id = "alerts",
                 text = ALERTS_OFF_TEXT,
+                tone = FuncionamentoStatusTone.ATTENTION,
+            )
+            is RobotAlertsState.ChannelsOff -> FuncionamentoStatusLine(
+                id = "alerts",
+                text = blockedAlertsText(alerts.channelNames),
                 tone = FuncionamentoStatusTone.ATTENTION,
             )
         }
@@ -302,3 +365,10 @@ internal const val STOPPED_WITHOUT_WARNING_LINE_ID = "stopped_without_warning"
 
 /** A frase aprovada para "os avisos estão desligados": a mesma na tela de Pedidos e aqui. */
 internal const val ALERTS_OFF_TEXT = "Avisos desligados: se o robô parar, você não fica sabendo."
+
+/** Frase para quando o aviso de parada segue ligado, mas canais específicos foram desligados no celular. */
+internal fun blockedAlertsText(channelNames: List<String>): String = when (channelNames.size) {
+    0 -> "Há avisos desligados no celular"
+    1 -> "Um aviso está desligado no celular: ${channelNames[0]}"
+    else -> "Avisos desligados no celular: ${channelNames.dropLast(1).joinToString(", ")} e ${channelNames.last()}"
+}

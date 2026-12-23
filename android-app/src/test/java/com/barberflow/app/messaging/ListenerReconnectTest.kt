@@ -2,6 +2,7 @@ package com.barberflow.app.messaging
 
 import android.app.Notification
 import android.app.Person
+import android.os.PowerManager
 import android.os.Process
 import android.service.notification.StatusBarNotification
 import org.junit.Assert.assertEquals
@@ -13,6 +14,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowPowerManager
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -248,7 +250,7 @@ class ListenerReconnectTest {
         val controller = Robolectric.buildService(WhatsAppNotificationService::class.java).create()
         try {
             val service = controller.get()
-            assertEquals(listOf(1_000L, 3_000L), service.reconnectSweepRetryDelaysMs)
+            assertEquals(listOf(1_000L, 3_000L, 10_000L, 30_000L, 120_000L), service.reconnectSweepRetryDelaysMs)
             service.reconnectSweepRetryDelaysMs = listOf(40L, 80L)
             service.profileSerialProvider = { 7L }
             service.rebindRequester = { }
@@ -326,6 +328,223 @@ class ListenerReconnectTest {
             assertFalse(settings.listenerConnected)
         } finally {
             controller.destroy()
+            settings.setListenerConnected(false)
+            settings.clearLocalData()
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun `onListenerConnected records diagnostic when all sweep retries fail`() {
+        val settings = MessagingSettings(context).apply {
+            setListenerConnected(false)
+            clearLocalData()
+            operationalEnabled = true
+            paused = false
+            diagnostic("Nenhum evento")
+        }
+        val controller = Robolectric.buildService(WhatsAppNotificationService::class.java).create()
+        try {
+            val service = controller.get()
+            service.reconnectSweepRetryDelaysMs = listOf(40L, 80L, 120L)
+            service.profileSerialProvider = { 7L }
+            val reads = AtomicInteger(0)
+            service.activeNotificationsProvider = {
+                when (reads.incrementAndGet()) {
+                    1, 3 -> throw SecurityException("bandeja indisponível")
+                    else -> null
+                }
+            }
+
+            service.onListenerConnected()
+
+            val deadline = System.currentTimeMillis() + 5_000L
+            while (settings.lastDiagnostic != TRAY_UNREADABLE_EXHAUSTED_DIAGNOSTIC) {
+                check(System.currentTimeMillis() < deadline) {
+                    "esgotamento das releituras deveria registrar diagnóstico para a dona (atual: ${settings.lastDiagnostic}, leituras: ${reads.get()})"
+                }
+                Thread.sleep(20)
+            }
+            assertEquals("leitura inicial e todas as releituras devem ser tentadas", 4, reads.get())
+            assertEquals(TRAY_UNREADABLE_EXHAUSTED_DIAGNOSTIC, settings.lastDiagnostic)
+            assertTrue("ouvinte segue conectado", settings.listenerConnected)
+            assertFalse("falha de leitura da bandeja não deve pausar o robô", settings.paused)
+        } finally {
+            controller.destroy()
+            settings.setListenerConnected(false)
+            settings.clearLocalData()
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun `onListenerDisconnected during sweep wait stops further reads and does not record tray unreadable diagnostic`() {
+        val settings = MessagingSettings(context).apply {
+            setListenerConnected(false)
+            clearLocalData()
+            operationalEnabled = true
+            paused = false
+            diagnostic("Nenhum evento")
+        }
+        val controller = Robolectric.buildService(WhatsAppNotificationService::class.java).create()
+        try {
+            val service = controller.get()
+            service.reconnectSweepRetryDelaysMs = listOf(40L, 400L)
+            service.listenerAccessReader = { true }
+            service.rebindRequester = { }
+            val reads = AtomicInteger(0)
+            val firstRetryStarted = CountDownLatch(1)
+            service.activeNotificationsProvider = {
+                if (reads.incrementAndGet() == 2) firstRetryStarted.countDown()
+                null
+            }
+
+            service.onListenerConnected()
+            assertTrue(
+                "primeira releitura da bandeja deve acontecer antes da desconexão",
+                firstRetryStarted.await(5, TimeUnit.SECONDS),
+            )
+
+            // Desconecta durante a espera da última releitura (400 ms): se ela rodasse, esgotaria e gravaria o diagnóstico.
+            service.onListenerDisconnected()
+            assertEquals("desconexão deve ocorrer após a leitura inicial e a 1ª releitura", 2, reads.get())
+            Thread.sleep(600)
+
+            assertEquals("nenhuma leitura deve acontecer depois de desconectar durante a espera", 2, reads.get())
+            assertEquals(LISTENER_DISCONNECTED_DIAGNOSTIC, settings.lastDiagnostic)
+            assertFalse(
+                "registro de não foi possível ler não pode aparecer após desconexão",
+                settings.lastDiagnostic == TRAY_UNREADABLE_EXHAUSTED_DIAGNOSTIC,
+            )
+            assertFalse(settings.listenerConnected)
+            assertFalse(settings.paused)
+        } finally {
+            controller.destroy()
+            settings.setListenerConnected(false)
+            settings.clearLocalData()
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun `late sweep holds partial wake lock during short wait, releases it on disconnect, and skips wake lock on long wait`() {
+        val settings = MessagingSettings(context).apply {
+            setListenerConnected(false)
+            clearLocalData()
+            operationalEnabled = true
+            paused = false
+        }
+        val controller = Robolectric.buildService(WhatsAppNotificationService::class.java).create()
+        try {
+            val service = controller.get()
+            service.listenerAccessReader = { true }
+            service.rebindRequester = { }
+            service.activeNotificationsProvider = { null }
+
+            // Espera curta (<= 30 s): segura o wake lock parcial e solta ao desconectar.
+            service.reconnectSweepRetryDelaysMs = listOf(10_000L)
+            val beforeShort = ShadowPowerManager.getLatestWakeLock()
+            service.onListenerConnected()
+
+            var shortLock: PowerManager.WakeLock? = null
+            val acquireDeadline = System.currentTimeMillis() + 5_000L
+            while (shortLock == null) {
+                val latest = ShadowPowerManager.getLatestWakeLock()
+                if (latest != null && latest !== beforeShort && latest.isHeld) {
+                    shortLock = latest
+                    break
+                }
+                check(System.currentTimeMillis() < acquireDeadline) {
+                    "espera curta da releitura deveria segurar wake lock parcial"
+                }
+                Thread.sleep(10)
+            }
+            val waitingLock = requireNotNull(shortLock)
+            assertTrue("wake lock deve ficar segurado durante a espera curta", waitingLock.isHeld)
+
+            service.onListenerDisconnected()
+            val releaseDeadline = System.currentTimeMillis() + 5_000L
+            while (waitingLock.isHeld) {
+                check(System.currentTimeMillis() < releaseDeadline) {
+                    "wake lock da releitura não foi solto ao desconectar"
+                }
+                Thread.sleep(10)
+            }
+            assertFalse("wake lock da releitura deve estar solto após desconectar", waitingLock.isHeld)
+
+            // Espera longa (> 30 s): não segura wake lock para não gastar bateria.
+            service.reconnectSweepRetryDelaysMs = listOf(120_000L)
+            val beforeLong = ShadowPowerManager.getLatestWakeLock()
+            service.onListenerConnected()
+            Thread.sleep(200)
+            val afterLong = ShadowPowerManager.getLatestWakeLock()
+            assertTrue(
+                "espera longa (> 30 s) não deve segurar wake lock",
+                afterLong == null || afterLong === beforeLong || !afterLong.isHeld,
+            )
+        } finally {
+            controller.destroy()
+            settings.setListenerConnected(false)
+            settings.clearLocalData()
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun `message arriving while the late sweep reads the tray is not replaced by the older snapshot`() {
+        val settings = MessagingSettings(context).apply {
+            setListenerConnected(false)
+            clearLocalData()
+            operationalEnabled = true
+            paused = false
+        }
+        val controller = Robolectric.buildService(WhatsAppNotificationService::class.java).create()
+        try {
+            val service = controller.get()
+            service.reconnectSweepRetryDelaysMs = listOf(40L)
+            service.profileSerialProvider = { 7L }
+            service.rebindRequester = { }
+            val old = operationalNotification(id = 1, body = "oi", postTime = 1_000L, shortcut = "chat-ordem-1")
+            val new = operationalNotification(id = 1, body = "quero 2 fardos", postTime = 3_000L, shortcut = "chat-ordem-1")
+            // Outra conversa, depois da velha no mesmo retrato: quando ela é tratada, a velha já passou pela fila.
+            val other = operationalNotification(id = 2, body = "bom dia", postTime = 2_000L, shortcut = "chat-ordem-2")
+            val handled = CopyOnWriteArrayList<String>()
+            val otherHandled = CountDownLatch(1)
+            val newHandled = CountDownLatch(1)
+            service.operationalAttemptHandler = { work ->
+                val body = work.batch.events.last().body
+                handled += body
+                if (body == "bom dia") otherHandled.countDown()
+                if (body == "quero 2 fardos") newHandled.countDown()
+                null
+            }
+            val reads = AtomicInteger(0)
+            val posting = CountDownLatch(1)
+            val poster = Thread {
+                posting.countDown()
+                service.onNotificationPosted(new)
+            }
+            service.activeNotificationsProvider = {
+                if (reads.incrementAndGet() == 1) {
+                    null
+                } else {
+                    // A mensagem nova chega com o retrato velho já lido. Sem a ordem garantida, ela entra na fila aqui.
+                    poster.start()
+                    posting.await(5, TimeUnit.SECONDS)
+                    poster.join(500)
+                    arrayOf(old, other)
+                }
+            }
+
+            service.onListenerConnected()
+
+            assertTrue("a releitura tratou o retrato inteiro", otherHandled.await(5, TimeUnit.SECONDS))
+            assertTrue("a mensagem nova foi tratada", newHandled.await(5, TimeUnit.SECONDS))
+            poster.join(5_000)
+            assertTrue(
+                "o retrato velho não pode entrar depois da mensagem nova; ordem: $handled",
+                handled.lastIndexOf("oi") < handled.lastIndexOf("quero 2 fardos"),
+            )
+            assertFalse(settings.paused)
+        } finally {
+            controller.destroy()
+            RobotWatchdog.cancel(context)
             settings.setListenerConnected(false)
             settings.clearLocalData()
         }

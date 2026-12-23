@@ -129,12 +129,11 @@ data class OrderConversationState(
      */
     val closedNoticeOutboxId: String? = null,
     /**
-     * Outbox da lista (produtos, categorias, bairros, pagamento) que a conversa REFEZ a partir do catálogo de agora
-     * porque um item mostrado ao cliente deixou de valer (porte do Barber Flow 05a9e04). Enquanto essa mensagem não
-     * SAIU (SENT/UNCERTAIN), número digitado não escolhe nada: ele foi lido da tela VELHA e cairia num item que o
-     * cliente não viu. `null` = nenhuma lista refeita aguardando saída; estado antigo sem o campo lê como `null`.
+     * Outbox da TELA do passo atual (a pergunta ou a lista que o cliente está respondendo). Enquanto ela não SAIU
+     * (SENT/UNCERTAIN), o que o cliente manda não escolhe nada: ele respondeu olhando a tela anterior. Resposta lateral
+     * (status, "não entendi", mídia) não troca este id. `null` = estado gravado sem o dado: conta como entregue.
      */
-    val rebuiltOutboxId: String? = null,
+    val screenOutboxId: String? = null,
     /** Produto escolhido enquanto o cliente escolhe embalagem, temperatura e quantidade. */
     val selectedProductId: String? = null,
     /** Embalagem escolhida enquanto o cliente escolhe temperatura e quantidade. */

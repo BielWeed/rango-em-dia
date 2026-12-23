@@ -634,5 +634,38 @@ class MessagingSafetyTest {
         assertEquals(1, adapter.sent.size)
     }
 
+    @Test fun `recordUnsentConfirmationWarningIfNew records once per outbox id and formats the wording`() {
+        val settings = MessagingSettings(context) { 1_700_000_010_000L }
+
+        assertFalse("lista vazia ou só espaços não grava aviso", settings.recordUnsentConfirmationWarningIfNew("João", listOf(" ", "")))
+        assertTrue(settings.dismissedConfirmationWarnings.isEmpty())
+
+        assertTrue(settings.recordUnsentConfirmationWarningIfNew("  Maria Souza ", listOf("reply:c1", "reply:c1")))
+        assertEquals(
+            listOf(
+                DismissedConfirmationWarning(
+                    "A resposta do pedido de Maria Souza já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp.",
+                    1_700_000_010_000L,
+                ),
+            ),
+            settings.dismissedConfirmationWarnings,
+        )
+        assertTrue(settings.isConfirmationWarningRecorded("reply:c1"))
+
+        // Repetir o mesmo outboxId não registra novamente, mesmo depois de a dona tocar "Já conferi".
+        assertFalse(settings.recordUnsentConfirmationWarningIfNew("Maria Souza", listOf("reply:c1")))
+        assertEquals(1, settings.clearDismissedConfirmationWarnings())
+        assertFalse(settings.recordUnsentConfirmationWarningIfNew("Maria Souza", listOf("reply:c1")))
+        assertTrue(settings.dismissedConfirmationWarnings.isEmpty())
+
+        // Sem nome de cliente usa "cliente" como padrão.
+        assertTrue(settings.recordUnsentConfirmationWarningIfNew(null, listOf("reply:c2"), atEpochMs = 1_700_000_020_000L))
+        assertEquals(
+            "A resposta do pedido de cliente já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp.",
+            settings.dismissedConfirmationWarnings.single().message,
+        )
+        assertTrue(settings.isConfirmationWarningRecorded("reply:c2"))
+    }
+
     private fun enabled() = MessagingSettings(context).apply { paused = false; testRepliesEnabled = true }
 }

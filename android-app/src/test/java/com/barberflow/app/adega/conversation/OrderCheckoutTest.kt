@@ -168,6 +168,33 @@ class OrderCheckoutTest {
     }
 
     @Test
+    fun `reusing a saved address that was a location keeps the location flag on the new order`() {
+        fun placeWithSaved(address: String): OrderDecision.PlaceOrder {
+            val ctx = AdegaTestFixture.context(
+                customer = AdegaTestFixture.confirmedCustomer(
+                    name = "Mariana",
+                    savedAddress = address,
+                    savedNeighborhoodId = AdegaTestFixture.nbVilaNova.id,
+                ),
+            )
+            val cart = OrderConversationState(step = OrderStep.CART, orderKey = "k-pin", cart = listOf(heinekenLine()))
+            val choice = machine.handle(cart, OrderInput("1"), ctx) as OrderDecision.Reply
+            assertEquals(OrderStep.ADDRESS_CHOICE, choice.next.step)
+            val payment = machine.handle(choice.next, OrderInput("1"), ctx) as OrderDecision.Reply
+            assertEquals(OrderStep.PAYMENT, payment.next.step)
+            val review = machine.handle(payment.next, OrderInput("2"), ctx) as OrderDecision.Reply
+            assertEquals(OrderStep.REVIEW, review.next.step)
+            return machine.handle(review.next, OrderInput("1"), ctx) as OrderDecision.PlaceOrder
+        }
+
+        val fromPin = placeWithSaved("Localização na conversa — Casa 48, portão azul").draft
+        assertEquals("Localização na conversa — Casa 48, portão azul", fromPin.deliveryAddress)
+        assertTrue("o entregador precisa saber que a localização está na conversa", fromPin.hasLocationPin)
+
+        assertFalse("endereço escrito não ganha a marca", placeWithSaved("Av. Brasil, 450, ap 32").draft.hasLocationPin)
+    }
+
+    @Test
     fun `location before neighborhood asks neighborhood`() {
         val ctx = AdegaTestFixture.context()
 

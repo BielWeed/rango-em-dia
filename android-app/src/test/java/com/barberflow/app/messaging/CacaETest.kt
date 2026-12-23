@@ -129,6 +129,24 @@ class CacaETest : OwnerNoticeHarness() {
         assertEquals(1, allOrders().size)
     }
 
+    @Test fun `the robot coming back one hour after the loop breaker warns the store about a confirmation that never left`() = runBlocking {
+        goToReview()
+        t += 1_000L
+        val ts1 = t
+        var valid = true
+        assertNull(proc(pacing = ReplyPacing { valid = false }, snapshotCurrent = { valid }).process(batch(chat, event("lw-m1", "1", time = ts1))))
+        assertEquals("PENDING", db.dao().outboxMessage("reply:lw-m1")?.state)
+        db.dao().saveConversation(db.dao().conversation(chat)!!.copy(step = "HANDOFF"))
+        db.dao().saveMessagingBinding(db.dao().messagingBinding(chat)!!.copy(attentionReason = "LOOP", attentionAt = ts1))
+
+        t = ts1 + hour + 1_000L
+        proc().process(batch(chat, event("lw-m2", "oi", time = t)))
+        assertEquals("CANCELLED", db.dao().outboxMessage("reply:lw-m1")?.state)
+        assertTrue("a loja precisa saber que a confirmação não saiu", settings.isConfirmationWarningRecorded("reply:lw-m1"))
+        assertEquals("o robô voltou", 1, sent().size)
+        assertEquals(1, allOrders().size)
+    }
+
     // ---------- Achado 3: segunda fala da dona (notificação dispensada) renova a hora da pausa ----------
 
     @Test fun `caca E3 - second owner speech in a dismissed notification renews the one hour pause`() = runBlocking {

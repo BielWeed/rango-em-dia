@@ -131,7 +131,10 @@ class ClosedStoreMediaAsIn034Test {
                                 case.append("erro: ").append(result.exceptionOrNull()!!::class.simpleName).append('\n')
                             } else {
                                 // O pedido do restaurante e o balão anterior nasceram depois da referência. Vazios, não contam; mexidos, aparecem e o teste falha.
-                                case.append(decision.toString().replace(", pedido=${Pedido()}", "").replace(", balao=null", "")).append('\n')
+                                // Desde a 0.4.5 da Adega o campo `rebuiltOutboxId` da referência se chama `screenOutboxId`; o resto do texto tem de ser igual.
+                                case.append(
+                                    decision.toString().replace(", pedido=${Pedido()}", "").replace(", balao=null", "").replace("screenOutboxId=", "rebuiltOutboxId="),
+                                ).append('\n')
                                 val reply = (decision as? OrderDecision.Reply)?.reply
                                 if (reply != null) {
                                     case.append("[emoji] ").append(withEmojis.format(reply)).append('\n')

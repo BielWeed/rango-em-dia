@@ -27,6 +27,8 @@ internal data class AppData(
     val conversationsFailed: Boolean = false,
     /** Nova tentativa de leitura das conversas (botão "Tentar de novo" do cartão 02d) em andamento. */
     val conversationsRetrying: Boolean = false,
+    /** Verdadeiro depois da primeira resposta do Flow `bot_settings` (distingue tabela vazia de leitura pendente). */
+    val botSettingsLoaded: Boolean = true,
 )
 
 /** O que a tela pode pedir ao host: gravar com aviso de resultado e ir a outro lugar. */

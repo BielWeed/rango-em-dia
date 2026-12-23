@@ -2,6 +2,7 @@ package com.barberflow.app.messaging
 
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.data.StoreSettingsEntity
+import com.barberflow.app.contatos.preBlockId
 import android.content.Context
 import androidx.room.Room
 import androidx.sqlite.db.SimpleSQLiteQuery
@@ -1845,5 +1846,46 @@ class OperationalMessageProcessorTest {
         assertEquals("REVIEW", db.dao().conversation(chat)?.step)
         assertEquals(repliesBefore + 1, fake.sent.size)
         assertTrue(fake.sent.last().second.contains("*Pagamento:* Cartão na maquininha"))
+    }
+
+    @Test fun `label block still silences customer after small backward clock correction when message is newer than lastProcessedAt`() = runBlocking {
+        val minute = 60_000L
+        val realAt1000 = clock
+        val aheadAt1005 = realAt1000 + 5 * minute
+        val realAt1001 = realAt1000 + minute
+        fun batchWithLabel(chatId: String, label: String, vararg events: OperationalEvent) =
+            OperationalBatch(chatId, OperationalIdentitySource.SHORTCUT, label, events.toList())
+
+        // 1. Celular 5 min adiantado (10:05); cliente escreve às 10:00 reais -> grava lastSeenAt 10:05 e lastProcessedAt 10:00.
+        val firstResult = OperationalMessageProcessor(db, fake, { true }, now = { aheadAt1005 })
+            .process(batchWithLabel(chat, "Cliente", event("skew-blk-1", "oi", time = realAt1000)))
+        assertEquals(SendResult.Sent, firstResult)
+        assertEquals(1, fake.sent.size)
+        val afterFirst = requireNotNull(bindings.get(chat))
+        assertEquals(aheadAt1005, afterFirst.lastSeenAt)
+        assertEquals(realAt1000, afterFirst.lastProcessedAt)
+        assertFalse(afterFirst.blocked)
+
+        // 2. O relógio se corrige e a dona salva o contato com um nome bloqueado.
+        val markerId = preBlockId("contato-carlos-skew")
+        db.dao().saveMessagingBinding(
+            MessagingBindingEntity(markerId, "Carlos Bloqueado", null, paused = true, lastSeenAt = 0L, blocked = true, pausedAt = 0L),
+        )
+
+        // 3. Cliente escreve às 10:01 (> lastProcessedAt), já com o nome bloqueado: bloqueia, mantém lastSeenAt e o robô não responde.
+        val secondResult = OperationalMessageProcessor(db, fake, { true }, now = { realAt1001 })
+            .process(batchWithLabel(chat, "Carlos Bloqueado", event("skew-blk-2", "1", time = realAt1001)))
+        assertNull("robô não pode responder após bloqueio pelo nome com relógio atrás", secondResult)
+        assertEquals(1, fake.sent.size)
+        val blocked = requireNotNull(bindings.get(chat))
+        assertTrue(blocked.blocked)
+        assertTrue(blocked.paused)
+        assertEquals(0L, blocked.pausedAt)
+        assertEquals("Carlos Bloqueado", blocked.displayLabel)
+        assertEquals("lastSeenAt não pode recuar", aheadAt1005, blocked.lastSeenAt)
+        assertNull("marcador consumido", bindings.get(markerId))
+        assertNull(db.dao().conversation(chat))
+        assertNull(db.dao().outboxMessage("reply:skew-blk-2"))
+        assertTrue(hasInboundEvent("skew-blk-2"))
     }
 }

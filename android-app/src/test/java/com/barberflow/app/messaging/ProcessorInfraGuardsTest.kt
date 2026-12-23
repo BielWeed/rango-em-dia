@@ -729,14 +729,14 @@ class ProcessorInfraGuardsTest {
         assertFalse(bindingAfterHandoff.paused)
         assertEquals("LOOP", bindingAfterHandoff.attentionReason)
         assertNotNull(bindingAfterHandoff.attentionAt)
-        assertEquals(ConversationDisplayState.NEEDS_YOU, conversationDisplayState(bindingAfterHandoff, sessionAfterHandoff))
+        assertEquals(ConversationDisplayState.NEEDS_YOU, conversationDisplayState(bindingAfterHandoff, sessionAfterHandoff, now = t))
         assertEquals(
             ConversationStatusCounts(needsYou = 1, blocked = 0),
-            conversationStatusCounts(listOf(bindingAfterHandoff), listOf(sessionAfterHandoff)),
+            conversationStatusCounts(listOf(bindingAfterHandoff), listOf(sessionAfterHandoff), now = t),
         )
         assertEquals(
             0 to 1,
-            conversationAttention(listOf(bindingAfterHandoff), listOf(sessionAfterHandoff)),
+            conversationAttention(listOf(bindingAfterHandoff), listOf(sessionAfterHandoff), now = t),
         )
 
         // Devolver ao robô limpa attentionReason/attentionAt e a sessão HANDOFF.

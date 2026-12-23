@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -58,6 +59,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -98,6 +100,9 @@ import com.barberflow.app.cardapio.estadoSemCardapio
 import com.barberflow.app.cardapio.momento
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.instalacao.ALERTS_OFF_TEXT
+import com.barberflow.app.instalacao.blockedAlertsText
+import com.barberflow.app.messaging.BlindWindowNotice
+import com.barberflow.app.messaging.RobotAlertsState
 import com.barberflow.app.messaging.RobotStatus
 import com.barberflow.app.messaging.rememberEnableAlerts
 import com.barberflow.app.messaging.rememberRobotStatus
@@ -106,6 +111,7 @@ import com.barberflow.app.screens.AppData
 import com.barberflow.app.screens.ScreenHost
 import com.barberflow.app.ui.AoLadoOuEmbaixo
 import com.barberflow.app.ui.FeedbackNotice
+import com.barberflow.app.ui.finishDespiteRotation
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.TabHeader
@@ -116,6 +122,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalTime
@@ -182,37 +189,43 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         else runCatching { ZoneId.of(raw) }.getOrDefault(DEFAULT_STORE_ZONE)
     }
     val zone = casaZone
+    // Antes de o fuso chegar do banco a tela não mostra data, estado da casa nem caixa calculados com o de Brasília.
+    val zoneLoaded = data.botSettingsLoaded
     val businessDate = CashierDay.businessDate(nowEpochMs, zone)
     // Falha de leitura nunca vira "sem pedidos": mostra aviso com "Tentar de novo" (revisão Opus T3, I1).
     var readRetry by remember(orderStore) { mutableIntStateOf(0) }
     var readFailed by remember(orderStore, readRetry) { mutableStateOf(false) }
     val onReadFailure: () -> Unit = { readFailed = true }
-    val ordersFlow = remember(orderStore, businessDate, zone, readRetry) {
-        val fromEpochMs = ordersBoardFrom(nowEpochMs, zone)
-        safeDatabaseFlow(
-            {
-                combine(
-                    orderStore.observeOpenOrders(),
-                    orderStore.observeOrdersSince(fromEpochMs),
-                ) { openOrders, todayOrders ->
-                    (openOrders + todayOrders).distinctBy { it.id }
-                }
-            },
-            onReadFailure,
-        )
+    val ordersFlow = remember(orderStore, zoneLoaded, businessDate, zone, readRetry) {
+        if (!zoneLoaded) {
+            emptyFlow()
+        } else {
+            val fromEpochMs = ordersBoardFrom(nowEpochMs, zone)
+            safeDatabaseFlow(
+                {
+                    combine(
+                        orderStore.observeOpenOrders(),
+                        orderStore.observeOrdersSince(fromEpochMs),
+                    ) { openOrders, todayOrders ->
+                        (openOrders + todayOrders).distinctBy { it.id }
+                    }
+                },
+                onReadFailure,
+            )
+        }
     }
     val ordersOrNull: List<Order>? by ordersFlow.collectAsState(initial = null)
     val orders = ordersOrNull.orEmpty()
-    val ordersReady = !readFailed && ordersOrNull != null
+    val ordersReady = !readFailed && zoneLoaded && ordersOrNull != null
 
     // Leitura à parte: o dia que passou não pode entrar em `orders`, que também decide quais avisos já foram atendidos.
     val ultimoDia by remember(orderStore, businessDate, zone, readRetry) {
         safeDatabaseFlow({ orderStore.observarUltimoDiaDeVenda(ordersBoardFrom(nowEpochMs, zone), zone) })
     }.collectAsState(initial = null)
 
-    val storeSettings by remember(storeRepo, readRetry) {
+    val storeSettingsOrNull: StoreSettings? by remember(storeRepo, readRetry) {
         safeDatabaseFlow({ storeRepo.observeSettings() }, onReadFailure)
-    }.collectAsState(initial = StoreSettings())
+    }.collectAsState(initial = null)
 
     val casaOrNull: RestauranteEntity? by remember(casaRepo, readRetry) {
         safeDatabaseFlow({ casaRepo.observarCasa() }, onReadFailure)
@@ -225,14 +238,16 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         safeDatabaseFlow({ casaRepo.observarCardapio() }, onReadFailure)
     }.collectAsState(initial = null)
 
-    val estadoCasa: EstadoNaTela? = remember(casaOrNull, guardadoOrNull, storeSettings, nowEpochMs, casaZone, readFailed) {
-        if (readFailed) return@remember null
+    // Só diz aberta ou fechada depois de ler fuso e configuração: antes disso a tela não pode piscar estado errado.
+    val estadoCasa: EstadoNaTela? = remember(zoneLoaded, casaOrNull, guardadoOrNull, storeSettingsOrNull, nowEpochMs, casaZone, readFailed) {
+        if (readFailed || !zoneLoaded) return@remember null
         val casa = casaOrNull ?: return@remember null
         val guardado = guardadoOrNull ?: return@remember null
+        val configuracao = storeSettingsOrNull ?: return@remember null
         val atraso = casa.atrasoEm(Instant.ofEpochMilli(nowEpochMs))
         val entrega = Prazo(
-            storeSettings.estimatedDeliveryMinMinutes,
-            storeSettings.estimatedDeliveryMaxMinutes,
+            configuracao.estimatedDeliveryMinMinutes,
+            configuracao.estimatedDeliveryMaxMinutes,
         ).comAtraso(atraso).takeIf { casa.entregaAtiva }
         val retirada = Prazo(
             casa.retiradaMinMinutes,
@@ -271,8 +286,8 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     LaunchedEffect(atendidos) { OrderAlerts(context).tirarAtendidos(atendidos) }
 
     val zonedNow = remember(nowEpochMs, zone) { Instant.ofEpochMilli(nowEpochMs).atZone(zone) }
-    val dateHeader = remember(businessDate) { formatTodayDateHeader(businessDate) }
-    val greeting = remember(zonedNow.hour) { adegaGreetingFor(zonedNow.toLocalTime()) }
+    val dateHeader = remember(zoneLoaded, businessDate) { if (zoneLoaded) formatTodayDateHeader(businessDate) else "" }
+    val greeting = remember(zoneLoaded, zonedNow.hour) { if (zoneLoaded) adegaGreetingFor(zonedNow.toLocalTime()) else "" }
 
     var showClosedToday by rememberSaveable { mutableStateOf(false) }
     // Guarda QUAL dia está aberto: se ele sair da linha, o próximo dia não abre sozinho.
@@ -303,7 +318,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         if (!showCloseDialog || host.busy) return
         showCloseDialog = false
         host.execute {
-            casaRepo.fechar(soHoje = soHoje, agora = Instant.ofEpochMilli(pedidosNowEpochMs()))
+            finishDespiteRotation { casaRepo.fechar(soHoje = soHoje, agora = Instant.ofEpochMilli(pedidosNowEpochMs())) }
             if (soHoje) "Casa fechada só hoje, volta às 6h." else "Casa fechada até você abrir."
         }
     }
@@ -313,7 +328,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         showPauseDialog = false
         host.execute {
             val ate = minutos?.let { Instant.ofEpochMilli(pedidosNowEpochMs()).plusSeconds(it * 60L) }
-            casaRepo.pausar(ate)
+            finishDespiteRotation { casaRepo.pausar(ate) }
             when (minutos) {
                 30 -> "Pedidos pausados por 30 minutos."
                 60 -> "Pedidos pausados por 1 hora."
@@ -348,19 +363,21 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                         SituacaoNaTela.PAUSADA,
                         SituacaoNaTela.FORA_DO_HORARIO -> showCloseDialog = true
                         SituacaoNaTela.FECHADA_PELA_CASA -> host.execute {
-                            casaRepo.abrir()
-                            val guardado = casaRepo.cardapio() as? Guardado.Pronto
-                            val agora = Instant.ofEpochMilli(pedidosNowEpochMs())
-                            val fuso = resolveStoreTimeZone(db)
-                            val abertaAgora = guardado != null &&
-                                momento(
-                                    guardado.cardapio.cardapios,
-                                    guardado.turnos,
-                                    CasaAgora(),
-                                    agora,
-                                    fuso,
-                                ).estado == EstadoDaCasa.ABERTA
-                            if (abertaAgora) "Casa aberta." else "Casa liberada. Abre no próximo horário."
+                            finishDespiteRotation {
+                                casaRepo.abrir()
+                                val guardado = casaRepo.cardapio() as? Guardado.Pronto
+                                val agora = Instant.ofEpochMilli(pedidosNowEpochMs())
+                                val fuso = resolveStoreTimeZone(db)
+                                val abertaAgora = guardado != null &&
+                                    momento(
+                                        guardado.cardapio.cardapios,
+                                        guardado.turnos,
+                                        CasaAgora(),
+                                        agora,
+                                        fuso,
+                                    ).estado == EstadoDaCasa.ABERTA
+                                if (abertaAgora) "Casa aberta." else "Casa liberada. Abre no próximo horário."
+                            }
                         }
                         SituacaoNaTela.SEM_CARDAPIO,
                         SituacaoNaTela.CARDAPIO_ESTRAGADO,
@@ -371,18 +388,20 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         }
 
         // Aparelho ainda não ativado (ou teste/plano vencido): atalho direto para Ativação ou envio do código.
-        buildActivationBanner(robotStatus, data.zone)?.let { banner ->
-            item(key = "activation-banner") {
-                PedidosActionBanner(
-                    text = banner.text,
-                    actionLabel = banner.actionLabel,
-                    onClick = {
-                        val code = robotStatus?.deviceCode
-                        // Sem aplicativo para enviar, cai na tela de Ativação, que tem o botão Copiar.
-                        if (banner.sharesDeviceCode && code != null && shareDeviceCode(context, code)) Unit
-                        else host.navigate(Destination.InstalacaoItem(InstallItem.ATIVACAO))
-                    },
-                )
+        if (zoneLoaded) {
+            buildActivationBanner(robotStatus, data.zone)?.let { banner ->
+                item(key = "activation-banner") {
+                    PedidosActionBanner(
+                        text = banner.text,
+                        actionLabel = banner.actionLabel,
+                        onClick = {
+                            val code = robotStatus?.deviceCode
+                            // Sem aplicativo para enviar, cai na tela de Ativação, que tem o botão Copiar.
+                            if (banner.sharesDeviceCode && code != null && shareDeviceCode(context, code)) Unit
+                            else host.navigate(Destination.InstalacaoItem(InstallItem.ATIVACAO))
+                        },
+                    )
+                }
             }
         }
 
@@ -398,14 +417,16 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         }
 
         // Teste grátis em andamento: faixa fixa com o dia em que termina (destaque faltando 2 dias ou menos).
-        buildTrialBanner(robotStatus, data.zone)?.let { banner ->
-            item(key = "trial-banner") {
-                PedidosActionBanner(
-                    text = banner.text,
-                    actionLabel = banner.actionLabel,
-                    highlighted = banner.highlighted,
-                    onClick = { host.navigate(Destination.InstalacaoItem(InstallItem.ATIVACAO)) },
-                )
+        if (zoneLoaded) {
+            buildTrialBanner(robotStatus, data.zone)?.let { banner ->
+                item(key = "trial-banner") {
+                    PedidosActionBanner(
+                        text = banner.text,
+                        actionLabel = banner.actionLabel,
+                        highlighted = banner.highlighted,
+                        onClick = { host.navigate(Destination.InstalacaoItem(InstallItem.ATIVACAO)) },
+                    )
+                }
             }
         }
 
@@ -451,18 +472,22 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     atraso = casaOrNull?.atrasoEm(Instant.ofEpochMilli(nowEpochMs)) ?: 0,
                     onAtrasar = { minutos ->
                         if (!host.busy) host.execute {
-                            val ficou = casaRepo.atrasar(minutos, Instant.ofEpochMilli(pedidosNowEpochMs())) ?: throw FeedbackNotice("O horário acabou agora: o prazo não mudou.")
-                            "Prazo com $ficou min a mais até o fim deste horário."
+                            finishDespiteRotation {
+                                val ficou = casaRepo.atrasar(minutos, Instant.ofEpochMilli(pedidosNowEpochMs())) ?: throw FeedbackNotice("O horário acabou agora: o prazo não mudou.")
+                                "Prazo com $ficou min a mais até o fim deste horário."
+                            }
                         }
                     },
                     onPrazoNormal = {
-                        if (!host.busy) host.execute { casaRepo.voltarAoPrazoNormal(); "Prazo de volta ao normal." }
+                        if (!host.busy) host.execute { finishDespiteRotation { casaRepo.voltarAoPrazoNormal(); "Prazo de volta ao normal." } }
                     },
                     onVoltar = {
                         if (!host.busy) {
                             host.execute {
-                                casaRepo.voltarDaPausa()
-                                "Pedidos liberados."
+                                finishDespiteRotation {
+                                    casaRepo.voltarDaPausa()
+                                    "Pedidos liberados."
+                                }
                             }
                         }
                     },
@@ -470,12 +495,15 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             }
         }
 
-        item(key = "queue-header") {
-            OrdersSectionHeader(
-                newCount = board.newCount,
-                showClosedToday = showClosedToday,
-                onToggleClosedToday = { showClosedToday = !showClosedToday },
-            )
+        // Carregando ou com falha, "Novos · 0" diria que não há pedido esperando.
+        if (ordersReady) {
+            item(key = "queue-header") {
+                OrdersSectionHeader(
+                    newCount = board.newCount,
+                    showClosedToday = showClosedToday,
+                    onToggleClosedToday = { showClosedToday = !showClosedToday },
+                )
+            }
         }
 
         if (board.forgotten.isNotEmpty() && ordersReady) {
@@ -498,7 +526,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     },
                 )
             }
-        } else if (ordersOrNull == null) {
+        } else if (!ordersReady) {
             // Carregando: nada a mostrar ainda (não confundir com "nenhum pedido").
         } else if (board.queue.isEmpty()) {
             item(key = "empty-queue") {
@@ -522,18 +550,20 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     onOpenSheet = { selectedOrderId = order.id },
                     onAccept = {
                         host.execute {
-                            when (
-                                val result = orderStore.moveStatus(
+                            // Girar no meio não pode deixar o pedido aceito sem a cozinha receber: grava e manda até o fim.
+                            val result = finishDespiteRotation {
+                                val moved = orderStore.moveStatus(
                                     orderId = order.id,
                                     to = OrderStatus.ACCEPTED,
                                     now = pedidosNowEpochMs(),
                                     cancelReason = null,
                                 )
-                            ) {
-                                is StatusChangeResult.Moved -> {
-                                    if (mandarAoAceitar) mandarParaCozinha(context, db, orderStore, order.id, zone)
+                                if (moved is StatusChangeResult.Moved && mandarAoAceitar) mandarParaCozinha(context, db, orderStore, order.id, zone)
+                                moved
+                            }
+                            when (result) {
+                                is StatusChangeResult.Moved ->
                                     statusMovedMessage(result.order.orderNumber, OrderStatus.ACCEPTED)
-                                }
                                 is StatusChangeResult.Unchanged -> ""
                                 StatusChangeResult.NotFound,
                                 is StatusChangeResult.NotAllowed ->
@@ -643,7 +673,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         }
     }
 
-    selectedOrderId?.let { orderId ->
+    if (zoneLoaded) selectedOrderId?.let { orderId ->
         val liveOrder = remember(orders, orderId) { orders.find { it.id == orderId } }
         OrderDetailSheet(
             db = db,
@@ -666,7 +696,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             onEscolher = { motivo ->
                 if (rejectCandidateId != null && !host.busy) {
                     rejectCandidateId = null
-                    host.execute { cancelarPedido(context, db, candidateId, motivo, semMotivo = REJECT_CANCEL_REASON) }
+                    host.execute { finishDespiteRotation { cancelarPedido(context, db, candidateId, motivo, semMotivo = REJECT_CANCEL_REASON) } }
                 }
             },
             onVoltar = { rejectCandidateId = null },
@@ -682,7 +712,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                 OpcaoDialogoCasa(if (antigos.size == 1) "Sim, ${textoDosEsquecidos(antigos).replaceFirstChar { it.lowercase() }}" else "Sim, todos", preenchido = true) {
                     encerrarAntigos = false
                     if (!host.busy) host.execute {
-                        val ficaram = antigos.filterNot { encerrarComoEntregue(orderStore, it.id) }
+                        val ficaram = finishDespiteRotation { antigos.filterNot { encerrarComoEntregue(orderStore, it.id) } }
                         when {
                             ficaram.isNotEmpty() -> throw FeedbackNotice("Não deu para encerrar ${ficaram.joinToString { "#${it.orderNumber}" }}. Abra o pedido para ver.")
                             antigos.size == 1 -> "Pedido antigo encerrado."
@@ -1247,11 +1277,19 @@ private fun PedidosActionBanner(
     }
 }
 
-/** Linha "avisos desligados" da tela de Pedidos: só com o robô atendendo e os avisos do celular desligados. */
+/** Linha "avisos desligados" da tela de Pedidos: só com o robô atendendo e o aviso de parada, de pedido ou de cliente pedindo a loja desligado. */
 internal data class AlertsOffLine(val text: String, val actionLabel: String)
 
-internal fun buildAlertsOffLine(status: RobotStatus?): AlertsOffLine? =
-    if (status != null && status.isActive && !status.alertsEnabled) AlertsOffLine(ALERTS_OFF_TEXT, "Ligar avisos") else null
+internal fun buildAlertsOffLine(status: RobotStatus?): AlertsOffLine? {
+    if (status == null || !status.isActive) return null
+    return when (val alerts = status.effectiveAlertsState) {
+        RobotAlertsState.Enabled -> null
+        RobotAlertsState.StopAlertsOff -> AlertsOffLine(ALERTS_OFF_TEXT, "Ligar avisos")
+        is RobotAlertsState.ChannelsOff ->
+            alerts.channelNames.filter { it != BlindWindowNotice.CHANNEL_NAME }.takeIf { it.isNotEmpty() }
+                ?.let { AlertsOffLine(blockedAlertsText(it), "Ligar avisos") }
+    }
+}
 
 @Composable
 private fun CashierDarkCard(model: CashierCardModel) {
@@ -1508,7 +1546,7 @@ private fun NewOrderCard(
 ) {
     val isNewCustomer = OrderBadge.NEW_CUSTOMER in card.badges
     val detailBadges = card.badges.filter { it != OrderBadge.NEW_CUSTOMER }
-    val empilhar = LocalDensity.current.fontScale > 1.5f
+    val empilhar = LocalDensity.current.fontScale >= 1.3f
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -1604,6 +1642,7 @@ private fun NewOrderCard(
                 }
             }
 
+            val density = LocalDensity.current
             val botaoRecusar: @Composable (Modifier) -> Unit = { mod ->
                 OutlinedButton(
                     onClick = onReject,
@@ -1648,19 +1687,45 @@ private fun NewOrderCard(
             }
 
             if (empilhar) {
+                val measurer = rememberTextMeasurer()
+                val estiloRecusar = MaterialTheme.typography.labelLarge
+                val estiloAceitar = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                val rotuloAceitar = if (mandarAoAceitar) "Aceitar e mandar" else "Aceitar"
+                // Letra grande: total na linha de cima e botões abaixo. Até 1,5x ficam lado a lado se couberem; acima disso empilham sempre.
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
                         text = card.totalText,
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    botaoAceitar(Modifier.fillMaxWidth())
-                    botaoRecusar(Modifier.fillMaxWidth())
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val meiaLargura = (maxWidth - 8.dp) / 2
+                        val precisaRecusar = with(density) { measurer.measure("Recusar", estiloRecusar).size.width.toDp() } + 30.dp
+                        val precisaAceitar = with(density) { measurer.measure(rotuloAceitar, estiloAceitar).size.width.toDp() } + 34.dp
+                        if (density.fontScale > 1.5f || precisaRecusar > meiaLargura || precisaAceitar > meiaLargura) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                botaoAceitar(Modifier.fillMaxWidth())
+                                botaoRecusar(Modifier.fillMaxWidth())
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                botaoRecusar(Modifier.weight(1f))
+                                botaoAceitar(Modifier.weight(1f))
+                            }
+                        }
+                    }
                 }
             } else if (mandarAoAceitar) {
                 // Como na tela aprovada: o total em cima e os dois botões embaixo, que o nome comprido não cabe ao lado do preço.
@@ -1703,7 +1768,6 @@ private fun NewOrderCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CompactOrderCard(
     order: Order,

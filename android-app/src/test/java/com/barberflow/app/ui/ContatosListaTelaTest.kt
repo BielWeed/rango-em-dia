@@ -486,7 +486,7 @@ internal class ContatosListaTelaTest : ContatosListaHarness() {
 
     @Test
     fun `marks that stopped being valid are dropped before saving`() {
-        val lista = reconhecerContatos(listOf(carlos, rafael1, rafael2), clientes, conversas)
+        val lista = reconhecerContatos(listOf(carlos, rafael1, rafael2), clientes, conversas, truncado = false)
         val marcas = mapOf(
             carlos.chave to MarcaContato(TipoEscolha.CLIENTE),
             rafael1.chave to MarcaContato(TipoEscolha.BLOQUEAR), // o nome está repetido: Bloquear não vale
@@ -496,7 +496,7 @@ internal class ContatosListaTelaTest : ContatosListaHarness() {
         val validas = escolhasValidas(lista, marcas)
         assertEquals(listOf("Carlos Mendes"), validas.map { it.contato.contato.nome })
 
-        val gustavoLista = reconhecerContatos(listOf(gustavo, andre), clientes, conversas)
+        val gustavoLista = reconhecerContatos(listOf(gustavo, andre), clientes, conversas, truncado = false)
         assertTrue("quem já é cliente nunca entra, mesmo com marca antiga", escolhasValidas(gustavoLista, mapOf(gustavo.chave to MarcaContato(TipoEscolha.CLIENTE), andre.chave to MarcaContato(TipoEscolha.BLOQUEAR))).isEmpty())
     }
 

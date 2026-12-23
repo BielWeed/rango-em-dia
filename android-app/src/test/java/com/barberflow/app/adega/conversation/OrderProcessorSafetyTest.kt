@@ -464,8 +464,19 @@ class OrderProcessorSafetyTest {
 
     /** Processa um lote em que o envio fica adiado (o aviso nasce PENDING e não sai), como no deferGate real. */
     private suspend fun processAndDeferDelivery(batch: OperationalBatch, at: Long) {
-        var hold = false
-        processor(gate = { !hold }, now = { at }, onDispatch = { hold = true }).process(batch)
+        // Adiar de verdade é o ouvinte cair na hora do envio; licença vencida ou robô desligado cancela.
+        val settings = freshSettings()
+        try {
+            processor(
+                gate = { settings.listenerConnected },
+                now = { at },
+                onDispatch = { settings.setListenerConnected(false) },
+                settings = settings,
+            ).process(batch)
+        } finally {
+            settings.setListenerConnected(false)
+            settings.clearLocalData()
+        }
     }
 
     @Test

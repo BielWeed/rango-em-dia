@@ -154,7 +154,22 @@ internal fun juntarNumero(lista: MutableList<NumeroContato>, novo: NumeroContato
 
 internal sealed interface LeituraContatos {
     /** [truncado]: havia mais contatos que o corte em [TETO_CONTATOS] (que não separa homônimos); ficam os primeiros pelo nome. */
-    data class Lidos(val contatos: List<ContatoCelular>, val truncado: Boolean) : LeituraContatos
+    data class Lidos(val contatos: List<ContatoCelular>, val truncado: Boolean) : LeituraContatos {
+        /** Contato de cada id de marcador ([preBlockId]); nulo quando dois contatos têm a mesma chave. Nulo enquanto não calculado. */
+        var contatoPorMarcador: Map<String, ContatoCelular?>? = null
+            private set
+
+        fun prepararMarcadores(): Map<String, ContatoCelular?> {
+            contatoPorMarcador?.let { return it }
+            val mapa = HashMap<String, ContatoCelular?>(contatos.size * 2)
+            for (contato in contatos) {
+                val id = preBlockId(contato.chave)
+                mapa[id] = if (id in mapa) null else contato
+            }
+            contatoPorMarcador = mapa
+            return mapa
+        }
+    }
 
     /** O celular negou a leitura dos contatos (a permissão não foi dada ou foi tirada). */
     object SemPermissao : LeituraContatos

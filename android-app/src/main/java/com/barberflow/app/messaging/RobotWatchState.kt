@@ -8,11 +8,11 @@ import android.content.Context
  * trava de segurança do robô, e apagar os dados locais do robô não apaga o histórico de quedas.
  *
  * Tudo é gravado com apply(): são marcas informativas, algumas gravadas na thread principal, e um commit() bloqueante
- * aqui já travou a suíte inteira uma vez (16/12/2026). Leitura no mesmo processo enxerga o valor na hora. Única exceção:
- * [markPauseReleasedAndAlive], que precisa saber se chegou ao disco antes de a pausa ser liberada (uma gravação pequena e rara).
+ * aqui já travou a suíte inteira uma vez (16/12/2026). Leitura no mesmo processo enxerga o valor na hora. Exceções:
+ * [markPauseReleasedAndAlive] e [recordOwnSpeechCutoff], que precisam saber se chegaram ao disco (gravações pequenas e raras).
  */
 internal class RobotWatchState(context: Context, private val now: () -> Long = System::currentTimeMillis) {
-    private val preferences = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private val preferences = (context.applicationContext ?: context).getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     /** O ouvinte estava conectado da última vez que alguém soube dele. Só `onListenerConnected` liga e só `onListenerDisconnected`/`onDestroy` desligam. */
     var lastKnownConnected: Boolean
@@ -80,24 +80,43 @@ internal class RobotWatchState(context: Context, private val now: () -> Long = S
     }
 
     /** Por que o Android recusou o modo "robô ligado" da última vez (a próxima abertura do app tenta de novo). */
-    var keepAliveFailure: String?
+    val keepAliveFailure: String?
         get() = preferences.getString(KEY_FGS_FAILURE, null)
-        private set(value) {
-            val editor = preferences.edit()
-            if (value == null) editor.remove(KEY_FGS_FAILURE) else editor.putString(KEY_FGS_FAILURE, value)
-            editor.apply()
-        }
 
     val keepAliveFailureAt: Long get() = preferences.getLong(KEY_FGS_FAILURE_AT, 0L)
 
-    fun recordKeepAliveFailure(reason: String) {
-        keepAliveFailure = reason.take(MAX_REASON)
-        preferences.edit().putLong(KEY_FGS_FAILURE_AT, now()).apply()
+    /** Grava a falha. Devolve `false` se o mesmo motivo já estava registrado (evita tocar no disco e repetir o log a cada rodada). */
+    fun recordKeepAliveFailure(reason: String): Boolean {
+        val trimmed = reason.take(MAX_REASON)
+        // Recusa repetida com o mesmo motivo (ex.: vigia tentando a cada rodada): não regrava o registro toda vez.
+        if (keepAliveFailure == trimmed && preferences.contains(KEY_FGS_FAILURE_AT)) return false
+        preferences.edit()
+            .putString(KEY_FGS_FAILURE, trimmed)
+            .putLong(KEY_FGS_FAILURE_AT, now())
+            .apply()
+        return true
     }
 
     fun clearKeepAliveFailure() {
+        if (!preferences.contains(KEY_FGS_FAILURE) && !preferences.contains(KEY_FGS_FAILURE_AT)) return
         preferences.edit().remove(KEY_FGS_FAILURE).remove(KEY_FGS_FAILURE_AT).apply()
     }
+
+    /** O modo "robô ligado" parou por falta de licença (só licença: permite rodar o vigia e religá-lo ao corrigir a data, mesmo sem aviso na bandeja). */
+    var keepAliveStoppedForLicense: Boolean
+        get() = preferences.getBoolean(KEY_STOPPED_FOR_LICENSE, false)
+        set(value) {
+            if (keepAliveStoppedForLicense == value) return
+            preferences.edit().putBoolean(KEY_STOPPED_FOR_LICENSE, value).apply()
+        }
+
+    /** O Android recusou ligar o modo "robô ligado" (ex.: segundo plano no reinício): o vigia e a mudança de hora tentam de novo até um início ser aceito. */
+    var keepAliveStartRefused: Boolean
+        get() = preferences.getBoolean(KEY_START_REFUSED, false)
+        set(value) {
+            if (keepAliveStartRefused == value) return
+            preferences.edit().putBoolean(KEY_START_REFUSED, value).apply()
+        }
 
     /** Último sinal de vida do ouvinte (gravado no máx. 1x/min, ou na conexão/desconexão). 0 = nunca gravado. */
     var lastAliveAt: Long
@@ -181,7 +200,7 @@ internal class RobotWatchState(context: Context, private val now: () -> Long = S
         val existingUntil = blindUntil
         val editor = preferences.edit()
         var opened = false
-        val existingExpired = existingUntil > 0L && at - existingUntil > OperationalEventAge.BLIND_ANSWER_LIMIT_MS
+        val existingExpired = isBlindWindowStale(existingUntil, at)
         if (existingExpired) {
             editor.putLong(KEY_BLIND_FROM, 0L).putLong(KEY_BLIND_UNTIL, 0L).putLong(KEY_BLIND_RESUME_AT, 0L)
         }
@@ -192,7 +211,7 @@ internal class RobotWatchState(context: Context, private val now: () -> Long = S
         // janela é um intervalo só, então juntar engoliria o tempo pausado, e o que chegou nele (sem gravar em inbound_events) seria
         // respondido. Um sinal de vida depois da pausa não prova nada: o ouvinte pode ter caído e voltado dentro dela.
         val pauseBetween = mergeBarrierAt.let { it > 0L && existingUntil < it }
-        val existingFrom = if (existingUntil > 0L && !existingExpired && !pauseBetween) blindFrom else 0L
+        val existingFrom = if (existingUntil in 1L..at && !existingExpired && !pauseBetween) blindFrom else 0L
         if (!openWindow) {
             editor.putLong(KEY_BLIND_FROM, 0L).putLong(KEY_BLIND_UNTIL, 0L).putLong(KEY_BLIND_RESUME_AT, 0L)
         } else if (previousAlive > 0L && at > previousAlive) {
@@ -219,10 +238,15 @@ internal class RobotWatchState(context: Context, private val now: () -> Long = S
         ListenerHeartbeat(opened = opened, at = at)
     }
 
-    /** Limpa a janela se já passou mais de 60 min desde `blindUntil`. Devolve `true` se limpou. */
+    // Janela gravada com o relógio adiantado é limpa quando ele volta, para não "acordar" horas depois.
+    private fun isBlindWindowStale(until: Long, at: Long): Boolean =
+        until > 0L && at > 0L &&
+            (at - until > OperationalEventAge.BLIND_ANSWER_LIMIT_MS || until - at > FUTURE_GENERATION_TOLERANCE_MS)
+
+    /** Limpa a janela se venceu (60 min depois de `blindUntil`) ou se o fim ficou no futuro. Devolve `true` se limpou. */
     fun clearBlindWindowIfExpired(at: Long = now()): Boolean = synchronized(BLIND_LOCK) {
         val until = blindUntil
-        if (until > 0L && at - until > OperationalEventAge.BLIND_ANSWER_LIMIT_MS) {
+        if (isBlindWindowStale(until, at)) {
             preferences.edit().putLong(KEY_BLIND_FROM, 0L).putLong(KEY_BLIND_UNTIL, 0L).putLong(KEY_BLIND_RESUME_AT, 0L).apply()
             true
         } else {
@@ -230,11 +254,11 @@ internal class RobotWatchState(context: Context, private val now: () -> Long = S
         }
     }
 
-    /** Devolve a janela `(blindFrom, blindUntil)` ativa em [at], limpando-a em disco se passou de 60 min após `blindUntil`. */
+    /** Devolve a janela `(blindFrom, blindUntil)` ativa em [at], limpando-a em disco se venceu ou ficou no futuro. */
     fun activeBlindWindow(at: Long = now()): Pair<Long, Long> = synchronized(BLIND_LOCK) {
         val from = blindFrom
         val until = blindUntil
-        if (until > 0L && at - until > OperationalEventAge.BLIND_ANSWER_LIMIT_MS) {
+        if (isBlindWindowStale(until, at)) {
             preferences.edit().putLong(KEY_BLIND_FROM, 0L).putLong(KEY_BLIND_UNTIL, 0L).putLong(KEY_BLIND_RESUME_AT, 0L).apply()
             return@synchronized 0L to 0L
         }
@@ -285,9 +309,39 @@ internal class RobotWatchState(context: Context, private val now: () -> Long = S
             .putLong(KEY_BLIND_MERGE_BARRIER_AT, 0L).apply()
     }
 
+    /**
+     * Hora da última restauração ou limpeza total que esvaziou `outbox`. Falas próprias anteriores não podem ser
+     * distinguidas de ecos do robô em conversas novas (`automationSince = 0`). Usa `commit()` (fora da thread
+     * principal) para sobreviver a fechar o app; fica em "robot_watch" para sobreviver à limpeza de "messaging_safety".
+     */
+    fun recordOwnSpeechCutoff(at: Long): Boolean = synchronized(CUTOFF_LOCK) {
+        val stamp = at.coerceAtLeast(0L)
+        if (stamp <= 0L) {
+            preferences.edit().remove(KEY_OWN_SPEECH_CUTOFF_AT).commit()
+        } else {
+            preferences.edit().putLong(KEY_OWN_SPEECH_CUTOFF_AT, stamp).commit()
+        }
+    }
+
+    /**
+     * Corte de fala própria ativo em [at], ou 0 se não há corte, se venceu, ou se ficou no futuro além de
+     * [FUTURE_GENERATION_TOLERANCE_MS] (relógio adiantado corrigido: remove do disco para não voltar a valer depois).
+     */
+    fun activeOwnSpeechCutoff(at: Long = now()): Long = synchronized(CUTOFF_LOCK) {
+        val cutoff = preferences.getLong(KEY_OWN_SPEECH_CUTOFF_AT, 0L)
+        if (cutoff <= 0L) return@synchronized 0L
+        if (at > 0L && (at - cutoff > OWN_SPEECH_CUTOFF_MAX_AGE_MS || cutoff - at > FUTURE_GENERATION_TOLERANCE_MS)) {
+            preferences.edit().remove(KEY_OWN_SPEECH_CUTOFF_AT).apply()
+            return@synchronized 0L
+        }
+        cutoff
+    }
+
     private companion object {
         val BLIND_LOCK = Any()
+        val CUTOFF_LOCK = Any()
         const val FILE = "robot_watch"
+        const val OWN_SPEECH_CUTOFF_MAX_AGE_MS = OperationalEventAge.OWN_OBSERVABLE_MS + OperationalEventAge.BLIND_ANSWER_LIMIT_MS
         const val MAX_REASON = 300
         const val KEY_LAST_CONNECTED = "listener_last_known_connected"
         const val KEY_STRIKES = "watchdog_disconnected_strikes"
@@ -304,6 +358,8 @@ internal class RobotWatchState(context: Context, private val now: () -> Long = S
         const val KEY_STOPPED_LAST_AT = "parada_sem_aviso_ultima"
         const val KEY_FGS_FAILURE = "keepalive_failure"
         const val KEY_FGS_FAILURE_AT = "keepalive_failure_at"
+        const val KEY_STOPPED_FOR_LICENSE = "keepalive_stopped_for_license"
+        const val KEY_START_REFUSED = "keepalive_start_refused"
         const val KEY_LAST_ALIVE_AT = "listener_last_alive_at"
         const val KEY_BLIND_FROM = "blind_window_from"
         const val KEY_BLIND_UNTIL = "blind_window_until"
@@ -313,6 +369,7 @@ internal class RobotWatchState(context: Context, private val now: () -> Long = S
         const val KEY_BLIND_COUNT = "blind_window_count"
         const val KEY_BLIND_TOTAL_MS = "blind_total_duration_ms"
         const val KEY_BLIND_MAX_MS = "blind_max_duration_ms"
+        const val KEY_OWN_SPEECH_CUTOFF_AT = "outbox_cleared_own_cutoff_at"
     }
 }
 

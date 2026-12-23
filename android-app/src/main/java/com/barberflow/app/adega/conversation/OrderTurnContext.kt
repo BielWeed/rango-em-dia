@@ -54,10 +54,10 @@ data class OrderTurnContext(
      */
     val closedNoticeDelivered: Boolean = false,
     /**
-     * true quando o estado guarda uma lista refeita (`rebuiltOutboxId`) que NÃO consta como SENT/UNCERTAIN na outbox
-     * (ainda pendente, cancelada ou falha). Aí número digitado não escolhe item: a máquina reenvia a lista de agora.
+     * true quando a tela do passo atual (`screenOutboxId`) NÃO chegou ao cliente (presa na fila desde um lote anterior,
+     * cancelada, falha ou sumida). Aí a resposta dele não escolhe nada: a máquina reapresenta a tela de agora.
      */
-    val rebuiltMenuUndelivered: Boolean = false,
+    val screenUndelivered: Boolean = false,
     val withEmojis: Boolean = true,
     /** A casa e o cardápio do restaurante neste instante. `null` = conversa antiga, da adega (sai na fase 5). */
     val loja: LojaNoTurno? = null,
@@ -92,8 +92,9 @@ sealed interface OrderDecision {
         /** true quando esta resposta é um aviso "loja fechada" novo: o coordenador grava o id da outbox dele. */
         val closedNoticeIssued: Boolean = false,
         /**
-         * true quando esta resposta traz uma lista REFEITA do catálogo de agora (item mostrado deixou de valer): o
-         * coordenador grava o id da outbox em `rebuiltOutboxId` e segura os números até a lista sair.
+         * true quando esta resposta traz uma lista REFEITA do catálogo de agora (item mostrado deixou de valer) ou a tela
+         * reapresentada porque a anterior não chegou: o coordenador a grava em `screenOutboxId` e ela só vale depois de
+         * sair, nem como digitação adiantada no mesmo lote.
          */
         val menuRebuilt: Boolean = false,
     ) : OrderDecision

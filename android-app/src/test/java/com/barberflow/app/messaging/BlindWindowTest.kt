@@ -25,6 +25,8 @@ import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.InboundEventEntity
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1151,5 +1153,235 @@ class BlindWindowTest {
             ),
         )
         assertFalse(bindings.get(chatAna)!!.paused)
+    }
+
+    // ---------- entrega pendente sobrevive a morte do processo e falha transitória ----------
+
+    private fun simulateProcessDeathBeforeNoticePost() {
+        val prefs = context.getSharedPreferences(BlindWindowNotice.PREFS_FILE, Context.MODE_PRIVATE)
+        val saved = HashMap(prefs.all)
+        BlindWindowNotice(context).clear()
+        val editor = prefs.edit().clear()
+        for ((key, value) in saved) {
+            when (value) {
+                is Boolean -> editor.putBoolean(key, value)
+                is Long -> editor.putLong(key, value)
+                is String -> editor.putString(key, value)
+                is Int -> editor.putInt(key, value)
+                is Float -> editor.putFloat(key, value)
+            }
+        }
+        assertTrue(editor.commit())
+    }
+
+    @Test
+    fun `pending notice survives process death during consolidation delay and is posted once on retryPending`() {
+        val windowFrom = baseClock
+        assertTrue(
+            BlindWindowNotice(context) { _, _ ->
+                throw AssertionError("agendamento antigo não deve disparar após morte do processo")
+            }.record(windowFrom, chatAna, "Ana"),
+        )
+        simulateProcessDeathBeforeNoticePost()
+        flushNotice()
+        assertNull("sem reagendar, nada sobe sozinho após perder o agendamento em RAM", notice())
+
+        val posted = mutableListOf<Pair<Int, Notification>>()
+        val afterRestart = BlindWindowNotice(context) { id, notification -> posted += id to notification }
+        assertTrue("retryPending reagenda o aviso que ficou pendente no disco", afterRestart.retryPending(clock))
+        assertFalse("segunda chamada durante a espera de 1 s não duplica o agendamento", afterRestart.retryPending(clock))
+        flushNotice()
+
+        assertEquals("o aviso pendente sai uma única vez", 1, posted.size)
+        val (id, notification) = posted.single()
+        assertEquals(BlindWindowNotice.NOTIFICATION_ID, id)
+        assertEquals("1 cliente ficou sem resposta", notification.title())
+        assertEquals(
+            "O robô ficou parado e não deu tempo de responder: Ana. Responda pelo WhatsApp.",
+            notification.bigText(),
+        )
+
+        assertFalse("depois de entregue, retryPending não reposta", afterRestart.retryPending(clock))
+        flushNotice()
+        assertEquals("não pode sair duas vezes", 1, posted.size)
+    }
+
+    @Test
+    fun `pending notice survives process death and is posted when the listener reconnects`() {
+        val windowFrom = baseClock
+        assertTrue(BlindWindowNotice(context).record(windowFrom, chatAna, "Ana"))
+        assertTrue(BlindWindowNotice(context).record(windowFrom, chatJoao, "João"))
+        simulateProcessDeathBeforeNoticePost()
+        assertNull(notice())
+
+        val controller = Robolectric.buildService(WhatsAppNotificationService::class.java).create()
+        try {
+            val service = controller.get()
+            service.clock = { clock }
+            service.activeNotificationsProvider = { emptyArray() }
+            service.onListenerConnected()
+
+            flushNotice()
+            val delivered = requireNotNull(notice())
+            assertEquals("2 clientes ficaram sem resposta", delivered.title())
+            assertEquals(
+                "O robô ficou parado e não deu tempo de responder: Ana e João. Responda pelo WhatsApp.",
+                delivered.bigText(),
+            )
+
+            // Já entregue: uma nova reconexão não pode repostar o mesmo aviso.
+            manager.cancel(BlindWindowNotice.NOTIFICATION_ID)
+            service.onListenerConnected()
+            flushNotice()
+            assertNull("reconectar de novo depois de postar não reposta o aviso", notice())
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun `pending notice older than a day is dropped instead of posted late`() {
+        val windowFrom = baseClock
+        assertTrue(BlindWindowNotice(context).record(windowFrom, chatAna, "Ana"))
+        simulateProcessDeathBeforeNoticePost()
+
+        val limit = windowFrom + BlindWindowNotice.PENDING_MAX_AGE_MS
+        assertFalse("passou de um dia", BlindWindowNotice(context).retryPending(limit + 1L))
+        assertFalse("descartado de vez", BlindWindowNotice(context).retryPending(limit))
+        flushNotice()
+        assertNull(notice())
+
+        assertTrue(BlindWindowNotice(context).record(windowFrom, chatJoao, "João"))
+        simulateProcessDeathBeforeNoticePost()
+        assertTrue("dentro de um dia ainda sai", BlindWindowNotice(context).retryPending(limit))
+        flushNotice()
+        assertNotNull(notice())
+    }
+
+    @Test
+    fun `robotIsBack does not retry pending notice when the robot is disabled`() {
+        val windowFrom = baseClock
+        assertTrue(BlindWindowNotice(context).record(windowFrom, chatAna, "Ana"))
+        simulateProcessDeathBeforeNoticePost()
+        settings().operationalEnabled = false
+
+        val controller = Robolectric.buildService(WhatsAppNotificationService::class.java).create()
+        try {
+            val service = controller.get()
+            service.clock = { clock }
+            service.activeNotificationsProvider = { emptyArray() }
+            service.onListenerConnected()
+
+            flushNotice()
+            assertNull("robô desligado não reposta aviso pendente ao reconectar", notice())
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun `duplicate record while post is pending after delivery failure reschedules and posts once`() {
+        val windowFrom = baseClock
+        var attempts = 0
+        var shouldFail = true
+        val posted = mutableListOf<Notification>()
+        val flaky = BlindWindowNotice(context) { _, notification ->
+            attempts++
+            if (shouldFail) throw SecurityException("falha transitória")
+            posted += notification
+        }
+
+        assertTrue(flaky.record(windowFrom, chatAna, "Ana"))
+        flushNotice()
+        assertEquals(1, attempts)
+        assertTrue("1ª entrega falhou e mantém a pendência", posted.isEmpty())
+
+        shouldFail = false
+        assertTrue("record repetido do mesmo cliente reagenda enquanto falta postar", flaky.record(windowFrom, chatAna, "Ana"))
+        flushNotice()
+        assertEquals(2, attempts)
+        assertEquals(1, posted.size)
+        assertEquals("1 cliente ficou sem resposta", posted.single().title())
+        assertEquals(
+            "O robô ficou parado e não deu tempo de responder: Ana. Responda pelo WhatsApp.",
+            posted.single().bigText(),
+        )
+
+        assertFalse("depois de entregue, record repetido não reposta", flaky.record(windowFrom, chatAna, "Ana"))
+        flushNotice()
+        assertEquals("não pode sair duas vezes", 1, posted.size)
+    }
+
+    @Test
+    fun `full list record while post is pending reschedules delivery of saved entries`() {
+        val windowFrom = baseClock
+        var shouldFail = true
+        val posted = mutableListOf<Notification>()
+        val flaky = BlindWindowNotice(context) { _, notification ->
+            if (shouldFail) throw SecurityException("falha transitória")
+            posted += notification
+        }
+
+        for (i in 1..200) {
+            assertTrue(flaky.record(windowFrom, "wa:full-$i", "Cliente $i"))
+        }
+        flushNotice()
+        assertTrue(posted.isEmpty())
+
+        shouldFail = false
+        assertTrue(
+            "mesmo com a lista cheia, pendência ainda não entregue precisa ser reagendada",
+            flaky.record(windowFrom, "wa:full-201", "Cliente 201"),
+        )
+        flushNotice()
+        assertEquals(1, posted.size)
+        assertEquals("200 clientes ficaram sem resposta", posted.single().title())
+
+        assertFalse("já entregue: lista cheia não reposta", flaky.record(windowFrom, "wa:full-202", "Cliente 202"))
+        flushNotice()
+        assertEquals(1, posted.size)
+    }
+
+    @Test
+    fun `legacy preferences without post pending flag never repost`() {
+        val windowFrom = baseClock
+        val legacyEntries = JSONArray()
+            .put(JSONObject().put("id", chatAna).put("name", "Ana"))
+            .toString()
+        val prefs = context.getSharedPreferences(BlindWindowNotice.PREFS_FILE, Context.MODE_PRIVATE)
+        assertTrue(
+            prefs.edit()
+                .clear()
+                .putLong("window_from", windowFrom)
+                .putString("entries", legacyEntries)
+                .commit(),
+        )
+        assertFalse(prefs.contains("post_pending"))
+
+        val posted = mutableListOf<Notification>()
+        val legacy = BlindWindowNotice(context) { _, notification -> posted += notification }
+        assertFalse("preferência antiga sem marca não reposta em retryPending", legacy.retryPending())
+        assertFalse("preferência antiga sem marca não reposta em record repetido", legacy.record(windowFrom, chatAna, "Ana"))
+        flushNotice()
+        assertTrue(posted.isEmpty())
+        assertNull(notice())
+    }
+
+    @Test
+    fun `pending flag with empty entries clears the flag and posts nothing`() {
+        val prefs = context.getSharedPreferences(BlindWindowNotice.PREFS_FILE, Context.MODE_PRIVATE)
+        assertTrue(
+            prefs.edit()
+                .clear()
+                .putLong("window_from", baseClock)
+                .putString("entries", "[]")
+                .putBoolean("post_pending", true)
+                .commit(),
+        )
+
+        assertFalse(BlindWindowNotice(context).retryPending())
+        assertFalse("marca limpa quando não há nomes gravados", prefs.getBoolean("post_pending", true))
+        flushNotice()
+        assertNull(notice())
     }
 }

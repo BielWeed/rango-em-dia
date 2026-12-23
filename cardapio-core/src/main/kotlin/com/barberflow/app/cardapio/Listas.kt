@@ -96,6 +96,13 @@ internal class Listas(private val casa: CasaNoTurno) {
     fun limite(etapa: EtapaAVenda, tamanhoId: String?, possiveis: List<OpcaoAVenda>): Limite =
         etapa.limitePara(tamanhoId).let { Limite(it.min, minOf(it.max, possiveis.size)) }
 
+    /** O que foi pedido nesta etapa ainda cabe nela, do tamanho de agora. */
+    fun serve(pedidas: List<String>, possiveis: List<OpcaoAVenda>, limite: Limite): Boolean {
+        val escolhidas = possiveis.filter { it.id in pedidas }
+        val misturaErrada = escolhidas.size > 1 && escolhidas.any { it.opcao.naoMistura }
+        return escolhidas.size == pedidas.size && pedidas.size in limite.min..limite.max && !misturaErrada
+    }
+
     /** Pago e opcional: bacon a mais, bebida do combo. */
     fun adicional(etapa: EtapaAVenda): Boolean = etapa.paga && etapa.etapa.limite.min == 0
 
@@ -233,7 +240,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         val item = itemDe(m, r) ?: return null
         val preco = (calcular(item, r.escolhas) as? ResultadoDaConta.Ok)?.preco?.unidadeCents
         val comPreco = limpo(item.item.nome) + preco?.let { ", ${reais(it)}" }.orEmpty()
-        val montando = montando(limpo(item.item.nome), item, r, emptyList(), m.maiorDeIdade)
+        val montando = montando(m, limpo(item.item.nome), item, r, emptyList())
         val adicionais = item.etapas.filter { adicional(it) }.map { it to possiveis(m, it, null) }.filter { it.second.isNotEmpty() }.map { (etapa, opcoes) ->
             val verbo = if (r.escolhas.porEtapa[etapa.etapa.id].isNullOrEmpty()) "Colocar" else "Mudar"
             Opcao("por:${etapa.etapa.id}", "$verbo ${minuscula(limpo(etapa.etapa.nome))}\n${cortado(opcoes.joinToString(", ") { limpo(it.nome) }, 90)}")
@@ -263,7 +270,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         val nome = limpo(comTamanho(item.item.nome, item.tamanho?.opcoes?.firstOrNull { it.id == tamanhoId }?.nome))
         val primeira = r.escolhas.porEtapa.isEmpty() && m.conferencia == null && !(perguntaComoQuer(m, r, item) && adicional(etapa))
         val contem = if (primeira) listOfNotNull(Avisos.contem(listOf(item.item))) else emptyList()
-        val montando = montando(nome, item, r, m.marcados, m.maiorDeIdade)
+        val montando = montando(m, nome, item, r, m.marcados)
         val cabem = minOf(limite.max - marcados.size, possiveis.count { it.id !in marcados && !it.opcao.naoMistura })
         val primeiraPergunta = pergunta(nome, etapa, limite)
         val titulo = when {
@@ -285,10 +292,17 @@ internal class Listas(private val casa: CasaNoTurno) {
     }
 
     /** "Montando: Marmita G" e o que já foi escolhido ou tirado, na ordem das perguntas. Vazio enquanto só há o tamanho. */
-    private fun montando(nome: String, item: ItemAVenda, r: Rascunho, marcados: List<String>, maiorDeIdade: Boolean?): List<String> {
-        val ids = item.etapas.filter { it.etapa.tipo != TipoEtapa.TAMANHO }.flatMap { r.escolhas.porEtapa[it.etapa.id].orEmpty() } + marcados
+    private fun montando(m: Montagem, nome: String, item: ItemAVenda, r: Rascunho, marcados: List<String>): List<String> {
+        val tamanhoId = tamanhoDe(item, r.escolhas)
+        // Repetiu trocando G por P: o que não cabe no P será perguntado de novo, e com "✓" ele acharia que já entrou.
+        fun cabe(etapa: EtapaAVenda): Boolean {
+            if (item.tamanho != null && tamanhoId == null) return true
+            val possiveis = possiveis(m, etapa, tamanhoId)
+            return serve(r.escolhas.porEtapa[etapa.etapa.id].orEmpty(), possiveis, limite(etapa, tamanhoId, possiveis))
+        }
+        val ids = item.etapas.filter { it.etapa.tipo != TipoEtapa.TAMANHO && cabe(it) }.flatMap { r.escolhas.porEtapa[it.etapa.id].orEmpty() } + marcados
         // Quem disse ser menor não vê "✓ Chope" logo depois de ouvir que ele não vai.
-        val nomes = ids.distinct().filter { maiorDeIdade != false || !opcaoTemAlcool(it) }.map { limpo(nomeDaOpcao(it)) }.filter { it.isNotEmpty() }
+        val nomes = ids.distinct().filter { m.maiorDeIdade != false || !opcaoTemAlcool(it) }.map { limpo(nomeDaOpcao(it)) }.filter { it.isNotEmpty() }
         val sem = retiraveis(item, r.escolhas).filter { it.chave in r.escolhas.semIngredientes }.map { "SEM ${minuscula(limpo(it.nome))}" }
         val linhas = nomes.map { "✓ ${cortado(it, 60)}" } + sem
         return if (linhas.isEmpty()) emptyList() else listOf("Montando: $nome") + linhas.takeLast(ESCOLHAS_A_VISTA)
@@ -376,7 +390,7 @@ internal class Listas(private val casa: CasaNoTurno) {
             opcoes = retiraveis.map { Opcao("tirar:${it.chave}", limpo(it.nome) + it.de?.let { de -> ", ${em(limpo(de))}" }.orEmpty() + (if (it in marcados) " ✓" else "")) } +
                 saida(marcados.size, 0, "Não tirar nada"),
             limite = Limite(0, retiraveis.size),
-            titulo = if (marcados.isEmpty()) "O que quer tirar?" else "Quer tirar mais algum?",
+            titulo = when (marcados.size) { 0 -> "O que quer tirar?"; retiraveis.size -> "Está certo assim?"; else -> "Quer tirar mais algum?" },
             extra = when {
                 !casa.umPorVez -> exemplo("Pode mandar mais de um, com espaço.", retiraveis.indices.map { it + 1 }, 2)
                 retiraveis.size > 1 -> listOf(UM_POR_VEZ)

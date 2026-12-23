@@ -5,16 +5,22 @@ import com.barberflow.app.contatos.isContactPreBlock
 import com.barberflow.app.contatos.bloquearAoMudarRotulo
 import com.barberflow.app.contatos.devolvidaEventKey
 import com.barberflow.app.contatos.ehConversaReconhecivel
+import com.barberflow.app.contatos.gravarEscolhaDoDono
 import com.barberflow.app.contatos.lerAgendaParaReconhecer
 import com.barberflow.app.contatos.reconhecerNaPrimeiraMensagem
 import com.barberflow.app.contatos.soltaEventKey
 import com.barberflow.app.contatos.separadaEventKey
+import com.barberflow.app.data.ConversationSessionEntity
 import com.barberflow.app.data.InboundEventEntity
 import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.data.OutboxEntity
 import androidx.room.withTransaction
+import com.barberflow.app.contatos.apagarMarcasDoMarcador
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.conversation.OutboxSend
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
 import com.barberflow.app.adega.conversation.RoomOrderSessionStore
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.data.DataMaintenanceLock
@@ -30,6 +36,33 @@ internal fun resumeGeneration(pausedAt: Long): Long = (pausedAt + PAUSE_AUTO_RES
 /** Verdadeiro quando a pausa desta conversa já passou de 1 hora e pode voltar sozinha ao robô (`pausedAt = 0` nunca expira). */
 internal fun pauseExpired(binding: ConversationBinding, now: Long): Boolean =
     binding.paused && !binding.blocked && binding.pausedAt > 0 && now - binding.pausedAt >= PAUSE_AUTO_RESUME_MS
+
+/**
+ * Verdadeiro quando a parada por anti-laço (`HANDOFF` com `attentionReason == LOOP`, sem pausa do dono) já passou de
+ * 1 hora e pode voltar sozinha ao robô. `attentionAt` ausente, `<= 0` ou no futuro nunca vence.
+ */
+internal fun loopHandoffExpired(
+    binding: ConversationBinding,
+    session: ConversationSessionEntity?,
+    now: Long,
+): Boolean {
+    val at = binding.attentionAt ?: return false
+    return !binding.blocked &&
+        !binding.paused &&
+        session?.step == "HANDOFF" &&
+        binding.attentionReason == AttentionReason.LOOP.name &&
+        at > 0L &&
+        now >= at &&
+        now - at >= PAUSE_AUTO_RESUME_MS
+}
+
+/** Parada por anti-laço (`HANDOFF` com motivo `LOOP`), vencida ou não: o cliente não pediu uma pessoa, então ela sempre tem hora para acabar. */
+private fun stoppedByLoop(binding: ConversationBinding, session: ConversationSessionEntity?): Boolean =
+    session?.step == "HANDOFF" && binding.attentionReason == AttentionReason.LOOP.name
+
+/** Conversa que só volta ao robô pela mão da dona: o cliente pediu uma pessoa e ninguém respondeu. O anti-laço não entra: volta em 1 hora. */
+internal fun parkedWithoutDeadline(binding: ConversationBinding?, session: ConversationSessionEntity?): Boolean =
+    stepNeedsOwner(session?.step) && (binding == null || !stoppedByLoop(binding, session))
 
 /**
  * Frase do diagnóstico para conversa pausada: com hora (`pausedAt > 0`) o robô volta sozinho 1 hora depois da última fala
@@ -88,33 +121,63 @@ internal fun isWaitingForStore(binding: ConversationBinding, session: com.barber
  * [onLeftWaiting] é chamado (fora da transação) quando uma conversa deixa de esperar a loja por uma ação do dono
  * (devolver, bloquear, separar, trocar ou desligar o cliente, ou o bloqueio pelo nome novo em [observe]): quem monta usa isso para
  * tirar o aviso do celular.
+ *
+ * [onLabelBlockedConfirmations] é chamado (fora da transação, só depois de gravar) quando o bloqueio pelo nome novo
+ * ([observe]) ou uma ação da dona ([returnToRobot]/[resume], [relink], [separate], [block]) cancela confirmações de pedido
+ * que estavam `PENDING` na fila: recebe o `clientId` que a conversa tinha e as linhas lidas antes do cancelamento.
  */
 class ConversationBindings(
     private val db: AppDatabase,
     private val onLeftWaiting: (String) -> Unit = {},
+    private val onLabelBlockedConfirmations: suspend (clientId: String?, confirmations: List<OutboxEntity>) -> Unit = { _, _ -> },
 ) {
+    private data class CancelledConfirmations(
+        val clientId: String? = null,
+        val confirmations: List<OutboxEntity> = emptyList(),
+    )
+
+    private data class ObserveOutcome(
+        val blockedByLabel: Boolean = false,
+        val clientId: String? = null,
+        val cancelledConfirmations: List<OutboxEntity> = emptyList(),
+    )
+
+    private suspend fun notifyCancelledConfirmations(clientId: String?, confirmations: List<OutboxEntity>) {
+        if (confirmations.isEmpty()) return
+        // O cancelamento já foi gravado no banco: o aviso precisa sair mesmo se a tela girar ou fechar logo em seguida.
+        withContext(NonCancellable) {
+            onLabelBlockedConfirmations(clientId, confirmations)
+        }
+    }
+
     suspend fun observe(id: String, label: String, now: Long) {
-        // A agenda do celular (se o reconhecimento for precisar dela) é lida ANTES e FORA da transação: o Room não fica preso
-        // esperando o ContentResolver.
+        // A agenda do celular (se o reconhecimento ou a mudança de rótulo precisar dela) é lida ANTES e FORA da transação:
+        // o Room não fica preso esperando o ContentResolver.
         val agenda = lerAgendaParaReconhecer(db, id, label.take(120))
         // Nome novo que a dona já tinha bloqueado: a conversa nasce bloqueada aqui e deixa de esperar a loja.
-        if (observeEmTransacao(id, label, now, agenda)) onLeftWaiting(id)
+        val outcome = observeEmTransacao(id, label, now, agenda)
+        if (outcome.blockedByLabel) {
+            onLeftWaiting(id)
+            notifyCancelledConfirmations(outcome.clientId, outcome.cancelledConfirmations)
+        }
     }
-    /** Verdadeiro só quando o nome novo da conversa a bloqueou agora ([bloquearAoMudarRotulo]). */
-    private suspend fun observeEmTransacao(id: String, label: String, now: Long, agenda: LeituraContatos?): Boolean = db.withTransaction {
+    /** Resultado da observação; [ObserveOutcome.blockedByLabel] só é verdadeiro quando o nome novo bloqueou agora ([bloquearAoMudarRotulo]). */
+    private suspend fun observeEmTransacao(id: String, label: String, now: Long, agenda: LeituraContatos?): ObserveOutcome = db.withTransaction {
         require(id.matches(Regex("wa:[0-9a-f]{64}")) && now >= 0)
         val dao = db.dao()
         val current = dao.messagingBinding(id)
-        if (current != null && current.lastSeenAt > now) return@withTransaction false
+        // Hora um pouco atrás é retrato velho; muito atrás é o relógio que foi corrigido, e aí a conversa segue.
+        val relogioAtras = current != null && current.lastSeenAt > now && current.lastSeenAt - now <= FUTURE_GENERATION_TOLERANCE_MS
+        val vistoEm = if (relogioAtras) current.lastSeenAt else now
         dao.pruneUnknownBindings(now - 7 * 86_400_000L)
         // Conversa que o app ainda não conhece (ou a que só a fala da dona criou, mesmo depois de voltar ao robô): reconhece quem a dona já
         // trouxe ou bloqueou pelo nome. Antes da cota, porque quem nasce ligado ou bloqueado não é um desconhecido e não ocupa vaga.
         // O cliente que nasce ligado continua com `nameConfirmed = false` e sem `age18ConfirmedAt`/`lgpdNoticeShownAt`: o robô de
         // pedidos pergunta o nome (com o aviso LGPD) e a idade como sempre. Nada aqui grava esses campos.
         if ((current == null || ehConversaReconhecivel(db, current)) &&
-            reconhecerNaPrimeiraMensagem(db, id, label.take(120), now, current, agenda)
-        ) return@withTransaction false
-        if (current == null && dao.unknownBindingCount() >= 100) return@withTransaction false
+            reconhecerNaPrimeiraMensagem(db, id, label.take(120), vistoEm, current, agenda)
+        ) return@withTransaction ObserveOutcome()
+        if (current == null && dao.unknownBindingCount() >= 100) return@withTransaction ObserveOutcome()
         val incomingLabel = label.take(120)
         val preservedLabel = if (
             current != null &&
@@ -126,9 +189,23 @@ class ConversationBindings(
         } else {
             incomingLabel
         }
-        if (current != null && !current.blocked && bloquearAoMudarRotulo(db, current, preservedLabel, now)) {
-            return@withTransaction true
+        if (current != null && !current.blocked) {
+            var blockedClientId: String? = null
+            var cancelledConfirmations: List<OutboxEntity> = emptyList()
+            val blocked = bloquearAoMudarRotulo(db, current, preservedLabel, vistoEm, agenda) { clientId, confirmations ->
+                blockedClientId = clientId
+                cancelledConfirmations = confirmations
+            }
+            if (blocked) {
+                return@withTransaction ObserveOutcome(
+                    blockedByLabel = true,
+                    clientId = blockedClientId,
+                    cancelledConfirmations = cancelledConfirmations,
+                )
+            }
         }
+        // Com pequeno recuo do relógio, só reconhecimento e bloqueio pelo nome agem; fora disso a linha não muda.
+        if (relogioAtras) return@withTransaction ObserveOutcome()
         val updated = current?.copy(displayLabel = preservedLabel, lastSeenAt = now)
             ?: ConversationBinding(
                 conversationId = id,
@@ -142,7 +219,7 @@ class ConversationBindings(
                 invalidStreak = 0,
             )
         dao.saveMessagingBinding(updated)
-        false
+        ObserveOutcome()
     }
     suspend fun get(id: String): ConversationBinding? = db.dao().messagingBinding(id)
     /**
@@ -162,34 +239,56 @@ class ConversationBindings(
     }
     /** Atomically switches which registered customer owns this conversation, discarding in-flight session state. */
     suspend fun relink(id: String, clientId: String, now: Long = System.currentTimeMillis()): Boolean =
-        when (relinkInTransaction(id, clientId, now)) {
-            RelinkOutcome.REJECTED -> false
+        when (val outcome = relinkInTransaction(id, clientId, now)) {
+            RelinkOutcome.Rejected -> false
             // Confirmou o cliente que já era: nada mudou, a conversa segue esperando a loja e o aviso fica.
-            RelinkOutcome.UNCHANGED -> true
-            RelinkOutcome.CHANGED -> { onLeftWaiting(id); true }
+            RelinkOutcome.Unchanged -> true
+            is RelinkOutcome.Changed -> {
+                onLeftWaiting(id)
+                notifyCancelledConfirmations(outcome.previousClientId, outcome.cancelledConfirmations)
+                true
+            }
         }
-    private enum class RelinkOutcome { REJECTED, UNCHANGED, CHANGED }
+    private sealed interface RelinkOutcome {
+        data object Rejected : RelinkOutcome
+        data object Unchanged : RelinkOutcome
+        data class Changed(
+            val previousClientId: String?,
+            val cancelledConfirmations: List<OutboxEntity>,
+        ) : RelinkOutcome
+    }
     private suspend fun relinkInTransaction(id: String, clientId: String, now: Long): RelinkOutcome = db.withTransaction {
         require(now >= 0)
-        val current = get(id) ?: return@withTransaction RelinkOutcome.REJECTED
-        if (db.dao().client(clientId).let { it == null || it.anonymizedAt != null }) return@withTransaction RelinkOutcome.REJECTED
-        if (clientLinkedElsewhere(id, clientId)) return@withTransaction RelinkOutcome.REJECTED
-        if (current.clientId == clientId) return@withTransaction RelinkOutcome.UNCHANGED
-        val session = db.dao().conversation(id)
+        val current = get(id) ?: return@withTransaction RelinkOutcome.Rejected
+        val dao = db.dao()
+        if (dao.client(clientId).let { it == null || it.anonymizedAt != null }) return@withTransaction RelinkOutcome.Rejected
+        if (clientLinkedElsewhere(id, clientId)) return@withTransaction RelinkOutcome.Rejected
+        if (current.clientId == clientId) return@withTransaction RelinkOutcome.Unchanged
+        val session = dao.conversation(id)
         // Pausa vencida (mais de 1 hora) não vira pausa permanente por causa da troca de cliente; pausa dentro da hora
         // mantém a hora. Pedido que está com a loja e ainda sem resposta (HANDOFF/HUMAN sem pausa) segue parado sem hora.
-        val expiredPause = pauseExpired(current, now)
+        // Anti-laço: vencido volta ao robô; dentro da hora vira pausa com a hora em que o robô parou.
+        val expiredPause = pauseExpired(current, now) || loopHandoffExpired(current, session, now)
         val activePause = current.paused && !expiredPause
+        val recentLoop = !activePause && !expiredPause && stoppedByLoop(current, session)
         val keepPaused = activePause || (!expiredPause && stepNeedsOwner(session?.step))
-        db.dao().cancelPendingOutbox(id)
-        db.dao().deleteConversation(id)
+        // Lê confirmações PENDING e o cliente anterior na mesma transação, antes de cancelar a fila e trocar o vínculo.
+        val pendingConfirmations = dao.pendingConfirmations(id)
+        val previousClientId = current.clientId ?: session?.clientId
+        dao.cancelPendingOutbox(id)
+        dao.deleteConversation(id)
         db.menus().delete(id)
-        db.dao().saveMessagingBinding(
+        dao.saveMessagingBinding(
             current.copy(
                 clientId = clientId,
                 paused = keepPaused,
-                invalidStreak = 0,
-                pausedAt = if (activePause) current.pausedAt else 0L,
+                // Sem a sessão, é o contador que diz na tela "o robô não entendeu" em vez de "você respondeu".
+                invalidStreak = if (recentLoop) OperationalMessageProcessor.LOOP_BREAKER_LIMIT else 0,
+                pausedAt = when {
+                    activePause -> current.pausedAt
+                    recentLoop -> current.attentionAt?.takeIf { it > 0L } ?: now
+                    else -> 0L
+                },
                 automationSince = nextGeneration(current.automationSince, now),
                 lastProcessedAt = current.lastProcessedAt.coerceAtMost(now),
                 // A sessão acabou de ser apagada: o aviso de "pediu uma pessoa"/"laço" só faz sentido enquanto a conversa
@@ -198,9 +297,42 @@ class ConversationBindings(
                 attentionAt = if (keepPaused) current.attentionAt else null,
             ),
         )
-        db.dao().deleteInboundEvent(separadaEventKey(id))
-        RelinkOutcome.CHANGED
+        dao.deleteInboundEvent(separadaEventKey(id))
+        RelinkOutcome.Changed(previousClientId, pendingConfirmations)
     }
+    /**
+     * Puxa de volta `automationSince`, `lastProcessedAt` e `pausedAt` gravados no futuro além de
+     * [FUTURE_GENERATION_TOLERANCE_MS] (relógio adiantado e depois corrigido). A pausa não vence na hora: passa a contar de
+     * [now], e dura no máximo 1 h a partir da primeira mensagem com o relógio certo (`pausedAt = 0`, sem prazo, não muda).
+     * Devolve `null` se nada mudou.
+     */
+    internal suspend fun pullBackFutureMarksIfNeeded(binding: ConversationBinding, now: Long): ConversationBinding? {
+        if (binding.blocked || now < 0L) return null
+        val futureAutomation = binding.automationSince - now > FUTURE_GENERATION_TOLERANCE_MS
+        val futureProcessed = binding.lastProcessedAt - now > FUTURE_GENERATION_TOLERANCE_MS
+        val futurePausedAt = binding.paused && binding.pausedAt > 0L && binding.pausedAt - now > FUTURE_GENERATION_TOLERANCE_MS
+        // Mesma regra para a hora do anti-laço. O pedido de atendente (HUMAN) não vence, então a hora dele não importa aqui.
+        val futureLoopAt = binding.attentionReason == AttentionReason.LOOP.name &&
+            (binding.attentionAt ?: 0L) - now > FUTURE_GENERATION_TOLERANCE_MS
+        if (!futureAutomation && !futureProcessed && !futurePausedAt && !futureLoopAt) return null
+        return db.withTransaction {
+            val pulled = pulledBackClockMark(now)
+            val preserveRecognition = futureAutomation && ehConversaReconhecivel(db, binding)
+            val updated = binding.copy(
+                automationSince = if (futureAutomation) pulled else binding.automationSince,
+                lastProcessedAt = if (futureProcessed) pulled else binding.lastProcessedAt,
+                pausedAt = if (futurePausedAt) now.coerceAtLeast(1L) else binding.pausedAt,
+                attentionAt = if (futureLoopAt) now.coerceAtLeast(1L) else binding.attentionAt,
+            )
+            db.dao().saveMessagingBinding(updated)
+            // A marca de "devolvida ao robô" é amarrada à geração: acompanha a hora nova.
+            if (preserveRecognition && updated.automationSince > 0L) {
+                db.dao().insertEvent(InboundEventEntity(devolvidaEventKey(binding.conversationId, updated.automationSince), now))
+            }
+            updated
+        }
+    }
+
     /**
      * Pauses automation for a single conversation. When [needsAttention] is true (e.g., per-conversation rate limit),
      * raises invalidStreak to LOOP_BREAKER_LIMIT so the existing UI surfaces it under "Precisa de você".
@@ -217,21 +349,34 @@ class ConversationBindings(
         } else {
             current.invalidStreak
         }
-        val waitingUnanswered = needsAttention && !current.paused && stepNeedsOwner(db.dao().conversation(id)?.step)
+        val waitingUnanswered = needsAttention && !current.paused && parkedWithoutDeadline(current, db.dao().conversation(id))
         val pausedAt = when {
             waitingUnanswered -> 0L
-            needsAttention && current.paused -> current.pausedAt
+            needsAttention && current.paused && current.pausedAt - now <= FUTURE_GENERATION_TOLERANCE_MS -> current.pausedAt
             else -> now
         }
         db.dao().saveMessagingBinding(current.copy(paused = true, invalidStreak = nextStreak, pausedAt = pausedAt))
         db.dao().cancelPendingOutbox(id)
         true
     }
-    suspend fun resume(id: String, now: Long = System.currentTimeMillis()): Boolean = resumeInTransaction(id, now).also { if (it) onLeftWaiting(id) }
+    private data class ResumeOutcome(
+        val resumed: Boolean = false,
+        val clientId: String? = null,
+        val cancelledConfirmations: List<OutboxEntity> = emptyList(),
+    )
+
+    suspend fun resume(id: String, now: Long = System.currentTimeMillis()): Boolean {
+        val outcome = resumeInTransaction(id, now)
+        if (outcome.resumed) {
+            onLeftWaiting(id)
+            notifyCancelledConfirmations(outcome.clientId, outcome.cancelledConfirmations)
+        }
+        return outcome.resumed
+    }
 
     /**
      * "Devolver ao robô": o ÚNICO caminho do botão da tela Conversas, do cartão da tela Clientes e do botão da notificação.
-     * Quem devolve de fato é [resumeInTransaction], o mesmo passo de sempre (apaga a sessão e o carrinho, zera o aviso).
+     * Quem devolve de fato é [resumeInTransaction], o mesmo passo de sempre (guarda só o carrinho ainda no prazo, zera o aviso).
      *
      * Com [requireWaitingForStore] (cartão e notificação) só age se a conversa ainda está esperando a loja
      * ([isWaitingForStore]). Sem sessão em `HANDOFF` por pedido de pessoa, pausada ou não, não mexe. Nunca toca a pausa
@@ -244,42 +389,61 @@ class ConversationBindings(
         now: Long = System.currentTimeMillis(),
     ): ReturnToRobotResult {
         if (requireWaitingForStore && DataMaintenanceLock.isMaintenanceActive) return ReturnToRobotResult.MAINTENANCE
-        val result = db.withTransaction {
+        val (result, cancelled) = db.withTransaction {
             val current = get(id)
             if (requireWaitingForStore) {
                 val waiting = current != null && isWaitingForStore(current, db.dao().conversation(id))
-                if (!waiting) return@withTransaction ReturnToRobotResult.NOT_WAITING
+                if (!waiting) return@withTransaction ReturnToRobotResult.NOT_WAITING to CancelledConfirmations()
             }
             val clientId = current?.clientId
             when {
-                clientId != null && clientLinkedElsewhere(id, clientId) -> ReturnToRobotResult.CLIENT_LINKED_ELSEWHERE
-                resumeInTransaction(id, now) -> ReturnToRobotResult.RETURNED
-                else -> ReturnToRobotResult.FAILED
+                clientId != null && clientLinkedElsewhere(id, clientId) ->
+                    ReturnToRobotResult.CLIENT_LINKED_ELSEWHERE to CancelledConfirmations()
+                else -> {
+                    val outcome = resumeInTransaction(id, now)
+                    if (outcome.resumed) {
+                        ReturnToRobotResult.RETURNED to CancelledConfirmations(outcome.clientId, outcome.cancelledConfirmations)
+                    } else {
+                        ReturnToRobotResult.FAILED to CancelledConfirmations()
+                    }
+                }
             }
         }
-        if (result == ReturnToRobotResult.RETURNED) onLeftWaiting(id)
+        if (result == ReturnToRobotResult.RETURNED) {
+            onLeftWaiting(id)
+            notifyCancelledConfirmations(cancelled.clientId, cancelled.confirmations)
+        }
         return result
     }
 
     /**
-     * Retoma a conversa DENTRO da transação do chamador se a pausa já passou de 1 hora (ver [pauseExpired]).
-     * A geração nova é o fim da hora (`pausedAt + PAUSE_AUTO_RESUME_MS`) arredondado para BAIXO ao segundo, menos 1 ms (e não
-     * "agora"): mensagem do cliente que chegou antes do fim da hora continua ignorada e a que chegou depois é respondida no
-     * mesmo lote. O arredondamento existe porque o WhatsApp entrega a hora da mensagem cortada no segundo, e `pausedAt` tem
-     * milissegundos: sem ele, a mensagem das 11:00:00.800 chega como 11:00:00.000, fica abaixo da geração 11:00:00.500
-     * (o filtro é `timestamp > automationSince`, estrito) e o cliente nunca é respondido, nem na reentrega. Mesmas recusas do "Devolver ao robô"
-     * (bloqueada, cliente apagado, cliente ligado a outra conversa): nesses casos não mexe em nada e devolve `false`.
+     * Retoma a conversa DENTRO da transação do chamador se a pausa ou a parada por anti-laço já passou de 1 hora
+     * (ver [pauseExpired], [loopHandoffExpired]).
+     * A geração nova é o fim da hora (`pausedAt` ou `attentionAt` + `PAUSE_AUTO_RESUME_MS`) arredondado para BAIXO ao
+     * segundo, menos 1 ms (e não "agora"): mensagem do cliente que chegou antes do fim da hora continua ignorada e a que
+     * chegou depois é respondida no mesmo lote. O arredondamento existe porque o WhatsApp entrega a hora da mensagem
+     * cortada no segundo, e `pausedAt`/`attentionAt` têm milissegundos: sem ele, a mensagem das 11:00:00.800 chega como
+     * 11:00:00.000, fica abaixo da geração 11:00:00.500 (o filtro é `timestamp > automationSince`, estrito) e o cliente
+     * nunca é respondido, nem na reentrega. Mesmas recusas do "Devolver ao robô" (bloqueada, cliente apagado, cliente
+     * ligado a outra conversa): nesses casos não mexe em nada e devolve `false`.
      */
     internal suspend fun autoResumeIfExpired(id: String, now: Long): Boolean = db.withTransaction {
         require(now >= 0)
         val current = get(id) ?: return@withTransaction false
-        if (!pauseExpired(current, now)) return@withTransaction false
-        resumeRowInTransaction(current, resumeGeneration(current.pausedAt), sessionNow = now)
+        val pausedFrom = when {
+            pauseExpired(current, now) -> current.pausedAt
+            loopHandoffExpired(current, db.dao().conversation(id), now) -> requireNotNull(current.attentionAt)
+            else -> return@withTransaction false
+        }
+        // Cópia restaurada (ou bloqueio desfeito) com anti-laço antigo: a geração já é mais nova que o fim daquela hora, e
+        // recuar faria o robô responder o que chegou antes da restauração.
+        val generation = maxOf(resumeGeneration(pausedFrom), current.automationSince.takeIf { it <= now } ?: 0L)
+        resumeRowInTransaction(current, generation, sessionNow = now).resumed
     }
 
-    private suspend fun resumeInTransaction(id: String, now: Long): Boolean = db.withTransaction {
+    private suspend fun resumeInTransaction(id: String, now: Long): ResumeOutcome = db.withTransaction {
         require(now >= 0)
-        val current = get(id) ?: return@withTransaction false
+        val current = get(id) ?: return@withTransaction ResumeOutcome()
         resumeRowInTransaction(current, now)
     }
 
@@ -287,18 +451,21 @@ class ConversationBindings(
         current: ConversationBinding,
         generationNow: Long,
         sessionNow: Long = generationNow,
-    ): Boolean {
-        if (current.blocked) return false
+    ): ResumeOutcome {
+        if (current.blocked) return ResumeOutcome()
         val id = current.conversationId
-        if (current.clientId != null && db.dao().client(current.clientId) == null) return false
+        val dao = db.dao()
+        if (current.clientId != null && dao.client(current.clientId) == null) return ResumeOutcome()
         // Never hand a shared customer record back to the robot: the other conversation would see this one's orders.
-        if (current.clientId != null && clientLinkedElsewhere(id, current.clientId)) return false
+        if (current.clientId != null && clientLinkedElsewhere(id, current.clientId)) return ResumeOutcome()
         val preserveRecognition = ehConversaReconhecivel(db, current)
         val nextGen = nextGeneration(current.automationSince, generationNow)
-        db.dao().cancelPendingOutbox(id)
+        val pendingConfirmations = dao.pendingConfirmations(id)
+        val clientId = current.clientId ?: dao.conversation(id)?.clientId
+        dao.cancelPendingOutbox(id)
         // Dentro do prazo, preserva só o carrinho guardado em HANDOFF (sem esticar as 2 h); fora disso apaga a sessão.
         RoomOrderSessionStore.retomarOuApagar(db, id, current.clientId, sessionNow)
-        db.dao().saveMessagingBinding(
+        dao.saveMessagingBinding(
             current.copy(
                 paused = false,
                 invalidStreak = 0,
@@ -310,20 +477,28 @@ class ConversationBindings(
             ),
         )
         if (preserveRecognition && nextGen > 0L) {
-            db.dao().insertEvent(InboundEventEntity(devolvidaEventKey(id, nextGen), generationNow))
+            dao.insertEvent(InboundEventEntity(devolvidaEventKey(id, nextGen), generationNow))
         }
-        return true
+        return ResumeOutcome(resumed = true, clientId = clientId, cancelledConfirmations = pendingConfirmations)
     }
     /** Blocks this conversation without deleting the customer record or existing orders. */
-    suspend fun block(id: String): Boolean = blockInTransaction(id).also { if (it) onLeftWaiting(id) }
-    private suspend fun blockInTransaction(id: String): Boolean = db.withTransaction {
-        val current = get(id) ?: return@withTransaction false
-        db.dao().saveMessagingBinding(current.copy(blocked = true, paused = true, invalidStreak = 0, pausedAt = 0L))
-        db.dao().deleteInboundEvent(soltaEventKey(id))
-        db.dao().cancelPendingOutbox(id)
-        db.dao().deleteConversation(id)
+    suspend fun block(id: String): Boolean {
+        val cancelled = blockInTransaction(id) ?: return false
+        onLeftWaiting(id)
+        notifyCancelledConfirmations(cancelled.clientId, cancelled.confirmations)
+        return true
+    }
+    private suspend fun blockInTransaction(id: String): CancelledConfirmations? = db.withTransaction {
+        val current = get(id) ?: return@withTransaction null
+        val dao = db.dao()
+        val pendingConfirmations = dao.pendingConfirmations(id)
+        val clientId = current.clientId ?: dao.conversation(id)?.clientId
+        dao.saveMessagingBinding(current.copy(blocked = true, paused = true, invalidStreak = 0, pausedAt = 0L))
+        dao.cancelPendingOutbox(id)
+        dao.deleteConversation(id)
         db.menus().delete(id)
-        true
+        dao.deleteInboundEvent(soltaEventKey(id))
+        CancelledConfirmations(clientId, pendingConfirmations)
     }
     /** Unblocks this conversation so the next incoming message is handled again. */
     suspend fun unblock(id: String, now: Long = System.currentTimeMillis()): Boolean {
@@ -340,13 +515,9 @@ class ConversationBindings(
         // ativa sem cliente deixaria uma "conversa" fantasma (2 conversas no cliente, ou robô calado) que ninguém escreveu.
         if (isContactPreBlock(current)) {
             db.clientesDao().deleteMessagingBinding(id)
+            apagarMarcasDoMarcador(db.dao(), id)
             aoApagarMarcador()
             return@withTransaction true
-        }
-        if (current.blocked && current.clientId == null) {
-            // Apaga antes: a hora guardada tem de ser a da escolha mais nova.
-            db.dao().deleteInboundEvent(soltaEventKey(id))
-            db.dao().insertEvent(InboundEventEntity(soltaEventKey(id), now))
         }
         db.dao().cancelPendingOutbox(id)
         db.dao().deleteConversation(id)
@@ -364,11 +535,20 @@ class ConversationBindings(
                 attentionAt = null,
             ),
         )
+        // O marcador já saiu acima: aqui é conversa de verdade. Desbloqueio à mão é escolha da dona e vence o marcador mais antigo.
+        if (current.blocked) gravarEscolhaDoDono(db.dao(), soltaEventKey(id), now)
         true
     }
     /** Serializes the final effect with operator rebind/pause/block transactions. Claim is committed separately. */
     suspend fun deliverIfCurrent(expected: ConversationBinding, permitted: () -> Boolean, effect: () -> SendResult): SendResult = db.withTransaction {
-        val outboxId = currentCoroutineContext()[OutboxSend]?.outboxId
+        // Conferido NESTA transação, a mesma da entrega: a linha reservada (e as confirmações embutidas no texto) ainda têm de
+        // estar reservadas. A loja que cancelou o pedido, ou a dona que apagou os dados, deixa a linha CANCELLED: nada sai, e a
+        // recusa vem antes de [permitted], para não gastar cota.
+        val outboxSend = currentCoroutineContext()[OutboxSend]
+        val outboxRow = outboxSend?.let { db.dao().outboxMessage(it.outboxId) }
+        val stillClaimed = outboxSend == null ||
+            (listOf(outboxRow) + outboxSend.partnerIds.map { db.dao().outboxMessage(it) })
+                .all { it != null && it.conversationId == expected.conversationId && it.state == "UNCERTAIN" }
         val current = get(expected.conversationId)
         val session = db.dao().conversation(expected.conversationId)
         // Esperando a loja só deixa passar o aviso/lembrete que está sendo enviado AGORA: a linha que o despachante reivindicou
@@ -376,11 +556,8 @@ class ConversationBindings(
         // reivindicada (UNCERTAIN). Uma linha velha esquecida em UNCERTAIN por uma queda, ou qualquer outra resposta, não abre.
         val waiting = current != null && isWaitingForStore(current, session)
         val legacyHuman = isLegacyHumanStep(session)
-        val noticeInFlight = waiting && outboxId != null &&
-            db.dao().outboxMessage(outboxId)?.let {
-                it.conversationId == expected.conversationId && it.state == "UNCERTAIN" && HumanWaiting.isNotice(it.deduplicationKey)
-            } == true
-        if (current == null || current.blocked || current.paused || current.clientId == null || current.clientId != expected.clientId ||
+        val noticeInFlight = waiting && stillClaimed && outboxRow != null && HumanWaiting.isNotice(outboxRow.deduplicationKey)
+        if (!stillClaimed || current == null || current.blocked || current.paused || current.clientId == null || current.clientId != expected.clientId ||
             current.automationSince != expected.automationSince || (waiting && !noticeInFlight) || legacyHuman ||
             clientLinkedElsewhere(expected.conversationId, current.clientId) || !permitted()) {
             SendResult.Unavailable("Vínculo ou autorização alterados")
@@ -396,16 +573,23 @@ class ConversationBindings(
         true
     }
     /** Unlinks this conversation and leaves it active so the next message creates a fresh customer record. */
-    suspend fun separate(id: String, now: Long = System.currentTimeMillis()): Boolean =
-        separateInTransaction(id, now).also { if (it) onLeftWaiting(id) }
-    private suspend fun separateInTransaction(id: String, now: Long): Boolean = db.withTransaction {
+    suspend fun separate(id: String, now: Long = System.currentTimeMillis()): Boolean {
+        val cancelled = separateInTransaction(id, now) ?: return false
+        onLeftWaiting(id)
+        notifyCancelledConfirmations(cancelled.clientId, cancelled.confirmations)
+        return true
+    }
+    private suspend fun separateInTransaction(id: String, now: Long): CancelledConfirmations? = db.withTransaction {
         require(now >= 0)
-        val current = get(id) ?: return@withTransaction false
-        if (current.blocked) return@withTransaction false
-        db.dao().cancelPendingOutbox(id)
-        db.dao().deleteConversation(id)
+        val current = get(id) ?: return@withTransaction null
+        if (current.blocked) return@withTransaction null
+        val dao = db.dao()
+        val pendingConfirmations = dao.pendingConfirmations(id)
+        val clientId = current.clientId ?: dao.conversation(id)?.clientId
+        dao.cancelPendingOutbox(id)
+        dao.deleteConversation(id)
         db.menus().delete(id)
-        db.dao().saveMessagingBinding(
+        dao.saveMessagingBinding(
             current.copy(
                 clientId = null,
                 paused = false,
@@ -418,8 +602,8 @@ class ConversationBindings(
                 attentionAt = null,
             ),
         )
-        db.dao().insertEvent(InboundEventEntity(separadaEventKey(id), now))
-        true
+        dao.insertEvent(InboundEventEntity(separadaEventKey(id), now))
+        CancelledConfirmations(clientId, pendingConfirmations)
     }
 }
 
@@ -433,3 +617,18 @@ internal fun nextGeneration(current: Long, now: Long): Long =
 
 // Small backward clock steps keep the generation increasing; only a generation far in the future is pulled back.
 internal const val FUTURE_GENERATION_TOLERANCE_MS = 10 * 60_000L
+
+// Marca puxada quando o relógio volta: 1 ms abaixo da janela de chegada, responde o que é novo sem reabrir o antigo.
+internal fun pulledBackClockMark(now: Long): Long =
+    (now - OperationalEventAge.ARRIVAL_LIMIT_MS - 1L).coerceAtLeast(if (now > 1L) 1L else 0L)
+
+internal fun effectiveClockMark(mark: Long, now: Long): Long =
+    if (mark - now > FUTURE_GENERATION_TOLERANCE_MS) pulledBackClockMark(now) else mark
+
+// Para a fala do dono quando a marca veio do futuro: a janela dela é de 60 min; o corte de 5 min do cliente não muda.
+internal fun effectiveOwnClockMark(mark: Long, now: Long): Long =
+    if (mark - now > FUTURE_GENERATION_TOLERANCE_MS) {
+        (now - OperationalEventAge.OWN_OBSERVABLE_MS - 1L).coerceAtLeast(0L)
+    } else {
+        mark
+    }

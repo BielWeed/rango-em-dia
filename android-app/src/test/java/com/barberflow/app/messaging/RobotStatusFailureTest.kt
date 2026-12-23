@@ -6,6 +6,7 @@ import android.content.pm.PackageInfo
 import android.provider.Settings
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.barberflow.app.adega.data.StoreSettingsEntity
 import com.barberflow.app.activation.ActivationController
 import com.barberflow.app.activation.ActivationRuntime
 import com.barberflow.app.activation.MemoryActivationStore
@@ -65,6 +66,7 @@ class RobotStatusFailureTest {
         }
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         db.openHelper.writableDatabase
+        runBlocking { db.store().upsertSettings(StoreSettingsEntity(storeName = "Adega Teste")) }
     }
 
     @After
@@ -101,6 +103,47 @@ class RobotStatusFailureTest {
         assertFalse(paused.isActive)
         assertEquals(0, paused.pausedConversations)
         assertEquals(0, paused.blockedConversations)
+    }
+
+    @Test
+    fun `readRobotStatus treats disabled WhatsApp Business package as not installed`() = runBlocking {
+        val disabled = PackageInfo().apply {
+            packageName = WHATSAPP_BUSINESS_PACKAGE
+            applicationInfo = ApplicationInfo().apply {
+                packageName = WHATSAPP_BUSINESS_PACKAGE
+                enabled = false
+            }
+        }
+        shadowOf(context.packageManager).installPackage(disabled)
+
+        assertFalse(isWhatsAppBusinessInstalled(context))
+        val status = readRobotStatus(context, db)
+        assertFalse(status.whatsappBusinessInstalled)
+        assertFalse(status.isActive)
+    }
+
+    @Test
+    fun `readRobotStatus is not active while the store has no name`() = runBlocking {
+        for (nome in listOf("", "   ")) {
+            db.store().upsertSettings(StoreSettingsEntity(storeName = nome))
+            val status = readRobotStatus(context, db)
+            assertFalse(status.storeRegistered)
+            assertFalse(status.isActive)
+        }
+        db.openHelper.writableDatabase.execSQL("DELETE FROM store_settings")
+        assertFalse("sem a linha também não há cadastro", readRobotStatus(context, db).storeRegistered)
+        db.store().upsertSettings(StoreSettingsEntity(storeName = "Adega Teste"))
+        assertTrue(readRobotStatus(context, db).isActive)
+    }
+
+    /** Falha ao LER o cadastro não é "loja sem cadastro" nem "respondendo": o estado fica desconhecido ("Conferindo…"). */
+    @Test
+    fun `readRobotStatus fails instead of guessing when store_settings cannot be read`() {
+        db.openHelper.writableDatabase.execSQL("DROP TABLE store_settings")
+
+        val lido = runCatching { runBlocking { readRobotStatus(context, db) } }
+
+        assertTrue("esperava falha de leitura, veio ${lido.getOrNull()}", lido.isFailure)
     }
 
     @Test

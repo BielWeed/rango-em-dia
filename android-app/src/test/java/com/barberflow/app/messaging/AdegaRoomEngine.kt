@@ -10,6 +10,7 @@ import com.barberflow.app.adega.data.RoomCatalogRepository
 import com.barberflow.app.adega.data.RoomCustomerRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
 import com.barberflow.app.data.AppDatabase
+import java.util.UUID
 import org.junit.Assert.assertTrue
 
 /**
@@ -17,16 +18,21 @@ import org.junit.Assert.assertTrue
  * os guardas anti-banimento e de transação não dependem do cardápio, mas precisam de um motor real
  * que feche pedido no mesmo banco.
  */
-internal fun adegaRoomEngine(): OrderInboundEngine = OrderInboundEngine { database ->
-    OrderTurnRunner(
-        catalog = RoomCatalogRepository(database),
-        store = RoomStoreRepository(database),
-        orders = OrderStore(database),
-        customers = RoomCustomerRepository(database),
-        writes = RoomOrderCustomerWrites(database),
-        sessions = RoomOrderSessionStore(database),
-    )
-}
+internal fun adegaRoomEngine(): OrderInboundEngine = OrderInboundEngine { database -> adegaTurnRunner(database) }
+
+/** O executor do motor antigo, sem a casa do restaurante: o `roomOrderTurnRunner` daqui já responde pelo cardápio dela. */
+internal fun adegaTurnRunner(
+    database: AppDatabase,
+    newOrderKey: () -> String = { UUID.randomUUID().toString() },
+): OrderTurnRunner = OrderTurnRunner(
+    catalog = RoomCatalogRepository(database),
+    store = RoomStoreRepository(database),
+    orders = OrderStore(database),
+    customers = RoomCustomerRepository(database),
+    writes = RoomOrderCustomerWrites(database),
+    sessions = RoomOrderSessionStore(database, newOrderKey = newOrderKey),
+    newOrderKey = newOrderKey,
+)
 
 /** Cardápio da Adega do Zé no Room, loja sempre aberta (`useSchedule = false`). */
 internal suspend fun seedAdegaCatalog(db: AppDatabase) {

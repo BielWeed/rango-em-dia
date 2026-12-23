@@ -104,6 +104,10 @@ class OrderPresentationTest {
         totalCents: Long,
         paymentMethod: PaymentMethod = PaymentMethod.PIX,
         createdAt: Long,
+        acceptedAt: Long? = null,
+        dispatchedAt: Long? = null,
+        deliveredAt: Long? = null,
+        cancelledAt: Long? = null,
     ): OrderWithItems {
         val item = OrderItem(
             id = "$id:0",
@@ -148,6 +152,10 @@ class OrderPresentationTest {
             needsBottleExchange = false,
             estimatedDeliveryLabel = "30 a 45 min",
             createdAt = createdAt,
+            acceptedAt = acceptedAt,
+            dispatchedAt = dispatchedAt,
+            deliveredAt = deliveredAt,
+            cancelledAt = cancelledAt,
         )
         return OrderWithItems(order, listOf(item))
     }
@@ -500,6 +508,58 @@ class OrderPresentationTest {
         val board = buildOrdersBoard(orders, epochMs(friday, 9, 0), zone)
 
         assertEquals(listOf("today-can", "today-del"), board.closedToday.map { it.order.id })
+    }
+
+    @Test
+    fun `previous day order delivered today stays in closedToday without adding to today cashier when accepted yesterday`() {
+        val yesterday2350 = epochMs(thursday, 23, 50)
+        val yesterday2355 = epochMs(thursday, 23, 55)
+        val today0620 = epochMs(friday, 6, 20)
+        val today0700 = epochMs(friday, 7, 0)
+        val deliveredTodayFromYesterday = simpleOrder(
+            id = "yest-acc-today-del",
+            number = 10,
+            status = OrderStatus.DELIVERED,
+            totalCents = 5500L,
+            paymentMethod = PaymentMethod.PIX,
+            createdAt = yesterday2350,
+            acceptedAt = yesterday2355,
+            deliveredAt = today0620,
+        )
+
+        val board = buildOrdersBoard(listOf(deliveredTodayFromYesterday), today0700, zone)
+
+        assertEquals(listOf("yest-acc-today-del"), board.closedToday.map { it.order.id })
+        assertEquals(emptyList<String>(), board.queue.map { it.order.id })
+        assertEquals(0, board.cashier.orderCount)
+        assertEquals("R$ 0", board.cashier.totalText)
+        assertEquals("Pix R$ 0 · Cartão R$ 0 · Dinheiro R$ 0", board.cashier.breakdown)
+    }
+
+    @Test
+    fun `previous day order cancelled today stays in closedToday without adding to cashier`() {
+        val yesterday2350 = epochMs(thursday, 23, 50)
+        val today0605 = epochMs(friday, 6, 5)
+        val today0615 = epochMs(friday, 6, 15)
+        val today0700 = epochMs(friday, 7, 0)
+        val cancelledTodayFromYesterday = simpleOrder(
+            id = "yest-today-can",
+            number = 11,
+            status = OrderStatus.CANCELLED,
+            totalCents = 4800L,
+            paymentMethod = PaymentMethod.CASH,
+            createdAt = yesterday2350,
+            acceptedAt = today0605,
+            cancelledAt = today0615,
+        )
+
+        val board = buildOrdersBoard(listOf(cancelledTodayFromYesterday), today0700, zone)
+
+        assertEquals(listOf("yest-today-can"), board.closedToday.map { it.order.id })
+        assertEquals(emptyList<String>(), board.queue.map { it.order.id })
+        assertEquals(0, board.cashier.orderCount)
+        assertEquals("R$ 0", board.cashier.totalText)
+        assertEquals("Pix R$ 0 · Cartão R$ 0 · Dinheiro R$ 0", board.cashier.breakdown)
     }
 
     @Test

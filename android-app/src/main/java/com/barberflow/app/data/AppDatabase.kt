@@ -25,6 +25,12 @@ import kotlinx.coroutines.flow.Flow
 @Entity(tableName = "inbound_events")
 data class InboundEventEntity(@PrimaryKey val eventKey: String, val receivedAt: Long)
 
+/**
+ * `nextAttemptAt` da linha que era UNCERTAIN quando a dona tocou "Já conferi" e virou FAILED: o envio pode ter chegado, e
+ * o toque não muda isso. Falha de envio de verdade nunca tem valor negativo. Sem coluna nova.
+ */
+const val OUTBOX_ACKNOWLEDGED_UNCERTAIN: Long = -1L
+
 @Entity(tableName = "outbox", indices = [Index(value = ["deduplicationKey"], unique = true)])
 data class OutboxEntity(
     @PrimaryKey val id: String,
@@ -35,6 +41,10 @@ data class OutboxEntity(
     val attempts: Int = 0,
     @ColumnInfo(defaultValue = "0") val nextAttemptAt: Long = 0,
 )
+
+/** A mensagem saiu ou pode ter saído: enviada, incerta, ou incerta que a dona já conferiu. */
+internal fun OutboxEntity.mayHaveArrived(): Boolean =
+    state == "SENT" || state == "UNCERTAIN" || (state == "FAILED" && nextAttemptAt == OUTBOX_ACKNOWLEDGED_UNCERTAIN)
 
 @Entity(tableName = "bot_settings")
 data class BotSettingsEntity(
@@ -120,11 +130,41 @@ interface AppDao {
     @Query("SELECT COUNT(*) FROM messaging_bindings WHERE clientId IS NULL AND blocked = 0 AND paused = 0") suspend fun unknownBindingCount(): Int
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertEvent(value: InboundEventEntity): Long
     @Query("SELECT COUNT(*) FROM inbound_events WHERE eventKey=:eventKey") suspend fun inboundEventCount(eventKey: String): Int
+    @Query("SELECT receivedAt FROM inbound_events WHERE eventKey=:eventKey") suspend fun inboundEventAt(eventKey: String): Long?
+    /** A maior hora entre as chaves de [de] (inclusive) até [ate] (exclusive): usa o índice da chave, não varre a tabela. */
+    @Query("SELECT MAX(receivedAt) FROM inbound_events WHERE eventKey>=:de AND eventKey<:ate") suspend fun ultimaHoraDeEventos(de: String, ate: String): Long?
     @Query("DELETE FROM inbound_events WHERE eventKey=:eventKey") suspend fun deleteInboundEvent(eventKey: String)
+    /** As chaves de [de] (inclusive) até [ate] (exclusive), pelo índice da chave. */
+    @Query("SELECT eventKey FROM inbound_events WHERE eventKey>=:de AND eventKey<:ate") suspend fun chavesDeEventos(de: String, ate: String): List<String>
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun enqueue(value: OutboxEntity): Long
     @Query("SELECT * FROM bot_settings WHERE singleton=1") fun settings(): Flow<BotSettingsEntity?>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveSettings(value: BotSettingsEntity)
     @Query("SELECT * FROM bot_settings WHERE singleton=1") suspend fun settingsValue(): BotSettingsEntity?
+    /**
+     * Há qualquer dado local da adega no banco? Exclui `bot_settings` (verificado à parte) e
+     * `erased_clients` (lápide LGPD preservada pelo "Apagar dados").
+     */
+    @Query(
+        "SELECT CASE WHEN " +
+            "EXISTS(SELECT 1 FROM categories) OR " +
+            "EXISTS(SELECT 1 FROM products) OR " +
+            "EXISTS(SELECT 1 FROM product_variants) OR " +
+            "EXISTS(SELECT 1 FROM neighborhoods) OR " +
+            "EXISTS(SELECT 1 FROM store_settings) OR " +
+            "EXISTS(SELECT 1 FROM store_hours) OR " +
+            "EXISTS(SELECT 1 FROM orders) OR " +
+            "EXISTS(SELECT 1 FROM order_items) OR " +
+            "EXISTS(SELECT 1 FROM order_events) OR " +
+            "EXISTS(SELECT 1 FROM clients) OR " +
+            "EXISTS(SELECT 1 FROM messaging_bindings) OR " +
+            "EXISTS(SELECT 1 FROM conversation_sessions) OR " +
+            "EXISTS(SELECT 1 FROM conversation_preferences) OR " +
+            "EXISTS(SELECT 1 FROM conversation_menus) OR " +
+            "EXISTS(SELECT 1 FROM inbound_events) OR " +
+            "EXISTS(SELECT 1 FROM outbox) " +
+            "THEN 1 ELSE 0 END",
+    )
+    suspend fun hasAnyBusinessData(): Int
     @Query("SELECT * FROM clients ORDER BY name") fun clients(): Flow<List<ClientEntity>>
     @Query("SELECT * FROM clients WHERE id=:id") suspend fun client(id: String): ClientEntity?
     @Upsert suspend fun saveClient(value: ClientEntity)
@@ -135,6 +175,7 @@ interface AppDao {
     @Query("SELECT * FROM outbox WHERE conversationId=:id ORDER BY rowid DESC LIMIT MIN(MAX(:limit,0),100)") suspend fun outboxForConversation(id: String, limit: Int): List<OutboxEntity>
     @Query("SELECT * FROM outbox WHERE conversationId=:id AND state='PENDING' ORDER BY rowid LIMIT 100") suspend fun pendingOutboxForConversation(id: String): List<OutboxEntity>
     @Query("SELECT * FROM outbox WHERE conversationId=:id AND state='PENDING' AND deduplicationKey LIKE 'confirm:%' ORDER BY rowid") suspend fun pendingConfirmations(id: String): List<OutboxEntity>
+    @Query("SELECT DISTINCT conversationId FROM outbox WHERE state='PENDING' AND deduplicationKey LIKE 'confirm:%'") suspend fun conversationsWithPendingConfirmations(): List<String>
     @Query("UPDATE outbox SET state='CANCELLED' WHERE conversationId=:id AND state='PENDING' AND deduplicationKey NOT LIKE 'confirm:%'") suspend fun cancelSupersededOutbox(id: String)
     @Query("UPDATE outbox SET state='CANCELLED' WHERE id=:id AND state='PENDING'") suspend fun cancelOutboxById(id: String): Int
     /** O texto que de fato foi entregue ao WhatsApp numa linha reivindicada (o aviso que leva a confirmação do pedido junto). */
@@ -156,13 +197,16 @@ interface AppDao {
     @Query("SELECT * FROM outbox WHERE id=:id") suspend fun outboxMessage(id: String): OutboxEntity?
     @Query("UPDATE outbox SET state='UNCERTAIN', attempts=attempts+1 WHERE id=:id AND state='PENDING' AND nextAttemptAt<=:now AND attempts<3") suspend fun claimOutbox(id: String, now: Long): Int
     @Query("UPDATE outbox SET state='PENDING', attempts=CASE WHEN attempts>0 THEN attempts-1 ELSE 0 END WHERE id=:id AND state='UNCERTAIN'") suspend fun unclaimOutbox(id: String): Int
+    /** Como [unclaimOutbox] (devolve sem gastar a tentativa), marcando também quando a linha pode ser reivindicada de novo. */
+    @Query("UPDATE outbox SET state='PENDING', attempts=CASE WHEN attempts>0 THEN attempts-1 ELSE 0 END, nextAttemptAt=:next WHERE id=:id AND state='UNCERTAIN'") suspend fun unclaimOutboxForRetry(id: String, next: Long): Int
     /** A hora de um aviso/lembrete do pedido da loja vive na chave; ao reivindicar a linha, ela passa a ser a hora do envio. */
     @Query("UPDATE outbox SET deduplicationKey=:key WHERE id=:id AND state='UNCERTAIN'") suspend fun rekeyClaimedOutbox(id: String, key: String): Int
     @Query("UPDATE outbox SET state='PENDING', nextAttemptAt=:next WHERE id=:id AND state='UNCERTAIN' AND attempts<3") suspend fun retryOutbox(id: String, next: Long): Int
     @Query("UPDATE outbox SET state=:state WHERE id=:id AND state='UNCERTAIN'") suspend fun finishOutbox(id: String, state: String)
     /** Depois de enviada, a linha não tem próxima tentativa: a coluna guarda a hora em que a mensagem saiu. */
     @Query("UPDATE outbox SET nextAttemptAt=:at WHERE id=:id AND state='SENT'") suspend fun markOutboxSentAt(id: String, at: Long)
-    @Query("UPDATE outbox SET state='FAILED' WHERE state='UNCERTAIN'") suspend fun acknowledgeUncertainOutbox(): Int
+    @Query("UPDATE outbox SET state='FAILED', nextAttemptAt=$OUTBOX_ACKNOWLEDGED_UNCERTAIN WHERE state='UNCERTAIN'")
+    suspend fun acknowledgeUncertainOutbox(): Int
 }
 
 @Database(
@@ -210,6 +254,7 @@ abstract class AppDatabase : RoomDatabase() {
         fun open(context: Context): AppDatabase = instance ?: synchronized(this) {
             val appContext = context.applicationContext ?: context
             instance ?: Room.databaseBuilder(appContext, AppDatabase::class.java, DATABASE_NAME)
+                .openHelperFactory(BancoDanificado.fabrica)
                 .addMigrations(*AppMigrations.ALL)
                 .build().also {
                     instanceAppContext = appContext

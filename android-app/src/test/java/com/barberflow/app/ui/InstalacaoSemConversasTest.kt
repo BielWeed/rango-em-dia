@@ -236,6 +236,7 @@ class InstalacaoSemConversasTest : ShellHarness() {
             settings.operationalEnabled = true
             settings.paused = false
             settings.setListenerConnected(true)
+            cadastrarLoja()
 
             val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
             assertTrue("a primeira leitura da ativação começa em segundo plano", leituraComecou.await(2, TimeUnit.SECONDS))

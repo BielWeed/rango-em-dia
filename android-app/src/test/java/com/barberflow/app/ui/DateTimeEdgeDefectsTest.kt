@@ -150,4 +150,35 @@ class DateTimeEdgeDefectsTest : ShellHarness() {
         }
     }
 
+    @Test
+    fun `Instalacao warns on Funcionamento for another Brazilian offset and stays quiet for Fortaleza or foreign zone`() {
+        val previousTimeZone = TimeZone.getDefault()
+        val mismatchText = "O celular e a adega estão em horários diferentes. Toque aqui para conferir."
+        try {
+            runBlocking {
+                db.dao().saveSettings(BotSettingsEntity(paused = true, timezone = "America/Sao_Paulo"))
+            }
+
+            // Celular em Manaus (UTC-4) com adega em São Paulo (UTC-3): acende Atenção e mostra o aviso.
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Manaus"))
+            val mismatchActivity = launch(AppNavigationState().navigate(Destination.Instalacao))
+            mismatchActivity.shows("Funcionamento", "Atenção", mismatchText)
+            mismatchActivity.doesNotShow("Diagnóstico e fuso horário")
+
+            // Controle São Paulo x Fortaleza (mesmo horário agora, UTC-3): não avisa.
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Fortaleza"))
+            val fortalezaActivity = relaunch(AppNavigationState().navigate(Destination.Instalacao))
+            fortalezaActivity.shows("Funcionamento", "Diagnóstico e fuso horário")
+            fortalezaActivity.doesNotShow(mismatchText)
+
+            // Controle celular fora do Brasil (Nova York): não avisa.
+            TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"))
+            val foreignActivity = relaunch(AppNavigationState().navigate(Destination.Instalacao))
+            foreignActivity.shows("Funcionamento", "Diagnóstico e fuso horário")
+            foreignActivity.doesNotShow(mismatchText)
+        } finally {
+            TimeZone.setDefault(previousTimeZone)
+        }
+    }
+
 }

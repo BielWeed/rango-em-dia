@@ -53,6 +53,7 @@ import com.barberflow.app.adega.data.CasaParaTestar
 import com.barberflow.app.adega.data.Guardado
 import com.barberflow.app.adega.data.RestauranteEntity
 import com.barberflow.app.adega.data.RoomCasaRepository
+import com.barberflow.app.LocalOperationalExecutionState
 import com.barberflow.app.adega.data.RoomStoreRepository
 import com.barberflow.app.adega.data.StoreSettingsEntity
 import com.barberflow.app.adega.data.isStoreRegistered
@@ -72,7 +73,9 @@ import com.barberflow.app.safeDatabaseFlow
 import com.barberflow.app.screens.AppData
 import com.barberflow.app.screens.ScreenHost
 import com.barberflow.app.ui.FeedbackNotice
+import com.barberflow.app.ui.finishDespiteRotation
 import com.barberflow.app.ui.runInsideOverlay
+import com.barberflow.app.ui.updateScreenAfterSave
 import com.barberflow.app.ui.shell.ScreenColumn
 import com.barberflow.app.ui.shell.TabHeader
 import com.barberflow.app.ui.theme.BarberColors
@@ -150,6 +153,7 @@ private const val RELER_A_HORA_MS = 30_000L
 @Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
+    val executionState = LocalOperationalExecutionState.current
     val repo = remember(db) { RoomStoreRepository(db) }
     val casaRepo = remember(db) { RoomCasaRepository(db) }
     val scope = rememberCoroutineScope()
@@ -223,11 +227,15 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         update: (StoreSettings) -> StoreSettings,
     ) {
         host.execute {
-            val current = repo.settings()
-            val candidate = update(current)
-            val guarded = applyPixGuard(current, candidate)
-            repo.saveSettings(guarded.settings)
-            (guarded.notice ?: SEM_PAGAMENTO_NOTICE.takeIf { current.recebe() && !guarded.settings.recebe() })?.let { throw FeedbackNotice(it) }
+            // Girar no meio não perde a gravação nem o aviso dela.
+            val aviso = finishDespiteRotation {
+                val current = repo.settings()
+                val candidate = update(current)
+                val guarded = applyPixGuard(current, candidate)
+                repo.saveSettings(guarded.settings)
+                guarded.notice ?: SEM_PAGAMENTO_NOTICE.takeIf { current.recebe() && !guarded.settings.recebe() }
+            }
+            aviso?.let { throw FeedbackNotice(it) }
             successMessage
         }
     }
@@ -241,12 +249,16 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         host.execute {
             var pixNotice: String? = null
             val result = runInsideOverlay(onError = onError) {
-                val current = repo.settings()
-                val candidate = update(current)
-                val guarded = applyPixGuard(current, candidate)
-                repo.saveSettings(guarded.settings)
-                pixNotice = guarded.notice ?: SEM_PAGAMENTO_NOTICE.takeIf { current.recebe() && !guarded.settings.recebe() }
-                withContext(Dispatchers.Main) { onSuccess() }
+                val aviso = finishDespiteRotation {
+                    val current = repo.settings()
+                    val candidate = update(current)
+                    val guarded = applyPixGuard(current, candidate)
+                    repo.saveSettings(guarded.settings)
+                    guarded.notice ?: SEM_PAGAMENTO_NOTICE.takeIf { current.recebe() && !guarded.settings.recebe() }
+                }
+                executionState?.markCommitted()
+                pixNotice = aviso
+                updateScreenAfterSave { onSuccess() }
                 successMessage
             }
             pixNotice?.let { throw FeedbackNotice(it) }
@@ -263,12 +275,15 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         host.execute {
             var aviso: String? = null
             val result = runInsideOverlay(onError = onError) {
-                casaRepo.mudarCasa { atual ->
-                    update(atual).also { nova ->
-                        aviso = RETIRADA_SEM_ENDERECO_NOTICE.takeIf { nova.retiradaAtiva && nova.enderecoDaCasa.isBlank() && atual.enderecoDaCasa.isNotBlank() }
+                finishDespiteRotation {
+                    casaRepo.mudarCasa { atual ->
+                        update(atual).also { nova ->
+                            aviso = RETIRADA_SEM_ENDERECO_NOTICE.takeIf { nova.retiradaAtiva && nova.enderecoDaCasa.isBlank() && atual.enderecoDaCasa.isNotBlank() }
+                        }
                     }
                 }
-                withContext(Dispatchers.Main) { onSuccess() }
+                executionState?.markCommitted()
+                updateScreenAfterSave { onSuccess() }
                 successMessage
             }
             aviso?.let { throw FeedbackNotice(it) }
@@ -278,13 +293,15 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
 
     fun saveEmojisEnabled(enabled: Boolean) {
         host.execute {
-            db.withTransaction {
-                val current = db.dao().conversationPreferences() ?: ConversationPreferencesEntity()
-                db.dao().saveConversationPreferences(
-                    current.copy(
-                        stylePresetId = if (enabled) ConversationStyles.PADRAO else ConversationStyles.ENXUTO,
-                    ),
-                )
+            finishDespiteRotation {
+                db.withTransaction {
+                    val current = db.dao().conversationPreferences() ?: ConversationPreferencesEntity()
+                    db.dao().saveConversationPreferences(
+                        current.copy(
+                            stylePresetId = if (enabled) ConversationStyles.PADRAO else ConversationStyles.ENXUTO,
+                        ),
+                    )
+                }
             }
             if (enabled) "Avisos com emojis." else "Avisos sem emojis."
         }
@@ -370,10 +387,12 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                         onCheckedChange = { checked ->
                             host.execute {
                                 var semNenhum = false
-                                casaRepo.mudarCasa { current ->
-                                    val next = current.copy(entregaAtiva = checked)
-                                    semNenhum = !next.entregaAtiva && !next.retiradaAtiva
-                                    next
+                                finishDespiteRotation {
+                                    casaRepo.mudarCasa { current ->
+                                        val next = current.copy(entregaAtiva = checked)
+                                        semNenhum = !next.entregaAtiva && !next.retiradaAtiva
+                                        next
+                                    }
                                 }
                                 if (semNenhum) throw FeedbackNotice(SEM_ENTREGA_NEM_RETIRADA_NOTICE)
                                 if (checked) "Entrega ativada." else "Entrega desativada."
@@ -409,16 +428,18 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                         onCheckedChange = { checked ->
                             host.execute {
                                 var aviso: String? = null
-                                casaRepo.mudarCasa { current ->
-                                    val next = current.copy(retiradaAtiva = checked)
-                                    aviso = when {
-                                        !next.entregaAtiva && !next.retiradaAtiva ->
-                                            SEM_ENTREGA_NEM_RETIRADA_NOTICE
-                                        checked && next.enderecoDaCasa.isBlank() ->
-                                            RETIRADA_SEM_ENDERECO_NOTICE
-                                        else -> null
+                                finishDespiteRotation {
+                                    casaRepo.mudarCasa { current ->
+                                        val next = current.copy(retiradaAtiva = checked)
+                                        aviso = when {
+                                            !next.entregaAtiva && !next.retiradaAtiva ->
+                                                SEM_ENTREGA_NEM_RETIRADA_NOTICE
+                                            checked && next.enderecoDaCasa.isBlank() ->
+                                                RETIRADA_SEM_ENDERECO_NOTICE
+                                            else -> null
+                                        }
+                                        next
                                     }
-                                    next
                                 }
                                 aviso?.let { throw FeedbackNotice(it) }
                                 if (checked) "Retirada na casa ativada." else "Retirada na casa desativada."
@@ -457,17 +478,25 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                                     activeSheetName = AdegaSheet.PIX.name
                                 } else {
                                     host.execute {
-                                        val current = repo.settings()
-                                        if (current.pixKey.isBlank()) {
-                                            withContext(Dispatchers.Main) {
+                                        val (saved, notice) = finishDespiteRotation {
+                                            val current = repo.settings()
+                                            if (current.pixKey.isBlank()) {
+                                                false to null
+                                            } else {
+                                                val guarded = applyPixGuard(current, current.copy(acceptPix = true))
+                                                repo.saveSettings(guarded.settings)
+                                                true to guarded.notice
+                                            }
+                                        }
+                                        if (!saved) {
+                                            // Nada foi gravado: se a tela girou, a chave continua desligada e o toque se repete.
+                                            updateScreenAfterSave {
                                                 pixActivateOnSave = true
                                                 activeSheetName = AdegaSheet.PIX.name
                                             }
                                             ""
                                         } else {
-                                            val guarded = applyPixGuard(current, current.copy(acceptPix = true))
-                                            repo.saveSettings(guarded.settings)
-                                            guarded.notice?.let { throw FeedbackNotice(it) }
+                                            notice?.let { throw FeedbackNotice(it) }
                                             "Pix ativado."
                                         }
                                     }
@@ -542,7 +571,7 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                         ajuda = "Se a cozinha responder pelo WhatsApp, bloqueie o contato dela em Clientes. Senão o robô atende.",
                         onCheckedChange = { checked ->
                             host.execute {
-                                casaRepo.mudarCasa { it.copy(mandarParaCozinha = checked) }
+                                finishDespiteRotation { casaRepo.mudarCasa { it.copy(mandarParaCozinha = checked) } }
                                 if (checked) "Ao aceitar, o WhatsApp abre com o pedido escrito para a cozinha." else "Aceitar não abre mais o WhatsApp."
                             }
                         },
@@ -598,7 +627,7 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                 escolhendoOJeito = false
                 if (novo != umPorVez) {
                     host.execute {
-                        casaRepo.mudarCasa { it.copy(umPorVez = novo) }
+                        finishDespiteRotation { casaRepo.mudarCasa { it.copy(umPorVez = novo) } }
                         if (novo) "O cliente escolhe um número por vez." else "O cliente manda os números juntos."
                     }
                 }
@@ -625,8 +654,9 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                 onSaveNeighborhood = { neighborhood, onError, onSaved ->
                     host.execute {
                         runInsideOverlay(onError = onError) {
-                            repo.saveNeighborhood(neighborhood)
-                            withContext(Dispatchers.Main) { onSaved() }
+                            finishDespiteRotation { repo.saveNeighborhood(neighborhood) }
+                            executionState?.markCommitted()
+                            updateScreenAfterSave { onSaved() }
                             ""
                         }
                     }

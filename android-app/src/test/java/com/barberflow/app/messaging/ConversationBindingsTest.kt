@@ -4,8 +4,21 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.LocalDataTransfer
+import com.barberflow.app.clientesconversas.ClientesAcoes
+import com.barberflow.app.contatos.ContatoCelular
+import com.barberflow.app.contatos.ContatosFonte
+import com.barberflow.app.contatos.FonteDeContatos
+import com.barberflow.app.contatos.LeituraContatos
+import com.barberflow.app.contatos.NumeroContato
+import com.barberflow.app.contatos.isContactPreBlock
+import com.barberflow.app.contatos.juntoEventKey
+import com.barberflow.app.contatos.preBlockId
+import com.barberflow.app.contatos.soltaEventKey
+import com.barberflow.app.contatos.variosEventKey
 import com.barberflow.app.conversation.ConversationMenuEntity
 import com.barberflow.app.data.*
+import com.barberflow.app.instalacao.FuncionamentoStatusTone
+import com.barberflow.app.instalacao.buildFuncionamentoStatusLines
 import com.barberflow.app.testOrderEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -430,7 +443,7 @@ class ConversationBindingsTest {
         db.dao().saveConversation(ConversationSessionEntity(id, "c1", "HANDOFF", 25L, "ord-loop"))
         assertEquals(
             ConversationDisplayState.NEEDS_YOU,
-            conversationDisplayState(bindings.get(id)!!, db.dao().conversation(id)),
+            conversationDisplayState(bindings.get(id)!!, db.dao().conversation(id), now = 30L),
         )
 
         assertTrue(bindings.resume(id, 40))
@@ -742,5 +755,786 @@ class ConversationBindingsTest {
         val restoredWaiting = requireNotNull(bindings.get(waitingChat))
         assertTrue("relink de pedido esperando a loja segue pausado após restaurar", restoredWaiting.paused)
         assertEquals("HUMAN", restoredWaiting.attentionReason)
+    }
+
+    @Test fun `unblock records solta marker in the same transaction, block clears it, undo helper omits it and restore keeps it`() = runBlocking {
+        val t0 = 1_700_000_000_000L
+        bindings.observe(id, "+55 34 99877-1203", t0)
+        assertTrue(bindings.block(id))
+        assertEquals(0, db.dao().inboundEventCount(soltaEventKey(id)))
+
+        // Desbloquear à mão grava solta:<id> na mesma transação.
+        assertTrue(bindings.unblock(id, t0 + 1_000L))
+        assertEquals(1, db.dao().inboundEventCount(soltaEventKey(id)))
+
+        // Falha ao gravar solta: reverte também o desbloqueio.
+        bindings.observe(other, "+55 34 98811-4455", t0)
+        assertTrue(bindings.block(other))
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER bloqueia_insert_solta BEFORE INSERT ON inbound_events BEGIN SELECT RAISE(ABORT, 'falha'); END",
+        )
+        val falhaUnblock = runCatching { bindings.unblock(other, t0 + 2_000L) }
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER bloqueia_insert_solta")
+        assertTrue(falhaUnblock.isFailure)
+        assertTrue("rollback mantém a conversa bloqueada", bindings.get(other)!!.blocked)
+        assertEquals(0, db.dao().inboundEventCount(soltaEventKey(other)))
+
+        // Bloquear de novo apaga a marca na mesma transação (e rollback mantém a marca).
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER bloqueia_delete_solta BEFORE DELETE ON inbound_events BEGIN SELECT RAISE(ABORT, 'falha'); END",
+        )
+        val falhaBlock = runCatching { bindings.block(id) }
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER bloqueia_delete_solta")
+        assertTrue(falhaBlock.isFailure)
+        assertFalse("rollback mantém a conversa desbloqueada", bindings.get(id)!!.blocked)
+        assertEquals(1, db.dao().inboundEventCount(soltaEventKey(id)))
+
+        assertTrue(bindings.block(id))
+        assertEquals(0, db.dao().inboundEventCount(soltaEventKey(id)))
+
+        // A cópia leva a marca solta: com a hora dela: restaurar não faz o desbloqueio à mão ser esquecido.
+        assertTrue(bindings.unblock(id, t0 + 4_000L))
+        assertEquals(1, db.dao().inboundEventCount(soltaEventKey(id)))
+        val horaDaSolta = db.dao().inboundEventAt(soltaEventKey(id))
+        val backup = LocalDataTransfer(db).exportJson()
+        LocalDataTransfer(db).restoreJson(backup)
+        assertEquals(1, db.dao().inboundEventCount(soltaEventKey(id)))
+        assertEquals(horaDaSolta, db.dao().inboundEventAt(soltaEventKey(id)))
+    }
+
+    private inner class FonteFalsa(var leitura: LeituraContatos) : ContatosFonte {
+        var chamadas = 0
+        var lidaDentroDeTransacao = false
+        override suspend fun ler(): LeituraContatos {
+            chamadas++
+            if (db.inTransaction()) lidaDentroDeTransacao = true
+            return leitura
+        }
+    }
+
+    private suspend fun comFonteFalsa(
+        leituraInicial: LeituraContatos = LeituraContatos.Lidos(emptyList(), truncado = false),
+        bloco: suspend (FonteFalsa) -> Unit,
+    ) {
+        val anterior = FonteDeContatos.atual
+        val fonte = FonteFalsa(leituraInicial)
+        FonteDeContatos.atual = fonte
+        try {
+            bloco(fonte)
+        } finally {
+            FonteDeContatos.atual = anterior
+        }
+    }
+
+    private suspend fun salvarMarcador(semente: String, nome: String, clientId: String? = null): String {
+        val marcadorId = preBlockId(semente)
+        db.dao().saveMessagingBinding(
+            MessagingBindingEntity(marcadorId, nome, clientId, paused = true, lastSeenAt = 0L, blocked = true, pausedAt = 0L),
+        )
+        return marcadorId
+    }
+
+    @Test fun `label change to name of another person pre-block keeps confirmed client served and still blocks the pre-blocked contact`() = runBlocking {
+        comFonteFalsa { fonte ->
+            val clock = java.time.Instant.parse("2026-09-16T12:00:00Z").toEpochMilli()
+            val fake = FakeMessagingAdapter()
+            fun processor(now: Long) =
+                OperationalMessageProcessor(db, fake, { true }, now = { now }, conversationEngine = adegaRoomEngine())
+            fun batch(chatId: String, label: String, key: String, body: String, time: Long) =
+                OperationalBatch(chatId, OperationalIdentitySource.SHORTCUT, label, listOf(OperationalEvent(key, body, time, own = false)))
+
+            db.dao().saveSettings(BotSettingsEntity(paused = false))
+            seedAdegaCatalog(db)
+
+            // 1. Dono bloqueia "João" pelos contatos antes de ele escrever: marcador sem cliente.
+            val contatoBloqueado = ContatoCelular(1L, "k-joao-bloq", "João", listOf(NumeroContato("(34) 99111-1111", null, 2, null)))
+            val marcadorId = salvarMarcador(contatoBloqueado.chave, "João")
+            fonte.leitura = LeituraContatos.Lidos(listOf(contatoBloqueado), truncado = false)
+
+            // 2. Outra pessoa, não salva nos contatos, conversa com o robô (rótulo = telefone) e vira cliente confirmado.
+            assertEquals(SendResult.Sent, processor(clock).process(batch(id, "+55 34 99877-2222", "e1", "Oi", clock)))
+            assertEquals(
+                SendResult.Sent,
+                processor(clock + 1_000L).process(batch(id, "+55 34 99877-2222", "e2", "João Pereira", clock + 1_000L)),
+            )
+            val clienteId = requireNotNull(bindings.get(id)?.clientId)
+            assertTrue("cliente confirmado após informar o nome", db.dao().client(clienteId)!!.nameConfirmed)
+            assertEquals("mensagens iniciais com rótulo telefone não leem agenda", 0, fonte.chamadas)
+
+            // 3. Dono salva essa pessoa nos contatos também como "João".
+            val contatoCliente = ContatoCelular(2L, "k-joao-cli", "João", listOf(NumeroContato("(34) 99877-2222", null, 2, null)))
+            fonte.leitura = LeituraContatos.Lidos(listOf(contatoBloqueado, contatoCliente), truncado = false)
+
+            // 4. Ela escreve e o rótulo muda para "João": segue atendida e o marcador do outro João fica.
+            assertEquals(SendResult.Sent, processor(clock + 2_000L).process(batch(id, "João", "e3", "1", clock + 2_000L)))
+            val conversaCliente = requireNotNull(bindings.get(id))
+            assertFalse("cliente não pode ser bloqueado por marcador de outra pessoa", conversaCliente.blocked)
+            assertFalse(conversaCliente.paused)
+            assertEquals(clienteId, conversaCliente.clientId)
+            assertEquals("João", conversaCliente.displayLabel)
+            assertEquals("robô segue atendendo o cliente", 3, fake.sent.size)
+            assertNotNull("marcador do João bloqueado continua intacto", bindings.get(marcadorId))
+            assertEquals("lê a agenda uma vez na mudança de rótulo", 1, fonte.chamadas)
+            assertFalse("agenda é lida fora da transação", fonte.lidaDentroDeTransacao)
+
+            // 5. Quando o João bloqueado escreve pela primeira vez, nasce bloqueado e consome o marcador.
+            assertNull(processor(clock + 3_000L).process(batch(other, "João", "e4", "Oi", clock + 3_000L)))
+            val conversaBloqueado = requireNotNull(bindings.get(other))
+            assertTrue("o João bloqueado nasce bloqueado", conversaBloqueado.blocked)
+            assertTrue(conversaBloqueado.paused)
+            assertNull(conversaBloqueado.clientId)
+            assertFalse(isContactPreBlock(conversaBloqueado))
+            assertNull("marcador foi gasto pelo João bloqueado", bindings.get(marcadorId))
+            assertEquals("robô continua calado para o João bloqueado", 3, fake.sent.size)
+            assertEquals("primeira mensagem bloqueada pelo nome não lê agenda", 1, fonte.chamadas)
+        }
+    }
+
+    @Test fun `label change to pre-block of the same person still blocks keeping another person marker untouched`() = runBlocking {
+        comFonteFalsa { fonte ->
+            val t0 = 1_700_000_000_000L
+            // Caso 1: telefone no rótulo antigo bate com o contato do marcador; marcador de outro João com o mesmo nome fica intacto.
+            val contatoOutro = ContatoCelular(1L, "k-joao-outro", "João", listOf(NumeroContato("(34) 99555-0001", null, 2, null)))
+            val contatoMesmo = ContatoCelular(2L, "k-joao-mesmo", "João", listOf(NumeroContato("(34) 99877-1203", null, 2, null)))
+            val mOutro = salvarMarcador(contatoOutro.chave, "João")
+            val mMesmo = salvarMarcador(contatoMesmo.chave, "João")
+            db.dao().saveMessagingBinding(
+                MessagingBindingEntity(
+                    conversationId = id,
+                    displayLabel = "+55 34 99877-1203",
+                    clientId = "c1",
+                    paused = false,
+                    lastSeenAt = t0 - 5_000L,
+                    automationSince = t0 - 10_000L,
+                    lastProcessedAt = t0 - 5_000L,
+                ),
+            )
+            fonte.leitura = LeituraContatos.Lidos(listOf(contatoOutro, contatoMesmo), truncado = false)
+
+            bindings.observe(id, "João", t0)
+
+            val b1 = requireNotNull(bindings.get(id))
+            assertTrue("mesma pessoa deve bloquear", b1.blocked)
+            assertTrue(b1.paused)
+            assertEquals("c1", b1.clientId)
+            assertEquals("João", b1.displayLabel)
+            assertNull("marcador da mesma pessoa é consumido", bindings.get(mMesmo))
+            assertNotNull("marcador de outra pessoa não é gasto", bindings.get(mOutro))
+            assertEquals(1, fonte.chamadas)
+            assertFalse(fonte.lidaDentroDeTransacao)
+
+            // Caso 2: rótulo antigo é nome, mas o telefone do cliente da conversa bate com um dos números do contato do marcador.
+            db.dao().saveClient(ClientEntity("c-pedro", "Pedro", "+55 34 99333-4444"))
+            val contatoPedro = ContatoCelular(
+                3L,
+                "k-pedro",
+                "Pedro",
+                listOf(NumeroContato("(34) 3210-1010", null, 3, null), NumeroContato("(34) 99333-4444", null, 2, null)),
+            )
+            val mPedro = salvarMarcador(contatoPedro.chave, "Pedro")
+            db.dao().saveMessagingBinding(
+                MessagingBindingEntity(
+                    conversationId = other,
+                    displayLabel = "Pedro Antigo",
+                    clientId = "c-pedro",
+                    paused = false,
+                    lastSeenAt = t0 - 5_000L,
+                    automationSince = t0 - 10_000L,
+                    lastProcessedAt = t0 - 5_000L,
+                ),
+            )
+            fonte.leitura = LeituraContatos.Lidos(listOf(contatoPedro), truncado = false)
+
+            bindings.observe(other, "Pedro", t0)
+
+            val b2 = requireNotNull(bindings.get(other))
+            assertTrue("mesmo telefone via cadastro do cliente deve bloquear", b2.blocked)
+            assertEquals("c-pedro", b2.clientId)
+            assertNull(bindings.get(mPedro))
+            assertEquals(2, fonte.chamadas)
+            assertFalse(fonte.lidaDentroDeTransacao)
+        }
+    }
+
+    @Test fun `label change to unlinked pre-block still blocks without permission, with missing area code, or truncated read missing contact`() = runBlocking {
+        comFonteFalsa { fonte ->
+            val t0 = 1_700_000_000_000L
+
+            // 1. Sem permissão para ler a agenda: fica no lado seguro e bloqueia.
+            val mSemPerm = salvarMarcador("k-sem-perm", "João")
+            db.dao().saveMessagingBinding(
+                MessagingBindingEntity(
+                    conversationId = id,
+                    displayLabel = "+55 34 99877-2222",
+                    clientId = "c1",
+                    paused = false,
+                    lastSeenAt = t0 - 5_000L,
+                    automationSince = t0 - 10_000L,
+                    lastProcessedAt = t0 - 5_000L,
+                ),
+            )
+            fonte.leitura = LeituraContatos.SemPermissao
+
+            bindings.observe(id, "João", t0)
+
+            assertTrue("sem permissão deve bloquear", bindings.get(id)!!.blocked)
+            assertNull(bindings.get(mSemPerm))
+            assertEquals(1, fonte.chamadas)
+            assertFalse(fonte.lidaDentroDeTransacao)
+
+            // 2. Contato do marcador tem número sem DDD: dúvida, bloqueia.
+            val contatoSemDdd = ContatoCelular(
+                2L,
+                "k-sem-ddd",
+                "Carlos",
+                listOf(NumeroContato("(34) 99111-1111", null, 2, null), NumeroContato("99888-7777", null, 2, null)),
+            )
+            val mSemDdd = salvarMarcador(contatoSemDdd.chave, "Carlos")
+            db.dao().saveMessagingBinding(
+                MessagingBindingEntity(
+                    conversationId = other,
+                    displayLabel = "+55 34 99877-2222",
+                    clientId = "c2",
+                    paused = false,
+                    lastSeenAt = t0 - 5_000L,
+                    automationSince = t0 - 10_000L,
+                    lastProcessedAt = t0 - 5_000L,
+                ),
+            )
+            // O outro Carlos, com o telefone da conversa, está na agenda: só o número sem DDD deixa a dúvida.
+            val outroCarlos = ContatoCelular(5L, "k-outro-carlos", "Carlos", listOf(NumeroContato("(34) 99877-2222", null, 2, null)))
+            fonte.leitura = LeituraContatos.Lidos(listOf(contatoSemDdd, outroCarlos), truncado = false)
+
+            bindings.observe(other, "Carlos", t0)
+
+            assertTrue("contato com número sem DDD deve bloquear", bindings.get(other)!!.blocked)
+            assertNull(bindings.get(mSemDdd))
+            assertEquals(2, fonte.chamadas)
+            assertFalse(fonte.lidaDentroDeTransacao)
+
+            // 3. Leitura truncada sem achar o contato do marcador: dúvida, bloqueia.
+            val chatTruncado = "wa:" + "c".repeat(64)
+            val mTruncado = salvarMarcador("k-fora-do-corte", "Bruno")
+            db.dao().saveMessagingBinding(
+                MessagingBindingEntity(
+                    conversationId = chatTruncado,
+                    displayLabel = "+55 34 99877-2222",
+                    clientId = null,
+                    paused = false,
+                    lastSeenAt = t0 - 5_000L,
+                    automationSince = t0 - 10_000L,
+                    lastProcessedAt = t0 - 5_000L,
+                ),
+            )
+            // O outro Bruno, com o telefone da conversa, foi lido; o do marcador ficou fora do corte.
+            val outroBruno = ContatoCelular(7L, "k-outro-bruno", "Bruno", listOf(NumeroContato("(34) 99877-2222", null, 2, null)))
+            fonte.leitura = LeituraContatos.Lidos(listOf(outroBruno), truncado = true)
+
+            bindings.observe(chatTruncado, "Bruno", t0)
+
+            assertTrue("leitura truncada sem achar o contato deve bloquear", bindings.get(chatTruncado)!!.blocked)
+            assertNull(bindings.get(mTruncado))
+            assertEquals(3, fonte.chamadas)
+            assertFalse(fonte.lidaDentroDeTransacao)
+
+            // 4. Conversa sem telefone conhecido com DDD: dúvida, bloqueia sem precisar ler a agenda.
+            val chatSemDdd = "wa:" + "d".repeat(64)
+            db.dao().saveClient(ClientEntity("c-sem-ddd", "Diego", "99877-2222"))
+            val contatoDiego = ContatoCelular(4L, "k-diego", "Diego", listOf(NumeroContato("(34) 99111-1111", null, 2, null)))
+            val mDiego = salvarMarcador(contatoDiego.chave, "Diego")
+            db.dao().saveMessagingBinding(
+                MessagingBindingEntity(
+                    conversationId = chatSemDdd,
+                    displayLabel = "Antigo",
+                    clientId = "c-sem-ddd",
+                    paused = false,
+                    lastSeenAt = t0 - 5_000L,
+                    automationSince = t0 - 10_000L,
+                    lastProcessedAt = t0 - 5_000L,
+                ),
+            )
+            fonte.leitura = LeituraContatos.Lidos(listOf(contatoDiego), truncado = false)
+
+            bindings.observe(chatSemDdd, "Diego", t0)
+
+            assertTrue("conversa sem telefone com DDD deve bloquear", bindings.get(chatSemDdd)!!.blocked)
+            assertNull(bindings.get(mDiego))
+            assertEquals("sem telefone com DDD não lê a agenda à toa", 3, fonte.chamadas)
+
+            // 5. O telefone do cadastro é outro (fixo antigo), mas só existe um "Otávio" na agenda: é ele, bloqueia.
+            val chatFixo = "wa:" + "e".repeat(64)
+            db.dao().saveClient(ClientEntity("c-fixo", "Otávio", "(34) 3232-1111"))
+            val contatoOtavio = ContatoCelular(6L, "k-otavio", "Otávio", listOf(NumeroContato("(34) 99999-1111", null, 2, null)))
+            val mOtavio = salvarMarcador(contatoOtavio.chave, "Otávio")
+            db.dao().saveMessagingBinding(
+                MessagingBindingEntity(
+                    conversationId = chatFixo,
+                    displayLabel = "Tavinho",
+                    clientId = "c-fixo",
+                    paused = false,
+                    lastSeenAt = t0 - 5_000L,
+                    automationSince = t0 - 10_000L,
+                    lastProcessedAt = t0 - 5_000L,
+                ),
+            )
+            fonte.leitura = LeituraContatos.Lidos(listOf(contatoOtavio), truncado = false)
+
+            bindings.observe(chatFixo, "Otávio", t0)
+
+            assertTrue("telefone velho no cadastro não prova que é outra pessoa", bindings.get(chatFixo)!!.blocked)
+            assertNull(bindings.get(mOtavio))
+        }
+    }
+
+    @Test fun `ordinary messages with the same label or without unlinked pre-block never read the contacts agenda`() = runBlocking {
+        comFonteFalsa { fonte ->
+            val t0 = 1_700_000_000_000L
+            val contatoJoao = ContatoCelular(1L, "k-joao-comum", "João", listOf(NumeroContato("(34) 99111-1111", null, 2, null)))
+            val mJoao = salvarMarcador(contatoJoao.chave, "João")
+            val mComCliente = salvarMarcador("cliente:c2", "Lucas", clientId = "c2")
+            db.dao().saveClient(ClientEntity("c-com-ddd", "João Cliente", "(34) 99877-2222"))
+            db.dao().saveMessagingBinding(
+                MessagingBindingEntity(
+                    conversationId = id,
+                    displayLabel = "João",
+                    clientId = "c-com-ddd",
+                    paused = false,
+                    lastSeenAt = t0 - 5_000L,
+                    automationSince = t0 - 10_000L,
+                    lastProcessedAt = t0 - 5_000L,
+                ),
+            )
+            fonte.leitura = LeituraContatos.Lidos(listOf(contatoJoao), truncado = false)
+
+            // Mensagens comuns com o mesmo rótulo (inclusive caixa, espaço, marca invisível e fallback) não leem a agenda.
+            bindings.observe(id, "João", t0)
+            bindings.observe(id, "\u200Ejoão  ", t0 + 1_000L)
+            bindings.observe(id, "Conversa", t0 + 2_000L)
+            bindings.observe(id, "   ", t0 + 3_000L)
+            assertEquals("mensagem comum com o mesmo rótulo não lê agenda", 0, fonte.chamadas)
+            assertFalse(bindings.get(id)!!.blocked)
+            assertNotNull(bindings.get(mJoao))
+
+            // Mudança para nome sem marcador ou só com marcador de cliente, e conversa já bloqueada, também não leem a agenda.
+            db.dao().saveMessagingBinding(
+                MessagingBindingEntity(
+                    conversationId = other,
+                    displayLabel = "+55 34 99877-3333",
+                    clientId = "c1",
+                    paused = false,
+                    lastSeenAt = t0 - 5_000L,
+                    automationSince = t0 - 10_000L,
+                    lastProcessedAt = t0 - 5_000L,
+                ),
+            )
+            bindings.observe(other, "Sem Marcador", t0)
+            bindings.observe(other, "Lucas", t0 + 1_000L)
+            val chatBloqueada = "wa:" + "c".repeat(64)
+            db.dao().saveMessagingBinding(
+                MessagingBindingEntity(
+                    conversationId = chatBloqueada,
+                    displayLabel = "+55 34 99877-4444",
+                    clientId = null,
+                    paused = true,
+                    blocked = true,
+                    lastSeenAt = t0 - 5_000L,
+                    automationSince = t0 - 10_000L,
+                    lastProcessedAt = t0 - 5_000L,
+                ),
+            )
+            bindings.observe(chatBloqueada, "João", t0 + 2_000L)
+
+            assertEquals("nenhum caso fora do escopo lê a agenda", 0, fonte.chamadas)
+            assertNotNull(bindings.get(mComCliente))
+        }
+    }
+
+    @Test fun `a conversation blocked by a varios marker records no junto and unblocking it keeps the marker`() = runBlocking {
+        val t0 = 1_700_000_000_000L
+        val mAna = salvarMarcador("k-ana-varios-junto", "Ana")
+        db.dao().insertEvent(InboundEventEntity(variosEventKey(mAna), t0 - 5_000L))
+
+        // O marcador casou só pelo nome, na primeira mensagem e na mudança de rótulo: nada prova que são a mesma pessoa.
+        bindings.observe(id, "Ana", t0)
+        assertTrue(bindings.get(id)!!.blocked)
+        db.dao().saveMessagingBinding(
+            MessagingBindingEntity(
+                conversationId = other,
+                displayLabel = "+55 34 99877-2222",
+                clientId = null,
+                paused = false,
+                lastSeenAt = t0 - 1_000L,
+            ),
+        )
+        bindings.observe(other, "Ana", t0 + 1_000L)
+        assertTrue(bindings.get(other)!!.blocked)
+        assertNotNull("marcador com varios: continua ativo", bindings.get(mAna))
+        assertEquals(0, db.dao().inboundEventCount(juntoEventKey(mAna, id)))
+        assertEquals(0, db.dao().inboundEventCount(juntoEventKey(mAna, other)))
+
+        // Soltar as duas conversas não solta o marcador; ele sai pela linha dele, com as marcas.
+        val acoes = ClientesAcoes(db)
+        assertEquals(1, acoes.desbloquear(listOf(id, mAna), t0 + 2_000L))
+        assertEquals(1, acoes.desbloquear(listOf(other, mAna), t0 + 3_000L))
+        assertNotNull(bindings.get(mAna))
+        assertEquals(1, acoes.desbloquear(listOf(mAna), t0 + 4_000L))
+        assertNull(bindings.get(mAna))
+        assertEquals(0, db.dao().inboundEventCount(variosEventKey(mAna)))
+    }
+
+    @Test fun `observe still blocks active conversation on pre-blocked label during small clock skew without moving lastSeenAt back`() = runBlocking {
+        val now = 1_700_000_000_000L
+        val smallAhead = now + 5 * 60_000L
+        val leftWaiting = mutableListOf<String>()
+        val withCallback = ConversationBindings(db, onLeftWaiting = { leftWaiting += it })
+
+        db.dao().saveMessagingBinding(
+            MessagingBindingEntity(
+                conversationId = id,
+                displayLabel = "Renato Antigo",
+                clientId = "c1",
+                paused = false,
+                lastSeenAt = smallAhead,
+                automationSince = now - 10_000L,
+                lastProcessedAt = now - 10_000L,
+                attentionReason = "HUMAN",
+                attentionAt = now - 10_000L,
+            ),
+        )
+        db.dao().saveConversation(
+            ConversationSessionEntity(id, "c1", "HANDOFF", now - 10_000L, "ord-skew"),
+        )
+        db.dao().enqueue(OutboxEntity("pending-skew", id, "Resposta", "pending-skew"))
+        val marcadorId = salvarMarcador("k-skew-bloq", "Renato Bloqueado")
+
+        withCallback.observe(id, "Renato Bloqueado", now)
+
+        val after = requireNotNull(bindings.get(id))
+        assertTrue("bloqueio pelo nome precisa valer mesmo com pequeno recuo do relógio", after.blocked)
+        assertTrue(after.paused)
+        assertEquals(0L, after.pausedAt)
+        assertEquals("c1", after.clientId)
+        assertEquals("Renato Bloqueado", after.displayLabel)
+        assertEquals("lastSeenAt não pode recuar", smallAhead, after.lastSeenAt)
+        assertNull("marcador sem cliente é consumido", bindings.get(marcadorId))
+        assertNull(db.dao().conversation(id))
+        assertEquals("CANCELLED", db.dao().outboxMessage("pending-skew")?.state)
+        assertEquals(listOf(id), leftWaiting)
+    }
+
+    @Test fun `owner actions returnToRobot, resume, relink, separate and block notify cancelled pending confirmations only after commit`() = runBlocking {
+        val now = 1_700_000_000_000L
+        val notified = mutableListOf<Triple<String?, List<String>, Boolean>>()
+        val withCallback = ConversationBindings(
+            db,
+            onLabelBlockedConfirmations = { clientId, confirmations ->
+                notified += Triple(clientId, confirmations.map { it.id }, db.inTransaction())
+            },
+        )
+        suspend fun seedPending(chatId: String, clientId: String, orderId: String, outboxId: String, waiting: Boolean = false) {
+            db.orders().insertOrder(testOrderEntity(id = orderId, orderNumber = orderId.hashCode() and 0xFFF, clientId = clientId, status = "NEW"))
+            db.dao().saveMessagingBinding(
+                MessagingBindingEntity(
+                    conversationId = chatId,
+                    displayLabel = "Maria",
+                    clientId = clientId,
+                    paused = !waiting,
+                    lastSeenAt = now,
+                    automationSince = now - 10_000L,
+                    lastProcessedAt = now - 5_000L,
+                    attentionReason = if (waiting) "HUMAN" else null,
+                    attentionAt = if (waiting) now - 5_000L else null,
+                ),
+            )
+            if (waiting) {
+                db.dao().saveConversation(ConversationSessionEntity(chatId, clientId, "HANDOFF", now - 5_000L, orderId))
+            }
+            db.dao().enqueue(OutboxEntity(outboxId, chatId, "Pedido confirmado", "confirm:$outboxId|o:$orderId"))
+        }
+
+        // 1. returnToRobot (requireWaitingForStore = true)
+        seedPending(id, "c1", "ord-ret", "reply:ret", waiting = true)
+        assertEquals(ReturnToRobotResult.RETURNED, withCallback.returnToRobot(id, requireWaitingForStore = true, now = now + 1_000L))
+        assertEquals("CANCELLED", db.dao().outboxMessage("reply:ret")?.state)
+        assertEquals(listOf(Triple("c1", listOf("reply:ret"), false)), notified)
+
+        // 2. resume
+        notified.clear()
+        seedPending(id, "c1", "ord-res", "reply:res")
+        assertTrue(withCallback.resume(id, now + 2_000L))
+        assertEquals("CANCELLED", db.dao().outboxMessage("reply:res")?.state)
+        assertEquals(listOf(Triple("c1", listOf("reply:res"), false)), notified)
+
+        // 3. relink (mudando cliente avisa com o cliente anterior; mesmo cliente não cancela nem avisa)
+        notified.clear()
+        seedPending(id, "c1", "ord-rel", "reply:rel")
+        assertTrue(withCallback.relink(id, "c1", now + 3_000L))
+        assertTrue("relink para o mesmo cliente não cancela nem avisa", notified.isEmpty())
+        assertEquals("PENDING", db.dao().outboxMessage("reply:rel")?.state)
+        assertTrue(withCallback.relink(id, "c2", now + 4_000L))
+        assertEquals("CANCELLED", db.dao().outboxMessage("reply:rel")?.state)
+        assertEquals(listOf(Triple("c1", listOf("reply:rel"), false)), notified)
+
+        // 4. separate
+        notified.clear()
+        seedPending(id, "c2", "ord-sep", "reply:sep")
+        assertTrue(withCallback.separate(id, now + 5_000L))
+        assertEquals("CANCELLED", db.dao().outboxMessage("reply:sep")?.state)
+        assertEquals(listOf(Triple("c2", listOf("reply:sep"), false)), notified)
+
+        // 5. block + rollback não pode avisar
+        notified.clear()
+        seedPending(other, "c1", "ord-blk", "reply:blk")
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_block_outbox BEFORE UPDATE ON outbox BEGIN SELECT RAISE(ABORT, 'rollback'); END",
+        )
+        val rolledBack = runCatching { withCallback.block(other) }
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_block_outbox")
+        assertTrue(rolledBack.isFailure)
+        assertTrue("transação revertida não pode avisar", notified.isEmpty())
+        assertEquals("PENDING", db.dao().outboxMessage("reply:blk")?.state)
+
+        assertTrue(withCallback.block(other))
+        assertEquals("CANCELLED", db.dao().outboxMessage("reply:blk")?.state)
+        assertEquals(listOf(Triple("c1", listOf("reply:blk"), false)), notified)
+    }
+
+    @Test fun `owner actions record one unsent order confirmation warning in Funcionamento and skip cancelled or delivered orders`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE).edit().clear().commit()
+        val settings = MessagingSettings(context)
+        val withWarning = ConversationBindings(
+            db,
+            onLabelBlockedConfirmations = { clientId, confirmations ->
+                recordUnsentConfirmationWarning(db, settings, clientId, confirmations)
+            },
+        )
+        val now = 1_700_000_000_000L
+        db.dao().saveClient(ClientEntity("c-joao", "João Silva", "34991112222"))
+
+        // 1. Pedido de pé (NEW): ação da dona cancela confirmação e registra aviso em Funcionamento.
+        db.orders().insertOrder(testOrderEntity(id = "ord-open", orderNumber = 10, clientId = "c-joao", status = "NEW"))
+        db.dao().saveMessagingBinding(MessagingBindingEntity(id, "João Silva", "c-joao", paused = true, lastSeenAt = now))
+        db.dao().enqueue(OutboxEntity("reply:open", id, "Pedido #10 anotado!", "confirm:open|o:ord-open"))
+
+        assertTrue(withWarning.block(id))
+        assertEquals("CANCELLED", db.dao().outboxMessage("reply:open")?.state)
+        assertTrue(settings.isConfirmationWarningRecorded("reply:open"))
+        assertEquals(1, settings.dismissedConfirmationWarnings.size)
+        assertEquals(
+            "A resposta do pedido de João Silva já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp.",
+            settings.dismissedConfirmationWarnings.single().message,
+        )
+        val lines = buildFuncionamentoStatusLines(
+            robot = null,
+            outbox = null,
+            batteryRestricted = null,
+            dismissedConfirmations = settings.dismissedConfirmationWarnings.size,
+        )
+        assertTrue(
+            lines.any {
+                it.id == "dismissed_confirmations" &&
+                    it.text == "1 confirmação de pedido não foi enviada — confira no WhatsApp" &&
+                    it.tone == FuncionamentoStatusTone.ERROR
+            },
+        )
+
+        // 2. Pedido já cancelado ou já entregue (savedOrderStillStands = false): cancela a fila sem gerar aviso.
+        assertEquals(1, settings.clearDismissedConfirmationWarnings())
+        db.orders().insertOrder(testOrderEntity(id = "ord-canc", orderNumber = 11, clientId = "c-joao", status = "CANCELLED"))
+        db.orders().insertOrder(testOrderEntity(id = "ord-deliv", orderNumber = 12, clientId = "c-joao", status = "DELIVERED"))
+        db.dao().saveMessagingBinding(MessagingBindingEntity(other, "João Silva", "c-joao", paused = true, lastSeenAt = now))
+        db.dao().enqueue(OutboxEntity("reply:canc", other, "Pedido #11 anotado!", "confirm:canc|o:ord-canc"))
+        db.dao().enqueue(OutboxEntity("reply:deliv", other, "Pedido #12 anotado!", "confirm:deliv|o:ord-deliv"))
+        db.dao().enqueue(OutboxEntity("reply:plain", other, "Qual sabor?", "reply:plain"))
+
+        assertTrue(withWarning.separate(other, now + 1_000L))
+        assertEquals("CANCELLED", db.dao().outboxMessage("reply:canc")?.state)
+        assertEquals("CANCELLED", db.dao().outboxMessage("reply:deliv")?.state)
+        assertEquals("CANCELLED", db.dao().outboxMessage("reply:plain")?.state)
+        assertFalse("pedido cancelado não pode ser avisado", settings.isConfirmationWarningRecorded("reply:canc"))
+        assertFalse("pedido entregue não pode ser avisado", settings.isConfirmationWarningRecorded("reply:deliv"))
+        assertTrue("nenhum aviso para pedido cancelado, entregue ou resposta comum", settings.dismissedConfirmationWarnings.isEmpty())
+
+        // 3. Confirmação já avisada antes não abre segundo aviso ao ser cancelada.
+        assertTrue(settings.recordUnsentConfirmationWarningIfNew("João Silva", listOf("reply:already-warned")))
+        assertEquals(1, settings.clearDismissedConfirmationWarnings())
+        db.orders().insertOrder(testOrderEntity(id = "ord-dup", orderNumber = 13, clientId = "c-joao", status = "NEW"))
+        db.dao().saveMessagingBinding(MessagingBindingEntity(other, "João Silva", "c-joao", paused = true, lastSeenAt = now))
+        db.dao().enqueue(OutboxEntity("reply:already-warned", other, "Pedido #13 anotado!", "confirm:dup|o:ord-dup"))
+        assertEquals("PENDING", db.dao().outboxMessage("reply:already-warned")?.state)
+        assertTrue(withWarning.resume(other, now + 2_000L))
+        assertEquals("CANCELLED", db.dao().outboxMessage("reply:already-warned")?.state)
+        assertTrue("outboxId já avisado não reabre aviso", settings.dismissedConfirmationWarnings.isEmpty())
+    }
+
+    @Test fun `loopHandoffExpired only matches unpaused unblocked HANDOFF LOOP after one hour and never in the future`() {
+        val at = 1_700_000_000_000L
+        val base = MessagingBindingEntity(
+            conversationId = id,
+            displayLabel = "Marina",
+            clientId = "c1",
+            paused = false,
+            lastSeenAt = at,
+            attentionReason = "LOOP",
+            attentionAt = at,
+        )
+        val handoff = ConversationSessionEntity(id, "c1", "HANDOFF", at, "ord-loop")
+
+        assertFalse("59m59.999s ainda não venceu", loopHandoffExpired(base, handoff, at + PAUSE_AUTO_RESUME_MS - 1L))
+        assertTrue("1h exata vence", loopHandoffExpired(base, handoff, at + PAUSE_AUTO_RESUME_MS))
+        assertTrue("mais de 1h vence", loopHandoffExpired(base, handoff, at + PAUSE_AUTO_RESUME_MS + 60_000L))
+
+        assertFalse("attentionAt no futuro não vence", loopHandoffExpired(base.copy(attentionAt = at + 60_000L), handoff, at))
+        assertFalse("attentionAt extremo no futuro não vence", loopHandoffExpired(base.copy(attentionAt = Long.MAX_VALUE), handoff, at))
+        assertFalse("sem attentionAt não vence", loopHandoffExpired(base.copy(attentionAt = null), handoff, at + PAUSE_AUTO_RESUME_MS))
+        assertFalse("attentionAt zero não vence", loopHandoffExpired(base.copy(attentionAt = 0L), handoff, at + PAUSE_AUTO_RESUME_MS))
+        assertFalse("attentionAt negativo não vence", loopHandoffExpired(base.copy(attentionAt = -1L), handoff, at + PAUSE_AUTO_RESUME_MS))
+        assertFalse("vínculo pausado não cai em loopHandoffExpired", loopHandoffExpired(base.copy(paused = true, pausedAt = at), handoff, at + PAUSE_AUTO_RESUME_MS))
+        assertFalse("conversa bloqueada nunca vence", loopHandoffExpired(base.copy(blocked = true), handoff, at + PAUSE_AUTO_RESUME_MS))
+        assertFalse("HUMAN sem pausa nunca vence sozinho", loopHandoffExpired(base.copy(attentionReason = "HUMAN"), handoff, at + 2 * PAUSE_AUTO_RESUME_MS))
+        assertFalse("sem motivo LOOP não vence", loopHandoffExpired(base.copy(attentionReason = null), handoff, at + PAUSE_AUTO_RESUME_MS))
+        assertFalse("sem sessão HANDOFF não vence", loopHandoffExpired(base, null, at + PAUSE_AUTO_RESUME_MS))
+        assertFalse("sessão fora de HANDOFF não vence", loopHandoffExpired(base, handoff.copy(step = "MAIN_MENU"), at + PAUSE_AUTO_RESUME_MS))
+
+        assertEquals(ConversationDisplayState.NEEDS_YOU, conversationDisplayState(base, handoff, emptySet(), at + 59 * 60_000L))
+        assertEquals(ConversationDisplayState.ROBOT_ACTIVE, conversationDisplayState(base, handoff, emptySet(), at + PAUSE_AUTO_RESUME_MS))
+        assertEquals(
+            "cliente em duas conversas continua precisando da dona mesmo com LOOP vencido",
+            ConversationDisplayState.NEEDS_YOU,
+            conversationDisplayState(base, handoff, setOf("c1"), at + PAUSE_AUTO_RESUME_MS),
+        )
+    }
+
+    @Test fun `changing the client of a conversation stopped by the loop breaker never mutes it forever`() = runBlocking {
+        val t0 = 1_700_000_000_000L
+        db.dao().saveClient(ClientEntity("c3", "Marina", ""))
+        db.dao().saveClient(ClientEntity("c4", "Carlos", ""))
+        // Vencida: a troca devolve ao robô e limpa o aviso.
+        parkedInHandoff(id, "c1", "LOOP", t0)
+        assertTrue(bindings.relink(id, "c3", t0 + PAUSE_AUTO_RESUME_MS))
+        val expired = requireNotNull(bindings.get(id))
+        assertFalse("parada vencida não vira pausa sem prazo", expired.paused)
+        assertNull(expired.attentionReason)
+        // Dentro da hora: segue parada, mas com a hora em que o robô parou.
+        parkedInHandoff(other, "c2", "LOOP", t0)
+        assertTrue(bindings.relink(other, "c4", t0 + 10 * 60_000L))
+        val recent = requireNotNull(bindings.get(other))
+        assertTrue(recent.paused)
+        assertEquals(t0, recent.pausedAt)
+        assertEquals(
+            "a dona não respondeu nada: o motivo na tela continua sendo o robô",
+            ConversationDisplayState.NEEDS_YOU,
+            conversationDisplayState(recent, db.dao().conversation(other), now = t0 + 11 * 60_000L),
+        )
+        assertFalse(pauseExpired(recent, t0 + PAUSE_AUTO_RESUME_MS - 1L))
+        assertTrue(pauseExpired(recent, t0 + PAUSE_AUTO_RESUME_MS))
+    }
+
+    @Test fun `coming back from an old loop breaker never moves the conversation to before a restored copy`() = runBlocking {
+        val t0 = 1_700_000_000_000L
+        val restoredAt = t0 + 5 * PAUSE_AUTO_RESUME_MS
+        parkedInHandoff(id, "c1", "LOOP", t0)
+        db.dao().saveMessagingBinding(bindings.get(id)!!.copy(automationSince = restoredAt, lastProcessedAt = 0L))
+        assertTrue(bindings.autoResumeIfExpired(id, restoredAt + 10_000L))
+        val back = requireNotNull(bindings.get(id))
+        assertTrue("a geração não recua: ${back.automationSince}", back.automationSince >= restoredAt)
+        assertTrue(back.automationSince <= restoredAt + 10_000L)
+        assertNull(back.attentionReason)
+    }
+
+    @Test fun `message limit over the loop breaker keeps a deadline, and over a store request it does not`() = runBlocking {
+        val t0 = 1_700_000_000_000L
+        parkedInHandoff(id, "c1", "LOOP", t0)
+        assertTrue(bindings.pause(id, needsAttention = true, now = t0 + 1_000L))
+        assertEquals(t0 + 1_000L, requireNotNull(bindings.get(id)).pausedAt)
+        parkedInHandoff(other, "c2", "HUMAN", t0)
+        assertTrue(bindings.pause(other, needsAttention = true, now = t0 + 1_000L))
+        assertEquals(0L, requireNotNull(bindings.get(other)).pausedAt)
+    }
+
+    @Test fun `loop breaker hour written by a clock ahead is pulled back, and the store request hour is left alone`() = runBlocking {
+        val t0 = 1_700_000_000_000L
+        val ahead = t0 + 48 * PAUSE_AUTO_RESUME_MS
+        parkedInHandoff(id, "c1", "LOOP", t0)
+        db.dao().saveMessagingBinding(bindings.get(id)!!.copy(attentionAt = ahead))
+        val pulled = requireNotNull(bindings.pullBackFutureMarksIfNeeded(bindings.get(id)!!, t0))
+        assertEquals(t0, pulled.attentionAt)
+        assertTrue(loopHandoffExpired(pulled, db.dao().conversation(id), t0 + PAUSE_AUTO_RESUME_MS))
+        parkedInHandoff(other, "c2", "HUMAN", t0)
+        db.dao().saveMessagingBinding(bindings.get(other)!!.copy(attentionAt = ahead))
+        assertNull(bindings.pullBackFutureMarksIfNeeded(bindings.get(other)!!, t0))
+    }
+
+    @Test fun `autoResumeIfExpired resumes expired LOOP with attentionAt generation and keeps all refusals`() = runBlocking {
+        val t0 = 1_700_000_000_500L
+        db.dao().saveMessagingBinding(
+            MessagingBindingEntity(
+                conversationId = id,
+                displayLabel = "Marina",
+                clientId = "c1",
+                paused = false,
+                lastSeenAt = t0,
+                automationSince = t0 - 10_000L,
+                lastProcessedAt = t0,
+                attentionReason = "LOOP",
+                attentionAt = t0,
+            ),
+        )
+        db.dao().saveConversation(ConversationSessionEntity(id, "c1", "HANDOFF", t0, "ord-loop"))
+        db.menus().save(ConversationMenuEntity(id, "ORDER_STATE", "{}", t0))
+        db.dao().enqueue(OutboxEntity("reply:loop-pending", id, "pendente", "reply:loop-pending"))
+
+        assertFalse("59 minutos ainda não retoma", bindings.autoResumeIfExpired(id, t0 + 59 * 60_000L))
+        assertEquals("HANDOFF", db.dao().conversation(id)?.step)
+        assertEquals("LOOP", bindings.get(id)?.attentionReason)
+
+        assertTrue("1 hora retoma o LOOP", bindings.autoResumeIfExpired(id, t0 + PAUSE_AUTO_RESUME_MS))
+        val resumed = requireNotNull(bindings.get(id))
+        assertFalse(resumed.paused)
+        assertEquals(0L, resumed.pausedAt)
+        assertEquals(0, resumed.invalidStreak)
+        assertNull(resumed.attentionReason)
+        assertNull(resumed.attentionAt)
+        assertEquals(resumeGeneration(t0), resumed.automationSince)
+        assertNull(db.dao().conversation(id))
+        assertNull(db.menus().get(id))
+        assertEquals("CANCELLED", db.dao().outboxMessage("reply:loop-pending")?.state)
+
+        // HUMAN > 1h sem pausa: não volta sozinho.
+        db.dao().saveMessagingBinding(
+            MessagingBindingEntity(id, "Marina", "c1", paused = false, lastSeenAt = t0, attentionReason = "HUMAN", attentionAt = t0),
+        )
+        db.dao().saveConversation(ConversationSessionEntity(id, "c1", "HANDOFF", t0, "ord-human"))
+        assertFalse(bindings.autoResumeIfExpired(id, t0 + 2 * PAUSE_AUTO_RESUME_MS))
+        assertEquals("HANDOFF", db.dao().conversation(id)?.step)
+
+        // LOOP vencido mas bloqueado: não volta.
+        db.dao().saveMessagingBinding(
+            MessagingBindingEntity(id, "Marina", "c1", paused = false, lastSeenAt = t0, blocked = true, attentionReason = "LOOP", attentionAt = t0),
+        )
+        db.dao().saveConversation(ConversationSessionEntity(id, "c1", "HANDOFF", t0, "ord-blocked"))
+        assertFalse(bindings.autoResumeIfExpired(id, t0 + PAUSE_AUTO_RESUME_MS))
+        assertEquals("HANDOFF", db.dao().conversation(id)?.step)
+
+        // LOOP vencido com cliente ligado a outra conversa: não volta.
+        db.dao().saveMessagingBinding(
+            MessagingBindingEntity(id, "Marina", "c1", paused = false, lastSeenAt = t0, attentionReason = "LOOP", attentionAt = t0),
+        )
+        db.dao().saveMessagingBinding(
+            MessagingBindingEntity(other, "Marina 2", "c1", paused = false, lastSeenAt = t0),
+        )
+        db.dao().saveConversation(ConversationSessionEntity(id, "c1", "HANDOFF", t0, "ord-dup"))
+        assertFalse(bindings.autoResumeIfExpired(id, t0 + PAUSE_AUTO_RESUME_MS))
+        assertEquals("HANDOFF", db.dao().conversation(id)?.step)
+        assertEquals("LOOP", bindings.get(id)?.attentionReason)
+
+        // LOOP vencido com cliente inexistente: não volta.
+        db.dao().saveMessagingBinding(
+            MessagingBindingEntity(other, "Carlos", "c-inexistente", paused = false, lastSeenAt = t0, attentionReason = "LOOP", attentionAt = t0),
+        )
+        db.dao().saveConversation(ConversationSessionEntity(other, "c-inexistente", "HANDOFF", t0, "ord-missing"))
+        assertFalse(bindings.autoResumeIfExpired(other, t0 + PAUSE_AUTO_RESUME_MS))
+        assertEquals("HANDOFF", db.dao().conversation(other)?.step)
     }
 }

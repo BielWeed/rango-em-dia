@@ -1,6 +1,7 @@
 package com.barberflow.app.activation
 
 import android.content.Context
+import android.os.SystemClock
 import android.provider.Settings
 import com.barberflow.app.BuildConfig
 import com.barberflow.app.licensing.LicenseVerifier
@@ -51,6 +52,7 @@ object ActivationRuntime {
             clockStore = LazyClockStore { FileActivationClockStore(File(app.noBackupFilesDir, CLOCK_FILE_NAME)) },
             acceptReviewCode = acceptReviewCode,
             clock = clock,
+            uptime = SystemClock::elapsedRealtime,
         )
     }
 

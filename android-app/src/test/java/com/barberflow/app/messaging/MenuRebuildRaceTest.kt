@@ -446,7 +446,7 @@ class MenuRebuildRaceTest : OwnerNoticeHarness() {
         )
         assertEquals(1, state().page)
         assertEquals("PENDING", db.dao().outboxMessage("reply:pn3")?.state)
-        assertNotNull("a página 2 ficou marcada como lista refeita que ainda não saiu", state().rebuiltOutboxId)
+        assertEquals("a página 2 é a tela que ainda não saiu", "reply:pn3", state().screenOutboxId)
         // A notificação sumiu e a resposta nunca vai sair: a linha é cancelada.
         db.dao().cancelOutboxById("reply:pn3")
 
@@ -461,7 +461,7 @@ class MenuRebuildRaceTest : OwnerNoticeHarness() {
         clientSays("pn5", "1")
         assertEquals("depois de ver a lista, o 1 escolhe", OrderStep.PRODUCT, state().step)
         assertEquals("cat-10", state().categoryId)
-        assertNull("a marca de lista refeita foi solta", state().rebuiltOutboxId)
+        assertEquals("a tela do passo agora é a que acabou de sair", "reply:pn5", state().screenOutboxId)
     }
 
     @Test
@@ -471,7 +471,7 @@ class MenuRebuildRaceTest : OwnerNoticeHarness() {
         clientSays("lp2", "1")
         clientSays("lp3", "10")
         assertEquals(1, state().page)
-        assertEquals("a página 2 já saiu: a marca de lista refeita só aponta para uma linha enviada", "SENT", db.dao().outboxMessage(requireNotNull(state().rebuiltOutboxId))?.state)
+        assertEquals("a página 2 já saiu: a marca de lista refeita só aponta para uma linha enviada", "SENT", db.dao().outboxMessage(requireNotNull(state().screenOutboxId))?.state)
 
         val before = sent().size
         clientSays("lp4", "10")
@@ -479,7 +479,7 @@ class MenuRebuildRaceTest : OwnerNoticeHarness() {
         assertEquals(1, state().page)
         assertNull(state().categoryId)
         assertEquals("o 10 não existe na última página: a lista é repetida", before + 1, sent().size)
-        assertNull("um número inválido numa lista que não mudou não marca lista refeita", state().rebuiltOutboxId)
+        assertEquals("um número inválido numa lista que não mudou não troca a tela", "reply:lp3", state().screenOutboxId)
 
         clientSays("lp5", "1")
         assertEquals("o número seguinte NÃO é engolido", OrderStep.PRODUCT, state().step)
@@ -497,7 +497,7 @@ class MenuRebuildRaceTest : OwnerNoticeHarness() {
         clientSays("vb4", "voltar")
         assertEquals(OrderStep.CATEGORY, state().step)
         assertEquals(0, state().page)
-        assertNull("voltar não deixa número preso", state().rebuiltOutboxId)
+        assertEquals("voltar não deixa número preso: a tela do passo saiu", "SENT", db.dao().outboxMessage(requireNotNull(state().screenOutboxId))?.state)
         assertTrue(sent().last(), sent().last().contains("1️⃣ Categoria 01"))
 
         clientSays("vb5", "1")
@@ -834,5 +834,126 @@ class MenuRebuildRaceTest : OwnerNoticeHarness() {
         clientSays("aa-4", "2")
         assertEquals(OrderStep.ADDRESS_TEXT, state().step)
         assertEquals("nb-vila-nova", state().neighborhoodId)
+    }
+
+    @Test
+    fun `cold sold out while the client chooses - quantity in the same burst never buys natural before the notice is read`() = runBlocking<Unit> {
+        toProductList()
+        clientSays("cf1", "1")
+        assertEquals(OrderStep.TEMPERATURE, state().step)
+        val before = sent().size
+        val repo = RoomCatalogRepository(db)
+        SampleCatalog.adegaDoZe().variants.filter { it.productId == "p-heineken" }.forEach {
+            assertTrue(repo.setVariantInStock(it.id, Temperature.COLD, false))
+        }
+
+        // "1" = Gelada, "6" = seis unidades, no mesmo lote.
+        clientBursts("cf2", "1", "cf3", "6")
+
+        assertEquals(OrderStep.QUANTITY, state().step)
+        assertTrue("não compra natural sem o cliente ter lido o aviso", state().cart.isEmpty())
+        assertEquals("uma resposta só", before + 1, sent().size)
+        assertTrue(sent().last(), sent().last().contains("Agora só temos *natural*"))
+
+        clientSays("cf4", "6")
+        assertEquals("depois do aviso, a quantidade vale", listOf(6), state().cart.map { it.quantity })
+        assertEquals(listOf(Temperature.NATURAL), state().cart.map { it.temperature })
+    }
+
+    @Test
+    fun `neighborhood paused during payment - number in the same burst never picks another neighborhood and fee`() = runBlocking<Unit> {
+        toPaymentStep("np")
+        assertEquals("nb-centro", state().neighborhoodId)
+        val before = sent().size
+        val centro = SampleCatalog.adegaDoZe().neighborhoods.first { it.id == "nb-centro" }
+        RoomStoreRepository(db).saveNeighborhood(centro.copy(active = false))
+
+        // "1" = Pix, "1" = Confirmar: o cliente ainda não viu a lista de bairros refeita.
+        clientBursts("npb1", "1", "npb2", "1")
+
+        assertEquals(OrderStep.NEIGHBORHOOD, state().step)
+        assertNull("nenhum bairro é escolhido sozinho", state().neighborhoodId)
+        assertEquals("uma resposta só", before + 1, sent().size)
+        assertTrue(sent().last(), sent().last().contains("1️⃣ Vila Nova"))
+
+        clientSays("npb3", "1")
+        assertEquals("depois de ver a lista, o 1 é Vila Nova", "nb-vila-nova", state().neighborhoodId)
+    }
+
+    @Test
+    fun `item sold out during payment - number in the same burst never hides the removed item notice`() = runBlocking<Unit> {
+        toPaymentStep("ri")
+        val before = sent().size
+        assertTrue(RoomCatalogRepository(db).setProductInStock("p-heineken", false))
+
+        clientBursts("rib1", "1", "rib2", "1")
+
+        assertEquals(OrderStep.CATEGORY, state().step)
+        assertTrue(state().cart.isEmpty())
+        assertEquals("uma resposta só", before + 1, sent().size)
+        assertTrue("o cliente lê qual item saiu: ${sent().last()}", sent().last().contains("Heineken"))
+
+        clientSays("rib3", "1")
+        assertEquals("depois do aviso, o 1 abre a categoria", OrderStep.PRODUCT, state().step)
+    }
+
+    @Test
+    fun `cart already has every unit - quantity in the same burst never closes the cart before the notice is read`() = runBlocking<Unit> {
+        toProductList()
+        fromProductListToCart("eu")
+        val repo = RoomCatalogRepository(db)
+        SampleCatalog.adegaDoZe().variants.filter { it.productId == "p-heineken" }.forEach {
+            assertTrue(repo.saveVariant(it.copy(stockCount = 1)))
+        }
+        clientSays("eu4", "4")
+        assertEquals(OrderStep.PRODUCT, state().step)
+        clientSays("eu5", "1")
+        assertEquals(OrderStep.TEMPERATURE, state().step)
+        val before = sent().size
+
+        // "1" = Gelada, "1" = uma unidade: o carrinho já tem a única que existe.
+        clientBursts("eu6", "1", "eu7", "1")
+
+        assertEquals("o 1 da quantidade não vira Fechar pedido", OrderStep.CART, state().step)
+        assertEquals("uma resposta só", before + 1, sent().size)
+        assertTrue(sent().last(), sent().last().contains("todas as unidades disponíveis"))
+
+        clientSays("eu8", "1")
+        assertEquals("depois do aviso, o 1 fecha o pedido", OrderStep.NEIGHBORHOOD, state().step)
+        assertEquals(listOf(1), state().cart.map { it.quantity })
+    }
+
+    @Test
+    fun `temperature list left with one option - number in the same burst never becomes the quantity`() = runBlocking<Unit> {
+        toProductList()
+        clientSays("to1", "1")
+        assertEquals(OrderStep.TEMPERATURE, state().step)
+        val before = sent().size
+        val fardo = SampleCatalog.adegaDoZe().variants.first { it.id == SampleCatalog.VAR_HEINEKEN_FARDO_ID }
+        assertTrue(RoomCatalogRepository(db).saveVariant(fardo.copy(naturalInStock = false)))
+
+        // O 2 da tela velha é a natural, que acabou.
+        clientBursts("to2", "abc", "to3", "2")
+
+        assertEquals(OrderStep.QUANTITY, state().step)
+        assertTrue("o 2 da lista velha não vira 2 geladas", state().cart.isEmpty())
+        assertEquals("uma resposta só", before + 1, sent().size)
+
+        clientSays("to4", "3")
+        assertEquals("depois da pergunta, o número é a quantidade", listOf(3), state().cart.map { it.quantity })
+        assertEquals(listOf(Temperature.COLD), state().cart.map { it.temperature })
+    }
+
+    @Test
+    fun `nothing changed in the store - numbers typed ahead in the same burst still work`() = runBlocking<Unit> {
+        toProductList()
+        clientSays("ta1", "1")
+        assertEquals(OrderStep.TEMPERATURE, state().step)
+
+        clientBursts("ta2", "1", "ta3", "6")
+
+        assertEquals(OrderStep.CART, state().step)
+        assertEquals(listOf(6), state().cart.map { it.quantity })
+        assertEquals(listOf(Temperature.COLD), state().cart.map { it.temperature })
     }
 }

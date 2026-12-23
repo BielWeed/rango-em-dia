@@ -1669,4 +1669,70 @@ class OrderStateMachineTest {
             .asPageChangeFrom(samePageState)
         assertFalse("página exibida idêntica não marca menuRebuilt", unchanged.menuRebuilt)
     }
+
+    @Test
+    fun `decorated menu numbers work across lists, shortcuts, zero and keep quantity strict`() {
+        val openOrder = AdegaTestFixture.sampleOrder(id = "o-dec", orderNumber = 14, status = OrderStatus.ACCEPTED)
+        val ctx = AdegaTestFixture.context(openOrders = listOf(openOrder))
+
+        val cats = machine.handle(startState().copy(step = OrderStep.MAIN_MENU), OrderInput("1."), ctx) as OrderDecision.Reply
+        assertEquals(OrderStep.CATEGORY, cats.next.step)
+
+        val prods = machine.handle(cats.next, OrderInput("1)"), ctx) as OrderDecision.Reply
+        assertEquals(OrderStep.PRODUCT, prods.next.step)
+
+        val temps = machine.handle(prods.next, OrderInput("1-"), ctx) as OrderDecision.Reply
+        assertEquals(OrderStep.TEMPERATURE, temps.next.step)
+
+        val askQty = machine.handle(temps.next, OrderInput("*1*"), ctx) as OrderDecision.Reply
+        assertEquals(OrderStep.QUANTITY, askQty.next.step)
+
+        // Em QUANTITY, ponto e parêntese continuam recusados; negrito e emoji de tecla funcionam.
+        val badQtyDot = machine.handle(askQty.next, OrderInput("1."), ctx) as OrderDecision.Reply
+        assertEquals(OrderStep.QUANTITY, badQtyDot.next.step)
+        assertEquals(OrderReply.QuantityInvalid, badQtyDot.reply)
+
+        val badQtyParen = machine.handle(badQtyDot.next, OrderInput("1)"), ctx) as OrderDecision.Reply
+        assertEquals(OrderStep.QUANTITY, badQtyParen.next.step)
+        assertEquals(OrderReply.QuantityInvalid, badQtyParen.reply)
+
+        val cart = machine.handle(badQtyParen.next, OrderInput("*2*"), ctx) as OrderDecision.Reply
+        assertEquals(OrderStep.CART, cart.next.step)
+        assertEquals(2, cart.next.cart.single().quantity)
+
+        val backToMenu = machine.handle(cart.next, OrderInput("0)"), ctx) as OrderDecision.Reply
+        assertEquals(OrderStep.MAIN_MENU, backToMenu.next.step)
+
+        val status = machine.handle(backToMenu.next, OrderInput("opção 3"), ctx) as OrderDecision.Reply
+        assertTrue(status.reply is OrderReply.OrderStatusReply)
+
+        val statusAfterComplete = machine.handle(startState().copy(step = OrderStep.COMPLETE), OrderInput("3."), ctx) as OrderDecision.Reply
+        assertTrue(statusAfterComplete.reply is OrderReply.OrderStatusReply)
+
+        val handoff = machine.handle(backToMenu.next, OrderInput("4️⃣"), ctx) as OrderDecision.Reply
+        assertEquals(OrderStep.HANDOFF, handoff.next.step)
+        assertTrue(handoff.reply is OrderReply.HandoffHuman)
+
+        val handoffAfterComplete = machine.handle(startState().copy(step = OrderStep.COMPLETE), OrderInput("*4*"), ctx) as OrderDecision.Reply
+        assertEquals(OrderStep.HANDOFF, handoffAfterComplete.next.step)
+    }
+
+    @Test
+    fun `address text with zero in a phrase does not reset to main menu`() {
+        val ctx = AdegaTestFixture.context()
+        val line = toCartLine(AdegaTestFixture.catalog.offer("p-heineken", "v-heineken-fardo", Temperature.COLD)!!)
+        val inAddress = startState().copy(
+            step = OrderStep.ADDRESS_TEXT,
+            cart = listOf(line),
+            neighborhoodId = AdegaTestFixture.nbCentro.id,
+        )
+
+        val bloco = machine.handle(inAddress, OrderInput("bloco 0"), ctx) as OrderDecision.Reply
+        assertEquals(OrderStep.PAYMENT, bloco.next.step)
+        assertEquals("bloco 0", bloco.next.address)
+
+        val zeroTwelve = machine.handle(inAddress, OrderInput("0 12"), ctx) as OrderDecision.Reply
+        assertEquals(OrderStep.ADDRESS_TEXT, zeroTwelve.next.step)
+        assertEquals(OrderReply.AddressInvalid, zeroTwelve.reply)
+    }
 }

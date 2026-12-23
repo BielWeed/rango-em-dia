@@ -15,6 +15,7 @@ import com.barberflow.app.adega.data.RoomStoreRepository
 import com.barberflow.app.adega.data.toEntity
 import com.barberflow.app.adega.domain.CustomerProfile
 import com.barberflow.app.adega.domain.CustomerRepository
+import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
@@ -1191,5 +1192,60 @@ class OrderConversationCoordinatorTest {
         assertEquals("PENDING", outbox.state)
         assertEquals(result.reply, outbox.body)
         assertNotNull(db.dao().conversation(chat))
+    }
+
+    @Test
+    fun `address burst in payment appends decorated numbers and keeps only plain digits while prompt is pending`() = runBlocking<Unit> {
+        seedClient()
+        val coord = coordinator()
+        advanceToAddressText(coord)
+
+        val first = coord.process(turn("Rua B, 45", eventId = "addr-dec-1"), preservePendingPrompt = true)
+        assertEquals("reply:addr-dec-1", first.outboxId)
+
+        for ((idx, fragment) in listOf("2)", "1-", "1.", "*1*", "opção 1", "bloco 0", "0 12").withIndex()) {
+            val res = coord.process(
+                turn(fragment, eventId = "addr-dec-b$idx", now = baseNow + (idx + 1) * 1_000L),
+                preservePendingPrompt = true,
+            )
+            assertEquals("'$fragment' deve anexar ao endereço", "reply:addr-dec-1", res.outboxId)
+            assertNull("'$fragment' não gera resposta nova", res.reply)
+            assertEquals(OrderStep.PAYMENT, RoomOrderSessionStore(db).load(chat)?.state?.step)
+        }
+
+        val loaded = requireNotNull(RoomOrderSessionStore(db).load(chat))
+        assertEquals("Rua B, 45, 2), 1-, 1., *1*, opção 1, bloco 0, 0 12", loaded.state.address)
+
+        // Dígito puro segue aceito como escolha de pagamento mesmo antes do envio.
+        val plain = coord.process(
+            turn("1", eventId = "addr-dec-plain", now = baseNow + 10_000L),
+            preservePendingPrompt = true,
+        )
+        assertNotNull(plain.reply)
+        val afterPlain = requireNotNull(RoomOrderSessionStore(db).load(chat))
+        assertEquals(OrderStep.REVIEW, afterPlain.state.step)
+        assertEquals(PaymentMethod.PIX, afterPlain.state.paymentMethod)
+    }
+
+    @Test
+    fun `decorated payment option works after payment prompt was sent`() = runBlocking<Unit> {
+        seedClient()
+        val coord = coordinator()
+        advanceToAddressText(coord)
+
+        val first = coord.process(turn("Rua B, 45", eventId = "pay-dec-1"), preservePendingPrompt = true)
+        assertEquals("reply:pay-dec-1", first.outboxId)
+        markSent("reply:pay-dec-1")
+
+        val chosen = coord.process(
+            turn("2)", eventId = "pay-dec-2", now = baseNow + 1_000L),
+            preservePendingPrompt = true,
+        )
+        assertFalse(chosen.duplicate)
+        assertFalse(chosen.unrecognizedInput)
+        val loaded = requireNotNull(RoomOrderSessionStore(db).load(chat))
+        assertEquals(OrderStep.REVIEW, loaded.state.step)
+        assertEquals(PaymentMethod.CARD, loaded.state.paymentMethod)
+        assertEquals("Rua B, 45", loaded.state.address)
     }
 }

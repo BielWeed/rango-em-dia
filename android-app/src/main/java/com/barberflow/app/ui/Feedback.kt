@@ -28,6 +28,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
@@ -71,7 +72,8 @@ internal fun feedbackErrorMessage(error: Exception): String = when (error) {
 /**
  * Executa uma ação iniciada dentro de folha inferior ou diálogo: em caso de falha, entrega a mensagem
  * de erro para aparecer na própria folha ([onError], na thread principal) e devolve vazio para o aviso
- * geral não aparecer atrás da janela aberta.
+ * geral não aparecer atrás da janela aberta. Se o giro descartou a folha antes de ela receber o erro,
+ * relança a exceção original para que o aviso geral mostre que não salvou, uma vez só.
  */
 internal suspend fun runInsideOverlay(
     onError: (String) -> Unit,
@@ -82,13 +84,59 @@ internal suspend fun runInsideOverlay(
 } catch (cancelled: CancellationException) {
     throw cancelled
 } catch (notice: FeedbackNotice) {
-    val message = notice.message.orEmpty()
-    withContext(mainDispatcher) { onError(message) }
-    ""
+    deliverOverlayErrorOrRethrow(notice, notice.message.orEmpty(), onError, mainDispatcher)
 } catch (error: Exception) {
-    val message = feedbackErrorMessage(error)
-    withContext(mainDispatcher) { onError(message) }
-    ""
+    deliverOverlayErrorOrRethrow(error, feedbackErrorMessage(error), onError, mainDispatcher)
+}
+
+private suspend fun deliverOverlayErrorOrRethrow(
+    failure: Exception,
+    message: String,
+    onError: (String) -> Unit,
+    mainDispatcher: CoroutineDispatcher,
+): String {
+    var delivered = false
+    val showInHost = try {
+        withContext(mainDispatcher) {
+            onError(message)
+            delivered = true
+        }
+        false
+    } catch (_: CancellationException) {
+        // Só devolve ao host se a folha foi descartada antes de receber; se já recebeu, evita duplicar.
+        !delivered
+    }
+    if (showInHost) throw failure
+    return ""
+}
+
+/**
+ * Grava até o fim mesmo se a tela girar, e devolve o resultado. `withContext(NonCancellable)` sozinho não garante a segunda
+ * parte: o `withTransaction` do Room deixa um filho encerrando por um instante e, nesse caso, a volta para a tela já descartada
+ * troca o resultado pelo cancelamento. Por isso o resultado fica guardado aqui.
+ */
+internal suspend fun <T> finishDespiteRotation(block: suspend () -> T): T {
+    var outcome: Result<T>? = null
+    try {
+        withContext(NonCancellable) { outcome = runCatching { block() } }
+    } catch (cancelled: CancellationException) {
+        if (outcome == null) throw cancelled
+    }
+    return outcome!!.getOrThrow()
+}
+
+/**
+ * Atualiza a tela depois que a gravação já terminou; se o giro cancelou o escopo, ignora o cancelamento
+ * para o bloco seguir até devolver o texto de sucesso ou lançar a ressalva.
+ */
+internal suspend fun updateScreenAfterSave(
+    mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
+    update: () -> Unit,
+): Boolean = try {
+    withContext(mainDispatcher) { update() }
+    true
+} catch (_: CancellationException) {
+    false
 }
 
 internal fun operationalExecute(
@@ -102,9 +150,13 @@ internal fun operationalExecute(
     onBusyChange(true)
     val job = try {
         scope.launch {
+            var finished: String? = null
             try {
-                onFeedback(withContext(dispatcher) { block() }, FeedbackKind.SUCCESS)
+                onFeedback(withContext(dispatcher) { block().also { finished = it } }, FeedbackKind.SUCCESS)
             } catch (cancelled: CancellationException) {
+                // Girar cancela a volta à thread principal mesmo com a ação já concluída: o aviso segue para a tela recriada.
+                // Vazio não segue: é a falha que a folha já mostrou, e quem espera a gravação precisa saber que ela não houve.
+                finished?.takeIf { it.isNotEmpty() }?.let { onFeedback(it, FeedbackKind.SUCCESS) }
                 throw cancelled
             } catch (notice: FeedbackNotice) {
                 onFeedback(notice.message.orEmpty(), FeedbackKind.WARNING)

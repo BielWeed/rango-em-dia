@@ -288,4 +288,17 @@ class RoboGuiaLogicTest {
             ),
         )
     }
+
+    @Test
+    fun `without a store name the guide never says respondendo nor offers to turn on`() {
+        for (pausado in listOf(true, false)) {
+            val base = EstadoRoboGuia(termo = true, notificacoes = true, servico = true, pausado = pausado)
+            val semLoja = calcularProgressoRoboGuia(base.copy(lojaCadastrada = false))
+            assertEquals(EstadoFinalRoboGuia.PRECISA_CADASTRAR_LOJA, semLoja.estadoFinal)
+            assertFalse(semLoja.tudoPronto)
+            val semLeitura = calcularProgressoRoboGuia(base.copy(lojaCadastrada = null))
+            assertEquals("sem ler o cadastro só se confere", EstadoFinalRoboGuia.CONFERINDO_ATIVACAO, semLeitura.estadoFinal)
+            assertFalse(semLeitura.tudoPronto)
+        }
+    }
 }
