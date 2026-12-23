@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -152,11 +151,9 @@ internal fun OQueACasaVende(
             }
         }
 
-        HorizontalDivider(color = cores.outlineVariant)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(cores.surface)
                 .ladosLivres()
                 .safeBottomBarPadding()
                 .padding(horizontal = 24.dp, vertical = 16.dp),
