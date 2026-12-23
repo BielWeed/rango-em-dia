@@ -445,6 +445,7 @@ class OrderConversationCoordinator(
             olharPor = outcome.olharPor,
             apagou = outcome.apagou,
             orderCreatedId = outcome.createdOrderId,
+            podeContinuar = finalState.balao != null,
         )
     }
 
@@ -572,6 +573,9 @@ class OrderConversationCoordinator(
             .any { it.deduplicationKey.startsWith(prefix) && (it.state == OUTBOX_STATE_SENT || it.state == OUTBOX_STATE_UNCERTAIN) }
     }
 
+    /** O "1" do resumo grava o pedido: se não há certeza de que o resumo chegou, ele vai de novo antes de valer. */
+    private fun fechaOPedido(state: OrderConversationState) = state.step == OrderStep.PEDIDO && state.pedido.parte == Parte.RESUMO
+
     /**
      * A lista refeita guardada no estado (`rebuiltOutboxId`) já chegou ao cliente (SENT, ou UNCERTAIN: pode ter chegado)?
      * Sem lista refeita pendente, vale `true`. A linha precisa ser desta conversa; id que não existe mais ou cancelado
@@ -580,7 +584,7 @@ class OrderConversationCoordinator(
     private suspend fun rebuiltMenuReachedClient(conversationId: String, state: OrderConversationState, chegouEm: Long): Boolean {
         val id = state.rebuiltOutboxId ?: return true
         return db.dao().outboxMessage(id)?.let {
-            it.conversationId == conversationId && (it.state == OUTBOX_STATE_SENT || it.state == OUTBOX_STATE_UNCERTAIN) &&
+            it.conversationId == conversationId && (it.state == OUTBOX_STATE_SENT || (it.state == OUTBOX_STATE_UNCERTAIN && !fechaOPedido(state))) &&
                 // No restaurante, número que chega até 2 s depois da pergunta já vinha a caminho: ninguém lê tão rápido (§4.3).
                 // Conta a hora em que ele chegou, e não a da vez dele na fila: na sexta à noite as duas ficam longe.
                 !(state.step == OrderStep.PEDIDO && it.state == OUTBOX_STATE_SENT && chegouEm < it.nextAttemptAt + BALAO_ATRASADO_MS)

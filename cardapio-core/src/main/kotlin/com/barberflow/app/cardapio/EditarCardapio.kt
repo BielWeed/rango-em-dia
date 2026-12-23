@@ -67,6 +67,39 @@ private fun CardapioDaCasa.semOpcoes(ids: Set<String>): CardapioDaCasa {
     )
 }
 
+private fun CardapioDaCasa.tamanhosDoItemDa(etapaId: String): List<String> {
+    val itemId = etapas.firstOrNull { it.id == etapaId }?.itemId ?: return emptyList()
+    val doTamanho = etapas.filter { it.itemId == itemId && it.tipo == TipoEtapa.TAMANHO }.map { it.id }.toSet()
+    return opcoes.filter { it.etapaId in doTamanho && it.ativa }.sortedBy { it.ordem }.map { it.id }
+}
+
+/** "Muda com o tamanho" desligado: se todos os tamanhos estavam iguais, vale o que a casa via, e não um limite antigo escondido. */
+fun CardapioDaCasa.comLimiteUnico(etapaId: String): CardapioDaCasa {
+    val tamanhos = tamanhosDoItemDa(etapaId)
+    return copy(etapas = etapas.map { e ->
+        if (e.id != etapaId) e
+        else e.copy(limite = tamanhos.map { e.limitePorTamanho[it] ?: e.limite }.distinct().singleOrNull() ?: e.limite, limitePorTamanho = emptyMap())
+    })
+}
+
+private fun OpcaoDaEtapa.acrescimosEm(tamanhos: List<String>): List<Long> = tamanhos.mapNotNull { acrescimoEm(it) }.distinct()
+
+/** Voltar a um acréscimo só apagaria preços diferentes que a casa digitou? */
+fun CardapioDaCasa.umAcrescimoSoApagaPrecos(etapaId: String): Boolean =
+    tamanhosDoItemDa(etapaId).let { tamanhos -> opcoes.any { it.etapaId == etapaId && it.acrescimosEm(tamanhos).size > 1 } }
+
+/** Liga ou desliga "Acréscimo muda com o tamanho" sem jogar fora o que já foi digitado: R$ 8,00 vira R$ 8,00 em cada tamanho, e volta. */
+fun CardapioDaCasa.comAcrescimoPorTamanho(etapaId: String, ligar: Boolean): CardapioDaCasa {
+    val tamanhos = tamanhosDoItemDa(etapaId)
+    return copy(opcoes = opcoes.map { op ->
+        when {
+            op.etapaId != etapaId -> op
+            ligar -> op.copy(precoCents = null, precoPorTamanho = tamanhos.mapNotNull { t -> op.acrescimoEm(t)?.let { t to it } }.toMap())
+            else -> op.copy(precoCents = op.acrescimosEm(tamanhos).singleOrNull(), precoPorTamanho = emptyMap())
+        }
+    })
+}
+
 /** Troca o lugar do preço principal do item e limpa os outros dois lugares, sem tocar em etapas ESCOLHA. */
 fun CardapioDaCasa.precoEm(itemId: String, onde: OndeFicaOPreco): CardapioDaCasa {
     if (itens.none { it.id == itemId }) return this

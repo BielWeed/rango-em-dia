@@ -126,7 +126,7 @@ internal object OwnerNoticeDelivery {
             notice.motivo == AttentionReason.HUMAN -> notice.conversationId
             else -> StoreRequestThrottle.olhar(notice.conversationId)
         }
-        val toca = notice.motivo == AttentionReason.LOOP || throttle.allows(chave, notice.at, if (pix) StoreRequestThrottle.PIX_WINDOW_MS else StoreRequestThrottle.WINDOW_MS)
+        val toca = notice.motivo == AttentionReason.LOOP || notice.motivo == AttentionReason.QUOTA || throttle.allows(chave, notice.at, if (pix) StoreRequestThrottle.PIX_WINDOW_MS else StoreRequestThrottle.WINDOW_MS)
         if (AvisoDeOlhar(context).avisar(notice.conversationId, nome, notice.motivo, silencioso = !toca, pedido = notice.pedido) && toca) throttle.record(chave, notice.at)
     }
 

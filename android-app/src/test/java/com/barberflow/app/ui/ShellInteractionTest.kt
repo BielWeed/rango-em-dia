@@ -129,7 +129,7 @@ class ShellInteractionTest : ShellHarness() {
         }
 
         val activity = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)))
-        activity.shows("1 resposta precisa de conferência nas conversas", "Ferramentas de suporte")
+        activity.shows("1 resposta precisa de conferência em Clientes", "Ferramentas de suporte")
 
         activity.click("Ferramentas de suporte")
         activity.shows(

@@ -713,11 +713,14 @@ class WhatsAppNotificationService : NotificationListenerService() {
         val effectiveReceivedAt = resolveOperationalReceivedAt(db, batch.events, work.receivedAt)
         var expectedBinding: ConversationBinding? = null
         var pacingElapsedMs = 0L
-        val pacedRunner = ReplyPacing {
-            val started = System.currentTimeMillis()
-            replyPacing.beforeSend()
-            val waited = (System.currentTimeMillis() - started).coerceIn(0L, ReplyPacing.MAX_DELAY_MS + 1_000L)
-            pacingElapsedMs = (pacingElapsedMs + waited).coerceAtMost(OperationalAndroidAdapter.MAX_PACING_EXTENSION_MS)
+        val pacedRunner = object : ReplyPacing {
+            override suspend fun beforeSend() = beforeSend(podeContinuar = false)
+            override suspend fun beforeSend(podeContinuar: Boolean) {
+                val started = System.currentTimeMillis()
+                replyPacing.beforeSend(podeContinuar)
+                val waited = (System.currentTimeMillis() - started).coerceIn(0L, ReplyPacing.MAX_DELAY_MS + 1_000L)
+                pacingElapsedMs = (pacingElapsedMs + waited).coerceAtMost(OperationalAndroidAdapter.MAX_PACING_EXTENSION_MS)
+            }
         }
         val adapter = OperationalAndroidAdapter(
             applicationContext,

@@ -834,6 +834,7 @@ class OperationalMessageProcessor(
                         val nextStreak = maxOf(effectiveBinding.invalidStreak, LOOP_BREAKER_LIMIT)
                         dao.saveMessagingBinding(effectiveBinding.copy(paused = true, invalidStreak = nextStreak, pausedAt = quotaPausedAt(batch.identityHash, currentTime)))
                         cancelAllPending()
+                        ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, AttentionReason.QUOTA, currentTime)
                         TransactionOutcome.ConversationQuotaPaused(quota, effectiveBinding.automationSince)
                     }
                     OperationalQuotaResult.GLOBAL_HOURLY_LIMIT -> {
@@ -883,6 +884,7 @@ class OperationalMessageProcessor(
                     dao.saveMessagingBinding(initialBinding.copy(paused = true, invalidStreak = nextStreak, pausedAt = quotaPausedAt(batch.identityHash, currentTime)))
                     cancelAllPending()
                     for (event in events) dao.insertEvent(InboundEventEntity(event.eventKey, currentTime))
+                    ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, AttentionReason.QUOTA, currentTime)
                     return@withTransaction TransactionOutcome.ConversationQuotaPaused(quota, initialBinding.automationSince)
                 }
                 OperationalQuotaResult.GLOBAL_HOURLY_LIMIT -> {
@@ -933,6 +935,7 @@ class OperationalMessageProcessor(
                 blocked(id, clientId, generation)
             }
             var lastReply: String? = null
+            var podeContinuar = false
             var streak = activeBinding.invalidStreak
             var loopPaused = false
             // Aviso/lembrete da espera deste lote (único): é a única linha que pode sair com a conversa esperando a loja.
@@ -1016,6 +1019,7 @@ class OperationalMessageProcessor(
                 }
                 if (!result.duplicate) {
                     lastReply = result.outboxId
+                    podeContinuar = result.podeContinuar
                     if (result.humanRequested) {
                         humanNoticeId = result.outboxId
                         ownerNotices += OwnerNotice.StoreRequested(batch.identityHash, currentTime)
@@ -1148,7 +1152,7 @@ class OperationalMessageProcessor(
                 TransactionOutcome.Nothing
             } else {
                 val carriedId = lastReply?.takeIf { id -> id !in batchOutboxIds && dispatchItems.any { it.outboxId == id } }
-                TransactionOutcome.Dispatch(savedBinding, dispatchItems, carriedOutboxId = carriedId)
+                TransactionOutcome.Dispatch(savedBinding, dispatchItems, carriedOutboxId = carriedId, podeContinuar = podeContinuar)
             }
         } } catch (_: StaleBatchException) {
             ownerNotices.clear()
@@ -1232,7 +1236,7 @@ class OperationalMessageProcessor(
                     if (replyPacing !== ReplyPacing.None && !anySent) {
                         // Wait outside any database transaction and before claiming the outbox row so cancellation or
                         // process death during the delay never leaves an UNCERTAIN send.
-                        replyPacing.beforeSend()
+                        replyPacing.beforeSend(outcome.podeContinuar)
                         when (val gate = evaluateDispatchGate(item.outboxId, expectedClient, generation)) {
                             DispatchGate.Ready -> Unit
                             is DispatchGate.Cancel -> {
@@ -1560,7 +1564,11 @@ class OperationalMessageProcessor(
         // caído o caminho normal NÃO grava, mas aqui sim: esperar a releitura da bandeja perderia a fala de uma notificação
         // já dispensada.
         if (ownEvents.isEmpty() || !isAndroidSupportedForRobot(sdkInt)) return
+        // O "recebemos seu pedido" que esperava para sair morre com esta pausa, como no caminho normal: a casa precisa saber.
+        var clienteSemResposta: String? = null
+        val semResposta = mutableListOf<String>()
         db.withTransaction {
+            semResposta.clear()
             val dao = db.dao()
             val binding = dao.messagingBinding(conversationId) ?: run {
                 // Cliente novo que a casa atendeu na mão antes de o robô o conhecer: nasce em pausa, como no caminho normal. Sem isto, a
@@ -1597,9 +1605,12 @@ class OperationalMessageProcessor(
                 }
             }
             if (ownerSpoke) {
+                clienteSemResposta = binding.clientId
+                semResposta += dao.pendingConfirmations(conversationId).map { it.id }.filter { settings?.isConfirmationWarningRecorded(it) != true }
                 ConversationBindings(db).pause(conversationId, now = ownPauseAt(ownerSpokeAt, currentTime, binding.pausedAt))
             }
         }
+        if (semResposta.isNotEmpty()) recordUnsentConfirmationWarning(clienteSemResposta, semResposta)
     }
 
     /** Mesma proteção para o serviço, que descarta o lote antes de chamar [process] quando a bandeja não o confirma. */
@@ -1844,6 +1855,7 @@ class OperationalMessageProcessor(
             val binding: ConversationBinding,
             val items: List<DispatchItem>,
             val carriedOutboxId: String? = null,
+            val podeContinuar: Boolean = false,
         ) : TransactionOutcome
     }
     private class StaleBatchException : RuntimeException()

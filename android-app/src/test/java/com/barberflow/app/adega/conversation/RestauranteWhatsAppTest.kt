@@ -1264,4 +1264,43 @@ class RestauranteWhatsAppTest {
     companion object {
         private const val DB_NAME: String = "restaurante-wa.db"
     }
+
+    /** O aplicativo morreu entre marcar e mandar o resumo: o "1" repetido não pode gravar um pedido que o cliente não leu. */
+    @Test
+    fun `summary that may not have arrived is sent again before the order is saved`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachSummary()
+        val id = requireNotNull(RoomOrderSessionStore(db).load(chat)?.state?.rebuiltOutboxId)
+        db.openHelper.writableDatabase.execSQL("UPDATE outbox SET state = 'UNCERTAIN' WHERE id = ?", arrayOf<Any>(id))
+        assertEquals(SendResult.Sent, say("1")); assertTrue("sem certeza do resumo, nada é gravado", allOrders().isEmpty())
+        assertEquals(Parte.RESUMO, pedido().parte); assertTrue(fake.sent.last().second, "R$ 40,00" in fake.sent.last().second)
+        assertEquals(SendResult.Sent, say("1")); assertEquals(1, allOrders().size)
+    }
+
+    @Test
+    fun `confirming twice with different words does not become a note to the house`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachSummary(); avisos.clear(); val antes = fake.sent.size; now += 3_000L
+        processor().process(batch(event("1", time = now - 1_000L), event("confirmar", time = now)))
+        assertEquals(1, allOrders().size); assertFalse(isWaitingForStoreNow(db, chat)); assertTrue(avisos.none { it is OwnerNotice.StoreRequested })
+        assertEquals("só a confirmação", antes + 1, fake.sent.size)
+    }
+
+    /** §4.3 do desenho: onde cabem vários números, o robô espera de 5 a 6 segundos; nas outras perguntas, não. */
+    @Test
+    fun `only answers that may come in several balloons wait longer`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        assertEquals(ResultadoDaMudanca.Gravada, RoomCasaRepository(db).mudar { c, t ->
+            c.copy(categorias = c.categorias.map { it.copy(variosDeUmaVez = true) }, itens = c.itens + Item("suco", "pratos", "Suco", precoCents = 800L)) to t
+        })
+        val esperas = mutableListOf<Boolean>()
+        val pausa = object : com.barberflow.app.messaging.ReplyPacing {
+            override suspend fun beforeSend() = beforeSend(false)
+            override suspend fun beforeSend(podeContinuar: Boolean) { esperas += podeContinuar }
+        }
+        for (texto in listOf("Oi", "1", "1")) {
+            now += 3_000L
+            assertEquals(SendResult.Sent, OperationalMessageProcessor(db = db, adapter = fake, enabled = { true }, now = { now }, replyPacing = pausa).process(batch(event(texto, time = now))))
+        }
+        assertEquals(listOf(false, false, true), esperas)
+    }
+
 }

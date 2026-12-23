@@ -100,7 +100,8 @@ internal suspend fun reconhecerNaPrimeiraMensagem(
         // Mais de um marcador com o mesmo nome (homônimos): não dá para saber de quem é; nasce bloqueada SEM cliente, e só um
         // marcador é consumido. Cliente apagado enquanto o marcador esperava também não vira vínculo.
         // Conversa que a dona separou também nasce bloqueada SEM cliente: ligada ao do marcador, voltaria a ser dele no Desbloquear.
-        val separada = dao.inboundEventCount(separadaEventKey(id)) > 0
+        // Duas "Maria" na agenda, e só uma foi bloqueada: ligar esta ao cadastro da outra mostraria a ela o endereço da outra no Desbloquear.
+        val separada = dao.inboundEventCount(separadaEventKey(id)) > 0 || haOutraPessoaComONome(agenda, chave)
         val dono = marcadores.map { it.clientId }.distinct().singleOrNull()
             ?.takeIf { marcado -> !separada && dao.client(marcado).let { it != null && it.anonymizedAt == null } }
         // Todos apontam para o mesmo cliente que existe: são o mesmo bloqueio gravado por dois caminhos (contato e cliente), saem juntos.
@@ -249,6 +250,11 @@ private fun agendaConfirma(agenda: LeituraContatos?, chave: String, cliente: Cli
     return contatosConfirmamCliente(lidos.contatos.filter { contactNameKey(it.nome) == chave }, cliente.phone)
 }
 
+private fun haOutraPessoaComONome(agenda: LeituraContatos?, chave: String): Boolean {
+    val doNome = (agenda as? LeituraContatos.Lidos)?.contatos.orEmpty().filter { contactNameKey(it.nome) == chave }
+    return doNome.size > 1 && !saoMesmaPessoa(doNome)
+}
+
 private fun contatosConfirmamCliente(contatos: List<ContatoCelular>, telefoneCliente: String): Boolean {
     if (!saoMesmaPessoa(contatos)) return false
     return contatos.all { contatoTemOTelefone(it, telefoneCliente) }
@@ -263,7 +269,7 @@ private fun numeroConfirmaCliente(numero: NumeroContato, telefoneCliente: String
 /**
  * Lê a agenda do celular para o reconhecimento, ANTES e FORA da transação do Room (a leitura da agenda pode demorar e ninguém
  * segura o banco esperando). Só lê quando vai servir: há fonte, o rótulo serve, a conversa é nova (ou ainda reconhecível:
- * fala da dona ou devolvida), nenhum marcador decide por si, a conversa não foi separada e há exatamente um cliente dos contatos
+ * fala da dona ou devolvida), nenhum marcador sem cliente decide por si, a conversa não foi separada e há exatamente um cliente dos contatos
  * para confirmar. Nada de contato é anotado em registro nenhum.
  * Devolve nulo quando não leu; leitura que falha ou lança vira [LeituraContatos.Falhou] (e então não se liga).
  */
@@ -273,8 +279,9 @@ internal suspend fun lerAgendaParaReconhecer(db: AppDatabase, id: String, label:
     val atual = db.dao().messagingBinding(id)
     if (atual != null && !ehConversaReconhecivel(db, atual)) return null
     val chave = contactNameKey(label)
-    if (db.clientesDao().contactPreBlocks().any { contactNameKey(it.displayLabel) == chave }) return null
-    candidatoDosContatos(db, chave) ?: return null
+    val marcadores = db.clientesDao().contactPreBlocks().filter { contactNameKey(it.displayLabel) == chave }
+    // Marcador sem cliente bloqueia sozinho; o de um cliente ainda precisa saber se há outra pessoa com o mesmo nome.
+    if (marcadores.isNotEmpty()) { if (marcadores.none { it.clientId != null }) return null } else candidatoDosContatos(db, chave) ?: return null
     if (db.dao().inboundEventCount(separadaEventKey(id)) > 0) return null
     return try {
         fonte.ler()

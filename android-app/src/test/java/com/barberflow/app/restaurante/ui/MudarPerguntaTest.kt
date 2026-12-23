@@ -300,14 +300,14 @@ class MudarPerguntaTest : ClientesHarness() {
         assertEquals(Role.Switch, chave.role())
         assertEquals(ToggleableState.Off, chave.config.getOrNull(SemanticsProperties.ToggleableState))
 
-        // Liga: tira o geral e abre um campo por tamanho.
+        // Liga: o preço que já existia vai para cada tamanho, e abre um campo por tamanho.
         clicar("Acréscimo muda com o tamanho")
         assertEquals(
             ToggleableState.On,
             clickableWithText("Acréscimo muda com o tamanho").config.getOrNull(SemanticsProperties.ToggleableState),
         )
         assertNull("ligar por tamanho limpa o geral", opcaoAtual("op-p-requeijao").precoCents)
-        assertEquals(emptyMap<String, Long>(), opcaoAtual("op-p-requeijao").precoPorTamanho)
+        assertEquals(mapOf("op-p-broto" to 800L, "op-p-grande" to 800L), opcaoAtual("op-p-requeijao").precoPorTamanho)
 
         digitarPorDescricao("Acréscimo de Borda de requeijão, Broto", "6,00")
         digitarPorDescricao("Acréscimo de Borda de requeijão, Grande", "10,00")
@@ -317,8 +317,11 @@ class MudarPerguntaTest : ClientesHarness() {
         )
         assertNull(opcaoAtual("op-p-requeijao").precoCents)
 
-        // Desliga: volta ao campo único, vazio.
+        // Desliga com preços diferentes: pergunta antes, porque um deles some. Só então volta ao campo único, vazio.
         clicar("Acréscimo muda com o tamanho")
+        mostra("Usar um acréscimo só?")
+        assertEquals("nada muda antes do sim", 2, opcaoAtual("op-p-requeijao").precoPorTamanho.size)
+        clicar("Usar um só")
         assertEquals(
             ToggleableState.Off,
             clickableWithText("Acréscimo muda com o tamanho").config.getOrNull(SemanticsProperties.ToggleableState),
@@ -403,7 +406,12 @@ class MudarPerguntaTest : ClientesHarness() {
     @Test
     fun `adding reuses house list via suggestions and refuses duplicates`() {
         val base = cardapioMarmita()
+        val outro = base.itens.first().copy(id = "it-outro", nome = "Prato do dia")
+        val etapaDoOutro = base.etapas.first { it.id == "et-m-aco" }.copy(id = "et-outro", itemId = "it-outro")
+        val doOutro = listOf("c-salada", "c-sopa", "c-suco", "c-sorvete", "c-salsicha").map { OpcaoDaEtapa("op-$it", "et-outro", it, precoCents = 0L) }
+        // A sugestão é do que a casa usa em outro produto: o que foi apagado de todos não volta.
         val comMaisNaLista = base.copy(
+            itens = base.itens + outro, etapas = base.etapas + etapaDoOutro, opcoes = base.opcoes + doOutro,
             lista = base.lista + listOf(
                 OpcaoDaCasa("c-salada", "Salada"),
                 OpcaoDaCasa("c-sopa", "Sopa"),

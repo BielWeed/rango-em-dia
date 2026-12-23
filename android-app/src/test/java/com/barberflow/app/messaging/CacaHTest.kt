@@ -480,6 +480,26 @@ class CacaHTest : OwnerNoticeHarness() {
         assertFalse("a loja precisa saber que a confirmação não saiu", settings.dismissedConfirmationWarnings.isEmpty())
     }
 
+    @Test fun `conversation stopped by the message limit warns the house`() = runBlocking {
+        goToReview(); t += 2_000L
+        val generation = binding().automationSince; val chegou = mutableListOf<OwnerNotice>()
+        repeat(MessagingSettings.MAX_CONVERSATION_MINUTE_REPLIES) { settings.claimOperationalReply(chat, t, generation) }
+        OperationalMessageProcessor(db, gated, { true }, now = { t }, settings = settings, conversationEngine = orderEngine(), onOwnerNotice = { chegou += it }).process(batch(chat, event("cota-1", "1", t)))
+        assertTrue(binding().paused)
+        assertEquals(listOf(com.barberflow.app.adega.domain.AttentionReason.QUOTA), chegou.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo })
+    }
+
+    @Test fun `owner speech of a dismissed notification still warns about the confirmation that dies with the pause`() = runBlocking {
+        goToReview(); t += 2_000L
+        var valid = true
+        proc(pacing = ReplyPacing { valid = false }, snapshotCurrent = { valid }).process(batch(chat, event("fala-c1", "1", t)))
+        assertEquals("PENDING", db.dao().outboxMessage("reply:fala-c1")?.state)
+        t += 1_000L
+        proc().recordOwnerSpeechOfStaleBatch(batch(chat, event("fala-own", "Oi, já vi seu pedido", own = true, time = t)))
+        assertTrue(binding().paused); assertEquals("CANCELLED", db.dao().outboxMessage("reply:fala-c1")?.state)
+        assertTrue(settings.isConfirmationWarningRecorded("reply:fala-c1"))
+    }
+
     @Test fun `caca H8 - quota hit at the moment of sending - the saved order confirmation that is cancelled warns the owner`() = runBlocking {
         goToReview()
         t += 2_000L

@@ -287,7 +287,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         return when (lida) {
             Resposta.Menu -> Passo.MenuPrincipal(m.semPendencia())
             is Resposta.Ruim -> naoEntendi(m, if (umaSo(m, lida.motivo)) MotivoRuim.PASSOU else lida.motivo)
-            Resposta.Nenhum -> agir(m, listOf(m.mostrados.last { it != DE_NOVO }))
+            Resposta.Nenhum -> mudouDesdeQueLeu(m, emptyList()) ?: agir(m, listOf(m.mostrados.last { it != DE_NOVO }))
             is Resposta.Numeros -> when (m.tela) {
                 Tela.QUANTAS -> quantas(m, lida.valores)
                 Tela.QUANTIDADE -> mudarQuantidade(m, lida.valores.single())
@@ -302,13 +302,18 @@ internal class Motor(private val casa: CasaNoTurno) {
         // Todas as páginas: se a casa criou itens, o que ele escolheu pode ter ido para a seguinte.
         val paginas = generateSequence(0) { it + 1 }.map { listas.desenhar(m.copy(pagina = it)) to it }.takeWhile { (d, i) -> d?.pagina == i }
         val agora = paginas.flatMap { it.first!!.opcoes }.associateBy { it.token }
-        val mudaram = numeros.map { it - 1 }.filter { m.lidos[it] != 0 }.mapNotNull { i -> agora[m.mostrados[i]]?.takeIf { it.lido != m.lidos[i] } }
+        // O que ele já tinha marcado também: o preço novo da calabresa entraria calado junto com o frango de agora.
+        val jaMarcados = m.marcados.map { m.mostrados.indexOf("opcao:$it") }.filter { it >= 0 }
+        val mudaram = (jaMarcados + numeros.map { it - 1 }).distinct().filter { m.lidos[it] != 0 }.mapNotNull { i -> agora[m.mostrados[i]]?.takeIf { it.lido != m.lidos[i] } }
         if (mudaram.isEmpty()) return null
         val novo = reexibir(m) as? Passo.Mostrar ?: return null
         // O tamanho acabou e a pergunta já é outra: sem ele, o sabor sairia por "R$ 0,00". Basta o que a pergunta nova já diz.
         if (novo.montagem.tela != m.tela || novo.montagem.etapaId != m.etapaId) return novo.copy(refeita = true)
-        return novo.copy(fala = novo.fala.copy(avisos = novo.fala.avisos + Avisos.mudouNaLista(mudaram.map { it.rotulo })), refeita = true)
+        return novo.copy(fala = novo.fala.copy(avisos = novo.fala.avisos + Avisos.mudouNaLista(mudaram.map { it.rotulo.removeSuffix(" ✓") })), refeita = true)
     }
+
+    /** A casa apagou o acréscimo: para o cliente é igual a ter acabado. Só faltar no tamanho novo dele é outra conversa. */
+    private fun OpcaoAVenda.semAcrescimo(etapa: EtapaAVenda) = etapa.etapa.tipo == TipoEtapa.ESCOLHA && opcao.precoCents == null && opcao.precoPorTamanho.isEmpty()
 
     /** Errou uma das escolhas: a mesma pergunta, do zero. */
     private fun escolherDeNovo(m: Montagem): Passo = m.copy(marcados = emptyList()).let { if (it.tela == Tela.ETAPA) retomar(it, refeita = true) else mostrar(it, refeita = true) }
@@ -469,7 +474,7 @@ internal class Motor(private val casa: CasaNoTurno) {
             val conferindo = m.conferencia != null
             // O que ele já tinha escolhido aqui acabou enquanto respondia outra pergunta: voltar a esta sem dizer por quê confunde.
             // O que só não existe no tamanho novo não acabou: a pergunta é refeita sem essa conversa.
-            val acabou = pedidas.orEmpty().filter { p -> !conferindo && etapa.opcoes.none { it.id == p } }
+            val acabou = pedidas.orEmpty().filter { p -> !conferindo && etapa.opcoes.none { it.id == p && !it.semAcrescimo(etapa) } }
             if (acabou.isNotEmpty()) {
                 val ficam = r.copy(escolhas = r.escolhas.copy(porEtapa = r.escolhas.porEtapa - id))
                 return continuar(m.copy(rascunho = ficam, marcados = emptyList()), avisos + Avisos.acabou(acabou.map(listas::nomeDaOpcao)), refeita = true)
@@ -488,7 +493,7 @@ internal class Motor(private val casa: CasaNoTurno) {
             if (!valida && !assumeNenhum) {
                 val mesma = m.tela == Tela.ETAPA && m.etapaId == id
                 // O que acabou sai das marcadas; se a casa baixou o limite para menos do que ele marcou, a pergunta recomeça.
-                val marcados = if (mesma) m.marcados.filter { marcado -> possiveis.any { it.id == marcado } }.takeIf { it.size < limite.max }.orEmpty() else emptyList()
+                val marcados = if (mesma) m.marcados.filter { marcado -> possiveis.any { it.id == marcado && !it.opcao.naoMistura } }.takeIf { it.size < limite.max }.orEmpty() else emptyList()
                 return mostrar(m.copy(tela = Tela.ETAPA, etapaId = id, pagina = if (mesma) m.pagina else 0, marcados = marcados), avisos, refeita)
             }
             prontas[id] = pedidas.orEmpty()

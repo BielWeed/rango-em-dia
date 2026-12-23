@@ -84,7 +84,18 @@ object TextosDaCasa {
         }
     }
 
-    private fun daCasa(nome: String) = if (nome.isBlank()) "da casa" else "da ${limpo(nome)}"
+    /** "da Cantina", "do Restaurante", "do Espetinho"; quando o nome não deixa claro, "de" serve para todos. */
+    private fun daCasa(nome: String): String {
+        if (nome.isBlank()) return "da casa"
+        val primeira = limpo(nome).substringBefore(' ').lowercase()
+        val liga = when {
+            primeira.length < 2 -> "de"
+            primeira.endsWith("o") || primeira in setOf("restaurante", "bar", "açaí", "acai", "empório", "sushi", "point", "chef") -> "do"
+            primeira.endsWith("a") || primeira == "lanchonete" -> "da"
+            else -> "de"
+        }
+        return "$liga ${limpo(nome)}"
+    }
 }
 
 /** A casa aceita pedido novo agora. */

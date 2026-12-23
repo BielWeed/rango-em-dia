@@ -55,19 +55,18 @@ fun CardapioDaCasa.saboresDoCardapio(cardapioId: String?): Set<String> {
 
 /**
  * As opções da casa que esta pergunta pode usar pelo nome, com a mesma regra de [juntar]: tamanho é de um produto só, e sabor só se junta
- * com sabor do mesmo cardápio. Sem isso, acabar a banana do açaí acabava o sorvete de banana.
+ * com sabor do mesmo cardápio. Sem isso, acabar a banana do açaí acabava o sorvete de banana. Opção apagada de todos os produtos não
+ * volta: o "Morango" novo nasceria com o "acabou", os dias e o +18 do que a casa apagou.
  */
 fun CardapioDaCasa.reaproveitaveisEm(etapaId: String): List<OpcaoDaCasa> {
     val etapa = etapas.firstOrNull { it.id == etapaId } ?: return emptyList()
-    val tamanhos = tamanhos()
     return when (etapa.tipo) {
         TipoEtapa.TAMANHO -> emptyList()
-        TipoEtapa.ESCOLHA -> opcoesDe(TipoEtapa.SABORES).let { sabores -> lista.filter { it.id !in tamanhos && it.id !in sabores } }
+        TipoEtapa.ESCOLHA -> (opcoesDe(TipoEtapa.ESCOLHA) - opcoesDe(TipoEtapa.SABORES) - tamanhos()).let { usadas -> lista.filter { it.id in usadas } }
         TipoEtapa.SABORES -> {
             val categoriaId = itens.firstOrNull { it.id == etapa.itemId }?.categoriaId
             val daqui = saboresDoCardapio(categorias.firstOrNull { it.id == categoriaId }?.cardapioId) - opcoesDe(TipoEtapa.ESCOLHA)
-            val usadas = opcoes.map { it.opcaoDaCasaId }.toSet()
-            lista.filter { it.id in daqui || it.id !in usadas }
+            lista.filter { it.id in daqui }
         }
     }
 }

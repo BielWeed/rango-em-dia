@@ -98,6 +98,16 @@ fun situacao(c: CardapioDaCasa, itemId: String, dia: LocalDate): Situacao {
     return semPrecoPrincipal(aVenda)?.let { sumiu(MotivoSumiu.SEM_PRECO, it) } ?: Situacao.AVenda(aVenda)
 }
 
+/** Tamanho ligado que o cliente não vê porque uma pergunta obrigatória não tem opção para ele: "GG não aparece: ...". `null` = todos saem. */
+fun avisoDeTamanho(c: CardapioDaCasa, itemId: String, dia: LocalDate): String? {
+    val saem = (situacao(c, itemId, dia) as? Situacao.AVenda)?.item?.tamanho?.opcoes ?: return null
+    val etapas = etapasDeHoje(c, itemId, dia)
+    val fora = etapas.first { it.etapa.tipo == TipoEtapa.TAMANHO }.opcoes.filter { t -> saem.none { it.id == t.id } }.ifEmpty { return null }
+    val onde = etapas.first { it.etapa.tipo != TipoEtapa.TAMANHO && !it.daParaCumprir(fora.first().id) }
+    val semPreco = onde.etapa.tipo == TipoEtapa.ESCOLHA && onde.opcoes.any { it.opcao.acrescimoEm(fora.first().id) == null }
+    return "${fora.joinToString(", ") { it.nome }} ${if (fora.size == 1) "não aparece" else "não aparecem"}: ${if (semPreco) "falta o acréscimo" else "faltam opções"} em ${minuscula(limpo(onde.etapa.nome))}"
+}
+
 /** Os itens que o cliente vê na categoria, na ordem da casa e depois por nome. */
 fun itensDaCategoria(c: CardapioDaCasa, categoriaId: String, dia: LocalDate): List<ItemAVenda> =
     c.itens.filter { it.categoriaId == categoriaId }

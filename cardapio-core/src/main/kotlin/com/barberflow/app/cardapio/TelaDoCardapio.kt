@@ -136,7 +136,7 @@ fun linhasDosItens(c: CardapioDaCasa, cardapioId: String, dia: LocalDate): List<
         val acabouHoje = item.acabou?.valeEm(dia) == true
         // Desligado explica sempre, mesmo no dia em que o item não vale: a chave apagada sem motivo parece defeito.
         val alerta = if (acabouHoje) alertaAcabou(item.acabou) else when (val s = situacao(c, item.id, dia)) {
-            is Situacao.AVenda -> null
+            is Situacao.AVenda -> avisoDeTamanho(c, item.id, dia)
             is Situacao.Sumiu -> when (s.motivo) {
                 MotivoSumiu.SEM_PRECO -> "Não aparece: falta o preço"
                 MotivoSumiu.SEM_OPCAO -> "Não aparece: faltam opções em ${minuscula(limpo(s.onde))}"

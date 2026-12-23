@@ -130,7 +130,7 @@ class ReconhecerNaPrimeiraMensagemTest {
         assertTrue(db.dao().outboxMessages().isEmpty())
         assertNull(db.dao().conversation(chat))
         assertEquals("nenhum cliente novo", 1, clientCount())
-        assertEquals("marcador não precisa da agenda", 0, fonte.chamadas)
+        assertEquals("a agenda só diz se há outra pessoa com o mesmo nome", 1, fonte.chamadas)
 
         // Segunda mensagem: continua bloqueado e calado.
         processor().process(batch(chat, "Bruno Lima", "e2", "tem gelo?"))
@@ -143,6 +143,19 @@ class ReconhecerNaPrimeiraMensagemTest {
         marcador("lookup-gelo", "Distribuidora Gelo")
         bindings.observe(chat, "Distribuidora Gelo", clock)
         assertTrue(bindings.get(chat)!!.blocked)
+    }
+
+    /** Duas Marias na agenda, uma bloqueada: a outra não pode receber o cadastro dela no Desbloquear. */
+    @Test fun `pre-block of one of two people with the same name never hands her record to the other`() = runBlocking {
+        db.dao().saveClient(ClientEntity("maria", "Maria", telefone, source = encodeOrigem(OrigemCliente.Contatos("Maria"))))
+        agenda(celular("Maria", id = 1), celular("Maria", numero = "(34) 99111-0000", id = 2))
+        val dela = marcador("lookup-maria", "Maria", clientId = "maria")
+        bindings.observe(chat, "Maria", clock)
+        assertTrue("sem saber qual é, nasce bloqueada", bindings.get(chat)!!.blocked); assertNull(bindings.get(chat)!!.clientId)
+        assertNotNull("a que ela bloqueou segue bloqueada para quando escrever", bindings.get(dela))
+        assertTrue(bindings.unblock(chat)); assertNull("desbloquear não entrega o cadastro da outra", bindings.get(chat)!!.clientId)
+        bindings.observe(chat, "Maria", clock + 1_000L); assertFalse("e não volta a bloquear sozinha", bindings.get(chat)!!.blocked)
+        assertFalse(fonte.lidaDentroDeTransacao)
     }
 
     @Test fun `two pre-blocks with no client and the same name block two conversations`() = runBlocking {

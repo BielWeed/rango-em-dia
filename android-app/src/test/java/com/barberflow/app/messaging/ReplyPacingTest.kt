@@ -85,6 +85,8 @@ class ReplyPacingTest {
         repeat(20) { pacing.beforeSend() }
         assertEquals(20, slept.size)
         assertTrue(slept.all { it in 2_500L..6_000L })
+        slept.clear(); repeat(200) { pacing.beforeSend(podeContinuar = true) }
+        assertTrue("resposta em vários balões espera de 5 a 6 s", slept.all { it in 5_000L..6_000L })
     }
 
     @Test

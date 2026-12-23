@@ -208,7 +208,7 @@ class AdegaScreenTest : ShellHarness() {
 
         activity.setText("Chave Pix", "chave-invalida")
         activity.click("Salvar")
-        activity.shows("Chave Pix inválida.")
+        activity.shows("Chave Pix inválida. Escreva o CPF com pontos ou o celular com (DDD).")
         assertEquals("", runBlocking { repo.settings().pixKey })
 
         activity.setText("Chave Pix", "(34) 99999-0000")

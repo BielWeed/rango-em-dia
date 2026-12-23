@@ -105,7 +105,10 @@ import com.barberflow.app.cardapio.etapaParaBaixo
 import com.barberflow.app.cardapio.etapaParaCima
 import com.barberflow.app.cardapio.linhasDasEtapas
 import com.barberflow.app.cardapio.precoEm
+import com.barberflow.app.cardapio.comAcrescimoPorTamanho
+import com.barberflow.app.cardapio.comLimiteUnico
 import com.barberflow.app.cardapio.reaproveitaveisEm
+import com.barberflow.app.cardapio.umAcrescimoSoApagaPrecos
 import com.barberflow.app.cardapio.semEtapa
 import com.barberflow.app.cardapio.semOpcao
 import com.barberflow.app.cardapio.textoDosDias
@@ -200,6 +203,7 @@ internal fun MudarPergunta(
     val podeSubirPergunta = !ocupado && etapa.ativa && indiceMovel > 0
     val podeDescerPergunta = !ocupado && etapa.ativa && indiceMovel in 0 until moveis.lastIndex
 
+    var confirmarUmAcrescimoSo by rememberSaveable(etapaId) { mutableStateOf(false) }
     var acrescimoPorTamanhoLigado by rememberSaveable(etapaId) {
         mutableStateOf(opcoesDaEtapa.any { it.first.precoPorTamanho.isNotEmpty() })
     }
@@ -357,14 +361,11 @@ internal fun MudarPergunta(
                             }
                         },
                         onMudaComTamanhoChange = { ligar ->
-                            mudarEtapa { atual ->
-                                if (ligar) {
-                                    val mapa = tamanhos.associate { (tam, _) ->
-                                        tam.id to (atual.limitePorTamanho[tam.id] ?: atual.limite)
-                                    }
-                                    atual.copy(limitePorTamanho = mapa)
-                                } else {
-                                    atual.copy(limitePorTamanho = emptyMap())
+                            if (!ligar) {
+                                mudar(rascunho.comLimiteUnico(etapa.id))
+                            } else {
+                                mudarEtapa { atual ->
+                                    atual.copy(limitePorTamanho = tamanhos.associate { (tam, _) -> tam.id to (atual.limitePorTamanho[tam.id] ?: atual.limite) })
                                 }
                             }
                         },
@@ -428,19 +429,12 @@ internal fun MudarPergunta(
                                 empilhar = empilhar,
                                 onMudar = { ligar ->
                                     if (ocupado) return@LinhaChave
-                                    acrescimoPorTamanhoLigado = ligar
-                                    val atualizado = rascunho.copy(
-                                        opcoes = rascunho.opcoes.map { op ->
-                                            if (op.etapaId != etapa.id) {
-                                                op
-                                            } else if (ligar) {
-                                                op.copy(precoCents = null)
-                                            } else {
-                                                op.copy(precoCents = null, precoPorTamanho = emptyMap())
-                                            }
-                                        },
-                                    )
-                                    onMudar(atualizado)
+                                    if (!ligar && rascunho.umAcrescimoSoApagaPrecos(etapa.id)) {
+                                        confirmarUmAcrescimoSo = true
+                                    } else {
+                                        acrescimoPorTamanhoLigado = ligar
+                                        onMudar(rascunho.comAcrescimoPorTamanho(etapa.id, ligar))
+                                    }
                                 },
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                             )
@@ -794,6 +788,21 @@ internal fun MudarPergunta(
                 }
             },
             onCancelar = { menuOpcaoId = null },
+        )
+    }
+
+    if (confirmarUmAcrescimoSo) {
+        DialogoConfirmacao(
+            titulo = "Usar um acréscimo só?",
+            texto = "Os preços diferentes por tamanho somem.",
+            rotuloConfirmar = "Usar um só",
+            habilitado = !ocupado,
+            onConfirmar = {
+                confirmarUmAcrescimoSo = false
+                acrescimoPorTamanhoLigado = false
+                mudar(rascunho.comAcrescimoPorTamanho(etapa.id, false))
+            },
+            onCancelar = { confirmarUmAcrescimoSo = false },
         )
     }
 

@@ -204,9 +204,9 @@ fun buildFuncionamentoStatusLines(
         lines += FuncionamentoStatusLine(
             id = "uncertain_replies",
             text = if (outbox.uncertain == 1L) {
-                "1 resposta precisa de conferência nas conversas"
+                "1 resposta precisa de conferência em Clientes"
             } else {
-                "${outbox.uncertain} respostas precisam de conferência nas conversas"
+                "${outbox.uncertain} respostas precisam de conferência em Clientes"
             },
             tone = FuncionamentoStatusTone.ERROR,
         )

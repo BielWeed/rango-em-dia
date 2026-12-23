@@ -194,7 +194,7 @@ class FuncionamentoPresentationTest {
             batteryRestricted = false,
         )
         assertEquals(
-            FuncionamentoStatusLine("uncertain_replies", "1 resposta precisa de conferência nas conversas", FuncionamentoStatusTone.ERROR),
+            FuncionamentoStatusLine("uncertain_replies", "1 resposta precisa de conferência em Clientes", FuncionamentoStatusTone.ERROR),
             one.last(),
         )
 
@@ -204,7 +204,7 @@ class FuncionamentoPresentationTest {
             batteryRestricted = false,
         )
         assertEquals(
-            FuncionamentoStatusLine("uncertain_replies", "3 respostas precisam de conferência nas conversas", FuncionamentoStatusTone.ERROR),
+            FuncionamentoStatusLine("uncertain_replies", "3 respostas precisam de conferência em Clientes", FuncionamentoStatusTone.ERROR),
             many.last(),
         )
     }
