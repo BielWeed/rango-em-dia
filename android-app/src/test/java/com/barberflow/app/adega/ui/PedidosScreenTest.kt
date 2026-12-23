@@ -498,6 +498,28 @@ class PedidosScreenTest : ShellHarness() {
         activity.shows("Pedido antigo encerrado."); activity.doesNotShow("continua aberto")
     }
 
+    /** Fechou à noite e abriu no outro dia: o total e o pedido de ontem continuam ao alcance de um toque. */
+    @Test
+    fun `last sales day shows its total and opens its orders`() {
+        val ontem = fixedNow - 86_400_000L
+        val criado = runBlocking { createAnaCashOrder(em = ontem) }
+        runBlocking { for (passo in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) OrderStore(db).moveStatus(criado.order.id, passo, ontem + 60_000L) }
+
+        val activity = launch(null)
+        activity.shows("Nenhum pedido em andamento", "Ontem, quarta 16", "1 pedido · R$ 89,90", "Ver")
+        activity.click("Ver")
+        activity.shows("Quarta, 16 de dezembro", "Pix R$ 0 · Cartão R$ 0 · Dinheiro R$ 89,90", "Das 6h de quarta às 6h de quinta.", "Ana Paula", "Fechar")
+        activity.click("Ana Paula")
+        activity.shows("Rua das Flores, 120")
+    }
+
+    @Test
+    fun `first day of use has no last sales day`() {
+        val activity = launch(null)
+        activity.shows("Nenhum pedido em andamento")
+        activity.doesNotShow("Ver")
+    }
+
     @Test
     fun `reject asks confirmation and cancels with reason`() {
         val created = runBlocking { createAnaCashOrder() }

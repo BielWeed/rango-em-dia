@@ -1,6 +1,7 @@
 package com.barberflow.app.adega.ui
 
 import com.barberflow.app.adega.domain.CashierDay
+import com.barberflow.app.adega.domain.diaDeVenda
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderItem
 import com.barberflow.app.adega.domain.OrderStatus
@@ -469,6 +470,19 @@ class OrderPresentationTest {
         assertEquals("#1 · ontem, 23:30", orderCardModel(ontem, epochMs(friday, 9, 30), zone).header)
         assertEquals("de madrugada ainda é o mesmo dia", "#1 · 23:30", orderCardModel(ontem, epochMs(friday, 1, 0), zone).header)
         assertEquals("#1 · 17 dez, 23:30", orderCardModel(ontem, epochMs(friday, 9, 30) + 2 * 86_400_000L, zone).header)
+    }
+
+    @Test
+    fun `last sales day is called yesterday only when it is the calendar yesterday`() {
+        val venda = diaDeVenda(listOf(simpleOrder("o", 1, OrderStatus.DELIVERED, 3000L, createdAt = epochMs(thursday, 20, 0)).order, simpleOrder("c", 2, OrderStatus.CANCELLED, 900L, createdAt = epochMs(thursday, 21, 0)).order), thursday, zone)
+        val manha = ultimoDiaModel(venda, epochMs(friday, 10, 0), zone)
+        assertEquals("Ontem, quinta 17", manha.titulo)
+        assertEquals("1 pedido · R$ 30", manha.resumo)
+        assertEquals("Quinta, 17 de dezembro", manha.dia)
+        assertEquals("Pix R$ 30 · Cartão R$ 0 · Dinheiro R$ 0", manha.porPagamento)
+        assertEquals("Das 6h de quinta às 6h de sexta.", manha.periodo)
+        assertEquals("1 cancelado não entra na conta.", manha.cancelados)
+        assertEquals("2h de sábado: o dia da casa ainda é sexta", "Quinta, 17 dez", ultimoDiaModel(venda, epochMs(friday, 2, 0) + 86_400_000L, zone).titulo)
     }
 
     @Test

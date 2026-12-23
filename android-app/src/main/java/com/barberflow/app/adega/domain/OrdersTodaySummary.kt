@@ -49,6 +49,20 @@ data class OrdersTodaySummary(
     val cancelledCount: Int,
 )
 
+/** Um dia da casa que já passou: o total e, com a mesma régua, os pedidos dele (os cancelados aparecem, sem somar). */
+data class DiaDeVenda(val dia: LocalDate, val resumo: OrdersTodaySummary, val pedidos: List<Order>)
+
+internal fun diaDeVenda(orders: List<Order>, dia: LocalDate, zone: ZoneId): DiaDeVenda {
+    val janela = CashierDay.window(dia, zone)
+    return DiaDeVenda(
+        dia = dia,
+        resumo = summarizeOrders(orders, dia, zone),
+        pedidos = orders
+            .filter { (it.status.countsInCashier || it.status == OrderStatus.CANCELLED) && it.horaDoCaixa() in janela.fromEpochMs until janela.untilEpochMs }
+            .sortedWith(compareByDescending<Order> { it.createdAt }.thenByDescending { it.orderNumber }),
+    )
+}
+
 /**
  * Resumo puro do dia comercial: considera somente pedidos cuja [horaDoCaixa] cai dentro da janela
  * `[06:00, próximo dia 06:00)` em [zone]. Somente status `countsInCashier` (`ACCEPTED`,

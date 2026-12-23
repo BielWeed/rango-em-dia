@@ -205,6 +205,11 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     val orders = ordersOrNull.orEmpty()
     val ordersReady = !readFailed && ordersOrNull != null
 
+    // Leitura à parte: o dia que passou não pode entrar em `orders`, que também decide quais avisos já foram atendidos.
+    val ultimoDia by remember(orderStore, businessDate, zone, readRetry) {
+        safeDatabaseFlow({ orderStore.observarUltimoDiaDeVenda(ordersBoardFrom(nowEpochMs, zone), zone) })
+    }.collectAsState(initial = null)
+
     val storeSettings by remember(storeRepo, readRetry) {
         safeDatabaseFlow({ storeRepo.observeSettings() }, onReadFailure)
     }.collectAsState(initial = StoreSettings())
@@ -270,6 +275,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     val greeting = remember(zonedNow.hour) { adegaGreetingFor(zonedNow.toLocalTime()) }
 
     var showClosedToday by rememberSaveable { mutableStateOf(false) }
+    var ultimoDiaAberto by rememberSaveable { mutableStateOf(false) }
     var selectedOrderId by rememberSaveable { mutableStateOf<String?>(null) }
     var rejectCandidateId by rememberSaveable { mutableStateOf<String?>(null) }
     var rejectCandidateNumber by rememberSaveable { mutableIntStateOf(0) }
@@ -603,6 +609,36 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     )
                 }
             }
+        }
+
+        val passado = ultimoDia
+        if (passado != null && ordersReady) {
+            item(key = "ultimo-dia") {
+                LinhaDoUltimoDia(ultimoDiaModel(passado, nowEpochMs, zone), onVer = { ultimoDiaAberto = true })
+            }
+        }
+    }
+
+    val diaNaFolha = ultimoDia
+    if (ultimoDiaAberto && diaNaFolha != null) {
+        FolhaDoUltimoDia(
+            model = ultimoDiaModel(diaNaFolha, nowEpochMs, zone),
+            pedidos = diaNaFolha.pedidos,
+            onFechar = { ultimoDiaAberto = false },
+        ) { order ->
+            OrderCardItem(
+                order = order,
+                orderStore = orderStore,
+                nowEpochMs = nowEpochMs,
+                zone = zone,
+                busy = host.busy,
+                mandarAoAceitar = false,
+                outroAberto = null,
+                onOpenSheet = { selectedOrderId = order.id },
+                onAccept = {},
+                onReject = {},
+                onNotifyCustomer = null,
+            )
         }
     }
 
@@ -1418,7 +1454,8 @@ private fun OrderCardItem(
     onOpenSheet: () -> Unit,
     onAccept: () -> Unit,
     onReject: () -> Unit,
-    onNotifyCustomer: () -> Unit,
+    /** `null` = cartão só para consulta, sem o botão de avisar. */
+    onNotifyCustomer: (() -> Unit)?,
 ) {
     var loadedItems by remember(order.id) { mutableStateOf<List<OrderItem>>(emptyList()) }
     LaunchedEffect(order.id, order.status) {
@@ -1672,9 +1709,9 @@ private fun CompactOrderCard(
     card: OrderCardModel,
     busy: Boolean,
     onOpenSheet: () -> Unit,
-    onNotifyCustomer: () -> Unit,
+    onNotifyCustomer: (() -> Unit)?,
 ) {
-    val showNotifyButton = OrderAction.NOTIFY_CUSTOMER in card.actions
+    val showNotifyButton = onNotifyCustomer != null && OrderAction.NOTIFY_CUSTOMER in card.actions
     val headerColor = when (order.status) {
         OrderStatus.ACCEPTED -> MaterialTheme.colorScheme.primary
         OrderStatus.OUT_FOR_DELIVERY -> BarberColors.Ok
@@ -1763,7 +1800,7 @@ private fun CompactOrderCard(
 
             if (showNotifyButton) {
                 Button(
-                    onClick = onNotifyCustomer,
+                    onClick = { onNotifyCustomer?.invoke() },
                     enabled = !busy,
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(

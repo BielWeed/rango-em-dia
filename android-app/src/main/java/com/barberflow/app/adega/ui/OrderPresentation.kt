@@ -7,6 +7,7 @@ import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderItem
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
+import com.barberflow.app.adega.domain.OrdersTodaySummary
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Temperature
 import com.barberflow.app.adega.domain.horaDoEncerramento
@@ -343,14 +344,7 @@ internal fun buildOrdersBoard(rawOrders: List<OrderWithItems>, nowEpochMs: Long,
     val window = CashierDay.window(businessDate, zone)
     val summary = summarizeOrders(orders.map { it.order }, businessDate, zone)
 
-    val pixCents = summary.byPayment[PaymentMethod.PIX]?.totalCents ?: 0L
-    val cardCents = summary.byPayment[PaymentMethod.CARD]?.totalCents ?: 0L
-    val cashCents = summary.byPayment[PaymentMethod.CASH]?.totalCents ?: 0L
-    val cashier = CashierCardModel(
-        orderCount = summary.cashierOrderCount,
-        totalText = AdegaMoney.formatShort(summary.cashierTotalCents),
-        breakdown = "Pix ${AdegaMoney.formatShort(pixCents)} · Cartão ${AdegaMoney.formatShort(cardCents)} · Dinheiro ${AdegaMoney.formatShort(cashCents)}",
-    )
+    val cashier = cashierCardModel(summary)
 
     val queue = orders
         .filter { it.order.status.isOpen }
@@ -379,6 +373,15 @@ internal fun buildOrdersBoard(rawOrders: List<OrderWithItems>, nowEpochMs: Long,
         forgotten = queue.map { it.order }.filter {
             it.status != OrderStatus.NEW && it.createdAt < window.fromEpochMs && !OpenOrderPolicy.counts(it, nowEpochMs)
         },
+    )
+}
+
+internal fun cashierCardModel(summary: OrdersTodaySummary): CashierCardModel {
+    fun total(como: PaymentMethod) = AdegaMoney.formatShort(summary.byPayment[como]?.totalCents ?: 0L)
+    return CashierCardModel(
+        orderCount = summary.cashierOrderCount,
+        totalText = AdegaMoney.formatShort(summary.cashierTotalCents),
+        breakdown = "Pix ${total(PaymentMethod.PIX)} · Cartão ${total(PaymentMethod.CARD)} · Dinheiro ${total(PaymentMethod.CASH)}",
     )
 }
 

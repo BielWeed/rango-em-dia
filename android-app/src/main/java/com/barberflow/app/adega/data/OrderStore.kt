@@ -2,9 +2,11 @@ package com.barberflow.app.adega.data
 
 import androidx.room.withTransaction
 import com.barberflow.app.adega.domain.CITY_NEIGHBORHOOD_ID
+import com.barberflow.app.adega.domain.CashierDay
 import com.barberflow.app.adega.domain.CatalogSnapshot
 import com.barberflow.app.adega.domain.CreateOrderResult
 import com.barberflow.app.adega.domain.CustomerProfile
+import com.barberflow.app.adega.domain.DiaDeVenda
 import com.barberflow.app.adega.domain.GavetaDePedidos
 import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.Order
@@ -25,13 +27,19 @@ import com.barberflow.app.adega.domain.StoreAvailability
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.adega.domain.UltimoPedido
 import com.barberflow.app.adega.domain.comoUltimo
+import com.barberflow.app.adega.domain.diaDeVenda
 import com.barberflow.app.adega.domain.gravarPedido
 import com.barberflow.app.cardapio.LojaNoTurno
 import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.data.AppDatabase
 import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 /**
@@ -338,6 +346,15 @@ class OrderStore(
 
     override fun observeOrdersSince(fromEpochMs: Long): Flow<List<Order>> =
         db.orders().ordersSinceFlow(fromEpochMs).map { list -> list.map { it.toDomain() } }
+
+    /** O último dia da casa, antes do que começou em [inicioDeHoje], em que houve venda. `null` = ainda não houve nenhum. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observarUltimoDiaDeVenda(inicioDeHoje: Long, zone: ZoneId): Flow<DiaDeVenda?> =
+        db.orders().ultimaVendaFlow(inicioDeHoje).map { hora -> hora?.let { CashierDay.businessDate(it, zone) } }.distinctUntilChanged().flatMapLatest { dia ->
+            if (dia == null) return@flatMapLatest flowOf(null)
+            val janela = CashierDay.window(dia, zone)
+            db.orders().pedidosDoDiaFlow(janela.fromEpochMs, janela.untilEpochMs).map { lista -> diaDeVenda(lista.map { it.toDomain() }, dia, zone).takeIf { it.resumo.cashierOrderCount > 0 } }
+        }
 
     /** Todos os pedidos em andamento (NEW/ACCEPTED/OUT_FOR_DELIVERY), sem janela de dia, mais antigos primeiro. */
     fun observeOpenOrders(): Flow<List<Order>> =

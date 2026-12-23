@@ -86,6 +86,26 @@ class OrdersTodaySummaryTest {
         assertEquals("e só dele", 0, summarizeOrders(listOf(pedido), thursday, zone).cashierOrderCount)
     }
 
+    /** O total e a lista do dia que passou usam a mesma régua: a soma dos cartões tem de bater com o total. */
+    @Test
+    fun `a past day lists the same orders it sums plus its cancelled ones`() {
+        val dia = diaDeVenda(
+            listOf(
+                order("de-antes", 1, OrderStatus.DELIVERED, 1000L, createdAt = epochMs(thursday, 5, 0)),
+                order("virada", 2, OrderStatus.DELIVERED, 2000L, createdAt = epochMs(thursday, 5, 55)).copy(acceptedAt = epochMs(thursday, 6, 5)),
+                order("noite", 3, OrderStatus.ACCEPTED, 3000L, createdAt = epochMs(friday, 1, 0)),
+                order("cancelado", 4, OrderStatus.CANCELLED, 9000L, createdAt = epochMs(thursday, 20, 0)),
+                order("sem-resposta", 5, OrderStatus.NEW, 9000L, createdAt = epochMs(thursday, 21, 0)),
+                order("hoje", 6, OrderStatus.DELIVERED, 7000L, createdAt = epochMs(friday, 6, 0)),
+            ),
+            thursday, zone,
+        )
+        assertEquals(listOf("noite", "cancelado", "virada"), dia.pedidos.map { it.id })
+        assertEquals(2, dia.resumo.cashierOrderCount)
+        assertEquals(5000L, dia.resumo.cashierTotalCents)
+        assertEquals(1, dia.resumo.cancelledCount)
+    }
+
     @Test
     fun `only accepted out and delivered enter the cashier`() {
         val at2000 = epochMs(thursday, 20, 0)

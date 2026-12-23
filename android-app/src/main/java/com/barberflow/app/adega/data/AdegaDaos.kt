@@ -159,6 +159,17 @@ interface OrderDao {
     )
     fun ordersSinceFlow(from: Long): Flow<List<OrderEntity>>
 
+    /** Hora de caixa da última venda antes de [antes]. A mesma conta de `Order.horaDoCaixa`. */
+    @Query(
+        "SELECT MAX(MAX(createdAt, COALESCE(acceptedAt, createdAt))) FROM orders " +
+            "WHERE status IN ('ACCEPTED', 'OUT_FOR_DELIVERY', 'DELIVERED') AND MAX(createdAt, COALESCE(acceptedAt, createdAt)) < :antes",
+    )
+    fun ultimaVendaFlow(antes: Long): Flow<Long?>
+
+    /** Tudo o que pode ser do dia [from, until): quem fecha a conta é `diaDeVenda`. */
+    @Query("SELECT * FROM orders WHERE createdAt < :until AND (createdAt >= :from OR acceptedAt >= :from)")
+    fun pedidosDoDiaFlow(from: Long, until: Long): Flow<List<OrderEntity>>
+
     @Query("SELECT * FROM orders WHERE status IN ('NEW', 'ACCEPTED', 'OUT_FOR_DELIVERY') ORDER BY createdAt ASC, orderNumber ASC")
     fun openOrdersFlow(): Flow<List<OrderEntity>>
 

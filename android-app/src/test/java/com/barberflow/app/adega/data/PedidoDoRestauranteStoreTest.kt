@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.LocalDataTransfer
 import com.barberflow.app.adega.conversation.sample.SampleRestaurante
+import com.barberflow.app.adega.domain.CashierDay
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.PaymentMethod
@@ -105,6 +106,18 @@ class PedidoDoRestauranteStoreTest {
         for (st in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) store.moveStatus("k1", st, agora + 1, null)
         novo(gravar(p.copy(endereco = "120", temLocalizacao = true), "k2", quando = agora + 60_000))
         assertNull("120 de qual rua?", store.ultimoDoRestaurante("ana")!!.habitual!!.endereco)
+    }
+
+    /** Fechou na segunda, abriu na terça: a linha mostra o domingo. Cancelar a única venda do dia tira o dia dali. */
+    @Test fun ultimoDiaDeVendaPulaDiaSemVenda() = runBlocking {
+        val fuso = java.time.ZoneId.of("America/Sao_Paulo"); val dia = 86_400_000L
+        fun inicio(em: Long) = CashierDay.window(CashierDay.businessDate(em, fuso), fuso).fromEpochMs
+        assertNull("primeiro dia de uso", store.observarUltimoDiaDeVenda(inicio(agora), fuso).first())
+        novo(gravar(entrega())); store.moveStatus("k1", OrderStatus.ACCEPTED, agora + 1)
+        assertNull("hoje não é o dia que passou", store.observarUltimoDiaDeVenda(inicio(agora), fuso).first())
+        val depois = store.observarUltimoDiaDeVenda(inicio(agora + 2 * dia), fuso)
+        assertEquals(CashierDay.businessDate(agora, fuso), depois.first()!!.dia); assertEquals(listOf("k1"), depois.first()!!.pedidos.map { it.id })
+        store.moveStatus("k1", OrderStatus.CANCELLED, agora + 2 * dia, "Não saiu"); assertNull(depois.first())
     }
 
     /** Recusado não é "último pedido": quem nunca comprou volta a "ainda sem pedido", e quem já comprou volta à compra de verdade. */
