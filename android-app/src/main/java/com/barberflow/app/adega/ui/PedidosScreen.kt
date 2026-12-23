@@ -85,6 +85,7 @@ import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.StatusChangeResult
 import com.barberflow.app.adega.domain.StoreSettings
+import com.barberflow.app.messaging.OrderAlerts
 import com.barberflow.app.cardapio.CasaAgora
 import com.barberflow.app.cardapio.EstadoDaCasa
 import com.barberflow.app.cardapio.EstadoNaTela
@@ -257,6 +258,10 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             zone = zone,
         )
     }
+
+    val abertos = remember(orders) { orders.filter { it.status.isOpen }.mapTo(HashSet()) { it.orderNumber } }
+    val atendidos = remember(orders) { orders.filter { it.status != OrderStatus.NEW }.mapTo(HashSet()) { it.id } }
+    LaunchedEffect(atendidos) { OrderAlerts(context).tirarAtendidos(atendidos) }
 
     val zonedNow = remember(nowEpochMs, zone) { Instant.ofEpochMilli(nowEpochMs).atZone(zone) }
     val dateHeader = remember(zonedNow.toLocalDate()) { formatTodayDateHeader(zonedNow.toLocalDate()) }
@@ -458,7 +463,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                 val quantos = board.forgotten.size
                 PedidosActionBanner(
                     text = if (quantos == 1) "1 pedido de outro dia continua aberto." else "$quantos pedidos de outro dia continuam abertos.",
-                    actionLabel = if (quantos > 1) "Foram entregues" else if (board.forgotten.single().isPickup) "Foi retirado" else "Foi entregue",
+                    actionLabel = textoDosEsquecidos(board.forgotten),
                     onClick = { if (!host.busy) encerrarAntigos = true },
                 )
             }
@@ -493,6 +498,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     zone = zone,
                     busy = host.busy,
                     mandarAoAceitar = mandarAoAceitar,
+                    abertos = abertos,
                     onOpenSheet = { selectedOrderId = order.id },
                     onAccept = {
                         host.execute {
@@ -576,6 +582,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                         zone = zone,
                         busy = host.busy,
                         mandarAoAceitar = false,
+                        abertos = abertos,
                         onOpenSheet = { selectedOrderId = order.id },
                         onAccept = {},
                         onReject = {},
@@ -597,6 +604,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             zone = zone,
             mandarAoAceitar = mandarAoAceitar,
             onDismiss = { selectedOrderId = null },
+            abertos = abertos,
         )
     }
 
@@ -618,10 +626,10 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     if (encerrarAntigos && board.forgotten.isNotEmpty()) {
         val antigos = board.forgotten
         DialogoOpcoesCasa(
-            titulo = if (antigos.size == 1) "O pedido #${antigos.single().orderNumber} foi ${if (antigos.single().isPickup) "retirado" else "entregue"}?" else "Os ${antigos.size} pedidos foram entregues?",
+            titulo = (if (antigos.size == 1) "O pedido #${antigos.single().orderNumber}" else "Os ${antigos.size} pedidos") + " ${textoDosEsquecidos(antigos).replaceFirstChar { it.lowercase() }}?",
             descricao = "Conta como venda. Se algum não saiu, cancele no próprio pedido.",
             opcoes = listOf(
-                OpcaoDialogoCasa(if (antigos.size == 1) "Sim, foi ${if (antigos.single().isPickup) "retirado" else "entregue"}" else "Sim, todos foram", preenchido = true) {
+                OpcaoDialogoCasa(if (antigos.size == 1) "Sim, ${textoDosEsquecidos(antigos).replaceFirstChar { it.lowercase() }}" else "Sim, todos", preenchido = true) {
                     encerrarAntigos = false
                     if (!host.busy) host.execute {
                         val ficaram = antigos.filterNot { encerrarComoEntregue(orderStore, it.id) }
@@ -1393,6 +1401,7 @@ private fun OrderCardItem(
     zone: ZoneId,
     busy: Boolean,
     mandarAoAceitar: Boolean,
+    abertos: Set<Int>,
     onOpenSheet: () -> Unit,
     onAccept: () -> Unit,
     onReject: () -> Unit,
@@ -1428,9 +1437,9 @@ private fun OrderCardItem(
         }
     }
     val orderWithItems = remember(order, loadedItems) { OrderWithItems(order, loadedItems) }
-    val card = remember(orderWithItems, nowEpochMs, zone, otherOpenOrderNumber) {
-        orderCardModel(orderWithItems, nowEpochMs, zone, otherOpenOrderNumber)
-    }
+    // Em preparo, o aviso só fica enquanto o outro pedido ainda estiver aberto: dá para mandar os dois juntos.
+    val outro = otherOpenOrderNumber?.takeIf { order.status == OrderStatus.NEW || it in abertos }
+    val card = remember(orderWithItems, nowEpochMs, zone, outro) { orderCardModel(orderWithItems, nowEpochMs, zone, outro) }
 
     if (order.status == OrderStatus.NEW) {
         NewOrderCard(
@@ -1680,7 +1689,7 @@ private fun CompactOrderCard(
     // Separado dos itens: uma marmita bem montada ocupa as duas linhas, e a casa não pode perder de vista a retirada nem o pagamento.
     val itens = remember(card.itemLines) { card.itemLines.joinToString(" · ") }
     val comoSai = listOfNotNull("Retirada na casa".takeIf { order.isPickup }, card.paymentChip.takeIf { it.isNotBlank() }).joinToString(" · ")
-    val conferir = if (order.status.isOpen) card.badges.filter { it == OrderBadge.CHECK_ID || it == OrderBadge.PIX_CHECK } else emptyList()
+    val conferir = if (order.status.isOpen) card.badges.filter { it == OrderBadge.CHECK_ID || it == OrderBadge.PIX_CHECK || it == OrderBadge.OTHER_OPEN_ORDER } else emptyList()
 
     Surface(
         shape = RoundedCornerShape(20.dp),

@@ -307,6 +307,19 @@ internal class OrderAlerts(
         }
     }
 
+    /** Pedido aceito, recusado ou cancelado já não é "Pedido novo": o aviso sai da bandeja para não esconder o próximo. Nunca lança. */
+    fun tirarAtendidos(orderIds: Set<String>) {
+        try {
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            for (active in manager.activeNotifications) {
+                val tag = active.tag ?: continue
+                if (active.id == NOTIFICATION_ID && tag.startsWith(NOVO) && tag.removePrefix(NOVO) in orderIds) manager.cancel(tag, active.id)
+            }
+        } catch (error: Exception) {
+            Log.w(TAG, "não consegui tirar o aviso de pedido: ${error.javaClass.simpleName}")
+        }
+    }
+
     private fun ensureChannel() {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(
@@ -319,12 +332,13 @@ internal class OrderAlerts(
 
     companion object {
         private const val TAG = "OrderAlerts"
+        private const val NOVO = "novo:"
         const val CHANNEL_ID = "pedidos_adega"
         const val CHANNEL_NAME = "Pedidos da casa"
         const val NOTIFICATION_ID = 7106
 
         fun tagFor(notice: OrderNotice): String = when (notice.kind) {
-            OrderNoticeKind.CREATED -> "novo:${notice.orderId}"
+            OrderNoticeKind.CREATED -> "$NOVO${notice.orderId}"
             OrderNoticeKind.CANCELLED -> "cancelado:${notice.orderId}"
         }
 

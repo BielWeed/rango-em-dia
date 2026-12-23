@@ -198,9 +198,22 @@ internal fun orderCardModel(
     )
 }
 
-internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: ZoneId): OrderSheetModel {
+/**
+ * O botão grande da folha troca de "Saiu para entrega" para "Entregue" no mesmo lugar, em milissegundos: o segundo toque da pressa
+ * encerraria o pedido, sem volta.
+ */
+internal fun toqueRepetido(agora: Long, mudouEm: Long?): Boolean = mudouEm != null && agora - mudouEm in 0 until 800
+
+/** "Foi entregue" · "Foram retirados" · "Já saíram", conforme o que está esquecido em aberto. */
+internal fun textoDosEsquecidos(pedidos: List<Order>): String = when {
+    pedidos.all { it.isPickup } -> if (pedidos.size == 1) "Foi retirado" else "Foram retirados"
+    pedidos.none { it.isPickup } -> if (pedidos.size == 1) "Foi entregue" else "Foram entregues"
+    else -> "Já saíram"
+}
+
+internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: ZoneId, otherOpenOrderNumber: Int? = null): OrderSheetModel {
     val o = order.order
-    val card = orderCardModel(order, nowEpochMs, zone)
+    val card = orderCardModel(order, nowEpochMs, zone, otherOpenOrderNumber)
 
     val sent = if (o.isPickup) "Pronto" else "Saiu"
     val done = if (o.isPickup) "Retirado" else "Entregue"

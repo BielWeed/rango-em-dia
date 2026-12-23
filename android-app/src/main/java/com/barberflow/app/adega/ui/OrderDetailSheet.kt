@@ -1,5 +1,6 @@
 package com.barberflow.app.adega.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -125,6 +126,7 @@ internal fun OrderDetailSheet(
     zone: ZoneId,
     mandarAoAceitar: Boolean,
     onDismiss: () -> Unit,
+    abertos: Set<Int> = emptySet(),
 ) {
     val context = LocalContext.current
     val orderStore = remember(db) { OrderStore(db) }
@@ -135,6 +137,19 @@ internal fun OrderDetailSheet(
     var sheetNoticeIsWarning by rememberSaveable(orderId) { mutableStateOf(false) }
     var confirmCancel by rememberSaveable(orderId) { mutableStateOf(false) }
     var confirmBlock by rememberSaveable(orderId) { mutableStateOf(false) }
+    var mudouEm by remember(orderId) { mutableStateOf<Long?>(null) }
+    var outroNaCriacao by remember(orderId) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(orderId) {
+        outroNaCriacao = withContext(Dispatchers.IO) {
+            try {
+                orderStore.otherOpenOrderNumberAtCreation(orderId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
     val allBindings by remember(db) {
         safeDatabaseFlow({ db.dao().messagingBindings() })
     }.collectAsState(initial = emptyList())
@@ -179,8 +194,9 @@ internal fun OrderDetailSheet(
         }
     }
 
-    val sheet = remember(currentOrder, nowEpochMs, zone) {
-        orderSheetModel(currentOrder, nowEpochMs, zone)
+    val outroAberto = outroNaCriacao?.takeIf { it in abertos && order.status.isOpen }
+    val sheet = remember(currentOrder, nowEpochMs, zone, outroAberto) {
+        orderSheetModel(currentOrder, nowEpochMs, zone, outroAberto)
     }
     val busyNow by rememberUpdatedState(host.busy)
     val sheetState = rememberModalBottomSheetState(
@@ -210,6 +226,7 @@ internal fun OrderDetailSheet(
                             successText
                         } else {
                             withContext(Dispatchers.Main) {
+                                mudouEm = SystemClock.elapsedRealtime()
                                 loadedOrder = currentOrder.copy(order = result.order)
                                 reloadTick += 1
                                 sheetNotice = successText
@@ -438,8 +455,8 @@ internal fun OrderDetailSheet(
                 )
             }
 
-            // Caixa amarela do documento (+18).
-            sheet.documentWarning?.let { warning ->
+            // Caixas amarelas: outro pedido do mesmo cliente (dá para mandar junto) e o documento (+18).
+            listOfNotNull(outroAberto?.let { "Este cliente tem outro pedido aberto: #$it." }, sheet.documentWarning).forEach { warning ->
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = SheetWarningBg,
@@ -497,7 +514,7 @@ internal fun OrderDetailSheet(
                 } ?: return@let
 
                 Button(
-                    onClick = { moveOrderFromSheet(target = targetStatus, closeOnSuccess = closeOnSuccess) },
+                    onClick = { if (!toqueRepetido(SystemClock.elapsedRealtime(), mudouEm)) moveOrderFromSheet(target = targetStatus, closeOnSuccess = closeOnSuccess) },
                     enabled = !host.busy,
                     modifier = Modifier
                         .fillMaxWidth()

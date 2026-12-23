@@ -468,7 +468,7 @@ class OrderConversationCoordinator(
         // Casa fechada ou em pausa: "boa noite" e logo "meu pedido veio errado" não pode sumir atrás do aviso. "Seus dados foram apagados"
         // também deixa o passo em START, e essa o cliente precisa ler.
         if (state.step == OrderStep.START && runner.atendeRestaurante) {
-            return reclama(normalized) || (state.closedNoticeOutboxId == pendente.id && temAssunto(normalized))
+            return state.closedNoticeOutboxId == pendente.id && temAssunto(normalized)
         }
         if (state.step == OrderStep.PEDIDO) return desiste(normalized) || (rebuiltReached && entende(state.pedido, text))
         val choice = parseMenuNumber(text)

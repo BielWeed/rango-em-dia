@@ -36,6 +36,9 @@ import com.barberflow.app.adega.domain.Temperature
 import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.messaging.ManualNotifyEcho
+import com.barberflow.app.messaging.OrderAlerts
+import com.barberflow.app.messaging.OrderNotice
+import com.barberflow.app.messaging.OrderNoticeKind
 import com.barberflow.app.messaging.WHATSAPP_BUSINESS_PACKAGE
 import com.barberflow.app.ui.FreshSandboxRunner
 import com.barberflow.app.ui.ShellHarness
@@ -186,7 +189,7 @@ class PedidosScreenTest : ShellHarness() {
         pedidosNowEpochMs = System::currentTimeMillis
     }
 
-    private suspend fun createAnaCashOrder(orderKey: String = "ord-ana-1"): OrderWithItems {
+    private suspend fun createAnaCashOrder(orderKey: String = "ord-ana-1", em: Long = twoMinutesBeforeNow): OrderWithItems {
         val draft = OrderDraft(
             orderKey = orderKey,
             clientId = "cli-ana",
@@ -216,7 +219,7 @@ class PedidosScreenTest : ShellHarness() {
             cashChangeForCents = 10_000L,
             expectedTotalCents = 8990L,
         )
-        val result = OrderStore(db).createOrder(draft, twoMinutesBeforeNow)
+        val result = OrderStore(db).createOrder(draft, em)
         assertTrue("esperava pedido criado, veio $result", result is CreateOrderResult.Created)
         return (result as CreateOrderResult.Created).order
     }
@@ -688,8 +691,43 @@ class PedidosScreenTest : ShellHarness() {
         activity.click("Pronto para retirar")
         awaitDb({ OrderStore(db).order(created.order.id) }, { it?.order?.status == OrderStatus.OUT_FOR_DELIVERY })
         activity.shows("Pedido #1 pronto para retirar.")
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1)) // o segundo toque da pressa não vale
         activity.click("Retirado")
         assertEquals(OrderStatus.DELIVERED, awaitDb({ OrderStore(db).order(created.order.id) }, { it?.order?.status == OrderStatus.DELIVERED })?.order?.status)
+    }
+
+    @Test
+    fun `hurried second tap never closes the order`() {
+        assertTrue(toqueRepetido(agora = 1_300, mudouEm = 1_000)); assertFalse(toqueRepetido(agora = 1_800, mudouEm = 1_000))
+        assertFalse("folha recém-aberta", toqueRepetido(agora = 1_000, mudouEm = null))
+    }
+
+    @Test
+    fun `accepted order leaves the tray and still says the client has another one open`() {
+        val (primeiro, segundo) = runBlocking { createAnaCashOrder("ord-1", twoMinutesBeforeNow - 60_000L) to createAnaCashOrder("ord-2") }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        for (o in listOf(primeiro, segundo)) assertTrue(OrderAlerts(context).raise(OrderNotice(OrderNoticeKind.CREATED, o.order.id, o.order.orderNumber, "Ana", 2_200L, "Centro")))
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        fun naBandeja() = manager.activeNotifications.mapNotNull { it.tag }.toSet()
+        val activity = launch(null)
+        activity.shows("#1", "#2")
+        assertEquals(setOf("novo:${primeiro.order.id}", "novo:${segundo.order.id}"), naBandeja())
+
+        runBlocking { assertTrue(OrderStore(db).moveStatus(segundo.order.id, OrderStatus.ACCEPTED, fixedNow) is StatusChangeResult.Moved) }
+        activity.shows("EM PREPARO", "OUTRO PEDIDO ABERTO: #1")
+        assertEquals("só o que ainda espera", setOf("novo:${primeiro.order.id}"), naBandeja())
+        runBlocking { OrderStore(db).moveStatus(primeiro.order.id, OrderStatus.CANCELLED, fixedNow) }
+        var voltas = 0
+        while (texts(activity).any { "OUTRO PEDIDO ABERTO" in it } && voltas++ < 40) { Thread.sleep(25); settle() }
+        activity.doesNotShow("OUTRO PEDIDO ABERTO: #1")
+    }
+
+    @Test
+    fun `forgotten pickups are not called delivered`() {
+        val entrega = runBlocking { createAnaCashOrder() }.order; val retirada = entrega.copy(id = "r", recebimento = com.barberflow.app.cardapio.Recebimento.RETIRADA)
+        assertEquals("Foram retirados", textoDosEsquecidos(listOf(retirada, retirada))); assertEquals("Foi retirado", textoDosEsquecidos(listOf(retirada)))
+        assertEquals("Foram entregues", textoDosEsquecidos(listOf(entrega, entrega))); assertEquals("Já saíram", textoDosEsquecidos(listOf(entrega, retirada)))
     }
 
     @Test
