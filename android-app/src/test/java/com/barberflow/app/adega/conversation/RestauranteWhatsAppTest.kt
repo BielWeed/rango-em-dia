@@ -1201,7 +1201,8 @@ class RestauranteWhatsAppTest {
         // Os dois balões no mesmo lote: antes, o aviso nem nascia.
         avisos.clear(); baloes("tira o arroz também", "0"); assertEquals(1, porLer().single().pedido); assertTrue(avisos.none { it is OwnerNotice.StoreRequested })
         // O robô não entendeu, o cliente explicou com ele já calado e mandou o 0: também ficou por ler.
-        for (fala in listOf("qwe", "asd", "zxc")) say(fala)
+        avisos.clear(); for (fala in listOf("qwe", "asd", "zxc")) assertEquals("o cliente nunca fica sem resposta: $fala", SendResult.Sent, say(fala))
+        assertTrue(fake.sent.last().second, TextosDaCasa.DESISTI in fake.sent.last().second); assertTrue("e o celular da casa toca", avisos.any { it is OwnerNotice.StoreRequested })
         assertTrue(isWaitingForStoreNow(db, chat)); say("o meu veio sem o refrigerante"); avisos.clear(); say("0"); assertEquals(1, porLer().single().pedido)
         // Alergia avisa mesmo sem pedido; "atendente" sem pedido nenhum é desistência.
         seedClient(otherChat, "c-bia", "Bia"); avisos.clear()
