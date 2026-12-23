@@ -203,7 +203,7 @@ class ShellInteractionTest : ShellHarness() {
         kotlinx.coroutines.runBlocking { db.orders().insertOrder(com.barberflow.app.testOrderEntity("ped-1", orderNumber = 1, status = "NEW", createdAt = 1_000L)) }
         var vezes = 0
         while (numero().isEmpty() && vezes++ < 200) { Thread.sleep(25); settle() }
-        assertEquals(listOf("1 pedido novo"), numero().distinct())
+        assertEquals(listOf("Pedidos, 1 pedido novo"), numero().distinct())
     }
 
     @Test fun `bottom bar tap moves between tabs`() {

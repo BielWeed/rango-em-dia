@@ -229,6 +229,7 @@ class OrderAlertsTest : OwnerNoticeHarness() {
     @Test fun `a silenced order channel is reported and a new one vibrates`() {
         OrderAlerts(context).raise(OrderNotice(OrderNoticeKind.CREATED, "o1", 14, "Lucas Teste", 6990L, "Centro"))
         assertTrue(manager.getNotificationChannel(OrderAlerts.CHANNEL_ID).shouldVibrate())
+        assertEquals(RobotAlertsState.Enabled, RobotAlerts.alertsState(context))
         fun troca(importancia: Int, mudo: Boolean) {
             manager.deleteNotificationChannel(OrderAlerts.CHANNEL_ID)
             manager.createNotificationChannel(android.app.NotificationChannel(OrderAlerts.CHANNEL_ID, "x", importancia).apply { if (mudo) setSound(null, null) })
@@ -237,7 +238,6 @@ class OrderAlertsTest : OwnerNoticeHarness() {
         troca(NotificationManager.IMPORTANCE_LOW, false); assertEquals(acusa, RobotAlerts.alertsState(context))
         assertTrue("mudo ainda aparece na bandeja", OrderAlerts(context).raise(OrderNotice(OrderNoticeKind.CREATED, "o2", 15, "Lucas Teste", 6990L, "Centro")))
         troca(NotificationManager.IMPORTANCE_HIGH, true); assertEquals(acusa, RobotAlerts.alertsState(context))
-        troca(NotificationManager.IMPORTANCE_HIGH, false); assertEquals(RobotAlertsState.Enabled, RobotAlerts.alertsState(context))
     }
 
     @Test fun `the alerts-enabled check also sees a blocked order channel`() {

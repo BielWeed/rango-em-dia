@@ -242,7 +242,7 @@ class AvisosDoRoboScreenTest : ShellHarness() {
         val request = requireNotNull(shadowOf(activity).lastRequestedPermission)
         activity.onRequestPermissionsResult(request.requestCode, request.requestedPermissions, intArrayOf(PackageManager.PERMISSION_DENIED))
         settle()
-        activity.shows("Pronto! O robô está respondendo seus clientes.")
+        activity.shows("Robô ligado. Falta um passo para vender.")
         assertFalse("ligou normalmente após a resposta", MessagingSettings(context).paused)
     }
 
@@ -261,7 +261,7 @@ class AvisosDoRoboScreenTest : ShellHarness() {
         assertFalse("recriar sem resposta pendente não pode deixar o botão preso", recreated.isDisabled("Ligar o robô agora"))
 
         recreated.click("Ligar o robô agora")
-        recreated.shows("Pronto! O robô está respondendo seus clientes.")
+        recreated.shows("Robô ligado. Falta um passo para vender.")
         assertFalse("depois de recriar, tocar no botão volta a ligar o robô", MessagingSettings(context).paused)
     }
 

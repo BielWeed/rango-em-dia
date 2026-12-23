@@ -293,7 +293,7 @@ class NewOrderCardLetraGrandeTest : ShellHarness() {
         activity.assertButtonWholeInRoot(recusar, "Recusar")
 
         activity.click("Recusar")
-        activity.shows("Recusar o pedido #1?", "Recusar pedido")
+        activity.shows("Recusar o pedido #1?", "Escolha o motivo.", "Acabou um item", "Sem avisar o cliente", "Voltar")
     }
 
     @Test

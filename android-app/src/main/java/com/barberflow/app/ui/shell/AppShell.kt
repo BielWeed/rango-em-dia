@@ -19,8 +19,8 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -89,8 +89,7 @@ fun AppShell(
                             onClick = { onStateChange(state.navigate(Destination.Tab(tab))) },
                             icon = {
                                 if (tab == MainTab.PEDIDOS && pedidosNovos > 0) {
-                                    val dito = if (pedidosNovos == 1) "1 pedido novo" else "$pedidosNovos pedidos novos"
-                                    BadgedBox(badge = { Badge { Text(if (pedidosNovos > 99) "99+" else "$pedidosNovos", Modifier.clearAndSetSemantics { contentDescription = dito }) } }) {
+                                    BadgedBox(badge = { Badge { Text(if (pedidosNovos > 99) "99+" else "$pedidosNovos") } }) {
                                         Icon(tab.icon(), contentDescription = null)
                                     }
                                 } else {
@@ -98,7 +97,10 @@ fun AppShell(
                                 }
                             },
                             label = {
-                                Text(tab.label, style = MaterialTheme.typography.labelMedium.copy(
+                                // A barra não lê o ícone em voz alta: o número vai no nome da aba.
+                                val dito = if (pedidosNovos == 1) "1 pedido novo" else "$pedidosNovos pedidos novos"
+                                val fala = if (tab == MainTab.PEDIDOS && pedidosNovos > 0) Modifier.semantics { contentDescription = "${tab.label}, $dito" } else Modifier
+                                Text(tab.label, fala, style = MaterialTheme.typography.labelMedium.copy(
                                     letterSpacing = 0.sp, fontSize = 12.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium))
                             },
