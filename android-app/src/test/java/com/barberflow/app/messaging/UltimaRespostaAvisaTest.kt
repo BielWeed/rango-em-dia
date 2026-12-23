@@ -213,7 +213,8 @@ class UltimaRespostaAvisaTest {
 
     @Test
     fun `confirmacao de pedido gravado pendente na ultima vaga sai no lugar da frase`() = runBlocking<Unit> {
-        reachSummary(); now += 1_000L
+        // Mais de 2 s depois do resumo: antes disso o "1" seria um balão atrasado da tela anterior.
+        reachSummary(); now += 3_000L
         val confirmEv = event("1", id = "ev-confirm", time = now)
         var snapshotOk = true
         assertNull(sendBatch(confirmEv, replyPacing = ReplyPacing { snapshotOk = false }, snapshotCurrent = { snapshotOk }))
