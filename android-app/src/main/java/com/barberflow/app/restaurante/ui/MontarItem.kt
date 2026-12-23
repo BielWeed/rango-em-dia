@@ -98,6 +98,7 @@ import com.barberflow.app.cardapio.comPreco
 import com.barberflow.app.cardapio.conferir
 import com.barberflow.app.cardapio.exemploDaConta
 import com.barberflow.app.cardapio.linhasDasEtapas
+import com.barberflow.app.cardapio.perguntasDesligadas
 import com.barberflow.app.cardapio.lugaresDoPreco
 import com.barberflow.app.cardapio.mensagemDoProblema
 import com.barberflow.app.cardapio.oQueContem
@@ -131,7 +132,7 @@ private val DIAS_SEMANA_ITEM: List<Pair<Int, String>> = listOf(
     7 to "Domingo",
 )
 
-private val IngredientesSaver: Saver<List<Ingrediente>, Any> = listSaver(
+internal val IngredientesSaver: Saver<List<Ingrediente>, Any> = listSaver(
     save = { lista -> lista.flatMap { listOf(it.id, it.nome) } },
     restore = { flat ->
         flat.chunked(2).mapNotNull { par ->
@@ -199,7 +200,7 @@ internal fun MontarItem(
     }
     val variosDeUmaVez = categoria?.variosDeUmaVez == true
 
-    val linhasEtapas = remember(rascunho, itemId) { linhasDasEtapas(rascunho, itemId) }
+    val linhasEtapas = remember(rascunho, itemId) { linhasDasEtapas(rascunho, itemId) + perguntasDesligadas(rascunho, itemId) }
     val jaTemTamanho = remember(rascunho.etapas, itemId) {
         rascunho.etapas.any { it.itemId == itemId && it.tipo == TipoEtapa.TAMANHO }
     }
@@ -1617,7 +1618,7 @@ private fun DialogoOndeFicaOPreco(
 }
 
 @Composable
-private fun DialogoRetiraveis(
+internal fun DialogoRetiraveis(
     ingredientes: List<Ingrediente>,
     novoTexto: String,
     empilhar: Boolean,
@@ -1626,6 +1627,7 @@ private fun DialogoRetiraveis(
     onRemover: (String) -> Unit,
     onCancelar: () -> Unit,
     onPronto: () -> Unit,
+    explicacao: String = "Do produto inteiro. O que é só de uma opção, como a cebola da calabresa, muda na própria opção.",
 ) {
     val cores = MaterialTheme.colorScheme
     val podeAcrescentar = novoTexto.trim().isNotEmpty()
@@ -1637,7 +1639,7 @@ private fun DialogoRetiraveis(
             modifier = Modifier.semantics { heading() },
         )
         Text(
-            text = "Do item. O que é de cada opção fica na lista da casa.",
+            text = explicacao,
             style = MaterialTheme.typography.bodyMedium,
             color = cores.onSurfaceVariant,
         )

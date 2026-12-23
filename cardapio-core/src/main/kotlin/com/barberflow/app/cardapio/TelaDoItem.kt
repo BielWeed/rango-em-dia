@@ -422,7 +422,24 @@ fun CardapioDaCasa.comEtapa(
     if (tipo != TipoEtapa.ESCOLHA && etapas.any { it.itemId == itemId && it.tipo == tipo }) return this
     val proximaOrdem = (etapas.filter { it.itemId == itemId }.maxOfOrNull { it.ordem } ?: -1) + 1
     val limiteFinal = if (tipo == TipoEtapa.TAMANHO) Limite(1, 1) else limite
-    return copy(etapas = etapas + Etapa(novoId(), itemId, tipo, nome, limiteFinal, ordem = proximaOrdem))
+    // Com tamanho, o preço do sabor é um por tamanho: o preço único de antes sobraria escondido e travaria o "Salvar".
+    val sabores = if (tipo == TipoEtapa.TAMANHO) etapas.filter { it.itemId == itemId && it.tipo == TipoEtapa.SABORES }.map { it.id }.toSet() else emptySet()
+    return copy(
+        etapas = etapas + Etapa(novoId(), itemId, tipo, nome, limiteFinal, ordem = proximaOrdem),
+        opcoes = if (sabores.isEmpty()) opcoes else opcoes.map { if (it.etapaId in sabores) it.copy(precoCents = null) else it },
+    )
+}
+
+private val BEBIDAS_ALCOOLICAS = setOf(
+    "cerveja", "cervejas", "chope", "chopp", "vinho", "vinhos", "caipirinha", "caipiroska", "caipivodka", "vodka", "vodca", "gin", "whisky", "uísque", "rum",
+    "cachaça", "pinga", "licor", "saquê", "espumante", "tequila",
+)
+
+/** "Cerveja lata" já nasce com +18 marcado, e a casa pode desmarcar. Esquecer de marcar venderia álcool a menor sem perguntar a idade. */
+fun pareceAlcool(nome: String): Boolean {
+    val palavras = nome.lowercase().split(' ', ',', '.', '/', '-', '(', ')', '+').filter { it.isNotEmpty() }
+    if ("molho" in palavras || "zero" in palavras || nome.lowercase().replace('á', 'a').contains("sem alcool")) return false
+    return palavras.any { it in BEBIDAS_ALCOOLICAS }
 }
 
 fun CardapioDaCasa.comOpcao(
@@ -430,7 +447,7 @@ fun CardapioDaCasa.comOpcao(
     nome: String,
     novoId: () -> String,
 ): CardapioDaCasa {
-    if (etapas.none { it.id == etapaId }) return this
+    val etapa = etapas.firstOrNull { it.id == etapaId } ?: return this
     val nomeLimpo = nome.trim()
     val chave = nomeLimpo.lowercase()
     if (chave.isEmpty()) return this
@@ -439,12 +456,14 @@ fun CardapioDaCasa.comOpcao(
     val naEtapa = opcoes.filter { it.etapaId == etapaId }
     if (naEtapa.any { op -> listaPorId[op.opcaoDaCasaId]?.nome?.trim()?.lowercase() == chave }) return this
 
-    val existente = lista.firstOrNull { it.nome.trim().lowercase() == chave }
-    val novaLista = if (existente != null) lista else lista + OpcaoDaCasa(novoId(), nomeLimpo)
+    // Tamanho é de um produto só: a "G" da pizza não é a "G" da marmita.
+    val tamanhos = tamanhos()
+    val existente = if (etapa.tipo == TipoEtapa.TAMANHO) null else lista.firstOrNull { it.id !in tamanhos && it.nome.trim().lowercase() == chave }
+    val novaLista = if (existente != null) lista else lista + OpcaoDaCasa(novoId(), nomeLimpo, alcool = etapa.tipo != TipoEtapa.TAMANHO && pareceAlcool(nomeLimpo))
     val daCasaId = existente?.id ?: novaLista.last().id
     val proximaOrdem = (naEtapa.maxOfOrNull { it.ordem } ?: -1) + 1
     // Acréscimo de ESCOLHA nasce `null` para obrigar a casa a informar o preço ou R$ 0,00.
-    val novaOpcao = OpcaoDaEtapa(novoId(), etapaId, daCasaId, precoCents = null, ordem = proximaOrdem)
+    val novaOpcao = OpcaoDaEtapa(novoId(), etapaId, daCasaId, precoCents = null, grupo = naEtapa.maxByOrNull { it.ordem }?.grupo, ordem = proximaOrdem)
     return copy(opcoes = opcoes + novaOpcao, lista = novaLista)
 }
 
@@ -511,6 +530,42 @@ fun novoItem(
     val proximaOrdem = (c.itens.filter { it.categoriaId == categoriaId }.maxOfOrNull { it.ordem } ?: -1) + 1
     val item = Item(id = id, categoriaId = categoriaId, nome = nome, ondeFicaOPreco = OndeFicaOPreco.ITEM, precoCents = null, ordem = proximaOrdem)
     return c.copy(itens = c.itens + item) to id
+}
+
+/**
+ * Troca o nome de uma opção sem perder preço, ordem nem limite. Se outro produto usa a mesma opção, ele não muda: esta
+ * pergunta passa a ter a dela. Se a casa já tem uma opção com o nome novo, é ela que entra.
+ */
+fun CardapioDaCasa.comNomeDaOpcao(opcaoId: String, nome: String, novoId: () -> String): CardapioDaCasa {
+    val op = opcoes.firstOrNull { it.id == opcaoId } ?: return this
+    val etapa = etapas.firstOrNull { it.id == op.etapaId } ?: return this
+    val daCasa = lista.firstOrNull { it.id == op.opcaoDaCasaId } ?: return this
+    val novo = nome.trim()
+    val chave = novo.lowercase()
+    if (novo.isEmpty() || novo == daCasa.nome) return this
+    val irmas = opcoes.filter { it.etapaId == etapa.id && it.id != opcaoId }.map { it.opcaoDaCasaId }.toSet()
+    if (lista.any { it.id in irmas && it.nome.trim().lowercase() == chave }) return this
+
+    val tamanhos = tamanhos()
+    val mesma = if (etapa.tipo == TipoEtapa.TAMANHO) null else lista.firstOrNull { it.id != daCasa.id && it.id !in tamanhos && it.nome.trim().lowercase() == chave }
+    fun apontar(id: String) = opcoes.map { if (it.id == opcaoId) it.copy(opcaoDaCasaId = id) else it }
+    if (mesma != null) return copy(opcoes = apontar(mesma.id))
+
+    val renomeada = daCasa.copy(nome = novo, alcool = daCasa.alcool || (etapa.tipo != TipoEtapa.TAMANHO && pareceAlcool(novo)))
+    val daquiMesmo = etapas.filter { it.itemId == etapa.itemId }.map { it.id }.toSet()
+    if (opcoes.none { it.opcaoDaCasaId == daCasa.id && it.etapaId !in daquiMesmo }) return copy(lista = lista.map { if (it.id == daCasa.id) renomeada else it })
+    val id = novoId()
+    return copy(lista = lista + renomeada.copy(id = id), opcoes = apontar(id))
+}
+
+/** As perguntas desligadas do item ("Ponto da carne" vem assim): o dono precisa vê-las para poder ligar. */
+fun perguntasDesligadas(c: CardapioDaCasa, itemId: String): List<LinhaDaEtapa> {
+    val ligadas = linhasDasEtapas(c, itemId).size
+    val listaPorId = c.lista.associateBy { it.id }
+    return c.etapas.filter { it.itemId == itemId && !it.ativa }.sortedWith(compareBy<Etapa> { it.ordem }.thenBy { it.id }).mapIndexed { i, etapa ->
+        val opcoes = opcoesAtivasDaEtapa(c.opcoes.filter { it.ativa }.groupBy { it.etapaId }, listaPorId, etapa.id)
+        LinhaDaEtapa(etapa.id, ligadas + i + 1, maiuscula(limpo(etapa.nome)), resumoDasOpcoes(etapa, opcoes, emptyList()), "Desligada: o cliente não vê", null)
+    }
 }
 
 // ---- 6. Mensagens de validação

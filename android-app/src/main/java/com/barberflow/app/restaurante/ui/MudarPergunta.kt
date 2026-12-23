@@ -87,6 +87,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.Cents
 import com.barberflow.app.cardapio.Etapa
+import com.barberflow.app.cardapio.Ingrediente
 import com.barberflow.app.cardapio.Item
 import com.barberflow.app.cardapio.Limite
 import com.barberflow.app.cardapio.MAX_OPCOES
@@ -95,6 +96,7 @@ import com.barberflow.app.cardapio.OndeFicaOPreco
 import com.barberflow.app.cardapio.OpcaoDaCasa
 import com.barberflow.app.cardapio.OpcaoDaEtapa
 import com.barberflow.app.cardapio.TipoEtapa
+import com.barberflow.app.cardapio.comNomeDaOpcao
 import com.barberflow.app.cardapio.comOpcao
 import com.barberflow.app.cardapio.comPreco
 import com.barberflow.app.cardapio.etapaParaBaixo
@@ -103,6 +105,7 @@ import com.barberflow.app.cardapio.linhasDasEtapas
 import com.barberflow.app.cardapio.precoEm
 import com.barberflow.app.cardapio.semEtapa
 import com.barberflow.app.cardapio.semOpcao
+import com.barberflow.app.cardapio.tamanhos
 import com.barberflow.app.ui.ladosLivres
 import com.barberflow.app.ui.safeBottomBarPadding
 import java.text.Collator
@@ -210,6 +213,12 @@ internal fun MudarPergunta(
     var erroNome by rememberSaveable(etapaId) { mutableStateOf<String?>(null) }
 
     var menuOpcaoId by rememberSaveable(etapaId) { mutableStateOf<String?>(null) }
+    var renomeandoOpcaoId by rememberSaveable(etapaId) { mutableStateOf<String?>(null) }
+    var nomeDaOpcao by rememberSaveable(etapaId) { mutableStateOf("") }
+    var erroNomeDaOpcao by rememberSaveable(etapaId) { mutableStateOf<String?>(null) }
+    var tirandoDaOpcaoId by rememberSaveable(etapaId) { mutableStateOf<String?>(null) }
+    var tiraDaOpcao by rememberSaveable(etapaId, stateSaver = IngredientesSaver) { mutableStateOf(emptyList()) }
+    var novoTira by rememberSaveable(etapaId) { mutableStateOf("") }
     var confirmarApagarTamanhoId by rememberSaveable(etapaId) { mutableStateOf<String?>(null) }
     var confirmarApagarPergunta by rememberSaveable(etapaId) { mutableStateOf(false) }
 
@@ -225,7 +234,9 @@ internal fun MudarPergunta(
     }
 
     val sugestoes = remember(novaOpcao, rascunho.lista, opcoesDaEtapa) {
-        sugestoesDaCasa(novaOpcao, rascunho.lista, opcoesDaEtapa)
+        // Tamanho é de um produto só: não se sugere, nem aqui nem nas outras perguntas.
+        val tamanhosDaCasa = rascunho.tamanhos()
+        if (etapa.tipo == TipoEtapa.TAMANHO) emptyList() else sugestoesDaCasa(novaOpcao, rascunho.lista.filter { it.id !in tamanhosDaCasa }, opcoesDaEtapa)
     }
 
     val etapaSeguraPreco = (etapa.tipo == TipoEtapa.TAMANHO && item.ondeFicaOPreco == OndeFicaOPreco.TAMANHO) ||
@@ -297,6 +308,16 @@ internal fun MudarPergunta(
                         }
                     },
                 )
+            }
+
+            if (!etapa.ativa) {
+                item(key = "desligada", contentType = "desligada") {
+                    PerguntaDesligada(
+                        habilitado = !ocupado,
+                        onLigar = { mudarEtapa { it.copy(ativa = true) } },
+                        modifier = Modifier.padding(horizontal = MARGEM_LATERAL).padding(bottom = 12.dp),
+                    )
+                }
             }
 
             if (etapa.tipo != TipoEtapa.TAMANHO) {
@@ -499,6 +520,17 @@ internal fun MudarPergunta(
                             Text("Descer pergunta", style = MaterialTheme.typography.labelLarge)
                         }
                     }
+                    if (etapa.ativa && etapa.tipo == TipoEtapa.ESCOLHA) {
+                        TextButton(
+                            onClick = { mudarEtapa { it.copy(ativa = false) } },
+                            enabled = !ocupado,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                        ) {
+                            Text("Desligar pergunta", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                     TextButton(
                         onClick = { if (!ocupado) confirmarApagarPergunta = true },
                         enabled = !ocupado,
@@ -524,7 +556,8 @@ internal fun MudarPergunta(
                 .padding(horizontal = MARGEM_LATERAL, vertical = 16.dp),
         ) {
             Button(
-                onClick = { if (!ocupado) onPronto() },
+                // Texto digitado e não adicionado entra na lista e a tela fica: falta pôr o preço dele.
+                onClick = { if (!ocupado) if (novaOpcao.isNotBlank()) tentarAdicionarOpcao(novaOpcao) else onPronto() },
                 enabled = !ocupado,
                 shape = MaterialTheme.shapes.medium,
                 colors = ButtonDefaults.buttonColors(
@@ -547,7 +580,8 @@ internal fun MudarPergunta(
     }
 
     if (editandoNome) {
-        DialogoNomePergunta(
+        DialogoNome(
+            titulo = "Nome da pergunta",
             nome = nomeRascunho,
             erro = erroNome,
             habilitado = !ocupado,
@@ -568,6 +602,60 @@ internal fun MudarPergunta(
         )
     }
 
+    renomeandoOpcaoId?.let { id ->
+        DialogoNome(
+            titulo = "Nome da opção",
+            nome = nomeDaOpcao,
+            erro = erroNomeDaOpcao,
+            habilitado = !ocupado,
+            onNomeChange = { digitado ->
+                nomeDaOpcao = digitado.replace("\n", "").replace("\r", "").take(MAX_NOME)
+                erroNomeDaOpcao = null
+            },
+            onCancelar = { renomeandoOpcaoId = null },
+            onSalvar = {
+                val limpo = nomeDaOpcao.trim()
+                val chave = limpo.lowercase(LOCALE_PT_BR)
+                when {
+                    limpo.isEmpty() -> erroNomeDaOpcao = "Coloque um nome para a opção."
+                    opcoesDaEtapa.any { (op, casa) -> op.id != id && casa.nome.trim().lowercase(LOCALE_PT_BR) == chave } ->
+                        erroNomeDaOpcao = "Já existe nesta pergunta."
+                    else -> {
+                        renomeandoOpcaoId = null
+                        mudar(rascunho.comNomeDaOpcao(id, limpo, novoId))
+                    }
+                }
+            },
+        )
+    }
+
+    val casaTirando = tirandoDaOpcaoId?.let { id -> opcoesDaEtapa.firstOrNull { it.first.id == id }?.second }
+    if (casaTirando != null) {
+        fun comDigitado(): List<Ingrediente> {
+            val limpo = novoTira.trim()
+            val repetido = tiraDaOpcao.any { it.nome.trim().lowercase(LOCALE_PT_BR) == limpo.lowercase(LOCALE_PT_BR) }
+            return if (limpo.isEmpty() || repetido) tiraDaOpcao else tiraDaOpcao + Ingrediente(novoId(), limpo)
+        }
+        DialogoRetiraveis(
+            ingredientes = tiraDaOpcao,
+            novoTexto = novoTira,
+            empilhar = empilhar,
+            onMudarTexto = { novoTira = it.replace("\n", " ").replace("\r", " ").take(MAX_NOME) },
+            onAcrescentar = {
+                tiraDaOpcao = comDigitado()
+                novoTira = ""
+            },
+            onRemover = { id -> tiraDaOpcao = tiraDaOpcao.filterNot { it.id == id } },
+            onCancelar = { tirandoDaOpcaoId = null },
+            onPronto = {
+                tirandoDaOpcaoId = null
+                val novos = comDigitado()
+                mudar(rascunho.copy(lista = rascunho.lista.map { if (it.id == casaTirando.id) it.copy(retiraveis = novos) else it }))
+            },
+            explicacao = "Vale para todo produto que usa ${casaTirando.nome.trim()}.",
+        )
+    }
+
     val parMenu = menuOpcaoId?.let { id ->
         val indice = opcoesDaEtapa.indexOfFirst { it.first.id == id }
         if (indice >= 0) indice to opcoesDaEtapa[indice] else null
@@ -581,12 +669,25 @@ internal fun MudarPergunta(
             etapaTipo = etapa.tipo,
             ativa = opAlvo.ativa,
             naoMistura = opAlvo.naoMistura,
+            alcool = casaAlvo.alcool,
             podeSubir = !ocupado && indiceOpcao > 0,
             podeDescer = !ocupado && indiceOpcao < opcoesDaEtapa.lastIndex,
             podeAlternarAtiva = !ocupado && podeLigar,
             tetoAtingido = !opAlvo.ativa && !podeLigar,
             tetoOpcoes = tetoOpcoes,
             habilitado = !ocupado,
+            onMudarNome = {
+                menuOpcaoId = null
+                nomeDaOpcao = casaAlvo.nome.trim()
+                erroNomeDaOpcao = null
+                renomeandoOpcaoId = opAlvo.id
+            },
+            onTirar = {
+                menuOpcaoId = null
+                tiraDaOpcao = casaAlvo.retiraveis
+                novoTira = ""
+                tirandoDaOpcaoId = opAlvo.id
+            },
             onSubir = {
                 menuOpcaoId = null
                 mudar(moverOpcao(rascunho, etapa.id, opAlvo.id, -1))
@@ -610,6 +711,10 @@ internal fun MudarPergunta(
                         opcoes = rascunho.opcoes.map { if (it.id == opAlvo.id) it.copy(naoMistura = !it.naoMistura) else it },
                     ),
                 )
+            },
+            onAlternarAlcool = {
+                menuOpcaoId = null
+                mudar(rascunho.copy(lista = rascunho.lista.map { if (it.id == casaAlvo.id) it.copy(alcool = !it.alcool) else it }))
             },
             onApagar = {
                 menuOpcaoId = null
@@ -1099,6 +1204,9 @@ private fun CartaoOpcao(
                         style = MaterialTheme.typography.titleMedium,
                         color = if (opcao.ativa) cores.onSurface else cores.onSurfaceVariant,
                     )
+                    opcao.grupo?.let { grupo ->
+                        Text(text = grupo, style = MaterialTheme.typography.bodySmall, color = cores.onSurfaceVariant)
+                    }
                     if (!opcao.ativa) {
                         Text(
                             text = "Desligada",
@@ -1462,7 +1570,8 @@ private fun BlocoNovaOpcao(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DialogoNomePergunta(
+private fun DialogoNome(
+    titulo: String,
     nome: String,
     erro: String?,
     habilitado: Boolean,
@@ -1491,7 +1600,7 @@ private fun DialogoNomePergunta(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = "Nome da pergunta",
+                    text = titulo,
                     style = MaterialTheme.typography.titleLarge,
                     color = cores.onSurface,
                     modifier = Modifier.semantics { heading() },
@@ -1555,16 +1664,20 @@ private fun DialogoMaisOpcao(
     etapaTipo: TipoEtapa,
     ativa: Boolean,
     naoMistura: Boolean,
+    alcool: Boolean,
     podeSubir: Boolean,
     podeDescer: Boolean,
     podeAlternarAtiva: Boolean,
     tetoAtingido: Boolean,
     tetoOpcoes: Int,
     habilitado: Boolean,
+    onMudarNome: () -> Unit,
+    onTirar: () -> Unit,
     onSubir: () -> Unit,
     onDescer: () -> Unit,
     onAlternarAtiva: () -> Unit,
     onAlternarNaoMistura: () -> Unit,
+    onAlternarAlcool: () -> Unit,
     onApagar: () -> Unit,
     onCancelar: () -> Unit,
 ) {
@@ -1596,6 +1709,8 @@ private fun DialogoMaisOpcao(
                         .padding(bottom = 8.dp)
                         .semantics { heading() },
                 )
+                ItemDeMenu(texto = "Mudar nome", habilitado = habilitado, onClick = onMudarNome)
+                if (etapaTipo != TipoEtapa.TAMANHO) ItemDeMenu(texto = "O cliente pode tirar", habilitado = habilitado, onClick = onTirar)
                 ItemDeMenu(texto = "Subir", habilitado = podeSubir, onClick = onSubir)
                 ItemDeMenu(texto = "Descer", habilitado = podeDescer, onClick = onDescer)
                 ItemDeMenu(
@@ -1612,29 +1727,10 @@ private fun DialogoMaisOpcao(
                     )
                 }
                 if (etapaTipo == TipoEtapa.SABORES) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clip(FORMA_LINHA_TOCAVEL)
-                            .toggleable(
-                                value = naoMistura,
-                                enabled = habilitado,
-                                role = Role.Checkbox,
-                                onValueChange = { onAlternarNaoMistura() },
-                            )
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        QuadradoMarcacao(marcado = naoMistura)
-                        Text(
-                            text = "Não mistura com outro",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (habilitado) cores.onSurface else cores.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    MarcaDeMenu("Não mistura com outro", naoMistura, habilitado, onAlternarNaoMistura)
+                }
+                if (etapaTipo != TipoEtapa.TAMANHO) {
+                    MarcaDeMenu("Tem álcool (+18)", alcool, habilitado, onAlternarAlcool)
                 }
                 HorizontalDivider(
                     color = cores.outlineVariant,
@@ -1658,6 +1754,51 @@ private fun DialogoMaisOpcao(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PerguntaDesligada(habilitado: Boolean, onLigar: () -> Unit, modifier: Modifier = Modifier) {
+    val cores = MaterialTheme.colorScheme
+    Surface(
+        shape = FORMA_CARTAO,
+        color = cores.surfaceVariant,
+        shadowElevation = 0.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Pergunta desligada. O cliente não vê.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = cores.onSurface,
+            )
+            Button(onClick = onLigar, enabled = habilitado, shape = MaterialTheme.shapes.small, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Ligar pergunta", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarcaDeMenu(texto: String, marcado: Boolean, habilitado: Boolean, onAlternar: () -> Unit) {
+    val cores = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(FORMA_LINHA_TOCAVEL)
+            .toggleable(value = marcado, enabled = habilitado, role = Role.Checkbox, onValueChange = { onAlternar() })
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        QuadradoMarcacao(marcado = marcado)
+        Text(
+            text = texto,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (habilitado) cores.onSurface else cores.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -1833,8 +1974,11 @@ private fun opcoesOrdenadas(
                 .thenBy(porNomePtBr) { it.second.nome }
                 .thenBy { it.first.id },
         )
+        // A mesma ordem do WhatsApp: grupo junto ("Tradicionais", depois "Especiais").
+        .groupBy { it.first.grupo }.values.flatten()
 }
 
+/** Sobe ou desce uma casa. Na divisa entre dois grupos, a opção passa para o grupo vizinho. */
 private fun moverOpcao(
     rascunho: CardapioDaCasa,
     etapaId: String,
@@ -1845,12 +1989,15 @@ private fun moverOpcao(
     val idx = ordenadas.indexOfFirst { it.id == opcaoId }
     val destino = idx + delta
     if (idx < 0 || destino !in ordenadas.indices) return rascunho
-    val movida = ordenadas.removeAt(idx)
-    ordenadas.add(destino, movida)
+    val grupoVizinho = ordenadas[destino].grupo
+    val trocaDeGrupo = ordenadas[idx].grupo != grupoVizinho
+    if (!trocaDeGrupo) ordenadas.add(destino, ordenadas.removeAt(idx))
     val novasOrdens = HashMap<String, Int>(ordenadas.size)
     ordenadas.forEachIndexed { i, op -> novasOrdens[op.id] = i }
     return rascunho.copy(
-        opcoes = rascunho.opcoes.map { op -> novasOrdens[op.id]?.let { op.copy(ordem = it) } ?: op },
+        opcoes = rascunho.opcoes.map { op ->
+            novasOrdens[op.id]?.let { op.copy(ordem = it, grupo = if (trocaDeGrupo && op.id == opcaoId) grupoVizinho else op.grupo) } ?: op
+        },
     )
 }
 

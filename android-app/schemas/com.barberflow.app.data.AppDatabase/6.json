@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 6,
-    "identityHash": "fdaca2153ecfd94c2e8dbd8230dcee55",
+    "identityHash": "51d7db6384234453ed3e25ac89bc1bc3",
     "entities": [
       {
         "tableName": "inbound_events",
@@ -1421,7 +1421,7 @@
       },
       {
         "tableName": "restaurante",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`singleton` INTEGER NOT NULL, `cardapioJson` TEXT, `entregaAtiva` INTEGER NOT NULL, `retiradaAtiva` INTEGER NOT NULL, `retiradaMinMinutes` INTEGER NOT NULL, `retiradaMaxMinutes` INTEGER NOT NULL, `enderecoDaCasa` TEXT NOT NULL, `fechadaPelaCasa` TEXT, `pausadaAte` INTEGER, PRIMARY KEY(`singleton`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`singleton` INTEGER NOT NULL, `cardapioJson` TEXT, `entregaAtiva` INTEGER NOT NULL, `retiradaAtiva` INTEGER NOT NULL, `retiradaMinMinutes` INTEGER NOT NULL, `retiradaMaxMinutes` INTEGER NOT NULL, `enderecoDaCasa` TEXT NOT NULL, `fechadaPelaCasa` TEXT, `pausadaAte` INTEGER, `umPorVez` INTEGER NOT NULL, PRIMARY KEY(`singleton`))",
         "fields": [
           {
             "fieldPath": "singleton",
@@ -1476,6 +1476,12 @@
             "columnName": "pausadaAte",
             "affinity": "INTEGER",
             "notNull": false
+          },
+          {
+            "fieldPath": "umPorVez",
+            "columnName": "umPorVez",
+            "affinity": "INTEGER",
+            "notNull": true
           }
         ],
         "primaryKey": {
@@ -1491,7 +1497,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'fdaca2153ecfd94c2e8dbd8230dcee55')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '51d7db6384234453ed3e25ac89bc1bc3')"
     ]
   }
 }

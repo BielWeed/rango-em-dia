@@ -185,13 +185,13 @@ class OQueACasaVendeTest : ClientesHarness() {
     fun `two columns by default and one column above 1_5 font scale`() {
         abrir(escala = 1f)
         val marmita = clickableWithText("Marmita")
-        val prato = clickableWithText("Prato pronto")
+        val macarrao = clickableWithText("Macarrão")
         val acai = clickableWithText("Açaí")
         val doces = clickableWithText("Doces e bolos")
 
-        assertEquals("em escala normal os dois primeiros ficam na mesma linha", marmita.boundsInRoot.top, prato.boundsInRoot.top, 1f)
-        assertTrue(marmita.boundsInRoot.right < prato.boundsInRoot.left)
-        assertEquals("colunas têm a mesma largura", marmita.widthDp(), prato.widthDp(), 1f)
+        assertEquals("em escala normal os dois primeiros ficam na mesma linha", marmita.boundsInRoot.top, macarrao.boundsInRoot.top, 1f)
+        assertTrue(marmita.boundsInRoot.right < macarrao.boundsInRoot.left)
+        assertEquals("colunas têm a mesma largura", marmita.widthDp(), macarrao.widthDp(), 1f)
         assertEquals("grupo ímpar mantém a largura de meia linha no último cartão", acai.widthDp(), doces.widthDp(), 1f)
         fechaHarness()
 
@@ -199,18 +199,18 @@ class OQueACasaVendeTest : ClientesHarness() {
         assertEquals(
             "em 1,5x exato ainda mantém duas colunas",
             clickableWithText("Marmita").boundsInRoot.top,
-            clickableWithText("Prato pronto").boundsInRoot.top,
+            clickableWithText("Macarrão").boundsInRoot.top,
             1f,
         )
         fechaHarness()
 
         abrir(escala = 1.6f)
         val marmitaGrande = clickableWithText("Marmita")
-        val pratoGrande = clickableWithText("Prato pronto")
+        val macarraoGrande = clickableWithText("Macarrão")
 
         assertTrue(
             "acima de 1,5x vira uma coluna só",
-            pratoGrande.boundsInRoot.top >= marmitaGrande.boundsInRoot.bottom - 1f,
+            macarraoGrande.boundsInRoot.top >= marmitaGrande.boundsInRoot.bottom - 1f,
         )
         assertEquals("em uma coluna o cartão ocupa a largura útil inteira (360 - 48)", 312f, marmitaGrande.widthDp(), 1.5f)
     }

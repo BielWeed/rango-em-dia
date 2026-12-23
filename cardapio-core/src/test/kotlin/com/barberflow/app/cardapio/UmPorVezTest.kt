@@ -105,6 +105,29 @@ class UmPorVezTest {
         val e = juntos(esfirras()); assertTrue(e.texto, e.texto.startsWith("*Esfirras: escolha uma ou mais*")); assertTrue(e.texto, e.texto.contains("Exemplo: 1 3"))
     }
 
+    /** Achado da revisão: quem tirava o tomate pelo carrinho recebia a cebola de volta. */
+    @Test fun tirarMaisUmPeloCarrinhoNaoDevolveOPrimeiro() {
+        for (umPorVez in listOf(true, false)) {
+            val c = Conversa(hamburguer(), umPorVez = umPorVez).comeca().escolhe("X-salada").escolhe("Tirar ingrediente").escolhe("Cebola").diz("1")
+            assertEquals("SEM cebola.", detalheDaLinha(c.carrinho.single()))
+            c.escolhe("Tirar ingrediente"); assertTrue(c.texto, c.opcoes.contains("Cebola ✓"))
+            c.escolhe("Tomate"); assertEquals("um por vez: $umPorVez", 2, c.carrinho.single().sem.size)
+        }
+    }
+
+    /** "1" e logo "3" era carne e frango, e não três de carne. */
+    @Test fun numeroQueVinhaACaminhoNaoRespondeAProxima() {
+        assertTrue(Conversa(esfirras()).comeca().diz("1").refeita); assertTrue(Conversa(esfirras()).comeca().diz("1 3").refeita)
+        assertTrue("tudo junto também", juntos(marmita()).escolhe("Marmita").diz("3").diz("1").refeita)
+        assertFalse("ele disse que terminou", naG().diz("1").diz("3").refeita)
+        assertTrue(juntos(hamburguer()).escolhe("X-salada").escolhe("Tirar ingrediente").diz("1").refeita)
+    }
+
+    @Test fun osAdicionaisAcabaramAntesDoToque() {
+        val c = xis().muda { it.acabou("bacon").acabou("ovo") }
+        val nenhum = c.muda { k -> k.copy(lista = k.lista.map { it.copy(acabou = Acabou(null)) }) }.diz("2"); assertTrue(nenhum.avisos, nenhum.avisos.startsWith("Acabou agora: ")); assertTrue(nenhum.refeita)
+    }
+
     @Test fun trocarOJeitoNoMeioNaoPerdeOQueJaEntrou() {
         val c = acompanhamentos().diz("1"); c.umPorVez = false
         assertEquals(listOf("aco.arroz", "aco.feijao"), c.diz("2").carrinho.single().escolhas.porEtapa["aco"])
@@ -123,7 +146,7 @@ class UmPorVezTest {
     }
 
     @Test fun mudarOAdicionalJaPosto() {
-        val c = xis().escolhe("Colocar adicionais").diz("1").diz("4").let { it.diz(it.numero("Mudar adicionais")) }
+        val c = xis().escolhe("Colocar adicionais").diz("1").diz("4").escolhe("Mudar adicionais")
         assertEquals("volta marcado", listOf("adi.bacon"), c.m.marcados)
         c.diz("5").diz("4"); assertEquals("Colocar", c.opcoes[1].substringBefore(' ')); assertEquals(2_500, c.diz("1").total)
     }

@@ -103,6 +103,8 @@ fun CardapioDaCasa.comCopiaDoItem(itemId: String, nome: String, novoId: () -> St
     val mapaOpcoes = opcoesOriginais.associate { it.id to novoId() }
     val etapasTamanho = etapasOriginais.filter { it.tipo == TipoEtapa.TAMANHO }.map { it.id }.toSet()
     val mapaTamanhos = opcoesOriginais.filter { it.etapaId in etapasTamanho }.associate { it.id to mapaOpcoes.getValue(it.id) }
+    // Tamanho é de um produto só: a cópia ganha os dela.
+    val tamanhosDaCopia = opcoesOriginais.filter { it.etapaId in etapasTamanho }.map { it.opcaoDaCasaId }.distinct().associateWith { novoId() }
     return copy(
         itens = itens + original.copy(id = novoItemId, nome = nome, ordem = proximaOrdem),
         etapas = etapas + etapasOriginais.map { etapa ->
@@ -116,9 +118,11 @@ fun CardapioDaCasa.comCopiaDoItem(itemId: String, nome: String, novoId: () -> St
             op.copy(
                 id = mapaOpcoes.getValue(op.id),
                 etapaId = mapaEtapas.getValue(op.etapaId),
+                opcaoDaCasaId = if (op.etapaId in etapasTamanho) tamanhosDaCopia.getValue(op.opcaoDaCasaId) else op.opcaoDaCasaId,
                 precoPorTamanho = op.precoPorTamanho.mapKeys { (k, _) -> mapaTamanhos[k] ?: k },
             )
         },
+        lista = lista + lista.mapNotNull { o -> tamanhosDaCopia[o.id]?.let { o.copy(id = it) } },
     )
 }
 

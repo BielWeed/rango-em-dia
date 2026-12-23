@@ -28,9 +28,9 @@ internal class Fechando(var cardapio: CardapioDaCasa, var quando: String = "2026
     /** Uma resposta por turno: o começo do texto da opção ou, se nenhuma começar assim, o próprio texto digitado. */
     fun faz(vararg respostas: String): Fechando {
         for (r in respostas) {
-            val i = opcoes.indexOfFirst { it.startsWith(r) }; diz(if (i >= 0) "${i + 1}" else r)
+            val antes = p.montagem; val i = opcoes.indexOfFirst { it.startsWith(r) }; diz(if (i >= 0) "${i + 1}" else r)
             // Escolheu o que queria: termina a pergunta que aceita mais de um.
-            if (parte == Parte.MONTANDO && p.montagem.tela != Tela.COMO_QUER && PRONTO in p.montagem.mostrados) diz("${opcoes.indexOfFirst { it.startsWith("Pronto") } + 1}")
+            if (parte == Parte.MONTANDO && p.montagem.tela == antes.tela && p.montagem.etapaId == antes.etapaId && PRONTO in p.montagem.mostrados) diz("${opcoes.indexOfFirst { it.startsWith("Pronto") } + 1}")
         }
         return this
     }

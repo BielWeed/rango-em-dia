@@ -29,8 +29,9 @@ data class LinhaDaOpcao(
 fun topoDoCardapio(c: CardapioDaCasa, dia: LocalDate): String {
     val ativos = c.cardapios.count { it.ativo }
     val cardapios = if (ativos == 1) "1 cardápio" else "$ativos cardápios"
+    val usadas = c.opcoes.filter { it.ativa }.map { it.opcaoDaCasaId }.toSet()
     val acabaram = c.itens.count { it.ativo && it.acabou?.valeEm(dia) == true } +
-        c.lista.count { it.acabou?.valeEm(dia) == true }
+        c.lista.count { it.id in usadas && it.acabou?.valeEm(dia) == true }
     return when (acabaram) {
         0 -> cardapios
         1 -> "$cardapios · 1 item acabou"

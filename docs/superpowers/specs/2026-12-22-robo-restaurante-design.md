@@ -51,7 +51,7 @@ fiscal, conferência automática de Pix, contagem de estoque, taxa por quilômet
 
 | Limite | Consequência |
 |---|---|
-| Trava de 300 respostas por hora, 90 por hora e 20 por minuto em cada conversa (Adega 0.4.4) | Pedido simples em 9 a 12 respostas. Vários números numa resposta só |
+| Trava de 300 respostas por hora, 150 por hora e 20 por minuto em cada conversa (a da Adega era 90; subiu porque um por vez usa cerca de 7 respostas por marmita) | Pedido simples em 9 a 12 respostas. Vários números numa resposta só |
 | Espera de 2,5 a 6 s antes de cada resposta | O cliente pode mandar mais números antes de a resposta sair (§4.3) |
 | O robô só responde a quem acabou de escrever | "Saiu para entrega" é um toque da casa, com a frase pronta |
 | O WhatsApp nem sempre mostra o telefone do cliente ao aplicativo | O robô reconhece a conversa pelo nome, como nos outros três |
@@ -124,6 +124,10 @@ por vez e o robô vai somando:
 - "Pronto, pode seguir" aparece quando o mínimo foi atingido. Ao chegar no máximo, o robô segue sozinho.
 - "Escolher de novo" limpa só aquela pergunta. Número repetido não soma nem tira: o robô avisa que já está na lista.
 - Quem mandar vários números juntos continua sendo entendido, com as regras abaixo.
+- **O dono do restaurante escolhe o jeito** (pedido do Gabriel em 22/12, 23:19): Casa > "Como o cliente escolhe". "Um por vez" é
+  o padrão. Em "Tudo junto", a mensagem pede os números juntos, com exemplo, e a primeira resposta válida já fecha a pergunta.
+- Ao reabrir uma pergunta, ou "Tirar ingrediente" no carrinho, o que já estava escolhido volta com ✓, nos dois jeitos.
+- Quando a pergunta fecha sem o cliente dizer "Pronto", o número que já vinha a caminho não responde à próxima.
 
 - Aceita `1 3 5`, `1,3,5`, `1, 3 e 5` e um número por linha.
 - **Nunca adivinha.** `135` numa lista de 9 opções não vira 1, 3 e 5: o robô pede de novo, com o exemplo.
@@ -337,8 +341,8 @@ Ao tirar ingrediente, a lista diz de qual metade: `1 Cebola, na calabresa`.
 - **Decisão dele:** fica disponível, cada casa escolhe o que vende, e nenhuma tela avisa sobre bloqueio do número.
 - **Como fica:** é um item como outro qualquer, sem passo extra para liberar. Quem não vende não cadastra; quem só vende
   cerveja cadastra cerveja. No cadastro do item há a chave **"Tem álcool (+18)"**, que aqui nasce **desligada**, porque a
-  maioria dos itens é comida. A mesma chave existe na opção, para o chope que vem num combo. Se o nome parecer de bebida
-  alcoólica, a tela sugere ligar.
+  maioria dos itens é comida. A mesma chave existe na opção, para o chope que vem num combo. Opção criada com
+  nome de bebida alcoólica ("Cerveja lata", "Chope") já nasce ligada, e a casa pode desligar.
 
 **Idade** (decidido em 22/12: o dono delegou e disse "só se for no caso de bebida alcoólica"; não perguntar de novo)
 

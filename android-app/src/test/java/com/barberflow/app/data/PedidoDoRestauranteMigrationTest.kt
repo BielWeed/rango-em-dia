@@ -102,7 +102,9 @@ class PedidoDoRestauranteMigrationTest {
         context.deleteDatabase(name)
         val novo = abrir(); val novas = listOf("orders", "order_items", "restaurante").map { colunas(novo, it) }; novo.close()
         assertEquals(novas, velhas)
-        val campos = esquema(6).getJSONArray("entities").let { a -> (0 until a.length()).map(a::getJSONObject) }.first { it.getString("tableName") == "orders" }.getJSONArray("fields")
-        assertEquals(novas[0].map { it[0] }.toSet(), (0 until campos.length()).map { campos.getJSONObject(it).getString("columnName") }.toSet())
+        for ((i, tabela) in listOf("orders", "order_items", "restaurante").withIndex()) {
+            val campos = esquema(6).getJSONArray("entities").let { a -> (0 until a.length()).map(a::getJSONObject) }.first { it.getString("tableName") == tabela }.getJSONArray("fields")
+            assertEquals(tabela, novas[i].map { it[0] }.toSet(), (0 until campos.length()).map { campos.getJSONObject(it).getString("columnName") }.toSet())
+        }
     }
 }

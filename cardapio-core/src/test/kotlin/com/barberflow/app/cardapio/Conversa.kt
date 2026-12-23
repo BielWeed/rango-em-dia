@@ -34,7 +34,7 @@ internal class Conversa(
     /** O número da opção cujo texto começa assim. */
     fun numero(comeco: String): String = opcoes.indexOfFirst { it.startsWith(comeco) }.also { check(it >= 0) { "$comeco não está em $opcoes" } }.let { "${it + 1}" }
     /** Escolhe e termina a pergunta: onde cabe mais de um, manda também o "Pronto". Para ver o robô somando um por um, use [diz]. */
-    fun escolhe(vararg comecos: String) = diz(comecos.joinToString(" ") { numero(it) }).pronto()
+    fun escolhe(vararg comecos: String): Conversa { val antes = m; diz(comecos.joinToString(" ") { numero(it) }); return if (m.tela == antes.tela && m.etapaId == antes.etapaId) pronto() else this }
     fun pronto(): Conversa = if (m.tela != Tela.COMO_QUER && passo is Passo.Mostrar && PRONTO in m.mostrados) diz(numero("Pronto")) else this
 }
 

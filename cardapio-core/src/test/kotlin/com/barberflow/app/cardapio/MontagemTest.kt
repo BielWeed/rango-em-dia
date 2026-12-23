@@ -300,8 +300,9 @@ class MontagemTest {
         val antes = c.total
         c.escolhe("Tirar ingrediente"); assertEquals(listOf("Cebola, na calabresa", "Cebola, na portuguesa", "Ovo, na portuguesa", "Não tirar nada"), c.opcoes)
         c.diz("1").pronto(); assertEquals(antes, c.total); assertEquals("Metade calabresa SEM cebola, metade portuguesa.", detalheDaLinha(c.carrinho[0]))
-        c.escolhe("Tirar ingrediente").diz("2 3").pronto(); assertEquals("a resposta nova troca a antiga", "Metade calabresa, metade portuguesa SEM cebola SEM ovo.", detalheDaLinha(c.carrinho[0]))
-        c.escolhe("Tirar ingrediente").escolhe("Não tirar"); assertTrue(c.carrinho[0].sem.isEmpty())
+        c.escolhe("Tirar ingrediente"); assertEquals("o que já saiu volta marcado", "Cebola, na calabresa ✓", c.opcoes[0])
+        c.diz("3").pronto(); assertEquals("tirar o ovo não devolve a cebola", "Metade calabresa SEM cebola, metade portuguesa SEM ovo.", detalheDaLinha(c.carrinho[0]))
+        c.escolhe("Tirar ingrediente").diz(c.numero("Escolher de novo")).diz(c.numero("Não tirar")); assertTrue(c.carrinho[0].sem.isEmpty())
     }
 
     @Test fun tirarIngredientePulaAPerguntaSeSoUmaLinhaPermite() {

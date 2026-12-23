@@ -42,5 +42,51 @@ class TiposDeProdutoTest {
         assertNotEquals("a G de uma não é a da outra", daCasa(primeira, "G"), daCasa(segunda, "G")); assertEquals("o arroz é um só", daCasa(primeira, "Arroz"), daCasa(segunda, "Arroz"))
     }
 
+    @Test fun tamanhoCriadoAMaoOuCopiadoTambemEhSoDele() {
+        val base = marmita(); val g = base.lista.first { it.nome == "G" }.id
+        val copia = base.comCopiaDoItem("marmita", "Marmita fit", ::id); assertEquals(emptyList<Problema>(), conferir(copia))
+        val novas = copia.etapas.filter { it.itemId != "marmita" }.map { it.id }.toSet()
+        assertTrue(copia.opcoes.filter { it.etapaId in novas }.none { it.opcaoDaCasaId == g }); assertEquals(2, copia.lista.count { it.nome == "G" })
+        val (comItem, item) = novoItem(base, "cat", "Suco", ::id)
+        val comTamanho = comItem.comEtapa(item, TipoEtapa.TAMANHO, "Tamanho", Limite(1, 1), ::id).let { it.comOpcao(it.etapas.last().id, "G", ::id) }
+        assertEquals(2, comTamanho.lista.count { it.nome == "G" })
+    }
+
+    @Test fun cervejaJaNasceComMaisDezoito() {
+        for (sim in listOf("Cerveja lata", "Chope 300 ml", "Taça de vinho", "Gin tônica", "CAIPIRINHA")) assertTrue(sim, pareceAlcool(sim))
+        for (nao in listOf("Cerveja zero", "Cerveja sem álcool", "Molho de vinho", "Refrigerante", "Gengibre", "Rúcula", "Ginger ale")) assertTrue(nao, !pareceAlcool(nao))
+        val c = hamburguer().comOpcao("adi", "Cerveja long neck", ::id); assertTrue(c.lista.last().alcool)
+        val conversa = Conversa(c.comTodosOsPrecos()).comeca().escolhe("X-salada").escolhe("Colocar adicionais"); conversa.diz(conversa.numero("Cerveja"))
+        assertEquals("pergunta a idade", Tela.IDADE, conversa.pronto().m.tela)
+    }
+
+    @Test fun trocarONomeDeUmaOpcaoGuardaPrecoENaoMexeEmOutroProduto() {
+        val c = hamburguer(); val op = c.opcoes.first { o -> c.lista.first { it.id == o.opcaoDaCasaId }.nome == "Bacon" }
+        val novo = c.comNomeDaOpcao(op.id, " Bacon crocante ", ::id)
+        assertEquals("Bacon crocante", novo.lista.first { it.id == op.opcaoDaCasaId }.nome); assertEquals(c.opcoes, novo.opcoes)
+        // Dois produtos com a mesma opção: só o que está aberto muda.
+        val copia = c.comCopiaDoItem("xis", "X-tudo", ::id); val dela = copia.opcoes.first { it.opcaoDaCasaId == op.opcaoDaCasaId && it.id != op.id }
+        val mudada = copia.comNomeDaOpcao(dela.id, "Bacon crocante", ::id)
+        assertEquals("Bacon", mudada.lista.first { it.id == op.opcaoDaCasaId }.nome); assertEquals(op, mudada.opcoes.first { it.id == op.id })
+        assertEquals("Bacon crocante", mudada.lista.first { l -> l.id == mudada.opcoes.first { it.id == dela.id }.opcaoDaCasaId }.nome)
+        assertEquals(dela.precoCents, mudada.opcoes.first { it.id == dela.id }.precoCents); assertEquals(emptyList<Problema>(), conferir(mudada))
+        assertEquals("nome de irmã não vale", c, c.comNomeDaOpcao(op.id, "ovo", ::id)); assertEquals(c, c.comNomeDaOpcao(op.id, "  ", ::id))
+    }
+
+    @Test fun perguntaDesligadaAparecePraPoderLigar() {
+        val c = montar(setOf("hamburguer"), ::id); val item = c.itens.first { i -> c.etapas.any { it.itemId == i.id && !it.ativa } }
+        val linha = perguntasDesligadas(c, item.id).single(); assertEquals("Desligada: o cliente não vê", linha.regra)
+        assertTrue(linhasDasEtapas(c, item.id).none { it.etapaId == linha.etapaId }); assertEquals(linhasDasEtapas(c, item.id).size + 1, linha.numero)
+        assertEquals(emptyList<LinhaDaEtapa>(), perguntasDesligadas(c.copy(etapas = c.etapas.map { it.copy(ativa = true) }), item.id))
+    }
+
+    @Test fun porTamanhoNaPizzaQueTinhaPrecoUnicoNosSaboresNaoTravaOSalvar() {
+        val c = pizza().let { k -> k.semEtapa(k.etapas.first { it.tipo == TipoEtapa.TAMANHO }.id) }
+        val sabores = c.etapas.first { it.tipo == TipoEtapa.SABORES }.id
+        val comPreco = c.copy(opcoes = c.opcoes.map { if (it.etapaId == sabores) it.copy(precoCents = 4_000) else it })
+        val depois = comPreco.comEtapa("pizza", TipoEtapa.TAMANHO, "Tamanho", Limite(1, 1), ::id)
+        assertTrue(conferir(depois).none { it.defeito == Defeito.PRECO_EM_DOIS_LUGARES })
+    }
+
     @Test fun nomesCurtosParaATela() = TipoDeProduto.entries.forEach { assertTrue(it.nome, it.nome.length <= 26); assertTrue(it.explica, it.explica.length <= 48) }
 }

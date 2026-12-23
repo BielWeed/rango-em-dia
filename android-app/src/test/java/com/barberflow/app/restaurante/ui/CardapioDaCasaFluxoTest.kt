@@ -600,6 +600,18 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
     }
 
     @Test
+    fun `comItemDe keeps the 18 plus mark changed in the draft`() {
+        val base = montar(setOf("hamburguer"), ::gerarId)
+        val item = base.itens.first { i -> base.etapas.any { it.itemId == i.id && base.opcoes.any { o -> o.etapaId == it.id } } }
+        val opcao = base.opcoes.first { o -> base.etapas.any { it.id == o.etapaId && it.itemId == item.id } }.opcaoDaCasaId
+        val marcado = base.copy(lista = base.lista.map { if (it.id == opcao) it.copy(alcool = true) else it })
+        assertTrue(base.comItemDe(marcado, item.id).lista.first { it.id == opcao }.alcool)
+        assertTrue("desmarcar também vale", !marcado.comItemDe(base, item.id).lista.first { it.id == opcao }.alcool)
+        val dia = LocalDate.of(2026, 12, 24)
+        assertEquals("só hoje é o dia do toque", Acabou(sexta), noDiaDeAgora(Acabou(dia), sextaMeioDia, fuso)); assertEquals(Acabou(null), noDiaDeAgora(Acabou(null), sextaMeioDia, fuso))
+    }
+
+    @Test
     fun `comItemDe adds new house options from draft and never deletes unused house options`() {
         val base = cardapioComDoisItens()
         var n = 0

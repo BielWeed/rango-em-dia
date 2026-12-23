@@ -169,11 +169,14 @@ class EditarCardapioTest {
         assertEquals(emptyList<Problema>(), conferir(saboresSemTam))
     }
 
+    private fun CardapioDaCasa.nomeDe(op: OpcaoDaEtapa) = lista.first { it.id == op.opcaoDaCasaId }.nome
+
     @Test fun comCopiaDoItemRemapeiaTamanhosMantemListaEOrdem() {
         val original = pizza()
         val copiado = original.comCopiaDoItem("pizza", "Pizza doce", ids("cp"))
         assertEquals(emptyList<Problema>(), conferir(copiado))
-        assertEquals(original.lista, copiado.lista)
+        assertEquals(original.lista, copiado.lista.take(original.lista.size))
+        assertEquals("a cópia ganha os tamanhos dela", setOf("Broto", "Grande"), copiado.lista.drop(original.lista.size).map { it.nome }.toSet())
         assertEquals(2, copiado.itens.size)
         val novo = copiado.itens.single { it.nome == "Pizza doce" }
         assertNotEquals("pizza", novo.id)
@@ -185,8 +188,8 @@ class EditarCardapioTest {
         val novoTam = novasEtapas.single { it.tipo == TipoEtapa.TAMANHO }
         val novoSab = novasEtapas.single { it.tipo == TipoEtapa.SABORES }
         val novoBor = novasEtapas.single { it.tipo == TipoEtapa.ESCOLHA }
-        val tamGrandeNovo = copiado.opcoes.single { it.etapaId == novoTam.id && it.opcaoDaCasaId == "grande" }.id
-        val tamBrotoNovo = copiado.opcoes.single { it.etapaId == novoTam.id && it.opcaoDaCasaId == "broto" }.id
+        val tamGrandeNovo = copiado.opcoes.single { it.etapaId == novoTam.id && copiado.nomeDe(it) == "Grande" }.id
+        val tamBrotoNovo = copiado.opcoes.single { it.etapaId == novoTam.id && copiado.nomeDe(it) == "Broto" }.id
         assertNotEquals("tam.grande", tamGrandeNovo)
         assertEquals(mapOf(tamGrandeNovo to Limite(1, 2)), novoSab.limitePorTamanho)
 

@@ -756,7 +756,7 @@ class LocalDataTransferTest {
         assertFalse(tables.has("reminders"))
         assertFalse(tables.has("booking_operations"))
         assertFalse(tables.has("local_audit_events"))
-        assertEquals(14, tables.length())
+        assertEquals("com a tabela do restaurante", 15, tables.length())
 
         val prefsRow = tables.getJSONArray("conversation_preferences").getJSONObject(0)
         assertEquals(

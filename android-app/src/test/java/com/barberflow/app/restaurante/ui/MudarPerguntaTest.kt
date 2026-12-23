@@ -176,6 +176,59 @@ class MudarPerguntaTest : ClientesHarness() {
     }
 
     @Test
+    fun `renaming an option keeps its prices and refuses a repeated name`() {
+        abrir(rascunho = cardapioPizza(), etapaId = "et-p-sab")
+        val antes = opcaoAtual("op-p-calabresa")
+        tocar(nodeWithDescription("Mais opções de Calabresa"), "menu")
+        clicar("Mudar nome")
+        digitarPorRotulo("Nome", "portuguesa")
+        clicar("Salvar")
+        mostra("Já existe nesta pergunta.")
+        digitarPorRotulo("Nome", "Calabresa da casa")
+        clicar("Salvar")
+        mostra("Calabresa da casa")
+        assertEquals(antes, opcaoAtual("op-p-calabresa"))
+    }
+
+    @Test
+    fun `what the client can take out of a flavor is edited on the option`() {
+        abrir(rascunho = cardapioPizza(), etapaId = "et-p-sab")
+        tocar(nodeWithDescription("Mais opções de Calabresa"), "menu")
+        clicar("O cliente pode tirar")
+        digitarPorRotulo("Novo ingrediente", "Azeitona")
+        clicar("Pronto")
+        val daCasa = opcaoAtual("op-p-calabresa").opcaoDaCasaId
+        assertTrue("Pronto não perde o que foi digitado", rascunhoEstado.lista.first { it.id == daCasa }.retiraveis.any { it.nome == "Azeitona" })
+        assertEquals("a pergunta segue aberta", 0, prontos)
+    }
+
+    @Test
+    fun `optional question can be turned off and on again`() {
+        abrir(rascunho = cardapioPizza(), etapaId = "et-p-borda")
+        rolarAteTexto("Desligar pergunta")
+        clicar("Desligar pergunta")
+        assertFalse(etapaAtual("et-p-borda").ativa)
+        rolarLista(-5000f)
+        clicar("Ligar pergunta")
+        assertTrue(etapaAtual("et-p-borda").ativa)
+    }
+
+    @Test
+    fun `alcohol mark on an option is saved and typed option is not lost on pronto`() {
+        abrir(rascunho = cardapioPizza(), etapaId = "et-p-borda")
+        tocar(nodeWithDescription("Mais opções de Borda de requeijão"), "menu")
+        clicar("Tem álcool (+18)")
+        val daCasa = opcaoAtual("op-p-requeijao").opcaoDaCasaId
+        assertTrue(rascunhoEstado.lista.first { it.id == daCasa }.alcool)
+        digitarPorRotulo("Nova opção", "Borda de alho")
+        clicar("Pronto")
+        assertEquals("fica na tela: falta o preço", 0, prontos)
+        assertTrue(rascunhoEstado.lista.any { it.nome == "Borda de alho" })
+        clicar("Pronto")
+        assertEquals(1, prontos)
+    }
+
+    @Test
     fun `clearing price field writes null and shows missing price warning`() {
         abrir(rascunho = cardapioPizza(), etapaId = "et-p-sab")
 

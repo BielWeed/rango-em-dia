@@ -46,6 +46,9 @@ import com.barberflow.app.adega.data.RestauranteEntity
 import com.barberflow.app.adega.data.ResultadoDaMudanca
 import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.data.resolveStoreTimeZone
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.barberflow.app.cardapio.Acabou
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.CasaAgora
@@ -101,6 +104,8 @@ private enum class TelaDoFluxo {
     PERGUNTA,
 }
 
+private const val RELER_A_HORA_MS = 30_000L
+
 private val ListaDeStringsSaver: Saver<List<String>, Any> = listSaver(
     save = { it },
     restore = { it.toList() },
@@ -110,6 +115,7 @@ private val ListaDeStringsSaver: Saver<List<String>, Any> = listSaver(
  * Aplica em `this` (o cardápio gravado agora) apenas o item [itemId] e eventuais itens novos criados no [rascunho]
  * (como por "Copiar item"), com suas etapas, opções e opções novas da lista da casa.
  * Traz também a categoria do item, quando ela nasceu com ele. Tamanho é de um produto só: não se junta pelo nome.
+ * Nome, álcool e o que pode tirar de uma opção valem para a casa toda; numa opção juntada pelo nome, basta um dos lados ter álcool.
  * Não altera outros itens, não apaga da lista da casa, devolve opções da casa apagadas por fora que este item usa
  * e reaproveita a opção da casa de `this` quando os dois lados criaram o mesmo nome.
  */
@@ -179,12 +185,23 @@ internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String):
     val categoriasUsadas = trazidos.mapTo(HashSet()) { it.categoriaId }
     val categoriasNovas = rascunho.categorias.filter { it.id in categoriasUsadas && it.id !in idsDeCategoria && cardapios.any { c -> c.id == it.cardapioId } }
 
+    // Nome, álcool e o que pode tirar são mudados aqui; "acabou" e dias são de outra tela e ficam como estão no banco.
+    val mudadas = HashMap<String, OpcaoDaCasa>()
+    val juntadasComAlcool = HashSet<String>()
+    for (op in opcoesBrutas) {
+        val daRascunho = rascunhoPorId[op.opcaoDaCasaId] ?: continue
+        val juntada = mapaDaCasa[op.opcaoDaCasaId]
+        if (juntada == null) mudadas[daRascunho.id] = daRascunho else if (daRascunho.alcool) juntadasComAlcool += juntada
+    }
+
     return copy(
         categorias = categorias + categoriasNovas,
         itens = itensAtualizados,
         etapas = etapas.filterNot { it.itemId in idsTrazidos } + etapasTrazidas,
         opcoes = opcoes.filterNot { it.etapaId in etapasSubstituidas } + opcoesTrazidas,
-        lista = if (novasDaCasa.isEmpty()) lista else lista + novasDaCasa,
+        lista = lista.map { o ->
+            mudadas[o.id]?.let { o.copy(nome = it.nome, alcool = it.alcool, retiraveis = it.retiraveis) } ?: if (o.id in juntadasComAlcool) o.copy(alcool = true) else o
+        } + novasDaCasa,
     )
 }
 
@@ -199,6 +216,10 @@ internal fun codificarRascunhoParaBundle(cardapio: CardapioDaCasa): String? {
     val texto = CardapioCodec.encode(cardapio, emptyList())
     return texto.takeIf { it.length <= LIMITE_RASCUNHO_SALVO }
 }
+
+/** "Só hoje" vale para o dia do toque: a tela pode estar aberta desde ontem. */
+internal fun noDiaDeAgora(pedido: Acabou?, agora: Instant, fuso: ZoneId): Acabou? =
+    if (pedido?.soNoDia == null) pedido else Acabou(diaDaCasa(agora, fuso))
 
 private fun chaveNomeOpcao(nome: String): String = nome.trim().lowercase()
 
@@ -263,7 +284,18 @@ internal fun CardapioDaCasaFluxo(
 
     val fuso = remember(botSettings?.timezone) { resolverFuso(botSettings?.timezone) }
     val casaAgora = remember(restaurante) { restaurante.casaAgora() }
-    val instanteAgora = agora()
+    // A tela pode ficar aberta de um dia para o outro: relê a hora, para o estado e o dia não serem os de quando abriu.
+    val dono = LocalLifecycleOwner.current
+    var tique by remember { mutableIntStateOf(0) }
+    LaunchedEffect(dono) {
+        dono.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                tique++
+                delay(RELER_A_HORA_MS)
+            }
+        }
+    }
+    val instanteAgora = tique.let { agora() }
     val dia = remember(instanteAgora, fuso) { diaDaCasa(instanteAgora, fuso) }
 
     var telaNome by rememberSaveable { mutableStateOf(TelaDoFluxo.CARDAPIO.name) }
@@ -560,14 +592,16 @@ internal fun CardapioDaCasaFluxo(
                         telaNome = TelaDoFluxo.TIPO.name
                     }
                 },
-                onAcabouItem = { itemId, acabou ->
+                onAcabouItem = { itemId, pedido ->
+                    val acabou = noDiaDeAgora(pedido, agora(), fuso)
                     executarMudanca { atual, turnos ->
                         atual.copy(
                             itens = atual.itens.map { if (it.id == itemId) it.copy(acabou = acabou) else it },
                         ) to turnos
                     }
                 },
-                onAcabouOpcao = { opcaoDaCasaId, acabou ->
+                onAcabouOpcao = { opcaoDaCasaId, pedido ->
+                    val acabou = noDiaDeAgora(pedido, agora(), fuso)
                     executarMudanca { atual, turnos ->
                         atual.copy(
                             lista = atual.lista.map { if (it.id == opcaoDaCasaId) it.copy(acabou = acabou) else it },

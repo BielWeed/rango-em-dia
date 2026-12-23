@@ -1324,7 +1324,7 @@ class ProcessorInfraGuardsTest {
     fun `conversation hourly cap reached before the confirmation never creates an order silently`() = runBlocking<Unit> {
         reachReviewGated(chat, "c")
         val generation = requireNotNull(bindings.get(chat)).automationSince
-        // Completa 90 respostas na hora sem passar de 20 por minuto.
+        // Completa o teto de respostas da conversa na hora sem passar de 20 por minuto.
         var remaining = MessagingSettings.MAX_CONVERSATION_HOURLY_REPLIES - ADEGA_UNTIL_REVIEW.size
         while (remaining > 0) {
             t += 60_000L
@@ -1337,7 +1337,7 @@ class ProcessorInfraGuardsTest {
         assertFalse(bindings.get(chat)!!.paused)
 
         val blocked = sendGated(chat, "conv-confirm", "1")
-        assertNull("a 91ª resposta da conversa é recusada antes de o motor gravar", blocked)
+        assertNull("a resposta acima do teto da conversa é recusada antes de o motor gravar", blocked)
         assertEquals(0, orderCount())
         assertEquals(OrderStep.REVIEW, step())
         assertNull(db.dao().outboxMessage("reply:conv-confirm"))
