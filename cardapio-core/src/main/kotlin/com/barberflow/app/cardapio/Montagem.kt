@@ -16,6 +16,7 @@ data class CasaNoTurno(
     val conferencias: Map<String, Conferencia>,
     val parada: Boolean,
     val fuso: ZoneId,
+    val agora: Instant,
     val umPorVez: Boolean = true,
 )
 
@@ -31,6 +32,7 @@ fun casaNoTurno(
         conferencias = cardapio.cardapios.associate { it.id to podeConfirmar(it.id, cardapio.cardapios, turnos, semPausa, agora, fuso) },
         parada = estado == EstadoDaCasa.PAUSADA || estado == EstadoDaCasa.FECHADA_PELA_CASA,
         fuso = fuso,
+        agora = agora,
         umPorVez = umPorVez,
     )
 }
@@ -209,7 +211,7 @@ internal class Motor(private val casa: CasaNoTurno) {
 
     fun abrir(m: Montagem, avisos: List<String> = emptyList(), refeita: Boolean = false): Passo {
         val limpa = m.semPendencia()
-        val entradas = listas.entradas()
+        val entradas = listas.entradas(limpa)
         val atalho = listas.atalho()
         return when {
             entradas.isEmpty() ->
@@ -617,6 +619,8 @@ internal class Motor(private val casa: CasaNoTurno) {
     }
 
     private fun mudarQuantidade(m: Montagem, quantidade: Int): Passo {
+        // O turno acabou: o que já estava no carrinho tem os 15 minutos, mas mais uma marmita é item novo. Diminuir pode.
+        m.linha?.let(m.carrinho::getOrNull)?.let { if (quantidade > it.quantidade && !listas.podeEntrar(it.cardapioId)) return verCarrinho(m, listOfNotNull(m.linha), listOf(encerrou(it.cardapioId))) }
         val novo = m.carrinho.mapIndexed { i, l -> if (i == m.linha) l.copy(quantidade = quantidade) else l }
         if (subtotal(novo) == null) return verCarrinho(m, avisos = listOf(Avisos.CHEIO))
         return verCarrinho(m.copy(carrinho = novo), listOfNotNull(m.linha))

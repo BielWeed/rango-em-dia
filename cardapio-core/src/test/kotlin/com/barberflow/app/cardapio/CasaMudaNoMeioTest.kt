@@ -68,6 +68,31 @@ class CasaMudaNoMeioTest {
         assertEquals("${principal.nome}: pedidos encerrados por agora.", c.avisos); assertTrue(c.refeita); assertTrue(c.carrinho.isEmpty()); assertNull(c.m.rascunho)
     }
 
+    @Test fun semComidaABebidaNaoAbrePedidoSozinha() {
+        val semMistura = marmita().comBebidas().acabou("frango", "bife")
+        assertTrue(Conversa(semMistura).comeca().passo is Passo.NadaAVenda)
+        val c = Conversa(marmita().comBebidas()).comeca().escolhe("Marmita").escolhe("M").escolhe("Frango").diz("1 2 4"); c.cardapio = semMistura
+        assertTrue("quem já tem marmita ainda junta a bebida", c.escolhe("Pedir mais").let { v -> v.opcoes.any { "Água" in it || "Bebidas" in it } })
+    }
+
+    @Test fun depoisDoTurnoSoDiminuiAQuantidade() {
+        val c = Conversa(marmita(), quando = "2026-12-25T13:58:00", turnos = listOf(Turno("a", "c", 5, 540, 660, 840))).comeca().escolhe("Marmita").escolhe("M").escolhe("Frango").diz("1 2 4")
+        c.escolhe("Mudar quantidade").diz("3"); assertEquals(3, c.carrinho.single().quantidade)
+        c.quando = "2026-12-25T14:05:00"
+        c.escolhe("Mudar quantidade").diz("10"); assertEquals(3, c.carrinho.single().quantidade); assertTrue(c.avisos, "encerrados" in c.avisos)
+        c.escolhe("Mudar quantidade").diz("2"); assertEquals(2, c.carrinho.single().quantidade)
+    }
+
+    @Test fun oQueAindaAbreHojeSoSeTiverAlgoEComODiaCerto() {
+        val base = marmita(); val principal = base.cardapios.first { it.tipo == TipoCardapio.PRINCIPAL }.id
+        fun com(itemNoite: Boolean) = base.copy(cardapios = base.cardapios + Cardapio("mad", "Madrugada", TipoCardapio.PRINCIPAL), categorias = base.categorias + Categoria("cat-m", "mad", "Lanches"),
+            itens = if (itemNoite) base.itens + Item("lanche", "cat-m", "Lanche", precoCents = 2_000) else base.itens)
+        val turnos = listOf(Turno("m", principal, 5, 600, 660, 1_410), Turno("n", "mad", 5, 1_470, 1_470, 1_740))
+        val c = Conversa(com(true), quando = "2026-12-25T20:00:00", turnos = turnos).comeca(); assertTrue(c.texto, "Madrugada: amanhã a partir das 0h30" in c.texto)
+        assertFalse(Conversa(com(false), quando = "2026-12-25T20:00:00", turnos = turnos).comeca().texto.contains("Madrugada"))
+        assertEquals("Amanhã: pedidos a partir das 0h30", estadoDoCardapio(com(true), turnos, CasaAgora(), "mad", hora("2026-12-25T20:00:00"), SP).detalhe)
+    }
+
     @Test fun semCebolaNuncaSomeCalado() {
         fun tirou() = Conversa(hamburguer()).comeca().escolhe("X-salada").escolhe("Tirar").let { it.diz(it.numero("Cebola")) }.let { if (it.m.tela == Tela.INGREDIENTES) it.pronto() else it }
         val c = tirou(); assertTrue(c.texto, "SEM cebola" in c.texto); val id = c.m.rascunho!!.itemId

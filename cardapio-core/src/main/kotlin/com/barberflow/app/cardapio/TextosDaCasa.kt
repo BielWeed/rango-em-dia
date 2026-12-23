@@ -75,6 +75,9 @@ object TextosDaCasa {
         return (listOfNotNull(saudacao) + linhas + guarda).joinToString("\n")
     }
 
+    /** Aberta e sem nada à venda: diz o que ainda abre hoje, se abrir. */
+    fun nadaAVenda(loja: LojaNoTurno): String = (listOf("Não temos nada à venda agora.") + Listas(loja.casa).aindaHoje()).joinToString("\n")
+
     private fun dia(quando: Instant, loja: LojaNoTurno): String {
         val data = quando.atZone(loja.casa.fuso).toLocalDate()
         return when (ChronoUnit.DAYS.between(loja.agora.atZone(loja.casa.fuso).toLocalDate(), data)) {

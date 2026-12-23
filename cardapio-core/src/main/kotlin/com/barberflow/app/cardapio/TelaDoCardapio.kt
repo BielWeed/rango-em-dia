@@ -87,7 +87,8 @@ fun estadoDoCardapio(
         return EstadoDoCardapio(true, "Valendo agora", "Hoje: pedidos das ${hora(j.aceitaDe, fuso)} às ${hora(j.aceitaAte, fuso)}")
     }
     mCardapio.aindaHoje.firstOrNull()?.let { j ->
-        return EstadoDoCardapio(false, "Fechado agora", "Hoje: pedidos a partir das ${hora(j.aceitaDe, fuso)}")
+        val dia = if (j.aceitaDe.atZone(fuso).toLocalDate() == agora.atZone(fuso).toLocalDate()) "Hoje" else "Amanhã"
+        return EstadoDoCardapio(false, "Fechado agora", "$dia: pedidos a partir das ${hora(j.aceitaDe, fuso)}")
     }
     val proxima = mCardapio.proxima ?: return EstadoDoCardapio(false, "Fechado agora", "")
     return EstadoDoCardapio(

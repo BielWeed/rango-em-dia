@@ -134,7 +134,7 @@ class DuvidasTest {
 
     @Test fun trocarOTamanhoNaoMostraMarcadoOQueNaoCabe() {
         val c = marmita(); val m = c.copy(etapas = c.etapas.map { if (it.id == "aco") it.copy(limitePorTamanho = mapOf("tam.p" to Limite(0, 2))) else it })
-        val x = Fechando(m).comeca().faz("Marmita", "G,", "Frango", "Pronto", "1 2 4", "Repetir com mudança", "Tamanho", "P,")
+        val x = Fechando(m).comeca().faz("Marmita", "G,", "Frango", "1 2 4", "Repetir com mudança", "Tamanho", "P,")
         assertEquals(x.texto, "aco", x.p.montagem.etapaId); assertFalse(x.texto, "✓ Feijão" in x.texto); assertTrue(x.texto, "✓ Frango" in x.texto)
         x.diz("1"); assertTrue(x.texto, "✓ Arroz" in x.texto); assertFalse(x.texto, "✓ Salada" in x.texto)
     }

@@ -28,6 +28,13 @@ class EstadoNaTelaTest {
     }
 
     @Test
+    fun abertaSemNadaAVendaDizIssoADona() {
+        val agora = hora("2026-12-25T12:00:00"); val c = marmita(); val turnos = oDiaTodo(c)
+        fun titulo(c: CardapioDaCasa) = momento(c.cardapios, turnos, CasaAgora(), agora, SP).let { estadoNaTela(it, c.cardapios, CasaAgora(), entregaPadrao, null, agora, SP, vendeAlgoAgora(c, it)).titulo }
+        assertEquals("Marmitas valendo até 6h", titulo(c)); assertEquals("Nenhum produto à venda agora. Veja a aba Cardápio.", titulo(c.acabou("frango", "bife")))
+    }
+
+    @Test
     fun abertaUmDoisETresCardapiosComHoraQueAcabaPrimeiroEPrazos() {
         val um = listOf(Turno("m5", "marmitas", 5, 600, 660, 840))
         assertEquals(

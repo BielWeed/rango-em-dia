@@ -98,6 +98,7 @@ import com.barberflow.app.cardapio.estadoCardapioEstragado
 import com.barberflow.app.cardapio.estadoNaTela
 import com.barberflow.app.cardapio.estadoSemCardapio
 import com.barberflow.app.cardapio.momento
+import com.barberflow.app.cardapio.vendeAlgoAgora
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.instalacao.ALERTS_OFF_TEXT
 import com.barberflow.app.instalacao.blockedAlertsText
@@ -268,6 +269,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     retirada = retirada,
                     agora = agora,
                     fuso = casaZone,
+                    vendeAlgo = vendeAlgoAgora(guardado.cardapio, m),
                 )
             }
         }
@@ -1768,6 +1770,7 @@ private fun NewOrderCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CompactOrderCard(
     order: Order,

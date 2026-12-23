@@ -141,8 +141,10 @@ internal class Listas(private val casa: CasaNoTurno) {
     private fun acompanhantes(): List<String> = casa.momento.acompanhantes.filter { podeEntrar(it) }.filter { visiveis(it).isNotEmpty() }
 
     /** Um principal só: as categorias dele. Dois ou mais: qual cardápio. Os acompanhantes vêm sempre por último. */
-    fun entradas(): List<String> {
+    fun entradas(m: Montagem): List<String> {
         val principais = principais()
+        // Acabou a comida: refrigerante sozinho não é o que a casa entrega. Quem já tem algo no carrinho ainda pode juntar um.
+        if (principais.isEmpty() && m.carrinho.isEmpty()) return emptyList()
         val primeiras = if (principais.size == 1) visiveis(principais.single()).map { "categoria:${it.id}" } else principais.map { "cardapio:$it" }
         return primeiras + acompanhantes().map { "cardapio:$it" }
     }
@@ -178,10 +180,14 @@ internal class Listas(private val casa: CasaNoTurno) {
         return Opcao(token, if (token.startsWith("cardapio:")) nomeCardapio(id) else c.categorias.first { it.id == id }.nome)
     }
 
-    private fun aindaHoje(): List<String> = casa.momento.aindaHoje.map { "${nomeCardapio(it.cardapioId)}: hoje a partir das ${hora(it.aceitaDe, casa.fuso)}" }
+    /** Só o que terá algo à venda. O turno da madrugada é do dia da casa de hoje, mas às 20h "hoje às 0h30" já teria passado. */
+    fun aindaHoje(): List<String> = casa.momento.aindaHoje.filter { visiveis(it.cardapioId).isNotEmpty() }.map {
+        val mesmoDia = it.aceitaDe.atZone(casa.fuso).toLocalDate() == casa.agora.atZone(casa.fuso).toLocalDate()
+        "${nomeCardapio(it.cardapioId)}: ${if (mesmoDia) "hoje" else "amanhã"} a partir das ${hora(it.aceitaDe, casa.fuso)}"
+    }
 
     private fun inicio(m: Montagem): Desenho? {
-        val entradas = entradas().ifEmpty { return null }
+        val entradas = entradas(m).ifEmpty { return null }
         return paginado(m.pagina, entradas.map(::entrada), verCarrinho(m)).copy(titulo = titulo(m), extra = aindaHoje())
     }
 
@@ -212,7 +218,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         val categoria = categoria(m) ?: return null
         val itens = itensDaCategoria(c, categoria.id, hoje).ifEmpty { return null }
         // A saída vai sozinha, como o "Nenhum": por isso é uma só.
-        val saida = verCarrinho(m).ifEmpty { if (entradas().size > 1) listOf(Opcao(VOLTAR, "Voltar")) else emptyList() }
+        val saida = verCarrinho(m).ifEmpty { if (entradas(m).size > 1) listOf(Opcao(VOLTAR, "Voltar")) else emptyList() }
         // Trinta itens com descrição comprida não cabem numa mensagem: aí fica só nome e preço em todos.
         val comDescricao = itens.sumOf { it.item.descricao.length } <= MAX_DESCRICOES
         fun descricao(i: Item) = if (comDescricao && i.descricao.isNotBlank()) "\n${limpo(i.descricao)}" else ""

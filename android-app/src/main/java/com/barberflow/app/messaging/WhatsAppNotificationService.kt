@@ -14,6 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.barberflow.app.BuildConfig
 import com.barberflow.app.activation.ActivationRuntime
 import com.barberflow.app.adega.conversation.ProductionOrderEngine
+import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.DataMaintenanceLock

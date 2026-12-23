@@ -29,13 +29,15 @@ fun estadoNaTela(
     retirada: Prazo?,
     agora: Instant,
     fuso: ZoneId,
+    vendeAlgo: Boolean = true,
 ): EstadoNaTela {
     val prazos = textoDosPrazos(entrega, retirada)
     return when (momento.estado) {
         EstadoDaCasa.ABERTA -> EstadoNaTela(
             situacao = SituacaoNaTela.ABERTA,
             botao = "Casa aberta",
-            titulo = tituloAberta(momento, cardapios, fuso),
+            // No horário, mas tudo acabou ou não é do dia: o robô está dizendo ao cliente que não tem nada.
+            titulo = if (vendeAlgo) tituloAberta(momento, cardapios, fuso) else "Nenhum produto à venda agora. Veja a aba Cardápio.",
             prazos = prazos,
         )
         EstadoDaCasa.PAUSADA -> EstadoNaTela(
@@ -83,6 +85,13 @@ fun estadoCardapioEstragado(entrega: Prazo?, retirada: Prazo?): EstadoNaTela = E
     titulo = "O cardápio não abriu. Veja a aba Cardápio.",
     prazos = textoDosPrazos(entrega, retirada),
 )
+
+/** Algum cardápio principal que vale agora tem produto que o cliente consegue pedir. */
+fun vendeAlgoAgora(c: CardapioDaCasa, momento: Momento): Boolean {
+    val valendo = momento.valendo.map { it.cardapioId }.toSet()
+    val categorias = c.categorias.filter { it.ativa && it.cardapioId in valendo }.map { it.id }.toSet()
+    return c.itens.any { it.categoriaId in categorias && situacao(c, it.id, momento.dia) is Situacao.AVenda }
+}
 
 private fun tituloAberta(momento: Momento, cardapios: List<Cardapio>, fuso: ZoneId): String {
     val acabaPrimeiro = momento.valendo.minOfOrNull { it.aceitaAte } ?: return "Casa aberta"

@@ -57,7 +57,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
         // 2 horas parado: começa do zero, antes de qualquer comando. Casa aberta encerra o silêncio do aviso de casa fechada.
         val atual = if (ctx.timedOut) OrderConversationState(orderKey = novaChave()).comAvisoDe(antes) else antes.copy(balao = null)
-        val aberta = if (loja.recebendo) atual.copy(closedNoticeUntil = null, closedNoticeOutboxId = null) else atual
+        // Vale também para quem ainda fecha o pedido nos 15 minutos: se o robô voltou a falar com ele, o fim precisa ser dito.
+        val aberta = if (atende(atual, loja)) atual.copy(closedNoticeUntil = null, closedNoticeOutboxId = null) else atual
         // A chave do pedido gravado nunca segue adiante: com ela, o próximo pedido seria tomado por repetição deste e se perderia.
         val s = if (aberta.step == OrderStep.COMPLETE) aberta.copy(orderKey = novaChave(), pedido = Pedido(temLocalizacao = aberta.pedido.temLocalizacao)) else aberta
         if (input.mediaKind != MediaKind.TEXT) return midia(s, input, ctx, loja)
@@ -287,7 +288,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             }
             is Andamento.Menu -> menu(com.copy(pedido = a.pedido.deVoltaAoMenu()), ctx, loja).somando(efeitos)
             is Andamento.NadaAVenda ->
-                (if (loja.recebendo) menu(com, ctx, loja, a.avisos + NADA_A_VENDA) else fechada(com, ctx, loja, a.avisos.joinToString(" ").ifEmpty { null })).somando(efeitos)
+                (if (loja.recebendo) menu(com, ctx, loja, a.avisos + TextosDaCasa.nadaAVenda(loja)) else fechada(com, ctx, loja, a.avisos.joinToString(" ").ifEmpty { null })).somando(efeitos)
             is Andamento.Parada -> fechada(com, ctx, loja).somando(efeitos)
             is Andamento.ChamarPessoa -> pessoa(com, TextosDaCasa.SO_PESSOA)
             is Andamento.Confirmado -> error("confirmação só sai de noPedido")
@@ -483,7 +484,6 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         const val MAX_PEDIDOS = 5
         const val MAX_DUVIDAS = 5
         const val NAO_ENTENDI_O_MENU = "Não entendi. Responda só com o número."
-        const val NADA_A_VENDA = "Não temos nada à venda agora."
         const val CONTINUE = "Para continuar, responda à última pergunta."
         const val LOCAL = "Recebi sua localização. Ela vai junto com o endereço."
         val COMPROVANTES = setOf(MediaKind.IMAGE, MediaKind.IMAGE_WITH_CAPTION, MediaKind.DOCUMENT)

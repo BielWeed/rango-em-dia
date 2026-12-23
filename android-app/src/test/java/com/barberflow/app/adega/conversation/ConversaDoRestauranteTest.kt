@@ -100,6 +100,12 @@ class ConversaDoRestauranteTest {
         assertTrue(p.fala, "áudio" in p.fala!!); assertTrue(p.fala, "nome" in p.fala!!); assertEquals(OrderStep.ASK_NAME, p.s.step)
     }
 
+    @Test fun depoisDeVoltarDaPausaOFimDosQuinzeMinutosEDito() {
+        val p = naEntrega(); p.hora = "14:05"; p.casa = CasaAgora(pausa = Pausa.AteEuVoltar); p.diz("1"); assertTrue(p.fala, "pausa" in p.fala.orEmpty())
+        p.casa = CasaAgora(); p.hora = "14:08"; p.diz("oi", "1"); assertTrue("voltou a atender", p.fala != null)
+        p.hora = "14:16"; p.diz("1"); assertTrue("ficou mudo", p.fala.orEmpty().contains("Estamos fechados agora."))
+    }
+
     @Test fun nomeComNadaAVendaNaoPerguntaDeNovo() {
         val vazio = SampleRestaurante.cardapio("marmita").let { c -> c.copy(itens = c.itens.map { it.copy(ativo = false) }) }
         val p = Papo("12:00", vazio, AdegaTestFixture.newCustomer()).diz("oi", "Ana Paula")
