@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -105,7 +106,7 @@ class TelaCheiaDialogTest : ClientesHarness() {
 
     @Test
     @Config(sdk = [34])
-    fun `no Android 14 e antes a janela fica exatamente como o Compose a deixa`() {
+    fun `no Android 14 a janela fica como o Compose a deixa, fora o teclado`() {
         // As duas janelas lado a lado: a do Dialog como antes (controle) e a da tela cheia.
         mostrar {
             androidx.compose.ui.window.Dialog(
@@ -133,6 +134,21 @@ class TelaCheiaDialogTest : ClientesHarness() {
         @Suppress("DEPRECATION")
         val ajuste = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         assertEquals(ajuste, janela.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun `no Android 14 a janela define as barras de proposito para o sistema nao somar o teclado`() {
+        // O valor é igual ao padrão, com ou sem o conserto. O que muda é a marca de "definido pelo aplicativo", escondida do SDK.
+        assertFalse("controle: o Dialog comum não define", defineOsInsets(mostrarDialogoComoAntes()))
+        fechaHarness()
+        assertTrue("sem a marca, o teclado cobre o campo", defineOsInsets(mostrarTelaCheia()))
+    }
+
+    private fun defineOsInsets(janela: Window): Boolean {
+        val tipo = WindowManager.LayoutParams::class.java
+        val marca = tipo.getField("PRIVATE_FLAG_FIT_INSETS_CONTROLLED").getInt(null)
+        return tipo.getField("privateFlags").getInt(janela.attributes) and marca != 0
     }
 
     // ---- recorte da câmera e teclado -------------------------------------------------------------------------------------
