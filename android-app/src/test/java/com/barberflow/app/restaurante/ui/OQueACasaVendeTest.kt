@@ -61,7 +61,7 @@ class OQueACasaVendeTest : ClientesHarness() {
             )
         }
 
-        assertEquals(15, MODELOS.size)
+        assertEquals(16, MODELOS.size)
         for (modelo in MODELOS) {
             val cartao = clickableWithText(modelo.nome)
             assertEquals(Role.Checkbox, cartao.role())

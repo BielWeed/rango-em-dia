@@ -6,13 +6,15 @@ import org.junit.Test
 
 /** Letra por letra, contra as telas aprovadas em `docs/design/2026-12-restaurante`. */
 class FalasTest {
+    private val MONTANDO_COM_FRANGO = "*Montando: Marmita M*\n✓ Frango grelhado\n\n"
+
     @Test fun conversaDaMarmita() {
         val c = Conversa(marmita()).comeca().escolhe("Marmita")
         assertEquals("*Marmita: qual tamanho?*\n1 P, 1 mistura, R$ 18,00\n2 M, 1 mistura, R$ 22,00\n3 G, até 2 misturas, R$ 27,00\n0 Menu principal", c.texto)
         assertEquals("*Marmita M: escolha 1 mistura*\n1 Bife acebolado\n2 Frango grelhado\n0 Menu principal", c.diz("2").texto)
         assertEquals(
-            "*Marmita M: escolha até 3 acompanhamentos*\n1 Arroz\n2 Feijão\n3 Macarrão\n4 Salada\n5 Nenhum\n\nResponda os números juntos. Exemplo: 1 2 4\n0 Menu principal",
-            c.diz("2").texto,
+            "*Escolha até 3 acompanhamentos*\n1 Arroz\n2 Feijão\n3 Macarrão\n4 Salada\n5 Nenhum\n\nMande um número por vez.\n0 Menu principal",
+            c.diz("2").texto.also { assertTrue(it, it.startsWith(MONTANDO_COM_FRANGO)) }.removePrefix(MONTANDO_COM_FRANGO),
         )
         assertEquals(
             "*Marmita M, R$ 22,00*\nFrango grelhado. Arroz, feijão, salada.\n\n*Subtotal: R$ 22,00*\n" +
@@ -26,27 +28,41 @@ class FalasTest {
         assertEquals("*Pizza: qual tamanho?*\n1 Broto, 1 sabor\n2 Grande, até 2 sabores\n0 Menu principal", c.texto)
         assertEquals(
             "*Pizza grande: escolha 1 ou 2 sabores*\n1 Calabresa, R$ 48,00\n2 Da casa, R$ 70,00 (só sozinho)\n3 Frango com catupiry, R$ 54,00\n4 Portuguesa, R$ 56,00\n\n" +
-                "Dois sabores: o preço é a média dos dois. Exemplo: 1 4\n0 Menu principal",
+                "Dois sabores: o preço é a média dos dois.\nMande um número por vez.\n0 Menu principal",
             c.diz("2").texto,
         )
-        assertEquals("*Pizza grande: quer borda?*\n1 Cheddar, + R$ 8,00\n2 Sem borda\n0 Menu principal", c.diz("1 3").texto)
+        assertEquals("*Montando: Pizza grande*\n✓ Calabresa\n✓ Frango com catupiry\n\n*Quer borda?*\n1 Cheddar, + R$ 8,00\n2 Sem borda\n0 Menu principal", c.diz("1 3").texto)
     }
 
+    /** O produto que já vem pronto: uma pergunta só, e quem quer do jeito que vem responde 1. */
     @Test fun sanduiche() {
         val c = Conversa(hamburguer()).comeca().escolhe("X-salada")
         assertEquals(
-            "*X-salada: quer adicionais? Até 3*\n1 Bacon, + R$ 5,00\n2 Bacon em dobro, + R$ 9,00\n3 Ovo, + R$ 3,00\n4 Nenhum\n\n" +
-                "Responda os números juntos. Exemplo: 1 3\n0 Menu principal",
+            "*X-salada, R$ 25,00. Como você quer?*\n1 Quero assim mesmo\n2 Colocar adicionais\nBacon, Bacon em dobro, Ovo\n3 Colocar bebida do combo\nChope, Suco\n" +
+                "4 Tirar ingrediente\nTomate, Cebola\n0 Menu principal",
             c.texto,
         )
-        c.diz("1 3").escolhe("Suco").escolhe("Tirar ingrediente")
-        assertEquals("*O que quer tirar?*\n1 Tomate\n2 Cebola\n3 Não tirar nada\n\nPode mandar mais de um. Exemplo: 1 2\n0 Menu principal", c.texto)
-        assertTrue(c.diz("1 2").texto.startsWith("*X-salada, R$ 40,00*\nCom bacon e ovo a mais. Bebida do combo: suco. SEM tomate, SEM cebola.\n\n*Subtotal: R$ 40,00*\n"))
+        assertEquals(
+            "*X-salada: quer adicionais? Até 3*\n1 Bacon, + R$ 5,00\n2 Bacon em dobro, + R$ 9,00\n3 Ovo, + R$ 3,00\n4 Nenhum\n\nMande um número por vez.\n0 Menu principal",
+            c.diz("2").texto,
+        )
+        assertEquals(
+            "*Montando: X-salada*\n✓ Bacon\n\n*Pode escolher mais 2 adicionais*\n1 Bacon, + R$ 5,00 ✓\n2 Bacon em dobro, + R$ 9,00\n3 Ovo, + R$ 3,00\n" +
+                "4 Pronto, pode seguir\n5 Escolher de novo\n\nMande um número por vez.\n0 Menu principal",
+            c.diz("1").texto,
+        )
+        c.diz("3").diz("4")
+        assertTrue(c.texto, c.texto.startsWith("*Montando: X-salada*\n✓ Bacon\n✓ Ovo\n\n*Ficou R$ 33,00. Quer mudar mais alguma coisa?*\n1 Pronto, pode seguir\n2 Mudar adicionais\n"))
+        c.diz("3").escolhe("Suco").diz("4")
+        assertTrue(c.texto, c.texto.contains("*O que quer tirar?*\n1 Tomate\n2 Cebola\n3 Não tirar nada\n\nMande um número por vez.\n"))
+        assertTrue(c.diz("1").texto, c.texto.startsWith("*X-salada*\nSEM tomate\n\n*Quer tirar mais algum?*\n1 Tomate ✓\n2 Cebola\n3 Pronto, pode seguir\n4 Escolher de novo\n"))
+        assertTrue(c.diz("2").texto, c.texto.startsWith("*Montando: X-salada*\n✓ Bacon\n✓ Ovo\n✓ Suco\nSEM tomate\nSEM cebola\n\n*Ficou R$ 40,00."))
+        assertTrue(c.diz("1").texto, c.texto.startsWith("*X-salada, R$ 40,00*\nCom bacon e ovo a mais. Bebida do combo: suco. SEM tomate, SEM cebola.\n\n*Subtotal: R$ 40,00*\n"))
     }
 
     @Test fun conversaDasEsfirras() {
         val c = Conversa(esfirras()).comeca()
-        assertEquals("*Esfirras: escolha uma ou mais*\n1 Carne, R$ 7,00\n2 Frango, R$ 7,00\n3 Queijo, R$ 7,50\n\nResponda os números juntos. Exemplo: 1 3\n0 Menu principal", c.texto)
+        assertEquals("*Esfirras: qual vai ser?*\n1 Carne, R$ 7,00\n2 Frango, R$ 7,00\n3 Queijo, R$ 7,50\n\nMande um número por vez. Depois dá para pedir mais.\n0 Menu principal", c.texto)
         assertEquals("*Quantas de cada, nesta ordem?*\nCarne, Queijo\n\nExemplo: 3 2\n0 Menu principal", c.diz("1 3").texto)
         assertTrue(c.diz("3 2").texto.startsWith("*3x Carne, R$ 21,00*\n*2x Queijo, R$ 15,00*\n\n*Subtotal: R$ 36,00*\n1 Fechar pedido"))
     }
@@ -79,15 +95,6 @@ class FalasTest {
     @Test fun dinheiroEHora() {
         assertEquals(listOf("R$ 0,05", "R$ 51,00", "R$ 1.234,56", "R$ 1.000.000,00"), listOf(5L, 5_100L, 123_456L, Cents.MAX).map(::reais))
         assertEquals("18h", hora(hora("2026-12-25T18:00:00"), SP)); assertEquals("18h05", hora(hora("2026-12-25T18:05:00"), SP))
-    }
-
-    @Test fun oExemploSempreSeriaAceito() {
-        for (total in 2..12) for (min in 0..4) for (max in maxOf(min, 2)..5) {
-            if (total < max) continue
-            val frase = exemplo("x", (1..total).toList(), max, min).single()
-            val lida = lerEscolhas(listOf(frase.substringAfter("Exemplo: ")), total, Limite(min, max))
-            assertTrue("$total $min $max $frase", lida is Resposta.Numeros)
-        }
     }
 
     @Test fun cadaMotivoTemFraseENenhumaCulpaOCliente() {

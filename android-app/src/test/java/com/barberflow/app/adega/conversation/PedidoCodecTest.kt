@@ -55,7 +55,7 @@ class PedidoCodecTest {
     private fun comUmaLinha(): Pedido {
         val loja = SampleRestaurante.loja(SampleRestaurante.cardapio("marmita"), agora)
         var p = fazerPedido(Pedido(), null, loja).pedido
-        for (r in listOf("1", "2", "1", "1 2")) p = responder(p, listOf(r), null, loja).pedido
+        for (r in listOf("1", "2", "1", "1 2", "pronto")) p = responder(p, listOf(r), null, loja).pedido
         assertEquals(1, p.montagem.carrinho.size)
         return p
     }
@@ -75,6 +75,13 @@ class PedidoCodecTest {
     @Test fun campoDesconhecidoEIgnorado() {
         val p = comUmaLinha()
         assertEquals(p, PedidoCodec.decode(PedidoCodec.encode(p).put("campoDeAmanha", 1)))
+    }
+
+    /** Atualizar o aplicativo no meio de uma conversa não pode apagar o pedido de ninguém. */
+    @Test fun conversaGuardadaPelaVersaoAnteriorAbre() {
+        val p = comUmaLinha().copy(endereco = "Rua das Flores, 120")
+        val velho = PedidoCodec.encode(p).apply { remove("enderecoConferido"); getJSONObject("montagem").remove("marcados") }
+        assertEquals(p, PedidoCodec.decode(velho)); assertEquals("pede para conferir uma vez", false, PedidoCodec.decode(velho).enderecoConferido)
     }
 
     @Test fun oQueNaoFechaERecusado() {

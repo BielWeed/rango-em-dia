@@ -286,6 +286,34 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
     }
 
     @Test
+    fun `new item asks its type first and pasta is born with its own questions`() {
+        semear("esfirra", "bebidas")
+        abrirFluxo()
+        esperar("cardápio carregou") { texts().contains("+ Item") }
+        clicar("+ Item")
+        esperar("pergunta o tipo antes de abrir o item") { texts().contains("O que vai cadastrar?") }
+        mostra("ESFIRRAS", "Só nome e preço", "Com adicional e retirada", "Marmita", "Macarrão", "Pizza", "Combo")
+
+        voltarAndroid()
+        esperar("voltar não cria nada") { roots().size == 1 }
+        val antes = prontoDoBanco().cardapio
+        clicar("+ Item")
+        esperar("abriu de novo") { texts().contains("O que vai cadastrar?") }
+        clicar("Macarrão")
+        esperar("o item abriu com as perguntas do macarrão") {
+            val t = texts(); t.contains("O que o robô pergunta") && t.contains("Massa") && t.contains("Molho")
+        }
+        assertEquals("nada gravado antes de Salvar", antes, prontoDoBanco().cardapio)
+
+        clicar("Salvar")
+        esperar("macarrão gravado") { prontoDoBanco().cardapio.itens.any { it.nome == "Macarrão" } }
+        val depois = prontoDoBanco().cardapio
+        val categoria = depois.categorias.first { it.id == depois.itens.first { i -> i.nome == "Macarrão" }.categoriaId }
+        assertEquals("esfirra é lista de vários: o macarrão ganha a categoria dele", "Macarrão", categoria.nome)
+        assertEquals(antes.itens.size + 1, depois.itens.size); assertEquals(emptyList<Problema>(), conferir(depois))
+    }
+
+    @Test
     fun `refused save keeps draft on screen and shows problem message`() {
         val inicial = semear("prato", "marmita")
         val cardapioPratosId = inicial.cardapio.cardapios.first { it.nome == "Pratos" }.id

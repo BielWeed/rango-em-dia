@@ -122,15 +122,16 @@ fun CardapioDaCasa.comCopiaDoItem(itemId: String, nome: String, novoId: () -> St
     )
 }
 
-/** Soma um cardápio novo. Opção de mesmo nome é a mesma; se uma das duas tem álcool, a que fica tem, para a idade nunca deixar de ser perguntada. */
+/** Soma um cardápio novo. Opção de mesmo nome é a mesma, menos tamanho, que é de um produto só; se uma das duas tem álcool, a que fica tem, para a idade nunca deixar de ser perguntada. */
 fun CardapioDaCasa.juntar(novo: CardapioDaCasa): CardapioDaCasa {
     if (novo == CardapioDaCasa()) return this
     val existentes = mutableMapOf<String, String>()
-    for (o in lista) existentes.getOrPut(chaveNome(o.nome)) { o.id }
+    val tamanhosDaqui = tamanhos(); val tamanhosNovos = novo.tamanhos()
+    for (o in lista) if (o.id !in tamanhosDaqui) existentes.getOrPut(chaveNome(o.nome)) { o.id }
     val mapaCasa = mutableMapOf<String, String>()
     val listaNova = mutableListOf<OpcaoDaCasa>()
     for (o in novo.lista) {
-        val id = existentes[chaveNome(o.nome)]
+        val id = if (o.id in tamanhosNovos) null else existentes[chaveNome(o.nome)]
         if (id != null) mapaCasa[o.id] = id else listaNova += o
     }
     val deslocCardapio = (cardapios.maxOfOrNull { it.ordem } ?: -1) + 1 - (novo.cardapios.minOfOrNull { it.ordem } ?: 0)

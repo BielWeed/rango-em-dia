@@ -15,6 +15,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], manifest = Config.NONE)
 class RobotSimulatorTest {
+    private companion object { val OPCAO = Regex("[1-9][0-9]? .+") }
+
     private val meioDia = java.time.Instant.parse("2026-12-25T15:00:00Z").toEpochMilli()
 
     private class Papo(modelo: String, inicio: Long) {
@@ -23,12 +25,16 @@ class RobotSimulatorTest {
         var respostas = 0
         val fala: String get() = robo.bubbles.value.last { !it.fromClient }.text
 
+        fun numero(comeco: String): String? =
+            if (robo.bubbles.value.isEmpty()) null else fala.lines().firstOrNull { it.matches(OPCAO) && it.substringAfter(' ').startsWith(comeco) }?.substringBefore(' ')
+
         /** O texto como o cliente digita, ou o começo da opção que ele quer. */
         fun diz(vararg falas: String): Papo {
             for (f in falas) {
-                val linha = if (robo.bubbles.value.isEmpty()) null else fala.lines().firstOrNull { it.substringAfter(' ', "").startsWith(f) }?.takeIf { it.first().isDigit() }
                 val antes = robo.bubbles.value.count { !it.fromClient }
-                runBlocking { robo.send(linha?.substringBefore(' ') ?: f) }
+                runBlocking { robo.send(numero(f) ?: f) }
+                // Escolheu o que queria: termina a pergunta que aceita mais de um.
+                if (f != "Pronto" && fala.contains("Escolher de novo")) { agora += 10_000; runBlocking { robo.send(numero("Pronto")!!) } }
                 agora += 10_000; respostas += robo.bubbles.value.count { !it.fromClient } - antes
             }
             return this
@@ -44,25 +50,25 @@ class RobotSimulatorTest {
             p.fala,
         )
         p.diz("Ana Paula"); assertTrue(p.fala, p.fala.startsWith("Prazer, Ana Paula!\n*O que vai ser hoje?*\n1 Marmita"))
-        p.diz("Marmita", "M,", "Frango", "1 2 4", "Fechar", "Entregar", "Centro", "Rua das Flores, 120, portão azul", "Pix")
+        p.diz("Marmita", "M,", "Frango", "1 2 4", "Fechar", "Entregar", "Centro", "Rua das Flores, 120, portão azul", "Está certo", "Pix")
         assertTrue(p.fala, p.fala.startsWith("*Confira seu pedido*\n1x Marmita M: ")); assertTrue(p.fala, p.fala.contains("*Total: R$ 27,00, com a entrega*"))
         p.diz("Confirmar")
         assertEquals(
             "*Recebemos seu pedido #1.*\nA casa vai conferir e avisar por aqui.\n\n*Chave Pix*\npix@cantinadavila.exemplo\nCantina da Vila, R$ 27,00\nMande o comprovante nesta conversa.\n\nNÃO É DOCUMENTO FISCAL",
             p.fala,
         )
-        assertTrue("cliente novo em até 12 respostas: ${p.respostas}", p.respostas <= 12)
+        assertTrue("cliente novo em até 13 respostas, com o endereço conferido: ${p.respostas}", p.respostas <= 13)
     }
 
     @Test fun clienteConhecidoERepetir() {
-        val p = papo().diz("oi", "Ana", "Marmita", "M,", "Frango", "1 2 4", "Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Pix", "Confirmar")
+        val p = papo().diz("oi", "Ana", "Marmita", "M,", "Frango", "1 2 4", "Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Pix", "Confirmar")
         p.respostas = 0
         assertEquals("Olá, Ana!\n1 Fazer pedido\n2 Repetir o último\n3 Meu pedido\n4 Falar com a casa\n5 Apagar meus dados", p.diz("boa noite").fala)
         p.diz("Fazer pedido"); assertTrue(p.fala, p.fala.startsWith("Você já tem o pedido #1 em andamento. Este será outro pedido, separado.\n\n*O que vai ser hoje?*"))
         p.diz("Marmita", "G,", "1 2", "1", "Fechar")
         assertTrue(p.fala, p.fala.startsWith("*Igual à última vez?*\nEntregar: Rua das Flores, 120, Centro, R$ 5,00\nPagar: Pix\n"))
         p.diz("Sim", "Confirmar"); assertTrue(p.fala, p.fala.startsWith("*Recebemos seu pedido #2.*"))
-        assertTrue("conhecido em até 9 respostas: ${p.respostas}", p.respostas <= 9)
+        assertTrue("conhecido em até 10 respostas: ${p.respostas}", p.respostas <= 10)
         p.respostas = 0
         p.diz("oi", "Repetir", "Sim", "Confirmar"); assertTrue(p.fala, p.fala.startsWith("*Recebemos seu pedido #3.*")); assertTrue("repetir em até 5: ${p.respostas}", p.respostas <= 5)
     }
@@ -70,7 +76,7 @@ class RobotSimulatorTest {
     @Test fun pizzaComCervejaTrocoEObservacao() {
         val p = papo("pizza").diz("oi", "Rafael", "Pizza", "Grande", "1 3", "Sem borda", "Tirar ingrediente", "1", "Pedir mais", "Bebidas", "Cerveja")
         assertEquals("*Para incluir Cerveja lata, confirme: você tem 18 anos ou mais?*\n1 Tenho 18 anos ou mais\n2 Tenho menos de 18\n0 Menu principal", p.fala)
-        p.diz("Tenho 18", "1", "Fechar", "Entregar", "Jardim", "Rua Ipê, 45", "Dinheiro, com", "100", "Escrever", "cortar em 12 pedaços")
+        p.diz("Tenho 18", "1", "Fechar", "Entregar", "Jardim", "Rua Ipê, 45", "Está certo", "Dinheiro, com", "100", "Escrever", "cortar em 12 pedaços")
         assertTrue(p.fala, p.fala.contains("SEM cebola") && p.fala.contains("Dinheiro, troco para R$ 100,00\nObservação: cortar em 12 pedaços"))
         p.diz("Confirmar"); assertTrue(p.fala, p.fala.contains("\nTenha um documento com foto na entrega.\n"))
     }
@@ -114,7 +120,7 @@ class RobotSimulatorTest {
         runBlocking { p.robo.sendAudio() }; assertTrue(p.fala, p.fala.startsWith("Por aqui não consigo ouvir áudio") && p.fala.contains("qual tamanho?*"))
         runBlocking { p.robo.sendLocation() }; assertTrue(p.fala, p.fala.startsWith("Recebi sua localização.") && p.fala.contains("qual tamanho?*"))
         p.diz("M,", "Frango", "1", "Fechar", "Entregar", "Centro"); assertEquals("*Qual é o número e um ponto de referência?*", p.fala)
-        p.diz("120", "Pix", "Confirmar"); runBlocking { p.robo.sendPhoto() }
+        p.diz("120", "Está certo", "Pix", "Confirmar"); runBlocking { p.robo.sendPhoto() }
         assertEquals("Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #1.", p.fala)
     }
 
@@ -128,7 +134,7 @@ class RobotSimulatorTest {
     @Test fun segundoPedidoIgualNuncaSePerde() {
         // Do pedido recebido até o menu, por todos os caminhos: a chave do pedido gravado não pode seguir para o próximo.
         for (volta in listOf(listOf("0"), listOf("menu"), listOf("meu pedido"), listOf("apagar", "Não"), listOf("oi"))) {
-            val p = papo().diz("oi", "Ana", "Marmita", "M,", "Frango", "1", "Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Pix", "Confirmar")
+            val p = papo().diz("oi", "Ana", "Marmita", "M,", "Frango", "1", "Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Pix", "Confirmar")
             p.diz(*volta.toTypedArray()).diz("Repetir", "Sim", "Confirmar"); assertTrue("$volta: ${p.fala}", p.fala.startsWith("*Recebemos seu pedido #2.*"))
         }
     }
@@ -147,6 +153,7 @@ class RobotSimulatorTest {
                 val nova = when {
                     p.fala.contains("Rua, número") -> "Rua das Flores, 120"
                     p.fala.contains(": quantas?") -> "2"
+                    p.fala.contains("Escolher de novo") -> p.numero("Pronto")!!
                     opcoes.isNotEmpty() -> "1"
                     else -> error("${m.nome} parou em: ${p.fala}")
                 }

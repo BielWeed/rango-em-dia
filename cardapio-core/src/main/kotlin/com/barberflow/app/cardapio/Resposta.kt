@@ -25,11 +25,11 @@ private val EMOJI_NUMERO = Regex("([0-9])\\uFE0F?\\u20E3")
 private const val EMOJI_DEZ = "\uD83D\uDD1F"
 private val SEPARADOR = Regex("[\\s\\u00A0,]+")
 private val FIM = Regex("[\\s.!]+$")
-private val PALAVRAS_NENHUM = setOf("nenhum", "nenhuma")
+private val PALAVRAS_NENHUM = setOf("nenhum", "nenhuma", "pronto")
 
 /**
  * Lê os números de um ou mais balões. `null` = tem algo que não é número nem separador conhecido ("1-3", "1/2", "1.3", "2x"): pode
- * querer dizer duas coisas, e o robô nunca adivinha (§4.3). [nenhum]: o número que a palavra "nenhum" representa, se a lista tem.
+ * querer dizer duas coisas, e o robô nunca adivinha (§4.3). [nenhum]: o número que "nenhum" ou "pronto" representa, se a lista tem.
  */
 private fun lerNumeros(baloes: List<String>, nenhum: Int? = null): List<Int>? {
     val texto = baloes.joinToString("\n") { it.replace(EMOJI_NUMERO, "$1").replace(EMOJI_DEZ, " 10 ").replace(FIM, "") }
@@ -48,17 +48,19 @@ private fun terminaEmZero(baloes: List<String>): Boolean = baloes.lastOrNull()?.
 /**
  * Resposta a uma lista numerada de 1 a [opcoes]. Com `limite.min == 0` existe também "Nenhum", no número `opcoes + 1`.
  * Repetido conta uma vez. Qualquer defeito recusa a resposta inteira: nada é aproveitado pela metade.
+ * [pronto]: a última é "Pronto", e aí ela pode vir junto com as outras: "2" e "5" em dois balões é "mais o 2, e acabei".
  */
-fun lerEscolhas(baloes: List<String>, opcoes: Int, limite: Limite): Resposta {
+fun lerEscolhas(baloes: List<String>, opcoes: Int, limite: Limite, pronto: Boolean = false): Resposta {
     if (terminaEmZero(baloes)) return Resposta.Menu
     val nenhum = if (limite.min == 0) opcoes + 1 else null
     val numeros = lerNumeros(baloes, nenhum)?.distinct() ?: return Resposta.Ruim(MotivoRuim.NAO_ENTENDI)
     if (0 in numeros) return Resposta.Ruim(MotivoRuim.ZERO_COM_OUTROS)
     if (nenhum in numeros) {
-        return if (numeros.size == 1) Resposta.Nenhum else Resposta.Ruim(MotivoRuim.NENHUM_COM_OUTROS)
+        if (numeros.size == 1) return Resposta.Nenhum
+        if (!pronto) return Resposta.Ruim(MotivoRuim.NENHUM_COM_OUTROS)
     }
     return when {
-        numeros.any { it > opcoes } -> Resposta.Ruim(MotivoRuim.FORA_DA_LISTA)
+        numeros.any { it > (nenhum ?: opcoes) } -> Resposta.Ruim(MotivoRuim.FORA_DA_LISTA)
         numeros.size > limite.max -> Resposta.Ruim(MotivoRuim.PASSOU)
         numeros.size < limite.min -> Resposta.Ruim(MotivoRuim.FALTOU)
         else -> Resposta.Numeros(numeros)

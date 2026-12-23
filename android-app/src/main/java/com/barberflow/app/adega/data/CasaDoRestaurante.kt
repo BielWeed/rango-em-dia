@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.map
  * aquela linha inteira, e apagaria em silêncio o que ela não conhece.
  * [cardapioJson]: cardápio e turnos, por [CardapioCodec]; `null` = ainda não montado. [fechadaPelaCasa]: `null` aberta, [SEMPRE]
  * até alguém abrir, ou o dia da casa (AAAA-MM-DD) do "só hoje". [pausadaAte]: `null` sem pausa, [ATE_EU_VOLTAR], ou a hora.
+ * [umPorVez]: o cliente manda um número por vez; desligado, manda todos juntos na mesma mensagem.
  */
 @Entity(tableName = "restaurante")
 data class RestauranteEntity(
@@ -56,6 +57,7 @@ data class RestauranteEntity(
     val enderecoDaCasa: String = "",
     val fechadaPelaCasa: String? = null,
     val pausadaAte: Long? = null,
+    val umPorVez: Boolean = true,
 ) {
     init {
         require(singleton == 1) { "a casa é uma só" }
@@ -137,7 +139,7 @@ class RoomCasaRepository(private val db: AppDatabase) {
         ResultadoDaMudanca.Gravada
     }
 
-    /** Entrega, retirada e endereço. Cardápio, pausa e fechamento só mudam pelas funções deles. */
+    /** Entrega, retirada, endereço e o jeito de o cliente escolher. Cardápio, pausa e fechamento só mudam pelas funções deles. */
     suspend fun mudarCasa(f: (RestauranteEntity) -> RestauranteEntity) = db.withTransaction {
         val antes = db.restaurante().casa() ?: RestauranteEntity()
         db.restaurante().salvar(f(antes).copy(cardapioJson = antes.cardapioJson, fechadaPelaCasa = antes.fechadaPelaCasa, pausadaAte = antes.pausadaAte))
@@ -239,7 +241,7 @@ internal fun lojaDoTurno(
 ): LojaNoTurno {
     val vendeAlcool = StoreAvailability.alcoholAllowed(ajustes, agora.atZone(fuso).toLocalTime())
     return LojaNoTurno(
-        casa = casaNoTurno(cardapio, turnos, estado, agora, fuso, vendeAlcool),
+        casa = casaNoTurno(cardapio, turnos, estado, agora, fuso, vendeAlcool, casa.umPorVez),
         agora = agora,
         voltaAs = momento(cardapio.cardapios, turnos, estado, agora, fuso).voltaAs,
         nome = ajustes.storeName,

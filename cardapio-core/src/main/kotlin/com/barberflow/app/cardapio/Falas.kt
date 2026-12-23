@@ -15,12 +15,15 @@ data class Fala(
     val rodape: Boolean = true,
     /** "Prazer, Ana Paula!", colada na pergunta que vem embaixo. */
     val saudacao: String? = null,
+    /** O item sendo montado: a primeira linha é o nome, e cada outra, o que ele já escolheu. */
+    val montando: List<String> = emptyList(),
 )
 
 /** O texto que vai para o WhatsApp, igual às telas aprovadas (`docs/design/2026-12-restaurante`). */
 fun texto(fala: Fala): String = buildList<String> {
     fala.saudacao?.let { add(it) }
     if (fala.avisos.isNotEmpty()) { addAll(fala.avisos); add("") }
+    if (fala.montando.isNotEmpty()) { add("*${fala.montando.first()}*"); addAll(fala.montando.drop(1)); add("") }
     fala.titulo?.let { add("*$it*") }
     addAll(fala.corpo)
     var grupo: String? = null
@@ -41,6 +44,7 @@ internal object Avisos {
     fun acabou(nomes: List<String>): String = if (nomes.isEmpty()) "" else "Acabou agora: ${emListaCurta(nomes.map(::limpo))}."
     fun encerrou(cardapio: String): String = "${limpo(cardapio)}: pedidos encerrados por agora."
     fun menor(nome: String): String = "${limpo(nome)} não pode entrar no pedido: é só para maiores de 18."
+    fun jaEscolhido(nomes: List<String>): String = "Já está na lista: ${emListaCurta(nomes.map(::limpo))}."
     fun tirei(nome: String): String = "Tirei do pedido: ${limpo(nome)}."
 
     fun contem(itens: List<Item>): String? {
@@ -55,7 +59,7 @@ internal object Avisos {
 
     fun motivo(motivo: MotivoRuim, limite: Limite, detalhe: String): String = when (motivo) {
         MotivoRuim.NAO_ENTENDI -> "Não entendi. Responda só com o número."
-        MotivoRuim.FORA_DA_LISTA -> if (limite.max > 1) "Não achei esse número na lista. Separe os números com espaço." else "Não achei esse número na lista."
+        MotivoRuim.FORA_DA_LISTA -> "Não achei esse número na lista."
         MotivoRuim.PASSOU -> if (limite.max == 1) "Aqui é um número só." else "Aqui dá para escolher até ${limite.max}."
         MotivoRuim.FALTOU -> "Aqui é preciso escolher pelo menos ${limite.min}."
         MotivoRuim.NENHUM_COM_OUTROS -> "O último número da lista vai sozinho."
@@ -146,6 +150,13 @@ internal fun quantos(nome: String, limite: Limite, exato: Boolean = false): Stri
 }
 
 internal fun semEscolha(etapa: String, max: Int): String = if (max == 1) "Sem ${noNumero(limpo(etapa), 1)}" else "Nenhum"
+
+/** Depois da primeira escolha: "Pode escolher mais 1 mistura" · "Escolha mais 2 sabores", quando ainda falta para o mínimo. */
+internal fun perguntaDeNovo(nome: String, falta: Int, cabem: Int): String =
+    if (falta > 0) "Escolha mais $falta ${noNumero(limpo(nome), falta)}" else "Pode escolher mais $cabem ${noNumero(limpo(nome), cabem)}"
+
+internal const val UM_POR_VEZ = "Mande um número por vez."
+internal const val TUDO_JUNTO = "Mande os números juntos, com espaço."
 
 /** A frase com um exemplo que o robô aceitaria: só números de [validos] (os que podem ir juntos), dentro do limite. */
 internal fun exemplo(frase: String, validos: List<Int>, max: Int, min: Int = 1): List<String> {

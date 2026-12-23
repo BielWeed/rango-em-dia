@@ -5,9 +5,10 @@ enum class GrupoModelo { REFEICAO, LANCHE, DOCE_E_GELADO, MAIS }
 
 data class Modelo(val id: String, val nome: String, val grupo: GrupoModelo)
 
-/** Os 15 modelos fechados pelo dono em 22/12/2026, na ordem da tela. */
+/** Os modelos fechados pelo dono em 22/12/2026, na ordem da tela: os 15 da lista e o macarrão, pedido por ele no mesmo dia. */
 val MODELOS: List<Modelo> = listOf(
     Modelo("marmita", "Marmita", GrupoModelo.REFEICAO),
+    Modelo("macarrao", "Macarrão", GrupoModelo.REFEICAO),
     Modelo("prato", "Prato pronto", GrupoModelo.REFEICAO),
     Modelo("churrasco", "Espetinho e churrasco", GrupoModelo.REFEICAO),
     Modelo("japonesa", "Sushi e comida japonesa", GrupoModelo.REFEICAO),
@@ -35,7 +36,7 @@ fun montar(ids: Set<String>, novoId: () -> String): CardapioDaCasa {
     return m.pronto()
 }
 
-private class Montador(private val novoId: () -> String) {
+internal class Montador(private val novoId: () -> String) {
     private val cardapios = mutableListOf<Cardapio>()
     private val categorias = mutableListOf<Categoria>()
     private val itens = mutableListOf<Item>()
@@ -115,13 +116,8 @@ private class Montador(private val novoId: () -> String) {
 
     fun modelo(id: String) {
         when (id) {
-            "marmita" -> {
-                val item = item(categoria(cardapio("Marmitas"), "Marmitas"), "Marmita", OndeFicaOPreco.TAMANHO)
-                val (_, _, g) = tamanho(item, "P", "M", "G")
-                incluso(item, "mistura", Limite(1, 1), mapOf(g to Limite(1, 2)),
-                    escolhas = s("Frango grelhado", "Carne de panela") + Sabor("Bife acebolado", listOf("Cebola")))
-                incluso(item, "acompanhamentos", Limite(0, 3), escolhas = s("Arroz", "Feijão", "Macarrão", "Salada", "Farofa"))
-            }
+            "marmita" -> marmita(categoria(cardapio("Marmitas"), "Marmitas"))
+            "macarrao" -> macarrao(categoria(cardapio("Macarrão"), "Macarrão"))
             "prato" -> {
                 val categoria = categoria(cardapio("Pratos"), "Pratos")
                 item(categoria, "Filé de frango com fritas")
@@ -142,17 +138,7 @@ private class Montador(private val novoId: () -> String) {
                 val temakis = categoria(cardapio, "Temakis")
                 for (nome in listOf("Temaki de salmão", "Temaki de camarão")) pago(item(temakis, nome, tirar = listOf("Cebolinha")), "adicionais", 3, "Cream cheese", "Shoyu", "Hashi")
             }
-            "pizza" -> {
-                val item = item(categoria(cardapio("Pizzas"), "Pizzas"), "Pizza", OndeFicaOPreco.SABORES)
-                sabores(item, tamanho(item, "Broto", "Grande"), listOf(1, 2), listOf(
-                    Sabor("Calabresa", listOf("Cebola"), "Tradicionais"),
-                    Sabor("Muçarela", grupo = "Tradicionais"),
-                    Sabor("Portuguesa", listOf("Cebola", "Ovo", "Azeitona"), "Tradicionais"),
-                    Sabor("Frango com requeijão", grupo = "Especiais"),
-                    Sabor("Quatro queijos", grupo = "Especiais"),
-                ))
-                pago(item, "borda", 1, "Borda de requeijão", "Borda de cheddar")
-            }
+            "pizza" -> pizza(categoria(cardapio("Pizzas"), "Pizzas"))
             "hamburguer" -> {
                 val categoria = categoria(cardapio("Lanches"), "Lanches")
                 for (nome in listOf("Hambúrguer", "X-salada", "X-bacon")) {
@@ -183,12 +169,7 @@ private class Montador(private val novoId: () -> String) {
                 val item = item(categoria(cardapio, "Cento de salgados"), "Salgados de festa", OndeFicaOPreco.TAMANHO)
                 sabores(item, tamanho(item, "25 unidades", "50 unidades", "100 unidades"), listOf(2, 3, 4), s("Coxinha", "Quibe", "Bolinha de queijo", "Risole de carne"))
             }
-            "acai" -> {
-                val item = item(categoria(cardapio("Açaí"), "Açaí"), "Açaí", OndeFicaOPreco.TAMANHO)
-                val (pequeno, _, _) = tamanho(item, "300 ml", "500 ml", "700 ml")
-                incluso(item, "acompanhamentos", Limite(0, 3), mapOf(pequeno to Limite(0, 2)), escolhas = s("Granola", "Banana", "Leite em pó", "Leite condensado", "Paçoca"))
-                pago(item, "adicionais", 5, "Morango", "Creme de avelã", "Chocolate granulado", "Castanha")
-            }
+            "acai" -> acai(categoria(cardapio("Açaí"), "Açaí"))
             "sorvete" -> {
                 val item = item(categoria(cardapio("Sorvetes"), "Sorvetes"), "Sorvete", OndeFicaOPreco.TAMANHO)
                 sabores(item, tamanho(item, "1 bola", "2 bolas", "3 bolas"), listOf(1, 2, 3), s("Chocolate", "Creme", "Morango", "Flocos"))
@@ -208,6 +189,71 @@ private class Montador(private val novoId: () -> String) {
                 item(categoria, "Cerveja lata", alcool = true)
             }
             "outro" -> categoria(cardapio("Meu cardápio"), "Itens")
+        }
+    }
+
+    private fun marmita(categoriaId: String) {
+        val item = item(categoriaId, "Marmita", OndeFicaOPreco.TAMANHO)
+        val (_, _, g) = tamanho(item, "P", "M", "G")
+        incluso(item, "mistura", Limite(1, 1), mapOf(g to Limite(1, 2)),
+            escolhas = s("Frango grelhado", "Carne de panela") + Sabor("Bife acebolado", listOf("Cebola")))
+        incluso(item, "acompanhamentos", Limite(0, 3), escolhas = s("Arroz", "Feijão", "Macarrão", "Salada", "Farofa"))
+    }
+
+    private fun macarrao(categoriaId: String) {
+        val item = item(categoriaId, "Macarrão", OndeFicaOPreco.TAMANHO)
+        tamanho(item, "P", "M", "G")
+        incluso(item, "massa", Limite(1, 1), escolhas = s("Espaguete", "Penne", "Talharim"))
+        incluso(item, "molho", Limite(1, 1), escolhas = s("Bolonhesa", "Molho branco", "Ao sugo", "Alho e óleo"))
+        incluso(item, "ingredientes", Limite(0, 4), escolhas = s("Frango desfiado", "Presunto", "Milho", "Brócolis", "Azeitona"))
+        pago(item, "adicionais", 3, "Queijo ralado", "Camarão", "Carne moída extra")
+    }
+
+    private fun pizza(categoriaId: String) {
+        val item = item(categoriaId, "Pizza", OndeFicaOPreco.SABORES)
+        sabores(item, tamanho(item, "Broto", "Grande"), listOf(1, 2), listOf(
+            Sabor("Calabresa", listOf("Cebola"), "Tradicionais"),
+            Sabor("Muçarela", grupo = "Tradicionais"),
+            Sabor("Portuguesa", listOf("Cebola", "Ovo", "Azeitona"), "Tradicionais"),
+            Sabor("Frango com requeijão", grupo = "Especiais"),
+            Sabor("Quatro queijos", grupo = "Especiais"),
+        ))
+        pago(item, "borda", 1, "Borda de requeijão", "Borda de cheddar")
+    }
+
+    private fun acai(categoriaId: String) {
+        val item = item(categoriaId, "Açaí", OndeFicaOPreco.TAMANHO)
+        val (pequeno, _, _) = tamanho(item, "300 ml", "500 ml", "700 ml")
+        incluso(item, "acompanhamentos", Limite(0, 3), mapOf(pequeno to Limite(0, 2)), escolhas = s("Granola", "Banana", "Leite em pó", "Leite condensado", "Paçoca"))
+        pago(item, "adicionais", 5, "Morango", "Creme de avelã", "Chocolate granulado", "Castanha")
+    }
+
+    /** Um produto só, com as perguntas do [tipo] já montadas e nenhum preço. */
+    fun produto(tipo: TipoDeProduto, categoriaId: String) {
+        when (tipo) {
+            TipoDeProduto.SIMPLES -> item(categoriaId, "Novo item")
+            TipoDeProduto.COM_MUDANCAS -> pago(item(categoriaId, "Novo lanche", tirar = listOf("Cebola", "Tomate", "Alface", "Molho")), "adicionais", 5, "Bacon", "Ovo", "Queijo")
+            TipoDeProduto.MARMITA -> marmita(categoriaId)
+            TipoDeProduto.MACARRAO -> macarrao(categoriaId)
+            TipoDeProduto.ACAI -> acai(categoriaId)
+            TipoDeProduto.MONTE -> {
+                val item = item(categoriaId, "Monte o seu", OndeFicaOPreco.TAMANHO)
+                tamanho(item, "P", "M", "G")
+                incluso(item, "escolhas", Limite(1, 2), escolhas = s("Primeira opção", "Segunda opção", "Terceira opção"))
+                pago(item, "adicionais", 3, "Primeiro adicional", "Segundo adicional")
+            }
+            TipoDeProduto.PIZZA -> pizza(categoriaId)
+            TipoDeProduto.COMBO -> {
+                val item = item(categoriaId, "Combo", tirar = listOf("Cebola", "Tomate"))
+                incluso(item, "lanche", Limite(1, 1), escolhas = s("Hambúrguer", "X-salada", "X-bacon"))
+                incluso(item, "acompanhamento", Limite(1, 1), escolhas = s("Batata frita", "Mandioca frita"))
+                incluso(item, "bebida", Limite(1, 1), escolhas = s("Refrigerante lata", "Suco natural"))
+            }
+            TipoDeProduto.POR_TAMANHO -> tamanho(item(categoriaId, "Novo produto", OndeFicaOPreco.TAMANHO), "300 g", "500 g", "1 kg")
+            TipoDeProduto.CAIXA -> {
+                val item = item(categoriaId, "Cento de salgados", OndeFicaOPreco.TAMANHO)
+                sabores(item, tamanho(item, "25 unidades", "50 unidades", "100 unidades"), listOf(2, 3, 4), s("Coxinha", "Quibe", "Bolinha de queijo", "Risole de carne"))
+            }
         }
     }
 }

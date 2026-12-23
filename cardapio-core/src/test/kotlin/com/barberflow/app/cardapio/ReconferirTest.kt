@@ -10,7 +10,7 @@ class ReconferirTest {
     private val almoco = listOf(Turno("a", "c", 5, 540, 660, 840))
 
     private fun marmitaCom(mistura: String = "Frango", c: CardapioDaCasa = marmita().comBebidas()) =
-        Conversa(c).comeca().escolhe("Marmita").escolhe("M").escolhe(mistura).diz("1 2")
+        Conversa(c).comeca().escolhe("Marmita").escolhe("M").escolhe(mistura).diz("1 2").pronto()
     private fun Conversa.bebida(nome: String, idade: String? = null): Conversa {
         escolhe("Pedir mais").escolhe("Bebidas").escolhe(nome)
         if (idade != null) diz(idade)
@@ -37,7 +37,7 @@ class ReconferirTest {
     }
 
     @Test fun depoisDaViradaAindaValeODiaDoTurno() {
-        val c = Conversa(marmita(), quando = "2026-12-26T05:40:00", turnos = listOf(Turno("n", "c", 5, 1080, 1080, 1800))).comeca().escolhe("Marmita").escolhe("M").escolhe("Frango").diz("1 2")
+        val c = Conversa(marmita(), quando = "2026-12-26T05:40:00", turnos = listOf(Turno("n", "c", 5, 1080, 1080, 1800))).comeca().escolhe("Marmita").escolhe("M").escolhe("Frango").diz("1 2").pronto()
         c.muda { it.daCasa("feijao") { o -> o.copy(acabou = Acabou(SEXTA)) } }.quando = "2026-12-26T06:05:00"
         c.confere(); assertEquals("aco", c.m.etapaId); assertEquals("Marmita M: acabou Feijão.", c.avisos)
     }
@@ -79,7 +79,7 @@ class ReconferirTest {
 
     @Test fun etapaNovaObrigatoriaPerguntaEPedeResumoNovo() {
         val ponto = hamburguer()
-        val c = Conversa(ponto).comeca().escolhe("X-salada").escolhe("Nenhum").escolhe("Sem").muda { it.etapa("ponto") { e -> e.copy(ativa = true) } }.confere()
+        val c = Conversa(ponto).comeca().escolhe("X-salada").escolhe("Quero assim").muda { it.etapa("ponto") { e -> e.copy(ativa = true) } }.confere()
         assertEquals("ponto", c.m.etapaId); assertEquals(listOf(Mudanca.Refeita("X-salada")), c.diz("1").conferido.mudancas)
     }
 
@@ -96,7 +96,7 @@ class ReconferirTest {
 
     @Test fun chopeRecusadoNaConferenciaPedeResumoNovo() {
         val semAlcool = hamburguer().daCasa("chope") { it.copy(alcool = false) }
-        val c = Conversa(semAlcool).comeca().escolhe("X-salada").escolhe("Nenhum").escolhe("Chope").muda { hamburguer().acabou("suco") }.confere().diz("2")
+        val c = Conversa(semAlcool).comeca().escolhe("X-salada").escolhe("Colocar bebida").escolhe("Chope").escolhe("Pronto").muda { hamburguer().acabou("suco") }.confere().diz("2")
         assertEquals(listOf(Mudanca.SoMaior("Chope")), c.conferido.mudancas); assertEquals(2_500, c.total)
     }
 
@@ -104,7 +104,7 @@ class ReconferirTest {
         val c = marmitaCom().bebida("Cerveja", idade = "1"); c.vendeAlcool = false
         assertEquals(listOf(Mudanca.Saiu("Cerveja 600 ml")), c.confere().conferido.mudancas); assertEquals(1, c.carrinho.size)
         assertEquals(listOf("Água, R$ 4,00", "Refrigerante lata, R$ 6,00", "Ver carrinho"), c.comeca().escolhe("Pedir mais").escolhe("Bebidas").opcoes)
-        val combo = Conversa(hamburguer()).comeca().escolhe("X-salada").escolhe("Nenhum"); assertEquals(3, combo.opcoes.size)
+        val combo = Conversa(hamburguer()).comeca().escolhe("X-salada").escolhe("Colocar bebida"); assertEquals(3, combo.opcoes.size)
         combo.vendeAlcool = false; assertEquals(listOf("Suco, + R$ 7,00", "Sem bebida do combo"), combo.deNovo().opcoes)
     }
 

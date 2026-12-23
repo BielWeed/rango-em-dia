@@ -75,7 +75,7 @@ object AppMigrations {
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS `restaurante` (`singleton` INTEGER NOT NULL, `cardapioJson` TEXT, `entregaAtiva` INTEGER NOT NULL, " +
                     "`retiradaAtiva` INTEGER NOT NULL, `retiradaMinMinutes` INTEGER NOT NULL, `retiradaMaxMinutes` INTEGER NOT NULL, " +
-                    "`enderecoDaCasa` TEXT NOT NULL, `fechadaPelaCasa` TEXT, `pausadaAte` INTEGER, PRIMARY KEY(`singleton`))",
+                    "`enderecoDaCasa` TEXT NOT NULL, `fechadaPelaCasa` TEXT, `pausadaAte` INTEGER, `umPorVez` INTEGER NOT NULL, PRIMARY KEY(`singleton`))",
             )
         }
     }

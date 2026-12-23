@@ -60,7 +60,7 @@ class PedidoDoRestauranteStoreTest {
     /** Conversa até o resumo, escolhendo pela opção que começa com cada texto. */
     private fun noResumo(vararg fim: String, c: CardapioDaCasa = cardapio): Pedido {
         var a: Andamento = fazerPedido(Pedido(), null, loja(c))
-        for (f in listOf("Marmita", "M,", "Bife", "1 2", "Fechar") + fim) {
+        for (f in listOf("Marmita", "M,", "Bife", "1 2", "Pronto", "Fechar") + fim) {
             val opcoes = (a as Andamento.Falar).fala.opcoes
             val i = opcoes.indexOfFirst { it.texto.startsWith(f) }
             a = responder(a.pedido, listOf(if (i >= 0) "${i + 1}" else f), null, loja(c))
@@ -68,7 +68,7 @@ class PedidoDoRestauranteStoreTest {
         assertEquals(Parte.RESUMO, a.pedido.parte)
         return a.pedido
     }
-    private fun entrega() = noResumo("Entregar", "Centro", "Rua das Flores, 120", "Dinheiro, com", "100")
+    private fun entrega() = noResumo("Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com", "100")
     private fun retirada() = noResumo("Retirar", "Pix")
 
     private fun gravar(p: Pedido, chave: String = "k1", c: CardapioDaCasa = cardapio, quando: Long = agora) =
@@ -109,7 +109,7 @@ class PedidoDoRestauranteStoreTest {
         val outra = gravar(p) as ResultadoDaGravacao.Gravado; assertEquals(false, outra.novo); assertEquals(1, outra.pedido.orderNumber); assertEquals(1, quantos())
         assertEquals("a mesma chave com outro conteúdo não passa por igual", ResultadoDaGravacao.ChaveUsada, gravar(retirada())); assertEquals(1, quantos())
         // Mesmos itens e mesmo total, e ainda assim outro pedido.
-        for (fim in listOf(arrayOf("Entregar", "Centro", "Rua das Flores, 120", "Pix"), arrayOf("Entregar", "Centro", "Rua das Flores, 122", "Dinheiro, com", "100"), arrayOf("Entregar", "Centro", "Rua das Flores, 120", "Dinheiro, com", "50"))) {
+        for (fim in listOf(arrayOf("Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Pix"), arrayOf("Entregar", "Centro", "Rua das Flores, 122", "Está certo", "Dinheiro, com", "100"), arrayOf("Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com", "50"))) {
             assertEquals(fim.toList().toString(), ResultadoDaGravacao.ChaveUsada, gravar(noResumo(*fim)))
         }
         assertEquals(ResultadoDaGravacao.ChaveUsada, gravar(p.copy(observacao = "sem talher"))); assertEquals(1, quantos())

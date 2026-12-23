@@ -84,6 +84,9 @@ internal fun alcoholLabel(settings: StoreSettings): String {
 
 internal fun deliveryTimeLabel(settings: StoreSettings): String = settings.estimatedDeliveryLabel
 
+internal fun pickupTimeLabel(minMinutes: Int, maxMinutes: Int): String =
+    if (minMinutes == maxMinutes) "$minMinutes min" else "$minMinutes a $maxMinutes min"
+
 /**
  * Monta a linha de preços de um produto na aba Cardápio:
  * - 1 variação ativa: `"R$ 9,99"`; várias: `"Lata R$ 6,50 · Fardo 12 R$ 69,90"`;

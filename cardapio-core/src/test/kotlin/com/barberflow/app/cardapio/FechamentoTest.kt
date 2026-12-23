@@ -116,11 +116,11 @@ class FechamentoTest {
         assertEquals("no meio da montagem, a lista continua", Tela.CARRINHO, c.p.montagem.tela); assertEquals("Recebi sua localização. Ela vai junto com o endereço.", c.avisos)
         c.faz("Fechar", "Entregar", "Centro")
         assertTrue(c.texto.startsWith("*Qual é o número e um ponto de referência?*"))
-        assertEquals("120", c.diz("120").p.endereco); assertTrue(c.faz("Pix", "Confirmar").fechado.temLocalizacao)
+        assertEquals("120", c.diz("120").p.endereco); assertTrue(c.faz("Está certo", "Pix", "Confirmar").fechado.temLocalizacao)
     }
 
     @Test fun troco() {
-        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Dinheiro, com")
+        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com")
         assertEquals("O total é R$ 27,00, e R$ 20,00 não cobre.", c.diz("20").avisos); assertEquals(Parte.TROCO, c.parte)
         assertEquals("Não entendi o valor. Mande só o número. Exemplo: 100", c.diz("uma nota grande").avisos)
         assertEquals("exato vira sem troco", "Dinheiro, sem troco", c.diz("27").texto.lines()[3]); assertNull(c.p.trocoCents)
@@ -150,7 +150,7 @@ class FechamentoTest {
     }
 
     @Test fun mudarSoAEntregaGuardaOPagamento() {
-        val c = noResumo().faz("Mudar entrega ou", "Entrega", "Entregar", "Jardim", "Rua Ipê, 45")
+        val c = noResumo().faz("Mudar entrega ou", "Entrega", "Entregar", "Jardim", "Rua Ipê, 45", "Está certo")
         assertEquals(Parte.RESUMO, c.parte); assertEquals("quem escolheu já viu a taxa", "", c.avisos); assertEquals(2_800L, c.faz("Confirmar").fechado.totalCents)
     }
 
@@ -163,7 +163,7 @@ class FechamentoTest {
     // ---- A conferência do "1"
 
     @Test fun misturaAcabouEntreOResumoEOUm() {
-        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Dinheiro, com", "50").muda { it.acabou("frango") }.diz("1")
+        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com", "50").muda { it.acabou("frango") }.diz("1")
         assertEquals(Tela.ETAPA, c.p.montagem.tela); assertTrue("precisa ser lida", c.falar.refeita)
         c.faz("Bife"); assertEquals(Parte.RESUMO, c.parte); assertEquals(5_000L, c.p.trocoCents); assertEquals("Rua das Flores, 120", c.p.endereco)
         assertTrue(c.falar.refeita); assertEquals(2_700L, c.diz("1").fechado.totalCents)
@@ -175,13 +175,13 @@ class FechamentoTest {
     }
 
     @Test fun trocoQueNaoCobreMaisSoEleEPerguntado() {
-        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Dinheiro, com", "30").muda { it.opcao("tam.m") { o -> o.copy(precoCents = 2_600) } }.diz("1")
+        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com", "30").muda { it.opcao("tam.m") { o -> o.copy(precoCents = 2_600) } }.diz("1")
         assertEquals(Parte.TROCO, c.parte); assertEquals("Marmita M mudou de R$ 22,00 para R$ 26,00. O total é R$ 31,00, e R$ 30,00 não cobre.", c.avisos)
         val f = c.diz("50").diz("1").fechado; assertEquals(3_100L, f.totalCents); assertEquals(5_000L, f.trocoCents)
     }
 
     @Test fun trocoQueFicouExatoViraSemTroco() {
-        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Dinheiro, com", "30").muda { it.opcao("tam.m") { o -> o.copy(precoCents = 2_500) } }.diz("1")
+        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com", "30").muda { it.opcao("tam.m") { o -> o.copy(precoCents = 2_500) } }.diz("1")
         assertEquals(Parte.RESUMO, c.parte); assertNull(c.diz("1").fechado.trocoCents)
     }
 
@@ -269,7 +269,7 @@ class FechamentoTest {
 
     @Test fun reexibirNaoMudaNada() {
         for (passos in 0..5) {
-            val c = marmitaPronta(); listOf("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Pix").take(passos).forEach { c.faz(it) }
+            val c = marmitaPronta(); listOf("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Pix").take(passos).forEach { c.faz(it) }
             val antes = c.p; val fala = c.texto
             c.deNovo(); assertEquals(antes, c.p); assertEquals(fala, c.texto); assertFalse(c.falar.refeita)
         }

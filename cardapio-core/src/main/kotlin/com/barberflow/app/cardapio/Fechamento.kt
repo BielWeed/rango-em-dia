@@ -38,7 +38,7 @@ data class Habitual(
     val endereco: String? = null,
 )
 
-enum class Parte { MONTANDO, IGUAL, RECEBER, BAIRRO, ENDERECO, PAGAMENTO, TROCO, RESUMO, OBSERVACAO, MUDAR }
+enum class Parte { MONTANDO, IGUAL, RECEBER, BAIRRO, ENDERECO, CONFERE_ENDERECO, PAGAMENTO, TROCO, RESUMO, OBSERVACAO, MUDAR }
 
 /** O pedido inteiro em andamento: o que o aplicativo grava entre uma mensagem e outra. */
 data class Pedido(
@@ -49,6 +49,8 @@ data class Pedido(
     val recebimento: Recebimento? = null,
     val bairroId: String? = null,
     val endereco: String? = null,
+    /** O cliente leu o endereço que digitou e disse que está certo (pedido do dono, 22/12/2026). */
+    val enderecoConferido: Boolean = false,
     val temLocalizacao: Boolean = false,
     val pagamento: Pagamento? = null,
     val comTroco: Boolean = false,
@@ -112,15 +114,16 @@ fun localizacao(p: Pedido, habitual: Habitual?, loja: LojaNoTurno): Andamento = 
 /** A última conferência, dentro da gravação. `null` = algo mudou desde o resumo que o cliente viu. */
 fun conferirParaGravar(p: Pedido, loja: LojaNoTurno): PedidoFechado? = (Fechador(loja, null).confirmar(p) as? Andamento.Confirmado)?.fechado
 
-/** O texto pode responder à tela de agora? Pergunta de idade e resumo só depois de lidos: ali nada mandado antes vale. */
+/** O texto pode responder à tela de agora? Pergunta de idade, endereço para conferir e resumo só depois de lidos: ali nada mandado antes vale. */
 fun entende(p: Pedido, texto: String): Boolean {
     val m = p.montagem
     val lida = when {
-        p.parte == Parte.RESUMO || (p.parte == Parte.MONTANDO && m.tela == Tela.IDADE) -> return false
+        p.parte == Parte.RESUMO || p.parte == Parte.CONFERE_ENDERECO || (p.parte == Parte.MONTANDO && m.tela == Tela.IDADE) -> return false
         p.parte == Parte.ENDERECO || p.parte == Parte.OBSERVACAO || p.parte == Parte.TROCO -> return texto.any { it.isLetterOrDigit() }
         p.parte != Parte.MONTANDO -> lerEscolhas(listOf(texto), p.mostrados.size, Limite(1, 1))
         m.tela == Tela.QUANTAS -> lerQuantidades(listOf(texto), m.escolhidos.size)
         m.tela == Tela.QUANTIDADE -> lerQuantidades(listOf(texto), 1)
+        aceitaVarias(m) -> lerVarias(m, listOf(texto))
         else -> lerEscolhas(listOf(texto), m.mostrados.size - (if (m.limite.min == 0) 1 else 0), m.limite)
     }
     return lida !is Resposta.Ruim
@@ -194,6 +197,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (q.recebimento == Recebimento.ENTREGA) {
             if (q.bairroId == null) return pergunta(q.copy(parte = Parte.BAIRRO))
             if (q.endereco == null) return pergunta(q.copy(parte = Parte.ENDERECO))
+            if (!q.enderecoConferido) return pergunta(q.copy(parte = Parte.CONFERE_ENDERECO))
         }
         val taxa = if (q.recebimento == Recebimento.ENTREGA) bairro(q)!!.taxaCents else 0L
         val total = Cents.plus(subtotal, taxa)
@@ -255,12 +259,19 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             Parte.ENDERECO -> endereco(p, escrito)
             Parte.TROCO -> troco(p, escrito)
             Parte.OBSERVACAO -> observacao(p, escrito)
-            else -> when (val lida = lerEscolhas(baloes, p.mostrados.size, Limite(1, 1))) {
+            else -> when (val lida = lerEscolhas(if (p.parte == Parte.CONFERE_ENDERECO) listOf(simOuNao(escrito)) else baloes, p.mostrados.size, Limite(1, 1))) {
                 is Resposta.Numeros -> escolher(p, p.mostrados[lida.valores.single() - 1])
                 is Resposta.Ruim -> naoEntendi(p, Avisos.motivo(lida.motivo, Limite(1, 1), ""))
                 else -> naoEntendi(p, Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""))
             }
         }
+    }
+
+    /** "Está certo?" pede um "sim" escrito. Só a palavra sozinha: "sim, mas é casa 2" não confirma nada. */
+    private fun simOuNao(escrito: String): String = when (escrito.lowercase().trimEnd('.', '!')) {
+        "sim", "certo", "está certo", "esta certo", "isso" -> "1"
+        "não", "nao" -> "2"
+        else -> escrito
     }
 
     private fun escolher(p: Pedido, token: String): Andamento {
@@ -272,7 +283,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             "igual" -> {
                 val r = p.copy(igualRespondido = true)
                 if (h == null || !habitualVale()) return seguir(r, refeita = true)
-                val comEntrega = r.copy(recebimento = h.recebimento, bairroId = h.bairroId, endereco = h.endereco)
+                // O endereço da última vez apareceu inteiro na pergunta que ele acabou de responder.
+                val comEntrega = r.copy(recebimento = h.recebimento, bairroId = h.bairroId, endereco = h.endereco, enderecoConferido = true)
                 val comPagamento = r.copy(pagamento = h.pagamento, comTroco = h.comTroco, trocoCents = null)
                 seguir(when (id) {
                     "entrega" -> comPagamento
@@ -281,7 +293,12 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                 })
             }
             "receber" -> seguir(p.copy(recebimento = Recebimento.valueOf(id), bairroId = null, endereco = null))
-            "bairro" -> seguir(p.copy(bairroId = id))
+            "bairro" -> seguir(p.copy(bairroId = id, enderecoConferido = false))
+            "endereco" -> when (id) {
+                "certo" -> seguir(p.copy(enderecoConferido = true))
+                "bairro" -> seguir(p.copy(bairroId = null), refeita = true)
+                else -> seguir(p.copy(endereco = null), refeita = true)
+            }
             "pagar" -> seguir(p.copy(pagamento = Pagamento.valueOf(id.substringBefore('+')), comTroco = id.endsWith("+troco"), trocoCents = null))
             "mudar" -> when (id) {
                 "entrega" -> seguir(p.copy(recebimento = null, bairroId = null, endereco = null, igualRespondido = true, visto = null))
@@ -302,7 +319,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         return when {
             escrito.none { it.isLetterOrDigit() } || curto -> naoEntendi(p, TelasDoFechamento.ENDERECO_CURTO)
             escrito.length > MAX_TEXTO -> naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
-            else -> seguir(p.copy(endereco = escrito))
+            else -> seguir(p.copy(endereco = escrito, enderecoConferido = false))
         }
     }
 

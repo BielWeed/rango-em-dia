@@ -27,7 +27,11 @@ internal class Fechando(var cardapio: CardapioDaCasa, var quando: String = "2026
 
     /** Uma resposta por turno: o começo do texto da opção ou, se nenhuma começar assim, o próprio texto digitado. */
     fun faz(vararg respostas: String): Fechando {
-        for (r in respostas) { val i = opcoes.indexOfFirst { it.startsWith(r) }; diz(if (i >= 0) "${i + 1}" else r) }
+        for (r in respostas) {
+            val i = opcoes.indexOfFirst { it.startsWith(r) }; diz(if (i >= 0) "${i + 1}" else r)
+            // Escolheu o que queria: termina a pergunta que aceita mais de um.
+            if (parte == Parte.MONTANDO && p.montagem.tela != Tela.COMO_QUER && PRONTO in p.montagem.mostrados) diz("${opcoes.indexOfFirst { it.startsWith("Pronto") } + 1}")
+        }
         return this
     }
 
@@ -43,4 +47,4 @@ internal class Fechando(var cardapio: CardapioDaCasa, var quando: String = "2026
 internal fun marmitaPronta(c: CardapioDaCasa = marmita()) = Fechando(c).comeca().faz("Marmita", "M,", "Frango", "1 2 4")
 
 /** Até o resumo: entrega no Centro, no Pix. R$ 27,00. */
-internal fun noResumo(c: CardapioDaCasa = marmita()) = marmitaPronta(c).faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120, portão azul", "Pix")
+internal fun noResumo(c: CardapioDaCasa = marmita()) = marmitaPronta(c).faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120, portão azul", "Está certo", "Pix")

@@ -35,6 +35,7 @@ object PedidoCodec {
         .put("mostrados", textos(p.mostrados))
         .put("pagina", p.pagina)
         .put("temLocalizacao", p.temLocalizacao)
+        .put("enderecoConferido", p.enderecoConferido)
         .put("comTroco", p.comTroco)
         .put("observacao", p.observacao)
         .put("igualRespondido", p.igualRespondido)
@@ -56,6 +57,8 @@ object PedidoCodec {
             recebimento = json.textoOuNulo("recebimento")?.let(Recebimento::valueOf),
             bairroId = json.textoOuNulo("bairroId"),
             endereco = json.textoOuNulo("endereco"),
+            // Conversa guardada antes de existir a conferência: ela aparece uma vez, e é só confirmar.
+            enderecoConferido = if (json.tem("enderecoConferido")) json.sim("enderecoConferido") else false,
             temLocalizacao = json.sim("temLocalizacao"),
             pagamento = json.textoOuNulo("pagamento")?.let(Pagamento::valueOf),
             comTroco = json.sim("comTroco"),
@@ -84,6 +87,7 @@ object PedidoCodec {
         .put("min", m.limite.min).put("max", m.limite.max)
         .put("pagina", m.pagina)
         .put("escolhidos", textos(m.escolhidos))
+        .put("marcados", textos(m.marcados))
         .put("destaque", JSONArray(m.destaque))
         .put("carrinho", linhas(m.carrinho))
         .seTiver("cardapioId", m.cardapioId)
@@ -109,6 +113,8 @@ object PedidoCodec {
             rascunho = if (j.tem("rascunho")) lerRascunho(j.objeto("rascunho")) else null,
             etapaId = j.textoOuNulo("etapaId"),
             escolhidos = j.textos("escolhidos"),
+            // Conversa guardada antes de existir "um por vez" não tem o campo.
+            marcados = if (j.tem("marcados")) j.textos("marcados") else emptyList(),
             acao = j.textoOuNulo("acao")?.let(Acao::valueOf),
             linha = if (j.tem("linha")) j.inteiro("linha") else null,
             destaque = j.lista("destaque").let { a -> List(a.length()) { a.get(it) as? Int ?: error("destaque inválido") } }.filter { it in carrinho.indices },

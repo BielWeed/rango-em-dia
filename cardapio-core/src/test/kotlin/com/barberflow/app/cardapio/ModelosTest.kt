@@ -31,9 +31,9 @@ class ModelosTest {
         )
     }
 
-    @Test fun quinzeModelosNosQuatroGrupos() {
-        assertEquals(listOf(4, 6, 3, 2), GrupoModelo.entries.map { g -> MODELOS.count { it.grupo == g } })
-        assertEquals(15, MODELOS.map { it.id }.distinct().size); assertEquals(15, MODELOS.map { it.nome }.distinct().size)
+    @Test fun modelosNosQuatroGrupos() {
+        assertEquals(listOf(5, 6, 3, 2), GrupoModelo.entries.map { g -> MODELOS.count { it.grupo == g } })
+        assertEquals(16, MODELOS.map { it.id }.distinct().size); assertEquals(16, MODELOS.map { it.nome }.distinct().size)
     }
 
     @Test fun cadaModeloSozinhoEhValidoETemCardapio() = MODELOS.forEach {
@@ -44,7 +44,7 @@ class ModelosTest {
 
     @Test fun todosJuntosSaoValidos() {
         val c = montar(*todos)
-        assertEquals(emptyList<Problema>(), conferir(c)); assertEquals(15, c.cardapios.size)
+        assertEquals(emptyList<Problema>(), conferir(c)); assertEquals(16, c.cardapios.size)
         assertEquals(listOf("Bebidas"), c.cardapios.filter { it.tipo == TipoCardapio.ACOMPANHANTE }.map { it.nome })
         // O bacon do hambúrguer, do pastel e do cachorro-quente é um só.
         val bacon = c.lista.single { it.nome == "Bacon" }

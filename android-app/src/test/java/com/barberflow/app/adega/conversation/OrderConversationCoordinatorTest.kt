@@ -648,7 +648,7 @@ class OrderConversationCoordinatorTest {
                 com.barberflow.app.adega.conversation.sample.SampleRestaurante.loja(com.barberflow.app.adega.conversation.sample.SampleRestaurante.cardapio("marmita"), java.time.Instant.ofEpochMilli(agora)).copy(pagamentos = pagamentos)
         }
         val coord = coordinator(runner = newRunner(restaurante = loja))
-        for (fala in listOf("Oi", "1", "1", "2", "1", "1", "1", "1", "1")) markSent(requireNotNull(coord.process(turn(fala), preservePendingPrompt = true).outboxId))
+        for (fala in listOf("Oi", "1", "1", "2", "1", "1", "pronto", "1", "1", "1")) markSent(requireNotNull(coord.process(turn(fala), preservePendingPrompt = true).outboxId))
         assertEquals(com.barberflow.app.cardapio.Parte.ENDERECO, RoomOrderSessionStore(db).load(chat)!!.state.pedido.parte)
         return coord
     }
@@ -657,15 +657,17 @@ class OrderConversationCoordinatorTest {
     fun `number sent right after the street completes the address and never picks a payment`() = runBlocking<Unit> {
         val coord = noEnderecoDoRestaurante(com.barberflow.app.cardapio.Pagamento.entries.toSet())
         val pergunta = coord.process(turn("Rua das Flores"), preservePendingPrompt = true)
-        assertNull(coord.process(turn("2"), preservePendingPrompt = true).reply)
+        val inteiro = coord.process(turn("2"), preservePendingPrompt = true)
+        assertTrue(inteiro.reply, inteiro.reply!!.contains("\nRua das Flores, 2\n")); assertEquals("CANCELLED", db.dao().outboxMessage(pergunta.outboxId!!)!!.state)
         val pedido = RoomOrderSessionStore(db).load(chat)!!.state.pedido
-        assertEquals("Rua das Flores, 2", pedido.endereco); assertNull(pedido.pagamento)
-        markSent(requireNotNull(pergunta.outboxId)); coord.process(turn("2"), preservePendingPrompt = true)
+        assertEquals("Rua das Flores, 2", pedido.endereco); assertNull(pedido.pagamento); assertFalse("ninguém confirma o que não leu", pedido.enderecoConferido)
+        markSent(requireNotNull(inteiro.outboxId)); markSent(requireNotNull(coord.process(turn("1"), preservePendingPrompt = true).outboxId))
+        coord.process(turn("2"), preservePendingPrompt = true)
         assertEquals("depois de ler, o número escolhe", com.barberflow.app.cardapio.Pagamento.CARTAO, RoomOrderSessionStore(db).load(chat)!!.state.pedido.pagamento)
     }
 
     @Test
-    fun `with a single payment the summary is sent again with the whole address`() = runBlocking<Unit> {
+    fun `with a single payment the address check is sent again with the whole address`() = runBlocking<Unit> {
         val coord = noEnderecoDoRestaurante(setOf(com.barberflow.app.cardapio.Pagamento.PIX))
         val meio = coord.process(turn("Rua das Flores"), preservePendingPrompt = true)
         val inteiro = coord.process(turn("120"), preservePendingPrompt = true)

@@ -10,6 +10,12 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         Parte.RECEBER -> Desenho(listOf(Opcao("receber:ENTREGA", "Entregar"), Opcao("receber:RETIRADA", "Retirar na casa")), titulo = "Como quer receber?")
         Parte.BAIRRO -> paginado(p.pagina, loja.bairros.map { Opcao("bairro:${it.id}", "${limpo(it.nome)}, ${taxa(it.taxaCents)}") }, emptyList()).copy(titulo = "Qual é o seu bairro?")
         Parte.ENDERECO -> Desenho(titulo = if (p.temLocalizacao) "Qual é o número e um ponto de referência?" else "Rua, número e um ponto de referência?", rodape = false)
+        Parte.CONFERE_ENDERECO -> Desenho(
+            listOf(Opcao("endereco:certo", "Está certo"), Opcao("endereco:corrigir", "Corrigir o endereço")) +
+                (if (loja.bairros.size > 1) listOf(Opcao("endereco:bairro", "Mudar o bairro")) else emptyList()),
+            titulo = "Confira o endereço. Está certo?",
+            corpo = listOf(limpo(p.endereco!!), bairro(p.bairroId)!!.let { "${limpo(it.nome)}, ${taxa(it.taxaCents)}" }, ""),
+        )
         Parte.PAGAMENTO -> pagamento(p)
         Parte.TROCO -> Desenho(titulo = "Troco para quanto?", corpo = listOf("Exemplo: 100"), rodape = false)
         Parte.OBSERVACAO -> Desenho(

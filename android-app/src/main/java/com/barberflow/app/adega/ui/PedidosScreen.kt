@@ -23,11 +23,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -48,14 +52,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -66,18 +73,28 @@ import com.barberflow.app.activation.paidExpiredMessage
 import com.barberflow.app.activation.shareDeviceCode
 import com.barberflow.app.activation.trialBannerText
 import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
+import com.barberflow.app.adega.data.Guardado
 import com.barberflow.app.adega.data.OrderStore
+import com.barberflow.app.adega.data.RestauranteEntity
+import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
+import com.barberflow.app.adega.data.resolveStoreTimeZone
 import com.barberflow.app.adega.domain.CashierDay
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderItem
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.StatusChangeResult
-import com.barberflow.app.adega.domain.StoreAvailability
-import com.barberflow.app.adega.domain.StoreClosedReason
 import com.barberflow.app.adega.domain.StoreSettings
-import com.barberflow.app.adega.domain.StoreStatus
+import com.barberflow.app.cardapio.CasaAgora
+import com.barberflow.app.cardapio.EstadoDaCasa
+import com.barberflow.app.cardapio.EstadoNaTela
+import com.barberflow.app.cardapio.Prazo
+import com.barberflow.app.cardapio.SituacaoNaTela
+import com.barberflow.app.cardapio.estadoCardapioEstragado
+import com.barberflow.app.cardapio.estadoNaTela
+import com.barberflow.app.cardapio.estadoSemCardapio
+import com.barberflow.app.cardapio.momento
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.instalacao.ALERTS_OFF_TEXT
 import com.barberflow.app.messaging.RobotStatus
@@ -86,6 +103,7 @@ import com.barberflow.app.messaging.rememberRobotStatus
 import com.barberflow.app.safeDatabaseFlow
 import com.barberflow.app.screens.AppData
 import com.barberflow.app.screens.ScreenHost
+import com.barberflow.app.ui.AoLadoOuEmbaixo
 import com.barberflow.app.ui.FeedbackNotice
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
@@ -108,7 +126,6 @@ private val SoftPinkBg = Color(0xFFF9E5E9)
 private val SoftWarningBg = Color(0xFFFFF4D6)
 private val SoftWarningText = Color(0xFF8A5A00)
 private val PaymentChipBg = Color(0xFFF2EFEA)
-private val ClosedChipBg = Color(0xFFFBE9EC)
 
 internal const val ORDER_ALREADY_CHANGED_MESSAGE = "Este pedido já mudou. Veja a lista."
 internal const val REJECT_CANCEL_REASON = "Recusado pela loja"
@@ -141,6 +158,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     val context = LocalContext.current
     val orderStore = remember(db) { OrderStore(db) }
     val storeRepo = remember(db) { RoomStoreRepository(db) }
+    val casaRepo = remember(db) { RoomCasaRepository(db) }
     val robotStatus by rememberRobotStatus(db)
     val availableUpdate by rememberAvailableUpdate()
     val enableAlerts = rememberEnableAlerts()
@@ -157,6 +175,12 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     }
 
     val zone = ZoneId.systemDefault()
+    // Mesmo fuso de RoomLojaRepository: evita a aba Pedidos discordar do robô no WhatsApp.
+    val casaZone = remember(data.botSettings?.timezone) {
+        val raw = data.botSettings?.timezone?.trim().orEmpty()
+        if (raw.isEmpty()) DEFAULT_STORE_ZONE
+        else runCatching { ZoneId.of(raw) }.getOrDefault(DEFAULT_STORE_ZONE)
+    }
     val businessDate = CashierDay.businessDate(nowEpochMs, zone)
     // Falha de leitura nunca vira "sem pedidos": mostra aviso com "Tentar de novo" (revisão Opus T3, I1).
     var readRetry by remember(orderStore) { mutableIntStateOf(0) }
@@ -184,17 +208,44 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         safeDatabaseFlow({ storeRepo.observeSettings() }, onReadFailure)
     }.collectAsState(initial = StoreSettings())
 
-    val storeHours by remember(storeRepo, readRetry) {
-        safeDatabaseFlow({ storeRepo.observeHours() }, onReadFailure)
-    }.collectAsState(initial = emptyList())
+    val casaOrNull: RestauranteEntity? by remember(casaRepo, readRetry) {
+        safeDatabaseFlow({ casaRepo.observarCasa() }, onReadFailure)
+    }.collectAsState(initial = null)
 
-    val storeStatus = remember(storeSettings, storeHours, nowEpochMs, zone) {
-        StoreAvailability.evaluate(
-            settings = storeSettings,
-            hours = storeHours,
-            now = Instant.ofEpochMilli(nowEpochMs),
-            zone = zone,
-        )
+    val guardadoOrNull: Guardado? by remember(casaRepo, readRetry) {
+        safeDatabaseFlow({ casaRepo.observarCardapio() }, onReadFailure)
+    }.collectAsState(initial = null)
+
+    val estadoCasa: EstadoNaTela? = remember(casaOrNull, guardadoOrNull, storeSettings, nowEpochMs, casaZone, readFailed) {
+        if (readFailed) return@remember null
+        val casa = casaOrNull ?: return@remember null
+        val guardado = guardadoOrNull ?: return@remember null
+        val entrega = Prazo(
+            storeSettings.estimatedDeliveryMinMinutes,
+            storeSettings.estimatedDeliveryMaxMinutes,
+        ).takeIf { casa.entregaAtiva }
+        val retirada = Prazo(
+            casa.retiradaMinMinutes,
+            casa.retiradaMaxMinutes,
+        ).takeIf { casa.retiradaAtiva }
+        when (guardado) {
+            Guardado.Nenhum -> estadoSemCardapio(entrega, retirada)
+            Guardado.Estragado -> estadoCardapioEstragado(entrega, retirada)
+            is Guardado.Pronto -> {
+                val agora = Instant.ofEpochMilli(nowEpochMs)
+                val casaAgora = casa.casaAgora()
+                val m = momento(guardado.cardapio.cardapios, guardado.turnos, casaAgora, agora, casaZone)
+                estadoNaTela(
+                    momento = m,
+                    cardapios = guardado.cardapio.cardapios,
+                    casa = casaAgora,
+                    entrega = entrega,
+                    retirada = retirada,
+                    agora = agora,
+                    fuso = casaZone,
+                )
+            }
+        }
     }
 
     val board = remember(orders, nowEpochMs, zone) {
@@ -213,6 +264,46 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     var selectedOrderId by rememberSaveable { mutableStateOf<String?>(null) }
     var rejectCandidateId by rememberSaveable { mutableStateOf<String?>(null) }
     var rejectCandidateNumber by rememberSaveable { mutableIntStateOf(0) }
+    var showCloseDialog by rememberSaveable { mutableStateOf(false) }
+    var showPauseDialog by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(estadoCasa?.situacao) {
+        val situacao = estadoCasa?.situacao
+        if (showCloseDialog &&
+            situacao != SituacaoNaTela.ABERTA &&
+            situacao != SituacaoNaTela.PAUSADA &&
+            situacao != SituacaoNaTela.FORA_DO_HORARIO
+        ) {
+            showCloseDialog = false
+        }
+        if (showPauseDialog && situacao != SituacaoNaTela.ABERTA) {
+            showPauseDialog = false
+        }
+    }
+
+    fun fecharCasa(soHoje: Boolean) {
+        // Zera antes de gravar: segundo toque no mesmo quadro não dispara outra gravação.
+        if (!showCloseDialog || host.busy) return
+        showCloseDialog = false
+        host.execute {
+            casaRepo.fechar(soHoje = soHoje, agora = Instant.ofEpochMilli(pedidosNowEpochMs()))
+            if (soHoje) "Casa fechada só hoje, volta às 6h." else "Casa fechada até você abrir."
+        }
+    }
+
+    fun pausarPedidos(minutos: Int?) {
+        if (!showPauseDialog || host.busy) return
+        showPauseDialog = false
+        host.execute {
+            val ate = minutos?.let { Instant.ofEpochMilli(pedidosNowEpochMs()).plusSeconds(it * 60L) }
+            casaRepo.pausar(ate)
+            when (minutos) {
+                30 -> "Pedidos pausados por 30 minutos."
+                60 -> "Pedidos pausados por 1 hora."
+                else -> "Pedidos pausados até você voltar."
+            }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -230,14 +321,33 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         item(key = "status-chips") {
             StatusChipsRow(
                 robotStatus = robotStatus,
-                storeStatus = storeStatus,
+                estadoCasa = estadoCasa,
                 busy = host.busy,
                 onRobotClick = { host.navigate(Destination.RoboGuia) },
-                onStoreClick = {
-                    val nextOpen = !storeSettings.isOpen
-                    host.execute {
-                        storeRepo.setOpen(nextOpen)
-                        if (nextOpen) "Loja aberta." else "Loja fechada."
+                onHouseClick = {
+                    if (host.busy) return@StatusChipsRow
+                    when (estadoCasa?.situacao) {
+                        SituacaoNaTela.ABERTA,
+                        SituacaoNaTela.PAUSADA,
+                        SituacaoNaTela.FORA_DO_HORARIO -> showCloseDialog = true
+                        SituacaoNaTela.FECHADA_PELA_CASA -> host.execute {
+                            casaRepo.abrir()
+                            val guardado = casaRepo.cardapio() as? Guardado.Pronto
+                            val agora = Instant.ofEpochMilli(pedidosNowEpochMs())
+                            val fuso = resolveStoreTimeZone(db)
+                            val abertaAgora = guardado != null &&
+                                momento(
+                                    guardado.cardapio.cardapios,
+                                    guardado.turnos,
+                                    CasaAgora(),
+                                    agora,
+                                    fuso,
+                                ).estado == EstadoDaCasa.ABERTA
+                            if (abertaAgora) "Casa aberta." else "Casa liberada. Abre no próximo horário."
+                        }
+                        SituacaoNaTela.SEM_CARDAPIO,
+                        SituacaoNaTela.CARDAPIO_ESTRAGADO,
+                        null -> Unit
                     }
                 },
             )
@@ -301,6 +411,24 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         if (ordersReady) {
             item(key = "cashier") {
                 CashierDarkCard(model = board.cashier)
+            }
+        }
+
+        if (estadoCasa != null) {
+            item(key = "casa-status") {
+                CasaStatusCard(
+                    estado = estadoCasa,
+                    busy = host.busy,
+                    onPausar = { if (!host.busy) showPauseDialog = true },
+                    onVoltar = {
+                        if (!host.busy) {
+                            host.execute {
+                                casaRepo.voltarDaPausa()
+                                "Pedidos liberados."
+                            }
+                        }
+                    },
+                )
             }
         }
 
@@ -486,41 +614,47 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             },
         )
     }
+
+    if (showCloseDialog) {
+        DialogoOpcoesCasa(
+            titulo = "Fechar a casa?",
+            descricao = "O robô para de receber pedidos.",
+            opcoes = listOf(
+                OpcaoDialogoCasa("Só hoje, até as 6h", preenchido = true) { fecharCasa(soHoje = true) },
+                OpcaoDialogoCasa("Até eu abrir", preenchido = false) { fecharCasa(soHoje = false) },
+            ),
+            habilitado = !host.busy,
+            onCancelar = { showCloseDialog = false },
+        )
+    }
+
+    if (showPauseDialog) {
+        DialogoOpcoesCasa(
+            titulo = "Pausar pedidos",
+            descricao = "Quem já está montando recebe o aviso ao confirmar.",
+            opcoes = listOf(
+                OpcaoDialogoCasa("30 minutos", preenchido = true) { pausarPedidos(30) },
+                OpcaoDialogoCasa("1 hora", preenchido = false) { pausarPedidos(60) },
+                OpcaoDialogoCasa("Até eu voltar", preenchido = false) { pausarPedidos(null) },
+            ),
+            habilitado = !host.busy,
+            onCancelar = { showPauseDialog = false },
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StatusChipsRow(
     robotStatus: RobotStatus?,
-    storeStatus: StoreStatus,
+    estadoCasa: EstadoNaTela?,
     busy: Boolean,
     onRobotClick: () -> Unit,
-    onStoreClick: () -> Unit,
+    onHouseClick: () -> Unit,
 ) {
     val robotActive = robotStatus?.isActive == true
     val robotLabel = if (robotActive) "Robô atendendo" else "Robô parado"
     val robotDotColor = if (robotActive) BarberColors.Ok else MaterialTheme.colorScheme.primary
-
-    val (storeLabel, storeBg, storeDot, storeTextColor) = when {
-        storeStatus.open -> Quad(
-            "Loja aberta",
-            MaterialTheme.colorScheme.tertiaryContainer,
-            BarberColors.OkText,
-            BarberColors.OkText,
-        )
-        storeStatus.closedReason == StoreClosedReason.OUTSIDE_HOURS -> Quad(
-            "Fora do horário",
-            MaterialTheme.colorScheme.surfaceVariant,
-            MaterialTheme.colorScheme.onSurfaceVariant,
-            MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        else -> Quad(
-            "Loja fechada",
-            ClosedChipBg,
-            MaterialTheme.colorScheme.primary,
-            MaterialTheme.colorScheme.primary,
-        )
-    }
 
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -532,7 +666,7 @@ private fun StatusChipsRow(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.heightIn(min = 44.dp),
+            modifier = Modifier.heightIn(min = 48.dp),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -549,38 +683,328 @@ private fun StatusChipsRow(
                     text = robotLabel,
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
 
-        Surface(
-            onClick = onStoreClick,
-            enabled = !busy,
-            shape = CircleShape,
-            color = storeBg,
-            modifier = Modifier.heightIn(min = 44.dp),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(storeDot),
+        if (estadoCasa != null) {
+            val (houseBg, houseDot, houseTextColor) = when (estadoCasa.situacao) {
+                SituacaoNaTela.ABERTA -> Triple(
+                    MaterialTheme.colorScheme.tertiaryContainer,
+                    BarberColors.OkText,
+                    BarberColors.OkText,
                 )
-                Text(
-                    text = storeLabel,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = storeTextColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                SituacaoNaTela.PAUSADA -> Triple(
+                    BarberColors.WaitingCard,
+                    BarberColors.WaitingDot,
+                    BarberColors.WaitingTitle,
+                )
+                SituacaoNaTela.FECHADA_PELA_CASA,
+                SituacaoNaTela.CARDAPIO_ESTRAGADO -> Triple(
+                    MaterialTheme.colorScheme.errorContainer,
+                    MaterialTheme.colorScheme.error,
+                    MaterialTheme.colorScheme.onErrorContainer,
+                )
+                SituacaoNaTela.FORA_DO_HORARIO,
+                SituacaoNaTela.SEM_CARDAPIO -> Triple(
+                    MaterialTheme.colorScheme.surfaceVariant,
+                    MaterialTheme.colorScheme.onSurfaceVariant,
+                    MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            val podeTocar = estadoCasa.situacao != SituacaoNaTela.SEM_CARDAPIO &&
+                estadoCasa.situacao != SituacaoNaTela.CARDAPIO_ESTRAGADO
+            val acaoLeitor = when (estadoCasa.situacao) {
+                SituacaoNaTela.ABERTA,
+                SituacaoNaTela.PAUSADA,
+                SituacaoNaTela.FORA_DO_HORARIO -> "Toque para fechar a casa"
+                SituacaoNaTela.FECHADA_PELA_CASA -> "Toque para abrir a casa"
+                SituacaoNaTela.SEM_CARDAPIO,
+                SituacaoNaTela.CARDAPIO_ESTRAGADO -> null
+            }
+
+            Surface(
+                onClick = onHouseClick,
+                enabled = !busy && podeTocar,
+                shape = CircleShape,
+                color = houseBg,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .then(
+                        if (acaoLeitor != null) {
+                            Modifier.semantics { stateDescription = acaoLeitor }
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(houseDot),
+                    )
+                    Text(
+                        text = estadoCasa.botao,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = houseTextColor,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CasaStatusCard(
+    estado: EstadoNaTela,
+    busy: Boolean,
+    onPausar: () -> Unit,
+    onVoltar: () -> Unit,
+) {
+    val cores = MaterialTheme.colorScheme
+    val empilhar = LocalDensity.current.fontScale > 1.5f
+    val containerColor = when (estado.situacao) {
+        SituacaoNaTela.PAUSADA -> BarberColors.WaitingCard
+        SituacaoNaTela.CARDAPIO_ESTRAGADO -> cores.errorContainer
+        else -> cores.surface
+    }
+    val borderColor = when (estado.situacao) {
+        SituacaoNaTela.PAUSADA -> BarberColors.WaitingBorder
+        SituacaoNaTela.CARDAPIO_ESTRAGADO -> cores.error
+        else -> cores.outlineVariant
+    }
+    val titleColor = when (estado.situacao) {
+        SituacaoNaTela.PAUSADA -> BarberColors.WaitingTitle
+        SituacaoNaTela.CARDAPIO_ESTRAGADO -> cores.onErrorContainer
+        else -> cores.onSurface
+    }
+    val semRecebimento = estado.prazos.startsWith("Nem entrega")
+    val detailColor = when {
+        estado.situacao == SituacaoNaTela.CARDAPIO_ESTRAGADO -> cores.onErrorContainer
+        estado.situacao == SituacaoNaTela.PAUSADA -> BarberColors.WaitingHelp
+        semRecebimento -> cores.error
+        else -> cores.onSurfaceVariant
+    }
+    val temAcao = estado.situacao == SituacaoNaTela.ABERTA || estado.situacao == SituacaoNaTela.PAUSADA
+
+    val blocoTexto: @Composable () -> Unit = {
+        Column(
+            modifier = if (temAcao && !empilhar) Modifier.padding(end = 12.dp) else Modifier,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = estado.titulo,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = titleColor,
+            )
+            Text(
+                text = estado.prazos,
+                style = MaterialTheme.typography.bodySmall,
+                color = detailColor,
+            )
+        }
+    }
+
+    val botaoAcao: @Composable () -> Unit = {
+        when (estado.situacao) {
+            SituacaoNaTela.ABERTA -> OutlinedButton(
+                onClick = onPausar,
+                enabled = !busy,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, cores.outline),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = cores.onSurface),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .then(if (empilhar) Modifier.fillMaxWidth() else Modifier),
+            ) {
+                Text(
+                    text = "Pausar pedidos",
+                    style = MaterialTheme.typography.labelLarge,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            SituacaoNaTela.PAUSADA -> Button(
+                onClick = onVoltar,
+                enabled = !busy,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = cores.primary,
+                    contentColor = cores.onPrimary,
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .then(if (empilhar) Modifier.fillMaxWidth() else Modifier),
+            ) {
+                Text(
+                    text = "Voltar a receber",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    textAlign = TextAlign.Center,
+                )
+            }
+            else -> Unit
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        if (!temAcao) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                blocoTexto()
+            }
+        } else if (empilhar) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                blocoTexto()
+                botaoAcao()
+            }
+        } else {
+            AoLadoOuEmbaixo(
+                principal = blocoTexto,
+                lateral = botaoAcao,
+                vaoEmbaixo = 10.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
+    }
+}
+
+private data class OpcaoDialogoCasa(
+    val rotulo: String,
+    val preenchido: Boolean,
+    val onClick: () -> Unit,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DialogoOpcoesCasa(
+    titulo: String,
+    descricao: String,
+    opcoes: List<OpcaoDialogoCasa>,
+    habilitado: Boolean,
+    onCancelar: () -> Unit,
+) {
+    val cores = MaterialTheme.colorScheme
+    BasicAlertDialog(
+        onDismissRequest = { if (habilitado) onCancelar() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 560.dp)
+                .fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            color = cores.surface,
+            shadowElevation = 0.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 24.dp),
+            ) {
+                Text(
+                    text = titulo,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = cores.onSurface,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = descricao,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cores.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(20.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    opcoes.forEach { opcao ->
+                        BotaoDialogoCasa(
+                            rotulo = opcao.rotulo,
+                            preenchido = opcao.preenchido,
+                            comBorda = !opcao.preenchido,
+                            habilitado = habilitado,
+                            onClick = opcao.onClick,
+                        )
+                    }
+                    BotaoDialogoCasa(
+                        rotulo = "Cancelar",
+                        preenchido = false,
+                        comBorda = false,
+                        habilitado = habilitado,
+                        onClick = onCancelar,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BotaoDialogoCasa(
+    rotulo: String,
+    preenchido: Boolean,
+    comBorda: Boolean,
+    habilitado: Boolean,
+    onClick: () -> Unit,
+) {
+    val cores = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        enabled = habilitado,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp),
+        shape = CircleShape,
+        color = when {
+            !habilitado && preenchido -> cores.surfaceVariant
+            preenchido -> cores.primary
+            else -> cores.surface
+        },
+        contentColor = when {
+            !habilitado -> cores.onSurfaceVariant
+            preenchido -> cores.onPrimary
+            comBorda -> cores.onSurface
+            else -> cores.onSurfaceVariant
+        },
+        border = if (comBorda) BorderStroke(1.dp, cores.outlineVariant) else null,
+        shadowElevation = 0.dp,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = rotulo,
+                style = MaterialTheme.typography.labelLarge,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -705,8 +1129,6 @@ internal data class AlertsOffLine(val text: String, val actionLabel: String)
 
 internal fun buildAlertsOffLine(status: RobotStatus?): AlertsOffLine? =
     if (status != null && status.isActive && !status.alertsEnabled) AlertsOffLine(ALERTS_OFF_TEXT, "Ligar avisos") else null
-
-private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 @Composable
 private fun CashierDarkCard(model: CashierCardModel) {

@@ -1378,6 +1378,7 @@ class LocalDataTransfer(
         var enderecoDaCasa: String? = null
         var fechadaPelaCasa: String? = null
         var pausadaAte: Long? = null
+        var umPorVez: Boolean? = null
         while (stream.hasNext()) {
             when (stream.nextName()) {
                 "singleton" -> singleton = readStrictInt(stream, "singleton")
@@ -1389,6 +1390,7 @@ class LocalDataTransfer(
                 "enderecoDaCasa" -> enderecoDaCasa = readStrictString(stream, "enderecoDaCasa", allowBlank = true)
                 "fechadaPelaCasa" -> fechadaPelaCasa = readOptionalText(stream, "fechadaPelaCasa")
                 "pausadaAte" -> pausadaAte = if (skipIfNull(stream)) null else readStrictLong(stream, "pausadaAte")
+                "umPorVez" -> umPorVez = readStrictFlag(stream, "umPorVez")
                 else -> stream.skipValue()
             }
         }
@@ -1403,6 +1405,7 @@ class LocalDataTransfer(
             enderecoDaCasa = requireField(enderecoDaCasa, "enderecoDaCasa"),
             fechadaPelaCasa = fechadaPelaCasa,
             pausadaAte = pausadaAte,
+            umPorVez = requireField(umPorVez, "umPorVez"),
         )
     }
 

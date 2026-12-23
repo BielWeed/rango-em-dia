@@ -66,6 +66,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.barberflow.app.adega.data.RestauranteEntity
 import com.barberflow.app.adega.domain.Neighborhood
 import com.barberflow.app.adega.domain.StoreHours
 import com.barberflow.app.adega.domain.StoreSettings
@@ -1423,6 +1424,203 @@ internal fun AdegaStoreNameSheet(
                         { sheetError = it },
                         onDismiss,
                     ) { current -> current.copy(storeName = trimmed) }
+                }
+            },
+        )
+
+        SheetSecondaryButton(label = "Cancelar", enabled = !busy, onClick = onDismiss)
+    }
+}
+
+@Composable
+internal fun AdegaPickupTimeSheet(
+    minMinutes: Int,
+    maxMinutes: Int,
+    busy: Boolean,
+    onSaveCasa: (
+        successMessage: String,
+        onError: (String) -> Unit,
+        onSuccess: () -> Unit,
+        update: (RestauranteEntity) -> RestauranteEntity,
+    ) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var minText by rememberSaveable { mutableStateOf(minMinutes.toString()) }
+    var maxText by rememberSaveable { mutableStateOf(maxMinutes.toString()) }
+    var minError by rememberSaveable { mutableStateOf<String?>(null) }
+    var maxError by rememberSaveable { mutableStateOf<String?>(null) }
+    var sheetError by rememberSaveable { mutableStateOf<String?>(null) }
+
+    SettingsModalSheet(title = "Tempo de retirada", busy = busy, onDismiss = onDismiss) {
+        Text(
+            text = "Prazo médio informado ao cliente para retirar na casa em minutos (entre 1 e 600).",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        OutlinedTextField(
+            value = minText,
+            onValueChange = {
+                minText = it
+                minError = null
+                sheetError = null
+            },
+            label = { Text("Mínimo (minutos)") },
+            placeholder = { Text("20") },
+            singleLine = true,
+            enabled = !busy,
+            isError = minError != null,
+            supportingText = minError?.let { msg ->
+                {
+                    Text(
+                        text = msg,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                    )
+                }
+            },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Next,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        OutlinedTextField(
+            value = maxText,
+            onValueChange = {
+                maxText = it
+                maxError = null
+                sheetError = null
+            },
+            label = { Text("Máximo (minutos)") },
+            placeholder = { Text("30") },
+            singleLine = true,
+            enabled = !busy,
+            isError = maxError != null,
+            supportingText = maxError?.let { msg ->
+                {
+                    Text(
+                        text = msg,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                    )
+                }
+            },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        SheetErrorText(sheetError)
+
+        SheetPrimaryButton(
+            label = "Salvar",
+            enabled = !busy,
+            onClick = {
+                val min = minText.trim().toIntOrNull()
+                val max = maxText.trim().toIntOrNull()
+                val nextMinError = if (min == null || min !in 1..600) {
+                    "Informe um número entre 1 e 600."
+                } else {
+                    null
+                }
+                val nextMaxError = when {
+                    max == null || max !in 1..600 -> "Informe um número entre 1 e 600."
+                    min != null && max < min -> "O máximo precisa ser maior ou igual ao mínimo."
+                    else -> null
+                }
+                minError = nextMinError
+                maxError = nextMaxError
+                sheetError = null
+                if (nextMinError == null && nextMaxError == null && min != null && max != null) {
+                    onSaveCasa(
+                        "Tempo de retirada salvo.",
+                        { sheetError = it },
+                        onDismiss,
+                    ) { current ->
+                        current.copy(
+                            retiradaMinMinutes = min,
+                            retiradaMaxMinutes = max,
+                        )
+                    }
+                }
+            },
+        )
+
+        SheetSecondaryButton(label = "Cancelar", enabled = !busy, onClick = onDismiss)
+    }
+}
+
+@Composable
+internal fun AdegaHouseAddressSheet(
+    address: String,
+    busy: Boolean,
+    onSaveCasa: (
+        successMessage: String,
+        onError: (String) -> Unit,
+        onSuccess: () -> Unit,
+        update: (RestauranteEntity) -> RestauranteEntity,
+    ) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var addressText by rememberSaveable { mutableStateOf(address) }
+    var addressError by rememberSaveable { mutableStateOf<String?>(null) }
+    var sheetError by rememberSaveable { mutableStateOf<String?>(null) }
+
+    SettingsModalSheet(title = "Endereço da casa", busy = busy, onDismiss = onDismiss) {
+        Text(
+            text = "O robô manda este endereço para quem escolher retirar na casa.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        OutlinedTextField(
+            value = addressText,
+            onValueChange = {
+                addressText = it.replace('\r', ' ').replace('\n', ' ')
+                addressError = null
+                sheetError = null
+            },
+            label = { Text("Endereço da casa") },
+            placeholder = { Text("Ex.: Rua do Mercado, 120, Centro") },
+            singleLine = false,
+            maxLines = 4,
+            enabled = !busy,
+            isError = addressError != null,
+            supportingText = addressError?.let { msg ->
+                {
+                    Text(
+                        text = msg,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                    )
+                }
+            },
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Sentences,
+                imeAction = ImeAction.Done,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        SheetErrorText(sheetError)
+
+        SheetPrimaryButton(
+            label = "Salvar",
+            enabled = !busy,
+            onClick = {
+                val trimmed = addressText.trim()
+                if (trimmed.length > 200) {
+                    addressError = "Use no máximo 200 caracteres."
+                    sheetError = null
+                } else {
+                    addressError = null
+                    sheetError = null
+                    onSaveCasa(
+                        if (trimmed.isEmpty()) "Endereço da casa removido." else "Endereço da casa salvo.",
+                        { sheetError = it },
+                        onDismiss,
+                    ) { current -> current.copy(enderecoDaCasa = trimmed) }
                 }
             },
         )

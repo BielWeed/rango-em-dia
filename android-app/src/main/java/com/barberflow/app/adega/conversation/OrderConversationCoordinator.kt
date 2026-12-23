@@ -254,16 +254,15 @@ class OrderConversationCoordinator(
             // (2-bis) O mesmo no pedido do restaurante: "Rua das Flores" e logo "120". Número também completa o endereço: a pergunta
             // seguinte ainda não chegou, ele não pode estar respondendo a ela.
             val endereco = state.pedido.endereco
-            if (state.step == OrderStep.PEDIDO && state.pedido.parte in DEPOIS_DO_ENDERECO && endereco != null &&
+            if (state.step == OrderStep.PEDIDO && state.pedido.parte == Parte.CONFERE_ENDERECO && endereco != null &&
                 state.addressPromptOutboxId == pendingPrompt.id && !comandoGeral(normalized)
             ) {
                 val complemento = turn.body.trim().replace(WHITESPACE_COLLAPSE, " ")
                 val junto = (if (complemento.isEmpty()) endereco else "$endereco, $complemento").take(MAX_TEXTO)
-                if (state.pedido.parte == Parte.PAGAMENTO || complemento.isEmpty()) {
-                    runner.saveSession(turn.conversationId, turn.clientId, state.copy(pedido = state.pedido.copy(endereco = junto)), turn.now)
+                if (complemento.isEmpty()) {
                     return@withTransaction InboundTurnResult(duplicate = false, reply = null, outboxId = pendingPrompt.id, unrecognizedInput = false)
                 }
-                // O resumo na fila mostra o endereço pela metade: sai outro, com ele inteiro.
+                // A conferência na fila mostra o endereço pela metade: sai outra, com ele inteiro.
                 enderecoJunto = junto
             }
 
@@ -363,7 +362,7 @@ class OrderConversationCoordinator(
                 outboxId != null ->
                 outcome.state.copy(addressPromptOutboxId = outboxId)
 
-            fromTypedAddress && outcome.step == OrderStep.PEDIDO && outcome.state.pedido.parte in DEPOIS_DO_ENDERECO && outboxId != null ->
+            fromTypedAddress && outcome.step == OrderStep.PEDIDO && outcome.state.pedido.parte == Parte.CONFERE_ENDERECO && outboxId != null ->
                 outcome.state.copy(addressPromptOutboxId = outboxId)
 
             outcome.state.addressPromptOutboxId != null ->
@@ -555,9 +554,6 @@ class OrderConversationCoordinator(
          * Prefixo da chave de dedup da pergunta do nome: leva o cliente e a chave do pedido (com o tamanho de cada um, para
          * a chave ser inequívoca), para que resposta de OUTRO cadastro da mesma conversa nunca conte como "a pergunta saiu".
          */
-        /** Telas que podem vir logo depois do endereço digitado. */
-        private val DEPOIS_DO_ENDERECO = setOf(Parte.PAGAMENTO, Parte.TROCO, Parte.RESUMO)
-
         internal fun askNamePrefix(clientId: String, orderKey: String): String =
             "askname:${clientId.length}:$clientId:${orderKey.length}:$orderKey:"
         private const val OUTBOX_STATE_PENDING: String = "PENDING"

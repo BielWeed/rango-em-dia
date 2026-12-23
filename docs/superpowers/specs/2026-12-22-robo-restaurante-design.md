@@ -114,7 +114,16 @@ fiscal, conferência automática de Pix, contagem de estoque, taxa por quilômet
 7. Limites: 8 etapas por item, 20 opções por etapa (40 em Sabores, separados em grupos como Tradicionais e Especiais, com a
    numeração seguida), 30 linhas por pedido.
 
-### 4.3 Resposta com vários números
+### 4.3 Uma escolha por vez
+
+**Mudado em 22/12/2026, a pedido do dono, depois de testar no celular.** Onde cabe mais de uma escolha, o cliente manda um número
+por vez e o robô vai somando:
+
+- Cada resposta mostra no alto o que já entrou ("Montando: Marmita M", com ✓ em cada parte) e quantas ainda cabem.
+- Os números não mudam enquanto a pergunta está aberta. O escolhido ganha ✓ na lista.
+- "Pronto, pode seguir" aparece quando o mínimo foi atingido. Ao chegar no máximo, o robô segue sozinho.
+- "Escolher de novo" limpa só aquela pergunta. Número repetido não soma nem tira: o robô avisa que já está na lista.
+- Quem mandar vários números juntos continua sendo entendido, com as regras abaixo.
 
 - Aceita `1 3 5`, `1,3,5`, `1, 3 e 5` e um número por linha.
 - **Nunca adivinha.** `135` numa lista de 9 opções não vira 1, 3 e 5: o robô pede de novo, com o exemplo.
@@ -127,17 +136,39 @@ fiscal, conferência automática de Pix, contagem de estoque, taxa por quilômet
   tão rápido. O robô repete a pergunta. Assim, o "2" de um sabor nunca vira "borda de cheddar, + R$ 8".
 - A lista sai inteira, sem páginas, numa mensagem só. Lista de escolha única tem páginas de 10.
 
+### 4.3-A Dois jeitos de vender
+
+- **Monte o seu** (marmita, macarrão, açaí, pizza): uma pergunta por etapa, na ordem.
+- **Produto que já vem pronto** (hambúrguer, prato): uma pergunta só, "Como você quer?", com "Quero assim mesmo", "Colocar
+  adicionais", "Colocar bebida do combo" e "Tirar ingrediente". Etapa obrigatória (ponto da carne) é perguntada antes.
+
+O robô decide pelo que o produto tem: sem tamanho e sem sabores, com etapa paga opcional ou ingrediente que pode sair, é o segundo
+jeito. Produto sem nada disso vai direto para o carrinho.
+
+### 4.3-B "O que vai cadastrar?"
+
+"Novo item" pergunta o tipo, e o produto já nasce com as perguntas certas e sem preço. A casa muda tudo depois.
+
+| Grupo | Tipos |
+|---|---|
+| Já vem pronto | Só nome e preço · Com adicional e retirada |
+| Monte o seu | Marmita · Macarrão · Açaí · Outro produto |
+| Outros jeitos de vender | Pizza (metades e borda) · Combo · Por tamanho ou peso · Caixa ou cento |
+
+O tamanho é de cada produto: acabar a marmita G não acaba o macarrão G. O ingrediente é da casa: acabar o arroz vale para todos.
+
 ### 4.4 Modelos prontos
 
 Ao abrir pela primeira vez, a pessoa marca **tudo** o que vende. Cada modelo vem com etapas, nomes de exemplo e **preço
 vazio**: item sem preço não aparece para o cliente, e a tela mostra o que falta preencher.
 
-São 15 modelos (lista fechada por ele em 22/12), mostrados em quatro grupos para a tela continuar fácil de ler. O aplicativo só
+São 16 modelos (os 15 da lista fechada por ele em 22/12 e o macarrão, pedido por ele no mesmo dia), mostrados em quatro grupos para a tela continuar fácil de ler. O aplicativo só
 vai para ele como pronto com a lista inteira.
 
 | Grupo | Modelo | Montagem |
 |---|---|---|
 | Refeição | Marmita | Tamanho (P, M, G) → mistura (P e M 1, G até 2) → acompanhamentos (até 3) |
+| | Macarrão | Tamanho (P, M, G) → massa → molho → ingredientes (até 4) → adicionais pagos (opcional, até 3) |
 | | Prato pronto | Item com preço, sem etapas |
 | | Espetinho e churrasco | Espetinhos: vários de uma vez. Carne por peso: tamanho (300 g, 500 g, 1 kg), cada um com o seu preço |
 | | Sushi e comida japonesa | Combinado: item com o número de peças → adicionais (shoyu, gengibre, hashi). Peças avulsas por porção: vários de uma vez. Temaki: item → adicionais |
@@ -221,7 +252,8 @@ nada. A regra dos balões separados (§4.3) vale nas duas mensagens; aqui a orde
    - **Repetir com mudança:** copia o item e pergunta qual etapa mudar. Se mudar o tamanho, refaz só o que não cabe mais.
 6. **Receber.** Cliente novo: `1 Entregar · 2 Retirar na casa`, só com o que a casa liga. Cliente conhecido, numa pergunta
    só: "Igual à última vez? Rua Ipê, 45. Dinheiro." `1 Sim · 2 Mudar entrega · 3 Mudar pagamento`.
-7. Bairro com a taxa, endereço e referência, quando for entrega.
+7. Bairro com a taxa, endereço e referência, quando for entrega. Depois de digitar, o cliente **confere**: `1 Está certo ·
+   2 Corrigir o endereço · 3 Mudar o bairro` (a 3 só com mais de um bairro). "Igual à última vez" já vale como conferido.
 8. **Pagamento:** Pix, cartão, dinheiro sem troco, dinheiro com troco.
 9. **Resumo curto e total:** `1 Confirmar · 2 Escrever uma observação · 3 Mudar o pedido · 4 Mudar entrega ou pagamento`.
 10. **Recebido:** "Recebemos seu pedido #12. A casa vai conferir." No Pix, a mesma mensagem leva a **chave, o nome de quem
@@ -232,7 +264,8 @@ Carrinho parado por 2 horas é esvaziado, e o próximo "oi" começa do menu.
 `0` volta ao menu em qualquer lugar, como nos outros três, e o carrinho fica guardado. Toda escolha é por número. Só
 nome, endereço, troco, quantidade e observação são digitados.
 
-**Conta de respostas do robô** (uma marmita com três etapas): cliente novo 12 (nome, lista, tamanho, mistura,
+**Conta de respostas do robô, antes de 22/12 à noite** (uma marmita com três etapas; conferir o endereço soma 1, e cada escolha
+mandada sozinha soma 1; refazer a conta com a conversa nova): cliente novo 12 (nome, lista, tamanho, mistura,
 acompanhamentos, carrinho, receber, bairro, endereço, pagamento, resumo, recebido); cliente conhecido 9 (menu, lista, três
 etapas, carrinho, igual à última vez, resumo, recebido); repetir pedido 5. Cada extra soma: tirar ingrediente 2, bebida 3,
 troco 1. Uma pizza com ingrediente tirado, cerveja, troco e observação chega a 18 (telas 07). Com 300 respostas por
@@ -240,17 +273,37 @@ hora, são de 20 a 30 pedidos comuns, ou uns 16 se todos forem assim. Falta medi
 
 ### 5.2 Exemplo: marmita
 
-> **Marmita M: escolha até 3 acompanhamentos**
+> **Montando: Marmita M**
+> ✓ Frango grelhado
+>
+> **Escolha até 3 acompanhamentos**
 > 1 Arroz
 > 2 Feijão
 > 3 Macarrão
 > 4 Salada
 > 5 Nenhum
 >
-> Responda os números juntos. Exemplo: 1 2 4
+> Mande um número por vez.
 > 0 Menu principal
 
-Cliente: `1 2 4`
+Cliente: `1`
+
+> **Montando: Marmita M**
+> ✓ Frango grelhado
+> ✓ Arroz
+>
+> **Pode escolher mais 2 acompanhamentos**
+> 1 Arroz ✓
+> 2 Feijão
+> 3 Macarrão
+> 4 Salada
+> 5 Pronto, pode seguir
+> 6 Escolher de novo
+>
+> Mande um número por vez.
+> 0 Menu principal
+
+Cliente: `2`, depois `4` (chegou a 3, segue sozinho)
 
 > **Marmita M, R$ 22,00**
 > Frango grelhado. Arroz, feijão, salada.
@@ -274,9 +327,9 @@ Cliente: `1 2 4`
 > 3 Portuguesa, R$ 56,00
 >
 > Dois sabores: o preço é a média dos dois.
-> Exemplo: 1 3
+> Mande um número por vez.
 
-Cliente: `1 2` → "Pizza grande, metade calabresa e metade frango com catupiry, R$ 51,00".
+Cliente: `1`, depois `2` → "Pizza grande, metade calabresa e metade frango com catupiry, R$ 51,00".
 Ao tirar ingrediente, a lista diz de qual metade: `1 Cebola, na calabresa`.
 
 ### 5.4 Bebida alcoólica: mais uma parte do cardápio

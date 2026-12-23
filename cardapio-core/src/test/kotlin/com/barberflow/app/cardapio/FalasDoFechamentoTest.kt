@@ -15,7 +15,11 @@ class FalasDoFechamentoTest {
         assertEquals("*Como quer receber?*\n1 Entregar\n2 Retirar na casa\n0 Menu principal", c.faz("Fechar").texto)
         assertEquals("*Qual é o seu bairro?*\n1 Centro, R$ 5,00\n2 Jardim América, R$ 6,00\n3 Outro bairro, R$ 9,00\n0 Menu principal", c.diz("1").texto)
         assertEquals("*Rua, número e um ponto de referência?*", c.diz("1").texto)
-        assertEquals("*Como vai pagar?*\n1 Pix\n2 Cartão na entrega\n3 Dinheiro, sem troco\n4 Dinheiro, com troco\n0 Menu principal", c.diz("Rua das Flores, 120, portão azul").texto)
+        assertEquals(
+            "*Confira o endereço. Está certo?*\nRua das Flores, 120, portão azul\nCentro, R$ 5,00\n\n1 Está certo\n2 Corrigir o endereço\n3 Mudar o bairro\n0 Menu principal",
+            c.diz("Rua das Flores, 120, portão azul").texto,
+        )
+        assertEquals("*Como vai pagar?*\n1 Pix\n2 Cartão na entrega\n3 Dinheiro, sem troco\n4 Dinheiro, com troco\n0 Menu principal", c.diz("1").texto)
         assertEquals(
             "*Confira seu pedido*\n1x Marmita M: frango grelhado, arroz, feijão, salada\nEntrega: Rua das Flores, 120, portão azul, Centro\nPix\n\n" +
                 "*Total: R$ 27,00, com a entrega*\nPrevisão: 40 a 60 min\n\n$opcoesDoResumo",
@@ -62,7 +66,7 @@ class FalasDoFechamentoTest {
     @Test fun entregaGratis() {
         val c = marmitaPronta().casa { l -> l.copy(bairros = listOf(Bairro("centro", "Centro", 0))) }.faz("Fechar", "Entregar")
         assertEquals("Centro, entrega grátis", c.opcoes.single())
-        assertTrue(c.faz("Centro", "Rua das Flores, 120", "Pix").texto.contains("*Total: R$ 22,00, com entrega grátis*"))
+        assertTrue(c.faz("Centro", "Rua das Flores, 120", "Está certo", "Pix").texto.contains("*Total: R$ 22,00, com entrega grátis*"))
     }
 
     @Test fun muitosBairrosEmPaginas() {
@@ -73,7 +77,7 @@ class FalasDoFechamentoTest {
     }
 
     @Test fun textoDoClienteNaoViraFormatacao() {
-        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro").diz("Rua *Total: R$ 1,00* 5").faz("Pix")
+        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro").diz("Rua *Total: R$ 1,00* 5").faz("Está certo", "Pix")
         assertFalse(c.texto, c.texto.contains("*Total: R$ 1,00*"))
     }
 
@@ -82,7 +86,7 @@ class FalasDoFechamentoTest {
         val linha = c.p.montagem.carrinho.single()
         val nomes = linha.retrato.copy(nome = "Marmita com um nome bem comprido mesmo, daquelas de quem escreve tudo no nome do prato")
         c.p = c.p.copy(montagem = c.p.montagem.copy(carrinho = List(MAX_LINHAS) { linha.copy(quantidade = it + 1, retrato = nomes) }))
-        c.faz("Fechar", "Entregar", "Centro").diz("R".repeat(200)).faz("Pix", "Escrever").diz("o".repeat(200))
+        c.faz("Fechar", "Entregar", "Centro").diz("R".repeat(200)).faz("Está certo", "Pix", "Escrever").diz("o".repeat(200))
         assertEquals(Parte.RESUMO, c.parte); assertTrue("${c.texto.length}", c.texto.length <= MAX_MENSAGEM)
         assertEquals("nenhuma linha some", MAX_LINHAS, c.texto.lines().count { it.contains("x Marmita") })
     }

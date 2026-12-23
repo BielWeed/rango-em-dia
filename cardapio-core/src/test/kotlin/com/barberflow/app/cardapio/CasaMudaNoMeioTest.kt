@@ -46,8 +46,7 @@ class CasaMudaNoMeioTest {
     @Test fun precoDeUmaLinhaNaoEscondeODaOutra() {
         val base = hamburguer().comBebidas().etapa("ponto") { it.copy(ativa = false) }
         val c = Conversa(base).comeca().escolhe("Bebidas").escolhe("Água").diz("1").escolhe("Pedir mais").escolhe("X-salada")
-        while (c.m.tela == Tela.ETAPA) c.diz("${c.opcoes.size}")
-        assertEquals(2, c.carrinho.size); val antes = c.carrinho[1].unidadeCents
+        c.escolhe("Quero assim"); assertEquals(2, c.carrinho.size); val antes = c.carrinho[1].unidadeCents
         c.muda { it.etapa("ponto") { e -> e.copy(ativa = true) }.item("agua") { i -> i.copy(precoCents = 500) }.item(c.carrinho[1].itemId) { i -> i.copy(precoCents = i.precoCents!! + 1_000) } }.confere()
         while (c.passo is Passo.Mostrar) c.diz("1")
         assertTrue("${c.conferido.mudancas}", c.conferido.mudancas.containsAll(listOf(Mudanca.Preco("Água", 400, 500), Mudanca.Preco("X-salada", antes, antes + 1_000))))
@@ -64,7 +63,7 @@ class CasaMudaNoMeioTest {
     }
 
     @Test fun repetirMudandoEtapaQueAcabouNaoCriaItem() {
-        val c = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("M").escolhe("Frango").diz("1 2").escolhe("Repetir"); assertEquals(Tela.QUAL_ETAPA, c.m.tela)
+        val c = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("M").escolhe("Frango").diz("1 2").pronto().escolhe("Repetir"); assertEquals(Tela.QUAL_ETAPA, c.m.tela)
         c.muda { it.etapa("aco") { e -> e.copy(ativa = false) } }.escolhe("Acompanhamentos")
         assertEquals(1, c.carrinho.size); assertTrue(c.avisos, c.avisos.startsWith("Acabou agora: ")); assertTrue(c.refeita)
     }
@@ -73,20 +72,20 @@ class CasaMudaNoMeioTest {
         val c = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("G"); assertEquals(2, c.m.limite.max)
         c.muda { it.etapa("mis") { e -> e.copy(limitePorTamanho = emptyMap(), limite = Limite(1, 1)) } }.diz("1 2")
         assertEquals("Aqui é um número só.", c.avisos); assertTrue(c.refeita); assertEquals("mis", c.m.etapaId)
-        val d = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("G").diz("1 2").diz("1")
+        val d = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("G").diz("1 2").diz("1").pronto()
         d.muda { it.etapa("mis") { e -> e.copy(limitePorTamanho = emptyMap(), limite = Limite(1, 1)) } }.confere()
         assertEquals("Marmita G: a casa mudou as opções deste item.", d.avisos); assertEquals(1, d.diz("1").conferido.mudancas.size)
     }
 
     @Test fun menorQueEscolheuChopeRecebeListaNova() {
-        val c = Conversa(hamburguer()).comeca().escolhe("X-salada"); while (c.m.etapaId != "beb") c.diz("${c.opcoes.size}")
+        val c = Conversa(hamburguer()).comeca().escolhe("X-salada").escolhe("Colocar bebida"); assertEquals("beb", c.m.etapaId)
         c.escolhe("Chope"); assertEquals(Tela.IDADE, c.m.tela)
         c.diz("2"); assertEquals("beb", c.m.etapaId); assertTrue("os números mudaram", c.refeita); assertFalse(c.opcoes.any { it.startsWith("Chope") })
     }
 
     @Test fun repetirSemNadaAVendaNaoPerdeOCarrinho() {
         val velho = Conversa(marmita().comBebidas()).comeca().escolhe("Bebidas").escolhe("Água").diz("1").carrinho
-        val c = Conversa(marmita().comBebidas()).comeca().escolhe("Marmita").escolhe("M").escolhe("Frango").diz("1 2"); val antes = c.carrinho
+        val c = Conversa(marmita().comBebidas()).comeca().escolhe("Marmita").escolhe("M").escolhe("Frango").diz("1 2").pronto(); val antes = c.carrinho
         c.muda { it.item("agua") { i -> i.copy(ativo = false) } }.repete(velho)
         assertEquals(antes, c.carrinho); assertTrue(c.avisos, c.avisos.contains("Água")); assertTrue(c.refeita)
     }

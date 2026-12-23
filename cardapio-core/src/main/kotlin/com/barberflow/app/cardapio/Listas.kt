@@ -7,6 +7,8 @@ internal const val ANTES = "antes"
 internal const val VOLTAR = "voltar"
 internal const val VER_CARRINHO = "carrinho"
 internal const val NENHUM = "nenhum"
+internal const val PRONTO = "pronto"
+internal const val DE_NOVO = "de-novo"
 internal const val MAIOR = "maior"
 internal const val MENOR = "menor"
 internal const val FECHAR = "fechar"
@@ -15,12 +17,16 @@ internal const val MUDAR_QUANTIDADE = "quantidade"
 internal const val TIRAR = "tirar"
 internal const val INGREDIENTE = "ingrediente"
 internal const val REPETIR = "repetir"
+internal const val ASSIM = "assim"
 
 /** Escolha única tem páginas deste tamanho. Resposta com vários números sai sempre com a lista inteira (§4.3). */
 internal const val POR_PAGINA = 10
 
 /** Até este tanto de linhas, o carrinho inteiro aparece com o detalhe de cada uma. */
 private const val COM_DETALHE = 8
+
+/** Até este tanto de escolhas aparece em "Montando". Com mais, vale o fim da lista, que é o que ele acabou de escolher. */
+private const val ESCOLHAS_A_VISTA = 15
 
 /** Uma opção numerada: o [token] fica no estado, o [texto] vai para o cliente. */
 internal data class Opcao(val token: String, val texto: String, val grupo: String? = null)
@@ -34,8 +40,10 @@ internal data class Desenho(
     val extra: List<String> = emptyList(),
     val pagina: Int = 0,
     val rodape: Boolean = true,
+    val montando: List<String> = emptyList(),
 ) {
-    fun fala(avisos: List<String>) = Fala(avisos.filter { it.isNotEmpty() }.distinct(), titulo, corpo, opcoes.map { OpcaoDaFala(it.texto, it.grupo) }, extra, rodape)
+    fun fala(avisos: List<String>) =
+        Fala(avisos.filter { it.isNotEmpty() }.distinct(), titulo, corpo, opcoes.map { OpcaoDaFala(it.texto, it.grupo) }, extra, rodape, montando = montando)
 }
 
 /** Escolha única: até [POR_PAGINA] opções por mensagem, e depois as de navegação. */
@@ -80,6 +88,25 @@ internal class Listas(private val casa: CasaNoTurno) {
     fun limite(etapa: EtapaAVenda, tamanhoId: String?, possiveis: List<OpcaoAVenda>): Limite =
         etapa.limitePara(tamanhoId).let { Limite(it.min, minOf(it.max, possiveis.size)) }
 
+    /** Pago e opcional: bacon a mais, bebida do combo. */
+    fun adicional(etapa: EtapaAVenda): Boolean = etapa.paga && etapa.etapa.limite.min == 0
+
+    /**
+     * O produto que já vem pronto (sem tamanho e sem sabores para escolher), com algo que se põe ou se tira. O "monte o seu" segue
+     * parte por parte. Quem repete uma linha do carrinho, ou confere o pedido, já respondeu isto.
+     */
+    fun perguntaComoQuer(m: Montagem, r: Rascunho, item: ItemAVenda): Boolean {
+        val jaVemPronto = item.etapas.none { it.etapa.tipo != TipoEtapa.ESCOLHA }
+        val temOQueMudar = item.item.retiraveis.isNotEmpty() || item.etapas.any { adicional(it) }
+        return m.conferencia == null && !r.doCarrinho && jaVemPronto && temOQueMudar
+    }
+
+    /** O que dá para tirar agora: do item sendo montado ou da linha do carrinho. */
+    fun retiraveisAgora(m: Montagem): List<Retiravel> = when (val r = m.rascunho) {
+        null -> m.linha?.let(m.carrinho::getOrNull)?.retrato?.retiraveis.orEmpty()
+        else -> itemDe(m, r)?.let { retiraveis(it, r.escolhas) }.orEmpty()
+    }
+
     fun comRetiraveis(m: Montagem): List<Int> = m.carrinho.indices.filter { m.carrinho[it].retrato.retiraveis.isNotEmpty() }
 
     fun etapasDaUltima(m: Montagem): List<EtapaAVenda> {
@@ -117,6 +144,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         Tela.ITENS -> itens(m)
         Tela.VARIOS -> varios(m)
         Tela.QUANTAS -> quantas(m)
+        Tela.COMO_QUER -> comoQuer(m)
         Tela.ETAPA -> etapa(m)
         Tela.IDADE -> idade(m)
         Tela.CARRINHO -> carrinho(m)
@@ -173,8 +201,12 @@ internal class Listas(private val casa: CasaNoTurno) {
         return Desenho(
             opcoes = itens.map { Opcao("item:${it.item.id}", "${limpo(it.item.nome)}, ${reais(it.item.precoCents ?: 0L)}") } + saida,
             limite = Limite(if (saida.isEmpty()) 1 else 0, itens.size),
-            titulo = "${limpo(categoria.nome)}: escolha uma ou mais",
-            extra = exemplo("Responda os números juntos.", itens.indices.map { it + 1 }, itens.size),
+            titulo = "${limpo(categoria.nome)}: ${if (casa.umPorVez) "qual vai ser?" else "escolha uma ou mais"}",
+            extra = when {
+                !casa.umPorVez -> exemplo(TUDO_JUNTO, itens.indices.map { it + 1 }, itens.size)
+                itens.size > 1 -> listOf("$UM_POR_VEZ Depois dá para pedir mais.")
+                else -> emptyList()
+            },
         )
     }
 
@@ -185,6 +217,27 @@ internal class Listas(private val casa: CasaNoTurno) {
         return Desenho(titulo = "Quantas de cada, nesta ordem?", corpo = listOf(nomes.joinToString(", ")), extra = listOf("Exemplo: $exemplo"))
     }
 
+    private fun comoQuer(m: Montagem): Desenho? {
+        val r = m.rascunho ?: return null
+        val item = itemDe(m, r) ?: return null
+        val preco = (calcular(item, r.escolhas) as? ResultadoDaConta.Ok)?.preco?.unidadeCents
+        val comPreco = limpo(item.item.nome) + preco?.let { ", ${reais(it)}" }.orEmpty()
+        val montando = montando(limpo(item.item.nome), item, r, emptyList())
+        val adicionais = item.etapas.filter { adicional(it) }.map { it to possiveis(m, it, null) }.filter { it.second.isNotEmpty() }.map { (etapa, opcoes) ->
+            val verbo = if (r.escolhas.porEtapa[etapa.etapa.id].isNullOrEmpty()) "Colocar" else "Mudar"
+            Opcao("por:${etapa.etapa.id}", "$verbo ${minuscula(limpo(etapa.etapa.nome))}\n${cortado(opcoes.joinToString(", ") { limpo(it.nome) }, 90)}")
+        }
+        val daParaTirar = retiraveisAgora(m)
+        val tirar = if (daParaTirar.isEmpty()) emptyList() else listOf(Opcao(INGREDIENTE, "Tirar ingrediente\n${cortado(daParaTirar.map { limpo(it.nome) }.distinct().joinToString(", "), 90)}"))
+        val primeira = r.escolhas.porEtapa.isEmpty() && montando.isEmpty()
+        return Desenho(
+            opcoes = listOf(Opcao(ASSIM, if (montando.isEmpty()) "Quero assim mesmo" else "Pronto, pode seguir")) + adicionais + tirar,
+            titulo = if (montando.isEmpty()) "$comPreco. Como você quer?" else "Ficou ${preco?.let(::reais).orEmpty()}. Quer mudar mais alguma coisa?",
+            extra = if (primeira) listOfNotNull(Avisos.contem(listOf(item.item))) else emptyList(),
+            montando = montando,
+        )
+    }
+
     private fun etapa(m: Montagem): Desenho? {
         val r = m.rascunho ?: return null
         val item = itemDe(m, r) ?: return null
@@ -192,14 +245,39 @@ internal class Listas(private val casa: CasaNoTurno) {
         val tamanhoId = tamanhoDe(item, r.escolhas)
         val possiveis = possiveis(m, etapa, tamanhoId).ifEmpty { return null }
         val limite = limite(etapa, tamanhoId, possiveis)
-        val opcoes = possiveis.map { Opcao("opcao:${it.id}", textoDaOpcao(item, etapa, it, tamanhoId), it.opcao.grupo) }
-        val nenhum = if (limite.min > 0) emptyList() else listOf(Opcao(NENHUM, semEscolha(etapa.etapa.nome, limite.max)))
+        val marcados = m.marcados.toSet()
+        // A numeração não muda enquanto ele escolhe: quem olha a primeira lista e manda 1, 2 e 4 recebe exatamente esses três.
+        val opcoes = possiveis.map { Opcao("opcao:${it.id}", textoDaOpcao(item, etapa, it, tamanhoId) + (if (it.id in marcados) " ✓" else ""), it.opcao.grupo) }
+        val nenhum = saida(marcados.size, limite.min, semEscolha(etapa.etapa.nome, limite.max))
         val nome = limpo(comTamanho(item.item.nome, item.tamanho?.opcoes?.firstOrNull { it.id == tamanhoId }?.nome))
-        val primeira = r.escolhas.porEtapa.isEmpty() && m.conferencia == null
+        val primeira = r.escolhas.porEtapa.isEmpty() && m.conferencia == null && !(perguntaComoQuer(m, r, item) && adicional(etapa))
         val contem = if (primeira) listOfNotNull(Avisos.contem(listOf(item.item))) else emptyList()
-        val titulo = pergunta(nome, etapa, limite)
-        if (limite.max == 1 && opcoes.size > POR_PAGINA) return paginado(m.pagina, opcoes, nenhum).copy(titulo = titulo, extra = contem)
-        return Desenho(opcoes + nenhum, limite, titulo, extra = ajudaDaEtapa(item, etapa, possiveis, limite) + contem)
+        val montando = montando(nome, item, r, m.marcados)
+        val cabem = minOf(limite.max - marcados.size, possiveis.count { it.id !in marcados && !it.opcao.naoMistura })
+        val primeiraPergunta = pergunta(nome, etapa, limite)
+        val titulo = when {
+            marcados.isNotEmpty() -> perguntaDeNovo(etapa.etapa.nome, limite.min - marcados.size, cabem)
+            montando.isNotEmpty() -> maiuscula(primeiraPergunta.removePrefix("$nome: "))
+            else -> primeiraPergunta
+        }
+        if (limite.max == 1 && opcoes.size > POR_PAGINA) return paginado(m.pagina, opcoes, nenhum).copy(titulo = titulo, extra = contem, montando = montando)
+        return Desenho(opcoes + nenhum, limite, titulo, extra = ajudaDaEtapa(item, etapa, possiveis, limite) + contem, montando = montando)
+    }
+
+    /** A última opção de quem escolhe um por vez: "Nenhum" antes da primeira, "Pronto" quando já dá para seguir. */
+    private fun saida(marcados: Int, min: Int, nenhum: String): List<Opcao> = when {
+        marcados == 0 && min == 0 -> listOf(Opcao(NENHUM, nenhum))
+        marcados > 0 && marcados >= min -> listOf(Opcao(PRONTO, "Pronto, pode seguir"), Opcao(DE_NOVO, "Escolher de novo"))
+        else -> emptyList()
+    }
+
+    /** "Montando: Marmita G" e o que já foi escolhido ou tirado, na ordem das perguntas. Vazio enquanto só há o tamanho. */
+    private fun montando(nome: String, item: ItemAVenda, r: Rascunho, marcados: List<String>): List<String> {
+        val ids = item.etapas.filter { it.etapa.tipo != TipoEtapa.TAMANHO }.flatMap { r.escolhas.porEtapa[it.etapa.id].orEmpty() } + marcados
+        val nomes = ids.distinct().map { limpo(nomeDaOpcao(it)) }.filter { it.isNotEmpty() }
+        val sem = retiraveis(item, r.escolhas).filter { it.chave in r.escolhas.semIngredientes }.map { "SEM ${minuscula(limpo(it.nome))}" }
+        val linhas = nomes.map { "✓ ${cortado(it, 60)}" } + sem
+        return if (linhas.isEmpty()) emptyList() else listOf("Montando: $nome") + linhas.takeLast(ESCOLHAS_A_VISTA)
     }
 
     private fun textoDaOpcao(item: ItemAVenda, etapa: EtapaAVenda, opcao: OpcaoAVenda, tamanhoId: String?): String {
@@ -223,12 +301,13 @@ internal class Listas(private val casa: CasaNoTurno) {
     private fun ajudaDaEtapa(item: ItemAVenda, etapa: EtapaAVenda, possiveis: List<OpcaoAVenda>, limite: Limite): List<String> {
         if (limite.max < 2) return emptyList()
         val media = etapa.etapa.tipo == TipoEtapa.SABORES && item.item.ondeFicaOPreco == OndeFicaOPreco.SABORES
-        val frase = when {
-            !media -> "Responda os números juntos."
-            limite.max == 2 -> "Dois sabores: o preço é a média dos dois."
-            else -> "Mais de um sabor: o preço é a média deles."
+        val preco = when {
+            !media -> emptyList()
+            limite.max == 2 -> listOf("Dois sabores: o preço é a média dos dois.")
+            else -> listOf("Mais de um sabor: o preço é a média deles.")
         }
-        return exemplo(frase, possiveis.indices.filter { !possiveis[it].opcao.naoMistura }.map { it + 1 }, limite.max, limite.min)
+        val juntos = possiveis.indices.filter { !possiveis[it].opcao.naoMistura }.map { it + 1 }
+        return preco + (if (casa.umPorVez) listOf(UM_POR_VEZ) else exemplo(TUDO_JUNTO, juntos, limite.max, limite.min))
     }
 
     private fun idade(m: Montagem): Desenho {
@@ -276,13 +355,20 @@ internal class Listas(private val casa: CasaNoTurno) {
     }
 
     private fun ingredientes(m: Montagem): Desenho? {
-        val linha = m.linha?.let(m.carrinho::getOrNull) ?: return null
-        val retiraveis = linha.retrato.retiraveis.ifEmpty { return null }
+        val nome = m.rascunho?.let { nomeDoItem(it.itemId) } ?: m.linha?.let(m.carrinho::getOrNull)?.retrato?.nome ?: return null
+        val retiraveis = retiraveisAgora(m).ifEmpty { return null }
+        val marcados = retiraveis.filter { it.chave in m.marcados }
         return Desenho(
-            opcoes = retiraveis.map { Opcao("tirar:${it.chave}", limpo(it.nome) + it.de?.let { de -> ", ${em(limpo(de))}" }.orEmpty()) } + Opcao(NENHUM, "Não tirar nada"),
+            opcoes = retiraveis.map { Opcao("tirar:${it.chave}", limpo(it.nome) + it.de?.let { de -> ", ${em(limpo(de))}" }.orEmpty() + (if (it in marcados) " ✓" else "")) } +
+                saida(marcados.size, 0, "Não tirar nada"),
             limite = Limite(0, retiraveis.size),
-            titulo = "O que quer tirar?",
-            extra = exemplo("Pode mandar mais de um.", retiraveis.indices.map { it + 1 }, 2),
+            titulo = if (marcados.isEmpty()) "O que quer tirar?" else "Quer tirar mais algum?",
+            extra = when {
+                !casa.umPorVez -> exemplo("Pode mandar mais de um, com espaço.", retiraveis.indices.map { it + 1 }, 2)
+                retiraveis.size > 1 -> listOf(UM_POR_VEZ)
+                else -> emptyList()
+            },
+            montando = if (marcados.isEmpty()) emptyList() else listOf(limpo(nome)) + marcados.takeLast(ESCOLHAS_A_VISTA).map { "SEM ${minuscula(limpo(it.nome))}" },
         )
     }
 

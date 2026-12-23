@@ -19,6 +19,7 @@ class QuinzeModelosTest {
         while (conversa.m.tela != Tela.CARRINHO) {
             when (conversa.m.tela) {
                 Tela.QUANTAS -> vai("2")
+                Tela.COMO_QUER -> vai(conversa.opcoes.indexOfFirst { cheio && it.startsWith("Colocar") }.let { if (it < 0) "1" else "${it + 1}" })
                 Tela.ETAPA -> {
                     val etapa = c.etapas.first { it.id == conversa.m.etapaId }
                     val limite = conversa.m.limite
@@ -28,6 +29,7 @@ class QuinzeModelosTest {
                         quantos == 0 -> "${conversa.opcoes.size}"
                         else -> (1..quantos).joinToString(" ")
                     })
+                    if (conversa.m.marcados.isNotEmpty()) vai(conversa.numero("Pronto"))
                 }
                 else -> error("${item.nome}: tela ${conversa.m.tela}, ${conversa.passo}")
             }
@@ -91,7 +93,7 @@ class QuinzeModelosTest {
         val base = modelo("marmita", "pizza", "hamburguer", "salgados", "acai", "bebidas")
         var fechados = 0; var conferidos = 0; var comAlcool = 0; var mudaram = 0; var subiram = 0
         repeat(2_000) { semente ->
-            val r = Random(semente); val c = Conversa(base).comeca()
+            val r = Random(semente); val c = Conversa(base, umPorVez = semente % 2 == 0).comeca()
             repeat(40) { passo ->
                 val onde = "semente $semente, passo $passo, tela ${c.m.tela}"
                 if (r.nextInt(5) == 0) c.muda { mexe(it, r) }

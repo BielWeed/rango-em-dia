@@ -1,12 +1,14 @@
 package com.barberflow.app.cardapio
 
 /** Uma conversa de teste: guarda o estado como o aplicativo vai guardar e deixa o cardápio mudar no meio. */
-internal class Conversa(var cardapio: CardapioDaCasa, var quando: String = "2026-12-25T12:00:00", var turnos: List<Turno> = oDiaTodo(cardapio)) {
+internal class Conversa(
+    var cardapio: CardapioDaCasa, var quando: String = "2026-12-25T12:00:00", var turnos: List<Turno> = oDiaTodo(cardapio), var umPorVez: Boolean = true,
+) {
     var casaAgora = CasaAgora()
     var vendeAlcool = true
     var m = Montagem()
     lateinit var passo: Passo
-    val casa: CasaNoTurno get() = casaNoTurno(cardapio, turnos, casaAgora, hora(quando), SP, vendeAlcool)
+    val casa: CasaNoTurno get() = casaNoTurno(cardapio, turnos, casaAgora, hora(quando), SP, vendeAlcool, umPorVez)
 
     private fun vai(p: Passo): Conversa { passo = p; m = p.montagem; return this }
 
@@ -31,7 +33,9 @@ internal class Conversa(var cardapio: CardapioDaCasa, var quando: String = "2026
 
     /** O número da opção cujo texto começa assim. */
     fun numero(comeco: String): String = opcoes.indexOfFirst { it.startsWith(comeco) }.also { check(it >= 0) { "$comeco não está em $opcoes" } }.let { "${it + 1}" }
-    fun escolhe(vararg comecos: String) = diz(comecos.joinToString(" ") { numero(it) })
+    /** Escolhe e termina a pergunta: onde cabe mais de um, manda também o "Pronto". Para ver o robô somando um por um, use [diz]. */
+    fun escolhe(vararg comecos: String) = diz(comecos.joinToString(" ") { numero(it) }).pronto()
+    fun pronto(): Conversa = if (m.tela != Tela.COMO_QUER && passo is Passo.Mostrar && PRONTO in m.mostrados) diz(numero("Pronto")) else this
 }
 
 internal fun oDiaTodo(c: CardapioDaCasa): List<Turno> = c.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }

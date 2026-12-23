@@ -245,20 +245,20 @@ class MontagemTest {
     }
 
     @Test fun chopeDoCombo() {
-        fun ate() = Conversa(hamburguer()).comeca().escolhe("X-salada").escolhe("Nenhum").escolhe("Chope")
-        assertEquals(3_700, ate().diz("1").total)
+        fun ate() = Conversa(hamburguer()).comeca().escolhe("X-salada").escolhe("Colocar bebida").escolhe("Chope")
+        assertEquals(3_700, ate().diz("1").diz("1").total)
         val menor = ate().diz("2")
-        assertEquals("volta à mesma etapa, sem o chope", listOf("Suco, + R$ 7,00", "Sem bebida do combo"), menor.opcoes); assertEquals(3_200, menor.diz("1").total)
+        assertEquals("volta à mesma etapa, sem o chope", listOf("Suco, + R$ 7,00", "Sem bebida do combo"), menor.opcoes); assertEquals(3_200, menor.diz("1").diz("1").total)
     }
 
     @Test fun soTinhaChopeNaEtapaOpcional() {
-        val c = Conversa(hamburguer().acabou("suco")).comeca().escolhe("X-salada").escolhe("Nenhum").escolhe("Chope").diz("2")
-        assertEquals("segue sem bebida, com o sanduíche", 2_500, c.total); assertTrue(c.avisos.contains("Chope não pode"))
+        val c = Conversa(hamburguer().acabou("suco")).comeca().escolhe("X-salada").escolhe("Colocar bebida").escolhe("Chope").diz("2")
+        assertTrue(c.avisos.contains("Chope não pode")); assertEquals("X-salada, R$ 25,00. Como você quer?", c.fala.titulo); assertEquals("segue sem bebida, com o sanduíche", 2_500, c.diz("1").total)
     }
 
     @Test fun comboQueSoFechaComChope() {
         val duas = hamburguer().etapa("beb") { it.copy(limite = Limite(2, 2)) }
-        val c = Conversa(duas).comeca().escolhe("X-salada").escolhe("Nenhum").diz("1 2").diz("2")
+        val c = Conversa(duas).comeca().escolhe("X-salada").diz("1 2").diz("2")
         assertEquals("não prende o cliente na etapa", Tela.ITENS, c.m.tela); assertTrue(c.carrinho.isEmpty()); assertTrue(c.avisos.contains("X-salada não pode"))
     }
 
@@ -299,8 +299,8 @@ class MontagemTest {
         val c = Conversa(pizza()).comeca().dizTudo("1", "2").escolhe("Calabresa", "Portuguesa").diz("2")
         val antes = c.total
         c.escolhe("Tirar ingrediente"); assertEquals(listOf("Cebola, na calabresa", "Cebola, na portuguesa", "Ovo, na portuguesa", "Não tirar nada"), c.opcoes)
-        c.diz("1"); assertEquals(antes, c.total); assertEquals("Metade calabresa SEM cebola, metade portuguesa.", detalheDaLinha(c.carrinho[0]))
-        c.escolhe("Tirar ingrediente").diz("2 3"); assertEquals("a resposta nova troca a antiga", "Metade calabresa, metade portuguesa SEM cebola SEM ovo.", detalheDaLinha(c.carrinho[0]))
+        c.diz("1").pronto(); assertEquals(antes, c.total); assertEquals("Metade calabresa SEM cebola, metade portuguesa.", detalheDaLinha(c.carrinho[0]))
+        c.escolhe("Tirar ingrediente").diz("2 3").pronto(); assertEquals("a resposta nova troca a antiga", "Metade calabresa, metade portuguesa SEM cebola SEM ovo.", detalheDaLinha(c.carrinho[0]))
         c.escolhe("Tirar ingrediente").escolhe("Não tirar"); assertTrue(c.carrinho[0].sem.isEmpty())
     }
 
@@ -311,9 +311,9 @@ class MontagemTest {
     }
 
     @Test fun repetirMudandoOTamanhoSoPerguntaOQueNaoCabe() {
-        val c = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("G").diz("1 2").diz("1 2").escolhe("Mudar").diz("3")
+        val c = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("G").diz("1 2").diz("1 2").pronto().escolhe("Mudar").diz("3")
         c.escolhe("Repetir"); assertEquals(listOf("Tamanho", "Mistura", "Acompanhamentos", "Ver carrinho"), c.opcoes)
-        c.escolhe("Tamanho").escolhe("M"); assertEquals("Marmita M: escolha 1 mistura", c.fala.titulo)
+        c.escolhe("Tamanho").escolhe("M"); assertEquals("Escolha 1 mistura", c.fala.titulo)
         c.escolhe("Frango"); assertEquals(listOf(3, 1), c.carrinho.map { it.quantidade }); assertEquals(listOf(2_700L, 2_200L), c.carrinho.map { it.unidadeCents })
         assertEquals(c.carrinho[0].escolhas.porEtapa["aco"], c.carrinho[1].escolhas.porEtapa["aco"])
     }

@@ -10,8 +10,16 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.adega.data.OrderStore
+import com.barberflow.app.adega.data.RestauranteEntity
+import com.barberflow.app.adega.data.ResultadoDaMudanca
+import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.data.RoomCatalogRepository
+import com.barberflow.app.adega.data.RoomLojaRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
+import com.barberflow.app.cardapio.TipoCardapio
+import com.barberflow.app.cardapio.Turno
+import com.barberflow.app.cardapio.montar
+import com.barberflow.app.cardapio.recebendo
 import com.barberflow.app.adega.domain.Category
 import com.barberflow.app.adega.domain.CreateOrderResult
 import com.barberflow.app.adega.domain.Neighborhood
@@ -126,6 +134,16 @@ class PedidosScreenTest : ShellHarness() {
                 maxOpenOrdersPerClient = 10,
             ),
         )
+        var seq = 0
+        val seededMenu = RoomCasaRepository(db).mudar { _, _ ->
+            val cardapio = montar(setOf("pizza")) { "r${++seq}" }
+            val principalId = cardapio.cardapios.first { it.tipo == TipoCardapio.PRINCIPAL }.id
+            val turnos = (1..7).map { dia ->
+                Turno("tp-$dia", principalId, diaIso = dia, aceitaDe = 1080, entregaDe = 1110, aceitaAte = 1380)
+            }
+            cardapio to turnos
+        }
+        assertEquals(ResultadoDaMudanca.Gravada, seededMenu)
 
         db.dao().saveClient(
             ClientEntity(
@@ -304,7 +322,10 @@ class PedidosScreenTest : ShellHarness() {
         activity.shows(
             "QUINTA, 17 DE DEZEMBRO",
             "Boa noite",
-            "Loja aberta",
+            "Casa aberta",
+            "Pizzas valendo até 23h",
+            "Entrega 30 a 45 min",
+            "Pausar pedidos",
             "PEDIDOS HOJE",
             "VENDIDO",
             "R$ 65",
@@ -658,5 +679,160 @@ class PedidosScreenTest : ShellHarness() {
         }
         assertEquals(OrderStatus.CANCELLED, cancelled?.order?.status)
         activity.shows("Pedido #1 cancelado.")
+    }
+
+    @Test
+    fun `closing only today stops RoomLojaRepository from receiving and opening restores it`() {
+        val lojaRepo = RoomLojaRepository(db)
+        assertTrue(runBlocking { lojaRepo.loja("cli-ana", fixedNow).recebendo })
+
+        val activity = launch(null)
+        activity.shows("Casa aberta", "Pizzas valendo até 23h", "Entrega 30 a 45 min", "Pausar pedidos")
+
+        activity.click("Casa aberta")
+        activity.shows("Fechar a casa?", "Só hoje, até as 6h", "Até eu abrir", "Cancelar")
+        activity.click("Só hoje, até as 6h")
+
+        val closed = awaitDb({ lojaRepo.loja("cli-ana", fixedNow).recebendo }) { !it }
+        assertFalse(closed)
+        assertEquals("2026-12-17", runBlocking { db.restaurante().casa()?.fechadaPelaCasa })
+        activity.shows("Casa fechada", "Fechada só hoje, volta às 6h")
+        activity.doesNotShow("Pausar pedidos")
+
+        // Reabrir dentro do horário devolve "Casa aberta." e o robô volta a receber.
+        activity.click("Casa fechada")
+        val reopened = awaitDb({ lojaRepo.loja("cli-ana", fixedNow).recebendo }) { it }
+        assertTrue(reopened)
+        activity.shows("Casa aberta.", "Casa aberta", "Pizzas valendo até 23h")
+
+        // Reabrir fora do horário libera a casa e avisa que abre no próximo horário.
+        val morningNow = ZonedDateTime.of(
+            LocalDate.of(2026, 12, 17),
+            LocalTime.of(8, 0),
+            zone,
+        ).toInstant().toEpochMilli()
+        pedidosNowEpochMs = { morningNow }
+        runBlocking { RoomCasaRepository(db).fechar(soHoje = false, agora = java.time.Instant.ofEpochMilli(morningNow)) }
+        val morning = relaunch(null)
+        morning.shows("Casa fechada", "Fechada até você abrir")
+        morning.click("Casa fechada")
+        val cleared = awaitDb({ db.restaurante().casa()?.fechadaPelaCasa }) { it == null }
+        assertNull(cleared)
+        morning.shows("Casa liberada. Abre no próximo horário.", "Fora do horário", "Pizzas abrem hoje às 18h")
+    }
+
+    @Test
+    fun `pausing 30 minutes stops RoomLojaRepository and voltar a receber restores it`() {
+        val lojaRepo = RoomLojaRepository(db)
+        assertTrue(runBlocking { lojaRepo.loja("cli-ana", fixedNow).recebendo })
+
+        val activity = launch(null)
+        activity.shows("Casa aberta", "Pausar pedidos")
+
+        activity.click("Pausar pedidos")
+        activity.shows("30 minutos", "1 hora", "Até eu voltar", "Cancelar")
+        activity.click("30 minutos")
+
+        val paused = awaitDb({ lojaRepo.loja("cli-ana", fixedNow).recebendo }) { !it }
+        assertFalse(paused)
+        val expectedUntil = fixedNow + 30L * 60_000L
+        assertEquals(expectedUntil, runBlocking { db.restaurante().casa()?.pausadaAte })
+        assertTrue(
+            "ao fim dos 30 minutos a loja já volta a receber",
+            runBlocking { lojaRepo.loja("cli-ana", expectedUntil).recebendo },
+        )
+        activity.shows("Pedidos pausados", "Pausado até 22h10", "Voltar a receber")
+        activity.doesNotShow("Pausar pedidos")
+
+        activity.click("Voltar a receber")
+        val resumed = awaitDb({ lojaRepo.loja("cli-ana", fixedNow).recebendo }) { it }
+        assertTrue(resumed)
+        assertNull(runBlocking { db.restaurante().casa()?.pausadaAte })
+        activity.shows("Casa aberta", "Pizzas valendo até 23h", "Pausar pedidos")
+    }
+
+    @Test
+    fun `repeated tap on pause and close options writes only once`() {
+        val sqlDb = db.openHelper.writableDatabase
+        sqlDb.execSQL("CREATE TABLE _write_log (n INTEGER)")
+        sqlDb.execSQL("CREATE TRIGGER _count_rest_ins AFTER INSERT ON restaurante BEGIN INSERT INTO _write_log VALUES (1); END")
+        sqlDb.execSQL("CREATE TRIGGER _count_rest_upd AFTER UPDATE ON restaurante BEGIN INSERT INTO _write_log VALUES (1); END")
+        fun countWrites(): Int = db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM _write_log").use { cursor ->
+            if (cursor.moveToFirst()) cursor.getInt(0) else 0
+        }
+
+        val activity = launch(null)
+        activity.shows("Pausar pedidos")
+        activity.click("Pausar pedidos")
+        activity.shows("30 minutos")
+
+        val pauseOption = roots(activity).asReversed().flatMap { it.walk().toList() }.first { node ->
+            node.config.contains(SemanticsActions.OnClick) &&
+                node.walk().any { child -> child.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "30 minutos" } }
+        }
+        val pauseAction = pauseOption.config[SemanticsActions.OnClick].action!!
+        pauseAction.invoke()
+        runCatching { pauseAction.invoke() }
+        settle()
+
+        awaitDb({ db.restaurante().casa()?.pausadaAte }) { it != null }
+        repeat(10) {
+            Thread.sleep(25)
+            settle()
+        }
+        assertEquals("toque repetido em pausar só pode gravar uma vez", 1, countWrites())
+
+        sqlDb.execSQL("DELETE FROM _write_log")
+        activity.shows("Pedidos pausados")
+        activity.click("Pedidos pausados")
+        activity.shows("Fechar a casa?", "Até eu abrir")
+        val closeOption = roots(activity).asReversed().flatMap { it.walk().toList() }.first { node ->
+            node.config.contains(SemanticsActions.OnClick) &&
+                node.walk().any { child -> child.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Até eu abrir" } }
+        }
+        val closeAction = closeOption.config[SemanticsActions.OnClick].action!!
+        closeAction.invoke()
+        runCatching { closeAction.invoke() }
+        settle()
+
+        awaitDb({ db.restaurante().casa()?.fechadaPelaCasa }) { it == RestauranteEntity.SEMPRE }
+        repeat(10) {
+            Thread.sleep(25)
+            settle()
+        }
+        assertEquals("toque repetido em fechar só pode gravar uma vez", 1, countWrites())
+    }
+
+    @Test
+    fun `write failure shows error and keeps stored house state on screen`() {
+        val sqlDb = db.openHelper.writableDatabase
+        sqlDb.execSQL("CREATE TRIGGER _fail_rest_upd BEFORE UPDATE ON restaurante BEGIN SELECT RAISE(ABORT, 'falha'); END")
+
+        val activity = launch(null)
+        activity.shows("Casa aberta", "Pizzas valendo até 23h")
+        activity.click("Casa aberta")
+        activity.click("Só hoje, até as 6h")
+
+        activity.shows(
+            "Não foi possível salvar. Seus dados anteriores foram preservados.",
+            "Casa aberta",
+            "Pizzas valendo até 23h",
+        )
+        assertTrue(runBlocking { RoomLojaRepository(db).loja("cli-ana", fixedNow).recebendo })
+    }
+
+    @Test
+    fun `without menu or corrupted menu chip does nothing`() {
+        runBlocking { db.restaurante().salvar(RestauranteEntity(cardapioJson = null)) }
+        val empty = launch(null)
+        empty.shows("Sem cardápio", "Monte o cardápio para o robô vender")
+        assertTrue("chip Sem cardápio deve ficar desabilitado", empty.isButtonDisabled("Sem cardápio"))
+        empty.doesNotShow("Pausar pedidos")
+
+        runBlocking { db.restaurante().salvar(RestauranteEntity(cardapioJson = "{estragado")) }
+        val broken = relaunch(null)
+        broken.shows("Cardápio com problema", "O cardápio não abriu. Veja a aba Cardápio.")
+        assertTrue("chip Cardápio com problema deve ficar desabilitado", broken.isButtonDisabled("Cardápio com problema"))
+        broken.doesNotShow("Pausar pedidos")
     }
 }

@@ -226,15 +226,16 @@ class RestauranteWhatsAppTest {
     }
 
     private suspend fun reachSummary(conversationId: String = chat, label: String = "Lucas") {
+        val pedidosAntes = allOrders().size
         reachCart(conversationId, label)
-        // 1 Fechar -> Bairro (retirada desligada); 1 Centro -> Endereço; Rua -> Pagamento; 1 Pix -> Resumo
-        for (input in listOf("1", "1", "Rua das Flores, 120, portão azul", "1")) {
+        // 1 Fechar -> Bairro (retirada desligada); 1 Centro -> Endereço; Rua -> Confere; 1 Está certo -> Pagamento; 1 Pix -> Resumo
+        for (input in listOf("1", "1", "Rua das Flores, 120, portão azul", "1", "1")) {
             assertEquals("passo '$input'", SendResult.Sent, say(input, conversationId = conversationId, label = label))
         }
         val session = requireNotNull(RoomOrderSessionStore(db).load(conversationId))
         assertEquals(OrderStep.PEDIDO, session.state.step)
         assertEquals(Parte.RESUMO, session.state.pedido.parte)
-        assertTrue(allOrders().isEmpty())
+        assertEquals("o resumo não grava pedido", pedidosAntes, allOrders().size)
     }
 
     // -------------------------------------------------------------------------
@@ -257,7 +258,7 @@ class RestauranteWhatsAppTest {
         assertFalse("Não pode mostrar item do exemplo da Cantina: $itensTexto", itensTexto.contains("Marmita", ignoreCase = true))
 
         // Fecha e confirma o pedido inteiro pelo processador padrão.
-        for (step in listOf("1", "1", "1", "Rua das Flores, 120, portão azul", "1", "1")) {
+        for (step in listOf("1", "1", "1", "Rua das Flores, 120, portão azul", "1", "1", "1")) {
             assertEquals("passo '$step'", SendResult.Sent, say(step))
         }
 
@@ -519,8 +520,8 @@ class RestauranteWhatsAppTest {
         assertNull(processor().process(batch(hiEvent)))
         assertEquals(1, fake.sent.size)
 
-        // Avança até o resumo (1 -> Feijoada; 1 -> carrinho; 1 -> bairro; 1 -> endereço; Rua -> pagamento; 1 -> resumo).
-        for (step in listOf("1", "1", "1", "1", "Rua das Flores, 120, portão azul", "1")) {
+        // Avança até o resumo (1 -> Feijoada; 1 -> carrinho; 1 -> bairro; 1 -> endereço; Rua -> confere; 1 -> pagamento; 1 -> resumo).
+        for (step in listOf("1", "1", "1", "1", "Rua das Flores, 120, portão azul", "1", "1")) {
             assertEquals(SendResult.Sent, say(step))
         }
         val sentBeforeConfirm = fake.sent.size
@@ -588,7 +589,7 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, r3)
         val comEndereco = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
         assertEquals("Rua das Flores, 120, portão azul", comEndereco.endereco)
-        assertEquals(Parte.PAGAMENTO, comEndereco.parte)
+        assertEquals(Parte.CONFERE_ENDERECO, comEndereco.parte)
     }
 
     @Test
@@ -645,7 +646,7 @@ class RestauranteWhatsAppTest {
     fun `early 1 sent together with payment before summary is delivered never creates an order`() = runBlocking<Unit> {
         seedCasaDaPraca()
         reachCart()
-        for (input in listOf("1", "1", "Rua das Flores, 120, portão azul")) {
+        for (input in listOf("1", "1", "Rua das Flores, 120, portão azul", "1")) {
             assertEquals(SendResult.Sent, say(input))
         }
         assertEquals(Parte.PAGAMENTO, RoomOrderSessionStore(db).load(chat)?.state?.pedido?.parte)

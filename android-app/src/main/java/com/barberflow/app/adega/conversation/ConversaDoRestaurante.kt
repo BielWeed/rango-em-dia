@@ -159,8 +159,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val com = s.copy(pedido = a.pedido)
         return when (a) {
             is Andamento.Falar -> {
-                // O resumo também precisa ter saído: o pedido só nasce de um resumo que o cliente recebeu.
-                val segura = chegou || a.refeita || a.pedido.parte == Parte.RESUMO
+                // O resumo e o endereço para conferir também precisam ter saído: ninguém confirma o que não recebeu.
+                val segura = chegou || a.refeita || a.pedido.parte == Parte.RESUMO || a.pedido.parte == Parte.CONFERE_ENDERECO
                 val fala = OrderReply.Texto(texto(a.fala))
                 if (a.entendeu) OrderDecision.Reply(com.vai(OrderStep.PEDIDO), fala, efeitos, menuRebuilt = segura)
                 else naoEntendeu(com) { OrderDecision.Reply(it.copy(step = OrderStep.PEDIDO), fala, menuRebuilt = segura) }

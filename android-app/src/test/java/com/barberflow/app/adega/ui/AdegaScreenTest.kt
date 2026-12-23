@@ -5,10 +5,12 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
+import com.barberflow.app.adega.data.RoomCasaRepository
+import com.barberflow.app.adega.data.RoomLojaRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
 import com.barberflow.app.adega.domain.Neighborhood
-import com.barberflow.app.adega.domain.StoreHours
 import com.barberflow.app.adega.domain.StoreSettings
+import com.barberflow.app.cardapio.Prazo
 import com.barberflow.app.ui.FreshSandboxRunner
 import com.barberflow.app.ui.ShellHarness
 import com.barberflow.app.ui.ShellTestActivity
@@ -18,6 +20,8 @@ import com.barberflow.app.ui.shell.MainTab
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -73,14 +77,6 @@ class AdegaScreenTest : ShellHarness() {
                 }
         }?.config?.getOrNull(SemanticsProperties.ToggleableState)
 
-    private fun ShellTestActivity.isSelected(label: String): Boolean =
-        roots(this).asReversed().flatMap { it.walk().toList() }.any { node ->
-            node.config.getOrNull(SemanticsProperties.Selected) == true &&
-                node.walk().any { child ->
-                    child.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label }
-                }
-        }
-
     private fun ShellTestActivity.awaitEnabled(label: String) {
         var tries = 0
         while (tries++ < 40) {
@@ -97,7 +93,7 @@ class AdegaScreenTest : ShellHarness() {
     }
 
     @Test
-    fun `shows png rows with stored values`() {
+    fun `shows casa rows with stored values and hides legacy rows`() {
         val repo = RoomStoreRepository(db)
         runBlocking {
             repo.saveSettings(
@@ -127,16 +123,6 @@ class AdegaScreenTest : ShellHarness() {
                     ),
                 )
             }
-            (1..7).forEach { day ->
-                repo.saveHours(
-                    StoreHours(
-                        id = "h-$day",
-                        dayOfWeek = day,
-                        openMinute = 17 * 60,
-                        closeMinute = 2 * 60,
-                    ),
-                )
-            }
         }
 
         val activity = launchAdega()
@@ -145,28 +131,38 @@ class AdegaScreenTest : ShellHarness() {
             "ADEGA DO ZÉ",
             "Sua casa",
             "Instalação",
-            "ENTREGA",
+            "ENTREGA E RETIRADA",
+            "Fazer entrega",
             "Bairros e taxas",
             "8 bairros · R$ 5 a 12",
             "Pedido mínimo",
             "R$ 30",
             "Tempo de entrega",
             "30 a 45 min",
+            "Retirada na casa",
+            "Tempo de retirada",
+            "20 a 30 min",
+            "Endereço da casa",
+            "Não informado",
             "PAGAMENTO",
             "Pix com a chave da loja",
             "Cartão na maquininha",
             "Dinheiro com troco",
-            "HORÁRIO E SEGURANÇA",
-            "Horário de funcionamento",
-            "17h às 2h",
+            "BEBIDA ALCOÓLICA",
             "Parar álcool a partir de",
             "Desligado",
-            "Cliente novo paga Pix antes",
             "LOJA E MENSAGENS",
             "Nome da casa",
             "Mensagens com emojis",
         )
-        activity.doesNotShow("Cadastre a loja para o robô começar a responder")
+        assertEquals(ToggleableState.On, activity.toggleState("Fazer entrega"))
+        assertEquals(ToggleableState.Off, activity.toggleState("Retirada na casa"))
+        activity.doesNotShow(
+            "Cadastre a loja para o robô começar a responder",
+            "HORÁRIO E SEGURANÇA",
+            "Horário de funcionamento",
+            "Cliente novo paga Pix antes",
+        )
     }
 
     @Test
@@ -175,19 +171,6 @@ class AdegaScreenTest : ShellHarness() {
         activity.shows("Testar o robô", "Conversa de mentira")
         activity.click("Conversa de mentira")
         activity.shows("Cantina da Vila · exemplo", "Fechar")
-    }
-
-    @Test
-    fun `pix first cannot be turned on without key`() {
-        val repo = RoomStoreRepository(db)
-        val activity = launchAdega()
-        activity.shows("Cliente novo paga Pix antes")
-
-        activity.click("Cliente novo paga Pix antes")
-
-        activity.shows("Para exigir Pix antes, ligue o Pix e cadastre a chave.")
-        assertEquals(ToggleableState.Off, activity.toggleState("Cliente novo paga Pix antes"))
-        assertFalse(runBlocking { repo.settings().newNumberPixFirst })
     }
 
     @Test
@@ -204,7 +187,7 @@ class AdegaScreenTest : ShellHarness() {
         }
 
         val activity = launchAdega()
-        activity.shows("Pix com a chave da loja", "Cliente novo paga Pix antes")
+        activity.shows("Pix com a chave da loja")
 
         activity.clickByContentDescription("Ativar Pix com a chave da loja")
 
@@ -240,6 +223,20 @@ class AdegaScreenTest : ShellHarness() {
     }
 
     @Test
+    fun `owner chooses how the customer answers and the robot obeys`() {
+        val activity = launchAdega()
+        activity.shows("Como o cliente escolhe")
+        activity.shows("Um por vez")
+
+        activity.click("Como o cliente escolhe")
+        activity.shows("Vale onde cabe mais de uma escolha: misturas, sabores e adicionais.")
+        activity.click("Tudo junto")
+        awaitDb({ db.restaurante().casa() }, { it?.umPorVez == false })
+        val loja = runBlocking { com.barberflow.app.adega.data.RoomLojaRepository(db).loja("c", System.currentTimeMillis()) }
+        assertEquals(false, loja.casa.umPorVez)
+    }
+
+    @Test
     fun `emoji switch writes enxuto preset`() {
         val activity = launchAdega()
         activity.shows("Mensagens com emojis")
@@ -258,110 +255,6 @@ class AdegaScreenTest : ShellHarness() {
             { it != null && it.stylePresetId == "PADRAO" },
         )
         assertEquals("PADRAO", enabled?.stylePresetId)
-    }
-
-    @Test
-    fun `overnight shift is saved`() {
-        val repo = RoomStoreRepository(db)
-        val activity = launchAdega()
-        activity.shows("Horário de funcionamento")
-
-        activity.click("Horário de funcionamento")
-        activity.shows("Seguir horário", "+ Turno")
-
-        activity.click("+ Turno")
-        activity.shows("Novo turno", "Dia", "ABRE", "FECHA", "Hora de abrir")
-
-        activity.clickByContentDescription("Sexta")
-        activity.click("17")
-        activity.shows("Hora de fechar")
-        assertTrue(activity.isSelected("FECHA"))
-        activity.click("02")
-        activity.shows("dia seguinte")
-        activity.click("Salvar")
-
-        val hours = awaitDb({ repo.hours() }, { it.size == 1 })
-        assertEquals(1, hours.size)
-        val shift = hours.single()
-        assertEquals(5, shift.dayOfWeek)
-        assertEquals(1020, shift.openMinute)
-        assertEquals(120, shift.closeMinute)
-        assertTrue(shift.crossesMidnight)
-    }
-
-    @Test
-    fun `new shift without chosen hours shows error and does not save`() {
-        val repo = RoomStoreRepository(db)
-        val activity = launchAdega()
-        activity.shows("Horário de funcionamento")
-
-        activity.click("Horário de funcionamento")
-        activity.click("+ Turno")
-        activity.shows("Novo turno", "--:--")
-
-        activity.click("Salvar")
-        activity.shows("Escolha o horário de abrir e o de fechar.")
-        assertTrue(runBlocking { repo.hours() }.isEmpty())
-    }
-
-    @Test
-    fun `shift picker applies selected minutes to opening time`() {
-        val repo = RoomStoreRepository(db)
-        val activity = launchAdega()
-        activity.shows("Horário de funcionamento")
-
-        activity.click("Horário de funcionamento")
-        activity.click("+ Turno")
-        activity.shows("Novo turno", "Hora de abrir")
-
-        activity.click("10")
-        // Em turno novo, escolher a hora de abrir avança para FECHA; voltamos para ABRE para ajustar os minutos.
-        activity.click("ABRE")
-        activity.shows("Hora de abrir")
-        activity.click(":30")
-        activity.shows("10:30")
-        activity.click("FECHA")
-        activity.click("18")
-        activity.click("Salvar")
-
-        val hours = awaitDb({ repo.hours() }, { it.size == 1 })
-        val shift = hours.single()
-        assertEquals(630, shift.openMinute)
-        assertEquals(1080, shift.closeMinute)
-    }
-
-    @Test
-    fun `editing legacy shift with non-quarter minute keeps minute selected and preserves value`() {
-        val repo = RoomStoreRepository(db)
-        runBlocking {
-            repo.saveHours(
-                StoreHours(
-                    id = "h-legacy",
-                    dayOfWeek = 5,
-                    openMinute = 17 * 60 + 20,
-                    closeMinute = 2 * 60,
-                ),
-            )
-        }
-
-        val activity = launchAdega()
-        activity.shows("Horário de funcionamento")
-
-        activity.click("Horário de funcionamento")
-        activity.shows("Sexta", "17:20 às 02:00")
-        activity.click("Sexta")
-
-        activity.shows("Editar turno", "17:20", ":20")
-        assertTrue(activity.isSelected(":20"))
-        assertTrue(activity.isSelected("17"))
-        activity.click("Salvar")
-
-        activity.shows("Seguir horário", "17:20 às 02:00")
-        val saved = runBlocking { repo.hours() }.single()
-        assertEquals("h-legacy", saved.id)
-        assertEquals(5, saved.dayOfWeek)
-        assertEquals(1040, saved.openMinute)
-        assertEquals(120, saved.closeMinute)
     }
 
     @Test
@@ -405,17 +298,6 @@ class AdegaScreenTest : ShellHarness() {
         val afterMin = awaitDb({ repo.settings() }, { it.minOrderCents == 3050L })
         assertEquals(3050L, afterMin.minOrderCents)
         activity.shows("R$ 30,50")
-    }
-
-    @Test
-    fun `schedule on without shifts warns the store looks closed`() {
-        val repo = RoomStoreRepository(db)
-        runBlocking { repo.saveSettings(StoreSettings(useSchedule = true)) }
-
-        val activity = launchAdega()
-        activity.shows("Fechada · sem turnos")
-        activity.click("Horário de funcionamento")
-        activity.shows("Sem turnos cadastrados: o robô vai dizer que a casa está fechada o tempo todo.")
     }
 
     @Test
@@ -512,5 +394,82 @@ class AdegaScreenTest : ShellHarness() {
         assertEquals("Adega da Praça", saved.storeName)
         activity.shows("ADEGA DA PRAÇA")
         activity.doesNotShow(warning)
+    }
+
+    @Test
+    fun `enabling pickup appears in RoomLojaRepository and warns without address`() {
+        val now = 1_797_540_000_000L
+        val lojaRepo = RoomLojaRepository(db)
+        assertNull(runBlocking { lojaRepo.loja("cli-1", now).retirada })
+
+        val activity = launchAdega()
+        activity.shows("Retirada na casa")
+        activity.click("Retirada na casa")
+
+        activity.shows("Coloque o endereço da casa para quem vai retirar.")
+        val retirada = awaitDb({ lojaRepo.loja("cli-1", now).retirada }, { it != null })
+        assertEquals(Prazo(20, 30), retirada)
+
+        activity.awaitEnabled("Endereço da casa")
+        activity.click("Endereço da casa")
+        activity.setText("Endereço da casa", "A".repeat(201))
+        activity.click("Salvar")
+        activity.shows("Use no máximo 200 caracteres.")
+        assertEquals("", runBlocking { lojaRepo.loja("cli-1", now).enderecoDaCasa })
+
+        activity.setText("Endereço da casa", "Rua do Mercado, 120, Centro")
+        activity.click("Salvar")
+        val savedAddress = awaitDb(
+            { lojaRepo.loja("cli-1", now).enderecoDaCasa },
+            { it == "Rua do Mercado, 120, Centro" },
+        )
+        assertEquals("Rua do Mercado, 120, Centro", savedAddress)
+        activity.shows("Rua do Mercado, 120, Centro")
+    }
+
+    @Test
+    fun `disabling delivery removes entrega from RoomLojaRepository and warns when last option is off`() {
+        val now = 1_797_540_000_000L
+        val lojaRepo = RoomLojaRepository(db)
+        assertNotNull(runBlocking { lojaRepo.loja("cli-1", now).entrega })
+
+        val activity = launchAdega()
+        activity.shows("Fazer entrega")
+        activity.click("Fazer entrega")
+
+        activity.shows("Sem entrega e sem retirada, o robô não fecha pedido.")
+        val entrega = awaitDb({ lojaRepo.loja("cli-1", now).entrega }, { it == null })
+        assertNull(entrega)
+        assertNull(runBlocking { lojaRepo.loja("cli-1", now).retirada })
+    }
+
+    @Test
+    fun `pickup time saves valid range and refuses invalid range`() {
+        val now = 1_797_540_000_000L
+        val lojaRepo = RoomLojaRepository(db)
+        runBlocking { RoomCasaRepository(db).mudarCasa { it.copy(retiradaAtiva = true) } }
+
+        val activity = launchAdega()
+        activity.shows("Tempo de retirada", "20 a 30 min")
+
+        activity.click("Tempo de retirada")
+        activity.setText("Mínimo (minutos)", "50")
+        activity.setText("Máximo (minutos)", "20")
+        activity.click("Salvar")
+        activity.shows("O máximo precisa ser maior ou igual ao mínimo.")
+        assertEquals(Prazo(20, 30), runBlocking { lojaRepo.loja("cli-1", now).retirada })
+
+        activity.setText("Mínimo (minutos)", "0")
+        activity.setText("Máximo (minutos)", "601")
+        activity.click("Salvar")
+        activity.shows("Informe um número entre 1 e 600.")
+        assertEquals(Prazo(20, 30), runBlocking { lojaRepo.loja("cli-1", now).retirada })
+
+        activity.setText("Mínimo (minutos)", "15")
+        activity.setText("Máximo (minutos)", "25")
+        activity.click("Salvar")
+        val saved = awaitDb({ lojaRepo.loja("cli-1", now).retirada }, { it == Prazo(15, 25) })
+        assertEquals(Prazo(15, 25), saved)
+        activity.shows("15 a 25 min")
     }
 }

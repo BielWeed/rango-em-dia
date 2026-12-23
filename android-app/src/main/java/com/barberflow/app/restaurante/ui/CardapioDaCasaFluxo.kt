@@ -49,7 +49,6 @@ import com.barberflow.app.adega.data.resolveStoreTimeZone
 import com.barberflow.app.cardapio.Acabou
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.CasaAgora
-import com.barberflow.app.cardapio.Categoria
 import com.barberflow.app.cardapio.EstadoDoCardapio
 import com.barberflow.app.cardapio.OpcaoDaCasa
 import com.barberflow.app.cardapio.TipoCardapio
@@ -60,8 +59,9 @@ import com.barberflow.app.cardapio.gruposDe
 import com.barberflow.app.cardapio.juntar
 import com.barberflow.app.cardapio.mensagemDoProblema
 import com.barberflow.app.cardapio.montar
-import com.barberflow.app.cardapio.novoItem
+import com.barberflow.app.cardapio.novoProduto
 import com.barberflow.app.cardapio.semItem
+import com.barberflow.app.cardapio.tamanhos
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.screens.ScreenHost
 import com.barberflow.app.ui.FeedbackBanner
@@ -95,6 +95,7 @@ private const val MSG_RASCUNHO_PERDIDO = "Suas mudanças não foram guardadas."
 private enum class TelaDoFluxo {
     CARDAPIO,
     ADICIONAR,
+    TIPO,
     HORARIOS,
     ITEM,
     PERGUNTA,
@@ -108,6 +109,7 @@ private val ListaDeStringsSaver: Saver<List<String>, Any> = listSaver(
 /**
  * Aplica em `this` (o cardápio gravado agora) apenas o item [itemId] e eventuais itens novos criados no [rascunho]
  * (como por "Copiar item"), com suas etapas, opções e opções novas da lista da casa.
+ * Traz também a categoria do item, quando ela nasceu com ele. Tamanho é de um produto só: não se junta pelo nome.
  * Não altera outros itens, não apaga da lista da casa, devolve opções da casa apagadas por fora que este item usa
  * e reaproveita a opção da casa de `this` quando os dois lados criaram o mesmo nome.
  */
@@ -125,7 +127,10 @@ internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String):
 
     val atualPorId = lista.associateBy { it.id }
     val atualPorNome = HashMap<String, OpcaoDaCasa>(lista.size)
+    val tamanhosDaqui = tamanhos()
+    val tamanhosDoRascunho = rascunho.tamanhos()
     for (opcao in lista) {
+        if (opcao.id in tamanhosDaqui) continue
         atualPorNome.putIfAbsent(chaveNomeOpcao(opcao.nome), opcao)
     }
     val rascunhoPorId = rascunho.lista.associateBy { it.id }
@@ -138,7 +143,7 @@ internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String):
         val origemId = op.opcaoDaCasaId
         if (origemId in atualPorId || origemId in mapaDaCasa || origemId in adicionadasPorId) continue
         val daRascunho = rascunhoPorId[origemId] ?: continue
-        val mesmoNomeEmAtual = atualPorNome[chaveNomeOpcao(daRascunho.nome)]
+        val mesmoNomeEmAtual = if (origemId in tamanhosDoRascunho) null else atualPorNome[chaveNomeOpcao(daRascunho.nome)]
         if (mesmoNomeEmAtual != null) {
             mapaDaCasa[origemId] = mesmoNomeEmAtual.id
         } else {
@@ -170,7 +175,12 @@ internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String):
     val etapasAntigasIds = etapas.filter { it.itemId in idsTrazidos }.mapTo(HashSet()) { it.id }
     val etapasSubstituidas = etapasAntigasIds + idsEtapasTrazidas
 
+    val idsDeCategoria = categorias.mapTo(HashSet()) { it.id }
+    val categoriasUsadas = trazidos.mapTo(HashSet()) { it.categoriaId }
+    val categoriasNovas = rascunho.categorias.filter { it.id in categoriasUsadas && it.id !in idsDeCategoria && cardapios.any { c -> c.id == it.cardapioId } }
+
     return copy(
+        categorias = categorias + categoriasNovas,
         itens = itensAtualizados,
         etapas = etapas.filterNot { it.itemId in idsTrazidos } + etapasTrazidas,
         opcoes = opcoes.filterNot { it.etapaId in etapasSubstituidas } + opcoesTrazidas,
@@ -234,12 +244,6 @@ private fun montarCardapiosNaTela(
         )
     }
 
-private fun primeiraCategoriaDoCardapio(cardapio: CardapioDaCasa, cardapioId: String): Categoria? =
-    cardapio.categorias
-        .filter { it.cardapioId == cardapioId }
-        .sortedWith(compareByDescending<Categoria> { it.ativa }.thenBy { it.ordem }.thenBy { it.id })
-        .firstOrNull()
-
 /**
  * Fluxo completo da aba Cardápio: lê o banco, guarda o rascunho de edição, troca de tela e grava sempre sobre o estado
  * atual do banco dentro da transação de [RoomCasaRepository.mudar].
@@ -268,6 +272,7 @@ internal fun CardapioDaCasaFluxo(
     }
     var itemAbertoId by rememberSaveable { mutableStateOf<String?>(null) }
     var etapaAbertaId by rememberSaveable { mutableStateOf<String?>(null) }
+    var cardapioDoNovoId by rememberSaveable { mutableStateOf<String?>(null) }
     var rascunhoMudou by rememberSaveable { mutableStateOf(false) }
 
     var rascunhoSalvoJson by rememberSaveable { mutableStateOf<String?>(null) }
@@ -550,18 +555,9 @@ internal fun CardapioDaCasaFluxo(
                 },
                 onNovoItem = { cardapioId ->
                     if (!ocupado) {
-                        val categoria = primeiraCategoriaDoCardapio(guardado.cardapio, cardapioId)
-                        if (categoria != null) {
-                            val (comNovo, novoItemId) = novoItem(guardado.cardapio, categoria.id, "Novo item", novoId)
-                            if (novoItemId.isNotEmpty()) {
-                                abrirRascunho(
-                                    base = guardado.cardapio,
-                                    inicial = comNovo,
-                                    itemId = novoItemId,
-                                    jaMudou = true,
-                                )
-                            }
-                        }
+                        limparAviso()
+                        cardapioDoNovoId = cardapioId
+                        telaNome = TelaDoFluxo.TIPO.name
                     }
                 },
                 onAcabouItem = { itemId, acabou ->
@@ -623,6 +619,28 @@ internal fun CardapioDaCasaFluxo(
                                 }
                             },
                         )
+                    }
+
+                    TelaDoFluxo.TIPO -> {
+                        BackHandler(enabled = true) {
+                            if (!ocupado) fecharSubtela()
+                        }
+                        val alvo = guardado.cardapio.cardapios.firstOrNull { it.id == cardapioDoNovoId }
+                        if (alvo == null) {
+                            LaunchedEffect(Unit) { fecharSubtela() }
+                        } else {
+                            OQueVaiCadastrar(
+                                cardapio = alvo.nome,
+                                ocupado = ocupado,
+                                onVoltar = { if (!ocupado) fecharSubtela() },
+                                onEscolher = { tipo ->
+                                    val (comNovo, novoItemId) = novoProduto(guardado.cardapio, alvo.id, tipo, novoId)
+                                    if (!ocupado && novoItemId.isNotEmpty()) {
+                                        abrirRascunho(base = guardado.cardapio, inicial = comNovo, itemId = novoItemId, jaMudou = true)
+                                    }
+                                },
+                            )
+                        }
                     }
 
                     TelaDoFluxo.HORARIOS -> {

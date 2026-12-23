@@ -296,10 +296,10 @@ class TelaDoCardapioTest {
 
     // ---- 5. Os 15 modelos sem preço
 
-    @Test fun quinzeModelosSemPrecoNaoEstouramETodoItemDizQueFaltaPreco() {
+    @Test fun modelosSemPrecoNaoEstouramETodoItemDizQueFaltaPreco() {
         var n = 0
         val c = montar(MODELOS.map { it.id }.toSet()) { "m${++n}" }
-        assertEquals("15 cardápios", topoDoCardapio(c, SEXTA))
+        assertEquals("16 cardápios", topoDoCardapio(c, SEXTA))
 
         val meioDia = hora("2026-12-25T12:00:00")
         val todasAsLinhas = mutableListOf<LinhaDoItem>()

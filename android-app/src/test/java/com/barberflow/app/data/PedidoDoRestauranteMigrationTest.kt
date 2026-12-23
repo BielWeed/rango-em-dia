@@ -88,8 +88,9 @@ class PedidoDoRestauranteMigrationTest {
         try {
             assertNull(runBlocking { db.restaurante().casa() })
             assertEquals("Centro", runBlocking { db.store().neighborhoods() }.single().name)
-            runBlocking { db.restaurante().salvar(RestauranteEntity(retiradaAtiva = true, enderecoDaCasa = "Rua do Mercado, 10")) }
+            runBlocking { db.restaurante().salvar(RestauranteEntity(retiradaAtiva = true, enderecoDaCasa = "Rua do Mercado, 10", umPorVez = false)) }
             assertEquals("Rua do Mercado, 10", runBlocking { db.restaurante().casa() }!!.enderecoDaCasa)
+            assertEquals(false, runBlocking { db.restaurante().casa() }!!.umPorVez)
         } finally { db.close() }
     }
 
