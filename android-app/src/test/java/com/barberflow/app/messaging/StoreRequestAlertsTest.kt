@@ -92,11 +92,12 @@ class StoreRequestAlertsTest : OwnerNoticeHarness() {
         assertNotNull(storeRequestPosted(otherChat))
     }
 
-    @Test fun `answering the customer on WhatsApp takes the notice away`() = runBlocking {
+    @Test fun `answering the customer on WhatsApp keeps the notice, whose button still gives the chat back`() = runBlocking {
         processor().process(batch(chat, event("ask-text", "atendente")))
         assertNotNull(storeRequestPosted(chat))
         processor(now = { clock + 60_000L }).process(batch(chat, event("dona", "Oi, pode falar", time = clock + 60_000L, own = true)))
-        assertNull(storeRequestPosted(chat)); assertTrue(requireNotNull(bindings.get(chat)).paused)
+        assertNotNull("o botão de devolver ao robô mora neste aviso", storeRequestPosted(chat)); assertTrue(requireNotNull(bindings.get(chat)).paused)
+        assertEquals(ReturnToRobotResult.RETURNED, bindings.returnToRobot(chat, requireWaitingForStore = true, now = clock + 120_000L))
     }
 
     @Test fun `each conversation gets its own PendingIntents, so one never acts on another`() = runBlocking {
