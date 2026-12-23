@@ -448,12 +448,12 @@ class PedidosScreenTest : ShellHarness() {
         activity.shows("#1", "Recusar")
 
         activity.click("Recusar")
-        activity.shows("Recusar o pedido #1?", "O cliente não é avisado sozinho.", "Recusar pedido")
+        activity.shows("Recusar o pedido #1?", "Acabou um item", "Cozinha cheia", "Não entregamos nesse endereço", "Outro motivo", "Sem avisar o cliente", "Voltar")
 
         // Enquanto não confirmar no diálogo, o pedido permanece NEW no banco.
         assertEquals(OrderStatus.NEW, runBlocking { OrderStore(db).order(created.order.id)?.order?.status })
 
-        activity.click("Recusar pedido")
+        activity.click("Sem avisar o cliente")
 
         val cancelled = awaitDb({ OrderStore(db).order(created.order.id) }) {
             it?.order?.status == OrderStatus.CANCELLED
@@ -462,6 +462,32 @@ class PedidosScreenTest : ShellHarness() {
         assertEquals(REJECT_CANCEL_REASON, cancelled?.order?.cancelReason)
         assertEquals("Recusado pela casa", cancelled?.order?.cancelReason)
         activity.shows("Pedido #1 cancelado.")
+        assertTrue("sem avisar não guarda recado nenhum", runBlocking { db.dao().outboxMessages().none { it.state == ManualNotifyEcho.STATE } })
+    }
+
+    @Test
+    fun `reject with a reason cancels and opens whatsapp with the message ready`() {
+        val created = runBlocking { createAnaCashOrder() }
+        val activity = launch(null)
+        activity.shows("#1", "Recusar"); activity.click("Recusar")
+        activity.shows("Acabou um item"); activity.click("Acabou um item")
+
+        val started = activity.awaitStartedActivity()
+        val texto = requireNotNull(Uri.parse(started.dataString).getQueryParameter("text"))
+        assertEquals("*Seu pedido #1 foi cancelado.*\n\n" + MotivoDaRecusa.ACABOU.frase, texto)
+        assertTrue(started.dataString!!.startsWith("https://wa.me/5534999990000"))
+        val pedido = runBlocking { OrderStore(db).order(created.order.id) }!!.order
+        assertEquals(OrderStatus.CANCELLED, pedido.status); assertEquals("Acabou um item", pedido.cancelReason)
+        // O robô sabe que esse texto é da casa e continua atendendo a conversa.
+        assertEquals(listOf(texto), runBlocking { db.dao().outboxMessages().filter { it.state == ManualNotifyEcho.STATE }.map { it.body } })
+    }
+
+    @Test
+    fun `the refusal message only promises a refund on pix and skips the address reason on pickup`() {
+        val pix = runBlocking { createAnaCashOrder() }.order.copy(paymentMethod = PaymentMethod.PIX)
+        assertTrue(recadoDaRecusa(pix, MotivoDaRecusa.CHEIA).endsWith("Se você já fez o Pix, responda aqui para a casa devolver o valor."))
+        assertFalse("Pix" in recadoDaRecusa(pix.copy(paymentMethod = PaymentMethod.CASH), MotivoDaRecusa.CHEIA))
+        assertFalse(MotivoDaRecusa.LONGE in MotivoDaRecusa.para(pickup = true)); assertTrue(MotivoDaRecusa.LONGE in MotivoDaRecusa.para(pickup = false))
     }
 
     @Test
@@ -700,8 +726,8 @@ class PedidosScreenTest : ShellHarness() {
         assertFalse("Avisar cliente deve habilitar após Saiu", activity.isButtonDisabled("Avisar cliente"))
 
         activity.click("Cancelar pedido")
-        activity.shows("Cancelar o pedido #1?", "O cliente não é avisado sozinho.", "Confirmar cancelamento")
-        activity.click("Confirmar cancelamento")
+        activity.shows("Cancelar o pedido #1?", "Acabou um item", "Sem avisar o cliente")
+        activity.click("Sem avisar o cliente")
 
         val cancelled = awaitDb({ OrderStore(db).order(created.order.id) }) {
             it?.order?.status == OrderStatus.CANCELLED

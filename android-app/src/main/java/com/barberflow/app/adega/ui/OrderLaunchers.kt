@@ -56,8 +56,9 @@ internal suspend fun notifyCustomerDetailed(
     db: AppDatabase,
     order: OrderWithItems,
     withEmojis: Boolean,
-): NotifyCustomerResult {
-    val text = OrderMessages.customerDispatchText(order, withEmojis = withEmojis)
+): NotifyCustomerResult = notifyCustomerDetailed(context, db, order, OrderMessages.customerDispatchText(order, withEmojis = withEmojis))
+
+internal suspend fun notifyCustomerDetailed(context: Context, db: AppDatabase, order: OrderWithItems, text: String): NotifyCustomerResult {
     var echoRecordFailed = false
     // Cliente que pediu APAGAR (ou que não existe mais): nada de texto dele guardado nem número usado.
     // O aviso vai pelo compartilhar comum; o pedido em andamento ainda tem a conversa, mas o eco ficaria para sempre.

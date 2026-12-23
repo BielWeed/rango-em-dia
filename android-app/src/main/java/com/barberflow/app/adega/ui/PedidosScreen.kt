@@ -27,7 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -583,46 +582,17 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     }
 
     rejectCandidateId?.let { candidateId ->
-        AlertDialog(
-            onDismissRequest = { if (!host.busy) rejectCandidateId = null },
-            title = { Text("Recusar o pedido #$rejectCandidateNumber?") },
-            text = { Text("O cliente não é avisado sozinho.") },
-            confirmButton = {
-                TextButton(
-                    enabled = !host.busy,
-                    onClick = {
-                        rejectCandidateId = null
-                        host.execute {
-                            when (
-                                val result = orderStore.moveStatus(
-                                    orderId = candidateId,
-                                    to = OrderStatus.CANCELLED,
-                                    now = pedidosNowEpochMs(),
-                                    cancelReason = REJECT_CANCEL_REASON,
-                                )
-                            ) {
-                                is StatusChangeResult.Moved ->
-                                    statusMovedMessage(result.order.orderNumber, OrderStatus.CANCELLED)
-                                is StatusChangeResult.Unchanged -> ""
-                                StatusChangeResult.NotFound,
-                                is StatusChangeResult.NotAllowed ->
-                                    throw FeedbackNotice(ORDER_ALREADY_CHANGED_MESSAGE)
-                            }
-                        }
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text("Recusar pedido")
+        DialogoDaRecusa(
+            titulo = "Recusar o pedido #$rejectCandidateNumber?",
+            pickup = orders.firstOrNull { it.id == candidateId }?.isPickup == true,
+            habilitado = !host.busy,
+            onEscolher = { motivo ->
+                if (rejectCandidateId != null && !host.busy) {
+                    rejectCandidateId = null
+                    host.execute { cancelarPedido(context, db, candidateId, motivo, semMotivo = REJECT_CANCEL_REASON) }
                 }
             },
-            dismissButton = {
-                TextButton(
-                    enabled = !host.busy,
-                    onClick = { rejectCandidateId = null },
-                ) {
-                    Text("Voltar")
-                }
-            },
+            onVoltar = { rejectCandidateId = null },
         )
     }
 
@@ -932,7 +902,7 @@ private fun BotaoDePrazo(texto: String, busy: Boolean, onClick: () -> Unit) {
     ) { Text(texto, style = MaterialTheme.typography.labelLarge) }
 }
 
-private data class OpcaoDialogoCasa(
+internal data class OpcaoDialogoCasa(
     val rotulo: String,
     val preenchido: Boolean,
     val onClick: () -> Unit,
@@ -940,12 +910,13 @@ private data class OpcaoDialogoCasa(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DialogoOpcoesCasa(
+internal fun DialogoOpcoesCasa(
     titulo: String,
     descricao: String,
     opcoes: List<OpcaoDialogoCasa>,
     habilitado: Boolean,
     onCancelar: () -> Unit,
+    voltar: String = "Cancelar",
 ) {
     val cores = MaterialTheme.colorScheme
     BasicAlertDialog(
@@ -993,7 +964,7 @@ private fun DialogoOpcoesCasa(
                         )
                     }
                     BotaoDialogoCasa(
-                        rotulo = "Cancelar",
+                        rotulo = voltar,
                         preenchido = false,
                         comBorda = false,
                         habilitado = habilitado,

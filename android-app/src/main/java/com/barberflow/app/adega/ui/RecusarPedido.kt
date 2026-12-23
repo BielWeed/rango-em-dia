@@ -1,0 +1,76 @@
+package com.barberflow.app.adega.ui
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import com.barberflow.app.adega.data.OrderStore
+import com.barberflow.app.adega.domain.Order
+import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.PaymentMethod
+import com.barberflow.app.adega.domain.StatusChangeResult
+import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.ui.FeedbackNotice
+
+/** Por que a casa não vai fazer o pedido. [frase] é o que o cliente lê; a casa ainda confere e toca em enviar. */
+internal enum class MotivoDaRecusa(val rotulo: String, val frase: String) {
+    ACABOU("Acabou um item", "Um item do seu pedido acabou e não vamos conseguir preparar. Desculpe! Para escolher outra coisa, mande *oi*."),
+    CHEIA("Cozinha cheia", "A cozinha está cheia e não vamos conseguir entregar no prazo. Desculpe!"),
+    LONGE("Não entregamos nesse endereço", "Não conseguimos entregar no seu endereço. Desculpe!"),
+    OUTRO("Outro motivo", "Não vamos conseguir atender esse pedido agora. Desculpe!"),
+    ;
+
+    companion object {
+        fun para(pickup: Boolean): List<MotivoDaRecusa> = entries.filter { it != LONGE || !pickup }
+    }
+}
+
+internal fun recadoDaRecusa(order: Order, motivo: MotivoDaRecusa): String = listOfNotNull(
+    "*Seu pedido #${order.orderNumber} foi cancelado.*",
+    motivo.frase,
+    "Se você já fez o Pix, responda aqui para a casa devolver o valor.".takeIf { order.paymentMethod == PaymentMethod.PIX },
+).joinToString("\n\n")
+
+/**
+ * Cancela primeiro e só depois abre o WhatsApp com o recado: se o WhatsApp faltar, o pedido já saiu da fila e a tela avisa.
+ * [motivo] `null` = sem avisar. Roda dentro do `host.execute` de quem chama.
+ */
+internal suspend fun cancelarPedido(
+    context: Context,
+    db: AppDatabase,
+    orderId: String,
+    motivo: MotivoDaRecusa?,
+    semMotivo: String?,
+    aoCancelar: suspend () -> Unit = {},
+): String {
+    val store = OrderStore(db)
+    // Lido antes: o cancelamento de quem pediu para apagar os dados solta o pedido do cliente e da conversa.
+    val pedido = store.order(orderId) ?: throw FeedbackNotice(ORDER_ALREADY_CHANGED_MESSAGE)
+    when (store.moveStatus(orderId, OrderStatus.CANCELLED, pedidosNowEpochMs(), motivo?.rotulo ?: semMotivo)) {
+        is StatusChangeResult.Moved -> aoCancelar()
+        is StatusChangeResult.Unchanged -> {
+            aoCancelar()
+            return ""
+        }
+        StatusChangeResult.NotFound, is StatusChangeResult.NotAllowed -> throw FeedbackNotice(ORDER_ALREADY_CHANGED_MESSAGE)
+    }
+    val feito = statusMovedMessage(pedido.order.orderNumber, OrderStatus.CANCELLED)
+    if (motivo == null) return feito
+    val aviso = notifyCustomerDetailed(context, db, pedido, recadoDaRecusa(pedido.order, motivo))
+    return when {
+        aviso.outcome == NotifyOutcome.WHATSAPP_MISSING -> throw FeedbackNotice("$feito $WHATSAPP_BUSINESS_MISSING_MESSAGE")
+        aviso.echoRecordFailed -> throw FeedbackNotice("$feito $ECHO_RECORD_FAILED_WARNING")
+        else -> feito
+    }
+}
+
+@Composable
+internal fun DialogoDaRecusa(titulo: String, pickup: Boolean, habilitado: Boolean, onEscolher: (MotivoDaRecusa?) -> Unit, onVoltar: () -> Unit) {
+    DialogoOpcoesCasa(
+        titulo = titulo,
+        descricao = "Escolha o motivo. O WhatsApp abre com o recado pronto, é só enviar.",
+        opcoes = MotivoDaRecusa.para(pickup).map { m -> OpcaoDialogoCasa(m.rotulo, preenchido = false) { onEscolher(m) } } +
+            OpcaoDialogoCasa("Sem avisar o cliente", preenchido = false) { onEscolher(null) },
+        habilitado = habilitado,
+        onCancelar = onVoltar,
+        voltar = "Voltar",
+    )
+}

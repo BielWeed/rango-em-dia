@@ -17,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -723,34 +722,42 @@ internal fun OrderDetailSheet(
     }
 
     if (confirmCancel) {
-        AlertDialog(
-            onDismissRequest = { if (!host.busy) confirmCancel = false },
-            title = { Text("Cancelar o pedido #${order.orderNumber}?") },
-            text = { Text("O cliente não é avisado sozinho.") },
-            confirmButton = {
-                TextButton(
-                    enabled = !host.busy,
-                    onClick = {
-                        confirmCancel = false
-                        moveOrderFromSheet(
-                            target = OrderStatus.CANCELLED,
-                            closeOnSuccess = true,
-                            cancelReason = null,
-                        )
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text("Confirmar cancelamento")
+        DialogoDaRecusa(
+            titulo = "Cancelar o pedido #${order.orderNumber}?",
+            pickup = order.isPickup,
+            habilitado = !host.busy,
+            onEscolher = { motivo ->
+                if (confirmCancel && !host.busy) {
+                    confirmCancel = false
+                    sheetNotice = null
+                    sheetNoticeIsWarning = false
+                    host.execute {
+                        // Depois de cancelado a folha fecha: o que falhar daí em diante aparece na aba, não numa folha que não existe mais.
+                        var fechou = false
+                        var depoisDeFechar: FeedbackNotice? = null
+                        val feito = runInsideOverlay(
+                            onError = { message ->
+                                sheetNotice = message
+                                sheetNoticeIsWarning = true
+                            },
+                        ) {
+                            try {
+                                cancelarPedido(context, db, orderId, motivo, semMotivo = null) {
+                                    fechou = true
+                                    withContext(Dispatchers.Main) { onDismiss() }
+                                }
+                            } catch (notice: FeedbackNotice) {
+                                if (!fechou) throw notice
+                                depoisDeFechar = notice
+                                ""
+                            }
+                        }
+                        depoisDeFechar?.let { throw it }
+                        feito
+                    }
                 }
             },
-            dismissButton = {
-                TextButton(
-                    enabled = !host.busy,
-                    onClick = { confirmCancel = false },
-                ) {
-                    Text("Voltar")
-                }
-            },
+            onVoltar = { confirmCancel = false },
         )
     }
 
