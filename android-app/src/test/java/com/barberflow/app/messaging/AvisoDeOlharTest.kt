@@ -6,6 +6,7 @@ import com.barberflow.app.adega.domain.AttentionReason
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,10 +39,13 @@ class AvisoDeOlharTest : OwnerNoticeHarness() {
         chega(AttentionReason.MEDIA); assertFalse(requireNotNull(aviso()).mudo)
         chega(AttentionReason.MEDIA, clock + 60_000L); assertTrue(requireNotNull(aviso()).mudo)
         chega(AttentionReason.PIX_RECEIPT, clock + 61_000L); assertFalse(requireNotNull(aviso()).mudo)
+        chega(AttentionReason.PIX_RECEIPT, clock + 65_000L); assertTrue("cinco fotos juntas tocam uma vez", requireNotNull(aviso()).mudo)
+        chega(AttentionReason.PIX_RECEIPT, clock + 61_000L + StoreRequestThrottle.PIX_WINDOW_MS); assertFalse(requireNotNull(aviso()).mudo)
         chega(AttentionReason.MEDIA, clock + StoreRequestThrottle.WINDOW_MS); assertFalse(requireNotNull(aviso()).mudo)
     }
 
     @Test fun `giving the conversation back and erasing data clear it, and a blocked contact never warns`() = runBlocking {
+        chega(AttentionReason.PIX_RECEIPT); OwnerNoticeDelivery.deliver(context, db, OwnerNotice.LeftWaiting(chat)); assertNotNull("o 0 do cliente não some com o comprovante", aviso())
         chega(AttentionReason.LOOP); StoreRequestAlerts(context).ownerReturned(chat); assertNull(aviso())
         chega(AttentionReason.LOOP); OwnerNoticeDelivery.cancelAll(context); assertNull(aviso())
         assertTrue(bindings.block(chat)); chega(AttentionReason.LOOP); assertNull(aviso())

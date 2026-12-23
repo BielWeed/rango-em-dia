@@ -70,7 +70,7 @@ internal object OwnerNoticeDelivery {
                 is OwnerNotice.LeftWaiting -> if (notice.resetThrottle) {
                     StoreRequestAlerts(context).ownerReturned(notice.conversationId)
                 } else {
-                    StoreRequestAlerts(context).cancel(notice.conversationId)
+                    StoreRequestAlerts(context).clienteVoltou(notice.conversationId)
                 }
                 is OwnerNotice.PrecisaOlhar -> deliverOlhar(context, db, notice)
                 is OwnerNotice.OrderCreated -> deliverOrder(context, db, notice.orderId, OrderNoticeKind.CREATED)
@@ -102,10 +102,11 @@ internal object OwnerNoticeDelivery {
         val binding = db.dao().messagingBinding(notice.conversationId) ?: return
         if (binding.blocked) return
         val nome = safeConversationName(binding, binding.clientId?.let { db.dao().client(it) })
-        // Cinco áudios seguidos tocam uma vez. Comprovante e "não entendi" sempre tocam: dinheiro e pedido parado não esperam.
+        // Cinco áudios seguidos tocam uma vez. Comprovante é dinheiro: volta a tocar depois de 2 min (cinco fotos juntas tocam uma vez).
         val throttle = StoreRequestThrottle(context)
-        val chave = "olhar:${notice.conversationId}"
-        val toca = notice.motivo != AttentionReason.MEDIA || throttle.allows(chave, notice.at)
+        val pix = notice.motivo == AttentionReason.PIX_RECEIPT
+        val chave = if (pix) StoreRequestThrottle.pix(notice.conversationId) else StoreRequestThrottle.olhar(notice.conversationId)
+        val toca = notice.motivo == AttentionReason.LOOP || throttle.allows(chave, notice.at, if (pix) StoreRequestThrottle.PIX_WINDOW_MS else StoreRequestThrottle.WINDOW_MS)
         if (AvisoDeOlhar(context).avisar(notice.conversationId, nome, notice.motivo, silencioso = !toca) && toca) throttle.record(chave, notice.at)
     }
 
@@ -375,10 +376,10 @@ internal class OrderAlerts(
 internal class StoreRequestThrottle(context: Context) {
     private val preferences = (context.applicationContext ?: context).getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    fun allows(conversationId: String, at: Long): Boolean {
+    fun allows(conversationId: String, at: Long, windowMs: Long = WINDOW_MS): Boolean {
         val last = preferences.getLong(KEY_PREFIX + conversationId, Long.MIN_VALUE)
         // Relógio recuado: o aviso ao dono vale mais que o limite, deixa tocar.
-        return last == Long.MIN_VALUE || at < last || at - last >= WINDOW_MS
+        return last == Long.MIN_VALUE || at < last || at - last >= windowMs
     }
 
     fun record(conversationId: String, at: Long) {
@@ -391,7 +392,7 @@ internal class StoreRequestThrottle(context: Context) {
 
     /** O dono devolveu a conversa: o próximo pedido dela volta a tocar. */
     fun forget(conversationId: String) {
-        preferences.edit().remove(KEY_PREFIX + conversationId).apply()
+        preferences.edit().remove(KEY_PREFIX + conversationId).remove(KEY_PREFIX + olhar(conversationId)).remove(KEY_PREFIX + pix(conversationId)).apply()
     }
 
     fun clear() {
@@ -400,6 +401,9 @@ internal class StoreRequestThrottle(context: Context) {
 
     companion object {
         const val WINDOW_MS = 30 * 60_000L
+        const val PIX_WINDOW_MS = 2 * 60_000L
+        fun olhar(conversationId: String) = "olhar:$conversationId"
+        fun pix(conversationId: String) = "pix:$conversationId"
         private const val FILE = "store_request_throttle"
         private const val KEY_PREFIX = "last_"
     }

@@ -47,6 +47,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -69,6 +70,7 @@ import com.barberflow.app.clientes.formatDuplicatePhoneWarning
 import com.barberflow.app.clientes.isValidClientPhone
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ClientEntity
+import com.barberflow.app.messaging.StoreRequestAlerts
 import com.barberflow.app.ui.theme.BarberColors
 import com.barberflow.app.screens.ScreenHost
 import com.barberflow.app.screens.canDismissClientesSheet
@@ -119,6 +121,7 @@ internal fun ClienteEditarSheet(
     onFechar: () -> Unit,
     onUsarCliente: (String) -> Unit,
 ) {
+    val contexto = LocalContext.current
     val ocupadoAgora by rememberUpdatedState(host.busy)
     // O nome de quando a folha abriu: se o robô renomear o cliente enquanto a folha está aberta, salvar só o telefone não pode
     // desfazer o nome novo (mergeEditedClient compara o nome enviado com ESTE, não com o que o banco tem agora).
@@ -378,8 +381,11 @@ internal fun ClienteEditarSheet(
                             withContext(Dispatchers.Main) { onFechar() }
                             return@runInsideOverlay ClientesTextos.DADOS_JA_APAGADOS
                         }
+                        val conversas = db.clientesDao().bindingsOfClientAll(cliente.id).map { it.conversationId }
                         when (val r = RoomCustomerRepository(db).eraseClient(cliente.id, clientesNowEpochMs())) {
                             is EraseResult.Erased -> {
+                                // O aviso na bandeja leva o nome que acabou de ser apagado.
+                                for (conversa in conversas) StoreRequestAlerts(contexto).ownerReturned(conversa)
                                 withContext(Dispatchers.Main) { onFechar() }
                                 if (r.openOrdersKept > 0) ClientesTextos.DADOS_APAGADOS_PEDIDO_ABERTO else ClientesTextos.DADOS_APAGADOS
                             }

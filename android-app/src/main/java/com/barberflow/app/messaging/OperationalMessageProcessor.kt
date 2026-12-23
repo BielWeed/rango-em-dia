@@ -8,6 +8,9 @@ import com.barberflow.app.adega.conversation.OrderConversationCoordinator
 import com.barberflow.app.adega.conversation.ProductionOrderEngine
 import com.barberflow.app.adega.conversation.RoomOrderSessionStore
 import com.barberflow.app.adega.domain.AttentionReason
+import com.barberflow.app.adega.domain.OpenOrderPolicy
+import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.conversas.safeConversationName
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.conversation.OutboxDispatcher
@@ -324,6 +327,24 @@ class OperationalMessageProcessor(
                     ?: dao.conversation(batch.identityHash)?.clientId ?: ""
             }
         }
+        /** Esperando a casa o robô não responde foto nem áudio, mas quem confere o Pix precisa saber que chegou. */
+        suspend fun avisoDaMidiaNaEspera(tipo: MediaKind, clientId: String?): AttentionReason? = when (tipo) {
+            MediaKind.IMAGE, MediaKind.IMAGE_WITH_CAPTION, MediaKind.DOCUMENT -> {
+                val pix = clientId != null && db.orders().openOrdersForClient(clientId).any {
+                    it.paymentMethod == PaymentMethod.PIX.name && it.status != OrderStatus.OUT_FOR_DELIVERY.name && currentTime - it.createdAt < OpenOrderPolicy.OPEN_ORDER_WINDOW_MS
+                }
+                if (pix) AttentionReason.PIX_RECEIPT else AttentionReason.MEDIA
+            }
+            MediaKind.AUDIO, MediaKind.LOCATION, MediaKind.OTHER -> AttentionReason.MEDIA
+            MediaKind.TEXT, MediaKind.STICKER, MediaKind.DELETED, MediaKind.REACTION -> null
+        }
+        suspend fun esperaEsquecida(binding: ConversationBinding, eventos: List<OperationalEvent>, agora: Long): Boolean {
+            if (binding.paused || binding.lastProcessedAt <= 0L || agora - binding.lastProcessedAt < HumanWaiting.ESPERA_ESQUECIDA_MS) return false
+            if (!isWaitingForStore(binding, db.dao().conversation(batch.identityHash))) return false
+            val novos = eventos.filter { it.timestamp > binding.lastProcessedAt }
+            // A casa falou agora: quem manda é a pausa de 1 hora dela.
+            return novos.any { !it.own && routable(it) } && novos.none { it.own }
+        }
         val outcome = try { db.withTransaction {
             ownerNotices.clear()
             expiredConfirmationClientId = null
@@ -382,6 +403,13 @@ class OperationalMessageProcessor(
                 } else {
                     loadedBinding
                 }
+            } else if (loadedBinding != null && enabled() && esperaEsquecida(loadedBinding, eventsAndCarried, currentTime)) {
+                // Ninguém devolveu a conversa e o cliente voltou horas depois: é assunto novo, e o robô atende de novo.
+                dao.cancelPendingOutboxExceptCommittedConfirmations(batch.identityHash)
+                RoomOrderSessionStore.retomarOuApagar(db, batch.identityHash, loadedBinding.clientId, currentTime)
+                dao.saveMessagingBinding(loadedBinding.copy(attentionReason = null, attentionAt = null))
+                ownerNotices += OwnerNotice.LeftWaiting(batch.identityHash)
+                bindings.get(batch.identityHash)
             } else {
                 loadedBinding
             }
@@ -809,6 +837,9 @@ class OperationalMessageProcessor(
                 if (!snapshotCurrent()) throw StaleBatchException()
                 cancelAllPending()
                 for (event in eligibleInbound) dao.insertEvent(InboundEventEntity(event.eventKey, currentTime))
+                if (waitingPlan != null) for (event in eligibleInbound) {
+                    avisoDaMidiaNaEspera(event.mediaKind, initialBinding.clientId)?.let { ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, it, currentTime) }
+                }
                 claimRepeats()
                 dao.saveMessagingBinding(
                     initialBinding.copy(
@@ -913,11 +944,16 @@ class OperationalMessageProcessor(
                     dao.insertEvent(InboundEventEntity(event.eventKey, currentTime))
                     // O aviso do pedido deste lote (ou um adiado) não se cancela: o resto da fila pendente sim.
                     if (waiting) dao.cancelPendingOutboxExceptHumanNotices(batch.identityHash) else dao.cancelPendingOutbox(batch.identityHash)
+                    if (waiting) avisoDaMidiaNaEspera(event.mediaKind, liveBinding?.clientId)?.let { ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, it, currentTime) }
                     if (waiting && reminderPending) {
                         reminderPending = false
                         val id = "reply:${event.eventKey}"
                         val key = HumanWaiting.waitKey(batch.identityHash, currentTime, event.eventKey)
-                        if (dao.enqueue(OutboxEntity(id, batch.identityHash, HumanWaiting.REMINDER, key)) != -1L) humanNoticeId = id
+                        if (dao.enqueue(OutboxEntity(id, batch.identityHash, HumanWaiting.REMINDER, key)) != -1L) {
+                            humanNoticeId = id
+                            // "A casa já foi avisada" tem de ser verdade agora, e não só da primeira vez.
+                            ownerNotices += OwnerNotice.StoreRequested(batch.identityHash, currentTime)
+                        }
                     }
                     if (lastReply != humanNoticeId) lastReply = null
                     continue
@@ -955,6 +991,7 @@ class OperationalMessageProcessor(
                         humanNoticeId = result.outboxId
                         ownerNotices += OwnerNotice.StoreRequested(batch.identityHash, currentTime)
                     }
+                    if (result.apagou) ownerNotices += OwnerNotice.LeftWaiting(batch.identityHash, resetThrottle = true)
                     result.olharPor?.let { ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, it, currentTime) }
                     result.orderCreatedId?.let { ownerNotices += OwnerNotice.OrderCreated(it) }
                 }

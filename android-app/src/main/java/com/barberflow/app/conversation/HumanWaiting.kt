@@ -22,6 +22,9 @@ object HumanWaiting {
 
     const val REMINDER_INTERVAL_MS = 10 * 60_000L
 
+    /** Sem mensagem do cliente por este tempo, a próxima dele volta ao robô: o "oi" do dia seguinte não é o recado de ontem. */
+    const val ESPERA_ESQUECIDA_MS = 3 * 60 * 60_000L
+
     /** Teto de lembretes por espera: se a loja respondeu por onde o robô não vê, o robô não insiste para sempre. */
     const val MAX_REMINDERS_PER_WAIT = 3
 

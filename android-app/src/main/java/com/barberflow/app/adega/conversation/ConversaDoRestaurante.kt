@@ -89,9 +89,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     /** Falar do Pix de um pedido cancelado vale por um dia. Outro recado, só como resposta ao cancelamento: logo depois, e antes do menu. */
     private fun respondeAoCancelamento(s: OrderConversationState, dito: String, cancelado: Order, agora: Long): Boolean {
+        // Pedir de novo ou perguntar do cardápio é com o robô, mesmo citando o Pix.
+        if (PEDIR.containsMatchIn(dito) || PERGUNTA_DE_VENDA.containsMatchIn(dito)) return false
         if (cancelado.paymentMethod == PaymentMethod.PIX && FALA_DE_PIX.containsMatchIn(dito)) return true
         val recente = agora - (cancelado.cancelledAt ?: return false) < RESPOSTA_AO_CANCELAMENTO_MS
-        return recente && s.step != OrderStep.MAIN_MENU && dito.any { it.isLetter() } && !SAUDACAO.matches(dito) && !PEDIR.containsMatchIn(dito)
+        return recente && s.step != OrderStep.MAIN_MENU && dito.any { it.isLetter() } && !SAUDACAO.matches(dito)
     }
 
     /** O pedido foi gravado (agora ou na confirmação repetida), ou a última conferência achou diferença. */
@@ -277,8 +279,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         return "*Pedido #${o.orderNumber}*\n$onde$quando\nTotal: ${reais(o.totalCents)}, $como"
     }
 
-    private fun pessoa(s: OrderConversationState, fala: String, motivo: AttentionReason = AttentionReason.HUMAN): OrderDecision.Reply =
-        s.copy(pedido = s.pedido.guardado()).vai(OrderStep.HANDOFF).diz(fala, listOf(OrderEffect.MarkAttention(motivo)))
+    /** Sempre HUMAN, inclusive quando o robô desiste: é a espera que aceita o "0", lembra o cliente e acaba sozinha. */
+    private fun pessoa(s: OrderConversationState, fala: String): OrderDecision.Reply =
+        s.copy(pedido = s.pedido.guardado()).vai(OrderStep.HANDOFF).diz(fala, listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)))
 
     private fun apagar(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply = when {
         // A pergunta não saiu: o "1" era para outra tela.
@@ -309,7 +312,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val avisa = listOf(OrderEffect.MarkAttention(AttentionReason.MEDIA))
         // Casa fechada: vale o aviso único, e áudio não conta como erro. A casa fica sabendo que chegou.
         if (parado && ctx.customer.nameConfirmed && !atende(s, loja)) return fechada(s, ctx, loja).somando(avisa)
-        if (s.invalidCount + 1 >= MAX_ERROS) return pessoa(s, TextosDaCasa.DESISTI, AttentionReason.LOOP)
+        if (s.invalidCount + 1 >= MAX_ERROS) return pessoa(s, TextosDaCasa.DESISTI)
         val r = comAviso(s, TextosDaCasa.MIDIA, ctx, loja) { reexibir(s.pedido, ctx.habitual, loja).avisando(TextosDaCasa.MIDIA) }
         return r.somando(avisa).copy(
             next = r.next.copy(invalidCount = s.invalidCount + 1, mediaCount = s.mediaCount + 1),
@@ -343,7 +346,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun naoEntendeu(s: OrderConversationState, fala: (OrderConversationState) -> OrderDecision.Reply): OrderDecision.Reply {
         val erros = s.invalidCount + 1
-        if (erros >= MAX_ERROS) return pessoa(s, TextosDaCasa.DESISTI, AttentionReason.LOOP)
+        if (erros >= MAX_ERROS) return pessoa(s, TextosDaCasa.DESISTI)
         return fala(s).let { it.copy(next = it.next.copy(invalidCount = erros), unrecognizedInput = true) }
     }
 
@@ -387,6 +390,7 @@ private val SITUACAO = Regex(
     "\\b(cade|demor\\w*|atrasad[oa]s?|atraso|atrasou|atrasando|ja saiu|saiu (ja|para entrega)|((ta|esta|vem) )chegando|vai chegar|quando chega|chega (hoje|logo|que horas)|" +
         "previsao|quanto tempo|que horas|(ta|esta|ficou|fica) pronto|paguei|(ta|esta|foi) pago|comprovante)\\b",
 )
+private val PERGUNTA_DE_VENDA = Regex("^(voces |vcs |vc )?(tem|teria|aceita\\w*|qual|quais|quanto (custa|e|fica))\\b")
 private val FALA_DE_PIX = Regex("\\b(pix|pag(uei|o|amento)|comprovante|dinheiro|transfer\\w*|fiz)\\b")
 private const val RESPOSTA_AO_CANCELAMENTO_MS = 2 * 3_600_000L
 private const val CHAMAR_A_CASA = "Para chamar a casa, mande *falar com a casa*."

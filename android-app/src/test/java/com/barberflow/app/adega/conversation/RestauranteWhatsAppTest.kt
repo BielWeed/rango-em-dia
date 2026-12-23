@@ -12,7 +12,6 @@ import com.barberflow.app.adega.data.RoomCatalogRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.Neighborhood
-import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.StatusChangeResult
@@ -793,7 +792,50 @@ class RestauranteWhatsAppTest {
         assertEquals(listOf(AttentionReason.MEDIA, AttentionReason.PIX_RECEIPT), motivos())
         for (ruim in listOf("0", "77", "78", "79")) say(ruim)
         assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("Não consegui entender. Já avisei a casa"))
-        assertEquals(AttentionReason.LOOP, motivos().last())
+        assertTrue("a casa foi chamada", avisos.last() is OwnerNotice.StoreRequested)
+        assertEquals("quem errou três vezes volta com o 0", SendResult.Sent, say("0"))
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("1 Fazer pedido"))
+    }
+
+    @Test
+    fun `pix photo sent while the note waits for the house still warns the house`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary()
+        assertEquals(SendResult.Sent, say("1"))
+        assertHouseCalled("manda talher por favor")
+        avisos.clear()
+        now += 2 * 60_000L
+        say("", mediaKind = MediaKind.IMAGE)
+        assertEquals(listOf(AttentionReason.PIX_RECEIPT), avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo })
+        now += 11 * 60_000L
+        assertEquals("o lembrete sai", SendResult.Sent, say("viram?"))
+        assertTrue("e a casa é avisada de novo", avisos.any { it is OwnerNotice.StoreRequested })
+        say("", mediaKind = MediaKind.AUDIO)
+        assertEquals(AttentionReason.MEDIA, avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().last().motivo)
+    }
+
+    @Test
+    fun `hours after a note nobody gave back the robot serves the client again`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary()
+        assertEquals(SendResult.Sent, say("1"))
+        assertHouseCalled("manda talher por favor")
+        now += 60 * 60_000L
+        say("e guardanapo")
+        assertTrue("uma hora depois ainda espera", isWaitingForStoreNow(db, chat))
+        now += 3 * 60 * 60_000L
+        assertEquals(SendResult.Sent, say("oi"))
+        assertFalse(isWaitingForStoreNow(db, chat))
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("1 Fazer pedido"))
+    }
+
+    @Test
+    fun `client who erases the data leaves no notice behind`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        assertEquals(SendResult.Sent, say("Oi")); assertEquals(SendResult.Sent, say("Ana Paula"))
+        say("", mediaKind = MediaKind.AUDIO)
+        assertEquals(SendResult.Sent, say("apagar")); assertEquals(SendResult.Sent, say("1"))
+        assertEquals(OwnerNotice.LeftWaiting(chat, resetThrottle = true), avisos.last())
     }
 
     @Test

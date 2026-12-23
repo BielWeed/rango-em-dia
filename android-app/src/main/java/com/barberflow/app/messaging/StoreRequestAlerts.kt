@@ -63,7 +63,7 @@ internal class StoreRequestAlerts(
     /**
      * O DONO devolveu a conversa (botão da notificação, cartão da tela Clientes, tela Conversas): tira o aviso e zera o
      * limite de toque de 30 min dessa conversa, para um novo pedido do mesmo cliente tocar de novo. Não é o "0" do cliente
-     * (esse só tira o aviso, ver [cancel]). Nunca lança.
+     * (ver [clienteVoltou]). Nunca lança.
      */
     fun ownerReturned(conversationId: String) {
         cancel(conversationId)
@@ -74,12 +74,16 @@ internal class StoreRequestAlerts(
         }
     }
 
-    /** Tira o aviso desta conversa da bandeja. Nunca lança. */
-    fun cancel(conversationId: String) {
+    /** Tira os avisos desta conversa da bandeja. Nunca lança. */
+    fun cancel(conversationId: String) = tirar(conversationId, NOTIFICATION_ID, AvisoDeOlhar.NOTIFICATION_ID)
+
+    /** O CLIENTE voltou ao robô com "0": só o pedido de atendimento acabou. O comprovante que a casa ainda não viu continua na bandeja. */
+    fun clienteVoltou(conversationId: String) = tirar(conversationId, NOTIFICATION_ID)
+
+    private fun tirar(conversationId: String, vararg avisos: Int) {
         try {
             val manager = context.getSystemService(NotificationManager::class.java)
-            manager?.cancel(conversationId, NOTIFICATION_ID)
-            manager?.cancel(conversationId, AvisoDeOlhar.NOTIFICATION_ID)
+            for (id in avisos) manager?.cancel(conversationId, id)
         } catch (error: Exception) {
             Log.w(TAG, "não consegui limpar o aviso de pedido da loja: ${error.javaClass.simpleName}")
         }

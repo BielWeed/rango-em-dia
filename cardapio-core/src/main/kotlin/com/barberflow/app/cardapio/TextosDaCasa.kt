@@ -11,8 +11,8 @@ object TextosDaCasa {
     const val PESSOA = "Certo! Já avisei a casa. Alguém vai responder por aqui.\n\nPara voltar ao atendimento automático, mande 0."
     const val ALERGIA = "Para sua segurança, quem responde sobre alergia é uma pessoa da casa. Já avisei, e alguém vai falar com você por aqui.\n\n" +
         "Para voltar ao atendimento automático, mande 0."
-    const val DESISTI = "Não consegui entender. Já avisei a casa, e alguém vai continuar por aqui."
-    const val SO_PESSOA = "Para fechar este pedido, preciso de uma pessoa da casa. Já avisei, e seu pedido está guardado."
+    const val DESISTI = "Não consegui entender. Já avisei a casa, e alguém vai continuar por aqui.\n\nPara tentar de novo com o atendimento automático, mande 0."
+    const val SO_PESSOA = "Para fechar este pedido, preciso de uma pessoa da casa. Já avisei, e seu pedido está guardado.\n\nPara voltar a ele, mande 0."
     const val MIDIA = "Por aqui não consigo ouvir áudio nem ver foto, mas já avisei a casa."
     const val SEM_ULTIMO = "Ainda não tenho um pedido seu para repetir."
     const val SEM_PEDIDO = "Você não tem pedido em andamento."

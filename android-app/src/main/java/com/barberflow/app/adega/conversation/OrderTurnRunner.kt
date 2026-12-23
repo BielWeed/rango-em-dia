@@ -78,6 +78,8 @@ data class OrderTurnOutcome(
     val humanRequested: Boolean = false,
     /** Áudio, foto, comprovante de Pix ou "não entendi" três vezes: a resposta diz que a casa foi avisada, então ela é. */
     val olharPor: AttentionReason? = null,
+    /** O cliente apagou os dados neste turno: nenhum aviso com o nome dele pode ficar no celular da casa. */
+    val apagou: Boolean = false,
     /** Id do pedido gravado AGORA por este turno (`CreateOrderResult.Created`); `AlreadyCreated` e recusas ficam null. */
     val createdOrderId: String? = null,
     /**
@@ -237,6 +239,7 @@ class OrderTurnRunner(
             humanRequested = replyDecision.effects.any { it is OrderEffect.MarkAttention && it.reason == AttentionReason.HUMAN },
             olharPor = replyDecision.effects.firstNotNullOfOrNull { (it as? OrderEffect.MarkAttention)?.reason?.takeIf { r -> r != AttentionReason.HUMAN } },
             createdOrderId = createdOrderId,
+            apagou = erased,
             pixReceiptOrderId = ((finalReply as? OrderReply.MediaPixReceipt)?.orderNumber ?: (finalReply as? OrderReply.Texto)?.comprovanteDe)?.let { numero ->
                 // O comprovante nasce de um pedido aberto de `ctx.openOrders`; sem achá-lo pelo número, o número serve de marca.
                 ctx.openOrders.firstOrNull { it.orderNumber == numero }?.id ?: numero.toString()
