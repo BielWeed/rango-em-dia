@@ -209,6 +209,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Passou dos 15 minutos, ou a casa fechou na mão: não faz ele responder o resto para nada.
         if (loja.acabou(s.pedido)) return fechada(s, ctx, loja)
         val parte = s.pedido.parte
+        // "Meu pedido de ontem veio errado" no lugar do endereço não é rua. O carrinho espera por ele.
+        if (parte != Parte.OBSERVACAO && queixaDeOutroPedido(normalizeCommand(escrito))) return pessoa(s, TextosDaCasa.PESSOA)
         val pergunta = escrito.trim().endsWith('?')
         // "Dinheiro" na hora de pagar e "muda pra pix" no resumo são respostas, não dúvidas: o que falta é ensinar o número.
         val resposta = if (parte == Parte.TROCO || (!pergunta && (parte == Parte.PAGAMENTO || parte == Parte.RESUMO))) null
@@ -225,7 +227,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val r = aplicar(s, a, ctx, loja)
         // "1" e logo "3", ou "Av 7" e logo "120": se o próximo balão chegar antes desta resposta sair, os dois são uma resposta só.
         val entendeu = a !is Andamento.Falar || a.entendeu
-        val continua = if (parte == Parte.ENDERECO) !entendeu && escrito.length < MAX_TEXTO && !ehCortesia(normalizeCommand(escrito))
+        val continua = if (parte == Parte.ENDERECO) !entendeu && escrito.length < MAX_TEXTO && normalizeCommand(escrito).let { !ehCortesia(it) && !SAUDACAO.matches(it) }
             else respostaAberta(s.pedido, input.baloes, loja.casa.umPorVez, entendeu)
         return if (continua && r.next.step == OrderStep.PEDIDO) r.copy(next = r.next.copy(balao = BalaoAnterior(s.pedido, input.baloes, s.invalidCount))) else r
     }
@@ -450,6 +452,7 @@ private val CORTESIA = Regex("(ok|sim|okay|obrigad[oa]|muito|obg|brigad[oa]|vale
 private val CANCELAR = Regex("\\b(cancel\\w*|desist\\w*)\\b")
 private val PEDIR = Regex("\\b(outro pedido|novo pedido|(fazer|faco) (um )?pedido|quero pedir)\\b")
 private val PROBLEMA = Regex("\\b(reclam\\w*|errad[oa]s?|falt(ou|ando|aram)|nao (chegou|veio|recebi)|veio (sem|fri[oa])|estorn\\w*|reembols\\w*|devolv\\w*)\\b")
+private val JA_CHEGOU = Regex("\\b(veio|chegou|recebi|ontem|reclam\\w*|estorn\\w*|reembols\\w*)\\b")
 private val SITUACAO = Regex(
     "\\b(cade|demor\\w*|atrasad[oa]s?|atraso|atrasou|atrasando|ja saiu|saiu (ja|para entrega)|((ta|esta|vem) )chegando|vai chegar|quando chega|chega (hoje|logo|que horas)|" +
         "previsao|quanto tempo|que horas|(ta|esta|ficou|fica) pronto|paguei|(ta|esta|foi) pago|comprovante)\\b",
@@ -464,6 +467,10 @@ internal fun cobraDinheiro(normalizado: String): Boolean = DINHEIRO_DE_VOLTA.con
 
 /** "Veio errado", "faltou a bebida": a casa precisa saber, qualquer que seja a mensagem esperando para sair. */
 internal fun reclama(normalizado: String): Boolean = PROBLEMA.containsMatchIn(normalizado)
+
+/** No meio de um pedido novo, só a queixa do que já chegou: "endereço errado" e "escolhi errado" são do pedido de agora. Com número, pode ser rua. */
+internal fun queixaDeOutroPedido(normalizado: String): Boolean =
+    reclama(normalizado) && JA_CHEGOU.containsMatchIn(normalizado) && normalizado.none { it.isDigit() }
 
 /** No menu, palavras que o robô sabe responder ou passar para a casa. O segundo balão ("oi" e logo "entregam no Centro?") não pode sumir. */
 internal fun temAssunto(normalizado: String): Boolean =

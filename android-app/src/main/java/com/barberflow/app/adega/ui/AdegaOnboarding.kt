@@ -163,7 +163,7 @@ internal fun evaluateAdegaOnboarding(
                 canDeliver -> "Taxa para o resto da cidade definida"
                 canPickUp -> "Retirada na casa configurada"
                 !casa.entregaAtiva && !casa.retiradaAtiva -> "Ligue a entrega ou a retirada"
-                !casa.entregaAtiva -> "Coloque o endereço da casa para quem vai retirar"
+                casa.retiradaAtiva -> "Coloque o endereço da casa para quem vai retirar"
                 else -> "Cadastre pelo menos um bairro e a taxa de entrega"
             },
             done = canDeliver || canPickUp,
@@ -197,8 +197,10 @@ internal fun evaluateAdegaOnboarding(
     return AdegaOnboardingState(steps = steps)
 }
 
-/** O que impede a casa de vender, com o robô ligado ou não, e onde se resolve. */
-data class FaltaNaCasa(val oQue: String, val onde: Destination)
+/** O que falta na casa, e onde se resolve. [vende]: o robô já fecha pedido assim mesmo (retirada sem o endereço da casa). */
+data class FaltaNaCasa(val oQue: String, val onde: Destination, val vende: Boolean = false) {
+    val aviso: String get() = if (vende) "O robô já vende, mas falta uma coisa. $oQue." else "O robô está ligado, mas ainda não consegue vender. $oQue."
+}
 
 internal fun oQueFaltaNaCasa(
     cardapio: Guardado,
@@ -207,8 +209,9 @@ internal fun oQueFaltaNaCasa(
     storeSettings: StoreSettingsEntity?,
     hoje: LocalDate = LocalDate.now(),
 ): FaltaNaCasa? = evaluateAdegaOnboarding(null, cardapio, neighborhoods, storeSettings, casa, hoje).steps
-    .firstOrNull { !it.done && it.id != AdegaOnboardingStepId.ACTIVATE_DEVICE && it.id != AdegaOnboardingStepId.ENABLE_ROBOT }
-    ?.let { FaltaNaCasa(it.subtitle, it.target) }
+    .filter { !it.done && it.id != AdegaOnboardingStepId.ACTIVATE_DEVICE && it.id != AdegaOnboardingStepId.ENABLE_ROBOT }
+    .map { FaltaNaCasa(it.subtitle, it.target, vende = it.id == AdegaOnboardingStepId.NEIGHBORHOODS && casa.retiradaAtiva) }
+    .minByOrNull { it.vende } // primeiro o que impede de vender
 
 internal fun observarOQueFaltaNaCasa(db: AppDatabase): Flow<FaltaNaCasa?> {
     val repo = RoomCasaRepository(db)

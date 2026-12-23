@@ -418,7 +418,7 @@ fun RoboGuiaScreen(
                             )
                         } else {
                             GuiaAllDoneBannerCard(
-                                title = "Robô ligado. Falta um passo para vender.",
+                                title = if (faltaNaCasa.vende) "Pronto! O robô já vende. Falta só uma coisa." else "Robô ligado. Falta um passo para vender.",
                                 body = "${faltaNaCasa.oQue}.",
                             )
                             GuiaPrimaryStepButton(label = "Resolver agora", onClick = { onResolverFalta(faltaNaCasa) })

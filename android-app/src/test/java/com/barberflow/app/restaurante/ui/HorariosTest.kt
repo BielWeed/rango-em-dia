@@ -266,9 +266,11 @@ class HorariosTest : ClientesHarness() {
         assertEquals(ToggleableState.Off, clickableWithText("Segunda").config.getOrNull(SemanticsProperties.ToggleableState))
         clicar("Pronto")
 
+        // O horário novo já nasce igual ao que a casa usa nos outros dias.
+        mostra("Domingo", "10:00", "11:00", "14:00")
         naoMostra("+ Outro horário")
         clicar("Salvar horários")
-        assertEquals(1, salvos.single().count { it.cardapioId == "marmita" && it.diaIso == 7 })
+        assertEquals(Triple(600, 660, 840), salvos.single().single { it.cardapioId == "marmita" && it.diaIso == 7 }.let { Triple(it.aceitaDe, it.entregaDe, it.aceitaAte) })
     }
 
     /** Almoço e janta de segunda a sábado, com o domingo fechado. */

@@ -216,6 +216,17 @@ class OrderStateCodecTest {
     }
 
     @Test
+    fun `broken previous balloon is dropped and the order stays`() {
+        val pedido = com.barberflow.app.cardapio.Pedido(parte = com.barberflow.app.cardapio.Parte.ENDERECO, bairroId = "centro")
+        val state = OrderConversationState(step = OrderStep.PEDIDO, orderKey = "k-balao", pedido = pedido, balao = BalaoAnterior(pedido, listOf("Av 7"), 1))
+        assertEquals(state, OrderStateCodec.decode(OrderStateCodec.encode(state)) { "unused" })
+        for (estraga in listOf<(JSONObject) -> Unit>({ it.remove("pedido") }, { it.put("pedido", JSONObject().put("parte", "NAO_EXISTE")) }, { it.remove("textos") }, { it.put("erros", "x") })) {
+            val json = JSONObject(OrderStateCodec.encode(state)).also { estraga(it.getJSONObject("balao")) }
+            assertEquals(state.copy(balao = null), OrderStateCodec.decode(json.toString()) { "unused" })
+        }
+    }
+
+    @Test
     fun `broken json starts fresh`() {
         val zeroQuantityJson = JSONObject(
             OrderStateCodec.encode(OrderConversationState(orderKey = "k-valid", cart = listOf(heinekenCold))),

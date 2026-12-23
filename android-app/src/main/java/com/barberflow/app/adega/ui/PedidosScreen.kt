@@ -383,7 +383,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         if (faltaNaCasa != null && robotStatus?.isActive == true) {
             item(key = "falta-na-casa") {
                 PedidosActionBanner(
-                    text = "O robô está ligado, mas ainda não consegue vender. ${faltaNaCasa.oQue}.",
+                    text = faltaNaCasa.aviso,
                     actionLabel = "Resolver",
                     onClick = { host.navigate(faltaNaCasa.onde) },
                 )

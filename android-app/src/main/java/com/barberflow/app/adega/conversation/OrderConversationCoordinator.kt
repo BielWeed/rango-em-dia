@@ -263,7 +263,7 @@ class OrderConversationCoordinator(
             // seguinte ainda não chegou, ele não pode estar respondendo a ela.
             val endereco = state.pedido.endereco
             if (state.step == OrderStep.PEDIDO && state.pedido.parte == Parte.CONFERE_ENDERECO && endereco != null &&
-                state.addressPromptOutboxId == pendingPrompt.id && !comandoGeral(normalized) && !desiste(normalized)
+                state.addressPromptOutboxId == pendingPrompt.id && !comandoGeral(normalized) && !desiste(normalized) && !queixaDeOutroPedido(normalized)
             ) {
                 val complemento = turn.body.trim().replace(WHITESPACE_COLLAPSE, " ")
                 val junto = (if (complemento.isEmpty()) endereco else "$endereco, $complemento").take(MAX_TEXTO)
@@ -277,7 +277,7 @@ class OrderConversationCoordinator(
             // (2-ter) A resposta em pedaços: "Av 7" e logo "120", ou "1" e logo "3" na pergunta que aceita vários. O robô refaz a resposta
             // com os balões juntos, a partir de como o pedido estava antes do primeiro.
             val balao = state.balao
-            if (state.step == OrderStep.PEDIDO && balao != null && enderecoJunto == null && !comandoGeral(normalized) && !desiste(normalized)) {
+            if (state.step == OrderStep.PEDIDO && balao != null && enderecoJunto == null && !comandoGeral(normalized) && !desiste(normalized) && !queixaDeOutroPedido(normalized)) {
                 val pedaco = turn.body.trim().replace(WHITESPACE_COLLAPSE, " ")
                 if (balao.pedido.parte == Parte.ENDERECO) {
                     val pergunta = pedaco.endsWith('?') && pedaco.none { it.isDigit() }
@@ -434,7 +434,9 @@ class OrderConversationCoordinator(
             duplicate = false,
             reply = reply,
             outboxId = outboxId,
-            unrecognizedInput = reply != null && outcome.unrecognizedInput,
+            // Balão que completa o anterior não é outro erro: quatro quantidades em quatro balões não são três erros seguidos. O laço com
+            // outro robô continua coberto pelo contador da conversa, que cresce a cada lote.
+            unrecognizedInput = reply != null && outcome.unrecognizedInput && enderecoJunto == null && numerosJuntos == null,
             humanRequested = outcome.humanRequested,
             olharPor = outcome.olharPor,
             apagou = outcome.apagou,
@@ -492,7 +494,7 @@ class OrderConversationCoordinator(
         if (state.step == OrderStep.START && runner.atendeRestaurante) {
             return state.closedNoticeOutboxId == pendente.id && temAssunto(normalized)
         }
-        if (state.step == OrderStep.PEDIDO) return desiste(normalized) || (rebuiltReached && runner.entendeNoPedido(turn.clientId, state.pedido, text, turn.now))
+        if (state.step == OrderStep.PEDIDO) return desiste(normalized) || queixaDeOutroPedido(normalized) || (rebuiltReached && runner.entendeNoPedido(turn.clientId, state.pedido, text, turn.now))
         val choice = parseMenuNumber(text)
         // Lista refeita que ainda não saiu: número de lista não é entrada efetiva (a tela do cliente é a velha).
         // Mesma regra que a máquina usa para reenviar a lista (uma definição só).

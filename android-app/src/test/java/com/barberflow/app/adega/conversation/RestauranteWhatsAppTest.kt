@@ -1054,6 +1054,31 @@ class RestauranteWhatsAppTest {
     }
 
     @Test
+    fun `numbers alone never mute the robot at the address and a greeting is not part of it`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart(); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1"))
+        val antes = fake.sent.size
+        baloes("38400", "120", "55")
+        assertFalse(requireNotNull(bindings.get(chat)).paused); assertEquals(antes + 1, fake.sent.size); assertEquals(Parte.ENDERECO, pedido().parte)
+        baloes("oi", "Rua das Flores, 120")
+        assertEquals("Rua das Flores, 120", pedido().endereco)
+    }
+
+    @Test
+    fun `complaint about yesterday is never glued to the address`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        for (rua in listOf("Av 7", "Rua das Flores, 120")) {
+            reachCart(); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1"))
+            baloes(rua, "meu pedido de ontem veio errado")
+            assertTrue("$rua: a casa precisa ser avisada", isWaitingForStoreNow(db, chat))
+            assertFalse("${pedido().endereco}", "ontem" in pedido().endereco.orEmpty())
+            // De volta ao robô o carrinho ainda está lá; esvazia para a próxima volta.
+            assertEquals(SendResult.Sent, say("0")); assertEquals(SendResult.Sent, say("1")); assertEquals(1, pedido().montagem.carrinho.size)
+            assertEquals(SendResult.Sent, say("cancelar"))
+        }
+    }
+
+    @Test
     fun `several items in separate balloons are one answer`() = runBlocking<Unit> {
         seedCasaDaPraca()
         val nomes = listOf("Carne", "Queijo", "Frango")
@@ -1068,6 +1093,10 @@ class RestauranteWhatsAppTest {
         assertEquals(listOf("e0", "e2"), pedido().montagem.escolhidos)
         baloes("2", "4")
         assertEquals(listOf("e0" to 2, "e2" to 4), pedido().montagem.carrinho.map { it.itemId to it.quantidade })
+        // Três quantidades em três balões, com um erro antes: completar a resposta não é errar, e o robô não pode se calar.
+        assertEquals(SendResult.Sent, say("cancelar")); abre(); baloes("1 2 3"); assertEquals(SendResult.Sent, say("abacaxi")); baloes("2", "1", "3")
+        assertFalse("o robô se calou", requireNotNull(bindings.get(chat)).paused)
+        assertEquals(listOf(2, 1, 3), pedido().montagem.carrinho.map { it.quantidade })
         // Depois de respondida inteira, o balão seguinte não desmancha nada.
         assertEquals(SendResult.Sent, say("cancelar")); abre(); baloes("2", "9")
         assertEquals("fora da lista não apaga o que valeu", listOf("e1"), pedido().montagem.escolhidos)

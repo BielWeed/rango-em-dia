@@ -106,11 +106,10 @@ object OrderStateCodec {
     }
 
     /** Só serve para juntar o balão seguinte: estragado, some, e a conversa continua. */
-    private fun decodeBalao(json: JSONObject): BalaoAnterior? {
-        val pedido = json.optJSONObject("pedido")?.let(PedidoCodec::decode) ?: return null
-        val textos = json.optJSONArray("textos") ?: return null
-        return BalaoAnterior(pedido, (0 until textos.length()).map { textos.optString(it) }, json.optInt("erros"))
-    }
+    private fun decodeBalao(json: JSONObject): BalaoAnterior? = runCatching {
+        val textos = json.getJSONArray("textos")
+        BalaoAnterior(PedidoCodec.decode(json.getJSONObject("pedido")), (0 until textos.length()).map(textos::getString), json.getInt("erros"))
+    }.getOrNull()
 
     private fun encodeLine(line: CartLine): JSONObject = JSONObject()
         .put("productId", line.productId)

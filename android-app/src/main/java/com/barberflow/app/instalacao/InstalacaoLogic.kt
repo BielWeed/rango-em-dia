@@ -241,7 +241,7 @@ fun summarizeInstallation(
         return InstallSummary(
             status = InstallStatus.ATTENTION,
             title = "Atenção",
-            detail = "O robô está ligado, mas ainda não consegue vender. ${faltaNaCasa.oQue}.",
+            detail = faltaNaCasa.aviso,
             actionDestination = faltaNaCasa.onde,
         )
     }

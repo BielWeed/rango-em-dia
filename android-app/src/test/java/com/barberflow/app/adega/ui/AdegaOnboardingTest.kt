@@ -224,6 +224,9 @@ class AdegaOnboardingTest : ShellHarness() {
         fun falta(casa: RestauranteEntity, bairros: List<NeighborhoodEntity> = emptyList(), a: StoreSettingsEntity? = ajustes, c: Guardado = pronto) = oQueFaltaNaCasa(c, casa, bairros, a)?.oQue
         assertEquals(null, falta(soRetira))
         assertEquals("Coloque o endereço da casa para quem vai retirar", falta(soRetira.copy(enderecoDaCasa = " ")))
+        val semEndereco = soRetira.copy(enderecoDaCasa = "")
+        assertEquals("a retirada funciona sem o endereço", true, oQueFaltaNaCasa(pronto, semEndereco, emptyList(), ajustes)?.vende)
+        assertEquals("o que impede de vender vem antes", "Coloque o nome da casa. Sem ele o robô não responde", falta(semEndereco, a = null))
         assertEquals("Ligue a entrega ou a retirada", falta(soRetira.copy(retiradaAtiva = false), bairro))
         assertEquals("Cadastre pelo menos um bairro e a taxa de entrega", falta(RestauranteEntity()))
         assertEquals(null, falta(RestauranteEntity(), bairro))
