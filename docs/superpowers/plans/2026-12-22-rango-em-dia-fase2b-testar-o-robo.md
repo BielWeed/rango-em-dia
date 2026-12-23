@@ -160,3 +160,11 @@ Vem antes da Task 4: usa a gravação em memória, pela mesma regra. No WhatsApp
   **original** (voltar não estica as 2 horas); vencido, apagar como hoje. O mesmo `updatedAt` vale em `OrderTurnRunner.resume`.
   Teste com banco real: carrinho, alergia, "0", "1 Fazer pedido" mostra o carrinho; depois de 2 horas, não mostra.
 - **Ligar `restaurante` em `roomOrderTurnRunner`**, com as tabelas do cardápio e as colunas de `store_settings`.
+- **Localização mandada logo depois de confirmar.** Hoje o robô diz "Ela vai junto com o endereço", mas ela vai para o próximo
+  pedido. Fazer: em START, MAIN_MENU ou COMPLETE, com pedido de entrega aberto e carrinho vazio, marcar atenção (`MEDIA`) e dizer
+  que a casa vai ver a localização.
+
+## Fica para a fase 4, junto com os botões "+15" e "+30"
+
+- **Prazo que muda entre o resumo e o "1".** O pedido grava o prazo novo sem avisar. Fazer: guardar os minutos do prazo em `Visto`
+  (não a hora, que muda a cada minuto) e mostrar resumo novo quando mudarem.

@@ -305,4 +305,15 @@ class FechamentoTest {
         fun aviso(volta: java.time.Instant) = c.loja.let { l -> TextosDaCasa.fechada(l.copy(casa = l.casa.copy(parada = true), voltaAs = volta), guardado = false) }
         assertEquals("Demos uma pausa nos pedidos. Voltamos amanhã às 11h.", aviso(amanha)); assertEquals("Demos uma pausa nos pedidos. Voltamos às 13h.", aviso(c.loja.agora.plusSeconds(3_600)))
     }
+
+    /** Mesmo id e mesmo preço, outro nome: a casa trocou a comida, e o cliente precisa ver antes de confirmar. */
+    @Test fun oQueTrocouDeNomePedeResumoNovo() {
+        val mistura = noResumo().muda { it.daCasa("frango") { o -> o.copy(nome = "Carne de porco") } }.diz("1")
+        assertTrue(mistura.texto, mistura.texto.contains("carne de porco", ignoreCase = true)); assertEquals(Parte.RESUMO, mistura.parte); assertTrue(mistura.avisos.isNotEmpty())
+        assertEquals(2_700, mistura.diz("1").fechado.totalCents)
+        val item = noResumo().muda { c -> c.item(c.itens.first { it.nome == "Marmita" }.id) { it.copy(nome = "Prato feito") } }.diz("1")
+        assertTrue(item.texto, item.texto.contains("Prato feito")); assertEquals(Parte.RESUMO, item.parte)
+        // Trocar o nome do que ele não escolheu não incomoda ninguém.
+        assertEquals(2_700, noResumo().muda { it.daCasa("bife") { o -> o.copy(nome = "Bife a cavalo") } }.diz("1").fechado.totalCents)
+    }
 }

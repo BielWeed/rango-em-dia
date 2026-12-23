@@ -576,9 +576,11 @@ internal class Motor(private val casa: CasaNoTurno) {
 
     private fun linhaConferida(m: Montagem, k: EmConferencia, nova: LinhaDoCarrinho, avisos: List<String>): Passo {
         val antes = k.atual
-        val mesma = antes != null && escolhidasDe(antes) == escolhidasDe(nova)
+        val mesmasEscolhas = antes != null && escolhidasDe(antes) == escolhidasDe(nova)
+        // "Frango" que virou "Carne de porco" com o mesmo id é outra comida: o cliente precisa ver antes de confirmar.
+        val mesma = mesmasEscolhas && nomesDe(antes!!) == nomesDe(nova)
         // Com escolhas diferentes, a queda se explica pelo que saiu. Pagar mais nunca passa calado.
-        val preco = if (antes != null && (if (mesma) antes.unidadeCents != nova.unidadeCents else antes.unidadeCents < nova.unidadeCents)) {
+        val preco = if (antes != null && (if (mesmasEscolhas) antes.unidadeCents != nova.unidadeCents else antes.unidadeCents < nova.unidadeCents)) {
             listOf(Mudanca.Preco(nova.retrato.nome, antes.unidadeCents, nova.unidadeCents))
         } else {
             emptyList()
@@ -603,6 +605,10 @@ internal class Motor(private val casa: CasaNoTurno) {
     }
 
     private fun escolhidasDe(l: LinhaDoCarrinho) = l.escolhas.porEtapa.values.flatten().toSet()
+
+    /** Só os nomes que o cliente leu na linha: item, opções e o que mandou tirar. */
+    private fun nomesDe(l: LinhaDoCarrinho) =
+        Triple(l.retrato.nome, l.retrato.detalhes.flatMap { it.opcoes }.associate { it.id to it.nome }, l.sem.associate { it.chave to it.nome })
 
     private fun conferido(m: Montagem, k: EmConferencia, avisos: List<String>): Passo {
         // Nada do pedido antigo está à venda: o carrinho que ele já tinha continua como estava.

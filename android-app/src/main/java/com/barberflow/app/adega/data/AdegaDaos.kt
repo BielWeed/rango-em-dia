@@ -278,11 +278,16 @@ interface AdegaCustomerDao {
     /**
      * APAGAR: texto das mensagens já encerradas (SENT/FAILED/CANCELLED) e dos avisos manuais
      * registrados pelo dono (MANUAL_NOTIFY) some; PENDING (a resposta do próprio APAGAR) e
-     * UNCERTAIN (em envio) ficam.
+     * UNCERTAIN (em envio) ficam. A chave da confirmação e a do comprovante terminam com o id do pedido, e ele
+     * ligaria esta conversa ao pedido já sem nome: trocadas por uma chave própria da linha, com o mesmo começo.
      */
     @Query(
-        "UPDATE outbox SET body = '' " +
-            "WHERE state IN ('SENT', 'FAILED', 'CANCELLED', 'MANUAL_NOTIFY') AND body != '' " +
+        "UPDATE outbox SET body = '', deduplicationKey = CASE " +
+            "WHEN deduplicationKey LIKE 'confirm:%' AND instr(deduplicationKey, '|o:') > 0 THEN 'confirm:erased:' || id " +
+            "WHEN substr(deduplicationKey, 1, length(id) + 3) = id || '|p:' THEN id " +
+            "ELSE deduplicationKey END " +
+            "WHERE state IN ('SENT', 'FAILED', 'CANCELLED', 'MANUAL_NOTIFY') " +
+            "AND (body != '' OR instr(deduplicationKey, '|o:') > 0 OR instr(deduplicationKey, '|p:') > 0) " +
             "AND (conversationId IN (SELECT conversationId FROM messaging_bindings WHERE clientId = :clientId) " +
             "OR conversationId IN (SELECT conversationId FROM conversation_sessions WHERE clientId = :clientId))",
     )

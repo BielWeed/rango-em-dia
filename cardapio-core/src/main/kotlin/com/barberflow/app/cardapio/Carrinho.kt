@@ -10,7 +10,7 @@ data class OpcaoEscolhida(val id: String, val nome: String)
 data class DetalheDaEtapa(val etapaId: String, val etapa: String, val jeito: Jeito, val opcoes: List<OpcaoEscolhida>)
 
 /**
- * O que o cliente viu ao escolher. Mudar o cardápio depois não muda a linha nem o pedido gravado.
+ * O que o cliente viu ao escolher. Mudar o cardápio depois não muda o pedido gravado; antes de confirmar, a linha é refeita e ele vê a diferença.
  * [detalhes]: só as etapas com alguma escolha, na ordem da casa. [retiraveis]: o que dá para tirar desta linha.
  */
 data class Retrato(

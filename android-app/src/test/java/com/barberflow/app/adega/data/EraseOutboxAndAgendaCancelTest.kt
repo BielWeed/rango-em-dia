@@ -67,6 +67,27 @@ class EraseOutboxAndAgendaCancelTest {
     }
 
     @Test
+    fun `erase cuts the link between the conversation and its order in finished messages`() = runBlocking {
+        seed()
+        put("reply:1", chatMaria, "SENT", key = "confirm:1|o:pedido-7")
+        put("reply:2", chatMaria, "SENT", key = "confirm:2|o:pedido-8", body = "")
+        put("reply:3", chatMaria, "SENT", key = "reply:3|p:pedido-7")
+        put("reply:4", chatMaria, "SENT", key = "handoff:4")
+        put("reply:5", chatMaria, "PENDING", key = "confirm:5|o:pedido-9")
+        put("reply:6", chatJoao, "SENT", key = "confirm:6|o:pedido-1")
+
+        RoomCustomerRepository(db).eraseClient("cli-maria", 5_000L)
+
+        val chaves = db.dao().outboxMessages().associate { it.id to it.deduplicationKey }
+        assertEquals("confirm:erased:reply:1", chaves["reply:1"])
+        assertEquals("confirm:erased:reply:2", chaves["reply:2"])
+        assertEquals("reply:3", chaves["reply:3"])
+        assertEquals("a espera pela loja se conta por esta chave", "handoff:4", chaves["reply:4"])
+        assertEquals("o que ainda vai sair fica", "confirm:5|o:pedido-9", chaves["reply:5"])
+        assertEquals("outro cliente não muda", "confirm:6|o:pedido-1", chaves["reply:6"])
+    }
+
+    @Test
     fun `erase clears the attention warning of the erased client's binding and leaves the other clients alone`() = runBlocking {
         seed()
         db.dao().saveMessagingBinding(
