@@ -958,6 +958,37 @@ class RestauranteWhatsAppTest {
     }
 
     @Test
+    fun `complaint in two balloons about a delivered order reaches the house`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1"))
+        val id = allOrders().single().order.id
+        for (passo in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) assertTrue("$passo", OrderStore(db).moveStatus(id, passo, now) is StatusChangeResult.Moved)
+        now += 60_000L
+        processor().process(batch(event("meu pedido", time = now - 300L), event("veio errado", time = now)))
+        assertTrue("a casa precisa ser avisada", isWaitingForStoreNow(db, chat))
+    }
+
+    @Test
+    fun `the erased data notice is not replaced by the next balloon`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("apagar"))
+        now += 60_000L
+        processor().process(batch(event("1", time = now - 300L), event("cancela meu pedido também", time = now)))
+        assertTrue(fake.sent.last().second, "apagados" in fake.sent.last().second || "apaguei" in fake.sent.last().second.lowercase())
+    }
+
+    @Test
+    fun `asking for the pix back right after the address is never glued to the address`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart()
+        assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1"))
+        now += 3_000L
+        processor().process(batch(event("Rua das Flores, 120", time = now - 300L), event("cadê meu pix de volta?", time = now)))
+        assertTrue("a casa precisa ser avisada", isWaitingForStoreNow(db, chat))
+        assertEquals("Rua das Flores, 120", requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido.endereco)
+    }
+
+    @Test
     fun `second goodbye does not replace the cancel confirmation`() = runBlocking<Unit> {
         seedCasaDaPraca()
         reachCart(); now += 60_000L

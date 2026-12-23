@@ -275,7 +275,7 @@ class OrderConversationCoordinator(
             // ASK_AGE_18 e REVIEW enquanto o prompt ainda não saiu): mantém o prompt pendente sem contar erro.
             // Lista refeita ainda na fila: número NÃO escolhe item (vem da tela velha), então também é engolido aqui.
             val rebuiltReached = rebuiltMenuReachedClient(turn.conversationId, state, turn.now)
-            if (enderecoJunto == null && !isEffectiveInputForStep(state, turn.body, normalized, rebuiltReached, pendingPrompt.body)) {
+            if (enderecoJunto == null && !isEffectiveInputForStep(state, turn.body, normalized, rebuiltReached, pendingPrompt)) {
                 return@withTransaction InboundTurnResult(
                     duplicate = false,
                     reply = null,
@@ -462,11 +462,14 @@ class OrderConversationCoordinator(
         text: String,
         normalized: String,
         rebuiltReached: Boolean,
-        pendente: String,
+        pendente: OutboxEntity,
     ): Boolean {
         if (comandoGeral(normalized)) return true
-        // Casa fechada ou em pausa: "boa noite" e logo "meu pedido veio errado" não pode sumir atrás do aviso.
-        if (state.step == OrderStep.START && runner.atendeRestaurante) return temAssunto(normalized)
+        // Casa fechada ou em pausa: "boa noite" e logo "meu pedido veio errado" não pode sumir atrás do aviso. "Seus dados foram apagados"
+        // também deixa o passo em START, e essa o cliente precisa ler.
+        if (state.step == OrderStep.START && runner.atendeRestaurante) {
+            return reclama(normalized) || (state.closedNoticeOutboxId == pendente.id && temAssunto(normalized))
+        }
         if (state.step == OrderStep.PEDIDO) return desiste(normalized) || (rebuiltReached && entende(state.pedido, text))
         val choice = parseMenuNumber(text)
         // Lista refeita que ainda não saiu: número de lista não é entrada efetiva (a tela do cliente é a velha).
@@ -488,7 +491,7 @@ class OrderConversationCoordinator(
             -> false
 
             OrderStep.MAIN_MENU -> (choice != null && choice in 1..(if (runner.atendeRestaurante) TextosDaCasa.OPCOES_DO_MENU else 4)) ||
-                (runner.atendeRestaurante && TextosDaCasa.soMenu(pendente) && temAssunto(normalized))
+                (runner.atendeRestaurante && (reclama(normalized) || (TextosDaCasa.soMenu(pendente.body) && temAssunto(normalized))))
             OrderStep.CATEGORY -> choice != null && state.menu.getOrNull(choice - 1) != null
             OrderStep.PRODUCT,
             OrderStep.VARIANT,
