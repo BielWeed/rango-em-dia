@@ -407,7 +407,7 @@ class FechamentoTest {
     @Test fun mudarOutroItemNaoAtrapalhaQuemEscreveONome() {
         fun naMistura() = Fechando(marmita()).comeca().faz("Marmita", "M,")
         val outro = naMistura().muda { it.daCasa("bife") { o -> o.copy(nome = "Bife a cavalo") } }.diz("frango")
-        assertTrue(outro.falar.entendeu); assertTrue("frango" in outro.p.montagem.rascunho!!.escolhas.porEtapa.values.flatten() + outro.p.montagem.marcados)
+        assertTrue(outro.falar.entendeu); assertTrue("mis.frango" in outro.p.montagem.rascunho!!.escolhas.porEtapa.values.flatten() + outro.p.montagem.marcados)
         val mesmo = naMistura().muda { it.daCasa("frango") { o -> o.copy(nome = "Frango assado") } }.diz("frango")
         assertTrue(mesmo.avisos, "Frango assado" in mesmo.avisos)
     }
