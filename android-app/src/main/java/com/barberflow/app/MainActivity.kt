@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -14,6 +15,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.messaging.OrderAlerts
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.MainTab
@@ -101,6 +103,17 @@ class MainActivity : ComponentActivity() {
                 openBateriaRequest = openBateriaRequest,
             )
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        OrderAlerts(this).calar()
+    }
+
+    /** Com o app já aberto no balcão, o pedido novo toca até alguém encostar na tela. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) OrderAlerts(this).calar()
+        return super.dispatchTouchEvent(event)
     }
 
     companion object {

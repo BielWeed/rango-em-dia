@@ -1,8 +1,13 @@
 package com.barberflow.app
 
+import android.Manifest
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -13,6 +18,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.clientesconversas.ClientesTextos
+import com.barberflow.app.messaging.OrderAlerts
+import com.barberflow.app.messaging.OrderNotice
+import com.barberflow.app.messaging.OrderNoticeKind
 import com.barberflow.app.ui.shell.MainTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,6 +69,24 @@ class MainActivityOpenTabTest {
             val on = screenTexts(controller.get(), ::chegou)
             assertTrue("esperava a aba Clientes já carregada; tem: $on", chegou(on))
             assertFalse("o extra sai da intenção (não reabre a aba na rotação)", controller.get().intent.hasExtra(MainActivity.EXTRA_OPEN_TAB))
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test fun `opening the app or touching its screen stops the new order ring`() {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        fun chega(id: String) = assertTrue(OrderAlerts(context).raise(OrderNotice(OrderNoticeKind.CREATED, id, 1, "Ana", 2_200L, "Centro")))
+        fun toca(id: String) = shadowOf(manager).getNotification("novo:$id", OrderAlerts.NOTIFICATION_ID).flags and Notification.FLAG_INSISTENT != 0
+        shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        chega("o1"); assertTrue(toca("o1"))
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            assertFalse(toca("o1"))
+            chega("o2"); assertTrue("com o app aberto no balcão também toca", toca("o2"))
+            val toque = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, 1f, 1f, 0)
+            controller.get().dispatchTouchEvent(toque); toque.recycle()
+            assertFalse(toca("o2"))
         } finally {
             controller.destroy()
         }

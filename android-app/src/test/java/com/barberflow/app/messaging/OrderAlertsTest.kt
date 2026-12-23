@@ -3,6 +3,7 @@ package com.barberflow.app.messaging
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.os.Build
 import com.barberflow.app.MainActivity
 import com.barberflow.app.R
 import com.barberflow.app.adega.conversation.OrderStep
@@ -73,6 +74,26 @@ class OrderAlertsTest : OwnerNoticeHarness() {
         assertEquals("PEDIDOS", open.savedIntent.getStringExtra(MainActivity.EXTRA_OPEN_TAB))
         assertTrue("FLAG_IMMUTABLE", open.flags and PendingIntent.FLAG_IMMUTABLE != 0)
         assertNotNull("intenção com data única por pedido", open.savedIntent.data)
+    }
+
+    @Test fun `a new order rings until someone reacts and then stays silent in the tray`() = runBlocking {
+        val orderId = placeOrder()
+        fun toca(tag: String) = requireNotNull(orderPosted(tag)).flags and Notification.FLAG_INSISTENT != 0
+        assertTrue(toca("novo:$orderId"))
+        assertTrue(OrderStore(db).moveStatus(orderId, OrderStatus.CANCELLED, clock + 1, "teste") is StatusChangeResult.Moved)
+        OwnerNoticeDelivery.deliver(context, db, OwnerNotice.OrderCancelled(orderId))
+        assertFalse("cancelado toca uma vez só", toca("cancelado:$orderId"))
+
+        OrderAlerts(context).calar()
+        val calado = orderPosted("novo:$orderId")
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            assertNull(calado)
+        } else {
+            assertFalse(toca("novo:$orderId"))
+            assertTrue(requireNotNull(calado).flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+            assertEquals("Pedido novo de Lucas Teste — R$ 69,90", calado.title())
+        }
+        assertNotNull(orderPosted("cancelado:$orderId"))
     }
 
     @Test fun `the lock screen shows no name and no value`() = runBlocking {

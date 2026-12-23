@@ -12,6 +12,7 @@ import com.barberflow.app.cardapio.Acabou
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Pausa
 import com.barberflow.app.cardapio.Recebimento
+import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.cardapio.casaNoTurno

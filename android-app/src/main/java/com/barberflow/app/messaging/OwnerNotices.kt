@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.barberflow.app.MainActivity
@@ -165,6 +166,8 @@ internal object OwnerNoticeDelivery {
  *
  * - Canal `pedidos_adega`, id 7106, uma notificação por TIPO de evento: `novo:<id>` e `cancelado:<id>` (um não apaga o
  *   outro; o mesmo evento repetido substitui a si mesmo e não toca de novo).
+ * - Pedido novo toca SEM PARAR até alguém abrir a bandeja, abrir o app ou tocar na tela dele ([calar]): numa cozinha, um toque
+ *   só não é ouvido. O volume e o "não perturbe" do celular continuam valendo.
  * - Toque abre o app em Pedidos. Na tela bloqueada só aparece a versão genérica, sem nome e sem valor.
  * - Nunca lança: sem permissão ou com erro do sistema, não posta e segue.
  */
@@ -231,6 +234,27 @@ internal class OrderAlerts(
             .setCategory(NotificationCompat.CATEGORY_EVENT)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
+            .apply { if (notice.kind == OrderNoticeKind.CREATED) flags = flags or Notification.FLAG_INSISTENT }
+    }
+
+    /** Alguém está com o celular na mão: para o toque e deixa o aviso na bandeja. Nunca lança. */
+    fun calar() {
+        try {
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            for (active in manager.activeNotifications) {
+                val notification = active.notification
+                if (active.id != NOTIFICATION_ID || notification.flags and Notification.FLAG_INSISTENT == 0) continue
+                // Até o Android 8.1, trocar por um aviso mudo não corta o som que já está tocando; tirar corta.
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+                    manager.cancel(active.tag, active.id)
+                } else {
+                    notification.flags = notification.flags and Notification.FLAG_INSISTENT.inv() or Notification.FLAG_ONLY_ALERT_ONCE
+                    manager.notify(active.tag, active.id, notification)
+                }
+            }
+        } catch (error: Exception) {
+            Log.w(TAG, "não consegui calar o aviso de pedido: ${error.javaClass.simpleName}")
+        }
     }
 
     private fun ensureChannel() {
