@@ -23,12 +23,11 @@ internal class AvisoDeOlhar(context: Context) {
 
     /** Devolve `true` só se o aviso saiu. Nunca lança. */
     fun avisar(conversationId: String, nome: String, motivo: AttentionReason, silencioso: Boolean): Boolean = try {
-        if (!RobotAlerts.canPost(context)) return false
         StoreRequestAlerts(context).ensureChannel()
-        if (RobotAlerts.isChannelBlocked(context, StoreRequestAlerts.CHANNEL_ID)) return false
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
-        manager.notify(conversationId, NOTIFICATION_ID, montar(conversationId, nome, motivo, silencioso))
-        true
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val pode = manager != null && RobotAlerts.canPost(context) && !RobotAlerts.isChannelBlocked(context, StoreRequestAlerts.CHANNEL_ID)
+        if (pode) manager?.notify(conversationId, NOTIFICATION_ID, montar(conversationId, nome, motivo, silencioso))
+        pode
     } catch (error: Exception) {
         Log.w(TAG, "aviso de conversa para olhar não saiu: ${error.javaClass.simpleName}")
         false

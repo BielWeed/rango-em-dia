@@ -35,8 +35,10 @@
         <receiver android:name=".update.UpdateInstallReceiver" android:exported="false"/>
         <!-- Botão "Já atendi, devolver ao robô" da notificação de pedido da loja. Não exportado: só a intenção imutável do próprio app chega aqui. -->
         <receiver android:name=".messaging.ReturnToRobotReceiver" android:exported="false"/>
+        <!-- Pedido novo que ninguém aceitou: toca de novo 5 e 15 minutos depois. Só o alarme do próprio app chega aqui. -->
+        <receiver android:name=".messaging.PedidoEsperandoReceiver" android:exported="false"/>
         <service android:name=".messaging.RoboLigadoService" android:exported="false" android:foregroundServiceType="specialUse">
-            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Mantém o atendimento automático do WhatsApp Business da adega"/>
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Mantém o atendimento automático do WhatsApp Business da casa"/>
         </service>
         <!-- Vigia: alarme interno (explícito) + religar depois de reiniciar ou atualizar o app. Não exportado: só o sistema entrega esses avisos. -->
         <receiver android:name=".messaging.RobotWatchdogReceiver" android:exported="false">

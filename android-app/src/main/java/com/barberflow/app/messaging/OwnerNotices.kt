@@ -131,6 +131,7 @@ internal object OwnerNoticeDelivery {
                 soldOutItems = soldOutItems,
             ),
         )
+        if (kind == OrderNoticeKind.CREATED) PedidoEsperando.agendar(context, db, agora = order.createdAt)
     }
 
     private suspend fun soldOutLabelsForOrder(db: AppDatabase, items: List<OrderItem>): List<String> {
@@ -220,6 +221,38 @@ internal class OrderAlerts(
         false
     }
 
+    /** Pedidos que ninguém aceitou: toca de novo, do mesmo jeito que o pedido novo. */
+    fun lembrar(quantos: Int, minutos: Long): Boolean = try {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        ensureChannel()
+        if (manager == null || !RobotAlerts.canPost(context) || RobotAlerts.isChannelBlocked(context, CHANNEL_ID)) {
+            false
+        } else {
+            val abrir = PendingIntent.getActivity(
+                context,
+                NOTIFICATION_ID * 31 + PedidoEsperando.TAG_AVISO.hashCode(),
+                MainActivity.openTabIntent(context, MainTab.PEDIDOS, Uri.Builder().scheme("rangoemdia").authority("pedido").appendPath(PedidoEsperando.TAG_AVISO).build()),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val aviso = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_robo)
+                .setContentTitle(if (quantos == 1) "1 pedido esperando a casa" else "$quantos pedidos esperando a casa")
+                .setContentText("O primeiro chegou há $minutos min. Aceite ou recuse para o cliente saber.")
+                .setContentIntent(abrir)
+                .setAutoCancel(true)
+                .setCategory(NotificationCompat.CATEGORY_EVENT)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .build()
+                .apply { flags = flags or Notification.FLAG_INSISTENT }
+            manager.cancel(PedidoEsperando.TAG_AVISO, NOTIFICATION_ID)
+            manager.notify(PedidoEsperando.TAG_AVISO, NOTIFICATION_ID, aviso)
+            true
+        }
+    } catch (error: Exception) {
+        Log.w(TAG, "lembrete de pedido não saiu: ${error.javaClass.simpleName}")
+        false
+    }
+
     private fun build(notice: OrderNotice, tag: String): Notification {
         val title = title(notice.kind, notice.clientName, notice.totalCents)
         val text = text(notice)
@@ -262,6 +295,8 @@ internal class OrderAlerts(
                 if (active.id != NOTIFICATION_ID || notification.flags and Notification.FLAG_INSISTENT == 0) continue
                 // Só tirar o aviso corta o som que já está tocando: trocar por um mudo no lugar deixa tocar. Ele volta em seguida, sem som.
                 manager.cancel(active.tag, active.id)
+                // O lembrete some de vez: a fila de Pedidos, que abriu agora, diz a mesma coisa.
+                if (active.tag == PedidoEsperando.TAG_AVISO) continue
                 val mudo = NotificationCompat.Builder(context, notification).setSilent(true).build()
                 mudo.flags = mudo.flags and Notification.FLAG_INSISTENT.inv()
                 manager.notify(active.tag, active.id, mudo)

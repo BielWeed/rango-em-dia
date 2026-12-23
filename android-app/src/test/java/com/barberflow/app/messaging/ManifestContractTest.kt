@@ -47,7 +47,7 @@ class ManifestContractTest {
         assertFalse("mesmo processo", service.contains("android:process"))
         assertTrue(
             service.contains(
-                """<property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Mantém o atendimento automático do WhatsApp Business da adega"/>""",
+                """<property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Mantém o atendimento automático do WhatsApp Business da casa"/>""",
             ),
         )
     }

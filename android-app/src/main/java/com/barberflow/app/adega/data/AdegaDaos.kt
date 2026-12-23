@@ -171,6 +171,10 @@ interface OrderDao {
     @Query("SELECT * FROM orders WHERE clientId = :clientId AND status != 'CANCELLED' ORDER BY createdAt DESC, orderNumber DESC LIMIT 1")
     suspend fun lastNonCancelledOrderForClient(clientId: String): OrderEntity?
 
+    /** Pedidos que a casa ainda não aceitou nem recusou, do mais antigo para o mais novo. */
+    @Query("SELECT * FROM orders WHERE status = 'NEW' AND createdAt >= :from ORDER BY createdAt ASC, orderNumber ASC")
+    suspend fun waitingOrdersSince(from: Long): List<OrderEntity>
+
     @Query("SELECT * FROM orders WHERE clientId = :clientId ORDER BY createdAt DESC, orderNumber DESC LIMIT 1")
     suspend fun newestOrderForClient(clientId: String): OrderEntity?
 
