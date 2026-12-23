@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.room.withTransaction
 import com.barberflow.app.adega.data.CasaParaTestar
+import com.barberflow.app.adega.data.Guardado
 import com.barberflow.app.adega.data.RestauranteEntity
 import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
@@ -59,6 +60,7 @@ import com.barberflow.app.adega.domain.Neighborhood
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.conversation.ConversationStyles
+import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ConversationPreferencesEntity
 import com.barberflow.app.adega.conversation.sample.TestarRoboDialog
@@ -113,6 +115,14 @@ private data class TesteRoboAberto(
     val casa: CasaParaTestar?,
 )
 
+internal fun resumoDosHorarios(cardapio: Guardado?, fechadaPelaCasa: Boolean): String = when {
+    cardapio == null -> ""
+    cardapio !is Guardado.Pronto -> "Monte o cardápio primeiro"
+    fechadaPelaCasa -> "Fechada por você"
+    cardapio.cardapio.cardapios.any { c -> c.ativo && c.tipo == TipoCardapio.PRINCIPAL && cardapio.turnos.none { it.cardapioId == c.id } } -> "Falta colocar"
+    else -> "Ver e mudar"
+}
+
 @Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
@@ -143,6 +153,9 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     }
     val casaOrNull: RestauranteEntity? by remember(casaRepo, readRetry) {
         safeDatabaseFlow({ casaRepo.observarCasa() }, onReadFailure)
+    }.collectAsState(initial = null)
+    val cardapioOrNull: Guardado? by remember(casaRepo, readRetry) {
+        safeDatabaseFlow({ casaRepo.observarCardapio() }, onReadFailure)
     }.collectAsState(initial = null)
     val neighborhoodsOrNull: List<Neighborhood>? by remember(repo, readRetry) {
         safeDatabaseFlow({ repo.observeNeighborhoods() }, onReadFailure)
@@ -294,6 +307,16 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
 
                 if (!isStoreRegistered(storeSettingsState.entity)) {
                     UnregisteredStoreBanner()
+                }
+
+                SectionLabel("Aberto e fechado")
+                SettingsCard {
+                    SettingsValueRow(
+                        title = "Horários de atendimento",
+                        value = resumoDosHorarios(cardapioOrNull, casa.fechadaPelaCasa != null),
+                        enabled = enabled,
+                        onClick = host.openHorarios,
+                    )
                 }
 
                 SectionLabel("Entrega e retirada")

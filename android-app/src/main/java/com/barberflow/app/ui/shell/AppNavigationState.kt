@@ -20,6 +20,8 @@ data class AppNavigationState(
      * aplicativo o apaga ([consumeClientesComVoce]), senão girar a tela devolveria o filtro que a dona já tinha trocado.
      */
     val clientesComVoce: Boolean = false,
+    /** Pedido da aba Casa: abrir o Cardápio já nos horários. Não vai para o estado salvo: se o Android matar o app no meio, é só tocar de novo. */
+    val horarios: Boolean = false,
 ) {
     /** Ir para [target]; a aba de origem passa a ser a aba onde o usuário estava. */
     fun navigate(target: Destination): AppNavigationState {
@@ -36,6 +38,11 @@ data class AppNavigationState(
 
     /** O pedido já foi atendido: quem estiver em Clientes fica onde a dona pôs o filtro. */
     fun consumeClientesComVoce(): AppNavigationState = if (clientesComVoce) copy(clientesComVoce = false) else this
+
+    /** Abre a aba Cardápio já na tela de horários. */
+    fun openHorarios(): AppNavigationState = navigate(Destination.Tab(MainTab.CARDAPIO)).copy(horarios = true)
+
+    fun consumeHorarios(): AppNavigationState = if (horarios) copy(horarios = false) else this
 
     /** O estado depois de apertar voltar, ou `null` quando não há para onde voltar dentro do app. */
     fun onBack(): AppNavigationState? = when (val current = destination) {

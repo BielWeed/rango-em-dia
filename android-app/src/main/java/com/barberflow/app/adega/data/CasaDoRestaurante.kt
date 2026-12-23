@@ -17,6 +17,7 @@ import com.barberflow.app.cardapio.Acabou
 import com.barberflow.app.cardapio.Bairro
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.CasaAgora
+import com.barberflow.app.cardapio.FIM_DO_DIA_MINUTO
 import com.barberflow.app.cardapio.LojaNoTurno
 import com.barberflow.app.cardapio.Pagamento
 import com.barberflow.app.cardapio.Pausa
@@ -25,6 +26,7 @@ import com.barberflow.app.cardapio.Prazo
 import com.barberflow.app.cardapio.Problema
 import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
+import com.barberflow.app.cardapio.VIRADA_MINUTO
 import com.barberflow.app.cardapio.casaNoTurno
 import com.barberflow.app.cardapio.conferir
 import com.barberflow.app.cardapio.conferirTurnos
@@ -167,13 +169,18 @@ class RoomCasaRepository(private val db: AppDatabase) {
         val casa = db.restaurante().casa() ?: return@withTransaction null
         val guardado = casa.guardado() as? Guardado.Pronto ?: return@withTransaction null
         val cardapio = rascunho ?: guardado.cardapio
-        val turnos = guardado.turnos
         val ajustes = db.store().settings()?.toDomain() ?: StoreSettings()
         val fuso = resolveStoreTimeZone(db)
         val bairros = bairrosDaCasa(db.store().neighborhoods(), ajustes)
         val categoriaId = cardapio.itens.firstOrNull { it.id == itemId }?.categoriaId
         val cardapioId = cardapio.categorias.firstOrNull { it.id == categoriaId }?.cardapioId
         val olhados = cardapio.cardapios.filter { it.id == cardapioId && it.tipo == TipoCardapio.PRINCIPAL }.ifEmpty { cardapio.cardapios }
+        // Sem horário nenhum o robô só diria "estamos fechados": o teste vale como se a casa ficasse aberta o dia todo.
+        val principais = olhados.filter { it.tipo == TipoCardapio.PRINCIPAL }
+        val semHorario = principais.isNotEmpty() && principais.none { c -> guardado.turnos.any { it.cardapioId == c.id } }
+        val turnos = if (!semHorario) guardado.turnos else guardado.turnos + principais.flatMap { c ->
+            (1..7).map { Turno("teste-${c.id}-$it", c.id, it, VIRADA_MINUTO, VIRADA_MINUTO, FIM_DO_DIA_MINUTO) }
+        }
         val fingeQueE = momento(olhados, turnos, CasaAgora(), agora, fuso).voltaAs
         CasaParaTestar(
             nome = ajustes.storeName,
@@ -185,6 +192,7 @@ class RoomCasaRepository(private val db: AppDatabase) {
             cardapio = cardapio,
             turnos = turnos,
             fotografadaEm = agora,
+            semHorario = semHorario,
         )
     }
 
@@ -207,6 +215,8 @@ data class CasaParaTestar(
     internal val cardapio: CardapioDaCasa,
     internal val turnos: List<Turno>,
     internal val fotografadaEm: Instant,
+    /** A casa ainda não tem horário: o teste finge que está aberta e a tela avisa. */
+    val semHorario: Boolean = false,
 ) {
     fun loja(agora: Instant): LojaNoTurno = lojaNaHora(horaNoTeste(agora))
 

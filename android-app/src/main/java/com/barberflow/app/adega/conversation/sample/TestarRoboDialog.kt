@@ -129,6 +129,7 @@ private fun nomeDiaSemana(dia: DayOfWeek): String = when (dia) {
 
 private fun avisoDoTeste(casa: CasaParaTestar?): String {
     if (casa == null) return TEST_NOTICE_TEXT
+    if (casa.semHorario) return "$HOUSE_TEST_NOTICE_TEXT Falta colocar os horários: o teste finge que a casa está aberta."
     val fingida = casa.fingeQueE ?: return HOUSE_TEST_NOTICE_TEXT
     val local = fingida.atZone(casa.fuso)
     val hora = "${local.hour.toString().padStart(2, '0')}:${local.minute.toString().padStart(2, '0')}"
@@ -173,7 +174,7 @@ internal fun TestarRoboDialogComRelogio(
             "$nome · teste"
         }
     }
-    val avisoTexto = remember(casa?.fingeQueE, casa?.fuso, casa == null) {
+    val avisoTexto = remember(casa?.fingeQueE, casa?.fuso, casa?.semHorario, casa == null) {
         avisoDoTeste(casa)
     }
 

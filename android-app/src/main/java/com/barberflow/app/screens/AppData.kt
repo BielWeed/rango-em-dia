@@ -38,6 +38,8 @@ internal class ScreenHost(
     val navigate: (Destination) -> Unit,
     /** Abre a aba Clientes já no filtro "Com você". Sem chamador na Adega hoje (nenhuma tela de pedidos tem o cartão de conversas); fica pronto. */
     val openClientesComVoce: () -> Unit = { navigate(Destination.Tab(MainTab.CLIENTES)) },
+    /** Abre a aba Cardápio já nos horários de atendimento. */
+    val openHorarios: () -> Unit = { navigate(Destination.Tab(MainTab.CARDAPIO)) },
 ) {
     fun openInstalacao() = navigate(Destination.Instalacao)
 }

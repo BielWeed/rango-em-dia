@@ -223,6 +223,19 @@ class AdegaScreenTest : ShellHarness() {
     }
 
     @Test
+    fun `opening hours are reachable from the house tab`() {
+        val repo = com.barberflow.app.adega.data.RoomCasaRepository(db)
+        val marmitaria = com.barberflow.app.adega.conversation.sample.SampleRestaurante.cardapio("marmita")
+        val activity = launchAdega()
+        activity.shows("Horários de atendimento", "Monte o cardápio primeiro")
+
+        runBlocking { repo.mudar { _, _ -> marmitaria to emptyList() } }
+        activity.shows("Falta colocar")
+        activity.click("Horários de atendimento")
+        activity.shows("Cada cardápio abre e fecha sozinho", "Pode passar da meia-noite", "Salvar horários", "Fechar agora")
+    }
+
+    @Test
     fun `owner chooses how the customer answers and the robot obeys`() {
         val activity = launchAdega()
         activity.shows("Como o cliente escolhe")

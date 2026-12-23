@@ -274,6 +274,8 @@ private fun montarCardapiosNaTela(
 internal fun CardapioDaCasaFluxo(
     db: AppDatabase,
     host: ScreenHost,
+    abrirHorarios: Boolean = false,
+    onHorariosAtendido: () -> Unit = {},
     agora: () -> Instant = Instant::now,
     novoId: () -> String = { UUID.randomUUID().toString() },
     decodificarRascunho: (String?) -> Pair<CardapioDaCasa, List<Turno>>? = CardapioCodec::decode,
@@ -507,6 +509,14 @@ internal fun CardapioDaCasaFluxo(
         if (g != null && g !is Guardado.Pronto && tela != TelaDoFluxo.CARDAPIO) {
             fecharSubtela()
         }
+    }
+
+    // Veio de "Horários de atendimento", na aba Casa. Sem cardápio montado, fica na pergunta do que a casa vende.
+    LaunchedEffect(abrirHorarios, guardadoOrNull) {
+        val g = guardadoOrNull ?: return@LaunchedEffect
+        if (!abrirHorarios) return@LaunchedEffect
+        if (g is Guardado.Pronto && tela == TelaDoFluxo.CARDAPIO) telaNome = TelaDoFluxo.HORARIOS.name
+        onHorariosAtendido()
     }
 
     // Restaura o rascunho salvo depois de girar ou recriar o processo; se não abrir, volta ao cardápio avisando.

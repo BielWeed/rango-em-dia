@@ -390,6 +390,12 @@ internal fun Horarios(
                 color = cores.onSurfaceVariant,
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp),
             )
+            Text(
+                text = "Pode passar da meia-noite, até as 6h. Exemplo: das 18h às 3h.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = cores.onSurfaceVariant,
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp),
+            )
 
             Column(
                 modifier = Modifier

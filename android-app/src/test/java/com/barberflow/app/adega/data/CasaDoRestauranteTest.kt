@@ -232,12 +232,14 @@ class CasaDoRestauranteTest {
         assertEquals(ResultadoDaMudanca.Gravada, casa.mudar { c, _ -> c to emptyList() })
         val semTurno = casa.paraTestar(agora = meioDia)!!
         assertNull(semTurno.fingeQueE)
-        assertFalse(semTurno.loja(meioDia).recebendo)
-        assertEquals(EstadoDaCasa.FORA_DO_HORARIO, semTurno.loja(meioDia).casa.momento.estado)
-        val roboFechado = RobotSimulator(clock = { meioDia.toEpochMilli() }, casa = semTurno)
-        roboFechado.send("oi")
-        roboFechado.send("Bia")
-        assertTrue(roboFechado.bubbles.value.last { !it.fromClient }.text.contains("Estamos fechados agora"))
+        assertTrue(semTurno.semHorario); assertFalse(fotoFora.semHorario)
+        // Às 3h da manhã também: quem está cadastrando de madrugada quer ver o robô vender, não "estamos fechados".
+        for (hora in listOf(meioDia, meioDia.plusSeconds(15 * 3_600L))) assertTrue(casa.paraTestar(agora = hora)!!.loja(hora).recebendo)
+        val robo = RobotSimulator(clock = { meioDia.toEpochMilli() }, casa = semTurno)
+        robo.send("oi")
+        robo.send("Bia")
+        assertFalse(robo.bubbles.value.last { !it.fromClient }.text.contains("Estamos fechados agora"))
+        assertTrue("o teste não grava horário", pronto().turnos.isEmpty())
     }
 
     @Test fun testarUmItemFingeAHoraDoCardapioDele() = runBlocking {

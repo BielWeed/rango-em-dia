@@ -14,14 +14,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
  * Sobe o app de verdade (Robolectric) em cada destino e confere o que aparece: abrir sem quebrar e mostrar a tela
  * certa. Sem interação (a primeira composição basta); toque, voltar e rotação estão em [ShellInteractionTest].
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(FreshSandboxRunner::class)
 @Config(sdk = [34])
 class ShellScreensTest : ShellHarness() {
     // --- cada item da Instalação abre, sem barra inferior ---

@@ -353,6 +353,7 @@ internal fun OperationalApp(
     val host = ScreenHost(
         busy = busy, execute = execute, navigate = navigate,
         openClientesComVoce = { go(nav.openClientesComVoce()) },
+        openHorarios = { go(nav.openHorarios()) },
     )
     val copia = CopiaActions(
         restoreUri = restoreUriText?.let { android.net.Uri.parse(it) },
@@ -429,7 +430,11 @@ internal fun OperationalApp(
                         )
                     }
                     MainTab.PEDIDOS -> PedidosScreen(db, data, host)
-                    MainTab.CARDAPIO -> com.barberflow.app.restaurante.ui.CardapioDaCasaFluxo(db, host)
+                    MainTab.CARDAPIO -> com.barberflow.app.restaurante.ui.CardapioDaCasaFluxo(
+                        db, host,
+                        abrirHorarios = nav.horarios,
+                        onHorariosAtendido = { nav = nav.consumeHorarios() },
+                    )
                     MainTab.ADEGA -> AdegaScreen(db, data, host)
                 } }
                 Destination.Bateria -> {
