@@ -433,7 +433,11 @@ fun CardapioDaCasa.comEtapa(
 private val BEBIDAS_ALCOOLICAS = setOf(
     "cerveja", "cervejas", "chope", "chopp", "vinho", "vinhos", "caipirinha", "caipiroska", "caipivodka", "vodka", "vodca", "gin", "whisky", "uísque", "rum",
     "cachaça", "pinga", "licor", "saquê", "espumante", "tequila",
+    // Marcas que quase todo cardápio escreve sem dizer "cerveja". Antarctica fica fora: também é guaraná.
+    "brahma", "skol", "heineken", "itaipava", "budweiser", "amstel", "corona", "eisenbahn", "smirnoff", "campari",
 )
+
+private val SEM_ALCOOL_QUANDO_ZERO = setOf("cerveja", "cervejas", "chope", "chopp", "brahma", "heineken", "budweiser", "itaipava", "amstel", "corona")
 
 /** "Cerveja lata" já nasce com +18 marcado, e a casa pode desmarcar. Esquecer de marcar venderia álcool a menor sem perguntar a idade. */
 fun pareceAlcool(nome: String): Boolean {
@@ -441,7 +445,7 @@ fun pareceAlcool(nome: String): Boolean {
     if ("molho" in palavras || nome.lowercase().replace('á', 'a').contains("sem alcool")) return false
     // "Filé ao vinho" é comida, e "zero" só tira o álcool de cerveja e chope: gin tônica zero é zero açúcar.
     val bebidas = palavras.filterIndexed { i, p -> p in BEBIDAS_ALCOOLICAS && palavras.getOrNull(i - 1) !in setOf("ao", "na", "no") }
-    return if ("zero" in palavras) bebidas.any { it !in setOf("cerveja", "cervejas", "chope", "chopp") } else bebidas.isNotEmpty()
+    return if ("zero" in palavras) bebidas.any { it !in SEM_ALCOOL_QUANDO_ZERO } else bebidas.isNotEmpty()
 }
 
 fun CardapioDaCasa.comOpcao(
@@ -553,7 +557,8 @@ fun CardapioDaCasa.comNomeDaOpcao(opcaoId: String, nome: String, novoId: () -> S
     fun apontar(id: String) = opcoes.map { if (it.id == opcaoId) it.copy(opcaoDaCasaId = id) else it }
     // Só marca pelo nome quando é o nome novo que traz a bebida: a casa pode ter desmarcado "Filé com vinho" de propósito.
     val alcool = daCasa.alcool || (etapa.tipo != TipoEtapa.TAMANHO && pareceAlcool(novo) && !pareceAlcool(daCasa.nome))
-    if (mesma != null) return copy(opcoes = apontar(mesma.id), lista = lista.map { if (it.id == mesma.id && alcool) it.copy(alcool = true) else it })
+    // Opção que a casa já tem guarda a marca dela: trocar a cerveja por "Coca-Cola" não pode pedir idade em toda Coca-Cola.
+    if (mesma != null) return copy(opcoes = apontar(mesma.id), lista = lista.map { if (it.id == mesma.id && pareceAlcool(novo)) it.copy(alcool = true) else it })
 
     val renomeada = daCasa.copy(nome = novo, alcool = alcool)
     val daquiMesmo = etapas.filter { it.itemId == etapa.itemId }.map { it.id }.toSet()

@@ -54,7 +54,7 @@ class TiposDeProdutoTest {
 
     @Test fun cervejaJaNasceComMaisDezoito() {
         for (sim in listOf("Cerveja lata", "Chope 300 ml", "Taça de vinho", "Gin tônica", "CAIPIRINHA", "Caipirinha zero açúcar")) assertTrue(sim, pareceAlcool(sim))
-        for (nao in listOf("Cerveja zero", "Cerveja sem álcool", "Molho de vinho", "Filé ao vinho", "Frango na cerveja", "Refrigerante", "Gengibre", "Rúcula", "Ginger ale")) assertTrue(nao, !pareceAlcool(nao))
+        for (nao in listOf("Cerveja zero", "Heineken zero", "Guaraná Antarctica", "Cerveja sem álcool", "Molho de vinho", "Filé ao vinho", "Frango na cerveja", "Refrigerante", "Gengibre", "Rúcula", "Ginger ale")) assertTrue(nao, !pareceAlcool(nao))
         val c = hamburguer().comOpcao("adi", "Cerveja long neck", ::id); assertTrue(c.lista.last().alcool)
         val conversa = Conversa(c.comTodosOsPrecos()).comeca().escolhe("X-salada").escolhe("Colocar adicionais"); conversa.diz(conversa.numero("Cerveja"))
         assertEquals("pergunta a idade", Tela.IDADE, conversa.pronto().m.tela)
@@ -73,6 +73,9 @@ class TiposDeProdutoTest {
         // A cerveja que vira "Brahma" continua +18, mesmo que a casa já tivesse uma "Brahma" sem a marca.
         val comMarca = c.copy(lista = c.lista.map { if (it.id == op.opcaoDaCasaId) it.copy(alcool = true) else it } + OpcaoDaCasa("brahma", "Brahma")).comNomeDaOpcao(op.id, "Brahma", ::id)
         assertEquals("brahma", comMarca.opcoes.first { it.id == op.id }.opcaoDaCasaId); assertTrue(comMarca.lista.first { it.id == "brahma" }.alcool)
+        // A Coca-Cola da casa não vira +18 porque uma cerveja foi trocada por ela.
+        val coca = c.copy(lista = c.lista.map { if (it.id == op.opcaoDaCasaId) it.copy(alcool = true) else it } + OpcaoDaCasa("coca", "Coca-Cola")).comNomeDaOpcao(op.id, "Coca-Cola", ::id)
+        assertEquals("coca", coca.opcoes.first { it.id == op.id }.opcaoDaCasaId); assertTrue(!coca.lista.first { it.id == "coca" }.alcool)
         assertEquals("nome de irmã não vale", c, c.comNomeDaOpcao(op.id, "ovo", ::id)); assertEquals(c, c.comNomeDaOpcao(op.id, "  ", ::id))
     }
 
