@@ -27,6 +27,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -75,14 +76,17 @@ import com.barberflow.app.ui.runInsideOverlay
 import com.barberflow.app.ui.shell.ScreenColumn
 import com.barberflow.app.ui.shell.TabHeader
 import com.barberflow.app.ui.theme.BarberColors
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -135,6 +139,8 @@ internal fun resumoDosHorarios(guardado: Guardado?, casa: RestauranteEntity, dia
     }
 }
 
+private const val RELER_A_HORA_MS = 30_000L
+
 @Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
@@ -147,6 +153,17 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     val onReadFailure: () -> Unit = { readFailed = true }
     // "Testar o robô" (Fase 3) mora em Instalação › Mensagens, que a adega esconde; aqui fica ao alcance do dono.
     var testeRoboAberto by remember { mutableStateOf<TesteRoboAberto?>(null) }
+    // A tela pode ficar aberta na virada das 6h: relê a hora, senão "Fechada por você" passaria do dia.
+    val dono = LocalLifecycleOwner.current
+    var agora by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(dono) {
+        dono.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                agora = Instant.now()
+                delay(RELER_A_HORA_MS)
+            }
+        }
+    }
 
     val storeSettingsState: LoadedStoreSettings by remember(db, readRetry) {
         safeDatabaseFlow(
@@ -325,7 +342,7 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                 SettingsCard {
                     SettingsValueRow(
                         title = "Horários de atendimento",
-                        value = resumoDosHorarios(cardapioOrNull, casa, diaDaCasa(Instant.now(), ZoneId.systemDefault())),
+                        value = resumoDosHorarios(cardapioOrNull, casa, diaDaCasa(agora, data.zone)),
                         enabled = enabled,
                         onClick = host.openHorarios,
                     )

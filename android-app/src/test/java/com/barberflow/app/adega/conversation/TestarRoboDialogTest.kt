@@ -186,6 +186,7 @@ class TestarRoboDialogTest {
             cardapio = CardapioDaCasa(),
             turnos = emptyList(),
             fotografadaEm = quintaOnze.minusSeconds(3_600),
+            fechadoNaMao = listOf("a casa"),
         )
 
         val activity = launch(casa)
@@ -197,7 +198,7 @@ class TestarRoboDialogTest {
             "aviso do cardápio da casa com hora fingida; textos: $textos",
             textos.contains(
                 "Conversa de teste com o seu cardápio. Nada aqui vira pedido de verdade. " +
-                    "Está fora do horário agora: o teste finge que é quinta, 11:00.",
+                    "Está fora do horário agora: o teste finge que é quinta, 11:00. Você fechou a casa: no teste o robô vende assim mesmo.",
             ),
         )
         assertTrue("botão Recomeçar continua visível; textos: $textos", textos.contains("Recomeçar"))

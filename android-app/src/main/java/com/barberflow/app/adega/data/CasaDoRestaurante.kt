@@ -169,7 +169,8 @@ class RoomCasaRepository(private val db: AppDatabase) {
         val casa = db.restaurante().casa() ?: return@withTransaction null
         val guardado = casa.guardado() as? Guardado.Pronto ?: return@withTransaction null
         // Fechado à mão não vale no teste, nem a casa nem um cardápio: quem testa quer ver o robô vender.
-        val cardapio = (rascunho ?: guardado.cardapio).let { c -> c.copy(cardapios = c.cardapios.map { it.copy(fechado = null) }) }
+        val comoEsta = rascunho ?: guardado.cardapio
+        val cardapio = comoEsta.copy(cardapios = comoEsta.cardapios.map { it.copy(fechado = null) })
         val ajustes = db.store().settings()?.toDomain() ?: StoreSettings()
         val fuso = resolveStoreTimeZone(db)
         val bairros = bairrosDaCasa(db.store().neighborhoods(), ajustes)
@@ -183,6 +184,8 @@ class RoomCasaRepository(private val db: AppDatabase) {
             (1..7).map { Turno("teste-${c.id}-$it", c.id, it, VIRADA_MINUTO, VIRADA_MINUTO, FIM_DO_DIA_MINUTO) }
         }
         val fingeQueE = momento(olhados, if (comHorario.isEmpty()) turnos else guardado.turnos, CasaAgora(), agora, fuso).voltaAs
+        val hoje = diaDaCasa(agora, fuso)
+        val fechados = comoEsta.cardapios.filter { it.ativo && it.fechado?.valeEm(hoje) == true }.map { it.nome.trim() }
         CasaParaTestar(
             nome = ajustes.storeName,
             fingeQueE = fingeQueE,
@@ -194,6 +197,7 @@ class RoomCasaRepository(private val db: AppDatabase) {
             turnos = turnos,
             fotografadaEm = agora,
             semHorario = semHorario.map { it.nome.trim() },
+            fechadoNaMao = if (casa.casaAgora().fechada?.valeEm(hoje) == true) listOf("a casa") else fechados,
         )
     }
 
@@ -218,6 +222,8 @@ data class CasaParaTestar(
     internal val fotografadaEm: Instant,
     /** Nomes dos cardápios que ainda não têm horário: no teste ficam abertos o dia todo, e a tela avisa. */
     val semHorario: List<String> = emptyList(),
+    /** O que a casa fechou na mão ("a casa" ou os cardápios): no teste vende assim mesmo, e a tela avisa. */
+    val fechadoNaMao: List<String> = emptyList(),
 ) {
     fun loja(agora: Instant): LojaNoTurno = lojaNaHora(horaNoTeste(agora))
 

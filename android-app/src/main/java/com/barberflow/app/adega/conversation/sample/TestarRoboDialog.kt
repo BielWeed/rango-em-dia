@@ -132,6 +132,9 @@ private fun avisoDoTeste(casa: CasaParaTestar?): String {
     val falta = when {
         casa.semHorario.isEmpty() -> ""
         else -> " Falta colocar o horário de ${casa.semHorario.joinToString(" e ")}: no teste fica aberto o dia todo."
+    } + when {
+        casa.fechadoNaMao.isEmpty() -> ""
+        else -> " Você fechou ${casa.fechadoNaMao.joinToString(" e ")}: no teste o robô vende assim mesmo."
     }
     val fingida = casa.fingeQueE ?: return HOUSE_TEST_NOTICE_TEXT + falta
     val local = fingida.atZone(casa.fuso)
@@ -177,7 +180,7 @@ internal fun TestarRoboDialogComRelogio(
             "$nome · teste"
         }
     }
-    val avisoTexto = remember(casa?.fingeQueE, casa?.fuso, casa?.semHorario, casa == null) {
+    val avisoTexto = remember(casa) {
         avisoDoTeste(casa)
     }
 

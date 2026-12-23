@@ -252,6 +252,7 @@ class CasaDoRestauranteTest {
         val noite = Instant.parse("2026-12-25T23:00:00Z")
         val foto = casa.paraTestar(agora = noite)!!
         assertEquals(listOf("Pizzas"), foto.semHorario)
+        assertEquals(listOf("Marmitas"), foto.fechadoNaMao)
         assertEquals("finge a abertura da marmita, com a pizza junto", Instant.parse("2026-12-26T13:00:00Z"), foto.fingeQueE)
         assertEquals(2, foto.loja(noite).casa.momento.valendo.size)
         assertTrue("fechar na mão continua gravado", pronto().cardapio.cardapios.any { it.fechado != null })
