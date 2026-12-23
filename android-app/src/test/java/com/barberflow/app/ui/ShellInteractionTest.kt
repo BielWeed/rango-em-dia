@@ -429,7 +429,8 @@ class ShellInteractionTest : ShellHarness() {
             fromRobot.shows("Falta só ligar o robô.", "Ligar o robô agora")
             fromRobot.doesNotShow("Pronto! O robô está respondendo seus clientes.")
             fromRobot.click("Ligar o robô agora")
-            fromRobot.shows("Pronto! O robô está respondendo seus clientes.", "Próximo passo: liberar a bateria")
+            // Banco vazio: o robô liga, mas a casa ainda não escolheu o que vende.
+            fromRobot.shows("Robô ligado. Falta um passo para vender.", "Próximo passo: liberar a bateria")
             assertFalse("tocar em Ligar o robô agora deve gravar paused = false", messagingSettings.paused)
             fromRobot.click("Próximo passo: liberar a bateria")
             fromRobot.shows("Deixar o robô", "Passo 1 de 3")
