@@ -450,6 +450,29 @@ class MontarItemTest : ClientesHarness() {
     }
 
     @Test
+    fun `creating sizes warns before the flavor prices disappear`() {
+        val base = pizzaDaImagem()
+        val semTamanho = base.copy(
+            etapas = base.etapas.filter { it.tipo != TipoEtapa.TAMANHO }.map { it.copy(limitePorTamanho = emptyMap()) },
+            opcoes = base.opcoes.filter { it.etapaId != "tam" }.map { if (it.etapaId == "sab") it.copy(precoPorTamanho = emptyMap(), precoCents = 4_800L) else it },
+        )
+        abrir(rascunho = semTamanho)
+
+        clicar("+ Outra pergunta")
+        clicar("Tamanho")
+        mostra("Criar tamanhos?", "Cancelar")
+        clicar("Cancelar")
+        assertEquals("cancelar não mexe em nada", semTamanho, rascunhoEstado)
+
+        clicar("+ Outra pergunta")
+        clicar("Tamanho")
+        clicar("Criar tamanhos")
+        assertEquals(1, rascunhoEstado.etapas.count { it.tipo == TipoEtapa.TAMANHO })
+        assertTrue(rascunhoEstado.opcoes.filter { it.etapaId == "sab" }.all { it.precoCents == null })
+        assertEquals("a borda continua com o preço", 800L, rascunhoEstado.opcoes.first { it.id == "bor.cheddar" }.precoCents)
+    }
+
+    @Test
     fun `delete item asks confirmation before calling onApagar`() {
         abrir()
 

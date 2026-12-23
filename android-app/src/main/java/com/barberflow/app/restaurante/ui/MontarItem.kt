@@ -249,6 +249,7 @@ internal fun MontarItem(
     var diasEditados by rememberSaveable(stateSaver = DiasSetSaver) { mutableStateOf(emptySet()) }
 
     var confirmarApagar by rememberSaveable { mutableStateOf(false) }
+    var confirmarTamanho by rememberSaveable(itemId) { mutableStateOf(false) }
     var pedirConfirmacaoSaida by rememberSaveable { mutableStateOf(false) }
     var avisoCopia by rememberSaveable(itemId) { mutableStateOf(false) }
 
@@ -618,7 +619,16 @@ internal fun MontarItem(
             pedindoNomeEscolha = pedindoNomeEscolha,
             nomeEscolha = nomeEscolha,
             empilhar = empilhar,
-            onEscolherTamanho = { criarEtapa(TipoEtapa.TAMANHO, "Tamanho", Limite(1, 1)) },
+            onEscolherTamanho = {
+                // Com tamanho, cada sabor tem um preço por tamanho: o preço único que a casa já digitou some.
+                val sabores = rascunho.etapas.filter { it.itemId == itemId && it.tipo == TipoEtapa.SABORES }.map { it.id }
+                if (rascunho.opcoes.any { it.etapaId in sabores && it.precoCents != null }) {
+                    criandoPergunta = false
+                    confirmarTamanho = true
+                } else {
+                    criarEtapa(TipoEtapa.TAMANHO, "Tamanho", Limite(1, 1))
+                }
+            },
             onEscolherSabores = { criarEtapa(TipoEtapa.SABORES, "Sabores", Limite(1, 2)) },
             onEscolherEscolha = {
                 nomeEscolha = ""
@@ -757,9 +767,26 @@ internal fun MontarItem(
         )
     }
 
+    if (confirmarTamanho) {
+        DialogoConfirmarApagar(
+            titulo = "Criar tamanhos?",
+            texto = "Cada sabor passa a ter um preço por tamanho. Os preços que você já colocou nos sabores somem, e você coloca os novos.",
+            botao = "Criar tamanhos",
+            habilitado = !ocupado,
+            onCancelar = { confirmarTamanho = false },
+            onConfirmar = {
+                if (!confirmarTamanho || ocupado) return@DialogoConfirmarApagar
+                confirmarTamanho = false
+                criarEtapa(TipoEtapa.TAMANHO, "Tamanho", Limite(1, 1))
+            },
+        )
+    }
+
     if (confirmarApagar) {
         DialogoConfirmarApagar(
-            nomeItem = item.nome,
+            titulo = "Apagar ${item.nome}?",
+            texto = "O item e as perguntas dele saem do cardápio.",
+            botao = "Apagar",
             habilitado = !ocupado,
             onCancelar = { confirmarApagar = false },
             onConfirmar = {
@@ -1946,7 +1973,9 @@ private fun DialogoDiasDoItem(
 
 @Composable
 private fun DialogoConfirmarApagar(
-    nomeItem: String,
+    titulo: String,
+    texto: String,
+    botao: String,
     habilitado: Boolean,
     onCancelar: () -> Unit,
     onConfirmar: () -> Unit,
@@ -1954,13 +1983,13 @@ private fun DialogoConfirmarApagar(
     val cores = MaterialTheme.colorScheme
     DialogoBase(onDismissRequest = onCancelar) {
         Text(
-            text = "Apagar $nomeItem?",
+            text = titulo,
             style = MaterialTheme.typography.titleLarge,
             color = cores.onSurface,
             modifier = Modifier.semantics { heading() },
         )
         Text(
-            text = "O item e as perguntas dele saem do cardápio.",
+            text = texto,
             style = MaterialTheme.typography.bodyMedium,
             color = cores.onSurfaceVariant,
         )
@@ -1978,7 +2007,7 @@ private fun DialogoConfirmarApagar(
                 .fillMaxWidth()
                 .heightIn(min = 48.dp),
         ) {
-            Text("Apagar", style = MaterialTheme.typography.titleMedium)
+            Text(botao, style = MaterialTheme.typography.titleMedium)
         }
         TextButton(
             onClick = onCancelar,
