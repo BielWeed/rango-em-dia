@@ -180,6 +180,39 @@ class FechamentoTest {
         assertTrue("antes do resumo é só acerto de digitação", antes.p.temLocalizacao)
     }
 
+    private fun comPinoNoResumo() = marmitaPronta().localiza().also { it.faz("Fechar", "Entregar", "Centro").diz("120"); it.faz("Está certo", "Pix"); assertEquals(Parte.RESUMO, it.parte) }
+
+    /** A casa tirou o bairro (ou a entrega) com o cliente no resumo: "45" ia sem rua para outro bairro, com o pino do antigo. */
+    @Test fun bairroQueSaiuLevaALocalizacaoJunto() {
+        val c = comPinoNoResumo().casa { l -> l.copy(bairros = l.bairros.filter { it.id != "centro" }) }.faz("Confirmar")
+        assertEquals(Parte.BAIRRO, c.parte); assertFalse(c.p.temLocalizacao)
+        c.faz("Jardim"); assertTrue(c.texto, c.texto.startsWith("*Rua, número")); c.diz("45"); assertEquals("45 não diz a rua", Parte.ENDERECO, c.parte)
+        c.diz("Rua Nova, 45").faz("Está certo"); assertEquals(Parte.RESUMO, c.parte); assertEquals("a taxa ele leu na lista", "", c.avisos)
+        val semEntrega = comPinoNoResumo().casa { it.copy(entrega = null) }.faz("Confirmar"); assertFalse(semEntrega.p.temLocalizacao)
+    }
+
+    /** Endereço começado, "0" e "repetir o último": o pino era do pedido que ele largou. Sem endereço escrito, o pino continua. */
+    @Test fun repetirLargaALocalizacaoDoPedidoAbandonado() {
+        val c = marmitaPronta(); val linhas = c.p.montagem.carrinho; c.localiza().faz("Fechar", "Entregar", "Centro").diz("120"); c.repete(linhas)
+        assertFalse(c.p.temLocalizacao); c.faz("Entregar", "Centro"); assertTrue(c.texto, c.texto.startsWith("*Rua, número"))
+        assertTrue("mandou só a localização", marmitaPronta().localiza().repete(linhas).p.temLocalizacao)
+    }
+
+    /** "Rua das Flores, 120" foi escrita para o Centro: em "Outro bairro" ninguém saberia qual é. */
+    @Test fun mudarParaOutroBairroPedeONomeDele() {
+        val c = marmitaPronta().casa { it.copy(bairros = listOf(Bairro("c", "Centro", 500L), Bairro("j", "Jardim", 600L), Bairro(OUTRO_BAIRRO, "Outro bairro", 900L))) }
+        c.faz("Fechar", "Entregar", "Centro").diz("Rua das Flores, 120"); c.faz("Mudar o bairro", "Jardim"); assertEquals("bairro da lista não pede a rua de novo", Parte.CONFERE_ENDERECO, c.parte)
+        c.faz("Mudar o bairro", "Outro bairro"); assertEquals(Parte.ENDERECO, c.parte); assertTrue(c.texto, c.texto.startsWith("*Rua, número, bairro"))
+    }
+
+    /** Voltou do resumo, trocou a rua e mandou a localização nova: corrigir a digitação não pode apagar a nova. */
+    @Test fun localizacaoNovaDepoisDeVoltarDoResumoFica() {
+        val c = noResumo().diz("voltar").diz("voltar").faz("Corrigir"); assertEquals(Parte.ENDERECO, c.parte)
+        c.localiza().diz("120").faz("Corrigir"); assertTrue(c.p.temLocalizacao); c.diz("125"); assertEquals("125", c.p.endereco); assertEquals(Parte.CONFERE_ENDERECO, c.parte)
+        val taxa = noResumo().diz("voltar").diz("voltar").faz("Mudar o bairro", "Jardim", "Está certo", "Pix")
+        assertEquals(Parte.RESUMO, taxa.parte); assertEquals("foi ele que mudou o bairro, não a casa", "", taxa.avisos)
+    }
+
     @Test fun quemIaRetirarEMandouALocalizacaoNaoPerdeEla() {
         val c = marmitaPronta().faz("Fechar", "Retirar", "Pix").localiza()
         c.faz("Mudar entrega ou pagamento", "Entrega ou retirada", "Entregar", "Centro").diz("120")

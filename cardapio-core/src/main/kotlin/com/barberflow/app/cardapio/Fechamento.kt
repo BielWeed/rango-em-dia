@@ -160,7 +160,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             is Passo.Conferido -> {
                 val mudou = passo.mudancas.map(Avisos::mudanca)
                 // Só agora o repetido toma o lugar do pedido que estava começado: desistir no meio não perde nada.
-                val limpo = if (passo.repetindo) Pedido(novo.montagem, temLocalizacao = novo.temLocalizacao) else novo
+                val limpo = if (passo.repetindo) Pedido(novo.montagem, temLocalizacao = novo.semEndereco().temLocalizacao) else novo
                 // No pedido repetido, o cliente precisa ver o carrinho que mudou antes de seguir. Na conferência do resumo, vê o resumo.
                 if (passo.repetindo && mudou.isNotEmpty()) carrinho(limpo, mudou) else seguir(limpo, mudou, refeita = true)
             }
@@ -200,11 +200,11 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         var q = p
         if (q.recebimento != null && q.recebimento !in jeitos) {
             ditos += telas.naoFazMais(q.recebimento!!)
-            q = q.copy(recebimento = null, bairroId = null, endereco = null)
+            q = q.semEndereco().copy(recebimento = null)
         }
         if (q.recebimento == Recebimento.ENTREGA && q.bairroId != null && bairro(q) == null) {
             ditos += TelasDoFechamento.SEM_BAIRRO
-            q = q.copy(bairroId = null, endereco = null)
+            q = q.semEndereco()
         }
         if (q.pagamento != null && q.pagamento !in loja.pagamentos) {
             ditos += telas.naoAceitaMais(q.pagamento!!)
@@ -388,9 +388,10 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             "receber" -> when (val r = Recebimento.valueOf(id)) {
                 // O endereço já escrito neste pedido continua valendo; quem quer outro passa por "Mudar entrega", que apaga.
                 Recebimento.ENTREGA -> seguir(p.copy(recebimento = r))
-                Recebimento.RETIRADA -> seguir(p.copy(recebimento = r, bairroId = null, endereco = null))
+                Recebimento.RETIRADA -> seguir(p.semEndereco().copy(recebimento = r))
             }
-            "bairro" -> seguir(p.copy(bairroId = id, enderecoConferido = false))
+            // Quem escreveu a rua para um bairro da lista não disse o nome do bairro: em "Outro bairro", a pergunta volta e pede.
+            "bairro" -> seguir(p.copy(bairroId = id, endereco = p.endereco.takeIf { id != OUTRO_BAIRRO }, enderecoConferido = false))
             "endereco" -> when (id) {
                 "certo" -> seguir(p.copy(enderecoConferido = true))
                 "bairro" -> seguir(p.semPinoVelho().copy(bairroId = null), refeita = true)
@@ -398,8 +399,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             }
             "pagar" -> seguir(p.copy(pagamento = Pagamento.valueOf(id.substringBefore('+')), comTroco = id.endsWith("+troco"), trocoCents = null))
             "mudar" -> when (id) {
-                // A localização era do endereço que ele trocou agora: com ela, o entregador iria ao lugar errado.
-                "entrega" -> seguir(p.copy(recebimento = null, bairroId = null, endereco = null, temLocalizacao = p.temLocalizacao && p.endereco == null, igualRespondido = true, visto = null))
+                "entrega" -> seguir(p.semEndereco().copy(recebimento = null, igualRespondido = true))
                 else -> seguir(p.copy(pagamento = null, comTroco = false, trocoCents = null, igualRespondido = true))
             }.let { if (p.parte == Parte.RESUMO) it.lida() else it }
             "confirmar" -> confirmar(p)
@@ -425,9 +425,16 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     /**
      * Já viu o resumo e voltou para trocar a rua ou o bairro: a localização era do endereço de antes, e com ela o entregador iria ao
      * lugar errado. O endereço sai junto ("120" sem o pino não diz a rua), e a pergunta volta inteira. Quem ainda não viu o resumo está
-     * só acertando a digitação, e os dois ficam.
+     * só acertando a digitação, e os dois ficam. O resumo de antes não vale mais: a localização mandada daqui para a frente é do endereço
+     * novo, e a taxa do outro bairro ele leu na lista.
      */
-    private fun Pedido.semPinoVelho() = if (temLocalizacao && visto != null) copy(temLocalizacao = false, endereco = null) else this
+    private fun Pedido.semPinoVelho() = if (visto == null) this else copy(endereco = endereco.takeIf { !temLocalizacao }, temLocalizacao = false, visto = null)
+
+    /**
+     * O endereço deixou de valer: sai tudo o que era dele. A localização mandada antes de escrever qualquer endereço fica, porque não era
+     * de nenhum; a outra levaria o entregador ao lugar de antes.
+     */
+    private fun Pedido.semEndereco() = copy(bairroId = null, endereco = null, temLocalizacao = temLocalizacao && endereco == null, visto = null)
 
     /** A pergunta anterior ao pagamento: conferir o endereço (entrega), entregar/retirar, ou o carrinho. */
     private fun voltarAntesDoPagamento(p: Pedido): Andamento = when {
