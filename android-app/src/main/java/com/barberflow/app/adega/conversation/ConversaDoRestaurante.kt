@@ -195,12 +195,15 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (ctx.rebuiltMenuUndelivered) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja, chegou = true)
         // Passou dos 15 minutos, ou a casa fechou na mão: não faz ele responder o resto para nada.
         if (loja.acabou(s.pedido)) return fechada(s, ctx, loja)
+        // Endereço nunca termina em "?": "aceita cartão?" não pode virar a rua da entrega.
+        val parte = s.pedido.parte
+        val resposta = if (parte == Parte.TROCO) null else duvida(s, normalizeCommand(escrito), loja)
+        fun responde(r: String) = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(r), ctx, loja).contandoDuvida(s)
+        if (parte == Parte.ENDERECO && escrito.trim().endsWith('?') && resposta != null) return responde(resposta)
         val a = responder(s.pedido, listOf(escrito), ctx.habitual, loja)
         if (a is Andamento.Confirmado) return OrderDecision.GravarPedido(s.copy(pedido = a.pedido).semErros())
         // "Aceita cartão?" no meio do pedido: responde e repete a pergunta de agora.
-        if (a is Andamento.Falar && !a.entendeu) duvida(s, normalizeCommand(escrito), loja)?.let {
-            return aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(it), ctx, loja).contandoDuvida(s)
-        }
+        if (a is Andamento.Falar && !a.entendeu && resposta != null) return responde(resposta)
         return aplicar(s, a, ctx, loja)
     }
 

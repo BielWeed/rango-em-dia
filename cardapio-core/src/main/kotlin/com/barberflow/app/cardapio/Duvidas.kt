@@ -13,7 +13,7 @@ private val NEGA = Regex("\\b(nao|cancel\\w*|desist\\w*|reclam\\w*|problema)\\b"
 private val PAGAMENTO = Regex("\\b(cartao|cartoes|credito|debito|pix|dinheiro|troco|pagamentos?|como (eu )?pag\\w+|posso pagar)\\b")
 private val ENTREGA = Regex("\\b(taxas?|frete|entreg\\w+|bairros?|(pedido|valor) minimo|quanto tempo|demora\\w*)\\b")
 private val ONDE = Regex("\\b(onde (voces |vcs |vc |que )?(fica\\w*|e|sao)|(qual|passa) (e )?o endereco|endereco de voces|retira\\w*|buscar)\\b")
-private val HORARIO = Regex("\\b(que horas|horarios?|abert[oa]s?|fecha|fecham|fechad[oa]s?|fechar|abre|abrem|abrir|funciona\\w*)\\b")
+private val HORARIO = Regex("\\b(que horas|horarios?|abert[oa]s?|fecham|fechad[oa]s|abre|abrem|funciona\\w*)\\b")
 
 private val OUTRA_HORA = Regex(
     "\\b(meio dia|meio-dia|mais tarde|amanha|depois de amanha|encomend\\w*|agendar|agendad[oa]|(para|pra|pras|as|la pelas) (as )?[0-9]{1,2} ?(h|hs|hr|hrs|horas)|[0-9]{1,2}(h|:)[0-9]{2})\\b",

@@ -52,6 +52,16 @@ class DuvidasTest {
         assertEquals(Pagamento.CARTAO, r.diz("no débito").p.pagamento)
     }
 
+    @Test fun queroCalabresaEscolheACalabresa() {
+        val c = Fechando(marmita()).comeca()
+        c.diz("quero marmita"); val tamanho = c.opcoes.size; assertTrue(c.texto, tamanho >= 3)
+        c.diz("me vê a G"); assertTrue(c.texto, c.p.montagem.rascunho!!.escolhas.porEtapa.isNotEmpty())
+        val antes = c.p.montagem.rascunho!!.escolhas; c.diz("quero camarão"); assertEquals("o que não tem não escolhe nada", antes, c.p.montagem.rascunho!!.escolhas)
+        val x = Fechando(hamburguer()).comeca().faz("X-salada", "Tirar ingrediente"); assertEquals(Tela.INGREDIENTES, x.p.montagem.tela)
+        val tirando = x.p.montagem; x.diz("quero cebola"); assertEquals("querer cebola não é tirar cebola", tirando.marcados, x.p.montagem.marcados)
+        assertNull("fechar o pedido não é pergunta de horário", respostaDaCasa("quero fechar", loja))
+    }
+
     @Test fun opcaoDoMenuEmPalavras() {
         for (d in listOf("quero ver o cardapio", "fazer pedido", "quero uma marmita", "marmita", "quanto e a marmita?", "tem de frango?", "me ve duas marmitas")) assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja))
         for (d in listOf("repetir", "o mesmo de sempre", "quero repetir o ultimo")) assertEquals(d, EmPalavras.REPETIR, menuEmPalavras(d, loja))

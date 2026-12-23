@@ -296,17 +296,26 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
      * estar na página que ele não viu.
      */
     private fun peloNome(p: Pedido, baloes: List<String>): List<String> {
-        val escrito = nomeSimples(baloes.singleOrNull() ?: return baloes)
-        if (escrito.none { it.isLetter() } || p.parte in SO_NUMERO || (p.parte == Parte.MONTANDO && p.montagem.tela == Tela.IDADE)) return baloes
-        val agora = reexibir(p) as? Andamento.Falar ?: return baloes
+        return doNome(p, nomeSimples(baloes.singleOrNull() ?: return baloes))?.let { listOf(it) } ?: baloes
+    }
+
+    private fun doNome(p: Pedido, escrito: String): String? {
+        if (escrito.none { it.isLetter() } || p.parte in SO_NUMERO || (p.parte == Parte.MONTANDO && p.montagem.tela == Tela.IDADE)) return null
+        val agora = reexibir(p) as? Andamento.Falar ?: return null
         val mesmaLista = agora.pedido.parte == p.parte && agora.pedido.mostrados == p.mostrados && agora.pedido.montagem.mostrados == p.montagem.mostrados
-        if (agora.refeita || !mesmaLista) return baloes
+        if (agora.refeita || !mesmaLista) return null
         val nomes = agora.fala.opcoes.map { nomeSimples(it.texto.substringBefore(", ").removeSuffix(SO_SOZINHO).removeSuffix(" ✓")) }
         val temOutraPagina = (if (p.parte == Parte.MONTANDO) p.montagem.mostrados else p.mostrados).any { it == MAIS || it == ANTES }
-        val soInteiro = escrito.length < 3 || p.parte == Parte.BAIRRO || temOutraPagina
-        jeitoDeDizer(p.parte, escrito)?.let { comeco -> nomes.indices.filter { nomes[it].startsWith(comeco) }.singleOrNull()?.let { return listOf("${it + 1}") } }
-        val achados = nomes.indices.filter { nomes[it] == escrito }.ifEmpty { if (soInteiro) emptyList() else nomes.indices.filter { nomes[it].startsWith("$escrito ") } }
-        return achados.singleOrNull()?.let { listOf("${it + 1}") } ?: baloes
+        jeitoDeDizer(p.parte, escrito)?.let { comeco -> nomes.indices.filter { nomes[it].startsWith(comeco) }.singleOrNull()?.let { return "${it + 1}" } }
+        // "Quero calabresa", "me vê a grande": o que vale é o nome. Primeiro como veio, porque "A moda da casa" também começa com "a".
+        // Na lista do que tirar, "quero cebola" é o contrário de escolher a cebola.
+        val semVerbo = if (p.parte == Parte.MONTANDO && (p.montagem.tela == Tela.INGREDIENTES || p.montagem.acao != null)) escrito else escrito.replace(QUERO, "")
+        for (nome in listOf(escrito, semVerbo, semVerbo.replace(ARTIGO, "")).distinct()) {
+            val soInteiro = nome.length < 3 || p.parte == Parte.BAIRRO || temOutraPagina
+            val achados = nomes.indices.filter { nomes[it] == nome }.ifEmpty { if (soInteiro) emptyList() else nomes.indices.filter { nomes[it].startsWith("$nome ") } }
+            if (achados.isNotEmpty()) return achados.singleOrNull()?.let { "${it + 1}" }
+        }
+        return null
     }
 
     /** O nome inteiro do bairro vale mesmo se ele está em outra página da lista. */
@@ -440,6 +449,8 @@ internal fun nomeSimples(texto: String): String =
     java.text.Normalizer.normalize(texto.lowercase(), java.text.Normalizer.Form.NFD).filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
         .replace(ESPACOS, " ").trim { !it.isLetterOrDigit() }
 
+private val QUERO = Regex("^(eu )?(quero|queria|vou querer|vou de|pode ser|me ve|manda|coloca|bota) ")
+private val ARTIGO = Regex("^(o|a|um|uma|de) ")
 private val PARA_ENTREGAR = Regex("(e |eh )?((para|pra) )?(entrega|entregar|entregue)")
 private val PARA_RETIRAR = Regex("(e |eh |vou )?((para|pra) )?(retirada|retirar|retiro|buscar|busco)( (ai|na casa|na loja))?")
 private val NO_CARTAO = Regex("(vai ser |vou pagar )?((no|em|de|com) )?(cartao|credito|debito|(cartao|maquininha) (de|no) (credito|debito))")
