@@ -124,7 +124,7 @@ private val ListaDeStringsSaver: Saver<List<String>, Any> = listSaver(
  * Traz também a categoria do item, quando ela nasceu com ele, e o nome novo das que já existiam. Tamanho é de um produto só: não se junta pelo nome.
  * Nome, álcool e o que pode tirar de uma opção valem para a casa toda; numa opção juntada pelo nome, basta um dos lados ter álcool.
  * Não altera outros itens, não apaga da lista da casa, devolve opções da casa apagadas por fora que este item usa
- * e reaproveita a opção da casa de `this` quando os dois lados criaram o mesmo nome.
+ * e reaproveita a opção da casa de `this` que algum produto ainda usa quando os dois lados criaram o mesmo nome.
  */
 internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String): CardapioDaCasa {
     val idsEmAtual = itens.mapTo(HashSet()) { it.id }
@@ -145,8 +145,11 @@ internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String):
     val tamanhosDoRascunho = rascunho.tamanhos()
     val saboresDaqui = opcoesDe(TipoEtapa.SABORES)
     val saboresDoRascunho = rascunho.opcoesDe(TipoEtapa.SABORES)
+    // Opção que ninguém mais usa não volta: a "Salada" escrita de novo herdaria o "acabou" e o +18 da que a casa apagou.
+    val etapasDosOutros = etapas.filter { it.itemId !in idsTrazidos }.mapTo(HashSet()) { it.id }
+    val emUso = (opcoes.filter { it.etapaId in etapasDosOutros } + opcoesBrutas).mapTo(HashSet()) { it.opcaoDaCasaId }
     for (opcao in lista) {
-        if (opcao.id in tamanhosDaqui) continue
+        if (opcao.id in tamanhosDaqui || opcao.id !in emUso) continue
         // Mudou de nome no rascunho: o nome antigo ficou livre para uma opção nova.
         if (rascunhoPorId[opcao.id]?.let { chaveNomeOpcao(it.nome) != chaveNomeOpcao(opcao.nome) } == true) continue
         atualPorNome.getOrPut(chaveNomeOpcao(opcao.nome)) { mutableListOf() } += opcao

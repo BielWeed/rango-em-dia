@@ -7,6 +7,7 @@ import com.barberflow.app.contatos.devolvidaEventKey
 import com.barberflow.app.contatos.ehConversaReconhecivel
 import com.barberflow.app.contatos.lerAgendaParaReconhecer
 import com.barberflow.app.contatos.reconhecerNaPrimeiraMensagem
+import com.barberflow.app.contatos.liberadaEventKey
 import com.barberflow.app.contatos.separadaEventKey
 import com.barberflow.app.data.InboundEventEntity
 import com.barberflow.app.data.AppDatabase
@@ -318,6 +319,7 @@ class ConversationBindings(
     private suspend fun blockInTransaction(id: String): Boolean = db.withTransaction {
         val current = get(id) ?: return@withTransaction false
         db.dao().saveMessagingBinding(current.copy(blocked = true, paused = true, invalidStreak = 0, pausedAt = 0L))
+        db.dao().deleteInboundEvent(liberadaEventKey(id))
         db.dao().cancelPendingOutbox(id)
         db.dao().deleteConversation(id)
         db.menus().delete(id)
@@ -341,6 +343,7 @@ class ConversationBindings(
             aoApagarMarcador()
             return@withTransaction true
         }
+        if (current.blocked && current.clientId == null) db.dao().insertEvent(InboundEventEntity(liberadaEventKey(id), now))
         db.dao().cancelPendingOutbox(id)
         db.dao().deleteConversation(id)
         db.menus().delete(id)

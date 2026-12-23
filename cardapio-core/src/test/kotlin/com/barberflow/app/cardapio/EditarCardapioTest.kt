@@ -341,7 +341,7 @@ class EditarCardapioTest {
     }
 
     @Test fun juntarNuncaPerdeAMarcaDeAlcool() {
-        val casa = CardapioDaCasa(lista = listOf(OpcaoDaCasa("a", "Chope"), OpcaoDaCasa("b", "Limão")))
+        val casa = CardapioDaCasa(lista = listOf(OpcaoDaCasa("a", "Chope"), OpcaoDaCasa("b", "Limão")), opcoes = listOf(OpcaoDaEtapa("oa", "e", "a"), OpcaoDaEtapa("ob", "e", "b")))
         val junto = casa.juntar(CardapioDaCasa(lista = listOf(OpcaoDaCasa("x", " chope ", alcool = true), OpcaoDaCasa("y", "Gelo"))))
         assertEquals(listOf("a" to true, "b" to false, "y" to false), junto.lista.map { it.id to it.alcool })
     }

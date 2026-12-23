@@ -742,6 +742,9 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
         val base = cardapioComDoisItens()
         val atual = base.copy(
             lista = base.lista + OpcaoDaCasa(id = "casa-atual-bacon", nome = "Bacon"),
+            itens = base.itens + base.itens.first().copy(id = "it-xis", nome = "Xis"),
+            etapas = base.etapas + base.etapas.first { it.id == "et-1" }.copy(id = "et-xis", itemId = "it-xis"),
+            opcoes = base.opcoes + OpcaoDaEtapa(id = "op-xis", etapaId = "et-xis", opcaoDaCasaId = "casa-atual-bacon", precoCents = 400L),
         )
         val rascunho = base.copy(
             lista = base.lista + OpcaoDaCasa(id = "casa-rascunho-bacon", nome = "  bacon "),
@@ -759,6 +762,22 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
         assertEquals(1, resultado.lista.count { it.nome.trim().equals("bacon", ignoreCase = true) })
         assertEquals("casa-atual-bacon", resultado.opcoes.first { it.id == "op-bacon" }.opcaoDaCasaId)
         assertEquals(emptyList<Problema>(), conferir(resultado))
+    }
+
+    /** Apagar "Salada" e escrever de novo é começar limpo, também no que vai para o banco. */
+    @Test
+    fun `comItemDe does not bring back the option the house erased`() {
+        var n = 0
+        val base = cardapioComDoisItens().comOpcao("et-1", "Salada") { "a-${++n}" }.let { c ->
+            c.copy(lista = c.lista.map { if (it.nome == "Salada") it.copy(acabou = Acabou(null), alcool = true) else it }, opcoes = c.opcoes.map { it.copy(precoCents = it.precoCents ?: 0L) })
+        }
+        val velha = base.opcoes.last()
+        val rascunho = base.semOpcao(velha.id).comOpcao("et-1", "Salada") { "b-${++n}" }
+        for (atual in listOf(base, base.semOpcao(velha.id))) {
+            val salvo = atual.comItemDe(rascunho, "it-1"); val op = salvo.opcoes.single { it.id == rascunho.opcoes.last().id }
+            val daCasa = salvo.lista.first { it.id == op.opcaoDaCasaId }
+            assertEquals("Salada", daCasa.nome); assertNull(daCasa.acabou); assertFalse(daCasa.alcool)
+        }
     }
 
     @Test

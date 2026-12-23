@@ -9,6 +9,7 @@ import java.util.concurrent.CancellationException
 private const val ROTULO_MAX = 120
 private const val DEVOLVIDA_EVENT_PREFIX = "devolvida:"
 private const val SEPARADA_EVENT_PREFIX = "separada:"
+private const val LIBERADA_EVENT_PREFIX = "liberada:"
 
 /** Onde o reconhecimento lê a agenda do celular. Quem monta o app põe aqui; sem fonte, nunca se liga a cliente. */
 internal object FonteDeContatos {
@@ -42,6 +43,13 @@ internal fun devolvidaEventKey(conversationId: String, automationSince: Long): S
  */
 internal fun separadaEventKey(conversationId: String): String =
     "$SEPARADA_EVENT_PREFIX$conversationId"
+
+/**
+ * A dona desbloqueou esta conversa, que não é de cliente nenhum. A linha dela some depois de 7 dias parada; sem a marca, o marcador de
+ * outra pessoa com o mesmo nome a bloquearia de novo, calada. Sai quando a dona bloqueia a conversa.
+ */
+internal fun liberadaEventKey(conversationId: String): String =
+    "$LIBERADA_EVENT_PREFIX$conversationId"
 
 /**
  * Conversa ainda elegível para o reconhecimento na primeira mensagem: a forma atual ([ehConversaDaDonaSemCliente]) OU uma
@@ -95,13 +103,18 @@ internal suspend fun reconhecerNaPrimeiraMensagem(
     val clientes = db.clientesDao()
     val mostrado = label.take(ROTULO_MAX)
 
-    val marcadores = clientes.contactPreBlocks().filter { contactNameKey(it.displayLabel) == chave }
+    val comEsteNome = clientes.contactPreBlocks().filter { contactNameKey(it.displayLabel) == chave }
+    val marcado = comEsteNome.map { it.clientId }.distinct().singleOrNull()?.let { dao.client(it) }?.takeIf { it.anonymizedAt == null }
+    // Duas "Maria", e só uma foi bloqueada: ligar esta ao cadastro da outra mostraria a ela o endereço da outra no Desbloquear.
+    val outraPessoa = comEsteNome.isNotEmpty() && agendaMostraOutraPessoa(agenda, chave, marcado?.phone)
+    // A dona já soltou esta conversa: o marcador da outra Maria, que fica guardado, não pode bloqueá-la de novo.
+    val solta = outraPessoa && dao.inboundEventCount(liberadaEventKey(id)) > 0
+    val marcadores = if (solta) comEsteNome.filter { it.clientId == null } else comEsteNome
     if (marcadores.isNotEmpty()) {
         // Mais de um marcador com o mesmo nome (homônimos): não dá para saber de quem é; nasce bloqueada SEM cliente, e só um
         // marcador é consumido. Cliente apagado enquanto o marcador esperava também não vira vínculo.
         // Conversa que a dona separou também nasce bloqueada SEM cliente: ligada ao do marcador, voltaria a ser dele no Desbloquear.
-        // Duas "Maria" na agenda, e só uma foi bloqueada: ligar esta ao cadastro da outra mostraria a ela o endereço da outra no Desbloquear.
-        val separada = dao.inboundEventCount(separadaEventKey(id)) > 0 || haOutraPessoaComONome(agenda, chave)
+        val separada = dao.inboundEventCount(separadaEventKey(id)) > 0 || outraPessoa
         val dono = marcadores.map { it.clientId }.distinct().singleOrNull()
             ?.takeIf { marcado -> !separada && dao.client(marcado).let { it != null && it.anonymizedAt == null } }
         // Todos apontam para o mesmo cliente que existe: são o mesmo bloqueio gravado por dois caminhos (contato e cliente), saem juntos.
@@ -250,9 +263,14 @@ private fun agendaConfirma(agenda: LeituraContatos?, chave: String, cliente: Cli
     return contatosConfirmamCliente(lidos.contatos.filter { contactNameKey(it.nome) == chave }, cliente.phone)
 }
 
-private fun haOutraPessoaComONome(agenda: LeituraContatos?, chave: String): Boolean {
+/**
+ * A agenda foi lida e mostra, com este nome, alguém que não é o cliente bloqueado (o contato dele pode até já ter sido apagado).
+ * Agenda sem o nome, sem permissão ou com leitura que falhou não prova nada: vale o marcador, como sempre.
+ */
+private fun agendaMostraOutraPessoa(agenda: LeituraContatos?, chave: String, telefone: String?): Boolean {
     val doNome = (agenda as? LeituraContatos.Lidos)?.contatos.orEmpty().filter { contactNameKey(it.nome) == chave }
-    return doNome.size > 1 && !saoMesmaPessoa(doNome)
+    if (doNome.isEmpty()) return false
+    return if (telefone.isNullOrBlank()) doNome.size > 1 && !saoMesmaPessoa(doNome) else !contatosConfirmamCliente(doNome, telefone)
 }
 
 private fun contatosConfirmamCliente(contatos: List<ContatoCelular>, telefoneCliente: String): Boolean {

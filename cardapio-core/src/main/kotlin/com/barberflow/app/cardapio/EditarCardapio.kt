@@ -174,7 +174,9 @@ fun CardapioDaCasa.juntar(novo: CardapioDaCasa, cardapioId: String? = null): Car
     // Produto novo dentro de [cardapioId]: a calabresa de outro cardápio não é a dele.
     val deOutro = if (cardapioId == null) emptySet() else saboresDaqui - saboresDoCardapio(cardapioId)
     val soEscolhas = mutableMapOf<String, String>()
-    for (o in lista) if (o.id !in tamanhosDaqui && o.id !in deOutro) (if (o.id in saboresDaqui) existentes else soEscolhas).getOrPut(chaveNome(o.nome)) { o.id }
+    // Só o que algum produto ainda usa: a opção apagada não volta com o "acabou" e os dias antigos.
+    val usadas = opcoes.map { it.opcaoDaCasaId }.toSet()
+    for (o in lista) if (o.id in usadas && o.id !in tamanhosDaqui && o.id !in deOutro) (if (o.id in saboresDaqui) existentes else soEscolhas).getOrPut(chaveNome(o.nome)) { o.id }
     val mapaCasa = mutableMapOf<String, String>()
     val listaNova = mutableListOf<OpcaoDaCasa>()
     for (o in novo.lista) {

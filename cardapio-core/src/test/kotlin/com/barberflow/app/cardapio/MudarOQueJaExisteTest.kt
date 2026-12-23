@@ -19,6 +19,14 @@ class MudarOQueJaExisteTest {
         assertEquals("a que segue em uso é a mesma", "arroz", marmita().comOpcao("mis", "Arroz", ::id).opcoes.last().opcaoDaCasaId)
     }
 
+    @Test fun produtoNovoNaoPegaAOpcaoApagadaDeTodos() {
+        val acai = montar(setOf("acai"), ::id); val leite = acai.lista.first { it.nome == "Leite em pó" }
+        val semLeite = acai.daCasa(leite.id) { it.copy(acabou = Acabou(null)) }.let { c -> c.opcoes.filter { it.opcaoDaCasaId == leite.id }.fold(c) { x, o -> x.semOpcao(o.id) } }
+        val junto = semLeite.juntar(montar(setOf("acai"), ::id)); val usado = junto.opcoes.map { it.opcaoDaCasaId }.toSet()
+        assertTrue(junto.lista.filter { it.nome == "Leite em pó" && it.id in usado }.let { l -> l.isNotEmpty() && l.all { it.acabou == null } })
+        assertTrue("em uso, segue acabado nos dois", acai.daCasa(leite.id) { it.copy(acabou = Acabou(null)) }.juntar(montar(setOf("acai"), ::id)).let { c -> c.lista.count { it.nome == "Leite em pó" } == 1 })
+    }
+
     @Test fun desligarOLimitePorTamanhoFicaComOQueACasaVia() {
         val soBroto = pizza().semOpcao("tam.grande").etapa("sab") { it.copy(limite = Limite(1, 2), limitePorTamanho = mapOf("tam.broto" to Limite(1, 1))) }
         val e = soBroto.comLimiteUnico("sab").etapas.first { it.id == "sab" }

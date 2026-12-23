@@ -158,6 +158,25 @@ class ReconhecerNaPrimeiraMensagemTest {
         assertFalse(fonte.lidaDentroDeTransacao)
     }
 
+    /** Quem pede de quinze em quinze dias: a linha some na limpeza, e o marcador da outra Maria não pode calar o robô de novo. */
+    @Test fun `conversation the owner released stays released after the weekly cleanup`() = runBlocking {
+        val dia = 86_400_000L
+        db.dao().saveClient(ClientEntity("maria", "Maria", telefone, source = encodeOrigem(OrigemCliente.Contatos("Maria"))))
+        agenda(celular("Maria", id = 1), celular("Maria", numero = "(34) 99111-0000", id = 2)); val dela = marcador("lookup-maria", "Maria", clientId = "maria")
+        bindings.observe(chat, "Maria", clock); assertTrue(bindings.unblock(chat, clock))
+        bindings.observe(chat2, "Outro", clock + 8 * dia); assertNull("a limpeza tirou a linha", bindings.get(chat))
+        bindings.observe(chat, "Maria", clock + 8 * dia + 5_000L); assertFalse(bindings.get(chat)!!.blocked); assertNull(bindings.get(chat)!!.clientId)
+        assertNotNull(bindings.get(dela))
+        assertTrue(bindings.block(chat)); assertEquals("bloquear de novo apaga a marca", 0, db.dao().inboundEventCount(liberadaEventKey(chat)))
+    }
+
+    /** A dona apagou o contato da Maria bloqueada: na agenda só sobrou a outra, de outro telefone. */
+    @Test fun `the only contact left with the name is another person and does not get the blocked record`() = runBlocking {
+        db.dao().saveClient(ClientEntity("maria", "Maria", telefone, source = encodeOrigem(OrigemCliente.Contatos("Maria"))))
+        agenda(celular("Maria", numero = "(34) 99111-0000")); val dela = marcador("lookup-maria", "Maria", clientId = "maria")
+        bindings.observe(chat, "Maria", clock); assertTrue(bindings.get(chat)!!.blocked); assertNull(bindings.get(chat)!!.clientId); assertNotNull(bindings.get(dela))
+    }
+
     @Test fun `with two people of the same name both are born blocked and unreadable contacts keep the old rule`() = runBlocking {
         db.dao().saveClient(ClientEntity("maria", "Maria", telefone, source = encodeOrigem(OrigemCliente.Contatos("Maria"))))
         agenda(celular("Maria", id = 1), celular("Maria", numero = "(34) 99111-0000", id = 2)); val dela = marcador("lookup-maria", "Maria", clientId = "maria")
