@@ -41,6 +41,7 @@ import com.barberflow.app.cardapio.comOpcao
 import com.barberflow.app.cardapio.conferir
 import com.barberflow.app.cardapio.montar
 import com.barberflow.app.cardapio.semCardapio
+import com.barberflow.app.cardapio.semCardapio
 import com.barberflow.app.cardapio.semOpcao
 import com.barberflow.app.cardapio.semOpcaoDaCasa
 import com.barberflow.app.data.AppDatabase
@@ -185,6 +186,40 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
     }
 
     private fun prontoDoBanco(): Guardado.Pronto = runBlocking { repo.cardapio() as Guardado.Pronto }
+
+    // ---- Cuidar do cardápio
+
+    @Test
+    @Config(qualifiers = "w360dp-h4000dp-xhdpi")
+    fun apagarOCardapioErradoLevaItensEHorariosEPoupaOOutro() {
+        val antes = semear("marmita", "pizza")
+        val (fica, sai) = antes.cardapio.cardapios.filter { it.ativo }.sortedBy { it.ordem }.let { it[0] to it[1] }
+        abrirFluxo()
+        esperar("abre") { texts().any { sai.nome in it } }
+        clicar(sai.nome); settle()
+        clicar("Apagar ${sai.nome}")
+        assertTrue(textosDaJanelaDoTopo().toString(), "Apagar ${sai.nome}?" in textosDaJanelaDoTopo())
+        clicar("Cancelar"); settle()
+        assertEquals("cancelar não apaga", antes, prontoDoBanco())
+        clicar("Apagar ${sai.nome}"); clicar("Apagar")
+        esperar("apagou") { prontoDoBanco().cardapio.cardapios.none { it.id == sai.id } }
+        val depois = prontoDoBanco()
+        assertTrue(depois.turnos.isNotEmpty()); assertTrue(depois.turnos.all { it.cardapioId == fica.id })
+        assertEquals(antes.cardapio.semCardapio(sai.id), depois.cardapio)
+        esperar("com um só não oferece apagar") { texts().none { it == "Apagar ${fica.nome}" } }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h4000dp-xhdpi")
+    fun mudarONomeDoCardapio() {
+        val antes = semear("marmita"); val alvo = antes.cardapio.cardapios.single()
+        abrirFluxo()
+        esperar("abre") { texts().any { it == "Mudar o nome de ${alvo.nome}" } }
+        clicar("Mudar o nome de ${alvo.nome}")
+        digitar("Nome", "  Almoço da Lu "); clicar("Salvar")
+        esperar("gravou") { prontoDoBanco().cardapio.cardapios.single().nome == "Almoço da Lu" }
+        assertEquals("só o nome muda", antes.cardapio.itens, prontoDoBanco().cardapio.itens)
+    }
 
     // ---- Fluxo com banco real em memória ----------------------------------------------------------------------------
 

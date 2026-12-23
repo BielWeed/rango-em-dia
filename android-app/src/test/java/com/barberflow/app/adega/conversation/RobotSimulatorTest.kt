@@ -55,8 +55,9 @@ class RobotSimulatorTest {
         p.diz("Confirmar")
         assertEquals(
             "*Recebemos seu pedido #1.*\nA casa vai conferir e avisar por aqui.\n\n*Chave Pix*\npix@cantinadavila.exemplo\nCantina da Vila, R$ 27,00\nMande o comprovante nesta conversa.\n\nNÃO É DOCUMENTO FISCAL",
-            p.fala,
+            p.fala.replace(Regex("Previsão: até 13h[0-9]*\\.\n"), ""),
         )
+        assertTrue(p.fala, "\nPrevisão: até 13h" in p.fala)
         assertTrue("cliente novo em até 13 respostas, com o endereço conferido: ${p.respostas}", p.respostas <= 13)
     }
 

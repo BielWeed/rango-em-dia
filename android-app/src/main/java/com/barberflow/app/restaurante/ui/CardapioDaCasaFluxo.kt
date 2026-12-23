@@ -63,6 +63,7 @@ import com.barberflow.app.cardapio.juntar
 import com.barberflow.app.cardapio.mensagemDoProblema
 import com.barberflow.app.cardapio.montar
 import com.barberflow.app.cardapio.novoProduto
+import com.barberflow.app.cardapio.semCardapio
 import com.barberflow.app.cardapio.semItem
 import com.barberflow.app.cardapio.tamanhos
 import com.barberflow.app.data.AppDatabase
@@ -628,6 +629,14 @@ internal fun CardapioDaCasaFluxo(
                         limparAviso()
                         telaNome = TelaDoFluxo.ADICIONAR.name
                     }
+                },
+                onMudarNome = { cardapioId, nome ->
+                    executarMudanca { atual, turnos ->
+                        atual.copy(cardapios = atual.cardapios.map { if (it.id == cardapioId) it.copy(nome = nome) else it }) to turnos
+                    }
+                },
+                onApagarCardapio = { cardapioId ->
+                    executarMudanca { atual, turnos -> atual.semCardapio(cardapioId) to turnos.filterNot { it.cardapioId == cardapioId } }
                 },
             )
         }

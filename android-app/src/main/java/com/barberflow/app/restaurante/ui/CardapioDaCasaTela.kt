@@ -26,15 +26,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BasicAlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +67,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -138,6 +144,8 @@ internal fun CardapioDaCasaTela(
     onAcabouItem: (itemId: String, acabou: Acabou?) -> Unit,
     onAcabouOpcao: (opcaoDaCasaId: String, acabou: Acabou?) -> Unit,
     onAdicionarCardapio: () -> Unit,
+    onMudarNome: (cardapioId: String, nome: String) -> Unit,
+    onApagarCardapio: (cardapioId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cores = MaterialTheme.colorScheme
@@ -185,6 +193,10 @@ internal fun CardapioDaCasaTela(
     var perguntaAcabou by rememberSaveable(stateSaver = PerguntaAcabouSaver) {
         mutableStateOf<PerguntaAcabou?>(null)
     }
+
+    // O cardápio no nome da pergunta: trocar de aba com ela aberta não pode apagar outro.
+    var mudandoNomeId by rememberSaveable { mutableStateOf<String?>(null) }
+    var apagandoId by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun responderPergunta(acabou: Acabou) {
         // Zera a pergunta antes de avisar: um segundo toque no mesmo quadro já encontra nulo.
@@ -396,6 +408,36 @@ internal fun CardapioDaCasaTela(
                     }
                 }
             }
+
+            if (cardapioEscolhido != null) {
+                item(key = "cuidar-do-cardapio", contentType = "cuidar") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = MARGEM_LATERAL)
+                            .padding(top = 16.dp),
+                    ) {
+                        TextButton(
+                            onClick = { mudandoNomeId = cardapioEscolhido.id },
+                            enabled = !ocupado,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
+                            Text("Mudar o nome de ${cardapioEscolhido.nome}", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+                        }
+                        // Com um cardápio só, apagar deixaria a casa sem nada: primeiro monta o outro.
+                        if (cardapiosAtivos.size > 1) {
+                            TextButton(
+                                onClick = { apagandoId = cardapioEscolhido.id },
+                                enabled = !ocupado,
+                                colors = ButtonDefaults.textButtonColors(contentColor = cores.error, disabledContentColor = cores.onSurfaceVariant),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            ) {
+                                Text("Apagar ${cardapioEscolhido.nome}", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         if (cardapioEscolhido != null) {
@@ -407,6 +449,40 @@ internal fun CardapioDaCasaTela(
                     .padding(end = MARGEM_LATERAL, bottom = 16.dp),
             )
         }
+    }
+
+    cardapiosAtivos.firstOrNull { it.id == mudandoNomeId }?.let { alvo ->
+        DialogoNomeDoCardapio(
+            nome = alvo.nome,
+            habilitado = !ocupado,
+            onCancelar = { mudandoNomeId = null },
+            onPronto = { nome ->
+                mudandoNomeId = null
+                if (nome != alvo.nome) onMudarNome(alvo.id, nome)
+            },
+        )
+    }
+
+    cardapiosAtivos.firstOrNull { it.id == apagandoId }?.let { alvo ->
+        val categorias = cardapio.categorias.filter { it.cardapioId == alvo.id }.mapTo(HashSet()) { it.id }
+        val quantos = cardapio.itens.count { it.categoriaId in categorias }
+        DialogoConfirmarApagar(
+            titulo = "Apagar ${alvo.nome}?",
+            texto = when (quantos) {
+                0 -> "Os horários dele saem junto. Não dá para desfazer."
+                1 -> "O item e os horários dele saem junto. Não dá para desfazer."
+                else -> "Os $quantos itens e os horários dele saem junto. Não dá para desfazer."
+            },
+            botao = "Apagar",
+            habilitado = !ocupado,
+            onCancelar = { apagandoId = null },
+            onConfirmar = {
+                if (!ocupado && apagandoId != null) {
+                    apagandoId = null
+                    onApagarCardapio(alvo.id)
+                }
+            },
+        )
     }
 
     val pergunta = perguntaAcabou
@@ -802,6 +878,34 @@ private fun BotaoNovoItem(
                 softWrap = false,
             )
         }
+    }
+}
+
+private const val MAX_NOME_CARDAPIO = 40
+
+@Composable
+private fun DialogoNomeDoCardapio(nome: String, habilitado: Boolean, onCancelar: () -> Unit, onPronto: (String) -> Unit) {
+    var escrito by rememberSaveable { mutableStateOf(nome) }
+    val pronto = escrito.trim()
+    DialogoBase(onDismissRequest = onCancelar) {
+        Text(
+            text = "Nome do cardápio",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.semantics { heading() },
+        )
+        OutlinedTextField(
+            value = escrito,
+            onValueChange = { escrito = it.replace('\n', ' ').replace('\r', ' ').take(MAX_NOME_CARDAPIO) },
+            label = { Text("Nome") },
+            singleLine = true,
+            isError = pronto.isEmpty(),
+            supportingText = { Text(if (pronto.isEmpty()) "Coloque um nome." else "O cliente vê este nome na conversa.") },
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        BotaoDialogo(rotulo = "Salvar", preenchido = true, comBorda = false, habilitado = habilitado && pronto.isNotEmpty(), onClick = { onPronto(pronto) })
+        BotaoDialogo(rotulo = "Cancelar", preenchido = false, comBorda = false, habilitado = true, onClick = onCancelar)
     }
 }
 

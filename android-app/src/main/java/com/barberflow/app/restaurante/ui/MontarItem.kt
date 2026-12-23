@@ -1300,7 +1300,7 @@ private fun BotaoSalvarItem(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DialogoBase(
+internal fun DialogoBase(
     onDismissRequest: () -> Unit,
     conteudo: @Composable () -> Unit,
 ) {
@@ -1972,7 +1972,7 @@ private fun DialogoDiasDoItem(
 }
 
 @Composable
-private fun DialogoConfirmarApagar(
+internal fun DialogoConfirmarApagar(
     titulo: String,
     texto: String,
     botao: String,

@@ -91,6 +91,8 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
                 onAcabouItem = { id, acabou -> acabouItens += id to acabou },
                 onAcabouOpcao = { id, acabou -> acabouOpcoes += id to acabou },
                 onAdicionarCardapio = { toquesAdicionarCardapio++ },
+                onMudarNome = { _, _ -> },
+                onApagarCardapio = {},
             )
         }
     }

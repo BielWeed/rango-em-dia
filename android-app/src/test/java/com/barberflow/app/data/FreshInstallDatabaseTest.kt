@@ -168,7 +168,7 @@ class FreshInstallDatabaseTest {
         val reopened = openProductionDatabase()
         assertNotSame(activeDb, reopened)
         assertEquals("rango-em-dia.db", reopened.openHelper.databaseName)
-        assertEquals(6, reopened.openHelper.readableDatabase.version)
+        assertEquals(7, reopened.openHelper.readableDatabase.version)
 
         val persistedOrder = reopened.orders().order(createdId)
         assertNotNull(persistedOrder)
