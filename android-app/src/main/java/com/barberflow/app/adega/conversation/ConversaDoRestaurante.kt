@@ -10,6 +10,7 @@ import com.barberflow.app.cardapio.EmPalavras
 import com.barberflow.app.cardapio.MAX_TEXTO
 import com.barberflow.app.cardapio.respostaAberta
 import com.barberflow.app.cardapio.dizAlgoDoMenu
+import com.barberflow.app.cardapio.falaDeMudanca
 import com.barberflow.app.cardapio.falaDeOutraHora
 import com.barberflow.app.cardapio.menuEmPalavras
 import com.barberflow.app.cardapio.mexeNoPedido
@@ -57,7 +58,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val aberta = if (loja.recebendo) atual.copy(closedNoticeUntil = null, closedNoticeOutboxId = null) else atual
         // A chave do pedido gravado nunca segue adiante: com ela, o próximo pedido seria tomado por repetição deste e se perderia.
         val s = if (aberta.step == OrderStep.COMPLETE) aberta.copy(orderKey = novaChave(), pedido = Pedido(temLocalizacao = aberta.pedido.temLocalizacao)) else aberta
-        if (input.mediaKind != MediaKind.TEXT) return midia(s, input.mediaKind, ctx, loja)
+        if (input.mediaKind != MediaKind.TEXT) return midia(s, input, ctx, loja)
 
         val dito = normalizeCommand(input.text)
         val noMenu = s.step == OrderStep.MAIN_MENU
@@ -66,7 +67,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // O "sim" repetido da confirmação também não. Passado um minuto, "sim" responde a um recado da casa ("se já fez o Pix, responda
         // aqui para a casa devolver") e precisa chegar lá, mesmo com outro pedido aberto.
         val acabouDeConfirmar = ctx.cancelado == null && emAndamento(ctx).any { ctx.now - it.createdAt < SIM_REPETIDO_MS }
-        if (ehCortesia(dito, comSim = acabouDeConfirmar)) { if (antes.step == OrderStep.COMPLETE || (noMenu && aberto != null)) return OrderDecision.Reply(antes, reply = null) }
+        if (ehCortesia(dito, comSim = acabouDeConfirmar)) { if (antes.step == OrderStep.COMPLETE || ((noMenu || s.step == OrderStep.START) && aberto != null)) return OrderDecision.Reply(antes, reply = null) }
         // Fora de uma pergunta, quem já pediu e escreve com palavras está falando do pedido dele.
         if (s.step == OrderStep.COMPLETE || noMenu || s.step == OrderStep.START) sobreOPedido(s, dito, aberto, ctx, loja)?.let { return it }
         return when {
@@ -384,12 +385,17 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     // ---- Áudio, foto e localização
 
-    private fun midia(s: OrderConversationState, tipo: MediaKind, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
+    private fun midia(s: OrderConversationState, input: OrderInput, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
+        val tipo = input.mediaKind
         if (tipo == MediaKind.LOCATION) return local(s, ctx, loja)
         if (tipo == MediaKind.STICKER) return figurinha(s, ctx, loja)
         val parado = s.step == OrderStep.START || s.step == OrderStep.MAIN_MENU || s.step == OrderStep.COMPLETE
         if (parado && tipo in COMPROVANTES) {
             val pix = emAndamento(ctx).filter { it.paymentMethod == PaymentMethod.PIX }.filter { it.status == OrderStatus.NEW || it.status == OrderStatus.ACCEPTED }.maxByOrNull { it.createdAt }
+            // O robô não vê a foto, mas lê a legenda: "olha como chegou fria", "comprovante, e sem cebola por favor".
+            val legenda = normalizeCommand(input.text)
+            val recado = if (tipo == MediaKind.IMAGE_WITH_CAPTION && querMexerNoPedido(legenda)) sobreOPedido(s, legenda, emAndamento(ctx).firstOrNull(), ctx, loja) else null
+            if (recado?.next?.step == OrderStep.HANDOFF) return if (pix == null) recado else recado.somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)))
             if (pix != null) return OrderDecision.Reply(
                 s.semErros(), OrderReply.Texto(TextosDaCasa.comprovante(pix.orderNumber), comprovanteDe = pix.orderNumber), listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)),
             )
@@ -419,7 +425,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun local(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
         // Logo depois de confirmar, o cliente costuma mandar o pino para a entrega: avisa a casa sem criar outro pedido nem mudar o endereço.
-        if (s.step == OrderStep.COMPLETE) {
+        // Vale também mais tarde, no menu ou no começo da conversa: sem outro carrinho começado, o pino é do pedido que já existe.
+        if (s.step == OrderStep.COMPLETE || ((s.step == OrderStep.MAIN_MENU || s.step == OrderStep.START) && s.pedido.montagem.carrinho.isEmpty())) {
             val aberto = emAndamento(ctx).firstOrNull()
             if (aberto != null) return OrderDecision.Reply(
                 next = s.semErros(),
@@ -510,6 +517,9 @@ internal fun cobraDinheiro(normalizado: String): Boolean = DINHEIRO_DE_VOLTA.con
 
 /** "Veio errado", "faltou a bebida": a casa precisa saber, qualquer que seja a mensagem esperando para sair. */
 internal fun reclama(normalizado: String): Boolean = PROBLEMA.containsMatchIn(normalizado)
+
+/** Cancelar, reclamar ou mudar: mesmo com outra resposta ainda saindo, isto não pode ser engolido. */
+internal fun querMexerNoPedido(normalizado: String): Boolean = reclama(normalizado) || CANCELAR.containsMatchIn(normalizado) || falaDeMudanca(normalizado)
 
 /** No meio de um pedido novo, só a queixa do que já chegou: "endereço errado" e "escolhi errado" são do pedido de agora. Com número, pode ser rua. */
 internal fun queixaDeOutroPedido(normalizado: String): Boolean =

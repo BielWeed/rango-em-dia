@@ -22,24 +22,24 @@ internal class AvisoDeOlhar(context: Context) {
     private val context: Context = context.applicationContext ?: context
 
     /** Devolve `true` só se o aviso saiu. Nunca lança. */
-    fun avisar(conversationId: String, nome: String, motivo: AttentionReason, silencioso: Boolean): Boolean = try {
+    fun avisar(conversationId: String, nome: String, motivo: AttentionReason, silencioso: Boolean, pedido: Int? = null): Boolean = try {
         StoreRequestAlerts(context).ensureChannel()
         val manager = context.getSystemService(NotificationManager::class.java)
         val pode = manager != null && RobotAlerts.canPost(context) && !RobotAlerts.isChannelBlocked(context, StoreRequestAlerts.CHANNEL_ID)
-        if (pode) manager?.notify(conversationId, NOTIFICATION_ID, montar(conversationId, nome, motivo, silencioso))
+        if (pode) manager?.notify(conversationId, idDe(motivo), montar(conversationId, nome, motivo, silencioso, pedido))
         pode
     } catch (error: Exception) {
         Log.w(TAG, "aviso de conversa para olhar não saiu: ${error.javaClass.simpleName}")
         false
     }
 
-    private fun montar(conversationId: String, nome: String, motivo: AttentionReason, silencioso: Boolean): Notification {
+    private fun montar(conversationId: String, nome: String, motivo: AttentionReason, silencioso: Boolean, pedido: Int?): Notification {
         val quem = nome.trim().takeUnless { StoreRequestAlerts.isPlaceholderName(it) } ?: "Um cliente"
-        val aba = if (motivo == AttentionReason.PIX_RECEIPT) MainTab.PEDIDOS else MainTab.CLIENTES
+        val aba = if (motivo == AttentionReason.PIX_RECEIPT || pedido != null) MainTab.PEDIDOS else MainTab.CLIENTES
         val abrir = PendingIntent.getActivity(
             context,
-            NOTIFICATION_ID * 31 + conversationId.hashCode(),
-            MainActivity.openTabIntent(context, aba, Uri.Builder().scheme("rangoemdia").authority("olhar").appendPath(conversationId).build()),
+            idDe(motivo) * 31 + conversationId.hashCode(),
+            MainActivity.openTabIntent(context, aba, Uri.Builder().scheme("rangoemdia").authority(if (motivo == AttentionReason.HUMAN) "recado" else "olhar").appendPath(conversationId).build()),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val generico = NotificationCompat.Builder(context, StoreRequestAlerts.CHANNEL_ID)
@@ -47,8 +47,8 @@ internal class AvisoDeOlhar(context: Context) {
         return NotificationCompat.Builder(context, StoreRequestAlerts.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_robo)
             .setContentTitle(titulo(quem, motivo))
-            .setContentText(texto(motivo))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(texto(motivo)))
+            .setContentText(texto(motivo, pedido))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(texto(motivo, pedido)))
             .setContentIntent(abrir)
             .setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -62,15 +62,20 @@ internal class AvisoDeOlhar(context: Context) {
     companion object {
         private const val TAG = "AvisoDeOlhar"
         const val NOTIFICATION_ID = 7120
+        /** O recado que o cliente deixou antes de voltar ao robô: aviso à parte, para não tomar o lugar do comprovante de Pix. */
+        const val RECADO_ID = 7122
+        private fun idDe(motivo: AttentionReason) = if (motivo == AttentionReason.HUMAN) RECADO_ID else NOTIFICATION_ID
         const val TITULO_PUBLICO = "Um cliente precisa da casa"
 
         fun titulo(quem: String, motivo: AttentionReason): String = when (motivo) {
             AttentionReason.PIX_RECEIPT -> "$quem mandou a imagem do Pix"
             AttentionReason.LOOP -> "O robô não entendeu $quem"
+            AttentionReason.HUMAN -> "$quem deixou um recado"
             else -> "$quem mandou algo que o robô não lê"
         }
 
-        fun texto(motivo: AttentionReason): String = when (motivo) {
+        fun texto(motivo: AttentionReason, pedido: Int? = null): String = when (motivo) {
+            AttentionReason.HUMAN -> (if (pedido != null) "Tem o pedido #$pedido. " else "") + "Leia a conversa no WhatsApp: o robô já voltou a atender."
             AttentionReason.PIX_RECEIPT -> "Confira no banco se o dinheiro caiu antes de aceitar o pedido."
             AttentionReason.LOOP -> "Ele parou de responder nessa conversa. Responda no WhatsApp e, quando terminar, devolva ao robô na tela Clientes."
             else -> "Pode ser áudio, foto ou localização. Abra a conversa no WhatsApp. O robô continua atendendo."

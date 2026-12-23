@@ -231,7 +231,7 @@ internal fun ConversaEstado.linhaDeVolta(zone: ZoneId): String? = when (val e = 
     is ConversaEstado.ComVoceRespondeu -> ClientesTextos.voltaSozinho(horaCurta(e.voltaEm, zone))
     ConversaEstado.ComVoceCorrigiu -> ClientesTextos.SO_VOLTA_QUANDO_DEVOLVER
     is ConversaEstado.PediuAtendimento -> e.voltaEm?.let { ClientesTextos.voltaSozinho(horaCurta(it, zone)) }
-        ?: ClientesTextos.SO_VOLTA_QUANDO_DEVOLVER
+        ?: ClientesTextos.ESPERA_VOCE
     is ConversaEstado.NaoEntendeu -> e.voltaEm?.let { ClientesTextos.voltaSozinho(horaCurta(it, zone)) }
         ?: ClientesTextos.SO_VOLTA_QUANDO_DEVOLVER
     ConversaEstado.DuasConversas -> ClientesTextos.RESOLVA_EM_CORRIGIR

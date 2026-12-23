@@ -26,7 +26,7 @@ import java.util.concurrent.Executors
  * - Uma notificação POR CONVERSA (`tag = conversationId`, id 7105): o mesmo pedido de novo substitui o primeiro.
  * - Nunca lança para dentro do robô: sem permissão, com notificações desligadas ou com erro do sistema, não posta e segue.
  * - Na tela bloqueada só aparece a versão genérica, sem o nome do cliente (`VISIBILITY_PRIVATE` + versão pública).
- * - Toque e "Ver conversa" abrem a tela Clientes (onde está o cartão "Esperando atendimento"); "Já atendi, devolver ao
+ * - Toque e "Ver em Clientes" abrem a tela Clientes (onde está o cartão "Esperando atendimento"); "Já atendi, devolver ao
  *   robô" vai para [ReturnToRobotReceiver].
  * - Cada conversa tem as próprias intenções (`data` única), explícitas e imutáveis: uma notificação nunca age sobre outra.
  */
@@ -41,7 +41,7 @@ internal class StoreRequestAlerts(
      * Devolve `true` só se a notificação saiu de verdade. Nunca lança.
      * [silent]: fica na bandeja (o dono sempre vê quem espera) mas sem som nem vibração, para o celular não tocar de novo.
      */
-    fun raise(conversationId: String, displayName: String, silent: Boolean = false): Boolean = try {
+    fun raise(conversationId: String, displayName: String, silent: Boolean = false, pedido: Int? = null): Boolean = try {
         if (!RobotAlerts.canPost(context)) {
             false
         } else {
@@ -51,7 +51,7 @@ internal class StoreRequestAlerts(
             if (RobotAlerts.isChannelBlocked(context, CHANNEL_ID)) {
                 false
             } else {
-                deliver(conversationId, build(conversationId, displayName, silent))
+                deliver(conversationId, build(conversationId, displayName, silent, pedido))
                 true
             }
         }
@@ -75,7 +75,7 @@ internal class StoreRequestAlerts(
     }
 
     /** Tira os avisos desta conversa da bandeja. Nunca lança. */
-    fun cancel(conversationId: String) = tirar(conversationId, NOTIFICATION_ID, AvisoDeOlhar.NOTIFICATION_ID)
+    fun cancel(conversationId: String) = tirar(conversationId, NOTIFICATION_ID, AvisoDeOlhar.NOTIFICATION_ID, AvisoDeOlhar.RECADO_ID)
 
     /** O CLIENTE voltou ao robô com "0": só o pedido de atendimento acabou. O comprovante que a casa ainda não viu continua na bandeja. */
     fun clienteVoltou(conversationId: String) = tirar(conversationId, NOTIFICATION_ID)
@@ -100,11 +100,12 @@ internal class StoreRequestAlerts(
         }
     }
 
-    private fun build(conversationId: String, displayName: String, silent: Boolean = false): Notification {
+    private fun build(conversationId: String, displayName: String, silent: Boolean, pedido: Int?): Notification {
         // Sem nome de verdade (rótulo que o próprio app inventa, ou vazio): título genérico e "essa pessoa" no corpo.
         val named = !isPlaceholderName(displayName)
         val title = if (named) title(displayName) else PUBLIC_TITLE
-        val text = text(if (named) firstNameOf(displayName) else null)
+        // "Aceitar e mandar" sem ler o recado mandaria à cozinha o pedido sem a mudança: a casa precisa saber que é de um pedido.
+        val text = (if (pedido != null) "Tem o pedido #$pedido em andamento. " else "") + text(if (named) firstNameOf(displayName) else null)
         val data = dataFor(conversationId)
         val open = PendingIntent.getActivity(
             context,
@@ -158,7 +159,7 @@ internal class StoreRequestAlerts(
         const val CHANNEL_NAME = "Cliente pediu a casa"
         const val NOTIFICATION_ID = 7105
         const val PUBLIC_TITLE = "Um cliente quer falar com a casa"
-        const val ACTION_VIEW = "Ver conversa"
+        const val ACTION_VIEW = "Ver em Clientes"
         const val ACTION_GIVE_BACK = "Já atendi, devolver ao robô"
 
         fun title(name: String): String = "$name quer falar com a casa"

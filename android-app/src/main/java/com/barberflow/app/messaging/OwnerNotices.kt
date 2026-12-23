@@ -12,6 +12,7 @@ import com.barberflow.app.MainActivity
 import com.barberflow.app.R
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.domain.AttentionReason
+import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.OrderItem
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.ui.AdegaMoney
@@ -39,7 +40,13 @@ sealed interface OwnerNotice {
     data class DadosApagados(val conversationId: String, val nomes: List<String>) : OwnerNotice
 
     /** Chegou o que o robô não resolve (áudio, foto, comprovante de Pix) ou ele não entendeu: a casa precisa abrir a conversa. */
-    data class PrecisaOlhar(val conversationId: String, val motivo: AttentionReason, val at: Long = System.currentTimeMillis()) : OwnerNotice
+    data class PrecisaOlhar(
+        val conversationId: String,
+        val motivo: AttentionReason,
+        val at: Long = System.currentTimeMillis(),
+        /** Com [AttentionReason.HUMAN]: o pedido de quem deixou o recado. */
+        val pedido: Int? = null,
+    ) : OwnerNotice
 
     /** O robô gravou um pedido novo (só quando o pedido foi criado de verdade nesta rodada). */
     data class OrderCreated(val orderId: String) : OwnerNotice
@@ -101,7 +108,8 @@ internal object OwnerNoticeDelivery {
         // conversa a cada 30 min. Dentro da janela ele continua aparecendo na bandeja, só que sem som nem vibração.
         val throttle = StoreRequestThrottle(context)
         val rings = throttle.allows(conversationId, at)
-        val posted = StoreRequestAlerts(context).raise(conversationId, safeConversationName(binding, client), silent = !rings)
+        val pedido = client?.let { OpenOrderPolicy.latestCounting(OrderStore(db).openOrdersForClient(it.id), at)?.orderNumber }
+        val posted = StoreRequestAlerts(context).raise(conversationId, safeConversationName(binding, client), silent = !rings, pedido = pedido)
         if (posted && rings) throttle.record(conversationId, at)
     }
 
@@ -112,9 +120,14 @@ internal object OwnerNoticeDelivery {
         // Cinco áudios seguidos tocam uma vez. Comprovante é dinheiro: volta a tocar depois de 2 min (cinco fotos juntas tocam uma vez).
         val throttle = StoreRequestThrottle(context)
         val pix = notice.motivo == AttentionReason.PIX_RECEIPT
-        val chave = if (pix) StoreRequestThrottle.pix(notice.conversationId) else StoreRequestThrottle.olhar(notice.conversationId)
+        val chave = when {
+            pix -> StoreRequestThrottle.pix(notice.conversationId)
+            // É o mesmo chamado de "quer falar com a casa": se aquele já tocou, este só fica na bandeja.
+            notice.motivo == AttentionReason.HUMAN -> notice.conversationId
+            else -> StoreRequestThrottle.olhar(notice.conversationId)
+        }
         val toca = notice.motivo == AttentionReason.LOOP || throttle.allows(chave, notice.at, if (pix) StoreRequestThrottle.PIX_WINDOW_MS else StoreRequestThrottle.WINDOW_MS)
-        if (AvisoDeOlhar(context).avisar(notice.conversationId, nome, notice.motivo, silencioso = !toca) && toca) throttle.record(chave, notice.at)
+        if (AvisoDeOlhar(context).avisar(notice.conversationId, nome, notice.motivo, silencioso = !toca, pedido = notice.pedido) && toca) throttle.record(chave, notice.at)
     }
 
     private suspend fun deliverOrder(context: Context, db: AppDatabase, orderId: String, kind: OrderNoticeKind) {
@@ -174,6 +187,7 @@ internal object OwnerNoticeDelivery {
             for (active in manager.activeNotifications) {
                 if (active.id == StoreRequestAlerts.NOTIFICATION_ID ||
                     active.id == AvisoDeOlhar.NOTIFICATION_ID ||
+                    active.id == AvisoDeOlhar.RECADO_ID ||
                     active.id == OrderAlerts.NOTIFICATION_ID ||
                     active.id == BlindWindowNotice.NOTIFICATION_ID
                 ) {

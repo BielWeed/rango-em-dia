@@ -57,7 +57,7 @@ class StoreRequestAlertsTest : OwnerNoticeHarness() {
         assertEquals(MainActivity::class.java.name, open.savedIntent.component!!.className)
         assertEquals("CLIENTES", open.savedIntent.getStringExtra(MainActivity.EXTRA_OPEN_TAB))
         assertTrue("FLAG_IMMUTABLE", open.flags and PendingIntent.FLAG_IMMUTABLE != 0)
-        assertEquals(listOf("Ver conversa", "Já atendi, devolver ao robô"), notification.actions.map { it.title.toString() })
+        assertEquals(listOf("Ver em Clientes", "Já atendi, devolver ao robô"), notification.actions.map { it.title.toString() })
         val viewChat = shadowOf(notification.actions[0].actionIntent)
         assertTrue(viewChat.isActivityIntent)
         assertEquals("CLIENTES", viewChat.savedIntent.getStringExtra(MainActivity.EXTRA_OPEN_TAB))

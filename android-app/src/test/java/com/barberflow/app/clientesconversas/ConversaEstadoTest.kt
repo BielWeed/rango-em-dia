@@ -137,7 +137,7 @@ class ConversaEstadoTest {
         val s = humanSession(b, at("09:06"))
         val e = estado(b, s)
         assertEquals(ConversaEstado.PediuAtendimento(null), e)
-        assertEquals("Só volta quando você devolver", e.linhaDeVolta(zone))
+        assertEquals("Espera você responder", e.linhaDeVolta(zone))
         assertFalse(e.linhaDeVolta(zone)!!.contains("às"))
         assertFalse(pauseExpired(b, now + 400 * 24 * hour))
         assertEquals(e, estado(b, s, at = now + 400 * 24 * hour))
@@ -254,7 +254,7 @@ class ConversaEstadoTest {
         assertEquals(ConversaEstado.PediuAtendimento(null), semResposta)
         assertEquals("Pediu atendimento", semResposta.seloComVoce())
         assertEquals("Pediu atendimento", semResposta.seloTodos(zone))
-        assertEquals("Só volta quando você devolver", semResposta.linhaDeVolta(zone))
+        assertEquals("Espera você responder", semResposta.linhaDeVolta(zone))
         assertEquals(ConversaIcone.MAO, semResposta.icone)
         assertTrue(semResposta.estaComVoce)
         // O dono respondeu no WhatsApp durante o pedido: a conversa pausa e o robô de verdade volta 1 h depois.

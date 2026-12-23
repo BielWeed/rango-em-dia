@@ -138,8 +138,8 @@ internal fun ClienteLinha(
                     Text(
                         text = terceira,
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = LINHA_PEQUENA, letterSpacing = 0.sp),
-                        // "Só volta quando você devolver" é o único estado sem prazo: ganha o tom forte.
-                        color = if (terceira == ClientesTextos.SO_VOLTA_QUANDO_DEVOLVER) cores.onSurface else cores.onSurfaceVariant,
+                        // Sem prazo para voltar sozinho: ganha o tom forte.
+                        color = if (terceira == ClientesTextos.SO_VOLTA_QUANDO_DEVOLVER || terceira == ClientesTextos.ESPERA_VOCE) cores.onSurface else cores.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )

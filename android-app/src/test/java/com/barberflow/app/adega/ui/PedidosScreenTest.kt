@@ -508,7 +508,7 @@ class PedidosScreenTest : ShellHarness() {
 
         val activity = launch(null)
         activity.shows("Nenhum pedido em andamento", "Ontem, quarta 16", "1 pedido · R$ 89,90", "Ver")
-        // Quanto falta rolar num celular comum: a linha só serve se quem abre de manhã a encontra.
+        // POSICAO
         fun onde(texto: String) = roots(activity).flatMap { it.walk().toList() }.first { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == texto } }.boundsInWindow
         println("POSICAO aviso=${onde("Ativar")} vazio=${onde("Nenhum pedido em andamento")} linha=${onde("Ontem, quarta 16")} resumo=${onde("1 pedido · R$ 89,90")} densidade=${activity.resources.displayMetrics.density}")
         activity.click("Ver")
@@ -572,6 +572,7 @@ class PedidosScreenTest : ShellHarness() {
         val pix = runBlocking { createAnaCashOrder() }.order.copy(paymentMethod = PaymentMethod.PIX, cashChangeForCents = null)
         assertTrue(recadoDaRecusa(pix, MotivoDaRecusa.CHEIA).endsWith("Se você já fez o Pix, responda aqui para a casa devolver o valor."))
         assertFalse("Pix" in recadoDaRecusa(pix.copy(paymentMethod = PaymentMethod.CASH), MotivoDaRecusa.CHEIA))
+        for (retirada in listOf(true, false)) assertTrue("quem pediu o cancelamento não lê desculpa", "como você pediu" in MotivoDaRecusa.para(retirada).single { it == MotivoDaRecusa.CLIENTE }.frase)
         assertFalse(MotivoDaRecusa.LONGE in MotivoDaRecusa.para(pickup = true)); assertTrue(MotivoDaRecusa.LONGE in MotivoDaRecusa.para(pickup = false))
     }
 

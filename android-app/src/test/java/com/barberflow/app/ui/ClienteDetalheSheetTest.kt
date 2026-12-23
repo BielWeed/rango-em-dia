@@ -126,7 +126,7 @@ class ClienteDetalheSheetTest : ClientesSheetHarness() {
         val sessao = ConversationSessionEntity(conversaFelipe.conversationId, felipe.id, "HANDOFF", at("09:06"), "k")
         semear(listOf(felipe), listOf(conversaFelipe), sessoes = listOf(sessao))
         abrir("Felipe Ramos")
-        mostra("Pediu atendimento", "O robô parou e espera você. Só volta quando você devolver.", "Devolver ao robô", "Bloquear")
+        mostra("Pediu atendimento", "O robô parou e espera você. Volta quando você devolver, ou se o cliente escrever de novo depois de 3 horas.", "Devolver ao robô", "Bloquear")
         naoMostra("Desbloquear")
     }
 

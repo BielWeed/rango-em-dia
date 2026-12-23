@@ -84,7 +84,7 @@ class ClienteDetalheModeloTest {
         assertEquals("O robô não entendeu as últimas mensagens e parou. Ele volta sozinho às 09:58.", naoEntendeu)
         assertFalse(naoEntendeu.contains("Você respondeu"))
         // Sem hora: nada de volta sozinho.
-        assertEquals("O robô parou e espera você. Só volta quando você devolver.", ClientesTextos.statusPediuTexto(null))
+        assertEquals("O robô parou e espera você. Volta quando você devolver, ou se o cliente escrever de novo depois de 3 horas.", ClientesTextos.statusPediuTexto(null))
         assertEquals(
             "O robô não entendeu as últimas mensagens e parou. Só volta quando você devolver.",
             ClientesTextos.statusNaoEntendeuTexto(null),
@@ -184,7 +184,7 @@ class ClienteDetalheModeloTest {
         val semResposta = conversa("f1", "Felipe Ramos", felipe.id, lastSeenAt = at("09:06"), attentionReason = "HUMAN")
         val d = detalhe(Mundo(listOf(felipe), listOf(semResposta), listOf(humana(semResposta, at("09:06")))), "Felipe Ramos")
         assertEquals(ClientesTextos.STATUS_PEDIU_TITULO, d.status.titulo)
-        assertEquals("O robô parou e espera você. Só volta quando você devolver.", d.status.texto)
+        assertEquals("O robô parou e espera você. Volta quando você devolver, ou se o cliente escrever de novo depois de 3 horas.", d.status.texto)
         assertEquals(ConversaIcone.MAO, d.status.icone)
         assertEquals(semResposta.conversationId, d.devolverConversaId)
 

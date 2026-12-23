@@ -104,6 +104,8 @@ internal object ClientesTextos {
     fun comVoceVolta(hora: String): String = "Com você · volta $hora"
     fun voltaSozinho(hora: String): String = "Volta sozinho às $hora"
     const val SO_VOLTA_QUANDO_DEVOLVER = "Só volta quando você devolver"
+    /** Pediu atendimento e ninguém respondeu: além de "Devolver", o robô volta se ele escrever de novo depois de 3 horas. */
+    const val ESPERA_VOCE = "Espera você responder"
     const val RESOLVA_EM_CORRIGIR = "Resolva em Corrigir"
 
     /** Segunda linha com o robô desligado para todos (04e). [nome] é o primeiro nome. */
@@ -142,10 +144,10 @@ internal object ClientesTextos {
         }
     const val STATUS_PEDIU_TITULO = "Pediu atendimento"
 
-    /** [hora] nula: o pedido ainda sem resposta não volta sozinho (D1). Com hora: a dona já respondeu no WhatsApp (a hora é a da pausa de 1 h dela). */
+    /** [hora] nula: ninguém respondeu ainda. Com hora: a dona já respondeu no WhatsApp (a hora é a da pausa de 1 h dela). */
     fun statusPediuTexto(hora: String?): String =
         if (hora == null) {
-            "O robô parou e espera você. Só volta quando você devolver."
+            "O robô parou e espera você. Volta quando você devolver, ou se o cliente escrever de novo depois de 3 horas."
         } else {
             "Você respondeu no WhatsApp. O robô volta sozinho às $hora."
         }

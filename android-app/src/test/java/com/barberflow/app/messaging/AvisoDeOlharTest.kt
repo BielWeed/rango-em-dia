@@ -44,6 +44,18 @@ class AvisoDeOlharTest : OwnerNoticeHarness() {
         chega(AttentionReason.MEDIA, clock + StoreRequestThrottle.WINDOW_MS); assertFalse(requireNotNull(aviso()).mudo)
     }
 
+    /** O 0 que o próprio robô sugere apagava o recado antes de a casa ler. O aviso dele não pode tomar o lugar do comprovante. */
+    @Test fun `a note left behind has its own notice next to the pix receipt`() = runBlocking {
+        fun recado() = shadowOf(manager).getNotification(chat, AvisoDeOlhar.RECADO_ID)
+        chega(AttentionReason.PIX_RECEIPT); OwnerNoticeDelivery.deliver(context, db, OwnerNotice.LeftWaiting(chat))
+        OwnerNoticeDelivery.deliver(context, db, OwnerNotice.PrecisaOlhar(chat, AttentionReason.HUMAN, clock, pedido = 12))
+        assertNotNull(aviso()); val r = requireNotNull(recado())
+        assertEquals("Lucas Teste deixou um recado", r.title()); assertEquals("Tem o pedido #12. Leia a conversa no WhatsApp: o robô já voltou a atender.", r.bigText())
+        assertEquals("PEDIDOS", shadowOf(r.contentIntent).savedIntent.getStringExtra(MainActivity.EXTRA_OPEN_TAB)); assertFalse("nada tocou ainda", r.mudo)
+        OwnerNoticeDelivery.deliver(context, db, OwnerNotice.PrecisaOlhar(chat, AttentionReason.HUMAN, clock + 60_000L)); assertTrue("já tocou uma vez", requireNotNull(recado()).mudo)
+        StoreRequestAlerts(context).ownerReturned(chat); assertNull(recado()); assertNull(aviso())
+    }
+
     @Test fun `giving the conversation back and erasing data clear it, and a blocked contact never warns`() = runBlocking {
         chega(AttentionReason.PIX_RECEIPT); OwnerNoticeDelivery.deliver(context, db, OwnerNotice.LeftWaiting(chat)); assertNotNull("o 0 do cliente não some com o comprovante", aviso())
         chega(AttentionReason.LOOP); StoreRequestAlerts(context).ownerReturned(chat); assertNull(aviso())

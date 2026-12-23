@@ -456,7 +456,7 @@ class OrderConversationCoordinator(
     private suspend fun cutsThroughPixReceiptGuard(turn: InboundTurn, state: OrderConversationState): Boolean {
         if (turn.mediaKind != MediaKind.TEXT) return false
         val normalized = normalizeCommand(turn.body)
-        if (isApagarCommand(normalized) || (runner.atendeRestaurante && passaNaFrente(normalized))) return true
+        if (isApagarCommand(normalized) || (runner.atendeRestaurante && (passaNaFrente(normalized) || querMexerNoPedido(normalized)))) return true
         val menuNumbers = (normalized == "3" || normalized == "4") &&
             runner.shortcutsActiveFor(turn.clientId, state, turn.now)
         return isStatusRequest(normalized, menuNumbers) || isHumanRequest(normalized, menuNumbers)

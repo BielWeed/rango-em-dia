@@ -54,6 +54,7 @@ class ConversaDoRestauranteTest {
             return this
         }
         fun manda(tipo: MediaKind) = vai(OrderInput("", tipo))
+        fun legenda(texto: String) = vai(OrderInput(texto, MediaKind.IMAGE_WITH_CAPTION))
         private fun vai(i: OrderInput): Papo { d = conversa.responder(s, i, ctx()) as OrderDecision.Reply; s = d.next; return this }
     }
 
@@ -166,6 +167,27 @@ class ConversaDoRestauranteTest {
         for (fala in listOf("Já paguei, troca o endereço pra Rua Nova, 50", "Vai demorar? Dá tempo de tirar a cebola?", "Já saiu? Esqueci de pedir uma coca", "quero pedir pra tirar a cebola", "pode retirar a cebola?")) {
             chamouACasa(fala, depoisDoPedido().diz(fala)); chamouACasa("no menu: $fala", depoisDoPedido().diz("oi", fala))
         }
+    }
+
+    /** "Avisei a casa" e, resolvido, "ok, obrigado": com a conversa devolvida, a resposta era o menu inteiro. */
+    @Test fun agradecerComAConversaNoComecoNaoTrazOMenu() {
+        val p = depoisDoPedido().apply { s = OrderConversationState(orderKey = "k0") }.diz("ok, obrigado!"); assertNull(p.fala); assertTrue(p.d.effects.isEmpty())
+        assertTrue("sem pedido, o menu ajuda", "1 Fazer pedido" in Papo("12:00").diz("obrigado").fala!!)
+    }
+
+    /** O pino mandado mais tarde virava "vai junto com o endereço", e ninguém ficava sabendo. */
+    @Test fun localizacaoMaisTardeAindaEhDoPedidoAberto() {
+        for (passo in listOf(OrderStep.MAIN_MENU, OrderStep.START)) for (hora in listOf("12:00", "20:00")) {
+            val p = depoisDoPedido().apply { s = OrderConversationState(step = passo, orderKey = "k0"); this.hora = hora }.manda(MediaKind.LOCATION)
+            assertEquals("$passo $hora", "Recebi sua localização para o pedido #14. A casa vai ver por aqui.", p.fala); assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.MEDIA)), p.d.effects)
+        }
+    }
+
+    @Test fun legendaDaFotoTambemEhRecado() {
+        val pix = depoisDoPedido().apply { abertos = abertos.map { it.copy(paymentMethod = PaymentMethod.PIX) } }.legenda("📷 segue o pix, e sem cebola por favor")
+        assertEquals(OrderStep.HANDOFF, pix.s.step); assertEquals(listOf(AttentionReason.PIX_RECEIPT, AttentionReason.HUMAN).map { OrderEffect.MarkAttention(it) }, pix.d.effects)
+        val so = depoisDoPedido().apply { abertos = abertos.map { it.copy(paymentMethod = PaymentMethod.PIX) } }.legenda("📷 segue o pix"); assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)), so.d.effects)
+        chamouACasa("foto da comida", depoisDoPedido().apply { abertos = abertos.map { it.copy(paymentMethod = PaymentMethod.CASH) } }.legenda("📷 olha como chegou fria"))
     }
 
     @Test fun comidaQueChegouRuimChamaACasa() {

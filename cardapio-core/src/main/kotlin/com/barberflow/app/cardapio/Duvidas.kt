@@ -6,7 +6,7 @@ enum class EmPalavras { PEDIR, REPETIR, PESSOA, RECADO }
 private const val BAIRROS_NA_RESPOSTA = 8
 private val PEDIR_CLARO = Regex("\\b(cardapio|(fazer|faco) (um |o |meu )?(outro |novo )?pedido|(quero|queria) (um )?(outro|novo) pedido|(quero|queria|gostaria de|posso|vou|vim) (pedir|comprar))\\b")
 private val PEDIR_TALVEZ = Regex("\\b(quero|queria|gostaria|pedir|pedido|comprar|encomendar|tem|preco|precos|valor|valores|quanto|qual|quais|sabores|fome|manda|me ve)\\b")
-private val MUDANCA = Regex("\\b(tir(a|ar|em|e)|troc(a|ar|quem|que)|mud(a|ar|em|e)|alter(a|ar)|sem)\\b")
+private val MUDANCA = Regex("\\b(tir(a|ar|arem|em|e)|troc(a|ar|arem|quem|que)|mud(a|ar|arem|em|e)|alter(a|ar|arem|em|e)|sem)\\b")
 private val ACRESCENTA = Regex("\\b(esqueci|esquecemos|acrescent\\w*|adicion\\w*|incluir|inclua|coloc\\w*|poe|bota|junta)\\b")
 /** "Quero pedir pra tirar a cebola" é do pedido que já existe, e não outro. */
 private val PEDE_PARA = Regex(
@@ -99,6 +99,9 @@ fun recadoDoPedido(dito: String, loja: LojaNoTurno): Boolean = when {
     listOf(PAGAMENTO, ENTREGA, ONDE, HORARIO).any { it.containsMatchIn(dito) } -> false
     else -> !citaOCardapio(dito, loja)
 }
+
+/** Sem olhar o cardápio: parece mudança num pedido feito? Serve para não engolir a mensagem, e não para decidir a resposta. */
+fun falaDeMudanca(dito: String): Boolean = listOf(MUDANCA, ACRESCENTA, AO_ENTREGAR).any { it.containsMatchIn(dito) }
 
 /** Fala de pedir, pagar, entregar, horário ou de chamar alguém: vale responder mesmo com o menu ainda saindo. */
 fun dizAlgoDoMenu(dito: String): Boolean =

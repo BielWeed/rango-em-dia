@@ -364,7 +364,7 @@ class ClientesModeloTest {
         assertEquals("Pediu atendimento", felipeLinha.segundaLinha)
         assertEquals(ConversaIcone.MAO, felipeLinha.icone)
         // D1: sem resposta do dono o pedido não volta sozinho. A tela diz a verdade.
-        assertEquals("Só volta quando você devolver", felipeLinha.terceiraLinha)
+        assertEquals("Espera você responder", felipeLinha.terceiraLinha)
         assertEquals("09:06", felipeLinha.data)
         val marcosLinha = m.linhas[1]
         assertEquals("2 conversas neste cliente", marcosLinha.segundaLinha)

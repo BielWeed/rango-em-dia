@@ -12,6 +12,7 @@ import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.ui.OrderMessages
+import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.conversas.safeConversationName
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.conversation.OutboxDispatcher
@@ -348,6 +349,17 @@ class OperationalMessageProcessor(
             // A casa falou agora: quem manda é a pausa de 1 hora dela.
             return novos.any { !it.own && routable(it) } && novos.none { it.own }
         }
+        /**
+         * O cliente (ou o tempo) devolveu a conversa ao robô e a casa pode não ter lido o recado: "sem cebola" e logo o "0" que o robô sugeriu.
+         * `null`: nada ficou por ler. Quem pediu "atendente" sem ter pedido nenhum desistiu de falar, e quem o robô não entendeu está tentando de novo.
+         */
+        suspend fun recadoPorLer(clientId: String?): OwnerNotice? {
+            val aviso = db.dao().humanNoticeRows(batch.identityHash).firstOrNull { it.deduplicationKey.startsWith("handoff:") }?.body
+            if (aviso == TextosDaCasa.DESISTI || aviso == TextosDaCasa.SO_PESSOA) return null
+            val pedido = clientId?.let { db.orders().newestOrderForClient(it) }?.takeIf { currentTime - it.createdAt < RECADO_DE_PEDIDO_MS }
+            if (pedido == null && aviso != TextosDaCasa.ALERGIA) return null
+            return OwnerNotice.PrecisaOlhar(batch.identityHash, AttentionReason.HUMAN, currentTime, pedido?.orderNumber)
+        }
         val outcome = try { db.withTransaction {
             ownerNotices.clear()
             expiredConfirmationClientId = null
@@ -412,6 +424,7 @@ class OperationalMessageProcessor(
                 RoomOrderSessionStore.retomarOuApagar(db, batch.identityHash, loadedBinding.clientId, currentTime)
                 dao.saveMessagingBinding(loadedBinding.copy(attentionReason = null, attentionAt = null))
                 ownerNotices += OwnerNotice.LeftWaiting(batch.identityHash)
+                recadoPorLer(loadedBinding.clientId)?.let { ownerNotices += it }
                 bindings.get(batch.identityHash)
             } else {
                 loadedBinding
@@ -944,9 +957,10 @@ class OperationalMessageProcessor(
                     dao.cancelPendingOutboxExceptCommittedConfirmations(batch.identityHash)
                     RoomOrderSessionStore.retomarOuApagar(db, batch.identityHash, clientId, currentTime)
                     dao.saveMessagingBinding(liveBinding!!.copy(attentionReason = null, attentionAt = null))
-                    // Pediu e voltou no mesmo lote: o dono não é avisado de nada. O aviso antigo, se houver, sai da bandeja.
+                    // O aviso de quem espera sai da bandeja (ou nem nasce, no mesmo lote). O recado que a casa pode não ter lido fica em outro.
                     ownerNotices.removeAll { it is OwnerNotice.StoreRequested && it.conversationId == batch.identityHash }
                     ownerNotices += OwnerNotice.LeftWaiting(batch.identityHash)
+                    recadoPorLer(clientId)?.let { ownerNotices += it }
                     humanNoticeId = null
                     lastReply = null
                     leftWaiting = true
@@ -1850,6 +1864,8 @@ class OperationalMessageProcessor(
         internal const val FUTURE_TIMESTAMP_SILENCE_REASON =
             "Mensagem com horário adiantado em relação ao relógio; o robô não respondeu"
         private const val ROBOT_ECHO_LOOKBACK = 30
+        /** Reclamação e Pix a devolver ainda são assunto no dia seguinte. */
+        private const val RECADO_DE_PEDIDO_MS = 24L * 60L * 60_000L
         private val IDENTITY_HASH_REGEX = Regex("wa:[0-9a-f]{64}")
         private val HORIZONTAL_SPACES = Regex("[ \t]+")
         private val REPEATED_BLANK_LINES = Regex("\n{3,}")

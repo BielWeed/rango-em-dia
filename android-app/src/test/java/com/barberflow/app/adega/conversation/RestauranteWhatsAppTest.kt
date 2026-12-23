@@ -217,6 +217,12 @@ class RestauranteWhatsAppTest {
         return processor().process(batch(event(body, time = now, mediaKind = mediaKind), conversationId = conversationId, label = label))
     }
 
+    /** Vários balões que chegam no mesmo lote. */
+    private suspend fun baloes(vararg textos: String): SendResult? {
+        now += 3_000L
+        return processor().process(batch(*textos.mapIndexed { i, t -> event(t, time = now - 200L * (textos.size - 1 - i)) }.toTypedArray()))
+    }
+
     private suspend fun allOrders(): List<OrderWithItems> {
         val store = OrderStore(db)
         return store.ordersBetween(0L, Long.MAX_VALUE).map { requireNotNull(store.order(it.id)) }
@@ -1185,6 +1191,31 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, say("2")); baloes("sem alface", "e entrega mais tarde")
         assertEquals("hora marcada não derruba o que ele já disse", "sem alface", pedido().observacao)
         assertEquals(SendResult.Sent, say("1")); assertEquals(1, allOrders().size)
+    }
+
+    /** O robô diz "avisei a casa" e, na mesma mensagem, sugere o 0. O 0 não pode apagar o que a casa ainda não leu. */
+    @Test
+    fun `zero after a note keeps the house warned about it`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1"))
+        fun porLer() = avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().filter { it.motivo == AttentionReason.HUMAN }
+        assertHouseCalled("esqueci de falar, é sem cebola"); assertEquals(SendResult.Sent, say("0"))
+        assertEquals(1, porLer().single().pedido); assertTrue("vem depois de tirar o aviso de espera", avisos.indexOfLast { it is OwnerNotice.LeftWaiting } < avisos.indexOf(porLer().single()))
+        // Os dois balões no mesmo lote: antes, o aviso nem nascia.
+        avisos.clear(); baloes("tira o arroz também", "0"); assertEquals(1, porLer().single().pedido); assertTrue(avisos.none { it is OwnerNotice.StoreRequested })
+        // Alergia avisa mesmo sem pedido; "atendente" sem pedido nenhum é desistência.
+        seedClient(otherChat, "c-bia", "Bia"); avisos.clear()
+        say("tenho alergia a camarão", otherChat, "Bia"); say("0", otherChat, "Bia"); assertEquals(1, porLer().size)
+        avisos.clear(); say("falar com a casa", otherChat, "Bia"); say("0", otherChat, "Bia"); assertTrue(porLer().isEmpty())
+    }
+
+    @Test
+    fun `note right after the pix receipt photo is not swallowed`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); avisos.clear(); now += 60_000L
+        processor().process(batch(event("📷 Foto", time = now - 300L, mediaKind = MediaKind.IMAGE), event("tira a cebola, por favor", time = now)))
+        assertTrue(isWaitingForStoreNow(db, chat)); assertTrue(avisos.any { it is OwnerNotice.StoreRequested })
+        assertTrue("o comprovante continua avisado", avisos.any { it is OwnerNotice.PrecisaOlhar && it.motivo == AttentionReason.PIX_RECEIPT })
     }
 
     /** Apagou os dados: o nome não pode continuar no aviso da bandeja nem na lista de confirmações que não saíram. */
