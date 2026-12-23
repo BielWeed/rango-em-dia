@@ -153,11 +153,14 @@ internal fun mostrarCarrinho(m: Montagem, casa: CasaNoTurno, avisos: List<String
 /** Larga o que estava pela metade. O carrinho fica, e uma conferência interrompida devolve o carrinho de antes dela. */
 fun Montagem.semPendencia(): Montagem = when (val k = conferencia) {
     null -> Montagem(maiorDeIdade = maiorDeIdade, carrinho = carrinho)
-    else -> Montagem(maiorDeIdade = idadeDepoisDe(k), carrinho = k.originais)
+    else -> Montagem(maiorDeIdade = idadeDepoisDe(k), carrinho = originaisDe(k))
 }
 
-/** Desistir de repetir devolve a resposta de antes, mas "menos de 18" dito agora vale para o pedido todo: a cerveja que já estava no carrinho sai ao fechar. */
+/** Desistir de repetir devolve a resposta de antes, mas "menos de 18" dito agora vale para o pedido todo. */
 private fun Montagem.idadeDepoisDe(k: EmConferencia): Boolean? = if (maiorDeIdade == false) false else k.idadeAntes
+
+/** O carrinho de antes da conferência, sem a bebida alcoólica de quem acabou de dizer que tem menos de 18. */
+private fun Montagem.originaisDe(k: EmConferencia): List<LinhaDoCarrinho> = if (maiorDeIdade == false) k.originais.filterNot { it.retrato.alcool } else k.originais
 
 /** Pergunta em que cabe mais de uma escolha. */
 internal fun aceitaVarias(m: Montagem) = m.tela == Tela.INGREDIENTES || (m.tela == Tela.ETAPA && m.limite.max > 1)
@@ -748,9 +751,11 @@ internal class Motor(private val casa: CasaNoTurno) {
 
     private fun conferido(m: Montagem, k: EmConferencia, avisos: List<String>): Passo {
         // Nada do pedido antigo está à venda: o carrinho que ele já tinha continua como estava.
-        val fica = if (k.repetindo && m.carrinho.isEmpty()) m.copy(carrinho = k.originais, maiorDeIdade = m.idadeDepoisDe(k)) else m
+        val volta = k.repetindo && m.carrinho.isEmpty()
+        val fica = if (volta) m.copy(carrinho = m.originaisDe(k), maiorDeIdade = m.idadeDepoisDe(k)) else m
+        val sairam = if (volta) (k.originais - fica.carrinho.toSet()).map { Mudanca.SoMaior(it.retrato.nome) } else emptyList()
         val pronta = fica.copy(conferencia = null).semPendencia()
-        if (m.carrinho.isEmpty()) return abrir(pronta, (avisos + k.mudancas.map(Avisos::mudanca)).distinct(), refeita = true)
+        if (m.carrinho.isEmpty()) return abrir(pronta, (avisos + (k.mudancas + sairam).map(Avisos::mudanca)).distinct(), refeita = true)
         return Passo.Conferido(pronta.copy(tela = Tela.CARRINHO), k.mudancas, k.repetindo)
     }
 }

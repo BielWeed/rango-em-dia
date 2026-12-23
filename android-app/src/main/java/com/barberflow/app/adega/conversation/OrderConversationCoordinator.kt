@@ -284,7 +284,8 @@ class OrderConversationCoordinator(
                     val pergunta = pedaco.endsWith('?') && pedaco.none { it.isDigit() }
                     if (pedaco.isNotEmpty() && !pergunta) enderecoJunto = (balao.textos + pedaco).joinToString(", ").take(MAX_TEXTO)
                 } else if (balao.pedido.parte == Parte.OBSERVACAO) {
-                    if (!ehCortesia(normalized, comSim = true)) observacaoCom(balao.textos.joinToString(" "), pedaco)?.let { numerosJuntos = balao.copy(textos = listOf(it)) }
+                    val junta = if (ehCortesia(normalized, comSim = true)) null else observacaoCom(balao.textos.joinToString(" "), pedaco)
+                    if (junta != null) numerosJuntos = balao.copy(textos = listOf(junta))
                 } else if (cabeNaResposta(balao.pedido, balao.textos, pedaco)) {
                     numerosJuntos = balao.copy(textos = balao.textos + pedaco)
                 }
