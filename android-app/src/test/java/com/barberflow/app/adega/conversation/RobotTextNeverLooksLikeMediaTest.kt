@@ -326,6 +326,7 @@ class RobotTextNeverLooksLikeMediaTest {
         return listOf(true, false).flatMap { emojis ->
             listOf(
                 OrderMessages.customerDispatchText(withItems, withEmojis = emojis),
+                OrderMessages.customerAcceptedText(withItems, java.time.ZoneId.of("America/Sao_Paulo"), 0L),
                 OrderMessages.customerDispatchText(
                     OrderWithItems(order.copy(customerNameSnapshot = "", needsBottleExchange = false, containsAlcohol = false, paymentMethod = PaymentMethod.PIX, cashChangeForCents = null), listOf(item)),
                     withEmojis = emojis,

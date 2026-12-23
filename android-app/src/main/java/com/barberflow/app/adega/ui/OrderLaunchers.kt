@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import com.barberflow.app.adega.data.resolveStoreTimeZone
+import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderWithItems
@@ -64,7 +66,8 @@ internal suspend fun notifyCustomerDetailed(
     context,
     db,
     order,
-    OrderMessages.customerDispatchText(order, withEmojis = withEmojis, enderecoDaCasa = db.restaurante().casa()?.enderecoDaCasa.orEmpty()),
+    if (order.order.status == OrderStatus.ACCEPTED) OrderMessages.customerAcceptedText(order, resolveStoreTimeZone(db), pedidosNowEpochMs())
+    else OrderMessages.customerDispatchText(order, withEmojis = withEmojis, enderecoDaCasa = db.restaurante().casa()?.enderecoDaCasa.orEmpty()),
 )
 
 internal suspend fun notifyCustomerDetailed(context: Context, db: AppDatabase, order: OrderWithItems, text: String): NotifyCustomerResult {

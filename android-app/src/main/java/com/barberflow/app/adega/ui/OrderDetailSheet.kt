@@ -111,8 +111,8 @@ internal const val ORDER_CONVERSATION_NOT_FOUND = "Não achei a conversa deste p
 
 /**
  * Folha do pedido (`06-pedido-aberto.png`): etapas, itens + entrega + casco + total, endereço,
- * pagamento, aviso de documento, ação principal, "Mandar ao entregador", "Avisar cliente" (só
- * habilitado depois de "Saiu"), "Bloquear número" e "Cancelar pedido" com confirmação.
+ * pagamento, aviso de documento, ação principal, "Mandar ao entregador", "Avisar cliente" (aceito
+ * ou saiu), "Bloquear número" e "Cancelar pedido" com confirmação.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -544,11 +544,11 @@ internal fun OrderDetailSheet(
             }
 
             // Botões secundários lado a lado: "Mandar ao entregador" e "Avisar cliente".
-            // "Avisar cliente" aparece também em ACCEPTED (como no PNG), mas desligado até "Saiu".
+            // "Avisar cliente" em preparo diz que foi aceito e a previsão; depois, que saiu ou está pronto.
             val showSecondaryActions =
                 order.status == OrderStatus.ACCEPTED || order.status == OrderStatus.OUT_FOR_DELIVERY
             if (showSecondaryActions) {
-                val canNotifyCustomer = !host.busy && order.status == OrderStatus.OUT_FOR_DELIVERY
+                val canNotifyCustomer = !host.busy
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),

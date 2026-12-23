@@ -127,6 +127,14 @@ internal object OrderMessages {
         return blocks.joinToString("\n\n")
     }
 
+    /** "Avisar cliente" logo depois de aceitar: o robô prometeu que a casa ia conferir e avisar. Hora que já passou não se promete. */
+    fun customerAcceptedText(order: OrderWithItems, zone: ZoneId, now: Long): String {
+        val o = order.order
+        val nome = firstNameOf(o.customerNameSnapshot).let { if (it.isEmpty()) "" else ", $it" }
+        val previsao = o.previsaoAte?.takeIf { it > now }?.let { "\n${if (o.isPickup) "Pronto" else "Entrega"} até ${formatClockTime(it, zone).replace(':', 'h')}." }.orEmpty()
+        return "*Seu pedido #${o.orderNumber} foi aceito$nome!*\nJá está em preparo.$previsao"
+    }
+
     /** Monta a mensagem de "Avisar cliente" (saiu para entrega, `roteiro-conversa.md` §5). */
     fun customerDispatchText(order: OrderWithItems, withEmojis: Boolean, enderecoDaCasa: String = ""): String {
         val o = order.order

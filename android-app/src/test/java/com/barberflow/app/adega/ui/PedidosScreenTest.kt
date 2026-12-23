@@ -699,7 +699,7 @@ class PedidosScreenTest : ShellHarness() {
     }
 
     @Test
-    fun `order detail sheet guards notify until dispatched, shares with courier and cancels with confirmation`() {
+    fun `order detail sheet tells the client it was accepted, shares with courier and cancels with confirmation`() {
         val created = runBlocking {
             val order = createAnaCashOrder()
             val store = OrderStore(db)
@@ -723,7 +723,9 @@ class PedidosScreenTest : ShellHarness() {
             "Avisar cliente",
             "Cancelar pedido",
         )
-        assertTrue("Avisar cliente deve ficar desligado enquanto EM PREPARO", activity.isButtonDisabled("Avisar cliente"))
+        activity.click("Avisar cliente")
+        val aceito = activity.awaitStartedActivity()
+        assertEquals(OrderMessages.customerAcceptedText(created, zone, fixedNow), requireNotNull(aceito.data).getQueryParameter("text"))
 
         activity.click("Mandar ao entregador")
         val chooserIntent = activity.awaitStartedActivity()

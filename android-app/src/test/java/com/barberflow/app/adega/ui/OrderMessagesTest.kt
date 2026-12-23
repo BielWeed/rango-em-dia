@@ -135,6 +135,15 @@ class OrderMessagesTest {
     }
 
     @Test
+    fun `accepted order tells the client the promised time only while it is still ahead`() {
+        val base = lucasOrder14(); val treze = epochMs(13, 5)
+        val o = base.copy(order = base.order.copy(previsaoAte = treze))
+        assertEquals("*Seu pedido #14 foi aceito, Lucas!*\nJá está em preparo.\nEntrega até 13h05.", OrderMessages.customerAcceptedText(o, zone, treze - 1))
+        assertEquals("*Seu pedido #14 foi aceito, Lucas!*\nJá está em preparo.", OrderMessages.customerAcceptedText(o, zone, treze))
+        assertTrue(OrderMessages.customerAcceptedText(o.copy(order = o.order.copy(recebimento = Recebimento.RETIRADA)), zone, 0L).endsWith("Pronto até 13h05."))
+    }
+
+    @Test
     fun `pickup customer is told it is ready and not on the way`() {
         val base = lucasOrder14()
         val o = base.copy(order = base.order.copy(recebimento = Recebimento.RETIRADA))
