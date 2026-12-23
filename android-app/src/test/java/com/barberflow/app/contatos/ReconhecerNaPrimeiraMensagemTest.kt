@@ -170,6 +170,16 @@ class ReconhecerNaPrimeiraMensagemTest {
         assertTrue(bindings.block(chat)); assertEquals("bloquear de novo apaga a marca", 0, db.dao().inboundEventCount(soltaEventKey(chat)))
     }
 
+    /** Sem agenda para conferir, a conversa solta volta bloqueada, mas nunca com o cadastro da outra Maria. */
+    @Test fun `released conversation never takes the blocked record when the contacts cannot be read`() = runBlocking {
+        val dia = 86_400_000L
+        db.dao().saveClient(ClientEntity("maria", "Maria", telefone, source = encodeOrigem(OrigemCliente.Contatos("Maria"))))
+        agenda(celular("Maria", id = 1), celular("Maria", numero = "(34) 99111-0000", id = 2)); val dela = marcador("lookup-maria", "Maria", clientId = "maria")
+        bindings.observe(chat, "Maria", clock); assertTrue(bindings.unblock(chat, clock))
+        bindings.observe(chat2, "Outro", clock + 8 * dia); fonte.leitura = LeituraContatos.Falhou
+        bindings.observe(chat, "Maria", clock + 8 * dia + 5_000L); assertTrue(bindings.get(chat)!!.blocked); assertNull(bindings.get(chat)!!.clientId); assertNotNull(bindings.get(dela))
+    }
+
     /** A dona apagou o contato da Maria bloqueada: na agenda só sobrou a outra, de outro telefone. */
     @Test fun `the only contact left with the name is another person and does not get the blocked record`() = runBlocking {
         db.dao().saveClient(ClientEntity("maria", "Maria", telefone, source = encodeOrigem(OrigemCliente.Contatos("Maria"))))

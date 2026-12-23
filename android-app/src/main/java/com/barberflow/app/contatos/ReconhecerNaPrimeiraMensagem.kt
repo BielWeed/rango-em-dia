@@ -108,13 +108,16 @@ internal suspend fun reconhecerNaPrimeiraMensagem(
     // Duas "Maria", e só uma foi bloqueada: ligar esta ao cadastro da outra mostraria a ela o endereço da outra no Desbloquear.
     val outraPessoa = comEsteNome.isNotEmpty() && agendaMostraOutraPessoa(agenda, chave, marcado?.phone)
     // A dona já soltou esta conversa: o marcador da outra Maria, que fica guardado, não pode bloqueá-la de novo.
-    val solta = outraPessoa && dao.inboundEventCount(soltaEventKey(id)) > 0
+    val jaSolta = dao.inboundEventCount(soltaEventKey(id)) > 0
+    val separadaPelaDona = dao.inboundEventCount(separadaEventKey(id)) > 0
+    val solta = jaSolta && (outraPessoa || separadaPelaDona)
     val marcadores = if (solta) comEsteNome.filter { it.clientId == null } else comEsteNome
     if (marcadores.isNotEmpty()) {
         // Mais de um marcador com o mesmo nome (homônimos): não dá para saber de quem é; nasce bloqueada SEM cliente, e só um
         // marcador é consumido. Cliente apagado enquanto o marcador esperava também não vira vínculo.
         // Conversa que a dona separou também nasce bloqueada SEM cliente: ligada ao do marcador, voltaria a ser dele no Desbloquear.
-        val separada = dao.inboundEventCount(separadaEventKey(id)) > 0 || outraPessoa
+        // Sem conseguir ler a agenda, a marca de solta ainda diz que esta não é a pessoa do cadastro bloqueado.
+        val separada = separadaPelaDona || outraPessoa || jaSolta
         val dono = marcadores.map { it.clientId }.distinct().singleOrNull()
             ?.takeIf { marcado -> !separada && dao.client(marcado).let { it != null && it.anonymizedAt == null } }
         // Todos apontam para o mesmo cliente que existe: são o mesmo bloqueio gravado por dois caminhos (contato e cliente), saem juntos.
