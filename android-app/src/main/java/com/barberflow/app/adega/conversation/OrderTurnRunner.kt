@@ -21,6 +21,7 @@ import java.util.UUID
 import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.entende
 import com.barberflow.app.cardapio.mexeNoPedido
+import com.barberflow.app.cardapio.ordemNoEndereco
 import com.barberflow.app.cardapio.respostaDaCasa
 
 /** Sessão de conversa persistida por conversa para retomar o estado entre turnos. */
@@ -312,7 +313,7 @@ class OrderTurnRunner(
 
     /** "Voltar", "mudar bairro" ou "vou buscar" logo depois da rua: é ordem sobre o endereço, e não pedaço dele. */
     internal suspend fun mandaNoEndereco(clientId: String, texto: String, now: Long): Boolean =
-        restaurante?.loja(clientId, now)?.let { mandaNoEndereco(texto, it) } == true
+        restaurante?.loja(clientId, now)?.let { ordemNoEndereco(texto, it) } == true
 
     internal suspend fun saveSession(
         conversationId: String,
