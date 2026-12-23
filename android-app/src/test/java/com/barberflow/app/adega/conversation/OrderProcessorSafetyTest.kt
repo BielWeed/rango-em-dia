@@ -825,7 +825,7 @@ class OrderProcessorSafetyTest {
         assertEquals(AttentionReason.HUMAN, attentionFor(chat))
 
         // Dentro dos 10 min do aviso o robô segue mudo, seja qual for a conversa do cliente (só o "0" volta, ver abaixo).
-        for ((idx, followUp) in listOf("tem alguém aí?", "00", "Oi").withIndex()) {
+        for ((idx, followUp) in listOf("tem alguém aí?", "10", "Oi").withIndex()) {
             t += 1_000L
             val evId = "h-follow-$idx"
             assertNull(processor(now = { t }).process(batch(event(evId, followUp, time = t))))

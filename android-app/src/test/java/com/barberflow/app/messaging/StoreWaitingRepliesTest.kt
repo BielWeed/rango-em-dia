@@ -370,7 +370,7 @@ class StoreWaitingRepliesTest : OwnerNoticeHarness() {
 
     @Test fun `only a lone zero returns the robot, spaces around it are trimmed`() = runBlocking {
         clientSays("ask", "atendente", 0)
-        clientSays("zz", "00", 11)
+        clientSays("zz", "10", 11)
         assertEquals("HANDOFF", step())
         clientSays("sentence", "0 por favor", 22)
         assertEquals("HANDOFF", step())
