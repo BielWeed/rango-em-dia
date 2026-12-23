@@ -351,11 +351,10 @@ class OperationalMessageProcessor(
         }
         /**
          * O cliente (ou o tempo) devolveu a conversa ao robô e a casa pode não ter lido o recado: "sem cebola" e logo o "0" que o robô sugeriu.
-         * `null`: nada ficou por ler. Quem pediu "atendente" sem ter pedido nenhum desistiu de falar, e quem o robô não entendeu está tentando de novo.
+         * `null`: nada ficou por ler. Sem pedido nenhum, quem mandou "atendente" e depois "0" desistiu de falar (alergia avisa sempre).
          */
         suspend fun recadoPorLer(clientId: String?): OwnerNotice? {
             val aviso = db.dao().humanNoticeRows(batch.identityHash).firstOrNull { it.deduplicationKey.startsWith("handoff:") }?.body
-            if (aviso == TextosDaCasa.DESISTI || aviso == TextosDaCasa.SO_PESSOA) return null
             val pedido = clientId?.let { db.orders().newestOrderForClient(it) }?.takeIf { currentTime - it.createdAt < RECADO_DE_PEDIDO_MS }
             if (pedido == null && aviso != TextosDaCasa.ALERGIA) return null
             return OwnerNotice.PrecisaOlhar(batch.identityHash, AttentionReason.HUMAN, currentTime, pedido?.orderNumber)

@@ -67,7 +67,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // O "sim" repetido da confirmação também não. Passado um minuto, "sim" responde a um recado da casa ("se já fez o Pix, responda
         // aqui para a casa devolver") e precisa chegar lá, mesmo com outro pedido aberto.
         val acabouDeConfirmar = ctx.cancelado == null && emAndamento(ctx).any { ctx.now - it.createdAt < SIM_REPETIDO_MS }
-        if (ehCortesia(dito, comSim = acabouDeConfirmar)) { if (antes.step == OrderStep.COMPLETE || ((noMenu || s.step == OrderStep.START) && aberto != null)) return OrderDecision.Reply(antes, reply = null) }
+        if (ehCortesia(dito, comSim = acabouDeConfirmar)) { if (antes.step == OrderStep.COMPLETE || ((noMenu || s.step == OrderStep.START) && aberto != null)) return OrderDecision.Reply(if (s.step == OrderStep.START) s else antes, reply = null) }
         // Fora de uma pergunta, quem já pediu e escreve com palavras está falando do pedido dele.
         if (s.step == OrderStep.COMPLETE || noMenu || s.step == OrderStep.START) sobreOPedido(s, dito, aberto, ctx, loja)?.let { return it }
         return when {

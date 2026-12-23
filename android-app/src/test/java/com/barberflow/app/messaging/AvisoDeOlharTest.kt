@@ -50,7 +50,7 @@ class AvisoDeOlharTest : OwnerNoticeHarness() {
         chega(AttentionReason.PIX_RECEIPT); OwnerNoticeDelivery.deliver(context, db, OwnerNotice.LeftWaiting(chat))
         OwnerNoticeDelivery.deliver(context, db, OwnerNotice.PrecisaOlhar(chat, AttentionReason.HUMAN, clock, pedido = 12))
         assertNotNull(aviso()); val r = requireNotNull(recado())
-        assertEquals("Lucas Teste deixou um recado", r.title()); assertEquals("Tem o pedido #12. Leia a conversa no WhatsApp: o robô já voltou a atender.", r.bigText())
+        assertEquals("Lucas Teste quis falar com a casa", r.title()); assertEquals("O último pedido é o #12. Leia a conversa no WhatsApp: o robô já voltou a atender.", r.bigText())
         assertEquals("PEDIDOS", shadowOf(r.contentIntent).savedIntent.getStringExtra(MainActivity.EXTRA_OPEN_TAB)); assertFalse("nada tocou ainda", r.mudo)
         OwnerNoticeDelivery.deliver(context, db, OwnerNotice.PrecisaOlhar(chat, AttentionReason.HUMAN, clock + 60_000L)); assertTrue("já tocou uma vez", requireNotNull(recado()).mudo)
         StoreRequestAlerts(context).ownerReturned(chat); assertNull(recado()); assertNull(aviso())

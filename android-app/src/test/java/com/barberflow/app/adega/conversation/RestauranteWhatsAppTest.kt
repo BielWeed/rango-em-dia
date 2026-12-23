@@ -217,12 +217,6 @@ class RestauranteWhatsAppTest {
         return processor().process(batch(event(body, time = now, mediaKind = mediaKind), conversationId = conversationId, label = label))
     }
 
-    /** Vários balões que chegam no mesmo lote. */
-    private suspend fun baloes(vararg textos: String): SendResult? {
-        now += 3_000L
-        return processor().process(batch(*textos.mapIndexed { i, t -> event(t, time = now - 200L * (textos.size - 1 - i)) }.toTypedArray()))
-    }
-
     private suspend fun allOrders(): List<OrderWithItems> {
         val store = OrderStore(db)
         return store.ordersBetween(0L, Long.MAX_VALUE).map { requireNotNull(store.order(it.id)) }
@@ -1203,6 +1197,9 @@ class RestauranteWhatsAppTest {
         assertEquals(1, porLer().single().pedido); assertTrue("vem depois de tirar o aviso de espera", avisos.indexOfLast { it is OwnerNotice.LeftWaiting } < avisos.indexOf(porLer().single()))
         // Os dois balões no mesmo lote: antes, o aviso nem nascia.
         avisos.clear(); baloes("tira o arroz também", "0"); assertEquals(1, porLer().single().pedido); assertTrue(avisos.none { it is OwnerNotice.StoreRequested })
+        // O robô não entendeu, o cliente explicou com ele já calado e mandou o 0: também ficou por ler.
+        for (fala in listOf("qwe", "asd", "zxc")) say(fala)
+        assertTrue(isWaitingForStoreNow(db, chat)); say("o meu veio sem o refrigerante"); avisos.clear(); say("0"); assertEquals(1, porLer().single().pedido)
         // Alergia avisa mesmo sem pedido; "atendente" sem pedido nenhum é desistência.
         seedClient(otherChat, "c-bia", "Bia"); avisos.clear()
         say("tenho alergia a camarão", otherChat, "Bia"); say("0", otherChat, "Bia"); assertEquals(1, porLer().size)

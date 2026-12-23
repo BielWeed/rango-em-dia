@@ -37,6 +37,7 @@ class ConversaDoRestauranteTest {
         var pixCancelado: Order? = null
         var chaves = 0
         var avisoSaiu = true
+        var venceu = false
         val conversa = ConversaDoRestaurante { "k${++chaves}" }
         var s = OrderConversationState(orderKey = "k0")
         lateinit var d: OrderDecision.Reply
@@ -46,7 +47,7 @@ class ConversaDoRestauranteTest {
             val agora = Instant.parse("2026-12-25T$hora:00-03:00")
             val turnos = cardapio.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }.flatMap { c -> (1..7).map { Turno("${c.id}-$it", c.id, it, 660, 660, 840) } }
             val loja: LojaNoTurno = SampleRestaurante.loja(cardapio, agora).copy(casa = casaNoTurno(cardapio, turnos, casa, agora, SampleRestaurante.FUSO))
-            return AdegaTestFixture.context(customer = cliente, openOrders = abertos, now = agora.toEpochMilli()).copy(loja = loja, closedNoticeDelivered = avisoSaiu, cancelado = cancelado, pixCancelado = pixCancelado)
+            return AdegaTestFixture.context(customer = cliente, openOrders = abertos, now = agora.toEpochMilli()).copy(loja = loja, closedNoticeDelivered = avisoSaiu, cancelado = cancelado, pixCancelado = pixCancelado, timedOut = venceu)
         }
 
         fun diz(vararg falas: String): Papo {
@@ -173,6 +174,9 @@ class ConversaDoRestauranteTest {
     @Test fun agradecerComAConversaNoComecoNaoTrazOMenu() {
         val p = depoisDoPedido().apply { s = OrderConversationState(orderKey = "k0") }.diz("ok, obrigado!"); assertNull(p.fala); assertTrue(p.d.effects.isEmpty())
         assertTrue("sem pedido, o menu ajuda", "1 Fazer pedido" in Papo("12:00").diz("obrigado").fala!!)
+        // O segundo pedido, largado no endereço, já venceu: agradecer não pode trazê-lo de volta para a mensagem seguinte.
+        val velho = naEntrega().apply { abertos = p.abertos; venceu = true }.diz("obrigado"); assertNull(velho.fala)
+        assertEquals(OrderStep.START, velho.s.step); assertTrue(velho.s.pedido.montagem.carrinho.isEmpty())
     }
 
     /** O pino mandado mais tarde virava "vai junto com o endereço", e ninguém ficava sabendo. */
