@@ -77,7 +77,9 @@ internal class StoreRequestAlerts(
     /** Tira o aviso desta conversa da bandeja. Nunca lança. */
     fun cancel(conversationId: String) {
         try {
-            context.getSystemService(NotificationManager::class.java)?.cancel(conversationId, NOTIFICATION_ID)
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager?.cancel(conversationId, NOTIFICATION_ID)
+            manager?.cancel(conversationId, AvisoDeOlhar.NOTIFICATION_ID)
         } catch (error: Exception) {
             Log.w(TAG, "não consegui limpar o aviso de pedido da loja: ${error.javaClass.simpleName}")
         }
@@ -135,7 +137,7 @@ internal class StoreRequestAlerts(
             .build()
     }
 
-    private fun ensureChannel() {
+    internal fun ensureChannel() {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         // Criar um canal que já existe não muda nada: o que o dono ajustou nas configurações do celular vale.
         manager.createNotificationChannel(

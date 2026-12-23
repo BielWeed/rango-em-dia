@@ -7,6 +7,7 @@ import androidx.sqlite.db.SimpleSQLiteQuery
 import com.barberflow.app.adega.conversation.OrderConversationCoordinator
 import com.barberflow.app.adega.conversation.ProductionOrderEngine
 import com.barberflow.app.adega.conversation.RoomOrderSessionStore
+import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.conversas.safeConversationName
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.conversation.OutboxDispatcher
@@ -938,6 +939,7 @@ class OperationalMessageProcessor(
                         streak += 1
                         if (streak >= LOOP_BREAKER_LIMIT) {
                             loopPaused = true
+                            ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, AttentionReason.LOOP, currentTime)
                             cancelAllPending()
                             lastReply = null
                             continue
@@ -953,6 +955,7 @@ class OperationalMessageProcessor(
                         humanNoticeId = result.outboxId
                         ownerNotices += OwnerNotice.StoreRequested(batch.identityHash, currentTime)
                     }
+                    result.olharPor?.let { ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, it, currentTime) }
                     result.orderCreatedId?.let { ownerNotices += OwnerNotice.OrderCreated(it) }
                 }
             }

@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import com.barberflow.app.MainActivity
 import com.barberflow.app.R
 import com.barberflow.app.adega.data.OrderStore
+import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.OrderItem
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.ui.AdegaMoney
@@ -33,6 +34,9 @@ sealed interface OwnerNotice {
      * robô" (`ownerReturned`), limpando também a janela de som de 30 min.
      */
     data class LeftWaiting(val conversationId: String, val resetThrottle: Boolean = false) : OwnerNotice
+
+    /** Chegou o que o robô não resolve (áudio, foto, comprovante de Pix) ou ele não entendeu: a casa precisa abrir a conversa. */
+    data class PrecisaOlhar(val conversationId: String, val motivo: AttentionReason, val at: Long = System.currentTimeMillis()) : OwnerNotice
 
     /** O robô gravou um pedido novo (só quando o pedido foi criado de verdade nesta rodada). */
     data class OrderCreated(val orderId: String) : OwnerNotice
@@ -68,6 +72,7 @@ internal object OwnerNoticeDelivery {
                 } else {
                     StoreRequestAlerts(context).cancel(notice.conversationId)
                 }
+                is OwnerNotice.PrecisaOlhar -> deliverOlhar(context, db, notice)
                 is OwnerNotice.OrderCreated -> deliverOrder(context, db, notice.orderId, OrderNoticeKind.CREATED)
                 is OwnerNotice.OrderCancelled -> deliverOrder(context, db, notice.orderId, OrderNoticeKind.CANCELLED)
             }
@@ -91,6 +96,17 @@ internal object OwnerNoticeDelivery {
         val rings = throttle.allows(conversationId, at)
         val posted = StoreRequestAlerts(context).raise(conversationId, safeConversationName(binding, client), silent = !rings)
         if (posted && rings) throttle.record(conversationId, at)
+    }
+
+    private suspend fun deliverOlhar(context: Context, db: AppDatabase, notice: OwnerNotice.PrecisaOlhar) {
+        val binding = db.dao().messagingBinding(notice.conversationId) ?: return
+        if (binding.blocked) return
+        val nome = safeConversationName(binding, binding.clientId?.let { db.dao().client(it) })
+        // Cinco áudios seguidos tocam uma vez. Comprovante e "não entendi" sempre tocam: dinheiro e pedido parado não esperam.
+        val throttle = StoreRequestThrottle(context)
+        val chave = "olhar:${notice.conversationId}"
+        val toca = notice.motivo != AttentionReason.MEDIA || throttle.allows(chave, notice.at)
+        if (AvisoDeOlhar(context).avisar(notice.conversationId, nome, notice.motivo, silencioso = !toca) && toca) throttle.record(chave, notice.at)
     }
 
     private suspend fun deliverOrder(context: Context, db: AppDatabase, orderId: String, kind: OrderNoticeKind) {
@@ -148,6 +164,7 @@ internal object OwnerNoticeDelivery {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             for (active in manager.activeNotifications) {
                 if (active.id == StoreRequestAlerts.NOTIFICATION_ID ||
+                    active.id == AvisoDeOlhar.NOTIFICATION_ID ||
                     active.id == OrderAlerts.NOTIFICATION_ID ||
                     active.id == BlindWindowNotice.NOTIFICATION_ID
                 ) {

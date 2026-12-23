@@ -12,6 +12,7 @@ import com.barberflow.app.adega.data.RoomCatalogRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.Neighborhood
+import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.StatusChangeResult
@@ -36,6 +37,7 @@ import com.barberflow.app.messaging.OperationalEvent
 import com.barberflow.app.messaging.OperationalIdentitySource
 import com.barberflow.app.messaging.OperationalMessageProcessor
 import com.barberflow.app.messaging.ReturnToRobotResult
+import com.barberflow.app.messaging.OwnerNotice
 import com.barberflow.app.messaging.SendResult
 import com.barberflow.app.messaging.isWaitingForStoreNow
 import kotlinx.coroutines.async
@@ -80,6 +82,7 @@ class RestauranteWhatsAppTest {
     private lateinit var fake: FakeMessagingAdapter
     private var now: Long = 0L
     private var eventSeq: Int = 0
+    private val avisos = mutableListOf<OwnerNotice>()
 
     @Before
     fun setUp() = runBlocking<Unit> {
@@ -174,6 +177,7 @@ class RestauranteWhatsAppTest {
         adapter = adapter,
         enabled = { true },
         now = at,
+        onOwnerNotice = { avisos += it },
     )
 
     private fun event(
@@ -772,6 +776,24 @@ class RestauranteWhatsAppTest {
         assertTrue(OrderStore(db).moveStatus(allOrders().single().order.id, OrderStatus.CANCELLED, now, "Acabou um item") is StatusChangeResult.Moved)
         assertHouseCalled("já fiz o pix")
         assertTrue(fake.sent.last().second, fake.sent.last().second.contains("pedido #1"))
+    }
+
+    @Test
+    fun `audio, pix photo and three misunderstandings warn the house as the reply promises`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        fun motivos() = avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo }
+        assertEquals(SendResult.Sent, say("Oi"))
+        assertEquals(SendResult.Sent, say("", mediaKind = MediaKind.AUDIO))
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("já avisei a casa"))
+        assertEquals(listOf(AttentionReason.MEDIA), motivos())
+        assertEquals(SendResult.Sent, say("0"))
+        reachSummary()
+        assertEquals(SendResult.Sent, say("1"))
+        assertEquals(SendResult.Sent, say("", mediaKind = MediaKind.IMAGE))
+        assertEquals(listOf(AttentionReason.MEDIA, AttentionReason.PIX_RECEIPT), motivos())
+        for (ruim in listOf("0", "77", "78", "79")) say(ruim)
+        assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("Não consegui entender. Já avisei a casa"))
+        assertEquals(AttentionReason.LOOP, motivos().last())
     }
 
     @Test

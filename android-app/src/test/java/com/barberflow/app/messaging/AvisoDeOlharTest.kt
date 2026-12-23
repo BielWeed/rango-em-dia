@@ -1,0 +1,49 @@
+package com.barberflow.app.messaging
+
+import android.app.Notification
+import com.barberflow.app.MainActivity
+import com.barberflow.app.adega.domain.AttentionReason
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** "Já avisei a casa" precisa ser verdade: áudio, comprovante e "não entendi" chegam no celular do dono. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class AvisoDeOlharTest : OwnerNoticeHarness() {
+    private fun aviso(id: String = chat): Notification? = shadowOf(manager).getNotification(id, AvisoDeOlhar.NOTIFICATION_ID)
+    private suspend fun chega(motivo: AttentionReason, at: Long = clock) = OwnerNoticeDelivery.deliver(context, db, OwnerNotice.PrecisaOlhar(chat, motivo, at))
+    private val Notification.mudo get() = groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY
+
+    @Test fun `each reason says who and what to do and opens the right tab`() = runBlocking {
+        chega(AttentionReason.PIX_RECEIPT)
+        val pix = requireNotNull(aviso())
+        assertEquals("Lucas Teste mandou a imagem do Pix", pix.title())
+        assertEquals("Confira no banco se o dinheiro caiu antes de aceitar o pedido.", pix.bigText())
+        assertEquals("PEDIDOS", shadowOf(pix.contentIntent).savedIntent.getStringExtra(MainActivity.EXTRA_OPEN_TAB))
+        assertEquals("Um cliente precisa da casa", requireNotNull(pix.publicVersion).title())
+        chega(AttentionReason.LOOP)
+        assertEquals("O robô não entendeu Lucas Teste", requireNotNull(aviso()).title())
+        assertEquals("CLIENTES", shadowOf(requireNotNull(aviso()).contentIntent).savedIntent.getStringExtra(MainActivity.EXTRA_OPEN_TAB))
+    }
+
+    @Test fun `many audios ring once but a pix receipt always rings`() = runBlocking {
+        chega(AttentionReason.MEDIA); assertFalse(requireNotNull(aviso()).mudo)
+        chega(AttentionReason.MEDIA, clock + 60_000L); assertTrue(requireNotNull(aviso()).mudo)
+        chega(AttentionReason.PIX_RECEIPT, clock + 61_000L); assertFalse(requireNotNull(aviso()).mudo)
+        chega(AttentionReason.MEDIA, clock + StoreRequestThrottle.WINDOW_MS); assertFalse(requireNotNull(aviso()).mudo)
+    }
+
+    @Test fun `giving the conversation back and erasing data clear it, and a blocked contact never warns`() = runBlocking {
+        chega(AttentionReason.LOOP); StoreRequestAlerts(context).ownerReturned(chat); assertNull(aviso())
+        chega(AttentionReason.LOOP); OwnerNoticeDelivery.cancelAll(context); assertNull(aviso())
+        assertTrue(bindings.block(chat)); chega(AttentionReason.LOOP); assertNull(aviso())
+    }
+}

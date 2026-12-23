@@ -1,0 +1,80 @@
+package com.barberflow.app.messaging
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import com.barberflow.app.MainActivity
+import com.barberflow.app.R
+import com.barberflow.app.adega.domain.AttentionReason
+import com.barberflow.app.ui.shell.MainTab
+
+/**
+ * Aviso no celular de que uma conversa precisa de olho humano sem o cliente ter pedido: comprovante de Pix, áudio ou foto, e o robô que
+ * não entendeu. É o que torna verdade o "já avisei a casa" que o cliente lê.
+ *
+ * Usa o canal de [StoreRequestAlerts] (mesmo assunto, um ajuste só para o dono), um aviso por conversa, sem nome na tela bloqueada.
+ */
+internal class AvisoDeOlhar(context: Context) {
+    private val context: Context = context.applicationContext ?: context
+
+    /** Devolve `true` só se o aviso saiu. Nunca lança. */
+    fun avisar(conversationId: String, nome: String, motivo: AttentionReason, silencioso: Boolean): Boolean = try {
+        if (!RobotAlerts.canPost(context)) return false
+        StoreRequestAlerts(context).ensureChannel()
+        if (RobotAlerts.isChannelBlocked(context, StoreRequestAlerts.CHANNEL_ID)) return false
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+        manager.notify(conversationId, NOTIFICATION_ID, montar(conversationId, nome, motivo, silencioso))
+        true
+    } catch (error: Exception) {
+        Log.w(TAG, "aviso de conversa para olhar não saiu: ${error.javaClass.simpleName}")
+        false
+    }
+
+    private fun montar(conversationId: String, nome: String, motivo: AttentionReason, silencioso: Boolean): Notification {
+        val quem = nome.trim().takeUnless { StoreRequestAlerts.isPlaceholderName(it) } ?: "Um cliente"
+        val aba = if (motivo == AttentionReason.PIX_RECEIPT) MainTab.PEDIDOS else MainTab.CLIENTES
+        val abrir = PendingIntent.getActivity(
+            context,
+            NOTIFICATION_ID * 31 + conversationId.hashCode(),
+            MainActivity.openTabIntent(context, aba, Uri.Builder().scheme("rangoemdia").authority("olhar").appendPath(conversationId).build()),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val generico = NotificationCompat.Builder(context, StoreRequestAlerts.CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_robo).setContentTitle(TITULO_PUBLICO).build()
+        return NotificationCompat.Builder(context, StoreRequestAlerts.CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_robo)
+            .setContentTitle(titulo(quem, motivo))
+            .setContentText(texto(motivo))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(texto(motivo)))
+            .setContentIntent(abrir)
+            .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(generico)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(if (silencioso) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
+            .setSilent(silencioso)
+            .build()
+    }
+
+    companion object {
+        private const val TAG = "AvisoDeOlhar"
+        const val NOTIFICATION_ID = 7120
+        const val TITULO_PUBLICO = "Um cliente precisa da casa"
+
+        fun titulo(quem: String, motivo: AttentionReason): String = when (motivo) {
+            AttentionReason.PIX_RECEIPT -> "$quem mandou a imagem do Pix"
+            AttentionReason.LOOP -> "O robô não entendeu $quem"
+            else -> "$quem mandou algo que o robô não lê"
+        }
+
+        fun texto(motivo: AttentionReason): String = when (motivo) {
+            AttentionReason.PIX_RECEIPT -> "Confira no banco se o dinheiro caiu antes de aceitar o pedido."
+            AttentionReason.LOOP -> "Ele parou de responder nessa conversa. Responda no WhatsApp e, quando terminar, devolva ao robô na tela Clientes."
+            else -> "Pode ser áudio, foto ou localização. Abra a conversa no WhatsApp. O robô continua atendendo."
+        }
+    }
+}

@@ -25,6 +25,8 @@ data class InboundTurnResult(
     val unrecognizedInput: Boolean,
     /** O cliente pediu uma pessoa nesta rodada (a conversa foi para atendimento da loja). Só o robô de verdade avisa o dono. */
     val humanRequested: Boolean = false,
+    /** A casa precisa olhar esta conversa, sem o cliente ter pedido uma pessoa. */
+    val olharPor: com.barberflow.app.adega.domain.AttentionReason? = null,
     /** Id do pedido que ESTA rodada acabou de gravar (nunca de um pedido já existente). */
     val orderCreatedId: String? = null,
 )

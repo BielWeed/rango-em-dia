@@ -76,6 +76,8 @@ data class OrderTurnOutcome(
     val menuRebuilt: Boolean = false,
     /** O turno levou a conversa ao atendimento da loja a pedido do cliente (efeito `MarkAttention(HUMAN)`). */
     val humanRequested: Boolean = false,
+    /** Áudio, foto, comprovante de Pix ou "não entendi" três vezes: a resposta diz que a casa foi avisada, então ela é. */
+    val olharPor: AttentionReason? = null,
     /** Id do pedido gravado AGORA por este turno (`CreateOrderResult.Created`); `AlreadyCreated` e recusas ficam null. */
     val createdOrderId: String? = null,
     /**
@@ -233,6 +235,7 @@ class OrderTurnRunner(
             closedNoticeIssued = replyDecision.closedNoticeIssued && !erased,
             menuRebuilt = replyDecision.menuRebuilt && !erased,
             humanRequested = replyDecision.effects.any { it is OrderEffect.MarkAttention && it.reason == AttentionReason.HUMAN },
+            olharPor = replyDecision.effects.firstNotNullOfOrNull { (it as? OrderEffect.MarkAttention)?.reason?.takeIf { r -> r != AttentionReason.HUMAN } },
             createdOrderId = createdOrderId,
             pixReceiptOrderId = ((finalReply as? OrderReply.MediaPixReceipt)?.orderNumber ?: (finalReply as? OrderReply.Texto)?.comprovanteDe)?.let { numero ->
                 // O comprovante nasce de um pedido aberto de `ctx.openOrders`; sem achá-lo pelo número, o número serve de marca.
