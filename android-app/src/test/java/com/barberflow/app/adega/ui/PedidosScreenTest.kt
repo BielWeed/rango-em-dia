@@ -508,9 +508,6 @@ class PedidosScreenTest : ShellHarness() {
 
         val activity = launch(null)
         activity.shows("Nenhum pedido em andamento", "Ontem, quarta 16", "1 pedido · R$ 89,90", "Ver")
-        // POSICAO
-        fun onde(texto: String) = roots(activity).flatMap { it.walk().toList() }.first { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == texto } }.boundsInWindow
-        println("POSICAO aviso=${onde("Ativar")} vazio=${onde("Nenhum pedido em andamento")} linha=${onde("Ontem, quarta 16")} resumo=${onde("1 pedido · R$ 89,90")} densidade=${activity.resources.displayMetrics.density}")
         activity.click("Ver")
         activity.shows("Quarta, 16 de dezembro", "Pix R$ 0 · Cartão R$ 0 · Dinheiro R$ 89,90", "Das 6h de quarta às 6h de quinta.", "Ana Paula", "Fechar")
         activity.click("Ana Paula")
