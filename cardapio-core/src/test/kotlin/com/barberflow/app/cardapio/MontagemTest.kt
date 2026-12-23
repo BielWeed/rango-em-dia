@@ -162,7 +162,7 @@ class MontagemTest {
 
     @Test fun oItemSumiuNoMeio() {
         val c = Conversa(marmita().comBebidas()).comeca().escolhe("Marmita").escolhe("M").muda { it.item("marmita") { i -> i.copy(ativo = false) } }.diz("1")
-        assertEquals("Acabou agora: Marmita.", c.avisos); assertNull(c.m.rascunho); assertTrue(c.refeita); assertTrue(c.carrinho.isEmpty())
+        assertEquals("sobrou só bebida: não abre pedido sozinha", listOf("Acabou agora: Marmita."), (c.passo as Passo.NadaAVenda).avisos); assertNull(c.m.rascunho); assertTrue(c.carrinho.isEmpty())
     }
 
     @Test fun etapaOpcionalQueFicouVaziaEhPulada() {
