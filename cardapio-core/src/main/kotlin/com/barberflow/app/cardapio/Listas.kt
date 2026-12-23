@@ -32,7 +32,12 @@ private const val COM_DETALHE = 8
 private const val ESCOLHAS_A_VISTA = 15
 
 /** Uma opção numerada: o [token] fica no estado, o [texto] vai para o cliente. */
-internal data class Opcao(val token: String, val texto: String, val grupo: String? = null)
+internal data class Opcao(val token: String, val texto: String, val grupo: String? = null) {
+    /** Nome e preço, sem a descrição e sem a marca de escolhido. */
+    val rotulo: String get() = texto.substringBefore('\n').removeSuffix(" ✓")
+    /** O resumo do [rotulo] de item e de opção, para saber se a casa mudou o que ele leu. */
+    val lido: Int get() = if (token.startsWith("item:") || token.startsWith("opcao:")) rotulo.hashCode() else 0
+}
 
 /** Uma tela pronta. `limite.min == 0` = a última opção é a que vai sozinha ("Nenhum", "Ver carrinho"). */
 internal data class Desenho(

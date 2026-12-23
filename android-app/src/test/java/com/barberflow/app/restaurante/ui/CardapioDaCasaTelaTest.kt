@@ -116,7 +116,7 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
             "P R$ 18 · M R$ 22 · G R$ 27",
             "Tamanho, mistura, acompanhamentos",
             "O que tem hoje",
-            "Desligou aqui, some de todos os itens.",
+            "Desligou aqui, sai de todos os itens que têm essa opção.",
             "Farofa",
             "Acompanhamentos",
             "+ Item",
@@ -189,7 +189,7 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
             "Sucos precisa ser heading quando há mais de uma categoria",
             nodeWithText("Sucos").config.getOrNull(SemanticsProperties.Heading) != null,
         )
-        naoMostra("O que tem hoje", "Desligou aqui, some de todos os itens.", "Pizza")
+        naoMostra("O que tem hoje", "Desligou aqui, sai de todos os itens que têm essa opção.", "Pizza")
     }
 
     @Test

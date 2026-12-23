@@ -34,12 +34,14 @@ import com.barberflow.app.cardapio.OpcaoDaCasa
 import com.barberflow.app.cardapio.OpcaoDaEtapa
 import com.barberflow.app.cardapio.Problema
 import com.barberflow.app.cardapio.TipoCardapio
+import com.barberflow.app.cardapio.TipoDeProduto
 import com.barberflow.app.cardapio.TipoEtapa
 import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.cardapio.comCopiaDoItem
 import com.barberflow.app.cardapio.comOpcao
 import com.barberflow.app.cardapio.conferir
 import com.barberflow.app.cardapio.montar
+import com.barberflow.app.cardapio.novoProduto
 import com.barberflow.app.cardapio.semCardapio
 import com.barberflow.app.cardapio.semCardapio
 import com.barberflow.app.cardapio.semOpcao
@@ -225,7 +227,30 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
         clicar(fica.nome); settle()
         assertTrue("a casa não fica sem cardápio com horário", texts().none { it.startsWith("Vender ${fica.nome} junto") })
         clicar(junta.nome); settle(); clicar("Dar horário próprio a ${junta.nome}")
+        assertEquals("um toque só não tira do ar", TipoCardapio.ACOMPANHANTE, prontoDoBanco().cardapio.cardapios.first { it.id == junta.id }.tipo)
+        clicar("Dar horário próprio")
         esperar("voltou") { prontoDoBanco().cardapio.cardapios.first { it.id == junta.id }.tipo == TipoCardapio.PRINCIPAL }
+    }
+
+    /** Desligou o refrigerante em Bebidas, e o combo continuava vendendo. */
+    @Test
+    @Config(qualifiers = "w360dp-h4000dp-xhdpi")
+    fun oMesmoProdutoEmOutroLugarEhPerguntado() {
+        semear("hamburguer", "bebidas")
+        runBlocking { repo.mudar { atual, turnos -> novoProduto(atual, atual.cardapios.first { it.nome == "Lanches" }.id, TipoDeProduto.COMBO, ::gerarId).first to turnos } }
+        fun item() = prontoDoBanco().cardapio.itens.first { it.nome == "Refrigerante lata" }.acabou
+        fun opcao() = prontoDoBanco().cardapio.lista.first { it.nome == "Refrigerante lata" }.acabou
+        abrirFluxo()
+        esperar("abre") { texts().any { "Bebidas" in it } }
+        clicar("Bebidas"); settle()
+        tocar(nodeWithDescription("Refrigerante lata, tem hoje"), "chave do refrigerante"); clicar("Só hoje")
+        esperar("pergunta do combo") { "Refrigerante lata acabou em Combo também?" in texts() }
+        assertEquals("só pergunta", null, opcao())
+        clicar("Sim, desligar lá também"); esperar("os dois") { item() != null && opcao() == item() }
+        esperar("fechou") { texts().none { "também?" in it } }
+        tocar(nodeWithDescription("Refrigerante lata, acabou"), "chave do refrigerante")
+        esperar("pergunta da volta") { "Refrigerante lata voltou em Combo também?" in texts() }
+        clicar("Não, só aqui"); settle(); assertEquals(null, item()); assertTrue(opcao() != null)
     }
 
     @Test

@@ -73,6 +73,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import com.barberflow.app.adega.ui.DialogoOpcoesCasa
+import com.barberflow.app.adega.ui.OpcaoDialogoCasa
 import com.barberflow.app.cardapio.Acabou
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.CasaAgora
@@ -83,6 +85,7 @@ import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.cardapio.diaDaCasa
 import com.barberflow.app.cardapio.estadoDoCardapio
 import com.barberflow.app.cardapio.linhasDosItens
+import com.barberflow.app.cardapio.mesmoNomeEmOutroLugar
 import com.barberflow.app.cardapio.momento
 import com.barberflow.app.cardapio.oQueTemHoje
 import com.barberflow.app.cardapio.podeAcompanhar
@@ -131,6 +134,14 @@ private val PerguntaAcabouSaver: Saver<PerguntaAcabou?, Any> = listSaver(
     },
 )
 
+/** O que ela acabou de desligar ou religar, para perguntar do mesmo produto em outro lugar do cardápio. */
+private data class ConferirNome(val alvo: AlvoAcabou, val id: String, val nome: String, val ligou: Boolean)
+
+private val ConferirNomeSaver: Saver<ConferirNome?, Any> = listSaver(
+    save = { p -> if (p == null) emptyList() else listOf(p.alvo.name, p.id, p.nome, p.ligou.toString()) },
+    restore = { l -> if (l.size < 4) null else runCatching { ConferirNome(AlvoAcabou.valueOf(l[0]), l[1], l[2], l[3].toBoolean()) }.getOrNull() },
+)
+
 @Composable
 internal fun CardapioDaCasaTela(
     cardapio: CardapioDaCasa,
@@ -149,6 +160,7 @@ internal fun CardapioDaCasaTela(
     onMudarNome: (cardapioId: String, nome: String) -> Unit,
     onApagarCardapio: (cardapioId: String) -> Unit,
     onMudarTipo: (cardapioId: String, tipo: TipoCardapio) -> Unit = { _, _ -> },
+    onAcabouTambem: (itens: Set<String>, opcoes: Set<String>, acabou: Acabou?) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val cores = MaterialTheme.colorScheme
@@ -201,12 +213,15 @@ internal fun CardapioDaCasaTela(
     var mudandoNomeId by rememberSaveable { mutableStateOf<String?>(null) }
     var apagandoId by rememberSaveable { mutableStateOf<String?>(null) }
     var juntandoId by rememberSaveable { mutableStateOf<String?>(null) }
+    var separandoId by rememberSaveable { mutableStateOf<String?>(null) }
+    var conferirNome by rememberSaveable(stateSaver = ConferirNomeSaver) { mutableStateOf<ConferirNome?>(null) }
 
     fun responderPergunta(acabou: Acabou) {
         // Zera a pergunta antes de avisar: um segundo toque no mesmo quadro já encontra nulo.
         val atual = perguntaAcabou ?: return
         if (ocupado) return
         perguntaAcabou = null
+        conferirNome = ConferirNome(atual.alvo, atual.id, atual.nome, ligou = false)
         when (atual.alvo) {
             AlvoAcabou.ITEM -> onAcabouItem(atual.id, acabou)
             AlvoAcabou.OPCAO -> onAcabouOpcao(atual.id, acabou)
@@ -335,6 +350,7 @@ internal fun CardapioDaCasaTela(
                                     onAlternar = { ligar ->
                                         if (ocupado) return@LinhaComChave
                                         if (ligar) {
+                                            conferirNome = ConferirNome(AlvoAcabou.ITEM, linha.itemId, linha.nome, ligou = true)
                                             onAcabouItem(linha.itemId, null)
                                         } else {
                                             perguntaAcabou = PerguntaAcabou(AlvoAcabou.ITEM, linha.itemId, linha.nome)
@@ -363,7 +379,7 @@ internal fun CardapioDaCasaTela(
                             modifier = Modifier.semantics { heading() },
                         )
                         Text(
-                            text = "Desligou aqui, some de todos os itens.",
+                            text = "Desligou aqui, sai de todos os itens que têm essa opção.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = cores.onSurfaceVariant,
                         )
@@ -403,6 +419,7 @@ internal fun CardapioDaCasaTela(
                             onAlternar = { ligar ->
                                 if (ocupado) return@LinhaComChave
                                 if (ligar) {
+                                    conferirNome = ConferirNome(AlvoAcabou.OPCAO, opcao.opcaoDaCasaId, opcao.nome, ligou = true)
                                     onAcabouOpcao(opcao.opcaoDaCasaId, null)
                                 } else {
                                     perguntaAcabou = PerguntaAcabou(AlvoAcabou.OPCAO, opcao.opcaoDaCasaId, opcao.nome)
@@ -432,7 +449,7 @@ internal fun CardapioDaCasaTela(
                         if (acompanha || cardapio.podeAcompanhar(cardapioEscolhido.id, turnos)) {
                             TextButton(
                                 onClick = {
-                                    if (acompanha) onMudarTipo(cardapioEscolhido.id, TipoCardapio.PRINCIPAL) else juntandoId = cardapioEscolhido.id
+                                    if (acompanha) separandoId = cardapioEscolhido.id else juntandoId = cardapioEscolhido.id
                                 },
                                 enabled = !ocupado,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -499,6 +516,23 @@ internal fun CardapioDaCasaTela(
         )
     }
 
+    cardapiosAtivos.firstOrNull { it.id == separandoId }?.let { alvo ->
+        DialogoOpcoesCasa(
+            titulo = "Dar horário próprio a ${alvo.nome}?",
+            descricao = "${alvo.nome} para de vender até você marcar os dias e as horas. A tela de horários abre em seguida.",
+            opcoes = listOf(
+                OpcaoDialogoCasa("Dar horário próprio", preenchido = true) {
+                    if (!ocupado && separandoId != null) {
+                        separandoId = null
+                        onMudarTipo(alvo.id, TipoCardapio.PRINCIPAL)
+                    }
+                },
+            ),
+            habilitado = !ocupado,
+            onCancelar = { separandoId = null },
+        )
+    }
+
     cardapiosAtivos.firstOrNull { it.id == apagandoId }?.let { alvo ->
         val categorias = cardapio.categorias.filter { it.cardapioId == alvo.id }.mapTo(HashSet()) { it.id }
         val quantos = cardapio.itens.count { it.categoriaId in categorias }
@@ -519,6 +553,40 @@ internal fun CardapioDaCasaTela(
                 }
             },
         )
+    }
+
+    val conferindo = conferirNome
+    if (conferindo != null && !ocupado && perguntaAcabou == null) {
+        val achado = when (conferindo.alvo) {
+            AlvoAcabou.ITEM -> cardapio.itens.firstOrNull { it.id == conferindo.id }?.let { it.nome to it.acabou }
+            AlvoAcabou.OPCAO -> cardapio.lista.firstOrNull { it.id == conferindo.id }?.let { it.nome to it.acabou }
+        }
+        // Só depois de a primeira mudança estar gravada: antes disso a comparação sairia ao contrário.
+        val gravou = achado != null && (achado.second?.valeEm(dia) != true) == conferindo.ligou
+        val outro = if (!gravou) null else remember(cardapio, conferindo, dia) {
+            mesmoNomeEmOutroLugar(
+                cardapio, achado!!.first, conferindo.ligou, dia,
+                foraItem = conferindo.id.takeIf { conferindo.alvo == AlvoAcabou.ITEM }, foraOpcao = conferindo.id.takeIf { conferindo.alvo == AlvoAcabou.OPCAO },
+            )
+        }
+        if (outro != null) {
+            val onde = outro.onde.joinToString(", ")
+            DialogoOpcoesCasa(
+                titulo = if (conferindo.ligou) "${conferindo.nome} voltou em $onde também?" else "${conferindo.nome} acabou em $onde também?",
+                descricao = if (conferindo.ligou) "Lá continua desligado." else "Lá continua ligado, e o robô segue vendendo.",
+                opcoes = listOf(
+                    OpcaoDialogoCasa(if (conferindo.ligou) "Sim, ligar lá também" else "Sim, desligar lá também", preenchido = true) {
+                        if (conferirNome != null) {
+                            conferirNome = null
+                            onAcabouTambem(outro.itens, outro.opcoes, achado?.second)
+                        }
+                    },
+                ),
+                habilitado = true,
+                onCancelar = { conferirNome = null },
+                voltar = "Não, só aqui",
+            )
+        }
     }
 
     val pergunta = perguntaAcabou

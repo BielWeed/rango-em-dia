@@ -652,8 +652,18 @@ internal fun CardapioDaCasaFluxo(
                         atual.copy(cardapios = atual.cardapios.map { if (it.id == cardapioId) it.copy(nome = nome) else it }) to turnos
                     }
                 },
-                onMudarTipo = { cardapioId, tipo ->
+                onAcabouTambem = { itens, opcoes, pedido ->
+                    val acabou = noDiaDeAgora(pedido, agora(), fuso)
                     executarMudanca { atual, turnos ->
+                        atual.copy(
+                            itens = atual.itens.map { if (it.id in itens) it.copy(acabou = acabou) else it },
+                            lista = atual.lista.map { if (it.id in opcoes) it.copy(acabou = acabou) else it },
+                        ) to turnos
+                    }
+                },
+                onMudarTipo = { cardapioId, tipo ->
+                    // Com horário próprio e nenhum dia marcado, ele não vende: a tela de horários abre já.
+                    executarMudanca(aoGravar = { if (tipo == TipoCardapio.PRINCIPAL) telaNome = TelaDoFluxo.HORARIOS.name }) { atual, turnos ->
                         val novo = atual.comTipo(cardapioId, tipo, turnos)
                         // Quem vai junto com os outros não tem horário próprio.
                         novo to if (novo.cardapios.any { it.id == cardapioId && it.tipo == TipoCardapio.ACOMPANHANTE }) turnos.filterNot { it.cardapioId == cardapioId } else turnos

@@ -84,6 +84,7 @@ object PedidoCodec {
     private fun montagem(m: Montagem): JSONObject = JSONObject()
         .put("tela", m.tela.name)
         .put("mostrados", textos(m.mostrados))
+        .put("lidos", JSONArray(m.lidos))
         .put("min", m.limite.min).put("max", m.limite.max)
         .put("pagina", m.pagina)
         .put("escolhidos", textos(m.escolhidos))
@@ -106,6 +107,8 @@ object PedidoCodec {
         return Montagem(
             tela = Tela.valueOf(j.texto("tela")),
             mostrados = j.textos("mostrados"),
+            // Conversa guardada antes de existir a conferência do que ele leu não tem o campo.
+            lidos = if (j.tem("lidos")) j.lista("lidos").let { a -> List(a.length()) { a.get(it) as? Int ?: error("lidos inválido") } } else emptyList(),
             limite = Limite(j.inteiro("min"), j.inteiro("max")),
             pagina = pagina,
             cardapioId = j.textoOuNulo("cardapioId"),

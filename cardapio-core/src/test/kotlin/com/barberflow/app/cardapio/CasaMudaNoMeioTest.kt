@@ -24,6 +24,67 @@ class CasaMudaNoMeioTest {
         c.cervejaViraAlcool().diz("2"); assertTrue(c.carrinho.isEmpty()); assertEquals("Cerveja 600 ml não pode entrar no pedido: é só para maiores de 18.", c.avisos)
     }
 
+    private fun CardapioDaCasa.opcaoDaCasa(id: String, f: (OpcaoDaCasa) -> OpcaoDaCasa) = copy(lista = lista.map { if (it.id == id) f(it) else it })
+    private fun CardapioDaCasa.idNaLista(nome: String) = lista.first { it.nome.startsWith(nome) }.id
+
+    /** O número era do que ele leu: "1 Frango grelhado" não pode virar carne de panela, nem R$ 20,00 virar R$ 25,00, sem ele ver. */
+    @Test fun nomeOuPrecoTrocadoDepoisDaListaMostraDeNovo() {
+        val c = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("M"); val n = c.numero("Frango")
+        c.muda { it.opcaoDaCasa(it.idNaLista("Frango")) { o -> o.copy(nome = "Carne de panela") } }.diz(n)
+        assertEquals("mis", c.m.etapaId); assertTrue(c.refeita); assertTrue(c.avisos, c.avisos.startsWith("A casa mudou agora: Carne de panela")); assertTrue(c.m.marcados.isEmpty())
+        c.diz(n); assertEquals("visto, o mesmo número vale", "", c.avisos); assertEquals("aco", c.m.etapaId)
+        val p = Conversa(hamburguer()).comeca(); val x = p.numero("X-salada"); val id = p.m.mostrados[x.toInt() - 1].substringAfter(':')
+        p.muda { it.item(id) { i -> i.copy(precoCents = i.precoCents!! + 500) } }.diz(x); assertEquals(Tela.ITENS, p.m.tela); assertTrue(p.refeita)
+        // Mudar outro item, ou só a descrição deste, não atrapalha quem já escolheu.
+        val q = Conversa(hamburguer()).comeca(); q.muda { c0 -> c0.copy(itens = c0.itens.map { if (it.id == id) it.copy(descricao = "Novo") else it.copy(precoCents = it.precoCents?.plus(100)) }) }.diz(x)
+        assertEquals(Tela.COMO_QUER, q.m.tela)
+    }
+
+    @Test fun conversaDeAntesDestaVersaoSegueNormal() {
+        val c = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("M"); c.m = c.m.copy(lidos = emptyList()); val n = c.numero("Frango")
+        c.muda { it.opcaoDaCasa(it.idNaLista("Frango")) { o -> o.copy(nome = "Carne de panela") } }.diz(n); assertEquals("aco", c.m.etapaId)
+    }
+
+    /** A casa segue aberta pela pizza: responder mistura e salada para só então ouvir "encerrado" é tempo perdido. */
+    @Test fun cardapioQueFechaNoMeioEhDitoNaHora() {
+        val base = marmita().comBebidas(); val principal = base.cardapios.first { it.tipo == TipoCardapio.PRINCIPAL }
+        val outro = Cardapio("jantar", "Jantar", TipoCardapio.PRINCIPAL); val cat = Categoria("cat-j", "jantar", "Pratos")
+        val dois = base.copy(cardapios = base.cardapios + outro, categorias = base.categorias + cat, itens = base.itens + Item("prato-j", "cat-j", "Prato da noite", precoCents = 2_000))
+        val c = Conversa(dois).comeca().escolhe(principal.nome).escolhe("Marmita").escolhe("M"); assertEquals("mis", c.m.etapaId)
+        c.turnos = c.turnos.filterNot { it.cardapioId == principal.id }; c.diz("1")
+        assertEquals("${principal.nome}: pedidos encerrados por agora.", c.avisos); assertTrue(c.refeita); assertTrue(c.carrinho.isEmpty()); assertNull(c.m.rascunho)
+    }
+
+    @Test fun semCebolaNuncaSomeCalado() {
+        fun tirou() = Conversa(hamburguer()).comeca().escolhe("X-salada").escolhe("Tirar").let { it.diz(it.numero("Cebola")) }.let { if (it.m.tela == Tela.INGREDIENTES) it.pronto() else it }
+        val c = tirou(); assertTrue(c.texto, "SEM cebola" in c.texto); val id = c.m.rascunho!!.itemId
+        c.muda { it.item(id) { i -> i.copy(retiraveis = emptyList()) } }.escolhe("Pronto")
+        assertTrue(c.carrinho.isEmpty()); assertEquals("X-salada: a casa mudou o que dá para tirar. Confira se ficou como você quer.", c.avisos); assertTrue(c.refeita)
+        c.escolhe("Quero assim"); assertEquals(1, c.carrinho.size)
+        val igual = tirou().escolhe("Pronto"); assertEquals("", igual.avisos); assertEquals(1, igual.carrinho.size)
+    }
+
+    @Test fun oQueFoiApagadoNaoDeixaAvisoPelaMetade() {
+        val c = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("M"); val n = c.numero("Frango")
+        c.muda { b -> val id = b.idNaLista("Frango"); b.copy(lista = b.lista.filterNot { it.id == id }, opcoes = b.opcoes.filterNot { it.opcaoDaCasaId == id }) }.diz(n)
+        assertEquals("O que você escolheu não está mais à venda.", c.avisos); assertEquals("mis", c.m.etapaId)
+        assertEquals("Acabou agora: Suco.", Avisos.acabou(listOf("", "Suco"))); assertEquals("", Avisos.acabou(emptyList()))
+    }
+
+    /** O refrigerante de Bebidas e o do combo são o mesmo na geladeira. A tela pergunta; o motor só acha. */
+    @Test fun mesmoProdutoEmOutroLugarEhAchado() {
+        var n = 0; val dia = java.time.LocalDate.parse("2026-12-25")
+        val c = montar(setOf("hamburguer", "bebidas")) { "x${n++}" }.let { novoProduto(it, it.cardapios.first().id, TipoDeProduto.COMBO) { "y${n++}" }.first }; val item = c.itens.first { it.nome == "Refrigerante lata" }
+        val opcao = c.lista.first { it.nome == "Refrigerante lata" }
+        val apagado = c.item(item.id) { it.copy(acabou = Acabou(dia)) }
+        val achado = mesmoNomeEmOutroLugar(apagado, " refrigerante LATA", ligado = false, dia = dia, foraItem = item.id)!!
+        assertEquals(setOf(opcao.id), achado.opcoes); assertTrue(achado.itens.isEmpty()); assertEquals(listOf("Combo"), achado.onde)
+        assertNull("já está como ela quer", mesmoNomeEmOutroLugar(apagado.opcaoDaCasa(opcao.id) { it.copy(acabou = Acabou(null)) }, "Refrigerante lata", false, dia, foraItem = item.id))
+        val volta = mesmoNomeEmOutroLugar(apagado, "Refrigerante lata", ligado = true, dia = dia, foraOpcao = opcao.id)!!
+        assertEquals(setOf(item.id), volta.itens); assertEquals(listOf("Bebidas"), volta.onde)
+        assertNull(mesmoNomeEmOutroLugar(c, "Não existe", false, dia)); assertNull(mesmoNomeEmOutroLugar(c, " ", false, dia))
+    }
+
     @Test fun etapaOpcionalQueEsvaziouEhDita() {
         fun naBorda() = Conversa(pizza()).comeca().escolhe("Pizza").escolhe("Grande").escolhe("Calabresa").muda { c -> c.copy(opcoes = c.opcoes.map { if (it.etapaId == "bor") it.copy(ativa = false) else it }) }
         for (c in listOf(naBorda().diz("tem catupiry?"), naBorda().diz("9"), naBorda().deNovo())) {

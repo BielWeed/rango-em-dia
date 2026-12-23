@@ -88,6 +88,8 @@ sealed interface Mudanca {
 data class Montagem(
     val tela: Tela = Tela.INICIO,
     val mostrados: List<String> = emptyList(),
+    /** O que ele leu em cada um de [mostrados] (nome e preço), resumido em um número; 0 = não se confere. Vazio em conversa antiga. */
+    val lidos: List<Int> = emptyList(),
     val limite: Limite = Limite(1, 1),
     val pagina: Int = 0,
     val cardapioId: String? = null,
@@ -248,7 +250,7 @@ internal class Motor(private val casa: CasaNoTurno) {
     private fun mostrar(m: Montagem, avisos: List<String> = emptyList(), refeita: Boolean = false): Passo {
         val d = listas.desenhar(m) ?: return abrir(m, avisos, refeita = true)
         val precisaLer = m.tela == Tela.IDADE || m.conferencia != null
-        return Passo.Mostrar(m.copy(mostrados = d.opcoes.map { it.token }, limite = d.limite, pagina = d.pagina), d.fala(avisos), refeita || precisaLer)
+        return Passo.Mostrar(m.copy(mostrados = d.opcoes.map { it.token }, lidos = d.opcoes.map { it.lido }, limite = d.limite, pagina = d.pagina), d.fala(avisos), refeita || precisaLer)
     }
 
     fun reexibir(m: Montagem): Passo {
@@ -258,7 +260,7 @@ internal class Motor(private val casa: CasaNoTurno) {
             m.tela == Tela.INGREDIENTES && m.rascunho?.let { listas.itemDe(m, it) == null } == true -> continuar(m)
             else -> mostrar(m)
         }
-        return if (novo is Passo.Mostrar) novo.copy(refeita = novo.refeita || novo.montagem.mostrados != m.mostrados || novo.montagem.limite != m.limite) else novo
+        return if (novo is Passo.Mostrar) novo.copy(refeita = novo.refeita || novo.montagem.mostrados != m.mostrados || novo.montagem.limite != m.limite || (m.lidos.isNotEmpty() && novo.montagem.lidos != m.lidos)) else novo
     }
 
     private fun naoEntendi(m: Montagem, motivo: MotivoRuim, detalhe: String = ""): Passo {
@@ -289,9 +291,19 @@ internal class Motor(private val casa: CasaNoTurno) {
             is Resposta.Numeros -> when (m.tela) {
                 Tela.QUANTAS -> quantas(m, lida.valores)
                 Tela.QUANTIDADE -> mudarQuantidade(m, lida.valores.single())
-                else -> agir(m, lida.valores.map { m.mostrados[it - 1] })
+                else -> mudouDesdeQueLeu(m, lida.valores) ?: agir(m, lida.valores.map { m.mostrados[it - 1] })
             }
         }
+    }
+
+    /** A casa trocou o nome ou o preço do que ele escolheu depois que a lista saiu: o número era do que ele leu, então a lista vai de novo. */
+    private fun mudouDesdeQueLeu(m: Montagem, numeros: List<Int>): Passo? {
+        if (m.lidos.size != m.mostrados.size) return null
+        val agora = listas.desenhar(m)?.opcoes.orEmpty().associateBy { it.token }
+        val mudaram = numeros.map { it - 1 }.filter { m.lidos[it] != 0 }.mapNotNull { i -> agora[m.mostrados[i]]?.takeIf { it.lido != m.lidos[i] } }
+        if (mudaram.isEmpty()) return null
+        val novo = reexibir(m) as? Passo.Mostrar ?: return null
+        return novo.copy(fala = novo.fala.copy(avisos = novo.fala.avisos + Avisos.mudouNaLista(mudaram.map { it.rotulo })), refeita = true)
     }
 
     /** Errou uma das escolhas: a mesma pergunta, do zero. */
@@ -392,8 +404,8 @@ internal class Motor(private val casa: CasaNoTurno) {
     private fun acabaram(m: Montagem, nomes: List<String>): Pair<Montagem, List<String>> {
         val ditos = nomes.filter { it.isNotEmpty() }
         val k = m.conferencia
-        if (ditos.isEmpty()) return m to emptyList()
-        if (k == null) return m to listOf(Avisos.acabou(ditos))
+        if (nomes.isEmpty()) return m to emptyList()
+        if (k == null) return m to listOf(Avisos.acabou(nomes))
         val mudou = Mudanca.Acabou(k.atual?.retrato?.nome.orEmpty(), ditos)
         return m.copy(conferencia = k.copy(mudancas = k.mudancas + mudou)) to listOf(Avisos.mudanca(mudou))
     }
@@ -437,6 +449,8 @@ internal class Motor(private val casa: CasaNoTurno) {
     private fun continuar(m: Montagem, avisos: List<String> = emptyList(), refeita: Boolean = false, pronto: Boolean = false): Passo {
         val r = m.rascunho ?: return abrir(m, avisos, refeita)
         val item = listas.itemDe(m, r) ?: return perdeu(m, Avisos.acabou(listOf(listas.nomeDoItem(r.itemId))), avisos)
+        // O cardápio dele fechou no meio, com a casa aberta por outro: dizer já, e não depois de ele responder tudo.
+        if (m.conferencia == null) { if (!listas.podeEntrar(r.cardapioId)) return perdeu(m, encerrou(r.cardapioId), avisos) }
         if (item.item.alcool) { if (m.maiorDeIdade == false) return perdeu(m, Avisos.menor(item.item.nome), avisos, idade = true) }
         if (temAlcool(item, r.escolhas)) { if (m.maiorDeIdade == null) return mostrar(m.copy(tela = Tela.IDADE), avisos, refeita) }
 
@@ -475,14 +489,19 @@ internal class Motor(private val casa: CasaNoTurno) {
             }
             prontas[id] = pedidas.orEmpty()
         }
-        if (perguntaComoQuer && !pronto) {
+        // Ele tirou a cebola, e a casa mexeu no que dá para tirar antes de o item entrar: nunca em silêncio.
+        val tiraveis = retiraveis(item, Escolhas(prontas)).map { it.chave }.toSet()
+        val donos = prontas.values.flatten().toSet() + "item"
+        val naoSai = m.conferencia == null && r.escolhas.semIngredientes.any { it !in tiraveis && it.substringBefore('/') in donos }
+        val ditos = if (naoSai) avisos + Avisos.mudouOQueTira(item.item.nome) else avisos
+        if (perguntaComoQuer && (!pronto || naoSai)) {
             // Só o que ainda vale: o chope de quem disse ser menor não pode aparecer como escolhido, nem entrar no preço mostrado.
             val valem = Escolhas(prontas.filter { (id, ids) -> ids.isNotEmpty() || id in r.escolhas.porEtapa })
             val permitidos = retiraveis(item, valem).map { it.chave }.toSet()
             val arrumado = r.copy(escolhas = valem.copy(semIngredientes = r.escolhas.semIngredientes.filter { it in permitidos }.toSet()))
-            return mostrar(m.copy(tela = Tela.COMO_QUER, rascunho = arrumado, etapaId = null, marcados = emptyList(), pagina = 0), avisos, refeita)
+            return mostrar(m.copy(tela = Tela.COMO_QUER, rascunho = arrumado, etapaId = null, marcados = emptyList(), pagina = 0), ditos, refeita || naoSai)
         }
-        return concluir(m, r, item, prontas, avisos, refeita)
+        return concluir(m, r, item, prontas, ditos, refeita || naoSai)
     }
 
     private fun serve(pedidas: List<String>, possiveis: List<OpcaoAVenda>, limite: Limite): Boolean {

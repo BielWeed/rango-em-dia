@@ -43,7 +43,13 @@ internal object Avisos {
     const val CHEIO = "Seu pedido chegou ao limite por aqui. Para pedir mais, fale com a casa."
     const val NADA_NOVO = "Agora não dá para incluir mais nada, mas seu pedido está guardado."
 
-    fun acabou(nomes: List<String>): String = if (nomes.isEmpty()) "" else "Acabou agora: ${emListaCurta(nomes.map(::limpo))}."
+    /** Nome vazio = a casa apagou do cardápio, e não há mais como dizer qual era. */
+    fun acabou(nomes: List<String>): String {
+        val ditos = nomes.map(::limpo).filter { it.isNotEmpty() }
+        return if (nomes.isEmpty()) "" else if (ditos.isEmpty()) "O que você escolheu não está mais à venda." else "Acabou agora: ${emListaCurta(ditos)}."
+    }
+    fun mudouNaLista(agora: List<String>): String = "A casa mudou agora: ${agora.joinToString("; ")}. Veja a lista e escolha de novo."
+    fun mudouOQueTira(nome: String): String = "${limpo(nome)}: a casa mudou o que dá para tirar. Confira se ficou como você quer."
     fun encerrou(cardapio: String): String = "${limpo(cardapio)}: pedidos encerrados por agora."
     fun menor(nome: String): String = "${limpo(nome)} não pode entrar no pedido: é só para maiores de 18."
     fun jaEscolhido(nomes: List<String>): String = "Já está na lista: ${emListaCurta(nomes.map(::limpo))}."
@@ -76,7 +82,7 @@ internal object Avisos {
         is Mudanca.Saiu -> "${limpo(m.nome)} saiu do pedido: não está mais à venda agora."
         is Mudanca.SoMaior -> menor(m.nome)
         is Mudanca.Refeita -> "${limpo(m.nome)}: a casa mudou as opções deste item."
-        is Mudanca.Acabou -> "${limpo(m.nome)}: acabou ${emListaCurta(m.opcoes.map(::limpo))}."
+        is Mudanca.Acabou -> if (m.opcoes.all { it.isBlank() }) "${limpo(m.nome)}: uma opção não está mais à venda." else "${limpo(m.nome)}: acabou ${emListaCurta(m.opcoes.map(::limpo).filter { it.isNotEmpty() })}."
         is Mudanca.NaoDaParaTirar -> "${limpo(m.nome)}: não dá mais para tirar ${limpo(m.ingrediente)}."
     }
 }
