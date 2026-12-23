@@ -24,9 +24,8 @@ import org.robolectric.shadows.ShadowLooper
 @Config(sdk = [28])
 class MainActivityTest {
     @Test fun `operational activity starts without external credentials`() {
-        Robolectric.buildActivity(MainActivity::class.java).setup().use { activity ->
-            assertFalse(activity.get().isFinishing)
-        }
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try { assertFalse(activity.get().isFinishing) } finally { activity.fecharSemSobra() }
     }
     @Config(sdk = [34])
     @Test fun activityStartsWithInjectedSharedDatabase() {
@@ -34,7 +33,7 @@ class MainActivityTest {
         try {
             val activity = controller.get()
             assertSame(AppDatabase.open(activity), activity.database)
-        } finally { controller.destroy() }
+        } finally { controller.fecharSemSobra() }
     }
 
     @Test fun `openRoboGuiaIntent targets MainActivity with EXTRA_OPEN_ROBO_GUIA and standard flags`() {
@@ -73,13 +72,16 @@ class MainActivityTest {
 
             UpdateRuntime.selfUpdateEnabled = { false }
             // Abre fora da aba Pedidos para provar que a limpeza acontece já no AppEntry, sem depender da aba Pedidos.
-            Robolectric.buildActivity(MainActivity::class.java, MainActivity.openActivationIntent(app)).setup().use {
+            val tela = Robolectric.buildActivity(MainActivity::class.java, MainActivity.openActivationIntent(app)).setup()
+            try {
                 val deadline = System.currentTimeMillis() + 10_000
                 while (alarms.scheduledAlarms.isNotEmpty() && System.currentTimeMillis() < deadline) {
                     ShadowLooper.idleMainLooper()
                     Thread.sleep(20)
                 }
                 assertTrue("alarme herdado cancelado na abertura", alarms.scheduledAlarms.isEmpty())
+            } finally {
+                tela.fecharSemSobra()
             }
         } finally {
             UpdateRuntime.resetForTest()
