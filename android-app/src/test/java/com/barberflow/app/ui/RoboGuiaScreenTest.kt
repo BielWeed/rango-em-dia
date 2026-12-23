@@ -164,7 +164,8 @@ class RoboGuiaScreenTest : ShellHarness() {
             assertTrue(isWhatsAppBusinessInstalled(context))
 
             val guideWithBusiness = relaunch(AppNavigationState().navigate(Destination.RoboGuia))
-            guideWithBusiness.shows("Pronto! O robô está respondendo seus clientes.")
+            // Banco vazio: o robô liga, mas a casa ainda não escolheu o que vende.
+            guideWithBusiness.shows("Robô ligado. Falta um passo para vender.")
             guideWithBusiness.doesNotShow("Instalar WhatsApp Business")
 
         } finally {
