@@ -42,6 +42,15 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
         assertNull(orderPosted(PedidoEsperando.TAG_AVISO)); assertNull(alarmes.peekNextScheduledAlarm())
     }
 
+    @Test fun `turning the phone back on rings for a recent order and arms the next ring`() = runBlocking {
+        val chegou = pede()
+        PedidoEsperando.aoLigar(context, db, chegou + 2 * 60_000L)
+        assertNotNull(orderPosted(PedidoEsperando.TAG_AVISO)); assertNotNull(alarmes.peekNextScheduledAlarm())
+        OrderAlerts(context).calar()
+        PedidoEsperando.aoLigar(context, db, chegou + 2 * 3_600_000L)
+        assertNull("pedido de horas atrás não toca toda vez que o celular liga", orderPosted(PedidoEsperando.TAG_AVISO))
+    }
+
     @Test fun `the next ring is the first one still ahead`() {
         val min = 60_000L
         assertEquals(5 * min, PedidoEsperando.proximoToque(listOf(0L), 0L))

@@ -26,6 +26,7 @@ internal object PedidoEsperando {
     /** O alarme pode chegar um instante antes da conta exata. */
     private const val FOLGA_MS = 30_000L
     private const val JANELA_MS = 12 * 3_600_000L
+    private const val RECENTE_MS = 3_600_000L
 
     /** Marca o próximo toque. Sem pedido esperando, tira o alarme. Nunca lança. */
     suspend fun agendar(context: Context, db: AppDatabase, agora: Long = System.currentTimeMillis()) {
@@ -45,6 +46,20 @@ internal object PedidoEsperando {
 
     internal fun proximoToque(chegadas: List<Long>, agora: Long): Long? =
         chegadas.flatMap { c -> ESPERAS_MS.map { c + it } }.filter { it > agora + FOLGA_MS }.minOrNull()
+
+    /**
+     * O celular ligou ou o aplicativo foi atualizado: o Android apagou o alarme e o aviso. Pedido da última hora ainda sem resposta toca
+     * já, porque pode ter chegado no minuto em que o celular desligou. Nunca lança.
+     */
+    suspend fun aoLigar(context: Context, db: AppDatabase, agora: Long = System.currentTimeMillis()) {
+        try {
+            val parados = db.orders().waitingOrdersSince(agora - RECENTE_MS)
+            if (parados.isNotEmpty()) OrderAlerts(context).lembrar(parados.size, (agora - parados.first().createdAt) / 60_000L)
+        } catch (error: Exception) {
+            Log.w(TAG, "não consegui conferir os pedidos ao ligar: ${error.javaClass.simpleName}")
+        }
+        agendar(context, db, agora)
+    }
 
     /** O alarme tocou: avisa se ainda há pedido parado e marca o próximo. */
     suspend fun conferir(context: Context, db: AppDatabase, agora: Long = System.currentTimeMillis()) {

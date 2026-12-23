@@ -267,6 +267,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     var rejectCandidateId by rememberSaveable { mutableStateOf<String?>(null) }
     var rejectCandidateNumber by rememberSaveable { mutableIntStateOf(0) }
     var showCloseDialog by rememberSaveable { mutableStateOf(false) }
+    var encerrarAntigos by rememberSaveable { mutableStateOf(false) }
     var showPauseDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(estadoCasa?.situacao) {
@@ -458,15 +459,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                 PedidosActionBanner(
                     text = if (quantos == 1) "1 pedido de outro dia continua aberto." else "$quantos pedidos de outro dia continuam abertos.",
                     actionLabel = if (quantos == 1) "Foi entregue" else "Foram entregues",
-                    onClick = {
-                        if (!host.busy) host.execute {
-                            for (antigo in board.forgotten) {
-                                orderStore.moveStatus(antigo.id, OrderStatus.OUT_FOR_DELIVERY, pedidosNowEpochMs(), null)
-                                orderStore.moveStatus(antigo.id, OrderStatus.DELIVERED, pedidosNowEpochMs(), null)
-                            }
-                            if (quantos == 1) "Pedido antigo encerrado." else "$quantos pedidos antigos encerrados."
-                        }
-                    },
+                    onClick = { if (!host.busy) encerrarAntigos = true },
                 )
             }
         }
@@ -619,6 +612,30 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                 }
             },
             onVoltar = { rejectCandidateId = null },
+        )
+    }
+
+    if (encerrarAntigos && board.forgotten.isNotEmpty()) {
+        val antigos = board.forgotten
+        DialogoOpcoesCasa(
+            titulo = if (antigos.size == 1) "O pedido #${antigos.single().orderNumber} foi entregue?" else "Os ${antigos.size} pedidos foram entregues?",
+            descricao = "Eles contam como venda. Se algum não foi entregue, cancele no próprio pedido.",
+            opcoes = listOf(
+                OpcaoDialogoCasa(if (antigos.size == 1) "Sim, foi entregue" else "Sim, todos foram", preenchido = true) {
+                    encerrarAntigos = false
+                    if (!host.busy) host.execute {
+                        val ficaram = antigos.filterNot { encerrarComoEntregue(orderStore, it.id) }
+                        when {
+                            ficaram.isNotEmpty() -> throw FeedbackNotice("Não deu para encerrar ${ficaram.joinToString { "#${it.orderNumber}" }}. Abra o pedido para ver.")
+                            antigos.size == 1 -> "Pedido antigo encerrado."
+                            else -> "${antigos.size} pedidos antigos encerrados."
+                        }
+                    }
+                },
+            ),
+            habilitado = !host.busy,
+            onCancelar = { encerrarAntigos = false },
+            voltar = "Voltar",
         )
     }
 
@@ -933,6 +950,15 @@ internal data class OpcaoDialogoCasa(
     val preenchido: Boolean,
     val onClick: () -> Unit,
 )
+
+/** Passa por "saiu" quando ainda não saiu. `false`: o pedido mudou por outro caminho e não ficou entregue. */
+private suspend fun encerrarComoEntregue(orderStore: OrderStore, id: String): Boolean {
+    orderStore.moveStatus(id, OrderStatus.OUT_FOR_DELIVERY, pedidosNowEpochMs(), null)
+    return when (orderStore.moveStatus(id, OrderStatus.DELIVERED, pedidosNowEpochMs(), null)) {
+        is StatusChangeResult.Moved, is StatusChangeResult.Unchanged -> true
+        StatusChangeResult.NotFound, is StatusChangeResult.NotAllowed -> false
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

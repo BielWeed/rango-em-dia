@@ -19,6 +19,7 @@ import com.barberflow.app.update.UpdateNotification
 import java.time.ZoneId
 import java.util.concurrent.Executors
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 /**
  * O vigia do robô (spec C): um alarme a cada ~10 minutos que funciona COM ou SEM o modo "robô ligado".
@@ -322,6 +323,17 @@ internal object RobotWatchdog {
     }
 }
 
+/** O robô volta primeiro; depois, o pedido que ficou sem resposta quando o celular desligou. */
+private fun aoLigar(context: Context) {
+    RobotWatchdog.onBootOrUpdate(context)
+    try {
+        val app = context.applicationContext ?: context
+        runBlocking { withTimeout(8_000L) { PedidoEsperando.aoLigar(app, AppDatabase.open(app)) } }
+    } catch (error: Exception) {
+        Log.w("PedidoEsperando", "pedidos não conferidos ao ligar: ${error.javaClass.simpleName}")
+    }
+}
+
 /** Recebe o alarme do vigia e o aviso de "celular ligou" / "app atualizado". Explícito, não exportado. */
 class RobotWatchdogReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -337,8 +349,8 @@ class RobotWatchdogReceiver : BroadcastReceiver() {
         }
         val work: () -> Unit = when (action) {
             RobotWatchdog.ACTION_TICK -> { { RobotWatchdog.run(context, expectedAt) } }
-            Intent.ACTION_BOOT_COMPLETED -> { { RobotWatchdog.onBootOrUpdate(context) } }
-            Intent.ACTION_MY_PACKAGE_REPLACED -> { { RobotWatchdog.onBootOrUpdate(context) } }
+            Intent.ACTION_BOOT_COMPLETED -> { { aoLigar(context) } }
+            Intent.ACTION_MY_PACKAGE_REPLACED -> { { aoLigar(context) } }
             else -> return
         }
         if (action == RobotWatchdog.ACTION_TICK) {
