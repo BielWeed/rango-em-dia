@@ -23,7 +23,7 @@ internal fun processorHandles(
 ): Boolean = !event.media || engine.handlesMedia(event.mediaKind)
 
 internal const val STORE_NOT_REGISTERED_SILENCE =
-    "Loja não cadastrada; o robô não respondeu. Cadastre a loja na aba Casa."
+    "Casa não cadastrada; o robô não respondeu. Preencha a aba Casa."
 
 class OperationalMessageProcessor(
     private val db: AppDatabase,
@@ -1015,7 +1015,7 @@ class OperationalMessageProcessor(
                 cancelAllPending()
                 val reason = when {
                     loopPaused -> "O cliente mandou mensagens que o robô não entendeu; a conversa precisa de você"
-                    finalWaiting || isLegacyHumanStep(finalSession) -> "O cliente pediu para falar com você; até você devolver, o robô só avisa que a loja vai responder"
+                    finalWaiting || isLegacyHumanStep(finalSession) -> "O cliente pediu para falar com você; até você devolver, o robô só avisa que a casa vai responder"
                     else -> "Conversa com o dono; o robô não responde até você devolver"
                 }
                 return@withTransaction TransactionOutcome.Silent(reason)

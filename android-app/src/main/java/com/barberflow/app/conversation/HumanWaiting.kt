@@ -18,7 +18,7 @@ import com.barberflow.app.data.OutboxEntity
  */
 object HumanWaiting {
     /** O aviso do pedido de uma pessoa leva o nome da loja e o emoji do estilo escolhido; só o lembrete é texto fixo. */
-    const val REMINDER = "A loja já foi avisada e vai te responder em breve. Para voltar ao atendimento automático, mande 0."
+    const val REMINDER = "A casa já foi avisada e vai te responder em breve. Para voltar ao atendimento automático, mande 0."
 
     const val REMINDER_INTERVAL_MS = 10 * 60_000L
 

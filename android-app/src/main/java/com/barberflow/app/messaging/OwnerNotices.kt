@@ -292,7 +292,7 @@ internal class OrderAlerts(
 }
 
 /**
- * Limite de 1 TOQUE do aviso "cliente quer falar com a loja" por conversa a cada 30 minutos (dentro da janela o aviso sai
+ * Limite de 1 TOQUE do aviso "cliente quer falar com a casa" por conversa a cada 30 minutos (dentro da janela o aviso sai
  * silencioso, mas aparece).
  *
  * Fica em SharedPreferences (não em memória): sobrevive a reinício do serviço, e o app limpo/restaurado zera junto com os

@@ -91,6 +91,27 @@ private val ADEGA_REJECTED_NAME_PREFIXES = listOf(
     "fazer",
     "repetir",
     "confirmar",
+    // O que quem quer comer escreve antes de ler a pergunta.
+    "pronto",
+    "marmita",
+    "marmitas",
+    "marmitex",
+    "pizza",
+    "pizzas",
+    "hamburguer",
+    "lanche",
+    "lanches",
+    "acai",
+    "esfirra",
+    "esfirras",
+    "pastel",
+    "almoco",
+    "comida",
+    "tem",
+    "quanto",
+    "qual",
+    "voces",
+    "vcs",
 )
 
 /**

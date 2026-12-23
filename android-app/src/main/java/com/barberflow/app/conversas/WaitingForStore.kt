@@ -58,7 +58,7 @@ internal fun waitingForStore(
 
 /** "Pediu há 12 min". Sem hora confiável (zero, antiga demais, no futuro) cai no texto sem tempo. */
 internal fun formatAskedAgo(requestedAt: Long?, nowMs: Long): String {
-    val fallback = "Pediu para falar com a loja"
+    val fallback = "Pediu para falar com a casa"
     if (requestedAt == null || requestedAt <= 0L || nowMs <= 0L) return fallback
     if (nowMs >= MIN_PLAUSIBLE_EPOCH_MS && requestedAt < MIN_PLAUSIBLE_EPOCH_MS) return fallback
     val diff = nowMs - requestedAt

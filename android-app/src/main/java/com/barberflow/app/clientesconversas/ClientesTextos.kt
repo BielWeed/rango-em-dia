@@ -274,7 +274,7 @@ internal object ClientesTextos {
     const val SEM_RESULTADO_TITULO = "Nenhum cliente encontrado"
     const val SEM_RESULTADO_TEXTO = "Tente buscar por outro nome ou número de telefone."
     fun esperandoTitulo(quantos: Int): String = "Esperando atendimento ($quantos)"
-    const val ESPERANDO_AJUDA = "Pediram para falar com a loja. Enquanto você não devolver, o robô só avisa o cliente que a loja vai responder."
+    const val ESPERANDO_AJUDA = "Pediram para falar com a casa. Enquanto você não devolver, o robô só avisa o cliente que a casa vai responder."
     const val ESPERANDO_JA_NAO = "Essa conversa já não está esperando atendimento."
     const val AGUARDE_COPIA = "Espere a cópia ou o apagamento de dados terminar e tente de novo."
     const val BLOQUEIO_DESFEITO = "Bloqueio desfeito."

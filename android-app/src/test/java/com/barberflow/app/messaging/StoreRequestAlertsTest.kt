@@ -25,7 +25,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * O aviso no celular "<nome> quer falar com a loja" (plano 18/12): só no robô de verdade, uma vez por pedido, depois da
+ * O aviso no celular "<nome> quer falar com a casa" (plano 18/12): só no robô de verdade, uma vez por pedido, depois da
  * gravação, e o botão "Já atendi" nunca desfaz uma pausa do dono, um bloqueio nem uma manutenção em andamento.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -41,15 +41,15 @@ class StoreRequestAlertsTest : OwnerNoticeHarness() {
         assertEquals(OrderStep.HANDOFF, step())
 
         val notification = requireNotNull(storeRequestPosted())
-        assertEquals("Lucas Teste quer falar com a loja", notification.title())
+        assertEquals("Lucas Teste quer falar com a casa", notification.title())
         assertEquals(
-            "Até você devolver, o robô só avisa Lucas que a loja vai responder. Responda no WhatsApp e, quando terminar, devolva ao robô na tela Clientes.",
+            "Até você devolver, o robô só avisa Lucas que a casa vai responder. Responda no WhatsApp e, quando terminar, devolva ao robô na tela Clientes.",
             notification.bigText(),
         )
         assertEquals("pedido_loja", notification.channelId)
         assertEquals(R.drawable.ic_stat_robo, notification.icon)
         val channel = requireNotNull(manager.getNotificationChannel("pedido_loja"))
-        assertEquals("Cliente pediu a loja", channel.name.toString())
+        assertEquals("Cliente pediu a casa", channel.name.toString())
         assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.importance)
 
         val open = shadowOf(requireNotNull(notification.contentIntent))
@@ -112,7 +112,7 @@ class StoreRequestAlertsTest : OwnerNoticeHarness() {
         assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
         val publicVersion = requireNotNull(notification.publicVersion)
         val publicTitle = publicVersion.extras.getCharSequence(Notification.EXTRA_TITLE).toString()
-        assertEquals("Um cliente quer falar com a loja", publicTitle)
+        assertEquals("Um cliente quer falar com a casa", publicTitle)
         assertFalse(publicTitle.contains("Lucas"))
         assertNull(publicVersion.extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
         assertEquals(
@@ -134,7 +134,7 @@ class StoreRequestAlertsTest : OwnerNoticeHarness() {
         bindings.observe(otherChat, "Marcos Teste", clock + 1)
         processor().process(batch(otherChat, event("ask2", "loja")))
         val notification = requireNotNull(storeRequestPosted(otherChat))
-        assertEquals("Marcos Teste quer falar com a loja", notification.title())
+        assertEquals("Marcos Teste quer falar com a casa", notification.title())
         assertTrue(notification.bigText().startsWith("Até você devolver, o robô só avisa Marcos que a loja vai responder."))
     }
 

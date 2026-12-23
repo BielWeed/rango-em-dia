@@ -117,7 +117,7 @@ class StoreAlertsHardeningTest : OwnerNoticeHarness() {
             assertEquals("\"$label\"", StoreRequestAlerts.PUBLIC_TITLE, notification.title())
             assertEquals(
                 "\"$label\"",
-                "Até você devolver, o robô só avisa essa pessoa que a loja vai responder. Responda no WhatsApp e, quando terminar, devolva ao robô na tela Clientes.",
+                "Até você devolver, o robô só avisa essa pessoa que a casa vai responder. Responda no WhatsApp e, quando terminar, devolva ao robô na tela Clientes.",
                 notification.bigText(),
             )
         }
@@ -126,13 +126,13 @@ class StoreAlertsHardeningTest : OwnerNoticeHarness() {
     @Test fun `a real name keeps the personal title and first name`() {
         assertTrue(StoreRequestAlerts(context).raise(chat, "Marcos Alves"))
         val notification = requireNotNull(storeRequestPosted())
-        assertEquals("Marcos Alves quer falar com a loja", notification.title())
+        assertEquals("Marcos Alves quer falar com a casa", notification.title())
         assertTrue(notification.bigText().startsWith("Até você devolver, o robô só avisa Marcos que a loja vai responder."))
     }
 
     @Test fun `a contact whose real name only starts like a placeholder keeps its name`() {
         assertTrue(StoreRequestAlerts(context).raise(chat, "Conversa Fiada Adega"))
-        assertEquals("Conversa Fiada Adega quer falar com a loja", requireNotNull(storeRequestPosted()).title())
+        assertEquals("Conversa Fiada Adega quer falar com a casa", requireNotNull(storeRequestPosted()).title())
     }
 
     // ---------- 3. "Trocar cliente" sem trocar ----------

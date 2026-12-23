@@ -36,7 +36,7 @@ class OrderThenStoreRequestTest : OwnerNoticeHarness() {
     private val confirmation =
         "Certo! Já avisei a *Adega do Zé*. Alguém vai te responder por aqui em breve. " +
             "Se quiser voltar ao atendimento automático, é só mandar o número 0. 👋"
-    private val reminder = "A loja já foi avisada e vai te responder em breve. Para voltar ao atendimento automático, mande 0."
+    private val reminder = "A casa já foi avisada e vai te responder em breve. Para voltar ao atendimento automático, mande 0."
 
     /** Falso até o primeiro envio: depois dele a notificação do lote já não é a atual. */
     private var notificationCurrent = true

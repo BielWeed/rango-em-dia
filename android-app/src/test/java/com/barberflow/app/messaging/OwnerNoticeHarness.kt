@@ -32,7 +32,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Base dos testes dos avisos ao dono (plano 18/12, "cliente quer falar com a loja" e "pedido novo"): banco de verdade
+ * Base dos testes dos avisos ao dono (plano 18/12, "cliente quer falar com a casa" e "pedido novo"): banco de verdade
  * (Room), o motor da adega de verdade e o processador de verdade; só o WhatsApp e a bandeja de avisos são simulados.
  * Só nomes e telefones inventados.
  */
@@ -96,7 +96,7 @@ abstract class OwnerNoticeHarness {
         onOwnerNotice = sink,
     )
 
-    /** Aviso "cliente quer falar com a loja" desta conversa, se estiver na bandeja. */
+    /** Aviso "cliente quer falar com a casa" desta conversa, se estiver na bandeja. */
     protected fun storeRequestPosted(chatId: String = chat): Notification? =
         shadowOf(manager).getNotification(chatId, StoreRequestAlerts.NOTIFICATION_ID)
 

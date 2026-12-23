@@ -76,8 +76,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun sobreOPedido(s: OrderConversationState, dito: String, aberto: Order?, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? = when {
         aberto == null && ctx.ultimo == null -> null
         isApagarCommand(dito) || falaDeAlergia(dito) || isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) || isMenuCommand(dito) -> null
-        PROBLEMA.containsMatchIn(dito) -> pessoa(s, TextosDaCasa.PESSOA)
-        aberto == null -> null
+        PROBLEMA.containsMatchIn(dito) || (aberto != null && CANCELAR.containsMatchIn(dito)) -> pessoa(s, TextosDaCasa.PESSOA)
+        aberto == null || PEDIR.containsMatchIn(dito) -> null
         SITUACAO.containsMatchIn(dito) -> meuPedido(s, ctx, loja)
         s.step != OrderStep.COMPLETE || dito.none { it.isLetter() } || SAUDACAO.matches(dito) -> null
         else -> {
@@ -352,7 +352,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
 private val DESISTE = setOf("cancelar", "cancela", "cancelar pedido", "cancelar o pedido", "cancela o pedido", "desisti", "desisto", "nao quero mais")
 private val CORTESIA = Regex("(ok|okay|obrigad[oa]|muito|obg|brigad[oa]|valeu|vlw|blz|beleza|perfeito|otimo|certo|ta|bom|bem|show|joia|maravilha|top|de|nada|amem|tchau|ate|mais|combinado|isso|deus|abencoe)")
-private val PROBLEMA = Regex("\\b(cancel\\w*|reclam\\w*|errad[oa]s?|falt(ou|ando|aram)|nao (chegou|veio|recebi)|veio (sem|fri[oa])|estorn\\w*|reembols\\w*)\\b")
+private val CANCELAR = Regex("\\b(cancel\\w*|desist\\w*)\\b")
+private val PEDIR = Regex("\\b(outro pedido|novo pedido|(fazer|faco) (um )?pedido|quero pedir)\\b")
+private val PROBLEMA = Regex("\\b(reclam\\w*|errad[oa]s?|falt(ou|ando|aram)|nao (chegou|veio|recebi)|veio (sem|fri[oa])|estorn\\w*|reembols\\w*)\\b")
 private val SITUACAO = Regex("\\b(cade|demor\\w*|atras\\w*|saiu|cheg(a|ar|ando)|previsao|quanto tempo|que horas|pronto|paguei|pago|comprovante)\\b")
 private val SAUDACAO = Regex("\\W*((oi+|ola|opa|bom dia|boa tarde|boa noite|e ai|tudo bem)\\W*)+")
 

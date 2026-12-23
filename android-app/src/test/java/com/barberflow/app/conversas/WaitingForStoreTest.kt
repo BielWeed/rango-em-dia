@@ -97,7 +97,7 @@ class WaitingForStoreTest {
     }
 
     @Test fun `without a reliable time the text has no time at all`() {
-        val fallback = "Pediu para falar com a loja"
+        val fallback = "Pediu para falar com a casa"
         assertEquals(fallback, formatAskedAgo(null, now))
         assertEquals(fallback, formatAskedAgo(0L, now))
         assertEquals(fallback, formatAskedAgo(1_000L, now)) // 1970: relógio sintético

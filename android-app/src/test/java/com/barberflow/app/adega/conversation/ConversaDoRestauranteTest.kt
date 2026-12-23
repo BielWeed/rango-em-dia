@@ -99,6 +99,7 @@ class ConversaDoRestauranteTest {
             val p = depoisDoPedido().diz(fala)
             assertNull(fala, p.fala); assertEquals(fala, OrderStep.COMPLETE, p.s.step)
         }
+        for (fala in listOf("quero fazer outro pedido", "0", "1")) assertTrue(fala, depoisDoPedido().diz(fala).fala!!.contains("1 Fazer pedido"))
         assertTrue("saudação ainda abre o menu", depoisDoPedido().diz("boa noite").fala!!.contains("1 Fazer pedido"))
     }
 
@@ -110,6 +111,12 @@ class ConversaDoRestauranteTest {
         for (fala in listOf("quero cancelar", "veio errado", "faltou a coca", "não chegou ainda")) {
             val p = depoisDoPedido().diz(fala)
             assertEquals(fala, OrderStep.HANDOFF, p.s.step); assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)), p.d.effects)
+        }
+    }
+
+    @Test fun palavraDeComidaNaoViraNome() {
+        for (fala in listOf("marmita", "Pizza grande", "tem açaí?", "pronto", "quanto é a marmita")) {
+            val p = Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz("oi").diz(fala); assertEquals(fala, OrderStep.ASK_NAME, p.s.step); assertEquals(TextosDaCasa.NOME_RUIM, p.fala)
         }
     }
 

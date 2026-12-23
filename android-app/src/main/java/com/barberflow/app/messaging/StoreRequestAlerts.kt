@@ -141,7 +141,7 @@ internal class StoreRequestAlerts(
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_HIGH).apply {
                 lockscreenVisibility = Notification.VISIBILITY_PRIVATE
-                description = "Avisa quando um cliente pede para falar com a loja e o robô passa a só avisar que a loja vai responder."
+                description = "Avisa quando um cliente pede para falar com a casa e o robô passa a só avisar que a loja vai responder."
             },
         )
     }
@@ -149,13 +149,13 @@ internal class StoreRequestAlerts(
     companion object {
         private const val TAG = "StoreRequestAlerts"
         const val CHANNEL_ID = "pedido_loja"
-        const val CHANNEL_NAME = "Cliente pediu a loja"
+        const val CHANNEL_NAME = "Cliente pediu a casa"
         const val NOTIFICATION_ID = 7105
-        const val PUBLIC_TITLE = "Um cliente quer falar com a loja"
+        const val PUBLIC_TITLE = "Um cliente quer falar com a casa"
         const val ACTION_VIEW = "Ver conversa"
         const val ACTION_GIVE_BACK = "Já atendi, devolver ao robô"
 
-        fun title(name: String): String = "$name quer falar com a loja"
+        fun title(name: String): String = "$name quer falar com a casa"
 
         /**
          * Rótulos que o PRÓPRIO app põe no lugar de um nome que não veio: "Conversa" (o WhatsApp não mandou nome do contato:
@@ -170,7 +170,7 @@ internal class StoreRequestAlerts(
 
         /** O robô segue respondendo (aviso e lembrete), mas só isso: não é mais "parou de responder". */
         fun text(firstName: String?): String =
-            "Até você devolver, o robô só avisa ${firstName ?: "essa pessoa"} que a loja vai responder. Responda no WhatsApp e, quando terminar, devolva ao robô na tela Clientes."
+            "Até você devolver, o robô só avisa ${firstName ?: "essa pessoa"} que a casa vai responder. Responda no WhatsApp e, quando terminar, devolva ao robô na tela Clientes."
 
         /** `data` única por conversa: sem isso o Android trataria as intenções de duas conversas como a mesma. */
         internal fun dataFor(conversationId: String): Uri =

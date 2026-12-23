@@ -178,7 +178,7 @@ internal fun evaluateAdegaOnboarding(
             number = 5,
             title = "Pagamento e Pix",
             subtitle = if (paymentReady) {
-                "Loja e pagamento configurados"
+                "Casa e pagamento configurados"
             } else {
                 "Informe o nome da casa e como recebe (Pix pede chave)"
             },
