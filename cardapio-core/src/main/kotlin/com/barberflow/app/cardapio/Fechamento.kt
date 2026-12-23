@@ -377,7 +377,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             }
             "pagar" -> seguir(p.copy(pagamento = Pagamento.valueOf(id.substringBefore('+')), comTroco = id.endsWith("+troco"), trocoCents = null))
             "mudar" -> when (id) {
-                "entrega" -> seguir(p.copy(recebimento = null, bairroId = null, endereco = null, igualRespondido = true, visto = null))
+                // A localização era do endereço que ele trocou agora: com ela, o entregador iria ao lugar errado.
+                "entrega" -> seguir(p.copy(recebimento = null, bairroId = null, endereco = null, temLocalizacao = p.temLocalizacao && p.endereco == null, igualRespondido = true, visto = null))
                 else -> seguir(p.copy(pagamento = null, comTroco = false, trocoCents = null, igualRespondido = true))
             }.let { if (p.parte == Parte.RESUMO) it.lida() else it }
             "confirmar" -> confirmar(p)

@@ -392,14 +392,17 @@ internal fun OperationalApp(
             execute {
                 val messaging = com.barberflow.app.messaging.MessagingSettings(context)
                 val maintenancePause = MaintenancePause(messaging)
-                when (eraseAllLocalData(
+                val fim = eraseAllLocalData(
                     pauseBeforeWrite = maintenancePause::pause,
                     undoPauseOnFailure = maintenancePause::undo,
                     erase = { LocalDataTransfer(db).erase(context) },
                     clearPreferences = {
                         com.barberflow.app.messaging.clearLocalDataAndStopRobotExtras(context) { messaging.clearLocalData() }
                     },
-                )) {
+                )
+                // Casa recomeça na hora do celular, como na instalação; se não der, os dados já foram apagados e vale o de sempre.
+                try { comecarNoFusoDoCelular(db) } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { }
+                when (fim) {
                     RestoreCompletion.COMPLETE -> ERASE_COMPLETE_MESSAGE
                     RestoreCompletion.PREFERENCES_CLEANUP_PENDING -> throw FeedbackNotice(ERASE_PREFERENCES_CLEANUP_NOTICE)
                 }

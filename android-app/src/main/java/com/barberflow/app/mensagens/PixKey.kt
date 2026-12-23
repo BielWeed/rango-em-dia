@@ -18,6 +18,17 @@ private val EMAIL_REGEX = Regex(
         "([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\\.)+[A-Za-z]{2,}$",
 )
 private val PHONE_CHARS = Regex("^\\+?[\\d\\s()\\-]+$")
+// Só os jeitos em que se escreve celular daqui: [55] DDD (com ou sem parênteses) e 9 + 4 + 4 números, ou
+// 3 + 3 + 3 separados. Contar os dígitos
+// não basta: com um a mais, "55 99234-56780" vira um telefone que existe, de outra pessoa.
+private const val COUNTRY_AND_AREA = "^(?:\\+?55[\\s-]*)?(?:\\(\\s*(\\d{2})\\s*\\)|(\\d{2}))[\\s-]*"
+private val CELLPHONE = Regex("$COUNTRY_AND_AREA(9[\\s-]*\\d{4}[\\s-]*\\d{4}|9\\d{2}[\\s-]+\\d{3}[\\s-]+\\d{3})$")
+// "+34 99999-1234" ou "+5 34 99999-1234": o 55 ficou faltando. Com o "+", 34 e 53 viram Espanha e Cuba.
+private val PLUS_WITHOUT_55 = Regex("^\\+5?(\\d{2})9\\d{8}$")
+private val AREA_CODES = (
+    (11..19) + listOf(21, 22, 24, 27, 28) + (31..35) + listOf(37, 38) + (41..49) + listOf(51, 53, 54, 55) + (61..69) +
+        listOf(71, 73, 74, 75, 77, 79) + (81..89) + (91..99)
+    ).map { it.toString() }.toSet()
 
 /** Devolve a chave pronta para salvar, ou `null` quando inválida ou com mais de uma leitura possível. */
 internal fun normalizePixKey(raw: String): String? {
@@ -44,14 +55,12 @@ internal fun normalizePixKey(raw: String): String? {
 
     val digits = trimmed.filter { it.isDigit() }
     // "+" ou parênteses só existem em telefone: uma leitura só.
-    if (trimmed.startsWith('+')) {
-        // +55 é Brasil: mesmas regras do celular sem "+" (DDD válido, 9 na frente com 11 dígitos).
-        // Com +55 o DDD é obrigatório: "+55 99999-1234" viraria DDD 55 e mandaria o Pix para outra pessoa.
-        if (digits.startsWith("55")) return if (digits.length == 13) brazilianPhone(digits) else null
-        // Nenhum código de país começa com 0 (E.164: +[1-9]...).
-        return if (digits.length in 10..15 && digits[0] != '0') "+$digits" else null
+    if (trimmed.startsWith('+') && !digits.startsWith("55")) {
+        if (PLUS_WITHOUT_55.matchEntire("+$digits")?.groupValues?.get(1) in AREA_CODES) return null
+        // Nenhum código de país começa com 0 (E.164: +[1-9]...). 14 números é o +55 com um a mais: "+595 34 99999-1234".
+        return if (digits.length in 10..13 && digits[0] != '0') "+$digits" else null
     }
-    if ('(' in trimmed || ')' in trimmed) return brazilianPhone(digits)
+    if (trimmed.startsWith('+') || '(' in trimmed || ')' in trimmed) return brazilianPhone(trimmed)
 
     return when (digits.length) {
         // 11 números sem máscara de CPF: se fecha CPF E tem cara de celular, é ambíguo — recusa. Só CPF, é CPF;
@@ -59,28 +68,23 @@ internal fun normalizePixKey(raw: String): String? {
         11 -> when {
             isValidCpf(digits) && looksLikeCellphone(digits) -> null
             isValidCpf(digits) -> digits
-            else -> brazilianPhone(digits)
+            else -> brazilianPhone(trimmed)
         }
         // 14 números sem máscara: só CNPJ, e só se não começa com 0 (0 + operadora + celular fecharia por acaso).
         14 -> if (digits[0] != '0' && trimmed.all { it.isDigit() } && isValidCnpj(digits)) digits else null
-        13 -> brazilianPhone(digits)
-        else -> null
+        else -> brazilianPhone(trimmed)
     }
 }
 
-/** Celular brasileiro: DDD (11–99) + 9 dígitos começando com 9, com ou sem o 55. Fixo não é chave Pix, e 8 dígitos é celular faltando um número. */
-private fun brazilianPhone(digits: String): String? {
-    val national = when {
-        digits.length == 13 && digits.startsWith("55") -> digits.substring(2)
-        else -> digits
-    }
-    if (national.length != 11 || national[0] == '0' || national[1] == '0' || national[2] != '9') return null
-    return "+55$national"
+/** Celular brasileiro com DDD que existe, com ou sem o 55 na frente. */
+private fun brazilianPhone(raw: String): String? {
+    val (areaInParens, bareArea, number) = CELLPHONE.matchEntire(raw)?.destructured ?: return null
+    val area = areaInParens + bareArea
+    return if (area in AREA_CODES) "+55$area${number.filter { it.isDigit() }}" else null
 }
 
 private fun looksLikeCellphone(digits: String): Boolean =
     digits.length == 11 && digits[0] != '0' && digits[1] != '0' && digits[2] == '9'
-
 
 /** Como a chave salva vai ser lida pelo banco, para o dono conferir antes de valer. */
 internal fun describePixKey(key: String): String = when {

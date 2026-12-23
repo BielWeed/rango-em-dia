@@ -103,6 +103,57 @@ class PixKeyTest {
     }
 
     @Test
+    fun `area code 55 with an extra digit is refused instead of becoming another area code`() {
+        listOf("(55) 99999-12340", "(55) 99999-123456", "( 55 ) 99999-12340", "55 99999-12340", "559999912340")
+            .forEach { assertNull(it, normalizePixKey(it)) }
+        assertEquals("+5555999991234", normalizePixKey("(55) 99999-1234"))
+        assertEquals("+5555999991234", normalizePixKey("+55 (55) 99999-1234"))
+        assertEquals("+5555999991234", normalizePixKey("55 (55) 99999-1234"))
+        // Celular sem o 9 da frente.
+        assertNull(normalizePixKey("(34) 9999-1234"))
+    }
+
+    @Test
+    fun `landline is refused because the bank only accepts a cellphone and twelve digits never become one`() {
+        listOf(
+            "55 99234-56780", "559923456780", "55 98412-34567", "(55 99234-56780)", "55) 99234-56780", "(55) 99234-56780",
+            "55-99234-56780", "55 99 3521-1234", "(55 99) 3521-1234",
+        ).forEach { assertNull(it, normalizePixKey(it)) }
+        listOf(
+            "55 (99) 3521-1234", "(99) 3521-1234", "99 3521-1234", "+55 99 3521-1234", "(34) 3210-1234", " 3432101234 ",
+            "+553432101234", "(55) 3210-1234",
+        ).forEach {
+            assertNull(it, normalizePixKey(it))
+        }
+        assertEquals("+5555992345678", normalizePixKey("55 99234-5678"))
+        assertEquals("+5599992345678", normalizePixKey("55 99 99234-5678"))
+    }
+
+    @Test
+    fun `extra digits after the hyphen are refused instead of shifting the number`() {
+        listOf(
+            "99234-56780", "+55 99234-56780", "55 3221-123456", "(55) 3221-123456", "+55 3221-123456", "99234 - 56780",
+            "98412-34567", "+5598412-34567",
+        ).forEach { assertNull(it, normalizePixKey(it)) }
+        listOf("34-99999-1234", "34-999991234", "(34) 9-9999-1234", "34 - 99999 1234", "(34) 9-99991234")
+            .forEach { assertEquals(it, "+5534999991234", normalizePixKey(it)) }
+        assertEquals("+351912345678", normalizePixKey("+351 9123-45678"))
+        assertEquals("11144477735", normalizePixKey("111444777-35"))
+    }
+
+    @Test
+    fun `digits grouped in a way no phone is written are refused`() {
+        listOf("55 193234-5678", "551932345678", "555 93234-5678", "(34) 9999-91234", "34 9999-91234", "(55) 9992-345678")
+            .forEach { assertNull(it, normalizePixKey(it)) }
+    }
+
+    @Test
+    fun `area codes that do not exist are refused`() {
+        listOf("(23) 99999-1234", "(59) 3234-5678", "+55 20 99999-1234", "5236 3210-1234", "(52) 99999-1234")
+            .forEach { assertNull(it, normalizePixKey(it)) }
+    }
+
+    @Test
     fun `plus 55 without area code is refused instead of reading 55 as the area code`() {
         assertNull(normalizePixKey("+55 99999-1234"))
         assertNull(normalizePixKey("+55 3210-1234"))
@@ -114,6 +165,27 @@ class PixKeyTest {
         assertNull(normalizePixKey("+034 99999-1234"))
         assertNull(normalizePixKey("+00123456789"))
         assertEquals("+351912345678", normalizePixKey("+351 912 345 678"))
+    }
+
+    @Test
+    fun `plus sign with 55 missing is refused instead of becoming a foreign phone`() {
+        listOf("+34 99999-1234", "+34999991234", "+(34) 99999-1234", "+534999991234", "+5 34 99999-1234", "+11 98765-4321",
+            "+595 34 99999-1234", "+515 34 99999-1234", "+155 34 99999-1234")
+            .forEach { assertNull(it, normalizePixKey(it)) }
+        // DDD que não existe: não há celular daqui para confundir.
+        assertEquals("+52999991234", normalizePixKey("+52 999 991 234"))
+        assertEquals("+34612345678", normalizePixKey("+34 612 345 678"))
+        assertEquals("+8613812345678", normalizePixKey("+86 138 1234 5678"))
+    }
+
+    @Test
+    fun `cellphone in groups of three is accepted and an extra digit is still refused`() {
+        listOf("34 999 991 234", "(34) 999-991-234", "(34) 999 991 234", "+55 34 999 991 234", "55 34 999-991-234")
+            .forEach { assertEquals(it, "+5534999991234", normalizePixKey(it)) }
+        listOf("34 999 991 2345", "34 9999 991 234", "34 999 9912 34", "+55 999 991 234", "999 991 234", "(34) 321 012 345")
+            .forEach { assertNull(it, normalizePixKey(it)) }
+        // 11 números que também fecham como CPF continuam sem leitura única.
+        assertNull(normalizePixKey("34 999 990 059"))
     }
 
     @Test

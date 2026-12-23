@@ -1,11 +1,13 @@
 package com.barberflow.app.clientesconversas
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -33,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -155,15 +158,37 @@ internal fun EscolherClienteConteudo(
     onConfirmar: () -> Unit,
 ) {
     val cores = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
+    val config = LocalConfiguration.current
+    val telaBaixa = config.screenHeightDp < 480
+    val botoesLadoALado = telaBaixa && config.screenWidthDp >= 480
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(start = 24.dp, end = 24.dp, bottom = if (telaBaixa) 12.dp else 24.dp),
+    ) {
         CabecalhoComVoltar(titulo, ocupado, onVoltar)
-        Text(
-            text = ClientesTextos.ESCOLHER_CLIENTE_TEXTO,
-            style = MaterialTheme.typography.bodyMedium,
-            color = cores.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
-        )
-        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+        if (!telaBaixa) {
+            Text(
+                text = ClientesTextos.ESCOLHER_CLIENTE_TEXTO,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cores.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+            )
+        }
+        // weight(1f, fill = false) cede altura para Confirmar/Voltar em tela baixa; heightIn segura o teto em pé.
+        LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 320.dp)) {
+            if (telaBaixa) {
+                // Em tela baixa o texto rola junto da lista para não tomar a altura dos clientes e botões.
+                item(key = "__escolher_intro__") {
+                    Text(
+                        text = ClientesTextos.ESCOLHER_CLIENTE_TEXTO,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cores.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+                    )
+                }
+            }
             items(candidatos, key = { it.id }) { cliente ->
                 Row(
                     modifier = Modifier
@@ -184,25 +209,68 @@ internal fun EscolherClienteConteudo(
             }
         }
         ErroDaFolha(erro)
-        Surface(
-            onClick = onConfirmar,
-            enabled = !ocupado && escolhido != null,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(top = 12.dp),
-            shape = RoundedCornerShape(16.dp),
-            color = cores.primary,
-            contentColor = cores.onPrimary,
-        ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.heightIn(min = 56.dp)) {
-                Text(text = ClientesTextos.CONFIRMAR, style = MaterialTheme.typography.titleMedium)
+        if (botoesLadoALado) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BotaoVoltarCliente(habilitado = !ocupado, onVoltar = onVoltar, modifier = Modifier.weight(1f))
+                BotaoConfirmarCliente(
+                    habilitado = !ocupado && escolhido != null,
+                    onConfirmar = onConfirmar,
+                    modifier = Modifier.weight(1f),
+                )
             }
+        } else {
+            Spacer(Modifier.height(12.dp))
+            BotaoConfirmarCliente(
+                habilitado = !ocupado && escolhido != null,
+                onConfirmar = onConfirmar,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            BotaoVoltarCliente(
+                habilitado = !ocupado,
+                onVoltar = onVoltar,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
-        TextButton(
-            onClick = onVoltar,
-            enabled = !ocupado,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) {
-            Text(ClientesTextos.VOLTAR, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+private fun BotaoConfirmarCliente(
+    habilitado: Boolean,
+    onConfirmar: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cores = MaterialTheme.colorScheme
+    Surface(
+        onClick = onConfirmar,
+        enabled = habilitado,
+        modifier = modifier.heightIn(min = 56.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = cores.primary,
+        contentColor = cores.onPrimary,
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.heightIn(min = 56.dp).padding(horizontal = 16.dp)) {
+            Text(text = ClientesTextos.CONFIRMAR, style = MaterialTheme.typography.titleMedium)
         }
+    }
+}
+
+@Composable
+private fun BotaoVoltarCliente(
+    habilitado: Boolean,
+    onVoltar: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TextButton(
+        onClick = onVoltar,
+        enabled = habilitado,
+        modifier = modifier.heightIn(min = 48.dp),
+    ) {
+        Text(ClientesTextos.VOLTAR, style = MaterialTheme.typography.labelLarge)
     }
 }
 

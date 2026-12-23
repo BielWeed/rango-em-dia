@@ -221,7 +221,15 @@ internal object OrderMessages {
         if (cleaned.indexOf('+', startIndex = 1) != -1) return null
         val digits = cleaned.filter { it in '0'..'9' }
         // "034 99999-0000": o zero de discagem não existe no wa.me e viraria o número de outra pessoa.
-        if (!cleaned.startsWith('+') && digits.startsWith('0')) return null
+        if (digits.startsWith('0')) return null
+        // "+55 034 99999-0000", comum em agenda antiga: o cadastro aceita e mostra "(34) 99999-0000"; aqui sai o zero.
+        if (digits.startsWith("550")) {
+            val nacional = digits.drop(3)
+            // DDD nunca tem zero: "+55 0800..." não é celular de cliente.
+            return if (nacional.length in 10..11 && '0' !in nacional.take(2)) "55$nacional" else null
+        }
+        // "+55 99999-0000": Brasil sem DDD não é número de ninguém.
+        if (cleaned.startsWith('+') && digits.startsWith("55") && digits.length < 12) return null
         return when (digits.length) {
             in 10..11 -> if (cleaned.startsWith('+')) digits else "55$digits"
             in 12..15 -> digits

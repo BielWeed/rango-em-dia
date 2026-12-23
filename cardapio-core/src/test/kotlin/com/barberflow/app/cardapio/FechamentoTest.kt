@@ -155,6 +155,20 @@ class FechamentoTest {
         assertEquals("120", c.diz("120").p.endereco); assertTrue(c.faz("Está certo", "Pix", "Confirmar").fechado.temLocalizacao)
     }
 
+    @Test fun trocarOEnderecoLargaALocalizacaoAntiga() {
+        val c = marmitaPronta().localiza(); c.faz("Fechar", "Entregar", "Centro").diz("120"); c.faz("Está certo", "Pix")
+        assertEquals(Parte.RESUMO, c.parte); assertTrue(c.p.temLocalizacao)
+        c.faz("Mudar entrega ou pagamento", "Entrega ou retirada", "Entregar", "Centro").diz("Rua Nova, 45")
+        val f = c.faz("Está certo", "Confirmar").fechado
+        assertEquals("Rua Nova, 45", f.endereco); assertFalse("o pino era do endereço de antes", f.temLocalizacao)
+    }
+
+    @Test fun quemIaRetirarEMandouALocalizacaoNaoPerdeEla() {
+        val c = marmitaPronta().faz("Fechar", "Retirar", "Pix").localiza()
+        c.faz("Mudar entrega ou pagamento", "Entrega ou retirada", "Entregar", "Centro").diz("120")
+        assertTrue(c.p.temLocalizacao)
+    }
+
     @Test fun quemEscreveONomeDaOpcaoEscolhe() {
         val c = marmitaPronta().diz("fechar pedido"); assertEquals(Parte.RECEBER, c.parte)
         assertEquals(Parte.BAIRRO, c.diz("Entregar").parte)

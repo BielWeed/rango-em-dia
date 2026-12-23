@@ -471,6 +471,9 @@ class OrderMessagesTest {
         assertNull(OrderMessages.waMeDigits("90873639526453@lid"))
         assertNull(OrderMessages.waMeDigits("wa:5534999990000"))
         assertNull(OrderMessages.waMeDigits("034 99999-0000"))
+        // Agenda antiga: o zero de discagem depois do +55 sai; Brasil sem DDD não é número de ninguém.
+        assertEquals("5534999990000", OrderMessages.waMeDigits("+55 034 99999-0000"))
+        assertNull(OrderMessages.waMeDigits("+55 0800 123-4567")); assertNull(OrderMessages.waMeDigits("+55 99999-0000")); assertNull(OrderMessages.waMeDigits("+034 99999-0000"))
         assertNull(OrderMessages.waMeDigits("0 34 3211-0000"))
     }
 }
