@@ -1218,6 +1218,14 @@ class RestauranteWhatsAppTest {
         assertTrue("o comprovante continua avisado", avisos.any { it is OwnerNotice.PrecisaOlhar && it.motivo == AttentionReason.PIX_RECEIPT })
     }
 
+    @Test
+    fun `second photo with a note right after the pix receipt is not swallowed`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); avisos.clear(); now += 60_000L
+        processor().process(batch(event("📷 Foto", time = now - 300L, mediaKind = MediaKind.IMAGE), event("📷 tira a cebola, por favor", time = now, mediaKind = MediaKind.IMAGE_WITH_CAPTION)))
+        assertTrue(isWaitingForStoreNow(db, chat)); assertTrue(avisos.any { it is OwnerNotice.StoreRequested })
+    }
+
     /** Apagou os dados: o nome não pode continuar no aviso da bandeja nem na lista de confirmações que não saíram. */
     @Test
     fun `erasing the data takes the name out of every notice kept on the phone`() = runBlocking<Unit> {

@@ -454,8 +454,10 @@ class OrderConversationCoordinator(
      * que pareça comando; "0"/"menu", "1" e "2" também não. As mesmas funções da máquina, para as duas nunca divergirem.
      */
     private suspend fun cutsThroughPixReceiptGuard(turn: InboundTurn, state: OrderConversationState): Boolean {
-        if (turn.mediaKind != MediaKind.TEXT) return false
         val normalized = normalizeCommand(turn.body)
+        // Comprovante e logo outra foto, "olha, veio sem o refrigerante": a legenda é um recado, e não mais um comprovante.
+        if (turn.mediaKind == MediaKind.IMAGE_WITH_CAPTION) return runner.atendeRestaurante && querMexerNoPedido(normalized)
+        if (turn.mediaKind != MediaKind.TEXT) return false
         if (isApagarCommand(normalized) || (runner.atendeRestaurante && (passaNaFrente(normalized) || querMexerNoPedido(normalized)))) return true
         val menuNumbers = (normalized == "3" || normalized == "4") &&
             runner.shortcutsActiveFor(turn.clientId, state, turn.now)
