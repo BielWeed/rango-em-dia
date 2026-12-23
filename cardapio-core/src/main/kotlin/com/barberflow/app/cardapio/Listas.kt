@@ -228,7 +228,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         val item = itemDe(m, r) ?: return null
         val preco = (calcular(item, r.escolhas) as? ResultadoDaConta.Ok)?.preco?.unidadeCents
         val comPreco = limpo(item.item.nome) + preco?.let { ", ${reais(it)}" }.orEmpty()
-        val montando = montando(limpo(item.item.nome), item, r, emptyList())
+        val montando = montando(limpo(item.item.nome), item, r, emptyList(), m.maiorDeIdade)
         val adicionais = item.etapas.filter { adicional(it) }.map { it to possiveis(m, it, null) }.filter { it.second.isNotEmpty() }.map { (etapa, opcoes) ->
             val verbo = if (r.escolhas.porEtapa[etapa.etapa.id].isNullOrEmpty()) "Colocar" else "Mudar"
             Opcao("por:${etapa.etapa.id}", "$verbo ${minuscula(limpo(etapa.etapa.nome))}\n${cortado(opcoes.joinToString(", ") { limpo(it.nome) }, 90)}")
@@ -258,7 +258,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         val nome = limpo(comTamanho(item.item.nome, item.tamanho?.opcoes?.firstOrNull { it.id == tamanhoId }?.nome))
         val primeira = r.escolhas.porEtapa.isEmpty() && m.conferencia == null && !(perguntaComoQuer(m, r, item) && adicional(etapa))
         val contem = if (primeira) listOfNotNull(Avisos.contem(listOf(item.item))) else emptyList()
-        val montando = montando(nome, item, r, m.marcados)
+        val montando = montando(nome, item, r, m.marcados, m.maiorDeIdade)
         val cabem = minOf(limite.max - marcados.size, possiveis.count { it.id !in marcados && !it.opcao.naoMistura })
         val primeiraPergunta = pergunta(nome, etapa, limite)
         val titulo = when {
@@ -280,9 +280,10 @@ internal class Listas(private val casa: CasaNoTurno) {
     }
 
     /** "Montando: Marmita G" e o que já foi escolhido ou tirado, na ordem das perguntas. Vazio enquanto só há o tamanho. */
-    private fun montando(nome: String, item: ItemAVenda, r: Rascunho, marcados: List<String>): List<String> {
+    private fun montando(nome: String, item: ItemAVenda, r: Rascunho, marcados: List<String>, maiorDeIdade: Boolean?): List<String> {
         val ids = item.etapas.filter { it.etapa.tipo != TipoEtapa.TAMANHO }.flatMap { r.escolhas.porEtapa[it.etapa.id].orEmpty() } + marcados
-        val nomes = ids.distinct().map { limpo(nomeDaOpcao(it)) }.filter { it.isNotEmpty() }
+        // Quem disse ser menor não vê "✓ Chope" logo depois de ouvir que ele não vai.
+        val nomes = ids.distinct().filter { maiorDeIdade != false || !opcaoTemAlcool(it) }.map { limpo(nomeDaOpcao(it)) }.filter { it.isNotEmpty() }
         val sem = retiraveis(item, r.escolhas).filter { it.chave in r.escolhas.semIngredientes }.map { "SEM ${minuscula(limpo(it.nome))}" }
         val linhas = nomes.map { "✓ ${cortado(it, 60)}" } + sem
         return if (linhas.isEmpty()) emptyList() else listOf("Montando: $nome") + linhas.takeLast(ESCOLHAS_A_VISTA)

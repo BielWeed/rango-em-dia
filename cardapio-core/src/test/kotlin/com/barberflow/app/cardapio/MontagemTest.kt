@@ -258,6 +258,11 @@ class MontagemTest {
         assertEquals("volta à mesma etapa, sem o chope", listOf("Suco, + R$ 7,00", "Sem bebida do combo"), menor.opcoes); assertEquals(3_200, menor.diz("1").diz("1").total)
     }
 
+    @Test fun menorNaoVeOChopeMarcado() {
+        val c = Conversa(hamburguer()).comeca().escolhe("X-salada").escolhe("Colocar bebida").escolhe("Chope"); assertEquals(Tela.IDADE, c.m.tela)
+        c.escolhe("Tenho menos"); assertFalse(c.texto, "✓ Chope" in c.texto)
+    }
+
     @Test fun soTinhaChopeNaEtapaOpcional() {
         val c = Conversa(hamburguer().acabou("suco")).comeca().escolhe("X-salada").escolhe("Colocar bebida").escolhe("Chope").diz("2")
         assertTrue(c.avisos.contains("Chope não pode")); assertEquals("X-salada, R$ 25,00. Como você quer?", c.fala.titulo); assertEquals("segue sem bebida, com o sanduíche", 2_500, c.diz("1").total)

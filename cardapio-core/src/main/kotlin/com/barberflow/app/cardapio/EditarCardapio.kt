@@ -93,8 +93,10 @@ fun CardapioDaCasa.precoEm(itemId: String, onde: OndeFicaOPreco): CardapioDaCasa
     )
 }
 
+/** Em categoria cheia de "vários de uma vez" não copia: a cópia desligada não apareceria em tela nenhuma. */
 fun CardapioDaCasa.comCopiaDoItem(itemId: String, nome: String, novoId: () -> String): CardapioDaCasa {
     val original = itens.firstOrNull { it.id == itemId } ?: return this
+    if (original.ativo && !cabeMaisUm(original.categoriaId)) return this
     val novoItemId = novoId()
     val proximaOrdem = itens.filter { it.categoriaId == original.categoriaId }.maxOf { it.ordem } + 1
     val etapasOriginais = etapas.filter { it.itemId == itemId }
@@ -106,7 +108,7 @@ fun CardapioDaCasa.comCopiaDoItem(itemId: String, nome: String, novoId: () -> St
     // Tamanho é de um produto só: a cópia ganha os dela.
     val tamanhosDaCopia = opcoesOriginais.filter { it.etapaId in etapasTamanho }.map { it.opcaoDaCasaId }.distinct().associateWith { novoId() }
     return copy(
-        itens = itens + original.copy(id = novoItemId, nome = nome, ordem = proximaOrdem, ativo = original.ativo && cabeMaisUm(original.categoriaId)),
+        itens = itens + original.copy(id = novoItemId, nome = nome, ordem = proximaOrdem),
         etapas = etapas + etapasOriginais.map { etapa ->
             etapa.copy(
                 id = mapaEtapas.getValue(etapa.id),
@@ -131,13 +133,15 @@ fun CardapioDaCasa.comCopiaDoItem(itemId: String, nome: String, novoId: () -> St
  * com sabor do mesmo cardápio: acabar o morango do açaí não acaba o sorvete de morango, e a pizza de calabresa não perde a cebola que
  * o cliente pode tirar porque já existia calabresa no pastel. Se uma das duas tem álcool, a que fica tem, para a idade nunca deixar de ser perguntada.
  */
-fun CardapioDaCasa.juntar(novo: CardapioDaCasa): CardapioDaCasa {
+fun CardapioDaCasa.juntar(novo: CardapioDaCasa, cardapioId: String? = null): CardapioDaCasa {
     if (novo == CardapioDaCasa()) return this
     val existentes = mutableMapOf<String, String>()
     val tamanhosDaqui = tamanhos(); val tamanhosNovos = novo.tamanhos()
     val saboresDaqui = opcoesDe(TipoEtapa.SABORES) - opcoesDe(TipoEtapa.ESCOLHA); val saboresNovos = novo.opcoesDe(TipoEtapa.SABORES)
+    // Produto novo dentro de [cardapioId]: a calabresa de outro cardápio não é a dele.
+    val deOutro = if (cardapioId == null) emptySet() else saboresDaqui - saboresDoCardapio(cardapioId)
     val soEscolhas = mutableMapOf<String, String>()
-    for (o in lista) if (o.id !in tamanhosDaqui) (if (o.id in saboresDaqui) existentes else soEscolhas).getOrPut(chaveNome(o.nome)) { o.id }
+    for (o in lista) if (o.id !in tamanhosDaqui && o.id !in deOutro) (if (o.id in saboresDaqui) existentes else soEscolhas).getOrPut(chaveNome(o.nome)) { o.id }
     val mapaCasa = mutableMapOf<String, String>()
     val listaNova = mutableListOf<OpcaoDaCasa>()
     for (o in novo.lista) {

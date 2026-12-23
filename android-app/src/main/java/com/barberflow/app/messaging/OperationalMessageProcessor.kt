@@ -305,7 +305,9 @@ class OperationalMessageProcessor(
         // Só cria vínculo novo quando o cliente mandou algo que o robô lê (texto, ou mídia que o motor responde, como áudio e foto
         // de primeiro contato): contato que só reagiu ou só apagou mensagem não pode ocupar o teto de 100 desconhecidos.
         // Conversa já conhecida continua atualizando nome/lastSeenAt; fala do dono sem vínculo continua pausando dentro da transação.
-        if (wasEnabled && (events.any { !it.own && routable(it) } || bindings.get(batch.identityHash) != null)) {
+        // A cozinha responde ao pedido que a casa mandou: o robô não atende quem trabalha nela, nem a põe na lista de clientes.
+        val cozinha = batch.detectedPhone != null && OrderMessages.mesmoTelefone(db.restaurante().casa()?.telefoneDaCozinha, batch.detectedPhone)
+        if (wasEnabled && ((!cozinha && events.any { !it.own && routable(it) }) || bindings.get(batch.identityHash) != null)) {
             bindings.observe(batch.identityHash, batch.displayLabel, currentTime)
         }
         if (bloqueadaPeloNome) deliverOwnerNotices(listOf(OwnerNotice.LeftWaiting(batch.identityHash, resetThrottle = true)))
@@ -355,8 +357,6 @@ class OperationalMessageProcessor(
             if (!snapshotCurrent()) throw StaleBatchException()
             val dao = db.dao()
             val loadedBinding = bindings.get(batch.identityHash)
-            // A cozinha responde ao pedido que a casa mandou: o robô não atende quem trabalha nela.
-            val cozinha = batch.detectedPhone != null && OrderMessages.mesmoTelefone(db.restaurante().casa()?.telefoneDaCozinha, batch.detectedPhone)
             if (cozinha || loadedBinding?.blocked == true) {
                 dao.cancelPendingOutbox(batch.identityHash)
                 var newInbound = false

@@ -33,7 +33,7 @@ fun novoProduto(c: CardapioDaCasa, cardapioId: String, tipo: TipoDeProduto, novo
     val categoria = existente ?: Categoria(novoId(), cardapioId, nome, ordem = (c.categorias.maxOfOrNull { it.ordem } ?: -1) + 1)
     val item = montado.itens.single()
     val ordem = (c.itens.filter { it.categoriaId == categoria.id }.maxOfOrNull { it.ordem } ?: -1) + 1
-    val junto = c.juntar(montado.copy(itens = listOf(item.copy(categoriaId = categoria.id, ordem = ordem))))
+    val junto = c.juntar(montado.copy(itens = listOf(item.copy(categoriaId = categoria.id, ordem = ordem))), cardapioId)
     return (if (existente == null) junto.copy(categorias = junto.categorias + categoria) else junto) to item.id
 }
 
@@ -75,8 +75,8 @@ fun CardapioDaCasa.reaproveitaveisEm(etapaId: String): List<OpcaoDaCasa> {
 /** Categoria de "vários de uma vez" que já tem o máximo de itens ligados: mais um travaria o Salvar. */
 private fun CardapioDaCasa.cheia(categoria: Categoria): Boolean = categoria.variosDeUmaVez && itens.count { it.categoriaId == categoria.id && it.ativo } >= MAX_VARIOS
 
-/** Um item a mais nesta categoria nasce desligado se ela já está cheia. */
-internal fun CardapioDaCasa.cabeMaisUm(categoriaId: String): Boolean = categorias.firstOrNull { it.id == categoriaId }?.let { !cheia(it) } ?: true
+/** Cabe mais um item ligado nesta categoria? */
+fun CardapioDaCasa.cabeMaisUm(categoriaId: String): Boolean = categorias.firstOrNull { it.id == categoriaId }?.let { !cheia(it) } ?: true
 
 /** A lista de "vários de uma vez" não faz perguntas: só serve para categoria em que nenhum item pergunta, e até [MAX_VARIOS] itens ligados. */
 fun CardapioDaCasa.podeVariosDeUmaVez(categoriaId: String): Boolean {
@@ -109,7 +109,8 @@ fun CardapioDaCasa.podeAcompanhar(cardapioId: String, turnos: List<Turno>): Bool
 fun categoriasPara(c: CardapioDaCasa, itemId: String): List<Categoria> {
     val item = c.itens.firstOrNull { it.id == itemId } ?: return emptyList()
     val atual = c.categorias.firstOrNull { it.id == item.categoriaId } ?: return emptyList()
-    val temPerguntas = c.etapas.any { it.itemId == itemId }
+    // A mesma regra de [podeVariosDeUmaVez]: pergunta desligada não é feita a ninguém.
+    val temPerguntas = c.etapas.any { it.ativa && it.itemId == itemId }
     return c.categorias.filter { it.cardapioId == atual.cardapioId }.filter { it.id == atual.id || (it.ativa && (!it.variosDeUmaVez || !temPerguntas) && !c.cheia(it)) }
         .sortedWith(compareBy<Categoria> { it.ordem }.thenBy { it.id })
 }

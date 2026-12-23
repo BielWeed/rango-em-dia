@@ -211,6 +211,11 @@ class ConversaDoRestauranteTest {
         chamouACasa("com o outro entregue", depoisDoPedido().apply { abertos = emptyList(); pixCancelado = pix }.diz("paguei"))
         for (fala in listOf("já fiz o pix", "paguei")) chamouACasa("montando: $fala", naEntrega().apply { pixCancelado = pix }.diz(fala))
         val montando = naEntrega().apply { pixCancelado = pix }.manda(MediaKind.IMAGE); chamouACasa("montando: foto", montando)
+        // Com outro Pix aberto o pagamento pode ser dos dois: chama a casa sem dizer o número do cancelado.
+        val dois = naEntrega().apply { abertos = outro.map { it.copy(paymentMethod = PaymentMethod.PIX, createdAt = MEIO_DIA + 3_600_000L) }; pixCancelado = pix }
+        dois.diz("já paguei"); chamouACasa("dois Pix", dois); assertFalse(dois.fala, "#${pix.orderNumber}" in dois.fala!!)
+        val rua = naEntrega().apply { pixCancelado = pix }.diz("1", "1", "já mandei a localização, casa 12")
+        assertEquals("não é pagamento", OrderStep.PEDIDO, rua.s.step)
         assertEquals("o pedido começado fica guardado", 1, montando.s.pedido.montagem.carrinho.size)
         assertEquals("sem Pix cancelado, foto no meio do pedido não para o robô", OrderStep.PEDIDO, naEntrega().manda(MediaKind.IMAGE).s.step)
         for (chave in listOf("11999998888", "123.456.789-00")) chamouACasa(chave, canceladoPelaCasa().diz(chave))

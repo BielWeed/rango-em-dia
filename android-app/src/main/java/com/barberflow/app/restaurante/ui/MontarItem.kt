@@ -84,7 +84,9 @@ import androidx.compose.ui.window.DialogProperties
 import com.barberflow.app.adega.ui.AdegaMoney
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.Contem
+import com.barberflow.app.cardapio.Defeito
 import com.barberflow.app.cardapio.Dias
+import com.barberflow.app.cardapio.MAX_VARIOS
 import com.barberflow.app.cardapio.ExemploDaConta
 import com.barberflow.app.cardapio.Ingrediente
 import com.barberflow.app.cardapio.Item
@@ -94,6 +96,7 @@ import com.barberflow.app.cardapio.MotivoSumiu
 import com.barberflow.app.cardapio.OndeFicaOPreco
 import com.barberflow.app.cardapio.Situacao
 import com.barberflow.app.cardapio.TipoEtapa
+import com.barberflow.app.cardapio.cabeMaisUm
 import com.barberflow.app.cardapio.comCopiaDoItem
 import com.barberflow.app.cardapio.comEtapa
 import com.barberflow.app.cardapio.comPreco
@@ -253,6 +256,7 @@ internal fun MontarItem(
     var confirmarTamanho by rememberSaveable(itemId) { mutableStateOf(false) }
     var pedirConfirmacaoSaida by rememberSaveable { mutableStateOf(false) }
     var avisoCopia by rememberSaveable(itemId) { mutableStateOf(false) }
+    var copiaNaoCoube by rememberSaveable(itemId) { mutableStateOf(false) }
 
     // Trava toque duplo no mesmo quadro sem prender o botão caso a gravação falhe antes de `ocupado` virar true.
     var enviandoSalvar by remember { mutableStateOf(false) }
@@ -273,6 +277,7 @@ internal fun MontarItem(
     LaunchedEffect(mudou) {
         if (!mudou) {
             avisoCopia = false
+            copiaNaoCoube = false
         }
     }
 
@@ -327,6 +332,8 @@ internal fun MontarItem(
             ultimoToqueCopiar = agora
             onMudar(copiado)
             avisoCopia = true
+        } else {
+            copiaNaoCoube = !rascunho.cabeMaisUm(item.categoriaId)
         }
     }
 
@@ -529,9 +536,9 @@ internal fun MontarItem(
                     motivoSemExemplo = motivoSemExemplo,
                 )
 
-                if (avisoCopia) {
+                if (avisoCopia || copiaNaoCoube) {
                     Text(
-                        text = "Cópia criada. Salve para guardar.",
+                        text = if (avisoCopia) "Cópia criada. Salve para guardar." else "Não deu para copiar: esta categoria já tem $MAX_VARIOS itens. Passe um deles para outra categoria.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = cores.primary,
                         modifier = Modifier
@@ -584,7 +591,8 @@ internal fun MontarItem(
         BarraInferior(
             defeito = primeiroDefeito,
             empilhar = empilhar,
-            podeTestar = !ocupado,
+            // Com pergunta numa lista de "vários de uma vez" o teste diria que o pedido está cheio.
+            podeTestar = !ocupado && problemas.none { it.defeito == Defeito.VARIOS_COM_ETAPAS },
             podeSalvar = podeSalvar,
             onTestar = ::clicarTestar,
             onSalvar = ::clicarSalvar,

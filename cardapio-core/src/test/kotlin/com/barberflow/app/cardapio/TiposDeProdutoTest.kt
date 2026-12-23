@@ -110,7 +110,7 @@ class TiposDeProdutoTest {
         val (nova, novo) = novoProduto(casa, "c", TipoDeProduto.SIMPLES, ::id)
         assertNotEquals("cat", nova.itens.first { it.id == novo }.categoriaId); assertEquals(emptyList<Problema>(), conferir(nova))
         assertTrue("e ele não se muda para a cheia", categoriasPara(nova, novo).none { it.id == "cat" })
-        val copia = casa.comCopiaDoItem("e1", "Esfirra nova", ::id); assertEquals("a cópia nasce desligada", false, copia.itens.last().ativo); assertEquals(emptyList<Problema>(), conferir(copia))
+        assertEquals("cópia desligada sumiria da tela", casa, casa.comCopiaDoItem("e1", "Esfirra nova", ::id))
     }
 
     @Test fun variosDeUmaVezSoParaCategoriaSemPerguntas() {
@@ -118,6 +118,24 @@ class TiposDeProdutoTest {
         assertEquals(false, desligada.categorias.single().variosDeUmaVez); assertEquals(c, desligada.comVariosDeUmaVez("cat", true))
         val m = marmita(); val id = m.itens.single().categoriaId; assertEquals("marmita pergunta", m, m.comVariosDeUmaVez(id, true))
         assertEquals(false, m.podeVariosDeUmaVez(id)); assertTrue(c.podeVariosDeUmaVez("cat"))
+    }
+
+    @Test fun perguntaDesligadaNaoPrendeOItemForaDosVarios() {
+        val m = marmita().let { c -> c.copy(etapas = c.etapas.map { it.copy(ativa = false) }, categorias = c.categorias + Categoria("varios", "c", "Vários", variosDeUmaVez = true, ordem = 5)) }
+        assertTrue(m.podeVariosDeUmaVez(m.itens.single().categoriaId))
+        val cardapio = m.categorias.first { it.id == m.itens.single().categoriaId }.cardapioId
+        val mesma = m.copy(categorias = m.categorias.map { it.copy(cardapioId = cardapio) })
+        assertTrue("as duas telas dizem a mesma coisa", categoriasPara(mesma, "marmita").any { it.id == "varios" })
+    }
+
+    /** Pizza de calabresa num cardápio novo: acabar lá não pode acabar aqui. */
+    @Test fun produtoNovoNaoPegaSaborDeOutroCardapio() {
+        val a = montar(setOf("pizza"), ::id); val deA = a.saboresDoCardapio(a.cardapios.single().id)
+        val casa = a.copy(cardapios = a.cardapios + Cardapio("b", "Almoço", TipoCardapio.PRINCIPAL, ordem = 9))
+        val (la, _) = novoProduto(casa, "b", TipoDeProduto.PIZZA, ::id); val deB = la.saboresDoCardapio("b")
+        assertTrue(deB.isNotEmpty()); assertTrue("nenhum sabor em comum", (deA intersect deB).isEmpty()); assertEquals(emptyList<Problema>(), conferir(la))
+        val (aqui, _) = novoProduto(casa, a.cardapios.single().id, TipoDeProduto.PIZZA, ::id)
+        assertEquals("no mesmo cardápio é o mesmo sabor", a.lista.count { it.nome == "Calabresa" }, aqui.lista.count { it.nome == "Calabresa" })
     }
 
     @Test fun grupoComOMesmoNomeNaoViraOutro() {
