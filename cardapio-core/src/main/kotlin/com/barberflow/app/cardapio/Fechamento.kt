@@ -424,9 +424,10 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
     /**
      * Já viu o resumo e voltou para trocar a rua ou o bairro: a localização era do endereço de antes, e com ela o entregador iria ao
-     * lugar errado. A pergunta volta inteira, com a rua. Quem ainda não viu o resumo está só acertando a digitação, e o pino fica.
+     * lugar errado. O endereço sai junto ("120" sem o pino não diz a rua), e a pergunta volta inteira. Quem ainda não viu o resumo está
+     * só acertando a digitação, e os dois ficam.
      */
-    private fun Pedido.semPinoVelho() = copy(temLocalizacao = temLocalizacao && visto == null)
+    private fun Pedido.semPinoVelho() = if (temLocalizacao && visto != null) copy(temLocalizacao = false, endereco = null) else this
 
     /** A pergunta anterior ao pagamento: conferir o endereço (entrega), entregar/retirar, ou o carrinho. */
     private fun voltarAntesDoPagamento(p: Pedido): Andamento = when {

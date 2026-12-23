@@ -269,8 +269,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (a is Andamento.Falar && !a.entendeu && resposta != null) return responde(resposta)
         // "Obrigada" depois da dúvida respondida não é erro. A tela volta (calar no resumo faria parecer pedido feito), com o mesmo teto.
         if (a is Andamento.Falar && !a.entendeu && soAgradece(normalizeCommand(escrito)) && s.softErrorCount < MAX_DUVIDAS) {
-            // "Certo, obrigada" no resumo é de quem acha que já pediu.
-            return aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(FALTA_CONFIRMAR.takeIf { parte == Parte.RESUMO }), ctx, loja).contandoDuvida(s)
+            // "Certo, obrigada" no resumo é de quem acha que já pediu. Vale a tela que vai sair: se a casa desligou o Pix, o 1 é outra coisa.
+            val tela = reexibir(s.pedido, ctx.habitual, loja)
+            return aplicar(s, tela.avisando(FALTA_CONFIRMAR.takeIf { tela is Andamento.Falar && tela.pedido.parte == Parte.RESUMO }), ctx, loja).contandoDuvida(s)
         }
         val r = aplicar(s, a, ctx, loja)
         // "1" e logo "3", ou "Av 7" e logo "120": se o próximo balão chegar antes desta resposta sair, os dois são uma resposta só.

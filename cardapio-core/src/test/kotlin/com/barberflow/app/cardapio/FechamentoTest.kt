@@ -172,6 +172,10 @@ class FechamentoTest {
         v.diz("voltar"); assertEquals(Parte.BAIRRO, v.parte); v.faz("Centro").diz("Rua Nova, 45")
         assertFalse("o pino era do endereço de antes", v.faz("Está certo", "Pix", "Confirmar").fechado.temLocalizacao)
         for (opcao in listOf("Corrigir", "Mudar o bairro")) assertFalse(opcao, noResumoComPino().diz("voltar").diz("voltar").faz(opcao).p.temLocalizacao)
+        // Tocou no bairro errado: sem o pino, "120" sozinho não pode seguir como endereço.
+        val bairro = noResumoComPino().diz("voltar").diz("voltar").faz("Mudar o bairro", "Centro")
+        assertEquals(Parte.ENDERECO, bairro.parte); assertTrue(bairro.texto, bairro.texto.startsWith("*Rua, número"))
+        val semPino = noResumo().diz("voltar").diz("voltar").faz("Mudar o bairro", "Centro"); assertEquals("quem escreveu a rua não escreve de novo", Parte.CONFERE_ENDERECO, semPino.parte)
         val antes = marmitaPronta().localiza().faz("Fechar", "Entregar", "Centro").diz("120").faz("Corrigir")
         assertTrue("antes do resumo é só acerto de digitação", antes.p.temLocalizacao)
     }
