@@ -10,6 +10,7 @@ import com.barberflow.app.cardapio.Acabou
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.EstadoDaCasa
 import com.barberflow.app.cardapio.Item
+import com.barberflow.app.cardapio.OndeFicaOPreco
 import com.barberflow.app.cardapio.Pagamento
 import com.barberflow.app.cardapio.Pausa
 import com.barberflow.app.cardapio.Prazo
@@ -70,9 +71,12 @@ class CasaDoRestauranteTest {
     }
 
     @Test fun duasTelasAoMesmoTempoNaoSeApagam() = runBlocking {
-        monta("salgados"); val ids = pronto().cardapio.itens.map { it.id }
+        monta("salgados")
+        // O "cento" tem o preço no tamanho: preço no item seria recusado, e com razão.
+        val ids = pronto().cardapio.itens.filter { it.ondeFicaOPreco == OndeFicaOPreco.ITEM }.map { it.id }
         ids.map { id -> async(Dispatchers.IO) { troca(id) { it.copy(precoCents = 700) } } }.awaitAll()
-        assertEquals(ids.map { 700L }, pronto().cardapio.itens.map { it.precoCents })
+        assertEquals(4, ids.size)
+        assertEquals(ids.map { 700L }, pronto().cardapio.itens.filter { it.id in ids }.map { it.precoCents })
     }
 
     @Test fun problemaNovoRecusaEProblemaAntigoNaoAtrapalha() = runBlocking {

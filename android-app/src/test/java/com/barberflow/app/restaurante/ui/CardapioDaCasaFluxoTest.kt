@@ -288,7 +288,9 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
         val cardapioPratosId = inicial.cardapio.cardapios.first { it.nome == "Pratos" }.id
 
         abrirFluxo()
-        esperar("cardápio carregou") { texts().contains("Filé de frango com fritas") }
+        esperar("cardápio carregou") { texts().contains("Pratos") }
+        clicar("Pratos")
+        esperar("mostrou os pratos") { texts().contains("Filé de frango com fritas") }
 
         clicar("Filé de frango com fritas")
         esperar("MontarItem abriu") { texts().contains("O que o robô pergunta") }

@@ -510,6 +510,7 @@ class MontarItemTest : ClientesHarness() {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h2200dp-xhdpi")
     fun `above 1_5 font scale stacks mudar, switch and bottom buttons`() {
         abrir(mudou = true, escala = 1.0f)
 
