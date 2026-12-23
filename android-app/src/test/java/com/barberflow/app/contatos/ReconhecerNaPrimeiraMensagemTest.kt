@@ -158,6 +158,17 @@ class ReconhecerNaPrimeiraMensagemTest {
         assertFalse(fonte.lidaDentroDeTransacao)
     }
 
+    @Test fun `with two people of the same name both are born blocked and unreadable contacts keep the old rule`() = runBlocking {
+        db.dao().saveClient(ClientEntity("maria", "Maria", telefone, source = encodeOrigem(OrigemCliente.Contatos("Maria"))))
+        agenda(celular("Maria", id = 1), celular("Maria", numero = "(34) 99111-0000", id = 2)); val dela = marcador("lookup-maria", "Maria", clientId = "maria")
+        for (c in listOf(chat, chat2)) { bindings.observe(c, "Maria", clock); assertTrue(c, bindings.get(c)!!.blocked); assertNull(c, bindings.get(c)!!.clientId) }
+        assertNotNull(bindings.get(dela))
+        // Sem conseguir ler a agenda não há prova de outra pessoa: vale o de sempre.
+        val chat3 = "wa:" + "c".repeat(64)
+        fonte.leitura = LeituraContatos.Falhou
+        bindings.observe(chat3, "Maria", clock); assertTrue(bindings.get(chat3)!!.blocked); assertEquals("maria", bindings.get(chat3)!!.clientId); assertNull(bindings.get(dela))
+    }
+
     @Test fun `two pre-blocks with no client and the same name block two conversations`() = runBlocking {
         val m1 = marcador("lookup-r1", "Rodrigo Alves")
         val m2 = marcador("lookup-r2", "Rodrigo Alves")
