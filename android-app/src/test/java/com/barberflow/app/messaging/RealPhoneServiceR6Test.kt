@@ -667,7 +667,7 @@ class RealPhoneServiceR6Test {
                 "Rua das Flores, 120, portão azul", "1", "1",
             )
             preSteps.forEachIndexed { idx, body ->
-                val at = now - 40_000L + idx * 1_000L
+                val at = now - 60_000L + idx * 3_000L
                 val res = OperationalMessageProcessor(
                     db = memoryDb,
                     adapter = setupAdapter,
@@ -1090,7 +1090,7 @@ class RealPhoneServiceR6Test {
                 "Rua das Flores, 120, portão azul", "1", "1",
             )
             preSteps.forEachIndexed { idx, body ->
-                val at = now - 40_000L + idx * 1_000L
+                val at = now - 60_000L + idx * 3_000L
                 val res = OperationalMessageProcessor(
                     db = memoryDb,
                     adapter = setupAdapter,
