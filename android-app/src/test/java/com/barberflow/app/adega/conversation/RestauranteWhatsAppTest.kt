@@ -547,6 +547,22 @@ class RestauranteWhatsAppTest {
         assertEquals(4_000L, allOrders().single().order.totalCents)
     }
 
+    /** Toque duplo na cerveja: o segundo "1" não pode dizer "tenho 18 anos" a uma pergunta que ainda não saiu. */
+    @Test
+    fun `double tap never answers the age question before it is sent`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        assertEquals(ResultadoDaMudanca.Gravada, RoomCasaRepository(db).mudar { c, t -> c.copy(itens = listOf(Item(id = "cerveja", categoriaId = "pratos", nome = "Cerveja lata", precoCents = 600L, alcool = true))) to t })
+        say("Oi"); say("1")
+        now += 1_500L
+        processor().process(batch(event("1", id = "dobro-1", time = now - 500L), event("1", id = "dobro-2", time = now)))
+        var p = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
+        assertNull("ninguém respondeu a idade", p.montagem.maiorDeIdade); assertTrue(p.montagem.carrinho.isEmpty())
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("18 anos"))
+        assertEquals("agora que a pergunta chegou, o 1 vale", SendResult.Sent, say("1"))
+        p = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
+        assertEquals(true, p.montagem.maiorDeIdade)
+    }
+
     @Test
     fun `two messages sent together in one batch are handled in order`() = runBlocking<Unit> {
         seedCasaDaPraca(retiradaAtiva = true)
@@ -568,7 +584,7 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, say("1"))
         assertEquals(Parte.RECEBER, RoomOrderSessionStore(db).load(chat)?.state?.pedido?.parte)
 
-        // Rajada 2: em Parte.RECEBER já entregue, "1" (Entregar) + "1" (Centro) juntos são atendidos em ordem -> vai para ENDERECO.
+        // Rajada 2: "1" (Entregar) + "1" juntos: o segundo não escolhe bairro (e taxa) de uma lista que o cliente ainda não viu.
         val sentBeforeBurst = fake.sent.size
         now += 1_500L
         val r2 = processor().process(
@@ -579,8 +595,12 @@ class RestauranteWhatsAppTest {
         )
         assertEquals(SendResult.Sent, r2)
         assertEquals(sentBeforeBurst + 1, fake.sent.size)
+        val semBairro = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
+        assertEquals(Recebimento.ENTREGA, semBairro.recebimento)
+        assertEquals(Parte.BAIRRO, semBairro.parte)
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("1 Centro"))
+        assertEquals(SendResult.Sent, say("1"))
         val pedido = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
-        assertEquals(Recebimento.ENTREGA, pedido.recebimento)
         assertEquals("centro", pedido.bairroId)
         assertEquals(Parte.ENDERECO, pedido.parte)
 

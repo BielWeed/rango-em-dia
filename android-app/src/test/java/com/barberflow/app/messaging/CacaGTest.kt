@@ -126,6 +126,17 @@ class CacaGTest : OwnerNoticeHarness() {
         assertTrue(fake.sent.isEmpty())
     }
 
+    @Test fun `a new customer answered by hand before the robot knew them starts paused`() = runBlocking {
+        t = clock
+        val novo = "wa:" + "d".repeat(64)
+        val speech = event("novo-own", "Pode deixar que eu atendo", own = true, time = clock - 2 * minute)
+        proc().recordOwnerSpeechOfStaleBatch(batch(novo, speech))
+        assertTrue(binding(novo).paused); assertEquals(speech.timestamp, binding(novo).pausedAt)
+        t = clock + minute
+        assertNull(proc().process(batch(novo, event("novo-m1", "oi", t - 500L))))
+        assertTrue("o robô não fala por cima da casa", fake.sent.isEmpty())
+    }
+
     @Test fun `caca G2 - control - up to 25 carried events behave as before`() = runBlocking {
         t = clock
         val echoes = robotEchoes(24, firstAt = clock - 50 * minute, stepMs = 10_000L)

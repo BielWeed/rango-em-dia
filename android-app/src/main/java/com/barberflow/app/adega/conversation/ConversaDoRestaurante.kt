@@ -224,7 +224,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         return when (a) {
             is Andamento.Falar -> {
                 // O resumo e o endereço para conferir também precisam ter saído: ninguém confirma o que não recebeu.
-                val segura = chegou || a.refeita || a.pedido.parte == Parte.RESUMO || a.pedido.parte == Parte.CONFERE_ENDERECO
+                // Pergunta nova também: o "1" repetido depois da cerveja não pode dizer "tenho 18 anos" a uma pergunta que ainda nem saiu.
+                val segura = chegou || a.refeita || outraPergunta(s, a.pedido) || a.pedido.parte == Parte.RESUMO || a.pedido.parte == Parte.CONFERE_ENDERECO
                 val fala = OrderReply.Texto(texto(a.fala))
                 if (a.entendeu) OrderDecision.Reply(com.vai(OrderStep.PEDIDO), fala, efeitos, menuRebuilt = segura)
                 else naoEntendeu(com) { OrderDecision.Reply(it.copy(step = OrderStep.PEDIDO), fala, menuRebuilt = segura) }
@@ -237,6 +238,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             is Andamento.Confirmado -> error("confirmação só sai de noPedido")
         }
     }
+
+    /** Endereço e observação ficam de fora: quem manda a rua antes de o robô pedir escreveu a rua mesmo, e não um número de outra tela. */
+    private fun outraPergunta(antes: OrderConversationState, agora: Pedido): Boolean = agora.parte != Parte.ENDERECO && agora.parte != Parte.OBSERVACAO &&
+        antes.step == OrderStep.PEDIDO && antes.pedido.let { it.parte != agora.parte || it.montagem.tela != agora.montagem.tela || it.montagem.etapaId != agora.montagem.etapaId }
 
     // ---- Casa fechada ou em pausa
 

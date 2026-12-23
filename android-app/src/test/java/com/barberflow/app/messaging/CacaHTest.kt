@@ -450,6 +450,18 @@ class CacaHTest : OwnerNoticeHarness() {
         assertTrue(settings.isConfirmationWarningRecorded("reply:h8b-c1"))
     }
 
+    @Test fun `caca H8 - the owner answers while the confirmation waits - the cancelled confirmation warns the owner`() = runBlocking {
+        goToReview()
+        t += 2_000L
+        var valid = true
+        proc(pacing = ReplyPacing { valid = false }, snapshotCurrent = { valid }).process(batch(chat, event("h8o-c1", "1", t)))
+        assertEquals("PENDING", db.dao().outboxMessage("reply:h8o-c1")?.state)
+        t += 1_000L
+        assertNull(proc().process(batch(chat, event("h8o-c1", "1", t - 1_000L), event("h8o-own", "Já vi seu pedido", t, own = true))))
+        assertEquals("CANCELLED", db.dao().outboxMessage("reply:h8o-c1")?.state)
+        assertTrue("a casa precisa saber que a confirmação não saiu", settings.isConfirmationWarningRecorded("reply:h8o-c1"))
+    }
+
     @Test fun `caca H8 - conversation quota hit by the next batch - the saved order confirmation that is cancelled warns the owner`() = runBlocking {
         goToReview()
         t += 2_000L

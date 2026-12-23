@@ -285,7 +285,7 @@ class OperationalMessageProcessor(
         }
         if (!snapshotCurrent()) {
             // Notificação dispensada ou trocada: o lote não responde, mas a fala do dono nele é fato e precisa pausar a conversa.
-            pauseForOwnerSpeechOfStaleBatch(batch.identityHash, eventsAndCarried.filter { it.own }, currentTime)
+            pauseForOwnerSpeechOfStaleBatch(batch.identityHash, batch.displayLabel, eventsAndCarried.filter { it.own }, currentTime)
             return@withLock null
         }
         if (!isAndroidSupportedForRobot(sdkInt)) {
@@ -503,6 +503,8 @@ class OperationalMessageProcessor(
             }
             if (unseenOwn) {
                 if (!snapshotCurrent()) throw StaleBatchException()
+                // O "recebemos seu pedido" que ainda esperava para sair morre com a pausa: a casa precisa saber que o cliente não o recebeu.
+                cancelAllPending()
                 bindings.pause(batch.identityHash, now = ownPauseAt(unseenOwnAt, currentTime))
                 return@withTransaction TransactionOutcome.Silent(
                     "Você respondeu nesta conversa; o robô volta nela 1 hora depois da sua última mensagem",
@@ -1127,7 +1129,7 @@ class OperationalMessageProcessor(
             // A transação desfeita levou junto a pausa da fala da dona que estava nela. A fala é um fato que não depende de o lote
             // valer (a notificação sumiu no meio): sem gravá-la, uma queda do serviço (a fila é só RAM) deixa o robô responder
             // por cima da dona na próxima mensagem. É a mesma gravação do ramo "notificação já sumiu" mais acima.
-            pauseForOwnerSpeechOfStaleBatch(batch.identityHash, eventsAndCarried.filter { it.own }, currentTime)
+            pauseForOwnerSpeechOfStaleBatch(batch.identityHash, batch.displayLabel, eventsAndCarried.filter { it.own }, currentTime)
             TransactionOutcome.Nothing
         }
 
@@ -1511,17 +1513,18 @@ class OperationalMessageProcessor(
     /**
      * Lote que a bandeja já não confirma (notificação dispensada ou trocada antes do robô chegar): ele não pode responder,
      * mas a fala do dono nele aconteceu. Sem gravá-la, uma queda do serviço (a memória da fila é só RAM) faria o robô
-     * responder por cima do dono na próxima mensagem. Só mexe em conversa que já existe e não está bloqueada: sem pausa, pausa;
+     * responder por cima do dono na próxima mensagem. Não mexe em conversa bloqueada: sem pausa (ou nova), pausa;
      * já pausada, a fala nova renova a hora, e a pausa sem prazo (inclusive a por limite com pedido da loja sem resposta)
      * ganha a hora contada dessa fala, como no caminho normal (só o cliente ligado a outra conversa fica sem prazo).
      * Vale com o robô desligado e em pausa global, como no caminho normal, e também com o ouvinte caído, onde o caminho
      * normal NÃO grava (devolve o lote à releitura): com o ouvinte caído não se sabe se a notificação foi dispensada ou só
      * ficou ilegível, mas gravar é seguro nos dois casos. Dispensada, a fala não volta na releitura e sem isto se perderia;
      * ilegível, a releitura traz a mesma fala já gravada, que não pausa de novo, e a conversa já está pausada como o caminho
-     * normal a deixaria. Nunca responde nem cria vínculo. Repetir é seguro: o evento gravado não pausa duas vezes.
+     * normal a deixaria. Nunca responde. Repetir é seguro: o evento gravado não pausa duas vezes.
      */
     private suspend fun pauseForOwnerSpeechOfStaleBatch(
         conversationId: String,
+        displayLabel: String,
         ownEvents: List<OperationalEvent>,
         currentTime: Long,
     ) {
@@ -1531,7 +1534,20 @@ class OperationalMessageProcessor(
         if (ownEvents.isEmpty() || !isAndroidSupportedForRobot(sdkInt)) return
         db.withTransaction {
             val dao = db.dao()
-            val binding = dao.messagingBinding(conversationId) ?: return@withTransaction
+            val binding = dao.messagingBinding(conversationId) ?: run {
+                // Cliente novo que a casa atendeu na mão antes de o robô o conhecer: nasce em pausa, como no caminho normal. Sem isto, a
+                // próxima mensagem dele teria resposta do robô por cima da casa.
+                val fala = ownEvents.filter { isHumanOwnSpeech(conversationId, it) && dao.insertEvent(InboundEventEntity(it.eventKey, currentTime)) != -1L }
+                if (fala.isNotEmpty()) {
+                    dao.saveMessagingBinding(
+                        ConversationBinding(
+                            conversationId = conversationId, displayLabel = displayLabel.take(120), clientId = null, paused = true, lastSeenAt = currentTime,
+                            automationSince = 0, lastProcessedAt = 0, blocked = false, invalidStreak = 0, pausedAt = ownPauseAt(fala.maxOf { it.timestamp }, currentTime),
+                        ),
+                    )
+                }
+                return@withTransaction
+            }
             if (binding.blocked) return@withTransaction
             // Já pausada: a fala nova renova a hora e dá prazo à pausa sem prazo, igual ao caminho normal (sem isso a conversa
             // ficava presa até alguém devolvê-la); só o cliente ligado a outra conversa segue sem prazo, por segurança.
@@ -1577,7 +1593,7 @@ class OperationalMessageProcessor(
                 .toList()
                 // Teto de 25: ficam as MAIS RECENTES (a última fala da dona é a que conta; ver a mesma regra em [process]).
                 .takeLast(25)
-            pauseForOwnerSpeechOfStaleBatch(batch.identityHash, own, currentTime)
+            pauseForOwnerSpeechOfStaleBatch(batch.identityHash, batch.displayLabel, own, currentTime)
         }
     }
 
