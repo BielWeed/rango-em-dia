@@ -167,7 +167,7 @@ class ReconhecerNaPrimeiraMensagemTest {
         bindings.observe(chat2, "Outro", clock + 8 * dia); assertNull("a limpeza tirou a linha", bindings.get(chat))
         bindings.observe(chat, "Maria", clock + 8 * dia + 5_000L); assertFalse(bindings.get(chat)!!.blocked); assertNull(bindings.get(chat)!!.clientId)
         assertNotNull(bindings.get(dela))
-        assertTrue(bindings.block(chat)); assertEquals("bloquear de novo apaga a marca", 0, db.dao().inboundEventCount(liberadaEventKey(chat)))
+        assertTrue(bindings.block(chat)); assertEquals("bloquear de novo apaga a marca", 0, db.dao().inboundEventCount(soltaEventKey(chat)))
     }
 
     /** A dona apagou o contato da Maria bloqueada: na agenda só sobrou a outra, de outro telefone. */

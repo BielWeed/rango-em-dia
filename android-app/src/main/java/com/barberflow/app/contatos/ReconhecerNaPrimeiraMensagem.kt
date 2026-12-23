@@ -9,7 +9,7 @@ import java.util.concurrent.CancellationException
 private const val ROTULO_MAX = 120
 private const val DEVOLVIDA_EVENT_PREFIX = "devolvida:"
 private const val SEPARADA_EVENT_PREFIX = "separada:"
-private const val LIBERADA_EVENT_PREFIX = "liberada:"
+private const val SOLTA_EVENT_PREFIX = "solta:"
 
 /** Onde o reconhecimento lê a agenda do celular. Quem monta o app põe aqui; sem fonte, nunca se liga a cliente. */
 internal object FonteDeContatos {
@@ -48,8 +48,8 @@ internal fun separadaEventKey(conversationId: String): String =
  * A dona desbloqueou esta conversa, que não é de cliente nenhum. A linha dela some depois de 7 dias parada; sem a marca, o marcador de
  * outra pessoa com o mesmo nome a bloquearia de novo, calada. Sai quando a dona bloqueia a conversa.
  */
-internal fun liberadaEventKey(conversationId: String): String =
-    "$LIBERADA_EVENT_PREFIX$conversationId"
+internal fun soltaEventKey(conversationId: String): String =
+    "$SOLTA_EVENT_PREFIX$conversationId"
 
 /**
  * Conversa ainda elegível para o reconhecimento na primeira mensagem: a forma atual ([ehConversaDaDonaSemCliente]) OU uma
@@ -108,7 +108,7 @@ internal suspend fun reconhecerNaPrimeiraMensagem(
     // Duas "Maria", e só uma foi bloqueada: ligar esta ao cadastro da outra mostraria a ela o endereço da outra no Desbloquear.
     val outraPessoa = comEsteNome.isNotEmpty() && agendaMostraOutraPessoa(agenda, chave, marcado?.phone)
     // A dona já soltou esta conversa: o marcador da outra Maria, que fica guardado, não pode bloqueá-la de novo.
-    val solta = outraPessoa && dao.inboundEventCount(liberadaEventKey(id)) > 0
+    val solta = outraPessoa && dao.inboundEventCount(soltaEventKey(id)) > 0
     val marcadores = if (solta) comEsteNome.filter { it.clientId == null } else comEsteNome
     if (marcadores.isNotEmpty()) {
         // Mais de um marcador com o mesmo nome (homônimos): não dá para saber de quem é; nasce bloqueada SEM cliente, e só um
