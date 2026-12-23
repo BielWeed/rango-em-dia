@@ -72,7 +72,14 @@ internal fun Window.prepararTelaCheia(iconesEscurosNaBarraDeStatus: Boolean) {
     // janela para cima E o `imePadding` sobe o conteúdo de novo: a conversa some (visto no Android 14, 22/12/2026).
     @Suppress("DEPRECATION")
     setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+        // Com ADJUST_RESIZE, o sistema acrescenta o teclado ao `fitInsetsTypes` de quem não o definiu: a janela encolhe, o
+        // Compose segue medindo a altura cheia e o teclado cobre o campo. Definir "só as barras" (o que já valia) impede isso.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            attributes = attributes.apply { fitInsetsTypes = android.view.WindowInsets.Type.systemBars() }
+        }
+        return
+    }
     @Suppress("DEPRECATION")
     val pedido = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_INSET_DECOR
     val antes = attributes
