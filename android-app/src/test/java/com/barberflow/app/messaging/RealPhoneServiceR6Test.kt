@@ -663,8 +663,8 @@ class RealPhoneServiceR6Test {
 
             val setupAdapter = FakeMessagingAdapter()
             val preSteps = listOf(
-                "Oi", "1", "1", "2", "1", "1", "1", "1",
-                "Rua das Flores, 120, portão azul", "1",
+                "Oi", "1", "1", "2", "1", "1", "pronto", "1", "1",
+                "Rua das Flores, 120, portão azul", "1", "1",
             )
             preSteps.forEachIndexed { idx, body ->
                 val at = now - 40_000L + idx * 1_000L
@@ -1086,8 +1086,8 @@ class RealPhoneServiceR6Test {
 
             val setupAdapter = FakeMessagingAdapter()
             val preSteps = listOf(
-                "Oi", "1", "1", "2", "1", "1", "1", "1",
-                "Rua das Flores, 120, portão azul", "1",
+                "Oi", "1", "1", "2", "1", "1", "pronto", "1", "1",
+                "Rua das Flores, 120, portão azul", "1", "1",
             )
             preSteps.forEachIndexed { idx, body ->
                 val at = now - 40_000L + idx * 1_000L

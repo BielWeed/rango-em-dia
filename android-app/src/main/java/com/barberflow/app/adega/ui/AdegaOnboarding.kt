@@ -42,12 +42,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.barberflow.app.adega.data.Guardado
 import com.barberflow.app.adega.data.NeighborhoodEntity
-import com.barberflow.app.adega.data.ProductEntity
+import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.data.StoreSettingsEntity
 import com.barberflow.app.adega.data.isStoreRegistered
 import com.barberflow.app.adega.data.toDomain
 import com.barberflow.app.adega.domain.PaymentMethod
+import com.barberflow.app.cardapio.oQueFaltaNoCardapio
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.instalacao.GuiaAllDoneBannerBackground
 import com.barberflow.app.instalacao.GuiaAllDoneBannerBody
@@ -61,6 +63,7 @@ import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.MainTab
 import com.barberflow.app.ui.theme.BarberColors
+import java.time.LocalDate
 
 internal enum class AdegaOnboardingStepId {
     ACTIVATE_DEVICE,
@@ -101,19 +104,24 @@ internal fun isPaymentStepDone(settingsEntity: StoreSettingsEntity?): Boolean {
  * Calcula o checklist de 5 passos da orientação inicial a partir do estado real do aparelho e do banco:
  * 1. Ativar o aparelho (`robot?.licensed == true`, mesmo critério da Instalação);
  * 2. Ligar o robô (`robot?.isActive == true`, leitura de `MessagingSettings` + requisitos, sem gravar);
- * 3. Cadastrar o cardápio (ao menos 1 produto ativo);
+ * 3. Cadastrar o cardápio (o robô já tem o que vender: produto com preço e horário);
  * 4. Bairros e taxas (ao menos 1 bairro ativo);
  * 5. Pagamento e Pix (loja cadastrada + ao menos uma forma aceita; Pix só conta com chave).
  */
 internal fun evaluateAdegaOnboarding(
     robot: RobotStatus?,
-    products: List<ProductEntity>,
+    cardapio: Guardado,
     neighborhoods: List<NeighborhoodEntity>,
     storeSettings: StoreSettingsEntity?,
+    hoje: LocalDate = LocalDate.now(),
 ): AdegaOnboardingState {
     val activated = robot?.licensed == true
     val robotOn = robot?.isActive == true
-    val hasActiveProduct = products.any { it.active }
+    val faltaNoCardapio = when (cardapio) {
+        is Guardado.Pronto -> oQueFaltaNoCardapio(cardapio.cardapio, cardapio.turnos, hoje)
+        Guardado.Nenhum -> "Escolha o que a casa vende"
+        Guardado.Estragado -> "O cardápio não abriu. Toque para ver o que fazer"
+    }
     val hasActiveNeighborhood = neighborhoods.any { it.active }
     // Loja que só atende "o resto da cidade" (taxa preenchida, 0 = grátis) também está pronta para entregar.
     val cityFeeSet = storeSettings?.cityDeliveryFeeCents != null
@@ -149,12 +157,8 @@ internal fun evaluateAdegaOnboarding(
             id = AdegaOnboardingStepId.REGISTER_CATALOG,
             number = 3,
             title = "Cadastrar o cardápio",
-            subtitle = if (hasActiveProduct) {
-                "Cardápio com produtos ativos"
-            } else {
-                "Cadastre pelo menos um produto no cardápio"
-            },
-            done = hasActiveProduct,
+            subtitle = faltaNoCardapio ?: "Cardápio pronto para vender",
+            done = faltaNoCardapio == null,
             target = Destination.Tab(MainTab.CARDAPIO),
         ),
         AdegaOnboardingStep(
@@ -198,9 +202,9 @@ internal fun AdegaOnboarding(
     var readFailed by remember(db, readRetry) { mutableStateOf(false) }
     val onReadFailure: () -> Unit = { readFailed = true }
 
-    val products by remember(db, readRetry) {
-        safeDatabaseFlow({ db.catalog().productsFlow() }, onReadFailure)
-    }.collectAsState(initial = emptyList())
+    val cardapio by remember(db, readRetry) {
+        safeDatabaseFlow({ RoomCasaRepository(db).observarCardapio() }, onReadFailure)
+    }.collectAsState(initial = Guardado.Nenhum)
     val neighborhoods by remember(db, readRetry) {
         safeDatabaseFlow({ db.store().neighborhoodsFlow() }, onReadFailure)
     }.collectAsState(initial = emptyList())
@@ -209,10 +213,10 @@ internal fun AdegaOnboarding(
     }.collectAsState(initial = null)
     val robot by rememberRobotStatus(db)
 
-    val state = remember(robot, products, neighborhoods, storeSettings) {
+    val state = remember(robot, cardapio, neighborhoods, storeSettings) {
         evaluateAdegaOnboarding(
             robot = robot,
-            products = products,
+            cardapio = cardapio,
             neighborhoods = neighborhoods,
             storeSettings = storeSettings,
         )

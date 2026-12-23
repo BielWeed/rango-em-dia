@@ -12,6 +12,21 @@ class TelaDoCardapioTest {
     private val bebidas = Cardapio("bebidas", "Bebidas", TipoCardapio.ACOMPANHANTE, ordem = 2)
     private val casaTres = CardapioDaCasa(cardapios = listOf(marmitas, pizzas, bebidas))
 
+    // ---- 0. O que falta para vender
+
+    @Test fun oQueFaltaParaORoboVender() {
+        val casa = marmita(); val principal = casa.cardapios.first { it.tipo == TipoCardapio.PRINCIPAL }.id
+        val turnos = listOf(Turno("s", principal, 5, 600, 660, 840))
+        assertEquals("Escolha o que a casa vende", oQueFaltaNoCardapio(CardapioDaCasa(), emptyList(), SEXTA))
+        val semPreco = casa.copy(opcoes = casa.opcoes.map { it.copy(precoCents = null) }, itens = casa.itens.map { it.copy(precoCents = null) })
+        assertEquals("Coloque o preço dos produtos", oQueFaltaNoCardapio(semPreco, turnos, SEXTA))
+        assertEquals("Coloque os dias e as horas de atendimento", oQueFaltaNoCardapio(casa, emptyList(), SEXTA))
+        assertNull(oQueFaltaNoCardapio(casa, turnos, SEXTA))
+        // O que acabou hoje não desfaz o passo, e o horário de outro cardápio não serve.
+        assertNull(oQueFaltaNoCardapio(casa.copy(itens = casa.itens.map { it.copy(acabou = Acabou(null)) }), turnos, SEXTA))
+        assertEquals("Coloque os dias e as horas de atendimento", oQueFaltaNoCardapio(casa, turnos.map { it.copy(cardapioId = "outro") }, SEXTA))
+    }
+
     // ---- 1. Topo do cardápio
 
     @Test fun topoContaCardapiosAtivosEItensQueAcabaramHoje() {

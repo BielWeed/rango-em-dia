@@ -12,15 +12,18 @@ import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.activation.ActivationResult
 import com.barberflow.app.activation.ActivationRuntime
 import com.barberflow.app.activation.TestKeys
+import com.barberflow.app.adega.conversation.sample.SampleRestaurante
+import com.barberflow.app.adega.data.Guardado
 import com.barberflow.app.adega.data.NeighborhoodEntity
-import com.barberflow.app.adega.data.ProductEntity
-import com.barberflow.app.adega.data.RoomCatalogRepository
+import com.barberflow.app.adega.data.ResultadoDaMudanca
+import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
 import com.barberflow.app.adega.data.StoreSettingsEntity
-import com.barberflow.app.adega.domain.Category
 import com.barberflow.app.adega.domain.Neighborhood
-import com.barberflow.app.adega.domain.Product
 import com.barberflow.app.adega.domain.StoreSettings
+import com.barberflow.app.cardapio.CardapioDaCasa
+import com.barberflow.app.cardapio.TipoCardapio
+import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.RobotStatus
 import com.barberflow.app.messaging.WHATSAPP_BUSINESS_PACKAGE
@@ -83,11 +86,16 @@ class AdegaOnboardingTest : ShellHarness() {
         )
     }
 
+    private val marmitaria = SampleRestaurante.cardapio("marmita")
+
+    private fun CardapioDaCasa.oDiaTodo(): List<Turno> = cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }
+        .flatMap { c -> (1..7).map { Turno("${c.id}-$it", c.id, it, 360, 360, 1_800) } }
+
     @Test
     fun `evaluateAdegaOnboarding and isPaymentStepDone enforce every step rule including pix key`() {
         val empty = evaluateAdegaOnboarding(
             robot = null,
-            products = emptyList(),
+            cardapio = Guardado.Nenhum,
             neighborhoods = emptyList(),
             storeSettings = null,
         )
@@ -96,7 +104,7 @@ class AdegaOnboardingTest : ShellHarness() {
         assertFalse(empty.allDone)
         assertTrue(empty.steps.none { it.done })
 
-        // Produto inativo, bairro inativo, loja sem nome e Pix sem chave NÃO marcam nada.
+        // Cardápio sem horário, bairro inativo, loja sem nome e Pix sem chave NÃO marcam nada.
         val inactiveAndUnregistered = evaluateAdegaOnboarding(
             robot = RobotStatus(
                 licensed = false,
@@ -105,7 +113,7 @@ class AdegaOnboardingTest : ShellHarness() {
                 operationalConsent = false,
                 paused = true,
             ),
-            products = listOf(ProductEntity(id = "p1", categoryId = "c1", name = "Cerveja", active = false)),
+            cardapio = Guardado.Pronto(marmitaria, emptyList()),
             neighborhoods = listOf(NeighborhoodEntity(id = "b1", name = "Centro", deliveryFeeCents = 500L, active = false)),
             storeSettings = StoreSettingsEntity(storeName = "   ", acceptPix = true, pixKey = "", acceptCardOnDelivery = true, acceptCash = true),
         )
@@ -180,7 +188,7 @@ class AdegaOnboardingTest : ShellHarness() {
                 operationalConsent = true,
                 paused = true,
             ),
-            products = listOf(ProductEntity(id = "p1", categoryId = "c1", name = "Cerveja", active = true)),
+            cardapio = Guardado.Pronto(marmitaria, marmitaria.oDiaTodo()),
             neighborhoods = listOf(NeighborhoodEntity(id = "b1", name = "Centro", deliveryFeeCents = 500L, active = true)),
             storeSettings = StoreSettingsEntity(storeName = "Adega Central", acceptPix = true, pixKey = "adega@central.com"),
         )
@@ -198,7 +206,7 @@ class AdegaOnboardingTest : ShellHarness() {
                 operationalConsent = true,
                 paused = false,
             ),
-            products = listOf(ProductEntity(id = "p1", categoryId = "c1", name = "Cerveja", active = true)),
+            cardapio = Guardado.Pronto(marmitaria, marmitaria.oDiaTodo()),
             neighborhoods = listOf(NeighborhoodEntity(id = "b1", name = "Centro", deliveryFeeCents = 500L, active = true)),
             storeSettings = StoreSettingsEntity(storeName = "Adega Central", acceptPix = true, pixKey = "adega@central.com"),
         )
@@ -248,10 +256,10 @@ class AdegaOnboardingTest : ShellHarness() {
     }
 
     @Test
-    fun `registering active product neighborhood and store with accepted payment marks steps live`() {
+    fun `registering a sellable menu neighborhood and store with accepted payment marks steps live`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val settings = MessagingSettings(context)
-        val catalogRepo = RoomCatalogRepository(db)
+        val casaRepo = RoomCasaRepository(db)
         val storeRepo = RoomStoreRepository(db)
         try {
             ActivationRuntime.resetForTest()
@@ -263,17 +271,9 @@ class AdegaOnboardingTest : ShellHarness() {
 
             // 1) Registros inativos e loja sem nome não marcam nenhum passo.
             runBlocking {
-                catalogRepo.saveCategory(Category("cat-1", "Cervejas", sortOrder = 1))
-                assertTrue(
-                    catalogRepo.saveProduct(
-                        Product(
-                            id = "p-inativo",
-                            categoryId = "cat-1",
-                            name = "Produto arquivado",
-                            active = false,
-                        ),
-                    ),
-                )
+                // Os modelos nascem sem preço: a casa já escolheu o que vende, mas o robô ainda não tem o que vender.
+                val semPreco = marmitaria.copy(opcoes = marmitaria.opcoes.map { it.copy(precoCents = null) }, itens = marmitaria.itens.map { it.copy(precoCents = null) })
+                assertEquals(ResultadoDaMudanca.Gravada, casaRepo.mudar { _, _ -> semPreco to emptyList() })
                 storeRepo.saveNeighborhood(
                     Neighborhood(
                         id = "b-inativo",
@@ -287,20 +287,12 @@ class AdegaOnboardingTest : ShellHarness() {
             settle()
             activity.shows("0 de 5 passos concluídos")
             activity.doesNotShow("✓")
+            activity.shows("Coloque o preço dos produtos")
 
-            // 2) Cadastrar produto ativo marca "Cadastrar o cardápio".
-            runBlocking {
-                assertTrue(
-                    catalogRepo.saveProduct(
-                        Product(
-                            id = "p-heineken",
-                            categoryId = "cat-1",
-                            name = "Heineken 350 ml",
-                            active = true,
-                        ),
-                    ),
-                )
-            }
+            // 2) Preço sem horário ainda não vende; com os dois, marca "Cadastrar o cardápio".
+            runBlocking { assertEquals(ResultadoDaMudanca.Gravada, casaRepo.mudar { _, _ -> marmitaria to emptyList() }) }
+            activity.shows("0 de 5 passos concluídos", "Coloque os dias e as horas de atendimento")
+            runBlocking { assertEquals(ResultadoDaMudanca.Gravada, casaRepo.mudar { c, _ -> c to marmitaria.oDiaTodo() }) }
             activity.shows("1 de 5 passos concluídos")
             activity.assertStepDone("Cadastrar o cardápio", expectedDone = true)
             activity.assertStepDone("Bairros e taxas", expectedDone = false)
@@ -388,14 +380,8 @@ class AdegaOnboardingTest : ShellHarness() {
             settings.paused = false
 
             runBlocking {
-                val catalogRepo = RoomCatalogRepository(db)
                 val storeRepo = RoomStoreRepository(db)
-                catalogRepo.saveCategory(Category("cat-1", "Cervejas", sortOrder = 1))
-                assertTrue(
-                    catalogRepo.saveProduct(
-                        Product(id = "p-1", categoryId = "cat-1", name = "Heineken", active = true),
-                    ),
-                )
+                assertEquals(ResultadoDaMudanca.Gravada, RoomCasaRepository(db).mudar { _, _ -> marmitaria to marmitaria.oDiaTodo() })
                 storeRepo.saveNeighborhood(
                     Neighborhood(id = "b-1", name = "Centro", deliveryFeeCents = 600L, active = true),
                 )
@@ -422,7 +408,7 @@ class AdegaOnboardingTest : ShellHarness() {
 
             // Atalhos navegam direto para as telas certas.
             activity.click("Cadastrar o cardápio")
-            activity.shows("Cardápio", "Heineken")
+            activity.shows("Cardápio", "Marmita")
 
             val backToAjuda1 = relaunch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.AJUDA)))
             backToAjuda1.shows("Bairros e taxas")

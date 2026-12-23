@@ -97,6 +97,25 @@ fun estadoDoCardapio(
     )
 }
 
+/**
+ * O que falta para o robô vender alguma coisa, para a lista de primeiros passos; `null` = já dá para vender. Olha a semana inteira
+ * e ignora o "acabou": prato só de sexta conta, e feijão que acabou hoje não desfaz o passo.
+ */
+fun oQueFaltaNoCardapio(c: CardapioDaCasa, turnos: List<Turno>, dia: LocalDate): String? {
+    val semAcabou = c.copy(itens = c.itens.map { it.copy(acabou = null) }, lista = c.lista.map { it.copy(acabou = null) })
+    val ligados = c.cardapios.filter { it.ativo }
+    val itens = ligados.associate { it.id to itensAtivosDoCardapio(semAcabou, it.id) }
+    if (itens.values.all { it.isEmpty() }) return "Escolha o que a casa vende"
+    val vendem = ligados.filter { cardapio ->
+        itens.getValue(cardapio.id).any { item -> (0L..6L).any { situacao(semAcabou, item.id, dia.plusDays(it)) is Situacao.AVenda } }
+    }
+    if (vendem.isEmpty()) return "Coloque o preço dos produtos"
+    // Bebidas acompanham o que estiver aberto: sozinhas, sem horário de um cardápio principal, não abrem a casa.
+    val comHorario = turnos.map { it.cardapioId }.toSet()
+    if (vendem.none { it.tipo == TipoCardapio.PRINCIPAL && it.id in comHorario }) return "Coloque os dias e as horas de atendimento"
+    return null
+}
+
 fun linhasDosItens(c: CardapioDaCasa, cardapioId: String, dia: LocalDate): List<LinhaDoItem> {
     val listaPorId = c.lista.associateBy { it.id }
     val etapasPorItem = c.etapas.filter { it.ativa }.groupBy { it.itemId }

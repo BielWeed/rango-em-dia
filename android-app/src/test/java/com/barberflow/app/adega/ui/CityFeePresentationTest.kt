@@ -1,7 +1,7 @@
 package com.barberflow.app.adega.ui
 
 import com.barberflow.app.adega.data.NeighborhoodEntity
-import com.barberflow.app.adega.data.ProductEntity
+import com.barberflow.app.adega.data.Guardado
 import com.barberflow.app.adega.data.StoreSettingsEntity
 import com.barberflow.app.adega.domain.Neighborhood
 import com.barberflow.app.adega.domain.StoreSettings
@@ -21,7 +21,7 @@ class CityFeePresentationTest {
         cityFeeCents: Long?,
     ) = evaluateAdegaOnboarding(
         robot = null,
-        products = listOf(ProductEntity(id = "p1", categoryId = "c1", name = "Cerveja", active = true)),
+        cardapio = Guardado.Nenhum,
         neighborhoods = neighborhoods,
         storeSettings = StoreSettingsEntity(storeName = "Adega Central", acceptPix = true, pixKey = "adega@central.com", cityDeliveryFeeCents = cityFeeCents),
     ).steps.first { it.id == AdegaOnboardingStepId.NEIGHBORHOODS }
