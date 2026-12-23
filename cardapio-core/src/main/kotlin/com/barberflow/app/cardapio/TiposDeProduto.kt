@@ -97,11 +97,13 @@ fun CardapioDaCasa.comGrupoDaOpcao(opcaoId: String, grupo: String): CardapioDaCa
 }
 
 /** Bebidas junto com o cardápio aberto, ou com o horário dela. A casa nunca fica sem um cardápio com horário. */
-fun CardapioDaCasa.comTipo(cardapioId: String, tipo: TipoCardapio): CardapioDaCasa =
-    if (tipo == TipoCardapio.ACOMPANHANTE && !podeAcompanhar(cardapioId)) this
+fun CardapioDaCasa.comTipo(cardapioId: String, tipo: TipoCardapio, turnos: List<Turno>): CardapioDaCasa =
+    if (tipo == TipoCardapio.ACOMPANHANTE && !podeAcompanhar(cardapioId, turnos)) this
     else copy(cardapios = cardapios.map { if (it.id == cardapioId) it.copy(tipo = tipo) else it })
 
-fun CardapioDaCasa.podeAcompanhar(cardapioId: String): Boolean = cardapios.any { it.id != cardapioId && it.ativo && it.tipo == TipoCardapio.PRINCIPAL }
+/** Só acompanha quem tem outro cardápio com horário já marcado: juntar apaga o horário próprio, e sem nenhum a casa não abriria mais. */
+fun CardapioDaCasa.podeAcompanhar(cardapioId: String, turnos: List<Turno>): Boolean =
+    cardapios.any { outro -> outro.id != cardapioId && outro.ativo && outro.tipo == TipoCardapio.PRINCIPAL && turnos.any { it.cardapioId == outro.id } }
 
 /** As categorias do mesmo cardápio em que o item cabe. Lista de "vários de uma vez" não aceita item com perguntas. */
 fun categoriasPara(c: CardapioDaCasa, itemId: String): List<Categoria> {

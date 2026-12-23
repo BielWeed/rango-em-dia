@@ -107,8 +107,12 @@ internal suspend fun abrirConversaDoCliente(context: Context, db: AppDatabase, o
 }
 
 /** O telefone do cadastro, que a casa pode ter corrigido depois do pedido; sem ele, o que ficou no pedido. */
-private suspend fun telefoneDoCliente(db: AppDatabase, order: Order): String? =
-    order.clientId?.let { db.dao().client(it) }?.phone?.let(OrderMessages::waMeDigits) ?: OrderMessages.waMeDigits(order.customerPhoneSnapshot)
+private suspend fun telefoneDoCliente(db: AppDatabase, order: Order): String? = OrderMessages.waMeDigits(comTelefoneDeAgora(db, order).customerPhoneSnapshot)
+
+internal suspend fun comTelefoneDeAgora(db: AppDatabase, order: Order): Order {
+    val doCadastro = order.clientId?.let { db.dao().client(it) }?.phone?.takeIf { OrderMessages.waMeDigits(it) != null } ?: return order
+    return order.copy(customerPhoneSnapshot = doCadastro)
+}
 
 internal suspend fun isClientErased(db: AppDatabase, clientId: String?): Boolean {
     if (clientId == null) return true

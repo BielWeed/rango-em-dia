@@ -572,7 +572,7 @@ internal fun OrderDetailSheet(
                                         ?: throw FeedbackNotice(ORDER_ALREADY_CHANGED_MESSAGE)
                                     val withEmojis = readOrderMessagesUseEmojis(db)
                                     val text = OrderMessages.courierText(
-                                        order = full,
+                                        order = full.copy(order = comTelefoneDeAgora(db, full.order)),
                                         withEmojis = withEmojis,
                                         zone = zone,
                                         clienteApagado = isClientErased(db, full.order.clientId),

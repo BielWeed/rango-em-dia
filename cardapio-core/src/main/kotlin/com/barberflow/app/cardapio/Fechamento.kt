@@ -161,9 +161,9 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
     /**
      * Mínimo, troco e endereço só com o preço de agora: com o de antes, o robô recusava quem já chegou no mínimo, e quem pediu o que
-     * acabou só descobria no resumo, depois de escrever tudo.
+     * acabou só descobria no resumo, depois de escrever tudo. Pausa não para ninguém aqui: ele recebe o aviso ao confirmar (§4.5, regra 9).
      */
-    private fun fecharCarrinho(p: Pedido): Andamento = when (val passo = reconferir(p.montagem, loja.casa)) {
+    private fun fecharCarrinho(p: Pedido): Andamento = when (val passo = reconferir(p.montagem, loja.casa.copy(parada = loja.casa.momento.estado == EstadoDaCasa.FECHADA_PELA_CASA))) {
         is Passo.Conferido -> seguir(p.copy(montagem = passo.montagem), passo.mudancas.map(Avisos::mudanca), refeita = passo.mudancas.isNotEmpty())
         else -> daMontagem(p, passo)
     }

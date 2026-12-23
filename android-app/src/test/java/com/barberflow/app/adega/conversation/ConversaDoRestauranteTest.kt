@@ -71,6 +71,8 @@ class ConversaDoRestauranteTest {
         val f = naEntrega(); f.casa = CasaAgora(fechada = Acabou(null)); f.diz("1"); assertTrue(f.fala, f.fala!!.startsWith("Estamos fechados agora."))
         val p = naEntrega(); p.casa = CasaAgora(pausa = Pausa.AteEuVoltar); p.diz("2", "1"); assertEquals("quem está montando continua", Parte.RESUMO, p.s.pedido.parte)
         p.diz("1"); assertTrue(p.fala, p.fala!!.startsWith("Demos uma pausa nos pedidos."))
+        val antes = Papo("13:50").diz("oi", "1", "1", "2", "1", "1", "pronto"); antes.casa = CasaAgora(pausa = Pausa.AteEuVoltar)
+        antes.diz("1"); assertEquals("fechar o carrinho na pausa também continua", Parte.RECEBER, antes.s.pedido.parte)
     }
 
     @Test fun audioComACasaFechadaNaoContaComoErro() {
@@ -190,6 +192,8 @@ class ConversaDoRestauranteTest {
         for (fala in listOf("já paguei", "mandei o comprovante", "cadê meu pix de volta?")) chamouACasa(fala, comOutro().diz(fala))
         val foto = comOutro().manda(MediaKind.IMAGE); chamouACasa("comprovante", foto); assertTrue(foto.fala, "#14" in foto.fala!!)
         assertTrue("cadê? é do pedido novo", "#15" in comOutro().diz("cadê meu pedido?").fala!!)
+        // O pedido novo já foi entregue: "paguei" continua sendo do Pix que a casa cancelou.
+        chamouACasa("com o outro entregue", depoisDoPedido().apply { abertos = emptyList(); pixCancelado = pix }.diz("paguei"))
         for (fala in listOf("já fiz o pix", "paguei")) chamouACasa("montando: $fala", naEntrega().apply { pixCancelado = pix }.diz(fala))
         val montando = naEntrega().apply { pixCancelado = pix }.manda(MediaKind.IMAGE); chamouACasa("montando: foto", montando)
         assertEquals("o pedido começado fica guardado", 1, montando.s.pedido.montagem.carrinho.size)

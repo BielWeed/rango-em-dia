@@ -829,6 +829,10 @@ class PedidosScreenTest : ShellHarness() {
         runBlocking { db.dao().saveClient(db.dao().client(created.order.clientId!!)!!.copy(phone = "(34) 98888-7777")) }
         activity.click("Falar com o cliente")
         assertEquals("https://wa.me/5534988887777", activity.awaitStartedActivity().dataString)
+        activity.click("Mandar ao entregador")
+        @Suppress("DEPRECATION")
+        val paraAMoto = activity.awaitStartedActivity().getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.getStringExtra(Intent.EXTRA_TEXT)!!
+        assertTrue(paraAMoto, "98888-7777" in paraAMoto && "99999-0000" !in paraAMoto)
 
         activity.click("Saiu para entrega")
         val dispatched = awaitDb({ OrderStore(db).order(created.order.id) }) {

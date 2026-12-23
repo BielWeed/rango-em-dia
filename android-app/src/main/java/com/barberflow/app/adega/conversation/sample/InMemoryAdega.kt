@@ -24,6 +24,7 @@ import com.barberflow.app.adega.domain.OrderRuleInput
 import com.barberflow.app.adega.domain.OrderRules
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
+import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.PricingOutcome
 import com.barberflow.app.adega.domain.Product
 import com.barberflow.app.adega.domain.ProductVariant

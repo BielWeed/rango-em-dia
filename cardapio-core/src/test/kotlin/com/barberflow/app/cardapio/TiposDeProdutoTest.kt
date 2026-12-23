@@ -107,9 +107,9 @@ class TiposDeProdutoTest {
     @Test fun categoriaCheiaNaoTravaOProdutoNovo() {
         var casa = esfirras().let { c -> c.copy(itens = c.itens.take(1)) }; val primeiro = casa.itens.single()
         casa = casa.copy(itens = (1..MAX_VARIOS).map { primeiro.copy(id = "e$it", nome = "Esfirra $it", ordem = it) }); assertEquals(emptyList<Problema>(), conferir(casa))
-        val (nova, id) = novoProduto(casa, "c", TipoDeProduto.SIMPLES, ::id)
-        assertNotEquals("cat", nova.itens.first { it.id == id }.categoriaId); assertEquals(emptyList<Problema>(), conferir(nova))
-        assertTrue("e ele não se muda para a cheia", categoriasPara(nova, id).none { it.id == "cat" })
+        val (nova, novo) = novoProduto(casa, "c", TipoDeProduto.SIMPLES, ::id)
+        assertNotEquals("cat", nova.itens.first { it.id == novo }.categoriaId); assertEquals(emptyList<Problema>(), conferir(nova))
+        assertTrue("e ele não se muda para a cheia", categoriasPara(nova, novo).none { it.id == "cat" })
         val copia = casa.comCopiaDoItem("e1", "Esfirra nova", ::id); assertEquals("a cópia nasce desligada", false, copia.itens.last().ativo); assertEquals(emptyList<Problema>(), conferir(copia))
     }
 
@@ -128,9 +128,11 @@ class TiposDeProdutoTest {
     }
 
     @Test fun aCasaNuncaFicaSemCardapioComHorario() {
-        val c = marmita(); val unico = c.cardapios.single().id; assertEquals(c, c.comTipo(unico, TipoCardapio.ACOMPANHANTE))
-        val dois = c.copy(cardapios = c.cardapios + Cardapio("doces", "Doces", ordem = 1)); val junto = dois.comTipo("doces", TipoCardapio.ACOMPANHANTE)
-        assertEquals(TipoCardapio.ACOMPANHANTE, junto.cardapios.last().tipo); assertEquals(junto, junto.comTipo(unico, TipoCardapio.ACOMPANHANTE)); assertEquals(dois, junto.comTipo("doces", TipoCardapio.PRINCIPAL))
+        val c = marmita(); val unico = c.cardapios.single().id; val horarios = oDiaTodo(c)
+        assertEquals(c, c.comTipo(unico, TipoCardapio.ACOMPANHANTE, horarios))
+        val dois = c.copy(cardapios = c.cardapios + Cardapio("doces", "Doces", ordem = 1)); val junto = dois.comTipo("doces", TipoCardapio.ACOMPANHANTE, horarios)
+        assertEquals(TipoCardapio.ACOMPANHANTE, junto.cardapios.last().tipo); assertEquals(junto, junto.comTipo(unico, TipoCardapio.ACOMPANHANTE, horarios)); assertEquals(dois, junto.comTipo("doces", TipoCardapio.PRINCIPAL, horarios))
+        assertEquals("o outro ainda não tem horário", dois, dois.comTipo(unico, TipoCardapio.ACOMPANHANTE, horarios))
     }
 
     /** Hot roll, esfirra especial, suco: a casa escreve o que vai dentro, e o cliente precisa ler antes de escolher. */

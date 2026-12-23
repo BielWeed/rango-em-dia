@@ -654,7 +654,7 @@ internal fun CardapioDaCasaFluxo(
                 },
                 onMudarTipo = { cardapioId, tipo ->
                     executarMudanca { atual, turnos ->
-                        val novo = atual.comTipo(cardapioId, tipo)
+                        val novo = atual.comTipo(cardapioId, tipo, turnos)
                         // Quem vai junto com os outros não tem horário próprio.
                         novo to if (novo.cardapios.any { it.id == cardapioId && it.tipo == TipoCardapio.ACOMPANHANTE }) turnos.filterNot { it.cardapioId == cardapioId } else turnos
                     }

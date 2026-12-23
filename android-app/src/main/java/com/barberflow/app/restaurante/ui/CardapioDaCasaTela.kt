@@ -429,7 +429,7 @@ internal fun CardapioDaCasaTela(
                             Text("Mudar o nome de ${cardapioEscolhido.nome}", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                         }
                         val acompanha = cardapioEscolhido.tipo == TipoCardapio.ACOMPANHANTE
-                        if (acompanha || cardapio.podeAcompanhar(cardapioEscolhido.id)) {
+                        if (acompanha || cardapio.podeAcompanhar(cardapioEscolhido.id, turnos)) {
                             TextButton(
                                 onClick = {
                                     if (acompanha) onMudarTipo(cardapioEscolhido.id, TipoCardapio.PRINCIPAL) else juntandoId = cardapioEscolhido.id

@@ -96,10 +96,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      * ainda é assunto: o recado do cancelamento manda responder aqui para receber o Pix de volta.
      */
     private fun sobreOPedido(s: OrderConversationState, dito: String, aberto: Order?, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? = when {
-        aberto == null && ctx.ultimo == null && ctx.cancelado == null -> null
+        aberto == null && ctx.ultimo == null && ctx.cancelado == null && ctx.pixCancelado == null -> null
         // Dinheiro a receber de volta é sempre com a casa, mesmo dito como pergunta ("qual o prazo pra cair meu pix?") e mesmo com pedido novo.
         // Com outro Pix em andamento, "já paguei" pode ser de qualquer um dos dois: o robô não diz de qual é.
-        ctx.pixCancelado != null && (PIX_DE_VOLTA.containsMatchIn(dito) || (aberto != null && PAGOU.containsMatchIn(dito))) ->
+        ctx.pixCancelado != null && (PIX_DE_VOLTA.containsMatchIn(dito) || ((aberto != null || ctx.cancelado == null) && PAGOU.containsMatchIn(dito))) ->
             pessoa(s, if (aberto?.paymentMethod == PaymentMethod.PIX) TextosDaCasa.PESSOA else TextosDaCasa.recado(ctx.pixCancelado.orderNumber))
         isApagarCommand(dito) || falaDeAlergia(dito) || isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) || isMenuCommand(dito) -> null
         PROBLEMA.containsMatchIn(dito) || cobraDinheiro(dito) || (aberto != null && CANCELAR.containsMatchIn(dito)) -> pessoa(s, TextosDaCasa.PESSOA)
