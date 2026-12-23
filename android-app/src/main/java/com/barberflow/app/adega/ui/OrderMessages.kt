@@ -128,7 +128,7 @@ internal object OrderMessages {
     }
 
     /** Monta a mensagem de "Avisar cliente" (saiu para entrega, `roteiro-conversa.md` §5). */
-    fun customerDispatchText(order: OrderWithItems, withEmojis: Boolean): String {
+    fun customerDispatchText(order: OrderWithItems, withEmojis: Boolean, enderecoDaCasa: String = ""): String {
         val o = order.order
         val firstName = firstNameOf(o.customerNameSnapshot)
         val namePart = if (firstName.isNotEmpty()) ", $firstName" else ""
@@ -150,6 +150,7 @@ internal object OrderMessages {
         val bottleWord = if (bottleQty == 1) "casco" else "cascos"
 
         val details = buildList {
+            if (o.isPickup) plain(enderecoDaCasa).takeIf { it.isNotEmpty() }?.let { add("*Retire em:* $it") }
             add("*Total:* ${AdegaMoney.format(o.totalCents)} ($paymentShort)")
             val changeFor = o.cashChangeForCents
             val changeDue = o.changeDueCents

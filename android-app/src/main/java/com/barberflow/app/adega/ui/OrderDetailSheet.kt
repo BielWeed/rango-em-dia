@@ -99,6 +99,9 @@ internal fun resolveOrderConversationBinding(
     return bindings.firstOrNull { it.conversationId == orderConversationId }
 }
 
+/** O WhatsApp nem sempre entrega o número de quem não está nos contatos. */
+internal const val CLIENTE_SEM_NUMERO = "Não tenho o número deste cliente. Abra a conversa dele no WhatsApp."
+
 /** Aviso quando a conversa do pedido não está mais entre as conversas do aparelho. */
 internal const val ORDER_CONVERSATION_NOT_FOUND = "Não achei a conversa deste pedido. Bloqueie pelo WhatsApp."
 
@@ -641,6 +644,33 @@ internal fun OrderDetailSheet(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                }
+            }
+
+            if (order.status.isOpen) {
+                OutlinedButton(
+                    onClick = {
+                        sheetNotice = null
+                        sheetNoticeIsWarning = false
+                        host.execute {
+                            runInsideOverlay(
+                                onError = { message ->
+                                    sheetNotice = message
+                                    sheetNoticeIsWarning = true
+                                },
+                            ) {
+                                if (!abrirConversaDoCliente(context, db, order)) throw FeedbackNotice(CLIENTE_SEM_NUMERO)
+                                ""
+                            }
+                        }
+                    },
+                    enabled = !host.busy,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                ) {
+                    Text("Falar com o cliente", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                 }
             }
 

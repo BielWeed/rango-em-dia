@@ -712,6 +712,10 @@ class PedidosScreenTest : ShellHarness() {
         @Suppress("DEPRECATION")
         assertEquals(OrderMessages.kitchenText(created, zone), cozinha.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.getStringExtra(Intent.EXTRA_TEXT))
 
+        activity.click("Falar com o cliente")
+        val conversa = activity.awaitStartedActivity()
+        assertEquals("https://wa.me/5534999990000", conversa.dataString); assertEquals(WHATSAPP_BUSINESS_PACKAGE, conversa.`package`)
+
         activity.click("Saiu para entrega")
         val dispatched = awaitDb({ OrderStore(db).order(created.order.id) }) {
             it?.order?.status == OrderStatus.OUT_FOR_DELIVERY

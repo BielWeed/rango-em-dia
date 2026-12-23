@@ -141,6 +141,9 @@ class OrderMessagesTest {
         for (emojis in listOf(true, false)) {
             val t = OrderMessages.customerDispatchText(o, withEmojis = emojis)
             assertTrue(t, t.startsWith("*Seu pedido #14 está pronto para retirar, Lucas!*")); assertFalse(t, t.contains("entrega")); assertFalse(t, t.contains("O entregador"))
+            assertFalse(t, t.contains("Retire em"))
+            assertTrue(OrderMessages.customerDispatchText(o, withEmojis = emojis, enderecoDaCasa = "Rua do Mercado, 10").contains("\n*Retire em:* Rua do Mercado, 10\n"))
+            assertFalse(OrderMessages.customerDispatchText(base, withEmojis = emojis, enderecoDaCasa = "Rua do Mercado, 10").contains("Mercado"))
         }
     }
 

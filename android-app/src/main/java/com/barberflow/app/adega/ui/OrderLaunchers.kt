@@ -6,11 +6,13 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.conversation.ConversationStyles
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.messaging.ManualNotifyEcho
 import com.barberflow.app.messaging.WHATSAPP_BUSINESS_PACKAGE
+import com.barberflow.app.ui.FeedbackNotice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -56,7 +58,12 @@ internal suspend fun notifyCustomerDetailed(
     db: AppDatabase,
     order: OrderWithItems,
     withEmojis: Boolean,
-): NotifyCustomerResult = notifyCustomerDetailed(context, db, order, OrderMessages.customerDispatchText(order, withEmojis = withEmojis))
+): NotifyCustomerResult = notifyCustomerDetailed(
+    context,
+    db,
+    order,
+    OrderMessages.customerDispatchText(order, withEmojis = withEmojis, enderecoDaCasa = db.restaurante().casa()?.enderecoDaCasa.orEmpty()),
+)
 
 internal suspend fun notifyCustomerDetailed(context: Context, db: AppDatabase, order: OrderWithItems, text: String): NotifyCustomerResult {
     var echoRecordFailed = false
@@ -82,6 +89,16 @@ internal suspend fun notifyCustomerDetailed(context: Context, db: AppDatabase, o
         outcome = outcome,
         echoRecordFailed = echoRecordFailed,
     )
+}
+
+/** Abre a conversa do cliente em branco, para a casa escrever. `false`: não há número de telefone para abrir (ou o cliente apagou os dados). */
+internal suspend fun abrirConversaDoCliente(context: Context, db: AppDatabase, order: Order): Boolean {
+    val digits = if (isClientErased(db, order.clientId)) null else OrderMessages.waMeDigits(order.customerPhoneSnapshot)
+    if (digits == null) return false
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits")).apply { setPackage(WHATSAPP_BUSINESS_PACKAGE) }
+    val abriu = withContext(Dispatchers.Main.immediate) { startActivitySafely(context, intent) }
+    if (!abriu) throw FeedbackNotice(WHATSAPP_BUSINESS_MISSING_MESSAGE)
+    return true
 }
 
 private suspend fun isClientErased(db: AppDatabase, clientId: String?): Boolean {
