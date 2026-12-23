@@ -51,7 +51,7 @@ class ConversaDoRestauranteTest {
         private fun vai(i: OrderInput): Papo { d = conversa.responder(s, i, ctx()) as OrderDecision.Reply; s = d.next; return this }
     }
 
-    private fun naEntrega() = Papo("13:50").diz("oi", "1", "1", "2", "1", "1", "1").also { assertEquals(Parte.RECEBER, it.s.pedido.parte) }
+    private fun naEntrega() = Papo("13:50").diz("oi", "1", "1", "2", "1", "1", "pronto", "1").also { assertEquals(Parte.RECEBER, it.s.pedido.parte) }
 
     @Test fun depoisDosQuinzeMinutosNaoPerguntaMaisNada() {
         val p = naEntrega(); p.hora = "14:10"; p.diz("1"); assertEquals("dentro dos 15 minutos segue", Parte.BAIRRO, p.s.pedido.parte)

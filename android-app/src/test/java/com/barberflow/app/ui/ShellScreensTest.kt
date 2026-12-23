@@ -82,7 +82,7 @@ class ShellScreensTest : ShellHarness() {
     @Test fun `each tab opens its own screen with the bottom bar and the Instalacao pill`() {
         val expected = mapOf(
             MainTab.PEDIDOS to "Pedidos",
-            MainTab.CARDAPIO to "Cardápio",
+            MainTab.CARDAPIO to "O que sua casa vende?",
             MainTab.CLIENTES to "NENHUM CADASTRADO",
             MainTab.ADEGA to "Sua casa",
         )
@@ -90,7 +90,9 @@ class ShellScreensTest : ShellHarness() {
         for ((tab, marker) in expected) {
             controller?.let { runCatching { it.pause().stop().destroy() } }
             val activity = launch(AppNavigationState().navigate(Destination.Tab(tab)))
-            activity.shows(marker, "Instalação", *barLabels.toTypedArray())
+            activity.shows(marker, *barLabels.toTypedArray())
+            // Casa sem cardápio: a primeira tela só pergunta o que ela vende; o atalho aparece depois de montado.
+            if (tab != MainTab.CARDAPIO) activity.shows("Instalação")
             assertFalse("a aba ${tab.name} não pode estar vazia", activity.isFinishing)
         }
     }
