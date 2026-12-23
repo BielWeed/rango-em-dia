@@ -137,6 +137,7 @@ internal fun MudarPergunta(
     onMudar: (CardapioDaCasa) -> Unit,
     onPronto: () -> Unit,
     modifier: Modifier = Modifier,
+    hoje: java.time.LocalDate? = null,
 ) {
     val cores = MaterialTheme.colorScheme
     val onProntoAtual by rememberUpdatedState(onPronto)
@@ -458,6 +459,7 @@ internal fun MudarPergunta(
                     opcao = opcao,
                     nome = casa.nome.trim(),
                     alcool = casa.alcool,
+                    acabou = hoje != null && casa.acabou?.valeEm(hoje) == true,
                     etapaTipo = etapa.tipo,
                     modoPreco = modoPreco,
                     habilitado = !ocupado,
@@ -1187,6 +1189,7 @@ private fun CartaoOpcao(
     opcao: OpcaoDaEtapa,
     nome: String,
     alcool: Boolean,
+    acabou: Boolean,
     etapaTipo: TipoEtapa,
     modoPreco: ModoDePreco,
     habilitado: Boolean,
@@ -1228,6 +1231,9 @@ private fun CartaoOpcao(
                     }
                     if (alcool) {
                         Text(text = "Tem álcool (+18)", style = MaterialTheme.typography.bodySmall, color = cores.onSurfaceVariant)
+                    }
+                    if (acabou && opcao.ativa) {
+                        Text(text = "Acabou. Religue em \"O que tem hoje\".", style = MaterialTheme.typography.bodySmall, color = cores.error)
                     }
                     if (!opcao.ativa) {
                         Text(

@@ -330,6 +330,7 @@ class TelaDoCardapioTest {
 
         val meioDia = hora("2026-12-25T12:00:00")
         val todasAsLinhas = mutableListOf<LinhaDoItem>()
+        val alertas = mutableSetOf<String?>()
         for (cardapio in c.cardapios) {
             val estado = estadoDoCardapio(c, emptyList(), CasaAgora(), cardapio.id, meioDia, SP)
             if (cardapio.tipo == TipoCardapio.ACOMPANHANTE) {
@@ -345,11 +346,12 @@ class TelaDoCardapioTest {
             }
             todasAsLinhas += linhas
             oQueTemHoje(c, cardapio.id, SEXTA).forEach { op ->
-                assertNull(op.nome, op.alerta)
+                alertas += op.alerta
                 assertTrue(op.nome, op.ligado)
                 assertTrue(op.nome, op.detalhe.isNotEmpty())
             }
         }
         assertEquals(c.itens.size, todasAsLinhas.size)
+        assertEquals("adicional pago sem preço diz que não aparece; arroz sem custo não diz nada", setOf(null, "Não aparece: falta o preço"), alertas)
     }
 }

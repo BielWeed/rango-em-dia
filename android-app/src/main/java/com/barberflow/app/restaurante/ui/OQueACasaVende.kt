@@ -135,14 +135,15 @@ internal fun OQueACasaVende(
                     ),
             ) {
                 Text(
-                    text = "O que sua casa vende?",
+                    text = if (primeiraVez) "O que sua casa vende?" else "O que mais sua casa vende?",
                     style = MaterialTheme.typography.headlineMedium,
                     color = cores.onSurface,
                     modifier = Modifier.semantics { heading() },
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Marque tudo. O cardápio já vem montado, e você só troca nomes e coloca os preços.",
+                    text = if (primeiraVez) "Marque tudo. O cardápio já vem montado, e você só troca nomes e coloca os preços."
+                    else "Marque só o que ainda falta. O que você já cadastrou continua como está.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = cores.onSurfaceVariant,
                 )

@@ -159,13 +159,16 @@ fun oQueTemHoje(c: CardapioDaCasa, cardapioId: String, dia: LocalDate): List<Lin
     val etapasPorItem = c.etapas.filter { it.ativa && it.tipo != TipoEtapa.TAMANHO }.groupBy { it.itemId }
     val opcoesPorEtapa = c.opcoes.filter { it.ativa }.groupBy { it.etapaId }
     val etapasPorOpcao = LinkedHashMap<String, LinkedHashSet<String>>()
+    // Adicional sem preço em lugar nenhum não aparece para o cliente: ligado e verde, a casa acharia que está vendendo.
+    val aparece = mutableSetOf<String>()
 
     for (item in itensAtivosDoCardapio(c, cardapioId)) {
         val etapas = etapasPorItem[item.id].orEmpty()
             .sortedWith(compareBy<Etapa> { it.ordem }.thenBy { it.id })
         for (etapa in etapas) {
             val nomeEtapa = minuscula(limpo(etapa.nome))
-            for ((_, daCasa) in opcoesAtivas(opcoesPorEtapa, listaPorId, etapa.id)) {
+            for ((op, daCasa) in opcoesAtivas(opcoesPorEtapa, listaPorId, etapa.id)) {
+                if (etapa.tipo != TipoEtapa.ESCOLHA || op.precoCents != null || op.precoPorTamanho.isNotEmpty()) aparece += daCasa.id
                 val nomes = etapasPorOpcao.getOrPut(daCasa.id) { LinkedHashSet() }
                 if (nomeEtapa.isNotEmpty()) nomes += nomeEtapa
             }
@@ -179,7 +182,7 @@ fun oQueTemHoje(c: CardapioDaCasa, cardapioId: String, dia: LocalDate): List<Lin
             opcaoDaCasaId = daCasa.id,
             nome = limpo(daCasa.nome),
             detalhe = maiuscula(nomesEtapas.joinToString(", ")),
-            alerta = if (acabouHoje) alertaAcabou(daCasa.acabou) else null,
+            alerta = if (acabouHoje) alertaAcabou(daCasa.acabou) else if (id !in aparece) "Não aparece: falta o preço" else null,
             ligado = !acabouHoje,
         )
     }

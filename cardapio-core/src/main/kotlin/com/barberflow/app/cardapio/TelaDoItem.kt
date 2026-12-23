@@ -539,7 +539,7 @@ fun novoItem(
 }
 
 /**
- * Troca o nome de uma opção sem perder preço, ordem nem limite. Se outro produto usa a mesma opção, ele não muda: esta
+ * Troca o nome de uma opção sem perder preço, ordem nem limite. Se outra pergunta usa a mesma opção, ela não muda: esta
  * pergunta passa a ter a dela. Se a casa já tem uma opção com o nome novo, é ela que entra.
  */
 fun CardapioDaCasa.comNomeDaOpcao(opcaoId: String, nome: String, novoId: () -> String): CardapioDaCasa {
@@ -561,10 +561,10 @@ fun CardapioDaCasa.comNomeDaOpcao(opcaoId: String, nome: String, novoId: () -> S
     if (mesma != null) return copy(opcoes = apontar(mesma.id), lista = lista.map { if (it.id == mesma.id && pareceAlcool(novo)) it.copy(alcool = true) else it })
 
     val renomeada = daCasa.copy(nome = novo, alcool = alcool)
-    val daquiMesmo = etapas.filter { it.itemId == etapa.itemId }.map { it.id }.toSet()
-    if (opcoes.none { it.opcaoDaCasaId == daCasa.id && it.etapaId !in daquiMesmo }) return copy(lista = lista.map { if (it.id == daCasa.id) renomeada else it })
+    if (opcoes.none { it.opcaoDaCasaId == daCasa.id && it.id != opcaoId }) return copy(lista = lista.map { if (it.id == daCasa.id) renomeada else it })
     val id = novoId()
-    return copy(lista = lista + renomeada.copy(id = id), opcoes = apontar(id))
+    // "Acabou o bacon" não vale para o cheddar que nasce agora.
+    return copy(lista = lista + renomeada.copy(id = id, acabou = null), opcoes = apontar(id))
 }
 
 /** As perguntas desligadas do item ("Ponto da carne" vem assim): o dono precisa vê-las para poder ligar. */

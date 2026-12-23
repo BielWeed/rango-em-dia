@@ -262,7 +262,7 @@ class MontarItemTest : ClientesHarness() {
 
         mostra(
             "Nenhuma pergunta. O cliente só escolhe a quantidade.",
-            "Esta categoria vende vários de uma vez, sem perguntas.",
+            "A categoria Esfirras vende vários de uma vez, sem perguntas. Para ter perguntas, mude a categoria do item logo abaixo.",
         )
         naoMostra("+ Outra pergunta")
     }
@@ -310,6 +310,26 @@ class MontarItemTest : ClientesHarness() {
         )
         mostra("No item, R$ 39,90")
         assertEquals(emptyList<Any>(), conferir(rascunhoEstado))
+    }
+
+    @Test
+    fun `item moves to a new category and the category can be renamed`() {
+        abrir(rascunho = esfirraVarios(), itemId = "carne")
+        clicar("Categoria")
+        mostra("Categoria do item", "+ Nova categoria", "Mudar o nome de Esfirras")
+        clicar("+ Nova categoria")
+        assertFalse("sem nome não cria", nodeWithText("Pronto").isEnabled())
+        digitar("Nome", "Esfirras doces")
+        clicar("Pronto")
+        val nova = rascunhoEstado.categorias.last()
+        assertEquals("Esfirras doces", nova.nome); assertEquals(nova.id, rascunhoEstado.itens.single().categoriaId)
+        mostra("+ Outra pergunta")
+
+        clicar("Categoria")
+        clicar("Mudar o nome de Esfirras doces")
+        digitar("Nome", "Doces")
+        clicar("Pronto")
+        assertEquals(listOf("Esfirras", "Doces"), rascunhoEstado.categorias.map { it.nome })
     }
 
     @Test

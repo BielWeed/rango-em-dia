@@ -6,7 +6,7 @@ enum class EmPalavras { PEDIR, REPETIR, PESSOA }
 private const val BAIRROS_NA_RESPOSTA = 8
 private val PEDIR_CLARO = Regex("\\b(cardapio|(fazer|faco) (um |o |meu )?pedido|quero (pedir|comprar))\\b")
 private val PEDIR_TALVEZ = Regex("\\b(quero|queria|gostaria|pedir|pedido|comprar|encomendar|tem|preco|precos|valor|valores|quanto|qual|quais|sabores|fome|manda|me ve)\\b")
-private val REPETIR = Regex("\\b(repet\\w*|de sempre|o mesmo|a mesma|igual (a|o) (ultim[ao]|outr[ao]))\\b")
+private val DE_NOVO = Regex("\\b(repet\\w*|de sempre|o mesmo|a mesma|igual (a|o) (ultim[ao]|outr[ao]))\\b")
 private val PESSOA = Regex("\\b(falar com|atendente|alguem (ai|pode|me)|humano|gerente)\\b")
 private val NEGA = Regex("\\b(nao|cancel\\w*|desist\\w*|reclam\\w*|problema)\\b")
 
@@ -26,7 +26,7 @@ fun falaDeOutraHora(dito: String): Boolean = OUTRA_HORA.containsMatchIn(dito) &&
 fun menuEmPalavras(dito: String, loja: LojaNoTurno): EmPalavras? = when {
     NEGA.containsMatchIn(dito) -> null
     PESSOA.containsMatchIn(dito) -> EmPalavras.PESSOA
-    REPETIR.containsMatchIn(dito) -> EmPalavras.REPETIR
+    DE_NOVO.containsMatchIn(dito) -> EmPalavras.REPETIR
     PEDIR_CLARO.containsMatchIn(dito) -> EmPalavras.PEDIR
     respostaDaCasa(dito, loja) != null -> null
     PEDIR_TALVEZ.containsMatchIn(dito) || citaOCardapio(dito, loja) -> EmPalavras.PEDIR
@@ -92,5 +92,3 @@ private fun horario(loja: LojaNoTurno): String? {
     return (m.valendo.map { "${nome(it)}: agora, até as ${hora(it.aceitaAte, loja.casa.fuso)}." } +
         m.aindaHoje.map { "${nome(it)}: hoje a partir das ${hora(it.aceitaDe, loja.casa.fuso)}." }).ifEmpty { null }?.joinToString("\n")
 }
-
-private fun emLista(partes: List<String>) = if (partes.size < 2) partes.joinToString() else partes.dropLast(1).joinToString(", ") + " e " + partes.last()

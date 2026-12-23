@@ -246,6 +246,7 @@ internal fun MontarItem(
     var contemEditado by rememberSaveable(stateSaver = ContemSaver) { mutableStateOf(emptySet()) }
 
     var editandoDias by rememberSaveable { mutableStateOf(false) }
+    var editandoCategoria by rememberSaveable { mutableStateOf(false) }
     var diasEditados by rememberSaveable(stateSaver = DiasSetSaver) { mutableStateOf(emptySet()) }
 
     var confirmarApagar by rememberSaveable { mutableStateOf(false) }
@@ -448,7 +449,7 @@ internal fun MontarItem(
 
                 if (variosDeUmaVez) {
                     Text(
-                        text = "Esta categoria vende vários de uma vez, sem perguntas.",
+                        text = "A categoria ${categoria?.nome.orEmpty()} vende vários de uma vez, sem perguntas. Para ter perguntas, mude a categoria do item logo abaixo.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = cores.onSurfaceVariant,
                     )
@@ -492,6 +493,7 @@ internal fun MontarItem(
                     detalheTirar = detalheTirar,
                     detalheContem = detalheContem,
                     detalheDias = detalheDias,
+                    detalheCategoria = categoria?.nome.orEmpty(),
                     temAlcool = item.alcool,
                     habilitado = !ocupado,
                     empilhar = empilhar,
@@ -514,6 +516,7 @@ internal fun MontarItem(
                         diasEditados = item.dias.iso
                         editandoDias = true
                     },
+                    onTocarCategoria = { editandoCategoria = true },
                     onAlternarAlcool = { ligado ->
                         atualizarItem { it.copy(alcool = ligado) }
                     },
@@ -767,6 +770,21 @@ internal fun MontarItem(
         )
     }
 
+    if (editandoCategoria && categoria != null) {
+        DialogoCategoria(
+            rascunho = rascunho,
+            itemId = itemId,
+            atual = categoria,
+            novoId = novoId,
+            habilitado = !ocupado,
+            onFechar = { editandoCategoria = false },
+            onMudar = { novo ->
+                editandoCategoria = false
+                if (!ocupado && novo != rascunho) onMudar(novo)
+            },
+        )
+    }
+
     if (confirmarTamanho) {
         DialogoConfirmarApagar(
             titulo = "Criar tamanhos?",
@@ -893,6 +911,7 @@ private fun CartaoMaisSobreOItem(
     detalheTirar: String,
     detalheContem: String,
     detalheDias: String,
+    detalheCategoria: String,
     temAlcool: Boolean,
     habilitado: Boolean,
     empilhar: Boolean,
@@ -900,6 +919,7 @@ private fun CartaoMaisSobreOItem(
     onTocarTirar: () -> Unit,
     onTocarContem: () -> Unit,
     onTocarDias: () -> Unit,
+    onTocarCategoria: () -> Unit,
     onAlternarAlcool: (Boolean) -> Unit,
 ) {
     val cores = MaterialTheme.colorScheme
@@ -941,6 +961,14 @@ private fun CartaoMaisSobreOItem(
                 habilitado = habilitado,
                 empilhar = empilhar,
                 onClick = onTocarDias,
+            )
+            HorizontalDivider(thickness = 1.dp, color = cores.outlineVariant)
+            LinhaComMudar(
+                titulo = "Categoria",
+                detalhe = detalheCategoria,
+                habilitado = habilitado,
+                empilhar = empilhar,
+                onClick = onTocarCategoria,
             )
             HorizontalDivider(thickness = 1.dp, color = cores.outlineVariant)
             LinhaAlcool(

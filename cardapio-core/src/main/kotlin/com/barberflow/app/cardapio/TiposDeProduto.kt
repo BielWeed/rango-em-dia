@@ -28,7 +28,9 @@ fun novoProduto(c: CardapioDaCasa, cardapioId: String, tipo: TipoDeProduto, novo
     val existente = c.categorias.filter { it.cardapioId == cardapioId }.filter { !it.variosDeUmaVez || !temPerguntas }
         .sortedWith(compareByDescending<Categoria> { it.ativa }.thenBy { it.ordem }.thenBy { it.id }).firstOrNull()
     // Lista em que se escolhe vários de uma vez não aceita produto com perguntas: ele ganha uma categoria dele.
-    val categoria = existente ?: Categoria(novoId(), cardapioId, tipo.categoria, ordem = (c.categorias.maxOfOrNull { it.ordem } ?: -1) + 1)
+    // "Lanches" dentro de Bebidas confunde o cliente: ali, o suco com gelo entra em "Mais opções".
+    val nome = if (tipo == TipoDeProduto.COM_MUDANCAS && c.categorias.any { it.cardapioId == cardapioId }) "Mais opções" else tipo.categoria
+    val categoria = existente ?: Categoria(novoId(), cardapioId, nome, ordem = (c.categorias.maxOfOrNull { it.ordem } ?: -1) + 1)
     val item = montado.itens.single()
     val ordem = (c.itens.filter { it.categoriaId == categoria.id }.maxOfOrNull { it.ordem } ?: -1) + 1
     val junto = c.juntar(montado.copy(itens = listOf(item.copy(categoriaId = categoria.id, ordem = ordem))))
@@ -36,7 +38,40 @@ fun novoProduto(c: CardapioDaCasa, cardapioId: String, tipo: TipoDeProduto, novo
 }
 
 /** Opção usada como tamanho em algum produto. Ela é só dele: acabar a marmita G não acaba o macarrão G. */
-fun CardapioDaCasa.tamanhos(): Set<String> {
-    val etapasDeTamanho = etapas.filter { it.tipo == TipoEtapa.TAMANHO }.map { it.id }.toSet()
-    return opcoes.filter { it.etapaId in etapasDeTamanho }.map { it.opcaoDaCasaId }.toSet()
+fun CardapioDaCasa.tamanhos(): Set<String> = opcoesDe(TipoEtapa.TAMANHO)
+
+fun CardapioDaCasa.opcoesDe(tipo: TipoEtapa): Set<String> {
+    val doTipo = etapas.filter { it.tipo == tipo }.map { it.id }.toSet()
+    return opcoes.filter { it.etapaId in doTipo }.map { it.opcaoDaCasaId }.toSet()
 }
+
+/** As categorias do mesmo cardápio em que o item cabe. Lista de "vários de uma vez" não aceita item com perguntas. */
+fun categoriasPara(c: CardapioDaCasa, itemId: String): List<Categoria> {
+    val item = c.itens.firstOrNull { it.id == itemId } ?: return emptyList()
+    val atual = c.categorias.firstOrNull { it.id == item.categoriaId } ?: return emptyList()
+    val temPerguntas = c.etapas.any { it.itemId == itemId }
+    return c.categorias.filter { it.cardapioId == atual.cardapioId }.filter { it.id == atual.id || (it.ativa && (!it.variosDeUmaVez || !temPerguntas)) }
+        .sortedWith(compareBy<Categoria> { it.ordem }.thenBy { it.id })
+}
+
+/** Passa o item para o fim de outra categoria. Categoria em que ele não cabe não muda nada. */
+fun CardapioDaCasa.comCategoria(itemId: String, categoriaId: String): CardapioDaCasa {
+    val item = itens.firstOrNull { it.id == itemId } ?: return this
+    if (item.categoriaId == categoriaId || categoriasPara(this, itemId).none { it.id == categoriaId }) return this
+    val ordem = (itens.filter { it.categoriaId == categoriaId }.maxOfOrNull { it.ordem } ?: -1) + 1
+    return copy(itens = itens.map { if (it.id == itemId) it.copy(categoriaId = categoriaId, ordem = ordem) else it })
+}
+
+/** Cria a categoria no mesmo cardápio e já passa o item. Se uma com este nome aceita o item, é ela que vale. */
+fun CardapioDaCasa.comNovaCategoria(itemId: String, nome: String, novoId: () -> String): CardapioDaCasa {
+    val limpo = nome.trim()
+    val item = itens.firstOrNull { it.id == itemId } ?: return this
+    val atual = categorias.firstOrNull { it.id == item.categoriaId } ?: return this
+    if (limpo.isEmpty()) return this
+    categoriasPara(this, itemId).firstOrNull { it.nome.trim().equals(limpo, ignoreCase = true) }?.let { return comCategoria(itemId, it.id) }
+    val nova = Categoria(novoId(), atual.cardapioId, limpo, ordem = (categorias.maxOfOrNull { it.ordem } ?: -1) + 1)
+    return copy(categorias = categorias + nova).comCategoria(itemId, nova.id)
+}
+
+fun CardapioDaCasa.comNomeDaCategoria(categoriaId: String, nome: String): CardapioDaCasa =
+    if (nome.isBlank()) this else copy(categorias = categorias.map { if (it.id == categoriaId) it.copy(nome = nome.trim()) else it })

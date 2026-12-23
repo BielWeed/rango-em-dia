@@ -327,6 +327,19 @@ class EditarCardapioTest {
         assertEquals("Segunda a quarta, sexta e sábado", textoDosDias(setOf(1, 2, 3, 5, 6)))
     }
 
+    @Test fun bebidasAdicionadasDepoisContinuamAcompanhando() {
+        val casa = montar(setOf("marmita"), ids("m")).comModelos(setOf("bebidas"), ids("b"))
+        assertEquals(TipoCardapio.ACOMPANHANTE, casa.cardapios.first { it.nome == "Bebidas" }.tipo); assertEquals(emptyList<Problema>(), conferir(casa))
+        assertEquals("casa só de bebidas precisa abrir", TipoCardapio.PRINCIPAL, CardapioDaCasa().comModelos(setOf("bebidas"), ids("b")).cardapios.single().tipo)
+    }
+
+    @Test fun saborNaoSeJuntaComAdicionalDeMesmoNome() {
+        val casa = montar(setOf("acai"), ids("a")).comModelos(setOf("sorvete"), ids("s"))
+        assertEquals("o morango do açaí e o sorvete de morango", 2, casa.lista.count { it.nome == "Morango" })
+        val comCalabresa = CardapioDaCasa(lista = listOf(OpcaoDaCasa("cal", "Calabresa"))).juntar(montar(setOf("pizza"), ids("p")))
+        assertTrue("a calabresa da pizza ainda tira a cebola", comCalabresa.lista.any { it.nome == "Calabresa" && it.retiraveis.isNotEmpty() })
+    }
+
     @Test fun juntarNuncaPerdeAMarcaDeAlcool() {
         val casa = CardapioDaCasa(lista = listOf(OpcaoDaCasa("a", "Chope"), OpcaoDaCasa("b", "Limão")))
         val junto = casa.juntar(CardapioDaCasa(lista = listOf(OpcaoDaCasa("x", " chope ", alcool = true), OpcaoDaCasa("y", "Gelo"))))

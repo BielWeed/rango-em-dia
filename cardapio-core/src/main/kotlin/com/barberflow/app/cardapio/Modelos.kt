@@ -36,6 +36,13 @@ fun montar(ids: Set<String>, novoId: () -> String): CardapioDaCasa {
     return m.pronto()
 }
 
+/** "+ Adicionar": soma os modelos à casa que já existe. Com um cardápio principal na casa, Bebidas continua acompanhando os outros. */
+fun CardapioDaCasa.comModelos(ids: Set<String>, novoId: () -> String): CardapioDaCasa {
+    val m = Montador(novoId)
+    MODELOS.filter { it.id in ids }.forEach { m.modelo(it.id) }
+    return juntar(m.pronto(jaTemPrincipal = cardapios.any { it.ativo && it.tipo == TipoCardapio.PRINCIPAL }))
+}
+
 internal class Montador(private val novoId: () -> String) {
     private val cardapios = mutableListOf<Cardapio>()
     private val categorias = mutableListOf<Categoria>()
@@ -45,8 +52,8 @@ internal class Montador(private val novoId: () -> String) {
     private val lista = mutableListOf<OpcaoDaCasa>()
     private val compartilhadas = mutableMapOf<String, String>()
 
-    fun pronto(): CardapioDaCasa {
-        if (cardapios.isNotEmpty() && cardapios.none { it.tipo == TipoCardapio.PRINCIPAL }) cardapios[0] = cardapios[0].copy(tipo = TipoCardapio.PRINCIPAL)
+    fun pronto(jaTemPrincipal: Boolean = false): CardapioDaCasa {
+        if (!jaTemPrincipal && cardapios.isNotEmpty() && cardapios.none { it.tipo == TipoCardapio.PRINCIPAL }) cardapios[0] = cardapios[0].copy(tipo = TipoCardapio.PRINCIPAL)
         return CardapioDaCasa(cardapios, categorias, itens, etapas, opcoes, lista)
     }
 

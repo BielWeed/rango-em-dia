@@ -79,6 +79,37 @@ class TiposDeProdutoTest {
         assertEquals("nome de irmã não vale", c, c.comNomeDaOpcao(op.id, "ovo", ::id)); assertEquals(c, c.comNomeDaOpcao(op.id, "  ", ::id))
     }
 
+    @Test fun nomeNovoNaoHerdaOAcabouNemMudaOutraPergunta() {
+        val c = hamburguer(); val op = c.opcoes.first { o -> c.lista.first { it.id == o.opcaoDaCasaId }.nome == "Bacon" }
+        val copia = c.comCopiaDoItem("xis", "X-tudo", ::id).acabou(op.opcaoDaCasaId); val dela = copia.opcoes.first { it.opcaoDaCasaId == op.opcaoDaCasaId && it.id != op.id }
+        val mudada = copia.comNomeDaOpcao(dela.id, "Cheddar cremoso", ::id)
+        assertEquals("o cheddar nasce à venda", null, mudada.lista.first { it.nome == "Cheddar cremoso" }.acabou); assertTrue(mudada.lista.first { it.nome == "Bacon" }.acabou != null)
+        // A mesma granola em duas perguntas do açaí: trocar o nome da paga não muda a grátis.
+        val outra = c.comEtapa("xis", TipoEtapa.ESCOLHA, "Extras", Limite(0, 3), ::id).let { it.comOpcao(it.etapas.last().id, "Bacon", ::id) }
+        val extra = outra.opcoes.last(); assertEquals(op.opcaoDaCasaId, extra.opcaoDaCasaId)
+        val doisNomes = outra.comNomeDaOpcao(extra.id, "Bacon em dobro", ::id)
+        assertEquals("Bacon", doisNomes.lista.first { l -> l.id == doisNomes.opcoes.first { it.id == op.id }.opcaoDaCasaId }.nome)
+    }
+
+    @Test fun oItemMudaDeCategoria() {
+        val casa = montar(setOf("doces"), ::id); val cardapio = casa.cardapios.single().id
+        val (c, bolo) = novoProduto(casa, cardapio, TipoDeProduto.SIMPLES, ::id)
+        val bolos = c.categorias.first { it.nome == "Bolos" }
+        assertTrue(bolos in categoriasPara(c, bolo)); val la = c.comCategoria(bolo, bolos.id); assertEquals(bolos.id, la.itens.first { it.id == bolo }.categoriaId)
+        assertEquals("vai para o fim", la.itens.filter { it.categoriaId == bolos.id }.maxOf { it.ordem }, la.itens.first { it.id == bolo }.ordem)
+        val nova = c.comNovaCategoria(bolo, " Tortas ", ::id); assertEquals("Tortas", nova.categorias.first { k -> k.id == nova.itens.first { it.id == bolo }.categoriaId }.nome)
+        assertEquals("nome que já existe não vira segunda categoria", la, c.comNovaCategoria(bolo, "bolos", ::id))
+        assertEquals("Bolos caseiros", c.comNomeDaCategoria(bolos.id, "Bolos caseiros").categorias.first { it.id == bolos.id }.nome)
+        // Item com perguntas não cabe na lista de vários de uma vez.
+        val (e, monte) = novoProduto(esfirras(), "c", TipoDeProduto.MACARRAO, ::id); assertTrue(categoriasPara(e, monte).none { it.variosDeUmaVez }); assertEquals(e, e.comCategoria(monte, "cat"))
+    }
+
+    @Test fun bebidaComGeloNaoCriaLanchesEmBebidas() {
+        val casa = montar(setOf("marmita", "bebidas"), ::id); val bebidas = casa.cardapios.first { it.nome == "Bebidas" }.id
+        val (c, suco) = novoProduto(casa, bebidas, TipoDeProduto.COM_MUDANCAS, ::id)
+        assertEquals("Mais opções", c.categorias.first { k -> k.id == c.itens.first { it.id == suco }.categoriaId }.nome)
+    }
+
     @Test fun perguntaDesligadaAparecePraPoderLigar() {
         val c = montar(setOf("hamburguer"), ::id); val item = c.itens.first { i -> c.etapas.any { it.itemId == i.id && !it.ativa } }
         val linha = perguntasDesligadas(c, item.id).single(); assertEquals("Desligada: o cliente não vê", linha.regra)

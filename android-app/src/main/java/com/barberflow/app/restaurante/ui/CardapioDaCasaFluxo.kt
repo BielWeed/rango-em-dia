@@ -56,6 +56,8 @@ import com.barberflow.app.cardapio.EstadoDoCardapio
 import com.barberflow.app.cardapio.OpcaoDaCasa
 import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
+import com.barberflow.app.cardapio.TipoEtapa
+import com.barberflow.app.cardapio.comModelos
 import com.barberflow.app.cardapio.diaDaCasa
 import com.barberflow.app.cardapio.estadoDoCardapio
 import com.barberflow.app.cardapio.gruposDe
@@ -63,6 +65,7 @@ import com.barberflow.app.cardapio.juntar
 import com.barberflow.app.cardapio.mensagemDoProblema
 import com.barberflow.app.cardapio.montar
 import com.barberflow.app.cardapio.novoProduto
+import com.barberflow.app.cardapio.opcoesDe
 import com.barberflow.app.cardapio.semCardapio
 import com.barberflow.app.cardapio.semItem
 import com.barberflow.app.cardapio.tamanhos
@@ -115,7 +118,7 @@ private val ListaDeStringsSaver: Saver<List<String>, Any> = listSaver(
 /**
  * Aplica em `this` (o cardápio gravado agora) apenas o item [itemId] e eventuais itens novos criados no [rascunho]
  * (como por "Copiar item"), com suas etapas, opções e opções novas da lista da casa.
- * Traz também a categoria do item, quando ela nasceu com ele. Tamanho é de um produto só: não se junta pelo nome.
+ * Traz também a categoria do item, quando ela nasceu com ele, e o nome novo das que já existiam. Tamanho é de um produto só: não se junta pelo nome.
  * Nome, álcool e o que pode tirar de uma opção valem para a casa toda; numa opção juntada pelo nome, basta um dos lados ter álcool.
  * Não altera outros itens, não apaga da lista da casa, devolve opções da casa apagadas por fora que este item usa
  * e reaproveita a opção da casa de `this` quando os dois lados criaram o mesmo nome.
@@ -137,6 +140,8 @@ internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String):
     val atualPorNome = HashMap<String, OpcaoDaCasa>(lista.size)
     val tamanhosDaqui = tamanhos()
     val tamanhosDoRascunho = rascunho.tamanhos()
+    val saboresDaqui = opcoesDe(TipoEtapa.SABORES)
+    val saboresDoRascunho = rascunho.opcoesDe(TipoEtapa.SABORES)
     for (opcao in lista) {
         if (opcao.id in tamanhosDaqui) continue
         // Mudou de nome no rascunho: o nome antigo ficou livre para uma opção nova.
@@ -151,7 +156,8 @@ internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String):
         val origemId = op.opcaoDaCasaId
         if (origemId in atualPorId || origemId in mapaDaCasa || origemId in adicionadasPorId) continue
         val daRascunho = rascunhoPorId[origemId] ?: continue
-        val mesmoNomeEmAtual = if (origemId in tamanhosDoRascunho) null else atualPorNome[chaveNomeOpcao(daRascunho.nome)]
+        // Sabor não se junta com adicional de mesmo nome: acabar o morango do açaí não acaba o sorvete de morango.
+        val mesmoNomeEmAtual = if (origemId in tamanhosDoRascunho) null else atualPorNome[chaveNomeOpcao(daRascunho.nome)]?.takeIf { (it.id in saboresDaqui) == (origemId in saboresDoRascunho) }
         if (mesmoNomeEmAtual != null) {
             mapaDaCasa[origemId] = mesmoNomeEmAtual.id
         } else {
@@ -196,8 +202,10 @@ internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String):
         if (juntada == null) mudadas[daRascunho.id] = daRascunho else if (daRascunho.alcool) juntadasComAlcool += juntada
     }
 
+    val nomesDeCategoria = rascunho.categorias.associate { it.id to it.nome }
+
     return copy(
-        categorias = categorias + categoriasNovas,
+        categorias = categorias.map { c -> nomesDeCategoria[c.id]?.let { c.copy(nome = it) } ?: c } + categoriasNovas,
         itens = itensAtualizados,
         etapas = etapas.filterNot { it.itemId in idsTrazidos } + etapasTrazidas,
         opcoes = opcoes.filterNot { it.etapaId in etapasSubstituidas } + opcoesTrazidas,
@@ -673,8 +681,7 @@ internal fun CardapioDaCasaFluxo(
                             onVoltar = { if (!ocupado) fecharSubtela() },
                             onMontar = { ids ->
                                 executarMudanca(aoGravar = { fecharSubtela() }) { atual, turnos ->
-                                    val novo = montar(ids, novoId)
-                                    atual.juntar(novo) to turnos
+                                    atual.comModelos(ids, novoId) to turnos
                                 }
                             },
                         )
@@ -818,6 +825,7 @@ internal fun CardapioDaCasaFluxo(
                             MudarPergunta(
                                 rascunho = rascunho,
                                 etapaId = etapaId,
+                                hoje = dia,
                                 ocupado = ocupado,
                                 novoId = novoId,
                                 onMudar = { novo -> atualizarRascunho(novo) },
