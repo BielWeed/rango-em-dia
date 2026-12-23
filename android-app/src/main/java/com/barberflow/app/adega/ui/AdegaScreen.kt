@@ -97,6 +97,11 @@ private const val SEM_ENTREGA_NEM_RETIRADA_NOTICE =
 private const val RETIRADA_SEM_ENDERECO_NOTICE =
     "Coloque o endereço da casa para quem vai retirar."
 
+private const val SEM_PAGAMENTO_NOTICE =
+    "Sem nenhuma forma de pagamento, o robô não fecha pedido."
+
+private fun StoreSettings.recebe() = PaymentMethod.entries.any { accepts(it) }
+
 private enum class AdegaSheet {
     NEIGHBORHOODS,
     MIN_ORDER,
@@ -222,7 +227,7 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             val candidate = update(current)
             val guarded = applyPixGuard(current, candidate)
             repo.saveSettings(guarded.settings)
-            guarded.notice?.let { throw FeedbackNotice(it) }
+            (guarded.notice ?: SEM_PAGAMENTO_NOTICE.takeIf { current.recebe() && !guarded.settings.recebe() })?.let { throw FeedbackNotice(it) }
             successMessage
         }
     }
@@ -240,7 +245,7 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                 val candidate = update(current)
                 val guarded = applyPixGuard(current, candidate)
                 repo.saveSettings(guarded.settings)
-                pixNotice = guarded.notice
+                pixNotice = guarded.notice ?: SEM_PAGAMENTO_NOTICE.takeIf { current.recebe() && !guarded.settings.recebe() }
                 withContext(Dispatchers.Main) { onSuccess() }
                 successMessage
             }
@@ -256,11 +261,18 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         update: (RestauranteEntity) -> RestauranteEntity,
     ) -> Unit = { successMessage, onError, onSuccess, update ->
         host.execute {
-            runInsideOverlay(onError = onError) {
-                casaRepo.mudarCasa(update)
+            var aviso: String? = null
+            val result = runInsideOverlay(onError = onError) {
+                casaRepo.mudarCasa { atual ->
+                    update(atual).also { nova ->
+                        aviso = RETIRADA_SEM_ENDERECO_NOTICE.takeIf { nova.retiradaAtiva && nova.enderecoDaCasa.isBlank() && atual.enderecoDaCasa.isNotBlank() }
+                    }
+                }
                 withContext(Dispatchers.Main) { onSuccess() }
                 successMessage
             }
+            aviso?.let { throw FeedbackNotice(it) }
+            result
         }
     }
 
@@ -274,7 +286,7 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     ),
                 )
             }
-            if (enabled) "Mensagens com emojis ativadas." else "Mensagens sem emojis ativadas."
+            if (enabled) "Avisos com emojis." else "Avisos sem emojis."
         }
     }
 
@@ -336,7 +348,7 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                 )
 
                 if (!isStoreRegistered(storeSettingsState.entity)) {
-                    UnregisteredStoreBanner()
+                    UnregisteredStoreBanner(onClick = { activeSheetName = AdegaSheet.STORE_NAME.name })
                 }
 
                 SectionLabel("Aberto e fechado")
@@ -509,9 +521,10 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     )
                     RowDivider()
                     SettingsSwitchRow(
-                        title = "Mensagens com emojis",
+                        title = "Emojis nos avisos do pedido",
                         checked = emojisEnabled,
                         enabled = enabled,
+                        ajuda = "Vale para o recado do entregador e os avisos que você manda. A conversa do robô não usa emojis.",
                         onCheckedChange = { checked -> saveEmojisEnabled(checked) },
                     )
                     RowDivider()
@@ -678,8 +691,9 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
 }
 
 @Composable
-private fun UnregisteredStoreBanner() {
+private fun UnregisteredStoreBanner(onClick: () -> Unit) {
     Surface(
+        onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.errorContainer,

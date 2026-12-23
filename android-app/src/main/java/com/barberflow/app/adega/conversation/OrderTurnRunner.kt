@@ -18,6 +18,8 @@ import com.barberflow.app.adega.domain.StoreStatus
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
+import com.barberflow.app.cardapio.Pedido
+import com.barberflow.app.cardapio.entende
 
 /** Sessão de conversa persistida por conversa para retomar o estado entre turnos. */
 data class StoredOrderSession(
@@ -278,6 +280,10 @@ class OrderTurnRunner(
         } else {
             menuNumberShortcutsActive(state, customerForContext(clientId, customers.profile(clientId), state.step, timedOut = false, now))
         }
+
+    /** O texto responde à tela de agora do pedido? Com letras, precisa do cardápio: "feijão" só escolhe se está na lista. */
+    internal suspend fun entendeNoPedido(clientId: String, pedido: Pedido, texto: String, now: Long): Boolean =
+        entende(pedido, texto, if (texto.any { it.isLetter() }) restaurante?.loja(clientId, now) else null)
 
     internal suspend fun saveSession(
         conversationId: String,

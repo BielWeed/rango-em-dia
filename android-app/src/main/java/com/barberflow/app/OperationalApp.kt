@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.barberflow.app.adega.ui.AdegaScreen
 import com.barberflow.app.adega.ui.PedidosScreen
+import com.barberflow.app.adega.ui.lembrarOQueFaltaNaCasa
 import com.barberflow.app.data.*
 import com.barberflow.app.instalacao.BateriaScreen
 import com.barberflow.app.instalacao.EtapaInstalacao
@@ -454,6 +455,8 @@ internal fun OperationalApp(
                         onBack = { nav.onBack()?.let(go) },
                         etapasPendentes = etapasPendentes,
                         onProximo = openEtapaInstalacao,
+                        faltaNaCasa = lembrarOQueFaltaNaCasa(db),
+                        onResolverFalta = { navigate(it.onde) },
                     )
                 }
                 Destination.Instalacao -> InstalacaoScreen(db, data, host, onBack = { nav.onBack()?.let(go) }, onOpen = { navigate(Destination.InstalacaoItem(it)) })

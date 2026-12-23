@@ -84,6 +84,9 @@ data class CartLine(
     }
 }
 
+/** Como o pedido estava antes da última resposta, o que o cliente mandou nela e quantos erros já tinha: para refazê-la com o balão seguinte. */
+data class BalaoAnterior(val pedido: Pedido, val textos: List<String>, val erros: Int)
+
 /**
  * Estado persistível da conversa de pedido (passo atual, carrinho, menu numerado e escolhas do fechamento).
  */
@@ -140,6 +143,8 @@ data class OrderConversationState(
     val selectedTemperature: Temperature? = null,
     /** O pedido do restaurante em andamento. Fica guardado quando o cliente volta ao menu. */
     val pedido: Pedido = Pedido(),
+    /** A resposta do turno anterior, se ela pode continuar no balão seguinte. Todo turno apaga e, se for o caso, grava a sua. */
+    val balao: BalaoAnterior? = null,
     val version: Int = CURRENT_VERSION,
 ) {
     init {

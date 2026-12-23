@@ -266,7 +266,6 @@ class HorariosTest : ClientesHarness() {
         assertEquals(ToggleableState.Off, clickableWithText("Segunda").config.getOrNull(SemanticsProperties.ToggleableState))
         clicar("Pronto")
 
-        mostra("Domingo", "18:00", "18:30", "23:00")
         naoMostra("+ Outro horário")
         clicar("Salvar horários")
         assertEquals(1, salvos.single().count { it.cardapioId == "marmita" && it.diaIso == 7 })

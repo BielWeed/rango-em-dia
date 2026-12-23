@@ -64,6 +64,14 @@ class UmPorVezTest {
         c.diz("2"); assertEquals("Pronto, pode seguir", c.opcoes[4]); assertEquals("Pode escolher mais 1 acompanhamento", c.fala.titulo)
     }
 
+    /** Errou a primeira de duas obrigatórias: antes, só jogando a marmita fora. */
+    @Test fun daParaRecomecarAntesDoMinimo() {
+        val c = Conversa(marmita().etapa("aco") { it.copy(limite = Limite(2, 3)) }).comeca().escolhe("Marmita").diz("2").diz("2").diz("1")
+        assertEquals("Escolher de novo", c.opcoes.last())
+        for (palavra in listOf("nenhum", "pronto")) { c.diz(palavra); assertEquals("$palavra não escolhe nada", listOf("aco.arroz"), c.m.marcados) }
+        c.escolhe("Escolher de novo"); assertTrue(c.m.marcados.isEmpty()); assertEquals("aco", c.m.etapaId)
+    }
+
     @Test fun saborQueSoVaiSozinho() {
         val sozinho = Conversa(pizza()).comeca().dizTudo("1", "2", "2"); assertEquals("não oferece outro", "bor", sozinho.m.etapaId)
         val c = Conversa(pizza()).comeca().dizTudo("1", "2", "1", "2"); assertEquals(MotivoRuim.NAO_MISTURA, c.motivo); assertEquals(listOf("sab.calabresa"), c.m.marcados)

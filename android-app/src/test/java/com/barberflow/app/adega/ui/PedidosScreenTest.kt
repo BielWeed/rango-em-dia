@@ -542,7 +542,7 @@ class PedidosScreenTest : ShellHarness() {
 
     @Test
     fun `the refusal message only promises a refund on pix and skips the address reason on pickup`() {
-        val pix = runBlocking { createAnaCashOrder() }.order.copy(paymentMethod = PaymentMethod.PIX)
+        val pix = runBlocking { createAnaCashOrder() }.order.copy(paymentMethod = PaymentMethod.PIX, cashChangeForCents = null)
         assertTrue(recadoDaRecusa(pix, MotivoDaRecusa.CHEIA).endsWith("Se você já fez o Pix, responda aqui para a casa devolver o valor."))
         assertFalse("Pix" in recadoDaRecusa(pix.copy(paymentMethod = PaymentMethod.CASH), MotivoDaRecusa.CHEIA))
         assertFalse(MotivoDaRecusa.LONGE in MotivoDaRecusa.para(pickup = true)); assertTrue(MotivoDaRecusa.LONGE in MotivoDaRecusa.para(pickup = false))
@@ -718,23 +718,28 @@ class PedidosScreenTest : ShellHarness() {
 
     @Test
     fun `accepted order leaves the tray and still says the client has another one open`() {
-        val (primeiro, segundo) = runBlocking { createAnaCashOrder("ord-1", twoMinutesBeforeNow - 60_000L) to createAnaCashOrder("ord-2") }
+        val (primeiro, segundo) = runBlocking {
+            // Só quem já recebeu um pedido pode ter dois abertos.
+            val antigo = createAnaCashOrder("ord-0", twoMinutesBeforeNow - 120_000L).order.id
+            for (passo in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) assertTrue(OrderStore(db).moveStatus(antigo, passo, twoMinutesBeforeNow - 90_000L) is StatusChangeResult.Moved)
+            createAnaCashOrder("ord-1", twoMinutesBeforeNow - 60_000L) to createAnaCashOrder("ord-2")
+        }
         val context = ApplicationProvider.getApplicationContext<Context>()
         shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         for (o in listOf(primeiro, segundo)) assertTrue(OrderAlerts(context).raise(OrderNotice(OrderNoticeKind.CREATED, o.order.id, o.order.orderNumber, "Ana", 2_200L, "Centro")))
         val manager = context.getSystemService(android.app.NotificationManager::class.java)
         fun naBandeja() = manager.activeNotifications.mapNotNull { it.tag }.toSet()
         val activity = launch(null)
-        activity.shows("#1", "#2")
+        activity.shows("#2", "#3")
         assertEquals(setOf("novo:${primeiro.order.id}", "novo:${segundo.order.id}"), naBandeja())
 
         runBlocking { assertTrue(OrderStore(db).moveStatus(segundo.order.id, OrderStatus.ACCEPTED, fixedNow) is StatusChangeResult.Moved) }
-        activity.shows("EM PREPARO", "OUTRO PEDIDO ABERTO: #1", "OUTRO PEDIDO ABERTO: #2")
+        activity.shows("EM PREPARO", "OUTRO PEDIDO ABERTO: #2", "OUTRO PEDIDO ABERTO: #3")
         assertEquals("só o que ainda espera", setOf("novo:${primeiro.order.id}"), naBandeja())
         runBlocking { OrderStore(db).moveStatus(primeiro.order.id, OrderStatus.CANCELLED, fixedNow) }
         var voltas = 0
         while (texts(activity).any { "OUTRO PEDIDO ABERTO" in it } && voltas++ < 40) { Thread.sleep(25); settle() }
-        activity.doesNotShow("OUTRO PEDIDO ABERTO: #1")
+        activity.doesNotShow("OUTRO PEDIDO ABERTO: #2")
     }
 
     @Test

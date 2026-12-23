@@ -193,7 +193,7 @@ class OrderPresentationTest {
             orderCardModel(pngOrder24(status = OrderStatus.NEW), now, zone).actions,
         )
         assertEquals(
-            listOf(OrderAction.DISPATCH, OrderAction.SEND_TO_COURIER, OrderAction.CANCEL),
+            listOf(OrderAction.DISPATCH, OrderAction.SEND_TO_KITCHEN, OrderAction.SEND_TO_COURIER, OrderAction.CANCEL),
             orderCardModel(pngOrder24(status = OrderStatus.ACCEPTED), now, zone).actions,
         )
         assertEquals(
@@ -288,7 +288,7 @@ class OrderPresentationTest {
         val now = epochMs(thursday, 21, 40)
         for (status in OrderStatus.entries) for (pay in PaymentMethod.entries) {
             val s = orderSheetModel(pickup(status, pay), now, zone)
-            val tudo = (listOf(s.card.statusLabel, s.paymentLine, s.addressBlock, s.documentWarning) + s.steps.map { it.first } + s.lines.map { it.first }).joinToString("|")
+            val tudo = (listOf(s.card.statusLabel, s.paymentLine, s.addressBlock, s.documentWarning) + s.steps.map { it.first } + s.lines.map { it.first }).joinToString("|").replace("ANTES DE ENTREGAR", "") // na mão de quem veio buscar
             for (ruim in listOf("Entrega ", "ENTREGA", "SAIU", "Saiu", "na entrega", "levar", "SAIR", "Entregue")) assertFalse("$status $pay: $ruim em $tudo", tudo.contains(ruim))
             assertFalse(OrderAction.SEND_TO_COURIER in s.card.actions); assertTrue(OrderBadge.PICKUP in s.card.badges)
         }

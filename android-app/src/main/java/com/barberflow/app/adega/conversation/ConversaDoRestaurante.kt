@@ -7,6 +7,8 @@ import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.ResultadoDaGravacao
 import com.barberflow.app.cardapio.EmPalavras
+import com.barberflow.app.cardapio.MAX_TEXTO
+import com.barberflow.app.cardapio.respostaAberta
 import com.barberflow.app.cardapio.dizAlgoDoMenu
 import com.barberflow.app.cardapio.falaDeOutraHora
 import com.barberflow.app.cardapio.menuEmPalavras
@@ -47,7 +49,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (input.mediaKind == MediaKind.DELETED || input.mediaKind == MediaKind.REACTION) return OrderDecision.Reply(antes, reply = null)
 
         // 2 horas parado: começa do zero, antes de qualquer comando. Casa aberta encerra o silêncio do aviso de casa fechada.
-        val atual = if (ctx.timedOut) OrderConversationState(orderKey = novaChave()).comAvisoDe(antes) else antes
+        val atual = if (ctx.timedOut) OrderConversationState(orderKey = novaChave()).comAvisoDe(antes) else antes.copy(balao = null)
         val aberta = if (loja.recebendo) atual.copy(closedNoticeUntil = null, closedNoticeOutboxId = null) else atual
         // A chave do pedido gravado nunca segue adiante: com ela, o próximo pedido seria tomado por repetição deste e se perderia.
         val s = if (aberta.step == OrderStep.COMPLETE) aberta.copy(orderKey = novaChave(), pedido = Pedido(temLocalizacao = aberta.pedido.temLocalizacao)) else aberta
@@ -72,7 +74,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             s.step == OrderStep.PEDIDO && desiste(dito) -> menu(s.copy(pedido = Pedido()), ctx, loja, listOf(TextosDaCasa.esvaziei(aberto?.orderNumber)))
             s.step == OrderStep.LGPD_CONFIRM -> apagar(s, dito, ctx, loja)
             s.step == OrderStep.ASK_NAME -> nome(s, input.text, ctx, loja)
-            s.step == OrderStep.PEDIDO -> noPedido(s, input.text, ctx, loja)
+            s.step == OrderStep.PEDIDO -> noPedido(s, input, ctx, loja)
             s.step == OrderStep.MAIN_MENU -> noMenu(s, dito, ctx, loja)
             ctx.customer.nameConfirmed && atende(s, loja) -> duvida(s, dito, loja)?.let { menu(s, ctx, loja, listOf(it)).contandoDuvida(s) } ?: inicio(s, ctx, loja)
             !ctx.customer.nameConfirmed -> duvida(s, dito, loja)?.let { pergunta(s, ctx, it).contandoDuvida(s) } ?: pergunta(s, ctx)
@@ -153,7 +155,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         s.vai(OrderStep.ASK_NAME).diz(TextosDaCasa.boasVindas(ctx.settings.storeName, resposta), listOf(OrderEffect.MarkLgpdNoticeShown))
 
     private fun menu(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno, avisos: List<String> = emptyList()): OrderDecision.Reply = when {
-        !ctx.customer.nameConfirmed -> pergunta(s, ctx)
+        // "Não consigo ouvir áudio" vai junto das boas-vindas: sem isso, quem ditou o pedido acha que o robô ouviu.
+        !ctx.customer.nameConfirmed -> pergunta(s, ctx, avisos.joinToString("\n").ifEmpty { null })
         !atende(s, loja) -> fechada(s, ctx, loja)
         else -> s.vai(OrderStep.MAIN_MENU).diz(TextosDaCasa.menu(ctx.customer.name, avisos))
     }
@@ -199,7 +202,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     // ---- O pedido
 
-    private fun noPedido(s: OrderConversationState, escrito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision {
+    private fun noPedido(s: OrderConversationState, input: OrderInput, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision {
+        val escrito = input.text
         // A mensagem que ele deveria ter lido não saiu: o que digitou responde à tela velha. Manda de novo a de agora.
         if (ctx.rebuiltMenuUndelivered) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja, chegou = true)
         // Passou dos 15 minutos, ou a casa fechou na mão: não faz ele responder o resto para nada.
@@ -211,12 +215,19 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             else duvida(s, normalizeCommand(escrito), loja)?.let { if (parte == Parte.RESUMO) "$it\nSeu pedido continua como está no resumo." else it }
         fun responde(r: String) = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(r), ctx, loja).contandoDuvida(s)
         // "Aceita cartão?" não pode virar a rua da entrega; "Rua X, 120, ok?" pode.
-        if (parte == Parte.ENDERECO && pergunta && escrito.none { it.isDigit() } && resposta != null) return responde(resposta)
-        val a = responder(s.pedido, listOf(escrito), ctx.habitual, loja)
+        if ((parte == Parte.ENDERECO || parte == Parte.OBSERVACAO) && pergunta && escrito.none { it.isDigit() } && resposta != null) return responde(resposta)
+        // "Entregar amanhã às 19h" na observação: o robô não marca hora, e aceitar calado seria prometer.
+        if (parte == Parte.OBSERVACAO && resposta != null && falaDeOutraHora(normalizeCommand(escrito))) return responde(TextosDaCasa.OUTRA_HORA)
+        val a = responder(s.pedido, input.baloes, ctx.habitual, loja)
         if (a is Andamento.Confirmado) return OrderDecision.GravarPedido(s.copy(pedido = a.pedido).semErros())
         // "Aceita cartão?" no meio do pedido: responde e repete a pergunta de agora.
         if (a is Andamento.Falar && !a.entendeu && resposta != null) return responde(resposta)
-        return aplicar(s, a, ctx, loja)
+        val r = aplicar(s, a, ctx, loja)
+        // "1" e logo "3", ou "Av 7" e logo "120": se o próximo balão chegar antes desta resposta sair, os dois são uma resposta só.
+        val entendeu = a !is Andamento.Falar || a.entendeu
+        val continua = if (parte == Parte.ENDERECO) !entendeu && escrito.length < MAX_TEXTO && !ehCortesia(normalizeCommand(escrito))
+            else respostaAberta(s.pedido, input.baloes, loja.casa.umPorVez, entendeu)
+        return if (continua && r.next.step == OrderStep.PEDIDO) r.copy(next = r.next.copy(balao = BalaoAnterior(s.pedido, input.baloes, s.invalidCount))) else r
     }
 
     /**
@@ -408,8 +419,6 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         OrderDecision.Reply(this, OrderReply.Texto(fala), efeitos, menuRebuilt = segura)
     private fun OrderDecision.Reply.somando(efeitos: List<OrderEffect>) = copy(effects = efeitos + effects)
 
-    /** Sai da pergunta pela metade; carrinho, endereço, pagamento e observação ficam. */
-    private fun Pedido.guardado() = copy(montagem = montagem.semPendencia(), parte = Parte.MONTANDO, mostrados = emptyList(), pagina = 0)
     private fun Andamento.avisando(aviso: String?): Andamento = when {
         aviso == null -> this
         this is Andamento.Falar -> copy(fala = fala.copy(avisos = listOf(aviso) + fala.avisos))
@@ -431,10 +440,13 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     }
 }
 
+/** Sai da pergunta pela metade; carrinho, endereço, pagamento e observação ficam. */
+internal fun Pedido.guardado(): Pedido = copy(montagem = montagem.semPendencia(), parte = Parte.MONTANDO, mostrados = emptyList(), pagina = 0)
+
 private val DESISTE = setOf("cancelar", "cancela", "cancelar pedido", "cancelar o pedido", "cancela o pedido", "desisti", "desisto", "nao quero mais")
 /** "Cancelar" sozinho, em qualquer pergunta do pedido: nunca é endereço, nome nem observação. */
 internal fun desiste(normalizado: String): Boolean = normalizado.trim { !it.isLetterOrDigit() } in DESISTE
-private val CORTESIA = Regex("(ok|okay|obrigad[oa]|muito|obg|brigad[oa]|valeu|vlw|blz|beleza|perfeito|otimo|certo|ta|bom|bem|show|joia|maravilha|top|de|nada|amem|tchau|ate|mais|combinado|isso|deus|abencoe|entao|aguardo|aguardando|no|to|estou|fico)")
+private val CORTESIA = Regex("(ok|sim|okay|obrigad[oa]|muito|obg|brigad[oa]|valeu|vlw|blz|beleza|perfeito|otimo|certo|ta|bom|bem|show|joia|maravilha|top|de|nada|amem|tchau|ate|mais|combinado|isso|deus|abencoe|entao|aguardo|aguardando|no|to|estou|fico)")
 private val CANCELAR = Regex("\\b(cancel\\w*|desist\\w*)\\b")
 private val PEDIR = Regex("\\b(outro pedido|novo pedido|(fazer|faco) (um )?pedido|quero pedir)\\b")
 private val PROBLEMA = Regex("\\b(reclam\\w*|errad[oa]s?|falt(ou|ando|aram)|nao (chegou|veio|recebi)|veio (sem|fri[oa])|estorn\\w*|reembols\\w*|devolv\\w*)\\b")

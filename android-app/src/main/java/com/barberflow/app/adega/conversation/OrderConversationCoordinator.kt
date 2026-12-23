@@ -7,7 +7,8 @@ import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.cardapio.MAX_TEXTO
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.TextosDaCasa
-import com.barberflow.app.cardapio.entende
+import com.barberflow.app.cardapio.cabeNaResposta
+import com.barberflow.app.cardapio.confirmaOResumo
 import com.barberflow.app.conversation.ConversationStyles
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.data.AppDatabase
@@ -61,13 +62,14 @@ class OrderInboundEngine(
         priorReplyDedupKey: String?,
         now: Long,
     ): Boolean {
-        if (parseMenuNumber(body) != 1) return false
+        val um = parseMenuNumber(body) == 1
+        if (!um && !confirmaOResumo(body)) return false
         val dao = db.dao()
         val session = dao.conversation(conversationId) ?: return false
         val timeoutMinutes = (dao.conversationPreferences() ?: ConversationPreferencesEntity()).timeoutMinutes
         if (now - session.updatedAt > timeoutMinutes.toLong() * 60_000L) return false
         return when (session.step) {
-            OrderStep.REVIEW.name -> priorReplyDedupKey == null
+            OrderStep.REVIEW.name -> um && priorReplyDedupKey == null
             OrderStep.PEDIDO.name -> priorReplyDedupKey == null && noResumo(db, conversationId)
             OrderStep.COMPLETE.name ->
                 priorReplyDedupKey != null && priorReplyDedupKey.startsWith(OrderConversationCoordinator.CONFIRMATION_DEDUP_PREFIX)
@@ -204,6 +206,7 @@ class OrderConversationCoordinator(
         }
 
         var enderecoJunto: String? = null
+        var numerosJuntos: BalaoAnterior? = null
         var comecaDeNovo = false
 
         // f. Prompt pendente preservado durante rajadas antes do envio.
@@ -271,11 +274,25 @@ class OrderConversationCoordinator(
                 enderecoJunto = junto
             }
 
+            // (2-ter) A resposta em pedaços: "Av 7" e logo "120", ou "1" e logo "3" na pergunta que aceita vários. O robô refaz a resposta
+            // com os balões juntos, a partir de como o pedido estava antes do primeiro.
+            val balao = state.balao
+            if (state.step == OrderStep.PEDIDO && balao != null && enderecoJunto == null && !comandoGeral(normalized) && !desiste(normalized)) {
+                val pedaco = turn.body.trim().replace(WHITESPACE_COLLAPSE, " ")
+                if (balao.pedido.parte == Parte.ENDERECO) {
+                    val pergunta = pedaco.endsWith('?') && pedaco.none { it.isDigit() }
+                    if (pedaco.isNotEmpty() && !pergunta) enderecoJunto = (balao.textos + pedaco).joinToString(", ").take(MAX_TEXTO)
+                } else if (cabeNaResposta(balao.pedido, balao.textos, pedaco)) {
+                    numerosJuntos = balao.copy(textos = balao.textos + pedaco)
+                }
+            }
+            val juntou = enderecoJunto != null || numerosJuntos != null
+
             // (3) Entrada de texto não efetiva para o passo atual (incluindo opções numéricas de
             // ASK_AGE_18 e REVIEW enquanto o prompt ainda não saiu): mantém o prompt pendente sem contar erro.
             // Lista refeita ainda na fila: número NÃO escolhe item (vem da tela velha), então também é engolido aqui.
             val rebuiltReached = rebuiltMenuReachedClient(turn.conversationId, state, turn.now)
-            if (enderecoJunto == null && !isEffectiveInputForStep(state, turn.body, normalized, rebuiltReached, pendingPrompt)) {
+            if (!juntou && !isEffectiveInputForStep(turn, state, turn.body, normalized, rebuiltReached, pendingPrompt)) {
                 return@withTransaction InboundTurnResult(
                     duplicate = false,
                     reply = null,
@@ -306,19 +323,23 @@ class OrderConversationCoordinator(
                     .any { it.id == id && (it.state == OUTBOX_STATE_SENT || it.state == OUTBOX_STATE_UNCERTAIN) }
             }
         // Lista refeita (item mostrado deixou de valer) só libera os números quando a mensagem dela SAIU.
-        val rebuiltMenuUndelivered = stored != null && !timedOut && enderecoJunto == null &&
+        val rebuiltMenuUndelivered = stored != null && !timedOut && enderecoJunto == null && numerosJuntos == null &&
             !rebuiltMenuReachedClient(turn.conversationId, stored.state, turn.now)
         val previousOrderKey = stored?.state?.orderKey
         dao.cancelSupersededOutbox(turn.conversationId)
         val outcome = runner.executeWithSession(
             stored = when {
-                enderecoJunto != null -> stored?.let { it.copy(state = it.state.copy(pedido = it.state.pedido.copy(parte = Parte.ENDERECO))) }
+                numerosJuntos != null -> stored?.let { it.copy(state = it.state.copy(pedido = numerosJuntos.pedido, invalidCount = numerosJuntos.erros)) }
+                enderecoJunto != null -> stored?.let {
+                    it.copy(state = it.state.copy(pedido = it.state.pedido.copy(parte = Parte.ENDERECO), invalidCount = it.state.balao?.erros ?: it.state.invalidCount))
+                }
                 comecaDeNovo -> stored?.let { it.copy(state = it.state.copy(step = OrderStep.START)) }
                 else -> stored
             },
             conversationId = turn.conversationId,
             clientId = turn.clientId,
-            input = OrderInput(text = enderecoJunto ?: turn.body, mediaKind = turn.mediaKind),
+            input = numerosJuntos?.let { OrderInput(text = it.textos.joinToString(" "), baloes = it.textos) }
+                ?: OrderInput(text = enderecoJunto ?: turn.body, mediaKind = turn.mediaKind),
             now = turn.now,
             withEmojis = withEmojis,
             timeoutMinutes = timeoutMinutes,
@@ -457,7 +478,8 @@ class OrderConversationCoordinator(
         return choice != null && state.menu.getOrNull(choice - 1) != null
     }
 
-    private fun isEffectiveInputForStep(
+    private suspend fun isEffectiveInputForStep(
+        turn: InboundTurn,
         state: OrderConversationState,
         text: String,
         normalized: String,
@@ -470,7 +492,7 @@ class OrderConversationCoordinator(
         if (state.step == OrderStep.START && runner.atendeRestaurante) {
             return state.closedNoticeOutboxId == pendente.id && temAssunto(normalized)
         }
-        if (state.step == OrderStep.PEDIDO) return desiste(normalized) || (rebuiltReached && entende(state.pedido, text))
+        if (state.step == OrderStep.PEDIDO) return desiste(normalized) || (rebuiltReached && runner.entendeNoPedido(turn.clientId, state.pedido, text, turn.now))
         val choice = parseMenuNumber(text)
         // Lista refeita que ainda não saiu: número de lista não é entrada efetiva (a tela do cliente é a velha).
         // Mesma regra que a máquina usa para reenviar a lista (uma definição só).

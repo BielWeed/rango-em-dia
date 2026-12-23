@@ -78,6 +78,12 @@ class ConversaDoRestauranteTest {
         }
     }
 
+    /** Antes o áudio sumia: as boas-vindas pediam o nome e não diziam que o robô não ouve. */
+    @Test fun clienteNovoQueMandaAudioSabeQueORoboNaoOuve() {
+        val p = Papo("12:00", cliente = AdegaTestFixture.newCustomer()); p.manda(MediaKind.AUDIO)
+        assertTrue(p.fala, "áudio" in p.fala!!); assertTrue(p.fala, "nome" in p.fala!!); assertEquals(OrderStep.ASK_NAME, p.s.step)
+    }
+
     @Test fun nomeComNadaAVendaNaoPerguntaDeNovo() {
         val vazio = SampleRestaurante.cardapio("marmita").let { c -> c.copy(itens = c.itens.map { it.copy(ativo = false) }) }
         val p = Papo("12:00", vazio, AdegaTestFixture.newCustomer()).diz("oi", "Ana Paula")

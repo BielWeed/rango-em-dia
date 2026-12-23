@@ -265,10 +265,12 @@ internal class Listas(private val casa: CasaNoTurno) {
         return Desenho(opcoes + nenhum, limite, titulo, extra = ajudaDaEtapa(item, etapa, possiveis, limite) + contem, montando = montando)
     }
 
-    /** A última opção de quem escolhe um por vez: "Nenhum" antes da primeira, "Pronto" quando já dá para seguir. */
+    /** As últimas opções de quem escolhe um por vez: "Nenhum" antes da primeira, "Pronto" quando já dá para seguir, e sempre como recomeçar. */
     private fun saida(marcados: Int, min: Int, nenhum: String): List<Opcao> = when {
         marcados == 0 && min == 0 -> listOf(Opcao(NENHUM, nenhum))
         marcados > 0 && marcados >= min -> listOf(Opcao(PRONTO, "Pronto, pode seguir"), Opcao(DE_NOVO, "Escolher de novo"))
+        // Ainda falta escolher, mas o que ele marcou errado tem conserto.
+        marcados > 0 -> listOf(Opcao(DE_NOVO, "Escolher de novo"))
         else -> emptyList()
     }
 

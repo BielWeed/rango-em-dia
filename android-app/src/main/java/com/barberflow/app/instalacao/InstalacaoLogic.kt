@@ -1,5 +1,6 @@
 package com.barberflow.app.instalacao
 
+import com.barberflow.app.adega.ui.FaltaNaCasa
 import com.barberflow.app.data.ConversationSessionEntity
 import com.barberflow.app.data.MessagingBindingEntity
 import com.barberflow.app.diagnostics.DiagnosticOutboxCounts
@@ -75,6 +76,7 @@ fun summarizeInstallation(
     batteryRestricted: Boolean?,
     diagnosticFailed: Boolean = false,
     dismissedConfirmations: Int = 0,
+    faltaNaCasa: FaltaNaCasa? = null,
 ): InstallSummary {
     if (robot == null) {
         return InstallSummary(
@@ -232,6 +234,15 @@ fun summarizeInstallation(
             title = "Atenção",
             detail = "Não foi possível conferir a bateria. Veja em Funcionamento.",
             actionDestination = Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO),
+        )
+    }
+
+    if (faltaNaCasa != null) {
+        return InstallSummary(
+            status = InstallStatus.ATTENTION,
+            title = "Atenção",
+            detail = "O robô está ligado, mas ainda não consegue vender. ${faltaNaCasa.oQue}.",
+            actionDestination = faltaNaCasa.onde,
         )
     }
 

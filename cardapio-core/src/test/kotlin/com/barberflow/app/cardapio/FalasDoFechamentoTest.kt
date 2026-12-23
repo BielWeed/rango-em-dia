@@ -44,7 +44,7 @@ class FalasDoFechamentoTest {
         val resumo = c.diz("100").texto
         assertTrue(resumo, resumo.startsWith("*Confira seu pedido*\n1x Pizza grande: metade calabresa SEM cebola, metade frango com catupiry"))
         assertTrue(resumo, resumo.endsWith("1x Cerveja 600 ml\nEntrega: Rua Ipê, 45, casa 2, Jardim América\nDinheiro, troco para R$ 100,00\n\n*Total: R$ 73,00, com a entrega*\nPrevisão: 40 a 60 min\n\n$opcoesDoResumo"))
-        assertEquals("*Escreva sua observação.*\nEla não muda o preço.", c.diz("2").texto)
+        assertEquals("*Escreva sua observação.*\nEla não muda o preço. Mudou de ideia? Mande *voltar*.", c.diz("2").texto)
         assertTrue(c.diz("cortar em 12 pedaços").texto.contains("\nObservação: cortar em 12 pedaços\n\n*Total: R$ 73,00"))
         assertEquals(
             "*Recebemos seu pedido #31.*\nA casa vai conferir e avisar por aqui.\nPrevisão: entre 12h40 e 13h.\nTenha um documento com foto na entrega.\n\nNÃO É DOCUMENTO FISCAL",

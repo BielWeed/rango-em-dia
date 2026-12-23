@@ -44,6 +44,12 @@ private fun lerNumeros(baloes: List<String>, nenhum: Int? = null): List<Int>? {
     }
 }
 
+/** "1.", "1)", "1️⃣", "opção 1": o mesmo 1, em qualquer pergunta da conversa. `null` = não é um número sozinho. */
+fun numeroSozinho(texto: String): Int? = lerNumeros(listOf(texto))?.singleOrNull()
+
+/** Os números dos balões, ou vazio se tem outra coisa no meio (palavra, 0). */
+internal fun numerosDe(baloes: List<String>): List<Int> = lerNumeros(baloes)?.takeIf { 0 !in it }.orEmpty()
+
 /** O último balão é só `0`: o cliente desistiu da resposta e quer o menu, seja o que for que mandou antes. */
 private fun terminaEmZero(baloes: List<String>): Boolean = baloes.lastOrNull()?.let { lerNumeros(listOf(it)) } == listOf(0)
 

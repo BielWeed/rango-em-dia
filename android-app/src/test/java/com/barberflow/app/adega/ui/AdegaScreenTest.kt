@@ -153,12 +153,12 @@ class AdegaScreenTest : ShellHarness() {
             "Desligado",
             "CASA E MENSAGENS",
             "Nome da casa",
-            "Mensagens com emojis",
+            "Emojis nos avisos do pedido",
         )
         assertEquals(ToggleableState.On, activity.toggleState("Fazer entrega"))
         assertEquals(ToggleableState.Off, activity.toggleState("Retirada na casa"))
         activity.doesNotShow(
-            "Cadastre a casa para o robô começar a responder",
+            "Toque para colocar o nome da casa. Sem ele o robô não responde.",
             "HORÁRIO E SEGURANÇA",
             "Horário de funcionamento",
             "Cliente novo paga Pix antes",
@@ -290,17 +290,17 @@ class AdegaScreenTest : ShellHarness() {
     @Test
     fun `emoji switch writes enxuto preset`() {
         val activity = launchAdega()
-        activity.shows("Mensagens com emojis")
+        activity.shows("Emojis nos avisos do pedido")
 
-        activity.click("Mensagens com emojis")
+        activity.click("Emojis nos avisos do pedido")
         val disabled = awaitDb(
             { db.dao().conversationPreferences() },
             { it != null && it.stylePresetId == "ENXUTO" },
         )
         assertEquals("ENXUTO", disabled?.stylePresetId)
 
-        activity.awaitEnabled("Mensagens com emojis")
-        activity.click("Mensagens com emojis")
+        activity.awaitEnabled("Emojis nos avisos do pedido")
+        activity.click("Emojis nos avisos do pedido")
         val enabled = awaitDb(
             { db.dao().conversationPreferences() },
             { it != null && it.stylePresetId == "PADRAO" },
@@ -428,7 +428,7 @@ class AdegaScreenTest : ShellHarness() {
 
     @Test
     fun `unregistered store warning shows without store or name and disappears after saving`() {
-        val warning = "Cadastre a casa para o robô começar a responder"
+        val warning = "Toque para colocar o nome da casa. Sem ele o robô não responde."
         val repo = RoomStoreRepository(db)
 
         // 1) Banco vazio (sem linha em store_settings): aviso aparece.
@@ -454,6 +454,42 @@ class AdegaScreenTest : ShellHarness() {
         assertEquals("Adega da Praça", saved.storeName)
         activity.shows("ADEGA DA PRAÇA")
         activity.doesNotShow(warning)
+    }
+
+    @Test
+    fun `store name is asked for on the warning and never saved blank`() {
+        val repo = RoomStoreRepository(db)
+        val activity = launchAdega()
+        activity.click("Toque para colocar o nome da casa. Sem ele o robô não responde.")
+        activity.setText("Nome da casa", "   ")
+        activity.click("Salvar")
+        activity.shows("Coloque o nome da casa. Sem ele o robô não responde.")
+        activity.setText("Nome da casa", "Cantina da Vila")
+        activity.click("Salvar")
+        awaitDb({ repo.settings() }, { it.storeName == "Cantina da Vila" })
+    }
+
+    @Test
+    fun `turning off the last payment warns that no order can be closed`() {
+        val repo = RoomStoreRepository(db)
+        runBlocking { repo.saveSettings(StoreSettings(storeName = "Cantina da Vila", acceptCardOnDelivery = true, acceptCash = true)) }
+        val activity = launchAdega()
+        activity.click("Cartão na maquininha")
+        activity.shows("Pagamento atualizado.")
+        activity.awaitEnabled("Dinheiro com troco")
+        activity.click("Dinheiro com troco")
+        activity.shows("Sem nenhuma forma de pagamento, o robô não fecha pedido.")
+    }
+
+    @Test
+    fun `erasing the address with pickup on warns who will pick up`() {
+        val casa = com.barberflow.app.adega.data.RoomCasaRepository(db)
+        runBlocking { casa.mudarCasa { it.copy(retiradaAtiva = true, enderecoDaCasa = "Rua Central, 10") } }
+        val activity = launchAdega()
+        activity.click("Endereço da casa")
+        activity.setText("Endereço da casa", "")
+        activity.click("Salvar")
+        activity.shows("Coloque o endereço da casa para quem vai retirar.")
     }
 
     @Test

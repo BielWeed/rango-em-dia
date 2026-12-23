@@ -53,6 +53,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.barberflow.app.BuildConfig
 import com.barberflow.app.activation.ActivationPanel
 import com.barberflow.app.adega.ui.AdegaOnboarding
+import com.barberflow.app.adega.ui.lembrarOQueFaltaNaCasa
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.instalacao.ChecklistItemRow
 import com.barberflow.app.instalacao.CopiaPanel
@@ -151,13 +152,15 @@ internal fun InstalacaoScreen(
         }
     }
 
-    val summary = remember(robot, health) {
+    val faltaNaCasa = lembrarOQueFaltaNaCasa(db)
+    val summary = remember(robot, health, faltaNaCasa) {
         summarizeInstallation(
             robot = robot,
             outbox = health.outbox,
             batteryRestricted = health.batteryRestricted,
             diagnosticFailed = health.failed,
             dismissedConfirmations = health.dismissedConfirmations,
+            faltaNaCasa = faltaNaCasa,
         )
     }
     val checklist = remember(robot, health.batteryRestricted, health.failed) {

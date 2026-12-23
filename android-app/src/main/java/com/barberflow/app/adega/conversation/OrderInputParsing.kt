@@ -4,6 +4,7 @@ import com.barberflow.app.adega.domain.Cents
 import com.barberflow.app.conversation.parseClientName
 import java.text.Normalizer
 import java.util.Locale
+import com.barberflow.app.cardapio.numeroSozinho
 
 /** Resultado do parser de resposta no passo de troco em dinheiro (`CHANGE`). */
 sealed interface CashAnswer {
@@ -123,7 +124,7 @@ private val ADEGA_REJECTED_NAME_PREFIXES = listOf(
  * Mesmo padrão que a antiga coordenadora da agenda usava.
  */
 internal fun normalizeCommand(text: String): String =
-    Normalizer.normalize(text.trim().lowercase(Locale.ROOT), Normalizer.Form.NFD)
+    numeroSozinho(text)?.toString() ?: Normalizer.normalize(text.trim().lowercase(Locale.ROOT), Normalizer.Form.NFD)
         .replace(DIACRITICS_REGEX, "")
         .replace(WHITESPACE_REGEX, " ")
 
@@ -149,12 +150,8 @@ internal fun isMenuCommand(normalized: String): Boolean =
 internal fun isBackCommand(normalized: String): Boolean =
     stripCommandPunctuation(normalized) == "voltar"
 
-/** Interpreta número puro de opção de menu (`0`, `1`, `2`…), recusando texto misto ou sinais. */
-internal fun parseMenuNumber(text: String): Int? {
-    val trimmed = text.trim()
-    if (trimmed.isEmpty() || !trimmed.all { it in '0'..'9' }) return null
-    return trimmed.toIntOrNull()
-}
+/** O número de opção de menu, escrito como for ("1", "1.", "1️⃣"), recusando texto misto. A mesma leitura do pedido. */
+internal fun parseMenuNumber(text: String): Int? = numeroSozinho(text)
 
 /** Interpreta a quantidade digitada em `QUANTITY`: apenas dígitos ASCII, inteiro `>= 1`. */
 internal fun parseQuantity(text: String): Int? {

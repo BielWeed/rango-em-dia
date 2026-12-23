@@ -20,6 +20,8 @@ import java.time.ZoneId
 data class OrderInput(
     val text: String,
     val mediaKind: MediaKind = MediaKind.TEXT,
+    /** Os balões que responderam juntos à mesma pergunta; quase sempre um só, igual a [text]. */
+    val baloes: List<String> = listOf(text),
 )
 
 /**

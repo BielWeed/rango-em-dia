@@ -16,6 +16,7 @@ import com.barberflow.app.adega.conversation.sample.SampleRestaurante
 import com.barberflow.app.adega.data.Guardado
 import com.barberflow.app.adega.data.NeighborhoodEntity
 import com.barberflow.app.adega.data.ResultadoDaMudanca
+import com.barberflow.app.adega.data.RestauranteEntity
 import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
 import com.barberflow.app.adega.data.StoreSettingsEntity
@@ -212,6 +213,25 @@ class AdegaOnboardingTest : ShellHarness() {
         )
         assertEquals(5, allDone.completedCount)
         assertTrue(allDone.allDone)
+    }
+
+    @Test
+    fun `house that only does pickup finishes the steps and the robot comes last`() {
+        val ajustes = StoreSettingsEntity(storeName = "Cantina da Vila", acceptCash = true)
+        val pronto = Guardado.Pronto(marmitaria, marmitaria.oDiaTodo())
+        val soRetira = RestauranteEntity(entregaAtiva = false, retiradaAtiva = true, enderecoDaCasa = "Rua Central, 10")
+        val bairro = listOf(NeighborhoodEntity(id = "b1", name = "Centro", deliveryFeeCents = 500L))
+        fun falta(casa: RestauranteEntity, bairros: List<NeighborhoodEntity> = emptyList(), a: StoreSettingsEntity? = ajustes, c: Guardado = pronto) = oQueFaltaNaCasa(c, casa, bairros, a)?.oQue
+        assertEquals(null, falta(soRetira))
+        assertEquals("Coloque o endereço da casa para quem vai retirar", falta(soRetira.copy(enderecoDaCasa = " ")))
+        assertEquals("Ligue a entrega ou a retirada", falta(soRetira.copy(retiradaAtiva = false), bairro))
+        assertEquals("Cadastre pelo menos um bairro e a taxa de entrega", falta(RestauranteEntity()))
+        assertEquals(null, falta(RestauranteEntity(), bairro))
+        assertEquals("Escolha o que a casa vende", falta(RestauranteEntity(), bairro, c = Guardado.Nenhum))
+        assertEquals("Coloque o nome da casa. Sem ele o robô não responde", falta(RestauranteEntity(), bairro, null))
+        assertEquals("Ligue uma forma de pagamento (Pix pede chave)", falta(RestauranteEntity(), bairro, StoreSettingsEntity(storeName = "Cantina", acceptPix = true, pixKey = "", acceptCardOnDelivery = false, acceptCash = false)))
+        val passos = evaluateAdegaOnboarding(null, pronto, emptyList(), ajustes, soRetira).steps
+        assertEquals(listOf(1, 2, 3, 4, 5), passos.map { it.number }); assertEquals(AdegaOnboardingStepId.ENABLE_ROBOT, passos.last().id)
     }
 
     @Test

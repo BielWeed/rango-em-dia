@@ -177,7 +177,7 @@ class OQueACasaVendeTest : ClientesHarness() {
 
         abrir(primeiraVez = false)
         naoMostra("PASSO 1 DE 3")
-        mostra("O que sua casa vende?")
+        mostra("O que mais sua casa vende?")
         val voltar = nodeWithDescription("Voltar")
         assertTrue("seta de voltar precisa de 48 dp; veio ${voltar.heightDp()}", voltar.heightDp() >= 47.5f)
         tocar(voltar, "Voltar")

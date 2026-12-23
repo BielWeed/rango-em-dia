@@ -267,6 +267,7 @@ internal fun AdegaNeighborhoodsSheet(
         mutableStateOf(settings.cityDeliveryFeeCents?.let { AdegaMoney.inputText(it) }.orEmpty())
     }
     var cityFeeError by rememberSaveable { mutableStateOf<String?>(null) }
+    var cityFeeSaved by rememberSaveable { mutableStateOf<String?>(null) }
     var citySheetError by rememberSaveable { mutableStateOf<String?>(null) }
     var editingOpen by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -396,6 +397,7 @@ internal fun AdegaNeighborhoodsSheet(
                 value = cityFeeText,
                 onValueChange = {
                     cityFeeText = it
+                    cityFeeSaved = null
                     cityFeeError = null
                     citySheetError = null
                 },
@@ -407,7 +409,7 @@ internal fun AdegaNeighborhoodsSheet(
                 isError = cityFeeError != null,
                 supportingText = {
                     Text(
-                        text = cityFeeError ?: CITY_FEE_EXPLANATION,
+                        text = cityFeeError ?: cityFeeSaved ?: CITY_FEE_EXPLANATION,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
                     )
                 },
@@ -432,10 +434,11 @@ internal fun AdegaNeighborhoodsSheet(
                     } else {
                         cityFeeError = null
                         citySheetError = null
+                        val salvo = if (parsed == null) "Taxa do resto da cidade removida." else "Taxa do resto da cidade salva."
                         onSaveSettings(
-                            if (parsed == null) "Taxa do resto da cidade removida." else "Taxa do resto da cidade salva.",
+                            salvo,
                             { citySheetError = it },
-                            {},
+                            { cityFeeSaved = salvo }, // a folha fica aberta e cobre o aviso de fora
                         ) { current -> current.copy(cityDeliveryFeeCents = parsed) }
                     }
                 },
@@ -1413,7 +1416,10 @@ internal fun AdegaStoreNameSheet(
             enabled = !busy,
             onClick = {
                 val trimmed = nameText.trim()
-                if (trimmed.length > 60) {
+                if (trimmed.isEmpty()) {
+                    nameError = "Coloque o nome da casa. Sem ele o robô não responde."
+                    sheetError = null
+                } else if (trimmed.length > 60) {
                     nameError = "Use no máximo 60 caracteres."
                     sheetError = null
                 } else {

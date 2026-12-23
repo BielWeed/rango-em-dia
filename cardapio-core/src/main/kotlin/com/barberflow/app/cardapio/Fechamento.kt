@@ -118,14 +118,17 @@ fun localizacao(p: Pedido, habitual: Habitual?, loja: LojaNoTurno): Andamento = 
 fun conferirParaGravar(p: Pedido, loja: LojaNoTurno): PedidoFechado? = (Fechador(loja, null).confirmar(p) as? Andamento.Confirmado)?.fechado
 
 /** O texto pode responder à tela de agora? Pergunta de idade, endereço para conferir e resumo só depois de lidos: ali nada mandado antes vale. */
-fun entende(p: Pedido, texto: String): Boolean {
+fun entende(p: Pedido, texto: String, loja: LojaNoTurno? = null): Boolean {
     val m = p.montagem
+    // "Arroz" e logo "feijão": o segundo também escolhe, como "1" e logo "2" escolheriam.
+    if (loja != null && p.parte == Parte.MONTANDO && aceitaVarias(m)) Fechador(loja, null).peloNome(p, listOf(texto)).let { if (it != listOf(texto)) return entende(p, it.single()) }
     val lida = when {
         p.parte == Parte.RESUMO || p.parte == Parte.CONFERE_ENDERECO || (p.parte == Parte.MONTANDO && m.tela == Tela.IDADE) -> return false
         p.parte == Parte.ENDERECO || p.parte == Parte.OBSERVACAO || p.parte == Parte.TROCO -> return texto.any { it.isLetterOrDigit() }
         p.parte != Parte.MONTANDO -> lerEscolhas(listOf(texto), p.mostrados.size, Limite(1, 1))
         m.tela == Tela.QUANTAS -> lerQuantidades(listOf(texto), m.escolhidos.size)
         m.tela == Tela.QUANTIDADE -> lerQuantidades(listOf(texto), 1)
+        aceitaVarias(m) && m.mostrados.lastOrNull() == DE_NOVO && numeroSozinho(texto) == m.mostrados.size -> return true
         aceitaVarias(m) -> lerVarias(m, listOf(texto))
         else -> lerEscolhas(listOf(texto), m.mostrados.size - (if (m.limite.min == 0) 1 else 0), m.limite)
     }
@@ -295,7 +298,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
      * Bairro só pelo nome inteiro ("São José" não é "São José Operário", e a taxa muda), e lista com mais de uma página também: o outro pode
      * estar na página que ele não viu.
      */
-    private fun peloNome(p: Pedido, baloes: List<String>): List<String> {
+    fun peloNome(p: Pedido, baloes: List<String>): List<String> {
         return doNome(p, nomeSimples(baloes.singleOrNull() ?: return baloes))?.let { listOf(it) } ?: baloes
     }
 
@@ -325,8 +328,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
     /** "Está certo?" pede um "sim" escrito. Só a palavra sozinha: "sim, mas é casa 2" não confirma nada. No resumo, "não" não diz o que mudar. */
     private fun simOuNao(escrito: String, parte: Parte): String = when (escrito.lowercase().trimEnd('.', '!')) {
-        "sim", "certo", "está certo", "esta certo", "isso" -> "1"
-        "confirmar", "confirmo", "confirma", "confirmado", "pode confirmar" -> if (parte == Parte.RESUMO) "1" else escrito
+        in SIM -> "1"
+        in CONFIRMA -> if (parte == Parte.RESUMO) "1" else escrito
         "não", "nao" -> if (parte == Parte.CONFERE_ENDERECO) "2" else escrito
         else -> escrito
     }
@@ -398,6 +401,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     private fun observacao(p: Pedido, escrito: String): Andamento = when {
         escrito.length > MAX_TEXTO -> naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
         escrito == "1" && p.observacao.isNotEmpty() -> seguir(p.copy(observacao = ""))
+        nomeSimples(escrito) in SEM_RECADO -> seguir(p)
         escrito.none { it.isLetter() } -> naoEntendi(p, TelasDoFechamento.OBSERVACAO_RUIM)
         else -> seguir(p.copy(observacao = escrito))
     }
@@ -444,12 +448,22 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     }
 }
 
+/** Entrou na observação e desistiu: "OBS: não" só confundiria a cozinha. */
+private val SEM_RECADO = setOf("voltar", "volta", "nao", "nada", "nenhuma", "nenhum", "sem observacao", "nao quero", "nao precisa", "nao tenho", "deixa", "deixa pra la", "esquece")
+
 /** Endereço e observação. */
 const val MAX_TEXTO: Int = 200
 /** Sem acento, sem enfeite nas pontas e com um espaço só: "  Pão de Açúcar! " e "pao de acucar" são o mesmo nome. */
 internal fun nomeSimples(texto: String): String =
     java.text.Normalizer.normalize(texto.lowercase(), java.text.Normalizer.Form.NFD).filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
         .replace(ESPACOS, " ").trim { !it.isLetterOrDigit() }
+
+private val SIM = setOf("sim", "certo", "está certo", "esta certo", "isso")
+private val CONFIRMA = setOf("confirmar", "confirmo", "confirma", "confirmado", "pode confirmar")
+
+/** O que fecha o pedido no resumo: "1" de qualquer jeito, "sim", "confirmar". Mandado duas vezes, o segundo não pode virar recado para a casa. */
+fun confirmaOResumo(texto: String): Boolean =
+    numeroSozinho(texto) == 1 || texto.replace(ESPACOS, " ").trim().lowercase().trimEnd('.', '!').let { it in SIM || it in CONFIRMA }
 
 private val NO_BAIRRO = Regex("^(e )?((no|na|em) )?(o )?(bairro )?((do|da|de) )?")
 private val QUERO = Regex("^(eu )?(quero|queria|vou querer|vou de|pode ser|me ve|manda|coloca|bota) ")

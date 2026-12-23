@@ -73,6 +73,7 @@ class CityFeeSettingsScreenTest : ShellHarness() {
 
         val saved = awaitDb({ repo.settings() }, { it.cityDeliveryFeeCents != null })
         assertEquals(950L, saved.cityDeliveryFeeCents)
+        activity.shows("Taxa do resto da cidade salva.", "Salvar taxa")
     }
 
     @Test

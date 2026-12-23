@@ -159,10 +159,37 @@ fun Montagem.semPendencia(): Montagem = when (val k = conferencia) {
 /** Pergunta em que cabe mais de uma escolha. */
 internal fun aceitaVarias(m: Montagem) = m.tela == Tela.INGREDIENTES || (m.tela == Tela.ETAPA && m.limite.max > 1)
 
+/**
+ * A resposta desta tela ainda pode continuar no balão seguinte? "1" e logo "3" é carne e frango. Quando o robô soma a cada resposta
+ * ([umPorVez]), só as telas em que o cliente escolhe tudo junto precisam disto. Já completa, o balão seguinte não muda nada nela.
+ */
+fun respostaAberta(p: Pedido, baloes: List<String>, umPorVez: Boolean, entendeu: Boolean): Boolean {
+    val m = p.montagem
+    return when {
+        p.parte != Parte.MONTANDO -> false
+        m.tela == Tela.QUANTAS -> !entendeu && numerosDe(baloes).let { it.isNotEmpty() && it.size < m.escolhidos.size }
+        m.tela == Tela.VARIOS || (!umPorVez && aceitaVarias(m)) -> escolhasDe(m, baloes).let { it.isNotEmpty() && it.size < m.limite.max }
+        else -> false
+    }
+}
+
+/** [pedaco] completa a resposta [antes]? Número fora da lista, "Voltar" ou escolha a mais ficam de fora: não desmancham o que ele já escolheu. */
+fun cabeNaResposta(p: Pedido, antes: List<String>, pedaco: String): Boolean {
+    val m = p.montagem
+    if (m.tela == Tela.QUANTAS) return numerosDe(listOf(pedaco)).isNotEmpty() && numerosDe(antes + pedaco).size <= m.escolhidos.size
+    return escolhasDe(m, listOf(pedaco)).isNotEmpty() && escolhasDe(m, antes + pedaco).size <= m.limite.max
+}
+
+private val SAIDAS = setOf(NENHUM, PRONTO, DE_NOVO, VOLTAR, VER_CARRINHO)
+
+/** Os números que são opções de verdade na lista que ele leu, sem repetir. Vazio se algum não for. */
+private fun escolhasDe(m: Montagem, baloes: List<String>): List<Int> =
+    numerosDe(baloes).distinct().let { ns -> if (ns.all { n -> m.mostrados.getOrNull(n - 1)?.let { it !in SAIDAS } == true }) ns else emptyList() }
+
 /** As opções vêm primeiro; "Nenhum" ou "Pronto" é a seguinte, quando a tela tem. */
 internal fun lerVarias(m: Montagem, baloes: List<String>): Resposta {
     val opcoes = m.mostrados.count { it != NENHUM && it != PRONTO && it != DE_NOVO }
-    val temSaida = opcoes < m.mostrados.size
+    val temSaida = NENHUM in m.mostrados || PRONTO in m.mostrados
     return lerEscolhas(baloes, opcoes, Limite(if (temSaida) 0 else 1, m.mostrados.size), pronto = PRONTO in m.mostrados)
 }
 

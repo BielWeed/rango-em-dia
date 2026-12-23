@@ -9,7 +9,11 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         Parte.IGUAL -> igual(habitual!!)
         Parte.RECEBER -> Desenho(listOf(Opcao("receber:ENTREGA", "Entregar"), Opcao("receber:RETIRADA", "Retirar na casa")), titulo = "Como quer receber?")
         Parte.BAIRRO -> paginado(p.pagina, loja.bairros.map { Opcao("bairro:${it.id}", "${limpo(it.nome)}, ${taxa(it.taxaCents)}") }, emptyList()).copy(titulo = "Qual é o seu bairro?")
-        Parte.ENDERECO -> Desenho(titulo = if (p.temLocalizacao) "Qual é o número e um ponto de referência?" else "Rua, número e um ponto de referência?", rodape = false)
+        Parte.ENDERECO -> (p.bairroId == OUTRO_BAIRRO).let { fora ->
+            // "Outro bairro" não diz ao entregador qual é: só o cliente sabe o nome.
+            Desenho(titulo = if (p.temLocalizacao) (if (fora) "Qual é o bairro, o número e um ponto de referência?" else "Qual é o número e um ponto de referência?")
+                else if (fora) "Rua, número, bairro e um ponto de referência?" else "Rua, número e um ponto de referência?", rodape = false)
+        }
         Parte.CONFERE_ENDERECO -> Desenho(
             listOf(Opcao("endereco:certo", "Está certo"), Opcao("endereco:corrigir", "Corrigir o endereço")) +
                 (if (loja.bairros.size > 1) listOf(Opcao("endereco:bairro", "Mudar o bairro")) else emptyList()),
@@ -21,7 +25,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         Parte.TROCO -> Desenho(titulo = "Troco para quanto?", corpo = listOf("Exemplo: 100"), rodape = false)
         Parte.OBSERVACAO -> Desenho(
             titulo = "Escreva sua observação.",
-            corpo = listOf("Ela não muda o preço.") + (if (p.observacao.isEmpty()) emptyList() else listOf("Para tirar a que já está no pedido, mande 1.")),
+            corpo = listOf("Ela não muda o preço. Mudou de ideia? Mande *voltar*.") + (if (p.observacao.isEmpty()) emptyList() else listOf("Para tirar a que já está no pedido, mande 1.")),
             rodape = false,
         )
         Parte.MUDAR -> Desenho(listOf(Opcao("mudar:entrega", "Entrega ou retirada"), Opcao("mudar:pagamento", "Pagamento")), titulo = "O que quer mudar?")

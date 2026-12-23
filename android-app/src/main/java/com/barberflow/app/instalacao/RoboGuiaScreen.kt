@@ -1,5 +1,6 @@
 package com.barberflow.app.instalacao
 
+import com.barberflow.app.adega.ui.FaltaNaCasa
 import com.barberflow.app.ui.safeBottomBarPadding
 import android.content.Context
 import android.content.Intent
@@ -123,6 +124,8 @@ fun RoboGuiaScreen(
     etapasPendentes: List<EtapaInstalacao>? = emptyList(),
     onProximo: ((EtapaInstalacao) -> Unit)? = null,
     onOpenActivation: (() -> Unit)? = null,
+    faltaNaCasa: FaltaNaCasa? = null,
+    onResolverFalta: (FaltaNaCasa) -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
 
@@ -409,9 +412,17 @@ fun RoboGuiaScreen(
                 Spacer(Modifier.height(16.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (progresso.estadoFinal == EstadoFinalRoboGuia.RESPONDENDO) {
-                        GuiaAllDoneBannerCard(
-                            title = "Pronto! O robô está respondendo seus clientes.",
-                        )
+                        if (faltaNaCasa == null) {
+                            GuiaAllDoneBannerCard(
+                                title = "Pronto! O robô está respondendo seus clientes.",
+                            )
+                        } else {
+                            GuiaAllDoneBannerCard(
+                                title = "Robô ligado. Falta um passo para vender.",
+                                body = "${faltaNaCasa.oQue}.",
+                            )
+                            GuiaPrimaryStepButton(label = "Resolver agora", onClick = { onResolverFalta(faltaNaCasa) })
+                        }
                     }
 
                     NumeroAdegaCard(

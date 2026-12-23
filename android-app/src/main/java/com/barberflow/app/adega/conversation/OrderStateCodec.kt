@@ -44,6 +44,9 @@ object OrderStateCodec {
         state.selectedVariantId?.let { root.put("selectedVariantId", it) }
         state.selectedTemperature?.let { root.put("selectedTemperature", it.name) }
         if (state.pedido != Pedido()) root.put("pedido", PedidoCodec.encode(state.pedido))
+        state.balao?.let {
+            root.put("balao", JSONObject().put("pedido", PedidoCodec.encode(it.pedido)).put("textos", JSONArray(it.textos)).put("erros", it.erros))
+        }
         return root.toString()
     }
 
@@ -97,8 +100,16 @@ object OrderStateCodec {
             selectedVariantId = root.optionalString("selectedVariantId"),
             selectedTemperature = selectedTemperature,
             pedido = root.optJSONObject("pedido")?.let(PedidoCodec::decode) ?: Pedido().also { require(!root.has("pedido")) { "pedido inválido" } },
+            balao = root.optJSONObject("balao")?.let(::decodeBalao),
             version = version,
         )
+    }
+
+    /** Só serve para juntar o balão seguinte: estragado, some, e a conversa continua. */
+    private fun decodeBalao(json: JSONObject): BalaoAnterior? {
+        val pedido = json.optJSONObject("pedido")?.let(PedidoCodec::decode) ?: return null
+        val textos = json.optJSONArray("textos") ?: return null
+        return BalaoAnterior(pedido, (0 until textos.length()).map { textos.optString(it) }, json.optInt("erros"))
     }
 
     private fun encodeLine(line: CartLine): JSONObject = JSONObject()

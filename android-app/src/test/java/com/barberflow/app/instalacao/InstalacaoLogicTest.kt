@@ -31,6 +31,16 @@ class InstalacaoLogicTest {
     )
 
     @Test
+    fun `robot on in a house that cannot sell yet is not all right`() {
+        val falta = com.barberflow.app.adega.ui.FaltaNaCasa("Escolha o que a casa vende", Destination.Tab(com.barberflow.app.ui.shell.MainTab.CARDAPIO))
+        val summary = summarizeInstallation(activeRobot, cleanOutbox, false, faltaNaCasa = falta)
+        assertEquals(InstallStatus.ATTENTION, summary.status)
+        assertEquals("O robô está ligado, mas ainda não consegue vender. Escolha o que a casa vende.", summary.detail)
+        assertEquals(falta.onde, summary.actionDestination)
+        assertTrue(shouldShowSummaryCard(summary))
+    }
+
+    @Test
     fun `null robot returns checking and never tudo certo`() {
         val summary = summarizeInstallation(
             robot = null,

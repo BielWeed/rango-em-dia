@@ -67,7 +67,8 @@ class RoomOrderSessionStore(
         private const val FORBIDDEN_STEP_HUMAN: String = "HUMAN"
 
         /**
-         * Na volta do atendimento humano (`HANDOFF`), guarda o carrinho do restaurante dentro do prazo
+         * Na volta do atendimento humano, guarda o carrinho do restaurante dentro do prazo, esteja a conversa em `HANDOFF` ou
+         * no meio do pedido (a casa respondeu pelo WhatsApp e o robô se calou),
          * com o `updatedAt` original (voltar não estica as 2 horas). Vencido ou sem carrinho, apaga a sessão.
          */
         internal suspend fun retomarOuApagar(
@@ -83,7 +84,6 @@ class RoomOrderSessionStore(
                 session != null &&
                 expectedClientId != null &&
                 session.clientId == expectedClientId &&
-                session.step == OrderStep.HANDOFF.name &&
                 (now - session.updatedAt) <= timeoutMinutes.toLong() * 60_000L &&
                 menu != null &&
                 menu.kind == MENU_KIND_ORDER_STATE
@@ -92,8 +92,8 @@ class RoomOrderSessionStore(
             } else {
                 null
             }
-            if (session != null && state != null && state.step == OrderStep.HANDOFF && state.pedido.montagem.carrinho.isNotEmpty()) {
-                val resumed = OrderStateMachine().resumed(state)
+            if (session != null && state != null && state.pedido.montagem.carrinho.isNotEmpty()) {
+                val resumed = OrderConversationState(step = OrderStep.START, orderKey = UUID.randomUUID().toString(), pedido = state.pedido.guardado())
                 RoomOrderSessionStore(db).save(conversationId, session.clientId, resumed, session.updatedAt)
             } else {
                 db.dao().deleteConversation(conversationId)

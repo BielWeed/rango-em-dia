@@ -131,7 +131,12 @@ class TelaDoCardapioTest {
 
         // Casa pausada: até hora e até voltar; pausa vencida não pausa.
         assertEquals(
-            EstadoDoCardapio(false, "Pedidos em pausa", "Volta às 19h30"),
+            EstadoDoCardapio(false, "Pedidos em pausa", "Volta às 13h30"),
+            estadoDoCardapio(casaTres, turnos, CasaAgora(pausa = Pausa.Ate(hora("2026-12-25T13:30:00"))), "marmita", meioDia, SP),
+        )
+        assertEquals(
+            "a pausa acaba depois da última hora de hoje",
+            EstadoDoCardapio(false, "Pedidos em pausa", "Volta amanhã às 10h"),
             estadoDoCardapio(casaTres, turnos, CasaAgora(pausa = Pausa.Ate(hora("2026-12-25T19:30:00"))), "marmita", meioDia, SP),
         )
         assertEquals(

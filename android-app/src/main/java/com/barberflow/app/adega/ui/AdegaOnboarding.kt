@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barberflow.app.adega.data.Guardado
 import com.barberflow.app.adega.data.NeighborhoodEntity
+import com.barberflow.app.adega.data.RestauranteEntity
 import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.data.StoreSettingsEntity
 import com.barberflow.app.adega.data.isStoreRegistered
@@ -63,6 +64,8 @@ import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.MainTab
 import com.barberflow.app.ui.theme.BarberColors
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import java.time.LocalDate
 
 internal enum class AdegaOnboardingStepId {
@@ -103,16 +106,17 @@ internal fun isPaymentStepDone(settingsEntity: StoreSettingsEntity?): Boolean {
 /**
  * Calcula o checklist de 5 passos da orientação inicial a partir do estado real do aparelho e do banco:
  * 1. Ativar o aparelho (`robot?.licensed == true`, mesmo critério da Instalação);
- * 2. Ligar o robô (`robot?.isActive == true`, leitura de `MessagingSettings` + requisitos, sem gravar);
- * 3. Cadastrar o cardápio (o robô já tem o que vender: produto com preço e horário);
- * 4. Bairros e taxas (ao menos 1 bairro ativo);
- * 5. Pagamento e Pix (loja cadastrada + ao menos uma forma aceita; Pix só conta com chave).
+ * 2. Cadastrar o cardápio (o robô já tem o que vender: produto com preço e horário);
+ * 3. Bairros e taxas (entrega ligada com bairro ou taxa da cidade; ou retirada ligada, com o endereço da casa);
+ * 4. Pagamento e Pix (loja cadastrada + ao menos uma forma aceita; Pix só conta com chave);
+ * 5. Ligar o robô, por último: antes disso ele não teria o que responder.
  */
 internal fun evaluateAdegaOnboarding(
     robot: RobotStatus?,
     cardapio: Guardado,
     neighborhoods: List<NeighborhoodEntity>,
     storeSettings: StoreSettingsEntity?,
+    casa: RestauranteEntity = RestauranteEntity(),
     hoje: LocalDate = LocalDate.now(),
 ): AdegaOnboardingState {
     val activated = robot?.licensed == true
@@ -125,7 +129,8 @@ internal fun evaluateAdegaOnboarding(
     val hasActiveNeighborhood = neighborhoods.any { it.active }
     // Loja que só atende "o resto da cidade" (taxa preenchida, 0 = grátis) também está pronta para entregar.
     val cityFeeSet = storeSettings?.cityDeliveryFeeCents != null
-    val canDeliver = hasActiveNeighborhood || cityFeeSet
+    val canDeliver = casa.entregaAtiva && (hasActiveNeighborhood || cityFeeSet)
+    val canPickUp = casa.retiradaAtiva && casa.enderecoDaCasa.isNotBlank()
     val paymentReady = isPaymentStepDone(storeSettings)
 
     val steps = listOf(
@@ -142,8 +147,43 @@ internal fun evaluateAdegaOnboarding(
             target = Destination.InstalacaoItem(InstallItem.ATIVACAO),
         ),
         AdegaOnboardingStep(
-            id = AdegaOnboardingStepId.ENABLE_ROBOT,
+            id = AdegaOnboardingStepId.REGISTER_CATALOG,
             number = 2,
+            title = "Cadastrar o cardápio",
+            subtitle = faltaNoCardapio ?: "Cardápio pronto para vender",
+            done = faltaNoCardapio == null,
+            target = Destination.Tab(MainTab.CARDAPIO),
+        ),
+        AdegaOnboardingStep(
+            id = AdegaOnboardingStepId.NEIGHBORHOODS,
+            number = 3,
+            title = "Bairros e taxas",
+            subtitle = when {
+                canDeliver && hasActiveNeighborhood -> "Bairros de entrega cadastrados"
+                canDeliver -> "Taxa para o resto da cidade definida"
+                canPickUp -> "Retirada na casa configurada"
+                !casa.entregaAtiva && !casa.retiradaAtiva -> "Ligue a entrega ou a retirada"
+                !casa.entregaAtiva -> "Coloque o endereço da casa para quem vai retirar"
+                else -> "Cadastre pelo menos um bairro e a taxa de entrega"
+            },
+            done = canDeliver || canPickUp,
+            target = Destination.Tab(MainTab.ADEGA),
+        ),
+        AdegaOnboardingStep(
+            id = AdegaOnboardingStepId.STORE_AND_PAYMENT,
+            number = 4,
+            title = "Pagamento e Pix",
+            subtitle = when {
+                paymentReady -> "Casa e pagamento configurados"
+                !isStoreRegistered(storeSettings) -> "Coloque o nome da casa. Sem ele o robô não responde"
+                else -> "Ligue uma forma de pagamento (Pix pede chave)"
+            },
+            done = paymentReady,
+            target = Destination.Tab(MainTab.ADEGA),
+        ),
+        AdegaOnboardingStep(
+            id = AdegaOnboardingStepId.ENABLE_ROBOT,
+            number = 5,
             title = "Ligar o robô",
             subtitle = if (robotOn) {
                 "Robô atendendo no WhatsApp"
@@ -153,41 +193,34 @@ internal fun evaluateAdegaOnboarding(
             done = robotOn,
             target = Destination.RoboGuia,
         ),
-        AdegaOnboardingStep(
-            id = AdegaOnboardingStepId.REGISTER_CATALOG,
-            number = 3,
-            title = "Cadastrar o cardápio",
-            subtitle = faltaNoCardapio ?: "Cardápio pronto para vender",
-            done = faltaNoCardapio == null,
-            target = Destination.Tab(MainTab.CARDAPIO),
-        ),
-        AdegaOnboardingStep(
-            id = AdegaOnboardingStepId.NEIGHBORHOODS,
-            number = 4,
-            title = "Bairros e taxas",
-            subtitle = when {
-                hasActiveNeighborhood -> "Bairros de entrega cadastrados"
-                cityFeeSet -> "Taxa para o resto da cidade definida"
-                else -> "Cadastre pelo menos um bairro e a taxa de entrega"
-            },
-            done = canDeliver,
-            target = Destination.Tab(MainTab.ADEGA),
-        ),
-        AdegaOnboardingStep(
-            id = AdegaOnboardingStepId.STORE_AND_PAYMENT,
-            number = 5,
-            title = "Pagamento e Pix",
-            subtitle = if (paymentReady) {
-                "Casa e pagamento configurados"
-            } else {
-                "Informe o nome da casa e como recebe (Pix pede chave)"
-            },
-            done = paymentReady,
-            target = Destination.Tab(MainTab.ADEGA),
-        ),
     )
     return AdegaOnboardingState(steps = steps)
 }
+
+/** O que impede a casa de vender, com o robô ligado ou não, e onde se resolve. */
+data class FaltaNaCasa(val oQue: String, val onde: Destination)
+
+internal fun oQueFaltaNaCasa(
+    cardapio: Guardado,
+    casa: RestauranteEntity,
+    neighborhoods: List<NeighborhoodEntity>,
+    storeSettings: StoreSettingsEntity?,
+    hoje: LocalDate = LocalDate.now(),
+): FaltaNaCasa? = evaluateAdegaOnboarding(null, cardapio, neighborhoods, storeSettings, casa, hoje).steps
+    .firstOrNull { !it.done && it.id != AdegaOnboardingStepId.ACTIVATE_DEVICE && it.id != AdegaOnboardingStepId.ENABLE_ROBOT }
+    ?.let { FaltaNaCasa(it.subtitle, it.target) }
+
+internal fun observarOQueFaltaNaCasa(db: AppDatabase): Flow<FaltaNaCasa?> {
+    val repo = RoomCasaRepository(db)
+    return combine(repo.observarCardapio(), repo.observarCasa(), db.store().neighborhoodsFlow(), db.store().settingsFlow()) { cardapio, casa, bairros, ajustes ->
+        oQueFaltaNaCasa(cardapio, casa, bairros, ajustes)
+    }
+}
+
+/** Enquanto lê, ou se a leitura falhar, não acusa nada: cada tela já tem o próprio aviso de falha. */
+@Composable
+internal fun lembrarOQueFaltaNaCasa(db: AppDatabase): FaltaNaCasa? =
+    remember(db) { safeDatabaseFlow({ observarOQueFaltaNaCasa(db) }, {}) }.collectAsState(initial = null).value
 
 /**
  * Orientação inicial da adega (item "Ajuda" da Instalação): checklist de 5 passos marcados pelo
@@ -211,14 +244,18 @@ internal fun AdegaOnboarding(
     val storeSettings by remember(db, readRetry) {
         safeDatabaseFlow({ db.store().settingsFlow() }, onReadFailure)
     }.collectAsState(initial = null)
+    val casa by remember(db, readRetry) {
+        safeDatabaseFlow({ RoomCasaRepository(db).observarCasa() }, onReadFailure)
+    }.collectAsState(initial = RestauranteEntity())
     val robot by rememberRobotStatus(db)
 
-    val state = remember(robot, cardapio, neighborhoods, storeSettings) {
+    val state = remember(robot, cardapio, neighborhoods, storeSettings, casa) {
         evaluateAdegaOnboarding(
             robot = robot,
             cardapio = cardapio,
             neighborhoods = neighborhoods,
             storeSettings = storeSettings,
+            casa = casa,
         )
     }
 

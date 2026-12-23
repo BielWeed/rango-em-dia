@@ -22,6 +22,7 @@ import com.barberflow.app.cardapio.Categoria
 import com.barberflow.app.cardapio.Item
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Recebimento
+import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.data.AppDatabase
@@ -994,6 +995,109 @@ class RestauranteWhatsAppTest {
         reachCart(); now += 60_000L
         processor().process(batch(event("cancela", time = now - 300L), event("não quero mais", time = now)))
         assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("Pronto, cancelei"))
+    }
+
+    // ---- Caça de 23/12: cliente apressado, que manda em pedaços e escreve o número do jeito dele
+
+    private suspend fun baloes(vararg falas: String) {
+        now += 60_000L
+        processor().process(batch(*falas.mapIndexed { i, fala -> event(fala, time = now - (falas.size - i) * 300L) }.toTypedArray()))
+    }
+    private suspend fun pedido() = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
+
+    @Test
+    fun `cart survives when the house answers by hand in the middle of the order`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart(); now += 60_000L
+        processor().process(batch(event("oi, aqui é da casa", time = now, own = true)))
+        assertTrue("a casa assumiu", requireNotNull(bindings.get(chat)).paused)
+        assertTrue(bindings.resume(chat, now + 1_000L))
+        assertEquals(SendResult.Sent, say("Oi")); assertEquals(SendResult.Sent, say("1"))
+        assertTrue(fake.sent.last().second, "Subtotal: R$ 35,00" in fake.sent.last().second)
+    }
+
+    @Test
+    fun `numbers written with dot, parenthesis or emoji work in the menu and to come back from the house`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        for (zero in listOf("0", "0.", "0)", "0\uFE0F\u20E3")) {
+            assertEquals(SendResult.Sent, say("Falar com a casa")); assertTrue(isWaitingForStoreNow(db, chat))
+            assertEquals(zero, SendResult.Sent, say(zero)); assertFalse("$zero volta ao robô", isWaitingForStoreNow(db, chat))
+        }
+        for (um in listOf("1.", "1)", "1\uFE0F\u20E3")) {
+            assertEquals(SendResult.Sent, say("menu")); assertEquals(SendResult.Sent, say(um))
+            assertTrue("$um: ${fake.sent.last().second}", "Feijoada completa" in fake.sent.last().second)
+        }
+    }
+
+    @Test
+    fun `confirming twice in words neither calls the house nor makes two orders`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        for ((i, dito) in listOf("sim", "confirmar", "1.").withIndex()) {
+            reachSummary(); baloes(dito, dito)
+            assertEquals(dito, i + 1, allOrders().size); assertFalse("$dito chamou a casa", isWaitingForStoreNow(db, chat))
+            assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("*Recebemos seu pedido"))
+            allOrders().forEach { o -> for (passo in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) OrderStore(db).moveStatus(o.order.id, passo, now) }
+        }
+        assertTrue(avisos.none { it is OwnerNotice.StoreRequested })
+    }
+
+    @Test
+    fun `address in short pieces is put back together`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        for (pedacos in listOf(listOf("Av 7", "120", "portão azul"), listOf("Qd 4", "Lt 8", "Cs 2"))) {
+            reachCart(); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1"))
+            baloes(*pedacos.toTypedArray())
+            assertEquals(pedacos.joinToString(", "), pedido().endereco); assertEquals(Parte.CONFERE_ENDERECO, pedido().parte)
+            assertFalse(isWaitingForStoreNow(db, chat))
+            assertEquals(SendResult.Sent, say("cancelar"))
+        }
+    }
+
+    @Test
+    fun `several items in separate balloons are one answer`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        val nomes = listOf("Carne", "Queijo", "Frango")
+        val cardapio = CardapioDaCasa(
+            cardapios = listOf(Cardapio(id = "almoco", nome = "Almoço", tipo = TipoCardapio.PRINCIPAL)),
+            categorias = listOf(Categoria(id = "esf", cardapioId = "almoco", nome = "Esfirras", variosDeUmaVez = true)),
+            itens = nomes.mapIndexed { i, nome -> Item(id = "e$i", categoriaId = "esf", nome = nome, precoCents = 500, ordem = i) },
+        )
+        assertEquals(ResultadoDaMudanca.Gravada, RoomCasaRepository(db).mudar { _, turnos -> cardapio to turnos })
+        suspend fun abre() { assertEquals(SendResult.Sent, say("Oi")); assertEquals(SendResult.Sent, say("1")); if (pedido().montagem.tela != com.barberflow.app.cardapio.Tela.VARIOS) assertEquals(SendResult.Sent, say("1")) }
+        abre(); baloes("1", "3")
+        assertEquals(listOf("e0", "e2"), pedido().montagem.escolhidos)
+        baloes("2", "4")
+        assertEquals(listOf("e0" to 2, "e2" to 4), pedido().montagem.carrinho.map { it.itemId to it.quantidade })
+        // Depois de respondida inteira, o balão seguinte não desmancha nada.
+        assertEquals(SendResult.Sent, say("cancelar")); abre(); baloes("2", "9")
+        assertEquals("fora da lista não apaga o que valeu", listOf("e1"), pedido().montagem.escolhidos)
+    }
+
+    @Test
+    fun `asking for another day in the note is answered instead of accepted in silence`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("2")); assertEquals(Parte.OBSERVACAO, pedido().parte)
+        assertEquals(SendResult.Sent, say("entregar amanhã às 19h"))
+        assertTrue(fake.sent.last().second, TextosDaCasa.OUTRA_HORA in fake.sent.last().second); assertEquals("", pedido().observacao)
+        assertEquals(SendResult.Sent, say("mandar talher")); assertEquals(Parte.RESUMO to "mandar talher", pedido().let { it.parte to it.observacao })
+    }
+
+    @Test
+    fun `second choice by name right after the first is not lost`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        var n = 0
+        val pronto = com.barberflow.app.cardapio.montar(setOf("marmita")) { "k${++n}" }
+        assertEquals(ResultadoDaMudanca.Gravada, RoomCasaRepository(db).mudar { _, _ ->
+            pronto to (1..7).map { Turno("t$it", pronto.cardapios.first { c -> c.tipo == TipoCardapio.PRINCIPAL }.id, it, 360, 360, 1_800) }
+        })
+        assertEquals(SendResult.Sent, say("Oi")); assertEquals(SendResult.Sent, say("1"))
+        var voltas = 0
+        while (pedido().montagem.limite.max < 2 && voltas++ < 6) assertEquals(SendResult.Sent, say("1"))
+        val nomes = pedido().montagem.mostrados.take(2).map { t -> val id = t.substringAfter(':'); pronto.lista.first { l -> l.id == pronto.opcoes.first { it.id == id }.opcaoDaCasaId }.nome }
+        val etapa = requireNotNull(pedido().montagem.etapaId)
+        baloes(nomes[0], nomes[1])
+        val m = pedido().montagem
+        assertEquals("os dois entraram: $nomes", 2, if (m.etapaId == etapa) m.marcados.size else requireNotNull(m.rascunho).escolhas.porEtapa[etapa]?.size)
     }
 
     companion object {

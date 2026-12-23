@@ -74,6 +74,7 @@ class FechamentoTest {
         val d = marmitaPronta().casa { it.copy(bairros = listOf(Bairro("c", "Centro", 500L), Bairro(OUTRO_BAIRRO, "Outro bairro", 900L))) }.faz("Fechar", "Entregar").diz("Vila Longe")
         assertEquals("Não achei esse bairro. Se ele não aparece na lista, escolha \"Outro bairro\".", d.avisos)
         assertEquals(OUTRO_BAIRRO, d.diz("outro bairro").p.bairroId)
+        assertTrue("só ele sabe o nome: ${d.texto}", "Rua, número, bairro e" in d.texto)
     }
 
     @Test fun abaixoDoMinimoNaoPerdeOQueOClienteJaDisse() {
@@ -200,6 +201,8 @@ class FechamentoTest {
         assertEquals(Parte.OBSERVACAO, c.diz("a".repeat(201)).parte)
         assertEquals("cortar em 12 pedaços", c.diz("cortar em 12 pedaços").p.observacao); assertEquals(Parte.RESUMO, c.parte)
         assertEquals("mandar 1 tira", "", c.faz("Escrever").diz("1").p.observacao); assertEquals(Parte.RESUMO, c.parte)
+        for (desistiu in listOf("não", "Voltar", "nenhuma")) { val v = noResumo().faz("Escrever").diz(desistiu); assertEquals(desistiu, Parte.RESUMO to "", v.parte to v.p.observacao) }
+        assertEquals("a que já estava fica", "sem talher", noResumo().faz("Escrever").diz("sem talher").faz("Escrever").diz("voltar").p.observacao)
         assertEquals("sem talher", c.faz("Escrever").diz("sem talher").diz("1").fechado.observacao)
     }
 

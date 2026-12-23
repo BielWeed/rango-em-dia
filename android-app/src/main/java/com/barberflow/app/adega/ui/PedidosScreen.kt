@@ -214,6 +214,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     }.collectAsState(initial = null)
 
     val mandarAoAceitar = casaOrNull?.mandarParaCozinha == true
+    val faltaNaCasa = lembrarOQueFaltaNaCasa(db)
 
     val guardadoOrNull: Guardado? by remember(casaRepo, readRetry) {
         safeDatabaseFlow({ casaRepo.observarCardapio() }, onReadFailure)
@@ -374,6 +375,17 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                         if (banner.sharesDeviceCode && code != null && shareDeviceCode(context, code)) Unit
                         else host.navigate(Destination.InstalacaoItem(InstallItem.ATIVACAO))
                     },
+                )
+            }
+        }
+
+        // Robô ligado numa casa que ainda não consegue vender: sem isto a dona lê "Robô atendendo" e acha que está pronto.
+        if (faltaNaCasa != null && robotStatus?.isActive == true) {
+            item(key = "falta-na-casa") {
+                PedidosActionBanner(
+                    text = "O robô está ligado, mas ainda não consegue vender. ${faltaNaCasa.oQue}.",
+                    actionLabel = "Resolver",
+                    onClick = { host.navigate(faltaNaCasa.onde) },
                 )
             }
         }
