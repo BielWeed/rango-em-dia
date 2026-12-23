@@ -339,7 +339,9 @@ class VoltarTest {
         u.clicaVoltar(); assertEquals(Tela.CARRINHO, u.m.tela); assertEquals(linhaU, u.carrinho)
 
         // 3) Tirar ingrediente pelo carrinho (1 linha e 2 linhas): voltar nunca muda nem perde linha
-        val ing = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("M").escolhe("Bife").escolhe("Nenhum")
+        // Dois retiráveis no bife: com um só, tirar já fecha a pergunta e não há de onde voltar.
+        val bifeComOvo = marmita().let { c -> c.copy(lista = c.lista.map { if (it.id == "bife") it.copy(retiraveis = listOf(CEBOLA, Ingrediente("ovo", "Ovo"))) else it }) }
+        val ing = Conversa(bifeComOvo).comeca().escolhe("Marmita").escolhe("M").escolhe("Bife").escolhe("Nenhum")
         val antesIng = ing.carrinho
         ing.escolhe("Tirar ingrediente").diz("1").clicaVoltar()
         assertEquals(Tela.CARRINHO, ing.m.tela); assertEquals(antesIng, ing.carrinho)
@@ -398,7 +400,7 @@ class VoltarTest {
         val s = Conversa(sabores).comeca().dizTudo("1", "2")
         assertEquals("Voltar", s.opcoes.last()); assertTrue("${s.texto.length}", s.texto.length <= MAX_MENSAGEM)
         // Marca 1 sabor que mistura: ganha Montando + Pronto + Escolher de novo + Voltar
-        s.diz("1")
+        s.diz("${s.opcoes.indexOfFirst { "sozinho" !in it } + 1}")
         assertEquals(listOf("Pronto, pode seguir", "Escolher de novo", "Voltar"), s.opcoes.takeLast(3))
         assertTrue("${s.texto.length}", s.texto.length <= MAX_MENSAGEM)
 
