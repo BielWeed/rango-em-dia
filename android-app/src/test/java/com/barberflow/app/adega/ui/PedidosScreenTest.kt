@@ -500,6 +500,7 @@ class PedidosScreenTest : ShellHarness() {
 
     /** Fechou à noite e abriu no outro dia: o total e o pedido de ontem continuam ao alcance de um toque. */
     @Test
+    @Config(qualifiers = "w360dp-h1400dp")
     fun `last sales day shows its total and opens its orders`() {
         val ontem = fixedNow - 86_400_000L
         val criado = runBlocking { createAnaCashOrder(em = ontem) }
@@ -507,6 +508,9 @@ class PedidosScreenTest : ShellHarness() {
 
         val activity = launch(null)
         activity.shows("Nenhum pedido em andamento", "Ontem, quarta 16", "1 pedido · R$ 89,90", "Ver")
+        // Quanto falta rolar num celular comum: a linha só serve se quem abre de manhã a encontra.
+        fun onde(texto: String) = roots(activity).flatMap { it.walk().toList() }.first { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == texto } }.boundsInWindow
+        println("POSICAO aviso=${onde("Ativar")} vazio=${onde("Nenhum pedido em andamento")} linha=${onde("Ontem, quarta 16")} resumo=${onde("1 pedido · R$ 89,90")} densidade=${activity.resources.displayMetrics.density}")
         activity.click("Ver")
         activity.shows("Quarta, 16 de dezembro", "Pix R$ 0 · Cartão R$ 0 · Dinheiro R$ 89,90", "Das 6h de quarta às 6h de quinta.", "Ana Paula", "Fechar")
         activity.click("Ana Paula")
@@ -514,6 +518,7 @@ class PedidosScreenTest : ShellHarness() {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h1400dp")
     fun `first day of use has no last sales day`() {
         val activity = launch(null)
         activity.shows("Nenhum pedido em andamento")

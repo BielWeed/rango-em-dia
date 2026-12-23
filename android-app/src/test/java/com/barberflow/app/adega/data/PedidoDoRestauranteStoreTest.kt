@@ -124,7 +124,8 @@ class PedidoDoRestauranteStoreTest {
     @Test fun pedidoCanceladoNaoFicaComoOUltimoDoCliente() = runBlocking {
         novo(gravar(entrega())); assertEquals(agora, db.dao().client("ana")!!.lastOrderAt)
         store.moveStatus("k1", OrderStatus.CANCELLED, agora + 1, "Trote"); assertNull(db.dao().client("ana")!!.lastOrderAt)
-        novo(gravar(entrega(), "k2", quando = agora + 60_000)); novo(gravar(retirada(), "k3", quando = agora + 120_000))
+        novo(gravar(entrega(), "k2", quando = agora + 60_000)); store.moveStatus("k2", OrderStatus.ACCEPTED, agora + 70_000); store.moveStatus("k2", OrderStatus.OUT_FOR_DELIVERY, agora + 80_000); store.moveStatus("k2", OrderStatus.DELIVERED, agora + 90_000)
+        novo(gravar(retirada(), "k3", quando = agora + 120_000))
         store.moveStatus("k3", OrderStatus.CANCELLED, agora + 130_000, "Acabou"); assertEquals(agora + 60_000, db.dao().client("ana")!!.lastOrderAt)
         assertEquals("o pedido encerrado hoje aparece hoje", listOf("k3", "k1"), db.orders().ordersSinceFlow(agora + 1).first().map { it.id }.filter { it != "k2" })
     }
