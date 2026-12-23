@@ -78,12 +78,14 @@ import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.CasaAgora
 import com.barberflow.app.cardapio.EstadoDoCardapio
 import com.barberflow.app.cardapio.LinhaDoItem
+import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.cardapio.diaDaCasa
 import com.barberflow.app.cardapio.estadoDoCardapio
 import com.barberflow.app.cardapio.linhasDosItens
 import com.barberflow.app.cardapio.momento
 import com.barberflow.app.cardapio.oQueTemHoje
+import com.barberflow.app.cardapio.podeAcompanhar
 import com.barberflow.app.cardapio.topoDoCardapio
 import com.barberflow.app.ui.AoLadoOuEmbaixo
 import com.barberflow.app.ui.ladosLivres
@@ -146,6 +148,7 @@ internal fun CardapioDaCasaTela(
     onAdicionarCardapio: () -> Unit,
     onMudarNome: (cardapioId: String, nome: String) -> Unit,
     onApagarCardapio: (cardapioId: String) -> Unit,
+    onMudarTipo: (cardapioId: String, tipo: TipoCardapio) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val cores = MaterialTheme.colorScheme
@@ -197,6 +200,7 @@ internal fun CardapioDaCasaTela(
     // O cardápio no nome da pergunta: trocar de aba com ela aberta não pode apagar outro.
     var mudandoNomeId by rememberSaveable { mutableStateOf<String?>(null) }
     var apagandoId by rememberSaveable { mutableStateOf<String?>(null) }
+    var juntandoId by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun responderPergunta(acabou: Acabou) {
         // Zera a pergunta antes de avisar: um segundo toque no mesmo quadro já encontra nulo.
@@ -424,6 +428,22 @@ internal fun CardapioDaCasaTela(
                         ) {
                             Text("Mudar o nome de ${cardapioEscolhido.nome}", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                         }
+                        val acompanha = cardapioEscolhido.tipo == TipoCardapio.ACOMPANHANTE
+                        if (acompanha || cardapio.podeAcompanhar(cardapioEscolhido.id)) {
+                            TextButton(
+                                onClick = {
+                                    if (acompanha) onMudarTipo(cardapioEscolhido.id, TipoCardapio.PRINCIPAL) else juntandoId = cardapioEscolhido.id
+                                },
+                                enabled = !ocupado,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            ) {
+                                Text(
+                                    if (acompanha) "Dar horário próprio a ${cardapioEscolhido.nome}" else "Vender ${cardapioEscolhido.nome} junto com os outros",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
                         // Com um cardápio só, apagar deixaria a casa sem nada: primeiro monta o outro.
                         if (cardapiosAtivos.size > 1) {
                             TextButton(
@@ -459,6 +479,22 @@ internal fun CardapioDaCasaTela(
             onPronto = { nome ->
                 mudandoNomeId = null
                 if (nome != alvo.nome) onMudarNome(alvo.id, nome)
+            },
+        )
+    }
+
+    cardapiosAtivos.firstOrNull { it.id == juntandoId }?.let { alvo ->
+        DialogoConfirmarApagar(
+            titulo = "Vender ${alvo.nome} junto?",
+            texto = "${alvo.nome} aparece sempre que outro cardápio estiver aberto, como acontece com bebidas. O horário próprio some.",
+            botao = "Vender junto",
+            habilitado = !ocupado,
+            onCancelar = { juntandoId = null },
+            onConfirmar = {
+                if (!ocupado && juntandoId != null) {
+                    juntandoId = null
+                    onMudarTipo(alvo.id, TipoCardapio.ACOMPANHANTE)
+                }
             },
         )
     }

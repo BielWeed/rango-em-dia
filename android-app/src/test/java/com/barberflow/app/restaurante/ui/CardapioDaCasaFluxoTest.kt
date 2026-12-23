@@ -209,6 +209,25 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
         esperar("com um só não oferece apagar") { texts().none { it == "Apagar ${fica.nome}" } }
     }
 
+    /** Sobremesa que só sai com a comida: a casa junta ao cardápio aberto, e pode voltar atrás. */
+    @Test
+    @Config(qualifiers = "w360dp-h4000dp-xhdpi")
+    fun umCardapioPassaAVenderJuntoComOsOutrosEVolta() {
+        val antes = semear("marmita", "pizza")
+        val (fica, junta) = antes.cardapio.cardapios.filter { it.ativo }.sortedBy { it.ordem }.let { it[0] to it[1] }
+        abrirFluxo()
+        esperar("abre") { texts().any { junta.nome in it } }
+        clicar(junta.nome); settle()
+        clicar("Vender ${junta.nome} junto com os outros"); clicar("Vender junto")
+        esperar("juntou") { prontoDoBanco().cardapio.cardapios.first { it.id == junta.id }.tipo == TipoCardapio.ACOMPANHANTE }
+        assertTrue("sem horário próprio", prontoDoBanco().turnos.all { it.cardapioId == fica.id }); assertEquals(antes.cardapio.itens, prontoDoBanco().cardapio.itens)
+        esperar("oferece voltar") { texts().any { it == "Dar horário próprio a ${junta.nome}" } }
+        clicar(fica.nome); settle()
+        assertTrue("a casa não fica sem cardápio com horário", texts().none { it.startsWith("Vender ${fica.nome} junto") })
+        clicar(junta.nome); settle(); clicar("Dar horário próprio a ${junta.nome}")
+        esperar("voltou") { prontoDoBanco().cardapio.cardapios.first { it.id == junta.id }.tipo == TipoCardapio.PRINCIPAL }
+    }
+
     @Test
     @Config(qualifiers = "w360dp-h4000dp-xhdpi")
     fun mudarONomeDoCardapio() {
@@ -655,6 +674,8 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
         val marcado = base.copy(lista = base.lista.map { if (it.id == opcao) it.copy(alcool = true) else it })
         assertTrue(base.comItemDe(marcado, item.id).lista.first { it.id == opcao }.alcool)
         assertTrue("desmarcar também vale", !marcado.comItemDe(base, item.id).lista.first { it.id == opcao }.alcool)
+        val soQuarta = base.copy(lista = base.lista.map { if (it.id == opcao) it.copy(dias = com.barberflow.app.cardapio.Dias(setOf(3))) else it })
+        assertEquals("os dias da mistura também", setOf(3), base.comItemDe(soQuarta, item.id).lista.first { it.id == opcao }.dias.iso)
         val dia = LocalDate.of(2026, 12, 24)
         assertEquals("só hoje é o dia do toque", Acabou(sexta), noDiaDeAgora(Acabou(dia), sextaMeioDia, fuso)); assertEquals(Acabou(null), noDiaDeAgora(Acabou(null), sextaMeioDia, fuso))
     }

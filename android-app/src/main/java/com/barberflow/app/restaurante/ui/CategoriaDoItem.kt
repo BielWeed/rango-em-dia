@@ -32,6 +32,8 @@ import com.barberflow.app.cardapio.categoriasPara
 import com.barberflow.app.cardapio.comCategoria
 import com.barberflow.app.cardapio.comNomeDaCategoria
 import com.barberflow.app.cardapio.comNovaCategoria
+import com.barberflow.app.cardapio.comVariosDeUmaVez
+import com.barberflow.app.cardapio.podeVariosDeUmaVez
 
 private const val MAX_NOME_CATEGORIA = 40
 
@@ -76,6 +78,15 @@ internal fun DialogoCategoria(
                 }
             }
             TextButton(onClick = { escrito = ""; modo = "nova" }, enabled = habilitado, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("+ Nova categoria") }
+            if (atual.variosDeUmaVez || rascunho.podeVariosDeUmaVez(atual.id)) {
+                TextButton(
+                    onClick = { onMudar(rascunho.comVariosDeUmaVez(atual.id, !atual.variosDeUmaVez)) },
+                    enabled = habilitado,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Text(if (atual.variosDeUmaVez) "${atual.nome}: escolher um por vez" else "${atual.nome}: escolher vários de uma vez")
+                }
+            }
             TextButton(onClick = { escrito = atual.nome; modo = "nome" }, enabled = habilitado, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text("Mudar o nome de ${atual.nome}")
             }

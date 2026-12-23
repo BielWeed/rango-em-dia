@@ -281,6 +281,8 @@ class TelaDoCardapioTest {
 
     @Test fun oQueTemHojeListaOpcoesSemTamanhoSemRepetirEComAlertas() {
         // Marmita: tamanho (P, M, G) não entra; mistura e acompanhamentos entram na ordem.
+        val soQuarta = oQueTemHoje(marmita().daCasa("feijao") { it.copy(dias = Dias(setOf(3))) }, "c", SEXTA).single { it.opcaoDaCasaId == "feijao" }
+        assertEquals("Hoje não aparece: só quarta", soQuarta.alerta)
         val marmitaHoje = oQueTemHoje(marmita().daCasa("feijao") { it.copy(acabou = Acabou(SEXTA)) }.acabou("bife"), "c", SEXTA)
         assertEquals(
             listOf(

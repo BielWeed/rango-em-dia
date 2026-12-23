@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.Cents
+import com.barberflow.app.cardapio.Dias
 import com.barberflow.app.cardapio.Etapa
 import com.barberflow.app.cardapio.Ingrediente
 import com.barberflow.app.cardapio.Item
@@ -96,6 +97,7 @@ import com.barberflow.app.cardapio.OndeFicaOPreco
 import com.barberflow.app.cardapio.OpcaoDaCasa
 import com.barberflow.app.cardapio.OpcaoDaEtapa
 import com.barberflow.app.cardapio.TipoEtapa
+import com.barberflow.app.cardapio.comGrupoDaOpcao
 import com.barberflow.app.cardapio.comNomeDaOpcao
 import com.barberflow.app.cardapio.comOpcao
 import com.barberflow.app.cardapio.comPreco
@@ -106,6 +108,7 @@ import com.barberflow.app.cardapio.precoEm
 import com.barberflow.app.cardapio.reaproveitaveisEm
 import com.barberflow.app.cardapio.semEtapa
 import com.barberflow.app.cardapio.semOpcao
+import com.barberflow.app.cardapio.textoDosDias
 import com.barberflow.app.ui.ladosLivres
 import com.barberflow.app.ui.safeBottomBarPadding
 import java.text.Collator
@@ -221,6 +224,10 @@ internal fun MudarPergunta(
     var tiraDaOpcao by rememberSaveable(etapaId, stateSaver = IngredientesSaver) { mutableStateOf(emptyList()) }
     var novoTira by rememberSaveable(etapaId) { mutableStateOf("") }
     var erroTira by rememberSaveable(etapaId) { mutableStateOf<String?>(null) }
+    var grupoDaOpcaoId by rememberSaveable(etapaId) { mutableStateOf<String?>(null) }
+    var grupoDaOpcao by rememberSaveable(etapaId) { mutableStateOf("") }
+    var diasDaOpcaoId by rememberSaveable(etapaId) { mutableStateOf<String?>(null) }
+    var diasDaOpcao by rememberSaveable(etapaId, stateSaver = DiasSetSaver) { mutableStateOf(emptySet()) }
     var confirmarApagarTamanhoId by rememberSaveable(etapaId) { mutableStateOf<String?>(null) }
     var confirmarApagarPergunta by rememberSaveable(etapaId) { mutableStateOf(false) }
 
@@ -458,6 +465,7 @@ internal fun MudarPergunta(
                     opcao = opcao,
                     nome = casa.nome.trim(),
                     alcool = casa.alcool,
+                    dias = casa.dias,
                     acabou = hoje != null && casa.acabou?.valeEm(hoje) == true,
                     etapaTipo = etapa.tipo,
                     modoPreco = modoPreco,
@@ -632,6 +640,22 @@ internal fun MudarPergunta(
         )
     }
 
+    grupoDaOpcaoId?.let { id ->
+        DialogoNome(
+            titulo = "Grupo do sabor",
+            nome = grupoDaOpcao,
+            erro = null,
+            explicacao = "O cliente vê os sabores separados por grupo: Tradicionais, Especiais, Doces. Em branco, fica sem grupo.",
+            habilitado = !ocupado,
+            onNomeChange = { grupoDaOpcao = it.replace("\n", "").replace("\r", "").take(MAX_NOME) },
+            onCancelar = { grupoDaOpcaoId = null },
+            onSalvar = {
+                grupoDaOpcaoId = null
+                mudar(rascunho.comGrupoDaOpcao(id, grupoDaOpcao))
+            },
+        )
+    }
+
     val casaTirando = tirandoDaOpcaoId?.let { id -> opcoesDaEtapa.firstOrNull { it.first.id == id }?.second }
     if (casaTirando != null) {
         /** A lista com o que está digitado, ou `null` (e o aviso na tela) quando ele já está nela. */
@@ -674,6 +698,22 @@ internal fun MudarPergunta(
         )
     }
 
+    val casaDosDias = diasDaOpcaoId?.let { id -> opcoesDaEtapa.firstOrNull { it.first.id == id }?.second }
+    if (casaDosDias != null) {
+        DialogoDiasDoItem(
+            marcados = diasDaOpcao,
+            explicacao = "Vale para todo produto que usa ${casaDosDias.nome.trim()}.",
+            onAlternar = { diaIso -> diasDaOpcao = if (diaIso in diasDaOpcao) diasDaOpcao - diaIso else diasDaOpcao + diaIso },
+            onCancelar = { diasDaOpcaoId = null },
+            onPronto = {
+                if (!ocupado && diasDaOpcao.isNotEmpty()) {
+                    diasDaOpcaoId = null
+                    mudar(rascunho.copy(lista = rascunho.lista.map { if (it.id == casaDosDias.id) it.copy(dias = Dias(diasDaOpcao)) else it }))
+                }
+            },
+        )
+    }
+
     val parMenu = menuOpcaoId?.let { id ->
         val indice = opcoesDaEtapa.indexOfFirst { it.first.id == id }
         if (indice >= 0) indice to opcoesDaEtapa[indice] else null
@@ -706,6 +746,16 @@ internal fun MudarPergunta(
                 novoTira = ""
                 erroTira = null
                 tirandoDaOpcaoId = opAlvo.id
+            },
+            onGrupo = {
+                menuOpcaoId = null
+                grupoDaOpcao = opAlvo.grupo.orEmpty()
+                grupoDaOpcaoId = opAlvo.id
+            },
+            onDias = {
+                menuOpcaoId = null
+                diasDaOpcao = casaAlvo.dias.iso
+                diasDaOpcaoId = opAlvo.id
             },
             onSubir = {
                 menuOpcaoId = null
@@ -1188,6 +1238,7 @@ private fun CartaoOpcao(
     opcao: OpcaoDaEtapa,
     nome: String,
     alcool: Boolean,
+    dias: Dias,
     acabou: Boolean,
     etapaTipo: TipoEtapa,
     modoPreco: ModoDePreco,
@@ -1230,6 +1281,9 @@ private fun CartaoOpcao(
                     }
                     if (alcool) {
                         Text(text = "Tem álcool (+18)", style = MaterialTheme.typography.bodySmall, color = cores.onSurfaceVariant)
+                    }
+                    if (dias != Dias.TODOS) {
+                        Text(text = "Só ${textoDosDias(dias.iso).lowercase(LOCALE_PT_BR)}", style = MaterialTheme.typography.bodySmall, color = cores.onSurfaceVariant)
                     }
                     if (acabou && opcao.ativa) {
                         Text(text = "Acabou. Religue em \"O que tem hoje\".", style = MaterialTheme.typography.bodySmall, color = cores.error)
@@ -1605,6 +1659,7 @@ private fun DialogoNome(
     onNomeChange: (String) -> Unit,
     onCancelar: () -> Unit,
     onSalvar: () -> Unit,
+    explicacao: String? = null,
 ) {
     val cores = MaterialTheme.colorScheme
     BasicAlertDialog(
@@ -1632,6 +1687,7 @@ private fun DialogoNome(
                     color = cores.onSurface,
                     modifier = Modifier.semantics { heading() },
                 )
+                if (explicacao != null) Text(text = explicacao, style = MaterialTheme.typography.bodyMedium, color = cores.onSurfaceVariant)
                 OutlinedTextField(
                     value = nome,
                     onValueChange = onNomeChange,
@@ -1700,6 +1756,8 @@ private fun DialogoMaisOpcao(
     habilitado: Boolean,
     onMudarNome: () -> Unit,
     onTirar: () -> Unit,
+    onDias: () -> Unit,
+    onGrupo: () -> Unit,
     onSubir: () -> Unit,
     onDescer: () -> Unit,
     onAlternarAtiva: () -> Unit,
@@ -1738,6 +1796,8 @@ private fun DialogoMaisOpcao(
                 )
                 ItemDeMenu(texto = "Mudar nome", habilitado = habilitado, onClick = onMudarNome)
                 if (etapaTipo != TipoEtapa.TAMANHO) ItemDeMenu(texto = "O cliente pode tirar", habilitado = habilitado, onClick = onTirar)
+                if (etapaTipo != TipoEtapa.TAMANHO) ItemDeMenu(texto = "Dias em que tem", habilitado = habilitado, onClick = onDias)
+                if (etapaTipo == TipoEtapa.SABORES) ItemDeMenu(texto = "Grupo", habilitado = habilitado, onClick = onGrupo)
                 ItemDeMenu(texto = "Subir", habilitado = podeSubir, onClick = onSubir)
                 ItemDeMenu(texto = "Descer", habilitado = podeDescer, onClick = onDescer)
                 ItemDeMenu(

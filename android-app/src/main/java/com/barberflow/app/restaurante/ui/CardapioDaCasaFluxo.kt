@@ -59,6 +59,7 @@ import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.cardapio.TipoEtapa
 import com.barberflow.app.cardapio.comModelos
+import com.barberflow.app.cardapio.comTipo
 import com.barberflow.app.cardapio.diaDaCasa
 import com.barberflow.app.cardapio.estadoDoCardapio
 import com.barberflow.app.cardapio.gruposDe
@@ -201,7 +202,7 @@ internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String):
     val categoriasUsadas = trazidos.mapTo(HashSet()) { it.categoriaId }
     val categoriasNovas = rascunho.categorias.filter { it.id in categoriasUsadas && it.id !in idsDeCategoria && cardapios.any { c -> c.id == it.cardapioId } }
 
-    // Nome, álcool e o que pode tirar são mudados aqui; "acabou" e dias são de outra tela e ficam como estão no banco.
+    // Nome, álcool, dias e o que pode tirar são mudados aqui; "acabou" é de outra tela e fica como está no banco.
     val mudadas = HashMap<String, OpcaoDaCasa>()
     val juntadasComAlcool = HashSet<String>()
     for (op in opcoesBrutas) {
@@ -210,15 +211,15 @@ internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String):
         if (juntada == null) mudadas[daRascunho.id] = daRascunho else if (daRascunho.alcool) juntadasComAlcool += juntada
     }
 
-    val nomesDeCategoria = rascunho.categorias.associate { it.id to it.nome }
+    val categoriasDoRascunho = rascunho.categorias.associateBy { it.id }
 
     return copy(
-        categorias = categorias.map { c -> nomesDeCategoria[c.id]?.let { c.copy(nome = it) } ?: c } + categoriasNovas,
+        categorias = categorias.map { c -> categoriasDoRascunho[c.id]?.let { c.copy(nome = it.nome, variosDeUmaVez = it.variosDeUmaVez) } ?: c } + categoriasNovas,
         itens = itensAtualizados,
         etapas = etapas.filterNot { it.itemId in idsTrazidos } + etapasTrazidas,
         opcoes = opcoes.filterNot { it.etapaId in etapasSubstituidas } + opcoesTrazidas,
         lista = lista.map { o ->
-            mudadas[o.id]?.let { o.copy(nome = it.nome, alcool = it.alcool, retiraveis = it.retiraveis) } ?: if (o.id in juntadasComAlcool) o.copy(alcool = true) else o
+            mudadas[o.id]?.let { o.copy(nome = it.nome, alcool = it.alcool, dias = it.dias, retiraveis = it.retiraveis) } ?: if (o.id in juntadasComAlcool) o.copy(alcool = true) else o
         } + novasDaCasa,
     )
 }
@@ -649,6 +650,13 @@ internal fun CardapioDaCasaFluxo(
                 onMudarNome = { cardapioId, nome ->
                     executarMudanca { atual, turnos ->
                         atual.copy(cardapios = atual.cardapios.map { if (it.id == cardapioId) it.copy(nome = nome) else it }) to turnos
+                    }
+                },
+                onMudarTipo = { cardapioId, tipo ->
+                    executarMudanca { atual, turnos ->
+                        val novo = atual.comTipo(cardapioId, tipo)
+                        // Quem vai junto com os outros não tem horário próprio.
+                        novo to if (novo.cardapios.any { it.id == cardapioId && it.tipo == TipoCardapio.ACOMPANHANTE }) turnos.filterNot { it.cardapioId == cardapioId } else turnos
                     }
                 },
                 onApagarCardapio = { cardapioId ->

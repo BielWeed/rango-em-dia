@@ -78,6 +78,31 @@ private fun CardapioDaCasa.cheia(categoria: Categoria): Boolean = categoria.vari
 /** Um item a mais nesta categoria nasce desligado se ela já está cheia. */
 internal fun CardapioDaCasa.cabeMaisUm(categoriaId: String): Boolean = categorias.firstOrNull { it.id == categoriaId }?.let { !cheia(it) } ?: true
 
+/** A lista de "vários de uma vez" não faz perguntas: só serve para categoria em que nenhum item pergunta, e até [MAX_VARIOS] itens ligados. */
+fun CardapioDaCasa.podeVariosDeUmaVez(categoriaId: String): Boolean {
+    val dela = itens.filter { it.categoriaId == categoriaId }
+    val ids = dela.map { it.id }.toSet()
+    return dela.count { it.ativo } <= MAX_VARIOS && etapas.none { it.ativa && it.itemId in ids }
+}
+
+fun CardapioDaCasa.comVariosDeUmaVez(categoriaId: String, liga: Boolean): CardapioDaCasa =
+    if (liga && !podeVariosDeUmaVez(categoriaId)) this else copy(categorias = categorias.map { if (it.id == categoriaId) it.copy(variosDeUmaVez = liga) else it })
+
+/** Troca o grupo do sabor ("Doces", "Especiais"). Em branco tira do grupo; o nome de um grupo que a pergunta já tem não vira outro. */
+fun CardapioDaCasa.comGrupoDaOpcao(opcaoId: String, grupo: String): CardapioDaCasa {
+    val alvo = opcoes.firstOrNull { it.id == opcaoId } ?: return this
+    val limpo = grupo.trim()
+    val nome = opcoes.filter { it.etapaId == alvo.etapaId }.mapNotNull { it.grupo }.firstOrNull { it.trim().equals(limpo, ignoreCase = true) } ?: limpo.ifEmpty { null }
+    return copy(opcoes = opcoes.map { if (it.id == opcaoId) it.copy(grupo = nome) else it })
+}
+
+/** Bebidas junto com o cardápio aberto, ou com o horário dela. A casa nunca fica sem um cardápio com horário. */
+fun CardapioDaCasa.comTipo(cardapioId: String, tipo: TipoCardapio): CardapioDaCasa =
+    if (tipo == TipoCardapio.ACOMPANHANTE && !podeAcompanhar(cardapioId)) this
+    else copy(cardapios = cardapios.map { if (it.id == cardapioId) it.copy(tipo = tipo) else it })
+
+fun CardapioDaCasa.podeAcompanhar(cardapioId: String): Boolean = cardapios.any { it.id != cardapioId && it.ativo && it.tipo == TipoCardapio.PRINCIPAL }
+
 /** As categorias do mesmo cardápio em que o item cabe. Lista de "vários de uma vez" não aceita item com perguntas. */
 fun categoriasPara(c: CardapioDaCasa, itemId: String): List<Categoria> {
     val item = c.itens.firstOrNull { it.id == itemId } ?: return emptyList()

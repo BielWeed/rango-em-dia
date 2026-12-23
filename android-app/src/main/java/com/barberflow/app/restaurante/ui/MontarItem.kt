@@ -151,7 +151,7 @@ private val ContemSaver: Saver<Set<Contem>, Any> = listSaver(
     restore = { lista -> lista.mapNotNull { runCatching { Contem.valueOf(it) }.getOrNull() }.toSet() },
 )
 
-private val DiasSetSaver: Saver<Set<Int>, Any> = listSaver(
+internal val DiasSetSaver: Saver<Set<Int>, Any> = listSaver(
     save = { conjunto -> conjunto.sorted().map { it.toString() } },
     restore = { lista -> lista.mapNotNull { it.toIntOrNull() }.toSet() },
 )
@@ -1921,8 +1921,9 @@ private fun DialogoContem(
 }
 
 @Composable
-private fun DialogoDiasDoItem(
+internal fun DialogoDiasDoItem(
     marcados: Set<Int>,
+    explicacao: String? = null,
     onAlternar: (Int) -> Unit,
     onCancelar: () -> Unit,
     onPronto: () -> Unit,
@@ -1935,6 +1936,7 @@ private fun DialogoDiasDoItem(
             color = cores.onSurface,
             modifier = Modifier.semantics { heading() },
         )
+        if (explicacao != null) Text(text = explicacao, style = MaterialTheme.typography.bodyMedium, color = cores.onSurfaceVariant)
         Column(modifier = Modifier.fillMaxWidth()) {
             for ((diaIso, nome) in DIAS_SEMANA_ITEM) {
                 val marcado = diaIso in marcados

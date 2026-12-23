@@ -182,7 +182,12 @@ fun oQueTemHoje(c: CardapioDaCasa, cardapioId: String, dia: LocalDate): List<Lin
             opcaoDaCasaId = daCasa.id,
             nome = limpo(daCasa.nome),
             detalhe = maiuscula(nomesEtapas.joinToString(", ")),
-            alerta = if (acabouHoje) alertaAcabou(daCasa.acabou) else if (id !in aparece) "Não aparece: falta o preço" else null,
+            alerta = when {
+                acabouHoje -> alertaAcabou(daCasa.acabou)
+                id !in aparece -> "Não aparece: falta o preço"
+                dia !in daCasa.dias -> "Hoje não aparece: só ${minuscula(textoDosDias(daCasa.dias.iso))}"
+                else -> null
+            },
             ligado = !acabouHoje,
         )
     }

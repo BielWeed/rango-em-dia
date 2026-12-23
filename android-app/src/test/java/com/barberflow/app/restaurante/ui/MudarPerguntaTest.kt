@@ -202,6 +202,32 @@ class MudarPerguntaTest : ClientesHarness() {
         assertEquals("a pergunta segue aberta", 0, prontos)
     }
 
+    /** Marmita: a mistura de segunda não é a de quarta. */
+    @Test
+    fun `an option can be offered only on some days`() {
+        abrir(rascunho = cardapioPizza(), etapaId = "et-p-sab")
+        tocar(nodeWithDescription("Mais opções de Calabresa"), "menu")
+        clicar("Dias em que tem")
+        for (dia in listOf("Terça", "Quinta", "Sexta", "Sábado", "Domingo")) clicar(dia)
+        clicar("Pronto")
+        val daCasa = opcaoAtual("op-p-calabresa").opcaoDaCasaId
+        assertEquals(setOf(1, 3), rascunhoEstado.lista.first { it.id == daCasa }.dias.iso)
+        mostra("Só segunda e quarta")
+        assertEquals("a pergunta segue aberta", 0, prontos)
+    }
+
+    @Test
+    fun `a flavor goes to a group and leaves it`() {
+        abrir(rascunho = cardapioPizza(), etapaId = "et-p-sab")
+        for ((escrito, esperado) in listOf(" Doces " to "Doces", " " to null)) {
+            tocar(nodeWithDescription("Mais opções de Calabresa"), "menu")
+            clicar("Grupo")
+            digitarPorRotulo("Nome", escrito)
+            clicar("Salvar")
+            assertEquals(esperado, opcaoAtual("op-p-calabresa").grupo)
+        }
+    }
+
     @Test
     fun `optional question can be turned off and on again`() {
         abrir(rascunho = cardapioPizza(), etapaId = "et-p-borda")

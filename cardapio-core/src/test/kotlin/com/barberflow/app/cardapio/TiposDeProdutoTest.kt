@@ -113,6 +113,26 @@ class TiposDeProdutoTest {
         val copia = casa.comCopiaDoItem("e1", "Esfirra nova", ::id); assertEquals("a cópia nasce desligada", false, copia.itens.last().ativo); assertEquals(emptyList<Problema>(), conferir(copia))
     }
 
+    @Test fun variosDeUmaVezSoParaCategoriaSemPerguntas() {
+        val c = esfirras(); val desligada = c.comVariosDeUmaVez("cat", false)
+        assertEquals(false, desligada.categorias.single().variosDeUmaVez); assertEquals(c, desligada.comVariosDeUmaVez("cat", true))
+        val m = marmita(); val id = m.itens.single().categoriaId; assertEquals("marmita pergunta", m, m.comVariosDeUmaVez(id, true))
+        assertEquals(false, m.podeVariosDeUmaVez(id)); assertTrue(c.podeVariosDeUmaVez("cat"))
+    }
+
+    @Test fun grupoComOMesmoNomeNaoViraOutro() {
+        val c = pizza(); val sab = c.etapas.first { it.tipo == TipoEtapa.SABORES }.id; val (a, b) = c.opcoes.filter { it.etapaId == sab }
+        val doces = c.comGrupoDaOpcao(a.id, " Doces ").comGrupoDaOpcao(b.id, "doces")
+        assertEquals(listOf("Doces", "Doces"), listOf(a, b).map { o -> doces.opcoes.first { it.id == o.id }.grupo }); assertEquals(emptyList<Problema>(), conferir(doces))
+        assertEquals(null, doces.comGrupoDaOpcao(a.id, " ").opcoes.first { it.id == a.id }.grupo)
+    }
+
+    @Test fun aCasaNuncaFicaSemCardapioComHorario() {
+        val c = marmita(); val unico = c.cardapios.single().id; assertEquals(c, c.comTipo(unico, TipoCardapio.ACOMPANHANTE))
+        val dois = c.copy(cardapios = c.cardapios + Cardapio("doces", "Doces", ordem = 1)); val junto = dois.comTipo("doces", TipoCardapio.ACOMPANHANTE)
+        assertEquals(TipoCardapio.ACOMPANHANTE, junto.cardapios.last().tipo); assertEquals(junto, junto.comTipo(unico, TipoCardapio.ACOMPANHANTE)); assertEquals(dois, junto.comTipo("doces", TipoCardapio.PRINCIPAL))
+    }
+
     /** Hot roll, esfirra especial, suco: a casa escreve o que vai dentro, e o cliente precisa ler antes de escolher. */
     @Test fun descricaoApareceNaListaDeVarios() {
         val c = esfirras().let { it.copy(itens = it.itens.mapIndexed { i, item -> if (i == 0) item.copy(descricao = "Com limão e pimenta") else item }) }
