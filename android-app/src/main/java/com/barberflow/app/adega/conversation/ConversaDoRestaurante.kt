@@ -59,8 +59,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val noMenu = s.step == OrderStep.MAIN_MENU
         val aberto = emAndamento(ctx).firstOrNull()
         // "Obrigada!" depois do pedido não pede resposta: mandar o menu de novo só atrapalha.
-        // "Sim" de novo, com o pedido já na casa, também não. Depois de um cancelamento, "sim" responde à casa e precisa chegar lá.
-        if (ehCortesia(dito, comSim = aberto != null)) { if (antes.step == OrderStep.COMPLETE || (noMenu && aberto != null)) return OrderDecision.Reply(antes, reply = null) }
+        // O "sim" repetido da confirmação também não. Passado um minuto, "sim" responde a um recado da casa ("se já fez o Pix, responda
+        // aqui para a casa devolver") e precisa chegar lá, mesmo com outro pedido aberto.
+        val acabouDeConfirmar = ctx.cancelado == null && emAndamento(ctx).any { ctx.now - it.createdAt < SIM_REPETIDO_MS }
+        if (ehCortesia(dito, comSim = acabouDeConfirmar)) { if (antes.step == OrderStep.COMPLETE || (noMenu && aberto != null)) return OrderDecision.Reply(antes, reply = null) }
         // Fora de uma pergunta, quem já pediu e escreve com palavras está falando do pedido dele.
         if (s.step == OrderStep.COMPLETE || noMenu || s.step == OrderStep.START) sobreOPedido(s, dito, aberto, ctx, loja)?.let { return it }
         return when {
@@ -478,6 +480,7 @@ internal fun temAssunto(normalizado: String): Boolean =
     dizAlgoDoMenu(normalizado) || reclama(normalizado) || CANCELAR.containsMatchIn(normalizado) || SITUACAO.containsMatchIn(normalizado)
 private val PIX_DE_VOLTA = Regex("\\b(de volta|meu (pix|dinheiro|valor|reembolso)|cair|caiu|ja (fiz|paguei|mandei|transferi))\\b")
 private val FALA_DE_PIX = Regex("\\b(pix|pag(uei|o|amento)|comprovante|dinheiro|transfer\\w*|fiz)\\b")
+private const val SIM_REPETIDO_MS = 60_000L
 private const val RESPOSTA_AO_CANCELAMENTO_MS = 2 * 3_600_000L
 private const val CHAMAR_A_CASA = "Para chamar a casa, mande *falar com a casa*."
 private val SAUDACAO = Regex("\\W*((oi+|ola|opa|bom dia|boa tarde|boa noite|e ai|(tudo|td) (bem|bom|certo)|como vai)\\W*)+")

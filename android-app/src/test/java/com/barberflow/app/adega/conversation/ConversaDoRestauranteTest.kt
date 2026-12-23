@@ -170,6 +170,15 @@ class ConversaDoRestauranteTest {
         assertTrue(canceladoPelaCasa().diz("meu pedido").fala!!.startsWith("O pedido #14 foi cancelado."))
     }
 
+    /** Dois pedidos, um recusado no Pix: "sim" é a resposta ao recado da casa. Se o recusado é o mais antigo, a conversa nem sabe dele. */
+    @Test fun simDepoisDeUmDosDoisPedidosRecusadoChegaACasa() {
+        val aberto = depoisDoPedido().abertos
+        chamouACasa("recusado o mais novo", canceladoPelaCasa().apply { abertos = aberto }.diz("sim"))
+        chamouACasa("recusado o mais antigo", depoisDoPedido().diz("sim"))
+        val agora = depoisDoPedido().apply { abertos = abertos.map { it.copy(createdAt = MEIO_DIA - 10_000L) } }.diz("sim")
+        assertNull("o sim repetido da confirmação não pede resposta", agora.fala); assertEquals(OrderStep.COMPLETE, agora.s.step)
+    }
+
     @Test fun depoisDoCanceladoAindaDaParaPedir() {
         for (fala in listOf("oi", "0", "1", "quero fazer outro pedido")) assertTrue(fala, "1 Fazer pedido" in canceladoPelaCasa().diz(fala).fala!!)
         val outroDia = canceladoPelaCasa(haMinutos = 300).apply { s = OrderConversationState(orderKey = "k0") }
