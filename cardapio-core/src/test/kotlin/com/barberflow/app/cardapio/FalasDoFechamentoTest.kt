@@ -12,7 +12,7 @@ class FalasDoFechamentoTest {
 
     @Test fun marmitaClienteNovo() {
         val c = marmitaPronta()
-        assertEquals("*Como quer receber?*\n1 Entregar\n2 Retirar na casa\n0 Menu principal", c.faz("Fechar").texto)
+        assertEquals("*Como quer receber?*\n1 Entregar\n2 Retirar no local\n0 Menu principal", c.faz("Fechar").texto)
         assertEquals("*Qual é o seu bairro?*\n1 Centro, R$ 5,00\n2 Jardim América, R$ 6,00\n3 Outro bairro, R$ 9,00\n0 Menu principal", c.diz("1").texto)
         assertEquals("*Rua, número e um ponto de referência?*", c.diz("1").texto)
         assertEquals(

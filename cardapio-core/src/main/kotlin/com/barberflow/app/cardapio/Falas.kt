@@ -26,14 +26,16 @@ fun texto(fala: Fala): String = buildList<String> {
     if (fala.montando.isNotEmpty()) { add("*${fala.montando.first()}*"); addAll(fala.montando.drop(1)); add("") }
     fala.titulo?.let { add("*$it*") }
     addAll(fala.corpo)
+    // "1 300 ml" e "1 1 bola" se leem como um número só: ali a lista vira "1) 300 ml".
+    val marca = if (fala.opcoes.any { it.texto.firstOrNull()?.isDigit() == true }) ")" else ""
     var grupo: String? = null
     fala.opcoes.forEachIndexed { i, opcao ->
         if (opcao.grupo != grupo) opcao.grupo?.let { add("_${limpo(it)}_") }
         grupo = opcao.grupo
-        add("${i + 1} ${opcao.texto}")
+        add("${i + 1}$marca ${opcao.texto}")
     }
     if (fala.extra.isNotEmpty()) { add(""); addAll(fala.extra) }
-    if (fala.rodape) add("0 Menu principal")
+    if (fala.rodape) add("0$marca Menu principal")
 }.joinToString("\n")
 
 /** Frases que vêm no topo da mensagem. Nenhuma culpa o cliente. */

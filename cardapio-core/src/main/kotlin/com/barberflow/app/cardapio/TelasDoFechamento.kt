@@ -7,7 +7,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
     fun desenhar(p: Pedido, habitual: Habitual?): Desenho = when (p.parte) {
         Parte.MONTANDO -> error("a montagem tem as telas dela")
         Parte.IGUAL -> igual(habitual!!)
-        Parte.RECEBER -> Desenho(listOf(Opcao("receber:ENTREGA", "Entregar"), Opcao("receber:RETIRADA", "Retirar na casa")), titulo = "Como quer receber?")
+        Parte.RECEBER -> Desenho(listOf(Opcao("receber:ENTREGA", "Entregar"), Opcao("receber:RETIRADA", "Retirar no local")), titulo = "Como quer receber?")
         Parte.BAIRRO -> paginado(p.pagina, loja.bairros.map { Opcao("bairro:${it.id}", "${limpo(it.nome)}, ${taxa(it.taxaCents)}") }, emptyList()).copy(titulo = "Qual é o seu bairro?")
         Parte.ENDERECO -> (p.bairroId == OUTRO_BAIRRO).let { fora ->
             // "Outro bairro" não diz ao entregador qual é: só o cliente sabe o nome.
@@ -36,7 +36,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
     private fun bairro(id: String?) = loja.bairros.firstOrNull { it.id == id }
 
     private fun igual(h: Habitual): Desenho {
-        val onde = if (h.recebimento == Recebimento.RETIRADA) "Retirar na casa" else bairro(h.bairroId)!!.let { "Entregar: ${limpo(h.endereco!!)}, ${limpo(it.nome)}, ${taxa(it.taxaCents)}" }
+        val onde = if (h.recebimento == Recebimento.RETIRADA) "Retirar no local" else bairro(h.bairroId)!!.let { "Entregar: ${limpo(h.endereco!!)}, ${limpo(it.nome)}, ${taxa(it.taxaCents)}" }
         val como = when (h.pagamento) {
             Pagamento.PIX -> "Pix"
             Pagamento.CARTAO -> "cartão"
@@ -65,7 +65,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         val b = bairro(p.bairroId)
         val onde = when (p.recebimento!!) {
             Recebimento.ENTREGA -> "Entrega: ${limpo(p.endereco!!)}, ${limpo(b!!.nome)}"
-            Recebimento.RETIRADA -> if (loja.enderecoDaCasa.isBlank()) "Retirar na casa" else "Retirar em: ${limpo(loja.enderecoDaCasa)}"
+            Recebimento.RETIRADA -> if (loja.enderecoDaCasa.isBlank()) "Retirar no local" else "Retirar em: ${limpo(loja.enderecoDaCasa)}"
         }
         val como = when (p.pagamento!!) {
             Pagamento.PIX -> "Pix"

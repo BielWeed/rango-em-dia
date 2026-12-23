@@ -469,7 +469,7 @@ private val NO_BAIRRO = Regex("^(e )?((no|na|em) )?(o )?(bairro )?((do|da|de) )?
 private val QUERO = Regex("^(eu )?(quero|queria|vou querer|vou de|pode ser|me ve|manda|coloca|bota) ")
 private val ARTIGO = Regex("^(o|a|um|uma|de) ")
 private val PARA_ENTREGAR = Regex("(e |eh )?((para|pra) )?(entrega|entregar|entregue)")
-private val PARA_RETIRAR = Regex("(e |eh |vou )?((para|pra) )?(retirada|retirar|retiro|buscar|busco)( (ai|na casa|na loja))?")
+private val PARA_RETIRAR = Regex("(e |eh |vou )?((para|pra) )?(retirada|retirar|retiro|buscar|busco)( (ai|na casa|na loja|no local))?")
 private val NO_CARTAO = Regex("(vai ser |vou pagar )?((no|em|de|com) )?(cartao|credito|debito|(cartao|maquininha) (de|no) (credito|debito))")
 
 /** "Entrega", "vou buscar", "no débito": a mesma opção com outra palavra. Pergunta ("tem entrega?") não entra aqui. */

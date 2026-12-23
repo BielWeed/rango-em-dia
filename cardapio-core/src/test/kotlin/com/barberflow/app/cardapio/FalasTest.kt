@@ -8,6 +8,13 @@ import org.junit.Test
 class FalasTest {
     private val MONTANDO_COM_FRANGO = "*Montando: Marmita M*\n✓ Frango grelhado\n\n"
 
+    /** Lido nas conversas de cada tipo de casa: "1 300 ml", "1 1 bola" e "1 25 unidades" pareciam outro número. */
+    @Test fun opcaoQueComecaComNumeroNaoSeMisturaComODaLista() {
+        assertEquals("*Açaí: qual tamanho?*\n1) 300 ml\n2) 500 ml\n0) Menu principal", texto(Fala(titulo = "Açaí: qual tamanho?", opcoes = listOf(OpcaoDaFala("300 ml"), OpcaoDaFala("500 ml")))))
+        assertEquals("1 P\n2 M\n0 Menu principal", texto(Fala(opcoes = listOf(OpcaoDaFala("P"), OpcaoDaFala("M")))))
+        assertEquals("responder do mesmo jeito vale", 1, numeroSozinho("1)"))
+    }
+
     @Test fun conversaDaMarmita() {
         val c = Conversa(marmita()).comeca().escolhe("Marmita")
         assertEquals("*Marmita: qual tamanho?*\n1 P, 1 mistura, R$ 18,00\n2 M, 1 mistura, R$ 22,00\n3 G, até 2 misturas, R$ 27,00\n0 Menu principal", c.texto)

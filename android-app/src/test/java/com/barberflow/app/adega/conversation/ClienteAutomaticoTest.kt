@@ -47,7 +47,7 @@ class ClienteAutomaticoTest {
 
         /** Os números da lista. O endereço que o próprio cliente escreveu ("120, casa 2") também pode começar com número. */
         fun opcoes(): List<Int> = ultima.lines().let { l -> if ("Confira o endereço" in ultima) l.dropWhile { it != "1 Está certo" } else l }
-            .mapNotNull { Regex("^(\\d+) \\S.*").matchEntire(it)?.groupValues?.get(1)?.toInt() }.filter { it > 0 }
+            .mapNotNull { Regex("^(\\d+)\\)? \\S.*").matchEntire(it)?.groupValues?.get(1)?.toInt() }.filter { it > 0 }
 
         private fun problema(texto: String) { problemas += "$modelo/$semente: $texto" }
 
@@ -134,7 +134,7 @@ class ClienteAutomaticoTest {
                 p.diz("oi")
                 repeat(40) {
                     if (p.memoria.allOrders().size > feitos) return p.respostas - antes
-                    fun n(texto: String) = p.ultima.lines().firstOrNull { Regex("\\d+ .*").matches(it) && texto in it }?.substringBefore(' ')
+                    fun n(texto: String) = p.ultima.lines().firstOrNull { Regex("\\d+\\)? .*").matches(it) && texto in it }?.substringBefore(' ')
                     val resposta = if (p.opcoes().isEmpty()) p.respostaBoa(Random(1)) else n("Fechar pedido") ?: n("Está certo") ?: n("Pronto, pode seguir") ?: n("Quero assim mesmo") ?: n("Confirmar") ?: n("Tudo igual") ?: "1"
                     p.diz(resposta)
                 }

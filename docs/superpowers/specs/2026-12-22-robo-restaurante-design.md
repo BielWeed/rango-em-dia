@@ -254,7 +254,7 @@ nada. A regra dos balões separados (§4.3) vale nas duas mensagens; aqui a orde
    último item tiver etapas. Por isso ficam no fim: os números de 1 a 4 nunca mudam e nenhum número é pulado.
    - **Tirar ingrediente:** se mais de um item permitir, o robô pergunta qual. A lista sempre termina com "Não tirar nada".
    - **Repetir com mudança:** copia o item e pergunta qual etapa mudar. Se mudar o tamanho, refaz só o que não cabe mais.
-6. **Receber.** Cliente novo: `1 Entregar · 2 Retirar na casa`, só com o que a casa liga. Cliente conhecido, numa pergunta
+6. **Receber.** Cliente novo: `1 Entregar · 2 Retirar no local`, só com o que a casa liga. Cliente conhecido, numa pergunta
    só: "Igual à última vez? Rua Ipê, 45. Dinheiro." `1 Sim · 2 Mudar entrega · 3 Mudar pagamento`.
 7. Bairro com a taxa, endereço e referência, quando for entrega. Depois de digitar, o cliente **confere**: `1 Está certo ·
    2 Corrigir o endereço · 3 Mudar o bairro` (a 3 só com mais de um bairro). "Igual à última vez" já vale como conferido.
