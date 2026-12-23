@@ -275,7 +275,8 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     val greeting = remember(zonedNow.hour) { adegaGreetingFor(zonedNow.toLocalTime()) }
 
     var showClosedToday by rememberSaveable { mutableStateOf(false) }
-    var ultimoDiaAberto by rememberSaveable { mutableStateOf(false) }
+    // Guarda QUAL dia está aberto: se ele sair da linha, o próximo dia não abre sozinho.
+    var diaAberto by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedOrderId by rememberSaveable { mutableStateOf<String?>(null) }
     var rejectCandidateId by rememberSaveable { mutableStateOf<String?>(null) }
     var rejectCandidateNumber by rememberSaveable { mutableIntStateOf(0) }
@@ -614,17 +615,17 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         val passado = ultimoDia
         if (passado != null && ordersReady) {
             item(key = "ultimo-dia") {
-                LinhaDoUltimoDia(ultimoDiaModel(passado, nowEpochMs, zone), onVer = { ultimoDiaAberto = true })
+                LinhaDoUltimoDia(ultimoDiaModel(passado, nowEpochMs, zone), onVer = { diaAberto = passado.dia.toString() })
             }
         }
     }
 
     val diaNaFolha = ultimoDia
-    if (ultimoDiaAberto && diaNaFolha != null) {
+    if (diaNaFolha != null && diaNaFolha.dia.toString() == diaAberto) {
         FolhaDoUltimoDia(
             model = ultimoDiaModel(diaNaFolha, nowEpochMs, zone),
             pedidos = diaNaFolha.pedidos,
-            onFechar = { ultimoDiaAberto = false },
+            onFechar = { diaAberto = null },
         ) { order ->
             OrderCardItem(
                 order = order,

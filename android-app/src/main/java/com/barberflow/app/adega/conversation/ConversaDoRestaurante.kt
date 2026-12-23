@@ -498,7 +498,7 @@ internal fun temAssunto(normalizado: String): Boolean =
 private val PIX_DE_VOLTA = Regex("\\b(de volta|meu (pix|dinheiro|valor|reembolso)|cair|caiu|ja (fiz|paguei|mandei|transferi))\\b")
 /** "Já mandei a localização" não é pagamento; "já fiz o pix desse pedido" é, mesmo citando o pedido. */
 private val PAGOU = Regex(
-    "\\b(ja (transferi|depositei)|ja (fiz|mandei).*\\b(pix|dinheiro|valor|transferencia|deposito)" +
+    "\\b((ja )?(transferi|depositei)|(ja )?(fiz|mandei|feito)\\b.*\\b(pix|dinheiro|valor|transferencia|deposito)" +
         "|ja (fiz|mandei)(?!.*\\b(localizacao|endereco|pedido|mensagem|nome|rua|numero)\\b)|paguei|comprovante)\\b",
 )
 private val FALA_DE_PIX = Regex("\\b(pix|pag(uei|o|amento)|comprovante|dinheiro|transfer\\w*|fiz)\\b")

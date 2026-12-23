@@ -209,7 +209,7 @@ class ConversaDoRestauranteTest {
         assertTrue("cadê? é do pedido novo", "#15" in comOutro().diz("cadê meu pedido?").fala!!)
         // O pedido novo já foi entregue: "paguei" continua sendo do Pix que a casa cancelou.
         chamouACasa("com o outro entregue", depoisDoPedido().apply { abertos = emptyList(); pixCancelado = pix }.diz("paguei"))
-        for (fala in listOf("já fiz o pix", "paguei", "já fiz o pix desse pedido", "já mandei o pix no número de vocês", "já transferi, meu nome é Ana")) chamouACasa("montando: $fala", naEntrega().apply { pixCancelado = pix }.diz(fala))
+        for (fala in listOf("já fiz o pix", "paguei", "já fiz o pix desse pedido", "já mandei o pix no número de vocês", "já transferi, meu nome é Ana", "fiz o pix agora", "mandei o pix")) chamouACasa("montando: $fala", naEntrega().apply { pixCancelado = pix }.diz(fala))
         val montando = naEntrega().apply { pixCancelado = pix }.manda(MediaKind.IMAGE); chamouACasa("montando: foto", montando)
         // Com outro Pix aberto o pagamento pode ser dos dois: chama a casa sem dizer o número do cancelado.
         val dois = naEntrega().apply { abertos = outro.map { it.copy(paymentMethod = PaymentMethod.PIX, createdAt = MEIO_DIA + 3_600_000L) }; pixCancelado = pix }

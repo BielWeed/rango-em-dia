@@ -24,6 +24,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -32,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.barberflow.app.adega.domain.DiaDeVenda
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.clientesconversas.formatDiaMesCurto
+import com.barberflow.app.messaging.OrderAlerts
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -96,6 +101,7 @@ internal fun LinhaDoUltimoDia(model: UltimoDiaModel, onVer: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FolhaDoUltimoDia(model: UltimoDiaModel, pedidos: List<Order>, onFechar: () -> Unit, cartao: @Composable (Order) -> Unit) {
+    val context = LocalContext.current
     ModalBottomSheet(
         onDismissRequest = onFechar,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -105,7 +111,11 @@ internal fun FolhaDoUltimoDia(model: UltimoDiaModel, pedidos: List<Order>, onFec
         dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant) },
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+            modifier = Modifier
+                .fillMaxWidth()
+                // A folha é outra janela: encostar nela também cala o toque do pedido que acabou de chegar.
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) OrderAlerts(context).calar() } }
+                .navigationBarsPadding(),
             contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

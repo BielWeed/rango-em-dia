@@ -63,7 +63,7 @@ class DuvidasTest {
     @Test fun recadoComACasaFechadaSoOQueEhDoPedidoDele() {
         for (d in listOf("pode deixar na portaria", "entrega na portaria, por favor", "esqueci uma marmita", "manda talher", "muda pra rua nova")) assertTrue(d, recadoDoPedido(d, loja))
         for (d in listOf("voces abrem amanha?", "ainda estao abertos?", "o mesmo de sempre", "aceita cartao?", "esqueci de perguntar, aceita cartao?", "quero pedir uma marmita", "uma marmita")) assertFalse(d, recadoDoPedido(d, loja))
-        for (d in listOf("pode trocar o pagamento pra cartao?", "da pra mudar pra pix?", "pode mudar o endereco de entrega?", "esqueci uma coca, posso pagar no cartao?")) {
+        for (d in listOf("pode trocar o pagamento pra cartao?", "da pra mudar pra pix?", "pode mudar o endereco de entrega?", "esqueci uma coca, posso pagar no cartao?", "esqueci de confirmar o troco, e pra 100", "esqueci de ver o troco, leva pra 50")) {
             assertEquals(d, EmPalavras.RECADO, menuEmPalavras(d, loja, temPedido = true)); assertTrue("casa fechada: $d", recadoDoPedido(d, loja))
         }
         assertNull("tem resposta pronta", menuEmPalavras("esqueci de perguntar, aceita cartao?", loja, temPedido = true))
