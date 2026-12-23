@@ -634,7 +634,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         // Repetiu um já tirado (quer de volta?): a tela fica, com "Escolher de novo", em vez de fechar como se tivesse entendido.
         if (casa.umPorVez && !disseFim && (juntas.size < retiraveis.size || juntas.size == m.marcados.size)) {
             val repetidas = retiraveis.filter { it.chave in chaves }.map { it.nome }
-            return mostrar(m.copy(marcados = juntas), if (juntas.size == m.marcados.size) listOf(Avisos.jaEscolhido(repetidas)) else emptyList())
+            return mostrar(m.copy(marcados = juntas), if (juntas.size == m.marcados.size) listOf(Avisos.jaTirei(repetidas)) else emptyList())
         }
         val r = m.rascunho
         if (r != null) return continuar(m.copy(tela = Tela.COMO_QUER, rascunho = r.copy(escolhas = r.escolhas.copy(semIngredientes = juntas.toSet())), marcados = emptyList()), refeita = encheu)

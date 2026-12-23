@@ -815,8 +815,10 @@ internal class ContatosImportacao(
             marcadores += MarcadorGravado(id, contato.nome, umNumeroSo = numerosDistintos(contato).size <= 1)
         }
 
-        /** O dono pediu o bloqueio de novo e o marcador já existia: vale a hora de agora, mais nova que qualquer desbloqueio à mão. */
-        /** [variosNumeros]: o contato ganhou outro número desde o bloqueio; sem a marca, o primeiro que escrevesse gastaria o marcador. */
+        /**
+         * O dono pediu o bloqueio de novo e o marcador já existia: vale a hora de agora, mais nova que qualquer desbloqueio à mão.
+         * [variosNumeros]: o contato ganhou outro número desde o bloqueio; sem a marca, o primeiro que escrevesse gastaria o marcador.
+         */
         private suspend fun renovarMarcadores(nome: String, ids: List<String>, variosNumeros: Boolean) {
             val chavesDoNome = chavesDoMarcador(nome)
             val doNome = conversas.filter { isContactPreBlock(it) && contactNameKey(it.displayLabel) in chavesDoNome }

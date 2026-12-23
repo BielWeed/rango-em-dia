@@ -449,6 +449,11 @@ class OrderConversationCoordinator(
             fromTypedAddress && outcome.step == OrderStep.PEDIDO && outcome.state.pedido.parte == Parte.CONFERE_ENDERECO && outboxId != null ->
                 outcome.state.copy(addressPromptOutboxId = outboxId)
 
+            // "Rua X, 120", "aceita cartão?" e logo "ap 302": a conferência saiu de novo com a resposta, e o endereço segue aberto até ela chegar.
+            outcome.step == OrderStep.PEDIDO && outcome.state.pedido.parte == Parte.CONFERE_ENDERECO && outboxId != null &&
+                stored?.state?.let { it.addressPromptOutboxId != null && it.pedido.parte == Parte.CONFERE_ENDERECO && it.pedido.endereco == outcome.state.pedido.endereco } == true ->
+                outcome.state.copy(addressPromptOutboxId = outboxId)
+
             outcome.state.addressPromptOutboxId != null ->
                 outcome.state.copy(addressPromptOutboxId = null)
 

@@ -366,7 +366,8 @@ class OperationalMessageProcessor(
         suspend fun esperaEsquecida(binding: ConversationBinding, eventos: List<OperationalEvent>, agora: Long): Boolean {
             if (binding.paused || binding.lastProcessedAt <= 0L || agora - binding.lastProcessedAt < HumanWaiting.ESPERA_ESQUECIDA_MS) return false
             if (!isWaitingForStore(binding, db.dao().conversation(batch.identityHash))) return false
-            val novos = eventos.filter { it.timestamp > binding.lastProcessedAt }
+            // O que é de antes de a automação valer (cópia restaurada) o robô não vai responder: também não encerra a espera.
+            val novos = eventos.filter { it.timestamp > maxOf(binding.lastProcessedAt, binding.automationSince) }
             // A casa falou agora: quem manda é a pausa de 1 hora dela.
             return novos.any { !it.own && routable(it) } && novos.none { it.own }
         }

@@ -318,8 +318,8 @@ internal object ContatosTextos {
     }
 
     private fun fraseBloqueioParcial(nomes: List<String>): String = if (nomes.size == 1) {
-        "${nomes[0]} volta a receber resposta em um dos números; o outro continua bloqueado."
+        "${nomes[0]} continua bloqueado em outra conversa."
     } else {
-        "${listaDeNomes(nomes)} voltam a receber resposta em um dos números; os outros continuam bloqueados."
+        "${listaDeNomes(nomes)} continuam bloqueados em outra conversa."
     }
 }

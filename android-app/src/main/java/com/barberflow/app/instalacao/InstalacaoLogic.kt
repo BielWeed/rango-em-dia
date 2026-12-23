@@ -352,7 +352,7 @@ private fun buildRobotChecklistItem(robot: RobotStatus?): ChecklistItem {
         return ChecklistItem(
             id = CHECKLIST_ROBOT_ID,
             title = "Colocar o nome da casa",
-            subtitle = UNREGISTERED_STORE_WARNING,
+            subtitle = "Sem ele o robô não responde.",
             state = CheckState.PENDING,
             target = Destination.Tab(MainTab.ADEGA),
         )

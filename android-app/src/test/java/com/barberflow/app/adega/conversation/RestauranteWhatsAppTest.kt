@@ -914,6 +914,20 @@ class RestauranteWhatsAppTest {
         assertTrue(fake.sent.last().second, fake.sent.last().second.contains("1 Fazer pedido"))
     }
 
+    /** A cópia restaurada liga o robô de novo: o que já estava na bandeja antes disso ele não responde, e a espera não pode sumir calada. */
+    @Test
+    fun `message older than the restored robot does not end the wait`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); assertHouseCalled("manda talher por favor")
+        now += 4 * 60 * 60_000L
+        val conversa = requireNotNull(db.dao().messagingBinding(chat))
+        db.dao().saveMessagingBinding(conversa.copy(automationSince = now))
+        val antes = fake.sent.size
+        processor().process(batch(event("viram meu recado?", time = now - 2 * 60_000L)))
+        assertTrue("a casa ainda precisa ver", isWaitingForStoreNow(db, chat)); assertEquals(antes, fake.sent.size)
+        assertEquals(SendResult.Sent, say("oi")); assertFalse(isWaitingForStoreNow(db, chat))
+    }
+
     @Test
     fun `client who erases the data leaves no notice behind`() = runBlocking<Unit> {
         seedCasaDaPraca()
@@ -1115,12 +1129,23 @@ class RestauranteWhatsAppTest {
         assertEquals("Rua das Flores, 120", pedido.endereco); assertEquals(Parte.CONFERE_ENDERECO, pedido.parte)
         assertTrue(fake.sent.last().second, "Aceitamos " in fake.sent.last().second)
         assertTrue(fake.sent.last().second, "Confira o endereço" in fake.sent.last().second)
-        assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1"))
+        assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1")); assertEquals(Parte.RESUMO, pedido().parte); assertEquals(SendResult.Sent, say("2"))
         assertEquals(Parte.OBSERVACAO, requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido.parte)
         baloes("sem cebola", "aceita pix?")
         val noResumo = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
         assertEquals("sem cebola", noResumo.observacao); assertEquals(Parte.RESUMO, noResumo.parte)
         assertTrue(fake.sent.last().second, "Aceitamos " in fake.sent.last().second)
+    }
+
+    @Test
+    fun `piece of the address sent after a question still reaches the courier`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart(); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1"))
+        baloes("Rua das Flores, 120", "aceita cartão?", "ap 302")
+        val pedido = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
+        assertEquals("Rua das Flores, 120, ap 302", pedido.endereco); assertEquals(Parte.CONFERE_ENDERECO, pedido.parte)
+        assertTrue(fake.sent.last().second, "ap 302" in fake.sent.last().second)
+        assertEquals(SendResult.Sent, say("1")); assertEquals("depois de lida, a próxima resposta é da tela", Parte.PAGAMENTO, pedido().parte)
     }
 
     @Test

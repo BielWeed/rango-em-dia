@@ -308,7 +308,7 @@ class AvisosDoRoboScreenTest : ShellHarness() {
         // "Pedidos da casa" desligado: a tela de Pedidos precisa dizer, senão o pedido novo chega calado.
         blockChannel(OrderAlerts.CHANNEL_ID)
         val orderBlocked = launch(AppNavigationState().navigate(Destination.Tab(com.barberflow.app.ui.shell.MainTab.PEDIDOS)))
-        orderBlocked.shows("Robô atendendo", "Um aviso está desligado no celular: Pedidos da casa", "Ligar avisos")
+        orderBlocked.shows("Robô atendendo", "Aviso desligado no celular: Pedidos da casa", "Ligar avisos")
         orderBlocked.doesNotShow("Avisos desligados: se o robô parar, você não fica sabendo.")
         unblockChannel(OrderAlerts.CHANNEL_ID)
 
@@ -325,7 +325,7 @@ class AvisosDoRoboScreenTest : ShellHarness() {
         val storeBlocked = relaunch(AppNavigationState().navigate(Destination.Tab(com.barberflow.app.ui.shell.MainTab.PEDIDOS)))
         storeBlocked.shows(
             "Robô atendendo",
-            "Um aviso está desligado no celular: Cliente pediu a casa",
+            "Aviso desligado no celular: Cliente pediu a casa",
             "Ligar avisos",
         )
         storeBlocked.doesNotShow("Avisos desligados: se o robô parar, você não fica sabendo.")
@@ -343,7 +343,7 @@ class AvisosDoRoboScreenTest : ShellHarness() {
 
         blockChannel(OrderAlerts.CHANNEL_ID)
         val orderBlocked = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)))
-        orderBlocked.shows("Um aviso está desligado no celular: Pedidos da casa")
+        orderBlocked.shows("Aviso desligado no celular: Pedidos da casa")
         orderBlocked.doesNotShow(
             "Avisos desligados: se o robô parar, você não fica sabendo.",
             "Avisos ligados: o celular te avisa se o robô parar",
@@ -352,7 +352,7 @@ class AvisosDoRoboScreenTest : ShellHarness() {
 
         blockChannel(BlindWindowNotice.CHANNEL_ID)
         val blindBlocked = relaunch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)))
-        blindBlocked.shows("Um aviso está desligado no celular: Clientes sem resposta")
+        blindBlocked.shows("Aviso desligado no celular: Clientes sem resposta")
         blindBlocked.doesNotShow(
             "Avisos ligados: o celular te avisa se o robô parar",
             "Avisos desligados: se o robô parar, você não fica sabendo.",

@@ -318,9 +318,9 @@ internal class RobotAlerts(
         const val SOUND_GUARD_MS = 30 * 60_000L
 
         const val TITLE_STOPPED = "O robô parou de responder no WhatsApp"
-        const val TITLE_DATA_DAMAGED = "Os dados deste celular se danificaram"
+        const val TITLE_DATA_DAMAGED = "Os dados do aplicativo se danificaram"
         const val TEXT_DATA_DAMAGED =
-            "O robô foi desligado e ninguém recebe resposta automática. Toque aqui para escolher como continuar."
+            "O robô está desligado e não responde ninguém. Toque aqui para resolver."
         const val TEXT_FALHAS =
             "Algumas respostas não saíram e ele parou por segurança. Toque aqui, confira as conversas e ligue o robô de novo."
         const val TEXT_DESCONECTADO = "O celular desligou o robô. Toque aqui para ligar de novo."

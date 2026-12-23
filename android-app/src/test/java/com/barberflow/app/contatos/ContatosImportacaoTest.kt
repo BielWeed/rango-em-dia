@@ -3387,11 +3387,11 @@ class ContatosImportacaoTest {
         assertTrue("o marcador ainda é apagado", runBlocking { clientes.contactPreBlocks() }.isEmpty())
         assertTrue("a conversa alterada continua bloqueada", runBlocking { dao.messagingBinding(chatX) }!!.blocked)
         assertEquals(
-            "1 contato é desbloqueado em parte. João volta a receber resposta em um dos números; o outro continua bloqueado. Desbloqueie em Clientes.",
+            "1 contato é desbloqueado em parte. João continua bloqueado em outra conversa. Desbloqueie em Clientes.",
             ContatosTextos.desfazerTexto(previsao),
         )
         assertEquals(
-            "João volta a receber resposta em um dos números; o outro continua bloqueado. Desbloqueie em Clientes.",
+            "João continua bloqueado em outra conversa. Desbloqueie em Clientes.",
             ContatosTextos.desfeitoTexto(efeito),
         )
     }
@@ -3588,11 +3588,11 @@ class ContatosImportacaoTest {
         assertTrue(efeito.seguemBloqueados.isEmpty())
         assertEquals(listOf("Diego"), efeito.desbloqueadosEmParte)
         assertEquals(
-            "1 contato é desbloqueado em parte. Diego volta a receber resposta em um dos números; o outro continua bloqueado. Desbloqueie em Clientes.",
+            "1 contato é desbloqueado em parte. Diego continua bloqueado em outra conversa. Desbloqueie em Clientes.",
             ContatosTextos.desfazerTexto(previsao),
         )
         assertEquals(
-            "Diego volta a receber resposta em um dos números; o outro continua bloqueado. Desbloqueie em Clientes.",
+            "Diego continua bloqueado em outra conversa. Desbloqueie em Clientes.",
             ContatosTextos.desfeitoTexto(efeito),
         )
     }

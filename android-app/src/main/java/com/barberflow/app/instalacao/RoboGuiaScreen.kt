@@ -623,7 +623,7 @@ fun RoboGuiaScreen(
                         EstadoFinalRoboGuia.PRECISA_CADASTRAR_LOJA -> {
                             AcaoFinalRoboCard(
                                 titulo = UNREGISTERED_STORE_WARNING,
-                                explicacao = "Os 3 passos estão prontos, mas falta o nome da casa, na aba Casa.",
+                                explicacao = "Os 3 passos estão prontos.",
                                 erro = null,
                                 rotuloBotao = "Colocar o nome da casa",
                                 botaoHabilitado = true,

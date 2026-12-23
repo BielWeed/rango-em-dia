@@ -113,14 +113,14 @@ class FuncionamentoAvisosTest {
             null,
         ).single { it.id == "alerts" }
         assertEquals(FuncionamentoStatusTone.ATTENTION, oneOrder.tone)
-        assertEquals("Um aviso está desligado no celular: Pedidos da casa", oneOrder.text)
+        assertEquals("Aviso desligado no celular: Pedidos da casa", oneOrder.text)
 
         val oneBlind = buildFuncionamentoAvisosLines(
             ok.copy(alertsEnabled = false, alertsState = RobotAlertsState.ChannelsOff(listOf("Clientes sem resposta"))),
             null,
         ).single { it.id == "alerts" }
         assertEquals(FuncionamentoStatusTone.ATTENTION, oneBlind.tone)
-        assertEquals("Um aviso está desligado no celular: Clientes sem resposta", oneBlind.text)
+        assertEquals("Aviso desligado no celular: Clientes sem resposta", oneBlind.text)
 
         val two = buildFuncionamentoAvisosLines(
             ok.copy(
@@ -161,7 +161,7 @@ class FuncionamentoAvisosTest {
         val ordersOnly = buildAlertsOffLine(
             ok.copy(alertsEnabled = false, alertsState = RobotAlertsState.ChannelsOff(listOf("Pedidos da casa"))),
         )!!
-        assertEquals("Um aviso está desligado no celular: Pedidos da casa", ordersOnly.text)
+        assertEquals("Aviso desligado no celular: Pedidos da casa", ordersOnly.text)
         assertNull(
             buildAlertsOffLine(
                 ok.copy(alertsEnabled = false, alertsState = RobotAlertsState.ChannelsOff(listOf("Clientes sem resposta"))),
@@ -173,7 +173,7 @@ class FuncionamentoAvisosTest {
                 alertsState = RobotAlertsState.ChannelsOff(listOf("Clientes sem resposta", "Pedidos da casa")),
             ),
         )!!
-        assertEquals("Um aviso está desligado no celular: Pedidos da casa", blindAndOrder.text)
+        assertEquals("Aviso desligado no celular: Pedidos da casa", blindAndOrder.text)
 
         val storeOnly = buildAlertsOffLine(
             ok.copy(
@@ -183,7 +183,7 @@ class FuncionamentoAvisosTest {
                 ),
             ),
         )!!
-        assertEquals("Um aviso está desligado no celular: Cliente pediu a casa", storeOnly.text)
+        assertEquals("Aviso desligado no celular: Cliente pediu a casa", storeOnly.text)
         assertEquals("Ligar avisos", storeOnly.actionLabel)
 
         val storeAndOrder = buildAlertsOffLine(

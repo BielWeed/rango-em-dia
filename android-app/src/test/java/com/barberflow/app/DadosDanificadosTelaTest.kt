@@ -275,9 +275,9 @@ class DadosDanificadosTelaTest {
     @Test fun `dano na abertura mostra a tela propria no lugar do app sem termo tecnico nem de barbearia`() {
         val (_, tela) = appInteiroComDano()
 
-        tela.mostra("O arquivo danificado foi guardado neste celular por até 30 dias")
+        tela.mostra("O robô foi desligado para não responder sem o cardápio e os pedidos.")
         tela.mostra("o cardápio e os pedidos")
-        tela.mostra("o que mudou depois da última cópia se perde")
+        tela.mostra("o que mudou depois dela se perde")
         tela.mostra("Restaurar uma cópia")
         tela.mostra("Começar do zero")
         val tudo = textos().joinToString("\n").lowercase()

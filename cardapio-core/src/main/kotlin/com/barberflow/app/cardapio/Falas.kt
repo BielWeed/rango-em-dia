@@ -52,6 +52,8 @@ internal object Avisos {
     fun mudouOQueTira(nome: String): String = "${limpo(nome)}: a casa mudou o que dá para tirar. Confira se ficou como você quer."
     fun encerrou(cardapio: String): String = "${limpo(cardapio)}: pedidos encerrados por agora."
     fun menor(nome: String): String = "${limpo(nome)} não pode entrar no pedido: é só para maiores de 18."
+    /** Nos ingredientes "já está na lista" soaria como "vai com cebola" a quem pediu sem. */
+    fun jaTirei(nomes: List<String>): String = "Já tirei: ${emListaCurta(nomes.map(::limpo))}."
     fun jaEscolhido(nomes: List<String>): String = "Já está na lista: ${emListaCurta(nomes.map(::limpo))}."
     fun tirei(nome: String): String = "Tirei do pedido: ${limpo(nome)}."
 

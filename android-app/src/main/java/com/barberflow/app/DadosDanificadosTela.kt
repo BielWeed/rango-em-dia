@@ -52,14 +52,12 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal const val TITULO_DADOS_DANIFICADOS = "Os dados deste celular se danificaram"
+internal const val TITULO_DADOS_DANIFICADOS = "Os dados do aplicativo se danificaram"
 internal const val MENSAGEM_FALHA_CONCLUIR = "Não deu para concluir. Tente de novo."
 internal const val TEXTO_LIMPEZA_PENDENTE_RESTAURACAO =
-    "Os pedidos, o cardápio, os clientes e as configurações da cópia foram restaurados — o que mudou depois da última cópia se perdeu. " +
-        "Não deu para limpar todas as configurações do robô; confira em Instalação › Ligar o robô antes de religar."
+    "A cópia foi restaurada; o que mudou depois dela se perdeu. Antes de ligar o robô, confira Instalação › Ligar o robô."
 internal const val TEXTO_LIMPEZA_PENDENTE_ZERAR =
-    "Os pedidos, o cardápio, os clientes, as configurações da casa e os contatos bloqueados começaram vazios. " +
-        "Não deu para limpar todas as configurações do robô; confira em Instalação › Ligar o robô antes de religar."
+    "O aplicativo começou vazio. Antes de ligar o robô, confira Instalação › Ligar o robô."
 
 internal data class LimpezaPendenteDoDano(
     val dano: DanoNoBanco,
@@ -236,14 +234,12 @@ internal fun DadosDanificadosTela(
                     modifier = Modifier.semantics { heading() },
                 )
                 val explicacao = if (dano.guardado) {
-                    "O arquivo danificado foi guardado neste celular por até 30 dias e o robô do WhatsApp foi desligado, " +
-                        "para não responder clientes sem o cardápio e os pedidos.\n\n" +
-                        "Se você tem uma cópia salva, toque em Restaurar uma cópia — o que mudou depois da última cópia se perde. " +
+                    "O robô foi desligado para não responder sem o cardápio e os pedidos.\n\n" +
+                        "Se você tem uma cópia salva, toque em Restaurar uma cópia: o que mudou depois dela se perde. " +
                         "Se não tem, toque em Começar do zero. Depois ligue o robô de novo em Instalação."
                 } else {
-                    "Não deu para guardar o arquivo danificado porque o celular pode estar sem espaço, mas nada foi apagado " +
-                        "e o robô do WhatsApp foi desligado, para não responder clientes sem o cardápio e os pedidos.\n\n" +
-                        "Libere espaço no celular. Se você tem uma cópia salva, toque em Restaurar uma cópia — o que mudou depois da última cópia se perde. " +
+                    "O robô foi desligado e nada foi apagado. O celular pode estar sem espaço: libere espaço antes de continuar.\n\n" +
+                        "Se você tem uma cópia salva, toque em Restaurar uma cópia: o que mudou depois dela se perde. " +
                         "Se não tem, toque em Começar do zero. Depois ligue o robô de novo em Instalação."
                 }
                 Text(

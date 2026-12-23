@@ -129,7 +129,7 @@ class DuvidasTest {
         val x = Fechando(hamburguer().item("xis") { it.copy(retiraveis = it.retiraveis.take(1)) }).comeca().faz("X-salada", "Tirar ingrediente").diz("1")
         x.faz("Mudar"); if (x.p.montagem.tela != Tela.INGREDIENTES) x.diz("${x.opcoes.indexOfFirst { "ingrediente" in it } + 1}")
         assertEquals(x.texto, Tela.INGREDIENTES, x.p.montagem.tela); assertTrue(x.texto, "Está certo assim?" in x.texto)
-        x.diz("1"); assertEquals(Tela.INGREDIENTES, x.p.montagem.tela); assertTrue(x.avisos, "Já está na lista" in x.avisos)
+        x.diz("1"); assertEquals(Tela.INGREDIENTES, x.p.montagem.tela); assertTrue(x.avisos, "Já tirei: " in x.avisos)
     }
 
     @Test fun trocarOTamanhoNaoMostraMarcadoOQueNaoCabe() {

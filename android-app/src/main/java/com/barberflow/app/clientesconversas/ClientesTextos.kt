@@ -221,7 +221,7 @@ internal object ClientesTextos {
     const val DEVOLVER_FALHOU = "Não foi possível devolver ao robô."
     const val DESBLOQUEADA = "Conversa desbloqueada."
     const val DESBLOQUEADA_COM_MARCADOR =
-        "Conversa desbloqueada. Ainda há um bloqueio ligado a ela em Bloqueados. Se for da mesma pessoa, desbloqueie lá também."
+        "Conversa desbloqueada. Ainda há outro bloqueio em Bloqueados: se for a mesma pessoa, desbloqueie lá também."
     const val CONVERSA_NAO_ENCONTRADA = "Conversa não encontrada."
     const val CLIENTE_ATUALIZADO = "Cliente da conversa atualizado."
     const val TROCAR_FALHOU = "Não foi possível trocar o cliente."
@@ -252,8 +252,8 @@ internal object ClientesTextos {
     /** Remover não desbloqueia: com conversa bloqueada, prometer que o robô pergunta o nome seria falso. */
     fun removerMensagem(temBloqueada: Boolean, temAtiva: Boolean): String = when {
         !temBloqueada -> REMOVER_MENSAGEM
-        !temAtiva -> "Ele sai de Clientes, mas continua bloqueado: o robô não responde. Para mudar isso, desbloqueie em Bloqueados."
-        else -> "Ele sai de Clientes. A conversa bloqueada continua bloqueada. Na que está ativa, o robô volta a perguntar o nome."
+        !temAtiva -> "Ele sai de Clientes, mas continua bloqueado: o robô não responde."
+        else -> "Ele sai de Clientes. A conversa bloqueada continua bloqueada; na outra, o robô volta a perguntar o nome."
     }
     const val REMOVER_CONFIRMAR = "Remover"
 
@@ -271,7 +271,7 @@ internal object ClientesTextos {
     const val APAGAR_DADOS_MENSAGEM =
         "Nome, telefone e endereço somem do cadastro. Os pedidos ficam no histórico sem identificar a pessoa, e o número não volta a ser reconhecido. Se houver pedido em andamento, a entrega segue e os dados somem ao finalizar."
     fun apagarDadosMensagem(bloqueadoAntes: Boolean): String =
-        APAGAR_DADOS_MENSAGEM + if (bloqueadoAntes) " O bloqueio pelo nome também sai: se a pessoa escrever, o robô responde." else ""
+        APAGAR_DADOS_MENSAGEM + if (bloqueadoAntes) " O bloqueio também sai: se ela escrever de um número novo, o robô responde." else ""
     const val APAGAR_DADOS_CONFIRMAR = "Confirmar exclusão"
     const val DADOS_APAGADOS = "Dados do cliente apagados."
     const val DADOS_APAGADOS_PEDIDO_ABERTO = "Dados apagados. O pedido em andamento segue até finalizar."

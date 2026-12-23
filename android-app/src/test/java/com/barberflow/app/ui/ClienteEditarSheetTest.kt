@@ -171,7 +171,7 @@ class ClienteEditarSheetTest : ClientesSheetHarness() {
         semear(listOf(gustavo), listOf(bloqueada))
         abrir(gustavo)
         clicar("Remover cliente")
-        mostra("Ele sai de Clientes, mas continua bloqueado: o robô não responde. Para mudar isso, desbloqueie em Bloqueados.")
+        mostra("Ele sai de Clientes, mas continua bloqueado: o robô não responde.")
         clicar("Remover")
         esperar("o cliente saiu") { clienteNoBanco(gustavo.id) == null }
         assertTrue("remover não desbloqueia", binding(bloqueada.conversationId)!!.blocked)
@@ -182,7 +182,7 @@ class ClienteEditarSheetTest : ClientesSheetHarness() {
         semear(listOf(gustavo), listOf(conversa("g1", "Gustavo", gustavo).copy(blocked = true, paused = true), conversa("g2", "Gustavo Reis", gustavo)))
         abrir(gustavo)
         clicar("Remover cliente")
-        mostra("Ele sai de Clientes. A conversa bloqueada continua bloqueada. Na que está ativa, o robô volta a perguntar o nome.")
+        mostra("Ele sai de Clientes. A conversa bloqueada continua bloqueada; na outra, o robô volta a perguntar o nome.")
     }
 
     // ---- Cadastrar e salvar (o formulário que morava na tela) ----------------------------------------------------------------

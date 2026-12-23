@@ -261,7 +261,7 @@ class ClienteDetalheSheetTest : ClientesSheetHarness() {
         esperar("a folha fechou") { !aberta }
         assertNotNull("o outro bloqueio continua", binding(marcador.conversationId))
         assertEquals(
-            listOf("Conversa desbloqueada. Ainda há um bloqueio ligado a ela em Bloqueados. Se for da mesma pessoa, desbloqueie lá também."),
+            listOf("Conversa desbloqueada. Ainda há outro bloqueio em Bloqueados: se for a mesma pessoa, desbloqueie lá também."),
             mensagens.toList(),
         )
     }
@@ -281,7 +281,7 @@ class ClienteDetalheSheetTest : ClientesSheetHarness() {
         esperar("a folha fechou") { !aberta }
         assertTrue("a conversa da outra linha continua bloqueada", binding(conv.conversationId)!!.blocked)
         assertEquals(
-            listOf("Conversa desbloqueada. Ainda há um bloqueio ligado a ela em Bloqueados. Se for da mesma pessoa, desbloqueie lá também."),
+            listOf("Conversa desbloqueada. Ainda há outro bloqueio em Bloqueados: se for a mesma pessoa, desbloqueie lá também."),
             mensagens.toList(),
         )
     }
