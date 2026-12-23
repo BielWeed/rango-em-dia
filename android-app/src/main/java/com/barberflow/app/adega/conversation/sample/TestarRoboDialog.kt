@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
@@ -129,6 +133,10 @@ fun TestarRoboDialog(
         onDismissRequest = onDismiss,
         iconesEscurosNaBarraDeStatus = false,
     ) {
+        // Com o teclado aberto só ficam o cabeçalho, a conversa e o campo: num celular comum o resto não deixaria ler a resposta.
+        val teclado = WindowInsets.ime
+        val densidade = LocalDensity.current
+        val digitando by remember(teclado, densidade) { derivedStateOf { teclado.getBottom(densidade) > 0 } }
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = SimulatorChatWallpaper,
@@ -209,50 +217,52 @@ fun TestarRoboDialog(
                     }
                 }
 
-                // Aviso fixo no topo da conversa de teste
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = SimulatorNoticeBackground,
-                    shadowElevation = 0.5.dp,
-                ) {
-                    Text(
-                        text = TEST_NOTICE_TEXT,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        color = SimulatorNoticeText,
-                        textAlign = TextAlign.Center,
+                if (!digitando) {
+                    // Aviso fixo no topo da conversa de teste
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = SimulatorNoticeBackground,
+                        shadowElevation = 0.5.dp,
+                    ) {
+                        Text(
+                            text = TEST_NOTICE_TEXT,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            color = SimulatorNoticeText,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .ladosLivres()
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+
+                    // Qual dos 15 cardápios de exemplo está em teste
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surface)
                             .ladosLivres()
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
-                }
-
-                // Qual dos 15 cardápios de exemplo está em teste
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface)
-                        .ladosLivres()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    MODELOS.forEach { modelo ->
-                        FilterChip(
-                            selected = modelo.id == modeloId,
-                            onClick = {
-                                if (modelo.id != modeloId) {
-                                    modeloId = modelo.id
-                                    simulator.trocarModelo(modelo.id)
-                                }
-                            },
-                            label = { Text(modelo.nome, maxLines = 1, softWrap = false) },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        )
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MODELOS.forEach { modelo ->
+                            FilterChip(
+                                selected = modelo.id == modeloId,
+                                onClick = {
+                                    if (modelo.id != modeloId) {
+                                        modeloId = modelo.id
+                                        simulator.trocarModelo(modelo.id)
+                                    }
+                                },
+                                label = { Text(modelo.nome, maxLines = 1, softWrap = false) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            )
+                        }
                     }
                 }
 
@@ -318,60 +328,62 @@ fun TestarRoboDialog(
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = "Teste cada tipo de cardápio",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                )
-
-                                OutlinedButton(
-                                    onClick = {
-                                        simulator.restart()
-                                        inputText = ""
-                                    },
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                    shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.surface,
-                                        contentColor = MaterialTheme.colorScheme.onSurface,
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            if (!digitando) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
-                                        text = "Recomeçar",
+                                        text = "Teste cada tipo de cardápio",
                                         style = MaterialTheme.typography.labelLarge,
-                                        maxLines = 1,
-                                        softWrap = false,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                    )
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            simulator.restart()
+                                            inputText = ""
+                                        },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.surface,
+                                            contentColor = MaterialTheme.colorScheme.onSurface,
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    ) {
+                                        Text(
+                                            text = "Recomeçar",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    SimulatorMediaButton(
+                                        label = "📍 Localização",
+                                        onClick = { scope.launch { simulator.sendLocation() } },
+                                    )
+                                    SimulatorMediaButton(
+                                        label = "🎤 Áudio",
+                                        onClick = { scope.launch { simulator.sendAudio() } },
+                                    )
+                                    SimulatorMediaButton(
+                                        label = "📷 Foto",
+                                        onClick = { scope.launch { simulator.sendPhoto() } },
                                     )
                                 }
-                            }
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                SimulatorMediaButton(
-                                    label = "📍 Localização",
-                                    onClick = { scope.launch { simulator.sendLocation() } },
-                                )
-                                SimulatorMediaButton(
-                                    label = "🎤 Áudio",
-                                    onClick = { scope.launch { simulator.sendAudio() } },
-                                )
-                                SimulatorMediaButton(
-                                    label = "📷 Foto",
-                                    onClick = { scope.launch { simulator.sendPhoto() } },
-                                )
                             }
 
                             Row(
