@@ -132,6 +132,15 @@ class ReconferirTest {
         assertEquals(Tela.ITENS, c.m.tela); assertEquals("Cerveja 600 ml não pode entrar no pedido: é só para maiores de 18.", c.avisos)
     }
 
+    /** Disse ter 18 no carrinho e "menos de 18" ao repetir: a cerveja que já estava lá não pode seguir. */
+    @Test fun menosDeDezoitoAoRepetirValeParaOPedidoTodo() {
+        val feito = marmitaCom().bebida("Cerveja", idade = "1"); val so = feito.carrinho.drop(1)
+        val c = Conversa(marmita().comBebidas()).also { it.m = Montagem(maiorDeIdade = true, carrinho = feito.carrinho) }.repete(so).diz("2")
+        assertEquals(false, c.m.maiorDeIdade)
+        val fechando = reconferir(c.m, c.casa) as Passo.Conferido; assertEquals(listOf("marmita"), fechando.montagem.carrinho.map { it.itemId })
+        assertEquals("sem segunda chance com o carrinho vazio", false, Conversa(marmita().comBebidas()).repete(so).diz("2").m.maiorDeIdade)
+    }
+
     @Test fun repetirDepoisDoTurnoEhItemNovo() {
         val c = Conversa(marmita(), quando = "2026-12-25T14:05:00", turnos = almoco).repete(marmitaCom().carrinho)
         assertTrue("não tem os 15 minutos", c.passo is Passo.NadaAVenda)

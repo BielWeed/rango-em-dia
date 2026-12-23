@@ -1177,6 +1177,32 @@ class RestauranteWhatsAppTest {
     }
 
     @Test
+    fun `note sent in two balloons keeps both and the summary still needs an answer`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("2")); baloes("sem cebola", "e manda talher", "1")
+        assertEquals(Parte.RESUMO to "sem cebola, e manda talher", pedido().let { it.parte to it.observacao })
+        assertTrue("o 1 antes de ler o resumo não confirma", allOrders().isEmpty()); assertFalse(isWaitingForStoreNow(db, chat))
+        assertEquals(SendResult.Sent, say("1")); assertEquals(1, allOrders().size)
+    }
+
+    /** Apagou os dados: o nome não pode continuar no aviso da bandeja nem na lista de confirmações que não saíram. */
+    @Test
+    fun `erasing the data takes the name out of every notice kept on the phone`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        val ajustes = com.barberflow.app.messaging.MessagingSettings(context); ajustes.clearDismissedConfirmationWarnings()
+        ajustes.recordDismissedConfirmationWarning(com.barberflow.app.messaging.respostaNaoEnviada("Lucas")); ajustes.recordDismissedConfirmationWarning(com.barberflow.app.messaging.respostaNaoEnviada("Bia"))
+        val guardado = context.getSharedPreferences("blind_window_notice", Context.MODE_PRIVATE)
+        val nomes = org.json.JSONArray().put(org.json.JSONObject().put("id", chat).put("name", "Lucas")).put(org.json.JSONObject().put("id", otherChat).put("name", "Bia"))
+        guardado.edit().putLong("window_from", 1L).putString("entries", nomes.toString()).commit()
+        assertEquals(SendResult.Sent, say("Oi")); assertEquals(SendResult.Sent, say("apagar meus dados")); assertEquals(SendResult.Sent, say("1"))
+        for (aviso in avisos.toList()) com.barberflow.app.messaging.OwnerNoticeDelivery.deliver(context, db, aviso)
+        val textos = ajustes.dismissedConfirmationWarnings.map { it.message }
+        assertEquals("o aviso fica, sem o nome", 2, textos.size); assertTrue("$textos", textos.none { "Lucas" in it } && textos.any { "Bia" in it })
+        val restou = guardado.all.toString(); assertFalse(restou, "Lucas" in restou); assertTrue(restou, "Bia" in restou)
+        ajustes.clearDismissedConfirmationWarnings(); guardado.edit().clear().commit()
+    }
+
+    @Test
     fun `second choice by name right after the first is not lost`() = runBlocking<Unit> {
         seedCasaDaPraca()
         val pronto = com.barberflow.app.adega.conversation.sample.SampleRestaurante.cardapio("marmita")

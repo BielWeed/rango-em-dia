@@ -404,7 +404,7 @@ sealed interface OrderReply {
     data object LgpdConfirm : OrderReply
 
     /** Confirmação de exclusão de dados LGPD (`lgpd_deleted`). */
-    data class LgpdDeleted(val openOrderNumber: Int? = null) : OrderReply
+    data class LgpdDeleted(val openOrderNumber: Int? = null, val falarComACasa: Boolean = false) : OrderReply
 
     /**
      * "Cancelar" na confirmação do APAGAR com a loja FECHADA e cadastro completo: diz que nada foi apagado e traz o aviso

@@ -35,6 +35,9 @@ sealed interface OwnerNotice {
      */
     data class LeftWaiting(val conversationId: String, val resetThrottle: Boolean = false) : OwnerNotice
 
+    /** O cliente apagou os dados: [nomes] (o do cadastro e o do contato) saem de tudo que o celular da casa guarda ou mostra. */
+    data class DadosApagados(val conversationId: String, val nomes: List<String>) : OwnerNotice
+
     /** Chegou o que o robô não resolve (áudio, foto, comprovante de Pix) ou ele não entendeu: a casa precisa abrir a conversa. */
     data class PrecisaOlhar(val conversationId: String, val motivo: AttentionReason, val at: Long = System.currentTimeMillis()) : OwnerNotice
 
@@ -71,6 +74,10 @@ internal object OwnerNoticeDelivery {
                     StoreRequestAlerts(context).ownerReturned(notice.conversationId)
                 } else {
                     StoreRequestAlerts(context).clienteVoltou(notice.conversationId)
+                }
+                is OwnerNotice.DadosApagados -> {
+                    BlindWindowNotice(context).esquecer(notice.conversationId)
+                    MessagingSettings(context).esquecerNomes(notice.nomes)
                 }
                 is OwnerNotice.PrecisaOlhar -> deliverOlhar(context, db, notice)
                 is OwnerNotice.OrderCreated -> deliverOrder(context, db, notice.orderId, OrderNoticeKind.CREATED)

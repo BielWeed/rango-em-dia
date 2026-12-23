@@ -430,9 +430,10 @@ fun CardapioDaCasa.comEtapa(
     )
 }
 
+/** Sem acento: quem digita no celular escreve "cachaca" e "uisque". */
 private val BEBIDAS_ALCOOLICAS = setOf(
-    "cerveja", "cervejas", "chope", "chopp", "vinho", "vinhos", "caipirinha", "caipiroska", "caipivodka", "vodka", "vodca", "gin", "whisky", "uísque", "rum",
-    "cachaça", "pinga", "licor", "saquê", "espumante", "tequila",
+    "cerveja", "cervejas", "chope", "chopp", "vinho", "vinhos", "caipirinha", "caipiroska", "caipivodka", "vodka", "vodca", "gin", "whisky", "whiskey", "uisque", "rum",
+    "cachaca", "pinga", "licor", "saque", "espumante", "tequila",
     // Marcas que quase todo cardápio escreve sem dizer "cerveja". Antarctica fica fora: também é guaraná.
     "brahma", "skol", "heineken", "itaipava", "budweiser", "amstel", "corona", "eisenbahn", "smirnoff", "campari",
 )
@@ -440,11 +441,13 @@ private val BEBIDAS_ALCOOLICAS = setOf(
 private val SEM_ALCOOL_QUANDO_ZERO = setOf("cerveja", "cervejas", "chope", "chopp", "brahma", "heineken", "budweiser", "itaipava", "amstel", "corona")
 
 /** "Cerveja lata" já nasce com +18 marcado, e a casa pode desmarcar. Esquecer de marcar venderia álcool a menor sem perguntar a idade. */
-fun pareceAlcool(nome: String): Boolean {
-    val palavras = nome.lowercase().split(' ', ',', '.', '/', '-', '(', ')', '+').filter { it.isNotEmpty() }
-    if ("molho" in palavras || nome.lowercase().replace('á', 'a').contains("sem alcool")) return false
+fun pareceAlcool(nome: String): Boolean = nomeSimples(nome).split('+').any(::parteTemAlcool)
+
+private fun parteTemAlcool(nome: String): Boolean {
+    val palavras = nome.split(' ', ',', '.', '/', '-', '(', ')', '+').filter { it.isNotEmpty() }
+    if ("sem alcool" in nome) return false
     // "Filé ao vinho" é comida, e "zero" só tira o álcool de cerveja e chope: gin tônica zero é zero açúcar.
-    val bebidas = palavras.filterIndexed { i, p -> p in BEBIDAS_ALCOOLICAS && palavras.getOrNull(i - 1) !in setOf("ao", "na", "no") }
+    val bebidas = palavras.filterIndexed { i, p -> p in BEBIDAS_ALCOOLICAS && palavras.getOrNull(i - 1) !in setOf("ao", "na", "no") && "molho" !in palavras.take(i) }
     return if ("zero" in palavras) bebidas.any { it !in SEM_ALCOOL_QUANDO_ZERO } else bebidas.isNotEmpty()
 }
 

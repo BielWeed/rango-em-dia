@@ -4,10 +4,17 @@ package com.barberflow.app.cardapio
 enum class EmPalavras { PEDIR, REPETIR, PESSOA, RECADO }
 
 private const val BAIRROS_NA_RESPOSTA = 8
-private val PEDIR_CLARO = Regex("\\b(cardapio|(fazer|faco) (um |o |meu )?pedido|quero (pedir|comprar))\\b")
+private val PEDIR_CLARO = Regex("\\b(cardapio|(fazer|faco) (um |o |meu )?(outro |novo )?pedido|quero (um )?(outro|novo) pedido|quero (pedir|comprar))\\b")
 private val PEDIR_TALVEZ = Regex("\\b(quero|queria|gostaria|pedir|pedido|comprar|encomendar|tem|preco|precos|valor|valores|quanto|qual|quais|sabores|fome|manda|me ve)\\b")
 private val MUDANCA = Regex("\\b(tir(a|ar|em|e)|troc(a|ar|quem|que)|mud(a|ar|em|e)|alter(a|ar)|sem)\\b")
 private val ACRESCENTA = Regex("\\b(esqueci|esquecemos|acrescent\\w*|adicion\\w*|incluir|inclua|coloc\\w*|poe|bota|junta)\\b")
+/** "Quero pedir pra tirar a cebola" é do pedido que já existe, e não outro. */
+private val PEDE_PARA = Regex("\\bquero pedir (pra|para|que)\\b")
+private val RETIRAR_ALGO = Regex("\\bretirar? (a|o|as|os) ([a-z]+)")
+private val O_PEDIDO = setOf("pedido", "encomenda", "comida", "compra", "lanche", "meu", "minha")
+/** "Leva troco pra 100", "vou pagar no cartão": é um aviso, e não a pergunta "vocês aceitam cartão?". */
+private val AVISA_PAGAMENTO = Regex("\\b(lev(a|ar|em|e)|traz|tragam?|mand(a|ar|em)) .*\\b(troco|maquininha|maquina)\\b|\\btroco (pra|para)\\b|\\bvou (querer )?pagar\\b|\\bvai ser (no|em|com)\\b|\\bpago (no|em|com)\\b")
+private val PERGUNTA_PAGAMENTO = Regex("\\b(aceita\\w*|tem|posso|qual|quais|como|da (pra|para)|precisa)\\b")
 private val SO_PERGUNTA = Regex("\\besquec\\w+ (de )?(perguntar|saber)\\b")
 /** O que se diz a quem entrega. "Entrega na portaria" não é pergunta de taxa. */
 private val AO_ENTREGAR = Regex("\\b(portaria|porteir[oa]|campainha|interfone|portao)\\b")
@@ -33,7 +40,7 @@ fun falaDeOutraHora(dito: String): Boolean = OUTRA_HORA.containsMatchIn(dito) &&
  */
 fun menuEmPalavras(dito: String, loja: LojaNoTurno, temPedido: Boolean = false): EmPalavras? = when {
     // "Não é na Rua Ipê, muda para a Rua Nova" e "esqueci uma coca" mexem no pedido que a casa já tem.
-    temPedido && !PEDIR_CLARO.containsMatchIn(dito) && !PEDE_REPETIR.containsMatchIn(dito) && mexeNoPedido(dito, loja) -> EmPalavras.RECADO
+    temPedido && (mudaOPedidoFeito(dito, loja) || avisaPagamento(dito)) -> EmPalavras.RECADO
     NEGA.containsMatchIn(dito) -> null
     PESSOA.containsMatchIn(dito) -> EmPalavras.PESSOA
     PEDE_REPETIR.containsMatchIn(dito) -> EmPalavras.REPETIR
@@ -48,19 +55,33 @@ fun menuEmPalavras(dito: String, loja: LojaNoTurno, temPedido: Boolean = false):
  * "Esqueci de perguntar, aceita cartão?" tem resposta pronta. "Pode trocar o pagamento pra cartão?" não: responder "aceitamos cartão" soaria
  * como um sim, e a casa ficaria sem saber.
  */
-private fun mexeNoPedido(dito: String, loja: LojaNoTurno): Boolean = when {
-    MUDANCA.containsMatchIn(dito) || AO_ENTREGAR.containsMatchIn(dito) -> true
+fun mexeNoPedido(dito: String, loja: LojaNoTurno): Boolean = when {
+    MUDANCA.containsMatchIn(dito) || pedeParaRetirar(dito, loja) || AO_ENTREGAR.containsMatchIn(dito) -> true
     ACRESCENTA.containsMatchIn(dito) -> !(SO_PERGUNTA.containsMatchIn(dito) && respostaDaCasa(dito, loja) != null)
     else -> false
 }
+
+/**
+ * Mudança no pedido que a casa já tem, mesmo junto de outra coisa: "já paguei, troca o endereço", "vai demorar? dá tempo de tirar a cebola?".
+ * "Quero fazer outro pedido sem cebola" e "o mesmo de sempre, sem cebola" são do próximo.
+ */
+fun mudaOPedidoFeito(dito: String, loja: LojaNoTurno): Boolean =
+    (!PEDIR_CLARO.containsMatchIn(dito) || PEDE_PARA.containsMatchIn(dito)) && !PEDE_REPETIR.containsMatchIn(dito) && mexeNoPedido(dito, loja)
+
+/** "Pode retirar a cebola?" é tirar da comida. "Posso retirar o pedido?" e "retirar a marmita" são buscar na casa. */
+private fun pedeParaRetirar(dito: String, loja: LojaNoTurno): Boolean =
+    RETIRAR_ALGO.findAll(dito).any { val oQue = it.groupValues[2]; oQue !in O_PEDIDO && !citaOCardapio(oQue, loja) }
+
+private fun avisaPagamento(dito: String) =
+    (PAGAMENTO.containsMatchIn(dito) || "maqui" in dito) && AVISA_PAGAMENTO.containsMatchIn(dito) && !PERGUNTA_PAGAMENTO.containsMatchIn(dito) && !PEDIR_CLARO.containsMatchIn(dito) && !PEDE_REPETIR.containsMatchIn(dito)
 
 /**
  * Com a casa fechada e um pedido já feito: [dito] é sobre esse pedido? "Vocês abrem amanhã?" e "o mesmo de sempre" são do próximo, e
  * recebem o aviso de casa fechada, que diz quando ela volta.
  */
 fun recadoDoPedido(dito: String, loja: LojaNoTurno): Boolean = when {
+    mudaOPedidoFeito(dito, loja) || avisaPagamento(dito) -> true
     PEDIR_CLARO.containsMatchIn(dito) || PEDE_REPETIR.containsMatchIn(dito) -> false
-    mexeNoPedido(dito, loja) -> true
     listOf(PAGAMENTO, ENTREGA, ONDE, HORARIO).any { it.containsMatchIn(dito) } -> false
     else -> !citaOCardapio(dito, loja)
 }
@@ -85,7 +106,7 @@ private fun citado(dito: String, nome: String) = nome.length >= 3 && Regex("\\b$
 fun respostaDaCasa(dito: String, loja: LojaNoTurno): String? = listOfNotNull(
     if (PAGAMENTO.containsMatchIn(dito)) pagamentos(loja) else null,
     if (ENTREGA.containsMatchIn(dito)) entrega(dito, loja) else null,
-    if (ONDE.containsMatchIn(dito)) onde(loja) else null,
+    if (ONDE.containsMatchIn(dito) && !pedeParaRetirar(dito, loja)) onde(loja) else null,
     if (HORARIO.containsMatchIn(dito)) horario(loja) else null,
 ).ifEmpty { null }?.joinToString("\n")
 

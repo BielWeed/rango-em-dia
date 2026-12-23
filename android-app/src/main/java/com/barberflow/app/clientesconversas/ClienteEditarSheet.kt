@@ -70,6 +70,8 @@ import com.barberflow.app.clientes.formatDuplicatePhoneWarning
 import com.barberflow.app.clientes.isValidClientPhone
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ClientEntity
+import com.barberflow.app.messaging.OwnerNotice
+import com.barberflow.app.messaging.OwnerNoticeDelivery
 import com.barberflow.app.messaging.StoreRequestAlerts
 import com.barberflow.app.ui.theme.BarberColors
 import com.barberflow.app.screens.ScreenHost
@@ -381,11 +383,16 @@ internal fun ClienteEditarSheet(
                             withContext(Dispatchers.Main) { onFechar() }
                             return@runInsideOverlay ClientesTextos.DADOS_JA_APAGADOS
                         }
-                        val conversas = db.clientesDao().bindingsOfClientAll(cliente.id).map { it.conversationId }
+                        val ligadas = db.clientesDao().bindingsOfClientAll(cliente.id)
+                        val conversas = ligadas.map { it.conversationId }
+                        val nomes = listOf(atual.name) + ligadas.map { it.displayLabel }
                         when (val r = RoomCustomerRepository(db).eraseClient(cliente.id, clientesNowEpochMs())) {
                             is EraseResult.Erased -> {
                                 // O aviso na bandeja leva o nome que acabou de ser apagado.
-                                for (conversa in conversas) StoreRequestAlerts(contexto).ownerReturned(conversa)
+                                for (conversa in conversas) {
+                                    StoreRequestAlerts(contexto).ownerReturned(conversa)
+                                    OwnerNoticeDelivery.deliver(contexto, db, OwnerNotice.DadosApagados(conversa, nomes))
+                                }
                                 withContext(Dispatchers.Main) { onFechar() }
                                 if (r.openOrdersKept > 0) ClientesTextos.DADOS_APAGADOS_PEDIDO_ABERTO else ClientesTextos.DADOS_APAGADOS
                             }

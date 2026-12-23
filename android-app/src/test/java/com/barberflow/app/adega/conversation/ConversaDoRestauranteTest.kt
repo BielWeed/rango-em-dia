@@ -153,6 +153,42 @@ class ConversaDoRestauranteTest {
         assertTrue("sem pedido não há o que avisar", semPedido.d.effects.isEmpty())
     }
 
+    /** Passadas 2 horas, ou devolvida pela casa, a conversa está no começo; o recado do pedido aberto recebia só o menu. */
+    @Test fun recadoComAConversaNoComecoChegaACasa() {
+        fun noComeco() = depoisDoPedido().apply { s = OrderConversationState(orderKey = "k0") }
+        for (fala in listOf("tira a cebola, por favor", "tira o tomate também", "manda talher por favor", "pode deixar na portaria", "leva troco pra 100")) chamouACasa(fala, noComeco().diz(fala))
+        for (fala in listOf("oi", "boa noite", "quero fazer outro pedido", "vocês aceitam cartão?", "uma marmita")) assertTrue(fala, noComeco().diz(fala).d.effects.isEmpty())
+        assertEquals("o menu também entende", OrderStep.PEDIDO, noComeco().diz("oi", "quero fazer outro pedido").s.step)
+    }
+
+    /** A mudança vinha junto de "já paguei" ou "vai demorar?", e o robô respondia só a situação do pedido. */
+    @Test fun mudancaJuntoDeOutraPerguntaChegaACasa() {
+        for (fala in listOf("Já paguei, troca o endereço pra Rua Nova, 50", "Vai demorar? Dá tempo de tirar a cebola?", "Já saiu? Esqueci de pedir uma coca", "quero pedir pra tirar a cebola", "pode retirar a cebola?")) {
+            chamouACasa(fala, depoisDoPedido().diz(fala)); chamouACasa("no menu: $fala", depoisDoPedido().diz("oi", fala))
+        }
+    }
+
+    @Test fun comidaQueChegouRuimChamaACasa() {
+        for (fala in listOf("a marmita chegou fria", "veio tudo frio", "chegou sem a coca", "o frango está cru", "a pizza veio toda queimada")) chamouACasa(fala, depoisDoPedido().diz("oi", fala))
+        chamouACasa("montando outro", naEntrega().diz("a de ontem chegou fria"))
+    }
+
+    /** Entrou em "Entregar" ou em "com troco" por engano: o 0 voltava ao menu, mas a escolha errada continuava. */
+    @Test fun zeroSoltaAEscolhaQueNaoChegouAoFim() {
+        assertEquals(Parte.RECEBER, naEntrega().diz("1", "0", "1", "1").s.pedido.parte)
+        val p = naEntrega().diz("2"); val troco = p.fala!!.lines().first { "troco" in it.lowercase() && "sem" !in it.lowercase() }.substringBefore(' ')
+        p.diz(troco); assertEquals(Parte.TROCO, p.s.pedido.parte)
+        p.diz("0", "1", "1"); assertEquals(p.fala, Parte.PAGAMENTO, p.s.pedido.parte); assertEquals("a retirada fica", Recebimento.RETIRADA, p.s.pedido.recebimento)
+    }
+
+    @Test fun observacaoEmFormaDePerguntaEhGravada() {
+        for (fala in listOf("Pode entregar na portaria?", "Pode retirar a cebola?")) {
+            val p = naEntrega().diz("2", "1"); assertEquals(Parte.RESUMO, p.s.pedido.parte)
+            p.diz("2"); assertEquals(Parte.OBSERVACAO, p.s.pedido.parte); p.diz(fala)
+            assertEquals(fala, p.s.pedido.observacao); assertEquals(Parte.RESUMO, p.s.pedido.parte)
+        }
+    }
+
     @Test fun pedidoEsquecidoDeOutroDiaNaoEhMaisAssunto() {
         val p = depoisDoPedido().apply { abertos = abertos.map { it.copy(createdAt = MEIO_DIA - 13 * 3_600_000L) }; s = OrderConversationState(orderKey = "k0") }
         p.diz("cadê meu pedido?"); assertFalse(p.fala, "#14" in p.fala!!)

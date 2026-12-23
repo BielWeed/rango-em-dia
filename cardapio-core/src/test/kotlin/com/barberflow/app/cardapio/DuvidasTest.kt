@@ -71,6 +71,29 @@ class DuvidasTest {
         assertTrue("em rajada, antes de o menu sair", dizAlgoDoMenu("esqueci uma coca"))
     }
 
+    /** "Quero pedir" e "retirar" enganavam: um abria outro pedido, o outro respondia onde a casa fica. */
+    @Test fun pedidoDeMudancaComPalavraDeOutraCoisa() {
+        for (d in listOf("quero pedir pra tirar a cebola", "pode retirar a cebola?", "da pra retirar o tomate da marmita?", "leva troco pra 100", "pode levar troco pra 100?", "vou pagar no cartao", "traz a maquininha")) {
+            assertEquals(d, EmPalavras.RECADO, menuEmPalavras(d, loja, temPedido = true)); assertTrue("casa fechada: $d", recadoDoPedido(d, loja))
+        }
+        for (d in listOf("quero fazer outro pedido", "quero outro pedido", "fazer um novo pedido sem cebola", "quero pedir uma marmita sem salada")) assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja, temPedido = true))
+        for (d in listOf("posso retirar o pedido?", "posso retirar a marmita ai?", "tem troco pra 100?", "posso pagar no cartao?", "aceita cartao")) assertTrue(d, menuEmPalavras(d, loja, temPedido = true) != EmPalavras.RECADO)
+        assertNull("tirar a cebola não é perguntar onde fica", respostaDaCasa("pode retirar a cebola?", loja))
+        assertTrue("onde retirar, sim", respostaDaCasa("posso retirar o pedido?", loja)!!.startsWith("Ficamos em "))
+    }
+
+    @Test fun observacaoEmDoisBaloes() {
+        assertEquals("sem cebola, e manda talher", observacaoCom("sem cebola", "e manda talher")); assertEquals("sem cebola, pode mandar talher", observacaoCom("sem cebola", "pode mandar talher?"))
+        for (d in listOf("1", "sim", "Confirmar", "nada", "👍")) assertNull(d, observacaoCom("sem cebola", d))
+        assertNull("não corta pela metade", observacaoCom("a".repeat(MAX_TEXTO - 3), "talher"))
+    }
+
+    /** Apertou "Entregar" sem querer: as palavras de retirada valem também na lista de bairros. */
+    @Test fun vouBuscarNaListaDeBairrosTrocaParaRetirada() {
+        val f = marmitaPronta().faz("Fechar", "Entrega"); assertEquals(Parte.BAIRRO, f.parte)
+        f.diz("vou buscar"); assertEquals(Recebimento.RETIRADA, f.p.recebimento); assertEquals(Parte.PAGAMENTO, f.parte)
+    }
+
     @Test fun bairroMaisCompridoVence() {
         val dois = loja.copy(bairros = listOf(Bairro("a", "São José", 500), Bairro("b", "São José Operário", 900)))
         assertTrue(respostaDaCasa("entrega no sao jose operario?", dois)!!.startsWith("Entregamos em São José Operário (R$ 9,00)."))

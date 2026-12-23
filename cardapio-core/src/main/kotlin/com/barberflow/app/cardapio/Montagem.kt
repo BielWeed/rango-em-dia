@@ -153,8 +153,11 @@ internal fun mostrarCarrinho(m: Montagem, casa: CasaNoTurno, avisos: List<String
 /** Larga o que estava pela metade. O carrinho fica, e uma conferência interrompida devolve o carrinho de antes dela. */
 fun Montagem.semPendencia(): Montagem = when (val k = conferencia) {
     null -> Montagem(maiorDeIdade = maiorDeIdade, carrinho = carrinho)
-    else -> Montagem(maiorDeIdade = k.idadeAntes, carrinho = k.originais)
+    else -> Montagem(maiorDeIdade = idadeDepoisDe(k), carrinho = k.originais)
 }
+
+/** Desistir de repetir devolve a resposta de antes, mas "menos de 18" dito agora vale para o pedido todo: a cerveja que já estava no carrinho sai ao fechar. */
+private fun Montagem.idadeDepoisDe(k: EmConferencia): Boolean? = if (maiorDeIdade == false) false else k.idadeAntes
 
 /** Pergunta em que cabe mais de uma escolha. */
 internal fun aceitaVarias(m: Montagem) = m.tela == Tela.INGREDIENTES || (m.tela == Tela.ETAPA && m.limite.max > 1)
@@ -745,7 +748,7 @@ internal class Motor(private val casa: CasaNoTurno) {
 
     private fun conferido(m: Montagem, k: EmConferencia, avisos: List<String>): Passo {
         // Nada do pedido antigo está à venda: o carrinho que ele já tinha continua como estava.
-        val fica = if (k.repetindo && m.carrinho.isEmpty()) m.copy(carrinho = k.originais, maiorDeIdade = k.idadeAntes) else m
+        val fica = if (k.repetindo && m.carrinho.isEmpty()) m.copy(carrinho = k.originais, maiorDeIdade = m.idadeDepoisDe(k)) else m
         val pronta = fica.copy(conferencia = null).semPendencia()
         if (m.carrinho.isEmpty()) return abrir(pronta, (avisos + k.mudancas.map(Avisos::mudanca)).distinct(), refeita = true)
         return Passo.Conferido(pronta.copy(tela = Tela.CARRINHO), k.mudancas, k.repetindo)

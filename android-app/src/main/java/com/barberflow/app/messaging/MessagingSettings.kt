@@ -7,6 +7,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
+/** [nome] nulo ou vazio: cliente sem nome, ou que apagou os dados. */
+internal fun respostaNaoEnviada(nome: String?): String =
+    "A resposta do pedido de ${nome?.trim()?.ifEmpty { null } ?: "cliente"} já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp."
+
 data class DismissedConfirmationWarning(
     val message: String,
     val recordedAt: Long,
@@ -187,6 +191,28 @@ class MessagingSettings(
     internal fun isConfirmationWarningRecorded(outboxId: String): Boolean = synchronized(operationalLock) {
         val clean = outboxId.trim()
         clean.isNotEmpty() && clean in readWarnedConfirmationOutboxIds()
+    }
+
+    /**
+     * O cliente apagou os dados: o nome dele sai dos avisos guardados. O aviso fica, sem nome, porque a casa ainda precisa conferir a conversa.
+     */
+    internal fun esquecerNomes(nomes: Collection<String>) = synchronized(operationalLock) {
+        val limpos = nomes.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (limpos.isEmpty()) return@synchronized
+        val avisos = readDismissedConfirmationWarnings()
+        val sem = avisos.map { a -> if (limpos.any { a.message == respostaNaoEnviada(it) }) a.copy(message = respostaNaoEnviada(null)) else a }.distinctBy { it.message }
+        val editor = preferences.edit()
+        if (sem != avisos) {
+            val array = JSONArray()
+            for (item in sem) array.put(JSONObject().put("message", item.message).put("recordedAt", item.recordedAt))
+            editor.putString(KEY_DISMISSED_CONFIRMATIONS, array.toString())
+        }
+        val diagnostico = preferences.getString("diagnostic", null).orEmpty()
+        when {
+            limpos.any { diagnostico == respostaNaoEnviada(it) } -> editor.putString("diagnostic", respostaNaoEnviada(null))
+            limpos.any { diagnostico.endsWith("($it)") } -> editor.putString("diagnostic", diagnostico.substringBeforeLast(" ("))
+        }
+        check(editor.commit())
     }
 
     fun clearDismissedConfirmationWarnings(): Int = synchronized(operationalLock) {

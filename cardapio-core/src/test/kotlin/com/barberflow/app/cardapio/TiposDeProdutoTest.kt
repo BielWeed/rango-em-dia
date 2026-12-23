@@ -53,8 +53,8 @@ class TiposDeProdutoTest {
     }
 
     @Test fun cervejaJaNasceComMaisDezoito() {
-        for (sim in listOf("Cerveja lata", "Chope 300 ml", "Taça de vinho", "Gin tônica", "CAIPIRINHA", "Caipirinha zero açúcar")) assertTrue(sim, pareceAlcool(sim))
-        for (nao in listOf("Cerveja zero", "Heineken zero", "Guaraná Antarctica", "Cerveja sem álcool", "Molho de vinho", "Filé ao vinho", "Frango na cerveja", "Refrigerante", "Gengibre", "Rúcula", "Ginger ale")) assertTrue(nao, !pareceAlcool(nao))
+        for (sim in listOf("Cerveja lata", "Chope 300 ml", "Taça de vinho", "Gin tônica", "CAIPIRINHA", "Caipirinha zero açúcar", "Dose de cachaca", "Dose de cachaça", "Uisque", "Uísque", "Saque", "Whiskey", "Chopp + batata com molho", "Batata com molho + chopp", "Refrigerante zero + cerveja")) assertTrue(sim, pareceAlcool(sim))
+        for (nao in listOf("Cerveja zero", "Heineken zero", "Guaraná Antarctica", "Cerveja sem álcool", "Molho de vinho", "Filé com molho de vinho", "Filé ao vinho", "Frango na cerveja", "Refrigerante", "Gengibre", "Rúcula", "Ginger ale")) assertTrue(nao, !pareceAlcool(nao))
         val c = hamburguer().comOpcao("adi", "Cerveja long neck", ::id); assertTrue(c.lista.last().alcool)
         val conversa = Conversa(c.comTodosOsPrecos()).comeca().escolhe("X-salada").escolhe("Colocar adicionais"); conversa.diz(conversa.numero("Cerveja"))
         assertEquals("pergunta a idade", Tela.IDADE, conversa.pronto().m.tela)

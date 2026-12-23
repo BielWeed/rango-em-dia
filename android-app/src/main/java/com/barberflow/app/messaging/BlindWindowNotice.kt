@@ -84,6 +84,26 @@ internal class BlindWindowNotice(
         }
     }
 
+    /** O cliente apagou os dados: o nome dele sai da lista e da bandeja. Os outros continuam no aviso, se ele ainda estava à vista. Nunca lança. */
+    fun esquecer(conversationId: String): Unit = synchronized(LOCK) {
+        try {
+            val todos = readEntries()
+            val restam = todos.filterNot { it.first == conversationId }
+            if (restam.size == todos.size) return@synchronized
+            val aVista = scheduledPost != null ||
+                context.getSystemService(NotificationManager::class.java)?.activeNotifications.orEmpty().any { it.id == NOTIFICATION_ID }
+            if (restam.isEmpty()) {
+                clear()
+                return@synchronized
+            }
+            cancelNotification()
+            saveEntries(preferences.getLong(KEY_WINDOW_FROM, 0L), restam)
+            if (aVista) schedulePostLocked()
+        } catch (error: Exception) {
+            Log.w(TAG, "não consegui tirar um nome do aviso de clientes sem resposta: ${error.javaClass.simpleName}")
+        }
+    }
+
     private fun schedulePostLocked(): Boolean {
         cancelScheduledPostLocked()
         val handler = Handler(Looper.getMainLooper())

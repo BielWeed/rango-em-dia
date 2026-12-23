@@ -928,6 +928,8 @@ class OperationalMessageProcessor(
             var reminderPending = waitingPlan?.reminderDue == true && !returnInBatch
             // O cliente voltou ao robô com "0" neste lote: o menu sai e leva junto a confirmação de um pedido já gravado.
             var returnedToRobotInBatch = false
+            // Lido antes: o turno que apaga os dados apaga também o nome que os avisos guardados citam.
+            val nomeNoCadastro = dao.client(clientId)?.name
             for (event in eligibleInbound) {
                 if (externallyBlocked(batch.identityHash, clientId, generation)) throw StaleBatchException()
                 val session = dao.conversation(batch.identityHash)
@@ -1005,6 +1007,7 @@ class OperationalMessageProcessor(
                         humanNoticeId = result.outboxId
                         ownerNotices += OwnerNotice.StoreRequested(batch.identityHash, currentTime)
                     }
+                    if (result.apagou) ownerNotices += OwnerNotice.DadosApagados(batch.identityHash, listOfNotNull(nomeNoCadastro, batch.displayLabel))
                     if (result.apagou) ownerNotices += OwnerNotice.LeftWaiting(batch.identityHash, resetThrottle = true)
                     result.olharPor?.takeUnless { event.mediaKind == MediaKind.STICKER && it == AttentionReason.MEDIA }?.let { ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, it, currentTime) }
                     result.orderCreatedId?.let { ownerNotices += OwnerNotice.OrderCreated(it) }
@@ -1432,9 +1435,7 @@ class OperationalMessageProcessor(
         clientId: String?,
         warnedOutboxIds: Collection<String> = emptyList(),
     ) {
-        val clientName = clientId?.let { db.dao().client(it)?.name?.trim()?.takeIf { name -> name.isNotBlank() } } ?: "cliente"
-        val message =
-            "A resposta do pedido de $clientName já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp."
+        val message = respostaNaoEnviada(clientId?.let { db.dao().client(it)?.name })
         settings?.recordDismissedConfirmationWarning(message, now(), warnedOutboxIds)
         settings?.diagnostic(message)
     }

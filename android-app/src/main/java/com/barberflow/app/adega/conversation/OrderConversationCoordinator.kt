@@ -9,6 +9,7 @@ import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.cabeNaResposta
 import com.barberflow.app.cardapio.confirmaOResumo
+import com.barberflow.app.cardapio.observacaoCom
 import com.barberflow.app.conversation.ConversationStyles
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.data.AppDatabase
@@ -282,6 +283,8 @@ class OrderConversationCoordinator(
                 if (balao.pedido.parte == Parte.ENDERECO) {
                     val pergunta = pedaco.endsWith('?') && pedaco.none { it.isDigit() }
                     if (pedaco.isNotEmpty() && !pergunta) enderecoJunto = (balao.textos + pedaco).joinToString(", ").take(MAX_TEXTO)
+                } else if (balao.pedido.parte == Parte.OBSERVACAO) {
+                    if (!ehCortesia(normalized, comSim = true)) observacaoCom(balao.textos.joinToString(" "), pedaco)?.let { numerosJuntos = balao.copy(textos = listOf(it)) }
                 } else if (cabeNaResposta(balao.pedido, balao.textos, pedaco)) {
                     numerosJuntos = balao.copy(textos = balao.textos + pedaco)
                 }

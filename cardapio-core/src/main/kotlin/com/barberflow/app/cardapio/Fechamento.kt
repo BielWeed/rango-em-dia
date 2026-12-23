@@ -281,6 +281,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     fun responder(p: Pedido, ditos: List<String>): Andamento {
         val escritoNaLista = ditos.joinToString(" ")
         if (p.parte == Parte.BAIRRO && escritoNaLista.any { it.isLetter() }) bairroPeloNome(escritoNaLista)?.let { return escolher(p, "bairro:${it.id}") }
+        // Escolheu "Entregar" sem querer: na lista de bairros, "vou buscar" ainda troca.
+        if (p.parte == Parte.BAIRRO && Recebimento.RETIRADA in jeitos && PARA_RETIRAR.matches(nomeSimples(escritoNaLista))) return escolher(p, "receber:${Recebimento.RETIRADA.name}")
         val baloes = peloNome(p, ditos)
         if (p.parte == Parte.MONTANDO) return daMontagem(p, responder(p.montagem, baloes, loja.casa))
         if (lerEscolhas(baloes, 1, Limite(1, 1)) == Resposta.Menu) return daMontagem(p, Passo.MenuPrincipal(p.montagem.semPendencia()))
@@ -459,6 +461,13 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
 /** Entrou na observação e desistiu: "OBS: não" só confundiria a cozinha. */
 private val SEM_RECADO = setOf("voltar", "volta", "nao", "nada", "nenhuma", "nenhum", "sem observacao", "nao quero", "nao precisa", "nao tenho", "deixa", "deixa pra la", "esquece")
+
+/** A observação com o balão seguinte. `null`: ele não é parte dela ("sim", "nada mais", só números). */
+fun observacaoCom(antes: String, pedaco: String): String? {
+    val dito = pedaco.trim().trimEnd('?').trim()
+    if (dito.none { it.isLetter() } || dito.lowercase().trimEnd('.', '!').let { it in SIM || it in CONFIRMA } || nomeSimples(dito) in SEM_RECADO) return null
+    return "$antes, $dito".takeIf { it.length <= MAX_TEXTO }
+}
 
 /** Endereço e observação. */
 const val MAX_TEXTO: Int = 200
