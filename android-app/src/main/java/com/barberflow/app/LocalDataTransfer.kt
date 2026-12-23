@@ -240,6 +240,8 @@ class LocalDataTransfer internal constructor(
         val supportsRestore: Boolean,
         /** Data (epoch ms) a partir da qual os pedidos foram levados; null = todos os pedidos. */
         val ordersFromEpochMs: Long? = null,
+        /** O pedido mais novo que ficou de fora; o dia dele não está inteiro na cópia. */
+        val lastLeftOutEpochMs: Long? = null,
     )
 
     /** Size/record eligibility only; restore still validates row contents before changing any data. */
@@ -366,6 +368,7 @@ class LocalDataTransfer internal constructor(
     private class PruningPlan(
         val excludedOrderIds: Set<String>,
         val ordersFromEpochMs: Long?,
+        val lastLeftOutEpochMs: Long? = null,
     )
 
     private class BoundedInputStream(
@@ -495,7 +498,7 @@ class LocalDataTransfer internal constructor(
             val exportNowMs = now().coerceAtLeast(0L)
             val exportedAt = Instant.ofEpochMilli(exportNowMs).toString()
             val counting = CountingOutputStream(output)
-            val (restorableRecordCount, ordersFromEpochMs) = db.withTransaction {
+            val (restorableRecordCount, corte) = db.withTransaction {
                 val readable = db.openHelper.readableDatabase
                 // Passada 1: mede registros e bytes reais em streaming, sem montar o JSON em memória.
                 val measureOut = CountingNullOutputStream()
@@ -510,7 +513,7 @@ class LocalDataTransfer internal constructor(
                 }
                 // Passada 2: grava no destino já com o corte decidido, no mesmo retrato do banco.
                 val writtenRecords = writeBackupStream(readable, counting, exportedAt, plan.excludedOrderIds)
-                writtenRecords to plan.ordersFromEpochMs
+                writtenRecords to plan
             }
             val totalBytes = counting.byteCount
             ExportSummary(
@@ -518,7 +521,8 @@ class LocalDataTransfer internal constructor(
                 restorableRecordCount = restorableRecordCount,
                 supportsRestore = restorableRecordCount <= maxRestoreRecords.toLong() &&
                     totalBytes <= maxRestoreBytes.toLong(),
-                ordersFromEpochMs = ordersFromEpochMs,
+                ordersFromEpochMs = corte.ordersFromEpochMs,
+                lastLeftOutEpochMs = corte.lastLeftOutEpochMs,
             )
         }
     }
@@ -719,7 +723,7 @@ class LocalDataTransfer internal constructor(
                 if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else recentCutoff
             }
         }
-        return PruningPlan(excludedOrderIds = excludedOrderIds, ordersFromEpochMs = ordersFromEpochMs)
+        return PruningPlan(excludedOrderIds, ordersFromEpochMs, lastLeftOutEpochMs = prunableOrders.getOrNull(cutIndex - 1)?.createdAt)
     }
 
     private fun measurePrunableChildren(

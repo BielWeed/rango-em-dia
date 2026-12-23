@@ -184,7 +184,7 @@ class CopiaScreenTest {
         assertTrue(
             "Diálogo deve informar os dados da casa, exclusão preservada, jeito de falar e pagamento; tinha: $texts",
             combined.contains(
-                "Os clientes, o cardápio, os bairros, os pedidos e as configurações da casa deste celular serão substituídos pelo arquivo escolhido. As conversas em andamento serão limpas, e clientes que pediram exclusão continuam excluídos. O jeito de falar do robô e o pagamento vêm da cópia, e o robô fica desligado: para voltar a responder, passe de novo por “Ligar o robô”. O arquivo deve ser uma cópia do Rango em Dia de até 25 MB.",
+                "Os clientes, o cardápio, os bairros, os pedidos e as configurações da casa deste celular serão substituídos pelo arquivo escolhido: o que não estiver nele será apagado. As conversas em andamento serão limpas, e clientes que pediram exclusão continuam excluídos. O jeito de falar do robô e o pagamento vêm da cópia, e o robô fica desligado: para voltar a responder, passe de novo por “Ligar o robô”. O arquivo deve ser uma cópia do Rango em Dia de até 25 MB.",
             ),
         )
         assertTrue(

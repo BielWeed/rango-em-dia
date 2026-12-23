@@ -216,6 +216,13 @@ interface AppDao {
     @Query("UPDATE outbox SET state='FAILED', nextAttemptAt=$OUTBOX_ACKNOWLEDGED_UNCERTAIN WHERE state='UNCERTAIN'")
     suspend fun acknowledgeUncertainOutbox(): Int
 
+    /** Alguma mensagem recebida ou enviada desde [cutoff]? */
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM outbox WHERE createdAt >= :cutoff) " +
+            "OR EXISTS(SELECT 1 FROM inbound_events WHERE receivedAt >= :cutoff AND instr(eventKey, ':') = 0)",
+    )
+    suspend fun hasMessagesSince(cutoff: Long): Boolean
+
     /** Poda chaves antigas de mensagem; preserva marcas permanentes da dona (todas têm prefixo com ':'). */
     @Query(
         "DELETE FROM inbound_events " +

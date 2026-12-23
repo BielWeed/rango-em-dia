@@ -145,6 +145,39 @@ class VoltarTest {
         comPonto.clicaVoltar(); assertEquals(Tela.ITENS, comPonto.m.tela)
     }
 
+    @Test fun desistirDeMudarOAdicionalMantemOQueJaEstavaConfirmado() {
+        val c = Conversa(hamburguer()).comeca().escolhe("X-salada").escolhe("Colocar adicionais").diz("1").pronto()
+        assertTrue(c.fala.titulo, "30,00" in c.fala.titulo)
+        c.escolhe("Mudar adicionais").diz(c.numero("Ovo")).clicaVoltar()
+        assertEquals(Tela.COMO_QUER, c.m.tela)
+        assertEquals("fica só o bacon", listOf("adi.bacon"), c.m.rascunho!!.escolhas.porEtapa["adi"])
+        assertTrue(c.fala.titulo, "30,00" in c.fala.titulo)
+        c.diz("1"); assertEquals("entra com o bacon e o preço dele", 3_000L, c.total)
+
+        // Escolha única, passando pela tela de idade: o suco de antes volta, e o chope não entra
+        val b = Conversa(hamburguer()).comeca().escolhe("X-salada").escolhe("Colocar bebida").escolhe("Suco")
+        b.escolhe("Mudar bebida").clicaVoltar()
+        assertEquals(listOf("beb.suco"), b.m.rascunho!!.escolhas.porEtapa["beb"])
+        b.escolhe("Mudar bebida").escolhe("Chope"); assertEquals(Tela.IDADE, b.m.tela)
+        b.clicaVoltar(); assertEquals("beb", b.m.etapaId)
+        b.clicaVoltar(); assertEquals(Tela.COMO_QUER, b.m.tela)
+        assertEquals(listOf("beb.suco"), b.m.rascunho!!.escolhas.porEtapa["beb"]); assertNull(b.m.maiorDeIdade)
+
+        // Quem mudou de verdade não vê o antigo voltar
+        b.escolhe("Mudar bebida").escolhe("Sem").escolhe("Colocar bebida").clicaVoltar()
+        assertTrue(b.m.rascunho!!.escolhas.porEtapa["beb"].isNullOrEmpty())
+    }
+
+    @Test fun voltarDaPerguntaRefeitaNaoApagaAEtapaSeguinte() {
+        val c = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("M").escolhe("Frango")
+        c.muda { it.acabou("frango") }.diz("1 2 3")
+        assertEquals("a mistura que acabou é perguntada de novo", "mis", c.m.etapaId)
+        c.clicaVoltar(); assertEquals("tam", c.m.etapaId)
+        c.escolhe("M"); assertEquals("mis", c.m.etapaId)
+        c.escolhe("Bife")
+        assertEquals("os acompanhamentos continuam", 3, c.carrinho.single().escolhas.porEtapa["aco"]!!.size)
+    }
+
     // ---- Tela de idade
 
     @Test fun voltarNaTelaDeIdadeNuncaGravaDezoitoMais() {

@@ -107,11 +107,14 @@ internal fun exportBackupFeedback(
 ): Pair<String, FeedbackKind> = when {
     !summary.supportsRestore -> EXPORT_LIMIT_WARNING_MESSAGE to FeedbackKind.WARNING
     summary.ordersFromEpochMs != null -> {
-        val date = Instant.ofEpochMilli(summary.ordersFromEpochMs).atZone(zone).toLocalDate()
+        val primeiro = Instant.ofEpochMilli(summary.ordersFromEpochMs).atZone(zone).toLocalDate()
+        // O corte caiu no meio de um dia: esse dia não foi inteiro, e a promessa começa no seguinte.
+        val cortado = summary.lastLeftOutEpochMs?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+        val date = if (cortado == primeiro) primeiro.plusDays(1) else primeiro
         val formatted = "${date.dayOfMonth.toString().padStart(2, '0')}/" +
             "${date.monthValue.toString().padStart(2, '0')}/" +
             date.year.toString().padStart(4, '0')
-        "Cópia salva. Ela leva os pedidos desde $formatted; os mais antigos continuam neste celular." to FeedbackKind.WARNING
+        "Cópia salva. Ela leva os pedidos desde $formatted; os mais antigos ficam só neste celular." to FeedbackKind.WARNING
     }
     else -> EXPORT_COMPLETE_MESSAGE to FeedbackKind.SUCCESS
 }

@@ -89,6 +89,9 @@ internal object DatabasePruner {
         val hasProtected = if (cleanProtected.isEmpty()) 0 else 1
         return db.withTransaction {
             val dao = db.dao()
+            // Tudo ficou "velho" de uma vez: é o relógio do celular adiantado, e não 30 dias de casa parada. Apagar agora levaria
+            // as mensagens de hoje, e a fala do próprio robô passaria por fala da dona quando a hora fosse corrigida.
+            if (!dao.hasMessagesSince(cutoff)) return@withTransaction DatabasePruneResult(ran = true)
             val deletedOutbox = dao.pruneOldOutbox(
                 cutoff = cutoff,
                 legacyMinNewer = LEGACY_OUTBOX_MIN_NEWER,

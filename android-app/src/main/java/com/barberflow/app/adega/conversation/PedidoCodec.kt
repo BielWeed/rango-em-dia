@@ -130,12 +130,13 @@ object PedidoCodec {
     private fun rascunho(r: Rascunho): JSONObject = JSONObject()
         .put("itemId", r.itemId).put("cardapioId", r.cardapioId).put("escolhas", escolhas(r.escolhas))
         .put("quantidade", r.quantidade).put("refazer", textos(r.refazer)).put("doCarrinho", r.doCarrinho)
-        .put("perguntadas", textos(r.perguntadas))
+        .put("perguntadas", textos(r.perguntadas)).put("antesDeMudar", textos(r.antesDeMudar))
 
     private fun lerRascunho(j: JSONObject) = Rascunho(
         j.texto("itemId"), j.texto("cardapioId"), lerEscolhas(j.objeto("escolhas")), j.inteiro("quantidade"), j.textos("refazer").toSet(), j.sim("doCarrinho"),
         // Conversa guardada antes de existir a volta por etapa não tem o campo.
         perguntadas = if (j.tem("perguntadas")) j.textos("perguntadas") else emptyList(),
+        antesDeMudar = if (j.tem("antesDeMudar")) j.textos("antesDeMudar") else emptyList(),
     )
 
     private fun conferencia(k: EmConferencia): JSONObject = JSONObject()

@@ -255,6 +255,7 @@ class DatabasePrunerTest {
         val day2Morning = Instant.parse("2026-12-24T09:00:00Z").toEpochMilli()
         val day3Morning = Instant.parse("2026-12-25T12:00:00Z").toEpochMilli()
 
+        dao.insertEvent(InboundEventEntity("9".repeat(64), day1Morning - dayMs))
         dao.enqueue(OutboxEntity("d1-old", chatNormal, "Oi", "reply:d1", state = "SENT", createdAt = day1Morning - 31L * dayMs))
         dao.insertEvent(InboundEventEntity("1".repeat(64), day1Morning - 31L * dayMs))
 
@@ -305,6 +306,21 @@ class DatabasePrunerTest {
     }
 
     @Test
+    fun `relogio adiantado 40 dias nao apaga as mensagens de hoje`() = runBlocking {
+        val dao = db.dao()
+        dao.enqueue(OutboxEntity("hoje", chatNormal, "Oi", "reply:hoje", state = "SENT", createdAt = baseNow))
+        dao.insertEvent(InboundEventEntity("7".repeat(64), baseNow))
+        dao.insertEvent(InboundEventEntity(soltaEventKey(chatNormal), baseNow + 39L * dayMs))
+
+        val adiantado = DatabasePruner.pruneNow(db, baseNow + 40L * dayMs)
+        assertTrue(adiantado.ran)
+        assertEquals(0, adiantado.deletedOutbox)
+        assertEquals(0, adiantado.deletedInboundEvents)
+        assertNotNull(dao.outboxMessage("hoje"))
+        assertEquals(1, dao.inboundEventCount("7".repeat(64)))
+    }
+
+    @Test
     fun `mensagem velha ainda na bandeja continua ignorada depois da poda de inbound_events`() = runBlocking {
         val t0 = Instant.parse("2026-11-01T12:00:00Z").toEpochMilli()
         val t1 = t0 + 31L * dayMs
@@ -329,7 +345,8 @@ class DatabasePrunerTest {
         assertEquals(1, db.dao().inboundEventCount(oldEventKey))
         assertEquals(t0, bindings.get(chatNormal)?.lastProcessedAt)
 
-        // 2) 31 dias depois, a poda remove a chave antiga de inbound_events.
+        // 2) 31 dias depois, com a casa ainda recebendo mensagem, a poda remove a chave antiga de inbound_events.
+        db.dao().insertEvent(InboundEventEntity("b".repeat(64), t1 - dayMs))
         val pruned = DatabasePruner.pruneNow(db, t1)
         assertTrue(pruned.ran)
         assertEquals(0, db.dao().inboundEventCount(oldEventKey))

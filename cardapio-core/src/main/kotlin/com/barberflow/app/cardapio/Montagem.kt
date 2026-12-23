@@ -59,6 +59,8 @@ data class Rascunho(
     val doCarrinho: Boolean = false,
     /** Etapas respondidas nesta montagem, na ordem em que foram perguntadas (etapa pulada não entra). */
     val perguntadas: List<String> = emptyList(),
+    /** O que o adicional tinha quando ele tocou em "Mudar": desistir com "Voltar" devolve isto, em vez de apagar calado. */
+    val antesDeMudar: List<String> = emptyList(),
 )
 
 /**
@@ -408,9 +410,10 @@ internal class Motor(private val casa: CasaNoTurno) {
         val r = m.rascunho ?: return abrir(m, refeita = true)
         val item = listas.itemDe(m, r)
         val etapa = item?.etapas?.firstOrNull { it.etapa.id == m.etapaId }
-        // Subtela de adicional do produto pronto: volta ao "Como você quer?", descartando o que marcou aqui.
+        // Subtela de adicional do produto pronto: volta ao "Como você quer?" com o que já estava confirmado, sem o que marcou agora.
         if (item != null && etapa != null && listas.perguntaComoQuer(m, r, item) && listas.adicional(etapa)) {
-            return continuar(m.copy(tela = Tela.COMO_QUER, etapaId = null, marcados = emptyList(), pagina = 0), refeita = true)
+            val como = if (r.antesDeMudar.isEmpty()) r else r.copy(escolhas = r.escolhas.copy(porEtapa = r.escolhas.porEtapa + (etapa.etapa.id to r.antesDeMudar)))
+            return continuar(m.copy(tela = Tela.COMO_QUER, rascunho = como, etapaId = null, marcados = emptyList(), pagina = 0), refeita = true)
         }
         return voltarDoRascunho(m)
     }
@@ -420,15 +423,14 @@ internal class Motor(private val casa: CasaNoTurno) {
         val r = m.rascunho ?: return abrir(m, refeita = true)
         val item = listas.itemDe(m, r) ?: return voltarDaPrimeiraPergunta(m, r)
         val perguntaComoQuer = listas.perguntaComoQuer(m, r, item)
-        // Estado guardado antes desta versão não tem `perguntadas`: infere pelas etapas anteriores já respondidas.
-        val historico = r.perguntadas.ifEmpty {
-            if (!r.doCarrinho && m.conferencia == null) {
-                item.etapas.takeWhile { it.etapa.id != m.etapaId }
-                    .filter { !(perguntaComoQuer && listas.adicional(it)) }
-                    .map { it.etapa.id }.filter { it in r.escolhas.porEtapa }
-            } else {
-                emptyList()
-            }
+        // Só o que vem antes desta pergunta: a mistura que acabou é refeita depois da salada, e voltar dela não pode apagar a salada.
+        val anteriores = item.etapas.map { it.etapa.id }.let { ids -> if (m.etapaId == null) ids else ids.takeWhile { it != m.etapaId } }
+        val depois = r.perguntadas.filter { it !in anteriores }
+        val historico = when {
+            r.perguntadas.isNotEmpty() -> anteriores.filter { it in r.perguntadas }
+            r.doCarrinho || m.conferencia != null -> emptyList()
+            // Estado guardado antes desta versão não tem `perguntadas`: infere pelas etapas anteriores já respondidas.
+            else -> item.etapas.filter { it.etapa.id in anteriores && it.etapa.id in r.escolhas.porEtapa && !(perguntaComoQuer && listas.adicional(it)) }.map { it.etapa.id }
         }.toMutableList()
         var escolhas = r.escolhas
         var refazer = r.refazer
@@ -441,7 +443,7 @@ internal class Motor(private val casa: CasaNoTurno) {
             val tamanhoId = listas.tamanhoDe(item, escolhas)
             // Etapa que ficou sem opções desde então também é pulada ao voltar.
             if (listas.possiveis(m, anterior, tamanhoId).isEmpty()) continue
-            val novo = r.copy(escolhas = escolhas, refazer = refazer, perguntadas = historico)
+            val novo = r.copy(escolhas = escolhas, refazer = refazer, perguntadas = depois + historico)
             return continuar(m.copy(tela = Tela.ETAPA, rascunho = novo, etapaId = anteriorId, marcados = emptyList(), pagina = 0), refeita = true)
         }
         return voltarDaPrimeiraPergunta(m, r)
@@ -531,7 +533,7 @@ internal class Motor(private val casa: CasaNoTurno) {
             token.startsWith("por:") && aindaTem[id].isNullOrEmpty() -> continuar(m, listOf(Avisos.acabou(listOf(c.etapas.firstOrNull { it.id == id }?.nome.orEmpty()))), refeita = true)
             token.startsWith("por:") -> {
                 // O que ele já tinha posto volta marcado, para somar ou escolher de novo.
-                val semEla = r.copy(escolhas = r.escolhas.copy(porEtapa = r.escolhas.porEtapa - id))
+                val semEla = r.copy(escolhas = r.escolhas.copy(porEtapa = r.escolhas.porEtapa - id), antesDeMudar = r.escolhas.porEtapa[id].orEmpty())
                 continuar(m.copy(tela = Tela.ETAPA, etapaId = id, pagina = 0, rascunho = semEla, marcados = r.escolhas.porEtapa[id].orEmpty()))
             }
             else -> continuar(m)
@@ -651,7 +653,7 @@ internal class Motor(private val casa: CasaNoTurno) {
             // Só o que ainda vale: o chope de quem disse ser menor não pode aparecer como escolhido, nem entrar no preço mostrado.
             val valem = Escolhas(prontas.filter { (id, ids) -> ids.isNotEmpty() || id in r.escolhas.porEtapa })
             val permitidos = retiraveis(item, valem).map { it.chave }.toSet()
-            val arrumado = r.copy(escolhas = valem.copy(semIngredientes = r.escolhas.semIngredientes.filter { it in permitidos }.toSet()))
+            val arrumado = r.copy(antesDeMudar = emptyList(), escolhas = valem.copy(semIngredientes = r.escolhas.semIngredientes.filter { it in permitidos }.toSet()))
             return mostrar(m.copy(tela = Tela.COMO_QUER, rascunho = arrumado, etapaId = null, marcados = emptyList(), pagina = 0), ditos, refeita || naoSai)
         }
         return concluir(m, r, item, prontas, ditos, refeita || naoSai)
