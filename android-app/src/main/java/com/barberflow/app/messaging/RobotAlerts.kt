@@ -354,7 +354,7 @@ internal class RobotAlerts(
             false
         }
 
-        /** Desligado, ou ligado sem som ("Silencioso"): o aviso até aparece, mas ninguém no fogão fica sabendo. */
+        /** Desligado, ou ligado sem som ("Silencioso"): o aviso até aparece, mas ninguém na cozinha fica sabendo. */
         internal fun isChannelMute(context: Context, channelId: String): Boolean = try {
             context.getSystemService(NotificationManager::class.java)?.getNotificationChannel(channelId)
                 ?.let { it.importance < NotificationManager.IMPORTANCE_DEFAULT || it.sound == null } ?: false
