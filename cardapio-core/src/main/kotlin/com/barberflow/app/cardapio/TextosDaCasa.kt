@@ -33,6 +33,9 @@ object TextosDaCasa {
     fun menu(nome: String, avisos: List<String> = emptyList()): String =
         (if (avisos.isEmpty()) "Olá, ${limpo(nome)}!" else avisos.joinToString("\n") + "\n") + "\n" + MENU
 
+    /** O menu sem aviso em cima. Só este pode dar lugar a outra resposta: "Pronto, cancelei" ou a situação do pedido o cliente precisa ler. */
+    fun soMenu(fala: String): Boolean = fala.startsWith("Olá, ") && fala.endsWith(MENU)
+
     fun prazer(nome: String) = "Prazer, ${limpo(nome)}!"
 
     fun outroAberto(numero: Int) = "Você já tem o pedido #$numero em andamento. Este será outro pedido, separado."

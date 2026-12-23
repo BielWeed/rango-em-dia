@@ -824,7 +824,7 @@ class RestauranteWhatsAppTest {
             assertEquals("parte $parte", SendResult.Sent, say(if (parte == Parte.ENDERECO) "Rua das Flores, 120" else "1"))
         }
         assertEquals(2, allOrders().size)
-        for (fala in listOf("cadê meu pix de volta?", "manda meu pix de volta", "tem como mandar o pix de volta?", "cadê meu pix de volta?", "o pix caiu?")) {
+        for (fala in listOf("cadê meu pix de volta?", "manda meu pix de volta", "tem como mandar o pix de volta?", "cadê meu pix?", "o pix caiu?")) {
             assertHouseCalled(fala)
             // O 0 devolve ao robô e deixa o menu na tela: a próxima fala chega por lá.
             assertEquals(SendResult.Sent, say("0"))
@@ -922,6 +922,47 @@ class RestauranteWhatsAppTest {
         assertTrue(fake.sent.last().second, fake.sent.last().second.contains("Feijoada completa"))
         doisBaloes("cadê meu pix de volta?", "pix")
         assertTrue("a casa precisa ser avisada", isWaitingForStoreNow(db, chat))
+    }
+
+    @Test
+    fun `new client who greets and asks gets the welcome with the answer inside`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        val nova = "wa:" + "c".repeat(64)
+        suspend fun baloes(vararg falas: String) {
+            now += 60_000L
+            processor().process(batch(*falas.mapIndexed { i, f -> event(f, time = now - 300L * (falas.size - i)) }.toTypedArray(), conversationId = nova, label = "Contato"))
+        }
+        baloes("boa noite", "entregam no Centro?")
+        val fala = fake.sent.last().second
+        assertTrue(fala, fala.startsWith("Olá! Aqui é o atendimento automático")); assertTrue(fala, "Entregamos em Centro" in fala)
+        assertTrue("as boas-vindas não perdem o aviso dos dados", "Para apagar, use o número 5" in fala); assertTrue(fala, fala.endsWith("*Qual é o seu nome?*"))
+        assertEquals("uma mensagem só", 1, fake.sent.size)
+    }
+
+    @Test
+    fun `asking for the pix back before the name question went out still reaches the house`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        val nova = "wa:" + "c".repeat(64); now += 60_000L
+        processor().process(batch(event("oi", time = now - 300L), event("cadê meu pix de volta?", time = now), conversationId = nova, label = "Contato"))
+        assertTrue("a casa precisa ser avisada", isWaitingForStoreNow(db, nova))
+    }
+
+    @Test
+    fun `complaint right after the greeting reaches the house even when it is closed`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1"))
+        RoomCasaRepository(db).fechar(soHoje = false, agora = java.time.Instant.ofEpochMilli(now))
+        now += 60_000L
+        processor().process(batch(event("boa noite", time = now - 300L), event("meu pedido veio errado", time = now)))
+        assertTrue("a casa precisa ser avisada", isWaitingForStoreNow(db, chat))
+    }
+
+    @Test
+    fun `second goodbye does not replace the cancel confirmation`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart(); now += 60_000L
+        processor().process(batch(event("cancela", time = now - 300L), event("não quero mais", time = now)))
+        assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("Pronto, cancelei"))
     }
 
     companion object {

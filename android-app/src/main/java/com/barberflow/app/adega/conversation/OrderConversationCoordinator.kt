@@ -204,15 +204,20 @@ class OrderConversationCoordinator(
         }
 
         var enderecoJunto: String? = null
+        var comecaDeNovo = false
 
         // f. Prompt pendente preservado durante rajadas antes do envio.
         if (pendingPrompt != null && stored != null && turn.mediaKind == MediaKind.TEXT) {
             val state = stored.state
             val normalized = normalizeCommand(turn.body)
 
+            // (0) "Boa noite" e logo "entregam no Centro?", de quem ainda não deu o nome: as boas-vindas que não saíram são refeitas com a resposta.
+            comecaDeNovo = state.step == OrderStep.ASK_NAME && runner.atendeRestaurante && !comandoGeral(normalized) && temAssunto(normalized) &&
+                !nameQuestionReachedClient(turn.conversationId, turn.clientId, state.orderKey)
+
             // (1) ASK_NAME: engole enquanto a pergunta do nome DESTA fase ainda não chegou ao cliente, ou enquanto há um
             // "não entendi" na fila e o balão seguinte também não é nome: o nome válido continua passando.
-            if (state.step == OrderStep.ASK_NAME &&
+            if (state.step == OrderStep.ASK_NAME && !comecaDeNovo &&
                 !comandoGeral(normalized) &&
                 (!nameQuestionReachedClient(turn.conversationId, turn.clientId, state.orderKey) ||
                     parseOrderClientName(turn.body) == null)
@@ -270,7 +275,7 @@ class OrderConversationCoordinator(
             // ASK_AGE_18 e REVIEW enquanto o prompt ainda não saiu): mantém o prompt pendente sem contar erro.
             // Lista refeita ainda na fila: número NÃO escolhe item (vem da tela velha), então também é engolido aqui.
             val rebuiltReached = rebuiltMenuReachedClient(turn.conversationId, state, turn.now)
-            if (enderecoJunto == null && !isEffectiveInputForStep(state, turn.body, normalized, rebuiltReached)) {
+            if (enderecoJunto == null && !isEffectiveInputForStep(state, turn.body, normalized, rebuiltReached, pendingPrompt.body)) {
                 return@withTransaction InboundTurnResult(
                     duplicate = false,
                     reply = null,
@@ -306,7 +311,11 @@ class OrderConversationCoordinator(
         val previousOrderKey = stored?.state?.orderKey
         dao.cancelSupersededOutbox(turn.conversationId)
         val outcome = runner.executeWithSession(
-            stored = if (enderecoJunto == null) stored else stored?.let { it.copy(state = it.state.copy(pedido = it.state.pedido.copy(parte = Parte.ENDERECO))) },
+            stored = when {
+                enderecoJunto != null -> stored?.let { it.copy(state = it.state.copy(pedido = it.state.pedido.copy(parte = Parte.ENDERECO))) }
+                comecaDeNovo -> stored?.let { it.copy(state = it.state.copy(step = OrderStep.START)) }
+                else -> stored
+            },
             conversationId = turn.conversationId,
             clientId = turn.clientId,
             input = OrderInput(text = enderecoJunto ?: turn.body, mediaKind = turn.mediaKind),
@@ -453,8 +462,11 @@ class OrderConversationCoordinator(
         text: String,
         normalized: String,
         rebuiltReached: Boolean,
+        pendente: String,
     ): Boolean {
         if (comandoGeral(normalized)) return true
+        // Casa fechada ou em pausa: "boa noite" e logo "meu pedido veio errado" não pode sumir atrás do aviso.
+        if (state.step == OrderStep.START && runner.atendeRestaurante) return temAssunto(normalized)
         if (state.step == OrderStep.PEDIDO) return desiste(normalized) || (rebuiltReached && entende(state.pedido, text))
         val choice = parseMenuNumber(text)
         // Lista refeita que ainda não saiu: número de lista não é entrada efetiva (a tela do cliente é a velha).
@@ -476,7 +488,7 @@ class OrderConversationCoordinator(
             -> false
 
             OrderStep.MAIN_MENU -> (choice != null && choice in 1..(if (runner.atendeRestaurante) TextosDaCasa.OPCOES_DO_MENU else 4)) ||
-                (runner.atendeRestaurante && temAssunto(normalized))
+                (runner.atendeRestaurante && TextosDaCasa.soMenu(pendente) && temAssunto(normalized))
             OrderStep.CATEGORY -> choice != null && state.menu.getOrNull(choice - 1) != null
             OrderStep.PRODUCT,
             OrderStep.VARIANT,
