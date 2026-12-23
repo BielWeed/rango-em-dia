@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.barberflow.app.adega.ui.AdegaScreen
-import com.barberflow.app.adega.ui.CardapioScreen
 import com.barberflow.app.adega.ui.PedidosScreen
 import com.barberflow.app.data.*
 import com.barberflow.app.instalacao.BateriaScreen
@@ -430,7 +429,7 @@ internal fun OperationalApp(
                         )
                     }
                     MainTab.PEDIDOS -> PedidosScreen(db, data, host)
-                    MainTab.CARDAPIO -> CardapioScreen(db, host)
+                    MainTab.CARDAPIO -> com.barberflow.app.restaurante.ui.CardapioDaCasaFluxo(db, host)
                     MainTab.ADEGA -> AdegaScreen(db, data, host)
                 } }
                 Destination.Bateria -> {

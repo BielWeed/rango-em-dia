@@ -1,0 +1,676 @@
+package com.barberflow.app.restaurante.ui
+
+import android.content.Context
+import androidx.activity.ComponentDialog
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.barberflow.app.adega.data.CardapioCodec
+import com.barberflow.app.adega.data.Guardado
+import com.barberflow.app.adega.data.RestauranteEntity
+import com.barberflow.app.adega.data.ResultadoDaMudanca
+import com.barberflow.app.adega.data.RoomCasaRepository
+import com.barberflow.app.cardapio.Acabou
+import com.barberflow.app.cardapio.Cardapio
+import com.barberflow.app.cardapio.CardapioDaCasa
+import com.barberflow.app.cardapio.Categoria
+import com.barberflow.app.cardapio.Defeito
+import com.barberflow.app.cardapio.Etapa
+import com.barberflow.app.cardapio.Item
+import com.barberflow.app.cardapio.Limite
+import com.barberflow.app.cardapio.OndeFicaOPreco
+import com.barberflow.app.cardapio.OpcaoDaCasa
+import com.barberflow.app.cardapio.OpcaoDaEtapa
+import com.barberflow.app.cardapio.Problema
+import com.barberflow.app.cardapio.TipoCardapio
+import com.barberflow.app.cardapio.TipoEtapa
+import com.barberflow.app.cardapio.Turno
+import com.barberflow.app.cardapio.comCopiaDoItem
+import com.barberflow.app.cardapio.comOpcao
+import com.barberflow.app.cardapio.conferir
+import com.barberflow.app.cardapio.montar
+import com.barberflow.app.cardapio.semCardapio
+import com.barberflow.app.cardapio.semOpcao
+import com.barberflow.app.cardapio.semOpcaoDaCasa
+import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.screens.ScreenHost
+import com.barberflow.app.ui.ClientesHarness
+import com.barberflow.app.ui.FreshSandboxRunner
+import com.barberflow.app.ui.operationalExecute
+import com.barberflow.app.ui.shell.Destination
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicBoolean
+
+@RunWith(FreshSandboxRunner::class)
+@Config(sdk = [34], qualifiers = "w360dp-h1000dp-xhdpi")
+class CardapioDaCasaFluxoTest : ClientesHarness() {
+    private val fuso: ZoneId = ZoneId.of("America/Sao_Paulo")
+    private val sextaMeioDia: Instant = LocalDateTime.parse("2026-12-25T12:00:00").atZone(fuso).toInstant()
+    private val sexta: LocalDate = LocalDate.of(2026, 12, 25)
+
+    private lateinit var db: AppDatabase
+    private lateinit var repo: RoomCasaRepository
+    private val destinos = mutableListOf<Destination>()
+    private var proximoId = 0
+    private var simularRascunhoEstragado = false
+
+    @Before
+    fun abreBanco() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        db.openHelper.writableDatabase
+        repo = RoomCasaRepository(db)
+        destinos.clear()
+        proximoId = 0
+        simularRascunhoEstragado = false
+    }
+
+    @After
+    fun fechaBanco() {
+        fechaHarness()
+        db.close()
+    }
+
+    private fun gerarId(): String = "id-${++proximoId}"
+
+    private fun abrirFluxo() {
+        mostrar {
+            var busy by remember { mutableStateOf(false) }
+            val scope = rememberCoroutineScope()
+            val inFlight = remember { AtomicBoolean(false) }
+            val execute = remember(scope) {
+                operationalExecute(
+                    scope = scope,
+                    dispatcher = Dispatchers.IO,
+                    onBusyChange = { busy = it },
+                    onFeedback = { _, _ -> },
+                    inFlight = inFlight,
+                )
+            }
+            val host = ScreenHost(
+                busy = busy,
+                execute = execute,
+                navigate = { destinos += it },
+            )
+            CardapioDaCasaFluxo(
+                db = db,
+                host = host,
+                agora = { sextaMeioDia },
+                novoId = ::gerarId,
+                decodificarRascunho = { texto ->
+                    if (simularRascunhoEstragado) null else CardapioCodec.decode(texto)
+                },
+            )
+        }
+    }
+
+    private fun esperar(motivo: String, condicao: () -> Boolean) {
+        var tentativas = 0
+        settle()
+        while (!condicao() && tentativas++ < 80) {
+            Thread.sleep(25)
+            settle()
+        }
+        assertTrue("$motivo; textos na tela: ${texts()}", condicao())
+    }
+
+    private fun textosDaJanelaDoTopo(): List<String> =
+        roots().last().walk()
+            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { t -> t.text } }
+            .toList()
+
+    private fun voltarAndroid() {
+        val dialogo = ShadowDialog.getShownDialogs().lastOrNull { it.isShowing } as? ComponentDialog
+        if (dialogo != null) {
+            dialogo.onBackPressedDispatcher.onBackPressed()
+        } else {
+            activity.onBackPressedDispatcher.onBackPressed()
+        }
+        settle()
+    }
+
+    private fun digitar(rotulo: String, valor: String) {
+        val campo = roots().asReversed().flatMap { it.walk().toList() }.firstOrNull { no ->
+            no.config.contains(SemanticsActions.SetText) &&
+                no.walk().any { filho -> filho.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == rotulo } }
+        } ?: error("nenhum campo '$rotulo'; textos: ${texts()}")
+        check(campo.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(valor))) {
+            "o campo '$rotulo' recusou o texto"
+        }
+        settle()
+    }
+
+    private fun semear(vararg modelos: String, comTurnos: Boolean = true): Guardado.Pronto = runBlocking {
+        val res = repo.mudar { _, _ ->
+            val cardapio = montar(modelos.toSet(), ::gerarId)
+            val turnos = if (comTurnos) {
+                cardapio.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }.flatMap { c ->
+                    (1..6).map { diaIso -> Turno(gerarId(), c.id, diaIso, 600, 660, 840) }
+                }
+            } else {
+                emptyList()
+            }
+            cardapio to turnos
+        }
+        assertEquals(ResultadoDaMudanca.Gravada, res)
+        repo.cardapio() as Guardado.Pronto
+    }
+
+    private fun prontoDoBanco(): Guardado.Pronto = runBlocking { repo.cardapio() as Guardado.Pronto }
+
+    // ---- Fluxo com banco real em memória ----------------------------------------------------------------------------
+
+    @Test
+    fun `first time selects Marmita and Pizza and opens cardapio with both`() {
+        abrirFluxo()
+        esperar("primeira vez abre O que sua casa vende") { texts().contains("O que sua casa vende?") }
+        mostra("PASSO 1 DE 3")
+
+        clicar("Marmita")
+        clicar("Pizza")
+        clicar("Montar com 2 marcados")
+
+        esperar("tela do cardápio abriu com os dois cardápios") {
+            val t = texts()
+            t.contains("Cardápio") && t.contains("Marmitas") && t.contains("Pizzas")
+        }
+        val salvo = prontoDoBanco()
+        assertEquals(listOf("Marmitas", "Pizzas"), salvo.cardapio.cardapios.map { it.nome })
+        assertEquals(emptyList<Problema>(), conferir(salvo.cardapio))
+    }
+
+    @Test
+    fun `marking item acabou saves and preserves concurrent external change`() {
+        semear("prato")
+        abrirFluxo()
+        esperar("cardápio carregou") { texts().contains("Filé de frango com fritas") }
+
+        // Abre a pergunta "Acabou?" e, enquanto ela está aberta, outra escrita altera outro item e o preço deste.
+        tocar(nodeWithDescription("Filé de frango com fritas, tem hoje"), "Chave do filé")
+        esperar("diálogo Acabou abriu") { texts().contains("Acabou Filé de frango com fritas?") }
+
+        runBlocking {
+            val externa = repo.mudar { atual, turnos ->
+                atual.copy(
+                    itens = atual.itens.map { item ->
+                        when (item.nome) {
+                            "Filé de frango com fritas" -> item.copy(precoCents = 2_600L)
+                            "Parmegiana de frango" -> item.copy(nome = "Parmegiana da casa", precoCents = 3_400L)
+                            else -> item
+                        }
+                    },
+                ) to turnos
+            }
+            assertEquals(ResultadoDaMudanca.Gravada, externa)
+        }
+
+        clicar("Só hoje")
+        esperar("acabou foi gravado") {
+            prontoDoBanco().cardapio.itens.first { it.nome == "Filé de frango com fritas" }.acabou == Acabou(sexta)
+        }
+
+        val depois = prontoDoBanco().cardapio
+        val file = depois.itens.first { it.nome == "Filé de frango com fritas" }
+        val parmegiana = depois.itens.first { it.nome == "Parmegiana da casa" }
+        assertEquals(Acabou(sexta), file.acabou)
+        assertEquals("preço alterado por fora no mesmo item não se perde", 2_600L, file.precoCents)
+        assertEquals("outro item alterado por fora não se perde", 3_400L, parmegiana.precoCents)
+    }
+
+    @Test
+    fun `saving an item does not undo external changes made to another item`() {
+        semear("prato")
+        abrirFluxo()
+        esperar("cardápio carregou") { texts().contains("Filé de frango com fritas") }
+
+        clicar("Filé de frango com fritas")
+        esperar("MontarItem abriu") { texts().contains("O que o robô pergunta") }
+
+        // Edita o nome do primeiro item no rascunho.
+        clicar("Filé de frango com fritas")
+        esperar("diálogo de nome abriu") { texts().contains("Nome e descrição") }
+        digitar("Nome", "Filé grelhado")
+        clicar("Pronto")
+        esperar("rascunho atualizado na tela") { texts().contains("Filé grelhado") }
+
+        // Por fora, outro item ganha nome e preço novos no banco.
+        runBlocking {
+            val externa = repo.mudar { atual, turnos ->
+                atual.copy(
+                    itens = atual.itens.map { item ->
+                        if (item.nome == "Parmegiana de frango") item.copy(nome = "Parmegiana suprema", precoCents = 3_900L)
+                        else item
+                    },
+                ) to turnos
+            }
+            assertEquals(ResultadoDaMudanca.Gravada, externa)
+        }
+
+        clicar("Salvar")
+        esperar("voltou para o cardápio após salvar") {
+            val t = textosDaJanelaDoTopo()
+            roots().size == 1 && t.contains("Cardápio") && t.contains("Filé grelhado") && t.contains("Parmegiana suprema")
+        }
+
+        val depois = prontoDoBanco().cardapio
+        assertTrue(depois.itens.any { it.nome == "Filé grelhado" })
+        val outro = depois.itens.first { it.nome == "Parmegiana suprema" }
+        assertEquals(3_900L, outro.precoCents)
+    }
+
+    @Test
+    fun `refused save keeps draft on screen and shows problem message`() {
+        val inicial = semear("prato", "marmita")
+        val cardapioPratosId = inicial.cardapio.cardapios.first { it.nome == "Pratos" }.id
+
+        abrirFluxo()
+        esperar("cardápio carregou") { texts().contains("Filé de frango com fritas") }
+
+        clicar("Filé de frango com fritas")
+        esperar("MontarItem abriu") { texts().contains("O que o robô pergunta") }
+
+        clicar("Filé de frango com fritas")
+        esperar("diálogo de nome abriu") { texts().contains("Nome e descrição") }
+        digitar("Nome", "Filé especial")
+        clicar("Pronto")
+        esperar("rascunho com nome novo") { texts().contains("Filé especial") }
+
+        // Outra tela apaga o cardápio Pratos (e sua categoria): salvar o rascunho gera REFERENCIA_QUEBRADA e é recusado.
+        runBlocking {
+            assertEquals(
+                ResultadoDaMudanca.Gravada,
+                repo.mudar { atual, turnos -> atual.semCardapio(cardapioPratosId) to turnos },
+            )
+        }
+
+        clicar("Salvar")
+
+        val fraseEsperada = "Algo ficou fora do lugar em Filé especial. Refaça a última mudança."
+        esperar("frase da recusa apareceu") { texts().contains(fraseEsperada) }
+        mostra("Filé especial", "Salvar", "O que o robô pergunta")
+        assertTrue("nada foi gravado por cima", prontoDoBanco().cardapio.itens.none { it.nome == "Filé especial" })
+    }
+
+    @Test
+    fun `database write failure shows fallback message and keeps draft`() {
+        semear("prato")
+        abrirFluxo()
+        esperar("cardápio carregou") { texts().contains("Filé de frango com fritas") }
+
+        clicar("Filé de frango com fritas")
+        esperar("MontarItem abriu") { texts().contains("O que o robô pergunta") }
+
+        clicar("Filé de frango com fritas")
+        digitar("Nome", "Filé com fritas da casa")
+        clicar("Pronto")
+        esperar("rascunho atualizado") { texts().contains("Filé com fritas da casa") }
+
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER falha_restaurante BEFORE UPDATE ON restaurante BEGIN SELECT RAISE(ABORT, 'erro de teste'); END",
+        )
+        try {
+            clicar("Salvar")
+            esperar("aviso de falha do banco apareceu") { texts().contains("Não consegui guardar. Tente de novo.") }
+            mostra("Filé com fritas da casa", "Salvar")
+        } finally {
+            db.openHelper.writableDatabase.execSQL("DROP TRIGGER falha_restaurante")
+        }
+    }
+
+    @Test
+    fun `corrupted cardapio shows message without any write button and writes nothing`() {
+        runBlocking {
+            db.restaurante().salvar(RestauranteEntity(cardapioJson = "{estragado"))
+        }
+
+        abrirFluxo()
+        esperar("aviso de cardápio estragado abriu") { texts().contains("O cardápio não abriu") }
+
+        mostra(
+            "O cardápio não abriu",
+            "Nada foi apagado. Restaure uma cópia de segurança, ou fale com quem instalou o aplicativo.",
+        )
+        assertEquals("nenhum botão que grave", emptyList<Any>(), tocaveis())
+        assertEquals("{estragado", runBlocking { db.restaurante().casa()?.cardapioJson })
+    }
+
+    @Test
+    fun `android back walks one screen at a time from pergunta to item to cardapio`() {
+        semear("marmita")
+        abrirFluxo()
+        esperar("cardápio carregou") { texts().contains("Marmita") }
+
+        clicar("Marmita")
+        esperar("MontarItem abriu") { texts().contains("O que o robô pergunta") }
+
+        clicar("Tamanho")
+        esperar("MudarPergunta abriu") {
+            val t = textosDaJanelaDoTopo()
+            t.contains("Opções") && t.contains("Pronto")
+        }
+
+        // 1º voltar: pergunta -> item
+        voltarAndroid()
+        esperar("voltou para o item") {
+            val t = textosDaJanelaDoTopo()
+            t.contains("O que o robô pergunta") && !t.contains("Pronto")
+        }
+
+        // 2º voltar: item -> cardápio
+        voltarAndroid()
+        esperar("voltou para o cardápio") {
+            val t = textosDaJanelaDoTopo()
+            roots().size == 1 && t.contains("Cardápio") && t.contains("+ Item")
+        }
+        naoMostra("O que o robô pergunta")
+    }
+
+    @Test
+    fun `draft and open screen survive rotation and unreadable draft returns to cardapio with notice`() {
+        semear("marmita")
+        abrirFluxo()
+        esperar("cardápio carregou") { texts().contains("Marmita") }
+
+        clicar("Marmita")
+        esperar("MontarItem abriu") { texts().contains("O que o robô pergunta") }
+
+        clicar("Marmita")
+        digitar("Nome", "Marmita da casa")
+        clicar("Pronto")
+        esperar("nome alterado no rascunho") { texts().contains("Marmita da casa") }
+
+        girar()
+        esperar("rascunho sobreviveu à rotação") { texts().contains("Marmita da casa") && texts().contains("O que o robô pergunta") }
+
+        // Quando o rascunho salvo não abre ao restaurar, volta ao cardápio com o aviso.
+        simularRascunhoEstragado = true
+        girar()
+        esperar("voltou ao cardápio com aviso de rascunho perdido") {
+            val t = textosDaJanelaDoTopo()
+            roots().size == 1 && t.contains("Cardápio") && t.contains("Suas mudanças não foram guardadas.")
+        }
+    }
+
+    @Test
+    fun `testar conversa shows example notice before opening TestarRoboDialog`() {
+        semear("marmita")
+        abrirFluxo()
+        esperar("cardápio carregou") { texts().contains("Marmita") }
+
+        clicar("Marmita")
+        esperar("MontarItem abriu") { texts().contains("Testar conversa") }
+
+        clicar("Testar conversa")
+        esperar("aviso de exemplo apareceu antes do simulador") {
+            texts().contains("O teste ainda usa o cardápio de exemplo.")
+        }
+        naoMostra("Testar o robô")
+
+        clicar("Continuar")
+        esperar("TestarRoboDialog abriu") { texts().contains("Testar o robô") }
+    }
+
+    @Test
+    fun `saving horarios replaces only changed cardapio shifts without touching other cardapio`() {
+        val inicial = runBlocking {
+            val res = repo.mudar { _, _ ->
+                val cardapio = montar(setOf("marmita", "pizza"), ::gerarId)
+                val marmitaId = cardapio.cardapios.first { it.nome == "Marmitas" }.id
+                val pizzaId = cardapio.cardapios.first { it.nome == "Pizzas" }.id
+                val turnos = (1..6).map { diaIso -> Turno(gerarId(), marmitaId, diaIso, 600, 660, 840) } +
+                    (2..7).map { diaIso -> Turno(gerarId(), pizzaId, diaIso, 1080, 1110, 1380) }
+                cardapio to turnos
+            }
+            assertEquals(ResultadoDaMudanca.Gravada, res)
+            repo.cardapio() as Guardado.Pronto
+        }
+        val marmitaId = inicial.cardapio.cardapios.first { it.nome == "Marmitas" }.id
+        val pizzaId = inicial.cardapio.cardapios.first { it.nome == "Pizzas" }.id
+
+        abrirFluxo()
+        esperar("cardápio carregou") { texts().contains("Horários") }
+
+        clicar("Horários")
+        esperar("tela de horários abriu") { textosDaJanelaDoTopo().contains("Cada cardápio abre e fecha sozinho") }
+
+        // Altera o horário de fim de Marmitas (14:00 -> 15:00).
+        tocar(nodeWithDescription("Pedidos até, 14:00"), "Pedidos até 14:00")
+        clicar("15")
+        clicar(":00")
+        clicar("Pronto")
+
+        // Enquanto isso, outra tela altera os horários de Pizzas no banco.
+        runBlocking {
+            val externa = repo.mudar { atual, turnos ->
+                val dePizza = listOf(Turno("p-externo", pizzaId, 5, 1080, 1110, 1440))
+                atual to (turnos.filterNot { it.cardapioId == pizzaId } + dePizza)
+            }
+            assertEquals(ResultadoDaMudanca.Gravada, externa)
+        }
+
+        clicar("Salvar horários")
+        esperar("voltou ao cardápio") {
+            roots().size == 1 && textosDaJanelaDoTopo().contains("Cardápio")
+        }
+
+        val turnosDepois = prontoDoBanco().turnos
+        val deMarmita = turnosDepois.filter { it.cardapioId == marmitaId }
+        val dePizza = turnosDepois.filter { it.cardapioId == pizzaId }
+        assertTrue("turnos de Marmitas salvos com 15h", deMarmita.isNotEmpty() && deMarmita.all { it.aceitaAte == 900 })
+        assertEquals("turnos de Pizzas alterados por fora foram preservados", listOf("p-externo"), dePizza.map { it.id })
+    }
+
+    // ---- Funções puras: comItemDe, mensagemDeRecusa e limite do Bundle ----------------------------------------------
+
+    @Test
+    fun `comItemDe replaces only target item stages and options without touching another item`() {
+        val base = cardapioComDoisItens()
+        val atual = base.copy(
+            itens = base.itens.map { if (it.id == "it-2") it.copy(nome = "Bife da casa", precoCents = 3_500L) else it },
+        )
+        val rascunho = base.copy(
+            itens = base.itens.map { if (it.id == "it-1") it.copy(nome = "Marmita executiva") else it },
+            etapas = base.etapas.map { if (it.id == "et-1") it.copy(nome = "mistura do dia") else it },
+            opcoes = base.opcoes.map { if (it.id == "op-1") it.copy(precoCents = 2_400L) else it },
+        )
+
+        val resultado = atual.comItemDe(rascunho, "it-1")
+
+        assertEquals("Marmita executiva", resultado.itens.first { it.id == "it-1" }.nome)
+        assertEquals("Bife da casa", resultado.itens.first { it.id == "it-2" }.nome)
+        assertEquals(3_500L, resultado.itens.first { it.id == "it-2" }.precoCents)
+        assertEquals("mistura do dia", resultado.etapas.first { it.id == "et-1" }.nome)
+        assertEquals(2_400L, resultado.opcoes.first { it.id == "op-1" }.precoCents)
+        assertEquals(emptyList<Problema>(), conferir(resultado))
+    }
+
+    @Test
+    fun `comItemDe adds new house options from draft and never deletes unused house options`() {
+        val base = cardapioComDoisItens()
+        var n = 0
+        val rascunho = base
+            .semOpcao("op-2")
+            .comOpcao("et-1", "Costela") { "novo-${++n}" }
+
+        val resultado = base.comItemDe(rascunho, "it-1")
+
+        assertTrue("nova opção da casa entrou", resultado.lista.any { it.nome == "Costela" })
+        assertTrue("opção removida da etapa continua na lista da casa", resultado.lista.any { it.id == "casa-feijao" })
+        assertFalse("opção removida da etapa saiu da etapa", resultado.opcoes.any { it.id == "op-2" })
+        assertEquals(emptyList<Problema>(), conferir(resultado))
+    }
+
+    @Test
+    fun `comItemDe restores house option deleted externally when item still uses it`() {
+        val base = cardapioComDoisItens()
+        // Outra tela apagou "casa-arroz" da lista da casa enquanto o rascunho editava it-1 (que ainda usa casa-arroz).
+        val atual = base.semOpcaoDaCasa("casa-arroz")
+        val rascunho = base.copy(
+            itens = base.itens.map { if (it.id == "it-1") it.copy(nome = "Marmita especial") else it },
+        )
+
+        val resultado = atual.comItemDe(rascunho, "it-1")
+
+        assertTrue("opção apagada por fora voltou porque o item a usa", resultado.lista.any { it.id == "casa-arroz" })
+        assertTrue(resultado.opcoes.any { it.etapaId == "et-1" && it.opcaoDaCasaId == "casa-arroz" })
+        assertEquals(emptyList<Problema>(), conferir(resultado))
+    }
+
+    @Test
+    fun `comItemDe reuses house option from atual when both sides created same name`() {
+        val base = cardapioComDoisItens()
+        val atual = base.copy(
+            lista = base.lista + OpcaoDaCasa(id = "casa-atual-bacon", nome = "Bacon"),
+        )
+        val rascunho = base.copy(
+            lista = base.lista + OpcaoDaCasa(id = "casa-rascunho-bacon", nome = "  bacon "),
+            opcoes = base.opcoes + OpcaoDaEtapa(
+                id = "op-bacon",
+                etapaId = "et-1",
+                opcaoDaCasaId = "casa-rascunho-bacon",
+                precoCents = 400L,
+                ordem = 5,
+            ),
+        )
+
+        val resultado = atual.comItemDe(rascunho, "it-1")
+
+        assertEquals(1, resultado.lista.count { it.nome.trim().equals("bacon", ignoreCase = true) })
+        assertEquals("casa-atual-bacon", resultado.opcoes.first { it.id == "op-bacon" }.opcaoDaCasaId)
+        assertEquals(emptyList<Problema>(), conferir(resultado))
+    }
+
+    @Test
+    fun `comItemDe preserves external acabou on existing house option`() {
+        val base = cardapioComDoisItens()
+        val atual = base.copy(
+            lista = base.lista.map { if (it.id == "casa-feijao") it.copy(acabou = Acabou(sexta)) else it },
+        )
+        val rascunho = base.copy(
+            itens = base.itens.map { if (it.id == "it-1") it.copy(nome = "Marmita nova") else it },
+        )
+
+        val resultado = atual.comItemDe(rascunho, "it-1")
+
+        assertEquals(Acabou(sexta), resultado.lista.first { it.id == "casa-feijao" }.acabou)
+    }
+
+    @Test
+    fun `comItemDe also saves new items created by copying in the draft`() {
+        val base = cardapioComDoisItens()
+        var n = 0
+        val rascunho = base
+            .comOpcao("et-1", "Farofa") { "novo-${++n}" }
+            .comCopiaDoItem("it-1", "Marmita 2") { "copia-${++n}" }
+        val atual = base.copy(
+            itens = base.itens.map { if (it.id == "it-2") it.copy(precoCents = 4_100L) else it },
+        )
+
+        val resultado = atual.comItemDe(rascunho, "it-1")
+
+        val copia = resultado.itens.firstOrNull { it.nome == "Marmita 2" }
+        assertNotNull("item copiado no rascunho foi salvo", copia)
+        assertEquals(1, resultado.etapas.count { it.itemId == copia!!.id })
+        assertEquals(4_100L, resultado.itens.first { it.id == "it-2" }.precoCents)
+        assertTrue(resultado.lista.any { it.nome == "Farofa" })
+        assertEquals(emptyList<Problema>(), conferir(resultado))
+    }
+
+    @Test
+    fun `comItemDe adds brand new item absent from atual`() {
+        val base = cardapioComDoisItens()
+        val itemNovo = Item(id = "it-novo", categoriaId = "cat-1", nome = "Lasanha", precoCents = 2_900L, ordem = 2)
+        val rascunho = base.copy(itens = base.itens + itemNovo)
+
+        val resultado = base.comItemDe(rascunho, "it-novo")
+
+        assertEquals(3, resultado.itens.size)
+        assertEquals("Lasanha", resultado.itens.last().nome)
+        assertEquals(emptyList<Problema>(), conferir(resultado))
+    }
+
+    @Test
+    fun `mensagemDeRecusa covers problem, shift and empty fallback`() {
+        val porProblema = ResultadoDaMudanca.Recusada(
+            problemas = listOf(Problema(Defeito.SEM_PRINCIPAL, "")),
+            turnos = listOf("t1"),
+        )
+        assertEquals("Ligue pelo menos um cardápio principal com horário.", mensagemDeRecusa(porProblema))
+
+        val porTurno = ResultadoDaMudanca.Recusada(
+            problemas = emptyList(),
+            turnos = listOf("t1"),
+        )
+        assertEquals("Não consegui guardar. Confira os horários.", mensagemDeRecusa(porTurno))
+
+        val vazia = ResultadoDaMudanca.Recusada(emptyList(), emptyList())
+        assertEquals("Não consegui guardar. Confira os preços.", mensagemDeRecusa(vazia))
+    }
+
+    @Test
+    fun `codificarRascunhoParaBundle returns null above 200k characters`() {
+        val pequeno = cardapioComDoisItens()
+        val jsonPequeno = codificarRascunhoParaBundle(pequeno)
+        assertNotNull(jsonPequeno)
+        assertEquals(pequeno, CardapioCodec.decode(jsonPequeno)?.first)
+
+        val grande = pequeno.copy(
+            itens = List(1_500) { i ->
+                Item(
+                    id = "it-grande-$i",
+                    categoriaId = "cat-1",
+                    nome = "Item número $i com nome comprido para encher o rascunho",
+                    descricao = "Descrição longa do item $i para ultrapassar o limite de duzentos mil caracteres no Bundle do Android.",
+                    precoCents = 2_000L,
+                    ordem = i,
+                )
+            },
+        )
+        assertTrue(CardapioCodec.encode(grande, emptyList()).length > LIMITE_RASCUNHO_SALVO)
+        assertNull(codificarRascunhoParaBundle(grande))
+    }
+
+    private fun cardapioComDoisItens(): CardapioDaCasa = CardapioDaCasa(
+        cardapios = listOf(Cardapio("c-1", "Marmitas")),
+        categorias = listOf(Categoria("cat-1", "c-1", "Marmitas")),
+        itens = listOf(
+            Item("it-1", "cat-1", "Marmita", ondeFicaOPreco = OndeFicaOPreco.ITEM, precoCents = 2_000L, ordem = 0),
+            Item("it-2", "cat-1", "Bife", ondeFicaOPreco = OndeFicaOPreco.ITEM, precoCents = 3_000L, ordem = 1),
+        ),
+        etapas = listOf(
+            Etapa("et-1", "it-1", TipoEtapa.ESCOLHA, "acompanhamentos", Limite(0, 2), ordem = 0),
+        ),
+        opcoes = listOf(
+            OpcaoDaEtapa("op-1", "et-1", "casa-arroz", precoCents = 0L, ordem = 0),
+            OpcaoDaEtapa("op-2", "et-1", "casa-feijao", precoCents = 0L, ordem = 1),
+        ),
+        lista = listOf(
+            OpcaoDaCasa("casa-arroz", "Arroz"),
+            OpcaoDaCasa("casa-feijao", "Feijão"),
+        ),
+    )
+}
