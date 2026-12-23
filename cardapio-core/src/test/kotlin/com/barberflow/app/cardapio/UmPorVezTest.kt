@@ -19,7 +19,7 @@ class UmPorVezTest {
         val c = naG().diz("1")
         assertEquals("mis", c.m.etapaId); assertTrue(c.carrinho.isEmpty())
         assertEquals(
-            "*Montando: Marmita G*\n✓ Bife acebolado\n\n*Pode escolher mais 1 mistura*\n1 Bife acebolado ✓\n2 Frango grelhado\n3 Pronto, pode seguir\n4 Escolher de novo\n\n" +
+            "*Montando: Marmita G*\n✓ Bife acebolado\n\n*Pode escolher mais 1 mistura*\n1 Bife acebolado ✓\n2 Frango grelhado\n3 Pronto, pode seguir\n4 Escolher de novo\n5 Voltar\n\n" +
                 "Mande um número por vez.\n0 Menu principal",
             c.texto,
         )
@@ -102,7 +102,7 @@ class UmPorVezTest {
 
     @Test fun errouUmaEscolhaComecaAPerguntaDeNovo() {
         val c = acompanhamentos().diz("1").diz("6")
-        assertTrue(c.m.marcados.isEmpty()); assertEquals("Nenhum", c.opcoes.last()); assertTrue(c.refeita); assertTrue("a mistura fica", c.texto.contains("✓ Frango grelhado"))
+        assertTrue(c.m.marcados.isEmpty()); assertEquals(listOf("Nenhum", "Voltar"), c.opcoes.takeLast(2)); assertTrue(c.refeita); assertTrue("a mistura fica", c.texto.contains("✓ Frango grelhado"))
         val dois = acompanhamentos().diz("1").diz("2 6"); assertEquals("junto de outro número ninguém sabe", MotivoRuim.FORA_DA_LISTA, dois.motivo); assertEquals(listOf("aco.arroz"), dois.m.marcados)
     }
 
@@ -121,7 +121,7 @@ class UmPorVezTest {
     /** Errou a primeira de duas obrigatórias: antes, só jogando a marmita fora. */
     @Test fun daParaRecomecarAntesDoMinimo() {
         val c = Conversa(marmita().etapa("aco") { it.copy(limite = Limite(2, 3)) }).comeca().escolhe("Marmita").diz("2").diz("2").diz("1")
-        assertEquals("Escolher de novo", c.opcoes.last())
+        assertEquals(listOf("Escolher de novo", "Voltar"), c.opcoes.takeLast(2))
         for (palavra in listOf("nenhum", "pronto")) { c.diz(palavra); assertEquals("$palavra não escolhe nada", listOf("aco.arroz"), c.m.marcados) }
         c.escolhe("Escolher de novo"); assertTrue(c.m.marcados.isEmpty()); assertEquals("aco", c.m.etapaId)
     }
@@ -148,7 +148,7 @@ class UmPorVezTest {
 
     @Test fun tudoJuntoSegueNaPrimeiraResposta() {
         val c = juntos(marmita()).escolhe("Marmita").diz("2").diz("2")
-        assertTrue(c.texto, c.texto.endsWith("5 Nenhum\n\nMande os números juntos, com espaço. Exemplo: 1 2 4\n0 Menu principal"))
+        assertTrue(c.texto, c.texto.endsWith("5 Nenhum\n6 Voltar\n\nMande os números juntos, com espaço. Exemplo: 1 2 4\n0 Menu principal"))
         c.diz("1 2"); assertEquals(Tela.CARRINHO, c.m.tela); assertEquals(listOf("aco.arroz", "aco.feijao"), c.carrinho.single().escolhas.porEtapa["aco"])
         val g = juntos(marmita()).escolhe("Marmita").diz("3").diz("1"); assertEquals("uma mistura só também vale", "aco", g.m.etapaId)
     }
@@ -220,7 +220,7 @@ class UmPorVezTest {
 
     @Test fun pratoSemNadaParaMudarNaoPergunta() {
         val c = xis(hamburguer().item("xis") { it.copy(retiraveis = emptyList()) }.let { it.copy(etapas = emptyList(), opcoes = emptyList()) }); assertEquals(Tela.CARRINHO, c.m.tela)
-        val soTira = xis(hamburguer().let { it.copy(etapas = emptyList(), opcoes = emptyList()) }); assertEquals(listOf("Quero assim mesmo", "Tirar ingrediente\nTomate, Cebola"), soTira.opcoes)
+        val soTira = xis(hamburguer().let { it.copy(etapas = emptyList(), opcoes = emptyList()) }); assertEquals(listOf("Quero assim mesmo", "Tirar ingrediente\nTomate, Cebola", "Voltar"), soTira.opcoes)
     }
 
     @Test fun adicionalQueAcabouDepoisDePosto() {

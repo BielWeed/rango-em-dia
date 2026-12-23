@@ -27,7 +27,7 @@ class QuinzeModelosTest {
                     val quantos = if (cheio) limite.max else limite.min
                     vai(when {
                         etapa.tipo == TipoEtapa.TAMANHO -> "${tamanho!! + 1}"
-                        quantos == 0 -> "${conversa.opcoes.size}"
+                        quantos == 0 -> "${conversa.m.mostrados.indexOf(NENHUM) + 1}"
                         else -> (1..quantos).joinToString(" ")
                     })
                     if (conversa.m.marcados.isNotEmpty()) vai(conversa.numero("Pronto"))

@@ -76,7 +76,7 @@ class RobotSimulatorTest {
 
     @Test fun pizzaComCervejaTrocoEObservacao() {
         val p = papo("pizza").diz("oi", "Rafael", "Pizza", "Grande", "1 3", "Sem borda", "Tirar ingrediente", "1", "Pedir mais", "Bebidas", "Cerveja")
-        assertEquals("*Para incluir Cerveja lata, confirme: você tem 18 anos ou mais?*\n1 Tenho 18 anos ou mais\n2 Tenho menos de 18\n0 Menu principal", p.fala)
+        assertEquals("*Para incluir Cerveja lata, confirme: você tem 18 anos ou mais?*\n1 Tenho 18 anos ou mais\n2 Tenho menos de 18\n3 Voltar\n0 Menu principal", p.fala)
         p.diz("Tenho 18", "1", "Fechar", "Entregar", "Jardim", "Rua Ipê, 45", "Está certo", "Dinheiro, com", "100", "Escrever", "cortar em 12 pedaços")
         assertTrue(p.fala, p.fala.contains("SEM cebola") && p.fala.contains("Dinheiro, troco para R$ 100,00\nObservação: cortar em 12 pedaços"))
         p.diz("Confirmar"); assertTrue(p.fala, p.fala.contains("\nTenha um documento com foto na entrega.\n"))

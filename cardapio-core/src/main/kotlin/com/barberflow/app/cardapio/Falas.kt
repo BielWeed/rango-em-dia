@@ -72,7 +72,7 @@ internal object Avisos {
         MotivoRuim.FORA_DA_LISTA -> "Não achei esse número na lista."
         MotivoRuim.PASSOU -> if (limite.max == 1) "Aqui é um número só." else "Aqui dá para escolher até ${limite.max}."
         MotivoRuim.FALTOU -> "Aqui é preciso escolher pelo menos ${limite.min}."
-        MotivoRuim.NENHUM_COM_OUTROS -> "O último número da lista vai sozinho."
+        MotivoRuim.NENHUM_COM_OUTROS -> "Essa opção vai sozinha."
         MotivoRuim.ZERO_COM_OUTROS -> "O 0 é do menu principal e vai sozinho."
         MotivoRuim.QUANTIDADES_DIFERENTES -> "Mande uma quantidade para cada item, na mesma ordem."
         MotivoRuim.QUANTIDADE_INVALIDA -> "A quantidade vai de 1 a $QUANTIDADE_MAXIMA."

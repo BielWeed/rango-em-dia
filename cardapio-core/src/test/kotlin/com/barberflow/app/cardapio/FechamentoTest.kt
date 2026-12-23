@@ -326,7 +326,7 @@ class FechamentoTest {
     @Test fun casaSoComRetiradaNaoOfereceMudarEntrega() {
         val c = Fechando(marmita()).casa { it.copy(entrega = null) }.comeca(); c.habitual = Habitual(Recebimento.RETIRADA, Pagamento.PIX)
         c.faz("Marmita", "M", "Frango", "Arroz", "Fechar")
-        assertEquals(Parte.IGUAL, c.parte); assertEquals(listOf("Sim", "Mudar pagamento"), c.opcoes)
+        assertEquals(Parte.IGUAL, c.parte); assertEquals(listOf("Sim", "Mudar pagamento", "Voltar"), c.opcoes)
         c.faz("Sim"); assertEquals(Parte.RESUMO, c.parte); assertEquals("Mudar pagamento", c.opcoes.last())
         assertEquals(Parte.PAGAMENTO, c.faz("Mudar pagamento").parte); assertEquals(Pagamento.CARTAO, c.faz("Cartão").p.pagamento)
     }
@@ -397,7 +397,7 @@ class FechamentoTest {
 
     @Test fun entendeSoOQueRespondeATela() {
         val c = marmitaPronta().faz("Fechar")
-        assertTrue(entende(c.p, "2")); assertFalse(entende(c.p, "3")); assertFalse(entende(c.p, "Rua das Flores"))
+        assertTrue(entende(c.p, "2")); assertTrue(entende(c.p, "3")); assertFalse(entende(c.p, "4")); assertFalse(entende(c.p, "Rua das Flores"))
         c.faz("Entregar", "Centro"); assertTrue(entende(c.p, "Rua das Flores")); assertFalse(entende(c.p, "?"))
         assertFalse("o resumo precisa ser lido", entende(noResumo().p, "1"))
     }

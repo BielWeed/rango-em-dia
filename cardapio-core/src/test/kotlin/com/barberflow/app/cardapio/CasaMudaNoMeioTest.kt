@@ -196,7 +196,7 @@ class CasaMudaNoMeioTest {
         val item = c.cardapio.vende(c.cardapio.etapas.first { it.id == opcao.etapaId }.itemId)
         val escolhas = Escolhas(item.etapas.associate { e -> e.etapa.id to if (e.etapa.id == opcao.etapaId) listOf(opcao.id) else e.opcoes.take(e.etapa.limite.min).map { it.id } })
         c.m = Montagem(maiorDeIdade = false, carrinho = listOf(montarLinha(item, c.cardapio.cardapios.first().id, escolhas)!!)); c.confere()
-        while (c.passo is Passo.Mostrar) c.diz("${c.opcoes.size}")
+        while (c.passo is Passo.Mostrar) c.diz("${c.m.mostrados.indexOf(NENHUM) + 1}")
         assertTrue("${c.conferido.mudancas}", Mudanca.SoMaior(alcool.single()) in c.conferido.mudancas); assertTrue("${c.conferido.mudancas}", c.conferido.mudancas.none { it is Mudanca.Acabou })
     }
 }

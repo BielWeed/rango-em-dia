@@ -246,7 +246,7 @@ class DatabasePrunerTest {
     }
 
     @Test
-    fun `poda roda no maximo uma vez por dia e integra com RobotWatchdog`() = runBlocking {
+    fun `poda roda no maximo uma vez por dia e integra com RobotWatchdog`() = runBlocking<Unit> {
         val dao = db.dao()
         DatabasePruner.databaseProvider = { db }
 

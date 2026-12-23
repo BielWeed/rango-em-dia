@@ -57,6 +57,8 @@ data class Rascunho(
     val quantidade: Int = 1,
     val refazer: Set<String> = emptySet(),
     val doCarrinho: Boolean = false,
+    /** Etapas respondidas nesta montagem, na ordem em que foram perguntadas (etapa pulada não entra). */
+    val perguntadas: List<String> = emptyList(),
 )
 
 /**
@@ -193,16 +195,35 @@ fun cabeNaResposta(p: Pedido, antes: List<String>, pedaco: String): Boolean {
 /** O que ele tirou destas opções deixa de valer junto com elas. */
 private fun Escolhas.sem(opcoes: List<String>) = copy(semIngredientes = semIngredientes.filterNot { it.substringBefore('/') in opcoes }.toSet())
 
-private val VOLTA_A_LISTA = setOf("voltar", "volta")
+internal val VOLTA_A_LISTA = setOf("voltar", "volta")
 private val SAIDAS = setOf(NENHUM, PRONTO, DE_NOVO, VOLTAR, VER_CARRINHO)
+private val TELAS_COM_VOLTA_ESCRITA = setOf(Tela.QUANTAS, Tela.QUANTIDADE, Tela.QUAL_LINHA, Tela.QUAL_ETAPA, Tela.ETAPA, Tela.COMO_QUER, Tela.INGREDIENTES, Tela.IDADE)
 
 /** Os números que são opções de verdade na lista que ele leu, sem repetir. Vazio se algum não for. */
 private fun escolhasDe(m: Montagem, baloes: List<String>): List<Int> =
     numerosDe(baloes).distinct().let { ns -> if (ns.all { n -> m.mostrados.getOrNull(n - 1)?.let { it !in SAIDAS } == true }) ns else emptyList() }
 
+/** "voltar" ou "volta" escrito, em qualquer tela da montagem que tenha para onde voltar. */
+internal fun pediuVoltar(m: Montagem, baloes: List<String>): Boolean =
+    baloes.singleOrNull()?.let(::nomeSimples) in VOLTA_A_LISTA && (VOLTAR in m.mostrados || m.tela in TELAS_COM_VOLTA_ESCRITA)
+
+/** O token de saída foi escolhido sozinho pelo seu número na lista que o cliente viu. */
+internal fun saidaSozinha(m: Montagem, baloes: List<String>, token: String): Boolean {
+    val pos = m.mostrados.indexOf(token)
+    if (pos < 0) return false
+    return lerEscolhas(baloes, m.mostrados.size, Limite(1, 1)) == Resposta.Numeros(listOf(pos + 1))
+}
+
+/** Opções antes da saída ("Nenhum"/"Ver carrinho") quando `limite.min == 0`; senão, a lista inteira. */
+internal fun opcoesParaLer(m: Montagem): Int = if (m.limite.min == 0) m.mostrados.count { it !in SAIDAS } else m.mostrados.size
+
+/** O token de [Resposta.Nenhum] na lista lida, buscado por token e nunca por posição. */
+private fun tokenNenhum(m: Montagem): String =
+    m.mostrados.firstOrNull { it == NENHUM || it == PRONTO } ?: m.mostrados.first { it == VER_CARRINHO || it == VOLTAR }
+
 /** As opções vêm primeiro; "Nenhum" ou "Pronto" é a seguinte, quando a tela tem. */
 internal fun lerVarias(m: Montagem, baloes: List<String>): Resposta {
-    val opcoes = m.mostrados.count { it != NENHUM && it != PRONTO && it != DE_NOVO }
+    val opcoes = m.mostrados.count { it !in SAIDAS }
     val temSaida = NENHUM in m.mostrados || PRONTO in m.mostrados
     return lerEscolhas(baloes, opcoes, Limite(if (temSaida) 0 else 1, m.mostrados.size), pronto = PRONTO in m.mostrados)
 }
@@ -285,23 +306,20 @@ internal class Motor(private val casa: CasaNoTurno) {
     // ---- Resposta do cliente
 
     fun responder(m: Montagem, baloes: List<String>): Passo {
-        // Na primeira pergunta do item, sem nada escolhido, "voltar" escrito volta à lista, mesmo sem a opção na tela.
-        if ((m.tela == Tela.ETAPA || m.tela == Tela.COMO_QUER) && m.marcados.isEmpty() && m.linha == null && m.conferencia == null &&
-            m.rascunho?.escolhas == Escolhas() && baloes.singleOrNull()?.let(::nomeSimples) in VOLTA_A_LISTA) return abrir(m, refeita = true)
+        if (pediuVoltar(m, baloes)) return voltar(m)
+        // "Voltar" e "Escolher de novo" só valem sozinhos: junto de outro número, ninguém sabe o que ele quis.
+        if (saidaSozinha(m, baloes, VOLTAR)) return voltar(m)
+        if (aceitaVarias(m) && saidaSozinha(m, baloes, DE_NOVO)) return escolherDeNovo(m)
         val lida = when {
             m.tela == Tela.QUANTAS -> lerQuantidades(baloes, m.escolhidos.size)
             m.tela == Tela.QUANTIDADE -> lerQuantidades(baloes, 1)
-            aceitaVarias(m) -> {
-                // "Escolher de novo" só vale sozinho: junto de outro número, ninguém sabe o que ele quis.
-                if (m.mostrados.lastOrNull() == DE_NOVO) { if (lerEscolhas(baloes, m.mostrados.size, Limite(1, 1)) == Resposta.Numeros(listOf(m.mostrados.size))) return escolherDeNovo(m) }
-                lerVarias(m, baloes)
-            }
-            else -> lerEscolhas(baloes, m.mostrados.size - (if (m.limite.min == 0) 1 else 0), m.limite)
+            aceitaVarias(m) -> lerVarias(m, baloes)
+            else -> lerEscolhas(baloes, opcoesParaLer(m), m.limite)
         }
         return when (lida) {
             Resposta.Menu -> Passo.MenuPrincipal(m.semPendencia())
             is Resposta.Ruim -> naoEntendi(m, if (umaSo(m, lida.motivo)) MotivoRuim.PASSOU else lida.motivo)
-            Resposta.Nenhum -> mudouDesdeQueLeu(m, emptyList()) ?: agir(m, listOf(m.mostrados.last { it != DE_NOVO }))
+            Resposta.Nenhum -> mudouDesdeQueLeu(m, emptyList()) ?: agir(m, listOf(tokenNenhum(m)))
             is Resposta.Numeros -> when (m.tela) {
                 Tela.QUANTAS -> quantas(m, lida.valores)
                 Tela.QUANTIDADE -> mudarQuantidade(m, lida.valores.single())
@@ -343,7 +361,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         return when {
             token == MAIS -> virar(m.copy(pagina = m.pagina + 1))
             token == ANTES -> virar(m.copy(pagina = m.pagina - 1))
-            token == VOLTAR -> abrir(m)
+            token == VOLTAR -> voltar(m)
             token == VER_CARRINHO -> verCarrinho(m)
             m.tela == Tela.VARIOS -> escolherVarios(m, tokens.map { it.substringAfter(':') })
             m.tela == Tela.COMO_QUER -> comoQuer(m, token)
@@ -359,6 +377,112 @@ internal class Motor(private val casa: CasaNoTurno) {
     }
 
     private fun virar(m: Montagem): Passo = if (m.tela == Tela.ETAPA) retomar(m, refeita = true) else mostrar(m, refeita = true)
+
+    // ---- Voltar uma pergunta
+
+    /** Desfaz uma pergunta. O carrinho nunca perde linha. */
+    private fun voltar(m: Montagem): Passo = when (m.tela) {
+        Tela.CATEGORIAS -> abrir(m, refeita = true)
+        Tela.ITENS, Tela.VARIOS -> voltarDaLista(m)
+        Tela.QUANTAS -> mostrar(m.copy(tela = Tela.VARIOS, escolhidos = emptyList(), pagina = 0), refeita = true)
+        Tela.QUANTIDADE, Tela.QUAL_LINHA, Tela.QUAL_ETAPA -> verCarrinho(m, refeita = true)
+        Tela.INGREDIENTES -> when {
+            m.rascunho != null -> continuar(m.copy(tela = Tela.COMO_QUER, etapaId = null, marcados = emptyList(), pagina = 0), refeita = true)
+            m.acao == Acao.INGREDIENTE && listas.comRetiraveis(m).size > 1 ->
+                mostrar(m.copy(tela = Tela.QUAL_LINHA, linha = null, marcados = emptyList(), pagina = 0), refeita = true)
+            else -> verCarrinho(m, refeita = true)
+        }
+        Tela.IDADE -> voltarDaIdade(m)
+        Tela.COMO_QUER -> voltarDoRascunho(m)
+        Tela.ETAPA -> voltarDaEtapa(m)
+        Tela.INICIO, Tela.CARRINHO -> abrir(m, refeita = true)
+    }
+
+    private fun voltarDaLista(m: Montagem): Passo {
+        val cardapioId = m.cardapioId
+        val veioDeCategorias = cardapioId != null && "cardapio:$cardapioId" in listas.entradas(m) && listas.visiveis(cardapioId).size > 1
+        return if (veioDeCategorias) abrirCardapio(m.semPendencia(), cardapioId, emptyList(), refeita = true, escolheu = false) else abrir(m, refeita = true)
+    }
+
+    private fun voltarDaEtapa(m: Montagem): Passo {
+        val r = m.rascunho ?: return abrir(m, refeita = true)
+        val item = listas.itemDe(m, r)
+        val etapa = item?.etapas?.firstOrNull { it.etapa.id == m.etapaId }
+        // Subtela de adicional do produto pronto: volta ao "Como você quer?", descartando o que marcou aqui.
+        if (item != null && etapa != null && listas.perguntaComoQuer(m, r, item) && listas.adicional(etapa)) {
+            return continuar(m.copy(tela = Tela.COMO_QUER, etapaId = null, marcados = emptyList(), pagina = 0), refeita = true)
+        }
+        return voltarDoRascunho(m)
+    }
+
+    /** Reabre a etapa anterior que foi perguntada (pulada não conta), descartando o que tinha nela. */
+    private fun voltarDoRascunho(m: Montagem): Passo {
+        val r = m.rascunho ?: return abrir(m, refeita = true)
+        val item = listas.itemDe(m, r) ?: return voltarDaPrimeiraPergunta(m, r)
+        val perguntaComoQuer = listas.perguntaComoQuer(m, r, item)
+        // Estado guardado antes desta versão não tem `perguntadas`: infere pelas etapas anteriores já respondidas.
+        val historico = r.perguntadas.ifEmpty {
+            if (!r.doCarrinho && m.conferencia == null) {
+                item.etapas.takeWhile { it.etapa.id != m.etapaId }
+                    .filter { !(perguntaComoQuer && listas.adicional(it)) }
+                    .map { it.etapa.id }.filter { it in r.escolhas.porEtapa }
+            } else {
+                emptyList()
+            }
+        }.toMutableList()
+        var escolhas = r.escolhas
+        var refazer = r.refazer
+        while (historico.isNotEmpty()) {
+            val anteriorId = historico.removeAt(historico.lastIndex)
+            val removidas = escolhas.porEtapa[anteriorId].orEmpty()
+            escolhas = escolhas.sem(removidas).copy(porEtapa = escolhas.porEtapa - anteriorId)
+            if (m.conferencia != null) refazer = refazer + anteriorId
+            val anterior = item.etapas.firstOrNull { it.etapa.id == anteriorId } ?: continue
+            val tamanhoId = listas.tamanhoDe(item, escolhas)
+            // Etapa que ficou sem opções desde então também é pulada ao voltar.
+            if (listas.possiveis(m, anterior, tamanhoId).isEmpty()) continue
+            val novo = r.copy(escolhas = escolhas, refazer = refazer, perguntadas = historico)
+            return continuar(m.copy(tela = Tela.ETAPA, rascunho = novo, etapaId = anteriorId, marcados = emptyList(), pagina = 0), refeita = true)
+        }
+        return voltarDaPrimeiraPergunta(m, r)
+    }
+
+    /** Na tela de idade, voltar nunca confirma nem recusa 18+: desfaz só o passo que trouxe até aqui. */
+    private fun voltarDaIdade(m: Montagem): Passo {
+        val r = m.rascunho ?: return mostrar(m.copy(tela = Tela.VARIOS, escolhidos = emptyList(), pagina = 0), refeita = true)
+        val etapaId = m.etapaId
+        if (etapaId != null && etapaId in r.escolhas.porEtapa) {
+            val escolhas = r.escolhas.sem(r.escolhas.porEtapa[etapaId].orEmpty()).copy(porEtapa = r.escolhas.porEtapa - etapaId)
+            val novo = r.copy(
+                escolhas = escolhas,
+                refazer = if (m.conferencia != null) r.refazer + etapaId else r.refazer,
+                perguntadas = r.perguntadas - etapaId,
+            )
+            return continuar(m.copy(tela = Tela.ETAPA, rascunho = novo, etapaId = etapaId, marcados = emptyList(), pagina = 0), refeita = true)
+        }
+        return voltarDaPrimeiraPergunta(m, r)
+    }
+
+    /** Primeira pergunta do item: volta à lista de itens, ao carrinho (mudança/reconferir) ou ao menu (repetir pedido). */
+    private fun voltarDaPrimeiraPergunta(m: Montagem, r: Rascunho): Passo {
+        val k = m.conferencia
+        if (k != null) {
+            val limpa = m.semPendencia()
+            return if (k.repetindo) Passo.MenuPrincipal(limpa) else verCarrinho(limpa, refeita = true)
+        }
+        if (r.doCarrinho) {
+            val limpa = m.copy(rascunho = null, etapaId = null, marcados = emptyList(), pagina = 0)
+            return if (listas.etapasDaUltima(limpa).size > 1) mostrar(limpa.copy(tela = Tela.QUAL_ETAPA), refeita = true) else verCarrinho(limpa, refeita = true)
+        }
+        val limpa = m.copy(rascunho = null, etapaId = null, marcados = emptyList(), pagina = 0)
+        val catId = m.categoriaId ?: c.itens.firstOrNull { it.id == r.itemId }?.categoriaId
+        val pulouLista = catId != null && listas.atalho() != catId && listas.soRepeteONome(catId) != null
+        return when {
+            catId == null -> abrir(limpa, refeita = true)
+            pulouLista -> voltarDaLista(limpa.copy(cardapioId = m.cardapioId ?: r.cardapioId, categoriaId = catId))
+            else -> mostrar(limpa.copy(tela = Tela.ITENS, cardapioId = m.cardapioId ?: r.cardapioId, categoriaId = catId), refeita = true)
+        }
+    }
 
     // ---- Um item
 
@@ -420,7 +544,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         val pedido = r.escolhas.porEtapa[etapaId].orEmpty()
         if (pedido.isEmpty() || listas.tamanhoDe(item, r.escolhas) != null) return null
         val (novo, avisos) = acabaram(m, pedido.map(listas::nomeDaOpcao))
-        return continuar(novo.copy(rascunho = r.copy(escolhas = r.escolhas.copy(porEtapa = r.escolhas.porEtapa - etapaId))), avisos, refeita = true)
+        return continuar(novo.copy(rascunho = r.copy(escolhas = r.escolhas.copy(porEtapa = r.escolhas.porEtapa - etapaId), perguntadas = r.perguntadas - etapaId)), avisos, refeita = true)
     }
 
     /** Na conferência, o que acabou também conta como mudança: o pedido precisa de um resumo novo. */
@@ -465,9 +589,11 @@ internal class Motor(private val casa: CasaNoTurno) {
         if (juntas.size < limite.min) { if (limite == m.limite) return naoEntendi(m, MotivoRuim.FALTOU) }
         if (juntas.size < limite.min) return continuar(m, listOf(Avisos.motivo(MotivoRuim.FALTOU, limite, "")), refeita = true)
         val novas = r.escolhas.copy(porEtapa = r.escolhas.porEtapa + (etapaId to juntas))
+        val adicionalPronto = etapa != null && listas.perguntaComoQuer(m, r, item) && listas.adicional(etapa)
+        val perguntadas = if (adicionalPronto) r.perguntadas else (r.perguntadas - etapaId) + etapaId
         // Acabou sem ele dizer que terminou: o número que já vinha a caminho era desta pergunta, e não pode responder à próxima.
         val encheu = limite.max > 1 && !disseFim
-        return continuar(m.copy(rascunho = r.copy(escolhas = novas), marcados = emptyList(), pagina = 0), refeita = encheu)
+        return continuar(m.copy(rascunho = r.copy(escolhas = novas, perguntadas = perguntadas), marcados = emptyList(), pagina = 0), refeita = encheu)
     }
 
     /** Leva o item até a próxima pergunta que falta ou, completo, até o carrinho. [pronto]: ele já disse que é assim mesmo. */
@@ -492,7 +618,7 @@ internal class Motor(private val casa: CasaNoTurno) {
             // O que só não existe no tamanho novo não acabou: a pergunta é refeita sem essa conversa.
             val acabou = pedidas.orEmpty().filter { p -> !conferindo && etapa.opcoes.none { it.id == p && !it.semAcrescimo(etapa) } }
             if (acabou.isNotEmpty()) {
-                val ficam = r.copy(escolhas = r.escolhas.copy(porEtapa = r.escolhas.porEtapa - id))
+                val ficam = r.copy(escolhas = r.escolhas.copy(porEtapa = r.escolhas.porEtapa - id), perguntadas = r.perguntadas - id)
                 return continuar(m.copy(rascunho = ficam, marcados = emptyList()), avisos + Avisos.acabou(acabou.map(listas::nomeDaOpcao)), refeita = true)
             }
             if (possiveis.size < limite.min || possiveis.isEmpty()) {
@@ -549,7 +675,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         if (k != null) {
             val nome = k.atual?.retrato?.nome.orEmpty()
             val mudou = if (idade) Mudanca.SoMaior(nome) else Mudanca.Saiu(nome)
-            return prosseguir(m.copy(rascunho = null, conferencia = k.copy(atual = null, mudancas = k.mudancas + mudou)), avisos + Avisos.mudanca(mudou))
+            return prosseguir(m.copy(rascunho = null, etapaId = null, marcados = emptyList(), conferencia = k.copy(atual = null, mudancas = k.mudancas + mudou)), avisos + Avisos.mudanca(mudou))
         }
         if (m.rascunho?.doCarrinho == true) return verCarrinho(m, avisos = avisos + motivo, refeita = true)
         return mostrar(m.copy(tela = Tela.ITENS, rascunho = null, etapaId = null, marcados = emptyList()), avisos + motivo, refeita = true)

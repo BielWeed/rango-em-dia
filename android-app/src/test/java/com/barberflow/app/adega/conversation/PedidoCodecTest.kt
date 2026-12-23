@@ -82,6 +82,14 @@ class PedidoCodecTest {
         val p = comUmaLinha().copy(endereco = "Rua das Flores, 120")
         val velho = PedidoCodec.encode(p).apply { remove("enderecoConferido"); getJSONObject("montagem").apply { remove("marcados"); remove("lidos") } }
         assertEquals(p.copy(montagem = p.montagem.copy(lidos = emptyList())), PedidoCodec.decode(velho)); assertEquals("pede para conferir uma vez", false, PedidoCodec.decode(velho).enderecoConferido)
+        // Rascunho no meio da montagem, sem o campo `perguntadas` que entrou junto do Voltar.
+        val loja = SampleRestaurante.loja(SampleRestaurante.cardapio("marmita"), agora)
+        var montando = fazerPedido(Pedido(), null, loja).pedido
+        for (r in listOf("1", "2", "1")) montando = responder(montando, listOf(r), null, loja).pedido
+        assertTrue(montando.montagem.rascunho!!.perguntadas.isNotEmpty())
+        assertEquals(montando, volta(montando))
+        val rascunhoVelho = PedidoCodec.encode(montando).apply { getJSONObject("montagem").getJSONObject("rascunho").remove("perguntadas") }
+        assertEquals(emptyList<String>(), PedidoCodec.decode(rascunhoVelho).montagem.rascunho!!.perguntadas)
     }
 
     @Test fun oQueNaoFechaERecusado() {

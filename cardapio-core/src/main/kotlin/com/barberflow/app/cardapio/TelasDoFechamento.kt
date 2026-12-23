@@ -7,8 +7,8 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
     fun desenhar(p: Pedido, habitual: Habitual?): Desenho = when (p.parte) {
         Parte.MONTANDO -> error("a montagem tem as telas dela")
         Parte.IGUAL -> igual(habitual!!)
-        Parte.RECEBER -> Desenho(listOf(Opcao("receber:ENTREGA", "Entregar"), Opcao("receber:RETIRADA", "Retirar no local")), titulo = "Como quer receber?")
-        Parte.BAIRRO -> paginado(p.pagina, loja.bairros.map { Opcao("bairro:${it.id}", "${limpo(it.nome)}, ${taxa(it.taxaCents)}") }, emptyList()).copy(titulo = "Qual é o seu bairro?")
+        Parte.RECEBER -> Desenho(listOf(Opcao("receber:ENTREGA", "Entregar"), Opcao("receber:RETIRADA", "Retirar no local"), Opcao(VOLTAR, "Voltar")), titulo = "Como quer receber?")
+        Parte.BAIRRO -> paginado(p.pagina, loja.bairros.map { Opcao("bairro:${it.id}", "${limpo(it.nome)}, ${taxa(it.taxaCents)}") }, listOf(Opcao(VOLTAR, "Voltar"))).copy(titulo = "Qual é o seu bairro?")
         Parte.ENDERECO -> (p.bairroId == OUTRO_BAIRRO).let { fora ->
             // "Outro bairro" não diz ao entregador qual é: só o cliente sabe o nome.
             Desenho(titulo = if (p.temLocalizacao) (if (fora) "Qual é o bairro, o número e um ponto de referência?" else "Qual é o número e um ponto de referência?")
@@ -28,7 +28,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
             corpo = listOf("Ela não muda o preço. Mudou de ideia? Mande *voltar*.") + (if (p.observacao.isEmpty()) emptyList() else listOf("Para tirar a que já está no pedido, mande 1.")),
             rodape = false,
         )
-        Parte.MUDAR -> Desenho(listOf(Opcao("mudar:entrega", "Entrega ou retirada"), Opcao("mudar:pagamento", "Pagamento")), titulo = "O que quer mudar?")
+        Parte.MUDAR -> Desenho(listOf(Opcao("mudar:entrega", "Entrega ou retirada"), Opcao("mudar:pagamento", "Pagamento"), Opcao(VOLTAR, "Voltar")), titulo = "O que quer mudar?")
         Parte.RESUMO -> resumo(p)
     }
 
@@ -49,7 +49,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
             Pagamento.DINHEIRO -> if (h.comTroco) "dinheiro, com troco" else "dinheiro, sem troco"
         }
         return Desenho(
-            listOfNotNull(Opcao("igual:sim", "Sim"), Opcao("igual:entrega", "Mudar entrega").takeUnless { soRetira }, Opcao("igual:pagamento", "Mudar pagamento").takeUnless { soUmPagamento }),
+            listOfNotNull(Opcao("igual:sim", "Sim"), Opcao("igual:entrega", "Mudar entrega").takeUnless { soRetira }, Opcao("igual:pagamento", "Mudar pagamento").takeUnless { soUmPagamento }, Opcao(VOLTAR, "Voltar")),
             titulo = "Igual à última vez?", corpo = listOf(onde, "Pagar: $como", ""),
         )
     }
@@ -63,7 +63,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
                 Pagamento.DINHEIRO -> listOf(Opcao("pagar:DINHEIRO", "Dinheiro, sem troco"), Opcao("pagar:DINHEIRO+troco", "Dinheiro, com troco"))
             }
         }
-        return Desenho(opcoes, titulo = "Como vai pagar?")
+        return Desenho(opcoes + Opcao(VOLTAR, "Voltar"), titulo = "Como vai pagar?")
     }
 
     private fun resumo(p: Pedido): Desenho {

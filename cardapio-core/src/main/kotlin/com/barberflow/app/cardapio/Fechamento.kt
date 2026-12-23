@@ -128,12 +128,17 @@ fun entende(p: Pedido, texto: String, loja: LojaNoTurno? = null): Boolean {
     val lida = when {
         p.parte == Parte.RESUMO || p.parte == Parte.CONFERE_ENDERECO || (p.parte == Parte.MONTANDO && m.tela == Tela.IDADE) -> return false
         p.parte == Parte.ENDERECO || p.parte == Parte.OBSERVACAO || p.parte == Parte.TROCO -> return texto.any { it.isLetterOrDigit() }
-        p.parte != Parte.MONTANDO -> lerEscolhas(listOf(texto), p.mostrados.size, Limite(1, 1))
+        p.parte != Parte.MONTANDO -> {
+            if (VOLTAR in p.mostrados && nomeSimples(texto) in VOLTA_A_LISTA) return true
+            lerEscolhas(listOf(texto), p.mostrados.size, Limite(1, 1))
+        }
+        pediuVoltar(m, listOf(texto)) -> return true
         m.tela == Tela.QUANTAS -> lerQuantidades(listOf(texto), m.escolhidos.size)
         m.tela == Tela.QUANTIDADE -> lerQuantidades(listOf(texto), 1)
-        aceitaVarias(m) && m.mostrados.lastOrNull() == DE_NOVO && numeroSozinho(texto) == m.mostrados.size -> return true
+        saidaSozinha(m, listOf(texto), VOLTAR) -> return true
+        aceitaVarias(m) && saidaSozinha(m, listOf(texto), DE_NOVO) -> return true
         aceitaVarias(m) -> lerVarias(m, listOf(texto))
-        else -> lerEscolhas(listOf(texto), m.mostrados.size - (if (m.limite.min == 0) 1 else 0), m.limite)
+        else -> lerEscolhas(listOf(texto), opcoesParaLer(m), m.limite)
     }
     return lida !is Resposta.Ruim
 }
@@ -299,7 +304,9 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             }
             Parte.TROCO -> troco(p, escrito)
             Parte.OBSERVACAO -> observacao(p, escrito)
-            else -> when (val lida = lerEscolhas(if (p.parte == Parte.CONFERE_ENDERECO || p.parte == Parte.RESUMO) listOf(simOuNao(escrito, p.parte)) else baloes, p.mostrados.size, Limite(1, 1))) {
+            else -> if (VOLTAR in p.mostrados && nomeSimples(escrito) in VOLTA_A_LISTA) {
+                escolher(p, VOLTAR)
+            } else when (val lida = lerEscolhas(if (p.parte == Parte.CONFERE_ENDERECO || p.parte == Parte.RESUMO) listOf(simOuNao(escrito, p.parte)) else baloes, p.mostrados.size, Limite(1, 1))) {
                 is Resposta.Numeros -> escolher(p, p.mostrados[lida.valores.single() - 1])
                 is Resposta.Ruim -> {
                     val bairro = p.parte == Parte.BAIRRO && escrito.any { it.isLetter() }
@@ -364,6 +371,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         return when (token.substringBefore(':')) {
             MAIS -> mostrar(p.copy(pagina = p.pagina + 1), refeita = true)
             ANTES -> mostrar(p.copy(pagina = p.pagina - 1), refeita = true)
+            VOLTAR -> voltar(p)
             "igual" -> {
                 val r = p.copy(igualRespondido = true)
                 if (h == null || !habitualVale()) return seguir(r, refeita = true)
@@ -400,6 +408,19 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         }
     }
 
+    /** Desfaz uma pergunta do fechamento, mantendo o carrinho intacto. */
+    private fun voltar(p: Pedido): Andamento = when (p.parte) {
+        Parte.IGUAL, Parte.RECEBER -> carrinho(p, emptyList())
+        Parte.BAIRRO -> if (jeitos.size > 1) seguir(p.copy(recebimento = null, igualRespondido = true), refeita = true) else carrinho(p.copy(recebimento = null), emptyList())
+        Parte.PAGAMENTO -> when {
+            p.recebimento == Recebimento.ENTREGA && p.endereco != null -> seguir(p.copy(enderecoConferido = false), refeita = true)
+            jeitos.size > 1 -> seguir(p.copy(recebimento = null, igualRespondido = true), refeita = true)
+            else -> carrinho(p.copy(recebimento = null), emptyList())
+        }
+        Parte.MUDAR -> seguir(p, refeita = true)
+        else -> reexibir(p)
+    }
+
     /** Veio do resumo: um número mandado em seguida, sem ler, não pode escolher nada na tela nova. */
     private fun Andamento.lida(): Andamento = if (this is Andamento.Falar) copy(refeita = true) else this
 
@@ -414,6 +435,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
     private fun troco(p: Pedido, escrito: String): Andamento {
         val total = totalDe(p) ?: return seguir(p, refeita = true)
+        if (nomeSimples(escrito) in VOLTA_A_LISTA) return seguir(p.copy(pagamento = null, comTroco = false, trocoCents = null, igualRespondido = true), refeita = true)
         if (escrito.lowercase().replace('ã', 'a').trimEnd('.', '!') in SEM_TROCO) return seguir(p.copy(comTroco = false, trocoCents = null))
         val valor = lerDinheiro(escrito) ?: return naoEntendi(p, TelasDoFechamento.TROCO_RUIM)
         return when {

@@ -12,14 +12,14 @@ class FalasDoFechamentoTest {
 
     @Test fun marmitaClienteNovo() {
         val c = marmitaPronta()
-        assertEquals("*Como quer receber?*\n1 Entregar\n2 Retirar no local\n0 Menu principal", c.faz("Fechar").texto)
-        assertEquals("*Qual é o seu bairro?*\n1 Centro, R$ 5,00\n2 Jardim América, R$ 6,00\n3 Outro bairro, R$ 9,00\n0 Menu principal", c.diz("1").texto)
+        assertEquals("*Como quer receber?*\n1 Entregar\n2 Retirar no local\n3 Voltar\n0 Menu principal", c.faz("Fechar").texto)
+        assertEquals("*Qual é o seu bairro?*\n1 Centro, R$ 5,00\n2 Jardim América, R$ 6,00\n3 Outro bairro, R$ 9,00\n4 Voltar\n0 Menu principal", c.diz("1").texto)
         assertEquals("*Rua, número e um ponto de referência?*", c.diz("1").texto)
         assertEquals(
             "*Confira o endereço. Está certo?*\nRua das Flores, 120, portão azul\nCentro, R$ 5,00\n\n1 Está certo\n2 Corrigir o endereço\n3 Mudar o bairro\n0 Menu principal",
             c.diz("Rua das Flores, 120, portão azul").texto,
         )
-        assertEquals("*Como vai pagar?*\n1 Pix\n2 Cartão na entrega\n3 Dinheiro, sem troco\n4 Dinheiro, com troco\n0 Menu principal", c.diz("1").texto)
+        assertEquals("*Como vai pagar?*\n1 Pix\n2 Cartão na entrega\n3 Dinheiro, sem troco\n4 Dinheiro, com troco\n5 Voltar\n0 Menu principal", c.diz("1").texto)
         assertEquals(
             "*Confira seu pedido*\n1x Marmita M: frango grelhado, arroz, feijão, salada\nEntrega: Rua das Flores, 120, portão azul, Centro\nPix\n\n" +
                 "*Total: R$ 27,00, com a entrega de R$ 5,00*\nPrevisão: 40 a 60 min\n\n$opcoesDoResumo",
@@ -37,7 +37,7 @@ class FalasDoFechamentoTest {
         c.habitual = Habitual(Recebimento.ENTREGA, Pagamento.DINHEIRO, comTroco = true, bairroId = "jardim", endereco = "Rua Ipê, 45, casa 2")
         c.faz("Pizza", "Grande", "1 3", "Sem borda", "Tirar ingrediente", "Cebola", "Pedir mais", "Bebidas", "Cerveja", "Tenho 18", "1")
         assertEquals(
-            "*Igual à última vez?*\nEntregar: Rua Ipê, 45, casa 2, Jardim América, R$ 6,00\nPagar: dinheiro, com troco\n\n1 Sim\n2 Mudar entrega\n3 Mudar pagamento\n0 Menu principal",
+            "*Igual à última vez?*\nEntregar: Rua Ipê, 45, casa 2, Jardim América, R$ 6,00\nPagar: dinheiro, com troco\n\n1 Sim\n2 Mudar entrega\n3 Mudar pagamento\n4 Voltar\n0 Menu principal",
             c.faz("Fechar").texto,
         )
         assertEquals("*Troco para quanto?*\nExemplo: 100", c.diz("1").texto)
@@ -68,14 +68,14 @@ class FalasDoFechamentoTest {
 
     @Test fun entregaGratis() {
         val c = marmitaPronta().casa { l -> l.copy(bairros = listOf(Bairro("centro", "Centro", 0))) }.faz("Fechar", "Entregar")
-        assertEquals("Centro, entrega grátis", c.opcoes.single())
+        assertEquals(listOf("Centro, entrega grátis", "Voltar"), c.opcoes)
         assertTrue(c.faz("Centro", "Rua das Flores, 120", "Está certo", "Pix").texto.contains("*Total: R$ 22,00, com entrega grátis*"))
     }
 
     @Test fun muitosBairrosEmPaginas() {
         val c = marmitaPronta().casa { l -> l.copy(bairros = (1..23).map { Bairro("b$it", "Bairro $it", 100L * it) }) }.faz("Fechar", "Entregar")
-        assertEquals(11, c.opcoes.size); assertEquals("Ver mais", c.opcoes.last())
-        c.faz("Ver mais", "Ver mais"); assertEquals(listOf("Bairro 21, R$ 21,00", "Bairro 22, R$ 22,00", "Bairro 23, R$ 23,00", "Ver os anteriores"), c.opcoes)
+        assertEquals(12, c.opcoes.size); assertEquals(listOf("Ver mais", "Voltar"), c.opcoes.takeLast(2))
+        c.faz("Ver mais", "Ver mais"); assertEquals(listOf("Bairro 21, R$ 21,00", "Bairro 22, R$ 22,00", "Bairro 23, R$ 23,00", "Ver os anteriores", "Voltar"), c.opcoes)
         assertEquals("b23", c.diz("3").p.bairroId)
     }
 

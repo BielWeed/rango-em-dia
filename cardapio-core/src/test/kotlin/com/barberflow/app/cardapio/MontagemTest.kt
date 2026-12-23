@@ -28,10 +28,10 @@ class MontagemTest {
     @Test fun doisPrincipaisPerguntaQual() {
         val c = Conversa(marmita().mais(esfirras(), "esf").comBebidas()).comeca()
         assertEquals(listOf("Marmitas", "Esfirras", "Bebidas"), c.opcoes)
-        // Uma marmita só: a lista repetiria o nome, então já vem o tamanho. "Voltar" escrito ainda volta, enquanto nada foi escolhido.
-        assertEquals(3, c.diz("1").opcoes.size); assertEquals(Tela.ETAPA, c.m.tela); assertTrue("o segundo 1 de quem já decorou não vira tamanho", c.refeita)
+        // Uma marmita só: a lista repetiria o nome, então já vem o tamanho. "Voltar" escrito volta à lista; na etapa seguinte, reabre o tamanho.
+        assertEquals(4, c.diz("1").opcoes.size); assertEquals(Tela.ETAPA, c.m.tela); assertTrue("o segundo 1 de quem já decorou não vira tamanho", c.refeita)
         assertEquals(listOf("Marmitas", "Esfirras", "Bebidas"), c.diz("voltar").opcoes)
-        c.dizTudo("1", "1"); assertTrue("com o tamanho escolhido, voltar não apaga nada", c.diz("voltar").passo is Passo.NaoEntendi)
+        c.dizTudo("1", "1"); assertEquals("com o tamanho escolhido, voltar reabre o tamanho", "tam", c.diz("voltar").m.etapaId)
     }
 
     @Test fun listaDeUmItemFicaQuandoDizAlgoNovo() {
@@ -118,7 +118,7 @@ class MontagemTest {
         val c = Conversa(pizza()).comeca().dizTudo("1", "2")
         assertFalse(c.deNovo().refeita)
         c.muda { it.acabou("portuguesa") }.deNovo()
-        assertTrue(c.refeita); assertEquals(3, c.opcoes.size); assertEquals("sab", c.m.etapaId)
+        assertTrue(c.refeita); assertEquals(4, c.opcoes.size); assertEquals("sab", c.m.etapaId)
     }
 
     // ---- Etapas
@@ -140,12 +140,12 @@ class MontagemTest {
     @Test fun acabouOBifeDepoisDaListaAMaisDeUmaMistura() {
         val c = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("G").muda { it.acabou("bife") }.diz("1 2")
         assertEquals("o limite que vale é o que ele viu: não é culpa dele", "Acabou agora: Bife acebolado.", c.avisos)
-        assertTrue(c.refeita); assertEquals(listOf("Frango grelhado"), c.opcoes)
+        assertTrue(c.refeita); assertEquals(listOf("Frango grelhado", "Voltar"), c.opcoes)
     }
 
     @Test fun meioAMeioEBorda() {
         val c = Conversa(pizza()).comeca().dizTudo("1", "2").escolhe("Calabresa", "Frango")
-        assertEquals(listOf("Cheddar, + R$ 8,00", "Sem borda"), c.opcoes)
+        assertEquals(listOf("Cheddar, + R$ 8,00", "Sem borda", "Voltar"), c.opcoes)
         assertEquals(5_100, c.diz("2").total); assertEquals("Metade calabresa, metade frango com catupiry.", detalheDaLinha(c.carrinho[0]))
         assertEquals(5_900, Conversa(pizza()).comeca().dizTudo("1", "2").escolhe("Calabresa", "Frango").diz("1").total)
     }
@@ -166,14 +166,14 @@ class MontagemTest {
 
     @Test fun oTamanhoAcabouNoMeio() {
         val c = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("M").muda { it.acabou("m") }.diz("1")
-        assertEquals("Acabou agora: M.", c.avisos); assertEquals("tam", c.m.etapaId); assertEquals(2, c.opcoes.size)
+        assertEquals("Acabou agora: M.", c.avisos); assertEquals("tam", c.m.etapaId); assertEquals(3, c.opcoes.size)
     }
 
     /** Voltar à mistura sem dizer por quê parece defeito: o frango que ele já tinha escolhido acabou enquanto ele olhava os acompanhamentos. */
     @Test fun oQueEleJaEscolheuAcabouNaPerguntaSeguinte() {
         val c = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("M").escolhe("Frango"); assertEquals("aco", c.m.etapaId)
         c.muda { it.acabou("frango") }.escolhe("Arroz")
-        assertEquals("Acabou agora: Frango grelhado.", c.avisos); assertEquals("mis", c.m.etapaId); assertTrue(c.refeita); assertEquals(listOf("Bife acebolado"), c.opcoes)
+        assertEquals("Acabou agora: Frango grelhado.", c.avisos); assertEquals("mis", c.m.etapaId); assertTrue(c.refeita); assertEquals(listOf("Bife acebolado", "Voltar"), c.opcoes)
     }
 
     @Test fun oItemSumiuNoMeio() {
@@ -271,7 +271,7 @@ class MontagemTest {
         fun ate() = Conversa(hamburguer()).comeca().escolhe("X-salada").escolhe("Colocar bebida").escolhe("Chope")
         assertEquals(3_700, ate().diz("1").diz("1").total)
         val menor = ate().diz("2")
-        assertEquals("volta à mesma etapa, sem o chope", listOf("Suco, + R$ 7,00", "Sem bebida do combo"), menor.opcoes); assertEquals(3_200, menor.diz("1").diz("1").total)
+        assertEquals("volta à mesma etapa, sem o chope", listOf("Suco, + R$ 7,00", "Sem bebida do combo", "Voltar"), menor.opcoes); assertEquals(3_200, menor.diz("1").diz("1").total)
     }
 
     @Test fun menorNaoVeOChopeMarcado() {
@@ -326,7 +326,7 @@ class MontagemTest {
     @Test fun tirarACebolaDeUmaMetadeSo() {
         val c = Conversa(pizza()).comeca().dizTudo("1", "2").escolhe("Calabresa", "Portuguesa").diz("2")
         val antes = c.total
-        c.escolhe("Tirar ingrediente"); assertEquals(listOf("Cebola, na calabresa", "Cebola, na portuguesa", "Ovo, na portuguesa", "Não tirar nada"), c.opcoes)
+        c.escolhe("Tirar ingrediente"); assertEquals(listOf("Cebola, na calabresa", "Cebola, na portuguesa", "Ovo, na portuguesa", "Não tirar nada", "Voltar"), c.opcoes)
         c.diz("1").pronto(); assertEquals(antes, c.total); assertEquals("Metade calabresa SEM cebola, metade portuguesa.", detalheDaLinha(c.carrinho[0]))
         c.escolhe("Tirar ingrediente"); assertEquals("o que já saiu volta marcado", "Cebola, na calabresa ✓", c.opcoes[0])
         c.diz("3").pronto(); assertEquals("tirar o ovo não devolve a cebola", "Metade calabresa SEM cebola, metade portuguesa SEM ovo.", detalheDaLinha(c.carrinho[0]))

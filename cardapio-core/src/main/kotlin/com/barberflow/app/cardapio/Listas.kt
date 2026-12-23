@@ -39,7 +39,7 @@ internal data class Opcao(val token: String, val texto: String, val grupo: Strin
     val lido: Int get() = if (token.startsWith("item:") || token.startsWith("opcao:")) rotulo.hashCode() else 0
 }
 
-/** Uma tela pronta. `limite.min == 0` = a última opção é a que vai sozinha ("Nenhum", "Ver carrinho"). */
+/** Uma tela pronta. `limite.min == 0` = há opção de saída ("Nenhum", "Ver carrinho") logo após as escolhas. */
 internal data class Desenho(
     val opcoes: List<Opcao> = emptyList(),
     val limite: Limite = Limite(1, 1),
@@ -273,7 +273,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         val tirar = if (daParaTirar.isEmpty()) emptyList() else listOf(Opcao(INGREDIENTE, "Tirar ingrediente\n${cortado(daParaTirar.map { limpo(it.nome) }.distinct().joinToString(", "), 90)}"))
         val primeira = r.escolhas.porEtapa.isEmpty() && montando.isEmpty()
         return Desenho(
-            opcoes = listOf(Opcao(ASSIM, if (montando.isEmpty()) "Quero assim mesmo" else "Pronto, pode seguir")) + adicionais + tirar,
+            opcoes = listOf(Opcao(ASSIM, if (montando.isEmpty()) "Quero assim mesmo" else "Pronto, pode seguir")) + adicionais + tirar + Opcao(VOLTAR, "Voltar"),
             titulo = if (montando.isEmpty()) "$comPreco. Como você quer?" else "Ficou ${preco?.let(::reais).orEmpty()}. Quer mudar mais alguma coisa?",
             extra = if (primeira) listOfNotNull(Avisos.contem(listOf(item.item))) else emptyList(),
             montando = montando,
@@ -303,8 +303,9 @@ internal class Listas(private val casa: CasaNoTurno) {
             montando.isNotEmpty() -> maiuscula(primeiraPergunta.removePrefix("$nome: "))
             else -> primeiraPergunta
         }
-        if (limite.max == 1 && opcoes.size > POR_PAGINA) return paginado(m.pagina, opcoes, nenhum).copy(titulo = titulo, extra = contem, montando = montando)
-        return Desenho(opcoes + nenhum, limite, titulo, extra = ajudaDaEtapa(item, etapa, possiveis, limite) + contem, montando = montando)
+        val fim = nenhum + Opcao(VOLTAR, "Voltar")
+        if (limite.max == 1 && opcoes.size > POR_PAGINA) return paginado(m.pagina, opcoes, fim).copy(titulo = titulo, extra = contem, montando = montando)
+        return Desenho(opcoes + fim, limite, titulo, extra = ajudaDaEtapa(item, etapa, possiveis, limite) + contem, montando = montando)
     }
 
     /** As últimas opções de quem escolhe um por vez: "Nenhum" antes da primeira, "Pronto" quando já dá para seguir, e sempre como recomeçar. */
@@ -379,7 +380,7 @@ internal class Listas(private val casa: CasaNoTurno) {
             m.escolhidos.filter { id -> c.itens.any { it.id == id && it.alcool } }.map(::nomeDoItem)
         }
         return Desenho(
-            opcoes = listOf(Opcao(MAIOR, "Tenho 18 anos ou mais"), Opcao(MENOR, "Tenho menos de 18")),
+            opcoes = listOf(Opcao(MAIOR, "Tenho 18 anos ou mais"), Opcao(MENOR, "Tenho menos de 18"), Opcao(VOLTAR, "Voltar")),
             titulo = "Para incluir ${emListaCurta(nomes.map(::limpo))}, confirme: você tem 18 anos ou mais?",
         )
     }
@@ -420,7 +421,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         val iguais = if (m.rascunho == null) m.linha?.let(m.carrinho::getOrNull)?.quantidade ?: 1 else 1
         return Desenho(
             opcoes = retiraveis.map { Opcao("tirar:${it.chave}", limpo(it.nome) + it.de?.let { de -> ", ${em(limpo(de))}" }.orEmpty() + (if (it in marcados) " ✓" else "")) } +
-                saida(marcados.size, 0, "Não tirar nada"),
+                saida(marcados.size, 0, "Não tirar nada") + Opcao(VOLTAR, "Voltar"),
             limite = Limite(0, retiraveis.size),
             titulo = when (marcados.size) { 0 -> "O que quer tirar?"; retiraveis.size -> "Está certo assim?"; else -> "Quer tirar mais algum?" },
             extra = (if (iguais > 1) listOf("Vale para os $iguais.") else emptyList()) + when {
