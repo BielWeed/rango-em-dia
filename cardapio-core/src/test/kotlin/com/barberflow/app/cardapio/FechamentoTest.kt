@@ -249,6 +249,23 @@ class FechamentoTest {
         assertEquals(Parte.RESUMO, c.parte); assertNull(c.diz("1").fechado.trocoCents)
     }
 
+    /** A casa mexeu no cardápio enquanto ele montava: o mínimo se mede com o preço de agora, e o que acabou se diz antes do endereço. */
+    @Test fun fecharConfereOCarrinhoAntesDePerguntarOResto() {
+        val subiu = marmitaPronta().casa { it.copy(minimoCents = 2_500, retirada = null) }.muda { it.opcao("tam.m") { o -> o.copy(precoCents = 2_500) } }.faz("Fechar")
+        assertEquals(subiu.texto, Parte.BAIRRO, subiu.parte); assertEquals("Marmita M mudou de R$ 22,00 para R$ 25,00.", subiu.avisos)
+        val desceu = marmitaPronta().casa { it.copy(minimoCents = 2_200, retirada = null) }.muda { it.opcao("tam.m") { o -> o.copy(precoCents = 2_000) } }.faz("Fechar")
+        assertEquals(desceu.texto, Parte.MONTANDO, desceu.parte); assertTrue(desceu.avisos, "Faltam R$ 2,00" in desceu.avisos)
+        val acabou = marmitaPronta().muda { it.acabou("frango") }.faz("Fechar")
+        assertEquals(acabou.texto, Parte.MONTANDO, acabou.parte); assertTrue(acabou.avisos, "acabou frango grelhado" in acabou.avisos)
+        val igual = marmitaPronta().faz("Fechar"); assertEquals("", igual.avisos); assertFalse(igual.falar.refeita)
+    }
+
+    /** O bairro foi lido a R$ 5,00 e a casa subiu a taxa antes do resumo: o valor da entrega aparece no total. */
+    @Test fun resumoDizQuantoEAEntrega() {
+        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo").casa { it.copy(bairros = it.bairros.map { b -> b.copy(taxaCents = 1_000) }) }.faz("Pix")
+        assertTrue(c.texto, "*Total: R$ 32,00, com a entrega de R$ 10,00*" in c.texto)
+    }
+
     @Test fun taxaMudou() {
         val c = noResumo().casa { l -> l.copy(bairros = l.bairros.map { if (it.id == "centro") it.copy(taxaCents = 800) else it }) }.diz("1")
         assertEquals(Parte.RESUMO, c.parte); assertEquals("Entrega para Centro: R$ 8,00.", c.avisos); assertEquals(3_000L, c.diz("1").fechado.totalCents)

@@ -145,7 +145,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         return when (passo) {
             is Passo.Mostrar -> Andamento.Falar(novo, passo.fala, passo.refeita)
             is Passo.NaoEntendi -> Andamento.Falar(novo, passo.fala, passo.refeita, entendeu = false)
-            is Passo.Fechar -> seguir(novo)
+            is Passo.Fechar -> fecharCarrinho(novo)
             is Passo.MenuPrincipal -> Andamento.Menu(novo)
             is Passo.NadaAVenda -> Andamento.NadaAVenda(novo, passo.avisos)
             is Passo.CasaParada -> Andamento.Parada(novo, loja.voltaAs)
@@ -157,6 +157,15 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                 if (passo.repetindo && mudou.isNotEmpty()) carrinho(limpo, mudou) else seguir(limpo, mudou, refeita = true)
             }
         }
+    }
+
+    /**
+     * Mínimo, troco e endereço só com o preço de agora: com o de antes, o robô recusava quem já chegou no mínimo, e quem pediu o que
+     * acabou só descobria no resumo, depois de escrever tudo.
+     */
+    private fun fecharCarrinho(p: Pedido): Andamento = when (val passo = reconferir(p.montagem, loja.casa)) {
+        is Passo.Conferido -> seguir(p.copy(montagem = passo.montagem), passo.mudancas.map(Avisos::mudanca), refeita = passo.mudancas.isNotEmpty())
+        else -> daMontagem(p, passo)
     }
 
     private fun carrinho(p: Pedido, avisos: List<String>): Andamento = daMontagem(p, mostrarCarrinho(p.montagem, loja.casa, avisos))

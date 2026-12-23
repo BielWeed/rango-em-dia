@@ -351,7 +351,7 @@ class CasaDoRestauranteTest {
         dizer("Rua do Mercado, 10")
         dizer("1") // Está certo
         val resumo = dizer("1") // Pix
-        assertTrue(resumo, resumo.contains("*Total: R$ 38,00, com a entrega*"))
+        assertTrue(resumo, resumo.contains("*Total: R$ 38,00, com a entrega de "))
 
         val confirmado = dizer("1") // Confirmar
         assertTrue(confirmado, confirmado.startsWith("*Recebemos seu pedido #1.*"))

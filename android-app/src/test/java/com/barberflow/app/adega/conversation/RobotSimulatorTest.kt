@@ -51,7 +51,7 @@ class RobotSimulatorTest {
         )
         p.diz("Ana Paula"); assertTrue(p.fala, p.fala.startsWith("Prazer, Ana Paula!\n*O que vai ser hoje?*\n1 Marmita"))
         p.diz("Marmita", "M,", "Frango", "1 2 4", "Fechar", "Entregar", "Centro", "Rua das Flores, 120, portão azul", "Está certo", "Pix")
-        assertTrue(p.fala, p.fala.startsWith("*Confira seu pedido*\n1x Marmita M: ")); assertTrue(p.fala, p.fala.contains("*Total: R$ 27,00, com a entrega*"))
+        assertTrue(p.fala, p.fala.startsWith("*Confira seu pedido*\n1x Marmita M: ")); assertTrue(p.fala, p.fala.contains("*Total: R$ 27,00, com a entrega de "))
         p.diz("Confirmar")
         assertEquals(
             "*Recebemos seu pedido #1.*\nA casa vai conferir e avisar por aqui.\n\n*Chave Pix*\npix@cantinadavila.exemplo\nCantina da Vila, R$ 27,00\nMande o comprovante nesta conversa.\n\nNÃO É DOCUMENTO FISCAL",

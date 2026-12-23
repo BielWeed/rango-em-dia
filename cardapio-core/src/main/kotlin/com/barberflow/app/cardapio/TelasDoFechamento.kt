@@ -75,7 +75,8 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         val total = when {
             p.recebimento == Recebimento.RETIRADA -> ""
             visto.taxaCents == 0L -> ", com entrega grátis"
-            else -> ", com a entrega"
+            // O valor à vista: a taxa pode ter mudado depois de ele escolher o bairro.
+            else -> ", com a entrega de ${reais(visto.taxaCents)}"
         }
         return Desenho(
             opcoes = listOf(
