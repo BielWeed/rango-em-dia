@@ -367,9 +367,9 @@ class OperationalMessageProcessor(
             if (binding.paused || binding.lastProcessedAt <= 0L || agora - binding.lastProcessedAt < HumanWaiting.ESPERA_ESQUECIDA_MS) return false
             if (!isWaitingForStore(binding, db.dao().conversation(batch.identityHash))) return false
             // O que é de antes de a automação valer (cópia restaurada) o robô não vai responder: também não encerra a espera.
-            val novos = eventos.filter { it.timestamp > maxOf(binding.lastProcessedAt, binding.automationSince) }
+            val novos = eventos.filter { it.timestamp > binding.lastProcessedAt }
             // A casa falou agora: quem manda é a pausa de 1 hora dela.
-            return novos.any { !it.own && routable(it) } && novos.none { it.own }
+            return novos.any { !it.own && it.timestamp > binding.automationSince && routable(it) } && novos.none { it.own }
         }
         /**
          * O cliente (ou o tempo) devolveu a conversa ao robô e a casa pode não ter lido o recado: "sem cebola" e logo o "0" que o robô sugeriu.

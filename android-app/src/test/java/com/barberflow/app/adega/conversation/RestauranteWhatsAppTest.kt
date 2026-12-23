@@ -1149,6 +1149,19 @@ class RestauranteWhatsAppTest {
     }
 
     @Test
+    fun `confirming the address right after a question is never glued to it`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        for (resposta in listOf("1", "sim")) {
+            reachCart(); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1"))
+            assertEquals(SendResult.Sent, say("Rua das Flores, 120")); assertEquals(Parte.CONFERE_ENDERECO, pedido().parte)
+            baloes("aceita cartão?", resposta)
+            assertEquals("Rua das Flores, 120", pedido().endereco)
+            assertTrue(fake.sent.last().second, "Aceitamos " in fake.sent.last().second)
+            now += 60_000L; processor().process(batch(event("cancelar", time = now)))
+        }
+    }
+
+    @Test
     fun `delivery instruction written as a question reaches the courier`() = runBlocking<Unit> {
         seedCasaDaPraca()
         reachCart(); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1"))
