@@ -84,7 +84,7 @@ class FalasTest {
     @Test fun conversaDasEsfirras() {
         val c = Conversa(esfirras()).comeca()
         assertEquals("*Esfirras: qual vai ser?*\n1 Carne, R$ 7,00\n2 Frango, R$ 7,00\n3 Queijo, R$ 7,50\n\nMande um número por vez. Depois dá para pedir mais.\n0 Menu principal", c.texto)
-        assertEquals("*Quantas de cada, nesta ordem?*\nCarne, Queijo\n\nExemplo: 3 2\n0 Menu principal", c.diz("1 3").texto)
+        assertEquals("*Quantas de cada, nesta ordem?*\nCarne, Queijo\n\nExemplo: 3 2. Ou mande *voltar*.\n0 Menu principal", c.diz("1 3").texto)
         assertTrue(c.diz("3 2").texto.startsWith("*3x Carne, R$ 21,00*\n*2x Queijo, R$ 15,00*\n\n*Subtotal: R$ 36,00*\n1 Fechar pedido"))
     }
 

@@ -120,7 +120,7 @@ class RobotSimulatorTest {
         val p = papo().diz("oi", "Ana", "Marmita")
         runBlocking { p.robo.sendAudio() }; assertTrue(p.fala, p.fala.startsWith("Por aqui não consigo ouvir áudio") && p.fala.contains("qual tamanho?*"))
         runBlocking { p.robo.sendLocation() }; assertTrue(p.fala, p.fala.startsWith("Recebi sua localização.") && p.fala.contains("qual tamanho?*"))
-        p.diz("M,", "Frango", "1", "Fechar", "Entregar", "Centro"); assertEquals("*Qual é o número e um ponto de referência?*", p.fala)
+        p.diz("M,", "Frango", "1", "Fechar", "Entregar", "Centro"); assertEquals("*Qual é o número e um ponto de referência?*\nOu mande *voltar*.", p.fala)
         p.diz("120", "Está certo", "Pix", "Confirmar"); runBlocking { p.robo.sendPhoto() }
         assertEquals("Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #1.", p.fala)
     }

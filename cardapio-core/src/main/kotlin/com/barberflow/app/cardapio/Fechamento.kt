@@ -304,7 +304,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             }
             Parte.TROCO -> troco(p, escrito)
             Parte.OBSERVACAO -> observacao(p, escrito)
-            else -> if (VOLTAR in p.mostrados && nomeSimples(escrito) in VOLTA_A_LISTA) {
+            // Confira o endereço e o resumo não têm "Voltar" numerado, mas aceitam a palavra escrita para desfazer o passo.
+            else -> if ((VOLTAR in p.mostrados || p.parte in FECHAMENTO_COM_VOLTA_ESCRITA) && nomeSimples(escrito) in VOLTA_A_LISTA) {
                 escolher(p, VOLTAR)
             } else when (val lida = lerEscolhas(if (p.parte == Parte.CONFERE_ENDERECO || p.parte == Parte.RESUMO) listOf(simOuNao(escrito, p.parte)) else baloes, p.mostrados.size, Limite(1, 1))) {
                 is Resposta.Numeros -> escolher(p, p.mostrados[lida.valores.single() - 1])
@@ -408,17 +409,24 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         }
     }
 
-    /** Desfaz uma pergunta do fechamento, mantendo o carrinho intacto. */
+    /** Desfaz uma pergunta do fechamento, mantendo o carrinho e a observação intactos. */
     private fun voltar(p: Pedido): Andamento = when (p.parte) {
         Parte.IGUAL, Parte.RECEBER -> carrinho(p, emptyList())
         Parte.BAIRRO -> if (jeitos.size > 1) seguir(p.copy(recebimento = null, igualRespondido = true), refeita = true) else carrinho(p.copy(recebimento = null), emptyList())
-        Parte.PAGAMENTO -> when {
-            p.recebimento == Recebimento.ENTREGA && p.endereco != null -> seguir(p.copy(enderecoConferido = false), refeita = true)
-            jeitos.size > 1 -> seguir(p.copy(recebimento = null, igualRespondido = true), refeita = true)
-            else -> carrinho(p.copy(recebimento = null), emptyList())
-        }
+        // Mesmo caminho de "Corrigir o endereço": limpa só a rua para digitar de novo, com `refeita = true`.
+        Parte.CONFERE_ENDERECO -> seguir(p.copy(endereco = null), refeita = true)
+        Parte.PAGAMENTO -> voltarAntesDoPagamento(p)
+        // Com mais de um pagamento (ou dinheiro com troco), volta a "Como vai pagar?"; senão, à pergunta anterior que existir.
+        Parte.RESUMO -> if (telas.soUmPagamento) voltarAntesDoPagamento(p) else seguir(p.copy(pagamento = null, comTroco = false, trocoCents = null, igualRespondido = true), refeita = true)
         Parte.MUDAR -> seguir(p, refeita = true)
         else -> reexibir(p)
+    }
+
+    /** A pergunta anterior ao pagamento: conferir o endereço (entrega), entregar/retirar, ou o carrinho. */
+    private fun voltarAntesDoPagamento(p: Pedido): Andamento = when {
+        p.recebimento == Recebimento.ENTREGA && p.endereco != null -> seguir(p.copy(enderecoConferido = false), refeita = true)
+        jeitos.size > 1 -> seguir(p.copy(recebimento = null, igualRespondido = true), refeita = true)
+        else -> carrinho(p.copy(recebimento = null), emptyList())
     }
 
     /** Veio do resumo: um número mandado em seguida, sem ler, não pode escolher nada na tela nova. */
@@ -547,6 +555,8 @@ private fun jeitoDeDizer(parte: Parte, escrito: String): String? = when {
 /** Na pergunta que aceita vários: terminou de escolher. Só vale onde a opção "Pronto" está na tela. */
 private val ACABOU = setOf("nao quero mais", "nao quero mais nada", "so isso", "so isso mesmo", "e so isso", "mais nada", "pronto")
 private val SO_NUMERO = setOf(Parte.ENDERECO, Parte.TROCO, Parte.OBSERVACAO, Parte.RESUMO, Parte.CONFERE_ENDERECO)
+/** Telas do fechamento sem opção "Voltar" numerada que ainda aceitam "voltar" ou "volta" escrito. */
+private val FECHAMENTO_COM_VOLTA_ESCRITA = setOf(Parte.CONFERE_ENDERECO, Parte.RESUMO)
 private val SEM_TROCO = setOf("nao quero mais", "nao", "nao precisa", "nao preciso", "nao precisa de troco", "sem troco", "nao quero troco", "trocado", "valor exato", "exato", "certinho")
 private val ESPACOS = Regex("\\s+")
 private val DINHEIRO = Regex("(?:(?:troco )?(?:para|pra|p/) |nota de )?(?:r\\$ ?)?([0-9]{1,3}(?:\\.[0-9]{3})+|[0-9]{1,7})(?:[,.]([0-9]{2}))?(?: ?reais)?")

@@ -10,9 +10,13 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         Parte.RECEBER -> Desenho(listOf(Opcao("receber:ENTREGA", "Entregar"), Opcao("receber:RETIRADA", "Retirar no local"), Opcao(VOLTAR, "Voltar")), titulo = "Como quer receber?")
         Parte.BAIRRO -> paginado(p.pagina, loja.bairros.map { Opcao("bairro:${it.id}", "${limpo(it.nome)}, ${taxa(it.taxaCents)}") }, listOf(Opcao(VOLTAR, "Voltar"))).copy(titulo = "Qual é o seu bairro?")
         Parte.ENDERECO -> (p.bairroId == OUTRO_BAIRRO).let { fora ->
-            // "Outro bairro" não diz ao entregador qual é: só o cliente sabe o nome.
-            Desenho(titulo = if (p.temLocalizacao) (if (fora) "Qual é o bairro, o número e um ponto de referência?" else "Qual é o número e um ponto de referência?")
-                else if (fora) "Rua, número, bairro e um ponto de referência?" else "Rua, número e um ponto de referência?", rodape = false)
+            // "Outro bairro" não diz ao entregador qual é: só o cliente sabe o nome. Sem lista numerada, ensina "voltar".
+            Desenho(
+                titulo = if (p.temLocalizacao) (if (fora) "Qual é o bairro, o número e um ponto de referência?" else "Qual é o número e um ponto de referência?")
+                else if (fora) "Rua, número, bairro e um ponto de referência?" else "Rua, número e um ponto de referência?",
+                corpo = listOf("Ou mande *voltar*."),
+                rodape = false,
+            )
         }
         Parte.CONFERE_ENDERECO -> Desenho(
             listOf(Opcao("endereco:certo", "Está certo"), Opcao("endereco:corrigir", "Corrigir o endereço")) +
@@ -22,7 +26,8 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
                 (if (p.endereco.none { it.isDigit() } && !p.temLocalizacao) listOf("Faltou o número da casa? Mande 2 para corrigir.") else emptyList()) + "",
         )
         Parte.PAGAMENTO -> pagamento(p)
-        Parte.TROCO -> Desenho(titulo = "Troco para quanto?", corpo = listOf("Exemplo: 100"), rodape = false)
+        // A resposta é digitada: ensina a palavra que volta às formas de pagamento.
+        Parte.TROCO -> Desenho(titulo = "Troco para quanto?", corpo = listOf("Exemplo: 100. Ou mande *voltar*."), rodape = false)
         Parte.OBSERVACAO -> Desenho(
             titulo = "Escreva sua observação.",
             corpo = listOf("Ela não muda o preço. Mudou de ideia? Mande *voltar*.") + (if (p.observacao.isEmpty()) emptyList() else listOf("Para tirar a que já está no pedido, mande 1.")),
@@ -39,7 +44,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
     val soRetira: Boolean = loja.retirada != null && (loja.entrega == null || loja.bairros.isEmpty())
 
     /** Um jeito só de pagar, e sem troco para escolher. */
-    private val soUmPagamento: Boolean = loja.pagamentos.singleOrNull().let { it != null && it != Pagamento.DINHEIRO }
+    val soUmPagamento: Boolean = loja.pagamentos.singleOrNull().let { it != null && it != Pagamento.DINHEIRO }
 
     private fun igual(h: Habitual): Desenho {
         val onde = if (h.recebimento == Recebimento.RETIRADA) "Retirar no local" else bairro(h.bairroId)!!.let { "Entregar: ${limpo(h.endereco!!)}, ${limpo(it.nome)}, ${taxa(it.taxaCents)}" }

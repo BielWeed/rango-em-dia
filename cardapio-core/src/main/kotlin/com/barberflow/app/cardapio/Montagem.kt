@@ -199,7 +199,8 @@ private fun Escolhas.sem(opcoes: List<String>) = copy(semIngredientes = semIngre
 
 internal val VOLTA_A_LISTA = setOf("voltar", "volta")
 private val SAIDAS = setOf(NENHUM, PRONTO, DE_NOVO, VOLTAR, VER_CARRINHO)
-private val TELAS_COM_VOLTA_ESCRITA = setOf(Tela.QUANTAS, Tela.QUANTIDADE, Tela.QUAL_LINHA, Tela.QUAL_ETAPA, Tela.ETAPA, Tela.COMO_QUER, Tela.INGREDIENTES, Tela.IDADE)
+// Inclui o carrinho: lá "voltar" abre o cardápio como "Pedir mais" sem remover item.
+private val TELAS_COM_VOLTA_ESCRITA = setOf(Tela.QUANTAS, Tela.QUANTIDADE, Tela.QUAL_LINHA, Tela.QUAL_ETAPA, Tela.ETAPA, Tela.COMO_QUER, Tela.INGREDIENTES, Tela.IDADE, Tela.CARRINHO)
 
 /** Os números que são opções de verdade na lista que ele leu, sem repetir. Vazio se algum não for. */
 private fun escolhasDe(m: Montagem, baloes: List<String>): List<Int> =
@@ -397,7 +398,9 @@ internal class Motor(private val casa: CasaNoTurno) {
         Tela.IDADE -> voltarDaIdade(m)
         Tela.COMO_QUER -> voltarDoRascunho(m)
         Tela.ETAPA -> voltarDaEtapa(m)
-        Tela.INICIO, Tela.CARRINHO -> abrir(m, refeita = true)
+        Tela.INICIO -> abrir(m, refeita = true)
+        // No carrinho, "voltar" segue o mesmo caminho de "Pedir mais" (que trata carrinho cheio) e nunca tira item.
+        Tela.CARRINHO -> pedirMais(m, refeita = true)
     }
 
     private fun voltarDaLista(m: Montagem): Passo {
@@ -742,12 +745,16 @@ internal class Motor(private val casa: CasaNoTurno) {
 
     private fun noCarrinho(m: Montagem, token: String): Passo = when (token) {
         FECHAR -> Passo.Fechar(m)
-        PEDIR -> if (m.carrinho.size >= MAX_LINHAS) verCarrinho(m, m.destaque, listOf(Avisos.CHEIO)) else abrir(m)
+        PEDIR -> pedirMais(m)
         MUDAR_QUANTIDADE -> qualLinha(m, Acao.QUANTIDADE, m.carrinho.indices.toList())
         TIRAR -> qualLinha(m, Acao.TIRAR, m.carrinho.indices.toList())
         INGREDIENTE -> qualLinha(m, Acao.INGREDIENTE, listas.comRetiraveis(m))
         else -> qualEtapa(m)
     }
+
+    /** Abre o cardápio para incluir mais itens, barrando se o carrinho já chegou ao limite de linhas. */
+    private fun pedirMais(m: Montagem, refeita: Boolean = false): Passo =
+        if (m.carrinho.size >= MAX_LINHAS) verCarrinho(m, m.destaque, listOf(Avisos.CHEIO), refeita = refeita) else abrir(m, refeita = refeita)
 
     private fun qualLinha(m: Montagem, acao: Acao, linhas: List<Int>): Passo {
         val com = m.copy(acao = acao)

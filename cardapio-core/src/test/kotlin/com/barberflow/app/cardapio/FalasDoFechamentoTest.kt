@@ -14,7 +14,7 @@ class FalasDoFechamentoTest {
         val c = marmitaPronta()
         assertEquals("*Como quer receber?*\n1 Entregar\n2 Retirar no local\n3 Voltar\n0 Menu principal", c.faz("Fechar").texto)
         assertEquals("*Qual é o seu bairro?*\n1 Centro, R$ 5,00\n2 Jardim América, R$ 6,00\n3 Outro bairro, R$ 9,00\n4 Voltar\n0 Menu principal", c.diz("1").texto)
-        assertEquals("*Rua, número e um ponto de referência?*", c.diz("1").texto)
+        assertEquals("*Rua, número e um ponto de referência?*\nOu mande *voltar*.", c.diz("1").texto)
         assertEquals(
             "*Confira o endereço. Está certo?*\nRua das Flores, 120, portão azul\nCentro, R$ 5,00\n\n1 Está certo\n2 Corrigir o endereço\n3 Mudar o bairro\n0 Menu principal",
             c.diz("Rua das Flores, 120, portão azul").texto,
@@ -40,7 +40,7 @@ class FalasDoFechamentoTest {
             "*Igual à última vez?*\nEntregar: Rua Ipê, 45, casa 2, Jardim América, R$ 6,00\nPagar: dinheiro, com troco\n\n1 Sim\n2 Mudar entrega\n3 Mudar pagamento\n4 Voltar\n0 Menu principal",
             c.faz("Fechar").texto,
         )
-        assertEquals("*Troco para quanto?*\nExemplo: 100", c.diz("1").texto)
+        assertEquals("*Troco para quanto?*\nExemplo: 100. Ou mande *voltar*.", c.diz("1").texto)
         val resumo = c.diz("100").texto
         assertTrue(resumo, resumo.startsWith("*Confira seu pedido*\n1x Pizza grande: metade calabresa SEM cebola, metade frango com catupiry"))
         assertTrue(resumo, resumo.endsWith("1x Cerveja 600 ml\nEntrega: Rua Ipê, 45, casa 2, Jardim América\nDinheiro, troco para R$ 100,00\n\n*Total: R$ 73,00, com a entrega de R$ 6,00*\nPrevisão: 40 a 60 min\n\n$opcoesDoResumo"))

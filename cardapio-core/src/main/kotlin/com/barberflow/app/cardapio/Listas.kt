@@ -256,7 +256,8 @@ internal class Listas(private val casa: CasaNoTurno) {
 
     /** "Sushi, 4 unidades: quantas unidades?" faria o cliente responder em peças e pagar em porções: nome que já conta peças diz o que o 1 leva. */
     private fun quantasDe(nome: String, precoCents: Long?): Desenho {
-        val faixa = "Mande um número de 1 a $QUANTIDADE_MAXIMA."
+        // Sem opção numerada nesta tela: ensina a palavra que volta à lista ou ao carrinho.
+        val faixa = "Mande um número de 1 a $QUANTIDADE_MAXIMA, ou *voltar*."
         if (!CONTAGEM.containsMatchIn(nome)) return Desenho(titulo = "$nome: quantas unidades?", extra = listOf(faixa))
         return Desenho(titulo = "$nome: quantas vezes?", extra = listOf("O número 1 já leva $nome${precoCents?.let { ", ${reais(it)}" }.orEmpty()}.", faixa))
     }
@@ -271,7 +272,8 @@ internal class Listas(private val casa: CasaNoTurno) {
         return Desenho(
             titulo = "Quantas de cada, nesta ordem?",
             corpo = if (temContagem || nomes.any { ',' in it }) nomes else listOf(nomes.joinToString(", ")),
-            extra = porcao + "Exemplo: $exemplo",
+            // Sem opção numerada nesta tela: ensina a palavra que volta à lista.
+            extra = porcao + "Exemplo: $exemplo. Ou mande *voltar*.",
         )
     }
 
