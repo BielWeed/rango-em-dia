@@ -84,7 +84,7 @@ class RoboGuiaScreenTest : ShellHarness() {
         activity.shows(
             "Use um número só do restaurante",
             "Use um chip só do restaurante, não o seu número pessoal, para a família e os amigos não receberem o cardápio.",
-            "preencha o perfil do restaurante no Business",
+            "desligue a mensagem de saudação e a de ausência",
             "responder quem escrever para fazer pedido",
             "Instalar WhatsApp Business",
         )
