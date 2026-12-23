@@ -303,6 +303,12 @@ class PedidosScreenTest : ShellHarness() {
         return started!!
     }
 
+    /** O botão já está na tela e aceita toque. */
+    private fun ShellTestActivity.temBotao(label: String): Boolean = roots(this).flatMap { it.walk().toList() }.any { node ->
+        node.config.contains(SemanticsActions.OnClick) && !node.config.contains(SemanticsProperties.Disabled) &&
+            node.walk().any { child -> child.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label } }
+    }
+
     private fun ShellTestActivity.isButtonDisabled(label: String): Boolean {
         val node = roots(this).asReversed().flatMap { it.walk().toList() }.firstOrNull { node ->
             node.config.contains(SemanticsActions.OnClick) &&
@@ -688,10 +694,18 @@ class PedidosScreenTest : ShellHarness() {
         awaitDb({ OrderStore(db).order(created.order.id) }, { it?.order?.status == OrderStatus.ACCEPTED })
         activity.shows("Mandar para a cozinha", "Pronto para retirar")
         activity.doesNotShow("Mandar ao entregador", "Saiu para entrega")
+        val relogio = shadowOf(android.os.Looper.getMainLooper())
+        relogio.idleFor(java.time.Duration.ofSeconds(1))
         activity.click("Pronto para retirar")
         awaitDb({ OrderStore(db).order(created.order.id) }, { it?.order?.status == OrderStatus.OUT_FOR_DELIVERY })
+        // O segundo toque da pressa cai em "Retirado", no mesmo lugar: não vale. O relógio anda pouco de propósito.
+        var voltas = 0
+        while (!activity.temBotao("Retirado") && voltas++ < 200) { Thread.sleep(10); relogio.idleFor(java.time.Duration.ofMillis(1)) }
+        assertTrue("o botão mudou de etapa", activity.temBotao("Retirado"))
+        activity.click("Retirado")
         activity.shows("Pedido #1 pronto para retirar.")
-        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1)) // o segundo toque da pressa não vale
+        assertEquals("o toque repetido não encerra o pedido", OrderStatus.OUT_FOR_DELIVERY, runBlocking { OrderStore(db).order(created.order.id) }?.order?.status)
+        relogio.idleFor(java.time.Duration.ofSeconds(1))
         activity.click("Retirado")
         assertEquals(OrderStatus.DELIVERED, awaitDb({ OrderStore(db).order(created.order.id) }, { it?.order?.status == OrderStatus.DELIVERED })?.order?.status)
     }
