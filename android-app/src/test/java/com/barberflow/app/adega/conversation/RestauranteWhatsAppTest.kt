@@ -795,6 +795,7 @@ class RestauranteWhatsAppTest {
         assertTrue("a casa foi chamada", avisos.last() is OwnerNotice.StoreRequested)
         assertEquals("quem errou três vezes volta com o 0", SendResult.Sent, say("0"))
         assertTrue(fake.sent.last().second, fake.sent.last().second.contains("1 Fazer pedido"))
+        assertEquals("depois do 0, um erro não cala o robô", SendResult.Sent, say("88"))
     }
 
     @Test

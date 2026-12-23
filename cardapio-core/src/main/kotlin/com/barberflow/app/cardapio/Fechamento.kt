@@ -319,7 +319,9 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     }
 
     /** O nome inteiro do bairro vale mesmo se ele está em outra página da lista. */
-    private fun bairroPeloNome(escrito: String): Bairro? = loja.bairros.filter { nomeSimples(it.nome) == nomeSimples(escrito) }.singleOrNull()
+    private fun bairroPeloNome(escrito: String): Bairro? = nomeSimples(escrito).let { dito ->
+        loja.bairros.filter { nomeSimples(it.nome) == dito }.ifEmpty { loja.bairros.filter { nomeSimples(it.nome) == dito.replace(NO_BAIRRO, "") } }.singleOrNull()
+    }
 
     /** "Está certo?" pede um "sim" escrito. Só a palavra sozinha: "sim, mas é casa 2" não confirma nada. No resumo, "não" não diz o que mudar. */
     private fun simOuNao(escrito: String, parte: Parte): String = when (escrito.lowercase().trimEnd('.', '!')) {
@@ -449,6 +451,7 @@ internal fun nomeSimples(texto: String): String =
     java.text.Normalizer.normalize(texto.lowercase(), java.text.Normalizer.Form.NFD).filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
         .replace(ESPACOS, " ").trim { !it.isLetterOrDigit() }
 
+private val NO_BAIRRO = Regex("^(e )?((no|na|em) )?(o )?(bairro )?((do|da|de) )?")
 private val QUERO = Regex("^(eu )?(quero|queria|vou querer|vou de|pode ser|me ve|manda|coloca|bota) ")
 private val ARTIGO = Regex("^(o|a|um|uma|de) ")
 private val PARA_ENTREGAR = Regex("(e |eh )?((para|pra) )?(entrega|entregar|entregue)")

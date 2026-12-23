@@ -89,6 +89,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      */
     private fun sobreOPedido(s: OrderConversationState, dito: String, aberto: Order?, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? = when {
         aberto == null && ctx.ultimo == null && ctx.cancelado == null -> null
+        // Dinheiro a receber de volta é sempre com a casa, mesmo dito como pergunta ("tem como mandar o pix de volta?") ou com outro pedido aberto.
+        ctx.cancelado?.paymentMethod == PaymentMethod.PIX && (if (aberto == null) PIX_DE_VOLTA.containsMatchIn(dito) else "de volta" in dito) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
         isApagarCommand(dito) || falaDeAlergia(dito) || isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) || isMenuCommand(dito) -> null
         PROBLEMA.containsMatchIn(dito) || (aberto != null && CANCELAR.containsMatchIn(dito)) -> pessoa(s, TextosDaCasa.PESSOA)
         aberto == null && ctx.cancelado != null && respondeAoCancelamento(s, dito, ctx.cancelado, ctx.now) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
@@ -171,14 +173,16 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun noMenu(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
         if (!atende(s, loja)) return fechada(s, ctx, loja)
-        val palavras = menuEmPalavras(dito, loja)
+        val emAndamento = OpenOrderPolicy.latestCounting(ctx.openOrders, ctx.now)
+        val palavras = menuEmPalavras(dito, loja, temPedido = emAndamento != null)
+        if (palavras == EmPalavras.RECADO && emAndamento != null) return pessoa(s, TextosDaCasa.recado(emAndamento.orderNumber))
         if (palavras == EmPalavras.PESSOA) return pessoa(s, TextosDaCasa.PESSOA)
         val escolha = when (palavras) { EmPalavras.PEDIR -> 1; EmPalavras.REPETIR -> 2; else -> parseMenuNumber(dito) }
         if (escolha != 1 && escolha != 2) duvida(s, dito, loja)?.let { return menu(s, ctx, loja, listOf(it)).contandoDuvida(s) }
         if (escolha != 1 && escolha != 2) return naoEntendeu(s) { it.diz(TextosDaCasa.menu(ctx.customer.name, listOf(NAO_ENTENDI_O_MENU))) }
         // Número novo com pedido em andamento não monta outro. Quem é conhecido pode, e fica sabendo que são dois.
         limite(ctx)?.let { return menu(s, ctx, loja, listOf(TextosDaCasa.limite(it.orderNumber))) }
-        val outro = OpenOrderPolicy.latestCounting(ctx.openOrders, ctx.now)?.let { TextosDaCasa.outroAberto(it.orderNumber) }
+        val outro = emAndamento?.let { TextosDaCasa.outroAberto(it.orderNumber) }
         val outraHora = TextosDaCasa.OUTRA_HORA.takeIf { falaDeOutraHora(dito) }
         if (escolha == 1) return aplicar(s, fazerPedido(s.pedido, ctx.habitual, loja).avisando(outro).avisando(outraHora), ctx, loja, chegou = true)
         val ultimo = ctx.ultimo ?: return menu(s, ctx, loja, listOf(TextosDaCasa.SEM_ULTIMO))
@@ -195,11 +199,13 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (ctx.rebuiltMenuUndelivered) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja, chegou = true)
         // Passou dos 15 minutos, ou a casa fechou na mão: não faz ele responder o resto para nada.
         if (loja.acabou(s.pedido)) return fechada(s, ctx, loja)
-        // Endereço nunca termina em "?": "aceita cartão?" não pode virar a rua da entrega.
         val parte = s.pedido.parte
-        val resposta = if (parte == Parte.TROCO) null else duvida(s, normalizeCommand(escrito), loja)
+        val pergunta = escrito.trim().endsWith('?')
+        // "Dinheiro" na hora de pagar e "muda pra pix" no resumo são respostas, não dúvidas: o que falta é ensinar o número.
+        val resposta = if (parte == Parte.TROCO || (!pergunta && (parte == Parte.PAGAMENTO || parte == Parte.RESUMO))) null else duvida(s, normalizeCommand(escrito), loja)
         fun responde(r: String) = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(r), ctx, loja).contandoDuvida(s)
-        if (parte == Parte.ENDERECO && escrito.trim().endsWith('?') && resposta != null) return responde(resposta)
+        // "Aceita cartão?" não pode virar a rua da entrega; "Rua X, 120, ok?" pode.
+        if (parte == Parte.ENDERECO && pergunta && escrito.none { it.isDigit() } && resposta != null) return responde(resposta)
         val a = responder(s.pedido, listOf(escrito), ctx.habitual, loja)
         if (a is Andamento.Confirmado) return OrderDecision.GravarPedido(s.copy(pedido = a.pedido).semErros())
         // "Aceita cartão?" no meio do pedido: responde e repete a pergunta de agora.
@@ -426,6 +432,7 @@ private val SITUACAO = Regex(
         "previsao|quanto tempo|que horas|(ta|esta|ficou|fica) pronto|paguei|(ta|esta|foi) pago|comprovante)\\b",
 )
 private val PERGUNTA_DE_VENDA = Regex("^(voces |vcs |vc )?(tem|teria|aceita\\w*|qual|quais|quanto (custa|e|fica))\\b")
+private val PIX_DE_VOLTA = Regex("\\b(de volta|meu (pix|dinheiro|valor|reembolso)|cair|caiu|ja (fiz|paguei|mandei|transferi))\\b")
 private val FALA_DE_PIX = Regex("\\b(pix|pag(uei|o|amento)|comprovante|dinheiro|transfer\\w*|fiz)\\b")
 private const val RESPOSTA_AO_CANCELAMENTO_MS = 2 * 3_600_000L
 private const val CHAMAR_A_CASA = "Para chamar a casa, mande *falar com a casa*."

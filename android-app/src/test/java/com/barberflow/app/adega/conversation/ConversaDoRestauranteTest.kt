@@ -152,6 +152,10 @@ class ConversaDoRestauranteTest {
 
     @Test fun quemPagouUmPedidoCanceladoFalaComACasa() {
         for (fala in listOf("já fiz o pix", "quero meu dinheiro de volta", "sim", "vocês vão devolver?", "paguei")) chamouACasa(fala, canceladoPelaCasa().diz(fala))
+        for (fala in listOf("tem como mandar o pix de volta?", "vocês têm que mandar meu dinheiro de volta", "qual o prazo pra cair meu pix?", "quero pedir meu dinheiro de volta")) {
+            chamouACasa(fala, canceladoPelaCasa(haMinutos = 300).apply { s = OrderConversationState(orderKey = "k0") }.diz(fala))
+        }
+        for (fala in listOf("vocês aceitam pix?", "outro pedido, pago no pix")) assertTrue(fala, OrderStep.HANDOFF != canceladoPelaCasa().diz(fala).s.step)
         val horasDepois = canceladoPelaCasa(haMinutos = 600).apply { s = OrderConversationState(orderKey = "k0") }
         chamouACasa("pix, horas depois", horasDepois.diz("e o meu pix?"))
         val foto = canceladoPelaCasa().manda(MediaKind.IMAGE); chamouACasa("foto", foto)
@@ -195,6 +199,8 @@ class ConversaDoRestauranteTest {
         assertTrue(p.fala, p.fala!!.startsWith("Aceitamos Pix, cartão e dinheiro.\n\n1 Fazer pedido")); assertEquals(0, p.s.invalidCount)
         assertTrue("logo na primeira mensagem", Papo("12:00").diz("vocês entregam?").fala!!.startsWith("Entregamos em "))
         val meio = naEntrega().diz("qual a taxa?"); assertEquals(Parte.RECEBER, meio.s.pedido.parte); assertTrue(meio.fala, meio.fala!!.startsWith("Entregamos em "))
+        val ok = naEntrega().diz("1", "1", "Rua das Flores, 120, bairro Centro, ok?"); assertTrue(ok.fala, ok.s.pedido.parte != Parte.ENDERECO)
+        val pagar = naEntrega().diz("2", "dinheiro"); assertEquals(Parte.PAGAMENTO, pagar.s.pedido.parte); assertFalse(pagar.fala, pagar.fala!!.startsWith("Aceitamos "))
         val rua = naEntrega().diz("1", "1", "aceita cartão?"); assertEquals("pergunta não vira endereço", Parte.ENDERECO, rua.s.pedido.parte); assertTrue(rua.fala, rua.fala!!.startsWith("Aceitamos "))
         val novo = Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz("vocês entregam?")
         assertTrue(novo.fala, Regex("Olá! Aqui é .*\n\nEntregamos em .*\n\nUsamos seu nome.*Qual é o seu nome\\?\\*", RegexOption.DOT_MATCHES_ALL).matches(novo.fala!!))

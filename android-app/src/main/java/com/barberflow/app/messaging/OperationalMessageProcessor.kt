@@ -938,6 +938,9 @@ class OperationalMessageProcessor(
                     humanNoticeId = null
                     lastReply = null
                     leftWaiting = true
+                    // Quem errou três vezes, ouviu "para tentar de novo, mande 0" e mandou, ainda tem um erro antes de o robô calar. Não zera:
+                    // sair e errar de novo sem parar continua chegando ao limite.
+                    streak = minOf(streak, LOOP_BREAKER_LIMIT - 2)
                     returnedToRobotInBatch = true
                 } else if (loopPaused || waiting || isLegacyHumanStep(session)) {
                     // Handoff or loop breaker is an intentional transition, not a stale external snapshot. Preserve it and consume history.

@@ -1,7 +1,7 @@
 package com.barberflow.app.cardapio
 
 /** Uma opção do menu pedida em palavras. Montar o pedido continua sendo por número: isto só abre a porta certa. */
-enum class EmPalavras { PEDIR, REPETIR, PESSOA }
+enum class EmPalavras { PEDIR, REPETIR, PESSOA, RECADO }
 
 private const val BAIRROS_NA_RESPOSTA = 8
 private val PEDIR_CLARO = Regex("\\b(cardapio|(fazer|faco) (um |o |meu )?pedido|quero (pedir|comprar))\\b")
@@ -22,14 +22,18 @@ private val OUTRA_HORA = Regex(
 /** Falou de hora ou de outro dia ao pedir. "Troco para 100" e "Rua 12, 340" não são hora. */
 fun falaDeOutraHora(dito: String): Boolean = OUTRA_HORA.containsMatchIn(dito) && !HORARIO.containsMatchIn(dito)
 
-/** [dito] sem acento e em minúsculas. `null`: não dá para ter certeza, e o robô segue pedindo o número. */
-fun menuEmPalavras(dito: String, loja: LojaNoTurno): EmPalavras? = when {
+/**
+ * [dito] sem acento e em minúsculas. `null`: não dá para ter certeza, e o robô segue pedindo o número. [temPedido]: já há um pedido com a
+ * casa, então "manda talher" ou "quero sem cebola" é [EmPalavras.RECADO] para ela, e não um segundo pedido.
+ */
+fun menuEmPalavras(dito: String, loja: LojaNoTurno, temPedido: Boolean = false): EmPalavras? = when {
     NEGA.containsMatchIn(dito) -> null
     PESSOA.containsMatchIn(dito) -> EmPalavras.PESSOA
     PEDE_REPETIR.containsMatchIn(dito) -> EmPalavras.REPETIR
     PEDIR_CLARO.containsMatchIn(dito) -> EmPalavras.PEDIR
     respostaDaCasa(dito, loja) != null -> null
-    PEDIR_TALVEZ.containsMatchIn(dito) || citaOCardapio(dito, loja) -> EmPalavras.PEDIR
+    citaOCardapio(dito, loja) -> EmPalavras.PEDIR
+    PEDIR_TALVEZ.containsMatchIn(dito) -> if (temPedido) EmPalavras.RECADO else EmPalavras.PEDIR
     else -> null
 }
 
@@ -62,7 +66,8 @@ private fun entrega(dito: String, loja: LojaNoTurno): String? {
     val outros = loja.bairros.firstOrNull { it.id == OUTRO_BAIRRO }
     val doNome = loja.bairros.filter { it.id != OUTRO_BAIRRO }
     if (loja.bairros.isEmpty()) return null
-    val citados = doNome.filter { citado(dito, nomeSimples(it.nome)) }
+    // "São José Operário" também contém "São José": vale o nome mais comprido.
+    val citados = doNome.filter { citado(dito, nomeSimples(it.nome)) }.let { c -> c.filter { b -> c.none { it !== b && citado(nomeSimples(it.nome), nomeSimples(b.nome)) } } }
     val lugares = when {
         citados.isNotEmpty() -> "Entregamos em ${emLista(citados.map(::comTaxa))}."
         doNome.isEmpty() -> "Entregamos na cidade toda, ${taxa(outros!!.taxaCents)}."
@@ -74,19 +79,26 @@ private fun entrega(dito: String, loja: LojaNoTurno): String? {
         }
     }
     val minimo = if (loja.minimoCents > 0) " Pedido mínimo para entrega: ${reais(loja.minimoCents)}." else ""
-    return "$lugares Leva de ${prazo.minMin} a ${prazo.maxMin} min.$minimo"
+    val leva = comeca(loja, prazo)?.let { "Hoje a entrega começa às $it." } ?: "Leva de ${prazo.minMin} a ${prazo.maxMin} min."
+    return "$lugares $leva$minimo"
 }
+
+/** A casa já aceita pedido, mas ainda não entrega: "40 a 60 min" seria promessa falsa. `null`: o prazo normal vale. */
+private fun comeca(loja: LojaNoTurno, prazo: Prazo): String? = loja.casa.momento.valendo.minOfOrNull { it.entregaDe }
+    ?.takeIf { it.isAfter(loja.agora.plusSeconds(prazo.minMin * 60L)) }?.let { hora(it, loja.casa.fuso) }
 
 private fun comTaxa(b: Bairro) = "${limpo(b.nome)} (${taxa(b.taxaCents).removePrefix("com taxa de ")})"
 private fun taxa(cents: Long) = if (cents == 0L) "sem taxa" else "com taxa de ${reais(cents)}"
 
 private fun onde(loja: LojaNoTurno): String? {
     val lugar = limpo(loja.enderecoDaCasa).takeIf { it.isNotEmpty() }?.let { "Ficamos em $it." }
-    val retirada = loja.retirada?.let { "Para retirar, fica pronto em ${it.minMin} a ${it.maxMin} min." }
+    val retirada = loja.retirada?.let { r -> comeca(loja, r)?.let { "Para retirar, hoje fica pronto a partir das $it." } ?: "Para retirar, fica pronto em ${r.minMin} a ${r.maxMin} min." }
     return listOfNotNull(lugar, retirada).ifEmpty { null }?.joinToString(" ")
 }
 
 private fun horario(loja: LojaNoTurno): String? {
+    // O [Momento] do turno não conta a pausa: quem está no meio do pedido termina. Quem pergunta "estão abertos?" precisa saber dela.
+    if (loja.casa.parada) return "Agora não estamos recebendo pedidos."
     val m = loja.casa.momento
     fun nome(j: Janela) = limpo(loja.casa.cardapio.cardapios.firstOrNull { it.id == j.cardapioId }?.nome.orEmpty())
     return (m.valendo.map { "${nome(it)}: agora, até as ${hora(it.aceitaAte, loja.casa.fuso)}." } +

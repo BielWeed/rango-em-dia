@@ -35,6 +35,28 @@ class DuvidasTest {
         assertTrue(respostaDaCasa("ate que horas voces atendem?", loja)!!.contains(": agora, até as "))
     }
 
+    @Test fun antesDeAEntregaComecarOPrazoNaoEhODeSempre() {
+        val m = marmita(); val cedo = Fechando(m, "2026-12-25T08:05:00", oDiaTodo(m).map { it.copy(aceitaDe = 480, entregaDe = 660, aceitaAte = 840) }).loja
+        val entrega = respostaDaCasa("quanto tempo demora?", cedo)!!; assertTrue(entrega, entrega.endsWith(" Hoje a entrega começa às 11h."))
+        assertEquals("Ficamos em Rua do Mercado, 10. Para retirar, hoje fica pronto a partir das 11h.", respostaDaCasa("onde fica?", cedo))
+    }
+
+    @Test fun emPausaNaoDizQueEstaAberta() {
+        val pausada = loja.copy(casa = loja.casa.copy(parada = true))
+        assertEquals("Agora não estamos recebendo pedidos.", respostaDaCasa("estao abertos?", pausada))
+    }
+
+    @Test fun recadoDeQuemJaPediuNaoAbreOutroPedido() {
+        for (d in listOf("manda talher por favor", "quero sem cebola", "tem como tirar a cebola?")) assertEquals(d, EmPalavras.RECADO, menuEmPalavras(d, loja, temPedido = true))
+        for (d in listOf("quero mais uma marmita", "quero fazer outro pedido, quero pedir")) assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja, temPedido = true))
+    }
+
+    @Test fun bairroMaisCompridoVence() {
+        val dois = loja.copy(bairros = listOf(Bairro("a", "São José", 500), Bairro("b", "São José Operário", 900)))
+        assertTrue(respostaDaCasa("entrega no sao jose operario?", dois)!!.startsWith("Entregamos em São José Operário (R$ 9,00)."))
+        assertEquals(Parte.ENDERECO, marmitaPronta().faz("Fechar", "Entrega").diz("no bairro Centro").parte)
+    }
+
     @Test fun nomeDeGenteNaoViraDuvida() {
         for (n in listOf("joao abreu", "debora", "ana paula entler", "maria das dores", "tadeu frettes", "amanda", "jose pagano", "clara dias")) {
             assertNull(n, respostaDaCasa(n, loja)); assertTrue(n, !falaDeOutraHora(n))
