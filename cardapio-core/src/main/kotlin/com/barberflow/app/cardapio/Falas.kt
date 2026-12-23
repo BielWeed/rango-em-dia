@@ -50,9 +50,14 @@ private fun nomeEncurtado(texto: String, max: Int): String {
 /** "Avisos", e não "mudanças": o que sobra pode ser a taxa que mudou ou um "Não entendi". */
 private fun maisAvisos(quantas: Int): String = if (quantas == 1) "E mais 1 aviso." else "E mais $quantas avisos."
 
+/** Uma página tem 10 opções, mais a navegação: acima disto é lista sem página (sabores, vários de uma vez). */
+private const val LISTA_COMPRIDA = 14
+
 private fun montarTexto(fala: Fala, avisos: List<String>): String = buildList<String> {
     fala.saudacao?.let { add(it) }
-    if (avisos.isNotEmpty()) { addAll(avisos); add("") }
+    // Lista comprida abre no fim, com letra grande: aviso lá em cima ninguém vê, e parece que o robô só repetiu a lista.
+    val avisoEmbaixo = avisos.isNotEmpty() && fala.opcoes.size > LISTA_COMPRIDA
+    if (avisos.isNotEmpty() && !avisoEmbaixo) { addAll(avisos); add("") }
     if (fala.montando.isNotEmpty()) { add("*${fala.montando.first()}*"); addAll(fala.montando.drop(1)); add("") }
     fala.titulo?.let { add("*$it*") }
     addAll(fala.corpo)
@@ -64,6 +69,7 @@ private fun montarTexto(fala: Fala, avisos: List<String>): String = buildList<St
         grupo = opcao.grupo
         add("${i + 1}$marca ${opcao.texto}")
     }
+    if (avisoEmbaixo) { add(""); addAll(avisos) }
     if (fala.extra.isNotEmpty()) { add(""); addAll(fala.extra) }
     if (fala.rodape) add("0$marca Menu principal")
 }.joinToString("\n")
@@ -97,6 +103,7 @@ internal object Avisos {
         Contem.SOJA to "soja", Contem.PEIXE to "peixe", Contem.CRUSTACEOS to "crustáceos",
     )
 
+    fun quantidadesJuntas(quantas: Int): String = "Mande os $quantas números na mesma mensagem, com espaço."
     fun motivo(motivo: MotivoRuim, limite: Limite, detalhe: String): String = when (motivo) {
         MotivoRuim.NAO_ENTENDI -> "Não entendi. Responda só com o número."
         MotivoRuim.FORA_DA_LISTA -> "Não achei esse número na lista."

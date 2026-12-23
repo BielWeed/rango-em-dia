@@ -407,7 +407,9 @@ internal class Listas(private val casa: CasaNoTurno) {
         val total = subtotal(m.carrinho.ifEmpty { return null }) ?: return null
         val destaque = m.destaque.mapNotNull(m.carrinho::getOrNull)
         val linhas = when {
-            destaque.isNotEmpty() -> destaque.flatMap { listOf("*${tituloDaLinha(it)}*") + listOfNotNull(detalheDaLinha(it)) }
+            // Só o que acabou de entrar aparece inteiro. Sem dizer dos outros, o subtotal parece o preço dele, e a marmita, perdida.
+            destaque.isNotEmpty() -> destaque.flatMap { listOf("*${tituloDaLinha(it)}*") + listOfNotNull(detalheDaLinha(it)) } +
+                (m.carrinho.size - destaque.size).let { if (it <= 0) emptyList() else if (it == 1) listOf("", "E mais 1 item que já estava no pedido.") else listOf("", "E mais $it itens que já estavam no pedido.") }
             m.carrinho.size <= COM_DETALHE -> m.carrinho.flatMap { listOf("*${tituloDaLinha(it)}*") + listOfNotNull(detalheCurto(it)) }
             else -> linhasDoCarrinho(m.carrinho)
         }

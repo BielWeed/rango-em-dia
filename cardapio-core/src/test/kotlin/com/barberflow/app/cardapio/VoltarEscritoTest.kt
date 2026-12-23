@@ -39,7 +39,7 @@ class VoltarEscritoTest {
         // Troco
         val troco = marmitaPronta().faz("Fechar", "Retirar", "Dinheiro, com")
         assertEquals(Parte.TROCO, troco.parte)
-        assertEquals("*Troco para quanto?*\nExemplo: 100. Ou mande *voltar*.", troco.texto)
+        assertEquals("*Troco para quanto?*\nTotal: R$ 22,00\nExemplo: 100. Ou mande *voltar*.", troco.texto)
 
         // Endereço (normal, com localização, outro bairro e outro bairro com localização)
         val end = marmitaPronta().faz("Fechar", "Entregar", "Centro")

@@ -300,7 +300,10 @@ internal class Motor(private val casa: CasaNoTurno) {
         if (novo !is Passo.Mostrar) return novo
         // A tela dele não existe mais: vale o aviso do que mudou, e não o erro da lista antiga em cima da nova.
         if (novo.montagem.tela != m.tela || novo.montagem.etapaId != m.etapaId) return novo.copy(refeita = true)
-        return Passo.NaoEntendi(novo.montagem, motivo, novo.fala.copy(avisos = novo.fala.avisos + Avisos.motivo(motivo, m.limite, detalhe)), novo.refeita)
+        // "Responda só com o número" faria quem escolheu dois sabores mandar um número de cada vez, e errar de novo.
+        val juntos = m.tela == Tela.QUANTAS && m.escolhidos.size > 1 && (motivo == MotivoRuim.NAO_ENTENDI || motivo == MotivoRuim.QUANTIDADES_DIFERENTES)
+        val aviso = if (juntos) Avisos.quantidadesJuntas(m.escolhidos.size) else Avisos.motivo(motivo, m.limite, detalhe)
+        return Passo.NaoEntendi(novo.montagem, motivo, novo.fala.copy(avisos = novo.fala.avisos + aviso), novo.refeita)
     }
 
     // ---- Resposta do cliente

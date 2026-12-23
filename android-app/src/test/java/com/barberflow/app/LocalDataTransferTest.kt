@@ -2636,15 +2636,24 @@ class LocalDataTransferTest {
             val at = exportNow - (200L - i) * dayMs
             insertRawOrderWithChildren(db = sourceDb, id = "ord-fiel-$i", orderNumber = 400 + i, clientId = "cli-fiel", status = "DELIVERED", createdAt = at, deliveredAt = at, itemCount = 1, eventCount = 1)
         }
+        // Mais novos que as entregas do Fiel: sem proteger a última dele, sairiam as doze antes destes.
+        sourceDb.dao().saveClient(ClientEntity("cli-outro", "Outro Freguês", "11900000005"))
+        for (i in 0 until 6) {
+            val at = exportNow - (150L - i) * dayMs
+            insertRawOrderWithChildren(db = sourceDb, id = "ord-outro-$i", orderNumber = 450 + i, clientId = "cli-outro", status = "DELIVERED", createdAt = at, deliveredAt = at, itemCount = 1, eventCount = 1)
+        }
         insertRawOrderWithChildren(db = sourceDb, id = "ord-fiel-aberto", orderNumber = 420, clientId = "cli-fiel", status = "NEW", createdAt = exportNow - 1_000L, itemCount = 1, eventCount = 1)
         val inteira = LocalDataTransfer(sourceDb, now = { exportNow }).exportToStream(ByteArrayOutputStream()).restorableRecordCount.toInt()
+        // Só cabe com 14 pedidos a menos (3 registros cada), já com a folga de 10%.
+        val teto = ((inteira - 14 * 3) * 10 + 8) / 9
 
         val out = ByteArrayOutputStream()
-        val resumo = LocalDataTransfer(sourceDb, now = { exportNow }, maxRestoreRecords = inteira).exportToStream(out)
+        val resumo = LocalDataTransfer(sourceDb, now = { exportNow }, maxRestoreRecords = teto).exportToStream(out)
         assertNotNull("a cópia precisa ter sido encurtada", resumo.ordersFromEpochMs)
-        LocalDataTransfer(targetDb, now = { exportNow + 60_000L }, maxRestoreRecords = inteira).restoreJson(out.toString("UTF-8"))
+        LocalDataTransfer(targetDb, now = { exportNow + 60_000L }, maxRestoreRecords = teto).restoreJson(out.toString("UTF-8"))
 
         assertNull("as mais velhas saem", targetDb.orders().order("ord-fiel-0"))
+        assertNull("o corte passou das entregas do Fiel", targetDb.orders().order("ord-outro-0"))
         assertNotNull("a última entrega fica", targetDb.orders().order("ord-fiel-11"))
         assertTrue(targetDb.orders().deliveredCountForClient("cli-fiel") > 0)
     }

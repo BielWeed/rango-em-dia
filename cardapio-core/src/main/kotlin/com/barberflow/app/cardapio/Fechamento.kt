@@ -312,7 +312,9 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                 is Resposta.Ruim -> {
                     val bairro = p.parte == Parte.BAIRRO && escrito.any { it.isLetter() }
                     val fora = if (loja.bairros.any { it.id == OUTRO_BAIRRO }) TelasDoFechamento.BAIRRO_NA_LISTA else TelasDoFechamento.BAIRRO_FORA
-                    naoEntendi(p, if (bairro) fora else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
+                    val semTroco = p.mostrados.indexOf("pagar:DINHEIRO") + 1; val comTroco = p.mostrados.indexOf("pagar:DINHEIRO+troco") + 1
+                    val dinheiro = p.parte == Parte.PAGAMENTO && semTroco > 0 && comTroco > 0 && "dinheiro" in nomeSimples(escrito)
+                    naoEntendi(p, if (bairro) fora else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
                 }
                 else -> naoEntendi(p, Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""))
             }
@@ -341,7 +343,11 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (agora.refeita || !mesmaLista) return null
         val nomes = agora.fala.opcoes.map { nomeSimples(it.texto.substringBefore(", ").removeSuffix(SO_SOZINHO).removeSuffix(" ✓")) }
         val temOutraPagina = (if (p.parte == Parte.MONTANDO) p.montagem.mostrados else p.mostrados).any { it == MAIS || it == ANTES }
-        jeitoDeDizer(p.parte, escrito)?.let { comeco -> nomes.indices.filter { nomes[it].startsWith(comeco) }.singleOrNull()?.let { return "${it + 1}" } }
+        // Só o preço sai: "Dinheiro, sem troco" e "Cebola, na calabresa" perdem o sentido cortados na vírgula.
+        val cheios = agora.fala.opcoes.map { o -> semVirgula(nomeSimples(o.texto.lineSequence().first().substringBefore(", R$").substringBefore(", + R$").removeSuffix(" ✓"))) }
+        cheios.indices.filter { cheios[it] == semVirgula(escrito) }.singleOrNull()?.let { return "${it + 1}" }
+        jeitoDeDizer(p.parte, escrito)?.let { comeco -> cheios.indices.filter { cheios[it].startsWith(comeco) }.singleOrNull()?.let { return "${it + 1}" } }
+        if (p.parte == Parte.MONTANDO) simOuNaoNaMontagem(p.montagem.mostrados, agora.fala.titulo.orEmpty(), escrito)?.let { return it }
         // "Quero calabresa", "me vê a grande": o que vale é o nome. Primeiro como veio, porque "A moda da casa" também começa com "a".
         // Na lista do que tirar, "quero cebola" é o contrário de escolher a cebola.
         val semVerbo = if (p.parte == Parte.MONTANDO && (p.montagem.tela == Tela.INGREDIENTES || p.montagem.acao != null)) escrito else escrito.replace(QUERO, "")
@@ -351,6 +357,20 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             if (achados.isNotEmpty()) return achados.singleOrNull()?.let { "${it + 1}" }
         }
         return null
+    }
+
+    /** "Quer borda?" pede um "não", e "Está certo assim?", um "sim". Só onde a lista tem uma saída com esse sentido. */
+    private fun simOuNaoNaMontagem(mostrados: List<String>, titulo: String, escrito: String): String? {
+        val certoAssim = titulo.startsWith("Está certo assim")
+        val saida = when {
+            escrito in SIM -> PRONTO.takeIf { certoAssim }
+            escrito !in NAO || certoAssim -> null
+            NENHUM in mostrados -> NENHUM
+            PRONTO in mostrados -> PRONTO
+            // "Como você quer?" não se responde com "não"; "Quer mudar mais alguma coisa?", sim.
+            else -> ASSIM.takeIf { titulo.startsWith("Ficou ") }
+        }
+        return saida?.let(mostrados::indexOf)?.takeIf { it >= 0 }?.let { "${it + 1}" }
     }
 
     /** O nome inteiro do bairro vale mesmo se ele está em outra página da lista. */
@@ -542,6 +562,8 @@ internal fun nomeSimples(texto: String): String =
     java.text.Normalizer.normalize(texto.lowercase(), java.text.Normalizer.Form.NFD).filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
         .replace(ESPACOS, " ").trim { !it.isLetterOrDigit() }
 
+private fun semVirgula(texto: String) = texto.replace(",", "")
+private val NAO = setOf("nao", "nao quero", "nao precisa", "nao obrigado", "nao obrigada", "nao, obrigado", "nao, obrigada")
 private val SIM = setOf("sim", "certo", "está certo", "esta certo", "isso")
 private val CONFIRMA = setOf("confirmar", "confirmo", "confirma", "confirmado", "pode confirmar")
 
@@ -563,6 +585,8 @@ private fun jeitoDeDizer(parte: Parte, escrito: String): String? = when {
     parte == Parte.RECEBER && PARA_RETIRAR.matches(escrito) -> "retirar"
     parte == Parte.PAGAMENTO && NO_CARTAO.matches(escrito) -> "cartao"
     parte == Parte.PAGAMENTO && escrito in setOf("no pix", "por pix", "pelo pix") -> "pix"
+    parte == Parte.PAGAMENTO && escrito in setOf("sem troco", "dinheiro trocado", "em dinheiro sem troco") -> "dinheiro sem troco"
+    parte == Parte.PAGAMENTO && escrito in setOf("com troco", "em dinheiro com troco") -> "dinheiro com troco"
     else -> null
 }
 

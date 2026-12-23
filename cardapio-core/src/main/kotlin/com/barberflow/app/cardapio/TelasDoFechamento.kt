@@ -27,7 +27,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         )
         Parte.PAGAMENTO -> pagamento(p)
         // A resposta é digitada: ensina a palavra que volta às formas de pagamento.
-        Parte.TROCO -> Desenho(titulo = "Troco para quanto?", corpo = listOf("Exemplo: 100. Ou mande *voltar*."), rodape = false)
+        Parte.TROCO -> Desenho(titulo = "Troco para quanto?", corpo = total(p) + "Exemplo: 100. Ou mande *voltar*.", rodape = false)
         Parte.OBSERVACAO -> Desenho(
             titulo = "Escreva sua observação.",
             corpo = listOf("Ela não muda o preço. Mudou de ideia? Mande *voltar*.") + (if (p.observacao.isEmpty()) emptyList() else listOf("Para tirar a que já está no pedido, mande 1.")),
@@ -68,7 +68,15 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
                 Pagamento.DINHEIRO -> listOf(Opcao("pagar:DINHEIRO", "Dinheiro, sem troco"), Opcao("pagar:DINHEIRO+troco", "Dinheiro, com troco"))
             }
         }
-        return Desenho(opcoes + Opcao(VOLTAR, "Voltar"), titulo = "Como vai pagar?")
+        return Desenho(opcoes + Opcao(VOLTAR, "Voltar"), titulo = "Como vai pagar?", corpo = total(p).let { if (it.isEmpty()) it else it + "" })
+    }
+
+    /** Quem paga em dinheiro precisa do valor antes de dizer se quer troco, e a taxa ficou lá atrás, na lista de bairros. */
+    private fun total(p: Pedido): List<String> {
+        val itens = subtotal(p.montagem.carrinho) ?: return emptyList()
+        if (p.recebimento != Recebimento.ENTREGA) return listOf("Total: ${reais(itens)}")
+        val taxa = bairro(p.bairroId)?.taxaCents ?: return emptyList()
+        return listOf(if (taxa == 0L) "Total: ${reais(itens)}, com entrega grátis" else "Total: ${reais(itens + taxa)}, com a entrega")
     }
 
     private fun resumo(p: Pedido): Desenho {
