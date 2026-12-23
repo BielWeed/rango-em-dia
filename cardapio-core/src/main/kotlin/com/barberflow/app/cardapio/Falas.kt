@@ -25,13 +25,14 @@ fun texto(fala: Fala): String {
     if (completo.length <= MAX_MENSAGEM || fala.avisos.isEmpty()) return completo
     // Quando há muitos avisos, corta só o fim deles para nunca perder o total nem as opções no rodapé.
     for (k in fala.avisos.size - 1 downTo 0) {
-        val tentativa = montarTexto(fala, fala.avisos.take(k) + maisMudancas(fala.avisos.size - k))
+        val tentativa = montarTexto(fala, fala.avisos.take(k) + maisAvisos(fala.avisos.size - k))
         if (tentativa.length <= MAX_MENSAGEM) return tentativa
     }
     return montarTexto(fala, emptyList())
 }
 
-private fun maisMudancas(quantas: Int): String = if (quantas == 1) "E mais 1 mudança." else "E mais $quantas mudanças."
+/** "Avisos", e não "mudanças": o que sobra pode ser a taxa que mudou ou um "Não entendi". */
+private fun maisAvisos(quantas: Int): String = if (quantas == 1) "E mais 1 aviso." else "E mais $quantas avisos."
 
 private fun montarTexto(fala: Fala, avisos: List<String>): String = buildList<String> {
     fala.saudacao?.let { add(it) }
@@ -207,8 +208,10 @@ internal fun linhasDoCarrinho(linhas: List<LinhaDoCarrinho>): List<String> {
     } ?: preparadas.map { it.first }
 }
 
-/** Para as telas que mostram muitas linhas: a mensagem inteira precisa caber no WhatsApp. */
-internal fun detalheCurto(l: LinhaDoCarrinho): String? = detalheDaLinha(l)?.let { cortado(it, 160) }
+/** Para as telas que mostram muitas linhas: a mensagem inteira precisa caber no WhatsApp. Ao cortar, o "SEM ..." vem primeiro. */
+internal fun detalheCurto(l: LinhaDoCarrinho): String? = detalheDaLinha(l)?.let { inteiro ->
+    if (inteiro.length <= 160) inteiro else cortado(partes(l, semPrimeiro = true).joinToString(" ") { "${maiuscula(it)}." }, 160)
+}
 
 internal fun cortado(texto: String, max: Int): String = if (texto.length <= max) texto else texto.take(max - 1).trimEnd() + "…"
 

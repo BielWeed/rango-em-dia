@@ -2697,16 +2697,16 @@ class LocalDataTransferTest {
             ordersFromEpochMs = cutoffMs,
         )
         assertEquals(
-            "Cópia salva. Ela leva os pedidos desde 04/06/2026; os mais antigos ficam só neste celular." to FeedbackKind.WARNING,
+            "Cópia salva com os pedidos desde 04/06/2026. Os mais antigos só existem neste celular: restaurar aqui apaga esses." to FeedbackKind.WARNING,
             exportBackupFeedback(partial, saoPauloZone),
         )
         assertEquals(
-            "Cópia salva. Ela leva os pedidos desde 05/06/2026; os mais antigos ficam só neste celular." to FeedbackKind.WARNING,
+            "Cópia salva com os pedidos desde 05/06/2026. Os mais antigos só existem neste celular: restaurar aqui apaga esses." to FeedbackKind.WARNING,
             exportBackupFeedback(partial, ZoneId.of("UTC")),
         )
         // O corte caiu no meio do dia 04: a manhã dele ficou de fora, e a promessa começa no dia 05.
         assertEquals(
-            "Cópia salva. Ela leva os pedidos desde 05/06/2026; os mais antigos ficam só neste celular." to FeedbackKind.WARNING,
+            "Cópia salva com os pedidos desde 05/06/2026. Os mais antigos só existem neste celular: restaurar aqui apaga esses." to FeedbackKind.WARNING,
             exportBackupFeedback(partial.copy(lastLeftOutEpochMs = cutoffMs - 3_600_000L), saoPauloZone),
         )
 

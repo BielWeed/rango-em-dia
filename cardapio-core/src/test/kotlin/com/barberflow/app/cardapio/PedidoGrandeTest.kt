@@ -29,15 +29,15 @@ class PedidoGrandeTest {
         assertTrue("deve mostrar os primeiros e deixar alguns de fora: $mostrados", mostrados in 1..11)
         assertEquals(avisos.take(mostrados), avisos.filter { it in saida })
         val faltaram = avisos.size - mostrados
-        val esperado = if (faltaram == 1) "E mais 1 mudança." else "E mais $faltaram mudanças."
-        assertTrue("deve dizer quantas mudanças ficaram de fora ($esperado): $saida", esperado in saida)
+        val esperado = if (faltaram == 1) "E mais 1 aviso." else "E mais $faltaram avisos."
+        assertTrue("deve dizer quantos avisos ficaram de fora ($esperado): $saida", esperado in saida)
 
         // Exatamente 1 mudança de fora usa singular.
         val umDeFora = texto(Fala(avisos = listOf("A".repeat(45), "B".repeat(45)), corpo = listOf("x".repeat(4_000))))
         assertTrue("${umDeFora.length}", umDeFora.length <= MAX_MENSAGEM)
         assertTrue(umDeFora, "A".repeat(45) in umDeFora)
         assertFalse(umDeFora, "B".repeat(45) in umDeFora)
-        assertTrue(umDeFora, "E mais 1 mudança." in umDeFora)
+        assertTrue(umDeFora, "E mais 1 aviso." in umDeFora)
         assertTrue(umDeFora, "0 Menu principal" in umDeFora)
     }
 
@@ -116,6 +116,27 @@ class PedidoGrandeTest {
         val marmitaBife = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("M,").escolhe("Bife").escolhe("Arroz")
             .escolhe("Tirar ingrediente").diz("1").carrinho
         assertEquals(listOf("1x Marmita M: bife acebolado SEM cebola, arroz"), linhasDoResumo(marmitaBife))
+    }
+
+    @Test fun detalheCurtoCortadoMostraOSemPrimeiro() {
+        val nomes = (1..5).map { i -> "Adicional muito comprido numero $i".padEnd(50, 'a') }
+        val cardapio = CardapioDaCasa(
+            listOf(Cardapio("c", "Pratos")),
+            listOf(Categoria("cat", "c", "Pratos")),
+            listOf(Item("prato", "cat", "Prato feito", precoCents = 3_000, retiraveis = listOf(CEBOLA))),
+            listOf(Etapa("esc", "prato", TipoEtapa.ESCOLHA, "acompanhamentos", Limite(1, 5))),
+            (1..5).map { i -> OpcaoDaEtapa("esc.o$i", "esc", "o$i", 0L, ordem = i) },
+            (1..5).map { i -> OpcaoDaCasa("o$i", nomes[i - 1]) },
+        )
+        fun linha(quantas: Int) = montarLinha(
+            cardapio.vende("prato"), "c", Escolhas(mapOf("esc" to (1..quantas).map { "esc.o$it" }), semIngredientes = setOf("item/cebola")),
+        )!!
+        val curto = detalheCurto(linha(5))!!
+        assertTrue(curto, curto.startsWith("SEM cebola."))
+        assertTrue("${curto.length}", curto.length <= 160)
+        // Cabendo inteiro, fica como sempre foi: a escolha antes, o SEM depois.
+        assertEquals(detalheDaLinha(linha(1)), detalheCurto(linha(1)))
+        assertTrue(detalheCurto(linha(1))!!.endsWith("SEM cebola."))
     }
 
     // ---- C: carrinho com mais de 8 linhas sem destaque mostra detalhe curto por linha

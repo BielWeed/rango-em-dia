@@ -114,7 +114,7 @@ internal fun exportBackupFeedback(
         val formatted = "${date.dayOfMonth.toString().padStart(2, '0')}/" +
             "${date.monthValue.toString().padStart(2, '0')}/" +
             date.year.toString().padStart(4, '0')
-        "Cópia salva. Ela leva os pedidos desde $formatted; os mais antigos ficam só neste celular." to FeedbackKind.WARNING
+        "Cópia salva com os pedidos desde $formatted. Os mais antigos só existem neste celular: restaurar aqui apaga esses." to FeedbackKind.WARNING
     }
     else -> EXPORT_COMPLETE_MESSAGE to FeedbackKind.SUCCESS
 }
