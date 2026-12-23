@@ -315,7 +315,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
     private fun doNome(p: Pedido, escrito: String): String? {
         if (escrito.none { it.isLetter() } || p.parte in SO_NUMERO || (p.parte == Parte.MONTANDO && p.montagem.tela == Tela.IDADE)) return null
-        val agora = reexibir(p) as? Andamento.Falar ?: return null
+        // Mudar o preço do bife não atrapalha quem escreveu "frango". Se mudou o que ele escolheu, quem avisa é a resposta pelo número.
+        val agora = reexibir(p.copy(montagem = p.montagem.copy(lidos = emptyList()))) as? Andamento.Falar ?: return null
         val mesmaLista = agora.pedido.parte == p.parte && agora.pedido.mostrados == p.mostrados && agora.pedido.montagem.mostrados == p.montagem.mostrados
         if (agora.refeita || !mesmaLista) return null
         val nomes = agora.fala.opcoes.map { nomeSimples(it.texto.substringBefore(", ").removeSuffix(SO_SOZINHO).removeSuffix(" ✓")) }

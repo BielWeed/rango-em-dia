@@ -45,6 +45,14 @@ class CasaMudaNoMeioTest {
         c.muda { it.acabou("grande") }.diz("1"); assertEquals("Acabou agora: Grande.", c.avisos); assertEquals("tam", c.m.etapaId); assertTrue(c.refeita)
     }
 
+    /** Dez itens por página: com um novo na frente, o décimo vai para a segunda, e o preço novo dele não pode passar calado. */
+    @Test fun itemQueMudouDePaginaComPrecoNovoEhDito() {
+        val base = hamburguer().let { b -> val x = b.itens.first(); b.copy(itens = (1..10).map { Item("i$it", x.categoriaId, "Lanche $it", precoCents = 1_000, ordem = it) }) }
+        fun mexe(preco: Long) = Conversa(base).comeca().muda { b -> b.item("i10") { it.copy(precoCents = preco) }.let { n -> n.copy(itens = n.itens + Item("i0", n.itens.first().categoriaId, "Novo", precoCents = 900, ordem = 0)) } }.diz("10")
+        val c = mexe(2_000); assertTrue(c.avisos, c.avisos.startsWith("A casa mudou agora: Lanche 10, R$ 20,00")); assertTrue(c.carrinho.isEmpty())
+        assertEquals("só mudou de lugar", "i10", mexe(1_000).carrinho.single().itemId)
+    }
+
     @Test fun conversaDeAntesDestaVersaoSegueNormal() {
         val c = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("M"); c.m = c.m.copy(lidos = emptyList()); val n = c.numero("Frango")
         c.muda { it.opcaoDaCasa(it.idNaLista("Frango")) { o -> o.copy(nome = "Carne de panela") } }.diz(n); assertEquals("aco", c.m.etapaId)

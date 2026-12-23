@@ -1174,6 +1174,9 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, say("entregar amanhã às 19h"))
         assertTrue(fake.sent.last().second, TextosDaCasa.OUTRA_HORA in fake.sent.last().second); assertEquals("", pedido().observacao)
         assertEquals(SendResult.Sent, say("mandar talher")); assertEquals(Parte.RESUMO to "mandar talher", pedido().let { it.parte to it.observacao })
+        // A hora em outra mensagem, já no resumo: o robô responde, e a observação fica como estava.
+        assertEquals(SendResult.Sent, say("entregar às 19h"))
+        assertTrue(fake.sent.last().second, TextosDaCasa.OUTRA_HORA in fake.sent.last().second); assertEquals(Parte.RESUMO to "mandar talher", pedido().let { it.parte to it.observacao })
     }
 
     @Test

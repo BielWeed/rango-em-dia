@@ -299,7 +299,9 @@ internal class Motor(private val casa: CasaNoTurno) {
     /** A casa trocou o nome ou o preço do que ele escolheu depois que a lista saiu: o número era do que ele leu, então a lista vai de novo. */
     private fun mudouDesdeQueLeu(m: Montagem, numeros: List<Int>): Passo? {
         if (m.lidos.size != m.mostrados.size) return null
-        val agora = listas.desenhar(m)?.opcoes.orEmpty().associateBy { it.token }
+        // Todas as páginas: se a casa criou itens, o que ele escolheu pode ter ido para a seguinte.
+        val paginas = generateSequence(0) { it + 1 }.map { listas.desenhar(m.copy(pagina = it)) to it }.takeWhile { (d, i) -> d?.pagina == i }
+        val agora = paginas.flatMap { it.first!!.opcoes }.associateBy { it.token }
         val mudaram = numeros.map { it - 1 }.filter { m.lidos[it] != 0 }.mapNotNull { i -> agora[m.mostrados[i]]?.takeIf { it.lido != m.lidos[i] } }
         if (mudaram.isEmpty()) return null
         val novo = reexibir(m) as? Passo.Mostrar ?: return null

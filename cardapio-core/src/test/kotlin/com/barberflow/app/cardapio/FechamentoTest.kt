@@ -403,6 +403,15 @@ class FechamentoTest {
         assertEquals("Demos uma pausa nos pedidos. Voltamos amanhã às 11h.", aviso(amanha)); assertEquals("Demos uma pausa nos pedidos. Voltamos às 13h.", aviso(c.loja.agora.plusSeconds(3_600)))
     }
 
+    /** A casa mexeu no bife enquanto ele escrevia "frango": o nome vale na primeira vez, igual ao número. Se mexeu no frango, ele vê antes. */
+    @Test fun mudarOutroItemNaoAtrapalhaQuemEscreveONome() {
+        fun naMistura() = Fechando(marmita()).comeca().faz("Marmita", "M,")
+        val outro = naMistura().muda { it.daCasa("bife") { o -> o.copy(nome = "Bife a cavalo") } }.diz("frango")
+        assertTrue(outro.falar.entendeu); assertTrue("frango" in outro.p.montagem.rascunho!!.escolhas.porEtapa.values.flatten() + outro.p.montagem.marcados)
+        val mesmo = naMistura().muda { it.daCasa("frango") { o -> o.copy(nome = "Frango assado") } }.diz("frango")
+        assertTrue(mesmo.avisos, "Frango assado" in mesmo.avisos)
+    }
+
     /** Mesmo id e mesmo preço, outro nome: a casa trocou a comida, e o cliente precisa ver antes de confirmar. */
     @Test fun oQueTrocouDeNomePedeResumoNovo() {
         val mistura = noResumo().muda { it.daCasa("frango") { o -> o.copy(nome = "Carne de porco") } }.diz("1")

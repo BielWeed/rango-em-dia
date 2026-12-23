@@ -239,7 +239,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val parte = s.pedido.parte
         val pergunta = escrito.trim().endsWith('?')
         // "Dinheiro" na hora de pagar e "muda pra pix" no resumo são respostas, não dúvidas: o que falta é ensinar o número.
-        val resposta = if (parte == Parte.TROCO || (!pergunta && (parte == Parte.PAGAMENTO || parte == Parte.RESUMO))) null
+        // "Para as 19h" não responde nenhuma das duas, e calar seria deixar o cliente esperando para as 19h.
+        val respondendo = !pergunta && (parte == Parte.PAGAMENTO || parte == Parte.RESUMO)
+        val resposta = if (parte == Parte.TROCO || (respondendo && !falaDeOutraHora(normalizeCommand(escrito)))) null
             else duvida(s, normalizeCommand(escrito), loja)?.let { if (parte == Parte.RESUMO) "$it\nSeu pedido continua como está no resumo." else it }
         fun responde(r: String) = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(r), ctx, loja).contandoDuvida(s)
         // "Aceita cartão?" não pode virar a rua da entrega; "Rua X, 120, ok?" pode.

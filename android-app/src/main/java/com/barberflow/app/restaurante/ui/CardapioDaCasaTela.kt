@@ -569,6 +569,8 @@ internal fun CardapioDaCasaTela(
                 foraItem = conferindo.id.takeIf { conferindo.alvo == AlvoAcabou.ITEM }, foraOpcao = conferindo.id.takeIf { conferindo.alvo == AlvoAcabou.OPCAO },
             )
         }
+        // Não há outro igual: a pergunta não fica guardada para aparecer sozinha quando ela criar um.
+        if (gravou && outro == null) LaunchedEffect(conferindo) { conferirNome = null }
         if (outro != null) {
             val onde = outro.onde.joinToString(", ")
             DialogoOpcoesCasa(
