@@ -688,7 +688,7 @@ class OrderProcessorSafetyTest {
     }
 
     @Test
-    fun `order conversation hourly limit pauses at 90`() = runBlocking<Unit> {
+    fun `order conversation hourly limit pauses at 120`() = runBlocking<Unit> {
         val settings = MessagingSettings(context).apply {
             setListenerConnected(false)
             clearLocalData()
@@ -698,8 +698,8 @@ class OrderProcessorSafetyTest {
         }
         try {
             val script = listOf("menu", "1", "0")
-            // 9 minutos x 10 envios/min = 90 envios na hora (abaixo de 20/min).
-            for (minute in 0 until 9) {
+            // 12 minutos x 10 envios/min = 120 envios na hora (abaixo de 20/min).
+            for (minute in 0 until 12) {
                 for (i in 0 until 10) {
                     val seq = minute * 10 + i
                     val at = clock + minute * MessagingSettings.MINUTE_WINDOW_MS + i * 1_000L
@@ -711,24 +711,24 @@ class OrderProcessorSafetyTest {
                         messageBody = script[seq % script.size],
                         timestamp = at,
                     )
-                    assertEquals("Envio $seq dentro do limite de 90/h deve passar", SendResult.Sent, res)
+                    assertEquals("Envio $seq dentro do limite de 120/h deve passar", SendResult.Sent, res)
                 }
             }
-            assertEquals(90, fake.sent.size)
+            assertEquals(120, fake.sent.size)
             assertFalse(bindings.get(chat)!!.paused)
             assertFalse(settings.paused)
 
-            // 91º envio no 10º minuto (janela de minuto limpa, limite horário atingido).
+            // 121º envio no 13º minuto (janela de minuto limpa, limite horário atingido).
             val overHourly = sendThroughOperationalPipeline(
                 settings = settings,
                 targetChat = chat,
                 label = "Lucas",
                 eventKey = "hour-over",
                 messageBody = "menu",
-                timestamp = clock + 9 * MessagingSettings.MINUTE_WINDOW_MS,
+                timestamp = clock + 12 * MessagingSettings.MINUTE_WINDOW_MS,
             )
             assertNull(overHourly)
-            assertEquals(90, fake.sent.size)
+            assertEquals(120, fake.sent.size)
             assertTrue(bindings.get(chat)!!.paused)
             assertEquals(MessagingSettings.CONVERSATION_HOURLY_PAUSE_REASON, settings.conversationPauseReason(chat))
             assertFalse("Limite horário por conversa não pode pausar o robô globalmente", settings.paused)
