@@ -743,14 +743,16 @@ class MessagingSettings(
         private const val KEY_CHAT_HOUR_COUNT_PREFIX = "op_chat_hour_count_"
         private const val KEY_CHAT_GEN_PREFIX = "op_chat_gen_"
         private const val KEY_CHAT_PAUSE_REASON_PREFIX = "op_chat_pause_reason_"
-        internal const val MAX_HOURLY_REPLIES = 300
+        // Quando bate, o robô para para TODOS os clientes: só pode barrar defeito, nunca uma sexta cheia. Medido em ClienteAutomaticoTest
+        // (respostas por pedido) contra 30 a 40 pedidos na hora do pico, mais quem só pergunta. O robô responde; nunca puxa conversa.
+        internal const val MAX_HOURLY_REPLIES = 900
         // Por conversa: um pedido de adega (cardápio, carrinho, bairro, endereço, pagamento, resumo) passa de
         // 12 respostas num minuto e de 30 na hora; o espaçamento de 2,5 a 6 s já limita a ~24/min, então estes
         // tetos só barram rajada anormal. Laço robô-robô não é daqui: o loop-breaker e o eco cuidam do que o robô
         // não entende, e a "loja fechada" tem trava própria (avisa uma vez por conversa, em OrderStateMachine),
         // porque essa resposta não conta como "não entendi" e zerava o loop-breaker.
         internal const val MAX_CONVERSATION_MINUTE_REPLIES = 20
-        // Restaurante, um número por vez: são cerca de 7 respostas por marmita. 120 deixa um escritório pedir umas 17 numa hora, sem uma conversa só comer metade do teto geral.
+        // Restaurante, um número por vez: são cerca de 7 respostas por marmita. 120 deixa um escritório pedir umas 17 numa hora, sem uma conversa só comer o teto geral.
         internal const val MAX_CONVERSATION_HOURLY_REPLIES = 120
         internal const val MINUTE_WINDOW_MS = 60_000L
         internal const val HOUR_WINDOW_MS = 3_600_000L

@@ -79,10 +79,10 @@ class MessagingSafetyTest {
         }
         assertNull(settings.conversationPauseReason("pedido-longo"))
     }
-    @Test fun `per conversation limits are 20 per minute and 120 per hour while the global cap stays 300`() {
+    @Test fun `per conversation limits are 20 per minute and 120 per hour while the global cap is 900`() {
         assertEquals(20, MessagingSettings.MAX_CONVERSATION_MINUTE_REPLIES)
         assertEquals(120, MessagingSettings.MAX_CONVERSATION_HOURLY_REPLIES)
-        assertEquals(300, MessagingSettings.MAX_HOURLY_REPLIES)
+        assertEquals(900, MessagingSettings.MAX_HOURLY_REPLIES)
     }
     @Test(timeout = 30_000) fun `global hourly cap pauses automation with safety diagnostic and resets after one hour`() {
         val settings = MessagingSettings(context).apply {
@@ -90,7 +90,7 @@ class MessagingSafetyTest {
             paused = false
         }
         val base = 10_000L
-        assertEquals(300, MessagingSettings.MAX_HOURLY_REPLIES)
+        assertEquals(900, MessagingSettings.MAX_HOURLY_REPLIES)
         repeat(MessagingSettings.MAX_HOURLY_REPLIES) { index ->
             val chat = "chat-${index / 10}"
             assertTrue("claim $index should succeed", settings.claimOperationalReply(chat, base + index))

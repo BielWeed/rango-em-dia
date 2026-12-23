@@ -122,6 +122,30 @@ class ClienteAutomaticoTest {
         }
     }
 
+    /**
+     * O pedido de quem sabe o que quer: um prato, uma escolha por pergunta, entrega e Pix. Mede quantas respostas o robô gasta, que é o que
+     * decide o teto por hora ([com.barberflow.app.messaging.MessagingSettings.MAX_HOURLY_REPLIES]).
+     */
+    @Test fun quantasRespostasUmPedidoDiretoGasta() {
+        val medidas = MODELOS.associate { m ->
+            val p = Papo(m.id, 0)
+            fun pedir(): Int {
+                val antes = p.respostas; val feitos = p.memoria.allOrders().size
+                p.diz("oi")
+                repeat(40) {
+                    if (p.memoria.allOrders().size > feitos) return p.respostas - antes
+                    fun n(texto: String) = p.ultima.lines().firstOrNull { Regex("\\d+ .*").matches(it) && texto in it }?.substringBefore(' ')
+                    val resposta = if (p.opcoes().isEmpty()) p.respostaBoa(Random(1)) else n("Fechar pedido") ?: n("Está certo") ?: n("Pronto, pode seguir") ?: n("Quero assim mesmo") ?: n("Confirmar") ?: n("Tudo igual") ?: "1"
+                    p.diz(resposta)
+                }
+                error("não fechou: " + p.linhas.takeLast(6).joinToString("\n"))
+            }
+            m.id to (pedir() to pedir())
+        }
+        File("build/cliente-automatico").mkdirs(); File("build/cliente-automatico/respostas-por-pedido.txt").writeText(medidas.map { (m, r) -> "$m: novo ${r.first}, conhecido ${r.second}" }.joinToString("\n"))
+        assertTrue("$medidas", medidas.values.all { it.first <= 22 && it.second <= it.first })
+    }
+
     private fun escrever(nome: String, papos: List<Papo>) {
         val pasta = File("build/cliente-automatico").apply { mkdirs() }
         File(pasta, "$nome-problemas.txt").writeText(papos.flatMap { it.problemas }.joinToString("\n----\n"))

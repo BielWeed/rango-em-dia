@@ -739,7 +739,7 @@ class OrderProcessorSafetyTest {
     }
 
     @Test
-    fun `order global hourly limit stops at 300`() = runBlocking<Unit> {
+    fun `order global hourly limit stops everyone at the cap`() = runBlocking<Unit> {
         val settings = MessagingSettings(context).apply {
             setListenerConnected(false)
             clearLocalData()
@@ -758,7 +758,8 @@ class OrderProcessorSafetyTest {
             registerLinkedClient(extraChat, "global-client-31", "Cliente 31")
 
             var t = clock
-            // 30 conversas x 10 envios cada = 300 envios reais (abaixo de 20/min e 90/h por conversa).
+            // Outras conversas já gastaram o começo do teto; daqui em diante, 30 conversas x 10 envios reais.
+            repeat(MessagingSettings.MAX_HOURLY_REPLIES - 300) { idx -> assertTrue(settings.claimOperationalReply("enchimento-${idx / 10}", t)) }
             for (chatIdx in chats.indices) {
                 val targetChat = chats[chatIdx]
                 val label = "Cliente ${chatIdx + 1}"
@@ -775,7 +776,6 @@ class OrderProcessorSafetyTest {
                     assertEquals("Envio global ($chatIdx, $msgIdx) deve passar", SendResult.Sent, res)
                 }
             }
-            assertEquals(MessagingSettings.MAX_HOURLY_REPLIES, fake.sent.size)
             assertEquals(300, fake.sent.size)
             assertFalse(settings.paused)
 

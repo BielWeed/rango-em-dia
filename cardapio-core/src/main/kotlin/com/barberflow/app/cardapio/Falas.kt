@@ -104,7 +104,7 @@ fun preparoDaLinha(l: LinhaDoCarrinho): List<ParteDoPreparo> {
             val lista = nomes.mapIndexed { i, n -> if (i == 0) n else minuscula(n) }.joinToString(", ")
             val texto = when (d.jeito) {
                 Jeito.A_MAIS -> "A mais: ${nomes.joinToString(", ") { minuscula(it) }}"
-                Jeito.COM_NOME -> "${limpo(d.etapa)}: ${nomes.joinToString(", ") { minuscula(it) }}"
+                Jeito.COM_NOME -> "${maiuscula(limpo(d.etapa))}: ${nomes.joinToString(", ") { minuscula(it) }}"
                 else -> maiuscula(lista)
             }
             listOf(ParteDoPreparo(texto)) + d.opcoes.flatMap { o -> semDe(o.id, o.nome.takeIf { d.opcoes.size > 1 }) }
