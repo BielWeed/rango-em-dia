@@ -729,7 +729,7 @@ class PedidosScreenTest : ShellHarness() {
         assertEquals(setOf("novo:${primeiro.order.id}", "novo:${segundo.order.id}"), naBandeja())
 
         runBlocking { assertTrue(OrderStore(db).moveStatus(segundo.order.id, OrderStatus.ACCEPTED, fixedNow) is StatusChangeResult.Moved) }
-        activity.shows("EM PREPARO", "OUTRO PEDIDO ABERTO: #1")
+        activity.shows("EM PREPARO", "OUTRO PEDIDO ABERTO: #1", "OUTRO PEDIDO ABERTO: #2")
         assertEquals("só o que ainda espera", setOf("novo:${primeiro.order.id}"), naBandeja())
         runBlocking { OrderStore(db).moveStatus(primeiro.order.id, OrderStatus.CANCELLED, fixedNow) }
         var voltas = 0

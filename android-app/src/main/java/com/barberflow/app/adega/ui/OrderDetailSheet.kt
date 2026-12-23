@@ -126,7 +126,7 @@ internal fun OrderDetailSheet(
     zone: ZoneId,
     mandarAoAceitar: Boolean,
     onDismiss: () -> Unit,
-    abertos: Set<Int> = emptySet(),
+    outroAberto: Int? = null,
 ) {
     val context = LocalContext.current
     val orderStore = remember(db) { OrderStore(db) }
@@ -138,18 +138,6 @@ internal fun OrderDetailSheet(
     var confirmCancel by rememberSaveable(orderId) { mutableStateOf(false) }
     var confirmBlock by rememberSaveable(orderId) { mutableStateOf(false) }
     var mudouEm by remember(orderId) { mutableStateOf<Long?>(null) }
-    var outroNaCriacao by remember(orderId) { mutableStateOf<Int?>(null) }
-    LaunchedEffect(orderId) {
-        outroNaCriacao = withContext(Dispatchers.IO) {
-            try {
-                orderStore.otherOpenOrderNumberAtCreation(orderId)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
-            }
-        }
-    }
     val allBindings by remember(db) {
         safeDatabaseFlow({ db.dao().messagingBindings() })
     }.collectAsState(initial = emptyList())
@@ -194,7 +182,6 @@ internal fun OrderDetailSheet(
         }
     }
 
-    val outroAberto = outroNaCriacao?.takeIf { it in abertos && order.status.isOpen }
     val sheet = remember(currentOrder, nowEpochMs, zone, outroAberto) {
         orderSheetModel(currentOrder, nowEpochMs, zone, outroAberto)
     }

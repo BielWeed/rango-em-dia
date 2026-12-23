@@ -126,4 +126,14 @@ class OpenOrderPolicyTest {
         assertEquals(12, OpenOrderPolicy.otherOpenAtCreation(b, listOf(a))?.orderNumber)
         assertNull(OpenOrderPolicy.otherOpenAtCreation(a, listOf(b)))
     }
+
+    @Test
+    fun `both open orders of the same client point to each other and only while open`() {
+        val a = order(12, now - hour); val b = order(13, now); val deOutro = order(14, now).copy(clientId = "outro")
+        assertEquals(mapOf("o-12" to 13, "o-13" to 12), OpenOrderPolicy.outrosAbertos(listOf(a, b, deOutro)))
+        assertEquals("um já entregue", emptyMap<String, Int>(), OpenOrderPolicy.outrosAbertos(listOf(a.copy(status = OrderStatus.DELIVERED, deliveredAt = now), b)))
+        assertEquals("esquecido de outro dia", emptyMap<String, Int>(), OpenOrderPolicy.outrosAbertos(listOf(order(11, now - 12 * hour), b)))
+        assertEquals("cliente apagado", emptyMap<String, Int>(), OpenOrderPolicy.outrosAbertos(listOf(a.copy(clientId = null), b.copy(clientId = null))))
+        assertEquals("com três, o mais recente", mapOf("o-12" to 15, "o-13" to 15, "o-15" to 13), OpenOrderPolicy.outrosAbertos(listOf(a, b, order(15, now + 1))))
+    }
 }

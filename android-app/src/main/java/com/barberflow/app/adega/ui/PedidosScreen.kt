@@ -79,6 +79,7 @@ import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
 import com.barberflow.app.adega.data.resolveStoreTimeZone
 import com.barberflow.app.adega.domain.CashierDay
+import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderItem
 import com.barberflow.app.adega.domain.OrderStatus
@@ -259,7 +260,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         )
     }
 
-    val abertos = remember(orders) { orders.filter { it.status.isOpen }.mapTo(HashSet()) { it.orderNumber } }
+    val outrosAbertos = remember(orders) { OpenOrderPolicy.outrosAbertos(orders) }
     val atendidos = remember(orders) { orders.filter { it.status != OrderStatus.NEW }.mapTo(HashSet()) { it.id } }
     LaunchedEffect(atendidos) { OrderAlerts(context).tirarAtendidos(atendidos) }
 
@@ -498,7 +499,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     zone = zone,
                     busy = host.busy,
                     mandarAoAceitar = mandarAoAceitar,
-                    abertos = abertos,
+                    outroAberto = outrosAbertos[order.id],
                     onOpenSheet = { selectedOrderId = order.id },
                     onAccept = {
                         host.execute {
@@ -582,7 +583,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                         zone = zone,
                         busy = host.busy,
                         mandarAoAceitar = false,
-                        abertos = abertos,
+                        outroAberto = null,
                         onOpenSheet = { selectedOrderId = order.id },
                         onAccept = {},
                         onReject = {},
@@ -604,7 +605,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             zone = zone,
             mandarAoAceitar = mandarAoAceitar,
             onDismiss = { selectedOrderId = null },
-            abertos = abertos,
+            outroAberto = outrosAbertos[orderId],
         )
     }
 
@@ -1401,16 +1402,13 @@ private fun OrderCardItem(
     zone: ZoneId,
     busy: Boolean,
     mandarAoAceitar: Boolean,
-    abertos: Set<Int>,
+    outroAberto: Int?,
     onOpenSheet: () -> Unit,
     onAccept: () -> Unit,
     onReject: () -> Unit,
     onNotifyCustomer: () -> Unit,
 ) {
     var loadedItems by remember(order.id) { mutableStateOf<List<OrderItem>>(emptyList()) }
-    // "OUTRO PEDIDO ABERTO": o outro pedido do cliente que estava em andamento quando este chegou. Vem das datas já
-    // gravadas (sem coluna nova) e não muda depois da criação; falha de leitura só esconde a etiqueta.
-    var otherOpenOrderNumber by remember(order.id) { mutableStateOf<Int?>(null) }
     LaunchedEffect(order.id, order.status) {
         val full = withContext(Dispatchers.IO) {
             try {
@@ -1425,21 +1423,8 @@ private fun OrderCardItem(
             loadedItems = full.items
         }
     }
-    LaunchedEffect(order.id) {
-        otherOpenOrderNumber = withContext(Dispatchers.IO) {
-            try {
-                orderStore.otherOpenOrderNumberAtCreation(order.id)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
-            }
-        }
-    }
     val orderWithItems = remember(order, loadedItems) { OrderWithItems(order, loadedItems) }
-    // Em preparo, o aviso só fica enquanto o outro pedido ainda estiver aberto: dá para mandar os dois juntos.
-    val outro = otherOpenOrderNumber?.takeIf { order.status == OrderStatus.NEW || it in abertos }
-    val card = remember(orderWithItems, nowEpochMs, zone, outro) { orderCardModel(orderWithItems, nowEpochMs, zone, outro) }
+    val card = remember(orderWithItems, nowEpochMs, zone, outroAberto) { orderCardModel(orderWithItems, nowEpochMs, zone, outroAberto) }
 
     if (order.status == OrderStatus.NEW) {
         NewOrderCard(

@@ -59,6 +59,20 @@ object OpenOrderPolicy {
             .maxWithOrNull(compareBy<Order> { it.createdAt }.thenBy { it.orderNumber })
     }
 
+    /**
+     * Para cada pedido aberto da fila, o número de outro pedido aberto do MESMO cliente feito a menos de 12 h dele (o mais recente).
+     * Vale para os dois lados: quem abre qualquer um deles vê que dá para mandar junto. Cliente apagado não liga os pedidos.
+     */
+    fun outrosAbertos(orders: List<Order>): Map<String, Int> = buildMap {
+        for (doCliente in orders.filter { it.status.isOpen && it.clientId != null }.groupBy { it.clientId }.values) {
+            for (order in doCliente) {
+                doCliente.filter { it.id != order.id && kotlin.math.abs(it.createdAt - order.createdAt) < OPEN_ORDER_WINDOW_MS }
+                    .maxWithOrNull(compareBy<Order> { it.createdAt }.thenBy { it.orderNumber })
+                    ?.let { put(order.id, it.orderNumber) }
+            }
+        }
+    }
+
     private fun wasOpenAt(order: Order, at: Long): Boolean {
         val closedAt = when (order.status) {
             OrderStatus.DELIVERED -> order.deliveredAt
