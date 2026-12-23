@@ -1063,21 +1063,18 @@ private fun DialogoRelogio(
                     enabled = true,
                     onChange = onMudar,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                val cancelar: @Composable (Modifier) -> Unit = { tamanho ->
                     OutlinedButton(
                         onClick = onCancelar,
                         shape = MaterialTheme.shapes.medium,
                         border = BorderStroke(1.dp, cores.outlineVariant),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = cores.onSurface),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp),
+                        modifier = tamanho.heightIn(min = 48.dp),
                     ) {
                         Text("Cancelar", style = MaterialTheme.typography.labelLarge)
                     }
+                }
+                val pronto: @Composable (Modifier) -> Unit = { tamanho ->
                     Button(
                         onClick = onPronto,
                         shape = MaterialTheme.shapes.medium,
@@ -1085,11 +1082,20 @@ private fun DialogoRelogio(
                             containerColor = cores.primary,
                             contentColor = cores.onPrimary,
                         ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp),
+                        modifier = tamanho.heightIn(min = 48.dp),
                     ) {
                         Text("Pronto", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+                if (LocalDensity.current.fontScale > 1.5f) {
+                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pronto(Modifier.fillMaxWidth())
+                        cancelar(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        cancelar(Modifier.weight(1f))
+                        pronto(Modifier.weight(1f))
                     }
                 }
             }

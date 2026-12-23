@@ -827,6 +827,8 @@ class WhatsAppNotificationService : NotificationListenerService() {
             } catch (_: RuntimeException) {
                 fatalPauseFailed = true
                 clearListenerConnectedIfCurrent()
+                // Celular cheio: a pausa não gravou, e a casa precisa saber assim mesmo que o robô parou. O aviso nunca lança.
+                RobotAlerts(applicationContext).raise(RobotAlertKind.FALHAS)
                 Log.e("BarberFlow", "Não foi possível persistir a pausa; serviço interrompido.")
             }
         },
@@ -998,8 +1000,12 @@ class WhatsAppNotificationService : NotificationListenerService() {
                 if (serviceDestroyed) return
                 if (dispatcher == null || dispatcher.isClosed) {
                     if (!settings.paused) {
-                        settings.paused = true
-                        settings.diagnostic("Pausado: fila operacional indisponível.")
+                        try {
+                            settings.paused = true
+                            settings.diagnostic("Pausado: fila operacional indisponível.")
+                        } catch (error: RuntimeException) {
+                            Log.w("BarberFlow", "a pausa não gravou: ${error.javaClass.simpleName}")
+                        }
                         // Pausa de segurança que a dona não fez: avisa. Já fora da trava (o setter terminou).
                         RobotAlerts(applicationContext).raise(RobotAlertKind.FALHAS)
                     }

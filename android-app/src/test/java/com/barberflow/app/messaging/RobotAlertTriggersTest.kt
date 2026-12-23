@@ -367,6 +367,29 @@ class RobotAlertTriggersTest {
         }
     }
 
+    /** Celular cheio: a pausa não grava. A casa tem de saber do mesmo jeito que o robô parou. */
+    @Test(timeout = 30_000) fun `a fatal error whose pause cannot be saved still raises the failure alert`() {
+        val controller = Robolectric.buildService(WhatsAppNotificationService::class.java).create()
+        try {
+            val service = controller.get()
+            service.profileSerialProvider = { 7L }
+            // Um texto no lugar do liga/desliga faz a leitura e a gravação da pausa lançarem, como um arquivo que não abre.
+            service.operationalAttemptHandler = { prefs.edit().putString("paused", "x").commit(); throw IllegalStateException("disco cheio") }
+            service.activeNotificationsProvider = { arrayOf(sbn(1, "oi", System.currentTimeMillis())) }
+            service.onListenerConnected()
+
+            val deadline = System.currentTimeMillis() + 10_000L
+            while (posted() == null) {
+                check(System.currentTimeMillis() < deadline) { "a pausa que não gravou ficou sem aviso" }
+                Thread.sleep(10)
+            }
+            assertEquals(RobotAlerts.TEXT_FALHAS, requireNotNull(posted()).bigText())
+        } finally {
+            prefs.edit().remove("paused").commit()
+            controller.destroy()
+        }
+    }
+
     @Test(timeout = 30_000) fun `a fatal worker error during the hourly pause raises the failure alert and replaces the silent one`() {
         // Relógio de verdade: o serviço lê a pausa da hora com o relógio do sistema.
         val real = MessagingSettings(context)

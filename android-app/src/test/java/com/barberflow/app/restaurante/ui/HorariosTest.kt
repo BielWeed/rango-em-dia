@@ -506,6 +506,20 @@ class HorariosTest : ClientesHarness() {
         assertFalse("cancelar não marca mudança para salvar", nodeWithText("Salvar horários").isEnabled())
     }
 
+    /** Letra do celular no máximo: "23" e ":45" cortados faziam a casa marcar a hora errada. */
+    @Test
+    @Config(qualifiers = "w320dp-h1400dp-xhdpi")
+    fun `clock grows its cells and stacks its buttons with the largest font`() {
+        abrir(escala = 2f)
+        tocar(nodeWithDescription("Pedidos até, 14:00"), "Pedidos até, 14:00")
+
+        val quatro = nodeWithDescription("4 horas").boundsInRoot
+        assertTrue("quatro horas por linha", quatro.top >= nodeWithDescription("3 horas").boundsInRoot.bottom - 1f)
+        assertTrue("cabem os dois algarismos", quatro.width / 2 >= 48f)
+        assertTrue("minutos em duas linhas", nodeWithDescription("45 minutos").boundsInRoot.top >= nodeWithDescription("0 minutos").boundsInRoot.bottom - 1f)
+        assertTrue("botões um embaixo do outro", nodeWithText("Cancelar").boundsInRoot.top >= nodeWithText("Pronto").boundsInRoot.bottom - 1f)
+    }
+
     @Test
     fun `clock picker cells expose hour and minute content descriptions`() {
         abrir()

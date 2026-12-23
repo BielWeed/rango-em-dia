@@ -418,7 +418,8 @@ tasks.withType<Test>().configureEach {
     maxHeapSize = "2g"
     // 19 e 21/12/2026 (vindo do Barber Flow 2044fb7): com os testes da tela Clientes, um JVM com 25 classes enchia os 2 GB e o
     // coletor de lixo rodava sem parar (o teste parecia travado até o teto). Cada JVM de teste só devolve memória ao morrer.
-    forkEvery = 12
+    // Com pouca memória livre no computador, TEST_POR_PROCESSO baixa esse número (23/12/2026: 12 classes de tela chegaram a 4,8 GB).
+    forkEvery = System.getenv("TEST_POR_PROCESSO")?.toLongOrNull() ?: 12
     // 18/12/2026 (vindo do Barber Flow 8044184): no CI (Linux, 4 núcleos, 16 GB) roda 2 processos de teste ao mesmo
     // tempo, cada um um JVM separado, sem estado estático compartilhado. Na máquina local continua 1, para não pesar o PC.
     if (System.getenv("CI") == "true") maxParallelForks = 2

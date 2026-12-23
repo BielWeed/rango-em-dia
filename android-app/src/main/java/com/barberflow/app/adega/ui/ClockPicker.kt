@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,13 +57,7 @@ internal fun ClockTilePair(
     enabled: Boolean,
     onSelectTile: (Int) -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    val primeiro: @Composable (Modifier) -> Unit = { tamanho ->
         ClockTile(
             label = firstLabel,
             minute = firstMinute,
@@ -70,10 +66,10 @@ internal fun ClockTilePair(
             selected = activeIndex == 0,
             enabled = enabled,
             onClick = { onSelectTile(0) },
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
+            modifier = tamanho,
         )
+    }
+    val segundo: @Composable (Modifier) -> Unit = { tamanho ->
         ClockTile(
             label = secondLabel,
             minute = secondMinute,
@@ -82,12 +78,31 @@ internal fun ClockTilePair(
             selected = activeIndex == 1,
             enabled = enabled,
             onClick = { onSelectTile(1) },
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
+            modifier = tamanho,
         )
     }
+    // Lado a lado, com a letra do celular no máximo, os minutos ficavam cortados.
+    if (letraGrande()) {
+        Column(modifier = Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            primeiro(Modifier.fillMaxWidth())
+            segundo(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            primeiro(Modifier.weight(1f).fillMaxHeight())
+            segundo(Modifier.weight(1f).fillMaxHeight())
+        }
+    }
 }
+
+@Composable
+private fun letraGrande(): Boolean = LocalDensity.current.fontScale > 1.5f
 
 @Composable
 private fun ClockTile(
@@ -191,6 +206,7 @@ internal fun ClockPicker(
     enabled: Boolean,
     onChange: (Int) -> Unit,
 ) {
+    val horasPorLinha = if (letraGrande()) 4 else 6
     val clampedMinute = selectedMinute?.coerceIn(0, 1439)
     val selectedHour = clampedMinute?.div(60)
     val currentMinute = clampedMinute?.rem(60)
@@ -226,13 +242,13 @@ internal fun ClockPicker(
                     .selectableGroup(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                for (row in 0 until 4) {
+                for (row in 0 until 24 / horasPorLinha) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        for (col in 0 until 6) {
-                            val hour = row * 6 + col
+                        for (col in 0 until horasPorLinha) {
+                            val hour = row * horasPorLinha + col
                             val selected = selectedHour == hour
                             val hourDescription = if (hour == 1) "1 hora" else "$hour horas"
                             val cellColor = when {
@@ -304,14 +320,15 @@ internal fun ClockPicker(
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(4.dp)
                         .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    minuteOptions.forEach { minute ->
+                    val porLinha = if (letraGrande()) 3 else minuteOptions.size
+                    minuteOptions.chunked(porLinha).forEach { linha -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { linha.forEach { minute ->
                         val selected = currentMinute == minute
                         val minuteDescription = if (minute == 1) "1 minuto" else "$minute minutos"
                         val segmentColor = when {
@@ -359,6 +376,8 @@ internal fun ClockPicker(
                             }
                         }
                     }
+                        repeat(porLinha - linha.size) { Spacer(Modifier.weight(1f)) }
+                    } }
                 }
             }
         }
