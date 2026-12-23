@@ -44,6 +44,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -64,6 +67,7 @@ import com.barberflow.app.conversas.BlockConfirmationDialog
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.MessagingBindingEntity
 import com.barberflow.app.messaging.ConversationBindings
+import com.barberflow.app.messaging.OrderAlerts
 import com.barberflow.app.safeDatabaseFlow
 import com.barberflow.app.screens.ScreenHost
 import com.barberflow.app.ui.FeedbackNotice
@@ -256,6 +260,8 @@ internal fun OrderDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                // A folha é outra janela: encostar nela também cala o toque do pedido que acabou de chegar.
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) OrderAlerts(context).calar() } }
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 24.dp)

@@ -111,6 +111,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
 
     companion object {
         const val SEM_BAIRRO = "A casa não está mais entregando nesse bairro."
+        const val BAIRRO_NA_LISTA = "Não achei esse bairro. Se ele não aparece na lista, escolha \"Outro bairro\"."
         const val BAIRRO_FORA = "Não achei esse bairro na lista. Se o seu não aparece, mande 0 e depois 4 para falar com a casa."
         const val LOCALIZACAO = "Recebi sua localização. Ela vai junto com o endereço."
         const val ENDERECO_CURTO = "Preciso do endereço completo. Exemplo: Rua das Flores, 120, portão azul"
@@ -120,12 +121,17 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
     }
 }
 
-/** "Recebemos seu pedido #20.", com a chave Pix e o documento, quando for o caso. */
-fun textoRecebido(numero: Int, f: PedidoFechado, loja: LojaNoTurno): String = textoRecebido(numero, f.conferirIdade, f.recebimento, f.pagamento, f.totalCents, loja)
+/** O bairro que cobra a taxa do resto da cidade. Começa com `@` para nunca ser o id de um bairro cadastrado. */
+const val OUTRO_BAIRRO: String = "@resto-da-cidade"
 
-fun textoRecebido(numero: Int, conferirIdade: Boolean, recebimento: Recebimento, pagamento: Pagamento, totalCents: Long, loja: LojaNoTurno): String = buildList<String> {
+/** "Recebemos seu pedido #20.", com a chave Pix e o documento, quando for o caso. */
+fun textoRecebido(numero: Int, f: PedidoFechado, loja: LojaNoTurno): String = textoRecebido(numero, f.conferirIdade, f.recebimento, f.pagamento, f.totalCents, f.previsaoAte, loja)
+
+fun textoRecebido(numero: Int, conferirIdade: Boolean, recebimento: Recebimento, pagamento: Pagamento, totalCents: Long, previsaoAte: Instant?, loja: LojaNoTurno): String = buildList<String> {
     add("*Recebemos seu pedido #$numero.*")
     add("A casa vai conferir e avisar por aqui.")
+    // A promessa gravada: se o prazo mudou depois do resumo, é aqui que o cliente fica sabendo.
+    previsaoAte?.let { add("Previsão: até ${hora(it, loja.casa.fuso)}.") }
     if (conferirIdade) add("Tenha um documento com foto na ${if (recebimento == Recebimento.ENTREGA) "entrega" else "retirada"}.")
     add("")
     if (pagamento == Pagamento.PIX) {

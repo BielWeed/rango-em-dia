@@ -61,6 +61,8 @@ data class OrderTurnContext(
     val loja: LojaNoTurno? = null,
     /** O último pedido, para "Repetir o último" e "Igual à última vez?". */
     val ultimo: UltimoPedido? = null,
+    /** O último pedido do cliente, se a casa o cancelou há menos de um dia. */
+    val cancelado: Order? = null,
 ) {
     val habitual: Habitual? get() = ultimo?.habitual
 }

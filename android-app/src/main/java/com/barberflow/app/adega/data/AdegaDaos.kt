@@ -171,6 +171,9 @@ interface OrderDao {
     @Query("SELECT * FROM orders WHERE clientId = :clientId AND status != 'CANCELLED' ORDER BY createdAt DESC, orderNumber DESC LIMIT 1")
     suspend fun lastNonCancelledOrderForClient(clientId: String): OrderEntity?
 
+    @Query("SELECT * FROM orders WHERE clientId = :clientId ORDER BY createdAt DESC, orderNumber DESC LIMIT 1")
+    suspend fun newestOrderForClient(clientId: String): OrderEntity?
+
     @Query("SELECT COUNT(*) FROM orders WHERE clientId = :clientId AND status = 'DELIVERED'")
     suspend fun deliveredCountForClient(clientId: String): Int
 

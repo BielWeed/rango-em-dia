@@ -135,7 +135,7 @@ class StoreRequestAlertsTest : OwnerNoticeHarness() {
         processor().process(batch(otherChat, event("ask2", "loja")))
         val notification = requireNotNull(storeRequestPosted(otherChat))
         assertEquals("Marcos Teste quer falar com a casa", notification.title())
-        assertTrue(notification.bigText().startsWith("Até você devolver, o robô só avisa Marcos que a loja vai responder."))
+        assertTrue(notification.bigText().startsWith("Até você devolver, o robô só avisa Marcos que a casa vai responder."))
     }
 
     // ---------- uma vez só ----------

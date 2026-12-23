@@ -17,7 +17,6 @@ object TextosDaCasa {
     const val SEM_ULTIMO = "Ainda não tenho um pedido seu para repetir."
     const val SEM_PEDIDO = "Você não tem pedido em andamento."
     const val NAO_APAGUEI = "Pronto, não apaguei nada."
-    const val ESVAZIEI = "Pronto, cancelei: nada foi enviado para a casa."
     const val APAGAR = "*Apagar seus dados?*\nVamos apagar seu nome, endereço e histórico deste atendimento.\n1 Sim, apagar\n2 Não\n0 Menu principal"
     private const val MENU = "1 Fazer pedido\n2 Repetir o último\n3 Meu pedido\n4 Falar com a casa\n5 Apagar meus dados"
 
@@ -36,7 +35,17 @@ object TextosDaCasa {
 
     fun limite(numero: Int) = "Seu pedido #$numero ainda está em andamento. Como é o primeiro com a gente, o próximo fica liberado quando este for entregue."
 
+    /** [enviado]: o pedido que já está com a casa. Quem escreve "cancelar" montando o segundo pode estar falando do primeiro. */
+    fun esvaziei(enviado: Int?) = if (enviado == null) "Pronto, cancelei: nada foi enviado para a casa." else
+        "Pronto, esvaziei o pedido que você estava montando. O pedido #$enviado continua com a casa. Para cancelar o #$enviado, mande *falar com a casa*."
+
     fun recado(numero: Int) = "Avisei a casa para ler sua mensagem sobre o pedido #$numero.\n\nPara fazer outro pedido, mande 0."
+
+    fun cancelado(numero: Int) = "O pedido #$numero foi cancelado."
+
+    fun atrasado(situacao: String) = "$situacao\n\nAvisei a casa, e alguém vai responder por aqui.\n\nPara voltar ao atendimento automático, mande 0."
+
+    fun imagemDoCancelado(numero: Int) = "Recebi sua imagem. O pedido #$numero foi cancelado, e avisei a casa para conferir o Pix.\n\nPara fazer outro pedido, mande 0."
 
     fun comprovante(numero: Int) = "Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #$numero."
 

@@ -32,6 +32,7 @@ import com.barberflow.app.instalacao.EtapaInstalacao
 import com.barberflow.app.instalacao.GuiaPrimaryStepButton
 import com.barberflow.app.instalacao.RoboGuiaScreen
 import com.barberflow.app.instalacao.rememberEtapasPendentes
+import com.barberflow.app.messaging.OrderAlerts
 import com.barberflow.app.screens.ClientesScreen
 import com.barberflow.app.screens.AppData
 import com.barberflow.app.screens.CopiaActions
@@ -279,12 +280,14 @@ internal fun OperationalApp(
             }
         }
     }
-    val execute = operationalExecute(
+    val executar = operationalExecute(
         scope = scope,
         onBusyChange = { busy = it },
         onFeedback = showFeedback,
         inFlight = executeInFlight,
     )
+    // Quem aceita ou recusa um pedido já viu o aviso, mesmo por dentro de uma folha.
+    val execute: (suspend () -> String) -> Unit = { acao -> OrderAlerts(context).calar(); executar(acao) }
     // Trocar de lugar limpa o aviso da tela anterior (como a troca de aba sempre fez).
     val go: (AppNavigationState) -> Unit = { next ->
         nav = next

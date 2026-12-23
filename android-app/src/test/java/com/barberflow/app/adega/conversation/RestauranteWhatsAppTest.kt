@@ -12,7 +12,9 @@ import com.barberflow.app.adega.data.RoomCatalogRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.Neighborhood
+import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
+import com.barberflow.app.adega.domain.StatusChangeResult
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.cardapio.Cardapio
 import com.barberflow.app.cardapio.CardapioDaCasa
@@ -35,6 +37,7 @@ import com.barberflow.app.messaging.OperationalIdentitySource
 import com.barberflow.app.messaging.OperationalMessageProcessor
 import com.barberflow.app.messaging.ReturnToRobotResult
 import com.barberflow.app.messaging.SendResult
+import com.barberflow.app.messaging.isWaitingForStoreNow
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
@@ -728,6 +731,59 @@ class RestauranteWhatsAppTest {
         assertEquals(3_500L, saved.order.subtotalCents)
         assertEquals(800L, saved.order.deliveryFeeCents)
         assertEquals(4_300L, saved.order.totalCents)
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. Recado que promete a casa: a resposta sai e a casa é avisada, pelo caminho inteiro
+    // -------------------------------------------------------------------------
+
+    private suspend fun assertHouseCalled(texto: String) {
+        assertEquals("a resposta precisa SAIR: $texto", SendResult.Sent, say(texto))
+        assertTrue("a casa precisa ser avisada: $texto", isWaitingForStoreNow(db, chat))
+    }
+
+    @Test
+    fun `note after the order is answered and reaches the house and zero returns to the robot`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary()
+        assertEquals(SendResult.Sent, say("1"))
+        assertHouseCalled("esqueci de falar, é sem cebola")
+        assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("Avisei a casa para ler sua mensagem sobre o pedido #1."))
+        assertEquals(SendResult.Sent, say("0"))
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("1 Fazer pedido"))
+    }
+
+    @Test
+    fun `asking for a late order is answered and reaches the house`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary()
+        assertEquals(SendResult.Sent, say("1"))
+        assertTrue(OrderStore(db).moveStatus(allOrders().single().order.id, OrderStatus.ACCEPTED, now) is StatusChangeResult.Moved)
+        now = requireNotNull(allOrders().single().order.previsaoAte) + 60_000L
+        assertHouseCalled("cadê meu pedido?")
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("Passou da hora prevista."))
+    }
+
+    @Test
+    fun `client who paid a pix order the house refused reaches the house`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary()
+        assertEquals(SendResult.Sent, say("1"))
+        assertTrue(OrderStore(db).moveStatus(allOrders().single().order.id, OrderStatus.CANCELLED, now, "Acabou um item") is StatusChangeResult.Moved)
+        assertHouseCalled("já fiz o pix")
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("pedido #1"))
+    }
+
+    @Test
+    fun `cancel right after the address is never glued to the address`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart()
+        assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1"))
+        now += 1_300L
+        processor().process(batch(event("Rua das Flores, 120", id = "rua", time = now - 300L), event("cancelar", id = "desiste", time = now)))
+        val pedido = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
+        assertTrue("esvaziou: $pedido", pedido.montagem.carrinho.isEmpty())
+        assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("Pronto, cancelei"))
     }
 
     companion object {

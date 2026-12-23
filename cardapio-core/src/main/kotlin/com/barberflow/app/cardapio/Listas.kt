@@ -4,6 +4,7 @@ import java.time.LocalDate
 
 internal const val MAIS = "mais"
 internal const val ANTES = "antes"
+internal const val SO_SOZINHO = " (só sozinho)"
 internal const val VOLTAR = "voltar"
 internal const val VER_CARRINHO = "carrinho"
 internal const val NENHUM = "nenhum"
@@ -292,7 +293,7 @@ internal class Listas(private val casa: CasaNoTurno) {
             }
             TipoEtapa.SABORES -> {
                 val preco = if (item.item.ondeFicaOPreco == OndeFicaOPreco.SABORES) ", ${reais(opcao.opcao.principalEm(tamanhoId) ?: 0L)}" else ""
-                nome + preco + (if (opcao.opcao.naoMistura) " (só sozinho)" else "")
+                nome + preco + (if (opcao.opcao.naoMistura) SO_SOZINHO else "")
             }
             TipoEtapa.ESCOLHA -> opcao.opcao.acrescimoEm(tamanhoId)?.takeIf { it > 0 }?.let { "$nome, + ${reais(it)}" } ?: nome
         }

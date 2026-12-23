@@ -127,7 +127,7 @@ class StoreAlertsHardeningTest : OwnerNoticeHarness() {
         assertTrue(StoreRequestAlerts(context).raise(chat, "Marcos Alves"))
         val notification = requireNotNull(storeRequestPosted())
         assertEquals("Marcos Alves quer falar com a casa", notification.title())
-        assertTrue(notification.bigText().startsWith("Até você devolver, o robô só avisa Marcos que a loja vai responder."))
+        assertTrue(notification.bigText().startsWith("Até você devolver, o robô só avisa Marcos que a casa vai responder."))
     }
 
     @Test fun `a contact whose real name only starts like a placeholder keeps its name`() {

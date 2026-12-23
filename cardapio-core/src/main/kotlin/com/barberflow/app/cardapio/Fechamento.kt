@@ -200,7 +200,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             q = q.copy(recebimento = jeitos.single())
         }
         // Volta sem o "entregar" escolhido: ao fechar de novo, ele pode pedir mais ou trocar para retirada.
-        if (abaixo && q.recebimento == Recebimento.ENTREGA) return carrinho(q.copy(recebimento = null), ditos + telas.faltaParaOMinimo(subtotal, retira = true))
+        if (abaixo && q.recebimento == Recebimento.ENTREGA) return carrinho(voltaParaOCarrinho(q), ditos + telas.faltaParaOMinimo(subtotal, retira = true))
         if (q.recebimento == Recebimento.ENTREGA) {
             if (q.bairroId == null) return pergunta(q.copy(parte = Parte.BAIRRO))
             if (q.endereco == null) return pergunta(q.copy(parte = Parte.ENDERECO))
@@ -223,6 +223,14 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val antes = q.visto
         if (antes != null && antes.taxaCents != taxa) ditos += telas.taxaMudou(bairro(q), taxa)
         return pergunta(q.copy(parte = Parte.RESUMO, visto = Visto(taxa, total)))
+    }
+
+    /** Quem disse "igual à última vez" e ficou abaixo do mínimo ouve a mesma pergunta quando completar, em vez de escrever o endereço de novo. */
+    private fun voltaParaOCarrinho(p: Pedido): Pedido {
+        val h = habitual
+        val igual = p.igualRespondido && h != null && h.endereco != null && p.endereco == h.endereco && p.bairroId == h.bairroId
+        if (!igual) return p.copy(recebimento = null)
+        return p.copy(recebimento = null, bairroId = null, endereco = null, pagamento = null, comTroco = false, trocoCents = null, igualRespondido = false)
     }
 
     /** "Igual à última vez?" só aparece se tudo dela ainda vale agora. */
@@ -259,6 +267,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     // ---- Resposta do cliente
 
     fun responder(p: Pedido, ditos: List<String>): Andamento {
+        val escritoNaLista = ditos.joinToString(" ")
+        if (p.parte == Parte.BAIRRO && escritoNaLista.any { it.isLetter() }) bairroPeloNome(escritoNaLista)?.let { return escolher(p, "bairro:${it.id}") }
         val baloes = peloNome(p, ditos)
         if (p.parte == Parte.MONTANDO) return daMontagem(p, responder(p.montagem, baloes, loja.casa))
         if (lerEscolhas(baloes, 1, Limite(1, 1)) == Resposta.Menu) return daMontagem(p, Passo.MenuPrincipal(p.montagem.semPendencia()))
@@ -271,8 +281,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                 is Resposta.Numeros -> escolher(p, p.mostrados[lida.valores.single() - 1])
                 is Resposta.Ruim -> {
                     val bairro = p.parte == Parte.BAIRRO && escrito.any { it.isLetter() }
-                    if (bairro) bairroPeloNome(escrito)?.let { return escolher(p, "bairro:${it.id}") }
-                    naoEntendi(p, if (bairro) TelasDoFechamento.BAIRRO_FORA else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
+                    val fora = if (loja.bairros.any { it.id == OUTRO_BAIRRO }) TelasDoFechamento.BAIRRO_NA_LISTA else TelasDoFechamento.BAIRRO_FORA
+                    naoEntendi(p, if (bairro) fora else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
                 }
                 else -> naoEntendi(p, Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""))
             }
@@ -282,6 +292,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     /**
      * Quem escreve "calabresa", "pix" ou "pronto" escolheu o que está na lista que acabou de ler. Vale o nome inteiro, ou o começo dele, e só
      * quando uma opção só combina: na dúvida, a mensagem segue como veio e o robô pede o número. Idade, endereço e resumo ficam de fora.
+     * Bairro só pelo nome inteiro ("São José" não é "São José Operário", e a taxa muda), e lista com mais de uma página também: o outro pode
+     * estar na página que ele não viu.
      */
     private fun peloNome(p: Pedido, baloes: List<String>): List<String> {
         val escrito = nomeSimples(baloes.singleOrNull() ?: return baloes)
@@ -289,9 +301,10 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val agora = reexibir(p) as? Andamento.Falar ?: return baloes
         val mesmaLista = agora.pedido.parte == p.parte && agora.pedido.mostrados == p.mostrados && agora.pedido.montagem.mostrados == p.montagem.mostrados
         if (agora.refeita || !mesmaLista) return baloes
-        val nomes = agora.fala.opcoes.map { nomeSimples(it.texto.substringBefore(", ").substringBefore(" (").removeSuffix(" ✓")) }
-        val iguais = nomes.indices.filter { nomes[it] == escrito }
-        val achados = iguais.ifEmpty { if (escrito.length < 3) emptyList() else nomes.indices.filter { nomes[it].startsWith("$escrito ") } }
+        val nomes = agora.fala.opcoes.map { nomeSimples(it.texto.substringBefore(", ").removeSuffix(SO_SOZINHO).removeSuffix(" ✓")) }
+        val temOutraPagina = (if (p.parte == Parte.MONTANDO) p.montagem.mostrados else p.mostrados).any { it == MAIS || it == ANTES }
+        val soInteiro = escrito.length < 3 || p.parte == Parte.BAIRRO || temOutraPagina
+        val achados = nomes.indices.filter { nomes[it] == escrito }.ifEmpty { if (soInteiro) emptyList() else nomes.indices.filter { nomes[it].startsWith("$escrito ") } }
         return achados.singleOrNull()?.let { listOf("${it + 1}") } ?: baloes
     }
 
@@ -324,7 +337,11 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                     else -> comEntrega.copy(pagamento = h.pagamento, comTroco = h.comTroco, trocoCents = null)
                 })
             }
-            "receber" -> seguir(p.copy(recebimento = Recebimento.valueOf(id), bairroId = null, endereco = null))
+            "receber" -> when (val r = Recebimento.valueOf(id)) {
+                // O endereço já escrito neste pedido continua valendo; quem quer outro passa por "Mudar entrega", que apaga.
+                Recebimento.ENTREGA -> seguir(p.copy(recebimento = r))
+                Recebimento.RETIRADA -> seguir(p.copy(recebimento = r, bairroId = null, endereco = null))
+            }
             "bairro" -> seguir(p.copy(bairroId = id, enderecoConferido = false))
             "endereco" -> when (id) {
                 "certo" -> seguir(p.copy(enderecoConferido = true))

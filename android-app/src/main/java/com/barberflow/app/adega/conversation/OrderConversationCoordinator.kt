@@ -255,7 +255,7 @@ class OrderConversationCoordinator(
             // seguinte ainda não chegou, ele não pode estar respondendo a ela.
             val endereco = state.pedido.endereco
             if (state.step == OrderStep.PEDIDO && state.pedido.parte == Parte.CONFERE_ENDERECO && endereco != null &&
-                state.addressPromptOutboxId == pendingPrompt.id && !comandoGeral(normalized)
+                state.addressPromptOutboxId == pendingPrompt.id && !comandoGeral(normalized) && !desiste(normalized)
             ) {
                 val complemento = turn.body.trim().replace(WHITESPACE_COLLAPSE, " ")
                 val junto = (if (complemento.isEmpty()) endereco else "$endereco, $complemento").take(MAX_TEXTO)
@@ -451,7 +451,7 @@ class OrderConversationCoordinator(
         rebuiltReached: Boolean,
     ): Boolean {
         if (comandoGeral(normalized)) return true
-        if (state.step == OrderStep.PEDIDO) return rebuiltReached && entende(state.pedido, text)
+        if (state.step == OrderStep.PEDIDO) return desiste(normalized) || (rebuiltReached && entende(state.pedido, text))
         val choice = parseMenuNumber(text)
         // Lista refeita que ainda não saiu: número de lista não é entrada efetiva (a tela do cliente é a velha).
         // Mesma regra que a máquina usa para reenviar a lista (uma definição só).

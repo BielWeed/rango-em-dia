@@ -5,6 +5,7 @@ import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.CustomerProfile
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.CasaAgora
 import com.barberflow.app.cardapio.LojaNoTurno
@@ -30,6 +31,7 @@ class ConversaDoRestauranteTest {
     private class Papo(var hora: String, var cardapio: CardapioDaCasa = SampleRestaurante.cardapio("marmita"), var cliente: CustomerProfile = AdegaTestFixture.confirmedCustomer()) {
         var casa = CasaAgora()
         var abertos: List<Order> = emptyList()
+        var cancelado: Order? = null
         var chaves = 0
         var avisoSaiu = true
         val conversa = ConversaDoRestaurante { "k${++chaves}" }
@@ -41,7 +43,7 @@ class ConversaDoRestauranteTest {
             val agora = Instant.parse("2026-12-25T$hora:00-03:00")
             val turnos = cardapio.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }.flatMap { c -> (1..7).map { Turno("${c.id}-$it", c.id, it, 660, 660, 840) } }
             val loja: LojaNoTurno = SampleRestaurante.loja(cardapio, agora).copy(casa = casaNoTurno(cardapio, turnos, casa, agora, SampleRestaurante.FUSO))
-            return AdegaTestFixture.context(customer = cliente, openOrders = abertos, now = agora.toEpochMilli()).copy(loja = loja, closedNoticeDelivered = avisoSaiu)
+            return AdegaTestFixture.context(customer = cliente, openOrders = abertos, now = agora.toEpochMilli()).copy(loja = loja, closedNoticeDelivered = avisoSaiu, cancelado = cancelado)
         }
 
         fun diz(vararg falas: String): Papo {
@@ -117,7 +119,10 @@ class ConversaDoRestauranteTest {
         val noPrazo = pergunta("12:30")
         assertTrue(noPrazo.fala, noPrazo.fala!!.startsWith("*Pedido #14*\nEm preparo.\nPrevisão: até 12h30.\nTotal:")); assertTrue(noPrazo.d.effects.isEmpty())
         val atrasado = pergunta("11:50")
-        assertTrue(atrasado.fala, "Passou da hora prevista. Avisei a casa." in atrasado.fala!!); assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)), atrasado.d.effects)
+        assertTrue(atrasado.fala, "Passou da hora prevista." in atrasado.fala!!); assertTrue(atrasado.fala, "Avisei a casa" in atrasado.fala!!); chamouACasa("atrasado", atrasado)
+        val montando = naEntrega().apply { abertos = atrasado.abertos.map { it.copy(createdAt = MEIO_DIA + 3_600_000L) } }.diz("meu pedido")
+        assertEquals("no meio de outro pedido a conversa segue", OrderStep.PEDIDO, montando.s.step); assertTrue(montando.fala, "mande *falar com a casa*" in montando.fala!!)
+        assertTrue(montando.d.effects.isEmpty())
         val saiu = pergunta("11:50", OrderStatus.OUT_FOR_DELIVERY)
         assertFalse(saiu.fala, "hora prevista" in saiu.fala!!); assertTrue(saiu.d.effects.isEmpty())
     }
@@ -131,8 +136,45 @@ class ConversaDoRestauranteTest {
     @Test fun cancelarEReclamarChamamACasa() {
         for (fala in listOf("quero cancelar", "veio errado", "faltou a coca", "não chegou ainda")) {
             val p = depoisDoPedido().diz(fala)
-            assertEquals(fala, OrderStep.HANDOFF, p.s.step); assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)), p.d.effects)
+            chamouACasa(fala, p)
         }
+    }
+
+    /** Só com a conversa entregue à casa a resposta sai e o aviso toca: marcar atenção sozinho não avisa ninguém. */
+    private fun chamouACasa(fala: String, p: Papo) {
+        assertEquals(fala, OrderStep.HANDOFF, p.s.step); assertEquals(fala, listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)), p.d.effects)
+    }
+
+    private fun canceladoPelaCasa(pagamento: PaymentMethod = PaymentMethod.PIX, haMinutos: Long = 10) = Papo("12:00").apply {
+        cancelado = AdegaTestFixture.sampleOrder(orderNumber = 14, status = OrderStatus.CANCELLED, paymentMethod = pagamento, createdAt = MEIO_DIA - 86_000_000L).copy(cancelledAt = MEIO_DIA - haMinutos * 60_000L)
+        s = OrderConversationState(step = OrderStep.COMPLETE, orderKey = "gravado")
+    }
+
+    @Test fun quemPagouUmPedidoCanceladoFalaComACasa() {
+        for (fala in listOf("já fiz o pix", "quero meu dinheiro de volta", "sim", "vocês vão devolver?", "paguei")) chamouACasa(fala, canceladoPelaCasa().diz(fala))
+        val horasDepois = canceladoPelaCasa(haMinutos = 600).apply { s = OrderConversationState(orderKey = "k0") }
+        chamouACasa("pix, horas depois", horasDepois.diz("e o meu pix?"))
+        val foto = canceladoPelaCasa().manda(MediaKind.IMAGE); chamouACasa("foto", foto)
+        assertEquals("Recebi sua imagem. O pedido #14 foi cancelado, e avisei a casa para conferir o Pix.\n\nPara fazer outro pedido, mande 0.", foto.fala)
+        chamouACasa("dinheiro também tem dúvida", canceladoPelaCasa(PaymentMethod.CASH).diz("por que cancelou?"))
+        assertTrue(canceladoPelaCasa().diz("meu pedido").fala!!.startsWith("O pedido #14 foi cancelado."))
+    }
+
+    @Test fun depoisDoCanceladoAindaDaParaPedir() {
+        for (fala in listOf("oi", "0", "1", "quero fazer outro pedido")) assertTrue(fala, "1 Fazer pedido" in canceladoPelaCasa().diz(fala).fala!!)
+        val outroDia = canceladoPelaCasa(haMinutos = 300).apply { s = OrderConversationState(orderKey = "k0") }
+        assertTrue("1 Fazer pedido" in outroDia.diz("quero uma marmita").fala!!)
+        assertEquals("foto sem Pix é só foto", OrderStep.MAIN_MENU, canceladoPelaCasa(PaymentMethod.CASH).diz("oi").manda(MediaKind.IMAGE).s.step)
+    }
+
+    @Test fun recadoDeEntregaNaoViraPerguntaDePrazo() {
+        for (fala in listOf("quando chegar buzina que o interfone quebrou", "a casa fica atrás do mercado", "é pra pagar no cartão")) chamouACasa(fala, depoisDoPedido().diz(fala))
+        assertNull(depoisDoPedido().diz("ok, estou no aguardo").fala)
+    }
+
+    @Test fun cancelarMontandoOSegundoNaoCancelaOPrimeiro() {
+        val p = naEntrega().apply { abertos = depoisDoPedido().abertos }.diz("cancelar o pedido")
+        assertTrue(p.fala, "O pedido #14 continua com a casa." in p.fala!!); assertFalse(p.fala, "nada foi enviado" in p.fala!!); assertTrue(p.s.pedido.montagem.carrinho.isEmpty())
     }
 
     @Test fun palavraDeComidaNaoViraNome() {
@@ -141,12 +183,11 @@ class ConversaDoRestauranteTest {
         }
     }
 
-    @Test fun recadoDepoisDoPedidoAvisaACasaUmaVez() {
+    @Test fun recadoDepoisDoPedidoVaiParaACasa() {
         val p = depoisDoPedido().diz("esqueci de falar, é sem cebola")
         assertEquals("Avisei a casa para ler sua mensagem sobre o pedido #14.\n\nPara fazer outro pedido, mande 0.", p.fala)
-        assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)), p.d.effects)
-        p.diz("e manda talher por favor"); assertNull("não repete", p.fala); assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)), p.d.effects)
-        assertTrue(p.diz("0").fala!!.contains("1 Fazer pedido"))
+        chamouACasa("recado", p)
+        assertNull("não repete", p.diz("e manda talher por favor").fala)
     }
 
     @Test fun desistirNoMeioEsvaziaOCarrinho() {

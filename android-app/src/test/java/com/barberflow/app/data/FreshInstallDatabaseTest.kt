@@ -158,7 +158,7 @@ class FreshInstallDatabaseTest {
         val createdItems = activeDb.orders().items(createdId)
         assertEquals(2, createdItems.size)
         val readableBeforeClose = activeDb.openHelper.readableDatabase
-        assertEquals(6, readableBeforeClose.version)
+        assertEquals(7, readableBeforeClose.version)
         assertTrue("Esperava arquivo físico rango-em-dia.db em ${expectedDbFile.absolutePath}", expectedDbFile.exists())
         assertEquals("rango-em-dia.db", expectedDbFile.name)
         assertEquals("rango-em-dia.db", File(requireNotNull(readableBeforeClose.path)).name)
@@ -183,7 +183,7 @@ class FreshInstallDatabaseTest {
         val db = openProductionDatabase()
         assertEquals("rango-em-dia.db", db.openHelper.databaseName)
         val readable = db.openHelper.readableDatabase
-        assertEquals(6, readable.version)
+        assertEquals(7, readable.version)
         val dbFile = context.getDatabasePath("rango-em-dia.db")
         assertTrue("Esperava arquivo físico rango-em-dia.db em ${dbFile.absolutePath}", dbFile.exists())
         assertEquals("rango-em-dia.db", File(requireNotNull(readable.path)).name)

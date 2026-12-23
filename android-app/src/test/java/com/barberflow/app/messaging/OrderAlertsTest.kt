@@ -3,7 +3,6 @@ package com.barberflow.app.messaging
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.os.Build
 import com.barberflow.app.MainActivity
 import com.barberflow.app.R
 import com.barberflow.app.adega.conversation.OrderStep
@@ -86,13 +85,10 @@ class OrderAlertsTest : OwnerNoticeHarness() {
 
         OrderAlerts(context).calar()
         val calado = orderPosted("novo:$orderId")
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
-            assertNull(calado)
-        } else {
-            assertFalse(toca("novo:$orderId"))
-            assertTrue(requireNotNull(calado).flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
-            assertEquals("Pedido novo de Lucas Teste — R$ 69,90", calado.title())
-        }
+        assertFalse(toca("novo:$orderId"))
+        assertEquals("volta para a bandeja sem som", Notification.GROUP_ALERT_SUMMARY, requireNotNull(calado).groupAlertBehavior)
+        assertEquals("Pedido novo de Lucas Teste — R$ 69,90", calado.title())
+        assertNotNull("ainda abre o pedido", calado.contentIntent)
         assertNotNull(orderPosted("cancelado:$orderId"))
     }
 

@@ -26,7 +26,7 @@ class FalasDoFechamentoTest {
             c.diz("1").texto,
         )
         assertEquals(
-            "*Recebemos seu pedido #20.*\nA casa vai conferir e avisar por aqui.\n\n*Chave Pix*\npix@cantinadavila.exemplo\nCantina da Vila, R$ 27,00\n" +
+            "*Recebemos seu pedido #20.*\nA casa vai conferir e avisar por aqui.\nPrevisão: até 13h.\n\n*Chave Pix*\npix@cantinadavila.exemplo\nCantina da Vila, R$ 27,00\n" +
                 "Mande o comprovante nesta conversa.\n\nNÃO É DOCUMENTO FISCAL",
             textoRecebido(20, c.diz("1").fechado, c.loja),
         )
@@ -47,7 +47,7 @@ class FalasDoFechamentoTest {
         assertEquals("*Escreva sua observação.*\nEla não muda o preço.", c.diz("2").texto)
         assertTrue(c.diz("cortar em 12 pedaços").texto.contains("\nObservação: cortar em 12 pedaços\n\n*Total: R$ 73,00"))
         assertEquals(
-            "*Recebemos seu pedido #31.*\nA casa vai conferir e avisar por aqui.\nTenha um documento com foto na entrega.\n\nNÃO É DOCUMENTO FISCAL",
+            "*Recebemos seu pedido #31.*\nA casa vai conferir e avisar por aqui.\nPrevisão: até 13h.\nTenha um documento com foto na entrega.\n\nNÃO É DOCUMENTO FISCAL",
             textoRecebido(31, c.diz("1").fechado, c.loja),
         )
     }

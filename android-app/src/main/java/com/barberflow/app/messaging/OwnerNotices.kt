@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.barberflow.app.MainActivity
@@ -244,13 +243,11 @@ internal class OrderAlerts(
             for (active in manager.activeNotifications) {
                 val notification = active.notification
                 if (active.id != NOTIFICATION_ID || notification.flags and Notification.FLAG_INSISTENT == 0) continue
-                // Até o Android 8.1, trocar por um aviso mudo não corta o som que já está tocando; tirar corta.
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
-                    manager.cancel(active.tag, active.id)
-                } else {
-                    notification.flags = notification.flags and Notification.FLAG_INSISTENT.inv() or Notification.FLAG_ONLY_ALERT_ONCE
-                    manager.notify(active.tag, active.id, notification)
-                }
+                // Só tirar o aviso corta o som que já está tocando: trocar por um mudo no lugar deixa tocar. Ele volta em seguida, sem som.
+                manager.cancel(active.tag, active.id)
+                val mudo = NotificationCompat.Builder(context, notification).setSilent(true).build()
+                mudo.flags = mudo.flags and Notification.FLAG_INSISTENT.inv()
+                manager.notify(active.tag, active.id, mudo)
             }
         } catch (error: Exception) {
             Log.w(TAG, "não consegui calar o aviso de pedido: ${error.javaClass.simpleName}")

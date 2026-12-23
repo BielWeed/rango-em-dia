@@ -62,7 +62,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             isHumanRequest(dito, noMenu) || pedeCasa(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             isMenuCommand(dito) -> menu(s.copy(pedido = s.pedido.guardado()), ctx, loja)
             // Antes de confirmar nada foi enviado: desistir só esvazia o carrinho.
-            s.step == OrderStep.PEDIDO && dito.trim { !it.isLetterOrDigit() } in DESISTE -> menu(s.copy(pedido = Pedido()), ctx, loja, listOf(TextosDaCasa.ESVAZIEI))
+            s.step == OrderStep.PEDIDO && desiste(dito) -> menu(s.copy(pedido = Pedido()), ctx, loja, listOf(TextosDaCasa.esvaziei(aberto?.orderNumber)))
             s.step == OrderStep.LGPD_CONFIRM -> apagar(s, dito, ctx, loja)
             s.step == OrderStep.ASK_NAME -> nome(s, input.text, ctx, loja)
             s.step == OrderStep.PEDIDO -> noPedido(s, input.text, ctx, loja)
@@ -73,20 +73,25 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     /**
      * Reclamação ou cancelamento é com a casa; "cadê?" recebe a situação. Qualquer outro recado logo depois de confirmar ("esqueci: sem
-     * cebola") avisa a casa uma vez: o robô não muda pedido gravado, e responder com o menu faria o cliente achar que mudou.
+     * cebola") também: o robô não muda pedido gravado, e responder com o menu faria o cliente achar que mudou. Pedido que a casa cancelou
+     * ainda é assunto: o recado do cancelamento manda responder aqui para receber o Pix de volta.
      */
     private fun sobreOPedido(s: OrderConversationState, dito: String, aberto: Order?, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? = when {
-        aberto == null && ctx.ultimo == null -> null
+        aberto == null && ctx.ultimo == null && ctx.cancelado == null -> null
         isApagarCommand(dito) || falaDeAlergia(dito) || isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) || isMenuCommand(dito) -> null
         PROBLEMA.containsMatchIn(dito) || (aberto != null && CANCELAR.containsMatchIn(dito)) -> pessoa(s, TextosDaCasa.PESSOA)
+        aberto == null && ctx.cancelado != null && respondeAoCancelamento(s, dito, ctx.cancelado, ctx.now) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
         aberto == null || PEDIR.containsMatchIn(dito) -> null
         SITUACAO.containsMatchIn(dito) -> meuPedido(s, ctx, loja)
         s.step != OrderStep.COMPLETE || dito.none { it.isLetter() } || SAUDACAO.matches(dito) -> null
-        else -> {
-            val avisa = listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN))
-            val fala = OrderReply.Texto(TextosDaCasa.recado(aberto.orderNumber)).takeIf { s.invalidCount == 0 }
-            OrderDecision.Reply(s.copy(invalidCount = 1), fala, avisa)
-        }
+        else -> pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
+    }
+
+    /** Falar do Pix de um pedido cancelado vale por um dia. Outro recado, só como resposta ao cancelamento: logo depois, e antes do menu. */
+    private fun respondeAoCancelamento(s: OrderConversationState, dito: String, cancelado: Order, agora: Long): Boolean {
+        if (cancelado.paymentMethod == PaymentMethod.PIX && FALA_DE_PIX.containsMatchIn(dito)) return true
+        val recente = agora - (cancelado.cancelledAt ?: return false) < RESPOSTA_AO_CANCELAMENTO_MS
+        return recente && s.step != OrderStep.MAIN_MENU && dito.any { it.isLetter() } && !SAUDACAO.matches(dito) && !PEDIR.containsMatchIn(dito)
     }
 
     /** O pedido foi gravado (agora ou na confirmação repetida), ou a última conferência achou diferença. */
@@ -115,7 +120,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun recebido(o: Order, loja: LojaNoTurno): String {
         val pagamento = when (o.paymentMethod) { PaymentMethod.PIX -> Pagamento.PIX; PaymentMethod.CARD -> Pagamento.CARTAO; PaymentMethod.CASH -> Pagamento.DINHEIRO }
-        return textoRecebido(o.orderNumber, o.containsAlcohol, o.recebimento, pagamento, o.totalCents, loja)
+        return textoRecebido(o.orderNumber, o.containsAlcohol, o.recebimento, pagamento, o.totalCents, o.previsaoAte?.let(Instant::ofEpochMilli), loja)
     }
 
     // ---- Começo, nome e menu
@@ -231,11 +236,15 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun meuPedido(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
         val abertos = emAndamento(ctx)
-        val linhas = if (abertos.isEmpty()) listOf(TextosDaCasa.SEM_PEDIDO) else abertos.take(MAX_PEDIDOS).map { situacao(it, loja) } +
+        val nada = ctx.cancelado?.let { TextosDaCasa.cancelado(it.orderNumber) } ?: TextosDaCasa.SEM_PEDIDO
+        val situacoes = if (abertos.isEmpty()) listOf(nada) else abertos.take(MAX_PEDIDOS).map { situacao(it, loja) } +
             (if (abertos.size > MAX_PEDIDOS) listOf("E mais ${abertos.size - MAX_PEDIDOS} em andamento.") else emptyList())
         val limpo = s.semErros()
-        // Quem pergunta depois da hora prometida não recebe só a situação: a casa é chamada.
-        val avisa = if (abertos.any { atrasado(it, loja) }) listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)) else emptyList()
+        val noMeio = s.step == OrderStep.PEDIDO || s.step == OrderStep.LGPD_CONFIRM || s.step == OrderStep.ASK_NAME
+        // Quem pergunta depois da hora prometida não recebe só a situação: a casa é chamada. No meio de outro pedido, quem decide é ele.
+        val passou = abertos.any { atrasado(it, loja) }
+        if (passou && !noMeio) return pessoa(s, TextosDaCasa.atrasado(situacoes.joinToString("\n\n")))
+        val linhas = if (passou) situacoes + CHAMAR_A_CASA else situacoes
         return when (s.step) {
             // No meio de algo, a pergunta continua valendo: a conversa não anda.
             OrderStep.PEDIDO, OrderStep.LGPD_CONFIRM -> OrderDecision.Reply(limpo, OrderReply.Texto((linhas + CONTINUE).joinToString("\n\n")))
@@ -245,7 +254,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                 !atende(s, loja) -> fechada(s, ctx, loja, linhas.joinToString("\n\n") + "\n")
                 else -> menu(limpo, ctx, loja, listOf(linhas.joinToString("\n\n")))
             }
-        }.somando(avisa)
+        }
     }
 
     private fun atrasado(o: Order, loja: LojaNoTurno): Boolean =
@@ -261,7 +270,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         }
         val como = when (o.paymentMethod) { PaymentMethod.PIX -> "Pix"; PaymentMethod.CARD -> "cartão"; PaymentMethod.CASH -> "dinheiro" }
         val quando = when {
-            atrasado(o, loja) -> "\nPassou da hora prevista. Avisei a casa."
+            atrasado(o, loja) -> "\nPassou da hora prevista."
             o.previsaoAte != null && (o.status == OrderStatus.NEW || o.status == OrderStatus.ACCEPTED) -> "\nPrevisão: até ${hora(Instant.ofEpochMilli(o.previsaoAte), loja.casa.fuso)}."
             else -> ""
         }
@@ -295,6 +304,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                 s.semErros(), OrderReply.Texto(TextosDaCasa.comprovante(pix.orderNumber), comprovanteDe = pix.orderNumber), listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)),
             )
         }
+        // O comprovante de um pedido que a casa cancelou é dinheiro a devolver: quem vê é uma pessoa.
+        if (parado && tipo in COMPROVANTES) ctx.cancelado?.takeIf { it.paymentMethod == PaymentMethod.PIX }?.let { return pessoa(s, TextosDaCasa.imagemDoCancelado(it.orderNumber)) }
         val avisa = listOf(OrderEffect.MarkAttention(AttentionReason.MEDIA))
         // Casa fechada: vale o aviso único, e áudio não conta como erro. A casa fica sabendo que chegou.
         if (parado && ctx.customer.nameConfirmed && !atende(s, loja)) return fechada(s, ctx, loja).somando(avisa)
@@ -366,11 +377,19 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 }
 
 private val DESISTE = setOf("cancelar", "cancela", "cancelar pedido", "cancelar o pedido", "cancela o pedido", "desisti", "desisto", "nao quero mais")
-private val CORTESIA = Regex("(ok|okay|obrigad[oa]|muito|obg|brigad[oa]|valeu|vlw|blz|beleza|perfeito|otimo|certo|ta|bom|bem|show|joia|maravilha|top|de|nada|amem|tchau|ate|mais|combinado|isso|deus|abencoe)")
+/** "Cancelar" sozinho, em qualquer pergunta do pedido: nunca é endereço, nome nem observação. */
+internal fun desiste(normalizado: String): Boolean = normalizado.trim { !it.isLetterOrDigit() } in DESISTE
+private val CORTESIA = Regex("(ok|okay|obrigad[oa]|muito|obg|brigad[oa]|valeu|vlw|blz|beleza|perfeito|otimo|certo|ta|bom|bem|show|joia|maravilha|top|de|nada|amem|tchau|ate|mais|combinado|isso|deus|abencoe|entao|aguardo|aguardando|no|to|estou|fico)")
 private val CANCELAR = Regex("\\b(cancel\\w*|desist\\w*)\\b")
 private val PEDIR = Regex("\\b(outro pedido|novo pedido|(fazer|faco) (um )?pedido|quero pedir)\\b")
-private val PROBLEMA = Regex("\\b(reclam\\w*|errad[oa]s?|falt(ou|ando|aram)|nao (chegou|veio|recebi)|veio (sem|fri[oa])|estorn\\w*|reembols\\w*)\\b")
-private val SITUACAO = Regex("\\b(cade|demor\\w*|atras\\w*|saiu|cheg(a|ar|ando)|previsao|quanto tempo|que horas|pronto|paguei|pago|comprovante)\\b")
+private val PROBLEMA = Regex("\\b(reclam\\w*|errad[oa]s?|falt(ou|ando|aram)|nao (chegou|veio|recebi)|veio (sem|fri[oa])|estorn\\w*|reembols\\w*|devolv\\w*)\\b")
+private val SITUACAO = Regex(
+    "\\b(cade|demor\\w*|atrasad[oa]s?|atraso|atrasou|atrasando|ja saiu|saiu (ja|para entrega)|((ta|esta|vem) )chegando|vai chegar|quando chega|chega (hoje|logo|que horas)|" +
+        "previsao|quanto tempo|que horas|(ta|esta|ficou|fica) pronto|paguei|(ta|esta|foi) pago|comprovante)\\b",
+)
+private val FALA_DE_PIX = Regex("\\b(pix|pag(uei|o|amento)|comprovante|dinheiro|transfer\\w*|fiz)\\b")
+private const val RESPOSTA_AO_CANCELAMENTO_MS = 2 * 3_600_000L
+private const val CHAMAR_A_CASA = "Para chamar a casa, mande *falar com a casa*."
 private val SAUDACAO = Regex("\\W*((oi+|ola|opa|bom dia|boa tarde|boa noite|e ai|tudo bem)\\W*)+")
 
 /** Só agradecimento, "ok" ou figurinha digitada (👍). [normalizado] já vem minúsculo e sem acento. */

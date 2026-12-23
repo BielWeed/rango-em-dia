@@ -110,6 +110,12 @@ class MainActivity : ComponentActivity() {
         OrderAlerts(this).calar()
     }
 
+    /** Fechou uma folha ou um diálogo: o toque dentro deles não passa pelo [dispatchTouchEvent] daqui. Perder o foco não conta, pode ser a tela apagando sozinha. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) OrderAlerts(this).calar()
+    }
+
     /** Com o app já aberto no balcão, o pedido novo toca até alguém encostar na tela. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) OrderAlerts(this).calar()

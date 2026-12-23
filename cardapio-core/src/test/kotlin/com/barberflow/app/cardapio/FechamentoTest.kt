@@ -67,6 +67,24 @@ class FechamentoTest {
         assertEquals(Parte.ENDERECO, c.diz("sao jose").parte); assertEquals("ze", c.p.bairroId)
     }
 
+    @Test fun comecoDoNomeNaoEscolheBairro() {
+        val c = marmitaPronta().casa { it.copy(bairros = listOf(Bairro("op", "São José Operário", 1_200L), Bairro("c", "Centro", 500L))) }.faz("Fechar", "Entregar")
+        c.diz("São José"); assertEquals("a taxa seria outra", Parte.BAIRRO, c.parte); assertFalse(c.falar.entendeu)
+        assertEquals(Parte.ENDERECO, c.diz("sao jose operario").parte); assertEquals("op", c.p.bairroId)
+        val d = marmitaPronta().casa { it.copy(bairros = listOf(Bairro("c", "Centro", 500L), Bairro(OUTRO_BAIRRO, "Outro bairro", 900L))) }.faz("Fechar", "Entregar").diz("Vila Longe")
+        assertEquals("Não achei esse bairro. Se ele não aparece na lista, escolha \"Outro bairro\".", d.avisos)
+        assertEquals(OUTRO_BAIRRO, d.diz("outro bairro").p.bairroId)
+    }
+
+    @Test fun abaixoDoMinimoNaoPerdeOQueOClienteJaDisse() {
+        val c = marmitaPronta().casa { it.copy(minimoCents = 3_000) }; c.habitual = ipe
+        assertEquals(Tela.CARRINHO, c.faz("Fechar", "Sim").p.montagem.tela)
+        assertEquals("completou: a mesma pergunta volta", Parte.IGUAL, c.faz("Mudar quantidade", "2", "Fechar").parte)
+        val d = noResumo().casa { it.copy(minimoCents = 3_000) }.diz("1"); assertEquals(Tela.CARRINHO, d.p.montagem.tela)
+        d.faz("Mudar quantidade", "2", "Fechar", "Entregar"); assertEquals("não escreve o endereço de novo", Parte.RESUMO, d.parte)
+        assertEquals("Rua das Flores, 120, portão azul", d.p.endereco); assertEquals(4_900L, d.faz("Confirmar").fechado.totalCents)
+    }
+
     // ---- Igual à última vez
 
     @Test fun igualAUltimaVez() {

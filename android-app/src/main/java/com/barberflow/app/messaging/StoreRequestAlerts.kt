@@ -141,7 +141,7 @@ internal class StoreRequestAlerts(
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_HIGH).apply {
                 lockscreenVisibility = Notification.VISIBILITY_PRIVATE
-                description = "Avisa quando um cliente pede para falar com a casa e o robô passa a só avisar que a loja vai responder."
+                description = "Avisa quando um cliente pede para falar com a casa e o robô passa a só avisar que a casa vai responder."
             },
         )
     }

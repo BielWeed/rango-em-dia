@@ -110,7 +110,7 @@ data class StoreHours(
  * Id reservado do "Outro bairro" (resto da cidade). Começa com `@` para nunca colidir com o id de um bairro
  * cadastrado (a tela gera UUID). O pedido grava este id e o nome [CITY_NEIGHBORHOOD_NAME] congelados.
  */
-const val CITY_NEIGHBORHOOD_ID: String = "@resto-da-cidade"
+const val CITY_NEIGHBORHOOD_ID: String = com.barberflow.app.cardapio.OUTRO_BAIRRO
 const val CITY_NEIGHBORHOOD_NAME: String = "Outro bairro"
 
 /** Bairro atendido e a taxa de entrega dele (0 = grátis; "Retirar na loja" é um bairro a R$ 0,00). */

@@ -113,6 +113,11 @@ data class OrderItem(
     }
 }
 
+/** Pedido cancelado nas últimas 24 h ainda é assunto: o Pix pode ter de voltar para o cliente. */
+const val CANCELADO_AINDA_EH_ASSUNTO_MS: Long = 24 * 3_600_000L
+
+fun Order.canceladoDesde(since: Long): Boolean = status == OrderStatus.CANCELLED && (cancelledAt ?: 0L) >= since
+
 data class OrderWithItems(val order: Order, val items: List<OrderItem>)
 
 /** Uma linha do carrinho como o cliente viu na revisão. */

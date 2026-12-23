@@ -15,6 +15,7 @@ import com.barberflow.app.adega.domain.CustomerRepository
 import com.barberflow.app.adega.domain.EraseResult
 import com.barberflow.app.adega.domain.Neighborhood
 import com.barberflow.app.adega.domain.Order
+import com.barberflow.app.adega.domain.canceladoDesde
 import com.barberflow.app.adega.domain.OrderDraft
 import com.barberflow.app.adega.domain.OrderItem
 import com.barberflow.app.adega.domain.OrderRejection
@@ -421,6 +422,10 @@ class InMemoryAdega(
             .map { it.order }
             .filter { it.clientId == clientId && it.status.isOpen }
             .sortedWith(compareByDescending<Order> { it.createdAt }.thenByDescending { it.orderNumber })
+
+    override suspend fun lastOrderIfCancelled(clientId: String, since: Long): Order? =
+        ordersById.values.map { it.order }.filter { it.clientId == clientId }
+            .maxWithOrNull(compareBy<Order> { it.createdAt }.thenBy { it.orderNumber })?.takeIf { it.canceladoDesde(since) }
 
     override suspend fun lastOrderForClient(clientId: String): OrderWithItems? =
         ordersById.values

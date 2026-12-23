@@ -8,6 +8,7 @@ import com.barberflow.app.adega.domain.CustomerProfile
 import com.barberflow.app.adega.domain.GavetaDePedidos
 import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.Order
+import com.barberflow.app.adega.domain.canceladoDesde
 import com.barberflow.app.adega.domain.OrderDraft
 import com.barberflow.app.adega.domain.OrderItem
 import com.barberflow.app.adega.domain.OrderRejection
@@ -370,6 +371,9 @@ class OrderStore(
             .map { it.toDomain() }
         OpenOrderPolicy.otherOpenAtCreation(order, others)?.orderNumber
     }
+
+    override suspend fun lastOrderIfCancelled(clientId: String, since: Long): Order? =
+        db.orders().newestOrderForClient(clientId)?.toDomain()?.takeIf { it.canceladoDesde(since) }
 
     override suspend fun lastOrderForClient(clientId: String): OrderWithItems? = db.withTransaction {
         val entity = db.orders().lastNonCancelledOrderForClient(clientId) ?: return@withTransaction null
