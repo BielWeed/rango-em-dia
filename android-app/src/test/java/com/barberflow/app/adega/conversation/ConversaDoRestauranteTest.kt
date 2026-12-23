@@ -185,6 +185,19 @@ class ConversaDoRestauranteTest {
         }
     }
 
+    /** "Aceita cartão?", a resposta, e "obrigada": antes vinha "Não entendi". A tela volta igual, e um laço de cortesia tem fim. */
+    @Test fun agradecerNoMeioRepeteATelaSemDizerQueNaoEntendeu() {
+        for ((nome, papo) in listOf("menu" to Papo("12:00").diz("oi"), "montagem" to Papo("12:00").diz("oi", "1", "1"), "entrega" to naEntrega())) {
+            val parte = papo.s.pedido.parte; val passo = papo.s.step
+            papo.diz("aceita cartão?", "muito obrigada!")
+            assertFalse("$nome: ${papo.fala}", "entendi" in papo.fala!!); assertTrue("$nome: ${papo.fala}", "1" in papo.fala!!)
+            assertEquals(nome, parte, papo.s.pedido.parte); assertEquals(nome, passo, papo.s.step); assertEquals(nome, 0, papo.s.invalidCount)
+            repeat(6) { if (papo.s.step == passo) papo.diz("obrigada") }
+            assertTrue("$nome: com o teto cheio volta a contar como erro", papo.s.invalidCount > 0 || papo.s.step != passo)
+        }
+        assertTrue(soAgradece("ok obrigada")); assertFalse("pode ser resposta", soAgradece("ok")); assertFalse(soAgradece("obrigada quero uma coca"))
+    }
+
     /** "Avisei a casa" e, resolvido, "ok, obrigado": com a conversa devolvida, a resposta era o menu inteiro. */
     @Test fun agradecerComAConversaNoComecoNaoTrazOMenu() {
         val p = depoisDoPedido().apply { s = OrderConversationState(orderKey = "k0") }.diz("ok, obrigado!"); assertNull(p.fala); assertTrue(p.d.effects.isEmpty())

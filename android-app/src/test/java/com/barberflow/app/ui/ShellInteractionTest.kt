@@ -234,8 +234,8 @@ class ShellInteractionTest : ShellHarness() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val before = com.barberflow.app.messaging.MessagingSettings(context).let { it.paused to it.operationalEnabled }
         val activity = launch(AppNavigationState().navigate(Destination.Instalacao))
-        activity.shows("Atenção", "Ativar o aparelho", "Informe o código de ativação", "Robô ligado", "Ative o aparelho para poder ligar")
-        activity.doesNotShow("Tudo certo", "Ative este aparelho para o robô poder responder.")
+        activity.shows("Atenção", "Ativar o aparelho", "Informe o código de ativação", "Robô", "Ative o aparelho para poder ligar")
+        activity.doesNotShow("Robô ligado", "Tudo certo", "Ative este aparelho para o robô poder responder.")
         val switches = roots(activity).flatMap { it.walk().toList() }.filter { it.config.contains(SemanticsProperties.ToggleableState) }
         assertEquals("a chave Robô ligado precisa existir (uma só)", 1, switches.size)
         assertEquals(androidx.compose.ui.state.ToggleableState.Off, switches.single().config[SemanticsProperties.ToggleableState])
@@ -278,7 +278,8 @@ class ShellInteractionTest : ShellHarness() {
             cadastrarLoja()
 
             val activity = launch(AppNavigationState().navigate(Destination.Instalacao))
-            activity.shows("Robô ligado", "Desligado · serviço desconectado · toque para ver o passo a passo")
+            activity.shows("Robô", "Desligado · serviço desconectado · toque para ver o passo a passo")
+            activity.doesNotShow("Robô ligado")
 
             val switchBefore = roots(activity).flatMap { it.walk().toList() }
                 .single { it.config.contains(SemanticsProperties.ToggleableState) }

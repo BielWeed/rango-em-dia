@@ -205,8 +205,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun noMenu(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
         if (!atende(s, loja)) return fechada(s, ctx, loja)
-        // "Boa tarde" com o menu já na tela não é erro: mostra o menu de novo, com o mesmo teto das dúvidas.
-        if (SAUDACAO.matches(dito) && s.softErrorCount < MAX_DUVIDAS) return menu(s, ctx, loja).contandoDuvida(s)
+        // "Boa tarde" ou "obrigada" com o menu já na tela não é erro: mostra o menu de novo, com o mesmo teto das dúvidas.
+        if ((SAUDACAO.matches(dito) || soAgradece(dito)) && s.softErrorCount < MAX_DUVIDAS) return menu(s, ctx, loja).contandoDuvida(s)
         val emAndamento = OpenOrderPolicy.latestCounting(ctx.openOrders, ctx.now)
         val palavras = menuEmPalavras(dito, loja, temPedido = emAndamento != null)
         if (palavras == EmPalavras.RECADO && emAndamento != null) return pessoa(s, TextosDaCasa.recado(emAndamento.orderNumber))
@@ -267,6 +267,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (a is Andamento.Confirmado) return OrderDecision.GravarPedido(s.copy(pedido = a.pedido).semErros())
         // "Aceita cartão?" no meio do pedido: responde e repete a pergunta de agora.
         if (a is Andamento.Falar && !a.entendeu && resposta != null) return responde(resposta)
+        // "Obrigada" depois da dúvida respondida não é erro. A tela volta (calar no resumo faria parecer pedido feito), com o mesmo teto.
+        if (a is Andamento.Falar && !a.entendeu && soAgradece(normalizeCommand(escrito)) && s.softErrorCount < MAX_DUVIDAS) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja).contandoDuvida(s)
         val r = aplicar(s, a, ctx, loja)
         // "1" e logo "3", ou "Av 7" e logo "120": se o próximo balão chegar antes desta resposta sair, os dois são uma resposta só.
         val entendeu = a !is Andamento.Falar || a.entendeu
@@ -523,6 +525,9 @@ private val DESISTE = setOf("cancelar", "cancela", "cancelar pedido", "cancelar 
 /** "Cancelar" sozinho, em qualquer pergunta do pedido: nunca é endereço, nome nem observação. */
 internal fun desiste(normalizado: String): Boolean = normalizado.trim { !it.isLetterOrDigit() } in DESISTE
 private val CORTESIA = Regex("(ok|okay|obrigad[oa]|muito|obg|brigad[oa]|valeu|vlw|blz|beleza|perfeito|otimo|certo|ta|bom|bem|show|joia|maravilha|top|de|nada|amem|tchau|ate|mais|combinado|isso|deus|abencoe|entao|aguardo|aguardando|no|to|estou|fico)")
+private val AGRADECE = Regex("\\b(obrigad[oa]|brigad[oa]|obg|valeu|vlw)\\b")
+/** Cortesia com agradecimento de verdade: "ok" e "certo" sozinhos podem ser resposta à pergunta da tela. */
+internal fun soAgradece(normalizado: String): Boolean = ehCortesia(normalizado) && AGRADECE.containsMatchIn(normalizado)
 private val CANCELAR = Regex("\\b(cancel\\w*|desist\\w*)\\b")
 private val PEDIR = Regex("\\b(outro pedido|novo pedido|(fazer|faco) (um )?pedido|quero pedir)\\b")
 private val PROBLEMA = Regex("\\b(reclam\\w*|errad[oa]s?|falt(ou|ando|aram)|nao (chegou|veio|recebi)|(veio|vieram|chegou|chegaram) (tudo |toda |todo |bem |muito )?sem|(veio|vieram|chegou|chegaram|esta|estava|ta|tava) (tudo |toda |todo |bem |muito )?(fri[oa]s?|cru[as]?|queimad[oa]s?|amassad[oa]s?|estragad[oa]s?|azed[oa]s?)|estorn\\w*|reembols\\w*|devolv\\w*)\\b")

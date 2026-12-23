@@ -473,7 +473,7 @@ internal fun RobotToggleRow(
                     verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                 ) {
                     Text(
-                        text = "Robô ligado",
+                        text = if (state.checked) "Robô ligado" else "Robô",
                         style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -513,7 +513,7 @@ internal fun RobotToggleRow(
                         role = Role.Switch,
                         onValueChange = {},
                     )
-                    .semantics { contentDescription = "Robô ligado" }
+                    .semantics { contentDescription = "Robô" }
             } else {
                 Modifier
             }
