@@ -143,6 +143,10 @@ data class StoreHoursEntity(
         Index(value = ["status", "createdAt"]),
         Index(value = ["createdAt"]),
         Index(value = ["clientId", "createdAt"]),
+        // O dia da casa procura pelas quatro datas com OR: sem índice em todas, o SQLite lê a tabela inteira.
+        Index(value = ["acceptedAt"]),
+        Index(value = ["deliveredAt"]),
+        Index(value = ["cancelledAt"]),
     ],
 )
 data class OrderEntity(

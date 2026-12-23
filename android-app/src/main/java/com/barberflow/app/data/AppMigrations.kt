@@ -100,6 +100,9 @@ object AppMigrations {
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_outbox_conversationId_state` ON `outbox` (`conversationId`, `state`)")
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_outbox_state` ON `outbox` (`state`)")
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_messaging_bindings_clientId` ON `messaging_bindings` (`clientId`)")
+            for (coluna in listOf("acceptedAt", "deliveredAt", "cancelledAt")) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_orders_$coluna` ON `orders` (`$coluna`)")
+            }
         }
     }
 

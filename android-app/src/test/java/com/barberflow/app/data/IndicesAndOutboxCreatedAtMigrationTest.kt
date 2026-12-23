@@ -251,6 +251,11 @@ class IndicesAndOutboxCreatedAtMigrationTest {
                 "esperava uso do índice index_messaging_bindings_clientId; veio:\n$planBindingsForClient",
                 planBindingsForClient.contains("USING INDEX index_messaging_bindings_clientId"),
             )
+            val planPedidosDoDia = explainQueryPlan(sqlite, "SELECT * FROM orders WHERE createdAt >= ? OR acceptedAt >= ? OR deliveredAt >= ? OR cancelledAt >= ? ORDER BY createdAt DESC, orderNumber DESC", arrayOf<Any>(1L, 1L, 1L, 1L))
+            for (data in listOf("createdAt", "acceptedAt", "deliveredAt", "cancelledAt")) {
+                assertTrue("esperava o índice de $data; veio:\n$planPedidosDoDia", planPedidosDoDia.contains("index_orders_$data"))
+            }
+
             assertFalse(
                 "não pode varrer messaging_bindings inteira:\n$planBindingsForClient",
                 planBindingsForClient.contains("SCAN TABLE messaging_bindings") || planBindingsForClient.contains("SCAN messaging_bindings"),
