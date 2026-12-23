@@ -14,6 +14,7 @@ import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.ui.OrderMessages
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.conversas.safeConversationName
+import com.barberflow.app.conversation.AvisoDeLimite
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.conversation.OutboxDispatcher
 import com.barberflow.app.data.AppDatabase
@@ -907,7 +908,42 @@ class OperationalMessageProcessor(
             val quota = settings?.checkOperationalQuota(batch.identityHash, currentTime, initialBinding.automationSince)
                 ?: OperationalQuotaResult.ALLOWED
             when (quota) {
-                OperationalQuotaResult.ALLOWED -> claimRepeats()
+                OperationalQuotaResult.ALLOWED -> {
+                    claimRepeats()
+                    // Na última vaga da conversa, avisa o cliente dentro do teto sem processar a mensagem dele (ex.: "1" de confirmar).
+                    val lastQuotaReason = settings?.lastConversationQuotaReason(batch.identityHash, currentTime, initialBinding.automationSince)
+                    val lastClientId = initialBinding.clientId
+                    if (lastQuotaReason != null && lastClientId != null && !initialBinding.blocked && !initialBinding.paused &&
+                        waitingPlan == null && (initialSession == null || initialSession.clientId == lastClientId) &&
+                        !conversationEngine.clientRetired(db, lastClientId) && dao.client(lastClientId) != null &&
+                        !bindings.clientLinkedElsewhere(batch.identityHash, lastClientId)
+                    ) {
+                        val batchOutboxIds = snapshotOutboxIds(events, initialBinding.automationSince)
+                        val hasPendingOrderConfirmation = dao.pendingConfirmations(batch.identityHash).any {
+                            it.id in batchOutboxIds && HumanWaiting.isCommittedOrderConfirmation(it.deduplicationKey) &&
+                                it.attempts < 3 && savedOrderStillStands(it.deduplicationKey)
+                        }
+                        if (!hasPendingOrderConfirmation) {
+                            if (!enabled() || !snapshotCurrent()) throw StaleBatchException()
+                            cancelAllPending()
+                            for (event in events) dao.insertEvent(InboundEventEntity(event.eventKey, currentTime))
+                            val savedBinding = initialBinding.copy(
+                                lastProcessedAt = maxOf(initialBinding.lastProcessedAt, eligibleInbound.maxOf { it.timestamp }, repeatedMaxTimestamp),
+                            )
+                            dao.saveMessagingBinding(savedBinding)
+                            val hasCart = RoomOrderSessionStore.temCarrinhoAberto(db, batch.identityHash, lastClientId, currentTime)
+                            val outboxId = "reply:${eligibleInbound.last().eventKey}"
+                            val enqueued = dao.enqueue(OutboxEntity(outboxId, batch.identityHash, AvisoDeLimite.texto(hasCart), outboxId, createdAt = currentTime))
+                            if (enqueued == -1L) return@withTransaction TransactionOutcome.Nothing
+                            ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, AttentionReason.QUOTA, currentTime)
+                            return@withTransaction TransactionOutcome.Dispatch(
+                                binding = savedBinding,
+                                items = listOf(DispatchItem(outboxId, isConfirmation = false)),
+                                pauseAfterQuotaReason = lastQuotaReason,
+                            )
+                        }
+                    }
+                }
                 OperationalQuotaResult.CONVERSATION_MINUTE_LIMIT,
                 OperationalQuotaResult.CONVERSATION_HOURLY_LIMIT -> {
                     if (!snapshotCurrent()) throw StaleBatchException()
@@ -1238,166 +1274,172 @@ class OperationalMessageProcessor(
                 onDispatch(outcome.binding)
                 val expectedClient = requireNotNull(outcome.binding.clientId)
                 val generation = outcome.binding.automationSince
-                val deferGate: suspend (String) -> Boolean = {
-                    DataMaintenanceLock.isMaintenanceActive || !enabled() || !snapshotCurrent()
-                }
-                var finalResult: SendResult? = null
-                // Confirmação que a própria loja cancelou no meio do envio, quando nada mais saiu depois dela.
-                var cancelledResult: SendResult? = null
-                var anySent = false
-                var paced = false
-                for ((index, item) in outcome.items.withIndex()) {
-                    val isSecondaryAfterSent = anySent && index > 0 && !item.isConfirmation
-                    when (val gate = evaluateDispatchGate(item.outboxId, expectedClient, generation)) {
-                        DispatchGate.Ready -> Unit
-                        is DispatchGate.Cancel -> {
-                            cancelRemainingItems(outcome.items, index, expectedClient)
-                            if (!anySent) recordSilence(batch, gate.reason)
-                            return@withLock finalResult
-                        }
-                        is DispatchGate.Defer -> {
-                            if (isSecondaryAfterSent) {
-                                db.dao().cancelOutboxById(item.outboxId)
-                                break
-                            }
-                            // Pedido cancelado pela loja: esta confirmação morreu, as outras respostas do lote seguem.
-                            if (confirmationCancelledWithItsOrder(item)) continue
-                            if (gate.notificationDismissed) {
-                                recordDismissedConfirmationIfNeeded(expectedClient, outcome.items, index)
-                            }
-                            warnConfirmationsCancelledElsewhere(outcome.items, index, expectedClient)
-                            return@withLock finalResult
-                        }
+                val dispatchResult: SendResult? = run {
+                    val deferGate: suspend (String) -> Boolean = {
+                        DataMaintenanceLock.isMaintenanceActive || !enabled() || !snapshotCurrent()
                     }
-                    if (replyPacing !== ReplyPacing.None && !paced) {
-                        paced = true
-                        // Wait outside any database transaction and before claiming the outbox row so cancellation or
-                        // process death during the delay never leaves an UNCERTAIN send.
-                        replyPacing.beforeSend(outcome.podeContinuar)
+                    var finalResult: SendResult? = null
+                    // Confirmação que a própria loja cancelou no meio do envio, quando nada mais saiu depois dela.
+                    var cancelledResult: SendResult? = null
+                    var anySent = false
+                    var paced = false
+                    for ((index, item) in outcome.items.withIndex()) {
+                        val isSecondaryAfterSent = anySent && index > 0 && !item.isConfirmation
                         when (val gate = evaluateDispatchGate(item.outboxId, expectedClient, generation)) {
                             DispatchGate.Ready -> Unit
                             is DispatchGate.Cancel -> {
                                 cancelRemainingItems(outcome.items, index, expectedClient)
                                 if (!anySent) recordSilence(batch, gate.reason)
-                                return@withLock finalResult
+                                return@run finalResult
                             }
                             is DispatchGate.Defer -> {
+                                if (isSecondaryAfterSent) {
+                                    db.dao().cancelOutboxById(item.outboxId)
+                                    break
+                                }
+                                // Pedido cancelado pela loja: esta confirmação morreu, as outras respostas do lote seguem.
                                 if (confirmationCancelledWithItsOrder(item)) continue
                                 if (gate.notificationDismissed) {
                                     recordDismissedConfirmationIfNeeded(expectedClient, outcome.items, index)
                                 }
                                 warnConfirmationsCancelledElsewhere(outcome.items, index, expectedClient)
-                                return@withLock finalResult
+                                return@run finalResult
                             }
                         }
-                    }
-                    val result = OutboxDispatcher(
-                        db = db,
-                        adapter = adapter,
-                        pauseGate = { id -> dispatchBlocked(id, expectedClient, generation, item.outboxId) },
-                        retryUnavailable = !isSecondaryAfterSent,
-                        now = now,
-                        cancelOnUnavailable = isSecondaryAfterSent,
-                        deferGate = deferGate,
-                    ).dispatch(item.outboxId, item.confirmationIds)
-                    if (result == SendResult.Sent) {
-                        anySent = true
-                        finalResult = SendResult.Sent
-                    } else if (result != null) {
-                        if (isSecondaryAfterSent) {
-                            // Primary confirmation already succeeded; do not fail or retry a secondary message if the notification closed.
-                            break
-                        }
-                        if (result is SendResult.Unavailable &&
-                            !DataMaintenanceLock.isMaintenanceActive &&
-                            dispatchBlocked(batch.identityHash, expectedClient, generation, item.outboxId)
-                        ) {
-                            // Robô pausado ou conversa assumida no meio do envio: o despachante pode ter devolvido a linha à
-                            // fila para uma nova tentativa que não vai acontecer. Cancela o que sobrou do lote e avisa.
-                            cancelRemainingItems(outcome.items, index, expectedClient)
-                            warnConfirmationsCancelledElsewhere(outcome.items, index, expectedClient)
-                            // Era a última tentativa: a linha ficou FAILED, e as duas chamadas acima só olham as canceladas.
-                            if (item.isConfirmation) {
-                                val failed = item.confirmationIds.ifEmpty { listOf(item.outboxId) }.filter {
-                                    val row = db.dao().outboxMessage(it)
-                                    row != null && row.state == "FAILED" && settings?.isConfirmationWarningRecorded(it) != true &&
-                                        savedOrderStillStands(row.deduplicationKey)
+                        if (replyPacing !== ReplyPacing.None && !paced) {
+                            paced = true
+                            // Wait outside any database transaction and before claiming the outbox row so cancellation or
+                            // process death during the delay never leaves an UNCERTAIN send.
+                            replyPacing.beforeSend(outcome.podeContinuar)
+                            when (val gate = evaluateDispatchGate(item.outboxId, expectedClient, generation)) {
+                                DispatchGate.Ready -> Unit
+                                is DispatchGate.Cancel -> {
+                                    cancelRemainingItems(outcome.items, index, expectedClient)
+                                    if (!anySent) recordSilence(batch, gate.reason)
+                                    return@run finalResult
                                 }
-                                if (failed.isNotEmpty()) recordUnsentConfirmationWarning(expectedClient, failed)
-                            }
-                            // O que já saiu neste lote vale: a pausa na resposta seguinte não é falha do aparelho.
-                            return@withLock finalResult ?: result
-                        }
-                        if (item.isConfirmation) {
-                            val currentState = db.dao().outboxMessage(item.outboxId)?.state
-                            if (currentState == "FAILED" || currentState == "UNCERTAIN") {
-                                // O lote para aqui. A confirmação seguinte só fica na fila se a notificação foi TROCADA por
-                                // outra (ou não pôde ser lida): aí o retrato mais novo, ou a nova passada, ainda a leva.
-                                val mayStillGo = !snapshotCurrent() && !notificationDismissed()
-                                val unsent = mutableListOf<String>()
-                                for (j in (index + 1) until outcome.items.size) {
-                                    val next = outcome.items[j]
-                                    if (!next.isConfirmation) {
-                                        db.dao().cancelOutboxById(next.outboxId)
-                                    } else if (!mayStillGo) {
-                                        unsent += cancelItem(next)
+                                is DispatchGate.Defer -> {
+                                    if (confirmationCancelledWithItsOrder(item)) continue
+                                    if (gate.notificationDismissed) {
+                                        recordDismissedConfirmationIfNeeded(expectedClient, outcome.items, index)
                                     }
+                                    warnConfirmationsCancelledElsewhere(outcome.items, index, expectedClient)
+                                    return@run finalResult
                                 }
-                                // Só FAILED avisa "não foi enviada": em UNCERTAIN o envio pode ter saído e outbox.uncertain
-                                // já exibe o alerta dedicado de conferência nas telas Funcionamento e Saúde do sistema.
-                                if (currentState == "FAILED") {
-                                    unsent += item.confirmationIds.ifEmpty { listOf(item.outboxId) }
-                                        .filter { db.dao().outboxMessage(it)?.state == "FAILED" }
-                                }
-                                warnUnsentConfirmations(expectedClient, unsent)
-                            } else if (
-                                currentState == "PENDING" &&
+                            }
+                        }
+                        val result = OutboxDispatcher(
+                            db = db,
+                            adapter = adapter,
+                            pauseGate = { id -> dispatchBlocked(id, expectedClient, generation, item.outboxId) },
+                            retryUnavailable = !isSecondaryAfterSent,
+                            now = now,
+                            cancelOnUnavailable = isSecondaryAfterSent,
+                            deferGate = deferGate,
+                        ).dispatch(item.outboxId, item.confirmationIds)
+                        if (result == SendResult.Sent) {
+                            anySent = true
+                            finalResult = SendResult.Sent
+                        } else if (result != null) {
+                            if (isSecondaryAfterSent) {
+                                // Primary confirmation already succeeded; do not fail or retry a secondary message if the notification closed.
+                                break
+                            }
+                            if (result is SendResult.Unavailable &&
                                 !DataMaintenanceLock.isMaintenanceActive &&
+                                dispatchBlocked(batch.identityHash, expectedClient, generation, item.outboxId)
+                            ) {
+                                // Robô pausado ou conversa assumida no meio do envio: o despachante pode ter devolvido a linha à
+                                // fila para uma nova tentativa que não vai acontecer. Cancela o que sobrou do lote e avisa.
+                                cancelRemainingItems(outcome.items, index, expectedClient)
+                                warnConfirmationsCancelledElsewhere(outcome.items, index, expectedClient)
+                                // Era a última tentativa: a linha ficou FAILED, e as duas chamadas acima só olham as canceladas.
+                                if (item.isConfirmation) {
+                                    val failed = item.confirmationIds.ifEmpty { listOf(item.outboxId) }.filter {
+                                        val row = db.dao().outboxMessage(it)
+                                        row != null && row.state == "FAILED" && settings?.isConfirmationWarningRecorded(it) != true &&
+                                            savedOrderStillStands(row.deduplicationKey)
+                                    }
+                                    if (failed.isNotEmpty()) recordUnsentConfirmationWarning(expectedClient, failed)
+                                }
+                                // O que já saiu neste lote vale: a pausa na resposta seguinte não é falha do aparelho.
+                                return@run finalResult ?: result
+                            }
+                            if (item.isConfirmation) {
+                                val currentState = db.dao().outboxMessage(item.outboxId)?.state
+                                if (currentState == "FAILED" || currentState == "UNCERTAIN") {
+                                    // O lote para aqui. A confirmação seguinte só fica na fila se a notificação foi TROCADA por
+                                    // outra (ou não pôde ser lida): aí o retrato mais novo, ou a nova passada, ainda a leva.
+                                    val mayStillGo = !snapshotCurrent() && !notificationDismissed()
+                                    val unsent = mutableListOf<String>()
+                                    for (j in (index + 1) until outcome.items.size) {
+                                        val next = outcome.items[j]
+                                        if (!next.isConfirmation) {
+                                            db.dao().cancelOutboxById(next.outboxId)
+                                        } else if (!mayStillGo) {
+                                            unsent += cancelItem(next)
+                                        }
+                                    }
+                                    // Só FAILED avisa "não foi enviada": em UNCERTAIN o envio pode ter saído e outbox.uncertain
+                                    // já exibe o alerta dedicado de conferência nas telas Funcionamento e Saúde do sistema.
+                                    if (currentState == "FAILED") {
+                                        unsent += item.confirmationIds.ifEmpty { listOf(item.outboxId) }
+                                            .filter { db.dao().outboxMessage(it)?.state == "FAILED" }
+                                    }
+                                    warnUnsentConfirmations(expectedClient, unsent)
+                                } else if (
+                                    currentState == "PENDING" &&
+                                    !DataMaintenanceLock.isMaintenanceActive &&
+                                    enabled() &&
+                                    !snapshotCurrent() &&
+                                    notificationDismissed() &&
+                                    (item.confirmationIds.isEmpty() ||
+                                        item.confirmationIds.any { db.dao().outboxMessage(it)?.state == "PENDING" })
+                                ) {
+                                    recordDismissedConfirmationIfNeeded(expectedClient, outcome.items, index)
+                                } else if (currentState == "CANCELLED") {
+                                    if (result is SendResult.Unavailable && confirmationCancelledWithItsOrder(item)) {
+                                        cancelledResult = result
+                                        continue
+                                    }
+                                    // O despachante cancelou na hora de enviar (limite de respostas estourado): a confirmação do pedido
+                                    // gravado morreu sem sair e a loja precisa saber. Os seguintes do lote também não saem.
+                                    for (j in (index + 1) until outcome.items.size) cancelItem(outcome.items[j])
+                                    warnConfirmationsCancelledElsewhere(outcome.items, index, expectedClient)
+                                }
+                            }
+                            return@run result
+                        } else if (isSecondaryAfterSent) {
+                            db.dao().cancelOutboxById(item.outboxId)
+                            break
+                        } else {
+                            if (confirmationCancelledWithItsOrder(item)) continue
+                            if (!DataMaintenanceLock.isMaintenanceActive &&
+                                dispatchBlocked(batch.identityHash, expectedClient, generation, item.outboxId)
+                            ) {
+                                // Pausa entre o portão e a reivindicação: o despachante nem chega a reservar a linha.
+                                cancelRemainingItems(outcome.items, index, expectedClient)
+                                warnConfirmationsCancelledElsewhere(outcome.items, index, expectedClient)
+                                return@run finalResult
+                            }
+                            if (!DataMaintenanceLock.isMaintenanceActive &&
+                                db.dao().outboxMessage(item.outboxId)?.state == "PENDING" &&
                                 enabled() &&
                                 !snapshotCurrent() &&
-                                notificationDismissed() &&
-                                (item.confirmationIds.isEmpty() ||
-                                    item.confirmationIds.any { db.dao().outboxMessage(it)?.state == "PENDING" })
+                                notificationDismissed()
                             ) {
                                 recordDismissedConfirmationIfNeeded(expectedClient, outcome.items, index)
-                            } else if (currentState == "CANCELLED") {
-                                if (result is SendResult.Unavailable && confirmationCancelledWithItsOrder(item)) {
-                                    cancelledResult = result
-                                    continue
-                                }
-                                // O despachante cancelou na hora de enviar (limite de respostas estourado): a confirmação do pedido
-                                // gravado morreu sem sair e a loja precisa saber. Os seguintes do lote também não saem.
-                                for (j in (index + 1) until outcome.items.size) cancelItem(outcome.items[j])
-                                warnConfirmationsCancelledElsewhere(outcome.items, index, expectedClient)
                             }
-                        }
-                        return@withLock result
-                    } else if (isSecondaryAfterSent) {
-                        db.dao().cancelOutboxById(item.outboxId)
-                        break
-                    } else {
-                        if (confirmationCancelledWithItsOrder(item)) continue
-                        if (!DataMaintenanceLock.isMaintenanceActive &&
-                            dispatchBlocked(batch.identityHash, expectedClient, generation, item.outboxId)
-                        ) {
-                            // Pausa entre o portão e a reivindicação: o despachante nem chega a reservar a linha.
-                            cancelRemainingItems(outcome.items, index, expectedClient)
                             warnConfirmationsCancelledElsewhere(outcome.items, index, expectedClient)
-                            return@withLock finalResult
+                            return@run finalResult
                         }
-                        if (!DataMaintenanceLock.isMaintenanceActive &&
-                            db.dao().outboxMessage(item.outboxId)?.state == "PENDING" &&
-                            enabled() &&
-                            !snapshotCurrent() &&
-                            notificationDismissed()
-                        ) {
-                            recordDismissedConfirmationIfNeeded(expectedClient, outcome.items, index)
-                        }
-                        warnConfirmationsCancelledElsewhere(outcome.items, index, expectedClient)
-                        return@withLock finalResult
                     }
+                    finalResult ?: cancelledResult
                 }
-                finalResult ?: cancelledResult
+                outcome.pauseAfterQuotaReason?.let { reason ->
+                    pauseAfterLastQuotaReply(batch.identityHash, expectedClient, generation, reason)
+                }
+                dispatchResult
             }
         }
     }
@@ -2059,9 +2101,37 @@ class OperationalMessageProcessor(
             val items: List<DispatchItem>,
             val carriedOutboxId: String? = null,
             val podeContinuar: Boolean = false,
+            val pauseAfterQuotaReason: OperationalQuotaResult? = null,
         ) : TransactionOutcome
     }
     private class StaleBatchException : RuntimeException()
+
+    /**
+     * Pausa a conversa após o despacho da última resposta permitida (enviada, falhada, cancelada ou adiada).
+     * Só pausa se cliente e geração seguem os mesmos e ela ainda não está pausada nem bloqueada; não avisa o dono de novo.
+     */
+    private suspend fun pauseAfterLastQuotaReply(
+        conversationId: String,
+        expectedClient: String,
+        generation: Long,
+        reason: OperationalQuotaResult,
+    ) {
+        if (DataMaintenanceLock.isMaintenanceActive) return
+        val paused = db.withTransaction {
+            val dao = db.dao()
+            val current = dao.messagingBinding(conversationId) ?: return@withTransaction false
+            if (current.paused || current.blocked || current.clientId != expectedClient || current.automationSince != generation) {
+                return@withTransaction false
+            }
+            val nextStreak = maxOf(current.invalidStreak, LOOP_BREAKER_LIMIT)
+            dao.saveMessagingBinding(
+                current.copy(paused = true, invalidStreak = nextStreak, pausedAt = quotaPausedAt(conversationId, now())),
+            )
+            dao.cancelPendingOutbox(conversationId)
+            true
+        }
+        if (paused) settings?.recordConversationQuotaPause(conversationId, reason, generation)
+    }
 
     /**
      * Pausa por limite: conta 1 hora da pausa, MENOS quando o pedido está com a loja e ainda sem resposta (sessão em

@@ -51,7 +51,7 @@ fiscal, conferência automática de Pix, contagem de estoque, taxa por quilômet
 
 | Limite | Consequência |
 |---|---|
-| Trava de 900 respostas por hora na casa toda (era 300; medido em 23/12), 120 por hora e 20 por minuto em cada conversa (a da Adega era 90; subiu porque um por vez usa cerca de 7 respostas por marmita) | Pedido simples em 9 a 12 respostas. Vários números numa resposta só |
+| Trava de 900 respostas por hora na casa toda (era 300; medido em 23/12), 240 por hora (decidido em 23/12: pedido grande passa de 120) e 20 por minuto em cada conversa; a última resposta avisa o cliente | Pedido simples em 9 a 12 respostas. Vários números numa resposta só |
 | Espera de 2,5 a 6 s antes de cada resposta | O cliente pode mandar mais números antes de a resposta sair (§4.3) |
 | O robô só responde a quem acabou de escrever | "Saiu para entrega" é um toque da casa, com a frase pronta |
 | O WhatsApp nem sempre mostra o telefone do cliente ao aplicativo | O robô reconhece a conversa pelo nome, como nos outros três |

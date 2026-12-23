@@ -303,6 +303,26 @@ class MessagingSettings(
         evaluateOperationalQuota(conversationId, now, generation).result
     }
 
+    /**
+     * Consulta só de leitura (sem consumir): a próxima resposta cabe e é a ÚLTIMA vaga desta conversa
+     * (por minuto ou por hora)? Devolve o teto que vai fechar, ou null se ainda há folga ou já fechou.
+     */
+    internal fun lastConversationQuotaReason(
+        conversationId: String,
+        now: Long,
+        generation: Long? = null,
+    ): OperationalQuotaResult? = synchronized(operationalLock) {
+        val evaluated = evaluateOperationalQuota(conversationId, now, generation)
+        if (evaluated.result != OperationalQuotaResult.ALLOWED) return@synchronized null
+        when {
+            evaluated.inMinWindow && evaluated.minCount == MAX_CONVERSATION_MINUTE_REPLIES - 1 ->
+                OperationalQuotaResult.CONVERSATION_MINUTE_LIMIT
+            evaluated.inChatHourWindow && evaluated.chatHourCount == MAX_CONVERSATION_HOURLY_REPLIES - 1 ->
+                OperationalQuotaResult.CONVERSATION_HOURLY_LIMIT
+            else -> null
+        }
+    }
+
     internal fun claimOperationalReply(
         conversationId: String,
         now: Long,
@@ -809,8 +829,8 @@ class MessagingSettings(
         // não entende, e a "loja fechada" tem trava própria (avisa uma vez por conversa, em OrderStateMachine),
         // porque essa resposta não conta como "não entendi" e zerava o loop-breaker.
         internal const val MAX_CONVERSATION_MINUTE_REPLIES = 20
-        // Restaurante, um número por vez: são cerca de 7 respostas por marmita. 120 deixa um escritório pedir umas 17 numa hora, sem uma conversa só comer o teto geral.
-        internal const val MAX_CONVERSATION_HOURLY_REPLIES = 120
+        // Restaurante, um número por vez: pedido grande (12 marmitas, 10 macarrões ou 11 açaís completos) passa de 120 e fica abaixo de 239 (medido em UltimaRespostaAvisaTest); 240 cobre sem deixar uma conversa comer o teto geral.
+        internal const val MAX_CONVERSATION_HOURLY_REPLIES = 240
         internal const val MINUTE_WINDOW_MS = 60_000L
         internal const val HOUR_WINDOW_MS = 3_600_000L
         /** Folga para ajuste pequeno do relógio (rede) antes de tratar o recuo como "data errada acertada". */

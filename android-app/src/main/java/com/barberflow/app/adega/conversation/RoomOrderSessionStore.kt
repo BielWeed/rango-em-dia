@@ -66,6 +66,38 @@ class RoomOrderSessionStore(
         const val MENU_KIND_ORDER_STATE: String = "ORDER_STATE"
         private const val FORBIDDEN_STEP_HUMAN: String = "HUMAN"
 
+        private suspend fun sessaoNoPrazo(
+            db: AppDatabase,
+            conversationId: String,
+            expectedClientId: String?,
+            now: Long,
+        ): Pair<ConversationSessionEntity, OrderConversationState>? {
+            val session = db.dao().conversation(conversationId) ?: return null
+            val menu = db.menus().get(conversationId) ?: return null
+            val timeoutMinutes = (db.dao().conversationPreferences() ?: ConversationPreferencesEntity()).timeoutMinutes
+            if (expectedClientId == null ||
+                session.clientId != expectedClientId ||
+                (now - session.updatedAt) > timeoutMinutes.toLong() * 60_000L ||
+                menu.kind != MENU_KIND_ORDER_STATE
+            ) {
+                return null
+            }
+            return session to OrderStateCodec.decode(menu.itemsJson) { UUID.randomUUID().toString() }
+        }
+
+        /** Sessão no prazo, do mesmo cliente, ainda aberta (não `COMPLETE`) e com itens no carrinho do restaurante. */
+        internal suspend fun temCarrinhoAberto(
+            db: AppDatabase,
+            conversationId: String,
+            expectedClientId: String?,
+            now: Long,
+        ): Boolean {
+            val (session, state) = sessaoNoPrazo(db, conversationId, expectedClientId, now) ?: return false
+            return session.step != OrderStep.COMPLETE.name &&
+                state.step != OrderStep.COMPLETE &&
+                state.pedido.montagem.carrinho.isNotEmpty()
+        }
+
         /**
          * Na volta do atendimento humano, guarda o carrinho do restaurante dentro do prazo, esteja a conversa em `HANDOFF` ou
          * no meio do pedido (a casa respondeu pelo WhatsApp e o robô se calou),
@@ -77,22 +109,9 @@ class RoomOrderSessionStore(
             expectedClientId: String?,
             now: Long,
         ) {
-            val session = db.dao().conversation(conversationId)
-            val menu = db.menus().get(conversationId)
-            val timeoutMinutes = (db.dao().conversationPreferences() ?: ConversationPreferencesEntity()).timeoutMinutes
-            val state = if (
-                session != null &&
-                expectedClientId != null &&
-                session.clientId == expectedClientId &&
-                (now - session.updatedAt) <= timeoutMinutes.toLong() * 60_000L &&
-                menu != null &&
-                menu.kind == MENU_KIND_ORDER_STATE
-            ) {
-                OrderStateCodec.decode(menu.itemsJson) { UUID.randomUUID().toString() }
-            } else {
-                null
-            }
-            if (session != null && state != null && state.pedido.montagem.carrinho.isNotEmpty()) {
+            val active = sessaoNoPrazo(db, conversationId, expectedClientId, now)
+            if (active != null && active.second.pedido.montagem.carrinho.isNotEmpty()) {
+                val (session, state) = active
                 val resumed = OrderConversationState(step = OrderStep.START, orderKey = UUID.randomUUID().toString(), pedido = state.pedido.guardado())
                 RoomOrderSessionStore(db).save(conversationId, session.clientId, resumed, session.updatedAt)
             } else {

@@ -17,6 +17,7 @@ import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
+import com.barberflow.app.conversation.AvisoDeLimite
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
@@ -606,7 +607,7 @@ class OrderProcessorSafetyTest {
     }
 
     @Test
-    fun `a normal long order of 25 replies at 3 seconds apart is never cut by the conversation limit`() = runBlocking<Unit> {
+    fun `a normal long order of 25 replies at 3_5 seconds apart is never cut by the conversation limit`() = runBlocking<Unit> {
         val settings = MessagingSettings(context).apply {
             setListenerConnected(false)
             clearLocalData()
@@ -616,7 +617,7 @@ class OrderProcessorSafetyTest {
         }
         try {
             val script = listOf("menu", "1", "0")
-            // Caso medido no celular (17/12): pedido de adega passa de 12 respostas num minuto.
+            // Caso medido no celular (17/12): pedido longo passa de 12 respostas num minuto; 3,5 s fica dentro do espaçamento real e abaixo da 20ª vaga em 1 min.
             repeat(25) { idx ->
                 val res = sendThroughOperationalPipeline(
                     settings = settings,
@@ -624,7 +625,7 @@ class OrderProcessorSafetyTest {
                     label = "Lucas",
                     eventKey = "long-$idx",
                     messageBody = script[idx % script.size],
-                    timestamp = clock + idx * 3_000L,
+                    timestamp = clock + idx * 3_500L,
                 )
                 assertEquals("Resposta $idx de um pedido normal não pode ser barrada", SendResult.Sent, res)
             }
@@ -639,7 +640,7 @@ class OrderProcessorSafetyTest {
     }
 
     @Test
-    fun `order conversation minute limit pauses at 20`() = runBlocking<Unit> {
+    fun `order conversation minute limit warns on the last reply and pauses at 20`() = runBlocking<Unit> {
         val settings = MessagingSettings(context).apply {
             setListenerConnected(false)
             clearLocalData()
@@ -649,8 +650,9 @@ class OrderProcessorSafetyTest {
         }
         try {
             val script = listOf("menu", "1", "0")
+            val minuteLimit = MessagingSettings.MAX_CONVERSATION_MINUTE_REPLIES
             var t = clock
-            repeat(MessagingSettings.MAX_CONVERSATION_MINUTE_REPLIES) { idx ->
+            repeat(minuteLimit - 1) { idx ->
                 val res = sendThroughOperationalPipeline(
                     settings = settings,
                     targetChat = chat,
@@ -659,13 +661,30 @@ class OrderProcessorSafetyTest {
                     messageBody = script[idx % script.size],
                     timestamp = t,
                 )
-                assertEquals("Envio $idx dentro do limite de 20/min deve passar", SendResult.Sent, res)
+                assertEquals("Envio $idx dentro do limite de $minuteLimit/min deve passar", SendResult.Sent, res)
                 t += 1_000L
             }
-            assertEquals(20, fake.sent.size)
+            assertEquals(minuteLimit - 1, fake.sent.size)
             assertFalse(bindings.get(chat)!!.paused)
             assertFalse(settings.paused)
 
+            // Última vaga no minuto: envia o aviso e já pausa a conversa.
+            val lastInMinute = sendThroughOperationalPipeline(
+                settings = settings,
+                targetChat = chat,
+                label = "Lucas",
+                eventKey = "min-last",
+                messageBody = "menu",
+                timestamp = t,
+            )
+            assertEquals(SendResult.Sent, lastInMinute)
+            assertEquals(minuteLimit, fake.sent.size)
+            assertEquals(AvisoDeLimite.SEM_CARRINHO, fake.sent.last().second)
+            assertTrue(bindings.get(chat)!!.paused)
+            assertEquals(MessagingSettings.CONVERSATION_MINUTE_PAUSE_REASON, settings.conversationPauseReason(chat))
+            assertFalse("Limite por minuto de uma conversa não pode pausar o robô globalmente", settings.paused)
+
+            t += 1_000L
             val overLimit = sendThroughOperationalPipeline(
                 settings = settings,
                 targetChat = chat,
@@ -675,10 +694,7 @@ class OrderProcessorSafetyTest {
                 timestamp = t,
             )
             assertNull(overLimit)
-            assertEquals(20, fake.sent.size)
-            assertTrue(bindings.get(chat)!!.paused)
-            assertEquals(MessagingSettings.CONVERSATION_MINUTE_PAUSE_REASON, settings.conversationPauseReason(chat))
-            assertFalse("Limite por minuto de uma conversa não pode pausar o robô globalmente", settings.paused)
+            assertEquals(minuteLimit, fake.sent.size)
 
             t += 1_000L
             assertNull(
@@ -691,7 +707,7 @@ class OrderProcessorSafetyTest {
                     timestamp = t,
                 ),
             )
-            assertEquals(20, fake.sent.size)
+            assertEquals(minuteLimit, fake.sent.size)
         } finally {
             settings.setListenerConnected(false)
             settings.clearLocalData()
@@ -699,7 +715,7 @@ class OrderProcessorSafetyTest {
     }
 
     @Test
-    fun `order conversation hourly limit pauses at 120`() = runBlocking<Unit> {
+    fun `order conversation hourly limit warns on the last reply and pauses at cap`() = runBlocking<Unit> {
         val settings = MessagingSettings(context).apply {
             setListenerConnected(false)
             clearLocalData()
@@ -709,40 +725,55 @@ class OrderProcessorSafetyTest {
         }
         try {
             val script = listOf("menu", "1", "0")
-            // 12 minutos x 10 envios/min = 120 envios na hora (abaixo de 20/min).
-            for (minute in 0 until 12) {
-                for (i in 0 until 10) {
-                    val seq = minute * 10 + i
-                    val at = clock + minute * MessagingSettings.MINUTE_WINDOW_MS + i * 1_000L
-                    val res = sendThroughOperationalPipeline(
-                        settings = settings,
-                        targetChat = chat,
-                        label = "Lucas",
-                        eventKey = "hour-$seq",
-                        messageBody = script[seq % script.size],
-                        timestamp = at,
-                    )
-                    assertEquals("Envio $seq dentro do limite de 120/h deve passar", SendResult.Sent, res)
-                }
+            val hourlyLimit = MessagingSettings.MAX_CONVERSATION_HOURLY_REPLIES
+            // 10 envios por minuto (abaixo de 20/min) até a penúltima vaga do teto horário.
+            for (seq in 0 until hourlyLimit - 1) {
+                val minute = seq / 10
+                val i = seq % 10
+                val at = clock + minute * MessagingSettings.MINUTE_WINDOW_MS + i * 1_000L
+                val res = sendThroughOperationalPipeline(
+                    settings = settings,
+                    targetChat = chat,
+                    label = "Lucas",
+                    eventKey = "hour-$seq",
+                    messageBody = script[seq % script.size],
+                    timestamp = at,
+                )
+                assertEquals("Envio $seq dentro do limite de $hourlyLimit/h deve passar", SendResult.Sent, res)
             }
-            assertEquals(120, fake.sent.size)
+            assertEquals(hourlyLimit - 1, fake.sent.size)
             assertFalse(bindings.get(chat)!!.paused)
             assertFalse(settings.paused)
 
-            // 121º envio no 13º minuto (janela de minuto limpa, limite horário atingido).
+            // Última vaga da hora: envia o aviso e já pausa a conversa.
+            val lastSeq = hourlyLimit - 1
+            val lastAt = clock + (lastSeq / 10) * MessagingSettings.MINUTE_WINDOW_MS + (lastSeq % 10) * 1_000L
+            val lastHourly = sendThroughOperationalPipeline(
+                settings = settings,
+                targetChat = chat,
+                label = "Lucas",
+                eventKey = "hour-last",
+                messageBody = "menu",
+                timestamp = lastAt,
+            )
+            assertEquals(SendResult.Sent, lastHourly)
+            assertEquals(hourlyLimit, fake.sent.size)
+            assertEquals(AvisoDeLimite.SEM_CARRINHO, fake.sent.last().second)
+            assertTrue(bindings.get(chat)!!.paused)
+            assertEquals(MessagingSettings.CONVERSATION_HOURLY_PAUSE_REASON, settings.conversationPauseReason(chat))
+            assertFalse("Limite horário por conversa não pode pausar o robô globalmente", settings.paused)
+
+            // Mensagem seguinte na hora seguinte de minuto (janela de minuto limpa, conversa já pausada): silêncio.
             val overHourly = sendThroughOperationalPipeline(
                 settings = settings,
                 targetChat = chat,
                 label = "Lucas",
                 eventKey = "hour-over",
                 messageBody = "menu",
-                timestamp = clock + 12 * MessagingSettings.MINUTE_WINDOW_MS,
+                timestamp = clock + ((hourlyLimit / 10) + 1) * MessagingSettings.MINUTE_WINDOW_MS,
             )
             assertNull(overHourly)
-            assertEquals(120, fake.sent.size)
-            assertTrue(bindings.get(chat)!!.paused)
-            assertEquals(MessagingSettings.CONVERSATION_HOURLY_PAUSE_REASON, settings.conversationPauseReason(chat))
-            assertFalse("Limite horário por conversa não pode pausar o robô globalmente", settings.paused)
+            assertEquals(hourlyLimit, fake.sent.size)
         } finally {
             settings.setListenerConnected(false)
             settings.clearLocalData()

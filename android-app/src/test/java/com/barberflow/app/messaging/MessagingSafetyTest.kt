@@ -79,9 +79,9 @@ class MessagingSafetyTest {
         }
         assertNull(settings.conversationPauseReason("pedido-longo"))
     }
-    @Test fun `per conversation limits are 20 per minute and 120 per hour while the global cap is 900`() {
+    @Test fun `per conversation limits are 20 per minute and 240 per hour while the global cap is 900`() {
         assertEquals(20, MessagingSettings.MAX_CONVERSATION_MINUTE_REPLIES)
-        assertEquals(120, MessagingSettings.MAX_CONVERSATION_HOURLY_REPLIES)
+        assertEquals(240, MessagingSettings.MAX_CONVERSATION_HOURLY_REPLIES)
         assertEquals(900, MessagingSettings.MAX_HOURLY_REPLIES)
     }
     @Test(timeout = 30_000) fun `global hourly cap pauses automation with safety diagnostic and resets after one hour`() {
@@ -138,17 +138,18 @@ class MessagingSafetyTest {
             paused = false
         }
         val base = 10_000L
-        // 120 replies in 12 minutes (10 per minute: below 20/min, hits 120/h per conversation).
-        for (minute in 0 until 12) {
+        val minutes = MessagingSettings.MAX_CONVERSATION_HOURLY_REPLIES / 10
+        // 10 replies per minute until MAX_CONVERSATION_HOURLY_REPLIES (below 20/min, hits hourly per-conversation cap).
+        for (minute in 0 until minutes) {
             for (i in 0 until 10) {
-                val at = base + minute * 60_000L + i
+                val at = base + minute * MessagingSettings.MINUTE_WINDOW_MS + i
                 assertEquals(
                     OperationalQuotaResult.ALLOWED,
                     settings.claimOperationalReplyOutcome("busy", at, generation = 1L),
                 )
             }
         }
-        val afterLimit = base + 720_000L
+        val afterLimit = base + minutes * MessagingSettings.MINUTE_WINDOW_MS
         assertEquals(
             OperationalQuotaResult.CONVERSATION_HOURLY_LIMIT,
             settings.checkOperationalQuota("busy", afterLimit, generation = 1L),
@@ -176,9 +177,9 @@ class MessagingSafetyTest {
         assertNull(settings.conversationPauseReason("busy"))
 
         // Without generation bump, per-conversation hourly cap naturally resets after 1 hour.
-        for (minute in 0 until 12) {
+        for (minute in 0 until minutes) {
             for (i in 0 until 10) {
-                val at = base + minute * 60_000L + i
+                val at = base + minute * MessagingSettings.MINUTE_WINDOW_MS + i
                 assertEquals(OperationalQuotaResult.ALLOWED, settings.claimOperationalReplyOutcome("slow", at))
             }
         }

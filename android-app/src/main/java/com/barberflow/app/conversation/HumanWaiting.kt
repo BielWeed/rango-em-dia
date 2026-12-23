@@ -123,3 +123,12 @@ object HumanWaiting {
         return Plan(carry, carry == null && windowOpen && remindersThisWait < MAX_REMINDERS_PER_WAIT)
     }
 }
+
+/** Última resposta permitida antes de pausar uma conversa por cota: sai dentro do teto para não deixar o cliente no vácuo. */
+object AvisoDeLimite {
+    const val COM_CARRINHO =
+        "Já avisei a casa para continuar seu pedido por aqui. O que está no carrinho está guardado, mas *o pedido ainda não foi confirmado*."
+    const val SEM_CARRINHO = "Já avisei a casa para continuar por aqui."
+
+    fun texto(temCarrinho: Boolean): String = if (temCarrinho) COM_CARRINHO else SEM_CARRINHO
+}
