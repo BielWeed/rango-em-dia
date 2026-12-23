@@ -1,0 +1,423 @@
+package com.barberflow.app.restaurante.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
+import com.barberflow.app.cardapio.Acabou
+import com.barberflow.app.cardapio.Turno
+import com.barberflow.app.cardapio.conferirTurnos
+import com.barberflow.app.ui.ClientesHarness
+import com.barberflow.app.ui.FreshSandboxRunner
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(FreshSandboxRunner::class)
+@Config(sdk = [34], qualifiers = "w360dp-h1000dp-xhdpi")
+class HorariosTest : ClientesHarness() {
+    private val marmitas = CardapioNaTela(
+        id = "marmita",
+        nome = "Marmitas",
+        acompanhante = false,
+        selo = "Valendo agora",
+        valendo = true,
+        fechado = null,
+    )
+    private val pizzas = CardapioNaTela(
+        id = "pizza",
+        nome = "Pizzas",
+        acompanhante = false,
+        selo = "Abre às 18h",
+        valendo = false,
+        fechado = null,
+    )
+    private val bebidas = CardapioNaTela(
+        id = "bebidas",
+        nome = "Bebidas",
+        acompanhante = true,
+        selo = "Com o aberto",
+        valendo = true,
+        fechado = null,
+    )
+
+    private val turnosIniciais = (1..6).map { dia ->
+        Turno("m$dia", "marmita", dia, 600, 660, 840)
+    } + listOf(2, 3, 4, 7).map { dia ->
+        Turno("p$dia", "pizza", dia, 1080, 1110, 1380)
+    } + listOf(5, 6).map { dia ->
+        Turno("p$dia", "pizza", dia, 1080, 1110, 1470)
+    }
+
+    private var cardapiosEstado by mutableStateOf(listOf(marmitas, pizzas, bebidas))
+    private var turnosEstado by mutableStateOf(turnosIniciais)
+    private var casaFechadaEstado by mutableStateOf<Acabou?>(null)
+    private var ocupadoEstado by mutableStateOf(false)
+
+    private val salvos = mutableListOf<List<Turno>>()
+    private val fechouCasa = mutableListOf<Boolean>()
+    private var abriuCasa = 0
+    private val fechouCardapio = mutableListOf<Pair<String, Boolean>>()
+    private val abriuCardapio = mutableListOf<String>()
+    private var voltou = 0
+    private var proximoId = 0
+
+    private fun abrir(
+        cardapios: List<CardapioNaTela> = listOf(marmitas, pizzas, bebidas),
+        turnos: List<Turno> = turnosIniciais,
+        casaFechada: Acabou? = null,
+        escala: Float? = null,
+    ) {
+        cardapiosEstado = cardapios
+        turnosEstado = turnos
+        casaFechadaEstado = casaFechada
+        ocupadoEstado = false
+        mostrar(fontScale = escala) {
+            Horarios(
+                cardapios = cardapiosEstado,
+                turnos = turnosEstado,
+                casaFechada = casaFechadaEstado,
+                ocupado = ocupadoEstado,
+                novoId = { "novo-${++proximoId}" },
+                onSalvar = { salvos += it },
+                onFecharCasa = { fechouCasa += it },
+                onAbrirCasa = { abriuCasa++ },
+                onFecharCardapio = { id, soHoje -> fechouCardapio += id to soHoje },
+                onAbrirCardapio = { abriuCardapio += it },
+                onVoltar = { voltou++ },
+            )
+        }
+    }
+
+    @Test
+    fun `shows texts for marmitas pizzas bebidas and close card`() {
+        abrir()
+
+        mostra(
+            "Horários",
+            "Cada cardápio abre e fecha sozinho",
+            "Marmitas",
+            "Valendo agora",
+            "Segunda a sábado",
+            "Pedidos desde",
+            "Entrega desde",
+            "Pedidos até",
+            "10:00",
+            "11:00",
+            "14:00",
+            "Pizzas",
+            "Abre às 18h",
+            "Terça a quinta e domingo",
+            "18:00",
+            "18:30",
+            "23:00",
+            "Sexta e sábado",
+            "00:30",
+            "Bebidas",
+            "Sem horário: acompanha o que estiver aberto",
+            "Fechar agora",
+            "A casa toda. Para fechar um só, toque nele.",
+            "Só hoje",
+            "Até eu abrir",
+            "Salvar horários",
+        )
+        assertTrue(
+            "o título precisa estar marcado como heading",
+            nodeWithText("Horários").config.getOrNull(SemanticsProperties.Heading) != null,
+        )
+        val btnVoltar = nodeWithDescription("Voltar")
+        assertTrue("voltar precisa de 48 dp; veio ${btnVoltar.heightDp()}", btnVoltar.heightDp() >= 47.5f)
+        assertTrue("nome do cardápio precisa de 48 dp", clickableWithText("Marmitas").heightDp() >= 47.5f)
+
+        // Leitor de tela anuncia rótulo e hora juntos.
+        nodeWithDescription("Pedidos desde, 10:00")
+        nodeWithDescription("Entrega desde, 11:00")
+        nodeWithDescription("Pedidos até, 14:00")
+        nodeWithDescription("Pedidos até, 00:30")
+
+        val salvar = nodeWithText("Salvar horários")
+        assertFalse("sem mudança o salvar fica desligado", salvar.isEnabled())
+        assertTrue("botão salvar precisa de 56 dp; veio ${salvar.heightDp()}", salvar.heightDp() >= 55.5f)
+    }
+
+    @Test
+    fun `changing an hour and saving returns updated turnos and guards double tap`() {
+        abrir()
+
+        tocar(nodeWithDescription("Pedidos até, 14:00"), "Pedidos até, 14:00")
+        clicar("15")
+        clicar(":00")
+        clicar("Pronto")
+
+        mostra("15:00")
+        val botao = clickableWithText("Salvar horários")
+        assertTrue(botao.isEnabled())
+        val acao = botao.config[SemanticsActions.OnClick].action!!
+        acao.invoke()
+        runCatching { acao.invoke() }
+        settle()
+
+        assertEquals(1, salvos.size)
+        val resultado = salvos.single()
+        assertEquals(emptyList<String>(), conferirTurnos(resultado))
+        val deMarmita = resultado.filter { it.cardapioId == "marmita" }
+        assertEquals((1..6).toList(), deMarmita.map { it.diaIso }.sorted())
+        assertTrue(deMarmita.all { it.aceitaDe == 600 && it.entregaDe == 660 && it.aceitaAte == 900 })
+        // Pizzas ficaram intactas, com os mesmos ids originais.
+        assertEquals(
+            turnosIniciais.filter { it.cardapioId == "pizza" },
+            resultado.filter { it.cardapioId == "pizza" },
+        )
+    }
+
+    @Test
+    fun `choosing 00_30 as end hour saves 1470`() {
+        abrir()
+
+        tocar(nodeWithDescription("Pedidos até, 23:00"), "Pedidos até, 23:00")
+        clicar("00")
+        clicar(":30")
+        clicar("Pronto")
+
+        clicar("Salvar horários")
+        assertEquals(1, salvos.size)
+        val dePizza = salvos.single().filter { it.cardapioId == "pizza" && it.diaIso in setOf(2, 3, 4, 7) }
+        assertEquals(4, dePizza.size)
+        assertTrue("00:30 no fim do turno precisa virar 1470; veio $dePizza", dePizza.all { it.aceitaAte == 1470 })
+    }
+
+    @Test
+    fun `errors appear below the block and disable save`() {
+        abrir()
+
+        // Fim antes do começo (10:00 até 09:00).
+        tocar(nodeWithDescription("Pedidos até, 14:00"), "Pedidos até, 14:00")
+        clicar("09")
+        clicar(":00")
+        clicar("Pronto")
+
+        mostra("O fim precisa ser depois do começo.")
+        assertFalse(nodeWithText("Salvar horários").isEnabled())
+
+        // Corrige o fim para 15:00 -> volta a permitir salvar.
+        tocar(nodeWithDescription("Pedidos até, 09:00"), "Pedidos até, 09:00")
+        clicar("15")
+        clicar(":00")
+        clicar("Pronto")
+
+        naoMostra("O fim precisa ser depois do começo.")
+        assertTrue(clickableWithText("Salvar horários").isEnabled())
+
+        // Entrega antes dos pedidos (entrega às 09:00 com pedidos desde 10:00).
+        tocar(nodeWithDescription("Entrega desde, 11:00"), "Entrega desde, 11:00")
+        clicar("09")
+        clicar(":00")
+        clicar("Pronto")
+
+        mostra("A entrega não pode começar antes dos pedidos.")
+        assertFalse(nodeWithText("Salvar horários").isEnabled())
+    }
+
+    @Test
+    fun `changing days takes them from the other group and deletes group when requested`() {
+        abrir()
+
+        clicar("Terça a quinta e domingo")
+        for (dia in listOf("Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo")) {
+            assertEquals(Role.Checkbox, clickableWithText(dia).role())
+        }
+        assertEquals(ToggleableState.Off, clickableWithText("Sexta").config.getOrNull(SemanticsProperties.ToggleableState))
+        mostra("Apagar este horário")
+
+        clicar("Sexta")
+        clicar("Pronto")
+
+        mostra("Terça a sexta e domingo", "Sábado")
+        naoMostra("Sexta e sábado")
+
+        // Apagar o grupo restante de sábado.
+        clicar("Sábado")
+        clicar("Apagar este horário")
+        naoMostra("Sábado")
+    }
+
+    @Test
+    fun `outro horario uses free days and disappears when all seven are taken`() {
+        abrir(
+            cardapios = listOf(marmitas),
+            turnos = turnosIniciais.filter { it.cardapioId == "marmita" },
+        )
+
+        clicar("+ Outro horário")
+        assertEquals(ToggleableState.On, clickableWithText("Domingo").config.getOrNull(SemanticsProperties.ToggleableState))
+        assertEquals(ToggleableState.Off, clickableWithText("Segunda").config.getOrNull(SemanticsProperties.ToggleableState))
+        clicar("Pronto")
+
+        mostra("Domingo", "18:00", "18:30", "23:00")
+        naoMostra("+ Outro horário")
+        clicar("Salvar horários")
+        assertEquals(1, salvos.single().count { it.cardapioId == "marmita" && it.diaIso == 7 })
+    }
+
+    /** Almoço e janta de segunda a sábado, com o domingo fechado. */
+    @Test
+    fun `second shift works with a closed day and can be removed`() {
+        abrir(
+            cardapios = listOf(marmitas),
+            turnos = turnosIniciais.filter { it.cardapioId == "marmita" },
+        )
+
+        clicar("+ Segundo horário")
+        mostra("+ Outro horário", "Tirar o segundo horário")
+        clicar("Tirar o segundo horário")
+        assertFalse(nodeWithText("Salvar horários").isEnabled())
+
+        clicar("+ Segundo horário")
+        clicar("Salvar horários")
+        val marmita = salvos.single().filter { it.cardapioId == "marmita" }
+        assertEquals((1..6).associateWith { 2 }, marmita.groupingBy { it.diaIso }.eachCount().toSortedMap().toMap())
+    }
+
+    @Test
+    fun `closing house and closing or opening a cardapio call the right callbacks`() {
+        abrir()
+
+        clicar("Só hoje")
+        clicar("Até eu abrir")
+        assertEquals(listOf(true, false), fechouCasa)
+
+        casaFechadaEstado = Acabou(LocalDate.of(2026, 12, 25))
+        settle()
+        mostra("Casa fechada", "Só hoje, volta às 6h", "Abrir a casa")
+        clicar("Abrir a casa")
+        assertEquals(1, abriuCasa)
+
+        casaFechadaEstado = Acabou(null)
+        settle()
+        mostra("Casa fechada", "Até você abrir")
+
+        // Fechar um cardápio específico.
+        clicar("Marmitas")
+        mostra("Fechar Marmitas agora?", "Cancelar")
+        clicar("Só hoje")
+        assertEquals(listOf("marmita" to true), fechouCardapio)
+
+        clicar("Marmitas")
+        clicar("Até eu abrir")
+        assertEquals(listOf("marmita" to true, "marmita" to false), fechouCardapio)
+
+        // Abrir cardápio já fechado.
+        cardapiosEstado = listOf(marmitas.copy(fechado = Acabou(null)), pizzas, bebidas)
+        settle()
+        clicar("Marmitas")
+        mostra("Abrir Marmitas")
+        clicar("Abrir Marmitas")
+        assertEquals(listOf("marmita"), abriuCardapio)
+    }
+
+    @Test
+    fun `back with unsaved changes asks confirmation including android back`() {
+        abrir()
+
+        // Sem mudança sai direto pela seta e pelo voltar do Android.
+        tocar(nodeWithDescription("Voltar"), "Voltar")
+        assertEquals(1, voltou)
+        naoMostra("Sair sem salvar?")
+
+        activity.onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertEquals(2, voltou)
+
+        // Com mudança pergunta antes de sair.
+        tocar(nodeWithDescription("Pedidos até, 14:00"), "Pedidos até, 14:00")
+        clicar("15")
+        clicar(":00")
+        clicar("Pronto")
+
+        tocar(nodeWithDescription("Voltar"), "Voltar")
+        mostra("Sair sem salvar?", "Continuar editando", "Sair")
+        assertEquals(2, voltou)
+
+        clicar("Continuar editando")
+        naoMostra("Sair sem salvar?")
+        assertEquals(2, voltou)
+
+        // Voltar do Android também pergunta.
+        activity.onBackPressedDispatcher.onBackPressed()
+        settle()
+        mostra("Sair sem salvar?")
+        clicar("Sair")
+        assertEquals(3, voltou)
+    }
+
+    @Test
+    fun `rotation keeps draft and external turnos sync only without local changes`() {
+        abrir()
+
+        // Sem edição local, a tela acompanha mudança externa de turnos.
+        turnosEstado = turnosIniciais.map { t ->
+            if (t.cardapioId == "marmita") t.copy(aceitaAte = 900) else t
+        }
+        settle()
+        mostra("15:00")
+        assertFalse(nodeWithText("Salvar horários").isEnabled())
+
+        // Com edição local, mudança externa não sobrescreve e girar mantém o rascunho.
+        tocar(nodeWithDescription("Pedidos até, 15:00"), "Pedidos até, 15:00")
+        clicar("16")
+        clicar(":00")
+        clicar("Pronto")
+        mostra("16:00")
+
+        turnosEstado = turnosIniciais.map { t ->
+            if (t.cardapioId == "marmita") t.copy(aceitaAte = 780) else t
+        }
+        settle()
+        mostra("16:00")
+
+        girar()
+
+        mostra("16:00")
+        assertTrue(clickableWithText("Salvar horários").isEnabled())
+        clicar("Salvar horários")
+        assertEquals(1, salvos.size)
+        assertTrue(salvos.single().filter { it.cardapioId == "marmita" }.all { it.aceitaAte == 960 })
+    }
+
+    @Test
+    fun `empty cardapio message and stacked hour boxes above 1_5 font scale`() {
+        abrir(
+            cardapios = listOf(marmitas, pizzas),
+            turnos = turnosIniciais.filter { it.cardapioId == "marmita" },
+            escala = 1f,
+        )
+        mostra("Sem horário. O robô não vende este cardápio.")
+        val de = nodeWithDescription("Pedidos desde, 10:00")
+        val entrega = nodeWithDescription("Entrega desde, 11:00")
+        val ate = nodeWithDescription("Pedidos até, 14:00")
+        assertEquals("mesma linha em escala normal", de.boundsInRoot.top, entrega.boundsInRoot.top, 1f)
+        assertEquals("mesma linha em escala normal", entrega.boundsInRoot.top, ate.boundsInRoot.top, 1f)
+        assertEquals("mesma largura", de.widthDp(), entrega.widthDp(), 1.5f)
+        assertEquals("mesma largura", entrega.widthDp(), ate.widthDp(), 1.5f)
+        fechaHarness()
+
+        abrir(
+            cardapios = listOf(marmitas),
+            turnos = turnosIniciais.filter { it.cardapioId == "marmita" },
+            escala = 1.6f,
+        )
+        val deGrande = nodeWithDescription("Pedidos desde, 10:00")
+        val entregaGrande = nodeWithDescription("Entrega desde, 11:00")
+        val ateGrande = nodeWithDescription("Pedidos até, 14:00")
+        assertTrue("entrega embaixo de pedidos acima de 1,5x", entregaGrande.boundsInRoot.top >= deGrande.boundsInRoot.bottom - 1f)
+        assertTrue("até embaixo de entrega acima de 1,5x", ateGrande.boundsInRoot.top >= entregaGrande.boundsInRoot.bottom - 1f)
+    }
+}
