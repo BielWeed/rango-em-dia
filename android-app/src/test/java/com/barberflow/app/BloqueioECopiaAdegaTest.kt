@@ -349,7 +349,7 @@ class BloqueioECopiaAdegaTest {
         assertTrue("a conversa nascida do bloqueio não é solta", requireNotNull(binding(chat)).blocked)
         assertNull("o bloqueio do número que ainda não escreveu sai", binding(preBlockId("k-gustavo")))
         val texto = ContatosTextos.desfeitoTexto(efeito)
-        assertTrue(texto, texto.contains("o outro continua bloqueado"))
+        assertTrue(texto, texto.contains("Gustavo Reis continua bloqueado em outra conversa"))
         assertTrue(texto, texto.contains("Desbloqueie em Clientes."))
     }
 

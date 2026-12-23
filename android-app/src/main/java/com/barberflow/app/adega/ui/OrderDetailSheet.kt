@@ -1007,7 +1007,8 @@ private fun OrderStepsStrip(steps: List<Pair<String, StepState>>) {
                 OrderStepPill(
                     label = label,
                     state = state,
-                    modifier = Modifier.weight(1f),
+                    // Largura pelo tamanho da palavra: partes iguais cortavam "Em preparo" em celular comum.
+                    modifier = Modifier.weight(label.length + 4f),
                 )
             }
         }
