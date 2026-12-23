@@ -93,7 +93,7 @@ class PeakCoalescingTest {
         setListenerConnected(true)
     }
     private fun processorAt(at: Long, settings: MessagingSettings? = null) =
-        OperationalMessageProcessor(db, fake, { true }, now = { at }, settings = settings)
+        OperationalMessageProcessor(db, fake, { true }, now = { at }, settings = settings, conversationEngine = adegaRoomEngine())
     private fun hasInboundEvent(eventKey: String): Boolean =
         db.openHelper.writableDatabase.query(
             SimpleSQLiteQuery("SELECT 1 FROM inbound_events WHERE eventKey = ? LIMIT 1", arrayOf<Any>(eventKey)),

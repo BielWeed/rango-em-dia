@@ -902,8 +902,9 @@ class OperationalMessageProcessorTest {
             now = { t },
             replyPacing = ReplyPacing { snapshotValid = false },
             snapshotCurrent = { snapshotValid },
+            conversationEngine = adegaRoomEngine(),
         )
-        fun normalProc() = OperationalMessageProcessor(db, fake, { true }, now = { t })
+        fun normalProc() = OperationalMessageProcessor(db, fake, { true }, now = { t }, conversationEngine = adegaRoomEngine())
         fun newBatch(vararg evs: OperationalEvent) =
             OperationalBatch(newChat, OperationalIdentitySource.SHORTCUT, "Contato Novo", evs.toList())
 
@@ -1025,7 +1026,7 @@ class OperationalMessageProcessorTest {
             override suspend fun send(conversationId: String, body: String): SendResult =
                 throw IllegalStateException("falha em voo")
         }
-        val first = OperationalMessageProcessor(db, throwingAdapter, { true }, now = { clock - 2 })
+        val first = OperationalMessageProcessor(db, throwingAdapter, { true }, now = { clock - 2 }, conversationEngine = adegaRoomEngine())
             .process(batch(event("b4-hi", "oi", time = clock - 2)))
         assertTrue(first is SendResult.Failed)
         val uncertainRow = requireNotNull(db.dao().outboxMessage("reply:b4-hi"))
@@ -1039,7 +1040,8 @@ class OperationalMessageProcessorTest {
         assertEquals(1, failedRow.attempts)
 
         // Eco da própria resposta chega depois: não pode pausar a conversa como fala humana.
-        val afterEcho = processor().process(
+        val adegaProc = OperationalMessageProcessor(db, fake, { true }, now = { clock }, conversationEngine = adegaRoomEngine())
+        val afterEcho = adegaProc.process(
             batch(
                 event("b4-echo", failedRow.body, own = true, time = clock - 1),
                 event("b4-next", "1", time = clock),
@@ -1059,7 +1061,7 @@ class OperationalMessageProcessorTest {
             ),
         )
         assertNull(
-            processor().process(
+            adegaProc.process(
                 batch(event("b4-own-zero-attempts", "Texto nunca tentado", own = true, time = clock)),
             ),
         )
@@ -1685,6 +1687,7 @@ class OperationalMessageProcessorTest {
             now = { editTs },
             replyPacing = ReplyPacing { snapshotValid = false },
             snapshotCurrent = { snapshotValid },
+            conversationEngine = adegaRoomEngine(),
         )
         assertNull(deferredProc.process(batch(original)))
         val pending = requireNotNull(db.dao().outboxMessage("reply:edit-wait-orig"))
@@ -1696,7 +1699,7 @@ class OperationalMessageProcessorTest {
 
         val edited = event("edit-wait-replaced", "oii", time = editTs)
         val editedBatch = batch(edited)
-        val rescueProc = processor()
+        val rescueProc = OperationalMessageProcessor(db, fake, { true }, now = { clock }, conversationEngine = adegaRoomEngine())
         assertEquals(SendResult.Sent, rescueProc.process(editedBatch))
         assertEquals("reply:edit-wait-orig", rescueProc.lastCarriedOutboxId)
         assertEquals(1, fake.sent.size)
@@ -1706,7 +1709,7 @@ class OperationalMessageProcessorTest {
         assertTrue(hasInboundEvent("edit-wait-replaced"))
 
         // Reprocessar a notificação editada não duplica a resposta.
-        assertNull(processor().process(editedBatch))
+        assertNull(OperationalMessageProcessor(db, fake, { true }, now = { clock }, conversationEngine = adegaRoomEngine()).process(editedBatch))
         assertEquals(1, fake.sent.size)
 
         // Parte B: cliente novo em ASK_NAME edita durante o pacing, e o resgate também sofre Defer antes do envio;
@@ -1724,6 +1727,7 @@ class OperationalMessageProcessorTest {
             now = { askTs },
             replyPacing = ReplyPacing { askSnapshotValid = false },
             snapshotCurrent = { askSnapshotValid },
+            conversationEngine = adegaRoomEngine(),
         )
         assertNull(askDeferredProc.process(newBatch(firstAsk)))
         assertEquals("ASK_NAME", db.dao().conversation(newChat)?.step)
@@ -1738,7 +1742,7 @@ class OperationalMessageProcessorTest {
         assertEquals(0, db.dao().outboxMessage("reply:edit-ask-orig")?.attempts)
         assertTrue(hasInboundEvent("edit-ask-replaced"))
 
-        val sentAskProc = processor()
+        val sentAskProc = OperationalMessageProcessor(db, fake, { true }, now = { clock }, conversationEngine = adegaRoomEngine())
         assertEquals(SendResult.Sent, sentAskProc.process(editedAskBatch))
         assertEquals("reply:edit-ask-orig", sentAskProc.lastCarriedOutboxId)
         assertEquals("SENT", db.dao().outboxMessage("reply:edit-ask-orig")?.state)
@@ -1747,7 +1751,7 @@ class OperationalMessageProcessorTest {
 
         // Depois que a pergunta do nome saiu, o nome enviado pelo cliente é confirmado normalmente.
         val nameEvent = OperationalEvent("edit-ask-name", "Lucas", clock, own = false)
-        assertEquals(SendResult.Sent, processor().process(newBatch(editedAsk, nameEvent)))
+        assertEquals(SendResult.Sent, OperationalMessageProcessor(db, fake, { true }, now = { clock }, conversationEngine = adegaRoomEngine()).process(newBatch(editedAsk, nameEvent)))
         val clientId = requireNotNull(bindings.get(newChat)?.clientId)
         val confirmed = requireNotNull(db.dao().client(clientId))
         assertTrue(confirmed.nameConfirmed)

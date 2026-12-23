@@ -119,6 +119,7 @@ class ConcurrentClientsTest {
         now = { timestamp },
         onDispatch = onDispatch,
         settings = settings,
+        conversationEngine = adegaRoomEngine(),
     ).process(singleBatch(chat, label, eventKey, body, timestamp))
 
     private suspend fun sendThroughOperationalPipeline(
@@ -252,6 +253,7 @@ class ConcurrentClientsTest {
                             now = System::currentTimeMillis,
                             onDispatch = { expectedBinding = it },
                             settings = settings,
+                            conversationEngine = adegaRoomEngine(),
                         )
                         val result = processor.process(batch)
                         if (result != null) settings.recordOperationalResult(result)

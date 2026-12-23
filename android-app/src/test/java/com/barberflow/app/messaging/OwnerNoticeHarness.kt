@@ -9,10 +9,13 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.adega.conversation.DefaultStoreStatusProvider
 import com.barberflow.app.adega.conversation.OrderInboundEngine
-import com.barberflow.app.adega.conversation.roomOrderTurnRunner
+import com.barberflow.app.adega.conversation.OrderTurnRunner
+import com.barberflow.app.adega.conversation.RoomOrderCustomerWrites
+import com.barberflow.app.adega.conversation.RoomOrderSessionStore
 import com.barberflow.app.adega.conversation.sample.SampleCatalog
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.data.RoomCatalogRepository
+import com.barberflow.app.adega.data.RoomCustomerRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
 import com.barberflow.app.adega.data.toEntity
 import com.barberflow.app.adega.domain.OrderWithItems
@@ -54,7 +57,16 @@ abstract class OwnerNoticeHarness {
     private fun open(): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME).build()
 
     protected fun orderEngine(): OrderInboundEngine = OrderInboundEngine { database ->
-        roomOrderTurnRunner(db = database, storeStatus = DefaultStoreStatusProvider, newOrderKey = { "ord-${++orderKeySeq}" })
+        OrderTurnRunner(
+            catalog = RoomCatalogRepository(database),
+            store = RoomStoreRepository(database),
+            orders = OrderStore(database),
+            customers = RoomCustomerRepository(database),
+            writes = RoomOrderCustomerWrites(database),
+            sessions = RoomOrderSessionStore(database, newOrderKey = { "ord-${++orderKeySeq}" }),
+            storeStatus = DefaultStoreStatusProvider,
+            newOrderKey = { "ord-${++orderKeySeq}" },
+        )
     }
 
     protected fun event(id: String, body: String, time: Long = clock, own: Boolean = false, mediaKind: MediaKind = MediaKind.TEXT) =

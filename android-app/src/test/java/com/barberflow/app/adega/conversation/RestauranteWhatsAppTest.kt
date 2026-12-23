@@ -1,0 +1,735 @@
+package com.barberflow.app.adega.conversation
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.barberflow.app.adega.conversation.sample.SampleCatalog
+import com.barberflow.app.adega.data.OrderStore
+import com.barberflow.app.adega.data.RestauranteEntity
+import com.barberflow.app.adega.data.ResultadoDaMudanca
+import com.barberflow.app.adega.data.RoomCasaRepository
+import com.barberflow.app.adega.data.RoomCatalogRepository
+import com.barberflow.app.adega.data.RoomStoreRepository
+import com.barberflow.app.adega.domain.AttentionReason
+import com.barberflow.app.adega.domain.Neighborhood
+import com.barberflow.app.adega.domain.OrderWithItems
+import com.barberflow.app.adega.domain.StoreSettings
+import com.barberflow.app.cardapio.Cardapio
+import com.barberflow.app.cardapio.CardapioDaCasa
+import com.barberflow.app.cardapio.Categoria
+import com.barberflow.app.cardapio.Item
+import com.barberflow.app.cardapio.Parte
+import com.barberflow.app.cardapio.Recebimento
+import com.barberflow.app.cardapio.TipoCardapio
+import com.barberflow.app.cardapio.Turno
+import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.data.BotSettingsEntity
+import com.barberflow.app.data.ClientEntity
+import com.barberflow.app.messaging.ConversationBindings
+import com.barberflow.app.messaging.FakeMessagingAdapter
+import com.barberflow.app.messaging.MediaKind
+import com.barberflow.app.messaging.MessagingAdapter
+import com.barberflow.app.messaging.OperationalBatch
+import com.barberflow.app.messaging.OperationalEvent
+import com.barberflow.app.messaging.OperationalIdentitySource
+import com.barberflow.app.messaging.OperationalMessageProcessor
+import com.barberflow.app.messaging.ReturnToRobotResult
+import com.barberflow.app.messaging.SendResult
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.time.LocalDate
+import java.time.ZoneId
+
+/**
+ * Ligação do WhatsApp com o cardápio real da casa (Tarefa 5 da Fase 3):
+ * usa o processador e o motor padrão (`ProductionOrderEngine` -> `roomOrderTurnRunner` -> `RoomLojaRepository`)
+ * sobre um banco Room real, cobrindo cardápio da casa, casa sem cardápio/estragado, carrinho guardado após
+ * "Falar com a casa"/alergia, localização logo após confirmar, rajadas e atualização de preço no banco.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
+class RestauranteWhatsAppTest {
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val zone: ZoneId = ZoneId.of("America/Sao_Paulo")
+    private val baseClock: Long = LocalDate.of(2026, 12, 22)
+        .atTime(12, 0)
+        .atZone(zone)
+        .toInstant()
+        .toEpochMilli()
+    private val chat: String = "wa:" + "a".repeat(64)
+    private val otherChat: String = "wa:" + "b".repeat(64)
+
+    private lateinit var db: AppDatabase
+    private lateinit var bindings: ConversationBindings
+    private lateinit var fake: FakeMessagingAdapter
+    private var now: Long = 0L
+    private var eventSeq: Int = 0
+
+    @Before
+    fun setUp() = runBlocking<Unit> {
+        context.deleteDatabase(DB_NAME)
+        db = Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME).build()
+        bindings = ConversationBindings(db)
+        fake = FakeMessagingAdapter()
+        now = baseClock
+        eventSeq = 0
+        db.dao().saveSettings(BotSettingsEntity(paused = true))
+        seedClient(chat, "c-lucas", "Lucas")
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+        context.deleteDatabase(DB_NAME)
+    }
+
+    private suspend fun seedClient(
+        conversationId: String,
+        clientId: String,
+        name: String,
+    ) {
+        val registeredAt = baseClock - 86_400_000L
+        db.dao().saveClient(
+            ClientEntity(
+                id = clientId,
+                name = name,
+                phone = "",
+                source = "whatsapp",
+                nameConfirmed = true,
+                age18ConfirmedAt = registeredAt,
+                lgpdNoticeShownAt = registeredAt,
+                createdAt = registeredAt,
+            ),
+        )
+        bindings.observe(conversationId, name, baseClock - 60_000L)
+        assertTrue(bindings.link(conversationId, clientId))
+        assertTrue(bindings.resume(conversationId, 0L))
+    }
+
+    /** Popula o catálogo da adega para provar que nenhum caminho do WhatsApp continua lendo dele. */
+    private suspend fun seedAdegaCatalogNoBanco() {
+        val sample = SampleCatalog.adegaDoZe()
+        val catalog = RoomCatalogRepository(db)
+        val store = RoomStoreRepository(db)
+        store.saveSettings(sample.settings.copy(isOpen = true, useSchedule = false))
+        sample.neighborhoods.forEach { store.saveNeighborhood(it) }
+        sample.categories.forEach { catalog.saveCategory(it) }
+        sample.products.forEach { assertTrue(catalog.saveProduct(it)) }
+        sample.variants.forEach { assertTrue(catalog.saveVariant(it)) }
+    }
+
+    /** Monta um cardápio próprio da casa (diferente da adega e do exemplo da Cantina da Vila), aberto 24 h. */
+    private suspend fun seedCasaDaPraca(
+        precoFeijoadaCents: Long = 3_500L,
+        taxaCentroCents: Long = 500L,
+        retiradaAtiva: Boolean = false,
+    ) {
+        val store = RoomStoreRepository(db)
+        store.saveSettings(
+            StoreSettings(
+                storeName = "Bistrô da Praça",
+                isOpen = true,
+                pixKey = "pix@bistrodapraca.exemplo",
+                acceptPix = true,
+                acceptCardOnDelivery = true,
+                acceptCash = true,
+            ),
+        )
+        store.saveNeighborhood(Neighborhood(id = "centro", name = "Centro", deliveryFeeCents = taxaCentroCents))
+        val cardapio = CardapioDaCasa(
+            cardapios = listOf(Cardapio(id = "almoco", nome = "Almoço", tipo = TipoCardapio.PRINCIPAL)),
+            categorias = listOf(Categoria(id = "pratos", cardapioId = "almoco", nome = "Pratos do dia")),
+            itens = listOf(Item(id = "feijoada", categoriaId = "pratos", nome = "Feijoada completa", precoCents = precoFeijoadaCents)),
+        )
+        val turnos = (1..7).map { Turno("almoco-$it", "almoco", it, 360, 360, 1_800) }
+        val casa = RoomCasaRepository(db)
+        assertEquals(ResultadoDaMudanca.Gravada, casa.mudar { _, _ -> cardapio to turnos })
+        if (retiradaAtiva) {
+            casa.mudarCasa { it.copy(entregaAtiva = true, retiradaAtiva = true, enderecoDaCasa = "Rua Central, 10") }
+        }
+    }
+
+    /** Processador padrão (sem injetar motor): exercita `ProductionOrderEngine` -> `roomOrderTurnRunner` -> `RoomLojaRepository`. */
+    private fun processor(
+        adapter: MessagingAdapter = fake,
+        at: () -> Long = { now },
+    ): OperationalMessageProcessor = OperationalMessageProcessor(
+        db = db,
+        adapter = adapter,
+        enabled = { true },
+        now = at,
+    )
+
+    private fun event(
+        body: String,
+        id: String = "ev-${++eventSeq}",
+        time: Long = now,
+        own: Boolean = false,
+        mediaKind: MediaKind = MediaKind.TEXT,
+    ): OperationalEvent = OperationalEvent(
+        eventKey = id,
+        body = body,
+        timestamp = time,
+        own = own,
+        media = mediaKind != MediaKind.TEXT,
+        mediaKind = mediaKind,
+    )
+
+    private fun batch(
+        vararg events: OperationalEvent,
+        conversationId: String = chat,
+        label: String = "Lucas",
+    ): OperationalBatch = OperationalBatch(
+        identityHash = conversationId,
+        identitySource = OperationalIdentitySource.SHORTCUT,
+        displayLabel = label,
+        events = events.toList(),
+    )
+
+    private suspend fun say(
+        body: String,
+        conversationId: String = chat,
+        label: String = "Lucas",
+        mediaKind: MediaKind = MediaKind.TEXT,
+        stepMs: Long = 1_000L,
+    ): SendResult? {
+        now += stepMs
+        return processor().process(batch(event(body, time = now, mediaKind = mediaKind), conversationId = conversationId, label = label))
+    }
+
+    private suspend fun allOrders(): List<OrderWithItems> {
+        val store = OrderStore(db)
+        return store.ordersBetween(0L, Long.MAX_VALUE).map { requireNotNull(store.order(it.id)) }
+    }
+
+    private suspend fun reachCart(conversationId: String = chat, label: String = "Lucas") {
+        // Oi -> menu; 1 -> Feijoada completa; 1 -> carrinho (1x Feijoada completa, R$ 35,00)
+        assertEquals(SendResult.Sent, say("Oi", conversationId = conversationId, label = label))
+        assertEquals(SendResult.Sent, say("1", conversationId = conversationId, label = label))
+        assertEquals(SendResult.Sent, say("1", conversationId = conversationId, label = label))
+        val session = requireNotNull(RoomOrderSessionStore(db).load(conversationId))
+        assertEquals(OrderStep.PEDIDO, session.state.step)
+        assertEquals(1, session.state.pedido.montagem.carrinho.size)
+    }
+
+    private suspend fun reachSummary(conversationId: String = chat, label: String = "Lucas") {
+        reachCart(conversationId, label)
+        // 1 Fechar -> Bairro (retirada desligada); 1 Centro -> Endereço; Rua -> Pagamento; 1 Pix -> Resumo
+        for (input in listOf("1", "1", "Rua das Flores, 120, portão azul", "1")) {
+            assertEquals("passo '$input'", SendResult.Sent, say(input, conversationId = conversationId, label = label))
+        }
+        val session = requireNotNull(RoomOrderSessionStore(db).load(conversationId))
+        assertEquals(OrderStep.PEDIDO, session.state.step)
+        assertEquals(Parte.RESUMO, session.state.pedido.parte)
+        assertTrue(allOrders().isEmpty())
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. WhatsApp usa o cardápio montado pela casa no banco (nem exemplo, nem adega)
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun `whatsapp uses house menu from database instead of sample or adega catalog`() = runBlocking<Unit> {
+        seedAdegaCatalogNoBanco()
+        seedCasaDaPraca(precoFeijoadaCents = 3_500L, taxaCentroCents = 500L)
+
+        assertEquals(SendResult.Sent, say("Oi"))
+        assertTrue(fake.sent.last().second.contains("Olá, Lucas!"))
+
+        assertEquals(SendResult.Sent, say("1"))
+        val itensTexto = fake.sent.last().second
+        assertTrue("Deve mostrar o item gravado pela casa: $itensTexto", itensTexto.contains("Feijoada completa"))
+        assertTrue("Deve mostrar o preço do banco: $itensTexto", itensTexto.contains("R$ 35,00"))
+        assertFalse("Não pode mostrar item da adega: $itensTexto", itensTexto.contains("Heineken", ignoreCase = true))
+        assertFalse("Não pode mostrar item do exemplo da Cantina: $itensTexto", itensTexto.contains("Marmita", ignoreCase = true))
+
+        // Fecha e confirma o pedido inteiro pelo processador padrão.
+        for (step in listOf("1", "1", "1", "Rua das Flores, 120, portão azul", "1", "1")) {
+            assertEquals("passo '$step'", SendResult.Sent, say(step))
+        }
+
+        val confirmReply = fake.sent.last().second
+        assertTrue("Confirmação do restaurante: $confirmReply", confirmReply.contains("*Recebemos seu pedido #1.*"))
+        assertTrue("Total com entrega: $confirmReply", confirmReply.contains("R$ 40,00"))
+        val order = allOrders().single()
+        assertEquals(1, order.order.orderNumber)
+        assertEquals(3_500L, order.order.subtotalCents)
+        assertEquals(500L, order.order.deliveryFeeCents)
+        assertEquals(4_000L, order.order.totalCents)
+        assertEquals("Feijoada completa", order.items.single().productNameSnapshot)
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. Casa sem cardápio ou com cardápio estragado age como fechada e não grava pedido
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun `house without menu answers as closed even with adega catalog open and saves no order`() = runBlocking<Unit> {
+        // Adega aberta e cheia de produtos no banco, mas tabela `restaurante` sem cardápio montado.
+        seedAdegaCatalogNoBanco()
+
+        assertEquals(SendResult.Sent, say("Oi"))
+        val closedReply = fake.sent.last().second
+        assertTrue("Sem cardápio da casa deve avisar que está fechada: $closedReply", closedReply.startsWith("Estamos fechados agora."))
+        assertFalse("Não pode abrir menu de pedidos: $closedReply", closedReply.contains("Fazer pedido"))
+
+        // Tentar pedir ("1") continua sem vender nada e sem gravar pedido (e respeita janela de silêncio).
+        assertNull(say("1"))
+        assertEquals(1, fake.sent.size)
+        assertTrue("Nenhum pedido pode ser gravado sem cardápio", allOrders().isEmpty())
+    }
+
+    @Test
+    fun `corrupted menu json answers as closed, keeps raw json untouched and saves no order`() = runBlocking<Unit> {
+        seedAdegaCatalogNoBanco()
+        db.restaurante().salvar(RestauranteEntity(cardapioJson = "{estragado"))
+
+        assertEquals(SendResult.Sent, say("Oi"))
+        val closedReply = fake.sent.last().second
+        assertTrue("Cardápio estragado deve responder como casa fechada: $closedReply", closedReply.startsWith("Estamos fechados agora."))
+        assertNull(say("1"))
+        assertEquals("{estragado", db.restaurante().casa()?.cardapioJson)
+        assertTrue("Nenhum pedido pode ser gravado com cardápio estragado", allOrders().isEmpty())
+    }
+
+    @Test
+    fun `menu becoming corrupted before confirmation blocks order creation and answers as closed`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary()
+
+        // Cardápio estraga antes do "1" de confirmar.
+        db.restaurante().salvar(RestauranteEntity(cardapioJson = "{quebrado"))
+
+        assertEquals(SendResult.Sent, say("1"))
+        val reply = fake.sent.last().second
+        assertTrue("Deve avisar casa fechada ao tentar confirmar: $reply", reply.startsWith("Estamos fechados agora."))
+        assertEquals("{quebrado", db.restaurante().casa()?.cardapioJson)
+        assertTrue("Nenhum pedido pode ser gravado", allOrders().isEmpty())
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. Carrinho guardado depois de "Falar com a casa" / alergia (regra da fase 2b)
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun `cart is kept after allergy or falar com a casa when client returns with 0 within 2 hours and dropped after 2 hours`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart()
+
+        // Alergia coloca em HANDOFF guardando o carrinho.
+        assertEquals(SendResult.Sent, say("tenho alergia a amendoim"))
+        assertTrue(fake.sent.last().second.contains("alergia"))
+        assertEquals("HANDOFF", db.dao().conversation(chat)?.step)
+        assertEquals(AttentionReason.HUMAN.name, bindings.get(chat)?.attentionReason)
+
+        // 30 minutos depois (dentro das 2 horas): "0" volta ao menu e "1" mostra o carrinho guardado.
+        assertEquals(SendResult.Sent, say("0", stepMs = 30 * 60_000L))
+        assertTrue(fake.sent.last().second.contains("1 Fazer pedido"))
+        assertEquals(SendResult.Sent, say("1"))
+        val cartReply = fake.sent.last().second
+        assertTrue("Carrinho guardado deve reaparecer dentro das 2 horas: $cartReply", cartReply.contains("Feijoada completa"))
+        assertTrue("Subtotal do carrinho deve reaparecer: $cartReply", cartReply.contains("R$ 35,00"))
+
+        // Agora pede "Falar com a casa" e só volta depois de 2 horas e 1 minuto -> carrinho some.
+        assertEquals(SendResult.Sent, say("Falar com a casa"))
+        assertEquals("HANDOFF", db.dao().conversation(chat)?.step)
+        assertEquals(SendResult.Sent, say("0", stepMs = 121 * 60_000L))
+        assertTrue(fake.sent.last().second.contains("1 Fazer pedido"))
+        assertEquals(SendResult.Sent, say("1"))
+        val freshReply = fake.sent.last().second
+        assertFalse("Depois de 2 horas o carrinho não pode voltar: $freshReply", freshReply.contains("Subtotal"))
+        assertTrue("Deve recomeçar mostrando o cardápio: $freshReply", freshReply.contains("1 Feijoada completa"))
+    }
+
+    @Test
+    fun `owner returning conversation to robot keeps cart without extending the 2 hour window`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        seedClient(otherChat, "c-maria", "Maria")
+
+        // Conversa A: dono devolve em 1h30 e cliente fala em 1h50 -> ainda dentro das 2h originais -> mostra carrinho.
+        reachCart(chat, "Lucas")
+        assertEquals(SendResult.Sent, say("Falar com a casa", conversationId = chat, label = "Lucas"))
+        val handoffAtA = requireNotNull(db.dao().conversation(chat)).updatedAt
+
+        val returnAtA = handoffAtA + 90 * 60_000L
+        assertEquals(ReturnToRobotResult.RETURNED, bindings.returnToRobot(chat, requireWaitingForStore = true, now = returnAtA))
+        val resumedSessionA = requireNotNull(db.dao().conversation(chat))
+        assertEquals("START", resumedSessionA.step)
+        assertEquals("Devolver não pode esticar o updatedAt original", handoffAtA, resumedSessionA.updatedAt)
+
+        now = handoffAtA + 110 * 60_000L
+        assertEquals(SendResult.Sent, say("Oi", conversationId = chat, label = "Lucas"))
+        assertEquals(SendResult.Sent, say("1", conversationId = chat, label = "Lucas"))
+        assertTrue("Dentro das 2h originais o carrinho continua guardado", fake.sent.last().second.contains("Subtotal: R$ 35,00"))
+
+        // Conversa B: dono devolve em 1h30, mas cliente só fala em 2h05 (35 min após devolver, > 2h do HANDOFF) -> carrinho some.
+        now = baseClock
+        reachCart(otherChat, "Maria")
+        assertEquals(SendResult.Sent, say("Falar com a casa", conversationId = otherChat, label = "Maria"))
+        val handoffAtB = requireNotNull(db.dao().conversation(otherChat)).updatedAt
+
+        val returnAtB = handoffAtB + 90 * 60_000L
+        assertTrue(bindings.resume(otherChat, returnAtB))
+        assertEquals(handoffAtB, db.dao().conversation(otherChat)?.updatedAt)
+
+        now = handoffAtB + 125 * 60_000L
+        assertEquals(SendResult.Sent, say("Oi", conversationId = otherChat, label = "Maria"))
+        assertEquals(SendResult.Sent, say("1", conversationId = otherChat, label = "Maria"))
+        val expiredReply = fake.sent.last().second
+        assertFalse("Passou de 2h desde o HANDOFF: devolver em 1h30 não esticou o prazo: $expiredReply", expiredReply.contains("Subtotal"))
+        assertTrue(expiredReply.contains("1 Feijoada completa"))
+    }
+
+    @Test
+    fun `auto resume after 1 hour owner pause keeps cart within 2 hours and drops it after 2 hours`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        seedClient(otherChat, "c-maria", "Maria")
+
+        // Conversa A: HANDOFF em t1, dona responde em t1 + 10 min, cliente volta em t1 + 71 min (< 2h) -> carrinho preservado.
+        reachCart(chat, "Lucas")
+        assertEquals(SendResult.Sent, say("Falar com a casa", conversationId = chat, label = "Lucas"))
+        val handoffAtA = now
+
+        now = handoffAtA + 10 * 60_000L
+        assertNull(processor().process(batch(event("Já vou te responder", own = true, time = now))))
+        assertTrue(bindings.get(chat)!!.paused)
+
+        now = handoffAtA + 71 * 60_000L
+        assertEquals(SendResult.Sent, say("Oi", conversationId = chat, label = "Lucas", stepMs = 0L))
+        assertEquals(SendResult.Sent, say("1", conversationId = chat, label = "Lucas"))
+        assertTrue("Volta automática dentro de 2h preserva o carrinho", fake.sent.last().second.contains("Subtotal: R$ 35,00"))
+
+        // Conversa B: HANDOFF em t1, dona responde em t1 + 70 min, cliente volta em t1 + 131 min (> 2h) -> carrinho apagado.
+        now = baseClock
+        reachCart(otherChat, "Maria")
+        assertEquals(SendResult.Sent, say("Falar com a casa", conversationId = otherChat, label = "Maria"))
+        val handoffAtB = now
+
+        now = handoffAtB + 70 * 60_000L
+        assertNull(processor().process(batch(event("Pode aguardar só um instante", own = true, time = now), conversationId = otherChat, label = "Maria")))
+
+        now = handoffAtB + 131 * 60_000L
+        assertEquals(SendResult.Sent, say("Oi", conversationId = otherChat, label = "Maria", stepMs = 0L))
+        assertEquals(SendResult.Sent, say("1", conversationId = otherChat, label = "Maria"))
+        assertFalse("Volta automática depois de 2h apaga o carrinho", fake.sent.last().second.contains("Subtotal"))
+    }
+
+    @Test
+    fun `order turn runner resume preserves original updatedAt`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart()
+        assertEquals(SendResult.Sent, say("Falar com a casa"))
+        val originalUpdatedAt = requireNotNull(db.dao().conversation(chat)).updatedAt
+
+        val runner = roomOrderTurnRunner(db)
+        assertTrue(runner.resume(chat, originalUpdatedAt + 90 * 60_000L))
+        val after = requireNotNull(RoomOrderSessionStore(db).load(chat))
+        assertEquals(OrderStep.START, after.state.step)
+        assertEquals(originalUpdatedAt, after.updatedAt)
+        assertEquals(1, after.state.pedido.montagem.carrinho.size)
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. Localização mandada logo depois de confirmar o pedido
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun `location right after confirming marks MEDIA attention, says house will see, creates no new order and keeps address`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary()
+
+        assertEquals(SendResult.Sent, say("1"))
+        val orderBefore = allOrders().single()
+        assertEquals(1, orderBefore.order.orderNumber)
+        assertEquals("Rua das Flores, 120, portão azul", orderBefore.order.deliveryAddress)
+        assertFalse(orderBefore.order.hasLocationPin)
+
+        // Cliente manda localização logo depois de confirmar.
+        assertEquals(SendResult.Sent, say("📍 Localização", mediaKind = MediaKind.LOCATION))
+        val reply = fake.sent.last().second
+        assertTrue("Deve citar o pedido e avisar que a casa vai ver: $reply", reply.contains("#1") && reply.contains("A casa vai ver"))
+
+        val binding = requireNotNull(bindings.get(chat))
+        assertEquals(AttentionReason.MEDIA.name, binding.attentionReason)
+        assertNotNull(binding.attentionAt)
+        assertFalse(binding.paused)
+        assertEquals(0, binding.invalidStreak)
+
+        val ordersAfter = allOrders()
+        assertEquals("Não pode criar pedido novo", 1, ordersAfter.size)
+        assertEquals("Não pode alterar o endereço do pedido", "Rua das Flores, 120, portão azul", ordersAfter.single().order.deliveryAddress)
+        assertFalse("Não pode alterar hasLocationPin do pedido gravado", ordersAfter.single().order.hasLocationPin)
+        assertEquals("Rua das Flores, 120, portão azul", db.dao().client("c-lucas")?.savedAddress)
+        assertEquals(OrderStep.COMPLETE, RoomOrderSessionStore(db).load(chat)?.state?.step)
+    }
+
+    @Test
+    fun `location arriving in the same batch right after confirmation sends both replies, marks MEDIA and creates one order`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary()
+        val sentBefore = fake.sent.size
+
+        now += 1_500L
+        val confirm = event("1", id = "same-batch-confirm", time = now - 500L)
+        val location = event("📍 Localização", id = "same-batch-loc", time = now, mediaKind = MediaKind.LOCATION)
+        assertEquals(SendResult.Sent, processor().process(batch(confirm, location)))
+
+        val newReplies = fake.sent.drop(sentBefore).map { it.second }
+        assertEquals("Confirmação e resposta da localização devem sair na ordem", 2, newReplies.size)
+        assertTrue(newReplies[0].contains("*Recebemos seu pedido #1.*"))
+        assertTrue(newReplies[1].contains("#1") && newReplies[1].contains("A casa vai ver"))
+        assertEquals(AttentionReason.MEDIA.name, bindings.get(chat)?.attentionReason)
+        assertEquals(1, allOrders().size)
+        assertEquals("Rua das Flores, 120, portão azul", allOrders().single().order.deliveryAddress)
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. Mensagens em rajada no restaurante
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun `same message delivered twice sequentially or concurrently never duplicates reply or order`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+
+        // Duplicação concorrente no "Oi" inicial.
+        now += 1_000L
+        val hiEvent = event("Oi", id = "dup-hi", time = now)
+        val hiResults = coroutineScope {
+            val one = async { processor().process(batch(hiEvent)) }
+            val two = async { processor().process(batch(hiEvent)) }
+            listOf(one.await(), two.await())
+        }
+        assertEquals(1, hiResults.count { it == SendResult.Sent })
+        assertEquals(1, hiResults.count { it == null })
+        assertEquals(1, fake.sent.size)
+        // Reentrega sequencial também não repete.
+        assertNull(processor().process(batch(hiEvent)))
+        assertEquals(1, fake.sent.size)
+
+        // Avança até o resumo (1 -> Feijoada; 1 -> carrinho; 1 -> bairro; 1 -> endereço; Rua -> pagamento; 1 -> resumo).
+        for (step in listOf("1", "1", "1", "1", "Rua das Flores, 120, portão azul", "1")) {
+            assertEquals(SendResult.Sent, say(step))
+        }
+        val sentBeforeConfirm = fake.sent.size
+
+        // Duplicação concorrente da mesma confirmação ("1").
+        now += 1_000L
+        val confirmEvent = event("1", id = "dup-confirm", time = now)
+        val confirmResults = coroutineScope {
+            val one = async { processor().process(batch(confirmEvent)) }
+            val two = async { processor().process(batch(confirmEvent)) }
+            listOf(one.await(), two.await())
+        }
+        assertEquals(1, confirmResults.count { it == SendResult.Sent })
+        assertEquals(1, confirmResults.count { it == null })
+        assertEquals(sentBeforeConfirm + 1, fake.sent.size)
+        assertEquals("Mesmo evento entregue duas vezes gera um pedido só", 1, allOrders().size)
+        assertEquals(4_000L, allOrders().single().order.totalCents)
+    }
+
+    @Test
+    fun `two messages sent together in one batch are handled in order`() = runBlocking<Unit> {
+        seedCasaDaPraca(retiradaAtiva = true)
+
+        // Rajada 1: "Oi" + "1" juntos -> abre direto o cardápio em ordem, numa única resposta final.
+        now += 1_500L
+        val r1 = processor().process(
+            batch(
+                event("Oi", id = "ord-1", time = now - 500L),
+                event("1", id = "ord-2", time = now),
+            ),
+        )
+        assertEquals(SendResult.Sent, r1)
+        assertEquals("Resposta intermediária do menu é substituída pela do cardápio", 1, fake.sent.size)
+        assertTrue(fake.sent.single().second.contains("1 Feijoada completa"))
+
+        // Escolhe Feijoada (1) e fecha (1) -> Parte.RECEBER (Entregar / Retirar na casa).
+        assertEquals(SendResult.Sent, say("1"))
+        assertEquals(SendResult.Sent, say("1"))
+        assertEquals(Parte.RECEBER, RoomOrderSessionStore(db).load(chat)?.state?.pedido?.parte)
+
+        // Rajada 2: em Parte.RECEBER já entregue, "1" (Entregar) + "1" (Centro) juntos são atendidos em ordem -> vai para ENDERECO.
+        val sentBeforeBurst = fake.sent.size
+        now += 1_500L
+        val r2 = processor().process(
+            batch(
+                event("1", id = "ord-3", time = now - 500L),
+                event("1", id = "ord-4", time = now),
+            ),
+        )
+        assertEquals(SendResult.Sent, r2)
+        assertEquals(sentBeforeBurst + 1, fake.sent.size)
+        val pedido = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
+        assertEquals(Recebimento.ENTREGA, pedido.recebimento)
+        assertEquals("centro", pedido.bairroId)
+        assertEquals(Parte.ENDERECO, pedido.parte)
+
+        // Rajada 3: endereço em duas mensagens juntas -> unidas em ordem.
+        now += 1_500L
+        val r3 = processor().process(
+            batch(
+                event("Rua das Flores", id = "ord-5", time = now - 500L),
+                event("120, portão azul", id = "ord-6", time = now),
+            ),
+        )
+        assertEquals(SendResult.Sent, r3)
+        val comEndereco = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
+        assertEquals("Rua das Flores, 120, portão azul", comEndereco.endereco)
+        assertEquals(Parte.PAGAMENTO, comEndereco.parte)
+    }
+
+    @Test
+    fun `confirming twice in burst or while confirmation is pending creates one order with the same total`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary()
+        val sentBefore = fake.sent.size
+
+        // Caso A: dois "1" no mesmo lote -> descarta o segundo "1" redundante e grava um pedido só.
+        now += 1_400L
+        val res = processor().process(
+            batch(
+                event("1", id = "c2-a1", time = now - 400L),
+                event("1", id = "c2-a2", time = now),
+            ),
+        )
+        assertEquals(SendResult.Sent, res)
+        assertEquals(sentBefore + 1, fake.sent.size)
+        assertEquals(1, allOrders().size)
+        assertEquals(4_000L, allOrders().single().order.totalCents)
+
+        // Caso B: outra conversa, confirmação fica PENDING (1ª tentativa indisponível) e chega outro "1" antes de sair.
+        seedClient(otherChat, "c-maria", "Maria")
+        reachSummary(otherChat, "Maria")
+        val sentBeforeB = fake.sent.size
+
+        val unavailable = object : MessagingAdapter {
+            override suspend fun send(conversationId: String, body: String) = SendResult.Unavailable("Notificação indisponível")
+        }
+        now += 1_000L
+        val firstConfirmEvent = event("1", id = "c2-b1", time = now)
+        val firstAttempt = processor(adapter = unavailable).process(
+            batch(firstConfirmEvent, conversationId = otherChat, label = "Maria"),
+        )
+        assertTrue(firstAttempt is SendResult.Unavailable)
+        assertEquals("PENDING", db.dao().outboxMessage("reply:c2-b1")?.state)
+        assertEquals(2, allOrders().size)
+
+        now += 2_000L
+        val secondConfirmEvent = event("1", id = "c2-b2", time = now)
+        val secondConfirm = processor().process(
+            batch(firstConfirmEvent, secondConfirmEvent, conversationId = otherChat, label = "Maria"),
+        )
+        assertEquals(SendResult.Sent, secondConfirm)
+        assertEquals("Deve entregar apenas a confirmação pendente, sem abrir menu nem segundo pedido", sentBeforeB + 1, fake.sent.size)
+        assertTrue(fake.sent.last().second.contains("*Recebemos seu pedido #2.*"))
+        assertEquals("SENT", db.dao().outboxMessage("reply:c2-b1")?.state)
+        assertNull(db.dao().outboxMessage("reply:c2-b2"))
+        assertEquals(2, allOrders().size)
+        assertEquals(4_000L, allOrders().first { it.order.orderNumber == 2 }.order.totalCents)
+    }
+
+    @Test
+    fun `early 1 sent together with payment before summary is delivered never creates an order`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart()
+        for (input in listOf("1", "1", "Rua das Flores, 120, portão azul")) {
+            assertEquals(SendResult.Sent, say(input))
+        }
+        assertEquals(Parte.PAGAMENTO, RoomOrderSessionStore(db).load(chat)?.state?.pedido?.parte)
+
+        // Cliente manda "1" (Pix) e logo "1" (tentando confirmar antes de ver o resumo) no mesmo lote.
+        now += 1_300L
+        assertEquals(
+            SendResult.Sent,
+            processor().process(
+                batch(
+                    event("1", id = "early-pay", time = now - 300L),
+                    event("1", id = "early-confirm", time = now),
+                ),
+            ),
+        )
+        assertTrue("Resumo ainda não tinha saído: nenhum pedido pode nascer", allOrders().isEmpty())
+        assertTrue(fake.sent.last().second.contains("*Confira seu pedido*"))
+        assertEquals(Parte.RESUMO, RoomOrderSessionStore(db).load(chat)?.state?.pedido?.parte)
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. Preço cobrado é sempre o do banco no instante de confirmar
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun `item price changed in database mid conversation shows new total before confirming and charges database price`() = runBlocking<Unit> {
+        seedCasaDaPraca(precoFeijoadaCents = 3_500L, taxaCentroCents = 500L)
+        reachSummary()
+        assertTrue("Resumo inicial mostra preço velho: ${fake.sent.last().second}", fake.sent.last().second.contains("R$ 40,00"))
+
+        // Casa sobe a Feijoada completa no banco de R$ 35,00 para R$ 42,00 antes de o cliente confirmar.
+        assertEquals(
+            ResultadoDaMudanca.Gravada,
+            RoomCasaRepository(db).mudar { c, t ->
+                c.copy(itens = c.itens.map { if (it.id == "feijoada") it.copy(precoCents = 4_200L) else it }) to t
+            },
+        )
+
+        // 1º "1": não grava pelo preço velho; mostra o novo resumo com o novo valor (R$ 47,00).
+        assertEquals(SendResult.Sent, say("1"))
+        assertTrue("Nenhum pedido pode ser gravado com preço antigo", allOrders().isEmpty())
+        val updatedSummary = fake.sent.last().second
+        assertTrue("Deve avisar que o preço mudou: $updatedSummary", updatedSummary.contains("mudou de R$ 35,00 para R$ 42,00"))
+        assertTrue("Deve mostrar novo total antes de confirmar: $updatedSummary", updatedSummary.contains("R$ 47,00"))
+        assertEquals(Parte.RESUMO, RoomOrderSessionStore(db).load(chat)?.state?.pedido?.parte)
+
+        // 2º "1": agora sim, cliente viu o preço novo -> grava com o preço do banco.
+        assertEquals(SendResult.Sent, say("1"))
+        val confirmReply = fake.sent.last().second
+        assertTrue(confirmReply.contains("*Recebemos seu pedido #1.*"))
+        assertTrue(confirmReply.contains("R$ 47,00"))
+
+        val saved = allOrders().single()
+        assertEquals(4_200L, saved.order.subtotalCents)
+        assertEquals(500L, saved.order.deliveryFeeCents)
+        assertEquals(4_700L, saved.order.totalCents)
+        assertEquals(4_200L, saved.items.single().unitPriceCents)
+    }
+
+    @Test
+    fun `delivery fee changed in database mid conversation shows new total before confirming and charges database fee`() = runBlocking<Unit> {
+        seedCasaDaPraca(precoFeijoadaCents = 3_500L, taxaCentroCents = 500L)
+        reachSummary()
+        assertTrue(fake.sent.last().second.contains("R$ 40,00"))
+
+        // Casa muda a taxa do bairro Centro de R$ 5,00 para R$ 8,00 no banco.
+        RoomStoreRepository(db).saveNeighborhood(Neighborhood(id = "centro", name = "Centro", deliveryFeeCents = 800L))
+
+        // 1º "1": não grava; reexibe resumo com a taxa nova (R$ 8,00) e total R$ 43,00.
+        assertEquals(SendResult.Sent, say("1"))
+        assertTrue("Nenhum pedido pode ser gravado com taxa antiga", allOrders().isEmpty())
+        val updatedSummary = fake.sent.last().second
+        assertTrue("Deve avisar a nova taxa de entrega: $updatedSummary", updatedSummary.contains("Entrega para Centro: R$ 8,00"))
+        assertTrue("Deve mostrar novo total: $updatedSummary", updatedSummary.contains("R$ 43,00"))
+
+        // 2º "1": confirma com a taxa do banco.
+        assertEquals(SendResult.Sent, say("1"))
+        val saved = allOrders().single()
+        assertEquals(3_500L, saved.order.subtotalCents)
+        assertEquals(800L, saved.order.deliveryFeeCents)
+        assertEquals(4_300L, saved.order.totalCents)
+    }
+
+    companion object {
+        private const val DB_NAME: String = "restaurante-wa.db"
+    }
+}

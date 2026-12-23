@@ -37,6 +37,8 @@ object TextosDaCasa {
 
     fun comprovante(numero: Int) = "Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #$numero."
 
+    fun localizacaoDoPedido(numero: Int) = "Recebi sua localização para o pedido #$numero. A casa vai ver por aqui."
+
     /** Pausada, fechada na mão ou fora do horário. [guardado]: ele tem um pedido começado. */
     fun fechada(loja: LojaNoTurno, guardado: Boolean, saudacao: String? = null): String {
         val m = loja.casa.momento

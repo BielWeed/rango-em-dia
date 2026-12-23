@@ -3,6 +3,7 @@ package com.barberflow.app.adega.conversation
 import com.barberflow.app.adega.conversation.sample.SampleRestaurante
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.CustomerProfile
+import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.CasaAgora
@@ -17,6 +18,7 @@ import com.barberflow.app.cardapio.casaNoTurno
 import com.barberflow.app.messaging.MediaKind
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,6 +28,7 @@ class ConversaDoRestauranteTest {
     /** Almoço das 11h às 14h, todo dia. */
     private class Papo(var hora: String, var cardapio: CardapioDaCasa = SampleRestaurante.cardapio("marmita"), var cliente: CustomerProfile = AdegaTestFixture.confirmedCustomer()) {
         var casa = CasaAgora()
+        var abertos: List<Order> = emptyList()
         var chaves = 0
         var avisoSaiu = true
         val conversa = ConversaDoRestaurante { "k${++chaves}" }
@@ -37,7 +40,7 @@ class ConversaDoRestauranteTest {
             val agora = Instant.parse("2026-12-25T$hora:00-03:00")
             val turnos = cardapio.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }.flatMap { c -> (1..7).map { Turno("${c.id}-$it", c.id, it, 660, 660, 840) } }
             val loja: LojaNoTurno = SampleRestaurante.loja(cardapio, agora).copy(casa = casaNoTurno(cardapio, turnos, casa, agora, SampleRestaurante.FUSO))
-            return AdegaTestFixture.context(customer = cliente, now = agora.toEpochMilli()).copy(loja = loja, closedNoticeDelivered = avisoSaiu)
+            return AdegaTestFixture.context(customer = cliente, openOrders = abertos, now = agora.toEpochMilli()).copy(loja = loja, closedNoticeDelivered = avisoSaiu)
         }
 
         fun diz(vararg falas: String): Papo {
@@ -95,5 +98,34 @@ class ConversaDoRestauranteTest {
             return (d.reply as OrderReply.Texto).corpo
         }
         assertTrue(situacao(Recebimento.RETIRADA).contains("Pronto para retirar.")); assertTrue(situacao(Recebimento.ENTREGA).contains("Saiu para entrega."))
+    }
+
+    @Test fun localizacaoLogoDepoisDeConfirmarAvisaACasaSemAbrirOutroPedido() {
+        val aberto = AdegaTestFixture.sampleOrder(orderNumber = 14, status = OrderStatus.NEW)
+        val p = Papo("12:00")
+        p.abertos = listOf(aberto)
+        p.s = OrderConversationState(step = OrderStep.COMPLETE, orderKey = "gravado")
+
+        p.manda(MediaKind.LOCATION)
+
+        assertEquals("Recebi sua localização para o pedido #14. A casa vai ver por aqui.", p.fala)
+        assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.MEDIA)), p.d.effects)
+        assertEquals(OrderStep.COMPLETE, p.s.step)
+        assertTrue("chave do pedido gravado nunca segue adiante", p.s.orderKey != "gravado")
+        assertFalse("não contamina pedido futuro com temLocalizacao", p.s.pedido.temLocalizacao)
+        assertEquals(0, p.s.invalidCount)
+        assertFalse(p.d.unrecognizedInput)
+
+        // Mesmo se a casa fechar logo depois de confirmar, o pino ainda avisa a casa.
+        p.hora = "20:00"
+        p.manda(MediaKind.LOCATION)
+        assertEquals("Recebi sua localização para o pedido #14. A casa vai ver por aqui.", p.fala)
+        assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.MEDIA)), p.d.effects)
+    }
+
+    @Test fun falarComACasaComPontuacaoChamaPessoa() {
+        val p = Papo("12:00").diz("*Falar com a casa!*")
+        assertEquals(OrderStep.HANDOFF, p.s.step)
+        assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)), p.d.effects)
     }
 }

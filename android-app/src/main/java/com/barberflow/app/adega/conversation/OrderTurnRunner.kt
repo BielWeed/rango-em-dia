@@ -248,7 +248,8 @@ class OrderTurnRunner(
         val stored = sessions.load(conversationId) ?: return false
         if (stored.state.step != OrderStep.HANDOFF) return false
         val resumedState = machine.resumed(stored.state)
-        sessions.save(conversationId, stored.clientId, resumedState, now)
+        // Mantém o updatedAt original para devolver a conversa não esticar o prazo do carrinho.
+        sessions.save(conversationId, stored.clientId, resumedState, stored.updatedAt)
         customers.clearAttention(conversationId)
         return true
     }
@@ -265,7 +266,11 @@ class OrderTurnRunner(
      * anonimizado) que a máquina usa no turno, sem montar o contexto inteiro.
      */
     internal suspend fun shortcutsActiveFor(clientId: String, state: OrderConversationState, now: Long): Boolean =
-        menuNumberShortcutsActive(state, customerForContext(clientId, customers.profile(clientId), state.step, timedOut = false, now))
+        if (atendeRestaurante) {
+            state.step == OrderStep.MAIN_MENU
+        } else {
+            menuNumberShortcutsActive(state, customerForContext(clientId, customers.profile(clientId), state.step, timedOut = false, now))
+        }
 
     internal suspend fun saveSession(
         conversationId: String,

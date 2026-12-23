@@ -5,13 +5,18 @@ import androidx.room.Room
 import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.adega.conversation.sample.SampleCatalog
+import com.barberflow.app.adega.conversation.sample.SampleRestaurante
 import com.barberflow.app.adega.data.OrderStore
+import com.barberflow.app.adega.data.ResultadoDaMudanca
+import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.data.RoomCatalogRepository
 import com.barberflow.app.adega.data.RoomCustomerRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
 import com.barberflow.app.adega.data.toEntity
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.OrderWithItems
+import com.barberflow.app.cardapio.TipoCardapio
+import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
@@ -64,10 +69,16 @@ class OrderProcessorSafetyTest {
         Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME).build()
 
     private fun orderEngine(): OrderInboundEngine = OrderInboundEngine { database ->
-        roomOrderTurnRunner(
-            db = database,
+        val nextKey = { "ord-${++orderKeySeq}" }
+        OrderTurnRunner(
+            catalog = RoomCatalogRepository(database),
+            store = RoomStoreRepository(database),
+            orders = OrderStore(database),
+            customers = RoomCustomerRepository(database),
+            writes = RoomOrderCustomerWrites(database),
+            sessions = RoomOrderSessionStore(database, newOrderKey = nextKey),
             storeStatus = DefaultStoreStatusProvider,
-            newOrderKey = { "ord-${++orderKeySeq}" },
+            newOrderKey = nextKey,
         )
     }
 
@@ -1141,13 +1152,26 @@ class OrderProcessorSafetyTest {
             now = { clock },
         )
 
+        // Mesmo com o catálogo da adega no banco, sem cardápio da casa o padrão responde como casa fechada.
+        val closedResult = defaultProc.process(batch(event("default-closed", "oi", time = clock - 1_000L)))
+        assertEquals(SendResult.Sent, closedResult)
+        assertEquals(1, fake.sent.size)
+        assertTrue("Sem cardápio da casa deve responder como casa fechada: ${fake.sent.single().second}", fake.sent.single().second.startsWith("Estamos fechados agora."))
+
+        // Com cardápio montado na casa, o processador padrão atende pela conversa do restaurante.
+        val cardapio = SampleRestaurante.cardapio("marmita")
+        val turnos = cardapio.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }
+            .flatMap { c -> (1..7).map { Turno("${c.id}-$it", c.id, it, 360, 360, 1_800) } }
+        assertEquals(ResultadoDaMudanca.Gravada, RoomCasaRepository(db).mudar { _, _ -> cardapio to turnos })
+
         val result = defaultProc.process(batch(event("default-hi", "oi", time = clock)))
 
         assertEquals(SendResult.Sent, result)
-        assertEquals(1, fake.sent.size)
-        val reply = fake.sent.single().second
-        assertTrue("Esperava abertura da adega: $reply", reply.contains("*Olá, Lucas!*"))
-        assertTrue("Esperava menu de pedidos da adega: $reply", reply.contains("1️⃣ *Fazer pedido*"))
+        assertEquals(2, fake.sent.size)
+        val reply = fake.sent.last().second
+        assertTrue("Esperava abertura do restaurante: $reply", reply.contains("Olá, Lucas!"))
+        assertTrue("Esperava menu do restaurante: $reply", reply.contains("1 Fazer pedido"))
+        assertFalse("Não pode usar o menu da adega: $reply", reply.contains("1️⃣ *Fazer pedido*"))
         assertEquals(OrderStep.MAIN_MENU, RoomOrderSessionStore(db).load(chat)?.state?.step)
     }
 

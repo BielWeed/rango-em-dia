@@ -5,11 +5,19 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.adega.conversation.sample.InMemoryAdega
 import com.barberflow.app.adega.conversation.sample.SampleCatalog
+import com.barberflow.app.adega.conversation.sample.SampleRestaurante
+import com.barberflow.app.adega.data.OrderStore
+import com.barberflow.app.adega.data.ResultadoDaMudanca
+import com.barberflow.app.adega.data.RoomCasaRepository
+import com.barberflow.app.adega.data.RoomCatalogRepository
+import com.barberflow.app.adega.data.RoomCustomerRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
 import com.barberflow.app.adega.data.toEntity
 import com.barberflow.app.adega.domain.CustomerProfile
 import com.barberflow.app.adega.domain.CustomerRepository
 import com.barberflow.app.adega.domain.StoreSettings
+import com.barberflow.app.cardapio.TipoCardapio
+import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.conversation.ConversationMenuEntity
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ClientEntity
@@ -150,6 +158,21 @@ class OrderConversationCoordinatorTest {
     private fun roomCoordinator(
         isBlocked: suspend (String) -> Boolean = { false },
     ): OrderConversationCoordinator = OrderConversationCoordinator(db, roomOrderTurnRunner(db), isBlocked)
+
+    private fun adegaRoomCoordinator(
+        isBlocked: suspend (String) -> Boolean = { false },
+    ): OrderConversationCoordinator = OrderConversationCoordinator(
+        db,
+        OrderTurnRunner(
+            catalog = RoomCatalogRepository(db),
+            store = RoomStoreRepository(db),
+            orders = OrderStore(db),
+            customers = RoomCustomerRepository(db),
+            writes = RoomOrderCustomerWrites(db),
+            sessions = RoomOrderSessionStore(db),
+        ),
+        isBlocked,
+    )
 
     private fun clearStoreSettings() {
         db.openHelper.writableDatabase.execSQL("DELETE FROM store_settings")
@@ -593,7 +616,7 @@ class OrderConversationCoordinatorTest {
         clearStoreSettings()
         seedClient(clientId = "c-st", name = "Contato", nameConfirmed = false, age18ConfirmedAt = null)
         RoomStoreRepository(db).saveSettings(StoreSettings(storeName = "Adega Teste", isOpen = false))
-        val coord = roomCoordinator()
+        val coord = adegaRoomCoordinator()
 
         val firstAsk = coord.process(turn("Oi", eventId = "st-1", clientId = "c-st"), preservePendingPrompt = true)
         assertTrue(firstAsk.reply!!.contains("qual é o seu *nome*?"))
@@ -1122,7 +1145,11 @@ class OrderConversationCoordinatorTest {
     fun `registered open store replies to oi with pending outbox`() = runBlocking<Unit> {
         clearStoreSettings()
         seedClient()
-        RoomStoreRepository(db).saveSettings(StoreSettings(storeName = "Adega Teste", isOpen = true))
+        RoomStoreRepository(db).saveSettings(StoreSettings(storeName = "Cantina Teste", isOpen = true))
+        val cardapio = SampleRestaurante.cardapio("marmita")
+        val turnos = cardapio.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }
+            .flatMap { c -> (1..7).map { Turno("${c.id}-$it", c.id, it, 360, 360, 1_800) } }
+        assertEquals(ResultadoDaMudanca.Gravada, RoomCasaRepository(db).mudar { _, _ -> cardapio to turnos })
 
         val result = roomCoordinator().process(
             turn("oi", eventId = "reg-open"),
@@ -1132,6 +1159,7 @@ class OrderConversationCoordinatorTest {
         assertFalse(result.duplicate)
         assertEquals("reply:reg-open", result.outboxId)
         assertNotNull(result.reply)
+        assertTrue(result.reply!!.contains("Olá, Lucas!"))
         assertFalse(result.unrecognizedInput)
         val outbox = requireNotNull(db.dao().outboxMessage("reply:reg-open"))
         assertEquals("PENDING", outbox.state)
@@ -1143,7 +1171,7 @@ class OrderConversationCoordinatorTest {
     fun `registered closed store still replies that it is closed`() = runBlocking<Unit> {
         clearStoreSettings()
         seedClient()
-        RoomStoreRepository(db).saveSettings(StoreSettings(storeName = "Adega Teste", isOpen = false))
+        RoomStoreRepository(db).saveSettings(StoreSettings(storeName = "Cantina Teste", isOpen = false))
 
         val result = roomCoordinator().process(
             turn("oi", eventId = "reg-closed"),
@@ -1154,8 +1182,8 @@ class OrderConversationCoordinatorTest {
         assertEquals("reply:reg-closed", result.outboxId)
         assertNotNull(result.reply)
         assertTrue(
-            "Loja cadastrada mas fechada deve avisar que está fechada; veio: ${result.reply}",
-            result.reply!!.contains("No momento estamos fechados"),
+            "Casa cadastrada mas sem cardápio/fechada deve avisar que está fechada; veio: ${result.reply}",
+            result.reply!!.contains("Estamos fechados agora"),
         )
         val outbox = requireNotNull(db.dao().outboxMessage("reply:reg-closed"))
         assertEquals("PENDING", outbox.state)

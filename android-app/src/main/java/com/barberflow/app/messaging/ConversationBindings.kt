@@ -14,6 +14,7 @@ import androidx.room.withTransaction
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.conversation.OutboxSend
 import kotlinx.coroutines.currentCoroutineContext
+import com.barberflow.app.adega.conversation.RoomOrderSessionStore
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.data.DataMaintenanceLock
 
@@ -272,7 +273,7 @@ class ConversationBindings(
         require(now >= 0)
         val current = get(id) ?: return@withTransaction false
         if (!pauseExpired(current, now)) return@withTransaction false
-        resumeRowInTransaction(current, resumeGeneration(current.pausedAt))
+        resumeRowInTransaction(current, resumeGeneration(current.pausedAt), sessionNow = now)
     }
 
     private suspend fun resumeInTransaction(id: String, now: Long): Boolean = db.withTransaction {
@@ -281,7 +282,11 @@ class ConversationBindings(
         resumeRowInTransaction(current, now)
     }
 
-    private suspend fun resumeRowInTransaction(current: ConversationBinding, generationNow: Long): Boolean {
+    private suspend fun resumeRowInTransaction(
+        current: ConversationBinding,
+        generationNow: Long,
+        sessionNow: Long = generationNow,
+    ): Boolean {
         if (current.blocked) return false
         val id = current.conversationId
         if (current.clientId != null && db.dao().client(current.clientId) == null) return false
@@ -290,9 +295,8 @@ class ConversationBindings(
         val preserveRecognition = ehConversaReconhecivel(db, current)
         val nextGen = nextGeneration(current.automationSince, generationNow)
         db.dao().cancelPendingOutbox(id)
-        // A deliberate operator restart cannot resurrect a previous customer's selections.
-        db.dao().deleteConversation(id)
-        db.menus().delete(id)
+        // Dentro do prazo, preserva só o carrinho guardado em HANDOFF (sem esticar as 2 h); fora disso apaga a sessão.
+        RoomOrderSessionStore.retomarOuApagar(db, id, current.clientId, sessionNow)
         db.dao().saveMessagingBinding(
             current.copy(
                 paused = false,

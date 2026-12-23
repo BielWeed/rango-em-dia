@@ -6,6 +6,7 @@ import androidx.room.withTransaction
 import androidx.sqlite.db.SimpleSQLiteQuery
 import com.barberflow.app.adega.conversation.OrderConversationCoordinator
 import com.barberflow.app.adega.conversation.ProductionOrderEngine
+import com.barberflow.app.adega.conversation.RoomOrderSessionStore
 import com.barberflow.app.conversas.safeConversationName
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.conversation.OutboxDispatcher
@@ -897,8 +898,7 @@ class OperationalMessageProcessor(
                     // desbloqueia. Sai da espera, apaga o que restou da sessão e deixa o motor responder com o menu normal.
                     // Fica a confirmação de um pedido já gravado: o cliente precisa saber que o pedido entrou (sai com o menu).
                     dao.cancelPendingOutboxExceptCommittedConfirmations(batch.identityHash)
-                    dao.deleteConversation(batch.identityHash)
-                    db.menus().delete(batch.identityHash)
+                    RoomOrderSessionStore.retomarOuApagar(db, batch.identityHash, clientId, currentTime)
                     dao.saveMessagingBinding(liveBinding!!.copy(attentionReason = null, attentionAt = null))
                     // Pediu e voltou no mesmo lote: o dono não é avisado de nada. O aviso antigo, se houver, sai da bandeja.
                     ownerNotices.removeAll { it is OwnerNotice.StoreRequested && it.conversationId == batch.identityHash }

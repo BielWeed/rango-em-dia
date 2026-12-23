@@ -3,6 +3,7 @@ package com.barberflow.app.adega.conversation
 import androidx.room.withTransaction
 import com.barberflow.app.conversation.ConversationMenuEntity
 import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.data.ConversationPreferencesEntity
 import com.barberflow.app.data.ConversationSessionEntity
 import java.util.UUID
 
@@ -64,5 +65,40 @@ class RoomOrderSessionStore(
     companion object {
         const val MENU_KIND_ORDER_STATE: String = "ORDER_STATE"
         private const val FORBIDDEN_STEP_HUMAN: String = "HUMAN"
+
+        /**
+         * Na volta do atendimento humano (`HANDOFF`), guarda o carrinho do restaurante dentro do prazo
+         * com o `updatedAt` original (voltar não estica as 2 horas). Vencido ou sem carrinho, apaga a sessão.
+         */
+        internal suspend fun retomarOuApagar(
+            db: AppDatabase,
+            conversationId: String,
+            expectedClientId: String?,
+            now: Long,
+        ) {
+            val session = db.dao().conversation(conversationId)
+            val menu = db.menus().get(conversationId)
+            val timeoutMinutes = (db.dao().conversationPreferences() ?: ConversationPreferencesEntity()).timeoutMinutes
+            val state = if (
+                session != null &&
+                expectedClientId != null &&
+                session.clientId == expectedClientId &&
+                session.step == OrderStep.HANDOFF.name &&
+                (now - session.updatedAt) <= timeoutMinutes.toLong() * 60_000L &&
+                menu != null &&
+                menu.kind == MENU_KIND_ORDER_STATE
+            ) {
+                OrderStateCodec.decode(menu.itemsJson) { UUID.randomUUID().toString() }
+            } else {
+                null
+            }
+            if (session != null && state != null && state.step == OrderStep.HANDOFF && state.pedido.montagem.carrinho.isNotEmpty()) {
+                val resumed = OrderStateMachine().resumed(state)
+                RoomOrderSessionStore(db).save(conversationId, session.clientId, resumed, session.updatedAt)
+            } else {
+                db.dao().deleteConversation(conversationId)
+                db.menus().delete(conversationId)
+            }
+        }
     }
 }

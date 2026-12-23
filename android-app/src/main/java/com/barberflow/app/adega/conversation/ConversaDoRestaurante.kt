@@ -52,7 +52,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             isApagarCommand(dito) || (noMenu && dito == "5") -> s.vai(OrderStep.LGPD_CONFIRM).diz(TextosDaCasa.APAGAR, segura = true)
             falaDeAlergia(dito) -> pessoa(s, TextosDaCasa.ALERGIA)
             isStatusRequest(dito, noMenu) -> meuPedido(s, ctx, loja)
-            isHumanRequest(dito, noMenu) || dito == FALAR_COM_A_CASA -> pessoa(s, TextosDaCasa.PESSOA)
+            isHumanRequest(dito, noMenu) || pedeCasa(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             isMenuCommand(dito) -> menu(s.copy(pedido = s.pedido.guardado()), ctx, loja)
             s.step == OrderStep.LGPD_CONFIRM -> apagar(s, dito, ctx, loja)
             s.step == OrderStep.ASK_NAME -> nome(s, input.text, ctx, loja)
@@ -267,6 +267,15 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     }
 
     private fun local(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
+        // Logo depois de confirmar, o cliente costuma mandar o pino para a entrega: avisa a casa sem criar outro pedido nem mudar o endereço.
+        if (s.step == OrderStep.COMPLETE) {
+            val aberto = openOrdersNewestFirst(ctx.openOrders).firstOrNull()
+            if (aberto != null) return OrderDecision.Reply(
+                next = s.semErros(),
+                reply = OrderReply.Texto(TextosDaCasa.localizacaoDoPedido(aberto.orderNumber)),
+                effects = listOf(OrderEffect.MarkAttention(AttentionReason.MEDIA)),
+            )
+        }
         val com = s.copy(pedido = s.pedido.copy(temLocalizacao = true)).semErros()
         return comAviso(com, LOCAL, ctx, loja) { localizacao(s.pedido, ctx.habitual, loja) }
     }
@@ -317,6 +326,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 }
 
 internal const val FALAR_COM_A_CASA = "falar com a casa"
+internal fun pedeCasa(normalizado: String): Boolean = normalizado.trim { !it.isLetterOrDigit() } == FALAR_COM_A_CASA
 private val ALERGIA = Regex("\\b(alergi[ac]\\w*|intoleran\\w*|celiac\\w*|anafila\\w*)\\b")
 
 /** [normalizado] já vem sem acento. Vale em qualquer passo, inclusive no meio do endereço e da observação (§5.5). */

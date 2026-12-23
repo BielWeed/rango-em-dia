@@ -12,8 +12,18 @@ import androidx.room.Room
 import com.barberflow.app.activation.ActivationResult
 import com.barberflow.app.activation.ActivationRuntime
 import com.barberflow.app.activation.TestKeys
+import com.barberflow.app.adega.conversation.RoomOrderSessionStore
+import com.barberflow.app.adega.conversation.sample.SampleRestaurante
 import com.barberflow.app.adega.data.OrderStore
+import com.barberflow.app.adega.data.ResultadoDaMudanca
+import com.barberflow.app.adega.data.RoomCasaRepository
+import com.barberflow.app.adega.data.RoomStoreRepository
 import com.barberflow.app.adega.data.StoreSettingsEntity
+import com.barberflow.app.adega.domain.Neighborhood
+import com.barberflow.app.adega.domain.StoreSettings
+import com.barberflow.app.cardapio.Parte
+import com.barberflow.app.cardapio.TipoCardapio
+import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
@@ -591,7 +601,14 @@ class RealPhoneServiceR6Test {
         try {
             val dao = memoryDb.dao()
             dao.saveSettings(BotSettingsEntity(paused = true))
-            seedAdegaCatalog(memoryDb)
+            val cardapio = SampleRestaurante.cardapio("marmita")
+            val turnos = cardapio.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }
+                .flatMap { c -> (1..7).map { Turno("${c.id}-$it", c.id, it, 360, 360, 1_800) } }
+            RoomStoreRepository(memoryDb).saveSettings(
+                StoreSettings(storeName = "Cantina da Vila", isOpen = true, pixKey = "pix@cantinadavila.exemplo"),
+            )
+            RoomStoreRepository(memoryDb).saveNeighborhood(Neighborhood("centro", "Centro", 500L))
+            assertEquals(ResultadoDaMudanca.Gravada, RoomCasaRepository(memoryDb).mudar { _, _ -> cardapio to turnos })
 
             val now = System.currentTimeMillis()
             val registeredAt = now - 86_400_000L
@@ -646,8 +663,8 @@ class RealPhoneServiceR6Test {
 
             val setupAdapter = FakeMessagingAdapter()
             val preSteps = listOf(
-                "Oi", "1", "1", "1", "1", "1", "1", "1",
-                "Rua das Flores, 120, portão azul", "4", "100",
+                "Oi", "1", "1", "2", "1", "1", "1", "1",
+                "Rua das Flores, 120, portão azul", "1",
             )
             preSteps.forEachIndexed { idx, body ->
                 val at = now - 40_000L + idx * 1_000L
@@ -656,7 +673,6 @@ class RealPhoneServiceR6Test {
                     adapter = setupAdapter,
                     enabled = { true },
                     now = { at },
-                    conversationEngine = adegaRoomEngine(),
                 ).process(
                     OperationalBatch(
                         chatId,
@@ -667,7 +683,8 @@ class RealPhoneServiceR6Test {
                 )
                 assertEquals("Passo $idx ($body) deve responder", SendResult.Sent, res)
             }
-            assertEquals("REVIEW", dao.conversation(chatId)?.step)
+            assertEquals("PEDIDO", dao.conversation(chatId)?.step)
+            assertEquals(Parte.RESUMO, RoomOrderSessionStore(memoryDb).load(chatId)?.state?.pedido?.parte)
 
             val failTray = AtomicBoolean(false)
             val trayErrors = AtomicInteger(0)
@@ -1009,7 +1026,14 @@ class RealPhoneServiceR6Test {
         try {
             val dao = memoryDb.dao()
             dao.saveSettings(BotSettingsEntity(paused = true))
-            seedAdegaCatalog(memoryDb)
+            val cardapio = SampleRestaurante.cardapio("marmita")
+            val turnos = cardapio.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }
+                .flatMap { c -> (1..7).map { Turno("${c.id}-$it", c.id, it, 360, 360, 1_800) } }
+            RoomStoreRepository(memoryDb).saveSettings(
+                StoreSettings(storeName = "Cantina da Vila", isOpen = true, pixKey = "pix@cantinadavila.exemplo"),
+            )
+            RoomStoreRepository(memoryDb).saveNeighborhood(Neighborhood("centro", "Centro", 500L))
+            assertEquals(ResultadoDaMudanca.Gravada, RoomCasaRepository(memoryDb).mudar { _, _ -> cardapio to turnos })
 
             val now = System.currentTimeMillis()
             val registeredAt = now - 86_400_000L
@@ -1062,8 +1086,8 @@ class RealPhoneServiceR6Test {
 
             val setupAdapter = FakeMessagingAdapter()
             val preSteps = listOf(
-                "Oi", "1", "1", "1", "1", "1", "1", "1",
-                "Rua das Flores, 120, portão azul", "4", "100",
+                "Oi", "1", "1", "2", "1", "1", "1", "1",
+                "Rua das Flores, 120, portão azul", "1",
             )
             preSteps.forEachIndexed { idx, body ->
                 val at = now - 40_000L + idx * 1_000L
@@ -1072,7 +1096,6 @@ class RealPhoneServiceR6Test {
                     adapter = setupAdapter,
                     enabled = { true },
                     now = { at },
-                    conversationEngine = adegaRoomEngine(),
                 ).process(
                     OperationalBatch(
                         chatId,
@@ -1083,7 +1106,8 @@ class RealPhoneServiceR6Test {
                 )
                 assertEquals("Passo $idx ($body) deve responder", SendResult.Sent, res)
             }
-            assertEquals("REVIEW", dao.conversation(chatId)?.step)
+            assertEquals("PEDIDO", dao.conversation(chatId)?.step)
+            assertEquals(Parte.RESUMO, RoomOrderSessionStore(memoryDb).load(chatId)?.state?.pedido?.parte)
 
             val service = controller.get()
             service.databaseProvider = { memoryDb }

@@ -419,7 +419,7 @@ class OrderConversationCoordinator(
     private suspend fun cutsThroughPixReceiptGuard(turn: InboundTurn, state: OrderConversationState): Boolean {
         if (turn.mediaKind != MediaKind.TEXT) return false
         val normalized = normalizeCommand(turn.body)
-        if (isApagarCommand(normalized) || (runner.atendeRestaurante && (falaDeAlergia(normalized) || normalized == FALAR_COM_A_CASA))) return true
+        if (isApagarCommand(normalized) || (runner.atendeRestaurante && (falaDeAlergia(normalized) || pedeCasa(normalized)))) return true
         val menuNumbers = (normalized == "3" || normalized == "4") &&
             runner.shortcutsActiveFor(turn.clientId, state, turn.now)
         return isStatusRequest(normalized, menuNumbers) || isHumanRequest(normalized, menuNumbers)
@@ -427,7 +427,7 @@ class OrderConversationCoordinator(
 
     /** O que passa na frente de qualquer pergunta. Alergia e "falar com a casa" só existem na conversa do restaurante. */
     private fun comandoGeral(normalized: String): Boolean =
-        isGlobalCommand(normalized) || (runner.atendeRestaurante && (falaDeAlergia(normalized) || normalized == FALAR_COM_A_CASA))
+        isGlobalCommand(normalized) || (runner.atendeRestaurante && (falaDeAlergia(normalized) || pedeCasa(normalized)))
 
     private fun isGlobalCommand(normalized: String): Boolean =
         isApagarCommand(normalized) ||
