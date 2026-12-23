@@ -346,7 +346,7 @@ class VoltarTest {
         ing.escolhe("Tirar ingrediente").diz("1").clicaVoltar()
         assertEquals(Tela.CARRINHO, ing.m.tela); assertEquals(antesIng, ing.carrinho)
         // 2 linhas com retirável: passa por QUAL_LINHA e volta a QUAL_LINHA
-        ing.escolhe("Repetir com mudança").escolhe("Tamanho").escolhe("G").escolhe("Bife").escolhe("Nenhum")
+        ing.escolhe("Repetir com mudança").escolhe("Tamanho").escolhe("G")
         assertEquals(2, ing.carrinho.size); val duasLinhas = ing.carrinho
         ing.escolhe("Tirar ingrediente"); assertEquals(Tela.QUAL_LINHA, ing.m.tela)
         ing.diz("1"); assertEquals(Tela.INGREDIENTES, ing.m.tela)
