@@ -873,7 +873,7 @@ private fun NumeroAdegaCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = "Para o WhatsApp confiar no número: use um chip que já tenha algum tempo de uso, preencha o perfil do restaurante no Business e nunca use este número para mandar propaganda em massa.",
+                text = "No WhatsApp Business, em Ferramentas, desligue a mensagem de saudação e a de ausência. Quem recebe o cliente é o robô.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

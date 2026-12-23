@@ -226,6 +226,9 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         safeDatabaseFlow({ orderStore.observarUltimoDiaDeVenda(ordersBoardFrom(nowEpochMs, zone), zone) })
     }.collectAsState(initial = null)
 
+    // Uma única consulta para todos os cartões abertos; falha silenciosa não esconde a fila de pedidos.
+    val handoffRows by remember(db, readRetry) { safeDatabaseFlow({ db.dao().openOrderHandoffs() }) }.collectAsState(initial = emptyList())
+
     val storeSettingsOrNull: StoreSettings? by remember(storeRepo, readRetry) {
         safeDatabaseFlow({ storeRepo.observeSettings() }, onReadFailure)
     }.collectAsState(initial = null)
@@ -286,6 +289,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     }
 
     val outrosAbertos = remember(orders) { OpenOrderPolicy.outrosAbertos(orders) }
+    val pedidosComRecado = remember(orders, data.messagingBindings, handoffRows) { pedidosComRecadoSemResposta(orders, data.messagingBindings, handoffRows) }
     val atendidos = remember(orders) { orders.filter { it.status != OrderStatus.NEW }.mapTo(HashSet()) { it.id } }
     LaunchedEffect(atendidos) { OrderAlerts(context).tirarAtendidos(atendidos) }
     val esperandoResposta = remember(orders) { orders.any { it.status == OrderStatus.NEW } }
@@ -541,6 +545,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     busy = host.busy,
                     mandarAoAceitar = mandarAoAceitar,
                     outroAberto = outrosAbertos[order.id],
+                    temRecado = order.id in pedidosComRecado,
                     onOpenSheet = { selectedOrderId = order.id },
                     onAccept = {
                         // O pedido aceito desce e o seguinte sobe para o mesmo lugar: o segundo toque da pressa não pode aceitar quem ninguém leu.
@@ -1509,6 +1514,7 @@ private fun OrderCardItem(
     busy: Boolean,
     mandarAoAceitar: Boolean,
     outroAberto: Int?,
+    temRecado: Boolean = false,
     onOpenSheet: () -> Unit,
     onAccept: () -> Unit,
     onReject: () -> Unit,
@@ -1538,6 +1544,7 @@ private fun OrderCardItem(
             card = card,
             busy = busy,
             mandarAoAceitar = mandarAoAceitar,
+            temRecado = temRecado,
             onOpenSheet = onOpenSheet,
             onAccept = onAccept,
             onReject = onReject,
@@ -1547,6 +1554,7 @@ private fun OrderCardItem(
             order = order,
             card = card,
             busy = busy,
+            temRecado = temRecado,
             onOpenSheet = onOpenSheet,
             onNotifyCustomer = onNotifyCustomer,
         )
@@ -1559,6 +1567,7 @@ private fun NewOrderCard(
     card: OrderCardModel,
     busy: Boolean,
     mandarAoAceitar: Boolean,
+    temRecado: Boolean,
     onOpenSheet: () -> Unit,
     onAccept: () -> Unit,
     onReject: () -> Unit,
@@ -1660,6 +1669,8 @@ private fun NewOrderCard(
                     }
                 }
             }
+
+            if (temRecado) OrderMessageNotice(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
 
             val density = LocalDensity.current
             val botaoRecusar: @Composable (Modifier) -> Unit = { mod ->
@@ -1793,6 +1804,7 @@ private fun CompactOrderCard(
     order: Order,
     card: OrderCardModel,
     busy: Boolean,
+    temRecado: Boolean,
     onOpenSheet: () -> Unit,
     onNotifyCustomer: (() -> Unit)?,
 ) {
@@ -1825,7 +1837,7 @@ private fun CompactOrderCard(
                         start = 16.dp,
                         end = 16.dp,
                         top = 16.dp,
-                        bottom = if (showNotifyButton) 12.dp else 16.dp,
+                        bottom = if (showNotifyButton || temRecado) 12.dp else 16.dp,
                     ),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -1883,6 +1895,8 @@ private fun CompactOrderCard(
                 card.promise?.let { OrderPromise(it, card.late) }
             }
 
+            if (temRecado) OrderMessageNotice(Modifier.padding(start = 16.dp, end = 16.dp, bottom = if (showNotifyButton) 10.dp else 14.dp))
+
             if (showNotifyButton) {
                 Button(
                     onClick = { onNotifyCustomer?.invoke() },
@@ -1916,6 +1930,14 @@ internal fun CustomerNote(note: String) {
             Text("Observação do cliente", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
             Text(note, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSecondaryContainer)
         }
+    }
+}
+
+/** Aviso de recado sem resposta no pedido: usa a paleta de atenção do tema e quebra linha em tela estreita. */
+@Composable
+internal fun OrderMessageNotice(modifier: Modifier = Modifier) {
+    Surface(shape = RoundedCornerShape(12.dp), color = BarberColors.WaitingCard, border = BorderStroke(1.dp, BarberColors.WaitingBorder), modifier = modifier.fillMaxWidth()) {
+        Text(ORDER_MESSAGE_NOTICE, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = BarberColors.WaitingTitle, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
     }
 }
 

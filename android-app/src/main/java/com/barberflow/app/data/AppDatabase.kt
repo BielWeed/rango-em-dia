@@ -54,6 +54,9 @@ data class OutboxEntity(
 internal fun OutboxEntity.mayHaveArrived(): Boolean =
     state == "SENT" || state == "UNCERTAIN" || (state == "FAILED" && nextAttemptAt == OUTBOX_ACKNOWLEDGED_UNCERTAIN)
 
+/** Projeção só de leitura para localizar o `handoff:` mais novo dos pedidos abertos sem ler o corpo da mensagem. */
+data class HandoffRow(val conversationId: String, val deduplicationKey: String)
+
 @Entity(tableName = "bot_settings")
 data class BotSettingsEntity(
     @PrimaryKey val singleton: Int = 1,
@@ -192,6 +195,13 @@ interface AppDao {
     @Query("UPDATE outbox SET state='CANCELLED' WHERE conversationId=:id AND state='PENDING'") suspend fun cancelPendingOutbox(id: String)
     /** Avisos e lembretes do pedido de uma pessoa da loja (`handoff:`/`wait:`), do mais novo para o mais antigo. A hora vive na chave. */
     @Query("SELECT * FROM outbox WHERE conversationId=:id AND (deduplicationKey LIKE 'handoff:%' OR deduplicationKey LIKE 'wait:%') ORDER BY rowid DESC LIMIT 50") suspend fun humanNoticeRows(id: String): List<OutboxEntity>
+    /** Linhas `handoff:` das conversas que têm pedido aberto, numa consulta só e sem mexer no esquema. */
+    @Query(
+        "SELECT conversationId, deduplicationKey FROM outbox " +
+            "WHERE deduplicationKey LIKE 'handoff:%' " +
+            "AND conversationId IN (SELECT DISTINCT conversationId FROM orders WHERE status IN ('NEW', 'ACCEPTED', 'OUT_FOR_DELIVERY') AND conversationId IS NOT NULL)",
+    )
+    fun openOrderHandoffs(): Flow<List<HandoffRow>>
     /**
      * Cancela o que está pendente, MENOS o aviso e o lembrete da espera pela loja (esses só se cancelam por decisão própria) e
      * a confirmação de PEDIDO JÁ GRAVADO (`confirm:...|o:<pedido>`): o cliente precisa saber que o pedido entrou, e ela sai NA

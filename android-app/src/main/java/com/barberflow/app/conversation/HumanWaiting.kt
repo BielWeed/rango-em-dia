@@ -57,6 +57,10 @@ object HumanWaiting {
     /** Só o 0 sozinho devolve ao robô, escrito como for: "0", "0.", "0)", "*0*", "opção 0", "0️⃣". A mesma leitura do menu. */
     fun isReturnCommand(body: String): Boolean = parseMenuNumber(body) == 0
 
+    /** Hora gravada numa chave `handoff:` desta conversa (`null` para `wait:`, comprovante ou outra conversa). */
+    fun handoffTime(conversationId: String, key: String): Long? =
+        if (key.startsWith(HANDOFF_PREFIX)) noticeTime(conversationId, key) else null
+
     private fun noticeTime(conversationId: String, key: String): Long? {
         val rest = when {
             key.startsWith(HANDOFF_PREFIX) -> key.removePrefix(HANDOFF_PREFIX)

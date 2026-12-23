@@ -169,6 +169,7 @@ internal fun OrderDetailSheet(
     val allBindings by remember(db) {
         safeDatabaseFlow({ db.dao().messagingBindings() })
     }.collectAsState(initial = emptyList())
+    val handoffRows by remember(db) { safeDatabaseFlow({ db.dao().openOrderHandoffs() }) }.collectAsState(initial = emptyList())
 
     LaunchedEffect(orderId, liveOrder, reloadTick) {
         val fetched = withContext(Dispatchers.IO) {
@@ -198,6 +199,10 @@ internal fun OrderDetailSheet(
     val order = currentOrder.order
     val orderBinding = remember(order, allBindings) {
         resolveOrderConversationBinding(order, allBindings)
+    }
+    val temRecado = remember(order, orderBinding, handoffRows) {
+        val binding = orderBinding ?: return@remember false
+        pedidoTemRecadoSemResposta(order.createdAt, order.status, ultimoRecadoEm(binding, ultimosHandoffsPorConversa(handoffRows)), binding.pausedAt, binding.automationSince)
     }
     LaunchedEffect(order.status) {
         if (!order.status.isOpen) {
@@ -623,6 +628,8 @@ internal fun OrderDetailSheet(
                     )
                 }
             }
+
+            if (temRecado) OrderMessageNotice()
 
             // Botão primário vinho (Aceitar / Saiu para entrega / Entregue).
             sheet.primaryAction?.let { primary ->

@@ -36,6 +36,8 @@ import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.adega.domain.Temperature
 import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
+import com.barberflow.app.data.OutboxEntity
+import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.messaging.ManualNotifyEcho
 import com.barberflow.app.messaging.OrderAlerts
 import com.barberflow.app.messaging.OrderNotice
@@ -1238,5 +1240,77 @@ class PedidosScreenTest : ShellHarness() {
         } finally {
             TimeZone.setDefault(previousTimeZone)
         }
+    }
+
+    @Test
+    fun `new order with client message shows notice on card and sheet and accept keeps working`() {
+        val created = runBlocking {
+            val order = createAnaCashOrder()
+            db.dao().saveMessagingBinding(MessagingBindingEntity(chatAna, "Ana Paula", "cli-ana", paused = false, lastSeenAt = fixedNow))
+            db.dao().enqueue(
+                OutboxEntity(
+                    id = "reply:ev-recado-1",
+                    conversationId = chatAna,
+                    body = "Já avisei a casa.",
+                    deduplicationKey = HumanWaiting.handoffKey(chatAna, twoMinutesBeforeNow + 10_000L, "ev-recado-1"),
+                    state = "SENT",
+                ),
+            )
+            order
+        }
+
+        val activity = launch(null)
+        activity.shows("#1", "Ana Paula", ORDER_MESSAGE_NOTICE, "Recusar", "Aceitar")
+
+        // O aviso não trava nem altera o botão Aceitar; já em preparo, continua visível no cartão e na folha.
+        activity.click("Aceitar")
+        val accepted = awaitDb({ OrderStore(db).order(created.order.id) }) { it?.order?.status == OrderStatus.ACCEPTED }
+        assertEquals(OrderStatus.ACCEPTED, accepted?.order?.status)
+        activity.shows("EM PREPARO", ORDER_MESSAGE_NOTICE)
+
+        activity.click("Ana Paula")
+        activity.shows("Saiu para entrega")
+        // Confere na raiz do topo (a folha aberta), para não confundir com o texto do cartão atrás dela.
+        var naFolha = false
+        var voltas = 0
+        while (!naFolha && voltas++ < 40) {
+            naFolha = roots(activity).last().walk()
+                .any { it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { t -> t.text == ORDER_MESSAGE_NOTICE } }
+            if (!naFolha) { Thread.sleep(25); settle() }
+        }
+        assertTrue("esperava '$ORDER_MESSAGE_NOTICE' na folha do pedido", naFolha)
+    }
+
+    @Test
+    fun `order without message and dispatched order never show client message notice`() {
+        runBlocking {
+            createAnaCashOrder()
+            val marcos = createMarcosPixOrder()
+            val store = OrderStore(db)
+            assertTrue(store.moveStatus(marcos.order.id, OrderStatus.ACCEPTED, fixedNow - 60_000L) is StatusChangeResult.Moved)
+            assertTrue(store.moveStatus(marcos.order.id, OrderStatus.OUT_FOR_DELIVERY, fixedNow - 30_000L) is StatusChangeResult.Moved)
+            db.dao().saveMessagingBinding(MessagingBindingEntity(chatAna, "Ana Paula", "cli-ana", paused = false, lastSeenAt = fixedNow))
+            db.dao().saveMessagingBinding(MessagingBindingEntity(chatMarcos, "Marcos Silva", "cli-marcos", paused = false, lastSeenAt = fixedNow))
+            // Handoff posterior ao pedido do Marcos, mas ele já saiu para entrega: não deve acender.
+            db.dao().enqueue(
+                OutboxEntity(
+                    id = "reply:ev-recado-saiu",
+                    conversationId = chatMarcos,
+                    body = "Já avisei a casa.",
+                    deduplicationKey = HumanWaiting.handoffKey(chatMarcos, fixedNow - 10_000L, "ev-recado-saiu"),
+                    state = "SENT",
+                ),
+            )
+        }
+
+        val activity = launch(null)
+        activity.shows("Ana Paula", "Marcos Silva", "SAIU PARA ENTREGA")
+        repeat(4) { Thread.sleep(25); settle() }
+        activity.doesNotShow(ORDER_MESSAGE_NOTICE)
+
+        activity.click("Marcos Silva")
+        activity.shows("Entregue")
+        repeat(4) { Thread.sleep(25); settle() }
+        activity.doesNotShow(ORDER_MESSAGE_NOTICE)
     }
 }

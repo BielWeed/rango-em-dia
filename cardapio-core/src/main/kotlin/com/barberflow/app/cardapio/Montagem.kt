@@ -199,16 +199,13 @@ private fun Escolhas.sem(opcoes: List<String>) = copy(semIngredientes = semIngre
 
 internal val VOLTA_A_LISTA = setOf("voltar", "volta")
 private val SAIDAS = setOf(NENHUM, PRONTO, DE_NOVO, VOLTAR, VER_CARRINHO)
-// Inclui o carrinho: lá "voltar" abre o cardápio como "Pedir mais" sem remover item.
-private val TELAS_COM_VOLTA_ESCRITA = setOf(Tela.QUANTAS, Tela.QUANTIDADE, Tela.QUAL_LINHA, Tela.QUAL_ETAPA, Tela.ETAPA, Tela.COMO_QUER, Tela.INGREDIENTES, Tela.IDADE, Tela.CARRINHO)
 
 /** Os números que são opções de verdade na lista que ele leu, sem repetir. Vazio se algum não for. */
 private fun escolhasDe(m: Montagem, baloes: List<String>): List<Int> =
     numerosDe(baloes).distinct().let { ns -> if (ns.all { n -> m.mostrados.getOrNull(n - 1)?.let { it !in SAIDAS } == true }) ns else emptyList() }
 
-/** "voltar" ou "volta" escrito, em qualquer tela da montagem que tenha para onde voltar. */
-internal fun pediuVoltar(m: Montagem, baloes: List<String>): Boolean =
-    baloes.singleOrNull()?.let(::nomeSimples) in VOLTA_A_LISTA && (VOLTAR in m.mostrados || m.tela in TELAS_COM_VOLTA_ESCRITA)
+/** "voltar" ou "volta" escrito. Toda tela da montagem sabe para onde ir: na primeira, repetido, contava erro e chamava a casa. */
+internal fun pediuVoltar(baloes: List<String>): Boolean = baloes.singleOrNull()?.let(::nomeSimples) in VOLTA_A_LISTA
 
 /** O token de saída foi escolhido sozinho pelo seu número na lista que o cliente viu. */
 internal fun saidaSozinha(m: Montagem, baloes: List<String>, token: String): Boolean {
@@ -309,7 +306,7 @@ internal class Motor(private val casa: CasaNoTurno) {
     // ---- Resposta do cliente
 
     fun responder(m: Montagem, baloes: List<String>): Passo {
-        if (pediuVoltar(m, baloes)) return voltar(m)
+        if (pediuVoltar(baloes)) return voltar(m)
         // "Voltar" e "Escolher de novo" só valem sozinhos: junto de outro número, ninguém sabe o que ele quis.
         if (saidaSozinha(m, baloes, VOLTAR)) return voltar(m)
         if (aceitaVarias(m) && saidaSozinha(m, baloes, DE_NOVO)) return escolherDeNovo(m)
@@ -398,7 +395,8 @@ internal class Motor(private val casa: CasaNoTurno) {
         Tela.IDADE -> voltarDaIdade(m)
         Tela.COMO_QUER -> voltarDoRascunho(m)
         Tela.ETAPA -> voltarDaEtapa(m)
-        Tela.INICIO -> abrir(m, refeita = true)
+        // Antes da primeira lista só há o carrinho, que ele deixou com "voltar" ou "Pedir mais"; sem carrinho, a lista de novo.
+        Tela.INICIO -> if (m.carrinho.isEmpty()) abrir(m, refeita = true) else verCarrinho(m, refeita = true)
         // No carrinho, "voltar" segue o mesmo caminho de "Pedir mais" (que trata carrinho cheio) e nunca tira item.
         Tela.CARRINHO -> pedirMais(m, refeita = true)
     }

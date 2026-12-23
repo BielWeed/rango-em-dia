@@ -134,7 +134,7 @@ class RoboGuiaScreenTest : ShellHarness() {
         activity.shows(
             "Use um número só do restaurante",
             "Use um chip só do restaurante, não o seu número pessoal",
-            "Para o WhatsApp confiar no número",
+            "desligue a mensagem de saudação e a de ausência",
         )
         activity.doesNotShow("Instalar WhatsApp Business")
     }

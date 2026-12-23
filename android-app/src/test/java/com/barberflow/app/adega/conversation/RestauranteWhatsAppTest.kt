@@ -16,6 +16,7 @@ import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.StatusChangeResult
 import com.barberflow.app.adega.domain.StoreSettings
+import com.barberflow.app.adega.ui.pedidosComRecadoSemResposta
 import com.barberflow.app.cardapio.Cardapio
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.Categoria
@@ -42,6 +43,7 @@ import com.barberflow.app.messaging.SendResult
 import com.barberflow.app.messaging.isWaitingForStoreNow
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -1446,6 +1448,63 @@ class RestauranteWhatsAppTest {
             assertEquals(SendResult.Sent, OperationalMessageProcessor(db = db, adapter = fake, enabled = { true }, now = { now }, replyPacing = pausa).process(batch(event(texto, time = now))))
         }
         assertEquals(listOf(false, false, true), esperas)
+    }
+
+    @Test
+    fun `order note after confirmation stays lit after zero and clears when the house replies`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary()
+        assertEquals(SendResult.Sent, say("1"))
+        val pedido = allOrders().single().order
+        suspend fun aceso(): Set<String> = pedidosComRecadoSemResposta(
+            orders = allOrders().map { it.order },
+            bindings = db.dao().messagingBindings().first(),
+            handoffRows = db.dao().openOrderHandoffs().first(),
+        )
+        assertTrue("pedido recém-gravado ainda não tem recado", aceso().isEmpty())
+
+        assertEquals(SendResult.Sent, say("esqueci, sem cebola"))
+        assertEquals("recado depois do pedido acende o aviso", setOf(pedido.id), aceso())
+
+        // "0" limpa attentionReason, mas a casa ainda não leu o recado: o aviso precisa seguir aceso.
+        assertEquals(SendResult.Sent, say("0"))
+        assertNull(db.dao().messagingBinding(chat)?.attentionReason)
+        assertEquals("o 0 do cliente não apaga o recado", setOf(pedido.id), aceso())
+
+        // A casa respondeu no WhatsApp: pausedAt passa a ser >= hora do handoff e apaga o aviso.
+        now += 3_000L
+        processor().process(batch(event("Pode deixar, tiro a cebola!", time = now, own = true)))
+        assertTrue("resposta da casa apaga o aviso", aceso().isEmpty())
+    }
+
+    @Test
+    fun `pix receipt image after confirmation never creates a handoff or lights the order note`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary()
+        assertEquals(SendResult.Sent, say("1"))
+        assertEquals(SendResult.Sent, say("Foto", mediaKind = MediaKind.IMAGE))
+        assertEquals(AttentionReason.PIX_RECEIPT.name, db.dao().messagingBinding(chat)?.attentionReason)
+        assertTrue("comprovante de Pix não gera linha handoff:", db.dao().openOrderHandoffs().first().isEmpty())
+        val acesos = pedidosComRecadoSemResposta(
+            orders = allOrders().map { it.order },
+            bindings = db.dao().messagingBindings().first(),
+            handoffRows = db.dao().openOrderHandoffs().first(),
+        )
+        assertTrue("comprovante de Pix tem aviso próprio e não acende recado", acesos.isEmpty())
+    }
+
+    /** "Sem cebola" dito por áudio: o robô não entende, e a casa mandava o pedido sem a mudança. */
+    @Test
+    fun `audio depois do pedido acende o recado ate a casa responder`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary()
+        assertEquals(SendResult.Sent, say("1"))
+        suspend fun acesos() = pedidosComRecadoSemResposta(allOrders().map { it.order }, db.dao().messagingBindings().first(), db.dao().openOrderHandoffs().first())
+        say("Áudio", mediaKind = MediaKind.AUDIO)
+        assertEquals(1, acesos().size)
+        now += 3_000L
+        processor().process(batch(event("Ouvi, vai sem cebola!", time = now, own = true)))
+        assertTrue(acesos().isEmpty())
     }
 
 }

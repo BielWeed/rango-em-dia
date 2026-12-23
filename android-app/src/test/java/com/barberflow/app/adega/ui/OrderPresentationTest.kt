@@ -9,6 +9,9 @@ import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Temperature
 import com.barberflow.app.cardapio.Recebimento
+import com.barberflow.app.conversation.HumanWaiting
+import com.barberflow.app.data.HandoffRow
+import com.barberflow.app.data.MessagingBindingEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -580,5 +583,65 @@ class OrderPresentationTest {
         // As outras etiquetas não mudam de texto.
         assertEquals("CLIENTE NOVO", with.badgeText(OrderBadge.NEW_CUSTOMER))
         assertEquals("TROCAR CASCO", with.badgeText(OrderBadge.BOTTLE_EXCHANGE))
+    }
+
+    @Test
+    fun `pedidoTemRecadoSemResposta checks every status and millisecond boundary`() {
+        val created = 10_000L
+        val handoff = 20_000L
+
+        // Acende em NEW e ACCEPTED quando o handoff é mais novo que o pedido e sem resposta/devolução.
+        assertTrue(pedidoTemRecadoSemResposta(created, OrderStatus.NEW, created + 1, pausedAt = 0L, automationSince = 0L))
+        assertTrue(pedidoTemRecadoSemResposta(created, OrderStatus.ACCEPTED, created + 1, pausedAt = 0L, automationSince = 0L))
+
+        // Apaga quando o pedido já saiu, foi entregue ou cancelado.
+        for (status in listOf(OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED, OrderStatus.CANCELLED)) {
+            assertFalse("$status não acende", pedidoTemRecadoSemResposta(created, status, handoff, pausedAt = 0L, automationSince = 0L))
+        }
+
+        // Limite contra createdAt: nulo, 1 ms antes e igual não acendem; só 1 ms depois.
+        assertFalse(pedidoTemRecadoSemResposta(created, OrderStatus.NEW, null, pausedAt = 0L, automationSince = 0L))
+        assertFalse(pedidoTemRecadoSemResposta(created, OrderStatus.NEW, created - 1, pausedAt = 0L, automationSince = 0L))
+        assertFalse(pedidoTemRecadoSemResposta(created, OrderStatus.NEW, created, pausedAt = 0L, automationSince = 0L))
+
+        // Limite da resposta da casa (pausedAt): 1 ms antes continua aceso; igual ou depois apaga.
+        assertTrue(pedidoTemRecadoSemResposta(created, OrderStatus.NEW, handoff, pausedAt = handoff - 1, automationSince = 0L))
+        assertFalse(pedidoTemRecadoSemResposta(created, OrderStatus.NEW, handoff, pausedAt = handoff, automationSince = 0L))
+        assertFalse(pedidoTemRecadoSemResposta(created, OrderStatus.NEW, handoff, pausedAt = handoff + 1, automationSince = 0L))
+
+        // Limite da devolução ao robô (automationSince): 1 ms antes continua aceso; igual ou depois apaga.
+        assertTrue(pedidoTemRecadoSemResposta(created, OrderStatus.ACCEPTED, handoff, pausedAt = 0L, automationSince = handoff - 1))
+        assertFalse(pedidoTemRecadoSemResposta(created, OrderStatus.ACCEPTED, handoff, pausedAt = 0L, automationSince = handoff))
+        assertFalse(pedidoTemRecadoSemResposta(created, OrderStatus.ACCEPTED, handoff, pausedAt = 0L, automationSince = handoff + 1))
+    }
+
+    @Test
+    fun `pedidosComRecadoSemResposta handles two open orders, missing binding and non-handoff keys`() {
+        val chat = "wa:" + "a".repeat(64)
+        val outroChat = "wa:" + "b".repeat(64)
+        val p1 = simpleOrder("o1", 1, OrderStatus.NEW, 2_000L, createdAt = 10_000L).order.copy(conversationId = chat)
+        val p2 = simpleOrder("o2", 2, OrderStatus.ACCEPTED, 2_000L, createdAt = 20_000L).order.copy(conversationId = chat)
+        val semConversa = simpleOrder("o3", 3, OrderStatus.NEW, 2_000L, createdAt = 10_000L).order.copy(conversationId = null)
+        val semVinculo = simpleOrder("o4", 4, OrderStatus.NEW, 2_000L, createdAt = 10_000L).order.copy(conversationId = outroChat)
+        val binding = MessagingBindingEntity(chat, "Ana", "cli-1", paused = false, lastSeenAt = 30_000L, pausedAt = 0L, automationSince = 0L)
+
+        // Recado entre p1 e p2 acende só no primeiro; o segundo nasceu depois desse recado.
+        val entreOsDois = listOf(HandoffRow(chat, HumanWaiting.handoffKey(chat, 15_000L, "e1")))
+        assertEquals(setOf("o1"), pedidosComRecadoSemResposta(listOf(p1, p2, semConversa, semVinculo), listOf(binding), entreOsDois))
+
+        // Recado posterior aos dois acende nos dois; sem vínculo ou sem conversa nunca acende.
+        val depoisDosDois = entreOsDois + listOf(
+            HandoffRow(chat, HumanWaiting.handoffKey(chat, 25_000L, "e2")),
+            HandoffRow(outroChat, HumanWaiting.handoffKey(outroChat, 25_000L, "e3")),
+        )
+        assertEquals(setOf("o1", "o2"), pedidosComRecadoSemResposta(listOf(p1, p2, semConversa, semVinculo), listOf(binding), depoisDosDois))
+
+        // Lembrete wait:, comprovante Pix (|p:) e chave de outra conversa nunca acendem.
+        val naoHandoff = listOf(
+            HandoffRow(chat, HumanWaiting.waitKey(chat, 30_000L, "w1")),
+            HandoffRow(chat, "reply:pix1|p:o1"),
+            HandoffRow(chat, HumanWaiting.handoffKey(outroChat, 30_000L, "e4")),
+        )
+        assertEquals(emptySet<String>(), pedidosComRecadoSemResposta(listOf(p1, p2), listOf(binding), naoHandoff))
     }
 }

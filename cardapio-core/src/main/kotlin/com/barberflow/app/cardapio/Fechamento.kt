@@ -132,7 +132,7 @@ fun entende(p: Pedido, texto: String, loja: LojaNoTurno? = null): Boolean {
             if (VOLTAR in p.mostrados && nomeSimples(texto) in VOLTA_A_LISTA) return true
             lerEscolhas(listOf(texto), p.mostrados.size, Limite(1, 1))
         }
-        pediuVoltar(m, listOf(texto)) -> return true
+        pediuVoltar(listOf(texto)) -> return true
         m.tela == Tela.QUANTAS -> lerQuantidades(listOf(texto), m.escolhidos.size)
         m.tela == Tela.QUANTIDADE -> lerQuantidades(listOf(texto), 1)
         saidaSozinha(m, listOf(texto), VOLTAR) -> return true

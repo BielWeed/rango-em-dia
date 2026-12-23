@@ -13,14 +13,70 @@ import com.barberflow.app.adega.domain.Temperature
 import com.barberflow.app.adega.domain.horaDoEncerramento
 import com.barberflow.app.adega.domain.summarizeOrders
 import com.barberflow.app.clientesconversas.formatDiaMesCurto
+import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.cardapio.ParteDoPreparo
 import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.preparoDaLinha
+import com.barberflow.app.conversation.HumanWaiting
+import com.barberflow.app.data.HandoffRow
+import com.barberflow.app.data.MessagingBindingEntity
 import java.time.Instant
 import java.time.ZoneId
 
 private const val MILLIS_PER_MINUTE = 60_000L
 private const val DEFAULT_CUSTOMER_NAME = "Cliente"
+internal const val ORDER_MESSAGE_NOTICE = "O cliente mandou outra mensagem. Leia no WhatsApp."
+
+/**
+ * Recado do cliente (`handoff:`) mais novo que o pedido e ainda sem resposta da casa.
+ * Não usa `attentionReason`, porque o "0" do cliente limpa esse campo sem a casa ter lido o recado.
+ */
+internal fun pedidoTemRecadoSemResposta(
+    createdAt: Long,
+    status: OrderStatus,
+    ultimoHandoffEm: Long?,
+    pausedAt: Long,
+    automationSince: Long,
+): Boolean =
+    (status == OrderStatus.NEW || status == OrderStatus.ACCEPTED) &&
+        ultimoHandoffEm != null &&
+        ultimoHandoffEm > createdAt &&
+        pausedAt < ultimoHandoffEm &&
+        automationSince < ultimoHandoffEm
+
+/** Maior hora de `handoff:` por conversa entre as linhas da fila (ignora `wait:`, comprovante e outras chaves). */
+internal fun ultimosHandoffsPorConversa(rows: List<HandoffRow>): Map<String, Long> = buildMap {
+    for (row in rows) {
+        val at = HumanWaiting.handoffTime(row.conversationId, row.deduplicationKey) ?: continue
+        val prev = get(row.conversationId)
+        if (prev == null || at > prev) put(row.conversationId, at)
+    }
+}
+
+/**
+ * Recado mais novo da conversa. Áudio e foto não chamam a casa por `handoff:`, só marcam a conversa, e muito cliente manda a mudança
+ * por áudio. O comprovante de Pix tem aviso próprio e fica de fora.
+ */
+internal fun ultimoRecadoEm(binding: MessagingBindingEntity, handoffs: Map<String, Long>): Long? = listOfNotNull(
+    handoffs[binding.conversationId],
+    binding.attentionAt?.takeIf { binding.attentionReason == AttentionReason.MEDIA.name },
+).maxOrNull()
+
+/** Ids dos pedidos com recado sem resposta, seguindo a ligação exata pedido ↔ conversa (`order.conversationId`). */
+internal fun pedidosComRecadoSemResposta(
+    orders: List<Order>,
+    bindings: List<MessagingBindingEntity>,
+    handoffRows: List<HandoffRow>,
+): Set<String> {
+    val handoffs = ultimosHandoffsPorConversa(handoffRows)
+    val byConversation = bindings.associateBy { it.conversationId }
+    return orders.asSequence()
+        .filter { o ->
+            val b = o.conversationId?.let(byConversation::get) ?: return@filter false
+            pedidoTemRecadoSemResposta(o.createdAt, o.status, ultimoRecadoEm(b, handoffs), b.pausedAt, b.automationSince)
+        }
+        .mapTo(HashSet()) { it.id }
+}
 
 internal enum class OrderBadge(val text: String) {
     PICKUP("RETIRADA NA CASA"),

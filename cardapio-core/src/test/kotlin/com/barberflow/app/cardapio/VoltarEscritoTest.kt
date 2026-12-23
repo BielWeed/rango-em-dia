@@ -305,4 +305,13 @@ class VoltarEscritoTest {
         }
         assertEquals("carrinho intacto", 1, normal.p.montagem.carrinho.size)
     }
+
+    /** Quatro "voltar" seguidos na primeira lista contavam erro e chamavam a casa. */
+    @Test fun voltarNaPrimeiraListaNuncaEErro() {
+        for (cardapio in listOf(marmita(), esfirras())) {
+            val vazio = Conversa(cardapio).comeca(); val primeira = vazio.m.tela
+            repeat(5) { vazio.diz("voltar"); assertTrue("$primeira", vazio.passo is Passo.Mostrar); assertEquals(primeira, vazio.m.tela) }
+        }
+        val c = marmitaPronta(); repeat(6) { c.diz("voltar"); assertTrue((c.a as Andamento.Falar).entendeu); assertEquals(1, c.p.montagem.carrinho.size) }
+    }
 }
