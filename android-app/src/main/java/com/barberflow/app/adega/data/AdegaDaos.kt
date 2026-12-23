@@ -190,6 +190,9 @@ interface OrderDao {
     @Query("SELECT * FROM orders WHERE status = 'NEW' AND createdAt >= :from ORDER BY createdAt ASC, orderNumber ASC")
     suspend fun waitingOrdersSince(from: Long): List<OrderEntity>
 
+    @Query("SELECT COUNT(*) FROM orders WHERE status = 'NEW'")
+    fun observeWaitingCount(): Flow<Int>
+
     @Query("SELECT * FROM orders WHERE clientId = :clientId ORDER BY createdAt DESC, orderNumber DESC LIMIT 1")
     suspend fun newestOrderForClient(clientId: String): OrderEntity?
 

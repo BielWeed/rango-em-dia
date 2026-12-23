@@ -354,6 +354,14 @@ internal class RobotAlerts(
             false
         }
 
+        /** Desligado, ou ligado sem som ("Silencioso"): o aviso até aparece, mas ninguém no fogão fica sabendo. */
+        internal fun isChannelMute(context: Context, channelId: String): Boolean = try {
+            context.getSystemService(NotificationManager::class.java)?.getNotificationChannel(channelId)
+                ?.let { it.importance < NotificationManager.IMPORTANCE_DEFAULT || it.sound == null } ?: false
+        } catch (_: Exception) {
+            false
+        }
+
         internal fun canPost(context: Context): Boolean {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -373,17 +381,17 @@ internal class RobotAlerts(
          */
         fun alertsState(context: Context): RobotAlertsState {
             val app = context.applicationContext ?: context
-            if (!canPost(app) || isChannelBlocked(app, CHANNEL_PARADO)) {
+            if (!canPost(app) || isChannelMute(app, CHANNEL_PARADO)) {
                 return RobotAlertsState.StopAlertsOff
             }
             val blocked = ArrayList<String>(3)
-            if (isChannelBlocked(app, StoreRequestAlerts.CHANNEL_ID)) {
+            if (isChannelMute(app, StoreRequestAlerts.CHANNEL_ID)) {
                 blocked += StoreRequestAlerts.CHANNEL_NAME
             }
-            if (isChannelBlocked(app, BlindWindowNotice.CHANNEL_ID)) {
+            if (isChannelMute(app, BlindWindowNotice.CHANNEL_ID)) {
                 blocked += BlindWindowNotice.CHANNEL_NAME
             }
-            if (isChannelBlocked(app, OrderAlerts.CHANNEL_ID)) {
+            if (isChannelMute(app, OrderAlerts.CHANNEL_ID)) {
                 blocked += OrderAlerts.CHANNEL_NAME
             }
             return if (blocked.isEmpty()) {

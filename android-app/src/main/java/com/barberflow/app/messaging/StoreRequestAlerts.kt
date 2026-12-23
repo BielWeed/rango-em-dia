@@ -75,7 +75,7 @@ internal class StoreRequestAlerts(
     }
 
     /** Tira os avisos desta conversa da bandeja. Nunca lança. */
-    fun cancel(conversationId: String) = tirar(conversationId, NOTIFICATION_ID, AvisoDeOlhar.NOTIFICATION_ID, AvisoDeOlhar.RECADO_ID)
+    fun cancel(conversationId: String) = tirar(conversationId, NOTIFICATION_ID, AvisoDeOlhar.NOTIFICATION_ID, AvisoDeOlhar.RECADO_ID, AvisoDeOlhar.PIX_ID)
 
     /** O CLIENTE voltou ao robô com "0": só o pedido de atendimento acabou. O comprovante que a casa ainda não viu continua na bandeja. */
     fun clienteVoltou(conversationId: String) = tirar(conversationId, NOTIFICATION_ID)
@@ -149,6 +149,7 @@ internal class StoreRequestAlerts(
             NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_HIGH).apply {
                 lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                 description = "Avisa quando um cliente pede para falar com a casa e o robô passa a só avisar que a casa vai responder."
+                enableVibration(true)
             },
         )
     }

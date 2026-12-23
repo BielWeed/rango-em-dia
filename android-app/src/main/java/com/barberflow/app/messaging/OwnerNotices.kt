@@ -188,6 +188,7 @@ internal object OwnerNoticeDelivery {
                 if (active.id == StoreRequestAlerts.NOTIFICATION_ID ||
                     active.id == AvisoDeOlhar.NOTIFICATION_ID ||
                     active.id == AvisoDeOlhar.RECADO_ID ||
+                    active.id == AvisoDeOlhar.PIX_ID ||
                     active.id == OrderAlerts.NOTIFICATION_ID ||
                     active.id == BlindWindowNotice.NOTIFICATION_ID
                 ) {
@@ -317,14 +318,21 @@ internal class OrderAlerts(
                 if (active.id != NOTIFICATION_ID || notification.flags and Notification.FLAG_INSISTENT == 0) continue
                 // Só tirar o aviso corta o som que já está tocando: trocar por um mudo no lugar deixa tocar. Ele volta em seguida, sem som.
                 manager.cancel(active.tag, active.id)
-                // O lembrete some de vez: a fila de Pedidos, que abriu agora, diz a mesma coisa.
-                if (active.tag == PedidoEsperando.TAG_AVISO) continue
                 val mudo = NotificationCompat.Builder(context, notification).setSilent(true).build()
                 mudo.flags = mudo.flags and Notification.FLAG_INSISTENT.inv()
                 manager.notify(active.tag, active.id, mudo)
             }
         } catch (error: Exception) {
             Log.w(TAG, "não consegui calar o aviso de pedido: ${error.javaClass.simpleName}")
+        }
+    }
+
+    /** A fila de Pedidos abriu e diz a mesma coisa que o lembrete. Quem encostou em outra tela só cala o toque. Nunca lança. */
+    fun tirarLembrete() {
+        try {
+            context.getSystemService(NotificationManager::class.java)?.cancel(PedidoEsperando.TAG_AVISO, NOTIFICATION_ID)
+        } catch (error: Exception) {
+            Log.w(TAG, "não consegui tirar o lembrete de pedido: ${error.javaClass.simpleName}")
         }
     }
 
@@ -347,6 +355,7 @@ internal class OrderAlerts(
             NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_HIGH).apply {
                 lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                 description = "Avisa quando o robô grava um pedido novo ou quando um pedido é cancelado."
+                enableVibration(true)
             },
         )
     }

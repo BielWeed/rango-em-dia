@@ -11,12 +11,16 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -66,6 +70,8 @@ fun AppShell(
     state: AppNavigationState,
     onStateChange: (AppNavigationState) -> Unit,
     backBlocked: Boolean = false,
+    /** Pedidos que ninguém aceitou nem recusou: o número fica na aba, para quem está em outra tela. */
+    pedidosNovos: Int = 0,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val back = state.onBack()
@@ -81,7 +87,16 @@ fun AppShell(
                         NavigationBarItem(
                             selected = selected,
                             onClick = { onStateChange(state.navigate(Destination.Tab(tab))) },
-                            icon = { Icon(tab.icon(), contentDescription = null) },
+                            icon = {
+                                if (tab == MainTab.PEDIDOS && pedidosNovos > 0) {
+                                    val dito = if (pedidosNovos == 1) "1 pedido novo" else "$pedidosNovos pedidos novos"
+                                    BadgedBox(badge = { Badge { Text(if (pedidosNovos > 99) "99+" else "$pedidosNovos", Modifier.clearAndSetSemantics { contentDescription = dito }) } }) {
+                                        Icon(tab.icon(), contentDescription = null)
+                                    }
+                                } else {
+                                    Icon(tab.icon(), contentDescription = null)
+                                }
+                            },
                             label = {
                                 Text(tab.label, style = MaterialTheme.typography.labelMedium.copy(
                                     letterSpacing = 0.sp, fontSize = 12.sp,

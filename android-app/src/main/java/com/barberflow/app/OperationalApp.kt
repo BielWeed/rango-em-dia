@@ -504,10 +504,11 @@ internal fun OperationalApp(
     val tabStates = rememberSaveableStateHolder()
     // Exportar, restaurar ou apagar em andamento: o voltar (Android e seta) não tira o usuário da Cópia de segurança no meio.
     val backBlocked = busy && destination == Destination.InstalacaoItem(InstallItem.COPIA)
+    val pedidosNovos by remember(db) { db.orders().observeWaitingCount().catch { emit(0) } }.collectAsState(0)
     // A tela aberta pode ocupar o pé (a faixa Desfazer de Clientes): o aviso geral sobe esse tanto em vez de cobri-la.
     val feedbackBottomReserve = remember { mutableStateOf(0.dp) }
     CompositionLocalProvider(LocalOperationalExecutionState provides executionState) {
-        AppShell(state = nav, onStateChange = go, backBlocked = backBlocked) {
+        AppShell(state = nav, onStateChange = go, backBlocked = backBlocked, pedidosNovos = pedidosNovos) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (destination) {

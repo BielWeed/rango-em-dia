@@ -288,6 +288,8 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     val outrosAbertos = remember(orders) { OpenOrderPolicy.outrosAbertos(orders) }
     val atendidos = remember(orders) { orders.filter { it.status != OrderStatus.NEW }.mapTo(HashSet()) { it.id } }
     LaunchedEffect(atendidos) { OrderAlerts(context).tirarAtendidos(atendidos) }
+    val esperandoResposta = remember(orders) { orders.any { it.status == OrderStatus.NEW } }
+    LaunchedEffect(esperandoResposta) { OrderAlerts(context).tirarLembrete() }
 
     val zonedNow = remember(nowEpochMs, zone) { Instant.ofEpochMilli(nowEpochMs).atZone(zone) }
     val dateHeader = remember(zoneLoaded, businessDate) { if (zoneLoaded) formatTodayDateHeader(businessDate) else "" }

@@ -11,6 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -30,9 +31,32 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
         assertEquals("1 pedido esperando a casa", aviso.title())
         assertTrue("toca até alguém reagir", aviso.flags and Notification.FLAG_INSISTENT != 0)
         assertTrue("nada do cliente no lembrete", "Lucas" !in aviso.extras.toString())
-        OrderAlerts(context).calar(); assertNull(orderPosted(PedidoEsperando.TAG_AVISO))
+        OrderAlerts(context).calar()
+        assertTrue("encostou em outra tela: cala, mas o aviso fica", requireNotNull(orderPosted(PedidoEsperando.TAG_AVISO)).flags and Notification.FLAG_INSISTENT == 0)
+        OrderAlerts(context).tirarLembrete(); assertNull("abriu a fila de Pedidos", orderPosted(PedidoEsperando.TAG_AVISO))
         PedidoEsperando.conferir(context, db, chegou + 15 * 60_000L); assertNotNull(orderPosted(PedidoEsperando.TAG_AVISO))
         assertNull("depois do segundo, silêncio", alarmes.peekNextScheduledAlarm())
+    }
+
+    /** O Android matou o app depois de gravar o pedido e antes de avisar: sem isto, a casa não ficava sabendo de jeito nenhum. */
+    @Test fun `the robot coming back arms the reminder of an order that never warned`() = runBlocking {
+        val chegou = pede()
+        fun lembretes() = alarmes.scheduledAlarms.filter { shadowOf(it.operation).savedIntent.action == PedidoEsperando.ACTION }
+        lembretes().forEach { context.getSystemService(AlarmManager::class.java).cancel(requireNotNull(it.operation)) }
+        assertTrue(lembretes().isEmpty())
+        MessagingSettings(context).apply { operationalEnabled = true; paused = false }
+        val servico = Robolectric.buildService(WhatsAppNotificationService::class.java).create()
+        try {
+            servico.get().databaseProvider = { db }
+            servico.get().clock = { chegou + 60_000L }
+            servico.get().activeNotificationsProvider = { emptyArray() }
+            servico.get().onListenerConnected()
+            var vezes = 0
+            while (lembretes().isEmpty() && vezes++ < 200) Thread.sleep(25)
+            assertEquals(1, lembretes().size)
+        } finally {
+            servico.destroy()
+        }
     }
 
     @Test fun `accepted or refused orders never ring again`() = runBlocking {
@@ -46,7 +70,7 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
         val chegou = pede()
         PedidoEsperando.aoLigar(context, db, chegou + 2 * 60_000L)
         assertNotNull(orderPosted(PedidoEsperando.TAG_AVISO)); assertNotNull(alarmes.peekNextScheduledAlarm())
-        OrderAlerts(context).calar()
+        OrderAlerts(context).tirarLembrete()
         PedidoEsperando.aoLigar(context, db, chegou + 2 * 3_600_000L)
         assertNull("pedido de horas atrás não toca toda vez que o celular liga", orderPosted(PedidoEsperando.TAG_AVISO))
     }

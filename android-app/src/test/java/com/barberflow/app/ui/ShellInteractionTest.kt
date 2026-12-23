@@ -195,6 +195,17 @@ class ShellInteractionTest : ShellHarness() {
         assertTrue("de Pedidos o voltar sai do app", activity.isFinishing)
     }
 
+    @Test fun `the Pedidos tab counts the orders nobody answered, seen from any tab`() {
+        val activity = launch(AppNavigationState())
+        activity.click("Clientes"); activity.shows("Nenhum cliente ainda")
+        fun numero() = roots(activity).flatMap { it.walk().toList() }.flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }.filter { "pedido novo" in it || "pedidos novos" in it }
+        assertTrue(numero().isEmpty())
+        kotlinx.coroutines.runBlocking { db.orders().insertOrder(com.barberflow.app.testOrderEntity("ped-1", orderNumber = 1, status = "NEW", createdAt = 1_000L)) }
+        var vezes = 0
+        while (numero().isEmpty() && vezes++ < 200) { Thread.sleep(25); settle() }
+        assertEquals(listOf("1 pedido novo"), numero().distinct())
+    }
+
     @Test fun `bottom bar tap moves between tabs`() {
         val activity = launch(AppNavigationState())
         activity.click("Clientes")

@@ -369,6 +369,6 @@ internal const val ALERTS_OFF_TEXT = "Avisos desligados: se o robô parar, você
 /** Frase para quando o aviso de parada segue ligado, mas canais específicos foram desligados no celular. */
 internal fun blockedAlertsText(channelNames: List<String>): String = when (channelNames.size) {
     0 -> "Há avisos desligados no celular"
-    1 -> "Aviso desligado no celular: ${channelNames[0]}"
-    else -> "Avisos desligados no celular: ${channelNames.dropLast(1).joinToString(", ")} e ${channelNames.last()}"
+    1 -> "Aviso desligado ou sem som no celular: ${channelNames[0]}"
+    else -> "Avisos desligados ou sem som no celular: ${channelNames.dropLast(1).joinToString(", ")} e ${channelNames.last()}"
 }

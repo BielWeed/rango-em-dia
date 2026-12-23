@@ -64,7 +64,9 @@ internal class AvisoDeOlhar(context: Context) {
         const val NOTIFICATION_ID = 7120
         /** O recado que o cliente deixou antes de voltar ao robô: aviso à parte, para não tomar o lugar do comprovante de Pix. */
         const val RECADO_ID = 7122
-        private fun idDe(motivo: AttentionReason) = if (motivo == AttentionReason.HUMAN) RECADO_ID else NOTIFICATION_ID
+        /** Comprovante é dinheiro: o áudio ou a localização que vem logo depois não pode tomar o lugar dele na bandeja. */
+        const val PIX_ID = 7123
+        private fun idDe(motivo: AttentionReason) = when (motivo) { AttentionReason.HUMAN -> RECADO_ID; AttentionReason.PIX_RECEIPT -> PIX_ID; else -> NOTIFICATION_ID }
         const val TITULO_PUBLICO = "Um cliente precisa da casa"
 
         fun titulo(quem: String, motivo: AttentionReason): String = when (motivo) {
