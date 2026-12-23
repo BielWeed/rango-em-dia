@@ -31,7 +31,14 @@ data class InboundEventEntity(@PrimaryKey val eventKey: String, val receivedAt: 
  */
 const val OUTBOX_ACKNOWLEDGED_UNCERTAIN: Long = -1L
 
-@Entity(tableName = "outbox", indices = [Index(value = ["deduplicationKey"], unique = true)])
+@Entity(
+    tableName = "outbox",
+    indices = [
+        Index(value = ["deduplicationKey"], unique = true),
+        Index(value = ["conversationId", "state"]),
+        Index(value = ["state"]),
+    ],
+)
 data class OutboxEntity(
     @PrimaryKey val id: String,
     val conversationId: String,
@@ -40,6 +47,7 @@ data class OutboxEntity(
     val state: String = "PENDING",
     val attempts: Int = 0,
     @ColumnInfo(defaultValue = "0") val nextAttemptAt: Long = 0,
+    @ColumnInfo(defaultValue = "0") val createdAt: Long = 0,
 )
 
 /** A mensagem saiu ou pode ter saído: enviada, incerta, ou incerta que a dona já conferiu. */
@@ -66,7 +74,7 @@ data class ConversationPreferencesEntity(
     }
 }
 
-@Entity(tableName = "messaging_bindings")
+@Entity(tableName = "messaging_bindings", indices = [Index(value = ["clientId"])])
 data class MessagingBindingEntity(
     @PrimaryKey val conversationId: String,
     val displayLabel: String,
@@ -207,6 +215,38 @@ interface AppDao {
     @Query("UPDATE outbox SET nextAttemptAt=:at WHERE id=:id AND state='SENT'") suspend fun markOutboxSentAt(id: String, at: Long)
     @Query("UPDATE outbox SET state='FAILED', nextAttemptAt=$OUTBOX_ACKNOWLEDGED_UNCERTAIN WHERE state='UNCERTAIN'")
     suspend fun acknowledgeUncertainOutbox(): Int
+
+    /** Poda chaves antigas de mensagem; preserva marcas permanentes da dona (todas têm prefixo com ':'). */
+    @Query(
+        "DELETE FROM inbound_events " +
+            "WHERE receivedAt < :cutoff " +
+            "AND instr(eventKey, ':') = 0",
+    )
+    suspend fun pruneOldInboundMessageEvents(cutoff: Long): Int
+
+    /**
+     * Poda linhas encerradas da fila de saída com mais de 30 dias (ou legadas sem data após [legacyMinNewer]
+     * linhas mais novas na mesma conversa), preservando estados ativos/desconhecidos, falhas ainda mostradas
+     * à dona, confirmações/Pix de pedidos abertos e avisos de espera em conversas ainda em HANDOFF.
+     */
+    @Query(
+        "DELETE FROM outbox " +
+            "WHERE state IN ('SENT', 'FAILED', 'CANCELLED', 'MANUAL_NOTIFY') " +
+            "AND ((createdAt > 0 AND createdAt < :cutoff) " +
+            "OR (createdAt = 0 AND (SELECT COUNT(*) FROM outbox newer WHERE newer.conversationId = outbox.conversationId AND newer.rowid > outbox.rowid) >= :legacyMinNewer)) " +
+            "AND (:hasProtectedIds = 0 OR id NOT IN (:protectedIds)) " +
+            "AND NOT (deduplicationKey LIKE 'confirm:%' AND (" +
+            "(instr(deduplicationKey, '|o:') > 0 AND EXISTS (SELECT 1 FROM orders o WHERE o.id = substr(outbox.deduplicationKey, instr(outbox.deduplicationKey, '|o:') + 3) AND o.status NOT IN ('DELIVERED', 'CANCELLED'))) " +
+            "OR (instr(deduplicationKey, '|o:') = 0 AND EXISTS (SELECT 1 FROM orders o WHERE o.conversationId = outbox.conversationId AND o.status NOT IN ('DELIVERED', 'CANCELLED'))))) " +
+            "AND NOT (instr(deduplicationKey, '|pix:') > 0 AND EXISTS (SELECT 1 FROM orders o WHERE o.id = substr(outbox.deduplicationKey, instr(outbox.deduplicationKey, '|pix:') + 5) AND o.status NOT IN ('DELIVERED', 'CANCELLED'))) " +
+            "AND NOT ((deduplicationKey LIKE 'handoff:%' OR deduplicationKey LIKE 'wait:%') AND EXISTS (SELECT 1 FROM conversation_sessions s WHERE s.conversationId = outbox.conversationId AND s.step IN ('HANDOFF', 'HUMAN')))",
+    )
+    suspend fun pruneOldOutbox(
+        cutoff: Long,
+        legacyMinNewer: Int,
+        hasProtectedIds: Int,
+        protectedIds: List<String>,
+    ): Int
 }
 
 @Database(
@@ -231,7 +271,7 @@ interface AppDao {
         ErasedClientEntity::class,
         RestauranteEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {

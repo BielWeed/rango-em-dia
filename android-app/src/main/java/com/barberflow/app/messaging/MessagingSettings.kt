@@ -200,6 +200,12 @@ class MessagingSettings(
         clean.isNotEmpty() && clean in readWarnedConfirmationOutboxIds()
     }
 
+    /** IDs da outbox ligados a avisos de confirmação ainda mostrados à dona (enquanto ela não tocou "Já conferi"). */
+    internal fun activeWarnedConfirmationOutboxIds(): Set<String> = synchronized(operationalLock) {
+        if (readDismissedConfirmationWarnings().isEmpty()) emptySet()
+        else readWarnedConfirmationOutboxIds().toSet()
+    }
+
     /**
      * O cliente apagou os dados: o nome dele sai dos avisos guardados. O aviso fica, sem nome, porque a casa ainda precisa conferir a conversa.
      */

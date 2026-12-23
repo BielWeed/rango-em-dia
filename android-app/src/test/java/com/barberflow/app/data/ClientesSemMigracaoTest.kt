@@ -40,15 +40,15 @@ class ClientesSemMigracaoTest {
         return listOf(File(path), File("android-app/$path")).first { it.isDirectory }
     }
 
-    @Test fun `database stays at version 7 and no schema 8 file exists`() {
-        assertEquals(7, db.openHelper.writableDatabase.version)
+    @Test fun `database stays at version 8 and clientes dao matches exported schema hash`() {
+        assertEquals(8, db.openHelper.writableDatabase.version)
         val dir = schemaDir()
-        assertTrue(File(dir, "7.json").isFile)
-        assertFalse(File(dir, "8.json").exists())
+        assertTrue(File(dir, "8.json").isFile)
+        assertFalse(File(dir, "9.json").exists())
         val highest = dir.listFiles().orEmpty().mapNotNull { it.nameWithoutExtension.toIntOrNull() }.max()
-        assertEquals(7, highest)
-        // O DAO novo não entra no identity hash: o banco recém-criado tem exatamente o hash que o 7.json promete.
-        val expectedHash = JSONObject(File(dir, "7.json").readText()).getJSONObject("database").getString("identityHash")
+        assertEquals(8, highest)
+        // O DAO de clientes não entra no identity hash: o banco recém-criado tem exatamente o hash que o 8.json promete.
+        val expectedHash = JSONObject(File(dir, "8.json").readText()).getJSONObject("database").getString("identityHash")
         val actualHash = db.openHelper.readableDatabase.query("SELECT identity_hash FROM room_master_table WHERE id = 42").use {
             assertTrue(it.moveToFirst())
             it.getString(0)

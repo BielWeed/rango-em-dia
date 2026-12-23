@@ -15,6 +15,7 @@ import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
 import com.barberflow.app.adega.data.resolveStoreTimeZone
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.BancoDanificado
+import com.barberflow.app.data.DatabasePruner
 import com.barberflow.app.update.UpdateBackgroundCheck
 import com.barberflow.app.update.UpdateNotification
 import java.time.ZoneId
@@ -231,6 +232,12 @@ internal object RobotWatchdog {
                 UpdateBackgroundCheck.runIfDue(app)
             } catch (error: Exception) {
                 Log.w(TAG, "checagem de atualização no vigia falhou: ${error.javaClass.simpleName}")
+            }
+            // Poda diária fora do caminho da resposta; isolada para nunca derrubar o vigia.
+            try {
+                DatabasePruner.runIfDue(app, now = clock)
+            } catch (error: Exception) {
+                Log.w(TAG, "poda do banco no vigia falhou: ${error.javaClass.simpleName}")
             }
         }
     }

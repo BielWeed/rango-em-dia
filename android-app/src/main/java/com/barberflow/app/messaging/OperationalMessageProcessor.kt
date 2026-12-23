@@ -1012,7 +1012,7 @@ class OperationalMessageProcessor(
                         reminderPending = false
                         val id = "reply:${event.eventKey}"
                         val key = HumanWaiting.waitKey(batch.identityHash, currentTime, event.eventKey)
-                        if (dao.enqueue(OutboxEntity(id, batch.identityHash, HumanWaiting.REMINDER, key)) != -1L) {
+                        if (dao.enqueue(OutboxEntity(id, batch.identityHash, HumanWaiting.REMINDER, key, createdAt = currentTime)) != -1L) {
                             humanNoticeId = id
                             // "A casa já foi avisada" tem de ser verdade agora, e não só da primeira vez.
                             ownerNotices += OwnerNotice.StoreRequested(batch.identityHash, currentTime)

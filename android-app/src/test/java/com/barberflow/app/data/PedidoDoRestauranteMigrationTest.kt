@@ -72,7 +72,7 @@ class PedidoDoRestauranteMigrationTest {
         val db = abrir()
         try {
             val lido = runBlocking { OrderStore(db).order("o1") }!!
-            assertEquals(7, db.openHelper.writableDatabase.version)
+            assertEquals(8, db.openHelper.writableDatabase.version)
             assertEquals(listOf(7, 7_190L, 10_000L, "Rua A, 1", "Ana"), listOf(lido.order.orderNumber, lido.order.totalCents, lido.order.cashChangeForCents, lido.order.deliveryAddress, lido.order.customerNameSnapshot))
             assertEquals(Recebimento.ENTREGA, lido.order.recebimento); assertEquals("", lido.order.observacao); assertNull(lido.order.previsaoDe); assertNull(lido.order.previsaoAte)
             assertEquals("Heineken", lido.items.single().productNameSnapshot); assertNull(lido.items.single().detailsJson)

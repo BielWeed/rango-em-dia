@@ -16,11 +16,16 @@ object ManualNotifyEcho {
     private val CONVERSATION_ID_REGEX = Regex("wa:[0-9a-f]{64}")
     private const val MAX_BODY_LENGTH = 4096
 
-    suspend fun record(db: AppDatabase, conversationId: String, body: String): String {
+    suspend fun record(
+        db: AppDatabase,
+        conversationId: String,
+        body: String,
+        now: Long = System.currentTimeMillis(),
+    ): String {
         require(conversationId.matches(CONVERSATION_ID_REGEX)) { "Invalid conversation id" }
         require(body.isNotBlank() && body.length <= MAX_BODY_LENGTH) { "Invalid manual notify body" }
         val id = "$KEY_PREFIX${UUID.randomUUID()}"
-        val inserted = db.dao().enqueue(OutboxEntity(id, conversationId, body, id, state = STATE))
+        val inserted = db.dao().enqueue(OutboxEntity(id, conversationId, body, id, state = STATE, createdAt = now))
         check(inserted != -1L) { "Failed to record manual notify echo" }
         return id
     }

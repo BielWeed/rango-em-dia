@@ -90,7 +90,20 @@ object AppMigrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+    /**
+     * 7 -> 8: data de criação em `outbox` (`0` = linha antiga sem data) e índices para consultas por conversa/estado
+     * em `outbox` e por cliente em `messaging_bindings`. Aditiva e idempotente.
+     */
+    val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            addColumnIfMissing(db, "outbox", "createdAt", "INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_outbox_conversationId_state` ON `outbox` (`conversationId`, `state`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_outbox_state` ON `outbox` (`state`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_messaging_bindings_clientId` ON `messaging_bindings` (`clientId`)")
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
 
     /** Devolve `true` quando a coluna foi criada agora, `false` quando já existia. */
     private fun addColumnIfMissing(db: SupportSQLiteDatabase, table: String, column: String, type: String): Boolean {

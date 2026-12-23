@@ -441,6 +441,7 @@ class OrderConversationCoordinator(
                         state = OUTBOX_STATE_PENDING,
                         attempts = 0,
                         nextAttemptAt = 0L,
+                        createdAt = turn.now,
                     ),
                 ) != -1L,
             ) { "Reply key already exists" }
