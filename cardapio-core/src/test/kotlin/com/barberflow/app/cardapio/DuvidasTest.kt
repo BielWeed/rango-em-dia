@@ -35,6 +35,12 @@ class DuvidasTest {
         assertTrue(respostaDaCasa("ate que horas voces atendem?", loja)!!.contains(": agora, até as "))
     }
 
+    @Test fun nomeDeGenteNaoViraDuvida() {
+        for (n in listOf("joao abreu", "debora", "ana paula entler", "maria das dores", "tadeu frettes", "amanda", "jose pagano", "clara dias")) {
+            assertNull(n, respostaDaCasa(n, loja)); assertTrue(n, !falaDeOutraHora(n))
+        }
+    }
+
     @Test fun horaMarcada() {
         for (d in listOf("quero uma marmita para meio dia", "pra 12h30", "marmita pras 12h", "e pra amanha", "quero encomendar um cento", "12:30")) assertTrue(d, falaDeOutraHora(d))
         for (d in listOf("troco para 100", "rua 12, 340", "quero 2 marmitas", "voces abrem amanha?", "ate que horas?", "oi")) assertTrue(d, !falaDeOutraHora(d))

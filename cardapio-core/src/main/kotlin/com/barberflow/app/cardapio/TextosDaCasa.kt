@@ -25,8 +25,9 @@ object TextosDaCasa {
     /** Quantas opções o menu tem. A 2 aparece sempre: as boas-vindas prometem o número 5 para apagar os dados. */
     const val OPCOES_DO_MENU = 5
 
-    fun boasVindas(casa: String) =
-        "Olá! Aqui é o atendimento automático ${daCasa(casa)}.\n\nUsamos seu nome, endereço e telefone só para a entrega, feita pela casa ou pelo entregador dela. Para apagar, use o número 5 do menu.\n\n*Qual é o seu nome?*"
+    /** [resposta]: a dúvida que ele mandou na primeira mensagem ("entrega no Centro?") não fica sem resposta. */
+    fun boasVindas(casa: String, resposta: String? = null) =
+        "Olá! Aqui é o atendimento automático ${daCasa(casa)}.\n\n${resposta?.let { "$it\n\n" }.orEmpty()}Usamos seu nome, endereço e telefone só para a entrega, feita pela casa ou pelo entregador dela. Para apagar, use o número 5 do menu.\n\n*Qual é o seu nome?*"
 
     fun menu(nome: String, avisos: List<String> = emptyList()): String =
         (if (avisos.isEmpty()) "Olá, ${limpo(nome)}!" else avisos.joinToString("\n") + "\n") + "\n" + MENU

@@ -188,7 +188,10 @@ class ConversaDoRestauranteTest {
         assertTrue(p.fala, p.fala!!.startsWith("Aceitamos Pix, cartão e dinheiro.\n\n1 Fazer pedido")); assertEquals(0, p.s.invalidCount)
         assertTrue("logo na primeira mensagem", Papo("12:00").diz("vocês entregam?").fala!!.startsWith("Entregamos em "))
         val meio = naEntrega().diz("qual a taxa?"); assertEquals(Parte.RECEBER, meio.s.pedido.parte); assertTrue(meio.fala, meio.fala!!.startsWith("Entregamos em "))
-        val novo = Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz("oi", "aceita pix?"); assertEquals("Aceitamos Pix, cartão e dinheiro.\n\n*Qual é o seu nome?*", novo.fala)
+        val novo = Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz("vocês entregam?")
+        assertTrue(novo.fala, Regex("Olá! Aqui é .*\n\nEntregamos em .*\n\nUsamos seu nome.*Qual é o seu nome\\?\\*", RegexOption.DOT_MATCHES_ALL).matches(novo.fala!!))
+        novo.diz("aceita pix?"); assertEquals("Aceitamos Pix, cartão e dinheiro.\n\n*Qual é o seu nome?*", novo.fala)
+        novo.diz("onde fica?", "até que horas?"); assertEquals("dúvida não é erro", OrderStep.ASK_NAME, novo.s.step); assertEquals(OrderStep.PEDIDO, novo.diz("Ana").s.step)
     }
 
     @Test fun horaMarcadaNaoFicaNoAr() {

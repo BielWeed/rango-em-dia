@@ -72,6 +72,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             s.step == OrderStep.PEDIDO -> noPedido(s, input.text, ctx, loja)
             s.step == OrderStep.MAIN_MENU -> noMenu(s, dito, ctx, loja)
             ctx.customer.nameConfirmed && atende(s, loja) -> duvida(s, dito, loja)?.let { menu(s, ctx, loja, listOf(it)).contandoDuvida(s) } ?: inicio(s, ctx, loja)
+            !ctx.customer.nameConfirmed -> duvida(s, dito, loja)?.let { pergunta(s, ctx, it).contandoDuvida(s) } ?: pergunta(s, ctx)
             else -> inicio(s, ctx, loja)
         }
     }
@@ -143,8 +144,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         else -> s.vai(OrderStep.MAIN_MENU).diz(TextosDaCasa.menu(ctx.customer.name))
     }
 
-    private fun pergunta(s: OrderConversationState, ctx: OrderTurnContext): OrderDecision.Reply =
-        s.vai(OrderStep.ASK_NAME).diz(TextosDaCasa.boasVindas(ctx.settings.storeName), listOf(OrderEffect.MarkLgpdNoticeShown))
+    private fun pergunta(s: OrderConversationState, ctx: OrderTurnContext, resposta: String? = null): OrderDecision.Reply =
+        s.vai(OrderStep.ASK_NAME).diz(TextosDaCasa.boasVindas(ctx.settings.storeName, resposta), listOf(OrderEffect.MarkLgpdNoticeShown))
 
     private fun menu(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno, avisos: List<String> = emptyList()): OrderDecision.Reply = when {
         !ctx.customer.nameConfirmed -> pergunta(s, ctx)
@@ -154,9 +155,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun nome(s: OrderConversationState, escrito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
         if (ctx.customer.nameConfirmed) return inicio(s, ctx, loja)
-        val nome = parseOrderClientName(escrito) ?: return naoEntendeu(s) {
-            it.diz(respostaDaCasa(normalizeCommand(escrito), loja)?.let { r -> "$r\n\n*Qual é o seu nome?*" } ?: TextosDaCasa.NOME_RUIM)
-        }
+        // Antes do nome: "onde fica" sem interrogação passaria por nome de gente.
+        duvida(s, normalizeCommand(escrito), loja)?.let { return s.diz("$it\n\n*Qual é o seu nome?*").contandoDuvida(s) }
+        val nome = parseOrderClientName(escrito) ?: return naoEntendeu(s) { it.diz(TextosDaCasa.NOME_RUIM) }
         val gravar = listOf(OrderEffect.ConfirmName(nome))
         // O nome só é gravado depois deste turno, mas já vale nele: senão a conversa pergunta de novo.
         val conhecido = ctx.copy(customer = ctx.customer.copy(name = nome, nameConfirmed = true))
