@@ -217,14 +217,19 @@ class CacaGTest : OwnerNoticeHarness() {
         assertEquals(first.invalidStreak, binding().invalidStreak)
     }
 
-    @Test fun `caca G3 - listener down - chat without a binding records nothing and leaves the speech for the re-read`() = runBlocking {
+    @Test fun `caca G3 - listener down - chat without a binding is born paused and the re-read does not pause again`() = runBlocking {
         t = clock
         settings.setListenerConnected(false)
         val stranger = "wa:" + "c".repeat(64)
         val own = event("g3f-own", "Pode deixar que eu atendo", own = true, time = clock - 1_000L)
         processorWithListenerDown().recordOwnerSpeechOfStaleBatch(batch(stranger, own))
-        assertNull(db.dao().messagingBinding(stranger))
-        assertFalse(eventSeen("g3f-own"))
+        val nascida = requireNotNull(db.dao().messagingBinding(stranger))
+        assertTrue("a casa já atendeu: o robô não responde por cima", nascida.paused)
+        assertTrue(eventSeen("g3f-own"))
+
+        t += 10 * minute
+        processorWithListenerDown().recordOwnerSpeechOfStaleBatch(batch(stranger, own))
+        assertEquals("a mesma fala não renova a hora", nascida.pausedAt, db.dao().messagingBinding(stranger)?.pausedAt)
     }
 
     // ---------- G4: pausa sem prazo ganha a hora da dona também pela notificação dispensada ----------

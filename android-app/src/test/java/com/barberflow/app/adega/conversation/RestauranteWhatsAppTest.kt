@@ -824,7 +824,7 @@ class RestauranteWhatsAppTest {
             assertEquals("parte $parte", SendResult.Sent, say(if (parte == Parte.ENDERECO) "Rua das Flores, 120" else "1"))
         }
         assertEquals(2, allOrders().size)
-        for (fala in listOf("cadê meu pix de volta?", "manda meu pix de volta", "tem como mandar o pix de volta?")) {
+        for (fala in listOf("cadê meu pix de volta?", "manda meu pix de volta", "tem como mandar o pix de volta?", "cadê meu pix de volta?", "o pix caiu?")) {
             assertHouseCalled(fala)
             // O 0 devolve ao robô e deixa o menu na tela: a próxima fala chega por lá.
             assertEquals(SendResult.Sent, say("0"))
@@ -904,6 +904,24 @@ class RestauranteWhatsAppTest {
         val pedido = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
         assertTrue("esvaziou: $pedido", pedido.montagem.carrinho.isEmpty())
         assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("Pronto, cancelei"))
+    }
+
+    @Test
+    fun `second balloon right after the greeting is answered instead of vanishing`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        suspend fun doisBaloes(segundo: String, id: String) {
+            now += 5 * 60_000L
+            processor().process(batch(event("oi", id = "$id-a", time = now - 300L), event(segundo, id = "$id-b", time = now)))
+        }
+        doisBaloes("vocês entregam no Centro?", "entrega")
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("Entregamos em Centro"))
+        assertTrue("o menu vai junto", fake.sent.last().second.contains("1 Fazer pedido"))
+        doisBaloes("tudo bem?", "nada")
+        assertTrue("sem assunto, só o menu", fake.sent.last().second.contains("1 Fazer pedido"))
+        doisBaloes("quero fazer um pedido", "pedir")
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("Feijoada completa"))
+        doisBaloes("cadê meu pix de volta?", "pix")
+        assertTrue("a casa precisa ser avisada", isWaitingForStoreNow(db, chat))
     }
 
     companion object {

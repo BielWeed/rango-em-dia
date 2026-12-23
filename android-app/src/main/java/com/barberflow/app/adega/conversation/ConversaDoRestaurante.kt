@@ -7,6 +7,7 @@ import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.ResultadoDaGravacao
 import com.barberflow.app.cardapio.EmPalavras
+import com.barberflow.app.cardapio.dizAlgoDoMenu
 import com.barberflow.app.cardapio.falaDeOutraHora
 import com.barberflow.app.cardapio.menuEmPalavras
 import com.barberflow.app.cardapio.respostaDaCasa
@@ -63,7 +64,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             isApagarCommand(dito) || (noMenu && dito == "5") -> s.vai(OrderStep.LGPD_CONFIRM).diz(TextosDaCasa.APAGAR, segura = true)
             falaDeAlergia(dito) -> pessoa(s, TextosDaCasa.ALERGIA)
             // Em qualquer passo e com qualquer pedido: quem já fez outro pedido depois do cancelado continua tendo o Pix a receber.
-            DINHEIRO_DE_VOLTA.containsMatchIn(dito) -> pessoa(s, TextosDaCasa.PESSOA)
+            cobraDinheiro(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             isStatusRequest(dito, noMenu) -> meuPedido(s, ctx, loja)
             isHumanRequest(dito, noMenu) || pedeCasa(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             isMenuCommand(dito) -> menu(s.copy(pedido = s.pedido.guardado()), ctx, loja)
@@ -94,7 +95,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Dinheiro a receber de volta é sempre com a casa, mesmo dito como pergunta ("qual o prazo pra cair meu pix?").
         aberto == null && ctx.cancelado?.paymentMethod == PaymentMethod.PIX && PIX_DE_VOLTA.containsMatchIn(dito) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
         isApagarCommand(dito) || falaDeAlergia(dito) || isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) || isMenuCommand(dito) -> null
-        PROBLEMA.containsMatchIn(dito) || DINHEIRO_DE_VOLTA.containsMatchIn(dito) || (aberto != null && CANCELAR.containsMatchIn(dito)) -> pessoa(s, TextosDaCasa.PESSOA)
+        PROBLEMA.containsMatchIn(dito) || cobraDinheiro(dito) || (aberto != null && CANCELAR.containsMatchIn(dito)) -> pessoa(s, TextosDaCasa.PESSOA)
         aberto == null && ctx.cancelado != null && respondeAoCancelamento(s, dito, ctx.cancelado, ctx.now) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
         aberto == null || PEDIR.containsMatchIn(dito) -> null
         SITUACAO.containsMatchIn(dito) -> meuPedido(s, ctx, loja)
@@ -440,7 +441,16 @@ private val SITUACAO = Regex(
         "previsao|quanto tempo|que horas|(ta|esta|ficou|fica) pronto|paguei|(ta|esta|foi) pago|comprovante)\\b",
 )
 private val PERGUNTA_DE_VENDA = Regex("^(voces |vcs |vc )?(tem|teria|aceita\\w*|qual|quais|quanto (custa|e|fica))\\b")
-private val DINHEIRO_DE_VOLTA = Regex("\\b(pix|dinheiro|valor)\\b.*\\bde volta\\b|\\bde volta\\b.*\\b(pix|dinheiro|valor)\\b")
+private val DINHEIRO_DE_VOLTA = Regex(
+    "\\b(pix|dinheiro|valor)\\b.*\\b(de volta|cai|cair|caiu)\\b|\\b(de volta|cai|cair|caiu)\\b.*\\b(pix|dinheiro|valor)\\b|\\bcade (o )?meu (pix|dinheiro|valor)\\b",
+)
+
+/** "Cadê meu Pix de volta?", "o Pix caiu?": só a casa olha o banco. Passa na frente de qualquer pergunta, como a alergia. */
+internal fun cobraDinheiro(normalizado: String): Boolean = DINHEIRO_DE_VOLTA.containsMatchIn(normalizado)
+
+/** No menu, palavras que o robô sabe responder ou passar para a casa. O segundo balão ("oi" e logo "entregam no Centro?") não pode sumir. */
+internal fun temAssunto(normalizado: String): Boolean =
+    dizAlgoDoMenu(normalizado) || PROBLEMA.containsMatchIn(normalizado) || CANCELAR.containsMatchIn(normalizado) || SITUACAO.containsMatchIn(normalizado)
 private val PIX_DE_VOLTA = Regex("\\b(de volta|meu (pix|dinheiro|valor|reembolso)|cair|caiu|ja (fiz|paguei|mandei|transferi))\\b")
 private val FALA_DE_PIX = Regex("\\b(pix|pag(uei|o|amento)|comprovante|dinheiro|transfer\\w*|fiz)\\b")
 private const val RESPOSTA_AO_CANCELAMENTO_MS = 2 * 3_600_000L

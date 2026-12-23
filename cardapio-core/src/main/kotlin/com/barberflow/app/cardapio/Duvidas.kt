@@ -39,6 +39,10 @@ fun menuEmPalavras(dito: String, loja: LojaNoTurno, temPedido: Boolean = false):
     else -> null
 }
 
+/** Fala de pedir, pagar, entregar, horário ou de chamar alguém: vale responder mesmo com o menu ainda saindo. */
+fun dizAlgoDoMenu(dito: String): Boolean =
+    listOf(PEDIR_CLARO, PEDIR_TALVEZ, MUDANCA, PEDE_REPETIR, PESSOA, PAGAMENTO, ENTREGA, ONDE, HORARIO, OUTRA_HORA).any { it.containsMatchIn(dito) }
+
 /** "Uma marmita", "calabresa": nome que está no cardápio desta casa. */
 private fun citaOCardapio(dito: String, loja: LojaNoTurno): Boolean {
     val c = loja.casa.cardapio
