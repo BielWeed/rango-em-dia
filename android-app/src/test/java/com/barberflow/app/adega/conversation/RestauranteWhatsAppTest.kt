@@ -1373,6 +1373,51 @@ class RestauranteWhatsAppTest {
         assertEquals("só a confirmação", antes + 1, fake.sent.size)
     }
 
+    @Test
+    fun `question sent together with a choice is answered in either order`() = runBlocking<Unit> {
+        seedCasaDaPraca(retiradaAtiva = true); assertEquals(SendResult.Sent, say("Oi"))
+        baloes("1", "vcs aceitam cartao")
+        assertTrue(fake.sent.last().second, "Aceitamos " in fake.sent.last().second); assertTrue(fake.sent.last().second, "Feijoada completa" in fake.sent.last().second)
+        assertEquals("a pergunta não escolheu nada", 0, pedido().montagem.carrinho.size)
+        assertEquals(SendResult.Sent, say("1")); assertEquals(1, pedido().montagem.carrinho.size)
+        baloes("aceita cartão?", "1")
+        assertTrue(fake.sent.last().second, "Aceitamos " in fake.sent.last().second); assertEquals(Parte.RECEBER, pedido().parte)
+        // Depois de lida, a resposta não volta na mensagem seguinte.
+        assertEquals(SendResult.Sent, say("1")); assertFalse(fake.sent.last().second, "Aceitamos " in fake.sent.last().second)
+    }
+
+    @Test
+    fun `audio followed by a number still says the robot cannot hear`() = runBlocking<Unit> {
+        seedCasaDaPraca(retiradaAtiva = true); reachCart(); now += 60_000L
+        processor().process(batch(event("", mediaKind = MediaKind.AUDIO, time = now - 300L), event("1", time = now)))
+        assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith(TextosDaCasa.MIDIA)); assertEquals(Parte.RECEBER, pedido().parte)
+    }
+
+    @Test
+    fun `back, pick up and thanks are never glued to the street`() = runBlocking<Unit> {
+        seedCasaDaPraca(retiradaAtiva = true)
+        for (rua in listOf("Av 7", "Rua das Flores, 120")) for ((dito, parte) in listOf("voltar" to Parte.RECEBER, "vou buscar" to Parte.PAGAMENTO)) {
+            reachCart(); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1"))
+            assertEquals(Parte.ENDERECO, pedido().parte)
+            baloes(rua, dito)
+            assertEquals("$rua e $dito", parte, pedido().parte); assertFalse("${pedido().endereco}", dito in pedido().endereco.orEmpty())
+            assertEquals(SendResult.Sent, say("cancelar"))
+        }
+        reachCart(); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1"))
+        baloes("Rua das Flores, 120", "obrigada")
+        assertEquals("Rua das Flores, 120", pedido().endereco); assertEquals(Parte.CONFERE_ENDERECO, pedido().parte)
+    }
+
+    @Test
+    fun `cancel followed by a number still says what happened to the order`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachCart(); baloes("cancelar", "1")
+        assertTrue(fake.sent.last().second, "nada foi enviado para a casa" in fake.sent.last().second); assertTrue(fake.sent.last().second, "Feijoada completa" in fake.sent.last().second)
+        assertEquals(SendResult.Sent, say("cancelar")); assertEquals(SendResult.Sent, say("apagar"))
+        val antes = fake.sent.size; baloes("2", "2")
+        assertEquals("uma resposta só", antes + 1, fake.sent.size); assertTrue(fake.sent.last().second, fake.sent.last().second.contains(TextosDaCasa.NAO_APAGUEI))
+        assertEquals("o segundo 2 não pediu para repetir", OrderStep.MAIN_MENU, requireNotNull(RoomOrderSessionStore(db).load(chat)).state.step)
+    }
+
     /** §4.3 do desenho: onde cabem vários números, o robô espera de 5 a 6 segundos; nas outras perguntas, não. */
     @Test
     fun `only answers that may come in several balloons wait longer`() = runBlocking<Unit> {

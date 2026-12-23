@@ -286,7 +286,7 @@ class RoboGuiaScreenTest : ShellHarness() {
         assertFalse(isWhatsAppBusinessInstalled(context))
 
         val activity = launch(AppNavigationState().navigate(Destination.RoboGuia))
-        activity.shows("Use um número só da adega", "Instalar WhatsApp Business")
+        activity.shows("Use um número só do restaurante", "Instalar WhatsApp Business")
     }
 
     @Test

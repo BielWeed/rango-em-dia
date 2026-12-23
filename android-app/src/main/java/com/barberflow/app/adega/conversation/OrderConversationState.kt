@@ -134,6 +134,12 @@ data class OrderConversationState(
      * (status, "não entendi", mídia) não troca este id. `null` = estado gravado sem o dado: conta como entregue.
      */
     val screenOutboxId: String? = null,
+    /**
+     * Restaurante: o que o robô disse em cima da pergunta ("não consigo ouvir áudio", "aceitamos cartão", "o pedido #12 continua com a
+     * casa") e a outbox que leva isso. Se o cliente escreve antes de ela sair, a resposta seguinte leva o aviso junto.
+     */
+    val avisoNaFila: String? = null,
+    val avisoOutboxId: String? = null,
     /** Produto escolhido enquanto o cliente escolhe embalagem, temperatura e quantidade. */
     val selectedProductId: String? = null,
     /** Embalagem escolhida enquanto o cliente escolhe temperatura e quantidade. */

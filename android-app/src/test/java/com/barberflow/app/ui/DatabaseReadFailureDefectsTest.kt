@@ -604,7 +604,7 @@ class DatabaseReadFailureDefectsTest {
             )
 
             pedidosSettingsGate.complete(BotSettingsEntity(paused = true, timezone = manaus.id))
-            pedidosActivity.shows("PEDIDOS HOJE", "#1 · 21:15 · ACEITO")
+            pedidosActivity.shows("PEDIDOS HOJE", "#1 · 21:15 · EM PREPARO")
             assertTrue(
                 "após carregar Manaus, não pode aparecer 22:15; tem: ${texts(pedidosActivity)}",
                 texts(pedidosActivity).none { it.contains("22:15") },

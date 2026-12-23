@@ -78,6 +78,8 @@ data class OrderTurnOutcome(
     val closedNoticeIssued: Boolean = false,
     /** A resposta traz uma lista refeita do catálogo de agora (o coordenador grava o id da outbox em `screenOutboxId`). */
     val menuRebuilt: Boolean = false,
+    /** Ver `OrderDecision.Reply.aviso`. */
+    val aviso: String? = null,
     /** A resposta traz o que o cliente precisa para responder o passo que ficou (ver `showsWhatToAnswer`). */
     val showsWhatToAnswer: Boolean = false,
     /** O STATUS com pedidos escondidos manda responder "4" para falar com a loja. */
@@ -250,6 +252,7 @@ class OrderTurnRunner(
             state = finalState,
             closedNoticeIssued = replyDecision.closedNoticeIssued && !erased,
             menuRebuilt = replyDecision.menuRebuilt && !erased,
+            aviso = replyDecision.aviso.takeIf { !erased },
             showsWhatToAnswer = finalReply?.showsWhatToAnswer(finalState.step) == true,
             suggestsStoreNumber = (finalReply as? OrderReply.OrderStatusReply)?.let { it.hiddenCount > 0 && it.menuShortcuts } == true,
             humanRequested = replyDecision.effects.any { it is OrderEffect.MarkAttention && it.reason == AttentionReason.HUMAN },
@@ -301,11 +304,15 @@ class OrderTurnRunner(
 
     /** "Aceita cartão?" mandado logo depois do endereço ou da observação: é pergunta que a casa responde, não pedaço do que ele escreveu. */
     internal suspend fun perguntaDaCasa(clientId: String, texto: String, now: Long): Boolean {
-        if (!texto.trim().endsWith('?') || texto.any { it.isDigit() }) return false
+        if (!ehPergunta(texto) || texto.any { it.isDigit() }) return false
         val loja = restaurante?.loja(clientId, now) ?: return false
         val dito = normalizeCommand(texto)
         return respostaDaCasa(dito, loja) != null && !mexeNoPedido(dito, loja)
     }
+
+    /** "Voltar", "mudar bairro" ou "vou buscar" logo depois da rua: é ordem sobre o endereço, e não pedaço dele. */
+    internal suspend fun mandaNoEndereco(clientId: String, texto: String, now: Long): Boolean =
+        restaurante?.loja(clientId, now)?.let { mandaNoEndereco(texto, it) } == true
 
     internal suspend fun saveSession(
         conversationId: String,

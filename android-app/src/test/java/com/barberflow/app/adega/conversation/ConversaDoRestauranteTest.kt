@@ -101,7 +101,7 @@ class ConversaDoRestauranteTest {
     }
 
     @Test fun depoisDeVoltarDaPausaOFimDosQuinzeMinutosEDito() {
-        val p = naEntrega().diz("2", "1"); assertEquals(Parte.RESUMO, p.s.pedido.parte); p.hora = "14:05"; p.casa = CasaAgora(pausa = Pausa.AteEuVoltar); p.diz("1"); assertTrue(p.fala, "pausa" in p.fala.orEmpty())
+        val p = naEntrega().diz("2", "1"); assertEquals(Parte.RESUMO, p.s.pedido.parte); p.hora = "14:05"; p.casa = CasaAgora(pausa = Pausa.AteEuVoltar); p.diz("1"); assertTrue(p.fala, "fechados" in p.fala.orEmpty())
         p.casa = CasaAgora(); p.hora = "14:08"; p.diz("oi", "1"); assertTrue("voltou a atender", p.fala != null)
         p.hora = "14:16"; p.diz("1"); assertTrue("ficou mudo", p.fala.orEmpty().contains("Estamos fechados agora."))
     }

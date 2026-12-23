@@ -313,7 +313,11 @@ class OrderConversationCoordinator(
                 }
                 // A conferência na fila mostra o endereço pela metade: sai outra, com ele inteiro. Pergunta não é pedaço do endereço.
                 // "Pode deixar na portaria?" é, e o entregador precisa ler.
-                if (!runner.perguntaDaCasa(turn.clientId, complemento, turn.now)) enderecoJunto = junto
+                enderecoJunto = when {
+                    runner.mandaNoEndereco(turn.clientId, complemento, turn.now) -> complemento
+                    ehCortesia(normalized) || runner.perguntaDaCasa(turn.clientId, complemento, turn.now) -> null
+                    else -> junto
+                }
             }
 
             // (2-ter) A resposta em pedaços: "Av 7" e logo "120", ou "1" e logo "3" na pergunta que aceita vários. O robô refaz a resposta
@@ -322,7 +326,11 @@ class OrderConversationCoordinator(
             if (state.step == OrderStep.PEDIDO && balao != null && enderecoJunto == null && !comandoGeral(normalized) && !desiste(normalized) && !queixaDeOutroPedido(normalized)) {
                 val pedaco = turn.body.trim().replace(WHITESPACE_COLLAPSE, " ")
                 if (balao.pedido.parte == Parte.ENDERECO) {
-                    if (pedaco.isNotEmpty() && !runner.perguntaDaCasa(turn.clientId, pedaco, turn.now)) enderecoJunto = (balao.textos + pedaco).joinToString(", ").take(MAX_TEXTO)
+                    enderecoJunto = when {
+                        pedaco.isEmpty() || ehCortesia(normalized) || runner.perguntaDaCasa(turn.clientId, pedaco, turn.now) -> null
+                        runner.mandaNoEndereco(turn.clientId, pedaco, turn.now) -> pedaco
+                        else -> (balao.textos + pedaco).joinToString(", ").take(MAX_TEXTO)
+                    }
                 } else if (balao.pedido.parte == Parte.OBSERVACAO) {
                     val junta = if (ehCortesia(normalized, comSim = true) || runner.perguntaDaCasa(turn.clientId, pedaco, turn.now)) null else observacaoCom(balao.textos.joinToString(" "), pedaco)
                     if (junta != null) numerosJuntos = balao.copy(textos = listOf(junta))
@@ -379,6 +387,8 @@ class OrderConversationCoordinator(
         // Pergunta que não saiu (ou tela, na adega): o que ele mandou responde à tela velha. Balão que completa o anterior não responde a ela.
         val telaPresa = if (restaurante) perguntaPresa && enderecoJunto == null && numerosJuntos == null else screen != Screen.REACHED
         val previousOrderKey = stored?.state?.orderKey
+        // O aviso que ia em cima da pergunta anterior ainda não saiu: vai junto da resposta de agora, que toma o lugar daquela.
+        val avisoPreso = stored?.state?.avisoNaFila?.takeIf { restaurante && !timedOut && pendingPrompt != null && stored.state.avisoOutboxId == pendingPrompt.id }
         dao.cancelSupersededOutbox(turn.conversationId)
         val outcome = runner.executeWithSession(
             stored = when {
@@ -401,7 +411,9 @@ class OrderConversationCoordinator(
             screenUndelivered = telaPresa,
         )
 
-        val reply = outcome.reply?.takeIf { it.isNotBlank() }
+        // Quem vai falar com uma pessoa, ou acabou de apagar os dados, não precisa mais dele.
+        val leva = avisoPreso?.takeIf { outcome.step != OrderStep.HANDOFF && !outcome.apagou && it !in outcome.reply.orEmpty() }
+        val reply = outcome.reply?.takeIf { it.isNotBlank() }?.let { if (leva == null) it else "$leva\n\n$it" }
         val outboxId = reply?.let { text ->
             val id = "$REPLY_ID_PREFIX${turn.eventId}"
             val deduplicationKey = when {
@@ -471,15 +483,17 @@ class OrderConversationCoordinator(
         } else {
             reviewTrackedState
         }
+        val aviso = listOfNotNull(leva, outcome.aviso).joinToString("\n").takeIf { it.isNotEmpty() && outboxId != null }
+        val avisado = closedTrackedState.copy(avisoNaFila = aviso, avisoOutboxId = outboxId.takeIf { aviso != null })
         // Qual mensagem leva a tela do passo que ficou gravado.
         val finalState = when {
             // Restaurante: pergunta que o cliente precisa ter visto (lista refeita, resumo, pergunta nova) espera sair; as outras, não.
-            restaurante && outcome.menuRebuilt -> closedTrackedState.copy(screenOutboxId = outboxId ?: SCREEN_UNSENT)
+            restaurante && outcome.menuRebuilt -> avisado.copy(screenOutboxId = outboxId ?: SCREEN_UNSENT)
             // Resposta lateral ("meu pedido", dúvida) com o pedido parado: continua valendo a pergunta que ainda não saiu.
             restaurante && telaPresa && stored != null &&
                 outcome.state.step == stored.state.step && outcome.state.menu == stored.state.menu && outcome.state.pedido == stored.state.pedido ->
-                closedTrackedState.copy(screenOutboxId = stored.state.screenOutboxId)
-            restaurante -> closedTrackedState.copy(screenOutboxId = null)
+                avisado.copy(screenOutboxId = stored.state.screenOutboxId)
+            restaurante -> avisado.copy(screenOutboxId = null)
             // Lista refeita ou tela reapresentada: só vale depois de SAIR, nem como digitação adiantada. Sem outbox, id
             // que nunca sai: segura até reenviar.
             outcome.menuRebuilt -> {
@@ -583,8 +597,8 @@ class OrderConversationCoordinator(
         if (state.step == OrderStep.START && runner.atendeRestaurante) {
             return state.closedNoticeOutboxId == pendente.id && (temAssunto(normalized) || ehRecado(normalized))
         }
-        if (state.step == OrderStep.PEDIDO && (state.pedido.parte == Parte.CONFERE_ENDERECO || state.pedido.parte == Parte.RESUMO) &&
-            runner.perguntaDaCasa(turn.clientId, text, turn.now)) return true
+        // "1" e logo "aceita cartão?": a pergunta não escolhe nada na tela que ainda não saiu, e a resposta vai junto dela.
+        if (state.step == OrderStep.PEDIDO && runner.perguntaDaCasa(turn.clientId, text, turn.now)) return true
         if (state.step == OrderStep.PEDIDO) return desiste(normalized) || queixaDeOutroPedido(normalized) || (rebuiltReached && runner.entendeNoPedido(turn.clientId, state.pedido, text, turn.now))
         val choice = parseMenuNumber(text)
         return when (state.step) {
@@ -602,7 +616,7 @@ class OrderConversationCoordinator(
             OrderStep.LGPD_CONFIRM,
             -> false
 
-            OrderStep.MAIN_MENU -> (choice != null && choice in 1..(if (runner.atendeRestaurante) TextosDaCasa.OPCOES_DO_MENU else 4)) ||
+            OrderStep.MAIN_MENU -> (choice != null && rebuiltReached && choice in 1..(if (runner.atendeRestaurante) TextosDaCasa.OPCOES_DO_MENU else 4)) ||
                 (runner.atendeRestaurante && (reclama(normalized) || (TextosDaCasa.soMenu(pendente.body) && temAssunto(normalized))))
             OrderStep.CATEGORY -> choice != null && state.menu.getOrNull(choice - 1) != null
             OrderStep.PRODUCT,

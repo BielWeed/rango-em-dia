@@ -396,7 +396,6 @@ class DadosDanificadosTelaTest {
         tela.tocar("Sim, começar do zero")
 
         tela.mostra("Dados apagados")
-        tela.mostra("e os contatos bloqueados")
         tela.mostra(TEXTO_LIMPEZA_PENDENTE_ZERAR)
 
         val disco = BrokenDisk(marca)

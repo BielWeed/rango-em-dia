@@ -97,6 +97,8 @@ sealed interface OrderDecision {
          * sair, nem como digitação adiantada no mesmo lote.
          */
         val menuRebuilt: Boolean = false,
+        /** O que vai em cima da pergunta e o cliente precisa ler, mesmo que ele escreva antes de esta resposta sair (`avisoNaFila`). */
+        val aviso: String? = null,
     ) : OrderDecision
 
     data class PlaceOrder(
