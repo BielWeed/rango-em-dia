@@ -782,13 +782,13 @@ class RestauranteWhatsAppTest {
         seedCasaDaPraca()
         fun motivos() = avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo }
         assertEquals(SendResult.Sent, say("Oi"))
-        assertEquals(SendResult.Sent, say("", mediaKind = MediaKind.AUDIO))
+        assertEquals(SendResult.Sent, say("🎤 Mensagem de voz (0:05)", mediaKind = MediaKind.AUDIO))
         assertTrue(fake.sent.last().second, fake.sent.last().second.contains("já avisei a casa"))
         assertEquals(listOf(AttentionReason.MEDIA), motivos())
         assertEquals(SendResult.Sent, say("0"))
         reachSummary()
         assertEquals(SendResult.Sent, say("1"))
-        assertEquals(SendResult.Sent, say("", mediaKind = MediaKind.IMAGE))
+        assertEquals(SendResult.Sent, say("📷 Foto", mediaKind = MediaKind.IMAGE))
         assertEquals(listOf(AttentionReason.MEDIA, AttentionReason.PIX_RECEIPT), motivos())
         for (ruim in listOf("0", "77", "78", "79")) say(ruim)
         assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("Não consegui entender. Já avisei a casa"))
@@ -805,12 +805,12 @@ class RestauranteWhatsAppTest {
         assertHouseCalled("manda talher por favor")
         avisos.clear()
         now += 2 * 60_000L
-        say("", mediaKind = MediaKind.IMAGE)
+        say("📷 Foto", mediaKind = MediaKind.IMAGE)
         assertEquals(listOf(AttentionReason.PIX_RECEIPT), avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo })
         now += 11 * 60_000L
         assertEquals("o lembrete sai", SendResult.Sent, say("viram?"))
         assertTrue("e a casa é avisada de novo", avisos.any { it is OwnerNotice.StoreRequested })
-        say("", mediaKind = MediaKind.AUDIO)
+        say("🎤 Mensagem de voz (0:05)", mediaKind = MediaKind.AUDIO)
         assertEquals(AttentionReason.MEDIA, avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().last().motivo)
     }
 
@@ -833,7 +833,7 @@ class RestauranteWhatsAppTest {
     fun `client who erases the data leaves no notice behind`() = runBlocking<Unit> {
         seedCasaDaPraca()
         assertEquals(SendResult.Sent, say("Oi")); assertEquals(SendResult.Sent, say("Ana Paula"))
-        say("", mediaKind = MediaKind.AUDIO)
+        say("🎤 Mensagem de voz (0:05)", mediaKind = MediaKind.AUDIO)
         assertEquals(SendResult.Sent, say("apagar")); assertEquals(SendResult.Sent, say("1"))
         assertEquals(OwnerNotice.LeftWaiting(chat, resetThrottle = true), avisos.last())
     }
