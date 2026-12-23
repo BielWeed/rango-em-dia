@@ -367,7 +367,7 @@ class RobotTextNeverLooksLikeMediaTest {
     @Test
     fun `no avisar cliente text in either style is read as media by the real notification parser`() {
         val texts = manualNotifyTexts()
-        assertEquals(4, texts.size)
+        assertEquals(6, texts.size)
         val offenders = texts.filter { parsedAsEcho(it).media }
         assertTrue("avisos manuais lidos como mídia:\n" + offenders.joinToString("\n---\n"), offenders.isEmpty())
     }
