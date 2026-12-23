@@ -125,13 +125,13 @@ fun podeConfirmar(cardapioId: String, cardapios: List<Cardapio>, turnos: List<Tu
 
 /**
  * Hora prevista para entregar ou retirar: o mais tarde entre "agora mais o prazo" e a hora em que a entrega começa. Pedido com dois
- * principais espera o mais tarde; pedido só de acompanhante sai com o primeiro que começar a entregar. Conta também o turno que acabou
+ * principais espera o mais tarde; pedido só de acompanhante sai com o primeiro dos que estão valendo que começar a entregar. Conta também o turno que acabou
  * de fechar: quem confirma às 11h05 a marmita que só sai ao meio-dia não pode ouvir "11h45".
  */
 fun previsao(cardapiosDoPedido: Set<String>, momento: Momento, prazoMin: Int, agora: Instant): Instant {
-    val valendo = momento.valendo + momento.emTolerancia
     val comoSePedisseAgora = agora.plus(Duration.ofMinutes(prazoMin.toLong()))
-    val inicio = valendo.filter { it.cardapioId in cardapiosDoPedido }.maxOfOrNull { it.entregaDe } ?: valendo.minOfOrNull { it.entregaDe }
+    val inicio = (momento.valendo + momento.emTolerancia).filter { it.cardapioId in cardapiosDoPedido }.maxOfOrNull { it.entregaDe }
+        ?: momento.valendo.ifEmpty { momento.emTolerancia }.minOfOrNull { it.entregaDe }
     return if (inicio == null) comoSePedisseAgora else maxOf(comoSePedisseAgora, inicio)
 }
 

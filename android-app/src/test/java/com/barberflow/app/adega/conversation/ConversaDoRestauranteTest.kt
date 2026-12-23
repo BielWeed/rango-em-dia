@@ -182,6 +182,9 @@ class ConversaDoRestauranteTest {
     }
 
     @Test fun figurinhaNaoTocaOCelularDaCasa() {
+        val saudou = Papo("12:00").diz("oi", "boa tarde", "tudo bem?")
+        assertTrue(saudou.fala, "1 Fazer pedido" in saudou.fala!!); assertFalse("saudação não é erro", "Não entendi" in saudou.fala!!)
+        assertEquals(0, saudou.s.invalidCount)
         val p = Papo("12:00").diz("oi").manda(MediaKind.STICKER)
         assertTrue(p.fala, p.fala!!.startsWith(TextosDaCasa.FIGURINHA + "\n\n1 Fazer pedido")); assertTrue(p.d.effects.isEmpty())
         p.manda(MediaKind.STICKER); chamouACasa("terceira seguida", p.manda(MediaKind.STICKER))

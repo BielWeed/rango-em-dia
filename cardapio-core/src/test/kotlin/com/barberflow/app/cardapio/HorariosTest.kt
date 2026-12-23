@@ -144,6 +144,9 @@ class HorariosTest {
     }
 
     @Test fun previsaoDeEntrega() {
+        val marmitaEPizza = listOf(Turno("a", "marmita", 5, 600, 660, 840), Turno("b", "pizza", 5, 840, 1_080, 1_380))
+        assertEquals("só bebida às 14h05: vale a pizza aberta, não a marmita que acabou", hora("2026-12-25T18:00:00"),
+            previsao(setOf("bebidas"), em("2026-12-25T14:05:00", turnos = marmitaEPizza), 40, hora("2026-12-25T14:05:00")))
         fun prev(texto: String, vararg ids: String): Instant = previsao(ids.toSet(), em(texto), 40, hora(texto))
         assertEquals(hora("2026-12-25T11:00:00"), prev("2026-12-25T09:00:00", "marmita", "bebidas"))
         assertEquals(hora("2026-12-25T12:40:00"), prev("2026-12-25T12:00:00", "marmita"))

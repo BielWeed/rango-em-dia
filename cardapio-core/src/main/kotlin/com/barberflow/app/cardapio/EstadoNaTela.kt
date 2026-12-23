@@ -42,7 +42,8 @@ fun estadoNaTela(
             situacao = SituacaoNaTela.PAUSADA,
             botao = "Pedidos pausados",
             titulo = when (val pausa = casa.pausa) {
-                is Pausa.Ate -> "Pausado até ${hora(pausa.quando, fuso)}"
+                // Pausa que passa do fim do turno: a casa só volta na abertura seguinte, e é isso que o robô diz ao cliente.
+                is Pausa.Ate -> voltaDepois(momento, pausa, agora, fuso)?.let { "Pausado, volta $it" } ?: "Pausado até ${hora(pausa.quando, fuso)}"
                 Pausa.AteEuVoltar -> "Pausado até você voltar"
                 null -> momento.voltaAs?.let { "Pausado até ${hora(it, fuso)}" } ?: "Pausado até você voltar"
             },
@@ -100,7 +101,8 @@ private fun tituloAberta(momento: Momento, cardapios: List<Cardapio>, fuso: Zone
 }
 
 private fun tituloForaDoHorario(momento: Momento, cardapios: List<Cardapio>, agora: Instant, fuso: ZoneId): String {
-    val proxima = momento.proxima ?: return "Nenhum horário cadastrado"
+    val proxima = momento.proxima ?: return if (cardapios.any { it.ativo && it.tipo == TipoCardapio.PRINCIPAL && it.fechado != null && it.fechado.soNoDia == null })
+        "Fechado por você até abrir" else "Nenhum horário cadastrado"
     val nome = cardapios.firstOrNull { it.id == proxima.cardapioId }?.nome?.let(::limpo).orEmpty()
     val quando = "${diaDaAbertura(proxima.aceitaDe, agora, fuso)} às ${hora(proxima.aceitaDe, fuso)}"
     return if (nome.isEmpty()) "Abre $quando" else "$nome ${abreOuAbrem(nome)} $quando"
@@ -111,6 +113,10 @@ private fun abreOuAbrem(nome: String): String {
     val plural = primeira.endsWith("s") || nome.lowercase().contains(" e ")
     return if (plural) "abrem" else "abre"
 }
+
+/** "amanhã às 11h" quando a [pausa] acaba fora de qualquer turno; `null` se ela acaba com a casa atendendo, ou se ninguém sabe a volta. */
+internal fun voltaDepois(momento: Momento, pausa: Pausa.Ate, agora: Instant, fuso: ZoneId): String? =
+    momento.voltaAs?.takeIf { it != pausa.quando }?.let { "${diaDaAbertura(it, agora, fuso)} às ${hora(it, fuso)}" }
 
 private fun diaDaAbertura(quando: Instant, agora: Instant, fuso: ZoneId): String {
     val data = quando.atZone(fuso).toLocalDate()

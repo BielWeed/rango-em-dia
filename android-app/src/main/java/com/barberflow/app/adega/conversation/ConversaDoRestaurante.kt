@@ -176,6 +176,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun noMenu(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
         if (!atende(s, loja)) return fechada(s, ctx, loja)
+        // "Boa tarde" com o menu já na tela não é erro: mostra o menu de novo, com o mesmo teto das dúvidas.
+        if (SAUDACAO.matches(dito) && s.softErrorCount < MAX_DUVIDAS) return menu(s, ctx, loja).contandoDuvida(s)
         val emAndamento = OpenOrderPolicy.latestCounting(ctx.openOrders, ctx.now)
         val palavras = menuEmPalavras(dito, loja, temPedido = emAndamento != null)
         if (palavras == EmPalavras.RECADO && emAndamento != null) return pessoa(s, TextosDaCasa.recado(emAndamento.orderNumber))
@@ -455,7 +457,7 @@ private val PIX_DE_VOLTA = Regex("\\b(de volta|meu (pix|dinheiro|valor|reembolso
 private val FALA_DE_PIX = Regex("\\b(pix|pag(uei|o|amento)|comprovante|dinheiro|transfer\\w*|fiz)\\b")
 private const val RESPOSTA_AO_CANCELAMENTO_MS = 2 * 3_600_000L
 private const val CHAMAR_A_CASA = "Para chamar a casa, mande *falar com a casa*."
-private val SAUDACAO = Regex("\\W*((oi+|ola|opa|bom dia|boa tarde|boa noite|e ai|tudo bem)\\W*)+")
+private val SAUDACAO = Regex("\\W*((oi+|ola|opa|bom dia|boa tarde|boa noite|e ai|(tudo|td) (bem|bom|certo)|como vai)\\W*)+")
 
 /** Só agradecimento, "ok" ou figurinha digitada (👍). [normalizado] já vem minúsculo e sem acento. */
 internal fun ehCortesia(normalizado: String): Boolean {

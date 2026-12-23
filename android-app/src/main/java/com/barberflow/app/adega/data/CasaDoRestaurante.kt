@@ -25,6 +25,7 @@ import com.barberflow.app.cardapio.Pausa
 import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.Prazo
 import com.barberflow.app.cardapio.Problema
+import com.barberflow.app.cardapio.TOLERANCIA
 import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.cardapio.VIRADA_MINUTO
@@ -160,10 +161,10 @@ class RoomCasaRepository(private val db: AppDatabase) {
         db.restaurante().salvar(f(antes).copy(cardapioJson = antes.cardapioJson, fechadaPelaCasa = antes.fechadaPelaCasa, pausadaAte = antes.pausadaAte))
     }
 
-    /** "Fechar agora": [soHoje] vale até as 6h, quando o dia da casa vira. */
+    /** "Fechar agora": [soHoje] vale até as 6h, quando o dia da casa vira. Desfaz a pausa: um "até eu voltar" esquecido não deixaria a casa abrir amanhã. */
     suspend fun fechar(soHoje: Boolean, agora: Instant) {
         val dia = if (soHoje) diaDaCasa(agora, resolveStoreTimeZone(db)).toString() else RestauranteEntity.SEMPRE
-        estado { it.copy(fechadaPelaCasa = dia) }
+        estado { it.copy(fechadaPelaCasa = dia, pausadaAte = null) }
     }
 
     /** Abre a casa e desfaz a pausa: quem tocou em "abrir" quer receber pedido. */
@@ -173,7 +174,7 @@ class RoomCasaRepository(private val db: AppDatabase) {
     suspend fun pausar(ate: Instant?) = estado { it.copy(pausadaAte = ate?.toEpochMilli() ?: RestauranteEntity.ATE_EU_VOLTAR) }
 
     /**
-     * Soma [minutos] ao prazo de entrega e de retirada até o fim do turno que está valendo. Devolve o atraso que ficou; `null` = nada mudou,
+     * Soma [minutos] ao prazo de entrega e de retirada até o fim do turno que está valendo, com a tolerância de quem ainda está confirmando. Devolve o atraso que ficou; `null` = nada mudou,
      * porque nenhum cardápio está valendo agora. Quem já confirmou continua com a previsão que recebeu.
      */
     suspend fun atrasar(minutos: Int, agora: Instant): Int? = db.withTransaction {
@@ -181,7 +182,7 @@ class RoomCasaRepository(private val db: AppDatabase) {
         val g = casa.guardado() as? Guardado.Pronto ?: return@withTransaction null
         val fim = momento(g.cardapio.cardapios, g.turnos, casa.casaAgora(), agora, resolveStoreTimeZone(db)).valendo.maxOfOrNull { it.aceitaAte } ?: return@withTransaction null
         val novo = (casa.atrasoEm(agora) + minutos).coerceAtMost(RestauranteEntity.ATRASO_MAXIMO)
-        db.restaurante().salvar(casa.copy(atrasoMinutes = novo, atrasoAte = fim.toEpochMilli()))
+        db.restaurante().salvar(casa.copy(atrasoMinutes = novo, atrasoAte = fim.plus(TOLERANCIA).toEpochMilli()))
         novo
     }
 

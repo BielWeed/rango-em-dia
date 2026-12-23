@@ -62,7 +62,7 @@ fun estadoDoCardapio(
     val mCasa = momento(c.cardapios, turnos, casa, agora, fuso)
     if (mCasa.estado == EstadoDaCasa.PAUSADA) {
         val detalhe = when (val pausa = casa.pausa) {
-            is Pausa.Ate -> "Volta às ${hora(pausa.quando, fuso)}"
+            is Pausa.Ate -> "Volta ${voltaDepois(mCasa, pausa, agora, fuso) ?: "às ${hora(pausa.quando, fuso)}"}"
             Pausa.AteEuVoltar, null -> "Até você voltar"
         }
         return EstadoDoCardapio(false, "Pedidos em pausa", detalhe)

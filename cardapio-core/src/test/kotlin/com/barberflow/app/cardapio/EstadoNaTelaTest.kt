@@ -89,8 +89,9 @@ class EstadoNaTelaTest {
         )
 
         assertEquals(
-            "Pausado até 14h",
-            estadoEm("2026-12-25T13:00:00", listOf(marmitas), turnos, casa = CasaAgora(pausa = Pausa.Ate(hora("2026-12-25T14:00:00")))).titulo,
+            "pausa que passa do fim do turno só volta na abertura seguinte",
+            "Pausado, volta amanhã às 10h",
+            estadoEm("2026-12-25T13:00:00", listOf(marmitas), turnos + Turno("m6", "marmitas", 6, 600, 660, 840), casa = CasaAgora(pausa = Pausa.Ate(hora("2026-12-25T14:00:00")))).titulo,
         )
 
         assertEquals(
@@ -171,6 +172,8 @@ class EstadoNaTelaTest {
         val semHorario = estadoEm("2026-12-25T12:00:00", listOf(marmitas), emptyList())
         assertEquals("Fora do horário", semHorario.botao)
         assertEquals("Nenhum horário cadastrado", semHorario.titulo)
+        val fechadas = listOf(marmitas.copy(fechado = Acabou(null)))
+        assertEquals("Fechado por você até abrir", estadoEm("2026-12-25T12:00:00", fechadas, listOf(Turno("m5", "marmitas", 5, 600, 660, 840))).titulo)
     }
 
     @Test

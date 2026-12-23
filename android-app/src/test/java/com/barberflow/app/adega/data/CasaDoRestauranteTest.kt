@@ -32,6 +32,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -121,6 +122,19 @@ class CasaDoRestauranteTest {
         assertFalse(naLoja(meioDia).recebendo); assertTrue(naLoja(Instant.parse("2026-12-26T15:00:00Z")).recebendo)
         casa.fechar(soHoje = false, meioDia); assertFalse(naLoja(Instant.parse("2027-01-10T15:00:00Z")).recebendo)
         casa.abrir(); assertTrue(naLoja().recebendo)
+    }
+
+    @Test fun fecharSoHojeDepoisDePausarReabreNoDiaSeguinte() = runBlocking {
+        monta("marmita"); casa.pausar(null); casa.fechar(soHoje = true, meioDia)
+        assertFalse(naLoja().recebendo); assertTrue("amanhã abre sozinha", naLoja(meioDia.plusSeconds(86_400)).recebendo)
+    }
+
+    /** O turno vai até as 23h; quem confirma às 23h05, na tolerância, ainda ouve o prazo com o atraso. */
+    @Test fun atrasoValeParaQuemConfirmaNaTolerancia() = runBlocking {
+        monta("marmita"); val quaseFim = Instant.parse("2026-12-26T01:50:00Z"); assertEquals(30, casa.atrasar(30, quaseFim))
+        val com = naLoja(quaseFim).entrega
+        assertEquals(com, naLoja(Instant.parse("2026-12-26T02:05:00Z")).entrega)
+        assertNotEquals("depois da tolerância o prazo volta", com, naLoja(Instant.parse("2026-12-26T02:16:00Z")).entrega)
     }
 
     @Test fun pausaVenceSozinhaEAteEuVoltarNao() = runBlocking {
