@@ -148,7 +148,7 @@ class ConversaDoRestauranteTest {
     @Test fun recadoDoPedidoComACasaEmPausaChegaNela() {
         fun emPausa() = depoisDoPedido().apply { casa = CasaAgora(pausa = Pausa.AteEuVoltar) }.diz("oi").also { assertEquals(OrderStep.START, it.s.step) }
         for (fala in listOf("pode deixar na portaria", "manda talher", "o interfone está quebrado")) chamouACasa(fala, emPausa().diz(fala))
-        for (fala in listOf("boa noite", "tudo bem?", "ok obrigada", "oi")) assertTrue(fala, emPausa().diz(fala).d.effects.isEmpty())
+        for (fala in listOf("boa noite", "tudo bem?", "ok obrigada", "oi", "vocês abrem amanhã?", "o mesmo de sempre")) assertTrue(fala, emPausa().diz(fala).d.effects.isEmpty())
         val semPedido = Papo("12:00").apply { casa = CasaAgora(pausa = Pausa.AteEuVoltar) }.diz("oi", "pode deixar na portaria")
         assertTrue("sem pedido não há o que avisar", semPedido.d.effects.isEmpty())
     }

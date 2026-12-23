@@ -293,6 +293,13 @@ class FechamentoTest {
         assertEquals(Parte.PAGAMENTO, c.faz("Mudar pagamento").parte); assertEquals(Pagamento.CARTAO, c.faz("Cartão").p.pagamento)
     }
 
+    @Test fun casaComUmPagamentoSoNaoOfereceMudarPagamento() {
+        fun fim(f: (LojaNoTurno) -> LojaNoTurno) = noResumo().casa { f(it).copy(pagamentos = setOf(Pagamento.PIX)) }.deNovo()
+        val entrega = fim { it }; assertEquals("Mudar entrega", entrega.opcoes.last())
+        val nova = entrega.faz("Mudar entrega"); assertEquals(Parte.RECEBER, nova.parte); assertTrue("número mandado sem ler não escolhe", nova.falar.refeita)
+        assertEquals("Mudar o pedido", fim { it.copy(entrega = null) }.opcoes.last())
+    }
+
     @Test fun minimoSubiuVoltaAoCarrinho() {
         val c = noResumo().casa { it.copy(minimoCents = 5_000) }.diz("1")
         assertEquals(Tela.CARRINHO, c.p.montagem.tela); assertTrue(c.falar.refeita); assertEquals("Rua das Flores, 120, portão azul", c.p.endereco)

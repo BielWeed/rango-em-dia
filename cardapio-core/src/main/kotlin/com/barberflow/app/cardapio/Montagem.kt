@@ -441,6 +441,15 @@ internal class Motor(private val casa: CasaNoTurno) {
             val id = etapa.etapa.id
             val possiveis = listas.possiveis(m, etapa, tamanhoId)
             val limite = listas.limite(etapa, tamanhoId, possiveis)
+            val pedidas = r.escolhas.porEtapa[id]
+            val conferindo = m.conferencia != null
+            // O que ele já tinha escolhido aqui acabou enquanto respondia outra pergunta: voltar a esta sem dizer por quê confunde.
+            // O que só não existe no tamanho novo não acabou: a pergunta é refeita sem essa conversa.
+            val acabou = pedidas.orEmpty().filter { p -> !conferindo && etapa.opcoes.none { it.id == p } }
+            if (acabou.isNotEmpty()) {
+                val ficam = r.copy(escolhas = r.escolhas.copy(porEtapa = r.escolhas.porEtapa - id))
+                return continuar(m.copy(rascunho = ficam, marcados = emptyList()), avisos + Avisos.acabou(acabou.map(listas::nomeDaOpcao)), refeita = true)
+            }
             if (possiveis.size < limite.min || possiveis.isEmpty()) {
                 // Menor de 18 num combo em que só sobra bebida alcoólica obrigatória; ou a casa mudou a etapa agora.
                 val idade = possiveis.size < etapa.opcoesPara(tamanhoId).size
@@ -448,18 +457,10 @@ internal class Motor(private val casa: CasaNoTurno) {
                 prontas[id] = emptyList()
                 continue
             }
-            val pedidas = r.escolhas.porEtapa[id]
-            val conferindo = m.conferencia != null
             // No produto pronto, o adicional só é perguntado a quem pediu para colocar.
             val naoPediu = perguntaComoQuer && listas.adicional(etapa) && !(m.tela == Tela.ETAPA && m.etapaId == id)
             val assumeNenhum = pedidas == null && limite.min == 0 && (naoPediu || (conferindo && id !in r.refazer))
             val valida = pedidas != null && serve(pedidas, possiveis, limite)
-            // O que ele já tinha escolhido aqui acabou enquanto respondia outra pergunta: voltar a esta sem dizer por quê confunde.
-            val acabou = pedidas.orEmpty().filter { p -> !conferindo && etapa.opcoesPara(tamanhoId).none { it.id == p } }
-            if (acabou.isNotEmpty()) {
-                val ficam = r.copy(escolhas = r.escolhas.copy(porEtapa = r.escolhas.porEtapa - id))
-                return continuar(m.copy(rascunho = ficam, marcados = emptyList()), avisos + Avisos.acabou(acabou.map(listas::nomeDaOpcao)), refeita = true)
-            }
             if (!valida && !assumeNenhum) {
                 val mesma = m.tela == Tela.ETAPA && m.etapaId == id
                 // O que acabou sai das marcadas; se a casa baixou o limite para menos do que ele marcou, a pergunta recomeça.

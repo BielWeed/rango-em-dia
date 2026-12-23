@@ -336,6 +336,7 @@ class MontagemTest {
     @Test fun repetirAPizzaNoBrotoSemABordaDaGrande() {
         val soGrande = pizza().opcao("bor.cheddar") { it.copy(precoPorTamanho = mapOf("tam.grande" to 800L)) }
         val c = Conversa(soGrande).comeca().dizTudo("1", "2").escolhe("Calabresa").diz("1").escolhe("Repetir").escolhe("Tamanho").escolhe("Broto")
+        assertFalse("a borda só não existe no broto", "Acabou" in c.avisos)
         assertEquals(listOf(5_600L, 2_800L), c.carrinho.map { it.unidadeCents })
     }
 }

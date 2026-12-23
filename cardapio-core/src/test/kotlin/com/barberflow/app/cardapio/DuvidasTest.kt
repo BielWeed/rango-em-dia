@@ -1,6 +1,7 @@
 package com.barberflow.app.cardapio
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -57,6 +58,14 @@ class DuvidasTest {
         for (d in listOf("nao e na rua ipe, muda pra rua nova", "nao quero mais")) assertNull(d, menuEmPalavras(d, loja))
         assertEquals(EmPalavras.PEDIR, menuEmPalavras("coloca uma marmita pra mim", loja))
         assertEquals("o mesmo de sempre, com troca, ainda é repetir", EmPalavras.REPETIR, menuEmPalavras("o mesmo de sempre sem cebola", loja, temPedido = true))
+    }
+
+    @Test fun recadoComACasaFechadaSoOQueEhDoPedidoDele() {
+        for (d in listOf("pode deixar na portaria", "entrega na portaria, por favor", "esqueci uma marmita", "manda talher", "muda pra rua nova")) assertTrue(d, recadoDoPedido(d, loja))
+        for (d in listOf("voces abrem amanha?", "ainda estao abertos?", "o mesmo de sempre", "aceita cartao?", "esqueci de perguntar, aceita cartao?", "quero pedir uma marmita", "uma marmita")) assertFalse(d, recadoDoPedido(d, loja))
+        assertNull("tem resposta pronta", menuEmPalavras("esqueci de perguntar, aceita cartao?", loja, temPedido = true))
+        assertEquals(EmPalavras.RECADO, menuEmPalavras("entrega na portaria, por favor", loja, temPedido = true))
+        assertTrue("em rajada, antes de o menu sair", dizAlgoDoMenu("esqueci uma coca"))
     }
 
     @Test fun bairroMaisCompridoVence() {

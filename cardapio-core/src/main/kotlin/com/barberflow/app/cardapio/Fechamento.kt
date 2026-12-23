@@ -376,7 +376,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             "mudar" -> when (id) {
                 "entrega" -> seguir(p.copy(recebimento = null, bairroId = null, endereco = null, igualRespondido = true, visto = null))
                 else -> seguir(p.copy(pagamento = null, comTroco = false, trocoCents = null, igualRespondido = true))
-            }
+            }.let { if (p.parte == Parte.RESUMO) it.lida() else it }
             "confirmar" -> confirmar(p)
             "observacao" -> mostrar(p.copy(parte = Parte.OBSERVACAO)).lida()
             "itens" -> daMontagem(p, comecar(p.montagem, loja.casa)).lida()

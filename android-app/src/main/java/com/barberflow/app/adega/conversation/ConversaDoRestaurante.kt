@@ -12,6 +12,7 @@ import com.barberflow.app.cardapio.respostaAberta
 import com.barberflow.app.cardapio.dizAlgoDoMenu
 import com.barberflow.app.cardapio.falaDeOutraHora
 import com.barberflow.app.cardapio.menuEmPalavras
+import com.barberflow.app.cardapio.recadoDoPedido
 import com.barberflow.app.cardapio.respostaDaCasa
 import com.barberflow.app.cardapio.Andamento
 import com.barberflow.app.cardapio.LojaNoTurno
@@ -107,7 +108,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         aberto == null || PEDIR.containsMatchIn(dito) -> null
         SITUACAO.containsMatchIn(dito) -> meuPedido(s, ctx, loja)
         // Casa fechada ou em pausa: o "oi" já levou a conversa ao começo, mas "pode deixar na portaria" continua sendo do pedido dele.
-        s.step == OrderStep.START && !atende(s, loja) && ehRecado(dito) && respostaDaCasa(dito, loja) == null && menuEmPalavras(dito, loja, temPedido = true) != EmPalavras.PEDIR ->
+        s.step == OrderStep.START && !atende(s, loja) && ehRecado(dito) && recadoDoPedido(dito, loja) ->
             pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
         s.step != OrderStep.COMPLETE || dito.none { it.isLetter() } || SAUDACAO.matches(dito) -> null
         else -> pessoa(s, TextosDaCasa.recado(aberto.orderNumber))

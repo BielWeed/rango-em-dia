@@ -1020,6 +1020,16 @@ class RestauranteWhatsAppTest {
     }
 
     @Test
+    fun `adding something right after the greeting reaches the house when it is open`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1"))
+        now += 60_000L
+        processor().process(batch(event("boa noite", time = now - 300L), event("esqueci uma coca", time = now)))
+        assertTrue("a casa precisa ser avisada", isWaitingForStoreNow(db, chat))
+        assertEquals("sem segundo pedido", 1, allOrders().size)
+    }
+
+    @Test
     fun `note sent right after the greeting reaches the house even when it is closed`() = runBlocking<Unit> {
         seedCasaDaPraca()
         reachSummary(); assertEquals(SendResult.Sent, say("1"))

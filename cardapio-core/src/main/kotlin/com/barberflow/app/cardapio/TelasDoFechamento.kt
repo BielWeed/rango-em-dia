@@ -38,6 +38,9 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
     /** Só há um jeito de receber, sem endereço para trocar: "Mudar entrega" devolveria a mesma tela. */
     val soRetira: Boolean = loja.retirada != null && (loja.entrega == null || loja.bairros.isEmpty())
 
+    /** Um jeito só de pagar, e sem troco para escolher. */
+    private val soUmPagamento: Boolean = loja.pagamentos.singleOrNull().let { it != null && it != Pagamento.DINHEIRO }
+
     private fun igual(h: Habitual): Desenho {
         val onde = if (h.recebimento == Recebimento.RETIRADA) "Retirar no local" else bairro(h.bairroId)!!.let { "Entregar: ${limpo(h.endereco!!)}, ${limpo(it.nome)}, ${taxa(it.taxaCents)}" }
         val como = when (h.pagamento) {
@@ -46,7 +49,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
             Pagamento.DINHEIRO -> if (h.comTroco) "dinheiro, com troco" else "dinheiro, sem troco"
         }
         return Desenho(
-            listOfNotNull(Opcao("igual:sim", "Sim"), Opcao("igual:entrega", "Mudar entrega").takeUnless { soRetira }, Opcao("igual:pagamento", "Mudar pagamento")),
+            listOfNotNull(Opcao("igual:sim", "Sim"), Opcao("igual:entrega", "Mudar entrega").takeUnless { soRetira }, Opcao("igual:pagamento", "Mudar pagamento").takeUnless { soUmPagamento }),
             titulo = "Igual à última vez?", corpo = listOf(onde, "Pagar: $como", ""),
         )
     }
@@ -82,8 +85,13 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
             else -> ", com a entrega de ${reais(visto.taxaCents)}"
         }
         return Desenho(
-            opcoes = listOf(
-                Opcao("confirmar", "Confirmar"), Opcao("observacao", "Escrever uma observação"), Opcao("itens", "Mudar o pedido"), if (soRetira) Opcao("mudar:pagamento", "Mudar pagamento") else Opcao("mudar-entrega", "Mudar entrega ou pagamento"),
+            opcoes = listOfNotNull(
+                Opcao("confirmar", "Confirmar"), Opcao("observacao", "Escrever uma observação"), Opcao("itens", "Mudar o pedido"), when {
+                    soRetira && soUmPagamento -> null
+                    soRetira -> Opcao("mudar:pagamento", "Mudar pagamento")
+                    soUmPagamento -> Opcao("mudar:entrega", "Mudar entrega")
+                    else -> Opcao("mudar-entrega", "Mudar entrega ou pagamento")
+                },
             ),
             titulo = "Confira seu pedido",
             corpo = linhasDoResumo(p.montagem.carrinho) + listOf(onde, como) + (if (p.observacao.isEmpty()) emptyList() else listOf("Observação: ${limpo(p.observacao)}")) +
