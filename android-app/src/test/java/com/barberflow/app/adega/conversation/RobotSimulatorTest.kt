@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], manifest = Config.NONE)
 class RobotSimulatorTest {
-    private companion object { val OPCAO = Regex("[1-9][0-9]? .+") }
+    private companion object { val OPCAO = Regex("[1-9][0-9]?\\)? .+") }
 
     private val meioDia = java.time.Instant.parse("2026-12-25T15:00:00Z").toEpochMilli()
 
@@ -26,7 +26,7 @@ class RobotSimulatorTest {
         val fala: String get() = robo.bubbles.value.last { !it.fromClient }.text
 
         fun numero(comeco: String): String? =
-            if (robo.bubbles.value.isEmpty()) null else fala.lines().firstOrNull { it.matches(OPCAO) && it.substringAfter(' ').startsWith(comeco) }?.substringBefore(' ')
+            if (robo.bubbles.value.isEmpty()) null else fala.lines().firstOrNull { it.matches(OPCAO) && it.substringAfter(' ').startsWith(comeco) }?.substringBefore(' ')?.trimEnd(')')
 
         /** O texto como o cliente digita, ou o começo da opção que ele quer. */
         fun diz(vararg falas: String): Papo {
@@ -150,7 +150,7 @@ class RobotSimulatorTest {
             val p = papo(m.id).diz("oi", "Ana")
             var voltas = 0
             while (!p.fala.startsWith("*Recebemos seu pedido")) {
-                val opcoes = p.fala.lines().filter { it.matches(Regex("[1-9][0-9]? .+")) }
+                val opcoes = p.fala.lines().filter { it.matches(Regex("[1-9][0-9]?\\)? .+")) }
                 val nova = when {
                     p.fala.contains("Rua, número") -> "Rua das Flores, 120"
                     p.fala.contains(": quantas unidades?") -> "2"
