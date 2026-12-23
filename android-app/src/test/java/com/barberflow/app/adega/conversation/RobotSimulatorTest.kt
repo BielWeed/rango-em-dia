@@ -126,7 +126,7 @@ class RobotSimulatorTest {
 
     @Test fun meuPedidoEApagarDados() {
         val p = papo().diz("oi", "Ana", "Marmita", "M,", "Frango", "1", "Fechar", "Retirar", "Cartão", "Confirmar", "oi", "Meu pedido")
-        assertTrue(p.fala, p.fala.startsWith("*Pedido #1*\nRecebido. A casa vai conferir.\nTotal: R$ 22,00, cartão\n\n1 Fazer pedido"))
+        assertTrue(p.fala, Regex("\\*Pedido #1\\*\nRecebido\\. A casa vai conferir\\.\nPrevisão: até \\d+h\\d*\\.\nTotal: R\\$ 22,00, cartão\n\n1 Fazer pedido.*", RegexOption.DOT_MATCHES_ALL).matches(p.fala))
         assertTrue(p.diz("Apagar").fala.startsWith("*Apagar seus dados?*")); p.diz("Não"); assertTrue(p.fala, p.fala.startsWith("Pronto, não apaguei nada."))
         p.diz("Apagar", "Sim"); assertTrue(p.fala, p.fala.contains("apagados")); assertTrue(p.diz("oi").fala.endsWith("*Qual é o seu nome?*"))
     }

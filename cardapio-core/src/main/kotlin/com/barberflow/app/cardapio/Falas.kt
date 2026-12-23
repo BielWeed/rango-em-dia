@@ -240,4 +240,4 @@ fun reais(cents: Long): String {
 }
 
 /** "18h" ou "18h30". */
-internal fun hora(quando: Instant, fuso: ZoneId): String = quando.atZone(fuso).let { if (it.minute == 0) "${it.hour}h" else "${it.hour}h${it.minute.toString().padStart(2, '0')}" }
+fun hora(quando: Instant, fuso: ZoneId): String = quando.atZone(fuso).let { if (it.minute == 0) "${it.hour}h" else "${it.hour}h${it.minute.toString().padStart(2, '0')}" }

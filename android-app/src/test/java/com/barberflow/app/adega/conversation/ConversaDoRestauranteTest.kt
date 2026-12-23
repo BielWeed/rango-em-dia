@@ -108,6 +108,18 @@ class ConversaDoRestauranteTest {
         for (fala in listOf("cadê?", "vai demorar muito?", "já saiu?", "que horas chega", "já paguei")) assertTrue(fala, depoisDoPedido().diz(fala).fala!!.startsWith("*Pedido #14*\nEm preparo."))
     }
 
+    @Test fun cadeDizAHoraPrometidaEAtrasoChamaACasa() {
+        fun pergunta(prometido: String, status: OrderStatus = OrderStatus.ACCEPTED) = depoisDoPedido().apply {
+            abertos = abertos.map { it.copy(status = status, previsaoAte = Instant.parse("2026-12-25T$prometido:00-03:00").toEpochMilli()) }
+        }.diz("cadê meu pedido?")
+        val noPrazo = pergunta("12:30")
+        assertTrue(noPrazo.fala, noPrazo.fala!!.startsWith("*Pedido #14*\nEm preparo.\nPrevisão: até 12h30.\nTotal:")); assertTrue(noPrazo.d.effects.isEmpty())
+        val atrasado = pergunta("11:50")
+        assertTrue(atrasado.fala, "Passou da hora prevista. Avisei a casa." in atrasado.fala!!); assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)), atrasado.d.effects)
+        val saiu = pergunta("11:50", OrderStatus.OUT_FOR_DELIVERY)
+        assertFalse(saiu.fala, "hora prevista" in saiu.fala!!); assertTrue(saiu.d.effects.isEmpty())
+    }
+
     @Test fun cancelarEReclamarChamamACasa() {
         for (fala in listOf("quero cancelar", "veio errado", "faltou a coca", "não chegou ainda")) {
             val p = depoisDoPedido().diz(fala)

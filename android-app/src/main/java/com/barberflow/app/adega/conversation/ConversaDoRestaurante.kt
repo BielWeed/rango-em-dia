@@ -16,6 +16,7 @@ import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.acabou
 import com.barberflow.app.cardapio.aindaFecha
 import com.barberflow.app.cardapio.fazerPedido
+import com.barberflow.app.cardapio.hora
 import com.barberflow.app.cardapio.localizacao
 import com.barberflow.app.cardapio.reais
 import com.barberflow.app.cardapio.recebendo
@@ -26,6 +27,7 @@ import com.barberflow.app.cardapio.semPendencia
 import com.barberflow.app.cardapio.texto
 import com.barberflow.app.cardapio.textoRecebido
 import com.barberflow.app.messaging.MediaKind
+import java.time.Instant
 
 /**
  * A conversa do restaurante, do "oi" ao pedido gravado. Pura: não toca banco nem relógio. O pedido em si (item, preço, idade, entrega,
@@ -226,9 +228,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun meuPedido(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
         val abertos = openOrdersNewestFirst(ctx.openOrders)
-        val linhas = if (abertos.isEmpty()) listOf(TextosDaCasa.SEM_PEDIDO) else abertos.take(MAX_PEDIDOS).map(::situacao) +
+        val linhas = if (abertos.isEmpty()) listOf(TextosDaCasa.SEM_PEDIDO) else abertos.take(MAX_PEDIDOS).map { situacao(it, loja) } +
             (if (abertos.size > MAX_PEDIDOS) listOf("E mais ${abertos.size - MAX_PEDIDOS} em andamento.") else emptyList())
         val limpo = s.semErros()
+        // Quem pergunta depois da hora prometida não recebe só a situação: a casa é chamada.
+        val avisa = if (abertos.any { atrasado(it, loja) }) listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)) else emptyList()
         return when (s.step) {
             // No meio de algo, a pergunta continua valendo: a conversa não anda.
             OrderStep.PEDIDO, OrderStep.LGPD_CONFIRM -> OrderDecision.Reply(limpo, OrderReply.Texto((linhas + CONTINUE).joinToString("\n\n")))
@@ -238,10 +242,13 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                 !atende(s, loja) -> fechada(s, ctx, loja, linhas.joinToString("\n\n") + "\n")
                 else -> menu(limpo, ctx, loja, listOf(linhas.joinToString("\n\n")))
             }
-        }
+        }.somando(avisa)
     }
 
-    private fun situacao(o: Order): String {
+    private fun atrasado(o: Order, loja: LojaNoTurno): Boolean =
+        o.previsaoAte != null && (o.status == OrderStatus.NEW || o.status == OrderStatus.ACCEPTED) && loja.agora.toEpochMilli() > o.previsaoAte
+
+    private fun situacao(o: Order, loja: LojaNoTurno): String {
         val onde = when (o.status) {
             OrderStatus.NEW -> "Recebido. A casa vai conferir."
             OrderStatus.ACCEPTED -> "Em preparo."
@@ -250,7 +257,12 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             OrderStatus.CANCELLED -> "Cancelado."
         }
         val como = when (o.paymentMethod) { PaymentMethod.PIX -> "Pix"; PaymentMethod.CARD -> "cartão"; PaymentMethod.CASH -> "dinheiro" }
-        return "*Pedido #${o.orderNumber}*\n$onde\nTotal: ${reais(o.totalCents)}, $como"
+        val quando = when {
+            atrasado(o, loja) -> "\nPassou da hora prevista. Avisei a casa."
+            o.previsaoAte != null && (o.status == OrderStatus.NEW || o.status == OrderStatus.ACCEPTED) -> "\nPrevisão: até ${hora(Instant.ofEpochMilli(o.previsaoAte), loja.casa.fuso)}."
+            else -> ""
+        }
+        return "*Pedido #${o.orderNumber}*\n$onde$quando\nTotal: ${reais(o.totalCents)}, $como"
     }
 
     private fun pessoa(s: OrderConversationState, fala: String, motivo: AttentionReason = AttentionReason.HUMAN): OrderDecision.Reply =
