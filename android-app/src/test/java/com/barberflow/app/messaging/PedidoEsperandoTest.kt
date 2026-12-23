@@ -59,6 +59,17 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
         }
     }
 
+    @Test fun `a ring already due when the robot comes back is heard once, not lost and not repeated`() = runBlocking {
+        val min = 60_000L; val chegou = pede()
+        PedidoEsperando.aoVoltar(context, db, chegou + 3 * min); assertNull("ainda não venceu nada", orderPosted(PedidoEsperando.TAG_AVISO))
+        PedidoEsperando.aoVoltar(context, db, chegou + 6 * min); assertNotNull("o alarme dos 5 min não tinha chegado", orderPosted(PedidoEsperando.TAG_AVISO))
+        OrderAlerts(context).tirarLembrete()
+        PedidoEsperando.aoVoltar(context, db, chegou + 7 * min); assertNull("caiu e voltou: não toca de novo", orderPosted(PedidoEsperando.TAG_AVISO))
+        PedidoEsperando.aoVoltar(context, db, chegou + 20 * min); assertNotNull("voltou depois dos 15 min", orderPosted(PedidoEsperando.TAG_AVISO))
+        OrderAlerts(context).tirarLembrete()
+        PedidoEsperando.aoVoltar(context, db, chegou + 40 * min); assertNull(orderPosted(PedidoEsperando.TAG_AVISO))
+    }
+
     @Test fun `accepted or refused orders never ring again`() = runBlocking {
         val chegou = pede()
         OrderStore(db).moveStatus(allOrders().single().order.id, OrderStatus.ACCEPTED, chegou + 60_000L)

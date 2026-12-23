@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import android.util.Log
+import com.barberflow.app.adega.data.OrderEntity
 import com.barberflow.app.data.AppDatabase
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -27,6 +28,7 @@ internal object PedidoEsperando {
     private const val FOLGA_MS = 30_000L
     private const val JANELA_MS = 12 * 3_600_000L
     private const val RECENTE_MS = 3_600_000L
+    private const val ULTIMO = "ultimo_toque"
 
     /** Marca o próximo toque. Sem pedido esperando, tira o alarme. Nunca lança. */
     suspend fun agendar(context: Context, db: AppDatabase, agora: Long = System.currentTimeMillis()) {
@@ -54,17 +56,39 @@ internal object PedidoEsperando {
     suspend fun aoLigar(context: Context, db: AppDatabase, agora: Long = System.currentTimeMillis()) {
         try {
             val parados = db.orders().waitingOrdersSince(agora - RECENTE_MS)
-            if (parados.isNotEmpty()) OrderAlerts(context).lembrar(parados.size, (agora - parados.first().createdAt) / 60_000L)
+            if (parados.isNotEmpty()) tocar(context, parados, agora)
         } catch (error: Exception) {
             Log.w(TAG, "não consegui conferir os pedidos ao ligar: ${error.javaClass.simpleName}")
         }
         agendar(context, db, agora)
     }
 
+    /**
+     * O robô voltou a ler o WhatsApp. O alarme que já venceu e o Android ainda não entregou (ou que nunca chegou a existir, porque o app
+     * morreu entre gravar o pedido e avisar) toca agora: remarcar por cima dele o apagaria. A marca do último toque impede que um robô
+     * que cai e volta toque toda vez.
+     */
+    suspend fun aoVoltar(context: Context, db: AppDatabase, agora: Long = System.currentTimeMillis()) {
+        try {
+            val parados = db.orders().waitingOrdersSince(agora - RECENTE_MS)
+            val ultimo = marca(context).getLong(ULTIMO, 0L).takeIf { it <= agora } ?: 0L
+            if (parados.any { p -> ESPERAS_MS.any { p.createdAt + it > ultimo && p.createdAt + it <= agora } }) tocar(context, parados, agora)
+        } catch (error: Exception) {
+            Log.w(TAG, "não consegui conferir os pedidos na volta: ${error.javaClass.simpleName}")
+        }
+        agendar(context, db, agora)
+    }
+
+    private fun marca(context: Context) = (context.applicationContext ?: context).getSharedPreferences("pedido_esperando", Context.MODE_PRIVATE)
+
+    private fun tocar(context: Context, parados: List<OrderEntity>, agora: Long) {
+        if (OrderAlerts(context).lembrar(parados.size, (agora - parados.first().createdAt) / 60_000L)) marca(context).edit().putLong(ULTIMO, agora).apply()
+    }
+
     /** O alarme tocou: avisa se ainda há pedido parado e marca o próximo. */
     suspend fun conferir(context: Context, db: AppDatabase, agora: Long = System.currentTimeMillis()) {
         val parados = db.orders().waitingOrdersSince(agora - JANELA_MS).filter { agora - it.createdAt >= ESPERAS_MS.first() - FOLGA_MS }
-        if (parados.isNotEmpty()) OrderAlerts(context).lembrar(parados.size, (agora - parados.first().createdAt) / 60_000L)
+        if (parados.isNotEmpty()) tocar(context, parados, agora)
         agendar(context, db, agora)
     }
 }
