@@ -68,16 +68,16 @@ fun TelaCheiaDialog(
  * (a janela só é atualizada se faltar algo).
  */
 internal fun Window.prepararTelaCheia(iconesEscurosNaBarraDeStatus: Boolean) {
-    // Vale para TODO Android: o Compose 1.7.6 não diz à janela do Dialog como tratar o teclado. Sem isto o sistema empurra a
-    // janela para cima E o `imePadding` sobe o conteúdo de novo: a conversa some (visto no Android 14, 22/12/2026).
+    // Do Android 10 para trás nada muda: não foi visto em aparelho, e ali não existe `fitInsetsTypes` para segurar a janela.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+    // O Compose 1.7.6 não diz à janela do Dialog como tratar o teclado. Sem isto o sistema empurra a janela para cima E o
+    // `imePadding` sobe o conteúdo de novo: a conversa some (visto no Android 14, 22/12/2026).
     @Suppress("DEPRECATION")
     setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
         // Com ADJUST_RESIZE, o sistema acrescenta o teclado ao `fitInsetsTypes` de quem não o definiu: a janela encolhe, o
         // Compose segue medindo a altura cheia e o teclado cobre o campo. Definir "só as barras" (o que já valia) impede isso.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            attributes = attributes.apply { fitInsetsTypes = android.view.WindowInsets.Type.systemBars() }
-        }
+        attributes = attributes.apply { fitInsetsTypes = android.view.WindowInsets.Type.systemBars() }
         return
     }
     @Suppress("DEPRECATION")
