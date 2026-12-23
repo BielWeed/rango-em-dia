@@ -7,14 +7,14 @@ source "$(dirname "$0")/_common.sh"
 contratos() { python3 -B -m unittest discover -s "$ROOT_DIR/contracts/tests" -v; }
 case "${TEST_SOMENTE:-}" in
   "")
-    run_gradle :licensing-core:test :license-tool:test testDebugUnitTest
+    run_gradle :licensing-core:test :license-tool:test :cardapio-core:test testDebugUnitTest
     contratos
     ;;
   android)
     run_gradle :android-app:testDebugUnitTest
     ;;
   outros)
-    run_gradle :licensing-core:test :license-tool:test
+    run_gradle :licensing-core:test :license-tool:test :cardapio-core:test
     contratos
     ;;
   *)
