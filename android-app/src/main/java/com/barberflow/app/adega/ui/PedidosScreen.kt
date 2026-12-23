@@ -1,5 +1,6 @@
 package com.barberflow.app.adega.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -292,6 +293,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     val greeting = remember(zoneLoaded, zonedNow.hour) { if (zoneLoaded) adegaGreetingFor(zonedNow.toLocalTime()) else "" }
 
     var showClosedToday by rememberSaveable { mutableStateOf(false) }
+    var aceitouEm by remember { mutableStateOf<Long?>(null) }
     // Guarda QUAL dia está aberto: se ele sair da linha, o próximo dia não abre sozinho.
     var diaAberto by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedOrderId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -551,7 +553,8 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     outroAberto = outrosAbertos[order.id],
                     onOpenSheet = { selectedOrderId = order.id },
                     onAccept = {
-                        host.execute {
+                        // O pedido aceito desce e o seguinte sobe para o mesmo lugar: o segundo toque da pressa não pode aceitar quem ninguém leu.
+                        if (!toqueRepetido(SystemClock.elapsedRealtime(), aceitouEm)) host.execute {
                             // Girar no meio não pode deixar o pedido aceito sem a cozinha receber: grava e manda até o fim.
                             val result = finishDespiteRotation {
                                 val moved = orderStore.moveStatus(
@@ -564,8 +567,10 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                                 moved
                             }
                             when (result) {
-                                is StatusChangeResult.Moved ->
+                                is StatusChangeResult.Moved -> {
+                                    aceitouEm = SystemClock.elapsedRealtime()
                                     statusMovedMessage(result.order.orderNumber, OrderStatus.ACCEPTED)
+                                }
                                 is StatusChangeResult.Unchanged -> ""
                                 StatusChangeResult.NotFound,
                                 is StatusChangeResult.NotAllowed ->

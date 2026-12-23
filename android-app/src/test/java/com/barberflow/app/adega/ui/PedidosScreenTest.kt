@@ -58,6 +58,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.LocalDate
 import java.time.LocalTime
+import com.barberflow.app.data.MessagingBindingEntity
+import java.time.Duration
+import org.robolectric.shadows.ShadowSystemClock
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.TimeZone
@@ -422,6 +425,25 @@ class PedidosScreenTest : ShellHarness() {
         }
         assertEquals(OrderStatus.ACCEPTED, updated?.order?.status)
         activity.shows("Pedido #1 aceito.", "EM PREPARO")
+    }
+
+    @Test
+    fun `second hurried tap on accept never accepts the next order in the queue`() {
+        val (ana, marcos) = runBlocking { createAnaCashOrder() to createMarcosPixOrder() }
+        val activity = launch(null)
+        activity.shows("Ana Paula", "Marcos Silva", "Aceitar")
+        suspend fun aceitos() = listOf(ana, marcos).count { OrderStore(db).order(it.order.id)?.order?.status == OrderStatus.ACCEPTED }
+
+        activity.click("Aceitar")
+        awaitDb({ aceitos() }) { it == 1 }
+        activity.shows("EM PREPARO", "Aceitar")
+        activity.click("Aceitar")
+        settle()
+        assertEquals("o toque da pressa não vale para outro pedido", 1, runBlocking { aceitos() })
+
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+        activity.click("Aceitar")
+        assertEquals(2, awaitDb({ aceitos() }) { it == 2 })
     }
 
     @Test
@@ -858,6 +880,12 @@ class PedidosScreenTest : ShellHarness() {
         runBlocking { db.dao().saveClient(db.dao().client(created.order.clientId!!)!!.copy(phone = "(34) 98888-7777")) }
         activity.click("Falar com o cliente")
         assertEquals("https://wa.me/5534988887777", activity.awaitStartedActivity().dataString)
+        // Pediu de outro número: o aviso vai para a conversa do pedido, não para o cadastro.
+        runBlocking {
+            db.dao().saveMessagingBinding(MessagingBindingEntity(chatAna, "Ana Zap", "cli-ana", paused = false, lastSeenAt = fixedNow, detectedPhone = "5534977776666"))
+        }
+        activity.click("Falar com o cliente")
+        assertEquals("https://wa.me/5534977776666", activity.awaitStartedActivity().dataString)
         activity.click("Mandar ao entregador")
         @Suppress("DEPRECATION")
         val paraAMoto = activity.awaitStartedActivity().getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.getStringExtra(Intent.EXTRA_TEXT)!!

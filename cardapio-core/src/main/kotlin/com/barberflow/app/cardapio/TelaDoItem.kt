@@ -108,6 +108,8 @@ private fun regraNoTamanho(l: Limite, nomeTamanho: String): String {
 private fun emTamanho(nome: String): String {
     val nomeLimpo = limpo(nome)
     val baixo = nomeLimpo.lowercase()
+    // "até 2 em 300 ml", nunca "no 2 bolas".
+    if (nomeLimpo.firstOrNull()?.isDigit() == true) return "em ${minuscula(nomeLimpo)}"
     val artigo = if (baixo.endsWith("a") || baixo == "grande" || baixo == "g") "na" else "no"
     return "$artigo ${minuscula(nomeLimpo)}"
 }
@@ -123,12 +125,12 @@ private fun alertaDaEtapa(
         return if (faltou == 1) "Coloque pelo menos 1 opção" else "Coloque pelo menos $faltou opções"
     }
     if (etapa.tipo == TipoEtapa.TAMANHO && item.ondeFicaOPreco == OndeFicaOPreco.TAMANHO) {
-        return alertaFaltaPrecoPrincipal(opcoes.filter { it.first.precoCents == null })
+        return alertaFaltaPrecoPrincipal(opcoes.filter { (it.first.precoCents ?: 0L) == 0L })
     }
     if (etapa.tipo == TipoEtapa.SABORES && item.ondeFicaOPreco == OndeFicaOPreco.SABORES) {
         val semPreco = opcoes.filter { (op, _) ->
-            if (tamanhos.isEmpty()) op.principalEm(null) == null
-            else tamanhos.any { (t, _) -> op.principalEm(t.id) == null }
+            if (tamanhos.isEmpty()) (op.principalEm(null) ?: 0L) == 0L
+            else tamanhos.any { (t, _) -> (op.principalEm(t.id) ?: 0L) == 0L }
         }
         return alertaFaltaPrecoPrincipal(semPreco)
     }
@@ -477,7 +479,13 @@ fun CardapioDaCasa.comOpcao(
     val proximaOrdem = (naEtapa.maxOfOrNull { it.ordem } ?: -1) + 1
     // Acréscimo de ESCOLHA nasce `null` para obrigar a casa a informar o preço ou R$ 0,00.
     val novaOpcao = OpcaoDaEtapa(novoId(), etapaId, daCasaId, precoCents = null, grupo = naEtapa.maxByOrNull { it.ordem }?.grupo, ordem = proximaOrdem)
-    return copy(opcoes = opcoes + novaOpcao, lista = novaLista)
+    // A GG nasce com o limite da G: com o limite geral, quem paga mais escolheria menos misturas.
+    val anterior = naEtapa.filter { it.ativa }.maxByOrNull { it.ordem }?.id
+    val novasEtapas = if (etapa.tipo != TipoEtapa.TAMANHO || anterior == null) etapas else etapas.map { e ->
+        val limite = if (e.itemId == etapa.itemId) e.limitePorTamanho[anterior] else null
+        if (limite == null) e else e.copy(limitePorTamanho = e.limitePorTamanho + (novaOpcao.id to limite))
+    }
+    return copy(etapas = novasEtapas, opcoes = opcoes + novaOpcao, lista = novaLista)
 }
 
 fun CardapioDaCasa.etapaParaCima(etapaId: String): CardapioDaCasa = moverEtapa(etapaId, -1)

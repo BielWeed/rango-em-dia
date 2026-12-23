@@ -455,7 +455,7 @@ class MudarPerguntaTest : ClientesHarness() {
 
         tocar(nodeWithDescription("Mais opções de Grande"), "Mais opções de Grande")
         clicar("Apagar")
-        mostra("Apagar Grande?", "Os preços da Grande somem.")
+        mostra("Apagar Grande?", "Os preços deste tamanho somem.")
         assertTrue("antes de confirmar, Grande ainda existe", rascunhoEstado.opcoes.any { it.id == "op-p-grande" })
 
         clicar("Cancelar")

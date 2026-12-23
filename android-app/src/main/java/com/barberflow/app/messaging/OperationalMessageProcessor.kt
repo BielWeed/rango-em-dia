@@ -534,9 +534,12 @@ class OperationalMessageProcessor(
             var unseenOwn = false
             var unseenOwnAt = 0L
             var newOwnEcho = false
+            // Com o cliente esperando a casa, o "Avisar cliente" que ela mandou É a resposta: a espera acaba como se tivesse digitado.
+            val esperandoACasa = isWaitingForStore(initialBinding, dao.conversation(batch.identityHash))
             for (event in eventsAndCarried.filter { it.own && it.timestamp > ownAutomationSince }) {
                 if (dao.insertEvent(InboundEventEntity(event.eventKey, currentTime)) != -1L) {
-                    if (isHumanOwnSpeech(batch.identityHash, event)) {
+                    val avisoRespondeu = esperandoACasa && event.timestamp + 1_000L > (initialBinding.attentionAt ?: 0L) && isManualNotify(batch.identityHash, event.body)
+                    if (avisoRespondeu || isHumanOwnSpeech(batch.identityHash, event)) {
                         unseenOwn = true
                         unseenOwnAt = maxOf(unseenOwnAt, event.timestamp)
                     } else {
@@ -1615,6 +1618,13 @@ class OperationalMessageProcessor(
     private suspend fun isHumanOwnSpeech(conversationId: String, event: OperationalEvent): Boolean {
         if (event.media && !event.mediaFromBodyOnly) return true
         return !isRobotEcho(conversationId, event.body)
+    }
+
+    private suspend fun isManualNotify(conversationId: String, body: String): Boolean {
+        val normalized = normalizeBody(body)
+        return normalized.isNotEmpty() && db.dao().outboxForConversation(conversationId, ROBOT_ECHO_LOOKBACK).any { row ->
+            row.state == ManualNotifyEcho.STATE && (normalizeBody(row.body) == normalized || normalizeBody(truncateOutboundBody(row.body)) == normalized)
+        }
     }
 
     private suspend fun isRobotEcho(conversationId: String, body: String): Boolean {

@@ -153,7 +153,7 @@ class RobotSimulatorTest {
                 val opcoes = p.fala.lines().filter { it.matches(Regex("[1-9][0-9]?\\)? .+")) }
                 val nova = when {
                     p.fala.contains("Rua, número") -> "Rua das Flores, 120"
-                    p.fala.contains(": quantas unidades?") -> "2"
+                    p.fala.contains(": quantas unidades?") || p.fala.contains(": quantas vezes?") -> "2"
                     p.fala.contains("Escolher de novo") -> p.numero("Pronto")!!
                     opcoes.isNotEmpty() -> "1"
                     else -> error("${m.nome} parou em: ${p.fala}")

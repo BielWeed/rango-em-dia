@@ -166,7 +166,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         Tela.IDADE -> idade(m)
         Tela.CARRINHO -> carrinho(m)
         Tela.QUAL_LINHA -> qualLinha(m)
-        Tela.QUANTIDADE -> m.linha?.let(m.carrinho::getOrNull)?.let { Desenho(titulo = "${it.retrato.nome}: quantas unidades?", extra = listOf("Mande um número de 1 a $QUANTIDADE_MAXIMA.")) }
+        Tela.QUANTIDADE -> m.linha?.let(m.carrinho::getOrNull)?.let { quantasDe(it.retrato.nome, it.unidadeCents) }
         Tela.INGREDIENTES -> ingredientes(m)
         Tela.QUAL_ETAPA -> qualEtapa(m)
     }
@@ -234,11 +234,18 @@ internal class Listas(private val casa: CasaNoTurno) {
         )
     }
 
+    /** "Sushi, 4 unidades: quantas unidades?" faria o cliente responder em peças e pagar em porções: nome que já conta peças diz o que o 1 leva. */
+    private fun quantasDe(nome: String, precoCents: Long?): Desenho {
+        val faixa = "Mande um número de 1 a $QUANTIDADE_MAXIMA."
+        if (!CONTAGEM.containsMatchIn(nome)) return Desenho(titulo = "$nome: quantas unidades?", extra = listOf(faixa))
+        return Desenho(titulo = "$nome: quantas vezes?", extra = listOf("O número 1 já leva $nome${precoCents?.let { ", ${reais(it)}" }.orEmpty()}.", faixa))
+    }
+
     private fun quantas(m: Montagem): Desenho {
         val nomes = m.escolhidos.map { limpo(nomeDoItem(it)) }
-        if (nomes.size == 1) return Desenho(titulo = "${nomes.single()}: quantas unidades?", extra = listOf("Mande um número de 1 a $QUANTIDADE_MAXIMA."))
+        if (nomes.size == 1) return quantasDe(nomes.single(), c.itens.firstOrNull { it.id == m.escolhidos.single() }?.precoCents)
         val exemplo = nomes.indices.joinToString(" ") { "${3 - it % 3}" }
-        return Desenho(titulo = "Quantas de cada, nesta ordem?", corpo = listOf(nomes.joinToString(", ")), extra = listOf("Exemplo: $exemplo"))
+        return Desenho(titulo = "Quantas de cada, nesta ordem?", corpo = if (nomes.any { ',' in it || CONTAGEM.containsMatchIn(it) }) nomes else listOf(nomes.joinToString(", ")), extra = listOf("Exemplo: $exemplo"))
     }
 
     private fun comoQuer(m: Montagem): Desenho? {
@@ -411,3 +418,6 @@ internal class Listas(private val casa: CasaNoTurno) {
         return Desenho(etapas.map { Opcao("etapa:${it.etapa.id}", maiuscula(limpo(it.etapa.nome))) } + verCarrinho(m), titulo = "O que quer mudar?")
     }
 }
+
+/** "4 unidades", "20 peças", "5 fatias": o nome já conta peças. "350 ml" e "2 litros" não contam. */
+private val CONTAGEM = Regex("\\d+ ?(un|und|unid|unidades?|peças?|pecas?|fatias?|pedaços?|pedacos?|bolas?|doces|docinhos|salgados|salgadinhos|espetos|espetinhos)\\b", RegexOption.IGNORE_CASE)

@@ -11,6 +11,7 @@ import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderWithItems
+import com.barberflow.app.clientes.phonesMatchForComparison
 import com.barberflow.app.conversation.ConversationStyles
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.messaging.ManualNotifyEcho
@@ -107,8 +108,17 @@ internal suspend fun abrirConversaDoCliente(context: Context, db: AppDatabase, o
     return true
 }
 
-/** O telefone do cadastro, que a casa pode ter corrigido depois do pedido; sem ele, o que ficou no pedido. */
-private suspend fun telefoneDoCliente(db: AppDatabase, order: Order): String? = OrderMessages.waMeDigits(comTelefoneDeAgora(db, order).customerPhoneSnapshot)
+/**
+ * Para onde vai o aviso: a conversa que fez o pedido. Quem tem dois números na agenda da casa pode ter pedido do outro, e o número
+ * do cadastro abriria outra conversa, às vezes de outra pessoa. Sem número brasileiro completo na conversa, vale o do cadastro, que a
+ * casa pode ter corrigido depois do pedido.
+ */
+internal suspend fun telefoneDoCliente(db: AppDatabase, order: Order): String? {
+    val cadastro = comTelefoneDeAgora(db, order).customerPhoneSnapshot
+    val daConversa = order.conversationId?.let { db.dao().messagingBinding(it)?.detectedPhone }?.filter { it in '0'..'9' }
+        ?.takeIf { it.startsWith("55") && it.length in 12..13 && OrderMessages.waMeDigits(it) == it }
+    return daConversa?.takeUnless { phonesMatchForComparison(cadastro, it) } ?: OrderMessages.waMeDigits(cadastro) ?: daConversa
+}
 
 internal suspend fun comTelefoneDeAgora(db: AppDatabase, order: Order): Order {
     val doCadastro = order.clientId?.let { db.dao().client(it) }?.phone?.takeIf { OrderMessages.waMeDigits(it) != null } ?: return order

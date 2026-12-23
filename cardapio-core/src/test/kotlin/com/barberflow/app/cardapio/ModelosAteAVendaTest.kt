@@ -1,0 +1,58 @@
+package com.barberflow.app.cardapio
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Caça 29: o caminho do modelo pronto até a primeira venda. */
+class ModelosAteAVendaTest {
+    private fun sushi() = esfirras().item("carne") { it.copy(nome = "Sushi de salmão, 4 unidades", precoCents = 1_800) }
+        .item("queijo") { it.copy(nome = "Hot roll, 8 unidades") }.item("frango") { it.copy(nome = "Refrigerante 350 ml") }
+
+    @Test fun nomeQueJaContaPecasDizOQueOUmLeva() {
+        val um = Conversa(sushi()).comeca().escolhe("Sushi")
+        assertEquals("Sushi de salmão, 4 unidades: quantas vezes?", um.fala.titulo)
+        assertEquals("O número 1 já leva Sushi de salmão, 4 unidades, R$ 18,00.", um.fala.extra.first())
+        // "350 ml" não conta peças: a pergunta continua a de sempre.
+        assertEquals("Refrigerante 350 ml: quantas unidades?", Conversa(sushi()).comeca().escolhe("Refrigerante").fala.titulo)
+    }
+
+    @Test fun variosComVirgulaNoNomeVaoUmPorLinha() {
+        val dois = Conversa(sushi()).comeca().escolhe("Sushi", "Hot roll")
+        assertEquals(listOf("Sushi de salmão, 4 unidades", "Hot roll, 8 unidades"), dois.fala.corpo)
+    }
+
+    @Test fun tamanhoOuSaborAZeroNaoSaiDeGraca() {
+        val m = situacao(marmita().opcao("tam.p") { it.copy(precoCents = 0) }, "marmita", SEXTA) as Situacao.Sumiu
+        assertEquals(MotivoSumiu.SEM_PRECO, m.motivo); assertEquals("P", m.onde)
+        val p = situacao(pizza().opcao("sab.calabresa") { it.copy(precoPorTamanho = it.precoPorTamanho + ("tam.grande" to 0L)) }, "pizza", SEXTA) as Situacao.Sumiu
+        assertEquals(MotivoSumiu.SEM_PRECO, p.motivo); assertEquals("Calabresa", p.onde)
+        // Acréscimo a zero continua valendo: é o arroz que já vem.
+        assertTrue(situacao(marmita(), "marmita", SEXTA) is Situacao.AVenda)
+    }
+
+    @Test fun ovoPagoNaoTransformaOArrozEmPorcaoExtra() {
+        val c = marmita().opcao("aco.salada") { it.copy(precoCents = 200) }
+        fun preparo(vararg aco: String) = preparoDaLinha(
+            montarLinha(c.vende("marmita"), "c", Escolhas(mapOf("tam" to listOf("tam.m"), "mis" to listOf("mis.frango"), "aco" to aco.map { "aco.$it" })))!!,
+        ).map { it.texto }
+        assertEquals("Arroz, feijão, salada", preparo("arroz", "feijao", "salada").last())
+        assertEquals("Arroz, feijão", preparo("arroz", "feijao").last())
+        assertEquals("A mais: salada", preparo("salada").last())
+    }
+
+    @Test fun tamanhoNovoNasceComOLimiteDoUltimo() {
+        var i = 0
+        val c = marmita().comOpcao("tam", "GG") { "n${++i}" }
+        val gg = c.opcoes.last()
+        assertEquals(Limite(1, 2), c.etapas.first { it.id == "mis" }.limitePorTamanho[gg.id])
+        assertFalse(gg.id in c.etapas.first { it.id == "aco" }.limitePorTamanho)
+        assertEquals(emptyList<Problema>(), conferir(c).filter { it.defeito == Defeito.REFERENCIA_QUEBRADA })
+    }
+
+    @Test fun regraDoTamanhoComNumeroNoNome() {
+        val c = pizza().daCasa("grande") { it.copy(nome = "2 bolas") }
+        assertEquals("Escolhe 1 · até 2 em 2 bolas · preço pela média", linhasDasEtapas(c, "pizza")[1].regra)
+    }
+}

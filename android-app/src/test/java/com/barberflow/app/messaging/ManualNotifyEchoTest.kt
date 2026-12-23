@@ -5,9 +5,11 @@ import android.content.Context
 import androidx.room.Room
 import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.test.core.app.ApplicationProvider
+import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
+import com.barberflow.app.data.ConversationSessionEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -98,6 +100,18 @@ class ManualNotifyEchoTest {
         assertTrue(hasInboundEvent("aviso-1"))
         assertTrue(hasInboundEvent("aviso-2"))
         assertTrue(fake.sent.isEmpty())
+    }
+
+    @Test fun `manual notify answers a client who was waiting for the store`() = runBlocking<Unit> {
+        db.dao().saveMessagingBinding(db.dao().messagingBinding(chat)!!.copy(attentionReason = AttentionReason.HUMAN.name, attentionAt = clock - 60_000L))
+        db.dao().saveConversation(ConversationSessionEntity(chat, "client", "HANDOFF", clock - 60_000L, "espera"))
+        ManualNotifyEcho.record(db, chat, "Seu pedido *#12* saiu para entrega! 🛵")
+
+        processor().process(batch(event("aviso", "Seu pedido #12 saiu para entrega! 🛵", own = true, time = clock - 1)))
+        assertTrue("o aviso é a resposta da casa", bindings.get(chat)!!.paused)
+
+        processor().process(batch(event("obrigado", "ok, obrigado", time = clock)))
+        assertTrue("a casa já respondeu: nada de 'vai te responder em breve'", fake.sent.isEmpty())
     }
 
     @Test fun `different owner text still pauses`() = runBlocking<Unit> {

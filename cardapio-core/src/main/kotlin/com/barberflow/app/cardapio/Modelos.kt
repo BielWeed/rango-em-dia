@@ -258,7 +258,7 @@ internal class Montador(private val novoId: () -> String) {
             }
             TipoDeProduto.POR_TAMANHO -> tamanho(item(categoriaId, "Novo produto", OndeFicaOPreco.TAMANHO), "300 g", "500 g", "1 kg")
             TipoDeProduto.CAIXA -> {
-                val item = item(categoriaId, "Cento de salgados", OndeFicaOPreco.TAMANHO)
+                val item = item(categoriaId, "Salgados de festa", OndeFicaOPreco.TAMANHO)
                 sabores(item, tamanho(item, "25 unidades", "50 unidades", "100 unidades"), listOf(2, 3, 4), s("Coxinha", "Quibe", "Bolinha de queijo", "Risole de carne"))
             }
         }

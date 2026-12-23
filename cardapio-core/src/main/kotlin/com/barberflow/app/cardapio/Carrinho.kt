@@ -42,10 +42,12 @@ data class LinhaDoCarrinho(
 fun montarLinha(item: ItemAVenda, cardapioId: String, escolhas: Escolhas, quantidade: Int = 1): LinhaDoCarrinho? {
     val preco = (calcular(item, escolhas) as? ResultadoDaConta.Ok)?.preco ?: return null
     if (linha(preco, quantidade) == null) return null
+    val tamanhoId = item.tamanho?.let { escolhas.porEtapa[it.etapa.id]?.firstOrNull() }
     val detalhes = item.etapas.mapNotNull { etapa ->
         val pedidas = escolhas.porEtapa[etapa.etapa.id].orEmpty().toSet()
-        val opcoes = etapa.opcoes.filter { it.id in pedidas }.map { OpcaoEscolhida(it.id, it.nome) }
-        if (opcoes.isEmpty()) null else DetalheDaEtapa(etapa.etapa.id, etapa.etapa.nome, jeito(item, etapa), opcoes)
+        val escolhidas = etapa.opcoes.filter { it.id in pedidas }
+        val opcoes = escolhidas.map { OpcaoEscolhida(it.id, it.nome) }
+        if (opcoes.isEmpty()) null else DetalheDaEtapa(etapa.etapa.id, etapa.etapa.nome, jeito(item, etapa, escolhidas, tamanhoId), opcoes)
     }
     val tamanho = detalhes.firstOrNull { it.jeito == Jeito.TAMANHO }?.opcoes?.first()
     return LinhaDoCarrinho(
@@ -64,12 +66,14 @@ fun montarLinha(item: ItemAVenda, cardapioId: String, escolhas: Escolhas, quanti
     )
 }
 
-private fun jeito(item: ItemAVenda, etapa: EtapaAVenda): Jeito = when (etapa.etapa.tipo) {
+private fun jeito(item: ItemAVenda, etapa: EtapaAVenda, escolhidas: List<OpcaoAVenda>, tamanhoId: String?): Jeito = when (etapa.etapa.tipo) {
     TipoEtapa.TAMANHO -> Jeito.TAMANHO
     TipoEtapa.SABORES -> if (item.item.ondeFicaOPreco == OndeFicaOPreco.SABORES) Jeito.METADES else Jeito.LISTA
     TipoEtapa.ESCOLHA -> when {
         !etapa.paga -> Jeito.LISTA
         etapa.etapa.limite.max == 1 -> Jeito.COM_NOME
+        // Arroz e feijão que já vêm não viram porção extra só porque o ovo é pago.
+        escolhidas.any { (it.opcao.acrescimoEm(tamanhoId) ?: 0L) == 0L } -> Jeito.LISTA
         else -> Jeito.A_MAIS
     }
 }

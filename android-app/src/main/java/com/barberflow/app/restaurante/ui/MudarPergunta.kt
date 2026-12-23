@@ -814,7 +814,7 @@ internal fun MudarPergunta(
         val nomeTam = casaTam.nome.trim()
         DialogoConfirmacao(
             titulo = "Apagar $nomeTam?",
-            texto = "Os preços da $nomeTam somem.",
+            texto = "Os preços deste tamanho somem.",
             rotuloConfirmar = "Apagar",
             habilitado = !ocupado,
             onConfirmar = {
@@ -1439,7 +1439,7 @@ private fun CampoDeDinheiro(
     val estaVazio = valorCents == null && campo.text.isEmpty()
     val apoioTexto = when {
         valorCents == null -> if (escolha) "Sem preço, não aparece" else "Falta o preço"
-        valorCents == 0L -> "Sem custo"
+        valorCents == 0L -> if (escolha) "Sem custo" else "Falta o preço"
         else -> null
     }
     val mostrarBotaoSemCusto = escolha && estaVazio
