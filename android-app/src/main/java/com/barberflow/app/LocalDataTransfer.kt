@@ -17,6 +17,7 @@ import com.barberflow.app.adega.data.OrderItemEntity
 import com.barberflow.app.adega.data.ProductEntity
 import com.barberflow.app.adega.data.ProductVariantEntity
 import com.barberflow.app.adega.data.StoreHoursEntity
+import com.barberflow.app.adega.data.RestauranteEntity
 import com.barberflow.app.adega.data.StoreSettingsEntity
 import com.barberflow.app.adega.data.reapplyErasure
 import com.barberflow.app.adega.data.toDomain
@@ -99,6 +100,7 @@ class LocalDataTransfer(
             "neighborhoods",
             "store_settings",
             "store_hours",
+            "restaurante",
             "orders",
             "order_items",
             "order_events",
@@ -136,6 +138,7 @@ class LocalDataTransfer(
             "categories",
             "store_hours",
             "store_settings",
+            "restaurante",
             "neighborhoods",
             "messaging_bindings",
             "conversation_preferences",
@@ -183,6 +186,7 @@ class LocalDataTransfer(
         internal val neighborhoods: List<NeighborhoodEntity>,
         internal val storeSettings: StoreSettingsEntity,
         internal val storeHours: List<StoreHoursEntity>,
+        internal val restaurante: RestauranteEntity?,
         internal val orders: List<OrderEntity>,
         internal val orderItems: List<OrderItemEntity>,
         internal val orderEvents: List<OrderEventEntity>,
@@ -218,6 +222,7 @@ class LocalDataTransfer(
         val neighborhoodIds: Set<String>,
         val storeSettings: StoreSettingsEntity?,
         val storeHours: List<StoreHoursEntity>,
+        val restaurante: RestauranteEntity?,
         val orders: List<OrderEntity>,
         val orderIds: Set<String>,
         val orderItems: List<OrderItemEntity>,
@@ -468,6 +473,7 @@ class LocalDataTransfer(
                     validated.neighborhoods.forEach { store.upsertNeighborhood(it) }
                     store.upsertSettings(validated.storeSettings)
                     validated.storeHours.forEach { store.upsertHours(it) }
+                    validated.restaurante?.let { db.restaurante().salvar(it) }
                     validated.clients.forEach { dao.saveClient(it) }
                     validated.orders.forEach { ordersDao.insertOrder(it) }
                     if (validated.orderItems.isNotEmpty()) {
@@ -738,6 +744,7 @@ class LocalDataTransfer(
         var storeSettings: StoreSettingsEntity? = null
         val storeHours = ArrayList<StoreHoursEntity>()
         val storeHoursIds = HashSet<String>()
+        var restaurante: RestauranteEntity? = null
         val orders = ArrayList<OrderEntity>()
         val orderIds = HashSet<String>()
         val orderNumbers = HashSet<Int>()
@@ -843,6 +850,15 @@ class LocalDataTransfer(
                     }
                     stream.endArray()
                 }
+                "restaurante" -> {
+                    stream.beginArray()
+                    while (stream.hasNext()) {
+                        countRestorableRow()
+                        require(restaurante == null) { "Duplicate restaurant" }
+                        restaurante = readRestauranteRow(stream)
+                    }
+                    stream.endArray()
+                }
                 "orders" -> {
                     stream.beginArray()
                     while (stream.hasNext()) {
@@ -919,6 +935,7 @@ class LocalDataTransfer(
             neighborhoodIds = neighborhoodIds,
             storeSettings = storeSettings,
             storeHours = storeHours,
+            restaurante = restaurante,
             orders = orders,
             orderIds = orderIds,
             orderItems = orderItems,
@@ -1019,6 +1036,7 @@ class LocalDataTransfer(
             neighborhoods = parsed.neighborhoods,
             storeSettings = resolvedStoreSettings,
             storeHours = parsed.storeHours,
+            restaurante = parsed.restaurante,
             orders = resolvedOrders,
             orderItems = parsed.orderItems,
             orderEvents = parsed.orderEvents,
@@ -1345,6 +1363,47 @@ class LocalDataTransfer(
             nextOrderNumber = requireField(nextOrderNumber, "nextOrderNumber"),
             cityDeliveryFeeCents = cityDeliveryFeeCents,
         ).also { it.toDomain() }
+    }
+
+    /** O texto do cardápio volta como estava, mesmo se não abrir: recusar a cópia inteira por ele perderia clientes e pedidos. */
+    private fun readRestauranteRow(stream: JsonStream): RestauranteEntity {
+        require(stream.peek() == JsonToken.BEGIN_OBJECT) { "Invalid backup row" }
+        stream.beginObject()
+        var singleton: Int? = null
+        var cardapioJson: String? = null
+        var entregaAtiva: Boolean? = null
+        var retiradaAtiva: Boolean? = null
+        var retiradaMinMinutes: Int? = null
+        var retiradaMaxMinutes: Int? = null
+        var enderecoDaCasa: String? = null
+        var fechadaPelaCasa: String? = null
+        var pausadaAte: Long? = null
+        while (stream.hasNext()) {
+            when (stream.nextName()) {
+                "singleton" -> singleton = readStrictInt(stream, "singleton")
+                "cardapioJson" -> cardapioJson = readOptionalText(stream, "cardapioJson")
+                "entregaAtiva" -> entregaAtiva = readStrictFlag(stream, "entregaAtiva")
+                "retiradaAtiva" -> retiradaAtiva = readStrictFlag(stream, "retiradaAtiva")
+                "retiradaMinMinutes" -> retiradaMinMinutes = readStrictInt(stream, "retiradaMinMinutes")
+                "retiradaMaxMinutes" -> retiradaMaxMinutes = readStrictInt(stream, "retiradaMaxMinutes")
+                "enderecoDaCasa" -> enderecoDaCasa = readStrictString(stream, "enderecoDaCasa", allowBlank = true)
+                "fechadaPelaCasa" -> fechadaPelaCasa = readOptionalText(stream, "fechadaPelaCasa")
+                "pausadaAte" -> pausadaAte = if (skipIfNull(stream)) null else readStrictLong(stream, "pausadaAte")
+                else -> stream.skipValue()
+            }
+        }
+        stream.endObject()
+        return RestauranteEntity(
+            singleton = requireField(singleton, "singleton"),
+            cardapioJson = cardapioJson,
+            entregaAtiva = requireField(entregaAtiva, "entregaAtiva"),
+            retiradaAtiva = requireField(retiradaAtiva, "retiradaAtiva"),
+            retiradaMinMinutes = requireField(retiradaMinMinutes, "retiradaMinMinutes"),
+            retiradaMaxMinutes = requireField(retiradaMaxMinutes, "retiradaMaxMinutes"),
+            enderecoDaCasa = requireField(enderecoDaCasa, "enderecoDaCasa"),
+            fechadaPelaCasa = fechadaPelaCasa,
+            pausadaAte = pausadaAte,
+        )
     }
 
     private fun readStoreHoursRow(stream: JsonStream): StoreHoursEntity {

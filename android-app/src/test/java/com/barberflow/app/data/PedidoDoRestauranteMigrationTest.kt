@@ -7,6 +7,7 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.adega.data.OrderStore
+import com.barberflow.app.adega.data.RestauranteEntity
 import com.barberflow.app.cardapio.Recebimento
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -71,22 +72,36 @@ class PedidoDoRestauranteMigrationTest {
         val db = abrir()
         try {
             val lido = runBlocking { OrderStore(db).order("o1") }!!
-            assertEquals(5, db.openHelper.writableDatabase.version)
+            assertEquals(6, db.openHelper.writableDatabase.version)
             assertEquals(listOf(7, 7_190L, 10_000L, "Rua A, 1", "Ana"), listOf(lido.order.orderNumber, lido.order.totalCents, lido.order.cashChangeForCents, lido.order.deliveryAddress, lido.order.customerNameSnapshot))
             assertEquals(Recebimento.ENTREGA, lido.order.recebimento); assertEquals("", lido.order.observacao); assertNull(lido.order.previsaoDe); assertNull(lido.order.previsaoAte)
             assertEquals("Heineken", lido.items.single().productNameSnapshot); assertNull(lido.items.single().detailsJson)
         } finally { db.close() }
     }
 
-    /** O Room confere sozinho as colunas ao abrir; isto garante que o arquivo 5.json guardado é o do código. */
+    /** 5 -> 6: a tabela do restaurante nasce vazia, a casa vale com os padrões e os ajustes da loja não mudam. */
+    @Test fun aTabelaDoRestauranteNasceVazia() {
+        criar(5) { db ->
+            db.execSQL("INSERT INTO neighborhoods (id, name, deliveryFeeCents, sortOrder, active) VALUES ('b1', 'Centro', 700, 0, 1)")
+        }
+        val db = abrir()
+        try {
+            assertNull(runBlocking { db.restaurante().casa() })
+            assertEquals("Centro", runBlocking { db.store().neighborhoods() }.single().name)
+            runBlocking { db.restaurante().salvar(RestauranteEntity(retiradaAtiva = true, enderecoDaCasa = "Rua do Mercado, 10")) }
+            assertEquals("Rua do Mercado, 10", runBlocking { db.restaurante().casa() }!!.enderecoDaCasa)
+        } finally { db.close() }
+    }
+
+    /** O Room confere sozinho as colunas ao abrir; isto garante que o arquivo 6.json guardado é o do código. */
     @Test fun bancoNovoEBancoAtualizadoTemAsMesmasColunas() {
         fun colunas(db: AppDatabase, tabela: String) = db.openHelper.writableDatabase.query("PRAGMA table_info($tabela)").use { c -> buildSet { while (c.moveToNext()) add(listOf(c.getString(1), c.getString(2), c.getString(3), c.getString(4))) } }
         criar(4) {}
-        val atualizado = abrir(); val velhas = listOf("orders", "order_items").map { colunas(atualizado, it) }; atualizado.close()
+        val atualizado = abrir(); val velhas = listOf("orders", "order_items", "restaurante").map { colunas(atualizado, it) }; atualizado.close()
         context.deleteDatabase(name)
-        val novo = abrir(); val novas = listOf("orders", "order_items").map { colunas(novo, it) }; novo.close()
+        val novo = abrir(); val novas = listOf("orders", "order_items", "restaurante").map { colunas(novo, it) }; novo.close()
         assertEquals(novas, velhas)
-        val campos = esquema(5).getJSONArray("entities").let { a -> (0 until a.length()).map(a::getJSONObject) }.first { it.getString("tableName") == "orders" }.getJSONArray("fields")
+        val campos = esquema(6).getJSONArray("entities").let { a -> (0 until a.length()).map(a::getJSONObject) }.first { it.getString("tableName") == "orders" }.getJSONArray("fields")
         assertEquals(novas[0].map { it[0] }.toSet(), (0 until campos.length()).map { campos.getJSONObject(it).getString("columnName") }.toSet())
     }
 }

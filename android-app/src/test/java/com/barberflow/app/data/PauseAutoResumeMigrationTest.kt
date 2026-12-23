@@ -160,7 +160,7 @@ class PauseAutoResumeMigrationTest {
             .addMigrations(*AppMigrations.ALL)
             .build()
         try {
-            assertEquals(5, db.openHelper.readableDatabase.version)
+            assertEquals(6, db.openHelper.readableDatabase.version)
             val after = System.currentTimeMillis()
             val expectedRange = (before - 1_000L)..(after + 1_000L)
 
@@ -258,7 +258,7 @@ class PauseAutoResumeMigrationTest {
             .addMigrations(*AppMigrations.ALL)
             .build()
         try {
-            assertEquals(5, db.openHelper.readableDatabase.version)
+            assertEquals(6, db.openHelper.readableDatabase.version)
             assertNull(db.dao().messagingBinding(pausedChat))
         } finally {
             db.close()

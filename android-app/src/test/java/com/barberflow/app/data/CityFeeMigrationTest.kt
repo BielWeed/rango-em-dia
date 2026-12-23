@@ -124,7 +124,7 @@ class CityFeeMigrationTest {
             assertEquals(listOf("b-centro"), runBlocking { migrated.store().neighborhoods() }.map { it.id })
             assertEquals("Rua das Palmeiras, 123", runBlocking { migrated.dao().client("cli-1") }?.savedAddress)
             assertTrue("cityDeliveryFeeCents" in columns(migrated.openHelper.writableDatabase, "store_settings"))
-            assertEquals(5, migrated.openHelper.writableDatabase.version)
+            assertEquals(6, migrated.openHelper.writableDatabase.version)
         } finally {
             migrated.close()
         }

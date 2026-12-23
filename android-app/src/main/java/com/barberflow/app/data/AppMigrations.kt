@@ -69,7 +69,18 @@ object AppMigrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+    /** 5 -> 6: a tabela do restaurante (cardápio, retirada, pausa e "fechar agora"). Nasce vazia; nada que existe muda. */
+    val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `restaurante` (`singleton` INTEGER NOT NULL, `cardapioJson` TEXT, `entregaAtiva` INTEGER NOT NULL, " +
+                    "`retiradaAtiva` INTEGER NOT NULL, `retiradaMinMinutes` INTEGER NOT NULL, `retiradaMaxMinutes` INTEGER NOT NULL, " +
+                    "`enderecoDaCasa` TEXT NOT NULL, `fechadaPelaCasa` TEXT, `pausadaAte` INTEGER, PRIMARY KEY(`singleton`))",
+            )
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 
     /** Devolve `true` quando a coluna foi criada agora, `false` quando já existia. */
     private fun addColumnIfMissing(db: SupportSQLiteDatabase, table: String, column: String, type: String): Boolean {

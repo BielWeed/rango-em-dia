@@ -10,7 +10,7 @@ que sua casa vende, 04 montar item, 05 horários, em `docs/design/2026-12-restau
 
 ## Decisões
 
-1. **O cardápio é uma peça só no banco.** Tabela `casa_cardapio`, linha única: `CardapioDaCasa` + `List<Turno>` em JSON com versão.
+1. **O cardápio é uma peça só no banco.** Tabela `restaurante`, linha única: `CardapioDaCasa` + `List<Turno>` em JSON com versão.
    - Por quê: a conversa sempre lê o cardápio inteiro; toda mudança precisa ser conferida no conjunto (`conferir`, `conferirTurnos`);
      e o pedido já guarda a sua cópia congelada, então ninguém consulta o cardápio por SQL. Dez tabelas trariam dez leitores na cópia
      de segurança e a chance de opção solta.
@@ -19,7 +19,8 @@ que sua casa vende, 04 montar item, 05 horários, em `docs/design/2026-12-restau
      (`CardapioDaCasa -> CardapioDaCasa`), aplicada dentro da transação sobre o que está gravado naquele instante.
 2. **JSON que não abre** nunca vira cardápio vazio gravado por cima: a leitura devolve `Estragado`, o robô se comporta como casa
    fechada, a tela diz o que houve, e gravar é recusado até restaurar uma cópia ou recomeçar por escolha da casa.
-3. **Casa** (prazos, retirada, endereço, fechar agora, pausa) em colunas novas de `store_settings`, só acréscimo.
+3. **Casa** (retirada, endereço, fechar agora, pausa) em colunas da mesma tabela `restaurante`, e não em `store_settings`: a tela de
+   ajustes da Adega regrava aquela linha inteira e apagaria os campos que não conhece. O prazo de entrega continua em `store_settings`.
    `isOpen` e `useSchedule`, da adega, não são lidos pela conversa do restaurante: quem manda é `CasaAgora` e os turnos.
 4. Salvar é recusado só por problema **novo**: marcar "acabou" funciona mesmo que o cardápio já tenha um defeito antigo.
 5. Nada de tela nova além das aprovadas. Casa e passos 2 e 3 da primeira vez seguem a Adega.
@@ -52,14 +53,11 @@ Testes: cada regra; e, para os 15 modelos, apagar qualquer peça deixa `conferir
 
 ### 3. Banco (versão 6)
 
-- `casa_cardapio(singleton INTEGER PRIMARY KEY, json TEXT NOT NULL, atualizadoEm INTEGER NOT NULL)`.
-- `store_settings`: `entregaAtiva INTEGER NOT NULL DEFAULT 1`, `retiradaAtiva INTEGER NOT NULL DEFAULT 0`,
-  `retiradaMinMinutes INTEGER NOT NULL DEFAULT 20`, `retiradaMaxMinutes INTEGER NOT NULL DEFAULT 30`,
-  `enderecoDaCasa TEXT NOT NULL DEFAULT ''`, `fechadaPelaCasa TEXT` (`NULL` aberta, `SEMPRE`, ou a data do dia da casa),
-  `pausadaAte INTEGER` (`NULL` sem pausa, `-1` até eu voltar, ou a hora).
-- `MIGRATION_5_6` só acrescenta. Teste com banco 5 de verdade: ajustes e pedidos antigos iguais; banco novo e atualizado com as mesmas colunas.
-- `CasaRepository`: `cardapio(): Flow<Guardado>`, `suspend fun mudar(f): List<Problema>` (transação; vazio = gravou),
-  `fecharAgora`, `abrir`, `pausar`, `voltar`.
+- `restaurante`: `singleton`, `cardapioJson` (`NULL` = não montado), `entregaAtiva`, `retiradaAtiva`, `retiradaMinMinutes`,
+  `retiradaMaxMinutes`, `enderecoDaCasa`, `fechadaPelaCasa` (`NULL` aberta, `SEMPRE`, ou a data do dia da casa),
+  `pausadaAte` (`NULL` sem pausa, `-1` até eu voltar, ou a hora).
+- `MIGRATION_5_6` só cria a tabela. Teste com banco 5 de verdade; banco novo e atualizado com as mesmas colunas.
+- `RoomCasaRepository`: `observarCardapio`, `mudar(f): ResultadoDaMudanca` (transação), `mudarCasa`, `fechar`, `abrir`, `pausar`, `voltarDaPausa`.
 - `RoomLojaRepository(db, fuso): LojaRepository`: monta `LojaNoTurno` do banco. "Outro bairro" existe quando
   `cityDeliveryFeeCents` não é nulo. Pagamento Pix só com chave. `vendeAlcool` pelo corte de horário que já existe.
 - Testes no banco: duas mudanças ao mesmo tempo ficam as duas; mudança recusada não grava; JSON estragado não é apagado nem sobrescrito;
@@ -67,7 +65,8 @@ Testes: cada regra; e, para os 15 modelos, apagar qualquer peça deixa `conferir
 
 ### 4. Cópia de segurança
 
-`casa_cardapio` e as colunas novas vão e voltam. Arquivo sem elas abre (cardápio vazio). JSON que o codec não abre recusa o arquivo.
+`restaurante` vai e volta. Arquivo sem ela abre (cardápio não montado). Cardápio que não abre volta como estava: recusar o arquivo inteiro
+por ele perderia clientes e pedidos.
 
 ### 5. Ligar a conversa no WhatsApp
 

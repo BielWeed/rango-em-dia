@@ -16,6 +16,8 @@ import com.barberflow.app.adega.data.ProductVariantEntity
 import com.barberflow.app.adega.data.StoreDao
 import com.barberflow.app.adega.data.StoreHoursEntity
 import com.barberflow.app.adega.data.StoreSettingsEntity
+import com.barberflow.app.adega.data.RestauranteDao
+import com.barberflow.app.adega.data.RestauranteEntity
 import com.barberflow.app.conversation.ConversationMenuDao
 import com.barberflow.app.conversation.ConversationMenuEntity
 import kotlinx.coroutines.flow.Flow
@@ -181,8 +183,9 @@ interface AppDao {
         OrderItemEntity::class,
         OrderEventEntity::class,
         ErasedClientEntity::class,
+        RestauranteEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -191,6 +194,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun catalog(): CatalogDao
     abstract fun store(): StoreDao
     abstract fun orders(): OrderDao
+    abstract fun restaurante(): RestauranteDao
     abstract fun adegaCustomers(): AdegaCustomerDao
     abstract fun clientesDao(): ClientesDao
 
