@@ -1605,9 +1605,14 @@ class OperationalMessageProcessor(
                 }
             }
             if (ownerSpoke) {
-                clienteSemResposta = binding.clientId
-                semResposta += dao.pendingConfirmations(conversationId).map { it.id }.filter { settings?.isConfirmationWarningRecorded(it) != true }
-                ConversationBindings(db).pause(conversationId, now = ownPauseAt(ownerSpokeAt, currentTime, binding.pausedAt))
+                // Pedido que a casa já cancelou não vira aviso: foi ela quem decidiu.
+                val paradas = dao.pendingConfirmations(conversationId).filter {
+                    settings?.isConfirmationWarningRecorded(it.id) != true && savedOrderStillStands(it.deduplicationKey)
+                }.map { it.id }
+                if (ConversationBindings(db).pause(conversationId, now = ownPauseAt(ownerSpokeAt, currentTime, binding.pausedAt))) {
+                    clienteSemResposta = binding.clientId
+                    semResposta += paradas
+                }
             }
         }
         if (semResposta.isNotEmpty()) recordUnsentConfirmationWarning(clienteSemResposta, semResposta)

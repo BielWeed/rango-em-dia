@@ -500,6 +500,17 @@ class CacaHTest : OwnerNoticeHarness() {
         assertTrue(settings.isConfirmationWarningRecorded("reply:fala-c1"))
     }
 
+    @Test fun `owner speech does not warn about the confirmation of an order the house already cancelled`() = runBlocking {
+        goToReview(); t += 2_000L
+        var valid = true
+        proc(pacing = ReplyPacing { valid = false }, snapshotCurrent = { valid }).process(batch(chat, event("fala-c2", "1", t)))
+        db.openHelper.writableDatabase.execSQL("UPDATE orders SET status = 'CANCELLED'")
+        t += 1_000L
+        proc().recordOwnerSpeechOfStaleBatch(batch(chat, event("fala-own2", "Cancelei, tá?", own = true, time = t)))
+        assertTrue(binding().paused); assertEquals("CANCELLED", db.dao().outboxMessage("reply:fala-c2")?.state)
+        assertFalse(settings.isConfirmationWarningRecorded("reply:fala-c2"))
+    }
+
     @Test fun `caca H8 - quota hit at the moment of sending - the saved order confirmation that is cancelled warns the owner`() = runBlocking {
         goToReview()
         t += 2_000L
