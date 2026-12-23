@@ -1033,10 +1033,14 @@ class RestauranteWhatsAppTest {
     fun `confirming twice in words neither calls the house nor makes two orders`() = runBlocking<Unit> {
         seedCasaDaPraca()
         for ((i, dito) in listOf("sim", "confirmar", "1.").withIndex()) {
-            reachSummary(); baloes(dito, dito)
-            assertEquals(dito, i + 1, allOrders().size); assertFalse("$dito chamou a casa", isWaitingForStoreNow(db, chat))
+            val conversa = "wa:" + "cde"[i].toString().repeat(64)
+            seedClient(conversa, "c-$i", "Cliente $i"); reachSummary(conversa, "Cliente $i")
+            now += 60_000L
+            processor().process(batch(event(dito, time = now - 300L), event(dito, time = now), conversationId = conversa, label = "Cliente $i"))
+            assertEquals(dito, i + 1, allOrders().size); assertFalse("$dito chamou a casa", isWaitingForStoreNow(db, conversa))
             assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("*Recebemos seu pedido"))
-            allOrders().forEach { o -> for (passo in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) OrderStore(db).moveStatus(o.order.id, passo, now) }
+            // Depois de a confirmação sair, o "sim" que sobrou também não vira recado.
+            say("sim", conversationId = conversa, label = "Cliente $i"); assertFalse("$dito e sim", isWaitingForStoreNow(db, conversa))
         }
         assertTrue(avisos.none { it is OwnerNotice.StoreRequested })
     }
@@ -1114,8 +1118,7 @@ class RestauranteWhatsAppTest {
     @Test
     fun `second choice by name right after the first is not lost`() = runBlocking<Unit> {
         seedCasaDaPraca()
-        var n = 0
-        val pronto = com.barberflow.app.cardapio.montar(setOf("marmita")) { "k${++n}" }
+        val pronto = com.barberflow.app.adega.conversation.sample.SampleRestaurante.cardapio("marmita")
         assertEquals(ResultadoDaMudanca.Gravada, RoomCasaRepository(db).mudar { _, _ ->
             pronto to (1..7).map { Turno("t$it", pronto.cardapios.first { c -> c.tipo == TipoCardapio.PRINCIPAL }.id, it, 360, 360, 1_800) }
         })

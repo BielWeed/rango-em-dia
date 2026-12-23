@@ -59,7 +59,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val noMenu = s.step == OrderStep.MAIN_MENU
         val aberto = emAndamento(ctx).firstOrNull()
         // "Obrigada!" depois do pedido não pede resposta: mandar o menu de novo só atrapalha.
-        if (ehCortesia(dito)) { if (antes.step == OrderStep.COMPLETE || (noMenu && aberto != null)) return OrderDecision.Reply(antes, reply = null) }
+        // "Sim" de novo, com o pedido já na casa, também não. Depois de um cancelamento, "sim" responde à casa e precisa chegar lá.
+        if (ehCortesia(dito, comSim = aberto != null)) { if (antes.step == OrderStep.COMPLETE || (noMenu && aberto != null)) return OrderDecision.Reply(antes, reply = null) }
         // Fora de uma pergunta, quem já pediu e escreve com palavras está falando do pedido dele.
         if (s.step == OrderStep.COMPLETE || noMenu || s.step == OrderStep.START) sobreOPedido(s, dito, aberto, ctx, loja)?.let { return it }
         return when {
@@ -448,7 +449,7 @@ internal fun Pedido.guardado(): Pedido = copy(montagem = montagem.semPendencia()
 private val DESISTE = setOf("cancelar", "cancela", "cancelar pedido", "cancelar o pedido", "cancela o pedido", "desisti", "desisto", "nao quero mais")
 /** "Cancelar" sozinho, em qualquer pergunta do pedido: nunca é endereço, nome nem observação. */
 internal fun desiste(normalizado: String): Boolean = normalizado.trim { !it.isLetterOrDigit() } in DESISTE
-private val CORTESIA = Regex("(ok|sim|okay|obrigad[oa]|muito|obg|brigad[oa]|valeu|vlw|blz|beleza|perfeito|otimo|certo|ta|bom|bem|show|joia|maravilha|top|de|nada|amem|tchau|ate|mais|combinado|isso|deus|abencoe|entao|aguardo|aguardando|no|to|estou|fico)")
+private val CORTESIA = Regex("(ok|okay|obrigad[oa]|muito|obg|brigad[oa]|valeu|vlw|blz|beleza|perfeito|otimo|certo|ta|bom|bem|show|joia|maravilha|top|de|nada|amem|tchau|ate|mais|combinado|isso|deus|abencoe|entao|aguardo|aguardando|no|to|estou|fico)")
 private val CANCELAR = Regex("\\b(cancel\\w*|desist\\w*)\\b")
 private val PEDIR = Regex("\\b(outro pedido|novo pedido|(fazer|faco) (um )?pedido|quero pedir)\\b")
 private val PROBLEMA = Regex("\\b(reclam\\w*|errad[oa]s?|falt(ou|ando|aram)|nao (chegou|veio|recebi)|veio (sem|fri[oa])|estorn\\w*|reembols\\w*|devolv\\w*)\\b")
@@ -482,10 +483,10 @@ private const val CHAMAR_A_CASA = "Para chamar a casa, mande *falar com a casa*.
 private val SAUDACAO = Regex("\\W*((oi+|ola|opa|bom dia|boa tarde|boa noite|e ai|(tudo|td) (bem|bom|certo)|como vai)\\W*)+")
 
 /** Só agradecimento, "ok" ou figurinha digitada (👍). [normalizado] já vem minúsculo e sem acento. */
-internal fun ehCortesia(normalizado: String): Boolean {
+internal fun ehCortesia(normalizado: String, comSim: Boolean = false): Boolean {
     if (normalizado.none { it.isLetterOrDigit() }) return normalizado.any { !it.isWhitespace() && it != '?' }
     val palavras = normalizado.split(' ').map { p -> p.filter { it.isLetterOrDigit() } }.filter { it.isNotEmpty() }
-    return palavras.size <= 6 && palavras.all(CORTESIA::matches)
+    return palavras.size <= 6 && palavras.all { CORTESIA.matches(it) || (comSim && it == "sim") }
 }
 
 internal const val FALAR_COM_A_CASA = "falar com a casa"
