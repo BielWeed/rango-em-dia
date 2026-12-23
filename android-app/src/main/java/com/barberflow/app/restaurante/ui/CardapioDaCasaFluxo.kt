@@ -54,6 +54,7 @@ import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.CasaAgora
 import com.barberflow.app.cardapio.EstadoDoCardapio
 import com.barberflow.app.cardapio.OpcaoDaCasa
+import com.barberflow.app.cardapio.OpcaoDaEtapa
 import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.cardapio.TipoEtapa
@@ -66,6 +67,7 @@ import com.barberflow.app.cardapio.mensagemDoProblema
 import com.barberflow.app.cardapio.montar
 import com.barberflow.app.cardapio.novoProduto
 import com.barberflow.app.cardapio.opcoesDe
+import com.barberflow.app.cardapio.saboresDoCardapio
 import com.barberflow.app.cardapio.semCardapio
 import com.barberflow.app.cardapio.semItem
 import com.barberflow.app.cardapio.tamanhos
@@ -137,7 +139,7 @@ internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String):
 
     val atualPorId = lista.associateBy { it.id }
     val rascunhoPorId = rascunho.lista.associateBy { it.id }
-    val atualPorNome = HashMap<String, OpcaoDaCasa>(lista.size)
+    val atualPorNome = HashMap<String, MutableList<OpcaoDaCasa>>(lista.size)
     val tamanhosDaqui = tamanhos()
     val tamanhosDoRascunho = rascunho.tamanhos()
     val saboresDaqui = opcoesDe(TipoEtapa.SABORES)
@@ -146,7 +148,12 @@ internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String):
         if (opcao.id in tamanhosDaqui) continue
         // Mudou de nome no rascunho: o nome antigo ficou livre para uma opção nova.
         if (rascunhoPorId[opcao.id]?.let { chaveNomeOpcao(it.nome) != chaveNomeOpcao(opcao.nome) } == true) continue
-        atualPorNome.putIfAbsent(chaveNomeOpcao(opcao.nome), opcao)
+        atualPorNome.getOrPut(chaveNomeOpcao(opcao.nome)) { mutableListOf() } += opcao
+    }
+    fun saboresDaquiNoCardapio(op: OpcaoDaEtapa): Set<String> {
+        val itemDaOpcao = etapasTrazidas.firstOrNull { it.id == op.etapaId }?.itemId
+        val categoriaDoItem = trazidos.firstOrNull { it.id == itemDaOpcao }?.categoriaId
+        return saboresDoCardapio(rascunho.categorias.firstOrNull { it.id == categoriaDoItem }?.cardapioId)
     }
     val mapaDaCasa = HashMap<String, String>()
     val novasDaCasa = mutableListOf<OpcaoDaCasa>()
@@ -156,8 +163,9 @@ internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String):
         val origemId = op.opcaoDaCasaId
         if (origemId in atualPorId || origemId in mapaDaCasa || origemId in adicionadasPorId) continue
         val daRascunho = rascunhoPorId[origemId] ?: continue
-        // Sabor não se junta com adicional de mesmo nome: acabar o morango do açaí não acaba o sorvete de morango.
-        val mesmoNomeEmAtual = if (origemId in tamanhosDoRascunho) null else atualPorNome[chaveNomeOpcao(daRascunho.nome)]?.takeIf { (it.id in saboresDaqui) == (origemId in saboresDoRascunho) }
+        // Sabor só se junta com sabor do mesmo cardápio: acabar o morango do açaí não acaba o sorvete de morango.
+        val juntaveis: (OpcaoDaCasa) -> Boolean = if (origemId in saboresDoRascunho) saboresDaquiNoCardapio(op).let { ids -> { it.id in ids } } else { { it.id !in saboresDaqui } }
+        val mesmoNomeEmAtual = if (origemId in tamanhosDoRascunho) null else atualPorNome[chaveNomeOpcao(daRascunho.nome)]?.firstOrNull(juntaveis)
         if (mesmoNomeEmAtual != null) {
             mapaDaCasa[origemId] = mesmoNomeEmAtual.id
         } else {

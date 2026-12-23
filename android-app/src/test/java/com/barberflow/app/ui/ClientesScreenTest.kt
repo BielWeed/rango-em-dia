@@ -273,16 +273,16 @@ class ClientesScreenTest : ClientesTelaHarness() {
     // ---- Folhas -----------------------------------------------------------------------------------------------------------
 
     @Test
-    fun `a client who has not written offers no bloquear and the screen never creates a marker`() {
+    fun `a client who has not written can be blocked before the first message`() {
         val diego = cliente("Diego Costa", "(34) 99654-7788", source = encodeOrigem(OrigemCliente.Contatos("Diego Costa")))
         semear(listOf(diego))
         abrirTela()
         clicar("Diego Costa")
         mostra("Ainda não escreveu", "Editar", "Nome no app", "Nome no WhatsApp")
-        // O Bloquear de quem nunca escreveu cria o marcador, e quem cria é o caminho dos contatos, não esta folha.
-        naoMostra("Bloquear")
-        assertTrue(marcadoresNoBanco().isEmpty())
-        assertTrue(conversasDoBanco().isEmpty())
+        assertTrue("abrir a ficha não bloqueia ninguém", marcadoresNoBanco().isEmpty())
+        // Fornecedor ou cozinha trazido da agenda: a casa bloqueia antes de o robô mandar o cardápio para ele.
+        clicar("Bloquear")
+        esperar("o contato fica bloqueado") { marcadoresNoBanco().size == 1 }
     }
 
     @Test

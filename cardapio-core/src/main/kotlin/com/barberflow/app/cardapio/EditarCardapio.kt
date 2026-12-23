@@ -106,7 +106,7 @@ fun CardapioDaCasa.comCopiaDoItem(itemId: String, nome: String, novoId: () -> St
     // Tamanho é de um produto só: a cópia ganha os dela.
     val tamanhosDaCopia = opcoesOriginais.filter { it.etapaId in etapasTamanho }.map { it.opcaoDaCasaId }.distinct().associateWith { novoId() }
     return copy(
-        itens = itens + original.copy(id = novoItemId, nome = nome, ordem = proximaOrdem),
+        itens = itens + original.copy(id = novoItemId, nome = nome, ordem = proximaOrdem, ativo = original.ativo && cabeMaisUm(original.categoriaId)),
         etapas = etapas + etapasOriginais.map { etapa ->
             etapa.copy(
                 id = mapaEtapas.getValue(etapa.id),

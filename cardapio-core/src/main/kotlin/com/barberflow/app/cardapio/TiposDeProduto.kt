@@ -25,7 +25,7 @@ fun novoProduto(c: CardapioDaCasa, cardapioId: String, tipo: TipoDeProduto, novo
     if (c.cardapios.none { it.id == cardapioId }) return c to ""
     val montado = Montador(novoId).also { it.produto(tipo, "") }.pronto()
     val temPerguntas = montado.etapas.isNotEmpty()
-    val existente = c.categorias.filter { it.cardapioId == cardapioId }.filter { !it.variosDeUmaVez || !temPerguntas }
+    val existente = c.categorias.filter { it.cardapioId == cardapioId }.filter { !it.variosDeUmaVez || !temPerguntas }.filter { !c.cheia(it) }
         .sortedWith(compareByDescending<Categoria> { it.ativa }.thenBy { it.ordem }.thenBy { it.id }).firstOrNull()
     // Lista em que se escolhe vários de uma vez não aceita produto com perguntas: ele ganha uma categoria dele.
     // "Lanches" dentro de Bebidas confunde o cliente: ali, o suco com gelo entra em "Mais opções".
@@ -45,12 +45,45 @@ fun CardapioDaCasa.opcoesDe(tipo: TipoEtapa): Set<String> {
     return opcoes.filter { it.etapaId in doTipo }.map { it.opcaoDaCasaId }.toSet()
 }
 
+/** Opções usadas como sabor em algum produto deste cardápio. */
+fun CardapioDaCasa.saboresDoCardapio(cardapioId: String?): Set<String> {
+    val categoriasDele = categorias.filter { it.cardapioId == cardapioId }.map { it.id }.toSet()
+    val itensDele = itens.filter { it.categoriaId in categoriasDele }.map { it.id }.toSet()
+    val etapasDele = etapas.filter { it.tipo == TipoEtapa.SABORES && it.itemId in itensDele }.map { it.id }.toSet()
+    return opcoes.filter { it.etapaId in etapasDele }.map { it.opcaoDaCasaId }.toSet()
+}
+
+/**
+ * As opções da casa que esta pergunta pode usar pelo nome, com a mesma regra de [juntar]: tamanho é de um produto só, e sabor só se junta
+ * com sabor do mesmo cardápio. Sem isso, acabar a banana do açaí acabava o sorvete de banana.
+ */
+fun CardapioDaCasa.reaproveitaveisEm(etapaId: String): List<OpcaoDaCasa> {
+    val etapa = etapas.firstOrNull { it.id == etapaId } ?: return emptyList()
+    val tamanhos = tamanhos()
+    return when (etapa.tipo) {
+        TipoEtapa.TAMANHO -> emptyList()
+        TipoEtapa.ESCOLHA -> opcoesDe(TipoEtapa.SABORES).let { sabores -> lista.filter { it.id !in tamanhos && it.id !in sabores } }
+        TipoEtapa.SABORES -> {
+            val categoriaId = itens.firstOrNull { it.id == etapa.itemId }?.categoriaId
+            val daqui = saboresDoCardapio(categorias.firstOrNull { it.id == categoriaId }?.cardapioId) - opcoesDe(TipoEtapa.ESCOLHA)
+            val usadas = opcoes.map { it.opcaoDaCasaId }.toSet()
+            lista.filter { it.id in daqui || it.id !in usadas }
+        }
+    }
+}
+
+/** Categoria de "vários de uma vez" que já tem o máximo de itens ligados: mais um travaria o Salvar. */
+private fun CardapioDaCasa.cheia(categoria: Categoria): Boolean = categoria.variosDeUmaVez && itens.count { it.categoriaId == categoria.id && it.ativo } >= MAX_VARIOS
+
+/** Um item a mais nesta categoria nasce desligado se ela já está cheia. */
+internal fun CardapioDaCasa.cabeMaisUm(categoriaId: String): Boolean = categorias.firstOrNull { it.id == categoriaId }?.let { !cheia(it) } ?: true
+
 /** As categorias do mesmo cardápio em que o item cabe. Lista de "vários de uma vez" não aceita item com perguntas. */
 fun categoriasPara(c: CardapioDaCasa, itemId: String): List<Categoria> {
     val item = c.itens.firstOrNull { it.id == itemId } ?: return emptyList()
     val atual = c.categorias.firstOrNull { it.id == item.categoriaId } ?: return emptyList()
     val temPerguntas = c.etapas.any { it.itemId == itemId }
-    return c.categorias.filter { it.cardapioId == atual.cardapioId }.filter { it.id == atual.id || (it.ativa && (!it.variosDeUmaVez || !temPerguntas)) }
+    return c.categorias.filter { it.cardapioId == atual.cardapioId }.filter { it.id == atual.id || (it.ativa && (!it.variosDeUmaVez || !temPerguntas) && !c.cheia(it)) }
         .sortedWith(compareBy<Categoria> { it.ordem }.thenBy { it.id })
 }
 

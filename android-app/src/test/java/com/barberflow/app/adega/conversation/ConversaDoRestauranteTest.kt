@@ -32,6 +32,9 @@ class ConversaDoRestauranteTest {
         var casa = CasaAgora()
         var abertos: List<Order> = emptyList()
         var cancelado: Order? = null
+            set(novo) { field = novo; pixCancelado = novo?.takeIf { it.paymentMethod == PaymentMethod.PIX } }
+        /** O Pix cancelado continua sendo assunto quando o cliente já fez outro pedido. */
+        var pixCancelado: Order? = null
         var chaves = 0
         var avisoSaiu = true
         val conversa = ConversaDoRestaurante { "k${++chaves}" }
@@ -43,7 +46,7 @@ class ConversaDoRestauranteTest {
             val agora = Instant.parse("2026-12-25T$hora:00-03:00")
             val turnos = cardapio.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }.flatMap { c -> (1..7).map { Turno("${c.id}-$it", c.id, it, 660, 660, 840) } }
             val loja: LojaNoTurno = SampleRestaurante.loja(cardapio, agora).copy(casa = casaNoTurno(cardapio, turnos, casa, agora, SampleRestaurante.FUSO))
-            return AdegaTestFixture.context(customer = cliente, openOrders = abertos, now = agora.toEpochMilli()).copy(loja = loja, closedNoticeDelivered = avisoSaiu, cancelado = cancelado)
+            return AdegaTestFixture.context(customer = cliente, openOrders = abertos, now = agora.toEpochMilli()).copy(loja = loja, closedNoticeDelivered = avisoSaiu, cancelado = cancelado, pixCancelado = pixCancelado)
         }
 
         fun diz(vararg falas: String): Papo {
@@ -177,6 +180,22 @@ class ConversaDoRestauranteTest {
         chamouACasa("recusado o mais antigo", depoisDoPedido().diz("sim"))
         val agora = depoisDoPedido().apply { abertos = abertos.map { it.copy(createdAt = MEIO_DIA - 10_000L) } }.diz("sim")
         assertNull("o sim repetido da confirmação não pede resposta", agora.fala); assertEquals(OrderStep.COMPLETE, agora.s.step)
+    }
+
+    /** A casa cancelou o Pix #14 e ele já pediu de novo, ou está pedindo: o dinheiro do primeiro continua com uma pessoa. */
+    @Test fun pixCanceladoContinuaSendoAssuntoComPedidoNovo() {
+        val pix = canceladoPelaCasa().cancelado!!
+        val outro = depoisDoPedido().abertos.map { it.copy(orderNumber = 15, paymentMethod = PaymentMethod.CARD) }
+        fun comOutro() = depoisDoPedido().apply { abertos = outro; pixCancelado = pix }
+        for (fala in listOf("já paguei", "mandei o comprovante", "cadê meu pix de volta?")) chamouACasa(fala, comOutro().diz(fala))
+        val foto = comOutro().manda(MediaKind.IMAGE); chamouACasa("comprovante", foto); assertTrue(foto.fala, "#14" in foto.fala!!)
+        assertTrue("cadê? é do pedido novo", "#15" in comOutro().diz("cadê meu pedido?").fala!!)
+        for (fala in listOf("já fiz o pix", "paguei")) chamouACasa("montando: $fala", naEntrega().apply { pixCancelado = pix }.diz(fala))
+        val montando = naEntrega().apply { pixCancelado = pix }.manda(MediaKind.IMAGE); chamouACasa("montando: foto", montando)
+        assertEquals("o pedido começado fica guardado", 1, montando.s.pedido.montagem.carrinho.size)
+        assertEquals("sem Pix cancelado, foto no meio do pedido não para o robô", OrderStep.PEDIDO, naEntrega().manda(MediaKind.IMAGE).s.step)
+        for (chave in listOf("11999998888", "123.456.789-00")) chamouACasa(chave, canceladoPelaCasa().diz(chave))
+        assertEquals("número curto ainda é menu", OrderStep.MAIN_MENU, canceladoPelaCasa().diz("1").s.step)
     }
 
     @Test fun depoisDoCanceladoAindaDaParaPedir() {

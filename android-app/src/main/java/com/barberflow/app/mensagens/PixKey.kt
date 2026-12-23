@@ -47,7 +47,7 @@ internal fun normalizePixKey(raw: String): String? {
     if (trimmed.startsWith('+')) {
         // +55 é Brasil: mesmas regras do celular sem "+" (DDD válido, 9 na frente com 11 dígitos).
         // Com +55 o DDD é obrigatório: "+55 99999-1234" viraria DDD 55 e mandaria o Pix para outra pessoa.
-        if (digits.startsWith("55")) return if (digits.length in 12..13) brazilianPhone(digits) else null
+        if (digits.startsWith("55")) return if (digits.length == 13) brazilianPhone(digits) else null
         // Nenhum código de país começa com 0 (E.164: +[1-9]...).
         return if (digits.length in 10..15 && digits[0] != '0') "+$digits" else null
     }
@@ -63,19 +63,18 @@ internal fun normalizePixKey(raw: String): String? {
         }
         // 14 números sem máscara: só CNPJ, e só se não começa com 0 (0 + operadora + celular fecharia por acaso).
         14 -> if (digits[0] != '0' && trimmed.all { it.isDigit() } && isValidCnpj(digits)) digits else null
-        10, 12, 13 -> brazilianPhone(digits)
+        13 -> brazilianPhone(digits)
         else -> null
     }
 }
 
-/** Celular/telefone brasileiro: DDD (11–99) + 8 ou 9 dígitos, com ou sem o 55 na frente. */
+/** Celular brasileiro: DDD (11–99) + 9 dígitos começando com 9, com ou sem o 55. Fixo não é chave Pix, e 8 dígitos é celular faltando um número. */
 private fun brazilianPhone(digits: String): String? {
     val national = when {
-        digits.length in 12..13 && digits.startsWith("55") -> digits.substring(2)
+        digits.length == 13 && digits.startsWith("55") -> digits.substring(2)
         else -> digits
     }
-    if (national.length !in 10..11 || national[0] == '0' || national[1] == '0') return null
-    if (national.length == 11 && national[2] != '9') return null
+    if (national.length != 11 || national[0] == '0' || national[1] == '0' || national[2] != '9') return null
     return "+55$national"
 }
 

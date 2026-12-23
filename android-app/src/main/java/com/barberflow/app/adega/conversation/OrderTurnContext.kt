@@ -65,6 +65,8 @@ data class OrderTurnContext(
     val ultimo: UltimoPedido? = null,
     /** O último pedido do cliente, se a casa o cancelou há menos de um dia. */
     val cancelado: Order? = null,
+    /** O último Pix que a casa cancelou há menos de um dia, mesmo que ele já tenha feito outro pedido: pode haver dinheiro a devolver. */
+    val pixCancelado: Order? = null,
 ) {
     val habitual: Habitual? get() = ultimo?.habitual
 }

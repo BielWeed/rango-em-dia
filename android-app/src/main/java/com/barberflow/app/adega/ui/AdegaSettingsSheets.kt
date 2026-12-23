@@ -1591,7 +1591,7 @@ internal fun AdegaKitchenPhoneSheet(
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            text = "Bloqueie esse contato em Clientes. Senão o robô atende quando a cozinha responder.",
+            text = "O robô não responde este número. Se mesmo assim ele responder à cozinha, bloqueie o contato em Clientes.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

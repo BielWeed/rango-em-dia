@@ -81,7 +81,7 @@ internal const val EXPORT_ERROR_MESSAGE =
 internal const val EXPORT_OUT_OF_MEMORY_MESSAGE =
     "Faltou memória no celular para fazer a cópia. Feche outros apps e tente novamente. Seus dados locais permanecem disponíveis."
 internal const val RESTORE_COMPLETE_MESSAGE =
-    "Dados restaurados. Automação pausada; respostas antigas não serão reenviadas."
+    "Dados restaurados. O robô está desligado: ligue de novo em “Ligar o robô”. Respostas antigas não serão reenviadas."
 internal const val RESTORE_PREFERENCES_CLEANUP_NOTICE =
     "Dados restaurados. A automação permanece pausada, mas não foi possível limpar suas preferências. Confira o consentimento em Instalação › Ligar o robô antes de reativar."
 internal const val ERASE_COMPLETE_MESSAGE =

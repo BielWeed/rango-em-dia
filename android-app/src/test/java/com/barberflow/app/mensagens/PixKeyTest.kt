@@ -50,12 +50,13 @@ class PixKeyTest {
         // Com parênteses não há dúvida, mesmo quando os dígitos também fechariam CPF.
         assertEquals("+5534999990059", normalizePixKey("(34) 99999-0059"))
         assertEquals("+5534999990059", normalizePixKey("+55 34 99999-0059"))
-        assertEquals("+553432101234", normalizePixKey("(34) 3210-1234"))
         assertEquals("+15551234567", normalizePixKey("+1 (555) 123-4567"))
     }
 
     @Test
     fun `invalid phones are refused`() {
+        // Fixo não é chave Pix, e celular ou CPF faltando um número também não: o banco do cliente recusaria todo pagamento.
+        listOf("(34) 3210-1234", "+55 34 3210-1234", "553432101234", "3499999123", "(34) 9999-1234", "1234567890").forEach { assertNull(it, normalizePixKey(it)) }
         assertNull(normalizePixKey("(34) 8999-12345"))
         assertNull(normalizePixKey("(04) 99999-1234"))
         assertNull(normalizePixKey("99999-1234"))
@@ -99,7 +100,6 @@ class PixKeyTest {
         assertNull(normalizePixKey("+55 (04) 99999-1234"))
         assertNull(normalizePixKey("+55 (34) 8999-12345"))
         assertEquals("+5534999991234", normalizePixKey("+55 (34) 99999-1234"))
-        assertEquals("+553432101234", normalizePixKey("+55 34 3210-1234"))
     }
 
     @Test

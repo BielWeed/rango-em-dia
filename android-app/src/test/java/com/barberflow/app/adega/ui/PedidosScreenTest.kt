@@ -825,6 +825,10 @@ class PedidosScreenTest : ShellHarness() {
         activity.click("Falar com o cliente")
         val conversa = activity.awaitStartedActivity()
         assertEquals("https://wa.me/5534999990000", conversa.dataString); assertEquals(WHATSAPP_BUSINESS_PACKAGE, conversa.`package`)
+        // A casa corrigiu o telefone no cadastro depois do pedido: é com ele que se fala.
+        runBlocking { db.dao().saveClient(db.dao().client(created.order.clientId!!)!!.copy(phone = "(34) 98888-7777")) }
+        activity.click("Falar com o cliente")
+        assertEquals("https://wa.me/5534988887777", activity.awaitStartedActivity().dataString)
 
         activity.click("Saiu para entrega")
         val dispatched = awaitDb({ OrderStore(db).order(created.order.id) }) {

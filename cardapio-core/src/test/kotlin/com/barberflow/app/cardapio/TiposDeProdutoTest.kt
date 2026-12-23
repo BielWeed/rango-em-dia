@@ -91,6 +91,36 @@ class TiposDeProdutoTest {
         assertEquals("Bacon", doisNomes.lista.first { l -> l.id == doisNomes.opcoes.first { it.id == op.id }.opcaoDaCasaId }.nome)
     }
 
+    /** Açaí e sorvete na mesma casa: a banana de um não é a do outro. "Acabou" e o que pode tirar são de cada produto. */
+    @Test fun saborNaoSeMisturaComAdicionalDoOutroProduto() {
+        val casa = montar(setOf("acai", "sorvete"), ::id)
+        fun etapa(tipo: TipoEtapa, nome: String) = casa.etapas.first { e -> e.tipo == tipo && nome in casa.itens.first { it.id == e.itemId }.nome }.id
+        fun CardapioDaCasa.daCasa(etapaId: String, nome: String) = opcoes.filter { it.etapaId == etapaId }.map { o -> lista.first { it.id == o.opcaoDaCasaId } }.first { it.nome == nome }.id
+        val doAcai = etapa(TipoEtapa.ESCOLHA, "Açaí"); val doSorvete = etapa(TipoEtapa.SABORES, "Sorvete"); val banana = casa.daCasa(doAcai, "Banana")
+        val sabor = casa.comOpcao(doSorvete, "Banana", ::id); assertNotEquals(banana, sabor.daCasa(doSorvete, "Banana")); assertEquals(emptyList<Problema>(), conferir(sabor))
+        assertTrue("nem é sugerida", casa.reaproveitaveisEm(doSorvete).none { it.id == banana })
+        val creme = casa.opcoes.first { it.etapaId == doSorvete }
+        assertNotEquals("trocar o nome também não junta", banana, casa.comNomeDaOpcao(creme.id, "Banana", ::id).daCasa(doSorvete, "Banana"))
+        val adicional = casa.comOpcao(doAcai, "Flocos", ::id); assertNotEquals(casa.daCasa(doSorvete, "Flocos"), adicional.daCasa(doAcai, "Flocos"))
+    }
+
+    @Test fun categoriaCheiaNaoTravaOProdutoNovo() {
+        var casa = esfirras().let { c -> c.copy(itens = c.itens.take(1)) }; val primeiro = casa.itens.single()
+        casa = casa.copy(itens = (1..MAX_VARIOS).map { primeiro.copy(id = "e$it", nome = "Esfirra $it", ordem = it) }); assertEquals(emptyList<Problema>(), conferir(casa))
+        val (nova, id) = novoProduto(casa, "c", TipoDeProduto.SIMPLES, ::id)
+        assertNotEquals("cat", nova.itens.first { it.id == id }.categoriaId); assertEquals(emptyList<Problema>(), conferir(nova))
+        assertTrue("e ele não se muda para a cheia", categoriasPara(nova, id).none { it.id == "cat" })
+        val copia = casa.comCopiaDoItem("e1", "Esfirra nova", ::id); assertEquals("a cópia nasce desligada", false, copia.itens.last().ativo); assertEquals(emptyList<Problema>(), conferir(copia))
+    }
+
+    /** Hot roll, esfirra especial, suco: a casa escreve o que vai dentro, e o cliente precisa ler antes de escolher. */
+    @Test fun descricaoApareceNaListaDeVarios() {
+        val c = esfirras().let { it.copy(itens = it.itens.mapIndexed { i, item -> if (i == 0) item.copy(descricao = "Com limão e pimenta") else item }) }
+        assertTrue(Conversa(c).comeca().texto.contains("\nCom limão e pimenta\n"))
+        val muitas = c.copy(itens = (1..MAX_VARIOS).map { c.itens.first().copy(id = "e$it", nome = "Esfirra $it", descricao = "x".repeat(240), ordem = it) })
+        assertTrue("trinta descrições compridas não cabem no WhatsApp", Conversa(muitas).comeca().texto.length < MAX_MENSAGEM)
+    }
+
     @Test fun oItemMudaDeCategoria() {
         val casa = montar(setOf("doces"), ::id); val cardapio = casa.cardapios.single().id
         val (c, bolo) = novoProduto(casa, cardapio, TipoDeProduto.SIMPLES, ::id)

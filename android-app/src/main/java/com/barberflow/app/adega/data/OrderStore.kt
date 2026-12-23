@@ -204,7 +204,7 @@ class OrderStore(
     ): ResultadoDaGravacao = db.withTransaction { Gaveta().gravarPedido(chave, clientId, conversationId, pedido, loja(), agora) }
 
     suspend fun ultimoDoRestaurante(clientId: String): UltimoPedido? = db.withTransaction {
-        lastOrderForClient(clientId)?.comoUltimo(db.adegaCustomers().client(clientId)?.toCustomerProfile())
+        lastOrderForClient(clientId)?.comoUltimo()
     }
 
     private inner class Gaveta : GavetaDePedidos {
@@ -374,6 +374,8 @@ class OrderStore(
 
     override suspend fun lastOrderIfCancelled(clientId: String, since: Long): Order? =
         db.orders().newestOrderForClient(clientId)?.toDomain()?.takeIf { it.canceladoDesde(since) }
+
+    override suspend fun lastCancelledPixOrder(clientId: String, since: Long): Order? = db.orders().lastCancelledPixOrder(clientId, since)?.toDomain()
 
     override suspend fun lastOrderForClient(clientId: String): OrderWithItems? = db.withTransaction {
         val entity = db.orders().lastNonCancelledOrderForClient(clientId) ?: return@withTransaction null

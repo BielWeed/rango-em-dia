@@ -103,9 +103,9 @@ import com.barberflow.app.cardapio.etapaParaBaixo
 import com.barberflow.app.cardapio.etapaParaCima
 import com.barberflow.app.cardapio.linhasDasEtapas
 import com.barberflow.app.cardapio.precoEm
+import com.barberflow.app.cardapio.reaproveitaveisEm
 import com.barberflow.app.cardapio.semEtapa
 import com.barberflow.app.cardapio.semOpcao
-import com.barberflow.app.cardapio.tamanhos
 import com.barberflow.app.ui.ladosLivres
 import com.barberflow.app.ui.safeBottomBarPadding
 import java.text.Collator
@@ -236,9 +236,8 @@ internal fun MudarPergunta(
     }
 
     val sugestoes = remember(novaOpcao, rascunho.lista, opcoesDaEtapa) {
-        // Tamanho é de um produto só: não se sugere, nem aqui nem nas outras perguntas.
-        val tamanhosDaCasa = rascunho.tamanhos()
-        if (etapa.tipo == TipoEtapa.TAMANHO) emptyList() else sugestoesDaCasa(novaOpcao, rascunho.lista.filter { it.id !in tamanhosDaCasa }, opcoesDaEtapa)
+        // Só o que esta pergunta pode mesmo usar: tamanho é de um produto só, e sabor não é adicional.
+        sugestoesDaCasa(novaOpcao, rascunho.reaproveitaveisEm(etapa.id), opcoesDaEtapa)
     }
 
     val etapaSeguraPreco = (etapa.tipo == TipoEtapa.TAMANHO && item.ondeFicaOPreco == OndeFicaOPreco.TAMANHO) ||

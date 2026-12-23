@@ -336,6 +336,7 @@ class OrderTurnRunner(
             loja = restaurante?.loja(clientId, now),
             ultimo = if (anonymized) null else restaurante?.ultimo(clientId),
             cancelado = if (anonymized || restaurante == null) null else orders.lastOrderIfCancelled(clientId, now - CANCELADO_AINDA_EH_ASSUNTO_MS),
+            pixCancelado = if (anonymized || restaurante == null) null else orders.lastCancelledPixOrder(clientId, now - CANCELADO_AINDA_EH_ASSUNTO_MS),
         )
     }
 

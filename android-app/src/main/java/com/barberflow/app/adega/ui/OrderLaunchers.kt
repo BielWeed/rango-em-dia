@@ -86,7 +86,7 @@ internal suspend fun notifyCustomerDetailed(context: Context, db: AppDatabase, o
         }
     }
 
-    val digits = if (erased) null else OrderMessages.waMeDigits(order.order.customerPhoneSnapshot)
+    val digits = if (erased) null else telefoneDoCliente(db, order.order)
     val outcome = withContext(Dispatchers.Main.immediate) {
         openWhatsAppBusiness(context, digits, text)
     }
@@ -98,13 +98,17 @@ internal suspend fun notifyCustomerDetailed(context: Context, db: AppDatabase, o
 
 /** Abre a conversa do cliente em branco, para a casa escrever. `false`: não há número de telefone para abrir (ou o cliente apagou os dados). */
 internal suspend fun abrirConversaDoCliente(context: Context, db: AppDatabase, order: Order): Boolean {
-    val digits = if (isClientErased(db, order.clientId)) null else OrderMessages.waMeDigits(order.customerPhoneSnapshot)
+    val digits = if (isClientErased(db, order.clientId)) null else telefoneDoCliente(db, order)
     if (digits == null) return false
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits")).apply { setPackage(WHATSAPP_BUSINESS_PACKAGE) }
     val abriu = withContext(Dispatchers.Main.immediate) { startActivitySafely(context, intent) }
     if (!abriu) throw FeedbackNotice(WHATSAPP_BUSINESS_MISSING_MESSAGE)
     return true
 }
+
+/** O telefone do cadastro, que a casa pode ter corrigido depois do pedido; sem ele, o que ficou no pedido. */
+private suspend fun telefoneDoCliente(db: AppDatabase, order: Order): String? =
+    order.clientId?.let { db.dao().client(it) }?.phone?.let(OrderMessages::waMeDigits) ?: OrderMessages.waMeDigits(order.customerPhoneSnapshot)
 
 internal suspend fun isClientErased(db: AppDatabase, clientId: String?): Boolean {
     if (clientId == null) return true

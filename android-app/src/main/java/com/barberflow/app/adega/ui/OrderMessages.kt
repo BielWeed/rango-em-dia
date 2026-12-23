@@ -229,6 +229,12 @@ internal object OrderMessages {
         }
     }
 
+    /** O WhatsApp conhece muito celular antigo sem o 9 da frente: no Brasil comparam-se o DDD e os 8 últimos números. */
+    fun mesmoTelefone(um: String?, outro: String?): Boolean {
+        fun chave(t: String?) = t?.let(::waMeDigits)?.let { if (it.startsWith("55") && it.length in 12..13) it.substring(2, 4) + it.takeLast(8) else it }
+        return chave(um) != null && chave(um) == chave(outro)
+    }
+
     private fun bottleExchangeQty(items: List<OrderItem>): Int =
         items.filter { it.hasReturnableDepositSnapshot && it.customerBringsDeposit == true }
             .sumOf { it.quantity }

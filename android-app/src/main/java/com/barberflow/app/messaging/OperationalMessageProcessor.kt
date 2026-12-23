@@ -11,6 +11,7 @@ import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.PaymentMethod
+import com.barberflow.app.adega.ui.OrderMessages
 import com.barberflow.app.conversas.safeConversationName
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.conversation.OutboxDispatcher
@@ -354,7 +355,9 @@ class OperationalMessageProcessor(
             if (!snapshotCurrent()) throw StaleBatchException()
             val dao = db.dao()
             val loadedBinding = bindings.get(batch.identityHash)
-            if (loadedBinding != null && loadedBinding.blocked) {
+            // A cozinha responde ao pedido que a casa mandou: o robô não atende quem trabalha nela.
+            val cozinha = batch.detectedPhone != null && OrderMessages.mesmoTelefone(db.restaurante().casa()?.telefoneDaCozinha, batch.detectedPhone)
+            if (cozinha || loadedBinding?.blocked == true) {
                 dao.cancelPendingOutbox(batch.identityHash)
                 var newInbound = false
                 for (event in eventsAndCarried) {
@@ -363,7 +366,7 @@ class OperationalMessageProcessor(
                     }
                 }
                 return@withTransaction if (newInbound) {
-                    TransactionOutcome.Silent("Conversa bloqueada; o robô não responde")
+                    TransactionOutcome.Silent(if (cozinha) "Mensagem da cozinha; o robô não responde" else "Conversa bloqueada; o robô não responde")
                 } else {
                     TransactionOutcome.Nothing
                 }

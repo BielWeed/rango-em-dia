@@ -97,8 +97,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      */
     private fun sobreOPedido(s: OrderConversationState, dito: String, aberto: Order?, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? = when {
         aberto == null && ctx.ultimo == null && ctx.cancelado == null -> null
-        // Dinheiro a receber de volta é sempre com a casa, mesmo dito como pergunta ("qual o prazo pra cair meu pix?").
-        aberto == null && ctx.cancelado?.paymentMethod == PaymentMethod.PIX && PIX_DE_VOLTA.containsMatchIn(dito) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
+        // Dinheiro a receber de volta é sempre com a casa, mesmo dito como pergunta ("qual o prazo pra cair meu pix?") e mesmo com pedido novo.
+        // Com outro Pix em andamento, "já paguei" pode ser de qualquer um dos dois: o robô não diz de qual é.
+        ctx.pixCancelado != null && (PIX_DE_VOLTA.containsMatchIn(dito) || (aberto != null && PAGOU.containsMatchIn(dito))) ->
+            pessoa(s, if (aberto?.paymentMethod == PaymentMethod.PIX) TextosDaCasa.PESSOA else TextosDaCasa.recado(ctx.pixCancelado.orderNumber))
         isApagarCommand(dito) || falaDeAlergia(dito) || isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) || isMenuCommand(dito) -> null
         PROBLEMA.containsMatchIn(dito) || cobraDinheiro(dito) || (aberto != null && CANCELAR.containsMatchIn(dito)) -> pessoa(s, TextosDaCasa.PESSOA)
         aberto == null && ctx.cancelado != null && respondeAoCancelamento(s, dito, ctx.cancelado, ctx.now) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
@@ -114,7 +116,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (PEDIR.containsMatchIn(dito) || PERGUNTA_DE_VENDA.containsMatchIn(dito)) return false
         if (cancelado.paymentMethod == PaymentMethod.PIX && FALA_DE_PIX.containsMatchIn(dito)) return true
         val recente = agora - (cancelado.cancelledAt ?: return false) < RESPOSTA_AO_CANCELAMENTO_MS
-        return recente && s.step != OrderStep.MAIN_MENU && dito.any { it.isLetter() } && !SAUDACAO.matches(dito)
+        // Só números, do tamanho de um CPF ou celular, é a chave dele para receber o Pix de volta.
+        val chave = cancelado.paymentMethod == PaymentMethod.PIX && dito.count { it.isDigit() } >= 10
+        return recente && s.step != OrderStep.MAIN_MENU && (chave || dito.any { it.isLetter() }) && !SAUDACAO.matches(dito)
     }
 
     /** O pedido foi gravado (agora ou na confirmação repetida), ou a última conferência achou diferença. */
@@ -209,6 +213,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val escrito = input.text
         // "Meu pedido de ontem veio errado" no lugar do endereço não é rua. Vem antes de tudo: não escolhe nada, e o carrinho espera por ele.
         if (s.pedido.parte != Parte.OBSERVACAO && queixaDeOutroPedido(normalizeCommand(escrito))) return pessoa(s, TextosDaCasa.PESSOA)
+        // Este pedido ainda não foi confirmado: quem já pagou está falando do Pix que a casa cancelou.
+        if (ctx.pixCancelado != null && PAGOU.containsMatchIn(normalizeCommand(escrito))) return pessoa(s, TextosDaCasa.recado(ctx.pixCancelado.orderNumber))
         // A mensagem que ele deveria ter lido não saiu: o que digitou responde à tela velha. Manda de novo a de agora.
         if (ctx.rebuiltMenuUndelivered) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja, chegou = true)
         // Passou dos 15 minutos, ou a casa fechou na mão: não faz ele responder o resto para nada.
@@ -366,7 +372,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             )
         }
         // O comprovante de um pedido que a casa cancelou é dinheiro a devolver: quem vê é uma pessoa.
-        if (parado && tipo in COMPROVANTES) ctx.cancelado?.takeIf { it.paymentMethod == PaymentMethod.PIX }?.let { return pessoa(s, TextosDaCasa.imagemDoCancelado(it.orderNumber)) }
+        // Vale também montando outro pedido, que ainda não tem o que pagar.
+        if (tipo in COMPROVANTES) ctx.pixCancelado?.let { return pessoa(s, TextosDaCasa.imagemDoCancelado(it.orderNumber)) }
         val avisa = listOf(OrderEffect.MarkAttention(AttentionReason.MEDIA))
         // Casa fechada: vale o aviso único, e áudio não conta como erro. A casa fica sabendo que chegou.
         if (parado && ctx.customer.nameConfirmed && !atende(s, loja)) return fechada(s, ctx, loja).somando(avisa)
@@ -479,6 +486,7 @@ internal fun queixaDeOutroPedido(normalizado: String): Boolean =
 internal fun temAssunto(normalizado: String): Boolean =
     dizAlgoDoMenu(normalizado) || reclama(normalizado) || CANCELAR.containsMatchIn(normalizado) || SITUACAO.containsMatchIn(normalizado)
 private val PIX_DE_VOLTA = Regex("\\b(de volta|meu (pix|dinheiro|valor|reembolso)|cair|caiu|ja (fiz|paguei|mandei|transferi))\\b")
+private val PAGOU = Regex("\\b(ja (fiz|mandei|transferi)|paguei|comprovante)\\b")
 private val FALA_DE_PIX = Regex("\\b(pix|pag(uei|o|amento)|comprovante|dinheiro|transfer\\w*|fiz)\\b")
 private const val SIM_REPETIDO_MS = 60_000L
 private const val RESPOSTA_AO_CANCELAMENTO_MS = 2 * 3_600_000L

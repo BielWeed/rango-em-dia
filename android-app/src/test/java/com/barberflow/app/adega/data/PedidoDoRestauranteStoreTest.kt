@@ -104,6 +104,22 @@ class PedidoDoRestauranteStoreTest {
         assertNull("120 de qual rua?", store.ultimoDoRestaurante("ana")!!.habitual!!.endereco)
     }
 
+    /** "Não entregamos aí": a casa recusou o segundo, e o "igual à última vez" é o do primeiro, com o bairro e a taxa dele. */
+    @Test fun pedidoRecusadoNaoViraIgualAUltimaVez() = runBlocking {
+        novo(gravar(entrega()))
+        for (st in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) store.moveStatus("k1", st, agora + 1, null)
+        novo(gravar(noResumo("Entregar", "Jardim", "Rua Longe, 9", "Está certo", "Pix"), "k2", quando = agora + 60_000))
+        store.moveStatus("k2", OrderStatus.CANCELLED, agora + 120_000, "Não entregamos nesse endereço")
+        val h = store.ultimoDoRestaurante("ana")!!.habitual!!
+        assertEquals("centro", h.bairroId); assertEquals("Rua das Flores, 120", h.endereco)
+
+        // O Pix recusado continua sendo achado depois de um pedido novo, e só dentro do prazo.
+        novo(gravar(entrega(), "k3", quando = agora + 180_000))
+        assertNull("o mais novo não foi cancelado", store.lastOrderIfCancelled("ana", agora))
+        assertEquals("k2", store.lastCancelledPixOrder("ana", agora)!!.id)
+        assertNull(store.lastCancelledPixOrder("ana", agora + 120_001)); assertNull(store.lastCancelledPixOrder("outra", agora))
+    }
+
     @Test fun aMesmaConfirmacaoDuasVezesGravaUma() {
         val p = entrega(); novo(gravar(p))
         val outra = gravar(p) as ResultadoDaGravacao.Gravado; assertEquals(false, outra.novo); assertEquals(1, outra.pedido.orderNumber); assertEquals(1, quantos())

@@ -427,6 +427,10 @@ class InMemoryAdega(
         ordersById.values.map { it.order }.filter { it.clientId == clientId }
             .maxWithOrNull(compareBy<Order> { it.createdAt }.thenBy { it.orderNumber })?.takeIf { it.canceladoDesde(since) }
 
+    override suspend fun lastCancelledPixOrder(clientId: String, since: Long): Order? =
+        ordersById.values.map { it.order }.filter { it.clientId == clientId && it.paymentMethod == PaymentMethod.PIX && it.canceladoDesde(since) }
+            .maxWithOrNull(compareBy<Order> { it.cancelledAt ?: 0L }.thenBy { it.orderNumber })
+
     override suspend fun lastOrderForClient(clientId: String): OrderWithItems? =
         ordersById.values
             .filter { it.order.clientId == clientId && it.order.status != OrderStatus.CANCELLED }

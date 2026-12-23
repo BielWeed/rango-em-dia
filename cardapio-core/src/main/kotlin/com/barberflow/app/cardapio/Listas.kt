@@ -22,6 +22,8 @@ internal const val ASSIM = "assim"
 
 /** Escolha única tem páginas deste tamanho. Resposta com vários números sai sempre com a lista inteira (§4.3). */
 internal const val POR_PAGINA = 10
+/** Letras de descrição que cabem, somadas, numa lista de "vários de uma vez", que não tem páginas. */
+private const val MAX_DESCRICOES = 1_500
 
 /** Até este tanto de linhas, o carrinho inteiro aparece com o detalhe de cada uma. */
 private const val COM_DETALHE = 8
@@ -199,8 +201,11 @@ internal class Listas(private val casa: CasaNoTurno) {
         val itens = itensDaCategoria(c, categoria.id, hoje).ifEmpty { return null }
         // A saída vai sozinha, como o "Nenhum": por isso é uma só.
         val saida = verCarrinho(m).ifEmpty { if (entradas().size > 1) listOf(Opcao(VOLTAR, "Voltar")) else emptyList() }
+        // Trinta itens com descrição comprida não cabem numa mensagem: aí fica só nome e preço em todos.
+        val comDescricao = itens.sumOf { it.item.descricao.length } <= MAX_DESCRICOES
+        fun descricao(i: Item) = if (comDescricao && i.descricao.isNotBlank()) "\n${limpo(i.descricao)}" else ""
         return Desenho(
-            opcoes = itens.map { Opcao("item:${it.item.id}", "${limpo(it.item.nome)}, ${reais(it.item.precoCents ?: 0L)}") } + saida,
+            opcoes = itens.map { Opcao("item:${it.item.id}", "${limpo(it.item.nome)}, ${reais(it.item.precoCents ?: 0L)}${descricao(it.item)}") } + saida,
             limite = Limite(if (saida.isEmpty()) 1 else 0, itens.size),
             titulo = "${limpo(categoria.nome)}: ${if (casa.umPorVez) "qual vai ser?" else "escolha uma ou mais"}",
             extra = when {

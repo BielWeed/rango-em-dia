@@ -135,10 +135,11 @@ private fun montar(
 }
 
 /**
- * O pedido gravado de volta para a conversa. O endereço é o salvo do cliente: quem retirou uma vez não perde o de entrega.
+ * O pedido gravado de volta para a conversa. Bairro e endereço são os deste pedido, e não os salvos do cliente: os salvos podem ser de um
+ * pedido que a casa recusou depois ("não entregamos aí").
  * Com localização, o endereço pode ser só "120, portão azul": sem o ponto do mapa ele não leva ninguém a lugar nenhum, e a pergunta volta.
  */
-fun OrderWithItems.comoUltimo(cliente: CustomerProfile?): UltimoPedido {
+fun OrderWithItems.comoUltimo(): UltimoPedido {
     val abertas = items.map { it to PedidoCodec.decodeLinha(it.detailsJson) }
     val pagamento = when (order.paymentMethod) { PaymentMethod.PIX -> Pagamento.PIX; PaymentMethod.CARD -> Pagamento.CARTAO; PaymentMethod.CASH -> Pagamento.DINHEIRO }
     val entrega = order.recebimento == Recebimento.ENTREGA
@@ -147,7 +148,7 @@ fun OrderWithItems.comoUltimo(cliente: CustomerProfile?): UltimoPedido {
         perdidas = abertas.filter { it.second == null }.map { it.first.productNameSnapshot },
         habitual = Habitual(
             order.recebimento, pagamento, comTroco = order.cashChangeForCents != null,
-            bairroId = if (entrega) cliente?.savedNeighborhoodId else null, endereco = if (entrega && !order.hasLocationPin) cliente?.savedAddress else null,
+            bairroId = if (entrega) order.neighborhoodId else null, endereco = if (entrega && !order.hasLocationPin) order.deliveryAddress.takeIf { it.isNotBlank() } else null,
         ),
     )
 }

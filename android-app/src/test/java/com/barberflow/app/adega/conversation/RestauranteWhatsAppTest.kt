@@ -313,6 +313,19 @@ class RestauranteWhatsAppTest {
         assertTrue("Nenhum pedido pode ser gravado com cardápio estragado", allOrders().isEmpty())
     }
 
+    /** A casa mandou o pedido para a cozinha, e a cozinha respondeu "acabou o frango": não é cliente. */
+    @Test
+    fun `the kitchen answering is never served by the robot`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        db.restaurante().salvar(db.restaurante().casa()!!.copy(telefoneDaCozinha = "(34) 99999-1111"))
+        val cozinha = "wa:" + "9".repeat(64)
+        fun lote(telefone: String) = batch(event("beleza, já estou fazendo", time = now), conversationId = cozinha, label = "Dona Cida").copy(detectedPhone = telefone)
+        now += 3_000L; processor().process(lote("553499991111"))
+        assertTrue(fake.sent.isEmpty()); assertNull("nem vira cliente", db.dao().messagingBinding(cozinha))
+        now += 3_000L; processor().process(lote("5534988882222"))
+        assertEquals("outro número é cliente", 1, fake.sent.size)
+    }
+
     @Test
     fun `menu becoming corrupted before confirmation blocks order creation and answers as closed`() = runBlocking<Unit> {
         seedCasaDaPraca()

@@ -381,8 +381,7 @@ private enum class Estilo { SUAVE, PERIGO, NEUTRO, DESLIGADO }
  *
  * Quem grava é o [acoes] (as funções de dados do T3) e o [bindings] (devolver, separar, trocar): a folha não escreve SQL.
  * [onBloqueou] recebe o aviso "Bruno Lima bloqueado." e as fotos para o Desfazer; a faixa é da tela, não da folha.
- * [onBloquearAntes] é o gancho do bloqueio de quem nunca escreveu: sem ele o botão não aparece (hoje a tela Clientes não o
- * liga), e esta folha NUNCA cria o marcador por conta própria.
+ * [onBloquearAntes] é o gancho do bloqueio de quem nunca escreveu: sem ele o botão não aparece, e esta folha NUNCA cria o marcador por conta própria.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

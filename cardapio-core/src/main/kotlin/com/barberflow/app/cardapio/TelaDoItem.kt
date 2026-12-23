@@ -462,9 +462,7 @@ fun CardapioDaCasa.comOpcao(
     val naEtapa = opcoes.filter { it.etapaId == etapaId }
     if (naEtapa.any { op -> listaPorId[op.opcaoDaCasaId]?.nome?.trim()?.lowercase() == chave }) return this
 
-    // Tamanho é de um produto só: a "G" da pizza não é a "G" da marmita.
-    val tamanhos = tamanhos()
-    val existente = if (etapa.tipo == TipoEtapa.TAMANHO) null else lista.firstOrNull { it.id !in tamanhos && it.nome.trim().lowercase() == chave }
+    val existente = reaproveitaveisEm(etapaId).firstOrNull { it.nome.trim().lowercase() == chave }
     val novaLista = if (existente != null) lista else lista + OpcaoDaCasa(novoId(), nomeLimpo, alcool = etapa.tipo != TipoEtapa.TAMANHO && pareceAlcool(nomeLimpo))
     val daCasaId = existente?.id ?: novaLista.last().id
     val proximaOrdem = (naEtapa.maxOfOrNull { it.ordem } ?: -1) + 1
@@ -552,8 +550,7 @@ fun CardapioDaCasa.comNomeDaOpcao(opcaoId: String, nome: String, novoId: () -> S
     val irmas = opcoes.filter { it.etapaId == etapa.id && it.id != opcaoId }.map { it.opcaoDaCasaId }.toSet()
     if (lista.any { it.id in irmas && it.nome.trim().lowercase() == chave }) return this
 
-    val tamanhos = tamanhos()
-    val mesma = if (etapa.tipo == TipoEtapa.TAMANHO) null else lista.firstOrNull { it.id != daCasa.id && it.id !in tamanhos && it.nome.trim().lowercase() == chave }
+    val mesma = reaproveitaveisEm(etapa.id).firstOrNull { it.id != daCasa.id && it.nome.trim().lowercase() == chave }
     fun apontar(id: String) = opcoes.map { if (it.id == opcaoId) it.copy(opcaoDaCasaId = id) else it }
     // Só marca pelo nome quando é o nome novo que traz a bebida: a casa pode ter desmarcado "Filé com vinho" de propósito.
     val alcool = daCasa.alcool || (etapa.tipo != TipoEtapa.TAMANHO && pareceAlcool(novo) && !pareceAlcool(daCasa.nome))

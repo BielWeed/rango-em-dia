@@ -138,7 +138,7 @@ class LojaDeExemplo(
 
     override suspend fun loja(clientId: String, agora: Long): LojaNoTurno = lojaEm(Instant.ofEpochMilli(agora))
 
-    override suspend fun ultimo(clientId: String): UltimoPedido? = memoria.lastOrderForClient(clientId)?.comoUltimo(memoria.profile(clientId))
+    override suspend fun ultimo(clientId: String): UltimoPedido? = memoria.lastOrderForClient(clientId)?.comoUltimo()
 
     override suspend fun gravar(chave: String, clientId: String, conversationId: String?, pedido: Pedido, agora: Long): ResultadoDaGravacao =
         Gaveta().gravarPedido(chave, clientId, conversationId, pedido, loja(clientId, agora), agora)

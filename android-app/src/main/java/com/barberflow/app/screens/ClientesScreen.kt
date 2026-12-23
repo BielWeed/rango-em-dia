@@ -721,8 +721,13 @@ internal fun ClientesTela(
                 fotos = bloqueadas
                 avisoId++
             },
-            // Esta tela não liga o "Bloquear antes de escrever" da folha: sem o gancho o botão não aparece.
-            onBloquearAntes = null,
+            onBloquearAntes = { clientId, nomeNoWhatsApp ->
+                host.execute {
+                    if (!acoes.preBloquearCliente(clientId, nomeNoWhatsApp)) throw FeedbackNotice(ClientesTextos.CONVERSA_NAO_ENCONTRADA)
+                    withContext(Dispatchers.Main) { detalheChave = null }
+                    ClientesTextos.bloqueadoAntes(detalhe.nome)
+                }
+            },
         )
     }
 
