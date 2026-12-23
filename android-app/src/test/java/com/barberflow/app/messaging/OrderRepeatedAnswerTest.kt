@@ -381,7 +381,8 @@ class OrderRepeatedAnswerTest : OwnerNoticeHarness() {
                 )
                 assertEquals(
                     "anterior era uma confirmação de pedido pendente: $step / '$body'",
-                    step == OrderStep.COMPLETE && isOne,
+                    // "Sim" confirma o resumo tanto quanto o "1": repetido, também não é resposta nova.
+                    step == OrderStep.COMPLETE && (isOne || body == "sim"),
                     engine.isRedundantRepeat(db, chat, body, "confirm:x|o:pedido", now),
                 )
                 assertFalse(

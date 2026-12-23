@@ -37,6 +37,8 @@ import java.io.File
 @Config(sdk = [34])
 class AvisosDoRoboScreenTest : ShellHarness() {
     private var keysDir: File? = null
+    /** Aqui a casa ainda não montou o cardápio: a tela diz que ligou, e não promete que já está vendendo. */
+    private val LIGOU_SEM_CARDAPIO = "Robô ligado. Falta um passo para vender."
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val asking = "O celular vai perguntar se o Rango em Dia pode mostrar notificações. " +
         "Toque em Permitir: é assim que o app te avisa se o robô parar."
@@ -157,7 +159,7 @@ class AvisosDoRoboScreenTest : ShellHarness() {
         activity.onRequestPermissionsResult(request.requestCode, request.requestedPermissions, intArrayOf(PackageManager.PERMISSION_DENIED))
         settle()
         // O robô liga em segundo plano: espera a tela mostrar antes de olhar a trava.
-        activity.shows("Pronto! O robô está respondendo seus clientes.")
+        activity.shows(LIGOU_SEM_CARDAPIO)
         assertFalse("ligou mesmo negando", MessagingSettings(context).paused)
     }
 
@@ -169,7 +171,7 @@ class AvisosDoRoboScreenTest : ShellHarness() {
         activity.doesNotShow(asking)
         activity.click("Ligar o robô agora")
         assertNull(shadowOf(activity).lastRequestedPermission)
-        activity.shows("Pronto! O robô está respondendo seus clientes.")
+        activity.shows(LIGOU_SEM_CARDAPIO)
         assertFalse(MessagingSettings(context).paused)
     }
 
@@ -182,7 +184,7 @@ class AvisosDoRoboScreenTest : ShellHarness() {
         val activity = launch(AppNavigationState().navigate(Destination.RoboGuia))
         activity.shows("Ligar o robô agora")
         activity.click("Ligar o robô agora")
-        activity.shows("Pronto! O robô está respondendo seus clientes.")
+        activity.shows(LIGOU_SEM_CARDAPIO)
         assertNull(shadowOf(manager).getNotification(com.barberflow.app.messaging.RobotAlerts.NOTIFICATION_ID))
     }
 

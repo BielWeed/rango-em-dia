@@ -130,8 +130,8 @@ class ClosedStoreMediaAsIn034Test {
                             if (decision == null) {
                                 case.append("erro: ").append(result.exceptionOrNull()!!::class.simpleName).append('\n')
                             } else {
-                                // O pedido do restaurante nasceu depois da referência. Vazio, não conta; mexido, aparece e o teste falha.
-                                case.append(decision.toString().replace(", pedido=${Pedido()}", "")).append('\n')
+                                // O pedido do restaurante e o balão anterior nasceram depois da referência. Vazios, não contam; mexidos, aparecem e o teste falha.
+                                case.append(decision.toString().replace(", pedido=${Pedido()}", "").replace(", balao=null", "")).append('\n')
                                 val reply = (decision as? OrderDecision.Reply)?.reply
                                 if (reply != null) {
                                     case.append("[emoji] ").append(withEmojis.format(reply)).append('\n')
