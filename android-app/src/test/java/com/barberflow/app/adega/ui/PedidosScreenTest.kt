@@ -124,6 +124,7 @@ class PedidosScreenTest : ShellHarness() {
         assertTrue(catalogRepo.saveProduct(gelo))
         assertTrue(catalogRepo.saveVariant(geloPack))
         storeRepo.saveNeighborhood(jardimAmerica)
+        RoomCasaRepository(db).mudarCasa { it.copy(mandarParaCozinha = false) }
         storeRepo.saveSettings(
             StoreSettings(
                 storeName = "Adega Teste",
@@ -438,6 +439,27 @@ class PedidosScreenTest : ShellHarness() {
             "Pedido #1 aceito.",
             "Não foi possível salvar. Seus dados anteriores foram preservados.",
         )
+    }
+
+    @Test
+    fun `accept and send opens the share with the kitchen text once the order is accepted`() {
+        runBlocking { RoomCasaRepository(db).mudarCasa { it.copy(mandarParaCozinha = true) } }
+        val created = runBlocking { createAnaCashOrder() }
+        val activity = launch(null)
+        activity.shows("Recusar", "Aceitar e mandar", "R$ 89,90")
+        activity.click("Aceitar e mandar")
+        val escolher = activity.awaitStartedActivity()
+        assertEquals("Mandar para a cozinha", escolher.getStringExtra(Intent.EXTRA_TITLE))
+        @Suppress("DEPRECATION")
+        assertEquals(OrderMessages.kitchenText(created, zone), escolher.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.getStringExtra(Intent.EXTRA_TEXT))
+        assertEquals(OrderStatus.ACCEPTED, runBlocking { OrderStore(db).order(created.order.id) }?.order?.status)
+        activity.shows("EM PREPARO")
+
+        val outro = runBlocking { createMarcosPixOrder() }
+        activity.shows("Marcos"); activity.click("Marcos Silva"); activity.shows("Cancelar pedido")
+        activity.click("Aceitar e mandar")
+        assertEquals("Mandar para a cozinha", activity.awaitStartedActivity().getStringExtra(Intent.EXTRA_TITLE))
+        assertEquals(OrderStatus.ACCEPTED, runBlocking { OrderStore(db).order(outro.order.id) }?.order?.status)
     }
 
     @Test

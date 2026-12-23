@@ -85,6 +85,7 @@ class OrderDetailBlockTest : ShellHarness() {
         assertTrue(catalogRepo.saveProduct(gelo))
         assertTrue(catalogRepo.saveVariant(geloPack))
         storeRepo.saveNeighborhood(centro)
+        com.barberflow.app.adega.data.RoomCasaRepository(db).mudarCasa { it.copy(mandarParaCozinha = false) }
         storeRepo.saveSettings(
             StoreSettings(
                 storeName = "Adega Teste",

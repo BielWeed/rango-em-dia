@@ -521,6 +521,18 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                         onClick = { escolhendoOJeito = true },
                     )
                     RowDivider()
+                    SettingsSwitchRow(
+                        title = "Mandar para a cozinha ao aceitar",
+                        checked = casa.mandarParaCozinha,
+                        enabled = enabled,
+                        onCheckedChange = { checked ->
+                            host.execute {
+                                casaRepo.mudarCasa { it.copy(mandarParaCozinha = checked) }
+                                if (checked) "Ao aceitar, o WhatsApp abre com o pedido escrito para a cozinha." else "Aceitar não abre mais o WhatsApp."
+                            }
+                        },
+                    )
+                    RowDivider()
                     SettingsValueRow(
                         title = "Testar o robô",
                         value = "Conversa de mentira",

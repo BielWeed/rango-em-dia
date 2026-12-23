@@ -119,6 +119,7 @@ internal fun OrderDetailSheet(
     liveOrder: Order?,
     nowEpochMs: Long,
     zone: ZoneId,
+    mandarAoAceitar: Boolean,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -210,6 +211,7 @@ internal fun OrderDetailSheet(
                                 sheetNotice = successText
                                 sheetNoticeIsWarning = false
                             }
+                            if (target == OrderStatus.ACCEPTED && mandarAoAceitar) mandarParaCozinha(context, orderStore, orderId, zone)
                             ""
                         }
                     }
@@ -482,7 +484,7 @@ internal fun OrderDetailSheet(
             // Botão primário vinho (Aceitar / Saiu para entrega / Entregue).
             sheet.primaryAction?.let { primary ->
                 val (label, targetStatus, closeOnSuccess) = when (primary) {
-                    OrderAction.ACCEPT -> Triple("Aceitar", OrderStatus.ACCEPTED, false)
+                    OrderAction.ACCEPT -> Triple(if (mandarAoAceitar) "Aceitar e mandar" else "Aceitar", OrderStatus.ACCEPTED, false)
                     OrderAction.DISPATCH -> Triple(if (order.isPickup) "Pronto para retirar" else "Saiu para entrega", OrderStatus.OUT_FOR_DELIVERY, false)
                     OrderAction.DELIVER -> Triple(if (order.isPickup) "Retirado" else "Entregue", OrderStatus.DELIVERED, true)
                     else -> null
@@ -520,9 +522,7 @@ internal fun OrderDetailSheet(
                                     sheetNoticeIsWarning = true
                                 },
                             ) {
-                                val full = orderStore.order(orderId) ?: throw FeedbackNotice(ORDER_ALREADY_CHANGED_MESSAGE)
-                                val text = OrderMessages.kitchenText(full, zone)
-                                withContext(Dispatchers.Main.immediate) { shareWithKitchen(context, text) }
+                                mandarParaCozinha(context, orderStore, orderId, zone)
                                 ""
                             }
                         }

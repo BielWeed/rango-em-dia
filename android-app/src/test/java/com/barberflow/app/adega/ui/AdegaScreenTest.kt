@@ -266,6 +266,14 @@ class AdegaScreenTest : ShellHarness() {
     }
 
     @Test
+    fun `owner who cooks alone turns off sending to the kitchen`() {
+        val activity = launchAdega()
+        activity.shows("Mandar para a cozinha ao aceitar")
+        activity.click("Mandar para a cozinha ao aceitar")
+        assertEquals(false, awaitDb({ db.restaurante().casa() }, { it?.mandarParaCozinha == false })?.mandarParaCozinha)
+    }
+
+    @Test
     fun `emoji switch writes enxuto preset`() {
         val activity = launchAdega()
         activity.shows("Mensagens com emojis")

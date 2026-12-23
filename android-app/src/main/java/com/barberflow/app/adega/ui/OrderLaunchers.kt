@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.conversation.ConversationStyles
@@ -16,6 +17,7 @@ import com.barberflow.app.ui.FeedbackNotice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.time.ZoneId
 
 internal const val ECHO_RECORD_FAILED_WARNING =
     "Não deu para avisar o robô: ele vai pausar esta conversa quando você mandar."
@@ -119,6 +121,13 @@ internal fun shareWithCourier(context: Context, text: String) {
 }
 
 internal fun shareWithKitchen(context: Context, text: String) = shareText(context, text, "Mandar para a cozinha")
+
+/** Lê o pedido de novo: a cozinha recebe o que está gravado, não o que a tela tinha. */
+internal suspend fun mandarParaCozinha(context: Context, store: OrderStore, orderId: String, zone: ZoneId) {
+    val full = store.order(orderId) ?: throw FeedbackNotice(ORDER_ALREADY_CHANGED_MESSAGE)
+    val text = OrderMessages.kitchenText(full, zone)
+    withContext(Dispatchers.Main.immediate) { shareWithKitchen(context, text) }
+}
 
 private fun shareText(context: Context, text: String, title: String) {
     val sendIntent = Intent(Intent.ACTION_SEND).apply {

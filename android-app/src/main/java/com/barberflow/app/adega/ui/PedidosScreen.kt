@@ -211,6 +211,8 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         safeDatabaseFlow({ casaRepo.observarCasa() }, onReadFailure)
     }.collectAsState(initial = null)
 
+    val mandarAoAceitar = casaOrNull?.mandarParaCozinha == true
+
     val guardadoOrNull: Guardado? by remember(casaRepo, readRetry) {
         safeDatabaseFlow({ casaRepo.observarCardapio() }, onReadFailure)
     }.collectAsState(initial = null)
@@ -478,6 +480,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     nowEpochMs = nowEpochMs,
                     zone = zone,
                     busy = host.busy,
+                    mandarAoAceitar = mandarAoAceitar,
                     onOpenSheet = { selectedOrderId = order.id },
                     onAccept = {
                         host.execute {
@@ -489,8 +492,10 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                                     cancelReason = null,
                                 )
                             ) {
-                                is StatusChangeResult.Moved ->
+                                is StatusChangeResult.Moved -> {
+                                    if (mandarAoAceitar) mandarParaCozinha(context, orderStore, order.id, zone)
                                     statusMovedMessage(result.order.orderNumber, OrderStatus.ACCEPTED)
+                                }
                                 is StatusChangeResult.Unchanged -> ""
                                 StatusChangeResult.NotFound,
                                 is StatusChangeResult.NotAllowed ->
@@ -558,6 +563,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                         nowEpochMs = nowEpochMs,
                         zone = zone,
                         busy = host.busy,
+                        mandarAoAceitar = false,
                         onOpenSheet = { selectedOrderId = order.id },
                         onAccept = {},
                         onReject = {},
@@ -577,6 +583,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             liveOrder = liveOrder,
             nowEpochMs = nowEpochMs,
             zone = zone,
+            mandarAoAceitar = mandarAoAceitar,
             onDismiss = { selectedOrderId = null },
         )
     }
@@ -1340,6 +1347,7 @@ private fun OrderCardItem(
     nowEpochMs: Long,
     zone: ZoneId,
     busy: Boolean,
+    mandarAoAceitar: Boolean,
     onOpenSheet: () -> Unit,
     onAccept: () -> Unit,
     onReject: () -> Unit,
@@ -1383,6 +1391,7 @@ private fun OrderCardItem(
         NewOrderCard(
             card = card,
             busy = busy,
+            mandarAoAceitar = mandarAoAceitar,
             onOpenSheet = onOpenSheet,
             onAccept = onAccept,
             onReject = onReject,
@@ -1403,6 +1412,7 @@ private fun OrderCardItem(
 private fun NewOrderCard(
     card: OrderCardModel,
     busy: Boolean,
+    mandarAoAceitar: Boolean,
     onOpenSheet: () -> Unit,
     onAccept: () -> Unit,
     onReject: () -> Unit,
@@ -1539,7 +1549,7 @@ private fun NewOrderCard(
                     modifier = mod.heightIn(min = 48.dp),
                 ) {
                     Text(
-                        text = "Aceitar",
+                        text = if (mandarAoAceitar) "Aceitar e mandar" else "Aceitar",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         textAlign = TextAlign.Center,
                         maxLines = if (empilhar) Int.MAX_VALUE else 1,
@@ -1562,6 +1572,18 @@ private fun NewOrderCard(
                     )
                     botaoAceitar(Modifier.fillMaxWidth())
                     botaoRecusar(Modifier.fillMaxWidth())
+                }
+            } else if (mandarAoAceitar) {
+                // Como na tela aprovada: o total em cima e os dois botões embaixo, que o nome comprido não cabe ao lado do preço.
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(card.totalText, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        botaoRecusar(Modifier)
+                        botaoAceitar(Modifier.weight(1f))
+                    }
                 }
             } else {
                 Row(

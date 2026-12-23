@@ -64,6 +64,8 @@ data class RestauranteEntity(
     /** "+15 min" e "+30 min": quanto o prazo está maior que o normal, até [atrasoAte]. Passada a hora, vale zero sozinho. */
     @ColumnInfo(defaultValue = "0") val atrasoMinutes: Int = 0,
     val atrasoAte: Long? = null,
+    /** "Aceitar" já abre o WhatsApp com o pedido escrito para a cozinha. Quem cozinha e atende sozinho desliga. */
+    @ColumnInfo(defaultValue = "1") val mandarParaCozinha: Boolean = true,
 ) {
     init {
         require(singleton == 1) { "a casa é uma só" }

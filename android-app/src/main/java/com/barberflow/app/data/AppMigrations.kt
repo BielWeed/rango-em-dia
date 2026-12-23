@@ -80,11 +80,12 @@ object AppMigrations {
         }
     }
 
-    /** 6 -> 7: "+15 min" no prazo. Nenhuma casa nasce atrasada; nada que existe muda. */
+    /** 6 -> 7: "+15 min" no prazo e "Aceitar e mandar para a cozinha". Nenhuma casa nasce atrasada; nada que existe muda. */
     val MIGRATION_6_7: Migration = object : Migration(6, 7) {
         override fun migrate(db: SupportSQLiteDatabase) {
             addColumnIfMissing(db, "restaurante", "atrasoMinutes", "INTEGER NOT NULL DEFAULT 0")
             addColumnIfMissing(db, "restaurante", "atrasoAte", "INTEGER")
+            addColumnIfMissing(db, "restaurante", "mandarParaCozinha", "INTEGER NOT NULL DEFAULT 1")
         }
     }
 
