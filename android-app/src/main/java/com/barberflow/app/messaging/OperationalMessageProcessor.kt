@@ -1437,7 +1437,7 @@ class OperationalMessageProcessor(
                     finalResult ?: cancelledResult
                 }
                 outcome.pauseAfterQuotaReason?.let { reason ->
-                    pauseAfterLastQuotaReply(batch.identityHash, expectedClient, generation, reason)
+                    pauseAfterLastQuotaReply(batch.identityHash, expectedClient, generation, reason, outcome.items.first().outboxId)
                 }
                 dispatchResult
             }
@@ -2107,7 +2107,9 @@ class OperationalMessageProcessor(
     private class StaleBatchException : RuntimeException()
 
     /**
-     * Pausa a conversa após o despacho da última resposta permitida (enviada, falhada, cancelada ou adiada).
+     * Pausa a conversa após o despacho da última resposta permitida.
+     * Aviso ainda PENDING (o cliente escreveu durante a espera, bandeja ilegível, falha com nova tentativa) não pausa:
+     * a pausa o apagaria e o cliente ficaria sem nada. A vaga continua livre e o próximo lote avisa e pausa.
      * Só pausa se cliente e geração seguem os mesmos e ela ainda não está pausada nem bloqueada; não avisa o dono de novo.
      */
     private suspend fun pauseAfterLastQuotaReply(
@@ -2115,10 +2117,12 @@ class OperationalMessageProcessor(
         expectedClient: String,
         generation: Long,
         reason: OperationalQuotaResult,
+        noticeId: String,
     ) {
         if (DataMaintenanceLock.isMaintenanceActive) return
         val paused = db.withTransaction {
             val dao = db.dao()
+            if (dao.outboxMessage(noticeId)?.state == "PENDING") return@withTransaction false
             val current = dao.messagingBinding(conversationId) ?: return@withTransaction false
             if (current.paused || current.blocked || current.clientId != expectedClient || current.automationSince != generation) {
                 return@withTransaction false

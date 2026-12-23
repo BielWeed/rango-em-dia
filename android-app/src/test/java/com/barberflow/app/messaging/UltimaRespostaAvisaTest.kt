@@ -161,6 +161,27 @@ class UltimaRespostaAvisaTest {
     }
 
     @Test
+    fun `cliente que escreve durante a espera ainda recebe o aviso uma vez`() = runBlocking<Unit> {
+        reachCart()
+        fillHourlyTo(MessagingSettings.MAX_CONVERSATION_HOURLY_REPLIES - 1)
+        val antes = fake.sent.size
+        now += 3_000L
+        val primeira = event("1", time = now)
+        var naBandeja = true
+        assertNull(sendBatch(primeira, replyPacing = ReplyPacing { naBandeja = false }, snapshotCurrent = { naBandeja }))
+        assertEquals(antes, fake.sent.size)
+        assertFalse(requireNotNull(bindings.get(chat)).paused)
+
+        now += 1_000L
+        assertEquals(SendResult.Sent, sendBatch(primeira, event("2", time = now)))
+        assertEquals(listOf(AvisoDeLimite.COM_CARRINHO), fake.sent.drop(antes).map { it.second })
+        assertTrue(requireNotNull(bindings.get(chat)).paused)
+        assertEquals(MessagingSettings.CONVERSATION_HOURLY_PAUSE_REASON, settings.conversationPauseReason(chat))
+        assertNull(say("Oi"))
+        assertEquals(antes + 1, fake.sent.size)
+    }
+
+    @Test
     fun `sem carrinho envia a frase curta`() = runBlocking<Unit> {
         assertEquals(SendResult.Sent, say("Oi"))
         fillHourlyTo(MessagingSettings.MAX_CONVERSATION_HOURLY_REPLIES - 1)
