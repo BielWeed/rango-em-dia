@@ -135,7 +135,7 @@ private data class EdicaoDeDias(
 )
 
 // Salva o rascunho como lista plana de strings para sobreviver à rotação no Bundle do Android.
-private val RascunhoSaver: Saver<Map<String, List<GrupoDeDias>>, Any> = listSaver(
+private val RascunhoSaver: Saver<Map<String, List<GrupoDeDias>>, Any> = listSaver<Map<String, List<GrupoDeDias>>, String>(
     save = { mapa ->
         buildList {
             for ((id, grupos) in mapa) {
