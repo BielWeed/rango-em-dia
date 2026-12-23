@@ -30,8 +30,10 @@ import com.barberflow.app.cardapio.conferirTurnos
 import com.barberflow.app.cardapio.diaDaCasa
 import com.barberflow.app.cardapio.momento
 import com.barberflow.app.data.AppDatabase
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -154,10 +156,104 @@ class RoomCasaRepository(private val db: AppDatabase) {
 
     suspend fun voltarDaPausa() = estado { it.copy(pausadaAte = null) }
 
+    /** Fotografia só de leitura da casa para "Testar o robô". `null` sem cardápio pronto gravado. */
+    suspend fun paraTestar(rascunho: CardapioDaCasa? = null, agora: Instant): CasaParaTestar? = db.withTransaction {
+        val casa = db.restaurante().casa() ?: return@withTransaction null
+        val guardado = casa.guardado() as? Guardado.Pronto ?: return@withTransaction null
+        val cardapio = rascunho ?: guardado.cardapio
+        val turnos = guardado.turnos
+        val ajustes = db.store().settings()?.toDomain() ?: StoreSettings()
+        val fuso = resolveStoreTimeZone(db)
+        val bairros = bairrosDaCasa(db.store().neighborhoods(), ajustes)
+        val fingeQueE = momento(cardapio.cardapios, turnos, CasaAgora(), agora, fuso).voltaAs
+        CasaParaTestar(
+            nome = ajustes.storeName,
+            fingeQueE = fingeQueE,
+            fuso = fuso,
+            ajustes = ajustes,
+            casa = casa,
+            bairros = bairros,
+            cardapio = cardapio,
+            turnos = turnos,
+            fotografadaEm = agora,
+        )
+    }
+
     private suspend fun estado(f: (RestauranteEntity) -> RestauranteEntity) = db.withTransaction {
         db.restaurante().salvar(f(db.restaurante().casa() ?: RestauranteEntity()))
     }
 }
+
+/**
+ * Fotografia da casa para o "Testar o robô", sem referência ao banco.
+ * Fora do horário, [fingeQueE] guarda a próxima abertura e o relógio do teste anda a partir dela.
+ */
+data class CasaParaTestar(
+    val nome: String,
+    val fingeQueE: Instant?,
+    val fuso: ZoneId,
+    internal val ajustes: StoreSettings,
+    internal val casa: RestauranteEntity,
+    internal val bairros: List<Bairro>,
+    internal val cardapio: CardapioDaCasa,
+    internal val turnos: List<Turno>,
+    internal val fotografadaEm: Instant,
+) {
+    fun loja(agora: Instant): LojaNoTurno = lojaNaHora(horaNoTeste(agora))
+
+    internal fun horaNoTeste(agora: Instant): Instant {
+        val base = fingeQueE ?: return agora
+        // Evita voltar para antes da abertura se System.currentTimeMillis truncar abaixo de Instant.now.
+        val decorrido = Duration.between(fotografadaEm, agora)
+        return if (decorrido.isNegative) base else base.plus(decorrido)
+    }
+
+    internal fun lojaNaHora(hora: Instant): LojaNoTurno = lojaDoTurno(
+        casa = casa,
+        ajustes = ajustes,
+        bairros = bairros,
+        cardapio = cardapio,
+        turnos = turnos,
+        estado = CasaAgora(),
+        agora = hora,
+        fuso = fuso,
+    )
+}
+
+internal fun lojaDoTurno(
+    casa: RestauranteEntity,
+    ajustes: StoreSettings,
+    bairros: List<Bairro>,
+    cardapio: CardapioDaCasa,
+    turnos: List<Turno>,
+    estado: CasaAgora,
+    agora: Instant,
+    fuso: ZoneId,
+): LojaNoTurno {
+    val vendeAlcool = StoreAvailability.alcoholAllowed(ajustes, agora.atZone(fuso).toLocalTime())
+    return LojaNoTurno(
+        casa = casaNoTurno(cardapio, turnos, estado, agora, fuso, vendeAlcool),
+        agora = agora,
+        voltaAs = momento(cardapio.cardapios, turnos, estado, agora, fuso).voltaAs,
+        nome = ajustes.storeName,
+        entrega = Prazo(ajustes.estimatedDeliveryMinMinutes, ajustes.estimatedDeliveryMaxMinutes).takeIf { casa.entregaAtiva },
+        retirada = Prazo(casa.retiradaMinMinutes, casa.retiradaMaxMinutes).takeIf { casa.retiradaAtiva },
+        enderecoDaCasa = casa.enderecoDaCasa,
+        bairros = bairros,
+        minimoCents = ajustes.minOrderCents,
+        pagamentos = setOfNotNull(
+            Pagamento.PIX.takeIf { ajustes.acceptPix && ajustes.pixKey.isNotBlank() },
+            Pagamento.CARTAO.takeIf { ajustes.acceptCardOnDelivery },
+            Pagamento.DINHEIRO.takeIf { ajustes.acceptCash },
+        ),
+        pixChave = ajustes.pixKey,
+        pixTitular = ajustes.pixHolderName,
+    )
+}
+
+private fun bairrosDaCasa(bairros: List<NeighborhoodEntity>, ajustes: StoreSettings): List<Bairro> =
+    bairros.filter { it.active }.map { Bairro(it.id, it.name, it.deliveryFeeCents) } +
+        listOfNotNull(ajustes.cityDeliveryFeeCents?.let { Bairro(CITY_NEIGHBORHOOD_ID, CITY_NEIGHBORHOOD_NAME, it) })
 
 /** A casa de verdade para a conversa. Sem cardápio, ou com ele estragado, nada está à venda: o robô age como casa fechada. */
 class RoomLojaRepository(private val db: AppDatabase, private val pedidos: OrderStore = OrderStore(db)) : LojaRepository {
@@ -173,27 +269,16 @@ class RoomLojaRepository(private val db: AppDatabase, private val pedidos: Order
         val guardado = casa.guardado() as? Guardado.Pronto ?: Guardado.Pronto(CardapioDaCasa(), emptyList())
         val ajustes = db.store().settings()?.toDomain() ?: StoreSettings()
         val fuso = resolveStoreTimeZone(db)
-        val estado = casa.casaAgora()
-        val bairros = db.store().neighborhoods().filter { it.active }.map { Bairro(it.id, it.name, it.deliveryFeeCents) } +
-            listOfNotNull(ajustes.cityDeliveryFeeCents?.let { Bairro(CITY_NEIGHBORHOOD_ID, CITY_NEIGHBORHOOD_NAME, it) })
-        val vendeAlcool = StoreAvailability.alcoholAllowed(ajustes, agora.atZone(fuso).toLocalTime())
-        return LojaNoTurno(
-            casa = casaNoTurno(guardado.cardapio, guardado.turnos, estado, agora, fuso, vendeAlcool),
-            agora = agora,
-            voltaAs = momento(guardado.cardapio.cardapios, guardado.turnos, estado, agora, fuso).voltaAs,
-            nome = ajustes.storeName,
-            entrega = Prazo(ajustes.estimatedDeliveryMinMinutes, ajustes.estimatedDeliveryMaxMinutes).takeIf { casa.entregaAtiva },
-            retirada = Prazo(casa.retiradaMinMinutes, casa.retiradaMaxMinutes).takeIf { casa.retiradaAtiva },
-            enderecoDaCasa = casa.enderecoDaCasa,
+        val bairros = bairrosDaCasa(db.store().neighborhoods(), ajustes)
+        return lojaDoTurno(
+            casa = casa,
+            ajustes = ajustes,
             bairros = bairros,
-            minimoCents = ajustes.minOrderCents,
-            pagamentos = setOfNotNull(
-                Pagamento.PIX.takeIf { ajustes.acceptPix && ajustes.pixKey.isNotBlank() },
-                Pagamento.CARTAO.takeIf { ajustes.acceptCardOnDelivery },
-                Pagamento.DINHEIRO.takeIf { ajustes.acceptCash },
-            ),
-            pixChave = ajustes.pixKey,
-            pixTitular = ajustes.pixHolderName,
+            cardapio = guardado.cardapio,
+            turnos = guardado.turnos,
+            estado = casa.casaAgora(),
+            agora = agora,
+            fuso = fuso,
         )
     }
 }

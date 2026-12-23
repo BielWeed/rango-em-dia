@@ -126,9 +126,17 @@ class ClienteConhecido(memoria: InMemoryAdega) : CustomerRepository by memoria {
     override suspend fun isNewCustomer(clientId: String): Boolean = false
 }
 
-/** A Cantina da Vila sobre a memória do "Testar o robô". O pedido passa pela mesma regra de gravação do banco. */
-class LojaDeExemplo(private val cardapio: CardapioDaCasa, private val memoria: InMemoryAdega) : LojaRepository {
-    override suspend fun loja(clientId: String, agora: Long): LojaNoTurno = SampleRestaurante.loja(cardapio, Instant.ofEpochMilli(agora))
+/** A loja em memória do "Testar o robô" (a casa ou a Cantina da Vila). O pedido passa pela mesma regra de gravação do banco. */
+class LojaDeExemplo(
+    private val memoria: InMemoryAdega,
+    private val lojaEm: (Instant) -> LojaNoTurno,
+) : LojaRepository {
+    constructor(cardapio: CardapioDaCasa, memoria: InMemoryAdega) : this(
+        memoria = memoria,
+        lojaEm = { agora -> SampleRestaurante.loja(cardapio, agora) },
+    )
+
+    override suspend fun loja(clientId: String, agora: Long): LojaNoTurno = lojaEm(Instant.ofEpochMilli(agora))
 
     override suspend fun ultimo(clientId: String): UltimoPedido? = memoria.lastOrderForClient(clientId)?.comoUltimo(memoria.profile(clientId))
 

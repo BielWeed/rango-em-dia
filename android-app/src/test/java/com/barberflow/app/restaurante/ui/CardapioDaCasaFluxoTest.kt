@@ -18,6 +18,8 @@ import com.barberflow.app.adega.data.Guardado
 import com.barberflow.app.adega.data.RestauranteEntity
 import com.barberflow.app.adega.data.ResultadoDaMudanca
 import com.barberflow.app.adega.data.RoomCasaRepository
+import com.barberflow.app.adega.data.RoomStoreRepository
+import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.cardapio.Acabou
 import com.barberflow.app.cardapio.Cardapio
 import com.barberflow.app.cardapio.CardapioDaCasa
@@ -47,6 +49,7 @@ import com.barberflow.app.ui.FreshSandboxRunner
 import com.barberflow.app.ui.operationalExecute
 import com.barberflow.app.ui.shell.Destination
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -418,22 +421,80 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
     }
 
     @Test
-    fun `testar conversa shows example notice before opening TestarRoboDialog`() {
-        semear("marmita")
-        abrirFluxo()
-        esperar("cardápio carregou") { texts().contains("Marmita") }
+    fun `testar conversa opens TestarRoboDialog directly with unsaved draft and writes nothing`() {
+        semear("prato")
+        runBlocking {
+            val res = repo.mudar { atual, turnos ->
+                atual.copy(
+                    itens = atual.itens.map {
+                        if (it.nome == "Filé de frango com fritas") it.copy(precoCents = 2_500L) else it
+                    },
+                ) to turnos
+            }
+            assertEquals(ResultadoDaMudanca.Gravada, res)
+            RoomStoreRepository(db).saveSettings(StoreSettings(storeName = "Sabor da Vila"))
+        }
 
-        clicar("Marmita")
+        abrirFluxo()
+        esperar("cardápio carregou") { texts().contains("Filé de frango com fritas") }
+
+        clicar("Filé de frango com fritas")
         esperar("MontarItem abriu") { texts().contains("Testar conversa") }
 
-        clicar("Testar conversa")
-        esperar("aviso de exemplo apareceu antes do simulador") {
-            texts().contains("O teste ainda usa o cardápio de exemplo.")
-        }
-        naoMostra("Testar o robô")
+        // Edita só no rascunho, sem salvar.
+        clicar("Filé de frango com fritas")
+        esperar("diálogo de nome abriu") { texts().contains("Nome e descrição") }
+        digitar("Nome", "Filé do teste")
+        clicar("Pronto")
+        esperar("rascunho atualizado na tela") { texts().contains("Filé do teste") }
 
-        clicar("Continuar")
-        esperar("TestarRoboDialog abriu") { texts().contains("Testar o robô") }
+        // Toque duplo abre um só diálogo, direto no modo casa e sem o aviso de exemplo antigo.
+        val botaoTestar = clickableWithText("Testar conversa")
+        val acao = botaoTestar.config[SemanticsActions.OnClick].action!!
+        assertTrue("botão Testar conversa aceitou o toque", acao.invoke())
+        acao.invoke()
+        settle()
+
+        esperar("TestarRoboDialog abriu direto com a casa") {
+            val t = textosDaJanelaDoTopo()
+            t.contains("Testar o robô") && t.contains("Sabor da Vila · teste")
+        }
+        assertEquals("só um diálogo de teste aberto em cima do item", 3, roots().size)
+        val textosTopo = textosDaJanelaDoTopo()
+        assertTrue(
+            "aviso do cardápio da casa apareceu; textos: $textosTopo",
+            textosTopo.contains("Conversa de teste com o seu cardápio. Nada aqui vira pedido de verdade."),
+        )
+        assertFalse("aviso antigo de exemplo não aparece", texts().contains("O teste ainda usa o cardápio de exemplo."))
+        assertFalse("modelos de exemplo não aparecem no modo casa", textosTopo.contains("Marmita"))
+
+        fun enviarNoTeste(mensagem: String) {
+            val campo = roots().last().walk().first { it.config.contains(SemanticsActions.SetText) }
+            check(campo.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(mensagem)))
+            settle()
+            clicar("Enviar")
+        }
+
+        enviarNoTeste("Oi")
+        esperar("robô cumprimentou usando o nome da casa") {
+            textosDaJanelaDoTopo().any { it.contains("Sabor da Vila") && it.contains("nome") }
+        }
+        enviarNoTeste("Bia")
+        esperar("robô mostrou o item do rascunho") {
+            textosDaJanelaDoTopo().any { it.contains("Filé do teste") && it.contains("R$ 25,00") }
+        }
+
+        clicar("Fechar")
+        esperar("voltou para o rascunho no MontarItem") {
+            val t = textosDaJanelaDoTopo()
+            roots().size == 2 && t.contains("Filé do teste") && t.contains("Salvar")
+        }
+        assertTrue("rascunho não foi gravado no banco", prontoDoBanco().cardapio.itens.none { it.nome == "Filé do teste" })
+        runBlocking {
+            assertTrue("nenhum pedido gravado", db.orders().ordersBetween(0L, Long.MAX_VALUE).isEmpty())
+            assertTrue("nenhum cliente gravado", db.dao().clients().first().isEmpty())
+            assertTrue("nenhuma sessão gravada", db.dao().conversations().first().isEmpty())
+        }
     }
 
     @Test

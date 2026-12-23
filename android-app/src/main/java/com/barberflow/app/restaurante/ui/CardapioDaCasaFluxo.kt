@@ -1,30 +1,20 @@
 package com.barberflow.app.restaurante.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material3.BasicAlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,9 +37,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
-import com.barberflow.app.adega.conversation.sample.TestarRoboDialog
+import com.barberflow.app.adega.conversation.sample.TestarRoboDialogComRelogio
 import com.barberflow.app.adega.data.CardapioCodec
+import com.barberflow.app.adega.data.CasaParaTestar
 import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
 import com.barberflow.app.adega.data.Guardado
 import com.barberflow.app.adega.data.RestauranteEntity
@@ -84,6 +75,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.DateTimeException
 import java.time.Instant
@@ -97,10 +89,8 @@ internal const val LIMITE_RASCUNHO_SALVO: Int = 200_000
 private const val MSG_CONFIRA_HORARIOS = "Não consegui guardar. Confira os horários."
 private const val MSG_CONFIRA_PRECOS = "Não consegui guardar. Confira os preços."
 private const val MSG_FALHA_BANCO = "Não consegui guardar. Tente de novo."
+private const val MSG_FALHA_TESTE = "Não consegui abrir o teste. Tente de novo."
 private const val MSG_RASCUNHO_PERDIDO = "Suas mudanças não foram guardadas."
-private const val MSG_TESTE_EXEMPLO = "O teste ainda usa o cardápio de exemplo."
-
-private val FormaDialogoAviso = RoundedCornerShape(24.dp)
 
 private enum class TelaDoFluxo {
     CARDAPIO,
@@ -288,8 +278,9 @@ internal fun CardapioDaCasaFluxo(
     var baseDoRascunho by remember { mutableStateOf<CardapioDaCasa?>(null) }
     var idsIniciaisMemoria by remember { mutableStateOf<Set<String>?>(null) }
 
-    var avisoTestarAberto by rememberSaveable { mutableStateOf(false) }
-    var testarRoboAberto by rememberSaveable { mutableStateOf(false) }
+    var casaParaTestar by remember { mutableStateOf<CasaParaTestar?>(null) }
+    val abrindoTeste = remember { AtomicBoolean(false) }
+    val escopo = rememberCoroutineScope()
 
     var avisoTexto by rememberSaveable { mutableStateOf("") }
     var avisoKindNome by rememberSaveable { mutableStateOf(FeedbackKind.WARNING.name) }
@@ -331,8 +322,7 @@ internal fun CardapioDaCasaFluxo(
         rascunhoMemoria = null
         baseDoRascunho = null
         idsIniciaisMemoria = null
-        avisoTestarAberto = false
-        testarRoboAberto = false
+        casaParaTestar = null
     }
 
     fun fecharSubtela(manterAviso: Boolean = false) {
@@ -358,8 +348,7 @@ internal fun CardapioDaCasaFluxo(
         itemAbertoId = itemId
         etapaAbertaId = null
         rascunhoMudou = jaMudou
-        avisoTestarAberto = false
-        testarRoboAberto = false
+        casaParaTestar = null
         limparAviso()
         telaNome = TelaDoFluxo.ITEM.name
     }
@@ -431,6 +420,47 @@ internal fun CardapioDaCasaFluxo(
     fun executarAcaoDaCasa(acao: suspend () -> Unit) = executarGravacao {
         acao()
         ResultadoDaMudanca.Gravada
+    }
+
+    fun abrirTeste(rascunho: CardapioDaCasa) {
+        if (ocupado || casaParaTestar != null || !abrindoTeste.compareAndSet(false, true)) return
+        ocupadoLocal = true
+        val instante = agora()
+        try {
+            escopo.launch {
+                try {
+                    val foto = try {
+                        withContext(Dispatchers.IO) {
+                            repo.paraTestar(rascunho = rascunho, agora = instante)
+                        }
+                    } catch (cancelado: CancellationException) {
+                        throw cancelado
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (foto != null) {
+                        if (telaNome == TelaDoFluxo.ITEM.name) {
+                            limparAviso()
+                            casaParaTestar = foto
+                        }
+                    } else {
+                        mostrarAviso(MSG_FALHA_TESTE, FeedbackKind.ERROR)
+                    }
+                } finally {
+                    try {
+                        withContext(NonCancellable + Dispatchers.Main.immediate) {
+                            ocupadoLocal = false
+                        }
+                    } finally {
+                        abrindoTeste.set(false)
+                    }
+                }
+            }
+        } catch (erro: Throwable) {
+            abrindoTeste.set(false)
+            ocupadoLocal = false
+            throw erro
+        }
     }
 
     // Se o banco deixar de estar Pronto (ex.: apagamento ou dado estragado), fecha qualquer sub-tela aberta.
@@ -674,7 +704,7 @@ internal fun CardapioDaCasaFluxo(
                                     }
                                 },
                                 onTestar = {
-                                    if (!ocupado) avisoTestarAberto = true
+                                    abrirTeste(rascunho)
                                 },
                                 onSalvar = {
                                     val snapshotRascunho = rascunho
@@ -741,19 +771,11 @@ internal fun CardapioDaCasaFluxo(
         }
     }
 
-    if (avisoTestarAberto) {
-        DialogoAvisoTesteDeExemplo(
-            onCancelar = { avisoTestarAberto = false },
-            onContinuar = {
-                avisoTestarAberto = false
-                testarRoboAberto = true
-            },
-        )
-    }
-
-    if (testarRoboAberto) {
-        TestarRoboDialog(
-            onDismiss = { testarRoboAberto = false },
+    casaParaTestar?.let { foto ->
+        TestarRoboDialogComRelogio(
+            casa = foto,
+            clock = { agora().toEpochMilli() },
+            onDismiss = { casaParaTestar = null },
         )
     }
 }
@@ -798,71 +820,6 @@ private fun CardapioEstragadoTela(modifier: Modifier = Modifier) {
                     color = cores.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DialogoAvisoTesteDeExemplo(
-    onCancelar: () -> Unit,
-    onContinuar: () -> Unit,
-) {
-    val cores = MaterialTheme.colorScheme
-    BasicAlertDialog(
-        onDismissRequest = onCancelar,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(
-            modifier = Modifier
-                .padding(horizontal = 24.dp)
-                .widthIn(max = 560.dp)
-                .fillMaxWidth(),
-            shape = FormaDialogoAviso,
-            color = cores.surface,
-        ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = "Testar conversa",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = cores.onSurface,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    text = MSG_TESTE_EXEMPLO,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cores.onSurfaceVariant,
-                )
-                Button(
-                    onClick = onContinuar,
-                    shape = MaterialTheme.shapes.medium,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = cores.primary,
-                        contentColor = cores.onPrimary,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                ) {
-                    Text("Continuar", style = MaterialTheme.typography.titleMedium)
-                }
-                OutlinedButton(
-                    onClick = onCancelar,
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, cores.outlineVariant),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = cores.onSurface),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                ) {
-                    Text("Cancelar", style = MaterialTheme.typography.titleMedium)
-                }
             }
         }
     }

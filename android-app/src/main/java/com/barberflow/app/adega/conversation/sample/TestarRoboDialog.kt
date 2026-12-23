@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.barberflow.app.adega.data.CasaParaTestar
 import com.barberflow.app.cardapio.MODELOS
 import com.barberflow.app.instalacao.GuiaButtonShape
 import com.barberflow.app.mensagens.parseWhatsAppMarkdown
@@ -66,6 +67,8 @@ import com.barberflow.app.ui.TelaCheiaDialog
 import com.barberflow.app.ui.ladosLivres
 import com.barberflow.app.ui.safeBottomBarPadding
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
+import java.util.Locale
 
 private val SimulatorHeaderGreen = Color(0xFF075E54)
 private val SimulatorAvatarBackground = Color(0xFF128C7E)
@@ -95,23 +98,84 @@ private val SimulatorBotBubbleShape = RoundedCornerShape(
     bottomStart = 14.dp,
 )
 
+private val PT_BR: Locale = Locale.forLanguageTag("pt-BR")
+private val PREPOSICOES_INICIAIS = setOf("de", "da", "do", "das", "dos", "e")
+
 private const val TEST_NOTICE_TEXT =
     "Conversa de teste com o cardápio de exemplo. Nada aqui vira pedido de verdade."
+private const val HOUSE_TEST_NOTICE_TEXT =
+    "Conversa de teste com o seu cardápio. Nada aqui vira pedido de verdade."
+
+internal fun iniciaisDaCasa(nome: String): String {
+    val palavras = nome.trim()
+        .split(Regex("\\s+"))
+        .map { it.filter(Char::isLetter) }
+        .filter { it.isNotEmpty() }
+    if (palavras.isEmpty()) return "SC"
+    val fortes = palavras.filter { it.lowercase(PT_BR) !in PREPOSICOES_INICIAIS }
+    val escolhidas = if (fortes.size >= 2) fortes else palavras
+    return escolhidas.take(2).joinToString("") { it.first().uppercase(PT_BR) }
+}
+
+private fun nomeDiaSemana(dia: DayOfWeek): String = when (dia) {
+    DayOfWeek.MONDAY -> "segunda"
+    DayOfWeek.TUESDAY -> "terça"
+    DayOfWeek.WEDNESDAY -> "quarta"
+    DayOfWeek.THURSDAY -> "quinta"
+    DayOfWeek.FRIDAY -> "sexta"
+    DayOfWeek.SATURDAY -> "sábado"
+    DayOfWeek.SUNDAY -> "domingo"
+}
+
+private fun avisoDoTeste(casa: CasaParaTestar?): String {
+    if (casa == null) return TEST_NOTICE_TEXT
+    val fingida = casa.fingeQueE ?: return HOUSE_TEST_NOTICE_TEXT
+    val local = fingida.atZone(casa.fuso)
+    val hora = "${local.hour.toString().padStart(2, '0')}:${local.minute.toString().padStart(2, '0')}"
+    return "$HOUSE_TEST_NOTICE_TEXT A casa está fechada agora: o teste finge que é ${nomeDiaSemana(local.dayOfWeek)}, $hora."
+}
 
 /**
  * Tela cheia "Testar o robô" em estilo WhatsApp, ligada ao [RobotSimulator] em memória
- * com um dos 15 cardápios de exemplo da Cantina da Vila. Nunca grava no banco nem envia mensagens reais.
+ * com o cardápio da casa ([casa]) ou com os cardápios de exemplo da Cantina da Vila.
+ * Nunca grava no banco nem envia mensagens reais.
  */
 @Composable
 fun TestarRoboDialog(
+    casa: CasaParaTestar? = null,
+    onDismiss: () -> Unit,
+) = TestarRoboDialogComRelogio(
+    casa = casa,
+    clock = System::currentTimeMillis,
+    onDismiss = onDismiss,
+)
+
+@Composable
+internal fun TestarRoboDialogComRelogio(
+    casa: CasaParaTestar? = null,
+    clock: () -> Long = System::currentTimeMillis,
     onDismiss: () -> Unit,
 ) {
-    val simulator = remember { RobotSimulator() }
+    val simulator = remember(casa) { RobotSimulator(clock = clock, casa = casa) }
     val scope = rememberCoroutineScope()
     val bubbles by simulator.bubbles.collectAsState()
-    var modeloId by remember { mutableStateOf(simulator.modeloId) }
+    var modeloId by remember(casa) { mutableStateOf(simulator.modeloId) }
     var inputText by remember { mutableStateOf("") }
     val scrollState = rememberScrollState()
+    val avatarTexto = remember(casa?.nome) {
+        if (casa == null) "CV" else iniciaisDaCasa(casa.nome)
+    }
+    val subtitulo = remember(casa?.nome) {
+        if (casa == null) {
+            "${SampleRestaurante.NOME} · exemplo"
+        } else {
+            val nome = casa.nome.trim().ifEmpty { "Sua casa" }
+            "$nome · teste"
+        }
+    }
+    val avisoTexto = remember(casa?.fingeQueE, casa?.fuso, casa == null) {
+        avisoDoTeste(casa)
+    }
 
     LaunchedEffect(bubbles.size, scrollState.maxValue) {
         if (bubbles.isEmpty()) {
@@ -164,7 +228,7 @@ fun TestarRoboDialog(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "CV",
+                                text = avatarTexto,
                                 color = Color.White,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
@@ -188,7 +252,7 @@ fun TestarRoboDialog(
                                 modifier = Modifier.semantics { heading() },
                             )
                             Text(
-                                text = "${SampleRestaurante.NOME} · exemplo",
+                                text = subtitulo,
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontSize = 12.sp,
                                     lineHeight = 16.sp,
@@ -225,7 +289,7 @@ fun TestarRoboDialog(
                         shadowElevation = 0.5.dp,
                     ) {
                         Text(
-                            text = TEST_NOTICE_TEXT,
+                            text = avisoTexto,
                             style = MaterialTheme.typography.bodySmall.copy(
                                 fontSize = 12.sp,
                                 lineHeight = 16.sp,
@@ -240,28 +304,30 @@ fun TestarRoboDialog(
                         )
                     }
 
-                    // Qual dos 15 cardápios de exemplo está em teste
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surface)
-                            .ladosLivres()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        MODELOS.forEach { modelo ->
-                            FilterChip(
-                                selected = modelo.id == modeloId,
-                                onClick = {
-                                    if (modelo.id != modeloId) {
-                                        modeloId = modelo.id
-                                        simulator.trocarModelo(modelo.id)
-                                    }
-                                },
-                                label = { Text(modelo.nome, maxLines = 1, softWrap = false) },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            )
+                    if (casa == null) {
+                        // Qual dos 15 cardápios de exemplo está em teste
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.surface)
+                                .ladosLivres()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            MODELOS.forEach { modelo ->
+                                FilterChip(
+                                    selected = modelo.id == modeloId,
+                                    onClick = {
+                                        if (modelo.id != modeloId) {
+                                            modeloId = modelo.id
+                                            simulator.trocarModelo(modelo.id)
+                                        }
+                                    },
+                                    label = { Text(modelo.nome, maxLines = 1, softWrap = false) },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -332,14 +398,16 @@ fun TestarRoboDialog(
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = if (casa == null) Arrangement.SpaceBetween else Arrangement.End,
                                 ) {
-                                    Text(
-                                        text = "Teste cada tipo de cardápio",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                    )
+                                    if (casa == null) {
+                                        Text(
+                                            text = "Teste cada tipo de cardápio",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                        )
+                                    }
 
                                     OutlinedButton(
                                         onClick = {

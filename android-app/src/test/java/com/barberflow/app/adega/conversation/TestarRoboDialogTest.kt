@@ -15,6 +15,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import com.barberflow.app.adega.conversation.sample.TestarRoboDialog
+import com.barberflow.app.adega.data.CasaParaTestar
+import com.barberflow.app.adega.data.RestauranteEntity
+import com.barberflow.app.adega.domain.StoreSettings
+import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.ui.FreshSandboxRunner
 import com.barberflow.app.ui.theme.BarberTheme
 import org.junit.After
@@ -28,15 +32,23 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import java.time.Duration
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 class TestarRoboDialogTestActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val casa = casaParaTeste
         setContent {
             BarberTheme {
-                TestarRoboDialog(onDismiss = {})
+                TestarRoboDialog(casa = casa, onDismiss = {})
             }
         }
+    }
+
+    companion object {
+        var casaParaTeste: CasaParaTestar? = null
     }
 }
 
@@ -49,9 +61,11 @@ class TestarRoboDialogTest {
     fun tearDown() {
         controller?.let { runCatching { it.pause().stop().destroy() } }
         controller = null
+        TestarRoboDialogTestActivity.casaParaTeste = null
     }
 
-    private fun launch(): TestarRoboDialogTestActivity {
+    private fun launch(casa: CasaParaTestar? = null): TestarRoboDialogTestActivity {
+        TestarRoboDialogTestActivity.casaParaTeste = casa
         val started = Robolectric.buildActivity(TestarRoboDialogTestActivity::class.java).setup()
         controller = started
         settle()
@@ -121,7 +135,13 @@ class TestarRoboDialogTest {
         val initialTexts = allTexts(activity)
         assertTrue(
             "O aviso fixo deveria aparecer ao abrir o diálogo; textos: $initialTexts",
-            initialTexts.any { it.contains("Nada aqui vira pedido de verdade") },
+            initialTexts.any { it.contains("Conversa de teste com o cardápio de exemplo. Nada aqui vira pedido de verdade.") },
+        )
+        assertTrue(
+            "No modo exemplo o cabeçalho e os modelos deveriam aparecer; textos: $initialTexts",
+            initialTexts.contains("Cantina da Vila · exemplo") &&
+                initialTexts.contains("Teste cada tipo de cardápio") &&
+                initialTexts.contains("Marmita"),
         )
 
         val textField = roots(activity).asReversed().flatMap { it.walk().toList() }
@@ -150,5 +170,67 @@ class TestarRoboDialogTest {
             "O aviso fixo deveria continuar visível após recomeçar; textos: $afterRestartTexts",
             afterRestartTexts.any { it.contains("Nada aqui vira pedido de verdade") },
         )
+    }
+
+    @Test(timeout = 30_000)
+    fun `house mode shows house name, initials and closed notice without sample models`() {
+        val fuso = ZoneId.of("America/Sao_Paulo")
+        val quintaOnze = LocalDateTime.parse("2026-12-24T11:00:00").atZone(fuso).toInstant()
+        val casa = CasaParaTestar(
+            nome = "Casa da Praça",
+            fingeQueE = quintaOnze,
+            fuso = fuso,
+            ajustes = StoreSettings(storeName = "Casa da Praça"),
+            casa = RestauranteEntity(),
+            bairros = emptyList(),
+            cardapio = CardapioDaCasa(),
+            turnos = emptyList(),
+            fotografadaEm = quintaOnze.minusSeconds(3_600),
+        )
+
+        val activity = launch(casa)
+        val textos = allTexts(activity)
+
+        assertTrue("nome da casa no cabeçalho; textos: $textos", textos.contains("Casa da Praça · teste"))
+        assertTrue("iniciais da casa no avatar; textos: $textos", textos.contains("CP"))
+        assertTrue(
+            "aviso do cardápio da casa com hora fingida; textos: $textos",
+            textos.contains(
+                "Conversa de teste com o seu cardápio. Nada aqui vira pedido de verdade. " +
+                    "A casa está fechada agora: o teste finge que é quinta, 11:00.",
+            ),
+        )
+        assertTrue("botão Recomeçar continua visível; textos: $textos", textos.contains("Recomeçar"))
+        assertFalse("não mostra subtítulo de exemplo; textos: $textos", textos.contains("Cantina da Vila · exemplo"))
+        assertFalse("não mostra rótulo dos modelos; textos: $textos", textos.contains("Teste cada tipo de cardápio"))
+        assertFalse("não mostra chips de modelos; textos: $textos", textos.contains("Marmita") || textos.contains("Pizza"))
+    }
+
+    @Test(timeout = 30_000)
+    fun `house mode without name falls back to Sua casa and omits closed notice when open`() {
+        val fuso = ZoneId.of("America/Sao_Paulo")
+        val agora = Instant.parse("2026-12-25T15:00:00Z")
+        val casa = CasaParaTestar(
+            nome = "   ",
+            fingeQueE = null,
+            fuso = fuso,
+            ajustes = StoreSettings(storeName = ""),
+            casa = RestauranteEntity(),
+            bairros = emptyList(),
+            cardapio = CardapioDaCasa(),
+            turnos = emptyList(),
+            fotografadaEm = agora,
+        )
+
+        val activity = launch(casa)
+        val textos = allTexts(activity)
+
+        assertTrue("fallback do nome da casa; textos: $textos", textos.contains("Sua casa · teste"))
+        assertTrue("fallback das iniciais; textos: $textos", textos.contains("SC"))
+        assertTrue(
+            "aviso sem frase de casa fechada; textos: $textos",
+            textos.contains("Conversa de teste com o seu cardápio. Nada aqui vira pedido de verdade."),
+        )
+        assertFalse("não menciona casa fechada; textos: $textos", textos.any { it.contains("A casa está fechada agora") })
     }
 }

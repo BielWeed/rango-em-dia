@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +48,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.room.withTransaction
+import com.barberflow.app.adega.data.CasaParaTestar
+import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
 import com.barberflow.app.adega.data.StoreSettingsEntity
 import com.barberflow.app.adega.data.isStoreRegistered
@@ -67,10 +70,14 @@ import com.barberflow.app.ui.runInsideOverlay
 import com.barberflow.app.ui.shell.ScreenColumn
 import com.barberflow.app.ui.shell.TabHeader
 import com.barberflow.app.ui.theme.BarberColors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 private val PT_BR: Locale = Locale.forLanguageTag("pt-BR")
 private val UNCHECKED_TRACK_COLOR = Color(0xFFD6D0C6)
@@ -95,15 +102,22 @@ private data class LoadedPreferences(
     val value: ConversationPreferencesEntity?,
 )
 
+private data class TesteRoboAberto(
+    val casa: CasaParaTestar?,
+)
+
 @Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     val repo = remember(db) { RoomStoreRepository(db) }
+    val casaRepo = remember(db) { RoomCasaRepository(db) }
+    val scope = rememberCoroutineScope()
+    val abrindoTeste = remember { AtomicBoolean(false) }
     var readRetry by remember(db) { mutableIntStateOf(0) }
     var readFailed by remember(db, readRetry) { mutableStateOf(false) }
     val onReadFailure: () -> Unit = { readFailed = true }
     // "Testar o robô" (Fase 3) mora em Instalação › Mensagens, que a adega esconde; aqui fica ao alcance do dono.
-    var robotDialogOpen by rememberSaveable { mutableStateOf(false) }
+    var testeRoboAberto by remember { mutableStateOf<TesteRoboAberto?>(null) }
 
     val storeSettingsState: LoadedStoreSettings by remember(db, readRetry) {
         safeDatabaseFlow(
@@ -390,7 +404,26 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                         title = "Testar o robô",
                         value = "Conversa de mentira",
                         enabled = true,
-                        onClick = { robotDialogOpen = true },
+                        onClick = {
+                            if (testeRoboAberto == null && abrindoTeste.compareAndSet(false, true)) {
+                                scope.launch {
+                                    try {
+                                        val foto = try {
+                                            withContext(Dispatchers.IO) {
+                                                casaRepo.paraTestar(agora = Instant.now())
+                                            }
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            null
+                                        }
+                                        testeRoboAberto = TesteRoboAberto(foto)
+                                    } finally {
+                                        abrindoTeste.set(false)
+                                    }
+                                }
+                            }
+                        },
                     )
                 }
 
@@ -399,8 +432,11 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         }
     }
 
-    if (robotDialogOpen) {
-        TestarRoboDialog(onDismiss = { robotDialogOpen = false })
+    testeRoboAberto?.let { aberto ->
+        TestarRoboDialog(
+            casa = aberto.casa,
+            onDismiss = { testeRoboAberto = null },
+        )
     }
 
     val settings = settingsOrNull

@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.LocalDataTransfer
+import com.barberflow.app.adega.conversation.sample.RobotSimulator
 import com.barberflow.app.adega.domain.CITY_NEIGHBORHOOD_ID
+import com.barberflow.app.adega.domain.Neighborhood
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.cardapio.Acabou
 import com.barberflow.app.cardapio.CardapioDaCasa
@@ -30,6 +32,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -149,5 +152,163 @@ class CasaDoRestauranteTest {
             LocalDataTransfer(outro).restoreJson(copia)
             assertEquals(antes, outro.restaurante().casa())
         } finally { outro.close() }
+    }
+
+    @Test fun paraTestarFotografaCasaERascunhoVenceGravado() = runBlocking {
+        val avulso = montar(setOf("prato")) { "r${n++}" }
+        assertNull(casa.paraTestar(agora = meioDia))
+        assertNull(casa.paraTestar(rascunho = avulso, agora = meioDia))
+
+        monta("prato")
+        val fileId = pronto().cardapio.itens.first { it.nome == "Filé de frango com fritas" }.id
+        assertEquals(ResultadoDaMudanca.Gravada, troca(fileId) { it.copy(precoCents = 2_500L) })
+        val lojaRepo = RoomStoreRepository(db)
+        lojaRepo.saveSettings(
+            StoreSettings(
+                storeName = "Casa da Praça",
+                acceptPix = true,
+                pixKey = "pix@casadapraca.exemplo",
+                acceptCardOnDelivery = true,
+                acceptCash = false,
+            ),
+        )
+        lojaRepo.saveNeighborhood(Neighborhood(id = "b-centro", name = "Centro", deliveryFeeCents = 700L, active = true))
+        lojaRepo.saveNeighborhood(Neighborhood(id = "b-pausado", name = "Pausado", deliveryFeeCents = 900L, active = false))
+
+        val foto = casa.paraTestar(agora = meioDia)
+        assertNotNull(foto)
+        assertEquals("Casa da Praça", foto!!.nome)
+        assertNull(foto.fingeQueE)
+        val noTurno = foto.loja(meioDia)
+        assertTrue(noTurno.recebendo)
+        assertEquals("Casa da Praça", noTurno.nome)
+        assertEquals(listOf("b-centro" to 700L), noTurno.bairros.map { it.id to it.taxaCents })
+        assertEquals(2_500L, noTurno.casa.cardapio.itens.first { it.id == fileId }.precoCents)
+
+        val rascunho = pronto().cardapio.let { c ->
+            c.copy(itens = c.itens.map { if (it.id == fileId) it.copy(precoCents = 3_100L) else it })
+        }
+        val fotoRascunho = casa.paraTestar(rascunho = rascunho, agora = meioDia)!!
+        assertEquals(3_100L, fotoRascunho.loja(meioDia).casa.cardapio.itens.first { it.id == fileId }.precoCents)
+        assertEquals(2_500L, pronto().cardapio.itens.first { it.id == fileId }.precoCents)
+
+        db.restaurante().salvar(RestauranteEntity(cardapioJson = "{estragado"))
+        assertNull(casa.paraTestar(agora = meioDia))
+        assertNull(casa.paraTestar(rascunho = rascunho, agora = meioDia))
+    }
+
+    @Test fun paraTestarIgnoraFechadaEPausaFingeProximaAberturaEFechaSemTurno() = runBlocking {
+        // Turno só sexta das 11:00 às 14:00 (Brasília): meioDia = 12:00, cedo = 08:00.
+        val gravado = casa.mudar { _, _ ->
+            val cardapio = montar(setOf("prato")) { "p${n++}" }
+            val principalId = cardapio.cardapios.first { it.tipo == TipoCardapio.PRINCIPAL }.id
+            cardapio to listOf(Turno("t-sex", principalId, diaIso = 5, aceitaDe = 660, entregaDe = 690, aceitaAte = 840))
+        }
+        assertEquals(ResultadoDaMudanca.Gravada, gravado)
+
+        casa.fechar(soHoje = true, meioDia)
+        casa.pausar(null)
+        assertFalse(naLoja(meioDia).recebendo)
+        val fotoFechadaHoje = casa.paraTestar(agora = meioDia)!!
+        assertNull(fotoFechadaHoje.fingeQueE)
+        assertTrue(fotoFechadaHoje.loja(meioDia).recebendo)
+
+        casa.fechar(soHoje = false, meioDia)
+        assertTrue(casa.paraTestar(agora = meioDia)!!.loja(meioDia).recebendo)
+
+        casa.abrir()
+        casa.pausar(meioDia.plusSeconds(1_800))
+        assertTrue(casa.paraTestar(agora = meioDia)!!.loja(meioDia).recebendo)
+
+        val cedo = Instant.parse("2026-12-25T11:00:00Z")
+        val abertura = Instant.parse("2026-12-25T14:00:00Z")
+        val fotoFora = casa.paraTestar(agora = cedo)!!
+        assertEquals(abertura, fotoFora.fingeQueE)
+        assertEquals(abertura, fotoFora.loja(cedo).agora)
+        assertTrue(fotoFora.loja(cedo).recebendo)
+        assertEquals(abertura.plusSeconds(300), fotoFora.loja(cedo.plusSeconds(300)).agora)
+        assertTrue(fotoFora.loja(cedo.plusSeconds(300)).recebendo)
+
+        assertEquals(ResultadoDaMudanca.Gravada, casa.mudar { c, _ -> c to emptyList() })
+        val semTurno = casa.paraTestar(agora = meioDia)!!
+        assertNull(semTurno.fingeQueE)
+        assertFalse(semTurno.loja(meioDia).recebendo)
+        assertEquals(EstadoDaCasa.FORA_DO_HORARIO, semTurno.loja(meioDia).casa.momento.estado)
+        val roboFechado = RobotSimulator(clock = { meioDia.toEpochMilli() }, casa = semTurno)
+        roboFechado.send("oi")
+        roboFechado.send("Bia")
+        assertTrue(roboFechado.bubbles.value.last { !it.fromClient }.text.contains("Estamos fechados agora"))
+    }
+
+    @Test fun simuladorComACasaFechaPedidoComPrecoDoRascunhoSemTocarOBanco() = runBlocking {
+        val gravado = casa.mudar { _, _ ->
+            val cardapio = montar(setOf("prato")) { "s${n++}" }
+            val principalId = cardapio.cardapios.first { it.tipo == TipoCardapio.PRINCIPAL }.id
+            val comPreco = cardapio.copy(
+                itens = cardapio.itens.map {
+                    if (it.nome == "Filé de frango com fritas") it.copy(precoCents = 2_500L) else it
+                },
+            )
+            comPreco to listOf(Turno("t-sex", principalId, diaIso = 5, aceitaDe = 660, entregaDe = 690, aceitaAte = 840))
+        }
+        assertEquals(ResultadoDaMudanca.Gravada, gravado)
+        val lojaRepo = RoomStoreRepository(db)
+        lojaRepo.saveSettings(
+            StoreSettings(
+                storeName = "Casa da Praça",
+                acceptPix = true,
+                pixKey = "pix@casadapraca.exemplo",
+                acceptCardOnDelivery = true,
+                acceptCash = false,
+            ),
+        )
+        lojaRepo.saveNeighborhood(Neighborhood(id = "b-centro", name = "Centro", deliveryFeeCents = 700L, active = true))
+
+        val rascunho = pronto().cardapio.let { c ->
+            c.copy(itens = c.itens.map { if (it.nome == "Filé de frango com fritas") it.copy(precoCents = 3_100L) else it })
+        }
+        // Fotografa fora do horário (08:00 BRT) para exercitar também o relógio fingido (11:00 BRT).
+        val cedo = Instant.parse("2026-12-25T11:00:00Z")
+        val foto = casa.paraTestar(rascunho = rascunho, agora = cedo)!!
+        var relogio = cedo.toEpochMilli()
+        val robo = RobotSimulator(clock = { relogio }, casa = foto)
+        suspend fun dizer(texto: String): String {
+            robo.send(texto)
+            relogio += 10_000
+            return robo.bubbles.value.last { !it.fromClient }.text
+        }
+
+        val boasVindas = dizer("oi")
+        assertTrue(boasVindas, boasVindas.contains("Casa da Praça"))
+        val bolhasAntes = robo.bubbles.value.size
+        robo.trocarModelo("pizza")
+        assertEquals("trocarModelo não faz nada no modo casa", bolhasAntes, robo.bubbles.value.size)
+
+        dizer("Bia")
+        dizer("1") // Filé de frango com fritas (R$ 31,00 do rascunho)
+        dizer("1") // Fechar pedido
+        dizer("1") // Centro (R$ 7,00)
+        dizer("Rua do Mercado, 10")
+        val resumo = dizer("1") // Pix
+        assertTrue(resumo, resumo.contains("*Total: R$ 38,00, com a entrega*"))
+
+        val confirmado = dizer("1") // Confirmar
+        assertTrue(confirmado, confirmado.startsWith("*Recebemos seu pedido #1.*"))
+        assertTrue(confirmado, confirmado.contains("Casa da Praça, R$ 38,00"))
+        assertTrue(confirmado, confirmado.contains("pix@casadapraca.exemplo"))
+
+        // Sessão usa o mesmo relógio do teste: 2 horas parado dentro do turno fingido zera o carrinho.
+        dizer("oi")
+        dizer("1")
+        dizer("1")
+        relogio += 121 * 60_000L
+        val depoisDoPrazo = dizer("1")
+        assertTrue(depoisDoPrazo, depoisDoPrazo.startsWith("Olá, Bia!"))
+
+        assertTrue(db.orders().ordersBetween(0L, Long.MAX_VALUE).isEmpty())
+        assertTrue(db.dao().clients().first().isEmpty())
+        assertTrue(db.dao().conversations().first().isEmpty())
+        assertTrue(db.dao().outboxMessages().isEmpty())
+        assertEquals(2_500L, pronto().cardapio.itens.first { it.nome == "Filé de frango com fritas" }.precoCents)
     }
 }
