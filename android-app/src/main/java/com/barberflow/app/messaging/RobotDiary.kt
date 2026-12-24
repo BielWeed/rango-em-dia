@@ -35,6 +35,19 @@ internal class RobotDiary(context: Context, private val now: () -> Long = System
         preferences.edit().append(listOf(Event(now(), ERRO_NA_CONVERSA + resumo))).apply()
     }
 
+    /** Os números sobre o pedido escrito numa frase ([com.barberflow.app.adega.conversation.ContagemDeConversas]). */
+    fun recordContagem(c: com.barberflow.app.adega.conversation.ContagemDeConversas) = guard {
+        val editor = preferences.edit()
+        fun soma(chave: String, sim: Boolean) {
+            if (sim) editor.putInt(chave, preferences.getInt(chave, 0) + 1)
+        }
+        soma(KEY_CONVERSAS, c.conversa)
+        soma(KEY_PEDIDOS, c.virouPedido)
+        soma(KEY_FRASES, c.comFrase)
+        soma(KEY_PEDIDOS_DE_FRASE, c.pedidoDeFrase)
+        editor.apply()
+    }
+
     /** Resposta entregue ao WhatsApp [delayMs] depois da mensagem do cliente. */
     fun recordReply(delayMs: Long) = guard {
         val delay = delayMs.coerceAtLeast(0L)
@@ -108,6 +121,11 @@ internal class RobotDiary(context: Context, private val now: () -> Long = System
         lines += "Respostas medidas: $replies; média ${seconds(average)}; maior ${seconds(preferences.getLong(KEY_REPLY_MAX, 0L))}; " +
             "até 30 s ${preferences.getInt(KEY_REPLY_30S, 0)}, até 2 min ${preferences.getInt(KEY_REPLY_2MIN, 0)}, " +
             "até 10 min ${preferences.getInt(KEY_REPLY_10MIN, 0)}, mais ${preferences.getInt(KEY_REPLY_MORE, 0)}"
+        val conversas = preferences.getInt(KEY_CONVERSAS, 0)
+        if (conversas > 0) {
+            lines += "Conversas em que dava para pedir: $conversas; viraram pedido ${preferences.getInt(KEY_PEDIDOS, 0)}. " +
+                "Com o pedido escrito numa frase: ${preferences.getInt(KEY_FRASES, 0)}; viraram pedido ${preferences.getInt(KEY_PEDIDOS_DE_FRASE, 0)}"
+        }
         lines += "Vigia: ${preferences.getInt(KEY_TICKS, 0)} rodadas; ${preferences.getInt(KEY_TICKS_DOWN, 0)} sem ouvinte; " +
             "maior atraso ${minutes(preferences.getLong(KEY_TICK_LATE_MAX, 0L))}"
         val buckets = BUCKET_NAMES.keys.mapNotNull { code ->
@@ -189,6 +207,10 @@ internal class RobotDiary(context: Context, private val now: () -> Long = System
         private const val KEY_REPLY_2MIN = "reply_2min"
         private const val KEY_REPLY_10MIN = "reply_10min"
         private const val KEY_REPLY_MORE = "reply_more"
+        private const val KEY_CONVERSAS = "conversas"
+        private const val KEY_PEDIDOS = "conversas_pedido"
+        private const val KEY_FRASES = "conversas_frase"
+        private const val KEY_PEDIDOS_DE_FRASE = "conversas_frase_pedido"
         private const val KEY_TICKS = "ticks"
         private const val KEY_TICKS_DOWN = "ticks_listener_down"
         private const val KEY_TICK_LATE_MAX = "tick_late_max_ms"

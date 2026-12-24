@@ -46,6 +46,8 @@ object OrderStateCodec {
         state.selectedVariantId?.let { root.put("selectedVariantId", it) }
         state.selectedTemperature?.let { root.put("selectedTemperature", it.name) }
         if (state.pedido != Pedido()) root.put("pedido", PedidoCodec.encode(state.pedido))
+        if (state.naConta) root.put("naConta", true)
+        if (state.comecouComFrase) root.put("comecouComFrase", true)
         state.balao?.let {
             root.put("balao", JSONObject().put("pedido", PedidoCodec.encode(it.pedido)).put("textos", JSONArray(it.textos)).put("erros", it.erros))
         }
@@ -106,6 +108,8 @@ object OrderStateCodec {
             selectedTemperature = selectedTemperature,
             pedido = root.optJSONObject("pedido")?.let(PedidoCodec::decode) ?: Pedido().also { require(!root.has("pedido")) { "pedido inválido" } },
             balao = root.optJSONObject("balao")?.let(::decodeBalao),
+            naConta = root.optionalBoolean("naConta", false),
+            comecouComFrase = root.optionalBoolean("comecouComFrase", false),
             version = version,
         )
     }

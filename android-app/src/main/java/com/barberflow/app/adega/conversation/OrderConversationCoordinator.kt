@@ -561,6 +561,7 @@ class OrderConversationCoordinator(
             olharPor = outcome.olharPor,
             apagou = outcome.apagou,
             orderCreatedId = outcome.createdOrderId,
+            contagem = somaDaContagem(stored?.state?.takeUnless { timedOut }, finalState, outcome.createdOrderId != null),
             podeContinuar = finalState.balao != null,
         )
     }

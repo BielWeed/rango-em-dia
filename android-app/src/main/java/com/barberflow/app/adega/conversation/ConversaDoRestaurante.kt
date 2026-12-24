@@ -67,6 +67,17 @@ import java.util.Locale
 internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     fun responder(antes: OrderConversationState, input: OrderInput, ctx: OrderTurnContext): OrderDecision {
+        val d = turno(antes, input, ctx)
+        return if (d is OrderDecision.Reply) d.copy(next = naConta(d.next, ctx)) else d
+    }
+
+    /** A conversa entra na conta quando o robô chega a oferecer o pedido: casa recebendo e nenhum pedido em andamento. */
+    private fun naConta(s: OrderConversationState, ctx: OrderTurnContext): OrderConversationState {
+        val oferecendo = s.step == OrderStep.ASK_NAME || s.step == OrderStep.MAIN_MENU || s.step == OrderStep.PEDIDO
+        return if (!s.naConta && oferecendo && emAndamento(ctx).isEmpty() && atende(s, requireNotNull(ctx.loja))) s.copy(naConta = true) else s
+    }
+
+    private fun turno(antes: OrderConversationState, input: OrderInput, ctx: OrderTurnContext): OrderDecision {
         val loja = requireNotNull(ctx.loja) { "conversa do restaurante sem a casa" }
         if (antes.step == OrderStep.HANDOFF) return OrderDecision.Reply(antes, reply = null)
         if (input.mediaKind == MediaKind.DELETED || input.mediaKind == MediaKind.REACTION) return OrderDecision.Reply(antes, reply = null)
@@ -137,13 +148,15 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     }
 
     /**
-     * A primeira frase de pedido com algo especial ("sem cebola"), antes de haver item no carrinho: fica guardada para o resumo lembrar a
-     * quem a escreveu. Nunca vai para a casa.
+     * Pedido escrito numa frase antes de haver item no carrinho: a conversa conta como começada assim. Se ela pede algo especial ("sem
+     * cebola"), a primeira fica guardada para o resumo lembrar a quem a escreveu. Nunca vai para a casa.
      */
     private fun comAFraseDoComeco(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderConversationState {
-        if (s.pedido.fraseDoComeco.isNotEmpty() || s.pedido.montagem.carrinho.isNotEmpty() || naoAnotado(s, dito, ctx, loja) == null) return s
+        if (s.pedido.montagem.carrinho.isNotEmpty() || naoAnotado(s, dito, ctx, loja) == null) return s
+        val contada = s.copy(naConta = true, comecouComFrase = true)
+        if (s.pedido.fraseDoComeco.isNotEmpty()) return contada
         val frase = fraseLimpa(escrito)
-        return if (pedidosEspeciais(frase).isEmpty()) s else s.copy(pedido = s.pedido.copy(fraseDoComeco = frase))
+        return if (pedidosEspeciais(frase).isEmpty()) contada else contada.copy(pedido = s.pedido.copy(fraseDoComeco = frase))
     }
 
     /** Resposta pronta não conta como erro, mas tem teto e só vale para mensagem curta: outro robô falando de "horário" e "entrega" não puxa resposta nem vira laço. */

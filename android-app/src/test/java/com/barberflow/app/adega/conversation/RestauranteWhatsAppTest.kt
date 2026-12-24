@@ -41,6 +41,8 @@ import com.barberflow.app.messaging.OperationalIdentitySource
 import com.barberflow.app.messaging.OperationalMessageProcessor
 import com.barberflow.app.messaging.ReturnToRobotResult
 import com.barberflow.app.messaging.OwnerNotice
+import com.barberflow.app.messaging.RobotDiary
+import com.barberflow.app.messaging.OwnerNoticeDelivery
 import com.barberflow.app.messaging.SendResult
 import com.barberflow.app.messaging.isWaitingForStoreNow
 import kotlinx.coroutines.async
@@ -1124,6 +1126,27 @@ class RestauranteWhatsAppTest {
         processor().process(batch(*falas.mapIndexed { i, fala -> event(fala, time = now - (falas.size - i) * 300L) }.toTypedArray()))
     }
     private suspend fun pedido() = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
+
+    @Test
+    fun `o pedido escrito numa frase volta no resumo, entra na conta e nao chega a casa`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        fun somas() = avisos.filterIsInstance<OwnerNotice.Contagem>().map { it.soma }
+        val frase = "quero feijoada completa sem cebola"
+        for (step in listOf(frase, "1", "1", "1", "Rua das Flores, 120, portão azul", "1", "1")) assertEquals("passo '$step'", SendResult.Sent, say(step))
+        val resumo = fake.sent.last().second
+        assertTrue(resumo, "Você escreveu no começo: \"$frase\". Se faltou algo, mande *2* e escreva." in resumo)
+        assertEquals(SendResult.Sent, say("1"))
+        assertEquals("", allOrders().single().order.observacao)
+        assertEquals(
+            listOf(ContagemDeConversas(conversa = true, comFrase = true), ContagemDeConversas(virouPedido = true, pedidoDeFrase = true)),
+            somas(),
+        )
+        // O diário recebe pelo mesmo caminho dos avisos, depois de gravado.
+        context.getSharedPreferences("robot_diary", Context.MODE_PRIVATE).edit().clear().commit()
+        avisos.filterIsInstance<OwnerNotice.Contagem>().forEach { OwnerNoticeDelivery.deliver(context, db, it) }
+        val linhas = RobotDiary(context).report(null)
+        assertTrue("$linhas", "Conversas em que dava para pedir: 1; viraram pedido 1. Com o pedido escrito numa frase: 1; viraram pedido 1" in linhas)
+    }
 
     @Test
     fun `cart survives when the house answers by hand in the middle of the order`() = runBlocking<Unit> {

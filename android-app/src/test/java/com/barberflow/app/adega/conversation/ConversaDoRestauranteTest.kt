@@ -29,6 +29,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.json.JSONObject
 import org.junit.Test
 
 /** A conversa do restaurante com a casa abrindo, fechando e pausando no meio. */
@@ -1216,6 +1217,40 @@ class ConversaDoRestauranteTest {
         // O que ele fez no meio.
         val feito = Papo("12:00").diz(frase).ateOResumo().diz("2", "sem cebola"); assertFalse(feito.fala, feito.lembra())
         val outro = Papo("12:00").diz(frase).ateOResumo().diz("2", "mandar talher"); assertTrue(outro.fala, outro.lembra())
+    }
+
+    /** Os números da casa: conversas em que dava para pedir, quantas começaram numa frase e quantas de cada viraram pedido. */
+    @Test fun contaAsConversasEAsQueComecaramComOPedidoNumaFrase() {
+        val frase = "quero 2 marmitas de bife sem cebola"
+        /** O que cada mensagem soma, como o coordenador faz: o estado de antes contra o que ficou. */
+        fun somas(p: Papo, vararg falas: String) = falas.fold(emptyList<ContagemDeConversas>()) { achadas, fala ->
+            val antes = p.s.takeUnless { p.venceu }
+            p.diz(fala)
+            achadas + listOfNotNull(somaDaContagem(antes, p.s, criouPedido = false))
+        }
+        val conversa = ContagemDeConversas(conversa = true)
+        val frasePrimeiro = ContagemDeConversas(conversa = true, comFrase = true)
+        assertEquals(listOf(conversa), somas(Papo("12:00"), "oi", "1", "0", "cancelar", "1"))
+        assertEquals(listOf(frasePrimeiro), somas(Papo("12:00"), frase, "0", "1"))
+        assertEquals("sem pedido especial também é frase", listOf(frasePrimeiro), somas(Papo("12:00"), "quero 2 marmitas de frango"))
+        assertEquals(listOf(conversa, ContagemDeConversas(comFrase = true)), somas(Papo("12:00"), "oi", frase, frase))
+        assertEquals(listOf(frasePrimeiro), somas(Papo("12:00", cliente = AdegaTestFixture.newCustomer()), frase, "Ana Paula"))
+        assertEquals("casa fechada não conta", emptyList<ContagemDeConversas>(), somas(Papo("20:00"), "oi", frase))
+        val comPedidoNaCasa = Papo("12:00").also { it.abertos = listOf(AdegaTestFixture.sampleOrder(orderNumber = 14, status = OrderStatus.ACCEPTED, createdAt = MEIO_DIA - 1_800_000L)) }
+        assertEquals("quem fala do pedido dele não é conversa nova", emptyList<ContagemDeConversas>(), somas(comPedidoNaCasa, "oi", frase))
+        // Duas horas parado: é outra conversa.
+        val parado = Papo("12:00").diz("oi").also { it.venceu = true }
+        assertEquals(listOf(conversa), somas(parado, "oi"))
+        // Virou pedido: conta conforme o que a conversa era antes de confirmar.
+        fun confirmada(p: Papo) = somaDaContagem(p.s, OrderConversationState(step = OrderStep.COMPLETE, orderKey = "x"), criouPedido = true)
+        assertEquals(ContagemDeConversas(virouPedido = true), confirmada(Papo("12:00").diz("oi")))
+        assertEquals(ContagemDeConversas(virouPedido = true, pedidoDeFrase = true), confirmada(Papo("12:00").diz(frase).ateOResumo()))
+        assertEquals("conversa de antes da conta não vira pedido sem ter entrado", null, confirmada(Papo("12:00")))
+        // Sobrevive à gravação, e conversa gravada antes abre sem a marca.
+        val s = Papo("12:00").diz(frase).s
+        assertEquals(s, OrderStateCodec.decode(OrderStateCodec.encode(s)) { "outra" })
+        val antiga = JSONObject(OrderStateCodec.encode(s)).apply { remove("naConta"); remove("comecouComFrase") }
+        assertEquals(s.copy(naConta = false, comecouComFrase = false), OrderStateCodec.decode(antiga.toString()) { "outra" })
     }
 
     @Test fun aFraseNaoPassaDeUmPedidoParaOOutro() {

@@ -112,7 +112,7 @@ class RoomOrderSessionStore(
             val active = sessaoNoPrazo(db, conversationId, expectedClientId, now)
             if (active != null && active.second.pedido.montagem.carrinho.isNotEmpty()) {
                 val (session, state) = active
-                val resumed = OrderConversationState(step = OrderStep.START, orderKey = UUID.randomUUID().toString(), pedido = state.pedido.guardado())
+                val resumed = OrderConversationState(step = OrderStep.START, orderKey = UUID.randomUUID().toString(), pedido = state.pedido.guardado(), naConta = state.naConta, comecouComFrase = state.comecouComFrase)
                 RoomOrderSessionStore(db).save(conversationId, session.clientId, resumed, session.updatedAt)
             } else {
                 db.dao().deleteConversation(conversationId)

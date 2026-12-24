@@ -150,6 +150,9 @@ data class OrderConversationState(
     val pedido: Pedido = Pedido(),
     /** A resposta do turno anterior, se ela pode continuar no balão seguinte. Todo turno apaga e, se for o caso, grava a sua. */
     val balao: BalaoAnterior? = null,
+    /** Só para os números da casa ([somaDaContagem]): a conversa já entrou na conta, e se o pedido foi escrito numa frase. */
+    val naConta: Boolean = false,
+    val comecouComFrase: Boolean = false,
     val version: Int = CURRENT_VERSION,
 ) {
     init {
