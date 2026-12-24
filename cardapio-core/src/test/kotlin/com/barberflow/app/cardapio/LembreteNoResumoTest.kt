@@ -173,7 +173,10 @@ class LembreteNoResumoTest {
     /** As duas coisas são desta conversa, e não do carrinho que saiu. O recado comum sai com ele. */
     @Test fun repetirOUltimoLevaASaudeEAFraseJuntas() {
         val linhas = noResumo().p.montagem.carrinho
-        val c = Fechando(marmita()).also { it.p = Pedido(fraseDoComeco = frase, observacao = "sem talher; sou alérgica a camarão") }.repete(linhas)
-        assertEquals(frase to "sou alérgica a camarão", c.p.fraseDoComeco to c.p.observacao)
+        // O recado que fala de saúde vai inteiro; o que não fala era do carrinho que saiu.
+        for ((antes, depois) in listOf("sem talher; sou alérgica a camarão" to "sem talher; sou alérgica a camarão", "sem talher" to "")) {
+            val c = Fechando(marmita()).also { it.p = Pedido(fraseDoComeco = frase, observacao = antes) }.repete(linhas)
+            assertEquals(frase to depois, c.p.fraseDoComeco to c.p.observacao)
+        }
     }
 }

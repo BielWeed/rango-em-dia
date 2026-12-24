@@ -22,6 +22,7 @@ import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.Tela
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.TipoCardapio
+import com.barberflow.app.cardapio.ALERGIA_INCOMPLETA
 import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.cardapio.casaNoTurno
 import com.barberflow.app.messaging.MediaKind
@@ -386,11 +387,44 @@ class ConversaDoRestauranteTest {
         val aberta = naEntrega().diz("tenho alergia")
         val fechada = naEntrega().diz("sou alérgica a camarão")
         for (fala in listOf(
-            "vou querer a marmita de frango", "quero 2 marmitas", "manda duas cocas", "me vê um suco", "Rua A 10", "casa 2", "avenida Brasil",
+            "quero 2 marmitas", "manda duas cocas", "me vê um suco", "Rua A 10", "casa 2", "avenida Brasil",
             "kkkk", "rsrs", "quero cancelar", "cancelar", "menu", "voltar", "falar com a casa", "obrigada", "de nada", "ok", "0", "3",
         )) {
             assertNull(fala, aberta.complemento(fala)); assertNull(fala, fechada.complemento(fala))
         }
+    }
+
+    @Test fun quemPedeParaTirarAlgoCompletaAAlergia() {
+        val falas = listOf(
+            "quero sem camarão", "manda sem camarão", "vou querer sem camarão", "queria sem leite", "traz sem amendoim", "me vê sem ovo",
+            "quero que tire o ovo", "gostaria que não viesse camarão", "mandem sem nada de leite",
+            "castanha, cancela se tiver", "leite, casa 2", "entrega às 19h, é a leite", "camarão da praça",
+        )
+        for (antes in listOf("tenho alergia", "sou alérgica a camarão")) for (fala in falas) {
+            val obs = naEntrega().diz(antes).esperando(fala).s.pedido.observacao
+            assertTrue("$antes, $fala: $obs", fala in obs)
+        }
+        for (fala in listOf("quero 2 marmitas", "manda duas cocas", "quero cancelar", "Rua A 10", "12")) {
+            assertNull(fala, naEntrega().diz("tenho alergia").complemento(fala)); assertNull(fala, naEntrega().diz("sou alérgica a camarão").complemento(fala))
+        }
+    }
+
+    @Test fun comORecadoJaCortadoUmComplementoNaoApagaOOutro() {
+        val inicio = "sou alérgica a camarão, "
+        val longa = inicio + "capricha ".repeat(200).take(1023 - inicio.length)
+        assertEquals(1023, longa.length)
+        for (antes in listOf(longa, "capricha ".repeat(200).take(1023 - 24) + ", sou alérgica a camarão")) {
+            val obs = naEntrega().diz(antes).esperando("e amendoim", "leite").s.pedido.observacao
+            for (dito in listOf("camarão", "amendoim", "leite")) assertTrue("$dito: $obs", dito in obs)
+            assertTrue(obs, obs.endsWith(ALERGIA_INCOMPLETA)); assertEquals(obs, 1, obs.split(ALERGIA_INCOMPLETA).size - 1); assertTrue(obs.length <= 600)
+            // Outra alergia afirmada depois não derruba as que já chegaram.
+            val depois = naEntrega().diz(antes).esperando("e amendoim", "leite", "sou alérgica a soja").s.pedido.observacao
+            for (dito in listOf("camarão", "amendoim", "leite", "soja")) assertTrue("$dito: $depois", dito in depois)
+        }
+        // Sem corte ainda, o complemento que estoura o limite entra inteiro, na frente.
+        val quase = inicio + "capricha ".repeat(100).take(580 - inicio.length)
+        val obs = naEntrega().diz(quase).esperando("e amendoim e castanha de caju também").s.pedido.observacao
+        assertTrue(obs, "castanha de caju" in obs && "camarão" in obs && obs.endsWith(ALERGIA_INCOMPLETA))
     }
 
     @Test fun vouBuscarComOkOuComOPedidoJuntoTrocaParaRetirada() {
@@ -401,6 +435,64 @@ class ConversaDoRestauranteTest {
                 assertEquals(fala, listOf(1), p.s.pedido.montagem.carrinho.map { it.quantidade })
                 assertEquals(fala, "2 marmitas" in fala, "Os itens não mudaram." in p.fala!!)
             }
+        }
+    }
+
+    /** A ordem junto da queixa não é anotada. A queixa não pode sumir com ela: ou a casa é chamada, ou a frase fica no recado. */
+    @Test fun queixaJuntoDeOrdemNaObservacaoNuncaSome() {
+        val ordens = listOf("quero mais uma marmita", "quero 2 marmitas", "manda mais uma marmita", "tira a marmita", "troca o endereço", "troco pra 100", "muda pra pix", "vou buscar")
+        val queixas = listOf("a de ontem me fez mal", "a de ontem tinha bicho", "essa veio com cabelo", "a de ontem veio estragada", "a marmita de ontem veio azeda")
+        val sumiram = mutableListOf<String>()
+        // Cartão, dinheiro sem troco e dinheiro com troco (que pergunta a nota antes do resumo).
+        for (pagar in listOf(listOf("2"), listOf("3"), listOf("4", "100"))) for (ordem in ordens) for (queixa in queixas) for (fala in listOf("$ordem, $queixa", "$queixa, $ordem")) {
+            val p = naEntrega().diz("1", "1", "Rua das Flores, 120", "1", *pagar.toTypedArray())
+            assertEquals(p.fala, Parte.RESUMO, p.s.pedido.parte)
+            p.diz("2", fala)
+            val chamou = p.s.step == OrderStep.HANDOFF && p.d.effects == listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN))
+            // Fica para o teste-21: defeito leve ("veio azeda", "veio fria") em frase com número não chama a casa. O cliente é avisado.
+            val avisou = "azeda" in queixa && fala.any { it.isDigit() } && avisouQueNaoAnotou(p)
+            if (!chamou && queixa !in p.s.pedido.observacao && !avisou) sumiram += "$pagar $fala -> ${p.fala}"
+        }
+        assertEquals(sumiram.take(12).joinToString("\n"), 0, sumiram.size)
+    }
+
+    private fun avisouQueNaoAnotou(p: Papo) = p.fala.orEmpty().let { "Não anotei" in it || "não foi anotado" in it }
+
+    /** Queixa leve junto de ordem: a casa é chamada, ou a frase é gravada, ou o cliente fica sabendo que não foi. */
+    @Test fun queixaLeveJuntoDeOrdemNuncaSomeCalada() {
+        val ordens = listOf("muda o endereço para rua b 10", "troca o endereço", "errei o endereço", "muda pra pix", "muda para cartão", "quero trocar o pagamento", "quero 2 marmitas", "troco pra 100")
+        val queixas = listOf("a de ontem veio fria", "faltou a coca", "a de ontem demorou muito", "a de ontem veio azeda")
+        val sumiram = mutableListOf<String>()
+        for (pagar in listOf(listOf("2"), listOf("3"), listOf("4", "100"))) for (ordem in ordens) for (queixa in queixas) for (fala in listOf("$ordem, $queixa", "$queixa, $ordem")) {
+            val p = naEntrega().diz("1", "1", "Rua das Flores, 120", "1", *pagar.toTypedArray())
+            assertEquals(p.fala, Parte.RESUMO, p.s.pedido.parte)
+            p.diz("2", fala)
+            if (p.s.step != OrderStep.HANDOFF && queixa !in p.s.pedido.observacao && !avisouQueNaoAnotou(p)) sumiram += "$pagar $fala -> ${p.fala}"
+        }
+        assertEquals(sumiram.take(12).joinToString("\n"), 0, sumiram.size)
+    }
+
+    @Test fun ordemSemQueixaNaObservacaoContinuaNoResumo() {
+        for (pagar in listOf("2", "3")) {
+            val p = naEntrega().diz("1", "1", "Rua das Flores, 120", "1", pagar).diz("2", "quero mais uma marmita sem cebola")
+            assertEquals(p.fala, OrderStep.PEDIDO, p.s.step); assertEquals(p.fala, Parte.RESUMO, p.s.pedido.parte)
+            assertTrue(p.fala, "mande 3" in p.fala!!); assertEquals("", p.s.pedido.observacao)
+        }
+    }
+
+    /** Na quantidade o número é quantidade, mas quem fala em buscar ou em Pix junto quer a resposta, e não "Não entendi". */
+    @Test fun nasTelasDeQuantidadeRetiradaEPagamentoSaoRespondidos() {
+        val telas = listOf(
+            Tela.QUANTIDADE to { naEntrega().diz("0", "1", "3") },
+            Tela.QUANTAS to { Papo("12:00").diz("oi", "1", "2", "1") },
+        )
+        for ((tela, abrir) in telas) for ((fala, resposta) in listOf("vou buscar, 2 marmitas" to "retirar", "2 marmitas, pix" to "Aceitamos")) {
+            val p = abrir(); assertEquals(p.fala, tela, p.s.pedido.montagem.tela)
+            val antes = p.s.pedido.montagem.carrinho
+            p.diz(fala)
+            assertTrue("$tela $fala: ${p.fala}", resposta in p.fala!!); assertTrue("$tela $fala: ${p.fala}", "Não entendi" !in p.fala!!)
+            assertEquals("$tela $fala", OrderStep.PEDIDO, p.s.step); assertEquals("$tela $fala", tela, p.s.pedido.montagem.tela)
+            assertEquals("$tela $fala", antes, p.s.pedido.montagem.carrinho)
         }
     }
 
@@ -1826,5 +1918,62 @@ class ConversaDoRestauranteTest {
             val p = naEntrega().apply { abertos = comPromessa(OrderStep.START, "14:30").abertos; diz("0"); this.casa = casa; s = s.copy(step = OrderStep.START) }.diz("cadê meu pedido?")
             assertTrue(p.fala, continua in p.fala!! && p.fala!!.endsWith("\n$guardado")); assertEquals(1, p.s.pedido.montagem.carrinho.size)
         }
+    }
+
+    /** Ovo, macarrão, linguiça, mistura, purê e farofa também são comida: com defeito, a casa precisa saber. */
+    @Test fun comidaDoPratoComDefeitoEhQueixa() {
+        for (passo in passosComPedidoFeito) for (fala in listOf("ovo cru", "macarrão frio", "linguiça queimada", "a mistura azeda", "purê azedo", "farofa sem gosto", "macarrão horrível")) {
+            assertTrue(fala, queixaDoQueChegou(normalizeCommand(fala)))
+            for ((casa, p) in recemEntregueEmQualquerCasa(passo)) { p.diz(fala); assertEquals("$casa $passo $fala", TextosDaCasa.PESSOA, p.fala); chamouACasa("$casa $passo $fala", p) }
+        }
+        for (fala in listOf("cabelo no macarrão", "linguiça estragada", "a farofa de ontem me fez mal")) for (p in listOf(Papo("12:00"), Papo("12:00").diz("oi"))) chamouACasa(fala, p.diz(fala))
+        // Ovo duro é ovo cozido.
+        for (fala in listOf("marmita com ovo duro", "quero salada com ovos duros", "tem macarrão?", "me vê uma marmita com purê")) assertFalse(fala, queixaDoQueChegou(normalizeCommand(fala)))
+    }
+
+    /** "Pedi 2, chegaram 2, obrigado" recebia "Avisei a casa". Só falta alguma coisa se os números forem diferentes. */
+    @Test fun chegouAMesmaQuantidadeQueElePediuNaoEhQueixa() {
+        for (fala in listOf("pedi 2, chegaram 2, obrigado", "pedi duas marmitas e chegaram 2, valeu", "pedi 2, vieram 2, obrigada!", "chegaram 3, pedi 3, obrigado", "recebi 2 e pedi 2, tudo certo, obrigado")) {
+            assertFalse(fala, queixaDoQueChegou(normalizeCommand(fala)))
+            for (passo in passosComPedidoFeito) for ((casa, p) in recemEntregueEmQualquerCasa(passo)) { p.diz(fala); assertNull("$casa $passo $fala", p.fala); assertTrue(p.d.effects.isEmpty()) }
+        }
+        for (fala in listOf(
+            "pedi 3, chegaram 2, obrigado", "pedi duas, chegou 1", "chegaram 2, pedi 3", "recebi 1 e pedi 2", "pedi 2 marmitas, mandaram uma", "pedi 2, chegaram 3",
+            "pedi 2, vieram 2, mas frias", "pedi 2, chegaram 2, uma azeda", "pedi 2, chegaram 2, faltou a coca",
+            // O número bate, e a comida não: calar aqui escondia a troca de quem pagou por outra coisa.
+            "pedi uma coca, veio um guaraná", "pedi uma coca e veio um suco", "pedi um frango, veio uma carne", "pedi 2 marmitas, chegaram 2 cocas", "pedi uma pizza, chegou um lanche",
+            "pedi 2 marmitas, chegaram 2 frias", "pedi 2 marmitas de frango, chegaram 2 de carne", "pedi uma marmita, chegou uma aberta",
+        )) for (passo in passosComPedidoFeito) for ((casa, p) in recemEntregueEmQualquerCasa(passo)) chamouACasa("$casa $passo $fala", p.diz(fala))
+    }
+
+    /** Depois da entrega, perguntar do prato para comprar de novo não pode calar o robô. */
+    @Test fun perguntaSobreOPratoDepoisDaEntregaNaoCalaORobo() {
+        for (passo in passosComPedidoFeito) for ((casa, fala) in listOf(
+            "japonesa" to "temaki frio ou quente?", "japonesa" to "o temaki é quente ou frio?", "japonesa" to "tem algo sem peixe cru?", "pizza" to "a pizza chega fria?", "pizza" to "a pizza chega muito fria?",
+        )) {
+            val p = recemEntregue(passo).apply { cardapio = SampleRestaurante.cardapio(casa) }.diz(fala)
+            assertTrue("$passo $fala: ${p.fala}", p.d.effects.isEmpty() && p.fala != null && p.s.step != OrderStep.HANDOFF)
+        }
+        for (passo in passosComPedidoFeito) for ((casa, fala) in listOf(
+            "japonesa" to "temaki frio", "japonesa" to "o temaki chegou frio, ou esqueceram de mim?", "pizza" to "a pizza chegou fria", "pizza" to "por que a pizza sempre chega fria?", "pizza" to "a pizza de vocês sempre chega fria", "pizza" to "a pizza chega fria", "marmita" to "marmita azeda, a pizza chega fria?",
+        )) chamouACasa("$passo $fala", recemEntregue(passo).apply { cardapio = SampleRestaurante.cardapio(casa) }.diz(fala))
+    }
+
+    /** Uma palavra só, com a hora prometida já passada, também é cobrança. */
+    @Test fun umaPalavraDeCobrancaNoAtrasoChamaACasa() {
+        for (passo in passosComPedidoFeito) for (fala in listOf("aguardo", "Aguardo!", "absurdo", "que absurdo", "???", "?", "alô", "Alô?", "oi, alô")) {
+            for (status in listOf(OrderStatus.NEW, OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) {
+                val p = comPromessa(passo, "11:50", status).diz(fala)
+                assertTrue("$passo $status $fala: ${p.fala}", "Passou da hora prevista." in p.fala.orEmpty()); chamouACasa("$passo $status $fala", p)
+            }
+        }
+        for (passo in passosComPedidoFeito) assertNull("no prazo é cortesia", comPromessa(passo, "12:30").diz("aguardo").fala)
+        for (passo in listOf(OrderStep.START, OrderStep.MAIN_MENU)) for (fala in listOf("???", "alô")) {
+            assertTrue("no prazo $passo $fala", comPromessa(passo, "12:30").diz(fala).d.effects.isEmpty())
+            // Mais de 3 horas depois da hora, a casa esqueceu de marcar "Entregue": quem volta à noite para comprar segue com o robô.
+            assertTrue("esquecido $passo $fala", comPromessa(passo, "08:59", de = "06:30").diz(fala).d.effects.isEmpty())
+        }
+        // "Ok, aguardo" aceita esperar.
+        for (passo in passosComPedidoFeito) assertNull(comPromessa(passo, "11:50").diz("ok, aguardo").fala)
     }
 }
