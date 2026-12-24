@@ -113,6 +113,12 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val s = comAFraseDoComeco(aoChegar, input.text, dito, ctx, loja)
         val noMenu = s.step == OrderStep.MAIN_MENU
         val aberto = emAndamento(ctx).firstOrNull()
+        val noPix = emAndamento(ctx).filter { it.paymentMethod == PaymentMethod.PIX }
+        if (noPix.isNotEmpty()) {
+            // Dentro da mensagem do pedido o celular não copia só a chave: aqui ela vai sozinha, em qualquer passo, e a conversa fica onde estava.
+            if (loja.pixChave.isNotBlank() && pedeAChavePix(dito)) return OrderDecision.Reply(s, OrderReply.Texto(loja.pixChave.trim()))
+            if (chaveComErro(dito) && !falaDeAlergia(dito, loja.casa.cardapio)) return pessoa(s, noPix.singleOrNull()?.let { TextosDaCasa.recado(it.orderNumber) } ?: TextosDaCasa.PESSOA)
+        }
         // "Obrigada!" depois do pedido não pede resposta: mandar o menu de novo só atrapalha.
         // O "sim" repetido da confirmação também não. Passado um minuto, "sim" responde a um recado da casa ("se já fez o Pix, responda
         // aqui para a casa devolver") e precisa chegar lá, mesmo com outro pedido aberto.
@@ -1223,6 +1229,13 @@ internal fun reclama(normalizado: String): Boolean = PROBLEMA.containsMatchIn(no
 internal fun querMexerNoPedido(normalizado: String): Boolean =
     reclama(normalizado) || CANCELAR.containsMatchIn(normalizado) || falaDeMudanca(normalizado) || naoQuerMais(normalizado) || naoQuerComMaisCoisa(normalizado) ||
         queixaDoQueChegou(normalizado)
+
+/** "A chave tá dando erro", "essa chave pix não funciona". "A chave do portão não abre" é outra. */
+internal fun chaveComErro(normalizado: String): Boolean = CHAVE_COM_ERRO.containsMatchIn(normalizado)
+private val CHAVE_COM_ERRO = Regex(
+    "^((oi|ola|opa|moca|moco|gente|olha|entao|mas|bom dia|boa tarde|boa noite)\\W+)*((a|as|essa|esta|sua) )?(chave|qr ?code)( (do )?pix)?( que \\w+ \\w+)? (?!d[aeo] )" +
+        ".*\\b(erro|errad[ao]|invalid[ao]|nao (funciona|funcionou|existe|deu|da|vai|foi|aceita|aceitou|encontra|encontrou|acha|achou|passa|passou|entra|entrou|pega|pegou))\\b",
+)
 
 /** No meio de um pedido novo, só a queixa do que já chegou: "endereço errado" e "escolhi errado" são do pedido de agora. Com número, pode ser rua. */
 internal fun queixaDeOutroPedido(normalizado: String): Boolean =

@@ -166,6 +166,34 @@ class OPixInteiroTest {
         val alergia = comPix(parado(OrderStep.COMPLETE), OrderStatus.OUT_FOR_DELIVERY).manda(MediaKind.IMAGE_WITH_CAPTION, "📷 o pix, e tenho alergia a camarão"); assertEquals(efeitos, alergia.d.effects)
     }
 
+    // ---- "Chave", com o pedido já na casa
+
+    /** Copiar só a chave no celular é impossível dentro da mensagem do pedido: ela sai sozinha, e a conversa fica onde estava. */
+    @Test fun comPedidoNoPixAChaveSaiSozinha() {
+        val conversas = listOf(OrderStep.START, OrderStep.MAIN_MENU, OrderStep.COMPLETE).associate { passo -> "$passo" to { parado(passo) } } + montando()
+        for ((conversa, faz) in conversas) for (fala in listOf("chave", "manda a chave", "manda a chave pix de novo", "qual a chave pix?", "Chave!")) for (status in listOf(OrderStatus.NEW, OrderStatus.OUT_FOR_DELIVERY)) for (hora in listOf("12:00", "20:00")) {
+            val p = comPix(faz().apply { this.hora = hora }, status); val antes = p.s; p.diz(fala); val nome = "$conversa $fala $status $hora: ${p.fala}"
+            assertEquals(nome, "pix@cantinadavila.exemplo", p.fala); assertEquals(nome, antes.step, p.s.step); assertTrue(nome, p.d.effects.isEmpty())
+            if (antes.step != OrderStep.COMPLETE) assertEquals(nome, antes, p.s)
+        }
+        val dois = comPix(parado(OrderStep.COMPLETE)).apply { abertos = abertos + abertos.single().copy(id = "outro", orderNumber = 15) }; assertEquals("pix@cantinadavila.exemplo", dois.diz("chave").fala)
+        assertEquals("a casa parou de aceitar, mas ele ainda precisa pagar", "pix@cantinadavila.exemplo", comPix(parado(OrderStep.COMPLETE)).apply { ajuste = SEM_PIX }.diz("chave").fala)
+    }
+
+    @Test fun aChaveSoSaiParaQuemTemPedidoNoPix() {
+        for (forma in listOf(PaymentMethod.CASH, PaymentMethod.CARD)) for (passo in listOf(OrderStep.START, OrderStep.MAIN_MENU, OrderStep.COMPLETE)) for (fala in listOf("chave", "qual a chave pix?")) {
+            val p = comPix(parado(passo), forma = forma).diz(fala); assertFalse("$forma $passo $fala: ${p.fala}", "pix@" in p.fala.orEmpty())
+        }
+        assertFalse("pix@" in Papo().diz("oi", "qual a chave pix?").fala!!)
+        assertFalse("sem chave cadastrada segue a regra de sempre", comPix(parado(OrderStep.MAIN_MENU)).apply { ajuste = { it.copy(pixChave = "") } }.diz("chave").fala.isNullOrBlank())
+        for (passo in listOf(OrderStep.MAIN_MENU, OrderStep.COMPLETE)) for (fala in listOf("a chave do portão está com o porteiro", "a chave tá dando erro", "a chave pix tá dando erro", "essa chave não funciona", "a chave está errada")) {
+            val p = comPix(parado(passo)).diz(fala); assertEquals("$passo $fala: ${p.fala}", OrderStep.HANDOFF, p.s.step); assertTrue(p.fala, "#14" in p.fala!!)
+            assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)), p.d.effects)
+        }
+        val montando = comPix(noPagamento()).diz("a chave tá dando erro"); assertEquals(OrderStep.HANDOFF, montando.s.step); assertEquals(1, montando.s.pedido.montagem.carrinho.size)
+        val recado = comPix(noResumo("Pix").diz("2")).diz("a chave do portão está com o porteiro"); assertEquals("a chave do portão está com o porteiro", recado.s.pedido.observacao)
+    }
+
     private companion object {
         val SEM_PIX = { l: LojaNoTurno -> l.copy(pagamentos = setOf(Pagamento.CARTAO, Pagamento.DINHEIRO)) }
         val PEDEM_A_CHAVE = listOf(

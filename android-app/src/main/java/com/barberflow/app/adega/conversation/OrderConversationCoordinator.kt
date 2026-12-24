@@ -3,8 +3,10 @@ package com.barberflow.app.adega.conversation
 import androidx.room.withTransaction
 import com.barberflow.app.adega.data.storeRegistered
 import com.barberflow.app.adega.domain.AttentionReason
+import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.OrderRules
 import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.cardapio.MAX_TEXTO
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Recebimento
@@ -252,6 +254,10 @@ class OrderConversationCoordinator(
         val perguntaPresa = restaurante && stored != null && !timedOut &&
             !perguntaChegou(turn.conversationId, stored.state, minOf(turn.chegouEm ?: turn.now, turn.now))
 
+        // "Manda a chave" de quem tem pedido no Pix: não é pedaço da rua, nem resposta à pergunta que ainda não saiu.
+        val soAChave = restaurante && turn.mediaKind == MediaKind.TEXT && pedeAChavePix(turn.body) &&
+            db.orders().openOrdersForClient(turn.clientId).any { it.paymentMethod == PaymentMethod.PIX.name && turn.now - it.createdAt < OpenOrderPolicy.OPEN_ORDER_WINDOW_MS }
+
         // A entrega da tela se confere ANTES de cancelar a fila (abaixo), pelo id da linha.
         var screen = if (!restaurante && preservePendingPrompt && stored != null && !timedOut) {
             screenOf(turn.conversationId, stored.state)
@@ -275,7 +281,7 @@ class OrderConversationCoordinator(
 
         // f. Prompt pendente preservado durante rajadas antes do envio. Tela que não vai mais sair segue para a máquina,
         // que a reapresenta.
-        if (pendingPrompt != null && stored != null && turn.mediaKind == MediaKind.TEXT && screen != Screen.LOST) {
+        if (pendingPrompt != null && stored != null && turn.mediaKind == MediaKind.TEXT && screen != Screen.LOST && !soAChave) {
             val state = stored.state
             val normalized = normalizeCommand(turn.body)
 
@@ -444,8 +450,8 @@ class OrderConversationCoordinator(
             ultimoErro = turn.ultimoErro && enderecoJunto == null && numerosJuntos == null,
         )
 
-        // Quem vai falar com uma pessoa, ou acabou de apagar os dados, não precisa mais dele.
-        val leva = avisoPreso?.takeIf { outcome.step != OrderStep.HANDOFF && !outcome.apagou && it !in outcome.reply.orEmpty() }
+        // Quem vai falar com uma pessoa, ou acabou de apagar os dados, não precisa mais dele. E a chave vai sozinha, para ele copiar.
+        val leva = avisoPreso?.takeIf { !soAChave && outcome.step != OrderStep.HANDOFF && !outcome.apagou && it !in outcome.reply.orEmpty() }
         val reply = outcome.reply?.takeIf { it.isNotBlank() }?.let { if (leva == null) it else "$leva\n\n$it" }
         val outboxId = reply?.let { text ->
             val id = "$REPLY_ID_PREFIX${turn.eventId}"
@@ -521,6 +527,8 @@ class OrderConversationCoordinator(
         val avisado = closedTrackedState.copy(avisoNaFila = aviso, avisoOutboxId = outboxId.takeIf { aviso != null })
         // Qual mensagem leva a tela do passo que ficou gravado.
         val finalState = when {
+            // A chave tomou o lugar de uma pergunta que ainda não tinha saído: ela volta antes de qualquer número valer.
+            soAChave && pendingPrompt != null -> avisado.copy(screenOutboxId = stored?.state?.screenOutboxId ?: SCREEN_UNSENT)
             // Restaurante: tela repetida igual com a original já enviada (SENT) mantém a original, para não reiniciar os 2 s nem prender na cópia.
             restaurante && !timedOut && outcome.menuRebuilt && outcome.mesmaTela && stored != null && !fechaOPedido(stored.state) &&
                 perguntaOriginalEnviada(turn.conversationId, stored.state) ->

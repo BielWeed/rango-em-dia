@@ -1493,6 +1493,28 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, say("1")); assertEquals("sem cebola", allOrders().single().order.observacao)
     }
 
+    @Test
+    fun `with a pix order open the key goes alone and the conversation stays where it was`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1"))
+        assertTrue(fake.sent.last().second, "\npix@bistrodapraca.exemplo\nPara copiar só a chave, mande *chave*.\n" in fake.sent.last().second)
+        assertEquals(SendResult.Sent, say("chave")); assertEquals("pix@bistrodapraca.exemplo", fake.sent.last().second)
+        // O WhatsApp devolve a mensagem do próprio robô: a chave sozinha não pode parecer a casa falando.
+        now += 1_000L; processor().process(batch(event("pix@bistrodapraca.exemplo", time = now, own = true)))
+        assertFalse("o eco não pausa o robô", requireNotNull(db.dao().messagingBinding(chat)).paused)
+        // Quem já recebeu um pedido antes pode ter dois abertos.
+        db.orders().insertOrder(com.barberflow.app.testOrderEntity("antigo", 90, clientId = allOrders().single().order.clientId, status = "DELIVERED", createdAt = now - 30L * 86_400_000L).copy(paymentMethod = "CASH"))
+        // Pedindo outro, com a chave atrás da escolha: a lista que não saiu volta antes de qualquer número valer.
+        assertEquals(SendResult.Sent, say("0")); val antes = fake.sent.size; baloes("1", "manda a chave pix")
+        assertEquals(listOf("pix@bistrodapraca.exemplo"), fake.sent.drop(antes).map { it.second })
+        assertEquals(SendResult.Sent, say("1")); assertTrue(fake.sent.last().second, "Feijoada completa" in fake.sent.last().second); assertTrue("nada foi escolhido na lista que ele não viu", pedido().montagem.carrinho.isEmpty())
+        // A rua do segundo pedido não engole a chave.
+        for (input in listOf("1", "1", "2", "1")) say(input)
+        assertEquals(fake.sent.last().second, Parte.ENDERECO, pedido().parte)
+        baloes("Rua das Flores, 120, portão azul", "chave"); assertEquals("pix@bistrodapraca.exemplo", fake.sent.last().second); assertFalse("chave" in pedido().endereco.orEmpty())
+        assertEquals("a casa não foi chamada por causa da chave", emptyList<OwnerNotice>(), avisos.filter { it is OwnerNotice.StoreRequested || it is OwnerNotice.PrecisaOlhar })
+    }
+
     /** Foto com a casa já chamada e o pedido na rua: era "áudio ou foto", sem falar do Pix. */
     @Test
     fun `pix photo while waiting warns about the pix even with the order on its way`() = runBlocking<Unit> {
