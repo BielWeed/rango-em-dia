@@ -63,6 +63,29 @@ class RecadoCertoTest {
         assertEquals("a".repeat(150) + "; " + "b".repeat(48), c.diz("b".repeat(48)).p.observacao)
     }
 
+    // ---- Alergia: fica no recado, na frente quando não cabe
+
+    private val saude = { trecho: String -> "alergi" in trecho.lowercase() }
+
+    @Test fun alergiaSomaAoRecado() {
+        val p = noResumo().recado("sem cebola").p
+        val (com, cortado) = comAlergia(p, "  Sou alérgica a   camarão ", saude)
+        assertEquals("sem cebola; Sou alérgica a camarão", com.observacao); assertFalse(cortado)
+        assertEquals("repetir não soma", com.observacao, comAlergia(com, "sou alérgica a camarão!", saude).first.observacao)
+        assertEquals("tenho alergia a leite", comAlergia(Pedido(), "tenho alergia a leite", saude).first.observacao)
+    }
+
+    @Test fun semLugarAAlergiaVaiNaFrenteEORestoECortado() {
+        val (com, cortado) = comAlergia(Pedido(observacao = "a".repeat(190)), "tenho alergia a leite", saude)
+        assertTrue(cortado); assertEquals(MAX_TEXTO, com.observacao.length); assertTrue(com.observacao, com.observacao.startsWith("tenho alergia a leite; aaa"))
+        // A alergia que já estava no fim não é o que se corta.
+        val antes = Pedido(observacao = "a".repeat(150) + "; alergia a ovo")
+        val (duas, _) = comAlergia(antes, "tenho alergia a leite e a castanha de caju", saude)
+        assertTrue(duas.observacao, duas.observacao.startsWith("tenho alergia a leite e a castanha de caju; alergia a ovo; aaa"))
+        val (longa, corta) = comAlergia(Pedido(), "tenho alergia a " + "x".repeat(300), saude)
+        assertTrue(corta); assertEquals(MAX_TEXTO, longa.observacao.length)
+    }
+
     @Test fun respostaDeQuemNaoTemRecadoNaoViraObservacao() {
         for (fala in listOf("não obrigado", "Não obrigada", "nao, obrigado", "Não, obrigada.", "só isso", "ok", "nada não", "tá bom", "beleza", "sim", "pode ser", "OK 👍")) {
             assertEquals(fala, "", escrevendo().diz(fala).p.observacao)

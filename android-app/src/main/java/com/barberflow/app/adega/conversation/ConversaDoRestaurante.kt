@@ -14,6 +14,7 @@ import com.barberflow.app.cardapio.MAX_TEXTO
 import com.barberflow.app.cardapio.respostaAberta
 import com.barberflow.app.cardapio.dizAlgoDoMenu
 import com.barberflow.app.cardapio.falaDeMudanca
+import com.barberflow.app.cardapio.comAlergia
 import com.barberflow.app.cardapio.falaDeOutraHora
 import com.barberflow.app.cardapio.falaDePromocao
 import com.barberflow.app.cardapio.falaDeRestricao
@@ -98,7 +99,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (s.step == OrderStep.COMPLETE || noMenu || s.step == OrderStep.START) sobreOPedido(s, dito, aberto, ctx, loja)?.let { return it }
         return when {
             isApagarCommand(dito) || (noMenu && dito == "5") -> s.vai(OrderStep.LGPD_CONFIRM).diz(TextosDaCasa.APAGAR, segura = true)
-            falaDeAlergia(dito, cardapio) -> pessoa(s, TextosDaCasa.ALERGIA)
+            falaDeAlergia(dito, cardapio) -> alergia(s, input.text, dito, cardapio)
             // Em qualquer passo e com qualquer pedido: quem já fez outro pedido depois do cancelado continua tendo o Pix a receber.
             cobraDinheiro(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             isStatusRequest(dito, noMenu) -> meuPedido(s, ctx, loja)
@@ -554,6 +555,17 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun pessoa(s: OrderConversationState, fala: String): OrderDecision.Reply =
         s.copy(pedido = s.pedido.guardado()).vai(OrderStep.HANDOFF).diz(fala, listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)))
 
+    /**
+     * Chama a pessoa e, com um pedido em montagem, guarda a afirmação no recado dele: quem volta pelo "0" e confirma sozinho não pode
+     * mandar para a cozinha um pedido sem a alergia. Pergunta só chama a pessoa.
+     */
+    private fun alergia(s: OrderConversationState, escrito: String, dito: String, cardapio: CardapioDaCasa): OrderDecision.Reply {
+        val montando = s.step == OrderStep.PEDIDO || s.pedido.montagem.carrinho.isNotEmpty()
+        if (!montando || perguntaDeSaude(escrito, dito)) return pessoa(s, TextosDaCasa.ALERGIA)
+        val (pedido, cortado) = comAlergia(s.pedido, escrito) { falaDeAlergia(normalizeCommand(it), cardapio) }
+        return pessoa(s.copy(pedido = pedido), if (cortado) "$RECADO_CORTADO\n\n${TextosDaCasa.ALERGIA}" else TextosDaCasa.ALERGIA)
+    }
+
     private fun apagar(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply = when {
         // A pergunta não saiu: o "1" era para outra tela.
         ctx.screenUndelivered -> s.diz(TextosDaCasa.APAGAR, segura = true)
@@ -919,6 +931,16 @@ internal fun agradeceOuElogia(original: String, normalizado: String, cardapio: C
 internal const val FALAR_COM_A_CASA = "falar com a casa"
 internal fun pedeCasa(normalizado: String): Boolean = normalizado.trim { !it.isLetterOrDigit() } == FALAR_COM_A_CASA
 private val ALERGIA = Regex("\\b(alergi[ac]\\w*|intoleran\\w*|celiac\\w*|anafila\\w*)\\b")
+
+private const val RECADO_CORTADO = "A observação passou do limite de letras e o fim foi cortado. Confira antes de confirmar."
+
+/** Quem fala de si ou de quem vai comer está afirmando, mesmo que pergunte algo na mesma frase. */
+private val AFIRMA_DE_QUEM = Regex("\\b(sou|somos|tenho|temos|estou|nao (posso|pode|podemos) (comer|consumir)|(meu|minha) \\w+( \\w+)? (e|eh|tem|nao pode))\\b")
+/** "Tem glúten", "esse vai lactose", "a pizza tem glúten": sem "?", o começo diz que é pergunta. */
+private val PERGUNTA_DE_SAUDE = Regex("^\\W*((oi|ola|bom dia|boa tarde|boa noite|moco|moca|e|mas)\\W+)*(tem|vai|leva|contem|vem|esse|essa|este|esta|isso|qual|quais|algum|alguma|o que|voces|voce|vcs|vc|a|o|as|os)\\b")
+
+private fun perguntaDeSaude(escrito: String, dito: String): Boolean =
+    !AFIRMA_DE_QUEM.containsMatchIn(dito) && (ehPergunta(escrito) || PERGUNTA_DE_SAUDE.containsMatchIn(dito))
 
 /**
  * Alergia e restrição alimentar. [normalizado] já vem sem acento. Vale em qualquer passo, inclusive no meio do endereço e da observação

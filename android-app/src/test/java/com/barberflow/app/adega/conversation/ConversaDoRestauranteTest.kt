@@ -8,6 +8,7 @@ import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.cardapio.CardapioDaCasa
+import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.CasaAgora
 import com.barberflow.app.cardapio.LojaNoTurno
 import com.barberflow.app.cardapio.Acabou
@@ -67,6 +68,7 @@ class ConversaDoRestauranteTest {
             for (f in falas) vai(OrderInput(f, MediaKind.TEXT))
             return this
         }
+        fun confirma(): Pedido = (conversa.responder(s, OrderInput("1", MediaKind.TEXT), ctx()) as OrderDecision.GravarPedido).state.pedido
         fun manda(tipo: MediaKind) = vai(OrderInput("", tipo))
         fun legenda(texto: String) = vai(OrderInput(texto, MediaKind.IMAGE_WITH_CAPTION))
         private fun vai(i: OrderInput): Papo { d = conversa.responder(s, i, ctx()) as OrderDecision.Reply; s = d.next; return this }
@@ -272,6 +274,52 @@ class ConversaDoRestauranteTest {
     @Test fun oSegundoRecadoSomaEOkNaoViraRecado() {
         val p = noResumoDaEntrega().diz("2", "sem cebola", "2", "manda talher", "2", "ok")
         assertEquals("sem cebola; manda talher", p.s.pedido.observacao); assertEquals(Parte.RESUMO, p.s.pedido.parte)
+    }
+
+    /** O "0" devolve a conversa ao robô; aqui sem o coordenador, do mesmo jeito que [OrderStateMachine.resumed] devolve. */
+    private fun Papo.volta() = apply { s = OrderConversationState(step = OrderStep.START, orderKey = "k9", pedido = s.pedido) }
+
+    @Test fun alergiaEscritaNaMontagemChegaAoPedidoGravado() {
+        val p = Papo("13:50").diz("oi", "1", "1", "Sou alérgica a camarão")
+        assertEquals(OrderStep.HANDOFF, p.s.step); assertEquals(TextosDaCasa.ALERGIA, p.fala)
+        p.volta().diz("oi", "1")
+        assertEquals(p.fala, OrderStep.PEDIDO, p.s.step)
+        p.diz("2", "1", "1", "pronto", "1", "1", "1", "Rua das Flores, 120", "1", "1")
+        assertEquals(p.fala, Parte.RESUMO, p.s.pedido.parte)
+        assertTrue(p.fala, "Observação: Sou alérgica a camarão" in p.fala!!)
+        assertEquals("Sou alérgica a camarão", p.confirma().observacao)
+        // O pedido seguinte nasce sem ela.
+        p.s = OrderConversationState(step = OrderStep.COMPLETE, orderKey = "k8", pedido = p.s.pedido)
+        assertEquals("", p.diz("oi", "1").s.pedido.observacao)
+    }
+
+    @Test fun alergiaNaObservacaoSomaEEmQualquerTelaDoPedidoTambem() {
+        val p = noResumoDaEntrega().diz("2", "sem cebola", "2", "tenho alergia a leite")
+        assertEquals(OrderStep.HANDOFF, p.s.step); assertEquals("sem cebola; tenho alergia a leite", p.s.pedido.observacao)
+        for (fala in listOf("não posso comer glúten", "minha filha é celíaca", "quero sem lactose", "o meu filho tem alergia a ovo", "tenho alergia a leite, tem como tirar?")) {
+            val naTela = naEntrega().diz(fala)
+            assertEquals(fala, OrderStep.HANDOFF, naTela.s.step); assertEquals(fala, fala, naTela.s.pedido.observacao)
+        }
+    }
+
+    @Test fun perguntaDeSaudeChamaAPessoaENaoGrava() {
+        for (fala in listOf("tem glúten?", "tem gluten", "esse vai lactose", "vocês tem opção sem glúten", "a pizza tem glúten?")) {
+            val p = naEntrega().diz(fala)
+            assertEquals(fala, OrderStep.HANDOFF, p.s.step); assertEquals(fala, "", p.s.pedido.observacao)
+        }
+    }
+
+    @Test fun semCarrinhoAAlergiaNaoFicaGuardada() {
+        val p = Papo("13:50").diz("oi", "sou alérgica a camarão")
+        assertEquals(OrderStep.HANDOFF, p.s.step); assertEquals("", p.s.pedido.observacao)
+    }
+
+    @Test fun alergiaQueNaoCabeVaiNaFrenteComAvisoEApagarMeusDadosLevaJunto() {
+        val p = noResumoDaEntrega().diz("2", "a".repeat(190), "2", "tenho alergia a leite")
+        assertTrue(p.s.pedido.observacao, p.s.pedido.observacao.startsWith("tenho alergia a leite; aaa")); assertEquals(200, p.s.pedido.observacao.length)
+        assertTrue(p.fala, "foi cortado" in p.fala!!); assertTrue(p.fala, p.fala!!.endsWith(TextosDaCasa.ALERGIA))
+        p.volta().diz("apagar meus dados", "1")
+        assertEquals("", p.s.pedido.observacao)
     }
 
     @Test fun pedidoEsquecidoDeOutroDiaNaoEhMaisAssunto() {

@@ -573,13 +573,6 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         else -> somaRecado(p.observacao, escrito)?.let { seguir(p.copy(observacao = it)) } ?: naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
     }
 
-    /** O recado novo entra junto do que já havia, e o repetido não entra de novo. `null`: passaria do limite. */
-    private fun somaRecado(antes: String, novo: String): String? = when {
-        antes.isEmpty() -> novo
-        nomeSimples(novo).let { dito -> nomeSimples(antes) == dito || antes.split("; ").any { nomeSimples(it) == dito } } -> antes
-        else -> "$antes; $novo".takeIf { it.length <= MAX_TEXTO }
-    }
-
     private fun totalDe(p: Pedido): Long? {
         val taxa = if (p.recebimento == Recebimento.ENTREGA) (bairro(p) ?: return null).taxaCents else 0L
         return subtotal(p.montagem.carrinho)?.let { Cents.plus(it, taxa) }?.takeIf(Cents::isValid)
@@ -665,6 +658,28 @@ private fun perguntaNoEndereco(escrito: String): Boolean = escrito.none { it.isD
 /** Entrou na observação e desistiu: "OBS: não" só confundiria a cozinha. */
 private val SEM_RECADO = setOf("nao quero mais", "voltar", "volta", "nao", "nada", "nenhuma", "nenhum", "sem observacao", "nao quero", "nao precisa", "nao tenho", "deixa", "deixa pra la", "esquece",
     "nao obrigado", "nao obrigada", "nao, obrigado", "nao, obrigada", "so isso", "ok", "nada nao", "ta bom", "beleza", "sim", "pode ser")
+
+/** O recado novo entra junto do que já havia, e o repetido não entra de novo. `null`: passaria do limite. */
+private fun somaRecado(antes: String, novo: String): String? {
+    val dito = nomeSimples(novo)
+    return when {
+        antes.isEmpty() -> novo.takeIf { it.length <= MAX_TEXTO }
+        nomeSimples(antes) == dito || antes.split("; ").any { nomeSimples(it) == dito } -> antes
+        else -> "$antes; $novo".takeIf { it.length <= MAX_TEXTO }
+    }
+}
+
+/**
+ * Alergia ou restrição dita com o pedido em montagem fica no recado, que a cozinha e o entregador leem. Sem lugar, ela vai na frente, junto
+ * das outras que [ehDeSaude] reconhecer, e o resto é cortado. O segundo valor diz se houve corte.
+ */
+fun comAlergia(p: Pedido, texto: String, ehDeSaude: (String) -> Boolean): Pair<Pedido, Boolean> {
+    val novo = texto.replace(ESPACOS, " ").trim()
+    somaRecado(p.observacao, novo)?.let { return p.copy(observacao = it) to false }
+    val (saude, resto) = p.observacao.split("; ").filter { it.isNotEmpty() && nomeSimples(it) != nomeSimples(novo) }.partition(ehDeSaude)
+    val tudo = (listOf(novo) + saude + resto).joinToString("; ")
+    return p.copy(observacao = tudo.take(MAX_TEXTO).trimEnd(' ', ';')) to true
+}
 
 /** A observação com o balão seguinte. `null`: ele não é parte dela ("sim", "nada", só números, hora marcada). */
 fun observacaoCom(antes: String, pedaco: String): String? {
