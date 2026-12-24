@@ -1,5 +1,6 @@
 package com.barberflow.app.clientesconversas
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -62,6 +64,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.CircleShape
 import com.barberflow.app.LocalOperationalExecutionState
+import com.barberflow.app.adega.data.PedidosFora
+import com.barberflow.app.adega.data.PedidosMudaram
+import com.barberflow.app.adega.data.pedidosForaDe
 import com.barberflow.app.clientes.clientPhoneErrorText
 import com.barberflow.app.adega.domain.EraseResult
 import com.barberflow.app.adega.data.RoomCustomerRepository
@@ -92,6 +97,7 @@ import com.barberflow.app.ui.updateScreenAfterSave
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 
 /** O que a folha de editar diz no lugar do link "Remover cliente" quando não dá para remover. Nulo: pode remover. */
 internal fun textoRemocaoRecusada(motivo: PodeRemover): String? = when (motivo) {
@@ -480,15 +486,30 @@ internal fun ClienteEditarSheet(
     }
 
     if (confirmandoApagar && cliente != null) {
+        var fora by remember(cliente.id) { mutableStateOf(PedidosFora()) }
+        LaunchedEffect(cliente.id) {
+            try {
+                fora = pedidosForaDe(db, cliente.id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                // Sem saber, a pergunta não fala deles, e a exclusão confere de novo antes de gravar.
+                Log.w("ClienteEditar", "pedidos em outro cadastro não lidos: ${error.javaClass.simpleName}")
+            }
+        }
         ConfirmacaoPilula(
             titulo = ClientesTextos.apagarDadosTitulo(cliente.name),
-            mensagem = ClientesTextos.apagarDadosMensagem(bloqueadoAntes = conversasDoCliente.any { isContactPreBlock(it) }),
+            mensagem = ClientesTextos.apagarDadosMensagem(
+                bloqueadoAntes = conversasDoCliente.any { isContactPreBlock(it) },
+                pedidosFora = ClientesTextos.apagarDadosPedidosFora(fora, cliente.name.trim(), podeRemover = recusa == null),
+            ),
             confirmar = ClientesTextos.APAGAR_DADOS_CONFIRMAR,
             destrutiva = true,
             ocupado = host.busy,
             onCancelar = { confirmandoApagar = false },
             onConfirmar = {
                 confirmandoApagar = false
+                val vistos = fora
                 erro = null
                 falhaSeqAoIniciar = executionState?.failureSeq ?: 0
                 commitSeqAoIniciar = executionState?.commitSeq ?: 0
@@ -510,7 +531,12 @@ internal fun ClienteEditarSheet(
                             } else {
                                 val ligadas = db.clientesDao().bindingsOfClientAll(cliente.id)
                                 val nomes = listOf(atual.name) + ligadas.map { it.displayLabel }
-                                RoomCustomerRepository(db).eraseClientByOwner(cliente.id, clientesNowEpochMs()).also { apagou ->
+                                val apagado = try {
+                                    RoomCustomerRepository(db).eraseClientByOwner(cliente.id, clientesNowEpochMs(), vistos)
+                                } catch (_: PedidosMudaram) {
+                                    throw FeedbackNotice(ClientesTextos.APAGAR_PEDIDOS_MUDARAM)
+                                }
+                                apagado.also { apagou ->
                                     if (apagou is EraseResult.Erased) {
                                         // O aviso na bandeja leva o nome que acabou de ser apagado. Aqui dentro para o giro da tela não o deixar para trás.
                                         for (conversa in ligadas.map { it.conversationId }) {

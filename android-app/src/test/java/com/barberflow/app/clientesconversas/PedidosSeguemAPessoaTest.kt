@@ -4,8 +4,12 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.LocalDataTransfer
+import com.barberflow.app.adega.data.DonoDosPedidos
 import com.barberflow.app.adega.data.OrderStore
+import com.barberflow.app.adega.data.PedidosFora
+import com.barberflow.app.adega.data.PedidosMudaram
 import com.barberflow.app.adega.data.RoomCustomerRepository
+import com.barberflow.app.adega.data.pedidosForaDe
 import com.barberflow.app.adega.data.toDomain
 import com.barberflow.app.adega.domain.CashierDay
 import com.barberflow.app.adega.domain.OrderStatus
@@ -170,6 +174,25 @@ class PedidosSeguemAPessoaTest {
         assertEquals(caixa, vendido()); assertFalse("a marca não guarda de qual conversa era", marcas().any { wa in it.id })
         // Corrigir depois não traz nada de volta.
         assertTrue(ligar("jose", em = now + 200_000)); limpo("j-entregue"); limpo("j-aberto")
+    }
+
+    @Test fun `erasing tells which orders are with somebody else and stops if they changed meanwhile`() = runBlocking {
+        cenario(); assertEquals("nada fora, nada a dizer", PedidosFora(), pedidosForaDe(db, "joao")); assertEquals(PedidosFora(), pedidosForaDe(db, "maria"))
+        assertTrue(ligar("maria")); val vistos = pedidosForaDe(db, "joao")
+        assertEquals(PedidosFora(listOf("j-entregue", "j-aberto"), 1, listOf(DonoDosPedidos("maria", "Maria"))), vistos); assertEquals("os que vieram não são dela", PedidosFora(), pedidosForaDe(db, "maria"))
+        assertTrue(ligar("jose", em = now + 1)); val repo = RoomCustomerRepository(db); val antes = semDono()
+        assertTrue(runCatching { repo.eraseClientByOwner("joao", now + 10, vistos) }.exceptionOrNull() is PedidosMudaram)
+        assertNull(dao.client("joao")?.anonymizedAt); assertEquals(antes, semDono()); assertEquals("jose", dono("j-entregue")); assertEquals(2, marcas().count { it.id.startsWith("dono-anterior:") })
+        // Entregue no meio: a frase falava de um em andamento.
+        val agora = pedidosForaDe(db, "joao"); terminar("j-aberto"); assertTrue(runCatching { repo.eraseClientByOwner("joao", now + 200_000, agora) }.exceptionOrNull() is PedidosMudaram)
+        repo.eraseClientByOwner("joao", now + 200_001, pedidosForaDe(db, "joao")); limpo("j-entregue"); limpo("j-aberto")
+    }
+
+    @Test fun `removing the empty record of Joao does not touch what is with Maria`() = runBlocking {
+        cenario(); assertTrue(ligar("maria")); val antes = semDono(); val dela = dao.client("maria")
+        assertEquals(ResultadoRemocao.Removido, acoes.removerCliente("joao", now + 5)); assertNull(dao.client("joao"))
+        for (p in listOf("j-entregue", "j-aberto", "m-casa", "m-outra")) assertEquals(p, "maria", dono(p))
+        assertEquals(antes, semDono()); assertEquals(dela, dao.client("maria"))
     }
 
     @Test fun `erasing Joao after the correction erases his orders`() = runBlocking {

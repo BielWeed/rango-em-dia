@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barberflow.app.LocalOperationalExecutionState
+import com.barberflow.app.adega.data.PedidosMudaram
 import com.barberflow.app.clientes.formatPhone
 import com.barberflow.app.clientes.sortClientsForDisplay
 import com.barberflow.app.contatos.OrigemCliente

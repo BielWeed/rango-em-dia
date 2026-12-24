@@ -1,5 +1,6 @@
 package com.barberflow.app.clientesconversas
 
+import com.barberflow.app.adega.data.PedidosFora
 import com.barberflow.app.data.ClientEntity
 
 /**
@@ -302,8 +303,22 @@ internal object ClientesTextos {
     fun apagarDadosTitulo(nome: String): String = if (nome.isNotBlank()) "Apagar dados de ${nome.trim()}?" else "Apagar dados deste cliente?"
     const val APAGAR_DADOS_MENSAGEM =
         "Nome, telefone e endereço somem do cadastro. Os pedidos ficam no histórico sem identificar a pessoa, e o número não volta a ser reconhecido. Se houver pedido em andamento, a entrega segue e os dados somem ao finalizar."
-    fun apagarDadosMensagem(bloqueadoAntes: Boolean): String =
-        APAGAR_DADOS_MENSAGEM + if (bloqueadoAntes) " O bloqueio também sai: se ela escrever de um número novo, o robô responde." else ""
+    /** Os pedidos dele que hoje estão com outro cliente e vão junto. [podeRemover]: só manda para "Remover cliente" se o botão existe. */
+    internal fun apagarDadosPedidosFora(fora: PedidosFora, nome: String, podeRemover: Boolean): String? {
+        val n = fora.pedidos.size
+        if (n == 0) return null
+        val dono = fora.donos.singleOrNull()?.nome
+        val com = dono ?: "outros clientes"
+        val inclui = if (n == 1) {
+            "Inclui 1 pedido que hoje está com $com" + if (fora.abertos == 1) ", em andamento." else "."
+        } else {
+            "Inclui $n pedidos que hoje estão com $com" + if (fora.abertos > 0) ", ${fora.abertos} em andamento." else "."
+        }
+        return "$inclui Se $nome e ${dono ?: "um deles"} são a mesma pessoa, " + if (podeRemover) "use $REMOVER_CLIENTE." else "não apague."
+    }
+    const val APAGAR_PEDIDOS_MUDARAM = "Os pedidos deste cliente mudaram agora. Confira e confirme de novo."
+    fun apagarDadosMensagem(bloqueadoAntes: Boolean, pedidosFora: String? = null): String =
+        APAGAR_DADOS_MENSAGEM + (if (pedidosFora != null) " $pedidosFora" else "") + if (bloqueadoAntes) " O bloqueio também sai: se ela escrever de um número novo, o robô responde." else ""
     const val APAGAR_DADOS_CONFIRMAR = "Confirmar exclusão"
     const val DADOS_APAGADOS = "Dados do cliente apagados."
     const val DADOS_APAGADOS_PEDIDO_ABERTO = "Dados apagados. O pedido em andamento segue até finalizar."

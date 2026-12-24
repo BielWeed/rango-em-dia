@@ -1,5 +1,6 @@
 package com.barberflow.app.adega.data
 
+import androidx.room.withTransaction
 import com.barberflow.app.data.AppDatabase
 
 /**
@@ -31,6 +32,25 @@ internal suspend fun passarPedido(db: AppDatabase, pedido: OrderEntity, de: Stri
         else -> Unit
     }
 }
+
+/** Os pedidos já não são os que a tela mostrou: nada foi gravado. */
+internal class PedidosMudaram : Exception()
+
+internal data class DonoDosPedidos(val id: String, val nome: String)
+
+/** Pedidos de um cadastro que hoje estão em outro: "Apagar dados" dele os alcança, e a confirmação precisa dizer. */
+internal data class PedidosFora(val pedidos: List<String> = emptyList(), val abertos: Int = 0, val donos: List<DonoDosPedidos> = emptyList())
+
+internal suspend fun pedidosForaDe(db: AppDatabase, clientId: String): PedidosFora = db.withTransaction {
+    val fora = db.clientesDao().pedidosQueVieramDe(clientId).filter { it.clientId != null && it.clientId != clientId }.sortedWith(compareBy({ it.createdAt }, { it.id }))
+    PedidosFora(
+        pedidos = fora.map { it.id },
+        abertos = fora.count { it.emAndamento() },
+        donos = fora.mapNotNull { it.clientId }.distinct().map { DonoDosPedidos(it, db.dao().client(it)?.name.orEmpty()) },
+    )
+}
+
+internal fun OrderEntity.emAndamento(): Boolean = status != "DELIVERED" && status != "CANCELLED"
 
 /** A "última compra" dos dois cadastros depois que os [pedidos] foram de [de] para [para]. Quem não ganhou nem perdeu a mais nova fica como está. */
 internal suspend fun acertarUltimaCompra(db: AppDatabase, pedidos: List<OrderEntity>, de: String, para: String) {

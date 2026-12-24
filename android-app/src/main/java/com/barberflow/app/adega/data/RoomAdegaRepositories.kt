@@ -238,8 +238,10 @@ class RoomCustomerRepository(private val db: AppDatabase) : CustomerRepository {
      * "Apagar dados" tocado pela dona (tela Clientes): além do apagamento de sempre, nenhuma resposta na fila ou reservada
      * deste cliente sai depois, e o texto dela não fica guardado. O APAGAR pedido pelo cliente no WhatsApp usa [eraseClient]:
      * a resposta que confirma o apagamento é dele e precisa sair.
+     *
+     * [vistos]: os pedidos em outro cadastro que a confirmação mostrou. Se já são outros, lança [PedidosMudaram] e nada muda.
      */
-    suspend fun eraseClientByOwner(clientId: String, now: Long): EraseResult = db.withTransaction {
+    internal suspend fun eraseClientByOwner(clientId: String, now: Long, vistos: PedidosFora? = null): EraseResult = db.withTransaction {
         // Conferido NESTA transação: o cliente pode ter pedido APAGAR depois de a tela ler o cadastro, e a confirmação que ele
         // está para receber não pode ser cancelada.
         val client = db.adegaCustomers().client(clientId) ?: return@withTransaction EraseResult.NotFound
@@ -249,6 +251,7 @@ class RoomCustomerRepository(private val db: AppDatabase) : CustomerRepository {
                 openOrdersKept = db.orders().openOrdersForClient(clientId).size,
             )
         }
+        if (vistos != null && vistos != pedidosForaDe(db, clientId)) throw PedidosMudaram()
         db.adegaCustomers().cancelUnsentOutboxForClient(clientId)
         eraseClient(clientId, now)
     }

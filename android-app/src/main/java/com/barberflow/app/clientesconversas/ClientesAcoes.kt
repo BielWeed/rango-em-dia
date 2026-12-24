@@ -1,8 +1,10 @@
 package com.barberflow.app.clientesconversas
 
 import androidx.room.withTransaction
+import com.barberflow.app.adega.data.PedidosMudaram
 import com.barberflow.app.adega.data.acertarUltimaCompra
 import com.barberflow.app.adega.data.donoAnterior
+import com.barberflow.app.adega.data.emAndamento
 import com.barberflow.app.adega.data.passarPedido
 import com.barberflow.app.contatos.apagarMarcasDoMarcador
 import com.barberflow.app.contatos.contactDisplayName
@@ -76,9 +78,6 @@ internal data class PedidoQuePassa(val id: String, val nome: String, val origem:
 
 /** O que ligar a conversa a outro cliente faz com os pedidos dela. [ficam] continuam com o cliente de agora, [ficamAbertos] deles em andamento. */
 internal data class PedidosDaTroca(val passam: List<PedidoQuePassa> = emptyList(), val ficam: Int = 0, val ficamAbertos: Int = 0)
-
-/** Os pedidos da conversa já não são os que a tela mostrou: nada foi gravado. */
-internal class PedidosMudaram : Exception()
 
 /**
  * As ações de dados da tela Clientes com conversas. Mesmo desenho do [ConversationBindings]: cada ação é UMA transação
@@ -452,7 +451,7 @@ class ClientesAcoes(
         PedidosDaTroca(
             passam = pedidos.filter { (_, origem) -> doRobo || origem != null }.map { (p, origem) -> PedidoQuePassa(p.id, p.customerNameSnapshot, origem) },
             ficam = if (doRobo) 0 else proprios.size,
-            ficamAbertos = if (doRobo) 0 else proprios.count { it.status != "DELIVERED" && it.status != "CANCELLED" },
+            ficamAbertos = if (doRobo) 0 else proprios.count { it.emAndamento() },
         )
     }
 
