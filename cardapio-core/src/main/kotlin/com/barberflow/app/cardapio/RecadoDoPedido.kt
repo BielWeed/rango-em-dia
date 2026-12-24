@@ -131,6 +131,11 @@ private val PEDIDO_E_SO = setOf(setOf("outro", "pedido"), setOf("novo", "pedido"
 private val ANOTA_O_PEDIDO = Regex("\\banota (ai )?(o |um )?(meu )?pedido\\b")
 private val PEDE_UM_FAVOR = Regex("\\bpedir (pra|para|pro|ao|a|que|desculpas?|um favor)\\b")
 
+/** "Qual o valor do Pix?", "quanto deu?", "qual o total?": o valor do pedido dele. "Quanto custa a marmita?" e "quanto é a entrega?" não. */
+fun perguntaOValor(dito: String): Boolean = QUANTO.containsMatchIn(dito) && sobra(dito, DO_VALOR).isEmpty()
+private val QUANTO = Regex("\\b(quanto(?! tempo)|valor|total)\\b")
+private val DO_VALOR = palavras("qual quanto valor total conta deu ficou fica pagar pago devo transferir mando faco pix meu minha pedido compra tudo quero queria saber manda mandar passa fala diz me tenho tem mesmo")
+
 /** "Cardápio", "o que tem hoje no menu?", "manda o cardápio por favor". */
 fun pedeOCardapio(dito: String): Boolean = O_CARDAPIO.containsMatchIn(dito) && sobra(dito, DE_COMPRA).isEmpty()
 private val O_CARDAPIO = Regex("\\b(cardapio|menu)\\b")

@@ -68,6 +68,7 @@ import com.barberflow.app.cardapio.comoMarmita
 import com.barberflow.app.cardapio.compraClara
 import com.barberflow.app.cardapio.pedeOCardapio
 import com.barberflow.app.cardapio.pedeOutroPedido
+import com.barberflow.app.cardapio.perguntaOValor
 import com.barberflow.app.cardapio.respondidaPorInteiro
 import com.barberflow.app.cardapio.soSobreACasa
 import com.barberflow.app.messaging.FUTURE_GENERATION_TOLERANCE_MS
@@ -270,6 +271,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             // O robô diz que está pronto e ele continua esperando, ou "tô aqui esperando": pode estar no balcão.
             soPerguntaDoPedido(prato) && AINDA_SEM_NADA.containsMatchIn(dito) && (pronto != null || (paraBuscar != null && AQUI.containsMatchIn(dito))) ->
                 pessoa(s, TextosDaCasa.atrasado(situacao(pronto ?: requireNotNull(paraBuscar), loja)))
+            semCarrinho && perguntaOValor(dito) -> valorDoPedido(s, dito, ctx, loja)
             // "Já saiu? é apto 32": a situação responde a primeira parte, e a outra só a casa pode ler.
             SITUACAO.containsMatchIn(prato) || soPerguntaDoPedido(prato) -> if (semCarrinho && trazOutroAssunto(prato)) situacaoEAviso(s, ctx, loja) else meuPedido(s, ctx, loja)
             // "E a entrega?", "vão entregar hoje?", "pedido 12?": a mensagem inteira pergunta do pedido, no prazo ou não.
@@ -296,6 +298,18 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun situacaoEAviso(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply =
         pessoa(s, TextosDaCasa.atrasado(situacoes(emAndamento(ctx), loja).joinToString("\n\n")))
+
+    /** Com um só Pix aberto, a chave e o valor. Dois, ou a pergunta do Pix num pedido em dinheiro ou cartão: quem responde é a casa. */
+    private fun valorDoPedido(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
+        val falaDoPix = FALA_O_PIX.containsMatchIn(dito)
+        val noPix = emAndamento(ctx).filter { it.paymentMethod == PaymentMethod.PIX }
+        val dele = noPix.singleOrNull()?.takeIf { (falaDoPix || emAndamento(ctx).size == 1) && loja.pixChave.isNotBlank() }
+        return when {
+            dele != null -> s.semErros().diz(TextosDaCasa.valorDoPix(dele.orderNumber, dele.totalCents, loja))
+            falaDoPix -> recado(s, ctx)
+            else -> meuPedido(s, ctx, loja)
+        }
+    }
 
     /**
      * O que, com pedido aberto, o robô sabe que não é recado: cumprimento, agradecimento, opção do menu, pergunta que o cadastro responde
@@ -1219,6 +1233,7 @@ internal fun soPerguntaDoPedido(normalizado: String): Boolean = PERGUNTA_CURTA.c
     DIZ_A_HORA.replace(PERGUNTA_CURTA.replace(normalizado, " "), " ").split(NAO_E_LETRA).all { it.isEmpty() || it in COMPANHIA_DO_CADE || CORTESIA.matches(it) }
 /** O que a cortesia cala no prazo, e que depois da hora prometida cobra. "Ok, aguardo" aceita esperar. */
 private val AGUARDA = Regex("\\b(esperando|aguardando|no aguardo)\\b")
+private val FALA_O_PIX = Regex("\\bpix\\b")
 /** O que acompanha "já paguei", "vai demorar?" e "que horas chega?" sem trazer outro assunto. Sobrou outra palavra: a casa também lê. */
 private val DA_SITUACAO = (
     "cade kd chega chegam chegar chegando chegue chegou saiu sair saindo vem vindo vir vai vao caminho rota demora demorar demorando demorado demorada demorou falta faltam muito muita pouco mais menos " +

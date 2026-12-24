@@ -48,8 +48,8 @@ class DepoisDeConfirmarTest {
         "oi", "boa tarde", "bom dia, tudo bem?", "oi, é a Joana", "obrigado", "muito obrigada!", "ok", "👍", "kkkk", "valeu, boa noite", "só isso",
         "vocês aceitam cartão?", "aceita pix?", "quais as formas de pagamento?", "entrega no Centro?", "vocês entregam no Jardim América?", "qual a taxa?", "quanto é a taxa de entrega?", "quanto custa a entrega no centro?",
         "que horas fecham?", "até que horas vocês ficam abertos?", "vocês abrem amanhã?", "onde vocês ficam?", "qual o endereço de vocês?", "alô",
-        "1", "2", "3", "opção 1", "menu", "0", "cadê meu pedido?", "já saiu?", "já paguei", "quanto tempo demora?", "meu pedido", "quero fazer outro pedido", "cardápio",
-        "opa", "boa noite, tudo certo?", "oi gente", "valeu demais", "muito bom", "blz", "qual o horário de vocês?", "que horas abre amanhã?", "estão abertos?", "aceita débito?", "qual o valor da entrega?", "entregam no centro?", "fazem entrega?", "quais bairros vocês entregam?", "onde fica o restaurante?", "me manda o cardápio", "cadê?", "falta muito?", "já tá pronto?", "meu pedido já saiu?", "paguei agora", "segue o comprovante", "kkk obrigada", "opção 2", "que horas chega?", "vocês funcionam domingo?", "quanto é a taxa pro Centro?", "e aí, já saiu meu pedido?", "oii, boa tarde", "ok, obrigado", "vai demorar muito ainda?",
+        "1", "2", "3", "opção 1", "menu", "0", "cadê meu pedido?", "já saiu?", "já paguei", "quanto tempo demora?", "meu pedido", "quanto deu?", "qual o total?", "quero fazer outro pedido", "cardápio",
+        "opa", "boa noite, tudo certo?", "oi gente", "valeu demais", "muito bom", "blz", "qual o horário de vocês?", "que horas abre amanhã?", "estão abertos?", "aceita débito?", "qual o valor da entrega?", "entregam no centro?", "fazem entrega?", "quais bairros vocês entregam?", "onde fica o restaurante?", "me manda o cardápio", "cadê?", "falta muito?", "já tá pronto?", "meu pedido já saiu?", "paguei agora", "segue o comprovante", "kkk obrigada", "opção 2", "que horas chega?", "vocês funcionam domingo?", "quanto é a taxa pro Centro?", "e aí, já saiu meu pedido?", "oii, boa tarde", "ok, obrigado", "vai demorar muito ainda?", "quanto ficou meu pedido?",
         "olá, boa noite", "tudo bem?", "show de bola", "perfeito, obrigada", "ok entendi", "tá certo", "quanto custa a entrega?", "aceitam pix?", "qual a forma de pagamento?", "vocês fecham que horas?", "até que horas entregam?", "vocês estão funcionando hoje?", "tem entrega?", "qual o endereço?", "tá vindo?", "saiu pra entrega?", "tá demorando", "quanto falta?", "comprovante do pix", "status", "quero ver o cardápio", "quero fazer um novo pedido", "o mesmo de sempre", "2️⃣",
     )
 
@@ -125,6 +125,23 @@ class DepoisDeConfirmarTest {
             val r = diz(fala, lugar, abertos = dois)
             assertTrue("$lugar $fala", r.chamou); assertEquals("$lugar $fala", "Avisei a casa para ler sua mensagem.\n\nPara fazer outro pedido, mande 0.", r.fala)
             assertEquals(TextosDaCasa.recado(14), diz(fala, lugar).fala)
+        }
+    }
+
+    /** O valor do Pix vem com a chave sozinha na linha. Sem certeza de qual é o pedido, quem responde é a casa. */
+    @Test fun quemPerguntaOValorDoPixRecebeAChaveEOValor() {
+        val pix = pedido(Casa(), pagamento = PaymentMethod.PIX).copy(subtotalCents = 3_000, totalCents = 3_500)
+        val texto = "*Pix do pedido #14*\npix@cantinadavila.exemplo\nCantina da Vila, R$ 35,00\nSe você já pagou, não precisa pagar de novo.\nMande o comprovante nesta conversa."
+        for (lugar in lugares) for (fala in listOf("qual o valor do pix?", "quanto é o pix?", "quanto deu?", "qual o valor que tenho que pagar", "me fala o valor do pix")) {
+            val r = diz(fala, lugar, abertos = listOf(pix)); assertEquals("$lugar $fala", texto, r.fala); assertFalse(r.chamou); assertEquals("a conversa fica onde estava", lugar, r.next.step)
+        }
+        for (lugar in lugares) {
+            assertTrue(diz("qual o valor do pix?", lugar, abertos = listOf(pix, pix.copy(id = "b", orderNumber = 15))).chamou)
+            assertTrue(diz("qual o valor do pix?", lugar).chamou)
+            // Com outro pedido em dinheiro, o do Pix é um só.
+            assertEquals(texto, diz("qual o valor do pix?", lugar, abertos = listOf(pix, pedido(Casa(), numero = 15))).fala)
+            assertTrue("Total: " in diz("quanto deu?", lugar).fala)
+            for (fala in listOf("quanto custa a marmita?", "quanto é a entrega?")) assertFalse(fala, "Pix do pedido" in diz(fala, lugar, abertos = listOf(pix)).fala)
         }
     }
 

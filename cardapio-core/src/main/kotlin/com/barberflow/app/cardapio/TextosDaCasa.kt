@@ -69,6 +69,10 @@ object TextosDaCasa {
     /** [numero] `null`: há mais de um aberto, e não se sabe de qual ele fala. */
     fun recado(numero: Int?) = "Avisei a casa para ler sua mensagem${numero?.let { " sobre o pedido #$it" }.orEmpty()}.\n\nPara fazer outro pedido, mande 0."
 
+    /** Quem pergunta o valor do Pix: a chave fica sozinha na linha, para copiar. */
+    fun valorDoPix(numero: Int, totalCents: Long, loja: LojaNoTurno) = "*Pix do pedido #$numero*\n${loja.pixChave}\n${limpo(loja.pixTitular.ifBlank { loja.nome })}, ${reais(totalCents)}\n" +
+        "Se você já pagou, não precisa pagar de novo.\nMande o comprovante nesta conversa."
+
     /** No lugar do "Não entendi" quando ele fez uma pergunta que o robô não sabe. */
     const val NAO_SEI = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o número."
     const val NAO_SEI_ENDERECO = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o endereço."
