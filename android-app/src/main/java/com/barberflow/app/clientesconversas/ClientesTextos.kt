@@ -314,6 +314,7 @@ internal object ClientesTextos {
         return if (n == 1) "O pedido que hoje está com $com fica lá de vez." else "Os $n pedidos que hoje estão com $com ficam lá de vez."
     }
     const val REMOVER_CONFIRMAR = "Remover"
+    const val REMOVER_NAO_CONFERIDO = "Não deu para conferir os pedidos agora. Tente de novo."
 
     /** Qualquer pedido (em andamento, entregue ou cancelado) impede: a linha continua no banco e o histórico precisa de dono. */
     const val REMOVER_RECUSADO_PEDIDOS = "Tem pedidos. Não dá para remover."
@@ -352,10 +353,11 @@ internal object ClientesTextos {
         val abertos = p.deOutros.abertos
         val inclui = if (n == 1) "Inclui 1 pedido de $de" + (if (abertos == 1) ", em andamento." else ".") else "Inclui $n pedidos de $de" + if (abertos > 0) ", $abertos em andamento." else "."
         val se = if (varios) "Se algum é de outra pessoa" else if (nome.isEmpty()) "Se é de outra pessoa" else "Se $nome é outra pessoa"
+        val separe = if (p.desbloquear) "desbloqueie e separe" else "separe"
         val caminho = when (p.separar) {
             0 -> "não apague."
-            1 -> "separe a conversa antes."
-            else -> "separe as conversas antes."
+            1 -> "$separe a conversa antes."
+            else -> "$separe as conversas antes."
         }
         return "$inclui $se, $caminho"
     }

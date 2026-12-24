@@ -222,9 +222,10 @@ class PedidosSeguemAPessoaTest {
 
     @Test fun `it only sends to separar when the conversation can be separated from here`() = runBlocking {
         cenario(); assertTrue(ligar("maria")); val vistos = pedidosAoApagar(db, "maria"); val conversa = requireNotNull(dao.messagingBinding(wa))
-        for (c in listOf(conversa.copy(blocked = true), conversa.copy(clientId = null), conversa.copy(clientId = "jose"))) {
+        for (c in listOf(conversa.copy(clientId = null), conversa.copy(clientId = "jose"), conversa.copy(clientId = "jose", blocked = true))) {
             dao.saveMessagingBinding(c); assertEquals(PedidosAoApagar(deOutros = doJoao, separar = 0), pedidosAoApagar(db, "maria"))
         }
+        dao.saveMessagingBinding(conversa.copy(blocked = true)); assertEquals(PedidosAoApagar(deOutros = doJoao, separar = 1, desbloquear = true), pedidosAoApagar(db, "maria"))
         // O caminho que a tela mostrou deixou de existir: ela pede para olhar de novo.
         assertTrue(runCatching { RoomCustomerRepository(db).eraseClientByOwner("maria", now + 5, vistos) }.exceptionOrNull() is PedidosMudaram); assertNull(dao.client("maria")?.anonymizedAt)
     }
@@ -244,6 +245,9 @@ class PedidosSeguemAPessoaTest {
         assertEquals("Inclui 1 pedido de João. Se João é outra pessoa, separe a conversa antes.", frase(1, 0, 1, "João"))
         assertEquals("Inclui 1 pedido de João, em andamento. Se João é outra pessoa, não apague.", frase(1, 1, 0, "João"))
         assertEquals("Inclui 1 pedido de outro cliente. Se é de outra pessoa, separe a conversa antes.", frase(1, 0, 1, " "))
+        fun bloqueada(separar: Int) = ClientesTextos.apagarDadosPedidosDeOutros(PedidosAoApagar(deOutros = doJoao, separar = separar, desbloquear = true))
+        assertEquals("Inclui 2 pedidos de João, 1 em andamento. Se João é outra pessoa, desbloqueie e separe a conversa antes.", bloqueada(1))
+        assertEquals("Inclui 2 pedidos de João, 1 em andamento. Se João é outra pessoa, desbloqueie e separe as conversas antes.", bloqueada(2))
         assertEquals("Inclui 3 pedidos de outros clientes, 2 em andamento. Se algum é de outra pessoa, separe as conversas antes.", frase(3, 2, 2, "João", "Ana"))
         assertEquals("Inclui 3 pedidos de outros clientes. Se algum é de outra pessoa, não apague.", frase(3, 0, 0, "João", ""))
         val semNome = PedidosFora(listOf("p"), 0, listOf(DonoDosPedidos("c", "")))

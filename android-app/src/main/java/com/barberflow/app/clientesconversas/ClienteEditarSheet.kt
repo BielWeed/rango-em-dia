@@ -486,7 +486,8 @@ internal fun ClienteEditarSheet(
     }
 
     if (confirmandoApagar && cliente != null) {
-        val pedidos = pedidosNaConfirmacao(db, cliente.id)
+        // Sem saber, a pergunta não fala deles, e a exclusão confere de novo antes de gravar.
+        val pedidos = pedidosNaConfirmacao(db, cliente.id) ?: PedidosAoApagar()
         ConfirmacaoPilula(
             titulo = ClientesTextos.apagarDadosTitulo(cliente.name),
             mensagem = ClientesTextos.apagarDadosMensagem(
@@ -568,13 +569,17 @@ internal fun ClienteEditarSheet(
     }
 
     if (confirmandoRemocao && cliente != null) {
-        val fora = pedidosNaConfirmacao(db, cliente.id).fora
+        val fora = pedidosNaConfirmacao(db, cliente.id, aoFalhar = {
+            confirmandoRemocao = false
+            erro = ClientesTextos.REMOVER_NAO_CONFERIDO
+        })?.fora
         ConfirmacaoPilula(
             titulo = ClientesTextos.removerTitulo(cliente.name),
             mensagem = ClientesTextos.removerMensagem(
                 temBloqueada = conversasDoCliente.any { it.blocked },
                 temAtiva = conversasDoCliente.any { !it.blocked },
-            ) + ClientesTextos.removerPedidosFora(fora)?.let { " $it" }.orEmpty(),
+            ) + fora?.let(ClientesTextos::removerPedidosFora)?.let { " $it" }.orEmpty(),
+            podeConfirmar = fora != null,
             confirmar = ClientesTextos.REMOVER_CONFIRMAR,
             destrutiva = true,
             ocupado = host.busy,
@@ -622,18 +627,19 @@ internal fun ClienteEditarSheet(
     }
 }
 
-/** Os pedidos que a confirmação precisa citar. Lidos cada vez que ela abre. */
+/** Os pedidos que a confirmação precisa citar. Lidos cada vez que ela abre; nulo até chegarem. */
 @Composable
-private fun pedidosNaConfirmacao(db: AppDatabase, clientId: String): PedidosAoApagar {
-    var pedidos by remember(clientId) { mutableStateOf(PedidosAoApagar()) }
+private fun pedidosNaConfirmacao(db: AppDatabase, clientId: String, aoFalhar: () -> Unit = {}): PedidosAoApagar? {
+    var pedidos by remember(clientId) { mutableStateOf<PedidosAoApagar?>(null) }
+    val falhou by rememberUpdatedState(aoFalhar)
     LaunchedEffect(clientId) {
         try {
             pedidos = pedidosAoApagar(db, clientId)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            // Sem saber, a pergunta não fala deles, e "Apagar dados" confere de novo antes de gravar.
             Log.w("ClienteEditar", "pedidos de outro cadastro não lidos: ${error.javaClass.simpleName}")
+            falhou()
         }
     }
     return pedidos

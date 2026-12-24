@@ -75,8 +75,14 @@ internal suspend fun pedidosForaDe(db: AppDatabase, clientId: String): PedidosFo
 /**
  * O que "Apagar dados" alcança além dos pedidos próprios, e a confirmação precisa dizer: os que estão [fora], em outro cadastro, e os que
  * vieram [deOutros] que ainda existem. [separar]: quantas conversas a dona separa para devolver os [deOutros]; zero, dali não dá.
+ * [desbloquear]: antes, porque "Separar" não aparece em conversa bloqueada.
  */
-internal data class PedidosAoApagar(val fora: PedidosFora = PedidosFora(), val deOutros: PedidosFora = PedidosFora(), val separar: Int = 0)
+internal data class PedidosAoApagar(
+    val fora: PedidosFora = PedidosFora(),
+    val deOutros: PedidosFora = PedidosFora(),
+    val separar: Int = 0,
+    val desbloquear: Boolean = false,
+)
 
 /** Os pedidos que estão com [clientId] e vieram de um cadastro que ainda existe, com ele. Do mais antigo para o mais novo. */
 private suspend fun pedidosDeOutroCadastro(db: AppDatabase, clientId: String): List<Pair<OrderEntity, ClientEntity>> =
@@ -89,12 +95,14 @@ private suspend fun pedidosDeOutroCadastro(db: AppDatabase, clientId: String): L
 internal suspend fun pedidosAoApagar(db: AppDatabase, clientId: String): PedidosAoApagar = db.withTransaction {
     val vieram = pedidosDeOutroCadastro(db, clientId)
     val conversas = vieram.mapNotNull { it.first.conversationId }.distinct()
-    // As mesmas condições do "Separar": conversa ligada a este cadastro e não bloqueada.
-    val separaveis = conversas.all { id -> db.dao().messagingBinding(id)?.let { it.clientId == clientId && !it.blocked } == true }
+    // As mesmas condições do "Separar": conversa ligada a este cadastro e, depois de desbloqueada, à mão da dona.
+    val ligadas = conversas.mapNotNull { id -> db.dao().messagingBinding(id)?.takeIf { it.clientId == clientId } }
+    val separaveis = ligadas.size == conversas.size
     PedidosAoApagar(
         fora = pedidosForaDe(db, clientId),
         deOutros = PedidosFora(vieram.map { it.first.id }, vieram.count { it.first.emAndamento() }, vieram.map { DonoDosPedidos(it.second.id, it.second.name) }.distinct()),
         separar = if (separaveis) conversas.size else 0,
+        desbloquear = separaveis && ligadas.any { it.blocked },
     )
 }
 
