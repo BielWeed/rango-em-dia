@@ -284,6 +284,24 @@ class OrderDetailSheetRodapeFixoTest : ClientesSheetHarness() {
     }
 
     @Test
+    fun `at fontScale 1_5 after aceitar from a scrolled sheet the pix warning is in view together with saiu para entrega`() {
+        semearPedidoOitoItens(paymentMethod = "PIX", containsAlcohol = true, comRecado = true)
+        abrirFolha(fontScale = 1.5f, esperarRecado = true)
+        rolarFolhaDoTopoAteOFim()
+        assertTrue("a folha precisa estar rolada antes do toque", posicaoRolagem() > 0f)
+
+        clicar("Aceitar")
+        esperar("esperava o botão virar Saiu para entrega") { botaoNaFolhaOrNull("Saiu para entrega") != null }
+        repeat(20) { settle() }
+
+        confereVisivelEInteiroNaFolha(requireNotNull(botaoNaFolhaOrNull("Saiu para entrega")), "Saiu para entrega")
+        val area = rolavelDaFolha().boundsInRoot
+        val pix = nosNaFolhaComTexto(avisoPixEntrega).single()
+        confereVisivelEInteiroNaFolha(pix, avisoPixEntrega)
+        assertTrue("o aviso do Pix precisa estar dentro da área visível ($area); bounds=${pix.boundsInRoot}", pix.boundsInRoot.top >= area.top - 0.5f)
+    }
+
+    @Test
     fun `at fontScale 1_0 on 360x640 with pix alcohol and client message warnings stay inside footer above aceitar once each`() {
         semearPedidoOitoItens(
             paymentMethod = "PIX",

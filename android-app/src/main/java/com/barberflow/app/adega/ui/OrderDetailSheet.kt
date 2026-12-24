@@ -444,6 +444,27 @@ internal fun OrderDetailSheet(
                 alturaAvisosPx > 0 &&
                 alturaBotaoPx.coerceAtLeast(minBotaoPx) + alturaAvisosPx + rodapeExtraPx > constraints.maxHeight / 2
 
+            // Recado que chega com a folha rolada entra no topo, fora da vista: volta para ele.
+            LaunchedEffect(orderId, temRecado, avisosNoTopo) { if (temRecado && avisosNoTopo) scrollState.animateScrollTo(0) }
+
+            // Aviso da ação dentro da própria folha (nunca escondido atrás do scrim).
+            val avisoDaAcao: @Composable () -> Unit = {
+                sheetNotice?.takeIf { it.isNotBlank() }?.let { message ->
+                    DisposableEffect(orderId) { onDispose { noticePlaced = false } }
+                    AvisoDaAcao(
+                        message = message,
+                        isWarning = sheetNoticeIsWarning,
+                        modifier = Modifier.onPlaced { coordinates ->
+                            if (coordinates.size.height > 0) {
+                                noticeTop = coordinates.positionInParent().y.toInt()
+                                noticeHeight = coordinates.size.height
+                                noticePlaced = true
+                            }
+                        },
+                    )
+                }
+            }
+
             Column(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
@@ -487,6 +508,8 @@ internal fun OrderDetailSheet(
                     }
 
                     // Quando avisos + botão tomam mais da metade da folha, os avisos sobem para cá e nunca somem abaixo da dobra.
+                    // A mensagem da ação vem logo antes: rolar até ela não pode tirar o aviso do Pix da vista.
+                    if (avisosNoTopo) avisoDaAcao()
                     if (temAvisosCriticos && avisosNoTopo) {
                         AvisosCriticosDoPedido(
                             temRecado = temRecado,
@@ -644,47 +667,7 @@ internal fun OrderDetailSheet(
                 AvisoAmareloDaFolha(warning)
             }
 
-            // Aviso da ação dentro da própria folha (nunca escondido atrás do scrim).
-            sheetNotice?.takeIf { it.isNotBlank() }?.let { message ->
-                DisposableEffect(orderId) {
-                    onDispose { noticePlaced = false }
-                }
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (sheetNoticeIsWarning) {
-                        MaterialTheme.colorScheme.errorContainer
-                    } else {
-                        MaterialTheme.colorScheme.tertiaryContainer
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onPlaced { coordinates ->
-                            if (coordinates.size.height > 0) {
-                                noticeTop = coordinates.positionInParent().y.toInt()
-                                noticeHeight = coordinates.size.height
-                                noticePlaced = true
-                            }
-                        }
-                        .semantics {
-                            liveRegion = if (sheetNoticeIsWarning) {
-                                LiveRegionMode.Assertive
-                            } else {
-                                LiveRegionMode.Polite
-                            }
-                        },
-                ) {
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = if (sheetNoticeIsWarning) {
-                            MaterialTheme.colorScheme.onErrorContainer
-                        } else {
-                            BarberColors.OkText
-                        },
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    )
-                }
-            }
+            if (!avisosNoTopo) avisoDaAcao()
 
             if (order.podeVoltarParaAFila(nowEpochMs, zone)) {
                 // O botão "Entregue" volta a ocupar este mesmo lugar; a trava de 800 ms impede encerrar de novo por pressa.
@@ -1085,6 +1068,24 @@ internal fun OrderDetailSheet(
                 }
             },
             onDismiss = { if (!busyNow) confirmBlock = false },
+        )
+    }
+}
+
+@Composable
+private fun AvisoDaAcao(message: String, isWarning: Boolean, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (isWarning) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = if (isWarning) LiveRegionMode.Assertive else LiveRegionMode.Polite },
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+            color = if (isWarning) MaterialTheme.colorScheme.onErrorContainer else BarberColors.OkText,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
         )
     }
 }
