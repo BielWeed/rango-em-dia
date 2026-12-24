@@ -627,21 +627,52 @@ class ConversaDoRestauranteTest {
         }.diz("vai demorar?").fala!!.lines().first())
     }
 
-    /** O recado do cancelamento acabou com a espera, e "ok" chamava a casa de novo só para ela ler um "ok". */
-    @Test fun cortesiaDepoisDoRecadoDeCancelamentoNaoChamaACasa() {
-        fun noComeco(pagamento: PaymentMethod, haMinutos: Long = 10) = canceladoPelaCasa(pagamento, haMinutos).apply { s = OrderConversationState(orderKey = "k0") }
-        for (pagamento in PaymentMethod.entries) {
-            for (fala in listOf("ok", "obrigada", "tá bom", "ok, obrigado", "beleza", "valeu", "👍")) {
-                val p = noComeco(pagamento).diz(fala); assertNull("$pagamento $fala", p.fala); assertTrue(p.d.effects.isEmpty()); assertEquals(OrderStep.START, p.s.step)
+    /**
+     * O recado do cancelamento acabou com a espera. No Pix, ele leu "se você já fez o Pix, responda aqui": "ok, aguardo" é a resposta, e calado
+     * ninguém devolvia o dinheiro. No dinheiro e no cartão, "ok" é só um "ok".
+     */
+    @Test fun respostaCurtaAoCancelamentoChamaACasaSoNoPix() {
+        val noMenuTambem = listOf("aguardo", "ok, aguardo", "estou no aguardo", "estou aguardando", "tô aguardando", "beleza, aguardo", "isso", "feito", "pronto", "Pronto, fiz")
+        val foraDoMenu = listOf("ok", "certo", "tá bom", "👍", "beleza", "combinado", "ok, obrigada")
+        val obrigado = listOf("obrigada", "valeu", "obrigado, boa noite", "muito obrigada!", "obrigada 🙏", "valeu, tchau", "obrigada, moça")
+        val calaSemPix = listOf("aguardo", "ok, aguardo", "estou no aguardo", "estou aguardando", "beleza, aguardo", "isso") + foraDoMenu
+        fun em(passo: OrderStep, pagamento: PaymentMethod, haMinutos: Long = 10) = canceladoPelaCasa(pagamento, haMinutos).apply { s = OrderConversationState(step = passo, orderKey = "k0") }
+        fun calou(onde: String, p: Papo) { assertNull(onde, p.fala); assertTrue(onde, p.d.effects.isEmpty()); assertTrue(onde, p.s.step != OrderStep.HANDOFF) }
+        for (passo in listOf(OrderStep.START, OrderStep.COMPLETE)) for (pagamento in PaymentMethod.entries) {
+            val pix = pagamento == PaymentMethod.PIX
+            for (fala in obrigado) calou("$passo $pagamento $fala", em(passo, pagamento).diz(fala))
+            if (!pix) for (fala in calaSemPix) calou("$passo $pagamento $fala", em(passo, pagamento).diz(fala))
+            if (pix) for (fala in noMenuTambem + foraDoMenu) {
+                val p = em(passo, pagamento).diz(fala); val onde = "$passo $fala"
+                chamouACasa(onde, p); assertEquals(onde, TextosDaCasa.recado(14), p.fala)
+                for (outra in listOf("ok", "aguardo", fala)) { p.diz(outra); assertNull("$onde e logo $outra", p.fala); assertTrue("um aviso só", p.d.effects.isEmpty()) }
             }
-            // Com queixa ou pagamento junto, a casa precisa ler.
+            // Com queixa ou pagamento junto, a casa precisa ler. O obrigado calado não encerra o assunto.
             for (fala in listOf("ok, mas já paguei", "obrigada por nada", "tá bom, e meu dinheiro?", "ok, mas veio errado ontem", "por que cancelou?", "ok?? que absurdo")) {
-                chamouACasa("$pagamento $fala", noComeco(pagamento).diz(fala))
+                chamouACasa("$passo $pagamento $fala", em(passo, pagamento).diz(fala))
             }
-            chamouACasa("o ok calado não encerra o assunto", noComeco(pagamento).diz("ok", "vocês vão devolver?"))
-            assertTrue("a saudação ainda abre o menu", "1 Fazer pedido" in noComeco(pagamento).diz("boa tarde").fala!!)
-            assertTrue("passadas 2 horas é outra conversa", "1 Fazer pedido" in noComeco(pagamento, haMinutos = 121).diz("ok").fala.orEmpty())
+            chamouACasa("$passo $pagamento", em(passo, pagamento).diz("obrigada", "vocês vão devolver?"))
+            if (pix) chamouACasa("$passo", em(passo, pagamento).diz("obrigada", "ok, aguardo"))
+            // O que não responde ao recado segue com o robô.
+            for (fala in listOf("boa tarde", "1", "0", "cadê?", "quero fazer outro pedido")) assertTrue("$passo $pagamento $fala", "1 Fazer pedido" in em(passo, pagamento).diz(fala).fala!!)
         }
+        // No menu, "ok" pode ser da lista de opções; o que só responde ao convite chega à casa, se foi a última coisa que ele leu.
+        for (fala in noMenuTambem) {
+            chamouACasa("menu: $fala", em(OrderStep.MAIN_MENU, PaymentMethod.PIX).diz("cadê?", fala))
+            // "Fiz", com um Pix cancelado, já falava de pagamento mesmo sem o convite.
+            if ("fiz" !in fala) for (p in listOf(em(OrderStep.MAIN_MENU, PaymentMethod.CARD).diz("cadê?", fala), em(OrderStep.MAIN_MENU, PaymentMethod.PIX).diz("cadê?", "0", fala))) assertTrue("menu: $fala", p.s.step != OrderStep.HANDOFF)
+        }
+        for (fala in foraDoMenu + obrigado) {
+            val com = em(OrderStep.MAIN_MENU, PaymentMethod.PIX).diz("cadê?", fala); val sem = em(OrderStep.MAIN_MENU, PaymentMethod.PIX).diz("oi", fala)
+            assertEquals("menu: $fala", sem.fala, com.fala); assertEquals("menu: $fala", sem.s.step, com.s.step)
+        }
+        // Passadas 2 horas é outra conversa, e com outro pedido aberto o "ok" é dele.
+        assertTrue("1 Fazer pedido" in em(OrderStep.START, PaymentMethod.PIX, haMinutos = 121).diz("ok").fala.orEmpty())
+        calou("confirmado, 2 horas", em(OrderStep.COMPLETE, PaymentMethod.PIX, haMinutos = 121).diz("ok"))
+        for (passo in listOf(OrderStep.START, OrderStep.COMPLETE)) calou("com outro aberto: $passo", em(passo, PaymentMethod.PIX).apply { abertos = depoisDoPedido().abertos.map { it.copy(id = "o15", orderNumber = 15) } }.diz("ok"))
+        // O último cancelado foi no cartão, mas há pouco houve outro no Pix.
+        val dois = em(OrderStep.START, PaymentMethod.CARD).apply { pixCancelado = canceladoPelaCasa().cancelado!!.copy(id = "o13", orderNumber = 13) }.diz("ok, aguardo")
+        chamouACasa("dois cancelados", dois); assertEquals(TextosDaCasa.recado(13), dois.fala)
     }
 
     /** Dois pedidos, um recusado no Pix: "sim" é a resposta ao recado da casa. Se o recusado é o mais antigo, a conversa nem sabe dele. */

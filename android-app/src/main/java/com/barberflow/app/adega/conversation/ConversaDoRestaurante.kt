@@ -142,12 +142,16 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val cardapio = loja.casa.cardapio
         // "Estou aguardando" no prazo é cortesia. Passada a hora prometida, é cobrança: calar deixaria o cliente esperando sozinho.
         val cobraAtraso = ((AGUARDA.containsMatchIn(dito) || SO_NADA.containsMatchIn(dito)) && emAndamento(ctx).any { atrasado(it, loja) }) || cobraComUmaPalavra(s, dito, ctx, loja)
-        val cala = if (cobraAtraso) false else if (posEntrega) agradeceOuElogia(input.text, dito, cardapio)
+        // Sem nada aberto, no começo ou em "pedido confirmado", ele responde ao recado do cancelamento que acabou de ler.
+        val respondeAoRecado = aberto == null && !noMenu && parado && ctx.cancelado?.let { canceladoHaPouco(it, ctx.now) } == true
+        // O recado do Pix pede "responda aqui para a casa devolver": fora o obrigado, qualquer "ok, aguardo" pode ser de quem pagou.
+        val pixADevolver = ctx.pixCancelado?.takeIf { respondeAoRecado && canceladoHaPouco(it, ctx.now) }
+        val cala = if (cobraAtraso) false else if (respondeAoRecado && soObrigado(dito)) true
+            else if (pixADevolver != null) false else if (posEntrega) agradeceOuElogia(input.text, dito, cardapio)
             else (aCaminho && agradeceOuElogia(input.text, dito, cardapio)) ||
-                // No começo, "ok" responde ao recado de cancelamento que acabou de sair, mesmo sem nada aberto.
-                (ehCortesia(dito, comSim = acabouDeConfirmar) && (antes.step == OrderStep.COMPLETE || ((noMenu || s.step == OrderStep.START) && aberto != null) ||
-                    (s.step == OrderStep.START && ctx.cancelado?.let { canceladoHaPouco(it, ctx.now) } == true)))
+                (ehCortesia(dito, comSim = acabouDeConfirmar) && (antes.step == OrderStep.COMPLETE || ((noMenu || s.step == OrderStep.START) && aberto != null) || respondeAoRecado))
         if (cala) return OrderDecision.Reply(if (s.step == OrderStep.START) s else antes, reply = null)
+        if (pixADevolver != null && (ehCortesia(dito, comSim = true) || DIZ_QUE_FEZ.matches(dito))) return pessoa(s, TextosDaCasa.recado(pixADevolver.orderNumber))
         // "1" e logo "confirmar": é a mesma confirmação, e não um recado sobre o pedido.
         if (acabouDeConfirmar && antes.step == OrderStep.COMPLETE && dito.any { it.isLetter() } && confirmaOResumo(dito)) return OrderDecision.Reply(antes, reply = null)
         // "120" ou "nº 120" depois de confirmar completa o endereço, e não escolhe nada: a casa precisa ler antes de o entregador sair.
@@ -956,6 +960,12 @@ private val CORTESIA = Regex("(ok|okay|obrigad[oa]|muito|obg|brigad[oa]|valeu|vl
 private val AGRADECE = Regex("\\b(obrigad[oa]|brigad[oa]|obg|valeu|vlw)\\b")
 /** Cortesia com agradecimento de verdade: "ok" e "certo" sozinhos podem ser resposta à pergunta da tela. */
 internal fun soAgradece(normalizado: String): Boolean = ehCortesia(normalizado) && AGRADECE.containsMatchIn(normalizado)
+/** Só o obrigado, com ou sem despedida. "Ok, obrigada" fica de fora: o "ok" pode ser a resposta. */
+private val SO_OBRIGADO = Regex(
+    "(?:(?:muito|obrigad[oa]|brigad[oa]|obg|valeu|vlw|tchau|ate (?:mais|logo)|bom dia|boa (?:tarde|noite)|(?:que )?deus (?:te |os |vos )?abencoe|amem|moc[oa]|gente|pessoal|viu|igualmente)" +
+        "[\\s.,;!🙏❤🥰😊😘🏻-🏿]*)+",
+)
+private fun soObrigado(normalizado: String): Boolean = SO_OBRIGADO.matches(normalizado) && AGRADECE.containsMatchIn(normalizado)
 private val CANCELAR = Regex("\\b(cancel\\w*|desist\\w*)\\b")
 private val PEDIR = Regex("\\b(outro pedido|novo pedido|(fazer|faco) (um )?pedido|quero pedir)\\b")
 
@@ -1336,10 +1346,11 @@ private val DINHEIRO_QUE_SAIU = Regex(
  */
 internal fun queixaOuPagamento(normalizado: String): Boolean = naoPodeSumir(normalizado) || cobraDinheiro(normalizado) ||
     PAGOU.containsMatchIn(normalizado) || FALA_DE_PIX.containsMatchIn(normalizado) || PAGAR.containsMatchIn(normalizado) || DINHEIRO_QUE_SAIU.containsMatchIn(normalizado)
-/** "Sim", "já", "fiz sim, moça": a frase inteira, para não tomar o lugar de um pedido novo. */
+/** "Sim", "já", "fiz sim, moça", "ok, aguardo": a frase inteira, para não tomar o lugar de um pedido novo. */
 private val DIZ_QUE_FEZ = Regex(
-    "\\W*(?:(?:oi+|ola|moc[oa]|gente|eu|entao|ah|ok|olha)\\W+)*(?:s|ss+|sim+|ja|fiz|isso|aham|uhum|claro|com certeza|pode devolver|devolv\\w+)" +
-        "(?:\\W+(?:sim|ja|fiz|eu|o|pix|isso|mesmo|claro|por favor|pf|pfv|favor|obrigad[oa]|moc[oa]|viu|foi|feito|hoje|ontem|agora|e|meu|dinheiro|valor))*\\W*",
+    "\\W*(?:(?:oi+|ola|moc[oa]|gente|eu|entao|ah|ok|olha|certo|ta bom|beleza|blz|obrigad[oa])\\W+)*(?:s|ss+|sim+|ja|fiz|isso|aham|uhum|claro|com certeza|pode devolver|devolv\\w+" +
+        "|feito|pronto|(?:(?:estou|to|tou|fico|estamos|ficamos) )?(?:no aguardo|aguardando)|aguardo)" +
+        "(?:\\W+(?:aguardo|aguardando|no aguardo|estou|to|fico|pronto|ok|certo|sim|ja|fiz|eu|o|pix|isso|mesmo|claro|por favor|pf|pfv|favor|obrigad[oa]|moc[oa]|viu|foi|feito|hoje|ontem|agora|e|meu|dinheiro|valor))*\\W*",
 )
 /** E-mail e chave aleatória. Celular, CPF e CNPJ são só números. */
 private const val CHAVE_ESCRITA = "[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+|[0-9a-f]{8}-?(?:[0-9a-f]{4}-?){3}[0-9a-f]{12}"

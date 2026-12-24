@@ -1198,6 +1198,27 @@ class RestauranteWhatsAppTest {
         }
     }
 
+    /** Pagou o Pix, a casa recusou e ele respondeu "ok, aguardo" ao recado: calado, ninguém devolvia. */
+    @Test
+    fun `short answer to the pix refusal reaches the house once`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        for (esperava in listOf(true, false)) for (falas in listOf(listOf("ok, aguardo"), listOf("ok", "estou no aguardo"), listOf("👍"))) {
+            now += 300_000L; reachSummary(); say("1"); val numero = allOrders().maxOf { it.order.orderNumber }
+            // Com a conversa esperando a casa, o recado a leva ao começo; sem esperar, ela continua em "pedido confirmado".
+            if (esperava) assertHouseCalled("manda talher por favor")
+            processor().process(batch(casaRecusa()))
+            val onde = "esperava=$esperava, $falas"; assertFalse(onde, isWaitingForStoreNow(db, chat))
+            assertEquals(onde, if (esperava) OrderStep.START else OrderStep.COMPLETE, RoomOrderSessionStore(db).load(chat)?.state?.step ?: OrderStep.START)
+            now += 5_000L; val antes = fake.sent.size; avisos.clear()
+            processor().process(batch(*falas.map { event(it) }.toTypedArray()))
+            assertTrue(onde, isWaitingForStoreNow(db, chat)); assertEquals(onde, antes + 1, fake.sent.size); assertEquals(onde, TextosDaCasa.recado(numero), fake.sent.last().second)
+            val avisou = avisos.toList(); assertTrue(onde, avisou.isNotEmpty())
+            say("ok"); say("aguardo")
+            assertEquals("$onde, de novo", antes + 1, fake.sent.size); assertEquals("um aviso só: $onde", avisou, avisos.toList())
+            say("0")
+        }
+    }
+
     /** O robô pede "responda aqui para a casa devolver o valor", e a resposta não podia morrer no menu. */
     @Test
     fun `answering the invitation about the cancelled pix reaches the house from the menu`() = runBlocking<Unit> {
