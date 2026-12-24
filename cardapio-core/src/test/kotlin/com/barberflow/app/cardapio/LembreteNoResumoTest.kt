@@ -103,16 +103,20 @@ class LembreteNoResumoTest {
         assertFalse(comTirados("x-bacon sem cebola e bem passado", "Cebola", recado = "bem passado").lembra())
     }
 
-    /** O exemplo é o que ele pediu, quando dá para tirar inteiro da frase; senão, "sem cebola". */
+    /** O exemplo é o que ele pediu, quando dá para tirar inteiro da frase. "Sem cebola" fixo, só para quem falou de cebola e ainda não disse. */
     @Test fun oExemploEOPedidoEspecialDele() {
+        fun confere(dita: String, exemplo: String?, c: Fechando = comFrase(dita)) {
+            val linha = c.texto.lines()[1]
+            val como = exemplo?.let { ", como *$it*" }.orEmpty()
+            assertTrue("$dita -> $linha", linha.endsWith("\". Se faltou algum recado$como, mande *2* e escreva só o recado."))
+        }
         for ((dita, exemplo) in listOf(
             "2 marmitas sem feijão e 1 coca" to "sem feijão", "marmita Bem Passada, sem sal" to "bem passada", "tira a cebola da marmita, por favor" to "sem cebola",
-            "marmita com arroz pouco" to "arroz pouco", "marmita sem cebola roxa" to "sem cebola", "marmita sem molho de alho" to "sem cebola",
-            "marmita sem" to "sem cebola",
-        )) {
-            val linha = comFrase(dita).texto.lines()[1]
-            assertTrue("$dita -> $linha", linha.endsWith("\". Se faltou algum recado, como *$exemplo*, mande *2* e escreva só o recado."))
-        }
+            "marmita com arroz pouco" to "arroz pouco", "marmita sem cebola roxa" to "sem cebola", "marmita sem molho de alho" to null,
+            "marmita com bastante cebola e sem molho de alho" to null, "marmita sem" to null,
+        )) confere(dita, exemplo)
+        // Já tirou a cebola: ela não volta como exemplo.
+        confere("x-bacon sem cebola e sem molho de alho", null, comTirados("x-bacon sem cebola e sem molho de alho", "Cebola"))
     }
 
     /** A observação é do cliente: copiada ou não, vai como ele escreveu. Perder recado é o erro caro; repetir item é o barato. */

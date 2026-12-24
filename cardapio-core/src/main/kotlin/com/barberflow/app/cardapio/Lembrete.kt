@@ -105,11 +105,15 @@ private fun acabaInteiro(l: Lido, a: Achado, todos: List<Achado>): Boolean {
     return i >= l.t.size || !l.ehPalavra(i) || outroEm(i) || l.t[i] in GENTILEZA || (l.t[i] == "e" || l.t[i] == "mais") && (outroEm(i + 1) || ehQuantidade(l.t.getOrNull(i + 1)))
 }
 
-/** O primeiro pedido dele que ainda [falta], se sair inteiro da frase, para o lembrete mostrar o que escrever. */
-private fun exemploDeRecado(frase: String, falta: Set<String>): String {
+/**
+ * O primeiro pedido dele que ainda [falta], se sair inteiro da frase, para o lembrete mostrar o que escrever. Sem isso, "sem cebola" só para
+ * quem ainda não disse que é sem cebola: a outro, o exemplo poderia mandar tirar o que ele nunca pediu. `null`: sem exemplo.
+ */
+private fun exemploDeRecado(frase: String, falta: Set<String>): String? {
     val l = Lido(frase)
     val todos = achados(l)
-    val a = todos.firstOrNull { a -> a.marcas.any { it in falta && !it.endsWith("?") } && acabaInteiro(l, a, todos) } ?: return "sem cebola"
+    val a = todos.firstOrNull { a -> a.marcas.any { it in falta && !it.endsWith("?") } && acabaInteiro(l, a, todos) }
+        ?: return "sem cebola".takeIf { "sem:cebola" in falta }
     if (a.marcas.all { it in falta }) return l.trecho(a)
     // "Sem cebola e tomate" com a cebola já tirada: falta só o tomate.
     val (tipo, coisa) = a.marcas.first { it in falta }.split(':', limit = 2)
@@ -158,6 +162,6 @@ internal fun lembreteDaFrase(p: Pedido, numero: Int): String? {
     val tirados = p.montagem.carrinho.flatMap { it.sem }.map { "sem:${nomeSimples(it.nome).removeSuffix("s")}" }
     val falta = oQueFalta(p.fraseDoComeco, p.observacao, tirados)
     if (falta.isEmpty()) return null
-    return "Você escreveu no começo: \"${cortadoInteiro(p.fraseDoComeco, FRASE_NO_RESUMO)}\". " +
-        "Se faltou algum recado, como *${exemploDeRecado(p.fraseDoComeco, falta)}*, mande *$numero* e escreva só o recado."
+    val como = exemploDeRecado(p.fraseDoComeco, falta)?.let { ", como *$it*" }.orEmpty()
+    return "Você escreveu no começo: \"${cortadoInteiro(p.fraseDoComeco, FRASE_NO_RESUMO)}\". Se faltou algum recado$como, mande *$numero* e escreva só o recado."
 }
