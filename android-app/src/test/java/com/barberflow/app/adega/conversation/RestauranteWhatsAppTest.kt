@@ -1365,6 +1365,16 @@ class RestauranteWhatsAppTest {
     }
 
     @Test
+    fun `allergy warning with another sentence in front is still owed to the house after zero`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        seedClient(otherChat, "c-bia", "Bia")
+        say("Oi", otherChat, "Bia"); say("1", otherChat, "Bia"); say("tenho alergia a leite, troco pra 100", otherChat, "Bia")
+        assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("O troco não ficou anotado"))
+        avisos.clear(); say("0", otherChat, "Bia")
+        assertEquals(1, avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().count { it.motivo == AttentionReason.HUMAN })
+    }
+
+    @Test
     fun `location right after the pix receipt photo marks the order for the courier`() = runBlocking<Unit> {
         seedCasaDaPraca()
         reachSummary(); assertEquals(SendResult.Sent, say("1")); avisos.clear(); now += 60_000L

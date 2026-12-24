@@ -329,7 +329,7 @@ class ConversaDoRestauranteTest {
     }
 
     @Test fun alergiaQueNaoCoubeEhDitaAoCliente() {
-        val p = noResumoDaEntrega().diz("2", "tenho alergia a camarão " + "e ostra ".repeat(30))
+        val p = noResumoDaEntrega().diz("2", "tenho alergia a camarão " + "e ostra ".repeat(90))
         assertTrue(p.fala, "A alergia não coube inteira" in p.fala!!); assertTrue(p.fala, p.fala!!.endsWith(TextosDaCasa.ALERGIA))
     }
 
@@ -339,6 +339,37 @@ class ConversaDoRestauranteTest {
         for (fala in listOf("obrigada", "0", "3", "cancelar", "vai demorar?", "ok", "falar com a casa")) assertNull(fala, p.complemento(fala))
         assertNull("passou dos 2 minutos", p.complemento("a camarão", depois = 3))
         assertNull("sem alergia antes", naEntrega().diz("tem glúten?").complemento("a camarão"))
+    }
+
+    @Test fun gluteneLactoseAfirmadosEntramNoRecado() {
+        for (fala in listOf(
+            "o bebê não pode glúten", "a moça não pode lactose", "tem que ser sem glúten", "a minha tem que ser sem glúten",
+            "a marmita sem glúten por favor", "o meu sem lactose por favor",
+        )) assertEquals(fala, fala, naEntrega().diz(fala).s.pedido.observacao)
+        for (fala in listOf("tem opção sem glúten", "vocês têm sem lactose", "esse vai lactose", "essa marmita é sem glúten", "a marmita sem glúten por favor?"))
+            assertEquals(fala, "", naEntrega().diz(fala).s.pedido.observacao)
+    }
+
+    /** O que o robô calado faz, mensagem por mensagem: guarda o recado e mantém o prazo contado da primeira. */
+    private fun Papo.esperando(vararg falas: String): Papo {
+        for (f in falas) s = s.copy(pedido = anota(f) ?: complemento(f) ?: s.pedido)
+        return this
+    }
+
+    @Test fun alergiaContadaEmTresMensagensFicaInteira() {
+        val p = naEntrega().diz("tenho alergia").esperando("camarão", "amendoim")
+        assertEquals("tenho alergia, camarão, amendoim", p.s.pedido.observacao)
+        assertEquals("sou alérgica a camarão e amendoim", naEntrega().diz("sou alérgica a camarão").esperando("e amendoim").s.pedido.observacao)
+    }
+
+    @Test fun oComplementoNaoEngoleOutraConversa() {
+        val aberta = naEntrega().diz("tenho alergia")
+        val fechada = naEntrega().diz("sou alérgica a camarão")
+        for (fala in listOf("kkkk", "Rua A 10", "vou querer a marmita", "quero cancelar", "é rápido", "de nada", "rsrs", "pode deixar na portaria que eu desço para pegar com ele")) {
+            assertNull(fala, aberta.complemento(fala)); assertNull(fala, fechada.complemento(fala))
+        }
+        assertNull("já disse a quê: solto não entra", fechada.complemento("amendoim"))
+        assertNotNull(fechada.complemento("também amendoim"))
     }
 
     @Test fun recadoComHoraDizQueNaoAnotou() {
@@ -397,8 +428,9 @@ class ConversaDoRestauranteTest {
     }
 
     @Test fun alergiaQueNaoCabeVaiNaFrenteComAvisoEApagarMeusDadosLevaJunto() {
-        val p = noResumoDaEntrega().diz("2", "a".repeat(190), "2", "tenho alergia a leite")
-        assertTrue(p.s.pedido.observacao, p.s.pedido.observacao.startsWith("tenho alergia a leite; aaa")); assertEquals(200, p.s.pedido.observacao.length)
+        val alergia = "tenho alergia a leite, " + "e nata ".repeat(65).trim()
+        val p = noResumoDaEntrega().diz("2", "a".repeat(190), "2", alergia)
+        assertTrue(p.s.pedido.observacao, p.s.pedido.observacao.startsWith("$alergia; aaa")); assertEquals(600, p.s.pedido.observacao.length)
         assertTrue(p.fala, "foi cortado" in p.fala!!); assertTrue(p.fala, p.fala!!.endsWith(TextosDaCasa.ALERGIA))
         p.volta().diz("apagar meus dados", "1")
         assertEquals("", p.s.pedido.observacao)

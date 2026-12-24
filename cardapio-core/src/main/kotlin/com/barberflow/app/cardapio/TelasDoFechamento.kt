@@ -177,6 +177,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         const val ENDERECO_CURTO = "Preciso do endereço completo. Exemplo: Rua das Flores, 120, portão azul"
         const val TEXTO_LONGO = "Ficou longo demais. Escreva em até $MAX_TEXTO letras."
         const val OBSERVACAO_RUIM = "Escreva a observação com palavras. Exemplo: mandar talher"
+        const val NAO_ANOTEI_RECADO = "Não anotei esse recado."
         const val PARA_DESISTIR = "Para desistir, mande cancelar."
         fun paraMudarOPedido(numero: Int) = "Para mudar o pedido, mande $numero."
         fun paraConfirmar(numero: Int) = "Para confirmar, mande $numero."

@@ -405,7 +405,8 @@ class OperationalMessageProcessor(
         suspend fun recadoPorLer(clientId: String?): OwnerNotice? {
             val aviso = db.dao().humanNoticeRows(batch.identityHash).firstOrNull { it.deduplicationKey.startsWith("handoff:") }?.body
             val pedido = clientId?.let { db.orders().newestOrderForClient(it) }?.takeIf { currentTime - it.createdAt < RECADO_DE_PEDIDO_MS }
-            if (pedido == null && aviso != TextosDaCasa.ALERGIA) return null
+            // A frase do aviso vem por último: antes dela pode vir o que o cliente precisa saber sobre o recado.
+            if (pedido == null && aviso?.endsWith(TextosDaCasa.ALERGIA) != true) return null
             return OwnerNotice.PrecisaOlhar(batch.identityHash, AttentionReason.HUMAN, currentTime, pedido?.orderNumber)
         }
         suspend fun anotaCalado(binding: ConversationBinding?, event: OperationalEvent) {

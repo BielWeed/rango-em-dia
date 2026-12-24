@@ -970,8 +970,9 @@ internal fun alergiaNoPedido(s: OrderConversationState, escrito: String, loja: L
 }
 
 /**
- * "Tenho alergia" e logo "a camarão": com a pessoa já chamada por saúde e a afirmação gravada, a mensagem seguinte completa o recado.
- * `null`: não é complemento (passou o prazo, número, comando, pergunta ou agradecimento).
+ * "Tenho alergia", "camarão", "amendoim": com a pessoa já chamada por saúde e a afirmação gravada, o que chega em até 2 minutos da
+ * primeira completa o recado. Se o recado já diz a quê, só o que se liga a ele ("e amendoim"); se não diz, resposta curta. `null`: não é
+ * complemento (passou o prazo, número, comando, endereço, pedido, risada, pergunta ou agradecimento).
  */
 internal fun complementoDeAlergia(s: OrderConversationState, escrito: String, agora: Long): Pair<Pedido, Corte>? {
     val desde = s.alergiaEm ?: return null
@@ -979,16 +980,32 @@ internal fun complementoDeAlergia(s: OrderConversationState, escrito: String, ag
     val dito = normalizeCommand(escrito)
     val outraCoisa = dito.none { it.isLetter() } || ehPergunta(escrito) || ehCortesia(dito, comSim = true) || observacaoCom("x", escrito) == null ||
         desiste(dito) || isApagarCommand(dito) || isMenuCommand(dito) || isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) ||
-        cobraDinheiro(dito) || reclama(dito)
+        cobraDinheiro(dito) || reclama(dito) || NAO_COMPLETA.containsMatchIn(dito)
     if (outraCoisa) return null
     val antes = s.pedido.observacao
     val ultimo = antes.substringAfterLast("; ")
     val saude = { trecho: String -> falaDeAlergia(normalizeCommand(trecho)) }
-    return if (saude(ultimo)) comAlergia(s.pedido.copy(observacao = antes.removeSuffix(ultimo).removeSuffix("; ")), "$ultimo ${escrito.trim()}", saude)
+    val liga = LIGA_AO_ANTERIOR.containsMatchIn(dito)
+    val jaDiz = normalizeCommand(ultimo).let { DIZ_A_QUE.containsMatchIn(it) || falaDeRestricao(it) }
+    if (jaDiz && !liga) return null
+    if (!jaDiz && dito.split(' ').size > MAX_PALAVRAS_DO_COMPLEMENTO) return null
+    val junto = "$ultimo${if (liga) " " else ", "}${escrito.trim()}"
+    return if (saude(ultimo)) comAlergia(s.pedido.copy(observacao = antes.removeSuffix(ultimo).removeSuffix("; ")), junto, saude)
     else comAlergia(s.pedido, escrito, saude)
 }
 
-private const val COMPLEMENTO_DA_ALERGIA_MS = 2 * 60_000L
+internal const val COMPLEMENTO_DA_ALERGIA_MS = 2 * 60_000L
+private const val MAX_PALAVRAS_DO_COMPLEMENTO = 6
+/** "Sou alérgica a camarão", "intolerância à lactose", "celíaco": o recado já diz a quê. */
+private val DIZ_A_QUE = Regex("\\bceliac\\w*|\\b(alergi\\w*|intoleran\\w*)( \\w+){0,2}? (a|ao|aos|as|de|da|do|com|em) \\w")
+private val LIGA_AO_ANTERIOR = Regex("^(e|a|ao|aos|de|tambem) ")
+/** Número, endereço, pedido, risada, pressa ou cancelamento não completam alergia nenhuma. */
+private val NAO_COMPLETA = Regex(
+    "\\d|\\b(rua|avenida|av|travessa|alameda|praca|estrada|rodovia|bairro|numero|apto|apartamento|bloco|casa)\\b" +
+        "|\\b(quero|queria|vou|manda|mandem|mandar|traz|trazer|pede|pedir|pedido|coloca|tira|me ve|gostaria|preciso|pode|confirma\\w*|cancel\\w*|desist\\w*)\\b" +
+        "|\\bk{2,}\\b|\\b(rs)+\\b|\\b(ha){2,}\\w*|\\b(he){2,}\\b" +
+        "|\\b(rapido|rapida|rapidinho|logo|urgente|demora\\w*|agora|quanto|cade|horas?|tempo|de nada)\\b",
+)
 
 private const val ALERGIA_CORTADA = "A alergia não coube inteira na observação do pedido. Confirme com a casa o que ficou de fora antes de confirmar."
 
@@ -1001,8 +1018,14 @@ private val AFIRMA_DE_QUEM = Regex("\\b(sou|somos|tenho|temos|estou|nao (posso|p
 /** "Tem glúten", "esse vai lactose", "a pizza tem glúten": sem "?", o começo diz que é pergunta. */
 private val PERGUNTA_DE_SAUDE = Regex("^\\W*((oi|ola|bom dia|boa tarde|boa noite|moco|moca|e|mas)\\W+)*(tem|vai|leva|contem|vem|esse|essa|este|esta|isso|qual|quais|algum|alguma|o que|voces|voce|vcs|vc|a|o|as|os)\\b")
 
-private fun perguntaDeSaude(escrito: String, dito: String): Boolean =
-    !AFIRMA_DE_QUEM.containsMatchIn(dito) && (ehPergunta(escrito) || PERGUNTA_DE_SAUDE.containsMatchIn(dito))
+/** Sem "?", "o bebê não pode glúten" e "a marmita sem lactose por favor" afirmam, mesmo começando por artigo. */
+private val AFIRMA_RESTRICAO = Regex("\\bnao (posso|pode|podemos)\\b|\\btem que ser\\b|\\bsem (gluten|glutem|lactose)\\b")
+private val COMECA_PERGUNTANDO = Regex(
+    "^\\W*((oi|ola|bom dia|boa tarde|boa noite|moco|moca|e|mas)\\W+)*(tem(?! que\\b)|vai|leva|contem|vem|esse|essa|este|esta|isso|qual|quais|algum|alguma|o que|voces|voce|vcs|vc)\\b",
+)
+
+private fun perguntaDeSaude(escrito: String, dito: String): Boolean = !AFIRMA_DE_QUEM.containsMatchIn(dito) &&
+    (ehPergunta(escrito) || (PERGUNTA_DE_SAUDE.containsMatchIn(dito) && !(AFIRMA_RESTRICAO.containsMatchIn(dito) && !COMECA_PERGUNTANDO.containsMatchIn(dito))))
 
 /**
  * Alergia e restrição alimentar. [normalizado] já vem sem acento. Vale em qualquer passo, inclusive no meio do endereço e da observação

@@ -39,15 +39,15 @@ class OrderInboundEngine(
     override fun handlesMedia(kind: MediaKind): Boolean =
         kind != MediaKind.TEXT && kind != MediaKind.DELETED && kind != MediaKind.REACTION
 
-    /**
-     * Cliente anonimizado pelo APAGAR (`eraseClient` grava `anonymizedAt`) está aposentado: o
-     * processador religa o chat a um cliente provisório NOVO no início do lote seguinte.
-     */
     override suspend fun anotaSemResponder(db: AppDatabase, conversationId: String, clientId: String, body: String, mediaKind: MediaKind, now: Long) {
         val timeoutMinutes = (db.dao().conversationPreferences() ?: ConversationPreferencesEntity()).timeoutMinutes
         runnerFactory(db).anotaSemResponder(conversationId, clientId, body, mediaKind, now, timeoutMinutes)
     }
 
+    /**
+     * Cliente anonimizado pelo APAGAR (`eraseClient` grava `anonymizedAt`) está aposentado: o
+     * processador religa o chat a um cliente provisório NOVO no início do lote seguinte.
+     */
     override suspend fun clientRetired(db: AppDatabase, clientId: String): Boolean =
         db.adegaCustomers().client(clientId)?.anonymizedAt != null
 

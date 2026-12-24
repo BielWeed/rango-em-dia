@@ -343,7 +343,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                     val semTroco = p.mostrados.indexOf("pagar:DINHEIRO") + 1; val comTroco = p.mostrados.indexOf("pagar:DINHEIRO+troco") + 1
                     val dinheiro = p.parte == Parte.PAGAMENTO && semTroco > 0 && comTroco > 0 && nomeSimples(escrito).let { "dinheiro" in it || "troco" in it }
                     val recado = p.parte == Parte.RESUMO && pareceRecado(escrito)
-                    val mudar = p.parte == Parte.RESUMO && MUDAR_O_PEDIDO.containsMatchIn(nomeSimples(escrito))
+                    val mudar = p.parte == Parte.RESUMO && mudaOPedido(nomeSimples(escrito), loja.casa.cardapio)
                     val fechar = p.parte == Parte.RESUMO && QUER_FECHAR.matches(nomeSimples(escrito))
                     naoEntendi(p, if (mudar) TelasDoFechamento.paraMudarOPedido(p.mostrados.indexOf("itens") + 1)
                         else if (fechar) TelasDoFechamento.paraConfirmar(p.mostrados.indexOf("confirmar") + 1) else if (recado) TelasDoFechamento.paraMandarRecado(p.mostrados.indexOf("observacao") + 1) else if (bairro && perguntaNaListaDeBairros(escrito)) TextosDaCasa.NAO_SEI else if (bairro) fora else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
@@ -579,7 +579,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     }
 
     private fun observacao(p: Pedido, escrito: String): Andamento = when {
-        escrito.length > MAX_TEXTO -> naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
+        escrito.length > limiteDoRecado(escrito) -> naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
         escrito == "1" && p.observacao.isNotEmpty() -> seguir(p.copy(observacao = ""))
         nomeSimples(escrito) in SEM_RECADO -> seguir(p)
         // Só a frase que é só isso: "vou buscar meu filho, deixa na portaria" continua sendo recado.
@@ -587,7 +587,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         QUER_DESISTIR.matches(nomeSimples(escrito)) -> voltaAoResumo(p) { TelasDoFechamento.PARA_DESISTIR }
         VOU_PAGAR_COM.matches(nomeSimples(escrito)) -> pagarDeOutroJeito(p, nomeSimples(escrito))
         MUDA_ENDERECO_OU_PAGAMENTO.containsMatchIn(nomeSimples(escrito)) -> voltaAoResumo(p) { telas.paraMudar(it) }
-        MUDAR_O_PEDIDO.containsMatchIn(nomeSimples(escrito)) -> voltaAoResumo(p) { TelasDoFechamento.paraMudarOPedido(it.indexOf("itens") + 1) }
+        mudaOPedido(nomeSimples(escrito), loja.casa.cardapio) -> voltaAoResumo(p) { "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${TelasDoFechamento.paraMudarOPedido(it.indexOf("itens") + 1)}" }
         falaDeTroco(p, escrito) -> trocoNaObservacao(p, escrito)
         escrito.none { it.isLetter() } -> naoEntendi(p, TelasDoFechamento.OBSERVACAO_RUIM)
         else -> somaRecado(p.observacao, escrito)?.let { seguir(p.copy(observacao = it)) } ?: naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
@@ -747,14 +747,35 @@ private val SO_RESPOSTA = setOf(
 )
 private val NAO_E_RECADO = Regex("\\b(cancel\\w*|desist\\w*|pix|dinheiro|cartao|credito|debito)\\b|^(quanto|qual|quais|que horas|onde|como|demora|vai demorar|cade|tem|voces|vcs)\\b")
 
-private const val NAO_E_ITEM = "(?!(talher|talheres|guardanapos?|saches?|canudos?|copos?|sacolas?|sacolinha|maquininha|troco|nota|garfo|faca|colher|hashi)\\b)"
-/** "Quero mais uma coca" como recado não entra na conta: é a tela de mudar o pedido. "Manda mais molho" e "tira a cebola" são recado. */
-private val MUDAR_O_PEDIDO = Regex(
-    "^(eu )?((quero|queria|vou querer|gostaria de|me ve|manda|mandem|traz|adiciona|adicionar|acrescenta|acrescentar|inclui|incluir|poe|bota|coloca)( (adicionar|acrescentar|pedir))?( mais)?|mais) (uma?|dois|duas|tres|quatro|cinco|\\d{1,2}) $NAO_E_ITEM[a-z]+" +
-        "|^((eu )?(quero|queria|preciso|posso|vou|gostaria de) )?(mudar|trocar|alterar|editar|adicionar|acrescentar|incluir)( (no|o|meu))* pedido\\b" +
-        "|^(tira|tirar|remove|remover|retira|retirar|cancela|cancelar) (a|o|uma?|essa|esse) (marmita|quentinha|pizza|lanche|coca|refri|refrigerante|bebida|suco|item)\\b",
+/** "Quero mais uma coca" como recado não entra na conta: é a tela de mudar o pedido. Vale o que vem depois da quantidade. */
+private val PEDE_MAIS = Regex(
+    "^(?:(?:eu )?(?:quero|queria|vou querer|gostaria de|me ve|manda|mandem|traz|adiciona|adicionar|acrescenta|acrescentar|inclui|incluir|poe|bota|coloca)" +
+        "(?: (?:adicionar|acrescentar|pedir))?(?: mais)?|mais) (?:uma?|dois|duas|tres|quatro|cinco|\\d{1,2}) ",
 )
-private val QUER_FECHAR = Regex("(pode (mandar|fechar|enviar)|isso mesmo|isso ai|tudo certo|(ta|esta) tudo certo|perfeito|fechado|fechou)( (sim|por favor|pf))?")
+private val PEDE_PARA_TIRAR = Regex("^(?:tira|tirar|remove|remover|retira|retirar|cancela|cancelar) (?:a|o|uma?|essa|esse) ")
+private val MEXE_NO_PEDIDO = Regex(
+    "^((eu )?(quero|queria|preciso|posso|vou|gostaria de) )?(mudar|trocar|alterar|editar|adicionar|acrescentar|incluir)( (no|o|meu))* pedido\\b",
+)
+/** Comida que toda casa entende, além do que está no cardápio dela. */
+private val SEMPRE_ITEM = listOf("marmita", "pizza", "coca", "refri", "refrigerante")
+private val NAO_E_PALAVRA = Regex("[^a-z0-9]+")
+
+/**
+ * [dito] já em [nomeSimples]. "Manda um limão" e "tira o suco da geladeira" são recado: só é mudança de pedido o que nomeia um item ou uma
+ * categoria desta casa (o nome inteiro, no singular ou no plural) ou uma das comidas de [SEMPRE_ITEM].
+ */
+private fun mudaOPedido(dito: String, cardapio: CardapioDaCasa): Boolean {
+    if (MEXE_NO_PEDIDO.containsMatchIn(dito)) return true
+    val achado = PEDE_MAIS.find(dito) ?: PEDE_PARA_TIRAR.find(dito) ?: return false
+    fun palavras(texto: String) = texto.split(NAO_E_PALAVRA).filter { it.isNotEmpty() }.map { if (it.endsWith("oes")) it.dropLast(3) + "ao" else it.removeSuffix("s") }
+    val resto = palavras(dito.substring(achado.range.last + 1))
+    val nomes = cardapio.itens.filter { it.ativo }.map { it.nome } + cardapio.categorias.filter { it.ativa }.map { it.nome } + SEMPRE_ITEM
+    return nomes.map { palavras(nomeSimples(it)) }.any { it.isNotEmpty() && resto.take(it.size) == it }
+}
+private val QUER_FECHAR = Regex(
+    "((sim|ok|entao|isso)[,.!]? )?(pode (mandar|fechar|enviar|confirmar|finalizar)|isso mesmo|isso ai|tudo certo|(ta|esta) tudo certo|perfeito|fechado|fechou|correto" +
+        "|(confirma|finaliza|finalizar|manda)( ai)?)( (sim|por favor|pf))?",
+)
 
 private val QUER_DESISTIR = Regex("(eu )?((quero|queria|vou|preciso|pode|podem|gostaria de) )?(cancelar|cancela|desistir|desisto|desisti)( (o |meu |do )?pedido| tudo)?( por favor| pf| pfv)?")
 private val MUDA_ENDERECO_OU_PAGAMENTO = Regex(
@@ -793,14 +814,17 @@ fun trocoJuntoDe(p: Pedido, texto: String, loja: LojaNoTurno): Pair<Pedido, Stri
     Fechador(loja, null).trocoJunto(p, texto.replace(ESPACOS, " ").trim())
 
 /** O recado novo entra junto do que já havia, e o repetido não entra de novo. `null`: passaria do limite. */
-private fun somaRecado(antes: String, novo: String): String? {
+private fun somaRecado(antes: String, novo: String, limite: Int = limiteDoRecado("$antes; $novo")): String? {
     val dito = nomeSimples(novo)
     return when {
-        antes.isEmpty() -> novo.takeIf { it.length <= MAX_TEXTO }
+        antes.isEmpty() -> novo.takeIf { it.length <= limite }
         nomeSimples(antes) == dito || antes.split("; ").any { nomeSimples(it) == dito } -> antes
-        else -> "$antes; $novo".takeIf { it.length <= MAX_TEXTO }
+        else -> "$antes; $novo".takeIf { it.length <= limite }
     }
 }
+
+/** Recado que fala de saúde tem mais espaço: cortar alergia é o erro que não se desfaz. */
+private fun limiteDoRecado(texto: String): Int = if (falaDeSaude(texto)) MAX_SAUDE else MAX_TEXTO
 
 /** Alergia dita com todas as letras. [normalizado] já vem sem acento. Frase assim é afirmação mesmo com "?". */
 val ALERGIA_DITA = Regex("\\b(alergi[ac]\\w*|intoleran\\w*|celiac\\w*|anafila\\w*)\\b")
@@ -814,42 +838,42 @@ enum class Corte { NADA, RECADO, ALERGIA }
 const val ALERGIA_INCOMPLETA = "(ALERGIA CORTADA, CONFIRMAR)"
 
 /**
- * Alergia ou restrição dita com o pedido em montagem fica no recado, que a cozinha e o entregador leem. Sem lugar, o que fala dela vai na
- * frente, junto das outras que [ehDeSaude] reconhecer, e o que se corta é o resto.
+ * Alergia ou restrição dita com o pedido em montagem fica no recado, que a cozinha e o entregador leem. Até [MAX_SAUDE] letras nada é
+ * cortado nem muda de lugar. Acima disso, tudo o que fala de saúde ([ehDeSaude]) vai na frente e o que se corta é o resto.
  */
 fun comAlergia(p: Pedido, texto: String, ehDeSaude: (String) -> Boolean): Pair<Pedido, Corte> {
     val novo = texto.replace(ESPACOS, " ").trim()
-    somaRecado(p.observacao, novo)?.let { return p.copy(observacao = it) to Corte.NADA }
-    val (saudeNova, antesDela) = apartaSaude(novo, ehDeSaude)
-    val (saude, resto) = p.observacao.split("; ").filter { it.isNotEmpty() && nomeSimples(it) != nomeSimples(novo) }.partition(ehDeSaude)
-    val alergias = (listOf(saudeNova) + saude).joinToString("; ")
-    if (alergias.length > MAX_TEXTO) {
-        val cabe = alergias.take(MAX_TEXTO - ALERGIA_INCOMPLETA.length - 1).trimEnd(' ', ';', ',')
+    somaRecado(p.observacao, novo, MAX_SAUDE)?.let { return p.copy(observacao = it) to Corte.NADA }
+    val antigos = p.observacao.split("; ").filter { it.isNotEmpty() && nomeSimples(it) != nomeSimples(novo) }
+    val partes = (listOf(novo) + antigos).map { apartaSaude(it, ehDeSaude) }
+    val saude = partes.map { it.first }.filter { it.isNotEmpty() }.joinToString("; ")
+    if (saude.length > MAX_SAUDE) {
+        val cabe = saude.take(MAX_SAUDE - ALERGIA_INCOMPLETA.length - 1).trimEnd(' ', ';', ',')
         return p.copy(observacao = "$cabe $ALERGIA_INCOMPLETA") to Corte.ALERGIA
     }
-    val tudo = (listOf(alergias) + resto + antesDela).filter { it.isNotEmpty() }.joinToString("; ")
-    return p.copy(observacao = tudo.take(MAX_TEXTO).trimEnd(' ', ';', ',')) to Corte.RECADO
+    val tudo = (listOf(saude) + partes.map { it.second }).filter { it.isNotEmpty() }.joinToString("; ")
+    return p.copy(observacao = tudo.take(MAX_SAUDE).trimEnd(' ', ';', ',')) to Corte.RECADO
 }
 
-/** O trecho que fala de saúde com o que vem depois dele, e o que vinha antes. */
+/** Os trechos de um recado que falam de saúde (com a continuação deles, "e a amendoim") e os outros. */
 private fun apartaSaude(texto: String, ehDeSaude: (String) -> Boolean): Pair<String, String> {
-    val trechos = texto.split(DEPOIS_DA_PONTUACAO)
-    val i = trechos.indexOfFirst(ehDeSaude).coerceAtLeast(0)
-    var saude = trechos.drop(i).joinToString(" ")
-    var antes = trechos.take(i).joinToString(" ")
-    if (saude.length > MAX_TEXTO) {
-        // Sem pontuação para separar: começa três palavras antes de onde a alergia é dita.
-        val palavras = saude.split(" ")
-        val comeco = (palavras.indices.lastOrNull { ehDeSaude(palavras.drop(it).joinToString(" ")) } ?: 0) - 3
-        if (comeco > 0) {
-            antes = listOf(antes, palavras.take(comeco).joinToString(" ")).filter { it.isNotEmpty() }.joinToString(" ")
-            saude = palavras.drop(comeco).joinToString(" ")
-        }
+    val saude = mutableListOf<String>()
+    val resto = mutableListOf<String>()
+    var emSaude = false
+    for (trecho in texto.split(DEPOIS_DA_PONTUACAO)) {
+        emSaude = ehDeSaude(trecho) || (emSaude && CONTINUA.containsMatchIn(nomeSimples(trecho)))
+        if (!emSaude) { resto += trecho; continue }
+        // Comprido e sem pontuação: começa três palavras antes de onde a saúde é dita.
+        val palavras = trecho.split(" ")
+        val comeco = if (trecho.length <= MAX_TEXTO) 0 else (palavras.indices.lastOrNull { ehDeSaude(palavras.drop(it).joinToString(" ")) } ?: 0) - 3
+        if (comeco > 0) resto += palavras.take(comeco).joinToString(" ")
+        saude += palavras.drop(comeco.coerceAtLeast(0)).joinToString(" ")
     }
-    return saude to antes.trimEnd(',', ';')
+    return saude.joinToString(" ") to resto.joinToString(" ").trimEnd(',', ';')
 }
 
 private val DEPOIS_DA_PONTUACAO = Regex("(?<=[.,;!?]) ")
+private val CONTINUA = Regex("^(e|a|ao|de|tambem) ")
 
 /** A observação com o balão seguinte. `null`: ele não é parte dela ("sim", "nada", só números, hora marcada). */
 fun observacaoCom(antes: String, pedaco: String): String? {
@@ -857,11 +881,13 @@ fun observacaoCom(antes: String, pedaco: String): String? {
     if (dito.none { it.isLetter() } || dito.lowercase().trimEnd('.', '!').let { it in SIM || it in CONFIRMA } || nomeSimples(dito) in SEM_RECADO) return null
     // O robô não marca hora: juntar "entrega às 19h" faria a observação inteira ser recusada, e "sem cebola" se perderia.
     if (falaDeOutraHora(nomeSimples(dito))) return null
-    return "$antes, $dito".takeIf { it.length <= MAX_TEXTO }
+    return "$antes, $dito".takeIf { it.length <= limiteDoRecado(it) }
 }
 
 /** Endereço e observação. */
 const val MAX_TEXTO: Int = 200
+/** Observação que fala de alergia ou restrição. */
+const val MAX_SAUDE: Int = 600
 /** Sem acento, sem enfeite nas pontas e com um espaço só: "  Pão de Açúcar! " e "pao de acucar" são o mesmo nome. */
 internal fun nomeSimples(texto: String): String = buildString {
     for (c in java.text.Normalizer.normalize(texto.lowercase(), java.text.Normalizer.Form.NFD)) {

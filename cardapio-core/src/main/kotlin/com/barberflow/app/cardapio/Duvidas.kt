@@ -202,12 +202,18 @@ fun falaDePromocao(dito: String, loja: LojaNoTurno): Boolean = sobrePromocao(dit
 
 /** Saúde: glúten, lactose, contaminação e "não posso comer". Leite, açúcar, vegano e "sem carne" ficam de fora. */
 private val RESTRICAO = Regex("\\b(gluten|glutem|lactose)\\b|\\bcontamina\\w*|\\bnao (posso|pode) comer\\b(?! (ai|aqui|agora|hoje)\\b)")
-/** As palavras de um nome que só diz a restrição: "Sem glúten", "Zero lactose", "Opções sem glúten". */
 /** Restrição contada pelo efeito ou pelo alimento, sem a palavra "alergia". "Não como cebola" é gosto, e não entra. */
-private val SINTOMA = Regex(
-    "\\bnao (posso|pode|podemos)( (comer|consumir|ingerir|tomar|com))? (leite|ovos?|camarao|amendoim|castanhas?|frutos do mar|peixe|soja|trigo|mariscos?|acucar|gluten|lactose)\\b" +
-        "|\\b(passo|passa|passam|passamos) mal\\b|\\b(me|nos|lhe) (faz|fazem) (muito )?mal\\b|\\b(faz|fazem) (muito )?mal (pra|para|pro) (mim|ele|ela|meu|minha)\\b",
+private val NAO_PODE_ALIMENTO = Regex(
+    "\\bnao (posso|pode|podemos)( (comer|consumir|ingerir|tomar|com))? (leite|ovos?|camarao|amendoim|castanhas?|frutos do mar|peixe|soja|trigo|mariscos?|acucar|gluten|lactose)\\b",
 )
+/** "Passo mal" e "faz mal" sozinhos são exagero ("passo mal de fome"): só valem com o alimento ou com "não como"/"não posso" na frase. */
+private val PASSA_MAL = Regex("\\b(passo|passa|passam|passamos) mal\\b|\\b(me|nos|lhe) (faz|fazem) (muito )?mal\\b|\\b(faz|fazem) (muito )?mal (pra|para|pro) (mim|ele|ela|meu|minha)\\b")
+private val ALIMENTO_OU_NAO_PODE = Regex(
+    "\\bnao (como|posso|pode|podemos)\\b|\\b(leite|lactose|gluten|glutem|queijo|iogurte|manteiga|creme de leite|ovos?|camarao|camaroes|amendoim|castanhas?|nozes|frutos do mar|" +
+        "peixes?|soja|trigo|mariscos?|acucar|pimenta|pimentao|cebola|alho|tomate|carne|porco|frango|molho|maionese|gordura|fritura|corante|conservante|glutamato|chocolate|mel|" +
+        "abacaxi|banana|kiwi|morango|milho|feijao)\\b",
+)
+/** As palavras de um nome que só diz a restrição: "Sem glúten", "Zero lactose", "Opções sem glúten". */
 private val PALAVRAS_SO_DE_RESTRICAO = setOf(
     "sem", "zero", "0", "livre", "de", "e", "free", "adicao", "opcao", "opcoes", "versao", "linha", "gluten", "glutem", "lactose", "acucar", "leite",
 )
@@ -218,7 +224,7 @@ private val PALAVRAS_SO_DE_RESTRICAO = setOf(
  * casa para olhar, o robô prefere chamar a pessoa.
  */
 fun falaDeRestricao(dito: String, cardapio: CardapioDaCasa? = null): Boolean {
-    if (SINTOMA.containsMatchIn(dito)) return true
+    if (NAO_PODE_ALIMENTO.containsMatchIn(dito) || (PASSA_MAL.containsMatchIn(dito) && ALIMENTO_OU_NAO_PODE.containsMatchIn(dito))) return true
     if (!RESTRICAO.containsMatchIn(dito)) return false
     val c = cardapio ?: return true
     val emUso = c.opcoes.filter { it.ativa }.map { it.opcaoDaCasaId }.toSet()
