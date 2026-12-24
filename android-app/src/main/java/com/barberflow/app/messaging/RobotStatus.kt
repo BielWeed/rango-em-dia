@@ -108,7 +108,7 @@ data class RobotStatus(
     val hourlyLimitResumeAt: Long? = null,
     /** O prazo aparece vencido só por uma data do celular ainda não confirmada. Só escolhe texto. */
     val expiredByUnconfirmedClock: Boolean = false,
-    /** Parado pelas 3 falhas de envio. Só escolhe a faixa de Pedidos. */
+    /** Parado por falha (3 envios que não saíram, ou erro). Só escolhe a faixa de Pedidos. */
     val pausedForFailures: Boolean = false,
     /** Quando a dona desligou o robô (`null`: não foi ela). Só escolhe a cor da faixa de Pedidos. */
     val ownerTurnedOffAt: Long? = null,

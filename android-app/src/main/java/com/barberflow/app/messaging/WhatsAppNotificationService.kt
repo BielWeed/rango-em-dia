@@ -1053,8 +1053,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
             try {
                 // Se a dona já tinha pausado, não há novidade para avisar. A pausa da hora conta como "rodando": o erro
                 // fatal a troca por uma pausa que não volta sozinha, e o aviso quieto "volta às HH:mm" ficaria mentindo.
-                val wasRunning = settings.pauseForSafety()
-                settings.diagnostic("Automação pausada após falha. Confira a conversa antes de retomar.")
+                val wasRunning = settings.pauseForSafety("Automação pausada após falha. Confira a conversa antes de retomar.")
                 if (wasRunning) {
                     RobotAlerts(applicationContext).raise(RobotAlertKind.FALHAS) { settings.alertStillApplies(RobotAlertKind.FALHAS) }
                 }
