@@ -331,9 +331,10 @@ class OrderTurnRunner(
         if (stored.state.alergiaEm == null && !falaDeAlergia(normalizeCommand(escrito))) return
         val loja = restaurante?.loja(clientId, now) ?: return
         val dita = alergiaNoPedido(stored.state, escrito, loja)?.first
-        // O complemento vale só para a mensagem seguinte: depois dela o prazo fecha, seja o que for.
         val pedido = dita ?: complementoDeAlergia(stored.state, escrito, now)?.first ?: stored.state.pedido
-        val novo = stored.state.copy(pedido = pedido, alergiaEm = now.takeIf { dita != null })
+        // Os 2 minutos contam da primeira afirmação e valem para tudo o que chegar neles.
+        val desde = stored.state.alergiaEm?.takeIf { now - it in 0..COMPLEMENTO_DA_ALERGIA_MS } ?: now.takeIf { dita != null }
+        val novo = stored.state.copy(pedido = pedido, alergiaEm = desde)
         if (novo != stored.state) sessions.save(conversationId, clientId, novo, stored.updatedAt)
     }
 

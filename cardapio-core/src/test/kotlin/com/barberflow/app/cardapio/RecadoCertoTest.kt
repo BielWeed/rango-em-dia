@@ -197,29 +197,67 @@ class RecadoCertoTest {
         assertEquals("tenho alergia a leite", comAlergia(Pedido(), "tenho alergia a leite", saude).first.observacao)
     }
 
-    @Test fun semLugarAAlergiaVaiNaFrenteEORestoECortado() {
-        val (com, cortado) = comAlergia(Pedido(observacao = "a".repeat(190)), "tenho alergia a leite", saude)
-        assertEquals(Corte.RECADO, cortado); assertEquals(MAX_TEXTO, com.observacao.length); assertTrue(com.observacao, com.observacao.startsWith("tenho alergia a leite; aaa"))
-        // A alergia que já estava no fim não é o que se corta.
-        val antes = Pedido(observacao = "a".repeat(150) + "; alergia a ovo")
-        val (duas, _) = comAlergia(antes, "tenho alergia a leite e a castanha de caju", saude)
-        assertTrue(duas.observacao, duas.observacao.startsWith("tenho alergia a leite e a castanha de caju; alergia a ovo; aaa"))
-        val (longa, corta) = comAlergia(Pedido(), "tenho alergia a " + "x".repeat(300), saude)
-        assertEquals(Corte.ALERGIA, corta); assertTrue(longa.observacao, longa.observacao.length <= MAX_TEXTO); assertTrue(longa.observacao, longa.observacao.endsWith(ALERGIA_INCOMPLETA))
+    /** Uma mensagem de [tamanho] letras com camarão no meio e leite no fim. */
+    private fun mensagem(tamanho: Int): String {
+        val meio = ", sou alérgica a camarão, "; val fim = ", e meu filho tem alergia a leite"
+        val resto = tamanho - meio.length - fim.length
+        return "capricha ".repeat(40).take(resto / 2) + meio + "obrigada ".repeat(40).take(resto - resto / 2) + fim
     }
 
-    @Test fun alergiaNoFimDeMensagemCompridaNaoEhOQueSeCorta() {
-        for (texto in listOf("x".repeat(200) + ", sou alérgica a camarão, muito", "quero que capriche " + "muito ".repeat(32) + "e sou alérgica a camarão")) {
+    @Test fun recadoComSaudeEntraInteiroEAcimaDos600SaudeVaiNaFrente() {
+        for (tamanho in listOf(238, 318, 399, 600)) {
+            val texto = mensagem(tamanho); assertEquals(tamanho, texto.length)
             val (p, corte) = comAlergia(Pedido(), texto, saude)
-            assertEquals(Corte.RECADO, corte); assertTrue(p.observacao, "alérgica a camarão" in p.observacao); assertTrue(p.observacao.length <= MAX_TEXTO)
+            assertEquals(Corte.NADA, corte); assertEquals(texto, p.observacao)
         }
+        val (grande, corte) = comAlergia(Pedido(), mensagem(900), saude)
+        assertEquals(Corte.RECADO, corte); assertTrue(grande.observacao, grande.observacao.length <= 600)
+        assertTrue(grande.observacao, grande.observacao.startsWith("sou alérgica a camarão, e meu filho tem alergia a leite; capricha"))
+        // Sem passar de 600, nada muda de lugar; passando, o que já falava de saúde também não se corta.
+        assertEquals("a".repeat(190) + "; tenho alergia a leite", comAlergia(Pedido(observacao = "a".repeat(190)), "tenho alergia a leite", saude).first.observacao)
+        val (duas, _) = comAlergia(Pedido(observacao = "a".repeat(560) + "; alergia a ovo"), "tenho alergia a leite e a castanha de caju", saude)
+        assertTrue(duas.observacao, duas.observacao.startsWith("tenho alergia a leite e a castanha de caju; alergia a ovo; aaa")); assertEquals(600, duas.observacao.length)
+        for (texto in listOf("x".repeat(700) + ", sou alérgica a camarão, muito", "quero que capriche " + "muito ".repeat(120) + "e sou alérgica a camarão")) {
+            val (p, c) = comAlergia(Pedido(), texto, saude)
+            assertEquals(Corte.RECADO, c); assertTrue(p.observacao, "alérgica a camarão" in p.observacao); assertTrue(p.observacao.length <= 600)
+        }
+        val (longa, corta) = comAlergia(Pedido(), "tenho alergia a " + "x".repeat(700), saude)
+        assertEquals(Corte.ALERGIA, corta); assertTrue(longa.observacao.length <= 600); assertTrue(longa.observacao, longa.observacao.endsWith(ALERGIA_INCOMPLETA))
     }
 
     @Test fun duasAlergiasQueNaoCabemSaoDitas() {
-        val (um, _) = comAlergia(Pedido(), "tenho alergia a camarão " + "e ostra ".repeat(12), saude)
-        val (dois, corte) = comAlergia(um, "meu filho tem alergia a leite " + "e nata ".repeat(12), saude)
-        assertEquals(Corte.ALERGIA, corte); assertTrue(dois.observacao.length <= MAX_TEXTO)
+        val (um, _) = comAlergia(Pedido(), "tenho alergia a camarão " + "e ostra ".repeat(40), saude)
+        val (dois, corte) = comAlergia(um, "meu filho tem alergia a leite " + "e nata ".repeat(40), saude)
+        assertEquals(Corte.ALERGIA, corte); assertTrue(dois.observacao.length <= 600)
         assertTrue(dois.observacao, "leite" in dois.observacao && "camarão" in dois.observacao && dois.observacao.endsWith(ALERGIA_INCOMPLETA))
+    }
+
+    @Test fun recadoComumQuePareciaMudarOPedidoContinuaSendoRecado() {
+        for (fala in listOf(
+            "manda uma mensagem quando chegar", "coloca um pouco de pimenta", "quero uma sem cebola e a outra normal", "manda um limão",
+            "manda 2 molhos", "me vê uma maionese", "manda um bilhete de feliz aniversário", "coloca uma vela", "tira o suco da geladeira antes",
+        )) assertEquals(fala, fala, escrevendo().diz(fala).p.observacao)
+        for (fala in listOf("quero mais 2 marmitas", "manda um refrigerante", "quero uma pizza", "coloca mais uma coca", "tira o refri")) {
+            val c = escrevendo().diz(fala)
+            assertEquals(fala, "", c.p.observacao); assertEquals(fala, "Não anotei esse recado. Para mudar o pedido, mande 3.", c.avisos)
+        }
+    }
+
+    /** O nome do cardápio vale inteiro: ter "Cebola frita" à venda não faz de "tira a cebola" uma mudança de pedido. */
+    @Test fun soONomeInteiroDoItemDaCasaMudaOPedido() {
+        fun comItem(nome: String) = escrevendo().also { f ->
+            val c = f.cardapio
+            f.cardapio = c.copy(itens = c.itens + c.itens.first().copy(id = "extra", nome = nome, ordem = 99))
+        }
+        assertEquals("tira a cebola", comItem("Cebola frita").diz("tira a cebola").p.observacao)
+        assertEquals("", comItem("Cebola frita").diz("tira a cebola frita").p.observacao)
+        assertEquals("", comItem("Limão").diz("manda 2 limões").p.observacao)
+        assertEquals("", comItem("Limão").diz("manda um limão").p.observacao)
+    }
+
+    @Test fun passarMalSoEhSaudeComComidaNaFrase() {
+        for (fala in listOf("se demorar eu passo mal de fome", "passo mal de tao bom", "esse calor me faz mal")) assertFalse(fala, falaDeRestricao(fala))
+        for (fala in listOf("cebola me faz mal", "passo mal com frutos do mar", "se eu comer isso passo mal, nao posso")) assertTrue(fala, falaDeRestricao(fala))
     }
 
     @Test fun restricaoDitaDeOutroJeitoTambemEhSaude() {
@@ -237,13 +275,13 @@ class RecadoCertoTest {
         }
         for (fala in listOf("quero mais uma coca", "adiciona uma coca")) {
             val c = escrevendo().diz(fala)
-            assertEquals(fala, Parte.RESUMO, c.parte); assertEquals(fala, "", c.p.observacao); assertEquals(fala, "Para mudar o pedido, mande 3.", c.avisos)
+            assertEquals(fala, Parte.RESUMO, c.parte); assertEquals(fala, "", c.p.observacao); assertEquals(fala, "Não anotei esse recado. Para mudar o pedido, mande 3.", c.avisos)
         }
         for (fala in listOf("capricha no molho", "manda mais molho", "tira a cebola", "manda um guardanapo")) assertEquals(fala, fala, escrevendo().diz(fala).p.observacao)
     }
 
     @Test fun querFecharEscritoEnsinaO1SemConfirmar() {
-        for (fala in listOf("pode mandar", "pode fechar", "isso mesmo", "tudo certo", "perfeito")) {
+        for (fala in listOf("pode mandar", "pode fechar", "isso mesmo", "tudo certo", "perfeito", "sim, pode mandar", "confirma aí", "correto", "finaliza")) {
             val c = noResumo().diz(fala)
             assertEquals(fala, Parte.RESUMO, c.parte); assertEquals(fala, "Para confirmar, mande 1.", c.avisos); assertFalse(fala, c.a is Andamento.Confirmado)
         }
