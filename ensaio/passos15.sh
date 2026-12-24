@@ -10,7 +10,15 @@ e "Está certo" Pix; tem "Confirmar" "resumo"; ANTES=$(npd); e Confirmar; igual 
 igual "$(q 'select hasLocationPin from orders order by orderNumber desc limit 1')" "0" "ainda sem pino"
 d "📍 Localização"; tem "Recebi sua localização para o pedido" "pino vai para o pedido feito"; igual "$(q 'select hasLocationPin from orders order by orderNumber desc limit 1')" "1" "pino marcado no pedido"
 igual "$(npd)" "$((ANTES+1))" "pino nao cria pedido"
-echo "=== B: folha do pedido com o botao a vista"; abre; rolaate "Pino"; toca "Pino[^\"]*"; sleep 4; textos | cut -c1-150 | head -40; vejo 'text="Aceitar' "botao principal na folha"; vejo "Rua das Flores, 120" "endereco na folha"; foto folha15; sh input keyevent 4; sleep 2
+echo "=== B: folha do pedido com o botao a vista"; abre; rolaate "Pino"; toca "Pino[^\"]*"; sleep 4; textos | cut -c1-150 | head -40; vejo 'text="Aceitar' "botao principal na folha"; vejo "Rua das Flores, 120" "endereco na folha"; vejo "O cliente mandou outra mensagem" "aviso do recado na folha"; foto folha15; sh input keyevent 4; sleep 2
+echo "=== B2: a dona responde, aceita, manda e entrega"; NP=$(q 'select max(orderNumber) from orders'); st() { q "select status from orders where orderNumber=$NP"; }
+dono 73 "Ja vi, obrigada"; sleep 8; abre; rolaate "Pino"; toca "Pino[^\"]*"; sleep 4
+if textos | grep -q "O cliente mandou outra mensagem"; then echo "  [FALHOU] aviso ficou depois da resposta da dona"; else echo "  [OK] aviso sumiu depois da resposta da dona"; fi
+echo "  antes de aceitar: $(st)"; toca "Aceitar[^\"]*"; sleep 4; echo "  depois de Aceitar: $(st)"; igual "$(st)" "ACCEPTED" "Aceitar"
+if ! textos | grep -q 'text="Saiu para entrega"'; then textos | cut -c1-130 | head -24; foto aceito15; abre; rolaate "Pino"; toca "Pino[^\"]*"; sleep 4; fi; foto preparo15
+toca "Saiu para entrega"; sleep 4; igual "$(st)" "OUT_FOR_DELIVERY" "Saiu para entrega"
+if ! textos | grep -q 'text="Entregue"'; then textos | cut -c1-130 | head -24; abre; rolaate "Pino"; toca "Pino[^\"]*"; sleep 4; fi; foto saiu15
+toca "Entregue"; sleep 4; igual "$(st)" "DELIVERED" "Entregue"; textos | cut -c1-130 | head -16; sh input keyevent 4; sleep 2
 echo "=== C: pergunta de emprego"; quem 74 "Emprego Teste"; d "Vocês estão contratando?"; tem "Já avisei a casa" "chega a casa em vez de abrir pedido"
 echo "=== D: fechar ja com o dia da volta"; abre; DIA=$(TZ=America/Sao_Paulo date -d "@$(sh date +%s)" +%s); VOLTA=$(TZ=America/Sao_Paulo date -d "@$((DIA+2*86400))" +%d/%m); echo "volta em $VOLTA"
 toca "Casa aberta"; tp "Escolher o dia da volta"; espera "Quando a casa volta"; textos | cut -c1-120 | tail -14; foto volta15; toca "[^\"]*$VOLTA"; sleep 3; textos | cut -c1-150 | head -10; vejo "$VOLTA" "tela diz o dia da volta"
