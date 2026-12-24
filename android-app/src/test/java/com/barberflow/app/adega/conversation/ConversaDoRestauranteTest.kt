@@ -935,6 +935,26 @@ class ConversaDoRestauranteTest {
         assertFalse("Sobre promoção" in Papo("12:00").diz("oi", "boa noite, vi vocês no instagram").fala!!)
     }
 
+    @Test fun pedidoNumaFraseAbreOCardapioESoSemPedidoNaCasa() {
+        val pizzaria = SampleRestaurante.cardapio("pizza")
+        for (fala in listOf("2 marmitas g, pix", "uma marmita m pra entregar no centro", "quero uma marmita m de frango, não precisa de talher", "boa noite, quero uma marmita m. não precisa de troco")) {
+            val p = Papo("12:00").diz("oi", fala); assertEquals(fala, OrderStep.PEDIDO, p.s.step); assertEquals(fala, 0, p.s.invalidCount)
+        }
+        val sabor = "manda uma calabresa grande e um guaraná 2l, troco pra 100"
+        assertEquals(OrderStep.PEDIDO, Papo("12:00", pizzaria).diz("oi", sabor).s.step)
+        // A promoção perguntada junto continua respondida, na primeira mensagem e na montagem.
+        for (p in listOf(Papo("12:00"), Papo("12:00").diz("oi", "1"))) assertTrue("Sobre promoção" in p.diz("uma marmita com desconto, pix").fala!!)
+        for (fala in listOf("aceita pix?", "quanto a entrega no centro?")) assertEquals(fala, OrderStep.MAIN_MENU, Papo("12:00").diz("oi", fala).s.step)
+        // O sabor sem outro pedido é compra; com pedido na casa, ou logo depois da entrega, é recado para ela.
+        for (passo in listOf(OrderStep.COMPLETE, OrderStep.MAIN_MENU)) for (fala in listOf("uma calabresa só, eram duas", "uma calabresa", "uma calabresa, não precisa de talher")) {
+            for (situacao in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) {
+                val p = depoisDoPedido().apply { cardapio = pizzaria; s = s.copy(step = passo); abertos = abertos.map { it.copy(status = situacao) } }
+                chamouACasa("$passo $situacao $fala", p.diz(fala))
+            }
+            chamouACasa("entregue $passo $fala", recemEntregue(passo).apply { cardapio = pizzaria }.diz(fala))
+        }
+    }
+
     @Test fun aMesmaMisturaAbreOCardapioSemTrocarOCarrinho() {
         for (fala in listOf("quero 2 marmitas, a mesma mistura nas duas", "coloca a mesma salada", "quero 3 marmitas, tudo igual a outra")) {
             val p = naEntrega().diz("0"); val carrinho = p.s.pedido.montagem.carrinho; assertEquals(1, carrinho.size)

@@ -128,7 +128,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Quem abre a conversa já pedindo ("quero 2 marmitas, rua tal, pix") não perguntou nada: recebe o começo de sempre.
         // No bairro e no endereço, pergunta só de desconto fica com o fechamento, que diz como falar com a casa.
         val escolhendoOnde = s.step == OrderStep.PEDIDO && (s.pedido.parte == Parte.BAIRRO || s.pedido.parte == Parte.ENDERECO)
-        val pronta = if (s.step == OrderStep.START && pedidoEmFrase(dito, loja)) null
+        val pronta = if (s.step == OrderStep.START && pedidoEmFrase(dito, loja)) TextosDaCasa.PROMOCAO.takeIf { falaDePromocao(dito, loja) }
             else respostaDaCasa(dito, loja, s.pedido.recebimento)?.takeUnless { escolhendoOnde && it == TextosDaCasa.PROMOCAO }
         return listOfNotNull(pronta, TextosDaCasa.OUTRA_HORA.takeIf { falaDeOutraHora(dito, loja) }).ifEmpty { null }?.joinToString("\n")
     }
@@ -181,7 +181,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                 pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
             // No menu, sem outro pedido começado, um recado que não é opção do menu nem dúvida da casa é sobre o pedido aberto.
             s.step == OrderStep.MAIN_MENU && s.pedido.montagem.carrinho.isEmpty() && ehRecado(dito) && !RESPONDE_AO_MENU.containsMatchIn(dito) && recadoDoPedido(dito, loja) &&
-                menuEmPalavras(dito, loja, temPedido = false) == null ->
+                menuEmPalavras(dito, loja, temPedido = false, soCompra = false) == null ->
                 pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
             s.step != OrderStep.COMPLETE || dito.none { it.isLetter() } || SAUDACAO.matches(dito) -> null
             else -> pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
@@ -206,7 +206,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun pedidoNovo(dito: String, loja: LojaNoTurno): Boolean {
         if (querComprar(dito)) return true
-        val palavras = menuEmPalavras(dito, loja)
+        val palavras = menuEmPalavras(dito, loja, soCompra = false)
         // "O pedido sumiu" e "cobraram a marmita sem o desconto" falam do que já foi feito, e não de outro.
         return palavras == EmPalavras.REPETIR || (palavras == EmPalavras.PEDIR && !falaDePromocao(dito, loja) && (QUER.containsMatchIn(dito) || !O_PEDIDO_FEITO.containsMatchIn(dito)))
     }
@@ -346,7 +346,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Dinheiro" na hora de pagar, "muda pra pix" no resumo e pedido inteiro na montagem não são dúvidas: o que falta é ensinar o número.
         // "Para as 19h" não responde nenhuma das duas, e calar seria deixar o cliente esperando para as 19h.
         val respondendo = !pergunta && (parte == Parte.PAGAMENTO || parte == Parte.RESUMO || (parte == Parte.MONTANDO && pedidoEmFrase(dito, loja)))
-        val resposta = if (parte == Parte.TROCO || (respondendo && !falaDeOutraHora(dito, loja))) null
+        val resposta = if (parte == Parte.TROCO || (respondendo && !falaDeOutraHora(dito, loja) && !(parte == Parte.MONTANDO && falaDePromocao(dito, loja)))) null
             else duvida(s, escrito, dito, loja, soCurta = false)?.let { if (parte == Parte.RESUMO) it + CONTINUA_NO_RESUMO else it }
         fun responde(r: String) = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(r), ctx, loja).contandoDuvida(s).copy(aviso = r.removeSuffix(CONTINUA_NO_RESUMO))
         // "Obrigada" depois de escolher o bairro não é a rua: a pergunta volta, com o mesmo teto das dúvidas.

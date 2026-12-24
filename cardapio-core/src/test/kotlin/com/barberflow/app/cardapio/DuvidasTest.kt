@@ -3,6 +3,7 @@ package com.barberflow.app.cardapio
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -402,6 +403,41 @@ class DuvidasTest {
         for (d in listOf(
             "o preco e o mesmo de sempre", "o endereco e o mesmo de sempre", "o horario e o mesmo de sempre", "a taxa e a mesma de sempre", "almoco e o mesmo de sempre?",
         )) assertNotEquals(d, EmPalavras.REPETIR, menuEmPalavras(d, loja))
+    }
+
+    @Test fun naoPrecisaDeTalherNaoDesfazOPedido() {
+        for (d in listOf(
+            "quero uma marmita m de frango, nao precisa de talher", "boa noite, quero uma marmita m. nao precisa de troco", "quero uma marmita, nao quero salada",
+            "quero uma marmita, nao coloca cebola", "nao esquece: quero 2 marmitas", "quero 2 marmitas, nao esquece o talher", "2 marmitas, nao precisa mandar sacola nem guardanapo",
+            "quero uma marmita sem cebola, pix, nao precisa de troco",
+        )) assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja))
+        assertEquals(EmPalavras.PESSOA, menuEmPalavras("uma marmita, quero falar com alguem, nao precisa de talher", loja))
+        for (d in listOf(
+            "nao quero marmita", "nao quero mais a marmita", "nao vou querer a marmita", "quero cancelar a marmita", "desisti da marmita", "quero reclamar da marmita",
+            "nao quero salada na marmita", "nao precisa de talher", "nao precisa de troco", "quero uma marmita, nao quero mais o refri", "quero uma marmita, nao precisa de troco, cancela a outra",
+            "nao precisa mais, quero cancelar a marmita", "era uma marmita de frango, nao de bife",
+        )) assertNull(d, menuEmPalavras(d, loja))
+        // Com pedido na casa, a regra é a de antes.
+        assertNull(menuEmPalavras("quero uma marmita m, nao precisa de talher", loja, temPedido = true))
+        assertEquals(EmPalavras.RECADO, menuEmPalavras("quero uma marmita, nao coloca cebola", loja, temPedido = true))
+    }
+
+    @Test fun quantidadeComPratoOuSaborEhPedido() {
+        for (d in listOf("2 marmitas g, pix", "2x marmita g no pix", "uma marmita m pra entregar no centro", "uma marmita m pra retirar", "uma marmita, vou pagar no dinheiro")) {
+            assertTrue(d, pedidoEmFrase(d, loja)); assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja))
+        }
+        for (d in listOf(
+            "aceita pix?", "quanto a entrega no centro?", "aceita pix pra 2 marmitas", "voces entregam 2 marmitas no centro", "uma marmita, voces entregam no centro", "quanto a entrega de 2 marmitas no centro",
+            "quanto fica 2 marmitas no pix", "posso pagar 2 marmitas no pix", "as 2 marmitas, pix", "uma marmita, demora muito", "uma marmita, onde fica", "2 marmitas g, aceita pix?", "troco pra 100",
+        )) { assertFalse(d, pedidoEmFrase(d, loja)); assertNull(d, menuEmPalavras(d, loja)); assertNotNull(d, respostaDaCasa(d, loja)) }
+        val pizzaria = Fechando(pizza()).loja
+        for (d in listOf("uma calabresa grande e um guarana 2l, troco pra 100", "manda uma calabresa grande, troco pra 100", "2 de calabresa, pix", "uma calabresa", "uma portuguesa e uma calabresa pra entregar no centro"))
+            assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, pizzaria))
+        for (d in listOf("a calabresa, pix", "aceita pix na calabresa?", "nao quero calabresa", "tem calabresa, aceita pix?")) assertNull(d, menuEmPalavras(d, pizzaria))
+        // Sabor desligado não é da casa. Com pedido nela, o sabor continua sendo recado.
+        assertNull(menuEmPalavras("uma calabresa", Fechando(pizza().opcao("sab.calabresa") { it.copy(ativa = false) }).loja))
+        assertEquals(EmPalavras.RECADO, menuEmPalavras("manda uma calabresa", pizzaria, temPedido = true))
+        assertNull(menuEmPalavras("uma calabresa", pizzaria, temPedido = true)); assertNull(menuEmPalavras("2 marmitas g, pix", loja, temPedido = true))
     }
 
     @Test fun aMesmaMisturaNaoRefazOUltimoPedido() {

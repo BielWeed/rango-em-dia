@@ -115,6 +115,25 @@ private val ASSUNTO_DA_CASA = Regex(
 )
 private val NEGA = Regex("\\b(nao|cancel\\w*|desist\\w*|reclam\\w*|problema)\\b")
 
+/** "Não precisa de talher", "não coloca cebola", "não esquece": dentro de um pedido, não o desfazem. */
+private val DISPENSA = Regex(
+    "\\bnao (?:(?:precisa|preciso|quero|coloca|coloque|colocar|poe|ponha|bota|bote|manda|mande|mandem)" +
+        "(?: (?:de|do|da|dos|das|o|a|os|as|mandar|colocar|por|vir|com))* ([a-z]+)|(?:esquece|esqueca|esquecer|esquecam)\\b)",
+)
+private val COISA_DA_MESA = "talher talheres troco sacola sacolas sacolinha guardanapo guardanapos garfo faca colher descartavel canudo copo sache saches hashi".split(' ').toSet()
+
+/** O pedido sem o que ele dispensou. `null`: a negativa é outra ("não quero marmita", "cancela"), ou o que sobra não é um pedido. */
+private fun semDispensa(dito: String, loja: LojaNoTurno): String? {
+    val c = loja.casa.cardapio
+    val daComida = c.lista.flatMap { nomeSimples(it.nome).split(' ') }.filter { it.length >= 3 }.toSet()
+    val resto = DISPENSA.replace(dito) { achado ->
+        val coisa = achado.groupValues[1]
+        val dispensa = coisa.isEmpty() || coisa in COISA_DA_MESA || ((coisa in INGREDIENTES || coisa in daComida) && !citaOCardapio(coisa, loja))
+        if (dispensa) " " else achado.value
+    }
+    return resto.trim().takeIf { !NEGA.containsMatchIn(it) && pedidoEmFrase(it, loja) }
+}
+
 private val PAGAMENTO = Regex("\\b(cartao|cartoes|credito|debito|pix|dinheiro|troco|pagamentos?|como (eu )?pag\\w+|posso pagar)\\b")
 private val ENTREGA = Regex("\\b(taxas?|frete|entreg\\w+|bairros?|(pedido|valor) minimo|quanto tempo|demora\\w*)\\b")
 private val ONDE = Regex("\\b(onde (voces |vcs |vc |que )?(fica\\w*|e|sao)|(qual|passa) (e )?o endereco|endereco de voces|retira\\w*|buscar)\\b")
@@ -140,6 +159,9 @@ fun ehPergunta(dito: String): Boolean = dito.trim().endsWith('?') || COMECO_DE_P
 /** "Quero saber a taxa da pizza" pede uma resposta, e não a pizza: na dúvida, vale a resposta pronta. */
 private val QUER_SABER = Regex("\\b(saber|ver|quanto|aceita\\w*|tem|posso|qual|quais|como|da (pra|para)|taxas?|frete|valor(es)?|precos?|chave)\\b")
 
+/** Perto de "2 marmitas", ainda é pergunta ou queixa: "vocês entregam", "onde fica", "demora muito", "cobraram". */
+private val NAO_E_COMPRA = Regex("\\b(a?onde|demora\\w*|entregam|fazem|trabalham|cobra\\w*|paguei|recebi)\\b")
+
 /** "Quero pagar a marmita no pix" pergunta como paga; "quero 2 marmitas pra pagar no pix" já disse quantas quer, e é pedido. */
 private val QUER_PAGAR = Regex("\\b(quero|queria|pra|para) (eu )?pagar\\b")
 private val QUANTAS = Regex("\\b(\\d+|uma?|dois|duas|tres|meia)\\b")
@@ -148,10 +170,11 @@ private val QUANTAS = Regex("\\b(\\d+|uma?|dois|duas|tres|meia)\\b")
 private fun quantasEPagar(dito: String, loja: LojaNoTurno): Boolean =
     dito.substringBefore("pagar").let { antes -> QUANTAS.containsMatchIn(antes) && citaOCardapio(antes, loja) }
 
-/** Frase que afirma um pedido do cardápio (não é pergunta, pede e cita o cardápio): vence palavra solta de dúvida como "pix". */
+/** Frase que afirma um pedido do cardápio (não é pergunta, e pede ou diz quantos): vence palavra solta de dúvida como "pix". */
 fun pedidoEmFrase(dito: String, loja: LojaNoTurno): Boolean =
     '?' !in dito && !ehPergunta(dito) && !QUER_SABER.containsMatchIn(dito) &&
-        (!QUER_PAGAR.containsMatchIn(dito) || quantasEPagar(dito, loja)) && !falaDeHorario(dito, loja) && PEDIR_TALVEZ.containsMatchIn(dito) && citaOCardapio(dito, loja)
+        (!QUER_PAGAR.containsMatchIn(dito) || quantasEPagar(dito, loja)) && !falaDeHorario(dito, loja) &&
+        ((PEDIR_TALVEZ.containsMatchIn(dito) && citaOCardapio(dito, loja)) || (dizQuantos(dito, loja) && !NAO_E_COMPRA.containsMatchIn(dito)))
 
 /** Falou de hora ou de outro dia ao pedir. "Troco para 100" e "Rua 12, 340" não são hora. */
 fun falaDeOutraHora(dito: String, loja: LojaNoTurno? = null): Boolean = OUTRA_HORA.containsMatchIn(dito) && !falaDeHorario(dito, loja)
@@ -238,20 +261,21 @@ private fun pedeRepetir(dito: String, loja: LojaNoTurno): Boolean {
 
 /**
  * [dito] sem acento e em minúsculas. `null`: não dá para ter certeza, e o robô segue pedindo o número. [temPedido]: já há um pedido com a
- * casa, então "manda talher" ou "quero sem cebola" é [EmPalavras.RECADO] para ela, e não um segundo pedido.
+ * casa, então "manda talher" ou "quero sem cebola" é [EmPalavras.RECADO] para ela, e não um segundo pedido. [soCompra]: não há pedido
+ * nenhum de que ele possa estar falando, e "uma calabresa" ou "uma marmita, não precisa de talher" só pode ser compra.
  */
-fun menuEmPalavras(dito: String, loja: LojaNoTurno, temPedido: Boolean = false): EmPalavras? = when {
+fun menuEmPalavras(dito: String, loja: LojaNoTurno, temPedido: Boolean = false, soCompra: Boolean = !temPedido): EmPalavras? = when {
     // "Não é na Rua Ipê, muda para a Rua Nova" e "esqueci uma coca" mexem no pedido que a casa já tem.
     temPedido && mudaOPedidoFeito(dito, loja) -> EmPalavras.RECADO
     assuntoDaCasa(dito, loja) -> EmPalavras.PESSOA
-    NEGA.containsMatchIn(dito) -> null
+    NEGA.containsMatchIn(dito) -> if (soCompra) semDispensa(dito, loja)?.let { menuEmPalavras(it, loja) } else null
     PESSOA.containsMatchIn(dito) -> EmPalavras.PESSOA
     pedeRepetir(dito, loja) -> EmPalavras.REPETIR
     PEDIR_CLARO.containsMatchIn(dito) -> EmPalavras.PEDIR
     // Perguntou se é o mesmo, sem resposta pronta para isso: o cardápio mostra o de hoje, e o carrinho fica como está.
     PEDE_REPETIR.containsMatchIn(dito) && respostaDaCasa(dito, loja, comPromocao = !temPedido) == null -> EmPalavras.PEDIR
     // Pedido inteiro numa mensagem ("quero 2 marmitas..., pix") abre o cardápio em vez de responder dúvida de pagamento.
-    pedidoEmFrase(dito, loja) -> EmPalavras.PEDIR
+    pedidoEmFrase(dito, loja) && (soCompra || (PEDIR_TALVEZ.containsMatchIn(dito) && citaOCardapio(dito, loja))) -> EmPalavras.PEDIR
     !temPedido && pedeComPromocao(dito, loja) -> EmPalavras.PEDIR
     respostaDaCasa(dito, loja, comPromocao = !temPedido) != null -> null
     citaOCardapio(dito, loja) -> EmPalavras.PEDIR
