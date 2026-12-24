@@ -944,8 +944,12 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     }
 }
 
-/** Daqui em diante a conversa já falou em pagar este pedido: "manda a chave" pode ser a dele. */
-internal fun faltaSoConfirmar(s: OrderConversationState): Boolean = s.step == OrderStep.PEDIDO && s.pedido.parte in FALTA_SO_CONFIRMAR
+/**
+ * A conversa já falou em pagar este pedido: "manda a chave" pode ser a dele. Quem escolheu Pix e voltou do resumo para mudar o endereço ou um
+ * item continua com o Pix escolhido, em qualquer tela, e o pedido continua sem estar gravado.
+ */
+internal fun faltaSoConfirmar(s: OrderConversationState): Boolean =
+    s.step == OrderStep.PEDIDO && (s.pedido.parte in FALTA_SO_CONFIRMAR || s.pedido.pagamento == Pagamento.PIX)
 private val FALTA_SO_CONFIRMAR = setOf(Parte.PAGAMENTO, Parte.TROCO, Parte.RESUMO, Parte.OBSERVACAO)
 
 /**

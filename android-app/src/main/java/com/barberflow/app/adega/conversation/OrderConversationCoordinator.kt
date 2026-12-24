@@ -334,8 +334,10 @@ class OrderConversationCoordinator(
 
             // (2-bis) O mesmo no pedido do restaurante: "Rua das Flores" e logo "120". Número também completa o endereço: a pergunta
             // seguinte ainda não chegou, ele não pode estar respondendo a ela.
+            // "Rua das Flores" e logo "manda a chave", com o Pix já escolhido: a chave não é pedaço do endereço nem da resposta anterior.
+            val pedeAChave = faltaSoConfirmar(state) && pedeAChavePix(normalized)
             val endereco = state.pedido.endereco
-            if (state.step == OrderStep.PEDIDO && state.pedido.parte == Parte.CONFERE_ENDERECO && endereco != null &&
+            if (state.step == OrderStep.PEDIDO && state.pedido.parte == Parte.CONFERE_ENDERECO && endereco != null && !pedeAChave &&
                 state.addressPromptOutboxId == pendingPrompt.id && !comandoGeral(normalized) && !desiste(normalized) && !queixaDeOutroPedido(normalized)
             ) {
                 val complemento = turn.body.trim().replace(WHITESPACE_COLLAPSE, " ")
@@ -356,7 +358,7 @@ class OrderConversationCoordinator(
             // (2-ter) A resposta em pedaços: "Av 7" e logo "120", ou "1" e logo "3" na pergunta que aceita vários. O robô refaz a resposta
             // com os balões juntos, a partir de como o pedido estava antes do primeiro.
             val balao = state.balao
-            if (state.step == OrderStep.PEDIDO && balao != null && enderecoJunto == null && !comandoGeral(normalized) && !desiste(normalized) && !queixaDeOutroPedido(normalized)) {
+            if (state.step == OrderStep.PEDIDO && balao != null && enderecoJunto == null && !pedeAChave && !comandoGeral(normalized) && !desiste(normalized) && !queixaDeOutroPedido(normalized)) {
                 val pedaco = turn.body.trim().replace(WHITESPACE_COLLAPSE, " ")
                 if (balao.pedido.parte == Parte.ENDERECO) {
                     enderecoJunto = when {

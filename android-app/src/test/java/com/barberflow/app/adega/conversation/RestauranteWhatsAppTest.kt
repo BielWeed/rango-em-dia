@@ -23,6 +23,7 @@ import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.Categoria
 import com.barberflow.app.cardapio.Item
 import com.barberflow.app.cardapio.MAX_TEXTO
+import com.barberflow.app.cardapio.Pagamento
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.Recebimento
@@ -1508,9 +1509,9 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, say("0")); val antes = fake.sent.size; baloes("1", "manda a chave pix")
         assertEquals(listOf("pix@bistrodapraca.exemplo"), fake.sent.drop(antes).map { it.second })
         assertEquals(SendResult.Sent, say("1")); assertTrue(fake.sent.last().second, "Feijoada completa" in fake.sent.last().second); assertTrue("nada foi escolhido na lista que ele não viu", pedido().montagem.carrinho.isEmpty())
-        // A rua do segundo pedido não engole a chave.
-        for (input in listOf("1", "1", "2", "1")) say(input)
-        assertEquals(fake.sent.last().second, Parte.ENDERECO, pedido().parte)
+        // A rua do segundo pedido não engole a chave. Ele ainda não escolheu como paga este: a chave só pode ser a do primeiro.
+        for (input in listOf("1", "1", "3", "voltar", "2")) say(input)
+        assertEquals(fake.sent.last().second, Parte.ENDERECO, pedido().parte); assertEquals(null, pedido().pagamento)
         baloes("Rua das Flores, 120, portão azul", "chave"); assertEquals("pix@bistrodapraca.exemplo", fake.sent.last().second); assertFalse("chave" in pedido().endereco.orEmpty())
         assertEquals("a casa não foi chamada por causa da chave", emptyList<OwnerNotice>(), avisos.filter { it is OwnerNotice.StoreRequested || it is OwnerNotice.PrecisaOlhar })
     }
@@ -1527,6 +1528,28 @@ class RestauranteWhatsAppTest {
         val resposta = fake.sent.last().second
         assertTrue(resposta, resposta.startsWith("A chave Pix vai na próxima mensagem, assim que você confirmar. Para confirmar, mande 1.\n")); assertFalse(resposta, "pix@" in resposta); assertEquals(Parte.RESUMO, pedido().parte)
         assertEquals(SendResult.Sent, say("1")); assertTrue(fake.sent.last().second, "\npix@bistrodapraca.exemplo\n" in fake.sent.last().second); assertEquals(3, allOrders().size)
+    }
+
+    /** Já escolheu Pix, e falta a rua: "manda a chave" logo atrás da rua não é pedaço dela, e a chave não sai antes do "1". */
+    @Test
+    fun `key asked right behind the new street does not enter the address nor leave before confirming`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary()
+        suspend fun mandaARua(rua: String) {
+            while (pedido().parte != Parte.ENDERECO) { assertEquals(fake.sent.last().second, true, pedido().parte in setOf(Parte.RECEBER, Parte.BAIRRO)); say("1") }
+            assertEquals(Pagamento.PIX, pedido().pagamento)
+            baloes(rua, "manda a chave"); val resposta = fake.sent.last().second
+            assertEquals(resposta, rua, pedido().endereco); assertEquals(resposta, Parte.CONFERE_ENDERECO, pedido().parte)
+            assertFalse(resposta, "pix@" in resposta); assertTrue(resposta, "assim que você confirmar" in resposta.lines().first()); assertTrue(resposta, rua in resposta)
+            assertEquals(SendResult.Sent, say("1")); assertEquals(fake.sent.last().second, Parte.RESUMO, pedido().parte)
+        }
+        for (input in listOf("4", "1")) assertEquals(SendResult.Sent, say(input))
+        mandaARua("Rua das Palmeiras, 45")
+        assertEquals(SendResult.Sent, say("1")); assertEquals(1, allOrders().size)
+        db.orders().insertOrder(com.barberflow.app.testOrderEntity("antigo", 90, clientId = allOrders().single().order.clientId, status = "DELIVERED", createdAt = now - 30L * 86_400_000L).copy(paymentMethod = "CASH"))
+        // "Igual à última vez, em outro endereço": o Pix vem junto da resposta dele.
+        for (input in listOf("0", "1", "1", "1", "2")) say(input)
+        mandaARua("Rua dos Lírios, 8")
     }
 
     /** A foto do erro do banco, e logo a queixa: a resposta da foto ainda não saiu, e a queixa sumia. */

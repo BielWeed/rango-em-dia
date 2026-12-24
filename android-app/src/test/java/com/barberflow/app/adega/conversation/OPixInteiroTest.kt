@@ -193,6 +193,48 @@ class OPixInteiroTest {
         assertFalse(comPix(noResumo("Pix")).diz("chave").fala!!, "pix@" in comPix(noResumo("Pix")).diz("chave").fala!!)
     }
 
+    /** Todas as telas a que se chega do resumo sem desfazer o Pix escolhido: as de "Mudar o pedido" e as de "Mudar entrega ou pagamento". */
+    private fun depoisDoResumoNoPix(): Map<String, Papo> {
+        val vistas = linkedMapOf<String, Papo>(); val fila = ArrayDeque(listOf(noResumo("Pix")))
+        while (fila.isNotEmpty()) {
+            val p = fila.removeFirst(); val pedido = p.s.pedido
+            if (p.s.step != OrderStep.PEDIDO || pedido.pagamento != Pagamento.PIX) continue
+            val onde = if (pedido.parte == Parte.MONTANDO) "MONTANDO ${pedido.montagem.tela}" else "${pedido.parte}"
+            if (vistas.putIfAbsent(onde, p) != null) continue
+            // No resumo o 1 confirma, e aí já não falta nada.
+            for (fala in if (pedido.parte == Parte.ENDERECO) listOf("Rua das Flores, 120") else ((if (pedido.parte == Parte.RESUMO) 2 else 1)..9).map { "$it" } + "pronto")
+                fila += Papo().apply { s = p.s.copy(invalidCount = 0) }.diz(fala)
+        }
+        return vistas
+    }
+
+    /** Ele já escolheu Pix e voltou do resumo para mudar alguma coisa: o pedido continua sem estar gravado, e a chave na mão seria dinheiro pago por nada. */
+    @Test fun quemJaEscolheuPixEVoltouDoResumoNaoRecebeAChave() {
+        val telas = depoisDoResumoNoPix(); val partes = telas.values.map { it.s.pedido.parte }.toSet()
+        assertEquals("${telas.keys}", setOf(Parte.RESUMO, Parte.OBSERVACAO, Parte.MUDAR, Parte.RECEBER, Parte.BAIRRO, Parte.ENDERECO, Parte.CONFERE_ENDERECO, Parte.MONTANDO), partes)
+        assertTrue("a montagem tem mais de uma tela: ${telas.keys}", telas.keys.count { it.startsWith("MONTANDO") } >= 3)
+        for ((onde, parada) in telas) for (fala in listOf("chave", "manda a chave pix de novo", "qual o pix?")) for (outro in listOf(true, false)) {
+            val p = Papo().apply { s = parada.s }.let { if (outro) comPix(it) else it }; val antes = p.s.pedido; val tela = parada.fala!!.trim().lines().last(); p.diz(fala)
+            val nome = "$onde, outro=$outro, $fala: ${p.fala}"
+            assertFalse(nome, "pix@" in p.fala!!); assertTrue(nome, "assim que você confirmar" in p.fala!!.lines().first()); assertTrue(nome, p.d.effects.isEmpty()); assertEquals(nome, 0, p.s.invalidCount)
+            if (antes.parte != Parte.OBSERVACAO) { assertEquals(nome, antes, p.s.pedido); assertTrue("a pergunta volta: $nome", p.fala!!.trim().endsWith(tela)) } else assertEquals(nome, Parte.RESUMO, p.s.pedido.parte)
+        }
+    }
+
+    /** Sem Pix neste pedido, a chave só pode ser a do #14: antes de escolher o pagamento, e depois de trocar o Pix por dinheiro. */
+    @Test fun semPixNestePedidoAChaveContinuaSendoADoAberto() {
+        val passos = listOf("oi", "1", "1", "2", "1", "1", "pronto", "1", "1", "1", "Rua das Flores, 120"); val partes = mutableSetOf<Parte>()
+        for (n in 3..passos.size) {
+            val p = comPix(Papo().diz(*passos.take(n).toTypedArray())); val antes = p.s; partes += antes.pedido.parte
+            assertNull("${antes.pedido.parte}", antes.pedido.pagamento); p.diz("chave"); assertEquals("${antes.pedido.parte}", "pix@cantinadavila.exemplo", p.fala); assertEquals(antes, p.s)
+        }
+        assertEquals(setOf(Parte.MONTANDO, Parte.RECEBER, Parte.BAIRRO, Parte.ENDERECO, Parte.CONFERE_ENDERECO), partes)
+        for (volta in listOf("3", "4")) {
+            val p = comPix(noResumo("Pix").diz("4", "2", "sem troco")); assertEquals(Pagamento.DINHEIRO, p.s.pedido.pagamento)
+            p.diz(volta); assertTrue("${p.s.pedido.parte}", p.s.pedido.parte in setOf(Parte.MONTANDO, Parte.MUDAR)); assertEquals(volta, "pix@cantinadavila.exemplo", p.diz("chave").fala)
+        }
+    }
+
     /** O segundo vai em dinheiro ou no cartão: a chave só pode ser a do #14, e a pergunta de agora não se perde. */
     @Test fun comOSegundoEmDinheiroAChaveEDoPedidoAberto() {
         val chave = "*Chave Pix do pedido #14:* pix@cantinadavila.exemplo"
