@@ -159,6 +159,21 @@ private fun falaDeHorario(dito: String, loja: LojaNoTurno?): Boolean {
 private fun semNomes(texto: String, nomes: List<String>): String = nomes.map(::nomeSimples).filter { it.length >= 3 }.sortedByDescending { it.length }
     .fold(texto) { resto, nome -> resto.replace(Regex("\\b${Regex.escape(nome)}\\b"), " ") }
 
+/** Saúde: glúten, lactose e "não posso comer". Leite, açúcar, vegano e "sem carne" ficam de fora. */
+private val RESTRICAO = Regex("\\b(gluten|glutem|lactose)\\b|\\bnao (posso|pode) comer\\b(?! (ai|aqui|agora|hoje)\\b)")
+
+/**
+ * O nome de um prato, categoria ou opção da casa não é restrição: "Pizza sem glúten" é o que ela vende. [cardapio] `null`: sem a casa para
+ * olhar, o robô prefere chamar a pessoa.
+ */
+fun falaDeRestricao(dito: String, cardapio: CardapioDaCasa? = null): Boolean {
+    if (!RESTRICAO.containsMatchIn(dito)) return false
+    val c = cardapio ?: return true
+    val emUso = c.opcoes.filter { it.ativa }.map { it.opcaoDaCasaId }.toSet()
+    val nomes = c.itens.filter { it.ativo }.map { it.nome } + c.categorias.filter { it.ativa }.map { it.nome } + c.lista.filter { it.id in emUso }.map { it.nome }
+    return RESTRICAO.containsMatchIn(semNomes(dito, nomes))
+}
+
 /** "Quero o mesmo" repete. "O preço é o mesmo?" só pergunta, e não pode trocar o carrinho pelo último pedido. */
 private fun pedeRepetir(dito: String): Boolean = PEDE_REPETIR.containsMatchIn(dito) && !SO_COMPARA.containsMatchIn(dito) &&
     (PEDE_PARA_REPETIR.containsMatchIn(dito) || !('?' in dito || ehPergunta(dito) || dito.startsWith("sera que")))

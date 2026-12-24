@@ -853,6 +853,25 @@ class ConversaDoRestauranteTest {
         for (fala in listOf("boa noite", "vocês entregam no centro?", "1")) assertFalse(fala, naoPodeSumir(normalizeCommand(fala)))
     }
 
+    @Test fun glutenELactoseChamamAPessoa() {
+        val texto = "Para sua segurança, quem responde sobre alergia ou restrição alimentar é uma pessoa da casa. Já avisei, e alguém vai falar " +
+            "com você por aqui.\n\nPara voltar ao atendimento automático, mande 0."
+        for (fala in listOf("tem gluten?", "isso tem lactose?", "não posso comer cebola", "sou celíaco", "tenho intolerância a lactose")) {
+            val p = Papo("12:00").diz("oi", fala); assertEquals(fala, texto, p.fala); chamouACasa(fala, p)
+            val montando = naEntrega().diz(fala); assertEquals(fala, texto, montando.fala)
+        }
+        assertEquals(texto, recemEntregue().diz("cadê? era sem lactose").fala)
+        for (fala in listOf("não posso comer agora, que horas fecha?", "tem leite?", "tem opção sem carne?")) {
+            assertTrue(fala, Papo("12:00").diz("oi", fala).d.effects.isEmpty())
+        }
+    }
+
+    @Test fun perguntaNaMontagemContaENaTerceiraChamaACasa() {
+        val p = Papo("12:00").diz("oi", "1", "1")
+        repeat(2) { p.diz("serve quantas pessoas?"); assertTrue(p.fala, "Essa eu não sei responder." in p.fala!!); assertEquals(OrderStep.PEDIDO, p.s.step) }
+        p.diz("serve quantas pessoas?"); chamouACasa("terceira", p)
+    }
+
     @Test fun cobrancaDeDinheiroChamaACasa() {
         for (fala in listOf(
             "quero meu dinheiro", "quero o meu dinheiro", "quero meu pix", "paguei duas vezes", "paguei 2x", "paguei a mais", "mandei o pix duas vezes",

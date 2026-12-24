@@ -9,7 +9,7 @@ import java.util.Locale
 object TextosDaCasa {
     const val NOME_RUIM = "Não entendi seu nome. Mande só o nome, por favor. Exemplo: Ana Paula"
     const val PESSOA = "Certo! Já avisei a casa. Alguém vai responder por aqui.\n\nPara voltar ao atendimento automático, mande 0."
-    const val ALERGIA = "Para sua segurança, quem responde sobre alergia é uma pessoa da casa. Já avisei, e alguém vai falar com você por aqui.\n\n" +
+    const val ALERGIA = "Para sua segurança, quem responde sobre alergia ou restrição alimentar é uma pessoa da casa. Já avisei, e alguém vai falar com você por aqui.\n\n" +
         "Para voltar ao atendimento automático, mande 0."
     const val DESISTI = "Não consegui entender. Já avisei a casa, e alguém vai continuar por aqui.\n\nPara tentar de novo com o atendimento automático, mande 0."
     const val SO_PESSOA = "Para fechar este pedido, preciso de uma pessoa da casa. Já avisei, e seu pedido está guardado.\n\nPara voltar a ele, mande 0."
@@ -59,6 +59,10 @@ object TextosDaCasa {
         "Pronto, esvaziei o pedido que você estava montando. O pedido #$enviado continua com a casa. Para cancelar o #$enviado, mande *falar com a casa*."
 
     fun recado(numero: Int) = "Avisei a casa para ler sua mensagem sobre o pedido #$numero.\n\nPara fazer outro pedido, mande 0."
+
+    /** No lugar do "Não entendi" quando ele fez uma pergunta que o robô não sabe. */
+    const val NAO_SEI = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o número."
+    const val NAO_SEI_ENDERECO = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o endereço."
 
     fun cancelado(numero: Int) = "O pedido #$numero foi cancelado."
 

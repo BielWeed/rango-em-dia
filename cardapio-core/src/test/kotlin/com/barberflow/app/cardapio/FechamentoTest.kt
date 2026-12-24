@@ -710,4 +710,59 @@ class FechamentoTest {
         val c = Fechando(casa).comeca(); val tela = c.p.montagem.tela
         c.diz("abertas?"); assertEquals(tela, c.p.montagem.tela); assertNull(c.p.montagem.categoriaId)
     }
+
+    private fun avisoDoNumero(c: Fechando, nome: String) = "$nome é o número ${c.opcoes.indexOfFirst { it.startsWith(nome) } + 1}. Para escolher, mande o número."
+
+    @Test fun nomeComInterrogacaoNaoMarcaNemSoma() {
+        for (dito in listOf("frango grelhado?", "tem frango grelhado?", "tem mistura de frango grelhado?")) {
+            val c = Fechando(marmita()).comeca().faz("Marmita", "M,")
+            val antes = c.p.montagem
+            val esperado = avisoDoNumero(c, "Frango grelhado")
+            c.diz(dito)
+            assertEquals(dito, esperado, c.avisos); assertEquals(dito, antes.rascunho, c.p.montagem.rascunho); assertEquals(dito, antes.tela, c.p.montagem.tela)
+            assertTrue(dito, c.falar.entendeu); assertTrue(dito, c.falar.duvida)
+        }
+        // Sem "?" escolhe; número com "?" fica como antes.
+        val c = Fechando(marmita()).comeca().faz("Marmita", "M,")
+        c.diz("1?"); assertEquals("Não entendi. Responda só com o número.", c.avisos); assertFalse(c.falar.duvida)
+        c.diz("frango grelhado"); assertEquals("aco", c.p.montagem.etapaId)
+        // Item com perguntas continua abrindo a tela dele.
+        val item = Fechando(marmita()).comeca(); val tela = item.p.montagem.tela
+        item.diz("marmita?"); assertNotNull(item.p.montagem.rascunho); assertFalse(item.p.montagem.tela == tela)
+        // Item que iria direto ao carrinho só é apontado.
+        val direto = Fechando(esfirras()).comeca(); direto.diz("carne?")
+        assertEquals(avisoDoNumero(direto, "Carne"), direto.avisos); assertTrue(direto.p.montagem.carrinho.isEmpty()); assertTrue(direto.p.montagem.escolhidos.isEmpty())
+        // Borda, que soma preço.
+        val borda = Fechando(pizza()).comeca().faz("Pizza", "Grande", "Calabresa")
+        for (dito in listOf("cheddar?", "tem borda de cheddar?")) {
+            val antes = borda.p.montagem.rascunho; borda.diz(dito)
+            assertEquals(dito, avisoDoNumero(borda, "Cheddar"), borda.avisos); assertEquals(dito, antes, borda.p.montagem.rascunho)
+        }
+    }
+
+    @Test fun perguntaQueORoboNaoSabeEnsinaAChamarACasa() {
+        val sabe = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o número."
+        for (dito in listOf("serve quantas pessoas", "vem com talher?", "qual e o tamanho", "quantos pedacos", "o que vem", "e apimentado?")) {
+            val c = Fechando(marmita()).comeca().faz("Marmita")
+            c.diz(dito); assertEquals(dito, sabe, c.avisos); assertFalse(dito, c.falar.entendeu)
+        }
+        for (dito in listOf("quero aquele", "2?", "abacaxi")) {
+            val c = Fechando(marmita()).comeca().faz("Marmita")
+            c.diz(dito); assertEquals(dito, "Não entendi. Responda só com o número.", c.avisos)
+        }
+        // Nas escolhas do fechamento também.
+        val c = marmitaPronta().faz("Fechar"); c.diz("serve quantas pessoas?"); assertEquals(sabe, c.avisos); assertFalse(c.falar.entendeu)
+    }
+
+    @Test fun perguntaNoEnderecoNaoViraARua() {
+        val aviso = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o endereço."
+        for (dito in listOf("serve quantas pessoas?", "vem com talher", "quantos pedacos", "qual e o tamanho", "o que vem", "vem talher?")) {
+            val c = marmitaPronta().faz("Fechar", "Entregar", "Centro"); c.diz(dito)
+            assertEquals(dito, aviso, c.avisos); assertEquals(dito, Parte.ENDERECO, c.parte); assertEquals(dito, "", c.p.endereco.orEmpty()); assertFalse(dito, c.falar.entendeu)
+        }
+        for (dito in listOf("Rua das Flores, sem número, ok?", "Vem Viver, bloco B", "Leva e Traz, casa amarela", "Qualidade de Vida, casa azul", "Serve quantas, 10")) {
+            val c = marmitaPronta().faz("Fechar", "Entregar", "Centro"); c.diz(dito)
+            assertEquals(dito, dito, c.p.endereco)
+        }
+    }
 }

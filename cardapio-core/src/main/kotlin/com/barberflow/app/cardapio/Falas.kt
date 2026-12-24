@@ -109,6 +109,9 @@ internal object Avisos {
     )
 
     fun quantidadesJuntas(quantas: Int): String = "Mande os $quantas números na mesma mensagem, com espaço."
+    /** "Requeijão?": o nome com interrogação só pergunta. */
+    fun qualNumero(nome: String, numero: Int) = "$nome é o número $numero. Para escolher, mande o número."
+
     fun motivo(motivo: MotivoRuim, limite: Limite, detalhe: String): String = when (motivo) {
         MotivoRuim.NAO_ENTENDI -> "Não entendi. Responda só com o número."
         MotivoRuim.FORA_DA_LISTA -> "Não achei esse número na lista."

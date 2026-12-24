@@ -419,4 +419,20 @@ class DuvidasTest {
         }
         assertEquals(setOf(Recebimento.RETIRADA), recebimentoFalado("vou retirar ai", loja))
     }
+
+    @Test fun glutenELactoseSaoComAPessoaMenosNoNomeDoPrato() {
+        val pizza = pizza().let { it.copy(itens = it.itens + it.itens.first().copy(id = "sg", nome = "Pizza sem glúten")) }
+        val sorvete = pizza().let { it.copy(itens = listOf(it.itens.first().copy(id = "so", nome = "Sorvete"))) }
+        for (d in listOf("pizza sem gluten", "tem pizza sem gluten?", "quero 2 pizza sem gluten")) assertFalse(d, falaDeRestricao(d, pizza))
+        for (d in listOf("a pizza sem gluten tem lactose?", "isso tem gluten?", "nao posso comer cebola", "meu filho nao pode comer isso", "tem glutem?")) {
+            assertTrue(d, falaDeRestricao(d, pizza))
+        }
+        assertTrue(falaDeRestricao("tem sorvete sem lactose?", sorvete))
+        // Sem a casa para olhar, o robô prefere chamar a pessoa.
+        assertTrue(falaDeRestricao("tem pizza sem gluten?"))
+        for (d in listOf(
+            "nao posso comer ai, entregam?", "nao posso comer aqui", "nao posso comer agora", "nao pode comer hoje", "tem leite?", "tem acucar?",
+            "tem opcao vegana?", "quero sem carne", "nao posso ir buscar", "o que da pra comer?",
+        )) assertFalse(d, falaDeRestricao(d, pizza))
+    }
 }
