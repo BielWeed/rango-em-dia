@@ -207,7 +207,9 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             q = q.semEndereco().copy(recebimento = null)
         }
         if (abaixo && jeitos == listOf(Recebimento.ENTREGA)) return carrinho(q, ditos + telas.faltaParaOMinimo(subtotal, retira = false))
-        if (q.recebimento == Recebimento.ENTREGA && q.bairroId != null && bairro(q) == null) {
+        // Quem voltou ao carrinho está sem "entregar" escolhido, mas com o bairro guardado: se a entrega virou o único jeito, confere também.
+        val vaiDeEntrega = q.recebimento == Recebimento.ENTREGA || (q.recebimento == null && jeitos == listOf(Recebimento.ENTREGA))
+        if (vaiDeEntrega && q.bairroId != null && bairro(q) == null) {
             ditos += TelasDoFechamento.SEM_BAIRRO
             q = q.semEndereco()
         }

@@ -765,4 +765,19 @@ class FechamentoTest {
             assertEquals(dito, dito, c.p.endereco)
         }
     }
+
+    @Test fun bairroQueSumiuNaoDerrubaQuandoAEntregaViraOUnicoJeito() {
+        val aviso = "A casa não está mais entregando nesse bairro."
+        // O mínimo subiu na hora de confirmar: volta ao carrinho sem o "entregar", guardando o bairro e a rua.
+        val c = noResumo().casa { it.copy(minimoCents = 3_000) }.diz("1")
+        assertEquals(Tela.CARRINHO, c.p.montagem.tela); assertNull(c.p.recebimento); assertEquals("centro", c.p.bairroId)
+        c.casa { l -> l.copy(minimoCents = 0, retirada = null, bairros = l.bairros.filter { it.id != "centro" }) }.faz("Fechar")
+        assertEquals(Parte.BAIRRO, c.parte); assertTrue(c.avisos, aviso in c.avisos); assertNull(c.p.bairroId); assertNull(c.p.endereco)
+        assertEquals(Parte.RESUMO, c.faz("Jardim América", "Rua das Acácias, 10", "Está certo").parte)
+        // Com retirada ainda de pé, a pergunta de como receber continua como antes.
+        val outro = noResumo().casa { it.copy(minimoCents = 3_000) }.diz("1")
+        outro.casa { l -> l.copy(minimoCents = 0, bairros = l.bairros.filter { it.id != "centro" }) }.faz("Fechar")
+        assertEquals(Parte.RECEBER, outro.parte); assertFalse(outro.avisos, aviso in outro.avisos)
+        outro.faz("Entregar"); assertEquals(Parte.BAIRRO, outro.parte); assertTrue(outro.avisos, aviso in outro.avisos)
+    }
 }
