@@ -1408,6 +1408,8 @@ class PedidosScreenTest : ShellHarness() {
     fun `erased client still omits phone in courier text even when conversation had detected phone`() {
         val created = runBlocking {
             val order = createAnaCashOrder()
+            // O botão do entregador só existe depois de aceitar.
+            assertTrue(OrderStore(db).moveStatus(order.order.id, OrderStatus.ACCEPTED, fixedNow) is StatusChangeResult.Moved)
             db.dao().saveMessagingBinding(MessagingBindingEntity(chatAna, "Ana Zap", "cli-ana", paused = false, lastSeenAt = fixedNow, detectedPhone = "5534977776666"))
             db.dao().saveClient(db.dao().client(order.order.clientId!!)!!.copy(anonymizedAt = fixedNow))
             order

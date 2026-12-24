@@ -135,7 +135,8 @@ class RestauranteWhatsAppTest {
         val catalog = RoomCatalogRepository(db)
         val store = RoomStoreRepository(db)
         store.saveSettings(sample.settings.copy(isOpen = true, useSchedule = false))
-        sample.neighborhoods.forEach { store.saveNeighborhood(it) }
+        // "Centro" fica para a casa: dois bairros ativos com o mesmo nome são recusados.
+        sample.neighborhoods.filter { it.name != "Centro" }.forEach { store.saveNeighborhood(it) }
         sample.categories.forEach { catalog.saveCategory(it) }
         sample.products.forEach { assertTrue(catalog.saveProduct(it)) }
         sample.variants.forEach { assertTrue(catalog.saveVariant(it)) }
