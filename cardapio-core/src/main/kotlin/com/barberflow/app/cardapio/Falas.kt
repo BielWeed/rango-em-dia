@@ -164,9 +164,9 @@ fun preparoDaLinha(l: LinhaDoCarrinho): List<ParteDoPreparo> {
             d.opcoes.flatMap { o -> listOf(ParteDoPreparo("1/${d.opcoes.size} ${maiuscula(limpo(o.nome))}")) + semDe(o.id) }
         } else {
             val lista = nomes.mapIndexed { i, n -> if (i == 0) n else minuscula(n) }.joinToString(", ")
-            val texto = when (d.jeito) {
-                Jeito.A_MAIS -> "A mais: ${nomes.joinToString(", ") { minuscula(it) }}"
-                Jeito.COM_NOME -> if (jaDizAEtapa(d)) maiuscula(lista) else "${maiuscula(limpo(d.etapa))}: ${nomes.joinToString(", ") { minuscula(it) }}"
+            val texto = when {
+                levaONome(d) -> "${maiuscula(nomeDaPergunta(d))}: ${nomes.joinToString(", ") { minuscula(it) }}"
+                d.jeito == Jeito.A_MAIS -> "A mais: ${nomes.joinToString(", ") { minuscula(it) }}"
                 else -> maiuscula(lista)
             }
             listOf(ParteDoPreparo(texto)) + d.opcoes.flatMap { o -> semDe(o.id, o.nome.takeIf { d.opcoes.size > 1 }) }
@@ -176,7 +176,16 @@ fun preparoDaLinha(l: LinhaDoCarrinho): List<ParteDoPreparo> {
 }
 
 /** "Borda de requeijão" na pergunta "borda" já diz tudo: "Borda: borda de requeijão" repete. */
-private fun jaDizAEtapa(d: DetalheDaEtapa) = d.opcoes.isNotEmpty() && d.opcoes.all { minuscula(limpo(it.nome)).startsWith(minuscula(limpo(d.etapa))) }
+private fun jaDizAEtapa(d: DetalheDaEtapa) = d.opcoes.isNotEmpty() && d.opcoes.all { minuscula(limpo(it.nome)).startsWith(minuscula(nomeDaPergunta(d))) }
+
+/** "Quer talher?" antes da resposta é "Quer talher". */
+private fun nomeDaPergunta(d: DetalheDaEtapa) = limpo(d.etapa).trimEnd { it == '?' || it == ':' || it.isWhitespace() }
+
+/** Respostas que sozinhas não dizem nada a quem prepara. Vale a resposta inteira: "Sem gelo" se explica. O nome chega aqui sem acento. */
+private val NAO_SE_EXPLICA = Regex("sim|nao|com|sem|quero|nao quero|nenhuma?|normal|pouco|medio|muito|ambos|os dois|\\d+([.,]\\d+)?")
+
+/** "Borda: catupiry" e "Quer talher: sim": a que cobra e só aceita uma sempre leva o nome; as outras, quando alguma resposta não se explica. */
+private fun levaONome(d: DetalheDaEtapa) = !jaDizAEtapa(d) && (d.jeito == Jeito.COM_NOME || d.opcoes.any { NAO_SE_EXPLICA.matches(nomeSimples(limpo(it.nome))) })
 
 private fun partes(l: LinhaDoCarrinho, semPrimeiro: Boolean = false): List<String> {
     val sem = l.sem.groupBy { it.chave.substringBefore('/') }
@@ -184,11 +193,12 @@ private fun partes(l: LinhaDoCarrinho, semPrimeiro: Boolean = false): List<Strin
     fun opcao(o: OpcaoEscolhida) = (listOf(minuscula(limpo(o.nome))) + if (semPrimeiro) emptyList() else semDe(o.id)).joinToString(" ")
     val escolhas = l.retrato.detalhes.filter { it.jeito != Jeito.TAMANHO }.map { d ->
         val nomes = d.opcoes.map(::opcao)
-        when (d.jeito) {
-            Jeito.METADES -> when (nomes.size) { 1 -> nomes.single(); 2 -> nomes.joinToString(", ") { "metade $it" }; else -> nomes.joinToString(", ") { "1/${nomes.size} $it" } }
-            Jeito.A_MAIS -> "com ${emLista(nomes)} a mais"
-            Jeito.COM_NOME -> if (jaDizAEtapa(d)) emLista(nomes) else "${limpo(d.etapa)}: ${emLista(nomes)}"
-            else -> nomes.joinToString(", ")
+        val lista = if (d.jeito == Jeito.LISTA) nomes.joinToString(", ") else emLista(nomes)
+        when {
+            d.jeito == Jeito.METADES && nomes.size > 1 -> nomes.joinToString(", ") { if (nomes.size == 2) "metade $it" else "1/${nomes.size} $it" }
+            levaONome(d) -> "${nomeDaPergunta(d)}: $lista"
+            d.jeito == Jeito.A_MAIS -> "com $lista a mais"
+            else -> lista
         }
     }
     if (!semPrimeiro) return escolhas + listOf(semDe("item").joinToString(", ")).filter { it.isNotEmpty() }

@@ -260,7 +260,7 @@ internal object OrderMessages {
 
     private fun formatCourierItemLine(item: OrderItem): String = buildString {
         val product = item.productNameSnapshot.trim()
-        val variant = item.variantLabelSnapshot.trim()
+        val variant = detalheEscrito(item)
         append("• ")
         append(item.quantity)
         append("x ")

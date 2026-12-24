@@ -18,6 +18,7 @@ import com.barberflow.app.clientesconversas.formatDiaMesCurto
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.cardapio.ParteDoPreparo
 import com.barberflow.app.cardapio.Recebimento
+import com.barberflow.app.cardapio.detalheDaLinha
 import com.barberflow.app.cardapio.hora
 import com.barberflow.app.cardapio.preparoDaLinha
 import com.barberflow.app.conversation.HumanWaiting
@@ -499,9 +500,13 @@ private fun formatClockTime(epochMs: Long, zone: ZoneId): String {
     return "$hour:$minute"
 }
 
+/** As escolhas do item, escritas agora a partir da linha gravada: o pedido antigo sai como o novo. A linha que não abre fica com o texto da época. */
+internal fun detalheEscrito(item: OrderItem): String =
+    (PedidoCodec.decodeLinha(item.detailsJson)?.let { detalheDaLinha(it).orEmpty() } ?: item.variantLabelSnapshot).trim()
+
 private fun formatCardItemLine(item: OrderItem): String = buildString {
     val product = item.productNameSnapshot.trim()
-    val variant = item.variantLabelSnapshot.trim()
+    val variant = detalheEscrito(item)
     append(item.quantity)
     append('×')
     append(' ')
