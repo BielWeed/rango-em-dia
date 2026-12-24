@@ -449,7 +449,23 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
     /** O nome inteiro do bairro vale mesmo se ele está em outra página da lista. */
     private fun bairroPeloNome(escrito: String): Bairro? = nomeSimples(escrito).let { dito ->
-        loja.bairros.filter { nomeSimples(it.nome) == dito }.ifEmpty { loja.bairros.filter { nomeSimples(it.nome) == dito.replace(NO_BAIRRO, "") } }.singleOrNull()
+        loja.bairros.filter { nomeSimples(it.nome) == dito }.ifEmpty { loja.bairros.filter { nomeSimples(it.nome) == dito.replace(NO_BAIRRO, "") } }
+            .ifEmpty { listOfNotNull(bairroNoComeco(escrito)) }.singleOrNull()
+    }
+
+    /**
+     * "Moro no Centro", "Centro, rua das Flores 120": o começo da frase é o nome inteiro de um bairro. O resto não vira endereço, que é a
+     * próxima pergunta. Outro bairro na frase, ou de nome parecido ("Centro Norte"), pergunta e "vou buscar" não escolhem: a taxa seria outra.
+     */
+    private fun bairroNoComeco(escrito: String): Bairro? {
+        val dito = nomeSimples(escrito)
+        val partes = dito.split(',').map(String::trim)
+        val resto = partes.drop(1)
+        if ('?' in escrito || partes.any(::ehPergunta) || resto.any { DESDIZ.matches(it) || OUTRO_ASSUNTO.containsMatchIn(it) }) return null
+        val comeco = partes.first().replace(CORTESIA_NO_FIM, "").replace(MORO, "")
+        val achado = loja.bairros.filter { b -> nomeSimples(b.nome).let { it == comeco || it == comeco.replace(NO_BAIRRO, "") } }.singleOrNull() ?: return null
+        val nome = nomeSimples(achado.nome); val semEle = dito.replaceFirst(nome, " ")
+        return achado.takeIf { loja.bairros.none { b -> b != achado && nomeSimples(b.nome).let { citado(semEle, it) || citado(it, nome) } } }
     }
 
     /** "Está certo?" pede um "sim" escrito. Só a palavra sozinha: "sim, mas é casa 2" não confirma nada. No resumo, "não" não diz o que mudar. */
@@ -691,6 +707,11 @@ fun confirmaOResumo(texto: String): Boolean =
     numeroSozinho(texto) == 1 || texto.replace(ESPACOS, " ").trim().lowercase().trimEnd('.', '!').let { it in SIM || it in CONFIRMA }
 
 private val NO_BAIRRO = Regex("^(e )?((no|na|em) )?(o )?(bairro )?((do|da|de) )?")
+/** Só antes de "no" ou "na": "perto do centro" não é o Centro. */
+private val MORO = Regex("^(eu )?(moro|fica|e|eh) (?=(no|na|em) )")
+private val CORTESIA_NO_FIM = Regex("( (muito|obrigad[oa]|obg|brigad[oa]|valeu|vlw|por favor|pf|pfv|ok|viu))+$")
+private val DESDIZ = Regex("nao|(nao (e|eh|quero)|ou) .*")
+private val OUTRO_ASSUNTO = Regex("\\b(buscar|busco|retirar|retiro|retirada|falar com|atendente)\\b")
 private val QUERO = Regex("^(eu )?(quero|queria|vou querer|vou de|pode ser|me ve|manda|coloca|bota) ")
 private val ARTIGO = Regex("^(o|a|um|uma|de) ")
 private val PARA_ENTREGAR = Regex("(e |eh )?((para|pra) )?(entrega|entregar|entregue)")

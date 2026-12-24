@@ -896,12 +896,13 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, say("1"))
         assertEquals(SendResult.Sent, say("📷 Foto", mediaKind = MediaKind.IMAGE))
         assertEquals(listOf(AttentionReason.MEDIA, AttentionReason.PIX_RECEIPT), motivos())
-        for (ruim in listOf("0", "77", "78", "79")) say(ruim)
+        // Com pedido na casa, número solto é o que faltou do endereço, e chama a casa de primeira.
+        for (ruim in listOf("0", "abacate", "acerola", "pitanga")) say(ruim)
         assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("Não consegui entender. Já avisei a casa"))
         assertTrue("a casa foi chamada", avisos.last() is OwnerNotice.StoreRequested)
         assertEquals("quem errou três vezes volta com o 0", SendResult.Sent, say("0"))
         assertTrue(fake.sent.last().second, fake.sent.last().second.contains("1 Fazer pedido"))
-        assertEquals("depois do 0, um erro não cala o robô", SendResult.Sent, say("88"))
+        assertEquals("depois do 0, um erro não cala o robô", SendResult.Sent, say("abacate"))
     }
 
     @Test
