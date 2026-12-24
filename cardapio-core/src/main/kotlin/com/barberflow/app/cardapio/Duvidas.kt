@@ -277,8 +277,9 @@ fun menuEmPalavras(dito: String, loja: LojaNoTurno, temPedido: Boolean = false, 
     // Pedido inteiro numa mensagem ("quero 2 marmitas..., pix") abre o cardápio em vez de responder dúvida de pagamento.
     pedidoEmFrase(dito, loja) && (soCompra || (PEDIR_TALVEZ.containsMatchIn(dito) && citaOCardapio(dito, loja))) -> EmPalavras.PEDIR
     !temPedido && pedeComPromocao(dito, loja) -> EmPalavras.PEDIR
+    soCompra && pedidoComDuvida(dito, loja) -> EmPalavras.PEDIR
     respostaDaCasa(dito, loja, comPromocao = !temPedido) != null -> null
-    citaOCardapio(dito, loja) -> EmPalavras.PEDIR
+    citaOCardapio(dito, loja) || (soCompra && escreveOPedido(dito, loja)) -> EmPalavras.PEDIR
     PEDIR_TALVEZ.containsMatchIn(dito) -> if (temPedido) EmPalavras.RECADO else EmPalavras.PEDIR
     else -> null
 }
@@ -391,14 +392,37 @@ private fun citaOCardapio(dito: String, loja: LojaNoTurno): Boolean {
     return nomes.any { citado(dito, nomeSimples(it)) || citado(dito, nomeSimples(it).removeSuffix("s")) }
 }
 
-/** "2 marmitas", "uma de calabresa": quantidade e o nome de um prato, categoria ou sabor. "As 2 marmitas" é o que já foi pedido. */
-private fun dizQuantos(dito: String, loja: LojaNoTurno): Boolean {
+/** Prato, categoria ou sabor: o que se pede pelo nome. */
+private fun nomesDoPedido(loja: LojaNoTurno): List<String> {
     val c = loja.casa.cardapio
     val sabores = c.etapas.filter { it.ativa && it.tipo == TipoEtapa.SABORES }.map { it.id }.toSet().let { s -> c.opcoes.filter { it.ativa && it.etapaId in s }.map { it.opcaoDaCasaId }.toSet() }
     val nomes = c.categorias.filter { it.ativa }.map { it.nome } + c.itens.filter { it.ativo }.map { it.nome } + c.lista.filter { it.id in sabores }.map { it.nome }
-    val frase = semHifen(dito)
     return nomes.map { semHifen(nomeSimples(it)) }.flatMap { listOf(it, it.removeSuffix("s")) }.filter { it.length >= 3 }.distinct()
-        .any { nome -> Regex("$QUANTIDADE_ANTES${Regex.escape(nome)}s?\\b").findAll(frase).any { it.groupValues[1].isEmpty() } }
+}
+
+private const val DIZ_O_QUE_QUER = ",|\\b(?:sem|\\d+x?|uma?|dois|duas|tres|quatro|cinco|seis|meia|meio)\\b"
+private val DESCREVE = Regex("$DIZ_O_QUE_QUER|\\bcom\\b")
+private val DESCREVE_BEM = Regex(DIZ_O_QUE_QUER)
+/** "Boa noite, marmita, por favor" é só "marmita". */
+private val EDUCACAO = Regex("^((oi+|ola|opa|bom dia|boa tarde|boa noite|e ai|tudo bem)\\b\\W*)+|(\\W+(por favor|pf|pfv|(muito )?obrigad[oa]))+\\W*$")
+
+/**
+ * "2 marmitas sem cebola", "marmita grande de frango": ele escreveu o pedido, e pode achar que foi anotado. "Marmita" sozinho só quer ver a
+ * lista, e pergunta não é pedido.
+ */
+fun escreveOPedido(dito: String, loja: LojaNoTurno): Boolean = EDUCACAO.replace(dito, "").let { oQue ->
+    '?' !in dito && !ehPergunta(oQue) && !QUER_SABER.containsMatchIn(dito) && !NAO_E_COMPRA.containsMatchIn(dito) &&
+        (DESCREVE.containsMatchIn(oQue) || oQue.split(' ').count { p -> p.any(Char::isLetterOrDigit) } >= 4) && nomesDoPedido(loja).any { citado(oQue, it) || citado(oQue, it + "s") }
+}
+
+/** "Marmita grande, frango, arroz. Cartão na entrega": o pedido vence a dúvida de pagamento e de taxa. "Entrega de marmita no Centro" não. */
+private fun pedidoComDuvida(dito: String, loja: LojaNoTurno): Boolean = escreveOPedido(dito, loja) && DESCREVE_BEM.containsMatchIn(EDUCACAO.replace(dito, "")) &&
+    !QUER_PAGAR.containsMatchIn(dito) && !falaDeHorario(dito, loja)
+
+/** "2 marmitas", "uma de calabresa": quantidade e o nome de um prato, categoria ou sabor. "As 2 marmitas" é o que já foi pedido. */
+private fun dizQuantos(dito: String, loja: LojaNoTurno): Boolean {
+    val frase = semHifen(dito)
+    return nomesDoPedido(loja).any { nome -> Regex("$QUANTIDADE_ANTES${Regex.escape(nome)}s?\\b").findAll(frase).any { it.groupValues[1].isEmpty() } }
 }
 
 /** Hífen vale espaço, e nome de duas palavras também se escreve junto ("xtudo"). */

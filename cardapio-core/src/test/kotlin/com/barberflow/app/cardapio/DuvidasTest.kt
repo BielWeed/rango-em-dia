@@ -428,16 +428,41 @@ class DuvidasTest {
         }
         for (d in listOf(
             "aceita pix?", "quanto a entrega no centro?", "aceita pix pra 2 marmitas", "voces entregam 2 marmitas no centro", "uma marmita, voces entregam no centro", "quanto a entrega de 2 marmitas no centro",
-            "quanto fica 2 marmitas no pix", "posso pagar 2 marmitas no pix", "as 2 marmitas, pix", "uma marmita, demora muito", "uma marmita, onde fica", "2 marmitas g, aceita pix?", "troco pra 100",
+            "quanto fica 2 marmitas no pix", "posso pagar 2 marmitas no pix", "boa tarde, entrega de marmita no centro", "pagamento da marmita no pix", "uma marmita, demora muito", "uma marmita, onde fica", "2 marmitas g, aceita pix?", "troco pra 100",
         )) { assertFalse(d, pedidoEmFrase(d, loja)); assertNull(d, menuEmPalavras(d, loja)); assertNotNull(d, respostaDaCasa(d, loja)) }
         val pizzaria = Fechando(pizza()).loja
         for (d in listOf("uma calabresa grande e um guarana 2l, troco pra 100", "manda uma calabresa grande, troco pra 100", "2 de calabresa, pix", "uma calabresa", "uma portuguesa e uma calabresa pra entregar no centro"))
             assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, pizzaria))
-        for (d in listOf("a calabresa, pix", "aceita pix na calabresa?", "nao quero calabresa", "tem calabresa, aceita pix?")) assertNull(d, menuEmPalavras(d, pizzaria))
+        for (d in listOf("aceita pix na calabresa?", "nao quero calabresa", "tem calabresa, aceita pix?")) assertNull(d, menuEmPalavras(d, pizzaria))
         // Sabor desligado não é da casa. Com pedido nela, o sabor continua sendo recado.
         assertNull(menuEmPalavras("uma calabresa", Fechando(pizza().opcao("sab.calabresa") { it.copy(ativa = false) }).loja))
         assertEquals(EmPalavras.RECADO, menuEmPalavras("manda uma calabresa", pizzaria, temPedido = true))
         assertNull(menuEmPalavras("uma calabresa", pizzaria, temPedido = true)); assertNull(menuEmPalavras("2 marmitas g, pix", loja, temPedido = true))
+    }
+
+    @Test fun fraseComOPedidoInteiroSeReconhece() {
+        val pizzaria = Fechando(pizza()).loja
+        for (d in listOf(
+            "quero 2 marmitas", "marmita sem salada", "marmita com frango", "uma marmita", "marmita grande de frango", "boa noite, marmita com frango", "marmita g, frango, arroz. cartao na entrega", "as 2 marmitas, pix", "marmita com frango, troco pra 20", "quero uma marmita, nao precisa de talher",
+        )) { assertTrue(d, escreveOPedido(d, loja)); assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja)) }
+        for (d in listOf("calabresa sem cebola", "calabresa com borda", "uma calabresa", "quero calabresa e portuguesa")) { assertTrue(d, escreveOPedido(d, pizzaria)); assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, pizzaria)) }
+        for (d in listOf(
+            "marmita", "boa noite, marmita", "oi, marmita, por favor", "marmita, obrigada", "quero marmita", "cardapio", "quero pedir", "tem marmita?", "quero fazer um pedido", "sem cebola", "quanto fica 2 marmitas", "voces fazem marmita com bife", "2 marmitas, aceita pix?",
+            "quero saber o valor da marmita", "rua das flores, 120",
+        )) assertFalse(d, escreveOPedido(d, loja))
+        assertFalse(escreveOPedido("calabresa", pizzaria)); assertFalse(escreveOPedido("tem calabresa com borda?", pizzaria))
+        // Com pedido na casa, "calabresa sem cebola" é recado, e não compra.
+        assertNull(menuEmPalavras("calabresa com borda", pizzaria, temPedido = true))
+    }
+
+    /** O aviso promete que o recado vai no fim: o resumo sempre oferece a observação, na entrega e na retirada. */
+    @Test fun oResumoSempreOfereceAObservacao() {
+        for (jeito in listOf("Entregar", "Retirar")) {
+            val c = marmitaPronta().faz("Fechar", jeito); if (jeito == "Entregar") c.faz("Centro", "Rua das Flores, 120", "Está certo"); c.faz("Pix")
+            assertEquals(Parte.RESUMO, c.parte); assertTrue(c.texto, "Escrever uma observação" in c.texto)
+        }
+        val soRetira = marmitaPronta().casa { it.copy(entrega = null, pagamentos = setOf(Pagamento.PIX)) }.faz("Fechar")
+        assertEquals(Parte.RESUMO, soRetira.parte); assertTrue(soRetira.texto, "Escrever uma observação" in soRetira.texto)
     }
 
     @Test fun aMesmaMisturaNaoRefazOUltimoPedido() {
