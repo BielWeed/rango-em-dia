@@ -1502,6 +1502,26 @@ class RestauranteWhatsAppTest {
         }
     }
 
+    /** O mesmo com o pedido que já está na casa: ela é chamada, e a rua fica como ele escreveu. */
+    @Test
+    fun `cancelling the previous order right after the address calls the house and keeps the cart`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); say("1"); val naCasa = requireNotNull(db.orders().newestOrderForClient("c-lucas")); val numero = naCasa.orderNumber
+        // Quem já recebeu um pedido pode montar outro com este em andamento.
+        db.orders().insertOrder(naCasa.copy(id = "o-entregue", orderNumber = numero + 1, status = "DELIVERED", createdAt = now - 5 * 86_400_000L))
+        for ((volta, fala) in listOf("cancela o pedido $numero", "cancela o anterior", "quero cancelar o que eu fiz").withIndex()) {
+            now += 120_000L; if (volta > 0) for (passo in listOf("0", "1", "cancelar")) say(passo)
+            // Ele já tem um endereço guardado: volta do resumo para escrever outro.
+            reachCart(); repeat(8) { when (pedido().parte) { Parte.ENDERECO -> Unit; Parte.RESUMO -> say("4"); Parte.CONFERE_ENDERECO -> say("2"); else -> say("1") } }
+            assertEquals(Parte.ENDERECO, pedido().parte)
+            now += 3_000L
+            processor().process(batch(event("Rua das Palmeiras, 45"), event(fala)))
+            assertEquals(fala, TextosDaCasa.pediuParaCancelar(numero), fake.sent.last().second)
+            assertTrue(fala, isWaitingForStoreNow(db, chat))
+            assertEquals(fala, "Rua das Palmeiras, 45", pedido().endereco); assertTrue(fala, pedido().montagem.carrinho.isNotEmpty())
+        }
+    }
+
     @Test
     fun `second goodbye does not replace the cancel confirmation`() = runBlocking<Unit> {
         seedCasaDaPraca()

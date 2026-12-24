@@ -166,6 +166,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             // Vaga, nota fiscal, fornecedor: já na primeira mensagem e com a casa fechada, porque quem escreve isso não quer cardápio.
             s.step != OrderStep.PEDIDO && s.step != OrderStep.LGPD_CONFIRM && assuntoDaCasa(dito, loja) -> pessoa(s, TextosDaCasa.PESSOA)
             isMenuCommand(dito) -> menu(s.copy(pedido = s.pedido.deVoltaAoMenu()), ctx, loja)
+            // O pedido que ele quer cancelar é o que já está com a casa: o que está montando espera por ele.
+            s.step == OrderStep.PEDIDO && aberto != null && cancelaOFeito(dito) -> pessoa(s, TextosDaCasa.pediuParaCancelar(qualCancela(dito, emAndamento(ctx))))
             // Antes de confirmar nada foi enviado: desistir só esvazia o carrinho.
             // No menu também: ele acabou de ler que os itens estão guardados. Com pedido na casa, "cancelar" é sobre aquele.
             (s.step == OrderStep.PEDIDO || (s.step == OrderStep.MAIN_MENU && aberto == null && s.pedido.montagem.carrinho.isNotEmpty())) && desiste(dito) -> menu(s.copy(pedido = Pedido()), ctx, loja, listOf(TextosDaCasa.esvaziei(aberto?.orderNumber)))
@@ -346,6 +348,12 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val c = loja.casa.cardapio
         return COMECA_COM_NUMERO.containsMatchIn(recado) || NOME_DE_COMIDA.matches(primeira) ||
             (primeira.length >= 4 && (c.itens.map { it.nome } + c.categorias.map { it.nome } + c.lista.map { it.nome }).any { normalizeCommand(it).substringBefore(' ') == primeira })
+    }
+
+    /** O número que ele disse, se está aberto; sem número, o único aberto. Na dúvida, nenhum: a casa lê a conversa. */
+    private fun qualCancela(dito: String, abertos: List<Order>): Int? {
+        val numero = CANCELA_O_FEITO.matchEntire(dito)?.groupValues?.get(1).orEmpty().filter { it.isDigit() }.toIntOrNull()
+        return if (numero == null) abertos.singleOrNull()?.orderNumber else numero.takeIf { n -> abertos.any { it.orderNumber == n } }
     }
 
     /** "Não quero mais a marmita" só vale como cancelar sem outro pedido começado: nele, ele só não quer aquilo. */
@@ -917,15 +925,27 @@ internal fun Pedido.guardado(): Pedido {
 internal fun Pedido.deVoltaAoMenu(): Pedido = guardado().let { if (it.recebimento == Recebimento.ENTREGA && it.endereco == null) it.copy(recebimento = null, bairroId = null) else it }
 
 /** "Não quero mais" fica de fora: na observação, no troco e na lista de adicionais ele só não quer aquilo, e o pedido inteiro sumiria. */
-private val DESISTE = Regex(
+private const val COMECA_A_CANCELAR =
     "\\W*(?:(?:oi+|ola|opa|bom dia|boa tarde|boa noite|moc[oa]|gente|desculpa|desculpe|entao|ah|olha|melhor|na verdade|por favor|pf|pfv|eu|voces|vcs|nao(?=[,.;!]))\\W+)*" +
         "(?:(?:quero|queria|gostaria de|preciso|prefiro|vou|vamos|posso|pode|podem|poderia|tem como|da pra|da para) )?" +
-        "(?:cancel(?:a|ar|e|em)|desist(?:o|i|ir))" +
-        "(?: (?:d?[oe] |d?ess[ea] |d?est[ea] )?(?:meu )?(?:pedido|tudo)(?: (?:que (?:eu )?(?:fiz|pedi|mandei)|anterior|antigo|passado|atual|inteiro|todo|(?:numero |n |#)?\\d{1,4}))?)?" +
-        "(?:\\W+(?:por favor|pf|pfv|favor|obrigad[oa]|viu|ai|ja|agora|logo|entao|mesmo|moc[oa]|(?:pra|para) mim))*" +
+        "(?:cancel(?:a|ar|e|em)|desist(?:o|i|ir))"
+private const val TERMINA_DE_CANCELAR =
+    "(?:\\W+(?:por favor|pf|pfv|favor|obrigad[oa]|viu|ai|ja|agora|logo|entao|mesmo|moc[oa]|(?:pra|para) mim))*" +
         // O motivo não muda o que ele quer.
-        "(?:\\W+(?:porque|pq|pois) .+)?\\W*",
+        "(?:\\W+(?:porque|pq|pois) .+)?\\W*"
+private val DESISTE = Regex(
+    COMECA_A_CANCELAR +
+        "(?: (?:d?[oe] |d?ess[ea] |d?est[ea] )?(?:meu )?(?:pedido|tudo)(?: (?:que (?:eu )?(?:fiz|pedi|mandei)|anterior|antigo|passado|atual|inteiro|todo|(?:numero |n |#)?\\d{1,4}))?)?" +
+        TERMINA_DE_CANCELAR,
 )
+private const val O_JA_FEITO = "que (?:eu )?(?:ja )?(?:fiz|pedi|mandei)(?: (?:hoje|ontem|antes|mais cedo))?|anterior|antigo|passado"
+/** "O pedido 14", "o anterior", "o que eu fiz": com outro em montagem, é o que já está com a casa. O grupo traz o número, se ele disse. */
+private val CANCELA_O_FEITO = Regex(
+    "$COMECA_A_CANCELAR (?:d?[oe] |d?ess[ea] |d?est[ea] )?(?:meu )?" +
+        "((?:pedido )?(?:$O_JA_FEITO|#\\d{1,4})|pedido (?:numero |n[º°o.]? ?)?\\d{1,4}|outro(?: pedido)?|(?:d?aquele|ultimo|primeiro) pedido)$TERMINA_DE_CANCELAR",
+)
+internal fun cancelaOFeito(normalizado: String): Boolean = CANCELA_O_FEITO.matches(normalizado)
+
 /**
  * Cancelar o pedido inteiro, na frase toda e em qualquer pergunta do pedido: nunca é endereço, nome nem observação. "Cancela a coca" fica de
  * fora, e "cancela porque o de ontem veio errado" ou "porque já paguei" também: esvaziar o carrinho engoliria o que a casa precisa ler.
