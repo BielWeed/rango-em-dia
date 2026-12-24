@@ -642,6 +642,22 @@ class FechamentoTest {
             "Estamos fechados agora.\nJantar: hoje a partir das 18h",
             TextosDaCasa.fechada(lojaEm(vespera14h05, almocoEJantar, CasaAgora()), guardado = false),
         )
+        // Com pedido na casa, o aviso diz que ele continua e ainda conta quando ela volta.
+        val continua = "Seu pedido continua valendo. Só não estamos recebendo pedido novo agora."
+        val meioDia = "2026-12-24T12:00:00"
+        fun comPedido(loja: LojaNoTurno, guardado: Boolean = false) = TextosDaCasa.fechada(loja, guardado = guardado, pedidoNaCasa = true)
+        assertEquals("$continua Voltamos em breve.", comPedido(lojaEm(meioDia, almocoEJantar, CasaAgora(pausa = Pausa.AteEuVoltar))))
+        assertEquals("$continua Quando abrirmos, é só mandar uma mensagem.", comPedido(lojaEm(vespera14h05, almocoEJantar, CasaAgora(pausa = Pausa.AteEuVoltar))))
+        assertEquals(
+            "$continua\nJantar: hoje a partir das 18h\nO pedido que você estava montando está guardado por 2 horas.",
+            comPedido(lojaEm(vespera14h05, almocoEJantar, CasaAgora()), guardado = true),
+        )
+        // Pronto para retirar: na pausa há gente na casa; fechada, o robô não sabe.
+        val buscar = "$continua\nPara saber até que horas dá para buscar, mande *falar com a casa*."
+        assertEquals(continua, TextosDaCasa.pedidoContinua(lojaEm(meioDia, almocoEJantar, CasaAgora(pausa = Pausa.AteEuVoltar)), paraRetirar = true))
+        assertEquals(buscar, TextosDaCasa.pedidoContinua(lojaEm(vespera14h05, almocoEJantar, CasaAgora()), paraRetirar = true))
+        assertEquals(buscar, TextosDaCasa.pedidoContinua(lojaEm(meioDia, almocoEJantar, CasaAgora(fechada = Acabou(null))), paraRetirar = true))
+        assertEquals(continua, TextosDaCasa.pedidoContinua(lojaEm(vespera14h05, almocoEJantar, CasaAgora()), paraRetirar = false))
     }
 
     /** Abertura a 7 dias ou mais ganha a data ("quinta-feira, 31/12"); até 6 dias fica só o dia da semana. */

@@ -93,8 +93,17 @@ object TextosDaCasa {
 
     fun localizacaoDoPedido(numero: Int) = "Recebi sua localização para o pedido #$numero. A casa vai ver por aqui."
 
-    /** Pausada, fechada na mão ou fora do horário. [guardado]: ele tem um pedido começado. */
-    fun fechada(loja: LojaNoTurno, guardado: Boolean, saudacao: String? = null): String {
+    /** Com pedido na casa, "estamos fechados" e "demos uma pausa" fariam parecer que ele também parou. */
+    private const val PEDIDO_CONTINUA = "Seu pedido continua valendo. Só não estamos recebendo pedido novo agora."
+
+    private val PARADA_OU_FECHADA = Regex("^(Demos uma pausa nos pedidos|Estamos fechados agora)\\.")
+
+    /** Embaixo da situação do pedido, com a casa fechada ou em pausa. [paraRetirar]: está pronto, e o robô não sabe se ainda há alguém lá. */
+    fun pedidoContinua(loja: LojaNoTurno, paraRetirar: Boolean): String =
+        PEDIDO_CONTINUA + if (paraRetirar && loja.casa.momento.estado != EstadoDaCasa.ABERTA) "\nPara saber até que horas dá para buscar, mande *falar com a casa*." else ""
+
+    /** Pausada, fechada na mão ou fora do horário. [guardado]: ele tem um pedido começado. [pedidoNaCasa]: ele já tem outro em andamento. */
+    fun fechada(loja: LojaNoTurno, guardado: Boolean, saudacao: String? = null, pedidoNaCasa: Boolean = false): String {
         val m = loja.casa.momento
         val abre = m.proxima
         // Parada fora do turno não promete a abertura normal: sem hora de volta não há previsão; com volta vale o mais tarde.
@@ -104,7 +113,7 @@ object TextosDaCasa {
             abre == null -> loja.voltaAs
             else -> maxOf(loja.voltaAs, abre.aceitaDe)
         }
-        val linhas = when {
+        val avisos = when {
             loja.casa.parada && m.estado == EstadoDaCasa.ABERTA ->
                 listOf("Demos uma pausa nos pedidos." + (loja.voltaAs?.let { " Voltamos ${dia(it, loja).takeIf { d -> d != "hoje" }?.plus(" ").orEmpty()}às ${hora(it, loja.casa.fuso)}." } ?: " Voltamos em breve."))
             quando == null -> listOf("Estamos fechados agora. Quando abrirmos, é só mandar uma mensagem.")
@@ -115,7 +124,8 @@ object TextosDaCasa {
                 listOf("Estamos fechados agora.", "$prefixo${dia(quando, loja, loja.casa.voltaMarcada)} a partir das ${hora(quando, loja.casa.fuso)}")
             }
         }
-        val guarda = if (guardado) listOf("Seu pedido está guardado por 2 horas.") else emptyList()
+        val linhas = if (pedidoNaCasa) listOf(avisos.first().replace(PARADA_OU_FECHADA, PEDIDO_CONTINUA)) + avisos.drop(1) else avisos
+        val guarda = if (guardado) listOf(if (pedidoNaCasa) "O pedido que você estava montando está guardado por 2 horas." else "Seu pedido está guardado por 2 horas.") else emptyList()
         return (listOfNotNull(saudacao) + linhas + guarda).joinToString("\n")
     }
 
