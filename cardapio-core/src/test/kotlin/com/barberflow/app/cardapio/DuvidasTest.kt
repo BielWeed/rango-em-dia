@@ -157,7 +157,7 @@ class DuvidasTest {
     }
 
     @Test fun opcaoDoMenuEmPalavras() {
-        for (d in listOf("quero ver o cardapio", "fazer pedido", "quero uma marmita", "marmita", "quanto e a marmita?", "tem de frango?", "me ve duas marmitas")) assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja))
+        for (d in listOf("vou querer outra igual", "quero ver o cardapio", "fazer pedido", "quero uma marmita", "marmita", "quanto e a marmita?", "tem de frango?", "me ve duas marmitas")) assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja))
         for (d in listOf("repetir", "o mesmo de sempre", "quero repetir o ultimo")) assertEquals(d, EmPalavras.REPETIR, menuEmPalavras(d, loja))
         for (d in listOf("quero falar com alguem", "atendente por favor", "tem algum humano ai")) assertEquals(d, EmPalavras.PESSOA, menuEmPalavras(d, loja))
         for (d in listOf("nao quero mais", "cancelar pedido", "aceita cartao?", "qual a taxa pro centro", "banana", "7", "")) assertNull(d, menuEmPalavras(d, loja))

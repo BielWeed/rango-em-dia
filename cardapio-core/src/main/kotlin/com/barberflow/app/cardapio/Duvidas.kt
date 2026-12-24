@@ -5,7 +5,7 @@ enum class EmPalavras { PEDIR, REPETIR, PESSOA, RECADO }
 
 private const val BAIRROS_NA_RESPOSTA = 8
 private val PEDIR_CLARO = Regex("\\b(cardapio|(fazer|faco) (um |o |meu )?(outro |novo )?pedido|(quero|queria) (um )?(outro|novo) pedido|(quero|queria|gostaria de|posso|vou|vim) (pedir|comprar))\\b")
-private val PEDIR_TALVEZ = Regex("\\b(quero|queria|gostaria|pedir|pedido|comprar|encomendar|tem|preco|precos|valor|valores|quanto|qual|quais|sabores|fome|manda|me ve)\\b")
+private val PEDIR_TALVEZ = Regex("\\b(quero|queria|gostaria|pedir|pedido|comprar|encomendar|tem|preco|precos|valor|valores|quanto|qual|quais|sabores|fome|manda|me ve|vou querer)\\b")
 private val MUDANCA = Regex("\\b(tir(a|ar|arem|em|e)|troc(a|ar|arem|quem|que)|mud(a|ar|arem|em|e)|alter(a|ar|arem|em|e)|sem)\\b")
 /** Correção de número ou endereço passado no pedido: "errei o número, é 125", "o endereço certo é Rua Nova, 45". */
 private val CORRECAO = Regex("\\b(err(ei|amos) (o |a |no |na |meu |minha )?(numero|endereco|rua|casa|bairro|bloco|ap\\w*|cep|complemento|referencia)|endereco (certo|errado|novo))\\b")
@@ -313,6 +313,9 @@ private fun retirada(loja: LojaNoTurno): String? = loja.retirada?.let { r ->
     if (!loja.recebendo) "Dá para retirar na casa."
     else comeca(loja, r)?.let { "Para retirar, hoje fica pronto a partir das $it." } ?: "Para retirar, fica pronto em ${r.minMin} a ${r.maxMin} min."
 }
+
+/** Fora do turno a casa não tem horário para responder, mas "que horas abre?" continua sendo pergunta de quem vai comprar. */
+fun perguntaDeHorario(dito: String): Boolean = HORARIO.containsMatchIn(dito)
 
 fun horarioDaCasa(loja: LojaNoTurno): String? {
     // O [Momento] do turno não conta a pausa: quem está no meio do pedido termina. Quem pergunta "estão abertos?" precisa saber dela.

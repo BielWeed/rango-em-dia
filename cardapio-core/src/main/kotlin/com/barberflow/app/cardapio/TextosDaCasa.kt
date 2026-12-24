@@ -62,6 +62,17 @@ object TextosDaCasa {
 
     fun cancelado(numero: Int) = "O pedido #$numero foi cancelado."
 
+    /** Vai no recado da recusa e no "Meu pedido" de quem teve um Pix cancelado. */
+    const val PIX_A_DEVOLVER = "Se você já fez o Pix, responda aqui para a casa devolver o valor."
+
+    /** O robô não cancela pedido gravado: só a casa. [numero] `null`: há mais de um aberto, e não se sabe de qual ele fala. */
+    fun pediuParaCancelar(numero: Int?) = "Avisei a casa que você quer cancelar${numero?.let { " o pedido #$it. Ele" } ?: ". O pedido"} " +
+        "só está cancelado quando ela confirmar por aqui.\n\nPara voltar ao atendimento automático, mande 0."
+
+    fun entregue(numero: Int) = "O pedido #$numero consta como entregue."
+
+    fun entregueNaoChegou(numero: Int) = "${entregue(numero)} Avisei a casa para conferir e falar com você por aqui.\n\nPara fazer outro pedido, mande 0."
+
     fun atrasado(situacao: String) = "$situacao\n\nAvisei a casa, e alguém vai responder por aqui.\n\nPara voltar ao atendimento automático, mande 0."
 
     fun imagemDoCancelado(numero: Int) = "Recebi sua imagem. O pedido #$numero foi cancelado, e avisei a casa para conferir o Pix.\n\nPara fazer outro pedido, mande 0."
