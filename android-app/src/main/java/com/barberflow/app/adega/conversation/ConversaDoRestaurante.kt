@@ -489,7 +489,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val pergunta = ehPergunta(escrito)
         // "Dinheiro" na hora de pagar, "muda pra pix" no resumo e pedido inteiro na montagem não são dúvidas: o que falta é ensinar o número.
         // "Para as 19h" não responde nenhuma das duas, e calar seria deixar o cliente esperando para as 19h.
-        val respondendo = !pergunta && (parte == Parte.PAGAMENTO || parte == Parte.RESUMO || (parte == Parte.MONTANDO && (pedidoEmFrase(dito, loja) || naoAnotado(s, dito, ctx, loja) != null)))
+        val respondendo = !pergunta && (parte == Parte.PAGAMENTO || parte == Parte.RESUMO || (parte == Parte.MONTANDO && s.pedido.montagem.tela !in NAO_E_LISTA && (pedidoEmFrase(dito, loja) || naoAnotado(s, dito, ctx, loja) != null)))
         val resposta = if (parte == Parte.TROCO || (respondendo && !falaDeOutraHora(dito, loja) && !(parte == Parte.MONTANDO && falaDePromocao(dito, loja)))) null
             else duvida(s, escrito, dito, loja, soCurta = false)?.let { if (parte == Parte.RESUMO) it + CONTINUA_NO_RESUMO else it }
         fun responde(r: String) = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(r), ctx, loja).contandoDuvida(s).copy(aviso = r.removeSuffix(CONTINUA_NO_RESUMO))
@@ -503,6 +503,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (parte == Parte.OBSERVACAO && resposta != null && falaDeOutraHora(normalizeCommand(escrito), loja)) return responde("$RECADO_NAO_ANOTADO ${TextosDaCasa.OUTRA_HORA}")
         val a = responder(s.pedido, input.baloes, ctx.habitual, loja)
         if (a is Andamento.Confirmado) return OrderDecision.GravarPedido(s.copy(pedido = a.pedido).semErros())
+        // "Quero mais uma marmita, a de ontem me fez mal": o motor viu a ordem e não anotou. A queixa junto dela não pode sumir.
+        if (parte == Parte.OBSERVACAO && a.pedido.observacao == s.pedido.observacao && (comidaFezMal(dito, loja.casa.cardapio) || queixaDeOutroPedido(dito))) return pessoa(s, TextosDaCasa.PESSOA)
         // "Aceita cartão?" no meio do pedido: responde e repete a pergunta de agora.
         // "Vou buscar" numa casa sem retirada já vem explicado pelo motor, e conta como não entendido.
         val semRetirada = a is Andamento.Falar && TextosDaCasa.SEM_RETIRADA in a.fala.avisos
