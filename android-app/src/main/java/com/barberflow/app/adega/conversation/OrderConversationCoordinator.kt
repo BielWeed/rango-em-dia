@@ -11,6 +11,7 @@ import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.cabeNaResposta
 import com.barberflow.app.cardapio.confirmaOResumo
 import com.barberflow.app.cardapio.observacaoCom
+import com.barberflow.app.cardapio.pedeAChavePix
 import com.barberflow.app.cardapio.pedeParaBuscar
 import com.barberflow.app.conversation.ConversationStyles
 import com.barberflow.app.conversation.HumanWaiting
@@ -354,7 +355,8 @@ class OrderConversationCoordinator(
                     // "Sem cebola" e logo "vou buscar": os dois vão separados, para o motor trocar para retirada e guardar o recado.
                     numerosJuntos = balao.copy(textos = balao.textos + pedaco)
                 } else if (balao.pedido.parte == Parte.OBSERVACAO) {
-                    val junta = if (ehCortesia(normalized, comSim = true) || runner.perguntaDaCasa(turn.clientId, pedaco, turn.now)) null else observacaoCom(balao.textos.joinToString(" "), pedaco)
+                    // "Sem cebola" e logo "manda a chave": o segundo é pergunta, e não pode ir para o papel da cozinha.
+                    val junta = if (ehCortesia(normalized, comSim = true) || pedeAChavePix(pedaco) || runner.perguntaDaCasa(turn.clientId, pedaco, turn.now)) null else observacaoCom(balao.textos.joinToString(" "), pedaco)
                     if (junta != null) numerosJuntos = balao.copy(textos = listOf(junta))
                 } else if (cabeNaResposta(balao.pedido, balao.textos, pedaco)) {
                     numerosJuntos = balao.copy(textos = balao.textos + pedaco)
@@ -631,6 +633,8 @@ class OrderConversationCoordinator(
         }
         // "1" e logo "aceita cartão?": a pergunta não escolhe nada na tela que ainda não saiu, e a resposta vai junto dela.
         if (state.step == OrderStep.PEDIDO && runner.perguntaDaCasa(turn.clientId, text, turn.now)) return true
+        // "Pix" e logo "manda a chave": o resumo que ainda não saiu vai com a resposta.
+        if (state.step == OrderStep.PEDIDO && state.pedido.parte in FALTA_SO_CONFIRMAR && pedeAChavePix(normalized)) return true
         // "Av 7" e logo "obrigada": a rua ainda falta, e o agradecimento não é ela.
         if (state.step == OrderStep.PEDIDO && state.pedido.parte == Parte.ENDERECO && ehCortesia(normalized)) return false
         if (state.step == OrderStep.PEDIDO) return desiste(normalized) || queixaDeOutroPedido(normalized) || (rebuiltReached && runner.entendeNoPedido(turn.clientId, state.pedido, text, turn.now))

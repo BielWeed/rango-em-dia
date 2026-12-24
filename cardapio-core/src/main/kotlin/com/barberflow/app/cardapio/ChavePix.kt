@@ -1,0 +1,31 @@
+package com.barberflow.app.cardapio
+
+/*
+ * "Qual a chave pix?", "manda a chave", "tem copia e cola?". A frase inteira precisa ser só isso: uma palavra fora destas listas ("portão",
+ * "cebola", "erro") quer dizer que ele falou de outra coisa, ou de mais alguma coisa, e responder só a chave engoliria o resto.
+ */
+private val PEDE_E_ENFEITA = (
+    "e eh a o as os um uma qual quais sua seu teu cade kd me mim pra para por favor pf pfv de da do dnv novo novamente ai la so ainda nao agora entao ok tem teria tens " +
+        "manda mande mandem mandar passa passe passar envia envie enviar pode podem poderia quero queria preciso falta faltou recebi chegou veio mandou mandaram apareceu " +
+        "oi ola opa bom boa dia tarde noite moca moco gente voces vcs voce vc loja eu pagar"
+    ).split(' ').toSet()
+/** Com "chave", "qr" ou "copia e cola" na frase, falar do pagamento só acompanha. */
+private val DO_PAGAMENTO = (
+    "chave chaves pix qr code qrcode codigo copia cola copiar colar vou ja fazer faco fazendo pagamento pago paga transferir transferencia no na em deixar meu pedido restaurante numero como outra vez"
+    ).split(' ').toSet()
+private val PEDE_O_PIX = Regex("\\b(qual|manda|mande|mandem|mandar|passa|passe|passar|envia|envie|enviar) ((e|eh|me|ai|pra mim|o|seu|teu|um|numero|do) )*pix\\b")
+private val CHEGOU_OU_NAO = Regex("\\b(recebi|chegou|veio|mandou|mandaram|apareceu)\\b")
+private val SEPARA = Regex("[^a-z0-9]+")
+
+/** Ele só está pedindo a chave Pix da casa? */
+fun pedeAChavePix(texto: String): Boolean {
+    val palavras = nomeSimples(texto).split(SEPARA).filter { it.isNotEmpty() }
+    val frase = palavras.joinToString(" ")
+    val daChave = palavras.any { it == "chave" || it == "chaves" || it == "qr" || it == "qrcode" } || "copia e cola" in frase
+    // "Recebi a chave" e "a chave chegou" não pedem nada.
+    if (CHEGOU_OU_NAO.containsMatchIn(frase) && "nao" !in palavras) return false
+    return if (daChave) palavras.all { it in PEDE_E_ENFEITA || it in DO_PAGAMENTO } else PEDE_O_PIX.containsMatchIn(frase) && palavras.all { it == "pix" || it in PEDE_E_ENFEITA || it == "numero" }
+}
+
+/** Resposta a quem pede a chave no pagamento, no resumo ou na observação: quando ela vem, e a pergunta da vez de novo. Nada é escolhido. */
+fun chavePix(p: Pedido, habitual: Habitual?, loja: LojaNoTurno): Andamento = Fechador(loja, habitual).chavePix(p)

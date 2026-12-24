@@ -9,6 +9,7 @@ import com.barberflow.app.adega.domain.ResultadoDaGravacao
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.EmPalavras
 import com.barberflow.app.cardapio.assuntoDaCasa
+import com.barberflow.app.cardapio.chavePix
 import com.barberflow.app.cardapio.confirmaOResumo
 import com.barberflow.app.cardapio.corrigeOPrato
 import com.barberflow.app.cardapio.MAX_TEXTO
@@ -31,6 +32,7 @@ import com.barberflow.app.cardapio.horarioDaCasa
 import com.barberflow.app.cardapio.menuEmPalavras
 import com.barberflow.app.cardapio.mexeNoPedido
 import com.barberflow.app.cardapio.mudaOPedidoFeito
+import com.barberflow.app.cardapio.pedeAChavePix
 import com.barberflow.app.cardapio.pedeParaMandar
 import com.barberflow.app.cardapio.pedidoEmFrase
 import com.barberflow.app.cardapio.perguntaDeHorario
@@ -462,6 +464,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun noPedido(s: OrderConversationState, input: OrderInput, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision {
         val escrito = input.text
+        // Antes de tudo: "manda a chave" iria para o papel da cozinha, e "a chave não chegou" pareceria queixa de outro pedido.
+        if (s.pedido.parte in FALTA_SO_CONFIRMAR && !loja.acabou(s.pedido) && pedeAChavePix(escrito)) return chaveVemDepois(s, ctx, loja)
         // "Meu pedido de ontem veio errado" no lugar do endereço não é rua. Vem antes de tudo: não escolhe nada, e o carrinho espera por ele.
         if (s.pedido.parte != Parte.OBSERVACAO && queixaDeOutroPedido(normalizeCommand(escrito))) return pessoa(s, TextosDaCasa.PESSOA)
         // Este pedido ainda não foi confirmado: quem já pagou está falando do Pix que a casa cancelou.
@@ -531,6 +535,17 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             else if (parte == Parte.OBSERVACAO) a.pedido.observacao.let { it.isNotEmpty() && it != s.pedido.observacao } || a.pedido.trocoCents != s.pedido.trocoCents
             else respostaAberta(s.pedido, input.baloes, loja.casa.umPorVez, entendeu)
         return if (continua && r.next.step == OrderStep.PEDIDO) r.copy(next = r.next.copy(balao = BalaoAnterior(s.pedido, input.baloes, s.invalidCount))) else r
+    }
+
+    /** Diz quando a chave Pix vem. Tem o teto das dúvidas, e passado o teto conta como não entendido: nunca vira observação. */
+    private fun chaveVemDepois(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
+        val a = chavePix(s.pedido, ctx.habitual, loja)
+        if (a !is Andamento.Falar) return aplicar(s, a, ctx, loja)
+        val dentro = s.softErrorCount < MAX_DUVIDAS
+        val r = aplicar(s, a.copy(entendeu = dentro), ctx, loja, chegou = ctx.screenUndelivered)
+        // Se esta resposta não sair a tempo, o aviso vai na próxima, que pode ser outra tela: sem o número da opção.
+        val levar = a.fala.avisos.last().substringBefore(" Para ").takeIf { a.pedido.parte == Parte.PAGAMENTO || a.pedido.pagamento == Pagamento.PIX || Pagamento.PIX !in loja.pagamentos }
+        return if (dentro) r.contandoDuvida(s).copy(aviso = levar) else r
     }
 
     /**
@@ -861,6 +876,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val COMPROVANTES = setOf(MediaKind.IMAGE, MediaKind.IMAGE_WITH_CAPTION, MediaKind.DOCUMENT)
     }
 }
+
+/** Daqui em diante a conversa já falou em pagar: "manda a chave" é a do Pix. */
+internal val FALTA_SO_CONFIRMAR = setOf(Parte.PAGAMENTO, Parte.RESUMO, Parte.OBSERVACAO)
 
 /**
  * Sai da pergunta pela metade; carrinho, endereço, pagamento e observação ficam. "Entregar" sem bairro e "com troco" sem o valor são escolhas

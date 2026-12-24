@@ -157,6 +157,15 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         }
     }
 
+    fun chavePix(p: Pedido): String {
+        if (Pagamento.PIX !in loja.pagamentos) return naoAceitaMais(Pagamento.PIX)
+        if (p.parte != Parte.RESUMO) return "A chave Pix vai na próxima mensagem, assim que você confirmar o pedido."
+        val vemDepois = "A chave Pix vai na próxima mensagem, assim que você confirmar."
+        if (p.pagamento == Pagamento.PIX) return "$vemDepois ${paraConfirmar(p.mostrados.indexOf("confirmar") + 1)}"
+        val como = if (p.pagamento == Pagamento.CARTAO) "no cartão" else "em dinheiro"
+        return "Este pedido está $como. Para pagar no Pix, mande ${opcaoDeMudar(p.mostrados)} e mude o pagamento. $vemDepois"
+    }
+
     fun paraOTroco(mostrados: List<String>) = "Não anotei esse recado. Para o troco, mande ${opcaoDeMudar(mostrados)} no resumo."
 
     fun naoTemTroco(pagamento: Pagamento?, mostrados: List<String>): String {

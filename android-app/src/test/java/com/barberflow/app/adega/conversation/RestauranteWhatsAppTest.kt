@@ -1468,6 +1468,19 @@ class RestauranteWhatsAppTest {
         assertTrue("o comprovante continua avisado", avisos.any { it is OwnerNotice.PrecisaOlhar && it.motivo == AttentionReason.PIX_RECEIPT })
     }
 
+    /** "Pix" e logo "manda a chave", ou o recado e logo a chave: a tela ainda não saiu, e a chave não entra no papel da cozinha. */
+    @Test
+    fun `asking for the key in a hurry is answered and never becomes a kitchen note`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart(); for (input in listOf("1", "1", "Rua das Flores, 120, portão azul", "1")) assertEquals(SendResult.Sent, say(input))
+        assertEquals(Parte.PAGAMENTO, pedido().parte)
+        baloes("1", "manda a chave")
+        assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("A chave Pix vai na próxima mensagem, assim que você confirmar. Para confirmar, mande 1.\n")); assertEquals(Parte.RESUMO, pedido().parte)
+        assertEquals(SendResult.Sent, say("2")); baloes("sem cebola", "manda a chave")
+        assertEquals("sem cebola", pedido().observacao); assertTrue(fake.sent.last().second, "Para confirmar, mande 1." in fake.sent.last().second)
+        assertEquals(SendResult.Sent, say("1")); assertEquals("sem cebola", allOrders().single().order.observacao)
+    }
+
     @Test
     fun `note right after the pix receipt photo is not swallowed`() = runBlocking<Unit> {
         seedCasaDaPraca()
