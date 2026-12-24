@@ -8,6 +8,9 @@ import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.cardapio.CardapioDaCasa
+import com.barberflow.app.cardapio.Cardapio
+import com.barberflow.app.cardapio.Categoria
+import com.barberflow.app.cardapio.Item
 import com.barberflow.app.cardapio.CasaAgora
 import com.barberflow.app.cardapio.LojaNoTurno
 import com.barberflow.app.cardapio.Acabou
@@ -40,6 +43,7 @@ class ConversaDoRestauranteTest {
         var pixCancelado: Order? = null
         var chaves = 0
         var avisoSaiu = true
+        var naoSaiu = false
         var venceu = false
         var ultimoErro = false
         var ajuste: (LojaNoTurno) -> LojaNoTurno = { it }
@@ -55,6 +59,7 @@ class ConversaDoRestauranteTest {
             return AdegaTestFixture.context(customer = cliente, openOrders = abertos, now = agora.toEpochMilli()).copy(
                 loja = loja,
                 closedNoticeDelivered = avisoSaiu,
+                screenUndelivered = naoSaiu,
                 cancelado = cancelado,
                 pixCancelado = pixCancelado,
                 lastOrder = entregue?.let { OrderWithItems(it, emptyList()) },
@@ -991,5 +996,28 @@ class ConversaDoRestauranteTest {
             for (fala in listOf("chegou a marmita errada", "chegou mas a marmita é de outra pessoa", "recebi só metade")) chamouACasa("$passo $fala", aCaminho(passo).diz(fala))
         }
         assertTrue("chegou 1 continua com resposta", aCaminho(OrderStep.MAIN_MENU).diz("chegou 1").fala != null)
+    }
+
+    private fun coxinhas() = CardapioDaCasa(
+        listOf(Cardapio("c", "Lanches")), listOf(Categoria("cat", "c", "Lanches", variosDeUmaVez = true)),
+        listOf(Item("i0", "cat", "10 mini coxinhas", precoCents = 1_200, ordem = 0), Item("i1", "cat", "Refrigerante lata", precoCents = 600, ordem = 1)),
+    )
+
+    /** "10" para "10 mini coxinhas" pergunta antes; a pergunta precisa ter saído para valer outro número. */
+    @Test fun dezVezesEConfirmadoAntesDeEntrarNoPedido() {
+        fun perguntado() = Papo("12:00", coxinhas()).diz("oi", "1", "1", "10").also {
+            assertTrue(it.fala, "*10 mini coxinhas: 10 vezes mesmo?*" in it.fala!!); assertTrue(it.s.pedido.montagem.carrinho.isEmpty())
+            assertTrue("o 10 mandado antes de ela sair não confirma", it.d.menuRebuilt); assertEquals("não é erro", 0, it.s.invalidCount)
+        }
+        fun Papo.levou() = s.pedido.montagem.carrinho.map { it.quantidade }
+        for (dito in listOf("10", "sim", "sim, 10")) assertEquals(dito, listOf(10), perguntado().diz(dito).levou())
+        assertEquals(listOf(1), perguntado().diz("1").levou())
+
+        val p = perguntado(); p.naoSaiu = true; p.diz("10")
+        assertTrue(p.fala, "10 vezes mesmo?" in p.fala!!); assertTrue(p.s.pedido.montagem.carrinho.isEmpty())
+        p.naoSaiu = false; assertEquals(listOf(10), p.diz("10").levou())
+
+        val d = perguntado().diz("aceita cartão?")
+        assertTrue(d.fala, "10 vezes mesmo?" in d.fala!!); assertEquals(listOf(10), d.s.pedido.montagem.aConfirmar); assertEquals(listOf(10), d.diz("sim").levou())
     }
 }

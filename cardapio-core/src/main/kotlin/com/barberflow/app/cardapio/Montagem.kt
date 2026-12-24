@@ -117,6 +117,8 @@ data class Montagem(
     val maiorDeIdade: Boolean? = null,
     val carrinho: List<LinhaDoCarrinho> = emptyList(),
     val conferencia: EmConferencia? = null,
+    /** As quantidades à espera do "é isso mesmo?", na tela de quantidade. Vazio = nada a confirmar. */
+    val aConfirmar: List<Int> = emptyList(),
 )
 
 sealed interface Passo {
@@ -232,6 +234,26 @@ internal fun lerVarias(m: Montagem, baloes: List<String>): Resposta {
     return lerEscolhas(baloes, opcoes, Limite(if (temSaida) 0 else 1, m.mostrados.size), pronto = PRONTO in m.mostrados)
 }
 
+/** A quantidade que o robô perguntou "é isso mesmo?", se a tela ainda é a da pergunta. */
+private fun aEspera(m: Montagem): List<Int>? = m.aConfirmar.takeIf { it.isNotEmpty() && it.size == if (m.tela == Tela.QUANTAS) m.escolhidos.size else 1 }
+
+private val SIM_NA_FRENTE = Regex("^\\s*sim\\b[\\s,.!]*", RegexOption.IGNORE_CASE)
+
+/** [unidades]: escreveu "10 unidades" onde o nome já conta peças. O número vem lido, mas não entra sem confirmar. */
+internal data class LidaQuantidade(val resposta: Resposta, val unidades: Boolean = false)
+
+/** A resposta de uma tela de quantidade. Com a pergunta na tela, "sim" repete o que foi perguntado e "sim, 3" vale 3. */
+internal fun lerQuantidadeDaTela(m: Montagem, baloes: List<String>, contaPecas: Boolean): LidaQuantidade {
+    val esperadas = if (m.tela == Tela.QUANTAS) m.escolhidos.size else 1
+    val espera = aEspera(m)
+    val ditos = if (espera == null) baloes else baloes.map { it.replace(SIM_NA_FRENTE, "") }.filter { it.isNotBlank() }
+    if (espera != null && ditos.isEmpty()) return LidaQuantidade(Resposta.Numeros(espera))
+    val lida = lerQuantidades(ditos, esperadas, contaPecas)
+    if (lida !is Resposta.Ruim || !contaPecas || ditos.none(::escreveuUnidades)) return LidaQuantidade(lida)
+    val semAPalavra = lerQuantidades(ditos, esperadas, contaPecas = false)
+    return if (semAPalavra is Resposta.Numeros) LidaQuantidade(semAPalavra, unidades = true) else LidaQuantidade(lida)
+}
+
 internal class Motor(private val casa: CasaNoTurno) {
     private val listas = Listas(casa)
     private val c = casa.cardapio
@@ -285,8 +307,10 @@ internal class Motor(private val casa: CasaNoTurno) {
     /** Desenha a tela do estado com o que vale agora. Tela que não existe mais (a categoria sumiu) volta ao começo. */
     private fun mostrar(m: Montagem, avisos: List<String> = emptyList(), refeita: Boolean = false): Passo {
         val d = listas.desenhar(m) ?: return abrir(m, avisos, refeita = true)
-        val precisaLer = m.tela == Tela.IDADE || m.conferencia != null
-        return Passo.Mostrar(m.copy(mostrados = d.opcoes.map { it.token }, lidos = d.opcoes.map { it.lido }, limite = d.limite, pagina = d.pagina), d.fala(avisos), refeita || precisaLer)
+        // A quantidade à espera só vale na tela de quantidade; saiu dela, some.
+        val espera = if (m.tela == Tela.QUANTAS || m.tela == Tela.QUANTIDADE) m.aConfirmar else emptyList()
+        val precisaLer = m.tela == Tela.IDADE || m.conferencia != null || espera.isNotEmpty()
+        return Passo.Mostrar(m.copy(mostrados = d.opcoes.map { it.token }, lidos = d.opcoes.map { it.lido }, limite = d.limite, pagina = d.pagina, aConfirmar = espera), d.fala(avisos), refeita || precisaLer)
     }
 
     fun reexibir(m: Montagem): Passo {
@@ -299,15 +323,15 @@ internal class Motor(private val casa: CasaNoTurno) {
         return if (novo is Passo.Mostrar) novo.copy(refeita = novo.refeita || novo.montagem.mostrados != m.mostrados || novo.montagem.limite != m.limite || (m.lidos.isNotEmpty() && novo.montagem.lidos != m.lidos)) else novo
     }
 
-    private fun naoEntendi(m: Montagem, motivo: MotivoRuim, detalhe: String = ""): Passo {
+    private fun naoEntendi(m: Montagem, motivo: MotivoRuim, detalhe: String = "", aviso: String? = null): Passo {
         val novo = reexibir(m)
         if (novo !is Passo.Mostrar) return novo
         // A tela dele não existe mais: vale o aviso do que mudou, e não o erro da lista antiga em cima da nova.
         if (novo.montagem.tela != m.tela || novo.montagem.etapaId != m.etapaId) return novo.copy(refeita = true)
         // "Responda só com o número" faria quem escolheu dois sabores mandar um número de cada vez, e errar de novo.
         val juntos = m.tela == Tela.QUANTAS && m.escolhidos.size > 1 && (motivo == MotivoRuim.NAO_ENTENDI || motivo == MotivoRuim.QUANTIDADES_DIFERENTES)
-        val aviso = if (juntos) Avisos.quantidadesJuntas(m.escolhidos.size) else Avisos.motivo(motivo, m.limite, detalhe)
-        return Passo.NaoEntendi(novo.montagem, motivo, novo.fala.copy(avisos = novo.fala.avisos + aviso), novo.refeita)
+        val dito = aviso ?: if (juntos) Avisos.quantidadesJuntas(m.escolhidos.size) else Avisos.motivo(motivo, m.limite, detalhe)
+        return Passo.NaoEntendi(novo.montagem, motivo, novo.fala.copy(avisos = novo.fala.avisos + dito), novo.refeita)
     }
 
     // ---- Resposta do cliente
@@ -317,23 +341,35 @@ internal class Motor(private val casa: CasaNoTurno) {
         // "Voltar" e "Escolher de novo" só valem sozinhos: junto de outro número, ninguém sabe o que ele quis.
         if (saidaSozinha(m, baloes, VOLTAR)) return voltar(m)
         if (aceitaVarias(m) && saidaSozinha(m, baloes, DE_NOVO)) return escolherDeNovo(m)
+        if (m.tela == Tela.QUANTAS || m.tela == Tela.QUANTIDADE) return quantidade(m, baloes)
         val lida = when {
-            m.tela == Tela.QUANTAS -> lerQuantidades(baloes, m.escolhidos.size, contaPecas(m, c))
-            m.tela == Tela.QUANTIDADE -> lerQuantidades(baloes, 1, contaPecas(m, c))
             aceitaVarias(m) -> lerVarias(m, baloes)
             else -> lerEscolhas(baloes, opcoesParaLer(m), m.limite)
         }
         return when (lida) {
             Resposta.Menu -> Passo.MenuPrincipal(m.semPendencia())
-            is Resposta.Ruim -> naoEntendi(m, if (umaSo(m, lida.motivo)) MotivoRuim.PASSOU else lida.motivo)
+            is Resposta.Ruim -> naoEntendi(m, lida.motivo)
             Resposta.Nenhum -> mudouDesdeQueLeu(m, emptyList()) ?: agir(m, listOf(tokenNenhum(m)))
-            is Resposta.Numeros -> when (m.tela) {
-                Tela.QUANTAS -> quantas(m, lida.valores)
-                Tela.QUANTIDADE -> mudarQuantidade(m, lida.valores.single())
-                else -> mudouDesdeQueLeu(m, lida.valores) ?: agir(m, lida.valores.map { m.mostrados[it - 1] })
-            }
+            is Resposta.Numeros -> mudouDesdeQueLeu(m, lida.valores) ?: agir(m, lida.valores.map { m.mostrados[it - 1] })
         }
     }
+
+    /** As telas de quantidade: o número é sempre quantidade, nunca opção. Depois do "10 vezes mesmo?", o que vier direito entra. */
+    private fun quantidade(m: Montagem, baloes: List<String>): Passo {
+        val (lida, unidades) = lerQuantidadeDaTela(m, baloes, contaPecas(m, c))
+        val respondeu = aEspera(m) != null
+        if (respondeu && unidades) return naoEntendi(m, MotivoRuim.NAO_ENTENDI, aviso = Avisos.SO_AS_VEZES)
+        return when (lida) {
+            Resposta.Menu -> Passo.MenuPrincipal(m.semPendencia())
+            is Resposta.Ruim -> naoEntendi(m, if (umaSo(m, lida.motivo)) MotivoRuim.PASSOU else lida.motivo)
+            Resposta.Nenhum -> naoEntendi(m, MotivoRuim.NAO_ENTENDI)
+            is Resposta.Numeros ->
+                if (m.tela == Tela.QUANTAS) quantas(m, lida.valores, respondeu, unidades) else mudarQuantidade(m, lida.valores.single(), respondeu, unidades)
+        }
+    }
+
+    /** A pergunta sai como tela nova: o "10" mandado de novo antes de ele a ler não confirma. */
+    private fun perguntarSeEIsso(m: Montagem, quantidades: List<Int>): Passo = mostrar(m.copy(aConfirmar = quantidades), refeita = true)
 
     /** As opções de cada página desta pergunta, com o que está à venda agora. */
     private fun paginas(m: Montagem): List<List<Opcao>> =
@@ -726,7 +762,9 @@ internal class Motor(private val casa: CasaNoTurno) {
         val ficam = itens.mapNotNull { it.second } - barrados.toSet()
         val todos = avisos + (if (sumiram.isEmpty()) emptyList() else listOf(Avisos.acabou(sumiram))) + barrados.map { Avisos.menor(it.item.nome) }
         val refeita = ficam.size != m.escolhidos.size
-        val proxima = m.copy(escolhidos = ficam.map { it.item.id })
+        // Saiu um item: os números à espera eram da lista antiga e cairiam no item errado.
+        val ids = ficam.map { it.item.id }
+        val proxima = m.copy(escolhidos = ids, aConfirmar = if (ids == m.escolhidos) m.aConfirmar else emptyList())
         return when {
             ficam.isEmpty() -> mostrar(proxima.copy(tela = Tela.VARIOS), todos, refeita)
             m.maiorDeIdade == null && ficam.any { it.item.alcool } -> mostrar(proxima.copy(tela = Tela.IDADE), todos, refeita)
@@ -734,7 +772,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         }
     }
 
-    private fun quantas(m: Montagem, valores: List<Int>): Passo {
+    private fun quantas(m: Montagem, valores: List<Int>, confirmado: Boolean, unidades: Boolean): Passo {
         val itens = m.escolhidos.mapNotNull(listas::aVenda)
         // Acabou, ou virou bebida alcoólica, depois da pergunta das quantidades.
         val faltaIdade = m.maiorDeIdade != true && itens.any { it.item.alcool }
@@ -749,6 +787,7 @@ internal class Motor(private val casa: CasaNoTurno) {
             carrinho = junto.carrinho
             indices += junto.indice
         }
+        if (!confirmado && (unidades || itens.zip(valores).any { (item, vezes) -> pedeConfirmacao(item.item.nome, vezes) })) return perguntarSeEIsso(m, valores)
         return verCarrinho(m.copy(carrinho = carrinho), indices.distinct(), listOfNotNull(Avisos.contem(itens.map { it.item })))
     }
 
@@ -793,11 +832,15 @@ internal class Motor(private val casa: CasaNoTurno) {
         }
     }
 
-    private fun mudarQuantidade(m: Montagem, quantidade: Int): Passo {
+    private fun mudarQuantidade(m: Montagem, quantidade: Int, confirmado: Boolean, unidades: Boolean): Passo {
+        val aumenta = m.linha?.let(m.carrinho::getOrNull)?.takeIf { quantidade > it.quantidade }
+        // "8 unidades" sem aumentar continua sem ser entendido: não há o que confirmar.
+        if (unidades && aumenta == null) return naoEntendi(m, MotivoRuim.NAO_ENTENDI)
         // O turno acabou: o que já estava no carrinho tem os 15 minutos, mas mais uma marmita é item novo. Diminuir pode.
         m.linha?.let(m.carrinho::getOrNull)?.let { if (quantidade > it.quantidade && !listas.podeEntrar(it.cardapioId)) return verCarrinho(m, listOfNotNull(m.linha), listOf(encerrou(it.cardapioId))) }
         val novo = m.carrinho.mapIndexed { i, l -> if (i == m.linha) l.copy(quantidade = quantidade) else l }
         if (subtotal(novo) == null) return verCarrinho(m, avisos = listOf(Avisos.CHEIO))
+        if (!confirmado && aumenta != null && (unidades || pedeConfirmacao(aumenta.retrato.nome, quantidade))) return perguntarSeEIsso(m, listOf(quantidade))
         return verCarrinho(m.copy(carrinho = novo), listOfNotNull(m.linha))
     }
 

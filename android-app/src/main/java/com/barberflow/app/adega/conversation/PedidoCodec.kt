@@ -15,6 +15,7 @@ import com.barberflow.app.cardapio.OpcaoEscolhida
 import com.barberflow.app.cardapio.Pagamento
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Pedido
+import com.barberflow.app.cardapio.QUANTIDADE_MAXIMA
 import com.barberflow.app.cardapio.Rascunho
 import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.Retiravel
@@ -99,6 +100,7 @@ object PedidoCodec {
         .seTiver("linha", m.linha)
         .seTiver("maiorDeIdade", m.maiorDeIdade)
         .seTiver("conferencia", m.conferencia?.let(::conferencia))
+        .seTiver("aConfirmar", m.aConfirmar.takeIf { it.isNotEmpty() }?.let { JSONArray(it) })
 
     private fun lerMontagem(j: JSONObject): Montagem {
         val pagina = j.inteiro("pagina")
@@ -124,6 +126,10 @@ object PedidoCodec {
             maiorDeIdade = if (j.tem("maiorDeIdade")) j.sim("maiorDeIdade") else null,
             carrinho = carrinho,
             conferencia = if (j.tem("conferencia")) lerConferencia(j.objeto("conferencia")) else null,
+            // Só existe com o "é isso mesmo?" na tela: conversa de antes dele não tem o campo.
+            aConfirmar = if (j.tem("aConfirmar")) j.lista("aConfirmar").let { a ->
+                List(a.length()) { i -> (a.opt(i) as? Int)?.takeIf { it in 1..QUANTIDADE_MAXIMA } ?: error("quantidade à espera inválida") }
+            } else emptyList(),
         )
     }
 

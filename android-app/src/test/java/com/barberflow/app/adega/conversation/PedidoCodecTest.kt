@@ -122,4 +122,18 @@ class PedidoCodecTest {
         assertNotEquals("o teste precisa mesmo estragar", OrderStateCodec.encode(s), quebrado)
         assertEquals("meio pedido é pior que nenhum", OrderConversationState(orderKey = "nova"), OrderStateCodec.decode(quebrado) { "nova" })
     }
+
+    /** "10 vezes mesmo?" no meio da conversa: o número à espera sobrevive à gravação, e a conversa de antes dele continua abrindo. */
+    @Test fun quantidadeAEsperaSobreviveEConversaAntigaAbre() {
+        val base = comUmaLinha()
+        val p = base.copy(montagem = base.montagem.copy(tela = com.barberflow.app.cardapio.Tela.QUANTIDADE, linha = 0, aConfirmar = listOf(10)))
+        assertEquals(p, volta(p))
+        assertEquals("sem pergunta, o campo nem é gravado", false, PedidoCodec.encode(base).getJSONObject("montagem").has("aConfirmar"))
+        val velho = PedidoCodec.encode(p).apply { getJSONObject("montagem").remove("aConfirmar") }
+        assertEquals(emptyList<Int>(), PedidoCodec.decode(velho).montagem.aConfirmar)
+        for (ruim in listOf<Any>(0, 100, -1, "10")) {
+            val j = PedidoCodec.encode(p).apply { getJSONObject("montagem").put("aConfirmar", org.json.JSONArray().put(ruim)) }
+            assertTrue("$ruim", runCatching { PedidoCodec.decode(j) }.isFailure)
+        }
+    }
 }

@@ -83,6 +83,7 @@ private fun montarTexto(fala: Fala, avisos: List<String>): String = buildList<St
 internal object Avisos {
     const val CHEIO = "Seu pedido chegou ao limite por aqui. Para pedir mais, fale com a casa."
     const val NADA_NOVO = "Agora não dá para incluir mais nada, mas seu pedido está guardado."
+    const val SO_AS_VEZES = "Mande só o número de vezes."
 
     /** Nome vazio = a casa apagou do cardápio, e não há mais como dizer qual era. */
     fun acabou(nomes: List<String>): String {

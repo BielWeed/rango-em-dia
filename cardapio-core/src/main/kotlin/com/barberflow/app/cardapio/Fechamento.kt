@@ -138,8 +138,7 @@ fun entende(p: Pedido, texto: String, loja: LojaNoTurno? = null): Boolean {
             lerEscolhas(listOf(texto), p.mostrados.size, Limite(1, 1))
         }
         pediuVoltar(listOf(texto)) -> return true
-        m.tela == Tela.QUANTAS -> lerQuantidades(listOf(texto), m.escolhidos.size, contaPecas(m, loja?.casa?.cardapio))
-        m.tela == Tela.QUANTIDADE -> lerQuantidades(listOf(texto), 1, contaPecas(m, loja?.casa?.cardapio))
+        m.tela == Tela.QUANTAS || m.tela == Tela.QUANTIDADE -> lerQuantidadeDaTela(m, listOf(texto), contaPecas(m, loja?.casa?.cardapio)).resposta
         saidaSozinha(m, listOf(texto), VOLTAR) -> return true
         aceitaVarias(m) && saidaSozinha(m, listOf(texto), DE_NOVO) -> return true
         aceitaVarias(m) -> lerVarias(m, listOf(texto))

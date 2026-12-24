@@ -182,7 +182,9 @@ internal class Listas(private val casa: CasaNoTurno) {
         Tela.IDADE -> idade(m)
         Tela.CARRINHO -> carrinho(m)
         Tela.QUAL_LINHA -> qualLinha(m)
-        Tela.QUANTIDADE -> m.linha?.let(m.carrinho::getOrNull)?.let { quantasDe(it.retrato.nome, it.unidadeCents) }
+        Tela.QUANTIDADE -> m.linha?.let(m.carrinho::getOrNull)?.let { linha ->
+            m.aConfirmar.singleOrNull()?.let { vezesMesmo(listOf(linha.copy(quantidade = it))) } ?: quantasDe(linha.retrato.nome, linha.unidadeCents)
+        }
         Tela.INGREDIENTES -> ingredientes(m)
         Tela.QUAL_ETAPA -> qualEtapa(m)
     }
@@ -258,7 +260,31 @@ internal class Listas(private val casa: CasaNoTurno) {
         return Desenho(titulo = "$nome: quantas vezes?", extra = listOf("O número 1 já leva $nome${precoCents?.let { ", ${reais(it)}" }.orEmpty()}.", faixa))
     }
 
+    /** "10 mini coxinhas: 10 vezes mesmo?" [linhas]: o que entraria no pedido, com o preço da conta do carrinho. */
+    private fun vezesMesmo(linhas: List<LinhaDoCarrinho>): Desenho {
+        val numeros = linhas.joinToString(" ") { "${it.quantidade}" }
+        val deNovo = "Se é isso, mande *$numeros* de novo. Se não, mande"
+        val linha = linhas.singleOrNull() ?: return Desenho(
+            titulo = "São essas quantidades mesmo?",
+            extra = linhas.map { "${it.quantidade}x ${limpo(it.retrato.nome)}, ${reais(it.totalCents)}" } +
+                "O número 1 já leva a porção inteira." + "$deNovo as quantidades certas, na mesma ordem, ou *voltar*.",
+        )
+        val nome = limpo(linha.retrato.nome)
+        val vezes = "${linha.quantidade} ${if (linha.quantidade == 1) "vez" else "vezes"}"
+        return Desenho(
+            titulo = "$nome: $vezes mesmo?",
+            extra = listOf("$vezes fica ${reais(linha.totalCents)}.", "O número 1 já leva $nome, ${reais(linha.unidadeCents)}.", "$deNovo quantas vezes você quer, ou *voltar*."),
+        )
+    }
+
+    /** A pergunta de confirmação de "quantas de cada", se há números à espera e todos os itens ainda estão à venda. */
+    private fun aConfirmar(m: Montagem): Desenho? {
+        if (m.aConfirmar.isEmpty() || m.aConfirmar.size != m.escolhidos.size) return null
+        return vezesMesmo(m.escolhidos.zip(m.aConfirmar).map { (id, n) -> aVenda(id)?.let { montarLinha(it, m.cardapioId.orEmpty(), Escolhas(), n) } ?: return null })
+    }
+
     private fun quantas(m: Montagem): Desenho {
+        aConfirmar(m)?.let { return it }
         val nomes = m.escolhidos.map { limpo(nomeDoItem(it)) }
         if (nomes.size == 1) return quantasDe(nomes.single(), c.itens.firstOrNull { it.id == m.escolhidos.single() }?.precoCents)
         val exemplo = nomes.indices.joinToString(" ") { "${3 - it % 3}" }
@@ -488,3 +514,14 @@ private val CONTAGEM = Regex(
 
 /** Olha o nome sem o negrito e sem o que ninguém vê: a tela e a leitura da resposta têm de concordar. */
 private fun jaContaPecas(nome: String) = CONTAGEM.containsMatchIn(nomeSimples(limpo(nome)))
+
+private val NUMERO = Regex("\\d+")
+
+/**
+ * Esta resposta pode ser de peças, e não de vezes? Só em nome que conta peças: dez ou mais, ou, quando o nome diz 4 peças ou mais, do número
+ * dele em diante ("8" em "Hot roll, 8 unidades").
+ */
+internal fun pedeConfirmacao(nome: String, vezes: Int): Boolean {
+    if (!jaContaPecas(nome)) return false
+    return vezes >= 10 || CONTAGEM.findAll(nomeSimples(limpo(nome))).any { achado -> NUMERO.find(achado.value)?.value?.toIntOrNull()?.let { it in 4..vezes } == true }
+}

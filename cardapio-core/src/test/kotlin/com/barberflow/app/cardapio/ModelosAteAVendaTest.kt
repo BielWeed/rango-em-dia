@@ -90,7 +90,8 @@ class ModelosAteAVendaTest {
         }
         for (nome in listOf("10 mini coxinhas", "2 pastéis + coca", "Combinado 30 pçs", "Combinado 30pcs", "Porção 12 pç", "Kit 6 pc", "20 brigadeiros", "8 hot rolls", "12 esfihas")) {
             val c = casa(nome); assertEquals("$nome: quantas vezes?", c.fala.titulo)
-            for (dito in listOf("10 unidades", "sim, 10")) { c.diz(dito); assertTrue("$nome $dito", c.carrinho.isEmpty()) }
+            // Sem pergunta na tela, "sim, 10" não é quantidade; "10 unidades" não entra sem confirmar (P31).
+            for (dito in listOf("sim, 10", "10 unidades")) { c.diz(dito); assertTrue("$nome $dito", c.carrinho.isEmpty()) }
             c.diz("2"); assertEquals(nome, listOf(2), c.carrinho.map { it.quantidade })
         }
         for (nome in listOf(

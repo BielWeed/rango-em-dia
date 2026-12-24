@@ -111,7 +111,7 @@ class FalasDoFechamentoTest {
             // Nomes como a dona escreve: vírgula, hífen, número na frente e espaço que ninguém vê.
             9 -> c.muda {
                 it.copy(
-                    itens = it.itens.map { i -> if (i.id == "agua") i.copy(nome = listOf("Água, com gás", "Água-com gás", "10 mini águas", "Água\u00A0mineral\u200B", "Água").random(r)) else i },
+                    itens = it.itens.map { i -> if (i.id == "agua") i.copy(nome = listOf("Água, com gás", "Água-com gás", "10 mini águas", "Água\u00A0mineral\u200B", "Água", "Água, 6 unidades", "Cento de água").random(r)) else i },
                     lista = it.lista.map { o -> if (o.id == "frango") o.copy(nome = listOf("Frango, com milho", "Frango-xadrez", "Frango\u00A0grelhado", "2 carnes", "Bife").random(r)) else o },
                 )
             }
@@ -131,6 +131,8 @@ class FalasDoFechamentoTest {
             c.parte == Parte.ENDERECO -> "Rua ${r.nextInt(900)}, casa"
             c.parte == Parte.TROCO -> "${r.nextInt(5, 200)}"
             c.parte == Parte.OBSERVACAO -> listOf("mandar talher", "1").random(r)
+            // Na quantidade: números altos, "unidades", "vezes" e o "sim" da pergunta "10 vezes mesmo?".
+            n == 0 && r.nextInt(5) == 0 -> if (c.p.montagem.aConfirmar.isNotEmpty()) listOf("sim", "sim, 2", "voltar", "10 unidades").random(r) else listOf("${r.nextInt(4, 30)}", "${r.nextInt(1, 30)} unidades", "duas vezes").random(r)
             n == 0 -> List(c.p.montagem.escolhidos.size.coerceAtLeast(1)) { "${r.nextInt(1, 4)}" }.joinToString(" ")
             // Puxa para a frente: fechar e confirmar são a opção 1.
             (c.parte == Parte.RESUMO || c.p.montagem.tela == Tela.CARRINHO) && r.nextInt(3) > 0 -> "1"
@@ -139,9 +141,12 @@ class FalasDoFechamentoTest {
     }
 
     @Test fun passeioAoAcasoAteConfirmar() {
-        var confirmados = 0; var entregas = 0; var comTroco = 0; var comAlcool = 0; var resumosNovos = 0; var paradas = 0
+        var confirmados = 0; var entregas = 0; var comTroco = 0; var comAlcool = 0; var resumosNovos = 0; var paradas = 0; var conferidas = 0
         repeat(3_000) { semente ->
-            val r = Random(semente); val c = Fechando(marmita().comBebidas()).comeca()
+            val r = Random(semente)
+            // Um terço das conversas já começa com bebidas cujo nome conta peças.
+            val bebidas = marmita().comBebidas().let { if (semente % 3 != 0) it else it.item("agua") { i -> i.copy(nome = "Água, 6 unidades") }.item("refri") { i -> i.copy(nome = "10 mini refris") } }
+            val c = Fechando(bebidas).comeca()
             if (r.nextBoolean()) c.habitual = Habitual(Recebimento.entries.random(r), Pagamento.entries.random(r), r.nextBoolean(), "centro", "Rua Ipê, 45")
             for (passo in 1..60) {
                 val onde = "semente $semente, passo $passo, ${c.parte}, ${c.p.montagem.tela}"
@@ -153,6 +158,13 @@ class FalasDoFechamentoTest {
                     r.nextInt(20) == 0 -> { c.deNovo(); if (!mexeu) assertEquals(onde, antes, c.p); continue }
                     r.nextInt(40) == 0 -> { c.localiza(); continue }
                     else -> c.diz(disse)
+                }
+                val agora = c.p.montagem
+                if (agora.aConfirmar.isNotEmpty()) { conferidas++; assertTrue("$onde: pergunta fora da tela", agora.tela == Tela.QUANTAS || agora.tela == Tela.QUANTIDADE) }
+                // Dez vezes ou mais de um nome que conta peças só entra depois de o cliente ter lido a pergunta.
+                if (antes.montagem.aConfirmar.isEmpty() && (antes.montagem.tela == Tela.QUANTAS || antes.montagem.tela == Tela.QUANTIDADE)) {
+                    fun dosQueContam(x: Montagem) = x.carrinho.filter { "unidades" in it.retrato.nome || "Cento" in it.retrato.nome || it.retrato.nome.startsWith("10 mini") }.sumOf { it.quantidade }
+                    assertTrue("$onde: $disse levou sem perguntar", dosQueContam(agora) - dosQueContam(antes.montagem) < 10)
                 }
                 when (val a = c.a) {
                     is Andamento.Falar -> {
@@ -185,7 +197,7 @@ class FalasDoFechamentoTest {
                 }
             }
         }
-        println("PASSEIO confirmados=$confirmados entregas=$entregas comTroco=$comTroco comAlcool=$comAlcool resumosNovos=$resumosNovos paradas=$paradas")
-        assertTrue("o passeio precisa passar por tudo", confirmados > 500 && entregas > 200 && comTroco > 50 && comAlcool > 100 && resumosNovos > 50 && paradas > 50)
+        println("PASSEIO confirmados=$confirmados entregas=$entregas comTroco=$comTroco comAlcool=$comAlcool resumosNovos=$resumosNovos paradas=$paradas conferidas=$conferidas")
+        assertTrue("o passeio precisa passar por tudo", confirmados > 500 && entregas > 200 && comTroco > 50 && comAlcool > 100 && resumosNovos > 50 && paradas > 50 && conferidas > 100)
     }
 }

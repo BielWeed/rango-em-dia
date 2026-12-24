@@ -51,7 +51,7 @@ private fun lerNumeros(baloes: List<String>, nenhum: Int? = null, prefixo: Regex
 fun numeroSozinho(texto: String): Int? = lerNumeros(listOf(texto), prefixo = QUAL_NUMERO)?.singleOrNull()
 
 /** Os números dos balões, ou vazio se tem outra coisa no meio (palavra, 0). */
-internal fun numerosDe(baloes: List<String>): List<Int> = lerNumeros(baloes)?.takeIf { 0 !in it }.orEmpty()
+internal fun numerosDe(baloes: List<String>): List<Int> = lerNumeros(baloes.map(::porVezes))?.takeIf { 0 !in it }.orEmpty()
 
 /** O mesmo, numa lista numerada. */
 internal fun opcoesDe(baloes: List<String>): List<Int> = lerNumeros(baloes, prefixo = QUAL_NUMERO)?.takeIf { 0 !in it }.orEmpty()
@@ -86,13 +86,27 @@ fun lerEscolhas(baloes: List<String>, opcoes: Int, limite: Limite, pronto: Boole
 private val VEZES = Regex("(?<![0-9a-z])([0-9]+)x(?![0-9a-z])", RegexOption.IGNORE_CASE)
 private val UNIDADES = Regex("(?<![0-9a-z])([0-9]+) ?(un|unid|unidades?)(?![0-9a-z])", RegexOption.IGNORE_CASE)
 
+/** "2 vezes", "duas vezes", "1 porção": nas telas de quantidade é o número. */
+private val NUMERO_DE_VEZES = Regex(
+    "(?<![\\p{L}\\p{N}])([0-9]+|uma?|dois|duas|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez)\\s*(vez(es)?|por[cç]([aã]o|[oõ]es))(?![\\p{L}\\p{N}])",
+    RegexOption.IGNORE_CASE,
+)
+private val POR_EXTENSO = mapOf(
+    "um" to "1", "uma" to "1", "dois" to "2", "duas" to "2", "tres" to "3", "três" to "3", "quatro" to "4", "cinco" to "5", "seis" to "6",
+    "sete" to "7", "oito" to "8", "nove" to "9", "dez" to "10",
+)
+private fun porVezes(balao: String) = balao.replace(NUMERO_DE_VEZES) { it.groupValues[1].let { n -> POR_EXTENSO[n.lowercase()] ?: n } }
+
+/** Escreveu "10 unidades": onde o nome já conta peças, pode ser peça e não vez. */
+internal fun escreveuUnidades(balao: String): Boolean = UNIDADES.containsMatchIn(balao)
+
 /**
  * "Quantas de cada, nesta ordem?": a ordem conta e número repetido vale ("2 2" são duas de cada). [contaPecas]: algum nome já diz quantas
  * peças vêm. Em "Hot roll, 8 unidades", "8 unidades" é o prato, e não oito pratos: ali só vale o número.
  */
 fun lerQuantidades(baloes: List<String>, esperadas: Int, contaPecas: Boolean = true): Resposta {
     if (terminaEmZero(baloes)) return Resposta.Menu
-    val numeros = lerNumeros(baloes.map { b -> b.replace(VEZES, "$1").let { if (contaPecas) it else it.replace(UNIDADES, "$1") } }) ?: return Resposta.Ruim(MotivoRuim.NAO_ENTENDI)
+    val numeros = lerNumeros(baloes.map { b -> porVezes(b).replace(VEZES, "$1").let { if (contaPecas) it else it.replace(UNIDADES, "$1") } }) ?: return Resposta.Ruim(MotivoRuim.NAO_ENTENDI)
     return when {
         numeros.any { it !in 1..QUANTIDADE_MAXIMA } -> Resposta.Ruim(MotivoRuim.QUANTIDADE_INVALIDA)
         numeros.size != esperadas -> Resposta.Ruim(MotivoRuim.QUANTIDADES_DIFERENTES)
