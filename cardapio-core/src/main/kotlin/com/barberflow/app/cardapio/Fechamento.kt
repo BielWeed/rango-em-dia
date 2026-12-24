@@ -310,6 +310,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (p.parte == Parte.BAIRRO && escritoNaLista.any { it.isLetter() }) bairroPeloNome(escritoNaLista)?.let { return escolher(p, "bairro:${it.id}") }
         // Escolheu "Entregar" sem querer: na lista de bairros, "vou buscar" ainda troca.
         if (p.parte == Parte.BAIRRO && querRetirar(escritoNaLista)) return retirar(p)
+        if (p.parte in PARTES_QUE_OUVEM_A_RETIRADA && retiradaComItem(escritoNaLista)) return retirarSemMudarOsItens(p)
         if (p.parte == Parte.MONTANDO) perguntaDeOpcao(p, ditos)?.let { return it }
         val baloes = peloNome(p, ditos)
         if (p.parte == Parte.MONTANDO) return ensinaACasa(daMontagem(p, responder(p.montagem, baloes, loja.casa)), ditos)
@@ -400,6 +401,20 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
     private fun retirar(p: Pedido): Andamento =
         if (Recebimento.RETIRADA in jeitos) escolher(p, "receber:${Recebimento.RETIRADA.name}") else naoEntendi(p, TextosDaCasa.SEM_RETIRADA)
+
+    /** "Vou buscar, 2 marmitas": o primeiro trecho é a retirada e o resto é só quantidade e item. */
+    private fun retiradaComItem(escrito: String): Boolean = nomeSimples(escrito).let { dito ->
+        FIM_DE_TRECHO.findAll(dito).any { loja.falaDeRetirar(dito.substring(0, it.range.first)) && soQuantidadeEItem(dito.substring(it.range.last + 1), loja.casa.cardapio) }
+    }
+
+    /** Troca para retirada, mas nada entra no carrinho sozinho: diz por onde mudar o pedido. Casa sem retirada só explica. */
+    private fun retirarSemMudarOsItens(p: Pedido): Andamento {
+        if (Recebimento.RETIRADA !in jeitos) return retirar(p)
+        val a = if (p.recebimento == Recebimento.RETIRADA) mostrar(p) else retirar(p)
+        if (a !is Andamento.Falar) return a
+        val como = if (a.pedido.parte == Parte.RESUMO) TelasDoFechamento.paraMudarOPedido(a.pedido.mostrados.indexOf("itens") + 1) else TelasDoFechamento.MUDE_NO_RESUMO
+        return a.copy(fala = a.fala.copy(avisos = listOf("${TelasDoFechamento.ITENS_IGUAIS} $como") + a.fala.avisos))
+    }
 
     /**
      * Quem escreve "calabresa", "pix" ou "pronto" escolheu o que está na lista que acabou de ler. Vale o nome inteiro, ou o começo dele, e só
@@ -699,7 +714,8 @@ fun ordemNoEndereco(escrito: String, loja: LojaNoTurno): Boolean =
     nomeSimples(escrito).let { it in QUER_VOLTAR || loja.falaDeRetirar(it) }
 
 /** Na casa sem retirada, "Retiro" sozinho é nome de bairro. */
-private fun LojaNoTurno.falaDeRetirar(nome: String): Boolean = PARA_RETIRAR.matches(nome) && (retirada != null || (temEntrega && nome != "retiro"))
+private fun LojaNoTurno.falaDeRetirar(nome: String): Boolean =
+    PARA_RETIRAR.matches(nome) && (retirada != null || (temEntrega && SEM_O_OK.replace(nome, "") != "retiro"))
 
 /** Na pergunta do endereço: quer a pergunta de antes. */
 private val QUER_VOLTAR = setOf("voltar", "volta", "voltar para o bairro", "mudar o bairro", "mudar bairro", "bairro errado")
@@ -767,10 +783,32 @@ private val NAO_E_PALAVRA = Regex("[^a-z0-9]+")
 private fun mudaOPedido(dito: String, cardapio: CardapioDaCasa): Boolean {
     if (MEXE_NO_PEDIDO.containsMatchIn(dito)) return true
     val achado = PEDE_MAIS.find(dito) ?: PEDE_PARA_TIRAR.find(dito) ?: return false
-    fun palavras(texto: String) = texto.split(NAO_E_PALAVRA).filter { it.isNotEmpty() }.map { if (it.endsWith("oes")) it.dropLast(3) + "ao" else it.removeSuffix("s") }
     val resto = palavras(dito.substring(achado.range.last + 1))
-    val nomes = cardapio.itens.filter { it.ativo }.map { it.nome } + cardapio.categorias.filter { it.ativa }.map { it.nome } + SEMPRE_ITEM
-    return nomes.map { palavras(nomeSimples(it)) }.any { it.isNotEmpty() && resto.take(it.size) == it }
+    return nomesDeItem(cardapio).any { resto.take(it.size) == it }
+}
+
+private fun palavras(texto: String): List<String> =
+    texto.split(NAO_E_PALAVRA).filter { it.isNotEmpty() }.map { if (it.endsWith("oes")) it.dropLast(3) + "ao" else it.removeSuffix("s") }
+
+private fun nomesDeItem(cardapio: CardapioDaCasa): List<List<String>> =
+    (cardapio.itens.filter { it.ativo }.map { it.nome } + cardapio.categorias.filter { it.ativa }.map { it.nome } + SEMPRE_ITEM)
+        .map { palavras(nomeSimples(it)) }.filter { it.isNotEmpty() }
+
+private val QUANTIDADE_DITA = Regex("\\d{1,2}|um|uma|doi|dois|dua|duas|tre|tres|quatro|cinco")
+private val FIM_DE_TRECHO = Regex("[,.;!\\n]+ *")
+
+/** "2 marmitas", "uma marmita e 2 cocas": quantidade e nome de item, e mais nada. */
+private fun soQuantidadeEItem(dito: String, cardapio: CardapioDaCasa): Boolean {
+    val nomes = nomesDeItem(cardapio).sortedByDescending { it.size }
+    var resto = palavras(dito)
+    do {
+        if (resto.firstOrNull()?.let { QUANTIDADE_DITA.matches(it) } != true) return false
+        resto = resto.drop(1)
+        val nome = nomes.firstOrNull { resto.take(it.size) == it } ?: return false
+        resto = resto.drop(nome.size)
+        if (resto.firstOrNull() == "e") resto = resto.drop(1)
+    } while (resto.isNotEmpty())
+    return true
 }
 private val QUER_FECHAR = Regex(
     "((sim|ok|entao|isso)[,.!]? )?(pode (mandar|fechar|enviar|confirmar|finalizar)|isso mesmo|isso ai|tudo certo|(ta|esta) tudo certo|perfeito|fechado|fechou|correto" +
@@ -916,8 +954,11 @@ private val NO_BAIRRO = Regex("^(e )?((no|na|em) )?(o )?(bairro )?((do|da|de) )?
 private val QUERO = Regex("^(eu )?(quero|queria|vou querer|vou de|pode ser|me ve|manda|coloca|bota) ")
 private val ARTIGO = Regex("^(o|a|um|uma|de) ")
 private val PARA_ENTREGAR = Regex("(e |eh )?((para|pra) )?(entrega|entregar|entregue)")
+/** "Ok, vou buscar" e "pode ser retirada": a concordância na frente não muda o pedido de retirada. */
+private const val CONCORDA_ANTES = "(?:(?:ok|okay|ta|sim|entao|beleza|pode ser)[,.!]? )*"
+private val SEM_O_OK = Regex("^$CONCORDA_ANTES")
 internal val PARA_RETIRAR = Regex(
-    "(eu )?((e|eh) )?((vou|quero|prefiro|posso|irei) )?(passar ((ai|la|na loja) )?)?((para|pra) )?(retirada|retirar|retiro|buscar|busco)( (o |meu )?pedido)?( (ai|la|aqui))?( (na casa|na loja|no local|no balcao))?" +
+    "$CONCORDA_ANTES(eu )?((e|eh) )?((vou|quero|prefiro|posso|irei) )?(passar ((ai|la|na loja) )?)?((para|pra) )?(retirada|retirar|retiro|buscar|busco)( (o |meu )?pedido)?( (ai|la|aqui))?( (na casa|na loja|no local|no balcao))?" +
         // "Pegar" sozinho pode ser um item: só com o lugar ou o pedido junto.
         "|(eu )?(vou|quero|prefiro|posso|irei) (passar ((ai|la) )?((para|pra) )?)?pegar( (o |meu )?pedido| (ai|la|na loja|na casa|no local))+",
 )
@@ -942,6 +983,7 @@ private fun jeitoDeDizer(parte: Parte, escrito: String): String? = when {
 private val ACABOU = setOf("nao quero mais", "nao quero mais nada", "so isso", "so isso mesmo", "e so isso", "mais nada", "pronto")
 private val SO_NUMERO = setOf(Parte.ENDERECO, Parte.TROCO, Parte.OBSERVACAO, Parte.RESUMO, Parte.CONFERE_ENDERECO)
 /** Telas do fechamento sem opção "Voltar" numerada que ainda aceitam "voltar" ou "volta" escrito. */
+private val PARTES_QUE_OUVEM_A_RETIRADA = setOf(Parte.RECEBER, Parte.BAIRRO, Parte.ENDERECO, Parte.RESUMO, Parte.OBSERVACAO)
 private val FECHAMENTO_COM_VOLTA_ESCRITA = setOf(Parte.CONFERE_ENDERECO, Parte.RESUMO)
 private val SEM_TROCO = setOf("nao quero mais", "nao", "nao precisa", "nao preciso", "nao precisa de troco", "sem troco", "nao quero troco", "trocado", "valor exato", "exato", "certinho")
 private val ESPACOS = Regex("\\s+")

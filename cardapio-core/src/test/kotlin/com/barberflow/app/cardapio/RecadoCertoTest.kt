@@ -334,4 +334,62 @@ class RecadoCertoTest {
         }
         assertEquals("ok, mas sem cebola", escrevendo().diz("ok, mas sem cebola").p.observacao)
     }
+
+    // ---- Retirada dita com "ok" na frente, ou junto do pedido
+
+    private fun telas() = linkedMapOf<String, () -> Fechando>(
+        "receber" to { marmitaPronta().faz("Fechar") },
+        "bairro" to { marmitaPronta().faz("Fechar", "Entregar") },
+        "endereco" to { marmitaPronta().faz("Fechar", "Entregar", "Centro") },
+        "resumo" to { noResumo() },
+        "observacao" to { escrevendo() },
+    )
+
+    @Test fun vouBuscarComOkNaFrenteVaiComoVouBuscarSozinho() {
+        for ((tela, abre) in telas()) {
+            val so = abre().diz("vou buscar")
+            for (fala in listOf("ok, vou buscar", "Tá, vou buscar", "sim, vou retirar", "então vou buscar", "beleza, vou buscar aí", "pode ser retirada", "ok sim, vou buscar")) {
+                val c = abre().diz(fala)
+                assertEquals("$tela: $fala", so.p.recebimento to so.parte, c.p.recebimento to c.parte)
+                assertEquals("$tela: $fala", so.avisos, c.avisos); assertEquals("$tela: $fala", so.p.endereco to so.p.observacao, c.p.endereco to c.p.observacao)
+            }
+            if (tela != "resumo") assertEquals(tela, Recebimento.RETIRADA, so.p.recebimento)
+        }
+    }
+
+    @Test fun vouBuscarComQuantidadeEItemTrocaEDizComoMudarOPedido() {
+        for ((tela, abre) in telas()) for (fala in listOf("vou buscar, 2 marmitas", "ok, vou buscar, 1 marmita e 2 cocas", "vou retirar. duas marmitas")) {
+            val c = abre().diz(fala)
+            assertEquals("$tela: $fala", Recebimento.RETIRADA, c.p.recebimento); assertNull("$tela: $fala", c.p.endereco); assertEquals("$tela: $fala", "", c.p.observacao)
+            assertEquals("$tela: $fala", listOf(1), c.p.montagem.carrinho.map { it.quantidade })
+            val como = if (c.parte == Parte.RESUMO) "Para mudar o pedido, mande 3." else "Para mudar o pedido, faça isso no resumo."
+            assertTrue("$tela: $fala: ${c.avisos}", "Os itens não mudaram. $como" in c.avisos)
+            if (c.parte == Parte.PAGAMENTO) c.faz("Pix")
+            val f = c.diz("1").fechado
+            assertEquals("$tela: $fala", 0L to 2_200L, f.taxaCents to f.totalCents)
+        }
+    }
+
+    @Test fun oQueNaoEhSoRetiradaContinuaRecadoOuEndereco() {
+        val falas = listOf("vou buscar meu filho, deixa na portaria", "vou buscar lá embaixo", "ok, deixa na portaria", "sim, casa 2", "Rua A 10, vou buscar no portão", "vou buscar, 2 minutos")
+        for (fala in falas) {
+            val obs = escrevendo().diz(fala)
+            assertEquals(fala, Recebimento.ENTREGA to fala, obs.p.recebimento to obs.p.observacao)
+            assertEquals(fala, Recebimento.ENTREGA, telas().getValue("endereco")().diz(fala).p.recebimento)
+        }
+        assertEquals("sim, casa 2", telas().getValue("endereco")().diz("sim, casa 2").p.endereco)
+    }
+
+    @Test fun casaSemRetiradaNaoTrocaNemPromete() {
+        for ((tela, abre) in telas()) {
+            if (tela == "receber") continue
+            for (fala in listOf("ok, vou buscar", "vou buscar, 2 marmitas")) {
+                val c = abre().casa { it.copy(retirada = null) }.diz(fala)
+                assertTrue("$tela: $fala", c.p.recebimento != Recebimento.RETIRADA)
+                assertFalse("$tela: $fala: ${c.avisos}", "itens não mudaram" in c.avisos || "retirar" in c.avisos.lowercase() && "Não temos retirada" !in c.avisos)
+            }
+        }
+        // Bairro chamado Retiro numa casa sem retirada continua sendo bairro, com ou sem "ok".
+        assertFalse(TextosDaCasa.SEM_RETIRADA in telas().getValue("bairro")().casa { it.copy(retirada = null) }.diz("ok, retiro").avisos)
+    }
 }

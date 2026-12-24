@@ -372,6 +372,17 @@ class ConversaDoRestauranteTest {
         assertNotNull(fechada.complemento("também amendoim"))
     }
 
+    @Test fun vouBuscarComOkOuComOPedidoJuntoTrocaParaRetirada() {
+        for (fala in listOf("ok, vou buscar", "vou buscar, 2 marmitas", "beleza, vou retirar")) {
+            for (p in listOf(naEntrega(), naEntrega().diz("1", "1"), noResumoDaEntrega().diz("2"))) {
+                p.diz(fala)
+                assertEquals(fala, Recebimento.RETIRADA, p.s.pedido.recebimento); assertEquals(fala, "", p.s.pedido.observacao); assertNull(fala, p.s.pedido.endereco)
+                assertEquals(fala, listOf(1), p.s.pedido.montagem.carrinho.map { it.quantidade })
+                assertEquals(fala, "2 marmitas" in fala, "Os itens não mudaram." in p.fala!!)
+            }
+        }
+    }
+
     @Test fun recadoComHoraDizQueNaoAnotou() {
         val p = noResumoDaEntrega().diz("2", "sem cebola e entrega às 20h")
         assertEquals(Parte.OBSERVACAO, p.s.pedido.parte); assertEquals("", p.s.pedido.observacao)
