@@ -50,6 +50,7 @@ private const val COMIDA_DE_TODA_CASA = "marmit\\w*|quentinhas?|pizzas?|lanches?
 private val COMIDA_CITADA = Regex("\\b(?:$COMIDA_DE_TODA_CASA|sobremesas?|bebidas?|refri\\w*|cocas?(?: cola)?|guaranas?|fantas?|sucos?|aguas?|cervejas?|x (?:salada|bacon|burger|tudo|egg))\\b")
 /** Sozinhos ("uma calabresa") podem corrigir o que ele já pediu. Junto do prato, só dizem como ele quer. */
 private val SABOR_CITADO = Regex("\\b(?:frango|carne|bife|peixe|calabresa|queijo|bacon|batatas?|feijao|arroz|sal|chocolate|morango)\\b")
+private val BEBE_SE = Regex("\\b(bebidas?|aguas?|sucos?|refri\\w*|cocas?|guaranas?|fantas?|cervejas?|cha|limonadas?|vitaminas?)\\b")
 private val NAO_E_NOME = PALAVRAS_DE_LIGACAO + DO_CADASTRO + palavras("dois duas tres quatro cinco seis sete oito nove dez doze vinte trinta cento meia meio mini mais menos sem nao quero queria pode posso manda pedido pedidos hoje promocao combinado certo")
 
 private fun formas(nome: String): List<String> = listOf(nome, nome.removeSuffix("s"), nome.removeSuffix("es"), nome + "s", nome + "es") +
@@ -70,6 +71,24 @@ internal fun familiasDePrato(loja: LojaNoTurno): Set<String> = nomesAVenda(loja)
 private fun pratosDaCasa(loja: LojaNoTurno): Set<String> = emTodasAsFormas(nomesAVenda(loja)) + familiasDePrato(loja)
 
 private fun umDestes(nomes: Collection<String>) = nomes.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
+
+/**
+ * As regras da conversa falam de marmita e de lanche. Aqui o prato de cada casa vira um deles, para "cadê meu pastel?", "mais 2 esfirras" e
+ * "não quero mais o sushi" valerem o mesmo que "cadê minha marmita?". Bebida guarda o nome: "cancela a coca" tira um item, e não o pedido.
+ */
+fun comoMarmita(dito: String, loja: LojaNoTurno): String {
+    val nomes = pratosDaCasa(loja).filterNot(BEBE_SE::containsMatchIn)
+    val prato = Regex("\\b(?:(meus?|os?|uns?|dois|nos?|dos?|aos?|esses?|estes?|outros?|novos?|algum) )?(?:${umDestes(nomes).ifEmpty { "marmita" }}|$COMIDA_DE_TODA_CASA)\\b")
+    return prato.replace(semHifen(dito)) { achado ->
+        val antes = achado.groupValues[1]
+        val nome = achado.value.removePrefix(antes).trim()
+        when {
+            nome == "comida" || nome == "comidas" -> achado.value
+            antes.isEmpty() -> if (nome.endsWith("s")) "marmitas" else "marmita"
+            else -> "$antes ${if (nome.endsWith("s")) "lanches" else "lanche"}"
+        }
+    }
+}
 
 private val DE_COMPRA = palavras(
     "tem teria vende vendem vendendo fazem faz serve servem trabalham custa custam preco precos valor valores quanto quantas quantos quais qual como sabor sabores tamanho tamanhos opcao opcoes " +

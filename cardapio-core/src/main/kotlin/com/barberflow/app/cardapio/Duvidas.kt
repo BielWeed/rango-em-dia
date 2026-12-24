@@ -377,6 +377,11 @@ fun dizAlgoDoMenu(dito: String): Boolean =
  */
 fun recebimentoFalado(dito: String, loja: LojaNoTurno): Set<Recebimento> {
     if (pedidoNovo(dito, loja)) return emptySet()
+    return jeitoFalado(comoMarmita(dito, loja), loja)
+}
+
+/** [dito]: já com o prato da casa como marmita ([comoMarmita]), para "buscar meu pastel" valer o mesmo que "buscar minha marmita". */
+private fun jeitoFalado(dito: String, loja: LojaNoTurno): Set<Recebimento> {
     val falados = mutableSetOf<Recebimento>()
     if (PARA_RETIRAR.matches(nomeSimples(dito)) || DISPENSA_ENTREGA.containsMatchIn(dito)) falados += Recebimento.RETIRADA
     fun ouve(regras: List<Regex>, jeito: Recebimento, oContrario: Recebimento) {
@@ -414,7 +419,7 @@ private fun falaDeOutraCoisa(depois: String, loja: LojaNoTurno): Boolean {
 private fun citaOCardapio(dito: String, loja: LojaNoTurno): Boolean {
     val c = loja.casa.cardapio
     val nomes = c.cardapios.filter { it.ativo }.map { it.nome } + c.categorias.map { it.nome } + c.itens.filter { it.ativo }.map { it.nome }
-    return nomes.any { citado(dito, nomeSimples(it)) || citado(dito, nomeSimples(it).removeSuffix("s")) }
+    return nomes.any { citado(dito, nomeSimples(it)) || citado(dito, nomeSimples(it).removeSuffix("s")) } || familiasDePrato(loja).any { citado(dito, it) }
 }
 
 /** Prato, categoria ou sabor: o que se pede pelo nome. */
@@ -422,7 +427,7 @@ private fun nomesDoPedido(loja: LojaNoTurno): List<String> {
     val c = loja.casa.cardapio
     val sabores = c.etapas.filter { it.ativa && it.tipo == TipoEtapa.SABORES }.map { it.id }.toSet().let { s -> c.opcoes.filter { it.ativa && it.etapaId in s }.map { it.opcaoDaCasaId }.toSet() }
     val nomes = c.categorias.filter { it.ativa }.map { it.nome } + c.itens.filter { it.ativo }.map { it.nome } + c.lista.filter { it.id in sabores }.map { it.nome }
-    return nomes.map { semHifen(nomeSimples(it)) }.flatMap { listOf(it, it.removeSuffix("s")) }.filter { it.length >= 3 }.distinct()
+    return nomes.map { semHifen(nomeSimples(it)) }.flatMap { listOf(it, it.removeSuffix("s")) }.filter { it.length >= 3 }.plus(familiasDePrato(loja)).distinct()
 }
 
 private const val DIZ_O_QUE_QUER = ",|\\b(?:sem|\\d+x?|uma?|dois|duas|tres|quatro|cinco|seis|meia|meio)\\b"

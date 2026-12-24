@@ -115,4 +115,35 @@ class DepoisDeConfirmarTest {
             assertEquals(TextosDaCasa.recado(14), diz(fala, lugar).fala)
         }
     }
+
+    /** O prato de cada casa vale o mesmo que a marmita: mesma resposta, mesmo passo, mesmo aviso. */
+    @Test fun oPratoDeCadaCasaValeOMesmoQueAMarmita() {
+        fun frases(um: String, varios: String, homem: Boolean): List<String> {
+            val meu = if (homem) "meu" else "minha"; val o = if (homem) "o" else "a"; val outro = if (homem) "outro" else "outra"; val umN = if (homem) "um" else "uma"
+            return listOf(
+                "cadê $meu $um?", "e $meu $um?", "$meu $um já saiu?", "vai demorar $meu $um?", "esperando $meu $um", "nada d$o $um", "não quero mais $o $um", "cancela $o $um", "mais 2 $varios", "2 $varios", "quero mais $umN $um",
+                "quero $outro $um", "manda $meu $um aqui em casa", "posso buscar $meu $um?", "$o $um veio $o errad$o", "tem $um?", "quanto custa $o $um?", "$um", "manda $o $um logo",
+            )
+        }
+        val marmita = frases("marmita", "marmitas", homem = false)
+        val pratos = listOf(
+            Triple("pastel", "pastel" to "pastéis", true), Triple("esfirra", "esfirra" to "esfirras", false), Triple("acai", "açaí" to "açaís", true), Triple("japonesa", "sushi" to "sushis", true),
+            Triple("japonesa", "temaki" to "temakis", true), Triple("salgados", "coxinha" to "coxinhas", false), Triple("pizza", "pizza" to "pizzas", false), Triple("hamburguer", "hambúrguer" to "hambúrgueres", true),
+            Triple("churrasco", "espetinho" to "espetinhos", true),
+        )
+        fun jeito(r: OrderDecision.Reply) = Triple(r.next.step, r.effects.map { it.toString() }, r.fala.lines().first().take(30))
+        val erradas = mutableListOf<String>()
+        for (lugar in lugares) for ((modelo, nome, homem) in pratos) for ((i, fala) in frases(nome.first, nome.second, homem).withIndex()) {
+            val deles = Casa(modelo = modelo)
+            for (atrasado in listOf(false, true)) {
+                fun aberto(c: Casa) = listOf(pedido(c).let { if (atrasado) it.copy(previsaoAte = em("11:50").toEpochMilli()) else it })
+                val certo = jeito(diz(marmita[i], lugar, abertos = aberto(Casa()))); val achado = jeito(diz(fala, lugar, deles, aberto(deles)))
+                if (certo != achado) erradas += "$fala [$lugar atrasado=$atrasado] $achado, e a marmita: $certo"
+            }
+            val depois = Casa(); val entregue = { c: Casa -> pedido(c, OrderStatus.DELIVERED, haMinutos = 60).copy(deliveredAt = em("11:50").toEpochMilli()) }
+            val certo = jeito(diz(marmita[i], lugar, depois, emptyList(), entregue = entregue(depois))); val achado = jeito(diz(fala, lugar, deles, emptyList(), entregue = entregue(deles)))
+            if (certo != achado) erradas += "$fala [$lugar entregue] $achado, e a marmita: $certo"
+        }
+        assertTrue("${erradas.size}:\n" + erradas.joinToString("\n"), erradas.isEmpty())
+    }
 }

@@ -1359,9 +1359,12 @@ class ConversaDoRestauranteTest {
         // "E minha marmita?" no prazo pergunta do pedido. Entregue ou atrasado, é quem não recebeu.
         for (passo in passosComPedidoFeito) {
             chamouACasa("entregue $passo", recemEntregue(passo).diz("e minha marmita?")); chamouACasa("atrasado $passo", comPromessa(passo, "11:50").diz("e minha marmita?"))
+            // O x-bacon da hamburgueria vale o mesmo que a marmita.
+            fun xBacon(ate: String) = comPromessa(passo, ate).apply { cardapio = SampleRestaurante.cardapio("hamburguer") }.diz("e meu x-bacon?")
+            chamouACasa("x-bacon atrasado $passo", xBacon("11:50")); assertTrue(xBacon("12:30").fala!!.startsWith("*Pedido #14*"))
             val p = comPromessa(passo, "12:30").diz("e minha marmita?"); assertTrue(p.fala, p.fala!!.startsWith("*Pedido #14*\nEm preparo.\nPrevisão: ") && p.d.effects.isEmpty())
         }
-        for (passo in passosComPedidoFeito) for ((casa, fala) in listOf("hamburguer" to "e meu x-bacon?", "pizza" to "pizza de calabresa fria", "japonesa" to "temaki estragado")) chamouACasa("$passo $fala", depoisDoPedido().apply { cardapio = SampleRestaurante.cardapio(casa); s = s.copy(step = passo) }.diz(fala))
+        for (passo in passosComPedidoFeito) for ((casa, fala) in listOf("pizza" to "pizza de calabresa fria", "japonesa" to "temaki estragado")) chamouACasa("$passo $fala", depoisDoPedido().apply { cardapio = SampleRestaurante.cardapio(casa); s = s.copy(step = passo) }.diz(fala))
         for (fala in listOf("veio estragada, quero outra", "a marmita de ontem me fez mal, quero 2 marmitas", "passei mal com a marmita", "comi a marmita, passei mal")) chamouACasa(fala, Papo("12:00").diz("oi", fala))
     }
 
