@@ -116,20 +116,28 @@ class LembreteNoResumoTest {
     @Test fun fraseCopiadaNaObservacaoGuardaSoOPedidoEspecial() {
         fun gravado(dita: String, escrito: String = dita): String =
             noResumo().also { it.p = it.p.copy(fraseDoComeco = dita); it.deNovo() }.faz("2", escrito).p.observacao
+        // Com mais de um item, o pedido especial leva o nome do item a que está preso, sem a quantidade.
         for ((dita, esperado) in listOf(
-            "quero 2 marmitas de bife sem cebola e 1 coca" to "sem cebola",
-            "2 marmitas sem feijão e 1 coca" to "sem feijão",
+            "quero 2 marmitas de bife sem cebola e 1 coca" to "marmitas de bife sem cebola",
+            "1 x-salada e 1 x-bacon sem cebola" to "x-bacon sem cebola",
+            "2 marmitas sem feijão e 1 coca" to "marmitas sem feijão",
+            "1 x-salada sem tomate e 1 x-bacon sem cebola" to "x-salada sem tomate; x-bacon sem cebola",
+            "1 x-salada e 1 x-bacon sem cebola e bem passado, obrigado" to "x-bacon sem cebola e bem passado",
+            // Um item só: basta o pedido especial.
+            "1 x-bacon sem cebola" to "sem cebola",
             "2 x-bacon sem cebola e tomate" to "sem cebola e tomate",
             "1 marmita bem passada, sem cebola" to "bem passada; sem cebola",
             "Oi, quero 1 marmita sem cebola por favor" to "sem cebola",
-            "2 marmitas e 1 coca, sem cebola" to "sem cebola",
         )) assertEquals(dita, esperado, gravado(dita))
-        assertEquals("sem cebola", gravado("quero 2 marmitas sem cebola e 1 coca", "Quero 2 marmitas sem cebola e 1 coca!"))
+        assertEquals("marmitas sem cebola", gravado("quero 2 marmitas sem cebola e 1 coca", "Quero 2 marmitas sem cebola e 1 coca!"))
         // Não dá para separar com segurança: fica como ele escreveu.
         for (dita in listOf(
             "2 x-bacon, um sem cebola e outro sem tomate", "2 marmitas, só 1 sem cebola", "1 marmita sem cebola e 1 marmita sem tomate",
             "1 marmita sem cebola roxa", "1 marmita sem molho de alho", "1 marmita sem cebola não", "1 marmita sem cebola na feijoada",
             "2 marmitas sem cebola, entrega na porta dos fundos", "1 marmita sem cebola, troco para 50", "1 marmita sem", "não quero 1 marmita sem cebola",
+            // Mais de um item e não dá para saber a qual o pedido se prende, ou o nome não diz qual é.
+            "2 marmitas e 1 coca, sem cebola", "1 x-salada e 1 x-bacon, sem cebola", "sem cebola, 1 x-salada e 1 x-bacon", "2 x-bacon 1 coca sem cebola",
+            "1 x-salada e 1 pizza extra", "1 x-salada e 1 x-bacon sem cebola e 1 coca e bem passado",
         )) assertEquals(dita, dita, gravado(dita))
         // Não é a frase: nada se mexe.
         for (escrito in listOf("sem cebola e mandar talher", "quero 3 marmitas de bife sem cebola e 1 coca"))

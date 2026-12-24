@@ -119,9 +119,52 @@ private val AMARRA = setOf("um", "uma", "outro", "outra", "metade", "meia", "so"
 private val NAO_E_ITEM = setOf("outro", "outra", "so", "apenas", "somente", "metade", "nao", "na", "no", "dele", "dela", "deles", "delas", "cada")
 private val SEPARA = setOf(",", ".", ";", ":", "!", "+", "e", "mais")
 
+/** Um pedaço da frase fora dos pedidos especiais, da palavra [de] à [ate]. [nome]: o do item, sem a quantidade; `null`: não é claramente um item. */
+private data class Pedaco(val de: Int, val ate: Int, val nome: List<Int>?)
+
+/** Os pedaços que não são só cumprimento. */
+private fun sobras(l: Lido, especiais: List<Achado>): List<Pedaco> {
+    val sobras = mutableListOf<Pedaco>()
+    var palavras = mutableListOf<Int>()
+    fun fecha() {
+        if (palavras.any { l.t[it] !in GENTILEZA }) {
+            val dito = palavras.dropWhile { l.t[it] in PEDE || l.t[it] in GENTILEZA }
+            val nome = dito.drop(1)
+            // Duas quantidades no mesmo pedaço ("2 x-bacon 1 coca") são dois itens colados: não dá para saber de qual é o quê.
+            val item = ehQuantidade(dito.firstOrNull()?.let(l.t::get)) && nome.none { ehQuantidade(l.t[it]) } && palavras.none { l.t[it] in NAO_E_ITEM }
+            sobras += Pedaco(palavras.first(), palavras.last(), nome.takeIf { item })
+        }
+        palavras = mutableListOf()
+    }
+    for (i in l.t.indices) when {
+        especiais.any { i in it.de..it.ate } || l.t[i] in SEPARA -> fecha()
+        l.ehPalavra(i) -> palavras += i
+    }
+    fecha()
+    return sobras
+}
+
 /**
- * A frase copiada na observação vira só os pedidos especiais dela: os itens já estão cobrados, e a cozinha não pode ler item que ninguém
- * cobrou. Só quando o resto é claramente item ou cumprimento e nada diz a qual prato o pedido vale; na dúvida, fica como ele escreveu.
+ * Com mais de um item, cada pedido especial vai com o nome do item logo antes dele ("x-bacon sem cebola"). `null`: algum não está preso a um
+ * item, ou dois têm o mesmo nome.
+ */
+private fun comONomeDoItem(l: Lido, especiais: List<Achado>, itens: List<Pedaco>): String? {
+    // De cada item, até onde vão os pedidos especiais presos a ele. "Sem cebola e bem passado": o segundo segue o primeiro.
+    val presos = linkedMapOf<Pedaco, Int>()
+    for (a in especiais) {
+        val dono = itens.lastOrNull { it.ate < a.de } ?: return null
+        val ate = presos[dono]
+        if (ate == null && (dono.ate != a.de - 1 || dono.nome.isNullOrEmpty())) return null
+        presos[dono] = maxOf(ate ?: a.ate, a.ate)
+    }
+    if (presos.keys.map { dono -> dono.nome.orEmpty().map { l.t[it].removeSuffix("s") } }.toSet().size < presos.size) return null
+    return presos.entries.joinToString("; ") { (dono, ate) -> l.trecho(Achado(emptyList(), dono.nome.orEmpty().first(), ate)) }
+}
+
+/**
+ * A frase copiada na observação vira só o que ela pede de especial: os itens já estão cobrados, e a cozinha não pode ler item que ninguém
+ * cobrou. Com mais de um item, o nome dele vai junto, para ela saber de qual é. Só quando o resto é claramente item ou cumprimento e nada
+ * muda o sentido do pedido; na dúvida, fica como ele escreveu.
  */
 internal fun recadoSemOsItens(escrito: String, frase: String): String {
     fun palavras(l: Lido) = l.t.indices.filter(l::ehPalavra).map { l.t[it] }
@@ -132,25 +175,9 @@ internal fun recadoSemOsItens(escrito: String, frase: String): String {
         val antes = l.t.getOrNull(a.de - 1)
         a.marcas.none { it.endsWith("?") } && acabaInteiro(l, a, todos) && antes !in AMARRA && antes?.firstOrNull()?.isDigit() != true
     }
-    if (todos.isEmpty() || !inteiros) return escrito
-    // O que sobra, em pedaços. [true]: é um item. `null`: não dá para saber o que é.
-    val sobra = mutableListOf<Pair<Int, Boolean?>>()
-    var pedaco = mutableListOf<Int>()
-    fun fecha() {
-        val ditas = pedaco.map { l.t[it] }
-        if (ditas.any { it !in GENTILEZA }) {
-            val item = ehQuantidade(ditas.dropWhile { it in PEDE || it in GENTILEZA }.firstOrNull()) && ditas.none { it in NAO_E_ITEM }
-            sobra += pedaco.first() to if (item) true else null
-        }
-        pedaco = mutableListOf()
-    }
-    for (i in l.t.indices) when {
-        todos.any { i in it.de..it.ate } || l.t[i] in SEPARA -> fecha()
-        l.ehPalavra(i) -> pedaco += i
-    }
-    fecha()
-    // Item no meio de dois pedidos especiais ("um sem cebola e 1 sem tomate"): juntos, a cozinha tiraria dos dois.
-    if (sobra.any { (onde, item) -> item == null || onde > todos.first().ate && onde < todos.last().de }) return escrito
+    val itens = sobras(l, todos)
+    if (todos.isEmpty() || !inteiros || itens.any { it.nome == null }) return escrito
+    if (itens.size > 1) return comONomeDoItem(l, todos, itens) ?: escrito
     return todos.joinToString("; ") { l.trecho(it) }
 }
 
