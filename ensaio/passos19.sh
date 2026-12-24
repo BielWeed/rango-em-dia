@@ -7,7 +7,7 @@ tamb() { if [ "$(campo observacao | grep -ciF -- "$1")" -ge 1 ]; then echo "  [O
 noresumo() { e "Fechar pedido" Entregar Centro; d "$1"; e "Está certo" "Dinheiro, sem troco"; tem "Confirmar" "chegou ao resumo"; }
 echo "=== A: 10 mini coxinhas, 10 vezes mesmo?"
 GUARDA=$(q "select count(*) from restaurante where cardapioJson like '%X-Burger%'"); q "update restaurante set cardapioJson=replace(cardapioJson,'X-Burger','10 mini coxinhas')"; echo "  cardapio trocado em $GUARDA"
-quem 100 "Quanto Teste"; d "oi"; d "Quirino"; e Marmitas Lanches coxinhas
+quem 100 "Quanto Teste"; d "oi"; d "Quirino"; e Marmitas Lanches coxinhas; if ult | grep -q "Como você quer"; then e "assim mesmo"; fi
 if ult | grep -q "Fechar pedido"; then e "Mudar quantidade"; fi
 tem "quantas vezes" "pergunta quantas vezes"; tem "Cada vez é" "diz o que vem em cada vez"; d "10"; tem "10 vezes mesmo" "confirma antes de cobrar"; tem "R\$ 220,00" "mostra o total"; nao "Subtotal: R\$ 220" "ainda nao entrou"
 d "só 1"; tem "Subtotal: R\$ 22,00" "so 1 leva um"
@@ -30,4 +30,5 @@ abre; ACHOU=nao; for i in $(seq 1 14); do if textos | grep -qi "alergia a leite"
 if [ $ACHOU = sim ]; then echo "  [OK] a casa le a alergia no cartao"; else echo "  [FALHOU] alergia nao aparece em Pedidos"; fi; foto alergia19
 echo "=== F: queixa que cita o prato"
 quem 106 "Queixa Teste"; d "oi"; d "Quele"; d "0"; d "marmita com bicho"; tem "visei a casa" "queixa de comida chama a casa"
+quem 107 "Nair Teste"; coca "Nair"; noresumo "Rua do Pote, 12"; e "observação"; d "quero mais uma marmita, a de ontem me fez mal"; tem "visei a casa" "queixa junto de pedido, na observacao, chama a casa"
 falhas
