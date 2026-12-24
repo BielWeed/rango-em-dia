@@ -95,8 +95,9 @@ private val SO_COMPARA = Regex(
         "(\\w+ ){0,2}(e|eh|continua\\w*|segue|ta|esta|sao) (o |a |os |as )?mesm[oa]s?\\b" +
         "|\\b(e|eh) (o |a )?mesm[oa] (preco|valor|taxa|tamanho|massa|mistura|cardapio|menu|sabor|recheio)\\b" +
         "|\\brepetem\\b|\\b(mistura|cardapio|menu|comida) (\\w+ )?repete\\b" +
-        // "<algo> é o mesmo", no começo da frase: "a carne é a mesma de ontem". "O pedido é o mesmo" pede.
-        "|(^|[.?!] )((o|a|os|as) )?(?!(pedido|mim|oi|ola)\\b)[a-z]+ (e|eh|continua\\w*|segue|ta|esta|sao|foi|era|fica) (o |a |os |as )?mesm[oa]s?\\b",
+        // "<algo> é o mesmo", no começo da frase: "a carne é a mesma de ontem". "O pedido é o mesmo" e "almoço é o mesmo de sempre" pedem.
+        "|(^|[.?!] )((o|a|os|as) )?(?!(pedido|mim|oi|ola|hoje|hj|meu|minha|obrigad[oa])\\b)[a-z]+ " +
+        "(e|eh|continua\\w*|segue|ta|esta|sao|foi|era|fica) (o |a |os |as )?mesm[oa]s?\\b(?! de sempre\\b)",
 )
 /** "O mesmo endereço" é o que não é pedido: sai da frase antes de procurar o "o mesmo" que repete. */
 private val MESMA_OUTRA_COISA = Regex(
@@ -165,11 +166,29 @@ private fun falaDeHorario(dito: String, loja: LojaNoTurno?): Boolean {
 private fun semNomes(texto: String, nomes: List<String>): String = nomes.map(::nomeSimples).filter { it.length >= 3 }.sortedByDescending { it.length }
     .fold(texto) { resto, nome -> resto.replace(Regex("\\b${Regex.escape(nome)}\\b"), " ") }
 
-/** Promoção e desconto. Uma família por linha: o nome do prato ou da categoria só responde pela família dele. */
+private const val VI_NO_ANUNCIO =
+    "\\b(vi|vimos) (\\w+ )?(no|na) ((meu|seu|teu) )?(status|insta[a-z]*|face[a-z]*|stories|story|anuncio|propaganda|panfleto)\\b|\\bno (seu|teu) status\\b"
+/** "20 reais", "a 20", "por 9". Um algarismo só, em "2 marmitas", é quantidade, e não preço. */
+private const val PRECO_DITO = "\\breais\\b|r\\$|\\d\\d|\\bpor \\d"
+
+/**
+ * Promoção e desconto. Uma família por linha: o nome do prato ou da categoria só responde pela família dele. "Vi no status" só vale com o
+ * preço na mesma frase: sozinho, o cliente está contando como chegou.
+ */
 private val PROMOCOES = listOf(
     Regex("\\bpromo(c[a-z]*)?\\b"), Regex("\\bdescont[a-z]*"), Regex("\\bcup(om|ons)\\b"), Regex("\\bmais barat[oa]s?\\b"),
-    Regex("\\b(vi|vimos) (\\w+ )?(no|na) ((meu|seu|teu) )?(status|insta[a-z]*|face[a-z]*|stories|story|anuncio|propaganda|panfleto)\\b|\\bno (seu|teu) status\\b"),
+    Regex("^(?=.*($PRECO_DITO)).*($VI_NO_ANUNCIO)"),
 )
+/** A parte da frase que é só da promoção, com o que a acompanha: de "queria saber se tem promoção hoje?" sobra "hoje?". */
+private val PARTE_DA_PROMOCAO = Regex(
+    "\\b(((quero|queria|gostaria de) (saber|ver)|voces|vcs|se|tem|qual|quais|e|eh|sao|esta|ta|o|a|os|as|um|uma|algum|alguma|alguns|de|do|da|em|com|no|na) )*promo(c[a-z]*)?\\b" +
+        "|\\b(((quero|queria|gostaria de)( (saber|ver))?|voces|vcs|se|tem|qual|quais|e|eh|o|a|os|as|um|uma|algum|alguma|alguns|de|do|da|com) )*(descont[a-z]*|cup(om|ons))\\b" +
+        "|\\bmais barat[oa]s?\\b|$VI_NO_ANUNCIO",
+)
+
+/** "Tem marmita em promoção?" também quer pedir; "tem promoção?" só pergunta. */
+private fun pedeComPromocao(dito: String, loja: LojaNoTurno): Boolean = falaDePromocao(dito, loja) &&
+    menuEmPalavras(PARTE_DA_PROMOCAO.replace(dito, " ").split(' ').filter { it.isNotEmpty() }.joinToString(" "), loja) == EmPalavras.PEDIR
 
 /** Casa que tem "Promoção" no cardápio mostra o cardápio; as outras só ensinam a perguntar à casa. */
 private fun sobrePromocao(dito: String, loja: LojaNoTurno): String? {
@@ -177,6 +196,9 @@ private fun sobrePromocao(dito: String, loja: LojaNoTurno): String? {
     val nomes = (c.itens.filter { it.ativo }.map { it.nome } + c.categorias.filter { it.ativa }.map { it.nome }).map(::nomeSimples)
     return TextosDaCasa.PROMOCAO.takeIf { PROMOCOES.any { familia -> familia.containsMatchIn(dito) && nomes.none(familia::containsMatchIn) } }
 }
+
+/** A linha de [TextosDaCasa.PROMOCAO] cabe nesta frase? */
+fun falaDePromocao(dito: String, loja: LojaNoTurno): Boolean = sobrePromocao(dito, loja) != null
 
 /** Saúde: glúten, lactose, contaminação e "não posso comer". Leite, açúcar, vegano e "sem carne" ficam de fora. */
 private val RESTRICAO = Regex("\\b(gluten|glutem|lactose)\\b|\\bcontamina\\w*|\\bnao (posso|pode) comer\\b(?! (ai|aqui|agora|hoje)\\b)")
@@ -225,6 +247,7 @@ fun menuEmPalavras(dito: String, loja: LojaNoTurno, temPedido: Boolean = false):
     PEDE_REPETIR.containsMatchIn(dito) && respostaDaCasa(dito, loja, comPromocao = !temPedido) == null -> EmPalavras.PEDIR
     // Pedido inteiro numa mensagem ("quero 2 marmitas..., pix") abre o cardápio em vez de responder dúvida de pagamento.
     pedidoEmFrase(dito, loja) -> EmPalavras.PEDIR
+    !temPedido && pedeComPromocao(dito, loja) -> EmPalavras.PEDIR
     respostaDaCasa(dito, loja, comPromocao = !temPedido) != null -> null
     citaOCardapio(dito, loja) -> EmPalavras.PEDIR
     PEDIR_TALVEZ.containsMatchIn(dito) -> if (temPedido) EmPalavras.RECADO else EmPalavras.PEDIR

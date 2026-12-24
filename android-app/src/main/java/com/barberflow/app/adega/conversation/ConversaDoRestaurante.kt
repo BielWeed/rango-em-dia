@@ -15,6 +15,7 @@ import com.barberflow.app.cardapio.respostaAberta
 import com.barberflow.app.cardapio.dizAlgoDoMenu
 import com.barberflow.app.cardapio.falaDeMudanca
 import com.barberflow.app.cardapio.falaDeOutraHora
+import com.barberflow.app.cardapio.falaDePromocao
 import com.barberflow.app.cardapio.falaDeRestricao
 import com.barberflow.app.cardapio.horarioDaCasa
 import com.barberflow.app.cardapio.menuEmPalavras
@@ -309,7 +310,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         limite(ctx)?.let { return menu(s, ctx, loja, listOf(TextosDaCasa.limite(it.orderNumber))) }
         val outro = emAndamento?.let { TextosDaCasa.outroAberto(it.orderNumber) }
         val outraHora = TextosDaCasa.OUTRA_HORA.takeIf { falaDeOutraHora(dito, loja) }
-        if (escolha == 1) return aplicar(s, fazerPedido(s.pedido, ctx.habitual, loja).avisando(outro).avisando(outraHora), ctx, loja, chegou = true)
+        val promocao = TextosDaCasa.PROMOCAO.takeIf { emAndamento == null && palavras == EmPalavras.PEDIR && falaDePromocao(dito, loja) }
+        if (escolha == 1) return aplicar(s, fazerPedido(s.pedido, ctx.habitual, loja).avisando(outro).avisando(outraHora).avisando(promocao), ctx, loja, chegou = true)
         val ultimo = ctx.ultimo ?: return menu(s, ctx, loja, listOf(TextosDaCasa.SEM_ULTIMO))
         return aplicar(s, repetirUltimo(ultimo.linhas, ultimo.perdidas, s.pedido, ctx.habitual, loja).avisando(outro), ctx, loja, chegou = true)
     }

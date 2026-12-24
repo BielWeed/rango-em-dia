@@ -895,6 +895,43 @@ class ConversaDoRestauranteTest {
         assertTrue(temAssunto(normalizeCommand("faz desconto?")))
     }
 
+    @Test fun promocaoComPedidoJuntoAbreOCardapioComALinha() {
+        val linha = "Sobre promoção e desconto, mande *falar com a casa*."
+        for (fala in listOf(
+            "qual a marmita mais barata?", "qual é a mais barata?", "manda a mais barata", "quanto custa a mais barata?", "tem marmita em promoção?", "marmita com desconto",
+        )) {
+            val p = Papo("12:00").diz("oi", fala)
+            assertEquals(fala, OrderStep.PEDIDO, p.s.step); assertEquals(fala, Parte.MONTANDO, p.s.pedido.parte)
+            assertTrue("$fala: ${p.fala}", linha in p.fala!!); assertTrue(fala, p.s.pedido.montagem.carrinho.isEmpty())
+            assertTrue("a primeira mensagem segue com o menu: $fala", Papo("12:00").diz(fala).let { it.s.step == OrderStep.MAIN_MENU && linha in it.fala!! })
+        }
+        for (fala in listOf("tem promoção?", "faz desconto?", "tem cupom?")) {
+            val p = Papo("12:00").diz("oi", fala); assertEquals(fala, OrderStep.MAIN_MENU, p.s.step); assertTrue(fala, linha in p.fala!!)
+        }
+        // Com pedido na casa, o cardápio abre como antes, só com o aviso do outro pedido.
+        val outro = depoisDoPedido().apply { s = s.copy(step = OrderStep.MAIN_MENU) }.diz("quero uma marmita com desconto")
+        assertEquals(OrderStep.PEDIDO, outro.s.step); assertFalse(outro.fala, linha in outro.fala!!)
+    }
+
+    @Test fun dizerQueViuNoInstagramNaoPerguntaPromocao() {
+        val primeira = Papo("12:00").diz("oi").fala
+        for (fala in listOf("oi, vi no instagram, queria fazer um pedido", "boa noite, vi vocês no instagram", "vi no insta, tem marmita?", "vi no status, ainda tem feijoada?")) {
+            val p = Papo("12:00").diz(fala); assertEquals(fala, OrderStep.MAIN_MENU, p.s.step); assertEquals(fala, primeira, p.fala)
+        }
+        for (fala in listOf("oi, vi no instagram, queria fazer um pedido", "vi no insta, tem marmita?", "vi no instagram, qual o valor da marmita?", "vi no status, ainda tem feijoada?")) {
+            val p = Papo("12:00").diz("oi", fala); assertEquals(fala, OrderStep.PEDIDO, p.s.step); assertFalse(p.fala, "Sobre promoção" in p.fala!!)
+        }
+        assertFalse("Sobre promoção" in Papo("12:00").diz("oi", "boa noite, vi vocês no instagram").fala!!)
+    }
+
+    @Test fun oMesmoDeSempreRepeteComQualquerComeco() {
+        // Quem nunca pediu lê que não há o que repetir: é o caminho do "2", e não o do cardápio.
+        for (fala in listOf("hoje é o mesmo de sempre", "o meu é o mesmo", "almoço é o mesmo de sempre", "coca e o mesmo de sempre", "obrigada é o mesmo")) {
+            assertTrue(fala, TextosDaCasa.SEM_ULTIMO in Papo("12:00").diz("oi", fala).fala!!)
+        }
+        for (fala in listOf("a carne é a mesma de ontem", "o feijão é o mesmo", "o preço é o mesmo de sempre")) assertEquals(fala, OrderStep.PEDIDO, Papo("12:00").diz("oi", fala).s.step)
+    }
+
     @Test fun descontoPerguntadoNoBairroENoEnderecoNaoEscolheNada() {
         val bairro = naEntrega().diz("1")
         assertEquals(Parte.BAIRRO, bairro.s.pedido.parte)

@@ -2,6 +2,7 @@ package com.barberflow.app.cardapio
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -393,7 +394,14 @@ class DuvidasTest {
             "da pra repetir o ultimo pedido?", "quero a mesma de ontem", "e o mesmo de sempre",
             "vou querer o mesmo", "manda o mesmo de sempre no mesmo endereco", "o pedido e o mesmo de sempre", "quero talher e o mesmo de sempre",
             "oi e o mesmo de sempre",
+            "hoje e o mesmo de sempre", "hj e o mesmo de ontem", "o meu e o mesmo", "o meu e o mesmo de sempre", "a minha e a mesma",
+            "almoco e o mesmo de sempre", "aqui e o mesmo de sempre", "tudo e o mesmo de sempre", "sim e o mesmo de sempre", "isso e o mesmo de sempre",
+            "opa e o mesmo de sempre", "sexta e o mesmo de sempre", "obrigada e o mesmo", "obrigado e o mesmo", "coca e o mesmo de sempre",
         )) assertEquals(d, EmPalavras.REPETIR, menuEmPalavras(d, loja))
+        // "De sempre" não faz do preço, do endereço nem da pergunta um pedido.
+        for (d in listOf(
+            "o preco e o mesmo de sempre", "o endereco e o mesmo de sempre", "o horario e o mesmo de sempre", "a taxa e a mesma de sempre", "almoco e o mesmo de sempre?",
+        )) assertNotEquals(d, EmPalavras.REPETIR, menuEmPalavras(d, loja))
     }
 
     @Test fun esfirraAbertaNaoEHorario() {
@@ -451,8 +459,8 @@ class DuvidasTest {
     @Test fun promocaoEDescontoPerguntadosEnsinamAChamarACasa() {
         val linha = "Sobre promoção e desconto, mande *falar com a casa*."
         for (d in listOf(
-            "tem promocao?", "tem promocoes hoje", "faz desconto?", "tem cupom?", "faz um descontinho", "qual e a mais barata?", "vi no status a 20 reais",
-            "no ifood ta mais barato",
+            "tem promocao?", "tem promocoes hoje", "faz desconto?", "tem cupom?", "faz um descontinho", "vi no status a 20 reais",
+            "no ifood ta mais barato", "vi no insta por r$ 15,90", "qual a promocao de hoje?", "queria saber se tem promocao", "tem algum desconto?", "quero um desconto",
         )) {
             assertEquals(d, linha, respostaDaCasa(d, loja))
             assertNull(d, menuEmPalavras(d, loja))
@@ -460,6 +468,21 @@ class DuvidasTest {
         val pix = respostaDaCasa("tem desconto no pix?", loja)!!
         assertTrue(pix, pix.startsWith("Aceitamos ") && pix.endsWith("\n$linha"))
         for (d in listOf("quero uma marmita", "tem combo?", "quero sem cebola", "o preco e o mesmo")) assertFalse(d, linha in respostaDaCasa(d, loja).orEmpty())
+        // Com pedido junto, a linha acompanha o cardápio em vez de tomar o lugar dele.
+        for (d in listOf(
+            "qual a marmita mais barata?", "qual e a mais barata?", "manda a mais barata", "quanto custa a mais barata?", "tem marmita em promocao?", "marmita com desconto",
+            "quero uma marmita com desconto", "vi no insta a marmita a 20 reais", "vi no status marmita 20",
+        )) {
+            assertTrue(d, falaDePromocao(d, loja))
+            assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja))
+        }
+        assertNull("pergunta de pagamento continua respondida", menuEmPalavras("tem desconto no pix?", loja))
+        // Dizer onde viu a casa não pergunta preço.
+        for (d in listOf("oi, vi no instagram, queria fazer um pedido", "boa noite, vi voces no instagram", "vi no insta, tem marmita?", "vi no instagram, qual o valor da marmita?", "vi no insta, quero 2 marmitas")) {
+            assertFalse(d, falaDePromocao(d, loja)); assertNull(d, respostaDaCasa(d, loja))
+        }
+        assertFalse(dizAlgoDoMenu("vi voces no instagram"))
+        assertEquals(EmPalavras.PEDIR, menuEmPalavras("vi no insta, tem marmita?", loja)); assertNull(menuEmPalavras("boa noite, vi voces no instagram", loja))
         // Com pedido na casa, o menu segue como era: quem responde é a casa.
         assertEquals(EmPalavras.RECADO, menuEmPalavras("oi, tem promocao?", loja, temPedido = true))
         assertTrue(dizAlgoDoMenu("faz desconto?")); assertTrue(dizAlgoDoMenu("tem cupom"))
