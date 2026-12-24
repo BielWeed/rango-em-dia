@@ -29,6 +29,7 @@ import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
+import com.barberflow.app.clientesconversas.ClientesAcoes
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
@@ -46,6 +47,7 @@ import com.barberflow.app.messaging.RobotDiary
 import com.barberflow.app.messaging.OwnerNoticeDelivery
 import com.barberflow.app.messaging.SendResult
 import com.barberflow.app.messaging.isWaitingForStoreNow
+import com.barberflow.app.testOrderEntity
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
@@ -1065,7 +1067,48 @@ class RestauranteWhatsAppTest {
         reachSummary(); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("apagar"))
         now += 60_000L
         processor().process(batch(event("1", time = now - 300L), event("cancela meu pedido também", time = now)))
-        assertTrue(fake.sent.last().second, "apagados" in fake.sent.last().second || "apaguei" in fake.sent.last().second.lowercase())
+        assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("Apagamos seu nome"))
+    }
+
+    private suspend fun pedidoNoBanco(id: String, numero: Int, dono: String, conversa: String, nome: String) = db.orders().insertOrder(
+        testOrderEntity(id, numero, clientId = dono, status = "ACCEPTED", createdAt = now - 60_000L + numero).copy(conversationId = conversa, customerNameSnapshot = nome, acceptedAt = now),
+    )
+
+    /** A casa ligou a conversa do João ao Lucas antes de a dele chegar, e depois a bloqueou. */
+    private suspend fun joaoPassaParaOLucas() {
+        val doLucas = requireNotNull(db.dao().messagingBinding(chat)); db.dao().saveMessagingBinding(doLucas.copy(blocked = true))
+        assertTrue(ClientesAcoes(db).religarELimpar(otherChat, "c-lucas", now)); assertTrue(bindings.block(otherChat)); db.dao().saveMessagingBinding(doLucas)
+    }
+
+    /** O pedido do João estava com o Lucas por engano da casa: volta para o João no mesmo turno, e a resposta sai, falando só do pedido do Lucas. */
+    @Test
+    fun `erasing returns the order of somebody else in the same turn and the answer still goes out`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        seedClient(otherChat, "c-joao", "João"); pedidoNoBanco("p-lucas", 7, "c-lucas", chat, "Lucas"); pedidoNoBanco("p-joao", 8, "c-joao", otherChat, "João")
+        val doJoao = db.orders().order("p-joao"); joaoPassaParaOLucas(); assertEquals("c-lucas", db.orders().order("p-joao")?.clientId)
+        assertEquals(SendResult.Sent, say("apagar"))
+        assertEquals(
+            "*Apagar seus dados?*\nVamos apagar seu nome, telefone e endereço do cadastro desta conversa. Os pedidos ficam no histórico da casa sem o seu nome.\n1 Sim, apagar\n2 Não\n0 Menu principal",
+            fake.sent.last().second,
+        )
+        val antes = fake.sent.size; assertEquals(SendResult.Sent, say("1")); assertEquals(antes + 1, fake.sent.size)
+        assertEquals(
+            "Apagamos seu nome, telefone e endereço do cadastro desta conversa. Se quiser pedir de novo, é só mandar uma mensagem por aqui.\n\n" +
+                "O pedido #7 que já está em andamento segue normalmente. Seus dados saem dele quando terminar. Para falar dele, mande *falar com a casa*.",
+            fake.sent.last().second,
+        )
+        assertEquals(doJoao, db.orders().order("p-joao")); assertNull(db.dao().client("c-joao")?.anonymizedAt); assertNotNull(db.dao().client("c-lucas")?.anonymizedAt)
+        // O pedido do João não prende a conversa: a próxima mensagem começa um cadastro novo.
+        assertEquals(SendResult.Sent, say("oi")); assertFalse("c-lucas" == db.dao().messagingBinding(chat)?.clientId)
+    }
+
+    @Test
+    fun `erasing does not speak of an open order that belongs to somebody else`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        seedClient(otherChat, "c-joao", "João"); pedidoNoBanco("p-joao", 8, "c-joao", otherChat, "João")
+        joaoPassaParaOLucas()
+        assertEquals(SendResult.Sent, say("apagar")); assertEquals(SendResult.Sent, say("1"))
+        assertEquals("Apagamos seu nome, telefone e endereço do cadastro desta conversa. Se quiser pedir de novo, é só mandar uma mensagem por aqui.", fake.sent.last().second)
     }
 
     @Test
@@ -1075,7 +1118,7 @@ class RestauranteWhatsAppTest {
         now += 60_000L
         val lote = batch(event("1", id = "sim", time = now - 300L), event("falar com a casa", id = "depois", time = now))
         processor().process(lote)
-        assertTrue(fake.sent.last().second, "apagados" in fake.sent.last().second || "apaguei" in fake.sent.last().second.lowercase())
+        assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("Apagamos seu nome"))
         assertFalse("ninguém fica esperando a casa por um cadastro apagado", isWaitingForStoreNow(db, chat))
         val saiu = fake.sent.size; now += 3_000L
         processor().process(lote); assertEquals("a mesma rajada não volta", saiu, fake.sent.size)
