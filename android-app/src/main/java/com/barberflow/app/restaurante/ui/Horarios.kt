@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import com.barberflow.app.adega.ui.ClockPicker
+import com.barberflow.app.adega.ui.DialogoDiaDaVolta
 import com.barberflow.app.adega.ui.formatClockMinute
 import com.barberflow.app.cardapio.vendeNoAlmoco
 import com.barberflow.app.cardapio.Acabou
@@ -76,6 +77,8 @@ import com.barberflow.app.cardapio.HorarioDaTela
 import com.barberflow.app.cardapio.MAX_TURNOS_POR_DIA
 import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.cardapio.comDias
+import com.barberflow.app.cardapio.diaEData
+import com.barberflow.app.cardapio.diasParaVolta
 import com.barberflow.app.cardapio.erroDoGrupo
 import com.barberflow.app.cardapio.gruposDe
 import com.barberflow.app.cardapio.minutoDoDia
@@ -85,6 +88,7 @@ import com.barberflow.app.cardapio.turnosDe
 import com.barberflow.app.ui.AoLadoOuEmbaixo
 import com.barberflow.app.ui.ladosLivres
 import com.barberflow.app.ui.safeBottomBarPadding
+import java.time.LocalDate
 
 data class CardapioNaTela(
     val id: String,
@@ -257,10 +261,12 @@ internal fun Horarios(
     cardapios: List<CardapioNaTela>,
     turnos: List<Turno>,
     casaFechada: Acabou?,
+    hoje: LocalDate,
     ocupado: Boolean,
     novoId: () -> String,
     onSalvar: (List<Turno>) -> Unit,
     onFecharCasa: (soHoje: Boolean) -> Unit,
+    onFecharCasaComVolta: (LocalDate) -> Unit = {},
     onAbrirCasa: () -> Unit,
     onFecharCardapio: (id: String, soHoje: Boolean) -> Unit,
     onAbrirCardapio: (id: String) -> Unit,
@@ -281,9 +287,16 @@ internal fun Horarios(
     var editandoHora by rememberSaveable(stateSaver = EdicaoDeHoraSaver) { mutableStateOf<EdicaoDeHora?>(null) }
     var editandoDias by rememberSaveable(stateSaver = EdicaoDeDiasSaver) { mutableStateOf<EdicaoDeDias?>(null) }
     var cardapioNoDialogoId by rememberSaveable { mutableStateOf<String?>(null) }
+    var escolhendoVolta by rememberSaveable { mutableStateOf(false) }
     var pedirConfirmacaoSaida by rememberSaveable { mutableStateOf(false) }
 
     var enviandoEnvio by remember { mutableStateOf(false) }
+
+    LaunchedEffect(casaFechada) {
+        if (casaFechada != null && escolhendoVolta) {
+            escolhendoVolta = false
+        }
+    }
 
     // Limpa do rascunho qualquer cardápio que sumiu ou já coincide com o estado salvo.
     LaunchedEffect(idsPrincipaisSet, baseAtual) {
@@ -456,9 +469,11 @@ internal fun Horarios(
 
                 CartaoFecharCasa(
                     casaFechada = casaFechada,
+                    hoje = hoje,
                     ocupado = ocupado,
                     empilhado = empilhado,
                     onFecharCasa = onFecharCasa,
+                    onEscolherVolta = { escolhendoVolta = true },
                     onAbrirCasa = onAbrirCasa,
                 )
             }
@@ -590,6 +605,24 @@ internal fun Horarios(
         )
     }
 
+    if (escolhendoVolta && casaFechada == null) {
+        val diasComHorario = remember(cardapios, turnos) {
+            val abertos = cardapios.filter { !it.acompanhante && (it.fechado == null || it.fechado.soNoDia != null) }.mapTo(HashSet()) { it.id }
+            turnos.filter { it.cardapioId in abertos }.mapTo(HashSet()) { it.diaIso }
+        }
+        DialogoDiaDaVolta(
+            dias = remember(diasComHorario, hoje) { diasParaVolta(diasComHorario, hoje) },
+            habilitado = !ocupado,
+            onEscolher = { dia ->
+                if (escolhendoVolta && !ocupado) {
+                    escolhendoVolta = false
+                    onFecharCasaComVolta(dia)
+                }
+            },
+            onCancelar = { escolhendoVolta = false },
+        )
+    }
+
     if (pedirConfirmacaoSaida) {
         DialogoSairSemSalvar(
             onContinuar = { pedirConfirmacaoSaida = false },
@@ -646,20 +679,34 @@ private fun CartaoCardapio(
                 },
                 lateral = {
                     if (cardapio.selo.isNotBlank()) {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (cardapio.valendo) cores.primaryContainer else cores.surfaceVariant,
-                            shadowElevation = 0.dp,
-                        ) {
-                            Text(
-                                text = cardapio.selo,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    letterSpacing = 0.sp,
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                                color = if (cardapio.valendo) cores.onPrimaryContainer else cores.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            )
+                        val selo = @Composable {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (cardapio.valendo) cores.primaryContainer else cores.surfaceVariant,
+                                shadowElevation = 0.dp,
+                            ) {
+                                Text(
+                                    text = cardapio.selo,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        letterSpacing = 0.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                    color = if (cardapio.valendo) cores.onPrimaryContainer else cores.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                        // Selo "Fechado por você" também abre o diálogo para reabrir o cardápio.
+                        if (cardapio.fechado != null) {
+                            Box(
+                                modifier = Modifier
+                                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                    .clip(CircleShape)
+                                    .clickable(enabled = !ocupado, role = Role.Button, onClick = onTocarNome),
+                                contentAlignment = Alignment.Center,
+                            ) { selo() }
+                        } else {
+                            selo()
                         }
                     }
                 },
@@ -904,9 +951,11 @@ private fun CaixaDeHora(
 @Composable
 private fun CartaoFecharCasa(
     casaFechada: Acabou?,
+    hoje: LocalDate,
     ocupado: Boolean,
     empilhado: Boolean,
     onFecharCasa: (soHoje: Boolean) -> Unit,
+    onEscolherVolta: () -> Unit,
     onAbrirCasa: () -> Unit,
 ) {
     val cores = MaterialTheme.colorScheme
@@ -967,14 +1016,20 @@ private fun CartaoFecharCasa(
                         )
                     }
                 }
+                BotaoFecharCasa("Escolher o dia da volta", !ocupado, onEscolherVolta, Modifier.fillMaxWidth())
             } else {
                 Text(
                     text = "Casa fechada",
                     style = MaterialTheme.typography.titleLarge,
                     color = cores.onSurface,
                 )
+                val ultimoDia = casaFechada.soNoDia
                 Text(
-                    text = if (casaFechada.soNoDia != null) "Só hoje, volta às 6h" else "Até você abrir",
+                    text = when {
+                        ultimoDia == null -> "Até você abrir"
+                        ultimoDia.isAfter(hoje) -> "Fechada, volta ${diaEData(ultimoDia.plusDays(1))}"
+                        else -> "Só hoje, volta às 6h"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = cores.onSurfaceVariant,
                 )

@@ -66,12 +66,22 @@ class RobotAlertsTest {
         )
         // 20:00 em Brasília = 23:00 UTC.
         val resumeAt = clock + 47 * minute
-        assertEquals("Robô em pausa até 20:00", RobotAlerts.pauseTitle(resumeAt, saoPaulo))
+        assertEquals("Robô em pausa até 20h", RobotAlerts.pauseTitle(resumeAt, saoPaulo))
         assertEquals(
-            "Chegaram muitas mensagens de uma vez. Para proteger o número do restaurante, ele volta sozinho às 20:00. " +
-                "Quem escrever até lá fica sem resposta automática.",
+            "Chegaram muitas mensagens de uma vez. Ele volta sozinho às 20h. Até lá, responda no WhatsApp.",
             RobotAlerts.pauseText(resumeAt, saoPaulo),
         )
+        // Com minutos: 20h10, e nunca menciona "número".
+        val resumeAtTen = resumeAt + 10 * minute
+        val titleTen = RobotAlerts.pauseTitle(resumeAtTen, saoPaulo)
+        val textTen = RobotAlerts.pauseText(resumeAtTen, saoPaulo)
+        assertEquals("Robô em pausa até 20h10", titleTen)
+        assertEquals(
+            "Chegaram muitas mensagens de uma vez. Ele volta sozinho às 20h10. Até lá, responda no WhatsApp.",
+            textTen,
+        )
+        assertFalse("título não pode sugerir risco ao número", titleTen.contains("número", ignoreCase = true) || titleTen.contains("numero", ignoreCase = true))
+        assertFalse("texto não pode sugerir risco ao número", textTen.contains("número", ignoreCase = true) || textTen.contains("numero", ignoreCase = true))
     }
 
     @Test fun `each stop kind posts its own approved text on the loud channel with public visibility and big text`() {
@@ -205,21 +215,43 @@ class RobotAlertsTest {
         assertEquals(NotificationManager.IMPORTANCE_LOW, quiet.importance)
     }
 
-    @Test fun `the hourly pause alert is silent, titled with the local resume time and times out by itself`() {
+    @Test fun `the hourly pause alert rings on the main channel, uses the house timezone and times out by itself`() {
         val resumeAt = clock + 47 * minute
         assertTrue(alerts().raise(RobotAlertKind.PAUSA_HORA, resumeAt))
         val notification = requireNotNull(posted())
-        assertEquals(RobotAlerts.CHANNEL_PAUSA, notification.channelId)
-        assertEquals("Robô em pausa até 20:00", notification.title())
+        assertEquals(RobotAlerts.CHANNEL_PARADO, notification.channelId)
+        assertEquals("Robô em pausa até 20h", notification.title())
         assertEquals(RobotAlerts.pauseText(resumeAt, saoPaulo), notification.bigText())
+        assertFalse(notification.bigText().contains("número", ignoreCase = true))
         assertEquals(47 * minute, notification.timeoutAfter)
-        assertEquals("a pausa da hora nunca toca", 0L, RobotAlertsLastSound.read(context))
+        assertEquals("pausa da hora toca e marca a guarda de som", clock, RobotAlertsLastSound.read(context))
+
+        // Outro fuso da casa (Manaus = 1h a menos que Brasília) muda a hora mostrada na notificação.
+        alerts().clear()
+        clock += 31 * minute
+        val resumeManaus = clock + 47 * minute // 20:31 em SP -> 19:31 em Manaus
+        val manaus = ZoneId.of("America/Manaus")
+        val manausAlerts = RobotAlerts(context, now = { clock }, zone = { manaus })
+        assertTrue(manausAlerts.raise(RobotAlertKind.PAUSA_HORA, resumeManaus))
+        val notifManaus = requireNotNull(posted())
+        assertEquals(RobotAlerts.CHANNEL_PARADO, notifManaus.channelId)
+        assertEquals("Robô em pausa até 19h31", notifManaus.title())
+        assertEquals(
+            "Chegaram muitas mensagens de uma vez. Ele volta sozinho às 19h31. Até lá, responda no WhatsApp.",
+            notifManaus.bigText(),
+        )
     }
 
     @Test fun `a ringing alert that replaces a silent one on the same id is not marked only-alert-once, a silent one is`() {
-        assertTrue(alerts().raise(RobotAlertKind.PAUSA_HORA, resumeAt = clock + 40 * minute))
-        assertTrue("a pausa da hora fica quieta", requireNotNull(posted()).flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        // Primeiro aviso toca; o segundo dentro de 30 min sai no canal silencioso (only-alert-once).
+        assertTrue(alerts().raise(RobotAlertKind.DESCONECTADO))
+        clock += 5 * minute
+        assertTrue(alerts().raise(RobotAlertKind.FALHAS))
+        assertEquals(RobotAlerts.CHANNEL_PAUSA, requireNotNull(posted()).channelId)
+        assertTrue("aviso dentro da guarda fica quieto", requireNotNull(posted()).flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
 
+        // Passados 30 min do toque, o aviso seguinte substitui no mesmo id e pode tocar.
+        clock += 26 * minute
         assertTrue(alerts().raise(RobotAlertKind.PERMISSAO))
         val ringing = requireNotNull(posted())
         assertEquals(RobotAlerts.CHANNEL_PARADO, ringing.channelId)

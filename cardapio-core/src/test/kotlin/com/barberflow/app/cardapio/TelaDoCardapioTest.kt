@@ -128,10 +128,14 @@ class TelaDoCardapioTest {
             estadoDoCardapio(marmitaSempre, turnos, CasaAgora(), "marmita", meioDia, SP),
         )
 
-        // Casa fechada na mão: só hoje e até abrir.
+        // Casa fechada na mão: só hoje, com volta marcada e até abrir.
         assertEquals(
             EstadoDoCardapio(false, "Fechado por você", "Só hoje, volta às 6h"),
             estadoDoCardapio(casaTres, turnos, CasaAgora(fechada = Acabou(SEXTA)), "marmita", meioDia, SP),
+        )
+        assertEquals(
+            EstadoDoCardapio(false, "Fechado por você", "A casa volta sábado, 26/12"),
+            estadoDoCardapio(casaTres, turnos, CasaAgora(fechada = Acabou(SEXTA)), "marmita", hora("2026-12-24T22:00:00"), SP),
         )
         assertEquals(
             EstadoDoCardapio(false, "Fechado por você", "Até você abrir"),

@@ -107,12 +107,14 @@ class RobotAlertTriggersTest {
         assertNull("a dona já ligou de novo: não avisa de uma parada que acabou", posted())
     }
 
-    @Test fun `third failure during the hourly pause becomes a failure pause with a ringing alert that replaces the silent one`() {
+    @Test fun `third failure during the hourly pause becomes a failure pause with a ringing alert that replaces the hourly one`() {
         val settings = settings()
         settings.pauseForGlobalHourlyLimit()
         alerts().drain(settings)
-        assertEquals(RobotAlerts.CHANNEL_PAUSA, requireNotNull(posted()).channelId)
+        assertEquals(RobotAlerts.CHANNEL_PARADO, requireNotNull(posted()).channelId)
 
+        // Depois da guarda de 30 min, a 3ª falha durante a pausa da hora toca de novo com o texto de falhas.
+        clock += 31 * minute
         repeat(2) { settings.recordOperationalResult(SendResult.Failed("x")) }
         assertNull("duas falhas ainda não dão sinal novo", settings.takeAlertSignal())
 
@@ -220,9 +222,9 @@ class RobotAlertTriggersTest {
         assertTrue(alerts().raise(RobotAlertKind.PERMISSAO) { settings.alertStillApplies(RobotAlertKind.PERMISSAO) })
     }
 
-    // ---------- gatilho 5: limite de 300 por hora (pausa silenciosa) ----------
+    // ---------- gatilho 5: limite da hora (toca no canal principal) ----------
 
-    @Test fun `pauseForGlobalHourlyLimit signals a silent alert that times out when the robot resumes`() {
+    @Test fun `pauseForGlobalHourlyLimit signals a ringing alert that times out when the robot resumes`() {
         val settings = settings()
         settings.pauseForGlobalHourlyLimit()
         val resumeAt = prefs.getLong("op_hourly_limit_resume_at", -1L)
@@ -231,7 +233,7 @@ class RobotAlertTriggersTest {
 
         alerts().drain(settings)
         val notification = requireNotNull(posted())
-        assertEquals(RobotAlerts.CHANNEL_PAUSA, notification.channelId)
+        assertEquals(RobotAlerts.CHANNEL_PARADO, notification.channelId)
         assertEquals(resumeAt - clock, notification.timeoutAfter)
         assertEquals(RobotAlerts.pauseText(resumeAt, zone), notification.bigText())
     }
@@ -390,12 +392,12 @@ class RobotAlertTriggersTest {
         }
     }
 
-    @Test(timeout = 30_000) fun `a fatal worker error during the hourly pause raises the failure alert and replaces the silent one`() {
+    @Test(timeout = 30_000) fun `a fatal worker error during the hourly pause raises the failure alert and replaces the hourly one`() {
         // Relógio de verdade: o serviço lê a pausa da hora com o relógio do sistema.
         val real = MessagingSettings(context)
         real.pauseForGlobalHourlyLimit()
         RobotAlerts(context).drain(real)
-        assertEquals(RobotAlerts.CHANNEL_PAUSA, requireNotNull(posted()).channelId)
+        assertEquals(RobotAlerts.CHANNEL_PARADO, requireNotNull(posted()).channelId)
 
         val controller = Robolectric.buildService(WhatsAppNotificationService::class.java).create()
         try {
@@ -407,11 +409,12 @@ class RobotAlertTriggersTest {
             service.onListenerConnected()
 
             val deadline = System.currentTimeMillis() + 10_000L
-            while (posted()?.channelId != RobotAlerts.CHANNEL_PARADO) {
+            while (posted()?.bigText() != RobotAlerts.TEXT_FALHAS) {
                 check(System.currentTimeMillis() < deadline) { "o erro fatal durante a pausa da hora ficou sem aviso" }
                 Thread.sleep(10)
             }
             assertEquals(RobotAlerts.TEXT_FALHAS, requireNotNull(posted()).bigText())
+            assertEquals("FALHAS", RobotWatchState(context).activeAlertKind)
         } finally {
             controller.destroy()
         }

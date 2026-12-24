@@ -407,7 +407,9 @@ internal fun ClientesTela(
         if (data.conversationsFailed) emptyList() else waitingForStore(data.messagingBindings, data.conversations, data.clients, nowEpochMs)
     }
 
-    val roboEstado = remember(robot, modelo.atendendoAgora) { roboGeralEstado(robot, modelo.atendendoAgora) }
+    val roboEstado = remember(robot, modelo.atendendoAgora, data.zone, nowEpochMs) {
+        roboGeralEstado(robot, modelo.atendendoAgora, data.zone, nowEpochMs)
+    }
     // O mesmo estado do cartão do topo manda no texto da ficha e da aba vazia: os três nunca se contradizem.
     val roboAgora = roboEstado.agora()
 

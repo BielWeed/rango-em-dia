@@ -47,7 +47,8 @@ import kotlinx.coroutines.flow.map
  * O que é só do restaurante, numa linha única. Fica fora de `store_settings` porque a tela de ajustes que veio da Adega regrava
  * aquela linha inteira, e apagaria em silêncio o que ela não conhece.
  * [cardapioJson]: cardápio e turnos, por [CardapioCodec]; `null` = ainda não montado. [fechadaPelaCasa]: `null` aberta, [SEMPRE]
- * até alguém abrir, ou o dia da casa (AAAA-MM-DD) do "só hoje". [pausadaAte]: `null` sem pausa, [ATE_EU_VOLTAR], ou a hora.
+ * até alguém abrir, ou o último dia da casa fechado (AAAA-MM-DD, inclusive: "só hoje" guarda hoje; volta marcada guarda o dia anterior).
+ * [pausadaAte]: `null` sem pausa, [ATE_EU_VOLTAR], ou a hora.
  * [umPorVez]: o cliente manda um número por vez; desligado, manda todos juntos na mesma mensagem.
  */
 @Entity(tableName = "restaurante")
@@ -167,6 +168,11 @@ class RoomCasaRepository(private val db: AppDatabase) {
         estado { it.copy(fechadaPelaCasa = dia, pausadaAte = null) }
     }
 
+    /** Fecha a casa até o dia anterior a [diaDaVolta], para reabrir sozinha no horário desse dia. */
+    suspend fun fecharComVolta(diaDaVolta: LocalDate) {
+        estado { it.copy(fechadaPelaCasa = diaDaVolta.minusDays(1).toString(), pausadaAte = null) }
+    }
+
     /** Abre a casa e desfaz a pausa: quem tocou em "abrir" quer receber pedido. */
     suspend fun abrir() = estado { it.copy(fechadaPelaCasa = null, pausadaAte = null) }
 
@@ -228,7 +234,7 @@ class RoomCasaRepository(private val db: AppDatabase) {
             turnos = turnos,
             fotografadaEm = agora,
             semHorario = semHorario.map { it.nome.trim() },
-            fechadoNaMao = if (casa.casaAgora().fechada?.valeEm(hoje) == true) listOf("a casa") else fechados,
+            fechadoNaMao = if (casa.casaAgora().fechada?.valeAte(hoje) == true) listOf("a casa") else fechados,
             pausada = when (val pausa = casa.casaAgora().pausa) { null -> false; Pausa.AteEuVoltar -> true; is Pausa.Ate -> pausa.quando.isAfter(naHoraDoTeste) },
         )
     }

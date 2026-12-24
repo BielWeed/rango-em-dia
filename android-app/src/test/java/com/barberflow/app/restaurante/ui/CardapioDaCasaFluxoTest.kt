@@ -654,6 +654,31 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
         assertEquals("turnos de Pizzas alterados por fora foram preservados", listOf("p-externo"), dePizza.map { it.id })
     }
 
+    @Test
+    fun `closing house with return day from horarios saves last closed day and shows notice`() {
+        // Semeia marmitas de segunda a sábado em sexta 25/12: depois de amanhã é domingo (sem horário), então começa na segunda 28/12.
+        semear("marmita")
+        abrirFluxo()
+        esperar("cardápio carregou") { texts().contains("Horários") }
+
+        clicar("Horários")
+        esperar("tela de horários abriu") { textosDaJanelaDoTopo().contains("Escolher o dia da volta") }
+
+        clicar("Escolher o dia da volta")
+        esperar("lista de volta abriu") { textosDaJanelaDoTopo().contains("Quando a casa volta?") }
+        assertTrue(textosDaJanelaDoTopo().contains("segunda, 28/12"))
+        assertFalse(textosDaJanelaDoTopo().contains("domingo, 27/12"))
+
+        clicar("segunda, 28/12")
+        esperar("gravou o último dia fechado") {
+            runBlocking { db.restaurante().casa()?.fechadaPelaCasa } == "2026-12-27"
+        }
+        esperar("mostrou recado e cartão com data da volta") {
+            val t = textosDaJanelaDoTopo()
+            t.contains("Casa fechada. Volta segunda, 28/12.") && t.contains("Fechada, volta segunda, 28/12")
+        }
+    }
+
     // ---- Funções puras: comItemDe, mensagemDeRecusa e limite do Bundle ----------------------------------------------
 
     @Test

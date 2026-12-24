@@ -157,7 +157,7 @@ class CasaDoRestauranteTest {
         assertEquals(listOf(CITY_NEIGHBORHOOD_ID to 900L), l.bairros.map { it.id to it.taxaCents })
     }
 
-    @Test fun copiaDeSegurancaLevaETraz() = runBlocking {
+    @Test fun copiaDeSegurancaLevaETraz() = runBlocking<Unit> {
         monta("marmita", "pizza", "bebidas"); casa.mudarCasa { it.copy(entregaAtiva = false, retiradaAtiva = true, enderecoDaCasa = "Rua do Mercado, 10", mandarParaCozinha = false, atrasoMinutes = 30, atrasoAte = 1_800_000_000_000L) }; casa.pausar(null)
         val copia = LocalDataTransfer(db).exportJson(); val antes = db.restaurante().casa()
         val outro = novoBanco()
@@ -165,6 +165,36 @@ class CasaDoRestauranteTest {
             RoomCasaRepository(outro).mudar { _, _ -> montar(setOf("acai")) { "x${n++}" } to emptyList() }
             LocalDataTransfer(outro).restoreJson(copia)
             assertEquals(antes, outro.restaurante().casa())
+        } finally { outro.close() }
+    }
+
+    @Test fun fecharComVoltaReabreSozinhaESegueNaCopiaDeSeguranca() = runBlocking<Unit> {
+        monta("marmita")
+        casa.pausar(null)
+        // Fecha em 24/12 às 22h com volta marcada para 26/12: guarda o último dia fechado (25/12) e limpa a pausa.
+        casa.fecharComVolta(LocalDate.of(2026, 12, 26))
+        val salva = db.restaurante().casa()!!
+        assertEquals("2026-12-25", salva.fechadaPelaCasa)
+        assertNull(salva.pausadaAte)
+
+        // 24/12 22h BRT, 25/12 12h BRT e 26/12 02h BRT (ainda dia 25 da casa): fechada.
+        assertFalse(naLoja(Instant.parse("2026-12-25T01:00:00Z")).recebendo)
+        assertFalse(naLoja(Instant.parse("2026-12-25T15:00:00Z")).recebendo)
+        assertFalse(naLoja(Instant.parse("2026-12-26T05:00:00Z")).recebendo)
+        // 26/12 12h BRT: reabre sozinha no horário.
+        assertTrue(naLoja(Instant.parse("2026-12-26T15:00:00Z")).recebendo)
+        // "Testar o robô" durante o fechamento avisa que a casa está fechada na mão.
+        assertEquals(listOf("a casa"), casa.paraTestar(agora = Instant.parse("2026-12-25T01:00:00Z"))!!.fechadoNaMao)
+
+        // Cópia de segurança leva e traz o fechamento com volta marcada sem perda.
+        val copia = LocalDataTransfer(db).exportJson()
+        val outro = novoBanco()
+        try {
+            LocalDataTransfer(outro).restoreJson(copia)
+            assertEquals("2026-12-25", outro.restaurante().casa()!!.fechadaPelaCasa)
+            val lojaRestaurada = RoomLojaRepository(outro)
+            assertFalse(lojaRestaurada.loja("bia", Instant.parse("2026-12-25T15:00:00Z").toEpochMilli()).recebendo)
+            assertTrue(lojaRestaurada.loja("bia", Instant.parse("2026-12-26T15:00:00Z").toEpochMilli()).recebendo)
         } finally { outro.close() }
     }
 

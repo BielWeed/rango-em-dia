@@ -18,6 +18,8 @@ data class CasaNoTurno(
     val fuso: ZoneId,
     val agora: Instant,
     val umPorVez: Boolean = true,
+    /** Fechada na mão com dia da volta marcado além de hoje: o robô diz a data ao cliente a partir de 2 dias. */
+    val voltaMarcada: Boolean = false,
 )
 
 /** [vendeAlcool]: `false` depois da hora em que a casa para de vender bebida alcoólica (§5.4). Ela some das listas e da conferência. */
@@ -26,14 +28,16 @@ fun casaNoTurno(
 ): CasaNoTurno {
     val semPausa = casa.copy(pausa = null)
     val estado = momento(cardapio.cardapios, turnos, casa, agora, fuso).estado
+    val semPausaMomento = momento(cardapio.cardapios, turnos, semPausa, agora, fuso)
     return CasaNoTurno(
         cardapio = if (vendeAlcool) cardapio else cardapio.semAlcool(),
-        momento = momento(cardapio.cardapios, turnos, semPausa, agora, fuso),
+        momento = semPausaMomento,
         conferencias = cardapio.cardapios.associate { it.id to podeConfirmar(it.id, cardapio.cardapios, turnos, semPausa, agora, fuso) },
         parada = estado == EstadoDaCasa.PAUSADA || estado == EstadoDaCasa.FECHADA_PELA_CASA,
         fuso = fuso,
         agora = agora,
         umPorVez = umPorVez,
+        voltaMarcada = casa.fechada?.soNoDia?.isAfter(semPausaMomento.dia) == true,
     )
 }
 

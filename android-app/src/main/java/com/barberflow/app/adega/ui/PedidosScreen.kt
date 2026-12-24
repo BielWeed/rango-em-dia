@@ -81,6 +81,7 @@ import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
 import com.barberflow.app.adega.data.Guardado
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.data.RestauranteEntity
+import com.barberflow.app.adega.data.ResultadoDaMudanca
 import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
 import com.barberflow.app.adega.data.resolveStoreTimeZone
@@ -98,9 +99,13 @@ import com.barberflow.app.cardapio.EstadoDaCasa
 import com.barberflow.app.cardapio.EstadoNaTela
 import com.barberflow.app.cardapio.Prazo
 import com.barberflow.app.cardapio.SituacaoNaTela
+import com.barberflow.app.cardapio.diaDaCasa
+import com.barberflow.app.cardapio.diaEData
+import com.barberflow.app.cardapio.diasParaVolta
 import com.barberflow.app.cardapio.estadoCardapioEstragado
 import com.barberflow.app.cardapio.estadoNaTela
 import com.barberflow.app.cardapio.estadoSemCardapio
+import com.barberflow.app.cardapio.hora
 import com.barberflow.app.cardapio.momento
 import com.barberflow.app.cardapio.vendeAlgoAgora
 import com.barberflow.app.data.AppDatabase
@@ -130,6 +135,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 
@@ -320,6 +326,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     var rejectCandidateId by rememberSaveable { mutableStateOf<String?>(null) }
     var rejectCandidateNumber by rememberSaveable { mutableIntStateOf(0) }
     var showCloseDialog by rememberSaveable { mutableStateOf(false) }
+    var showReturnDayDialog by rememberSaveable { mutableStateOf(false) }
     var janelaDaPausa by rememberSaveable { mutableStateOf(false) }
     var encerrarAntigos by rememberSaveable { mutableStateOf(false) }
     var showPauseDialog by rememberSaveable { mutableStateOf(false) }
@@ -332,6 +339,12 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             situacao != SituacaoNaTela.FORA_DO_HORARIO
         ) {
             showCloseDialog = false
+        }
+        if (showReturnDayDialog &&
+            situacao != SituacaoNaTela.ABERTA &&
+            situacao != SituacaoNaTela.FORA_DO_HORARIO
+        ) {
+            showReturnDayDialog = false
         }
         if (janelaDaPausa != (situacao == SituacaoNaTela.PAUSADA)) showCloseDialog = false
         if (showPauseDialog && situacao != SituacaoNaTela.ABERTA) {
@@ -359,6 +372,25 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         }
     }
 
+    fun abrirCardapio(id: String, nome: String) {
+        if (!host.busy) host.execute {
+            finishDespiteRotation {
+                val res = casaRepo.mudar { atual, turnos ->
+                    atual.copy(cardapios = atual.cardapios.map { if (it.id == id) it.copy(fechado = null) else it }) to turnos
+                }
+                if (res != ResultadoDaMudanca.Gravada) throw FeedbackNotice("Não consegui abrir $nome. Tente de novo.")
+                "Aberto de novo: $nome."
+            }
+        }
+    }
+
+    // Um cardápio fechado: reabre direto; dois ou mais: leva a Horários para escolher qual abrir.
+    val acaoCardapioFechado: () -> Unit = {
+        val id = estadoCasa?.cardapioFechadoId
+        val nome = estadoCasa?.cardapioFechadoNome
+        if (id != null && nome != null) abrirCardapio(id, nome) else host.openHorarios()
+    }
+
     fun voltarAReceber() {
         if (!host.busy) host.execute {
             finishDespiteRotation {
@@ -375,6 +407,15 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         host.execute {
             finishDespiteRotation { casaRepo.fechar(soHoje = soHoje, agora = Instant.ofEpochMilli(pedidosNowEpochMs())) }
             if (soHoje) "Casa fechada só hoje, volta às 6h." else "Casa fechada até você abrir."
+        }
+    }
+
+    fun fecharCasaComVolta(diaDaVolta: LocalDate) {
+        if (!showReturnDayDialog || host.busy) return
+        showReturnDayDialog = false
+        host.execute {
+            finishDespiteRotation { casaRepo.fecharComVolta(diaDaVolta) }
+            "Casa fechada. Volta ${diaEData(diaDaVolta)}."
         }
     }
 
@@ -424,6 +465,8 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             StatusChipsRow(
                 robotStatus = robotStatus,
                 estadoCasa = estadoCasa,
+                zone = casaZone,
+                nowEpochMs = nowEpochMs,
                 busy = host.busy,
                 onRobotClick = { host.navigate(Destination.RoboGuia) },
                 onHouseClick = {
@@ -436,6 +479,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                             showCloseDialog = true
                         }
                         SituacaoNaTela.FECHADA_PELA_CASA -> abrirCasa()
+                        SituacaoNaTela.CARDAPIO_FECHADO -> acaoCardapioFechado()
                         SituacaoNaTela.SEM_CARDAPIO,
                         SituacaoNaTela.CARDAPIO_ESTRAGADO,
                         null -> Unit
@@ -510,6 +554,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                         if (!host.busy) host.execute { finishDespiteRotation { casaRepo.voltarAoPrazoNormal(); "Prazo de volta ao normal." } }
                     },
                     onAbrir = { abrirCasa() },
+                    onCardapioFechado = acaoCardapioFechado,
                     onVoltar = { voltarAReceber() },
                 )
             }
@@ -796,9 +841,25 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             opcoes = listOf(
                 OpcaoDialogoCasa("Só hoje, até as 6h", preenchido = true) { fecharCasa(soHoje = true) },
                 OpcaoDialogoCasa("Até eu abrir", preenchido = false) { fecharCasa(soHoje = false) },
+                OpcaoDialogoCasa("Escolher o dia da volta", preenchido = false) {
+                    showCloseDialog = false
+                    showReturnDayDialog = true
+                },
             ),
             habilitado = !host.busy,
             onCancelar = { showCloseDialog = false },
+        )
+    }
+
+    if (showReturnDayDialog) {
+        val pronto = guardadoOrNull as? Guardado.Pronto
+        val hojeCasa = diaDaCasa(Instant.ofEpochMilli(nowEpochMs), casaZone)
+        val dias = if (pronto != null) diasParaVolta(pronto.cardapio.cardapios, pronto.turnos, hojeCasa) else emptyList()
+        DialogoDiaDaVolta(
+            dias = dias,
+            habilitado = !host.busy,
+            onEscolher = ::fecharCasaComVolta,
+            onCancelar = { showReturnDayDialog = false },
         )
     }
 
@@ -822,13 +883,24 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
 private fun StatusChipsRow(
     robotStatus: RobotStatus?,
     estadoCasa: EstadoNaTela?,
+    zone: ZoneId,
+    nowEpochMs: Long,
     busy: Boolean,
     onRobotClick: () -> Unit,
     onHouseClick: () -> Unit,
 ) {
     val robotActive = robotStatus?.isActive == true
-    val robotLabel = if (robotActive) "Robô atendendo" else "Robô parado"
-    val robotDotColor = if (robotActive) BarberColors.Ok else MaterialTheme.colorScheme.error
+    val hourlyResumeAt = if (robotActive) null else robotStatus?.activeHourlyLimitResumeAt(nowEpochMs)
+    val robotLabel = when {
+        robotActive -> "Robô atendendo"
+        hourlyResumeAt != null -> "Robô volta às ${hora(Instant.ofEpochMilli(hourlyResumeAt), zone)}"
+        else -> "Robô parado"
+    }
+    val robotDotColor = when {
+        robotActive -> BarberColors.Ok
+        hourlyResumeAt != null -> BarberColors.WaitingDot
+        else -> MaterialTheme.colorScheme.error
+    }
 
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -874,6 +946,7 @@ private fun StatusChipsRow(
                     BarberColors.WaitingTitle,
                 )
                 SituacaoNaTela.FECHADA_PELA_CASA,
+                SituacaoNaTela.CARDAPIO_FECHADO,
                 SituacaoNaTela.CARDAPIO_ESTRAGADO -> Triple(
                     MaterialTheme.colorScheme.errorContainer,
                     MaterialTheme.colorScheme.error,
@@ -893,6 +966,8 @@ private fun StatusChipsRow(
                 SituacaoNaTela.FORA_DO_HORARIO -> "Toque para fechar a casa"
                 SituacaoNaTela.PAUSADA -> "Toque para voltar a receber ou fechar a casa"
                 SituacaoNaTela.FECHADA_PELA_CASA -> "Toque para abrir a casa"
+                SituacaoNaTela.CARDAPIO_FECHADO -> estadoCasa.cardapioFechadoNome?.let { "Toque para abrir $it" }
+                    ?: "Toque para escolher qual cardápio abrir"
                 SituacaoNaTela.SEM_CARDAPIO,
                 SituacaoNaTela.CARDAPIO_ESTRAGADO -> null
             }
@@ -945,6 +1020,7 @@ private fun CasaStatusCard(
     onPrazoNormal: () -> Unit,
     onVoltar: () -> Unit,
     onAbrir: () -> Unit,
+    onCardapioFechado: () -> Unit,
 ) {
     val cores = MaterialTheme.colorScheme
     val empilhar = LocalDensity.current.fontScale > 1.5f
@@ -970,7 +1046,12 @@ private fun CasaStatusCard(
         semRecebimento -> cores.error
         else -> cores.onSurfaceVariant
     }
-    val temAcao = estado.situacao in setOf(SituacaoNaTela.ABERTA, SituacaoNaTela.PAUSADA, SituacaoNaTela.FECHADA_PELA_CASA)
+    val temAcao = estado.situacao in setOf(
+        SituacaoNaTela.ABERTA,
+        SituacaoNaTela.PAUSADA,
+        SituacaoNaTela.FECHADA_PELA_CASA,
+        SituacaoNaTela.CARDAPIO_FECHADO,
+    )
 
     val blocoTexto: @Composable () -> Unit = {
         Column(
@@ -1009,8 +1090,14 @@ private fun CasaStatusCard(
                     textAlign = TextAlign.Center,
                 )
             }
-            SituacaoNaTela.PAUSADA, SituacaoNaTela.FECHADA_PELA_CASA -> Button(
-                onClick = if (estado.situacao == SituacaoNaTela.PAUSADA) onVoltar else onAbrir,
+            SituacaoNaTela.PAUSADA,
+            SituacaoNaTela.FECHADA_PELA_CASA,
+            SituacaoNaTela.CARDAPIO_FECHADO -> Button(
+                onClick = when (estado.situacao) {
+                    SituacaoNaTela.PAUSADA -> onVoltar
+                    SituacaoNaTela.CARDAPIO_FECHADO -> onCardapioFechado
+                    else -> onAbrir
+                },
                 enabled = !busy,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -1023,7 +1110,12 @@ private fun CasaStatusCard(
                     .then(if (empilhar) Modifier.fillMaxWidth() else Modifier),
             ) {
                 Text(
-                    text = if (estado.situacao == SituacaoNaTela.PAUSADA) "Voltar a receber" else "Abrir a casa",
+                    text = when (estado.situacao) {
+                        SituacaoNaTela.PAUSADA -> "Voltar a receber"
+                        SituacaoNaTela.CARDAPIO_FECHADO -> estado.cardapioFechadoNome?.let { "Abrir $it" }
+                            ?: "Escolher qual abrir"
+                        else -> "Abrir a casa"
+                    },
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     textAlign = TextAlign.Center,
                 )
@@ -1177,6 +1269,49 @@ internal fun DialogoOpcoesCasa(
                         onClick = onCancelar,
                     )
                 }
+            }
+        }
+    }
+}
+
+/** Lista rolável dos dias com horário para fechar a casa já marcando a volta; um toque fecha sem confirmar. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DialogoDiaDaVolta(
+    dias: List<LocalDate>,
+    habilitado: Boolean,
+    onEscolher: (LocalDate) -> Unit,
+    onCancelar: () -> Unit,
+) {
+    val cores = MaterialTheme.colorScheme
+    BasicAlertDialog(
+        onDismissRequest = { if (habilitado) onCancelar() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier.padding(24.dp).widthIn(max = 560.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            color = cores.surface,
+            shadowElevation = 0.dp,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp)) {
+                Text("Quando a casa volta?", style = MaterialTheme.typography.titleLarge, color = cores.onSurface, modifier = Modifier.semantics { heading() })
+                Spacer(Modifier.height(16.dp))
+                if (dias.isEmpty()) {
+                    Text("Coloque os horários de atendimento para escolher o dia da volta.", style = MaterialTheme.typography.bodyMedium, color = cores.onSurfaceVariant)
+                } else {
+                    // weight(1f, fill = false) mantém título e Cancelar visíveis mesmo com 30 dias e letra grande.
+                    Column(
+                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        dias.forEach { dia ->
+                            BotaoDialogoCasa(diaEData(dia), preenchido = false, comBorda = true, habilitado = habilitado) { onEscolher(dia) }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                BotaoDialogoCasa("Cancelar", preenchido = false, comBorda = false, habilitado = habilitado, onClick = onCancelar)
             }
         }
     }

@@ -4,6 +4,7 @@ import com.barberflow.app.cardapio.Confirmacao.NAO
 import com.barberflow.app.cardapio.Confirmacao.PODE
 import com.barberflow.app.cardapio.Confirmacao.SO_O_QUE_JA_ESTA
 import java.time.Instant
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -166,5 +167,98 @@ class HorariosTest {
             t("entrega", 600, 900, entrega = 540, cardapio = "4"), t("dia", 600, 900, dia = 8, cardapio = "5"))))
         assertEquals(listOf("b"), conferirTurnos(listOf(t("a", 600, 900), t("b", 840, 1000))))
         assertEquals(listOf("c"), conferirTurnos(listOf(t("a", 400, 500), t("b", 600, 700), t("c", 800, 900))))
+    }
+
+    @Test fun fechadaComVoltaEm26DeDezembroReabreSozinhaNoHorario() {
+        // Fechada em 24/12 às 22h com volta marcada em 26/12: último dia fechado = 25/12.
+        val fechada = CasaAgora(fechada = Acabou(LocalDate.of(2026, 12, 25)))
+        val soPizza = listOf(pizza, bebidas)
+        val turnosPizza = (1..7).map { Turno("p$it", "pizza", it, 1080, 1110, 1470) }
+
+        val vespera22h = em("2026-12-24T22:00:00", casa = fechada, cardapios = soPizza, turnos = turnosPizza)
+        assertEquals(EstadoDaCasa.FECHADA_PELA_CASA, vespera22h.estado)
+        assertEquals(hora("2026-12-26T18:00:00"), vespera22h.proxima?.aceitaDe)
+        assertEquals(hora("2026-12-26T18:00:00"), vespera22h.voltaAs)
+
+        // Dia 25 o dia todo fechado (inclusive à noite, no horário normal da pizza).
+        assertEquals(EstadoDaCasa.FECHADA_PELA_CASA, em("2026-12-25T12:00:00", casa = fechada, cardapios = soPizza, turnos = turnosPizza).estado)
+        assertEquals(EstadoDaCasa.FECHADA_PELA_CASA, em("2026-12-25T20:00:00", casa = fechada, cardapios = soPizza, turnos = turnosPizza).estado)
+        assertEquals(NAO, confirma("pizza", "2026-12-25T20:00:00", casa = fechada, cardapios = soPizza, turnos = turnosPizza))
+
+        // Madrugada de 26/12 às 2h ainda é dia 25 da casa: continua fechada.
+        val madrugada = em("2026-12-26T02:00:00", casa = fechada, cardapios = soPizza, turnos = turnosPizza)
+        assertEquals(LocalDate.of(2026, 12, 25), madrugada.dia)
+        assertEquals(EstadoDaCasa.FECHADA_PELA_CASA, madrugada.estado)
+        assertEquals(hora("2026-12-26T18:00:00"), madrugada.proxima?.aceitaDe)
+
+        // Dia 26 depois das 6h libera sozinho e abre no horário da pizza (18h).
+        assertEquals(EstadoDaCasa.FORA_DO_HORARIO, em("2026-12-26T06:00:00", casa = fechada, cardapios = soPizza, turnos = turnosPizza).estado)
+        val reabriu = em("2026-12-26T18:00:00", casa = fechada, cardapios = soPizza, turnos = turnosPizza)
+        assertEquals(EstadoDaCasa.ABERTA, reabriu.estado)
+        assertEquals(listOf("pizza"), reabriu.valendo.ids())
+        assertEquals(PODE, confirma("pizza", "2026-12-26T18:00:00", casa = fechada, cardapios = soPizza, turnos = turnosPizza))
+    }
+
+    @Test fun fechadaDezDiasNaViradaDoAnoAchaAVoltaEmDoisDeJaneiro() {
+        // 24/12 às 22h com volta em 02/01 (último dia fechado = 01/01): passa de 8 dias à frente.
+        val fechadaAnoNovo = CasaAgora(fechada = Acabou(LocalDate.of(2027, 1, 1)))
+        val soPizza = listOf(pizza)
+        val turnosPizza = (1..7).map { Turno("p$it", "pizza", it, 1080, 1110, 1470) }
+
+        val m = em("2026-12-24T22:00:00", casa = fechadaAnoNovo, cardapios = soPizza, turnos = turnosPizza)
+        assertEquals(EstadoDaCasa.FECHADA_PELA_CASA, m.estado)
+        assertEquals(hora("2027-01-02T18:00:00"), m.proxima?.aceitaDe)
+        assertEquals(hora("2027-01-02T18:00:00"), m.voltaAs)
+
+        // Relógio que volta atrás não reabre antes; passado 01/01, reabre sempre.
+        assertEquals(EstadoDaCasa.FECHADA_PELA_CASA, em("2026-12-20T20:00:00", casa = fechadaAnoNovo, cardapios = soPizza, turnos = turnosPizza).estado)
+        assertEquals(EstadoDaCasa.ABERTA, em("2027-01-02T18:00:00", casa = fechadaAnoNovo, cardapios = soPizza, turnos = turnosPizza).estado)
+    }
+
+    @Test fun valorAntigoSoHojeEProdutoAcabouSoHojeNaoMudaram() {
+        // Fechamento antigo "só hoje" (dia 25) continua valendo só até as 6h de 26/12.
+        val soHoje = CasaAgora(fechada = Acabou(SEXTA))
+        assertEquals(EstadoDaCasa.FECHADA_PELA_CASA, em("2026-12-25T12:00:00", casa = soHoje).estado)
+        assertEquals(EstadoDaCasa.FECHADA_PELA_CASA, em("2026-12-26T05:59:59", casa = soHoje).estado)
+        assertEquals(EstadoDaCasa.FORA_DO_HORARIO, em("2026-12-26T06:00:00", casa = soHoje).estado)
+
+        // "Acabou só hoje" de produto e cardápio fechado continuam valendo só no dia exato (valeEm), nunca antes.
+        val cardapio = marmita()
+        val itemId = cardapio.itens.first().id
+        val acabadoNoDia25 = cardapio.item(itemId) { it.copy(acabou = Acabou(SEXTA)) }
+        assertTrue(situacao(acabadoNoDia25, itemId, LocalDate.of(2026, 12, 24)) is Situacao.AVenda)
+        assertEquals(MotivoSumiu.ACABOU, (situacao(acabadoNoDia25, itemId, SEXTA) as Situacao.Sumiu).motivo)
+        assertTrue(situacao(acabadoNoDia25, itemId, LocalDate.of(2026, 12, 26)) is Situacao.AVenda)
+
+        val marmitaFechadaDia25 = listOf(marmita.copy(fechado = Acabou(SEXTA)))
+        assertEquals(EstadoDaCasa.ABERTA, em("2026-12-24T12:00:00", cardapios = marmitaFechadaDia25).estado)
+        assertEquals(EstadoDaCasa.FORA_DO_HORARIO, em("2026-12-25T12:00:00", cardapios = marmitaFechadaDia25).estado)
+    }
+
+    @Test fun diasParaVoltaComecaDepoisDeAmanhaPeloDiaDaCasaEPulaDiasSemHorario() {
+        // Só abre terça (2) e sábado (6); cardápio fechado até abrir não entra.
+        val fechadaSempre = pizza.copy(fechado = Acabou(null))
+        val turnosParciais = listOf(
+            Turno("m2", "marmita", 2, 600, 660, 840),
+            Turno("m6", "marmita", 6, 600, 660, 840),
+            Turno("p7", "pizza", 7, 1080, 1110, 1440),
+        )
+        // 25/12 às 02h ainda é dia 24/12 da casa -> depois de amanhã é sábado 26/12.
+        val hojeMadrugada = diaDaCasa(hora("2026-12-25T02:00:00"), SP)
+        assertEquals(LocalDate.of(2026, 12, 24), hojeMadrugada)
+        val dias = diasParaVolta(listOf(marmita, fechadaSempre, bebidas), turnosParciais, hojeMadrugada)
+
+        assertFalse(LocalDate.of(2026, 12, 24) in dias)
+        assertFalse(LocalDate.of(2026, 12, 25) in dias)
+        assertEquals(LocalDate.of(2026, 12, 26), dias.first())
+        assertTrue(dias.all { it.dayOfWeek.value in setOf(2, 6) })
+        // 30 dias a partir de 26/12 vão até 24/01/2027 (inclusive).
+        assertTrue(dias.all { !it.isBefore(LocalDate.of(2026, 12, 26)) && !it.isAfter(LocalDate.of(2027, 1, 24)) })
+        assertTrue(LocalDate.of(2027, 1, 23) in dias)
+        assertFalse(LocalDate.of(2027, 1, 26) in dias)
+
+        // Depois das 6h de 25/12, hoje da casa é 25/12 -> 26/12 (amanhã) fica fora e começa na terça 29/12.
+        val hojeManha = diaDaCasa(hora("2026-12-25T06:00:00"), SP)
+        assertEquals(LocalDate.of(2026, 12, 29), diasParaVolta(listOf(marmita, fechadaSempre), turnosParciais, hojeManha).first())
     }
 }

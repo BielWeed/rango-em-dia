@@ -83,7 +83,7 @@ object TextosDaCasa {
                 val janela = (listOfNotNull(abre) + m.aindaHoje).firstOrNull { it.aceitaEm(quando) }
                 val cardapio = janela?.let { j -> loja.casa.cardapio.cardapios.firstOrNull { it.id == j.cardapioId }?.nome }?.let(::limpo).orEmpty()
                 val prefixo = if (cardapio.isEmpty()) "Voltamos " else "$cardapio: "
-                listOf("Estamos fechados agora.", "$prefixo${dia(quando, loja)} a partir das ${hora(quando, loja.casa.fuso)}")
+                listOf("Estamos fechados agora.", "$prefixo${dia(quando, loja, loja.casa.voltaMarcada)} a partir das ${hora(quando, loja.casa.fuso)}")
             }
         }
         val guarda = if (guardado) listOf("Seu pedido está guardado por 2 horas.") else emptyList()
@@ -93,7 +93,7 @@ object TextosDaCasa {
     /** Aberta e sem nada à venda: diz o que ainda abre hoje, se abrir. */
     fun nadaAVenda(loja: LojaNoTurno): String = (listOf("Não temos nada à venda agora.") + Listas(loja.casa).aindaHoje()).joinToString("\n")
 
-    private fun dia(quando: Instant, loja: LojaNoTurno): String {
+    private fun dia(quando: Instant, loja: LojaNoTurno, comData: Boolean = false): String {
         val data = quando.atZone(loja.casa.fuso).toLocalDate()
         val dias = ChronoUnit.DAYS.between(loja.agora.atZone(loja.casa.fuso).toLocalDate(), data)
         return when {
@@ -101,8 +101,13 @@ object TextosDaCasa {
             dias == 1L -> "amanhã"
             else -> {
                 val nome = data.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.forLanguageTag("pt-BR"))
-                // Com 7 dias ou mais de distância, só o dia da semana soaria como hoje.
-                if (dias >= 7L) "$nome, ${dataCurta(data)}" else nome
+                when {
+                    // Com volta marcada pela casa, a data aparece já a partir de 2 dias para não parecer um fechamento comum.
+                    comData && dias >= 2L -> "$nome, ${dataCurta(data)},"
+                    // Com 7 dias ou mais de distância, só o dia da semana soaria como hoje.
+                    dias >= 7L -> "$nome, ${dataCurta(data)}"
+                    else -> nome
+                }
             }
         }
     }

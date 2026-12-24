@@ -35,7 +35,10 @@ data class Dias(val iso: Set<Int>) {
     }
 }
 
-/** "Acabou" ou "fechado": [soNoDia] guarda o dia da casa em que foi marcado ("só hoje"); `null` = até alguém religar. */
+/** "Acabou" ou "fechado": [soNoDia] guarda o dia da casa em que foi marcado ("só hoje") ou, para a casa, o último dia fechado; `null` = até alguém religar. */
 data class Acabou(val soNoDia: LocalDate?) {
     fun valeEm(dia: LocalDate): Boolean = soNoDia == null || soNoDia == dia
+
+    /** Só para o fechamento da casa: vale até [soNoDia], inclusive. Se o relógio voltar atrás, não reabre antes; passado o dia, reabre sempre. */
+    fun valeAte(dia: LocalDate): Boolean = soNoDia == null || !dia.isAfter(soNoDia)
 }

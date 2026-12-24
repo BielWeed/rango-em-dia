@@ -9,6 +9,7 @@ import java.time.ZoneId
 val TOLERANCIA: Duration = Duration.ofMinutes(15)
 const val MAX_TURNOS_POR_DIA: Int = 2
 private const val DIAS_A_FRENTE: Long = 8
+private const val DIAS_PARA_VOLTA: Long = 30
 
 /**
  * Um turno de um cardápio principal. [diaIso] é o dia da casa (1 = segunda … 7 = domingo) e as horas são minutos contados da
@@ -66,7 +67,7 @@ fun momento(cardapios: List<Cardapio>, turnos: List<Turno>, casa: CasaAgora, ago
     val hoje = janelasDoDia(cardapios, turnos, casa, dia, fuso)
     val noTurno = hoje.filter { it.aceitaEm(agora) }
     val estado = when {
-        casa.fechada?.valeEm(dia) == true -> EstadoDaCasa.FECHADA_PELA_CASA
+        casa.fechada?.valeAte(dia) == true -> EstadoDaCasa.FECHADA_PELA_CASA
         pausada(casa, agora) -> EstadoDaCasa.PAUSADA
         noTurno.isEmpty() -> EstadoDaCasa.FORA_DO_HORARIO
         else -> EstadoDaCasa.ABERTA
@@ -109,7 +110,7 @@ fun podeConfirmar(cardapioId: String, cardapios: List<Cardapio>, turnos: List<Tu
     val hoje = diaDaCasa(agora, fuso)
     val nao = Conferencia(Confirmacao.NAO, hoje)
     val cardapio = cardapios.firstOrNull { it.id == cardapioId } ?: return nao
-    if (pausada(casa, agora) || casa.fechada?.valeEm(hoje) == true || !disponivel(cardapio, hoje)) return nao
+    if (pausada(casa, agora) || casa.fechada?.valeAte(hoje) == true || !disponivel(cardapio, hoje)) return nao
     return listOf(hoje.minusDays(1), hoje).filter { disponivel(cardapio, it) }
         .flatMap { janelasDoDia(cardapios, turnos, casa, it, fuso) }
         .filter { cardapio.tipo == TipoCardapio.ACOMPANHANTE || it.cardapioId == cardapioId }
@@ -145,7 +146,7 @@ private fun disponivel(cardapio: Cardapio, dia: LocalDate): Boolean = if (!carda
 
 /** Turnos dos principais disponíveis no [dia] da casa, na ordem em que abrem. Casa fechada no dia não tem nenhum. */
 private fun janelasDoDia(cardapios: List<Cardapio>, turnos: List<Turno>, casa: CasaAgora, dia: LocalDate, fuso: ZoneId): List<Janela> {
-    if (casa.fechada?.valeEm(dia) == true) return emptyList()
+    if (casa.fechada?.valeAte(dia) == true) return emptyList()
     val principais = cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }.filter { disponivel(it, dia) }.associateBy { it.id }
     return turnos.filter { it.diaIso == dia.dayOfWeek.value }.filter { it.cardapioId in principais }
         .sortedWith(compareBy<Turno> { it.aceitaDe }.thenBy { principais.getValue(it.cardapioId).ordem }.thenBy { it.id })
@@ -154,9 +155,31 @@ private fun janelasDoDia(cardapios: List<Cardapio>, turnos: List<Turno>, casa: C
 
 private fun primeiraAbertura(cardapios: List<Cardapio>, turnos: List<Turno>, casa: CasaAgora, depoisDe: Instant, fuso: ZoneId): Janela? {
     val dia = diaDaCasa(depoisDe, fuso)
+    val fechada = casa.fechada
+    // Fechada por vários dias: a busca de 8 dias começa no dia seguinte ao último fechado, senão não alcança a volta.
+    val inicio = when {
+        fechada == null || !fechada.valeAte(dia) -> dia
+        fechada.soNoDia == null -> return null
+        else -> fechada.soNoDia.plusDays(1)
+    }
     return (0..DIAS_A_FRENTE).asSequence()
-        .flatMap { janelasDoDia(cardapios, turnos, casa, dia.plusDays(it), fuso).asSequence() }
+        .flatMap { janelasDoDia(cardapios, turnos, casa, inicio.plusDays(it), fuso).asSequence() }
         .firstOrNull { it.aceitaDe.isAfter(depoisDe) }
+}
+
+/** Dias em que a casa pode voltar a abrir: 30 dias a partir de depois de amanhã pelo [hoje] da casa, só nos dias com horário. */
+fun diasParaVolta(diasComHorario: Set<Int>, hoje: LocalDate): List<LocalDate> {
+    if (diasComHorario.isEmpty()) return emptyList()
+    val inicio = hoje.plusDays(2)
+    return (0L until DIAS_PARA_VOLTA).map { inicio.plusDays(it) }.filter { it.dayOfWeek.value in diasComHorario }
+}
+
+/** [diasParaVolta] a partir dos cardápios principais ativos (que não estão fechados até abrir) e seus turnos. */
+fun diasParaVolta(cardapios: List<Cardapio>, turnos: List<Turno>, hoje: LocalDate): List<LocalDate> {
+    val principais = cardapios.filter { it.ativo && it.tipo == TipoCardapio.PRINCIPAL && (it.fechado == null || it.fechado.soNoDia != null) }
+        .mapTo(HashSet()) { it.id }
+    val diasComHorario = turnos.filter { it.cardapioId in principais }.mapTo(HashSet()) { it.diaIso }
+    return diasParaVolta(diasComHorario, hoje)
 }
 
 /** A pausa acaba dentro de um turno: volta nessa hora. Acaba depois dele: volta na abertura seguinte. */

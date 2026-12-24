@@ -31,7 +31,17 @@ class DiaDaCasaTest {
     @Test fun soHojeAcabaNaVirada() {
         val hoje = Acabou(SEXTA)
         assertTrue(hoje.valeEm(SEXTA)); assertFalse(hoje.valeEm(SEXTA.plusDays(1)))
+        assertFalse(hoje.valeEm(SEXTA.minusDays(1)))
         assertTrue(Acabou(null).valeEm(LocalDate.parse("2027-06-01")))
+    }
+
+    @Test fun valeAteReabreNoDiaSeguinteENaoAntesComRelogioAtrasado() {
+        val ateSexta = Acabou(SEXTA)
+        assertTrue(ateSexta.valeAte(SEXTA.minusDays(5)))
+        assertTrue(ateSexta.valeAte(SEXTA.minusDays(1)))
+        assertTrue(ateSexta.valeAte(SEXTA))
+        assertFalse(ateSexta.valeAte(SEXTA.plusDays(1)))
+        assertTrue(Acabou(null).valeAte(LocalDate.parse("2027-06-01")))
     }
 
     @Test fun feijoadaQuartaESabado() {

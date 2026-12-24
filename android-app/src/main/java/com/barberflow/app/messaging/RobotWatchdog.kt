@@ -280,19 +280,20 @@ internal object RobotWatchdog {
     private fun runRobotChecks(app: Context, licensed: Boolean, countsAsRound: Boolean) {
         val settings = MessagingSettings(app)
         val state = RobotWatchState(app)
+        val alerts = RobotAlerts(app, zone = { businessZone(app) })
         // Algum aviso que ficou gravado sem ninguém entregar (o processo morreu entre a pausa e o aviso).
-        RobotAlerts(app).drain(settings)
+        alerts.drain(settings)
         // Parado pelas 3 falhas: o sinal do aviso é consumido uma vez só e a bandeja some no reinício do celular, então um
         // aviso que não saiu (permissão ou canal bloqueados na hora) ou que se perdeu fica sem ninguém para refazê-lo.
         // `raise` não reposta o aviso que já está ativo, então isto só age quando ele de fato falta.
         if (settings.pausedForFailures()) {
-            RobotAlerts(app).raise(RobotAlertKind.FALHAS) { settings.alertStillApplies(RobotAlertKind.FALHAS) }
+            alerts.raise(RobotAlertKind.FALHAS) { settings.alertStillApplies(RobotAlertKind.FALHAS) }
         }
         if (settings.listenerConnected) {
             state.disconnectedStrikes = 0
             // O robô responde: um aviso de queda ou de permissão que ficou na bandeja (postado numa corrida com a
             // reconexão) perdeu o sentido. Pausado: o aviso continua valendo, `clearIfRunning` confere.
-            RobotAlerts(app).clearIfRunning(settings, licensed = licensed)
+            alerts.clearIfRunning(settings, licensed = licensed)
             if (!settings.paused) BatteryReminder(app, now = clock).check(RobotDiary.readBatteryFree(app))
             return
         }
@@ -302,7 +303,7 @@ internal object RobotWatchdog {
                 // Robô ligado e sem permissão: parado para sempre até a dona liberar. Pausado: ela já sabe. A pausa da hora
                 // volta sozinha (ela espera o robô às HH:mm), então sem permissão o robô voltaria calado: avisa.
                 if (!settings.paused || settings.pausedOnlyForHourlyLimit()) {
-                    RobotAlerts(app).raise(RobotAlertKind.PERMISSAO) { settings.alertStillApplies(RobotAlertKind.PERMISSAO) }
+                    alerts.raise(RobotAlertKind.PERMISSAO) { settings.alertStillApplies(RobotAlertKind.PERMISSAO) }
                 }
                 return
             }
@@ -320,13 +321,13 @@ internal object RobotWatchdog {
         }
         if (settings.listenerConnected) {
             state.disconnectedStrikes = 0
-            RobotAlerts(app).clearIfRunning(settings, licensed = licensed)
+            alerts.clearIfRunning(settings, licensed = licensed)
             return
         }
         // Pausada pela dona ou por segurança: ela já sabe, e não é queda. Só religa, em silêncio. A pausa da hora volta
         // sozinha: o ouvinte caído a deixaria voltar calada, então avisa.
         if (countsAsRound && strikes >= 1 && (!settings.paused || settings.pausedOnlyForHourlyLimit())) {
-            RobotAlerts(app).raise(RobotAlertKind.DESCONECTADO) { settings.alertStillApplies(RobotAlertKind.DESCONECTADO) }
+            alerts.raise(RobotAlertKind.DESCONECTADO) { settings.alertStillApplies(RobotAlertKind.DESCONECTADO) }
         }
     }
 

@@ -61,6 +61,7 @@ import com.barberflow.app.cardapio.TipoEtapa
 import com.barberflow.app.cardapio.comModelos
 import com.barberflow.app.cardapio.comTipo
 import com.barberflow.app.cardapio.diaDaCasa
+import com.barberflow.app.cardapio.diaEData
 import com.barberflow.app.cardapio.estadoDoCardapio
 import com.barberflow.app.cardapio.gruposDe
 import com.barberflow.app.cardapio.juntar
@@ -482,7 +483,7 @@ internal fun CardapioDaCasaFluxo(
         repo.mudar(mudanca)
     }
 
-    fun executarAcaoDaCasa(acao: suspend () -> Unit) = executarGravacao {
+    fun executarAcaoDaCasa(aoGravar: () -> Unit = {}, acao: suspend () -> Unit) = executarGravacao(aoGravar = aoGravar) {
         acao()
         ResultadoDaMudanca.Gravada
     }
@@ -735,7 +736,7 @@ internal fun CardapioDaCasaFluxo(
                         val cardapiosNaTela = remember(guardado.cardapio, guardado.turnos, casaAgora, instanteAgora, fuso, dia) {
                             montarCardapiosNaTela(guardado.cardapio, guardado.turnos, casaAgora, instanteAgora, fuso, dia)
                         }
-                        val casaFechadaHoje = casaAgora.fechada?.takeIf { it.valeEm(dia) }
+                        val casaFechadaHoje = casaAgora.fechada?.takeIf { it.valeAte(dia) }
                         val turnosAntes = guardado.turnos
                         val idsEditados = remember(cardapiosNaTela) {
                             cardapiosNaTela.filterNot { it.acompanhante }.mapTo(HashSet()) { it.id }
@@ -744,6 +745,7 @@ internal fun CardapioDaCasaFluxo(
                             cardapios = cardapiosNaTela,
                             turnos = turnosAntes,
                             casaFechada = casaFechadaHoje,
+                            hoje = dia,
                             ocupado = ocupado,
                             novoId = novoId,
                             onSalvar = { novosTurnos ->
@@ -759,6 +761,11 @@ internal fun CardapioDaCasaFluxo(
                             },
                             onFecharCasa = { soHoje ->
                                 executarAcaoDaCasa { repo.fechar(soHoje, agora()) }
+                            },
+                            onFecharCasaComVolta = { diaDaVolta ->
+                                executarAcaoDaCasa(
+                                    aoGravar = { mostrarAviso("Casa fechada. Volta ${diaEData(diaDaVolta)}.", FeedbackKind.SUCCESS) },
+                                ) { repo.fecharComVolta(diaDaVolta) }
                             },
                             onAbrirCasa = {
                                 executarAcaoDaCasa { repo.abrir() }

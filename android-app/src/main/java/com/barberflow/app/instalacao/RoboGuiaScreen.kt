@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,8 +64,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.barberflow.app.AppStartup
 import com.barberflow.app.activation.ActivationRuntime
+import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
+import com.barberflow.app.adega.data.resolveStoreTimeZone
 import com.barberflow.app.adega.data.storeRegistered
 import com.barberflow.app.adega.ui.UNREGISTERED_STORE_WARNING
+import com.barberflow.app.cardapio.hora
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.messaging.AlertsAction
 import com.barberflow.app.messaging.KeepAlive
@@ -81,6 +85,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
 
 private const val POLL_INTERVAL_MS = 1_500L
 
@@ -132,6 +138,7 @@ fun RoboGuiaScreen(
     onOpenActivation: (() -> Unit)? = null,
     faltaNaCasa: FaltaNaCasa? = null,
     onResolverFalta: (FaltaNaCasa) -> Unit = {},
+    zone: ZoneId? = null,
 ) {
     BackHandler(onBack = onBack)
 
@@ -146,6 +153,9 @@ fun RoboGuiaScreen(
     // Último valor gravado, sem o getter: `settings.paused` pode soltar uma pausa vencida (dois commit() síncronos), e aqui é a thread
     // principal. A leitura de verdade vem logo depois, fora dela, em `atualizarEstados` (caça K3e).
     var pausado by remember(context) { mutableStateOf(settings.pausedAsStored) }
+    var voltaDaHora by remember(context) { mutableStateOf<Long?>(null) }
+    var agoraMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var fusoCasa by remember(zone) { mutableStateOf(zone ?: DEFAULT_STORE_ZONE) }
     var licencaAtiva by remember(context) { mutableStateOf<Boolean?>(null) }
     var whatsappBusinessInstalado by remember(context) { mutableStateOf(isWhatsAppBusinessInstalled(context)) }
     var lojaCadastrada by remember(db) { mutableStateOf<Boolean?>(null) }
@@ -166,14 +176,19 @@ fun RoboGuiaScreen(
 
     val atualizarEstados: suspend () -> Unit = {
         val pausadoAgora = lerPausadoForaDaThreadPrincipal { settings.paused }
+        val voltaAgora = lerForaDaThreadPrincipal { settings.hourlyLimitResumeAt() }
         val avisosAgora = RobotAlerts.areAlertsEnabled(context)
         val (termoAgora, acaoAgora) = lerForaDaThreadPrincipal { settings.operationalEnabled to currentAlertsAction(context, avisosAgora) }
         val lojaAgora = lerLojaCadastrada(db)
+        val fusoAgora = zone ?: lerFusoCasa(db)
+        agoraMs = System.currentTimeMillis()
         lojaCadastrada = lojaAgora
+        fusoCasa = fusoAgora
         termoAceito = termoAgora
         notificacoesLiberadas = lerNotificacoesLiberadas(context)
         servicoConectado = settings.listenerConnected
         pausado = pausadoAgora
+        voltaDaHora = voltaAgora
         whatsappBusinessInstalado = isWhatsAppBusinessInstalled(context)
         avisosLigados = avisosAgora
         acaoAvisos = acaoAgora
@@ -284,6 +299,7 @@ fun RoboGuiaScreen(
                             notificacoes = permissao,
                             servico = settings.listenerConnected,
                             pausado = settings.paused,
+                            voltaDaHora = settings.hourlyLimitResumeAt(),
                             licencaAtiva = licenca,
                             whatsappBusinessInstalado = whatsappBusiness,
                             lojaCadastrada = cadastrada,
@@ -306,6 +322,7 @@ fun RoboGuiaScreen(
                             notificacoes = permissao,
                             servico = settings.listenerConnected,
                             pausado = settings.paused,
+                            voltaDaHora = settings.hourlyLimitResumeAt(),
                             licencaAtiva = licenca,
                             whatsappBusinessInstalado = whatsappBusiness,
                             lojaCadastrada = cadastrada,
@@ -317,6 +334,8 @@ fun RoboGuiaScreen(
                 notificacoesLiberadas = resultado.notificacoes
                 servicoConectado = resultado.servico
                 pausado = resultado.pausado
+                voltaDaHora = resultado.voltaDaHora
+                agoraMs = System.currentTimeMillis()
                 licencaAtiva = resultado.licencaAtiva
                 whatsappBusinessInstalado = resultado.whatsappBusinessInstalado
                 lojaCadastrada = resultado.lojaCadastrada
@@ -632,11 +651,16 @@ fun RoboGuiaScreen(
                         }
 
                         EstadoFinalRoboGuia.PRONTO_PARA_LIGAR -> {
+                            val horaVolta = voltaDaHora?.takeIf { it > agoraMs }?.let { hora(Instant.ofEpochMilli(it), fusoCasa) }
                             AcaoFinalRoboCard(
-                                titulo = "Falta só ligar o robô.",
-                                explicacao = "Os 3 passos estão prontos, mas o robô ainda está pausado. Toque abaixo para começar a responder quem escrever no WhatsApp Business.",
+                                titulo = if (horaVolta != null) "Em pausa por muitas mensagens" else "Falta só ligar o robô.",
+                                explicacao = if (horaVolta != null) {
+                                    "O robô volta sozinho às $horaVolta. Até lá, responda no WhatsApp."
+                                } else {
+                                    "Os 3 passos estão prontos, mas o robô ainda está pausado. Toque abaixo para começar a responder quem escrever no WhatsApp Business."
+                                },
                                 erro = erroLigar,
-                                rotuloBotao = "Ligar o robô agora",
+                                rotuloBotao = if (horaVolta != null) "Ligar agora" else "Ligar o robô agora",
                                 botaoHabilitado = !ligandoRobo && !perguntandoAvisos,
                                 avisoAntesDoBotao = if (acaoAvisos == AlertsAction.ASK) AVISO_PERGUNTA_NOTIFICACAO else null,
                                 onClick = {
@@ -702,6 +726,7 @@ private data class LigarRoboResultado(
     val notificacoes: Boolean,
     val servico: Boolean,
     val pausado: Boolean,
+    val voltaDaHora: Long?,
     val licencaAtiva: Boolean,
     val whatsappBusinessInstalado: Boolean,
     val lojaCadastrada: Boolean,
@@ -936,6 +961,16 @@ private suspend fun lerLojaCadastrada(db: AppDatabase): Boolean? = withContext(D
         throw cancelled
     } catch (_: Exception) {
         null
+    }
+}
+
+private suspend fun lerFusoCasa(db: AppDatabase): ZoneId = withContext(Dispatchers.IO) {
+    try {
+        resolveStoreTimeZone(db)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        DEFAULT_STORE_ZONE
     }
 }
 

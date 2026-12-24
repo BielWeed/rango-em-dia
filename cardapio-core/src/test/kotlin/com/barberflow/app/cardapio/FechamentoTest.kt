@@ -576,6 +576,41 @@ class FechamentoTest {
         )
     }
 
+    /** Fechada com dia da volta marcado: diz a data ao cliente a partir de 2 dias, inclusive na virada do ano. */
+    @Test fun fechadaComDiaDaVoltaDizADataCertaAoCliente() {
+        val pizzaria = CardapioDaCasa(cardapios = listOf(Cardapio("piz", "Pizzas", ordem = 0)))
+        val turnos = (1..7).map { Turno("p$it", "piz", it, 1_080, 1_110, 1_470) }
+        fun textoEm(quando: String, casa: CasaAgora): String {
+            val agora = hora(quando)
+            val loja = LojaNoTurno(
+                casa = casaNoTurno(pizzaria, turnos, casa, agora, SP),
+                agora = agora,
+                voltaAs = momento(pizzaria.cardapios, turnos, casa, agora, SP).voltaAs,
+            )
+            return TextosDaCasa.fechada(loja, guardado = false)
+        }
+        val volta26 = CasaAgora(fechada = Acabou(SEXTA))
+        assertEquals(
+            "Estamos fechados agora.\nPizzas: sábado, 26/12, a partir das 18h",
+            textoEm("2026-12-24T22:00:00", volta26),
+        )
+        // Na véspera da volta (1 dia) e na madrugada de 26/12 às 2h (hoje), segue como hoje sem repetir a data.
+        assertEquals(
+            "Estamos fechados agora.\nPizzas: amanhã a partir das 18h",
+            textoEm("2026-12-25T12:00:00", volta26),
+        )
+        assertEquals(
+            "Estamos fechados agora.\nPizzas: hoje a partir das 18h",
+            textoEm("2026-12-26T02:00:00", volta26),
+        )
+        // 10 dias na virada do ano (volta em 02/01): encontra a data certa além dos 8 dias.
+        val voltaAnoNovo = CasaAgora(fechada = Acabou(SEXTA.plusDays(7)))
+        assertEquals(
+            "Estamos fechados agora.\nPizzas: sábado, 02/01, a partir das 18h",
+            textoEm("2026-12-24T22:00:00", voltaAnoNovo),
+        )
+    }
+
     /** A casa mexeu no bife enquanto ele escrevia "frango": o nome vale na primeira vez, igual ao número. Se mexeu no frango, ele vê antes. */
     @Test fun mudarOutroItemNaoAtrapalhaQuemEscreveONome() {
         fun naMistura() = Fechando(marmita()).comeca().faz("Marmita", "M,")

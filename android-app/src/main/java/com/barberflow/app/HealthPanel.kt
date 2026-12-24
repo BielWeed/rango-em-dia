@@ -62,7 +62,7 @@ fun HealthPanel(
             NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName),
             activation.view().automationAllowed, Build.VERSION.SDK_INT, BuildConfig.VERSION_CODE))
     }
-    LaunchedEffect(refresh, externalRefreshKey) {
+    LaunchedEffect(refresh, externalRefreshKey, zone) {
         loading = true
         try {
             snapshot = capture()
@@ -71,7 +71,7 @@ fun HealthPanel(
             }
             diagnosticNowMs = System.currentTimeMillis()
             unrestrictedBattery = context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
-            diaryLines = withContext(Dispatchers.IO) { RobotDiary(context).report(RobotWatchState(context)) }
+            diaryLines = withContext(Dispatchers.IO) { RobotDiary(context).report(RobotWatchState(context), zone) }
             feedback = "Estado atualizado localmente."
             feedbackIsError = false
         } catch (cancelled: CancellationException) { throw cancelled }

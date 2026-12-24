@@ -606,6 +606,7 @@ internal fun OperationalApp(
                             onProximo = openEtapaInstalacao,
                             faltaNaCasa = lembrarOQueFaltaNaCasa(db),
                             onResolverFalta = { navigate(it.onde) },
+                            zone = zone,
                         )
                     }
                     Destination.Instalacao -> InstalacaoScreen(db, data, host, onBack = { nav.onBack()?.let(go) }, onOpen = { navigate(Destination.InstalacaoItem(it)) })

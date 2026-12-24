@@ -468,6 +468,8 @@ fun friendlyRobotDiagnostic(raw: String): String = when (raw.trim()) {
         "O robô tentou responder e não conseguiu. Confira a conversa no WhatsApp."
     "Automação pausada após três falhas. Confira notificações e conversas." ->
         "O robô parou depois de três tentativas sem sucesso. Confira as notificações e as conversas."
+    MessagingSettings.HOURLY_LIMIT_DIAGNOSTIC ->
+        "Muitas mensagens em pouco tempo. O robô volta sozinho."
     "Nenhum evento", "" ->
         "Nenhum aviso até agora."
     else -> raw

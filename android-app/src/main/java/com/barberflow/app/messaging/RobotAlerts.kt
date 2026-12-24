@@ -14,11 +14,11 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.barberflow.app.MainActivity
 import com.barberflow.app.R
+import com.barberflow.app.cardapio.hora
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
-/** Por que o robô parou (spec A). Os avisos graves tocam; a pausa da hora é só um aviso silencioso. */
+/** Por que o robô parou (spec A). Todos tocam no canal principal, respeitando a guarda de 30 minutos. */
 enum class RobotAlertKind { FALHAS, DESCONECTADO, PERMISSAO, PAUSA_HORA, ATIVACAO, TESTE_VENCIDO, PLANO_VENCIDO }
 
 /** Estado dos avisos no celular: tudo ligado, aviso de parada desligado, ou só canais específicos desligados. */
@@ -82,18 +82,17 @@ internal class RobotAlerts(
 
             if (stillValid != null && !stillValid()) return@synchronized false
 
-            val wantsSound = kind != RobotAlertKind.PAUSA_HORA
             val lastSound = state.lastSoundAt
             // Relógio que voltou (ajuste manual, rede): "tocou no futuro" não é "tocou há pouco". Sem isto, tudo ficava mudo.
             val guarded = lastSound != 0L && current >= lastSound && current - lastSound < SOUND_GUARD_MS
-            val withSound = wantsSound && !guarded
+            val withSound = !guarded
             var channel = if (withSound) CHANNEL_PARADO else CHANNEL_PAUSA
             var rings = withSound
             ensureChannels()
-            // Aviso grave dentro da guarda de som, com o canal silencioso desligado pela dona e o que toca aberto: soltar o
+            // Aviso dentro da guarda de som, com o canal silencioso desligado pela dona e o que toca aberto: soltar o
             // aviso seria deixar a parada (e, em licença vencida, o vigia que se desliga logo depois) sem nenhum aviso.
             // Um toque a mais, uma vez, é melhor que nenhum.
-            if (wantsSound && !withSound && isChannelBlocked(context, channel) && !isChannelBlocked(context, CHANNEL_PARADO)) {
+            if (!withSound && isChannelBlocked(context, channel) && !isChannelBlocked(context, CHANNEL_PARADO)) {
                 channel = CHANNEL_PARADO
                 rings = true
             }
@@ -333,15 +332,12 @@ internal class RobotAlerts(
         const val TEXT_PLANO_VENCIDO =
             "Seu plano acabou; o atendimento automático parou. Toque aqui para continuar."
 
-        private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
-
-        private fun clock(epochMs: Long, zone: ZoneId): String = CLOCK.withZone(zone).format(Instant.ofEpochMilli(epochMs))
-
-        fun pauseTitle(resumeAt: Long, zone: ZoneId): String = "Robô em pausa até ${clock(resumeAt, zone)}"
+        fun pauseTitle(resumeAt: Long, zone: ZoneId): String =
+            "Robô em pausa até ${hora(Instant.ofEpochMilli(resumeAt), zone)}"
 
         fun pauseText(resumeAt: Long, zone: ZoneId): String =
-            "Chegaram muitas mensagens de uma vez. Para proteger o número do restaurante, ele volta sozinho às ${clock(resumeAt, zone)}. " +
-                "Quem escrever até lá fica sem resposta automática."
+            "Chegaram muitas mensagens de uma vez. Ele volta sozinho às ${hora(Instant.ofEpochMilli(resumeAt), zone)}. " +
+                "Até lá, responda no WhatsApp."
 
         /**
          * O dono desligou este canal nas configurações do celular (importância "nenhuma")? Canal que ainda não existe, ou
@@ -414,7 +410,7 @@ internal class RobotAlerts(
  * NUNCA faz isto, porque as pausas de segurança também passam por ele e não podem apagar o aviso que acabaram de pedir.
  */
 internal fun MessagingSettings.setPausedByOwner(context: Context, value: Boolean) {
-    paused = value
+    setPausedFromOwner(value)
     RobotWatchState(context).disconnectedStrikes = 0
     RobotAlerts(context).clear()
 }

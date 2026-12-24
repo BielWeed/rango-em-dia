@@ -13,6 +13,12 @@ import android.os.SystemClock
 import android.provider.Settings
 import com.barberflow.app.AppStartup
 import com.barberflow.app.MainActivity
+import com.barberflow.app.cardapio.hora
+import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.data.BotSettingsEntity
+import kotlinx.coroutines.runBlocking
+import java.time.Instant
+import java.time.ZoneId
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -455,14 +461,45 @@ class RobotWatchdogTest {
 
         RobotWatchdog.run(context)
         assertEquals("a 1ª rodada só religa", 1, rebinds)
-        assertEquals("só o aviso quieto da pausa", "PAUSA_HORA", RobotWatchState(context).activeAlertKind)
+        assertEquals("PAUSA_HORA", RobotWatchState(context).activeAlertKind)
+        assertEquals("pausa da hora sai pelo canal principal", RobotAlerts.CHANNEL_PARADO, requireNotNull(alert()).channelId)
 
+        // Simula 31 min entre as rodadas para a 2ª rodada ficar fora da guarda de som de 30 min.
+        RobotWatchState(context).lastSoundAt = System.currentTimeMillis() - RobotAlerts.SOUND_GUARD_MS - 60_000L
         RobotWatchdog.run(context)
         assertEquals(2, rebinds)
         assertEquals("DESCONECTADO", RobotWatchState(context).activeAlertKind)
         val raised = requireNotNull(alert())
         assertEquals(RobotAlerts.TEXT_DESCONECTADO, raised.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString())
         assertEquals(RobotAlerts.CHANNEL_PARADO, raised.channelId)
+    }
+
+    @Test fun `hourly pause alert drained by watchdog uses house timezone and omits numero`() {
+        try {
+            val db = AppDatabase.open(context)
+            runBlocking<Unit> {
+                db.dao().saveSettings(BotSettingsEntity(paused = true, timezone = "America/Manaus"))
+            }
+            val settings = MessagingSettings(context)
+            settings.setListenerConnected(true)
+            settings.pauseForGlobalHourlyLimit()
+            val resumeAt = requireNotNull(settings.hourlyLimitResumeAt())
+
+            RobotWatchdog.run(context)
+
+            val raised = requireNotNull(alert())
+            val expectedHora = hora(Instant.ofEpochMilli(resumeAt), ZoneId.of("America/Manaus"))
+            assertEquals(RobotAlerts.CHANNEL_PARADO, raised.channelId)
+            assertEquals("Robô em pausa até $expectedHora", raised.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+            val bigText = raised.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
+            assertEquals(
+                "Chegaram muitas mensagens de uma vez. Ele volta sozinho às $expectedHora. Até lá, responda no WhatsApp.",
+                bigText,
+            )
+            assertFalse(bigText.contains("número", ignoreCase = true))
+        } finally {
+            AppDatabase.closeForTest()
+        }
     }
 
     @Test fun `during the hourly-limit pause a revoked notification permission raises PERMISSAO and never tries to recover`() {

@@ -1,5 +1,6 @@
 package com.barberflow.app.instalacao
 
+import com.barberflow.app.messaging.MessagingSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -45,8 +46,12 @@ class FriendlyRobotDiagnosticTest {
         val queueFull = "Fila operacional momentaneamente cheia; novas mensagens serão reavaliadas."
         assertEquals(queueFull, friendlyRobotDiagnostic(queueFull))
 
-        val hourlyLimit = "Muitas respostas em pouco tempo; robô pausado por segurança."
-        assertEquals(hourlyLimit, friendlyRobotDiagnostic(hourlyLimit))
+        val hourlyLimit = MessagingSettings.HOURLY_LIMIT_DIAGNOSTIC
+        assertEquals("Muitas respostas em pouco tempo; robô pausado por segurança.", hourlyLimit)
+        assertEquals(
+            "Muitas mensagens em pouco tempo. O robô volta sozinho.",
+            friendlyRobotDiagnostic(hourlyLimit),
+        )
 
         val custom = "Outro aviso qualquer"
         assertEquals(custom, friendlyRobotDiagnostic(custom))

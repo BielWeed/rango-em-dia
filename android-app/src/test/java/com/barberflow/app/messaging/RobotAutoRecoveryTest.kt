@@ -3,6 +3,7 @@ package com.barberflow.app.messaging
 import android.content.Context
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -280,5 +281,124 @@ class RobotAutoRecoveryTest {
         clock += 2 * MessagingSettings.HOUR_WINDOW_MS
         assertTrue("Pausa por falhas nunca pode ser liberada sozinha", settings.paused)
         assertEquals(MessagingSettings.FAILURE_PAUSE_DIAGNOSTIC, settings.lastDiagnostic)
+    }
+
+    @Test
+    fun `owner turning on at hourly limit zeros hourly window and lets next reply through without touching conversation limits`() {
+        val clock = 1_700_000_000_000L
+        val settings = MessagingSettings(context, now = { clock }).apply {
+            operationalEnabled = true
+            paused = false
+        }
+        // Enche o limite por minuto de uma conversa específica e o limite global de 900.
+        repeat(MessagingSettings.MAX_CONVERSATION_MINUTE_REPLIES) {
+            assertEquals(OperationalQuotaResult.ALLOWED, settings.claimOperationalReplyOutcome("chat-saturado", clock))
+        }
+        assertEquals(OperationalQuotaResult.CONVERSATION_MINUTE_LIMIT, settings.claimOperationalReplyOutcome("chat-saturado", clock))
+        val remaining = MessagingSettings.MAX_HOURLY_REPLIES - MessagingSettings.MAX_CONVERSATION_MINUTE_REPLIES
+        repeat(remaining) { i ->
+            assertEquals(OperationalQuotaResult.ALLOWED, settings.claimOperationalReplyOutcome("chat-global-$i", clock))
+        }
+        assertEquals(OperationalQuotaResult.GLOBAL_HOURLY_LIMIT, settings.claimOperationalReplyOutcome("chat-901", clock))
+        assertTrue(settings.paused)
+        assertEquals(clock + MessagingSettings.HOUR_WINDOW_MS, settings.hourlyLimitResumeAt())
+
+        // A dona liga pela mão dela com a conta em 900 -> zera a janela da hora e responde.
+        settings.setPausedByOwner(context, false)
+        assertFalse(settings.paused)
+        assertNull(settings.hourlyLimitResumeAt())
+        assertEquals(0, prefs.getInt("op_hour_count", 0))
+        assertEquals(-1L, prefs.getLong("op_hour_window", -1L))
+        assertEquals(OperationalQuotaResult.ALLOWED, settings.claimOperationalReplyOutcome("chat-novo", clock))
+        // Limite por conversa continua intacto.
+        assertEquals(
+            "limites por conversa não mudam ao ligar",
+            OperationalQuotaResult.CONVERSATION_MINUTE_LIMIT,
+            settings.claimOperationalReplyOutcome("chat-saturado", clock),
+        )
+    }
+
+    @Test
+    fun `owner turning on below hourly limit at 899 does not zero hourly window`() {
+        val clock = 1_700_000_000_000L
+        val settings = MessagingSettings(context, now = { clock }).apply {
+            operationalEnabled = true
+            paused = false
+        }
+        repeat(MessagingSettings.MAX_HOURLY_REPLIES - 1) { i ->
+            assertEquals(OperationalQuotaResult.ALLOWED, settings.claimOperationalReplyOutcome("chat-$i", clock))
+        }
+        assertEquals(899, prefs.getInt("op_hour_count", 0))
+
+        settings.setPausedByOwner(context, true)
+        settings.setPausedByOwner(context, false)
+
+        assertEquals("abaixo do limite (899) não zera", 899, prefs.getInt("op_hour_count", 0))
+        assertEquals(clock, prefs.getLong("op_hour_window", -1L))
+        assertEquals(OperationalQuotaResult.ALLOWED, settings.claimOperationalReplyOutcome("chat-900", clock))
+        assertEquals(OperationalQuotaResult.GLOBAL_HOURLY_LIMIT, settings.claimOperationalReplyOutcome("chat-901", clock))
+    }
+
+    @Test
+    fun `owner turning off and back on with full hourly count still zeros hourly window`() {
+        val clock = 1_700_000_000_000L
+        val settings = MessagingSettings(context, now = { clock }).apply {
+            operationalEnabled = true
+            paused = false
+        }
+        repeat(MessagingSettings.MAX_HOURLY_REPLIES) { i ->
+            assertEquals(OperationalQuotaResult.ALLOWED, settings.claimOperationalReplyOutcome("chat-$i", clock))
+        }
+        assertEquals(OperationalQuotaResult.GLOBAL_HOURLY_LIMIT, settings.claimOperationalReplyOutcome("chat-extra", clock))
+
+        // Desligar apaga a marca op_hourly_limit_paused, mas a conta segue em 900.
+        settings.setPausedByOwner(context, true)
+        assertNull(settings.hourlyLimitResumeAt())
+        assertEquals(MessagingSettings.MAX_HOURLY_REPLIES, prefs.getInt("op_hour_count", 0))
+
+        // Ligar de novo olha a conta (e não a marca), então zera e responde.
+        settings.setPausedByOwner(context, false)
+        assertEquals(0, prefs.getInt("op_hour_count", 0))
+        assertEquals(OperationalQuotaResult.ALLOWED, settings.claimOperationalReplyOutcome("chat-depois", clock))
+    }
+
+    @Test
+    fun `plain paused setter and maintenance restore never zero a full hourly window`() {
+        val clock = 1_700_000_000_000L
+        val settings = MessagingSettings(context, now = { clock }).apply {
+            operationalEnabled = true
+            paused = false
+        }
+        repeat(MessagingSettings.MAX_HOURLY_REPLIES) { i ->
+            assertEquals(OperationalQuotaResult.ALLOWED, settings.claimOperationalReplyOutcome("chat-$i", clock))
+        }
+        assertEquals(OperationalQuotaResult.GLOBAL_HOURLY_LIMIT, settings.claimOperationalReplyOutcome("chat-extra", clock))
+
+        // Restaurar cópia / manutenção que desfaz a pausa não pode zerar a conta da hora.
+        val undo = settings.pauseForMaintenance()
+        undo()
+        assertEquals(MessagingSettings.MAX_HOURLY_REPLIES, prefs.getInt("op_hour_count", 0))
+        assertEquals(clock, prefs.getLong("op_hour_window", -1L))
+
+        // Setter paused puro também não zera.
+        settings.paused = false
+        assertEquals(MessagingSettings.MAX_HOURLY_REPLIES, prefs.getInt("op_hour_count", 0))
+        assertEquals(OperationalQuotaResult.GLOBAL_HOURLY_LIMIT, settings.claimOperationalReplyOutcome("chat-outro", clock))
+    }
+
+    @Test
+    fun `hourlyLimitResumeAt clears automatically once the hour passes`() {
+        var clock = 1_700_000_000_000L
+        val settings = MessagingSettings(context, now = { clock }).apply {
+            operationalEnabled = true
+            paused = false
+        }
+        settings.pauseForGlobalHourlyLimit()
+        val resumeAt = clock + MessagingSettings.HOUR_WINDOW_MS
+        assertEquals(resumeAt, settings.hourlyLimitResumeAt())
+
+        clock = resumeAt
+        assertNull("passada a hora, resumeAt some sozinho", settings.hourlyLimitResumeAt())
+        assertFalse(settings.paused)
     }
 }

@@ -1,6 +1,7 @@
 package com.barberflow.app.cardapio
 
 import java.time.Instant
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -154,6 +155,24 @@ class EstadoNaTelaTest {
     }
 
     @Test
+    fun fechadaComDiaDaVoltaMostraDataAteChegarNoUltimoDia() {
+        val turnos = (1..7).map { Turno("p$it", "pizzas", it, 1080, 1110, 1470) }
+        val volta26 = CasaAgora(fechada = Acabou(LocalDate.of(2026, 12, 25)))
+
+        val vespera = estadoEm("2026-12-24T22:00:00", listOf(pizzas), turnos, casa = volta26)
+        assertEquals(SituacaoNaTela.FECHADA_PELA_CASA, vespera.situacao)
+        assertEquals("Fechada, volta sábado, 26/12", vespera.titulo)
+
+        // No último dia fechado (25/12) e na madrugada de 26/12 antes das 6h, o texto volta a "só hoje, volta às 6h".
+        assertEquals("Fechada só hoje, volta às 6h", estadoEm("2026-12-25T12:00:00", listOf(pizzas), turnos, casa = volta26).titulo)
+        assertEquals("Fechada só hoje, volta às 6h", estadoEm("2026-12-26T02:00:00", listOf(pizzas), turnos, casa = volta26).titulo)
+
+        // Volta de ano novo (02/01): mostra a data certa.
+        val voltaAnoNovo = CasaAgora(fechada = Acabou(LocalDate.of(2027, 1, 1)))
+        assertEquals("Fechada, volta sábado, 02/01", estadoEm("2026-12-24T22:00:00", listOf(pizzas), turnos, casa = voltaAnoNovo).titulo)
+    }
+
+    @Test
     fun foraDoHorarioHojeAmanhaOutroDiaESemHorario() {
         val todoDia = (1..7).map { Turno("m$it", "marmitas", it, 600, 660, 840) }
         val hoje = estadoEm("2026-12-25T08:00:00", listOf(marmitas), todoDia)
@@ -180,7 +199,12 @@ class EstadoNaTelaTest {
         assertEquals("Fora do horário", semHorario.botao)
         assertEquals("Nenhum horário cadastrado", semHorario.titulo)
         val fechadas = listOf(marmitas.copy(fechado = Acabou(null)))
-        assertEquals("Fechado por você até abrir", estadoEm("2026-12-25T12:00:00", fechadas, listOf(Turno("m5", "marmitas", 5, 600, 660, 840))).titulo)
+        val estadoFechadas = estadoEm("2026-12-25T12:00:00", fechadas, listOf(Turno("m5", "marmitas", 5, 600, 660, 840)))
+        assertEquals(SituacaoNaTela.CARDAPIO_FECHADO, estadoFechadas.situacao)
+        assertEquals("Cardápio fechado", estadoFechadas.botao)
+        assertEquals("Você fechou Marmitas até abrir", estadoFechadas.titulo)
+        assertEquals("marmitas", estadoFechadas.cardapioFechadoId)
+        assertEquals("Marmitas", estadoFechadas.cardapioFechadoNome)
 
         // Quinta 24/12 com próxima abertura em quinta 31/12 (7 dias): ganha a data; quarta 30/12 (6 dias): sem data.
         val soQuintaNaSemana = listOf(Turno("m4", "marmitas", 4, 600, 660, 840))
@@ -209,5 +233,72 @@ class EstadoNaTelaTest {
             ),
             estadoCardapioEstragado(null, null),
         )
+    }
+
+    @Test
+    fun cardapioFechadoPelaDona() {
+        val turnos = listOf(
+            Turno("m5", "marmitas", 5, 600, 660, 840),
+            Turno("p5", "pizzas", 5, 1080, 1140, 1380),
+            Turno("p6", "pizzas", 6, 1080, 1140, 1380),
+        )
+        val bebidas = Cardapio("bebidas", "Bebidas", TipoCardapio.ACOMPANHANTE, ordem = 3)
+
+        // Um cardápio principal fechado até abrir (mesmo com acompanhante aberto).
+        val soPizzasAteAbrir = estadoEm(
+            "2026-12-25T19:00:00",
+            listOf(pizzas.copy(fechado = Acabou(null)), bebidas),
+            turnos,
+        )
+        assertEquals(SituacaoNaTela.CARDAPIO_FECHADO, soPizzasAteAbrir.situacao)
+        assertEquals("Cardápio fechado", soPizzasAteAbrir.botao)
+        assertEquals("Você fechou Pizzas até abrir", soPizzasAteAbrir.titulo)
+        assertEquals("pizzas", soPizzasAteAbrir.cardapioFechadoId)
+        assertEquals("Pizzas", soPizzasAteAbrir.cardapioFechadoNome)
+
+        // Um cardápio principal fechado só hoje.
+        val soPizzasHoje = estadoEm(
+            "2026-12-25T19:00:00",
+            listOf(pizzas.copy(fechado = Acabou(LocalDate.of(2026, 12, 25)))),
+            turnos,
+        )
+        assertEquals(SituacaoNaTela.CARDAPIO_FECHADO, soPizzasHoje.situacao)
+        assertEquals("Cardápio fechado", soPizzasHoje.botao)
+        assertEquals("Você fechou Pizzas só hoje, volta às 6h", soPizzasHoje.titulo)
+        assertEquals("pizzas", soPizzasHoje.cardapioFechadoId)
+        assertEquals("Pizzas", soPizzasHoje.cardapioFechadoNome)
+
+        // Dois cardápios principais fechados pela dona.
+        val doisFechados = estadoEm(
+            "2026-12-25T12:00:00",
+            listOf(marmitas.copy(fechado = Acabou(null)), pizzas.copy(fechado = Acabou(LocalDate.of(2026, 12, 25)))),
+            turnos,
+        )
+        assertEquals(SituacaoNaTela.CARDAPIO_FECHADO, doisFechados.situacao)
+        assertEquals("Cardápio fechado", doisFechados.botao)
+        assertEquals("Você fechou todos os cardápios", doisFechados.titulo)
+        assertEquals(null, doisFechados.cardapioFechadoId)
+        assertEquals(null, doisFechados.cardapioFechadoNome)
+
+        // Contraexemplo: um fechado e outro que abre às 18h -> igual a hoje (Fora do horário).
+        val umFechadoOutroAbre = estadoEm(
+            "2026-12-25T12:00:00",
+            listOf(marmitas.copy(fechado = Acabou(null)), pizzas),
+            turnos,
+        )
+        assertEquals(SituacaoNaTela.FORA_DO_HORARIO, umFechadoOutroAbre.situacao)
+        assertEquals("Fora do horário", umFechadoOutroAbre.botao)
+        assertEquals("Pizzas abrem hoje às 18h", umFechadoOutroAbre.titulo)
+        assertEquals(null, umFechadoOutroAbre.cardapioFechadoId)
+
+        // Contraexemplo: casa fechada prevalece sobre cardápio fechado.
+        val casaFechada = estadoEm(
+            "2026-12-25T19:00:00",
+            listOf(pizzas.copy(fechado = Acabou(null))),
+            turnos,
+            casa = CasaAgora(fechada = Acabou(null)),
+        )
+        assertEquals(SituacaoNaTela.FECHADA_PELA_CASA, casaFechada.situacao)
+        assertEquals("Casa fechada", casaFechada.botao)
     }
 }

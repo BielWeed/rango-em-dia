@@ -14,6 +14,8 @@ import androidx.core.app.NotificationManagerCompat
 import com.barberflow.app.BuildConfig
 import com.barberflow.app.activation.ActivationRuntime
 import com.barberflow.app.adega.conversation.ProductionOrderEngine
+import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
+import com.barberflow.app.adega.data.resolveStoreTimeZone
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.data.AppDatabase
@@ -29,6 +31,8 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -706,13 +710,20 @@ class WhatsAppNotificationService : NotificationListenerService() {
         return activation.view().automationAllowed
     }
 
+    /** Fuso da casa para a hora de volta no aviso de pausa; só é consultado quando esse aviso sai. */
+    private fun businessZone(): ZoneId = try {
+        runBlocking { resolveStoreTimeZone(db) }
+    } catch (_: Exception) {
+        DEFAULT_STORE_ZONE
+    }
+
     /**
      * Entrega o aviso que a trava de segurança deixou gravado (3 falhas, limite da hora, fim da pausa) FORA dela.
      * Nunca lança: o aviso é um extra e jamais pode derrubar o robô.
      */
     private fun deliverPendingAlert() {
         try {
-            RobotAlerts(applicationContext).drain(settings)
+            RobotAlerts(applicationContext, zone = ::businessZone).drain(settings)
         } catch (error: RuntimeException) {
             Log.w("BarberFlow", "Aviso do robô não entregue: ${error.javaClass.simpleName}")
         }
@@ -1163,7 +1174,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
     private fun robotIsBack() {
         try {
             RobotWatchState(applicationContext).disconnectedStrikes = 0
-            val alerts = RobotAlerts(applicationContext)
+            val alerts = RobotAlerts(applicationContext, zone = ::businessZone)
             alerts.drain(settings)
             alerts.clearIfRunning(settings)
             if (settings.operationalEnabled) {

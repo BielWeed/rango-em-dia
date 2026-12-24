@@ -24,6 +24,7 @@ internal object ClientesTextos {
     const val ROBO_LIGADO = "Robô ligado"
     fun roboLigadoAtendendo(agora: Int): String = if (agora <= 0) ROBO_LIGADO else "Robô ligado · atendendo $agora agora"
     const val ROBO_DESLIGADO = "Robô desligado para todos"
+    fun roboPausaDaHora(hora: String): String = "Em pausa por muitas mensagens. Volta sozinho às $hora."
     const val ROBO_CONFERINDO = "Conferindo…"
     const val BOTAO_RESOLVER = "Resolver"
     const val LINK_DESLIGAR_ROBO = "Desligar o robô"

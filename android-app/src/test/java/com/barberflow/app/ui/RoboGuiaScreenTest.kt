@@ -16,6 +16,8 @@ import com.barberflow.app.activation.ActivationRuntime
 import com.barberflow.app.activation.MemoryActivationStore
 import com.barberflow.app.activation.MemoryClockStore
 import com.barberflow.app.activation.TestKeys
+import com.barberflow.app.cardapio.hora
+import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.instalacao.WHATSAPP_BUSINESS_MARKET_URI
 import com.barberflow.app.instalacao.WHATSAPP_BUSINESS_PACKAGE
@@ -24,6 +26,7 @@ import com.barberflow.app.instalacao.abrirLojaWhatsAppBusiness
 import com.barberflow.app.instalacao.isWhatsAppBusinessInstalled
 import com.barberflow.app.instalacao.settingsActivityLauncher
 import com.barberflow.app.messaging.MessagingSettings
+import com.barberflow.app.messaging.OperationalQuotaResult
 import com.barberflow.app.messaging.UNSUPPORTED_ANDROID_ROBOT_MESSAGE
 import com.barberflow.app.messaging.robotSdkIntProvider
 import com.barberflow.app.ui.shell.AppNavigationState
@@ -40,6 +43,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Instant
+import java.time.ZoneId
 
 @RunWith(FreshSandboxRunner::class)
 @Config(sdk = [34])
@@ -425,6 +430,66 @@ class RoboGuiaScreenTest : ShellHarness() {
             afterRotate.awaitNotShowing("Instalar WhatsApp Business", fallbackLoja)
         } finally {
             settingsActivityLauncher = previousLauncher
+        }
+    }
+
+    @Test
+    fun `hourly limit pause shows pause card with resume time in house timezone and Ligar agora clears full count`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val keysDir = File(context.cacheDir, "test-keys-hourly-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            Settings.Secure.putString(context.contentResolver, Settings.Secure.ANDROID_ID, "0123456789abcdef")
+            val keys = TestKeys(keysDir)
+            val deviceId = DeviceCode.deviceIdFor("0123456789abcdef", context.packageName)
+            val actController = ActivationRuntime.newController(context, keys.verifier)
+            runBlocking<Unit> {
+                actController.initialize()
+                assertEquals(ActivationResult.ACTIVATED, actController.activate(keys.issuer().issue(deviceId)))
+                db.dao().saveSettings(BotSettingsEntity(paused = true, timezone = "America/Manaus"))
+            }
+            ActivationRuntime.setForTest(actController)
+            Settings.Secure.putString(
+                context.contentResolver,
+                "enabled_notification_listeners",
+                "${context.packageName}/com.barberflow.app.messaging.WhatsAppNotificationService",
+            )
+            installFakePackage(context, WHATSAPP_BUSINESS_PACKAGE)
+            shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+            cadastrarLoja()
+
+            val settings = MessagingSettings(context).apply {
+                operationalEnabled = true
+                setListenerConnected(true)
+                paused = false
+            }
+            val nowMs = System.currentTimeMillis()
+            repeat(MessagingSettings.MAX_HOURLY_REPLIES) { i ->
+                assertEquals(OperationalQuotaResult.ALLOWED, settings.claimOperationalReplyOutcome("chat-guia-$i", nowMs))
+            }
+            assertEquals(OperationalQuotaResult.GLOBAL_HOURLY_LIMIT, settings.claimOperationalReplyOutcome("chat-guia-extra", nowMs))
+            val resumeAt = requireNotNull(settings.hourlyLimitResumeAt())
+            val horaManaus = hora(Instant.ofEpochMilli(resumeAt), ZoneId.of("America/Manaus"))
+
+            val activity = launch(AppNavigationState().navigate(Destination.RoboGuia))
+            activity.shows(
+                "Em pausa por muitas mensagens",
+                "O robô volta sozinho às $horaManaus. Até lá, responda no WhatsApp.",
+                "Ligar agora",
+            )
+            activity.doesNotShow("Falta só ligar o robô.", "Ligar o robô agora")
+
+            activity.click("Ligar agora")
+            activity.awaitNotShowing("Em pausa por muitas mensagens", "Ligar agora")
+            assertFalse(settings.paused)
+            assertEquals(
+                "ligar pela tela com a conta cheia precisa zerar e responder",
+                OperationalQuotaResult.ALLOWED,
+                settings.claimOperationalReplyOutcome("chat-guia-depois", System.currentTimeMillis()),
+            )
+        } finally {
+            ActivationRuntime.resetForTest()
+            MessagingSettings(context).setListenerConnected(false)
+            keysDir.deleteRecursively()
         }
     }
 }

@@ -51,6 +51,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
+import com.barberflow.app.cardapio.hora
 import com.barberflow.app.conversas.RobotHeaderTone
 import com.barberflow.app.conversas.robotHeaderStatus
 import com.barberflow.app.instalacao.evaluateRobotSwitch
@@ -59,6 +61,8 @@ import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.MainTab
 import com.barberflow.app.ui.theme.BarberColors
+import java.time.Instant
+import java.time.ZoneId
 
 /** Como o robô geral aparece no topo de Clientes (telas 01, 01b, 01c, 01d). */
 internal sealed interface RoboGeralEstado {
@@ -67,6 +71,9 @@ internal sealed interface RoboGeralEstado {
 
     /** Desligado para todos, com tudo pronto: a chave liga de novo. */
     object Desligado : RoboGeralEstado
+
+    /** Em pausa automática pelo limite da hora: volta sozinho em [voltaAs], mas a chave permite ligar antes. */
+    data class EmPausaDaHora(val voltaAs: String) : RoboGeralEstado
 
     /** Ainda lendo o estado: chave apagada. */
     object Conferindo : RoboGeralEstado
@@ -83,9 +90,17 @@ internal sealed interface RoboGeralEstado {
  * O estado do robô geral sai do MESMO [RobotStatus] que Hoje e a Instalação leem; a frase do motivo é a de [robotHeaderStatus] e
  * o "pode desligar" é o de [evaluateRobotSwitch] (o mesmo da chave da Instalação). Nenhuma frase nova.
  */
-internal fun roboGeralEstado(robot: RobotStatus?, atendendoAgora: Int): RoboGeralEstado {
+internal fun roboGeralEstado(
+    robot: RobotStatus?,
+    atendendoAgora: Int,
+    zone: ZoneId = DEFAULT_STORE_ZONE,
+    nowMs: Long = System.currentTimeMillis(),
+): RoboGeralEstado {
     if (robot == null) return RoboGeralEstado.Conferindo
     if (robot.isActive) return RoboGeralEstado.Ligado(atendendoAgora)
+    robot.activeHourlyLimitResumeAt(nowMs)?.let { resumeAt ->
+        return RoboGeralEstado.EmPausaDaHora(hora(Instant.ofEpochMilli(resumeAt), zone))
+    }
     val cabecalho = robotHeaderStatus(
         consent = robot.operationalConsent,
         permission = robot.notificationPermission,
@@ -110,7 +125,8 @@ internal enum class RoboAgora { RESPONDE, DESLIGADO, FALTA_PASSO, CONFERINDO }
 
 internal fun RoboGeralEstado.agora(): RoboAgora = when (this) {
     is RoboGeralEstado.Ligado -> RoboAgora.RESPONDE
-    RoboGeralEstado.Desligado -> RoboAgora.DESLIGADO
+    RoboGeralEstado.Desligado,
+    is RoboGeralEstado.EmPausaDaHora -> RoboAgora.DESLIGADO
     is RoboGeralEstado.FaltaPasso -> RoboAgora.FALTA_PASSO
     RoboGeralEstado.Conferindo -> RoboAgora.CONFERINDO
 }
@@ -200,6 +216,11 @@ private fun CartaoDaChave(
             texto = ClientesTextos.ROBO_DESLIGADO
             fundo = cores.primaryContainer; borda = null
             ponto = cores.primary; corTexto = cores.onSurface; ligada = false
+        }
+        is RoboGeralEstado.EmPausaDaHora -> {
+            texto = ClientesTextos.roboPausaDaHora(estado.voltaAs)
+            fundo = BarberColors.WaitingCard; borda = null
+            ponto = BarberColors.WaitingDot; corTexto = cores.onSurface; ligada = false
         }
         else -> { // Conferindo: chave apagada, texto cinza
             texto = ClientesTextos.ROBO_CONFERINDO

@@ -25,6 +25,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 /**
  * O robô geral no topo de Clientes (telas 01, 01b, 01c, 01d e a confirmação 05b): a mesma chave da Instalação, agora com
@@ -320,5 +324,28 @@ class RoboGeralCardTest : ClientesHarness() {
         assertEquals(UNSUPPORTED_ANDROID_ROBOT_MESSAGE, estado.motivo)
         assertNull(estado.resolver)
         assertTrue(estado.podeDesligar)
+    }
+
+    @Test
+    fun `hourly limit pause shows resume time in house timezone, turns on with one tap and disappears once past`() {
+        val manaus = ZoneId.of("America/Manaus")
+        val nowMs = ZonedDateTime.of(LocalDate.of(2026, 12, 17), LocalTime.of(19, 30), manaus).toInstant().toEpochMilli()
+        val resumeAt = ZonedDateTime.of(LocalDate.of(2026, 12, 17), LocalTime.of(20, 10), manaus).toInstant().toEpochMilli()
+        val pausadoDaHora = robo(paused = true).copy(hourlyLimitResumeAt = resumeAt)
+
+        val estado = roboGeralEstado(pausadoDaHora, atendendoAgora = 0, zone = manaus, nowMs = nowMs)
+        assertEquals(RoboGeralEstado.EmPausaDaHora("20h10"), estado)
+
+        carta(estado)
+        mostra("Em pausa por muitas mensagens. Volta sozinho às 20h10.")
+        assertEquals(ToggleableState.Off, chave().config[SemanticsProperties.ToggleableState])
+        tocar(chave(), "chave")
+        assertEquals(1, ligou)
+        assertEquals(0, desligou)
+        naoMostra("Desligar o robô para todos?")
+
+        // Passada a hora da volta, some sozinho.
+        val depois = roboGeralEstado(pausadoDaHora, atendendoAgora = 0, zone = manaus, nowMs = resumeAt)
+        assertEquals(RoboGeralEstado.Desligado, depois)
     }
 }

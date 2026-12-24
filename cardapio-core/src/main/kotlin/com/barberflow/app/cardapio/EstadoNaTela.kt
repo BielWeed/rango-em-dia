@@ -9,6 +9,7 @@ enum class SituacaoNaTela {
     ABERTA,
     PAUSADA,
     FECHADA_PELA_CASA,
+    CARDAPIO_FECHADO,
     FORA_DO_HORARIO,
     SEM_CARDAPIO,
     CARDAPIO_ESTRAGADO,
@@ -19,6 +20,9 @@ data class EstadoNaTela(
     val botao: String,
     val titulo: String,
     val prazos: String,
+    /** Quando só um cardápio principal existe e foi fechado pela dona, id/nome dele para abrir com um toque. */
+    val cardapioFechadoId: String? = null,
+    val cardapioFechadoNome: String? = null,
 )
 
 /** Texto do botão da casa e do cartão da aba Pedidos para um cardápio montado. */
@@ -53,23 +57,53 @@ fun estadoNaTela(
             prazos = prazos,
         )
         EstadoDaCasa.FECHADA_PELA_CASA -> {
-            val soHoje = when (val fechada = casa.fechada) {
-                null -> momento.voltaAs != null
-                else -> fechada.soNoDia != null
+            val fechada = casa.fechada
+            val ate = fechada?.soNoDia
+            val titulo = when {
+                ate != null && ate.isAfter(momento.dia) -> "Fechada, volta ${diaEData(ate.plusDays(1))}"
+                ate != null || (fechada == null && momento.voltaAs != null) -> "Fechada só hoje, volta às 6h"
+                else -> "Fechada até você abrir"
             }
             EstadoNaTela(
                 situacao = SituacaoNaTela.FECHADA_PELA_CASA,
                 botao = "Casa fechada",
-                titulo = if (soHoje) "Fechada só hoje, volta às 6h" else "Fechada até você abrir",
+                titulo = titulo,
                 prazos = prazos,
             )
         }
-        EstadoDaCasa.FORA_DO_HORARIO -> EstadoNaTela(
-            situacao = SituacaoNaTela.FORA_DO_HORARIO,
-            botao = "Fora do horário",
-            titulo = tituloForaDoHorario(momento, cardapios, agora, fuso),
-            prazos = prazos,
-        )
+        EstadoDaCasa.FORA_DO_HORARIO -> {
+            val principais = cardapios.filter { it.ativo && it.tipo == TipoCardapio.PRINCIPAL }
+            // Só troca "Fora do horário" quando TODOS os principais ativos foram fechados pela dona (até abrir ou só hoje).
+            if (principais.isNotEmpty() && principais.all { it.fechado?.valeEm(momento.dia) == true }) {
+                if (principais.size == 1) {
+                    val c = principais.single()
+                    val nome = limpo(c.nome).ifEmpty { c.nome.trim() }
+                    val soHoje = c.fechado?.soNoDia != null
+                    EstadoNaTela(
+                        situacao = SituacaoNaTela.CARDAPIO_FECHADO,
+                        botao = "Cardápio fechado",
+                        titulo = if (soHoje) "Você fechou $nome só hoje, volta às 6h" else "Você fechou $nome até abrir",
+                        prazos = prazos,
+                        cardapioFechadoId = c.id,
+                        cardapioFechadoNome = nome,
+                    )
+                } else {
+                    EstadoNaTela(
+                        situacao = SituacaoNaTela.CARDAPIO_FECHADO,
+                        botao = "Cardápio fechado",
+                        titulo = "Você fechou todos os cardápios",
+                        prazos = prazos,
+                    )
+                }
+            } else {
+                EstadoNaTela(
+                    situacao = SituacaoNaTela.FORA_DO_HORARIO,
+                    botao = "Fora do horário",
+                    titulo = tituloForaDoHorario(momento, cardapios, agora, fuso),
+                    prazos = prazos,
+                )
+            }
+        }
     }
 }
 
@@ -141,6 +175,10 @@ internal fun diaDaAbertura(quando: Instant, agora: Instant, fuso: ZoneId): Strin
         }
     }
 }
+
+/** "sábado, 26/12": nome do dia da semana com a data curta para a escolha e o aviso da volta da casa. */
+fun diaEData(data: LocalDate): String =
+    "${minuscula(textoDosDias(setOf(data.dayOfWeek.value)))}, ${dataCurta(data)}"
 
 /** "31/12": data curta para diferenciar um dia da semana que cai daqui a uma semana ou mais. */
 internal fun dataCurta(data: LocalDate): String =

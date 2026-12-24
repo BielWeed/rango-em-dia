@@ -50,12 +50,18 @@ fun estadoDoCardapio(
         ?: return EstadoDoCardapio(false, "Fechado agora", "")
     val dia = diaDaCasa(agora, fuso)
 
-    val fechadoCasa = casa.fechada?.takeIf { it.valeEm(dia) }
+    val fechadoCasa = casa.fechada?.takeIf { it.valeAte(dia) }
     val fechadoCardapio = cardapio.fechado?.takeIf { it.valeEm(dia) }
     if (fechadoCasa != null || fechadoCardapio != null) {
         val ateAbrir = (fechadoCasa != null && fechadoCasa.soNoDia == null) ||
             (fechadoCardapio != null && fechadoCardapio.soNoDia == null)
-        return EstadoDoCardapio(false, "Fechado por você", if (ateAbrir) "Até você abrir" else "Só hoje, volta às 6h")
+        val ateCasa = fechadoCasa?.soNoDia
+        val detalhe = when {
+            ateAbrir -> "Até você abrir"
+            ateCasa != null && ateCasa.isAfter(dia) -> "A casa volta ${diaEData(ateCasa.plusDays(1))}"
+            else -> "Só hoje, volta às 6h"
+        }
+        return EstadoDoCardapio(false, "Fechado por você", detalhe)
     }
 
     val mCasa = momento(c.cardapios, turnos, casa, agora, fuso)

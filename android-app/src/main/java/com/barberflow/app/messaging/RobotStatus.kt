@@ -16,6 +16,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.barberflow.app.activation.ActivationRuntime
 import com.barberflow.app.activation.isPaidEndingSoon
 import com.barberflow.app.activation.isTrialEndingSoon
+import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
+import com.barberflow.app.adega.data.resolveStoreTimeZone
 import com.barberflow.app.adega.data.storeRegistered
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ConversationSessionEntity
@@ -25,6 +27,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 internal const val WHATSAPP_BUSINESS_PACKAGE = "com.whatsapp.w4b"
@@ -99,6 +102,8 @@ data class RobotStatus(
     val storeRegistered: Boolean = true,
     /** Estado detalhado dos avisos no celular; quando nulo (testes antigos), cai em [alertsEnabled]. */
     val alertsState: RobotAlertsState? = null,
+    /** Hora em que a pausa por muitas mensagens acaba sozinha (`null` fora dela). */
+    val hourlyLimitResumeAt: Long? = null,
 ) {
     val isActive: Boolean get() =
         !paused &&
@@ -113,6 +118,20 @@ data class RobotStatus(
     val unsupportedAndroidMessage: String? get() = if (androidSupported) null else UNSUPPORTED_ANDROID_ROBOT_MESSAGE
     val effectiveAlertsState: RobotAlertsState
         get() = alertsState ?: if (alertsEnabled) RobotAlertsState.Enabled else RobotAlertsState.StopAlertsOff
+
+    /** Hora da volta ainda no futuro, só quando a única coisa parando o robô é o limite da hora. */
+    fun activeHourlyLimitResumeAt(nowMs: Long = System.currentTimeMillis()): Long? =
+        hourlyLimitResumeAt?.takeIf {
+            paused &&
+                it > nowMs &&
+                operationalConsent &&
+                notificationPermission &&
+                listenerConnected &&
+                licensed &&
+                whatsappBusinessInstalled &&
+                androidSupported &&
+                storeRegistered
+        }
 }
 
 /** Estado exibido na tela Conversas para cada conversa observada. */
@@ -211,7 +230,7 @@ suspend fun readRobotStatus(
     sdkInt: Int = robotSdkIntProvider(),
     now: Long = System.currentTimeMillis(),
 ): RobotStatus = withContext(Dispatchers.IO) {
-    val settings = MessagingSettings(context)
+    val settings = MessagingSettings(context, now = { now })
     val activation = ActivationRuntime.get(context).also { it.initialize() }
     val view = activation.view()
     val licensed = view.automationAllowed
@@ -223,7 +242,8 @@ suspend fun readRobotStatus(
     // Esta leitura roda a cada 1,5 s com a tela aberta: entrega aqui o aviso que a trava deixou gravado (fora dela) e,
     // se o robô voltou (ou a licença voltou a valer), apaga o aviso. Nunca derruba a leitura.
     try {
-        RobotAlerts(context).also {
+        val storeZone = { runCatching { runBlocking { resolveStoreTimeZone(db) } }.getOrDefault(DEFAULT_STORE_ZONE) }
+        RobotAlerts(context, zone = storeZone).also {
             it.drain(settings)
             if (licensed) it.clearActivationAlert()
             it.clearIfRunning(settings, licensed = licensed)
@@ -243,12 +263,15 @@ suspend fun readRobotStatus(
     // lido, a tela não diz "respondendo" nem manda cadastrar quem já cadastrou.
     val lojaCadastrada = storeRegistered(db)
     val alertsState = RobotAlerts.alertsState(context)
+    val (paused, hourlyLimitResumeAt) = settings.underOperationalLock {
+        settings.paused to settings.hourlyLimitResumeAt()
+    }
     RobotStatus(
         licensed = licensed,
         notificationPermission = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName),
         listenerConnected = settings.listenerConnected,
         operationalConsent = settings.operationalEnabled,
-        paused = settings.paused,
+        paused = paused,
         awaitingLink = 0,
         pausedConversations = counts.needsYou,
         blockedConversations = counts.blocked,
@@ -264,6 +287,7 @@ suspend fun readRobotStatus(
         paidExpired = view.paidExpired,
         storeRegistered = lojaCadastrada,
         alertsState = alertsState,
+        hourlyLimitResumeAt = hourlyLimitResumeAt,
     )
 }
 

@@ -139,8 +139,8 @@ internal fun resumoDosHorarios(guardado: Guardado?, casa: RestauranteEntity, dia
         is Guardado.Pronto -> guardado
     }
     val principais = pronto.cardapio.cardapios.filter { it.ativo && it.tipo == TipoCardapio.PRINCIPAL }
-    // "Fechar só hoje" fica gravado com a data: no dia seguinte já não vale.
-    val casaFechada = casa.casaAgora().fechada?.valeEm(dia) == true
+    // Fechamento com data guarda o último dia fechado (inclusive): no dia seguinte já não vale.
+    val casaFechada = casa.casaAgora().fechada?.valeAte(dia) == true
     return when {
         casaFechada || (principais.isNotEmpty() && principais.all { it.fechado?.valeEm(dia) == true }) -> "Fechada por você"
         principais.any { c -> pronto.turnos.none { it.cardapioId == c.id } } -> "Falta colocar"

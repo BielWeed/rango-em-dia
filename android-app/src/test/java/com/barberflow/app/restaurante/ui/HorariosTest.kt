@@ -64,6 +64,7 @@ class HorariosTest : ClientesHarness() {
 
     private val salvos = mutableListOf<List<Turno>>()
     private val fechouCasa = mutableListOf<Boolean>()
+    private val fechouCasaComVolta = mutableListOf<LocalDate>()
     private var abriuCasa = 0
     private val fechouCardapio = mutableListOf<Pair<String, Boolean>>()
     private val abriuCardapio = mutableListOf<String>()
@@ -75,6 +76,7 @@ class HorariosTest : ClientesHarness() {
         cardapios: List<CardapioNaTela> = listOf(marmitas, pizzas, bebidas),
         turnos: List<Turno> = turnosIniciais,
         casaFechada: Acabou? = null,
+        hoje: LocalDate = LocalDate.of(2026, 12, 25),
         escala: Float? = null,
     ) {
         cardapiosEstado = cardapios
@@ -87,6 +89,7 @@ class HorariosTest : ClientesHarness() {
                 cardapios = cardapiosEstado,
                 turnos = turnosEstado,
                 casaFechada = casaFechadaEstado,
+                hoje = hoje,
                 ocupado = ocupadoEstado,
                 novoId = { "novo-${++proximoId}" },
                 onSalvar = {
@@ -94,6 +97,7 @@ class HorariosTest : ClientesHarness() {
                     aoSalvarExtra()
                 },
                 onFecharCasa = { fechouCasa += it },
+                onFecharCasaComVolta = { fechouCasaComVolta += it },
                 onAbrirCasa = { abriuCasa++ },
                 onFecharCardapio = { id, soHoje -> fechouCardapio += id to soHoje },
                 onAbrirCardapio = { abriuCardapio += it },
@@ -322,9 +326,12 @@ class HorariosTest : ClientesHarness() {
         clicar("Até eu abrir")
         assertEquals(listOf("marmita" to true, "marmita" to false), fechouCardapio)
 
-        // Abrir cardápio já fechado.
+        // Abrir cardápio já fechado: tocar no título ou no selo "Fechado por você" abre o diálogo.
         cardapiosEstado = listOf(marmitas.copy(fechado = Acabou(null)), pizzas, bebidas)
         settle()
+        clicar("Fechado por você")
+        mostra("Abrir Marmitas")
+        clicar("Cancelar")
         clicar("Marmitas")
         mostra("Abrir Marmitas")
         clicar("Abrir Marmitas")
@@ -540,5 +547,55 @@ class HorariosTest : ClientesHarness() {
         clicar("Pronto")
 
         mostra("18:30")
+    }
+
+    @Test
+    fun `escolher dia da volta pula dias sem horario e fecha com um toque`() {
+        // Só marmitas (segunda a sábado): domingo não tem horário e deve ficar fora da lista.
+        abrir(
+            cardapios = listOf(marmitas),
+            turnos = turnosIniciais.filter { it.cardapioId == "marmita" },
+            hoje = LocalDate.of(2026, 12, 24),
+        )
+
+        clicar("Escolher o dia da volta")
+        mostra("Quando a casa volta?", "sábado, 26/12", "segunda, 28/12", "Cancelar")
+        naoMostra("quinta, 24/12", "sexta, 25/12", "domingo, 27/12")
+
+        val minAlturaPx = activity.resources.displayMetrics.density * 48f
+        assertTrue(
+            "linha do dia deve ter no mínimo 48dp",
+            clickableWithText("sábado, 26/12").boundsInRoot.height >= minAlturaPx - 1f,
+        )
+
+        // Um toque já fecha sem janela de confirmação.
+        clicar("sábado, 26/12")
+        assertEquals(listOf(LocalDate.of(2026, 12, 26)), fechouCasaComVolta)
+        naoMostra("Quando a casa volta?")
+
+        // Cartão fechado com volta além de hoje mostra a data da volta.
+        casaFechadaEstado = Acabou(LocalDate.of(2026, 12, 25))
+        settle()
+        mostra("Casa fechada", "Fechada, volta sábado, 26/12", "Abrir a casa")
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h1400dp-xhdpi")
+    fun `return day dialog works with large font and keeps rows at least 48dp`() {
+        abrir(
+            cardapios = listOf(marmitas),
+            turnos = turnosIniciais.filter { it.cardapioId == "marmita" },
+            hoje = LocalDate.of(2026, 12, 24),
+            escala = 2f,
+        )
+
+        clicar("Escolher o dia da volta")
+        mostra("Quando a casa volta?", "sábado, 26/12", "Cancelar")
+        val minAlturaPx = activity.resources.displayMetrics.density * 48f
+        val botaoDia = clickableWithText("sábado, 26/12").boundsInRoot
+        val botaoCancelar = clickableWithText("Cancelar").boundsInRoot
+        assertTrue("linha do dia >= 48dp com letra grande", botaoDia.height >= minAlturaPx - 1f)
+        assertTrue("botão Cancelar >= 48dp com letra grande", botaoCancelar.height >= minAlturaPx - 1f)
+        assertTrue("Cancelar fica abaixo da lista", botaoCancelar.top >= botaoDia.bottom - 1f)
     }
 }

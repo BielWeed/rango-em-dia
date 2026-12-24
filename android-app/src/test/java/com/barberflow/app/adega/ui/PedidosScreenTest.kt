@@ -4,11 +4,17 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.net.Uri
+import android.provider.Settings
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.test.core.app.ApplicationProvider
+import com.barberflow.app.activation.ActivationResult
+import com.barberflow.app.activation.ActivationRuntime
+import com.barberflow.app.activation.TestKeys
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.data.RestauranteEntity
 import com.barberflow.app.adega.data.ResultadoDaMudanca
@@ -16,9 +22,11 @@ import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.data.RoomCatalogRepository
 import com.barberflow.app.adega.data.RoomLojaRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
+import com.barberflow.app.cardapio.Acabou
 import com.barberflow.app.cardapio.Item
 import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
+import com.barberflow.app.cardapio.hora
 import com.barberflow.app.cardapio.montar
 import com.barberflow.app.cardapio.recebendo
 import com.barberflow.app.adega.domain.Category
@@ -39,10 +47,12 @@ import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.OutboxEntity
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.messaging.ManualNotifyEcho
+import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.OrderAlerts
 import com.barberflow.app.messaging.OrderNotice
 import com.barberflow.app.messaging.OrderNoticeKind
 import com.barberflow.app.messaging.WHATSAPP_BUSINESS_PACKAGE
+import com.barberflow.licensing.DeviceCode
 import com.barberflow.app.ui.FreshSandboxRunner
 import com.barberflow.app.ui.ShellHarness
 import com.barberflow.app.ui.ShellTestActivity
@@ -58,6 +68,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.File
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import com.barberflow.app.data.MessagingBindingEntity
@@ -1024,7 +1036,7 @@ class PedidosScreenTest : ShellHarness() {
         // A etiqueta oferece voltar antes de fechar: quem toca nela com pressa quase sempre quer receber de novo.
         activity.click("Pedidos pausados")
         activity.shows("O robô não está recebendo pedidos.", "Fechar só hoje, até as 6h", "Fechar até eu abrir", "Cancelar")
-        activity.doesNotShow("Fechar a casa?")
+        activity.doesNotShow("Fechar a casa?", "Escolher o dia da volta")
         activity.click("Cancelar")
 
         activity.click("Voltar a receber")
@@ -1482,5 +1494,188 @@ class PedidosScreenTest : ShellHarness() {
         )
         activity.doesNotShow("Voltar para a fila", "Mandar ao entregador")
         assertTrue(texts(activity).none { "SAIU PARA ENTREGA" in it })
+    }
+
+    @Test
+    fun `hourly limit pause shows Robo volta as in house timezone and disappears once past`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val keysDir = File(context.cacheDir, "pedidos-hourly-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            Settings.Secure.putString(context.contentResolver, Settings.Secure.ANDROID_ID, "0123456789abcdef")
+            val keys = TestKeys(keysDir)
+            val deviceId = DeviceCode.deviceIdFor("0123456789abcdef", context.packageName)
+            val actController = ActivationRuntime.newController(context, keys.verifier)
+            runBlocking<Unit> {
+                actController.initialize()
+                assertEquals(ActivationResult.ACTIVATED, actController.activate(keys.issuer().issue(deviceId)))
+                db.dao().saveSettings(BotSettingsEntity(paused = true, timezone = "America/Manaus"))
+            }
+            ActivationRuntime.setForTest(actController)
+            Settings.Secure.putString(
+                context.contentResolver,
+                "enabled_notification_listeners",
+                "${context.packageName}/com.barberflow.app.messaging.WhatsAppNotificationService",
+            )
+            shadowOf(context.packageManager).installPackage(
+                PackageInfo().apply {
+                    packageName = WHATSAPP_BUSINESS_PACKAGE
+                    applicationInfo = ApplicationInfo().apply {
+                        packageName = WHATSAPP_BUSINESS_PACKAGE
+                        enabled = true
+                    }
+                },
+            )
+            val settings = MessagingSettings(context).apply {
+                operationalEnabled = true
+                setListenerConnected(true)
+                paused = false
+                pauseForGlobalHourlyLimit()
+            }
+            val resumeAt = requireNotNull(settings.hourlyLimitResumeAt())
+            val manaus = ZoneId.of("America/Manaus")
+            val expectedChip = "Robô volta às ${hora(Instant.ofEpochMilli(resumeAt), manaus)}"
+            pedidosNowEpochMs = { System.currentTimeMillis() }
+
+            val activity = launch(null)
+            activity.shows(expectedChip)
+            activity.doesNotShow("Robô parado")
+
+            // Passada a hora, o chip de volta some sozinho.
+            pedidosNowEpochMs = { resumeAt + 1_000L }
+            val after = relaunch(null)
+            after.doesNotShow(expectedChip)
+        } finally {
+            ActivationRuntime.resetForTest()
+            MessagingSettings(context).setListenerConnected(false)
+            keysDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `closed principal menus show Cardapio fechado, reopen single menu directly, open Horarios for two, and keep Fora do horario when another opens`() {
+        val casaRepo = RoomCasaRepository(db)
+
+        // 1) Um cardápio principal fechado até abrir (com acompanhante também fechado) -> "Abrir Pizzas" reabre SÓ Pizzas.
+        var seqUm = 0
+        runBlocking<Unit> {
+            val res = casaRepo.mudar { _, _ ->
+                val comBebidas = montar(setOf("pizza", "bebidas")) { "u${++seqUm}" }
+                val pizzas = comBebidas.cardapios.first { it.tipo == TipoCardapio.PRINCIPAL }
+                val catP = comBebidas.categorias.first { it.cardapioId == pizzas.id && it.ativa }.id
+                val turnos = (1..7).map { dia ->
+                    Turno("tu-$dia", pizzas.id, diaIso = dia, aceitaDe = 1080, entregaDe = 1110, aceitaAte = 1380)
+                }
+                comBebidas.copy(
+                    cardapios = comBebidas.cardapios.map { it.copy(fechado = Acabou(null)) },
+                    itens = comBebidas.itens + Item("it-u", catP, "Calabresa", precoCents = 4_500L),
+                ) to turnos
+            }
+            assertEquals(ResultadoDaMudanca.Gravada, res)
+        }
+        val oneClosed = launch(null)
+        oneClosed.shows("Cardápio fechado", "Você fechou Pizzas até abrir", "Abrir Pizzas")
+        oneClosed.doesNotShow("Fora do horário")
+
+        oneClosed.click("Abrir Pizzas")
+        oneClosed.shows("Aberto de novo: Pizzas.", "Casa aberta", "Pizzas valendo até 23h")
+        val depoisDeAbrirUm = runBlocking { (casaRepo.cardapio() as com.barberflow.app.adega.data.Guardado.Pronto).cardapio.cardapios }
+        assertNull("Pizzas reabriu", depoisDeAbrirUm.first { it.tipo == TipoCardapio.PRINCIPAL }.fechado)
+        assertNotNull("acompanhante fechado não foi reaberto junto", depoisDeAbrirUm.first { it.tipo == TipoCardapio.ACOMPANHANTE }.fechado)
+
+        // 2) Um cardápio fechado só hoje -> tocar na etiqueta "Cardápio fechado" também reabre direto.
+        runBlocking<Unit> {
+            val res = casaRepo.mudar { atual, turnos ->
+                atual.copy(cardapios = atual.cardapios.map { it.copy(fechado = Acabou(LocalDate.of(2026, 12, 17))) }) to turnos
+            }
+            assertEquals(ResultadoDaMudanca.Gravada, res)
+        }
+        val oneToday = relaunch(null)
+        oneToday.shows("Cardápio fechado", "Você fechou Pizzas só hoje, volta às 6h", "Abrir Pizzas")
+        oneToday.click("Cardápio fechado")
+        oneToday.shows("Aberto de novo: Pizzas.", "Casa aberta")
+
+        // 3) Dois cardápios principais fechados -> "Você fechou todos os cardápios", "Escolher qual abrir" leva a Horários.
+        var seq = 0
+        runBlocking<Unit> {
+            val res = casaRepo.mudar { _, _ ->
+                val dois = montar(setOf("marmita", "pizza")) { "d${++seq}" }
+                val marmitas = dois.cardapios.first { it.nome.contains("Marmita", ignoreCase = true) }
+                val pizzas = dois.cardapios.first { it.nome.contains("Pizza", ignoreCase = true) }
+                val catM = dois.categorias.first { it.cardapioId == marmitas.id && it.ativa }.id
+                val catP = dois.categorias.first { it.cardapioId == pizzas.id && it.ativa }.id
+                val turnos = (1..7).flatMap { dia ->
+                    listOf(
+                        Turno("tm-$dia", marmitas.id, diaIso = dia, aceitaDe = 600, entregaDe = 660, aceitaAte = 840),
+                        Turno("tp-$dia", pizzas.id, diaIso = dia, aceitaDe = 1080, entregaDe = 1110, aceitaAte = 1380),
+                    )
+                }
+                dois.copy(
+                    cardapios = dois.cardapios.map { it.copy(fechado = Acabou(null)) },
+                    itens = dois.itens +
+                        Item("it-m", catM, "Marmita P", precoCents = 2_200L) +
+                        Item("it-p", catP, "Calabresa", precoCents = 4_500L),
+                ) to turnos
+            }
+            assertEquals(ResultadoDaMudanca.Gravada, res)
+        }
+        val twoClosed = relaunch(null)
+        twoClosed.shows("Cardápio fechado", "Você fechou todos os cardápios", "Escolher qual abrir")
+        twoClosed.click("Escolher qual abrir")
+        twoClosed.shows("Salvar horários", "Fechado por você")
+
+        // 4) Contraexemplo: Marmitas fechado e Pizzas abrindo às 18h (agora = 12h) -> fica igual a hoje (Fora do horário).
+        val noon = ZonedDateTime.of(LocalDate.of(2026, 12, 17), LocalTime.of(12, 0), zone).toInstant().toEpochMilli()
+        pedidosNowEpochMs = { noon }
+        runBlocking<Unit> {
+            val res = casaRepo.mudar { atual, turnos ->
+                atual.copy(
+                    cardapios = atual.cardapios.map { c ->
+                        if (c.nome.contains("Pizza", ignoreCase = true)) c.copy(fechado = null) else c.copy(fechado = Acabou(null))
+                    },
+                ) to turnos
+            }
+            assertEquals(ResultadoDaMudanca.Gravada, res)
+        }
+        val oneOpenLater = relaunch(null)
+        oneOpenLater.shows("Fora do horário", "Pizzas abrem hoje às 18h")
+        oneOpenLater.doesNotShow("Cardápio fechado", "Escolher qual abrir", "Você fechou")
+    }
+
+    @Test
+    fun `closing with return day from pedidos saves last closed day shows notice and updates card`() {
+        val vespera22h = ZonedDateTime.of(
+            LocalDate.of(2026, 12, 24),
+            LocalTime.of(22, 0),
+            zone,
+        ).toInstant().toEpochMilli()
+        pedidosNowEpochMs = { vespera22h }
+
+        // Turnos de segunda a sábado (domingo sem horário) para conferir que domingo é pulado na lista.
+        runBlocking {
+            val res = RoomCasaRepository(db).mudar { atual, turnos ->
+                atual to turnos.filter { it.diaIso != 7 }
+            }
+            assertEquals(ResultadoDaMudanca.Gravada, res)
+        }
+
+        val activity = launch(null)
+        activity.shows("Casa aberta")
+        activity.click("Casa aberta")
+        activity.shows("Fechar a casa?", "Só hoje, até as 6h", "Até eu abrir", "Escolher o dia da volta", "Cancelar")
+
+        activity.click("Escolher o dia da volta")
+        activity.shows("Quando a casa volta?", "sábado, 26/12", "segunda, 28/12", "Cancelar")
+        activity.doesNotShow("quinta, 24/12", "sexta, 25/12", "domingo, 27/12")
+
+        activity.click("sábado, 26/12")
+        val fechada = awaitDb({ db.restaurante().casa()?.fechadaPelaCasa }) { it == "2026-12-25" }
+        assertEquals("2026-12-25", fechada)
+        activity.shows("Casa fechada. Volta sábado, 26/12.", "Casa fechada", "Fechada, volta sábado, 26/12", "Abrir a casa")
+        activity.doesNotShow("Quando a casa volta?")
+
+        activity.click("Abrir a casa")
+        val aberta = awaitDb({ db.restaurante().casa()?.fechadaPelaCasa }) { it == null }
+        assertNull(aberta)
+        activity.shows("Casa aberta.")
     }
 }
