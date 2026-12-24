@@ -8,7 +8,7 @@ private val PEDIR_CLARO = Regex("\\b(cardapio|(fazer|faco) (um |o |meu )?(outro 
 private val PEDIR_TALVEZ = Regex("\\b(quero|queria|gostaria|pedir|pedido|comprar|encomendar|tem|preco|precos|valor|valores|quanto|qual|quais|sabores|fome|manda|me ve)\\b")
 private val MUDANCA = Regex("\\b(tir(a|ar|arem|em|e)|troc(a|ar|arem|quem|que)|mud(a|ar|arem|em|e)|alter(a|ar|arem|em|e)|sem)\\b")
 /** Correção de número ou endereço passado no pedido: "errei o número, é 125", "o endereço certo é Rua Nova, 45". */
-private val CORRECAO = Regex("\\b(err(ei|amos)|endereco (certo|errado|novo))\\b")
+private val CORRECAO = Regex("\\b(err(ei|amos) (o |a |no |na |meu |minha )?(numero|endereco|rua|casa|bairro|bloco|ap\\w*|cep|complemento|referencia)|endereco (certo|errado|novo))\\b")
 private val ACRESCENTA = Regex("\\b(esqueci|esquecemos|acrescent\\w*|adicion\\w*|incluir|inclua|coloc\\w*|poe|bota|junta)\\b")
 /** "Quero pedir pra tirar a cebola" é do pedido que já existe, e não outro. */
 private val PEDE_PARA = Regex(

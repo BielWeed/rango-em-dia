@@ -1296,6 +1296,16 @@ class RestauranteWhatsAppTest {
     }
 
     @Test
+    fun `location right after the pix receipt photo marks the order for the courier`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); avisos.clear(); now += 60_000L
+        assertFalse(allOrders().single().order.hasLocationPin)
+        processor().process(batch(event("📷 Foto", time = now - 300L, mediaKind = MediaKind.IMAGE), event("📍 Localização", time = now, mediaKind = MediaKind.LOCATION)))
+        assertTrue(allOrders().single().order.hasLocationPin)
+        assertTrue("o comprovante continua avisado", avisos.any { it is OwnerNotice.PrecisaOlhar && it.motivo == AttentionReason.PIX_RECEIPT })
+    }
+
+    @Test
     fun `note right after the pix receipt photo is not swallowed`() = runBlocking<Unit> {
         seedCasaDaPraca()
         reachSummary(); assertEquals(SendResult.Sent, say("1")); avisos.clear(); now += 60_000L

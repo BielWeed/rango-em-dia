@@ -211,6 +211,8 @@ class OrderConversationCoordinator(
             !cutsThroughPixReceiptGuard(turn, stored.state) &&
             pixReceiptOrderStillOpen(pendingPrompt.deduplicationKey.substringAfter(PIX_RECEIPT_MARKER))
         ) {
+            // A foto do Pix e logo a localização: a resposta é a do comprovante, mas o entregador precisa saber do pino.
+            if (turn.mediaKind == MediaKind.LOCATION) db.orders().markLocationPin(pendingPrompt.deduplicationKey.substringAfter(PIX_RECEIPT_MARKER))
             return@withTransaction InboundTurnResult(
                 duplicate = false,
                 reply = null,

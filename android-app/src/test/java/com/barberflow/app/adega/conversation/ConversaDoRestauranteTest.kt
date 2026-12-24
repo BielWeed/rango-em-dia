@@ -463,6 +463,16 @@ class ConversaDoRestauranteTest {
             chamouACasa(fala, p)
         }
 
+        // "Endereço errado" junto de "outro pedido" ou "o mesmo" ainda chama a casa, no menu e logo depois de confirmar.
+        for (fala in listOf("passei o endereço errado, quero fazer outro pedido", "mandei o mesmo endereço errado da outra vez")) {
+            chamouACasa("menu: $fala", noMenuComPedido().diz(fala))
+            chamouACasa("completo: $fala", noMenuComPedido().apply { s = s.copy(step = OrderStep.COMPLETE) }.diz(fala))
+        }
+        // Falar com o menu, ou "errei" sem dizer o quê, não para o robô.
+        for (fala in listOf("1 por favor", "pode ser o 1", "bom dia pessoal", "errei")) {
+            assertTrue(fala, noMenuComPedido().diz(fala).d.effects.isEmpty())
+        }
+
         // Contraexemplos: números do menu, saudação, agradecimento, pedido pelo nome do cardápio e dúvida da casa continuam como hoje.
         val um = noMenuComPedido().diz("1")
         assertEquals(OrderStep.PEDIDO, um.s.step); assertTrue(um.d.effects.isEmpty())

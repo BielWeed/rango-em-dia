@@ -283,5 +283,10 @@ class AdegaRepositoriesTest {
         }
         assertEquals(DUPLICATE_NEIGHBORHOOD_MESSAGE, reativar.message)
         assertFalse(db.store().neighborhood("b-2")!!.active)
+
+        // Repetido que veio de cópia antiga: a taxa muda sem precisar renomear.
+        db.store().upsertNeighborhood(saoJose.copy(id = "b-5", name = "Sao Jose").toEntity())
+        storeRepo.saveNeighborhood(Neighborhood("b-5", "Sao Jose", deliveryFeeCents = 900L, active = true))
+        assertEquals(900L, db.store().neighborhood("b-5")!!.deliveryFeeCents)
     }
 }

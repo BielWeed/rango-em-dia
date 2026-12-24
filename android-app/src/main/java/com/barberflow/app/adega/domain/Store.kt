@@ -148,13 +148,17 @@ fun neighborhoodNameKey(name: String): String = Normalizer.normalize(name, Norma
     .lowercase(Locale.ROOT)
     .filterNot { it.isWhitespace() }
 
-/** true quando outro bairro ativo já tem o mesmo nome; editar o próprio bairro continua permitido. */
+/**
+ * true quando outro bairro ativo já tem o mesmo nome. Editar o próprio pode, e mudar a taxa de um que já era repetido (cópia antiga)
+ * também: só o nome novo ou o religado é recusado.
+ */
 fun hasActiveNeighborhoodWithSameName(
     neighborhoods: List<Neighborhood>,
     candidateName: String,
     excludeId: String? = null,
 ): Boolean {
     val key = neighborhoodNameKey(candidateName)
+    if (neighborhoods.any { it.id == excludeId && it.active && neighborhoodNameKey(it.name) == key }) return false
     return key.isNotEmpty() && neighborhoods.any { it.active && it.id != excludeId && neighborhoodNameKey(it.name) == key }
 }
 
