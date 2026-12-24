@@ -15,6 +15,9 @@ import com.barberflow.app.cardapio.respostaAberta
 import com.barberflow.app.cardapio.dizAlgoDoMenu
 import com.barberflow.app.cardapio.falaDeMudanca
 import com.barberflow.app.cardapio.ALERGIA_DITA
+import com.barberflow.app.cardapio.citaAlimento
+import com.barberflow.app.cardapio.MAX_SAUDE
+import com.barberflow.app.cardapio.ALERGIA_INCOMPLETA
 import com.barberflow.app.cardapio.Corte
 import com.barberflow.app.cardapio.citaTroco
 import com.barberflow.app.cardapio.observacaoCom
@@ -964,7 +967,7 @@ internal fun alergiaNoPedido(s: OrderConversationState, escrito: String, loja: L
     // Alergia dita com todas as letras grava com ou sem "?": perguntar e afirmar só se separa em glúten, lactose e parecidos.
     if (!montando || !falaDeAlergia(dito, cardapio) || (!ALERGIA_DITA.containsMatchIn(dito) && perguntaDeSaude(escrito, dito))) return null
     val troco = if (citaTroco(escrito)) trocoJuntoDe(s.pedido, escrito, loja) else null
-    val (pedido, corte) = comAlergia(troco?.first ?: s.pedido, troco?.second ?: escrito) { falaDeAlergia(normalizeCommand(it), cardapio) }
+    val (pedido, corte) = comAlergia(troco?.first ?: s.pedido, troco?.second ?: escrito, { falaDeAlergia(normalizeCommand(it), cardapio) })
     val cortado = when (corte) { Corte.NADA -> null; Corte.RECADO -> RECADO_CORTADO; Corte.ALERGIA -> ALERGIA_CORTADA }
     return pedido to listOfNotNull(cortado, TROCO_NAO_ANOTADO.takeIf { citaTroco(escrito) && troco == null })
 }
@@ -980,16 +983,22 @@ internal fun complementoDeAlergia(s: OrderConversationState, escrito: String, ag
     val dito = normalizeCommand(escrito)
     if (dito.none { it.isLetter() }) return null
     val saude = { trecho: String -> falaDeAlergia(normalizeCommand(trecho)) }
-    val liga = LIGA_AO_ANTERIOR.containsMatchIn(dito)
-    val outraCoisa = ehCortesia(dito, comSim = true) || (dito.length <= CURTA && observacaoCom("x", escrito) == null) ||
-        desiste(dito) || isApagarCommand(dito) || isMenuCommand(dito) || isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) ||
-        NAO_COMPLETA.containsMatchIn(dito) || COMECA_PEDINDO.containsMatchIn(dito)
-    if (outraCoisa && !ENTRA_MESMO_ASSIM.containsMatchIn(dito) && !saude(escrito)) return null
+    val outraCoisa = ehCortesia(dito, comSim = true) || (COMECA_PEDINDO.containsMatchIn(dito) && !TIRA_ALGO.containsMatchIn(dito)) ||
+        isMenuCommand(dito) || isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito)
+    // Endereço, cancelamento e hora marcada só deixam de fora quem não cita comida: "leite, casa 2" é alergia.
+    val semComida = !citaAlimento(dito) &&
+        ((dito.length <= CURTA && observacaoCom("x", escrito) == null) || desiste(dito) || isApagarCommand(dito) || NAO_COMPLETA.containsMatchIn(dito))
+    if ((outraCoisa || semComida) && !ENTRA_MESMO_ASSIM.containsMatchIn(dito) && !saude(escrito)) return null
+    // Junta ao último trecho de saúde. Recado já cortado, ou sem lugar: entra como trecho próprio, na frente.
     val antes = s.pedido.observacao
-    val ultimo = antes.substringAfterLast("; ")
-    val junto = "$ultimo${if (liga) " " else ", "}${escrito.trim()}"
-    return if (saude(ultimo)) comAlergia(s.pedido.copy(observacao = antes.removeSuffix(ultimo).removeSuffix("; ")), junto, saude)
-    else comAlergia(s.pedido, escrito, saude)
+    val trechos = antes.split("; ")
+    val i = trechos.indexOfLast(saude)
+    if (ALERGIA_INCOMPLETA !in antes && i >= 0) {
+        val ligado = "${trechos[i]}${if (LIGA_AO_ANTERIOR.containsMatchIn(dito)) " " else ", "}${escrito.trim()}"
+        val junto = trechos.mapIndexed { n, t -> if (n == i) ligado else t }.joinToString("; ")
+        if (junto.length <= MAX_SAUDE) return s.pedido.copy(observacao = junto) to Corte.NADA
+    }
+    return comAlergia(s.pedido, escrito, saude, complemento = true)
 }
 
 internal const val COMPLEMENTO_DA_ALERGIA_MS = 2 * 60_000L
@@ -1001,6 +1010,7 @@ private val NAO_COMPLETA = Regex(
     "\\b(rua|avenida|av|travessa|alameda|praca|estrada|rodovia)\\b|\\b(casa|numero|apto|apartamento|bloco)\\s*\\d" +
         "|^(k{2,}|(rs)+|(ha){2,}h?|(he){2,}|de nada)\\W*$|\\bcancel\\w*",
 )
+private val TIRA_ALGO = Regex("\\b(sem|nao|nada|nem|tira|tire|tirar|retira|evita)\\b")
 private val COMECA_PEDINDO = Regex("^(oi )?(eu )?(quero|queria|vou querer|gostaria|manda|mandem|mandar|traz|trazer|me ve)\\b")
 
 private const val ALERGIA_CORTADA = "A alergia não coube inteira na observação do pedido. Confirme com a casa o que ficou de fora antes de confirmar."

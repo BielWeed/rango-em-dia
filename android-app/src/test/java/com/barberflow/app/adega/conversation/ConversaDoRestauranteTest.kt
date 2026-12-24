@@ -18,6 +18,7 @@ import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.Tela
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.TipoCardapio
+import com.barberflow.app.cardapio.ALERGIA_INCOMPLETA
 import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.cardapio.casaNoTurno
 import com.barberflow.app.messaging.MediaKind
@@ -384,6 +385,39 @@ class ConversaDoRestauranteTest {
         )) {
             assertNull(fala, aberta.complemento(fala)); assertNull(fala, fechada.complemento(fala))
         }
+    }
+
+    @Test fun quemPedeParaTirarAlgoCompletaAAlergia() {
+        val falas = listOf(
+            "quero sem camarão", "manda sem camarão", "vou querer sem camarão", "queria sem leite", "traz sem amendoim", "me vê sem ovo",
+            "quero que tire o ovo", "gostaria que não viesse camarão", "mandem sem nada de leite",
+            "castanha, cancela se tiver", "leite, casa 2", "entrega às 19h, é a leite", "camarão da praça",
+        )
+        for (antes in listOf("tenho alergia", "sou alérgica a camarão")) for (fala in falas) {
+            val obs = naEntrega().diz(antes).esperando(fala).s.pedido.observacao
+            assertTrue("$antes, $fala: $obs", fala in obs)
+        }
+        for (fala in listOf("vou querer a marmita de frango", "quero 2 marmitas", "manda duas cocas", "quero cancelar", "Rua A 10", "12")) {
+            assertNull(fala, naEntrega().diz("tenho alergia").complemento(fala)); assertNull(fala, naEntrega().diz("sou alérgica a camarão").complemento(fala))
+        }
+    }
+
+    @Test fun comORecadoJaCortadoUmComplementoNaoApagaOOutro() {
+        val inicio = "sou alérgica a camarão, "
+        val longa = inicio + "capricha ".repeat(200).take(1023 - inicio.length)
+        assertEquals(1023, longa.length)
+        for (antes in listOf(longa, "capricha ".repeat(200).take(1023 - 24) + ", sou alérgica a camarão")) {
+            val obs = naEntrega().diz(antes).esperando("e amendoim", "leite").s.pedido.observacao
+            for (dito in listOf("camarão", "amendoim", "leite")) assertTrue("$dito: $obs", dito in obs)
+            assertTrue(obs, obs.endsWith(ALERGIA_INCOMPLETA)); assertEquals(obs, 1, obs.split(ALERGIA_INCOMPLETA).size - 1); assertTrue(obs.length <= 600)
+            // Outra alergia afirmada depois não derruba as que já chegaram.
+            val depois = naEntrega().diz(antes).esperando("e amendoim", "leite", "sou alérgica a soja").s.pedido.observacao
+            for (dito in listOf("camarão", "amendoim", "leite", "soja")) assertTrue("$dito: $depois", dito in depois)
+        }
+        // Sem corte ainda, o complemento que estoura o limite entra inteiro, na frente.
+        val quase = inicio + "capricha ".repeat(100).take(580 - inicio.length)
+        val obs = naEntrega().diz(quase).esperando("e amendoim e castanha de caju também").s.pedido.observacao
+        assertTrue(obs, "castanha de caju" in obs && "camarão" in obs && obs.endsWith(ALERGIA_INCOMPLETA))
     }
 
     @Test fun vouBuscarComOkOuComOPedidoJuntoTrocaParaRetirada() {

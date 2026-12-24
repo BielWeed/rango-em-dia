@@ -425,4 +425,17 @@ class RecadoCertoTest {
             "berinjela me faz mal", "salsicha me faz mal", "azeitona me faz mal", "camarao seco me faz mal")) assertTrue(fala, falaDeRestricao(fala))
         for (fala in listOf("passo mal de fome", "passo mal de tao bom", "se demorar eu passo mal de fome")) assertFalse(fala, falaDeRestricao(fala))
     }
+
+    /** A marca de corte é do recado, e não um trecho dele: sai antes de qualquer conta e volta uma vez só, no fim. */
+    @Test fun aMarcaDeCorteFicaNoFimEmQualquerSoma() {
+        fun cortado() = escrevendo().also { it.p = it.p.copy(observacao = "sou alérgica a camarão; capricha $ALERGIA_INCOMPLETA") }
+        val c = cortado().diz("sem talher")
+        assertEquals("sou alérgica a camarão; capricha; sem talher $ALERGIA_INCOMPLETA", c.p.observacao)
+        val (soma, _) = comAlergia(Pedido(observacao = "sou alérgica a camarão $ALERGIA_INCOMPLETA"), "sou alérgica a ovo", saude)
+        assertEquals("sou alérgica a camarão; sou alérgica a ovo $ALERGIA_INCOMPLETA", soma.observacao)
+        val cheio = "sou alérgica a camarão; " + "a".repeat(540) + " $ALERGIA_INCOMPLETA"
+        val (nova, _) = comAlergia(Pedido(observacao = cheio), "sou alérgica a ovo", saude)
+        assertTrue(nova.observacao, "camarão" in nova.observacao && "ovo" in nova.observacao && nova.observacao.endsWith(ALERGIA_INCOMPLETA))
+        assertEquals(1, nova.observacao.split(ALERGIA_INCOMPLETA).size - 1); assertTrue(nova.observacao.length <= 600)
+    }
 }
