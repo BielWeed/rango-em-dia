@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+[allowlist]
+description = "Numeros aleatorios que identificam cardapio e item do banco de exemplo"
+regexes = ['''(?i)(cardapio|categoria|etapa|item|opcao)[a-z]*id''']
+regexTarget = "match"
+paths = []

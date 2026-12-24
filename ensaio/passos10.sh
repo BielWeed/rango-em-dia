@@ -9,8 +9,14 @@ sh cmd notification disallow_listener $L; sh am force-stop $P; sleep 3; U=$(sh s
 a push /tmp/ens/db9/rango-em-dia.db $BANCO | tail -1; sh chown $U:$U $BANCO; sh restorecon $BANCO 2>&1 | grep -v -i "selinux\|contexts"; sh cmd notification allow_listener $L; sleep 2; abre; conta "teste-9 com dados"
 tp "Ativar"; sleep 4; nos 30 > $S/tela-ativar.txt; C=$(grep -oE '[0-9A-Z]{4}(-[0-9A-Z]{4}){6}' $S/tela-ativar.txt | head -1)
 java -cp "/tmp/nova/license-tool/build/install/license-tool/lib/*" com.barberflow.licensetool.MainKt gerar --teste --dias 3 "$C" --pasta /tmp/ens/cofre > $S/ativ.txt 2>&1
-T=$(grep -oE '[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}(\.[A-Za-z0-9_-]{20,})?' $S/ativ.txt | head -1); med > /dev/null; X=$(campo); sh input tap ${X:-540 1130}; sleep 1
-for ((i=0;i<${#T};i+=100)); do sh input text "${T:$i:100}"; done; sh input keyevent 4; sleep 1; sh input swipe 540 1700 540 500 200; sleep 2; toca "Ativar"; sleep 4
+T=$(grep -oE '[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}(\.[A-Za-z0-9_-]{20,})?' $S/ativ.txt | head -1); echo "codigo do aparelho ${#C} letras, chave ${#T} letras"
+if [ -z "$C" ] || [ -z "$T" ]; then echo "PAROU: sem codigo ou sem chave"; cat $S/tela-ativar.txt; grep -v "$T" $S/ativ.txt | head -5; foto ativar-sem-codigo; exit 1; fi
+med > /dev/null; X=$(campo); echo "campo em ${X:-nao achado}"; sh input tap ${X:-540 1130}; sleep 2
+for ((i=0;i<${#T};i+=100)); do sh input text "${T:$i:100}"; sleep 1; done; sleep 2; foto ativar-1-digitado
+# O voltar so fecha o teclado quando ele esta aberto; sem teclado, sairia da tela.
+if sh dumpsys input_method | grep -q "mInputShown=true"; then echo "teclado aberto"; sh input keyevent 4; sleep 2; else echo "sem teclado"; fi
+for i in 1 2 3 4 5; do if textos | grep -q 'text="Ativar"'; then break; fi; sh input swipe 540 1500 540 800 300; sleep 2; done
+foto ativar-2-antes; toca "Ativar"; sleep 6; foto ativar-3-depois; echo "depois de ativar:"; textos | cut -c1-150 | head -12
 abre; tp "Instalação"; sleep 3; tp "Ligar o robô"; sleep 3; toca "Aceito"; sleep 2; sh input swipe 540 1700 540 500 200; sleep 1; toca "Ligar o robô agora"; sleep 4; abre
 if nos 10 | grep -q "Robô parado"; then toca "Instalação"; sleep 3; sh input swipe 540 1700 540 900 200; sleep 1; toca "Robô ligado"; sleep 4; abre; fi
 nos 10 | grep -o "Robô [a-z]*" | head -1; if nos 10 | grep -q "Robô parado"; then echo "PAROU: robo nao ligou"; nos 20; exit 1; fi
