@@ -362,7 +362,14 @@ private fun citaOCardapio(dito: String, loja: LojaNoTurno): Boolean {
     return nomes.any { citado(dito, nomeSimples(it)) || citado(dito, nomeSimples(it).removeSuffix("s")) }
 }
 
-private fun citado(dito: String, nome: String) = nome.length >= 3 && Regex("\\b${Regex.escape(nome)}\\b").containsMatchIn(dito)
+/** Hífen vale espaço, e nome de duas palavras também se escreve junto ("xtudo"). */
+private fun citado(dito: String, nome: String): Boolean {
+    val frase = semHifen(dito)
+    val separado = semHifen(nome)
+    fun tem(forma: String) = Regex("\\b${Regex.escape(forma)}\\b").containsMatchIn(frase)
+    val junto = separado.replace(" ", "")
+    return nome.length >= 3 && (tem(separado) || (junto != separado && junto.length >= 4 && tem(junto)))
+}
 
 /**
  * As dúvidas que todo cliente tem antes de pedir, respondidas com o que a casa cadastrou: como paga, onde entrega e por quanto, onde

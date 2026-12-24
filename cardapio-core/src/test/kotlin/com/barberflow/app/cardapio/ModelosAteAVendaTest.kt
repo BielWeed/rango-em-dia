@@ -75,4 +75,31 @@ class ModelosAteAVendaTest {
         val c = pizza().daCasa("grande") { it.copy(nome = "2 bolas") }
         assertEquals("Escolhe 1 · até 2 em 2 bolas · preço pela média", linhasDasEtapas(c, "pizza")[1].regra)
     }
+
+    /** Nome colado de outro lugar traz espaço que não é espaço: continua contando peças. */
+    @Test fun espacoEspecialNaoEscondeAContagem() {
+        val c = Conversa(esfirras().item("carne") { it.copy(nome = "10\u00A0mini coxinhas") }).comeca().escolhe("10")
+        assertEquals("10\u00A0mini coxinhas: quantas vezes?", c.fala.titulo); c.diz("10 unidades"); assertTrue(c.carrinho.isEmpty())
+    }
+
+    @Test fun nomeQueComecaComAQuantidadeOuTrazPcsContaPecas() {
+        fun casa(nome: String) = Conversa(esfirras().item("carne") { it.copy(nome = nome) }).comeca().escolhe(nome)
+        // O negrito que a dona pôs no número não aparece na tela, e também não pode esconder a contagem.
+        Conversa(esfirras().item("carne") { it.copy(nome = "*10* mini coxinhas") }).comeca().escolhe("10 mini coxinhas").let { c ->
+            assertEquals("10 mini coxinhas: quantas vezes?", c.fala.titulo); c.diz("10 unidades"); assertTrue(c.carrinho.isEmpty())
+        }
+        for (nome in listOf("10 mini coxinhas", "2 pastéis + coca", "Combinado 30 pçs", "Combinado 30pcs", "Porção 12 pç", "Kit 6 pc", "20 brigadeiros", "8 hot rolls", "12 esfihas")) {
+            val c = casa(nome); assertEquals("$nome: quantas vezes?", c.fala.titulo)
+            for (dito in listOf("10 unidades", "sim, 10")) { c.diz(dito); assertTrue("$nome $dito", c.carrinho.isEmpty()) }
+            c.diz("2"); assertEquals(nome, listOf(2), c.carrinho.map { it.quantidade })
+        }
+        for (nome in listOf(
+            "500 ml de açaí", "2 litros de suco", "2 litro de suco", "5 l de caldo", "300 g de picanha", "2 kg de frango", "20 cm de lanche", "12 oz de shake",
+            "4 queijos", "3 Queijos", "4 estações", "2 carnes", "3 chocolates", "2 sabores", "12 - Calabresa", "12. Calabresa", "3 em 1", "1 pastel",
+            "Pizza 4 queijos", "01 X-Tudo", "7up", "2 quilos de frango", "500 mls de açaí", "12 polegadas calabresa",
+        )) {
+            val c = casa(nome); assertEquals("$nome: quantas unidades?", c.fala.titulo)
+            c.diz("2 unidades"); assertEquals(nome, listOf(2), c.carrinho.map { it.quantidade })
+        }
+    }
 }

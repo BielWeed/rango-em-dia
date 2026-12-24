@@ -33,8 +33,11 @@ private val PALAVRAS_NENHUM = setOf("nenhum", "nenhuma", "pronto")
  * Lê os números de um ou mais balões. `null` = tem algo que não é número nem separador conhecido ("1-3", "1/2", "1.3", "2x"): pode
  * querer dizer duas coisas, e o robô nunca adivinha (§4.3). [nenhum]: o número que "nenhum" ou "pronto" representa, se a lista tem.
  */
-private fun lerNumeros(baloes: List<String>, nenhum: Int? = null): List<Int>? {
-    val texto = baloes.joinToString("\n") { it.replace(EMOJI_NUMERO, "$1").replace(EMOJI_DEZ, " 10 ").replace(FIM, "").replace(ANTES_DO_NUMERO, "") }
+/** Numa lista, "o 2", "a opção 2" e "quero o número 2" também são o 2. Na quantidade, não: "quero 2" é quanto, e não qual. */
+private val QUAL_NUMERO = Regex("^\\s*((eu )?quero )?(([oa]\\s+)?(op[cç][aã]o|n[uú]mero|n[º°.])\\s*|([oa]\\s+)?n\\s+|[oa]\\s+)(?=[0-9])", RegexOption.IGNORE_CASE)
+
+private fun lerNumeros(baloes: List<String>, nenhum: Int? = null, prefixo: Regex = ANTES_DO_NUMERO): List<Int>? {
+    val texto = baloes.joinToString("\n") { it.replace(EMOJI_NUMERO, "$1").replace(EMOJI_DEZ, " 10 ").replace(FIM, "").replace(prefixo, "") }
     val partes = texto.lowercase().split(SEPARADOR).filter { it.isNotEmpty() && it != "e" }
     if (partes.isEmpty()) return null
     return partes.map { parte ->
@@ -45,13 +48,17 @@ private fun lerNumeros(baloes: List<String>, nenhum: Int? = null): List<Int>? {
 }
 
 /** "1.", "1)", "1️⃣", "opção 1": o mesmo 1, em qualquer pergunta da conversa. `null` = não é um número sozinho. */
-fun numeroSozinho(texto: String): Int? = lerNumeros(listOf(texto))?.singleOrNull()
+fun numeroSozinho(texto: String): Int? = lerNumeros(listOf(texto), prefixo = QUAL_NUMERO)?.singleOrNull()
 
 /** Os números dos balões, ou vazio se tem outra coisa no meio (palavra, 0). */
 internal fun numerosDe(baloes: List<String>): List<Int> = lerNumeros(baloes)?.takeIf { 0 !in it }.orEmpty()
 
+/** O mesmo, numa lista numerada. */
+internal fun opcoesDe(baloes: List<String>): List<Int> = lerNumeros(baloes, prefixo = QUAL_NUMERO)?.takeIf { 0 !in it }.orEmpty()
+
 /** O último balão é só `0`: o cliente desistiu da resposta e quer o menu, seja o que for que mandou antes. */
-private fun terminaEmZero(baloes: List<String>): Boolean = baloes.lastOrNull()?.let { lerNumeros(listOf(it)) } == listOf(0)
+private fun terminaEmZero(baloes: List<String>, prefixo: Regex = ANTES_DO_NUMERO): Boolean =
+    baloes.lastOrNull()?.let { lerNumeros(listOf(it), prefixo = prefixo) } == listOf(0)
 
 /**
  * Resposta a uma lista numerada de 1 a [opcoes]. Com `limite.min == 0` existe também "Nenhum", no número `opcoes + 1`.
@@ -59,9 +66,9 @@ private fun terminaEmZero(baloes: List<String>): Boolean = baloes.lastOrNull()?.
  * [pronto]: a última é "Pronto", e aí ela pode vir junto com as outras: "2" e "5" em dois balões é "mais o 2, e acabei".
  */
 fun lerEscolhas(baloes: List<String>, opcoes: Int, limite: Limite, pronto: Boolean = false): Resposta {
-    if (terminaEmZero(baloes)) return Resposta.Menu
+    if (terminaEmZero(baloes, QUAL_NUMERO)) return Resposta.Menu
     val nenhum = if (limite.min == 0) opcoes + 1 else null
-    val numeros = lerNumeros(baloes, nenhum)?.distinct() ?: return Resposta.Ruim(MotivoRuim.NAO_ENTENDI)
+    val numeros = lerNumeros(baloes, nenhum, QUAL_NUMERO)?.distinct() ?: return Resposta.Ruim(MotivoRuim.NAO_ENTENDI)
     if (0 in numeros) return Resposta.Ruim(MotivoRuim.ZERO_COM_OUTROS)
     if (nenhum in numeros) {
         if (numeros.size == 1) return Resposta.Nenhum

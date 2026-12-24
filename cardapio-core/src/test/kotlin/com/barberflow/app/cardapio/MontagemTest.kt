@@ -142,7 +142,7 @@ class MontagemTest {
 
     @Test fun naoEntendiRepeteAMesmaPergunta() {
         val c = Conversa(lista(3)).comeca()
-        for ((fala, motivo) in listOf("quero o 2" to MotivoRuim.NAO_ENTENDI, "4" to MotivoRuim.FORA_DA_LISTA, "1 2" to MotivoRuim.PASSOU)) {
+        for ((fala, motivo) in listOf("quero 2" to MotivoRuim.NAO_ENTENDI, "4" to MotivoRuim.FORA_DA_LISTA, "1 2" to MotivoRuim.PASSOU)) {
             assertEquals(motivo, c.diz(fala).motivo); assertEquals(3, c.opcoes.size); assertFalse(c.refeita)
         }
         c.muda { it.item("i1") { i -> i.copy(acabou = Acabou(null)) } }.diz("oi")

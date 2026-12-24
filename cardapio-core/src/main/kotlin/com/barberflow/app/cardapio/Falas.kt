@@ -4,7 +4,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 /** [temDescricao]: o que vem depois da primeira linha é a descrição do item, que pode sair se a mensagem não couber. */
-data class OpcaoDaFala(val texto: String, val grupo: String? = null, val temDescricao: Boolean = false)
+data class OpcaoDaFala(val texto: String, val grupo: String? = null, val temDescricao: Boolean = false, val nome: String? = null)
 
 /** Uma mensagem do robô, na ordem em que aparece. [rodape]: a linha "0 Menu principal". O `0` vale até onde ela não aparece. */
 data class Fala(

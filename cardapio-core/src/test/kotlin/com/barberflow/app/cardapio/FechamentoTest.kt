@@ -833,4 +833,90 @@ class FechamentoTest {
         val dois = tres().faz("Pedir mais", "Marmita", "G,", "Frango", "1").muda { it.maisCara("tam.m", "tam.g") }.faz("Fechar")
         assertEquals(dois.avisos, 2, vezes(dois))
     }
+
+    /** Um cardápio de itens sem pergunta, com os nomes como a dona escreveu. */
+    private fun lanches(vararg nomes: String, varios: Boolean = false) = CardapioDaCasa(
+        listOf(Cardapio("c", "Lanches")), listOf(Categoria("cat", "c", "Lanches", variosDeUmaVez = varios)),
+        nomes.mapIndexed { i, n -> Item("i$i", "cat", n, precoCents = 1_000L + i * 100, ordem = i) },
+    )
+
+    /** O que [dito] escolhe na primeira lista: o nome do item, ou `null` se o robô não escolheu nada. */
+    private fun escolhido(c: CardapioDaCasa, dito: String): String? {
+        val f = Fechando(c).comeca(); f.diz(dito)
+        val m = f.p.montagem
+        return (m.carrinho.map { it.itemId } + m.escolhidos).singleOrNull()?.let { id -> c.itens.first { it.id == id }.nome }
+    }
+
+    // Item 2
+    @Test fun nomeComVirgulaValeInteiro() {
+        for (varios in listOf(false, true)) {
+            val duas = lanches("Calabresa com catupiry", "Calabresa, cebola e azeitona", varios = varios)
+            for (dito in listOf("calabresa", "quero calabresa")) assertNull(dito, escolhido(duas, dito))
+            for (dito in listOf("calabresa cebola e azeitona", "Calabresa, cebola e azeitona")) assertEquals(dito, "Calabresa, cebola e azeitona", escolhido(duas, dito))
+            assertEquals("Calabresa com catupiry", escolhido(duas, "calabresa com catupiry"))
+            assertEquals("Frango, catupiry e milho", escolhido(lanches("Frango, catupiry e milho", "Portuguesa", varios = varios), "frango"))
+            assertNull(escolhido(lanches("Oi, frango!", "Portuguesa", varios = varios), "oi"))
+            assertNull(escolhido(lanches("Carne, queijo e ovo", "Carne com cheddar", "Queijo", varios = varios), "carne"))
+        }
+        // Sabor e adicional de pizza.
+        val pizza = pizza().let { c ->
+            c.copy(lista = c.lista.map { o -> when (o.id) { "calabresa" -> o.copy(nome = "Calabresa com catupiry"); "portuguesa" -> o.copy(nome = "Calabresa, cebola e azeitona"); "cheddar" -> o.copy(nome = "Cheddar, o cremoso"); else -> o } })
+        }
+        val c = Fechando(pizza).comeca().faz("Pizza", "Broto"); val antes = c.p.montagem.rascunho
+        c.diz("calabresa"); assertEquals(antes, c.p.montagem.rascunho)
+        c.diz("calabresa cebola e azeitona"); assertEquals(listOf("sab.portuguesa"), c.p.montagem.rascunho!!.escolhas.porEtapa["sab"])
+        c.diz("cheddar"); assertEquals(listOf("bor.cheddar"), c.p.montagem.carrinho.single().escolhas.porEtapa["bor"])
+        // Na lista do que tirar, dois que começam igual pedem o número.
+        val molhos = lanches("Lanche", "Suco").let { it.copy(itens = it.itens.map { i -> if (i.id == "i0") i.copy(retiraveis = listOf(Ingrediente("a", "Molho, da casa"), Ingrediente("b", "Molho verde"))) else i }) }
+        val t = Fechando(molhos).comeca().faz("Lanche", "Tirar ingrediente"); assertEquals(Tela.INGREDIENTES, t.p.montagem.tela)
+        t.diz("molho"); assertEquals(emptyList<String>(), t.p.montagem.marcados)
+        t.diz("molho da casa"); assertEquals(listOf("item/a"), t.p.montagem.marcados.ifEmpty { t.p.montagem.rascunho?.escolhas?.semIngredientes?.toList().orEmpty() })
+        // Na lista de linhas do carrinho também: "calabresa" não tira a errada.
+        val linhas = Fechando(lanches("Calabresa com catupiry", "Calabresa, cebola e azeitona", varios = true)).comeca().faz("1 2", "1 1", "Tirar um item")
+        assertEquals(Tela.QUAL_LINHA, linhas.p.montagem.tela)
+        linhas.diz("calabresa"); assertEquals(2, linhas.p.montagem.carrinho.size)
+        linhas.diz("calabresa cebola e azeitona"); assertEquals(listOf("i0"), linhas.p.montagem.carrinho.map { it.itemId })
+    }
+
+
+    // Item 3
+    @Test fun hifenNaoAtrapalhaQuemEscreveSeparadoOuJunto() {
+        for (varios in listOf(false, true)) {
+            val c = lanches("X-Tudo", "X-Salada", "Cachorro-quente", "Coca-Cola", varios = varios)
+            for ((dito, nome) in listOf(
+                "x tudo" to "X-Tudo", "xtudo" to "X-Tudo", "X-tudo" to "X-Tudo", "quero x tudo" to "X-Tudo", "x salada" to "X-Salada", "xsalada" to "X-Salada",
+                "cachorro quente" to "Cachorro-quente", "cachorroquente" to "Cachorro-quente", "coca" to "Coca-Cola", "cocacola" to "Coca-Cola",
+            )) assertEquals(dito, nome, escolhido(c, dito))
+            assertNull("duas combinam", escolhido(lanches("X-Tudo", "Xtu Do", varios = varios), "xtudo"))
+            assertNull("curto demais para juntar", escolhido(lanches("X-is", "Suco", varios = varios), "xis"))
+            assertNull(escolhido(c, "x"))
+        }
+        val loja = Fechando(lanches("X-Tudo", "Cachorro-quente")).loja
+        for (dito in listOf("quero um x tudo", "quero um xtudo", "me ve 2 cachorro quente", "quero cachorroquente", "quero um x-tudo")) assertTrue(dito, pedidoEmFrase(dito, loja))
+        assertFalse(pedidoEmFrase("quero um xis", loja))
+    }
+
+    // Item 4
+    @Test fun oDoisEOMesmoQueDois() {
+        fun um(t: String) = lerEscolhas(listOf(t), 3, Limite(1, 1))
+        for (t in listOf("o número 2", "o numero 2", "o 2", "a 2", "n 2", "a opção 2", "quero o 2", "quero a opção 2", "eu quero o número 2", "O 2.", "opção 2", "2")) {
+            assertEquals(t, Resposta.Numeros(listOf(2)), um(t)); assertEquals(t, 2, numeroSozinho(t))
+        }
+        for (t in listOf("quero 2", "2 marmitas", "o 2 e o 3", "o 2 marmitas", "quero o 2 e o 3", "e 2 sim")) assertTrue(t, um(t) is Resposta.Ruim)
+        assertEquals(Resposta.Menu, um("o 0"))
+        // No resumo o 1 é "Confirmar": escrito assim também fecha o pedido; "quero 1" continua sem fechar.
+        for (t in listOf("o 1", "quero o 1", "a opção 1")) assertTrue(t, confirmaOResumo(t))
+        assertFalse(confirmaOResumo("quero 1"))
+        // No "quantas unidades?" nada mudou.
+        for (t in listOf("o 2", "a 2", "quero o 2", "quero 2")) assertTrue(t, lerQuantidades(listOf(t), 1) is Resposta.Ruim)
+        assertEquals(Resposta.Numeros(listOf(2)), lerQuantidades(listOf("opção 2"), 1))
+    }
+
+    // Item 5
+    @Test fun espacoEspecialELetraInvisivelNaoEscondemONome() {
+        assertEquals("coca cola", nomeSimples("Coca\u00A0Cola")); assertEquals("coca cola", nomeSimples("Coca\u202FCola"))
+        assertEquals("guarana antarctica", nomeSimples("Guaraná\u200B Antarctica")); assertEquals("x-tudo", nomeSimples("\uFEFFX\u2060-Tu\u200Ddo"))
+        val c = lanches("Coca\u00A0Cola", "Guaraná\u200B Antarctica", "Su\u2060co")
+        assertEquals("Coca\u00A0Cola", escolhido(c, "coca cola")); assertEquals("Guaraná\u200B Antarctica", escolhido(c, "guarana antarctica")); assertEquals("Su\u2060co", escolhido(c, "suco"))
+    }
 }

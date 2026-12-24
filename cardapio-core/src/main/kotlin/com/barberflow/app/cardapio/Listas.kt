@@ -29,7 +29,7 @@ private const val COM_DETALHE = 8
 private const val ESCOLHAS_A_VISTA = 15
 
 /** Uma opção numerada: o [token] fica no estado, o [texto] vai para o cliente. */
-internal data class Opcao(val token: String, val texto: String, val grupo: String? = null) {
+internal data class Opcao(val token: String, val texto: String, val grupo: String? = null, val nome: String? = null) {
     /** Nome e preço, sem a descrição e sem a marca de escolhido. */
     val rotulo: String get() = texto.substringBefore('\n').removeSuffix(" ✓")
     /** O resumo do [rotulo] de item e de opção, para saber se a casa mudou o que ele leu. */
@@ -48,7 +48,7 @@ internal data class Desenho(
     val montando: List<String> = emptyList(),
 ) {
     fun fala(avisos: List<String>) =
-        Fala(avisos.filter { it.isNotEmpty() }.distinct(), titulo, corpo, opcoes.map { OpcaoDaFala(it.texto, it.grupo, it.token.startsWith("item:")) }, extra, rodape, montando = montando)
+        Fala(avisos.filter { it.isNotEmpty() }.distinct(), titulo, corpo, opcoes.map { OpcaoDaFala(it.texto, it.grupo, it.token.startsWith("item:"), it.nome) }, extra, rodape, montando = montando)
 }
 
 /** Escolha única: até [POR_PAGINA] opções por mensagem, e depois as de navegação. */
@@ -224,7 +224,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         val opcoes = itens.map { aVenda ->
             val item = aVenda.item
             val preco = if (item.ondeFicaOPreco == OndeFicaOPreco.ITEM) ", ${reais(item.precoCents ?: 0L)}" else ""
-            Opcao("item:${item.id}", limpo(item.nome) + preco + (if (item.descricao.isBlank()) "" else "\n${limpo(item.descricao)}"))
+            Opcao("item:${item.id}", limpo(item.nome) + preco + (if (item.descricao.isBlank()) "" else "\n${limpo(item.descricao)}"), nome = limpo(item.nome))
         }
         return paginado(m.pagina, opcoes, navegar + verCarrinho(m))
             .copy(titulo = if (direto) titulo(m) else limpo(categoria.nome), extra = if (direto) aindaHoje() else emptyList())
@@ -239,7 +239,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         // Se a lista não couber numa mensagem, [texto] deixa só nome e preço em todos.
         fun descricao(i: Item) = if (i.descricao.isNotBlank()) "\n${limpo(i.descricao)}" else ""
         return Desenho(
-            opcoes = itens.map { Opcao("item:${it.item.id}", "${limpo(it.item.nome)}, ${reais(it.item.precoCents ?: 0L)}${descricao(it.item)}") } + saidas,
+            opcoes = itens.map { Opcao("item:${it.item.id}", "${limpo(it.item.nome)}, ${reais(it.item.precoCents ?: 0L)}${descricao(it.item)}", nome = limpo(it.item.nome)) } + saidas,
             limite = Limite(if (saidas.isEmpty()) 1 else 0, itens.size),
             titulo = "${limpo(categoria.nome)}: ${if (casa.umPorVez) "qual vai ser?" else "escolha uma ou mais"}",
             extra = when {
@@ -254,7 +254,7 @@ internal class Listas(private val casa: CasaNoTurno) {
     private fun quantasDe(nome: String, precoCents: Long?): Desenho {
         // Sem opção numerada nesta tela: ensina a palavra que volta à lista ou ao carrinho.
         val faixa = "Mande um número de 1 a $QUANTIDADE_MAXIMA, ou *voltar*."
-        if (!CONTAGEM.containsMatchIn(nome)) return Desenho(titulo = "$nome: quantas unidades?", extra = listOf(faixa))
+        if (!jaContaPecas(nome)) return Desenho(titulo = "$nome: quantas unidades?", extra = listOf(faixa))
         return Desenho(titulo = "$nome: quantas vezes?", extra = listOf("O número 1 já leva $nome${precoCents?.let { ", ${reais(it)}" }.orEmpty()}.", faixa))
     }
 
@@ -262,7 +262,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         val nomes = m.escolhidos.map { limpo(nomeDoItem(it)) }
         if (nomes.size == 1) return quantasDe(nomes.single(), c.itens.firstOrNull { it.id == m.escolhidos.single() }?.precoCents)
         val exemplo = nomes.indices.joinToString(" ") { "${3 - it % 3}" }
-        val temContagem = nomes.any { CONTAGEM.containsMatchIn(it) }
+        val temContagem = nomes.any(::jaContaPecas)
         // Nome com contagem já leva várias peças por 1: sem avisar, quem quer 8 peças responde 8 e paga 8 porções.
         val porcao = if (temContagem) listOf("O número 1 já leva a porção inteira.") else emptyList()
         return Desenho(
@@ -303,7 +303,11 @@ internal class Listas(private val casa: CasaNoTurno) {
         val limite = limite(etapa, tamanhoId, possiveis)
         val marcados = m.marcados.toSet()
         // A numeração não muda enquanto ele escolhe: quem olha a primeira lista e manda 1, 2 e 4 recebe exatamente esses três.
-        val opcoes = possiveis.map { Opcao("opcao:${it.id}", textoDaOpcao(item, etapa, it, tamanhoId) + (if (it.id in marcados) " ✓" else ""), it.opcao.grupo) }
+        // No tamanho o robô acrescenta "até 2 misturas" depois do nome; no sabor e no adicional, o nome é o da casa, inteiro.
+        val opcoes = possiveis.map {
+            val daCasa = limpo(it.nome).takeIf { _ -> etapa.etapa.tipo != TipoEtapa.TAMANHO }
+            Opcao("opcao:${it.id}", textoDaOpcao(item, etapa, it, tamanhoId) + (if (it.id in marcados) " ✓" else ""), it.opcao.grupo, daCasa)
+        }
         val nenhum = saida(marcados.size, limite.min, semEscolha(etapa.etapa.nome, limite.max))
         val nome = limpo(comTamanho(item.item.nome, item.tamanho?.opcoes?.firstOrNull { it.id == tamanhoId }?.nome))
         val primeira = r.escolhas.porEtapa.isEmpty() && m.conferencia == null && !(perguntaComoQuer(m, r, item) && adicional(etapa))
@@ -422,7 +426,11 @@ internal class Listas(private val casa: CasaNoTurno) {
     private fun qualLinha(m: Montagem): Desenho? {
         val quais = if (m.acao == Acao.INGREDIENTE) comRetiraveis(m) else m.carrinho.indices.toList()
         if (quais.isEmpty()) return null
-        val opcoes = quais.map { i -> Opcao("linha:$i", listOfNotNull(tituloDaLinha(m.carrinho[i]), detalheCurto(m.carrinho[i])).joinToString("\n")) }
+        val opcoes = quais.map { i ->
+            val linha = m.carrinho[i]
+            val nome = (if (linha.quantidade > 1) "${linha.quantidade}x " else "") + limpo(linha.retrato.nome)
+            Opcao("linha:$i", listOfNotNull(tituloDaLinha(linha), detalheCurto(linha)).joinToString("\n"), nome = nome)
+        }
         val titulo = when (m.acao) {
             Acao.TIRAR -> "Qual item quer tirar?"
             Acao.INGREDIENTE -> "Tirar ingrediente de qual?"
@@ -437,7 +445,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         val marcados = retiraveis.filter { it.chave in m.marcados }
         val iguais = if (m.rascunho == null) m.linha?.let(m.carrinho::getOrNull)?.quantidade ?: 1 else 1
         return Desenho(
-            opcoes = retiraveis.map { Opcao("tirar:${it.chave}", limpo(it.nome) + it.de?.let { de -> ", ${em(limpo(de))}" }.orEmpty() + (if (it in marcados) " ✓" else "")) } +
+            opcoes = retiraveis.map { Opcao("tirar:${it.chave}", limpo(it.nome) + it.de?.let { de -> ", ${em(limpo(de))}" }.orEmpty() + (if (it in marcados) " ✓" else ""), nome = limpo(it.nome)) } +
                 saida(marcados.size, 0, "Não tirar nada") + Opcao(VOLTAR, "Voltar"),
             limite = Limite(0, retiraveis.size),
             titulo = when (marcados.size) { 0 -> "O que quer tirar?"; retiraveis.size -> "Está certo assim?"; else -> "Quer tirar mais algum?" },
@@ -466,8 +474,17 @@ internal fun contaPecas(m: Montagem, cardapio: CardapioDaCasa?): Boolean {
         Tela.QUANTAS -> m.escolhidos.map { id -> cardapio?.itens?.firstOrNull { it.id == id }?.nome }
         else -> listOf(m.linha?.let(m.carrinho::getOrNull)?.retrato?.nome)
     }
-    return nomes.any { it == null || CONTAGEM.containsMatchIn(it) }
+    return nomes.any { it == null || jaContaPecas(it) }
 }
 
-/** "4 unidades", "20 peças", "5 fatias", "Cento de coxinha": o nome já conta peças. "350 ml" e "2 litros" não contam. */
-private val CONTAGEM = Regex("(?<!por )\\b(cento|centos|d[uú]zias?)\\b|\\d+ ?(un|und|unid|unidades?|peças?|pecas?|fatias?|pedaços?|pedacos?|bolas?|doces|docinhos|salgados|salgadinhos|espetos|espetinhos)\\b", RegexOption.IGNORE_CASE)
+/** "4 unidades", "30 pçs", "Cento de coxinha", "10 mini coxinhas": o nome já conta peças. "350 ml", "2 litros", "4 queijos" e o código "12 - Calabresa" não contam. */
+private val CONTAGEM = Regex(
+    "(?<!por )\\b(cento|centos|d[uú]zias?)\\b" +
+        "|\\d+ ?(un|und|unid|unidades?|peças?|pecas?|pçs?|pcs?|fatias?|pedaços?|pedacos?|bolas?|doces|docinhos|salgados|salgadinhos|espetos|espetinhos)(?![\\p{L}\\d])" +
+        // O nome que começa pela quantidade, seguida direto da palavra. Medida e nome de receita ("4 queijos") não são quantidade.
+        "|^\\s*([2-9]|[1-9]\\d+)\\s+(?!(ml|mls|l|lt|lts|litros?|g|gr|gramas?|kg|kilos?|quilos?|cm|oz|polegadas|em|queijos|esta[cç][oõ]es|carnes|chocolates|sabores)(?![\\p{L}\\d]))\\p{L}",
+    RegexOption.IGNORE_CASE,
+)
+
+/** Olha o nome sem o negrito e sem o que ninguém vê: a tela e a leitura da resposta têm de concordar. */
+private fun jaContaPecas(nome: String) = CONTAGEM.containsMatchIn(nomeSimples(limpo(nome)))
