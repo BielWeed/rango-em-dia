@@ -67,6 +67,7 @@ import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.StatusChangeResult
+import com.barberflow.app.adega.domain.podeVoltarParaAFila
 import com.barberflow.app.conversas.BlockConfirmationDialog
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.MessagingBindingEntity
@@ -299,7 +300,13 @@ internal fun OrderDetailSheet(
         }
     }
 
-    fun moveOrderFromSheet(target: OrderStatus, closeOnSuccess: Boolean, cancelReason: String? = null) {
+    fun runOrderTransition(
+        target: OrderStatus,
+        closeOnSuccess: Boolean,
+        successMessage: (Order) -> String,
+        afterUpdate: (suspend () -> Unit)? = null,
+        change: suspend () -> StatusChangeResult,
+    ) {
         clearNotice()
         startPendingAction(acao = "move", closeOnSuccess = closeOnSuccess, targetStatus = target)
         host.execute {
@@ -309,13 +316,11 @@ internal fun OrderDetailSheet(
                     showNotice(message, isWarning = true)
                 },
             ) {
-                val result = finishDespiteRotation {
-                    orderStore.moveStatus(orderId, target, pedidosNowEpochMs(), cancelReason)
-                }
+                val result = finishDespiteRotation(change)
                 when (result) {
                     is StatusChangeResult.Moved -> {
                         executionState?.markCommitted()
-                        val successText = statusMovedMessage(result.order.orderNumber, target, result.order.isPickup)
+                        val successText = successMessage(result.order)
                         if (closeOnSuccess) {
                             updateScreenAfterSave {
                                 clearPendingAction()
@@ -331,10 +336,7 @@ internal fun OrderDetailSheet(
                                 reloadTick += 1
                                 showNotice(successText, isWarning = false)
                             }
-                            // A cozinha recebe mesmo que a tela gire logo depois do toque.
-                            if (target == OrderStatus.ACCEPTED && mandarAoAceitar) {
-                                finishDespiteRotation { mandarParaCozinha(context, db, orderStore, orderId, zone) }
-                            }
+                            afterUpdate?.invoke()
                             if (atualizou) "" else successText
                         }
                     }
@@ -366,6 +368,21 @@ internal fun OrderDetailSheet(
                 }
             }
         }
+    }
+
+    fun moveOrderFromSheet(target: OrderStatus, closeOnSuccess: Boolean, cancelReason: String? = null) {
+        runOrderTransition(
+            target = target,
+            closeOnSuccess = closeOnSuccess,
+            successMessage = { statusMovedMessage(it.orderNumber, target, it.isPickup) },
+            afterUpdate = if (target == OrderStatus.ACCEPTED && mandarAoAceitar) {
+                // A cozinha recebe mesmo que a tela gire logo depois do toque.
+                { finishDespiteRotation { mandarParaCozinha(context, db, orderStore, orderId, zone) } }
+            } else {
+                null
+            },
+            change = { orderStore.moveStatus(orderId, target, pedidosNowEpochMs(), cancelReason) },
+        )
     }
 
     val fechamento = rememberFechamentoDaFolha(
@@ -657,6 +674,29 @@ internal fun OrderDetailSheet(
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         textAlign = TextAlign.Center,
                     )
+                }
+            }
+
+            if (order.podeVoltarParaAFila(nowEpochMs, zone)) {
+                // O botão "Entregue" volta a ocupar este mesmo lugar; a trava de 800 ms impede encerrar de novo por pressa.
+                OutlinedButton(
+                    onClick = {
+                        if (!toqueRepetido(SystemClock.elapsedRealtime(), mudouEm)) {
+                            runOrderTransition(
+                                target = OrderStatus.OUT_FOR_DELIVERY,
+                                closeOnSuccess = false,
+                                successMessage = { "Pedido #${it.orderNumber} voltou para a fila." },
+                                change = { orderStore.voltarParaAFila(orderId, pedidosNowEpochMs()) },
+                            )
+                        }
+                    },
+                    enabled = !host.busy,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                ) {
+                    Text("Voltar para a fila", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                 }
             }
 

@@ -35,6 +35,16 @@ internal fun Order.horaDoCaixa(): Long = if (status.countsInCashier) maxOf(creat
 /** Quando o pedido foi encerrado. Sem a data (pedido antigo), vale a hora em que foi feito. */
 internal fun Order.horaDoEncerramento(): Long = maxOf(createdAt, deliveredAt ?: createdAt, cancelledAt ?: createdAt)
 
+/**
+ * Só pedido entregue no dia da casa (virando às 6h) e com cliente ainda vinculado pode voltar para a fila:
+ * depois da virada o caixa daquele dia já fechou, e sem `clientId` os dados do cliente foram apagados.
+ */
+internal fun Order.podeVoltarParaAFila(nowEpochMs: Long, zone: ZoneId): Boolean {
+    if (status != OrderStatus.DELIVERED || clientId == null) return false
+    val window = CashierDay.window(CashierDay.businessDate(nowEpochMs, zone), zone)
+    return horaDoEncerramento() in window.fromEpochMs until window.untilEpochMs
+}
+
 data class PaymentTotals(
     val count: Int,
     val totalCents: Long,

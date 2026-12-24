@@ -57,6 +57,7 @@ import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.MainTab
 import com.barberflow.app.ui.shell.ScreenColumn
+import com.barberflow.app.ui.shell.contarPedidosNovosApos
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -94,6 +95,9 @@ internal const val ERASE_COMPLETE_MESSAGE =
 internal const val ERASE_PREFERENCES_CLEANUP_NOTICE =
     "Dados excluídos. A automação permanece pausada, mas não foi possível limpar suas preferências. Confira o consentimento em Instalação › Ligar o robô antes de reativar."
 internal const val CONVERSATIONS_RETRY_MIN_MS = 600L
+
+@Volatile
+internal var operationalNowEpochMs: () -> Long = System::currentTimeMillis
 
 internal fun exportBackupFailureMessage(error: Throwable): String = when (error) {
     is OutOfMemoryError -> EXPORT_OUT_OF_MEMORY_MESSAGE
@@ -255,6 +259,8 @@ internal fun OperationalApp(
     var nav by rememberSaveable(stateSaver = AppNavigationState.Saver) {
         mutableStateOf(initialState ?: AppNavigationState.Initial)
     }
+    // Hora em que a aba Pedidos saiu da tela pela última vez; na abertura (Pedidos é a tela inicial) começa em "agora".
+    var pedidosVistoEm by rememberSaveable { mutableLongStateOf(operationalNowEpochMs()) }
     if (dbReadFailed) {
         DatabaseReadErrorScreen(onRetry = { dbReadFailed = false; dbRetry += 1 })
         return
@@ -386,6 +392,12 @@ internal fun OperationalApp(
     val execute: (suspend () -> String) -> Unit = { acao -> OrderAlerts(context).calar(); executar(acao) }
     // Trocar de lugar limpa o aviso da tela anterior (como a troca de aba sempre fez).
     val go: (AppNavigationState) -> Unit = { next ->
+        // Enquanto Pedidos está aberta tudo conta como visto; a marca fixa no instante em que ela sai da tela.
+        if (nav.destination == Destination.Tab(MainTab.PEDIDOS) &&
+            next.destination != Destination.Tab(MainTab.PEDIDOS)
+        ) {
+            pedidosVistoEm = operationalNowEpochMs()
+        }
         nav = next
         clearFeedback()
     }
@@ -522,10 +534,18 @@ internal fun OperationalApp(
     // Exportar, restaurar ou apagar em andamento: o voltar (Android e seta) não tira o usuário da Cópia de segurança no meio.
     val backBlocked = busy && destination == Destination.InstalacaoItem(InstallItem.COPIA)
     val pedidosNovos by remember(db) { db.orders().observeWaitingCount().catch { emit(0) } }.collectAsState(0)
+    val pedidosAbertos by remember(db) { db.orders().openOrdersFlow().catch { emit(emptyList()) } }.collectAsState(emptyList())
+    val pedidosChegaram = remember(pedidosAbertos, pedidosVistoEm) { contarPedidosNovosApos(pedidosAbertos, pedidosVistoEm) }
     // A tela aberta pode ocupar o pé (a faixa Desfazer de Clientes): o aviso geral sobe esse tanto em vez de cobri-la.
     val feedbackBottomReserve = remember { mutableStateOf(0.dp) }
     CompositionLocalProvider(LocalOperationalExecutionState provides executionState) {
-        AppShell(state = nav, onStateChange = go, backBlocked = backBlocked, pedidosNovos = pedidosNovos) {
+        AppShell(
+            state = nav,
+            onStateChange = go,
+            backBlocked = backBlocked,
+            pedidosNovos = pedidosNovos,
+            pedidosChegaram = pedidosChegaram,
+        ) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (destination) {

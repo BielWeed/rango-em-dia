@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -72,6 +74,8 @@ fun AppShell(
     backBlocked: Boolean = false,
     /** Pedidos que ninguém aceitou nem recusou: o número fica na aba, para quem está em outra tela. */
     pedidosNovos: Int = 0,
+    /** Pedidos NEW que chegaram depois da última vista de Pedidos: acendem a faixa fora da aba. */
+    pedidosChegaram: Int = 0,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val back = state.onBack()
@@ -80,31 +84,46 @@ fun AppShell(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            if (destination is Destination.Tab) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    MainTab.entries.forEach { tab ->
-                        val selected = destination.tab == tab
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { onStateChange(state.navigate(Destination.Tab(tab))) },
-                            icon = {
-                                if (tab == MainTab.PEDIDOS && pedidosNovos > 0) {
-                                    BadgedBox(badge = { Badge { Text(if (pedidosNovos > 99) "99+" else "$pedidosNovos") } }) {
-                                        Icon(tab.icon(), contentDescription = null)
-                                    }
-                                } else {
-                                    Icon(tab.icon(), contentDescription = null)
-                                }
-                            },
-                            label = {
-                                // A barra não lê o ícone em voz alta: o número vai no nome da aba.
-                                val dito = if (pedidosNovos == 1) "1 pedido novo" else "$pedidosNovos pedidos novos"
-                                val fala = if (tab == MainTab.PEDIDOS && pedidosNovos > 0) Modifier.semantics { contentDescription = "${tab.label}, $dito" } else Modifier
-                                Text(tab.label, fala, style = MaterialTheme.typography.labelMedium.copy(
-                                    letterSpacing = 0.sp, fontSize = 12.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium))
-                            },
+            // Durante cópia ou restauração (backBlocked) e dentro de Pedidos a faixa nunca aparece.
+            val mostrarFaixa = !backBlocked && destination != Destination.Tab(MainTab.PEDIDOS) && pedidosChegaram > 0
+            val temBarra = destination is Destination.Tab
+            if (mostrarFaixa || temBarra) {
+                Column(Modifier.fillMaxWidth()) {
+                    if (mostrarFaixa) {
+                        FaixaPedidoNovo(
+                            quantidade = pedidosChegaram,
+                            onVer = { onStateChange(state.navigate(Destination.Tab(MainTab.PEDIDOS))) },
+                            // Sem a barra inferior (Instalação e guias), a própria faixa respeita a barra de gestos do aparelho.
+                            modifier = if (temBarra) Modifier else Modifier.navigationBarsPadding(),
                         )
+                    }
+                    if (destination is Destination.Tab) {
+                        NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                            MainTab.entries.forEach { tab ->
+                                val selected = destination.tab == tab
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { onStateChange(state.navigate(Destination.Tab(tab))) },
+                                    icon = {
+                                        if (tab == MainTab.PEDIDOS && pedidosNovos > 0) {
+                                            BadgedBox(badge = { Badge { Text(if (pedidosNovos > 99) "99+" else "$pedidosNovos") } }) {
+                                                Icon(tab.icon(), contentDescription = null)
+                                            }
+                                        } else {
+                                            Icon(tab.icon(), contentDescription = null)
+                                        }
+                                    },
+                                    label = {
+                                        // A barra não lê o ícone em voz alta: o número vai no nome da aba.
+                                        val dito = if (pedidosNovos == 1) "1 pedido novo" else "$pedidosNovos pedidos novos"
+                                        val fala = if (tab == MainTab.PEDIDOS && pedidosNovos > 0) Modifier.semantics { contentDescription = "${tab.label}, $dito" } else Modifier
+                                        Text(tab.label, fala, style = MaterialTheme.typography.labelMedium.copy(
+                                            letterSpacing = 0.sp, fontSize = 12.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium))
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }

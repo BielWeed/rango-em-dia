@@ -3,6 +3,7 @@ package com.barberflow.app.adega.data
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.barberflow.app.adega.domain.CashierDay
 import com.barberflow.app.adega.domain.Category
 import com.barberflow.app.adega.domain.CreateOrderResult
 import com.barberflow.app.adega.domain.EraseResult
@@ -18,6 +19,7 @@ import com.barberflow.app.adega.domain.StatusChangeResult
 import com.barberflow.app.adega.domain.StoreClosedReason
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.adega.domain.summarizeOrders
 import com.barberflow.app.conversation.ConversationMenuEntity
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ClientEntity
@@ -41,6 +43,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -961,4 +967,123 @@ class OrderStoreTest {
                 sinceFrom.map { it.id },
             )
         }
+
+    @Test
+    fun `voltarParaAFila reopens delivered order of today, keeps cashier total and allows delivering again`() = runBlocking<Unit> {
+        val zone = ZoneId.of("America/Sao_Paulo")
+        val day = LocalDate.of(2026, 12, 17)
+        fun at(date: LocalDate, hour: Int, minute: Int): Long =
+            ZonedDateTime.of(date, LocalTime.of(hour, minute), zone).toInstant().toEpochMilli()
+
+        val createdAt = at(day, 21, 0)
+        val acceptedAt = at(day, 21, 5)
+        val dispatchedAt = at(day, 21, 15)
+        val deliveredAt = at(day, 21, 30)
+        val reopenAt = at(day, 21, 35)
+        val redeliveredAt = at(day, 21, 45)
+
+        val created = (orderStore.createOrder(baseDraft(orderKey = "ord-reabrir"), createdAt) as CreateOrderResult.Created).order.order
+        assertTrue(orderStore.moveStatus(created.id, OrderStatus.ACCEPTED, acceptedAt) is StatusChangeResult.Moved)
+        assertTrue(orderStore.moveStatus(created.id, OrderStatus.OUT_FOR_DELIVERY, dispatchedAt) is StatusChangeResult.Moved)
+        assertTrue(orderStore.moveStatus(created.id, OrderStatus.DELIVERED, deliveredAt) is StatusChangeResult.Moved)
+
+        val window = CashierDay.window(day, zone)
+        val summaryBefore = summarizeOrders(orderStore.ordersBetween(window.fromEpochMs, window.untilEpochMs), day, zone)
+        assertEquals(1, summaryBefore.cashierOrderCount)
+        assertEquals(8390L, summaryBefore.cashierTotalCents)
+
+        val reopened = (orderStore.voltarParaAFila(created.id, reopenAt) as StatusChangeResult.Moved).order
+        assertEquals(OrderStatus.OUT_FOR_DELIVERY, reopened.status)
+        assertEquals(createdAt, reopened.createdAt)
+        assertEquals(acceptedAt, reopened.acceptedAt)
+        assertEquals(dispatchedAt, reopened.dispatchedAt)
+        assertNull(reopened.deliveredAt)
+
+        val eventsAfterReopen = db.orders().eventsForOrder(created.id)
+        assertEquals(
+            listOf("ORDER_CREATED", "ORDER_ACCEPTED", "ORDER_DISPATCHED"),
+            eventsAfterReopen.map { it.kind },
+        )
+
+        // O total vendido do caixa não muda: OUT_FOR_DELIVERY continua contando como venda.
+        val summaryWhileOpen = summarizeOrders(orderStore.ordersBetween(window.fromEpochMs, window.untilEpochMs), day, zone)
+        assertEquals(summaryBefore, summaryWhileOpen)
+
+        val redelivered = (orderStore.moveStatus(created.id, OrderStatus.DELIVERED, redeliveredAt) as StatusChangeResult.Moved).order
+        assertEquals(OrderStatus.DELIVERED, redelivered.status)
+        assertEquals(redeliveredAt, redelivered.deliveredAt)
+
+        val deliveredEvents = db.orders().eventsForOrder(created.id).filter { it.kind == "ORDER_DELIVERED" }
+        assertEquals(1, deliveredEvents.size)
+        assertEquals(redeliveredAt, deliveredEvents.single().occurredAt)
+
+        val summaryAfter = summarizeOrders(orderStore.ordersBetween(window.fromEpochMs, window.untilEpochMs), day, zone)
+        assertEquals(summaryBefore, summaryAfter)
+
+        // Sem dispatchedAt gravado, voltar para a fila usa a hora em que o pedido tinha sido entregue.
+        val legacy = (orderStore.createOrder(baseDraft(orderKey = "ord-sem-saida"), at(day, 21, 50)) as CreateOrderResult.Created).order.order
+        assertTrue(orderStore.moveStatus(legacy.id, OrderStatus.ACCEPTED, at(day, 21, 51)) is StatusChangeResult.Moved)
+        assertTrue(orderStore.moveStatus(legacy.id, OrderStatus.OUT_FOR_DELIVERY, at(day, 21, 52)) is StatusChangeResult.Moved)
+        val legacyDeliveredAt = at(day, 21, 55)
+        assertTrue(orderStore.moveStatus(legacy.id, OrderStatus.DELIVERED, legacyDeliveredAt) is StatusChangeResult.Moved)
+        db.openHelper.writableDatabase.execSQL("UPDATE orders SET dispatchedAt = NULL WHERE id = ?", arrayOf<Any>(legacy.id))
+
+        val reopenedLegacy = (orderStore.voltarParaAFila(legacy.id, at(day, 21, 58)) as StatusChangeResult.Moved).order
+        assertEquals(OrderStatus.OUT_FOR_DELIVERY, reopenedLegacy.status)
+        assertEquals(legacyDeliveredAt, reopenedLegacy.dispatchedAt)
+        assertNull(reopenedLegacy.deliveredAt)
+    }
+
+    @Test
+    fun `voltarParaAFila refuses cancelled, previous business day, erased client and missing order`() = runBlocking<Unit> {
+        val zone = ZoneId.of("America/Sao_Paulo")
+        val thursday = LocalDate.of(2026, 12, 17)
+        val friday = LocalDate.of(2026, 12, 18)
+        fun at(date: LocalDate, hour: Int, minute: Int): Long =
+            ZonedDateTime.of(date, LocalTime.of(hour, minute), zone).toInstant().toEpochMilli()
+
+        assertEquals(StatusChangeResult.NotFound, orderStore.voltarParaAFila("inexistente", at(friday, 10, 0)))
+
+        // Cancelado hoje: não volta e nada muda no banco.
+        val cancelled = (orderStore.createOrder(baseDraft(orderKey = "ord-canc"), at(friday, 9, 0)) as CreateOrderResult.Created).order.order
+        assertTrue(orderStore.moveStatus(cancelled.id, OrderStatus.CANCELLED, at(friday, 9, 5), "Cliente desistiu") is StatusChangeResult.Moved)
+        val cancelledBefore = orderStore.order(cancelled.id)
+        val cancelledEventsBefore = db.orders().eventsForOrder(cancelled.id)
+        assertEquals(
+            StatusChangeResult.NotAllowed(OrderStatus.CANCELLED, OrderStatus.OUT_FOR_DELIVERY),
+            orderStore.voltarParaAFila(cancelled.id, at(friday, 9, 10)),
+        )
+        assertEquals(cancelledBefore, orderStore.order(cancelled.id))
+        assertEquals(cancelledEventsBefore, db.orders().eventsForOrder(cancelled.id))
+
+        // Entregue antes das 6h de sexta (dia de quinta) e tentativa às 6h (virou o dia): não volta.
+        val yesterdayOrder = (orderStore.createOrder(baseDraft(orderKey = "ord-ontem"), at(thursday, 23, 0)) as CreateOrderResult.Created).order.order
+        assertTrue(orderStore.moveStatus(yesterdayOrder.id, OrderStatus.ACCEPTED, at(thursday, 23, 5)) is StatusChangeResult.Moved)
+        assertTrue(orderStore.moveStatus(yesterdayOrder.id, OrderStatus.OUT_FOR_DELIVERY, at(thursday, 23, 20)) is StatusChangeResult.Moved)
+        assertTrue(orderStore.moveStatus(yesterdayOrder.id, OrderStatus.DELIVERED, at(friday, 5, 50)) is StatusChangeResult.Moved)
+        val yesterdayBefore = orderStore.order(yesterdayOrder.id)
+        val yesterdayEventsBefore = db.orders().eventsForOrder(yesterdayOrder.id)
+        assertEquals(
+            StatusChangeResult.NotAllowed(OrderStatus.DELIVERED, OrderStatus.OUT_FOR_DELIVERY),
+            orderStore.voltarParaAFila(yesterdayOrder.id, at(friday, 6, 0)),
+        )
+        assertEquals(yesterdayBefore, orderStore.order(yesterdayOrder.id))
+        assertEquals(yesterdayEventsBefore, db.orders().eventsForOrder(yesterdayOrder.id))
+
+        // Entregue hoje, mas cliente apagado (clientId nulo): não volta e nada muda no banco.
+        val erasedOrder = (orderStore.createOrder(baseDraft(orderKey = "ord-apagado"), at(friday, 10, 0)) as CreateOrderResult.Created).order.order
+        assertTrue(orderStore.moveStatus(erasedOrder.id, OrderStatus.ACCEPTED, at(friday, 10, 5)) is StatusChangeResult.Moved)
+        assertTrue(orderStore.moveStatus(erasedOrder.id, OrderStatus.OUT_FOR_DELIVERY, at(friday, 10, 15)) is StatusChangeResult.Moved)
+        assertTrue(orderStore.moveStatus(erasedOrder.id, OrderStatus.DELIVERED, at(friday, 10, 20)) is StatusChangeResult.Moved)
+        assertTrue(customerRepo.eraseClient("cli-1", at(friday, 10, 25)) is EraseResult.Erased)
+        val erasedBefore = requireNotNull(orderStore.order(erasedOrder.id))
+        assertNull(erasedBefore.order.clientId)
+        val erasedEventsBefore = db.orders().eventsForOrder(erasedOrder.id)
+        assertEquals(
+            StatusChangeResult.NotAllowed(OrderStatus.DELIVERED, OrderStatus.OUT_FOR_DELIVERY),
+            orderStore.voltarParaAFila(erasedOrder.id, at(friday, 10, 30)),
+        )
+        assertEquals(erasedBefore, orderStore.order(erasedOrder.id))
+        assertEquals(erasedEventsBefore, db.orders().eventsForOrder(erasedOrder.id))
+    }
 }

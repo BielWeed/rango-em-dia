@@ -225,6 +225,10 @@ interface OrderDao {
     @Query("SELECT * FROM order_events WHERE orderId = :orderId ORDER BY occurredAt, id")
     suspend fun eventsForOrder(orderId: String): List<OrderEventEntity>
 
+    /** Remove o registro da etapa ao desfazer um encerramento, para o próximo "Entregue" gravar o novo horário sem conflito. */
+    @Query("DELETE FROM order_events WHERE orderId = :orderId AND kind = :kind")
+    suspend fun deleteEventsForOrderByKind(orderId: String, kind: String): Int
+
     @Query("SELECT * FROM order_events ORDER BY occurredAt DESC, id LIMIT 100")
     fun recentEventsFlow(): Flow<List<OrderEventEntity>>
 

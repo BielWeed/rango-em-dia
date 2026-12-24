@@ -29,6 +29,7 @@ import com.barberflow.app.adega.domain.UltimoPedido
 import com.barberflow.app.adega.domain.comoUltimo
 import com.barberflow.app.adega.domain.diaDeVenda
 import com.barberflow.app.adega.domain.gravarPedido
+import com.barberflow.app.adega.domain.podeVoltarParaAFila
 import com.barberflow.app.cardapio.LojaNoTurno
 import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.Recebimento
@@ -273,6 +274,32 @@ class OrderStore(
             }
         }
         return result
+    }
+
+    /**
+     * Desfaz um "Entregue"/"Retirado" marcado por engano numa transação só: volta o pedido para
+     * `OUT_FOR_DELIVERY` sem mexer em estoque, cliente nem fila de mensagens, e apaga o evento
+     * `ORDER_DELIVERED` para que o próximo encerramento grave a hora nova sem colidir com o id único.
+     */
+    suspend fun voltarParaAFila(orderId: String, now: Long): StatusChangeResult = db.withTransaction {
+        val ordersDao = db.orders()
+        val current = ordersDao.order(orderId)?.toDomain()
+            ?: return@withTransaction StatusChangeResult.NotFound
+        val zone = resolveStoreTimeZone(db)
+        if (!current.podeVoltarParaAFila(now, zone)) {
+            return@withTransaction StatusChangeResult.NotAllowed(
+                from = current.status,
+                to = OrderStatus.OUT_FOR_DELIVERY,
+            )
+        }
+        val updated = current.copy(
+            status = OrderStatus.OUT_FOR_DELIVERY,
+            dispatchedAt = current.dispatchedAt ?: current.deliveredAt,
+            deliveredAt = null,
+        )
+        ordersDao.updateOrder(updated.toEntity())
+        ordersDao.deleteEventsForOrderByKind(orderId, "ORDER_DELIVERED")
+        StatusChangeResult.Moved(updated)
     }
 
     private suspend fun moveStatusInTransaction(

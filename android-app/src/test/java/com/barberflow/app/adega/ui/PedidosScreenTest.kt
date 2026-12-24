@@ -579,6 +579,7 @@ class PedidosScreenTest : ShellHarness() {
         activity.shows("Quarta, 16 de dezembro", "Pix R$ 0 · Cartão R$ 0 · Dinheiro R$ 89,90", "Das 6h de quarta às 6h de quinta.", "Ana Paula", "Fechar")
         activity.click("Ana Paula")
         activity.shows("Rua das Flores, 120")
+        activity.doesNotShow("Voltar para a fila")
     }
 
     @Test
@@ -1358,5 +1359,113 @@ class PedidosScreenTest : ShellHarness() {
         activity.shows("Entregue")
         repeat(4) { Thread.sleep(25); settle() }
         activity.doesNotShow(ORDER_MESSAGE_NOTICE)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h1600dp")
+    fun `delivered order of today returns to queue from sheet, keeps total and blocks immediate retap on entregue`() {
+        val created = runBlocking {
+            val order = createAnaCashOrder()
+            val store = OrderStore(db)
+            assertTrue(store.moveStatus(order.order.id, OrderStatus.ACCEPTED, fixedNow - 60_000L) is StatusChangeResult.Moved)
+            assertTrue(store.moveStatus(order.order.id, OrderStatus.OUT_FOR_DELIVERY, fixedNow - 30_000L) is StatusChangeResult.Moved)
+            assertTrue(store.moveStatus(order.order.id, OrderStatus.DELIVERED, fixedNow - 10_000L) is StatusChangeResult.Moved)
+            order
+        }
+
+        val activity = launch(null)
+        activity.shows("VENDIDO", "R$ 89,90", "Ver todos")
+        activity.click("Ver todos")
+        activity.shows("Encerrados hoje · 1", "ENTREGUE", "Ana Paula")
+        activity.click("Ana Paula")
+        activity.shows("Voltar para a fila", "Fechar")
+
+        val relogio = shadowOf(android.os.Looper.getMainLooper())
+        relogio.idleFor(Duration.ofSeconds(1))
+        activity.click("Voltar para a fila")
+
+        // O botão "Entregue" volta a ocupar o mesmo lugar: um toque imediato não pode encerrar de novo.
+        var voltas = 0
+        while (!activity.temBotao("Entregue") && voltas++ < 200) {
+            Thread.sleep(10)
+            relogio.idleFor(Duration.ofMillis(1))
+        }
+        assertTrue("o botão Entregue precisa voltar na folha", activity.temBotao("Entregue"))
+        activity.click("Entregue")
+        assertEquals(
+            "a trava de 800 ms precisa valer também depois de voltar",
+            OrderStatus.OUT_FOR_DELIVERY,
+            runBlocking { OrderStore(db).order(created.order.id) }?.order?.status,
+        )
+
+        activity.shows(
+            "Pedido #1 voltou para a fila.",
+            "SAIU PARA ENTREGA",
+            "R$ 89,90",
+            "Entregue",
+            "Mandar ao entregador",
+            "Avisar cliente",
+            "Cancelar pedido",
+        )
+        activity.doesNotShow("Voltar para a fila")
+
+        // Passados os 800 ms, entregar de novo funciona normalmente.
+        relogio.idleFor(Duration.ofSeconds(1))
+        activity.click("Entregue")
+        val redelivered = awaitDb({ OrderStore(db).order(created.order.id) }) {
+            it?.order?.status == OrderStatus.DELIVERED
+        }
+        assertEquals(OrderStatus.DELIVERED, redelivered?.order?.status)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h1600dp")
+    fun `pickup order returns to pronto para retirar and cancelled order never shows return button`() {
+        val (pickup, cancelled) = runBlocking {
+            val ana = createAnaCashOrder()
+            db.openHelper.writableDatabase.execSQL(
+                "UPDATE orders SET recebimento = 'RETIRADA', deliveryFeeCents = 0, totalCents = subtotalCents, neighborhoodName = '', deliveryAddress = '', deliveryReference = '' WHERE id = ?",
+                arrayOf<Any>(ana.order.id),
+            )
+            val store = OrderStore(db)
+            assertTrue(store.moveStatus(ana.order.id, OrderStatus.ACCEPTED, fixedNow - 60_000L) is StatusChangeResult.Moved)
+            assertTrue(store.moveStatus(ana.order.id, OrderStatus.OUT_FOR_DELIVERY, fixedNow - 30_000L) is StatusChangeResult.Moved)
+            assertTrue(store.moveStatus(ana.order.id, OrderStatus.DELIVERED, fixedNow - 10_000L) is StatusChangeResult.Moved)
+
+            val marcos = createMarcosPixOrder()
+            assertTrue(store.moveStatus(marcos.order.id, OrderStatus.CANCELLED, fixedNow - 5_000L, "Acabou um item") is StatusChangeResult.Moved)
+            ana to marcos
+        }
+
+        val activity = launch(null)
+        activity.shows("Ver todos")
+        activity.click("Ver todos")
+        activity.shows("Encerrados hoje · 2", "Marcos Silva", "Ana Paula")
+
+        // Pedido cancelado não mostra "Voltar para a fila".
+        activity.click("Marcos Silva")
+        activity.shows("Pedido cancelado · Acabou um item", "Fechar")
+        activity.doesNotShow("Voltar para a fila")
+        activity.click("Fechar")
+
+        // Retirada entregue hoje volta para "PRONTO PARA RETIRAR" com o botão "Retirado".
+        activity.click("Ana Paula")
+        activity.shows("Voltar para a fila")
+        activity.click("Voltar para a fila")
+
+        val reopened = awaitDb({ OrderStore(db).order(pickup.order.id) }) {
+            it?.order?.status == OrderStatus.OUT_FOR_DELIVERY
+        }
+        assertEquals(OrderStatus.OUT_FOR_DELIVERY, reopened?.order?.status)
+        assertEquals(OrderStatus.CANCELLED, runBlocking { OrderStore(db).order(cancelled.order.id) }?.order?.status)
+        activity.shows(
+            "Pedido #1 voltou para a fila.",
+            "PRONTO PARA RETIRAR",
+            "Retirado",
+            "Avisar cliente",
+            "Cancelar pedido",
+        )
+        activity.doesNotShow("Voltar para a fila", "Mandar ao entregador")
+        assertTrue(texts(activity).none { "SAIU PARA ENTREGA" in it })
     }
 }
