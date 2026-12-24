@@ -25,5 +25,5 @@ toca "Casa aberta"; tp "Escolher o dia da volta"; espera "Quando a casa volta"; 
 quem 75 "Volta Teste"; d "oi"; d "Volta"; tem "Estamos fechados agora" "robo diz que esta fechado"; tem "$VOLTA" "robo diz o dia da volta"
 abre; toca "Fechada, volta[^\"]*"; sleep 2; textos | cut -c1-120 | head -12; foto reabrir15
 if textos | grep -q 'text="Abrir a casa"'; then toca "Abrir a casa"; elif textos | grep -q 'text="Voltar a receber"'; then toca "Voltar a receber"; fi; sleep 3; vejo 'text="Casa aberta"' "abriu de novo"
-quem 76 "Aberta Teste"; d "oi"; d "Aberta"; tem "O que vai ser hoje" "robo voltou a vender"
+quem 76 "Marta Teste"; d "oi"; d "Marta"; tem "O que vai ser hoje" "robo voltou a vender"
 falhas
