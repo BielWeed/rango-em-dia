@@ -1014,31 +1014,20 @@ private val VEIO_MENOS = Regex(
         "|\\b(chegou|chegaram|veio|vieram|mandaram|trouxeram|entregaram)\\b.*\\b(pedi|pedimos) ($N_ITENS)\\b|\\brecebi (so )?($N_ITENS)\\b.*\\b(pedi|pedimos) ($N_ITENS)\\b" +
         "|\\b(pedi|pedimos) ($N_ITENS)\\b.*\\b(chegou|chegaram|mandaram|trouxeram|entregaram|recebi) (so )?($N_ITENS)\\b(?! (hora|minuto))",
 )
-private val VEIO_SO = Regex("\\b(so|somente|apenas)\\b")
-private val PEDIU_OU_CHEGOU = Regex("\\b(?:(pedi|pedimos)|chegou|chegaram|veio|vieram|mandaram|trouxeram|entregaram|recebi)\\b")
 private val QUANTOS = Regex("\\b(?:$N_ITENS)\\b")
 private fun quantos(trecho: String): List<Int?> =
     QUANTOS.findAll(trecho).map { n -> when (val dito = n.value) { "um", "uma" -> 1; "dois", "duas" -> 2; "tres" -> 3; "quatro" -> 4; "cinco" -> 5; else -> dito.toIntOrNull() } }.toList()
 
-/** "Pedi 2, chegaram 2" não é falta: com número dos dois lados, só é queixa se forem diferentes. */
-private fun veioDiferente(frase: String): Boolean {
-    if (!VEIO_MENOS.containsMatchIn(frase)) return false
-    val verbos = PEDIU_OU_CHEGOU.findAll(frase).toList()
-    val pediu = verbos.firstOrNull { it.groupValues[1].isNotEmpty() }
-    val chegou = verbos.firstOrNull { it.groupValues[1].isEmpty() }
-    if (pediu == null || chegou == null || VEIO_SO.containsMatchIn(frase)) return true
-    fun depoisDe(a: MatchResult, b: MatchResult) = quantos(frase.substring(a.range.last + 1, if (b.range.first > a.range.first) b.range.first else frase.length))
-    return depoisDe(pediu, chegou) != depoisDe(chegou, pediu)
-}
-
-private const val PEDI_N = "(?:pedi|pedimos) ($N_ITENS)(?: (?:$COMIDA|$BEBIDAS))?"
-private const val CHEGOU_N = "(?:chegou|chegaram|veio|vieram|mandaram|trouxeram|entregaram|recebi) (?:as |os )?($N_ITENS)(?: (?:$COMIDA|$BEBIDAS))?"
+private const val PEDI_N = "(?:pedi|pedimos) ($N_ITENS)(?: ($COMIDA|$BEBIDAS))?"
+private const val CHEGOU_N = "(?:chegou|chegaram|veio|vieram|mandaram|trouxeram|entregaram|recebi) (?:as |os )?($N_ITENS)(?: ($COMIDA|$BEBIDAS))?"
 private val CONTA = Regex("\\b$PEDI_N\\b\\W+(?:(?:e|ja) )?$CHEGOU_N\\b|\\b$CHEGOU_N\\b\\W+(?:e )?$PEDI_N\\b")
 /** "Pedi 2, chegaram 2, obrigado": a conta bate e o resto é só agradecimento. Volta a frase com "certo" no lugar da conta; `null` = não é isso. */
 private fun contaCerta(normalizado: String): String? {
     val conta = CONTA.find(normalizado) ?: return null
-    val (um, outro) = conta.groupValues.drop(1).filter { it.isNotEmpty() }
-    if (quantos(um) != quantos(outro)) return null
+    val (um, outro) = conta.groupValues.drop(1).chunked(2).filter { it[0].isNotEmpty() }
+    if (quantos(um[0]) != quantos(outro[0])) return null
+    // "Pedi uma coca, veio um guaraná": o número bate, e a comida não.
+    if (um[1].isNotEmpty() && outro[1].isNotEmpty() && um[1].removeSuffix("s") != outro[1].removeSuffix("s")) return null
     val resto = normalizado.replaceRange(conta.range, "certo")
     val palavras = resto.split(NAO_E_LETRA).filter { it.isNotEmpty() }
     return resto.takeIf { palavras.all { it in ELOGIO_APOIO || ELOGIO_NUCLEO.matches(it) || CORTESIA.matches(it) } }
@@ -1102,7 +1091,7 @@ internal fun queixaDoQueChegou(normalizado: String, cardapio: CardapioDaCasa? = 
     val doPrato = NAO_E_RUIM.replace(comoComida(NAO_E_BICHO.replace(semPratos(normalizado, cardapio, DEFEITO), " "), cardapio), " ")
     if (CHEGA_ASSIM.containsMatchIn(doPrato) && TODA_VEZ.containsMatchIn(doPrato)) return true
     val frase = CHEGA_ASSIM_PERGUNTANDO.replace(doPrato, " ")
-    if (veioDiferente(frase)) return true
+    if (VEIO_MENOS.containsMatchIn(frase)) return true
     val querOutra = QUERO_OUTRA.containsMatchIn(frase)
     return if (PEDE_ITEM.containsMatchIn(frase) || PERGUNTA_PARA_COMPRAR.containsMatchIn(frase)) frase.split(TRECHO).any { chegouComDefeito(it, DEFEITO, true, querOutra) }
         else COMIDA_COM_DEFEITO.containsMatchIn(frase) || DEFEITO_GRAVE.containsMatchIn(frase) || FEZ_MAL.containsMatchIn(frase)

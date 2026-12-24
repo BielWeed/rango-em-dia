@@ -1940,6 +1940,9 @@ class ConversaDoRestauranteTest {
         for (fala in listOf(
             "pedi 3, chegaram 2, obrigado", "pedi duas, chegou 1", "chegaram 2, pedi 3", "recebi 1 e pedi 2", "pedi 2 marmitas, mandaram uma", "pedi 2, chegaram 3",
             "pedi 2, vieram 2, mas frias", "pedi 2, chegaram 2, uma azeda", "pedi 2, chegaram 2, faltou a coca",
+            // O número bate, e a comida não: calar aqui escondia a troca de quem pagou por outra coisa.
+            "pedi uma coca, veio um guaraná", "pedi uma coca e veio um suco", "pedi um frango, veio uma carne", "pedi 2 marmitas, chegaram 2 cocas", "pedi uma pizza, chegou um lanche",
+            "pedi 2 marmitas, chegaram 2 frias", "pedi 2 marmitas de frango, chegaram 2 de carne", "pedi uma marmita, chegou uma aberta",
         )) for (passo in passosComPedidoFeito) for ((casa, p) in recemEntregueEmQualquerCasa(passo)) chamouACasa("$casa $passo $fala", p.diz(fala))
     }
 
