@@ -77,9 +77,16 @@ import java.util.Locale
 internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     fun responder(antes: OrderConversationState, input: OrderInput, ctx: OrderTurnContext): OrderDecision {
-        val d = turno(antes, input, ctx)
-        return if (d is OrderDecision.Reply) d.copy(next = naConta(d.next, ctx)) else d
+        return when (val d = turno(antes, input, ctx)) {
+            is OrderDecision.Reply -> d.copy(next = naConta(d.next, ctx).copy(convidouPix = convidouPix(d)))
+            is OrderDecision.GravarPedido -> d.copy(state = d.state.copy(convidouPix = false))
+            else -> d
+        }
     }
+
+    /** Calado, o robô não disse nada depois do convite: ele continua valendo. */
+    private fun convidouPix(d: OrderDecision.Reply): Boolean =
+        if (d.reply == null) d.next.convidouPix else TextosDaCasa.PIX_A_DEVOLVER in (d.reply as? OrderReply.Texto)?.corpo.orEmpty()
 
     /** A conversa entra na conta quando o robô chega a oferecer o pedido: casa recebendo e nenhum pedido em andamento. */
     private fun naConta(s: OrderConversationState, ctx: OrderTurnContext): OrderConversationState {
@@ -115,6 +122,13 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val s = comAFraseDoComeco(aoChegar, input.text, dito, ctx, loja)
         val noMenu = s.step == OrderStep.MAIN_MENU
         val aberto = emAndamento(ctx).firstOrNull()
+        // O robô acabou de pedir "responda aqui para a casa devolver", e o "sim" ou a chave respondem a isso, em qualquer tela e com outro
+        // pedido aberto. No começo da conversa quem pediu foi o recado do cancelamento.
+        val convidado = s.convidouPix || (s.step == OrderStep.START && aberto != null && ctx.pixCancelado?.let { canceladoHaPouco(it, ctx.now) } == true)
+        if (convidado && respondeAoConvite(s, dito, loja)) {
+            val pix = ctx.pixCancelado?.takeUnless { outroPix(ctx) }
+            return pessoa(s, pix?.let { TextosDaCasa.recado(it.orderNumber) } ?: TextosDaCasa.PESSOA)
+        }
         // "Obrigada!" depois do pedido não pede resposta: mandar o menu de novo só atrapalha.
         // O "sim" repetido da confirmação também não. Passado um minuto, "sim" responde a um recado da casa ("se já fez o Pix, responda
         // aqui para a casa devolver") e precisa chegar lá, mesmo com outro pedido aberto.
@@ -371,6 +385,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val chave = cancelado.paymentMethod == PaymentMethod.PIX && dito.count { it.isDigit() } >= 10
         return recente && s.step != OrderStep.MAIN_MENU && (chave || dito.any { it.isLetter() }) && !SAUDACAO.matches(dito)
     }
+
+    /** Fora de uma pergunta, "sim", "já", "fiz" ou a chave. No meio de outro pedido, só a chave sozinha: "sim" pode ser da pergunta de agora. */
+    private fun respondeAoConvite(s: OrderConversationState, dito: String, loja: LojaNoTurno): Boolean =
+        if (s.step != OrderStep.START && s.step != OrderStep.MAIN_MENU && s.step != OrderStep.COMPLETE) SO_A_CHAVE.matches(dito)
+        else (DIZ_QUE_FEZ.matches(dito) || dito.count { it.isDigit() } >= 8 || CHAVE_EM_TEXTO.containsMatchIn(dito)) && !pedidoNovo(dito, loja)
 
     private fun canceladoHaPouco(cancelado: Order, agora: Long): Boolean = cancelado.cancelledAt?.let { agora - it < RESPOSTA_AO_CANCELAMENTO_MS } == true
 
@@ -1286,6 +1305,19 @@ private val PAGAR = Regex("\\bpag(?!in|od)\\w+|\\bdeposit\\w+")
  */
 internal fun queixaOuPagamento(normalizado: String): Boolean = naoPodeSumir(normalizado) || cobraDinheiro(normalizado) ||
     PAGOU.containsMatchIn(normalizado) || FALA_DE_PIX.containsMatchIn(normalizado) || PAGAR.containsMatchIn(normalizado)
+/** "Sim", "já", "fiz sim, moça": a frase inteira, para não tomar o lugar de um pedido novo. */
+private val DIZ_QUE_FEZ = Regex(
+    "\\W*(?:(?:oi+|ola|moc[oa]|gente|eu|entao|ah|ok|olha)\\W+)*(?:s|ss+|sim+|ja|fiz|isso|aham|uhum|claro|com certeza|pode devolver|devolv\\w+)" +
+        "(?:\\W+(?:sim|ja|fiz|eu|o|pix|isso|mesmo|claro|por favor|pf|pfv|favor|obrigad[oa]|moc[oa]|viu|foi|feito|hoje|ontem|agora|e|meu|dinheiro|valor))*\\W*",
+)
+/** E-mail e chave aleatória. Celular, CPF e CNPJ são só números. */
+private const val CHAVE_ESCRITA = "[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+|[0-9a-f]{8}-?(?:[0-9a-f]{4}-?){3}[0-9a-f]{12}"
+private val CHAVE_EM_TEXTO = Regex(CHAVE_ESCRITA)
+/** "Minha chave é 34 99999-0000, Ana". O CEP com a rua não entra: são menos de 10 números seguidos. */
+private val SO_A_CHAVE = Regex(
+    "\\W*(?:(?:a|o|e|eh|minha|meu|chave|pix|cpf|cnpj|celular|cel|telefone|tel|numero|zap|whats\\w*|e-?mail|aleatoria|segue|sim|ja|fiz)\\W+)*" +
+        "(?:(?:\\d[ .()/-]{0,2}){10,14}|$CHAVE_ESCRITA)(?:\\W.*)?",
+)
 private const val SIM_REPETIDO_MS = 60_000L
 private const val RESPOSTA_AO_CANCELAMENTO_MS = 2 * 3_600_000L
 private const val PARTE_DO_ENDERECO = "(?:n|n[º°o]|num|numero|casa|ap|apt|apto|apartamento|bloco|bl)[ .:]*\\d{1,5} ?[a-z]?"

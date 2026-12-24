@@ -650,6 +650,45 @@ class ConversaDoRestauranteTest {
         assertFalse("passadas 2 horas não é mais novidade", "foi cancelado" in ontem.fala!!)
     }
 
+    /** "Se você já fez o Pix, responda aqui para a casa devolver": ele respondia "sim" ou a chave no menu, e a casa nunca sabia. */
+    @Test fun respostaAoConviteDoPixCanceladoChegaACasa() {
+        val convite = "Se você já fez o Pix, responda aqui para a casa devolver o valor."
+        val pix = canceladoPelaCasa().cancelado!!
+        val outro = depoisDoPedido().abertos.map { it.copy(id = "o15", orderNumber = 15, paymentMethod = PaymentMethod.CARD) }
+        fun nada() = canceladoPelaCasa().apply { pixCancelado = pix; s = OrderConversationState(step = OrderStep.MAIN_MENU, orderKey = "k0") }
+        val casos: Map<String, () -> Papo> = mapOf(
+            "nada aberto" to { nada() }, "outro mais antigo" to { nada().apply { abertos = outro } }, "outro mais novo" to { nada().apply { abertos = outro; cancelado = null; pixCancelado = pix } },
+        )
+        val chaves = listOf("34999990000", "(34) 99999-0000", "+55 34 99999-0000", "123.456.789-09", "12.345.678/0001-95", "ana.silva@exemplo.com", "123e4567-e89b-12d3-a456-426614174000", "minha chave é ana@exemplo.com", "Meu cpf: 123.456.789-09, Ana")
+        val sim = listOf("sim", "Sim!", "já", "fiz", "sim, já fiz", "já sim", "eu fiz", "sim por favor", "fiz sim, moça", "isso", "sim, 34999990000")
+        for ((caso, abre) in casos) {
+            for (pergunta in listOf("cadê?", "meu pedido")) for (fala in sim + chaves) {
+                val p = abre().diz(pergunta); assertTrue("$caso: ${p.fala}", convite in p.fala!!); assertEquals(OrderStep.MAIN_MENU, p.s.step)
+                p.diz(fala); chamouACasa("$caso, $pergunta $fala", p); assertTrue("$caso $fala: ${p.fala}", "#14" in p.fala!!)
+            }
+            // O número da opção, o pedido novo e a dúvida seguem com o robô, como sem o convite.
+            for (fala in listOf("1", "2", "3", "4", "5", "0", "quero uma marmita", "quero fazer outro pedido", "aceita cartão?", "ok", "obrigada")) {
+                val com = abre().diz("cadê?", fala); val sem = abre().diz("oi", fala)
+                assertEquals("$caso $fala", sem.fala, com.fala); assertEquals("$caso $fala", sem.s.step, com.s.step)
+            }
+            // Sem o convite logo antes, "sim" no menu fica como sempre foi.
+            for (p in listOf(abre().diz("oi", "sim"), abre().diz("cadê?", "0", "sim"))) assertEquals(caso, OrderStep.MAIN_MENU, p.s.step)
+            val gravada = abre().diz("cadê?"); gravada.s = OrderStateCodec.decode(OrderStateCodec.encode(gravada.s)) { "outra" }
+            chamouACasa("$caso, depois de gravada", gravada.diz("sim"))
+        }
+        chamouACasa("o ok calado não apaga o convite", casos.getValue("outro mais novo")().diz("cadê?", "ok", "sim"))
+        assertEquals("cartão não tem o que devolver", OrderStep.MAIN_MENU, canceladoPelaCasa(PaymentMethod.CARD).diz("cadê?", "sim").s.step)
+        // O recado de recusa acabou de sair e a conversa está no começo, com o outro pedido aberto.
+        fun recusado(haMinutos: Long) = depoisDoPedido().apply { abertos = outro; pixCancelado = canceladoPelaCasa(haMinutos = haMinutos).cancelado; s = OrderConversationState(orderKey = "k0") }
+        for (fala in sim + chaves) chamouACasa("no começo: $fala", recusado(10).diz(fala))
+        assertEquals("passadas 2 horas", OrderStep.MAIN_MENU, recusado(121).diz("sim").s.step)
+        // Montando outro pedido, só a chave é resposta certa: "sim" pode ser da pergunta de agora, e o CEP é da rua.
+        fun montando() = naEntrega().apply { cancelado = pix.copy(cancelledAt = MEIO_DIA + 6_000_000L); pixCancelado = cancelado }
+        for (fala in chaves) { val p = montando().diz("meu pedido", fala); chamouACasa("montando: $fala", p); assertTrue(fala, p.s.pedido.montagem.carrinho.isNotEmpty()) }
+        assertEquals(OrderStep.PEDIDO, montando().diz("meu pedido", "sim").s.step)
+        for (rua in listOf("Rua das Flores, 120, cep 38400-000", "38400-000, Rua das Flores 1200")) assertEquals(rua, Parte.CONFERE_ENDERECO, montando().diz("1", "1", "meu pedido", rua).s.pedido.parte)
+    }
+
     /** A casa cancelou o Pix #14 e ele já pediu de novo, ou está pedindo: o dinheiro do primeiro continua com uma pessoa. */
     @Test fun pixCanceladoContinuaSendoAssuntoComPedidoNovo() {
         val pix = canceladoPelaCasa().cancelado!!

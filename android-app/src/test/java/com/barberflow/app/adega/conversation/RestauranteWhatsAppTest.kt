@@ -1198,6 +1198,23 @@ class RestauranteWhatsAppTest {
         }
     }
 
+    /** O robô pede "responda aqui para a casa devolver o valor", e a resposta não podia morrer no menu. */
+    @Test
+    fun `answering the invitation about the cancelled pix reaches the house from the menu`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); say("1")
+        val pix = requireNotNull(db.orders().newestOrderForClient("c-lucas")); assertEquals("PIX", pix.paymentMethod)
+        assertTrue(OrderStore(db).moveStatus(pix.id, OrderStatus.CANCELLED, now) is StatusChangeResult.Moved)
+        for (comOutro in listOf(false, true)) {
+            if (comOutro) db.orders().insertOrder(pix.copy(id = "o-novo", orderNumber = pix.orderNumber + 1, status = "NEW", paymentMethod = "CARD", createdAt = now, previsaoDe = null, previsaoAte = null))
+            for (fala in listOf("sim", "34999990000")) {
+                now += 60_000L; say("0"); assertEquals(SendResult.Sent, say("cadê?"))
+                assertTrue(fake.sent.last().second, "responda aqui para a casa devolver o valor" in fake.sent.last().second)
+                assertHouseCalled(fala); assertTrue(fake.sent.last().second, "#${pix.orderNumber}." in fake.sent.last().second)
+            }
+        }
+    }
+
     @Test
     fun `asking for the pix back reaches the house even after a newer order`() = runBlocking<Unit> {
         seedCasaDaPraca()
