@@ -762,7 +762,7 @@ private val NAO_E_QUEIXA = Regex(
         "|\\b(dinheiro|troco|nota|valor)( ja)? (ta|esta|tava) trocad[oa]\\b|\\btinha (como|que)\\b|\\bachei melhor\\b|\\bveio buscar\\b" +
         // Pedido novo contado com "tinha" ou "achei": o que ele achou foi a casa, e o que tinha era do cardápio.
         "|\\bachei( (o|a|os|as|um|uma))? (cardapio|menu|numero|contato|telefone|whats\\w*|zap|insta\\w*|site|perfil|voces|vcs)\\b" +
-        "|\\btinha (esquecido|pedido|falado|perguntado|pensado|lembrado|visto|dito)\\b|\\btinha (uma |um |a )?(promocao|oferta|combo|desconto)\\b" +
+        "|\\btinha (esquecido|pedido (hoje|ontem|antes|mais cedo)|falado|perguntado|pensado|lembrado|visto|dito)\\b|\\btinha (uma |um |a )?(promocao|oferta|combo|desconto)\\b" +
         "|\\b(ontem|anteontem|antes|outro dia|semana passada|aquele dia|domingo|sabado) tinha\\b(?! (um |uma )?(cabelo|bicho|inseto|mosca|barata|plastico|pedra|vidro|osso|formiga|larva))" +
         "|\\ba menos de (r\\$ ?)?\\d+",
 )

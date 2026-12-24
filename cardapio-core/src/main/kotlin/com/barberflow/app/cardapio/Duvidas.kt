@@ -94,7 +94,13 @@ private val SO_COMPARA = Regex(
     "\\b(precos?|valor(es)?|taxa|frete|tamanho|mistura|massa|cardapio|menu|sabor(es)?|recheio|molho|borda|tempero|salada|marmita|comida|pizza|horario|endereco|chave|numero|entregador) " +
         "(\\w+ ){0,2}(e|eh|continua\\w*|segue|ta|esta|sao) (o |a |os |as )?mesm[oa]s?\\b" +
         "|\\b(e|eh) (o |a )?mesm[oa] (preco|valor|taxa|tamanho|massa|mistura|cardapio|menu|sabor|recheio)\\b" +
-        "|\\brepetem\\b|\\b(mistura|cardapio|menu|comida) (\\w+ )?repete\\b",
+        "|\\brepetem\\b|\\b(mistura|cardapio|menu|comida) (\\w+ )?repete\\b" +
+        // "<algo> é o mesmo", no começo da frase: "a carne é a mesma de ontem". "O pedido é o mesmo" pede.
+        "|(^|[.?!] )((o|a|os|as) )?(?!(pedido|mim|oi|ola)\\b)[a-z]+ (e|eh|continua\\w*|segue|ta|esta|sao|foi|era|fica) (o |a |os |as )?mesm[oa]s?\\b",
+)
+/** "O mesmo endereço" é o que não é pedido: sai da frase antes de procurar o "o mesmo" que repete. */
+private val MESMA_OUTRA_COISA = Regex(
+    "\\bmesm[oa]s? (endereco|preco|valor|taxa|frete|horario|numero|chave|pix|bairro|lugar|cartao|entregador|motoboy|telefone|contato|rua|local|troco|pagamento)\\b",
 )
 private val PESSOA = Regex("\\b(falar com|atendente|alguem (ai|pode|me)|humano|gerente)\\b")
 /** Contratação, fiscal e comercial vão para a casa mesmo com "tem", "qual" ou "manda" na frase. "Trabalham com" fica de fora, e "marmita pro meu trabalho" é pedido. */
@@ -159,24 +165,36 @@ private fun falaDeHorario(dito: String, loja: LojaNoTurno?): Boolean {
 private fun semNomes(texto: String, nomes: List<String>): String = nomes.map(::nomeSimples).filter { it.length >= 3 }.sortedByDescending { it.length }
     .fold(texto) { resto, nome -> resto.replace(Regex("\\b${Regex.escape(nome)}\\b"), " ") }
 
-/** Saúde: glúten, lactose e "não posso comer". Leite, açúcar, vegano e "sem carne" ficam de fora. */
-private val RESTRICAO = Regex("\\b(gluten|glutem|lactose)\\b|\\bnao (posso|pode) comer\\b(?! (ai|aqui|agora|hoje)\\b)")
+/** Saúde: glúten, lactose, contaminação e "não posso comer". Leite, açúcar, vegano e "sem carne" ficam de fora. */
+private val RESTRICAO = Regex("\\b(gluten|glutem|lactose)\\b|\\bcontamina\\w*|\\bnao (posso|pode) comer\\b(?! (ai|aqui|agora|hoje)\\b)")
+/** As palavras de um nome que só diz a restrição: "Sem glúten", "Zero lactose", "Opções sem glúten". */
+private val PALAVRAS_SO_DE_RESTRICAO = setOf(
+    "sem", "zero", "0", "livre", "de", "e", "free", "adicao", "opcao", "opcoes", "versao", "linha", "gluten", "glutem", "lactose", "acucar", "leite",
+)
 
 /**
- * O nome de um prato, categoria ou opção da casa não é restrição: "Pizza sem glúten" é o que ela vende. [cardapio] `null`: sem a casa para
- * olhar, o robô prefere chamar a pessoa.
+ * O nome de um prato, categoria ou opção da casa não é restrição: "Pizza sem glúten" é o que ela vende. Nome que é só a restrição ("Sem
+ * glúten") não sai da frase, senão calaria o aviso na casa inteira: só vale como nome quando é a mensagem toda. [cardapio] `null`: sem a
+ * casa para olhar, o robô prefere chamar a pessoa.
  */
 fun falaDeRestricao(dito: String, cardapio: CardapioDaCasa? = null): Boolean {
     if (!RESTRICAO.containsMatchIn(dito)) return false
     val c = cardapio ?: return true
     val emUso = c.opcoes.filter { it.ativa }.map { it.opcaoDaCasaId }.toSet()
     val nomes = c.itens.filter { it.ativo }.map { it.nome } + c.categorias.filter { it.ativa }.map { it.nome } + c.lista.filter { it.id in emUso }.map { it.nome }
-    return RESTRICAO.containsMatchIn(semNomes(dito, nomes))
+    val (soRestricao, deComida) = nomes.partition { nome -> nomeSimples(nome).split(NAO_E_LETRA_NEM_NUMERO).all { it.isEmpty() || it in PALAVRAS_SO_DE_RESTRICAO } }
+    if (dito.trim().trimEnd('.', '!') in soRestricao.map(::nomeSimples)) return false
+    return RESTRICAO.containsMatchIn(semNomes(dito, deComida))
 }
 
+private val NAO_E_LETRA_NEM_NUMERO = Regex("[^a-z0-9]+")
+
 /** "Quero o mesmo" repete. "O preço é o mesmo?" só pergunta, e não pode trocar o carrinho pelo último pedido. */
-private fun pedeRepetir(dito: String): Boolean = PEDE_REPETIR.containsMatchIn(dito) && !SO_COMPARA.containsMatchIn(dito) &&
-    (PEDE_PARA_REPETIR.containsMatchIn(dito) || !('?' in dito || ehPergunta(dito) || dito.startsWith("sera que")))
+private fun pedeRepetir(dito: String): Boolean {
+    val resto = MESMA_OUTRA_COISA.replace(dito, " ")
+    return PEDE_REPETIR.containsMatchIn(resto) && !SO_COMPARA.containsMatchIn(resto) &&
+        (PEDE_PARA_REPETIR.containsMatchIn(resto) || !('?' in dito || ehPergunta(dito) || dito.startsWith("sera que")))
+}
 
 /**
  * [dito] sem acento e em minúsculas. `null`: não dá para ter certeza, e o robô segue pedindo o número. [temPedido]: já há um pedido com a

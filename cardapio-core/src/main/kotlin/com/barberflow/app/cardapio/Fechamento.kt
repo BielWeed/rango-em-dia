@@ -350,7 +350,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
      * cheddar?" e "tem borda de cheddar?" valem o mesmo. `null`: não é nome de opção, e a mensagem segue como veio.
      */
     private fun perguntaDeOpcao(p: Pedido, ditos: List<String>): Andamento? {
-        val balao = ditos.singleOrNull()?.trim()?.takeIf { it.endsWith('?') } ?: return null
+        val balao = ditos.singleOrNull()?.trim()?.takeIf(::terminaEmPergunta) ?: return null
         val numero = (doNome(p, balao) ?: semOTem(p, balao)?.let { doNome(p, it) })?.toIntOrNull() ?: return null
         val token = p.montagem.mostrados.getOrNull(numero - 1) ?: return null
         val abre = { responder(p.montagem, listOf("$numero"), loja.casa) }
@@ -358,7 +358,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             "categoria", "cardapio" -> return daMontagem(p, abre())
             // Item sem pergunta nenhuma iria direto ao carrinho, à quantidade ou à pergunta de idade: isso já é escolher.
             "item" -> abre().let { if (it.montagem.tela !in JA_E_ESCOLHER) return daMontagem(p, it) }
-            "opcao", "tirar" -> Unit
+            // Na lista de linhas, o número tira o item: o nome com "?" também só aponta.
+            "opcao", "tirar", "linha" -> Unit
             else -> return null
         }
         val agora = reexibir(p) as? Andamento.Falar ?: return null
@@ -619,17 +620,20 @@ private val JA_E_ESCOLHER = setOf(Tela.CARRINHO, Tela.QUANTAS, Tela.IDADE)
 
 private val ABERTA_OU_FECHADA = setOf("aberta", "abertas", "fechada", "fechadas")
 
+/** "Frango?!", "frango? 🙏" e "frango?." também são pergunta: pontuação, espaço e desenho depois do "?" não contam. */
+private fun terminaEmPergunta(escrito: String): Boolean = escrito.trimEnd { it != '?' && !it.isLetterOrDigit() }.endsWith('?')
+
 /** Começos de pergunta que o robô não sabe responder. Lista própria: [ehPergunta] decide outras coisas. */
 private val COMECO_SEM_RESPOSTA = Regex("^(serve|vem|leva|quantos|quantas|qual|quais|o que vem)\\b")
 /** No endereço, "vem" e "leva" também começam nome de rua: sem "?", só com a segunda palavra de pergunta junto. */
 private val PERGUNTA_CLARA = Regex("^(o que vem|(serve|vem|leva) (com|quant[oa]s?)|(quantos|quantas) [a-z]+|(qual|quais) (e|eh|sao|a|o|as|os))\\b")
 
 private fun perguntaSemResposta(escrito: String): Boolean =
-    escrito.any { it.isLetter() } && (escrito.trim().endsWith('?') || COMECO_SEM_RESPOSTA.containsMatchIn(nomeSimples(escrito)))
+    escrito.any { it.isLetter() } && (terminaEmPergunta(escrito) || COMECO_SEM_RESPOSTA.containsMatchIn(nomeSimples(escrito)))
 
 /** Com número é endereço: "Rua das Flores, sem número, ok?" e "Qual a Graça, 10" continuam sendo a rua. */
 private fun perguntaNoEndereco(escrito: String): Boolean = escrito.none { it.isDigit() } && nomeSimples(escrito).let {
-    COMECO_SEM_RESPOSTA.containsMatchIn(it) && (escrito.trim().endsWith('?') || PERGUNTA_CLARA.containsMatchIn(it))
+    COMECO_SEM_RESPOSTA.containsMatchIn(it) && (terminaEmPergunta(escrito) || PERGUNTA_CLARA.containsMatchIn(it))
 }
 
 /** Entrou na observação e desistiu: "OBS: não" só confundiria a cozinha. */

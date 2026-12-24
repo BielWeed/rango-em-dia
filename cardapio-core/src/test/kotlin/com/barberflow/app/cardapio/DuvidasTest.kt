@@ -386,10 +386,13 @@ class DuvidasTest {
         for (d in listOf(
             "a mistura e a mesma de ontem?", "o preco ainda e o mesmo?", "o tamanho e o mesmo?", "e a mesma massa?", "vcs repetem a mistura?",
             "o cardapio e o mesmo de ontem?", "o preco e o mesmo", "a mistura e a mesma",
+            "a carne e a mesma de ontem", "o feijao e o mesmo", "o almoco e o mesmo de ontem", "o mesmo endereco", "quero o mesmo endereco",
         )) for (temPedido in listOf(false, true)) assertEquals("$d $temPedido", EmPalavras.PEDIR, menuEmPalavras(d, loja, temPedido))
         for (d in listOf(
             "repetir", "o mesmo de sempre", "quero o mesmo", "manda o mesmo de ontem", "o mesmo de ontem", "igual ao ultimo", "pode repetir?",
             "da pra repetir o ultimo pedido?", "quero a mesma de ontem", "e o mesmo de sempre",
+            "vou querer o mesmo", "manda o mesmo de sempre no mesmo endereco", "o pedido e o mesmo de sempre", "quero talher e o mesmo de sempre",
+            "oi e o mesmo de sempre",
         )) assertEquals(d, EmPalavras.REPETIR, menuEmPalavras(d, loja))
     }
 
@@ -434,5 +437,14 @@ class DuvidasTest {
             "nao posso comer ai, entregam?", "nao posso comer aqui", "nao posso comer agora", "nao pode comer hoje", "tem leite?", "tem acucar?",
             "tem opcao vegana?", "quero sem carne", "nao posso ir buscar", "o que da pra comer?",
         )) assertFalse(d, falaDeRestricao(d, pizza))
+    }
+
+    @Test fun opcaoQueSoSeChamaSemGlutenNaoDesligaOAvisoDeSaude() {
+        val casa = marmita().let { c -> c.copy(lista = c.lista + OpcaoDaCasa("sg", "Sem glúten"), opcoes = c.opcoes + OpcaoDaEtapa("mis.sg", "mis", "sg")) }
+        for (d in listOf("minha filha so come sem gluten", "o molho e sem gluten?", "preciso de tudo sem gluten", "sem gluten?", "quero sem gluten")) {
+            assertTrue(d, falaDeRestricao(d, casa))
+        }
+        assertFalse(falaDeRestricao("sem gluten", casa)); assertFalse(falaDeRestricao("sem gluten.", casa))
+        assertTrue(falaDeRestricao("tem contaminacao cruzada?", casa)); assertTrue(falaDeRestricao("o oleo e contaminado?"))
     }
 }

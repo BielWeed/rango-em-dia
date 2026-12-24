@@ -714,7 +714,7 @@ class FechamentoTest {
     private fun avisoDoNumero(c: Fechando, nome: String) = "$nome é o número ${c.opcoes.indexOfFirst { it.startsWith(nome) } + 1}. Para escolher, mande o número."
 
     @Test fun nomeComInterrogacaoNaoMarcaNemSoma() {
-        for (dito in listOf("frango grelhado?", "tem frango grelhado?", "tem mistura de frango grelhado?")) {
+        for (dito in listOf("frango grelhado?", "tem frango grelhado?", "tem mistura de frango grelhado?", "Frango grelhado?!", "frango grelhado? \uD83D\uDE4F", "frango grelhado?.", "frango grelhado? ")) {
             val c = Fechando(marmita()).comeca().faz("Marmita", "M,")
             val antes = c.p.montagem
             val esperado = avisoDoNumero(c, "Frango grelhado")
@@ -734,7 +734,7 @@ class FechamentoTest {
         assertEquals(avisoDoNumero(direto, "Carne"), direto.avisos); assertTrue(direto.p.montagem.carrinho.isEmpty()); assertTrue(direto.p.montagem.escolhidos.isEmpty())
         // Borda, que soma preço.
         val borda = Fechando(pizza()).comeca().faz("Pizza", "Grande", "Calabresa")
-        for (dito in listOf("cheddar?", "tem borda de cheddar?")) {
+        for (dito in listOf("cheddar?", "tem borda de cheddar?", "cheddar?!")) {
             val antes = borda.p.montagem.rascunho; borda.diz(dito)
             assertEquals(dito, avisoDoNumero(borda, "Cheddar"), borda.avisos); assertEquals(dito, antes, borda.p.montagem.rascunho)
         }
@@ -742,7 +742,7 @@ class FechamentoTest {
 
     @Test fun perguntaQueORoboNaoSabeEnsinaAChamarACasa() {
         val sabe = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o número."
-        for (dito in listOf("serve quantas pessoas", "vem com talher?", "qual e o tamanho", "quantos pedacos", "o que vem", "e apimentado?")) {
+        for (dito in listOf("serve quantas pessoas", "vem com talher?", "qual e o tamanho", "quantos pedacos", "o que vem", "e apimentado?", "e apimentado?!")) {
             val c = Fechando(marmita()).comeca().faz("Marmita")
             c.diz(dito); assertEquals(dito, sabe, c.avisos); assertFalse(dito, c.falar.entendeu)
         }
@@ -756,7 +756,7 @@ class FechamentoTest {
 
     @Test fun perguntaNoEnderecoNaoViraARua() {
         val aviso = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o endereço."
-        for (dito in listOf("serve quantas pessoas?", "vem com talher", "quantos pedacos", "qual e o tamanho", "o que vem", "vem talher?")) {
+        for (dito in listOf("serve quantas pessoas?", "vem com talher", "quantos pedacos", "qual e o tamanho", "o que vem", "vem talher?", "vem talher?!", "vem talher? \uD83D\uDE4F")) {
             val c = marmitaPronta().faz("Fechar", "Entregar", "Centro"); c.diz(dito)
             assertEquals(dito, aviso, c.avisos); assertEquals(dito, Parte.ENDERECO, c.parte); assertEquals(dito, "", c.p.endereco.orEmpty()); assertFalse(dito, c.falar.entendeu)
         }
@@ -779,5 +779,21 @@ class FechamentoTest {
         outro.casa { l -> l.copy(minimoCents = 0, bairros = l.bairros.filter { it.id != "centro" }) }.faz("Fechar")
         assertEquals(Parte.RECEBER, outro.parte); assertFalse(outro.avisos, aviso in outro.avisos)
         outro.faz("Entregar"); assertEquals(Parte.BAIRRO, outro.parte); assertTrue(outro.avisos, aviso in outro.avisos)
+    }
+
+    @Test fun opcaoChamadaSemGlutenSozinhaEscolhe() {
+        val casa = marmita().let { c -> c.copy(lista = c.lista + OpcaoDaCasa("sg", "Sem glúten"), opcoes = c.opcoes + OpcaoDaEtapa("mis.sg", "mis", "sg", 0, ordem = 9)) }
+        val c = Fechando(casa).comeca().faz("Marmita", "M,"); c.diz("sem glúten")
+        assertEquals("aco", c.p.montagem.etapaId)
+    }
+
+    @Test fun nomeDaLinhaComInterrogacaoNaoTiraOItem() {
+        val c = marmitaPronta(marmita().comBebidas()).faz("Pedir mais", "Bebidas", "Água", "1", "Tirar um item")
+        assertEquals(Tela.QUAL_LINHA, c.p.montagem.tela)
+        val nome = c.opcoes.first().substringBefore(", R$")
+        for (dito in listOf("$nome?", "$nome?!", "tem $nome?")) {
+            c.diz(dito); assertEquals(dito, "$nome é o número 1. Para escolher, mande o número.", c.avisos); assertEquals(dito, 2, c.p.montagem.carrinho.size)
+        }
+        c.diz(nome); assertEquals(1, c.p.montagem.carrinho.size)
     }
 }

@@ -721,6 +721,7 @@ class ConversaDoRestauranteTest {
             "pedi sem cebola e veio com cebola", "veio só uma marmita", "tinha um cabelo na marmita",
             "o frango tava duro", "o pedido estava ruim", "só chegou uma marmita", "tem um cabelo na marmita", "mandaram uma marmita a menos",
             "recebi uma marmita que não é minha", "oi, a marmita tava muito salgada", "não achei bom", "não tava bom",
+            "eu tinha pedido sem cebola", "tinha pedido frango", "tinha pedido a marmita grande", "tinha pedido uma coca", "tinha pedido pra tirar a cebola",
         )) for ((casa, p) in recemEntregueEmQualquerCasa(passo)) {
             p.diz(fala); assertEquals("$casa $passo $fala", TextosDaCasa.PESSOA, p.fala); chamouACasa("$casa $passo $fala", p)
         }
