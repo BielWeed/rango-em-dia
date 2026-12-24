@@ -256,6 +256,25 @@ class NewOrderCardLetraGrandeTest : ShellHarness() {
         return created to activity
     }
 
+    /** Em tela estreita "PEDIDOS HOJE" quase cabe numa linha: ao quebrar em duas, a altura da fileira contava uma só e cortava o número. */
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h1200dp-xhdpi")
+    fun `number of orders of the day is whole on a narrow phone`() {
+        try {
+            for (letra in listOf(1f, 1.15f)) {
+                ShellTestActivity.fontScale = letra
+                val activity = if (letra == 1f) launch(null) else relaunch(null)
+                activity.shows("PEDIDOS HOJE", "VENDIDO")
+                val numero = roots(activity).flatMap { it.walk().toList() }
+                    .filter { no -> no.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "0" } }.minOf { it.size.height }
+                val linha = 42f * letra * activity.resources.displayMetrics.density
+                assertTrue("letra $letra: número cortado, $numero px de $linha", numero >= linha - 1f)
+            }
+        } finally {
+            ShellTestActivity.fontScale = null
+        }
+    }
+
     @Test
     fun `on 320dp at fontScale 2f aceitar stacks above recusar, both are whole and at least 44dp, and aceitar accepts order`() {
         val (created, activity) = openAtScale(2f)

@@ -299,15 +299,9 @@ class CasaFechadaReminderTest {
         }
     }
 
-    @Test fun `canal desligado, sem permissao ou falha ao entregar nao gastam o aviso`() {
+    @Test fun `sem permissao ou falha ao entregar nao gastam o aviso`() {
         val casa = casaFechada()
         assertFalse(reminder().notifyIfDue(casa, sp(24, 15, 0)))
-
-        // Canal desligado: não entrega e não gasta.
-        blockChannel(RobotAlerts.CHANNEL_PARADO)
-        assertFalse("canal bloqueado", reminder().notifyIfDue(casa, sp(25, 18, 10)))
-        assertNull(posted())
-        manager.deleteNotificationChannel(RobotAlerts.CHANNEL_PARADO)
 
         // Sem permissão: não entrega e não gasta.
         shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
@@ -320,6 +314,16 @@ class CasaFechadaReminderTest {
         // Liberou tudo: entrega agora o 1º aviso (não perdeu a chance do dia 25 nem gastou da cota de 2).
         assertTrue("entrega ao liberar", reminder().notifyIfDue(casa, sp(25, 18, 40)))
         assertTrue("ainda tem o 2º aviso no dia seguinte", reminder().notifyIfDue(casa, sp(26, 18, 10)))
+    }
+
+    /** Canal apagado e recriado volta bloqueado, como no Android: por isso o bloqueio tem teste próprio, sem desbloquear no meio. */
+    @Test fun `canal desligado nao entrega nem gasta o aviso`() {
+        val casa = casaFechada()
+        assertFalse(reminder().notifyIfDue(casa, sp(24, 15, 0)))
+        blockChannel(RobotAlerts.CHANNEL_PARADO)
+        assertFalse("canal bloqueado", reminder().notifyIfDue(casa, sp(25, 18, 10)))
+        assertNull(posted())
+        assertEquals(0, context.getSharedPreferences(CasaFechadaReminder.PREFS_FILE, Context.MODE_PRIVATE).getInt("avisos", 0))
     }
 
     @Test fun `stopRobotExtras limpa bandeja e arquivo de preferencias`() {
@@ -365,7 +369,8 @@ class CasaFechadaReminderTest {
             assertNull("robô desligado não avisa", posted())
 
             // Sem licença: não avisa.
-            MessagingSettings(context).operationalEnabled = true
+            // Ligar o robô sempre o deixa em pausa: tira a pausa, senão é ela que cala o aviso.
+            MessagingSettings(context).apply { operationalEnabled = true; paused = false }
             robotLicenseProvider = { false }
             RobotWatchdog.run(context)
             assertNull("sem licença não avisa", posted())
