@@ -77,6 +77,10 @@ object TextosDaCasa {
     /** Vai no recado da recusa e no "Meu pedido" de quem teve um Pix cancelado. */
     const val PIX_A_DEVOLVER = "Se você já fez o Pix, responda aqui para a casa devolver o valor."
 
+    /** Os avisos de Pix cancelado que uma resposta leva, cada um com a linha que diz qual pedido foi. `null`: nenhum. */
+    fun pixADevolverEm(fala: String): String? =
+        fala.lines().zipWithNext().filter { (_, pede) -> pede == PIX_A_DEVOLVER }.joinToString("\n\n") { (qual, pede) -> "$qual\n$pede" }.ifEmpty { null }
+
     /**
      * O robô não cancela pedido gravado: só a casa. [numero] `null`: há mais de um aberto, e não se sabe de qual ele fala. [montando]: ele
      * tinha outro pedido com itens, que não foi cancelado nem enviado.

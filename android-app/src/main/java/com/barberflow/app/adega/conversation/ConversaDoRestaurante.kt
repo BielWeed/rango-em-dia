@@ -81,15 +81,16 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     fun responder(antes: OrderConversationState, input: OrderInput, ctx: OrderTurnContext): OrderDecision {
         return when (val d = turno(antes, input, ctx)) {
-            is OrderDecision.Reply -> d.copy(next = naConta(d.next, ctx).copy(convidouPix = convidouPix(d)))
+            is OrderDecision.Reply -> d.copy(next = naConta(d.next, ctx).copy(convidouPix = convidouPix(d, input)))
             is OrderDecision.GravarPedido -> d.copy(state = d.state.copy(convidouPix = false))
             else -> d
         }
     }
 
-    /** Calado, o robô não disse nada depois do convite: ele continua valendo. */
-    private fun convidouPix(d: OrderDecision.Reply): Boolean =
-        if (d.reply == null) d.next.convidouPix else TextosDaCasa.PIX_A_DEVOLVER in (d.reply as? OrderReply.Texto)?.corpo.orEmpty()
+    /** Calado, ou respondendo só qual é a chave da casa para o outro pedido, o robô não tirou o convite da conversa: ele continua valendo. */
+    private fun convidouPix(d: OrderDecision.Reply, input: OrderInput): Boolean =
+        if (d.reply == null || (input.mediaKind == MediaKind.TEXT && pedeAChavePix(input.text) && d.next.convidouPix)) d.next.convidouPix
+        else TextosDaCasa.PIX_A_DEVOLVER in (d.reply as? OrderReply.Texto)?.corpo.orEmpty()
 
     /** A conversa entra na conta quando o robô chega a oferecer o pedido: casa recebendo e nenhum pedido em andamento. */
     private fun naConta(s: OrderConversationState, ctx: OrderTurnContext): OrderConversationState {
@@ -419,9 +420,17 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         s.convidouPix || (s.step == OrderStep.START && emAndamento(ctx).isNotEmpty() && ctx.pixCancelado?.let { canceladoHaPouco(it, ctx.now) } == true)
 
     /** Fora de uma pergunta, "sim", "já", "fiz" ou a chave. No meio de outro pedido, só a chave sozinha: "sim" pode ser da pergunta de agora. */
-    private fun respondeAoConvite(s: OrderConversationState, dito: String, loja: LojaNoTurno): Boolean =
-        if (s.step != OrderStep.START && s.step != OrderStep.MAIN_MENU && s.step != OrderStep.COMPLETE) SO_A_CHAVE.matches(dito)
-        else (DIZ_QUE_FEZ.matches(dito) || dito.count { it.isDigit() } >= 8 || CHAVE_EM_TEXTO.containsMatchIn(dito)) && !pedidoNovo(dito, loja)
+    private fun respondeAoConvite(s: OrderConversationState, dito: String, loja: LojaNoTurno): Boolean = when {
+        s.step == OrderStep.START || s.step == OrderStep.MAIN_MENU || s.step == OrderStep.COMPLETE ->
+            (DIZ_QUE_FEZ.matches(dito) || dito.count { it.isDigit() } >= 8 || CHAVE_EM_TEXTO.containsMatchIn(dito) || simEPedeAChave(dito)) && !pedidoNovo(dito, loja)
+        SO_A_CHAVE.matches(dito) -> true
+        // Ali o "sim" gravaria o pedido novo, ou iria para o papel da cozinha: na dúvida quem lê é a casa, e o carrinho espera. O "1" confirma.
+        s.step == OrderStep.PEDIDO && (s.pedido.parte == Parte.RESUMO || s.pedido.parte == Parte.OBSERVACAO) -> DIZ_QUE_FEZ.matches(dito) || ESTA_CERTO.matches(dito)
+        else -> false
+    }
+
+    /** "Sim, manda o pix": a frente responde ao convite, e o resto pede o dinheiro dele. */
+    private fun simEPedeAChave(dito: String): Boolean = COMECA_COM_SIM.replace(dito, "").let { it != dito && pedeAChavePix(it) }
 
     private fun canceladoHaPouco(cancelado: Order, agora: Long): Boolean = cancelado.cancelledAt?.let { agora - it < RESPOSTA_AO_CANCELAMENTO_MS } == true
 
@@ -897,7 +906,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun pixDoComprovante(s: OrderConversationState, ctx: OrderTurnContext): Order? {
         val (daRua, daCasa) = emAndamento(ctx).filter { it.paymentMethod == PaymentMethod.PIX }.partition { it.status == OrderStatus.OUT_FOR_DELIVERY }
         val parado = s.step == OrderStep.START || s.step == OrderStep.MAIN_MENU || s.step == OrderStep.COMPLETE
-        return if (ctx.pixCancelado != null) daCasa.firstOrNull().takeIf { parado } else daCasa.firstOrNull() ?: daRua.firstOrNull()
+        // A foto que responde ao "se você já fez o Pix, responda aqui" é do cancelado, e não do que está aberto.
+        return if (ctx.pixCancelado != null) daCasa.firstOrNull().takeIf { parado && !convidado(s, ctx) } else daCasa.firstOrNull() ?: daRua.firstOrNull()
     }
 
     /** Com o pedido na rua, a foto sem legenda pode ser da comida que chegou. */
@@ -1466,6 +1476,8 @@ private val DIZ_QUE_FEZ = Regex(
         "|feito|pronto|(?:(?:estou|to|tou|fico|estamos|ficamos) )?(?:no aguardo|aguardando)|aguardo)" +
         "(?:\\W+(?:aguardo|aguardando|no aguardo|estou|to|fico|pronto|ok|certo|sim|ja|fiz|eu|o|pix|isso|mesmo|claro|por favor|pf|pfv|favor|obrigad[oa]|moc[oa]|viu|foi|feito|hoje|ontem|agora|e|meu|dinheiro|valor))*\\W*",
 )
+private val ESTA_CERTO = Regex("\\W*(?:esta |ta )?certo\\W*")
+private val COMECA_COM_SIM = Regex("^\\W*(?:(?:sim+|isso|fiz|claro)\\W+)+")
 /** E-mail e chave aleatória. Celular, CPF e CNPJ são só números. */
 private const val CHAVE_ESCRITA = "[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+|[0-9a-f]{8}-?(?:[0-9a-f]{4}-?){3}[0-9a-f]{12}"
 private val CHAVE_EM_TEXTO = Regex(CHAVE_ESCRITA)
