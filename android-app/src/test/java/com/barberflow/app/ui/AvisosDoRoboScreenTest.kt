@@ -20,6 +20,7 @@ import com.barberflow.app.instalacao.WHATSAPP_BUSINESS_PACKAGE
 import com.barberflow.app.messaging.BlindWindowNotice
 import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.OrderAlerts
+import com.barberflow.app.messaging.RobotAlerts
 import com.barberflow.app.messaging.RobotWatchState
 import com.barberflow.app.messaging.StoppedWithoutWarning
 import com.barberflow.app.messaging.StoreRequestAlerts
@@ -50,6 +51,9 @@ class AvisosDoRoboScreenTest : ShellHarness() {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val asking = "O celular vai perguntar se o Rango em Dia pode mostrar notificações. " +
         "Toque em Permitir: é assim que o app te avisa se o robô parar."
+    private val semAvisos = "Avisos desligados: pedido novo não toca, e você não fica sabendo se o robô parar."
+    private val comAvisos = "Avisos ligados: o celular toca no pedido novo e avisa se o robô parar."
+    private val semPedidos = "Pedido novo não toca: o aviso \"Pedidos da casa\" está desligado ou sem som."
     private val guide = "Deixe as notificações do WhatsApp Business ligadas. Não silencie nem arquive conversa de cliente. " +
         "Conversa aberta na tela enquanto você digita, o robô não responde: é você atendendo."
 
@@ -130,7 +134,7 @@ class AvisosDoRoboScreenTest : ShellHarness() {
         val activity = launch(AppNavigationState().navigate(Destination.Tab(com.barberflow.app.ui.shell.MainTab.PEDIDOS)))
         activity.shows(
             "Robô atendendo",
-            "Avisos desligados: se o robô parar, você não fica sabendo.",
+            semAvisos,
             "Ligar avisos",
         )
     }
@@ -140,7 +144,7 @@ class AvisosDoRoboScreenTest : ShellHarness() {
         shadowOf(context as android.app.Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         val activity = launch(AppNavigationState().navigate(Destination.Tab(com.barberflow.app.ui.shell.MainTab.PEDIDOS)))
         activity.shows("Robô atendendo")
-        activity.doesNotShow("Ligar avisos", "Avisos desligados: se o robô parar, você não fica sabendo.")
+        activity.doesNotShow("Ligar avisos", semAvisos)
     }
 
     @Test fun `Ligar avisos asks for the permission through the system dialog while Android can still ask`() {
@@ -175,6 +179,31 @@ class AvisosDoRoboScreenTest : ShellHarness() {
         activity.shows("Robô atendendo")
         assertNull(shadowOf(activity).lastRequestedPermission)
         assertEquals(0, RobotWatchState(context).permissionRequests)
+    }
+
+    /** O que a dona lê hoje em letra miúda e cinza passa pela faixa de atenção que Pedidos já usa. */
+    @Test fun `Pedidos draws the alerts-off line in the attention style and says the order still rings when only Robo parou is off`() {
+        readyRobot(paused = false)
+        shadowOf(context as android.app.Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val pedidos = AppNavigationState().navigate(Destination.Tab(com.barberflow.app.ui.shell.MainTab.PEDIDOS))
+
+        // A dona tirou a permissão depois de tudo pronto.
+        val ligado = launch(pedidos)
+        ligado.shows("Robô atendendo")
+        assertTrue(texts(ligado).none { it.contains("não toca") })
+        alertsOff(askable = false)
+        val desligado = relaunch(pedidos)
+        desligado.shows(semAvisos, "Ligar avisos")
+        val faixa = desligado.findButton("Ligar avisos")
+        assertEquals("Em destaque", faixa.config.getOrNull(SemanticsProperties.StateDescription))
+        assertTrue("a frase e o botão são a mesma faixa", faixa.walk().any { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == semAvisos } })
+
+        shadowOf(context.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(true)
+        shadowOf(context as android.app.Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        blockChannel(RobotAlerts.CHANNEL_PARADO)
+        val soParou = relaunch(pedidos)
+        soParou.shows("Aviso desligado ou sem som no celular: Robô parou", "Ligar avisos")
+        assertTrue("o pedido toca", texts(soParou).none { it.contains("não toca") })
     }
 
     // ---------- Ligar o robô agora ----------
@@ -278,7 +307,8 @@ class AvisosDoRoboScreenTest : ShellHarness() {
         readyRobot(paused = false)
         shadowOf(context as android.app.Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         val activity = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)))
-        activity.shows("Avisos ligados: o celular te avisa se o robô parar", "Ferramentas de suporte")
+        activity.shows(comAvisos, "Ferramentas de suporte")
+        activity.doesNotShow("Ligar avisos")
         assertTrue(
             "recolhido: a frase do contador não existe na tela (decisão da dona, 17/12)",
             texts(activity).none { it.contains("sem avisar") },
@@ -286,12 +316,12 @@ class AvisosDoRoboScreenTest : ShellHarness() {
 
         activity.click("Ferramentas de suporte")
         activity.shows("O celular ainda não parou o robô sem avisar")
-        activity.shows("Avisos ligados: o celular te avisa se o robô parar")
+        activity.shows(comAvisos)
 
         shadowOf(context.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
         RobotWatchState(context).recordStoppedWithoutWarning(1_700_000_000_000L, keepAliveOn = true)
         val after = relaunch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)))
-        after.shows("Avisos desligados: se o robô parar, você não fica sabendo.", "Ferramentas de suporte")
+        after.shows(semAvisos, "Ligar avisos", "Ferramentas de suporte")
         assertTrue("de novo recolhido: escondido", texts(after).none { it.contains("sem avisar") })
         after.click("Ferramentas de suporte")
         after.shows("O celular parou o robô sem avisar 1 vez")
@@ -308,15 +338,15 @@ class AvisosDoRoboScreenTest : ShellHarness() {
         // "Pedidos da casa" desligado: a tela de Pedidos precisa dizer, senão o pedido novo chega calado.
         blockChannel(OrderAlerts.CHANNEL_ID)
         val orderBlocked = launch(AppNavigationState().navigate(Destination.Tab(com.barberflow.app.ui.shell.MainTab.PEDIDOS)))
-        orderBlocked.shows("Robô atendendo", "Aviso desligado ou sem som no celular: Pedidos da casa", "Ligar avisos")
-        orderBlocked.doesNotShow("Avisos desligados: se o robô parar, você não fica sabendo.")
+        orderBlocked.shows("Robô atendendo", semPedidos, "Ligar avisos")
+        orderBlocked.doesNotShow(semAvisos)
         unblockChannel(OrderAlerts.CHANNEL_ID)
 
         // Só "Clientes sem resposta" desligado: nenhuma faixa fixa em Pedidos.
         blockChannel(BlindWindowNotice.CHANNEL_ID)
         val blindBlocked = relaunch(AppNavigationState().navigate(Destination.Tab(com.barberflow.app.ui.shell.MainTab.PEDIDOS)))
         blindBlocked.shows("Robô atendendo")
-        blindBlocked.doesNotShow("Ligar avisos", "Avisos desligados: se o robô parar, você não fica sabendo.")
+        blindBlocked.doesNotShow("Ligar avisos", semAvisos)
         assertTrue(texts(blindBlocked).none { it.contains("Clientes sem resposta") })
         unblockChannel(BlindWindowNotice.CHANNEL_ID)
 
@@ -328,7 +358,7 @@ class AvisosDoRoboScreenTest : ShellHarness() {
             "Aviso desligado ou sem som no celular: Cliente pediu a casa",
             "Ligar avisos",
         )
-        storeBlocked.doesNotShow("Avisos desligados: se o robô parar, você não fica sabendo.")
+        storeBlocked.doesNotShow(semAvisos)
         storeBlocked.click("Ligar avisos")
         assertNull("permissão já concedida: não pede de novo", shadowOf(storeBlocked).lastRequestedPermission)
         val started = shadowOf(storeBlocked).nextStartedActivity
@@ -343,10 +373,12 @@ class AvisosDoRoboScreenTest : ShellHarness() {
 
         blockChannel(OrderAlerts.CHANNEL_ID)
         val orderBlocked = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)))
-        orderBlocked.shows("Aviso desligado ou sem som no celular: Pedidos da casa")
+        orderBlocked.shows(semPedidos, "Ligar avisos")
+        orderBlocked.click("Ligar avisos")
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, shadowOf(orderBlocked).nextStartedActivity?.action)
         orderBlocked.doesNotShow(
-            "Avisos desligados: se o robô parar, você não fica sabendo.",
-            "Avisos ligados: o celular te avisa se o robô parar",
+            semAvisos,
+            comAvisos,
         )
         unblockChannel(OrderAlerts.CHANNEL_ID)
 
@@ -354,16 +386,16 @@ class AvisosDoRoboScreenTest : ShellHarness() {
         val blindBlocked = relaunch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)))
         blindBlocked.shows("Aviso desligado ou sem som no celular: Clientes sem resposta")
         blindBlocked.doesNotShow(
-            "Avisos ligados: o celular te avisa se o robô parar",
-            "Avisos desligados: se o robô parar, você não fica sabendo.",
+            comAvisos,
+            semAvisos,
         )
 
         blockChannel(StoreRequestAlerts.CHANNEL_ID)
         val twoBlocked = relaunch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)))
         twoBlocked.shows("Avisos desligados ou sem som no celular: Cliente pediu a casa e Clientes sem resposta")
         twoBlocked.doesNotShow(
-            "Avisos ligados: o celular te avisa se o robô parar",
-            "Avisos desligados: se o robô parar, você não fica sabendo.",
+            comAvisos,
+            semAvisos,
         )
     }
 }

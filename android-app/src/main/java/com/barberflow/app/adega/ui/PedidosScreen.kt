@@ -36,7 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -540,19 +539,15 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             }
         }
 
-        // O robô responde, mas se parar a dona não fica sabendo: um toque religa os avisos (mesma frase do Funcionamento).
+        // O robô responde, mas o celular não avisa: um toque religa os avisos (mesma frase do Funcionamento).
         buildAlertsOffLine(robotStatus)?.let { line ->
             item(key = "alerts-off") {
-                Column {
-                    Text(
-                        text = line.text,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(onClick = enableAlerts, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(text = line.actionLabel, style = MaterialTheme.typography.labelLarge)
-                    }
-                }
+                PedidosActionBanner(
+                    text = line.text,
+                    actionLabel = line.actionLabel,
+                    highlighted = true,
+                    onClick = enableAlerts,
+                )
             }
         }
 
@@ -1559,7 +1554,7 @@ private fun PedidosActionBanner(
     text: String,
     actionLabel: String,
     onClick: () -> Unit,
-    /** Em destaque (teste grátis terminando): mesma paleta de "atenção" do resto do app. */
+    /** Em destaque (teste grátis terminando, avisos desligados): mesma paleta de "atenção" do resto do app. */
     highlighted: Boolean = false,
 ) {
     Surface(
@@ -1602,7 +1597,7 @@ private fun PedidosActionBanner(
     }
 }
 
-/** Linha "avisos desligados" da tela de Pedidos: só com o robô atendendo e o aviso de parada, de pedido ou de cliente pedindo a loja desligado. */
+/** Linha "avisos desligados" da tela de Pedidos: só com o robô atendendo e o aviso de pedido, de robô parado ou de cliente pedindo a casa desligado. */
 internal data class AlertsOffLine(val text: String, val actionLabel: String)
 
 internal fun buildAlertsOffLine(status: RobotStatus?): AlertsOffLine? {
