@@ -1239,8 +1239,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
                 if (dispatcher == null || dispatcher.isClosed) {
                     if (!settings.paused) {
                         try {
-                            settings.paused = true
-                            settings.diagnostic("Pausado: fila operacional indisponível.")
+                            settings.pauseForSafety("Pausado: fila operacional indisponível.")
                         } catch (error: RuntimeException) {
                             Log.w("BarberFlow", "a pausa não gravou: ${error.javaClass.simpleName}")
                         }

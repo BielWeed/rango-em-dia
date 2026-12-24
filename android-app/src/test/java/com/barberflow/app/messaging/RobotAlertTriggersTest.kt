@@ -433,6 +433,8 @@ class RobotAlertTriggersTest {
             service.onNotificationPosted(sbn(2, "oi", System.currentTimeMillis()))
             assertTrue(settings().paused)
             assertEquals(RobotAlerts.TEXT_FALHAS, requireNotNull(posted()).bigText())
+            assertTrue("a tela tem de concordar com o aviso: parou por segurança", settings().pausedForFailures())
+            assertEquals("Pausado: fila operacional indisponível.", settings().lastDiagnostic)
         } finally {
             controller.destroy()
         }
