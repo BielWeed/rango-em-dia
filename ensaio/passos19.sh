@@ -31,4 +31,5 @@ if [ $ACHOU = sim ]; then echo "  [OK] a casa le a alergia no cartao"; else echo
 echo "=== F: queixa que cita o prato"
 quem 106 "Queixa Teste"; d "oi"; d "Quele"; d "0"; d "marmita com bicho"; tem "visei a casa" "queixa de comida chama a casa"
 quem 107 "Nair Teste"; coca "Nair"; noresumo "Rua do Pote, 12"; e "observação"; d "quero mais uma marmita, a de ontem me fez mal"; tem "visei a casa" "queixa junto de pedido, na observacao, chama a casa"
+quem 108 "Olga Teste"; coca "Olga"; noresumo "Rua do Pote, 13"; e "observação"; d "muda o endereço para rua b 10, a de ontem veio fria"; tem "Não anotei esse recado" "queixa junto de mudar endereco: o cliente sabe que nao foi anotada"
 falhas
