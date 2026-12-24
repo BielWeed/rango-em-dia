@@ -58,12 +58,16 @@ private val QUER_SABER = Regex("\\b(saber|ver|quanto|aceita\\w*|tem|posso|qual|q
 
 /** "Quero pagar a marmita no pix" pergunta como paga; "quero 2 marmitas pra pagar no pix" já disse quantas quer, e é pedido. */
 private val QUER_PAGAR = Regex("\\b(quero|queria|pra|para) (eu )?pagar\\b")
-private val QUANTAS_E_PAGAR = Regex("\\b(\\d+|uma?|dois|duas|tres|meia)\\b.*\\bpagar\\b")
+private val QUANTAS = Regex("\\b(\\d+|uma?|dois|duas|tres|meia)\\b")
+
+/** Quantidade E prato antes do "pagar": em "manda um pix pra eu pagar a marmita", o "um" é do pix. */
+private fun quantasEPagar(dito: String, loja: LojaNoTurno): Boolean =
+    dito.substringBefore("pagar").let { antes -> QUANTAS.containsMatchIn(antes) && citaOCardapio(antes, loja) }
 
 /** Frase que afirma um pedido do cardápio (não é pergunta, pede e cita o cardápio): vence palavra solta de dúvida como "pix". */
 fun pedidoEmFrase(dito: String, loja: LojaNoTurno): Boolean =
     '?' !in dito && !ehPergunta(dito) && !QUER_SABER.containsMatchIn(dito) &&
-        (!QUER_PAGAR.containsMatchIn(dito) || QUANTAS_E_PAGAR.containsMatchIn(dito)) && !HORARIO.containsMatchIn(dito) && PEDIR_TALVEZ.containsMatchIn(dito) && citaOCardapio(dito, loja)
+        (!QUER_PAGAR.containsMatchIn(dito) || quantasEPagar(dito, loja)) && !HORARIO.containsMatchIn(dito) && PEDIR_TALVEZ.containsMatchIn(dito) && citaOCardapio(dito, loja)
 
 /** Falou de hora ou de outro dia ao pedir. "Troco para 100" e "Rua 12, 340" não são hora. */
 fun falaDeOutraHora(dito: String): Boolean = OUTRA_HORA.containsMatchIn(dito) && !HORARIO.containsMatchIn(dito)

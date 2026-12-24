@@ -368,9 +368,13 @@ class CasaFechadaReminderTest {
             RobotWatchdog.run(context)
             assertNull("robô desligado não avisa", posted())
 
-            // Sem licença: não avisa.
-            // Ligar o robô sempre o deixa em pausa: tira a pausa, senão é ela que cala o aviso.
+            // Sem licença: não avisa. Desligar apagou a anotação; anota de novo com licença, senão é a falta dela que cala o aviso.
+            // Ligar o robô sempre o deixa em pausa: tira a pausa pelo mesmo motivo.
             MessagingSettings(context).apply { operationalEnabled = true; paused = false }
+            RobotWatchdog.clock = { ontemManaus.toEpochMilli() }
+            RobotWatchdog.run(context)
+            assertNull(posted())
+            RobotWatchdog.clock = { hoje18h10Manaus.toEpochMilli() }
             robotLicenseProvider = { false }
             RobotWatchdog.run(context)
             assertNull("sem licença não avisa", posted())

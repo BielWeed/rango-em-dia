@@ -296,6 +296,11 @@ class DuvidasTest {
         assertTrue(pedidoEmFrase(frase, loja))
         assertTrue("quem avisa como vai pagar está pedindo", pedidoEmFrase("quero 2 marmitas, vou pagar no pix", loja))
         assertTrue(pedidoEmFrase("quero 2 marmitas pra pagar no pix", loja))
+        // O número é do pix, do pedido ou da informação, e não da marmita: continua dúvida.
+        for (fala in listOf(
+            "me manda um pix pra eu pagar a marmita", "manda o pix do pedido 12 pra eu pagar a marmita",
+            "quero uma informacao pra pagar a marmita no pix", "quero pagar 2 marmitas no pix",
+        )) assertFalse(fala, pedidoEmFrase(fala, loja))
         assertTrue(pedidoEmFrase("quero uma marmita, quero pagar no cartao", loja))
         assertEquals(EmPalavras.PEDIR, menuEmPalavras(frase, loja))
 
