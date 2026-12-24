@@ -195,4 +195,13 @@ class PixKeyTest {
         assertNull(normalizePixKey("12ABC34501DE36"))
         assertNull(normalizePixKey("ABCDEFGHIJKLMN"))
     }
+
+    /** O CNPJ dele está certo e a recusa mandava escrever CPF ou celular: ele não tinha como adivinhar o que faltava. */
+    @Test
+    fun `cnpj starting with zero says how to write it`() {
+        val cnpj = "Escreva o CNPJ com pontos e barra: 00.000.000/0001-00."; val geral = "Chave Pix inválida. Escreva o CPF com pontos ou o celular com (DDD)."
+        for (escrito in listOf("00000000000191", " 00000000000191 ")) { assertNull(normalizePixKey(escrito)); assertEquals(cnpj, erroDaChavePix(escrito)) }
+        assertEquals("00000000000191", normalizePixKey("00.000.000/0001-91"))
+        for (escrito in listOf("", "0000000000019", "000000000001911", "11222333000182", "0 15 34 99999-1234", "chave-invalida", "34999990059")) assertEquals(escrito, geral, erroDaChavePix(escrito))
+    }
 }

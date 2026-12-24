@@ -76,6 +76,13 @@ internal fun normalizePixKey(raw: String): String? {
     }
 }
 
+private const val CHAVE_INVALIDA = "Chave Pix inválida. Escreva o CPF com pontos ou o celular com (DDD)."
+private const val CNPJ_COM_ZERO = "Escreva o CNPJ com pontos e barra: 00.000.000/0001-00."
+
+/** O que dizer quando [normalizePixKey] recusa. O CNPJ que começa com 0 está certo, só falta escrever sem dúvida. */
+internal fun erroDaChavePix(raw: String): String =
+    if (raw.trim().let { it.length == 14 && it[0] == '0' && it.all { c -> c in '0'..'9' } }) CNPJ_COM_ZERO else CHAVE_INVALIDA
+
 /** Celular brasileiro com DDD que existe, com ou sem o 55 na frente. */
 private fun brazilianPhone(raw: String): String? {
     val (areaInParens, bareArea, number) = CELLPHONE.matchEntire(raw)?.destructured ?: return null

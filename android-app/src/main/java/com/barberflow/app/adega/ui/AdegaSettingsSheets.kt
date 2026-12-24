@@ -75,6 +75,7 @@ import com.barberflow.app.adega.domain.StoreHours
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.adega.domain.hasActiveNeighborhoodWithSameName
 import com.barberflow.app.mensagens.describePixKey
+import com.barberflow.app.mensagens.erroDaChavePix
 import com.barberflow.app.mensagens.normalizePixKey
 import com.barberflow.app.ui.FolhaSemVoltarProprio
 import com.barberflow.app.ui.VoltarDaFolha
@@ -85,7 +86,6 @@ import java.util.UUID
 private const val INVALID_MONEY_MESSAGE = "Valor inválido. Ex.: 7,00"
 private const val CITY_FEE_EXPLANATION =
     "Cobrada de quem mora fora dos bairros da lista. Deixe em branco para atender só os bairros da lista."
-private const val INVALID_PIX_KEY_MESSAGE = "Chave Pix inválida. Escreva o CPF com pontos ou o celular com (DDD)."
 private val UNCHECKED_SWITCH_TRACK = Color(0xFFD6D0C6)
 
 private data class WeekdayOption(
@@ -1047,7 +1047,7 @@ internal fun AdegaPixSheet(
                     trimmedKey == settings.pixKey && settings.pixKey.isNotEmpty() -> trimmedKey
                     else -> normalizePixKey(trimmedKey)
                 }
-                val nextKeyError = if (normalizedKey == null) INVALID_PIX_KEY_MESSAGE else null
+                val nextKeyError = if (normalizedKey == null) erroDaChavePix(trimmedKey) else null
                 keyError = nextKeyError
                 holderError = nextHolderError
                 sheetError = null
