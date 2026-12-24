@@ -79,7 +79,7 @@ internal class AvisoDeOlhar(context: Context) {
 
         fun texto(motivo: AttentionReason, pedido: Int? = null): String = when (motivo) {
             AttentionReason.HUMAN -> (if (pedido != null) "O último pedido é o #$pedido. " else "") + "Leia a conversa no WhatsApp: o robô já voltou a atender."
-            AttentionReason.PIX_RECEIPT -> "Confira no banco se o dinheiro caiu antes de aceitar o pedido."
+            AttentionReason.PIX_RECEIPT -> (if (pedido != null) "Pedido #$pedido: confira" else "Confira") + " no banco se o dinheiro caiu antes de liberar."
             AttentionReason.LOOP -> "Ele parou de responder nessa conversa. Responda no WhatsApp e, quando terminar, devolva ao robô na tela Clientes."
             AttentionReason.QUOTA -> "Foram muitas mensagens seguidas, e o robô parou nessa conversa. Responda no WhatsApp e, quando terminar, devolva ao robô na tela Clientes."
             else -> "Pode ser áudio, foto ou localização. Abra a conversa no WhatsApp. O robô continua atendendo."
