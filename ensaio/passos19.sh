@@ -20,12 +20,14 @@ echo "=== D: recado que chega certo"
 quem 103 "Rita Teste"; coca "Rita"; noresumo "Rua do Pote, 9"; e "observação"; d "mandar canudo"; e "observação"; d "não toca a campainha"; tem "canudo" "o primeiro recado continua"; tem "campainha" "o segundo soma"
 d "quero mais uma coca"; nao "mande 2 e escreva" "item novo nao vira recado"; e "observação"; d "troco pra 50"; tem "troco para R\$ 50,00" "troco no recado vale como troco"
 e Confirmar; tamb "canudo" "recado gravado"; igual "$(campo cashChangeForCents)" "5000" "troco gravado"
-quem 104 "Rui Busca"; coca "Ruan"; noresumo "Rua do Pote, 10"; e "observação"; d "eu vou buscar"; tem "Retirada" "vou buscar vira retirada"; tem "Total: R\$ 6,00" "sem a taxa"
+quem 104 "Rui Busca"; coca "Ruan"; noresumo "Rua do Pote, 10"; e "observação"; d "ok, vou buscar"; tem "Retirar em" "ok, vou buscar vira retirada"; tem "Total: R\$ 6,00" "sem a taxa"
 echo "=== E: alergia fica no pedido"
 quem 105 "Ana Teste"; coca "Anita"; e "Fechar pedido" Entregar Centro; d "a minha filha tem alergia a leite"; tem "alergia ou restrição alimentar" "chama uma pessoa"
+R1=$(robos 105); sleep 3; echo "  > e quero sem amendoim (robo calado)"; cli 105 "Ana Teste" "e quero sem amendoim"; sleep 15; igual "$(robos 105)" "$R1" "robo segue calado enquanto a casa nao responde"
 d "0"; echo "  depois do 0: $(ult | cut -c1-200)"; if ult | grep -q "Fazer pedido"; then e "Fazer pedido"; fi; if ult | grep -q "Continuar"; then e Continuar; fi
-if ult | grep -q "Rua, número"; then d "Rua do Pote, 11"; else e "Fechar pedido" Entregar Centro; d "Rua do Pote, 11"; fi; e "Está certo" "Dinheiro, sem troco"; tem "alergia a leite" "a alergia aparece no resumo"; e Confirmar; tamb "alergia a leite" "a alergia foi gravada no pedido"
-abre; if textos | grep -qi "alergia a leite"; then echo "  [OK] a casa le a alergia no cartao"; else echo "  (alergia fora da primeira tela; conferir a foto)"; fi; foto alergia19
+if ult | grep -q "Rua, número"; then d "Rua do Pote, 11"; else e "Fechar pedido" Entregar Centro; d "Rua do Pote, 11"; fi; e "Está certo" "Dinheiro, sem troco"; tem "alergia a leite" "a alergia aparece no resumo"; e Confirmar; tamb "alergia a leite" "a alergia foi gravada no pedido"; tamb "amendoim" "o segundo alimento, dito com o robo calado, tambem"
+abre; ACHOU=nao; for i in $(seq 1 14); do if textos | grep -qi "alergia a leite"; then ACHOU=sim; break; fi; sh input swipe 540 1600 540 900 400; sleep 1; done
+if [ $ACHOU = sim ]; then echo "  [OK] a casa le a alergia no cartao"; else echo "  [FALHOU] alergia nao aparece em Pedidos"; fi; foto alergia19
 echo "=== F: queixa que cita o prato"
 quem 106 "Queixa Teste"; d "oi"; d "Quele"; d "0"; d "marmita com bicho"; tem "visei a casa" "queixa de comida chama a casa"
 falhas

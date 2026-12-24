@@ -16,7 +16,7 @@ travou() { local t; t=$(sh cat /sdcard/u.xml | grep -o "text=\"[^\"]*isn[^\"]*re
 espera() { local i; for i in $(seq 1 ${2:-20}); do sh uiautomator dump /sdcard/u.xml > /dev/null; if sh cat /sdcard/u.xml | grep -q "text=\"$1"; then return 0; fi; travou; sleep 1; done; echo "NAO APARECEU: $1"; return 1; }
 tp() { espera "$1" ${2:-20}; toca "$1"; }
 # esc CHAT NOME TEXTO...: acha o numero da opcao na ultima fala do robo e responde com ele; "=x" manda x literal.
-esc() { local c="$1" n="$2" t o; shift 2; for t in "$@"; do case "$t" in =*) o="${t#=}";; *) o=$(falas "$c" | grep ROBO | tail -1 | tr '/' '\n' | grep -iE "^ *[0-9]+ .*$t" | head -1 | grep -oE '[0-9]+' | head -1); [ -n "$o" ] || { echo "  [NAO HA OPCAO: $t]"; return 1; };; esac; sleep 3; echo "  > $o ($t)"; diz "$c" "$n" "$o" 15 | cut -c10-1100; done; }
+esc() { local c="$1" n="$2" t o; shift 2; for t in "$@"; do case "$t" in =*) o="${t#=}";; *) o=$(falas "$c" | grep ROBO | tail -1 | tr '/' '\n' | grep -iE "^ *[0-9]+\)? .*$t" | head -1 | grep -oE '[0-9]+' | head -1); [ -n "$o" ] || { echo "  [NAO HA OPCAO: $t]"; return 1; };; esac; sleep 3; echo "  > $o ($t)"; diz "$c" "$n" "$o" 15 | cut -c10-1100; done; }
 junto () 
 { 
     local c="$1" n="$2" e="$3" q i;
