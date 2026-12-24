@@ -220,6 +220,45 @@ class CozinhaForaDoRoboTest {
         assertEquals("com vínculo já existente a agenda não é lida", 0, fonte.chamadas)
     }
 
+    /** O marido foi cadastrado com o telefone da cozinheira: o número da notificação é o dele, e ele é atendido. */
+    @Test
+    fun `customer registered with the kitchen phone is still served when the notification brings another phone`() = runBlocking<Unit> {
+        db.dao().saveClient(ClientEntity(id = "c-marido", name = "Seu Nilo", phone = "(34) 99999-1111"))
+        db.dao().saveMessagingBinding(
+            MessagingBindingEntity(
+                conversationId = chatCliente,
+                displayLabel = "Seu Nilo",
+                clientId = "c-marido",
+                paused = false,
+                lastSeenAt = baseClock - 60_000L,
+                detectedPhone = null,
+            ),
+        )
+
+        assertEquals(SendResult.Sent, processor().process(lote(chatCliente, "Seu Nilo", detectedPhone = "5534988882222")))
+        assertEquals(1, fake.sent.size)
+    }
+
+    /** A cozinheira já tinha escrito antes de a dona cadastrar o telefone: a agenda responde uma vez, e a resposta fica guardada. */
+    @Test
+    fun `kitchen that had already talked to the robot is recognized and the address book is read once`() = runBlocking<Unit> {
+        fonte.leitura = LeituraContatos.Lidos(contatos = listOf(contato(1L, "Dona Cida", "+55 34 99999-1111")), truncado = false)
+        db.dao().saveMessagingBinding(
+            MessagingBindingEntity(
+                conversationId = chatCozinha,
+                displayLabel = "Dona Cida",
+                clientId = null,
+                paused = false,
+                lastSeenAt = baseClock - 60_000L,
+                detectedPhone = null,
+            ),
+        )
+
+        repeat(3) { assertNull(processor().process(lote(chatCozinha, "Dona Cida", detectedPhone = null))) }
+        assertTrue("cozinha fica em silêncio", fake.sent.isEmpty())
+        assertEquals(1, fonte.chamadas)
+    }
+
     @Test
     fun `kitchen recognized by unique contact in address book when conversation is new and has no phone`() = runBlocking<Unit> {
         fonte.leitura = LeituraContatos.Lidos(

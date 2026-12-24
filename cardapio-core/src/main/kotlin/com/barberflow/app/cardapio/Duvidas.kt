@@ -52,8 +52,7 @@ fun falaDeOutraHora(dito: String): Boolean = OUTRA_HORA.containsMatchIn(dito) &&
 fun menuEmPalavras(dito: String, loja: LojaNoTurno, temPedido: Boolean = false): EmPalavras? = when {
     // "Não é na Rua Ipê, muda para a Rua Nova" e "esqueci uma coca" mexem no pedido que a casa já tem.
     temPedido && mudaOPedidoFeito(dito, loja) -> EmPalavras.RECADO
-    // "Quero fazer um pedido com nota fiscal" continua sendo pedido.
-    ASSUNTO_DA_CASA.containsMatchIn(dito) && !PEDIR_CLARO.containsMatchIn(dito) && !citaOCardapio(dito, loja) -> EmPalavras.PESSOA
+    assuntoDaCasa(dito, loja) -> EmPalavras.PESSOA
     NEGA.containsMatchIn(dito) -> null
     PESSOA.containsMatchIn(dito) -> EmPalavras.PESSOA
     PEDE_REPETIR.containsMatchIn(dito) -> EmPalavras.REPETIR
@@ -109,6 +108,10 @@ fun recadoDoPedido(dito: String, loja: LojaNoTurno): Boolean = when {
 
 /** Sem olhar o cardápio: parece mudança num pedido feito? Serve para não engolir a mensagem, e não para decidir a resposta. */
 fun falaDeMudanca(dito: String): Boolean = listOf(MUDANCA, ACRESCENTA, AO_ENTREGAR).any { it.containsMatchIn(dito) }
+
+/** Vaga, nota fiscal, boleto, fornecedor: é com a casa. "Quero fazer um pedido com nota fiscal" continua sendo pedido. */
+fun assuntoDaCasa(dito: String, loja: LojaNoTurno): Boolean =
+    ASSUNTO_DA_CASA.containsMatchIn(dito) && !PEDIR_CLARO.containsMatchIn(dito) && !citaOCardapio(dito, loja)
 
 /** Fala de pedir, pagar, entregar, horário ou de chamar alguém: vale responder mesmo com o menu ainda saindo. */
 fun dizAlgoDoMenu(dito: String): Boolean =

@@ -646,14 +646,29 @@ internal suspend fun lerAgendaParaReconhecer(db: AppDatabase, id: String, label:
     }
 }
 
+/** O que a agenda já respondeu sobre a cozinha, por nome e telefone: a agenda não é lida de novo a cada mensagem. Só na memória. */
+private object CozinhaNaAgenda {
+    private var fonte: ContatosFonte? = null
+    private val vistos = mutableMapOf<Pair<String, String>, Boolean>()
+
+    @Synchronized fun lembrar(de: ContatosFonte, chave: Pair<String, String>): Boolean? = vistos[chave].takeIf { fonte === de }
+
+    @Synchronized fun guardar(de: ContatosFonte, chave: Pair<String, String>, ehCozinha: Boolean) {
+        if (fonte !== de || vistos.size >= 500) vistos.clear()
+        fonte = de
+        vistos[chave] = ehCozinha
+    }
+}
+
 /**
- * Quando a notificação chega sem telefone (contato salvo com `@lid`) e a conversa ainda é nova, confere na agenda se o
- * nome corresponde a um único contato cujo telefone é o da cozinha. Sem permissão, leitura falhada, rótulo que não serve
- * ou nome repetido na agenda: na dúvida devolve falso para nunca silenciar um cliente por engano.
+ * Notificação sem telefone (contato salvo com `@lid`): o nome corresponde a um único contato, e o telefone dele é o da cozinha? Sem
+ * permissão, leitura falhada, rótulo que não serve ou nome repetido na agenda devolve falso, para nunca calar um cliente por engano.
  */
 internal suspend fun ehCozinhaNosContatos(label: String, telefoneDaCozinha: String): Boolean {
     val fonte = FonteDeContatos.atual ?: return false
     if (!isMatchableLabel(label)) return false
+    val chave = contactNameKey(label)
+    CozinhaNaAgenda.lembrar(fonte, chave to telefoneDaCozinha)?.let { return it }
     val leitura = try {
         fonte.ler()
     } catch (cancelado: CancellationException) {
@@ -661,10 +676,11 @@ internal suspend fun ehCozinhaNosContatos(label: String, telefoneDaCozinha: Stri
     } catch (_: Exception) {
         return false
     }
+    // Sem permissão ou com falha não fica guardado: a dona pode liberar os contatos daqui a pouco.
     val lidos = leitura as? LeituraContatos.Lidos ?: return false
-    val chave = contactNameKey(label)
-    val doNome = lidos.contatos.filter { contactNameKey(it.nome) == chave }
-    return contatosConfirmamCliente(doNome, telefoneDaCozinha)
+    val ehCozinha = contatosConfirmamCliente(lidos.contatos.filter { contactNameKey(it.nome) == chave }, telefoneDaCozinha)
+    CozinhaNaAgenda.guardar(fonte, chave to telefoneDaCozinha, ehCozinha)
+    return ehCozinha
 }
 
 private suspend fun precisaDaAgendaAoMudarRotulo(

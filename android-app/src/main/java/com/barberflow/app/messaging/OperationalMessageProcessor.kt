@@ -1452,9 +1452,9 @@ class OperationalMessageProcessor(
         processorHandles(event, conversationEngine)
 
     /**
-     * Confere se a conversa é da cozinha pelo telefone desta notificação, pelo telefone guardado no vínculo ou no cadastro
-     * ligado a ela, ou — só quando a conversa ainda é nova, o robô está ativo e veio sem telefone — pelo contato único da
-     * agenda com o mesmo nome. Assim chats `@lid` da cozinha ficam mudos e a agenda não é lida a cada mensagem de cliente.
+     * A conversa é da cozinha? Decide o primeiro telefone que existir: o desta notificação, o guardado na conversa, o do cadastro. O da
+     * notificação é o verdadeiro: cliente cadastrado com o número da cozinheira não pode ficar sem resposta por isso. Sem telefone nenhum
+     * (`@lid`), vale o contato único da agenda com o mesmo nome.
      */
     private suspend fun conversaDaCozinha(
         batch: OperationalBatch,
@@ -1462,27 +1462,12 @@ class OperationalMessageProcessor(
         hasRoutableInbound: Boolean,
         wasEnabled: Boolean,
     ): Boolean {
-        val telefoneDaCozinha = db.restaurante().casa()?.telefoneDaCozinha?.trim()?.takeIf { it.isNotEmpty() }
-            ?: return false
-        val telefoneDaNotificacao = batch.detectedPhone?.trim()?.takeIf { it.isNotEmpty() }
-        if (telefoneDaNotificacao != null && phonesMatchForComparison(telefoneDaCozinha, telefoneDaNotificacao)) {
-            return true
-        }
-        if (existingBinding != null) {
-            val telefoneDoVinculo = existingBinding.detectedPhone?.trim()?.takeIf { it.isNotEmpty() }
-            if (telefoneDoVinculo != null && phonesMatchForComparison(telefoneDaCozinha, telefoneDoVinculo)) {
-                return true
-            }
-            val telefoneDoCadastro = existingBinding.clientId
-                ?.let { db.dao().client(it) }
-                ?.takeIf { it.anonymizedAt == null }
-                ?.phone
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
-            return telefoneDoCadastro != null && phonesMatchForComparison(telefoneDaCozinha, telefoneDoCadastro)
-        }
-        if (telefoneDaNotificacao != null || !hasRoutableInbound || !wasEnabled) return false
-        return ehCozinhaNosContatos(batch.displayLabel, telefoneDaCozinha)
+        val telefoneDaCozinha = db.restaurante().casa()?.telefoneDaCozinha?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        val telefone = batch.detectedPhone?.trim()?.takeIf { it.isNotEmpty() }
+            ?: existingBinding?.detectedPhone?.trim()?.takeIf { it.isNotEmpty() }
+            ?: existingBinding?.clientId?.let { db.dao().client(it) }?.takeIf { it.anonymizedAt == null }?.phone?.trim()?.takeIf { it.isNotEmpty() }
+        if (telefone != null) return phonesMatchForComparison(telefoneDaCozinha, telefone)
+        return hasRoutableInbound && wasEnabled && ehCozinhaNosContatos(batch.displayLabel, telefoneDaCozinha)
     }
 
     private suspend fun hasPendingReplyOutbox(conversationId: String, outboxId: String): Boolean =

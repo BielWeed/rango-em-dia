@@ -1543,7 +1543,7 @@ class RestauranteWhatsAppTest {
         // Consulta a situação (passo MAIN_MENU, carrinho vazio) e agradece / reage / elogia.
         assertEquals(SendResult.Sent, say("meu pedido"))
         val antesSilencio = fake.sent.size
-        for (fala in listOf("obrigado", "👍", "chegou, tava uma delicia", "chegou certinho", "muito bom", "adorei")) {
+        for (fala in listOf("obrigado", "👍", "👍🏽", "❤️", "chegou, tava uma delicia", "chegou quentinha 😋", "obrigada, boa noite!", "muito bom", "adorei")) {
             assertNull("deveria calar em MAIN_MENU: $fala", say(fala))
         }
         assertNull("figurinha depois da entrega cala", say("💟 Figurinha", mediaKind = MediaKind.STICKER))
@@ -1594,7 +1594,11 @@ class RestauranteWhatsAppTest {
             assertFalse(isWaitingForStoreNow(db, chat))
         }
         // Contraexemplos de elogio: "nao", "?" e número nunca ficam calados.
-        for (naoElogio in listOf("nao tava bom", "chegou certinho?", "chegou 1")) {
+        // "Entregue" marcado por engano, emoji de quem não gostou e pedido novo ("quentinha" é também o nome do prato) também têm resposta.
+        val precisamDeResposta = listOf(
+            "nao tava bom", "chegou certinho?", "chegou 1", "estou aguardando", "aguardando", "nada bom", "😡", "👎", "chegou 👎", "uma quentinha", "boa noite pessoal",
+        )
+        for (naoElogio in precisamDeResposta) {
             assertEquals("não pode calar: $naoElogio", SendResult.Sent, say(naoElogio))
             assertEquals(SendResult.Sent, say("0"))
         }
@@ -1697,6 +1701,9 @@ class RestauranteWhatsAppTest {
         seedCasaDaPraca()
         assertEquals(SendResult.Sent, say("Oi"))
         assertHouseCalled("tem vaga de emprego?")
+        val nova = "wa:" + "e".repeat(64)
+        assertEquals(SendResult.Sent, say("Boa tarde, vocês têm vaga de motoboy?", conversationId = nova, label = "Rafa"))
+        assertTrue("primeira mensagem de número novo já chega à casa", isWaitingForStoreNow(db, nova))
         assertFalse(fake.sent.last().second, "Feijoada completa" in fake.sent.last().second)
 
         assertEquals(SendResult.Sent, say("0"))
@@ -1718,23 +1725,42 @@ class RestauranteWhatsAppTest {
         assertFalse(isWaitingForStoreNow(db, chat))
     }
 
-    /** Mensagem automática comprida ou com mais de 3 linhas citando "entrega" não puxa dúvida; pergunta curta em 3 linhas puxa. */
+    /** Mensagem automática comprida ou com mais de 6 linhas citando "entrega" não puxa dúvida; pergunta de gente em várias linhas puxa. */
     @Test
-    fun `long or four-line automated message mentioning delivery does not trigger faq while three short lines do`() = runBlocking<Unit> {
+    fun `long automated message mentioning delivery does not trigger faq while a person writing in several lines does`() = runBlocking<Unit> {
         seedCasaDaPraca()
         val comprida = "Olá! Seja bem-vindo ao atendimento automático da Empresa Exemplo. Nosso atendimento funciona de segunda a sábado das 8h às 18h. Para saber sobre entrega, digite 1."
         assertTrue("precisa passar de 160 caracteres", comprida.length > 160)
         assertEquals(SendResult.Sent, say(comprida))
         assertFalse("mensagem comprida não puxa resposta de entrega", "Entregamos em" in fake.sent.last().second)
 
-        val quatroLinhas = "Olá!\nTudo bem?\nVocês fazem entrega no Centro?\nQual a taxa?"
-        assertEquals(SendResult.Sent, say(quatroLinhas))
-        assertFalse("4 linhas não puxam resposta de entrega", "Entregamos em" in fake.sent.last().second)
+        val seteLinhas = "Menu\n1 Segunda via\n2 Planos\n3 Entrega\n4 Taxas\n5 Suporte\n6 Sair"
+        assertEquals(SendResult.Sent, say(seteLinhas))
+        assertFalse("7 linhas não puxam resposta de entrega", "Entregamos em" in fake.sent.last().second)
 
-        // Contraexemplo: pergunta de gente em 3 linhas curtas continua valendo.
-        val tresLinhas = "Olá!\nVocês entregam no Centro?\nQual a taxa?"
-        assertEquals(SendResult.Sent, say(tresLinhas))
-        assertTrue("3 linhas curtas devem responder a dúvida", "Entregamos em Centro" in fake.sent.last().second)
+        // Contraexemplo: gente escreve em várias linhas e pula linha. Linha em branco não conta.
+        assertEquals(SendResult.Sent, say("Olá!\n\nTudo bem?\n\nVocês entregam no Centro?\n\nObrigada"))
+        assertTrue("pergunta de gente é respondida", "Entregamos em Centro" in fake.sent.last().second)
+    }
+
+    /** No endereço, pergunta comprida ou em muitas linhas não pode virar a rua. */
+    @Test
+    fun `a long question at the address step is answered and never saved as the street`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart()
+        for (input in listOf("1", "1")) assertEquals(SendResult.Sent, say(input))
+        assertEquals(Parte.ENDERECO, pedido().parte)
+        assertEquals(SendResult.Sent, say("Oi\n\nMoça\n\nUma dúvida\n\nAntes de fechar\n\nEu queria saber\n\nSe puder\n\nVocês aceitam cartão?"))
+        assertTrue(fake.sent.last().second, "Aceitamos " in fake.sent.last().second)
+        assertEquals(Parte.ENDERECO, pedido().parte)
+    }
+
+    /** Casa fechada: vaga e nota fiscal chegam à casa do mesmo jeito. */
+    @Test
+    fun `job and invoice messages reach the house even while closed`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        RoomCasaRepository(db).fechar(soHoje = false, agora = java.time.Instant.ofEpochMilli(now))
+        assertHouseCalled("preciso de nota fiscal")
     }
 
 }
