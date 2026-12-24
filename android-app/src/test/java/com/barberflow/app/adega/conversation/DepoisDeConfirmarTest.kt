@@ -353,6 +353,20 @@ class DepoisDeConfirmarTest {
         }
     }
 
+    /** Cobrança em dobro ou suspeita de golpe: direto com a casa, sem a situação do pedido por cima. */
+    @Test fun queixaDeCobrancaVaiDiretoParaACasa() {
+        val dobrado = listOf("paguei", "já paguei", "pagamos", "eu paguei").flatMap { p -> listOf("dobrado", "em dobro", "duplicado", "duas vezes", "2x", "o pix duas vezes", "a mais", "o dobro").map { "$p $it" } }
+        val deNovo = listOf("tão me cobrando", "estão me cobrando", "o motoboy cobrou", "o entregador tá cobrando", "o motoboy quer cobrar", "me cobraram", "vocês me cobraram", "cobraram o pix").flatMap { c -> listOf("de novo", "outra vez", "novamente", "duas vezes").map { "$c $it" } }
+        val golpe = listOf("já paguei isso é golpe", "isso é golpe", "isso é golpe?", "paguei e é golpe", "caí num golpe", "isso é fraude", "já paguei e tão me cobrando", "o motoboy tá cobrando e eu já paguei", "cobrança em dobro", "veio cobrança duplicada", "cobrança indevida", "vou ter que pagar de novo?", "querem que eu pague de novo", "passou meu cartão duas vezes", "debitou duas vezes")
+        val erradas = mutableListOf<String>()
+        for ((nome, casa) in casas) for (lugar in lugares) for (forma in listOf(PaymentMethod.PIX, PaymentMethod.CARD, PaymentMethod.CASH)) for (fala in dobrado + deNovo + golpe) for (estado in estados) {
+            val r = diz(fala, lugar, casa, listOf(pedido(casa, estado, forma)))
+            if (!r.chamou || r.fala != TextosDaCasa.PESSOA) erradas += "$fala [$nome $lugar $forma $estado] ${r.fala.take(60)}"
+        }
+        assertTrue("${erradas.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
+        for (fala in listOf("já paguei", "paguei em 2x no cartão", "posso pagar em 2x?", "vocês cobram taxa?", "cobra entrega?", "quanto cobram a entrega?")) assertFalse(fala, diz(fala, OrderStep.COMPLETE, abertos = listOf(pedido(Casa(), pagamento = PaymentMethod.PIX))).fala == TextosDaCasa.PESSOA)
+    }
+
     /** O prato de cada casa vale o mesmo que a marmita: mesma resposta, mesmo passo, mesmo aviso. */
     @Test fun oPratoDeCadaCasaValeOMesmoQueAMarmita() {
         fun frases(um: String, varios: String, homem: Boolean): List<String> {

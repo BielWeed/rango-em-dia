@@ -1306,13 +1306,19 @@ private val DINHEIRO_DE_VOLTA = Regex(
     "\\b(pix|dinheiro|valor)\\b.*\\b(de volta|cai|cair|caiu)\\b|\\b(de volta|cai|cair|caiu)\\b.*\\b(pix|dinheiro|valor)\\b|\\bcade (o )?meu (pix|dinheiro|valor)\\b",
 )
 
-/** "Quero meu dinheiro", "paguei duas vezes", "me cobraram errado". "Já paguei" e "paguei em 2x" não entram. */
+/** "Quero meu dinheiro", "paguei dobrado", "tão me cobrando de novo", "isso é golpe". "Já paguei" e "paguei em 2x" não entram. */
 private val COBRANCA_ERRADA = Regex(
     "\\bquero (o )?meu (dinheiro|pix)\\b(?! (trocado|copia|chave|pra pagar|para pagar))" +
         "|\\b(paguei|pagamos)( (o|no|pix|pedido|cartao|isso|ja|sem|querer))* (duas vezes|2 vezes|2 ?x|a mais|em dobro)\\b" +
         "|\\b(mandei|mandamos|fiz|fizemos|enviei|transferi)( (o|um|esse|meu))? (pix|dinheiro|pagamento)( sem querer)? (duas vezes|2 vezes|2 ?x|em dobro|a mais)\\b" +
-        "|\\b(cobraram|cobrou|cobrado|descontaram|descontou)( (me|a gente|no|o|meu|cartao|pix|a taxa|a entrega))* (a mais|duas vezes|2 vezes|2 ?x|errado|em dobro)\\b",
+        "|\\b(cobraram|cobrou|cobrado|descontaram|descontou)( (me|a gente|no|o|meu|cartao|pix|a taxa|a entrega))* (a mais|duas vezes|2 vezes|2 ?x|errado|em dobro)\\b" +
+        "|\\b(paguei|pagamos)( (o|no|em|pix|pedido|cartao|isso|tudo|ja))* ($DOBRADO)\\b" +
+        "|\\bcobr(aram|ou|ando|ado|ar)( \\w+){0,3} (duas vezes|2 vezes|2 ?x|$DOBRADO)\\b|\\bcobranca (a mais|errada|$DOBRADO)\\b" +
+        "|\\b(me|nos) cobrando\\b|\\bcobr(ou|aram|ando|ar)\\b.*\\bja (paguei|pagamos)\\b|\\bja (paguei|pagamos)\\b.*\\bcobr(ou|aram|ando)\\b" +
+        "|\\b(debitou|debitaram|(passou|passaram) (o |no )?(meu )?cartao)( (o|no|do|meu|pix|cartao|valor))* (duas vezes|2 vezes|2 ?x|$DOBRADO)\\b" +
+        "|\\b(ter que|tenho que|preciso|que eu) pag(ar|ue) (\\w+ )?($DOBRADO)\\b|\\b(golpe|golpistas?|fraude)\\b",
 )
+private const val DOBRADO = "dobrad[oa]|duplicad[oa]|(em |o )?dobro|em duplicidade|indevid[oa]|repetid[oa]|de novo|outra vez|novamente"
 
 /** "Cadê meu Pix de volta?", "o Pix caiu?": só a casa olha o banco. Passa na frente de qualquer pergunta, como a alergia. */
 internal fun cobraDinheiro(normalizado: String): Boolean = DINHEIRO_DE_VOLTA.containsMatchIn(normalizado) || COBRANCA_ERRADA.containsMatchIn(normalizado)
