@@ -1,5 +1,5 @@
 name: Ensaio de som (Android 16)
-# P48. So o ramo ensaio-som, com grupo proprio: nao cancela nem e cancelado pelo ensaio normal.
+# P48 e P49. So o ramo ensaio-som, com grupo proprio: nao cancela nem e cancelado pelo ensaio normal.
 on:
   push:
     branches: [ensaio-som]
@@ -9,12 +9,25 @@ concurrency:
   group: ensaio-som
   cancel-in-progress: true
 env:
-  # A versao do controle: a entregue (teste-18).
+  # A versao do controle do Rango: a entregue (teste-18).
   ENTREGUE: 6ba87f4
 jobs:
   sonda:
+    name: sonda (API ${{ matrix.api }})
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 36
+            rodadas: A B C D E F G
+          # Celular antigo: so o controle e o grupo com resumo, para ver se o resumo muda alguma coisa la.
+          - api: 34
+            rodadas: A B
+    env:
+      API_ESPERADA: ${{ matrix.api }}
+      RODADAS: ${{ matrix.rodadas }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -33,7 +46,7 @@ jobs:
       - name: Sonda no simulado
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
-          api-level: 36
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_3a
@@ -48,14 +61,18 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: som-sonda
+          # Neste job nao existe o WhatsApp de mentira: as telas sao so da sonda.
+          name: som-sonda-${{ matrix.api }}
           if-no-files-found: warn
           path: |
             /tmp/ens/tudo.log
             /tmp/ens/alertas.log
             /tmp/ens/atencao.log
             /tmp/ens/resumo.md
+            /tmp/ens/som-*.png
   rango:
+    # DESLIGADO nesta rodada (so a sonda). Volta junto com o conserto: troque false por true e ENTREGUE pela versao a medir.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 80
     steps:

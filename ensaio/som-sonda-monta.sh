@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Monta a sonda no proprio GitHub: o mesmo codigo, um pacote por rodada (com.ensaio.sonda.<rodada>).
+# Monta a sonda no proprio GitHub: o mesmo codigo, um pacote por rodada (com.ensaio.sonda.a ate .g).
 set -e
 S=/tmp/ens; mkdir -p $S; cp ensaio/*.sh $S/
 R=$PWD/ensaio/sonda
@@ -8,7 +8,7 @@ mkdir -p /tmp/sonda/c; cd /tmp/sonda
 javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$J" -d c $(find $R/src -name '*.java')
 "$B/d8" --min-api 34 --lib "$J" --output . $(find c -name '*.class')
 keytool -genkeypair -keystore t.jks -storepass android -keypass android -alias s -keyalg RSA -validity 90 -dname "CN=sonda-local" 2>/dev/null
-for r in evento alarme eventoinsiste alarmeinsiste; do
+for r in a b c d e f g; do
   "$B/aapt2" link -I "$J" --manifest $R/AndroidManifest.xml --rename-manifest-package com.ensaio.sonda.$r -o $r.apk
   zip -q $r.apk classes.dex
   "$B/zipalign" -f 4 $r.apk $r-alinhado.apk

@@ -15,7 +15,7 @@ prepara_celular() {
   espera_ligar || aborta "o celular nao ligou"
   sdk=$(sh getprop ro.build.version.sdk)
   echo "imagem: API $sdk, Android $(sh getprop ro.build.version.release), $(sh getprop ro.build.fingerprint)"
-  [ "$sdk" = 36 ] || aborta "a imagem nao e API 36"
+  [ "$sdk" = "${API_ESPERADA:-36}" ] || aborta "a imagem nao e API ${API_ESPERADA:-36}"
   vira_root || aborta "sem root"
   sh settings put global auto_time 0; sh settings put global auto_time_zone 0; sh settings put global hide_error_dialogs 1
   sh setprop persist.sys.timezone America/Sao_Paulo
@@ -56,8 +56,11 @@ estado_do_som() {
 confere_ajuste() { local k; for k in notification_cooldown_enabled notification_cooldown_all; do if [ "$(sh settings get system $k)" != 1 ]; then falhou "ajuste $k desligado no fim: a medicao nao vale"; fi; done; }
 
 # Campos da linha notification_alert (EventLogTags.logtags): key, buzz, beep, blink, politeness, mute_reason.
-motivo() { case "$1" in 0) echo nenhum;; 32) echo "sem som";; 64) echo "atualizacao calada";; 512) echo "nao perturbe";; 1024) echo "outro do grupo";; 2048) echo "marcado mudo";; 4096) echo "avisos demais";; 8192) echo "outro toque insistente";; 32768) echo "descanso de notificacoes";; *) echo "codigo $1";; esac; }
-nome_estado() { case "$1" in 0) echo normal;; 1) echo abaixado;; 2) echo mudo;; *) echo "$1";; esac; }
+# Ate a API 34 sao so os quatro primeiros: estado e motivo ficam vazios.
+motivo() { case "$1" in "") echo -;; 0) echo nenhum;; 32) echo "sem som";; 64) echo "atualizacao calada";; 512) echo "nao perturbe";; 1024) echo "outro do grupo";; 2048) echo "marcado mudo";; 4096) echo "avisos demais";; 8192) echo "outro toque insistente";; 32768) echo "descanso de notificacoes";; *) echo "codigo $1";; esac; }
+nome_estado() { case "$1" in "") echo -;; 0) echo normal;; 1) echo abaixado;; 2) echo mudo;; *) echo "$1";; esac; }
+# O som que o aviso fez: sem beep e MUDO, qualquer que seja o estado (o agrupamento do Android 16 cala com estado "normal").
+veredito() { if [ "$BEEP" != 1 ]; then echo MUDO; elif [ "$ESTADO" = 1 ]; then echo abaixado; else echo normal; fi; }
 campos() { local c; T_AL=$(echo "$1" | awk '{print $1}'); c=${1#*\[}; c=${c%\]*}; IFS=, read -r CHAVE BUZZ BEEP BLINK ESTADO MUDO <<< "$c"; }
 marca() { MARCA=$(wc -l < $S/alertas.log); }
 novas() { tail -n +$((MARCA+1)) $S/alertas.log | tr -d '\r' | grep -F "notification_alert" | grep -F -- "$1"; }
@@ -80,13 +83,15 @@ na_bandeja() {
 volume_de() { awk -v t="$1" -v p=":$2:" 'index($0,"getSoundVolume") && index($0,p) && $1>=t-3 && $1<=t+1 {for(i=1;i<NF;i++) if($i=="vol:") v=$(i+1)} END{print (v==""?"-":v)}' $S/atencao.log; }
 detalhe() { awk -v a="$1" -v b="$2" '$1>=a-3 && $1<=b+2' $S/atencao.log | grep -E 'getSoundVolume|time delta|Playing sound|Not playing|active ' | sed 's/^ */    /' | cut -c1-200; }
 
-cabecalho() { { echo; echo "### $1"; echo; echo "| caso | aviso | intervalo medido | tocou | estado | motivo de mudo | volume no registro | na bandeja |"; echo "|---|---|---|---|---|---|---|---|"; } >> $S/resumo.md; }
+# avisos_de PACOTE: cada aviso ativo dele, com as marcas e o grupo que o Android deixou.
+avisos_de() { awk -v pk="pkg=$1 " '/^  Notification List:/{f=1;next} /^  (mMaxPackageEnqueueRate|mArchive|Enqueued Notification List)/{f=0} !f{next} /^    NotificationRecord\(/{d=index($0,pk)>0; if(d){split($0,x," tag="); split(x[2],y," importance="); o[++n]=y[1]}; next} d && /^      flags=/{v=$0; sub(/^ *flags=/,"",v); fl[n]=v} d && /^      groupKey=/{v=$0; sub(/^ *groupKey=/,"",v); gk[n]=v} END{for(i=1;i<=n;i++) printf "      aviso tag=%s | flags=%s | grupo=%s\n", o[i], fl[i], gk[i]; if(!n) print "      (nenhum aviso deste pacote na bandeja)"}' $S/dump.txt; }
+cabecalho() { { echo; echo "### $1"; echo; echo "| caso | aviso | intervalo medido | som | estado do descanso | motivo de mudo | volume no registro | na bandeja |"; echo "|---|---|---|---|---|---|---|---|"; } >> $S/resumo.md; }
 # anota CASO AVISO INTERVALO PACOTE LINHA: som e bandeja sao dois resultados separados.
 anota() {
-  local v tocou
+  local v
   campos "$5"; na_bandeja "$CHAVE"
-  tocou=nao; v="-"; if [ "$BEEP" = 1 ]; then tocou=sim; v=$(volume_de "$T_AL" "$4"); fi
-  echo "  [RESULTADO] $1, $2 (intervalo $3): tocou=$tocou estado=$(nome_estado $ESTADO) motivo='$(motivo $MUDO)' volume=$v | bandeja=$NB"
+  v="-"; if [ "$BEEP" = 1 ]; then v=$(volume_de "$T_AL" "$4"); fi
+  echo "  [RESULTADO] $1, $2 (intervalo $3): som=$(veredito) estado=$(nome_estado $ESTADO) motivo='$(motivo $MUDO)' volume=$v | bandeja=$NB"
   echo "    $5"
-  echo "| $1 | $2 | $3 | $tocou | $(nome_estado $ESTADO) | $(motivo $MUDO) | $v | $NB |" >> $S/resumo.md
+  echo "| $1 | $2 | $3 | $(veredito) | $(nome_estado $ESTADO) | $(motivo $MUDO) | $v | $NB |" >> $S/resumo.md
 }

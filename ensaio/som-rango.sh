@@ -102,7 +102,7 @@ par() {
   extra=$(outros_sons $ta $tb); if [ -n "$extra" ]; then falhou "par de ${alvo}s nao vale: outro aviso do Rango tocou no meio: $extra"; vale=0; fi
   if [ $vale = 1 ]; then
     VALIDOS=$((VALIDOS+1))
-    if [ "$ESTADO" != 0 ]; then COM_DEFEITO=$((COM_DEFEITO+1)); echo "  [RESULTADO] par de ${alvo}s: O DEFEITO APARECE (o 2o saiu $(nome_estado $ESTADO))"
+    if [ "$(veredito)" != normal ]; then COM_DEFEITO=$((COM_DEFEITO+1)); echo "  [RESULTADO] par de ${alvo}s: O DEFEITO APARECE (o 2o saiu $(veredito), motivo: $(motivo $MUDO))"
     else echo "  [RESULTADO] par de ${alvo}s: SEM ABAIXAMENTO"; fi
   fi
   detalhe $ta $tb
