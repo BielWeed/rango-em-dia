@@ -510,9 +510,8 @@ class OperationalMessageProcessor(
                     if (dao.insertEvent(InboundEventEntity(event.eventKey, currentTime)) != -1L) anotaCalado(loadedBinding, event)
                 }
                 RoomOrderSessionStore.retomarOuApagar(db, batch.identityHash, loadedBinding.clientId, currentTime)
-                dao.saveMessagingBinding(
-                    loadedBinding.copy(attentionReason = null, attentionAt = null, lastProcessedAt = maxOf(loadedBinding.lastProcessedAt, recusadoEm - 1L)),
-                )
+                // `lastProcessedAt` não anda: o que o cliente escreveu antes do recado e só chegar depois ninguém leu ainda.
+                dao.saveMessagingBinding(loadedBinding.copy(attentionReason = null, attentionAt = null))
                 ownerNotices += OwnerNotice.LeftWaiting(batch.identityHash)
                 // Sem pedido na conta: ela acabou de responder sobre ele. Alergia ainda por ler avisa sempre.
                 recadoPorLer(null)?.let { ownerNotices += it }

@@ -963,8 +963,8 @@ class RestauranteWhatsAppTest {
         assertEquals("só a mensagem nova tem resposta", antes + 1, fake.sent.size)
     }
 
-    @Test
-    fun `cart and allergy said while waiting survive the refusal message as they survive the zero`() = runBlocking<Unit> {
+    /** O primeiro pedido já foi entregue, o segundo está na casa e o terceiro está no carrinho. */
+    private suspend fun carrinhoComPedidoNaCasa() {
         seedCasaDaPraca()
         // Quem já recebeu um pedido pode montar outro com o segundo ainda na casa.
         reachSummary(); assertEquals(SendResult.Sent, say("1"))
@@ -974,6 +974,11 @@ class RestauranteWhatsAppTest {
         assertEquals(2, allOrders().size)
         say("Oi"); repeat(4) { if (RoomOrderSessionStore(db).load(chat)?.state?.pedido?.montagem?.carrinho.isNullOrEmpty()) say("1") }
         assertEquals(fake.sent.last().second, 1, pedido().montagem.carrinho.size)
+    }
+
+    @Test
+    fun `cart and allergy said while waiting survive the refusal message as they survive the zero`() = runBlocking<Unit> {
+        carrinhoComPedidoNaCasa()
         say("tenho alergia")
         assertTrue(isWaitingForStoreNow(db, chat)); avisos.clear()
         // O resto da frase chega junto com o recado.
@@ -983,6 +988,29 @@ class RestauranteWhatsAppTest {
         assertEquals("tenho alergia a camarão", pedido().observacao)
         assertEquals(1, pedido().montagem.carrinho.size)
         assertEquals("alergia a casa sempre lê", 1, avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().count { it.motivo == AttentionReason.HUMAN })
+    }
+
+    /** O WhatsApp às vezes entrega depois do recado o que o cliente escreveu antes dele: ninguém leu ainda. */
+    @Test
+    fun `allergy written before the refusal message and delivered after it is not lost`() = runBlocking<Unit> {
+        carrinhoComPedidoNaCasa()
+        say("tenho alergia a camarão"); assertTrue(isWaitingForStoreNow(db, chat))
+        val recado = casaRecusa()
+        processor().process(batch(recado)); assertFalse(isWaitingForStoreNow(db, chat))
+        now += 2_000L
+        processor().process(batch(event("tenho alergia a amendoim", time = recado.timestamp - 1_000L), recado))
+        val nota = pedido().observacao
+        assertTrue(nota, "camarão" in nota && "amendoim" in nota)
+    }
+
+    @Test
+    fun `pix paid before the refusal message and delivered after it still calls the house`() = runBlocking<Unit> {
+        pedidoEsperandoACasa()
+        val recado = casaRecusa()
+        processor().process(batch(recado)); avisos.clear()
+        now += 2_000L
+        assertEquals(SendResult.Sent, processor().process(batch(event("já fiz o pix", time = recado.timestamp - 1_000L), recado)))
+        assertTrue(isWaitingForStoreNow(db, chat)); assertTrue(avisos.any { it is OwnerNotice.StoreRequested })
     }
 
     @Test
