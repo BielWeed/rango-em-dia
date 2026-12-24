@@ -22,9 +22,6 @@ internal const val ASSIM = "assim"
 
 /** Escolha única tem páginas deste tamanho. Resposta com vários números sai sempre com a lista inteira (§4.3). */
 internal const val POR_PAGINA = 10
-/** Letras de descrição que cabem, somadas, numa lista de "vários de uma vez", que não tem páginas. */
-private const val MAX_DESCRICOES = 1_500
-
 /** Até este tanto de linhas, o carrinho inteiro aparece com o detalhe de cada uma. */
 private const val COM_DETALHE = 8
 
@@ -51,7 +48,7 @@ internal data class Desenho(
     val montando: List<String> = emptyList(),
 ) {
     fun fala(avisos: List<String>) =
-        Fala(avisos.filter { it.isNotEmpty() }.distinct(), titulo, corpo, opcoes.map { OpcaoDaFala(it.texto, it.grupo) }, extra, rodape, montando = montando)
+        Fala(avisos.filter { it.isNotEmpty() }.distinct(), titulo, corpo, opcoes.map { OpcaoDaFala(it.texto, it.grupo, it.token.startsWith("item:")) }, extra, rodape, montando = montando)
 }
 
 /** Escolha única: até [POR_PAGINA] opções por mensagem, e depois as de navegação. */
@@ -239,9 +236,8 @@ internal class Listas(private val casa: CasaNoTurno) {
         val temVolta = entradas(m).size > 1 || visiveis(categoria.cardapioId).size > 1
         // "Ver carrinho" vem na posição de saída de `lerEscolhas` e "Voltar" por último, só quando há para onde voltar.
         val saidas = verCarrinho(m) + if (temVolta) listOf(Opcao(VOLTAR, "Voltar")) else emptyList()
-        // Trinta itens com descrição comprida não cabem numa mensagem: aí fica só nome e preço em todos.
-        val comDescricao = itens.sumOf { it.item.descricao.length } <= MAX_DESCRICOES
-        fun descricao(i: Item) = if (comDescricao && i.descricao.isNotBlank()) "\n${limpo(i.descricao)}" else ""
+        // Se a lista não couber numa mensagem, [texto] deixa só nome e preço em todos.
+        fun descricao(i: Item) = if (i.descricao.isNotBlank()) "\n${limpo(i.descricao)}" else ""
         return Desenho(
             opcoes = itens.map { Opcao("item:${it.item.id}", "${limpo(it.item.nome)}, ${reais(it.item.precoCents ?: 0L)}${descricao(it.item)}") } + saidas,
             limite = Limite(if (saidas.isEmpty()) 1 else 0, itens.size),

@@ -347,10 +347,11 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
      * estar na página que ele não viu.
      */
     fun peloNome(p: Pedido, baloes: List<String>): List<String> {
-        return doNome(p, nomeSimples(baloes.singleOrNull() ?: return baloes))?.let { listOf(it) } ?: baloes
+        return doNome(p, baloes.singleOrNull() ?: return baloes)?.let { listOf(it) } ?: baloes
     }
 
-    private fun doNome(p: Pedido, escrito: String): String? {
+    private fun doNome(p: Pedido, balao: String): String? {
+        val escrito = nomeSimples(balao)
         if (escrito.none { it.isLetter() } || p.parte in SO_NUMERO || (p.parte == Parte.MONTANDO && p.montagem.tela == Tela.IDADE)) return null
         // Mudar o preço do bife não atrapalha quem escreveu "frango". Se mudou o que ele escolheu, quem avisa é a resposta pelo número.
         val agora = reexibir(p.copy(montagem = p.montagem.copy(lidos = emptyList()))) as? Andamento.Falar ?: return null
@@ -358,6 +359,12 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (agora.refeita || !mesmaLista) return null
         val nomes = agora.fala.opcoes.map { nomeSimples(it.texto.substringBefore(", ").removeSuffix(SO_SOZINHO).removeSuffix(" ✓")) }
         val temOutraPagina = (if (p.parte == Parte.MONTANDO) p.montagem.mostrados else p.mostrados).any { it == MAIS || it == ANTES }
+        // "Abertas" sozinho, na lista de categorias, é "Esfirras abertas". Com "?" é pergunta de horário.
+        if (p.parte == Parte.MONTANDO && escrito in ABERTA_OU_FECHADA && '?' !in balao) {
+            val fim = " " + escrito.removeSuffix("s")
+            p.montagem.mostrados.indices.filter { p.montagem.mostrados[it].startsWith("categoria:") && nomes[it].removeSuffix("s").endsWith(fim) }
+                .singleOrNull()?.let { return "${it + 1}" }
+        }
         // Só o preço sai: "Dinheiro, sem troco" e "Cebola, na calabresa" perdem o sentido cortados na vírgula.
         val cheios = agora.fala.opcoes.map { o -> semVirgula(nomeSimples(o.texto.lineSequence().first().substringBefore(", R$").substringBefore(", + R$").removeSuffix(" ✓"))) }
         cheios.indices.filter { cheios[it] == semVirgula(escrito) }.singleOrNull()?.let { return "${it + 1}" }
@@ -561,6 +568,8 @@ private fun LojaNoTurno.falaDeRetirar(nome: String): Boolean = PARA_RETIRAR.matc
 
 /** Na pergunta do endereço: quer a pergunta de antes. */
 private val QUER_VOLTAR = setOf("voltar", "volta", "voltar para o bairro", "mudar o bairro", "mudar bairro", "bairro errado")
+
+private val ABERTA_OU_FECHADA = setOf("aberta", "abertas", "fechada", "fechadas")
 
 /** Entrou na observação e desistiu: "OBS: não" só confundiria a cozinha. */
 private val SEM_RECADO = setOf("nao quero mais", "voltar", "volta", "nao", "nada", "nenhuma", "nenhum", "sem observacao", "nao quero", "nao precisa", "nao tenho", "deixa", "deixa pra la", "esquece")

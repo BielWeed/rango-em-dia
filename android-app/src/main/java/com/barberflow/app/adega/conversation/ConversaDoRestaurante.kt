@@ -123,7 +123,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (soCurta && (original.trim().length > MAX_DUVIDA_CARACTERES || linhas.size > MAX_DUVIDA_LINHAS)) return null
         // Quem abre a conversa já pedindo ("quero 2 marmitas, rua tal, pix") não perguntou nada: recebe o começo de sempre.
         val pronta = if (s.step == OrderStep.START && pedidoEmFrase(dito, loja)) null else respostaDaCasa(dito, loja, s.pedido.recebimento)
-        return listOfNotNull(pronta, TextosDaCasa.OUTRA_HORA.takeIf { falaDeOutraHora(dito) }).ifEmpty { null }?.joinToString("\n")
+        return listOfNotNull(pronta, TextosDaCasa.OUTRA_HORA.takeIf { falaDeOutraHora(dito, loja) }).ifEmpty { null }?.joinToString("\n")
     }
     private fun OrderDecision.Reply.contandoDuvida(s: OrderConversationState) = copy(next = next.copy(softErrorCount = s.softErrorCount + 1, invalidCount = s.invalidCount))
 
@@ -142,7 +142,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             ctx.pixCancelado != null && (PIX_DE_VOLTA.containsMatchIn(dito) || ((aberto != null || ctx.cancelado == null) && PAGOU.containsMatchIn(dito))) ->
                 pessoa(s, if (aberto?.paymentMethod == PaymentMethod.PIX) TextosDaCasa.PESSOA else TextosDaCasa.recado(ctx.pixCancelado.orderNumber))
             // Antes do "Meu pedido": "cadê meu pedido?" de um entregue não é consulta, é quem não recebeu.
-            entregue != null && naoChegou(dito) && !cobraDinheiro(dito) && !falaDeAlergia(dito) -> pessoa(s, TextosDaCasa.entregueNaoChegou(entregue.orderNumber))
+            entregue != null && (naoChegou(dito) || aindaEspera(dito)) && !cobraDinheiro(dito) && !falaDeAlergia(dito) -> pessoa(s, TextosDaCasa.entregueNaoChegou(entregue.orderNumber))
             isApagarCommand(dito) || falaDeAlergia(dito) || isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) || isMenuCommand(dito) -> null
             aberto != null && pedeCancelar(s, dito) -> pessoa(s, TextosDaCasa.pediuParaCancelar(emAndamento(ctx).singleOrNull()?.orderNumber))
             // "Passei o endereço errado" com pedido aberto segue como recado do pedido, se a regra de mudança (abaixo) for pegá-lo; reclamação do que chegou ("veio errado") continua PESSOA.
@@ -150,6 +150,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                 cobraDinheiro(dito) || (aberto != null && CANCELAR.containsMatchIn(dito)) -> pessoa(s, TextosDaCasa.PESSOA)
             // Queixa do que chegou vence o nome do prato: "tinha um cabelo na marmita" não é outra marmita.
             (entregue != null || aberto != null) && queixaDoQueChegou(dito) -> pessoa(s, TextosDaCasa.PESSOA)
+            // "O entregador foi grosso" tem "entreg", mas não pergunta taxa.
+            entregue != null && queixaDoEntregador(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             aberto == null && ctx.cancelado != null && respondeAoCancelamento(s, dito, ctx.cancelado, ctx.now) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
             aberto == null -> if (entregue != null && recadoDepoisDaEntrega(dito, loja)) pessoa(s, TextosDaCasa.PESSOA) else null
             // Antes de "já paguei" e "vai demorar?": responder a situação e engolir "troca o endereço" faria a entrega ir para a rua errada.
@@ -190,7 +192,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      */
     private fun recadoDepoisDaEntrega(dito: String, loja: LojaNoTurno): Boolean =
         ehRecado(VOCATIVO.replace(COMECA_SAUDANDO.replace(dito, ""), " ").trim()) && !SO_A_OPCAO.matches(dito) && !NAO_OBRIGADO.matches(dito) &&
-            respostaDaCasa(dito, loja) == null && !perguntaDeHorario(dito) && !SEM_RECADO.matches(dito) && !pedidoNovo(dito, loja)
+            respostaDaCasa(dito, loja) == null && !perguntaDeHorario(dito, loja) && !SEM_RECADO.matches(dito) && !pedidoNovo(dito, loja)
 
     private fun querComprar(dito: String): Boolean = PEDIR.containsMatchIn(dito) || PEDIDO_NOVO.containsMatchIn(dito) || PERGUNTA_DE_VENDA.containsMatchIn(dito) ||
         PERGUNTA_DO_DIA.containsMatchIn(dito) || SO_QUANTIDADE.matches(dito)
@@ -300,7 +302,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Número novo com pedido em andamento não monta outro. Quem é conhecido pode, e fica sabendo que são dois.
         limite(ctx)?.let { return menu(s, ctx, loja, listOf(TextosDaCasa.limite(it.orderNumber))) }
         val outro = emAndamento?.let { TextosDaCasa.outroAberto(it.orderNumber) }
-        val outraHora = TextosDaCasa.OUTRA_HORA.takeIf { falaDeOutraHora(dito) }
+        val outraHora = TextosDaCasa.OUTRA_HORA.takeIf { falaDeOutraHora(dito, loja) }
         if (escolha == 1) return aplicar(s, fazerPedido(s.pedido, ctx.habitual, loja).avisando(outro).avisando(outraHora), ctx, loja, chegou = true)
         val ultimo = ctx.ultimo ?: return menu(s, ctx, loja, listOf(TextosDaCasa.SEM_ULTIMO))
         return aplicar(s, repetirUltimo(ultimo.linhas, ultimo.perdidas, s.pedido, ctx.habitual, loja).avisando(outro), ctx, loja, chegou = true)
@@ -336,7 +338,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Dinheiro" na hora de pagar, "muda pra pix" no resumo e pedido inteiro na montagem não são dúvidas: o que falta é ensinar o número.
         // "Para as 19h" não responde nenhuma das duas, e calar seria deixar o cliente esperando para as 19h.
         val respondendo = !pergunta && (parte == Parte.PAGAMENTO || parte == Parte.RESUMO || (parte == Parte.MONTANDO && pedidoEmFrase(dito, loja)))
-        val resposta = if (parte == Parte.TROCO || (respondendo && !falaDeOutraHora(dito))) null
+        val resposta = if (parte == Parte.TROCO || (respondendo && !falaDeOutraHora(dito, loja))) null
             else duvida(s, escrito, dito, loja, soCurta = false)?.let { if (parte == Parte.RESUMO) it + CONTINUA_NO_RESUMO else it }
         fun responde(r: String) = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(r), ctx, loja).contandoDuvida(s).copy(aviso = r.removeSuffix(CONTINUA_NO_RESUMO))
         // "Obrigada" depois de escolher o bairro não é a rua: a pergunta volta, com o mesmo teto das dúvidas.
@@ -346,7 +348,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val recado = parte == Parte.OBSERVACAO && mexeNoPedido(normalizeCommand(escrito), loja)
         if ((parte == Parte.ENDERECO || parte == Parte.OBSERVACAO) && !recado && pergunta && escrito.none { it.isDigit() } && resposta != null) return responde(resposta)
         // "Entregar amanhã às 19h" na observação: o robô não marca hora, e aceitar calado seria prometer.
-        if (parte == Parte.OBSERVACAO && resposta != null && falaDeOutraHora(normalizeCommand(escrito))) return responde(TextosDaCasa.OUTRA_HORA)
+        if (parte == Parte.OBSERVACAO && resposta != null && falaDeOutraHora(normalizeCommand(escrito), loja)) return responde(TextosDaCasa.OUTRA_HORA)
         val a = responder(s.pedido, input.baloes, ctx.habitual, loja)
         if (a is Andamento.Confirmado) return OrderDecision.GravarPedido(s.copy(pedido = a.pedido).semErros())
         // "Aceita cartão?" no meio do pedido: responde e repete a pergunta de agora.
@@ -725,6 +727,14 @@ private val PERGUNTA_DE_QUEM_VAI_COMPRAR = Regex("\\b(cardapio|menu)\\b|\\bquant
 private val PERGUNTA_DO_DIA = Regex("\\bpromocao\\b|\\b(?<!meu )(?<!minha )(almoco|janta|jantar|prato) (de|do) (hoje|dia)\\b")
 private fun naoChegou(normalizado: String): Boolean = NAO_CHEGOU.containsMatchIn(normalizado) &&
     !PERGUNTA_DE_QUEM_VAI_COMPRAR.containsMatchIn(normalizado) && !PERGUNTA_DO_DIA.containsMatchIn(normalizado)
+/** Só depois de "Entregue": antes disso, "estou aguardando" é cortesia. */
+private val AINDA_ESPERA = Regex("\\b(estou|to|tou|estamos|continuo|ainda) (ainda )?(aqui )?(esperando|aguardando)\\b")
+private fun aindaEspera(normalizado: String): Boolean = AINDA_ESPERA.containsMatchIn(normalizado) &&
+    !PERGUNTA_DE_QUEM_VAI_COMPRAR.containsMatchIn(normalizado) && !PERGUNTA_DO_DIA.containsMatchIn(normalizado)
+private val QUEIXA_DO_ENTREGADOR = Regex(
+    "\\b(entregador|entregadora|motoboy|moto boy) (\\w+ ){0,3}(foi|estava|tava|era|deixou|largou|jogou|tratou|xingou|levou|esqueceu|entregou|nao|esta|ta)\\b",
+)
+private fun queixaDoEntregador(normalizado: String): Boolean = QUEIXA_DO_ENTREGADOR.containsMatchIn(normalizado)
 /** "Mais duas cocas": a mensagem é só a quantidade e o que é. "As duas cocas estavam quentes" não entra. */
 private val SO_QUANTIDADE = Regex(
     "\\W*((oi|ola|e|manda|me ve|mais)\\W+)*(dois|duas|tres|\\d{1,2}) " +
@@ -810,7 +820,12 @@ internal fun queixaDeOutroPedido(normalizado: String): Boolean =
 /** No menu, palavras que o robô sabe responder ou passar para a casa. O segundo balão ("oi" e logo "entregam no Centro?") não pode sumir. */
 internal fun temAssunto(normalizado: String): Boolean =
     dizAlgoDoMenu(normalizado) || reclama(normalizado) || CANCELAR.containsMatchIn(normalizado) || SITUACAO.containsMatchIn(normalizado) ||
-        naoChegou(normalizado) || naoQuerMais(normalizado) || naoQuerComMaisCoisa(normalizado) || queixaDoQueChegou(normalizado)
+        naoChegou(normalizado) || naoQuerMais(normalizado) || naoQuerComMaisCoisa(normalizado) || queixaDoQueChegou(normalizado) ||
+        aindaEspera(normalizado) || queixaDoEntregador(normalizado)
+
+/** Com o menu e um aviso ainda na fila: o que a casa precisa saber não pode ser engolido pelo balão seguinte. */
+internal fun naoPodeSumir(normalizado: String): Boolean = reclama(normalizado) || queixaDoQueChegou(normalizado) || naoQuerMais(normalizado) ||
+    naoQuerComMaisCoisa(normalizado) || naoChegou(normalizado) || aindaEspera(normalizado) || queixaDoEntregador(normalizado)
 private val PIX_DE_VOLTA = Regex("\\b(de volta|meu (pix|dinheiro|valor|reembolso)|cair|caiu|ja (fiz|paguei|mandei|transferi))\\b")
 /** "Já mandei a localização" não é pagamento; "já fiz o pix desse pedido" é, mesmo citando o pedido. */
 private val PAGOU = Regex(

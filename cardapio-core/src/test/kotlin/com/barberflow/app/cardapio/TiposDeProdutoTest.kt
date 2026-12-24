@@ -206,4 +206,13 @@ class TiposDeProdutoTest {
     }
 
     @Test fun nomesCurtosParaATela() = TipoDeProduto.entries.forEach { assertTrue(it.nome, it.nome.length <= 26); assertTrue(it.explica, it.explica.length <= 48) }
+
+    /** O tamanho da mensagem é quem decide: vinte descrições de 80 letras cabem, e sumiam todas. */
+    @Test fun vinteDescricoesCurtasAparecem() {
+        val c = esfirras()
+        val vinte = c.copy(itens = (1..20).map { c.itens.first().copy(id = "e$it", nome = "Esfirra $it", descricao = "y".repeat(80), ordem = it) })
+        val texto = Conversa(vinte).comeca().texto
+        assertEquals(20, texto.split("y".repeat(80)).size - 1)
+        assertTrue("${texto.length}", texto.length <= MAX_MENSAGEM)
+    }
 }

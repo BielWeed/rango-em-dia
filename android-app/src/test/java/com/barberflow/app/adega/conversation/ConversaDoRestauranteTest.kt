@@ -835,6 +835,24 @@ class ConversaDoRestauranteTest {
         for (fala in listOf("veio só duas cocas", "veio mal servido")) chamouACasa(fala, recemEntregue().diz(fala))
     }
 
+    @Test fun sobrasDaEntregaTambemChamamACasa() {
+        val naoChegou = "O pedido #14 consta como entregue. Avisei a casa para conferir e falar com você por aqui.\n\nPara fazer outro pedido, mande 0."
+        for (passo in passosComPedidoFeito) for (fala in listOf("estou aguardando", "tô esperando", "ainda aguardando")) {
+            val p = recemEntregue(passo).diz(fala); assertEquals("$passo $fala", naoChegou, p.fala); chamouACasa("$passo $fala", p)
+        }
+        for (passo in passosComPedidoFeito) for (fala in listOf("o entregador foi grosso", "o motoboy foi mal educado", "o entregador deixou no portão errado")) {
+            val p = recemEntregue(passo).diz(fala); assertEquals("$passo $fala", TextosDaCasa.PESSOA, p.fala); chamouACasa("$passo $fala", p)
+        }
+        for (fala in listOf("vocês têm entregador?", "quanto é a entrega?")) assertTrue(fala, recemEntregue().diz(fala).d.effects.isEmpty())
+        // Antes da entrega, quem espera continua sem resposta de casa chamada.
+        assertNull(depoisDoPedido().diz("estou aguardando").fala)
+        // Com o menu ainda na fila, o coordenador deixa passar.
+        for (fala in listOf("passei mal", "achei um cabelo na comida", "não quero mais", "estou aguardando", "o entregador foi grosso")) {
+            assertTrue(fala, naoPodeSumir(normalizeCommand(fala)))
+        }
+        for (fala in listOf("boa noite", "vocês entregam no centro?", "1")) assertFalse(fala, naoPodeSumir(normalizeCommand(fala)))
+    }
+
     @Test fun cobrancaDeDinheiroChamaACasa() {
         for (fala in listOf(
             "quero meu dinheiro", "quero o meu dinheiro", "quero meu pix", "paguei duas vezes", "paguei 2x", "paguei a mais", "mandei o pix duas vezes",

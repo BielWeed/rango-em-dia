@@ -697,4 +697,17 @@ class FechamentoTest {
         // Trocar o nome do que ele não escolheu não incomoda ninguém.
         assertEquals(2_700, noResumo().muda { it.daCasa("bife") { o -> o.copy(nome = "Bife a cavalo") } }.diz("1").fechado.totalCents)
     }
+
+    @Test fun abertasEFechadasEscolhemACategoria() {
+        var n = 0
+        val casa = montar(setOf("esfirra")) { "id${n++}" }.comTodosOsPrecos()
+        for ((dito, categoria) in listOf("abertas" to "Esfirras abertas", "Aberta" to "Esfirras abertas", "fechadas" to "Esfirras fechadas")) {
+            val c = Fechando(casa).comeca()
+            c.diz(dito)
+            assertEquals(dito, categoria, c.cardapio.categorias.first { it.id == c.p.montagem.categoriaId }.nome)
+        }
+        // Com "?", é pergunta de horário: a tela não anda.
+        val c = Fechando(casa).comeca(); val tela = c.p.montagem.tela
+        c.diz("abertas?"); assertEquals(tela, c.p.montagem.tela); assertNull(c.p.montagem.categoriaId)
+    }
 }

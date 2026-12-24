@@ -381,4 +381,42 @@ class DuvidasTest {
         assertEquals("Dá para retirar na casa.", respostaDaCasa(q, pausada, Recebimento.RETIRADA))
         assertFalse(respostaDaCasa(q, pausada)!!, "min." in respostaDaCasa(q, pausada)!!)
     }
+
+    @Test fun perguntarSeEOMesmoNaoRefazOUltimoPedido() {
+        for (d in listOf(
+            "a mistura e a mesma de ontem?", "o preco ainda e o mesmo?", "o tamanho e o mesmo?", "e a mesma massa?", "vcs repetem a mistura?",
+            "o cardapio e o mesmo de ontem?", "o preco e o mesmo", "a mistura e a mesma",
+        )) for (temPedido in listOf(false, true)) assertEquals("$d $temPedido", EmPalavras.PEDIR, menuEmPalavras(d, loja, temPedido))
+        for (d in listOf(
+            "repetir", "o mesmo de sempre", "quero o mesmo", "manda o mesmo de ontem", "o mesmo de ontem", "igual ao ultimo", "pode repetir?",
+            "da pra repetir o ultimo pedido?", "quero a mesma de ontem", "e o mesmo de sempre",
+        )) assertEquals(d, EmPalavras.REPETIR, menuEmPalavras(d, loja))
+    }
+
+    @Test fun esfirraAbertaNaoEHorario() {
+        var n = 0
+        val cardapio = montar(setOf("esfirra")) { "id${n++}" }.comTodosOsPrecos()
+        val e = Fechando(cardapio).loja
+        // Nome de prato com a palavra sai da frase antes de procurar o horário.
+        val sanduiche = cardapio.copy(itens = cardapio.itens + cardapio.itens.first().copy(id = "s", nome = "Sanduíche aberto"))
+        assertNull(respostaDaCasa("tem sanduiche aberto?", Fechando(sanduiche).loja))
+        for (d in listOf("quero 3 esfirras abertas de carne", "tem esfirra aberta?", "quais as esfirras fechadas?")) {
+            assertNull(d, respostaDaCasa(d, e)); assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, e))
+        }
+        assertTrue(pedidoEmFrase("quero 3 esfirras abertas de carne", e))
+        assertTrue(falaDeOutraHora("quero esfirras abertas pra amanha", e))
+        for (d in listOf("voces estao abertos?", "ta aberto?", "aberta?", "que horas fecham?", "estao fechados hoje?")) assertTrue(d, respostaDaCasa(d, e)!!.contains("agora, até as "))
+        assertNull(respostaDaCasa("como funciona a marmita?", loja)); assertEquals(EmPalavras.PEDIR, menuEmPalavras("como funciona a marmita?", loja))
+        for (d in listOf("funciona ate que horas?", "voces funcionam domingo?", "como funciona o horario de voces?")) assertTrue(d, respostaDaCasa(d, loja) != null)
+    }
+
+    @Test fun retirarIngredienteSemArtigoETirarDaComida() {
+        for (d in listOf("da pra retirar cebola?", "pode retirar tomate?")) {
+            assertTrue(d, mexeNoPedido(d, loja)); assertNull(d, respostaDaCasa(d, loja)); assertTrue(d, recebimentoFalado(d, loja).isEmpty())
+        }
+        for (d in listOf("da pra retirar hoje?", "posso retirar agora?", "posso retirar ai?")) {
+            assertFalse(d, mexeNoPedido(d, loja)); assertTrue(d, respostaDaCasa(d, loja) != null)
+        }
+        assertEquals(setOf(Recebimento.RETIRADA), recebimentoFalado("vou retirar ai", loja))
+    }
 }

@@ -15,6 +15,13 @@ private val PEDE_PARA = Regex(
     "\\b(quero|queria|gostaria de|posso|vou|vim) pedir (pra|para|que) (voces |vcs )?(tir|troc|mud|alter|coloc|retir|acrescent|adicion|inclu|deix|entreg)\\w*",
 )
 private val RETIRAR_ALGO = Regex("\\bretirar? (a|o|as|os) ([a-z]+)")
+/** Sem o artigo, só ingrediente conhecido é tirar da comida: "retirar hoje" e "retirar aí" continuam sendo buscar. */
+private val RETIRAR_SOLTO = Regex("\\bretirar? ([a-z]+)")
+private val LOGO_DEPOIS = Regex("^ ([a-z]+)")
+private val INGREDIENTES = (
+    "cebola tomate alface picles pimenta maionese queijo bacon azeitona milho ervilha molho salada feijao arroz farofa ovo alho pepino cenoura " +
+        "beterraba couve ketchup mostarda catupiry cheddar presunto coentro salsinha cebolinha oregano vinagrete batata"
+    ).split(' ').toSet()
 private val O_PEDIDO = setOf(
     "pedido", "encomenda", "comida", "compra", "lanche", "marmita", "quentinha", "pizza", "almoco", "janta", "jantar", "produtos", "coisas", "meu", "minha",
     "partir", "noite", "tarde", "que", "quanto", // "retirar a partir das 19h", "retirar à noite"
@@ -77,7 +84,18 @@ private val PERGUNTA_PAGAMENTO = Regex("\\b(aceita\\w*|tem|posso|qual|quais|como
 private val SO_PERGUNTA = Regex("\\besquec\\w+ (de )?(perguntar|saber)\\b")
 /** O que se diz a quem entrega. "Entrega na portaria" não é pergunta de taxa. */
 private val AO_ENTREGAR = Regex("\\b(portaria|porteir[oa]|campainha|interfone|portao)\\b")
-private val PEDE_REPETIR = Regex("\\b(repet\\w*|de sempre|o mesmo|a mesma|igual (a|o) (ultim[ao]|outr[ao]))\\b")
+private val PEDE_REPETIR = Regex("\\b(repet\\w*|de sempre|o mesmo|a mesma|igual (a|o|ao) (ultim[ao]|outr[ao]))\\b")
+/** "Pode repetir?", "quero o mesmo?": pede o último de novo mesmo dito como pergunta. */
+private val PEDE_PARA_REPETIR = Regex(
+    "\\b(repet(ir|ita)|repete (o|meu|esse|pra|para)|(quero|queria|gostaria de|manda|mandem|mandar|me ve|vou querer|pode|pode ser|da (pra|para)|tem como|faz|fazer) (o |a )?(mesm[oa]|de sempre))\\b",
+)
+/** "O preço é o mesmo", "é a mesma massa", "vcs repetem a mistura": compara, e não pede o último pedido de novo. */
+private val SO_COMPARA = Regex(
+    "\\b(precos?|valor(es)?|taxa|frete|tamanho|mistura|massa|cardapio|menu|sabor(es)?|recheio|molho|borda|tempero|salada|marmita|comida|pizza|horario|endereco|chave|numero|entregador) " +
+        "(\\w+ ){0,2}(e|eh|continua\\w*|segue|ta|esta|sao) (o |a |os |as )?mesm[oa]s?\\b" +
+        "|\\b(e|eh) (o |a )?mesm[oa] (preco|valor|taxa|tamanho|massa|mistura|cardapio|menu|sabor|recheio)\\b" +
+        "|\\brepetem\\b|\\b(mistura|cardapio|menu|comida) (\\w+ )?repete\\b",
+)
 private val PESSOA = Regex("\\b(falar com|atendente|alguem (ai|pode|me)|humano|gerente)\\b")
 /** Contratação, fiscal e comercial vão para a casa mesmo com "tem", "qual" ou "manda" na frase. "Trabalham com" fica de fora, e "marmita pro meu trabalho" é pedido. */
 private val ASSUNTO_DA_CASA = Regex(
@@ -90,6 +108,10 @@ private val PAGAMENTO = Regex("\\b(cartao|cartoes|credito|debito|pix|dinheiro|tr
 private val ENTREGA = Regex("\\b(taxas?|frete|entreg\\w+|bairros?|(pedido|valor) minimo|quanto tempo|demora\\w*)\\b")
 private val ONDE = Regex("\\b(onde (voces |vcs |vc |que )?(fica\\w*|e|sao)|(qual|passa) (e )?o endereco|endereco de voces|retira\\w*|buscar)\\b")
 private val HORARIO = Regex("\\b(que horas|horarios?|abert[oa]s?|fecham|fechad[oa]s|abre|abrem|(vao|vai|vamos|vcs|voces|ces|cs) (\\w+ )?abrir(?! (o |a )?port)|funciona\\w*)\\b")
+/** "Esfirra aberta" e "pastel de queijo fechado" são o formato da comida, e não a casa aberta ou fechada. */
+private val COMIDA_ABERTA = Regex("\\b(esfirras?|esfihas?|massas?|pastel|pasteis)( de [a-z]+)? (abert|fechad)[oa]s?\\b")
+/** "Como funciona a marmita?" é do cardápio. "Como funciona o horário?" continua com a palavra "horário". */
+private val COMO_FUNCIONA = Regex("\\bcomo (e que )?funciona\\w*(?= (o|a|os|as) )")
 /** Feriados, datas e dias futuros: o robô nunca responde sim nem não sobre outro dia. */
 private val OUTRO_DIA = Regex("\\b(amanha|natal|ano[ -]novo|feriados?|vespera|dia (0?[1-9]|[12][0-9]|3[01]))\\b")
 private val DIA_DA_SEMANA = Regex("\\b(segundas?|tercas?|quartas?|quintas?|sextas?|sabados?|domingos?)\\b")
@@ -118,10 +140,28 @@ private fun quantasEPagar(dito: String, loja: LojaNoTurno): Boolean =
 /** Frase que afirma um pedido do cardápio (não é pergunta, pede e cita o cardápio): vence palavra solta de dúvida como "pix". */
 fun pedidoEmFrase(dito: String, loja: LojaNoTurno): Boolean =
     '?' !in dito && !ehPergunta(dito) && !QUER_SABER.containsMatchIn(dito) &&
-        (!QUER_PAGAR.containsMatchIn(dito) || quantasEPagar(dito, loja)) && !HORARIO.containsMatchIn(dito) && PEDIR_TALVEZ.containsMatchIn(dito) && citaOCardapio(dito, loja)
+        (!QUER_PAGAR.containsMatchIn(dito) || quantasEPagar(dito, loja)) && !falaDeHorario(dito, loja) && PEDIR_TALVEZ.containsMatchIn(dito) && citaOCardapio(dito, loja)
 
 /** Falou de hora ou de outro dia ao pedir. "Troco para 100" e "Rua 12, 340" não são hora. */
-fun falaDeOutraHora(dito: String): Boolean = OUTRA_HORA.containsMatchIn(dito) && !HORARIO.containsMatchIn(dito)
+fun falaDeOutraHora(dito: String, loja: LojaNoTurno? = null): Boolean = OUTRA_HORA.containsMatchIn(dito) && !falaDeHorario(dito, loja)
+
+/** Pergunta de hora da casa. O nome do prato ou da categoria ("Esfirras abertas") sai da frase antes. */
+private fun falaDeHorario(dito: String, loja: LojaNoTurno?): Boolean {
+    if (!HORARIO.containsMatchIn(dito)) return false
+    var resto = COMIDA_ABERTA.replace(dito, " ")
+    loja?.casa?.cardapio?.let { c ->
+        resto = semNomes(resto, c.itens.filter { it.ativo }.map { it.nome } + c.categorias.filter { it.ativa }.map { it.nome })
+    }
+    return HORARIO.containsMatchIn(COMO_FUNCIONA.replace(resto, " "))
+}
+
+/** [texto] sem os [nomes] do cardápio, o mais comprido primeiro. */
+private fun semNomes(texto: String, nomes: List<String>): String = nomes.map(::nomeSimples).filter { it.length >= 3 }.sortedByDescending { it.length }
+    .fold(texto) { resto, nome -> resto.replace(Regex("\\b${Regex.escape(nome)}\\b"), " ") }
+
+/** "Quero o mesmo" repete. "O preço é o mesmo?" só pergunta, e não pode trocar o carrinho pelo último pedido. */
+private fun pedeRepetir(dito: String): Boolean = PEDE_REPETIR.containsMatchIn(dito) && !SO_COMPARA.containsMatchIn(dito) &&
+    (PEDE_PARA_REPETIR.containsMatchIn(dito) || !('?' in dito || ehPergunta(dito) || dito.startsWith("sera que")))
 
 /**
  * [dito] sem acento e em minúsculas. `null`: não dá para ter certeza, e o robô segue pedindo o número. [temPedido]: já há um pedido com a
@@ -133,8 +173,10 @@ fun menuEmPalavras(dito: String, loja: LojaNoTurno, temPedido: Boolean = false):
     assuntoDaCasa(dito, loja) -> EmPalavras.PESSOA
     NEGA.containsMatchIn(dito) -> null
     PESSOA.containsMatchIn(dito) -> EmPalavras.PESSOA
-    PEDE_REPETIR.containsMatchIn(dito) -> EmPalavras.REPETIR
+    pedeRepetir(dito) -> EmPalavras.REPETIR
     PEDIR_CLARO.containsMatchIn(dito) -> EmPalavras.PEDIR
+    // Perguntou se é o mesmo, sem resposta pronta para isso: o cardápio mostra o de hoje, e o carrinho fica como está.
+    PEDE_REPETIR.containsMatchIn(dito) && respostaDaCasa(dito, loja) == null -> EmPalavras.PEDIR
     // Pedido inteiro numa mensagem ("quero 2 marmitas..., pix") abre o cardápio em vez de responder dúvida de pagamento.
     pedidoEmFrase(dito, loja) -> EmPalavras.PEDIR
     respostaDaCasa(dito, loja) != null -> null
@@ -170,7 +212,14 @@ fun pedeParaMandar(dito: String, loja: LojaNoTurno): Boolean =
 
 /** "Pode retirar a cebola?" é tirar da comida. "Posso retirar o pedido?" e "retirar a marmita" são buscar na casa. */
 private fun pedeParaRetirar(dito: String, loja: LojaNoTurno): Boolean =
-    RETIRAR_ALGO.findAll(dito).any { val oQue = it.groupValues[2]; oQue !in O_PEDIDO && !citaOCardapio(oQue, loja) }
+    RETIRAR_ALGO.findAll(dito).any { val oQue = it.groupValues[2]; oQue !in O_PEDIDO && !citaOCardapio(oQue, loja) } ||
+        RETIRAR_SOLTO.findAll(dito).any { eIngrediente(it.groupValues[1], loja) }
+
+private fun eIngrediente(palavra: String, loja: LojaNoTurno): Boolean {
+    val c = loja.casa.cardapio
+    val daCasa = { c.itens.flatMap { it.retiraveis }.plus(c.opcoes.flatMap { it.retiraveis }).any { nomeSimples(it.nome) == palavra } }
+    return (palavra in INGREDIENTES || daCasa()) && !citaOCardapio(palavra, loja)
+}
 
 private fun avisaPagamento(dito: String) =
     (PAGAMENTO.containsMatchIn(dito) || "maqui" in dito) && AVISA_PAGAMENTO.containsMatchIn(dito) && !PERGUNTA_PAGAMENTO.containsMatchIn(dito)
@@ -182,7 +231,7 @@ private fun avisaPagamento(dito: String) =
 fun recadoDoPedido(dito: String, loja: LojaNoTurno): Boolean = when {
     mudaOPedidoFeito(dito, loja) -> true
     PEDIR_CLARO.containsMatchIn(dito) || PEDE_REPETIR.containsMatchIn(dito) -> false
-    listOf(PAGAMENTO, ENTREGA, ONDE, HORARIO).any { it.containsMatchIn(dito) } -> false
+    listOf(PAGAMENTO, ENTREGA, ONDE).any { it.containsMatchIn(dito) } || falaDeHorario(dito, loja) -> false
     else -> !citaOCardapio(dito, loja)
 }
 
@@ -230,6 +279,8 @@ private fun pedidoNovo(dito: String, loja: LojaNoTurno): Boolean =
         (VERBO_DE_PEDIR.containsMatchIn(dito) && citaOCardapio(dito, loja))
 
 private fun falaDeOutraCoisa(depois: String, loja: LojaNoTurno): Boolean {
+    // "Posso retirar tomate?" é tirar da comida, e não vir buscar.
+    if (LOGO_DEPOIS.find(depois)?.let { eIngrediente(it.groupValues[1], loja) } == true) return true
     val oQue = OBJETO.find(depois)?.groupValues?.last() ?: return false
     return oQue !in O_PEDIDO && oQue !in setOf("pe", "pouco", "de", "hora") && !citaOCardapio(oQue, loja)
 }
@@ -251,7 +302,7 @@ fun respostaDaCasa(dito: String, loja: LojaNoTurno, recebimento: Recebimento? = 
     if (PAGAMENTO.containsMatchIn(dito)) pagamentos(loja) else null,
     if (ENTREGA.containsMatchIn(dito)) entrega(dito, loja, recebimento) else null,
     if (ONDE.containsMatchIn(dito) && !pedeParaRetirar(dito, loja)) onde(dito, loja) else null,
-    if (HORARIO.containsMatchIn(dito)) respostaDeHorario(dito, loja) else null,
+    if (falaDeHorario(dito, loja)) respostaDeHorario(dito, loja) else null,
 ).ifEmpty { null }?.joinToString("\n")
 
 private fun pagamentos(loja: LojaNoTurno): String? = loja.pagamentos.sorted()
@@ -315,7 +366,7 @@ private fun retirada(loja: LojaNoTurno): String? = loja.retirada?.let { r ->
 }
 
 /** Fora do turno a casa não tem horário para responder, mas "que horas abre?" continua sendo pergunta de quem vai comprar. */
-fun perguntaDeHorario(dito: String): Boolean = HORARIO.containsMatchIn(dito)
+fun perguntaDeHorario(dito: String, loja: LojaNoTurno? = null): Boolean = falaDeHorario(dito, loja)
 
 fun horarioDaCasa(loja: LojaNoTurno): String? {
     // O [Momento] do turno não conta a pausa: quem está no meio do pedido termina. Quem pergunta "estão abertos?" precisa saber dela.
@@ -342,11 +393,5 @@ private fun falaDeOutroDia(dito: String, loja: LojaNoTurno): Boolean {
     if (OUTRO_DIA.containsMatchIn(dito)) return true
     if (!DIA_DA_SEMANA.containsMatchIn(dito)) return false
     // Um dia da semana que faz parte do nome de um item do cardápio não conta como pergunta sobre outro dia.
-    val semItens = loja.casa.cardapio.itens.asSequence()
-        .filter { it.ativo }
-        .map { nomeSimples(it.nome) }
-        .filter { it.length >= 3 }
-        .sortedByDescending { it.length }
-        .fold(dito) { texto, nome -> texto.replace(Regex("\\b${Regex.escape(nome)}\\b"), " ") }
-    return DIA_DA_SEMANA.containsMatchIn(semItens)
+    return DIA_DA_SEMANA.containsMatchIn(semNomes(dito, loja.casa.cardapio.itens.filter { it.ativo }.map { it.nome }))
 }

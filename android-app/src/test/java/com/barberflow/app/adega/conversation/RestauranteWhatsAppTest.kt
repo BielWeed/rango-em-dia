@@ -1034,6 +1034,16 @@ class RestauranteWhatsAppTest {
     }
 
     @Test
+    fun `not wanting it anymore behind a menu with a notice still reaches the house`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("oi"))
+        now += 60_000L
+        // O "1" responde o aviso de limite com o menu; o segundo balão chega antes de ele sair.
+        processor().process(batch(event("1", time = now - 300L), event("não quero mais", time = now)))
+        assertTrue("a casa precisa ser avisada", isWaitingForStoreNow(db, chat))
+    }
+
+    @Test
     fun `the erased data notice is not replaced by the next balloon`() = runBlocking<Unit> {
         seedCasaDaPraca()
         reachSummary(); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("apagar"))

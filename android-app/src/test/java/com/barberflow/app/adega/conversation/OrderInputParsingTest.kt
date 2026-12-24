@@ -74,6 +74,17 @@ class OrderInputParsingTest {
     }
 
     @Test
+    fun `order client name rejects questions and menu requests but keeps similar names`() {
+        for (frase in listOf(
+            "me manda o cardápio", "manda o cardápio", "ver o cardápio", "quais os sabores", "o que tem hoje", "serve quantas pessoas",
+            "vem com talher", "sem lactose", "quantos pedaços", "quantas vem", "quero ver os sabores",
+        )) assertNull(frase, parseOrderClientName(frase))
+        for (nome in listOf("Vera", "Verônica", "Semíramis", "Manuela", "Amanda", "Mandela", "Ana Vem", "Servílio", "Sem Hung")) {
+            assertEquals(nome, parseOrderClientName(nome))
+        }
+    }
+
+    @Test
     fun `normalizeCommand strips accents, case and extra spaces`() {
         assertEquals("cade meu pedido", normalizeCommand("  Cadê   MEU  Pedido "))
         assertEquals("apagar dados", normalizeCommand("APAGAR Dados"))
