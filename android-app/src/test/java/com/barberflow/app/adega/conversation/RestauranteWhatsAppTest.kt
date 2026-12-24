@@ -1102,6 +1102,32 @@ class RestauranteWhatsAppTest {
     }
 
     @Test
+    fun `closed house tells the order goes on and the next balloon still reaches the house`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1"))
+        RoomCasaRepository(db).fechar(soHoje = false, agora = java.time.Instant.ofEpochMilli(now))
+        assertEquals(SendResult.Sent, say("falta muito?"))
+        assertTrue(fake.sent.last().second, fake.sent.last().second.endsWith("Seu pedido continua valendo. Só não estamos recebendo pedido novo agora."))
+        now += 60_000L
+        processor().process(batch(event("cadê meu pedido?", time = now - 300L), event("pode deixar na portaria", time = now)))
+        assertTrue("a casa precisa ser avisada", isWaitingForStoreNow(db, chat))
+    }
+
+    @Test
+    fun `still waiting after the promised time reaches the house, even with the conversation started over`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1"))
+        assertNull("no prazo é cortesia", say("estou aguardando"))
+        assertFalse(isWaitingForStoreNow(db, chat))
+        now = requireNotNull(allOrders().single().order.previsaoAte) + 60_000L
+        assertHouseCalled("estou aguardando")
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("Passou da hora prevista."))
+        assertEquals(SendResult.Sent, say("0"))
+        now += 121 * 60_000L // a sessão vence, e a conversa volta ao começo
+        assertHouseCalled("faz duas horas que pedi e nada")
+    }
+
+    @Test
     fun `asking for the pix back right after the address is never glued to the address`() = runBlocking<Unit> {
         seedCasaDaPraca()
         reachCart()
