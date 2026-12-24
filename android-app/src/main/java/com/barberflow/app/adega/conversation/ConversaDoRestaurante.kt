@@ -237,15 +237,25 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     }
 
     /**
-     * O recado que o menu já leva para a casa, também no começo da conversa. "E aí" só abre a frase, e o "1" de "1 hora" não é a opção 1.
-     * "Oi, é a Joana" e "bom dia flor do dia" só cumprimentam. Mais estreito que no menu: "o que tem hoje?", "coca cola" e "serve quantas pessoas?" são de quem está comprando.
+     * O recado que o menu já leva para a casa, também no começo da conversa. "Oi" e "e aí" só abrem a frase ("oi, falta a coca"), e o "1"
+     * de "1 hora" não é a opção 1. Mais estreito que no menu: "o que tem hoje?", "coca cola" e "serve quantas pessoas?" são de quem está comprando.
      */
     private fun recadoNoAtraso(dito: String, loja: LojaNoTurno): Boolean {
         // Texto enorme não passa pelas regras de baixo, que são caras: segue como sempre.
-        if (dito.length > MAIOR_COBRANCA || CUMPRIMENTA.containsMatchIn(dito) || FALA_DE_COMPRA.containsMatchIn(dito) || agradeceOuElogia(dito, dito) || pedidoNovo(dito, loja)) return false
+        if (dito.length > MAIOR_COBRANCA || soSeApresenta(dito) || FALA_DE_COMPRA.containsMatchIn(dito) || agradeceOuElogia(dito, dito) || pedidoNovo(dito, loja)) return false
         val recado = TEMPO_DITO.replace(VOCATIVO.replace(COMECA_SAUDANDO.replace(dito, ""), " "), " hora ").trim()
         return ehRecado(recado) && !SO_A_OPCAO.matches(recado) && !RESPONDE_AO_MENU.containsMatchIn(recado) && !SEM_RECADO.matches(recado) && !dizOQueQuer(recado, loja) &&
             recadoDoPedido(recado, loja) && menuEmPalavras(recado, loja, temPedido = false, soCompra = false) == null
+    }
+
+    /** "Oi, é a Joana", "aqui é o Pedro", "bom dia flor do dia". "Oi, e a coca" não: sem acento, "é" e "e" são iguais, e a palavra decide. */
+    private fun soSeApresenta(dito: String): Boolean {
+        if (BOM_DIA_FLOR.matches(dito)) return true
+        val resto = COMECA_SAUDANDO.replace(dito, "")
+        val nome = DIZ_O_NOME.matchEntire(resto)?.groupValues?.last() ?: return false
+        // Sem cumprimento nem "aqui" ou "sou", "é a Joana" e "e a conta" não se distinguem: na dúvida, a casa lê.
+        val soTemE = resto.startsWith("e ")
+        return !(soTemE && resto == dito) && !COISA_DO_PEDIDO.matches(nome) && !NOME_DE_COMIDA.matches(nome)
     }
 
     /** "Coca cola", "10 mini coxinhas", "frango grelhado": começa pelo que quer comer. "E a pizza?" começa cobrando. */
@@ -964,8 +974,12 @@ private val COBRA_CURTA = Regex(
     "\\W*((oi|ola|opa|e ai|e|mas|gente|moca|moco|bom dia|boa tarde|boa noite)\\W+)*(((voces|vcs|ces) )?(nao )?(vai|vao) (me )?(entregar|mandar)( (o )?meu pedido)?( hoje| logo| ainda)?|" +
         "((voces|vcs|ces) )?(ja )?(entregaram|entregou|mandaram)( (o )?meu pedido)?|a (minha )?entrega|(o )?pedido( (numero |n |#)?\\d+)?(?=\\W*\\?))\\W*",
 )
-/** Abre com um cumprimento, ou só diz quem é. "É a Joana" sozinho não entra: sem acento, "e o motoboy?" seria igual. */
-private val CUMPRIMENTA = Regex("^\\W*(oi+|ola|opa|bom dia|boa tarde|boa noite)\\b|^\\W*(e ai\\W+)?(aqui e|(aqui )?(eu )?sou) (o|a) \\w+\\W*$")
+private val BOM_DIA_FLOR = Regex("\\W*bom dia,? flor( do dia)?\\W*")
+/** O nome é uma palavra só, e nada vem depois. Com "?" é pergunta. */
+private val DIZ_O_NOME = Regex("(?:aqui )?(?:e|eh|(?:eu )?sou) [oa] (\\w+)[^\\w?]*")
+private val COISA_DO_PEDIDO = Regex(
+    "moto\\w*|boy|rapaz|moc[oa]|menino|entreg\\w*|pedidos?|comida|almoco|janta|jantar|cafe|troco|talher(es)?|guardanapos?|sache|ketchup|maionese|gelo|nota|conta|valor|dinheiro|pix|cartao|maquin\\w*|endereco|brinde",
+)
 private val CHAMA_ALGUEM = Regex("^\\W*((oi|ola|opa|e ai|alo|gente|bom dia|boa tarde|boa noite)\\W+)*(tem )?alguem (ai|ae|me responde|responde)\\b")
 private val COMECA_COM_NUMERO = Regex("^\\W*(\\d+ ?x? ?[a-z]|(dois|duas|tres|quatro|cinco|seis|dez|doze|meia|meio|cento|duzia)\\b)")
 private val QUANTIDADE_ANTES = Regex("^\\W*(uma? )?(x )?")

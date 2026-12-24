@@ -1386,7 +1386,7 @@ class ConversaDoRestauranteTest {
             val p = atrasadoHa(passo, ate).diz(fala)
             assertTrue("$ate $passo $fala: ${p.fala}", p.d.effects.isEmpty() && p.s.step == OrderStep.MAIN_MENU && "1 Fazer pedido" in p.fala!!)
         }
-        for (fala in listOf("sou a Maria", "aqui é a Maria")) assertTrue(fala, atrasadoHa(OrderStep.START, "11:50").diz(fala).d.effects.isEmpty())
+        for (fala in listOf("sou a Maria", "aqui é a Maria", "aqui é o Pedro", "boa noite, aqui é o Pedro", "oi, eu sou o Pedro", "bom dia flor")) assertTrue(fala, atrasadoHa(OrderStep.START, "11:50").diz(fala).d.effects.isEmpty())
         for (fala in listOf("uma grande", "um pf", "me passa a lista", "rua das flores, 120")) {
             val p = atrasadoHa(OrderStep.START, "07:00").diz(fala)
             assertTrue("$fala: ${p.fala}", p.d.effects.isEmpty() && p.s.step == OrderStep.MAIN_MENU && "1 Fazer pedido" in p.fala!!)
@@ -1395,6 +1395,14 @@ class ConversaDoRestauranteTest {
         // O limite: 3 horas depois da hora prometida (agora são 12h).
         chamouACasa("até 3 horas", atrasadoHa(OrderStep.START, "09:00").diz("ninguém me avisou"))
         assertTrue(atrasadoHa(OrderStep.START, "08:59").diz("ninguém me avisou").d.effects.isEmpty())
+    }
+
+    /** O "oi" na frente não pode esconder a cobrança: só sai da regra quem diz o nome e nada mais. */
+    @Test fun cumprimentoNaFrenteNaoEscondeACobranca() {
+        for (passo in listOf(OrderStep.START, OrderStep.MAIN_MENU)) for (fala in listOf(
+            "oi, to aqui na frente esperando", "boa noite, esperando na esquina", "oi, falta a coca", "oi, num chegou", "oi, não vem mais?", "boa noite, estou esperando desde as 11h", "oi, ninguém responde",
+            "oi, e a coca", "oi, e a sobremesa", "oi, e o motoboy", "oi, sou a Maria e não chegou nada",
+        )) chamouACasa("$passo $fala", comPromessa(passo, "11:50").diz(fala))
     }
 
     @Test fun quemEstaComprandoComPedidoAtrasadoContinuaComORobo() {
