@@ -134,7 +134,7 @@ class ClosedStoreMediaAsIn034Test {
                                 // Desde a 0.4.5 da Adega o campo `rebuiltOutboxId` da referência se chama `screenOutboxId`; o resto do texto tem de ser igual.
                                 case.append(
                                     decision.toString().replace(", pedido=${Pedido()}", "").replace(", balao=null", "")
-                                        .replace(", avisoNaFila=null, avisoOutboxId=null", "").replace(", aviso=null)", ")").replace("screenOutboxId=", "rebuiltOutboxId="),
+                                        .replace(", avisoNaFila=null, avisoOutboxId=null", "").replace(", aviso=null, mesmaTela=false)", ")").replace("screenOutboxId=", "rebuiltOutboxId="),
                                 ).append('\n')
                                 val reply = (decision as? OrderDecision.Reply)?.reply
                                 if (reply != null) {
