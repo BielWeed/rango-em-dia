@@ -818,7 +818,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         val antigos = board.forgotten
         DialogoOpcoesCasa(
             titulo = (if (antigos.size == 1) "O pedido #${antigos.single().orderNumber}" else "Os ${antigos.size} pedidos") + " ${textoDosEsquecidos(antigos).replaceFirstChar { it.lowercase() }}?",
-            descricao = "Conta como venda. Se algum não saiu, cancele no próprio pedido.",
+            descricao = "A venda já está no dia em que você aceitou. Se algum não saiu, cancele no próprio pedido.",
             opcoes = listOf(
                 OpcaoDialogoCasa(if (antigos.size == 1) "Sim, ${textoDosEsquecidos(antigos).replaceFirstChar { it.lowercase() }}" else "Sim, todos", preenchido = true) {
                     encerrarAntigos = false

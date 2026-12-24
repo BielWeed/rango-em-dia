@@ -570,7 +570,7 @@ class PedidosScreenTest : ShellHarness() {
         val activity = launch(null)
         activity.shows("1 pedido de outro dia continua aberto.", "Foi entregue")
         activity.click("Foi entregue")
-        activity.shows("O pedido #1 foi entregue?")
+        activity.shows("O pedido #1 foi entregue?", "A venda já está no dia em que você aceitou. Se algum não saiu, cancele no próprio pedido.")
         assertEquals("um toque sozinho não vende nada", OrderStatus.ACCEPTED, runBlocking { OrderStore(db).order(created.order.id) }?.order?.status)
         activity.click("Sim, foi entregue")
         assertEquals(OrderStatus.DELIVERED, awaitDb({ OrderStore(db).order(created.order.id) }, { it?.order?.status == OrderStatus.DELIVERED })?.order?.status)
