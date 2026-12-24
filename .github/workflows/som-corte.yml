@@ -12,10 +12,10 @@ jobs:
   corte:
     name: corte (API 36)
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 100
     env:
       ENTREGUE: "10f99f540439"
-      LIMITE: 2100
+      LIMITE: 4800
     steps:
       - uses: actions/checkout@v4
       - name: Codigo da versao medida

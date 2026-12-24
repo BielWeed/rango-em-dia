@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # P49, sonda curta (API 36, 10f99f5 com um gancho de sonda que NAO vai ao dono): o que cala o pedido tocando, e como religar?
+#   P  PRIMEIRO: o aviso do pedido falta? 6 ciclos encerrando o aplicativo antes (como na sonda 1) e 6 sem encerrar, alternados.
+#      Quando faltar: resposta do robo, pedido no banco, fila de resposta, bandeja, registro do aplicativo e mais 60 s de espera.
+#   E  o canal do pedido com o som como CAMPAINHA (so na sonda): outro aplicativo ainda corta?
 #   K  controles: o toque do outro aviso sozinho ja acabou 15 s depois (entao "toca" aos 15 s so pode ser o nosso pedido).
 #   A  outro aplicativo (shell) toca 10 s depois do pedido; depois, repostar o mesmo pedido (sem e com cancelar).
 #   B  o mesmo com o WhatsApp de mentira; se ele nao sair com som, a sonda diz o motivo e segue.
@@ -71,7 +74,10 @@ prepara_pedido() {
   echo "--- preparando o pedido de ${NOME[$c]}"; quem $c "${NOME[$c]}"; coca "${NOME[$c]%% *}"
   e "Fechar pedido" Entregar Centro; d "Rua do Teste, 90"; e "Está certo" Pix; tem "Confirmar" "${NOME[$c]} parado no resumo"
   NUM[$c]=$(falas $c | grep ROBO | tail -1 | tr '/' '\n' | grep -iE "^ *[0-9]+\)? .*Confirmar" | head -1 | grep -oE '[0-9]+' | head -1)
-  [ -n "${NUM[$c]}" ] || aborta "o pedido de ${NOME[$c]} nao chegou ao Confirmar"
+  if [ -z "${NUM[$c]}" ]; then
+    if [ -n "$SEM_ABORTAR" ]; then falhou "o pedido de ${NOME[$c]} nao chegou ao Confirmar"; return 1; fi
+    aborta "o pedido de ${NOME[$c]} nao chegou ao Confirmar"
+  fi
 }
 confirma() { cli $1 "${NOME[$1]}" "${NUM[$1]}"; }
 
@@ -134,7 +140,9 @@ depois_de() { sleep 3; S3=$(som_agora); sleep 12; S15=$(som_agora); }
 resultado() { echo "  [RESULTADO] $1: $2"; echo "| $1 | $2 |" >> $S/resumo.md; }
 # A linha do aviso de chave $1 (pacote|id|tag) e se ele fez som. Deixa a linha em LINHA.
 linha_de() { LINHA=; BEEP=; MUDO=; espera_linhas "$1" 1 || return 1; LINHA=$(novas "$1" | head -1); campos "$LINHA"; }
-outro_app() { sh "cmd notification post -t 'Outro app' $1 'aviso com som'" > /dev/null; }
+# Como "shell": os comandos daqui rodam como root, que nao e um aplicativo, e o aviso dele nao aparecia.
+outro_app() { echo "    (outro app: $(sh "su shell cmd notification post -t 'Outro app' $1 'aviso com som' 2>&1" | tr '\n' ' ' | cut -c1-200))"; }
+sem_linha_do_shell() { sh dumpsys notification --noredact | grep -E 'com.android.shell|shell_cmd' | head -6 | cut -c1-220; }
 religa() {
   local modo=$1
   sh am broadcast -n $P/com.barberflow.app.messaging.ReligarSondaReceiver --es modo $modo > /dev/null
@@ -162,12 +170,72 @@ pedido_tocando() {
 }
 com_som() { [ "$BEEP" = 1 ]; }
 
+# ---------- P: o aviso do pedido falta? (vem primeiro) ----------
+# Espera ate $1 segundos pela linha do aviso de pedido novo, a partir da marca.
+espera_novo() { local i; for i in $(seq 1 $1); do if [ "$(unicas "$NOVO" | wc -l)" -ge 1 ]; then return 0; fi; sleep 1; done; return 1; }
+hora_de() { echo "$1" | awk '{print $1}'; }
+diagnostico() {
+  local c=$1
+  echo "    --- resposta do robo (ultimas falas)"; falas $c | tail -4 | cut -c1-500
+  echo "    --- pedidos no banco (numero, estado, criado)"; q "select orderNumber||' '||status||' '||createdAt from orders order by createdAt desc limit 3"
+  echo "    --- fila de resposta (estado, tentativas, criada, chave)"; q "select state||' '||attempts||' '||createdAt||' '||substr(deduplicationKey,1,60) from outbox order by createdAt desc limit 4"
+  echo "    --- conversa"; q "select * from conversation_sessions order by rowid desc limit 1" | cut -c1-600
+  echo "    --- aplicativo: pid antes $P0, agora $(sh pidof $P); hora do celular $(sh date +%s)"
+  echo "    --- leitor de avisos ligado (linhas com o app)"; sh dumpsys notification | grep -A4 -i 'live notification listeners' | grep -c robopedidos
+  echo "    --- diagnostico guardado"; sh "grep -h diagnostic $D/shared_prefs/messaging_safety.xml"
+  echo "    --- diario do robo"; sh dumpsys activity service $P/com.barberflow.app.messaging.WhatsAppNotificationService | tail -20 | cut -c1-220
+  echo "    --- bandeja"; sh dumpsys notification --noredact > $S/dump.txt; avisos_de $P
+  echo "    --- registro do aplicativo"; sh "logcat -d -v epoch --pid=$(sh pidof $P)" | grep -v -E 'libEGL|OpenGLRenderer|Choreographer|HWUI|gralloc' | tail -60 | cut -c1-260
+  echo "    --- o que o Android disse do aplicativo"; sh "logcat -d -v epoch" | grep -E "OwnerNotices|OrderAlerts|AndroidRuntime|(NotificationService|ActivityManager|ActivityTaskManager).*robopedidos" | tail -30 | cut -c1-260
+}
+declare -A FALTAS=([encerrando]=0 [aberto]=0)
+declare -A FEITOS=([encerrando]=0 [aberto]=0)
+ciclo() {
+  local n=$1 modo=$2 c pedidos t1 ta atraso linha resp i r0 estado
+  echo "=== P$n: $modo"
+  if [ $modo = encerrando ]; then limpa_bandeja; else sh input keyevent 3; fi
+  novo_chat; c=$C
+  SEM_ABORTAR=1; prepara_pedido $c; i=$?; SEM_ABORTAR=
+  if [ $i != 0 ]; then resultado "P$n ($modo)" "nao valeu: nao chegou ao Confirmar"; return; fi
+  sh input keyevent 3; P0=$(sh pidof $P); pedidos=$(npd); r0=$(robos $c); marca; confirma $c
+  if espera_novo 30; then linha=$(unicas "$NOVO" | head -1); else linha=; fi
+  for i in $(seq 1 20); do if [ "$(robos $c)" -gt "$r0" ]; then break; fi; sleep 1; done
+  t1=$(hora_de "$(novas "com.whatsapp.w4b|1|$c|" | head -1)")
+  resp=$(falas $c | grep ROBO | tail -1 | cut -c10-200)
+  estado=$(q "select orderNumber||' '||status from orders order by createdAt desc limit 1")
+  FEITOS[$modo]=$((FEITOS[$modo]+1))
+  echo "    resposta: $resp"
+  echo "    pedidos no banco: antes $pedidos, depois $(npd); o mais novo: $estado; pid antes $P0, agora $(sh pidof $P)"
+  if [ -n "$linha" ]; then
+    atraso=$(diferenca ${t1:-0} $(hora_de "$linha"))
+    resultado "P$n ($modo)" "aviso saiu ${atraso} s depois do 1; $(echo "$linha" | sed 's/^.*\[/[/' | cut -d, -f2-)"
+  else
+    FALTAS[$modo]=$((FALTAS[$modo]+1))
+    falhou "P$n ($modo): o aviso do pedido nao saiu em 30 s"
+    diagnostico $c
+    if espera_novo 60; then
+      ta=$(hora_de "$(unicas "$NOVO" | head -1)")
+      resultado "P$n ($modo)" "aviso ATRASADO: $(diferenca ${t1:-0} $ta) s depois do 1"
+    else
+      resultado "P$n ($modo)" "aviso NAO SAIU em 90 s; pedidos antes $pedidos, depois $(npd); o mais novo: $estado; resposta: $resp"
+      echo "    --- bandeja ao fim da espera"; sh dumpsys notification --noredact > $S/dump.txt; avisos_de $P
+    fi
+  fi
+}
+
+{ echo; echo "### P: o aviso do pedido falta? (10f99f5, API 36)"; echo; echo "| ciclo | resultado |"; echo "|---|---|"; } >> $S/resumo.md
+# Doze ciclos pedem mais nomes do que a lista tinha.
+NOMES+=("Ada" "Beto" "Cida" "Davi" "Eva" "Flavio" "Gabi" "Hugo")
+for n in 1 2 3 4 5 6; do ciclo $((2*n-1)) encerrando; ciclo $((2*n)) aberto; done
+resultado "P, total" "encerrando antes: faltou em ${FALTAS[encerrando]} de ${FEITOS[encerrando]}; sem encerrar: faltou em ${FALTAS[aberto]} de ${FEITOS[aberto]}"
+
+sh pm grant com.android.shell android.permission.POST_NOTIFICATIONS 2>&1 | head -2
 { echo; echo "### Sonda: o que cala o pedido tocando (10f99f5, API 36)"; echo; echo "| caso | resultado |"; echo "|---|---|"; } >> $S/resumo.md
 
 echo "=== K: o outro aviso sozinho"
 limpa_bandeja; marca; outro_app sonda-k
 if linha_de "|2020|sonda-k|" && com_som; then depois_de; resultado "K1: aviso do shell sozinho" "com som; 3 s: $S3; 15 s: $S15"; if [ $S15 != CALADO ]; then falhou "K1: o toque do shell ainda soa 15 s depois: os casos A nao valem"; fi
-else falhou "K1: o aviso do shell nao saiu com som: ${LINHA:-sem linha}"; fi
+else falhou "K1: o aviso do shell nao saiu com som: ${LINHA:-sem linha}"; sem_linha_do_shell; fi
 
 echo "=== A: outro aplicativo toca com o pedido tocando"
 if pedido_tocando A; then
@@ -211,6 +279,27 @@ if pedido_tocando C; then
   echo "    na bandeja:"; avisos_de $P
   religar_os_dois C
 fi
+
+echo "=== E: o canal do pedido com o som como campainha (so nesta compilacao de sonda)"
+campainha_tocando() { sh dumpsys audio > $S/audio.txt; grep 'AudioPlaybackConfiguration' $S/audio.txt | grep 'state:started' | grep -q 'USAGE_NOTIFICATION_RINGTONE'; }
+som_campainha() { if campainha_tocando; then echo toca; else echo CALADO; fi; }
+sh am broadcast -n $P/com.barberflow.app.messaging.ReligarSondaReceiver --es modo campainha > /dev/null
+sleep 2; if ! sh logcat -d -s SONDA:I -v raw | tail -1 | grep -q "modo campainha"; then falhou "E nao vale: o gancho nao ligou o modo campainha"; fi
+if pedido_tocando E; then
+  if campainha_tocando; then certo "E: o pedido toca com uso de campainha"; else falhou "E nao vale: o som do pedido nao esta como campainha"; fi
+  sleep 8; LINHA=; BEEP=; MUDO=; marca; outro_app sonda-e
+  if linha_de "|2020|sonda-e|"; then
+    echo "    $LINHA"; sleep 3; S3=$(som_campainha); sleep 12; S15=$(som_campainha)
+    resultado "E1: campainha, aviso de outro app com o pedido tocando" "o outro: $(veredito), motivo '$(motivo $MUDO)'; o pedido 3 s: $S3; 15 s: $S15"
+  else falhou "E1 nao vale: o aviso do shell nao gerou linha"; sem_linha_do_shell; fi
+  novo_chat; K=$C; sh am force-stop com.whatsapp.w4b; sleep 2; LINHA=; BEEP=; MUDO=; marca; cli $K "${NOME[$K]}" "oi"
+  if linha_de "com.whatsapp.w4b|1|$K|"; then
+    echo "    $LINHA"; sleep 3; S3=$(som_campainha); sleep 12; S15=$(som_campainha)
+    resultado "E2: campainha, mensagem do WhatsApp com o pedido tocando" "o WhatsApp: $(veredito), motivo '$(motivo $MUDO)'; o pedido 3 s: $S3; 15 s: $S15"
+  else falhou "E2 nao vale: a mensagem do WhatsApp nao gerou linha"; fi
+  echo "    na bandeja:"; sh dumpsys notification --noredact > $S/dump.txt; avisos_de $P
+fi
+sh am broadcast -n $P/com.barberflow.app.messaging.ReligarSondaReceiver --es modo normal > /dev/null
 
 confere_ajuste
 FRASE="Sonda: ver a tabela. 'toca' = o pedido segue tocando; CALADO = nada soando."
