@@ -30,7 +30,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         Parte.TROCO -> Desenho(titulo = "Troco para quanto?", corpo = total(p) + "Exemplo: ${notaAcima(p)}. Ou mande *voltar*.", rodape = false)
         Parte.OBSERVACAO -> Desenho(
             titulo = "Escreva sua observação.",
-            corpo = listOf("Ela não muda o preço. Mudou de ideia? Mande *voltar*.") + (if (p.observacao.isEmpty()) emptyList() else listOf("Para tirar a que já está no pedido, mande 1.")),
+            corpo = listOf("Ela não muda o preço. Mudou de ideia? Mande *voltar*.") + (if (p.observacao.isEmpty()) emptyList() else listOf("Recado de agora: \"${limpo(p.observacao)}\". O que você escrever entra junto. Para apagar, mande 1.")),
             rodape = false,
         )
         Parte.MUDAR -> Desenho(listOf(Opcao("mudar:entrega", "Entrega ou retirada"), Opcao("mudar:pagamento", "Pagamento"), Opcao(VOLTAR, "Voltar")), titulo = "O que quer mudar?")

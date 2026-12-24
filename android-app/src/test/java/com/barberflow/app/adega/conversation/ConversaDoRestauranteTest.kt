@@ -260,6 +260,20 @@ class ConversaDoRestauranteTest {
         }
     }
 
+    // ---- O recado chega certo
+
+    private fun noResumoDaEntrega() = naEntrega().diz("1", "1", "Rua das Flores, 120", "1", "1").also { assertEquals(it.fala, Parte.RESUMO, it.s.pedido.parte) }
+
+    @Test fun vouBuscarNaObservacaoViraRetiradaSemResponderOutraCoisa() {
+        val p = noResumoDaEntrega().diz("2", "vou buscar")
+        assertEquals(p.fala, Recebimento.RETIRADA, p.s.pedido.recebimento); assertEquals(Parte.RESUMO, p.s.pedido.parte); assertEquals("", p.s.pedido.observacao)
+    }
+
+    @Test fun oSegundoRecadoSomaEOkNaoViraRecado() {
+        val p = noResumoDaEntrega().diz("2", "sem cebola", "2", "manda talher", "2", "ok")
+        assertEquals("sem cebola; manda talher", p.s.pedido.observacao); assertEquals(Parte.RESUMO, p.s.pedido.parte)
+    }
+
     @Test fun pedidoEsquecidoDeOutroDiaNaoEhMaisAssunto() {
         val p = depoisDoPedido().apply { abertos = abertos.map { it.copy(createdAt = MEIO_DIA - 13 * 3_600_000L) }; s = OrderConversationState(orderKey = "k0") }
         p.diz("cadê meu pedido?"); assertFalse(p.fala, "#14" in p.fala!!)
