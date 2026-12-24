@@ -295,6 +295,8 @@ class DuvidasTest {
         val frase = "quero 2 marmitas de frango, rua das flores 120, pix"
         assertTrue(pedidoEmFrase(frase, loja))
         assertTrue("quem avisa como vai pagar está pedindo", pedidoEmFrase("quero 2 marmitas, vou pagar no pix", loja))
+        assertTrue(pedidoEmFrase("quero 2 marmitas pra pagar no pix", loja))
+        assertTrue(pedidoEmFrase("quero uma marmita, quero pagar no cartao", loja))
         assertEquals(EmPalavras.PEDIR, menuEmPalavras(frase, loja))
 
         // Contraexemplos: dúvidas reais continuam retornando null no menu e mantendo a resposta pronta.

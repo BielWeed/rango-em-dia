@@ -129,6 +129,7 @@ class CasaFechadaReminderTest {
             notice.bigText(),
         )
         assertEquals(RobotAlerts.CHANNEL_PARADO, notice.channelId)
+        assertEquals("sai sozinho quando o turno acaba", java.time.Duration.between(sp(25, 18, 10), sp(25, 23, 0)).toMillis(), notice.timeoutAfter)
         assertEquals(R.drawable.ic_stat_robo, notice.icon)
         assertEquals("sem only-alert-once para poder tocar no 2º dia", 0, notice.flags and Notification.FLAG_ONLY_ALERT_ONCE)
         val open = shadowOf(requireNotNull(notice.contentIntent))

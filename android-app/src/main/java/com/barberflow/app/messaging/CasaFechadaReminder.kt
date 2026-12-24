@@ -60,7 +60,7 @@ internal class CasaFechadaReminder(
             if (!RobotAlerts.canPost(context)) return@synchronized false
             RobotAlerts(context).ensureChannels()
             if (RobotAlerts.isChannelBlocked(context, RobotAlerts.CHANNEL_PARADO)) return@synchronized false
-            deliver(build(janela.aceitaDe, fuso))
+            deliver(build(janela.aceitaDe, fuso, Duration.between(now, janela.aceitaAte)))
             // Só grava depois de entregar: sem permissão, canal desligado ou erro do sistema não gastam o aviso.
             prefs.edit().putInt(KEY_AVISOS, avisos + 1).putString(KEY_ULTIMO_DIA, diaDoTurno).commit()
             true
@@ -90,7 +90,7 @@ internal class CasaFechadaReminder(
                 .notify(NOTIFICATION_ID, notification)
     }
 
-    private fun build(comecouEm: Instant, fuso: ZoneId): Notification {
+    private fun build(comecouEm: Instant, fuso: ZoneId, resta: Duration): Notification {
         val body = text(comecouEm, fuso)
         val open = PendingIntent.getActivity(
             context, REQUEST_OPEN_PEDIDOS, MainActivity.openTabIntent(context, MainTab.PEDIDOS),
@@ -102,6 +102,8 @@ internal class CasaFechadaReminder(
             .setContentTitle(TITLE).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(open).setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            // Acabou o turno, "o horário de hoje começou" deixa de ser verdade: o aviso sai sozinho.
+            .setTimeoutAfter(resta.toMillis().coerceAtLeast(1L))
             .setCategory(NotificationCompat.CATEGORY_STATUS).setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
     }
