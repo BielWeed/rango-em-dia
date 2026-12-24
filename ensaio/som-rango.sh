@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # P49: o conserto (um grupo so e pedido como alarme) devolve o som? O MESMO roteiro roda em dois celulares:
 #   PAPEL=controle  a versao que esta com o dono (2157ccc): o 2o aviso TEM de sair mudo, senao o ensaio nao vale.
-#   PAPEL=conserto  a versao nova: todo aviso tem de tocar normal; com "nao perturbe", nada toca.
+#   PAPEL=corte     10f99f5, so o caso do pedido tocando: o "quer falar" toca e o pedido TEM de parar, senao o achado B1 nao vale.
+#   PAPEL=conserto  a versao nova: todo aviso tem de tocar normal; com "nao perturbe", nada toca; e nada corta o pedido tocando.
 . /tmp/ens/som-lib.sh
 . /tmp/ens/comandos.sh
-case "$PAPEL" in controle|conserto) ;; *) aborta "PAPEL tem de ser controle ou conserto (veio '$PAPEL')";; esac
+case "$PAPEL" in controle|corte|conserto) ;; *) aborta "PAPEL tem de ser controle, corte ou conserto (veio '$PAPEL')";; esac
 L=$P/com.barberflow.app.messaging.WhatsAppNotificationService
 prepara_celular
 sh which sqlite3 | grep -q sqlite3 || aborta "a imagem nao traz sqlite3: sem ele nao ha banco de exemplo"
@@ -136,6 +137,54 @@ julga() {
 }
 valida_primeiro() { if [ "$(veredito)" = normal ]; then certo "$1: o 1o aviso saiu normal"; else falhou "$1 nao vale: o 1o aviso saiu $(veredito) ($(motivo $MUDO))"; fi; }
 
+# Pedido tocando e "falar com a casa" 10 s depois (P49, B1): o Android tem um tocador so, e um aviso de um toque cortaria o pedido.
+# No papel corte (10f99f5) o pedido TEM de parar. No conserto ele segue tocando, o "quer falar" aparece calado, e depois de abrir o
+# aplicativo o proximo "quer falar" toca. O veredito do som e o de 15 s: aos 3 s o toque unico do outro aviso ainda pode estar soando.
+falar_depois() {
+  local cb cf cg antes t la lb ta tb gap s3 s15 v caso="pedido tocando, quer falar 10 s depois"
+  echo "=== $caso"
+  limpa_bandeja
+  novo_chat; cb=$C; novo_chat; cf=$C; novo_chat; cg=$C
+  quem $cf "${NOME[$cf]}"; d "oi"; quem $cg "${NOME[$cg]}"; d "oi"
+  prepara_pedido $cb
+  espera_quieto
+  antes=$(npd); marca
+  t=$(date +%s.%N); confirma $cb
+  if ! espera_linhas "$NOVO" 1; then falhou "$caso: o pedido nao gerou a linha notification_alert"; return; fi
+  if ! tocando; then falhou "$caso nao vale: o sistema de audio nao mostra o pedido tocando"; fi
+  dorme_ate $(mais $t 10); cli $cf "${NOME[$cf]}" "falar com a casa"
+  if ! espera_linhas "$FALAR" 1; then falhou "$caso: o aviso de quem quer falar nao saiu"; return; fi
+  sleep 3; s3=CALADO; if tocando; then s3=toca; fi
+  sleep 12; s15=CALADO; if tocando; then s15=toca; fi
+  echo "    [SOM] $caso: 3 s depois do quer falar: $s3; 15 s depois: $s15"
+  igual "$(npd)" "$((antes+1))" "pedido gravado no caso do pedido tocando"
+  la=$(unicas "$NOVO" | sed -n 1p); lb=$(unicas "$FALAR" | sed -n 1p)
+  campos "$la"; ta=$T_AL; campos "$lb"; tb=$T_AL; gap=$(diferenca $ta $tb)
+  anota "$caso" "pedido" "-" $P "$la"; valida_primeiro "$caso"
+  anota "$caso" "quer falar" "${gap}s" $P "$lb"; v=$(veredito)
+  if [ "$NB" != sim ]; then falhou "$caso: o aviso de quem quer falar nao esta na bandeja"; fi
+  if ! entre $gap 7 20; then falhou "$caso nao vale: o intervalo medido foi ${gap}s"; fi
+  echo "| $caso | som 3 s e 15 s depois | - | $s3, $s15 | - | - | - | - |" >> $S/resumo.md
+  if [ $PAPEL = corte ]; then
+    if [ $s15 = CALADO ]; then certo "$caso: no 10f99f5 o pedido parou de tocar, o achado B1 se confirma"; else falhou "$caso: no 10f99f5 o pedido NAO parou de tocar: o achado B1 nao se confirma e o caso nao prova o conserto"; fi
+    if [ "$v" = MUDO ]; then falhou "$caso nao vale: no 10f99f5 o quer falar saiu mudo"; fi
+    echo "    na bandeja:"; avisos_de $P
+    return
+  fi
+  if [ $s3 = toca ]; then certo "$caso: tocando 3 s depois"; else falhou "$caso: o pedido nao esta tocando 3 s depois"; fi
+  if [ $s15 = toca ]; then certo "$caso: tocando 15 s depois"; else falhou "$caso: o pedido nao esta tocando 15 s depois"; fi
+  if [ "$v" = MUDO ]; then certo "$caso: o quer falar saiu calado (motivo: $(motivo $MUDO))"; else falhou "$caso: o quer falar saiu $v por cima do pedido"; fi
+  echo "    na bandeja:"; avisos_de $P
+  cala "$caso"
+  espera_quieto; marca
+  cli $cg "${NOME[$cg]}" "falar com a casa"
+  if ! espera_linhas "$FALAR" 1; then falhou "$caso: depois de abrir o app o proximo quer falar nao saiu"; return; fi
+  lb=$(unicas "$FALAR" | sed -n 1p)
+  anota "$caso" "proximo quer falar" "depois de abrir" $P "$lb"; v=$(veredito)
+  # "Abaixado" e o descanso de 60 s do Android, ainda com som; o que nao pode e sair mudo.
+  if [ "$v" != MUDO ]; then certo "$caso: depois de abrir o app o proximo aviso saiu com som ($v)"; else falhou "$caso: depois de abrir o app o proximo aviso saiu mudo (motivo: $(motivo $MUDO))"; fi
+}
+
 cabecalho "Rango, papel $PAPEL: o aviso seguinte toca?"
 
 # Aquecimento: deixa o Android num estado conhecido.
@@ -143,6 +192,9 @@ novo_chat; prepara_pedido $C; espera_quieto; marca; ANTES=$(npd); confirma $C
 espera_linhas "$NOVO" 1 || aborta "o pedido de aquecimento nao gerou a linha notification_alert"
 igual "$(npd)" "$((ANTES+1))" "pedido de aquecimento gravado"
 anota "aquecimento (nao conta)" "pedido" "-" $P "$(novas "$NOVO" | head -1)"
+
+if [ $PAPEL != controle ]; then falar_depois; fi
+if [ $PAPEL != corte ]; then
 
 # par ALVO PRIMEIRO(tocando|calado) ESPERA_DO_ENVIO MINIMO MAXIMO
 par() {
@@ -246,9 +298,10 @@ sem_som() {
 }
 sem_som priority 1
 sem_som alarms 3
+fi
 
 confere_ajuste
-FRASE="Papel $PAPEL: ver a coluna som. No controle o 2o aviso tem de ser MUDO; no conserto todos normais e nada com nao perturbe."
+FRASE="Papel $PAPEL: ver a coluna som. No controle o 2o aviso tem de ser MUDO; no corte o quer falar para o pedido; no conserto todos normais, o pedido segue tocando e nada com nao perturbe."
 echo "  [RESULTADO] $FRASE"; { echo; echo "**$FRASE**"; } >> $S/resumo.md
 falhas
 if [ "$(sh "logcat -d" | grep -cE "FATAL EXCEPTION|ANR in com.robopedidos")" != 0 ]; then falhou "o aplicativo caiu ou travou durante o ensaio"; fi

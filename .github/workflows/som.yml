@@ -80,9 +80,12 @@ jobs:
           # A versao que esta com o dono: o 2o aviso tem de sair mudo, senao o ensaio nao vale.
           - papel: controle
             versao: "2157ccc"
-          # O conserto do P49: todo aviso tem de tocar.
-          - papel: conserto
+          # Antes do conserto do B1, so o caso do pedido tocando: o "quer falar" TEM de parar o toque, senao o achado nao vale.
+          - papel: corte
             versao: "10f99f540439"
+          # O conserto do P49: tudo. Todo aviso toca quando deve, e nada corta o pedido tocando.
+          - papel: conserto
+            versao: "c5acb2bd8a38"
     env:
       PAPEL: ${{ matrix.papel }}
       ENTREGUE: ${{ matrix.versao }}
