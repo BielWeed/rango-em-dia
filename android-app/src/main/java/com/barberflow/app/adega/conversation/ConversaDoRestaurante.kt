@@ -14,7 +14,9 @@ import com.barberflow.app.cardapio.MAX_TEXTO
 import com.barberflow.app.cardapio.respostaAberta
 import com.barberflow.app.cardapio.dizAlgoDoMenu
 import com.barberflow.app.cardapio.falaDeMudanca
+import com.barberflow.app.cardapio.citaTroco
 import com.barberflow.app.cardapio.comAlergia
+import com.barberflow.app.cardapio.trocoJuntoDe
 import com.barberflow.app.cardapio.falaDeOutraHora
 import com.barberflow.app.cardapio.falaDePromocao
 import com.barberflow.app.cardapio.falaDeRestricao
@@ -73,6 +75,17 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val aberta = if (atende(atual, loja)) atual.copy(closedNoticeUntil = null, closedNoticeOutboxId = null) else atual
         // A chave do pedido gravado nunca segue adiante: com ela, o próximo pedido seria tomado por repetição deste e se perderia.
         val s = if (aberta.step == OrderStep.COMPLETE) aberta.copy(orderKey = novaChave(), pedido = Pedido(temLocalizacao = aberta.pedido.temLocalizacao)) else aberta
+        // A legenda é texto do cliente: a alergia escrita nela vale como a escrita na conversa.
+        if (input.mediaKind == MediaKind.IMAGE_WITH_CAPTION) {
+            val legenda = semMarcaDeFoto(input.text)
+            val daLegenda = normalizeCommand(legenda)
+            if (falaDeAlergia(daLegenda, loja.casa.cardapio)) {
+                val r = alergia(s, legenda, loja)
+                // Continua podendo ser o comprovante: quem confere o Pix precisa saber que chegou foto.
+                val pix = emAndamento(ctx).any { it.paymentMethod == PaymentMethod.PIX && (it.status == OrderStatus.NEW || it.status == OrderStatus.ACCEPTED) }
+                return if (pix) r.somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT))) else r
+            }
+        }
         if (input.mediaKind != MediaKind.TEXT) return midia(s, input, ctx, loja)
 
         val dito = normalizeCommand(input.text)
@@ -99,7 +112,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (s.step == OrderStep.COMPLETE || noMenu || s.step == OrderStep.START) sobreOPedido(s, dito, aberto, ctx, loja)?.let { return it }
         return when {
             isApagarCommand(dito) || (noMenu && dito == "5") -> s.vai(OrderStep.LGPD_CONFIRM).diz(TextosDaCasa.APAGAR, segura = true)
-            falaDeAlergia(dito, cardapio) -> alergia(s, input.text, dito, cardapio)
+            falaDeAlergia(dito, cardapio) -> alergia(s, input.text, loja)
             // Em qualquer passo e com qualquer pedido: quem já fez outro pedido depois do cancelado continua tendo o Pix a receber.
             cobraDinheiro(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             isStatusRequest(dito, noMenu) -> meuPedido(s, ctx, loja)
@@ -556,17 +569,12 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     /** Sempre HUMAN, inclusive quando o robô desiste: é a espera que aceita o "0", lembra o cliente e acaba sozinha. */
     private fun pessoa(s: OrderConversationState, fala: String): OrderDecision.Reply =
-        s.copy(pedido = s.pedido.guardado()).vai(OrderStep.HANDOFF).diz(fala, listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)))
+        s.copy(pedido = s.pedido.guardado(), emMontagem = s.step == OrderStep.PEDIDO).vai(OrderStep.HANDOFF).diz(fala, listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)))
 
-    /**
-     * Chama a pessoa e, com um pedido em montagem, guarda a afirmação no recado dele: quem volta pelo "0" e confirma sozinho não pode
-     * mandar para a cozinha um pedido sem a alergia. Pergunta só chama a pessoa.
-     */
-    private fun alergia(s: OrderConversationState, escrito: String, dito: String, cardapio: CardapioDaCasa): OrderDecision.Reply {
-        val montando = s.step == OrderStep.PEDIDO || s.pedido.montagem.carrinho.isNotEmpty()
-        if (!montando || perguntaDeSaude(escrito, dito)) return pessoa(s, TextosDaCasa.ALERGIA)
-        val (pedido, cortado) = comAlergia(s.pedido, escrito) { falaDeAlergia(normalizeCommand(it), cardapio) }
-        return pessoa(s.copy(pedido = pedido), if (cortado) "$RECADO_CORTADO\n\n${TextosDaCasa.ALERGIA}" else TextosDaCasa.ALERGIA)
+    /** Chama a pessoa e, com um pedido em montagem, guarda a afirmação no recado dele ([alergiaNoPedido]). */
+    private fun alergia(s: OrderConversationState, escrito: String, loja: LojaNoTurno): OrderDecision.Reply {
+        val (pedido, avisos) = alergiaNoPedido(s, escrito, loja) ?: return pessoa(s, TextosDaCasa.ALERGIA)
+        return pessoa(s.copy(pedido = pedido), (avisos + TextosDaCasa.ALERGIA).joinToString("\n\n"))
     }
 
     private fun apagar(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply = when {
@@ -934,6 +942,28 @@ internal fun agradeceOuElogia(original: String, normalizado: String, cardapio: C
 internal const val FALAR_COM_A_CASA = "falar com a casa"
 internal fun pedeCasa(normalizado: String): Boolean = normalizado.trim { !it.isLetterOrDigit() } == FALAR_COM_A_CASA
 private val ALERGIA = Regex("\\b(alergi[ac]\\w*|intoleran\\w*|celiac\\w*|anafila\\w*)\\b")
+
+private const val TROCO_NAO_ANOTADO = "O troco não ficou anotado: confira antes de confirmar o pedido."
+
+/** A notificação traz a legenda com o ícone de foto na frente. */
+internal fun semMarcaDeFoto(texto: String): String = texto.trim().trimStart { !it.isLetterOrDigit() }
+
+/**
+ * A regra única da alergia: afirmação dita com o pedido em montagem entra no recado dele, que a cozinha e o entregador leem. Quem volta
+ * pelo "0" e confirma sozinho não pode mandar um pedido sem ela. Pergunta não grava; sem pedido em montagem, ou já gravado, também não.
+ * O troco da mesma frase vale quando dá para separar com certeza. `null`: nada a gravar; senão, o pedido e o que o cliente precisa saber.
+ */
+internal fun alergiaNoPedido(s: OrderConversationState, escrito: String, loja: LojaNoTurno): Pair<Pedido, List<String>>? {
+    if (s.step == OrderStep.COMPLETE) return null
+    val cardapio = loja.casa.cardapio
+    val dito = normalizeCommand(escrito)
+    val montando = s.step == OrderStep.PEDIDO || (s.step == OrderStep.HANDOFF && s.emMontagem) ||
+        s.pedido.montagem.carrinho.isNotEmpty() || s.pedido.observacao.isNotEmpty()
+    if (!montando || !falaDeAlergia(dito, cardapio) || perguntaDeSaude(escrito, dito)) return null
+    val troco = if (citaTroco(escrito)) trocoJuntoDe(s.pedido, escrito, loja) else null
+    val (pedido, cortado) = comAlergia(troco?.first ?: s.pedido, troco?.second ?: escrito) { falaDeAlergia(normalizeCommand(it), cardapio) }
+    return pedido to listOfNotNull(RECADO_CORTADO.takeIf { cortado }, TROCO_NAO_ANOTADO.takeIf { citaTroco(escrito) && troco == null })
+}
 
 private const val RECADO_NAO_ANOTADO = "Não anotei esse recado."
 

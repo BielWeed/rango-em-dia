@@ -571,15 +571,30 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         // Só a frase que é só isso: "vou buscar meu filho, deixa na portaria" continua sendo recado.
         p.recebimento == Recebimento.ENTREGA && querRetirar(escrito) -> retirar(p)
         QUER_DESISTIR.matches(nomeSimples(escrito)) -> voltaAoResumo(p) { TelasDoFechamento.PARA_DESISTIR }
+        VOU_PAGAR_COM.matches(nomeSimples(escrito)) -> pagarDeOutroJeito(p, nomeSimples(escrito))
         MUDA_ENDERECO_OU_PAGAMENTO.containsMatchIn(nomeSimples(escrito)) -> voltaAoResumo(p) { telas.paraMudar(it) }
         falaDeTroco(p, escrito) -> trocoNaObservacao(p, escrito)
         escrito.none { it.isLetter() } -> naoEntendi(p, TelasDoFechamento.OBSERVACAO_RUIM)
         else -> somaRecado(p.observacao, escrito)?.let { seguir(p.copy(observacao = it)) } ?: naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
     }
 
-    /** "Sem troco" só é assunto de quem paga em dinheiro. */
+    /** "Sem troco" e "vou pagar com 100" só são troco para quem paga em dinheiro. */
     private fun falaDeTroco(p: Pedido, escrito: String): Boolean = nomeSimples(escrito).let { dito ->
-        if (dito in SEM_TROCO_ESCRITO) p.pagamento == Pagamento.DINHEIRO else FALA_DE_TROCO.containsMatchIn(dito)
+        val emDinheiro = p.pagamento == Pagamento.DINHEIRO
+        when {
+            dito in SEM_TROCO_ESCRITO -> emDinheiro
+            emDinheiro && PAGO_COM.matches(semPontoFinal(escrito)) -> true
+            else -> FALA_DE_TROCO.containsMatchIn(dito)
+        }
+    }
+
+    /** O troco dito junto de outra coisa. `null`: não dá para separar com certeza, ou o valor não cobre, ou o pedido não é em dinheiro. */
+    fun trocoJunto(p: Pedido, escrito: String): Pair<Pedido, String>? {
+        if (p.pagamento != Pagamento.DINHEIRO) return null
+        val (valor, resto) = separaTroco(escrito) ?: return null
+        val total = totalDe(p) ?: return null
+        if (valor < total) return null
+        return p.copy(comTroco = valor != total, trocoCents = valor.takeIf { it != total }) to resto
     }
 
     /**
@@ -599,14 +614,18 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
     /** O valor do troco e o que sobra da frase. `null`: não dá para separar com certeza. */
     private fun separaTroco(escrito: String): Pair<Long, String>? {
-        val frase = escrito.trim().trimEnd('.', '!', ' ')
-        val (achado, resto) = SO_TROCO.matchEntire(frase)?.let { it.groupValues[1] to "" }
+        val frase = semPontoFinal(escrito)
+        val (achado, resto) = (SO_TROCO.matchEntire(frase) ?: PAGO_COM.matchEntire(frase))?.let { it.groupValues[1] to "" }
             ?: TROCO_NO_FIM.matchEntire(frase)?.let { it.groupValues[2] to it.groupValues[1] }
             ?: TROCO_NO_COMECO.matchEntire(frase)?.let { it.groupValues[1] to it.groupValues[2] }
             ?: return null
         if (FALA_DE_TROCO.containsMatchIn(nomeSimples(resto))) return null
         return lerDinheiro(achado)?.let { it to resto.trim() }
     }
+
+    /** "Vou pagar com pix": se já é o escolhido, nada muda; senão, diz por onde mudar. */
+    private fun pagarDeOutroJeito(p: Pedido, dito: String): Andamento =
+        if (p.pagamento == if ("pix" in dito) Pagamento.PIX else Pagamento.CARTAO) seguir(p) else voltaAoResumo(p) { telas.paraMudar(it) }
 
     private fun voltaAoResumo(p: Pedido, aviso: (List<String>) -> String): Andamento {
         val r = seguir(p)
@@ -715,6 +734,13 @@ private val MUDA_ENDERECO_OU_PAGAMENTO = Regex(
         "|(muda|mudar|troca|trocar) (o pagamento )?(pra|para|no|em) (o )?(pix|cartao|dinheiro))\\b",
 )
 
+private val VOU_PAGAR_COM = Regex("(eu )?(vou pagar|quero pagar|vou passar|pago) (com |no |em )?(o )?(pix|cartao|credito|debito)( por favor)?")
+/** "Vou pagar com 100", "levo 100": só quando a frase é só isso. */
+private val PAGO_COM = Regex(
+    "(?:eu )?(?:vou pagar|vou levar|pago|levo) (?:com )?(?:uma )?(?:nota de )?((?:r\\$ ?)?[0-9](?:[0-9.,]*[0-9])?)(?: ?reais)?(?:,? (?:por favor|pf|pfv))?",
+    RegexOption.IGNORE_CASE,
+)
+private fun semPontoFinal(escrito: String) = escrito.trim().trimEnd('.', '!', ' ')
 private val FALA_DE_TROCO = Regex("\\btrocos?\\b|^nota de [0-9r]")
 private val SEM_TROCO_ESCRITO = setOf("sem troco", "nao precisa de troco", "nao preciso de troco", "nao quero troco")
 /** "Troco pra 100", "preciso de troco para R$ 100,00", "nota de 50". */
@@ -728,6 +754,12 @@ private val TROCO_NO_COMECO = Regex("$PEDIDO_DE_TROCO$ENTRE_TROCO_E_RECADO(.+)",
 /** Entrou na observação e desistiu: "OBS: não" só confundiria a cozinha. */
 private val SEM_RECADO = setOf("nao quero mais", "voltar", "volta", "nao", "nada", "nenhuma", "nenhum", "sem observacao", "nao quero", "nao precisa", "nao tenho", "deixa", "deixa pra la", "esquece",
     "nao obrigado", "nao obrigada", "nao, obrigado", "nao, obrigada", "so isso", "ok", "nada nao", "ta bom", "beleza", "sim", "pode ser")
+
+fun citaTroco(texto: String): Boolean = FALA_DE_TROCO.containsMatchIn(nomeSimples(texto))
+
+/** O troco dito na mesma frase de outra coisa, aplicado ao pedido, e o que sobra dela. `null`: não dá para ter certeza. */
+fun trocoJuntoDe(p: Pedido, texto: String, loja: LojaNoTurno): Pair<Pedido, String>? =
+    Fechador(loja, null).trocoJunto(p, texto.replace(ESPACOS, " ").trim())
 
 /** O recado novo entra junto do que já havia, e o repetido não entra de novo. `null`: passaria do limite. */
 private fun somaRecado(antes: String, novo: String): String? {

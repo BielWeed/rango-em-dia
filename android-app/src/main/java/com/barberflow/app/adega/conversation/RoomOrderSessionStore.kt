@@ -110,7 +110,8 @@ class RoomOrderSessionStore(
             now: Long,
         ) {
             val active = sessaoNoPrazo(db, conversationId, expectedClientId, now)
-            if (active != null && active.second.pedido.montagem.carrinho.isNotEmpty()) {
+            // O recado sem item ainda (a alergia dita na primeira lista) também espera o "0".
+            if (active != null && active.second.pedido.let { it.montagem.carrinho.isNotEmpty() || it.observacao.isNotEmpty() }) {
                 val (session, state) = active
                 val resumed = OrderConversationState(step = OrderStep.START, orderKey = UUID.randomUUID().toString(), pedido = state.pedido.guardado())
                 RoomOrderSessionStore(db).save(conversationId, session.clientId, resumed, session.updatedAt)

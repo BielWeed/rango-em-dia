@@ -1294,8 +1294,38 @@ class RestauranteWhatsAppTest {
         assertEquals(Parte.RESUMO to "sem cebola, e manda talher", pedido().let { it.parte to it.observacao })
         assertTrue("o 1 antes de ler o resumo não confirma", allOrders().isEmpty()); assertFalse(isWaitingForStoreNow(db, chat))
         assertEquals(SendResult.Sent, say("2")); baloes("sem alface", "e entrega mais tarde")
-        assertEquals("hora marcada não derruba o que ele já disse", "sem alface", pedido().observacao)
+        // O segundo recado soma ao primeiro.
+        assertEquals("hora marcada não derruba o que ele já disse", "sem cebola, e manda talher; sem alface", pedido().observacao)
         assertEquals(SendResult.Sent, say("1")); assertEquals(1, allOrders().size)
+    }
+
+    /** Saúde: o que o cliente explica com o robô calado, esperando a casa, tem de chegar ao pedido que ele confirma sozinho. */
+    @Test
+    fun `allergy said while waiting for the house reaches the confirmed order`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        say("Oi"); say("1"); say("tem glúten?")
+        assertTrue(isWaitingForStoreNow(db, chat)); val respostas = fake.sent.size
+        say("é que sou celíaca")
+        assertEquals("o robô continua calado", respostas, fake.sent.size); assertTrue(isWaitingForStoreNow(db, chat))
+        assertEquals("é que sou celíaca", pedido().observacao)
+        // 0 -> menu; 1 -> cardápio; 1 -> feijoada; 1 -> fecha; 1 Centro; rua; 1 está certo; 1 Pix; 1 confirma.
+        for (passo in listOf("0", "1", "1", "1", "1", "Rua das Flores, 120", "1", "1", "1")) assertEquals("passo '$passo'", SendResult.Sent, say(passo))
+        assertEquals("é que sou celíaca", allOrders().single().order.observacao)
+    }
+
+    @Test
+    fun `allergy said after the owner took over stays in the cart and a confirmed order does not change`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart(); now += 3_000L
+        processor().process(batch(event("oi, aqui é da casa", time = now, own = true)))
+        assertTrue(requireNotNull(bindings.get(chat)).paused)
+        say("sou alérgica a camarão")
+        assertEquals("sou alérgica a camarão", pedido().observacao)
+
+        seedClient(otherChat, "c-bia", "Bia")
+        reachSummary(otherChat, "Bia"); say("1", otherChat, "Bia"); say("falar com a casa", otherChat, "Bia")
+        say("sou celíaca", otherChat, "Bia")
+        assertEquals("", allOrders().single().order.observacao)
     }
 
     /** O robô diz "avisei a casa" e, na mesma mensagem, sugere o 0. O 0 não pode apagar o que a casa ainda não leu. */

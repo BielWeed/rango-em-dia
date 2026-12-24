@@ -112,6 +112,34 @@ class RecadoCertoTest {
         }
     }
 
+    @Test fun quemEscreveComQuantoVaiPagarRespondeOTroco() {
+        for (fala in listOf("vou pagar com 100", "Vou pagar com 100 reais.", "pago com nota de 100", "levo 100", "eu vou pagar com R$ 100,00")) {
+            val c = emDinheiro().diz(fala)
+            assertEquals(fala, Parte.RESUMO, c.parte); assertEquals(fala, "", c.p.observacao); assertEquals(fala, 10_000L, c.p.trocoCents)
+        }
+        // Só quando a frase é só isso, e só em dinheiro.
+        for (fala in listOf("levo 100 balões para a festa", "sem cebola, vou pagar com 100")) assertEquals(fala, fala, emDinheiro().diz(fala).p.observacao)
+        assertEquals("levo 100", emDinheiro("Pix").diz("levo 100").p.observacao)
+    }
+
+    @Test fun vouPagarComOutroJeitoSegueARegraDeMudarOPagamento() {
+        for (fala in listOf("vou pagar com pix", "pago com cartão", "vou pagar no cartão")) {
+            val c = emDinheiro().diz(fala)
+            assertEquals(fala, Parte.RESUMO, c.parte); assertEquals(fala, "", c.p.observacao)
+            assertEquals(fala, "Para mudar o endereço ou o pagamento, mande 4 no resumo.", c.avisos)
+        }
+        val mesmo = noResumo().faz("Escrever").diz("vou pagar com pix")
+        assertEquals("" to "", mesmo.p.observacao to mesmo.avisos)
+    }
+
+    @Test fun trocoJuntoDeOutraFraseSoQuandoDaParaSeparar() {
+        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, sem")
+        val (p, resto) = trocoJuntoDe(c.p, "tenho alergia a ovo e troco pra 100", c.loja)!!
+        assertEquals("tenho alergia a ovo" to 10_000L, resto to p.trocoCents); assertTrue(p.comTroco)
+        for (fala in listOf("tenho alergia a ovo troco pra 100", "tenho alergia a ovo e troco pra 2")) assertNull(fala, trocoJuntoDe(c.p, fala, c.loja))
+        assertNull(trocoJuntoDe(noResumo().p, "tenho alergia a ovo e troco pra 100", c.loja))
+    }
+
     // ---- Ordem sobre o pedido não é recado
 
     @Test fun mudarEnderecoOuPagamentoVoltaAoResumo() {

@@ -42,6 +42,11 @@ class OrderInboundEngine(
      * Cliente anonimizado pelo APAGAR (`eraseClient` grava `anonymizedAt`) está aposentado: o
      * processador religa o chat a um cliente provisório NOVO no início do lote seguinte.
      */
+    override suspend fun anotaSemResponder(db: AppDatabase, conversationId: String, clientId: String, body: String, mediaKind: MediaKind, now: Long) {
+        val timeoutMinutes = (db.dao().conversationPreferences() ?: ConversationPreferencesEntity()).timeoutMinutes
+        runnerFactory(db).anotaSemResponder(conversationId, clientId, body, mediaKind, now, timeoutMinutes)
+    }
+
     override suspend fun clientRetired(db: AppDatabase, clientId: String): Boolean =
         db.adegaCustomers().client(clientId)?.anonymizedAt != null
 
@@ -174,6 +179,7 @@ class OrderConversationCoordinator(
                         it.attempts < MAX_OUTBOX_ATTEMPTS
                 }
             }
+            runner.anotaSemResponder(turn.conversationId, turn.clientId, turn.body, turn.mediaKind, turn.now, timeoutMinutes)
             return@withTransaction InboundTurnResult(
                 duplicate = false,
                 reply = null,
@@ -573,7 +579,7 @@ class OrderConversationCoordinator(
     private suspend fun cutsThroughPixReceiptGuard(turn: InboundTurn, state: OrderConversationState): Boolean {
         val normalized = normalizeCommand(turn.body)
         // Comprovante e logo outra foto, "olha, veio sem o refrigerante": a legenda é um recado, e não mais um comprovante.
-        if (turn.mediaKind == MediaKind.IMAGE_WITH_CAPTION) return runner.atendeRestaurante && querMexerNoPedido(normalized)
+        if (turn.mediaKind == MediaKind.IMAGE_WITH_CAPTION) return runner.atendeRestaurante && (querMexerNoPedido(normalized) || falaDeAlergia(normalized))
         if (turn.mediaKind != MediaKind.TEXT) return false
         if (isApagarCommand(normalized) || (runner.atendeRestaurante && (passaNaFrente(normalized) || querMexerNoPedido(normalized)))) return true
         val number = parseMenuNumber(turn.body)
