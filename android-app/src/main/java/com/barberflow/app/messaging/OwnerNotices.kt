@@ -12,6 +12,7 @@ import com.barberflow.app.MainActivity
 import com.barberflow.app.R
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.domain.AttentionReason
+import com.barberflow.app.adega.domain.CANCELADO_AINDA_EH_ASSUNTO_MS
 import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.OrderItem
 import com.barberflow.app.adega.domain.OrderStatus
@@ -145,10 +146,13 @@ internal object OwnerNoticeDelivery {
             else -> StoreRequestThrottle.olhar(notice.conversationId)
         }
         val toca = notice.motivo == AttentionReason.LOOP || notice.motivo == AttentionReason.QUOTA || throttle.allows(chave, notice.at, if (pix) StoreRequestThrottle.PIX_WINDOW_MS else StoreRequestThrottle.WINDOW_MS)
-        // Com dois no Pix, a foto pode ser de qualquer um: sem número é melhor que o número errado.
-        val pedido = if (pix) binding.clientId?.let { OpenOrderPolicy.countingOpenOrders(OrderStore(db).openOrdersForClient(it), notice.at) }?.filter { it.paymentMethod == PaymentMethod.PIX }?.singleOrNull()?.orderNumber
-            else notice.pedido
-        if (AvisoDeOlhar(context).avisar(notice.conversationId, nome, notice.motivo, silencioso = !toca, pedido = pedido) && toca) throttle.record(chave, notice.at)
+        val store = OrderStore(db)
+        val noPix = if (pix) binding.clientId?.let { OpenOrderPolicy.countingOpenOrders(store.openOrdersForClient(it), notice.at) }.orEmpty().filter { it.paymentMethod == PaymentMethod.PIX } else emptyList()
+        // Com dois no Pix, ou um cancelado há pouco, a foto pode ser de qualquer um: sem número é melhor que o número errado.
+        val pedido = if (!pix) notice.pedido
+            else noPix.singleOrNull()?.orderNumber?.takeIf { binding.clientId?.let { id -> store.lastCancelledPixOrder(id, notice.at - CANCELADO_AINDA_EH_ASSUNTO_MS) } == null }
+        val saiu = noPix.isNotEmpty() && noPix.all { it.status == OrderStatus.OUT_FOR_DELIVERY }
+        if (AvisoDeOlhar(context).avisar(notice.conversationId, nome, notice.motivo, silencioso = !toca, pedido = pedido, saiu = saiu) && toca) throttle.record(chave, notice.at)
     }
 
     /** O erro sempre toca: o cliente acabou de ler que a casa vai continuar. O lembrete dele segue o limite de 30 min do "quer falar com a casa". */

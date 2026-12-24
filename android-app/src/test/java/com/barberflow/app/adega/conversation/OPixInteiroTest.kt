@@ -119,7 +119,8 @@ class OPixInteiroTest {
                 val nome = "$status $jeito $casa $conversa $tipo"
                 val p = comPix(faz().apply(muda), status, jeito); val antes = p.s
                 p.manda(tipo, if (tipo == MediaKind.IMAGE_WITH_CAPTION) "📷 segue o pix" else "")
-                val resposta = if (status == OrderStatus.OUT_FOR_DELIVERY) "Recebi sua imagem. A casa vai conferir o Pix do pedido #14 no banco."
+                // Com o pedido na rua, a foto sem legenda pode ser da comida que chegou.
+                val resposta = if (status == OrderStatus.OUT_FOR_DELIVERY) "Recebi sua imagem. A casa vai conferir o Pix do pedido #14 no banco." + if (tipo == MediaKind.IMAGE) " Se a foto é de outra coisa, escreva aqui." else ""
                     else "Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #14."
                 val fala = p.fala.orEmpty()
                 assertEquals("$nome: carrinho", antes.pedido.montagem.carrinho, p.s.pedido.montagem.carrinho)

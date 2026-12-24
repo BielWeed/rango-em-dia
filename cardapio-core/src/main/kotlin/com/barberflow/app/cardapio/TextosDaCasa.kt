@@ -91,7 +91,8 @@ object TextosDaCasa {
 
     fun comprovante(numero: Int) = "Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #$numero."
     /** Na rua ou pronto no balcão, já não há o que liberar. */
-    fun comprovanteDoQueSaiu(numero: Int) = "Recebi sua imagem. A casa vai conferir o Pix do pedido #$numero no banco."
+    fun comprovanteDoQueSaiu(numero: Int, podeSerOutraCoisa: Boolean = false) = "Recebi sua imagem. A casa vai conferir o Pix do pedido #$numero no banco." +
+        if (podeSerOutraCoisa) " Se a foto é de outra coisa, escreva aqui." else ""
 
     /** Para quem monta outro pedido: na mesma linha, porque uma chave que é número pareceria uma opção da tela de baixo. */
     fun chaveDoPedido(numeros: List<Int>, chave: String): String {
