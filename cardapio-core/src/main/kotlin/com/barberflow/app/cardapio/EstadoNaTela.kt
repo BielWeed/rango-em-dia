@@ -1,6 +1,7 @@
 package com.barberflow.app.cardapio
 
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
@@ -127,14 +128,23 @@ private fun abreOuAbrem(nome: String): String {
 internal fun voltaDepois(momento: Momento, pausa: Pausa.Ate, agora: Instant, fuso: ZoneId): String? =
     momento.voltaAs?.takeIf { it != pausa.quando }?.let { "${diaDaAbertura(it, agora, fuso)} às ${hora(it, fuso)}" }
 
-private fun diaDaAbertura(quando: Instant, agora: Instant, fuso: ZoneId): String {
+internal fun diaDaAbertura(quando: Instant, agora: Instant, fuso: ZoneId): String {
     val data = quando.atZone(fuso).toLocalDate()
-    return when (ChronoUnit.DAYS.between(agora.atZone(fuso).toLocalDate(), data)) {
-        0L -> "hoje"
-        1L -> "amanhã"
-        else -> minuscula(textoDosDias(setOf(data.dayOfWeek.value)))
+    val dias = ChronoUnit.DAYS.between(agora.atZone(fuso).toLocalDate(), data)
+    return when {
+        dias == 0L -> "hoje"
+        dias == 1L -> "amanhã"
+        else -> {
+            val nome = minuscula(textoDosDias(setOf(data.dayOfWeek.value)))
+            // Com 7 dias ou mais de distância, só o nome do dia pareceria hoje.
+            if (dias >= 7L) "$nome, ${dataCurta(data)}" else nome
+        }
     }
 }
+
+/** "31/12": data curta para diferenciar um dia da semana que cai daqui a uma semana ou mais. */
+internal fun dataCurta(data: LocalDate): String =
+    "${data.dayOfMonth.toString().padStart(2, '0')}/${data.monthValue.toString().padStart(2, '0')}"
 
 private fun textoDosPrazos(entrega: Prazo?, retirada: Prazo?): String = when {
     entrega != null && retirada != null -> "Entrega ${textoDoPrazo(entrega)} · retirada ${textoDoPrazo(retirada)}"

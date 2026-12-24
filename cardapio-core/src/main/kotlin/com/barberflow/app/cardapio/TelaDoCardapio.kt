@@ -4,7 +4,6 @@ import java.text.Collator
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 data class EstadoDoCardapio(val valendo: Boolean, val titulo: String, val detalhe: String)
@@ -301,15 +300,6 @@ private fun detalheDoItem(item: Item, etapas: List<Etapa>, dia: LocalDate): Stri
     }
     val nomes = etapas.map { minuscula(limpo(it.nome)) }.filter { it.isNotEmpty() }
     return if (nomes.isEmpty()) "" else maiuscula(nomes.joinToString(", "))
-}
-
-private fun diaDaAbertura(quando: Instant, agora: Instant, fuso: ZoneId): String {
-    val data = quando.atZone(fuso).toLocalDate()
-    return when (ChronoUnit.DAYS.between(agora.atZone(fuso).toLocalDate(), data)) {
-        0L -> "hoje"
-        1L -> "amanhã"
-        else -> minuscula(textoDosDias(setOf(data.dayOfWeek.value)))
-    }
 }
 
 private fun alertaAcabou(acabou: Acabou?): String =

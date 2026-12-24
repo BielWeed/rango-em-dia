@@ -17,6 +17,8 @@ object TextosDaCasa {
     const val FIGURINHA = "Aqui é o atendimento automático, e não entendo figurinha."
     /** Quem escreve "para meio-dia" ou "amanhã" não pode achar que a hora foi anotada. */
     const val OUTRA_HORA = "Por aqui o pedido é para hoje, na hora que aparecer na previsão. Para combinar outra hora ou outro dia, mande *falar com a casa*."
+    /** O robô só conhece os turnos normais de hoje: feriado e dias futuros ficam com a casa. */
+    const val OUTRO_DIA = "Sobre outros dias, mande *falar com a casa*."
     const val SEM_ULTIMO = "Ainda não tenho um pedido seu para repetir."
     const val SEM_PEDIDO = "Você não tem pedido em andamento."
     const val NAO_APAGUEI = "Pronto, não apaguei nada."
@@ -66,13 +68,22 @@ object TextosDaCasa {
     fun fechada(loja: LojaNoTurno, guardado: Boolean, saudacao: String? = null): String {
         val m = loja.casa.momento
         val abre = m.proxima
+        // Parada fora do turno não promete a abertura normal: sem hora de volta não há previsão; com volta vale o mais tarde.
+        val quando = when {
+            !loja.casa.parada -> abre?.aceitaDe
+            loja.voltaAs == null -> null
+            abre == null -> loja.voltaAs
+            else -> maxOf(loja.voltaAs, abre.aceitaDe)
+        }
         val linhas = when {
             loja.casa.parada && m.estado == EstadoDaCasa.ABERTA ->
                 listOf("Demos uma pausa nos pedidos." + (loja.voltaAs?.let { " Voltamos ${dia(it, loja).takeIf { d -> d != "hoje" }?.plus(" ").orEmpty()}às ${hora(it, loja.casa.fuso)}." } ?: " Voltamos em breve."))
-            abre == null -> listOf("Estamos fechados agora. Quando abrirmos, é só mandar uma mensagem.")
+            quando == null -> listOf("Estamos fechados agora. Quando abrirmos, é só mandar uma mensagem.")
             else -> {
-                val cardapio = loja.casa.cardapio.cardapios.firstOrNull { it.id == abre.cardapioId }?.nome.orEmpty()
-                listOf("Estamos fechados agora.", "${limpo(cardapio)}: ${dia(abre.aceitaDe, loja)} a partir das ${hora(abre.aceitaDe, loja.casa.fuso)}")
+                val janela = (listOfNotNull(abre) + m.aindaHoje).firstOrNull { it.aceitaEm(quando) }
+                val cardapio = janela?.let { j -> loja.casa.cardapio.cardapios.firstOrNull { it.id == j.cardapioId }?.nome }?.let(::limpo).orEmpty()
+                val prefixo = if (cardapio.isEmpty()) "Voltamos " else "$cardapio: "
+                listOf("Estamos fechados agora.", "$prefixo${dia(quando, loja)} a partir das ${hora(quando, loja.casa.fuso)}")
             }
         }
         val guarda = if (guardado) listOf("Seu pedido está guardado por 2 horas.") else emptyList()
@@ -84,10 +95,15 @@ object TextosDaCasa {
 
     private fun dia(quando: Instant, loja: LojaNoTurno): String {
         val data = quando.atZone(loja.casa.fuso).toLocalDate()
-        return when (ChronoUnit.DAYS.between(loja.agora.atZone(loja.casa.fuso).toLocalDate(), data)) {
-            0L -> "hoje"
-            1L -> "amanhã"
-            else -> data.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.forLanguageTag("pt-BR"))
+        val dias = ChronoUnit.DAYS.between(loja.agora.atZone(loja.casa.fuso).toLocalDate(), data)
+        return when {
+            dias == 0L -> "hoje"
+            dias == 1L -> "amanhã"
+            else -> {
+                val nome = data.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.forLanguageTag("pt-BR"))
+                // Com 7 dias ou mais de distância, só o dia da semana soaria como hoje.
+                if (dias >= 7L) "$nome, ${dataCurta(data)}" else nome
+            }
         }
     }
 

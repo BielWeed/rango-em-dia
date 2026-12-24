@@ -89,6 +89,15 @@ class TelaDoCardapioTest {
             EstadoDoCardapio(false, "Fechado agora", "Abre sexta às 18h"),
             estadoDoCardapio(casaTres, turnos, CasaAgora(), "pizza", hora("2026-12-28T12:00:00"), SP),
         )
+        // Quinta 24/12 olhando próxima abertura em quinta 31/12 (7 dias): ganha a data; quarta 30/12 (6 dias): sem data.
+        assertEquals(
+            EstadoDoCardapio(false, "Fechado agora", "Abre quinta, 31/12 às 10h"),
+            estadoDoCardapio(casaTres, listOf(Turno("m4", "marmita", 4, 600, 660, 840)), CasaAgora(), "marmita", hora("2026-12-24T15:00:00"), SP),
+        )
+        assertEquals(
+            EstadoDoCardapio(false, "Fechado agora", "Abre quarta às 10h"),
+            estadoDoCardapio(casaTres, listOf(Turno("m3", "marmita", 3, 600, 660, 840)), CasaAgora(), "marmita", hora("2026-12-24T15:00:00"), SP),
+        )
         // Dois turnos no mesmo dia: mostra o turno em curso.
         val doisTurnos = turnos + Turno("m5b", "marmita", 5, 1080, 1110, 1320)
         assertEquals(

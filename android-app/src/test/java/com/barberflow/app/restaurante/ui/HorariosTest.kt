@@ -130,10 +130,11 @@ class HorariosTest : ClientesHarness() {
             "Sem horário: acompanha o que estiver aberto",
             "Fechar agora",
             "A casa toda. Para fechar um só, toque nele.",
-            "Só hoje",
+            "Só hoje, até as 6h",
             "Até eu abrir",
             "Salvar horários",
         )
+        naoMostra("Só hoje")
         assertTrue(
             "o título precisa estar marcado como heading",
             nodeWithText("Horários").config.getOrNull(SemanticsProperties.Heading) != null,
@@ -296,7 +297,7 @@ class HorariosTest : ClientesHarness() {
     fun `closing house and closing or opening a cardapio call the right callbacks`() {
         abrir()
 
-        clicar("Só hoje")
+        clicar("Só hoje, até as 6h")
         clicar("Até eu abrir")
         assertEquals(listOf(true, false), fechouCasa)
 
@@ -312,8 +313,9 @@ class HorariosTest : ClientesHarness() {
 
         // Fechar um cardápio específico.
         clicar("Marmitas")
-        mostra("Fechar Marmitas agora?", "Cancelar")
-        clicar("Só hoje")
+        mostra("Fechar Marmitas agora?", "Só hoje, até as 6h", "Cancelar")
+        naoMostra("Só hoje")
+        clicar("Só hoje, até as 6h")
         assertEquals(listOf("marmita" to true), fechouCardapio)
 
         clicar("Marmitas")
@@ -425,6 +427,8 @@ class HorariosTest : ClientesHarness() {
         val ateGrande = nodeWithDescription("Pedidos até, 14:00")
         assertTrue("entrega embaixo de pedidos acima de 1,5x", entregaGrande.boundsInRoot.top >= deGrande.boundsInRoot.bottom - 1f)
         assertTrue("até embaixo de entrega acima de 1,5x", ateGrande.boundsInRoot.top >= entregaGrande.boundsInRoot.bottom - 1f)
+        mostra("Só hoje, até as 6h")
+        naoMostra("Só hoje")
     }
 
     @Test

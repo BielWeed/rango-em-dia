@@ -689,12 +689,12 @@ internal fun agradeceOuElogia(original: String, normalizado: String): Boolean {
     val palavras = normalizado.split(Regex("\\s+")).map { p -> p.filter { it.isLetterOrDigit() } }.filter { it.isNotEmpty() }
     if (palavras.isEmpty()) return emojis.isNotEmpty()
     // "Boa noite pessoal" é começo de conversa, e não "boa" de elogio.
+    val saudacao = palavras.any { it in PARTE_DO_DIA }
+    val nucleo = palavras.filter { ELOGIO_NUCLEO.matches(it) && !(saudacao && (it == "bom" || it == "boa")) }
     val frase = palavras.joinToString(" ")
     if (PEDE_OU_COBRA.containsMatchIn(frase)) return false
-    if (palavras.any { COISA_PEDIDA.matches(it) } && !OBRIGADO_POR.containsMatchIn(frase) &&
-        palavras.none { ELOGIO_NUCLEO.matches(it) && !SO_AGRADECE.matches(it) }) return false
-    val nucleo = palavras.any { ELOGIO_NUCLEO.matches(it) && !((it == "bom" || it == "boa") && palavras.any { p -> p in PARTE_DO_DIA }) }
-    return palavras.size <= MAX_PALAVRAS_ELOGIO && nucleo && palavras.all { ELOGIO_NUCLEO.matches(it) || it in ELOGIO_APOIO }
+    if (palavras.any { COISA_PEDIDA.matches(it) } && !OBRIGADO_POR.containsMatchIn(frase) && nucleo.all { SO_AGRADECE.matches(it) }) return false
+    return palavras.size <= MAX_PALAVRAS_ELOGIO && nucleo.isNotEmpty() && palavras.all { ELOGIO_NUCLEO.matches(it) || it in ELOGIO_APOIO }
 }
 
 internal const val FALAR_COM_A_CASA = "falar com a casa"

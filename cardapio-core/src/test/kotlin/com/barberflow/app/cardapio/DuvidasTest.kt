@@ -208,4 +208,78 @@ class DuvidasTest {
         assertEquals(EmPalavras.PEDIR, menuEmPalavras("voces trabalham com marmita?", loja))
         assertNull("trabalham com cartão cai na dúvida pronta", menuEmPalavras("voces trabalham com cartao?", loja))
     }
+
+    /** Turno da madrugada às 20h da véspera sai como "amanhã" e só quando há item à venda, igual a Listas.aindaHoje. */
+    @Test fun madrugadaAs20hDizAmanhaESoComItemAVenda() {
+        fun cardapioMadrugada(comItem: Boolean) = CardapioDaCasa(
+            cardapios = listOf(Cardapio("mad", "Madrugada", TipoCardapio.PRINCIPAL)),
+            categorias = listOf(Categoria("cat-mad", "mad", "Lanches")),
+            itens = if (comItem) listOf(Item("lanche", "cat-mad", "X-tudo", precoCents = 2_400)) else emptyList(),
+        )
+        // 31/12/2026 é quinta-feira (diaIso = 4); 00h30..04h00 da madrugada seguinte = 1470..1680.
+        val turnos = listOf(Turno("mad-4", "mad", 4, 1_470, 1_470, 1_680))
+        fun lojaEm(quando: String, comItem: Boolean = true, listaTurnos: List<Turno> = turnos): LojaNoTurno {
+            val agora = hora(quando)
+            return LojaNoTurno(casa = casaNoTurno(cardapioMadrugada(comItem), listaTurnos, CasaAgora(), agora, SP), agora = agora)
+        }
+        val as20h = lojaEm("2026-12-31T20:00:00", comItem = true)
+        assertEquals("Madrugada: amanhã a partir das 0h30.", horarioDaCasa(as20h))
+        assertEquals("Madrugada: amanhã a partir das 0h30.", respostaDaCasa("que horas abre?", as20h))
+        assertEquals(listOf("Madrugada: amanhã a partir das 0h30"), Listas(as20h.casa).aindaHoje())
+        assertNull("cardápio sem item à venda não é prometido", horarioDaCasa(lojaEm("2026-12-31T20:00:00", comItem = false)))
+        // Contraexemplos: depois da meia-noite (00h10 de 01/01) já é "hoje"; turno no mesmo dia às 18h também é "hoje".
+        assertEquals("Madrugada: hoje a partir das 0h30.", horarioDaCasa(lojaEm("2027-01-01T00:10:00")))
+        assertEquals("Madrugada: hoje a partir das 18h.", horarioDaCasa(lojaEm("2026-12-31T15:00:00", listaTurnos = listOf(Turno("noite-4", "mad", 4, 1_080, 1_080, 1_380)))))
+    }
+
+    /** Pergunta de funcionamento sobre outro dia nunca responde sim nem não; antecipa hoje se aberta ou se ainda abre hoje. */
+    @Test fun perguntaSobreOutroDiaMandaFalarComACasa() {
+        val c = marmita()
+        val id = c.cardapios.single().id
+        val turnoAlmoco = listOf(Turno("m4", id, 4, 600, 660, 840))
+        val turnoJantar = listOf(Turno("m4-j", id, 4, 1_080, 1_110, 1_320))
+        fun lojaEm(quando: String, turnos: List<Turno>, casa: CasaAgora = CasaAgora(), cardapio: CardapioDaCasa = c): LojaNoTurno {
+            val agora = hora(quando)
+            return LojaNoTurno(casa = casaNoTurno(cardapio, turnos, casa, agora, SP), agora = agora)
+        }
+        val aberta = lojaEm("2026-12-24T12:00:00", turnoAlmoco)
+        val abreHoje = lojaEm("2026-12-24T15:00:00", turnoJantar)
+        val fechada = lojaEm("2026-12-24T22:30:00", turnoJantar)
+        val pausada = lojaEm("2026-12-24T12:00:00", turnoAlmoco, CasaAgora(pausa = Pausa.AteEuVoltar))
+        val perguntas = listOf(
+            "vao abrir amanha?",
+            "vai abrir no natal?",
+            "abre no natal?",
+            "que horas abre dia 31?",
+            "abrem no feriado?",
+            "funciona domingo?",
+            "abre no ano novo?",
+            "vai abrir na vespera?",
+        )
+        val simOuNao = Regex("\\b(sim|n[aã]o)\\b", RegexOption.IGNORE_CASE)
+        for (p in perguntas) {
+            assertFalse("não deve cair em OUTRA_HORA: $p", falaDeOutraHora(p))
+            val rAberta = respostaDaCasa(p, aberta)!!
+            assertEquals(p, "Marmitas: agora, até as 14h.\n${TextosDaCasa.OUTRO_DIA}", rAberta)
+            assertFalse(p, simOuNao.containsMatchIn(rAberta))
+            assertEquals(p, "Marmitas: hoje a partir das 18h.\n${TextosDaCasa.OUTRO_DIA}", respostaDaCasa(p, abreHoje))
+            val rFechada = respostaDaCasa(p, fechada)!!
+            assertEquals(p, TextosDaCasa.OUTRO_DIA, rFechada)
+            assertFalse(p, simOuNao.containsMatchIn(rFechada))
+            assertEquals("pausada não promete hoje: $p", TextosDaCasa.OUTRO_DIA, respostaDaCasa(p, pausada))
+        }
+        // Contraexemplos: pergunta sem outro dia fica igual; pedido pra outro dia segue em OUTRA_HORA.
+        assertEquals("Marmitas: agora, até as 14h.", respostaDaCasa("que horas abre?", aberta))
+        assertEquals("Marmitas: agora, até as 14h.", respostaDaCasa("bom dia, que horas abre?", aberta))
+        assertNull(respostaDaCasa("que horas abre?", fechada))
+        for (outraHora in listOf("quero pra amanha", "encomendar pra ceia")) {
+            assertNull(outraHora, respostaDaCasa(outraHora, aberta))
+            assertTrue(outraHora, falaDeOutraHora(outraHora))
+        }
+        // Dia da semana no nome de um item do cardápio não conta; o mesmo dia fora do nome do item continua contando.
+        val comFeijoadaDeDomingo = c.copy(itens = c.itens + Item("feijoada-dom", "cat", "Feijoada de domingo", precoCents = 2_800))
+        val lojaDomingo = lojaEm("2026-12-24T12:00:00", turnoAlmoco, cardapio = comFeijoadaDeDomingo)
+        assertEquals("Marmitas: agora, até as 14h.", respostaDaCasa("que horas abre? quero feijoada de domingo", lojaDomingo))
+        assertEquals("Marmitas: agora, até as 14h.\n${TextosDaCasa.OUTRO_DIA}", respostaDaCasa("funciona domingo?", lojaDomingo))
+    }
 }

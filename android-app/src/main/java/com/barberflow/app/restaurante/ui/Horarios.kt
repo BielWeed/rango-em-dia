@@ -939,7 +939,7 @@ private fun CartaoFecharCasa(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        BotaoFecharCasa("Só hoje", !ocupado, { onFecharCasa(true) }, Modifier.fillMaxWidth())
+                        BotaoFecharCasa("Só hoje, até as 6h", !ocupado, { onFecharCasa(true) }, Modifier.fillMaxWidth())
                         BotaoFecharCasa("Até eu abrir", !ocupado, { onFecharCasa(false) }, Modifier.fillMaxWidth())
                     }
                 } else {
@@ -950,7 +950,7 @@ private fun CartaoFecharCasa(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         BotaoFecharCasa(
-                            rotulo = "Só hoje",
+                            rotulo = "Só hoje, até as 6h",
                             habilitado = !ocupado,
                             onClick = { onFecharCasa(true) },
                             modifier = Modifier
@@ -1290,7 +1290,7 @@ private fun DialogoCardapio(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp),
                     ) {
-                        Text("Só hoje", style = MaterialTheme.typography.titleMedium)
+                        Text("Só hoje, até as 6h", style = MaterialTheme.typography.titleMedium)
                     }
                     OutlinedButton(
                         onClick = { onFechar(false) },

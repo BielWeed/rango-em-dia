@@ -506,6 +506,76 @@ class FechamentoTest {
         assertEquals("Demos uma pausa nos pedidos. Voltamos amanhã às 11h.", aviso(amanha)); assertEquals("Demos uma pausa nos pedidos. Voltamos às 13h.", aviso(c.loja.agora.plusSeconds(3_600)))
     }
 
+    /** Pausa fora do turno nunca promete a abertura normal; sem volta cala a hora, com volta promete a mais tarde. */
+    @Test fun pausaForaDoTurnoNaoPrometeProximoTurno() {
+        val cardapio = CardapioDaCasa(
+            cardapios = listOf(Cardapio("alm", "Almoço", ordem = 0), Cardapio("caf", "Café", ordem = 1), Cardapio("jan", "Jantar", ordem = 2)),
+            categorias = listOf(Categoria("c-alm", "alm", "Almoço"), Categoria("c-caf", "caf", "Café"), Categoria("c-jan", "jan", "Jantar")),
+            itens = listOf(
+                Item("i-alm", "c-alm", "Prato feito", precoCents = 2_200),
+                Item("i-caf", "c-caf", "Salgado", precoCents = 800),
+                Item("i-jan", "c-jan", "Lanche da noite", precoCents = 2_500),
+            ),
+        )
+        fun lojaEm(quando: String, turnos: List<Turno>, casa: CasaAgora): LojaNoTurno {
+            val agora = hora(quando)
+            return LojaNoTurno(
+                casa = casaNoTurno(cardapio, turnos, casa, agora, SP),
+                agora = agora,
+                voltaAs = momento(cardapio.cardapios, turnos, casa, agora, SP).voltaAs,
+            )
+        }
+        val vespera14h05 = "2026-12-24T14:05:00"
+        val almocoEJantar = listOf(Turno("t-a", "alm", 4, 600, 660, 840), Turno("t-j", "jan", 4, 1_080, 1_110, 1_320))
+        // Pausa sem volta após o almoço (14h05) com jantar às 18h: não promete horário nenhum.
+        assertEquals(
+            "Estamos fechados agora. Quando abrirmos, é só mandar uma mensagem.",
+            TextosDaCasa.fechada(lojaEm(vespera14h05, almocoEJantar, CasaAgora(pausa = Pausa.AteEuVoltar)), guardado = false),
+        )
+        // Pausa até 14h50 com turno abrindo às 14h30: volta cai dentro do turno, então promete 14h50 (não 14h30).
+        val abreAs14h30 = listOf(Turno("t-a", "alm", 4, 600, 660, 840), Turno("t-j", "jan", 4, 870, 870, 1_320))
+        assertEquals(
+            "Estamos fechados agora.\nJantar: hoje a partir das 14h50",
+            TextosDaCasa.fechada(lojaEm(vespera14h05, abreAs14h30, CasaAgora(pausa = Pausa.Ate(hora("2026-12-24T14:50:00")))), guardado = false),
+        )
+        // Pausa até 14h50 passando de um turno curto (14h30..14h40): volta cai fora de qualquer turno e promete a abertura seguinte (18h).
+        val cafeCurtoEJantar = listOf(Turno("t-c", "caf", 4, 870, 870, 880), Turno("t-j", "jan", 4, 1_080, 1_110, 1_320))
+        assertEquals(
+            "Estamos fechados agora.\nJantar: hoje a partir das 18h",
+            TextosDaCasa.fechada(lojaEm(vespera14h05, cafeCurtoEJantar, CasaAgora(pausa = Pausa.Ate(hora("2026-12-24T14:50:00")))), guardado = false),
+        )
+        // Contraexemplos: pausa durante o turno aberto continua igual, e fora do horário sem pausa promete 18h.
+        assertEquals(
+            "Demos uma pausa nos pedidos. Voltamos em breve.",
+            TextosDaCasa.fechada(lojaEm("2026-12-24T12:00:00", almocoEJantar, CasaAgora(pausa = Pausa.AteEuVoltar)), guardado = false),
+        )
+        assertEquals(
+            "Estamos fechados agora.\nJantar: hoje a partir das 18h",
+            TextosDaCasa.fechada(lojaEm(vespera14h05, almocoEJantar, CasaAgora()), guardado = false),
+        )
+    }
+
+    /** Abertura a 7 dias ou mais ganha a data ("quinta-feira, 31/12"); até 6 dias fica só o dia da semana. */
+    @Test fun proximaAberturaDaquiAUmaSemanaGanhaData() {
+        val c = marmita()
+        val id = c.cardapios.single().id
+        fun textoEm(turnos: List<Turno>): String {
+            val agora = hora("2026-12-24T15:00:00")
+            val loja = LojaNoTurno(casa = casaNoTurno(c, turnos, CasaAgora(), agora, SP), agora = agora)
+            return TextosDaCasa.fechada(loja, guardado = false)
+        }
+        // Quinta 24/12 olhando quinta 31/12 (7 dias): inclui a data.
+        assertEquals(
+            "Estamos fechados agora.\nMarmitas: quinta-feira, 31/12 a partir das 10h",
+            textoEm(listOf(Turno("q4", id, 4, 600, 660, 840))),
+        )
+        // Contraexemplo: quinta 24/12 olhando quarta 30/12 (6 dias): sem data.
+        assertEquals(
+            "Estamos fechados agora.\nMarmitas: quarta-feira a partir das 10h",
+            textoEm(listOf(Turno("q3", id, 3, 600, 660, 840))),
+        )
+    }
+
     /** A casa mexeu no bife enquanto ele escrevia "frango": o nome vale na primeira vez, igual ao número. Se mexeu no frango, ele vê antes. */
     @Test fun mudarOutroItemNaoAtrapalhaQuemEscreveONome() {
         fun naMistura() = Fechando(marmita()).comeca().faz("Marmita", "M,")

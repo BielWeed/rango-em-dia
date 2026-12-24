@@ -181,6 +181,12 @@ class EstadoNaTelaTest {
         assertEquals("Nenhum horário cadastrado", semHorario.titulo)
         val fechadas = listOf(marmitas.copy(fechado = Acabou(null)))
         assertEquals("Fechado por você até abrir", estadoEm("2026-12-25T12:00:00", fechadas, listOf(Turno("m5", "marmitas", 5, 600, 660, 840))).titulo)
+
+        // Quinta 24/12 com próxima abertura em quinta 31/12 (7 dias): ganha a data; quarta 30/12 (6 dias): sem data.
+        val soQuintaNaSemana = listOf(Turno("m4", "marmitas", 4, 600, 660, 840))
+        assertEquals("Marmitas abrem quinta, 31/12 às 10h", estadoEm("2026-12-24T15:00:00", listOf(marmitas), soQuintaNaSemana).titulo)
+        val soQuarta = listOf(Turno("m3", "marmitas", 3, 600, 660, 840))
+        assertEquals("Marmitas abrem quarta às 10h", estadoEm("2026-12-24T15:00:00", listOf(marmitas), soQuarta).titulo)
     }
 
     @Test

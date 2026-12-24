@@ -36,7 +36,10 @@ private val NEGA = Regex("\\b(nao|cancel\\w*|desist\\w*|reclam\\w*|problema)\\b"
 private val PAGAMENTO = Regex("\\b(cartao|cartoes|credito|debito|pix|dinheiro|troco|pagamentos?|como (eu )?pag\\w+|posso pagar)\\b")
 private val ENTREGA = Regex("\\b(taxas?|frete|entreg\\w+|bairros?|(pedido|valor) minimo|quanto tempo|demora\\w*)\\b")
 private val ONDE = Regex("\\b(onde (voces |vcs |vc |que )?(fica\\w*|e|sao)|(qual|passa) (e )?o endereco|endereco de voces|retira\\w*|buscar)\\b")
-private val HORARIO = Regex("\\b(que horas|horarios?|abert[oa]s?|fecham|fechad[oa]s|abre|abrem|funciona\\w*)\\b")
+private val HORARIO = Regex("\\b(que horas|horarios?|abert[oa]s?|fecham|fechad[oa]s|abre|abrem|abrir|funciona\\w*)\\b")
+/** Feriados, datas e dias futuros: o robô nunca responde sim nem não sobre outro dia. */
+private val OUTRO_DIA = Regex("\\b(amanha|natal|ano[ -]novo|feriados?|vespera|dia (0?[1-9]|[12][0-9]|3[01]))\\b")
+private val DIA_DA_SEMANA = Regex("\\b(segundas?|tercas?|quartas?|quintas?|sextas?|sabados?|domingos?)\\b")
 
 private val OUTRA_HORA = Regex(
     "\\b(meio dia|meio-dia|mais tarde|amanha|depois de amanha|encomend\\w*|agendar|agendad[oa]|(para|pra|pras|as|la pelas) (as )?[0-9]{1,2} ?(h|hs|hr|hrs|horas)|[0-9]{1,2}(h|:)[0-9]{2})\\b",
@@ -134,7 +137,7 @@ fun respostaDaCasa(dito: String, loja: LojaNoTurno): String? = listOfNotNull(
     if (PAGAMENTO.containsMatchIn(dito)) pagamentos(loja) else null,
     if (ENTREGA.containsMatchIn(dito)) entrega(dito, loja) else null,
     if (ONDE.containsMatchIn(dito) && !pedeParaRetirar(dito, loja)) onde(loja) else null,
-    if (HORARIO.containsMatchIn(dito)) horarioDaCasa(loja) else null,
+    if (HORARIO.containsMatchIn(dito)) respostaDeHorario(dito, loja) else null,
 ).ifEmpty { null }?.joinToString("\n")
 
 private fun pagamentos(loja: LojaNoTurno): String? = loja.pagamentos.sorted()
@@ -184,8 +187,33 @@ private fun onde(loja: LojaNoTurno): String? {
 fun horarioDaCasa(loja: LojaNoTurno): String? {
     // O [Momento] do turno não conta a pausa: quem está no meio do pedido termina. Quem pergunta "estão abertos?" precisa saber dela.
     if (loja.casa.parada) return "Agora não estamos recebendo pedidos."
+    return horarioDeHoje(loja)
+}
+
+private fun respostaDeHorario(dito: String, loja: LojaNoTurno): String? {
+    if (!falaDeOutroDia(dito, loja)) return horarioDaCasa(loja)
+    // Só antecipa o horário de hoje se a casa está aberta ou abre ainda hoje; parada ou fechada não promete hoje nem outro dia.
+    val hoje = if (loja.casa.parada) null else horarioDeHoje(loja)
+    return listOfNotNull(hoje, TextosDaCasa.OUTRO_DIA).joinToString("\n")
+}
+
+private fun horarioDeHoje(loja: LojaNoTurno): String? {
     val m = loja.casa.momento
     fun nome(j: Janela) = limpo(loja.casa.cardapio.cardapios.firstOrNull { it.id == j.cardapioId }?.nome.orEmpty())
+    // Reusa Listas.aindaHoje para manter a mesma regra da madrugada ("amanhã") e só anunciar cardápio com item à venda.
     return (m.valendo.map { "${nome(it)}: agora, até as ${hora(it.aceitaAte, loja.casa.fuso)}." } +
-        m.aindaHoje.map { "${nome(it)}: hoje a partir das ${hora(it.aceitaDe, loja.casa.fuso)}." }).ifEmpty { null }?.joinToString("\n")
+        Listas(loja.casa).aindaHoje().map { "$it." }).ifEmpty { null }?.joinToString("\n")
+}
+
+private fun falaDeOutroDia(dito: String, loja: LojaNoTurno): Boolean {
+    if (OUTRO_DIA.containsMatchIn(dito)) return true
+    if (!DIA_DA_SEMANA.containsMatchIn(dito)) return false
+    // Um dia da semana que faz parte do nome de um item do cardápio não conta como pergunta sobre outro dia.
+    val semItens = loja.casa.cardapio.itens.asSequence()
+        .filter { it.ativo }
+        .map { nomeSimples(it.nome) }
+        .filter { it.length >= 3 }
+        .sortedByDescending { it.length }
+        .fold(dito) { texto, nome -> texto.replace(Regex("\\b${Regex.escape(nome)}\\b"), " ") }
+    return DIA_DA_SEMANA.containsMatchIn(semItens)
 }

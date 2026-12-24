@@ -202,7 +202,7 @@ internal class Listas(private val casa: CasaNoTurno) {
     /** Só o que terá algo à venda. O turno da madrugada é do dia da casa de hoje, mas às 20h "hoje às 0h30" já teria passado. */
     fun aindaHoje(): List<String> = casa.momento.aindaHoje.filter { visiveis(it.cardapioId).isNotEmpty() }.map {
         val mesmoDia = it.aceitaDe.atZone(casa.fuso).toLocalDate() == casa.agora.atZone(casa.fuso).toLocalDate()
-        "${nomeCardapio(it.cardapioId)}: ${if (mesmoDia) "hoje" else "amanhã"} a partir das ${hora(it.aceitaDe, casa.fuso)}"
+        "${limpo(nomeCardapio(it.cardapioId))}: ${if (mesmoDia) "hoje" else "amanhã"} a partir das ${hora(it.aceitaDe, casa.fuso)}"
     }
 
     private fun inicio(m: Montagem): Desenho? {
