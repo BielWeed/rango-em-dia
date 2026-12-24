@@ -1,6 +1,7 @@
 package com.barberflow.app.messaging
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -17,8 +18,24 @@ import com.barberflow.app.R
  */
 internal const val GRUPO_DOS_AVISOS = "rango.avisos"
 
-internal fun avisoDoRango(context: Context, canal: String, categoria: String): NotificationCompat.Builder =
-    NotificationCompat.Builder(context, canal).setCategory(categoria).noGrupoDoRango()
+/**
+ * Com [esperaACasa] (pedido novo e lembrete) o aviso sai como alarme no Android 15+: sem isso, o 2º aviso do app em menos de um
+ * minuto toca baixo (o "descanso de notificações"). Ninguém mais vira alarme.
+ */
+internal fun avisoDoRango(context: Context, canal: String, categoria: String, esperaACasa: Boolean = false): NotificationCompat.Builder =
+    NotificationCompat.Builder(context, canal)
+        .setCategory(if (esperaACasa && podeSerAlarme(context)) NotificationCompat.CATEGORY_ALARM else categoria)
+        .noGrupoDoRango()
+
+/**
+ * Alarme também fura o "não perturbe" que deixa passar alarmes: só com ele desligado, lido na hora de postar. Estado desconhecido ou
+ * erro ao ler conta como ligado, e nada aqui pode derrubar o aviso do pedido.
+ */
+private fun podeSerAlarme(context: Context): Boolean = Build.VERSION.SDK_INT >= 35 && try {
+    context.getSystemService(NotificationManager::class.java)?.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL
+} catch (_: RuntimeException) {
+    false
+}
 
 /** A versão da tela bloqueada: não é postada sozinha, então não leva grupo. */
 internal fun versaoDaTelaBloqueada(context: Context, canal: String, titulo: CharSequence): Notification =

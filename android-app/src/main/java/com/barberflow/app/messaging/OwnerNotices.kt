@@ -237,6 +237,8 @@ internal object OwnerNoticeDelivery {
  *   outro; o mesmo evento repetido substitui a si mesmo e não toca de novo).
  * - Pedido novo toca SEM PARAR até alguém abrir a bandeja, abrir o app ou tocar na tela dele ([calar]): numa cozinha, um toque
  *   só não é ouvido. O volume e o "não perturbe" do celular continuam valendo.
+ * - No Android 15+, com o "não perturbe" desligado, pedido novo e lembrete saem como alarme ([avisoDoRango]), para o segundo em
+ *   menos de um minuto não tocar baixo. Com ele ligado, saem como evento e ficam calados como antes.
  * - Toque abre o app em Pedidos. Na tela bloqueada só aparece a versão genérica, sem nome e sem valor.
  * - Nunca lança: sem permissão ou com erro do sistema, não posta e segue.
  */
@@ -286,7 +288,7 @@ internal class OrderAlerts(
                 MainActivity.openTabIntent(context, MainTab.PEDIDOS, Uri.Builder().scheme("rangoemdia").authority("pedido").appendPath(PedidoEsperando.TAG_AVISO).build()),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            val aviso = avisoDoRango(context, CHANNEL_ID, NotificationCompat.CATEGORY_EVENT)
+            val aviso = avisoDoRango(context, CHANNEL_ID, NotificationCompat.CATEGORY_EVENT, esperaACasa = true)
                 .setSmallIcon(R.drawable.ic_stat_robo)
                 .setContentTitle(if (quantos == 1) "1 pedido esperando a casa" else "$quantos pedidos esperando a casa")
                 .setContentText("O primeiro chegou há $minutos min. Aceite ou recuse para o cliente saber.")
@@ -318,7 +320,7 @@ internal class OrderAlerts(
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val generic = versaoDaTelaBloqueada(context, CHANNEL_ID, publicTitle(notice.kind))
-        return avisoDoRango(context, CHANNEL_ID, NotificationCompat.CATEGORY_EVENT)
+        return avisoDoRango(context, CHANNEL_ID, NotificationCompat.CATEGORY_EVENT, esperaACasa = notice.kind == OrderNoticeKind.CREATED)
             .setSmallIcon(R.drawable.ic_stat_robo)
             .setContentTitle(title)
             .setContentText(text)

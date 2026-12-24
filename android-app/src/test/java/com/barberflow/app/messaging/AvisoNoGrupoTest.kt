@@ -19,6 +19,7 @@ import com.barberflow.app.update.UpdateNotification
 import com.barberflow.app.update.VerifiedUpdate
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -28,6 +29,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowNotificationManager
 import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.time.Duration
@@ -38,7 +42,7 @@ import java.util.UUID
 
 /**
  * P49 (24/12): no Android 16 o sistema cala o aviso solto que chega quando já há outro nosso na bandeja. Todo aviso com som vai num
- * grupo só, sem resumo.
+ * grupo só, sem resumo; o pedido esperando a casa sai como alarme quando o "não perturbe" está desligado.
  *
  * O Robolectric daqui vai até o Android 15 (SDK 35): o Android 16 é o 35 com o número da versão trocado, que é o que o nosso código lê.
  */
@@ -71,6 +75,7 @@ class AvisoNoGrupoTest {
         BlindWindowNotice(context).clear()
         MessagingSettings(context).apply { operationalEnabled = true; paused = false }
         manager.cancelAll()
+        manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
     }
 
     // ---------- cada aviso do app que pode tocar ----------
@@ -183,9 +188,53 @@ class AvisoNoGrupoTest {
         }
     }
 
-    // ---------- calar ----------
+    // ---------- a categoria ----------
 
     private val esperamACasa = listOf("pedido novo", "lembrete de 5 e 15 min")
+
+    @Test fun `no Android 15 e 16 com o nao perturbe desligado so o pedido esperando a casa sai como alarme`() {
+        for (sdk in listOf(35, 36)) {
+            noAndroid(sdk)
+            for ((nome, como) in comSom) {
+                val categoria = postar(nome, como).category
+                if (nome in esperamACasa) assertEquals("$nome no $sdk", Notification.CATEGORY_ALARM, categoria)
+                else assertNotEquals("$nome no $sdk nunca é alarme", Notification.CATEGORY_ALARM, categoria)
+            }
+        }
+    }
+
+    @Test fun `antes do Android 15 o pedido esperando continua evento`() {
+        noAndroid(34)
+        for (nome in esperamACasa) assertEquals(nome, Notification.CATEGORY_EVENT, postar(nome, comSom.getValue(nome)).category)
+    }
+
+    @Test fun `com o nao perturbe ligado ou desconhecido o pedido esperando continua evento`() {
+        for (sdk in listOf(35, 36)) {
+            noAndroid(sdk)
+            for (filtro in listOf(
+                NotificationManager.INTERRUPTION_FILTER_UNKNOWN,
+                NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+                NotificationManager.INTERRUPTION_FILTER_NONE,
+                NotificationManager.INTERRUPTION_FILTER_ALARMS,
+            )) {
+                for (nome in esperamACasa) {
+                    // O filtro entra depois de [limpar]: é lido na hora de postar.
+                    val aviso = postar(nome) { manager.setInterruptionFilter(filtro); comSom.getValue(nome)() }
+                    assertEquals("$nome no $sdk com filtro $filtro", Notification.CATEGORY_EVENT, aviso.category)
+                }
+            }
+        }
+    }
+
+    @Test @Config(shadows = [NaoPerturbeQueNaoDeixaLer::class])
+    fun `erro ao ler o nao perturbe nao derruba o aviso do pedido, que sai como evento`() {
+        for (sdk in listOf(35, 36)) {
+            noAndroid(sdk)
+            for (nome in esperamACasa) assertEquals("$nome no $sdk", Notification.CATEGORY_EVENT, postar(nome, comSom.getValue(nome)).category)
+        }
+    }
+
+    // ---------- calar ----------
 
     @Test fun `calar deixa o aviso na bandeja, no nosso grupo, calado e sem insistir`() {
         noAndroid(36)
@@ -237,4 +286,11 @@ class AvisoNoGrupoTest {
         assertEquals("o serviço monta um aviso só", 1, Regex("""Notification(Compat)?\.Builder\(""").findAll(servico).count())
         assertTrue("e ele é mudo", ".setSilent(true)" in servico)
     }
+}
+
+/** O celular que recusa dizer como está o "não perturbe". */
+@Implements(NotificationManager::class)
+class NaoPerturbeQueNaoDeixaLer : ShadowNotificationManager() {
+    @Implementation
+    public override fun getCurrentInterruptionFilter(): Int = throw SecurityException("sem acesso")
 }
