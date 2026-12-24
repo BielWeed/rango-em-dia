@@ -100,7 +100,7 @@ class OrderMessagesTest {
     @Test
     fun `courier text matches roteiro example`() {
         val expected = """
-            🛵 *ENTREGA — PEDIDO #14* (21:14)
+            🛵 *ENTREGA — PEDIDO #14* (pedido às 21:14)
 
             ⚠️ *CONFERIR DOCUMENTO (+18)*
             🆕 *CLIENTE NOVO*
@@ -158,6 +158,19 @@ class OrderMessagesTest {
         assertTrue(moto, "\n*Telefone:* +55 34 99999-0000 (só para esta entrega)\n" in moto)
         assertFalse(OrderMessages.courierText(o, withEmojis = false, zone = zone, clienteApagado = true).contains("99999"))
         assertFalse(OrderMessages.courierText(o.copy(order = o.order.copy(customerPhoneSnapshot = "abc@lid")), withEmojis = false, zone = zone).contains("Telefone"))
+    }
+
+    @Test
+    fun `courier gets the promised time, the same one the kitchen gets, and the title says whose hour it is`() {
+        val base = lucasOrder14()
+        fun textos(de: Long?, ate: Long?) = base.copy(order = base.order.copy(previsaoDe = de, previsaoAte = ate)).let { OrderMessages.courierText(it, withEmojis = false, zone = zone) to OrderMessages.kitchenText(it, zone) }
+        val (moto, cozinha) = textos(epochMs(11, 0), epochMs(11, 30))
+        assertTrue(moto, moto.startsWith("*ENTREGA — PEDIDO #14* (pedido às 21:14)\n*Entregar:* 11h a 11h30\n\n")); assertTrue(cozinha, "*PARA 11h A 11h30*" in cozinha)
+        for (de in listOf(null, epochMs(11, 30))) {
+            val (uma, daCozinha) = textos(de, epochMs(11, 30))
+            assertTrue(uma, uma.startsWith("*ENTREGA — PEDIDO #14* (pedido às 21:14)\n*Entregar:* até 11h30\n\n")); assertTrue(daCozinha, "*PARA 11h30*" in daCozinha)
+        }
+        assertFalse("sem previsão gravada", "Entregar:" in textos(null, null).first)
     }
 
     @Test
@@ -269,7 +282,7 @@ class OrderMessagesTest {
         val text = OrderMessages.courierText(OrderWithItems(order, listOf(litrao)), withEmojis = false, zone = zone)
 
         val expected = """
-            *ENTREGA — PEDIDO #16* (22:34)
+            *ENTREGA — PEDIDO #16* (pedido às 22:34)
 
             *ATENÇÃO: CONFERIR DOCUMENTO (+18)*
             *TROCAR CASCO:* recolher 3 cascos

@@ -1291,8 +1291,8 @@ class PedidosScreenTest : ShellHarness() {
             val inner = requireNotNull(chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT))
             val courierBody = requireNotNull(inner.getStringExtra(Intent.EXTRA_TEXT))
             assertEquals(OrderMessages.courierText(createdAna, withEmojis = true, zone = manaus), courierBody)
-            assertTrue("texto ao entregador deve trazer hora de Manaus (22:15); veio: $courierBody", courierBody.contains("(22:15)"))
-            assertFalse("texto ao entregador não pode trazer hora de SP (23:15)", courierBody.contains("(23:15)"))
+            assertTrue("texto ao entregador deve trazer hora de Manaus (22:15); veio: $courierBody", courierBody.contains("(pedido às 22:15)"))
+            assertFalse("texto ao entregador não pode trazer hora de SP (23:15)", courierBody.contains("23:15"))
         } finally {
             TimeZone.setDefault(previousTimeZone)
         }

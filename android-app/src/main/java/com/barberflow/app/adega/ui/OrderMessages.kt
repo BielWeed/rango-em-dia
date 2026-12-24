@@ -22,7 +22,7 @@ internal object OrderMessages {
     fun kitchenText(order: OrderWithItems, zone: ZoneId): String {
         val o = order.order
         val header = "*PEDIDO ${o.orderNumber}, ${if (o.isPickup) "RETIRADA" else "ENTREGA"}, ${formatClockTime(o.createdAt, zone).replace(':', 'h')}*"
-        val para = o.previsaoAte?.let { "*PARA ${horaDe(o.previsaoDe, it, zone)}*" }
+        val para = o.previsaoAte?.let { prometido(o.previsaoDe, it, zone) }?.let { (de, ate) -> "*PARA ${if (de == null) ate else "$de A $ate"}*" }
         val items = order.items.map { item ->
             val linha = PedidoCodec.decodeLinha(item.detailsJson)
             val detalhes = linha?.let { l -> preparoDaLinha(l).map { if (it.troca) "*${it.texto}*" else it.texto } } ?: listOf(plain(item.variantLabelSnapshot)).filter { it.isNotEmpty() }
@@ -32,10 +32,10 @@ internal object OrderMessages {
         return (listOf(listOfNotNull(header, para).joinToString("\n")) + items + listOfNotNull(note)).joinToString("\n\n")
     }
 
-    private fun horaDe(de: Long?, ate: Long, zone: ZoneId): String {
+    /** O começo e o fim do que o robô prometeu, iguais para a cozinha e para o entregador. Sem começo: a promessa é uma hora só. */
+    private fun prometido(de: Long?, ate: Long, zone: ZoneId): Pair<String?, String> {
         val fim = hora(Instant.ofEpochMilli(ate), zone)
-        val comeco = de?.let { hora(Instant.ofEpochMilli(it), zone) }
-        return if (comeco == null || comeco == fim) fim else "$comeco A $fim"
+        return de?.let { hora(Instant.ofEpochMilli(it), zone) }?.takeIf { it != fim } to fim
     }
 
     /** "+55 34 99999-0000". `null`: o WhatsApp não mostrou o número. */
@@ -55,11 +55,9 @@ internal object OrderMessages {
     fun courierText(order: OrderWithItems, withEmojis: Boolean, zone: ZoneId, clienteApagado: Boolean = false): String {
         val o = order.order
         val createdTime = formatClockTime(o.createdAt, zone)
-        val header = if (withEmojis) {
-            "🛵 *ENTREGA — PEDIDO #${o.orderNumber}* ($createdTime)"
-        } else {
-            "*ENTREGA — PEDIDO #${o.orderNumber}* ($createdTime)"
-        }
+        val titulo = (if (withEmojis) "🛵 " else "") + "*ENTREGA — PEDIDO #${o.orderNumber}* (pedido às $createdTime)"
+        val entregar = o.previsaoAte?.let { prometido(o.previsaoDe, it, zone) }?.let { (de, ate) -> "*Entregar:* ${if (de == null) "até $ate" else "$de a $ate"}" }
+        val header = listOfNotNull(titulo, entregar).joinToString("\n")
 
         val bottleQty = bottleExchangeQty(order.items)
         val bottleWord = if (bottleQty == 1) "casco" else "cascos"
