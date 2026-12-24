@@ -145,6 +145,18 @@ class RecadoCertoTest {
             assertEquals(fala, fala, escrevendo().diz(fala).p.observacao)
     }
 
+    // ---- No resumo, texto que é recado ensina o caminho
+
+    @Test fun recadoEscritoNoResumoEnsinaONumeroDaObservacao() {
+        for (fala in listOf("sem cebola", "manda talher", "não toca a campainha", "talher")) {
+            val c = noResumo().diz(fala)
+            assertEquals(fala, Parte.RESUMO, c.parte); assertFalse(fala, c.falar.entendeu); assertEquals(fala, "", c.p.observacao)
+            assertEquals(fala, "Para mandar um recado para a casa, mande 2 e escreva.", c.avisos)
+        }
+        for (fala in listOf("muda pra pix", "não", "oi", "ok", "obrigado", "bom dia", "quero cancelar", "quanto tempo demora", "dinheiro"))
+            assertEquals(fala, "Não entendi. Responda só com o número.", noResumo().diz(fala).avisos)
+    }
+
     // ---- Alergia: fica no recado, na frente quando não cabe
 
     private val saude = { trecho: String -> "alergi" in trecho.lowercase() }

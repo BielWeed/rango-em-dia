@@ -357,7 +357,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val recado = parte == Parte.OBSERVACAO && mexeNoPedido(normalizeCommand(escrito), loja)
         if ((parte == Parte.ENDERECO || parte == Parte.OBSERVACAO) && !recado && pergunta && escrito.none { it.isDigit() } && resposta != null) return responde(resposta)
         // "Entregar amanhã às 19h" na observação: o robô não marca hora, e aceitar calado seria prometer.
-        if (parte == Parte.OBSERVACAO && resposta != null && falaDeOutraHora(normalizeCommand(escrito), loja)) return responde(TextosDaCasa.OUTRA_HORA)
+        if (parte == Parte.OBSERVACAO && resposta != null && falaDeOutraHora(normalizeCommand(escrito), loja)) return responde("$RECADO_NAO_ANOTADO ${TextosDaCasa.OUTRA_HORA}")
         val a = responder(s.pedido, input.baloes, ctx.habitual, loja)
         if (a is Andamento.Confirmado) return OrderDecision.GravarPedido(s.copy(pedido = a.pedido).semErros())
         // "Aceita cartão?" no meio do pedido: responde e repete a pergunta de agora.
@@ -934,6 +934,8 @@ internal fun agradeceOuElogia(original: String, normalizado: String, cardapio: C
 internal const val FALAR_COM_A_CASA = "falar com a casa"
 internal fun pedeCasa(normalizado: String): Boolean = normalizado.trim { !it.isLetterOrDigit() } == FALAR_COM_A_CASA
 private val ALERGIA = Regex("\\b(alergi[ac]\\w*|intoleran\\w*|celiac\\w*|anafila\\w*)\\b")
+
+private const val RECADO_NAO_ANOTADO = "Não anotei esse recado."
 
 private const val RECADO_CORTADO = "A observação passou do limite de letras e o fim foi cortado. Confira antes de confirmar."
 

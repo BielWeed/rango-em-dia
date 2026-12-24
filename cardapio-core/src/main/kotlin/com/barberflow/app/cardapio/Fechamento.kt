@@ -331,7 +331,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                     val fora = if (loja.bairros.any { it.id == OUTRO_BAIRRO }) TelasDoFechamento.BAIRRO_NA_LISTA else TelasDoFechamento.BAIRRO_FORA
                     val semTroco = p.mostrados.indexOf("pagar:DINHEIRO") + 1; val comTroco = p.mostrados.indexOf("pagar:DINHEIRO+troco") + 1
                     val dinheiro = p.parte == Parte.PAGAMENTO && semTroco > 0 && comTroco > 0 && nomeSimples(escrito).let { "dinheiro" in it || "troco" in it }
-                    naoEntendi(p, if (bairro && perguntaNaListaDeBairros(escrito)) TextosDaCasa.NAO_SEI else if (bairro) fora else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
+                    val recado = p.parte == Parte.RESUMO && pareceRecado(escrito)
+                    naoEntendi(p, if (recado) TelasDoFechamento.paraMandarRecado(p.mostrados.indexOf("observacao") + 1) else if (bairro && perguntaNaListaDeBairros(escrito)) TextosDaCasa.NAO_SEI else if (bairro) fora else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
                 }
                 else -> naoEntendi(p, Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""))
             })
@@ -693,6 +694,19 @@ private fun perguntaNoEndereco(escrito: String): Boolean = escrito.none { it.isD
     COMECO_SEM_RESPOSTA.containsMatchIn(it) && (terminaEmPergunta(escrito) || PERGUNTA_CLARA.containsMatchIn(it)) ||
         COMECO_TEM_OU_FAZ.containsMatchIn(it) && (terminaEmPergunta(escrito) || PALAVRA_DE_VANTAGEM.containsMatchIn(it))
 }
+
+/** No resumo: palavras que não são resposta curta, pergunta, pagamento nem ordem sobre o pedido são um recado no lugar errado. */
+private fun pareceRecado(escrito: String): Boolean {
+    val dito = nomeSimples(escrito)
+    return dito.any { it.isLetter() } && !terminaEmPergunta(escrito) && !perguntaSemResposta(escrito) && dito !in SEM_RECADO && dito !in NAO &&
+        !dito.split(' ').all { it.trim(',', '.', '!') in SO_RESPOSTA } && !NAO_E_RECADO.containsMatchIn(dito) && !MUDA_ENDERECO_OU_PAGAMENTO.containsMatchIn(dito)
+}
+
+private val SO_RESPOSTA = setOf(
+    "oi", "ola", "opa", "bom", "boa", "dia", "tarde", "noite", "ok", "okay", "obrigado", "obrigada", "obg", "brigado", "brigada", "valeu", "vlw", "blz",
+    "beleza", "certo", "ta", "show", "joia", "pronto", "isso", "sim", "nao", "muito", "voltar", "volta",
+)
+private val NAO_E_RECADO = Regex("\\b(cancel\\w*|desist\\w*|pix|dinheiro|cartao|credito|debito)\\b|^(quanto|qual|quais|que horas|onde|como|demora|vai demorar|cade|tem|voces|vcs)\\b")
 
 private val QUER_DESISTIR = Regex("(eu )?((quero|queria|vou|preciso|pode|podem|gostaria de) )?(cancelar|cancela|desistir|desisto|desisti)( (o |meu |do )?pedido| tudo)?( por favor| pf| pfv)?")
 private val MUDA_ENDERECO_OU_PAGAMENTO = Regex(

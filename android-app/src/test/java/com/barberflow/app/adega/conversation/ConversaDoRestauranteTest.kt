@@ -277,6 +277,12 @@ class ConversaDoRestauranteTest {
         assertEquals("sem cebola; manda talher", p.s.pedido.observacao); assertEquals(Parte.RESUMO, p.s.pedido.parte)
     }
 
+    @Test fun recadoComHoraDizQueNaoAnotou() {
+        val p = noResumoDaEntrega().diz("2", "sem cebola e entrega às 20h")
+        assertEquals(Parte.OBSERVACAO, p.s.pedido.parte); assertEquals("", p.s.pedido.observacao)
+        assertTrue(p.fala, p.fala!!.startsWith("Não anotei esse recado.")); assertTrue(p.fala, TextosDaCasa.OUTRA_HORA in p.fala!!)
+    }
+
     @Test fun trocoNaObservacaoNaoEhRespondidoComOutraCoisa() {
         fun emDinheiro() = naEntrega().diz("1", "1", "Rua das Flores, 120", "1", "3", "2").also { assertEquals(it.fala, Parte.OBSERVACAO, it.s.pedido.parte) }
         val p = emDinheiro().diz("troco pra 500")
