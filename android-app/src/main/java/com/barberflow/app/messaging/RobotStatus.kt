@@ -108,6 +108,10 @@ data class RobotStatus(
     val hourlyLimitResumeAt: Long? = null,
     /** O prazo aparece vencido só por uma data do celular ainda não confirmada. Só escolhe texto. */
     val expiredByUnconfirmedClock: Boolean = false,
+    /** Parado pelas 3 falhas de envio. Só escolhe a faixa de Pedidos. */
+    val pausedForFailures: Boolean = false,
+    /** Quando a dona desligou o robô (`null`: não foi ela). Só escolhe a cor da faixa de Pedidos. */
+    val ownerTurnedOffAt: Long? = null,
 ) {
     internal val licenseEnded: LicenseEnded?
         get() = whyLicenseEnded(trialExpired, paidExpired, expiredByUnconfirmedClock)
@@ -270,8 +274,8 @@ suspend fun readRobotStatus(
     // lido, a tela não diz "respondendo" nem manda cadastrar quem já cadastrou.
     val lojaCadastrada = storeRegistered(db)
     val alertsState = RobotAlerts.alertsState(context)
-    val (paused, hourlyLimitResumeAt) = settings.underOperationalLock {
-        settings.paused to settings.hourlyLimitResumeAt()
+    val (paused, hourlyLimitResumeAt, motivoDaParada) = settings.underOperationalLock {
+        Triple(settings.paused, settings.hourlyLimitResumeAt(), settings.pausedForFailures() to settings.ownerTurnedOffAt)
     }
     RobotStatus(
         licensed = licensed,
@@ -296,6 +300,8 @@ suspend fun readRobotStatus(
         alertsState = alertsState,
         hourlyLimitResumeAt = hourlyLimitResumeAt,
         expiredByUnconfirmedClock = view.expiredByUnconfirmedClock,
+        pausedForFailures = motivoDaParada.first,
+        ownerTurnedOffAt = motivoDaParada.second,
     )
 }
 

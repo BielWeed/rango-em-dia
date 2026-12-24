@@ -1,6 +1,7 @@
 package com.barberflow.app.cardapio
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -148,5 +149,14 @@ class FalasTest {
         val todos = (1..MAX_VARIOS).joinToString(" ")
         textos += v.diz(todos).texto; textos += v.diz("1").texto; textos += v.diz(todos).texto; textos += v.escolhe("Mudar").texto
         textos.forEach { assertTrue("${it.length} letras: ${it.take(80)}", it.length <= MAX_MENSAGEM) }
+    }
+
+    @Test fun avisoValeMaisQueDescricao() {
+        val opcoes = (1..10).map { OpcaoDaFala("Prato $it, R$ 10,00\n" + "d".repeat(300), temDescricao = true) }
+        val avisos = (1..4).map { "Aviso $it: " + "a".repeat(400) }
+        val saida = texto(Fala(avisos = avisos, opcoes = opcoes))
+        assertTrue("${saida.length}", saida.length <= MAX_MENSAGEM)
+        for (aviso in avisos) assertTrue(aviso.take(8), aviso in saida)
+        assertFalse(saida, "ddd" in saida)
     }
 }

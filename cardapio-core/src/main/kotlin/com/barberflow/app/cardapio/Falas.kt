@@ -3,7 +3,8 @@ package com.barberflow.app.cardapio
 import java.time.Instant
 import java.time.ZoneId
 
-data class OpcaoDaFala(val texto: String, val grupo: String? = null)
+/** [temDescricao]: o que vem depois da primeira linha é a descrição do item, que pode sair se a mensagem não couber. */
+data class OpcaoDaFala(val texto: String, val grupo: String? = null, val temDescricao: Boolean = false)
 
 /** Uma mensagem do robô, na ordem em que aparece. [rodape]: a linha "0 Menu principal". O `0` vale até onde ela não aparece. */
 data class Fala(
@@ -23,12 +24,16 @@ data class Fala(
 fun texto(fala: Fala): String {
     val completo = montarTexto(fala, fala.avisos)
     if (completo.length <= MAX_MENSAGEM) return completo
+    // Aviso vale mais que descrição: a descrição dos itens sai primeiro, e só então os avisos são cortados.
+    val enxuta = fala.copy(opcoes = fala.opcoes.map { if (it.temDescricao) it.copy(texto = it.texto.substringBefore('\n')) else it })
+    val semDescricao = montarTexto(enxuta, enxuta.avisos)
+    if (semDescricao.length <= MAX_MENSAGEM) return semDescricao
     // Quando há muitos avisos, corta só o fim deles para nunca perder o total nem as opções no rodapé.
-    for (k in fala.avisos.size - 1 downTo 0) {
-        val tentativa = montarTexto(fala, fala.avisos.take(k) + maisAvisos(fala.avisos.size - k))
+    for (k in enxuta.avisos.size - 1 downTo 0) {
+        val tentativa = montarTexto(enxuta, enxuta.avisos.take(k) + maisAvisos(enxuta.avisos.size - k))
         if (tentativa.length <= MAX_MENSAGEM) return tentativa
     }
-    return encurtado(fala)
+    return encurtado(enxuta)
 }
 
 /** Nome comprido demais em lista sem página: encurta os nomes, nunca o preço, e nunca some opção, "Voltar" nem "0 Menu principal". */
@@ -104,6 +109,9 @@ internal object Avisos {
     )
 
     fun quantidadesJuntas(quantas: Int): String = "Mande os $quantas números na mesma mensagem, com espaço."
+    /** "Requeijão?": o nome com interrogação só pergunta. */
+    fun qualNumero(nome: String, numero: Int) = "$nome é o número $numero. Para escolher, mande o número."
+
     fun motivo(motivo: MotivoRuim, limite: Limite, detalhe: String): String = when (motivo) {
         MotivoRuim.NAO_ENTENDI -> "Não entendi. Responda só com o número."
         MotivoRuim.FORA_DA_LISTA -> "Não achei esse número na lista."

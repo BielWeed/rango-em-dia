@@ -1,7 +1,7 @@
 package com.barberflow.app.messaging
 
 import com.barberflow.app.adega.ui.ActivationBannerModel
-import com.barberflow.app.activation.TRIAL_EXPIRED_MESSAGE
+import com.barberflow.app.activation.TRIAL_STOPPED_BANNER
 import com.barberflow.app.adega.ui.TrialBannerModel
 import com.barberflow.app.adega.ui.buildActivationBanner
 import com.barberflow.app.adega.ui.buildTrialBanner
@@ -250,23 +250,23 @@ class RobotStatusTest {
     @Test fun `expired trial shows the design sentence and offers to send the device code`() {
         val expired = ok.copy(licensed = false, trialExpired = true, deviceCode = "ABCD-EFGH")
         assertEquals(
-            "Seu teste acabou. Seus dados estão salvos. O atendimento automático parou. Para continuar, fale com a gente.",
-            TRIAL_EXPIRED_MESSAGE,
+            "Seu teste grátis acabou e o robô parou. Seus dados estão salvos.",
+            TRIAL_STOPPED_BANNER,
         )
         assertEquals(
-            ActivationBannerModel(TRIAL_EXPIRED_MESSAGE, "Enviar meu código", sharesDeviceCode = true),
+            ActivationBannerModel(TRIAL_STOPPED_BANNER, "Enviar meu código", sharesDeviceCode = true),
             buildActivationBanner(expired),
         )
         // Sem o código do aparelho não há o que enviar: o toque leva à Ativação.
         assertEquals(
-            ActivationBannerModel(TRIAL_EXPIRED_MESSAGE, "Ativar"),
+            ActivationBannerModel(TRIAL_STOPPED_BANNER, "Ativar"),
             buildActivationBanner(expired.copy(deviceCode = null)),
         )
         assertNull(buildActivationBanner(expired.copy(androidSupported = false)))
     }
 
     @Test fun `with an unconfirmed phone date the card asks to fix it and never offers to send the code`() {
-        val fix = " Se a data estiver errada, acerte em Configurações do celular. Se estiver certa, fale com a gente para continuar."
+        val fix = " Confira a data. Se ela estiver certa, fale com a gente."
         val doubt = ok.copy(licensed = false, expiredByUnconfirmedClock = true, deviceCode = "ABCD-EFGH")
         assertEquals(
             ActivationBannerModel("Pela data do celular, seu teste grátis acabou e o robô parou.$fix", "Ver"),
@@ -314,14 +314,14 @@ class RobotStatusTest {
     @Test fun `expired paid plan shows the ended sentence with business-zone date and the same share button`() {
         val expired = ok.copy(licensed = false, paidEndsAt = paidEnd, paidExpired = true, deviceCode = "ABCD-EFGH")
         val expectedSp =
-            "Seu plano terminou em 18/04. Seus dados estão salvos. O atendimento automático parou. Para continuar, fale com a gente."
+            "Seu plano terminou em 18/04 e o robô parou. Seus dados estão salvos."
         assertEquals(
             ActivationBannerModel(expectedSp, "Enviar meu código", sharesDeviceCode = true),
             buildActivationBanner(expired, saoPaulo),
         )
         // Controle negativo: fuso UTC mudaria o dia para 19/04.
         assertEquals(
-            "Seu plano terminou em 19/04. Seus dados estão salvos. O atendimento automático parou. Para continuar, fale com a gente.",
+            "Seu plano terminou em 19/04 e o robô parou. Seus dados estão salvos.",
             buildActivationBanner(expired, ZoneOffset.UTC)?.text,
         )
         // Sem deviceCode: botão cai para "Ativar" (mesma estrutura do fim do teste).

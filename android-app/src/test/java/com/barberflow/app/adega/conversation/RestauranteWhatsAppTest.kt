@@ -989,6 +989,18 @@ class RestauranteWhatsAppTest {
         assertTrue("a casa precisa ser avisada", isWaitingForStoreNow(db, chat))
     }
 
+    /** "oi" e logo "faz desconto?", antes de o menu (ou a pergunta do nome) sair: a pergunta não some. */
+    @Test
+    fun `asking for a discount right after the greeting is answered`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        now += 5 * 60_000L
+        processor().process(batch(event("oi", id = "desconto-a", time = now - 300L), event("faz desconto?", id = "desconto-b", time = now)))
+        assertTrue(fake.sent.last().second, "Sobre promoção e desconto" in fake.sent.last().second)
+        val nova = "wa:" + "c".repeat(64); now += 60_000L
+        processor().process(batch(event("oi", id = "promo-a", time = now - 300L), event("tem promoção?", id = "promo-b", time = now), conversationId = nova, label = "Contato"))
+        assertTrue(fake.sent.last().second, "Sobre promoção e desconto" in fake.sent.last().second)
+    }
+
     @Test
     fun `new client who greets and asks gets the welcome with the answer inside`() = runBlocking<Unit> {
         seedCasaDaPraca()
@@ -1030,6 +1042,16 @@ class RestauranteWhatsAppTest {
         for (passo in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) assertTrue("$passo", OrderStore(db).moveStatus(id, passo, now) is StatusChangeResult.Moved)
         now += 60_000L
         processor().process(batch(event("meu pedido", time = now - 300L), event("veio errado", time = now)))
+        assertTrue("a casa precisa ser avisada", isWaitingForStoreNow(db, chat))
+    }
+
+    @Test
+    fun `not wanting it anymore behind a menu with a notice still reaches the house`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("oi"))
+        now += 60_000L
+        // O "1" responde o aviso de limite com o menu; o segundo balão chega antes de ele sair.
+        processor().process(batch(event("1", time = now - 300L), event("não quero mais", time = now)))
         assertTrue("a casa precisa ser avisada", isWaitingForStoreNow(db, chat))
     }
 

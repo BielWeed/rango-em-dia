@@ -7,6 +7,7 @@ import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.StatusChangeResult
+import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.ui.FeedbackNotice
 
@@ -27,7 +28,7 @@ internal enum class MotivoDaRecusa(val rotulo: String, val frase: String) {
 internal fun recadoDaRecusa(order: Order, motivo: MotivoDaRecusa): String = listOfNotNull(
     "*Seu pedido #${order.orderNumber} foi cancelado.*",
     motivo.frase,
-    "Se você já fez o Pix, responda aqui para a casa devolver o valor.".takeIf { order.paymentMethod == PaymentMethod.PIX },
+    TextosDaCasa.PIX_A_DEVOLVER.takeIf { order.paymentMethod == PaymentMethod.PIX },
 ).joinToString("\n\n")
 
 /**

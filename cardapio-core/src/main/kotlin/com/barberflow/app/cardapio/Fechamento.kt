@@ -91,8 +91,13 @@ data class PedidoFechado(
 sealed interface Andamento {
     val pedido: Pedido
 
-    /** [refeita]: como em [Passo.Mostrar]. [entendeu] `false` conta para chamar uma pessoa da casa. */
-    data class Falar(override val pedido: Pedido, val fala: Fala, val refeita: Boolean = false, val entendeu: Boolean = true) : Andamento
+    /**
+     * [refeita]: como em [Passo.Mostrar]. [entendeu] `false` conta para chamar uma pessoa da casa. [duvida]: ele perguntou de uma opção;
+     * nada foi escolhido, e conta no teto das dúvidas.
+     */
+    data class Falar(
+        override val pedido: Pedido, val fala: Fala, val refeita: Boolean = false, val entendeu: Boolean = true, val duvida: Boolean = false,
+    ) : Andamento
     data class Menu(override val pedido: Pedido) : Andamento
     data class NadaAVenda(override val pedido: Pedido, val avisos: List<String> = emptyList()) : Andamento
     data class Parada(override val pedido: Pedido, val voltaAs: Instant?) : Andamento
@@ -202,7 +207,9 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             q = q.semEndereco().copy(recebimento = null)
         }
         if (abaixo && jeitos == listOf(Recebimento.ENTREGA)) return carrinho(q, ditos + telas.faltaParaOMinimo(subtotal, retira = false))
-        if (q.recebimento == Recebimento.ENTREGA && q.bairroId != null && bairro(q) == null) {
+        // Quem voltou ao carrinho está sem "entregar" escolhido, mas com o bairro guardado: se a entrega virou o único jeito, confere também.
+        val vaiDeEntrega = q.recebimento == Recebimento.ENTREGA || (q.recebimento == null && jeitos == listOf(Recebimento.ENTREGA))
+        if (vaiDeEntrega && q.bairroId != null && bairro(q) == null) {
             ditos += TelasDoFechamento.SEM_BAIRRO
             q = q.semEndereco()
         }
@@ -300,8 +307,9 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (p.parte == Parte.BAIRRO && escritoNaLista.any { it.isLetter() }) bairroPeloNome(escritoNaLista)?.let { return escolher(p, "bairro:${it.id}") }
         // Escolheu "Entregar" sem querer: na lista de bairros, "vou buscar" ainda troca.
         if (p.parte == Parte.BAIRRO && querRetirar(escritoNaLista)) return retirar(p)
+        if (p.parte == Parte.MONTANDO) perguntaDeOpcao(p, ditos)?.let { return it }
         val baloes = peloNome(p, ditos)
-        if (p.parte == Parte.MONTANDO) return daMontagem(p, responder(p.montagem, baloes, loja.casa))
+        if (p.parte == Parte.MONTANDO) return ensinaACasa(daMontagem(p, responder(p.montagem, baloes, loja.casa)), ditos)
         if (lerEscolhas(baloes, 1, Limite(1, 1)) == Resposta.Menu) return daMontagem(p, Passo.MenuPrincipal(p.montagem.semPendencia()))
         val escrito = baloes.joinToString(" ").replace(ESPACOS, " ").trim()
         return when (p.parte) {
@@ -314,7 +322,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             Parte.TROCO -> troco(p, escrito)
             Parte.OBSERVACAO -> observacao(p, escrito)
             // Confira o endereço e o resumo não têm "Voltar" numerado, mas aceitam a palavra escrita para desfazer o passo.
-            else -> if ((VOLTAR in p.mostrados || p.parte in FECHAMENTO_COM_VOLTA_ESCRITA) && nomeSimples(escrito) in VOLTA_A_LISTA) {
+            else -> ensinaACasa(ditos = ditos, a = if ((VOLTAR in p.mostrados || p.parte in FECHAMENTO_COM_VOLTA_ESCRITA) && nomeSimples(escrito) in VOLTA_A_LISTA) {
                 escolher(p, VOLTAR)
             } else when (val lida = lerEscolhas(if (p.parte == Parte.CONFERE_ENDERECO || p.parte == Parte.RESUMO) listOf(simOuNao(escrito, p.parte)) else baloes, p.mostrados.size, Limite(1, 1))) {
                 is Resposta.Numeros -> escolher(p, p.mostrados[lida.valores.single() - 1])
@@ -323,11 +331,49 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                     val fora = if (loja.bairros.any { it.id == OUTRO_BAIRRO }) TelasDoFechamento.BAIRRO_NA_LISTA else TelasDoFechamento.BAIRRO_FORA
                     val semTroco = p.mostrados.indexOf("pagar:DINHEIRO") + 1; val comTroco = p.mostrados.indexOf("pagar:DINHEIRO+troco") + 1
                     val dinheiro = p.parte == Parte.PAGAMENTO && semTroco > 0 && comTroco > 0 && nomeSimples(escrito).let { "dinheiro" in it || "troco" in it }
-                    naoEntendi(p, if (bairro) fora else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
+                    naoEntendi(p, if (bairro && perguntaNaListaDeBairros(escrito)) TextosDaCasa.NAO_SEI else if (bairro) fora else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
                 }
                 else -> naoEntendi(p, Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""))
-            }
+            })
         }
+    }
+
+    /** Pergunta que o robô não sabe: no lugar do "Não entendi", diz como perguntar à casa. Continua contando como não entendido. */
+    private fun ensinaACasa(a: Andamento, ditos: List<String>): Andamento {
+        if (a !is Andamento.Falar || a.entendeu || !perguntaSemResposta(ditos.joinToString(" "))) return a
+        val naoEntendi = Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), "")
+        return a.copy(fala = a.fala.copy(avisos = a.fala.avisos.map { if (it == naoEntendi) TextosDaCasa.NAO_SEI else it }))
+    }
+
+    /**
+     * Com "?" o nome de uma opção não marca nem soma: categoria e item com perguntas abrem, e o resto só diz qual é o número. "Tem
+     * cheddar?" e "tem borda de cheddar?" valem o mesmo. `null`: não é nome de opção, e a mensagem segue como veio.
+     */
+    private fun perguntaDeOpcao(p: Pedido, ditos: List<String>): Andamento? {
+        val balao = ditos.singleOrNull()?.trim()?.takeIf(::terminaEmPergunta) ?: return null
+        val numero = (doNome(p, balao) ?: semOTem(p, balao)?.let { doNome(p, it) })?.toIntOrNull() ?: return null
+        val token = p.montagem.mostrados.getOrNull(numero - 1) ?: return null
+        val abre = { responder(p.montagem, listOf("$numero"), loja.casa) }
+        when (token.substringBefore(':')) {
+            "categoria", "cardapio" -> return daMontagem(p, abre())
+            // Item sem pergunta nenhuma iria direto ao carrinho, à quantidade ou à pergunta de idade: isso já é escolher.
+            "item" -> abre().let { if (it.montagem.tela !in JA_E_ESCOLHER) return daMontagem(p, it) }
+            // Na lista de linhas, o número tira o item: o nome com "?" também só aponta.
+            "opcao", "tirar", "linha" -> Unit
+            else -> return null
+        }
+        val agora = reexibir(p) as? Andamento.Falar ?: return null
+        val nome = agora.fala.opcoes.getOrNull(numero - 1)?.texto?.lineSequence()?.first()
+            ?.substringBefore(", R$")?.substringBefore(", + R$")?.removeSuffix(" ✓")?.removeSuffix(SO_SOZINHO) ?: return null
+        return agora.copy(fala = agora.fala.copy(avisos = agora.fala.avisos + Avisos.qualNumero(nome, numero)), duvida = true)
+    }
+
+    /** "Tem borda de cheddar?" sem o "tem" e sem o nome da pergunta da tela. */
+    private fun semOTem(p: Pedido, balao: String): String? {
+        val dito = nomeSimples(balao).takeIf { it.startsWith("tem ") }?.removePrefix("tem ") ?: return null
+        val etapa = loja.casa.cardapio.etapas.firstOrNull { it.id == p.montagem.etapaId }?.let { nomeSimples(it.nome) } ?: return dito
+        val comoChamam = listOf(etapa, etapa.removeSuffix("s"), etapa.removeSuffix("es"))
+        return comoChamam.firstOrNull { dito.startsWith("$it de ") }?.let { dito.removePrefix("$it de ") } ?: dito
     }
 
     /** O nome de um bairro, ou "vou buscar" onde dá para retirar. */
@@ -347,10 +393,11 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
      * estar na página que ele não viu.
      */
     fun peloNome(p: Pedido, baloes: List<String>): List<String> {
-        return doNome(p, nomeSimples(baloes.singleOrNull() ?: return baloes))?.let { listOf(it) } ?: baloes
+        return doNome(p, baloes.singleOrNull() ?: return baloes)?.let { listOf(it) } ?: baloes
     }
 
-    private fun doNome(p: Pedido, escrito: String): String? {
+    private fun doNome(p: Pedido, balao: String): String? {
+        val escrito = nomeSimples(balao)
         if (escrito.none { it.isLetter() } || p.parte in SO_NUMERO || (p.parte == Parte.MONTANDO && p.montagem.tela == Tela.IDADE)) return null
         // Mudar o preço do bife não atrapalha quem escreveu "frango". Se mudou o que ele escolheu, quem avisa é a resposta pelo número.
         val agora = reexibir(p.copy(montagem = p.montagem.copy(lidos = emptyList()))) as? Andamento.Falar ?: return null
@@ -358,6 +405,12 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (agora.refeita || !mesmaLista) return null
         val nomes = agora.fala.opcoes.map { nomeSimples(it.texto.substringBefore(", ").removeSuffix(SO_SOZINHO).removeSuffix(" ✓")) }
         val temOutraPagina = (if (p.parte == Parte.MONTANDO) p.montagem.mostrados else p.mostrados).any { it == MAIS || it == ANTES }
+        // "Abertas" sozinho, na lista de categorias, é "Esfirras abertas". Com "?" é pergunta de horário.
+        if (p.parte == Parte.MONTANDO && escrito in ABERTA_OU_FECHADA && '?' !in balao) {
+            val fim = " " + escrito.removeSuffix("s")
+            p.montagem.mostrados.indices.filter { p.montagem.mostrados[it].startsWith("categoria:") && nomes[it].removeSuffix("s").endsWith(fim) }
+                .singleOrNull()?.let { return "${it + 1}" }
+        }
         // Só o preço sai: "Dinheiro, sem troco" e "Cebola, na calabresa" perdem o sentido cortados na vírgula.
         val cheios = agora.fala.opcoes.map { o -> semVirgula(nomeSimples(o.texto.lineSequence().first().substringBefore(", R$").substringBefore(", + R$").removeSuffix(" ✓"))) }
         cheios.indices.filter { cheios[it] == semVirgula(escrito) }.singleOrNull()?.let { return "${it + 1}" }
@@ -484,6 +537,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     private fun endereco(p: Pedido, escrito: String): Andamento {
         val curto = !p.temLocalizacao && (escrito.length < 5 || escrito.none { it.isLetter() })
         return when {
+            perguntaNoEndereco(escrito) -> naoEntendi(p, TextosDaCasa.NAO_SEI_ENDERECO)
             escrito.none { it.isLetterOrDigit() } || curto -> naoEntendi(p, TelasDoFechamento.ENDERECO_CURTO)
             escrito.length > MAX_TEXTO -> naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
             else -> seguir(p.copy(endereco = escrito, enderecoConferido = false))
@@ -561,6 +615,36 @@ private fun LojaNoTurno.falaDeRetirar(nome: String): Boolean = PARA_RETIRAR.matc
 
 /** Na pergunta do endereço: quer a pergunta de antes. */
 private val QUER_VOLTAR = setOf("voltar", "volta", "voltar para o bairro", "mudar o bairro", "mudar bairro", "bairro errado")
+
+private val JA_E_ESCOLHER = setOf(Tela.CARRINHO, Tela.QUANTAS, Tela.IDADE)
+
+private val ABERTA_OU_FECHADA = setOf("aberta", "abertas", "fechada", "fechadas")
+
+/** "Frango?!", "frango? 🙏" e "frango?." também são pergunta: pontuação, espaço e desenho depois do "?" não contam. */
+private fun terminaEmPergunta(escrito: String): Boolean = escrito.trimEnd { it != '?' && !it.isLetterOrDigit() }.endsWith('?')
+
+/** Começos de pergunta que o robô não sabe responder. Lista própria: [ehPergunta] decide outras coisas. */
+private val COMECO_SEM_RESPOSTA = Regex("^(serve|vem|leva|quantos|quantas|qual|quais|o que vem)\\b")
+/** No endereço, "vem" e "leva" também começam nome de rua: sem "?", só com a segunda palavra de pergunta junto. */
+private val PERGUNTA_CLARA = Regex("^(o que vem|(serve|vem|leva) (com|quant[oa]s?)|(quantos|quantas) [a-z]+|(qual|quais) (e|eh|sao|a|o|as|os))\\b")
+
+private fun perguntaSemResposta(escrito: String): Boolean =
+    escrito.any { it.isLetter() } && (terminaEmPergunta(escrito) || COMECO_SEM_RESPOSTA.containsMatchIn(nomeSimples(escrito)))
+
+private val COMECO_TEM_OU_FAZ = Regex("^(tem como|tem|faz|fazem|a partir de quanto)\\b")
+/** Com "tem" ou "faz" na frente, uma destas já diz que é pergunta, mesmo sem "?". */
+private val PALAVRA_DE_VANTAGEM = Regex("\\b(promocao|promocoes|descontos?|combos?|gratis|cupom|cupons|mais barat[oa])\\b")
+
+/** "Tem Tem" e "Vila Nova?" continuam sendo nome de bairro que não se achou. */
+private fun perguntaNaListaDeBairros(escrito: String): Boolean = nomeSimples(escrito).let {
+    COMECO_SEM_RESPOSTA.containsMatchIn(it) || PALAVRA_DE_VANTAGEM.containsMatchIn(it) || (COMECO_TEM_OU_FAZ.containsMatchIn(it) && terminaEmPergunta(escrito))
+}
+
+/** Com número é endereço: "Rua das Flores, sem número, ok?" e "Qual a Graça, 10" continuam sendo a rua. */
+private fun perguntaNoEndereco(escrito: String): Boolean = escrito.none { it.isDigit() } && nomeSimples(escrito).let {
+    COMECO_SEM_RESPOSTA.containsMatchIn(it) && (terminaEmPergunta(escrito) || PERGUNTA_CLARA.containsMatchIn(it)) ||
+        COMECO_TEM_OU_FAZ.containsMatchIn(it) && (terminaEmPergunta(escrito) || PALAVRA_DE_VANTAGEM.containsMatchIn(it))
+}
 
 /** Entrou na observação e desistiu: "OBS: não" só confundiria a cozinha. */
 private val SEM_RECADO = setOf("nao quero mais", "voltar", "volta", "nao", "nada", "nenhuma", "nenhum", "sem observacao", "nao quero", "nao precisa", "nao tenho", "deixa", "deixa pra la", "esquece")

@@ -697,4 +697,140 @@ class FechamentoTest {
         // Trocar o nome do que ele não escolheu não incomoda ninguém.
         assertEquals(2_700, noResumo().muda { it.daCasa("bife") { o -> o.copy(nome = "Bife a cavalo") } }.diz("1").fechado.totalCents)
     }
+
+    @Test fun abertasEFechadasEscolhemACategoria() {
+        var n = 0
+        val casa = montar(setOf("esfirra")) { "id${n++}" }.comTodosOsPrecos()
+        for ((dito, categoria) in listOf("abertas" to "Esfirras abertas", "Aberta" to "Esfirras abertas", "fechadas" to "Esfirras fechadas")) {
+            val c = Fechando(casa).comeca()
+            c.diz(dito)
+            assertEquals(dito, categoria, c.cardapio.categorias.first { it.id == c.p.montagem.categoriaId }.nome)
+        }
+        // Com "?", é pergunta de horário: a tela não anda.
+        val c = Fechando(casa).comeca(); val tela = c.p.montagem.tela
+        c.diz("abertas?"); assertEquals(tela, c.p.montagem.tela); assertNull(c.p.montagem.categoriaId)
+    }
+
+    private fun avisoDoNumero(c: Fechando, nome: String) = "$nome é o número ${c.opcoes.indexOfFirst { it.startsWith(nome) } + 1}. Para escolher, mande o número."
+
+    @Test fun nomeComInterrogacaoNaoMarcaNemSoma() {
+        for (dito in listOf("frango grelhado?", "tem frango grelhado?", "tem mistura de frango grelhado?", "Frango grelhado?!", "frango grelhado? \uD83D\uDE4F", "frango grelhado?.", "frango grelhado? ")) {
+            val c = Fechando(marmita()).comeca().faz("Marmita", "M,")
+            val antes = c.p.montagem
+            val esperado = avisoDoNumero(c, "Frango grelhado")
+            c.diz(dito)
+            assertEquals(dito, esperado, c.avisos); assertEquals(dito, antes.rascunho, c.p.montagem.rascunho); assertEquals(dito, antes.tela, c.p.montagem.tela)
+            assertTrue(dito, c.falar.entendeu); assertTrue(dito, c.falar.duvida)
+        }
+        // Sem "?" escolhe; número com "?" fica como antes.
+        val c = Fechando(marmita()).comeca().faz("Marmita", "M,")
+        c.diz("1?"); assertEquals("Não entendi. Responda só com o número.", c.avisos); assertFalse(c.falar.duvida)
+        c.diz("frango grelhado"); assertEquals("aco", c.p.montagem.etapaId)
+        // Item com perguntas continua abrindo a tela dele.
+        val item = Fechando(marmita()).comeca(); val tela = item.p.montagem.tela
+        item.diz("marmita?"); assertNotNull(item.p.montagem.rascunho); assertFalse(item.p.montagem.tela == tela)
+        // Item que iria direto ao carrinho só é apontado.
+        val direto = Fechando(esfirras()).comeca(); direto.diz("carne?")
+        assertEquals(avisoDoNumero(direto, "Carne"), direto.avisos); assertTrue(direto.p.montagem.carrinho.isEmpty()); assertTrue(direto.p.montagem.escolhidos.isEmpty())
+        // Borda, que soma preço.
+        val borda = Fechando(pizza()).comeca().faz("Pizza", "Grande", "Calabresa")
+        for (dito in listOf("cheddar?", "tem borda de cheddar?", "cheddar?!")) {
+            val antes = borda.p.montagem.rascunho; borda.diz(dito)
+            assertEquals(dito, avisoDoNumero(borda, "Cheddar"), borda.avisos); assertEquals(dito, antes, borda.p.montagem.rascunho)
+        }
+    }
+
+    @Test fun perguntaQueORoboNaoSabeEnsinaAChamarACasa() {
+        val sabe = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o número."
+        for (dito in listOf("serve quantas pessoas", "vem com talher?", "qual e o tamanho", "quantos pedacos", "o que vem", "e apimentado?", "e apimentado?!")) {
+            val c = Fechando(marmita()).comeca().faz("Marmita")
+            c.diz(dito); assertEquals(dito, sabe, c.avisos); assertFalse(dito, c.falar.entendeu)
+        }
+        for (dito in listOf("quero aquele", "2?", "abacaxi")) {
+            val c = Fechando(marmita()).comeca().faz("Marmita")
+            c.diz(dito); assertEquals(dito, "Não entendi. Responda só com o número.", c.avisos)
+        }
+        // Nas escolhas do fechamento também.
+        val c = marmitaPronta().faz("Fechar"); c.diz("serve quantas pessoas?"); assertEquals(sabe, c.avisos); assertFalse(c.falar.entendeu)
+    }
+
+    @Test fun perguntaNoEnderecoNaoViraARua() {
+        val aviso = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o endereço."
+        for (dito in listOf("serve quantas pessoas?", "vem com talher", "quantos pedacos", "qual e o tamanho", "o que vem", "vem talher?", "vem talher?!", "vem talher? \uD83D\uDE4F")) {
+            val c = marmitaPronta().faz("Fechar", "Entregar", "Centro"); c.diz(dito)
+            assertEquals(dito, aviso, c.avisos); assertEquals(dito, Parte.ENDERECO, c.parte); assertEquals(dito, "", c.p.endereco.orEmpty()); assertFalse(dito, c.falar.entendeu)
+        }
+        for (dito in listOf("Rua das Flores, sem número, ok?", "Vem Viver, bloco B", "Leva e Traz, casa amarela", "Qualidade de Vida, casa azul", "Serve quantas, 10")) {
+            val c = marmitaPronta().faz("Fechar", "Entregar", "Centro"); c.diz(dito)
+            assertEquals(dito, dito, c.p.endereco)
+        }
+    }
+
+    @Test fun bairroQueSumiuNaoDerrubaQuandoAEntregaViraOUnicoJeito() {
+        val aviso = "A casa não está mais entregando nesse bairro."
+        // O mínimo subiu na hora de confirmar: volta ao carrinho sem o "entregar", guardando o bairro e a rua.
+        val c = noResumo().casa { it.copy(minimoCents = 3_000) }.diz("1")
+        assertEquals(Tela.CARRINHO, c.p.montagem.tela); assertNull(c.p.recebimento); assertEquals("centro", c.p.bairroId)
+        c.casa { l -> l.copy(minimoCents = 0, retirada = null, bairros = l.bairros.filter { it.id != "centro" }) }.faz("Fechar")
+        assertEquals(Parte.BAIRRO, c.parte); assertTrue(c.avisos, aviso in c.avisos); assertNull(c.p.bairroId); assertNull(c.p.endereco)
+        assertEquals(Parte.RESUMO, c.faz("Jardim América", "Rua das Acácias, 10", "Está certo").parte)
+        // Com retirada ainda de pé, a pergunta de como receber continua como antes.
+        val outro = noResumo().casa { it.copy(minimoCents = 3_000) }.diz("1")
+        outro.casa { l -> l.copy(minimoCents = 0, bairros = l.bairros.filter { it.id != "centro" }) }.faz("Fechar")
+        assertEquals(Parte.RECEBER, outro.parte); assertFalse(outro.avisos, aviso in outro.avisos)
+        outro.faz("Entregar"); assertEquals(Parte.BAIRRO, outro.parte); assertTrue(outro.avisos, aviso in outro.avisos)
+    }
+
+    @Test fun opcaoChamadaSemGlutenSozinhaEscolhe() {
+        val casa = marmita().let { c -> c.copy(lista = c.lista + OpcaoDaCasa("sg", "Sem glúten"), opcoes = c.opcoes + OpcaoDaEtapa("mis.sg", "mis", "sg", 0, ordem = 9)) }
+        val c = Fechando(casa).comeca().faz("Marmita", "M,"); c.diz("sem glúten")
+        assertEquals("aco", c.p.montagem.etapaId)
+    }
+
+    @Test fun nomeDaLinhaComInterrogacaoNaoTiraOItem() {
+        val c = marmitaPronta(marmita().comBebidas()).faz("Pedir mais", "Bebidas", "Água", "1", "Tirar um item")
+        assertEquals(Tela.QUAL_LINHA, c.p.montagem.tela)
+        val nome = c.opcoes.first().substringBefore(", R$")
+        for (dito in listOf("$nome?", "$nome?!", "tem $nome?")) {
+            c.diz(dito); assertEquals(dito, "$nome é o número 1. Para escolher, mande o número.", c.avisos); assertEquals(dito, 2, c.p.montagem.carrinho.size)
+        }
+        c.diz(nome); assertEquals(1, c.p.montagem.carrinho.size)
+    }
+
+    @Test fun perguntaDeDescontoNoEnderecoNaoViraARua() {
+        val aviso = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o endereço."
+        for (dito in listOf(
+            "tem promoção?", "faz desconto?", "tem desconto?", "a partir de quanto a entrega é grátis", "tem como fazer mais barato", "fazem combo?!", "tem cupom",
+        )) {
+            val c = marmitaPronta().faz("Fechar", "Entregar", "Centro"); c.diz(dito)
+            assertEquals(dito, aviso, c.avisos); assertEquals(dito, "", c.p.endereco.orEmpty()); assertFalse(dito, c.falar.entendeu)
+        }
+        for (dito in listOf("Rua das Flores, sem número, ok?", "Fazenda Boa Vista, casa azul", "Tem Tem, rua da feira", "Travessa Desconto, casa verde")) {
+            val c = marmitaPronta().faz("Fechar", "Entregar", "Centro"); c.diz(dito)
+            assertEquals(dito, dito, c.p.endereco)
+        }
+    }
+
+    @Test fun perguntaNaListaDeBairrosNaoViraBairroNaoEncontrado() {
+        val aviso = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o número."
+        fun naLista() = marmitaPronta().faz("Fechar", "Entregar").also { assertEquals(Parte.BAIRRO, it.parte) }
+        for (dito in listOf("tem promoção?", "faz desconto?", "tem promoção", "qual o desconto", "o que vem?", "tem entrega aí?")) {
+            val c = naLista(); c.diz(dito); assertEquals(dito, aviso, c.avisos); assertEquals(dito, Parte.BAIRRO, c.parte); assertFalse(dito, c.falar.entendeu)
+        }
+        for (dito in listOf("Centro?", "jardim américa?")) { val c = naLista(); c.diz(dito); assertEquals(dito, Parte.ENDERECO, c.parte) }
+        for (dito in listOf("Vila Nova?", "Temperança", "Tem Tem")) { val c = naLista(); c.diz(dito); assertEquals(dito, TelasDoFechamento.BAIRRO_FORA, c.avisos) }
+    }
+
+    @Test fun avisoRepetidoDePrecoVemUmaVez() {
+        fun tres() = marmitaPronta().faz("Pedir mais", "Marmita", "M,", "Bife", "1", "Pedir mais", "Marmita", "M,", "Frango", "2").also { assertEquals(3, it.p.montagem.carrinho.size) }
+        fun CardapioDaCasa.maisCara(vararg tamanhos: String) = tamanhos.fold(this) { c, t -> c.opcao(t) { it.copy(precoCents = it.precoCents!! + 200) } }
+        fun vezes(c: Fechando) = c.avisos.split("mudou de").size - 1
+        val aoFechar = tres().muda { it.maisCara("tam.m") }.faz("Fechar")
+        assertEquals(aoFechar.avisos, 1, vezes(aoFechar))
+        val aoConfirmar = tres().faz("Fechar", "Retirar", "Pix").muda { it.maisCara("tam.m") }.diz("1")
+        assertEquals(aoConfirmar.avisos, 1, vezes(aoConfirmar))
+        // Tamanhos diferentes continuam com um aviso cada.
+        val dois = tres().faz("Pedir mais", "Marmita", "G,", "Frango", "1").muda { it.maisCara("tam.m", "tam.g") }.faz("Fechar")
+        assertEquals(dois.avisos, 2, vezes(dois))
+    }
 }

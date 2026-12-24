@@ -9,7 +9,7 @@ import java.util.Locale
 object TextosDaCasa {
     const val NOME_RUIM = "Não entendi seu nome. Mande só o nome, por favor. Exemplo: Ana Paula"
     const val PESSOA = "Certo! Já avisei a casa. Alguém vai responder por aqui.\n\nPara voltar ao atendimento automático, mande 0."
-    const val ALERGIA = "Para sua segurança, quem responde sobre alergia é uma pessoa da casa. Já avisei, e alguém vai falar com você por aqui.\n\n" +
+    const val ALERGIA = "Para sua segurança, quem responde sobre alergia ou restrição alimentar é uma pessoa da casa. Já avisei, e alguém vai falar com você por aqui.\n\n" +
         "Para voltar ao atendimento automático, mande 0."
     const val DESISTI = "Não consegui entender. Já avisei a casa, e alguém vai continuar por aqui.\n\nPara tentar de novo com o atendimento automático, mande 0."
     const val SO_PESSOA = "Para fechar este pedido, preciso de uma pessoa da casa. Já avisei, e seu pedido está guardado.\n\nPara voltar a ele, mande 0."
@@ -60,7 +60,25 @@ object TextosDaCasa {
 
     fun recado(numero: Int) = "Avisei a casa para ler sua mensagem sobre o pedido #$numero.\n\nPara fazer outro pedido, mande 0."
 
+    /** No lugar do "Não entendi" quando ele fez uma pergunta que o robô não sabe. */
+    const val NAO_SEI = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o número."
+    const val NAO_SEI_ENDERECO = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o endereço."
+
+    /** O robô nunca promete nem nega desconto: quem sabe é a casa. */
+    const val PROMOCAO = "Sobre promoção e desconto, mande *falar com a casa*."
+
     fun cancelado(numero: Int) = "O pedido #$numero foi cancelado."
+
+    /** Vai no recado da recusa e no "Meu pedido" de quem teve um Pix cancelado. */
+    const val PIX_A_DEVOLVER = "Se você já fez o Pix, responda aqui para a casa devolver o valor."
+
+    /** O robô não cancela pedido gravado: só a casa. [numero] `null`: há mais de um aberto, e não se sabe de qual ele fala. */
+    fun pediuParaCancelar(numero: Int?) = "Avisei a casa que você quer cancelar${numero?.let { " o pedido #$it. Ele" } ?: ". O pedido"} " +
+        "só está cancelado quando ela confirmar por aqui.\n\nPara voltar ao atendimento automático, mande 0."
+
+    fun entregue(numero: Int) = "O pedido #$numero consta como entregue."
+
+    fun entregueNaoChegou(numero: Int) = "${entregue(numero)} Avisei a casa para conferir e falar com você por aqui.\n\nPara fazer outro pedido, mande 0."
 
     fun atrasado(situacao: String) = "$situacao\n\nAvisei a casa, e alguém vai responder por aqui.\n\nPara voltar ao atendimento automático, mande 0."
 

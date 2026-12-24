@@ -640,7 +640,7 @@ class OrderConversationCoordinator(
             -> false
 
             OrderStep.MAIN_MENU -> (choice != null && rebuiltReached && choice in 1..(if (runner.atendeRestaurante) TextosDaCasa.OPCOES_DO_MENU else 4)) ||
-                (runner.atendeRestaurante && (reclama(normalized) || (TextosDaCasa.soMenu(pendente.body) && temAssunto(normalized))))
+                (runner.atendeRestaurante && (naoPodeSumir(normalized) || (TextosDaCasa.soMenu(pendente.body) && temAssunto(normalized))))
             OrderStep.CATEGORY -> choice != null && state.menu.getOrNull(choice - 1) != null
             OrderStep.PRODUCT,
             OrderStep.VARIANT,

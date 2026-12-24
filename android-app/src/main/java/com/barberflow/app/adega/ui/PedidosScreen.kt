@@ -72,10 +72,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.barberflow.app.BuildConfig
-import com.barberflow.app.activation.TRIAL_EXPIRED_MESSAGE
+import com.barberflow.app.activation.TRIAL_STOPPED_BANNER
 import com.barberflow.app.activation.paidBannerText
-import com.barberflow.app.activation.clockDoubtDetail
-import com.barberflow.app.activation.paidExpiredMessage
+import com.barberflow.app.activation.clockDoubtText
+import com.barberflow.app.activation.paidStoppedBanner
 import com.barberflow.app.activation.shareDeviceCode
 import com.barberflow.app.activation.trialBannerText
 import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
@@ -126,6 +126,7 @@ import com.barberflow.app.ui.FeedbackNotice
 import com.barberflow.app.ui.finishDespiteRotation
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
+import com.barberflow.app.ui.shell.MainTab
 import com.barberflow.app.ui.shell.TabHeader
 import com.barberflow.app.ui.theme.BarberColors
 import com.barberflow.app.update.UPDATE_BANNER_TITLE
@@ -142,6 +143,10 @@ import java.time.LocalTime
 import java.time.ZoneId
 
 private const val CLOCK_REFRESH_MS = 30_000L
+/** O Android solta e religa o serviço sozinho: só vira faixa depois de solto por este tempo, seguido. */
+private const val SERVICO_SOLTO_ESPERA_MS = 30_000L
+/** Desligado pela dona há menos que isto é escolha dela (verde); depois disso, esquecimento (laranja). */
+private const val DESLIGADO_PELA_DONA_MS = 12 * 60 * 60_000L
 private val DarkCardDivider = Color(0xFF34373C)
 private const val PESO_DOS_PEDIDOS = 0.9f
 private const val PESO_DO_VENDIDO = 1.2f
@@ -439,8 +444,32 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         }
     }
 
-    // Teste grátis em andamento: faixa com o dia em que termina. Nos 2 últimos dias fica em cima, porque esquecer ali para o robô.
-    val trial = if (zoneLoaded) buildTrialBanner(robotStatus, data.zone) else null
+    // Leitura que falha mantém a última faixa; antes da primeira não há nenhuma.
+    val ultimaLeitura = remember(db) { arrayOfNulls<RobotStatus>(1) }
+    robotStatus?.let { ultimaLeitura[0] = it }
+    val statusDaFaixa = robotStatus ?: ultimaLeitura[0]
+    val soltoAgora = statusDaFaixa?.let(::servicoSolto)
+    LaunchedEffect(lifecycleOwner, soltoAgora) {
+        when (soltoAgora) {
+            null -> Unit // Ainda sem leitura: não se sabe se voltou.
+            false -> contaDoServicoSolto.voltou()
+            true -> lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                try {
+                    delay(contaDoServicoSolto.falta(SystemClock.elapsedRealtime()))
+                    contaDoServicoSolto.completar()
+                } finally {
+                    contaDoServicoSolto.saiu()
+                }
+            }
+        }
+    }
+    // Hora lida de novo a cada leitura nova: com a do relógio de 30 s, o desligar recém-feito pareceria no futuro.
+    val agoraDaFaixa = remember(statusDaFaixa, nowEpochMs) { pedidosNowEpochMs() }
+    val faixaDoTopo = if (zoneLoaded) buildFaixaDoTopo(statusDaFaixa, agoraDaFaixa, faltaNaCasa, contaDoServicoSolto.soltoHaMs, data.zone) else null
+
+    // Teste grátis em andamento: faixa com o dia em que termina. Nos 2 últimos dias fica em cima, porque esquecer ali para o robô;
+    // com o lugar de cima ocupado, desce para junto da faixa calma.
+    val trial = if (zoneLoaded) buildTrialBanner(statusDaFaixa, data.zone) else null
     fun LazyListScope.faixaDoTeste() {
         if (trial == null) return
         item(key = "trial-banner") {
@@ -494,36 +523,22 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             )
         }
 
-        // Aparelho ainda não ativado (ou teste/plano vencido): atalho direto para Ativação ou envio do código.
-        if (zoneLoaded) {
-            buildActivationBanner(robotStatus, data.zone)?.let { banner ->
-                item(key = "activation-banner") {
-                    PedidosActionBanner(
-                        text = banner.text,
-                        actionLabel = banner.actionLabel,
-                        onClick = {
-                            val code = robotStatus?.deviceCode
-                            // Sem aplicativo para enviar, cai na tela de Ativação, que tem o botão Copiar.
-                            if (banner.sharesDeviceCode && code != null && shareDeviceCode(context, code)) Unit
-                            else host.navigate(Destination.InstalacaoItem(InstallItem.ATIVACAO))
-                        },
-                    )
-                }
-            }
-        }
-
-        // Robô ligado numa casa que ainda não consegue vender: sem isto a dona lê "Robô atendendo" e acha que está pronto.
-        if (faltaNaCasa != null && robotStatus?.isActive == true) {
-            item(key = "falta-na-casa") {
+        // Um lugar só: a primeira coisa que impede o robô de responder, ou o que mais importa depois disso.
+        faixaDoTopo?.let { faixa ->
+            item(key = "faixa-do-topo") {
                 PedidosActionBanner(
-                    text = faltaNaCasa.aviso,
-                    actionLabel = "Resolver",
-                    onClick = { host.navigate(faltaNaCasa.onde) },
+                    text = faixa.text,
+                    actionLabel = faixa.actionLabel,
+                    highlighted = faixa.laranja,
+                    onClick = {
+                        val code = statusDaFaixa?.deviceCode
+                        // Sem aplicativo para enviar, cai na tela de Ativação, que tem o botão Copiar.
+                        if (faixa.sharesDeviceCode && code != null && shareDeviceCode(context, code)) Unit
+                        else host.navigate(faixa.destino)
+                    },
                 )
             }
         }
-
-        if (trial?.highlighted == true) faixaDoTeste()
 
         // O robô responde, mas se parar a dona não fica sabendo: um toque religa os avisos (mesma frase do Funcionamento).
         buildAlertsOffLine(robotStatus)?.let { line ->
@@ -676,7 +691,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             }
         }
 
-        if (trial?.highlighted == false) faixaDoTeste()
+        if (faixaDoTopo?.doPrazo != true) faixaDoTeste()
 
         if (availableUpdate != null) {
             item(key = "update-available") {
@@ -1377,6 +1392,101 @@ internal data class ActivationBannerModel(
     val sharesDeviceCode: Boolean = false,
 )
 
+/** A faixa única do topo de Pedidos. [laranja] pede atenção; [doPrazo]: é a do teste ou plano terminando. */
+internal data class FaixaDoTopo(
+    val text: String,
+    val actionLabel: String,
+    val destino: Destination,
+    val laranja: Boolean,
+    val sharesDeviceCode: Boolean = false,
+    val doPrazo: Boolean = false,
+)
+
+/**
+ * A conta dos 30 s do serviço solto. Antes de completar, sair da tela recomeça (ninguém olhou); completa, só o
+ * serviço de volta a desfaz.
+ */
+internal class ContaDoServicoSolto {
+    private var desde: Long? = null
+    private var completa by mutableStateOf(false)
+
+    val soltoHaMs: Long get() = if (completa) SERVICO_SOLTO_ESPERA_MS else 0L
+
+    /** A tela está olhando o serviço solto: quanto ainda falta esperar. */
+    fun falta(agoraMs: Long): Long {
+        if (completa) return 0L
+        val inicio = desde ?: agoraMs.also { desde = it }
+        return (inicio + SERVICO_SOLTO_ESPERA_MS - agoraMs).coerceAtLeast(0L)
+    }
+
+    fun completar() { completa = true }
+
+    fun saiu() { if (!completa) desde = null }
+
+    fun voltou() {
+        desde = null
+        completa = false
+    }
+}
+
+/** Do processo, não da tela: trocar de aba não pode apagar uma faixa que já apareceu. */
+private val contaDoServicoSolto = ContaDoServicoSolto()
+
+/** Ligado pela dona (ou na pausa da hora, que volta sozinha) e com tudo no lugar, mas o celular soltou o serviço. */
+internal fun servicoSolto(status: RobotStatus): Boolean =
+    status.androidSupported && status.licensed && status.whatsappBusinessInstalled && status.operationalConsent &&
+        status.notificationPermission && status.storeRegistered && !status.listenerConnected &&
+        (!status.paused || status.hourlyLimitResumeAt != null)
+
+/** Vale a primeira linha verdadeira, só ela. [soltoHaMs]: há quanto tempo, seguido, a tela vê o serviço solto. */
+internal fun buildFaixaDoTopo(
+    status: RobotStatus?,
+    agoraMs: Long,
+    faltaNaCasa: FaltaNaCasa?,
+    soltoHaMs: Long,
+    zone: ZoneId,
+    playDistribution: Boolean = BuildConfig.PLAY_DISTRIBUTION,
+): FaixaDoTopo? {
+    if (status == null) return null
+    val ativacao = Destination.InstalacaoItem(InstallItem.ATIVACAO)
+    buildActivationBanner(status, zone, playDistribution)?.let {
+        val acabou = status.trialExpired || status.paidExpired || status.expiredByUnconfirmedClock
+        return FaixaDoTopo(it.text, it.actionLabel, ativacao, laranja = acabou, sharesDeviceCode = it.sharesDeviceCode)
+    }
+    faixaDoRoboParado(status, agoraMs, soltoHaMs)?.let { return it }
+    if (faltaNaCasa != null && status.isActive) {
+        return FaixaDoTopo(faltaNaCasa.aviso, "Resolver", faltaNaCasa.onde, laranja = false)
+    }
+    return buildTrialBanner(status, zone)?.takeIf { it.highlighted }
+        ?.let { FaixaDoTopo(it.text, it.actionLabel, ativacao, laranja = true, doPrazo = true) }
+}
+
+private fun faixaDoRoboParado(status: RobotStatus, agoraMs: Long, soltoHaMs: Long): FaixaDoTopo? {
+    if (!status.androidSupported || !status.licensed) return null
+    fun parado(texto: String, botao: String = "Ligar", destino: Destination = Destination.RoboGuia, laranja: Boolean = true) =
+        FaixaDoTopo(texto, botao, destino, laranja)
+    val desligado = "O robô está desligado e não responde ninguém."
+    // A pausa do limite da hora volta sozinha: a bolinha já diz a que horas.
+    val desligadoMesmo = status.paused && status.hourlyLimitResumeAt == null
+    return when {
+        !status.whatsappBusinessInstalled ->
+            parado("Falta o WhatsApp Business neste celular. O robô não responde ninguém.", "Resolver")
+        !status.operationalConsent -> parado(desligado)
+        !status.notificationPermission -> parado("O robô parou: falta liberar as notificações.", "Liberar")
+        !status.storeRegistered ->
+            parado("Falta o nome da casa. O robô não responde ninguém.", "Resolver", Destination.Tab(MainTab.ADEGA))
+        desligadoMesmo && status.pausedForFailures ->
+            parado("O robô parou por segurança. Confira as conversas e ligue de novo.")
+        desligadoMesmo -> {
+            val haQuanto = status.ownerTurnedOffAt?.let { agoraMs - it }
+            parado(desligado, laranja = haQuanto == null || haQuanto !in 0 until DESLIGADO_PELA_DONA_MS)
+        }
+        servicoSolto(status) && soltoHaMs >= SERVICO_SOLTO_ESPERA_MS ->
+            parado("O celular desligou o robô. Ele não responde ninguém.")
+        else -> null
+    }
+}
+
 /** Faixa de plano com prazo ATIVO na tela de Pedidos (teste sempre; plano pago só nos últimos 5 dias, em destaque). */
 internal data class TrialBannerModel(val text: String, val actionLabel: String, val highlighted: Boolean)
 
@@ -1411,14 +1521,14 @@ internal fun buildActivationBanner(
         when {
             // Data em dúvida: "Ver" leva à Ativação, que tem o código do aparelho para copiar ou enviar.
             status.expiredByUnconfirmedClock -> ActivationBannerModel(
-                text = clockDoubtDetail(status.trialExpired),
+                text = clockDoubtText(status.trialExpired),
                 actionLabel = "Ver",
             )
             status.trialExpired -> {
                 // Teste vencido: nada foi apagado, só o robô parou. O botão é o que já existe, de enviar o código do aparelho.
                 val canShare = status.deviceCode != null && !playDistribution
                 ActivationBannerModel(
-                    text = TRIAL_EXPIRED_MESSAGE,
+                    text = TRIAL_STOPPED_BANNER,
                     actionLabel = if (canShare) "Enviar meu código" else "Ativar",
                     sharesDeviceCode = canShare,
                 )
@@ -1427,7 +1537,7 @@ internal fun buildActivationBanner(
                 // Plano pago vencido: mesma estrutura do fim do teste, com o dia em que terminou no fuso do negócio.
                 val canShare = status.deviceCode != null && !playDistribution
                 ActivationBannerModel(
-                    text = paidExpiredMessage(status.paidEndsAt, zone),
+                    text = paidStoppedBanner(status.paidEndsAt, zone),
                     actionLabel = if (canShare) "Enviar meu código" else "Ativar",
                     sharesDeviceCode = canShare,
                 )

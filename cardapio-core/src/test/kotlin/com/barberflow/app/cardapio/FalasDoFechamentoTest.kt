@@ -97,7 +97,7 @@ class FalasDoFechamentoTest {
     // ---- Passeio
 
     private fun mexe(c: Fechando, r: Random) {
-        when (r.nextInt(9)) {
+        when (r.nextInt(10)) {
             0 -> c.muda { it.acabou(listOf("frango", "bife", "arroz", "feijao").random(r)) }
             1 -> c.muda { it.copy(lista = it.lista.map { o -> o.copy(acabou = null) }) }
             2 -> c.muda { it.opcao("tam.m") { o -> o.copy(precoCents = r.nextLong(1_000, 6_000)) } }
@@ -106,6 +106,8 @@ class FalasDoFechamentoTest {
             5 -> c.casa { l -> l.copy(pagamentos = Pagamento.entries.filter { r.nextInt(4) > 0 }.toSet()) }
             6 -> c.casa { it.copy(minimoCents = r.nextLong(0, 4_000)) }
             7 -> c.casa { it.copy(entrega = if (r.nextInt(4) > 0) Prazo(40, 60) else null, retirada = if (r.nextInt(4) > 0) Prazo(20, 30) else null) }
+            // Tira o bairro e a retirada de uma vez: a entrega vira o único jeito de quem já tinha escolhido um bairro que sumiu.
+            8 -> c.casa { l -> l.copy(bairros = l.bairros.filter { it.id != "centro" }.ifEmpty { listOf(Bairro("jardim", "Jardim América", 600)) }, retirada = null) }
             else -> { c.casaAgora = if (r.nextBoolean()) CasaAgora(pausa = Pausa.AteEuVoltar) else CasaAgora(); c.vendeAlcool = r.nextInt(4) > 0 }
         }
     }

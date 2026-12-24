@@ -3,6 +3,7 @@ package com.barberflow.app.adega.conversation
 import com.barberflow.app.conversation.HumanWaiting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -71,6 +72,17 @@ class OrderInputParsingTest {
         assertNull(parseOrderClientName("apagar"))
         assertNull(parseOrderClientName("entrega"))
         assertNull(parseOrderClientName("sou o pix"))
+    }
+
+    @Test
+    fun `order client name rejects questions and menu requests but keeps similar names`() {
+        for (frase in listOf(
+            "me manda o cardápio", "manda o cardápio", "ver o cardápio", "quais os sabores", "o que tem hoje", "serve quantas pessoas",
+            "vem com talher", "sem lactose", "quantos pedaços", "quantas vem", "quero ver os sabores",
+        )) assertNull(frase, parseOrderClientName(frase))
+        for (nome in listOf("Vera", "Verônica", "Semíramis", "Manuela", "Amanda", "Mandela", "Ana Vem", "Servílio", "Sem Hung")) {
+            assertEquals(nome, parseOrderClientName(nome))
+        }
     }
 
     @Test
@@ -162,5 +174,10 @@ class OrderInputParsingTest {
         for (notZero in listOf("bloco 0", "0 12", "0 por favor", "*0", "0\uFE0F")) {
             assertFalse("'$notZero' não pode devolver ao robô", HumanWaiting.isReturnCommand(notZero))
         }
+    }
+
+    @Test fun perguntaDePromocaoNaoENome() {
+        for (fala in listOf("promoção de hoje", "faz desconto", "tem cupom", "quais as promoções")) assertNull(fala, parseOrderClientName(fala))
+        for (nome in listOf("Desirée", "Cupertino", "Promilda")) assertNotNull(nome, parseOrderClientName(nome))
     }
 }
