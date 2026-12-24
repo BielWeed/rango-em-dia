@@ -283,9 +283,9 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         return if (novo is Andamento.Falar) novo.copy(refeita = novo.refeita || novo.pedido.parte != p.parte || novo.pedido.mostrados != p.mostrados || novo.pedido.visto != p.visto) else novo
     }
 
-    private fun naoEntendi(p: Pedido, aviso: String): Andamento {
+    private fun naoEntendi(p: Pedido, aviso: String?): Andamento {
         val novo = reexibir(p)
-        return if (novo is Andamento.Falar) novo.copy(fala = novo.fala.copy(avisos = novo.fala.avisos + aviso), entendeu = false) else novo
+        return if (novo is Andamento.Falar) novo.copy(fala = novo.fala.copy(avisos = novo.fala.avisos + listOfNotNull(aviso)), entendeu = false) else novo
     }
 
     fun localizacao(p: Pedido): Andamento {
@@ -345,7 +345,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                     val mudar = p.parte == Parte.RESUMO && MUDAR_O_PEDIDO.containsMatchIn(nomeSimples(escrito))
                     val fechar = p.parte == Parte.RESUMO && QUER_FECHAR.matches(nomeSimples(escrito))
                     naoEntendi(p, if (mudar) TelasDoFechamento.paraMudarOPedido(p.mostrados.indexOf("itens") + 1)
-                        else if (fechar) TelasDoFechamento.paraConfirmar(p.mostrados.indexOf("confirmar") + 1) else if (recado) TelasDoFechamento.paraMandarRecado(p.mostrados.indexOf("observacao") + 1) else if (bairro && perguntaNaListaDeBairros(escrito)) TextosDaCasa.NAO_SEI else if (bairro) fora else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
+                        else if (fechar) TelasDoFechamento.paraConfirmar(p.mostrados.indexOf("confirmar") + 1) else if (recado) TelasDoFechamento.paraMandarRecado(p.mostrados.indexOf("observacao") + 1) else if (bairro && perguntaNaListaDeBairros(escrito)) TextosDaCasa.NAO_SEI else if (bairro) fora.takeIf { bairroDoComeco(escrito) == null } else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
                 }
                 else -> naoEntendi(p, Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""))
             })
@@ -477,10 +477,15 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val partes = dito.split(',').map(String::trim)
         val resto = partes.drop(1)
         if ('?' in escrito || partes.any(::ehPergunta) || resto.any { DESDIZ.matches(it) || CORRIGE.containsMatchIn(it) || OUTRO_ASSUNTO.containsMatchIn(it) }) return null
-        val comeco = partes.first().replace(CORTESIA_NO_FIM, "").replace(MORO, "")
-        val achado = loja.bairros.filter { b -> nomeSimples(b.nome).let { it == comeco || it == comeco.replace(NO_BAIRRO, "") } }.singleOrNull() ?: return null
+        val achado = bairroDoComeco(escrito) ?: return null
         val nome = nomeSimples(achado.nome); val semEle = dito.replaceFirst(nome, " ")
         return achado.takeIf { loja.bairros.none { b -> b != achado && nomeSimples(b.nome).let { citado(semEle, it) || citado(it, nome) } } }
+    }
+
+    /** O bairro dito antes da primeira vírgula, mesmo que o resto da frase não deixe escolher: dele não se diz "não achei". */
+    private fun bairroDoComeco(escrito: String): Bairro? {
+        val comeco = nomeSimples(escrito).substringBefore(',').trim().replace(CORTESIA_NO_FIM, "").replace(MORO, "")
+        return loja.bairros.filter { b -> nomeSimples(b.nome).let { it == comeco || it == comeco.replace(NO_BAIRRO, "") } }.singleOrNull()
     }
 
     /** "Está certo?" pede um "sim" escrito. Só a palavra sozinha: "sim, mas é casa 2" não confirma nada. No resumo, "não" não diz o que mudar. */

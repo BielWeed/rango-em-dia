@@ -97,6 +97,16 @@ class FechamentoTest {
         for (dito in listOf("centro, rua das masmorras 3", "centro, não tem campainha")) assertEquals(dito, "centro", marmitaPronta().faz("Fechar", "Entregar").diz(dito).p.bairroId)
     }
 
+    /** O bairro existe: a pergunta volta sem dizer que não achou. */
+    @Test fun bairroDaListaComOutraConversaSoPerguntaDeNovo() {
+        val antes = marmitaPronta().faz("Fechar", "Entregar")
+        for (dito in listOf("centro, mas o portão é azul", "moro no centro, mas o portão é azul", "centro, digo, vila nova")) {
+            val c = marmitaPronta().faz("Fechar", "Entregar").diz(dito)
+            assertEquals(dito, Parte.BAIRRO, c.parte); assertEquals(dito, "", c.avisos); assertEquals(dito, antes.falar.fala.titulo, c.falar.fala.titulo); assertFalse(dito, c.falar.entendeu)
+        }
+        assertTrue(marmitaPronta().faz("Fechar", "Entregar").diz("vila longe, mas o portão é azul").avisos.startsWith("Não achei esse bairro"))
+    }
+
     @Test fun comecoDoNomeNaoEscolheBairro() {
         val c = marmitaPronta().casa { it.copy(bairros = listOf(Bairro("op", "São José Operário", 1_200L), Bairro("c", "Centro", 500L))) }.faz("Fechar", "Entregar")
         c.diz("São José"); assertEquals("a taxa seria outra", Parte.BAIRRO, c.parte); assertFalse(c.falar.entendeu)

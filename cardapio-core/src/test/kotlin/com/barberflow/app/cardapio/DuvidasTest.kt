@@ -490,16 +490,17 @@ class DuvidasTest {
 
     @Test fun eraOuEramJuntoDoPratoEhCorrecao() {
         for (d in listOf("era marmita g", "a marmita era g", "eram 2 marmitas", "era pra ser marmita m")) assertTrue(d, corrigeOPrato(d, loja))
-        for (d in listOf("marmita g", "era so isso", "quanto era a marmita?", "ja era", "quero 2 marmitas")) assertFalse(d, corrigeOPrato(d, loja))
+        for (d in listOf("marmita g", "era so isso", "quanto era a marmita?", "ja era", "quero 2 marmitas", "era so isso, quero marmita", "era so isso quero marmita", "ja era hora, quero marmita", "queria uma marmita, era pra levar", "queria uma marmita era pra levar"))
+            assertFalse(d, corrigeOPrato(d, loja))
         val lanches = Fechando(hamburguer()).loja
-        for (d in listOf("era x salada", "era x-salada", "o x-salada era sem bacon")) assertTrue(d, corrigeOPrato(d, lanches))
+        for (d in listOf("era x salada", "era x-salada", "o x-salada era sem bacon", "x salada, era sem bacon")) assertTrue(d, corrigeOPrato(d, lanches))
     }
 
     @Test fun cobrarOuNegarOPratoEhSobreOPedidoFeito() {
-        for (d in listOf("e a marmita?", "e a marmita", "e a minha marmita g?", "marmita nao e", "a marmita nao e essa", "nao e marmita", "nao e a marmita m, e a g", "marmita g nao e com feijao")) assertTrue(d, corrigeOPrato(d, loja))
-        for (d in listOf("e a marmita, quanto e?", "e a marmita custa quanto", "e a taxa?", "a marmita nao e picante?", "nao e dia de marmita", "quero a marmita, nao e pra entregar", "quero marmita e a coca")) assertFalse(d, corrigeOPrato(d, loja))
+        for (d in listOf("e a marmita?", "e a marmita", "e a minha marmita g?", "e minha marmita?", "marmita nao e", "a marmita nao e essa", "nao e marmita", "nao e a marmita m, e a g", "marmita g nao e com feijao")) assertTrue(d, corrigeOPrato(d, loja))
+        for (d in listOf("e a marmita, quanto e?", "e a marmita custa quanto", "e minha marmita, quanto ficou?", "e marmita?", "e a taxa?", "a marmita nao e picante?", "nao e dia de marmita", "quero a marmita, nao e pra entregar", "quero marmita e a coca")) assertFalse(d, corrigeOPrato(d, loja))
         val lanches = Fechando(hamburguer()).loja
-        for (nome in listOf("x salada", "x-salada", "xsalada")) for (d in listOf("e o $nome", "e o $nome?", "$nome nao e", "nao e $nome")) assertTrue(d, corrigeOPrato(d, lanches))
+        for (nome in listOf("x salada", "x-salada", "xsalada")) for (d in listOf("e o $nome", "e o $nome?", "e meu $nome?", "$nome nao e", "nao e $nome")) assertTrue(d, corrigeOPrato(d, lanches))
     }
 
     @Test fun oPixEOMesmoDeSempreNaoRefazOUltimoPedido() {

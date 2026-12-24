@@ -124,8 +124,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             falaDeAlergia(dito, cardapio) -> alergia(s, input.text, loja)
             // Em qualquer passo e com qualquer pedido: quem já fez outro pedido depois do cancelado continua tendo o Pix a receber.
             cobraDinheiro(dito) -> pessoa(s, TextosDaCasa.PESSOA)
-            // Bicho, cabelo, comida estragada: não depende de haver pedido no robô. Na observação, o que ele escreve já vai para a casa.
-            !(s.step == OrderStep.PEDIDO && s.pedido.parte == Parte.OBSERVACAO) && comidaFezMal(dito, cardapio) -> pessoa(s, TextosDaCasa.PESSOA)
+            // Bicho, cabelo, comida estragada: não depende de haver pedido no robô.
+            !escreveLivre(s, dito) && comidaFezMal(dito, cardapio) -> pessoa(s, TextosDaCasa.PESSOA)
             isStatusRequest(dito, noMenu) -> meuPedido(s, ctx, loja)
             isHumanRequest(dito, noMenu) || pedeCasa(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             // Vaga, nota fiscal, fornecedor: já na primeira mensagem e com a casa fechada, porque quem escreve isso não quer cardápio.
@@ -147,6 +147,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             }
         }
     }
+
+    /** Na observação, o que ele escreve já vai para a casa. No endereço, com número, "tem bicho solto no quintal" é a rua dele. */
+    private fun escreveLivre(s: OrderConversationState, dito: String): Boolean = s.step == OrderStep.PEDIDO &&
+        (s.pedido.parte == Parte.OBSERVACAO || ((s.pedido.parte == Parte.ENDERECO || s.pedido.parte == Parte.BAIRRO) && dito.any { it.isDigit() }))
 
     /**
      * O aviso para quem escreveu o pedido numa frase. Com pedido na casa a frase pode ser recado sobre ele, e casa fechada tem o aviso dela.
@@ -841,23 +845,50 @@ private val QUEIXA = Regex(
         "|\\ba menos\\b(?! que)|\\bnao (e|era) (o |a )?(meu|minha)\\b",
 )
 private const val COMIDA = "marmitas?|quentinhas?|comida|pizzas?|lanches?|almoco|janta|arroz|feijao|carne|frango|bife|peixe|salada|batata"
-/** A comida que não prestou, dita sem "veio" nem "estava": "marmita azeda", "muito ruim", "mandaram 2 marmitas, pedi 3". */
-private val QUEIXA_DA_COMIDA = Regex(
-    "\\b($COMIDA) (\\w+ )?(fri[oa]s?|azed[oa]s?|cru[as]?|queimad[oa]s?|murch[oa]s?|amassad[oa]s?|dur[oa]s?|ruim|ruins)\\b|\\b(muito|bem|tao|super) rui(m|ns)\\b|\\bruim demais\\b|\\b(horrivel|horriveis|pessim[oa]s?|nojent[oa]s?)\\b" +
-        "|\\b(chegou|chegaram|veio|vieram|mandaram|trouxeram|recebi) (\\d+|uma?|dois|duas|tres) (\\w+ ){0,2}(so|somente|apenas)\\b" +
-        "|\\b(chegou|chegaram|veio|vieram|mandaram|trouxeram|entregaram|recebi)\\b.*\\b(pedi|pedimos) (\\d+|uma?|dois|duas|tres|quatro|cinco)\\b",
+private const val BEBIDAS = "bebidas?|aguas?|sucos?|refris?|refrigerantes?|cocas?|guaranas?|cervejas?|cha|limonadas?|acai|sorvetes?|vitaminas?|milk ?shakes?"
+private val BEBIDA = Regex("\\b($BEBIDAS|gelad\\w+)\\b")
+private const val N_ITENS = "\\d+|uma?|dois|duas|tres|quatro|cinco"
+
+/*
+ * Queixa é a comida, ou o que ele recebeu, com defeito. A frase é lida em trechos, separados por vírgula ou pelo "quero", para o defeito não
+ * passar da geladeira dele para a marmita que ele pede. Quem pede ou pergunta para comprar só se queixa se também contar o que recebeu.
+ */
+private val TRECHO = Regex("[,.;!?\\n]+|\\b(?=(quero|queria|manda|mande|mandem|me ve|mas) )")
+private val PEDE_ITEM = Regex(
+    "\\b(quero|queria|querer|gostaria|quer(emos|iamos)|preciso|manda|mande|mandem|mandar|me ve|ve pra mim|faz|faca|separa|traz|traga|anota|pedir|peco|encomendar) " +
+        "(\\w+ ){0,3}(\\d+|dois|duas|tres|quatro|cinco|algo|outr[oa]s?|$COMIDA|$BEBIDAS)\\b|\\b(quero|queria|manda|me ve) (mais )?uma?\\W*$",
 )
-private val BEBIDA = Regex("\\b(bebidas?|aguas?|sucos?|refris?|refrigerantes?|cocas?|guaranas?|cervejas?|cha|limonadas?|acai|sorvetes?|vitaminas?|milk ?shakes?|gelad\\w+)\\b")
-private val NAO_E_RUIM = Regex("\\b(de|com) frios\\b|\\bnao (e|era|foi|ta|esta|tava|estava|achei) (nada |muito |tao )?(ruim|horrivel|pessim[oa])\\b|\\b(chuva|transito|tempo|calor|dia|sinal|internet) (\\w+ )?(horrivel|pessim[oa]|(muito |bem )?ruim)\\b")
-/** Bicho, cabelo, comida estragada ou que fez mal. "Não faz mal" é "tudo bem"; "a campainha está estragada" é recado de quem espera a entrega. */
-private val FEZ_MAL = Regex(
-    "\\b(com|tem|tinha|veio|vieram|achei|encontrei|havia|cheia? de) (\\w+ ){0,2}(bich(o|inho)s?|cabelos?|insetos?|larvas?|moscas?)\\b" +
-        "|\\b(bich(o|inho)s?|cabelos?|insetos?|larvas?|moscas?) (dentro|na|no|nas|nos|em) (\\w+ ){0,3}($COMIDA)\\b" +
-        "|\\bestragad[oa]s?\\b|(?<!nao )(?<!nao me )\\b(fez|fizeram) (muito )?mal\\b",
+/** "Tem coxinha crua?", "vende carne crua?", "marmita fria pra congelar". "Tem um cabelo na marmita" não pergunta da venda. */
+private val PERGUNTA_PARA_COMPRAR = Regex(
+    "\\b(tem|teria|vende\\w*|fazem|faz|servem|trabalham com) ((ainda|hoje|ai|alguma?|uma?|mais|a|o|d[ao]) )*($COMIDA|$BEBIDAS)\\b|\\bvem com\\b" +
+        "|\\b(pra|para) (congelar|fritar|assar|esquentar|preparar|levar|viagem)\\b",
 )
-private val NAO_FEZ_MAL = Regex(
-    "\\bcabelos? (de )?(anjo|milho)\\b|\\bbichos? (de|do) pe\\b|\\b(campainha|interfone|portao|porta|elevador|celular|telefone|maquina|maquininha|moto|carro|geladeira|microondas) (\\w+ ){0,2}estragad[oa]s?\\b",
+private val DEFEITO_GRAVE = Regex("\\b(bich(o|inho)s?|cabelos?|insetos?|larvas?|moscas?|estragad[oa]s?)\\b")
+private const val DEFEITUOSA = "fri[oa]s?|azed[oa]s?|cru[as]?|queimad[oa]s?|murch[oa]s?|amassad[oa]s?|dur[oa]s?|ruim|ruins|vazi[oa]s?|revirad[oa]s?|vaz(ou|aram|ando|ad[oa]s?)|derramad[oa]s?"
+private const val HORRIVEL = "horrivel|horriveis|pessim[oa]s?|nojent[oa]s?"
+private val DEFEITO = Regex("${DEFEITO_GRAVE.pattern}|\\b($DEFEITUOSA|$HORRIVEL)\\b")
+/** O defeito dito sem "veio" nem "estava": "marmita azeda", "marmita sem gosto", "a marmita abriu na sacola", "muito ruim". */
+private val COMIDA_COM_DEFEITO = Regex(
+    "\\b($COMIDA) (de )?(\\w+ )?($DEFEITUOSA)\\b|\\b($COMIDA) (\\w+ )?sem (gosto|sabor)\\b" +
+        "|\\b($COMIDA) (\\w+ )?abri(u|ram) (toda |tudo )?(na|no|dentro) \\w+|\\b(muito|bem|tao|super) rui(m|ns)\\b|\\bruim demais\\b|\\b($HORRIVEL)\\b",
 )
+/** "Chegou uma marmita só", "mandaram 2, pedi 3": veio menos do que ele pediu. "Recebi um cupom só hoje" não. */
+private val VEIO_MENOS = Regex(
+    "\\b(chegou|chegaram|veio|vieram|mandaram|trouxeram|recebi) ($N_ITENS) (($COMIDA|$BEBIDAS) )?(\\w+ )?(so|somente|apenas)\\b(?! (hoje|ontem|agora))" +
+        "|\\b(chegou|chegaram|veio|vieram|mandaram|trouxeram|entregaram)\\b.*\\b(pedi|pedimos) ($N_ITENS)\\b|\\brecebi (so )?($N_ITENS)\\b.*\\b(pedi|pedimos) ($N_ITENS)\\b" +
+        "|\\b(pedi|pedimos) ($N_ITENS)\\b.*\\b(chegou|chegaram|mandaram|trouxeram|entregaram|recebi) (so )?($N_ITENS)\\b(?! (hora|minuto))",
+)
+private val RECEBEU = Regex("\\b(veio|vieram|chegou|chegaram|recebi|recebemos|mandaram|trouxeram|entregaram|achei|encontrei|encontramos|tinha|havia|de ontem)\\b")
+private val ESTAVA = Regex("\\b(estava|estavam|tava|tavam)\\b")
+private val ESTAVA_COM_DEFEITO = Regex("\\b(estava|estavam|tava|tavam) ((muito|bem|meio|toda|tudo|com|um|uma|uns) )*(${DEFEITO.pattern})")
+private val QUERO_OUTRA = Regex("\\boutr[oa]s?\\b")
+private val NAO_E_RUIM = Regex("\\b(de|com) frios\\b|\\bnao (e|era|foi|ta|esta|tava|estava|achei) (nada |muito |tao )?(ruim|horrivel|pessim[oa])\\b|\\b(fome|chuva|transito|tempo|calor|dia|sinal|internet) (\\w+ )?(horrivel|pessim[oa]|(muito |bem )?ruim)\\b")
+/** Cabelo de anjo e bolo com bichinhos se comem. */
+private val NAO_E_BICHO = Regex("\\bcabelos? (de )?(anjo|milho)\\b|\\bbichos? (de|do) pe\\b|\\b(bolos?|doces?|docinhos?|cupcakes?|biscoitos?|brigadeiros?) (\\w+ ){0,2}bichinhos?\\b")
+private val FEZ_MAL = Regex("(?<!nao )(?<!nao me )\\b(fez|fizeram) (muito )?mal\\b|(?<!nao )\\bpass(ei|ou|amos|aram|ando) (muito )?mal\\b")
+private val COMEU = Regex("\\b(comi|comemos|comeu|comeram|de ontem|recebi|chegou|veio)\\b")
+private val E_COMIDA = Regex("\\b($COMIDA|$BEBIDAS)\\b")
+private val E_COMIDA_OU_A_DE_ONTEM = Regex("${E_COMIDA.pattern}|\\b[ao]s? (de ontem|que (veio|chegou|recebi|comi|pedi))\\b")
 
 /** O nome de um prato, categoria ou opção que cai na [regra] é o que a casa vende, e não queixa. */
 private fun semPratos(normalizado: String, cardapio: CardapioDaCasa?, regra: Regex): String {
@@ -867,22 +898,40 @@ private fun semPratos(normalizado: String, cardapio: CardapioDaCasa?, regra: Reg
         .sortedByDescending { it.length }.fold(normalizado) { resto, nome -> resto.replace(Regex("\\b${Regex.escape(nome)}\\b"), " ") }
 }
 
-/** "X-bacon frio" é queixa como "marmita fria". Bebida fica de fora: "uma água bem fria" é pedido. */
+/** "X-bacon frio" é queixa como "marmita fria". Bebida guarda o nome: "uma água bem fria" é pedido. */
 private fun comoComida(normalizado: String, cardapio: CardapioDaCasa?): String {
     val c = cardapio ?: return normalizado
     fun simples(s: String) = normalizeCommand(s).replace('-', ' ')
     return (c.itens.map { it.nome } + c.categorias.map { it.nome }).map(::simples).filter { it.length >= 3 }.filterNot(BEBIDA::containsMatchIn)
-        .sortedByDescending { it.length }.fold(simples(normalizado)) { resto, nome -> resto.replace(Regex("\\b${Regex.escape(nome)}\\b"), "comida") }
+        // "Temaki" é o "Temaki de salmão" desta casa.
+        .flatMap { listOf(it, it.substringBefore(' ')) }.filter { it.length >= 3 }.flatMap { listOf(it, it.removeSuffix("s"), it + "s") }.distinct().sortedByDescending { it.length }
+        .fold(simples(normalizado)) { resto, nome -> resto.replace(Regex("\\b${Regex.escape(nome)}\\b"), "comida") }
 }
 
-/** É com a casa em qualquer momento, com pedido no robô ou não. */
-internal fun comidaFezMal(normalizado: String, cardapio: CardapioDaCasa? = null): Boolean =
-    FEZ_MAL.containsMatchIn(NAO_FEZ_MAL.replace(semPratos(normalizado, cardapio, FEZ_MAL), " "))
+/** O trecho conta que a comida, ou o que chegou, veio com o [defeito]. [pede] = a frase também pede: a comida com defeito pode ser a dele, em casa. */
+private fun chegouComDefeito(trecho: String, defeito: Regex, pede: Boolean, querOutra: Boolean): Boolean = defeito.containsMatchIn(trecho) && E_COMIDA.containsMatchIn(trecho).let { comida ->
+    RECEBEU.containsMatchIn(trecho) || ESTAVA_COM_DEFEITO.containsMatchIn(trecho) || (comida && (ESTAVA.containsMatchIn(trecho) || !pede || querOutra))
+}
 
-/** O começo de uma queixa do que chegou ("veio…", "achei…", "passei mal"), ou a comida que não prestou ("marmita azeda"). */
-internal fun queixaDoQueChegou(normalizado: String, cardapio: CardapioDaCasa? = null): Boolean =
-    QUEIXA.containsMatchIn(NAO_E_QUEIXA.replace(normalizado, " ")) || comidaFezMal(normalizado, cardapio) ||
-        QUEIXA_DA_COMIDA.containsMatchIn(NAO_E_RUIM.replace(comoComida(semPratos(normalizado, cardapio, QUEIXA_DA_COMIDA), cardapio), " "))
+/** Bicho, cabelo, comida estragada ou que fez mal. É com a casa em qualquer momento, com pedido no robô ou não. */
+internal fun comidaFezMal(normalizado: String, cardapio: CardapioDaCasa? = null): Boolean {
+    val semNomes = NAO_E_BICHO.replace(semPratos(normalizado, cardapio, DEFEITO_GRAVE), " ")
+    if (!DEFEITO_GRAVE.containsMatchIn(semNomes) && !FEZ_MAL.containsMatchIn(semNomes)) return false
+    val frase = comoComida(semNomes, cardapio)
+    val trechos = frase.split(TRECHO); val pede = PEDE_ITEM.containsMatchIn(frase); val querOutra = QUERO_OUTRA.containsMatchIn(frase)
+    return trechos.any { chegouComDefeito(it, DEFEITO_GRAVE, pede, querOutra) || (FEZ_MAL.containsMatchIn(it) && E_COMIDA_OU_A_DE_ONTEM.containsMatchIn(it)) } ||
+        (FEZ_MAL.containsMatchIn(frase) && trechos.any { COMEU.containsMatchIn(it) && E_COMIDA.containsMatchIn(it) })
+}
+
+/** Para quem já tem pedido: o começo de uma queixa do que chegou ("veio…", "achei…", "passei mal"), ou a comida que não prestou ("marmita azeda"). */
+internal fun queixaDoQueChegou(normalizado: String, cardapio: CardapioDaCasa? = null): Boolean {
+    if (QUEIXA.containsMatchIn(NAO_E_QUEIXA.replace(normalizado, " ")) || comidaFezMal(normalizado, cardapio)) return true
+    val frase = NAO_E_RUIM.replace(comoComida(NAO_E_BICHO.replace(semPratos(normalizado, cardapio, DEFEITO), " "), cardapio), " ")
+    if (VEIO_MENOS.containsMatchIn(frase)) return true
+    val querOutra = QUERO_OUTRA.containsMatchIn(frase)
+    return if (PEDE_ITEM.containsMatchIn(frase) || PERGUNTA_PARA_COMPRAR.containsMatchIn(frase)) frase.split(TRECHO).any { chegouComDefeito(it, DEFEITO, true, querOutra) }
+        else COMIDA_COM_DEFEITO.containsMatchIn(frase) || DEFEITO_GRAVE.containsMatchIn(frase) || FEZ_MAL.containsMatchIn(frase)
+}
 
 private val PEDIDO_NOVO = Regex(
     "\\b(vou querer|(quero|queria) (mais|outr[oa])|outr[oa] (igual|dess[ea]s?)|mais uma?(?! vez)|(uma?|dois|duas|tres|\\d+) (marmitas?|quentinhas?|pizzas?|lanches?)|atendendo)\\b",
@@ -909,7 +958,7 @@ private val SITUACAO = Regex(
     "\\b(cade|demor\\w*|atrasad[oa]s?|atraso|atrasou|atrasando|ja saiu|saiu (ja|para entrega)|((ta|esta|vem) )chegando|vai chegar|quando chega|chega (hoje|logo|que horas)|" +
         "previsao|quanto tempo|que horas|(ta|esta|ficou|fica) pronto|paguei|(ta|esta|foi) pago|comprovante)\\b",
 )
-private val PERGUNTA_DE_VENDA = Regex("^(voces |vcs |vc )?(tem|teria|aceita\\w*|qual|quais|quanto (custa|e|fica))\\b")
+private val PERGUNTA_DE_VENDA = Regex("^(voces |vcs |vc )?(tem|teria|vendem?|aceita\\w*|qual|quais|quanto (custa|e|fica))\\b")
 private val DINHEIRO_DE_VOLTA = Regex(
     "\\b(pix|dinheiro|valor)\\b.*\\b(de volta|cai|cair|caiu)\\b|\\b(de volta|cai|cair|caiu)\\b.*\\b(pix|dinheiro|valor)\\b|\\bcade (o )?meu (pix|dinheiro|valor)\\b",
 )

@@ -1225,6 +1225,48 @@ class ConversaDoRestauranteTest {
         for (fala in listOf("quero uma coca bem gelada", "a marmita era uma delícia", "me vê uma água bem fria", "quero uma pizza de frios", "adorei, manda outra marmita", "2 marmitas g, pix")) recemEntregue().diz(fala).let { assertTrue("$fala: ${it.fala}", it.d.effects.isEmpty()) }
     }
 
+    /** Queixa é a comida, ou o que ele recebeu, com defeito. O defeito da geladeira dele não passa para a marmita que ele pede. */
+    @Test fun defeitoDeOutraCoisaNaoCalaOPedido() {
+        for (fala in listOf(
+            "minha geladeira está estragada, quero 2 marmitas", "o micro-ondas aqui de casa estragado, manda uma marmita", "a geladeira estragada manda uma marmita", "minha comida ficou estragada, quero uma marmita",
+            "pimenta me fez mal, vem com pimenta?", "o remédio me fez mal, quero algo leve", "passei mal ontem, quero uma marmita leve", "2 marmitas, a geladeira tá estragada",
+        )) for ((onde, p) in listOf("primeira" to Papo("12:00"), "menu" to Papo("12:00").diz("oi"), "montagem" to Papo("12:00").diz("oi", "1"), "entregue há dias" to recemEntregue(haMinutos = 3_000)))
+            assertTrue("$onde $fala: ${p.diz(fala).fala}", p.d.effects.isEmpty())
+        for (fala in listOf("bolo com bichinhos", "vocês fazem bolo com bichinhos?")) for (p in listOf(Papo("12:00", SampleRestaurante.cardapio("doces")), Papo("12:00", SampleRestaurante.cardapio("doces")).diz("oi")))
+            assertTrue("$fala: ${p.diz(fala).fala}", p.d.effects.isEmpty())
+        for (fala in listOf("Rua A 10, portão branco que está estragado", "Rua A 10, tem bicho solto no quintal")) {
+            val p = naEntrega().diz("1", "1"); assertEquals(Parte.ENDERECO, p.s.pedido.parte); p.diz(fala)
+            assertTrue("$fala: ${p.fala}", p.d.effects.isEmpty()); assertTrue(fala, p.s.pedido.parte != Parte.ENDERECO)
+        }
+    }
+
+    @Test fun quemPedeDeNovoDepoisDaEntregaNaoViraQueixa() {
+        for (passo in passosComPedidoFeito) for ((casa, falas) in listOf(
+            "marmita" to listOf(
+                "era só isso, quero marmita", "queria uma marmita, era pra levar", "já era hora, quero marmita", "tava com uma fome horrível, quero marmita", "tava com uma fome horrível quero marmita",
+                "recebi um cupom só hoje, quero 2 marmitas", "recebi ontem e pedi 2, adorei, quero mais 2", "quero marmita com salada fria", "marmita fria pra congelar", "vende carne crua?",
+            ),
+            "salgados" to listOf("tem coxinha crua pra fritar?"), "pastel" to listOf("quero 10 pastel de carne cru"), "japonesa" to listOf("quero sem peixe cru", "quero sashimi, peixe cru"), "doces" to listOf("bolo com bichinhos"),
+        )) for (fala in falas) {
+            val p = recemEntregue(passo).apply { cardapio = SampleRestaurante.cardapio(casa) }.diz(fala)
+            assertTrue("$passo $casa $fala: ${p.fala}", p.d.effects.isEmpty()); assertTrue("$passo $fala", p.s.step != OrderStep.HANDOFF)
+            // Com pedido na casa, o que ele escreve pode ir para ela como recado, nunca como queixa.
+            val aberto = depoisDoPedido().apply { cardapio = SampleRestaurante.cardapio(casa); s = s.copy(step = passo) }.diz(fala); assertTrue("aberto $passo $fala", aberto.fala != TextosDaCasa.PESSOA)
+        }
+    }
+
+    @Test fun pedirOutraContandoODefeitoContinuaQueixa() {
+        for (passo in passosComPedidoFeito) for (fala in listOf(
+            "veio estragada, quero outra", "a marmita tá estragada, quero outra", "a marmita tava horrível, quero outra", "mandaram a marmita amassada, manda outra", "comi a marmita, passei mal", "quero uma marmita, a de ontem me fez mal",
+            "marmita sem gosto", "marmita vazia", "marmita toda revirada", "a marmita abriu na sacola", "e minha marmita?", "a marmita vazou", "pedi 3 marmitas, mandaram 2",
+        )) {
+            chamouACasa("entregue $passo $fala", recemEntregue(passo).diz(fala))
+            chamouACasa("aberto $passo $fala", depoisDoPedido().apply { s = s.copy(step = passo) }.diz(fala))
+        }
+        for (passo in passosComPedidoFeito) for ((casa, fala) in listOf("hamburguer" to "e meu x-bacon?", "pizza" to "pizza de calabresa fria", "japonesa" to "temaki estragado")) chamouACasa("$passo $fala", depoisDoPedido().apply { cardapio = SampleRestaurante.cardapio(casa); s = s.copy(step = passo) }.diz(fala))
+        for (fala in listOf("veio estragada, quero outra", "a marmita de ontem me fez mal, quero 2 marmitas", "passei mal com a marmita", "comi a marmita, passei mal")) chamouACasa(fala, Papo("12:00").diz("oi", fala))
+    }
+
     @Test fun comidaQueFezMalChamaACasaEmQualquerMomento() {
         for (fala in listOf("marmita com bicho", "marmita com cabelo", "tinha um cabelo na marmita", "duas marmitas estragadas", "a marmita de ontem me fez mal", "a comida fez mal pra minha filha")) {
             for ((onde, p) in listOf(
