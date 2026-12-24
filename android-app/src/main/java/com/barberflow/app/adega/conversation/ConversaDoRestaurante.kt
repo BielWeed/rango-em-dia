@@ -1289,7 +1289,7 @@ private val DA_SITUACAO = (
         "minuto minutos min mins hora horas tempo quanto quantos quantas pronto pronta prontos prontas preparo preparando fazendo aceito aceitaram confirmado confirmada confirmaram confirmou recebeu receberam recebido viram viu " +
         "paguei pagou pago paga pagar pagamento pix comprovante transferi transferencia depositei deposito acabei mandei enviei envio mando segue anexo fiz feito cai caiu valor pedi pedimos encomendei previsao entrega entregar entregam entregue entregaram retirar buscar " +
         "sabe saber queria quero gostaria consegue conseguem dizer falar fala diz informar informacao ver verificar pode podem me mim eu nos nossa nosso nao nada fome esperando espero aguardando desde almoco janta jantar atraso atrasado atrasada normal " +
-        "assim entao porque pq por pois mesmo vez favor gentileza alguem noticia noticias status situacao andamento"
+        "assim entao porque pq por pois mesmo vez favor gentileza alguem noticia noticias status situacao andamento quando logo qual tem alguma horario chegada dai"
     ).split(' ').toSet()
 /** Além da pergunta da situação, a frase diz outra coisa? [prato] já vem com o prato da casa como marmita. */
 private fun trazOutroAssunto(prato: String): Boolean =

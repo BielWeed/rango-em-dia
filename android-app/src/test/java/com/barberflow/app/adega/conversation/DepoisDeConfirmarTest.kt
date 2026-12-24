@@ -367,6 +367,21 @@ class DepoisDeConfirmarTest {
         for (fala in listOf("já paguei", "paguei em 2x no cartão", "posso pagar em 2x?", "vocês cobram taxa?", "cobra entrega?", "quanto cobram a entrega?")) assertFalse(fala, diz(fala, OrderStep.COMPLETE, abertos = listOf(pedido(Casa(), pagamento = PaymentMethod.PIX))).fala == TextosDaCasa.PESSOA)
     }
 
+    /** "Quando vai chegar?" pergunta só a situação. No prazo, o robô responde e a casa não é chamada; atrasado, ela é. */
+    @Test fun quandoVaiChegarRecebeSoASituacao() {
+        val falas = listOf(
+            "quando vai chegar?", "quando vai chegar meu pedido?", "quando meu pedido vai chegar?", "meu pedido vai chegar quando?", "vai chegar quando?", "vai chegar logo?", "quando é que vai chegar?", "queria saber quando vai chegar",
+            "boa tarde, quando vai chegar?", "por favor, quando vai chegar?", "tem previsão?", "qual a previsão?", "qual a previsão de entrega?", "alguma previsão?", "previsão de chegada?", "qual horário vai chegar?", "quando fica pronto?", "já saiu daí?",
+        )
+        emTodoCardapio(falas, esperado = false)
+        emTodoCardapio(falas, esperado = false, forma = PaymentMethod.PIX)
+        for (lugar in lugares) for (fala in falas) {
+            diz(fala, lugar).let { assertTrue("$lugar $fala: ${it.fala}", "*Pedido #14*\nEm preparo." in it.fala && it.effects.isEmpty()) }
+            assertTrue("$lugar $fala", diz(fala, lugar, abertos = listOf(pedido(Casa()).copy(previsaoAte = em("11:50").toEpochMilli()))).chamou)
+        }
+        for (lugar in lugares) for (fala in listOf("quando vai chegar? é apto 32", "tem previsão? tira a cebola", "vai chegar logo? o interfone tá quebrado")) assertTrue(fala, diz(fala, lugar).chamou)
+    }
+
     /** O prato de cada casa vale o mesmo que a marmita: mesma resposta, mesmo passo, mesmo aviso. */
     @Test fun oPratoDeCadaCasaValeOMesmoQueAMarmita() {
         fun frases(um: String, varios: String, homem: Boolean): List<String> {
