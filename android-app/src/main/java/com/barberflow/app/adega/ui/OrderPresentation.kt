@@ -257,6 +257,9 @@ internal fun orderCardModel(
     )
 }
 
+/** Diz para quem manda: só "mandar" soava como avisar o cliente. */
+internal fun rotuloDeAceitar(mandaParaCozinha: Boolean): String = if (mandaParaCozinha) "Aceitar e mandar para a cozinha" else "Aceitar"
+
 /**
  * O botão grande da folha troca de "Saiu para entrega" para "Entregue" no mesmo lugar, em milissegundos: o segundo toque da pressa
  * encerraria o pedido, sem volta.

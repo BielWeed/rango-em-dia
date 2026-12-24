@@ -357,6 +357,15 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         }
     }
 
+    fun voltarAReceber() {
+        if (!host.busy) host.execute {
+            finishDespiteRotation {
+                casaRepo.voltarDaPausa()
+                "Pedidos liberados."
+            }
+        }
+    }
+
     fun fecharCasa(soHoje: Boolean) {
         // Zera antes de gravar: segundo toque no mesmo quadro não dispara outra gravação.
         if (!showCloseDialog || host.busy) return
@@ -496,16 +505,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                         if (!host.busy) host.execute { finishDespiteRotation { casaRepo.voltarAoPrazoNormal(); "Prazo de volta ao normal." } }
                     },
                     onAbrir = { abrirCasa() },
-                    onVoltar = {
-                        if (!host.busy) {
-                            host.execute {
-                                finishDespiteRotation {
-                                    casaRepo.voltarDaPausa()
-                                    "Pedidos liberados."
-                                }
-                            }
-                        }
-                    },
+                    onVoltar = { voltarAReceber() },
                 )
             }
         }
@@ -767,7 +767,22 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         )
     }
 
-    if (showCloseDialog) {
+    if (showCloseDialog && estadoCasa?.situacao == SituacaoNaTela.PAUSADA) {
+        DialogoOpcoesCasa(
+            titulo = "Pedidos pausados",
+            descricao = "O robô não está recebendo pedidos.",
+            opcoes = listOf(
+                OpcaoDialogoCasa("Voltar a receber", preenchido = true) {
+                    showCloseDialog = false
+                    voltarAReceber()
+                },
+                OpcaoDialogoCasa("Fechar só hoje, até as 6h", preenchido = false) { fecharCasa(soHoje = true) },
+                OpcaoDialogoCasa("Fechar até eu abrir", preenchido = false) { fecharCasa(soHoje = false) },
+            ),
+            habilitado = !host.busy,
+            onCancelar = { showCloseDialog = false },
+        )
+    } else if (showCloseDialog) {
         DialogoOpcoesCasa(
             titulo = "Fechar a casa?",
             descricao = "O robô para de receber pedidos.",
@@ -868,8 +883,8 @@ private fun StatusChipsRow(
                 estadoCasa.situacao != SituacaoNaTela.CARDAPIO_ESTRAGADO
             val acaoLeitor = when (estadoCasa.situacao) {
                 SituacaoNaTela.ABERTA,
-                SituacaoNaTela.PAUSADA,
                 SituacaoNaTela.FORA_DO_HORARIO -> "Toque para fechar a casa"
+                SituacaoNaTela.PAUSADA -> "Toque para voltar a receber ou fechar a casa"
                 SituacaoNaTela.FECHADA_PELA_CASA -> "Toque para abrir a casa"
                 SituacaoNaTela.SEM_CARDAPIO,
                 SituacaoNaTela.CARDAPIO_ESTRAGADO -> null
@@ -1705,11 +1720,11 @@ private fun NewOrderCard(
                     modifier = mod.heightIn(min = 48.dp),
                 ) {
                     Text(
-                        text = if (mandarAoAceitar) "Aceitar e mandar" else "Aceitar",
+                        text = rotuloDeAceitar(mandarAoAceitar),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         textAlign = TextAlign.Center,
-                        maxLines = if (empilhar) Int.MAX_VALUE else 1,
-                        softWrap = empilhar,
+                        maxLines = if (empilhar || mandarAoAceitar) Int.MAX_VALUE else 1,
+                        softWrap = empilhar || mandarAoAceitar,
                     )
                 }
             }
@@ -1718,7 +1733,7 @@ private fun NewOrderCard(
                 val measurer = rememberTextMeasurer()
                 val estiloRecusar = MaterialTheme.typography.labelLarge
                 val estiloAceitar = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-                val rotuloAceitar = if (mandarAoAceitar) "Aceitar e mandar" else "Aceitar"
+                val rotuloAceitar = rotuloDeAceitar(mandarAoAceitar)
                 // Letra grande: total na linha de cima e botões abaixo. Até 1,5x ficam lado a lado se couberem; acima disso empilham sempre.
                 Column(
                     modifier = Modifier

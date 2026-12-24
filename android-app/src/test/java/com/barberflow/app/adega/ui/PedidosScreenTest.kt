@@ -522,8 +522,8 @@ class PedidosScreenTest : ShellHarness() {
         runBlocking { RoomCasaRepository(db).mudarCasa { it.copy(mandarParaCozinha = true) } }
         val created = runBlocking { createAnaCashOrder() }
         val activity = launch(null)
-        activity.shows("Recusar", "Aceitar e mandar", "R$ 89,90")
-        activity.click("Aceitar e mandar")
+        activity.shows("Recusar", "Aceitar e mandar para a cozinha", "R$ 89,90")
+        activity.click("Aceitar e mandar para a cozinha")
         val escolher = activity.awaitStartedActivity()
         assertEquals("Mandar para a cozinha", escolher.getStringExtra(Intent.EXTRA_TITLE))
         @Suppress("DEPRECATION")
@@ -535,7 +535,7 @@ class PedidosScreenTest : ShellHarness() {
         runBlocking { RoomCasaRepository(db).mudarCasa { it.copy(telefoneDaCozinha = "34 98888-0000") } }
         val outro = runBlocking { createMarcosPixOrder() }
         activity.shows("Marcos"); activity.click("Marcos Silva"); activity.shows("Cancelar pedido")
-        activity.click("Aceitar e mandar")
+        activity.click("Aceitar e mandar para a cozinha")
         val direto = activity.awaitStartedActivity()
         assertEquals(WHATSAPP_BUSINESS_PACKAGE, direto.`package`)
         assertTrue(direto.dataString, direto.dataString!!.startsWith("https://wa.me/5534988880000?text="))
@@ -1020,6 +1020,12 @@ class PedidosScreenTest : ShellHarness() {
         activity.shows("Pedidos pausados", "Pausado até 22h10", "Voltar a receber")
         activity.doesNotShow("Pausar")
 
+        // A etiqueta oferece voltar antes de fechar: quem toca nela com pressa quase sempre quer receber de novo.
+        activity.click("Pedidos pausados")
+        activity.shows("O robô não está recebendo pedidos.", "Fechar só hoje, até as 6h", "Fechar até eu abrir", "Cancelar")
+        activity.doesNotShow("Fechar a casa?")
+        activity.click("Cancelar")
+
         activity.click("Voltar a receber")
         val resumed = awaitDb({ lojaRepo.loja("cli-ana", fixedNow).recebendo }) { it }
         assertTrue(resumed)
@@ -1083,10 +1089,10 @@ class PedidosScreenTest : ShellHarness() {
         sqlDb.execSQL("DELETE FROM _write_log")
         activity.shows("Pedidos pausados")
         activity.click("Pedidos pausados")
-        activity.shows("Fechar a casa?", "Até eu abrir")
+        activity.shows("O robô não está recebendo pedidos.", "Fechar até eu abrir")
         val closeOption = roots(activity).asReversed().flatMap { it.walk().toList() }.first { node ->
             node.config.contains(SemanticsActions.OnClick) &&
-                node.walk().any { child -> child.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Até eu abrir" } }
+                node.walk().any { child -> child.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Fechar até eu abrir" } }
         }
         val closeAction = closeOption.config[SemanticsActions.OnClick].action!!
         closeAction.invoke()

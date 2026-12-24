@@ -517,14 +517,15 @@ class MudarPerguntaTest : ClientesHarness() {
 
         // Desligar e ligar opção.
         tocar(nodeWithDescription("Mais opções de Portuguesa"), "Mais opções de Portuguesa")
+        mostra("Acabou só hoje? Marque em \"O que tem hoje\".")
         clicar("Desligar")
         assertFalse(opcaoAtual("op-p-portuguesa").ativa)
-        mostra("Desligada")
+        mostra("Desligada até você ligar")
 
         tocar(nodeWithDescription("Mais opções de Portuguesa"), "Mais opções de Portuguesa")
         clicar("Ligar")
         assertTrue(opcaoAtual("op-p-portuguesa").ativa)
-        naoMostra("Desligada")
+        naoMostra("Desligada até você ligar")
 
         // Sabor com preço digitado pergunta antes: "Apagar" fica ao lado de "Cancelar".
         tocar(nodeWithDescription("Mais opções de Portuguesa"), "Mais opções de Portuguesa")

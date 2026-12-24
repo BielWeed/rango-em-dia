@@ -634,7 +634,7 @@ internal fun OrderDetailSheet(
             // Botão primário vinho (Aceitar / Saiu para entrega / Entregue).
             sheet.primaryAction?.let { primary ->
                 val (label, targetStatus, closeOnSuccess) = when (primary) {
-                    OrderAction.ACCEPT -> Triple(if (mandarAoAceitar) "Aceitar e mandar" else "Aceitar", OrderStatus.ACCEPTED, false)
+                    OrderAction.ACCEPT -> Triple(rotuloDeAceitar(mandarAoAceitar), OrderStatus.ACCEPTED, false)
                     OrderAction.DISPATCH -> Triple(if (order.isPickup) "Pronto para retirar" else "Saiu para entrega", OrderStatus.OUT_FOR_DELIVERY, false)
                     OrderAction.DELIVER -> Triple(if (order.isPickup) "Retirado" else "Entregue", OrderStatus.DELIVERED, true)
                     else -> null

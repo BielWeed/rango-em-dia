@@ -816,7 +816,7 @@ internal fun MudarPergunta(
         val nomeTam = casaTam.nome.trim()
         DialogoConfirmacao(
             titulo = "Apagar $nomeTam?",
-            texto = if (etapa.tipo == TipoEtapa.TAMANHO) "Os preços deste tamanho somem." else "O preço some junto. Para parar de vender só por um tempo, use Desligar.",
+            texto = if (etapa.tipo == TipoEtapa.TAMANHO) "Os preços deste tamanho somem." else "O preço some junto. Para guardar o preço, use Desligar.",
             rotuloConfirmar = "Apagar",
             habilitado = !ocupado,
             onConfirmar = {
@@ -1301,7 +1301,7 @@ private fun CartaoOpcao(
                     }
                     if (!opcao.ativa) {
                         Text(
-                            text = "Desligada",
+                            text = "Desligada até você ligar",
                             style = MaterialTheme.typography.bodySmall,
                             color = cores.onSurfaceVariant,
                         )
@@ -1818,6 +1818,14 @@ private fun DialogoMaisOpcao(
                     habilitado = podeAlternarAtiva,
                     onClick = onAlternarAtiva,
                 )
+                if (ativa && etapaTipo != TipoEtapa.TAMANHO) {
+                    Text(
+                        text = "Acabou só hoje? Marque em \"O que tem hoje\".",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cores.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                }
                 if (tetoAtingido) {
                     Text(
                         text = "Limite de $tetoOpcoes opções ligadas.",
