@@ -99,6 +99,13 @@ class PedidosSeguemAPessoaTest {
         assertEquals(antes, semDono()); assertEquals(caixa, vendido()); assertEquals("sem marca sobrando", eventos, marcas())
     }
 
+    /** Sem pedido, o cadastro que sobrou some como sempre. Com pedido levado, ele é o caminho de volta. */
+    @Test fun `the record of the robot stays after handing over its orders even when the name was never confirmed`() = runBlocking {
+        cenario(); dao.saveClient(joao.copy(nameConfirmed = false, lastOrderAt = at("08:40"))); assertTrue(ligar("maria")); assertNotNull(dao.client("joao"))
+        assertTrue(ligar("joao", em = now + 1)); assertEquals("joao", dono("j-aberto"))
+        dao.saveClient(ClientEntity("vazio", "Contato", "", "whatsapp", nameConfirmed = false)); conversa(outra, "vazio"); assertTrue(ligar("jose", outra)); assertNull(dao.client("vazio"))
+    }
+
     @Test fun `correcting to another client of the house takes only what came by this conversation, as many times as needed`() = runBlocking {
         cenario()
         assertTrue(ligar("maria")); pedido("m-depois", "maria", wa, nome = "Maria", em = at("09:11"))
@@ -128,6 +135,13 @@ class PedidosSeguemAPessoaTest {
             assertTrue(ligar(alvo, conv)); assertEquals(c.id, dono("aberto-$i")); assertEquals(c.id, dono("fechado-$i"))
         }
         assertTrue(marcas().isEmpty())
+    }
+
+    @Test fun `an order of the robot record that did not come by this conversation stays with it`() = runBlocking {
+        cenario(); pedido("j-balcao", "joao", null, em = at("08:35")); pedido("j-outro-numero", "joao", outra, em = at("08:36"))
+        assertEquals(listOf("j-entregue", "j-aberto"), acoes.pedidosDaTroca(wa).passam.map { it.id }); assertTrue(ligar("maria"))
+        for (p in listOf("j-balcao", "j-outro-numero")) assertEquals(p, "joao", dono(p))
+        assertEquals("maria", dono("j-entregue")); assertEquals("a última compra dele é a que ficou", at("08:36"), dao.client("joao")?.lastOrderAt)
     }
 
     @Test fun `two conversations of the same person are corrected one at a time`() = runBlocking {
