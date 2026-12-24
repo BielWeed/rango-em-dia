@@ -1,0 +1,117 @@
+package com.barberflow.app.cardapio
+
+/*
+ * Com um pedido já na casa, o que o cliente escreve é recado para ela, menos o que é claramente outra coisa. As perguntas daqui dizem o
+ * que é outra coisa, e funcionam do mesmo jeito: tira da frase o que o robô sabe responder e olha o que SOBROU. Sobrou alguma
+ * palavra que ninguém previu? Não é claro, e quem lê é a casa. Por isso a lista que cresce é a do que o robô entende, e nunca a de recados.
+ */
+
+private fun palavras(texto: String) = texto.split(' ').filter { it.isNotEmpty() }.toSet()
+private val SEPARA = Regex("[^a-z0-9]+")
+
+/** Palavras que ligam a frase e não trazem assunto. "Sem", "não", "meu", "quero", "pode" e "posso" ficam de fora de propósito: trazem. */
+val PALAVRAS_DE_LIGACAO: Set<String> = palavras(
+    "a o as os um uma uns umas de do da dos das no na nos nas em e ou que q para pra pro pras pros por pelo pela ao com ate se eu " +
+        "voces voce vcs vc ces ai aqui la ja ainda hoje agora so tambem isso esse essa este esta ta tao estao estou to sao eh ser sera era seria foi ne hein " +
+        "oi oie ola opa ei alo bom boa dia tarde noite tudo bem moca moco amigo amiga gente pessoal favor pf pfv obrigado obrigada obg valeu vlw entendi entendido legal show bola",
+)
+
+private val PERGUNTA_DITA = Regex("\\b(q|que|qual|quais|quanto|quanta|quantos|quantas|como|quando|onde|aonde|voces|voce|vcs|vc|ces|tem|aceita\\w*|sera)\\b")
+/** O que a casa cadastrou: pagamento, entrega, lugar e horário. "Entregador", "troco" e "maquininha" não: disso o robô não sabe. */
+private val DO_CADASTRO = palavras(
+    "qual quais quanto quanta quantos quantas como onde aonde quando tem ter teria tempo hora horas horario horarios " +
+        "aceita aceitam aceitando trabalha trabalham pagamento pagamentos forma formas pagar paga cartao cartoes credito debito pix dinheiro " +
+        "entrega entregas entregam entregar entregando faz fazem taxa taxas frete bairro bairros valor valores preco custa cobra cobram minimo leva cidade regiao outro outros " +
+        "fica ficam endereco restaurante loja casa retirada retiram funciona funcionam funcionando aberto aberta abertos abertas fechado fechados fecha fecham fechar abre abrem abrir vao vai " +
+        "amanha natal ano novo feriado feriados vespera cozinha segunda terca quarta quinta sexta sabado domingo feira domingos sabados",
+)
+
+private fun sobra(texto: String, conhecidas: Set<String>): List<String> = texto.split(SEPARA).filter { it.isNotEmpty() && it !in PALAVRAS_DE_LIGACAO && it !in conhecidas }
+
+/** "Vocês aceitam cartão?", "entrega no Centro?": pergunta que o cadastro da casa responde inteira. "Entrega no meu trabalho?" sobra, e não é. */
+fun respondidaPorInteiro(dito: String, loja: LojaNoTurno): Boolean {
+    if ('?' !in dito && !PERGUNTA_DITA.containsMatchIn(dito)) return false
+    return (respostaDaCasa(dito, loja, comPromocao = false) != null || perguntaDeHorario(dito, loja)) && !PEDE_O_PIX.containsMatchIn(dito) && soSobreACasa(dito, loja)
+}
+
+/** Nada na frase além do que a casa cadastrou: pagamento, bairro, taxa, endereço e horário. */
+fun soSobreACasa(dito: String, loja: LojaNoTurno): Boolean {
+    val semLugares = semNomes(dito, loja.bairros.filter { it.id != OUTRO_BAIRRO }.map { it.nome })
+    // "Fecham às 22h?" é do horário. Número solto pode ser a casa dele, ou o troco.
+    return sobra(semLugares, DO_CADASTRO).all { perguntaDeHorario(dito, loja) && HORA_ESCRITA.matches(it) }
+}
+/** "Qual o pix?" quer a chave, e "aceitamos Pix" não responde. */
+private val PEDE_O_PIX = Regex("\\b(qual|cade|passa|manda)\\b.*\\bpix\\b(?!.*\\baceita)")
+private val HORA_ESCRITA = Regex("\\d{1,2}(h|hs|hrs|h\\d{2})")
+
+/** Comida e bebida que qualquer casa pode vender. O cardápio dela soma os nomes dela a isto. */
+private const val COMIDA_DE_TODA_CASA = "marmit\\w*|quentinhas?|pizzas?|lanches?|hambur\\w*|burger\\w*|past(?:el|eis)|esfi(?:rr|h)as?|acais?|sushis?|temakis?|coxinhas?|salgad(?:o|os|inhos?)|espet\\w*|bolos?|doces?|sorvetes?|" +
+    "porc(?:ao|oes)|combos?|macarr\\w*|feijoadas?|churrascos?|hot dogs?|cachorros? quentes?|kibes?|quibes?|yakisobas?|pratos?(?! d[oe] (?:dia|hoje))|comidas?"
+private val COMIDA_CITADA = Regex("\\b(?:$COMIDA_DE_TODA_CASA|sobremesas?|bebidas?|refri\\w*|cocas?(?: cola)?|guaranas?|fantas?|sucos?|aguas?|cervejas?|x (?:salada|bacon|burger|tudo|egg))\\b")
+/** Sozinhos ("uma calabresa") podem corrigir o que ele já pediu. Junto do prato, só dizem como ele quer. */
+private val SABOR_CITADO = Regex("\\b(?:frango|carne|bife|peixe|calabresa|queijo|bacon|batatas?|feijao|arroz|sal|chocolate|morango)\\b")
+private val NAO_E_NOME = PALAVRAS_DE_LIGACAO + DO_CADASTRO + palavras("dois duas tres quatro cinco seis sete oito nove dez doze vinte trinta cento meia meio mini mais menos sem nao quero queria pode posso manda pedido pedidos hoje promocao combinado certo")
+
+private fun formas(nome: String): List<String> = listOf(nome, nome.removeSuffix("s"), nome.removeSuffix("es"), nome + "s", nome + "es") +
+    listOfNotNull(if (nome.endsWith("eis")) nome.dropLast(3) + "el" else null, if (nome.endsWith("el")) nome.dropLast(2) + "eis" else null,
+        if (nome.endsWith("oes")) nome.dropLast(3) + "ao" else null, if (nome.endsWith("ao")) nome.dropLast(2) + "oes" else null)
+
+private val SO_COMIDA = Regex(COMIDA_DE_TODA_CASA)
+private fun nomesAVenda(loja: LojaNoTurno): List<String> = loja.casa.cardapio.let { c ->
+    (c.itens.filter { it.ativo }.map { it.nome } + c.categorias.filter { it.ativa }.map { it.nome }).map { semHifen(nomeSimples(it)).trim() }
+}
+private fun emTodasAsFormas(nomes: Collection<String>): Set<String> = nomes.filter { it.length >= 3 && it !in NAO_E_NOME }.flatMap(::formas).filter { it.length >= 3 && it !in NAO_E_NOME }.toSet()
+
+/** "Pastel", "esfirra", "temaki": a casa escreve "Pastel de carne", e o cliente pede só pelo começo. Vale o começo que é comida ou que se repete. */
+internal fun familiasDePrato(loja: LojaNoTurno): Set<String> = nomesAVenda(loja).map { it.split(SEPARA).first() }.groupingBy { it }.eachCount()
+    .filter { (nome, vezes) -> vezes >= 2 || SO_COMIDA.matches(nome) }.keys.let(::emTodasAsFormas)
+
+/** Pratos e categorias à venda, inteiros e pela família. */
+private fun pratosDaCasa(loja: LojaNoTurno): Set<String> = emTodasAsFormas(nomesAVenda(loja)) + familiasDePrato(loja)
+
+private fun umDestes(nomes: Collection<String>) = nomes.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
+
+private val DE_COMPRA = palavras(
+    "tem teria vende vendem vendendo fazem faz serve servem trabalham custa custam preco precos valor valores quanto quantas quantos quais qual como sabor sabores tamanho tamanhos opcao opcoes " +
+        "cardapio menu comer comprar pedir encomendar quero queria gostaria querer mais outra outro outras outros me ve manda mande mandem mandar anota anotar separa vem vou vao vai dar da pessoa pessoas " +
+        "grande grandes pequena pequeno pequenas pequenos media medio medias medios inteira meia mini p m g gg x ver olhar saber mostra mostrar passa passar envia enviar link lata litro litros gelada gelado mini buscar retirar levar viagem desconto promocao barato barata dois duas tres quatro cinco seis dez",
+)
+private val PERGUNTA_DA_VENDA = Regex("\\b(tem(?! (como|jeito|que))|teria|vendem?|fazem|servem?|trabalham com|quanto custa|quais|o que (vem|tem|vai)|qual (e )?(o |a )?(valor|preco|sabor|cardapio))\\b")
+private val COISA_DE_COMPRA = Regex("\\b(cardapio|menu|sabor|sabores|precos?|opcao|opcoes|tamanhos?|comer|serve quantas|tem hoje|tem pra hoje)\\b|\\b(valor|preco|custa|quanto e) (d?[ao]s? )?(p|m|g|grande|pequen[oa]|medi[oa]|inteira|meia)\\b")
+/** "Manda a marmita", "as 2 marmitas": com artigo, é a que ele já pediu. "E uma coca" continua aquele pedido. */
+private val A_QUE_JA_PEDIU = Regex("^(?:(?:e |(?:manda|mande|mandem|traz|traga) )?(?:o(?! que\\b)|a|os|as|meus?|minhas?)|e (?:mais )?(?:uma?|dois|duas|\\d+)) ")
+
+private val PEDE_COMPRANDO = Regex("\\b(quero|queria|gostaria|manda|mande|mandem|me ve|vou querer|preciso)\\b")
+private fun semUmDestes(frase: String, nomes: Set<String>): String = if (nomes.isEmpty()) frase else Regex("\\b(?:${umDestes(nomes)})\\b").replace(frase, " ")
+
+/** Quer comprar mais, e a frase não diz outra coisa. "Quero pequena" e "manda outra" não citam prato, e podem ser do pedido que já existe. */
+fun compraClara(dito: String, loja: LojaNoTurno): Boolean {
+    if (pedeOutroPedido(dito, loja)) return true
+    val frase = semHifen(dito)
+    val c = loja.casa.cardapio
+    val semPratos = COMIDA_CITADA.replace(semUmDestes(frase, pratosDaCasa(loja)), " ")
+    val citaPrato = semPratos != frase
+    val semSabores = SABOR_CITADO.replace(semUmDestes(semPratos, emTodasAsFormas(c.lista.map { semHifen(nomeSimples(it.nome)) })), " ")
+    if (!citaPrato && !COISA_DE_COMPRA.containsMatchIn(frase)) return false
+    val pergunta = PERGUNTA_DA_VENDA.containsMatchIn(frase)
+    if (A_QUE_JA_PEDIU.containsMatchIn(semEducacao(frase)) && !pergunta) return false
+    // "Quero 2 marmitas de frango, pix, Rua Nova, 12": pedido inteiro numa frase, com quantidade e verbo.
+    if (PEDE_COMPRANDO.containsMatchIn(frase) && pedidoEmFrase(dito, loja) && dizQuantos(dito, loja)) return true
+    val resto = sobra(semSabores, DE_COMPRA).filterNot { it.length <= 2 && it.all(Char::isDigit) }
+    // "Vocês fazem marmita fitness?" continua sendo da venda. Talher e troco são do pedido dele.
+    return resto.isEmpty() || (pergunta && citaPrato && resto.size == 1 && resto.single() !in COISA_DA_MESA)
+}
+
+/** "Quero fazer outro pedido", "o mesmo de sempre". "Vou pedir pro meu marido receber" não. */
+fun pedeOutroPedido(dito: String, loja: LojaNoTurno): Boolean {
+    if (mudaOPedidoFeito(dito, loja) || PEDE_UM_FAVOR.containsMatchIn(dito)) return false
+    if (PEDIR_CLARO.findAll(dito).any { it.value != "cardapio" } || pedeRepetir(dito, loja) || ANOTA_O_PEDIDO.containsMatchIn(dito)) return true
+    return dito.trim() == "pedido" || sobra(dito, emptySet()).toSet() in PEDIDO_E_SO
+}
+private val PEDIDO_E_SO = setOf(setOf("outro", "pedido"), setOf("novo", "pedido"))
+private val ANOTA_O_PEDIDO = Regex("\\banota (ai )?(o |um )?(meu )?pedido\\b")
+private val PEDE_UM_FAVOR = Regex("\\bpedir (pra|para|pro|ao|a|que|desculpas?|um favor)\\b")
+
+/** "Cardápio", "o que tem hoje no menu?", "manda o cardápio por favor". */
+fun pedeOCardapio(dito: String): Boolean = O_CARDAPIO.containsMatchIn(dito) && sobra(dito, DE_COMPRA).isEmpty()
+private val O_CARDAPIO = Regex("\\b(cardapio|menu)\\b")

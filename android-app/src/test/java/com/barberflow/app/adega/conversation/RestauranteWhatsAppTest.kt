@@ -899,13 +899,17 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, say("1"))
         assertEquals(SendResult.Sent, say("📷 Foto", mediaKind = MediaKind.IMAGE))
         assertEquals(listOf(AttentionReason.MEDIA, AttentionReason.PIX_RECEIPT), motivos())
-        // Com pedido na casa, número solto é o que faltou do endereço, e chama a casa de primeira.
-        for (ruim in listOf("0", "abacate", "acerola", "pitanga")) say(ruim)
+        // Com pedido na casa, o que o robô não entendeu pode ser do pedido, e chama a casa de primeira.
+        say("0"); say("abacate")
+        assertEquals(TextosDaCasa.recado(1), fake.sent.last().second); assertTrue("a casa foi chamada", avisos.last() is OwnerNotice.StoreRequested)
+        // Sem pedido, só no terceiro erro.
+        seedClient(otherChat, "c-bia", "Bia")
+        for (ruim in listOf("Oi", "abacate", "acerola", "pitanga")) say(ruim, otherChat, "Bia")
         assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("Não consegui entender. Já avisei a casa"))
         assertTrue("a casa foi chamada", avisos.last() is OwnerNotice.StoreRequested)
-        assertEquals("quem errou três vezes volta com o 0", SendResult.Sent, say("0"))
+        assertEquals("quem errou três vezes volta com o 0", SendResult.Sent, say("0", otherChat, "Bia"))
         assertTrue(fake.sent.last().second, fake.sent.last().second.contains("1 Fazer pedido"))
-        assertEquals("depois do 0, um erro não cala o robô", SendResult.Sent, say("abacate"))
+        assertEquals("depois do 0, um erro não cala o robô", SendResult.Sent, say("abacate", otherChat, "Bia"))
     }
 
     @Test
@@ -1439,8 +1443,8 @@ class RestauranteWhatsAppTest {
         // Os dois balões no mesmo lote: antes, o aviso nem nascia.
         avisos.clear(); baloes("tira o arroz também", "0"); assertEquals(1, porLer().single().pedido); assertTrue(avisos.none { it is OwnerNotice.StoreRequested })
         // O robô não entendeu, o cliente explicou com ele já calado e mandou o 0: também ficou por ler.
-        avisos.clear(); for (fala in listOf("qwe", "asd", "zxc")) assertEquals("o cliente nunca fica sem resposta: $fala", SendResult.Sent, say(fala))
-        assertTrue(fake.sent.last().second, TextosDaCasa.DESISTI in fake.sent.last().second); assertTrue("e o celular da casa toca", avisos.any { it is OwnerNotice.StoreRequested })
+        avisos.clear(); assertEquals("o cliente nunca fica sem resposta", SendResult.Sent, say("qwe"))
+        assertEquals(TextosDaCasa.recado(1), fake.sent.last().second); assertTrue("e o celular da casa toca", avisos.any { it is OwnerNotice.StoreRequested })
         assertTrue(isWaitingForStoreNow(db, chat)); say("o meu veio sem o refrigerante"); avisos.clear(); say("0"); assertEquals(1, porLer().single().pedido)
         // Alergia avisa mesmo sem pedido; "atendente" sem pedido nenhum é desistência.
         seedClient(otherChat, "c-bia", "Bia"); avisos.clear()

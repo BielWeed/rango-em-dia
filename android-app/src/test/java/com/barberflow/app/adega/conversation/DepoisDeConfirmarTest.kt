@@ -1,0 +1,118 @@
+package com.barberflow.app.adega.conversation
+
+import com.barberflow.app.adega.conversation.sample.SampleRestaurante
+import com.barberflow.app.adega.domain.AttentionReason
+import com.barberflow.app.adega.domain.Order
+import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.OrderWithItems
+import com.barberflow.app.adega.domain.PaymentMethod
+import com.barberflow.app.cardapio.CasaAgora
+import com.barberflow.app.cardapio.Pausa
+import com.barberflow.app.cardapio.Recebimento
+import com.barberflow.app.cardapio.TextosDaCasa
+import com.barberflow.app.cardapio.TipoCardapio
+import com.barberflow.app.cardapio.Turno
+import com.barberflow.app.cardapio.casaNoTurno
+import com.barberflow.app.messaging.MediaKind
+import java.time.Instant
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Com o pedido na casa, o que o robô não respondeu por inteiro chega a ela. A prova é de classe: toda frase, em todo lugar da conversa, com
+ * o pedido em todo estado. Frase nova que a casa precisa ler entra em [recados] sem mudar o código; se cair, a regra é que está errada.
+ */
+class DepoisDeConfirmarTest {
+
+    private val recados = listOf(
+        // Endereço e quem recebe
+        "o número é 120", "o número é 120, não 12", "o 120", "é 120", "120", "é apto 32", "apto 32", "apto 32 bloco b", "é no fundo", "a casa é de portão verde", "o interfone tá quebrado", "minha mãe vai receber",
+        "mudei, entrega no meu trabalho, Rua Nova, 500", "pode entregar no meu trabalho?", "entrega no trabalho da minha mãe", "estou na casa da vizinha", "pode deixar com o porteiro", "liga quando chegar", "meu telefone mudou, é 34 99999-0000",
+        // Acrescentar, tirar, trocar
+        "põe mais uma coca", "faltou o guaraná", "esqueci a borda", "dá pra colocar mais uma marmita?", "se der, manda mais uma coca", "troca a coca por guaraná", "tira a cebola", "era sem ovo", "pedi grande, quero pequena", "quero pequena",
+        "manda outra", "mais uma", "tem como mandar mais molho?", "talher", "vem talher?", "pode caprichar",
+        // Pagamento
+        "quero pagar no pix", "posso pagar no cartão?", "preciso de troco pra 100", "leva a maquininha", "tem troco?", "aceita vale refeição?", "paguei pelo pix do meu marido, está no nome do Carlos", "a chave pix tá dando erro",
+        // A situação e mais alguma coisa
+        "já paguei, o número é 120 e não 12", "já saiu? é apto 32", "já saiu? se der, manda mais uma coca", "vai demorar? estou no portão dos fundos",
+        // Pergunta que o cadastro não responde
+        "qual o nome do entregador?", "o entregador tem troco?", "chegou outro pedido aqui", "vou pedir pro meu marido receber", "vocês entregam na praça do coreto?", "tem promoção?", "que horas fecham? é apto 32", "aceita cartão? o interfone não funciona", "obrigado, e é apto 32", "boa noite, apto 32",
+        // Daqui para baixo, escritas depois da regra pronta, para medir o que ela pega sem ter visto
+        "o portão é o azul", "meu prédio não tem elevador", "to sem sinal, me liga", "não buzina que o bebê tá dormindo", "manda bastante guardanapo", "pode ser sem salada?", "capricha no feijão", "vou atrasar uns 10 minutos", "meu marido vai descer", "o pix foi no nome da minha mãe", "vou pagar com nota de 200", "eu queria a grande", "a coca é zero", "zero açúcar", "manda a conta", "número errado, é 45", "é a rua de trás", "perto do mercado", "do lado da farmácia", "quadra 5 lote 8", "cep 38400-000", "torre 2", "segundo andar", "quero outra coisa", "mudei de ideia", "posso trocar?", "tem como cancelar só a coca?", "me passa o número do motoboy", "qual o telefone de vocês?", "quem vai trazer?", "aceita cheque?", "parcela?", "vocês entregam na cidade vizinha?", "entrega no meu serviço?", "tem estacionamento?", "põe no nome da Ana", "é presente", "esqueci de falar", "preciso falar uma coisa", "hoje é aniversário do meu filho", "vai demorar? o portão tá aberto", "já fiz o pix, pode mandar mais arroz", "é pra 3 pessoas", "bloco c", "casa dos fundos", "a marmita é pra minha avó, sem sal", "faz a pizza meio a meio", "e uma coca", "leva a coca gelada", "vai no dinheiro", "é no débito", "não tenho trocado", "pago na entrega?",
+        "chama o Seu Zé na portaria", "a campainha não funciona", "tem cachorro bravo no quintal", "minha filha tá em casa pra pegar", "vou sair, deixa na vizinha do 32", "a rua tá interditada, entra pela outra", "eu pedi sem alface né?", "sem salada por favor", "dá pra vir bem quentinho?", "quero trocar de bairro", "o valor tá diferente do cardápio", "cobraram a taxa errada", "tô em reunião, manda mensagem", "o motoboy passou direto", "vi ele passando aqui", "volta aqui moço", "vocês tem o cpf na nota?", "me manda a nota", "aceita ticket?", "pix cnpj ou celular?", "manda foto do prato", "separa o molho", "corta a pizza em 12", "3 garfos", "ketchup", "gelo", "azeitona não", "quero falar uma coisa", "tenho uma dúvida", "podem adiantar?", "posso pagar metade no pix e metade em dinheiro?", "vocês entregam até que rua?", "entrega no hospital municipal?", "é sábado que vem", "só depois das 19h", "não precisa correr", "me esqueci do refri", "aumenta pra 2 marmitas", "são 2 marmitas, não 1", "manda junto a sobremesa",
+    )
+
+    private val outraCoisa = listOf(
+        "oi", "boa tarde", "bom dia, tudo bem?", "oi, é a Joana", "obrigado", "muito obrigada!", "ok", "👍", "kkkk", "valeu, boa noite", "só isso",
+        "vocês aceitam cartão?", "aceita pix?", "quais as formas de pagamento?", "entrega no Centro?", "vocês entregam no Jardim América?", "qual a taxa?", "quanto é a taxa de entrega?", "quanto custa a entrega no centro?",
+        "que horas fecham?", "até que horas vocês ficam abertos?", "vocês abrem amanhã?", "onde vocês ficam?", "qual o endereço de vocês?", "alô",
+        "1", "2", "3", "opção 1", "menu", "0", "cadê meu pedido?", "já saiu?", "já paguei", "quanto tempo demora?", "meu pedido", "quero fazer outro pedido", "cardápio",
+        "opa", "boa noite, tudo certo?", "oi gente", "valeu demais", "muito bom", "blz", "qual o horário de vocês?", "que horas abre amanhã?", "estão abertos?", "aceita débito?", "qual o valor da entrega?", "entregam no centro?", "fazem entrega?", "quais bairros vocês entregam?", "onde fica o restaurante?", "me manda o cardápio", "cadê?", "falta muito?", "já tá pronto?", "meu pedido já saiu?", "paguei agora", "segue o comprovante", "kkk obrigada", "opção 2", "que horas chega?", "vocês funcionam domingo?", "quanto é a taxa pro Centro?", "e aí, já saiu meu pedido?", "oii, boa tarde", "ok, obrigado", "vai demorar muito ainda?",
+        "olá, boa noite", "tudo bem?", "show de bola", "perfeito, obrigada", "ok entendi", "tá certo", "quanto custa a entrega?", "aceitam pix?", "qual a forma de pagamento?", "vocês fecham que horas?", "até que horas entregam?", "vocês estão funcionando hoje?", "tem entrega?", "qual o endereço?", "tá vindo?", "saiu pra entrega?", "tá demorando", "quanto falta?", "comprovante do pix", "status", "quero ver o cardápio", "quero fazer um novo pedido", "o mesmo de sempre", "2️⃣",
+    )
+
+    private val lugares = listOf(OrderStep.COMPLETE, OrderStep.MAIN_MENU, OrderStep.START)
+    private val estados = listOf(OrderStatus.NEW, OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)
+    private val casas = listOf("aberta" to Casa(), "fechada" to Casa(hora = "14:30"), "pausa" to Casa(agora = CasaAgora(pausa = Pausa.AteEuVoltar)))
+
+    private data class Casa(val hora: String = "12:00", val agora: CasaAgora = CasaAgora(), val modelo: String = "marmita")
+
+    private fun em(hora: String) = Instant.parse("2026-12-25T$hora:00-03:00")
+
+    private fun pedido(casa: Casa, status: OrderStatus = OrderStatus.ACCEPTED, pagamento: PaymentMethod = PaymentMethod.CASH, numero: Int = 14, haMinutos: Long = 30): Order {
+        val agora = em(casa.hora).toEpochMilli()
+        return AdegaTestFixture.sampleOrder(id = "ord-$numero", orderNumber = numero, status = status, paymentMethod = pagamento, createdAt = agora - haMinutos * 60_000L)
+            .copy(recebimento = Recebimento.ENTREGA, previsaoDe = agora, previsaoAte = agora + 40 * 60_000L)
+    }
+
+    private fun diz(fala: String, lugar: OrderStep, casa: Casa = Casa(), abertos: List<Order> = listOf(pedido(casa)), novo: Boolean = false, entregue: Order? = null): OrderDecision.Reply {
+        val cardapio = SampleRestaurante.cardapio(casa.modelo)
+        val agora = em(casa.hora)
+        val turnos = cardapio.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }.flatMap { c -> (1..7).map { Turno("${c.id}-$it", c.id, it, 660, 660, 840) } }
+        val loja = SampleRestaurante.loja(cardapio, agora).copy(casa = casaNoTurno(cardapio, turnos, casa.agora, agora, SampleRestaurante.FUSO))
+        val ctx = AdegaTestFixture.context(openOrders = abertos, isNewCustomer = novo, now = agora.toEpochMilli(), lastOrder = entregue?.let { OrderWithItems(it, emptyList()) }).copy(loja = loja)
+        return ConversaDoRestaurante { "k1" }.responder(OrderConversationState(step = lugar, orderKey = "k0"), OrderInput(fala, MediaKind.TEXT), ctx) as OrderDecision.Reply
+    }
+
+    private val OrderDecision.Reply.fala get() = (reply as OrderReply.Texto?)?.corpo.orEmpty()
+    private val OrderDecision.Reply.chamou get() = next.step == OrderStep.HANDOFF && effects.any { it == OrderEffect.MarkAttention(AttentionReason.HUMAN) }
+
+    /** Junta tudo o que falhou: uma frase por vez esconderia o tamanho do buraco. */
+    private fun todas(frases: List<String>, esperado: Boolean) {
+        val erradas = mutableListOf<String>()
+        for ((nome, casa) in casas) for (lugar in lugares) for (estado in estados) for (fala in frases) {
+            val r = diz(fala, lugar, casa, listOf(pedido(casa, estado)))
+            if (r.chamou != esperado) erradas += "$fala [$nome $lugar $estado] ${r.fala.take(60)}"
+        }
+        assertTrue("${erradas.size} de ${casas.size * lugares.size * estados.size * frases.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
+    }
+
+    @Test fun oQueORoboNaoRespondeuChegaACasa() = todas(recados, esperado = true)
+
+    @Test fun oQueEClaramenteOutraCoisaNaoChamaACasa() = todas(outraCoisa, esperado = false)
+
+    /** "Já saiu? é apto 32": a situação é respondida E a casa é avisada. */
+    @Test fun aSituacaoComOutroAssuntoRespondeEAvisa() {
+        for (lugar in lugares) for (fala in listOf("já paguei, o número é 120 e não 12", "já saiu? é apto 32", "já saiu? se der, manda mais uma coca")) {
+            val r = diz(fala, lugar)
+            assertTrue("$lugar $fala: ${r.fala}", r.fala.startsWith("*Pedido #14*\n") && "Avisei a casa, e alguém vai responder por aqui." in r.fala && r.chamou)
+        }
+    }
+
+    /** Quem ainda não pode ter dois pedidos: acrescentar chega à casa. */
+    @Test fun primeiroPedidoAbertoQueQuerMaisChegaACasa() {
+        for (lugar in lugares) for (fala in listOf("quero mais uma marmita", "manda mais 2 marmitas", "me vê uma coca", "2 marmitas")) assertTrue("$lugar $fala", diz(fala, lugar, novo = true).chamou)
+    }
+
+    /** Com dois pedidos na casa, o robô não sabe de qual é o recado, e não diz. */
+    @Test fun comDoisPedidosORecadoNaoCitaNumero() {
+        val dois = listOf(pedido(Casa()), pedido(Casa(), numero = 15))
+        for (lugar in lugares) for (fala in listOf("tira a cebola", "o número é 120", "apto 32", "120", "talher")) {
+            val r = diz(fala, lugar, abertos = dois)
+            assertTrue("$lugar $fala", r.chamou); assertEquals("$lugar $fala", "Avisei a casa para ler sua mensagem.\n\nPara fazer outro pedido, mande 0.", r.fala)
+            assertEquals(TextosDaCasa.recado(14), diz(fala, lugar).fala)
+        }
+    }
+}

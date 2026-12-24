@@ -63,7 +63,8 @@ object TextosDaCasa {
     fun esvaziei(enviado: Int?) = if (enviado == null) "Pronto, cancelei: nada foi enviado para a casa." else
         "Pronto, esvaziei o pedido que você estava montando. O pedido #$enviado continua com a casa. Para cancelar o #$enviado, mande *falar com a casa*."
 
-    fun recado(numero: Int) = "Avisei a casa para ler sua mensagem sobre o pedido #$numero.\n\nPara fazer outro pedido, mande 0."
+    /** [numero] `null`: há mais de um aberto, e não se sabe de qual ele fala. */
+    fun recado(numero: Int?) = "Avisei a casa para ler sua mensagem${numero?.let { " sobre o pedido #$it" }.orEmpty()}.\n\nPara fazer outro pedido, mande 0."
 
     /** No lugar do "Não entendi" quando ele fez uma pergunta que o robô não sabe. */
     const val NAO_SEI = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o número."
