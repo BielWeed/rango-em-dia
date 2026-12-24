@@ -36,7 +36,7 @@ private val NEGA = Regex("\\b(nao|cancel\\w*|desist\\w*|reclam\\w*|problema)\\b"
 private val PAGAMENTO = Regex("\\b(cartao|cartoes|credito|debito|pix|dinheiro|troco|pagamentos?|como (eu )?pag\\w+|posso pagar)\\b")
 private val ENTREGA = Regex("\\b(taxas?|frete|entreg\\w+|bairros?|(pedido|valor) minimo|quanto tempo|demora\\w*)\\b")
 private val ONDE = Regex("\\b(onde (voces |vcs |vc |que )?(fica\\w*|e|sao)|(qual|passa) (e )?o endereco|endereco de voces|retira\\w*|buscar)\\b")
-private val HORARIO = Regex("\\b(que horas|horarios?|abert[oa]s?|fecham|fechad[oa]s|abre|abrem|abrir|funciona\\w*)\\b")
+private val HORARIO = Regex("\\b(que horas|horarios?|abert[oa]s?|fecham|fechad[oa]s|abre|abrem|(vao|vai|vamos|vcs|voces|ces|cs) (\\w+ )?abrir(?! (o |a )?port)|funciona\\w*)\\b")
 /** Feriados, datas e dias futuros: o robô nunca responde sim nem não sobre outro dia. */
 private val OUTRO_DIA = Regex("\\b(amanha|natal|ano[ -]novo|feriados?|vespera|dia (0?[1-9]|[12][0-9]|3[01]))\\b")
 private val DIA_DA_SEMANA = Regex("\\b(segundas?|tercas?|quartas?|quintas?|sextas?|sabados?|domingos?)\\b")

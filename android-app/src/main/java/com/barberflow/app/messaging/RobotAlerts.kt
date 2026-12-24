@@ -65,7 +65,13 @@ internal class RobotAlerts(
      * Posta o aviso. Devolve `true` só se saiu de verdade; `false` se já havia o mesmo aviso, se o robô nunca foi
      * configurado, se o celular não deixa ou se o sistema falhou. Nada disso lança.
      */
-    fun raise(kind: RobotAlertKind, resumeAt: Long? = null, stillValid: (() -> Boolean)? = null): Boolean = synchronized(LOCK) {
+    fun raise(kind: RobotAlertKind, resumeAt: Long? = null, stillValid: (() -> Boolean)? = null): Boolean {
+        // O fuso vem do banco: lido ANTES da trava, porque um banco danificado pede esta mesma trava para limpar os avisos.
+        val fuso = if (kind == RobotAlertKind.PAUSA_HORA) runCatching(zone).getOrNull() else null
+        return post(kind, resumeAt, fuso ?: ZoneId.systemDefault(), stillValid)
+    }
+
+    private fun post(kind: RobotAlertKind, resumeAt: Long?, fuso: ZoneId, stillValid: (() -> Boolean)?): Boolean = synchronized(LOCK) {
         // `stillValid`: quem decidiu avisar pode ter ficado para trás (sinal retirado, dona pausou/religou). Conferido
         // aqui, dentro da trava do aviso e logo antes de notificar, nunca antes de pegá-la.
         // Trava própria do aviso (nunca a `operationalLock`): vigia, serviço e telas podem pedir o mesmo aviso ao mesmo
@@ -99,7 +105,7 @@ internal class RobotAlerts(
             // Canal desligado pelo dono nas configurações do celular: o Android descarta o aviso sem erro. Não é "avisei":
             // gravar o aviso ativo e a guarda de som aqui deixaria a mesma parada muda depois que ele religar o canal.
             if (isChannelBlocked(context, channel)) return@synchronized false
-            val notification = build(kind, resumeAt, current, channel)
+            val notification = build(kind, resumeAt, fuso, current, channel)
             deliver(notification)
             // Só marca depois de entregar: uma falha do sistema não deixa estado preso nem gasta a guarda de som.
             state.activeAlertKind = kind.name
@@ -192,7 +198,7 @@ internal class RobotAlerts(
         }
     }
 
-    private fun build(kind: RobotAlertKind, resumeAt: Long?, current: Long, channel: String): Notification {
+    private fun build(kind: RobotAlertKind, resumeAt: Long?, fuso: ZoneId, current: Long, channel: String): Notification {
         val title: String
         val text: String
         when (kind) {
@@ -203,8 +209,8 @@ internal class RobotAlerts(
             RobotAlertKind.TESTE_VENCIDO -> { title = TITLE_STOPPED; text = TEXT_TESTE_VENCIDO }
             RobotAlertKind.PLANO_VENCIDO -> { title = TITLE_STOPPED; text = TEXT_PLANO_VENCIDO }
             RobotAlertKind.PAUSA_HORA -> {
-                title = pauseTitle(resumeAt!!, zone())
-                text = pauseText(resumeAt, zone())
+                title = pauseTitle(resumeAt!!, fuso)
+                text = pauseText(resumeAt, fuso)
             }
         }
         val (requestCode, contentIntent) = when (kind) {
