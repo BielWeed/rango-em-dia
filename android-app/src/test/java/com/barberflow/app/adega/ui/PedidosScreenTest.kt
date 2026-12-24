@@ -1430,7 +1430,8 @@ class PedidosScreenTest : ShellHarness() {
         activity.click("Mandar ao entregador")
         @Suppress("DEPRECATION")
         val paraAMoto = activity.awaitStartedActivity().getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.getStringExtra(Intent.EXTRA_TEXT)!!
-        assertFalse("cliente apagado não expõe telefone ao entregador: $paraAMoto", "*Telefone:*" in paraAMoto || "97777-6666" in paraAMoto)
+        assertFalse("cliente apagado não expõe telefone ao entregador: $paraAMoto", "97777-6666" in paraAMoto)
+        assertTrue(paraAMoto, "\n*Telefone:* não temos. Se precisar, ligue para a casa.\n" in paraAMoto)
         assertTrue(paraAMoto, "#${created.order.orderNumber}" in paraAMoto)
     }
 

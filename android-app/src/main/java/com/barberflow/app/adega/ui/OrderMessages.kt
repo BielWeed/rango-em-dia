@@ -97,8 +97,11 @@ internal object OrderMessages {
 
         val deliveryBlock = buildList {
             add("*Cliente:* $customerName")
-            // Portão sem resposta: o entregador liga. Quem apagou os dados não tem o número passado adiante.
-            if (!clienteApagado && !o.isPickup) phoneForCourier(o.customerPhoneSnapshot)?.let { add("*Telefone:* $it (só para esta entrega)") }
+            // Portão sem resposta: o entregador liga. Quem apagou os dados não tem o número passado adiante, e a frase é a mesma de quem nunca o deu.
+            if (!o.isPickup) {
+                val telefone = if (clienteApagado) null else phoneForCourier(o.customerPhoneSnapshot)
+                add("*Telefone:* " + (telefone?.let { "$it (só para esta entrega)" } ?: "não temos. Se precisar, ligue para a casa."))
+            }
             if (addressText.isNotEmpty()) add("*Endereço:* $addressText")
             // Ele não tem a conversa da casa: o ponto do mapa só chega se a casa encaminhar.
             if (o.hasLocationPin && !o.isPickup) {

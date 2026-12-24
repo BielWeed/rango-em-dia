@@ -156,8 +156,10 @@ class OrderMessagesTest {
         assertTrue(cozinha, cozinha.startsWith("*PEDIDO 14, ENTREGA, 21h14*\n*PARA 11h A 11h30*\n\n")); assertFalse(cozinha, "99999" in cozinha)
         val moto = OrderMessages.courierText(o, withEmojis = false, zone = zone)
         assertTrue(moto, "\n*Telefone:* +55 34 99999-0000 (só para esta entrega)\n" in moto)
-        assertFalse(OrderMessages.courierText(o, withEmojis = false, zone = zone, clienteApagado = true).contains("99999"))
-        assertFalse(OrderMessages.courierText(o.copy(order = o.order.copy(customerPhoneSnapshot = "abc@lid")), withEmojis = false, zone = zone).contains("Telefone"))
+        // Sem número ou com os dados apagados sai a mesma frase, sem motivo e sem nenhum dígito.
+        val semTelefone = listOf(OrderMessages.courierText(o, withEmojis = false, zone = zone, clienteApagado = true)) +
+            listOf("abc@lid", "", "0800").map { OrderMessages.courierText(o.copy(order = o.order.copy(customerPhoneSnapshot = it)), withEmojis = false, zone = zone) }
+        for (t in semTelefone) assertEquals(t, "*Telefone:* não temos. Se precisar, ligue para a casa.", t.lines().single { it.startsWith("*Telefone:*") })
     }
 
     @Test
@@ -290,6 +292,7 @@ class OrderMessagesTest {
             *LEVAR MAQUININHA*
 
             *Cliente:* Rafael
+            *Telefone:* não temos. Se precisar, ligue para a casa.
             *Endereço:* Casa 48, em frente à padaria Pão Quente
             *O cliente mandou a localização. Se não chegou para você, peça à casa.*
             *Bairro:* Jardim América
