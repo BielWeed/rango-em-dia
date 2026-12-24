@@ -101,16 +101,18 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
             // O valor à vista: a taxa pode ter mudado depois de ele escolher o bairro.
             else -> ", com a entrega de ${reais(visto.taxaCents)}"
         }
+        val opcoes = listOfNotNull(
+            Opcao("confirmar", "Confirmar"), Opcao("observacao", "Escrever uma observação"), Opcao("itens", "Mudar o pedido"), when {
+                soRetira && soUmPagamento -> null
+                soRetira -> Opcao("mudar:pagamento", "Mudar pagamento")
+                soUmPagamento -> Opcao("mudar:entrega", "Mudar entrega")
+                else -> Opcao("mudar-entrega", "Mudar entrega ou pagamento")
+            },
+        )
         return Desenho(
-            opcoes = listOfNotNull(
-                Opcao("confirmar", "Confirmar"), Opcao("observacao", "Escrever uma observação"), Opcao("itens", "Mudar o pedido"), when {
-                    soRetira && soUmPagamento -> null
-                    soRetira -> Opcao("mudar:pagamento", "Mudar pagamento")
-                    soUmPagamento -> Opcao("mudar:entrega", "Mudar entrega")
-                    else -> Opcao("mudar-entrega", "Mudar entrega ou pagamento")
-                },
-            ),
+            opcoes = opcoes,
             titulo = "Confira seu pedido",
+            lembrete = lembreteDaFrase(p, opcoes.indexOfFirst { it.token == "observacao" } + 1),
             corpo = linhasDoResumo(p.montagem.carrinho) + listOf(onde, como) + (if (p.observacao.isEmpty()) emptyList() else listOf("Observação: ${limpo(p.observacao)}")) +
                 listOf("", "*Total: ${reais(visto.totalCents)}$total*", "Previsão: ${previsaoEmTexto(p)}", ""),
         )

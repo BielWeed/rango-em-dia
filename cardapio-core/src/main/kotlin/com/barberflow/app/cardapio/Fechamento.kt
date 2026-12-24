@@ -63,6 +63,8 @@ data class Pedido(
     val igualRespondido: Boolean = false,
     /** Taxa e total que o último resumo mostrou. O "1" só fecha se ainda forem os mesmos. */
     val visto: Visto? = null,
+    /** A frase do começo, quando pedia algo especial ("sem cebola"): só volta para o cliente, no resumo. Nunca vai para a casa. */
+    val fraseDoComeco: String = "",
 )
 
 data class Visto(val taxaCents: Long, val totalCents: Long)
@@ -164,7 +166,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             is Passo.Conferido -> {
                 val mudou = passo.mudancas.map(Avisos::mudanca)
                 // Só agora o repetido toma o lugar do pedido que estava começado: desistir no meio não perde nada.
-                val limpo = if (passo.repetindo) Pedido(novo.montagem, temLocalizacao = novo.semEndereco().temLocalizacao) else novo
+                val limpo = if (passo.repetindo) Pedido(novo.montagem, temLocalizacao = novo.semEndereco().temLocalizacao, fraseDoComeco = novo.fraseDoComeco) else novo
                 // No pedido repetido, o cliente precisa ver o carrinho que mudou antes de seguir. Na conferência do resumo, vê o resumo.
                 if (passo.repetindo && mudou.isNotEmpty()) carrinho(limpo, mudou) else seguir(limpo, mudou, refeita = true)
             }

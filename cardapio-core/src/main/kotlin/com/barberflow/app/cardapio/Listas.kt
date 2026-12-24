@@ -46,9 +46,10 @@ internal data class Desenho(
     val pagina: Int = 0,
     val rodape: Boolean = true,
     val montando: List<String> = emptyList(),
+    val lembrete: String? = null,
 ) {
     fun fala(avisos: List<String>) =
-        Fala(avisos.filter { it.isNotEmpty() }.distinct(), titulo, corpo, opcoes.map { OpcaoDaFala(it.texto, it.grupo, it.token.startsWith("item:"), it.nome) }, extra, rodape, montando = montando)
+        Fala(avisos.filter { it.isNotEmpty() }.distinct(), titulo, corpo, opcoes.map { OpcaoDaFala(it.texto, it.grupo, it.token.startsWith("item:"), it.nome) }, extra, rodape, montando = montando, lembrete = lembrete)
 }
 
 /** Escolha única: até [POR_PAGINA] opções por mensagem, e depois as de navegação. */

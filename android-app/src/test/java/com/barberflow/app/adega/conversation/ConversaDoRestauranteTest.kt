@@ -1188,4 +1188,50 @@ class ConversaDoRestauranteTest {
         assertTrue(caro.fala, "Dá R$ 150,00." in caro.fala!!); assertTrue(caro.s.pedido.montagem.carrinho.isEmpty()); assertTrue(caro.d.menuRebuilt)
         assertEquals(listOf(10), caro.diz("sim").levou())
     }
+
+    /** Da lista aberta ao resumo, retirando no balcão. */
+    private fun Papo.ateOResumo(): Papo = diz("1", "2", "1", "1", "pronto", "1", "2", "1").also { assertEquals(it.fala, Parte.RESUMO, it.s.pedido.parte) }
+    private fun Papo.lembra() = "Você escreveu no começo" in fala!!
+
+    /** "Sem cebola" escrito no começo volta no alto do resumo, e nunca vira recado da casa sozinho. */
+    @Test fun oResumoLembraOPedidoEspecialDaFraseDoComeco() {
+        val frase = "quero 2 marmitas de bife sem cebola"
+        val lembrete = "Você escreveu no começo: \"$frase\". Se faltou algo, mande *2* e escreva."
+        for ((onde, p) in listOf(
+            "primeira mensagem" to Papo("12:00").diz(frase),
+            "no menu" to Papo("12:00").diz("oi", frase),
+            "na lista" to Papo("12:00").diz("oi", "1", frase),
+            "antes do nome" to Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz(frase, "Ana Paula"),
+            "com 0 no meio" to Papo("12:00").diz(frase, "0", "1"),
+        )) {
+            val r = p.ateOResumo()
+            assertTrue("$onde: ${r.fala}", lembrete in r.fala!!); assertEquals(onde, "", r.s.pedido.observacao)
+        }
+        // A primeira frase vale: a segunda não troca.
+        assertTrue(lembrete in Papo("12:00").diz(frase, "marmita sem arroz").ateOResumo().fala!!)
+        // O que ele fez no meio.
+        val feito = Papo("12:00").diz(frase).ateOResumo().diz("2", "sem cebola"); assertFalse(feito.fala, feito.lembra())
+        val outro = Papo("12:00").diz(frase).ateOResumo().diz("2", "mandar talher"); assertTrue(outro.fala, outro.lembra())
+    }
+
+    @Test fun aFraseNaoPassaDeUmPedidoParaOOutro() {
+        val frase = "quero 2 marmitas de bife sem cebola"
+        fun guardada(p: Papo) = p.s.pedido.fraseDoComeco
+        assertEquals(frase, guardada(Papo("12:00").diz(frase)))
+        // Sem pedido especial, pergunta, casa fechada ou pedido já na casa: nada é guardado.
+        for (dito in listOf("quero 2 marmitas de frango", "tem marmita sem cebola?", "sem cebola")) assertEquals(dito, "", guardada(Papo("12:00").diz(dito)))
+        assertEquals("", guardada(Papo("20:00").diz(frase)))
+        assertEquals("", guardada(Papo("12:00").also { it.abertos = listOf(AdegaTestFixture.sampleOrder(orderNumber = 14, status = OrderStatus.ACCEPTED, createdAt = MEIO_DIA - 1_800_000L)) }.diz(frase)))
+        // Desistiu, apagou os dados, a conversa venceu ou o pedido anterior foi confirmado.
+        for ((como, p) in listOf(
+            "cancelar" to Papo("12:00").diz(frase, "cancelar"),
+            "apagar" to Papo("12:00").diz(frase, "apagar", "1"),
+            "venceu" to Papo("12:00").diz(frase).also { it.venceu = true }.diz("oi"),
+            "confirmado" to Papo("12:00").diz(frase).also { it.s = it.s.copy(step = OrderStep.COMPLETE) }.diz("oi"),
+        )) assertEquals(como, "", guardada(p))
+        val novo = Papo("12:00").diz(frase, "cancelar", "1").ateOResumo(); assertFalse(novo.fala, novo.lembra())
+        // Esvaziou o carrinho pelo "Tirar um item": o que ele escreveu era daquele pedido.
+        val vazio = Papo("12:00").diz(frase, "1", "2", "1", "1", "pronto"); assertEquals(1, vazio.s.pedido.montagem.carrinho.size)
+        vazio.diz("4"); assertTrue(vazio.fala, vazio.s.pedido.montagem.carrinho.isEmpty()); assertEquals("", guardada(vazio))
+    }
 }

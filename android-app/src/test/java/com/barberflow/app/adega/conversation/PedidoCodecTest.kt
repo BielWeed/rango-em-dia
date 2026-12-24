@@ -124,6 +124,15 @@ class PedidoCodecTest {
     }
 
     /** "10 vezes mesmo?" no meio da conversa: o número à espera sobrevive à gravação, e a conversa de antes dele continua abrindo. */
+    /** A frase do começo sobrevive à gravação; conversa de antes dela abre sem o campo. */
+    @Test fun aFraseDoComecoSobreviveEConversaAntigaAbre() {
+        val p = comUmaLinha().copy(fraseDoComeco = "2 marmitas sem cebola")
+        assertEquals(p, volta(p))
+        assertEquals(false, PedidoCodec.encode(comUmaLinha()).has("fraseDoComeco"))
+        assertEquals("", PedidoCodec.decode(PedidoCodec.encode(p).apply { remove("fraseDoComeco") }).fraseDoComeco)
+        assertTrue(runCatching { PedidoCodec.decode(PedidoCodec.encode(p).put("fraseDoComeco", 1)) }.isFailure)
+    }
+
     @Test fun quantidadeAEsperaSobreviveEConversaAntigaAbre() {
         val base = comUmaLinha()
         val p = base.copy(montagem = base.montagem.copy(tela = com.barberflow.app.cardapio.Tela.QUANTIDADE, linha = 0, aConfirmar = listOf(10), totaisPerguntados = listOf(12_000L)))
