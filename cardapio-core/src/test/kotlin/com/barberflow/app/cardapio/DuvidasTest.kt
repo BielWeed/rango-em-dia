@@ -404,6 +404,27 @@ class DuvidasTest {
         )) assertNotEquals(d, EmPalavras.REPETIR, menuEmPalavras(d, loja))
     }
 
+    @Test fun aMesmaMisturaNaoRefazOUltimoPedido() {
+        for (d in listOf(
+            "quero 2 marmitas, a mesma mistura nas duas", "quero 2 marmitas de frango com o mesmo acompanhamento", "2 marmitas, coloca a mesma salada", "coloca a mesma salada",
+            "quero 3 marmitas, tudo igual a outra", "2 pizzas, a mesma borda", "queria 2 marmitas, uma de frango e outra igual a outra", "quero o mesmo, uma marmita m",
+            "quero uma marmita m, a mesma coisa nas duas",
+        )) for (temPedido in listOf(false, true)) assertEquals("$d $temPedido", EmPalavras.PEDIR, menuEmPalavras(d, loja, temPedido))
+        for (d in listOf(
+            "quero o mesmo", "o mesmo de sempre", "igual ao ultimo", "quero 2 marmitas, o mesmo de sempre", "o mesmo de sempre com a mesma salada", "quero uma marmita igual a ultima",
+            "repete as 2 marmitas do ultimo pedido", "quero as mesmas 2 marmitas, repete", "a mesma marmita do ultimo pedido", "o mesmo do ultimo pedido, com a mesma borda",
+        )) assertEquals(d, EmPalavras.REPETIR, menuEmPalavras(d, loja))
+        // Nunca repetiu: abre o cardápio e, com pedido na casa, segue como recado.
+        assertEquals(EmPalavras.PEDIR, menuEmPalavras("manda 1 igual ao de ontem", loja)); assertEquals(EmPalavras.RECADO, menuEmPalavras("manda 1 igual ao de ontem", loja, temPedido = true))
+    }
+
+    @Test fun oPixEOMesmoDeSempreNaoRefazOUltimoPedido() {
+        for (coisa in listOf("pagamento", "pix", "troco", "rua", "bairro", "telefone", "local", "lugar", "motoboy", "dono")) {
+            val d = "o $coisa e o mesmo de sempre"; assertNotEquals(d, EmPalavras.REPETIR, menuEmPalavras(d, loja))
+        }
+        for (d in listOf("almoco e o mesmo de sempre", "manda o mesmo de sempre no pix", "vou pagar no pix, e o mesmo de sempre")) assertEquals(d, EmPalavras.REPETIR, menuEmPalavras(d, loja))
+    }
+
     @Test fun esfirraAbertaNaoEHorario() {
         var n = 0
         val cardapio = montar(setOf("esfirra")) { "id${n++}" }.comTodosOsPrecos()

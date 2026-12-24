@@ -935,6 +935,13 @@ class ConversaDoRestauranteTest {
         assertFalse("Sobre promoção" in Papo("12:00").diz("oi", "boa noite, vi vocês no instagram").fala!!)
     }
 
+    @Test fun aMesmaMisturaAbreOCardapioSemTrocarOCarrinho() {
+        for (fala in listOf("quero 2 marmitas, a mesma mistura nas duas", "coloca a mesma salada", "quero 3 marmitas, tudo igual a outra")) {
+            val p = naEntrega().diz("0"); val carrinho = p.s.pedido.montagem.carrinho; assertEquals(1, carrinho.size)
+            p.diz(fala); assertEquals(fala, OrderStep.PEDIDO, p.s.step); assertEquals(fala, carrinho, p.s.pedido.montagem.carrinho); assertFalse(fala, TextosDaCasa.SEM_ULTIMO in p.fala!!)
+        }
+    }
+
     @Test fun oMesmoDeSempreRepeteComQualquerComeco() {
         // Quem nunca pediu lê que não há o que repetir: é o caminho do "2", e não o do cardápio.
         for (fala in listOf("hoje é o mesmo de sempre", "o meu é o mesmo", "almoço é o mesmo de sempre", "coca e o mesmo de sempre", "obrigada é o mesmo")) {
