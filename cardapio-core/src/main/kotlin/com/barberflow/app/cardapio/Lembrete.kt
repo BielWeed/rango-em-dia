@@ -97,7 +97,6 @@ fun pedidosEspeciais(texto: String): Set<String> = achados(Lido(texto)).flatMap 
 private val QUANTIDADE = setOf("um", "uma", "dois", "duas", "tres", "quatro", "cinco", "seis", "meia", "meio")
 private fun ehQuantidade(palavra: String?) = palavra != null && (palavra.firstOrNull()?.isDigit() == true || palavra in QUANTIDADE)
 private val GENTILEZA = setOf("oi", "ola", "bom", "boa", "dia", "tarde", "noite", "por", "favor", "pf", "pfv", "obrigado", "obrigada", "muito")
-private val PEDE = setOf("quero", "queria", "gostaria", "de", "manda", "mandar", "me", "ve", "vou", "querer", "pedir", "pode", "ser")
 
 /** O trecho acaba aqui mesmo: "sem cebola roxa", "sem molho de alho" e "sem cebola não" continuam. */
 private fun acabaInteiro(l: Lido, a: Achado, todos: List<Achado>): Boolean {
@@ -106,87 +105,24 @@ private fun acabaInteiro(l: Lido, a: Achado, todos: List<Achado>): Boolean {
     return i >= l.t.size || !l.ehPalavra(i) || outroEm(i) || l.t[i] in GENTILEZA || (l.t[i] == "e" || l.t[i] == "mais") && (outroEm(i + 1) || ehQuantidade(l.t.getOrNull(i + 1)))
 }
 
-/** O pedido especial dele, se sair inteiro da frase, para o lembrete mostrar o que escrever. */
-private fun exemploDeRecado(frase: String): String {
+/** O primeiro pedido dele que ainda [falta], se sair inteiro da frase, para o lembrete mostrar o que escrever. */
+private fun exemploDeRecado(frase: String, falta: Set<String>): String {
     val l = Lido(frase)
     val todos = achados(l)
-    return todos.firstOrNull { a -> a.marcas.none { it.endsWith("?") } && acabaInteiro(l, a, todos) }?.let(l::trecho) ?: "sem cebola"
-}
-
-/** Antes de um pedido especial, diz a qual prato ele vale ("um sem cebola", "só 1 sem") ou o vira do avesso ("não é sem cebola"). */
-private val AMARRA = setOf("um", "uma", "outro", "outra", "metade", "meia", "so", "apenas", "somente", "nao", "nem")
-/** Num pedaço que sobra, isso é recado e não item. */
-private val NAO_E_ITEM = setOf("outro", "outra", "so", "apenas", "somente", "metade", "nao", "na", "no", "dele", "dela", "deles", "delas", "cada")
-private val SEPARA = setOf(",", ".", ";", ":", "!", "+", "e", "mais")
-
-/** Um pedaço da frase fora dos pedidos especiais, da palavra [de] à [ate]. [nome]: o do item, sem a quantidade; `null`: não é claramente um item. */
-private data class Pedaco(val de: Int, val ate: Int, val nome: List<Int>?)
-
-/** Os pedaços que não são só cumprimento. */
-private fun sobras(l: Lido, especiais: List<Achado>): List<Pedaco> {
-    val sobras = mutableListOf<Pedaco>()
-    var palavras = mutableListOf<Int>()
-    fun fecha() {
-        if (palavras.any { l.t[it] !in GENTILEZA }) {
-            val dito = palavras.dropWhile { l.t[it] in PEDE || l.t[it] in GENTILEZA }
-            val nome = dito.drop(1)
-            // Duas quantidades no mesmo pedaço ("2 x-bacon 1 coca") são dois itens colados: não dá para saber de qual é o quê.
-            val item = ehQuantidade(dito.firstOrNull()?.let(l.t::get)) && nome.none { ehQuantidade(l.t[it]) } && palavras.none { l.t[it] in NAO_E_ITEM }
-            sobras += Pedaco(palavras.first(), palavras.last(), nome.takeIf { item })
-        }
-        palavras = mutableListOf()
-    }
-    for (i in l.t.indices) when {
-        especiais.any { i in it.de..it.ate } || l.t[i] in SEPARA -> fecha()
-        l.ehPalavra(i) -> palavras += i
-    }
-    fecha()
-    return sobras
-}
-
-/**
- * Com mais de um item, cada pedido especial vai com o nome do item logo antes dele ("x-bacon sem cebola"). `null`: algum não está preso a um
- * item, ou dois têm o mesmo nome.
- */
-private fun comONomeDoItem(l: Lido, especiais: List<Achado>, itens: List<Pedaco>): String? {
-    // De cada item, até onde vão os pedidos especiais presos a ele. "Sem cebola e bem passado": o segundo segue o primeiro.
-    val presos = linkedMapOf<Pedaco, Int>()
-    for (a in especiais) {
-        val dono = itens.lastOrNull { it.ate < a.de } ?: return null
-        val ate = presos[dono]
-        if (ate == null && (dono.ate != a.de - 1 || dono.nome.isNullOrEmpty())) return null
-        presos[dono] = maxOf(ate ?: a.ate, a.ate)
-    }
-    if (presos.keys.map { dono -> dono.nome.orEmpty().map { l.t[it].removeSuffix("s") } }.toSet().size < presos.size) return null
-    return presos.entries.joinToString("; ") { (dono, ate) -> l.trecho(Achado(emptyList(), dono.nome.orEmpty().first(), ate)) }
-}
-
-/**
- * A frase copiada na observação vira só o que ela pede de especial: os itens já estão cobrados, e a cozinha não pode ler item que ninguém
- * cobrou. Com mais de um item, o nome dele vai junto, para ela saber de qual é. Só quando o resto é claramente item ou cumprimento e nada
- * muda o sentido do pedido; na dúvida, fica como ele escreveu.
- */
-internal fun recadoSemOsItens(escrito: String, frase: String): String {
-    fun palavras(l: Lido) = l.t.indices.filter(l::ehPalavra).map { l.t[it] }
-    val l = Lido(fraseLimpa(escrito))
-    if (frase.isEmpty() || palavras(l) != palavras(Lido(frase))) return escrito
-    val todos = achados(l)
-    val inteiros = todos.all { a ->
-        val antes = l.t.getOrNull(a.de - 1)
-        a.marcas.none { it.endsWith("?") } && acabaInteiro(l, a, todos) && antes !in AMARRA && antes?.firstOrNull()?.isDigit() != true
-    }
-    val itens = sobras(l, todos)
-    if (todos.isEmpty() || !inteiros || itens.any { it.nome == null }) return escrito
-    if (itens.size > 1) return comONomeDoItem(l, todos, itens) ?: escrito
-    return todos.joinToString("; ") { l.trecho(it) }
+    val a = todos.firstOrNull { a -> a.marcas.any { it in falta && !it.endsWith("?") } && acabaInteiro(l, a, todos) } ?: return "sem cebola"
+    if (a.marcas.all { it in falta }) return l.trecho(a)
+    // "Sem cebola e tomate" com a cebola já tirada: falta só o tomate.
+    val (tipo, coisa) = a.marcas.first { it in falta }.split(':', limit = 2)
+    val onde = (a.de..a.ate).first { l.t[it].removeSuffix("s") == coisa }
+    return "$tipo ${l.trecho(Achado(emptyList(), onde, onde))}"
 }
 
 /** No recado, "tirar a cebola" e "alergia a cebola" também dizem "sem cebola". */
 private val OUTRO_JEITO_DE_DIZER_SEM = Regex("\\b((re)?tira[rm]?|(alergi[ac]\\w*|intoleran\\w*)( (a|ao))?)\\b")
 
-/** O recado, junto com os ingredientes já tirados, diz tudo que a frase pediu? Na dúvida, não. */
-private fun recadoCobre(frase: String, recado: String, tirados: List<String>): Boolean =
-    (pedidosEspeciais(nomeSimples(recado).replace(OUTRO_JEITO_DE_DIZER_SEM, "sem")).filterNot { it.endsWith("?") } + tirados).containsAll(pedidosEspeciais(frase))
+/** O que a frase pediu e nem o recado nem os ingredientes já tirados dizem. Na dúvida, falta. */
+private fun oQueFalta(frase: String, recado: String, tirados: List<String>): Set<String> =
+    pedidosEspeciais(frase) - pedidosEspeciais(nomeSimples(recado).replace(OUTRO_JEITO_DE_DIZER_SEM, "sem")).filterNot { it.endsWith("?") }.toSet() - tirados.toSet()
 
 private val ENTRE_PALAVRAS = Regex("[\\s\\p{Z}\\p{Cc}]+")
 /** Fins de endereço que o WhatsApp transforma em link. */
@@ -220,7 +156,8 @@ internal fun lembreteDaFrase(p: Pedido, numero: Int): String? {
     if (p.fraseDoComeco.isEmpty()) return null
     // Nome de duas palavras ("Cebola roxa") não casa com "sem cebola", e o lembrete fica: é o erro barato.
     val tirados = p.montagem.carrinho.flatMap { it.sem }.map { "sem:${nomeSimples(it.nome).removeSuffix("s")}" }
-    if (recadoCobre(p.fraseDoComeco, p.observacao, tirados)) return null
+    val falta = oQueFalta(p.fraseDoComeco, p.observacao, tirados)
+    if (falta.isEmpty()) return null
     return "Você escreveu no começo: \"${cortadoInteiro(p.fraseDoComeco, FRASE_NO_RESUMO)}\". " +
-        "Se faltou algum recado, como *${exemploDeRecado(p.fraseDoComeco)}*, mande *$numero* e escreva só o recado."
+        "Se faltou algum recado, como *${exemploDeRecado(p.fraseDoComeco, falta)}*, mande *$numero* e escreva só o recado."
 }
