@@ -14,6 +14,7 @@ import com.barberflow.app.cardapio.Item
 import com.barberflow.app.cardapio.CasaAgora
 import com.barberflow.app.cardapio.LojaNoTurno
 import com.barberflow.app.cardapio.Acabou
+import com.barberflow.app.cardapio.OndeFicaOPreco
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Pausa
 import com.barberflow.app.cardapio.Recebimento
@@ -337,7 +338,7 @@ class ConversaDoRestauranteTest {
     @Test fun depoisDoCanceladoAindaDaParaPedir() {
         for (fala in listOf("oi", "0", "1", "quero fazer outro pedido")) assertTrue(fala, "1 Fazer pedido" in canceladoPelaCasa().diz(fala).fala!!)
         val outroDia = canceladoPelaCasa(haMinutos = 300).apply { s = OrderConversationState(orderKey = "k0") }
-        assertTrue("1 Fazer pedido" in outroDia.diz("quero uma marmita").fala!!)
+        assertEquals("pede de novo sem chamar a casa", OrderStep.PEDIDO, outroDia.diz("quero uma marmita").s.step)
         assertEquals("foto sem Pix é só foto", OrderStep.MAIN_MENU, canceladoPelaCasa(PaymentMethod.CASH).diz("oi").manda(MediaKind.IMAGE).s.step)
     }
 
@@ -392,7 +393,7 @@ class ConversaDoRestauranteTest {
     }
 
     @Test fun horaMarcadaNaoFicaNoAr() {
-        val menu = Papo("12:00").diz("quero uma marmita pra 13h30"); assertTrue(menu.fala, menu.fala!!.startsWith(TextosDaCasa.OUTRA_HORA)); assertTrue(menu.d.effects.isEmpty())
+        val menu = Papo("12:00").diz("quero uma marmita pra 13h30"); assertTrue(menu.fala, TextosDaCasa.OUTRA_HORA in menu.fala!!); assertTrue(menu.d.effects.isEmpty())
         val pedindo = Papo("12:00").diz("oi", "quero uma marmita pra mais tarde"); assertEquals(OrderStep.PEDIDO, pedindo.s.step); assertTrue(pedindo.fala, TextosDaCasa.OUTRA_HORA in pedindo.fala!!)
         chamouACasa("e a frase ensinada funciona", pedindo.diz("falar com a casa"))
     }
@@ -606,19 +607,20 @@ class ConversaDoRestauranteTest {
         assertEquals(OrderStep.PEDIDO, noMenu.s.step)
         assertFalse(noMenu.fala.orEmpty(), "Aceitamos " in noMenu.fala.orEmpty())
 
-        // Na primeira mensagem: o menu de sempre, sem "Aceitamos Pix..." em cima; pergunta de verdade continua respondida.
+        // Na primeira mensagem: o cardápio também, sem "Aceitamos Pix..." em cima; pergunta de verdade continua respondida.
         val primeira = Papo("12:00").diz(frase)
-        assertEquals(OrderStep.MAIN_MENU, primeira.s.step)
+        assertEquals(OrderStep.PEDIDO, primeira.s.step)
         assertFalse(primeira.fala.orEmpty(), "Aceitamos " in primeira.fala.orEmpty())
         assertTrue("Aceitamos " in Papo("12:00").diz("aceita pix?").fala.orEmpty())
 
-        // Na montagem (Parte.MONTANDO): a resposta pronta não entra e conta erro com o aviso de sempre.
+        // Na montagem (Parte.MONTANDO): a resposta pronta não entra, e o aviso de que nada foi anotado só conta erro na segunda vez.
         val montando = Papo("12:00").diz("oi", "1")
         assertEquals(Parte.MONTANDO, montando.s.pedido.parte)
+        montando.diz(frase); assertEquals(0, montando.s.invalidCount); assertFalse(montando.d.unrecognizedInput)
         montando.diz(frase)
         assertEquals(OrderStep.PEDIDO, montando.s.step)
         assertEquals(Parte.MONTANDO, montando.s.pedido.parte)
-        assertTrue(montando.fala.orEmpty(), "Não entendi. Responda só com o número." in montando.fala.orEmpty())
+        assertTrue(montando.fala.orEmpty(), TextosDaCasa.NAO_ANOTEI in montando.fala.orEmpty())
         assertFalse(montando.fala.orEmpty(), "Aceitamos " in montando.fala.orEmpty())
         assertEquals(1, montando.s.invalidCount)
         assertTrue(montando.d.unrecognizedInput)
@@ -754,7 +756,7 @@ class ConversaDoRestauranteTest {
         val outra = aberto(OrderStep.MAIN_MENU).diz("veio muito boa, quero outra")
         assertEquals(TextosDaCasa.recado(14), outra.fala); chamouACasa("veio muito boa, quero outra", outra)
         // Sem pedido aberto nem entrega recente, como antes.
-        for (fala in listOf("veio vazando", "tinha um cabelo na marmita")) assertTrue(fala, Papo("12:00").diz("oi", fala).d.effects.isEmpty())
+        assertTrue(Papo("12:00").diz("oi", "veio vazando").d.effects.isEmpty())
         assertTrue(recemEntregue(haMinutos = 241).diz("a comida estava ruim").d.effects.isEmpty())
         // Com a resposta anterior ainda saindo, o coordenador não pode engolir a queixa; legenda de foto também é recado.
         for (fala in listOf("passei mal", "veio vazando", "ninguém apareceu")) assertTrue(fala, temAssunto(normalizeCommand(fala)))
@@ -908,7 +910,9 @@ class ConversaDoRestauranteTest {
             val p = Papo("12:00").diz("oi", fala)
             assertEquals(fala, OrderStep.PEDIDO, p.s.step); assertEquals(fala, Parte.MONTANDO, p.s.pedido.parte)
             assertTrue("$fala: ${p.fala}", linha in p.fala!!); assertTrue(fala, p.s.pedido.montagem.carrinho.isEmpty())
-            assertTrue("a primeira mensagem segue com o menu: $fala", Papo("12:00").diz(fala).let { it.s.step == OrderStep.MAIN_MENU && linha in it.fala!! })
+            // Só quem já escreve o pedido pula o menu na primeira mensagem.
+            val passo = if (fala == "marmita com desconto") OrderStep.PEDIDO else OrderStep.MAIN_MENU
+            Papo("12:00").diz(fala).let { assertEquals("primeira: $fala", passo, it.s.step); assertTrue(it.fala, linha in it.fala!!) }
         }
         for (fala in listOf("tem promoção?", "faz desconto?", "tem cupom?")) {
             val p = Papo("12:00").diz("oi", fala); assertEquals(fala, OrderStep.MAIN_MENU, p.s.step); assertTrue(fala, linha in p.fala!!)
@@ -940,12 +944,210 @@ class ConversaDoRestauranteTest {
         assertFalse("Sobre promoção" in Papo("12:00").diz("oi", "boa noite, vi vocês no instagram").fala!!)
     }
 
+    @Test fun pedidoNumaFraseAbreOCardapioESoSemPedidoNaCasa() {
+        val pizzaria = SampleRestaurante.cardapio("pizza")
+        for (fala in listOf("2 marmitas g, pix", "uma marmita m pra entregar no centro", "quero uma marmita m de frango, não precisa de talher", "boa noite, quero uma marmita m. não precisa de troco")) {
+            val p = Papo("12:00").diz("oi", fala); assertEquals(fala, OrderStep.PEDIDO, p.s.step); assertEquals(fala, 0, p.s.invalidCount)
+        }
+        val sabor = "manda uma calabresa grande e um guaraná 2l, troco pra 100"
+        assertEquals(OrderStep.PEDIDO, Papo("12:00", pizzaria).diz("oi", sabor).s.step)
+        // A promoção perguntada junto continua respondida, na primeira mensagem e na montagem.
+        for (p in listOf(Papo("12:00"), Papo("12:00").diz("oi", "1"))) assertTrue("Sobre promoção" in p.diz("uma marmita com desconto, pix").fala!!)
+        for (fala in listOf("aceita pix?", "quanto a entrega no centro?")) assertEquals(fala, OrderStep.MAIN_MENU, Papo("12:00").diz("oi", fala).s.step)
+        // O sabor sem outro pedido é compra; com pedido na casa, ou logo depois da entrega, é recado para ela.
+        for (passo in listOf(OrderStep.COMPLETE, OrderStep.MAIN_MENU)) for (fala in listOf("uma calabresa só, eram duas", "uma calabresa", "uma calabresa, não precisa de talher")) {
+            for (situacao in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) {
+                val p = depoisDoPedido().apply { cardapio = pizzaria; s = s.copy(step = passo); abertos = abertos.map { it.copy(status = situacao) } }
+                chamouACasa("$passo $situacao $fala", p.diz(fala))
+            }
+            chamouACasa("entregue $passo $fala", recemEntregue(passo).apply { cardapio = pizzaria }.diz(fala))
+        }
+    }
+
+    @Test fun fraseComOPedidoAbreOCardapioEAvisaQueNaoAnotou() {
+        val aviso = TextosDaCasa.NAO_ANOTEI
+        assertEquals("Ainda não anotei o que você escreveu: aqui o pedido é pelos números. Recado para a casa, como *sem cebola*, vai no fim, antes de confirmar.", aviso)
+        val frase = "quero 2 marmitas de frango sem cebola"
+        val lista = Papo("12:00").diz("oi", "1").fala!!
+        // Cliente conhecido: pula o menu, sem perder o "Olá". O menu, com o "Repetir o último", continua a um 0 de distância.
+        val primeira = Papo("12:00").diz(frase)
+        assertEquals("Olá, Rafael!\n$aviso\n\n$lista", primeira.fala); assertEquals(OrderStep.PEDIDO, primeira.s.step); assertEquals(aviso, primeira.d.aviso)
+        assertTrue(primeira.fala, "0 Menu principal" in primeira.fala!!); assertTrue("2 Repetir o último" in primeira.diz("0").fala!!)
+        assertTrue("o número escolhe na lista", Papo("12:00").diz(frase, "1").s.pedido.montagem.rascunho != null)
+        // No menu.
+        assertEquals("$aviso\n\n$lista", Papo("12:00").diz("oi", frase).fala)
+        // Cliente novo: o aviso vai nas boas-vindas, e não volta depois do nome.
+        val novo = Papo("12:00", cliente = AdegaTestFixture.confirmedCustomer().copy(nameConfirmed = false)).diz(frase)
+        assertEquals(OrderStep.ASK_NAME, novo.s.step); assertTrue(novo.fala, aviso in novo.fala!! && "*Qual é o seu nome?*" in novo.fala!!)
+        novo.diz("Ana Paula"); assertEquals(OrderStep.PEDIDO, novo.s.step); assertFalse(novo.fala, aviso in novo.fala!!)
+        // Sem quantidade, "sem", "com", vírgula nem frase comprida, tudo como antes.
+        for (fala in listOf("marmita", "cardápio", "quero pedir", "tem marmita?")) {
+            assertEquals(fala, lista, Papo("12:00").diz("oi", fala).fala); assertEquals(fala, OrderStep.MAIN_MENU, Papo("12:00").diz(fala).s.step)
+        }
+        // O que já se avisava vai junto.
+        for (p in listOf(Papo("12:00"), Papo("12:00").diz("oi"))) p.diz("quero 2 marmitas amanhã").let { assertTrue(it.fala, TextosDaCasa.OUTRA_HORA in it.fala!! && aviso in it.fala!!) }
+        for (p in listOf(Papo("12:00"), Papo("12:00").diz("oi"))) p.diz("uma marmita com desconto").let { assertTrue(it.fala, TextosDaCasa.PROMOCAO in it.fala!! && aviso in it.fala!!) }
+        assertEquals(TextosDaCasa.ALERGIA, Papo("12:00").diz("quero uma marmita, tenho alergia a ovo").fala)
+        assertFalse("quem só repete não lê o aviso", aviso in Papo("12:00").diz("oi", "quero 2 marmitas, o mesmo de sempre").fala!!)
+    }
+
+    @Test fun fraseNaMontagemAvisaENaSegundaContaComoNaoEntendida() {
+        val aviso = TextosDaCasa.NAO_ANOTEI; val frase = "quero 2 marmitas de frango sem cebola"
+        val p = Papo("12:00").diz("oi", "1"); val lista = p.fala!!
+        p.diz(frase); assertEquals("$aviso\n\n$lista", p.fala); assertEquals(0, p.s.invalidCount); assertTrue(p.s.pedido.montagem.carrinho.isEmpty())
+        p.diz(frase); assertEquals("$aviso\n\n$lista", p.fala); assertEquals(1, p.s.invalidCount)
+        p.diz(frase); assertEquals(2, p.s.invalidCount); p.diz(frase); assertEquals(OrderStep.HANDOFF, p.s.step)
+        // Escolher zera: a próxima frase volta a ser a primeira.
+        val q = Papo("12:00").diz("oi", "1", frase, "1"); assertEquals(0, q.s.invalidCount); q.diz(frase); assertEquals(0, q.s.invalidCount); assertTrue(aviso in q.fala!!)
+        // Sem quantidade, o pedido ainda vence o "aceitamos cartão".
+        for (r in listOf(Papo("12:00"), Papo("12:00").diz("oi"), Papo("12:00").diz("oi", "1"))) r.diz("marmita grande, frango, arroz. cartão na entrega").let {
+            assertTrue(it.fala, aviso in it.fala!! && "Aceitamos" !in it.fala!!); assertEquals(OrderStep.PEDIDO, it.s.step)
+        }
+        // Outra coisa continua "não entendi", e pergunta continua pergunta.
+        assertTrue("Não entendi." in Papo("12:00").diz("oi", "1", "abacate").fala!!); assertTrue("Aceitamos " in Papo("12:00").diz("oi", "1", "2 marmitas, aceita pix?").fala!!)
+        // Com um item no carrinho, nada muda nele.
+        val cheio = Papo("13:00").diz("oi", "1", "1", "2", "1", "1", "pronto"); val carrinho = cheio.s.pedido.montagem.carrinho; assertEquals(1, carrinho.size)
+        cheio.diz(frase); assertTrue(cheio.fala, aviso in cheio.fala!!); assertEquals(carrinho, cheio.s.pedido.montagem.carrinho)
+        cheio.diz("0", frase); assertTrue(cheio.fala, aviso in cheio.fala!!); assertEquals(carrinho, cheio.s.pedido.montagem.carrinho)
+        // A frase que é o nome de uma opção escolhe, sem aviso.
+        val base = SampleRestaurante.cardapio("marmita")
+        val composto = base.copy(itens = base.itens + base.itens.first().copy(id = "cc", nome = "Calabresa com catupiry", ondeFicaOPreco = OndeFicaOPreco.ITEM, precoCents = 1_000))
+        val escolheu = Papo("12:00", composto).diz("oi", "1", "calabresa com catupiry")
+        assertFalse(escolheu.fala, aviso in escolheu.fala!!); assertTrue(escolheu.s.pedido.montagem.rascunho != null || escolheu.s.pedido.montagem.carrinho.isNotEmpty())
+    }
+
+    @Test fun fraseComPedidoNaCasaOuCasaFechadaSegueComoAntes() {
+        val aviso = TextosDaCasa.NAO_ANOTEI
+        for (passo in OrderStep.entries.filter { it in setOf(OrderStep.START, OrderStep.MAIN_MENU, OrderStep.COMPLETE) }) {
+            val p = depoisDoPedido().apply { s = s.copy(step = passo) }.diz("marmita sem cebola"); chamouACasa("$passo", p)
+            val q = depoisDoPedido().apply { s = s.copy(step = passo) }.diz("quero 2 marmitas de frango"); assertFalse("$passo ${q.fala}", aviso in q.fala!!)
+        }
+        val outro = depoisDoPedido().diz("0", "1"); assertEquals(OrderStep.PEDIDO, outro.s.step)
+        outro.diz("quero 2 marmitas de frango"); assertFalse(outro.fala, aviso in outro.fala!!); assertEquals(1, outro.s.invalidCount)
+        // Fechada, em pausa ou com dia marcado para voltar: o aviso é o dela.
+        for (casaAgora in listOf(CasaAgora(pausa = Pausa.AteEuVoltar), null)) for (conhecido in listOf(true, false)) {
+            val p = Papo(if (casaAgora == null) "15:30" else "12:00", cliente = AdegaTestFixture.confirmedCustomer().copy(nameConfirmed = conhecido)).apply { casaAgora?.let { casa = it } }
+            p.diz("quero 2 marmitas de frango"); assertFalse(p.fala, aviso in p.fala!!)
+            if (conhecido) assertTrue(p.fala, "Demos uma pausa" in p.fala!! || "Estamos fechados agora." in p.fala!!)
+        }
+    }
+
+    /** "Rua das Flores" no pedido e, depois de confirmar, o número que faltou: a casa precisa saber antes de o entregador sair. */
+    @Test fun numeroDaCasaDepoisDeConfirmarChamaACasa() {
+        val recado = TextosDaCasa.recado(14)
+        for (passo in listOf(OrderStep.COMPLETE, OrderStep.MAIN_MENU)) for (situacao in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) {
+            fun p() = depoisDoPedido().apply { s = s.copy(step = passo); abertos = abertos.map { it.copy(status = situacao) } }
+            for (fala in listOf(
+                "120", "n 120", "nº 120", "n° 120", "número 120", "Numero: 120", "casa 3", "apto 3", "ap 12 bloco 2", "é o número 120", "casa 120, apto 2", "casa 2", "apto 3", "bloco 2", "número 6", "120b", "6", "100", "50,00", "R$ 50",
+            )) { val q = p().diz(fala); assertEquals("$passo $fala", recado, q.fala); chamouACasa("$passo $fala", q) }
+            // "Nº 2" no menu é a opção; na tela final não há lista, e é o endereço.
+            for (fala in listOf("n 2", "nº 2", "número 2", "Numero: 3")) p().diz(fala).let { q ->
+                if (passo == OrderStep.COMPLETE) { assertEquals(fala, recado, q.fala); chamouACasa(fala, q) } else { assertFalse("$fala: ${q.fala}", recado == q.fala); assertTrue(fala, q.d.effects.isEmpty()) }
+            }
+            // "2 marmitas" na tela final já era recado: ali nada mudou.
+            for (fala in listOf("1", "2", "3", "0", "opção 2") + (if (passo == OrderStep.MAIN_MENU) listOf("2 marmitas") else emptyList())) p().diz(fala).let { assertFalse("$passo $fala: ${it.fala}", recado == it.fala) }
+        }
+        // O 5 apaga os dados no menu; na tela final não há lista, e ele é o número da casa.
+        assertEquals(OrderStep.LGPD_CONFIRM, depoisDoPedido().apply { s = s.copy(step = OrderStep.MAIN_MENU) }.diz("5").s.step)
+        chamouACasa("5 na tela final", depoisDoPedido().diz("5"))
+        // Montando outro pedido, com itens guardados, depois da entrega ou sem pedido, tudo como antes.
+        val guardado = naEntrega().diz("0").apply { abertos = depoisDoPedido().abertos }.diz("120"); assertTrue(guardado.fala, guardado.d.effects.isEmpty())
+        for (fala in listOf("120", "número 120")) for (p in listOf(recemEntregue(), recemEntregue(OrderStep.COMPLETE), Papo("12:00"), Papo("12:00").diz("oi"))) assertTrue(fala, p.diz(fala).d.effects.isEmpty())
+    }
+
+    @Test fun naoChegouDepoisDeEntregueDizQueConstaComoEntregue() {
+        val esperado = TextosDaCasa.entregueNaoChegou(14)
+        for (passo in passosComPedidoFeito) for (fala in listOf(
+            "não chegou ainda", "não chegou", "Não chegou nada", "ainda não chegou", "oi, ainda não chegou!", "meu pedido não chegou", "não chegou a comida", "não chegou nada ainda",
+        )) for ((casa, p) in recemEntregueEmQualquerCasa(passo)) { p.diz(fala); assertEquals("$casa $passo $fala", esperado, p.fala); chamouACasa("$casa $passo $fala", p) }
+        // Falta de um item é outra conversa.
+        for (fala in listOf("não chegou a coca", "não chegou o refrigerante", "a coca não chegou", "não chegou a coca ainda")) assertEquals(fala, TextosDaCasa.PESSOA, recemEntregue().diz(fala).fala)
+        // Com o pedido aberto ou na rua, o texto é o de antes.
+        for (situacao in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) for (fala in listOf("não chegou ainda", "não chegou"))
+            assertEquals("$situacao $fala", TextosDaCasa.PESSOA, depoisDoPedido().apply { abertos = abertos.map { it.copy(status = situacao) } }.diz(fala).fala)
+    }
+
+    @Test fun queixaQueCitaOPratoDepoisDaEntregaChamaACasa() {
+        for (passo in passosComPedidoFeito) for (fala in listOf(
+            "marmita com bicho", "marmita com cabelo", "uma marmita azeda", "duas marmitas estragadas", "marmita fria, sem tempero, horrível", "muito ruim, marmita sem carne", "chegou uma marmita só",
+            "mandaram 2 marmitas, pedi 3", "a marmita de ontem me fez mal",
+        )) for ((casa, p) in recemEntregueEmQualquerCasa(passo)) { p.diz(fala); assertEquals("$casa $passo $fala", TextosDaCasa.PESSOA, p.fala); chamouACasa("$casa $passo $fala", p) }
+        for (passo in passosComPedidoFeito) for (fala in listOf("x bacon frio", "x-bacon frio", "x bacon murcho", "x-tudo amassado", "era x salada")) chamouACasa("$passo $fala", recemEntregue(passo).apply { cardapio = SampleRestaurante.cardapio("hamburguer") }.diz(fala))
+        // Entregue há pouco: o aviso é só para quem está pedindo.
+        for (passo in passosComPedidoFeito) {
+            val sem = recemEntregue(passo).diz("marmita sem salada"); assertFalse("$passo ${sem.fala}", TextosDaCasa.NAO_ANOTEI in sem.fala!!)
+            val com = recemEntregue(passo).diz("quero 2 marmitas sem salada"); assertTrue("$passo ${com.fala}", TextosDaCasa.NAO_ANOTEI in com.fala!!); assertEquals(OrderStep.PEDIDO, com.s.step)
+        }
+        for (fala in listOf("quero uma coca bem gelada", "a marmita era uma delícia", "me vê uma água bem fria", "quero uma pizza de frios", "adorei, manda outra marmita", "2 marmitas g, pix")) recemEntregue().diz(fala).let { assertTrue("$fala: ${it.fala}", it.d.effects.isEmpty()) }
+    }
+
+    @Test fun comidaQueFezMalChamaACasaEmQualquerMomento() {
+        for (fala in listOf("marmita com bicho", "marmita com cabelo", "tinha um cabelo na marmita", "duas marmitas estragadas", "a marmita de ontem me fez mal", "a comida fez mal pra minha filha")) {
+            for ((onde, p) in listOf(
+                "primeira" to Papo("12:00"), "menu" to Papo("12:00").diz("oi"), "sem nome" to Papo("12:00", cliente = AdegaTestFixture.confirmedCustomer().copy(nameConfirmed = false)), "montagem" to Papo("12:00").diz("oi", "1"),
+                "endereço" to naEntrega(), "fechada" to Papo("15:30"), "aberto" to depoisDoPedido(), "aberto no menu" to depoisDoPedido().apply { s = s.copy(step = OrderStep.MAIN_MENU) }, "entregue há dias" to recemEntregue(haMinutos = 3_000),
+            )) chamouACasa("$onde $fala", p.diz(fala))
+        }
+        for (fala in listOf("marmita sem carne", "marmita sem cebola", "marmita com cabelo de anjo", "frango com quiabo", "não faz mal, quero uma marmita", "quero uma marmita, a campainha está estragada")) for (p in listOf(Papo("12:00"), Papo("12:00").diz("oi")))
+            assertTrue(fala, p.diz(fala).d.effects.none { it is OrderEffect.MarkAttention })
+        assertEquals(OrderStep.PEDIDO, Papo("12:00", SampleRestaurante.cardapio("hamburguer")).diz("x-salada sem cebola").s.step)
+        // O nome do prato da casa não é queixa.
+        val c = SampleRestaurante.cardapio("marmita"); val prato = c.itens.first { it.ativo }
+        val casa = c.copy(itens = c.itens.map { if (it.id == prato.id) it.copy(nome = "Macarrão com cabelo de milho") else it })
+        assertTrue(Papo("12:00", casa).diz("oi", "quero macarrão com cabelo de milho").d.effects.none { it is OrderEffect.MarkAttention })
+        // Na observação é o próprio recado, e "Cabelo" pode ser o nome dele.
+        assertTrue(Papo("12:00", cliente = AdegaTestFixture.confirmedCustomer().copy(nameConfirmed = false)).diz("oi", "João Cabelo").d.effects.none { it is OrderEffect.MarkAttention })
+    }
+
+    @Test fun eraComONomeDoPratoCorrigeOPedidoFeito() {
+        val recado = TextosDaCasa.recado(14)
+        for (passo in passosComPedidoFeito) for (situacao in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) {
+            fun p(casa: String) = depoisDoPedido().apply { cardapio = SampleRestaurante.cardapio(casa); s = s.copy(step = passo); abertos = abertos.map { it.copy(status = situacao) } }
+            for ((casa, fala) in listOf("hamburguer" to "era x salada", "hamburguer" to "era x-salada", "marmita" to "era marmita g", "marmita" to "a marmita era g", "marmita" to "eram 2 marmitas")) {
+                val q = p(casa).diz(fala); assertEquals("$passo $situacao $fala", recado, q.fala); chamouACasa("$passo $situacao $fala", q)
+            }
+        }
+    }
+
+    @Test fun cobrarOuNegarOPratoDoPedidoFeitoChamaACasa() {
+        val falas = listOf("hamburguer" to listOf("e o x bacon", "e o x-bacon?", "x bacon não é", "x-bacon não é", "não é x bacon", "não é o x-bacon"), "marmita" to listOf("e a marmita?", "e a marmita", "marmita não é", "não é marmita"))
+        for ((casa, frases) in falas) for (fala in frases) {
+            for (passo in passosComPedidoFeito) {
+                for (situacao in listOf(OrderStatus.NEW, OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) {
+                    val p = depoisDoPedido().apply { cardapio = SampleRestaurante.cardapio(casa); s = s.copy(step = passo); abertos = abertos.map { it.copy(status = situacao) } }.diz(fala)
+                    assertEquals("$passo $situacao $fala", TextosDaCasa.recado(14), p.fala); chamouACasa("$passo $situacao $fala", p)
+                }
+                chamouACasa("entregue $passo $fala", recemEntregue(passo).apply { cardapio = SampleRestaurante.cardapio(casa) }.diz(fala))
+            }
+            // Sem pedido, ou com a entrega de ontem, não há o que cobrar.
+            assertTrue(fala, Papo("12:00").apply { cardapio = SampleRestaurante.cardapio(casa) }.diz("oi", fala).d.effects.isEmpty())
+            assertTrue(fala, recemEntregue(haMinutos = 1_500).apply { cardapio = SampleRestaurante.cardapio(casa) }.diz(fala).d.effects.isEmpty())
+        }
+    }
+
+    @Test fun aMesmaMisturaAbreOCardapioSemTrocarOCarrinho() {
+        for (fala in listOf("quero 2 marmitas, a mesma mistura nas duas", "coloca a mesma salada", "quero 3 marmitas, tudo igual a outra")) {
+            val p = naEntrega().diz("0"); val carrinho = p.s.pedido.montagem.carrinho; assertEquals(1, carrinho.size)
+            p.diz(fala); assertEquals(fala, OrderStep.PEDIDO, p.s.step); assertEquals(fala, carrinho, p.s.pedido.montagem.carrinho); assertFalse(fala, TextosDaCasa.SEM_ULTIMO in p.fala!!)
+        }
+    }
+
     @Test fun oMesmoDeSempreRepeteComQualquerComeco() {
         // Quem nunca pediu lê que não há o que repetir: é o caminho do "2", e não o do cardápio.
         for (fala in listOf("hoje é o mesmo de sempre", "o meu é o mesmo", "almoço é o mesmo de sempre", "coca e o mesmo de sempre", "obrigada é o mesmo")) {
             assertTrue(fala, TextosDaCasa.SEM_ULTIMO in Papo("12:00").diz("oi", fala).fala!!)
         }
         for (fala in listOf("a carne é a mesma de ontem", "o feijão é o mesmo", "o preço é o mesmo de sempre")) assertEquals(fala, OrderStep.PEDIDO, Papo("12:00").diz("oi", fala).s.step)
+    }
+
+    @Test fun bairroComARuaNaMesmaFraseSegueParaOEndereco() {
+        for (fala in listOf("Centro, rua das flores 120", "moro no centro", "é no centro, pix", "bairro centro por favor", "Centro obrigado")) {
+            val p = naEntrega().diz("1", fala)
+            assertEquals(fala, Parte.ENDERECO, p.s.pedido.parte); assertEquals(fala, "centro", p.s.pedido.bairroId); assertNull(fala, p.s.pedido.endereco); assertEquals(fala, 0, p.s.invalidCount)
+        }
+        for (fala in listOf("entrega no centro?", "centro, quanto fica a entrega", "centro, aceita pix?")) {
+            val p = naEntrega().diz("1", fala); assertEquals(fala, Parte.BAIRRO, p.s.pedido.parte); assertTrue("$fala: ${p.fala}", "Entregamos em" in p.fala!! || "Aceitamos" in p.fala!!)
+        }
     }
 
     @Test fun descontoPerguntadoNoBairroENoEnderecoNaoEscolheNada() {

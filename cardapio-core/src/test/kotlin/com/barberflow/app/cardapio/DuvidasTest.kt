@@ -3,6 +3,7 @@ package com.barberflow.app.cardapio
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -402,6 +403,110 @@ class DuvidasTest {
         for (d in listOf(
             "o preco e o mesmo de sempre", "o endereco e o mesmo de sempre", "o horario e o mesmo de sempre", "a taxa e a mesma de sempre", "almoco e o mesmo de sempre?",
         )) assertNotEquals(d, EmPalavras.REPETIR, menuEmPalavras(d, loja))
+    }
+
+    @Test fun naoPrecisaDeTalherNaoDesfazOPedido() {
+        for (d in listOf(
+            "quero uma marmita m de frango, nao precisa de talher", "boa noite, quero uma marmita m. nao precisa de troco", "quero uma marmita, nao quero salada",
+            "quero uma marmita, nao coloca cebola", "nao esquece: quero 2 marmitas", "quero 2 marmitas, nao esquece o talher", "2 marmitas, nao precisa mandar sacola nem guardanapo",
+            "quero uma marmita sem cebola, pix, nao precisa de troco",
+        )) assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja))
+        assertEquals(EmPalavras.PESSOA, menuEmPalavras("uma marmita, quero falar com alguem, nao precisa de talher", loja))
+        for (d in listOf(
+            "nao quero marmita", "nao quero mais a marmita", "nao vou querer a marmita", "quero cancelar a marmita", "desisti da marmita", "quero reclamar da marmita",
+            "nao quero salada na marmita", "nao precisa de talher", "nao precisa de troco", "quero uma marmita, nao quero mais o refri", "quero uma marmita, nao precisa de troco, cancela a outra",
+            "nao precisa mais, quero cancelar a marmita", "era uma marmita de frango, nao de bife",
+        )) assertNull(d, menuEmPalavras(d, loja))
+        // Com pedido na casa, a regra é a de antes.
+        assertNull(menuEmPalavras("quero uma marmita m, nao precisa de talher", loja, temPedido = true))
+        assertEquals(EmPalavras.RECADO, menuEmPalavras("quero uma marmita, nao coloca cebola", loja, temPedido = true))
+    }
+
+    @Test fun quantidadeComPratoOuSaborEhPedido() {
+        for (d in listOf("2 marmitas g, pix", "2x marmita g no pix", "uma marmita m pra entregar no centro", "uma marmita m pra retirar", "uma marmita, vou pagar no dinheiro")) {
+            assertTrue(d, pedidoEmFrase(d, loja)); assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja))
+        }
+        for (d in listOf(
+            "aceita pix?", "quanto a entrega no centro?", "aceita pix pra 2 marmitas", "voces entregam 2 marmitas no centro", "uma marmita, voces entregam no centro", "quanto a entrega de 2 marmitas no centro",
+            "quanto fica 2 marmitas no pix", "posso pagar 2 marmitas no pix", "boa tarde, entrega de marmita no centro", "pagamento da marmita no pix", "uma marmita, demora muito", "uma marmita, onde fica", "2 marmitas g, aceita pix?", "troco pra 100",
+        )) { assertFalse(d, pedidoEmFrase(d, loja)); assertNull(d, menuEmPalavras(d, loja)); assertNotNull(d, respostaDaCasa(d, loja)) }
+        val pizzaria = Fechando(pizza()).loja
+        for (d in listOf("uma calabresa grande e um guarana 2l, troco pra 100", "manda uma calabresa grande, troco pra 100", "2 de calabresa, pix", "uma calabresa", "uma portuguesa e uma calabresa pra entregar no centro"))
+            assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, pizzaria))
+        for (d in listOf("aceita pix na calabresa?", "nao quero calabresa", "tem calabresa, aceita pix?")) assertNull(d, menuEmPalavras(d, pizzaria))
+        // Sabor desligado não é da casa. Com pedido nela, o sabor continua sendo recado.
+        assertNull(menuEmPalavras("uma calabresa", Fechando(pizza().opcao("sab.calabresa") { it.copy(ativa = false) }).loja))
+        assertEquals(EmPalavras.RECADO, menuEmPalavras("manda uma calabresa", pizzaria, temPedido = true))
+        assertNull(menuEmPalavras("uma calabresa", pizzaria, temPedido = true)); assertNull(menuEmPalavras("2 marmitas g, pix", loja, temPedido = true))
+    }
+
+    @Test fun fraseComOPedidoInteiroSeReconhece() {
+        val pizzaria = Fechando(pizza()).loja
+        for (d in listOf(
+            "quero 2 marmitas", "marmita sem salada", "marmita com frango", "uma marmita", "marmita grande de frango", "boa noite, marmita com frango", "marmita g, frango, arroz. cartao na entrega", "as 2 marmitas, pix", "marmita com frango, troco pra 20", "quero uma marmita, nao precisa de talher",
+        )) { assertTrue(d, escreveOPedido(d, loja)); assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja)) }
+        for (d in listOf("calabresa sem cebola", "calabresa com borda", "uma calabresa", "quero calabresa e portuguesa")) { assertTrue(d, escreveOPedido(d, pizzaria)); assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, pizzaria)) }
+        for (d in listOf(
+            "marmita", "boa noite, marmita", "oi, marmita, por favor", "marmita, obrigada", "quero marmita", "cardapio", "quero pedir", "tem marmita?", "quero fazer um pedido", "sem cebola", "quanto fica 2 marmitas", "voces fazem marmita com bife", "2 marmitas, aceita pix?",
+            "quero saber o valor da marmita", "rua das flores, 120",
+        )) assertFalse(d, escreveOPedido(d, loja))
+        assertFalse(escreveOPedido("calabresa", pizzaria)); assertFalse(escreveOPedido("tem calabresa com borda?", pizzaria))
+        // Com pedido na casa, "calabresa sem cebola" é recado, e não compra.
+        assertNull(menuEmPalavras("calabresa com borda", pizzaria, temPedido = true))
+    }
+
+    /** O aviso promete que o recado vai no fim: o resumo sempre oferece a observação, na entrega e na retirada. */
+    @Test fun oResumoSempreOfereceAObservacao() {
+        for (jeito in listOf("Entregar", "Retirar")) {
+            val c = marmitaPronta().faz("Fechar", jeito); if (jeito == "Entregar") c.faz("Centro", "Rua das Flores, 120", "Está certo"); c.faz("Pix")
+            assertEquals(Parte.RESUMO, c.parte); assertTrue(c.texto, "Escrever uma observação" in c.texto)
+        }
+        val soRetira = marmitaPronta().casa { it.copy(entrega = null, pagamentos = setOf(Pagamento.PIX)) }.faz("Fechar")
+        assertEquals(Parte.RESUMO, soRetira.parte); assertTrue(soRetira.texto, "Escrever uma observação" in soRetira.texto)
+    }
+
+    @Test fun aMesmaMisturaNaoRefazOUltimoPedido() {
+        for (d in listOf(
+            "quero 2 marmitas, a mesma mistura nas duas", "quero 2 marmitas de frango com o mesmo acompanhamento", "2 marmitas, coloca a mesma salada", "coloca a mesma salada",
+            "quero 3 marmitas, tudo igual a outra", "2 pizzas, a mesma borda", "queria 2 marmitas, uma de frango e outra igual a outra", "quero o mesmo, uma marmita m",
+            "quero uma marmita m, a mesma coisa nas duas",
+        )) for (temPedido in listOf(false, true)) assertEquals("$d $temPedido", EmPalavras.PEDIR, menuEmPalavras(d, loja, temPedido))
+        for (d in listOf(
+            "quero o mesmo", "o mesmo de sempre", "igual ao ultimo", "quero 2 marmitas, o mesmo de sempre", "o mesmo de sempre com a mesma salada", "quero uma marmita igual a ultima",
+            "repete as 2 marmitas do ultimo pedido", "quero as mesmas 2 marmitas, repete", "a mesma marmita do ultimo pedido", "o mesmo do ultimo pedido, com a mesma borda",
+        )) assertEquals(d, EmPalavras.REPETIR, menuEmPalavras(d, loja))
+        // Nunca repetiu: abre o cardápio e, com pedido na casa, segue como recado.
+        assertEquals(EmPalavras.PEDIR, menuEmPalavras("manda 1 igual ao de ontem", loja)); assertEquals(EmPalavras.RECADO, menuEmPalavras("manda 1 igual ao de ontem", loja, temPedido = true))
+    }
+
+    @Test fun repeteAMisturaComQuantidadeNaoRefazOUltimoPedido() {
+        for (d in listOf(
+            "quero 2 marmitas, repete a mistura nas duas", "quero 2 marmitas repetindo a carne", "2 marmitas, repete a mesma salada", "quero 2 marmitas, pode repetir a mistura",
+            "quero 2 marmitas no endereco de sempre", "2 marmitas m, no lugar de sempre", "quero uma marmita m, pagamento de sempre", "quero 2 marmitas, o mesmo endereco de sempre", "2 marmitas, no pix de sempre",
+        )) assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja))
+        for (d in listOf("quero 2 marmitas, o mesmo de sempre", "quero 2 marmitas no pix, o mesmo de sempre", "2 marmitas, repete o ultimo", "repete a mistura", "de sempre"))
+            assertEquals(d, EmPalavras.REPETIR, menuEmPalavras(d, loja))
+    }
+
+    @Test fun eraOuEramJuntoDoPratoEhCorrecao() {
+        for (d in listOf("era marmita g", "a marmita era g", "eram 2 marmitas", "era pra ser marmita m")) assertTrue(d, corrigeOPrato(d, loja))
+        for (d in listOf("marmita g", "era so isso", "quanto era a marmita?", "ja era", "quero 2 marmitas")) assertFalse(d, corrigeOPrato(d, loja))
+        val lanches = Fechando(hamburguer()).loja
+        for (d in listOf("era x salada", "era x-salada", "o x-salada era sem bacon")) assertTrue(d, corrigeOPrato(d, lanches))
+    }
+
+    @Test fun cobrarOuNegarOPratoEhSobreOPedidoFeito() {
+        for (d in listOf("e a marmita?", "e a marmita", "e a minha marmita g?", "marmita nao e", "a marmita nao e essa", "nao e marmita", "nao e a marmita m, e a g", "marmita g nao e com feijao")) assertTrue(d, corrigeOPrato(d, loja))
+        for (d in listOf("e a marmita, quanto e?", "e a marmita custa quanto", "e a taxa?", "a marmita nao e picante?", "nao e dia de marmita", "quero a marmita, nao e pra entregar", "quero marmita e a coca")) assertFalse(d, corrigeOPrato(d, loja))
+        val lanches = Fechando(hamburguer()).loja
+        for (nome in listOf("x salada", "x-salada", "xsalada")) for (d in listOf("e o $nome", "e o $nome?", "$nome nao e", "nao e $nome")) assertTrue(d, corrigeOPrato(d, lanches))
+    }
+
+    @Test fun oPixEOMesmoDeSempreNaoRefazOUltimoPedido() {
+        for (coisa in listOf("pagamento", "pix", "troco", "rua", "bairro", "telefone", "local", "lugar", "motoboy", "dono")) {
+            val d = "o $coisa e o mesmo de sempre"; assertNotEquals(d, EmPalavras.REPETIR, menuEmPalavras(d, loja))
+        }
+        for (d in listOf("almoco e o mesmo de sempre", "manda o mesmo de sempre no pix", "vou pagar no pix, e o mesmo de sempre")) assertEquals(d, EmPalavras.REPETIR, menuEmPalavras(d, loja))
     }
 
     @Test fun esfirraAbertaNaoEHorario() {

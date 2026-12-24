@@ -67,6 +67,36 @@ class FechamentoTest {
         assertEquals(Parte.ENDERECO, c.diz("sao jose").parte); assertEquals("ze", c.p.bairroId)
     }
 
+    @Test fun bairroComARuaJuntoEscolheOBairroEPedeOEndereco() {
+        fun naLista(f: (LojaNoTurno) -> LojaNoTurno = { it }) = marmitaPronta().casa(f).faz("Fechar", "Entregar")
+        for ((dito, id) in listOf(
+            "Centro, rua das flores 120" to "centro", "no jardim america, rua ipe 45" to "jardim", "moro no centro" to "centro", "é no centro, pix" to "centro",
+            "Jardim America obrigado" to "jardim", "bairro centro por favor" to "centro", "Fica no Jardim América" to "jardim", "centro, não tem campainha" to "centro",
+        )) {
+            val c = naLista().diz(dito); assertEquals(dito, Parte.ENDERECO, c.parte); assertEquals(dito, id, c.p.bairroId)
+            assertNull("a rua ainda é perguntada: $dito", c.p.endereco)
+        }
+        for (dito in listOf(
+            "não é no centro", "centro não", "centro, não, jardim américa", "centro, jardim américa", "centro ou jardim américa", "moro no centro, perto do jardim américa",
+            "entrega no centro?", "centro, aceita pix?", "centro, quanto fica a entrega", "perto do centro", "moro perto do centro", "rua do centro, 10", "centro, vou buscar", "Vila Longe, rua 10",
+        )) { val c = naLista().diz(dito); assertEquals(dito, Parte.BAIRRO, c.parte); assertNull(dito, c.p.bairroId); assertFalse(dito, c.falar.entendeu) }
+        // Com "Centro Norte" na lista, só o nome sozinho escolhe o Centro.
+        val dois = { l: LojaNoTurno -> l.copy(bairros = listOf(Bairro("c", "Centro", 500), Bairro("n", "Centro Norte", 900), Bairro("retiro", "Retiro", 700))) }
+        for (dito in listOf("Centro, rua das flores 120", "moro no centro")) assertEquals(dito, Parte.BAIRRO, naLista(dois).diz(dito).parte)
+        assertEquals("c", naLista(dois).diz("centro").p.bairroId); assertEquals("n", naLista(dois).diz("Centro Norte, rua 3").p.bairroId)
+        assertEquals("retiro", naLista { dois(it).copy(retirada = null) }.diz("moro no retiro").p.bairroId)
+        val pagina = marmitaPronta().casa { l -> l.copy(bairros = (1..30).map { Bairro("b$it", "Vila ${it}a", 500L) } + Bairro("ze", "São José", 900L)) }.faz("Fechar", "Entregar")
+        assertEquals("em outra página", "ze", pagina.diz("moro no são josé, rua 2").p.bairroId)
+    }
+
+    /** Trocou de bairro na mesma frase, com um que a casa não tem na lista: a taxa seria a do bairro errado. */
+    @Test fun bairroCorrigidoNaMesmaFrasePergunta() {
+        for (dito in listOf(
+            "centro, mas entrega na vila nova", "centro, na verdade vila nova", "centro, digo, vila nova", "centro, quer dizer, vila nova", "centro, errei, vila nova", "centro, não, vila nova", "Centro, rua do Bairro Novo 10", "centro, rua a, bairro vila nova",
+        )) { val c = marmitaPronta().faz("Fechar", "Entregar").diz(dito); assertEquals(dito, Parte.BAIRRO, c.parte); assertNull(dito, c.p.bairroId); assertFalse(dito, c.falar.entendeu) }
+        for (dito in listOf("centro, rua das masmorras 3", "centro, não tem campainha")) assertEquals(dito, "centro", marmitaPronta().faz("Fechar", "Entregar").diz(dito).p.bairroId)
+    }
+
     @Test fun comecoDoNomeNaoEscolheBairro() {
         val c = marmitaPronta().casa { it.copy(bairros = listOf(Bairro("op", "São José Operário", 1_200L), Bairro("c", "Centro", 500L))) }.faz("Fechar", "Entregar")
         c.diz("São José"); assertEquals("a taxa seria outra", Parte.BAIRRO, c.parte); assertFalse(c.falar.entendeu)

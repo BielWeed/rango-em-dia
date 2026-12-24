@@ -38,10 +38,15 @@ object TextosDaCasa {
         return "Olá! Aqui é o atendimento automático ${daCasa(casa)}.\n\n${resposta?.let { "$it\n\n" }.orEmpty()}$uso Para apagar, use o número 5 do menu.\n\n*Qual é o seu nome?*"
     }
 
+    /** Quem escreve o pedido inteiro acha que ele foi anotado. O resumo sempre oferece a observação, na entrega e na retirada. */
+    const val NAO_ANOTEI = "Ainda não anotei o que você escreveu: aqui o pedido é pelos números. Recado para a casa, como *sem cebola*, vai no fim, antes de confirmar."
+
+    fun ola(nome: String) = "Olá, ${limpo(nome)}!"
+
     fun menu(nome: String, avisos: List<String> = emptyList(), guardado: Boolean = false): String {
         // "Pedido" aqui se confundiria com o que já foi para a casa, ou com "Você não tem pedido em andamento", logo acima.
         val guarda = if (guardado) listOf("Os itens que você escolheu estão guardados: mande 1 para continuar.") else emptyList()
-        if (avisos.isEmpty()) return (listOf("Olá, ${limpo(nome)}!") + guarda + MENU).joinToString("\n")
+        if (avisos.isEmpty()) return (listOf(ola(nome)) + guarda + MENU).joinToString("\n")
         return (avisos + "" + (if (guardado) guarda + "" else guarda) + MENU).joinToString("\n")
     }
 
