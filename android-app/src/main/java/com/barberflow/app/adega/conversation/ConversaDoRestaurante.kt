@@ -10,6 +10,7 @@ import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.EmPalavras
 import com.barberflow.app.cardapio.assuntoDaCasa
 import com.barberflow.app.cardapio.confirmaOResumo
+import com.barberflow.app.cardapio.contestaOValor
 import com.barberflow.app.cardapio.corrigeOPrato
 import com.barberflow.app.cardapio.MAX_TEXTO
 import com.barberflow.app.cardapio.respostaAberta
@@ -256,6 +257,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             noPix && dizQuePagou(dito) && !naoQuerComMaisCoisa(dito) -> situacaoEAviso(s, ctx, loja, doPix = true)
             // Antes de "vai demorar?": responder a situação e engolir "troca o endereço" faria a entrega ir para a rua errada.
             mudaOPedidoFeito(dito, loja) -> if (semCarrinho && SITUACAO.containsMatchIn(prato)) situacaoEAviso(s, ctx, loja, falaDoPix) else recado(s, ctx)
+            semCarrinho && contestaOValor(dito) -> recado(s, ctx)
             // "E minha marmita?" sozinho pergunta do pedido: segue até a situação, abaixo.
             !soPerguntaDoPedido(prato) && corrigeOPrato(dito, loja) -> recado(s, ctx)
             (if (semCarrinho) pedeOutroPedido(dito, loja, naTelaDoPedido = s.step == OrderStep.COMPLETE) else PEDIR.containsMatchIn(dito)) -> null

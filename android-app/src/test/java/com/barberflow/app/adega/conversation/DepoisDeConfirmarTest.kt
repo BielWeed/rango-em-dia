@@ -276,6 +276,17 @@ class DepoisDeConfirmarTest {
         esperado = false,
     )
 
+    /** Quem estranha o valor não quer ler o valor de novo: a conta só a casa explica. */
+    @Test fun quemContestaOValorFalaComACasa() {
+        val contesta = listOf("valor", "preço", "total", "taxa", "frete").flatMap { v ->
+            val o = if (v == "taxa") "a" else "o"; val e = if (v == "taxa") "a" else "e"
+            listOf("por que deu ess$e $v?", "pq ess$e $v?", "por que $o $v é ess$e?", "que $v é ess$e?", "$o $v é ess$e mesmo?", "$o $v tá cert$o?", "ess$e $v tá cert$o?", "é ess$e $v mesmo?", "oi, por que $o $v ficou assim?", "$o $v tá errad$o", "ess$e $v tá alto", "nossa, que $v é ess$e")
+        } + listOf("por que tem taxa?", "por que cobra taxa?", "por que cobraram taxa?", "por que tão caro?", "pq deu tudo isso?", "deu isso tudo?", "por que ficou esse valor?", "por que o pix é esse valor?", "porque deu esse valor?", "tudo isso de taxa?", "por que a taxa é essa?", "não era esse o valor")
+        for (forma in listOf(PaymentMethod.PIX, PaymentMethod.CASH)) emTodoCardapio(contesta, esperado = true, forma = forma)
+        val pergunta = listOf("qual o valor?", "qual o valor mesmo?", "quanto deu?", "quanto é mesmo?", "qual o total?", "quanto ficou meu pedido?", "qual o valor do pedido?", "me fala o valor", "qual a taxa?", "quanto é a taxa de entrega?", "qual o valor da entrega?", "tem taxa de entrega?", "qual o valor desse pedido?", "quanto deu tudo?", "qual é a taxa?")
+        for (forma in listOf(PaymentMethod.PIX, PaymentMethod.CASH)) emTodoCardapio(pergunta, esperado = false, forma = forma)
+    }
+
     /** O prato de cada casa vale o mesmo que a marmita: mesma resposta, mesmo passo, mesmo aviso. */
     @Test fun oPratoDeCadaCasaValeOMesmoQueAMarmita() {
         fun frases(um: String, varios: String, homem: Boolean): List<String> {

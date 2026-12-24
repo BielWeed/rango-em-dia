@@ -164,7 +164,17 @@ private val PEDE_UM_FAVOR = Regex("\\bpedir (?!(pra|para) (viagem|levar|comer|ho
 /** "Qual o valor do Pix?", "quanto deu?", "qual o total?": o valor do pedido dele. "Quanto custa a marmita?" e "quanto é a entrega?" não. */
 fun perguntaOValor(dito: String): Boolean = QUANTO.containsMatchIn(dito) && sobra(dito, DO_VALOR).isEmpty()
 private val QUANTO = Regex("\\b(quanto(?! tempo)|valor|total)\\b")
-private val DO_VALOR = palavras("qual quanto valor total conta deu ficou fica pagar pago devo transferir mando faco pix meu minha pedido compra tudo quero queria saber manda mandar passa fala diz me tenho tem mesmo")
+private val DO_VALOR = palavras("qual quanto valor total conta deu ficou fica pagar pago devo transferir mando faco pix meu minha pedido compra tudo quero queria saber manda mandar passa fala diz me tenho tem mesmo desse deste")
+
+/** "Por que deu esse valor?", "que taxa é essa?", "o valor é esse mesmo?": ele já sabe quanto é, e quer saber por quê. Só a casa explica. */
+fun contestaOValor(dito: String): Boolean = CONTESTA_O_VALOR.containsMatchIn(dito)
+private const val O_VALOR = "(?:valor|preco|total|taxa|frete|conta|cobranca)"
+private val CONTESTA_O_VALOR = Regex(
+    "(?:^\\W*|[,.;!?]\\W*|\\b(?:oi|ola|opa|e|mas|ue|nossa|gente|moca|moco|entao|dia|tarde|noite) )(?:por ?que|por q|pq) (?:\\w+ ){0,5}?(?:$O_VALOR|car[oa]|cobr\\w+|(?:deu|ficou) (?:ess[ea]|isso|tudo|tao|assim|mais))\\b" +
+        "|\\bque $O_VALOR (?:e|eh|foi) ess[ea]\\b|(?<!\\bqual )(?<!\\bqual e )(?<!\\bquanto e )\\bess[ea] $O_VALOR\\b|\\bess[ea] (?:o|a) $O_VALOR\\b" +
+        "|\\b$O_VALOR (?:e|eh|ta|esta|era|foi|deu|ficou|seria) (?:mesmo |so )?(?:ess[ea]|isso|cert[oa]|corret[oa]|errad[oa]|alt[oa]|car[oa])\\b" +
+        "|\\b(?:deu|ficou|cobr\\w+|custa) (?:tudo isso|isso tudo)\\b|\\b(?:tudo isso|isso tudo) (?:so )?(?:de|da|pela|pra) (?:$O_VALOR|entrega)\\b",
+)
 
 /** "Cardápio", "o que tem hoje no menu?", "manda o cardápio por favor". */
 fun pedeOCardapio(dito: String): Boolean = O_CARDAPIO.containsMatchIn(dito) && sobra(dito, DE_COMPRA).isEmpty()
