@@ -58,7 +58,7 @@ class AvisosDoRoboScreenTest : ShellHarness() {
     private val LIGOU_SEM_CARDAPIO = "Robô ligado. Falta um passo para vender."
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val asking = "O celular vai perguntar se o Rango em Dia pode mostrar notificações. " +
-        "Toque em Permitir: é assim que o app te avisa se o robô parar."
+        "Toque em Permitir: é assim que o pedido novo toca neste celular e o app te avisa se o robô parar."
     private val semAvisos = "Avisos desligados: pedido novo não toca, e você não fica sabendo se o robô parar."
     private val comAvisos = "Avisos ligados: o celular toca no pedido novo e avisa se o robô parar."
     private val semPedidos = "Pedido novo não toca: o aviso \"Pedidos da casa\" está desligado ou sem som."
@@ -315,6 +315,91 @@ class AvisosDoRoboScreenTest : ShellHarness() {
         recreated.click("Ligar o robô agora")
         recreated.shows("Robô ligado. Falta um passo para vender.")
         assertFalse("depois de recriar, tocar no botão volta a ligar o robô", MessagingSettings(context).paused)
+    }
+
+    // ---------- fim do guia: o pedido novo toca neste celular? ----------
+
+    private val pronto = "Pronto! O robô está respondendo seus clientes."
+    private val tocaAqui = "O pedido novo toca neste celular. Deixe ele com som e perto de quem recebe os pedidos."
+    private val naoToca = "O robô responde, mas pedido novo não toca."
+    private val avisosDesligados = "Os avisos deste celular estão desligados."
+
+    /** A releitura do guia (1,5 s) conta no relógio real: espera a frase aparecer ou o prazo acabar. */
+    private fun ShellTestActivity.mostraNaReleitura(vararg esperado: String) {
+        val fim = System.nanoTime() + 10_000_000_000L
+        while (System.nanoTime() < fim && esperado.any { e -> texts(this).none { it.contains(e) } }) { Thread.sleep(25); settle() }
+        shows(*esperado)
+    }
+
+    @Test fun `the guide never ends in Pronto after the owner refuses the alerts, and its button opens the settings`() {
+        readyRobot(paused = true)
+        casaInteira()
+        shadowOf(context as android.app.Application).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val activity = launch(AppNavigationState().navigate(Destination.RoboGuia))
+        activity.shows("Falta só ligar o robô.", asking)
+        activity.click("Ligar o robô agora")
+        val request = requireNotNull(shadowOf(activity).lastRequestedPermission)
+        activity.onRequestPermissionsResult(request.requestCode, request.requestedPermissions, intArrayOf(PackageManager.PERMISSION_DENIED))
+        activity.mostraNaReleitura(naoToca, avisosDesligados, "Ligar avisos")
+        activity.doesNotShow(pronto, tocaAqui)
+        assertFalse("o robô ligou mesmo negando", MessagingSettings(context).paused)
+
+        // O Android já perguntou e não pergunta de novo: o botão leva às configurações, em vez de não fazer nada.
+        RobotWatchState(context).permissionRequests = 2
+        activity.click("Ligar avisos")
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, shadowOf(activity).nextStartedActivity?.action)
+    }
+
+    @Test fun `the open guide follows the alerts being switched off and on again in the phone settings`() {
+        readyRobot(paused = false)
+        casaInteira()
+        alertsOn()
+        val activity = launch(AppNavigationState().navigate(Destination.RoboGuia))
+        activity.mostraNaReleitura(pronto, tocaAqui)
+        activity.doesNotShow("Ligar avisos")
+
+        shadowOf(context.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
+        activity.mostraNaReleitura(naoToca, avisosDesligados, "Ligar avisos")
+        activity.doesNotShow(pronto, tocaAqui)
+
+        alertsOn()
+        activity.mostraNaReleitura(pronto, tocaAqui)
+        activity.doesNotShow(naoToca, "Ligar avisos")
+    }
+
+    @Test fun `with only Robo parou off the guide still says the order rings, because it does`() {
+        readyRobot(paused = false)
+        casaInteira()
+        alertsOn()
+        blockChannel(RobotAlerts.CHANNEL_PARADO)
+        val activity = launch(AppNavigationState().navigate(Destination.RoboGuia))
+        activity.mostraNaReleitura(pronto, tocaAqui)
+        assertTrue(texts(activity).none { it.contains("não toca") })
+    }
+
+    @Test fun `with only the order channel off or silent the guide says the order does not ring and names the channel`() {
+        readyRobot(paused = false)
+        casaInteira()
+        alertsOn()
+        val manager = context.getSystemService(NotificationManager::class.java)
+        for (importancia in listOf(NotificationManager.IMPORTANCE_NONE, NotificationManager.IMPORTANCE_LOW)) {
+            manager.deleteNotificationChannel(OrderAlerts.CHANNEL_ID)
+            manager.createNotificationChannel(NotificationChannel(OrderAlerts.CHANNEL_ID, "x", importancia))
+            val activity = relaunch(AppNavigationState().navigate(Destination.RoboGuia))
+            activity.mostraNaReleitura(naoToca, "Aviso desligado ou sem som no celular: Pedidos da casa", "Ligar avisos")
+            // Os outros avisos estão ligados: não pode dizer que todos estão desligados.
+            activity.doesNotShow(pronto, tocaAqui, avisosDesligados)
+        }
+    }
+
+    @Test fun `when the house still lacks something, that comes first and the alerts come right after`() {
+        readyRobot(paused = false)
+        alertsOff(askable = false)
+        val activity = launch(AppNavigationState().navigate(Destination.RoboGuia))
+        activity.mostraNaReleitura(LIGOU_SEM_CARDAPIO, "Resolver agora", naoToca, "Ligar avisos")
+        val naTela = texts(activity)
+        assertTrue("a falta vem primeiro; tem: $naTela", naTela.indexOf("Resolver agora") in 0 until naTela.indexOf(naoToca))
+        activity.doesNotShow(pronto, tocaAqui)
     }
 
     // ---------- guia (spec E) ----------

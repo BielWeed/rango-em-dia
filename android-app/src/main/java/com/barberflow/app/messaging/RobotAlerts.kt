@@ -37,6 +37,14 @@ sealed interface RobotAlertsState {
     data class ChannelsOff(val channelNames: List<String>) : RobotAlertsState
 }
 
+/** O pedido novo toca neste celular? Só não toca quando nada aparece ou quando o canal dos pedidos está desligado ou sem som. */
+internal val RobotAlertsState.newOrderRings: Boolean
+    get() = when (this) {
+        RobotAlertsState.Enabled -> true
+        RobotAlertsState.StopAlertsOff -> false
+        is RobotAlertsState.ChannelsOff -> OrderAlerts.CHANNEL_NAME !in channelNames
+    }
+
 /**
  * O aviso à dona, no celular, quando o robô para (spec aprovada 17/12/2026).
  *
