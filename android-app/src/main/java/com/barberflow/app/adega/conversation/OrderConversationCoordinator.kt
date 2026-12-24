@@ -257,8 +257,8 @@ class OrderConversationCoordinator(
         // "Manda a chave" de quem tem pedido no Pix: não é pedaço da rua, nem resposta à pergunta que ainda não saiu.
         val chaveDoAberto = restaurante && turn.mediaKind == MediaKind.TEXT && pedeAChavePix(turn.body) &&
             db.orders().openOrdersForClient(turn.clientId).any { it.paymentMethod == PaymentMethod.PIX.name && turn.now - it.createdAt < OpenOrderPolicy.OPEN_ORDER_WINDOW_MS }
-        // Com outro pedido por confirmar, a resposta traz a pergunta dele de volta, e segue como qualquer outra.
-        val soAChave = chaveDoAberto && (stored == null || timedOut || !faltaSoConfirmar(stored.state))
+        // Com outro pedido por confirmar, ou guardado no Pix, a resposta traz a tela de volta, e segue como qualquer outra.
+        val soAChave = chaveDoAberto && (stored == null || timedOut || !(faltaSoConfirmar(stored.state) || guardouNoPix(stored.state)))
 
         // A entrega da tela se confere ANTES de cancelar a fila (abaixo), pelo id da linha.
         var screen = if (!restaurante && preservePendingPrompt && stored != null && !timedOut) {

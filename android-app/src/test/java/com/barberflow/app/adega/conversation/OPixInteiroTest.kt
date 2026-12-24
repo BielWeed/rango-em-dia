@@ -173,7 +173,8 @@ class OPixInteiroTest {
     @Test fun comPedidoNoPixAChaveSaiSozinha() {
         val conversas = listOf(OrderStep.START, OrderStep.MAIN_MENU, OrderStep.COMPLETE).associate { passo -> "$passo" to { parado(passo) } } + montando()
         for ((conversa, faz) in conversas) for (fala in listOf("chave", "manda a chave", "manda a chave pix de novo", "qual a chave pix?", "Chave!")) for (status in listOf(OrderStatus.NEW, OrderStatus.OUT_FOR_DELIVERY)) for (hora in listOf("12:00", "20:00")) {
-            if (hora == "12:00" && conversa in listOf("no pagamento", "no resumo", "na observação")) continue
+            // Já no Pix, o segundo pedido muda a resposta em qualquer hora: [aChaveComOutroPedidoGuardadoNoPixTemDono].
+            if (conversa in listOf("no resumo", "na observação") || (hora == "12:00" && conversa == "no pagamento")) continue
             val p = comPix(faz().apply { this.hora = hora }, status); val antes = p.s; p.diz(fala); val nome = "$conversa $fala $status $hora: ${p.fala}"
             assertEquals(nome, "pix@cantinadavila.exemplo", p.fala); assertEquals(nome, antes.step, p.s.step); assertTrue(nome, p.d.effects.isEmpty())
             if (antes.step != OrderStep.COMPLETE) assertEquals(nome, antes, p.s)
@@ -237,6 +238,35 @@ class OPixInteiroTest {
         for (volta in listOf("3", "4")) {
             val p = comPix(noResumo("Pix").diz("4", "2", "sem troco")); assertEquals(Pagamento.DINHEIRO, p.s.pedido.pagamento)
             p.diz(volta); assertTrue("${p.s.pedido.parte}", p.s.pedido.parte in setOf(Parte.MONTANDO, Parte.MUDAR)); assertEquals(volta, "pix@cantinadavila.exemplo", p.diz("chave").fala)
+        }
+    }
+
+    /** O segundo pedido, no Pix, ficou guardado. Aqui ele pode querer pagar o #14: a chave sai, dizendo de quem é e que o outro não foi enviado. */
+    @Test fun aChaveComOutroPedidoGuardadoNoPixTemDono() {
+        val naoFoi = "O pedido que você estava montando ainda não foi enviado."
+        val umSo = "*Chave Pix do pedido #14:* pix@cantinadavila.exemplo\n$naoFoi"; val varios = "*Chave Pix dos pedidos que você já confirmou:* pix@cantinadavila.exemplo\n$naoFoi"
+        fun reabriu(p: Papo) = p.apply { hora = "14:20" }.diz("oi").apply { hora = "12:00"; assertEquals(OrderStep.START, s.step) }
+        val paradas = mapOf(
+            "0 no resumo" to { noResumo("Pix").diz("0") }, "0 em mudar o pedido" to { noResumo("Pix").diz("3", "0") }, "0 em mudar a entrega" to { noResumo("Pix").diz("4", "0") },
+            "depois de meu pedido" to { comPix(noResumo("Pix").diz("0")).diz("meu pedido") }, "começo da conversa" to { reabriu(noResumo("Pix")) },
+        )
+        for ((onde, faz) in paradas) for (fala in listOf("chave", "manda a chave do meu pedido", "qual o pix?")) for (dois in listOf(false, true)) {
+            val p = comPix(faz()).apply { if (dois) abertos = abertos + abertos.single().copy(id = "outro", orderNumber = 15) }; val pedido = p.s.pedido
+            assertEquals(onde, Pagamento.PIX, pedido.pagamento); p.diz(fala); val nome = "$onde, dois=$dois, $fala: ${p.fala}"
+            assertTrue(nome, p.fala!!.startsWith((if (dois) varios else umSo) + "\n\n")); assertTrue("o menu volta: $nome", "\n1 Fazer pedido\n" in p.fala!!)
+            assertEquals(nome, OrderStep.MAIN_MENU, p.s.step); assertEquals(nome, pedido, p.s.pedido); assertEquals(nome, 0, p.s.invalidCount); assertTrue(nome, p.d.effects.isEmpty())
+        }
+        // Com a casa fechada não há menu a repetir, e a conversa fica onde estava.
+        for ((onde, faz) in mapOf("fechou no resumo" to { noResumo("Pix").apply { hora = "14:20" } }, "já avisado" to { noResumo("Pix").apply { hora = "14:20" }.diz("oi") })) {
+            val p = comPix(faz()); val antes = p.s; assertEquals(onde, umSo, p.diz("chave").fala); assertEquals(onde, antes, p.s)
+        }
+        val apagando = comPix(noResumo("Pix").diz("0", "5")).diz("chave"); assertEquals(OrderStep.LGPD_CONFIRM, apagando.s.step); assertTrue(apagando.fala, apagando.fala!!.startsWith("$umSo\n\n"))
+    }
+
+    /** O guardado não vai no Pix, ou não há guardado: não há duas chaves a confundir. */
+    @Test fun semPedidoGuardadoNoPixAChaveVaiSozinhaNoMenu() {
+        for ((onde, faz) in mapOf("em dinheiro" to { noResumo("sem troco").diz("0") }, "no cartão" to { noResumo("cartão").diz("0") }, "sem pagamento" to { noPagamento().diz("0") }, "esvaziado" to { noResumo("Pix").diz("cancelar") })) {
+            val p = comPix(faz()); val antes = p.s; assertEquals(onde, OrderStep.MAIN_MENU, antes.step); assertEquals(onde, "pix@cantinadavila.exemplo", p.diz("chave").fala); assertEquals(onde, antes, p.s)
         }
     }
 

@@ -124,7 +124,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (outroPix(ctx)) {
             // Dentro da mensagem do pedido o celular não copia só a chave: aqui ela vai sozinha, e a conversa fica onde estava. Com outro pedido
             // por confirmar, quem responde é ele ([noPedido]): a chave na mão faria o cliente pagar um pedido que ninguém gravou.
-            if (loja.pixChave.isNotBlank() && pedeAChavePix(dito) && (!faltaSoConfirmar(s) || loja.acabou(s.pedido))) return OrderDecision.Reply(s, OrderReply.Texto(loja.pixChave.trim()))
+            if (loja.pixChave.isNotBlank() && pedeAChavePix(dito) && (!faltaSoConfirmar(s) || loja.acabou(s.pedido)))
+                return if (guardouNoPix(s)) chaveComOutroGuardado(s, ctx, loja) else OrderDecision.Reply(s, OrderReply.Texto(loja.pixChave.trim()))
             if (chaveComErro(dito) && !falaDeAlergia(dito, loja.casa.cardapio)) return pessoa(s, recadoDoPix(ctx))
         }
         // "Obrigada!" depois do pedido não pede resposta: mandar o menu de novo só atrapalha.
@@ -561,13 +562,23 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         return if (continua && r.next.step == OrderStep.PEDIDO) r.copy(next = r.next.copy(balao = BalaoAnterior(s.pedido, input.baloes, s.invalidCount))) else r
     }
 
+    private fun numerosNoPix(ctx: OrderTurnContext) = emAndamento(ctx).filter { it.paymentMethod == PaymentMethod.PIX }.map { it.orderNumber }.sorted()
+
+    /** Fora do pedido ele pode querer pagar o que já confirmou: a chave sai, com dono, e a tela de agora volta. Casa fechada não tem tela a repetir. */
+    private fun chaveComOutroGuardado(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
+        val aviso = TextosDaCasa.chaveComOutroGuardado(numerosNoPix(ctx), loja.pixChave)
+        if (s.step != OrderStep.LGPD_CONFIRM && !atende(s, loja)) return OrderDecision.Reply(s, OrderReply.Texto(aviso))
+        val r = comAviso(s, aviso, ctx, loja) { reexibir(s.pedido, ctx.habitual, loja).avisando(aviso) }
+        return r.copy(next = r.next.copy(softErrorCount = s.softErrorCount, invalidCount = s.invalidCount))
+    }
+
     /**
      * Ele tem outro pedido, já gravado, no Pix. Se este não vai no Pix, a chave que ele pede só pode ser a do outro. Se vai, a resposta diz de
      * qual pedido é cada chave. `null`: não há outro no Pix.
      */
     private fun chaveDoPedidoAberto(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): String? {
         val p = s.pedido
-        val numeros = emAndamento(ctx).filter { it.paymentMethod == PaymentMethod.PIX }.map { it.orderNumber }.sorted().ifEmpty { return null }
+        val numeros = numerosNoPix(ctx).ifEmpty { return null }
         val vaiNoPix = Pagamento.PIX in loja.pagamentos && (p.parte == Parte.PAGAMENTO || (p.parte != Parte.TROCO && p.pagamento == Pagamento.PIX))
         return if (vaiNoPix) TextosDaCasa.chaveDoNovo(numeros) else if (loja.pixChave.isBlank()) null else TextosDaCasa.chaveDoPedido(numeros, loja.pixChave)
     }
@@ -952,6 +963,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
  */
 internal fun faltaSoConfirmar(s: OrderConversationState): Boolean =
     s.step == OrderStep.PEDIDO && (s.pedido.parte in FALTA_SO_CONFIRMAR || s.pedido.pagamento == Pagamento.PIX)
+/** Tem itens escolhidos para pagar no Pix. Fora do pedido (no menu, com a casa fechada), estão guardados e não foram enviados. */
+internal fun guardouNoPix(s: OrderConversationState): Boolean = s.pedido.montagem.carrinho.isNotEmpty() && s.pedido.pagamento == Pagamento.PIX
 private val FALTA_SO_CONFIRMAR = setOf(Parte.PAGAMENTO, Parte.TROCO, Parte.RESUMO, Parte.OBSERVACAO)
 
 /**

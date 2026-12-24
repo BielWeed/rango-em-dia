@@ -98,6 +98,11 @@ object TextosDaCasa {
     fun chaveDoNovo(numeros: List<Int>) = "A chave deste pedido novo vai na próxima mensagem, assim que você confirmar. " +
         (numeros.singleOrNull()?.let { "A do pedido #$it está na mensagem de confirmação dele." } ?: "A dos outros pedidos está na confirmação de cada um.")
 
+    /** Pediu a chave com outro pedido guardado no Pix, ainda por confirmar: diz de quem é a chave, e que o guardado não foi enviado. */
+    fun chaveComOutroGuardado(numeros: List<Int>, chave: String) =
+        (numeros.singleOrNull()?.let { chaveDoPedido(listOf(it), chave) } ?: "*Chave Pix dos pedidos que você já confirmou:* ${chave.trim()}") +
+            "\nO pedido que você estava montando ainda não foi enviado."
+
     /** Para quem monta outro pedido: na mesma linha, porque uma chave que é número pareceria uma opção da tela de baixo. */
     fun chaveDoPedido(numeros: List<Int>, chave: String): String {
         val quais = numeros.map { "#$it" }
