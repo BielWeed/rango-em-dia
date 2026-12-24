@@ -65,6 +65,28 @@ internal data class LimpezaPendenteDoDano(
     val texto: String,
 )
 
+/**
+ * A cópia restaurada por aqui também pode trazer uma chave Pix antiga. O aviso é do app, que só volta depois desta tela, às vezes num processo
+ * novo: a lembrança fica no aparelho até ele ser dado. Só a lembrança; a chave é lida dos dados na hora.
+ */
+internal object ChaveRestaurada {
+    private fun guardada(context: Context) = context.getSharedPreferences("chave_restaurada", Context.MODE_PRIVATE)
+
+    // commit, e não apply: o processo pode acabar logo em seguida.
+    fun lembrar(context: Context) { guardada(context).edit().putBoolean("conferir", true).commit() }
+
+    suspend fun aviso(context: Context, db: AppDatabase): String? = withContext(Dispatchers.IO) {
+        if (!guardada(context).getBoolean("conferir", false)) return@withContext null
+        try {
+            avisoDaChaveRestaurada(db.store().settings()?.pixKey).also { guardada(context).edit().remove("conferir").commit() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
+}
+
 /** Vale para o processo, não para a tela: girar o celular no meio não pode liberar "Começar do zero" sobre a cópia que está entrando. */
 internal object EstadoSaidaDoDano {
     var emCurso by mutableStateOf(false)
@@ -312,7 +334,7 @@ private fun falhaAoRestaurar(erro: Throwable?): String =
 private suspend fun restaurarCopia(context: Context, db: AppDatabase, uri: Uri): RestoreCompletion =
     restoreBackupFromUri(context, db, uri, clearPreferences = {
         clearLocalDataAndStopRobotExtras(context) { MessagingSettings(context).clearLocalData() }
-    })
+    }).also { ChaveRestaurada.lembrar(context) }
 
 internal suspend fun comecarDoZero(context: Context, db: AppDatabase, vista: DanoNoBanco): RestoreCompletion {
     var apagou = false

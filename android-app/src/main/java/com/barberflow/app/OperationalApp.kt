@@ -314,6 +314,8 @@ internal fun OperationalApp(
             }
         }
     }
+    // A cópia restaurada na tela de dados danificados: o app só aparece agora, e é aqui que o dono confere a chave.
+    LaunchedEffect(appContext, db) { ChaveRestaurada.aviso(appContext, db)?.let { showFeedback(it, FeedbackKind.WARNING) } }
     val busy = executionState.busy
     // Em texto (e não Uri) para sobreviver à rotação enquanto o diálogo de restaurar está aberto.
     var restoreUriText by rememberSaveable { mutableStateOf<String?>(null) }
