@@ -55,6 +55,11 @@ interface InboundConversationEngine {
     /** false = o processador ignora esse tipo de mídia em silêncio, como hoje. */
     fun handlesMedia(kind: MediaKind): Boolean
     /**
+     * Mensagem do cliente numa conversa em que o robô está calado. O motor só guarda o que não pode se perder (alergia no pedido em
+     * montagem): não responde, não enfileira e não reivindica o evento.
+     */
+    suspend fun anotaSemResponder(db: AppDatabase, conversationId: String, clientId: String, body: String, mediaKind: MediaKind, now: Long) = Unit
+    /**
      * true = o cliente do binding foi aposentado (ex.: APAGAR/LGPD anonimizou o cadastro). O processador,
      * no INÍCIO do lote seguinte, religa a conversa a um cliente provisório NOVO, como faz quando o binding
      * não tem cliente. Nunca troca o cliente no meio do lote (isso viraria StaleBatchException e desfaria o APAGAR).

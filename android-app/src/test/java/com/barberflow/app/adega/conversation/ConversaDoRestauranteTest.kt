@@ -11,6 +11,7 @@ import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.Cardapio
 import com.barberflow.app.cardapio.Categoria
 import com.barberflow.app.cardapio.Item
+import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.CasaAgora
 import com.barberflow.app.cardapio.LojaNoTurno
 import com.barberflow.app.cardapio.Acabou
@@ -27,6 +28,7 @@ import com.barberflow.app.messaging.MediaKind
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -73,6 +75,9 @@ class ConversaDoRestauranteTest {
             for (f in falas) vai(OrderInput(f, MediaKind.TEXT))
             return this
         }
+        fun confirma(): Pedido = (conversa.responder(s, OrderInput("1", MediaKind.TEXT), ctx()) as OrderDecision.GravarPedido).state.pedido
+        fun anota(texto: String): Pedido? = alergiaNoPedido(s, texto, requireNotNull(ctx().loja))?.first
+        fun complemento(texto: String, depois: Int = 0): Pedido? = complementoDeAlergia(s, texto, requireNotNull(ctx().loja).agora.toEpochMilli() + depois * 60_000L)?.first
         fun manda(tipo: MediaKind) = vai(OrderInput("", tipo))
         fun legenda(texto: String) = vai(OrderInput(texto, MediaKind.IMAGE_WITH_CAPTION))
         private fun vai(i: OrderInput): Papo { d = conversa.responder(s, i, ctx()) as OrderDecision.Reply; s = d.next; return this }
@@ -264,6 +269,145 @@ class ConversaDoRestauranteTest {
             p.diz("2"); assertEquals(Parte.OBSERVACAO, p.s.pedido.parte); p.diz(fala)
             assertEquals(fala, p.s.pedido.observacao); assertEquals(Parte.RESUMO, p.s.pedido.parte)
         }
+    }
+
+    // ---- O recado chega certo
+
+    private fun noResumoDaEntrega() = naEntrega().diz("1", "1", "Rua das Flores, 120", "1", "1").also { assertEquals(it.fala, Parte.RESUMO, it.s.pedido.parte) }
+
+    @Test fun vouBuscarNaObservacaoViraRetiradaSemResponderOutraCoisa() {
+        val p = noResumoDaEntrega().diz("2", "vou buscar")
+        assertEquals(p.fala, Recebimento.RETIRADA, p.s.pedido.recebimento); assertEquals(Parte.RESUMO, p.s.pedido.parte); assertEquals("", p.s.pedido.observacao)
+    }
+
+    @Test fun oSegundoRecadoSomaEOkNaoViraRecado() {
+        val p = noResumoDaEntrega().diz("2", "sem cebola", "2", "manda talher", "2", "ok")
+        assertEquals("sem cebola; manda talher", p.s.pedido.observacao); assertEquals(Parte.RESUMO, p.s.pedido.parte)
+    }
+
+    private fun emDinheiroNoResumo() = naEntrega().diz("1", "1", "Rua das Flores, 120", "1", "3").also { assertEquals(it.fala, Parte.RESUMO, it.s.pedido.parte) }
+
+    @Test fun alergiaComTrocoGravaOsDois() {
+        val p = emDinheiroNoResumo().diz("2", "tenho alergia a ovo e troco pra 500")
+        assertEquals(OrderStep.HANDOFF, p.s.step); assertEquals("tenho alergia a ovo", p.s.pedido.observacao)
+        assertEquals(50_000L, p.s.pedido.trocoCents); assertTrue(p.s.pedido.comTroco); assertEquals(TextosDaCasa.ALERGIA, p.fala)
+        val junto = emDinheiroNoResumo().diz("2", "tenho alergia a ovo troco pra 500")
+        assertEquals("tenho alergia a ovo troco pra 500", junto.s.pedido.observacao); assertNull(junto.s.pedido.trocoCents)
+        assertTrue(junto.fala, "O troco não ficou anotado" in junto.fala!!); assertTrue(junto.fala, junto.fala!!.endsWith(TextosDaCasa.ALERGIA))
+    }
+
+    @Test fun alergiaNaLegendaDaFotoValeComoEscrita() {
+        val p = naEntrega().legenda("📷 sou alérgica a camarão")
+        assertEquals(OrderStep.HANDOFF, p.s.step); assertEquals(TextosDaCasa.ALERGIA, p.fala); assertEquals("sou alérgica a camarão", p.s.pedido.observacao)
+        val pergunta = naEntrega().legenda("📷 esse tem glúten?")
+        assertEquals(OrderStep.HANDOFF, pergunta.s.step); assertEquals("", pergunta.s.pedido.observacao)
+    }
+
+    /** A regra que o coordenador usa com o robô calado, esperando a pessoa. */
+    @Test fun alergiaDitaNaEsperaEntraNoPedidoGuardado() {
+        val montando = Papo("13:50").diz("oi", "1", "tem glúten?")
+        assertEquals(OrderStep.HANDOFF, montando.s.step); assertTrue(montando.s.pedido.montagem.carrinho.isEmpty())
+        assertEquals("é que sou celíaca", montando.anota("é que sou celíaca")?.observacao)
+        assertNull(montando.anota("esse vai lactose?")); assertNull(montando.anota("tá bom, obrigada"))
+        assertNull("sem pedido em montagem", Papo("13:50").diz("oi", "tem glúten?").anota("sou celíaca"))
+        val confirmado = naEntrega().apply { s = s.copy(step = OrderStep.COMPLETE) }
+        assertNull("pedido gravado não muda", confirmado.anota("sou celíaca"))
+    }
+
+    @Test fun fraseDeAlergiaGravaSempreComOuSemInterrogacao() {
+        for (fala in listOf(
+            "o bebê tem alergia a leite", "a criança é alérgica a amendoim", "a Maria é alérgica a camarão", "o João é celíaco",
+            "as crianças têm intolerância à lactose", "a gente tem alergia a leite", "esse pedido é para uma pessoa alérgica a camarão",
+            "tem uma pessoa alérgica a camarão aqui", "alergia a camarão, pode mandar sem?", "alérgica a camarão, ok?",
+            "vocês podem tirar o leite? alergia grave", "não como camarão, passo mal", "camarão me faz mal", "não posso leite", "não posso glúten",
+        )) {
+            val p = naEntrega().diz(fala)
+            assertEquals(fala, OrderStep.HANDOFF, p.s.step); assertEquals(fala, fala, p.s.pedido.observacao)
+            assertEquals(fala, fala, Papo("13:50").diz("oi", "1", "tem glúten?").anota(fala)?.observacao)
+            assertEquals(fala, fala, naEntrega().legenda("📷 $fala").s.pedido.observacao)
+        }
+        assertEquals("", naEntrega().diz("tem glúten?").s.pedido.observacao)
+    }
+
+    @Test fun marmitaQueFezMalChamaACasaENaoViraRecado() {
+        val p = recemEntregue().diz("a marmita me fez mal")
+        assertEquals(OrderStep.HANDOFF, p.s.step); assertEquals("", p.s.pedido.observacao)
+    }
+
+    @Test fun alergiaQueNaoCoubeEhDitaAoCliente() {
+        val p = noResumoDaEntrega().diz("2", "tenho alergia a camarão " + "e ostra ".repeat(30))
+        assertTrue(p.fala, "A alergia não coube inteira" in p.fala!!); assertTrue(p.fala, p.fala!!.endsWith(TextosDaCasa.ALERGIA))
+    }
+
+    @Test fun oComplementoDaAlergiaNaMensagemSeguinteEntraNoRecado() {
+        val p = naEntrega().diz("tenho alergia")
+        assertEquals("tenho alergia a camarão", p.complemento("a camarão")?.observacao)
+        for (fala in listOf("obrigada", "0", "3", "cancelar", "vai demorar?", "ok", "falar com a casa")) assertNull(fala, p.complemento(fala))
+        assertNull("passou dos 2 minutos", p.complemento("a camarão", depois = 3))
+        assertNull("sem alergia antes", naEntrega().diz("tem glúten?").complemento("a camarão"))
+    }
+
+    @Test fun recadoComHoraDizQueNaoAnotou() {
+        val p = noResumoDaEntrega().diz("2", "sem cebola e entrega às 20h")
+        assertEquals(Parte.OBSERVACAO, p.s.pedido.parte); assertEquals("", p.s.pedido.observacao)
+        assertTrue(p.fala, p.fala!!.startsWith("Não anotei esse recado.")); assertTrue(p.fala, TextosDaCasa.OUTRA_HORA in p.fala!!)
+    }
+
+    @Test fun trocoNaObservacaoNaoEhRespondidoComOutraCoisa() {
+        fun emDinheiro() = naEntrega().diz("1", "1", "Rua das Flores, 120", "1", "3", "2").also { assertEquals(it.fala, Parte.OBSERVACAO, it.s.pedido.parte) }
+        val p = emDinheiro().diz("troco pra 500")
+        assertEquals(p.fala, Parte.RESUMO, p.s.pedido.parte); assertEquals("", p.s.pedido.observacao); assertEquals(50_000L, p.s.pedido.trocoCents)
+        assertNotNull("o balão seguinte se junta a este", p.s.balao)
+        val pouco = emDinheiro().diz("troco pra 1")
+        assertEquals(Parte.OBSERVACAO, pouco.s.pedido.parte); assertTrue(pouco.fala, "não cobre" in pouco.fala!!)
+        val pix = noResumoDaEntrega().diz("2", "troco pra 100")
+        assertTrue(pix.fala, "não tem troco" in pix.fala!!); assertEquals("", pix.s.pedido.observacao)
+    }
+
+    /** O "0" devolve a conversa ao robô; aqui sem o coordenador, do mesmo jeito que [OrderStateMachine.resumed] devolve. */
+    private fun Papo.volta() = apply { s = OrderConversationState(step = OrderStep.START, orderKey = "k9", pedido = s.pedido) }
+
+    @Test fun alergiaEscritaNaMontagemChegaAoPedidoGravado() {
+        val p = Papo("13:50").diz("oi", "1", "1", "Sou alérgica a camarão")
+        assertEquals(OrderStep.HANDOFF, p.s.step); assertEquals(TextosDaCasa.ALERGIA, p.fala)
+        p.volta().diz("oi", "1")
+        assertEquals(p.fala, OrderStep.PEDIDO, p.s.step)
+        p.diz("2", "1", "1", "pronto", "1", "1", "1", "Rua das Flores, 120", "1", "1")
+        assertEquals(p.fala, Parte.RESUMO, p.s.pedido.parte)
+        assertTrue(p.fala, "Observação: Sou alérgica a camarão" in p.fala!!)
+        assertEquals("Sou alérgica a camarão", p.confirma().observacao)
+        // O pedido seguinte nasce sem ela.
+        p.s = OrderConversationState(step = OrderStep.COMPLETE, orderKey = "k8", pedido = p.s.pedido)
+        assertEquals("", p.diz("oi", "1").s.pedido.observacao)
+    }
+
+    @Test fun alergiaNaObservacaoSomaEEmQualquerTelaDoPedidoTambem() {
+        val p = noResumoDaEntrega().diz("2", "sem cebola", "2", "tenho alergia a leite")
+        assertEquals(OrderStep.HANDOFF, p.s.step); assertEquals("sem cebola; tenho alergia a leite", p.s.pedido.observacao)
+        for (fala in listOf("não posso comer glúten", "minha filha é celíaca", "quero sem lactose", "o meu filho tem alergia a ovo", "tenho alergia a leite, tem como tirar?")) {
+            val naTela = naEntrega().diz(fala)
+            assertEquals(fala, OrderStep.HANDOFF, naTela.s.step); assertEquals(fala, fala, naTela.s.pedido.observacao)
+        }
+    }
+
+    @Test fun perguntaDeSaudeChamaAPessoaENaoGrava() {
+        for (fala in listOf("tem glúten?", "tem gluten", "esse vai lactose", "vocês tem opção sem glúten", "a pizza tem glúten?")) {
+            val p = naEntrega().diz(fala)
+            assertEquals(fala, OrderStep.HANDOFF, p.s.step); assertEquals(fala, "", p.s.pedido.observacao)
+        }
+    }
+
+    @Test fun semCarrinhoAAlergiaNaoFicaGuardada() {
+        val p = Papo("13:50").diz("oi", "sou alérgica a camarão")
+        assertEquals(OrderStep.HANDOFF, p.s.step); assertEquals("", p.s.pedido.observacao)
+    }
+
+    @Test fun alergiaQueNaoCabeVaiNaFrenteComAvisoEApagarMeusDadosLevaJunto() {
+        val p = noResumoDaEntrega().diz("2", "a".repeat(190), "2", "tenho alergia a leite")
+        assertTrue(p.s.pedido.observacao, p.s.pedido.observacao.startsWith("tenho alergia a leite; aaa")); assertEquals(200, p.s.pedido.observacao.length)
+        assertTrue(p.fala, "foi cortado" in p.fala!!); assertTrue(p.fala, p.fala!!.endsWith(TextosDaCasa.ALERGIA))
+        p.volta().diz("apagar meus dados", "1")
+        assertEquals("", p.s.pedido.observacao)
     }
 
     @Test fun pedidoEsquecidoDeOutroDiaNaoEhMaisAssunto() {

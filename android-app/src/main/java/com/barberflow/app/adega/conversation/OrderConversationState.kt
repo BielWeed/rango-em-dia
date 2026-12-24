@@ -148,6 +148,10 @@ data class OrderConversationState(
     val selectedTemperature: Temperature? = null,
     /** O pedido do restaurante em andamento. Fica guardado quando o cliente volta ao menu. */
     val pedido: Pedido = Pedido(),
+    /** Em `HANDOFF`: a pessoa foi chamada no meio de um pedido, mesmo que o carrinho ainda esteja vazio. */
+    val emMontagem: Boolean = false,
+    /** Em `HANDOFF`: quando a afirmação de alergia foi gravada; a mensagem seguinte, logo depois, pode completá-la. */
+    val alergiaEm: Long? = null,
     /** A resposta do turno anterior, se ela pode continuar no balão seguinte. Todo turno apaga e, se for o caso, grava a sua. */
     val balao: BalaoAnterior? = null,
     val version: Int = CURRENT_VERSION,

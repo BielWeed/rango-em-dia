@@ -1,5 +1,6 @@
 package com.barberflow.app.adega.conversation
 
+import com.barberflow.app.messaging.MediaKind
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.CatalogRepository
 import com.barberflow.app.adega.domain.CreateOrderResult
@@ -315,6 +316,25 @@ class OrderTurnRunner(
         val loja = restaurante?.loja(clientId, now) ?: return false
         val dito = normalizeCommand(texto)
         return respostaDaCasa(dito, loja) != null && !mexeNoPedido(dito, loja)
+    }
+
+    /**
+     * O robô está calado (a conversa é da pessoa da casa): a alergia afirmada entra no pedido guardado, pela mesma regra da conversa
+     * ([alergiaNoPedido]). Não responde, não muda o passo, não conta erro e não estica o prazo do carrinho.
+     */
+    internal suspend fun anotaSemResponder(conversationId: String, clientId: String, texto: String, mediaKind: MediaKind, now: Long, timeoutMinutes: Int) {
+        if (mediaKind != MediaKind.TEXT && mediaKind != MediaKind.IMAGE_WITH_CAPTION) return
+        val escrito = if (mediaKind == MediaKind.TEXT) texto.trim() else semMarcaDeFoto(texto)
+        val stored = sessions.load(conversationId) ?: return
+        if (stored.clientId != clientId || now - stored.updatedAt > timeoutMinutes.toLong() * 60_000L) return
+        // Sem o cardápio a conta é mais larga: só serve para não carregar a casa a cada "ok".
+        if (stored.state.alergiaEm == null && !falaDeAlergia(normalizeCommand(escrito))) return
+        val loja = restaurante?.loja(clientId, now) ?: return
+        val dita = alergiaNoPedido(stored.state, escrito, loja)?.first
+        // O complemento vale só para a mensagem seguinte: depois dela o prazo fecha, seja o que for.
+        val pedido = dita ?: complementoDeAlergia(stored.state, escrito, now)?.first ?: stored.state.pedido
+        val novo = stored.state.copy(pedido = pedido, alergiaEm = now.takeIf { dita != null })
+        if (novo != stored.state) sessions.save(conversationId, clientId, novo, stored.updatedAt)
     }
 
     /** "Voltar", "mudar bairro" ou "vou buscar" logo depois da rua: é ordem sobre o endereço, e não pedaço dele. */

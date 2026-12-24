@@ -408,6 +408,10 @@ class OperationalMessageProcessor(
             if (pedido == null && aviso != TextosDaCasa.ALERGIA) return null
             return OwnerNotice.PrecisaOlhar(batch.identityHash, AttentionReason.HUMAN, currentTime, pedido?.orderNumber)
         }
+        suspend fun anotaCalado(binding: ConversationBinding?, event: OperationalEvent) {
+            val clientId = binding?.takeUnless { it.blocked }?.clientId ?: return
+            conversationEngine.anotaSemResponder(db, batch.identityHash, clientId, event.body, event.mediaKind, currentTime)
+        }
         val outboxOwnCutoff = activeOwnSpeechCutoff(currentTime)
         // Erro lançado DENTRO da decisão. Vazio num erro ao abrir ou fechar a gravação: aí não se sabe o que gravou, e para tudo.
         var erroDoTurno: Throwable? = null
@@ -524,6 +528,7 @@ class OperationalMessageProcessor(
                             }
                         } else if (routable(event)) {
                             newInbound = true
+                            anotaCalado(initialBinding, event)
                         }
                     }
                 }
@@ -923,7 +928,10 @@ class OperationalMessageProcessor(
             if ((waitingPlan != null && !waitingNeedsAction) || isLegacyHumanStep(initialSession)) {
                 if (!snapshotCurrent()) throw StaleBatchException()
                 cancelAllPending()
-                for (event in eligibleInbound) dao.insertEvent(InboundEventEntity(event.eventKey, currentTime))
+                for (event in eligibleInbound) {
+                    dao.insertEvent(InboundEventEntity(event.eventKey, currentTime))
+                    anotaCalado(initialBinding, event)
+                }
                 if (waitingPlan != null) for (event in eligibleInbound) {
                     avisoDaMidiaNaEspera(event.mediaKind, initialBinding.clientId)?.let { ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, it, currentTime) }
                 }
@@ -1055,6 +1063,7 @@ class OperationalMessageProcessor(
                 } else if (loopPaused || waiting || isLegacyHumanStep(session)) {
                     // Handoff or loop breaker is an intentional transition, not a stale external snapshot. Preserve it and consume history.
                     dao.insertEvent(InboundEventEntity(event.eventKey, currentTime))
+                    anotaCalado(liveBinding, event)
                     // O aviso do pedido deste lote (ou um adiado) não se cancela: o resto da fila pendente sim.
                     if (waiting) dao.cancelPendingOutboxExceptHumanNotices(batch.identityHash) else dao.cancelPendingOutbox(batch.identityHash)
                     if (waiting) avisoDaMidiaNaEspera(event.mediaKind, liveBinding?.clientId)?.let { ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, it, currentTime) }
