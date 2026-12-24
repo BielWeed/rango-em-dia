@@ -462,7 +462,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val dito = nomeSimples(escrito)
         val partes = dito.split(',').map(String::trim)
         val resto = partes.drop(1)
-        if ('?' in escrito || partes.any(::ehPergunta) || resto.any { DESDIZ.matches(it) || OUTRO_ASSUNTO.containsMatchIn(it) }) return null
+        if ('?' in escrito || partes.any(::ehPergunta) || resto.any { DESDIZ.matches(it) || CORRIGE.containsMatchIn(it) || OUTRO_ASSUNTO.containsMatchIn(it) }) return null
         val comeco = partes.first().replace(CORTESIA_NO_FIM, "").replace(MORO, "")
         val achado = loja.bairros.filter { b -> nomeSimples(b.nome).let { it == comeco || it == comeco.replace(NO_BAIRRO, "") } }.singleOrNull() ?: return null
         val nome = nomeSimples(achado.nome); val semEle = dito.replaceFirst(nome, " ")
@@ -712,6 +712,8 @@ private val NO_BAIRRO = Regex("^(e )?((no|na|em) )?(o )?(bairro )?((do|da|de) )?
 private val MORO = Regex("^(eu )?(moro|fica|e|eh) (?=(no|na|em) )")
 private val CORTESIA_NO_FIM = Regex("( (muito|obrigad[oa]|obg|brigad[oa]|valeu|vlw|por favor|pf|pfv|ok|viu))+$")
 private val DESDIZ = Regex("nao|(nao (e|eh|quero)|ou) .*")
+/** "Centro, mas entrega na Vila Nova": o bairro que vale pode ser um que nem está na lista. Na dúvida, pergunta. */
+private val CORRIGE = Regex("\\b(mas|na verdade|digo|quer dizer|errei|bairro)\\b")
 private val OUTRO_ASSUNTO = Regex("\\b(buscar|busco|retirar|retiro|retirada|falar com|atendente)\\b")
 private val QUERO = Regex("^(eu )?(quero|queria|vou querer|vou de|pode ser|me ve|manda|coloca|bota) ")
 private val ARTIGO = Regex("^(o|a|um|uma|de) ")

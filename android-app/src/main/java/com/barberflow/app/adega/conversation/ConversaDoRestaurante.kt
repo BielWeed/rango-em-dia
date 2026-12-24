@@ -10,6 +10,7 @@ import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.EmPalavras
 import com.barberflow.app.cardapio.assuntoDaCasa
 import com.barberflow.app.cardapio.confirmaOResumo
+import com.barberflow.app.cardapio.corrigeOPrato
 import com.barberflow.app.cardapio.MAX_TEXTO
 import com.barberflow.app.cardapio.respostaAberta
 import com.barberflow.app.cardapio.dizAlgoDoMenu
@@ -106,6 +107,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             falaDeAlergia(dito, cardapio) -> pessoa(s, TextosDaCasa.ALERGIA)
             // Em qualquer passo e com qualquer pedido: quem já fez outro pedido depois do cancelado continua tendo o Pix a receber.
             cobraDinheiro(dito) -> pessoa(s, TextosDaCasa.PESSOA)
+            // Bicho, cabelo, comida estragada: não depende de haver pedido no robô. Na observação, o que ele escreve já vai para a casa.
+            !(s.step == OrderStep.PEDIDO && s.pedido.parte == Parte.OBSERVACAO) && comidaFezMal(dito, cardapio) -> pessoa(s, TextosDaCasa.PESSOA)
             isStatusRequest(dito, noMenu) -> meuPedido(s, ctx, loja)
             isHumanRequest(dito, noMenu) || pedeCasa(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             // Vaga, nota fiscal, fornecedor: já na primeira mensagem e com a casa fechada, porque quem escreve isso não quer cardápio.
@@ -128,9 +131,12 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         }
     }
 
-    /** O aviso para quem escreveu o pedido numa frase. Com pedido na casa a frase pode ser recado sobre ele, e casa fechada tem o aviso dela. */
+    /**
+     * O aviso para quem escreveu o pedido numa frase. Com pedido na casa a frase pode ser recado sobre ele, e casa fechada tem o aviso dela.
+     * Entregue há pouco, "marmita sem salada" pode ser queixa: fora da lista, só com verbo de pedir.
+     */
     private fun naoAnotado(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): String? = TextosDaCasa.NAO_ANOTEI.takeIf {
-        emAndamento(ctx).isEmpty() && atende(s, loja) && escreveOPedido(dito, loja) && menuEmPalavras(dito, loja) == EmPalavras.PEDIR
+        emAndamento(ctx).isEmpty() && (s.step == OrderStep.PEDIDO || entregueSemOutro(s, ctx) == null || PEDE_ALGO.containsMatchIn(dito)) && atende(s, loja) && escreveOPedido(dito, loja) && menuEmPalavras(dito, loja) == EmPalavras.PEDIR
     }
 
     /** Resposta pronta não conta como erro, mas tem teto e só vale para mensagem curta: outro robô falando de "horário" e "entrega" não puxa resposta nem vira laço. */
@@ -170,13 +176,15 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             (PROBLEMA.containsMatchIn(dito) && !(aberto != null && !JA_CHEGOU.containsMatchIn(dito) && ENDERECO_ERRADO.containsMatchIn(dito) && mudaOPedidoFeito(dito, loja))) ||
                 cobraDinheiro(dito) || (aberto != null && CANCELAR.containsMatchIn(dito)) -> pessoa(s, TextosDaCasa.PESSOA)
             // Queixa do que chegou vence o nome do prato: "tinha um cabelo na marmita" não é outra marmita.
-            (entregue != null || aberto != null) && queixaDoQueChegou(dito) -> pessoa(s, TextosDaCasa.PESSOA)
+            (entregue != null || aberto != null) && queixaDoQueChegou(dito, loja.casa.cardapio) -> pessoa(s, TextosDaCasa.PESSOA)
+            entregue != null && corrigeOPrato(dito, loja) -> pessoa(s, TextosDaCasa.PESSOA)
             // "O entregador foi grosso" tem "entreg", mas não pergunta taxa.
             entregue != null && queixaDoEntregador(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             aberto == null && ctx.cancelado != null && respondeAoCancelamento(s, dito, ctx.cancelado, ctx.now) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
             aberto == null -> if (entregue != null && recadoDepoisDaEntrega(dito, loja)) pessoa(s, TextosDaCasa.PESSOA) else null
             // Antes de "já paguei" e "vai demorar?": responder a situação e engolir "troca o endereço" faria a entrega ir para a rua errada.
             mudaOPedidoFeito(dito, loja) -> pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
+            corrigeOPrato(dito, loja) -> pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
             PEDIR.containsMatchIn(dito) -> null
             // Com o motivo junto ("pq ta demorando") ou dizendo o prato ("a pizza calabresa"): a frase curta já chamou a casa acima.
             s.pedido.montagem.carrinho.isEmpty() && naoQuerComMaisCoisa(dito) -> pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
@@ -806,12 +814,54 @@ private val QUEIXA = Regex(
         "|\\b(so|apenas|somente) (veio|vieram|chegou|chegaram|mandaram|trouxeram)\\b|\\b(veio|vieram|chegou|chegaram|mandaram|trouxeram) (so|apenas|somente)\\b" +
         "|\\ba menos\\b(?! que)|\\bnao (e|era) (o |a )?(meu|minha)\\b",
 )
-/** O começo de uma queixa do que chegou ("veio…", "achei…", "passei mal"). */
-internal fun queixaDoQueChegou(normalizado: String): Boolean = QUEIXA.containsMatchIn(NAO_E_QUEIXA.replace(normalizado, " "))
+private const val COMIDA = "marmitas?|quentinhas?|comida|pizzas?|lanches?|almoco|janta|arroz|feijao|carne|frango|bife|peixe|salada|batata"
+/** A comida que não prestou, dita sem "veio" nem "estava": "marmita azeda", "muito ruim", "mandaram 2 marmitas, pedi 3". */
+private val QUEIXA_DA_COMIDA = Regex(
+    "\\b($COMIDA) (\\w+ )?(fri[oa]s?|azed[oa]s?|cru[as]?|queimad[oa]s?|murch[oa]s?|amassad[oa]s?|dur[oa]s?|ruim|ruins)\\b|\\b(muito|bem|tao|super) rui(m|ns)\\b|\\bruim demais\\b|\\b(horrivel|horriveis|pessim[oa]s?|nojent[oa]s?)\\b" +
+        "|\\b(chegou|chegaram|veio|vieram|mandaram|trouxeram|recebi) (\\d+|uma?|dois|duas|tres) (\\w+ ){0,2}(so|somente|apenas)\\b" +
+        "|\\b(chegou|chegaram|veio|vieram|mandaram|trouxeram|entregaram|recebi)\\b.*\\b(pedi|pedimos) (\\d+|uma?|dois|duas|tres|quatro|cinco)\\b",
+)
+private val BEBIDA = Regex("\\b(bebidas?|aguas?|sucos?|refris?|refrigerantes?|cocas?|guaranas?|cervejas?|cha|limonadas?|acai|sorvetes?|vitaminas?|milk ?shakes?|gelad\\w+)\\b")
+private val NAO_E_RUIM = Regex("\\b(de|com) frios\\b|\\bnao (e|era|foi|ta|esta|tava|estava|achei) (nada |muito |tao )?(ruim|horrivel|pessim[oa])\\b|\\b(chuva|transito|tempo|calor|dia|sinal|internet) (\\w+ )?(horrivel|pessim[oa]|(muito |bem )?ruim)\\b")
+/** Bicho, cabelo, comida estragada ou que fez mal. "Não faz mal" é "tudo bem"; "a campainha está estragada" é recado de quem espera a entrega. */
+private val FEZ_MAL = Regex(
+    "\\b(com|tem|tinha|veio|vieram|achei|encontrei|havia|cheia? de) (\\w+ ){0,2}(bich(o|inho)s?|cabelos?|insetos?|larvas?|moscas?)\\b" +
+        "|\\b(bich(o|inho)s?|cabelos?|insetos?|larvas?|moscas?) (dentro|na|no|nas|nos|em) (\\w+ ){0,3}($COMIDA)\\b" +
+        "|\\bestragad[oa]s?\\b|(?<!nao )(?<!nao me )\\b(fez|fizeram) (muito )?mal\\b",
+)
+private val NAO_FEZ_MAL = Regex(
+    "\\bcabelos? (de )?(anjo|milho)\\b|\\bbichos? (de|do) pe\\b|\\b(campainha|interfone|portao|porta|elevador|celular|telefone|maquina|maquininha|moto|carro|geladeira|microondas) (\\w+ ){0,2}estragad[oa]s?\\b",
+)
+
+/** O nome de um prato, categoria ou opção que cai na [regra] é o que a casa vende, e não queixa. */
+private fun semPratos(normalizado: String, cardapio: CardapioDaCasa?, regra: Regex): String {
+    val c = cardapio ?: return normalizado
+    if (!regra.containsMatchIn(normalizado)) return normalizado
+    return (c.itens.map { it.nome } + c.categorias.map { it.nome } + c.lista.map { it.nome }).map(::normalizeCommand).filter(regra::containsMatchIn)
+        .sortedByDescending { it.length }.fold(normalizado) { resto, nome -> resto.replace(Regex("\\b${Regex.escape(nome)}\\b"), " ") }
+}
+
+/** "X-bacon frio" é queixa como "marmita fria". Bebida fica de fora: "uma água bem fria" é pedido. */
+private fun comoComida(normalizado: String, cardapio: CardapioDaCasa?): String {
+    val c = cardapio ?: return normalizado
+    fun simples(s: String) = normalizeCommand(s).replace('-', ' ')
+    return (c.itens.map { it.nome } + c.categorias.map { it.nome }).map(::simples).filter { it.length >= 3 }.filterNot(BEBIDA::containsMatchIn)
+        .sortedByDescending { it.length }.fold(simples(normalizado)) { resto, nome -> resto.replace(Regex("\\b${Regex.escape(nome)}\\b"), "comida") }
+}
+
+/** É com a casa em qualquer momento, com pedido no robô ou não. */
+internal fun comidaFezMal(normalizado: String, cardapio: CardapioDaCasa? = null): Boolean =
+    FEZ_MAL.containsMatchIn(NAO_FEZ_MAL.replace(semPratos(normalizado, cardapio, FEZ_MAL), " "))
+
+/** O começo de uma queixa do que chegou ("veio…", "achei…", "passei mal"), ou a comida que não prestou ("marmita azeda"). */
+internal fun queixaDoQueChegou(normalizado: String, cardapio: CardapioDaCasa? = null): Boolean =
+    QUEIXA.containsMatchIn(NAO_E_QUEIXA.replace(normalizado, " ")) || comidaFezMal(normalizado, cardapio) ||
+        QUEIXA_DA_COMIDA.containsMatchIn(NAO_E_RUIM.replace(comoComida(semPratos(normalizado, cardapio, QUEIXA_DA_COMIDA), cardapio), " "))
 
 private val PEDIDO_NOVO = Regex(
     "\\b(vou querer|(quero|queria) (mais|outr[oa])|outr[oa] (igual|dess[ea]s?)|mais uma?(?! vez)|(uma?|dois|duas|tres|\\d+) (marmitas?|quentinhas?|pizzas?|lanches?)|atendendo)\\b",
 )
+private val PEDE_ALGO = Regex("\\b(quero|queria|querer|gostaria|quer(emos|iamos)|preciso|manda|mande|mandem|mandar|me ve|ve pra mim|faz|faca|fazer|faco|separa|traz|traga|anota|pedir|peco|encomendar)\\b")
 private val QUER = Regex("\\b(quero|queria|vou querer|fazer|faco|pedir)\\b")
 private val O_PEDIDO_FEITO = Regex("\\b(meu|o|esse|este|do|no) pedido\\b")
 private val CHEGOU = Regex("\\b(chegou|chegaram|recebi|recebemos)\\b")
@@ -881,13 +931,16 @@ private const val SIM_REPETIDO_MS = 60_000L
 private const val RESPOSTA_AO_CANCELAMENTO_MS = 2 * 3_600_000L
 private const val PARTE_DO_ENDERECO = "(?:n|n[º°o]|num|numero|casa|ap|apt|apto|apartamento|bloco|bl)[ .:]*\\d{1,5} ?[a-z]?"
 private val COMPLETA_O_ENDERECO = Regex("\\W*(?:(?:e|eh|o|a|meu|minha) )*$PARTE_DO_ENDERECO(?:[ ,.e-]+$PARTE_DO_ENDERECO)*\\W*")
+/** "Nº 2" com o menu na tela é a opção 2, e não a casa 2. */
+private val SO_A_OPCAO_COM_N = Regex("\\W*(?:n|n[º°o]|num|numero)[ .:]*[1-5]\\W*")
 private val NUMERO_SOLTO = Regex("(?:r\\$ ?)?(\\d+)(?:[.,]\\d+)*(?: ?[a-z])?\\W*")
 /**
- * Com pedido na casa: "120", "120b", "nº 2", "casa 3 bloco 5" e o valor do troco. O texto vai como ele escreveu, porque "nº 2" já lido
- * vira a opção 2. Do 5 para cima não é opção de tela nenhuma, menos o próprio 5 no menu.
+ * Com pedido na casa: "120", "120b", "casa 3 bloco 5" e o valor do troco; "nº 2" também, fora do menu. O texto vai como ele escreveu, porque
+ * "nº 2" já lido vira a opção 2. Do 5 para cima não é opção de tela nenhuma, menos o próprio 5 no menu.
  */
 private fun numeroQueNaoEOpcao(escrito: String, noMenu: Boolean): Boolean {
     val dito = Normalizer.normalize(escrito.trim().lowercase(Locale.ROOT), Normalizer.Form.NFD).filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
+    if (noMenu && SO_A_OPCAO_COM_N.matches(dito)) return false
     if (COMPLETA_O_ENDERECO.matches(dito)) return true
     val numero = NUMERO_SOLTO.matchEntire(dito)?.groupValues?.get(1)?.trimStart('0') ?: return false
     return numero.length > 1 || numero.singleOrNull()?.let { it > '5' || (it == '5' && !noMenu) } == true

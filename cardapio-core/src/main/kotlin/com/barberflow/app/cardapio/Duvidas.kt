@@ -107,6 +107,13 @@ private val MESMA_OUTRA_COISA = Regex(
 /** "A mesma mistura nas duas": é do pedido que ele está dizendo, e não o último inteiro. */
 private val MESMA_PARTE = Regex("\\bmesm[oa]s? (misturas?|saladas?|bordas?|acompanhamentos?|recheios?|molhos?|sabor(es)?|massas?|tamanhos?)\\b")
 private val DO_ULTIMO = Regex("\\b(repet\\w*|de sempre|igual (a|o|ao) ultim[ao]|(do|da) ultim[ao]|ultimo pedido|ultima vez)\\b")
+/** "2 marmitas, repete a mistura", "no endereço de sempre": é parte do pedido que ele está dizendo. */
+private val REPETE_UMA_PARTE = Regex(
+    "\\brepet(e|ir|indo|em) ((a|o|as|os) )?(mesm[oa]s? )?(misturas?|carnes?|proteinas?|guarnicao|saladas?|bordas?|acompanhamentos?|recheios?|molhos?|sabor(es)?|massas?|tamanhos?|frango|bife|peixe|arroz|feijao|bebidas?)\\b" +
+        "|\\b((o|a|no|na) )?(mesm[oa]s? )?(endereco|rua|bairro|casa|lugar|local|portaria|trabalho|servico|pagamento|forma|pix|cartao|credito|debito|dinheiro|troco)( (e|eh|o|a))* (mesm[oa] )?de sempre\\b",
+)
+private val ERA = Regex("\\beram?\\b")
+private val ELOGIA = Regex("\\b(delicia|delicios[oa]s?|gostos[oa]s?|otim[oa]s?|maravilh\\w+|perfeit[oa]s?|excelentes?|bo[ma]s?|boas)\\b")
 private val PESSOA = Regex("\\b(falar com|atendente|alguem (ai|pode|me)|humano|gerente)\\b")
 /** Contratação, fiscal e comercial vão para a casa mesmo com "tem", "qual" ou "manda" na frase. "Trabalham com" fica de fora, e "marmita pro meu trabalho" é pedido. */
 private val ASSUNTO_DA_CASA = Regex(
@@ -253,8 +260,10 @@ private val NAO_E_LETRA_NEM_NUMERO = Regex("[^a-z0-9]+")
 
 /** "Quero o mesmo" repete. "O preço é o mesmo?" só pergunta, e não pode trocar o carrinho pelo último pedido. */
 private fun pedeRepetir(dito: String, loja: LojaNoTurno): Boolean {
-    val resto = MESMA_OUTRA_COISA.replace(dito, " ")
-    if ((MESMA_PARTE.containsMatchIn(dito) || dizQuantos(dito, loja)) && !DO_ULTIMO.containsMatchIn(dito)) return false
+    val quantos = dizQuantos(dito, loja)
+    val frase = if (quantos) REPETE_UMA_PARTE.replace(dito, " ") else dito
+    val resto = MESMA_OUTRA_COISA.replace(frase, " ")
+    if ((MESMA_PARTE.containsMatchIn(dito) || quantos) && !DO_ULTIMO.containsMatchIn(frase)) return false
     return PEDE_REPETIR.containsMatchIn(resto) && !SO_COMPARA.containsMatchIn(resto) &&
         (PEDE_PARA_REPETIR.containsMatchIn(resto) || !('?' in dito || ehPergunta(dito) || dito.startsWith("sera que")))
 }
@@ -423,6 +432,16 @@ private fun pedidoComDuvida(dito: String, loja: LojaNoTurno): Boolean = escreveO
 private fun dizQuantos(dito: String, loja: LojaNoTurno): Boolean {
     val frase = semHifen(dito)
     return nomesDoPedido(loja).any { nome -> Regex("$QUANTIDADE_ANTES${Regex.escape(nome)}s?\\b").findAll(frase).any { it.groupValues[1].isEmpty() } }
+}
+
+/** "Era x-salada", "a marmita era g": com o pedido na casa, corrige o que ele pediu. Pergunta ("quanto era a marmita?") não corrige nada. */
+fun corrigeOPrato(dito: String, loja: LojaNoTurno): Boolean {
+    if ('?' in dito || ehPergunta(dito) || ELOGIA.containsMatchIn(dito)) return false
+    val frase = semHifen(dito).replace(",", " ").replace(Regex(" +"), " ")
+    return ERA.containsMatchIn(frase) && nomesDoPedido(loja).flatMap { listOf(it, it.replace(" ", "")) }.filter { it.length >= 4 }.any { nome ->
+        val prato = "\\b${Regex.escape(nome)}s?\\b"
+        Regex("\\beram?( \\w+){0,3}? $prato|$prato( \\w+){0,2}? eram?\\b").containsMatchIn(frase)
+    }
 }
 
 /** Hífen vale espaço, e nome de duas palavras também se escreve junto ("xtudo"). */

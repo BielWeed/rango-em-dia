@@ -89,6 +89,14 @@ class FechamentoTest {
         assertEquals("em outra página", "ze", pagina.diz("moro no são josé, rua 2").p.bairroId)
     }
 
+    /** Trocou de bairro na mesma frase, com um que a casa não tem na lista: a taxa seria a do bairro errado. */
+    @Test fun bairroCorrigidoNaMesmaFrasePergunta() {
+        for (dito in listOf(
+            "centro, mas entrega na vila nova", "centro, na verdade vila nova", "centro, digo, vila nova", "centro, quer dizer, vila nova", "centro, errei, vila nova", "centro, não, vila nova", "Centro, rua do Bairro Novo 10", "centro, rua a, bairro vila nova",
+        )) { val c = marmitaPronta().faz("Fechar", "Entregar").diz(dito); assertEquals(dito, Parte.BAIRRO, c.parte); assertNull(dito, c.p.bairroId); assertFalse(dito, c.falar.entendeu) }
+        for (dito in listOf("centro, rua das masmorras 3", "centro, não tem campainha")) assertEquals(dito, "centro", marmitaPronta().faz("Fechar", "Entregar").diz(dito).p.bairroId)
+    }
+
     @Test fun comecoDoNomeNaoEscolheBairro() {
         val c = marmitaPronta().casa { it.copy(bairros = listOf(Bairro("op", "São José Operário", 1_200L), Bairro("c", "Centro", 500L))) }.faz("Fechar", "Entregar")
         c.diz("São José"); assertEquals("a taxa seria outra", Parte.BAIRRO, c.parte); assertFalse(c.falar.entendeu)

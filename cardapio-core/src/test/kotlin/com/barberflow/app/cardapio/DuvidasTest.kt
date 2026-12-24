@@ -479,6 +479,22 @@ class DuvidasTest {
         assertEquals(EmPalavras.PEDIR, menuEmPalavras("manda 1 igual ao de ontem", loja)); assertEquals(EmPalavras.RECADO, menuEmPalavras("manda 1 igual ao de ontem", loja, temPedido = true))
     }
 
+    @Test fun repeteAMisturaComQuantidadeNaoRefazOUltimoPedido() {
+        for (d in listOf(
+            "quero 2 marmitas, repete a mistura nas duas", "quero 2 marmitas repetindo a carne", "2 marmitas, repete a mesma salada", "quero 2 marmitas, pode repetir a mistura",
+            "quero 2 marmitas no endereco de sempre", "2 marmitas m, no lugar de sempre", "quero uma marmita m, pagamento de sempre", "quero 2 marmitas, o mesmo endereco de sempre", "2 marmitas, no pix de sempre",
+        )) assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja))
+        for (d in listOf("quero 2 marmitas, o mesmo de sempre", "quero 2 marmitas no pix, o mesmo de sempre", "2 marmitas, repete o ultimo", "repete a mistura", "de sempre"))
+            assertEquals(d, EmPalavras.REPETIR, menuEmPalavras(d, loja))
+    }
+
+    @Test fun eraOuEramJuntoDoPratoEhCorrecao() {
+        for (d in listOf("era marmita g", "a marmita era g", "eram 2 marmitas", "era pra ser marmita m")) assertTrue(d, corrigeOPrato(d, loja))
+        for (d in listOf("marmita g", "era so isso", "quanto era a marmita?", "ja era", "quero 2 marmitas")) assertFalse(d, corrigeOPrato(d, loja))
+        val lanches = Fechando(hamburguer()).loja
+        for (d in listOf("era x salada", "era x-salada", "o x-salada era sem bacon")) assertTrue(d, corrigeOPrato(d, lanches))
+    }
+
     @Test fun oPixEOMesmoDeSempreNaoRefazOUltimoPedido() {
         for (coisa in listOf("pagamento", "pix", "troco", "rua", "bairro", "telefone", "local", "lugar", "motoboy", "dono")) {
             val d = "o $coisa e o mesmo de sempre"; assertNotEquals(d, EmPalavras.REPETIR, menuEmPalavras(d, loja))
