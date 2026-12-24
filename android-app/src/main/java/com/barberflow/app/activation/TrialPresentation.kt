@@ -16,6 +16,15 @@ internal val PAID_ENDING_SOON_WINDOW: Duration = Duration.ofDays(5)
 internal const val TRIAL_EXPIRED_MESSAGE =
     "Seu teste acabou. Seus dados estão salvos. O atendimento automático parou. Para continuar, fale com a gente."
 
+/** A faixa de Pedidos com o teste vencido (a tela de Ativação fica com [TRIAL_EXPIRED_MESSAGE]). */
+internal const val TRIAL_STOPPED_BANNER = "Seu teste grátis acabou e o robô parou. Seus dados estão salvos."
+
+/** A faixa de Pedidos com o plano vencido. */
+internal fun paidStoppedBanner(endsAt: Instant?, zone: ZoneId): String {
+    val quando = endsAt?.let { " em ${formatShortDayMonth(it, zone)}" }.orEmpty()
+    return "Seu plano terminou$quando e o robô parou. Seus dados estão salvos."
+}
+
 /** Linha de estado da tela de Ativação com o teste vencido. */
 internal const val TRIAL_OVER_STATUS = "Teste grátis acabou"
 
@@ -37,7 +46,7 @@ private fun endedByPhoneDate(trial: Boolean) =
 internal fun clockDoubtText(trial: Boolean): String =
     "${endedByPhoneDate(trial)} Confira a data. Se ela estiver certa, fale com a gente."
 
-/** Pedidos e Ativação, onde cabe dizer o caminho. */
+/** Tela de Ativação, onde cabe dizer o caminho. */
 internal fun clockDoubtDetail(trial: Boolean): String =
     "${endedByPhoneDate(trial)} Se a data estiver errada, acerte em Configurações do celular. " +
         "Se estiver certa, fale com a gente para continuar."
