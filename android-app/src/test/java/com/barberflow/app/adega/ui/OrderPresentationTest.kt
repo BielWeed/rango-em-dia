@@ -1,6 +1,7 @@
 package com.barberflow.app.adega.ui
 
 import com.barberflow.app.adega.domain.CashierDay
+import com.barberflow.app.adega.domain.TaxasDeEntrega
 import com.barberflow.app.adega.domain.diaDeVenda
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderItem
@@ -286,7 +287,13 @@ class OrderPresentationTest {
         assertEquals("ATRASADO: prometido até 22:20", late.promise); assertEquals(true, late.late)
         val cedo = o.copy(order = o.order.copy(previsaoDe = epochMs(thursday, 21, 50)))
         assertEquals("Prometido entre 21:50 e 22:20", orderCardModel(cedo, epochMs(thursday, 21, 0), zone).promise)
-        assertNull("já saiu", orderCardModel(o.copy(order = o.order.copy(status = OrderStatus.OUT_FOR_DELIVERY)), epochMs(thursday, 23, 0), zone).promise)
+        val naRua = o.copy(order = cedo.order.copy(status = OrderStatus.OUT_FOR_DELIVERY))
+        for (minuto in listOf(0, 20)) assertNull("na rua, no prazo", orderCardModel(naRua, epochMs(thursday, 22, minuto), zone).promise)
+        val vencido = orderCardModel(naRua, epochMs(thursday, 22, 21), zone)
+        assertEquals("Prometido até 22h20. Já chegou?", vencido.promise); assertEquals("cor normal, sem ATRASADO", false, vencido.late)
+        assertNull("retirada pronta espera o cliente", orderCardModel(naRua.copy(order = naRua.order.copy(recebimento = Recebimento.RETIRADA)), epochMs(thursday, 23, 0), zone).promise)
+        assertNull("entregue", orderCardModel(naRua.copy(order = naRua.order.copy(status = OrderStatus.DELIVERED)), epochMs(thursday, 23, 0), zone).promise)
+        assertNull("pedido antigo, sem previsão", orderCardModel(naRua.copy(order = naRua.order.copy(previsaoAte = null)), epochMs(thursday, 23, 0), zone).promise)
         assertNull(orderCardModel(base, epochMs(thursday, 21, 40), zone).note)
     }
 
@@ -399,6 +406,36 @@ class OrderPresentationTest {
             card.badges,
         )
         assertEquals("Pix — CONFERIR NO BANCO ANTES DE SAIR", sheet.paymentLine)
+    }
+
+    @Test
+    fun `payment line of a closed order tells how it was paid and never what is left to do`() {
+        val now = epochMs(thursday, 21, 40)
+        fun linha(status: OrderStatus, pay: PaymentMethod, troco: Long? = null) =
+            orderSheetModel(pngOrder24(status = status, paymentMethod = pay, cashChangeForCents = troco), now, zone).paymentLine
+        assertEquals("Pix", linha(OrderStatus.DELIVERED, PaymentMethod.PIX))
+        assertEquals("Cartão na maquininha", linha(OrderStatus.DELIVERED, PaymentMethod.CARD))
+        assertEquals("Dinheiro", linha(OrderStatus.DELIVERED, PaymentMethod.CASH))
+        assertEquals("Dinheiro · troco de R$ 10,10", linha(OrderStatus.DELIVERED, PaymentMethod.CASH, 10_000L))
+        assertEquals("Pix. Se o cliente já pagou, devolva R$ 89,90.", linha(OrderStatus.CANCELLED, PaymentMethod.PIX))
+        assertEquals("Cartão", linha(OrderStatus.CANCELLED, PaymentMethod.CARD))
+        assertEquals("Dinheiro", linha(OrderStatus.CANCELLED, PaymentMethod.CASH, 10_000L))
+        for (status in listOf(OrderStatus.NEW, OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) {
+            assertEquals("Pix — CONFERIR NO BANCO ANTES DE SAIR", linha(status, PaymentMethod.PIX))
+            assertEquals("Cartão na maquininha (levar maquininha)", linha(status, PaymentMethod.CARD))
+            assertEquals("Dinheiro (sem troco)", linha(status, PaymentMethod.CASH))
+            assertEquals("Dinheiro · levar troco de R$ 10,10", linha(status, PaymentMethod.CASH, 10_000L))
+        }
+    }
+
+    @Test
+    fun `delivery fees line tells how many went out and what was charged`() {
+        assertEquals("17 entregas · R$ 85 de taxa", textoDasTaxas(TaxasDeEntrega(17, 8_500L)))
+        assertEquals("1 entrega · R$ 5 de taxa", textoDasTaxas(TaxasDeEntrega(1, 500L)))
+        assertEquals("2 entregas · R$ 12,50 de taxa", textoDasTaxas(TaxasDeEntrega(2, 1_250L)))
+        assertEquals("3 entregas, sem taxa cobrada", textoDasTaxas(TaxasDeEntrega(3, 0L)))
+        assertEquals("1 entrega, sem taxa cobrada", textoDasTaxas(TaxasDeEntrega(1, 0L)))
+        assertNull("só retirada", textoDasTaxas(TaxasDeEntrega(0, 0L)))
     }
 
     @Test

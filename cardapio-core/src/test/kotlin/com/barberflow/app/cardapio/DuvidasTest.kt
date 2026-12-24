@@ -446,6 +446,10 @@ class DuvidasTest {
             "quero 2 marmitas", "marmita sem salada", "marmita com frango", "uma marmita", "marmita grande de frango", "boa noite, marmita com frango", "marmita g, frango, arroz. cartao na entrega", "as 2 marmitas, pix", "marmita com frango, troco pra 20", "quero uma marmita, nao precisa de talher",
         )) { assertTrue(d, escreveOPedido(d, loja)); assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja)) }
         for (d in listOf("calabresa sem cebola", "calabresa com borda", "uma calabresa", "quero calabresa e portuguesa")) { assertTrue(d, escreveOPedido(d, pizzaria)); assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, pizzaria)) }
+        // Mensagem enorme: a saudação nem é procurada. A busca dela levava quase meio segundo com vírgulas e estourava a pilha com "oi".
+        for (longo in listOf("oi ".repeat(1_360), "x" + " pf".repeat(1_360))) assertFalse(escreveOPedido(longo, loja))
+        val antes = System.nanoTime(); repeat(10) { assertFalse(escreveOPedido("sim" + ",".repeat(3_990), loja)) }
+        assertTrue("linear", System.nanoTime() - antes < 1_500_000_000L)
         for (d in listOf(
             "marmita", "boa noite, marmita", "oi, marmita, por favor", "marmita, obrigada", "quero marmita", "cardapio", "quero pedir", "tem marmita?", "quero fazer um pedido", "sem cebola", "quanto fica 2 marmitas", "voces fazem marmita com bife", "2 marmitas, aceita pix?",
             "quero saber o valor da marmita", "rua das flores, 120",

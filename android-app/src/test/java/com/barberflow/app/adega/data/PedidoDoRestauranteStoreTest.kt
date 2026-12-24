@@ -9,7 +9,11 @@ import com.barberflow.app.adega.domain.CashierDay
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.PaymentMethod
+import com.barberflow.app.adega.domain.PaymentTotals
 import com.barberflow.app.adega.domain.ResultadoDaGravacao
+import com.barberflow.app.adega.domain.StatusChangeResult
+import com.barberflow.app.adega.domain.comoUltimo
+import com.barberflow.app.adega.domain.summarizeOrders
 import com.barberflow.app.cardapio.Andamento
 import com.barberflow.app.cardapio.Bairro
 import com.barberflow.app.cardapio.CardapioDaCasa
@@ -25,6 +29,7 @@ import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.MessagingBindingEntity
 import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -210,6 +215,56 @@ class PedidoDoRestauranteStoreTest {
         db.dao().saveClient(db.adegaCustomers().client("ana")!!.copy(anonymizedAt = agora))
         store.moveStatus("k1", OrderStatus.CANCELLED, agora + 1, "teste")
         assertEquals("", store.order("k1")!!.order.observacao)
+    }
+
+    private suspend fun entregar(chave: String = "k1") { for (s in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) assertTrue(store.moveStatus(chave, s, agora + 1, null) is StatusChangeResult.Moved) }
+    private suspend fun resumo() = ZoneId.of("America/Sao_Paulo").let { z -> summarizeOrders(store.ordersBetween(0L, Long.MAX_VALUE), CashierDay.businessDate(agora, z), z) }
+
+    @Test fun trocarOPagamentoMudaSoAFormaEApagaOTroco() = runBlocking {
+        novo(gravar(entrega())); entregar(); novo(gravar(retirada(), "k2")); entregar("k2")
+        val antes = store.order("k1")!!; val caixa = resumo()
+        assertEquals(PaymentMethod.CASH, antes.order.paymentMethod); assertTrue(antes.order.cashChangeForCents != null)
+
+        assertTrue(store.trocarPagamento("k1", PaymentMethod.CARD) is StatusChangeResult.Moved)
+        assertEquals("só a forma muda", antes.copy(order = antes.order.copy(paymentMethod = PaymentMethod.CARD, cashChangeForCents = null)), store.order("k1"))
+        assertTrue(store.trocarPagamento("k2", PaymentMethod.CASH) is StatusChangeResult.Moved)
+        val depois = resumo()
+        assertEquals(caixa.cashierTotalCents, depois.cashierTotalCents); assertEquals(caixa.cashierOrderCount, depois.cashierOrderCount)
+        val (k1, k2) = antes.order.totalCents to store.order("k2")!!.order.totalCents
+        assertEquals(mapOf(PaymentMethod.PIX to PaymentTotals(1, k2), PaymentMethod.CARD to PaymentTotals(0, 0L), PaymentMethod.CASH to PaymentTotals(1, k1)), caixa.byPayment)
+        assertEquals(mapOf(PaymentMethod.PIX to PaymentTotals(0, 0L), PaymentMethod.CARD to PaymentTotals(1, k1), PaymentMethod.CASH to PaymentTotals(1, k2)), depois.byPayment)
+        assertEquals("repetir o último segue a forma corrigida", Pagamento.CARTAO, store.order("k1")!!.comoUltimo().habitual!!.pagamento)
+
+        // O segundo toque da pressa e um pedido que não existe.
+        assertTrue(store.trocarPagamento("k1", PaymentMethod.CARD) is StatusChangeResult.Unchanged)
+        assertEquals(StatusChangeResult.NotFound, store.trocarPagamento("nada", PaymentMethod.CARD))
+        // Tocar na forma atual não apaga o troco que estava certo.
+        novo(gravar(entrega(), "k3")); entregar("k3")
+        assertTrue(store.trocarPagamento("k3", PaymentMethod.CASH) is StatusChangeResult.Unchanged); assertTrue(store.order("k3")!!.order.cashChangeForCents != null)
+    }
+
+    @Test fun soPedidoEntregueTrocaOPagamento() = runBlocking {
+        novo(gravar(entrega()))
+        for (s in listOf(OrderStatus.NEW, OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) {
+            if (s != OrderStatus.NEW) store.moveStatus("k1", s, agora + 1, null)
+            val antes = store.order("k1"); assertTrue("$s", store.trocarPagamento("k1", PaymentMethod.PIX) is StatusChangeResult.NotAllowed); assertEquals("$s", antes, store.order("k1"))
+        }
+        store.moveStatus("k1", OrderStatus.CANCELLED, agora + 2, "teste")
+        assertTrue(store.trocarPagamento("k1", PaymentMethod.PIX) is StatusChangeResult.NotAllowed)
+    }
+
+    @Test fun depoisDaTrocaACopiaAFilaEOApagarContinuamFuncionando() = runBlocking {
+        novo(gravar(entrega())); entregar(); store.trocarPagamento("k1", PaymentMethod.CARD); val trocado = store.order("k1")!!
+        val copia = LocalDataTransfer(db).exportJson(); store.trocarPagamento("k1", PaymentMethod.PIX)
+        LocalDataTransfer(db).restoreJson(copia); assertEquals(trocado, store.order("k1"))
+        // De volta à fila e entregue de novo, com a forma corrigida.
+        assertEquals(PaymentMethod.CARD, (store.voltarParaAFila("k1", agora + 3) as StatusChangeResult.Moved).order.paymentMethod)
+        assertTrue(store.trocarPagamento("k1", PaymentMethod.PIX) is StatusChangeResult.NotAllowed)
+        assertTrue(store.moveStatus("k1", OrderStatus.DELIVERED, agora + 4, null) is StatusChangeResult.Moved)
+        // Cliente apagado: a conta ainda se corrige, e nenhum dado dele volta.
+        db.orders().anonymizeClosedOrdersForClient("ana", "Cliente removido"); val limpo = store.order("k1")!!
+        assertTrue(store.trocarPagamento("k1", PaymentMethod.CASH) is StatusChangeResult.Moved)
+        assertEquals(limpo.copy(order = limpo.order.copy(paymentMethod = PaymentMethod.CASH)), store.order("k1"))
     }
 
     @Test fun copiaDeSegurancaLevaETrazOPedido() = runBlocking {

@@ -12,10 +12,13 @@ import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Temperature
 import com.barberflow.app.adega.domain.horaDoEncerramento
 import com.barberflow.app.adega.domain.summarizeOrders
+import com.barberflow.app.adega.domain.TaxasDeEntrega
+import com.barberflow.app.adega.domain.taxasDeEntrega
 import com.barberflow.app.clientesconversas.formatDiaMesCurto
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.cardapio.ParteDoPreparo
 import com.barberflow.app.cardapio.Recebimento
+import com.barberflow.app.cardapio.hora
 import com.barberflow.app.cardapio.preparoDaLinha
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.data.HandoffRow
@@ -118,7 +121,7 @@ internal data class OrderCardModel(
     val actions: List<OrderAction>,
     /** O que o cliente escreveu ("cortar em 12"). Vai em destaque: é o que mais se perde na correria. */
     val note: String? = null,
-    /** "Prometido até 12:25", só com o pedido em andamento. */
+    /** "Prometido até 12:25" até sair; na rua, só depois da hora: "Prometido até 12h25. Já chegou?". */
     val promise: String? = null,
     val late: Boolean = false,
 ) {
@@ -159,6 +162,8 @@ internal data class OrdersBoard(
     val closedToday: List<OrderWithItems>,
     /** Aceitos em outro dia da casa, há mais de 12 h, que ninguém marcou como entregues. */
     val forgotten: List<Order> = emptyList(),
+    /** "17 entregas · R$ 85 de taxa" do dia da casa. */
+    val taxas: String? = null,
 )
 
 internal fun orderCardModel(
@@ -235,6 +240,9 @@ internal fun orderCardModel(
 
     val until = o.previsaoAte?.takeIf { o.status == OrderStatus.NEW || o.status == OrderStatus.ACCEPTED }
     val late = until != null && nowEpochMs > until
+    // O entregador já saiu: não é atraso da cozinha, é a casa lembrar de conferir e tocar em "Entregue".
+    val jaChegou = o.previsaoAte?.takeIf { o.status == OrderStatus.OUT_FOR_DELIVERY && !o.isPickup && nowEpochMs > it }
+        ?.let { "Prometido até ${hora(Instant.ofEpochMilli(it), zone)}. Já chegou?" }
 
     return OrderCardModel(
         orderId = o.id,
@@ -253,7 +261,7 @@ internal fun orderCardModel(
             // Pedido feito às 8h para as 11h: sem o começo da faixa, a cozinha acharia que é para agora.
             val from = o.previsaoDe?.takeIf { de -> de < it && !late }
             (if (late) "ATRASADO: prometido " else "Prometido ") + (if (from == null) "até " else "entre ${formatClockTime(from, zone)} e ") + formatClockTime(it, zone)
-        },
+        } ?: jaChegou,
         late = late,
     )
 }
@@ -342,7 +350,7 @@ internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: Zone
         if (o.hasLocationPin) add("Localização na conversa")
     }.joinToString("\n")
 
-    val paymentLine = when (o.paymentMethod) {
+    val paymentLine = if (!o.status.isOpen) pagamentoEncerrado(o) else when (o.paymentMethod) {
         PaymentMethod.PIX -> if (o.isPickup) "Pix — CONFERIR NO BANCO ANTES DE ENTREGAR" else "Pix — CONFERIR NO BANCO ANTES DE SAIR"
         PaymentMethod.CARD -> if (o.isPickup) "Cartão na maquininha" else "Cartão na maquininha (levar maquininha)"
         PaymentMethod.CASH -> {
@@ -379,6 +387,19 @@ internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: Zone
         documentWarning = documentWarning,
         primaryAction = primaryAction,
     )
+}
+
+internal fun nomeDoPagamento(forma: PaymentMethod): String = when (forma) {
+    PaymentMethod.PIX -> "Pix"
+    PaymentMethod.CARD -> "Cartão"
+    PaymentMethod.CASH -> "Dinheiro"
+}
+
+/** Encerrado, não há mais o que conferir, levar nem separar: fica como foi pago, ou o Pix a devolver. */
+private fun pagamentoEncerrado(o: Order): String = when (o.paymentMethod) {
+    PaymentMethod.PIX -> if (o.status == OrderStatus.CANCELLED) "Pix. Se o cliente já pagou, devolva ${AdegaMoney.format(o.totalCents)}." else "Pix"
+    PaymentMethod.CARD -> if (o.status == OrderStatus.CANCELLED) "Cartão" else "Cartão na maquininha"
+    PaymentMethod.CASH -> "Dinheiro" + (o.changeDueCents?.takeIf { o.status == OrderStatus.DELIVERED }?.let { " · troco de ${AdegaMoney.format(it)}" } ?: "")
 }
 
 /**
@@ -430,10 +451,18 @@ internal fun buildOrdersBoard(rawOrders: List<OrderWithItems>, nowEpochMs: Long,
         newCount = queue.count { it.order.status == OrderStatus.NEW },
         queue = queue,
         closedToday = closedToday,
+        taxas = textoDasTaxas(taxasDeEntrega(orders.map { it.order }, businessDate, zone)),
         forgotten = queue.map { it.order }.filter {
             it.status != OrderStatus.NEW && it.createdAt < window.fromEpochMs && !OpenOrderPolicy.counts(it, nowEpochMs)
         },
     )
+}
+
+/** `null` = nenhuma entrega (dia só de retirada). */
+internal fun textoDasTaxas(taxas: TaxasDeEntrega): String? {
+    if (taxas.entregas == 0) return null
+    val quantas = if (taxas.entregas == 1) "1 entrega" else "${taxas.entregas} entregas"
+    return if (taxas.totalCents == 0L) "$quantas, sem taxa cobrada" else "$quantas · ${AdegaMoney.formatShort(taxas.totalCents)} de taxa"
 }
 
 internal fun cashierCardModel(summary: OrdersTodaySummary): CashierCardModel {

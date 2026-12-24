@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.barberflow.app.adega.domain.DiaDeVenda
 import com.barberflow.app.adega.domain.Order
+import com.barberflow.app.adega.domain.taxasDeEntrega
 import com.barberflow.app.clientesconversas.formatDiaMesCurto
 import com.barberflow.app.messaging.OrderAlerts
 import java.time.Instant
@@ -47,6 +48,7 @@ internal data class UltimoDiaModel(
     val resumo: String,
     val dia: String,
     val porPagamento: String,
+    val taxas: String?,
     val periodo: String,
     val cancelados: String?,
 )
@@ -61,6 +63,7 @@ internal fun ultimoDiaModel(venda: DiaDeVenda, nowEpochMs: Long, zone: ZoneId): 
         resumo = (if (caixa.orderCount == 1) "1 pedido" else "${caixa.orderCount} pedidos") + " · ${caixa.totalText}",
         dia = formatTodayDateHeader(venda.dia).lowercase().replaceFirstChar { it.uppercase() },
         porPagamento = caixa.breakdown,
+        taxas = textoDasTaxas(taxasDeEntrega(venda.pedidos, venda.dia, zone)),
         periodo = "Das 6h de $semana às 6h de ${diaDaSemana(venda.dia.plusDays(1))}.",
         cancelados = when (val quantos = venda.resumo.cancelledCount) {
             0 -> null
@@ -124,6 +127,7 @@ internal fun FolhaDoUltimoDia(model: UltimoDiaModel, pedidos: List<Order>, onFec
                     Text(model.dia, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.semantics { heading() })
                     Text(model.resumo, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
                     Text(model.porPagamento, style = MaterialTheme.typography.bodyMedium)
+                    model.taxas?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                     Text(model.periodo, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     model.cancelados?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }

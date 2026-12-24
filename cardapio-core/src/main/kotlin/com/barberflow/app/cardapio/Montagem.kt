@@ -239,30 +239,39 @@ internal fun lerVarias(m: Montagem, baloes: List<String>): Resposta {
 /** A quantidade que o robô perguntou "é isso mesmo?", se a tela ainda é a da pergunta. */
 private fun aEspera(m: Montagem): List<Int>? = m.aConfirmar.takeIf { it.isNotEmpty() && it.size == if (m.tela == Tela.QUANTAS) m.escolhidos.size else 1 }
 
-private val SIM_NA_FRENTE = Regex("^\\s*(sim|isso( mesmo)?|certo|ok)\\b[\\s,.!]*", RegexOption.IGNORE_CASE)
+/** "sim", "isso mesmo", "certo" e "ok" na frente, até quatro seguidos ("ok, isso mesmo"). Sem teto, o grupo repetido estoura a pilha. */
+private val SIM_NA_FRENTE = Regex("^\\s*(?:(?:sim|isso(?: mesmo)?|certo|ok)\\b[\\s,.!]*){1,4}", RegexOption.IGNORE_CASE)
+/** "não, 1": o que vale vem depois. */
+private val NAO_NA_FRENTE = Regex("^\\s*n[aã]o\\b[\\s,.!]*", RegexOption.IGNORE_CASE)
+private val SIM_OU_NAO = setOf("sim", "isso", "mesmo", "certo", "ok", "nao", "so", "quero")
+private val NAO_E_LETRA_NEM_NUMERO = Regex("[^a-z0-9]+")
 private val NAO_SOZINHO = Regex("\\s*n[aã]o[\\s.!]*", RegexOption.IGNORE_CASE)
 
 /** [unidades]: escreveu "10 unidades" onde o nome já conta peças. O número vem lido, mas não entra sem confirmar. */
-internal data class LidaQuantidade(val resposta: Resposta, val unidades: Boolean = false)
+internal data class LidaQuantidade(val resposta: Resposta, val unidades: Boolean = false, val negado: Boolean = false)
 
 /**
  * A resposta de uma tela de quantidade. Com a pergunta na tela, "sim" ou "ok" repetem o que foi perguntado, "sim, 3" e "só 3" valem 3, e
- * "não" sozinho sai como [Resposta.Nenhum].
+ * "não" sozinho sai como [Resposta.Nenhum]. "Não, 3" também vale 3, marcado como [LidaQuantidade.negado].
  */
 internal fun lerQuantidadeDaTela(m: Montagem, baloes: List<String>, contaPecas: Boolean): LidaQuantidade {
     val esperadas = if (m.tela == Tela.QUANTAS) m.escolhidos.size else 1
     val espera = aEspera(m)
     var ditos = baloes
+    var negado = false
     if (espera != null) {
         if (baloes.isNotEmpty() && baloes.all(NAO_SOZINHO::matches)) return LidaQuantidade(Resposta.Nenhum)
-        ditos = baloes.map { it.replace(SIM_NA_FRENTE, "") }.filter { it.isNotBlank() }
-        if (ditos.isEmpty() && baloes.any(SIM_NA_FRENTE::containsMatchIn)) return LidaQuantidade(Resposta.Numeros(espera))
+        negado = baloes.firstOrNull()?.let(NAO_NA_FRENTE::containsMatchIn) == true
+        // Depois do "não", "sim" não vale sim: só o número.
+        ditos = (if (negado) listOf(baloes.first().replace(NAO_NA_FRENTE, "")) + baloes.drop(1) else baloes.map { it.replace(SIM_NA_FRENTE, "") })
+            .filter { it.isNotBlank() }
+        if (!negado && ditos.isEmpty() && baloes.any(SIM_NA_FRENTE::containsMatchIn)) return LidaQuantidade(Resposta.Numeros(espera))
         ditos = ditos.map(::semSoEQuero)
     }
     val lida = lerQuantidades(ditos, esperadas, contaPecas)
-    if (lida !is Resposta.Ruim || !contaPecas || ditos.none(::escreveuUnidades)) return LidaQuantidade(lida)
+    if (lida !is Resposta.Ruim || !contaPecas || ditos.none(::escreveuUnidades)) return LidaQuantidade(lida, negado = negado)
     val semAPalavra = lerQuantidades(ditos, esperadas, contaPecas = false)
-    return if (semAPalavra is Resposta.Numeros) LidaQuantidade(semAPalavra, unidades = true) else LidaQuantidade(lida)
+    return if (semAPalavra is Resposta.Numeros) LidaQuantidade(semAPalavra, unidades = true, negado = negado) else LidaQuantidade(lida, negado = negado)
 }
 
 internal class Motor(private val casa: CasaNoTurno) {
@@ -368,9 +377,15 @@ internal class Motor(private val casa: CasaNoTurno) {
 
     /** As telas de quantidade: o número é sempre quantidade, nunca opção. Depois do "10 vezes mesmo?", o que vier direito entra. */
     private fun quantidade(m: Montagem, baloes: List<String>): Passo {
-        val (lida, unidades) = lerQuantidadeDaTela(m, baloes, contaPecas(m, c))
+        val (lida, unidades, negado) = lerQuantidadeDaTela(m, baloes, contaPecas(m, c))
         val respondeu = aEspera(m) != null
+        // "Não, 10" para quem perguntou 10: não dá para saber o que ele quer, e nada entra.
+        if (negado && lida is Resposta.Numeros && lida.valores == m.aConfirmar) return perguntarSeEIsso(m, lida.valores)
         if (respondeu && unidades) return naoEntendi(m, MotivoRuim.NAO_ENTENDI, aviso = Avisos.SO_AS_VEZES)
+        // "Sem cebola" no "10 vezes mesmo?": não vira recado aqui, e o cliente precisa saber disso.
+        if (respondeu && lida is Resposta.Ruim && lida.motivo == MotivoRuim.NAO_ENTENDI && pareceFrase(baloes)) {
+            return naoEntendi(m, lida.motivo, aviso = "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${Avisos.SO_AS_VEZES}")
+        }
         return when (lida) {
             Resposta.Menu -> Passo.MenuPrincipal(m.semPendencia())
             is Resposta.Ruim -> naoEntendi(m, if (umaSo(m, lida.motivo)) MotivoRuim.PASSOU else lida.motivo)
@@ -379,6 +394,13 @@ internal class Motor(private val casa: CasaNoTurno) {
             is Resposta.Numeros ->
                 if (m.tela == Tela.QUANTAS) quantas(m, lida.valores, respondeu, unidades) else mudarQuantidade(m, lida.valores.single(), respondeu, unidades)
         }
+    }
+
+    /** Duas palavras ou mais, sem ser pergunta nem só "não, isso mesmo": é recado, e não um número errado. */
+    private fun pareceFrase(baloes: List<String>): Boolean {
+        val dito = baloes.joinToString(" ").trimEnd()
+        val palavras = nomeSimples(dito).split(NAO_E_LETRA_NEM_NUMERO).filter { p -> p.any { it.isLetter() } }
+        return !dito.endsWith('?') && palavras.size >= 2 && palavras.any { it !in SIM_OU_NAO }
     }
 
     /** A pergunta sai como tela nova: o "10" mandado de novo antes de ele a ler não confirma. */

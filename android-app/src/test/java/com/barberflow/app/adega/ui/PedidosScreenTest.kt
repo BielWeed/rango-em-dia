@@ -579,7 +579,7 @@ class PedidosScreenTest : ShellHarness() {
         val activity = launch(null)
         activity.shows("1 pedido de outro dia continua aberto.", "Foi entregue")
         activity.click("Foi entregue")
-        activity.shows("O pedido #1 foi entregue?")
+        activity.shows("O pedido #1 foi entregue?", "A venda já está no dia em que você aceitou. Se algum não saiu, cancele no próprio pedido.")
         assertEquals("um toque sozinho não vende nada", OrderStatus.ACCEPTED, runBlocking { OrderStore(db).order(created.order.id) }?.order?.status)
         activity.click("Sim, foi entregue")
         assertEquals(OrderStatus.DELIVERED, awaitDb({ OrderStore(db).order(created.order.id) }, { it?.order?.status == OrderStatus.DELIVERED })?.order?.status)
@@ -597,7 +597,7 @@ class PedidosScreenTest : ShellHarness() {
         val activity = launch(null)
         activity.shows("Nenhum pedido em andamento", "Ontem, quarta 16", "1 pedido · R$ 89,90", "Ver")
         activity.click("Ver")
-        activity.shows("Quarta, 16 de dezembro", "Pix R$ 0 · Cartão R$ 0 · Dinheiro R$ 89,90", "Das 6h de quarta às 6h de quinta.", "Ana Paula", "Fechar")
+        activity.shows("Quarta, 16 de dezembro", "Pix R$ 0 · Cartão R$ 0 · Dinheiro R$ 89,90", "1 entrega · R$ 6 de taxa", "Das 6h de quarta às 6h de quinta.", "Ana Paula", "Fechar")
         activity.click("Ana Paula")
         activity.shows("Rua das Flores, 120")
         activity.doesNotShow("Voltar para a fila")
@@ -1068,9 +1068,11 @@ class PedidosScreenTest : ShellHarness() {
 
         activity.click("+15 min")
         awaitDb({ db.restaurante().casa()?.atrasoMinutes }) { it == 15 }
-        activity.shows("Prazo com 15 min a mais até o fim deste horário.", "Tirar os 15 min a mais")
+        activity.shows("Pedidos novos com 15 min a mais até o fim deste horário.", "Tirar os 15 min a mais"); activity.doesNotShow("Quem já pediu")
+        runBlocking { createAnaCashOrder() }; activity.shows("Ana Paula")
         activity.click("+30 min")
         awaitDb({ db.restaurante().casa()?.atrasoMinutes }) { it == 45 }
+        activity.shows("Pedidos novos com 45 min a mais até o fim deste horário. Quem já pediu continua com a hora que recebeu.")
         val apertada = runBlocking { lojaRepo.loja("cli-ana", fixedNow) }
         assertEquals(normal.entrega?.comAtraso(45), apertada.entrega); assertEquals(normal.retirada?.comAtraso(45), apertada.retirada)
         val fim = runBlocking { db.restaurante().casa()?.atrasoAte }!!
@@ -1447,7 +1449,7 @@ class PedidosScreenTest : ShellHarness() {
         val activity = launch(null)
         activity.shows("VENDIDO", "R$ 89,90", "Ver todos")
         activity.click("Ver todos")
-        activity.shows("Encerrados hoje · 1", "ENTREGUE", "Ana Paula")
+        activity.shows("Encerrados hoje · 1", "Hoje: 1 entrega · R$ 6 de taxa", "ENTREGUE", "Ana Paula")
         activity.click("Ana Paula")
         activity.shows("Voltar para a fila", "Fechar")
 
@@ -1512,6 +1514,8 @@ class PedidosScreenTest : ShellHarness() {
         activity.shows("Ver todos")
         activity.click("Ver todos")
         activity.shows("Encerrados hoje · 2", "Marcos Silva", "Ana Paula")
+        // Uma retirada e um cancelado: não houve entrega a somar.
+        activity.doesNotShow("de taxa"); activity.doesNotShow("sem taxa")
 
         // Pedido cancelado não mostra "Voltar para a fila".
         activity.click("Marcos Silva")

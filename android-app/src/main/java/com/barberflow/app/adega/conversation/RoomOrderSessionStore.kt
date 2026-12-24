@@ -1,6 +1,7 @@
 package com.barberflow.app.adega.conversation
 
 import androidx.room.withTransaction
+import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.conversation.ConversationMenuEntity
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ConversationPreferencesEntity
@@ -101,7 +102,8 @@ class RoomOrderSessionStore(
         /**
          * Na volta do atendimento humano, guarda o carrinho do restaurante dentro do prazo, esteja a conversa em `HANDOFF` ou
          * no meio do pedido (a casa respondeu pelo WhatsApp e o robô se calou),
-         * com o `updatedAt` original (voltar não estica as 2 horas). Vencido ou sem carrinho, apaga a sessão.
+         * com o `updatedAt` original (voltar não estica as 2 horas). Sem carrinho nem recado sobra só a marca de que a conversa já está nos números
+         * da casa, no mesmo prazo, para ela não contar duas vezes. Vencido, ou sem nada disso, apaga a sessão.
          */
         internal suspend fun retomarOuApagar(
             db: AppDatabase,
@@ -111,9 +113,16 @@ class RoomOrderSessionStore(
         ) {
             val active = sessaoNoPrazo(db, conversationId, expectedClientId, now)
             // O recado sem item ainda (a alergia dita na primeira lista) também espera o "0".
-            if (active != null && active.second.pedido.let { it.montagem.carrinho.isNotEmpty() || it.observacao.isNotEmpty() }) {
+            val guarda = active != null && active.second.pedido.let { it.montagem.carrinho.isNotEmpty() || it.observacao.isNotEmpty() }
+            if (active != null && (guarda || active.second.naConta)) {
                 val (session, state) = active
-                val resumed = OrderConversationState(step = OrderStep.START, orderKey = UUID.randomUUID().toString(), pedido = state.pedido.guardado())
+                val resumed = OrderConversationState(
+                    step = OrderStep.START,
+                    orderKey = UUID.randomUUID().toString(),
+                    pedido = if (guarda) state.pedido.guardado() else Pedido(),
+                    naConta = state.naConta,
+                    comecouComFrase = state.comecouComFrase,
+                )
                 RoomOrderSessionStore(db).save(conversationId, session.clientId, resumed, session.updatedAt)
             } else {
                 db.dao().deleteConversation(conversationId)

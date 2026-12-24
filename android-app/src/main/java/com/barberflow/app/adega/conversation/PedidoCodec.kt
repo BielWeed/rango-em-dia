@@ -39,6 +39,7 @@ object PedidoCodec {
         .put("enderecoConferido", p.enderecoConferido)
         .put("comTroco", p.comTroco)
         .put("observacao", p.observacao)
+        .seTiver("fraseDoComeco", p.fraseDoComeco.ifEmpty { null })
         .put("igualRespondido", p.igualRespondido)
         .seTiver("recebimento", p.recebimento?.name)
         .seTiver("bairroId", p.bairroId)
@@ -65,6 +66,7 @@ object PedidoCodec {
             comTroco = json.sim("comTroco"),
             trocoCents = if (json.tem("trocoCents")) json.dinheiro("trocoCents") else null,
             observacao = json.texto("observacao"),
+            fraseDoComeco = if (json.tem("fraseDoComeco")) json.texto("fraseDoComeco") else "",
             igualRespondido = json.sim("igualRespondido"),
             visto = if (json.tem("visto")) json.objeto("visto").let { Visto(it.dinheiro("taxaCents"), it.dinheiro("totalCents")) } else null,
         ).also { require(it.parte != Parte.RESUMO || it.visto != null) { "resumo sem total" } }

@@ -55,8 +55,9 @@ internal object PedidoEsperando {
      */
     suspend fun aoLigar(context: Context, db: AppDatabase, agora: Long = System.currentTimeMillis()) {
         try {
-            val parados = db.orders().waitingOrdersSince(agora - RECENTE_MS)
-            if (parados.isNotEmpty()) tocar(context, parados, agora)
+            // O recente decide se toca; o aviso conta todos os que esperam, com a espera do mais antigo.
+            val parados = db.orders().waitingOrdersSince(agora - JANELA_MS)
+            if (parados.any { it.createdAt >= agora - RECENTE_MS }) tocar(context, parados, agora)
         } catch (error: Exception) {
             Log.w(TAG, "não consegui conferir os pedidos ao ligar: ${error.javaClass.simpleName}")
         }
@@ -70,9 +71,9 @@ internal object PedidoEsperando {
      */
     suspend fun aoVoltar(context: Context, db: AppDatabase, agora: Long = System.currentTimeMillis()) {
         try {
-            val parados = db.orders().waitingOrdersSince(agora - RECENTE_MS)
+            val parados = db.orders().waitingOrdersSince(agora - JANELA_MS)
             val ultimo = marca(context).getLong(ULTIMO, 0L).takeIf { it <= agora } ?: 0L
-            if (parados.any { p -> ESPERAS_MS.any { p.createdAt + it > ultimo && p.createdAt + it <= agora } }) tocar(context, parados, agora)
+            if (parados.filter { it.createdAt >= agora - RECENTE_MS }.any { p -> ESPERAS_MS.any { p.createdAt + it > ultimo && p.createdAt + it <= agora } }) tocar(context, parados, agora)
         } catch (error: Exception) {
             Log.w(TAG, "não consegui conferir os pedidos na volta: ${error.javaClass.simpleName}")
         }

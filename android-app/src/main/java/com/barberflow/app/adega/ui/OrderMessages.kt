@@ -146,10 +146,11 @@ internal object OrderMessages {
         return blocks.joinToString("\n\n")
     }
 
-    /** "Avisar cliente" logo depois de aceitar: o robô prometeu que a casa ia conferir e avisar. Hora que já passou não se promete. */
+    /** "Avisar cliente" logo depois de aceitar: o robô prometeu que a casa ia conferir e avisar. Hora que já passou não se promete: pede desculpa. */
     fun customerAcceptedText(order: OrderWithItems, zone: ZoneId, now: Long): String {
         val o = order.order
         val nome = firstNameOf(o.customerNameSnapshot).let { if (it.isEmpty()) "" else ", $it" }
+        if (o.previsaoAte != null && now > o.previsaoAte) return "*Seu pedido #${o.orderNumber} está em preparo$nome.*\nPassou da hora prevista. Desculpe a demora."
         val previsao = o.previsaoAte?.takeIf { it > now }?.let { "\n${if (o.isPickup) "Pronto" else "Entrega"} ${faixa(o.previsaoDe?.let(Instant::ofEpochMilli), Instant.ofEpochMilli(it), zone)}." }.orEmpty()
         return "*Seu pedido #${o.orderNumber} foi aceito$nome!*\nJá está em preparo.$previsao"
     }

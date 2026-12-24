@@ -63,6 +63,8 @@ data class Pedido(
     val igualRespondido: Boolean = false,
     /** Taxa e total que o último resumo mostrou. O "1" só fecha se ainda forem os mesmos. */
     val visto: Visto? = null,
+    /** A frase do começo, quando pedia algo especial ("sem cebola"): só volta para o cliente, no resumo. Nunca vai para a casa. */
+    val fraseDoComeco: String = "",
 )
 
 data class Visto(val taxaCents: Long, val totalCents: Long)
@@ -164,9 +166,11 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             is Passo.Conferido -> {
                 val mudou = passo.mudancas.map(Avisos::mudanca)
                 // Só agora o repetido toma o lugar do pedido que estava começado: desistir no meio não perde nada.
-                // A alergia dita nesta conversa é do cliente, e não do carrinho que saiu.
+                // A alergia dita nesta conversa é do cliente, e não do carrinho que saiu: o recado que fala de saúde vai inteiro. A frase do começo
+                // também fica: o resumo lembra dela.
                 val limpo = if (passo.repetindo) {
-                    Pedido(novo.montagem, temLocalizacao = novo.semEndereco().temLocalizacao, observacao = novo.observacao.split("; ").filter(::falaDeSaude).joinToString("; "))
+                    val recado = novo.observacao.takeIf { ALERGIA_INCOMPLETA in it || falaDeSaude(it) }.orEmpty()
+                    Pedido(novo.montagem, temLocalizacao = novo.semEndereco().temLocalizacao, observacao = recado, fraseDoComeco = novo.fraseDoComeco)
                 } else novo
                 // No pedido repetido, o cliente precisa ver o carrinho que mudou antes de seguir. Na conferência do resumo, vê o resumo.
                 if (passo.repetindo && mudou.isNotEmpty()) carrinho(limpo, mudou) else seguir(limpo, mudou, refeita = true)
@@ -309,6 +313,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (p.parte == Parte.BAIRRO && escritoNaLista.any { it.isLetter() }) bairroPeloNome(escritoNaLista)?.let { return escolher(p, "bairro:${it.id}") }
         // Escolheu "Entregar" sem querer: na lista de bairros, "vou buscar" ainda troca.
         if (p.parte == Parte.BAIRRO && querRetirar(escritoNaLista)) return retirar(p)
+        if (p.parte in PARTES_QUE_OUVEM_A_RETIRADA && retiradaComItem(escritoNaLista)) return retirarSemMudarOsItens(p)
         if (p.parte == Parte.MONTANDO) perguntaDeOpcao(p, ditos)?.let { return it }
         val baloes = peloNome(p, ditos)
         if (p.parte == Parte.MONTANDO) return ensinaACasa(daMontagem(p, responder(p.montagem, baloes, loja.casa)), ditos)
@@ -342,7 +347,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                     val semTroco = p.mostrados.indexOf("pagar:DINHEIRO") + 1; val comTroco = p.mostrados.indexOf("pagar:DINHEIRO+troco") + 1
                     val dinheiro = p.parte == Parte.PAGAMENTO && semTroco > 0 && comTroco > 0 && nomeSimples(escrito).let { "dinheiro" in it || "troco" in it }
                     val recado = p.parte == Parte.RESUMO && pareceRecado(escrito)
-                    val mudar = p.parte == Parte.RESUMO && mudaOPedido(nomeSimples(escrito), loja.casa.cardapio)
+                    val mudar = p.parte == Parte.RESUMO && mudaOPedido(nomeSimples(escrito), loja.casa.cardapio, p.montagem.carrinho)
                     val fechar = p.parte == Parte.RESUMO && QUER_FECHAR.matches(nomeSimples(escrito))
                     naoEntendi(p, if (mudar) TelasDoFechamento.paraMudarOPedido(p.mostrados.indexOf("itens") + 1)
                         else if (fechar) TelasDoFechamento.paraConfirmar(p.mostrados.indexOf("confirmar") + 1) else if (recado) TelasDoFechamento.paraMandarRecado(p.mostrados.indexOf("observacao") + 1) else if (bairro && perguntaNaListaDeBairros(escrito)) TextosDaCasa.NAO_SEI else if (bairro) fora.takeIf { bairroDoComeco(escrito) == null } else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
@@ -399,6 +404,20 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
     private fun retirar(p: Pedido): Andamento =
         if (Recebimento.RETIRADA in jeitos) escolher(p, "receber:${Recebimento.RETIRADA.name}") else naoEntendi(p, TextosDaCasa.SEM_RETIRADA)
+
+    /** "Vou buscar, 2 marmitas": o primeiro trecho é a retirada e o resto é só quantidade e item. */
+    private fun retiradaComItem(escrito: String): Boolean = nomeSimples(escrito).let { dito ->
+        FIM_DE_TRECHO.findAll(dito).any { loja.falaDeRetirar(dito.substring(0, it.range.first)) && soQuantidadeEItem(dito.substring(it.range.last + 1), loja.casa.cardapio) }
+    }
+
+    /** Troca para retirada, mas nada entra no carrinho sozinho: diz por onde mudar o pedido. Casa sem retirada só explica. */
+    private fun retirarSemMudarOsItens(p: Pedido): Andamento {
+        if (Recebimento.RETIRADA !in jeitos) return retirar(p)
+        val a = if (p.recebimento == Recebimento.RETIRADA) mostrar(p) else retirar(p)
+        if (a !is Andamento.Falar) return a
+        val como = if (a.pedido.parte == Parte.RESUMO) TelasDoFechamento.paraMudarOPedido(a.pedido.mostrados.indexOf("itens") + 1) else TelasDoFechamento.MUDE_NO_RESUMO
+        return a.copy(fala = a.fala.copy(avisos = listOf("${TelasDoFechamento.ITENS_IGUAIS} $como") + a.fala.avisos))
+    }
 
     /**
      * Quem escreve "calabresa", "pix" ou "pronto" escolheu o que está na lista que acabou de ler. Vale o nome inteiro, ou o começo dele, e só
@@ -606,8 +625,10 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         p.recebimento == Recebimento.ENTREGA && querRetirar(escrito) -> retirar(p)
         QUER_DESISTIR.matches(nomeSimples(escrito)) -> voltaAoResumo(p) { TelasDoFechamento.PARA_DESISTIR }
         VOU_PAGAR_COM.matches(nomeSimples(escrito)) -> pagarDeOutroJeito(p, nomeSimples(escrito))
-        MUDA_ENDERECO_OU_PAGAMENTO.containsMatchIn(nomeSimples(escrito)) -> voltaAoResumo(p) { telas.paraMudar(it) }
-        mudaOPedido(nomeSimples(escrito), loja.casa.cardapio) -> voltaAoResumo(p) { "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${TelasDoFechamento.paraMudarOPedido(it.indexOf("itens") + 1)}" }
+        // "Muda o endereço, a de ontem veio fria": sem dizer que não anotou, a queixa sumia calada.
+        MUDA_ENDERECO_OU_PAGAMENTO.containsMatchIn(nomeSimples(escrito)) -> voltaAoResumo(p) { "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${telas.paraMudar(it)}" }
+        // A frase do começo copiada aqui não muda o pedido: ele já foi montado, e o recado dela não pode se perder.
+        nomeSimples(escrito) != nomeSimples(p.fraseDoComeco) && mudaOPedido(nomeSimples(escrito), loja.casa.cardapio, p.montagem.carrinho) -> voltaAoResumo(p) { "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${TelasDoFechamento.paraMudarOPedido(it.indexOf("itens") + 1)}" }
         falaDeTroco(p, escrito) -> trocoNaObservacao(p, escrito)
         escrito.none { it.isLetter() } -> naoEntendi(p, TelasDoFechamento.OBSERVACAO_RUIM)
         else -> somaRecado(p.observacao, escrito)?.let { seguir(p.copy(observacao = it)) } ?: naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
@@ -719,7 +740,8 @@ fun ordemNoEndereco(escrito: String, loja: LojaNoTurno): Boolean =
     nomeSimples(escrito).let { it in QUER_VOLTAR || loja.falaDeRetirar(it) }
 
 /** Na casa sem retirada, "Retiro" sozinho é nome de bairro. */
-private fun LojaNoTurno.falaDeRetirar(nome: String): Boolean = PARA_RETIRAR.matches(nome) && (retirada != null || (temEntrega && nome != "retiro"))
+private fun LojaNoTurno.falaDeRetirar(nome: String): Boolean =
+    PARA_RETIRAR.matches(nome) && (retirada != null || (temEntrega && SEM_O_OK.replace(nome, "") != "retiro"))
 
 /** Na pergunta do endereço: quer a pergunta de antes. */
 private val QUER_VOLTAR = setOf("voltar", "volta", "voltar para o bairro", "mudar o bairro", "mudar bairro", "bairro errado")
@@ -781,16 +803,47 @@ private val SEMPRE_ITEM = listOf("marmita", "pizza", "coca", "refri", "refrigera
 private val NAO_E_PALAVRA = Regex("[^a-z0-9]+")
 
 /**
- * [dito] já em [nomeSimples]. "Manda um limão" e "tira o suco da geladeira" são recado: só é mudança de pedido o que nomeia um item ou uma
- * categoria desta casa (o nome inteiro, no singular ou no plural) ou uma das comidas de [SEMPRE_ITEM].
+ * [dito] já em [nomeSimples]. "Manda um limão" e "tira o feijão" são recado. Para pôr, vale o que nomeia um item ou uma categoria desta casa
+ * (o nome inteiro, no singular ou no plural) ou uma das comidas de [SEMPRE_ITEM]; para tirar, só o que já está no carrinho.
  */
-private fun mudaOPedido(dito: String, cardapio: CardapioDaCasa): Boolean {
+private fun mudaOPedido(dito: String, cardapio: CardapioDaCasa, carrinho: List<LinhaDoCarrinho>): Boolean {
     if (MEXE_NO_PEDIDO.containsMatchIn(dito)) return true
-    val achado = PEDE_MAIS.find(dito) ?: PEDE_PARA_TIRAR.find(dito) ?: return false
-    fun palavras(texto: String) = texto.split(NAO_E_PALAVRA).filter { it.isNotEmpty() }.map { if (it.endsWith("oes")) it.dropLast(3) + "ao" else it.removeSuffix("s") }
+    PEDE_MAIS.find(dito)?.let { achado ->
+        val resto = palavras(dito.substring(achado.range.last + 1))
+        return nomesDeItem(cardapio).any { resto.take(it.size) == it }
+    }
+    val achado = PEDE_PARA_TIRAR.find(dito) ?: return false
     val resto = palavras(dito.substring(achado.range.last + 1))
-    val nomes = cardapio.itens.filter { it.ativo }.map { it.nome } + cardapio.categorias.filter { it.ativa }.map { it.nome } + SEMPRE_ITEM
-    return nomes.map { palavras(nomeSimples(it)) }.any { it.isNotEmpty() && resto.take(it.size) == it }
+    val noCarrinho = carrinho.flatMap { linha ->
+        val item = cardapio.itens.firstOrNull { it.id == linha.itemId }
+        listOfNotNull(linha.retrato.nome, item?.nome, cardapio.categorias.firstOrNull { it.id == item?.categoriaId }?.nome)
+    }.map { palavras(nomeSimples(it)) }.filter { it.isNotEmpty() }
+    return noCarrinho.any { resto.take(it.size) == it } ||
+        SEMPRE_ITEM.any { comida -> resto.firstOrNull() == comida && noCarrinho.any { nome -> nome.any { it.startsWith(comida) } } }
+}
+
+private fun palavras(texto: String): List<String> =
+    texto.split(NAO_E_PALAVRA).filter { it.isNotEmpty() }.map { if (it.endsWith("oes")) it.dropLast(3) + "ao" else it.removeSuffix("s") }
+
+private fun nomesDeItem(cardapio: CardapioDaCasa): List<List<String>> =
+    (cardapio.itens.filter { it.ativo }.map { it.nome } + cardapio.categorias.filter { it.ativa }.map { it.nome } + SEMPRE_ITEM)
+        .map { palavras(nomeSimples(it)) }.filter { it.isNotEmpty() }
+
+private val QUANTIDADE_DITA = Regex("\\d{1,2}|um|uma|doi|dois|dua|duas|tre|tres|quatro|cinco")
+private val FIM_DE_TRECHO = Regex("[,.;!\\n]+ *")
+
+/** "2 marmitas", "uma marmita e 2 cocas": quantidade e nome de item, e mais nada. */
+private fun soQuantidadeEItem(dito: String, cardapio: CardapioDaCasa): Boolean {
+    val nomes = nomesDeItem(cardapio).sortedByDescending { it.size }
+    var resto = palavras(dito)
+    do {
+        if (resto.firstOrNull()?.let { QUANTIDADE_DITA.matches(it) } != true) return false
+        resto = resto.drop(1)
+        val nome = nomes.firstOrNull { resto.take(it.size) == it } ?: return false
+        resto = resto.drop(nome.size)
+        if (resto.firstOrNull() == "e") resto = resto.drop(1)
+    } while (resto.isNotEmpty())
+    return true
 }
 private val QUER_FECHAR = Regex(
     "((sim|ok|entao|isso)[,.!]? )?(pode (mandar|fechar|enviar|confirmar|finalizar)|isso mesmo|isso ai|tudo certo|(ta|esta) tudo certo|perfeito|fechado|fechou|correto" +
@@ -835,6 +888,8 @@ fun trocoJuntoDe(p: Pedido, texto: String, loja: LojaNoTurno): Pair<Pedido, Stri
 
 /** O recado novo entra junto do que já havia, e o repetido não entra de novo. `null`: passaria do limite. */
 private fun somaRecado(antes: String, novo: String, limite: Int = limiteDoRecado("$antes; $novo")): String? {
+    // A marca de corte não é trecho do recado: sai antes de qualquer conta e volta uma vez, no fim.
+    if (ALERGIA_INCOMPLETA in antes) return somaRecado(semMarca(antes), novo, MAX_SAUDE - ALERGIA_INCOMPLETA.length - 1)?.let { "$it $ALERGIA_INCOMPLETA" }
     val dito = nomeSimples(novo)
     return when {
         antes.isEmpty() -> novo.takeIf { it.length <= limite }
@@ -849,7 +904,9 @@ private fun limiteDoRecado(texto: String): Int = if (falaDeSaude(texto)) MAX_SAU
 /** Alergia dita com todas as letras. [normalizado] já vem sem acento. Frase assim é afirmação mesmo com "?". */
 val ALERGIA_DITA = Regex("\\b(alergi[ac]\\w*|intoleran\\w*|celiac\\w*|anafila\\w*)\\b")
 
-private fun falaDeSaude(trecho: String): Boolean = nomeSimples(trecho).let { ALERGIA_DITA.containsMatchIn(it) || falaDeRestricao(it) }
+private fun semMarca(recado: String): String = recado.replace(ALERGIA_INCOMPLETA, "").trimEnd(' ', ';', ',')
+
+private fun falaDeSaude(trecho: String): Boolean = nomeSimples(semMarca(trecho)).let { ALERGIA_DITA.containsMatchIn(it) || falaDeRestricao(it) }
 
 /** O que não coube na observação: nada, parte do recado comum ou parte da própria alergia. */
 enum class Corte { NADA, RECADO, ALERGIA }
@@ -859,20 +916,30 @@ const val ALERGIA_INCOMPLETA = "(ALERGIA CORTADA, CONFIRMAR)"
 
 /**
  * Alergia ou restrição dita com o pedido em montagem fica no recado, que a cozinha e o entregador leem. Até [MAX_SAUDE] letras nada é
- * cortado nem muda de lugar. Acima disso, tudo o que fala de saúde ([ehDeSaude]) vai na frente e o que se corta é o resto.
+ * cortado nem muda de lugar. Acima disso, o que fala de saúde ([ehDeSaude]) vai na frente, e qualquer corte fica marcado. Num recado já
+ * cortado a ordem não se refaz: o que chega entra na frente. [complemento]: o texto todo é saúde, mesmo sem dizer ("e amendoim").
+ * Complemento comprido entra depois da saúde já gravada, para o corte sair dele.
  */
-fun comAlergia(p: Pedido, texto: String, ehDeSaude: (String) -> Boolean): Pair<Pedido, Corte> {
+fun comAlergia(p: Pedido, texto: String, ehDeSaude: (String) -> Boolean, complemento: Boolean = false): Pair<Pedido, Corte> {
     val novo = texto.replace(ESPACOS, " ").trim()
-    somaRecado(p.observacao, novo, MAX_SAUDE)?.let { return p.copy(observacao = it) to Corte.NADA }
-    val antigos = p.observacao.split("; ").filter { it.isNotEmpty() && nomeSimples(it) != nomeSimples(novo) }
-    val partes = (listOf(novo) + antigos).map { apartaSaude(it, ehDeSaude) }
+    val marcada = ALERGIA_INCOMPLETA in p.observacao
+    val comprido = complemento && novo.length > MAX_TEXTO
+    if (!(complemento && marcada && !comprido)) somaRecado(p.observacao, novo, MAX_SAUDE)?.let { return p.copy(observacao = it) to Corte.NADA }
+    val antigos = semMarca(p.observacao).split("; ").filter { it.isNotEmpty() && nomeSimples(it) != nomeSimples(novo) }
+    val doNovo = if (complemento) novo to "" else apartaSaude(novo, ehDeSaude)
+    val gravados = antigos.map { apartaSaude(it, ehDeSaude) }
+    val partes = if (comprido) gravados + doNovo else listOf(doNovo) + gravados
     val saude = partes.map { it.first }.filter { it.isNotEmpty() }.joinToString("; ")
-    if (saude.length > MAX_SAUDE) {
-        val cabe = saude.take(MAX_SAUDE - ALERGIA_INCOMPLETA.length - 1).trimEnd(' ', ';', ',')
-        return p.copy(observacao = "$cabe $ALERGIA_INCOMPLETA") to Corte.ALERGIA
+    val emOrdem = when {
+        marcada && comprido -> antigos + novo
+        marcada -> listOf(doNovo.first) + antigos + doNovo.second
+        comprido -> gravados.map { it.first } + novo + gravados.map { it.second }
+        else -> listOf(saude) + partes.map { it.second }
     }
-    val tudo = (listOf(saude) + partes.map { it.second }).filter { it.isNotEmpty() }.joinToString("; ")
-    return p.copy(observacao = tudo.take(MAX_SAUDE).trimEnd(' ', ';', ',')) to Corte.RECADO
+    val tudo = emOrdem.filter { it.isNotEmpty() }.joinToString("; ")
+    if (!marcada && tudo.length <= MAX_SAUDE) return p.copy(observacao = tudo) to Corte.NADA
+    val cabe = tudo.take(MAX_SAUDE - ALERGIA_INCOMPLETA.length - 1).trimEnd(' ', ';', ',')
+    return p.copy(observacao = "$cabe $ALERGIA_INCOMPLETA") to if (saude.length > cabe.length) Corte.ALERGIA else Corte.RECADO
 }
 
 /** Os trechos de um recado que falam de saúde (com a continuação deles, "e a amendoim") e os outros. */
@@ -881,7 +948,8 @@ private fun apartaSaude(texto: String, ehDeSaude: (String) -> Boolean): Pair<Str
     val resto = mutableListOf<String>()
     var emSaude = false
     for (trecho in texto.split(DEPOIS_DA_PONTUACAO)) {
-        emSaude = ehDeSaude(trecho) || (emSaude && CONTINUA.containsMatchIn(nomeSimples(trecho)))
+        // Até três palavras logo depois é a lista continuando: "alérgica a camarão, amendoim, leite".
+        emSaude = ehDeSaude(trecho) || (emSaude && (CONTINUA.containsMatchIn(nomeSimples(trecho)) || trecho.split(" ").size <= 3))
         if (!emSaude) { resto += trecho; continue }
         // Comprido e sem pontuação: começa três palavras antes de onde a saúde é dita.
         val palavras = trecho.split(" ")
@@ -943,8 +1011,11 @@ private val OUTRO_ASSUNTO = Regex("\\b(buscar|busco|retirar|retiro|retirada|fala
 private val QUERO = Regex("^(eu )?(quero|queria|vou querer|vou de|pode ser|me ve|manda|coloca|bota) ")
 private val ARTIGO = Regex("^(o|a|um|uma|de) ")
 private val PARA_ENTREGAR = Regex("(e |eh )?((para|pra) )?(entrega|entregar|entregue)")
+/** "Ok, vou buscar" e "pode ser retirada": a concordância na frente não muda o pedido de retirada. */
+private const val CONCORDA_ANTES = "(?:(?:ok|okay|ta|sim|entao|beleza|pode ser)[,.!]? )*"
+private val SEM_O_OK = Regex("^$CONCORDA_ANTES")
 internal val PARA_RETIRAR = Regex(
-    "(eu )?((e|eh) )?((vou|quero|prefiro|posso|irei) )?(passar ((ai|la|na loja) )?)?((para|pra) )?(retirada|retirar|retiro|buscar|busco)( (o |meu )?pedido)?( (ai|la|aqui))?( (na casa|na loja|no local|no balcao))?" +
+    "$CONCORDA_ANTES(eu )?((e|eh) )?((vou|quero|prefiro|posso|irei) )?(passar ((ai|la|na loja) )?)?((para|pra) )?(retirada|retirar|retiro|buscar|busco)( (o |meu )?pedido)?( (ai|la|aqui))?( (na casa|na loja|no local|no balcao))?" +
         // "Pegar" sozinho pode ser um item: só com o lugar ou o pedido junto.
         "|(eu )?(vou|quero|prefiro|posso|irei) (passar ((ai|la) )?((para|pra) )?)?pegar( (o |meu )?pedido| (ai|la|na loja|na casa|no local))+",
 )
@@ -969,6 +1040,7 @@ private fun jeitoDeDizer(parte: Parte, escrito: String): String? = when {
 private val ACABOU = setOf("nao quero mais", "nao quero mais nada", "so isso", "so isso mesmo", "e so isso", "mais nada", "pronto")
 private val SO_NUMERO = setOf(Parte.ENDERECO, Parte.TROCO, Parte.OBSERVACAO, Parte.RESUMO, Parte.CONFERE_ENDERECO)
 /** Telas do fechamento sem opção "Voltar" numerada que ainda aceitam "voltar" ou "volta" escrito. */
+private val PARTES_QUE_OUVEM_A_RETIRADA = setOf(Parte.RECEBER, Parte.BAIRRO, Parte.ENDERECO, Parte.RESUMO, Parte.OBSERVACAO)
 private val FECHAMENTO_COM_VOLTA_ESCRITA = setOf(Parte.CONFERE_ENDERECO, Parte.RESUMO)
 private val SEM_TROCO = setOf("nao quero mais", "nao", "nao precisa", "nao preciso", "nao precisa de troco", "sem troco", "nao quero troco", "trocado", "valor exato", "exato", "certinho")
 private val ESPACOS = Regex("\\s+")

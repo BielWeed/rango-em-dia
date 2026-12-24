@@ -240,13 +240,17 @@ private val RESTRICAO = Regex("\\b(gluten|glutem|lactose)\\b|\\bcontamina\\w*|\\
 private val NAO_PODE_ALIMENTO = Regex(
     "\\bnao (posso|pode|podemos)( (comer|consumir|ingerir|tomar|com))? (leite|ovos?|camarao|amendoim|castanhas?|frutos do mar|peixe|soja|trigo|mariscos?|acucar|gluten|lactose)\\b",
 )
+private val PASSA_MAL_COM = Regex("\\b(passo|passa|passam|passamos) mal (com|se (eu |ele |ela )?comer)\\b")
 /** "Passo mal" e "faz mal" sozinhos são exagero ("passo mal de fome"): só valem com o alimento ou com "não como"/"não posso" na frase. */
 private val PASSA_MAL = Regex("\\b(passo|passa|passam|passamos) mal\\b|\\b(me|nos|lhe) (faz|fazem) (muito )?mal\\b|\\b(faz|fazem) (muito )?mal (pra|para|pro) (mim|ele|ela|meu|minha)\\b")
-private val ALIMENTO_OU_NAO_PODE = Regex(
-    "\\bnao (como|posso|pode|podemos)\\b|\\b(leite|lactose|gluten|glutem|queijo|iogurte|manteiga|creme de leite|ovos?|camarao|camaroes|amendoim|castanhas?|nozes|frutos do mar|" +
+private val ALIMENTO = Regex(
+    "\\b(leite|lactose|gluten|glutem|queijo|iogurte|manteiga|creme de leite|ovos?|camarao|camaroes|amendoim|castanhas?|nozes|frutos do mar|" +
         "peixes?|soja|trigo|mariscos?|acucar|pimenta|pimentao|cebola|alho|tomate|carne|porco|frango|molho|maionese|gordura|fritura|corante|conservante|glutamato|chocolate|mel|" +
-        "abacaxi|banana|kiwi|morango|milho|feijao)\\b",
+        "abacaxi|banana|kiwi|morango|milho|feijao|coentro|linguica|berinjela|salsicha|azeitona|gergelim|crustaceos?|caranguejos?|siris?|lagostas?|lulas?|polvos?|mostarda|aipo)\\b",
 )
+private val NAO_PODE_COMER = Regex("\\bnao (como|posso|pode|podemos)\\b")
+/** [dito] sem acento. */
+fun citaAlimento(dito: String): Boolean = ALIMENTO.containsMatchIn(dito)
 /** As palavras de um nome que só diz a restrição: "Sem glúten", "Zero lactose", "Opções sem glúten". */
 private val PALAVRAS_SO_DE_RESTRICAO = setOf(
     "sem", "zero", "0", "livre", "de", "e", "free", "adicao", "opcao", "opcoes", "versao", "linha", "gluten", "glutem", "lactose", "acucar", "leite",
@@ -258,7 +262,7 @@ private val PALAVRAS_SO_DE_RESTRICAO = setOf(
  * casa para olhar, o robô prefere chamar a pessoa.
  */
 fun falaDeRestricao(dito: String, cardapio: CardapioDaCasa? = null): Boolean {
-    if (NAO_PODE_ALIMENTO.containsMatchIn(dito) || (PASSA_MAL.containsMatchIn(dito) && ALIMENTO_OU_NAO_PODE.containsMatchIn(dito))) return true
+    if (NAO_PODE_ALIMENTO.containsMatchIn(dito) || PASSA_MAL_COM.containsMatchIn(dito) || (PASSA_MAL.containsMatchIn(dito) && (NAO_PODE_COMER.containsMatchIn(dito) || citaAlimento(dito)))) return true
     if (!RESTRICAO.containsMatchIn(dito)) return false
     val c = cardapio ?: return true
     val emUso = c.opcoes.filter { it.ativa }.map { it.opcaoDaCasaId }.toSet()
@@ -427,17 +431,20 @@ private val DESCREVE_BEM = Regex(DIZ_O_QUE_QUER)
 /** "Boa noite, marmita, por favor" é só "marmita". */
 private val EDUCACAO = Regex("^((oi+|ola|opa|bom dia|boa tarde|boa noite|e ai|tudo bem)\\b\\W*)+|(\\W+(por favor|pf|pfv|(muito )?obrigad[oa]))+\\W*$")
 
+/** Em texto enorme a saudação não é procurada: ela não muda o resultado, e a busca leva quase meio segundo ou estoura a pilha. */
+private fun semEducacao(dito: String) = if (dito.length > 500) dito else EDUCACAO.replace(dito, "")
+
 /**
  * "2 marmitas sem cebola", "marmita grande de frango": ele escreveu o pedido, e pode achar que foi anotado. "Marmita" sozinho só quer ver a
  * lista, e pergunta não é pedido.
  */
-fun escreveOPedido(dito: String, loja: LojaNoTurno): Boolean = EDUCACAO.replace(dito, "").let { oQue ->
+fun escreveOPedido(dito: String, loja: LojaNoTurno): Boolean = semEducacao(dito).let { oQue ->
     '?' !in dito && !ehPergunta(oQue) && !QUER_SABER.containsMatchIn(dito) && !NAO_E_COMPRA.containsMatchIn(dito) &&
         (DESCREVE.containsMatchIn(oQue) || oQue.split(' ').count { p -> p.any(Char::isLetterOrDigit) } >= 4) && nomesDoPedido(loja).any { citado(oQue, it) || citado(oQue, it + "s") }
 }
 
 /** "Marmita grande, frango, arroz. Cartão na entrega": o pedido vence a dúvida de pagamento e de taxa. "Entrega de marmita no Centro" não. */
-private fun pedidoComDuvida(dito: String, loja: LojaNoTurno): Boolean = escreveOPedido(dito, loja) && DESCREVE_BEM.containsMatchIn(EDUCACAO.replace(dito, "")) &&
+private fun pedidoComDuvida(dito: String, loja: LojaNoTurno): Boolean = escreveOPedido(dito, loja) && DESCREVE_BEM.containsMatchIn(semEducacao(dito)) &&
     !QUER_PAGAR.containsMatchIn(dito) && !falaDeHorario(dito, loja)
 
 /** "2 marmitas", "uma de calabresa": quantidade e o nome de um prato, categoria ou sabor. "As 2 marmitas" é o que já foi pedido. */

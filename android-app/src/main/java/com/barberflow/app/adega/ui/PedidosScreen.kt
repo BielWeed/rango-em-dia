@@ -567,7 +567,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                         if (!host.busy) host.execute {
                             finishDespiteRotation {
                                 val ficou = casaRepo.atrasar(minutos, Instant.ofEpochMilli(pedidosNowEpochMs())) ?: throw FeedbackNotice("O horário acabou agora: o prazo não mudou.")
-                                "Prazo com $ficou min a mais até o fim deste horário."
+                                "Pedidos novos com $ficou min a mais até o fim deste horário." + if (orders.any { it.status.isOpen }) " Quem já pediu continua com a hora que recebeu." else ""
                             }
                         }
                     },
@@ -712,14 +712,17 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
 
         if (showClosedToday && ordersReady) {
             item(key = "closed-header") {
-                Text(
-                    text = "Encerrados hoje · ${board.closedToday.size}",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .semantics { heading() },
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Encerrados hoje · ${board.closedToday.size}",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .semantics { heading() },
+                    )
+                    board.taxas?.let { Text("Hoje: $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
             }
             if (board.closedToday.isEmpty()) {
                 item(key = "empty-closed") {
@@ -818,7 +821,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         val antigos = board.forgotten
         DialogoOpcoesCasa(
             titulo = (if (antigos.size == 1) "O pedido #${antigos.single().orderNumber}" else "Os ${antigos.size} pedidos") + " ${textoDosEsquecidos(antigos).replaceFirstChar { it.lowercase() }}?",
-            descricao = "Conta como venda. Se algum não saiu, cancele no próprio pedido.",
+            descricao = "A venda já está no dia em que você aceitou. Se algum não saiu, cancele no próprio pedido.",
             opcoes = listOf(
                 OpcaoDialogoCasa(if (antigos.size == 1) "Sim, ${textoDosEsquecidos(antigos).replaceFirstChar { it.lowercase() }}" else "Sim, todos", preenchido = true) {
                     encerrarAntigos = false

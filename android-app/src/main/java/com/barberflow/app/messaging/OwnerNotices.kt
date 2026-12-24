@@ -63,6 +63,9 @@ sealed interface OwnerNotice {
     /** O robô gravou um pedido novo (só quando o pedido foi criado de verdade nesta rodada). */
     data class OrderCreated(val orderId: String) : OwnerNotice
 
+    /** Não avisa ninguém: soma os números do diário, depois que o turno gravou. */
+    data class Contagem(val soma: com.barberflow.app.adega.conversation.ContagemDeConversas) : OwnerNotice
+
     /** Um pedido foi cancelado (ver [OrderStore], gancho `onOrderCancelled`). */
     data class OrderCancelled(val orderId: String) : OwnerNotice
 }
@@ -100,6 +103,7 @@ internal object OwnerNoticeDelivery {
                 }
                 is OwnerNotice.PrecisaOlhar -> deliverOlhar(context, db, notice)
                 is OwnerNotice.RoboParou -> deliverRoboParou(context, db, notice)
+                is OwnerNotice.Contagem -> RobotDiary(context).recordContagem(notice.soma)
                 is OwnerNotice.OrderCreated -> deliverOrder(context, db, notice.orderId, OrderNoticeKind.CREATED)
                 is OwnerNotice.OrderCancelled -> deliverOrder(context, db, notice.orderId, OrderNoticeKind.CANCELLED)
             }

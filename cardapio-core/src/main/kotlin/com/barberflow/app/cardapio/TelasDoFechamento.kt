@@ -101,16 +101,18 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
             // O valor à vista: a taxa pode ter mudado depois de ele escolher o bairro.
             else -> ", com a entrega de ${reais(visto.taxaCents)}"
         }
+        val opcoes = listOfNotNull(
+            Opcao("confirmar", "Confirmar"), Opcao("observacao", "Escrever uma observação"), Opcao("itens", "Mudar o pedido"), when {
+                soRetira && soUmPagamento -> null
+                soRetira -> Opcao("mudar:pagamento", "Mudar pagamento")
+                soUmPagamento -> Opcao("mudar:entrega", "Mudar entrega")
+                else -> Opcao("mudar-entrega", "Mudar entrega ou pagamento")
+            },
+        )
         return Desenho(
-            opcoes = listOfNotNull(
-                Opcao("confirmar", "Confirmar"), Opcao("observacao", "Escrever uma observação"), Opcao("itens", "Mudar o pedido"), when {
-                    soRetira && soUmPagamento -> null
-                    soRetira -> Opcao("mudar:pagamento", "Mudar pagamento")
-                    soUmPagamento -> Opcao("mudar:entrega", "Mudar entrega")
-                    else -> Opcao("mudar-entrega", "Mudar entrega ou pagamento")
-                },
-            ),
+            opcoes = opcoes,
             titulo = "Confira seu pedido",
+            lembrete = lembreteDaFrase(p, opcoes.indexOfFirst { it.token == "observacao" } + 1),
             corpo = linhasDoResumo(p.montagem.carrinho) + listOf(onde, como) + (if (p.observacao.isEmpty()) emptyList() else listOf("Observação: ${limpo(p.observacao)}")) +
                 listOf("", "*Total: ${reais(visto.totalCents)}$total*", "Previsão: ${previsaoEmTexto(p)}", ""),
         )
@@ -178,6 +180,8 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         const val TEXTO_LONGO = "Ficou longo demais. Escreva em até $MAX_TEXTO letras."
         const val OBSERVACAO_RUIM = "Escreva a observação com palavras. Exemplo: mandar talher"
         const val NAO_ANOTEI_RECADO = "Não anotei esse recado."
+        const val ITENS_IGUAIS = "Os itens não mudaram."
+        const val MUDE_NO_RESUMO = "Para mudar o pedido, faça isso no resumo."
         const val PARA_DESISTIR = "Para desistir, mande cancelar."
         fun paraMudarOPedido(numero: Int) = "Para mudar o pedido, mande $numero."
         fun paraConfirmar(numero: Int) = "Para confirmar, mande $numero."

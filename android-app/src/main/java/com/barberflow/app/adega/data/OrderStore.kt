@@ -19,6 +19,7 @@ import com.barberflow.app.adega.domain.OrderRuleInput
 import com.barberflow.app.adega.domain.OrderRules
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
+import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.PricingOutcome
 import com.barberflow.app.adega.domain.ProductVariant
 import com.barberflow.app.adega.domain.ResultadoDaGravacao
@@ -300,6 +301,16 @@ class OrderStore(
         ordersDao.updateOrder(updated.toEntity())
         ordersDao.deleteEventsForOrderByKind(orderId, "ORDER_DELIVERED")
         StatusChangeResult.Moved(updated)
+    }
+
+    /** "Pagou de outro jeito": muda só a forma de pagamento de um pedido já entregue, e apaga o troco combinado. O valor não muda. */
+    suspend fun trocarPagamento(orderId: String, forma: PaymentMethod): StatusChangeResult = db.withTransaction {
+        val ordersDao = db.orders()
+        val current = ordersDao.order(orderId)?.toDomain() ?: return@withTransaction StatusChangeResult.NotFound
+        if (current.status != OrderStatus.DELIVERED) return@withTransaction StatusChangeResult.NotAllowed(from = current.status, to = OrderStatus.DELIVERED)
+        if (current.paymentMethod == forma) return@withTransaction StatusChangeResult.Unchanged(current)
+        check(ordersDao.trocarPagamento(orderId, forma.name) == 1) { "pagamento não trocado" }
+        StatusChangeResult.Moved(current.copy(paymentMethod = forma, cashChangeForCents = null))
     }
 
     private suspend fun moveStatusInTransaction(

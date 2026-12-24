@@ -18,12 +18,16 @@ data class Fala(
     val saudacao: String? = null,
     /** O item sendo montado: a primeira linha é o nome, e cada outra, o que ele já escolheu. */
     val montando: List<String> = emptyList(),
+    /** Uma linha logo abaixo do título, e a primeira a sair se a mensagem não couber. */
+    val lembrete: String? = null,
 )
 
 /** O texto que vai para o WhatsApp, igual às telas aprovadas (`docs/design/2026-12-restaurante`). */
 fun texto(fala: Fala): String {
     val completo = montarTexto(fala, fala.avisos)
     if (completo.length <= MAX_MENSAGEM) return completo
+    // O lembrete é o primeiro a sair: nem aviso nem descrição se perde por causa dele.
+    if (fala.lembrete != null) return texto(fala.copy(lembrete = null))
     // Aviso vale mais que descrição: a descrição dos itens sai primeiro, e só então os avisos são cortados.
     val enxuta = fala.copy(opcoes = fala.opcoes.map { if (it.temDescricao) it.copy(texto = it.texto.substringBefore('\n')) else it })
     val semDescricao = montarTexto(enxuta, enxuta.avisos)
@@ -65,6 +69,7 @@ private fun montarTexto(fala: Fala, avisos: List<String>): String = buildList<St
     if (avisos.isNotEmpty() && !avisoEmbaixo) { addAll(avisos); add("") }
     if (fala.montando.isNotEmpty()) { add("*${fala.montando.first()}*"); addAll(fala.montando.drop(1)); add("") }
     fala.titulo?.let { add("*$it*") }
+    fala.lembrete?.let { add(it); add("") }
     addAll(fala.corpo)
     // "1 300 ml" e "1 1 bola" se leem como um número só: ali a lista vira "1) 300 ml".
     val marca = if (fala.opcoes.any { it.texto.firstOrNull()?.isDigit() == true }) ")" else ""
