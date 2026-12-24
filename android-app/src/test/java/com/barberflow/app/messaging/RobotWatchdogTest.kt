@@ -518,10 +518,25 @@ class RobotWatchdogTest {
         )
     }
 
-    @Test fun `a safety pause that is not the hourly limit keeps DESCONECTADO and PERMISSAO quiet`() {
+    // Mudou de propósito (P30): antes este teste esperava NENHUM aviso. A parada por erro passou a ser marcada como falha, e
+    // o vigia repõe o aviso dela quando o celular reinicia (a bandeja esvazia). Queda e permissão continuam caladas.
+    @Test fun `a safety pause is warned again once after a reboot and keeps DESCONECTADO and PERMISSAO quiet`() {
         MessagingSettings(context).pauseForSafety()
         repeat(3) { RobotWatchdog.run(context) }
-        assertEquals("só religa, em silêncio", 3, rebinds)
+        assertEquals("só religa", 3, rebinds)
+        assertEquals("FALHAS", RobotWatchState(context).activeAlertKind)
+
+        // Já avisado: dispensado pela dona, a volta seguinte não toca de novo.
+        notifications.cancel(RobotAlerts.NOTIFICATION_ID)
+        RobotWatchdog.run(context)
+        assertNull(alert())
+
+        // Reiniciou: o aviso volta, uma vez.
+        RobotWatchdogReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
+        RobotWatchdog.run(context)
+        assertEquals(RobotAlerts.TEXT_FALHAS, requireNotNull(alert()).extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString())
+        notifications.cancel(RobotAlerts.NOTIFICATION_ID)
+        RobotWatchdog.run(context)
         assertNull(alert())
 
         grantListener(false)

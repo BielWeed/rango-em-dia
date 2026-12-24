@@ -175,6 +175,49 @@ class MudarPerguntaTest : ClientesHarness() {
         assertEquals(Cents.MAX, opcaoAtual("op-p-calabresa").precoPorTamanho["op-p-grande"])
     }
 
+    /** Uma tecla por vez, no cursor, como o teclado do celular. */
+    private fun teclar(descricao: String, teclas: String) {
+        for (tecla in teclas) {
+            check(campoPorDescricao(descricao).config[SemanticsActions.InsertTextAtCursor].action!!.invoke(AnnotatedString(tecla.toString()))) {
+                "campo '$descricao' recusou a tecla '$tecla'"
+            }
+            settle()
+        }
+    }
+
+    @Test
+    fun `typing key by key records what the field shows`() {
+        abrir(rascunho = cardapioPizza(), etapaId = "et-p-sab")
+        val campo = "Preço de Calabresa, Grande"
+        // digitado -> (o que o campo mostra, o que grava)
+        val casos = listOf(
+            ",50" to ("0,50" to 50L),
+            ".50" to ("0,50" to 50L),
+            "0,5" to ("0,5" to 50L),
+            "18" to ("18" to 1_800L),
+            "18,5" to ("18,5" to 1_850L),
+            "18.00" to ("18.00" to 1_800L),
+            "1.80" to ("1.80" to 180L),
+            "1.800" to ("1.800" to 180_000L),
+            "1800" to ("1.800" to 180_000L),
+            "1.800,5" to ("1.800,5" to 180_050L),
+            "18,000" to ("18,00" to 1_800L),
+            "R$ 18" to ("18" to 1_800L),
+        )
+        for ((digitado, esperado) in casos) {
+            digitarPorDescricao(campo, "")
+            teclar(campo, digitado)
+            assertEquals("campo depois de '$digitado'", esperado.first, valorDoCampoPorDescricao(campo))
+            assertEquals("gravado depois de '$digitado'", esperado.second, opcaoAtual("op-p-calabresa").precoPorTamanho["op-p-grande"])
+        }
+
+        for ((colado, centavos) in listOf(",50" to 50L, ".50" to 50L, "R$ 1.800" to 180_000L)) {
+            digitarPorDescricao(campo, "")
+            digitarPorDescricao(campo, colado)
+            assertEquals("gravado depois de colar '$colado'", centavos, opcaoAtual("op-p-calabresa").precoPorTamanho["op-p-grande"])
+        }
+    }
+
     @Test
     fun `renaming an option keeps its prices and refuses a repeated name`() {
         abrir(rascunho = cardapioPizza(), etapaId = "et-p-sab")

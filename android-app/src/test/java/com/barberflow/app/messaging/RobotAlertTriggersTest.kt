@@ -364,6 +364,8 @@ class RobotAlertTriggersTest {
             }
             assertTrue(settings().paused)
             assertEquals(RobotAlerts.TEXT_FALHAS, requireNotNull(posted()).bigText())
+            assertTrue("é a marca que faz Pedidos dizer que parou por segurança", settings().pausedForFailures())
+            assertEquals("Automação pausada após falha. Confira a conversa antes de retomar.", settings().lastDiagnostic)
         } finally {
             controller.destroy()
         }
@@ -415,6 +417,8 @@ class RobotAlertTriggersTest {
             }
             assertEquals(RobotAlerts.TEXT_FALHAS, requireNotNull(posted()).bigText())
             assertEquals("FALHAS", RobotWatchState(context).activeAlertKind)
+            assertTrue(settings().pausedForFailures())
+            assertEquals("Automação pausada após falha. Confira a conversa antes de retomar.", settings().lastDiagnostic)
         } finally {
             controller.destroy()
         }
@@ -429,6 +433,8 @@ class RobotAlertTriggersTest {
             service.onNotificationPosted(sbn(2, "oi", System.currentTimeMillis()))
             assertTrue(settings().paused)
             assertEquals(RobotAlerts.TEXT_FALHAS, requireNotNull(posted()).bigText())
+            assertTrue("a tela tem de concordar com o aviso: parou por segurança", settings().pausedForFailures())
+            assertEquals("Pausado: fila operacional indisponível.", settings().lastDiagnostic)
         } finally {
             controller.destroy()
         }

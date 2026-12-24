@@ -1,6 +1,7 @@
 package com.barberflow.app.messaging
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.barberflow.app.adega.conversation.OrderConversationCoordinator
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.OutboxEntity
@@ -58,7 +59,13 @@ class MessagingSettings(
     internal val ownerTurnedOffAt: Long?
         get() = if (preferences.contains(KEY_OWNER_OFF_AT)) preferences.getLong(KEY_OWNER_OFF_AT, 0L) else null
 
-    private fun writePaused(value: Boolean, clearFullHourlyLimit: Boolean, ownerOffAt: Long? = null) = synchronized(operationalLock) {
+    private fun writePaused(
+        value: Boolean,
+        clearFullHourlyLimit: Boolean,
+        ownerOffAt: Long? = null,
+        /** O que mais tem de gravar junto com `paused`, na mesma edição. */
+        juntoComAPausa: SharedPreferences.Editor.() -> Unit = {},
+    ) = synchronized(operationalLock) {
         val wasPaused = preferences.getBoolean("paused", true)
         val editor = preferences.edit()
             .putBoolean("paused", value)
@@ -71,6 +78,7 @@ class MessagingSettings(
             .remove(KEY_OWNER_OFF_AT)
         // Só o desligar da dona traz a hora, e na mesma edição de `paused`: ou gravam as duas ou nenhuma.
         if (ownerOffAt != null) editor.putLong(KEY_OWNER_OFF_AT, ownerOffAt)
+        editor.juntoComAPausa()
         // Religar e um recomeco: sem zerar, a 1a falha depois de religar ja pausava de novo (3 + 1 -> 3).
         if (!value) editor.remove(KEY_FAILURE_PAUSED).putInt("op_failures", 0)
         // Olha a conta (não a marca da pausa): desligar e ligar de novo apaga a marca, mas a janela cheia ainda travaria.
@@ -448,10 +456,19 @@ class MessagingSettings(
      * Pausa de segurança que a dona não pediu. Devolve `true` se o robô "estava rodando" para efeito de aviso: ligado,
      * OU em pausa da hora (que volta sozinha; trocá-la por uma pausa permanente é novidade que a dona precisa saber).
      * Lê e grava na mesma trava, para não haver janela entre uma coisa e outra.
+     *
+     * Se estava rodando, marca a parada como falha na mesma edição de `paused`: é a marca que faz Pedidos dizer "parou por
+     * segurança" e o vigia repor o aviso. Robô que a dona já tinha parado continua sendo parada dela.
+     * [diagnostico] vai junto porque, com a marca gravada (ou na pausa da hora), [diagnostic] não grava mais nada.
      */
-    internal fun pauseForSafety(): Boolean = synchronized(operationalLock) {
+    internal fun pauseForSafety(diagnostico: String? = null): Boolean = synchronized(operationalLock) {
         val wasRunning = !paused || isPausedForGlobalHourlyLimit()
-        paused = true
+        // Parada por falha anterior: o primeiro motivo é o que fica.
+        val anotar = diagnostico.takeUnless { isPausedForFailures() }
+        writePaused(true, clearFullHourlyLimit = false) {
+            if (wasRunning) putBoolean(KEY_FAILURE_PAUSED, true)
+            if (anotar != null) putString("diagnostic", anotar).putLong("diagnostic_at", now())
+        }
         wasRunning
     }
 
@@ -555,7 +572,7 @@ class MessagingSettings(
         resumeAt.takeIf { it > now() }
     }
 
-    /** Parado pelas 3 falhas de envio (e ainda pausado)? É a única pausa de segurança que deixa marca no disco. */
+    /** Parado por falha, e ainda pausado: 3 envios que não saíram ou [pauseForSafety]. */
     internal fun pausedForFailures(): Boolean = synchronized(operationalLock) { isPausedForFailures() }
 
     internal fun pauseForGlobalHourlyLimit() = synchronized(operationalLock) {
