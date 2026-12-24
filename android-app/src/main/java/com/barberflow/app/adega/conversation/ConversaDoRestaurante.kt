@@ -1114,41 +1114,37 @@ internal fun alergiaNoPedido(s: OrderConversationState, escrito: String, loja: L
 
 /**
  * "Tenho alergia", "camarão", "amendoim": com a pessoa já chamada por saúde e a afirmação gravada, o que chega em até 2 minutos da
- * primeira completa o recado. Se o recado já diz a quê, só o que se liga a ele ("e amendoim"); se não diz, resposta curta. `null`: não é
- * complemento (passou o prazo, número, comando, endereço, pedido, risada, pergunta ou agradecimento).
+ * primeira completa o recado. Perder alergia é caro e sujar o recado é barato: na dúvida, anota. `null`: não é complemento (passou o
+ * prazo, só número, comando, endereço, risada, agradecimento ou pedido de comida).
  */
 internal fun complementoDeAlergia(s: OrderConversationState, escrito: String, agora: Long): Pair<Pedido, Corte>? {
     val desde = s.alergiaEm ?: return null
     if (s.step != OrderStep.HANDOFF || agora - desde !in 0..COMPLEMENTO_DA_ALERGIA_MS) return null
     val dito = normalizeCommand(escrito)
-    val outraCoisa = dito.none { it.isLetter() } || ehPergunta(escrito) || ehCortesia(dito, comSim = true) || observacaoCom("x", escrito) == null ||
-        desiste(dito) || isApagarCommand(dito) || isMenuCommand(dito) || isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) ||
-        cobraDinheiro(dito) || reclama(dito) || NAO_COMPLETA.containsMatchIn(dito)
-    if (outraCoisa) return null
-    val antes = s.pedido.observacao
-    val ultimo = antes.substringAfterLast("; ")
+    if (dito.none { it.isLetter() }) return null
     val saude = { trecho: String -> falaDeAlergia(normalizeCommand(trecho)) }
     val liga = LIGA_AO_ANTERIOR.containsMatchIn(dito)
-    val jaDiz = normalizeCommand(ultimo).let { DIZ_A_QUE.containsMatchIn(it) || falaDeRestricao(it) }
-    if (jaDiz && !liga) return null
-    if (!jaDiz && dito.split(' ').size > MAX_PALAVRAS_DO_COMPLEMENTO) return null
+    val outraCoisa = ehCortesia(dito, comSim = true) || (dito.length <= CURTA && observacaoCom("x", escrito) == null) ||
+        desiste(dito) || isApagarCommand(dito) || isMenuCommand(dito) || isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) ||
+        NAO_COMPLETA.containsMatchIn(dito) || COMECA_PEDINDO.containsMatchIn(dito)
+    if (outraCoisa && !ENTRA_MESMO_ASSIM.containsMatchIn(dito) && !saude(escrito)) return null
+    val antes = s.pedido.observacao
+    val ultimo = antes.substringAfterLast("; ")
     val junto = "$ultimo${if (liga) " " else ", "}${escrito.trim()}"
     return if (saude(ultimo)) comAlergia(s.pedido.copy(observacao = antes.removeSuffix(ultimo).removeSuffix("; ")), junto, saude)
     else comAlergia(s.pedido, escrito, saude)
 }
 
 internal const val COMPLEMENTO_DA_ALERGIA_MS = 2 * 60_000L
-private const val MAX_PALAVRAS_DO_COMPLEMENTO = 6
-/** "Sou alérgica a camarão", "intolerância à lactose", "celíaco": o recado já diz a quê. */
-private val DIZ_A_QUE = Regex("\\bceliac\\w*|\\b(alergi\\w*|intoleran\\w*)( \\w+){0,2}? (a|ao|aos|as|de|da|do|com|em) \\w")
-private val LIGA_AO_ANTERIOR = Regex("^(e|a|ao|aos|de|tambem) ")
-/** Número, endereço, pedido, risada, pressa ou cancelamento não completam alergia nenhuma. */
+private const val CURTA = 40
+private val LIGA_AO_ANTERIOR = Regex("^(e|a|ao|aos|de|tambem|nem) ")
+private val ENTRA_MESMO_ASSIM = Regex("^(e|tambem|nem) ")
+/** Endereço, risada, agradecimento e cancelamento. */
 private val NAO_COMPLETA = Regex(
-    "\\d|\\b(rua|avenida|av|travessa|alameda|praca|estrada|rodovia|bairro|numero|apto|apartamento|bloco|casa)\\b" +
-        "|\\b(quero|queria|vou|manda|mandem|mandar|traz|trazer|pede|pedir|pedido|coloca|tira|me ve|gostaria|preciso|pode|confirma\\w*|cancel\\w*|desist\\w*)\\b" +
-        "|\\bk{2,}\\b|\\b(rs)+\\b|\\b(ha){2,}\\w*|\\b(he){2,}\\b" +
-        "|\\b(rapido|rapida|rapidinho|logo|urgente|demora\\w*|agora|quanto|cade|horas?|tempo|de nada)\\b",
+    "\\b(rua|avenida|av|travessa|alameda|praca|estrada|rodovia)\\b|\\b(casa|numero|apto|apartamento|bloco)\\s*\\d" +
+        "|^(k{2,}|(rs)+|(ha){2,}h?|(he){2,}|de nada)\\W*$|\\bcancel\\w*",
 )
+private val COMECA_PEDINDO = Regex("^(oi )?(eu )?(quero|queria|vou querer|gostaria|manda|mandem|mandar|traz|trazer|me ve)\\b")
 
 private const val ALERGIA_CORTADA = "A alergia não coube inteira na observação do pedido. Confirme com a casa o que ficou de fora antes de confirmar."
 
