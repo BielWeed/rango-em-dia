@@ -204,7 +204,9 @@ fun recebimentoFalado(dito: String, loja: LojaNoTurno): Set<Recebimento> {
         for (achado in regras.flatMap { it.findAll(dito).toList() }) {
             val antes = dito.substring(0, achado.range.first)
             if (PERGUNTA_ANTES.containsMatchIn(antes) || falaDeOutraCoisa(dito.substring(achado.range.last + 1), loja)) continue
-            falados += if (NAO_ANTES.containsMatchIn(antes) && !PERGUNTA_COM_NAO.containsMatchIn(achado.value)) oContrario else jeito
+            // "Não dá pra buscar" sem "?" diz que não vem; "não dá pra entregar" quase sempre é pedido.
+            val perguntando = PERGUNTA_COM_NAO.containsMatchIn(achado.value) && (jeito == Recebimento.ENTREGA || '?' in dito)
+            falados += if (NAO_ANTES.containsMatchIn(antes) && !perguntando) oContrario else jeito
         }
     }
     ouve(VAI_BUSCAR, Recebimento.RETIRADA, Recebimento.ENTREGA)

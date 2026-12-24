@@ -328,7 +328,9 @@ class DuvidasTest {
             "eu mesmo busco", "vou buscar a minha marmita", "vou buscar o pedido", "to indo ai buscar", "e pra retirar", "retirada", "nao precisa entregar, vou buscar",
             "meu marido vai passar ai pra pegar", "vou querer retirar", "vou ter que buscar", "vou dar um pulo ai pra pegar", "nao vou querer entrega")) assertEquals(d, busca, recebimentoFalado(d, loja))
         for (d in listOf("pode entregar aqui em casa?", "manda entregar", "da pra entregar?", "manda aqui em casa", "pode trazer aqui?", "prefiro entrega", "pode ser entrega?",
-            "quero que entreguem", "manda o motoboy", "manda pelo motoboy", "tem como ser entregue?", "quero receber em casa", "nao vou poder buscar")) assertEquals(d, leva, recebimentoFalado(d, loja))
+            "quero que entreguem", "manda o motoboy", "manda pelo motoboy", "tem como ser entregue?", "quero receber em casa", "nao vou poder buscar",
+            "nao da pra buscar", "nao da pra eu buscar hoje", "nao tem como ir buscar")) assertEquals(d, leva, recebimentoFalado(d, loja))
+        assertEquals("com ? é pergunta", busca, recebimentoFalado("nao da pra buscar?", loja)); assertEquals(leva, recebimentoFalado("nao da pra entregar", loja))
         for (d in listOf("qual a taxa de entrega?", "entrega no centro?", "onde fica?", "voces entregam?", "tem entrega?", "faz entrega?", "onde posso retirar?", "onde e pra buscar?",
             "tem taxa pra retirar?", "quero fazer um pedido pra retirar", "quero 2 marmitas pra buscar", "vou querer uma marmita, vou buscar", "me ve 2 marmitas que eu vou buscar",
             "pode retirar a cebola?", "vou buscar o troco", "vou buscar meu filho na escola", "manda o pix aqui", "manda aqui a chave pix", "quanto tempo demora?"))

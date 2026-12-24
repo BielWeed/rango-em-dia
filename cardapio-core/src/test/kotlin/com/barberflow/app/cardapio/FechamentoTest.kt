@@ -302,6 +302,8 @@ class FechamentoTest {
         c.diz("vou buscar"); assertEquals(Parte.BAIRRO, c.parte); assertFalse(c.falar.entendeu); assertEquals(TextosDaCasa.SEM_RETIRADA, c.avisos)
         c.faz("Centro").diz("vou buscar ai"); assertEquals(Parte.ENDERECO, c.parte); assertNull(c.p.endereco); assertFalse(c.falar.entendeu)
         assertEquals(TextosDaCasa.SEM_RETIRADA, c.avisos); assertTrue(ordemNoEndereco("vou buscar", c.loja))
+        // "Retiro" sozinho é bairro onde não se retira, e jeito de receber onde se retira.
+        assertFalse(ordemNoEndereco("Retiro", c.loja)); assertTrue(ordemNoEndereco("retiro", marmitaPronta().loja))
         // Sem entrega nem retirada, nada muda.
         assertFalse(ordemNoEndereco("vou buscar", c.loja.copy(entrega = null)))
     }

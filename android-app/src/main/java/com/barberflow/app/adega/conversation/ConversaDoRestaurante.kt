@@ -214,7 +214,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     }
 
     private fun pergunta(s: OrderConversationState, ctx: OrderTurnContext, resposta: String? = null): OrderDecision.Reply =
-        s.vai(OrderStep.ASK_NAME).diz(TextosDaCasa.boasVindas(ctx.settings.storeName, resposta, requireNotNull(ctx.loja).temEntrega), listOf(OrderEffect.MarkLgpdNoticeShown))
+        s.vai(OrderStep.ASK_NAME).diz(requireNotNull(ctx.loja).let { TextosDaCasa.boasVindas(ctx.settings.storeName, resposta, it.temEntrega, it.retirada != null) }, listOf(OrderEffect.MarkLgpdNoticeShown))
 
     private fun menu(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno, avisos: List<String> = emptyList()): OrderDecision.Reply = when {
         // "Não consigo ouvir áudio" vai junto das boas-vindas: sem isso, quem ditou o pedido acha que o robô ouviu.

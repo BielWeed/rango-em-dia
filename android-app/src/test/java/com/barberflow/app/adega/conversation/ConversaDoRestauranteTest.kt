@@ -578,7 +578,7 @@ class ConversaDoRestauranteTest {
         assertTrue("só para a entrega" in novo().diz("oi").fala!!)
         for (sem in listOf<(LojaNoTurno) -> LojaNoTurno>({ it.copy(entrega = null) }, { it.copy(bairros = emptyList()) })) {
             val fala = novo().apply { ajuste = sem }.diz("oi").fala!!
-            assertTrue(fala, "que você retira na casa" in fala); assertFalse(fala, "entrega" in fala)
+            assertTrue(fala, "só para retirar na casa" in fala); assertTrue("o endereço fica avisado", "endereço só se ele for para entrega" in fala)
         }
     }
 

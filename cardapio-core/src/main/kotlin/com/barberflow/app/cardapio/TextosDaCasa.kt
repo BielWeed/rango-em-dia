@@ -30,9 +30,11 @@ object TextosDaCasa {
     const val OPCOES_DO_MENU = 5
 
     /** [resposta]: a dúvida que ele mandou na primeira mensagem ("entrega no Centro?") não fica sem resposta. */
-    fun boasVindas(casa: String, resposta: String? = null, temEntrega: Boolean = true): String {
+    fun boasVindas(casa: String, resposta: String? = null, temEntrega: Boolean = true, temRetirada: Boolean = true): String {
+        // Este aviso sai uma vez só: a casa pode ligar a entrega amanhã, e o endereço já precisa estar dito.
         val uso = if (temEntrega) "Usamos seu nome, endereço e telefone só para a entrega, feita pela casa ou pelo entregador dela."
-            else "Usamos seu nome e telefone só para o seu pedido, que você retira na casa."
+            else (if (temRetirada) "Por enquanto, os pedidos são só para retirar na casa. " else "") +
+                "Usamos seu nome e telefone só para o seu pedido, e o endereço só se ele for para entrega, feita pela casa ou pelo entregador dela."
         return "Olá! Aqui é o atendimento automático ${daCasa(casa)}.\n\n${resposta?.let { "$it\n\n" }.orEmpty()}$uso Para apagar, use o número 5 do menu.\n\n*Qual é o seu nome?*"
     }
 

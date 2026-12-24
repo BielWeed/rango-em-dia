@@ -335,7 +335,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         escrito.any { it.isLetter() } && (bairroPeloNome(escrito) != null || querRetirar(escrito))
 
     /** "Vou buscar" no lugar do bairro ou da rua. Numa casa sem retirada também não é nem um nem outro. */
-    private fun querRetirar(escrito: String) = jeitos.isNotEmpty() && PARA_RETIRAR.matches(nomeSimples(escrito))
+    private fun querRetirar(escrito: String) = loja.falaDeRetirar(nomeSimples(escrito))
 
     private fun retirar(p: Pedido): Andamento =
         if (Recebimento.RETIRADA in jeitos) escolher(p, "receber:${Recebimento.RETIRADA.name}") else naoEntendi(p, TextosDaCasa.SEM_RETIRADA)
@@ -554,7 +554,10 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
 /** Na hora do endereço, isto não é rua: volta aos bairros ou, se a casa tem retirada, troca para ela. */
 fun ordemNoEndereco(escrito: String, loja: LojaNoTurno): Boolean =
-    nomeSimples(escrito).let { it in QUER_VOLTAR || ((loja.retirada != null || loja.temEntrega) && PARA_RETIRAR.matches(it)) }
+    nomeSimples(escrito).let { it in QUER_VOLTAR || loja.falaDeRetirar(it) }
+
+/** Na casa sem retirada, "Retiro" sozinho é nome de bairro. */
+private fun LojaNoTurno.falaDeRetirar(nome: String): Boolean = PARA_RETIRAR.matches(nome) && (retirada != null || (temEntrega && nome != "retiro"))
 
 /** Na pergunta do endereço: quer a pergunta de antes. */
 private val QUER_VOLTAR = setOf("voltar", "volta", "voltar para o bairro", "mudar o bairro", "mudar bairro", "bairro errado")
