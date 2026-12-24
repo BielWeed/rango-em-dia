@@ -250,6 +250,32 @@ class DepoisDeConfirmarTest {
         emTodoCardapio(listOf("só isso", "era só isso", "é só isso", "só isso mesmo, obrigada", "uma boa noite", "um bom dia pra vocês", "obrigada, uma boa tarde"), esperado = false)
     }
 
+    /** Do verbo de pedir não se sabe de qual pedido ele fala: o que decide é o resto da frase. */
+    private val pedindo = listOf("posso pedir", "vou pedir", "queria pedir", "quero comprar", "quero pedir", "gostaria de pedir", "posso comprar")
+
+    @Test fun quemPedeParaPorNoPedidoFeitoFalaComACasa() {
+        val nesse = listOf("mais uma coca nesse?", "uma coca junto?", "uma coca nesse pedido?", "junto com esse?", "no mesmo pedido?", "mais uma nesse mesmo pedido?", "sem cebola?", "uma sem cebola", "sem salada, por favor", "mais molho", "talher também?", "pra tocar a campainha", "bem passado", "pra vir junto")
+        emTodoCardapio(pedindo.flatMap { p -> nesse.map { "$p $it" } }, esperado = true)
+    }
+
+    /** Na tela do pedido feito, o prato citado também é para este pedido. No menu, é compra. */
+    @Test fun oPratoCitadoNaTelaDoPedidoFeitoEParaEle() {
+        for ((modelo, pratos) in listOf("marmita" to listOf("uma marmita", "duas marmitas"), "pizza" to listOf("uma pizza", "duas pizzas"), "pastel" to listOf("um pastel", "dois pastéis"), "japonesa" to listOf("um temaki", "dois temakis"))) {
+            val casa = Casa(modelo = modelo)
+            for (estado in estados) for (p in pedindo) for (prato in pratos + listOf("uma coca", "mais uma coca", "mais um refrigerante", "no cartão")) {
+                val aberto = listOf(pedido(casa, estado))
+                diz("$p $prato", OrderStep.COMPLETE, casa, aberto).let { assertTrue("$modelo $estado $p $prato: ${it.fala}", it.chamou) }
+                diz("$p $prato", OrderStep.MAIN_MENU, casa, aberto).let { assertFalse("$modelo $estado $p $prato: ${it.fala}", it.chamou) }
+            }
+        }
+    }
+
+    @Test fun quemQuerOutroPedidoSegueLivre() = emTodoCardapio(
+        listOf("quero", "queria", "posso", "vou", "gostaria de").flatMap { q -> listOf("fazer outro pedido", "fazer um novo pedido", "fazer mais um pedido", "fazer um pedido").map { "$q $it" } } +
+            pedindo + listOf("quero outro pedido", "quero um novo pedido", "outro pedido", "novo pedido", "quero fazer outro pedido sem cebola", "quero fazer outro pedido pra amanhã", "oi, quero fazer outro pedido por favor", "quero pedir de novo", "quero pedir mais", "posso pedir agora?", "quero pedir pra viagem", "quero pedir pra hoje", "quero pedir nesse mesmo endereço", "quero o mesmo de sempre", "anota outro pedido"),
+        esperado = false,
+    )
+
     /** O prato de cada casa vale o mesmo que a marmita: mesma resposta, mesmo passo, mesmo aviso. */
     @Test fun oPratoDeCadaCasaValeOMesmoQueAMarmita() {
         fun frases(um: String, varios: String, homem: Boolean): List<String> {

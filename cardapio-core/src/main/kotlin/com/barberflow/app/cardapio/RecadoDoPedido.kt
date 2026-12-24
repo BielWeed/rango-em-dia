@@ -114,6 +114,7 @@ private fun semUmDestes(frase: String, nomes: Set<String>): String = if (nomes.i
 
 /** Quer comprar mais, e a frase não diz outra coisa. "Quero pequena" e "manda outra" não citam prato, e podem ser do pedido que já existe. */
 fun compraClara(dito: String, loja: LojaNoTurno): Boolean {
+    if (NESTE_PEDIDO.containsMatchIn(dito)) return false
     if (pedeOutroPedido(dito, loja)) return true
     val frase = semHifen(dito)
     if (CORRIGE_QUANTAS.containsMatchIn(frase) && !PEDE_COMPRANDO.containsMatchIn(frase)) return false
@@ -131,15 +132,34 @@ fun compraClara(dito: String, loja: LojaNoTurno): Boolean {
     return resto.isEmpty() || (pergunta && citaPrato && resto.size == 1 && resto.single() !in COISA_DA_MESA)
 }
 
-/** "Quero fazer outro pedido", "o mesmo de sempre". "Vou pedir pro meu marido receber" não. */
-fun pedeOutroPedido(dito: String, loja: LojaNoTurno): Boolean {
-    if (mudaOPedidoFeito(dito, loja) || PEDE_UM_FAVOR.containsMatchIn(dito)) return false
-    if (PEDIR_CLARO.findAll(dito).any { it.value != "cardapio" } || pedeRepetir(dito, loja) || ANOTA_O_PEDIDO.containsMatchIn(dito)) return true
-    return dito.trim() == "pedido" || sobra(dito, emptySet()).toSet() in PEDIDO_E_SO
+/**
+ * "Quero fazer outro pedido", "o mesmo de sempre". "Vou pedir pro meu marido receber" não. "Posso pedir" sozinho não diz de qual pedido fala:
+ * tira a compra da frase, e o que sobra ("sem cebola", "mais molho") é do que já existe. [naTelaDoPedido]: ele acabou de confirmar, e o
+ * prato citado também é para aquele.
+ */
+fun pedeOutroPedido(dito: String, loja: LojaNoTurno, naTelaDoPedido: Boolean = false): Boolean {
+    if (mudaOPedidoFeito(dito, loja) || PEDE_UM_FAVOR.containsMatchIn(dito) || NESTE_PEDIDO.containsMatchIn(dito)) return false
+    if (OUTRO_PEDIDO.containsMatchIn(dito) || pedeRepetir(dito, loja) || ANOTA_O_PEDIDO.containsMatchIn(dito)) return true
+    if (dito.trim() == "pedido" || sobra(dito, emptySet()).toSet() in PEDIDO_E_SO) return true
+    return PEDIR_CLARO.findAll(dito).any { it.value != "cardapio" } && sobraSoCompra(dito, loja, naTelaDoPedido)
 }
+private fun sobraSoCompra(dito: String, loja: LojaNoTurno, semPrato: Boolean): Boolean {
+    val resto = semHifen(PEDIR_CLARO.replace(OUTRO_PEDIDO.replace(dito, " "), " "))
+    val semPratos = SABOR_CITADO.replace(COMIDA_CITADA.replace(semUmDestes(resto, pratosDaCasa(loja)), " "), " ")
+    if (semPrato && (semPratos != resto || QUANTIA.containsMatchIn(resto) || COMO_RECEBE_E_PAGA.containsMatchIn(resto))) return false
+    val semOpcoes = semUmDestes(semPratos, emTodasAsFormas(loja.casa.cardapio.lista.map { semHifen(nomeSimples(it.nome)) }))
+    return sobra(semOpcoes, DE_COMPRA + DO_CADASTRO + DO_PROXIMO).none { it.length > 2 || !it.all(Char::isDigit) }
+}
+private val OUTRO_PEDIDO = Regex("\\b(fazer|faco|quero|queria|anota) (um |o |meu )?(outro|novo|mais um) pedido\\b")
+/** "Uma coca nesse", "junto", "no mesmo pedido". "Outro pedido nesse endereço" continua sendo outro. */
+private val NESTE_PEDIDO = Regex("\\b(ness[ea]|nest[ea]|junt[oa]s?|(no|do|ao|pro|ess[ea]|dess[ea]|est[ea]|dest[ea]) mesmo pedido)\\b(?! (mesmo )?(endereco|lugar|local|casa|rua|bairro|horario|dia))")
+private val QUANTIA = Regex("\\b(uma?|dois|duas|tres|quatro|cinco|outr[ao](?! (vez|pessoa))|\\d+)\\b")
+/** "Posso pedir no cartão?" logo depois de confirmar deve ser para mudar o que acabou de fazer. */
+private val COMO_RECEBE_E_PAGA = Regex("\\b(cartao|credito|debito|pix|dinheiro|troco|pag\\w*|retir\\w*|buscar|entreg\\w*)\\b")
+private val DO_PROXIMO = palavras("posso pode fala nesse nessa neste nesta mesmo mesma pedido novo novamente vez logo cedo almoco almocar janta jantar lanchar semana proxima proximo")
 private val PEDIDO_E_SO = setOf(setOf("outro", "pedido"), setOf("novo", "pedido"))
 private val ANOTA_O_PEDIDO = Regex("\\banota (ai )?(o |um )?(meu )?pedido\\b")
-private val PEDE_UM_FAVOR = Regex("\\bpedir (pra|para|pro|ao|a|que|desculpas?|um favor)\\b")
+private val PEDE_UM_FAVOR = Regex("\\bpedir (?!(pra|para) (viagem|levar|comer|hoje|amanha|agora|mais tarde|depois|(o )?almoco|almocar|(a )?janta|jantar)\\b)(pra|para|pro|ao|a|que|desculpas?|um favor)\\b")
 
 /** "Qual o valor do Pix?", "quanto deu?", "qual o total?": o valor do pedido dele. "Quanto custa a marmita?" e "quanto é a entrega?" não. */
 fun perguntaOValor(dito: String): Boolean = QUANTO.containsMatchIn(dito) && sobra(dito, DO_VALOR).isEmpty()

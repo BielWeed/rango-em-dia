@@ -258,7 +258,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             mudaOPedidoFeito(dito, loja) -> if (semCarrinho && SITUACAO.containsMatchIn(prato)) situacaoEAviso(s, ctx, loja, falaDoPix) else recado(s, ctx)
             // "E minha marmita?" sozinho pergunta do pedido: segue até a situação, abaixo.
             !soPerguntaDoPedido(prato) && corrigeOPrato(dito, loja) -> recado(s, ctx)
-            (if (semCarrinho) pedeOutroPedido(dito, loja) else PEDIR.containsMatchIn(dito)) -> null
+            (if (semCarrinho) pedeOutroPedido(dito, loja, naTelaDoPedido = s.step == OrderStep.COMPLETE) else PEDIR.containsMatchIn(dito)) -> null
             // Com o motivo junto ("pq ta demorando") ou dizendo o prato ("a pizza calabresa"): a frase curta já chamou a casa acima.
             semCarrinho && naoQuerComMaisCoisa(dito) -> recado(s, ctx)
             // Nenhum pedido aberto é do jeito que ele falou: a casa precisa saber antes de o entregador sair, ou de ele esperar em casa.
@@ -481,7 +481,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Boa tarde" ou "obrigada" com o menu já na tela não é erro: mostra o menu de novo, com o mesmo teto das dúvidas.
         if ((SAUDACAO.matches(dito) || soAgradece(dito)) && s.softErrorCount < MAX_DUVIDAS) return menu(s, ctx, loja).contandoDuvida(s)
         val emAndamento = OpenOrderPolicy.latestCounting(ctx.openOrders, ctx.now)
-        val palavras = menuEmPalavras(dito, loja, temPedido = emAndamento != null)
+        // "Quero fazer mais um pedido" com o menu na tela é a opção 1, e não recado.
+        val palavras = menuEmPalavras(dito, loja, temPedido = emAndamento != null)?.let { if (it == EmPalavras.RECADO && pedeOutroPedido(dito, loja)) EmPalavras.PEDIR else it }
             ?: EmPalavras.PEDIR.takeIf { SO_QUANTIDADE.matches(comoMarmita(dito, loja)) || (emAndamento != null && compraClara(dito, loja)) }
         if (palavras == EmPalavras.RECADO && emAndamento != null) return recado(s, ctx)
         if (palavras == EmPalavras.PESSOA) return pessoa(s, TextosDaCasa.PESSOA)
