@@ -109,15 +109,16 @@ private fun StoreSettings.recebe() = PaymentMethod.entries.any { accepts(it) }
 
 /** O que o dono precisa saber depois de salvar a chave. Fica na tela até ele fechar. */
 internal fun ressalvaDoPix(antes: StoreSettings, depois: StoreSettings, noPix: List<Int>): String? {
-    if (depois.pixKey.isBlank()) return null
     val numeros = noPix.sorted().map { "#$it" }
     // Ninguém lê vinte números num aviso: passou de cinco, os outros estão na tela Pedidos.
     val quais = if (numeros.size > MAX_PEDIDOS_NO_AVISO) numeros.take(MAX_PEDIDOS_NO_AVISO) + "mais ${numeros.size - MAX_PEDIDOS_NO_AVISO}" else numeros
-    val antiga = when {
+    val receberam = when {
         antes.pixKey.isBlank() || antes.pixKey == depois.pixKey || quais.isEmpty() -> null
-        quais.size == 1 -> "O pedido ${quais.single()} recebeu a chave antiga. Se ela não vale mais, avise o cliente."
-        else -> "Os pedidos ${quais.dropLast(1).joinToString(", ")} e ${quais.last()} receberam a chave antiga. Se ela não vale mais, avise os clientes."
+        quais.size == 1 -> "O pedido ${quais.single()} recebeu a chave"
+        else -> "Os pedidos ${quais.dropLast(1).joinToString(", ")} e ${quais.last()} receberam a chave"
     }
+    if (depois.pixKey.isBlank()) return receberam?.let { "Chave Pix removida. $it que você tirou." }
+    val antiga = receberam?.let { "$it antiga. Se ela não vale mais, avise ${if (quais.size == 1) "o cliente" else "os clientes"}." }
     val titular = "Falta o nome do titular: sem ele o cliente vê o nome da casa.".takeIf { depois.pixHolderName.isBlank() }
     return listOfNotNull(antiga, titular).ifEmpty { null }?.joinToString(" ", prefix = "Pix salvo. ")
 }
@@ -279,7 +280,8 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     val guarded = applyPixGuard(current, candidate)
                     val ressalva = avisar(current, guarded.settings)
                     repo.saveSettings(guarded.settings)
-                    guarded.notice ?: SEM_PAGAMENTO_NOTICE.takeIf { current.recebe() && !guarded.settings.recebe() } ?: ressalva
+                    val desligou = guarded.notice ?: SEM_PAGAMENTO_NOTICE.takeIf { current.recebe() && !guarded.settings.recebe() }
+                    listOfNotNull(ressalva, desligou).ifEmpty { null }?.joinToString(" ")
                 }
                 executionState?.markCommitted()
                 pixNotice = aviso

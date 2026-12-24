@@ -258,6 +258,23 @@ class AdegaScreenTest : ShellHarness() {
         activity.shows("Pix salvo. Os pedidos #12 e #14 receberam a chave antiga. Se ela não vale mais, avise os clientes.")
     }
 
+    /** Tirar a chave também desliga o Pix: os dois avisos saem juntos. */
+    @Test
+    fun `removing the key warns about the open pix orders and still says pix was turned off`() {
+        val repo = RoomStoreRepository(db)
+        runBlocking {
+            repo.saveSettings(repo.settings().copy(acceptPix = true, pixKey = "velha@exemplo.com", pixHolderName = "José da Silva", newNumberPixFirst = true))
+            db.orders().insertOrder(com.barberflow.app.testOrderEntity("o-12", 12, createdAt = System.currentTimeMillis()))
+        }
+        val activity = launchAdega()
+        activity.click("Pix com a chave da casa")
+        activity.setText("Chave Pix", "")
+        activity.click("Salvar")
+        awaitDb({ repo.settings() }, { it.pixKey.isEmpty() })
+        activity.shows("Chave Pix removida. O pedido #12 recebeu a chave que você tirou.")
+        activity.shows("Cliente novo paga Pix antes foi desligado: sem Pix não dá para exigir.")
+    }
+
     @Test
     fun `old key warning speaks of one order, of many, and stays quiet when nothing changed`() {
         val antes = StoreSettings(pixKey = "velha@exemplo.com", pixHolderName = "José"); val nova = antes.copy(pixKey = "nova@exemplo.com")
@@ -267,7 +284,10 @@ class AdegaScreenTest : ShellHarness() {
             ressalvaDoPix(antes, nova.copy(pixHolderName = " "), listOf(7, 6, 5, 4, 3, 2, 1)),
         )
         for ((nome, r) in listOf("a mesma chave" to ressalvaDoPix(antes, antes.copy(pixHolderName = "Maria"), listOf(12)), "sem pedido" to ressalvaDoPix(antes, nova, emptyList()),
-            "a primeira chave" to ressalvaDoPix(antes.copy(pixKey = ""), nova, listOf(12)), "removida" to ressalvaDoPix(antes, antes.copy(pixKey = "", pixHolderName = ""), listOf(12)))) assertEquals(nome, null, r)
+            "a primeira chave" to ressalvaDoPix(antes.copy(pixKey = ""), nova, listOf(12)), "removida sem pedido" to ressalvaDoPix(antes, antes.copy(pixKey = "", pixHolderName = ""), emptyList()))) assertEquals(nome, null, r)
+        val sem = antes.copy(pixKey = "", pixHolderName = "")
+        assertEquals("Chave Pix removida. O pedido #12 recebeu a chave que você tirou.", ressalvaDoPix(antes, sem, listOf(12)))
+        assertEquals("Chave Pix removida. Os pedidos #12 e #14 receberam a chave que você tirou.", ressalvaDoPix(antes, sem, listOf(14, 12)))
     }
 
     @Test
