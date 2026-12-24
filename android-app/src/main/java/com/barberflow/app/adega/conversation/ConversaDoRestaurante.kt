@@ -128,7 +128,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         ctx.pixCancelado != null && (PIX_DE_VOLTA.containsMatchIn(dito) || ((aberto != null || ctx.cancelado == null) && PAGOU.containsMatchIn(dito))) ->
             pessoa(s, if (aberto?.paymentMethod == PaymentMethod.PIX) TextosDaCasa.PESSOA else TextosDaCasa.recado(ctx.pixCancelado.orderNumber))
         isApagarCommand(dito) || falaDeAlergia(dito) || isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) || isMenuCommand(dito) -> null
-        PROBLEMA.containsMatchIn(dito) || cobraDinheiro(dito) || (aberto != null && CANCELAR.containsMatchIn(dito)) -> pessoa(s, TextosDaCasa.PESSOA)
+        // "Passei o endereço errado" com pedido aberto segue como recado do pedido; reclamação do que chegou ("veio errado") continua PESSOA.
+        (PROBLEMA.containsMatchIn(dito) && !(aberto != null && !JA_CHEGOU.containsMatchIn(dito) && ENDERECO_ERRADO.containsMatchIn(dito))) ||
+            cobraDinheiro(dito) || (aberto != null && CANCELAR.containsMatchIn(dito)) -> pessoa(s, TextosDaCasa.PESSOA)
         aberto == null && ctx.cancelado != null && respondeAoCancelamento(s, dito, ctx.cancelado, ctx.now) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
         aberto == null -> null
         // Antes de "já paguei" e "vai demorar?": responder a situação e engolir "troca o endereço" faria a entrega ir para a rua errada.
@@ -140,6 +142,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
         // Horas depois, ou devolvida pela casa, a conversa recomeça; o recado continua sendo do pedido aberto.
         s.step == OrderStep.START && atende(s, loja) && ehRecado(dito) && pedeParaMandar(dito, loja) ->
+            pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
+        // No menu, sem outro pedido começado, um recado que não é opção do menu nem dúvida da casa é sobre o pedido aberto.
+        s.step == OrderStep.MAIN_MENU && s.pedido.montagem.carrinho.isEmpty() && ehRecado(dito) && recadoDoPedido(dito, loja) &&
+            menuEmPalavras(dito, loja, temPedido = false) == null ->
             pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
         s.step != OrderStep.COMPLETE || dito.none { it.isLetter() } || SAUDACAO.matches(dito) -> null
         else -> pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
@@ -518,11 +524,17 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             if (aberto != null) return OrderDecision.Reply(
                 next = s.semErros(),
                 reply = OrderReply.Texto(TextosDaCasa.localizacaoDoPedido(aberto.orderNumber)),
-                effects = listOf(OrderEffect.MarkAttention(AttentionReason.MEDIA)),
+                effects = buildList {
+                    add(OrderEffect.MarkAttention(AttentionReason.MEDIA))
+                    // Só pedido de entrega aberto recebe a marca do pino para o texto do entregador; retirada nunca.
+                    if (aberto.recebimento == Recebimento.ENTREGA) add(OrderEffect.MarkOrderLocationPin(aberto.id))
+                },
             )
         }
-        val com = s.copy(pedido = s.pedido.copy(temLocalizacao = true)).semErros()
-        return comAviso(com, LOCAL, ctx, loja) { localizacao(s.pedido, ctx.habitual, loja) }.copy(aviso = LOCAL)
+        val retirada = s.step == OrderStep.PEDIDO && s.pedido.recebimento == Recebimento.RETIRADA
+        val aviso = if (retirada) LOCAL_RETIRADA else LOCAL
+        val com = (if (retirada) s else s.copy(pedido = s.pedido.copy(temLocalizacao = true))).semErros()
+        return comAviso(com, aviso, ctx, loja) { localizacao(s.pedido, ctx.habitual, loja) }.copy(aviso = aviso)
     }
 
     /** Repete a pergunta de agora com um aviso em cima. No pedido, quem repete é o motor, com o que está à venda agora. */
@@ -569,6 +581,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         const val FALTA_CONFIRMAR = "Falta confirmar o pedido: mande 1."
         const val CONTINUA_NO_RESUMO = "\nSeu pedido continua como está no resumo."
         const val LOCAL = "Recebi sua localização. Ela vai junto com o endereço."
+        const val LOCAL_RETIRADA = "Este pedido é para retirar no local."
         val COMPROVANTES = setOf(MediaKind.IMAGE, MediaKind.IMAGE_WITH_CAPTION, MediaKind.DOCUMENT)
     }
 }
@@ -601,6 +614,7 @@ private val CANCELAR = Regex("\\b(cancel\\w*|desist\\w*)\\b")
 private val PEDIR = Regex("\\b(outro pedido|novo pedido|(fazer|faco) (um )?pedido|quero pedir)\\b")
 private val PROBLEMA = Regex("\\b(reclam\\w*|errad[oa]s?|falt(ou|ando|aram)|nao (chegou|veio|recebi)|(veio|vieram|chegou|chegaram) (tudo |toda |todo |bem |muito )?sem|(veio|vieram|chegou|chegaram|esta|estava|ta|tava) (tudo |toda |todo |bem |muito )?(fri[oa]s?|cru[as]?|queimad[oa]s?|amassad[oa]s?|estragad[oa]s?|azed[oa]s?)|estorn\\w*|reembols\\w*|devolv\\w*)\\b")
 private val JA_CHEGOU = Regex("\\b(veio|vieram|chegou|chegaram|recebi|ontem|reclam\\w*|estorn\\w*|reembols\\w*)\\b")
+private val ENDERECO_ERRADO = Regex("\\bendereco errado\\b")
 private val SITUACAO = Regex(
     "\\b(cade|demor\\w*|atrasad[oa]s?|atraso|atrasou|atrasando|ja saiu|saiu (ja|para entrega)|((ta|esta|vem) )chegando|vai chegar|quando chega|chega (hoje|logo|que horas)|" +
         "previsao|quanto tempo|que horas|(ta|esta|ficou|fica) pronto|paguei|(ta|esta|foi) pago|comprovante)\\b",

@@ -16,11 +16,13 @@ import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.StatusChangeResult
 import com.barberflow.app.adega.domain.StoreSettings
+import com.barberflow.app.adega.ui.OrderMessages
 import com.barberflow.app.adega.ui.pedidosComRecadoSemResposta
 import com.barberflow.app.cardapio.Cardapio
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.Categoria
 import com.barberflow.app.cardapio.Item
+import com.barberflow.app.cardapio.MAX_TEXTO
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.TextosDaCasa
@@ -494,7 +496,8 @@ class RestauranteWhatsAppTest {
         val ordersAfter = allOrders()
         assertEquals("Não pode criar pedido novo", 1, ordersAfter.size)
         assertEquals("Não pode alterar o endereço do pedido", "Rua das Flores, 120, portão azul", ordersAfter.single().order.deliveryAddress)
-        assertFalse("Não pode alterar hasLocationPin do pedido gravado", ordersAfter.single().order.hasLocationPin)
+        assertTrue("Deve marcar hasLocationPin no pedido de entrega aberto", ordersAfter.single().order.hasLocationPin)
+        assertTrue("Texto do entregador deve citar a localização", "Mandou localização" in OrderMessages.courierText(ordersAfter.single(), withEmojis = true, zone = zone))
         assertEquals("Rua das Flores, 120, portão azul", db.dao().client("c-lucas")?.savedAddress)
         assertEquals(OrderStep.COMPLETE, RoomOrderSessionStore(db).load(chat)?.state?.step)
     }
@@ -1762,6 +1765,145 @@ class RestauranteWhatsAppTest {
         seedCasaDaPraca()
         RoomCasaRepository(db).fechar(soHoje = false, agora = java.time.Instant.ofEpochMilli(now))
         assertHouseCalled("preciso de nota fiscal")
+    }
+
+    /** Endereço digitado com emoji 📍 (já tratado como TEXT pelo parser) grava o texto inteiro com emoji e sem pino falso. */
+    @Test
+    fun `typed address with location emoji records full street and keeps hasLocationPin false`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart()
+        for (input in listOf("1", "1", "📍 Rua das Flores, 120", "1", "1", "1")) {
+            assertEquals("passo '$input'", SendResult.Sent, say(input))
+        }
+        val order = allOrders().single().order
+        assertEquals("📍 Rua das Flores, 120", order.deliveryAddress)
+        assertFalse(order.hasLocationPin)
+    }
+
+    /** Pino depois de confirmar com dois pedidos abertos marca só o mais novo; em pedido entregue ou retirada não marca. */
+    @Test
+    fun `location pin after confirming marks only newest open delivery order and never pickup or delivered`() = runBlocking<Unit> {
+        seedCasaDaPraca(retiradaAtiva = true)
+        val store = OrderStore(db)
+        // Torna cliente conhecido com um pedido já entregue, para poder ter dois pedidos abertos ao mesmo tempo.
+        reachCart()
+        for (input in listOf("1", "1", "1", "Rua A, 10", "1", "1", "1")) assertEquals(SendResult.Sent, say(input))
+        val entregue = allOrders().single().order
+        assertTrue(store.moveStatus(entregue.id, OrderStatus.ACCEPTED, now + 1_000L) is StatusChangeResult.Moved)
+        assertTrue(store.moveStatus(entregue.id, OrderStatus.OUT_FOR_DELIVERY, now + 2_000L) is StatusChangeResult.Moved)
+        assertTrue(store.moveStatus(entregue.id, OrderStatus.DELIVERED, now + 3_000L) is StatusChangeResult.Moved)
+
+        // Dois pedidos de entrega abertos (#2 mais antigo, #3 mais novo): pino marca só o mais novo (#3, o citado na resposta).
+        assertEquals(SendResult.Sent, say("0"))
+        assertEquals(SendResult.Sent, say("1"))
+        assertEquals(SendResult.Sent, say("1"))
+        // 1 Fechar -> Igual? -> 1 Sim -> Resumo -> 1 Confirmar
+        for (input in listOf("1", "1", "1")) assertEquals("p2 '$input'", SendResult.Sent, say(input))
+        val p2 = allOrders().first { it.order.orderNumber == 2 }.order
+        assertFalse(p2.hasLocationPin)
+
+        assertEquals(SendResult.Sent, say("0"))
+        assertEquals(SendResult.Sent, say("1"))
+        assertEquals(SendResult.Sent, say("1"))
+        for (input in listOf("1", "1", "1")) assertEquals("p3 '$input'", SendResult.Sent, say(input))
+        val p3 = allOrders().first { it.order.orderNumber == 3 }.order
+        assertFalse(p3.hasLocationPin)
+
+        assertEquals(SendResult.Sent, say("📍 Localização", mediaKind = MediaKind.LOCATION))
+        assertTrue(fake.sent.last().second, "#3" in fake.sent.last().second)
+        assertFalse("o mais antigo não pode ser marcado", requireNotNull(store.order(p2.id)).order.hasLocationPin)
+        assertTrue("o mais novo citado na resposta recebe o pino", requireNotNull(store.order(p3.id)).order.hasLocationPin)
+
+        // Contraexemplo 1: pedido mais novo de RETIRADA não marca hasLocationPin.
+        assertEquals(SendResult.Sent, say("0"))
+        assertEquals(SendResult.Sent, say("1"))
+        assertEquals(SendResult.Sent, say("1"))
+        // 1 Fechar -> Igual? -> 2 Mudar entrega (mantém Pix) -> 2 Retirar no local -> Resumo -> 1 Confirmar
+        for (input in listOf("1", "2", "2", "1")) assertEquals("ret '$input'", SendResult.Sent, say(input))
+        val retirada = allOrders().first { it.order.orderNumber == 4 }.order
+        assertEquals(Recebimento.RETIRADA, retirada.recebimento)
+        assertEquals(SendResult.Sent, say("📍 Localização", mediaKind = MediaKind.LOCATION))
+        assertFalse(requireNotNull(store.order(retirada.id)).order.hasLocationPin)
+
+        // Contraexemplo 2: pedido de entrega já entregue não é marcado quando o cliente manda pino depois.
+        seedClient(otherChat, "c-ana", "Ana")
+        reachCart(conversationId = otherChat, label = "Ana")
+        for (input in listOf("1", "1", "1", "Rua B, 20", "1", "1", "1")) {
+            assertEquals("ana '$input'", SendResult.Sent, say(input, conversationId = otherChat, label = "Ana"))
+        }
+        val entregueAna = allOrders().first { it.order.clientId == "c-ana" }.order
+        assertTrue(store.moveStatus(entregueAna.id, OrderStatus.ACCEPTED, now + 1_000L) is StatusChangeResult.Moved)
+        assertTrue(store.moveStatus(entregueAna.id, OrderStatus.OUT_FOR_DELIVERY, now + 2_000L) is StatusChangeResult.Moved)
+        assertTrue(store.moveStatus(entregueAna.id, OrderStatus.DELIVERED, now + 3_000L) is StatusChangeResult.Moved)
+        assertEquals(SendResult.Sent, say("📍 Localização", conversationId = otherChat, label = "Ana", mediaKind = MediaKind.LOCATION))
+        assertFalse(requireNotNull(store.order(entregueAna.id)).order.hasLocationPin)
+    }
+
+    /** Pino no resumo volta a CONFERE_ENDERECO e um "1" velho no mesmo lote não confirma o endereço sozinho. */
+    @Test
+    fun `location pin at summary returns to address confirmation and stale 1 in same batch never confirms`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary()
+        val pedidosAntes = allOrders().size
+        now += 3_000L
+        val loc = event("📍 Localização", id = "stale-loc", time = now - 300L, mediaKind = MediaKind.LOCATION)
+        val staleOne = event("1", id = "stale-one", time = now)
+        assertEquals(SendResult.Sent, processor().process(batch(loc, staleOne)))
+
+        assertEquals("o 1 velho não pode confirmar o endereço nem gravar pedido", Parte.CONFERE_ENDERECO, pedido().parte)
+        assertTrue(pedido().temLocalizacao)
+        assertEquals(pedidosAntes, allOrders().size)
+        assertTrue(fake.sent.last().second, "Confira o endereço" in fake.sent.last().second)
+
+        // Depois de lida a pergunta, "1" confirma o endereço e volta ao resumo mantendo o pagamento escolhido.
+        assertEquals(SendResult.Sent, say("1"))
+        assertEquals(Parte.RESUMO, pedido().parte)
+        assertTrue(pedido().temLocalizacao)
+    }
+
+    /** Dois balões de endereço: exatos 200 caracteres são aceitos e 201 são recusados sem guardar pedaço cortado (nos dois caminhos). */
+    @Test
+    fun `two-balloon address accepts exact 200 chars and refuses 201 without keeping truncated text`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+
+        // Caminho 1 (2-bis): primeiro balão aceito vai para CONFERE_ENDERECO, segundo chega na fila.
+        reachCart()
+        for (input in listOf("1", "1")) assertEquals(SendResult.Sent, say(input))
+        assertEquals(Parte.ENDERECO, pedido().parte)
+        val rua100 = "Rua " + "a".repeat(96)
+        val comp98 = "b".repeat(98) // 100 + ", " (2) + 98 = 200 exatos
+        baloes(rua100, comp98)
+        assertEquals(Parte.CONFERE_ENDERECO, pedido().parte)
+        assertEquals(MAX_TEXTO, pedido().endereco?.length)
+        assertEquals("$rua100, $comp98", pedido().endereco)
+        assertEquals(SendResult.Sent, say("cancelar"))
+
+        reachCart()
+        for (input in listOf("1", "1")) assertEquals(SendResult.Sent, say(input))
+        val comp99 = "b".repeat(99) // 100 + ", " (2) + 99 = 201 (passa de 200)
+        baloes(rua100, comp99)
+        assertEquals(Parte.ENDERECO, pedido().parte)
+        assertNull("não pode manter o pedaço cortado guardado", pedido().endereco)
+        assertTrue(fake.sent.last().second, "Ficou longo demais. Escreva em até 200 letras." in fake.sent.last().second)
+        assertEquals(SendResult.Sent, say("cancelar"))
+
+        // Caminho 2 (2-ter): primeiro balão curto fica em balao (Parte.ENDERECO), segundo completa na fila.
+        reachCart()
+        for (input in listOf("1", "1")) assertEquals(SendResult.Sent, say(input))
+        val curto = "Av 7" // 4 chars
+        val resto194 = "c".repeat(194) // 4 + ", " (2) + 194 = 200 exatos
+        baloes(curto, resto194)
+        assertEquals(Parte.CONFERE_ENDERECO, pedido().parte)
+        assertEquals(MAX_TEXTO, pedido().endereco?.length)
+        assertEquals(SendResult.Sent, say("cancelar"))
+
+        reachCart()
+        for (input in listOf("1", "1")) assertEquals(SendResult.Sent, say(input))
+        val resto195 = "c".repeat(195) // 4 + ", " (2) + 195 = 201
+        baloes(curto, resto195)
+        assertEquals(Parte.ENDERECO, pedido().parte)
+        assertNull("não pode manter o pedaço cortado guardado", pedido().endereco)
+        assertTrue(fake.sent.last().second, "Ficou longo demais. Escreva em até 200 letras." in fake.sent.last().second)
     }
 
 }

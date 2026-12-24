@@ -280,7 +280,16 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     }
 
     fun localizacao(p: Pedido): Andamento {
-        val novo = reexibir(p.copy(temLocalizacao = true))
+        // Pedido de retirada não usa pino de entrega: avisa sem gravar a localização.
+        if (p.recebimento == Recebimento.RETIRADA) {
+            val novo = reexibir(p)
+            return if (novo is Andamento.Falar) novo.copy(fala = novo.fala.copy(avisos = listOf(TelasDoFechamento.LOCALIZACAO_RETIRADA) + novo.fala.avisos)) else novo
+        }
+        // Entrega com endereço já conferido: volta a conferir para não juntar texto de um lugar com pino de outro, sem perder pagamento nem troco.
+        val conferirDeNovo = p.recebimento == Recebimento.ENTREGA && p.endereco != null && p.enderecoConferido &&
+            (p.parte == Parte.PAGAMENTO || p.parte == Parte.TROCO || p.parte == Parte.RESUMO)
+        val atualizado = if (conferirDeNovo) p.copy(temLocalizacao = true, enderecoConferido = false, visto = null) else p.copy(temLocalizacao = true)
+        val novo = reexibir(atualizado)
         return if (novo is Andamento.Falar) novo.copy(fala = novo.fala.copy(avisos = listOf(TelasDoFechamento.LOCALIZACAO) + novo.fala.avisos)) else novo
     }
 

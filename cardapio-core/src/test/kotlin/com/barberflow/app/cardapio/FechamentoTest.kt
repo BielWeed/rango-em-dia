@@ -223,15 +223,62 @@ class FechamentoTest {
     /** Aceitou o igual, mandou a localização e ficou abaixo do mínimo: ao completar, a mesma pergunta volta, como prometido. */
     @Test fun igualComLocalizacaoVoltaAPerguntarDepoisDoMinimo() {
         val c = marmitaPronta(); c.habitual = Habitual(Recebimento.ENTREGA, Pagamento.PIX, bairroId = "jardim", endereco = "Rua Ipê, 45")
-        c.faz("Fechar", "Sim").localiza(); assertEquals(Parte.RESUMO, c.parte)
+        c.faz("Fechar", "Sim").localiza(); assertEquals(Parte.CONFERE_ENDERECO, c.parte)
+        c.faz("Está certo"); assertEquals(Parte.RESUMO, c.parte)
         c.casa { it.copy(minimoCents = 3_000) }.faz("Confirmar"); assertEquals(Parte.MONTANDO, c.parte)
         c.casa { it.copy(minimoCents = 0) }.faz("Fechar"); assertEquals(Parte.IGUAL, c.parte)
     }
 
-    @Test fun quemIaRetirarEMandouALocalizacaoNaoPerdeEla() {
+    @Test fun localizacaoNaRetiradaNaoGuardaPinoEAvisaNaTelaAtual() {
         val c = marmitaPronta().faz("Fechar", "Retirar", "Pix").localiza()
-        c.faz("Mudar entrega ou pagamento", "Entrega ou retirada", "Entregar", "Centro").diz("120")
+        assertEquals(Parte.RESUMO, c.parte)
+        assertFalse("retirada não guarda pino", c.p.temLocalizacao)
+        assertTrue(c.avisos, TelasDoFechamento.LOCALIZACAO_RETIRADA in c.avisos)
+        assertFalse(c.avisos, TelasDoFechamento.LOCALIZACAO in c.avisos)
+        // Contraexemplo: se depois trocar para entrega e mandar a localização, aí sim guarda.
+        c.faz("Mudar entrega ou pagamento", "Entrega ou retirada", "Entregar", "Centro").localiza().diz("120")
         assertTrue(c.p.temLocalizacao)
+    }
+
+    /** Pino em pagamento, troco ou resumo de entrega volta a conferir o endereço sem perder pagamento nem troco. */
+    @Test fun localizacaoDepoisDeConferirEnderecoVoltaAConferirSemPerderPagamentoNemTroco() {
+        fun noPagamento() = marmitaPronta().faz("Fechar", "Entregar", "Centro").diz("Rua das Flores, 120").faz("Está certo")
+
+        val pag = noPagamento().also { assertEquals(Parte.PAGAMENTO, it.parte) }.localiza()
+        assertEquals(Parte.CONFERE_ENDERECO, pag.parte)
+        assertTrue(pag.p.temLocalizacao)
+        assertTrue(pag.avisos, TelasDoFechamento.LOCALIZACAO in pag.avisos)
+        assertTrue("tela nova precisa ser lida antes de aceitar 1", pag.falar.refeita)
+        assertFalse("resposta velha 1 nunca confirma o endereço", entende(pag.p, "1", pag.loja))
+        assertEquals(Parte.PAGAMENTO, pag.faz("Está certo").parte)
+
+        val troco = noPagamento().faz("Dinheiro, com troco").also { assertEquals(Parte.TROCO, it.parte) }.localiza()
+        assertEquals(Parte.CONFERE_ENDERECO, troco.parte)
+        assertTrue(troco.p.temLocalizacao)
+        assertEquals(Parte.TROCO, troco.faz("Está certo").parte)
+        assertEquals(Pagamento.DINHEIRO, troco.p.pagamento)
+        assertTrue(troco.p.comTroco)
+
+        val resumo = noPagamento().faz("Dinheiro, com troco").diz("100").also { assertEquals(Parte.RESUMO, it.parte) }.localiza()
+        assertEquals(Parte.CONFERE_ENDERECO, resumo.parte)
+        assertTrue(resumo.p.temLocalizacao)
+        assertTrue(resumo.falar.refeita)
+        resumo.faz("Está certo")
+        assertEquals(Parte.RESUMO, resumo.parte)
+        assertEquals(Pagamento.DINHEIRO, resumo.p.pagamento)
+        assertEquals(10_000L, resumo.p.trocoCents)
+        assertTrue(resumo.p.temLocalizacao)
+
+        // Trocar o endereço depois do pino no resumo mantém o pino recém-enviado.
+        val corrige = noPagamento().faz("Pix").localiza().faz("Corrigir")
+        assertEquals(Parte.ENDERECO, corrige.parte)
+        assertTrue(corrige.p.temLocalizacao)
+
+        // Contraexemplo: antes de conferir o endereço (ex.: em ENDERECO), segue na mesma tela com o pino guardado.
+        val noEnd = marmitaPronta().faz("Fechar", "Entregar", "Centro").localiza()
+        assertEquals(Parte.ENDERECO, noEnd.parte)
+        assertTrue(noEnd.p.temLocalizacao)
+        assertTrue(noEnd.avisos, TelasDoFechamento.LOCALIZACAO in noEnd.avisos)
     }
 
     @Test fun naoQueroMaisNaObservacaoENoTrocoSoDesisteDaquilo() {

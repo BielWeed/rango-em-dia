@@ -151,6 +151,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         const val BAIRRO_NA_LISTA = "Não achei esse bairro. Se ele não aparece na lista, escolha \"Outro bairro\"."
         const val BAIRRO_FORA = "Não achei esse bairro na lista. Se o seu não aparece, mande 0 e depois 4 para falar com a casa."
         const val LOCALIZACAO = "Recebi sua localização. Ela vai junto com o endereço."
+        const val LOCALIZACAO_RETIRADA = "Este pedido é para retirar no local."
         const val ENDERECO_CURTO = "Preciso do endereço completo. Exemplo: Rua das Flores, 120, portão azul"
         const val TEXTO_LONGO = "Ficou longo demais. Escreva em até $MAX_TEXTO letras."
         const val OBSERVACAO_RUIM = "Escreva a observação com palavras. Exemplo: mandar talher"

@@ -114,15 +114,19 @@ internal suspend fun abrirConversaDoCliente(context: Context, db: AppDatabase, o
  * casa pode ter corrigido depois do pedido.
  */
 internal suspend fun telefoneDoCliente(db: AppDatabase, order: Order): String? {
-    val cadastro = comTelefoneDeAgora(db, order).customerPhoneSnapshot
+    val cadastro = telefoneDoCadastro(db, order)
     val daConversa = order.conversationId?.let { db.dao().messagingBinding(it)?.detectedPhone }?.filter { it in '0'..'9' }
         ?.takeIf { it.startsWith("55") && it.length in 12..13 && OrderMessages.waMeDigits(it) == it }
     return daConversa?.takeUnless { phonesMatchForComparison(cadastro, it) } ?: OrderMessages.waMeDigits(cadastro) ?: daConversa
 }
 
+private suspend fun telefoneDoCadastro(db: AppDatabase, order: Order): String =
+    order.clientId?.let { db.dao().client(it) }?.phone?.takeIf { OrderMessages.waMeDigits(it) != null } ?: order.customerPhoneSnapshot
+
+/** O entregador recebe o mesmo número escolhido para avisar o cliente: o da conversa do pedido e, sem ele, o do cadastro. */
 internal suspend fun comTelefoneDeAgora(db: AppDatabase, order: Order): Order {
-    val doCadastro = order.clientId?.let { db.dao().client(it) }?.phone?.takeIf { OrderMessages.waMeDigits(it) != null } ?: return order
-    return order.copy(customerPhoneSnapshot = doCadastro)
+    val escolhido = telefoneDoCliente(db, order) ?: return order
+    return order.copy(customerPhoneSnapshot = escolhido)
 }
 
 internal suspend fun isClientErased(db: AppDatabase, clientId: String?): Boolean {

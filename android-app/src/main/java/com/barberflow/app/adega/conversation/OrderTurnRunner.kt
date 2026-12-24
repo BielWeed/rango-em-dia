@@ -224,6 +224,7 @@ class OrderTurnRunner(
                 OrderEffect.ConfirmAge18 -> customers.confirmAge18(clientId, now)
                 OrderEffect.MarkLgpdNoticeShown -> customers.markLgpdNoticeShown(clientId, now)
                 is OrderEffect.MarkAttention -> customers.markAttention(conversationId, effect.reason, now)
+                is OrderEffect.MarkOrderLocationPin -> orders.markLocationPin(effect.orderId)
                 OrderEffect.EraseCustomer -> {
                     val eraseResult = customers.eraseClient(clientId, now)
                     erased = true

@@ -7,6 +7,8 @@ private const val BAIRROS_NA_RESPOSTA = 8
 private val PEDIR_CLARO = Regex("\\b(cardapio|(fazer|faco) (um |o |meu )?(outro |novo )?pedido|(quero|queria) (um )?(outro|novo) pedido|(quero|queria|gostaria de|posso|vou|vim) (pedir|comprar))\\b")
 private val PEDIR_TALVEZ = Regex("\\b(quero|queria|gostaria|pedir|pedido|comprar|encomendar|tem|preco|precos|valor|valores|quanto|qual|quais|sabores|fome|manda|me ve)\\b")
 private val MUDANCA = Regex("\\b(tir(a|ar|arem|em|e)|troc(a|ar|arem|quem|que)|mud(a|ar|arem|em|e)|alter(a|ar|arem|em|e)|sem)\\b")
+/** Correção de número ou endereço passado no pedido: "errei o número, é 125", "o endereço certo é Rua Nova, 45". */
+private val CORRECAO = Regex("\\b(err(ei|amos)|endereco (certo|errado|novo))\\b")
 private val ACRESCENTA = Regex("\\b(esqueci|esquecemos|acrescent\\w*|adicion\\w*|incluir|inclua|coloc\\w*|poe|bota|junta)\\b")
 /** "Quero pedir pra tirar a cebola" é do pedido que já existe, e não outro. */
 private val PEDE_PARA = Regex(
@@ -71,7 +73,7 @@ fun menuEmPalavras(dito: String, loja: LojaNoTurno, temPedido: Boolean = false):
  * como um sim, e a casa ficaria sem saber.
  */
 fun mexeNoPedido(dito: String, loja: LojaNoTurno): Boolean = when {
-    MUDANCA.containsMatchIn(dito) || pedeParaRetirar(dito, loja) || AO_ENTREGAR.containsMatchIn(dito) -> true
+    MUDANCA.containsMatchIn(dito) || CORRECAO.containsMatchIn(dito) || pedeParaRetirar(dito, loja) || AO_ENTREGAR.containsMatchIn(dito) -> true
     ACRESCENTA.containsMatchIn(dito) -> !(SO_PERGUNTA.containsMatchIn(dito) && respostaDaCasa(dito, loja) != null)
     else -> false
 }
@@ -110,7 +112,7 @@ fun recadoDoPedido(dito: String, loja: LojaNoTurno): Boolean = when {
 }
 
 /** Sem olhar o cardápio: parece mudança num pedido feito? Serve para não engolir a mensagem, e não para decidir a resposta. */
-fun falaDeMudanca(dito: String): Boolean = listOf(MUDANCA, ACRESCENTA, AO_ENTREGAR).any { it.containsMatchIn(dito) }
+fun falaDeMudanca(dito: String): Boolean = listOf(MUDANCA, CORRECAO, ACRESCENTA, AO_ENTREGAR).any { it.containsMatchIn(dito) }
 
 /** Vaga, nota fiscal, boleto, fornecedor: é com a casa. "Quero fazer um pedido com nota fiscal" continua sendo pedido. */
 fun assuntoDaCasa(dito: String, loja: LojaNoTurno): Boolean =
@@ -118,7 +120,7 @@ fun assuntoDaCasa(dito: String, loja: LojaNoTurno): Boolean =
 
 /** Fala de pedir, pagar, entregar, horário ou de chamar alguém: vale responder mesmo com o menu ainda saindo. */
 fun dizAlgoDoMenu(dito: String): Boolean =
-    listOf(PEDIR_CLARO, PEDIR_TALVEZ, MUDANCA, ACRESCENTA, AO_ENTREGAR, PEDE_REPETIR, PESSOA, ASSUNTO_DA_CASA, PAGAMENTO, ENTREGA, ONDE, HORARIO, OUTRA_HORA).any { it.containsMatchIn(dito) }
+    listOf(PEDIR_CLARO, PEDIR_TALVEZ, MUDANCA, CORRECAO, ACRESCENTA, AO_ENTREGAR, PEDE_REPETIR, PESSOA, ASSUNTO_DA_CASA, PAGAMENTO, ENTREGA, ONDE, HORARIO, OUTRA_HORA).any { it.containsMatchIn(dito) }
 
 /** "Uma marmita", "calabresa": nome que está no cardápio desta casa. */
 private fun citaOCardapio(dito: String, loja: LojaNoTurno): Boolean {
@@ -149,8 +151,10 @@ private fun entrega(dito: String, loja: LojaNoTurno): String? {
     val outros = loja.bairros.firstOrNull { it.id == OUTRO_BAIRRO }
     val doNome = loja.bairros.filter { it.id != OUTRO_BAIRRO }
     if (loja.bairros.isEmpty()) return null
-    // "São José Operário" também contém "São José": vale o nome mais comprido.
-    val citados = doNome.filter { citado(dito, nomeSimples(it.nome)) }.let { c -> c.filter { b -> c.none { it !== b && citado(nomeSimples(it.nome), nomeSimples(b.nome)) } } }
+    // "São José Operário" também contém "São José": só descarta quando o outro nome é mais longo (nomes iguais não se anulam).
+    val citados = doNome.filter { citado(dito, nomeSimples(it.nome)) }.let { c ->
+        c.filter { b -> val nb = nomeSimples(b.nome); c.none { val ni = nomeSimples(it.nome); ni.length > nb.length && citado(ni, nb) } }
+    }
     val lugares = when {
         citados.isNotEmpty() -> "Entregamos em ${emLista(citados.map(::comTaxa))}."
         doNome.isEmpty() -> "Entregamos na cidade toda, ${taxa(outros!!.taxaCents)}."

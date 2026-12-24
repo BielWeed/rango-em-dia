@@ -1,6 +1,8 @@
 package com.barberflow.app.adega.domain
 
+import java.text.Normalizer
 import java.time.ZonedDateTime
+import java.util.Locale
 
 enum class PaymentMethod { PIX, CARD, CASH }
 
@@ -134,6 +136,27 @@ data class Neighborhood(
  * Esses clientes esquecem o bairro salvo e escolhem na lista uma vez. Taxa, nome, ordem ou pausar não contam.
  */
 fun neighborhoodBecomesAvailable(wasActive: Boolean?, isActive: Boolean): Boolean = isActive && wasActive != true
+
+const val DUPLICATE_NEIGHBORHOOD_MESSAGE: String = "Já existe um bairro com esse nome."
+
+/** Recusa de gravação quando outro bairro ativo já usa o mesmo nome. */
+class DuplicateNeighborhoodException : IllegalStateException(DUPLICATE_NEIGHBORHOOD_MESSAGE)
+
+/** Chave para comparar nomes de bairro sem contar maiúsculas, acentos nem espaços. */
+fun neighborhoodNameKey(name: String): String = Normalizer.normalize(name, Normalizer.Form.NFD)
+    .filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
+    .lowercase(Locale.ROOT)
+    .filterNot { it.isWhitespace() }
+
+/** true quando outro bairro ativo já tem o mesmo nome; editar o próprio bairro continua permitido. */
+fun hasActiveNeighborhoodWithSameName(
+    neighborhoods: List<Neighborhood>,
+    candidateName: String,
+    excludeId: String? = null,
+): Boolean {
+    val key = neighborhoodNameKey(candidateName)
+    return key.isNotEmpty() && neighborhoods.any { it.active && it.id != excludeId && neighborhoodNameKey(it.name) == key }
+}
 
 enum class StoreClosedReason { MANUALLY_CLOSED, OUTSIDE_HOURS }
 

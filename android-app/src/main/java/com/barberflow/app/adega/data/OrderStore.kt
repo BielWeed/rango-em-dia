@@ -412,6 +412,9 @@ class OrderStore(
     override suspend fun openOrdersForClient(clientId: String): List<Order> =
         db.orders().openOrdersForClient(clientId).map { it.toDomain() }
 
+    override suspend fun markLocationPin(orderId: String): Boolean =
+        db.orders().markLocationPin(orderId) > 0
+
     /**
      * Número do outro pedido do MESMO cliente que estava em andamento quando [orderId] foi criado (pela regra de
      * [OpenOrderPolicy]: aberto e criado há menos de 12 h), para a etiqueta "OUTRO PEDIDO ABERTO". Calculado na hora de

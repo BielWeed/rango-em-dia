@@ -98,6 +98,10 @@ class DuvidasTest {
     @Test fun bairroMaisCompridoVence() {
         val dois = loja.copy(bairros = listOf(Bairro("a", "São José", 500), Bairro("b", "São José Operário", 900)))
         assertTrue(respostaDaCasa("entrega no sao jose operario?", dois)!!.startsWith("Entregamos em São José Operário (R$ 9,00)."))
+        // Dois bairros já gravados com o mesmo nome não se anulam: só nome mais comprido descarta o mais curto.
+        val repetidos = loja.copy(bairros = listOf(Bairro("a", "Centro", 500), Bairro("b", "centro", 700), Bairro("c", "Jardim América", 600)))
+        val resposta = respostaDaCasa("entrega no centro?", repetidos)!!
+        assertTrue(resposta, "Centro (R$ 5,00)" in resposta && "centro (R$ 7,00)" in resposta && "Jardim América" !in resposta)
         assertEquals(Parte.ENDERECO, marmitaPronta().faz("Fechar", "Entrega").diz("no bairro Centro").parte)
     }
 

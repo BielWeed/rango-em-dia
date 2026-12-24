@@ -20,6 +20,7 @@ import com.barberflow.app.adega.domain.StoreClosedReason
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.adega.domain.Temperature
 import com.barberflow.app.adega.domain.summarizeOrders
+import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.conversation.ConversationMenuEntity
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ClientEntity
@@ -1085,5 +1086,33 @@ class OrderStoreTest {
         )
         assertEquals(erasedBefore, orderStore.order(erasedOrder.id))
         assertEquals(erasedEventsBefore, db.orders().eventsForOrder(erasedOrder.id))
+    }
+
+    @Test
+    fun `markLocationPin marks only open delivery orders and ignores pickup, delivered or cancelled`() = runBlocking<Unit> {
+        val openDelivery = (orderStore.createOrder(baseDraft(orderKey = "ord-pin-open"), baseNow) as CreateOrderResult.Created).order.order
+        assertFalse(openDelivery.hasLocationPin)
+        assertTrue(orderStore.markLocationPin(openDelivery.id))
+        assertTrue(requireNotNull(orderStore.order(openDelivery.id)).order.hasLocationPin)
+
+        // Contraexemplo 1: pedido já entregue não é marcado.
+        val delivered = (orderStore.createOrder(baseDraft(orderKey = "ord-pin-deliv"), baseNow + 13L * 3_600_000L) as CreateOrderResult.Created).order.order
+        assertTrue(orderStore.moveStatus(delivered.id, OrderStatus.ACCEPTED, baseNow + 13L * 3_600_000L + 1_000L) is StatusChangeResult.Moved)
+        assertTrue(orderStore.moveStatus(delivered.id, OrderStatus.OUT_FOR_DELIVERY, baseNow + 13L * 3_600_000L + 2_000L) is StatusChangeResult.Moved)
+        assertTrue(orderStore.moveStatus(delivered.id, OrderStatus.DELIVERED, baseNow + 13L * 3_600_000L + 3_000L) is StatusChangeResult.Moved)
+        assertFalse(orderStore.markLocationPin(delivered.id))
+        assertFalse(requireNotNull(orderStore.order(delivered.id)).order.hasLocationPin)
+
+        // Contraexemplo 2: pedido cancelado não é marcado.
+        val cancelled = (orderStore.createOrder(baseDraft(orderKey = "ord-pin-canc"), baseNow + 14L * 3_600_000L) as CreateOrderResult.Created).order.order
+        assertTrue(orderStore.moveStatus(cancelled.id, OrderStatus.CANCELLED, baseNow + 14L * 3_600_000L + 1_000L, "Desistiu") is StatusChangeResult.Moved)
+        assertFalse(orderStore.markLocationPin(cancelled.id))
+        assertFalse(requireNotNull(orderStore.order(cancelled.id)).order.hasLocationPin)
+
+        // Contraexemplo 3: pedido de retirada aberto não é marcado.
+        val pickup = (orderStore.createOrder(baseDraft(orderKey = "ord-pin-pickup"), baseNow + 15L * 3_600_000L) as CreateOrderResult.Created).order.order
+        db.orders().updateOrder(requireNotNull(db.orders().order(pickup.id)).copy(recebimento = Recebimento.RETIRADA.name))
+        assertFalse(orderStore.markLocationPin(pickup.id))
+        assertFalse(requireNotNull(orderStore.order(pickup.id)).order.hasLocationPin)
     }
 }

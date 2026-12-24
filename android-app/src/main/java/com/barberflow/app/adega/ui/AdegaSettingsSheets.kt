@@ -69,9 +69,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barberflow.app.adega.data.RestauranteEntity
 import com.barberflow.app.LocalOperationalExecutionState
+import com.barberflow.app.adega.domain.DUPLICATE_NEIGHBORHOOD_MESSAGE
 import com.barberflow.app.adega.domain.Neighborhood
 import com.barberflow.app.adega.domain.StoreHours
 import com.barberflow.app.adega.domain.StoreSettings
+import com.barberflow.app.adega.domain.hasActiveNeighborhoodWithSameName
 import com.barberflow.app.mensagens.describePixKey
 import com.barberflow.app.mensagens.normalizePixKey
 import com.barberflow.app.ui.FolhaSemVoltarProprio
@@ -637,7 +639,11 @@ internal fun AdegaNeighborhoodsSheet(
                 },
                 checked = active,
                 enabled = !busy,
-                onCheckedChange = { active = it },
+                onCheckedChange = {
+                    active = it
+                    nameError = null
+                    sheetError = null
+                },
             )
 
             SheetErrorText(sheetError)
@@ -651,6 +657,7 @@ internal fun AdegaNeighborhoodsSheet(
                     val nextNameError = when {
                         trimmedName.isEmpty() -> "Informe o nome do bairro."
                         trimmedName.length > 60 -> "Use no máximo 60 caracteres."
+                        active && hasActiveNeighborhoodWithSameName(neighborhoods, trimmedName, excludeId = editingId) -> DUPLICATE_NEIGHBORHOOD_MESSAGE
                         else -> null
                     }
                     val nextFeeError = if (parsedFee == null) INVALID_MONEY_MESSAGE else null

@@ -8,6 +8,7 @@ import com.barberflow.app.adega.domain.CatalogSnapshot
 import com.barberflow.app.adega.domain.Category
 import com.barberflow.app.adega.domain.CustomerProfile
 import com.barberflow.app.adega.domain.CustomerRepository
+import com.barberflow.app.adega.domain.DuplicateNeighborhoodException
 import com.barberflow.app.adega.domain.EraseResult
 import com.barberflow.app.adega.domain.Neighborhood
 import com.barberflow.app.adega.domain.Product
@@ -16,6 +17,7 @@ import com.barberflow.app.adega.domain.StoreHours
 import com.barberflow.app.adega.domain.StoreRepository
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.adega.domain.hasActiveNeighborhoodWithSameName
 import com.barberflow.app.adega.domain.neighborhoodBecomesAvailable
 import com.barberflow.app.contatos.apagarMarcasDoMarcador
 import com.barberflow.app.contatos.isContactPreBlock
@@ -187,7 +189,12 @@ class RoomStoreRepository(private val db: AppDatabase) : StoreRepository {
     override suspend fun saveNeighborhood(neighborhood: Neighborhood) {
         db.withTransaction {
             val store = db.store()
-            val wasActive = store.neighborhood(neighborhood.id)?.active
+            val existing = store.neighborhoods().map { it.toDomain() }
+            // Evita dois bairros ativos com o mesmo nome (sem contar maiúsculas, acentos nem espaços); editar o próprio pode.
+            if (neighborhood.active && hasActiveNeighborhoodWithSameName(existing, neighborhood.name, excludeId = neighborhood.id)) {
+                throw DuplicateNeighborhoodException()
+            }
+            val wasActive = existing.firstOrNull { it.id == neighborhood.id }?.active
             if (neighborhoodBecomesAvailable(wasActive, neighborhood.active)) {
                 db.adegaCustomers().forgetSavedNeighborhood(CITY_NEIGHBORHOOD_ID)
             }

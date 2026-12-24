@@ -38,7 +38,8 @@ internal fun pedidoTemRecadoSemResposta(
     pausedAt: Long,
     automationSince: Long,
 ): Boolean =
-    (status == OrderStatus.NEW || status == OrderStatus.ACCEPTED) &&
+    // Vale também quando o pedido já saiu para entrega, para a casa ver recados de portaria ou endereço na rua.
+    status.isOpen &&
         ultimoHandoffEm != null &&
         ultimoHandoffEm > createdAt &&
         pausedAt < ultimoHandoffEm &&

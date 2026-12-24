@@ -849,4 +849,51 @@ class OperationalNotificationParserTest {
             assertEquals("Recado '$text' deve ser MediaKind.TEXT", MediaKind.TEXT, event.mediaKind)
         }
     }
+
+    /** Endereço digitado pelo cliente com emoji 📍 (sem anexo) vira TEXT; pinos reais, lugares, eco da casa e anexos seguem LOCATION. */
+    @Test fun `typed address with location emoji from client is TEXT while places, own echo and attachments stay LOCATION`() {
+        val typedAddresses = listOf(
+            "📍 Rua das Flores, 120",
+            "📍 Av. Brasil, 500",
+            "📍 Condomínio Sol, Bl 2",
+            "📍 Flores, nº 120",
+            "📍 Praça da Matriz, 10",
+        )
+        typedAddresses.forEachIndexed { idx, text ->
+            val event = requireBatch(notification(listOf(message(text, 7200L + idx, peer)))).events.single()
+            assertFalse("Endereço digitado '$text' não pode virar mídia", event.media)
+            assertFalse("Endereço digitado '$text' não pode marcar mediaFromBodyOnly", event.mediaFromBodyOnly)
+            assertEquals("Endereço digitado '$text' deve ser TEXT", MediaKind.TEXT, event.mediaKind)
+            assertEquals("Corpo inteiro com emoji deve ser preservado", text, event.body)
+        }
+
+        // Contraexemplos: marcador de localização real e nomes de lugar continuam LOCATION.
+        val realLocationsAndPlaces = listOf(
+            "📍 Localização",
+            "📍 Localização em tempo real",
+            "📍",
+            "📍 Posto 7",
+            "📍 Loja 24h",
+            "📍 Padaria Central",
+        )
+        realLocationsAndPlaces.forEachIndexed { idx, text ->
+            val event = requireBatch(notification(listOf(message(text, 7300L + idx, peer)))).events.single()
+            assertTrue("'$text' deve continuar sendo mídia", event.media)
+            assertEquals("'$text' deve continuar MediaKind.LOCATION", MediaKind.LOCATION, event.mediaKind)
+        }
+
+        // Contraexemplo: mensagem da própria casa (eco) nunca perde a classificação LOCATION.
+        val ownEcho = requireBatch(notification(listOf(message("📍 Rua das Flores, 120", 7400L, self)))).events.single()
+        assertTrue(ownEcho.own)
+        assertTrue(ownEcho.media)
+        assertEquals(MediaKind.LOCATION, ownEcho.mediaKind)
+
+        // Contraexemplo: com mídia anexa real (mime/uri), nada muda.
+        val withMedia = Notification.MessagingStyle.Message("📍 Rua das Flores, 120", 7500L, peer)
+            .setData("image/jpeg", Uri.parse("content://com.whatsapp.w4b/media/7500"))
+        val mediaEvent = requireBatch(notification(listOf(withMedia))).events.single()
+        assertTrue(mediaEvent.media)
+        assertFalse(mediaEvent.mediaFromBodyOnly)
+        assertEquals(MediaKind.LOCATION, mediaEvent.mediaKind)
+    }
 }

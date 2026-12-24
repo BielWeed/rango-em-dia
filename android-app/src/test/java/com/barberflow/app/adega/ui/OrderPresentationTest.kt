@@ -590,12 +590,13 @@ class OrderPresentationTest {
         val created = 10_000L
         val handoff = 20_000L
 
-        // Acende em NEW e ACCEPTED quando o handoff é mais novo que o pedido e sem resposta/devolução.
+        // Acende em todo pedido aberto (NEW, ACCEPTED e OUT_FOR_DELIVERY) quando o handoff é mais novo que o pedido e sem resposta/devolução.
         assertTrue(pedidoTemRecadoSemResposta(created, OrderStatus.NEW, created + 1, pausedAt = 0L, automationSince = 0L))
         assertTrue(pedidoTemRecadoSemResposta(created, OrderStatus.ACCEPTED, created + 1, pausedAt = 0L, automationSince = 0L))
+        assertTrue(pedidoTemRecadoSemResposta(created, OrderStatus.OUT_FOR_DELIVERY, created + 1, pausedAt = 0L, automationSince = 0L))
 
-        // Apaga quando o pedido já saiu, foi entregue ou cancelado.
-        for (status in listOf(OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED, OrderStatus.CANCELLED)) {
+        // Apaga quando o pedido já foi entregue ou cancelado.
+        for (status in listOf(OrderStatus.DELIVERED, OrderStatus.CANCELLED)) {
             assertFalse("$status não acende", pedidoTemRecadoSemResposta(created, status, handoff, pausedAt = 0L, automationSince = 0L))
         }
 

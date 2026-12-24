@@ -152,6 +152,10 @@ interface OrderDao {
     @Update
     suspend fun updateOrder(value: OrderEntity)
 
+    /** Marca o pino de localização só naquele pedido de entrega ainda aberto (nunca retirada nem encerrado). */
+    @Query("UPDATE orders SET hasLocationPin = 1 WHERE id = :orderId AND recebimento = 'ENTREGA' AND status IN ('NEW', 'ACCEPTED', 'OUT_FOR_DELIVERY')")
+    suspend fun markLocationPin(orderId: String): Int
+
     /** Feitos, aceitos ou encerrados desde [from]: o pedido da véspera encerrado hoje não some da tela. */
     @Query(
         // Com OR, o SQLite preferia ler a tabela inteira na ordem do createdAt: separada assim, cada data usa o índice dela.

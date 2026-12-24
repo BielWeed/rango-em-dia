@@ -34,6 +34,7 @@ import com.barberflow.app.ui.ShellTestActivity
 import com.barberflow.app.ui.shell.AppNavigationState
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
+import com.barberflow.app.ui.shell.MainTab
 import com.barberflow.licensing.DeviceCode
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -235,6 +236,23 @@ class AdegaOnboardingTest : ShellHarness() {
         assertEquals("Ligue uma forma de pagamento (Pix pede chave)", falta(RestauranteEntity(), bairro, StoreSettingsEntity(storeName = "Cantina", acceptPix = true, pixKey = "", acceptCardOnDelivery = false, acceptCash = false)))
         val passos = evaluateAdegaOnboarding(null, pronto, emptyList(), ajustes, soRetira).steps
         assertEquals(listOf(1, 2, 3, 4, 5), passos.map { it.number }); assertEquals(AdegaOnboardingStepId.ENABLE_ROBOT, passos.last().id)
+
+        // Com entrega E retirada ligadas, mas sem endereço da casa: avisa para colocar o endereço sem travar vendas nem reabrir o passo a passo.
+        val entregaERetiradaSemEndereco = RestauranteEntity(entregaAtiva = true, retiradaAtiva = true, enderecoDaCasa = " ")
+        val faltaRetirada = oQueFaltaNaCasa(pronto, entregaERetiradaSemEndereco, bairro, ajustes)
+        assertEquals(
+            FaltaNaCasa("Coloque o endereço da casa para quem vai retirar", Destination.Tab(MainTab.ADEGA), vende = true),
+            faltaRetirada,
+        )
+        assertTrue(
+            "passo 3 continua concluído para não reabrir o passo a passo de quem já terminou",
+            evaluateAdegaOnboarding(null, pronto, bairro, ajustes, entregaERetiradaSemEndereco)
+                .steps.first { it.id == AdegaOnboardingStepId.NEIGHBORHOODS }.done,
+        )
+        // Contraexemplos: preenchendo o endereço ou desligando a retirada, a falta some; faltando algo que impede vender, isso vem antes.
+        assertEquals(null, falta(entregaERetiradaSemEndereco.copy(enderecoDaCasa = "Rua Central, 10"), bairro))
+        assertEquals(null, falta(entregaERetiradaSemEndereco.copy(retiradaAtiva = false), bairro))
+        assertEquals("Coloque o nome da casa. Sem ele o robô não responde", falta(entregaERetiradaSemEndereco, bairro, a = null))
     }
 
     @Test

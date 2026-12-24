@@ -65,6 +65,7 @@ internal fun parseFeedbackKind(name: String): FeedbackKind =
 
 internal fun feedbackErrorMessage(error: Exception): String = when (error) {
     is com.barberflow.app.BackupValidationException -> error.userMessage
+    is com.barberflow.app.adega.domain.DuplicateNeighborhoodException -> error.message.orEmpty()
     is IllegalArgumentException -> "Confira os campos: valores ou intervalo inválidos."
     else -> "Não foi possível salvar. Seus dados anteriores foram preservados."
 }

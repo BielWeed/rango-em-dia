@@ -71,6 +71,12 @@ object OperationalNotificationParser {
     private const val PREFIX_CONTACT = "\uD83D\uDC64"  // 👤 Contato
     private const val PREFIX_DELETED = "\uD83D\uDEAB"  // 🚫 Mensagem apagada
 
+    // Logradouro ou "nome, número": distingue endereço digitado pelo cliente com emoji 📍 do marcador de pino do WhatsApp.
+    private val TYPED_LOCATION_ADDRESS = Regex(
+        """(?:^|[\s,(])(?:rua|r|av|avenida|travessa|tv|alameda|al|pra[cç]a|rodovia|rod|estrada|viela|beco|condom[ií]nio|cond|residencial|quadra|qd|lote|lt|bloco|bl)[.:]?\s+[\p{L}\p{N}]|\p{L},\s*(?:n[.ºo°]*\s*)?[0-9]""",
+        RegexOption.IGNORE_CASE,
+    )
+
     private val NON_TEXT_PREFIXES = listOf(
         PREFIX_PHOTO,
         PREFIX_VIDEO,
@@ -202,8 +208,8 @@ object OperationalNotificationParser {
                 } else {
                     return null
                 }
-            val media = hasMediaData || isNonTextBody(body)
-            val mediaKind = mediaKindOf(body, mime, rawBody, media, hasMediaData)
+            val media = hasMediaData || isNonTextBody(body, own)
+            val mediaKind = mediaKindOf(body, mime, rawBody, media, hasMediaData, own)
             // Anexo real = a notificação traz mime/uri (hasMediaData). Só o texto parecer mídia não conta como anexo.
             parsed += ParsedMessage(body, message.timestamp, own, media, mediaKind, mediaFromBodyOnly = media && !hasMediaData)
         }
@@ -242,15 +248,24 @@ object OperationalNotificationParser {
         return '\u20E3' in token || token.none { it.isLetterOrDigit() }
     }
 
-    private fun isNonTextBody(body: String): Boolean {
+    /** Cliente sem anexo real que começa o texto com 📍 seguido de endereço digitado escreveu texto, não enviou pino. */
+    private fun isTypedLocationAddress(trimmed: String): Boolean {
+        if (!trimmed.startsWith(PREFIX_LOCATION)) return false
+        val rest = trimNonText(trimmed.removePrefix(PREFIX_LOCATION))
+        return rest.isNotEmpty() && TYPED_LOCATION_ADDRESS.containsMatchIn(rest)
+    }
+
+    private fun isNonTextBody(body: String, own: Boolean): Boolean {
         val trimmed = trimNonText(body)
         if (trimmed.isEmpty()) return false
+        // Nunca mexer na mensagem da própria casa (own), para preservar a detecção de eco do robô.
+        if (!own && isTypedLocationAddress(trimmed)) return false
         if (NON_TEXT_PREFIXES.any { trimmed.startsWith(it) }) return true
         val normalized = trimmed.replace("\uFE0F", "").trimEnd('.').lowercase(Locale.ROOT)
         return normalized in NON_TEXT_EXACT_BODIES || isReactionBody(normalized)
     }
 
-    private fun mediaKindOf(body: String, mime: String?, rawText: String?, media: Boolean, hasMediaData: Boolean): MediaKind {
+    private fun mediaKindOf(body: String, mime: String?, rawText: String?, media: Boolean, hasMediaData: Boolean, own: Boolean): MediaKind {
         if (!media) return MediaKind.TEXT
         val trimmed = trimNonText(body)
         val normalizedExact = trimmed.replace("\uFE0F", "").trimEnd('.').lowercase(Locale.ROOT)
@@ -260,7 +275,7 @@ object OperationalNotificationParser {
         if (!hasMediaData && isReactionBody(normalizedExact)) {
             return MediaKind.REACTION
         }
-        if (trimmed.startsWith(PREFIX_LOCATION)) {
+        if (trimmed.startsWith(PREFIX_LOCATION) && (hasMediaData || own || !isTypedLocationAddress(trimmed))) {
             return MediaKind.LOCATION
         }
         val normalizedMime = mime?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)

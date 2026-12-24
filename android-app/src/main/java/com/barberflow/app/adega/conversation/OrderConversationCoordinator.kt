@@ -307,7 +307,8 @@ class OrderConversationCoordinator(
                 state.addressPromptOutboxId == pendingPrompt.id && !comandoGeral(normalized) && !desiste(normalized) && !queixaDeOutroPedido(normalized)
             ) {
                 val complemento = turn.body.trim().replace(WHITESPACE_COLLAPSE, " ")
-                val junto = (if (complemento.isEmpty()) endereco else "$endereco, $complemento").take(MAX_TEXTO)
+                // Não corta no limite aqui: se passar de MAX_TEXTO, o Fechamento recusa e pede de novo sem guardar pedaço cortado.
+                val junto = if (complemento.isEmpty()) endereco else "$endereco, $complemento"
                 if (complemento.isEmpty()) {
                     return@withTransaction InboundTurnResult(duplicate = false, reply = null, outboxId = pendingPrompt.id, unrecognizedInput = false)
                 }
@@ -329,7 +330,7 @@ class OrderConversationCoordinator(
                     enderecoJunto = when {
                         pedaco.isEmpty() || ehCortesia(normalized) || runner.perguntaDaCasa(turn.clientId, pedaco, turn.now) -> null
                         runner.mandaNoEndereco(turn.clientId, pedaco, turn.now) -> pedaco
-                        else -> (balao.textos + pedaco).joinToString(", ").take(MAX_TEXTO)
+                        else -> (balao.textos + pedaco).joinToString(", ")
                     }
                 } else if (balao.pedido.parte == Parte.OBSERVACAO) {
                     val junta = if (ehCortesia(normalized, comSim = true) || runner.perguntaDaCasa(turn.clientId, pedaco, turn.now)) null else observacaoCom(balao.textos.joinToString(" "), pedaco)
@@ -394,7 +395,9 @@ class OrderConversationCoordinator(
             stored = when {
                 numerosJuntos != null -> stored?.let { it.copy(state = it.state.copy(pedido = numerosJuntos.pedido, invalidCount = numerosJuntos.erros)) }
                 enderecoJunto != null -> stored?.let {
-                    it.copy(state = it.state.copy(pedido = it.state.pedido.copy(parte = Parte.ENDERECO), invalidCount = it.state.balao?.erros ?: it.state.invalidCount))
+                    // Acima do limite, volta à pergunta do endereço sem o pedaço já salvo. "Voltar" e afins não perdem o que havia.
+                    val longo = enderecoJunto.orEmpty().length > MAX_TEXTO
+                    it.copy(state = it.state.copy(pedido = it.state.pedido.copy(parte = Parte.ENDERECO, endereco = it.state.pedido.endereco.takeUnless { longo }), invalidCount = it.state.balao?.erros ?: it.state.invalidCount))
                 }
                 comecaDeNovo -> stored?.let { it.copy(state = it.state.copy(step = OrderStep.START)) }
                 else -> stored

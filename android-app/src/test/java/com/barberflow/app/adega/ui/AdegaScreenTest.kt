@@ -410,6 +410,32 @@ class AdegaScreenTest : ShellHarness() {
     }
 
     @Test
+    fun `neighborhood sheet refuses active duplicate name and allows editing self`() {
+        val repo = RoomStoreRepository(db)
+        runBlocking { repo.saveNeighborhood(Neighborhood("b-1", "São José", deliveryFeeCents = 600L, active = true)) }
+        val activity = launchAdega()
+        activity.click("Bairros e taxas")
+        activity.shows("São José")
+
+        // Novo bairro com nome equivalente a outro ativo (sem acento, minúsculo e com espaços extras) é recusado.
+        activity.click("+ Bairro")
+        activity.setText("Nome do bairro", "  sao  jose ")
+        activity.setText("Taxa de entrega", "8,00")
+        activity.click("Salvar")
+        activity.shows("Já existe um bairro com esse nome.")
+        assertEquals(1, runBlocking { repo.neighborhoods() }.size)
+
+        // Contraexemplo: editar o próprio bairro continua permitido.
+        activity.click("Voltar")
+        activity.click("São José")
+        activity.setText("Taxa de entrega", "7,00")
+        activity.click("Salvar")
+        val updated = awaitDb({ repo.neighborhoods() }, { it.single().deliveryFeeCents == 700L })
+        assertEquals(1, updated.size)
+        assertEquals(700L, updated.single().deliveryFeeCents)
+    }
+
+    @Test
     fun `delivery time with minimum above maximum is refused`() {
         val repo = RoomStoreRepository(db)
         val before = runBlocking { repo.settings() }

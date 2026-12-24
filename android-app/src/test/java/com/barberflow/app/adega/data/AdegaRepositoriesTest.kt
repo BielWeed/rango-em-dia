@@ -5,6 +5,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.Category
+import com.barberflow.app.adega.domain.DUPLICATE_NEIGHBORHOOD_MESSAGE
+import com.barberflow.app.adega.domain.DuplicateNeighborhoodException
 import com.barberflow.app.adega.domain.EraseResult
 import com.barberflow.app.adega.domain.Neighborhood
 import com.barberflow.app.adega.domain.Product
@@ -22,6 +24,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -248,5 +251,37 @@ class AdegaRepositoriesTest {
             listOf(ErasedClientEntity(clientId = "cli-1", erasedAt = 5_000L)),
             db.adegaCustomers().erasedClients(),
         )
+    }
+
+    @Test
+    fun `saveNeighborhood refuses duplicate active name ignoring case, accents and spaces, but allows editing self and inactive names`() = runBlocking<Unit> {
+        val saoJose = Neighborhood("b-1", "São José", deliveryFeeCents = 600L, active = true)
+        val inativo = Neighborhood("b-2", "Vila Nova", deliveryFeeCents = 500L, active = false)
+        storeRepo.saveNeighborhood(saoJose)
+        storeRepo.saveNeighborhood(inativo)
+
+        // Outro bairro ativo com o mesmo nome (sem contar maiúsculas, acentos nem espaços) é recusado.
+        val erro = assertThrows(DuplicateNeighborhoodException::class.java) {
+            runBlocking { storeRepo.saveNeighborhood(Neighborhood("b-3", "  sao   jose ", deliveryFeeCents = 800L, active = true)) }
+        }
+        assertEquals(DUPLICATE_NEIGHBORHOOD_MESSAGE, erro.message)
+        assertNull(db.store().neighborhood("b-3"))
+
+        // Contraexemplo 1: editar o próprio bairro (mesmo id) pode.
+        val editado = saoJose.copy(name = "SÃO JOSÉ", deliveryFeeCents = 700L)
+        storeRepo.saveNeighborhood(editado)
+        assertEquals(700L, db.store().neighborhood("b-1")!!.deliveryFeeCents)
+
+        // Contraexemplo 2: nome igual a um bairro inativo pode.
+        val vilaAtiva = Neighborhood("b-4", "vila nova", deliveryFeeCents = 550L, active = true)
+        storeRepo.saveNeighborhood(vilaAtiva)
+        assertEquals("vila nova", db.store().neighborhood("b-4")!!.name)
+
+        // Reativar o inativo que agora colide com o ativo é recusado.
+        val reativar = assertThrows(DuplicateNeighborhoodException::class.java) {
+            runBlocking { storeRepo.saveNeighborhood(inativo.copy(active = true)) }
+        }
+        assertEquals(DUPLICATE_NEIGHBORHOOD_MESSAGE, reativar.message)
+        assertFalse(db.store().neighborhood("b-2")!!.active)
     }
 }

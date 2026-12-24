@@ -210,10 +210,18 @@ internal fun oQueFaltaNaCasa(
     neighborhoods: List<NeighborhoodEntity>,
     storeSettings: StoreSettingsEntity?,
     hoje: LocalDate = LocalDate.now(),
-): FaltaNaCasa? = evaluateAdegaOnboarding(null, cardapio, neighborhoods, storeSettings, casa, hoje).steps
-    .filter { !it.done && it.id != AdegaOnboardingStepId.ACTIVATE_DEVICE && it.id != AdegaOnboardingStepId.ENABLE_ROBOT }
-    .map { FaltaNaCasa(it.subtitle, it.target, vende = it.id == AdegaOnboardingStepId.NEIGHBORHOODS && casa.retiradaAtiva) }
-    .minByOrNull { it.vende } // primeiro o que impede de vender
+): FaltaNaCasa? {
+    val passos = evaluateAdegaOnboarding(null, cardapio, neighborhoods, storeSettings, casa, hoje).steps
+        .filter { !it.done && it.id != AdegaOnboardingStepId.ACTIVATE_DEVICE && it.id != AdegaOnboardingStepId.ENABLE_ROBOT }
+        .map { FaltaNaCasa(it.subtitle, it.target, vende = it.id == AdegaOnboardingStepId.NEIGHBORHOODS && casa.retiradaAtiva) }
+    // Mesmo entregando, retirada ligada sem endereço da casa precisa avisar; a casa continua vendendo e o passo a passo não reabre.
+    val faltaRetirada = if (casa.retiradaAtiva && casa.enderecoDaCasa.isBlank()) {
+        FaltaNaCasa("Coloque o endereço da casa para quem vai retirar", Destination.Tab(MainTab.ADEGA), vende = true)
+    } else {
+        null
+    }
+    return (passos + listOfNotNull(faltaRetirada)).minByOrNull { it.vende } // primeiro o que impede de vender
+}
 
 internal fun observarOQueFaltaNaCasa(db: AppDatabase): Flow<FaltaNaCasa?> {
     val repo = RoomCasaRepository(db)

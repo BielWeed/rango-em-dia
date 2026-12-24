@@ -214,7 +214,8 @@ class ConversaDoRestauranteTest {
     @Test fun localizacaoMaisTardeAindaEhDoPedidoAberto() {
         for (passo in listOf(OrderStep.MAIN_MENU, OrderStep.START)) for (hora in listOf("12:00", "20:00")) {
             val p = depoisDoPedido().apply { s = OrderConversationState(step = passo, orderKey = "k0"); this.hora = hora }.manda(MediaKind.LOCATION)
-            assertEquals("$passo $hora", "Recebi sua localização para o pedido #14. A casa vai ver por aqui.", p.fala); assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.MEDIA)), p.d.effects)
+            assertEquals("$passo $hora", "Recebi sua localização para o pedido #14. A casa vai ver por aqui.", p.fala)
+            assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.MEDIA), OrderEffect.MarkOrderLocationPin(p.abertos.single().id)), p.d.effects)
         }
     }
 
@@ -421,18 +422,71 @@ class ConversaDoRestauranteTest {
         p.manda(MediaKind.LOCATION)
 
         assertEquals("Recebi sua localização para o pedido #14. A casa vai ver por aqui.", p.fala)
-        assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.MEDIA)), p.d.effects)
+        assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.MEDIA), OrderEffect.MarkOrderLocationPin(aberto.id)), p.d.effects)
         assertEquals(OrderStep.COMPLETE, p.s.step)
         assertTrue("chave do pedido gravado nunca segue adiante", p.s.orderKey != "gravado")
         assertFalse("não contamina pedido futuro com temLocalizacao", p.s.pedido.temLocalizacao)
         assertEquals(0, p.s.invalidCount)
         assertFalse(p.d.unrecognizedInput)
 
-        // Mesmo se a casa fechar logo depois de confirmar, o pino ainda avisa a casa.
+        // Mesmo se a casa fechar logo depois de confirmar, o pino ainda avisa a casa e marca o pedido de entrega.
         p.hora = "20:00"
         p.manda(MediaKind.LOCATION)
         assertEquals("Recebi sua localização para o pedido #14. A casa vai ver por aqui.", p.fala)
-        assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.MEDIA)), p.d.effects)
+        assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.MEDIA), OrderEffect.MarkOrderLocationPin(aberto.id)), p.d.effects)
+
+        // Contraexemplo: pedido de retirada nunca recebe MarkOrderLocationPin.
+        val retirada = Papo("12:00").apply {
+            abertos = listOf(aberto.copy(recebimento = Recebimento.RETIRADA))
+            s = OrderConversationState(step = OrderStep.COMPLETE, orderKey = "gravado")
+        }.manda(MediaKind.LOCATION)
+        assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.MEDIA)), retirada.d.effects)
+    }
+
+    /** No menu com pedido aberto, correções de endereço e recados vão para a casa; opções do menu e novo pedido seguem normais. */
+    @Test fun correcaoERecadoNoMenuComPedidoAbertoVaoParaACasa() {
+        fun noMenuComPedido() = Papo("12:00", cardapio = SampleRestaurante.cardapio("pizza")).apply {
+            abertos = listOf(AdegaTestFixture.sampleOrder(orderNumber = 14, status = OrderStatus.ACCEPTED, createdAt = MEIO_DIA - 1_800_000L))
+            s = OrderConversationState(step = OrderStep.MAIN_MENU, orderKey = "k0")
+        }
+
+        for (fala in listOf(
+            "errei o número, é 125",
+            "o endereço certo é Rua Nova, 45",
+            "passei o endereço errado, é 125",
+            "o endereço novo é Rua Nova, 45",
+            "pode deixar na portaria",
+            "pode deixar com o vizinho",
+        )) {
+            val p = noMenuComPedido().diz(fala)
+            assertEquals(fala, TextosDaCasa.recado(14), p.fala)
+            chamouACasa(fala, p)
+        }
+
+        // Contraexemplos: números do menu, saudação, agradecimento, pedido pelo nome do cardápio e dúvida da casa continuam como hoje.
+        val um = noMenuComPedido().diz("1")
+        assertEquals(OrderStep.PEDIDO, um.s.step); assertTrue(um.d.effects.isEmpty())
+
+        val oi = noMenuComPedido().diz("oi")
+        assertEquals(OrderStep.MAIN_MENU, oi.s.step); assertTrue(oi.fala, "1 Fazer pedido" in oi.fala!!); assertTrue(oi.d.effects.isEmpty())
+
+        val obrigada = noMenuComPedido().diz("obrigada")
+        assertNull("agradecimento no menu com pedido aberto continua calado", obrigada.fala); assertTrue(obrigada.d.effects.isEmpty())
+
+        val pizza = noMenuComPedido().diz("quero uma pizza")
+        assertEquals("nome do cardápio abre outro pedido", OrderStep.PEDIDO, pizza.s.step); assertTrue(pizza.d.effects.isEmpty())
+
+        val duvida = noMenuComPedido().diz("vocês aceitam cartão?")
+        assertEquals(OrderStep.MAIN_MENU, duvida.s.step); assertTrue(duvida.fala, "Aceitamos " in duvida.fala!!); assertTrue(duvida.d.effects.isEmpty())
+
+        val veioErrado = noMenuComPedido().diz("meu pedido veio errado")
+        assertEquals(TextosDaCasa.PESSOA, veioErrado.fala); chamouACasa("veio errado", veioErrado)
+
+        // Quem já começou OUTRO pedido (carrinho preenchido no menu) não é desviado para recado.
+        val outro = naEntrega().apply { abertos = noMenuComPedido().abertos }.diz("0")
+        assertEquals(OrderStep.MAIN_MENU, outro.s.step); assertTrue(outro.s.pedido.montagem.carrinho.isNotEmpty())
+        val segue = outro.diz("1")
+        assertEquals(OrderStep.PEDIDO, segue.s.step); assertTrue(segue.d.effects.isEmpty())
     }
 
     @Test fun falarComACasaComPontuacaoChamaPessoa() {

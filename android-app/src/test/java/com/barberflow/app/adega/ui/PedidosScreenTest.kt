@@ -931,11 +931,15 @@ class PedidosScreenTest : ShellHarness() {
         activity.click("Falar com o cliente")
         val conversa = activity.awaitStartedActivity()
         assertEquals("https://wa.me/5534999990000", conversa.dataString); assertEquals(WHATSAPP_BUSINESS_PACKAGE, conversa.`package`)
-        // A casa corrigiu o telefone no cadastro depois do pedido: é com ele que se fala.
+        // A casa corrigiu o telefone no cadastro depois do pedido: sem número na conversa, é ele que vai ao cliente e ao entregador.
         runBlocking { db.dao().saveClient(db.dao().client(created.order.clientId!!)!!.copy(phone = "(34) 98888-7777")) }
         activity.click("Falar com o cliente")
         assertEquals("https://wa.me/5534988887777", activity.awaitStartedActivity().dataString)
-        // Pediu de outro número: o aviso vai para a conversa do pedido, não para o cadastro.
+        activity.click("Mandar ao entregador")
+        @Suppress("DEPRECATION")
+        val paraAMotoDoCadastro = activity.awaitStartedActivity().getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.getStringExtra(Intent.EXTRA_TEXT)!!
+        assertTrue(paraAMotoDoCadastro, "98888-7777" in paraAMotoDoCadastro && "99999-0000" !in paraAMotoDoCadastro)
+        // Pediu de outro número: o aviso e o texto do entregador usam a conversa do pedido, não o cadastro.
         runBlocking {
             db.dao().saveMessagingBinding(MessagingBindingEntity(chatAna, "Ana Zap", "cli-ana", paused = false, lastSeenAt = fixedNow, detectedPhone = "5534977776666"))
         }
@@ -944,7 +948,7 @@ class PedidosScreenTest : ShellHarness() {
         activity.click("Mandar ao entregador")
         @Suppress("DEPRECATION")
         val paraAMoto = activity.awaitStartedActivity().getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.getStringExtra(Intent.EXTRA_TEXT)!!
-        assertTrue(paraAMoto, "98888-7777" in paraAMoto && "99999-0000" !in paraAMoto)
+        assertTrue(paraAMoto, "97777-6666" in paraAMoto && "98888-7777" !in paraAMoto)
 
         activity.click("Saiu para entrega")
         val dispatched = awaitDb({ OrderStore(db).order(created.order.id) }) {
@@ -1356,16 +1360,16 @@ class PedidosScreenTest : ShellHarness() {
     }
 
     @Test
-    fun `order without message and dispatched order never show client message notice`() {
-        runBlocking {
+    fun `dispatched order with client message shows notice on card and sheet while order without message and delivered stay silent`() {
+        val marcos = runBlocking {
             createAnaCashOrder()
-            val marcos = createMarcosPixOrder()
+            val marcosOrder = createMarcosPixOrder()
             val store = OrderStore(db)
-            assertTrue(store.moveStatus(marcos.order.id, OrderStatus.ACCEPTED, fixedNow - 60_000L) is StatusChangeResult.Moved)
-            assertTrue(store.moveStatus(marcos.order.id, OrderStatus.OUT_FOR_DELIVERY, fixedNow - 30_000L) is StatusChangeResult.Moved)
+            assertTrue(store.moveStatus(marcosOrder.order.id, OrderStatus.ACCEPTED, fixedNow - 60_000L) is StatusChangeResult.Moved)
+            assertTrue(store.moveStatus(marcosOrder.order.id, OrderStatus.OUT_FOR_DELIVERY, fixedNow - 30_000L) is StatusChangeResult.Moved)
             db.dao().saveMessagingBinding(MessagingBindingEntity(chatAna, "Ana Paula", "cli-ana", paused = false, lastSeenAt = fixedNow))
             db.dao().saveMessagingBinding(MessagingBindingEntity(chatMarcos, "Marcos Silva", "cli-marcos", paused = false, lastSeenAt = fixedNow))
-            // Handoff posterior ao pedido do Marcos, mas ele já saiu para entrega: não deve acender.
+            // Handoff posterior ao pedido do Marcos, que já saiu para entrega: deve acender no cartão e na folha.
             db.dao().enqueue(
                 OutboxEntity(
                     id = "reply:ev-recado-saiu",
@@ -1375,17 +1379,46 @@ class PedidosScreenTest : ShellHarness() {
                     state = "SENT",
                 ),
             )
+            marcosOrder
         }
 
         val activity = launch(null)
-        activity.shows("Ana Paula", "Marcos Silva", "SAIU PARA ENTREGA")
-        repeat(4) { Thread.sleep(25); settle() }
-        activity.doesNotShow(ORDER_MESSAGE_NOTICE)
+        activity.shows("Ana Paula", "Marcos Silva", "SAIU PARA ENTREGA", ORDER_MESSAGE_NOTICE)
 
         activity.click("Marcos Silva")
         activity.shows("Entregue")
+        var naFolha = false
+        var voltas = 0
+        while (!naFolha && voltas++ < 40) {
+            naFolha = roots(activity).last().walk()
+                .any { it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { t -> t.text == ORDER_MESSAGE_NOTICE } }
+            if (!naFolha) { Thread.sleep(25); settle() }
+        }
+        assertTrue("esperava '$ORDER_MESSAGE_NOTICE' na folha do pedido na rua", naFolha)
+
+        // Contraexemplo: ao marcar como entregue, o recado apaga na hora.
+        activity.click("Entregue")
+        val delivered = awaitDb({ OrderStore(db).order(marcos.order.id) }) { it?.order?.status == OrderStatus.DELIVERED }
+        assertEquals(OrderStatus.DELIVERED, delivered?.order?.status)
         repeat(4) { Thread.sleep(25); settle() }
         activity.doesNotShow(ORDER_MESSAGE_NOTICE)
+    }
+
+    @Test
+    fun `erased client still omits phone in courier text even when conversation had detected phone`() {
+        val created = runBlocking {
+            val order = createAnaCashOrder()
+            db.dao().saveMessagingBinding(MessagingBindingEntity(chatAna, "Ana Zap", "cli-ana", paused = false, lastSeenAt = fixedNow, detectedPhone = "5534977776666"))
+            db.dao().saveClient(db.dao().client(order.order.clientId!!)!!.copy(anonymizedAt = fixedNow))
+            order
+        }
+        val activity = launch(null)
+        activity.click("Ana Paula")
+        activity.click("Mandar ao entregador")
+        @Suppress("DEPRECATION")
+        val paraAMoto = activity.awaitStartedActivity().getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.getStringExtra(Intent.EXTRA_TEXT)!!
+        assertFalse("cliente apagado não expõe telefone ao entregador: $paraAMoto", "*Telefone:*" in paraAMoto || "97777-6666" in paraAMoto)
+        assertTrue(paraAMoto, "#${created.order.orderNumber}" in paraAMoto)
     }
 
     @Test

@@ -35,6 +35,7 @@ import com.barberflow.app.adega.domain.StoreRepository
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.adega.domain.Temperature
 import com.barberflow.app.adega.domain.neighborhoodBecomesAvailable
+import com.barberflow.app.cardapio.Recebimento
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -423,6 +424,14 @@ class InMemoryAdega(
             .map { it.order }
             .filter { it.clientId == clientId && it.status.isOpen }
             .sortedWith(compareByDescending<Order> { it.createdAt }.thenByDescending { it.orderNumber })
+
+    override suspend fun markLocationPin(orderId: String): Boolean {
+        val current = ordersById[orderId] ?: return false
+        if (current.order.recebimento != Recebimento.ENTREGA || !current.order.status.isOpen) return false
+        ordersById[orderId] = current.copy(order = current.order.copy(hasLocationPin = true))
+        refreshOrders()
+        return true
+    }
 
     override suspend fun lastOrderIfCancelled(clientId: String, since: Long): Order? =
         ordersById.values.map { it.order }.filter { it.clientId == clientId }
