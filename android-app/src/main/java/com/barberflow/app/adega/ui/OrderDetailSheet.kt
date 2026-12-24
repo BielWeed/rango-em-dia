@@ -165,6 +165,7 @@ internal fun OrderDetailSheet(
     var noticeHeight by remember(orderId) { mutableIntStateOf(0) }
     var confirmCancel by rememberSaveable(orderId) { mutableStateOf(false) }
     var confirmBlock by rememberSaveable(orderId) { mutableStateOf(false) }
+    var trocandoPagamento by rememberSaveable(orderId) { mutableStateOf(false) }
     var mudouEm by remember(orderId) { mutableStateOf<Long?>(null) }
     // Ação iniciada nesta folha: após giro, fecha ou traz o aviso/erro para dentro da folha recriada.
     var acaoEmCurso by rememberSaveable(orderId) { mutableStateOf<String?>(null) }
@@ -214,6 +215,7 @@ internal fun OrderDetailSheet(
         if (!order.status.isOpen) {
             confirmCancel = false
         }
+        if (order.status != OrderStatus.DELIVERED) trocandoPagamento = false
     }
     LaunchedEffect(orderBinding?.conversationId, orderBinding?.blocked) {
         if (orderBinding == null || orderBinding.blocked) {
@@ -326,10 +328,12 @@ internal fun OrderDetailSheet(
         closeOnSuccess: Boolean,
         successMessage: (Order) -> String,
         afterUpdate: (suspend () -> Unit)? = null,
+        // "move" termina quando o pedido chega a [target]; o que não muda a etapa usa outro nome, senão pareceria feito antes de gravar.
+        acao: String = "move",
         change: suspend () -> StatusChangeResult,
     ) {
         clearNotice()
-        startPendingAction(acao = "move", closeOnSuccess = closeOnSuccess, targetStatus = target)
+        startPendingAction(acao = acao, closeOnSuccess = closeOnSuccess, targetStatus = target)
         host.execute {
             runInsideOverlay(
                 onError = { message ->
@@ -649,6 +653,22 @@ internal fun OrderDetailSheet(
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                     color = SheetOchreText,
                 )
+            }
+
+            if (order.status == OrderStatus.DELIVERED) {
+                OutlinedButton(
+                    onClick = {
+                        clearNotice()
+                        trocandoPagamento = true
+                    },
+                    enabled = !host.busy,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                ) {
+                    Text("Pagou de outro jeito", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+                }
             }
 
             if (order.needsBottleExchange) {
@@ -1026,6 +1046,30 @@ internal fun OrderDetailSheet(
                 }
             },
             onVoltar = { confirmCancel = false },
+        )
+    }
+
+    if (trocandoPagamento && order.status == OrderStatus.DELIVERED) {
+        DialogoOpcoesCasa(
+            titulo = "Como o cliente pagou?",
+            descricao = "No pedido está: ${nomeDoPagamento(order.paymentMethod)}.",
+            opcoes = listOf(PaymentMethod.PIX, PaymentMethod.CARD, PaymentMethod.CASH).map { forma ->
+                OpcaoDialogoCasa(nomeDoPagamento(forma), preenchido = forma == order.paymentMethod) {
+                    // Zera antes de gravar: o segundo toque no mesmo quadro não dispara outra gravação.
+                    if (trocandoPagamento && !host.busy) {
+                        trocandoPagamento = false
+                        if (forma != order.paymentMethod) runOrderTransition(
+                            target = OrderStatus.DELIVERED,
+                            closeOnSuccess = false,
+                            successMessage = { "Pronto: ficou em ${nomeDoPagamento(it.paymentMethod)}. O total do dia não muda." },
+                            acao = "pagamento",
+                            change = { orderStore.trocarPagamento(orderId, forma) },
+                        )
+                    }
+                }
+            },
+            habilitado = !host.busy,
+            onCancelar = { trocandoPagamento = false },
         )
     }
 

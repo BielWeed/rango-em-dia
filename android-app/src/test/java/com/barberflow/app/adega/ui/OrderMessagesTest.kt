@@ -141,6 +141,9 @@ class OrderMessagesTest {
         val o = base.copy(order = base.order.copy(previsaoAte = treze))
         assertEquals("*Seu pedido #14 foi aceito, Lucas!*\nJá está em preparo.\nEntrega até 13h05.", OrderMessages.customerAcceptedText(o, zone, treze - 1))
         assertEquals("*Seu pedido #14 foi aceito, Lucas!*\nJá está em preparo.", OrderMessages.customerAcceptedText(o, zone, treze))
+        assertEquals("*Seu pedido #14 está em preparo, Lucas.*\nPassou da hora prevista. Desculpe a demora.", OrderMessages.customerAcceptedText(o, zone, treze + 1))
+        assertEquals("sem previsão não há atraso", "*Seu pedido #14 foi aceito, Lucas!*\nJá está em preparo.", OrderMessages.customerAcceptedText(base, zone, treze + 1))
+        assertEquals("*Seu pedido #14 está em preparo.*\nPassou da hora prevista. Desculpe a demora.", OrderMessages.customerAcceptedText(o.copy(order = o.order.copy(customerNameSnapshot = "")), zone, treze + 1))
         assertTrue(OrderMessages.customerAcceptedText(o.copy(order = o.order.copy(recebimento = Recebimento.RETIRADA)), zone, 0L).endsWith("Pronto até 13h05."))
         assertTrue(OrderMessages.customerAcceptedText(o.copy(order = o.order.copy(previsaoDe = epochMs(12, 45))), zone, 0L).endsWith("Entrega entre 12h45 e 13h05."))
     }

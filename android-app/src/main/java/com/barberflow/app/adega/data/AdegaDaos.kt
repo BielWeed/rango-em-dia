@@ -152,6 +152,10 @@ interface OrderDao {
     @Update
     suspend fun updateOrder(value: OrderEntity)
 
+    /** Só no entregue: antes disso a forma ainda é a combinada com o cliente. Troca de forma não tem troco. */
+    @Query("UPDATE orders SET paymentMethod = :forma, cashChangeForCents = NULL WHERE id = :id AND status = 'DELIVERED'")
+    suspend fun trocarPagamento(id: String, forma: String): Int
+
     /** Marca o pino de localização só naquele pedido de entrega ainda aberto (nunca retirada nem encerrado). */
     @Query("UPDATE orders SET hasLocationPin = 1 WHERE id = :orderId AND recebimento = 'ENTREGA' AND status IN ('NEW', 'ACCEPTED', 'OUT_FOR_DELIVERY')")
     suspend fun markLocationPin(orderId: String): Int

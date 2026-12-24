@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.Notification
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.testOrderEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -84,6 +85,23 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
         OrderAlerts(context).tirarLembrete()
         PedidoEsperando.aoLigar(context, db, chegou + 2 * 3_600_000L)
         assertNull("pedido de horas atrás não toca toda vez que o celular liga", orderPosted(PedidoEsperando.TAG_AVISO))
+    }
+
+    /** O de 72 minutos não faz tocar sozinho, mas também espera: "1 pedido" faria a casa aceitar um e esquecer o outro. */
+    @Test fun `the warning counts every waiting order and tells the wait of the oldest`() = runBlocking {
+        val min = 60_000L; val agora = clock
+        db.orders().insertOrder(testOrderEntity("velho", 1, createdAt = agora - 72 * min)); db.orders().insertOrder(testOrderEntity("esquecido", 2, createdAt = agora - 13 * 60 * min))
+        for (toca in listOf<suspend () -> Unit>({ PedidoEsperando.aoLigar(context, db, agora) }, { PedidoEsperando.aoVoltar(context, db, agora) })) {
+            toca(); assertNull("só pedido de mais de uma hora não toca", orderPosted(PedidoEsperando.TAG_AVISO))
+        }
+        db.orders().insertOrder(testOrderEntity("novo", 3, createdAt = agora - 7 * min))
+        for (toca in listOf<suspend () -> Unit>({ PedidoEsperando.aoVoltar(context, db, agora) }, { PedidoEsperando.aoLigar(context, db, agora) })) {
+            toca()
+            val aviso = requireNotNull(orderPosted(PedidoEsperando.TAG_AVISO))
+            assertEquals("2 pedidos esperando a casa", aviso.title())
+            assertTrue("a espera do mais antigo", "há 72 min" in aviso.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            OrderAlerts(context).tirarLembrete()
+        }
     }
 
     @Test fun `the next ring is the first one still ahead`() {

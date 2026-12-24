@@ -1,5 +1,6 @@
 package com.barberflow.app.adega.domain
 
+import com.barberflow.app.cardapio.Recebimento
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -71,6 +72,15 @@ internal fun diaDeVenda(orders: List<Order>, dia: LocalDate, zone: ZoneId): DiaD
             .filter { (it.status.countsInCashier || it.status == OrderStatus.CANCELLED) && it.horaDoCaixa() in janela.fromEpochMs until janela.untilEpochMs }
             .sortedWith(compareByDescending<Order> { it.createdAt }.thenByDescending { it.orderNumber }),
     )
+}
+
+data class TaxasDeEntrega(val entregas: Int, val totalCents: Long)
+
+/** As entregas do dia da casa e a taxa cobrada nelas, com a mesma régua de [summarizeOrders]. Retirada não conta. */
+fun taxasDeEntrega(orders: List<Order>, businessDate: LocalDate, zone: ZoneId): TaxasDeEntrega {
+    val window = CashierDay.window(businessDate, zone)
+    val entregas = orders.filter { it.status.countsInCashier && it.recebimento == Recebimento.ENTREGA && it.horaDoCaixa() in window.fromEpochMs until window.untilEpochMs }
+    return TaxasDeEntrega(entregas.size, Cents.sum(entregas.map { it.deliveryFeeCents }))
 }
 
 /**
