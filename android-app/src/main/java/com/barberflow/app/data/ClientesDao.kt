@@ -2,6 +2,8 @@ package com.barberflow.app.data
 
 import androidx.room.Dao
 import androidx.room.Query
+import com.barberflow.app.adega.data.OrderEntity
+import com.barberflow.app.adega.data.OrderEventEntity
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -25,6 +27,25 @@ import kotlinx.coroutines.flow.Flow
     suspend fun activeOrderIds(clientId: String): List<String>
     /** A mesma conta de [orderRowCount], ao vivo: a folha de editar mostra "Remover cliente" ou a recusa sem esperar o banco e se atualiza quando um pedido entra. */
     @Query("SELECT COUNT(*) FROM orders WHERE clientId=:clientId") fun orderRowCountFlow(clientId: String): Flow<Int>
+    /** Os pedidos do cliente feitos por esta conversa, do mais antigo para o mais novo. */
+    @Query("SELECT * FROM orders WHERE clientId=:clientId AND conversationId=:conversa ORDER BY createdAt, id")
+    suspend fun pedidosDaConversa(clientId: String, conversa: String): List<OrderEntity>
+    /** As marcas de quem já teve outro dono (`PedidoMudouDeDono.kt`), dos pedidos do cliente feitos por esta conversa. */
+    @Query(
+        "SELECT * FROM order_events WHERE substr(id, 1, 14) = 'dono-anterior:' " +
+            "AND orderId IN (SELECT id FROM orders WHERE clientId=:clientId AND conversationId=:conversa)",
+    )
+    suspend fun marcasDeDono(clientId: String, conversa: String): List<OrderEventEntity>
+    /** Os pedidos que saíram do cadastro [clientId] e estão em outro. */
+    @Query(
+        "SELECT * FROM orders WHERE id IN (SELECT e.orderId FROM order_events e JOIN orders o ON o.id = e.orderId " +
+            "WHERE e.id = 'dono-anterior:' || o.id || '|de:' || :clientId || '|por:' || o.conversationId)",
+    )
+    suspend fun pedidosQueVieramDe(clientId: String): List<OrderEntity>
+    @Query("UPDATE orders SET clientId=:para WHERE id=:pedido AND clientId=:de") suspend fun trocarDono(pedido: String, de: String, para: String): Int
+    @Query("DELETE FROM order_events WHERE orderId=:pedido AND substr(id, 1, 14) = 'dono-anterior:'") suspend fun apagarMarcaDeDono(pedido: String): Int
+    @Query("DELETE FROM order_events WHERE substr(id, 1, 14) = 'dono-anterior:' AND orderId IN (SELECT id FROM orders WHERE clientId=:clientId)")
+    suspend fun apagarMarcasDosPedidosDe(clientId: String): Int
     @Query("DELETE FROM clients WHERE id=:id") suspend fun deleteClient(id: String): Int
     /** As conversas do cliente, INCLUSIVE as bloqueadas (`AppDao.bindingsForClient` esconde as bloqueadas). */
     @Query("SELECT * FROM messaging_bindings WHERE clientId=:clientId ORDER BY conversationId") suspend fun bindingsOfClientAll(clientId: String): List<MessagingBindingEntity>

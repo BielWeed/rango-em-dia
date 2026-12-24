@@ -1,6 +1,9 @@
 package com.barberflow.app.clientesconversas
 
 import androidx.room.withTransaction
+import com.barberflow.app.adega.data.acertarUltimaCompra
+import com.barberflow.app.adega.data.donoAnterior
+import com.barberflow.app.adega.data.passarPedido
 import com.barberflow.app.contatos.apagarMarcasDoMarcador
 import com.barberflow.app.contatos.contactDisplayName
 import com.barberflow.app.contatos.contactNameKey
@@ -67,6 +70,15 @@ internal sealed interface ResultadoRemocao {
  */
 internal fun podeRemoverDe(clientId: String, clientIdsComPedido: Collection<String?>): PodeRemover =
     if (clientIdsComPedido.any { it == clientId }) PodeRemover.TemPedidos else PodeRemover.Pode
+
+/** Um pedido que segue a conversa. [origem]: o cadastro de onde ele já tinha vindo; nulo, ainda está onde nasceu. */
+internal data class PedidoQuePassa(val id: String, val nome: String, val origem: String?)
+
+/** O que ligar a conversa a outro cliente faz com os pedidos dela. [ficam] continuam com o cliente de agora, [ficamAbertos] deles em andamento. */
+internal data class PedidosDaTroca(val passam: List<PedidoQuePassa> = emptyList(), val ficam: Int = 0, val ficamAbertos: Int = 0)
+
+/** Os pedidos da conversa já não são os que a tela mostrou: nada foi gravado. */
+internal class PedidosMudaram : Exception()
 
 /**
  * As ações de dados da tela Clientes com conversas. Mesmo desenho do [ConversationBindings]: cada ação é UMA transação
@@ -384,12 +396,16 @@ class ClientesAcoes(
      * mesmas recusas) e, na MESMA transação, apaga o cliente provisório que o robô tinha criado e que sobrou sem nada:
      * só se foi o robô quem criou (`source = "whatsapp"`, nome não confirmado, sem telefone) e ninguém mais o usa (sem
      * pedido, sem conversa, bloqueada ou não, sem sessão). Cadastro do dono nunca é apagado.
+     *
+     * Os pedidos de [pedidosDaTroca] vão junto. O cadastro de onde saíram fica, mesmo vazio: escolher ele de novo desfaz a troca.
+     * [vista] é o que a tela mostrou; se os pedidos já são outros, lança [PedidosMudaram] e nada muda.
      */
-    internal suspend fun religarELimpar(id: String, clientId: String, now: Long = System.currentTimeMillis()): Boolean = finishDespiteRotation {
+    internal suspend fun religarELimpar(id: String, clientId: String, now: Long = System.currentTimeMillis(), vista: PedidosDaTroca? = null): Boolean = finishDespiteRotation {
         val confirmacoesCanceladas = mutableListOf<Pair<String?, List<OutboxEntity>>>()
         val (religou, anterior) = db.withTransaction {
             confirmacoesCanceladas.clear()
             val anterior = dao.messagingBinding(id)?.clientId
+            val troca = pedidosDaTroca(id)
             // O aviso do celular e o de confirmação cancelada são nossos (depois da transação); o ConversationBindings interno só coleta.
             val bindingsInterno = ConversationBindings(
                 db,
@@ -399,8 +415,13 @@ class ClientesAcoes(
             )
             if (!bindingsInterno.relink(id, clientId, now)) return@withTransaction false to anterior
             if (anterior != null && anterior != clientId) {
+                if (vista != null && vista != troca) throw PedidosMudaram()
+                val pedidos = clientes.pedidosDaConversa(anterior, id).associateBy { it.id }
+                val levados = troca.passam.map { requireNotNull(pedidos[it.id]) }
+                for ((pedido, passa) in levados.zip(troca.passam)) passarPedido(db, pedido, anterior, clientId, passa.origem, id, now)
+                acertarUltimaCompra(db, levados, anterior, clientId)
                 val antigo = dao.client(anterior)
-                if (antigo != null && orfaoProvisorio(antigo)) clientes.deleteClient(anterior)
+                if (antigo != null && levados.isEmpty() && orfaoProvisorio(antigo)) clientes.deleteClient(anterior)
             }
             true to anterior
         }
@@ -411,6 +432,28 @@ class ClientesAcoes(
             }
         }
         religou
+    }
+
+    /**
+     * Quais pedidos seguem esta conversa se ela for ligada a outro cliente. Só os do cliente de agora, e só os feitos por ela:
+     * - os que já tinham vindo de outro cadastro por ela (a marca de `PedidoMudouDeDono.kt`): a ligação de antes estava errada;
+     * - se o cadastro é o que o robô criou pelo WhatsApp, todos: ele nasceu desta conversa.
+     *
+     * Cadastro da casa (feito à mão, dos contatos, com telefone, ou com o nome trocado depois do pedido) não perde pedido próprio, nem em
+     * andamento: ninguém sabe se quem pediu foi a pessoa do cadastro, e juntar duas pessoas é pior que um cadastro repetido. A tela diz
+     * que ficam. Quem teve os dados apagados não cede nada: os pedidos em andamento dele só se limpam ao encerrar por apontarem para ele.
+     */
+    internal suspend fun pedidosDaTroca(id: String): PedidosDaTroca = db.withTransaction {
+        val dono = dao.messagingBinding(id)?.clientId?.let { dao.client(it) }?.takeIf { it.anonymizedAt == null } ?: return@withTransaction PedidosDaTroca()
+        val marcas = clientes.marcasDeDono(dono.id, id).groupBy { it.orderId }
+        val pedidos = clientes.pedidosDaConversa(dono.id, id).map { p -> p to marcas[p.id]?.firstNotNullOfOrNull { it.donoAnterior(p.id, id) } }
+        val proprios = pedidos.filter { (_, origem) -> origem == null }.map { it.first }
+        val doRobo = dono.source == "whatsapp" && dono.phone.isBlank() && proprios.all { it.customerNameSnapshot == dono.name }
+        PedidosDaTroca(
+            passam = pedidos.filter { (_, origem) -> doRobo || origem != null }.map { (p, origem) -> PedidoQuePassa(p.id, p.customerNameSnapshot, origem) },
+            ficam = if (doRobo) 0 else proprios.size,
+            ficamAbertos = if (doRobo) 0 else proprios.count { it.status != "DELIVERED" && it.status != "CANCELLED" },
+        )
     }
 
     private suspend fun orfaoProvisorio(cliente: ClientEntity): Boolean {

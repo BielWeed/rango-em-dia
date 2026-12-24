@@ -294,6 +294,7 @@ internal suspend fun reapplyErasure(db: AppDatabase, clientId: String, now: Long
 
 private suspend fun applyErasureCore(db: AppDatabase, clientId: String, now: Long): Int {
     val customers = db.adegaCustomers()
+    devolverPedidosAntesDeApagar(db, clientId)
     customers.anonymizeClient(clientId, ANONYMIZED_CLIENT_NAME, now)
     val anonymizedOrders = db.orders().anonymizeClosedOrdersForClient(clientId, ANONYMIZED_CLIENT_NAME)
     // O bloqueio "antes de escrever" só existe pelo nome, que sai agora: sem isto sobraria em Bloqueados uma linha que não bloqueia ninguém.
