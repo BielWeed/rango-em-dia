@@ -473,5 +473,5 @@ internal fun contaPecas(m: Montagem, cardapio: CardapioDaCasa?): Boolean {
     return nomes.any { it == null || CONTAGEM.containsMatchIn(it) }
 }
 
-/** "4 unidades", "20 peças", "5 fatias": o nome já conta peças. "350 ml" e "2 litros" não contam. */
-private val CONTAGEM = Regex("\\d+ ?(un|und|unid|unidades?|peças?|pecas?|fatias?|pedaços?|pedacos?|bolas?|doces|docinhos|salgados|salgadinhos|espetos|espetinhos)\\b", RegexOption.IGNORE_CASE)
+/** "4 unidades", "20 peças", "5 fatias", "Cento de coxinha": o nome já conta peças. "350 ml" e "2 litros" não contam. */
+private val CONTAGEM = Regex("\\b(cento|centos|d[uú]zias?)\\b|\\d+ ?(un|und|unid|unidades?|peças?|pecas?|fatias?|pedaços?|pedacos?|bolas?|doces|docinhos|salgados|salgadinhos|espetos|espetinhos)\\b", RegexOption.IGNORE_CASE)

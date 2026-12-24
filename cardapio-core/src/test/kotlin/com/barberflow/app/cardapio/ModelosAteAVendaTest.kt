@@ -29,6 +29,14 @@ class ModelosAteAVendaTest {
         assertEquals(listOf(2), Conversa(sushi()).comeca().escolhe("Refrigerante").diz("2 unidades").carrinho.map { it.quantidade })
     }
 
+    @Test fun centoEDuziaJaContamPecas() {
+        for (nome in listOf("Cento de coxinha", "Meio cento de kibe", "Dúzia de brigadeiro", "Uma duzia de pastel")) {
+            val c = Conversa(esfirras().item("carne") { it.copy(nome = nome) }).comeca().escolhe(nome); assertEquals("$nome: quantas vezes?", c.fala.titulo)
+            c.diz("50 unidades"); assertTrue(nome, c.carrinho.isEmpty()); c.diz("1"); assertEquals(nome, listOf(1), c.carrinho.map { it.quantidade })
+        }
+        assertEquals("Centopeia de queijo: quantas unidades?", Conversa(esfirras().item("carne") { it.copy(nome = "Centopeia de queijo") }).comeca().escolhe("Centopeia").fala.titulo)
+    }
+
     @Test fun variosComVirgulaNoNomeVaoUmPorLinha() {
         val dois = Conversa(sushi()).comeca().escolhe("Sushi", "Hot roll")
         assertEquals(listOf("Sushi de salmão, 4 unidades", "Hot roll, 8 unidades"), dois.fala.corpo)
