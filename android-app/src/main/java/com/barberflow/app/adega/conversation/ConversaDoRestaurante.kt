@@ -280,6 +280,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             soPerguntaDoPedido(prato) && AINDA_SEM_NADA.containsMatchIn(dito) && (pronto != null || (paraBuscar != null && AQUI.containsMatchIn(dito))) ->
                 pessoa(s, TextosDaCasa.atrasado(situacao(pronto ?: requireNotNull(paraBuscar), loja)))
             semCarrinho && perguntaOValor(dito) -> valorDoPedido(s, dito, ctx, loja)
+            // Antes do cadastro: a lista de bairros não responde quando a comida dele chega.
+            semCarrinho && QUANDO_ENTREGA.matches(prato) -> meuPedido(s, ctx, loja)
             // "Já saiu? é apto 32": a situação responde a primeira parte, e a outra só a casa pode ler.
             SITUACAO.containsMatchIn(prato) || soPerguntaDoPedido(prato) -> if (falaDoPix || (semCarrinho && trazOutroAssunto(prato))) situacaoEAviso(s, ctx, loja, falaDoPix) else meuPedido(s, ctx, loja)
             // "E a entrega?", "vão entregar hoje?", "pedido 12?": a mensagem inteira pergunta do pedido, no prazo ou não.
@@ -1223,6 +1225,16 @@ private const val RECADO_NO_ATRASO_MS = 3 * 60 * 60 * 1000L
 private val COBRA_CURTA = Regex(
     "\\W*((oi|ola|opa|e ai|e|mas|gente|moca|moco|bom dia|boa tarde|boa noite)\\W+)*(((voces|vcs|ces) )?(nao )?(vai|vao) (me )?(entregar|mandar)( (o )?meu pedido)?( hoje| logo| ainda)?|" +
         "((voces|vcs|ces) )?(ja )?(entregaram|entregou|mandaram)( (o )?meu pedido)?|a (minha )?entrega|(o )?pedido( (numero |n |#)?\\d+)?(?=\\W*\\?))\\W*",
+)
+private const val O_PEDIDO_DELE = "(?: (?:o |a |os |as )?(?:meus? |minhas? )?(?:pedidos?|encomenda|comida|entrega|marmitas?|lanches?))?"
+private const val ENTREGAR = "(?:entregar|mandar|trazer|ser entregue)"
+/** "Quando vão entregar?", "vocês vão entregar hoje ainda?", com o prato já como marmita. Com bairro ou lugar junto não é a mensagem inteira. */
+private val QUANDO_ENTREGA = Regex(
+    "\\W*(?:(?:oi|ola|opa|e ai|e|mas|gente|moca|moco|entao|bom dia|boa tarde|boa noite)\\W+)*(?:" +
+        "(?:quando|(?:a )?que horas?) (?:e )?(?:que )?(?:(?:voces|vcs|vc|ces) )?(?:ainda )?(?:(?:vao|vai) (?:me )?(?:$ENTREGAR|sair)|entregam?|sai)(?: (?:pra|para) entrega)?$O_PEDIDO_DELE" +
+        "|(?:(?:voces|vcs|vc|ces) )?(?:(?:vao|vai) (?:me )?$ENTREGAR|entregam?)$O_PEDIDO_DELE (?:quando|(?:a )?que horas?)" +
+        "|(?:(?:voces|vcs|vc|ces) )?(?:ainda )?(?:nao )?(?:vao|vai) (?:ainda )?(?:me )?$ENTREGAR$O_PEDIDO_DELE" +
+        "|(?:(?:voces|vcs|vc|ces) )?ainda entregam?$O_PEDIDO_DELE)(?: (?:hoje|ainda|logo|agora|amanha|mesmo|ne|aqui|(?:em|na minha) casa|por favor|pfv?))*\\W*",
 )
 /** "Ok, aguardo" aceita esperar, e fica de fora. */
 private val UMA_PALAVRA_DE_COBRANCA = Regex("\\W*((oi|ola|opa|e ai|gente|moca|moco|bom dia|boa tarde|boa noite)\\W+)*(aguardo|((isso|e|que|um)\\W+)*absurdo|alo+)\\W*|\\?[\\s?!]*")

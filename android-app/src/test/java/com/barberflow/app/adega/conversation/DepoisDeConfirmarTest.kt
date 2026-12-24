@@ -287,6 +287,22 @@ class DepoisDeConfirmarTest {
         for (forma in listOf(PaymentMethod.PIX, PaymentMethod.CASH)) emTodoCardapio(pergunta, esperado = false, forma = forma)
     }
 
+    /** Com pedido aberto, "quando vão entregar?" é do pedido dele. Com um lugar, um bairro ou o horário de sempre, é do cadastro. */
+    @Test fun quandoVaoEntregarRespondeASituacao() {
+        val quando = listOf("quando", "que horas", "a que horas").flatMap { q -> listOf("vão entregar?", "vocês vão entregar?", "vai entregar?", "vão entregar meu pedido?", "vai ser entregue?", "vão me entregar?").map { "$q $it" } } + listOf(
+            "quando entrega?", "quando entregam?", "quando vocês entregam?", "quando vcs entregam meu pedido?", "oi, quando vão entregar?", "vão entregar quando?", "entrega quando?", "vocês vão entregar hoje ainda?", "vocês ainda vão entregar hoje?", "ainda vão entregar?", "vão entregar hoje?",
+            "vocês vão entregar?", "ainda entregam hoje?", "vai entregar ainda hoje?", "vão entregar logo?", "quando vão mandar?", "quando sai pra entrega?", "quando vai sair?", "vão demorar pra entregar?", "e aí, vocês vão entregar hoje ainda?", "quando entrega em casa?", "vão entregar aqui em casa?", "vão entregar amanhã?",
+        )
+        val erradas = mutableListOf<String>()
+        for (modelo in modelos) for ((nome, base) in casas) for (lugar in lugares) for (estado in estados) for (fala in quando) {
+            val casa = base.copy(modelo = modelo)
+            val r = diz(fala, lugar, casa, listOf(pedido(casa, estado)))
+            if (r.chamou || "*Pedido #14*" !in r.fala || "Entregamos" in r.fala) erradas += "$fala [$modelo $nome $lugar $estado] ${r.fala.take(80)}"
+        }
+        assertTrue("${erradas.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
+        for (lugar in lugares) for (fala in listOf("vocês entregam no Centro?", "quais bairros vocês entregam?", "vocês entregam?", "tem entrega?")) diz(fala, lugar).let { assertFalse("$lugar $fala: ${it.fala}", it.chamou || "*Pedido #14*" in it.fala) }
+    }
+
     /** O prato de cada casa vale o mesmo que a marmita: mesma resposta, mesmo passo, mesmo aviso. */
     @Test fun oPratoDeCadaCasaValeOMesmoQueAMarmita() {
         fun frases(um: String, varios: String, homem: Boolean): List<String> {
