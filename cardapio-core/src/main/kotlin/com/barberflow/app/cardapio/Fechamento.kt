@@ -427,6 +427,10 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             val achados = nomes.indices.filter { nomes[it] == nome }.ifEmpty { if (soInteiro) emptyList() else nomes.indices.filter { nomes[it].startsWith("$nome ") } }
             if (achados.isNotEmpty()) return achados.singleOrNull()?.let { "${it + 1}" }
         }
+        // Escrito junto, "xtudo": só com quatro letras ou mais e uma única opção que combine.
+        for (junto in ditos.map { it.replace(" ", "") }.filter { d -> d.count { it.isLetter() } >= 4 }) {
+            nomes.indices.filter { nomes[it].replace(" ", "") == junto }.singleOrNull()?.let { return "${it + 1}" }
+        }
         return null
     }
 
@@ -664,12 +668,21 @@ fun observacaoCom(antes: String, pedaco: String): String? {
 /** Endereço e observação. */
 const val MAX_TEXTO: Int = 200
 /** Sem acento, sem enfeite nas pontas e com um espaço só: "  Pão de Açúcar! " e "pao de acucar" são o mesmo nome. */
-internal fun nomeSimples(texto: String): String =
-    java.text.Normalizer.normalize(texto.lowercase(), java.text.Normalizer.Form.NFD).filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
-        .replace(ESPACOS, " ").trim { !it.isLetterOrDigit() }
+internal fun nomeSimples(texto: String): String = buildString {
+    for (c in java.text.Normalizer.normalize(texto.lowercase(), java.text.Normalizer.Form.NFD)) {
+        // Fora o acento e o que ninguém vê (U+200B, U+2060, U+FEFF); espaço especial (U+00A0, U+202F) é espaço.
+        val tipo = Character.getType(c)
+        if (tipo != Character.NON_SPACING_MARK.toInt() && tipo != Character.FORMAT.toInt()) append(if (Character.isSpaceChar(c)) ' ' else c)
+    }
+}.replace(ESPACOS, " ").trim { !it.isLetterOrDigit() }
 
-/** Como se compara o nome de uma opção com o que ele escreveu: sem a vírgula. */
-private fun comoSeDiz(texto: String) = nomeSimples(texto).replace(",", "")
+private val HIFEN = Regex("[-\\u2010-\\u2015]")
+
+/** Hífen vale espaço: "X-Tudo" e "x tudo" são o mesmo. */
+internal fun semHifen(texto: String): String = texto.replace(HIFEN, " ").replace(ESPACOS, " ").trim()
+
+/** Como se compara o nome de uma opção com o que ele escreveu: sem hífen e sem vírgula. */
+private fun comoSeDiz(texto: String) = semHifen(nomeSimples(texto)).replace(",", "")
 private val NAO = setOf("nao", "nao quero", "nao precisa", "nao obrigado", "nao obrigada", "nao, obrigado", "nao, obrigada")
 private val SIM = setOf("sim", "certo", "está certo", "esta certo", "isso")
 private val CONFIRMA = setOf("confirmar", "confirmo", "confirma", "confirmado", "pode confirmar")

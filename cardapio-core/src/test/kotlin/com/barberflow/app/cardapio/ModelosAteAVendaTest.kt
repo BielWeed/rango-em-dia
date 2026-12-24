@@ -76,6 +76,12 @@ class ModelosAteAVendaTest {
         assertEquals("Escolhe 1 · até 2 em 2 bolas · preço pela média", linhasDasEtapas(c, "pizza")[1].regra)
     }
 
+    /** Nome colado de outro lugar traz espaço que não é espaço: continua contando peças. */
+    @Test fun espacoEspecialNaoEscondeAContagem() {
+        val c = Conversa(esfirras().item("carne") { it.copy(nome = "10\u00A0mini coxinhas") }).comeca().escolhe("10")
+        assertEquals("10\u00A0mini coxinhas: quantas vezes?", c.fala.titulo); c.diz("10 unidades"); assertTrue(c.carrinho.isEmpty())
+    }
+
     @Test fun nomeQueComecaComAQuantidadeOuTrazPcsContaPecas() {
         fun casa(nome: String) = Conversa(esfirras().item("carne") { it.copy(nome = nome) }).comeca().escolhe(nome)
         // O negrito que a dona pôs no número não aparece na tela, e também não pode esconder a contagem.

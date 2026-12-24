@@ -878,4 +878,45 @@ class FechamentoTest {
         linhas.diz("calabresa cebola e azeitona"); assertEquals(listOf("i0"), linhas.p.montagem.carrinho.map { it.itemId })
     }
 
+
+    // Item 3
+    @Test fun hifenNaoAtrapalhaQuemEscreveSeparadoOuJunto() {
+        for (varios in listOf(false, true)) {
+            val c = lanches("X-Tudo", "X-Salada", "Cachorro-quente", "Coca-Cola", varios = varios)
+            for ((dito, nome) in listOf(
+                "x tudo" to "X-Tudo", "xtudo" to "X-Tudo", "X-tudo" to "X-Tudo", "quero x tudo" to "X-Tudo", "x salada" to "X-Salada", "xsalada" to "X-Salada",
+                "cachorro quente" to "Cachorro-quente", "cachorroquente" to "Cachorro-quente", "coca" to "Coca-Cola", "cocacola" to "Coca-Cola",
+            )) assertEquals(dito, nome, escolhido(c, dito))
+            assertNull("duas combinam", escolhido(lanches("X-Tudo", "Xtu Do", varios = varios), "xtudo"))
+            assertNull("curto demais para juntar", escolhido(lanches("X-is", "Suco", varios = varios), "xis"))
+            assertNull(escolhido(c, "x"))
+        }
+        val loja = Fechando(lanches("X-Tudo", "Cachorro-quente")).loja
+        for (dito in listOf("quero um x tudo", "quero um xtudo", "me ve 2 cachorro quente", "quero cachorroquente", "quero um x-tudo")) assertTrue(dito, pedidoEmFrase(dito, loja))
+        assertFalse(pedidoEmFrase("quero um xis", loja))
+    }
+
+    // Item 4
+    @Test fun oDoisEOMesmoQueDois() {
+        fun um(t: String) = lerEscolhas(listOf(t), 3, Limite(1, 1))
+        for (t in listOf("o número 2", "o numero 2", "o 2", "a 2", "n 2", "a opção 2", "quero o 2", "quero a opção 2", "eu quero o número 2", "O 2.", "opção 2", "2")) {
+            assertEquals(t, Resposta.Numeros(listOf(2)), um(t)); assertEquals(t, 2, numeroSozinho(t))
+        }
+        for (t in listOf("quero 2", "2 marmitas", "o 2 e o 3", "o 2 marmitas", "quero o 2 e o 3", "e 2 sim")) assertTrue(t, um(t) is Resposta.Ruim)
+        assertEquals(Resposta.Menu, um("o 0"))
+        // No resumo o 1 é "Confirmar": escrito assim também fecha o pedido; "quero 1" continua sem fechar.
+        for (t in listOf("o 1", "quero o 1", "a opção 1")) assertTrue(t, confirmaOResumo(t))
+        assertFalse(confirmaOResumo("quero 1"))
+        // No "quantas unidades?" nada mudou.
+        for (t in listOf("o 2", "a 2", "quero o 2", "quero 2")) assertTrue(t, lerQuantidades(listOf(t), 1) is Resposta.Ruim)
+        assertEquals(Resposta.Numeros(listOf(2)), lerQuantidades(listOf("opção 2"), 1))
+    }
+
+    // Item 5
+    @Test fun espacoEspecialELetraInvisivelNaoEscondemONome() {
+        assertEquals("coca cola", nomeSimples("Coca\u00A0Cola")); assertEquals("coca cola", nomeSimples("Coca\u202FCola"))
+        assertEquals("guarana antarctica", nomeSimples("Guaraná\u200B Antarctica")); assertEquals("x-tudo", nomeSimples("\uFEFFX\u2060-Tu\u200Ddo"))
+        val c = lanches("Coca\u00A0Cola", "Guaraná\u200B Antarctica", "Su\u2060co")
+        assertEquals("Coca\u00A0Cola", escolhido(c, "coca cola")); assertEquals("Guaraná\u200B Antarctica", escolhido(c, "guarana antarctica")); assertEquals("Su\u2060co", escolhido(c, "suco"))
+    }
 }

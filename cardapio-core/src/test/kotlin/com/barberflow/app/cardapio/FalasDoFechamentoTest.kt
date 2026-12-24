@@ -97,7 +97,7 @@ class FalasDoFechamentoTest {
     // ---- Passeio
 
     private fun mexe(c: Fechando, r: Random) {
-        when (r.nextInt(10)) {
+        when (r.nextInt(11)) {
             0 -> c.muda { it.acabou(listOf("frango", "bife", "arroz", "feijao").random(r)) }
             1 -> c.muda { it.copy(lista = it.lista.map { o -> o.copy(acabou = null) }) }
             2 -> c.muda { it.opcao("tam.m") { o -> o.copy(precoCents = r.nextLong(1_000, 6_000)) } }
@@ -108,6 +108,13 @@ class FalasDoFechamentoTest {
             7 -> c.casa { it.copy(entrega = if (r.nextInt(4) > 0) Prazo(40, 60) else null, retirada = if (r.nextInt(4) > 0) Prazo(20, 30) else null) }
             // Tira o bairro e a retirada de uma vez: a entrega vira o único jeito de quem já tinha escolhido um bairro que sumiu.
             8 -> c.casa { l -> l.copy(bairros = l.bairros.filter { it.id != "centro" }.ifEmpty { listOf(Bairro("jardim", "Jardim América", 600)) }, retirada = null) }
+            // Nomes como a dona escreve: vírgula, hífen, número na frente e espaço que ninguém vê.
+            9 -> c.muda {
+                it.copy(
+                    itens = it.itens.map { i -> if (i.id == "agua") i.copy(nome = listOf("Água, com gás", "Água-com gás", "10 mini águas", "Água\u00A0mineral\u200B", "Água").random(r)) else i },
+                    lista = it.lista.map { o -> if (o.id == "frango") o.copy(nome = listOf("Frango, com milho", "Frango-xadrez", "Frango\u00A0grelhado", "2 carnes", "Bife").random(r)) else o },
+                )
+            }
             else -> { c.casaAgora = if (r.nextBoolean()) CasaAgora(pausa = Pausa.AteEuVoltar) else CasaAgora(); c.vendeAlcool = r.nextInt(4) > 0 }
         }
     }
@@ -115,6 +122,11 @@ class FalasDoFechamentoTest {
     private fun resposta(c: Fechando, r: Random): String {
         val n = c.falar.fala.opcoes.size
         if (r.nextInt(12) == 0) return listOf("0", "quero dois", "${n + 1}", "?").random(r)
+        // Às vezes escreve o nome, ou um pedaço dele, no lugar do número.
+        if (c.parte == Parte.MONTANDO && n > 0 && r.nextInt(6) == 0) {
+            val nome = c.falar.fala.opcoes.random(r).texto.substringBefore('\n').substringBefore(", R$")
+            return listOf(nome, nome.substringBefore(' '), nome.substringBefore(',').replace('-', ' '), "o ${r.nextInt(1, n + 1)}").random(r)
+        }
         return when {
             c.parte == Parte.ENDERECO -> "Rua ${r.nextInt(900)}, casa"
             c.parte == Parte.TROCO -> "${r.nextInt(5, 200)}"

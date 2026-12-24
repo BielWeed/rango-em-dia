@@ -206,7 +206,7 @@ private val SAIDAS = setOf(NENHUM, PRONTO, DE_NOVO, VOLTAR, VER_CARRINHO)
 
 /** Os números que são opções de verdade na lista que ele leu, sem repetir. Vazio se algum não for. */
 private fun escolhasDe(m: Montagem, baloes: List<String>): List<Int> =
-    numerosDe(baloes).distinct().let { ns -> if (ns.all { n -> m.mostrados.getOrNull(n - 1)?.let { it !in SAIDAS } == true }) ns else emptyList() }
+    opcoesDe(baloes).distinct().let { ns -> if (ns.all { n -> m.mostrados.getOrNull(n - 1)?.let { it !in SAIDAS } == true }) ns else emptyList() }
 
 /** "voltar" ou "volta" escrito. Toda tela da montagem sabe para onde ir: na primeira, repetido, contava erro e chamava a casa. */
 internal fun pediuVoltar(baloes: List<String>): Boolean = baloes.singleOrNull()?.let(::nomeSimples) in VOLTA_A_LISTA
