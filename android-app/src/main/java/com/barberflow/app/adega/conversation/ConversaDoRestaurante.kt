@@ -14,7 +14,10 @@ import com.barberflow.app.cardapio.MAX_TEXTO
 import com.barberflow.app.cardapio.respostaAberta
 import com.barberflow.app.cardapio.dizAlgoDoMenu
 import com.barberflow.app.cardapio.falaDeMudanca
+import com.barberflow.app.cardapio.ALERGIA_DITA
+import com.barberflow.app.cardapio.Corte
 import com.barberflow.app.cardapio.citaTroco
+import com.barberflow.app.cardapio.observacaoCom
 import com.barberflow.app.cardapio.comAlergia
 import com.barberflow.app.cardapio.trocoJuntoDe
 import com.barberflow.app.cardapio.falaDeOutraHora
@@ -574,7 +577,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     /** Chama a pessoa e, com um pedido em montagem, guarda a afirmação no recado dele ([alergiaNoPedido]). */
     private fun alergia(s: OrderConversationState, escrito: String, loja: LojaNoTurno): OrderDecision.Reply {
         val (pedido, avisos) = alergiaNoPedido(s, escrito, loja) ?: return pessoa(s, TextosDaCasa.ALERGIA)
-        return pessoa(s.copy(pedido = pedido), (avisos + TextosDaCasa.ALERGIA).joinToString("\n\n"))
+        return pessoa(s.copy(pedido = pedido, alergiaEm = loja.agora.toEpochMilli()), (avisos + TextosDaCasa.ALERGIA).joinToString("\n\n"))
     }
 
     private fun apagar(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply = when {
@@ -795,7 +798,7 @@ private val NAO_E_QUEIXA = Regex(
         "|\\ba menos de (r\\$ ?)?\\d+",
 )
 private val QUEIXA = Regex(
-    "\\b(veio|vieram|tinha|achei|esqueceram|trocaram)\\b|\\b(passei|passando|passou) mal\\b|\\btem (um |uma )?(cabelo|bicho|inseto|mosca|barata|plastico)\\b" +
+    "\\b(veio|vieram|tinha|achei|esqueceram|trocaram)\\b|\\b(passei|passando|passou) mal\\b|\\bfez (muito )?mal\\b|\\btem (um |uma )?(cabelo|bicho|inseto|mosca|barata|plastico)\\b" +
         "|\\b(estava|estavam|tava|tavam|ta|esta|ficou|foi|chegou) (muito |bem |meio |toda |tudo |um pouco )?" +
         "(ruim|pessim[oa]|horrivel|vazando|vazad[oa]|derramad[oa]|revirad[oa]|trocad[oa]|dur[oa]|murch[oa]|passad[oa]|salgad[oa])\\b" +
         "|\\b(so|apenas|somente) (veio|vieram|chegou|chegaram|mandaram|trouxeram)\\b|\\b(veio|vieram|chegou|chegaram|mandaram|trouxeram) (so|apenas|somente)\\b" +
@@ -941,7 +944,6 @@ internal fun agradeceOuElogia(original: String, normalizado: String, cardapio: C
 
 internal const val FALAR_COM_A_CASA = "falar com a casa"
 internal fun pedeCasa(normalizado: String): Boolean = normalizado.trim { !it.isLetterOrDigit() } == FALAR_COM_A_CASA
-private val ALERGIA = Regex("\\b(alergi[ac]\\w*|intoleran\\w*|celiac\\w*|anafila\\w*)\\b")
 
 private const val TROCO_NAO_ANOTADO = "O troco não ficou anotado: confira antes de confirmar o pedido."
 
@@ -959,11 +961,36 @@ internal fun alergiaNoPedido(s: OrderConversationState, escrito: String, loja: L
     val dito = normalizeCommand(escrito)
     val montando = s.step == OrderStep.PEDIDO || (s.step == OrderStep.HANDOFF && s.emMontagem) ||
         s.pedido.montagem.carrinho.isNotEmpty() || s.pedido.observacao.isNotEmpty()
-    if (!montando || !falaDeAlergia(dito, cardapio) || perguntaDeSaude(escrito, dito)) return null
+    // Alergia dita com todas as letras grava com ou sem "?": perguntar e afirmar só se separa em glúten, lactose e parecidos.
+    if (!montando || !falaDeAlergia(dito, cardapio) || (!ALERGIA_DITA.containsMatchIn(dito) && perguntaDeSaude(escrito, dito))) return null
     val troco = if (citaTroco(escrito)) trocoJuntoDe(s.pedido, escrito, loja) else null
-    val (pedido, cortado) = comAlergia(troco?.first ?: s.pedido, troco?.second ?: escrito) { falaDeAlergia(normalizeCommand(it), cardapio) }
-    return pedido to listOfNotNull(RECADO_CORTADO.takeIf { cortado }, TROCO_NAO_ANOTADO.takeIf { citaTroco(escrito) && troco == null })
+    val (pedido, corte) = comAlergia(troco?.first ?: s.pedido, troco?.second ?: escrito) { falaDeAlergia(normalizeCommand(it), cardapio) }
+    val cortado = when (corte) { Corte.NADA -> null; Corte.RECADO -> RECADO_CORTADO; Corte.ALERGIA -> ALERGIA_CORTADA }
+    return pedido to listOfNotNull(cortado, TROCO_NAO_ANOTADO.takeIf { citaTroco(escrito) && troco == null })
 }
+
+/**
+ * "Tenho alergia" e logo "a camarão": com a pessoa já chamada por saúde e a afirmação gravada, a mensagem seguinte completa o recado.
+ * `null`: não é complemento (passou o prazo, número, comando, pergunta ou agradecimento).
+ */
+internal fun complementoDeAlergia(s: OrderConversationState, escrito: String, agora: Long): Pair<Pedido, Corte>? {
+    val desde = s.alergiaEm ?: return null
+    if (s.step != OrderStep.HANDOFF || agora - desde !in 0..COMPLEMENTO_DA_ALERGIA_MS) return null
+    val dito = normalizeCommand(escrito)
+    val outraCoisa = dito.none { it.isLetter() } || ehPergunta(escrito) || ehCortesia(dito, comSim = true) || observacaoCom("x", escrito) == null ||
+        desiste(dito) || isApagarCommand(dito) || isMenuCommand(dito) || isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) ||
+        cobraDinheiro(dito) || reclama(dito)
+    if (outraCoisa) return null
+    val antes = s.pedido.observacao
+    val ultimo = antes.substringAfterLast("; ")
+    val saude = { trecho: String -> falaDeAlergia(normalizeCommand(trecho)) }
+    return if (saude(ultimo)) comAlergia(s.pedido.copy(observacao = antes.removeSuffix(ultimo).removeSuffix("; ")), "$ultimo ${escrito.trim()}", saude)
+    else comAlergia(s.pedido, escrito, saude)
+}
+
+private const val COMPLEMENTO_DA_ALERGIA_MS = 2 * 60_000L
+
+private const val ALERGIA_CORTADA = "A alergia não coube inteira na observação do pedido. Confirme com a casa o que ficou de fora antes de confirmar."
 
 private const val RECADO_NAO_ANOTADO = "Não anotei esse recado."
 
@@ -982,4 +1009,4 @@ private fun perguntaDeSaude(escrito: String, dito: String): Boolean =
  * (§5.5). Alergia, intolerância e celíaco não têm exceção; glúten e lactose podem ser o nome de um prato de [cardapio].
  */
 internal fun falaDeAlergia(normalizado: String, cardapio: CardapioDaCasa? = null): Boolean =
-    ALERGIA.containsMatchIn(normalizado) || falaDeRestricao(normalizado, cardapio)
+    ALERGIA_DITA.containsMatchIn(normalizado) || falaDeRestricao(normalizado, cardapio)

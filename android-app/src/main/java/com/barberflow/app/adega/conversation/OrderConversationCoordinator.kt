@@ -11,6 +11,7 @@ import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.cabeNaResposta
 import com.barberflow.app.cardapio.confirmaOResumo
 import com.barberflow.app.cardapio.observacaoCom
+import com.barberflow.app.cardapio.pedeParaBuscar
 import com.barberflow.app.conversation.ConversationStyles
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.data.AppDatabase
@@ -349,6 +350,9 @@ class OrderConversationCoordinator(
                         runner.mandaNoEndereco(turn.clientId, pedaco, turn.now) -> pedaco
                         else -> (balao.textos + pedaco).joinToString(", ")
                     }
+                } else if (balao.pedido.parte == Parte.OBSERVACAO && pedeParaBuscar(pedaco)) {
+                    // "Sem cebola" e logo "vou buscar": os dois vão separados, para o motor trocar para retirada e guardar o recado.
+                    numerosJuntos = balao.copy(textos = balao.textos + pedaco)
                 } else if (balao.pedido.parte == Parte.OBSERVACAO) {
                     val junta = if (ehCortesia(normalized, comSim = true) || runner.perguntaDaCasa(turn.clientId, pedaco, turn.now)) null else observacaoCom(balao.textos.joinToString(" "), pedaco)
                     if (junta != null) numerosJuntos = balao.copy(textos = listOf(junta))

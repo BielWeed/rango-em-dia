@@ -1328,6 +1328,22 @@ class RestauranteWhatsAppTest {
         assertEquals("", allOrders().single().order.observacao)
     }
 
+    @Test
+    fun `allergy completed in the next message while waiting reaches the order note`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        say("Oi"); say("1"); say("tenho alergia"); say("a camarão"); say("obrigada")
+        assertEquals("tenho alergia a camarão", pedido().observacao)
+    }
+
+    @Test
+    fun `pick up in a second balloon keeps the first note`() = runBlocking<Unit> {
+        seedCasaDaPraca(retiradaAtiva = true)
+        reachCart()
+        for (passo in listOf("1", "1", "1", "Rua das Flores, 120", "1", "1", "2")) assertEquals("passo '$passo'", SendResult.Sent, say(passo))
+        baloes("sem cebola", "vou buscar")
+        assertEquals(Recebimento.RETIRADA to "sem cebola", pedido().let { it.recebimento to it.observacao })
+    }
+
     /** O robô diz "avisei a casa" e, na mesma mensagem, sugere o 0. O 0 não pode apagar o que a casa ainda não leu. */
     @Test
     fun `zero after a note keeps the house warned about it`() = runBlocking<Unit> {

@@ -155,7 +155,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         }
     }
 
-    fun paraOTroco(mostrados: List<String>) = "Para o troco, mande ${opcaoDeMudar(mostrados)} no resumo."
+    fun paraOTroco(mostrados: List<String>) = "Não anotei esse recado. Para o troco, mande ${opcaoDeMudar(mostrados)} no resumo."
 
     fun naoTemTroco(pagamento: Pagamento?, mostrados: List<String>): String {
         val n = opcaoDeMudar(mostrados)
@@ -178,6 +178,8 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         const val TEXTO_LONGO = "Ficou longo demais. Escreva em até $MAX_TEXTO letras."
         const val OBSERVACAO_RUIM = "Escreva a observação com palavras. Exemplo: mandar talher"
         const val PARA_DESISTIR = "Para desistir, mande cancelar."
+        fun paraMudarOPedido(numero: Int) = "Para mudar o pedido, mande $numero."
+        fun paraConfirmar(numero: Int) = "Para confirmar, mande $numero."
         fun paraMandarRecado(numero: Int) = "Para mandar um recado para a casa, mande $numero e escreva."
         const val TROCO_RUIM = "Não entendi o valor. Mande só o número. Exemplo: 100"
     }
