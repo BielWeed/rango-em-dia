@@ -84,4 +84,18 @@ class MudarOQueJaExisteTest {
             "Lanchonete Central" to "da Lanchonete Central", "Delícias da Ana" to "de Delícias da Ana", "O Rei do Pastel" to "de O Rei do Pastel", "" to "da casa"))
             assertTrue(nome, "atendimento automático $certo." in TextosDaCasa.boasVindas(nome))
     }
+
+    @Test fun boasVindasDeCasaQueNaoEntregaNaoFalaEmEntrega() {
+        val loja = Fechando(marmita()).loja
+        assertTrue(loja.temEntrega)
+        assertFalse(loja.copy(entrega = null).temEntrega); assertFalse(loja.copy(bairros = emptyList()).temEntrega)
+        assertEquals(
+            "Olá! Aqui é o atendimento automático da casa.\n\nUsamos seu nome e telefone só para o seu pedido, que você retira na casa. Para apagar, use o número 5 do menu.\n\n*Qual é o seu nome?*",
+            TextosDaCasa.boasVindas("", temEntrega = false),
+        )
+        assertEquals(
+            "Olá! Aqui é o atendimento automático da casa.\n\nUsamos seu nome, endereço e telefone só para a entrega, feita pela casa ou pelo entregador dela. Para apagar, use o número 5 do menu.\n\n*Qual é o seu nome?*",
+            TextosDaCasa.boasVindas(""),
+        )
+    }
 }

@@ -38,7 +38,10 @@ class DuvidasTest {
 
     @Test fun antesDeAEntregaComecarOPrazoNaoEhODeSempre() {
         val m = marmita(); val cedo = Fechando(m, "2026-12-25T08:05:00", oDiaTodo(m).map { it.copy(aceitaDe = 480, entregaDe = 660, aceitaAte = 840) }).loja
-        val entrega = respostaDaCasa("quanto tempo demora?", cedo)!!; assertTrue(entrega, entrega.endsWith(" Hoje a entrega começa às 11h."))
+        val entrega = respostaDaCasa("quanto tempo demora?", cedo)!!
+        // Sem escolha feita, o prazo da retirada vem na linha de baixo.
+        assertTrue(entrega, entrega.lines().first().endsWith(" Hoje a entrega começa às 11h."))
+        assertEquals("Para retirar, hoje fica pronto a partir das 11h.", entrega.lines().last())
         assertEquals("Ficamos em Rua do Mercado, 10. Para retirar, hoje fica pronto a partir das 11h.", respostaDaCasa("onde fica?", cedo))
     }
 
@@ -317,5 +320,59 @@ class DuvidasTest {
         assertEquals(EmPalavras.RECADO, menuEmPalavras("quero 2 marmitas sem cebola, pix", loja, temPedido = true))
         assertNull(menuEmPalavras("nao quero marmita, pix", loja))
         assertEquals(EmPalavras.PESSOA, menuEmPalavras("quero falar com atendente sobre a marmita, pix", loja))
+    }
+
+    @Test fun jeitoDeReceberFaladoDepoisDoPedido() {
+        val busca = setOf(Recebimento.RETIRADA); val leva = setOf(Recebimento.ENTREGA)
+        for (d in listOf("vou buscar ai", "posso retirar?", "vou passar ai pra pegar", "prefiro buscar", "ja posso ir buscar?", "posso buscar?", "vou buscar", "passo ai pra pegar",
+            "eu mesmo busco", "vou buscar a minha marmita", "vou buscar o pedido", "to indo ai buscar", "e pra retirar", "retirada", "nao precisa entregar, vou buscar",
+            "meu marido vai passar ai pra pegar", "vou querer retirar", "vou ter que buscar", "vou dar um pulo ai pra pegar", "nao vou querer entrega")) assertEquals(d, busca, recebimentoFalado(d, loja))
+        for (d in listOf("pode entregar aqui em casa?", "manda entregar", "da pra entregar?", "manda aqui em casa", "pode trazer aqui?", "prefiro entrega", "pode ser entrega?",
+            "quero que entreguem", "manda o motoboy", "manda pelo motoboy", "tem como ser entregue?", "quero receber em casa", "nao vou poder buscar")) assertEquals(d, leva, recebimentoFalado(d, loja))
+        for (d in listOf("qual a taxa de entrega?", "entrega no centro?", "onde fica?", "voces entregam?", "tem entrega?", "faz entrega?", "onde posso retirar?", "onde e pra buscar?",
+            "tem taxa pra retirar?", "quero fazer um pedido pra retirar", "quero 2 marmitas pra buscar", "vou querer uma marmita, vou buscar", "me ve 2 marmitas que eu vou buscar",
+            "pode retirar a cebola?", "vou buscar o troco", "vou buscar meu filho na escola", "manda o pix aqui", "manda aqui a chave pix", "quanto tempo demora?"))
+            assertEquals(d, emptySet<Recebimento>(), recebimentoFalado(d, loja))
+        assertEquals("na dúvida entre os dois", busca + leva, recebimentoFalado("posso buscar ou voces podem entregar?", loja))
+    }
+
+    @Test fun soAvisaQueVaiBuscar() {
+        for (d in listOf("vou buscar", "ja posso ir buscar?", "posso buscar?", "oi, vou passar ai pra pegar", "vou buscar o meu pedido daqui a pouco", "vou buscar, ja ta pronto?",
+            "vou buscar as 2 marmitas as 19h", "posso buscar um pouco mais tarde?"))
+            assertTrue(d, soVaiBuscar(d))
+        for (d in listOf("vou buscar, separa talher", "posso buscar? me manda a chave pix", "vou buscar, poe mais uma coca")) assertFalse(d, soVaiBuscar(d))
+    }
+
+    /** Em rajada, antes de a resposta anterior sair, a troca do jeito de receber não pode ser engolida. */
+    @Test fun trocaDoJeitoDeReceberNaoSomeNaRajada() {
+        for (d in listOf("vou passar ai pra pegar", "manda o motoboy", "pode trazer aqui?")) { assertTrue(d, falaDeMudanca(d)); assertTrue(d, dizAlgoDoMenu(d)) }
+    }
+
+    @Test fun casaSemRetiradaDizQueNaoTem() {
+        val so = loja.copy(retirada = null)
+        for (d in listOf("posso retirar ai?", "da pra buscar?", "tem retirada?")) assertEquals(d, "Não temos retirada, só entrega.", respostaDaCasa(d, so))
+        assertEquals("Não temos retirada, só entrega. Ficamos em Rua do Mercado, 10.", respostaDaCasa("onde posso retirar?", so))
+        assertEquals("Ficamos em Rua do Mercado, 10.", respostaDaCasa("onde fica?", so))
+        // Sem entrega também, não se promete "só entrega".
+        assertEquals("Ficamos em Rua do Mercado, 10.", respostaDaCasa("posso retirar ai?", so.copy(entrega = null)))
+        assertEquals("Ficamos em Rua do Mercado, 10.", respostaDaCasa("posso retirar ai?", so.copy(bairros = emptyList())))
+    }
+
+    @Test fun quantoTempoPraFicarPronto() {
+        val q = "quanto tempo pra ficar pronto?"
+        val dois = loja.copy(bairros = loja.bairros.take(2))
+        val daEntrega = "Entregamos em Centro (R$ 5,00) e Jardim América (R$ 6,00). Leva de 40 a 60 min."
+        val daRetirada = "Para retirar, fica pronto em 20 a 30 min."
+        for (soBusca in listOf(dois.copy(entrega = null), dois.copy(bairros = emptyList()))) assertEquals(daRetirada, respostaDaCasa(q, soBusca))
+        assertEquals("Não fazemos entrega. Dá para retirar na casa.", respostaDaCasa("voces entregam?", dois.copy(entrega = null)))
+        assertEquals("$daEntrega\n$daRetirada", respostaDaCasa(q, dois))
+        assertEquals(daRetirada, respostaDaCasa(q, dois, Recebimento.RETIRADA))
+        assertEquals(daEntrega, respostaDaCasa(q, dois, Recebimento.ENTREGA))
+        assertEquals("quem pergunta da entrega recebe a entrega", daEntrega, respostaDaCasa("qual a taxa de entrega?", dois, Recebimento.RETIRADA))
+        assertEquals("quem pergunta de buscar não lê o prazo duas vezes", 1, respostaDaCasa("quanto tempo pra retirar?", dois)!!.split("fica pronto").size - 1)
+        val pausada = dois.copy(casa = dois.casa.copy(parada = true))
+        assertEquals("Dá para retirar na casa.", respostaDaCasa(q, pausada.copy(entrega = null)))
+        assertEquals("Dá para retirar na casa.", respostaDaCasa(q, pausada, Recebimento.RETIRADA))
+        assertFalse(respostaDaCasa(q, pausada)!!, "min." in respostaDaCasa(q, pausada)!!)
     }
 }

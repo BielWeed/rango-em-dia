@@ -19,6 +19,52 @@ private val O_PEDIDO = setOf(
     "pedido", "encomenda", "comida", "compra", "lanche", "marmita", "quentinha", "pizza", "almoco", "janta", "jantar", "produtos", "coisas", "meu", "minha",
     "partir", "noite", "tarde", "que", "quanto", // "retirar a partir das 19h", "retirar à noite"
 )
+/** Quem fala que vai buscar. Pede o "vou/posso/prefiro" ou a primeira pessoa: "tem taxa pra retirar?" e "quero 2 pra buscar" não entram. */
+private val VAI_BUSCAR = listOf(
+    Regex("\\b(vou|vamos|irei|vai|posso|pode|podemos|consigo|conseguimos|prefiro|preferimos|quero|queria|gostaria|da|tem como|to|tou|estou)" +
+        "( (de|pra|para|eu|ja|mais|mesmo|mesma|ai|aqui|la|poder|conseguir|querer|ser|ter como|ter que|ir|indo|passar|dar uma passada|dar um pulo|dar|na loja|na casa|no local|no balcao))*" +
+        " (buscar|busco|retirar|retiro|retirada)\\b"),
+    // "Pegar" sozinho é item ("posso pegar um refri?"): só com o ir ou o passar junto.
+    Regex("\\b(passo|passar|passando|passamos|ir|indo|chegando|vou ai|vou la|dar uma passada|dar um pulo)( (ai|aqui|la|na loja|na casa|no local|no balcao|ja|mesmo))*( (pra|para))? (pegar|pego|buscar|retirar)\\b"),
+    Regex("\\b(eu (mesmo |mesma )?(ai )?(busco|retiro|pego)|(busco|retiro) (ai|la|na loja|na casa|no local|no balcao)|(e|eh) (pra|para) (retirar|retirada|buscar)|(vou pegar|pego) (ai|na loja|no local|no balcao)|" +
+        "mandar (alguem|(um|o) (motoboy|uber)|(o |a )?(meu|minha) \\w+) (ai )?(buscar|retirar|pegar))\\b"),
+)
+private val PEDE_ENTREGA = listOf(
+    Regex("\\b(pode|podem|poderia|poderiam|podia|da pra|da para|tem como|tem jeito de|consegue|conseguem|quero que|queria que|prefiro que|gostaria que)" +
+        "( (voces|vcs|voce|vc))?( me)?( mandar)?( me)?( ser)? (entregar|entreguem|entregue|entrega)\\b"),
+    Regex("\\b(mand(a|ar|em|e) (me )?(entregar|entrega)|(prefiro|quero|queria|querer|melhor|pode ser|vai ser)( (a|por|pra|para))? (entrega|entregar)|" +
+        "(quero|queria|prefiro|posso) receber( o pedido)? (em casa|aqui)|" +
+        "mand(a|ar|em|e) (o |um |pelo )?(motoboy|entregador)(?! (ai )?(buscar|retirar|pegar)))\\b"),
+    Regex("\\b(traz|trazer|traga|tragam|leva|levar|leve|levem|manda|mandar|mandem)( (o|a))?( (meu|minha))?( (pedido|comida|marmita|encomenda|lanche|pizza))?" +
+        "( (pra|para))? (ca|aqui|em casa|la em casa|na minha casa|a minha casa|minha casa|no meu trabalho|no meu servico|no meu endereco)\\b"),
+    Regex("\\b((entrega|entregar)( o( meu)? pedido)?( aqui)? (em|na minha) casa|(traz|trazer|traga|manda|mandar|mandem) (pra|para) casa)\\b"),
+)
+private val DISPENSA_ENTREGA = Regex("\\bnao (precisa|precisam)( mais)? (me )?(entregar|entrega|trazer)\\b")
+/** "Onde posso retirar?" e "quanto é pra mandar entregar?" são dúvidas, e não mudança. Vale só dentro da mesma frase. */
+private val PERGUNTA_ANTES = Regex("\\b(a?onde|taxas?|frete|quanto|valor|preco)\\b[^.,!?;]*$")
+private val NAO_ANTES = Regex("\\bnao ((eu|mais) )?((vou|posso|consigo|quero) )?$")
+/** "Não pode entregar?" continua sendo um pedido; "não vou buscar" é o contrário de buscar. */
+private val PERGUNTA_COM_NAO = Regex("^(da|tem|pode|podem|podia|poderia|poderiam|consegue|conseguem)\\b")
+/** O que vem depois do verbo: "buscar o troco" e "manda aqui a chave" não são o pedido. */
+private val OBJETO = Regex("^ ((o|a|os|as|um|uma) ((meu|minha|meus|minhas) )?|(meu|minha|meus|minhas) )([a-z]+)")
+private val VERBO_DE_PEDIR = Regex(
+    "\\b(quero|queria|gostaria de|vou querer|me ve|manda|mandem|pedir|comprar|encomendar)\\b" +
+        "(?! (que )?(eu )?((ir|passar) )?(buscar|retirar|pegar|entregar|entrega|entregue|entreguem|a |o |as |os |meu |minha ))",
+)
+/** "2 marmitas" é pedido novo; "as 2 marmitas" é o que já foi pedido. */
+private val QUANTAS_DE = Regex("\\b(?:([ao]s?|meus?|minhas?) )?(\\d+|uma?|dois|duas|tres|meia) ([a-z-]+)")
+/** Palavras que podem acompanhar um "vou buscar" sem trazer outro assunto. */
+private val SO_ENFEITE = (
+    "oi ola bom boa dia tarde noite ja agora ai aqui la entao ok ta esta por favor pf pfv o a meu minha pedido comida marmita quentinha lanche pizza " +
+        "na no loja casa local balcao daqui pouco em meia hora as que horas e eu mesmo blz beleza obrigado obrigada vou vai ir pode posso pra para " +
+        "retirar retirada buscar sim pronto ficou fica min minutos um uma mais os marmitas quentinhas pizzas pedidos"
+    ).split(' ').toSet()
+private val NAO_E_PALAVRA = Regex("[^a-z0-9]+")
+private val NUMERO_OU_HORA = Regex("\\d+(h\\d*|hs|min)?")
+private val PRAZO = Regex("\\b(quanto tempo|demora\\w*)\\b")
+private val FALA_DE_ENTREGA = Regex("\\b(taxas?|frete|entreg\\w+|bairros?|(pedido|valor) minimo)\\b")
+private val FALA_DE_BUSCAR = Regex("\\b(retira\\w*|buscar)\\b")
+private val PERGUNTA_ONDE = Regex("\\b(a?onde|endereco)\\b")
 private val MANDA = Regex("\\b(manda|mandar|mandem|leva|levar|levem|traz|traga|tragam)\\b")
 /** "Leva troco pra 100", "vou pagar no cartão": é um aviso, e não a pergunta "vocês aceitam cartão?". */
 private val AVISA_PAGAMENTO = Regex("\\b(lev(a|ar|em|e)|traz|tragam?|mand(a|ar|em)) .*\\b(troco|maquininha|maquina)\\b|\\btroco (pra|para)\\b|\\bvou (querer )?pagar\\b|\\bvai ser (no|em|com)\\b|\\bpago (no|em|com)\\b")
@@ -136,7 +182,7 @@ fun recadoDoPedido(dito: String, loja: LojaNoTurno): Boolean = when {
 }
 
 /** Sem olhar o cardápio: parece mudança num pedido feito? Serve para não engolir a mensagem, e não para decidir a resposta. */
-fun falaDeMudanca(dito: String): Boolean = listOf(MUDANCA, CORRECAO, ACRESCENTA, AO_ENTREGAR).any { it.containsMatchIn(dito) }
+fun falaDeMudanca(dito: String): Boolean = (listOf(MUDANCA, CORRECAO, ACRESCENTA, AO_ENTREGAR, DISPENSA_ENTREGA) + VAI_BUSCAR + PEDE_ENTREGA).any { it.containsMatchIn(dito) }
 
 /** Vaga, nota fiscal, boleto, fornecedor: é com a casa. "Quero fazer um pedido com nota fiscal" continua sendo pedido. */
 fun assuntoDaCasa(dito: String, loja: LojaNoTurno): Boolean =
@@ -144,7 +190,40 @@ fun assuntoDaCasa(dito: String, loja: LojaNoTurno): Boolean =
 
 /** Fala de pedir, pagar, entregar, horário ou de chamar alguém: vale responder mesmo com o menu ainda saindo. */
 fun dizAlgoDoMenu(dito: String): Boolean =
-    listOf(PEDIR_CLARO, PEDIR_TALVEZ, MUDANCA, CORRECAO, ACRESCENTA, AO_ENTREGAR, PEDE_REPETIR, PESSOA, ASSUNTO_DA_CASA, PAGAMENTO, ENTREGA, ONDE, HORARIO, OUTRA_HORA).any { it.containsMatchIn(dito) }
+    listOf(PEDIR_CLARO, PEDIR_TALVEZ, PEDE_REPETIR, PESSOA, ASSUNTO_DA_CASA, PAGAMENTO, ENTREGA, ONDE, HORARIO, OUTRA_HORA).any { it.containsMatchIn(dito) } || falaDeMudanca(dito)
+
+/**
+ * O jeito de receber que [dito] pede para um pedido já feito. Vazio: não pede (pedido novo, pergunta de taxa ou de lugar, outra coisa). Os
+ * dois juntos: ele está em dúvida, e quem responde é a casa.
+ */
+fun recebimentoFalado(dito: String, loja: LojaNoTurno): Set<Recebimento> {
+    if (pedidoNovo(dito, loja)) return emptySet()
+    val falados = mutableSetOf<Recebimento>()
+    if (PARA_RETIRAR.matches(nomeSimples(dito)) || DISPENSA_ENTREGA.containsMatchIn(dito)) falados += Recebimento.RETIRADA
+    fun ouve(regras: List<Regex>, jeito: Recebimento, oContrario: Recebimento) {
+        for (achado in regras.flatMap { it.findAll(dito).toList() }) {
+            val antes = dito.substring(0, achado.range.first)
+            if (PERGUNTA_ANTES.containsMatchIn(antes) || falaDeOutraCoisa(dito.substring(achado.range.last + 1), loja)) continue
+            falados += if (NAO_ANTES.containsMatchIn(antes) && !PERGUNTA_COM_NAO.containsMatchIn(achado.value)) oContrario else jeito
+        }
+    }
+    ouve(VAI_BUSCAR, Recebimento.RETIRADA, Recebimento.ENTREGA)
+    ouve(PEDE_ENTREGA, Recebimento.ENTREGA, Recebimento.RETIRADA)
+    return falados
+}
+
+/** "Posso buscar?" sozinho se responde com a situação do pedido; com outro assunto junto, a situação o engoliria. */
+fun soVaiBuscar(dito: String): Boolean = (VAI_BUSCAR + DISPENSA_ENTREGA).fold(dito) { resto, regra -> regra.replace(resto, " ") }
+    .split(NAO_E_PALAVRA).all { it.isEmpty() || it in SO_ENFEITE || NUMERO_OU_HORA.matches(it) }
+
+private fun pedidoNovo(dito: String, loja: LojaNoTurno): Boolean =
+    PEDIR_CLARO.containsMatchIn(dito) || PEDE_REPETIR.containsMatchIn(dito) || QUANTAS_DE.findAll(dito).any { it.groupValues[1].isEmpty() && citaOCardapio(it.groupValues[3], loja) } ||
+        (VERBO_DE_PEDIR.containsMatchIn(dito) && citaOCardapio(dito, loja))
+
+private fun falaDeOutraCoisa(depois: String, loja: LojaNoTurno): Boolean {
+    val oQue = OBJETO.find(depois)?.groupValues?.last() ?: return false
+    return oQue !in O_PEDIDO && oQue !in setOf("pe", "pouco", "de", "hora") && !citaOCardapio(oQue, loja)
+}
 
 /** "Uma marmita", "calabresa": nome que está no cardápio desta casa. */
 private fun citaOCardapio(dito: String, loja: LojaNoTurno): Boolean {
@@ -159,10 +238,10 @@ private fun citado(dito: String, nome: String) = nome.length >= 3 && Regex("\\b$
  * As dúvidas que todo cliente tem antes de pedir, respondidas com o que a casa cadastrou: como paga, onde entrega e por quanto, onde
  * fica e até que horas. O que a casa não cadastrou não se inventa: `null`.
  */
-fun respostaDaCasa(dito: String, loja: LojaNoTurno): String? = listOfNotNull(
+fun respostaDaCasa(dito: String, loja: LojaNoTurno, recebimento: Recebimento? = null): String? = listOfNotNull(
     if (PAGAMENTO.containsMatchIn(dito)) pagamentos(loja) else null,
-    if (ENTREGA.containsMatchIn(dito)) entrega(dito, loja) else null,
-    if (ONDE.containsMatchIn(dito) && !pedeParaRetirar(dito, loja)) onde(loja) else null,
+    if (ENTREGA.containsMatchIn(dito)) entrega(dito, loja, recebimento) else null,
+    if (ONDE.containsMatchIn(dito) && !pedeParaRetirar(dito, loja)) onde(dito, loja) else null,
     if (HORARIO.containsMatchIn(dito)) respostaDeHorario(dito, loja) else null,
 ).ifEmpty { null }?.joinToString("\n")
 
@@ -170,7 +249,18 @@ private fun pagamentos(loja: LojaNoTurno): String? = loja.pagamentos.sorted()
     .map { when (it) { Pagamento.PIX -> "Pix"; Pagamento.CARTAO -> "cartão"; Pagamento.DINHEIRO -> "dinheiro" } }
     .ifEmpty { null }?.let { "Aceitamos ${emLista(it)}." }
 
-private fun entrega(dito: String, loja: LojaNoTurno): String? {
+/** [recebimento]: o que ele já escolheu no pedido em montagem. Só muda a resposta de "quanto tempo?", que não fala em entrega. */
+private fun entrega(dito: String, loja: LojaNoTurno, recebimento: Recebimento?): String? {
+    val soPrazo = PRAZO.containsMatchIn(dito) && !FALA_DE_ENTREGA.containsMatchIn(dito)
+    // Quem pergunta de buscar já lê o prazo da retirada em [onde]: aqui seria a mesma linha duas vezes.
+    val jaDito = ONDE.containsMatchIn(dito)
+    if (soPrazo && loja.retirada != null && (recebimento == Recebimento.RETIRADA || !loja.temEntrega)) return if (jaDito) null else retirada(loja)
+    val daEntrega = prazoDaEntrega(dito, loja) ?: return null
+    val junto = soPrazo && recebimento == null && !jaDito && loja.temEntrega && loja.recebendo
+    return listOfNotNull(daEntrega, if (junto) retirada(loja) else null).joinToString("\n")
+}
+
+private fun prazoDaEntrega(dito: String, loja: LojaNoTurno): String? {
     val prazo = loja.entrega ?: return if (loja.retirada != null) "Não fazemos entrega. Dá para retirar na casa." else null
     val outros = loja.bairros.firstOrNull { it.id == OUTRO_BAIRRO }
     val doNome = loja.bairros.filter { it.id != OUTRO_BAIRRO }
@@ -202,14 +292,17 @@ private fun comeca(loja: LojaNoTurno, prazo: Prazo): String? = loja.casa.momento
 private fun comTaxa(b: Bairro) = "${limpo(b.nome)} (${taxa(b.taxaCents).removePrefix("com taxa de ")})"
 private fun taxa(cents: Long) = if (cents == 0L) "sem taxa" else "com taxa de ${reais(cents)}"
 
-private fun onde(loja: LojaNoTurno): String? {
+private fun onde(dito: String, loja: LojaNoTurno): String? {
     val lugar = limpo(loja.enderecoDaCasa).takeIf { it.isNotEmpty() }?.let { "Ficamos em $it." }
-    // Casa sem receber não promete prazo de retirada.
-    val retirada = loja.retirada?.let { r ->
-        if (!loja.recebendo) "Dá para retirar na casa."
-        else comeca(loja, r)?.let { "Para retirar, hoje fica pronto a partir das $it." } ?: "Para retirar, fica pronto em ${r.minMin} a ${r.maxMin} min."
-    }
-    return listOfNotNull(lugar, retirada).ifEmpty { null }?.joinToString(" ")
+    if (loja.retirada == null && loja.temEntrega && FALA_DE_BUSCAR.containsMatchIn(dito))
+        return listOfNotNull(TextosDaCasa.SEM_RETIRADA, lugar.takeIf { PERGUNTA_ONDE.containsMatchIn(dito) }).joinToString(" ")
+    return listOfNotNull(lugar, retirada(loja)).ifEmpty { null }?.joinToString(" ")
+}
+
+/** Casa sem receber não promete prazo de retirada. */
+private fun retirada(loja: LojaNoTurno): String? = loja.retirada?.let { r ->
+    if (!loja.recebendo) "Dá para retirar na casa."
+    else comeca(loja, r)?.let { "Para retirar, hoje fica pronto a partir das $it." } ?: "Para retirar, fica pronto em ${r.minMin} a ${r.maxMin} min."
 }
 
 fun horarioDaCasa(loja: LojaNoTurno): String? {

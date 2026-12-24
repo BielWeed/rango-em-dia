@@ -181,7 +181,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     // ---- O que falta perguntar
 
     private val jeitos: List<Recebimento> = listOfNotNull(
-        Recebimento.ENTREGA.takeIf { loja.entrega != null && loja.bairros.isNotEmpty() },
+        Recebimento.ENTREGA.takeIf { loja.temEntrega },
         Recebimento.RETIRADA.takeIf { loja.retirada != null },
     )
 
@@ -194,14 +194,14 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val subtotal = subtotal(p.montagem.carrinho) ?: return carrinho(p, avisos + Avisos.CHEIO)
         // O mínimo é da entrega: quem vem buscar pode levar um salgado só.
         val abaixo = subtotal < loja.minimoCents
-        if (abaixo && jeitos == listOf(Recebimento.ENTREGA)) return carrinho(p, avisos + telas.faltaParaOMinimo(subtotal, retira = false))
-
         val ditos = avisos.toMutableList()
         var q = p
+        // Antes da conta do mínimo: quem perdeu a retirada precisa ler por que o mínimo passou a valer.
         if (q.recebimento != null && q.recebimento !in jeitos) {
             ditos += telas.naoFazMais(q.recebimento!!)
             q = q.semEndereco().copy(recebimento = null)
         }
+        if (abaixo && jeitos == listOf(Recebimento.ENTREGA)) return carrinho(q, ditos + telas.faltaParaOMinimo(subtotal, retira = false))
         if (q.recebimento == Recebimento.ENTREGA && q.bairroId != null && bairro(q) == null) {
             ditos += TelasDoFechamento.SEM_BAIRRO
             q = q.semEndereco()
@@ -299,14 +299,14 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val escritoNaLista = ditos.joinToString(" ")
         if (p.parte == Parte.BAIRRO && escritoNaLista.any { it.isLetter() }) bairroPeloNome(escritoNaLista)?.let { return escolher(p, "bairro:${it.id}") }
         // Escolheu "Entregar" sem querer: na lista de bairros, "vou buscar" ainda troca.
-        if (p.parte == Parte.BAIRRO && Recebimento.RETIRADA in jeitos && PARA_RETIRAR.matches(nomeSimples(escritoNaLista))) return escolher(p, "receber:${Recebimento.RETIRADA.name}")
+        if (p.parte == Parte.BAIRRO && querRetirar(escritoNaLista)) return retirar(p)
         val baloes = peloNome(p, ditos)
         if (p.parte == Parte.MONTANDO) return daMontagem(p, responder(p.montagem, baloes, loja.casa))
         if (lerEscolhas(baloes, 1, Limite(1, 1)) == Resposta.Menu) return daMontagem(p, Passo.MenuPrincipal(p.montagem.semPendencia()))
         val escrito = baloes.joinToString(" ").replace(ESPACOS, " ").trim()
         return when (p.parte) {
             Parte.ENDERECO -> when {
-                PARA_RETIRAR.matches(nomeSimples(escrito)) && Recebimento.RETIRADA in jeitos -> escolher(p, "receber:${Recebimento.RETIRADA.name}")
+                querRetirar(escrito) -> retirar(p)
                 // Apertou o bairro errado: "voltar" não é nome de rua.
                 nomeSimples(escrito) in QUER_VOLTAR -> if (loja.bairros.size > 1) seguir(p.copy(bairroId = null), refeita = true) else seguir(p.copy(recebimento = null, bairroId = null, igualRespondido = true), refeita = true)
                 else -> endereco(p, escrito)
@@ -332,7 +332,13 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
     /** O nome de um bairro, ou "vou buscar" onde dá para retirar. */
     fun respondeOBairro(escrito: String): Boolean =
-        escrito.any { it.isLetter() } && (bairroPeloNome(escrito) != null || (Recebimento.RETIRADA in jeitos && PARA_RETIRAR.matches(nomeSimples(escrito))))
+        escrito.any { it.isLetter() } && (bairroPeloNome(escrito) != null || querRetirar(escrito))
+
+    /** "Vou buscar" no lugar do bairro ou da rua. Numa casa sem retirada também não é nem um nem outro. */
+    private fun querRetirar(escrito: String) = jeitos.isNotEmpty() && PARA_RETIRAR.matches(nomeSimples(escrito))
+
+    private fun retirar(p: Pedido): Andamento =
+        if (Recebimento.RETIRADA in jeitos) escolher(p, "receber:${Recebimento.RETIRADA.name}") else naoEntendi(p, TextosDaCasa.SEM_RETIRADA)
 
     /**
      * Quem escreve "calabresa", "pix" ou "pronto" escolheu o que está na lista que acabou de ler. Vale o nome inteiro, ou o começo dele, e só
@@ -547,7 +553,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 }
 
 /** Na hora do endereço, isto não é rua: volta aos bairros ou, se a casa tem retirada, troca para ela. */
-fun ordemNoEndereco(escrito: String, loja: LojaNoTurno): Boolean = nomeSimples(escrito).let { it in QUER_VOLTAR || (loja.retirada != null && PARA_RETIRAR.matches(it)) }
+fun ordemNoEndereco(escrito: String, loja: LojaNoTurno): Boolean =
+    nomeSimples(escrito).let { it in QUER_VOLTAR || ((loja.retirada != null || loja.temEntrega) && PARA_RETIRAR.matches(it)) }
 
 /** Na pergunta do endereço: quer a pergunta de antes. */
 private val QUER_VOLTAR = setOf("voltar", "volta", "voltar para o bairro", "mudar o bairro", "mudar bairro", "bairro errado")
@@ -584,7 +591,7 @@ private val NO_BAIRRO = Regex("^(e )?((no|na|em) )?(o )?(bairro )?((do|da|de) )?
 private val QUERO = Regex("^(eu )?(quero|queria|vou querer|vou de|pode ser|me ve|manda|coloca|bota) ")
 private val ARTIGO = Regex("^(o|a|um|uma|de) ")
 private val PARA_ENTREGAR = Regex("(e |eh )?((para|pra) )?(entrega|entregar|entregue)")
-private val PARA_RETIRAR = Regex("(e |eh |vou )?((para|pra) )?(retirada|retirar|retiro|buscar|busco)( (ai|na casa|na loja|no local))?")
+internal val PARA_RETIRAR = Regex("(e |eh |vou )?((para|pra) )?(retirada|retirar|retiro|buscar|busco)( (ai|na casa|na loja|no local))?")
 private val NO_CARTAO = Regex("(vai ser |vou pagar )?((no|em|de|com) )?(cartao|credito|debito|(cartao|maquininha) (de|no) (credito|debito))")
 
 /** "Entrega", "vou buscar", "no débito": a mesma opção com outra palavra. Pergunta ("tem entrega?") não entra aqui. */

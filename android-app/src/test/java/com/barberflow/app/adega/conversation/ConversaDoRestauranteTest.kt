@@ -39,6 +39,7 @@ class ConversaDoRestauranteTest {
         var avisoSaiu = true
         var venceu = false
         var ultimoErro = false
+        var ajuste: (LojaNoTurno) -> LojaNoTurno = { it }
         val conversa = ConversaDoRestaurante { "k${++chaves}" }
         var s = OrderConversationState(orderKey = "k0")
         lateinit var d: OrderDecision.Reply
@@ -47,7 +48,7 @@ class ConversaDoRestauranteTest {
         private fun ctx(): OrderTurnContext {
             val agora = Instant.parse("2026-12-25T$hora:00-03:00")
             val turnos = cardapio.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }.flatMap { c -> (1..7).map { Turno("${c.id}-$it", c.id, it, 660, 660, 840) } }
-            val loja: LojaNoTurno = SampleRestaurante.loja(cardapio, agora).copy(casa = casaNoTurno(cardapio, turnos, casa, agora, SampleRestaurante.FUSO))
+            val loja: LojaNoTurno = ajuste(SampleRestaurante.loja(cardapio, agora).copy(casa = casaNoTurno(cardapio, turnos, casa, agora, SampleRestaurante.FUSO)))
             return AdegaTestFixture.context(customer = cliente, openOrders = abertos, now = agora.toEpochMilli()).copy(
                 loja = loja,
                 closedNoticeDelivered = avisoSaiu,
@@ -505,6 +506,80 @@ class ConversaDoRestauranteTest {
         assertEquals(OrderStep.MAIN_MENU, outro.s.step); assertTrue(outro.s.pedido.montagem.carrinho.isNotEmpty())
         val segue = outro.diz("1")
         assertEquals(OrderStep.PEDIDO, segue.s.step); assertTrue(segue.d.effects.isEmpty())
+    }
+
+    private val passosComPedidoFeito = listOf(OrderStep.MAIN_MENU, OrderStep.START, OrderStep.COMPLETE)
+
+    private fun pedidoFeito(passo: OrderStep, recebimento: Recebimento) = depoisDoPedido().apply {
+        abertos = abertos.map { it.copy(recebimento = recebimento) }; s = OrderConversationState(step = passo, orderKey = "k0")
+    }
+
+    @Test fun comEntregaAbertaAvisarQueVaiBuscarChamaACasa() {
+        for (passo in passosComPedidoFeito) for (fala in listOf("vou buscar aí", "posso retirar?", "vou passar aí pra pegar", "prefiro buscar")) {
+            val p = pedidoFeito(passo, Recebimento.ENTREGA).diz(fala)
+            assertEquals("$passo $fala", TextosDaCasa.recado(14), p.fala); chamouACasa("$passo $fala", p)
+        }
+        for (fala in listOf("qual a taxa de entrega?", "entrega no Centro?", "onde fica?", "vocês entregam?", "quero fazer um pedido pra retirar", "quero 2 marmitas pra buscar")) {
+            assertTrue(fala, pedidoFeito(OrderStep.MAIN_MENU, Recebimento.ENTREGA).diz(fala).d.effects.isEmpty())
+        }
+    }
+
+    @Test fun comRetiradaAbertaBuscarMostraASituacaoEPedirEntregaChamaACasa() {
+        for (passo in passosComPedidoFeito) {
+            for (fala in listOf("já posso ir buscar?", "posso buscar?", "vou buscar")) {
+                val p = pedidoFeito(passo, Recebimento.RETIRADA).diz(fala)
+                assertTrue("$passo $fala: ${p.fala}", p.fala!!.startsWith("*Pedido #14*\nEm preparo.")); assertTrue("$passo $fala", p.d.effects.isEmpty())
+            }
+            for (fala in listOf("pode entregar aqui em casa?", "manda entregar")) {
+                val p = pedidoFeito(passo, Recebimento.RETIRADA).diz(fala)
+                assertEquals("$passo $fala", TextosDaCasa.recado(14), p.fala); chamouACasa("$passo $fala", p)
+            }
+        }
+        // O recado junto do "vou buscar" não pode ser engolido pela situação.
+        chamouACasa("com recado", pedidoFeito(OrderStep.COMPLETE, Recebimento.RETIRADA).diz("vou buscar, separa talher"))
+    }
+
+    @Test fun comDoisPedidosSoChamaSeNenhumForDoJeitoFalado() {
+        fun dois(a: Recebimento, b: Recebimento) = pedidoFeito(OrderStep.MAIN_MENU, a).apply {
+            abertos = abertos + AdegaTestFixture.sampleOrder(orderNumber = 15, status = OrderStatus.ACCEPTED, createdAt = MEIO_DIA - 600_000L).copy(recebimento = b)
+        }
+        val um = dois(Recebimento.ENTREGA, Recebimento.RETIRADA).diz("vou buscar"); assertTrue(um.d.effects.isEmpty()); assertTrue(um.fala, "#15" in um.fala!!)
+        chamouACasa("as duas de entrega", dois(Recebimento.ENTREGA, Recebimento.ENTREGA).diz("vou buscar"))
+        chamouACasa("as duas de retirada", dois(Recebimento.RETIRADA, Recebimento.RETIRADA).diz("manda entregar"))
+    }
+
+    @Test fun pedidoQueJaSaiuOuFoiEntregueSegueARegraDoRecado() {
+        val saiu = pedidoFeito(OrderStep.MAIN_MENU, Recebimento.ENTREGA).apply { abertos = abertos.map { it.copy(status = OrderStatus.OUT_FOR_DELIVERY) } }.diz("vou buscar")
+        chamouACasa("saiu", saiu)
+        val entregue = pedidoFeito(OrderStep.MAIN_MENU, Recebimento.ENTREGA).apply { abertos = emptyList() }.diz("vou buscar")
+        assertTrue(entregue.d.effects.isEmpty())
+    }
+
+    @Test fun noMeioDoPedidoNovoVouBuscarEscolheARetirada() {
+        val p = naEntrega().apply { abertos = depoisDoPedido().abertos }.diz("vou buscar")
+        assertEquals(Parte.PAGAMENTO, p.s.pedido.parte); assertEquals(Recebimento.RETIRADA, p.s.pedido.recebimento); assertTrue(p.d.effects.isEmpty())
+        val menu = naEntrega().apply { abertos = depoisDoPedido().abertos }.diz("0", "vou buscar")
+        assertTrue("menu com carrinho", menu.d.effects.isEmpty())
+    }
+
+    @Test fun semRetiradaVouBuscarContaComoNaoEntendido() {
+        val p = Papo("13:50").apply { ajuste = { it.copy(retirada = null) } }.diz("oi", "1", "1", "2", "1", "1", "pronto", "1")
+        assertEquals(Parte.BAIRRO, p.s.pedido.parte)
+        p.diz("vou buscar"); assertEquals(Parte.BAIRRO, p.s.pedido.parte); assertEquals(1, p.s.invalidCount)
+        assertTrue(p.fala, TextosDaCasa.SEM_RETIRADA in p.fala!!); assertFalse(p.fala, "Não achei" in p.fala!!)
+        p.diz("posso retirar aí?"); assertTrue(p.fala, TextosDaCasa.SEM_RETIRADA in p.fala!!); assertFalse(p.fala, "Ficamos em" in p.fala!!)
+        p.diz("1"); assertEquals(Parte.ENDERECO, p.s.pedido.parte)
+        p.diz("vou buscar"); assertEquals(Parte.ENDERECO, p.s.pedido.parte); assertNull(p.s.pedido.endereco); assertEquals(1, p.s.invalidCount)
+        assertNull("o balão seguinte não cola no vou buscar", p.s.balao)
+    }
+
+    @Test fun boasVindasDeCasaSemEntrega() {
+        fun novo() = Papo("12:00", cliente = AdegaTestFixture.newCustomer())
+        assertTrue("só para a entrega" in novo().diz("oi").fala!!)
+        for (sem in listOf<(LojaNoTurno) -> LojaNoTurno>({ it.copy(entrega = null) }, { it.copy(bairros = emptyList()) })) {
+            val fala = novo().apply { ajuste = sem }.diz("oi").fala!!
+            assertTrue(fala, "que você retira na casa" in fala); assertFalse(fala, "entrega" in fala)
+        }
     }
 
     @Test fun falarComACasaComPontuacaoChamaPessoa() {

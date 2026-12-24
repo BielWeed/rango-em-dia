@@ -19,6 +19,7 @@ object TextosDaCasa {
     const val OUTRA_HORA = "Por aqui o pedido é para hoje, na hora que aparecer na previsão. Para combinar outra hora ou outro dia, mande *falar com a casa*."
     /** O robô só conhece os turnos normais de hoje: feriado e dias futuros ficam com a casa. */
     const val OUTRO_DIA = "Sobre outros dias, mande *falar com a casa*."
+    const val SEM_RETIRADA = "Não temos retirada, só entrega."
     const val SEM_ULTIMO = "Ainda não tenho um pedido seu para repetir."
     const val SEM_PEDIDO = "Você não tem pedido em andamento."
     const val NAO_APAGUEI = "Pronto, não apaguei nada."
@@ -29,8 +30,11 @@ object TextosDaCasa {
     const val OPCOES_DO_MENU = 5
 
     /** [resposta]: a dúvida que ele mandou na primeira mensagem ("entrega no Centro?") não fica sem resposta. */
-    fun boasVindas(casa: String, resposta: String? = null) =
-        "Olá! Aqui é o atendimento automático ${daCasa(casa)}.\n\n${resposta?.let { "$it\n\n" }.orEmpty()}Usamos seu nome, endereço e telefone só para a entrega, feita pela casa ou pelo entregador dela. Para apagar, use o número 5 do menu.\n\n*Qual é o seu nome?*"
+    fun boasVindas(casa: String, resposta: String? = null, temEntrega: Boolean = true): String {
+        val uso = if (temEntrega) "Usamos seu nome, endereço e telefone só para a entrega, feita pela casa ou pelo entregador dela."
+            else "Usamos seu nome e telefone só para o seu pedido, que você retira na casa."
+        return "Olá! Aqui é o atendimento automático ${daCasa(casa)}.\n\n${resposta?.let { "$it\n\n" }.orEmpty()}$uso Para apagar, use o número 5 do menu.\n\n*Qual é o seu nome?*"
+    }
 
     fun menu(nome: String, avisos: List<String> = emptyList(), guardado: Boolean = false): String {
         // "Pedido" aqui se confundiria com o que já foi para a casa, ou com "Você não tem pedido em andamento", logo acima.
@@ -125,6 +129,9 @@ object TextosDaCasa {
         return "$liga ${limpo(nome)}"
     }
 }
+
+/** A casa entrega de fato: a entrega está ligada e há algum bairro. */
+val LojaNoTurno.temEntrega: Boolean get() = entrega != null && bairros.isNotEmpty()
 
 /** A casa aceita pedido novo agora. */
 val LojaNoTurno.recebendo: Boolean get() = !casa.parada && casa.momento.estado == EstadoDaCasa.ABERTA

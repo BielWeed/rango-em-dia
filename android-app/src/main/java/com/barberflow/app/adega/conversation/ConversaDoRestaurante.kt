@@ -21,6 +21,7 @@ import com.barberflow.app.cardapio.mudaOPedidoFeito
 import com.barberflow.app.cardapio.pedeParaMandar
 import com.barberflow.app.cardapio.pedidoEmFrase
 import com.barberflow.app.cardapio.recadoDoPedido
+import com.barberflow.app.cardapio.recebimentoFalado
 import com.barberflow.app.cardapio.respostaDaCasa
 import com.barberflow.app.cardapio.Andamento
 import com.barberflow.app.cardapio.LojaNoTurno
@@ -41,6 +42,8 @@ import com.barberflow.app.cardapio.reexibir
 import com.barberflow.app.cardapio.repetirUltimo
 import com.barberflow.app.cardapio.responder
 import com.barberflow.app.cardapio.semPendencia
+import com.barberflow.app.cardapio.soVaiBuscar
+import com.barberflow.app.cardapio.temEntrega
 import com.barberflow.app.cardapio.texto
 import com.barberflow.app.cardapio.textoRecebido
 import com.barberflow.app.messaging.FUTURE_GENERATION_TOLERANCE_MS
@@ -115,7 +118,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val linhas = original.lines().filter { it.isNotBlank() }
         if (soCurta && (original.trim().length > MAX_DUVIDA_CARACTERES || linhas.size > MAX_DUVIDA_LINHAS)) return null
         // Quem abre a conversa já pedindo ("quero 2 marmitas, rua tal, pix") não perguntou nada: recebe o começo de sempre.
-        val pronta = if (s.step == OrderStep.START && pedidoEmFrase(dito, loja)) null else respostaDaCasa(dito, loja)
+        val pronta = if (s.step == OrderStep.START && pedidoEmFrase(dito, loja)) null else respostaDaCasa(dito, loja, s.pedido.recebimento)
         return listOfNotNull(pronta, TextosDaCasa.OUTRA_HORA.takeIf { falaDeOutraHora(dito) }).ifEmpty { null }?.joinToString("\n")
     }
     private fun OrderDecision.Reply.contandoDuvida(s: OrderConversationState) = copy(next = next.copy(softErrorCount = s.softErrorCount + 1, invalidCount = s.invalidCount))
@@ -140,6 +143,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Antes de "já paguei" e "vai demorar?": responder a situação e engolir "troca o endereço" faria a entrega ir para a rua errada.
         mudaOPedidoFeito(dito, loja) -> pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
         PEDIR.containsMatchIn(dito) -> null
+        // Nenhum pedido aberto é do jeito que ele falou: a casa precisa saber antes de o entregador sair, ou de ele esperar em casa.
+        jeitoFalado(s, dito, loja).any { jeito -> emAndamento(ctx).none { it.recebimento == jeito } } -> pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
+        jeitoFalado(s, dito, loja) == setOf(Recebimento.RETIRADA) && soVaiBuscar(dito) -> meuPedido(s, ctx, loja)
         SITUACAO.containsMatchIn(dito) -> meuPedido(s, ctx, loja)
         // Casa fechada ou em pausa: o "oi" já levou a conversa ao começo, mas "pode deixar na portaria" continua sendo do pedido dele.
         s.step == OrderStep.START && !atende(s, loja) && ehRecado(dito) && recadoDoPedido(dito, loja) ->
@@ -154,6 +160,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         s.step != OrderStep.COMPLETE || dito.none { it.isLetter() } || SAUDACAO.matches(dito) -> null
         else -> pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
     }
+
+    /** Com um pedido novo em montagem, "vou buscar" é sobre ele, e não sobre o que a casa já tem. */
+    private fun jeitoFalado(s: OrderConversationState, dito: String, loja: LojaNoTurno): Set<Recebimento> =
+        if (s.pedido.montagem.carrinho.isEmpty()) recebimentoFalado(dito, loja) else emptySet()
 
     /** Falar do Pix de um pedido cancelado vale por um dia. Outro recado, só como resposta ao cancelamento: logo depois, e antes do menu. */
     private fun respondeAoCancelamento(s: OrderConversationState, dito: String, cancelado: Order, agora: Long): Boolean {
@@ -204,7 +214,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     }
 
     private fun pergunta(s: OrderConversationState, ctx: OrderTurnContext, resposta: String? = null): OrderDecision.Reply =
-        s.vai(OrderStep.ASK_NAME).diz(TextosDaCasa.boasVindas(ctx.settings.storeName, resposta), listOf(OrderEffect.MarkLgpdNoticeShown))
+        s.vai(OrderStep.ASK_NAME).diz(TextosDaCasa.boasVindas(ctx.settings.storeName, resposta, requireNotNull(ctx.loja).temEntrega), listOf(OrderEffect.MarkLgpdNoticeShown))
 
     private fun menu(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno, avisos: List<String> = emptyList()): OrderDecision.Reply = when {
         // "Não consigo ouvir áudio" vai junto das boas-vindas: sem isso, quem ditou o pedido acha que o robô ouviu.
@@ -296,7 +306,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val a = responder(s.pedido, input.baloes, ctx.habitual, loja)
         if (a is Andamento.Confirmado) return OrderDecision.GravarPedido(s.copy(pedido = a.pedido).semErros())
         // "Aceita cartão?" no meio do pedido: responde e repete a pergunta de agora.
-        if (a is Andamento.Falar && !a.entendeu && resposta != null) return responde(resposta)
+        // "Vou buscar" numa casa sem retirada já vem explicado pelo motor, e conta como não entendido.
+        val semRetirada = a is Andamento.Falar && TextosDaCasa.SEM_RETIRADA in a.fala.avisos
+        if (a is Andamento.Falar && !a.entendeu && resposta != null && !semRetirada) return responde(resposta)
         // "Obrigada" depois da dúvida respondida não é erro. A tela volta (calar no resumo faria parecer pedido feito), com o mesmo teto.
         if (a is Andamento.Falar && !a.entendeu && soAgradece(normalizeCommand(escrito)) && s.softErrorCount < MAX_DUVIDAS) {
             // "Certo, obrigada" no resumo é de quem acha que já pediu. Vale a tela que vai sair: se a casa desligou o Pix, o 1 é outra coisa.
@@ -306,7 +318,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val r = aplicar(s, a, ctx, loja)
         // "1" e logo "3", ou "Av 7" e logo "120": se o próximo balão chegar antes desta resposta sair, os dois são uma resposta só.
         val entendeu = a !is Andamento.Falar || a.entendeu
-        val continua = if (parte == Parte.ENDERECO) !entendeu && escrito.length < MAX_TEXTO && normalizeCommand(escrito).let { !ehCortesia(it) && !SAUDACAO.matches(it) }
+        val continua = if (parte == Parte.ENDERECO) !entendeu && !semRetirada && escrito.length < MAX_TEXTO && normalizeCommand(escrito).let { !ehCortesia(it) && !SAUDACAO.matches(it) }
             // "Sem cebola" e logo "e manda talher": o resumo ainda está saindo, e o segundo é da mesma observação.
             else if (parte == Parte.OBSERVACAO) a.pedido.observacao.let { it.isNotEmpty() && it != s.pedido.observacao }
             else respostaAberta(s.pedido, input.baloes, loja.casa.umPorVez, entendeu)

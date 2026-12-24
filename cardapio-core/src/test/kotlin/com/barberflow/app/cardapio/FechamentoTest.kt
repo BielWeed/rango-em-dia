@@ -296,6 +296,24 @@ class FechamentoTest {
         assertEquals("rua de verdade continua valendo", "Rua Volta Redonda, 12", noEndereco().diz("Rua Volta Redonda, 12").p.endereco)
     }
 
+    @Test fun semRetiradaVouBuscarNaoViraBairroNemRua() {
+        val c = marmitaPronta().casa { it.copy(retirada = null) }.faz("Fechar"); assertEquals(Parte.BAIRRO, c.parte)
+        assertTrue("em rajada também é lido", entende(c.p, "vou buscar", c.loja))
+        c.diz("vou buscar"); assertEquals(Parte.BAIRRO, c.parte); assertFalse(c.falar.entendeu); assertEquals(TextosDaCasa.SEM_RETIRADA, c.avisos)
+        c.faz("Centro").diz("vou buscar ai"); assertEquals(Parte.ENDERECO, c.parte); assertNull(c.p.endereco); assertFalse(c.falar.entendeu)
+        assertEquals(TextosDaCasa.SEM_RETIRADA, c.avisos); assertTrue(ordemNoEndereco("vou buscar", c.loja))
+        // Sem entrega nem retirada, nada muda.
+        assertFalse(ordemNoEndereco("vou buscar", c.loja.copy(entrega = null)))
+    }
+
+    /** Retirada desligada com o resumo na tela: a falta do mínimo aparece junto do motivo, sem o pedido seguir como retirada. */
+    @Test fun retiradaDesligadaAbaixoDoMinimoDizOsDois() {
+        val c = marmitaPronta().faz("Fechar", "Retirar", "Pix"); assertEquals(Parte.RESUMO, c.parte)
+        c.casa { it.copy(retirada = null, minimoCents = 3_000) }.diz("1")
+        assertEquals(Tela.CARRINHO, c.p.montagem.tela); assertNull(c.p.recebimento)
+        assertEquals("A casa não está com retirada agora. Faltam R$ 8,00 para o pedido mínimo de R$ 30,00.", c.avisos)
+    }
+
     @Test fun correcaoPeloNomeContaComoResposta() {
         val bairro = marmitaPronta().faz("Fechar", "Entregar"); assertEquals(Parte.BAIRRO, bairro.parte)
         for (d in listOf("Centro", "vou buscar", "no jardim américa")) assertTrue(d, entende(bairro.p, d, bairro.loja))
