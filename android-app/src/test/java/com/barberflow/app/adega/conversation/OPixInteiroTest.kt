@@ -71,6 +71,18 @@ class OPixInteiroTest {
         }
     }
 
+    /** Na pergunta do endereço, "manda a chave" virava a rua dele. O que só fala de chave continua sendo endereço. */
+    @Test fun pedirAChaveNoEnderecoNaoViraARua() {
+        fun noEndereco() = Papo().diz("oi", "1", "1", "2", "1", "1", "pronto", "1", "1", "1").also { assertEquals(Parte.ENDERECO, it.s.pedido.parte) }
+        val depois = "A chave Pix vai na próxima mensagem, assim que você confirmar o pedido."
+        for (fala in PEDEM_A_CHAVE) {
+            confere("endereço", fala, noEndereco(), depois, "Rua, número e um ponto de referência?")
+            confere("conferência", fala, noEndereco().diz("Rua das Flores, 120"), depois, "Rua das Flores, 120")
+        }
+        confere("casa sem Pix", "manda a chave", noEndereco().apply { ajuste = SEM_PIX }, "A casa não está aceitando Pix agora.", "Rua, número e um ponto de referência?")
+        for (rua in listOf("Rua das Chaves, 10", "Rua X, 10, portão da chave quebrada", "Rua X, 10, deixa a chave com o porteiro")) assertEquals(rua, noEndereco().diz(rua).s.pedido.endereco)
+    }
+
     private fun confere(onde: String, fala: String, p: Papo, resposta: String, tela: String, ficaNaParte: Boolean = true) {
         val antes = p.s.pedido; p.diz(fala); val nome = "$onde: $fala: ${p.fala}"
         assertTrue(nome, p.fala!!.startsWith("$resposta\n")); assertTrue(nome, tela in p.fala!!)

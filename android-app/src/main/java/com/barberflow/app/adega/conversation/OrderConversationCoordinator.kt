@@ -334,8 +334,8 @@ class OrderConversationCoordinator(
 
             // (2-bis) O mesmo no pedido do restaurante: "Rua das Flores" e logo "120". Número também completa o endereço: a pergunta
             // seguinte ainda não chegou, ele não pode estar respondendo a ela.
-            // "Rua das Flores" e logo "manda a chave", com o Pix já escolhido: a chave não é pedaço do endereço nem da resposta anterior.
-            val pedeAChave = faltaSoConfirmar(state) && pedeAChavePix(normalized)
+            // "Rua das Flores" e logo "manda a chave": a frase que só pede a chave nunca é pedaço do endereço nem da resposta anterior.
+            val pedeAChave = pedeAChavePix(normalized)
             val endereco = state.pedido.endereco
             if (state.step == OrderStep.PEDIDO && state.pedido.parte == Parte.CONFERE_ENDERECO && endereco != null && !pedeAChave &&
                 state.addressPromptOutboxId == pendingPrompt.id && !comandoGeral(normalized) && !desiste(normalized) && !queixaDeOutroPedido(normalized)
@@ -652,7 +652,7 @@ class OrderConversationCoordinator(
         // "1" e logo "aceita cartão?": a pergunta não escolhe nada na tela que ainda não saiu, e a resposta vai junto dela.
         if (state.step == OrderStep.PEDIDO && runner.perguntaDaCasa(turn.clientId, text, turn.now)) return true
         // "Pix" e logo "manda a chave": o resumo que ainda não saiu vai com a resposta.
-        if (faltaSoConfirmar(state) && state.pedido.parte != Parte.TROCO && pedeAChavePix(normalized)) return true
+        if (ouveAChave(state) && state.pedido.parte != Parte.TROCO && pedeAChavePix(normalized)) return true
         // "Av 7" e logo "obrigada": a rua ainda falta, e o agradecimento não é ela.
         if (state.step == OrderStep.PEDIDO && state.pedido.parte == Parte.ENDERECO && ehCortesia(normalized)) return false
         if (state.step == OrderStep.PEDIDO) return desiste(normalized) || queixaDeOutroPedido(normalized) || (rebuiltReached && runner.entendeNoPedido(turn.clientId, state.pedido, text, turn.now))

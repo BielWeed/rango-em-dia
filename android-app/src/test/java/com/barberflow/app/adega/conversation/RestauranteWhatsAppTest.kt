@@ -1536,25 +1536,46 @@ class RestauranteWhatsAppTest {
     }
 
     /** Já escolheu Pix, e falta a rua: "manda a chave" logo atrás da rua não é pedaço dela, e a chave não sai antes do "1". */
+    private suspend fun mandaARuaEPedeAChave(rua: String) {
+        while (pedido().parte != Parte.ENDERECO) { assertEquals(fake.sent.last().second, true, pedido().parte in setOf(Parte.RECEBER, Parte.BAIRRO)); say("1") }
+        assertEquals(Pagamento.PIX, pedido().pagamento)
+        baloes(rua, "manda a chave"); val resposta = fake.sent.last().second
+        assertEquals(resposta, rua, pedido().endereco); assertEquals(resposta, Parte.CONFERE_ENDERECO, pedido().parte)
+        assertFalse(resposta, "pix@" in resposta); assertTrue(resposta, "assim que você confirmar" in resposta.lines().first()); assertTrue(resposta, rua in resposta)
+        assertEquals(SendResult.Sent, say("1")); assertEquals(fake.sent.last().second, Parte.RESUMO, pedido().parte)
+    }
+
     @Test
     fun `key asked right behind the new street does not enter the address nor leave before confirming`() = runBlocking<Unit> {
         seedCasaDaPraca()
         reachSummary()
-        suspend fun mandaARua(rua: String) {
-            while (pedido().parte != Parte.ENDERECO) { assertEquals(fake.sent.last().second, true, pedido().parte in setOf(Parte.RECEBER, Parte.BAIRRO)); say("1") }
-            assertEquals(Pagamento.PIX, pedido().pagamento)
-            baloes(rua, "manda a chave"); val resposta = fake.sent.last().second
-            assertEquals(resposta, rua, pedido().endereco); assertEquals(resposta, Parte.CONFERE_ENDERECO, pedido().parte)
-            assertFalse(resposta, "pix@" in resposta); assertTrue(resposta, "assim que você confirmar" in resposta.lines().first()); assertTrue(resposta, rua in resposta)
-            assertEquals(SendResult.Sent, say("1")); assertEquals(fake.sent.last().second, Parte.RESUMO, pedido().parte)
-        }
         for (input in listOf("4", "1")) assertEquals(SendResult.Sent, say(input))
-        mandaARua("Rua das Palmeiras, 45")
-        assertEquals(SendResult.Sent, say("1")); assertEquals(1, allOrders().size)
+        mandaARuaEPedeAChave("Rua das Palmeiras, 45")
+    }
+
+    @Test
+    fun `key asked behind the street of an order like the last one does not leave before confirming`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); assertEquals(1, allOrders().size)
         db.orders().insertOrder(com.barberflow.app.testOrderEntity("antigo", 90, clientId = allOrders().single().order.clientId, status = "DELIVERED", createdAt = now - 30L * 86_400_000L).copy(paymentMethod = "CASH"))
         // "Igual à última vez, em outro endereço": o Pix vem junto da resposta dele.
         for (input in listOf("0", "1", "1", "1", "2")) say(input)
-        mandaARua("Rua dos Lírios, 8")
+        mandaARuaEPedeAChave("Rua dos Lírios, 8")
+    }
+
+    /** Primeiro pedido, pagamento ainda por escolher: a frase que só pede a chave não entra no endereço, antes nem depois da rua. */
+    @Test
+    fun `asking for the key never joins the street even before choosing how to pay`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart(); for (input in listOf("1", "1")) say(input)
+        assertEquals(Parte.ENDERECO, pedido().parte); assertEquals(null, pedido().pagamento)
+        suspend fun deNovo() { assertEquals(SendResult.Sent, say("2")); assertEquals(fake.sent.last().second, Parte.ENDERECO, pedido().parte) }
+        baloes("Rua das Palmeiras, 45", "manda a chave", "ap 302"); val resposta = fake.sent.last().second
+        assertEquals(resposta, "Rua das Palmeiras, 45, ap 302", pedido().endereco); assertTrue(resposta, "A chave Pix vai na próxima mensagem, assim que você confirmar o pedido." in resposta)
+        deNovo(); baloes("qual a chave pix?", "Rua das Flores, 120"); assertEquals(fake.sent.last().second, "Rua das Flores, 120", pedido().endereco)
+        for ((rua, resto) in listOf("Rua das Chaves, 10" to "ap 3", "Rua das Flores, 120" to "portão da chave quebrada", "Rua das Flores, 120" to "deixa a chave com o porteiro", "casa 10" to "Rua das Chaves")) {
+            deNovo(); baloes(rua, resto); assertEquals("continua no endereço", "$rua, $resto", pedido().endereco)
+        }
     }
 
     /** A foto do erro do banco, e logo a queixa: a resposta da foto ainda não saiu, e a queixa sumia. */

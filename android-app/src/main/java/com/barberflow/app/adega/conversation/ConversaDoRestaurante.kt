@@ -484,7 +484,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun noPedido(s: OrderConversationState, input: OrderInput, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision {
         val escrito = input.text
         // Antes de tudo: "manda a chave" iria para o papel da cozinha, e "a chave não chegou" pareceria queixa de outro pedido.
-        if (faltaSoConfirmar(s) && !loja.acabou(s.pedido) && pedeAChavePix(escrito)) {
+        if (ouveAChave(s) && !loja.acabou(s.pedido) && pedeAChavePix(escrito)) {
             val doAberto = chaveDoPedidoAberto(s, ctx, loja)
             // No troco, sem outro pedido no Pix, a frase segue como sempre: ele acabou de escolher dinheiro.
             if (doAberto != null || s.pedido.parte != Parte.TROCO) return chaveVemDepois(s, doAberto, ctx, loja)
@@ -593,7 +593,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val dentro = s.softErrorCount < MAX_DUVIDAS
         val r = aplicar(s, a.copy(entendeu = dentro), ctx, loja, chegou = ctx.screenUndelivered)
         // Se esta resposta não sair a tempo, o aviso vai na próxima, que pode ser outra tela: sem o número da opção.
-        val levar = doAberto ?: a.fala.avisos.last().substringBefore(" Para ").takeIf { a.pedido.parte == Parte.PAGAMENTO || a.pedido.pagamento == Pagamento.PIX || Pagamento.PIX !in loja.pagamentos }
+        val levar = doAberto ?: a.fala.avisos.last().substringBefore(" Para ").takeIf { a.pedido.parte != Parte.RESUMO || a.pedido.pagamento == Pagamento.PIX || Pagamento.PIX !in loja.pagamentos }
         return if (dentro) r.contandoDuvida(s).copy(aviso = levar) else r
     }
 
@@ -963,6 +963,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
  */
 internal fun faltaSoConfirmar(s: OrderConversationState): Boolean =
     s.step == OrderStep.PEDIDO && (s.pedido.parte in FALTA_SO_CONFIRMAR || s.pedido.pagamento == Pagamento.PIX)
+/** No endereço também: "manda a chave" nunca é a rua, mesmo antes de escolher como pagar. */
+internal fun ouveAChave(s: OrderConversationState): Boolean =
+    faltaSoConfirmar(s) || (s.step == OrderStep.PEDIDO && (s.pedido.parte == Parte.ENDERECO || s.pedido.parte == Parte.CONFERE_ENDERECO))
 /** Tem itens escolhidos para pagar no Pix. Fora do pedido (no menu, com a casa fechada), estão guardados e não foram enviados. */
 internal fun guardouNoPix(s: OrderConversationState): Boolean = s.pedido.montagem.carrinho.isNotEmpty() && s.pedido.pagamento == Pagamento.PIX
 private val FALTA_SO_CONFIRMAR = setOf(Parte.PAGAMENTO, Parte.TROCO, Parte.RESUMO, Parte.OBSERVACAO)
