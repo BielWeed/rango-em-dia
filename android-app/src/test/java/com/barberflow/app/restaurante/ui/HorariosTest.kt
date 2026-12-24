@@ -327,7 +327,7 @@ class HorariosTest : ClientesHarness() {
         assertEquals(listOf("marmita" to true, "marmita" to false), fechouCardapio)
 
         // Abrir cardápio já fechado: tocar no título ou no selo "Fechado por você" abre o diálogo.
-        cardapiosEstado = listOf(marmitas.copy(fechado = Acabou(null)), pizzas, bebidas)
+        cardapiosEstado = listOf(marmitas.copy(fechado = Acabou(null), valendo = false, selo = "Fechado por você"), pizzas, bebidas)
         settle()
         clicar("Fechado por você")
         mostra("Abrir Marmitas")

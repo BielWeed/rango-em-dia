@@ -65,7 +65,7 @@ class StoreAlertsHardeningTest : OwnerNoticeHarness() {
     }
 
     @Test fun `a blocked hourly pause channel posts nothing and keeps the pause notice pending`() {
-        block(RobotAlerts.CHANNEL_PAUSA)
+        block(RobotAlerts.CHANNEL_PARADO)
 
         assertFalse(robotAlerts().raise(RobotAlertKind.PAUSA_HORA, clock + 47 * minute))
 
