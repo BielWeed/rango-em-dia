@@ -1,6 +1,7 @@
 package com.barberflow.app.adega.data
 
 import androidx.room.withTransaction
+import com.barberflow.app.adega.domain.CANCELADO_AINDA_EH_ASSUNTO_MS
 import com.barberflow.app.adega.domain.CITY_NEIGHBORHOOD_ID
 import com.barberflow.app.adega.domain.CashierDay
 import com.barberflow.app.adega.domain.CatalogSnapshot
@@ -451,6 +452,12 @@ class OrderStore(
         db.orders().newestOrderForClient(clientId)?.toDomain()?.takeIf { it.canceladoDesde(since) }
 
     override suspend fun lastCancelledPixOrder(clientId: String, since: Long): Order? = db.orders().lastCancelledPixOrder(clientId, since)?.toDomain()
+
+    /** Pedido fica aberto por horas, e não por dias: os criados até um dia antes de [since] bastam. */
+    override suspend fun lastCancelledOrder(clientId: String, since: Long): Order? =
+        db.orders().otherOrdersForClientBetween(clientId, excludeId = "", from = since - CANCELADO_AINDA_EH_ASSUNTO_MS, until = Long.MAX_VALUE)
+            .map { it.toDomain() }.filter { it.canceladoDesde(since) }
+            .maxWithOrNull(compareBy<Order> { it.cancelledAt ?: 0L }.thenBy { it.orderNumber })
 
     override suspend fun lastOrderForClient(clientId: String): OrderWithItems? = db.withTransaction {
         val entity = db.orders().lastNonCancelledOrderForClient(clientId) ?: return@withTransaction null

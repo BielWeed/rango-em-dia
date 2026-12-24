@@ -636,6 +636,20 @@ class ConversaDoRestauranteTest {
         assertNull("o sim repetido da confirmação não pede resposta", agora.fala); assertEquals(OrderStep.COMPLETE, agora.s.step)
     }
 
+    /** Dois pedidos, a casa cancela um: sem dizer, ele espera duas entregas e chega uma. */
+    @Test fun meuPedidoCitaOAbertoEOCanceladoHaPouco() {
+        val aberto = depoisDoPedido().abertos.map { it.copy(id = "o13", orderNumber = 13) }
+        for (pagamento in PaymentMethod.entries) for (passo in passosComPedidoFeito) for (fala in listOf("meu pedido", "cadê?")) {
+            val p = canceladoPelaCasa(pagamento).apply { abertos = aberto; s = OrderConversationState(step = passo, orderKey = "k0") }.diz(fala)
+            val fim = "\n\nO pedido #14 foi cancelado." + (if (pagamento == PaymentMethod.PIX) "\nSe você já fez o Pix, responda aqui para a casa devolver o valor." else "") + "\n\n1 Fazer pedido"
+            assertTrue("$pagamento $passo $fala: ${p.fala}", p.fala!!.startsWith("*Pedido #13*\nEm preparo.") && fim in p.fala!!); assertTrue(p.d.effects.isEmpty())
+        }
+        val montando = naEntrega().apply { abertos = aberto.map { it.copy(createdAt = MEIO_DIA + 3_600_000L) }; cancelado = canceladoPelaCasa().cancelado!!.copy(cancelledAt = MEIO_DIA + 6_000_000L) }.diz("meu pedido")
+        assertEquals(OrderStep.PEDIDO, montando.s.step); assertTrue(montando.fala, "O pedido #14 foi cancelado." in montando.fala!!)
+        val ontem = canceladoPelaCasa(haMinutos = 121).apply { abertos = aberto }.diz("meu pedido")
+        assertFalse("passadas 2 horas não é mais novidade", "foi cancelado" in ontem.fala!!)
+    }
+
     /** A casa cancelou o Pix #14 e ele já pediu de novo, ou está pedindo: o dinheiro do primeiro continua com uma pessoa. */
     @Test fun pixCanceladoContinuaSendoAssuntoComPedidoNovo() {
         val pix = canceladoPelaCasa().cancelado!!

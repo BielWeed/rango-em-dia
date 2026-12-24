@@ -1175,6 +1175,29 @@ class RestauranteWhatsAppTest {
         assertTrue(requireNotNull(bindings.get(chat)).paused)
     }
 
+    /** O cancelado pode ser o mais antigo dos dois, e pago no cartão: nem o último pedido nem o último Pix falam dele. */
+    @Test
+    fun `my order names the open one and the one just cancelled whichever came first`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); say("1")
+        val store = OrderStore(db); val modelo = requireNotNull(db.orders().newestOrderForClient("c-lucas"))
+        assertTrue(store.moveStatus(modelo.id, OrderStatus.CANCELLED, now) is StatusChangeResult.Moved); now += 3 * 3_600_000L
+        for (forma in listOf("PIX", "CARD")) for (maisAntigo in listOf(false, true)) {
+            val (primeiro, segundo) = listOf(20, 10).map { minutos ->
+                val numero = requireNotNull(allOrders().maxOfOrNull { it.order.orderNumber }) + 1
+                modelo.copy(id = "o$numero", orderNumber = numero, paymentMethod = forma, createdAt = now - minutos * 60_000L, previsaoDe = null, previsaoAte = null).also { db.orders().insertOrder(it) }
+            }
+            val (cancelado, aberto) = if (maisAntigo) primeiro to segundo else segundo to primeiro
+            assertTrue(store.moveStatus(cancelado.id, OrderStatus.CANCELLED, now, "Acabou um item") is StatusChangeResult.Moved)
+            assertEquals(SendResult.Sent, say("meu pedido"))
+            val fala = fake.sent.last().second; val onde = "forma=$forma, maisAntigo=$maisAntigo: $fala"
+            assertTrue(onde, "*Pedido #${aberto.orderNumber}*" in fala); assertTrue(onde, "O pedido #${cancelado.orderNumber} foi cancelado." in fala)
+            assertEquals(onde, forma == "PIX", "Se você já fez o Pix, responda aqui para a casa devolver o valor." in fala)
+            // Passa do prazo em que o cancelado ainda é novidade, para a volta seguinte começar limpa.
+            assertTrue(store.moveStatus(aberto.id, OrderStatus.CANCELLED, now) is StatusChangeResult.Moved); now += 3 * 3_600_000L
+        }
+    }
+
     @Test
     fun `asking for the pix back reaches the house even after a newer order`() = runBlocking<Unit> {
         seedCasaDaPraca()

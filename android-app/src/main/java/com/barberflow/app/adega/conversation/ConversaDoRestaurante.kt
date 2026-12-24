@@ -669,10 +669,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val abertos = emAndamento(ctx)
         val noMeio = s.step == OrderStep.PEDIDO || s.step == OrderStep.LGPD_CONFIRM || s.step == OrderStep.ASK_NAME
         val nada = entregueSemOutro(s, ctx)?.takeUnless { noMeio }?.let { TextosDaCasa.entregue(it.orderNumber) }
-            ?: ctx.cancelado?.let { c ->
-                listOfNotNull(TextosDaCasa.cancelado(c.orderNumber), TextosDaCasa.PIX_A_DEVOLVER.takeIf { c.paymentMethod == PaymentMethod.PIX }).joinToString("\n")
-            } ?: TextosDaCasa.SEM_PEDIDO
-        val situacoes = if (abertos.isEmpty()) listOf(nada) else situacoes(abertos, loja)
+            ?: ctx.cancelado?.let(::foiCancelado) ?: TextosDaCasa.SEM_PEDIDO
+        // Com dois pedidos e um cancelado há pouco, falar só do aberto deixaria ele esperando os dois.
+        val cancelados = listOfNotNull(ctx.cancelado, ctx.ultimoCancelado, ctx.pixCancelado).filter { canceladoHaPouco(it, ctx.now) }.distinctBy { it.id }
+        val situacoes = if (abertos.isEmpty()) listOf(nada) else situacoes(abertos, loja) + cancelados.map(::foiCancelado)
         val limpo = s.semErros()
         // Quem pergunta depois da hora prometida não recebe só a situação: a casa é chamada. No meio de outro pedido, quem decide é ele.
         val passou = abertos.any { atrasado(it, loja) }
@@ -694,6 +694,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             }
         }
     }
+
+    private fun foiCancelado(o: Order): String =
+        listOfNotNull(TextosDaCasa.cancelado(o.orderNumber), TextosDaCasa.PIX_A_DEVOLVER.takeIf { o.paymentMethod == PaymentMethod.PIX }).joinToString("\n")
 
     private fun situacoes(abertos: List<Order>, loja: LojaNoTurno): List<String> = abertos.take(MAX_PEDIDOS).map { situacao(it, loja) } +
         (if (abertos.size > MAX_PEDIDOS) listOf("E mais ${abertos.size - MAX_PEDIDOS} em andamento.") else emptyList())

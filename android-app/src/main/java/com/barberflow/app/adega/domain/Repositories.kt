@@ -71,6 +71,8 @@ interface OrderRepository {
     suspend fun lastOrderIfCancelled(clientId: String, since: Long): Order?
     /** O último pedido no Pix que a casa cancelou de [since] para cá, mesmo com outro pedido depois dele: o dinheiro ainda é assunto. */
     suspend fun lastCancelledPixOrder(clientId: String, since: Long): Order?
+    /** O último pedido que a casa cancelou de [since] para cá, em qualquer pagamento e mesmo com outro pedido depois dele. */
+    suspend fun lastCancelledOrder(clientId: String, since: Long): Order?
 }
 
 /** Cadastro do cliente e os avisos da conversa. Implementação Room: `RoomCustomerRepository` (Tarefa 4). */
