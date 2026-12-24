@@ -28,13 +28,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2]
+        shard: [0, 1, 2, 3]
     env:
       TEST_GRUPO: comum
       TEST_SHARD: ${{ matrix.shard }}
       TEST_SHARDS: ${{ strategy.job-total }}
-      # Processo de teste trocado a cada 4 classes: com 12, um so chegou a 8,2 GB e derrubou o runner do Barber Flow (22/12/2026).
-      TEST_POR_PROCESSO: '4'
+      # Processo de teste trocado a cada 2 classes: com 12, um so chegou a 8,2 GB e derrubou o runner do Barber Flow (22/12/2026);
+      # com 4, um chegou a 6,6 GB e sobraram 79 MB aqui (23/12/2026).
+      TEST_POR_PROCESSO: '2'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
