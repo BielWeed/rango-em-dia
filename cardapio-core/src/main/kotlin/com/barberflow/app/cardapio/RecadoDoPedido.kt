@@ -182,7 +182,8 @@ fun outroPedidoComRecado(dito: String, loja: LojaNoTurno, naTelaDoPedido: Boolea
     val achado = outro ?: O_DE_SEMPRE.find(dito)?.takeIf { pedeRepetir(oracaoEm(dito, it.range), loja) } ?: return null
     val antes = dito.substring(0, achado.range.first)
     val depois = dito.substring(achado.range.last + 1)
-    val sobrou = (if (naTelaDoPedido) sobra(antes, JUNTO_DA_COMPRA) else semAEscolha(antes, loja)) + semAEscolha(depois, loja)
+    val (doAntes, doDepois) = listOf(antes, depois).map { MANDA_O_CARDAPIO.replace(it, " ") }
+    val sobrou = (if (naTelaDoPedido) sobra(doAntes, JUNTO_DA_COMPRA) else semAEscolha(doAntes, loja)) + semAEscolha(doDepois, loja)
     return OutroPedido(if (outro != null) "quero fazer outro pedido" else "o mesmo de sempre", "$antes $depois".replace(Regex("\\s+"), " ").trimStart { !it.isLetterOrDigit() }, sobrou)
 }
 private fun oracaoEm(dito: String, onde: IntRange): String =
@@ -199,17 +200,20 @@ private fun semAEscolha(parte: String, loja: LojaNoTurno): List<String> {
 /** Como ele quer receber e pagar o próximo, e onde. */
 private const val DO_NOVO = "(,? (pra|para|de|no|na|em) (retir\\w*|buscar|entreg\\w*|viagem|pix|cartao|credito|debito|dinheiro)|,? (ness[ea]|nest[ea]|no|pro) (mesmo )?(endereco|lugar|local))*"
 private val PEDE_OUTRO = Regex("\\b(vou (querer )?)?((quero|queria|gostaria de|posso) )?(fazer|faco|quero|queria|anota|pedir) (um |o |meu )?(outro|novo|mais um) pedido\\b( sem \\w+)?$DO_NOVO")
-private val NAO_QUER_OUTRO = Regex("\\b(nao|n|nem) (\\w+ ){0,2}(fazer|faco|quero|queria|anota|pedir) (um |o |meu )?(outro|novo|mais um) pedido\\b")
+/** "Não quero mais fazer outro pedido". Em "não quero esse quero outro pedido", sem vírgula, o "não" é do pedido que a casa já tem. */
+private val NAO_QUER_OUTRO = Regex("\\b(nao|n|nem) ((?!\\w+ (quero|queria) )(\\w+ ){0,2}(fazer|faco|pedir)|(eu |mais )?(quero|queria|anota)) (um |o |meu )?(outro|novo|mais um) pedido\\b")
 private val O_DE_SEMPRE = Regex(
     "\\b((vou querer|pode ser|da (pra|para)|tem como|quero|queria|gostaria de|manda|mandem|mandar|me ve|pode|faz|fazer|pedir|anota) )*" +
         "(((o|a) )?(mesm[oa] )?(meu )?(pedido )?de sempre|repet(e|ir|ia|ido|ita)( (o|a|meu|esse|este|ultim[oa]|mesm[oa]))*( pedido)?|((o|a) )?mesm[oa]( (pedido|coisa))?|igual (a|o|ao) (ultim[ao]|outr[ao])( (vez|pedido))?)" +
         "( (d[ao]|de) ((ultima|outra) vez|ultimo( pedido)?|ontem|antes|sempre))?\\b$DO_NOVO",
 )
 private val COMO_ELE_RECEBE = palavras("vem vou vao vai dar passa passar buscar retirar levar")
+/** Sem "não" e sem "manda": "não quero esse", "não manda ainda" e "pode mandar amanhã" são do pedido que a casa já tem. */
 private val JUNTO_DA_COMPRA = palavras(
-    "quero queria gostaria posso pode podem consigo consegue dar tem como saber fazer faco pedir comprar pedido novo novamente vez mais outro outra me mim ajuda favor gentileza sim nao entao aproveitando " +
-        "almoco almocar janta jantar amanha semana proxima depois cedo logo cardapio menu ver mostra manda mandar separado separada diferente igual mesmo mesma",
+    "quero queria gostaria posso pode podem consigo consegue dar tem como saber fazer faco pedir comprar pedido novo novamente vez mais outro outra me mim ajuda favor gentileza sim entao aproveitando " +
+        "almoco almocar janta jantar amanha semana proxima depois cedo logo cardapio menu ver mostra separado separada diferente igual mesmo mesma",
 )
+private val MANDA_O_CARDAPIO = Regex("\\b(manda|mandar) (?=(me |pra mim |ai |aqui |de novo |o |seu )*(cardapio|menu)\\b)")
 private val OUTRA_ORACAO = Regex("[,.;!?]+| (?=(?:quero|queria|posso|gostaria|manda|me|mostra) )")
 private val OUTRO_PEDIDO = Regex("\\b(fazer|faco|quero|queria|anota) (um |o |meu )?(outro|novo|mais um) pedido\\b")
 /** "Uma coca nesse", "junto", "no mesmo pedido". "Outro pedido nesse endereço" continua sendo outro. */

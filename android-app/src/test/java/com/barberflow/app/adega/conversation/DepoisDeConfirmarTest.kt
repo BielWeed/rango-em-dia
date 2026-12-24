@@ -443,6 +443,22 @@ class DepoisDeConfirmarTest {
             }
         }
         assertTrue("${erradas.size} de $vistas:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
+        // O pedido 14 que ele não quer mais, ou não quer agora: a cozinha não pode fazer sem a casa saber.
+        val desistencias = listOf("não quero mais", "não quero mais esse pedido", "não quero esse", "não manda esse", "não manda ainda", "pode mandar amanhã", "manda só amanhã")
+        val caladas = mutableListOf<String>()
+        for (modelo in modelos) for ((nome, base) in casas) for (lugar in lugares) for (estado in estados) for (compra in listOf("quero fazer outro pedido", "quero outro pedido")) {
+            val casa = base.copy(modelo = modelo); val abertos = listOf(pedido(casa, estado))
+            val sem = diz(compra, lugar, casa, abertos)
+            for (d in desistencias) for (fala in listOf("$d, $compra", "$d $compra", "$compra, $d", "$compra $d")) {
+                // "Não quero mais" fechando a frase já é pedido de cancelamento, e para a conversa.
+                if (fala.startsWith("$compra, não quero mais")) continue
+                val r = diz(fala, lugar, casa, abertos)
+                if (r.effects != listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)) || r.next.step != sem.next.step || r.fala != listOf("Avisei a casa sobre o pedido #14.", sem.fala).filter { it.isNotEmpty() }.joinToString("\n\n")) caladas += "$fala [$modelo $nome $lugar $estado] ${r.next.step} ${r.effects} ${r.fala.take(90)}"
+            }
+        }
+        for (lugar in lugares) for (fala in listOf("não quero outro pedido", "não quero fazer outro pedido")) diz(fala, lugar).let { assertTrue("$fala: ${it.fala}", "Avisei a casa" !in it.fala) }
+        assertTrue("${caladas.size}:\n" + caladas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), caladas.isEmpty())
+        emTodoCardapio(listOf("cancela esse, quero outro pedido", "cancela esse, quero fazer outro pedido", "quero fazer outro pedido, não quero mais", "quero fazer outro pedido, não quero mais esse pedido"), esperado = true)
         val dois = diz("é apto 32, quero fazer outro pedido", OrderStep.COMPLETE, abertos = listOf(pedido(Casa()), pedido(Casa(), numero = 15)))
         assertTrue(dois.fala, dois.fala.startsWith("Avisei a casa para ler sua mensagem.\n\n"))
         diz("é apto 32, quero fazer outro pedido", OrderStep.MAIN_MENU, novo = true).let { assertTrue(it.fala, "Avisei a casa sobre o pedido #14." in it.fala && "Como é o primeiro com a gente" in it.fala) }
@@ -452,7 +468,7 @@ class DepoisDeConfirmarTest {
     @Test fun aCompraSozinhaNaoAvisaEOQueParavaContinuaParando() {
         val compras = listOf("quero fazer outro pedido", "vou querer fazer outro pedido", "será que dá pra fazer outro pedido?", "tem como fazer outro pedido?", "como faço outro pedido?", "quero o mesmo de sempre", "o mesmo de sempre", "repete o último pedido", "quero o mesmo da última vez")
         val limpas = compras.flatMap { c -> listOf(c, "oi, $c", "boa tarde, tudo bem? $c", "$c, por favor", "obrigada! $c", "$c kkk", "feliz natal, $c") } +
-            listOf("gostei muito, quero fazer outro pedido", "tava uma delícia, quero o mesmo de sempre", "quero fazer outro pedido pra minha mãe", "quero fazer outro pedido pra retirar", "quero fazer outro pedido no pix", "quero fazer outro pedido, pra retirar", "quero o mesmo de sempre, no cartão", "quero fazer outro pedido nesse mesmo endereço", "aceita cartão? quero fazer outro pedido", "quanto é a entrega? quero o mesmo de sempre", "quero fazer outro pedido, 2 marmitas")
+            listOf("gostei muito, quero fazer outro pedido", "tava uma delícia, quero o mesmo de sempre", "quero fazer outro pedido pra minha mãe", "quero fazer outro pedido pra retirar", "quero fazer outro pedido no pix", "quero fazer outro pedido, pra retirar", "quero o mesmo de sempre, no cartão", "quero fazer outro pedido nesse mesmo endereço", "aceita cartão? quero fazer outro pedido", "quanto é a entrega? quero o mesmo de sempre", "quero fazer outro pedido, 2 marmitas", "manda o cardápio, quero fazer outro pedido", "me manda o cardápio de novo, quero fazer outro pedido", "pode mandar o cardápio? quero fazer outro pedido", "quero fazer outro pedido, manda o menu")
         val erradas = mutableListOf<String>()
         for (modelo in modelos) for ((nome, base) in casas) for (lugar in lugares) for (estado in estados) for (fala in limpas) {
             val casa = base.copy(modelo = modelo); val r = diz(fala, lugar, casa, listOf(pedido(casa, estado)))
