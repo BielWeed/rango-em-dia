@@ -1,11 +1,16 @@
 package com.barberflow.app.adega.conversation
 
 import com.barberflow.app.adega.conversation.sample.SampleRestaurante
+import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.Order
+import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.cardapio.CasaAgora
 import com.barberflow.app.cardapio.LojaNoTurno
 import com.barberflow.app.cardapio.Pagamento
 import com.barberflow.app.cardapio.Parte
+import com.barberflow.app.cardapio.Pausa
+import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.cardapio.casaNoTurno
@@ -13,6 +18,7 @@ import com.barberflow.app.messaging.MediaKind
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -91,6 +97,73 @@ class OPixInteiroTest {
         val presa = noResumo("Pix").apply { naoSaiu = true }.diz("manda a chave"); assertTrue(presa.fala, presa.fala!!.startsWith("A chave Pix vai na próxima mensagem"))
         assertTrue("a tela nova precisa sair antes de valer", presa.d.menuRebuilt); assertEquals(Parte.RESUMO, presa.s.pedido.parte)
         val fechou = noPagamento().apply { hora = "14:20" }.diz("manda a chave"); assertTrue(fechou.fala, fechou.fala!!.startsWith("Estamos fechados agora."))
+    }
+
+    // ---- O comprovante
+
+    private fun comPix(p: Papo, status: OrderStatus = OrderStatus.NEW, jeito: Recebimento = Recebimento.ENTREGA, forma: PaymentMethod = PaymentMethod.PIX) = p.apply {
+        abertos = listOf(AdegaTestFixture.sampleOrder(orderNumber = 14, status = status, createdAt = agora - 1_800_000L).copy(paymentMethod = forma, recebimento = jeito))
+    }
+    private fun parado(passo: OrderStep) = Papo().apply { s = OrderConversationState(step = passo, orderKey = "k0") }
+    private fun montando() = mapOf(
+        "na lista" to { Papo().diz("oi", "1", "1") }, "no carrinho" to { Papo().diz("oi", "1", "1", "2", "1", "1", "pronto") }, "no pagamento" to { noPagamento() },
+        "no resumo" to { noResumo("Pix") }, "na observação" to { noResumo("Pix").diz("2") }, "apagando os dados" to { Papo().diz("oi", "5") },
+    )
+
+    /** Com o pedido na rua ou pronto no balcão, a foto do Pix virava "não consigo ver foto", e no meio de outro pedido também. */
+    @Test fun comprovanteValeParaTodoPedidoAbertoNoPix() {
+        val casas = mapOf<String, Papo.() -> Unit>("aberta" to {}, "fechada" to { hora = "14:20" }, "em pausa" to { casa = CasaAgora(pausa = Pausa.AteEuVoltar) })
+        val conversas = listOf(OrderStep.START, OrderStep.MAIN_MENU, OrderStep.COMPLETE).associate { passo -> "$passo" to { parado(passo) } } + montando()
+        for (status in listOf(OrderStatus.NEW, OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) for (jeito in Recebimento.entries) for ((casa, muda) in casas) for ((conversa, faz) in conversas)
+            for (tipo in listOf(MediaKind.IMAGE, MediaKind.DOCUMENT, MediaKind.IMAGE_WITH_CAPTION)) {
+                val nome = "$status $jeito $casa $conversa $tipo"
+                val p = comPix(faz().apply(muda), status, jeito); val antes = p.s
+                p.manda(tipo, if (tipo == MediaKind.IMAGE_WITH_CAPTION) "📷 segue o pix" else "")
+                val resposta = if (status == OrderStatus.OUT_FOR_DELIVERY) "Recebi sua imagem. A casa vai conferir o Pix do pedido #14 no banco."
+                    else "Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #14."
+                val fala = p.fala.orEmpty()
+                assertEquals("$nome: carrinho", antes.pedido.montagem.carrinho, p.s.pedido.montagem.carrinho)
+                assertFalse(nome, "não consigo" in fala); assertEquals(nome, listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)), p.d.effects)
+                assertEquals(nome, 0, p.s.invalidCount); assertEquals(nome, 0, p.s.mediaCount)
+                // A casa fechou no meio do pedido: não há pergunta a repetir. Ele lê o recibo e o aviso, e o carrinho espera.
+                if (antes.step == OrderStep.PEDIDO && casa == "fechada") {
+                    assertTrue("$nome: $fala", fala.startsWith("$resposta\n\n") && "pedido continua valendo" in fala); assertEquals(nome, OrderStep.START, p.s.step); continue
+                }
+                if (antes.step == OrderStep.PEDIDO || antes.step == OrderStep.LGPD_CONFIRM) assertTrue("$nome: a pergunta volta: $fala", fala.startsWith("$resposta\n") && fala.length > resposta.length + 10)
+                else assertEquals(nome, resposta, fala)
+                assertEquals(nome, antes.step, p.s.step); assertEquals(nome, antes.pedido.parte, p.s.pedido.parte); assertEquals(nome, antes.pedido.montagem.tela, p.s.pedido.montagem.tela)
+            }
+    }
+
+    /** No meio de outro pedido, o "1" que vem logo depois da foto continua respondendo à pergunta, e o recibo dela não se perde. */
+    @Test fun comprovanteNoMeioDeOutroPedidoNaoSeguraAResposta() {
+        val p = comPix(noPagamento(), OrderStatus.ACCEPTED).manda(MediaKind.IMAGE)
+        assertNull((p.d.reply as OrderReply.Texto).comprovanteDe); assertEquals("Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #14.", p.d.aviso)
+        assertTrue(p.fala, "*Como vai pagar?*" in p.fala!!); assertEquals(Parte.RESUMO, p.diz("1").s.pedido.parte)
+        assertEquals("parado, a resposta segura o que vem atrás dela", 14, (comPix(parado(OrderStep.COMPLETE)).manda(MediaKind.IMAGE).d.reply as OrderReply.Texto).comprovanteDe)
+    }
+
+    @Test fun fotoQueNaoEDeUmPixAbertoContinuaComoAntes() {
+        val dinheiro = comPix(noPagamento(), forma = PaymentMethod.CASH).manda(MediaKind.IMAGE); assertTrue(dinheiro.fala, "não consigo ouvir áudio nem ver foto" in dinheiro.fala!!)
+        assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.MEDIA)), dinheiro.d.effects)
+        val velho = comPix(parado(OrderStep.START)).apply { abertos = abertos.map { it.copy(createdAt = agora - 13 * 3_600_000L) } }.manda(MediaKind.IMAGE)
+        assertTrue("o que a casa esqueceu aberto ontem não é assunto: ${velho.fala}", "não consigo" in velho.fala!!)
+        // Dois Pix: vale o que a casa ainda não liberou, como antes.
+        val dois = comPix(parado(OrderStep.COMPLETE)).apply { abertos = abertos + abertos.single().copy(id = "outro", orderNumber = 15, status = OrderStatus.OUT_FOR_DELIVERY, createdAt = agora - 60_000L) }
+        assertTrue(dois.manda(MediaKind.IMAGE).fala, "antes de liberar o pedido #14" in dois.fala!!)
+        // Com um Pix cancelado, quem decide de qual pedido é o dinheiro é uma pessoa.
+        for ((nome, p) in listOf("na rua" to comPix(parado(OrderStep.COMPLETE), OrderStatus.OUT_FOR_DELIVERY), "montando" to comPix(noPagamento()))) {
+            p.pixCancelado = p.abertos.single().copy(id = "cancelado", orderNumber = 9, status = OrderStatus.CANCELLED); p.manda(MediaKind.IMAGE)
+            assertEquals(nome, OrderStep.HANDOFF, p.s.step); assertFalse(nome, "#" in p.fala!!)
+        }
+    }
+
+    @Test fun legendaComQueixaChamaACasaComOPixAvisado() {
+        val efeitos = listOf(AttentionReason.PIX_RECEIPT, AttentionReason.HUMAN).map { OrderEffect.MarkAttention(it) }
+        for ((nome, p) in listOf("parado" to comPix(parado(OrderStep.COMPLETE), OrderStatus.OUT_FOR_DELIVERY), "montando" to comPix(noPagamento(), OrderStatus.OUT_FOR_DELIVERY))) {
+            p.manda(MediaKind.IMAGE_WITH_CAPTION, "📷 segue o pix, e veio errado"); assertEquals("$nome: ${p.fala}", OrderStep.HANDOFF, p.s.step); assertEquals(nome, efeitos, p.d.effects)
+        }
+        val alergia = comPix(parado(OrderStep.COMPLETE), OrderStatus.OUT_FOR_DELIVERY).manda(MediaKind.IMAGE_WITH_CAPTION, "📷 o pix, e tenho alergia a camarão"); assertEquals(efeitos, alergia.d.effects)
     }
 
     private companion object {

@@ -90,6 +90,8 @@ object TextosDaCasa {
     fun imagemDoCancelado(numero: Int) = "Recebi sua imagem. O pedido #$numero foi cancelado, e avisei a casa para conferir o Pix.\n\nPara fazer outro pedido, mande 0."
 
     fun comprovante(numero: Int) = "Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #$numero."
+    /** Na rua ou pronto no balcão, já não há o que liberar. */
+    fun comprovanteDoQueSaiu(numero: Int) = "Recebi sua imagem. A casa vai conferir o Pix do pedido #$numero no banco."
 
     fun localizacaoDoPedido(numero: Int) = "Recebi sua localização para o pedido #$numero. A casa vai ver por aqui."
 

@@ -12,7 +12,6 @@ import com.barberflow.app.adega.conversation.RoomOrderSessionStore
 import com.barberflow.app.adega.conversation.parseMenuNumber
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.OpenOrderPolicy
-import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.clientes.phonesMatchForComparison
@@ -382,7 +381,7 @@ class OperationalMessageProcessor(
         suspend fun avisoDaMidiaNaEspera(tipo: MediaKind, clientId: String?): AttentionReason? = when (tipo) {
             MediaKind.IMAGE, MediaKind.IMAGE_WITH_CAPTION, MediaKind.DOCUMENT -> {
                 val pix = clientId != null && db.orders().openOrdersForClient(clientId).any {
-                    it.paymentMethod == PaymentMethod.PIX.name && it.status != OrderStatus.OUT_FOR_DELIVERY.name && currentTime - it.createdAt < OpenOrderPolicy.OPEN_ORDER_WINDOW_MS
+                    it.paymentMethod == PaymentMethod.PIX.name && currentTime - it.createdAt < OpenOrderPolicy.OPEN_ORDER_WINDOW_MS
                 }
                 if (pix) AttentionReason.PIX_RECEIPT else AttentionReason.MEDIA
             }

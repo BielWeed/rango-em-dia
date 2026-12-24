@@ -104,8 +104,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             if (falaDeAlergia(daLegenda, loja.casa.cardapio)) {
                 val r = alergia(aoChegar, legenda, loja)
                 // Continua podendo ser o comprovante: quem confere o Pix precisa saber que chegou foto.
-                val pix = emAndamento(ctx).any { it.paymentMethod == PaymentMethod.PIX && (it.status == OrderStatus.NEW || it.status == OrderStatus.ACCEPTED) }
-                return if (pix) r.somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT))) else r
+                return if (pixDoComprovante(aoChegar, ctx) != null) r.somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT))) else r
             }
         }
         if (input.mediaKind != MediaKind.TEXT) return midia(aoChegar, input, ctx, loja)
@@ -768,20 +767,22 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (tipo == MediaKind.LOCATION) return local(s, ctx, loja)
         if (tipo == MediaKind.STICKER) return figurinha(s, ctx, loja)
         val parado = s.step == OrderStep.START || s.step == OrderStep.MAIN_MENU || s.step == OrderStep.COMPLETE
+        val pix = if (tipo in COMPROVANTES) pixDoComprovante(s, ctx) else null
         if (parado && tipo in COMPROVANTES) {
-            val pix = emAndamento(ctx).filter { it.paymentMethod == PaymentMethod.PIX }.filter { it.status == OrderStatus.NEW || it.status == OrderStatus.ACCEPTED }.maxByOrNull { it.createdAt }
             // O robô não vê a foto, mas lê a legenda: "olha como chegou fria", "comprovante, e sem cebola por favor".
             val legenda = normalizeCommand(input.text)
             val recado = if (tipo == MediaKind.IMAGE_WITH_CAPTION && querMexerNoPedido(legenda)) sobreOPedido(s, legenda, emAndamento(ctx).firstOrNull(), ctx, loja) else null
             if (recado?.next?.step == OrderStep.HANDOFF) return if (pix == null) recado else recado.somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)))
             if (pix != null) return OrderDecision.Reply(
-                s.semErros(), OrderReply.Texto(TextosDaCasa.comprovante(pix.orderNumber), comprovanteDe = pix.orderNumber), listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)),
+                s.semErros(), OrderReply.Texto(reciboDoPix(pix), comprovanteDe = pix.orderNumber), listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)),
             )
         }
+        // "O pix, e tira a cebola": o robô não leu a legenda, e dizer só "recebi" faria o cliente achar que valeu. Segue como toda foto.
+        if (pix != null) normalizeCommand(input.text).let { if (queixaDeOutroPedido(it) || !querMexerNoPedido(it)) return pixNoMeioDoPedido(s, it, pix, ctx, loja) }
         // O comprovante de um pedido que a casa cancelou é dinheiro a devolver: quem vê é uma pessoa.
         // Vale também montando outro pedido, que ainda não tem o que pagar.
         if (tipo in COMPROVANTES) ctx.pixCancelado?.let { return pessoa(s, if (outroPix(ctx)) TextosDaCasa.PESSOA else TextosDaCasa.imagemDoCancelado(it.orderNumber)) }
-        val avisa = listOf(OrderEffect.MarkAttention(AttentionReason.MEDIA))
+        val avisa = listOf(OrderEffect.MarkAttention(if (pix != null) AttentionReason.PIX_RECEIPT else AttentionReason.MEDIA))
         // Casa fechada: vale o aviso único, e áudio não conta como erro. A casa fica sabendo que chegou.
         if (parado && ctx.customer.nameConfirmed && !atende(s, loja)) return fechada(s, ctx, loja).somando(avisa)
         // O primeiro áudio não conta no limite anti-laço: só do segundo em diante o silêncio viria, e a desistência entra no lugar dele.
@@ -792,6 +793,30 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             unrecognizedInput = s.mediaCount >= 1,
             aviso = TextosDaCasa.MIDIA,
         )
+    }
+
+    /**
+     * O pedido Pix aberto de que a foto deve ser o comprovante: antes o que a casa ainda não mandou. Quem tem um Pix cancelado a receber
+     * de volta pode estar falando dele: com o pedido na rua, ou montando outro, quem decide é uma pessoa.
+     */
+    private fun pixDoComprovante(s: OrderConversationState, ctx: OrderTurnContext): Order? {
+        val (daRua, daCasa) = emAndamento(ctx).filter { it.paymentMethod == PaymentMethod.PIX }.partition { it.status == OrderStatus.OUT_FOR_DELIVERY }
+        val parado = s.step == OrderStep.START || s.step == OrderStep.MAIN_MENU || s.step == OrderStep.COMPLETE
+        return if (ctx.pixCancelado != null) daCasa.firstOrNull().takeIf { parado } else daCasa.firstOrNull() ?: daRua.firstOrNull()
+    }
+
+    private fun reciboDoPix(o: Order) = if (o.status == OrderStatus.OUT_FOR_DELIVERY) TextosDaCasa.comprovanteDoQueSaiu(o.orderNumber) else TextosDaCasa.comprovante(o.orderNumber)
+
+    /** A foto do Pix com outro pedido em montagem: a pergunta de agora volta embaixo, e nada do que ele escolheu muda. */
+    private fun pixNoMeioDoPedido(s: OrderConversationState, legenda: String, pix: Order, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
+        val avisa = listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT))
+        if (queixaDeOutroPedido(legenda)) return pessoa(s, TextosDaCasa.PESSOA).somando(avisa)
+        val recibo = reciboDoPix(pix)
+        // A casa fechou no meio: não há pergunta a repetir, e o aviso de fechada, se ainda não foi dado, vai embaixo do recibo.
+        val r = if (s.step == OrderStep.PEDIDO && loja.acabou(s.pedido)) fechada(s, ctx, loja) else comAviso(s, recibo, ctx, loja) { reexibir(s.pedido, ctx.habitual, loja).avisando(recibo) }
+        val fala = (r.reply as? OrderReply.Texto)?.corpo
+        val comRecibo = when { fala == null -> recibo; recibo in fala -> fala; else -> "$recibo\n\n$fala" }
+        return r.copy(reply = OrderReply.Texto(comRecibo), aviso = recibo).somando(avisa)
     }
 
     /** Figurinha quase sempre é um "obrigado": não toca o celular da casa, e fora de uma pergunta nem pede resposta. */
