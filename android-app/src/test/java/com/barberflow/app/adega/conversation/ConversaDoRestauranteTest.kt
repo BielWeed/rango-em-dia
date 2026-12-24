@@ -448,9 +448,25 @@ class ConversaDoRestauranteTest {
             assertEquals(p.fala, Parte.RESUMO, p.s.pedido.parte)
             p.diz("2", fala)
             val chamou = p.s.step == OrderStep.HANDOFF && p.d.effects == listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN))
-            // Fica para o teste-21: defeito leve ("veio azeda", "veio fria") em frase com número. Nem chama a casa, nem anota.
-            val ficaParaDepois = "azeda" in queixa && fala.any { it.isDigit() }
-            if (!chamou && queixa !in p.s.pedido.observacao && !ficaParaDepois) sumiram += "$pagar $fala -> ${p.fala}"
+            // Fica para o teste-21: defeito leve ("veio azeda", "veio fria") em frase com número não chama a casa. O cliente é avisado.
+            val avisou = "azeda" in queixa && fala.any { it.isDigit() } && avisouQueNaoAnotou(p)
+            if (!chamou && queixa !in p.s.pedido.observacao && !avisou) sumiram += "$pagar $fala -> ${p.fala}"
+        }
+        assertEquals(sumiram.take(12).joinToString("\n"), 0, sumiram.size)
+    }
+
+    private fun avisouQueNaoAnotou(p: Papo) = p.fala.orEmpty().let { "Não anotei" in it || "não foi anotado" in it }
+
+    /** Queixa leve junto de ordem: a casa é chamada, ou a frase é gravada, ou o cliente fica sabendo que não foi. */
+    @Test fun queixaLeveJuntoDeOrdemNuncaSomeCalada() {
+        val ordens = listOf("muda o endereço para rua b 10", "troca o endereço", "errei o endereço", "muda pra pix", "muda para cartão", "quero trocar o pagamento", "quero 2 marmitas", "troco pra 100")
+        val queixas = listOf("a de ontem veio fria", "faltou a coca", "a de ontem demorou muito", "a de ontem veio azeda")
+        val sumiram = mutableListOf<String>()
+        for (pagar in listOf(listOf("2"), listOf("3"), listOf("4", "100"))) for (ordem in ordens) for (queixa in queixas) for (fala in listOf("$ordem, $queixa", "$queixa, $ordem")) {
+            val p = naEntrega().diz("1", "1", "Rua das Flores, 120", "1", *pagar.toTypedArray())
+            assertEquals(p.fala, Parte.RESUMO, p.s.pedido.parte)
+            p.diz("2", fala)
+            if (p.s.step != OrderStep.HANDOFF && queixa !in p.s.pedido.observacao && !avisouQueNaoAnotou(p)) sumiram += "$pagar $fala -> ${p.fala}"
         }
         assertEquals(sumiram.take(12).joinToString("\n"), 0, sumiram.size)
     }

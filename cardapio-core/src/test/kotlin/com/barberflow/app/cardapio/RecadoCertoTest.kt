@@ -146,18 +146,18 @@ class RecadoCertoTest {
         for (fala in listOf("errei o endereço", "Errei o endereço!", "quero mudar o endereço", "meu endereço está errado", "o endereço tá errado", "quero trocar o pagamento", "muda pra pix")) {
             val c = noResumo().recado("sem talher").faz("Escrever").diz(fala)
             assertEquals(fala, Parte.RESUMO, c.parte); assertEquals(fala, "sem talher", c.p.observacao)
-            assertEquals(fala, "Para mudar o endereço ou o pagamento, mande 4 no resumo.", c.avisos)
+            assertEquals(fala, "Não anotei esse recado. Para mudar o endereço ou o pagamento, mande 4 no resumo.", c.avisos)
         }
     }
 
     @Test fun oNumeroDaVoltaValeNaCasaQueSoEntregaOuSoRetira() {
         val soEntrega = marmitaPronta().casa { it.copy(retirada = null, pagamentos = setOf(Pagamento.PIX)) }
             .faz("Fechar", "Centro", "Rua das Flores, 120", "Está certo", "Escrever").diz("errei o endereço")
-        assertEquals("Para mudar o endereço, mande 4 no resumo.", soEntrega.avisos); assertTrue(soEntrega.opcoes[3], soEntrega.opcoes[3].startsWith("Mudar entrega"))
+        assertEquals("Não anotei esse recado. Para mudar o endereço, mande 4 no resumo.", soEntrega.avisos); assertTrue(soEntrega.opcoes[3], soEntrega.opcoes[3].startsWith("Mudar entrega"))
         val soRetira = marmitaPronta().casa { it.copy(entrega = null) }.faz("Fechar", "Pix", "Escrever").diz("errei o endereço")
-        assertEquals("Para mudar o pagamento, mande 4 no resumo.", soRetira.avisos); assertTrue(soRetira.opcoes[3], soRetira.opcoes[3].startsWith("Mudar pagamento"))
+        assertEquals("Não anotei esse recado. Para mudar o pagamento, mande 4 no resumo.", soRetira.avisos); assertTrue(soRetira.opcoes[3], soRetira.opcoes[3].startsWith("Mudar pagamento"))
         val nada = marmitaPronta().casa { it.copy(entrega = null, pagamentos = setOf(Pagamento.PIX)) }.faz("Fechar", "Escrever").diz("errei o endereço")
-        assertEquals("Neste pedido não há endereço nem pagamento para mudar.", nada.avisos); assertEquals(3, nada.opcoes.size)
+        assertEquals("Não anotei esse recado. Neste pedido não há endereço nem pagamento para mudar.", nada.avisos); assertEquals(3, nada.opcoes.size)
     }
 
     @Test fun querDesistirNaObservacaoEnsinaACancelar() {
