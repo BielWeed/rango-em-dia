@@ -239,6 +239,37 @@ class AdegaScreenTest : ShellHarness() {
         activity.shows("Pix salvo. Falta o nome do titular: sem ele o cliente vê o nome da casa.")
     }
 
+    /** O dono troca de conta às 19h, e quem pediu às 18h50 ainda vai pagar na chave que leu. */
+    @Test
+    fun `changing the key warns about the open pix orders that got the old one`() {
+        val repo = RoomStoreRepository(db)
+        val agora = System.currentTimeMillis()
+        runBlocking {
+            repo.saveSettings(repo.settings().copy(acceptPix = true, pixKey = "velha@exemplo.com", pixHolderName = "José da Silva"))
+            fun pedido(numero: Int, status: String = "NEW", at: Long = agora) = com.barberflow.app.testOrderEntity("o-$numero", numero, status = status, createdAt = at)
+            db.orders().insertOrder(pedido(12)); db.orders().insertOrder(pedido(14, "OUT_FOR_DELIVERY")); db.orders().insertOrder(pedido(13, "DELIVERED"))
+            db.orders().insertOrder(pedido(15).copy(paymentMethod = "CASH")); db.orders().insertOrder(pedido(3, at = agora - 13 * 3_600_000L))
+        }
+        val activity = launchAdega()
+        activity.click("Pix com a chave da casa")
+        activity.setText("Chave Pix", "nova@exemplo.com")
+        activity.click("Salvar")
+        assertEquals("nova@exemplo.com", awaitDb({ repo.settings() }, { it.pixKey == "nova@exemplo.com" }).pixKey)
+        activity.shows("Pix salvo. Os pedidos #12 e #14 receberam a chave antiga. Se ela não vale mais, avise os clientes.")
+    }
+
+    @Test
+    fun `old key warning speaks of one order, of many, and stays quiet when nothing changed`() {
+        val antes = StoreSettings(pixKey = "velha@exemplo.com", pixHolderName = "José"); val nova = antes.copy(pixKey = "nova@exemplo.com")
+        assertEquals("Pix salvo. O pedido #12 recebeu a chave antiga. Se ela não vale mais, avise o cliente.", ressalvaDoPix(antes, nova, listOf(12)))
+        assertEquals(
+            "Pix salvo. Os pedidos #1, #2, #3, #4, #5 e mais 2 receberam a chave antiga. Se ela não vale mais, avise os clientes. Falta o nome do titular: sem ele o cliente vê o nome da casa.",
+            ressalvaDoPix(antes, nova.copy(pixHolderName = " "), listOf(7, 6, 5, 4, 3, 2, 1)),
+        )
+        for ((nome, r) in listOf("a mesma chave" to ressalvaDoPix(antes, antes.copy(pixHolderName = "Maria"), listOf(12)), "sem pedido" to ressalvaDoPix(antes, nova, emptyList()),
+            "a primeira chave" to ressalvaDoPix(antes.copy(pixKey = ""), nova, listOf(12)), "removida" to ressalvaDoPix(antes, antes.copy(pixKey = "", pixHolderName = ""), listOf(12)))) assertEquals(nome, null, r)
+    }
+
     @Test
     fun `opening hours are reachable from the house tab`() {
         val repo = com.barberflow.app.adega.data.RoomCasaRepository(db)

@@ -59,6 +59,7 @@ import com.barberflow.app.adega.data.StoreSettingsEntity
 import com.barberflow.app.adega.data.isStoreRegistered
 import com.barberflow.app.adega.data.toDomain
 import com.barberflow.app.adega.domain.Neighborhood
+import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.conversation.ConversationStyles
@@ -85,6 +86,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -106,8 +108,25 @@ private const val SEM_PAGAMENTO_NOTICE =
 private fun StoreSettings.recebe() = PaymentMethod.entries.any { accepts(it) }
 
 /** O que o dono precisa saber depois de salvar a chave. Fica na tela até ele fechar. */
-internal fun ressalvaDoPix(depois: StoreSettings): String? =
-    if (depois.pixKey.isBlank() || depois.pixHolderName.isNotBlank()) null else "Pix salvo. Falta o nome do titular: sem ele o cliente vê o nome da casa."
+internal fun ressalvaDoPix(antes: StoreSettings, depois: StoreSettings, noPix: List<Int>): String? {
+    if (depois.pixKey.isBlank()) return null
+    val numeros = noPix.sorted().map { "#$it" }
+    // Ninguém lê vinte números num aviso: passou de cinco, os outros estão na tela Pedidos.
+    val quais = if (numeros.size > MAX_PEDIDOS_NO_AVISO) numeros.take(MAX_PEDIDOS_NO_AVISO) + "mais ${numeros.size - MAX_PEDIDOS_NO_AVISO}" else numeros
+    val antiga = when {
+        antes.pixKey.isBlank() || antes.pixKey == depois.pixKey || quais.isEmpty() -> null
+        quais.size == 1 -> "O pedido ${quais.single()} recebeu a chave antiga. Se ela não vale mais, avise o cliente."
+        else -> "Os pedidos ${quais.dropLast(1).joinToString(", ")} e ${quais.last()} receberam a chave antiga. Se ela não vale mais, avise os clientes."
+    }
+    val titular = "Falta o nome do titular: sem ele o cliente vê o nome da casa.".takeIf { depois.pixHolderName.isBlank() }
+    return listOfNotNull(antiga, titular).ifEmpty { null }?.joinToString(" ", prefix = "Pix salvo. ")
+}
+
+private const val MAX_PEDIDOS_NO_AVISO = 5
+
+/** Pedidos abertos no Pix, os das últimas horas: o que ficou esquecido aberto ontem não é mais de ninguém que ainda vá pagar. */
+private suspend fun pedidosNoPix(db: AppDatabase): List<Int> =
+    OpenOrderPolicy.countingOpenOrders(db.orders().openOrdersFlow().first().map { it.toDomain() }, pedidosNowEpochMs()).filter { it.paymentMethod == PaymentMethod.PIX }.map { it.orderNumber }
 
 private enum class AdegaSheet {
     NEIGHBORHOODS,
@@ -714,7 +733,7 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                 activateOnSave = pixActivateOnSave,
                 busy = host.busy,
                 onSaveSettings = { mensagem, onError, onSuccess, update ->
-                    salvarDaFolha(mensagem, onError, onSuccess, { _, depois -> ressalvaDoPix(depois) }, update)
+                    salvarDaFolha(mensagem, onError, onSuccess, { antes, depois -> ressalvaDoPix(antes, depois, pedidosNoPix(db)) }, update)
                 },
                 onDismiss = closeSheet,
             )

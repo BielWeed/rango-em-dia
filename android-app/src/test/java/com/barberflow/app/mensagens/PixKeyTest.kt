@@ -204,4 +204,12 @@ class PixKeyTest {
         assertEquals("00000000000191", normalizePixKey("00.000.000/0001-91"))
         for (escrito in listOf("", "0000000000019", "000000000001911", "11222333000182", "0 15 34 99999-1234", "chave-invalida", "34999990059")) assertEquals(escrito, geral, erroDaChavePix(escrito))
     }
+
+    @Test
+    fun `saved key is shown the way the owner knows it`() {
+        for ((salva, lida) in listOf(
+            "+5534999990000" to "34 99999-0000", "52998224725" to "529.982.247-25", "00000000000191" to "00.000.000/0001-91", "12ABC34501DE35" to "12.ABC.345/01DE-35",
+            "+351912345678" to "+351912345678", "a@b.com" to "a@b.com", "550e8400-e29b-41d4-a716-446655440000" to "550e8400-e29b-41d4-a716-446655440000",
+        )) assertEquals(lida, chavePixParaLer(salva))
+    }
 }
