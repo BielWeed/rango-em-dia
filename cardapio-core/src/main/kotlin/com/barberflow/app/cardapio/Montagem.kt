@@ -840,7 +840,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         m.linha?.let(m.carrinho::getOrNull)?.let { if (quantidade > it.quantidade && !listas.podeEntrar(it.cardapioId)) return verCarrinho(m, listOfNotNull(m.linha), listOf(encerrou(it.cardapioId))) }
         val novo = m.carrinho.mapIndexed { i, l -> if (i == m.linha) l.copy(quantidade = quantidade) else l }
         if (subtotal(novo) == null) return verCarrinho(m, avisos = listOf(Avisos.CHEIO))
-        if (!confirmado && aumenta != null && (unidades || pedeConfirmacao(aumenta.retrato.nome, quantidade))) return perguntarSeEIsso(m, listOf(quantidade))
+        if (!confirmado && aumenta != null && (unidades || pedeConfirmacao(aumenta, quantidade))) return perguntarSeEIsso(m, listOf(quantidade))
         return verCarrinho(m.copy(carrinho = novo), listOfNotNull(m.linha))
     }
 

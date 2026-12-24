@@ -163,4 +163,75 @@ class QuantasVezesTest {
         assertEquals(listOf(12), quantas("10 mini coxinhas").diz("12 porções").m.aConfirmar)
         for (dito in listOf("duas", "vezes", "2 vezes mais", "umas vezes")) assertTrue(dito, quantas("Coxinha").diz(dito).passo is Passo.NaoEntendi)
     }
+
+    /** Os dois lados, nome a nome. Na dúvida é "quantas unidades?": prometer peças que não existem é pior. */
+    @Test fun quemContaPecasEQuemNaoConta() {
+        val contam = listOf(
+            "10 mini coxinhas", "8 hot rolls", "12 esfihas", "20 brigadeiros", "2 pastéis + coca", "Combinado 30 pçs", "10 mini-coxinhas", "2 marmitas", "12 mini pães",
+            "Combo 10 mini coxinhas", "Porção 10 pastéis", "Porção de 10 coxinhas", "Porção com 8 kibes", "Kit 20 mini pizzas", "Combo 6 esfihas", "Combo 2 burgers + refri",
+            "Bandeja 12 kibes", "Fardo 12 latas", "Balde com 6 Heineken", "Pack c/ 6 long neck", "Caixa com 12", "Barca de 40 peças",
+            "Coxinha (10)", "Mini coxinha c/ 10", "Mini coxinha com 25", "Coxinha x10", "Coxinha x 10",
+        )
+        val naoContam = listOf(
+            "12 Calabresa", "51 Pirassununga", "7 Belo", "31 Rump", "15 Frango catupiry", "12 anos whisky", "3 Corações", "1000 folhas", "5 cereais", "2 molhos",
+            "5 estrelas", "90 graus", "2 Amores", "3 Porquinhos", "4 queijos", "3 carnes", "2 sabores", "3 em 1", "12 - Calabresa", "2 a 3 pessoas", "Serve 2 pessoas",
+            "Combo 1", "Combo 2", "Combo 2 calabresa", "Kit 2 pessoas", "Porção de 500 g", "Porção 300g", "Porção 1,5 kg", "Porção de 2,5 kg", "Porção de 4 queijos",
+            "Caixa com 2 litros", "Balde 5 litros", "Fardo 2 L", "Refrigerante 2 litros", "Açaí 500 ml", "Pizza 30 cm", "Pizza (35 cm)", "X-Tudo", "X 10", "Coca 2L",
+        )
+        for (nome in contam) {
+            val c = quantas(nome); assertEquals("$nome: quantas vezes?", c.fala.titulo)
+            assertTrue(nome, c.diz("2 unidades").perguntou())
+        }
+        for (nome in naoContam) {
+            val c = quantas(nome); assertEquals("$nome: quantas unidades?", c.fala.titulo)
+            assertEquals(nome, listOf(2), c.diz("2 unidades").levou())
+        }
+    }
+
+    /** Um item de preço por tamanho, já no carrinho, na pergunta de "Mudar quantidade". */
+    private fun comTamanho(tamanho: String, item: String = "Salgados de festa") = CardapioDaCasa(
+        listOf(Cardapio("c", "Festa")), listOf(Categoria("cat", "c", "Festa")),
+        listOf(Item("i", "cat", item, ondeFicaOPreco = OndeFicaOPreco.TAMANHO)),
+        listOf(Etapa("t", "i", TipoEtapa.TAMANHO, "tamanho", Limite(1, 1))),
+        listOf(OpcaoDaEtapa("o1", "t", "d1", 4_000L), OpcaoDaEtapa("o2", "t", "d2", 9_000L, ordem = 1)),
+        listOf(OpcaoDaCasa("d1", tamanho), OpcaoDaCasa("d2", "Outro tamanho")),
+    ).let { casa ->
+        val c = Conversa(casa).comeca().escolhe(item); c.diz("1")
+        // Item com tamanho não pergunta a quantidade: entra uma vez no carrinho.
+        assertEquals(Tela.CARRINHO, c.m.tela); assertEquals(listOf(1), c.levou()); c.diz(c.numero("Mudar quantidade")); assertEquals(Tela.QUANTIDADE, c.m.tela); c
+    }
+
+    @Test fun oTamanhoTambemContaPecas() {
+        val c = comTamanho("100 unidades")
+        assertEquals("Salgados de festa 100 unidades: quantas vezes?", c.fala.titulo)
+        assertEquals("O número 1 já leva Salgados de festa 100 unidades, R$ 40,00.", c.fala.extra.first())
+        assertEquals(listOf(1), c.diz("100").levou()); assertEquals(MotivoRuim.QUANTIDADE_INVALIDA, c.motivo)
+        c.diz("100 unidades").let { assertEquals(MotivoRuim.NAO_ENTENDI, it.motivo); assertEquals(listOf(1), it.levou()) }
+        assertEquals("Salgados de festa 100 unidades: 50 vezes mesmo?", c.diz("50 unidades").fala.titulo); assertEquals(listOf(1), c.levou())
+        assertEquals(listOf(50), c.diz("sim").levou())
+        // O número do tamanho vale para a regra, e o que começa o tamanho também.
+        for (tamanho in listOf("8 unidades", "8 mini coxinhas", "Caixa com 8", "Festa (8)")) {
+            assertEquals(tamanho, listOf(8), comTamanho(tamanho).diz("8").m.aConfirmar)
+            assertEquals(tamanho, listOf(7), comTamanho(tamanho).diz("7").levou())
+        }
+        assertEquals(listOf(50), comTamanho("50 coxinhas").diz("50").m.aConfirmar)
+    }
+
+    /** "Grande, 8 fatias" é uma pizza: a tela diz o que o 1 leva, mas "8" são oito pizzas sem pergunta. Dez ou mais, confirma. */
+    @Test fun fatiaNoTamanhoNaoFazDeOitoPizzasUmaSuspeita() {
+        for (tamanho in listOf("Grande, 8 fatias", "8 fatias", "Grande (8 pedaços)")) {
+            assertTrue(tamanho, comTamanho(tamanho, "Pizza").fala.titulo!!.endsWith(": quantas vezes?"))
+            assertEquals(tamanho, listOf(8), comTamanho(tamanho, "Pizza").diz("8").levou())
+            assertEquals(tamanho, listOf(10), comTamanho(tamanho, "Pizza").diz("10").m.aConfirmar)
+        }
+        // A contagem do nome do item continua valendo com qualquer tamanho.
+        assertEquals(listOf(4), comTamanho("Grande, 8 fatias", "Kit 4 salgados").diz("4").m.aConfirmar)
+    }
+
+    @Test fun medidaNoTamanhoNaoEContagem() {
+        for (tamanho in listOf("500 ml", "2 litros", "30 cm", "1 kg", "300 g", "Serve 2 pessoas", "2 pessoas", "2 a 3 pessoas", "Grande", "M", "2 sabores", "15 Rump")) {
+            val c = comTamanho(tamanho, "Porção"); assertTrue("$tamanho: ${c.fala.titulo}", c.fala.titulo!!.endsWith(": quantas unidades?"))
+            assertEquals(tamanho, listOf(12), c.diz("12").levou())
+        }
+    }
 }

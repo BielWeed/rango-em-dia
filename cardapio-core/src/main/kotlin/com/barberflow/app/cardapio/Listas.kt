@@ -183,7 +183,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         Tela.CARRINHO -> carrinho(m)
         Tela.QUAL_LINHA -> qualLinha(m)
         Tela.QUANTIDADE -> m.linha?.let(m.carrinho::getOrNull)?.let { linha ->
-            m.aConfirmar.singleOrNull()?.let { vezesMesmo(listOf(linha.copy(quantidade = it))) } ?: quantasDe(linha.retrato.nome, linha.unidadeCents)
+            m.aConfirmar.singleOrNull()?.let { vezesMesmo(listOf(linha.copy(quantidade = it))) } ?: quantasDe(linha.retrato.nome, linha.unidadeCents, jaContaPecas(linha))
         }
         Tela.INGREDIENTES -> ingredientes(m)
         Tela.QUAL_ETAPA -> qualEtapa(m)
@@ -253,10 +253,10 @@ internal class Listas(private val casa: CasaNoTurno) {
     }
 
     /** "Sushi, 4 unidades: quantas unidades?" faria o cliente responder em peças e pagar em porções: nome que já conta peças diz o que o 1 leva. */
-    private fun quantasDe(nome: String, precoCents: Long?): Desenho {
+    private fun quantasDe(nome: String, precoCents: Long?, conta: Boolean = jaContaPecas(nome)): Desenho {
         // Sem opção numerada nesta tela: ensina a palavra que volta à lista ou ao carrinho.
         val faixa = "Mande um número de 1 a $QUANTIDADE_MAXIMA, ou *voltar*."
-        if (!jaContaPecas(nome)) return Desenho(titulo = "$nome: quantas unidades?", extra = listOf(faixa))
+        if (!conta) return Desenho(titulo = "$nome: quantas unidades?", extra = listOf(faixa))
         return Desenho(titulo = "$nome: quantas vezes?", extra = listOf("O número 1 já leva $nome${precoCents?.let { ", ${reais(it)}" }.orEmpty()}.", faixa))
     }
 
@@ -495,33 +495,61 @@ internal class Listas(private val casa: CasaNoTurno) {
 }
 
 /** Algum item desta pergunta de quantidade já diz no nome quantas peças vêm? Sem o cardápio à mão, supõe que sim: ali só o número vale. */
-internal fun contaPecas(m: Montagem, cardapio: CardapioDaCasa?): Boolean {
-    val nomes = when (m.tela) {
-        Tela.QUANTAS -> m.escolhidos.map { id -> cardapio?.itens?.firstOrNull { it.id == id }?.nome }
-        else -> listOf(m.linha?.let(m.carrinho::getOrNull)?.retrato?.nome)
-    }
-    return nomes.any { it == null || jaContaPecas(it) }
+internal fun contaPecas(m: Montagem, cardapio: CardapioDaCasa?): Boolean = when (m.tela) {
+    Tela.QUANTAS -> m.escolhidos.any { id -> cardapio?.itens?.firstOrNull { it.id == id }?.nome?.let(::jaContaPecas) != false }
+    else -> m.linha?.let(m.carrinho::getOrNull)?.let(::jaContaPecas) != false
 }
 
-/** "4 unidades", "30 pçs", "Cento de coxinha", "10 mini coxinhas": o nome já conta peças. "350 ml", "2 litros", "4 queijos" e o código "12 - Calabresa" não contam. */
+/** Medida, nome de receita ou de marca: número seguido disto não conta peças. O nome chega aqui sem acento. */
+private const val NAO_E_PECA = "(ml|mls|l|lt|lts|litros?|g|gr|gramas?|kg|kilos?|quilos?|cm|oz|polegadas|em|a|ou|anos|pessoas?|queijos|estacoes|carnes" +
+    "|chocolates|sabores|coracoes|folhas|cereais|molhos|estrelas|graus|amores|porquinhos)(?![\\p{L}\\d])"
+/** Coisas no plural, na primeira ou na segunda palavra ("8 hot rolls", "10 mini coxinhas"). "12 Calabresa" e "7 Belo" são nomes. */
+private const val COISAS = "(?!$NAO_E_PECA)(\\p{L}+[\\s-]+)?\\p{L}+s(?![\\p{L}\\d])"
+private const val DOIS_OU_MAIS = "([2-9]|[1-9]\\d+)"
+
+/**
+ * O nome já conta peças: "4 unidades", "Cento de coxinha", "10 mini coxinhas", "Combo 6 esfihas", "Coxinha (10)". "350 ml", "4 queijos",
+ * "Combo 2" e o código "12 - Calabresa" não contam. Na dúvida não conta: prometer peça que não existe é pior que perguntar "quantas unidades?".
+ */
 private val CONTAGEM = Regex(
     "(?<!por )\\b(cento|centos|d[uú]zias?)\\b" +
         "|\\d+ ?(un|und|unid|unidades?|peças?|pecas?|pçs?|pcs?|fatias?|pedaços?|pedacos?|bolas?|doces|docinhos|salgados|salgadinhos|espetos|espetinhos)(?![\\p{L}\\d])" +
-        // O nome que começa pela quantidade, seguida direto da palavra. Medida e nome de receita ("4 queijos") não são quantidade.
-        "|^\\s*([2-9]|[1-9]\\d+)\\s+(?!(ml|mls|l|lt|lts|litros?|g|gr|gramas?|kg|kilos?|quilos?|cm|oz|polegadas|em|queijos|esta[cç][oõ]es|carnes|chocolates|sabores)(?![\\p{L}\\d]))\\p{L}",
+        "|^\\s*$DOIS_OU_MAIS\\s+$COISAS" +
+        // Sem "de" nem "com", "Combo 2" é o número do combo: só conta se vierem coisas depois.
+        "|\\b(combo|kit|porcao|bandeja|pack|fardo|caixa|balde|barca)s?\\s+((de|com|c/)\\s*$DOIS_OU_MAIS(?![\\d,.])(?!\\s*$NAO_E_PECA)|$DOIS_OU_MAIS\\s+$COISAS)" +
+        // No fim: "(10)", "x10", "c/ 10".
+        "|(\\(\\s*|(?<=\\s)x ?|(?<!\\p{L})(c/|com) ?)$DOIS_OU_MAIS\\)?$",
     RegexOption.IGNORE_CASE,
 )
 
 /** Olha o nome sem o negrito e sem o que ninguém vê: a tela e a leitura da resposta têm de concordar. */
-private fun jaContaPecas(nome: String) = CONTAGEM.containsMatchIn(nomeSimples(limpo(nome)))
+private fun paraContar(nome: String) = nomeSimples(limpo(nome))
+private fun jaContaPecas(nome: String) = CONTAGEM.containsMatchIn(paraContar(nome))
+
+/** O nome do item e o do tamanho escolhido, que na linha do carrinho vêm juntos ("Coxinha 50 unidades"): cada um conta por si. */
+private fun itemETamanho(r: Retrato): Pair<String, String?> {
+    val tamanho = r.detalhes.firstOrNull { it.jeito == Jeito.TAMANHO }?.opcoes?.firstOrNull()?.nome
+    return r.nome.removeSuffix(tamanho?.let { comTamanho("", it) }.orEmpty()) to tamanho
+}
+
+private fun jaContaPecas(linha: LinhaDoCarrinho): Boolean = itemETamanho(linha.retrato).let { (item, tamanho) -> jaContaPecas(item) || (tamanho != null && jaContaPecas(tamanho)) }
 
 private val NUMERO = Regex("\\d+")
+/** A pizza de 8 fatias é uma pizza: no tamanho, o número das fatias não faz de "8" uma resposta suspeita. */
+private val FATIAS = Regex("\\d+ ?(fatias?|pedacos?)")
+
+private fun pecasNoNome(nome: String): List<Int> = CONTAGEM.findAll(nome).mapNotNull { NUMERO.find(it.value)?.value?.toIntOrNull() }.toList()
 
 /**
  * Esta resposta pode ser de peças, e não de vezes? Só em nome que conta peças: dez ou mais, ou, quando o nome diz 4 peças ou mais, do número
  * dele em diante ("8" em "Hot roll, 8 unidades").
  */
-internal fun pedeConfirmacao(nome: String, vezes: Int): Boolean {
-    if (!jaContaPecas(nome)) return false
-    return vezes >= 10 || CONTAGEM.findAll(nomeSimples(limpo(nome))).any { achado -> NUMERO.find(achado.value)?.value?.toIntOrNull()?.let { it in 4..vezes } == true }
+internal fun pedeConfirmacao(nome: String, vezes: Int): Boolean =
+    jaContaPecas(nome) && (vezes >= 10 || pecasNoNome(paraContar(nome)).any { it in 4..vezes })
+
+internal fun pedeConfirmacao(linha: LinhaDoCarrinho, vezes: Int): Boolean {
+    if (!jaContaPecas(linha)) return false
+    val (item, tamanho) = itemETamanho(linha.retrato)
+    val pecas = pecasNoNome(paraContar(item)) + tamanho?.let { pecasNoNome(FATIAS.replace(paraContar(it), "")) }.orEmpty()
+    return vezes >= 10 || pecas.any { it in 4..vezes }
 }
