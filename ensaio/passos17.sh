@@ -4,7 +4,7 @@
 abre() { sh am force-stop $P; sleep 2; sh monkey -p $P -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; espera "Novos" 40; sleep 2; }
 rolaate() { local i; for i in 1 2 3 4 5 6 7 8 9 10; do if textos | grep -q "text=\"$1"; then return 0; fi; sh input swipe 540 1500 540 900 400; sleep 1; done; echo "NAO APARECEU: $1"; return 1; }
 vejo() { if textos | grep -qF -- "$1"; then echo "  [OK] $2"; else echo "  [FALHOU] $2 (nao vi: $1)"; fi; }
-echo "=== A: versao instalada por cima"; igual "$(sh dumpsys package $P | grep -m1 -oE 'versionName=[0-9.]+' | cut -d= -f2)" "0.1.19" "numero da versao"
+echo "=== A: versao instalada por cima"; igual "$(sh dumpsys package $P | grep -m1 -oE 'versionName=[0-9.]+' | cut -d= -f2)" "0.1.20" "numero da versao"
 echo "=== B: entrega pedida, e o cliente resolve buscar"; quem 77 "Bruna Teste"; coca "Bruna"
 e "Fechar pedido" Entregar Centro; d "Rua do Forno, 10"; e "Está certo" "Dinheiro, sem troco"; tem "Confirmar" "resumo da entrega"; ANTES=$(npd); e Confirmar; igual "$(npd)" "$((ANTES+1))" "gravou a entrega"; echo "  GRAVADO: $(ultimo)"
 d "vou buscar aí"; tem "Avisei a casa para ler sua mensagem sobre o pedido" "vou buscar chama a casa"; igual "$(npd)" "$((ANTES+1))" "nao criou pedido"
