@@ -74,6 +74,8 @@ class RobotWatchdogTest {
     }
 
     @After fun restore() {
+        // Uma rodada abre o banco do aplicativo, que é um só por processo: aberto, ele quebraria o teste seguinte.
+        AppDatabase.closeForTest()
         AppStartup.listenerRebinder = originalRebinder
         robotLicenseProvider = originalLicense
         KeepAlive.enabled = originalEnabled
