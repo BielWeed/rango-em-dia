@@ -49,7 +49,8 @@ internal class TrialReminder(
             if (!RobotAlerts.canPost(context)) return@synchronized false
             RobotAlerts(context).ensureChannels()
             if (RobotAlerts.isChannelBlocked(context, RobotAlerts.CHANNEL_PARADO)) return@synchronized false
-            deliver(build(endsAt))
+            // Calado porque um pedido toca: não gasta o lembrete, a próxima rodada tenta de novo.
+            if (!deliver(build(endsAt))) return@synchronized false
             // Só grava depois de entregar: uma falha do sistema não deixa o teste sem o seu único lembrete.
             preferences.edit().putString(KEY_NOTIFIED_LICENSE, licenseId).commit()
             true
@@ -68,15 +69,15 @@ internal class TrialReminder(
         }
     }
 
-    private fun deliver(notification: Notification) {
+    private fun deliver(notification: Notification): Boolean {
         val send = notifier
         if (send != null) {
             send(NOTIFICATION_ID, notification)
-        } else {
-            val manager = context.getSystemService(NotificationManager::class.java)
-                ?: throw IllegalStateException("sem NotificationManager")
-            manager.notify(NOTIFICATION_ID, notification)
+            return true
         }
+        val manager = context.getSystemService(NotificationManager::class.java)
+            ?: throw IllegalStateException("sem NotificationManager")
+        return postarDoRango(context, manager, null, NOTIFICATION_ID, notification)
     }
 
     private fun build(endsAt: Instant): Notification {

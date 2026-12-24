@@ -38,7 +38,7 @@ internal class StoreRequestAlerts(
     private val context: Context = context.applicationContext ?: context
 
     /**
-     * Devolve `true` só se a notificação saiu de verdade. Nunca lança.
+     * Devolve `true` só se a notificação saiu de verdade e não perdeu o som para um pedido tocando. Nunca lança.
      * [silent]: fica na bandeja (o dono sempre vê quem espera) mas sem som nem vibração, para o celular não tocar de novo.
      */
     fun raise(conversationId: String, displayName: String, silent: Boolean = false, pedido: Int? = null): Boolean = try {
@@ -52,7 +52,6 @@ internal class StoreRequestAlerts(
                 false
             } else {
                 deliver(conversationId, build(conversationId, displayName, silent, pedido))
-                true
             }
         }
     } catch (error: Exception) {
@@ -72,8 +71,11 @@ internal class StoreRequestAlerts(
             if (!silencioso) tirar(notice.conversationId, NOTIFICATION_ID)
             val titulo = ErroNaConversa.tituloDoAviso(displayName, notice.deNovo)
             val texto = ErroNaConversa.textoDoAviso(notice.deNovo, notice.comCarrinho)
-            deliver(notice.conversationId, montar(notice.conversationId, titulo, texto, AvisoDeOlhar.TITULO_PUBLICO, silencioso))
-            true
+            // O anterior acabou de sair para este tocar, mas o Android demora a tirá-lo da lista.
+            deliver(
+                notice.conversationId, montar(notice.conversationId, titulo, texto, AvisoDeOlhar.TITULO_PUBLICO, silencioso),
+                saindo = if (silencioso) emptySet() else setOf(notice.conversationId),
+            )
         }
     } catch (error: Exception) {
         Log.w(TAG, "aviso de erro na conversa não saiu: ${error.javaClass.simpleName}")
@@ -109,15 +111,15 @@ internal class StoreRequestAlerts(
         }
     }
 
-    private fun deliver(conversationId: String, notification: Notification) {
+    private fun deliver(conversationId: String, notification: Notification, saindo: Set<String> = emptySet()): Boolean {
         val send = notifier
         if (send != null) {
             send(conversationId, NOTIFICATION_ID, notification)
-        } else {
-            val manager = context.getSystemService(NotificationManager::class.java)
-                ?: throw IllegalStateException("NotificationManager unavailable")
-            manager.notify(conversationId, NOTIFICATION_ID, notification)
+            return true
         }
+        val manager = context.getSystemService(NotificationManager::class.java)
+            ?: throw IllegalStateException("NotificationManager unavailable")
+        return postarDoRango(context, manager, conversationId, NOTIFICATION_ID, notification, saindo)
     }
 
     private fun build(conversationId: String, displayName: String, silent: Boolean, pedido: Int?): Notification {

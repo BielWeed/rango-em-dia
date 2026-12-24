@@ -15,6 +15,7 @@ import com.barberflow.app.MainActivity
 import com.barberflow.app.R
 import com.barberflow.app.messaging.RobotAlerts
 import com.barberflow.app.messaging.avisoDoRango
+import com.barberflow.app.messaging.postarDoRango
 
 /**
  * Notificação no celular quando sai uma nova versão verificada do app.
@@ -58,7 +59,8 @@ internal class UpdateNotification(
             // avisada se ela religar o canal.
             if (RobotAlerts.isChannelBlocked(context, CHANNEL_ID)) return@synchronized false
             val notification = buildNotification()
-            deliver(notification)
+            // Calado porque um pedido toca: não marca a versão como avisada, a próxima consulta tenta de novo.
+            if (!deliver(notification)) return@synchronized false
             // Só grava depois de entregar: falha de permissão ou do sistema não queima o aviso da versão.
             store.writeLastNotifiedVersionCode(update.versionCode, manifestIssuedAt)
             true
@@ -136,15 +138,15 @@ internal class UpdateNotification(
         store.markNotificationCleared()
     }
 
-    private fun deliver(notification: Notification) {
+    private fun deliver(notification: Notification): Boolean {
         val send = notifier
         if (send != null) {
             send(NOTIFICATION_ID, notification)
-        } else {
-            val manager = context.getSystemService(NotificationManager::class.java)
-                ?: throw IllegalStateException("NotificationManager unavailable")
-            manager.notify(NOTIFICATION_ID, notification)
+            return true
         }
+        val manager = context.getSystemService(NotificationManager::class.java)
+            ?: throw IllegalStateException("NotificationManager unavailable")
+        return postarDoRango(context, manager, null, NOTIFICATION_ID, notification)
     }
 
     private fun ensureChannel() {

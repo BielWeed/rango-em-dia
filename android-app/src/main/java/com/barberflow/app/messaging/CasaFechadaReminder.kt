@@ -60,7 +60,8 @@ internal class CasaFechadaReminder(
             if (!RobotAlerts.canPost(context)) return@synchronized false
             RobotAlerts(context).ensureChannels()
             if (RobotAlerts.isChannelBlocked(context, RobotAlerts.CHANNEL_PARADO)) return@synchronized false
-            deliver(build(janela.aceitaDe, fuso, Duration.between(now, janela.aceitaAte)))
+            // Calado porque um pedido toca: não gasta a vez, a próxima rodada tenta de novo.
+            if (!deliver(build(janela.aceitaDe, fuso, Duration.between(now, janela.aceitaAte)))) return@synchronized false
             // Só grava depois de entregar: sem permissão, canal desligado ou erro do sistema não gastam o aviso.
             prefs.edit().putInt(KEY_AVISOS, avisos + 1).putString(KEY_ULTIMO_DIA, diaDoTurno).commit()
             true
@@ -84,10 +85,15 @@ internal class CasaFechadaReminder(
         if (deleteFile) context.deleteSharedPreferences(PREFS_FILE)
     }
 
-    private fun deliver(notification: Notification) {
-        notifier?.invoke(NOTIFICATION_ID, notification)
-            ?: (context.getSystemService(NotificationManager::class.java) ?: throw IllegalStateException("sem NotificationManager"))
-                .notify(NOTIFICATION_ID, notification)
+    private fun deliver(notification: Notification): Boolean {
+        val send = notifier
+        if (send != null) {
+            send(NOTIFICATION_ID, notification)
+            return true
+        }
+        val manager = context.getSystemService(NotificationManager::class.java)
+            ?: throw IllegalStateException("sem NotificationManager")
+        return postarDoRango(context, manager, null, NOTIFICATION_ID, notification)
     }
 
     private fun build(comecouEm: Instant, fuso: ZoneId, resta: Duration): Notification {

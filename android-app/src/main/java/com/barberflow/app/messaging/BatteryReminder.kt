@@ -53,7 +53,7 @@ internal class BatteryReminder(
         } else {
             val manager = context.getSystemService(NotificationManager::class.java)
                 ?: throw IllegalStateException("sem NotificationManager")
-            manager.notify(NOTIFICATION_ID, notification)
+            postarDoRango(context, manager, null, NOTIFICATION_ID, notification)
         }
     }
 

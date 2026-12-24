@@ -170,7 +170,11 @@ internal object OwnerNoticeDelivery {
         } else {
             emptyList()
         }
-        OrderAlerts(context).raise(
+        val alertas = OrderAlerts(context)
+        // Cancelado o último que esperava, o lembrete falava só dele.
+        val semEspera = kind == OrderNoticeKind.CANCELLED && db.orders().waitingOrdersSince(0L).isEmpty()
+        if (semEspera) alertas.tirarLembrete()
+        alertas.raise(
             OrderNotice(
                 kind = kind,
                 orderId = order.id,
@@ -180,6 +184,7 @@ internal object OwnerNoticeDelivery {
                 neighborhoodName = order.neighborhoodName.trim(),
                 soldOutItems = soldOutItems,
             ),
+            saindo = if (semEspera) setOf(PedidoEsperando.TAG_AVISO) else emptySet(),
         )
         if (kind == OrderNoticeKind.CREATED) PedidoEsperando.agendar(context, db, agora = order.createdAt)
     }
@@ -248,7 +253,15 @@ internal class OrderAlerts(
 ) {
     private val context: Context = context.applicationContext ?: context
 
-    fun raise(notice: OrderNotice): Boolean = try {
+    fun raise(notice: OrderNotice, saindo: Set<String> = emptySet()): Boolean = try {
+        // Pedido cancelado: se era ele que tocava, o toque acaba (o aviso fica) e o do cancelamento pode tocar.
+        val fora = if (notice.kind == OrderNoticeKind.CANCELLED) {
+            val dele = "$NOVO${notice.orderId}"
+            calar(setOf(dele))
+            saindo + dele
+        } else {
+            saindo
+        }
         if (!RobotAlerts.canPost(context)) {
             false
         } else {
@@ -265,7 +278,7 @@ internal class OrderAlerts(
                 } else {
                     val manager = context.getSystemService(NotificationManager::class.java)
                         ?: throw IllegalStateException("NotificationManager unavailable")
-                    manager.notify(tag, NOTIFICATION_ID, notification)
+                    postarDoRango(context, manager, tag, NOTIFICATION_ID, notification, fora)
                 }
                 true
             }
@@ -298,7 +311,7 @@ internal class OrderAlerts(
                 .build()
                 .apply { flags = flags or Notification.FLAG_INSISTENT }
             manager.cancel(PedidoEsperando.TAG_AVISO, NOTIFICATION_ID)
-            manager.notify(PedidoEsperando.TAG_AVISO, NOTIFICATION_ID, aviso)
+            postarDoRango(context, manager, PedidoEsperando.TAG_AVISO, NOTIFICATION_ID, aviso)
             true
         }
     } catch (error: Exception) {
@@ -335,18 +348,15 @@ internal class OrderAlerts(
             .apply { if (notice.kind == OrderNoticeKind.CREATED) flags = flags or Notification.FLAG_INSISTENT }
     }
 
-    /** Alguém está com o celular na mão: para o toque e deixa o aviso na bandeja. Nunca lança. */
-    fun calar() {
+    /** Alguém está com o celular na mão: para o toque e deixa o aviso na bandeja. [so] limita a estas tags. Nunca lança. */
+    fun calar(so: Set<String>? = null) {
         try {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             for (active in manager.activeNotifications) {
                 val notification = active.notification
                 if (active.id != NOTIFICATION_ID || notification.flags and Notification.FLAG_INSISTENT == 0) continue
-                // Só tirar o aviso corta o som que já está tocando: trocar por um mudo no lugar deixa tocar. Ele volta em seguida, sem som.
-                manager.cancel(active.tag, active.id)
-                val mudo = copiaCalada(context, notification)
-                mudo.flags = mudo.flags and Notification.FLAG_INSISTENT.inv()
-                manager.notify(active.tag, active.id, mudo)
+                if (so != null && active.tag !in so) continue
+                calarNaBandeja(context, manager, active.tag, active.id, notification)
             }
         } catch (error: Exception) {
             Log.w(TAG, "não consegui calar o aviso de pedido: ${error.javaClass.simpleName}")

@@ -21,13 +21,12 @@ import com.barberflow.app.ui.shell.MainTab
 internal class AvisoDeOlhar(context: Context) {
     private val context: Context = context.applicationContext ?: context
 
-    /** Devolve `true` só se o aviso saiu. Nunca lança. */
+    /** Devolve `true` só se o aviso saiu e não perdeu o som para um pedido tocando. Nunca lança. */
     fun avisar(conversationId: String, nome: String, motivo: AttentionReason, silencioso: Boolean, pedido: Int? = null): Boolean = try {
         StoreRequestAlerts(context).ensureChannel()
         val manager = context.getSystemService(NotificationManager::class.java)
         val pode = manager != null && RobotAlerts.canPost(context) && !RobotAlerts.isChannelBlocked(context, StoreRequestAlerts.CHANNEL_ID)
-        if (pode) manager?.notify(conversationId, idDe(motivo), montar(conversationId, nome, motivo, silencioso, pedido))
-        pode
+        pode && manager != null && postarDoRango(context, manager, conversationId, idDe(motivo), montar(conversationId, nome, motivo, silencioso, pedido))
     } catch (error: Exception) {
         Log.w(TAG, "aviso de conversa para olhar não saiu: ${error.javaClass.simpleName}")
         false

@@ -195,7 +195,7 @@ internal class BlindWindowNotice(
         } else {
             val manager = context.getSystemService(NotificationManager::class.java)
                 ?: throw IllegalStateException("NotificationManager unavailable")
-            manager.notify(NOTIFICATION_ID, notification)
+            postarDoRango(context, manager, null, NOTIFICATION_ID, notification)
         }
     }
 

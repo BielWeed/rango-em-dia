@@ -39,7 +39,8 @@ sealed interface RobotAlertsState {
  *
  * Regras que esta classe garante:
  * - UMA notificação (mesmo id): um aviso novo substitui o anterior.
- * - Toca UMA vez por parada: o mesmo aviso ativo nunca é repostado, nem por vigia, nem por abertura do app.
+ * - Toca UMA vez por parada: o mesmo aviso ativo nunca é repostado, nem por vigia, nem por abertura do app. A exceção é o que saiu
+ *   calado porque um pedido estava tocando: ele não tocou, e volta na rodada seguinte ao pedido atendido.
  * - Se o último aviso COM som foi há menos de 30 minutos, o novo sai no canal silencioso.
  * - Sem permissão, sem notificações ligadas ou com erro do sistema: não posta nada e NÃO quebra nada.
  * - Nunca aparece nome de cliente: os textos são fixos.
@@ -97,7 +98,8 @@ internal class RobotAlerts(
             if (kind == RobotAlertKind.PAUSA_HORA && resumeAt!! <= current) return@synchronized false
             val alreadyShown = state.activeAlertKind == kind.name &&
                 state.activeAlertClockDoubt == unconfirmedClock &&
-                (kind != RobotAlertKind.PAUSA_HORA || state.activeAlertResumeAt == resumeAt)
+                (kind != RobotAlertKind.PAUSA_HORA || state.activeAlertResumeAt == resumeAt) &&
+                !caladoQueJaPodeTocar(context.getSystemService(NotificationManager::class.java), NOTIFICATION_ID)
             if (alreadyShown) return@synchronized false
 
             if (stillValid != null && !stillValid()) return@synchronized false
@@ -120,12 +122,12 @@ internal class RobotAlerts(
             // gravar o aviso ativo e a guarda de som aqui deixaria a mesma parada muda depois que ele religar o canal.
             if (isChannelBlocked(context, channel)) return@synchronized false
             val notification = build(kind, resumeAt, unconfirmedClock, fuso, current, channel)
-            deliver(notification)
+            val comSomDeVerdade = deliver(notification)
             // Só marca depois de entregar: uma falha do sistema não deixa estado preso nem gasta a guarda de som.
             state.activeAlertKind = kind.name
             state.activeAlertResumeAt = resumeAt ?: 0L
             state.activeAlertClockDoubt = unconfirmedClock
-            if (rings) state.lastSoundAt = current
+            if (rings && comSomDeVerdade) state.lastSoundAt = current
             true
         } catch (error: Exception) {
             Log.w(TAG, "aviso do robô não saiu: ${error.javaClass.simpleName}")
@@ -204,13 +206,13 @@ internal class RobotAlerts(
         }
     }
 
-    private fun deliver(notification: Notification) {
+    private fun deliver(notification: Notification): Boolean {
         val send = notifier
         if (send != null) {
             send(NOTIFICATION_ID, notification)
-        } else {
-            context.getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
+            return true
         }
+        return postarDoRango(context, context.getSystemService(NotificationManager::class.java), null, NOTIFICATION_ID, notification)
     }
 
     private fun build(
@@ -299,7 +301,7 @@ internal class RobotAlerts(
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .build()
-            context.getSystemService(NotificationManager::class.java)?.notify(DATA_DAMAGED_ID, notification)
+            context.getSystemService(NotificationManager::class.java)?.let { postarDoRango(context, it, null, DATA_DAMAGED_ID, notification) }
         } catch (error: Exception) {
             Log.w(TAG, "aviso de dados danificados não saiu: ${error.javaClass.simpleName}")
         }
