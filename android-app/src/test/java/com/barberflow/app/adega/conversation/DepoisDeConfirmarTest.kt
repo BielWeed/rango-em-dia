@@ -163,6 +163,7 @@ class DepoisDeConfirmarTest {
     }
 
     /** De todo jeito que se diz que pagou, com o substantivo antes e depois do verbo. */
+    private val COM_A_CASA = "Seu pedido está com a casa."
     private val pagou = listOf("pix" to "o", "pagamento" to "o", "transferência" to "a", "depósito" to "o", "comprovante" to "o").flatMap { (nome, o) ->
         listOf("fiz $o $nome", "já fiz $o $nome", "mandei $o $nome", "enviei $o $nome agora", "$o $nome já foi", "$nome feit$o", "$nome enviad$o", "$o $nome tá feit$o", "já foi feit$o $o $nome", "acabei de mandar $o $nome", "boa tarde, já mandei $o $nome, obrigada")
     } + listOf(
@@ -179,7 +180,7 @@ class DepoisDeConfirmarTest {
             val certo = r.chamou && r.fala.startsWith("*Pedido #14*\n") && "Avisei a casa, e alguém vai responder por aqui." in r.fala
             // "Recebido" logo depois de "já fiz o Pix" se lê como "Pix recebido".
             val promete = Regex("caiu|confirmad|pagamento|recebemos|recebid").containsMatchIn(r.fala.lowercase())
-            val novo = estado != OrderStatus.NEW || r.fala.startsWith("*Pedido #14*\nSeu pedido chegou. Quem confere o Pix é a casa.\n")
+            val novo = estado != OrderStatus.NEW || r.fala.startsWith("*Pedido #14*\n$COM_A_CASA\n")
             if (!certo || promete || !novo) erradas += "$fala [$nome $lugar $estado] ${r.fala.take(60)}"
         }
         assertTrue("${erradas.size} de ${pagou.size * 27}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
@@ -407,6 +408,19 @@ class DepoisDeConfirmarTest {
         emTodoCardapio(onde + taxa, esperado = true)
         emTodoCardapio(listOf("uma só tá bom", "só uma tá bom", "uma só tá ótimo"), esperado = true, onde = listOf(OrderStep.COMPLETE))
         emTodoCardapio(listOf("onde vocês entregam?", "vocês entregam onde?", "qual o endereço de vocês?", "onde vocês ficam?", "qual o endereço que vocês ficam?", "tem taxa?", "vocês cobram taxa?", "qual a taxa?", "tá bom", "tá ótimo"), esperado = false)
+    }
+
+    /** "Recebido" num pedido no Pix se lê como "Pix recebido", em qualquer pergunta. A frase também não diz se o Pix já foi conferido. */
+    @Test fun pedidoNovoNoPixNuncaDizRecebido() {
+        for (modelo in modelos) for ((nome, base) in casas) for ((lugar, fala) in lugares.flatMap { l -> listOf("meu pedido", "cadê meu pedido?", "já saiu?", "quando vai chegar?").map { l to it } } + (OrderStep.MAIN_MENU to "3")) {
+            val casa = base.copy(modelo = modelo)
+            fun resposta(forma: PaymentMethod) = diz(fala, lugar, casa, listOf(pedido(casa, OrderStatus.NEW, forma))).fala
+            resposta(PaymentMethod.PIX).let { assertTrue("$modelo $nome $lugar $fala: $it", "*Pedido #14*\n$COM_A_CASA\n" in it && "Recebido" !in it) }
+            for (forma in listOf(PaymentMethod.CASH, PaymentMethod.CARD)) assertTrue("*Pedido #14*\nRecebido. A casa vai conferir.\n" in resposta(forma))
+        }
+        // Em dinheiro e cartão, só quando ele fala do pagamento.
+        for (forma in listOf(PaymentMethod.CASH, PaymentMethod.CARD)) for (lugar in lugares) for (fala in listOf("já paguei", "tá pago", "segue o comprovante", "já paguei, vai demorar?", "já saiu? já paguei", "qual o valor que tenho que pagar?"))
+            diz(fala, lugar, abertos = listOf(pedido(Casa(), OrderStatus.NEW, forma))).fala.let { assertTrue("$forma $lugar $fala: $it", "*Pedido #14*\n$COM_A_CASA\n" in it) }
     }
 
     /** O prato de cada casa vale o mesmo que a marmita: mesma resposta, mesmo passo, mesmo aviso. */
