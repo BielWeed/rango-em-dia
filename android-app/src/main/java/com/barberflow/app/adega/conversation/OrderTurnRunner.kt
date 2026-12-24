@@ -90,7 +90,7 @@ data class OrderTurnOutcome(
     val suggestsStoreNumber: Boolean = false,
     /** O turno levou a conversa ao atendimento da loja a pedido do cliente (efeito `MarkAttention(HUMAN)`). */
     val humanRequested: Boolean = false,
-    /** Áudio, foto, comprovante de Pix ou "não entendi" três vezes: a resposta diz que a casa foi avisada, então ela é. */
+    /** Áudio, foto, comprovante de Pix ou "não entendi" três vezes: a resposta diz que a casa foi avisada, então ela é. `HUMAN`: recado de quem continua com o robô. */
     val olharPor: AttentionReason? = null,
     /** O cliente apagou os dados neste turno: nenhum aviso com o nome dele pode ficar no celular da casa. */
     val apagou: Boolean = false,
@@ -223,12 +223,15 @@ class OrderTurnRunner(
 
         var erased = false
         var finalReply = replyDecision.reply
+        val esperaACasa = replyDecision.next.step == OrderStep.HANDOFF
+        val motivos = replyDecision.effects.mapNotNull { (it as? OrderEffect.MarkAttention)?.reason }
         for (effect in replyDecision.effects) {
             when (effect) {
                 is OrderEffect.ConfirmName -> writes.confirmName(clientId, effect.name)
                 OrderEffect.ConfirmAge18 -> customers.confirmAge18(clientId, now)
                 OrderEffect.MarkLgpdNoticeShown -> customers.markLgpdNoticeShown(clientId, now)
-                is OrderEffect.MarkAttention -> customers.markAttention(conversationId, effect.reason, now)
+                // HUMAN gravado no vínculo é a marca de quem espera a casa, e a cópia para outro celular voltaria com a conversa muda.
+                is OrderEffect.MarkAttention -> if (effect.reason != AttentionReason.HUMAN || esperaACasa) customers.markAttention(conversationId, effect.reason, now)
                 is OrderEffect.MarkOrderLocationPin -> orders.markLocationPin(effect.orderId)
                 OrderEffect.EraseCustomer -> {
                     val eraseResult = customers.eraseClient(clientId, now)
@@ -263,8 +266,8 @@ class OrderTurnRunner(
             aviso = replyDecision.aviso.takeIf { !erased },
             showsWhatToAnswer = finalReply?.showsWhatToAnswer(finalState.step) == true,
             suggestsStoreNumber = (finalReply as? OrderReply.OrderStatusReply)?.let { it.hiddenCount > 0 && it.menuShortcuts } == true,
-            humanRequested = replyDecision.effects.any { it is OrderEffect.MarkAttention && it.reason == AttentionReason.HUMAN },
-            olharPor = replyDecision.effects.firstNotNullOfOrNull { (it as? OrderEffect.MarkAttention)?.reason?.takeIf { r -> r != AttentionReason.HUMAN } },
+            humanRequested = esperaACasa && AttentionReason.HUMAN in motivos,
+            olharPor = motivos.firstOrNull { it != AttentionReason.HUMAN || !esperaACasa },
             createdOrderId = createdOrderId,
             apagou = erased,
             pixReceiptOrderId = ((finalReply as? OrderReply.MediaPixReceipt)?.orderNumber ?: (finalReply as? OrderReply.Texto)?.comprovanteDe)?.let { numero ->

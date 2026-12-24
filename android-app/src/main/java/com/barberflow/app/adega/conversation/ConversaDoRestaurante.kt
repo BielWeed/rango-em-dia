@@ -44,6 +44,7 @@ import com.barberflow.app.cardapio.recebimentoFalado
 import com.barberflow.app.cardapio.respostaDaCasa
 import com.barberflow.app.cardapio.Andamento
 import com.barberflow.app.cardapio.LojaNoTurno
+import com.barberflow.app.cardapio.OutroPedido
 import com.barberflow.app.cardapio.Pagamento
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Recebimento
@@ -73,6 +74,7 @@ import com.barberflow.app.cardapio.compraClara
 import com.barberflow.app.cardapio.pedeOCardapio
 import com.barberflow.app.cardapio.pedeOutroPedido
 import com.barberflow.app.cardapio.perguntaOValor
+import com.barberflow.app.cardapio.outroPedidoComRecado
 import com.barberflow.app.cardapio.respondidaPorInteiro
 import com.barberflow.app.cardapio.soSobreACasa
 import com.barberflow.app.messaging.FUTURE_GENERATION_TOLERANCE_MS
@@ -151,7 +153,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (acabouDeConfirmar && antes.step == OrderStep.COMPLETE && dito.any { it.isLetter() } && confirmaOResumo(dito)) return OrderDecision.Reply(antes, reply = null)
         // "120" ou "nº 120" depois de confirmar completa o endereço, e não escolhe nada: a casa precisa ler antes de o entregador sair.
         if (parado && aberto != null && !(s.step == OrderStep.START && esquecido(ctx, loja)) && s.pedido.montagem.carrinho.isEmpty() && numeroQueNaoEOpcao(input.text, noMenu)) return recado(s, ctx)
-        if (parado && s.pedido.montagem.carrinho.isEmpty() && pagouEAbreOutro(s, dito, ctx, loja)) return outroDepoisDePagar(antes, input, ctx)
+        if (parado && s.pedido.montagem.carrinho.isEmpty() && pagouEAbreOutro(s, dito, ctx, loja)) return outroDepoisDePagar(antes, ctx)
         // Fora de uma pergunta, quem já pediu e escreve com palavras está falando do pedido dele.
         if (s.step == OrderStep.COMPLETE || noMenu || s.step == OrderStep.START) sobreOPedido(s, dito, aberto, ctx, loja, input.text)?.let { return it }
         return when {
@@ -188,16 +190,23 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             !falaDeAlergia(dito, loja.casa.cardapio) && pagouEQuerOutro(dito, loja, naTelaDoPedido = s.step == OrderStep.COMPLETE)
 
     /** "Já paguei, quero fazer outro pedido": a casa confere o Pix sem que a conversa emudeça, e a compra abre como se ele só tivesse pedido. */
-    private fun outroDepoisDePagar(antes: OrderConversationState, input: OrderInput, ctx: OrderTurnContext): OrderDecision {
-        val r = turno(antes, input.copy(text = "quero fazer outro pedido"), ctx) as OrderDecision.Reply
-        if (emAndamento(ctx).none { it.paymentMethod == PaymentMethod.PIX }) return r
-        val fala = r.reply as OrderReply.Texto?
-        val comAviso = listOfNotNull(TextosDaCasa.CASA_CONFERE_O_PIX, fala?.corpo).joinToString("\n\n")
-        return r.copy(
-            reply = fala?.copy(corpo = comAviso) ?: OrderReply.Texto(comAviso), mesmaTela = false,
-            aviso = listOfNotNull(TextosDaCasa.CASA_CONFERE_O_PIX, r.aviso).joinToString("\n"),
-        ).somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)))
+    private fun outroDepoisDePagar(antes: OrderConversationState, ctx: OrderTurnContext): OrderDecision {
+        val compra = "quero fazer outro pedido"
+        return if (emAndamento(ctx).none { it.paymentMethod == PaymentMethod.PIX }) turno(antes, OrderInput(compra), ctx) else abreAvisando(antes, compra, ctx, TextosDaCasa.CASA_CONFERE_O_PIX, AttentionReason.PIX_RECEIPT)
     }
+
+    /** Responde à [compra] como se ele só tivesse dito isso, com [avisei] na frente, e avisa a casa. A conversa não para. */
+    private fun abreAvisando(s: OrderConversationState, compra: String, ctx: OrderTurnContext, avisei: String, motivo: AttentionReason): OrderDecision.Reply {
+        val r = turno(s, OrderInput(compra), ctx) as OrderDecision.Reply
+        val fala = r.reply as OrderReply.Texto?
+        val comAviso = listOfNotNull(avisei, fala?.corpo).joinToString("\n\n")
+        return r.copy(reply = fala?.copy(corpo = comAviso) ?: OrderReply.Texto(comAviso), mesmaTela = false, aviso = listOfNotNull(avisei, r.aviso).joinToString("\n"))
+            .somando(listOf(OrderEffect.MarkAttention(motivo)))
+    }
+
+    /** O que veio junto da compra a casa não precisa ler: cortesia, voto, elogio, ou pergunta que o cadastro responde. */
+    private fun semRecado(outro: OutroPedido, loja: LojaNoTurno): Boolean = outro.sobrou.all { CORTESIA.matches(it) || RISADA.matches(it) || SO_AGRADECE.matches(it) } ||
+        respondidaPorInteiro(outro.recado, loja) || soVotos(outro.recado) || agradeceOuElogia(outro.recado, outro.recado, loja.casa.cardapio) || pedeOCardapio(outro.recado)
 
     /** Na observação, o que ele escreve já vai para a casa. No endereço, com número, "tem bicho solto no quintal" é a rua dele. */
     private fun escreveLivre(s: OrderConversationState, dito: String): Boolean = s.step == OrderStep.PEDIDO &&
@@ -255,6 +264,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val falaDoPix = noPix && falaEmPagar(dito)
         // As regras de cobrança e de compra falam de marmita: aqui o pastel, a esfirra e o açaí da casa viram uma. O resto lê como ele escreveu.
         val prato = comoMarmita(dito, loja)
+        val outro = if (aberto != null && semCarrinho) outroPedidoComRecado(dito, loja, naTelaDoPedido = s.step == OrderStep.COMPLETE) else null
         return when {
             aberto == null && entregue == null && ctx.ultimo == null && ctx.cancelado == null && ctx.pixCancelado == null -> null
             // Dinheiro a receber de volta é sempre com a casa, mesmo dito como pergunta ("qual o prazo pra cair meu pix?") e mesmo com pedido novo.
@@ -277,12 +287,14 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             aberto == null -> if (entregue != null && (recadoDepoisDaEntrega(dito, loja) || ERA_OUTRA_CONTA.matches(dito))) pessoa(s, TextosDaCasa.PESSOA) else null
             // Num pedido no Pix, quem confere o dinheiro é a casa. O robô diz a situação do pedido, e nunca que o pagamento caiu.
             noPix && dizQuePagou(dito) && !naoQuerComMaisCoisa(dito) -> situacaoEAviso(s, ctx, loja, doPix = true)
+            // "É apto 32, quero fazer outro pedido": a casa lê o recado, e a compra abre. Saúde, queixa e cobrança já pararam a conversa acima.
+            outro != null && !semRecado(outro, loja) -> abreAvisando(s, outro.compra, ctx, TextosDaCasa.avisei(emAndamento(ctx).singleOrNull()?.orderNumber), AttentionReason.HUMAN)
             // Antes de "vai demorar?": responder a situação e engolir "troca o endereço" faria a entrega ir para a rua errada.
             mudaOPedidoFeito(dito, loja) -> if (semCarrinho && SITUACAO.containsMatchIn(prato)) situacaoEAviso(s, ctx, loja, falaDePagar) else recado(s, ctx)
             semCarrinho && contestaOValor(dito) -> recado(s, ctx)
             // "E minha marmita?" sozinho pergunta do pedido: segue até a situação, abaixo.
             !soPerguntaDoPedido(prato) && corrigeOPrato(dito, loja) -> recado(s, ctx)
-            (if (semCarrinho) pedeOutroPedido(dito, loja, naTelaDoPedido = s.step == OrderStep.COMPLETE) || pedeOCardapio(dito) else PEDIR.containsMatchIn(dito)) -> null
+            (if (semCarrinho) outro != null || pedeOutroPedido(dito, loja, naTelaDoPedido = s.step == OrderStep.COMPLETE) || pedeOCardapio(dito) else PEDIR.containsMatchIn(dito)) -> null
             // Com o motivo junto ("pq ta demorando") ou dizendo o prato ("a pizza calabresa"): a frase curta já chamou a casa acima.
             semCarrinho && naoQuerComMaisCoisa(dito) -> recado(s, ctx)
             // Nenhum pedido aberto é do jeito que ele falou: a casa precisa saber antes de o entregador sair, ou de ele esperar em casa.

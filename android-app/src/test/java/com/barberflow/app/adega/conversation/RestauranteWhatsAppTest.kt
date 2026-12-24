@@ -1518,6 +1518,31 @@ class RestauranteWhatsAppTest {
         }
     }
 
+    /** O recado que veio junto da compra chega à casa uma vez só, e a conversa continua. */
+    @Test
+    fun `note sent with a new order warns the store once and keeps answering`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); now += 120_000L
+        fun recados() = avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>()
+        for (fala in listOf("é apto 32, quero fazer outro pedido", "o motoboy foi grosso, o mesmo de sempre")) for (primeiro in listOf(null, "oi", "vai demorar?", "o interfone tá quebrado, quero fazer outro pedido")) {
+            now += 180_000L; bindings.resume(chat, now - 5_000L)
+            RoomOrderSessionStore(db).save(chat, "c-lucas", OrderConversationState(step = OrderStep.START, orderKey = "k$now"), now)
+            avisos.clear()
+            val recado = event(fala, time = now)
+            processor().process(if (primeiro == null) batch(recado) else batch(event(primeiro, time = now - 300L), recado))
+            assertEquals("$primeiro + $fala", listOf(AttentionReason.HUMAN to 1), recados().map { it.motivo to it.pedido })
+            assertTrue(avisos.none { it is OwnerNotice.StoreRequested }); assertFalse("$primeiro", isWaitingForStoreNow(db, chat))
+            // Marcado como espera, o vínculo voltaria mudo numa troca de celular.
+            assertTrue(db.dao().messagingBinding(chat)?.attentionReason != AttentionReason.HUMAN.name)
+            fake.sent.last().second.let { assertTrue("$primeiro: $it", it.contains("Avisei a casa sobre o pedido #1.")) }
+            avisos.clear(); now += 10_000L; say("1")
+            fake.sent.last().second.let { assertTrue("$primeiro: $it", it.contains("Como é o primeiro com a gente")) }; assertTrue(avisos.isEmpty())
+        }
+        // Quem esperava a casa há horas e volta com recado e compra: também um aviso só.
+        now += 180_000L; assertEquals(SendResult.Sent, say("falar com a casa")); assertTrue(isWaitingForStoreNow(db, chat))
+        now += 60_000L; avisos.clear(); say("0"); assertEquals(1, recados().size)
+    }
+
     @Test
     fun `note right after the pix receipt photo is not swallowed`() = runBlocking<Unit> {
         seedCasaDaPraca()

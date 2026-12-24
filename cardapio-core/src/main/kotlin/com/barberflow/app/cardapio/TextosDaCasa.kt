@@ -69,6 +69,9 @@ object TextosDaCasa {
     /** [numero] `null`: há mais de um aberto, e não se sabe de qual ele fala. */
     fun recado(numero: Int?) = "Avisei a casa para ler sua mensagem${numero?.let { " sobre o pedido #$it" }.orEmpty()}.\n\nPara fazer outro pedido, mande 0."
 
+    /** A conversa segue: o recado veio junto da compra. [numero] como em [recado]. */
+    fun avisei(numero: Int?) = if (numero == null) "Avisei a casa para ler sua mensagem." else "Avisei a casa sobre o pedido #$numero."
+
     /** Quem pergunta o valor do Pix: a chave fica sozinha na linha, para copiar. */
     fun valorDoPix(numero: Int, totalCents: Long, loja: LojaNoTurno) = "*Pix do pedido #$numero*\n${loja.pixChave}\n${limpo(loja.pixTitular.ifBlank { loja.nome })}, ${reais(totalCents)}\n" +
         "Se você já pagou, não precisa pagar de novo.\nMande o comprovante nesta conversa."

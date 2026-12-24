@@ -423,6 +423,48 @@ class DepoisDeConfirmarTest {
             diz(fala, lugar, abertos = listOf(pedido(Casa(), OrderStatus.NEW, forma))).fala.let { assertTrue("$forma $lugar $fala: $it", "*Pedido #14*\n$COM_A_CASA\n" in it) }
     }
 
+    /** "É apto 32, quero fazer outro pedido": a compra abre e o recado chega à casa, sem a conversa emudecer. */
+    @Test fun recadoJuntoDeOutroPedidoAvisaACasaEAbreACompra() {
+        val recados = listOf(
+            "muda o endereço", "errei o endereço", "manda pra rua das flores", "o número é 120", "é apto 32", "o interfone tá quebrado",
+            "tira a cebola", "o primeiro é sem cebola", "troca a coca por suco", "põe mais uma coca no outro",
+            "vou buscar", "não vou estar em casa", "pode deixar na portaria", "minha mãe vai receber",
+            "troco pra 100", "o motoboy foi grosso", "demorou", "cadê meu pedido?", "e o meu pedido?", "não tem campainha",
+        )
+        val compras = listOf("quero fazer outro pedido", "queria fazer um novo pedido", "quero outro pedido", "o mesmo de sempre", "quero o de sempre", "quero repetir o pedido")
+        val erradas = mutableListOf<String>(); var vistas = 0
+        for (modelo in modelos) for ((nome, base) in casas) for (lugar in lugares) for (estado in estados) for (forma in listOf(PaymentMethod.CASH, PaymentMethod.PIX)) for (compra in compras) {
+            val casa = base.copy(modelo = modelo); val abertos = listOf(pedido(casa, estado, forma))
+            val sem = diz(compra, lugar, casa, abertos)
+            for (recado in recados) for (fala in listOf("$recado, $compra", "$compra, $recado", "oi, $recado. $compra")) {
+                val r = diz(fala, lugar, casa, abertos); vistas++
+                val certo = r.effects == listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)) && r.next.step == sem.next.step && r.next.step != OrderStep.HANDOFF && r.fala == listOf("Avisei a casa sobre o pedido #14.", sem.fala).filter { it.isNotEmpty() }.joinToString("\n\n")
+                if (!certo) erradas += "$fala [$modelo $nome $lugar $estado $forma] ${r.next.step} ${r.effects} ${r.fala.take(90)}"
+            }
+        }
+        assertTrue("${erradas.size} de $vistas:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
+        val dois = diz("é apto 32, quero fazer outro pedido", OrderStep.COMPLETE, abertos = listOf(pedido(Casa()), pedido(Casa(), numero = 15)))
+        assertTrue(dois.fala, dois.fala.startsWith("Avisei a casa para ler sua mensagem.\n\n"))
+        diz("é apto 32, quero fazer outro pedido", OrderStep.MAIN_MENU, novo = true).let { assertTrue(it.fala, "Avisei a casa sobre o pedido #14." in it.fala && "Como é o primeiro com a gente" in it.fala) }
+    }
+
+    /** Só a compra, com ou sem cortesia, não avisa ninguém. Saúde, queixa, cobrança e cancelamento continuam parando a conversa. */
+    @Test fun aCompraSozinhaNaoAvisaEOQueParavaContinuaParando() {
+        val compras = listOf("quero fazer outro pedido", "vou querer fazer outro pedido", "será que dá pra fazer outro pedido?", "tem como fazer outro pedido?", "como faço outro pedido?", "quero o mesmo de sempre", "o mesmo de sempre", "repete o último pedido", "quero o mesmo da última vez")
+        val limpas = compras.flatMap { c -> listOf(c, "oi, $c", "boa tarde, tudo bem? $c", "$c, por favor", "obrigada! $c", "$c kkk", "feliz natal, $c") } +
+            listOf("gostei muito, quero fazer outro pedido", "tava uma delícia, quero o mesmo de sempre", "quero fazer outro pedido pra minha mãe", "quero fazer outro pedido pra retirar", "quero fazer outro pedido no pix", "quero fazer outro pedido, pra retirar", "quero o mesmo de sempre, no cartão", "quero fazer outro pedido nesse mesmo endereço", "aceita cartão? quero fazer outro pedido", "quanto é a entrega? quero o mesmo de sempre", "quero fazer outro pedido, 2 marmitas")
+        val erradas = mutableListOf<String>()
+        for (modelo in modelos) for ((nome, base) in casas) for (lugar in lugares) for (estado in estados) for (fala in limpas) {
+            val casa = base.copy(modelo = modelo); val r = diz(fala, lugar, casa, listOf(pedido(casa, estado)))
+            if (r.effects.isNotEmpty() || r.next.step == OrderStep.HANDOFF) erradas += "$fala [$modelo $nome $lugar $estado] ${r.effects} ${r.fala.take(80)}"
+        }
+        assertTrue("${erradas.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
+        // Aqui ele compara, e não pede de novo.
+        emTodoCardapio(listOf("o endereço é o mesmo de sempre"), esperado = true)
+        val para = listOf("tenho alergia a camarão", "tinha um cabelo na comida", "veio errado", "me cobraram duas vezes", "cancela o pedido", "quero meu dinheiro de volta", "manda junto com esse")
+        emTodoCardapio(para.flatMap { p -> listOf("$p, quero fazer outro pedido", "$p, o mesmo de sempre") }, esperado = true)
+    }
+
     /** O prato de cada casa vale o mesmo que a marmita: mesma resposta, mesmo passo, mesmo aviso. */
     @Test fun oPratoDeCadaCasaValeOMesmoQueAMarmita() {
         fun frases(um: String, varios: String, homem: Boolean): List<String> {

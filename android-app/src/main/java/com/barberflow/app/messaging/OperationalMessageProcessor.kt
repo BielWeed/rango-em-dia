@@ -402,9 +402,10 @@ class OperationalMessageProcessor(
          * O cliente (ou o tempo) devolveu a conversa ao robô e a casa pode não ter lido o recado: "sem cebola" e logo o "0" que o robô sugeriu.
          * `null`: nada ficou por ler. Sem pedido nenhum, quem mandou "atendente" e depois "0" desistiu de falar (alergia avisa sempre).
          */
+        suspend fun ultimoPedido(clientId: String?) = clientId?.let { db.orders().newestOrderForClient(it) }?.takeIf { currentTime - it.createdAt < RECADO_DE_PEDIDO_MS }
         suspend fun recadoPorLer(clientId: String?): OwnerNotice? {
             val aviso = db.dao().humanNoticeRows(batch.identityHash).firstOrNull { it.deduplicationKey.startsWith("handoff:") }?.body
-            val pedido = clientId?.let { db.orders().newestOrderForClient(it) }?.takeIf { currentTime - it.createdAt < RECADO_DE_PEDIDO_MS }
+            val pedido = ultimoPedido(clientId)
             // A frase do aviso vem por último: antes dela pode vir o que o cliente precisa saber sobre o recado.
             if (pedido == null && aviso?.endsWith(TextosDaCasa.ALERGIA) != true) return null
             return OwnerNotice.PrecisaOlhar(batch.identityHash, AttentionReason.HUMAN, currentTime, pedido?.orderNumber)
@@ -1123,7 +1124,11 @@ class OperationalMessageProcessor(
                     }
                     if (result.apagou) ownerNotices += OwnerNotice.DadosApagados(batch.identityHash, listOfNotNull(nomeNoCadastro, batch.displayLabel))
                     if (result.apagou) ownerNotices += OwnerNotice.LeftWaiting(batch.identityHash, resetThrottle = true)
-                    result.olharPor?.takeUnless { event.mediaKind == MediaKind.STICKER && it == AttentionReason.MEDIA }?.let { ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, it, currentTime) }
+                    result.olharPor?.takeUnless { event.mediaKind == MediaKind.STICKER && it == AttentionReason.MEDIA }?.let { motivo ->
+                        val pedido = if (motivo == AttentionReason.HUMAN) ultimoPedido(clientId)?.orderNumber else null
+                        // Dois recados no mesmo lote, ou o de agora com o que ficou por ler, são um aviso só.
+                        OwnerNotice.PrecisaOlhar(batch.identityHash, motivo, currentTime, pedido).takeUnless { motivo == AttentionReason.HUMAN && it in ownerNotices }?.let { ownerNotices += it }
+                    }
                     result.orderCreatedId?.let { ownerNotices += OwnerNotice.OrderCreated(it) }
                     result.contagem?.let { ownerNotices += OwnerNotice.Contagem(it) }
                     // O resto deste lote era do cadastro que acabou de ser apagado: seguir cancelaria "Seus dados foram apagados".

@@ -168,6 +168,48 @@ fun pagouEQuerOutro(dito: String, loja: LojaNoTurno, naTelaDoPedido: Boolean): B
     val compra = resto.joinToString(" ").trim()
     return pagamento.isNotEmpty() && (pedeOCardapio(compra) || (pedeOutroPedido(compra, loja, naTelaDoPedido) && sobraSoCompra(PARA_ALGUEM.replace(compra, " "), loja, naTelaDoPedido)))
 }
+/** [compra]: só o pedido de comprar, para a conversa seguir como se ele tivesse dito apenas isso. [recado]: o que mais ele escreveu, e em [sobrou] as palavras dali que não são da compra. */
+class OutroPedido(val compra: String, val recado: String, val sobrou: List<String>)
+
+/**
+ * "É apto 32, quero fazer outro pedido", "o mesmo de sempre, minha mãe vai receber". `null`: não pede outro pedido, ou pede "nesse". O prato dito
+ * junto é da compra, menos o que vem antes dela [naTelaDoPedido] feito, que pode ser para ele.
+ */
+fun outroPedidoComRecado(dito: String, loja: LojaNoTurno, naTelaDoPedido: Boolean): OutroPedido? {
+    if (NESTE_PEDIDO.containsMatchIn(dito) || NAO_QUER_OUTRO.containsMatchIn(dito)) return null
+    val outro = PEDE_OUTRO.find(dito)
+    // "Cadê meu pedido? o mesmo de sempre": a pergunta é da outra oração.
+    val achado = outro ?: O_DE_SEMPRE.find(dito)?.takeIf { pedeRepetir(oracaoEm(dito, it.range), loja) } ?: return null
+    val antes = dito.substring(0, achado.range.first)
+    val depois = dito.substring(achado.range.last + 1)
+    val sobrou = (if (naTelaDoPedido) sobra(antes, JUNTO_DA_COMPRA) else semAEscolha(antes, loja)) + semAEscolha(depois, loja)
+    return OutroPedido(if (outro != null) "quero fazer outro pedido" else "o mesmo de sempre", "$antes $depois".replace(Regex("\\s+"), " ").trimStart { !it.isLetterOrDigit() }, sobrou)
+}
+private fun oracaoEm(dito: String, onde: IntRange): String =
+    dito.substring(0, onde.first).substringAfterLast('?').substringAfterLast(',').substringAfterLast('.').substringAfterLast('!') + dito.substring(onde.first, onde.last + 1) +
+        dito.substring(onde.last + 1).let { depois -> depois.take(depois.indexOfFirst { it in ",.;!?" }.let { if (it < 0) depois.length else it + 1 }) }
+/** Sem o prato, a quantidade e as opções que ele escolheu. Sem prato, "mais molho" e "120" ficam. */
+private fun semAEscolha(parte: String, loja: LojaNoTurno): List<String> {
+    val frase = semHifen(PARA_ALGUEM.replace(parte, " "))
+    val semPratos = SABOR_CITADO.replace(COMIDA_CITADA.replace(semUmDestes(frase, pratosDaCasa(loja)), " "), " ")
+    if (semPratos == frase) return sobra(frase, JUNTO_DA_COMPRA)
+    val semOpcoes = semUmDestes(semPratos, emTodasAsFormas(loja.casa.cardapio.lista.map { semHifen(nomeSimples(it.nome)) }))
+    return sobra(semOpcoes, JUNTO_DA_COMPRA + (DE_COMPRA - COMO_ELE_RECEBE)).filterNot { it.length <= 2 && it.all(Char::isDigit) }
+}
+/** Como ele quer receber e pagar o próximo, e onde. */
+private const val DO_NOVO = "(,? (pra|para|de|no|na|em) (retir\\w*|buscar|entreg\\w*|viagem|pix|cartao|credito|debito|dinheiro)|,? (ness[ea]|nest[ea]|no|pro) (mesmo )?(endereco|lugar|local))*"
+private val PEDE_OUTRO = Regex("\\b(vou (querer )?)?((quero|queria|gostaria de|posso) )?(fazer|faco|quero|queria|anota|pedir) (um |o |meu )?(outro|novo|mais um) pedido\\b( sem \\w+)?$DO_NOVO")
+private val NAO_QUER_OUTRO = Regex("\\b(nao|n|nem) (\\w+ ){0,2}(fazer|faco|quero|queria|anota|pedir) (um |o |meu )?(outro|novo|mais um) pedido\\b")
+private val O_DE_SEMPRE = Regex(
+    "\\b((vou querer|pode ser|da (pra|para)|tem como|quero|queria|gostaria de|manda|mandem|mandar|me ve|pode|faz|fazer|pedir|anota) )*" +
+        "(((o|a) )?(mesm[oa] )?(meu )?(pedido )?de sempre|repet(e|ir|ia|ido|ita)( (o|a|meu|esse|este|ultim[oa]|mesm[oa]))*( pedido)?|((o|a) )?mesm[oa]( (pedido|coisa))?|igual (a|o|ao) (ultim[ao]|outr[ao])( (vez|pedido))?)" +
+        "( (d[ao]|de) ((ultima|outra) vez|ultimo( pedido)?|ontem|antes|sempre))?\\b$DO_NOVO",
+)
+private val COMO_ELE_RECEBE = palavras("vem vou vao vai dar passa passar buscar retirar levar")
+private val JUNTO_DA_COMPRA = palavras(
+    "quero queria gostaria posso pode podem consigo consegue dar tem como saber fazer faco pedir comprar pedido novo novamente vez mais outro outra me mim ajuda favor gentileza sim nao entao aproveitando " +
+        "almoco almocar janta jantar amanha semana proxima depois cedo logo cardapio menu ver mostra manda mandar separado separada diferente igual mesmo mesma",
+)
 private val OUTRA_ORACAO = Regex("[,.;!?]+| (?=(?:quero|queria|posso|gostaria|manda|me|mostra) )")
 private val OUTRO_PEDIDO = Regex("\\b(fazer|faco|quero|queria|anota) (um |o |meu )?(outro|novo|mais um) pedido\\b")
 /** "Uma coca nesse", "junto", "no mesmo pedido". "Outro pedido nesse endereço" continua sendo outro. */
