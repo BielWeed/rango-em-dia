@@ -243,6 +243,8 @@ private fun aEspera(m: Montagem): List<Int>? = m.aConfirmar.takeIf { it.isNotEmp
 private val SIM_NA_FRENTE = Regex("^\\s*(?:(?:sim|isso(?: mesmo)?|certo|ok)\\b[\\s,.!]*){1,4}", RegexOption.IGNORE_CASE)
 /** "não, 1": o que vale vem depois. */
 private val NAO_NA_FRENTE = Regex("^\\s*n[aã]o\\b[\\s,.!]*", RegexOption.IGNORE_CASE)
+private val SIM_OU_NAO = setOf("sim", "isso", "mesmo", "certo", "ok", "nao", "so", "quero")
+private val NAO_E_LETRA_NEM_NUMERO = Regex("[^a-z0-9]+")
 private val NAO_SOZINHO = Regex("\\s*n[aã]o[\\s.!]*", RegexOption.IGNORE_CASE)
 
 /** [unidades]: escreveu "10 unidades" onde o nome já conta peças. O número vem lido, mas não entra sem confirmar. */
@@ -380,6 +382,10 @@ internal class Motor(private val casa: CasaNoTurno) {
         // "Não, 10" para quem perguntou 10: não dá para saber o que ele quer, e nada entra.
         if (negado && lida is Resposta.Numeros && lida.valores == m.aConfirmar) return perguntarSeEIsso(m, lida.valores)
         if (respondeu && unidades) return naoEntendi(m, MotivoRuim.NAO_ENTENDI, aviso = Avisos.SO_AS_VEZES)
+        // "Sem cebola" no "10 vezes mesmo?": não vira recado aqui, e o cliente precisa saber disso.
+        if (respondeu && lida is Resposta.Ruim && lida.motivo == MotivoRuim.NAO_ENTENDI && pareceFrase(baloes)) {
+            return naoEntendi(m, lida.motivo, aviso = "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${Avisos.SO_AS_VEZES}")
+        }
         return when (lida) {
             Resposta.Menu -> Passo.MenuPrincipal(m.semPendencia())
             is Resposta.Ruim -> naoEntendi(m, if (umaSo(m, lida.motivo)) MotivoRuim.PASSOU else lida.motivo)
@@ -388,6 +394,13 @@ internal class Motor(private val casa: CasaNoTurno) {
             is Resposta.Numeros ->
                 if (m.tela == Tela.QUANTAS) quantas(m, lida.valores, respondeu, unidades) else mudarQuantidade(m, lida.valores.single(), respondeu, unidades)
         }
+    }
+
+    /** Duas palavras ou mais, sem ser pergunta nem só "não, isso mesmo": é recado, e não um número errado. */
+    private fun pareceFrase(baloes: List<String>): Boolean {
+        val dito = baloes.joinToString(" ").trimEnd()
+        val palavras = nomeSimples(dito).split(NAO_E_LETRA_NEM_NUMERO).filter { p -> p.any { it.isLetter() } }
+        return !dito.endsWith('?') && palavras.size >= 2 && palavras.any { it !in SIM_OU_NAO }
     }
 
     /** A pergunta sai como tela nova: o "10" mandado de novo antes de ele a ler não confirma. */

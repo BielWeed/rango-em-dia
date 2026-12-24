@@ -42,6 +42,15 @@ class QuantasVezesTest {
         }
     }
 
+    @Test fun recadoNaPerguntaDeVezesDizQueNaoAnotou() {
+        for (dito in listOf("sem cebola", "capricha no molho", "não quero cebola", "ok, sem cebola")) {
+            val c = quantas("10 mini coxinhas").diz("10").diz(dito)
+            assertTrue(dito, "Não anotei esse recado. Mande só o número de vezes." in c.texto); assertEquals(dito, listOf(10), c.m.aConfirmar); assertTrue(c.carrinho.isEmpty())
+        }
+        // Uma palavra, pergunta ou só "sim" e "não" juntos não são recado.
+        for (dito in listOf("abc", "sem cebola?", "não quero", "não, sim", "não, isso mesmo")) assertFalse(dito, "Não anotei" in quantas("10 mini coxinhas").diz("10").diz(dito).texto)
+    }
+
     @Test fun quandoPergunta() {
         for ((nome, numeros) in listOf(
             "Hot roll, 8 unidades" to listOf(8, 16), "Combinado 30 pçs" to listOf(10, 30), "10 mini coxinhas" to listOf(10, 99),
