@@ -10,11 +10,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -53,6 +51,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -141,6 +141,8 @@ import java.time.ZoneId
 
 private const val CLOCK_REFRESH_MS = 30_000L
 private val DarkCardDivider = Color(0xFF34373C)
+private const val PESO_DOS_PEDIDOS = 0.9f
+private const val PESO_DO_VENDIDO = 1.2f
 private val SoftPinkBg = Color(0xFFF9E5E9)
 private val SoftWarningBg = Color(0xFFFFF4D6)
 private val SoftWarningText = Color(0xFF8A5A00)
@@ -1528,21 +1530,21 @@ private fun CashierDarkCard(model: CashierCardModel) {
                 NumeroDoCaixa("PEDIDOS HOJE", model.orderCount.toString(), estiloDosPedidos)
                 NumeroDoCaixa("VENDIDO", model.totalText, totalStyle)
             } else {
+                // A linha do meio é desenhada, e não uma caixa com a altura mínima da fileira: em tela estreita o rótulo quebra em duas
+                // linhas, a altura mínima não contava a segunda e o número saía cortado.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
+                        .drawBehind {
+                            val vao = 29.dp.toPx()
+                            val x = (size.width - vao) * PESO_DOS_PEDIDOS / (PESO_DOS_PEDIDOS + PESO_DO_VENDIDO) + vao / 2f
+                            drawLine(DarkCardDivider, Offset(x, 4.dp.toPx()), Offset(x, size.height - 4.dp.toPx()), strokeWidth = 1.dp.toPx())
+                        },
                     verticalAlignment = Alignment.Top,
                 ) {
-                    NumeroDoCaixa("PEDIDOS HOJE", model.orderCount.toString(), estiloDosPedidos, Modifier.weight(0.9f))
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 14.dp, vertical = 4.dp)
-                            .width(1.dp)
-                            .fillMaxHeight()
-                            .background(DarkCardDivider),
-                    )
-                    NumeroDoCaixa("VENDIDO", model.totalText, totalStyle, Modifier.weight(1.2f))
+                    NumeroDoCaixa("PEDIDOS HOJE", model.orderCount.toString(), estiloDosPedidos, Modifier.weight(PESO_DOS_PEDIDOS))
+                    Spacer(modifier = Modifier.width(29.dp))
+                    NumeroDoCaixa("VENDIDO", model.totalText, totalStyle, Modifier.weight(PESO_DO_VENDIDO))
                 }
             }
 
