@@ -763,6 +763,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
         enabled = { authorized() },
         now = { clock() },
         settings = settings,
+        onOwnerNotice = { notice -> OwnerNoticeDelivery.deliver(applicationContext, db, notice) },
     )
 
     private fun replyOutboxIds(batch: OperationalBatch): Set<String> =
@@ -823,7 +824,8 @@ class WhatsAppNotificationService : NotificationListenerService() {
         // "robô desligado" in inbound_events would burn it for good. Leave the database alone; onListenerConnected re-reads
         // the active notifications and they come back through the queue.
         if (!settings.listenerConnected) {
-            // Só a fala da dona entra no banco, e nunca a mensagem do cliente: se a notificação já foi dispensada, a releitura
+            // Só a fala da dona entra no banco, e nunca a mensagem do cliente (salvo a de antes do recado de cancelamento, que já a
+            // respondeu): se a notificação já foi dispensada, a releitura
             // não a traz de volta e a fala se perderia (o robô responderia por cima da dona); se ela só ficou ilegível, a
             // releitura traz a mesma fala, já gravada, que não pausa de novo.
             recordOwnerSpeechOfStaleWork(work)

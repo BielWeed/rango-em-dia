@@ -311,7 +311,7 @@ class OperationalMessageProcessor(
         }
         if (!snapshotCurrent()) {
             // Notificação dispensada ou trocada: o lote não responde, mas a fala do dono nele é fato e precisa pausar a conversa.
-            pauseForOwnerSpeechOfStaleBatch(batch.identityHash, batch.displayLabel, eventsAndCarried.filter { it.own }, currentTime)
+            pauseForOwnerSpeechOfStaleBatch(batch.identityHash, batch.displayLabel, eventsAndCarried, currentTime)
             return@withLock null
         }
         if (!isAndroidSupportedForRobot(sdkInt)) {
@@ -398,35 +398,11 @@ class OperationalMessageProcessor(
             // A casa falou agora: quem manda é a pausa de 1 hora dela.
             return novos.any { !it.own && it.timestamp > binding.automationSince && routable(it) } && novos.none { it.own }
         }
-        /**
-         * O cliente (ou o tempo) devolveu a conversa ao robô e a casa pode não ter lido o recado: "sem cebola" e logo o "0" que o robô sugeriu.
-         * `null`: nada ficou por ler. Sem pedido nenhum, quem mandou "atendente" e depois "0" desistiu de falar (alergia avisa sempre).
-         */
-        suspend fun recadoPorLer(clientId: String?): OwnerNotice? {
-            val aviso = db.dao().humanNoticeRows(batch.identityHash).firstOrNull { it.deduplicationKey.startsWith("handoff:") }?.body
-            val pedido = clientId?.let { db.orders().newestOrderForClient(it) }?.takeIf { currentTime - it.createdAt < RECADO_DE_PEDIDO_MS }
-            // A frase do aviso vem por último: antes dela pode vir o que o cliente precisa saber sobre o recado.
-            if (pedido == null && aviso?.endsWith(TextosDaCasa.ALERGIA) != true) return null
-            return OwnerNotice.PrecisaOlhar(batch.identityHash, AttentionReason.HUMAN, currentTime, pedido?.orderNumber)
-        }
         suspend fun anotaCalado(binding: ConversationBinding?, event: OperationalEvent) {
             val clientId = binding?.takeUnless { it.blocked }?.clientId ?: return
             conversationEngine.anotaSemResponder(db, batch.identityHash, clientId, event.body, event.mediaKind, currentTime)
         }
         val outboxOwnCutoff = activeOwnSpeechCutoff(currentTime)
-        /**
-         * A hora do recado de pedido cancelado que a casa mandou a quem a esperava, ou `null`. Ele ensina "mande 0": a espera acaba e o robô
-         * continua. Com qualquer outra fala da casa no mesmo lote, é ela quem está atendendo e vale a pausa de 1 hora.
-         */
-        suspend fun recadoDaRecusaNaEspera(binding: ConversationBinding, eventos: List<OperationalEvent>, agora: Long): Long? {
-            if (binding.paused || !isWaitingForStore(binding, db.dao().conversation(batch.identityHash)) || soADonaDevolve(binding, agora)) return null
-            val corte = maxOf(effectiveOwnClockMark(binding.automationSince, agora), outboxOwnCutoff)
-            val daCasa = eventos.filter { it.own && it.timestamp > corte && !isEventSeen(it.eventKey) }
-            if (daCasa.any { isHumanOwnSpeech(batch.identityHash, it) }) return null
-            val avisos = daCasa.filter { it.timestamp + 1_000L > (binding.attentionAt ?: 0L) && isManualNotify(batch.identityHash, it.body) }
-            if (avisos.isEmpty() || !avisos.all { isRefusalNotice(batch.identityHash, it.body) }) return null
-            return avisos.maxOf { it.timestamp }.coerceIn(1L, maxOf(1L, agora))
-        }
         // Erro lançado DENTRO da decisão. Vazio num erro ao abrir ou fechar a gravação: aí não se sabe o que gravou, e para tudo.
         var erroDoTurno: Throwable? = null
         var etapa = "ler a conversa"
@@ -477,7 +453,7 @@ class OperationalMessageProcessor(
             val expiredByLoop = loadedBinding != null && !expiredByPause &&
                 loopHandoffExpired(loadedBinding, dao.conversation(batch.identityHash), currentTime)
             val expiredPause = expiredByPause || expiredByLoop
-            val recusadoEm = if (loadedBinding != null && !expiredPause && enabled()) recadoDaRecusaNaEspera(loadedBinding, eventsAndCarried, currentTime) else null
+            val recusadoEm = if (loadedBinding != null && !expiredPause && enabled()) recadoDaRecusaNaEspera(loadedBinding, eventsAndCarried, outboxOwnCutoff, currentTime) else null
             val canAutoResume = expiredPause && wasEnabled && enabled()
             val resumedBinding = if (canAutoResume) {
                 // Mesmo corte do `ownSeen` abaixo: fala anterior à geração (troca de cliente no meio da pausa) não conta.
@@ -504,17 +480,7 @@ class OperationalMessageProcessor(
             } else if (loadedBinding != null && recusadoEm != null) {
                 if (!snapshotCurrent()) throw StaleBatchException()
                 cancelAllPending()
-                // O que o cliente disse antes do recado já teve a resposta da casa: o robô só responde o que vier depois. A alergia dita ali se anota.
-                for (event in eventsAndCarried) {
-                    if (event.own || event.timestamp >= recusadoEm || event.timestamp <= loadedBinding.automationSince || event.timestamp < loadedBinding.lastProcessedAt) continue
-                    if (dao.insertEvent(InboundEventEntity(event.eventKey, currentTime)) != -1L) anotaCalado(loadedBinding, event)
-                }
-                RoomOrderSessionStore.retomarOuApagar(db, batch.identityHash, loadedBinding.clientId, currentTime)
-                // `lastProcessedAt` não anda: o que o cliente escreveu antes do recado e só chegar depois ninguém leu ainda.
-                dao.saveMessagingBinding(loadedBinding.copy(attentionReason = null, attentionAt = null))
-                ownerNotices += OwnerNotice.LeftWaiting(batch.identityHash)
-                // Sem pedido na conta: ela acabou de responder sobre ele. Alergia ainda por ler avisa sempre.
-                recadoPorLer(null)?.let { ownerNotices += it }
+                ownerNotices += encerrarEsperaPelaRecusa(loadedBinding, eventsAndCarried, recusadoEm, currentTime)
                 bindings.get(batch.identityHash)
             } else if (loadedBinding != null && enabled() && esperaEsquecida(loadedBinding, eventsAndCarried, currentTime)) {
                 // Ninguém devolveu a conversa e o cliente voltou horas depois: é assunto novo, e o robô atende de novo.
@@ -522,7 +488,7 @@ class OperationalMessageProcessor(
                 RoomOrderSessionStore.retomarOuApagar(db, batch.identityHash, loadedBinding.clientId, currentTime)
                 dao.saveMessagingBinding(loadedBinding.copy(attentionReason = null, attentionAt = null))
                 ownerNotices += OwnerNotice.LeftWaiting(batch.identityHash)
-                recadoPorLer(loadedBinding.clientId)?.let { ownerNotices += it }
+                recadoPorLer(batch.identityHash, loadedBinding.clientId, currentTime)?.let { ownerNotices += it }
                 bindings.get(batch.identityHash)
             } else {
                 loadedBinding
@@ -1081,7 +1047,7 @@ class OperationalMessageProcessor(
                     // O aviso de quem espera sai da bandeja (ou nem nasce, no mesmo lote). O recado que a casa pode não ter lido fica em outro.
                     ownerNotices.removeAll { it is OwnerNotice.StoreRequested && it.conversationId == batch.identityHash }
                     ownerNotices += OwnerNotice.LeftWaiting(batch.identityHash)
-                    recadoPorLer(clientId)?.let { ownerNotices += it }
+                    recadoPorLer(batch.identityHash, clientId, currentTime)?.let { ownerNotices += it }
                     humanNoticeId = null
                     lastReply = null
                     leftWaiting = true
@@ -1293,7 +1259,7 @@ class OperationalMessageProcessor(
             // A transação desfeita levou junto a pausa da fala da dona que estava nela. A fala é um fato que não depende de o lote
             // valer (a notificação sumiu no meio): sem gravá-la, uma queda do serviço (a fila é só RAM) deixa o robô responder
             // por cima da dona na próxima mensagem. É a mesma gravação do ramo "notificação já sumiu" mais acima.
-            pauseForOwnerSpeechOfStaleBatch(batch.identityHash, batch.displayLabel, eventsAndCarried.filter { it.own }, currentTime)
+            pauseForOwnerSpeechOfStaleBatch(batch.identityHash, batch.displayLabel, eventsAndCarried, currentTime)
             TransactionOutcome.Nothing
         } catch (erro: Throwable) {
             // Só a decisão se isola. O que vem antes da gravação (`observe`, agenda, cozinha), a própria gravação e o envio param tudo,
@@ -1316,7 +1282,8 @@ class OperationalMessageProcessor(
             unsentConfirmationIds.clear()
             unsentConfirmationClientId = null
             val entregue = try {
-                pauseForOwnerSpeechOfStaleBatch(batch.identityHash, batch.displayLabel, eventsAndCarried.filter { it.own }, currentTime)
+                // O turno deu erro e a conversa vai para a casa: o recado da recusa não encerra a espera aqui.
+                gravarFalaDaCasa(batch.identityHash, batch.displayLabel, eventsAndCarried, currentTime, encerraEspera = false)
                 entregarACasa(batch, events, currentTime) { cancelAllPending() }
             } catch (falha: StackOverflowError) {
                 throw ErroNaConversa.paraTudo(falha)
@@ -1945,6 +1912,50 @@ class OperationalMessageProcessor(
         }
     }
 
+    /**
+     * O cliente (ou o tempo) devolveu a conversa ao robô e a casa pode não ter lido o recado: "sem cebola" e logo o "0" que o robô sugeriu.
+     * `null`: nada ficou por ler. Sem pedido nenhum, quem mandou "atendente" e depois "0" desistiu de falar (alergia avisa sempre).
+     */
+    private suspend fun recadoPorLer(conversationId: String, clientId: String?, agora: Long): OwnerNotice? {
+        val aviso = db.dao().humanNoticeRows(conversationId).firstOrNull { it.deduplicationKey.startsWith("handoff:") }?.body
+        val pedido = clientId?.let { db.orders().newestOrderForClient(it) }?.takeIf { agora - it.createdAt < RECADO_DE_PEDIDO_MS }
+        // A frase do aviso vem por último: antes dela pode vir o que o cliente precisa saber sobre o recado.
+        if (pedido == null && aviso?.endsWith(TextosDaCasa.ALERGIA) != true) return null
+        return OwnerNotice.PrecisaOlhar(conversationId, AttentionReason.HUMAN, agora, pedido?.orderNumber)
+    }
+
+    /**
+     * A hora do recado de pedido cancelado que a casa mandou a quem a esperava, ou `null`. Ele ensina "mande 0": a espera acaba e o robô
+     * continua. Com qualquer outra fala da casa no mesmo lote, é ela quem está atendendo e vale a pausa de 1 hora.
+     */
+    private suspend fun recadoDaRecusaNaEspera(binding: ConversationBinding, eventos: List<OperationalEvent>, outboxOwnCutoff: Long, agora: Long): Long? {
+        val id = binding.conversationId
+        if (binding.paused || !isWaitingForStore(binding, db.dao().conversation(id)) || soADonaDevolve(binding, agora)) return null
+        val corte = maxOf(effectiveOwnClockMark(binding.automationSince, agora), outboxOwnCutoff)
+        val daCasa = eventos.filter { it.own && it.timestamp > corte && !isEventSeen(it.eventKey) }
+        if (daCasa.any { isHumanOwnSpeech(id, it) }) return null
+        val avisos = daCasa.filter { it.timestamp + 1_000L > (binding.attentionAt ?: 0L) && isManualNotify(id, it.body) }
+        if (avisos.isEmpty() || !avisos.all { isRefusalNotice(id, it.body) }) return null
+        return avisos.maxOf { it.timestamp }.coerceIn(1L, maxOf(1L, agora))
+    }
+
+    /** O recado de [recadoDaRecusaNaEspera] acaba com a espera, sem pausa. Roda na transação de quem chama; os avisos saem depois de ela gravar. */
+    private suspend fun encerrarEsperaPelaRecusa(binding: ConversationBinding, eventos: List<OperationalEvent>, recusadoEm: Long, agora: Long): List<OwnerNotice> {
+        val dao = db.dao()
+        val id = binding.conversationId
+        // O que o cliente disse antes do recado já teve a resposta da casa: o robô só responde o que vier depois. A alergia dita ali se anota.
+        for (event in eventos) {
+            if (event.own || event.timestamp >= recusadoEm || event.timestamp <= binding.automationSince || event.timestamp < binding.lastProcessedAt) continue
+            if (dao.insertEvent(InboundEventEntity(event.eventKey, agora)) == -1L) continue
+            binding.clientId?.let { conversationEngine.anotaSemResponder(db, id, it, event.body, event.mediaKind, agora) }
+        }
+        RoomOrderSessionStore.retomarOuApagar(db, id, binding.clientId, agora)
+        // `lastProcessedAt` não anda: o que o cliente escreveu antes do recado e só chegar depois ninguém leu ainda.
+        dao.saveMessagingBinding(binding.copy(attentionReason = null, attentionAt = null))
+        // Sem pedido na conta: a casa acabou de responder sobre ele. Alergia ainda por ler avisa sempre.
+        return listOfNotNull(OwnerNotice.LeftWaiting(id), recadoPorLer(id, null, agora))
+    }
+
     private suspend fun isRefusalNotice(conversationId: String, body: String): Boolean {
         val normalized = normalizeBody(body)
         return db.dao().outboxForConversation(conversationId, ROBOT_ECHO_LOOKBACK).any { row ->
@@ -2053,13 +2064,31 @@ class OperationalMessageProcessor(
      * ficou ilegível, mas gravar é seguro nos dois casos. Dispensada, a fala não volta na releitura e sem isto se perderia;
      * ilegível, a releitura traz a mesma fala já gravada, que não pausa de novo, e a conversa já está pausada como o caminho
      * normal a deixaria. Nunca responde. Repetir é seguro: o evento gravado não pausa duas vezes.
+     * O recado de pedido cancelado, sozinho, encerra a espera em vez de pausar, como no caminho normal ([recadoDaRecusaNaEspera]). A próxima
+     * leitura já o encontra visto: sem isto, o "0" e o "já fiz o pix" que viessem depois dele ficariam mudos.
      */
     private suspend fun pauseForOwnerSpeechOfStaleBatch(
         conversationId: String,
         displayLabel: String,
-        ownEvents: List<OperationalEvent>,
+        events: List<OperationalEvent>,
         currentTime: Long,
+    ) = try {
+        gravarFalaDaCasa(conversationId, displayLabel, events, currentTime, encerraEspera = true)
+    } catch (_: EsperaNaoEncerrada) {
+        // Defeito só desta conversa (o carrinho dela não se lê): grava a fala, e o cliente segue na lista de quem espera a casa.
+        gravarFalaDaCasa(conversationId, displayLabel, events, currentTime, encerraEspera = false)
+    }
+
+    private class EsperaNaoEncerrada(causa: Throwable) : Exception(causa)
+
+    private suspend fun gravarFalaDaCasa(
+        conversationId: String,
+        displayLabel: String,
+        events: List<OperationalEvent>,
+        currentTime: Long,
+        encerraEspera: Boolean,
     ) {
+        val ownEvents = events.filter { it.own }
         // Robô desligado ou em pausa global não impede gravar a pausa da conversa (o caminho normal grava). Com o ouvinte
         // caído o caminho normal NÃO grava, mas aqui sim: esperar a releitura da bandeja perderia a fala de uma notificação
         // já dispensada.
@@ -2067,7 +2096,9 @@ class OperationalMessageProcessor(
         val outboxOwnCutoff = activeOwnSpeechCutoff(currentTime)
         val unsentConfirmationIds = mutableListOf<String>()
         var unsentConfirmationClientId: String? = null
+        val avisos = mutableListOf<OwnerNotice>()
         db.withTransaction {
+            avisos.clear()
             unsentConfirmationIds.clear()
             unsentConfirmationClientId = null
             val dao = db.dao()
@@ -2088,6 +2119,10 @@ class OperationalMessageProcessor(
             )
             val pausedAt = binding?.let { effectiveOwnClockMark(it.pausedAt, currentTime) } ?: 0L
             val alreadyPaused = binding?.paused == true
+            // Com o robô desligado a conversa segue com a casa, como no caminho normal; ouvinte caído não é desligamento.
+            val recusadoEm = binding?.takeIf { encerraEspera }
+                ?.let { recadoDaRecusaNaEspera(it, ownEvents, outboxOwnCutoff, currentTime) }
+                ?.takeIf { enabled() || listenerDroppedWhileOn() }
             var ownerSpoke = false
             var ownerSpokeAt = 0L
             for (event in ownEvents) {
@@ -2100,7 +2135,7 @@ class OperationalMessageProcessor(
                     ownerSpokeAt = maxOf(ownerSpokeAt, event.timestamp)
                 }
             }
-            if (ownerSpoke) {
+            if (ownerSpoke || recusadoEm != null) {
                 // `pause()` / `cancelPendingOutbox()` cancela toda a fila PENDING da conversa: recolhe antes as confirmações de pedido
                 // ainda não avisadas e cujo pedido segue de pé para a loja saber, uma vez só, que ela não saiu.
                 val unwarned = dao.pendingConfirmations(conversationId).filter {
@@ -2109,6 +2144,14 @@ class OperationalMessageProcessor(
                 val paused = if (binding == null) {
                     dao.saveMessagingBinding(ownerPausedBinding(conversationId, displayLabel, ownerSpokeAt, currentTime))
                     dao.cancelPendingOutbox(conversationId)
+                    true
+                } else if (recusadoEm != null) {
+                    dao.cancelPendingOutbox(conversationId)
+                    avisos += try {
+                        encerrarEsperaPelaRecusa(binding, events, recusadoEm, currentTime)
+                    } catch (erro: Throwable) {
+                        throw if (ErroNaConversa.soDestaConversa(erro)) EsperaNaoEncerrada(erro) else erro
+                    }
                     true
                 } else {
                     ConversationBindings(db).pause(conversationId, now = ownPauseAt(ownerSpokeAt, currentTime, binding.pausedAt))
@@ -2119,6 +2162,7 @@ class OperationalMessageProcessor(
                 }
             }
         }
+        deliverOwnerNotices(avisos)
         if (unsentConfirmationIds.isNotEmpty()) {
             recordUnsentConfirmationWarning(
                 unsentConfirmationClientId?.takeIf { it.isNotBlank() },
@@ -2146,7 +2190,8 @@ class OperationalMessageProcessor(
                 .toList()
                 // Teto de 25: ficam as MAIS RECENTES (a última fala da dona é a que conta; ver a mesma regra em [process]).
                 .takeLast(25)
-            pauseForOwnerSpeechOfStaleBatch(batch.identityHash, batch.displayLabel, own, currentTime)
+            val doCliente = batch.events.filter { !it.own && it.eventKey.isNotBlank() && it.body.isNotBlank() && it.body.length <= 4096 && it.timestamp in 1..currentTime }.sortedBy { it.timestamp }
+            pauseForOwnerSpeechOfStaleBatch(batch.identityHash, batch.displayLabel, own + doCliente, currentTime)
         }
     }
 

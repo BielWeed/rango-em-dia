@@ -36,9 +36,11 @@ import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.messaging.ConversationBindings
 import com.barberflow.app.messaging.FakeMessagingAdapter
+import com.barberflow.app.messaging.InboundConversationEngine
 import com.barberflow.app.messaging.ManualNotifyEcho
 import com.barberflow.app.messaging.MediaKind
 import com.barberflow.app.messaging.MessagingAdapter
+import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.OperationalBatch
 import com.barberflow.app.messaging.OperationalEvent
 import com.barberflow.app.messaging.OperationalIdentitySource
@@ -1011,6 +1013,78 @@ class RestauranteWhatsAppTest {
         now += 2_000L
         assertEquals(SendResult.Sent, processor().process(batch(event("já fiz o pix", time = recado.timestamp - 1_000L), recado)))
         assertTrue(isWaitingForStoreNow(db, chat)); assertTrue(avisos.any { it is OwnerNotice.StoreRequested })
+    }
+
+    /** Processador que já não acha na bandeja a notificação do lote: [confere] diz o que ele encontra a cada conferência. */
+    private fun semNotificacao(ligado: Boolean = true, settings: MessagingSettings? = null, confere: () -> Boolean = { false }) = OperationalMessageProcessor(
+        db = db, adapter = fake, enabled = { ligado }, now = { now }, settings = settings, snapshotCurrent = { confere() }, onOwnerNotice = { avisos += it },
+    )
+
+    @Test
+    fun `message that replaces the notification of the refusal message is still answered`() = runBlocking<Unit> {
+        // A notificação muda antes de o robô começar, ou já com a gravação em curso.
+        for (conferenciasBoas in 0..2) {
+            if (conferenciasBoas == 0) seedCasaDaPraca()
+            reachSummary(); say("1"); assertHouseCalled("manda talher por favor"); avisos.clear()
+            val recado = casaRecusa()
+            now += 1_000L; val poxa = event("poxa")
+            var conferencias = 0
+            assertNull(semNotificacao { conferencias++ < conferenciasBoas }.process(batch(recado, poxa)))
+            assertFalse("a espera acaba ($conferenciasBoas)", isWaitingForStoreNow(db, chat))
+            assertFalse(requireNotNull(bindings.get(chat)).paused)
+            assertTrue("sai da bandeja", avisos.any { it is OwnerNotice.LeftWaiting }); avisos.clear()
+            now += 1_000L
+            assertEquals(SendResult.Sent, processor().process(batch(recado, poxa, event("já fiz o pix"))))
+            assertTrue("a casa é chamada ($conferenciasBoas)", isWaitingForStoreNow(db, chat)); assertTrue(avisos.any { it is OwnerNotice.StoreRequested })
+            say("0")
+        }
+    }
+
+    @Test
+    fun `refusal message in a dismissed notification ends the wait`() = runBlocking<Unit> {
+        pedidoEsperandoACasa()
+        semNotificacao().recordOwnerSpeechOfStaleBatch(batch(casaRecusa()))
+        assertFalse(isWaitingForStoreNow(db, chat)); assertFalse(requireNotNull(bindings.get(chat)).paused)
+        assertTrue(avisos.any { it is OwnerNotice.LeftWaiting })
+        assertEquals(SendResult.Sent, say("0"))
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("1 Fazer pedido"))
+    }
+
+    @Test
+    fun `refusal message seen with the listener down ends the wait but not with the robot off`() = runBlocking<Unit> {
+        pedidoEsperandoACasa()
+        semNotificacao(ligado = false).recordOwnerSpeechOfStaleBatch(batch(casaRecusa()))
+        assertTrue("robô desligado: a conversa continua com a casa", isWaitingForStoreNow(db, chat))
+        say("0"); reachSummary(); say("1"); assertHouseCalled("manda talher por favor")
+        val settings = MessagingSettings(context).apply { clearLocalData(); operationalEnabled = true; paused = false; setListenerConnected(false) }
+        try {
+            semNotificacao(ligado = false, settings = settings).recordOwnerSpeechOfStaleBatch(batch(casaRecusa()))
+        } finally {
+            settings.clearLocalData()
+        }
+        assertFalse(isWaitingForStoreNow(db, chat))
+    }
+
+    /** Fora do turno, um erro solto para o robô para todos os clientes: o defeito de uma conversa só não pode chegar lá. */
+    @Test
+    fun `defect in one conversation does not stop the robot when the refusal message is gone from the tray`() = runBlocking<Unit> {
+        pedidoEsperandoACasa()
+        now += 1_000L; val antes = event("sou alérgica a camarão")
+        val comDefeito = object : InboundConversationEngine by ProductionOrderEngine {
+            override suspend fun anotaSemResponder(db: AppDatabase, conversationId: String, clientId: String, body: String, mediaKind: MediaKind, now: Long) = error("defeito")
+        }
+        OperationalMessageProcessor(db, fake, { true }, { now }, conversationEngine = comDefeito, onOwnerNotice = { avisos += it })
+            .recordOwnerSpeechOfStaleBatch(batch(antes, casaRecusa()))
+        assertTrue("continua na lista de quem espera a casa", isWaitingForStoreNow(db, chat)); assertTrue(avisos.isEmpty())
+    }
+
+    @Test
+    fun `house speech next to the refusal message in a dismissed notification still pauses`() = runBlocking<Unit> {
+        pedidoEsperandoACasa()
+        val recado = casaRecusa()
+        now += 1_000L
+        semNotificacao().recordOwnerSpeechOfStaleBatch(batch(recado, event("mas tenho strogonoff, quer?", own = true)))
+        assertTrue(requireNotNull(bindings.get(chat)).paused)
     }
 
     @Test
