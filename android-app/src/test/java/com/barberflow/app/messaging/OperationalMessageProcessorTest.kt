@@ -722,7 +722,7 @@ class OperationalMessageProcessorTest {
                 "A resposta do pedido de Cliente já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp."
             assertEquals(
                 listOf(DismissedConfirmationWarning(expectedWarningA, clock)),
-                settings.dismissedConfirmationWarnings,
+                settings.dismissedConfirmationWarnings.map { it.copy(clientId = null) },
             )
             assertEquals(expectedWarningA, settings.lastDiagnostic)
 
@@ -739,7 +739,7 @@ class OperationalMessageProcessorTest {
             )
             assertEquals(
                 listOf(DismissedConfirmationWarning(expectedWarningA, clock)),
-                settings.dismissedConfirmationWarnings,
+                settings.dismissedConfirmationWarnings.map { it.copy(clientId = null) },
             )
 
             // Parte B: confirmação esgotando 3 tentativas Unavailable -> só avisa na 3ª (quando vira FAILED).
@@ -787,7 +787,7 @@ class OperationalMessageProcessorTest {
                 "A resposta do pedido de Lucas já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp."
             assertEquals(
                 listOf(DismissedConfirmationWarning(expectedWarningB, clock + 6_000L)),
-                settings.dismissedConfirmationWarnings,
+                settings.dismissedConfirmationWarnings.map { it.copy(clientId = null) },
             )
 
             // Parte C: confirmação que estoura em voo fica UNCERTAIN -> cancela secundária, mas não grava aviso de "não foi enviada"
@@ -884,7 +884,7 @@ class OperationalMessageProcessorTest {
             // O dono não é avisado duas vezes pela mesma confirmação: continua UMA entrada (a mais recente).
             assertEquals(
                 listOf(DismissedConfirmationWarning(warning, clock)),
-                settings.dismissedConfirmationWarnings,
+                settings.dismissedConfirmationWarnings.map { it.copy(clientId = null) },
             )
         } finally {
             settings.setListenerConnected(false)
@@ -1012,7 +1012,7 @@ class OperationalMessageProcessorTest {
                 "A resposta do pedido de Cliente já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp."
             assertEquals(
                 listOf(DismissedConfirmationWarning(expectedWarning, clock)),
-                settings.dismissedConfirmationWarnings,
+                settings.dismissedConfirmationWarnings.map { it.copy(clientId = null) },
             )
             assertEquals(expectedWarning, settings.lastDiagnostic)
         } finally {

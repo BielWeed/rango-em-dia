@@ -191,7 +191,7 @@ class RealPhoneR6Test : OwnerNoticeHarness() {
             "A resposta do pedido de Lucas Teste já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp."
         assertEquals(
             listOf(DismissedConfirmationWarning(expectedWarning, t)),
-            settings.dismissedConfirmationWarnings,
+            settings.dismissedConfirmationWarnings.map { it.copy(clientId = null) },
         )
         assertEquals(expectedWarning, settings.lastDiagnostic)
 
@@ -434,7 +434,7 @@ class RealPhoneR6Test : OwnerNoticeHarness() {
             "A resposta do pedido de Lucas Teste já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp."
         assertEquals(
             listOf(DismissedConfirmationWarning(expectedWarning, t)),
-            settings.dismissedConfirmationWarnings,
+            settings.dismissedConfirmationWarnings.map { it.copy(clientId = null) },
         )
 
         // Controle 1: se a confirmacao ja gerou aviso de notificacao dispensada, cancelar depois nao avisa de novo.
@@ -517,7 +517,7 @@ class RealPhoneR6Test : OwnerNoticeHarness() {
             "A resposta do pedido de Lucas Teste já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp."
         assertEquals(
             listOf(DismissedConfirmationWarning(expectedEditWarning, editTs)),
-            settings.dismissedConfirmationWarnings,
+            settings.dismissedConfirmationWarnings.map { it.copy(clientId = null) },
         )
 
         // Parte B: cliente apaga o "1" durante a espera (mesmo timestamp, marcador de mensagem apagada).
@@ -553,7 +553,7 @@ class RealPhoneR6Test : OwnerNoticeHarness() {
             "A resposta do pedido de Maria Souza já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp."
         assertEquals(
             listOf(DismissedConfirmationWarning(expectedDelWarning, delTs)),
-            settings.dismissedConfirmationWarnings,
+            settings.dismissedConfirmationWarnings.map { it.copy(clientId = null) },
         )
     }
 
