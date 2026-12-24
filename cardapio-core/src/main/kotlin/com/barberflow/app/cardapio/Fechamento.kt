@@ -403,7 +403,9 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val agora = reexibir(p.copy(montagem = p.montagem.copy(lidos = emptyList()))) as? Andamento.Falar ?: return null
         val mesmaLista = agora.pedido.parte == p.parte && agora.pedido.mostrados == p.mostrados && agora.pedido.montagem.mostrados == p.montagem.mostrados
         if (agora.refeita || !mesmaLista) return null
-        val nomes = agora.fala.opcoes.map { nomeSimples(it.texto.substringBefore(", ").removeSuffix(SO_SOZINHO).removeSuffix(" ✓")) }
+        // O nome que a casa cadastrou vale inteiro: "calabresa" não é a "Calabresa, cebola e azeitona". Só onde o robô acrescenta algo depois
+        // do nome ("G, até 2 misturas", bairro e taxa, "Dinheiro, sem troco") ele acaba na vírgula.
+        val nomes = agora.fala.opcoes.map { comoSeDiz(it.nome ?: it.texto.substringBefore(", ").removeSuffix(SO_SOZINHO).removeSuffix(" ✓")) }
         val temOutraPagina = (if (p.parte == Parte.MONTANDO) p.montagem.mostrados else p.mostrados).any { it == MAIS || it == ANTES }
         // "Abertas" sozinho, na lista de categorias, é "Esfirras abertas". Com "?" é pergunta de horário.
         if (p.parte == Parte.MONTANDO && escrito in ABERTA_OU_FECHADA && '?' !in balao) {
@@ -412,14 +414,15 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                 .singleOrNull()?.let { return "${it + 1}" }
         }
         // Só o preço sai: "Dinheiro, sem troco" e "Cebola, na calabresa" perdem o sentido cortados na vírgula.
-        val cheios = agora.fala.opcoes.map { o -> semVirgula(nomeSimples(o.texto.lineSequence().first().substringBefore(", R$").substringBefore(", + R$").removeSuffix(" ✓"))) }
-        cheios.indices.filter { cheios[it] == semVirgula(escrito) }.singleOrNull()?.let { return "${it + 1}" }
+        val cheios = agora.fala.opcoes.map { o -> comoSeDiz(o.texto.lineSequence().first().substringBefore(", R$").substringBefore(", + R$").removeSuffix(" ✓")) }
+        cheios.indices.filter { cheios[it] == comoSeDiz(escrito) }.singleOrNull()?.let { return "${it + 1}" }
         jeitoDeDizer(p.parte, escrito)?.let { comeco -> cheios.indices.filter { cheios[it].startsWith(comeco) }.singleOrNull()?.let { return "${it + 1}" } }
         if (p.parte == Parte.MONTANDO) simOuNaoNaMontagem(p.montagem.mostrados, agora.fala.titulo.orEmpty(), escrito)?.let { return it }
         // "Quero calabresa", "me vê a grande": o que vale é o nome. Primeiro como veio, porque "A moda da casa" também começa com "a".
         // Na lista do que tirar, "quero cebola" é o contrário de escolher a cebola.
         val semVerbo = if (p.parte == Parte.MONTANDO && (p.montagem.tela == Tela.INGREDIENTES || p.montagem.acao != null)) escrito else escrito.replace(QUERO, "")
-        for (nome in listOf(escrito, semVerbo, semVerbo.replace(ARTIGO, "")).distinct()) {
+        val ditos = listOf(escrito, semVerbo, semVerbo.replace(ARTIGO, "")).map(::comoSeDiz).distinct()
+        for (nome in ditos) {
             val soInteiro = nome.length < 3 || p.parte == Parte.BAIRRO || temOutraPagina
             val achados = nomes.indices.filter { nomes[it] == nome }.ifEmpty { if (soInteiro) emptyList() else nomes.indices.filter { nomes[it].startsWith("$nome ") } }
             if (achados.isNotEmpty()) return achados.singleOrNull()?.let { "${it + 1}" }
@@ -665,7 +668,8 @@ internal fun nomeSimples(texto: String): String =
     java.text.Normalizer.normalize(texto.lowercase(), java.text.Normalizer.Form.NFD).filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
         .replace(ESPACOS, " ").trim { !it.isLetterOrDigit() }
 
-private fun semVirgula(texto: String) = texto.replace(",", "")
+/** Como se compara o nome de uma opção com o que ele escreveu: sem a vírgula. */
+private fun comoSeDiz(texto: String) = nomeSimples(texto).replace(",", "")
 private val NAO = setOf("nao", "nao quero", "nao precisa", "nao obrigado", "nao obrigada", "nao, obrigado", "nao, obrigada")
 private val SIM = setOf("sim", "certo", "está certo", "esta certo", "isso")
 private val CONFIRMA = setOf("confirmar", "confirmo", "confirma", "confirmado", "pode confirmar")
