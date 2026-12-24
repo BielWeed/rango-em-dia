@@ -5,7 +5,7 @@ enum class EmPalavras { PEDIR, REPETIR, PESSOA, RECADO }
 
 private const val BAIRROS_NA_RESPOSTA = 8
 private val PEDIR_CLARO = Regex("\\b(cardapio|(fazer|faco) (um |o |meu )?(outro |novo )?pedido|(quero|queria) (um )?(outro|novo) pedido|(quero|queria|gostaria de|posso|vou|vim) (pedir|comprar))\\b")
-private val PEDIR_TALVEZ = Regex("\\b(quero|queria|gostaria|pedir|pedido|comprar|encomendar|tem|preco|precos|valor|valores|quanto|qual|quais|sabores|fome|manda|me ve|vou querer)\\b")
+private val PEDIR_TALVEZ = Regex("\\b(quero|queria|gostaria|pedir|pedido|comprar|encomendar|tem|vendem?|preco|precos|valor|valores|quanto|qual|quais|sabores|fome|manda|me ve|vou querer)\\b")
 private val MUDANCA = Regex("\\b(tir(a|ar|arem|em|e)|troc(a|ar|arem|quem|que)|mud(a|ar|arem|em|e)|alter(a|ar|arem|em|e)|sem)\\b")
 /** Correção de número ou endereço passado no pedido: "errei o número, é 125", "o endereço certo é Rua Nova, 45". */
 private val CORRECAO = Regex("\\b(err(ei|amos) (o |a |no |na |meu |minha )?(numero|endereco|rua|casa|bairro|bloco|ap\\w*|cep|complemento|referencia)|endereco (certo|errado|novo))\\b")
@@ -441,10 +441,13 @@ private fun dizQuantos(dito: String, loja: LojaNoTurno): Boolean {
 fun corrigeOPrato(dito: String, loja: LojaNoTurno): Boolean {
     if (cobraOuNegaOPrato(dito, loja)) return true
     if ('?' in dito || ehPergunta(dito) || ELOGIA.containsMatchIn(dito)) return false
-    val frase = semHifen(dito).replace(",", " ").replace(Regex(" +"), " ")
+    val frase = semHifen(dito).replace(Regex(" +"), " ")
+    // "Quero marmita, era só isso" fecha um pedido novo. "X-bacon, era sem cebola" corrige o que já foi.
+    val pausa = if (QUER_ALGO.containsMatchIn(frase)) "" else ",?"
     return ERA.containsMatchIn(frase) && nomesDoPedido(loja).flatMap { listOf(it, it.replace(" ", "")) }.filter { it.length >= 4 }.any { nome ->
         val prato = "\\b${Regex.escape(nome)}s?\\b"
-        Regex("\\beram?( \\w+){0,3}? $prato|$prato( \\w+){0,2}? eram?\\b").containsMatchIn(frase)
+        Regex("\\beram?( (?!quero\\b|queria\\b)\\w+){0,3}? $prato").containsMatchIn(frase) ||
+            Regex("(?:(\\bquero|\\bqueria)\\b[^,]*)?$prato(?: \\w+){0,2}?$pausa eram?\\b(?! so isso)").findAll(frase).any { it.groupValues[1].isEmpty() }
     }
 }
 
@@ -455,13 +458,14 @@ private fun cobraOuNegaOPrato(dito: String, loja: LojaNoTurno): Boolean {
     val pergunta = '?' in dito || ehPergunta(dito)
     return nomesDoPedido(loja).flatMap { listOf(it, it.replace(" ", "")) }.distinct().any { nome ->
         val prato = "\\b${Regex.escape(nome)}s?\\b"
-        Regex("^e (cade )?(o|a|os|as) (meus?|minhas?)? ?$prato$TAMANHO_DITO\\W*$").matches(frase) ||
+        Regex("^e (cade )?((o|a|os|as) ((meus?|minhas?) )?|(meus?|minhas?) )$prato$TAMANHO_DITO\\W*$").matches(frase) ||
             Regex("\\bnao (e|eh|era) ((o|a|os|as|um|uma|esse|essa|meu|minha) ){0,2}$prato").containsMatchIn(frase) ||
             Regex("$prato$TAMANHO_DITO nao (e|eh|era)\\b" + if (pergunta) "\\W*$" else "").containsMatchIn(frase)
     }
 }
+private val QUER_ALGO = Regex("\\b(quero|queria)\\b")
 private const val TAMANHO_DITO = "( (p|m|g|gg|pequen[oa]s?|medi[oa]s?|grandes?))?"
-private val COBRA_OU_NEGA = Regex("^e (cade )?(o|a|os|as) |\\bnao (e|eh|era)\\b")
+private val COBRA_OU_NEGA = Regex("^e (cade )?(o|a|os|as|meus?|minhas?) |\\bnao (e|eh|era)\\b")
 
 /** Hífen vale espaço, e nome de duas palavras também se escreve junto ("xtudo"). */
 internal fun citado(dito: String, nome: String): Boolean {
