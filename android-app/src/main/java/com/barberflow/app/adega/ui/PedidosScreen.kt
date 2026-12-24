@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,6 +60,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -302,6 +304,16 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
 
     var showClosedToday by rememberSaveable { mutableStateOf(false) }
     var aceitouEm by remember { mutableStateOf<Long?>(null) }
+    // Pedido que chegou com a tela aberta -> a hora em que apareceu. Os que já estavam na primeira leitura ficam sem hora.
+    val apareceuEm = remember { mutableMapOf<String, Long?>() }
+    var filaLida by remember { mutableStateOf(false) }
+    SideEffect {
+        if (ordersReady) {
+            val agora = SystemClock.elapsedRealtime()
+            for (entry in board.queue) if (entry.order.id !in apareceuEm) apareceuEm[entry.order.id] = agora.takeIf { filaLida }
+            filaLida = true
+        }
+    }
     // Guarda QUAL dia está aberto: se ele sair da linha, o próximo dia não abre sozinho.
     var diaAberto by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedOrderId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -322,6 +334,26 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         }
         if (showPauseDialog && situacao != SituacaoNaTela.ABERTA) {
             showPauseDialog = false
+        }
+    }
+
+    fun abrirCasa() {
+        if (!host.busy) host.execute {
+            finishDespiteRotation {
+                casaRepo.abrir()
+                val guardado = casaRepo.cardapio() as? Guardado.Pronto
+                val agora = Instant.ofEpochMilli(pedidosNowEpochMs())
+                val fuso = resolveStoreTimeZone(db)
+                val abertaAgora = guardado != null &&
+                    momento(
+                        guardado.cardapio.cardapios,
+                        guardado.turnos,
+                        CasaAgora(),
+                        agora,
+                        fuso,
+                    ).estado == EstadoDaCasa.ABERTA
+                if (abertaAgora) "Casa aberta." else "Casa liberada. Abre no próximo horário."
+            }
         }
     }
 
@@ -389,23 +421,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                         SituacaoNaTela.ABERTA,
                         SituacaoNaTela.PAUSADA,
                         SituacaoNaTela.FORA_DO_HORARIO -> showCloseDialog = true
-                        SituacaoNaTela.FECHADA_PELA_CASA -> host.execute {
-                            finishDespiteRotation {
-                                casaRepo.abrir()
-                                val guardado = casaRepo.cardapio() as? Guardado.Pronto
-                                val agora = Instant.ofEpochMilli(pedidosNowEpochMs())
-                                val fuso = resolveStoreTimeZone(db)
-                                val abertaAgora = guardado != null &&
-                                    momento(
-                                        guardado.cardapio.cardapios,
-                                        guardado.turnos,
-                                        CasaAgora(),
-                                        agora,
-                                        fuso,
-                                    ).estado == EstadoDaCasa.ABERTA
-                                if (abertaAgora) "Casa aberta." else "Casa liberada. Abre no próximo horário."
-                            }
-                        }
+                        SituacaoNaTela.FECHADA_PELA_CASA -> abrirCasa()
                         SituacaoNaTela.SEM_CARDAPIO,
                         SituacaoNaTela.CARDAPIO_ESTRAGADO,
                         null -> Unit
@@ -479,6 +495,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     onPrazoNormal = {
                         if (!host.busy) host.execute { finishDespiteRotation { casaRepo.voltarAoPrazoNormal(); "Prazo de volta ao normal." } }
                     },
+                    onAbrir = { abrirCasa() },
                     onVoltar = {
                         if (!host.busy) {
                             host.execute {
@@ -549,7 +566,9 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     onOpenSheet = { selectedOrderId = order.id },
                     onAccept = {
                         // O pedido aceito desce e o seguinte sobe para o mesmo lugar: o segundo toque da pressa não pode aceitar quem ninguém leu.
-                        if (!toqueRepetido(SystemClock.elapsedRealtime(), aceitouEm)) host.execute {
+                        // E o que acabou de chegar empurra a fila: o dedo que descia em outro cartão cairia no "Aceitar" dele.
+                        val agora = SystemClock.elapsedRealtime()
+                        if (!toqueRepetido(agora, aceitouEm) && !toqueRepetido(agora, apareceuEm[order.id])) host.execute {
                             // Girar no meio não pode deixar o pedido aceito sem a cozinha receber: grava e manda até o fim.
                             val result = finishDespiteRotation {
                                 val moved = orderStore.moveStatus(
@@ -787,7 +806,7 @@ private fun StatusChipsRow(
 ) {
     val robotActive = robotStatus?.isActive == true
     val robotLabel = if (robotActive) "Robô atendendo" else "Robô parado"
-    val robotDotColor = if (robotActive) BarberColors.Ok else MaterialTheme.colorScheme.primary
+    val robotDotColor = if (robotActive) BarberColors.Ok else MaterialTheme.colorScheme.error
 
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -903,6 +922,7 @@ private fun CasaStatusCard(
     onAtrasar: (Int) -> Unit,
     onPrazoNormal: () -> Unit,
     onVoltar: () -> Unit,
+    onAbrir: () -> Unit,
 ) {
     val cores = MaterialTheme.colorScheme
     val empilhar = LocalDensity.current.fontScale > 1.5f
@@ -928,11 +948,11 @@ private fun CasaStatusCard(
         semRecebimento -> cores.error
         else -> cores.onSurfaceVariant
     }
-    val temAcao = estado.situacao == SituacaoNaTela.ABERTA || estado.situacao == SituacaoNaTela.PAUSADA
+    val temAcao = estado.situacao in setOf(SituacaoNaTela.ABERTA, SituacaoNaTela.PAUSADA, SituacaoNaTela.FECHADA_PELA_CASA)
 
     val blocoTexto: @Composable () -> Unit = {
         Column(
-            modifier = if (estado.situacao == SituacaoNaTela.PAUSADA && !empilhar) Modifier.padding(end = 12.dp) else Modifier,
+            modifier = if (estado.situacao != SituacaoNaTela.ABERTA && temAcao && !empilhar) Modifier.padding(end = 12.dp) else Modifier,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
@@ -967,8 +987,8 @@ private fun CasaStatusCard(
                     textAlign = TextAlign.Center,
                 )
             }
-            SituacaoNaTela.PAUSADA -> Button(
-                onClick = onVoltar,
+            SituacaoNaTela.PAUSADA, SituacaoNaTela.FECHADA_PELA_CASA -> Button(
+                onClick = if (estado.situacao == SituacaoNaTela.PAUSADA) onVoltar else onAbrir,
                 enabled = !busy,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -981,7 +1001,7 @@ private fun CasaStatusCard(
                     .then(if (empilhar) Modifier.fillMaxWidth() else Modifier),
             ) {
                 Text(
-                    text = "Voltar a receber",
+                    text = if (estado.situacao == SituacaoNaTela.PAUSADA) "Voltar a receber" else "Abrir a casa",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     textAlign = TextAlign.Center,
                 )
@@ -1316,12 +1336,24 @@ internal fun buildAlertsOffLine(status: RobotStatus?): AlertsOffLine? {
 }
 
 @Composable
+private fun NumeroDoCaixa(rotulo: String, valor: String, estilo: TextStyle, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(text = rotulo, style = MaterialTheme.typography.labelSmall, color = BarberColors.DarkCardLabel)
+        Text(text = valor, style = estilo, color = Color.White)
+    }
+}
+
+@Composable
 private fun CashierDarkCard(model: CashierCardModel) {
     val totalStyle = if (model.totalText.length >= 10) {
         MaterialTheme.typography.headlineSmall
     } else {
         MaterialTheme.typography.displayMedium
     }
+    val estiloDosPedidos = MaterialTheme.typography.displayMedium.copy(fontSize = 38.sp, lineHeight = 42.sp)
 
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -1334,60 +1366,26 @@ private fun CashierDarkCard(model: CashierCardModel) {
                 .padding(horizontal = 22.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Column(
+            // Lado a lado, letra grande cortava os últimos dígitos do que a casa vendeu.
+            if (LocalDensity.current.fontScale > 1.15f) {
+                NumeroDoCaixa("PEDIDOS HOJE", model.orderCount.toString(), estiloDosPedidos)
+                NumeroDoCaixa("VENDIDO", model.totalText, totalStyle)
+            } else {
+                Row(
                     modifier = Modifier
-                        .weight(0.9f)
-                        .semantics(mergeDescendants = true) {},
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    Text(
-                        text = "PEDIDOS HOJE",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = BarberColors.DarkCardLabel,
+                    NumeroDoCaixa("PEDIDOS HOJE", model.orderCount.toString(), estiloDosPedidos, Modifier.weight(0.9f))
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 14.dp, vertical = 4.dp)
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(DarkCardDivider),
                     )
-                    Text(
-                        text = model.orderCount.toString(),
-                        style = MaterialTheme.typography.displayMedium.copy(
-                            fontSize = 38.sp,
-                            lineHeight = 42.sp,
-                        ),
-                        color = Color.White,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 14.dp, vertical = 4.dp)
-                        .width(1.dp)
-                        .fillMaxHeight()
-                        .background(DarkCardDivider),
-                )
-
-                Column(
-                    modifier = Modifier
-                        .weight(1.2f)
-                        .semantics(mergeDescendants = true) {},
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = "VENDIDO",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = BarberColors.DarkCardLabel,
-                    )
-                    Text(
-                        text = model.totalText,
-                        style = totalStyle,
-                        color = Color.White,
-                        maxLines = 2,
-                    )
+                    NumeroDoCaixa("VENDIDO", model.totalText, totalStyle, Modifier.weight(1.2f))
                 }
             }
 

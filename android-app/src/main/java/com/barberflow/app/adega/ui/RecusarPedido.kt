@@ -67,7 +67,7 @@ internal suspend fun cancelarPedido(
 internal fun DialogoDaRecusa(titulo: String, pickup: Boolean, habilitado: Boolean, onEscolher: (MotivoDaRecusa?) -> Unit, onVoltar: () -> Unit) {
     DialogoOpcoesCasa(
         titulo = titulo,
-        descricao = "Escolha o motivo. O WhatsApp abre com o recado pronto, é só enviar.",
+        descricao = "Ao escolher o motivo, o pedido é cancelado na hora e não volta. Depois o WhatsApp abre com o recado pronto.",
         opcoes = MotivoDaRecusa.para(pickup).map { m -> OpcaoDialogoCasa(m.rotulo, preenchido = false) { onEscolher(m) } } +
             OpcaoDialogoCasa("Sem avisar o cliente", preenchido = false) { onEscolher(null) },
         habilitado = habilitado,

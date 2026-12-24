@@ -226,8 +226,8 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
         assertEquals(ToggleableState.On, chaveFarofa.config.getOrNull(SemanticsProperties.ToggleableState))
 
         tocar(chaveFarofa, "Farofa")
-        mostra("Acabou Farofa?", "O robô para de oferecer.", "Só hoje", "Até eu religar", "Cancelar")
-        clicar("Só hoje")
+        mostra("Acabou Farofa?", "O robô para de oferecer.", "Só hoje, volta às 6h", "Até eu religar", "Cancelar")
+        clicar("Só hoje, volta às 6h")
 
         assertEquals(listOf("farofa" to Acabou(LocalDate.of(2026, 12, 25))), acabouOpcoes)
         naoMostra("Acabou Farofa?")
@@ -237,7 +237,7 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
         abrir(agora = sabadoDuasDaManha)
         tocar(nodeWithDescription("Marmita do dia, tem hoje"), "Marmita do dia")
         mostra("Acabou Marmita do dia?", "O robô para de oferecer.")
-        clicar("Só hoje")
+        clicar("Só hoje, volta às 6h")
 
         assertEquals(listOf("marmita-dia" to Acabou(LocalDate.of(2026, 12, 25))), acabouItens)
     }
@@ -308,7 +308,7 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
         abrir()
 
         tocar(nodeWithDescription("Farofa, tem hoje"), "Farofa")
-        val botao = clickableWithText("Só hoje")
+        val botao = clickableWithText("Só hoje, volta às 6h")
         val acao = botao.config[SemanticsActions.OnClick].action!!
         acao.invoke()
         runCatching { acao.invoke() }

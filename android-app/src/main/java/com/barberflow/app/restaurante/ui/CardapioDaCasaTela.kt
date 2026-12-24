@@ -1061,7 +1061,7 @@ private fun DialogoAcabou(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     BotaoDialogo(
-                        rotulo = "Só hoje",
+                        rotulo = "Só hoje, volta às 6h",
                         preenchido = true,
                         comBorda = false,
                         habilitado = habilitado,

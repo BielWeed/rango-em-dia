@@ -244,7 +244,7 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
         abrirFluxo()
         esperar("abre") { texts().any { "Bebidas" in it } }
         clicar("Bebidas"); settle()
-        tocar(nodeWithDescription("Refrigerante lata, tem hoje"), "chave do refrigerante"); clicar("Só hoje")
+        tocar(nodeWithDescription("Refrigerante lata, tem hoje"), "chave do refrigerante"); clicar("Só hoje, volta às 6h")
         esperar("pergunta do combo") { "Refrigerante lata acabou em Combo também?" in texts() }
         assertEquals("só pergunta", null, opcao())
         clicar("Sim, desligar lá também"); esperar("os dois") { item() != null && opcao() == item() }
@@ -310,7 +310,7 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
             assertEquals(ResultadoDaMudanca.Gravada, externa)
         }
 
-        clicar("Só hoje")
+        clicar("Só hoje, volta às 6h")
         esperar("acabou foi gravado") {
             prontoDoBanco().cardapio.itens.first { it.nome == "Filé de frango com fritas" }.acabou == Acabou(sexta)
         }

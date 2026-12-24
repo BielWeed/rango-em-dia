@@ -449,6 +449,45 @@ class PedidosScreenTest : ShellHarness() {
     }
 
     @Test
+    fun `order that lands under the finger is not accepted before anyone reads it`() {
+        runBlocking {
+            val ana = createAnaCashOrder()
+            assertTrue(OrderStore(db).moveStatus(ana.order.id, OrderStatus.ACCEPTED, fixedNow - 60_000L) is StatusChangeResult.Moved)
+        }
+        val activity = launch(null)
+        activity.shows("Ana Paula", "EM PREPARO")
+
+        val marcos = runBlocking { createMarcosPixOrder() }
+        fun estado() = runBlocking { OrderStore(db).order(marcos.order.id)?.order?.status }
+        activity.shows("Marcos Silva", "Aceitar")
+        activity.click("Aceitar")
+        settle()
+        assertEquals("o cartão acabou de aparecer", OrderStatus.NEW, estado())
+
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+        activity.click("Aceitar")
+        assertEquals(OrderStatus.ACCEPTED, awaitDb({ estado() }) { it == OrderStatus.ACCEPTED })
+    }
+
+    @Test
+    fun `sales numbers stack with large font so no digit is cut`() {
+        fun altura(activity: ShellTestActivity, texto: String) =
+            roots(activity).flatMap { it.walk().toList() }
+                .first { no -> no.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == texto } }.boundsInRoot
+        val normal = launch(null)
+        normal.shows("PEDIDOS HOJE", "VENDIDO")
+        assertEquals(altura(normal, "PEDIDOS HOJE").top, altura(normal, "VENDIDO").top, 2f)
+        try {
+            ShellTestActivity.fontScale = 1.5f
+            val grande = relaunch(null)
+            grande.shows("PEDIDOS HOJE", "VENDIDO")
+            assertTrue(altura(grande, "VENDIDO").top >= altura(grande, "PEDIDOS HOJE").bottom - 1f)
+        } finally {
+            ShellTestActivity.fontScale = null
+        }
+    }
+
+    @Test
     fun `double tap accept is silent`() {
         val created = runBlocking { createAnaCashOrder() }
 
@@ -559,6 +598,7 @@ class PedidosScreenTest : ShellHarness() {
 
         activity.click("Recusar")
         activity.shows("Recusar o pedido #1?", "Acabou um item", "Cozinha cheia", "Não entregamos nesse endereço", "Outro motivo", "Sem avisar o cliente", "Voltar")
+        activity.shows("Ao escolher o motivo, o pedido é cancelado na hora e não volta. Depois o WhatsApp abre com o recado pronto.")
 
         // Enquanto não confirmar no diálogo, o pedido permanece NEW no banco.
         assertEquals(OrderStatus.NEW, runBlocking { OrderStore(db).order(created.order.id)?.order?.status })
@@ -932,11 +972,11 @@ class PedidosScreenTest : ShellHarness() {
         val closed = awaitDb({ lojaRepo.loja("cli-ana", fixedNow).recebendo }) { !it }
         assertFalse(closed)
         assertEquals("2026-12-17", runBlocking { db.restaurante().casa()?.fechadaPelaCasa })
-        activity.shows("Casa fechada", "Fechada só hoje, volta às 6h")
+        activity.shows("Casa fechada", "Fechada só hoje, volta às 6h", "Abrir a casa")
         activity.doesNotShow("Pausar")
 
         // Reabrir dentro do horário devolve "Casa aberta." e o robô volta a receber.
-        activity.click("Casa fechada")
+        activity.click("Abrir a casa")
         val reopened = awaitDb({ lojaRepo.loja("cli-ana", fixedNow).recebendo }) { it }
         assertTrue(reopened)
         activity.shows("Casa aberta.", "Casa aberta", "Pizzas valendo até 23h")
