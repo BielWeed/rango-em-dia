@@ -58,11 +58,11 @@ class ChavePixTest {
         }
     }
 
-    /** Dois pedidos no Pix: a resposta diz de qual é cada chave. Com mais de um já gravado, nenhum número é escolhido. */
-    @Test fun aChaveDoPedidoNovoDizOndeEstaADoOutro() {
+    /** Dois pedidos no Pix: a do outro se pede, porque a mensagem de confirmação dele pode ter uma chave que a casa já trocou. */
+    @Test fun aChaveDoPedidoNovoEnsinaAPedirADoOutro() {
         val doNovo = "A chave deste pedido novo vai na próxima mensagem, assim que você confirmar."
-        assertEquals("$doNovo A do pedido #14 está na mensagem de confirmação dele.", TextosDaCasa.chaveDoNovo(listOf(14)))
-        for (numeros in listOf(listOf(14, 15), listOf(14, 15, 16))) assertEquals("$doNovo A dos outros pedidos está na confirmação de cada um.", TextosDaCasa.chaveDoNovo(numeros))
+        assertEquals("$doNovo Para a chave do pedido #14, mande 0 e depois *chave*.", TextosDaCasa.chaveDoNovo(listOf(14)))
+        for (numeros in listOf(listOf(14, 15), listOf(14, 15, 16))) assertEquals("$doNovo Para a chave dos outros pedidos, mande 0 e depois *chave*.", TextosDaCasa.chaveDoNovo(numeros))
     }
 
     /** "Manda o pix" pode ser "me devolva o Pix": só estas palavras dizem que é a chave da casa. */
