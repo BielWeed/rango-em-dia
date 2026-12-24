@@ -94,6 +94,24 @@ object TextosDaCasa {
     fun imagemDoCancelado(numero: Int) = "Recebi sua imagem. O pedido #$numero foi cancelado, e avisei a casa para conferir o Pix.\n\nPara fazer outro pedido, mande 0."
 
     fun comprovante(numero: Int) = "Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #$numero."
+    /** Na rua ou pronto no balcão, já não há o que liberar. */
+    fun comprovanteDoQueSaiu(numero: Int, podeSerOutraCoisa: Boolean = false) = "Recebi sua imagem. A casa vai conferir o Pix do pedido #$numero no banco." +
+        if (podeSerOutraCoisa) " Se a foto é de outra coisa, escreva aqui." else ""
+
+    /** Pediu a chave com um pedido no Pix por confirmar e [numeros] já gravados no Pix: diz de qual pedido é cada uma. */
+    fun chaveDoNovo(numeros: List<Int>) = "A chave deste pedido novo vai na próxima mensagem, assim que você confirmar. " +
+        (numeros.singleOrNull()?.let { "A do pedido #$it está na mensagem de confirmação dele." } ?: "A dos outros pedidos está na confirmação de cada um.")
+
+    /** Pediu a chave com outro pedido guardado no Pix, ainda por confirmar: diz de quem é a chave, e que o guardado não foi enviado. */
+    fun chaveComOutroGuardado(numeros: List<Int>, chave: String) =
+        (numeros.singleOrNull()?.let { chaveDoPedido(listOf(it), chave) } ?: "*Chave Pix dos pedidos que você já confirmou:* ${chave.trim()}") +
+            "\nO pedido que você estava montando ainda não foi enviado."
+
+    /** Para quem monta outro pedido: na mesma linha, porque uma chave que é número pareceria uma opção da tela de baixo. */
+    fun chaveDoPedido(numeros: List<Int>, chave: String): String {
+        val quais = numeros.map { "#$it" }
+        return "*Chave Pix " + (if (quais.size == 1) "do pedido ${quais.single()}" else "dos pedidos ${quais.dropLast(1).joinToString(", ")} e ${quais.last()}") + ":* ${chave.trim()}"
+    }
 
     fun localizacaoDoPedido(numero: Int) = "Recebi sua localização para o pedido #$numero. A casa vai ver por aqui."
 

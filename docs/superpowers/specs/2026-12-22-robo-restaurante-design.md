@@ -261,7 +261,12 @@ nada. A regra dos balões separados (§4.3) vale nas duas mensagens; aqui a orde
 8. **Pagamento:** Pix, cartão, dinheiro sem troco, dinheiro com troco.
 9. **Resumo curto e total:** `1 Confirmar · 2 Escrever uma observação · 3 Mudar o pedido · 4 Mudar entrega ou pagamento`.
 10. **Recebido:** "Recebemos seu pedido #12. A casa vai conferir." No Pix, a mesma mensagem leva a **chave, o nome de quem
-    recebe e o pedido do comprovante**, como na Adega. No fim, "NÃO É DOCUMENTO FISCAL".
+    recebe e o pedido do comprovante**, como na Adega. Embaixo da chave: "Para copiar só a chave, mande *chave*." Com um
+    pedido aberto no Pix, quem pede a chave recebe só ela na mensagem. Se ele monta outro pedido e já falta só confirmar,
+    ou já escolheu Pix nele e voltou para mudar algo, a chave do novo só vem depois do "1", e a resposta diz onde está a do
+    pedido aberto; com o novo no cartão ou em dinheiro, vai a do aberto, com o número dele, e a pergunta de agora embaixo.
+    Com o novo no Pix e guardado (ele voltou ao menu, ou a casa fechou), a chave sai com o número do aberto e "O pedido que
+    você estava montando ainda não foi enviado." No fim, "NÃO É DOCUMENTO FISCAL".
 
 Carrinho parado por 2 horas é esvaziado, e o próximo "oi" começa do menu.
 

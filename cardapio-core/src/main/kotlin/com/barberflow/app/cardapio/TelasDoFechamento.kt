@@ -157,6 +157,15 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         }
     }
 
+    fun chavePix(p: Pedido): String {
+        if (Pagamento.PIX !in loja.pagamentos) return naoAceitaMais(Pagamento.PIX)
+        if (p.parte != Parte.RESUMO) return "A chave Pix vai na próxima mensagem, assim que você confirmar o pedido."
+        val vemDepois = "A chave Pix vai na próxima mensagem, assim que você confirmar."
+        if (p.pagamento == Pagamento.PIX) return "$vemDepois ${paraConfirmar(p.mostrados.indexOf("confirmar") + 1)}"
+        val como = if (p.pagamento == Pagamento.CARTAO) "no cartão" else "em dinheiro"
+        return "Este pedido está $como. Para pagar no Pix, mande ${opcaoDeMudar(p.mostrados)} e mude o pagamento. $vemDepois"
+    }
+
     fun paraOTroco(mostrados: List<String>) = "Não anotei esse recado. Para o troco, mande ${opcaoDeMudar(mostrados)} no resumo."
 
     fun naoTemTroco(pagamento: Pagamento?, mostrados: List<String>): String {
@@ -213,7 +222,7 @@ fun textoRecebido(numero: Int, conferirIdade: Boolean, recebimento: Recebimento,
     if (conferirIdade) add("Tenha um documento com foto na ${if (recebimento == Recebimento.ENTREGA) "entrega" else "retirada"}.")
     add("")
     if (pagamento == Pagamento.PIX) {
-        addAll(listOf("*Chave Pix*", loja.pixChave, "${limpo(loja.pixTitular.ifBlank { loja.nome })}, ${reais(totalCents)}", "Mande o comprovante nesta conversa.", ""))
+        addAll(listOf("*Chave Pix*", loja.pixChave, "Para copiar só a chave, mande *chave*.", "${limpo(loja.pixTitular.ifBlank { loja.nome })}, ${reais(totalCents)}", "Mande o comprovante nesta conversa.", ""))
     }
     add("NÃO É DOCUMENTO FISCAL")
 }.joinToString("\n")

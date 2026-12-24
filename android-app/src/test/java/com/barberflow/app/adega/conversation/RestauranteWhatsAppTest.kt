@@ -26,6 +26,7 @@ import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.Categoria
 import com.barberflow.app.cardapio.Item
 import com.barberflow.app.cardapio.MAX_TEXTO
+import com.barberflow.app.cardapio.Pagamento
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.Recebimento
@@ -1872,6 +1873,139 @@ class RestauranteWhatsAppTest {
         processor().process(batch(event("📷 Foto", time = now - 300L, mediaKind = MediaKind.IMAGE), event("📍 Localização", time = now, mediaKind = MediaKind.LOCATION)))
         assertTrue(allOrders().single().order.hasLocationPin)
         assertTrue("o comprovante continua avisado", avisos.any { it is OwnerNotice.PrecisaOlhar && it.motivo == AttentionReason.PIX_RECEIPT })
+    }
+
+    /** O áudio que vinha logo atrás da foto sumia: nem resposta, nem aviso, nem recado aceso no pedido. */
+    @Test
+    fun `audio right behind the pix receipt photo reaches the house`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); avisos.clear(); now += 60_000L; val antes = fake.sent.size
+        processor().process(batch(event("📷 Foto", time = now - 300L, mediaKind = MediaKind.IMAGE), event("🎤 Mensagem de voz (0:05)", time = now, mediaKind = MediaKind.AUDIO)))
+        assertEquals("o cliente lê só a resposta da foto", listOf("Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #1."), fake.sent.drop(antes).map { it.second })
+        assertEquals(listOf(AttentionReason.PIX_RECEIPT, AttentionReason.MEDIA), avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo })
+        val acesos = pedidosComRecadoSemResposta(allOrders().map { it.order }, db.dao().messagingBindings().first(), db.dao().openOrderHandoffs().first())
+        assertEquals("o pedido mostra que falta ouvir", 1, acesos.size)
+    }
+
+    /** "Pix" e logo "manda a chave", ou o recado e logo a chave: a tela ainda não saiu, e a chave não entra no papel da cozinha. */
+    @Test
+    fun `asking for the key in a hurry is answered and never becomes a kitchen note`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart(); for (input in listOf("1", "1", "Rua das Flores, 120, portão azul", "1")) assertEquals(SendResult.Sent, say(input))
+        assertEquals(Parte.PAGAMENTO, pedido().parte)
+        baloes("1", "manda a chave")
+        assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("A chave Pix vai na próxima mensagem, assim que você confirmar. Para confirmar, mande 1.\n")); assertEquals(Parte.RESUMO, pedido().parte)
+        assertEquals(SendResult.Sent, say("2")); baloes("sem cebola", "manda a chave")
+        assertEquals("sem cebola", pedido().observacao); assertTrue(fake.sent.last().second, "Para confirmar, mande 1." in fake.sent.last().second)
+        assertEquals(SendResult.Sent, say("1")); assertEquals("sem cebola", allOrders().single().order.observacao)
+    }
+
+    @Test
+    fun `with a pix order open the key goes alone and the conversation stays where it was`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1"))
+        assertTrue(fake.sent.last().second, "\npix@bistrodapraca.exemplo\nPara copiar só a chave, mande *chave*.\n" in fake.sent.last().second)
+        assertEquals(SendResult.Sent, say("chave")); assertEquals("pix@bistrodapraca.exemplo", fake.sent.last().second)
+        // O WhatsApp devolve a mensagem do próprio robô: a chave sozinha não pode parecer a casa falando.
+        now += 1_000L; processor().process(batch(event("pix@bistrodapraca.exemplo", time = now, own = true)))
+        assertFalse("o eco não pausa o robô", requireNotNull(db.dao().messagingBinding(chat)).paused)
+        // Quem já recebeu um pedido antes pode ter dois abertos.
+        db.orders().insertOrder(com.barberflow.app.testOrderEntity("antigo", 90, clientId = allOrders().single().order.clientId, status = "DELIVERED", createdAt = now - 30L * 86_400_000L).copy(paymentMethod = "CASH"))
+        // Pedindo outro, com a chave atrás da escolha: a lista que não saiu volta antes de qualquer número valer.
+        assertEquals(SendResult.Sent, say("0")); val antes = fake.sent.size; baloes("1", "manda a chave pix")
+        assertEquals(listOf("pix@bistrodapraca.exemplo"), fake.sent.drop(antes).map { it.second })
+        assertEquals(SendResult.Sent, say("1")); assertTrue(fake.sent.last().second, "Feijoada completa" in fake.sent.last().second); assertTrue("nada foi escolhido na lista que ele não viu", pedido().montagem.carrinho.isEmpty())
+        // A rua do segundo pedido não engole a chave. Ele ainda não escolheu como paga este: a chave só pode ser a do primeiro.
+        for (input in listOf("1", "1", "3", "voltar", "2")) say(input)
+        assertEquals(fake.sent.last().second, Parte.ENDERECO, pedido().parte); assertEquals(null, pedido().pagamento)
+        baloes("Rua das Flores, 120, portão azul", "chave"); assertEquals("pix@bistrodapraca.exemplo", fake.sent.last().second); assertFalse("chave" in pedido().endereco.orEmpty())
+        assertEquals("a casa não foi chamada por causa da chave", emptyList<OwnerNotice>(), avisos.filter { it is OwnerNotice.StoreRequested || it is OwnerNotice.PrecisaOlhar })
+    }
+
+    /** O segundo pedido, no Pix, com o primeiro ainda aberto: a chave só vem com ele gravado. E a tela que não saiu não se perde. */
+    @Test
+    fun `with another pix order open the key of the new one only comes after confirming`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1"))
+        db.orders().insertOrder(com.barberflow.app.testOrderEntity("antigo", 90, clientId = allOrders().single().order.clientId, status = "DELIVERED", createdAt = now - 30L * 86_400_000L).copy(paymentMethod = "CASH"))
+        for (input in listOf("0", "1", "1", "1", "3")) say(input)
+        assertEquals(fake.sent.last().second, Parte.PAGAMENTO, pedido().parte)
+        baloes("1", "chave")
+        val resposta = fake.sent.last().second
+        assertTrue(resposta, resposta.startsWith("A chave deste pedido novo vai na próxima mensagem, assim que você confirmar. A do pedido #1 está na mensagem de confirmação dele.\n")); assertFalse(resposta, "pix@" in resposta); assertEquals(Parte.RESUMO, pedido().parte)
+        // "0" e logo "chave": o menu que não saiu vai com ela, e o "1" continua o pedido guardado.
+        baloes("0", "chave"); val noMenu = fake.sent.last().second
+        assertTrue(noMenu, noMenu.startsWith("*Chave Pix do pedido #1:* pix@bistrodapraca.exemplo\nO pedido que você estava montando ainda não foi enviado.\n\n")); assertTrue(noMenu, "\n1 Fazer pedido\n" in noMenu)
+        assertEquals(SendResult.Sent, say("1")); assertTrue(fake.sent.last().second, "Feijoada completa" in fake.sent.last().second); assertEquals(1, pedido().montagem.carrinho.size)
+        assertEquals(SendResult.Sent, say("1")); assertEquals(fake.sent.last().second, Parte.RESUMO, pedido().parte)
+        assertEquals(SendResult.Sent, say("1")); assertTrue(fake.sent.last().second, "\npix@bistrodapraca.exemplo\n" in fake.sent.last().second); assertEquals(3, allOrders().size)
+    }
+
+    /** Já escolheu Pix, e falta a rua: "manda a chave" logo atrás da rua não é pedaço dela, e a chave não sai antes do "1". */
+    private suspend fun mandaARuaEPedeAChave(rua: String) {
+        while (pedido().parte != Parte.ENDERECO) { assertEquals(fake.sent.last().second, true, pedido().parte in setOf(Parte.RECEBER, Parte.BAIRRO)); say("1") }
+        assertEquals(Pagamento.PIX, pedido().pagamento)
+        baloes(rua, "manda a chave"); val resposta = fake.sent.last().second
+        assertEquals(resposta, rua, pedido().endereco); assertEquals(resposta, Parte.CONFERE_ENDERECO, pedido().parte)
+        assertFalse(resposta, "pix@" in resposta); assertTrue(resposta, "assim que você confirmar" in resposta.lines().first()); assertTrue(resposta, rua in resposta)
+        assertEquals(SendResult.Sent, say("1")); assertEquals(fake.sent.last().second, Parte.RESUMO, pedido().parte)
+    }
+
+    @Test
+    fun `key asked right behind the new street does not enter the address nor leave before confirming`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary()
+        for (input in listOf("4", "1")) assertEquals(SendResult.Sent, say(input))
+        mandaARuaEPedeAChave("Rua das Palmeiras, 45")
+    }
+
+    @Test
+    fun `key asked behind the street of an order like the last one does not leave before confirming`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); assertEquals(1, allOrders().size)
+        db.orders().insertOrder(com.barberflow.app.testOrderEntity("antigo", 90, clientId = allOrders().single().order.clientId, status = "DELIVERED", createdAt = now - 30L * 86_400_000L).copy(paymentMethod = "CASH"))
+        // "Igual à última vez, em outro endereço": o Pix vem junto da resposta dele.
+        for (input in listOf("0", "1", "1", "1", "2")) say(input)
+        mandaARuaEPedeAChave("Rua dos Lírios, 8")
+    }
+
+    /** Primeiro pedido, pagamento ainda por escolher: a frase que só pede a chave não entra no endereço, antes nem depois da rua. */
+    @Test
+    fun `asking for the key never joins the street even before choosing how to pay`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart(); for (input in listOf("1", "1")) say(input)
+        assertEquals(Parte.ENDERECO, pedido().parte); assertEquals(null, pedido().pagamento)
+        suspend fun deNovo() { assertEquals(SendResult.Sent, say("2")); assertEquals(fake.sent.last().second, Parte.ENDERECO, pedido().parte) }
+        baloes("Rua das Palmeiras, 45", "manda a chave", "ap 302"); val resposta = fake.sent.last().second
+        assertEquals(resposta, "Rua das Palmeiras, 45, ap 302", pedido().endereco); assertTrue(resposta, "A chave Pix vai na próxima mensagem, assim que você confirmar o pedido." in resposta)
+        deNovo(); baloes("qual a chave pix?", "Rua das Flores, 120"); assertEquals(fake.sent.last().second, "Rua das Flores, 120", pedido().endereco)
+        for ((rua, resto) in listOf("Rua das Chaves, 10" to "ap 3", "Rua das Flores, 120" to "portão da chave quebrada", "Rua das Flores, 120" to "deixa a chave com o porteiro", "casa 10" to "Rua das Chaves")) {
+            deNovo(); baloes(rua, resto); assertEquals("continua no endereço", "$rua, $resto", pedido().endereco)
+        }
+    }
+
+    /** A foto do erro do banco, e logo a queixa: a resposta da foto ainda não saiu, e a queixa sumia. */
+    @Test
+    fun `complaint about the key right behind the photo is not swallowed`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1"))
+        suspend fun fotoE(fala: String, tipo: MediaKind = MediaKind.TEXT) { now += 60_000L; processor().process(batch(event("📷 Foto", time = now - 300L, mediaKind = MediaKind.IMAGE), event(fala, time = now, mediaKind = tipo))) }
+        fotoE("chave"); assertEquals("pix@bistrodapraca.exemplo", fake.sent.last().second)
+        for ((fala, tipo) in listOf("a chave tá dando erro" to MediaKind.TEXT, "📷 a chave tá dando erro" to MediaKind.IMAGE_WITH_CAPTION)) {
+            avisos.clear(); fotoE(fala, tipo)
+            assertEquals("$tipo", OrderStep.HANDOFF, requireNotNull(RoomOrderSessionStore(db).load(chat)).state.step); assertTrue("$tipo", avisos.any { it is OwnerNotice.StoreRequested })
+            assertEquals(SendResult.Sent, say("0"))
+        }
+    }
+
+    /** Foto com a casa já chamada e o pedido na rua: era "áudio ou foto", sem falar do Pix. */
+    @Test
+    fun `pix photo while waiting warns about the pix even with the order on its way`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); val pedido = allOrders().single().order
+        val store = OrderStore(db); for (status in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) assertTrue(store.moveStatus(pedido.id, status, now) is StatusChangeResult.Moved)
+        assertEquals(SendResult.Sent, say("falar com a casa")); avisos.clear(); say("📷 Foto", mediaKind = MediaKind.IMAGE)
+        assertEquals(listOf(AttentionReason.PIX_RECEIPT), avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo })
     }
 
     @Test

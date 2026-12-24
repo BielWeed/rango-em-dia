@@ -39,6 +39,7 @@ import com.barberflow.app.instalacao.EtapaInstalacao
 import com.barberflow.app.instalacao.GuiaPrimaryStepButton
 import com.barberflow.app.instalacao.RoboGuiaScreen
 import com.barberflow.app.instalacao.rememberEtapasPendentes
+import com.barberflow.app.mensagens.chavePixParaLer
 import com.barberflow.app.messaging.OrderAlerts
 import com.barberflow.app.screens.ClientesScreen
 import com.barberflow.app.screens.AppData
@@ -100,6 +101,10 @@ internal fun restoreFeedback(message: String, view: ActivationView?): String =
     } else {
         "$message ${view.licenseEnded?.sentence ?: "Ative este aparelho antes de ligar o robô."}"
     }
+
+/** A cópia traz a chave do dia em que foi feita: se a casa trocou de conta depois, o próximo cliente pagaria na antiga. */
+internal fun avisoDaChaveRestaurada(pixKey: String?): String? =
+    pixKey?.trim()?.takeIf { it.isNotEmpty() }?.let { "A chave Pix voltou a ser ${chavePixParaLer(it)}. Confira em Casa se ainda é a sua." }
 
 internal const val ERASE_COMPLETE_MESSAGE =
     "Dados excluídos. Automação pausada e consentimento removido."
@@ -309,6 +314,8 @@ internal fun OperationalApp(
             }
         }
     }
+    // A cópia restaurada na tela de dados danificados: o app só aparece agora, e é aqui que o dono confere a chave.
+    LaunchedEffect(appContext, db) { ChaveRestaurada.aviso(appContext, db)?.let { showFeedback(it, FeedbackKind.WARNING) } }
     val busy = executionState.busy
     // Em texto (e não Uri) para sobreviver à rotação enquanto o diálogo de restaurar está aberto.
     var restoreUriText by rememberSaveable { mutableStateOf<String?>(null) }
@@ -525,10 +532,18 @@ internal fun OperationalApp(
                 } catch (_: Exception) {
                     null
                 }
+                val chave = try {
+                    avisoDaChaveRestaurada(db.store().settings()?.pixKey)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                fun texto(message: String) = listOfNotNull(restoreFeedback(message, ativacao), chave).joinToString(" ")
                 when (completion) {
-                    RestoreCompletion.COMPLETE -> restoreFeedback(RESTORE_COMPLETE_MESSAGE, ativacao)
-                    RestoreCompletion.PREFERENCES_CLEANUP_PENDING ->
-                        throw FeedbackNotice(restoreFeedback(RESTORE_PREFERENCES_CLEANUP_NOTICE, ativacao))
+                    // Com chave para conferir, o aviso não some sozinho.
+                    RestoreCompletion.COMPLETE -> texto(RESTORE_COMPLETE_MESSAGE).also { if (chave != null) throw FeedbackNotice(it) }
+                    RestoreCompletion.PREFERENCES_CLEANUP_PENDING -> throw FeedbackNotice(texto(RESTORE_PREFERENCES_CLEANUP_NOTICE))
                 }
             }
         },

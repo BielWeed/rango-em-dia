@@ -693,6 +693,14 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         return if (r is Andamento.Falar && r.pedido.parte == Parte.RESUMO) r.copy(fala = r.fala.copy(avisos = r.fala.avisos + aviso(r.pedido.mostrados))) else r
     }
 
+    /** Da observação volta ao resumo, como em "vou pagar com pix": é nele que estão os números de que o aviso fala. */
+    fun chavePix(p: Pedido, doAberto: String? = null): Andamento {
+        val tela = if (p.parte == Parte.OBSERVACAO) seguir(p) else reexibir(p)
+        if (tela !is Andamento.Falar) return tela
+        val aviso = doAberto ?: telas.chavePix(tela.pedido)
+        return tela.copy(fala = tela.fala.copy(avisos = tela.fala.avisos - aviso + aviso))
+    }
+
     private fun totalDe(p: Pedido): Long? {
         val taxa = if (p.recebimento == Recebimento.ENTREGA) (bairro(p) ?: return null).taxaCents else 0L
         return subtotal(p.montagem.carrinho)?.let { Cents.plus(it, taxa) }?.takeIf(Cents::isValid)

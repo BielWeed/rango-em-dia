@@ -3,6 +3,9 @@ package com.barberflow.app.messaging
 import android.app.Notification
 import com.barberflow.app.MainActivity
 import com.barberflow.app.adega.domain.AttentionReason
+import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.PaymentMethod
+import com.barberflow.app.testOrderEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,12 +31,39 @@ class AvisoDeOlharTest : OwnerNoticeHarness() {
         chega(AttentionReason.PIX_RECEIPT)
         val pix = requireNotNull(pix())
         assertEquals("Lucas Teste mandou a imagem do Pix", pix.title())
-        assertEquals("Confira no banco se o dinheiro caiu antes de aceitar o pedido.", pix.bigText())
+        assertEquals("Confira no banco se o dinheiro caiu antes de liberar.", pix.bigText())
         assertEquals("PEDIDOS", shadowOf(pix.contentIntent).savedIntent.getStringExtra(MainActivity.EXTRA_OPEN_TAB))
         assertEquals("Um cliente precisa da casa", requireNotNull(pix.publicVersion).title())
         chega(AttentionReason.LOOP)
         assertEquals("O robô não entendeu Lucas Teste", requireNotNull(aviso()).title())
         assertEquals("CLIENTES", shadowOf(requireNotNull(aviso()).contentIntent).savedIntent.getStringExtra(MainActivity.EXTRA_OPEN_TAB))
+    }
+
+    /** A casa com dez pedidos no Pix precisa saber de qual é a foto, e o aviso vale também para o pedido que ela já aceitou. */
+    @Test fun `pix receipt says which order it is when there is only one`() = runBlocking {
+        fun texto() = requireNotNull(pix()).bigText()
+        suspend fun pixOrder(numero: Int, status: OrderStatus = OrderStatus.NEW, forma: PaymentMethod = PaymentMethod.PIX, at: Long = clock) =
+            db.orders().insertOrder(testOrderEntity("o-$numero", numero, clientId = "client", status = status.name, createdAt = at).copy(paymentMethod = forma.name))
+        pixOrder(12); pixOrder(9, status = OrderStatus.DELIVERED); pixOrder(10, forma = PaymentMethod.CASH); pixOrder(7, at = clock - 13 * 3_600_000L)
+        for (status in listOf(OrderStatus.NEW, OrderStatus.ACCEPTED)) {
+            db.orders().updateOrder(requireNotNull(db.orders().order("o-12")).copy(status = status.name)); chega(AttentionReason.PIX_RECEIPT)
+            assertEquals("$status", "Pedido #12: confira no banco se o dinheiro caiu antes de liberar.", texto())
+        }
+        // Na rua já não há o que liberar, e a foto pode ser da comida: o aviso manda olhar, sem dizer que é o Pix.
+        db.orders().updateOrder(requireNotNull(db.orders().order("o-12")).copy(status = "OUT_FOR_DELIVERY")); chega(AttentionReason.PIX_RECEIPT)
+        assertEquals("Abra a conversa: pode ser o comprovante do Pix do pedido #12.", texto()); assertEquals("Lucas Teste mandou uma imagem", requireNotNull(pix()).title())
+        pixOrder(14, status = OrderStatus.OUT_FOR_DELIVERY); chega(AttentionReason.PIX_RECEIPT); assertEquals("Abra a conversa: pode ser o comprovante do Pix.", texto())
+        pixOrder(15); chega(AttentionReason.PIX_RECEIPT); assertEquals("mais de um no Pix: não dá para saber", "Confira no banco se o dinheiro caiu antes de liberar.", texto())
+    }
+
+    /** A foto pode ser do Pix que a casa cancelou: dizer o número do outro mandaria ela conferir o pedido errado. */
+    @Test fun `pix receipt has no number while a cancelled pix may be the one`() = runBlocking {
+        suspend fun cancelado(id: String, forma: PaymentMethod, ha: Long) = db.orders().insertOrder(testOrderEntity(id, id.hashCode(), clientId = "client", status = "CANCELLED", createdAt = clock - ha).copy(paymentMethod = forma.name, cancelledAt = clock - ha))
+        suspend fun texto(): String { chega(AttentionReason.PIX_RECEIPT); return requireNotNull(pix()).bigText() }
+        db.orders().insertOrder(testOrderEntity("o-12", 12, clientId = "client", createdAt = clock))
+        cancelado("dinheiro", PaymentMethod.CASH, 60_000L); cancelado("ontem", PaymentMethod.PIX, 25 * 3_600_000L); assertEquals("Pedido #12: confira no banco se o dinheiro caiu antes de liberar.", texto())
+        cancelado("agora", PaymentMethod.PIX, 60_000L); assertEquals("Confira no banco se o dinheiro caiu antes de liberar.", texto())
+        db.orders().updateOrder(requireNotNull(db.orders().order("o-12")).copy(status = "OUT_FOR_DELIVERY")); assertEquals("Abra a conversa: pode ser o comprovante do Pix.", texto())
     }
 
     @Test fun `many audios ring once but a pix receipt always rings`() = runBlocking {
