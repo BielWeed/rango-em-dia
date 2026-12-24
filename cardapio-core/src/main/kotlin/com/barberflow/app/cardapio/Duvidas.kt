@@ -46,6 +46,19 @@ private val DIA_DA_SEMANA = Regex("\\b(segundas?|tercas?|quartas?|quintas?|sexta
 private val OUTRA_HORA = Regex(
     "\\b(meio dia|meio-dia|mais tarde|amanha|depois de amanha|encomend\\w*|agendar|agendad[oa]|(para|pra|pras|as|la pelas) (as )?[0-9]{1,2} ?(h|hs|hr|hrs|horas)|[0-9]{1,2}(h|:)[0-9]{2})\\b",
 )
+private val COMECO_DE_PERGUNTA = Regex(
+    "^(oi |ola |e )?((voces|voce|vcs|vc|ces) )?(aceitam?|trabalham? com|entregam|fazem entrega|qual (e )?(o |a )?(valor|taxa|preco|frete|horario)|quanto (e|fica|custa|ta)|(ate )?que horas|tem (taxa|maquininha))\\b",
+)
+
+/** No WhatsApp quase ninguém põe o "?": "vcs aceitam cartao" também é pergunta. [dito] já vem minúsculo e sem acento. */
+fun ehPergunta(dito: String): Boolean = dito.trim().endsWith('?') || COMECO_DE_PERGUNTA.containsMatchIn(dito)
+
+/** "Quero saber a taxa da pizza" pede uma resposta, e não a pizza: na dúvida, vale a resposta pronta. */
+private val QUER_SABER = Regex("\\b(saber|quanto|aceita\\w*|tem|posso|qual|quais|como|da (pra|para))\\b")
+
+/** Frase que afirma um pedido do cardápio (não é pergunta, pede e cita o cardápio): vence palavra solta de dúvida como "pix". */
+fun pedidoEmFrase(dito: String, loja: LojaNoTurno): Boolean =
+    '?' !in dito && !ehPergunta(dito) && !QUER_SABER.containsMatchIn(dito) && !HORARIO.containsMatchIn(dito) && PEDIR_TALVEZ.containsMatchIn(dito) && citaOCardapio(dito, loja)
 
 /** Falou de hora ou de outro dia ao pedir. "Troco para 100" e "Rua 12, 340" não são hora. */
 fun falaDeOutraHora(dito: String): Boolean = OUTRA_HORA.containsMatchIn(dito) && !HORARIO.containsMatchIn(dito)
@@ -62,6 +75,8 @@ fun menuEmPalavras(dito: String, loja: LojaNoTurno, temPedido: Boolean = false):
     PESSOA.containsMatchIn(dito) -> EmPalavras.PESSOA
     PEDE_REPETIR.containsMatchIn(dito) -> EmPalavras.REPETIR
     PEDIR_CLARO.containsMatchIn(dito) -> EmPalavras.PEDIR
+    // Pedido inteiro numa mensagem ("quero 2 marmitas..., pix") abre o cardápio em vez de responder dúvida de pagamento.
+    pedidoEmFrase(dito, loja) -> EmPalavras.PEDIR
     respostaDaCasa(dito, loja) != null -> null
     citaOCardapio(dito, loja) -> EmPalavras.PEDIR
     PEDIR_TALVEZ.containsMatchIn(dito) -> if (temPedido) EmPalavras.RECADO else EmPalavras.PEDIR

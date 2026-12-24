@@ -19,6 +19,7 @@ import com.barberflow.app.cardapio.menuEmPalavras
 import com.barberflow.app.cardapio.mexeNoPedido
 import com.barberflow.app.cardapio.mudaOPedidoFeito
 import com.barberflow.app.cardapio.pedeParaMandar
+import com.barberflow.app.cardapio.pedidoEmFrase
 import com.barberflow.app.cardapio.recadoDoPedido
 import com.barberflow.app.cardapio.respostaDaCasa
 import com.barberflow.app.cardapio.Andamento
@@ -27,6 +28,7 @@ import com.barberflow.app.cardapio.Pagamento
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.Pedido
+import com.barberflow.app.cardapio.Tela
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.acabou
 import com.barberflow.app.cardapio.aindaFecha
@@ -216,7 +218,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (ctx.customer.nameConfirmed) return inicio(s, ctx, loja)
         // Antes do nome: "onde fica" sem interrogação passaria por nome de gente.
         duvida(s, escrito, normalizeCommand(escrito), loja)?.let { return duvidaSemNome(s, it, ctx, loja, boasVindas = false) }
-        val nome = parseOrderClientName(escrito) ?: return naoEntendeu(s) { it.diz(TextosDaCasa.NOME_RUIM) }
+        val nome = parseOrderClientName(escrito) ?: return naoEntendeu(s, ctx) { it.diz(TextosDaCasa.NOME_RUIM) }
         val gravar = listOf(OrderEffect.ConfirmName(nome))
         // O nome só é gravado depois deste turno, mas já vale nele: senão a conversa pergunta de novo.
         val conhecido = ctx.copy(customer = ctx.customer.copy(name = nome, nameConfirmed = true))
@@ -238,7 +240,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (palavras == EmPalavras.PESSOA) return pessoa(s, TextosDaCasa.PESSOA)
         val escolha = when (palavras) { EmPalavras.PEDIR -> 1; EmPalavras.REPETIR -> 2; else -> parseMenuNumber(dito) }
         if (escolha != 1 && escolha != 2) duvida(s, escrito, dito, loja)?.let { return menu(s, ctx, loja, listOf(it)).contandoDuvida(s) }
-        if (escolha != 1 && escolha != 2) return naoEntendeu(s) { it.diz(TextosDaCasa.menu(ctx.customer.name, listOf(NAO_ENTENDI_O_MENU))) }
+        if (escolha != 1 && escolha != 2) return naoEntendeu(s, ctx) { it.diz(TextosDaCasa.menu(ctx.customer.name, listOf(NAO_ENTENDI_O_MENU))) }
         // Número novo com pedido em andamento não monta outro. Quem é conhecido pode, e fica sabendo que são dois.
         limite(ctx)?.let { return menu(s, ctx, loja, listOf(TextosDaCasa.limite(it.orderNumber))) }
         val outro = emAndamento?.let { TextosDaCasa.outroAberto(it.orderNumber) }
@@ -273,12 +275,13 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Passou dos 15 minutos, ou a casa fechou na mão: não faz ele responder o resto para nada.
         if (loja.acabou(s.pedido)) return fechada(s, ctx, loja)
         val parte = s.pedido.parte
+        val dito = normalizeCommand(escrito)
         val pergunta = ehPergunta(escrito)
-        // "Dinheiro" na hora de pagar e "muda pra pix" no resumo são respostas, não dúvidas: o que falta é ensinar o número.
+        // "Dinheiro" na hora de pagar, "muda pra pix" no resumo e pedido inteiro na montagem não são dúvidas: o que falta é ensinar o número.
         // "Para as 19h" não responde nenhuma das duas, e calar seria deixar o cliente esperando para as 19h.
-        val respondendo = !pergunta && (parte == Parte.PAGAMENTO || parte == Parte.RESUMO)
-        val resposta = if (parte == Parte.TROCO || (respondendo && !falaDeOutraHora(normalizeCommand(escrito)))) null
-            else duvida(s, escrito, normalizeCommand(escrito), loja, soCurta = false)?.let { if (parte == Parte.RESUMO) it + CONTINUA_NO_RESUMO else it }
+        val respondendo = !pergunta && (parte == Parte.PAGAMENTO || parte == Parte.RESUMO || (parte == Parte.MONTANDO && pedidoEmFrase(dito, loja)))
+        val resposta = if (parte == Parte.TROCO || (respondendo && !falaDeOutraHora(dito))) null
+            else duvida(s, escrito, dito, loja, soCurta = false)?.let { if (parte == Parte.RESUMO) it + CONTINUA_NO_RESUMO else it }
         fun responde(r: String) = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(r), ctx, loja).contandoDuvida(s).copy(aviso = r.removeSuffix(CONTINUA_NO_RESUMO))
         // "Obrigada" depois de escolher o bairro não é a rua: a pergunta volta, com o mesmo teto das dúvidas.
         if (parte == Parte.ENDERECO && ehCortesia(normalizeCommand(escrito)) && s.softErrorCount < MAX_DUVIDAS) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja).contandoDuvida(s)
@@ -318,12 +321,22 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val com = s.copy(pedido = a.pedido)
         return when (a) {
             is Andamento.Falar -> {
+                val idade = a.pedido.parte == Parte.MONTANDO && a.pedido.montagem.tela == Tela.IDADE
                 // O resumo e o endereço para conferir também precisam ter saído: ninguém confirma o que não recebeu.
                 // Pergunta nova também: o "1" repetido depois da cerveja não pode dizer "tenho 18 anos" a uma pergunta que ainda nem saiu.
-                val segura = chegou || a.refeita || outraPergunta(s, a.pedido) || a.pedido.parte == Parte.RESUMO || a.pedido.parte == Parte.CONFERE_ENDERECO
+                val segura = chegou || a.refeita || outraPergunta(s, a.pedido) || idade || a.pedido.parte == Parte.RESUMO || a.pedido.parte == Parte.CONFERE_ENDERECO
+                // Tela repetida exatamente igual (sem mudar parte, tela, etapa nem opções, e fora dos passos que exigem leitura nova):
+                // permite ao coordenador manter o screenOutboxId da original já enviada (SENT) sem reiniciar a espera de 2 s.
+                val mesma = chegou && !a.refeita && s.step == OrderStep.PEDIDO && !idade &&
+                    a.pedido.parte != Parte.RESUMO && a.pedido.parte != Parte.CONFERE_ENDERECO &&
+                    a.pedido.parte == s.pedido.parte &&
+                    a.pedido.montagem.tela == s.pedido.montagem.tela &&
+                    a.pedido.montagem.etapaId == s.pedido.montagem.etapaId &&
+                    a.pedido.mostrados == s.pedido.mostrados &&
+                    a.pedido.montagem.mostrados == s.pedido.montagem.mostrados
                 val fala = OrderReply.Texto(texto(a.fala))
-                if (a.entendeu) OrderDecision.Reply(com.vai(OrderStep.PEDIDO), fala, efeitos, menuRebuilt = segura)
-                else naoEntendeu(com) { OrderDecision.Reply(it.copy(step = OrderStep.PEDIDO), fala, menuRebuilt = segura) }
+                if (a.entendeu) OrderDecision.Reply(com.vai(OrderStep.PEDIDO), fala, efeitos, menuRebuilt = segura, mesmaTela = mesma)
+                else naoEntendeu(com, ctx) { OrderDecision.Reply(it.copy(step = OrderStep.PEDIDO), fala, menuRebuilt = segura, mesmaTela = mesma) }
             }
             is Andamento.Menu -> menu(com.copy(pedido = a.pedido.deVoltaAoMenu()), ctx, loja).somando(efeitos)
             is Andamento.NadaAVenda ->
@@ -470,7 +483,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             if (ctx.customer.nameConfirmed && !atende(s, loja)) fechada(s, ctx, loja, TextosDaCasa.NAO_APAGUEI)
             // O "2" tocado duas vezes não pode pedir "Repetir o último" num menu que ele ainda não viu.
             else menu(s, ctx, loja, listOf(TextosDaCasa.NAO_APAGUEI)).copy(menuRebuilt = true)
-        else -> naoEntendeu(s) { it.diz(TextosDaCasa.APAGAR, segura = true) }
+        else -> naoEntendeu(s, ctx) { it.diz(TextosDaCasa.APAGAR, segura = true) }
     }
 
     // ---- Áudio, foto e localização
@@ -496,7 +509,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val avisa = listOf(OrderEffect.MarkAttention(AttentionReason.MEDIA))
         // Casa fechada: vale o aviso único, e áudio não conta como erro. A casa fica sabendo que chegou.
         if (parado && ctx.customer.nameConfirmed && !atende(s, loja)) return fechada(s, ctx, loja).somando(avisa)
-        if (s.invalidCount + 1 >= MAX_ERROS) return pessoa(s, TextosDaCasa.DESISTI)
+        // O primeiro áudio não conta no limite anti-laço: só do segundo em diante o silêncio viria, e a desistência entra no lugar dele.
+        if ((ctx.ultimoErro && s.mediaCount >= 1) || s.invalidCount + 1 >= MAX_ERROS) return pessoa(s, TextosDaCasa.DESISTI)
         val r = comAviso(s, TextosDaCasa.MIDIA, ctx, loja) { reexibir(s.pedido, ctx.habitual, loja).avisando(TextosDaCasa.MIDIA) }
         return r.somando(avisa).copy(
             next = r.next.copy(invalidCount = s.invalidCount + 1, mediaCount = s.mediaCount + 1),
@@ -547,9 +561,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     // ---- Miudezas
 
-    private fun naoEntendeu(s: OrderConversationState, fala: (OrderConversationState) -> OrderDecision.Reply): OrderDecision.Reply {
+    private fun naoEntendeu(s: OrderConversationState, ctx: OrderTurnContext, fala: (OrderConversationState) -> OrderDecision.Reply): OrderDecision.Reply {
         val erros = s.invalidCount + 1
-        if (erros >= MAX_ERROS) return pessoa(s, TextosDaCasa.DESISTI)
+        // No último erro antes do limite anti-laço, já desiste avisando a casa em vez de mandar resposta que seria calada.
+        if (ctx.ultimoErro || erros >= MAX_ERROS) return pessoa(s, TextosDaCasa.DESISTI)
         return fala(s).let { it.copy(next = it.next.copy(invalidCount = erros), unrecognizedInput = true) }
     }
 
@@ -659,10 +674,8 @@ internal fun ehRecado(normalizado: String): Boolean =
     normalizado.split(' ').count { p -> p.any { it.isLetter() } } >= 2 && !SAUDACAO.matches(normalizado) && !ehCortesia(normalizado, comSim = true)
 
 /** No WhatsApp quase ninguém põe o "?": "vcs aceitam cartao" também é pergunta. Só começos que nunca são rua nem recado. */
-internal fun ehPergunta(escrito: String): Boolean = escrito.trim().endsWith('?') || COMECO_DE_PERGUNTA.containsMatchIn(normalizeCommand(escrito))
-private val COMECO_DE_PERGUNTA = Regex(
-    "^(oi |ola |e )?((voces|voce|vcs|vc|ces) )?(aceitam?|trabalham? com|entregam|fazem entrega|qual (e )?(o |a )?(valor|taxa|preco|frete|horario)|quanto (e|fica|custa|ta)|(ate )?que horas|tem (taxa|maquininha))\\b",
-)
+internal fun ehPergunta(escrito: String): Boolean =
+    escrito.trim().endsWith('?') || com.barberflow.app.cardapio.ehPergunta(normalizeCommand(escrito))
 
 /** Só agradecimento, "ok" ou figurinha digitada (👍). [normalizado] já vem minúsculo e sem acento. */
 internal fun ehCortesia(normalizado: String, comSim: Boolean = false): Boolean {

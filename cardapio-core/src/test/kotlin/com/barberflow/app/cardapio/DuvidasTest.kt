@@ -289,4 +289,24 @@ class DuvidasTest {
         assertEquals("Marmitas: agora, até as 14h.", respostaDaCasa("que horas abre? quero feijoada de domingo", lojaDomingo))
         assertEquals("Marmitas: agora, até as 14h.\n${TextosDaCasa.OUTRO_DIA}", respostaDaCasa("funciona domingo?", lojaDomingo))
     }
+
+    /** Pedido inteiro numa mensagem não vira dúvida só por citar "pix"; perguntas e recados seguem iguais. */
+    @Test fun pedidoInteiroNumaMensagemAbreOCardapioSemVirarDuvida() {
+        val frase = "quero 2 marmitas de frango, rua das flores 120, pix"
+        assertTrue(pedidoEmFrase(frase, loja))
+        assertEquals(EmPalavras.PEDIR, menuEmPalavras(frase, loja))
+
+        // Contraexemplos: dúvidas reais continuam retornando null no menu e mantendo a resposta pronta.
+        for (duvida in listOf("aceita pix?", "quero saber se aceita cartao", "qual a taxa de entrega", "entrega no centro?", "quero saber a taxa de entrega da marmita", "quero marmita, aceita pix? sou do centro")) {
+            assertFalse("não é pedido inteiro: $duvida", pedidoEmFrase(duvida, loja))
+            assertNull("deve cair na resposta pronta: $duvida", menuEmPalavras(duvida, loja))
+            assertTrue("resposta pronta continua: $duvida", respostaDaCasa(duvida, loja) != null)
+        }
+
+        // Ordem preservada: recado de pedido aberto, negação e pessoa continuam vencendo antes.
+        assertEquals(EmPalavras.RECADO, menuEmPalavras("quero sem cebola", loja, temPedido = true))
+        assertEquals(EmPalavras.RECADO, menuEmPalavras("quero 2 marmitas sem cebola, pix", loja, temPedido = true))
+        assertNull(menuEmPalavras("nao quero marmita, pix", loja))
+        assertEquals(EmPalavras.PESSOA, menuEmPalavras("quero falar com atendente sobre a marmita, pix", loja))
+    }
 }

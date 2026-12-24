@@ -38,6 +38,7 @@ class ConversaDoRestauranteTest {
         var chaves = 0
         var avisoSaiu = true
         var venceu = false
+        var ultimoErro = false
         val conversa = ConversaDoRestaurante { "k${++chaves}" }
         var s = OrderConversationState(orderKey = "k0")
         lateinit var d: OrderDecision.Reply
@@ -47,7 +48,14 @@ class ConversaDoRestauranteTest {
             val agora = Instant.parse("2026-12-25T$hora:00-03:00")
             val turnos = cardapio.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }.flatMap { c -> (1..7).map { Turno("${c.id}-$it", c.id, it, 660, 660, 840) } }
             val loja: LojaNoTurno = SampleRestaurante.loja(cardapio, agora).copy(casa = casaNoTurno(cardapio, turnos, casa, agora, SampleRestaurante.FUSO))
-            return AdegaTestFixture.context(customer = cliente, openOrders = abertos, now = agora.toEpochMilli()).copy(loja = loja, closedNoticeDelivered = avisoSaiu, cancelado = cancelado, pixCancelado = pixCancelado, timedOut = venceu)
+            return AdegaTestFixture.context(customer = cliente, openOrders = abertos, now = agora.toEpochMilli()).copy(
+                loja = loja,
+                closedNoticeDelivered = avisoSaiu,
+                cancelado = cancelado,
+                pixCancelado = pixCancelado,
+                timedOut = venceu,
+                ultimoErro = ultimoErro,
+            )
         }
 
         fun diz(vararg falas: String): Papo {
@@ -503,5 +511,76 @@ class ConversaDoRestauranteTest {
         val p = Papo("12:00").diz("*Falar com a casa!*")
         assertEquals(OrderStep.HANDOFF, p.s.step)
         assertEquals(listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)), p.d.effects)
+    }
+
+    /** Pedido inteiro numa frase abre o cardápio no menu e conta erro na montagem; dúvidas e recados seguem como hoje. */
+    @Test fun pedidoInteiroNumaMensagemNoMenuENaMontagem() {
+        val frase = "quero 2 marmitas de frango, rua das flores 120, pix"
+
+        // No menu: abre o cardápio (PEDIDO) em vez de responder "Aceitamos Pix...".
+        val noMenu = Papo("12:00").diz("oi", frase)
+        assertEquals(OrderStep.PEDIDO, noMenu.s.step)
+        assertFalse(noMenu.fala.orEmpty(), "Aceitamos " in noMenu.fala.orEmpty())
+
+        // Na montagem (Parte.MONTANDO): a resposta pronta não entra e conta erro com o aviso de sempre.
+        val montando = Papo("12:00").diz("oi", "1")
+        assertEquals(Parte.MONTANDO, montando.s.pedido.parte)
+        montando.diz(frase)
+        assertEquals(OrderStep.PEDIDO, montando.s.step)
+        assertEquals(Parte.MONTANDO, montando.s.pedido.parte)
+        assertTrue(montando.fala.orEmpty(), "Não entendi. Responda só com o número." in montando.fala.orEmpty())
+        assertFalse(montando.fala.orEmpty(), "Aceitamos " in montando.fala.orEmpty())
+        assertEquals(1, montando.s.invalidCount)
+        assertTrue(montando.d.unrecognizedInput)
+
+        // Contraexemplos: perguntas reais respondem como hoje no menu e na montagem, sem contar erro.
+        val duvidas = listOf(
+            "aceita pix?" to "Aceitamos ",
+            "quero saber se aceita cartão" to "Aceitamos ",
+            "qual a taxa de entrega" to "Entregamos em ",
+            "entrega no centro?" to "Entregamos em ",
+        )
+        for ((pergunta, esperado) in duvidas) {
+            val menu = Papo("12:00").diz("oi", pergunta)
+            assertEquals("menu: $pergunta", OrderStep.MAIN_MENU, menu.s.step)
+            assertTrue("menu: $pergunta -> ${menu.fala}", esperado in menu.fala.orEmpty())
+            assertEquals("menu sem erro: $pergunta", 0, menu.s.invalidCount)
+
+            val naMontagem = Papo("12:00").diz("oi", "1", pergunta)
+            assertEquals("montagem: $pergunta", Parte.MONTANDO, naMontagem.s.pedido.parte)
+            assertTrue("montagem: $pergunta -> ${naMontagem.fala}", esperado in naMontagem.fala.orEmpty())
+            assertEquals("montagem sem erro: $pergunta", 0, naMontagem.s.invalidCount)
+        }
+
+        // Com pedido aberto, recado e alergia continuam vindo antes.
+        val recado = depoisDoPedido().diz("oi", "quero sem cebola")
+        assertEquals(TextosDaCasa.recado(14), recado.fala)
+        chamouACasa("quero sem cebola", recado)
+
+        val alergia = Papo("12:00").diz("oi", "tenho alergia a amendoim, quero 2 marmitas, pix")
+        assertEquals(TextosDaCasa.ALERGIA, alergia.fala)
+        chamouACasa("alergia antes de pedido inteiro", alergia)
+    }
+
+    /** No último erro antes do anti-laço, texto e o segundo áudio já desistem com DESISTI; figurinha e o primeiro áudio não contam no anti-laço; resposta certa segue normal. */
+    @Test fun ultimoErroDesisteAvisandoSemImpedirRespostaCerta() {
+        val texto = Papo("12:00").diz("oi").apply { ultimoErro = true }.diz("99")
+        assertEquals(TextosDaCasa.DESISTI, texto.fala)
+        chamouACasa("texto no último erro", texto)
+        assertFalse(texto.d.unrecognizedInput)
+
+        val audio = Papo("12:00").diz("oi").apply { ultimoErro = true }.manda(MediaKind.AUDIO)
+        assertEquals(OrderStep.MAIN_MENU, audio.s.step)
+        audio.manda(MediaKind.AUDIO)
+        assertEquals(TextosDaCasa.DESISTI, audio.fala)
+        chamouACasa("áudio no último erro", audio)
+
+        val figurinha = Papo("12:00").diz("oi").apply { ultimoErro = true }.manda(MediaKind.STICKER)
+        assertEquals(OrderStep.MAIN_MENU, figurinha.s.step)
+
+        // Contraexemplo: resposta entendida com ultimoErro = true segue o pedido normalmente.
+        val certo = Papo("12:00").diz("oi").apply { ultimoErro = true }.diz("1")
+        assertEquals(OrderStep.PEDIDO, certo.s.step)
+        assertTrue(certo.d.effects.isEmpty())
     }
 }

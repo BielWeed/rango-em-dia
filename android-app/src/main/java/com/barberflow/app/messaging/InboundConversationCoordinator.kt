@@ -18,6 +18,8 @@ data class InboundTurn(
     val detectedPhone: String? = null,
     /** Quando a mensagem chegou neste aparelho. Com fila, [now] é bem depois. */
     val chegouEm: Long? = null,
+    /** true quando mais um erro seguido atinge o limite anti-laço: o restaurante já avisa a casa em vez de calar depois. */
+    val ultimoErro: Boolean = false,
 )
 
 data class InboundTurnResult(

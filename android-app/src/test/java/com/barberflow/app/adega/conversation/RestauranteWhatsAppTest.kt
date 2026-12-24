@@ -1917,4 +1917,280 @@ class RestauranteWhatsAppTest {
         assertTrue(fake.sent.last().second, "Ficou longo demais. Escreva em até 200 letras." in fake.sent.last().second)
     }
 
+    /**
+     * Item 1: pergunta repetida igual com a original já enviada (SENT) mantém o screenOutboxId da original,
+     * então resposta após 2 s da original avança mesmo com a cópia pendente e cancela a cópia.
+     * Contraexemplos: CONFERE_ENDERECO, RESUMO, Tela.IDADE e tela mudada (opção acabou) continuam segurando.
+     */
+    @Test
+    fun `fast answer after original question advances while copy is pending and strict steps still wait`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        val unavailable = object : MessagingAdapter {
+            override suspend fun send(conversationId: String, body: String) = SendResult.Unavailable("Notificação indisponível")
+        }
+
+        // Bairro: "1" 1 s depois repete (cópia fica PENDING, mas original SENT continua como screenOutboxId).
+        reachCart()
+        assertEquals(SendResult.Sent, say("1")) // Fechar -> Parte.BAIRRO
+        assertEquals(Parte.BAIRRO, pedido().parte)
+        val bairroOrigId = requireNotNull(RoomOrderSessionStore(db).load(chat)?.state?.screenOutboxId)
+        assertEquals("SENT", db.dao().outboxMessage(bairroOrigId)?.state)
+        val sentAntes = fake.sent.size
+
+        now += 1_000L
+        val copiaBairroEv = event("1", id = "fast-bairro-1s", time = now)
+        assertTrue(processor(adapter = unavailable).process(batch(copiaBairroEv)) is SendResult.Unavailable)
+        assertEquals(Parte.BAIRRO, pedido().parte)
+        assertEquals("original já enviada continua valendo", bairroOrigId, RoomOrderSessionStore(db).load(chat)?.state?.screenOutboxId)
+        assertEquals("PENDING", db.dao().outboxMessage("reply:fast-bairro-1s")?.state)
+
+        // "1" 3 s depois da original (com a cópia ainda PENDING): avança para ENDERECO e cancela a cópia.
+        now += 2_000L
+        val avancaBairroEv = event("1", id = "fast-bairro-3s", time = now)
+        assertEquals(SendResult.Sent, processor().process(batch(avancaBairroEv)))
+        assertEquals("avançou para o endereço", Parte.ENDERECO, pedido().parte)
+        assertEquals("cópia antiga cancelada", "CANCELLED", db.dao().outboxMessage("reply:fast-bairro-1s")?.state)
+        assertEquals("só saiu a pergunta nova, nunca a cópia antiga", sentAntes + 1, fake.sent.size)
+        assertFalse("não reenviou a lista de bairros", "Qual é o seu bairro?" in fake.sent.last().second)
+
+        // Contraexemplo 1: CONFERE_ENDERECO não avança com a cópia pendente.
+        assertEquals(SendResult.Sent, say("Rua das Acácias, 45"))
+        assertEquals(Parte.CONFERE_ENDERECO, pedido().parte)
+        val confOrigId = requireNotNull(RoomOrderSessionStore(db).load(chat)?.state?.screenOutboxId)
+        now += 1_000L
+        assertTrue(processor(adapter = unavailable).process(batch(event("1", id = "fast-conf-1s", time = now))) is SendResult.Unavailable)
+        assertEquals("reply:fast-conf-1s", RoomOrderSessionStore(db).load(chat)?.state?.screenOutboxId)
+        assertTrue(confOrigId != "reply:fast-conf-1s")
+        now += 2_000L
+        assertEquals(SendResult.Sent, processor().process(batch(event("1", id = "fast-conf-3s", time = now))))
+        assertEquals("CONFERE_ENDERECO não pode avançar com cópia pendente", Parte.CONFERE_ENDERECO, pedido().parte)
+        assertEquals("SENT", db.dao().outboxMessage("reply:fast-conf-1s")?.state)
+
+        // Contraexemplo 2: RESUMO não confirma com a cópia pendente.
+        assertEquals(SendResult.Sent, say("1")) // Confere -> Pagamento
+        assertEquals(SendResult.Sent, say("1")) // Pix -> Resumo
+        assertEquals(Parte.RESUMO, pedido().parte)
+        now += 1_000L
+        assertTrue(processor(adapter = unavailable).process(batch(event("1", id = "fast-res-1s", time = now))) is SendResult.Unavailable)
+        assertEquals("reply:fast-res-1s", RoomOrderSessionStore(db).load(chat)?.state?.screenOutboxId)
+        assertTrue(allOrders().isEmpty())
+        now += 2_000L
+        assertEquals(SendResult.Sent, processor().process(batch(event("1", id = "fast-res-3s", time = now))))
+        assertEquals("RESUMO não pode gravar pedido com cópia pendente", Parte.RESUMO, pedido().parte)
+        assertTrue(allOrders().isEmpty())
+
+        // Contraexemplo 3: Tela.IDADE não responde com a cópia pendente.
+        assertEquals(
+            ResultadoDaMudanca.Gravada,
+            RoomCasaRepository(db).mudar { c, t ->
+                c.copy(itens = listOf(Item(id = "cerveja", categoriaId = "pratos", nome = "Cerveja lata", precoCents = 600L, alcool = true))) to t
+            },
+        )
+        seedClient(otherChat, "c-pedro", "Pedro")
+        assertEquals(SendResult.Sent, say("Oi", otherChat, "Pedro"))
+        assertEquals(SendResult.Sent, say("1", otherChat, "Pedro"))
+        assertEquals(SendResult.Sent, say("1", otherChat, "Pedro"))
+        assertEquals(com.barberflow.app.cardapio.Tela.IDADE, RoomOrderSessionStore(db).load(otherChat)?.state?.pedido?.montagem?.tela)
+        now += 1_000L
+        assertTrue(
+            processor(adapter = unavailable).process(
+                batch(event("1", id = "fast-idade-1s", time = now), conversationId = otherChat, label = "Pedro"),
+            ) is SendResult.Unavailable,
+        )
+        assertEquals("reply:fast-idade-1s", RoomOrderSessionStore(db).load(otherChat)?.state?.screenOutboxId)
+        now += 2_000L
+        assertEquals(
+            SendResult.Sent,
+            processor().process(batch(event("1", id = "fast-idade-3s", time = now), conversationId = otherChat, label = "Pedro")),
+        )
+        assertNull("IDADE não pode ser respondida com cópia pendente", RoomOrderSessionStore(db).load(otherChat)?.state?.pedido?.montagem?.maiorDeIdade)
+        assertEquals(com.barberflow.app.cardapio.Tela.IDADE, RoomOrderSessionStore(db).load(otherChat)?.state?.pedido?.montagem?.tela)
+
+        // Contraexemplo 4: tela mudada (opção acabou entre a original e a repetição) não avança com a cópia pendente.
+        assertEquals(
+            ResultadoDaMudanca.Gravada,
+            RoomCasaRepository(db).mudar { c, t ->
+                c.copy(
+                    itens = listOf(
+                        Item(id = "feijoada", categoriaId = "pratos", nome = "Feijoada completa", precoCents = 3_500L, ordem = 0),
+                        Item(id = "parmegiana", categoriaId = "pratos", nome = "Parmegiana de frango", precoCents = 3_200L, ordem = 1),
+                    ),
+                ) to t
+            },
+        )
+        val chatMudou = "wa:" + "c".repeat(64)
+        seedClient(chatMudou, "c-paula", "Paula")
+        assertEquals(SendResult.Sent, say("Oi", chatMudou, "Paula"))
+        assertEquals(SendResult.Sent, say("1", chatMudou, "Paula"))
+        // Item 1 acaba antes da repetição: a opção 1 passa a ser outro prato.
+        assertEquals(
+            ResultadoDaMudanca.Gravada,
+            RoomCasaRepository(db).mudar { c, t ->
+                c.copy(itens = c.itens.map { if (it.id == "feijoada") it.copy(ativo = false) else it }) to t
+            },
+        )
+        now += 1_000L
+        assertTrue(
+            processor(adapter = unavailable).process(
+                batch(event("1", id = "fast-mudou-1s", time = now), conversationId = chatMudou, label = "Paula"),
+            ) is SendResult.Unavailable,
+        )
+        assertEquals("lista refeita passa a ser o screenOutboxId", "reply:fast-mudou-1s", RoomOrderSessionStore(db).load(chatMudou)?.state?.screenOutboxId)
+        now += 2_000L
+        assertEquals(
+            SendResult.Sent,
+            processor().process(batch(event("1", id = "fast-mudou-3s", time = now), conversationId = chatMudou, label = "Paula")),
+        )
+        assertTrue("não pode escolher o prato novo antes da lista refeita sair", RoomOrderSessionStore(db).load(chatMudou)?.state?.pedido?.montagem?.carrinho?.isEmpty() == true)
+        assertEquals("SENT", db.dao().outboxMessage("reply:fast-mudou-1s")?.state)
+    }
+
+    /**
+     * Item 2: três erros, "0", dois erros -> o segundo recebe DESISTI (não silêncio), a dona é avisada uma vez,
+     * a mensagem seguinte fica em silêncio, outro "0" volta ao robô e reentrega do mesmo lote não duplica.
+     * Contraexemplo: resposta certa no último erro segue normal.
+     */
+    @Test
+    fun `second error after returning with zero sends DESISTI instead of silence and valid answer still proceeds`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        assertEquals(SendResult.Sent, say("Oi"))
+        for (erro in listOf("77", "78", "79")) assertEquals(erro, SendResult.Sent, say(erro))
+        assertEquals(TextosDaCasa.DESISTI, fake.sent.last().second)
+        assertTrue(isWaitingForStoreNow(db, chat))
+
+        // Volta com "0": streak vai para LOOP_BREAKER_LIMIT - 2 (= 1) e invalidCount para 0.
+        assertEquals(SendResult.Sent, say("0"))
+        assertFalse(isWaitingForStoreNow(db, chat))
+        assertEquals(1, requireNotNull(bindings.get(chat)).invalidStreak)
+
+        // Dois erros: no segundo, recebe DESISTI pelo caminho de HANDOFF (nunca silêncio).
+        avisos.clear()
+        assertEquals(SendResult.Sent, say("88"))
+        assertFalse(isWaitingForStoreNow(db, chat))
+        now += 3_000L
+        val segundoErro = event("89", id = "ultimo-erro-desisti", time = now)
+        assertEquals("segundo erro deve enviar DESISTI", SendResult.Sent, processor().process(batch(segundoErro)))
+        assertEquals(TextosDaCasa.DESISTI, fake.sent.last().second)
+        assertTrue(isWaitingForStoreNow(db, chat))
+        assertFalse("não pode pausar calado", requireNotNull(bindings.get(chat)).paused)
+        assertEquals("streak não zera ao desistir", 2, requireNotNull(bindings.get(chat)).invalidStreak)
+        assertEquals("dona avisada uma única vez", 1, avisos.filterIsInstance<OwnerNotice.StoreRequested>().size)
+        assertTrue("sem pausa silenciosa de LOOP", avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().none { it.motivo == AttentionReason.LOOP })
+
+        // Reprocessar o mesmo lote não manda outra resposta nem outro aviso.
+        val enviadasAntes = fake.sent.size
+        assertNull(processor().process(batch(segundoErro)))
+        assertEquals(enviadasAntes, fake.sent.size)
+        assertEquals(1, avisos.filterIsInstance<OwnerNotice.StoreRequested>().size)
+
+        // Mensagem seguinte fica em silêncio e outro "0" traz o robô de volta.
+        assertNull(say("tem alguém aí?"))
+        assertEquals(enviadasAntes, fake.sent.size)
+        assertEquals(SendResult.Sent, say("0"))
+        assertFalse(isWaitingForStoreNow(db, chat))
+        assertTrue(fake.sent.last().second, "1 Fazer pedido" in fake.sent.last().second)
+
+        // Contraexemplo: três erros, "0", um erro e uma resposta certa (no último erro) -> segue normal e zera streak.
+        seedClient(otherChat, "c-bruno", "Bruno")
+        assertEquals(SendResult.Sent, say("Oi", otherChat, "Bruno"))
+        for (erro in listOf("77", "78", "79")) assertEquals(erro, SendResult.Sent, say(erro, otherChat, "Bruno"))
+        assertEquals(SendResult.Sent, say("0", otherChat, "Bruno"))
+        assertEquals(SendResult.Sent, say("88", otherChat, "Bruno"))
+        assertEquals(2, requireNotNull(bindings.get(otherChat)).invalidStreak)
+        assertEquals(SendResult.Sent, say("1", otherChat, "Bruno"))
+        assertFalse(isWaitingForStoreNow(db, otherChat))
+        assertTrue(fake.sent.last().second, "Feijoada completa" in fake.sent.last().second)
+        assertEquals(0, requireNotNull(bindings.get(otherChat)).invalidStreak)
+    }
+
+    /**
+     * Item 4: retirada no Pix e entrega em dinheiro abertos -> comprovante e localização no mesmo lote marcam a entrega.
+     * Contraexemplos: só retirada aberta (nada marcado) e um só de entrega aberto (marcado como hoje).
+     */
+    @Test
+    fun `pix receipt and location in same batch mark open delivery order when receipt order is pickup`() = runBlocking<Unit> {
+        seedCasaDaPraca(retiradaAtiva = true)
+        val store = OrderStore(db)
+
+        // Torna Lucas cliente conhecido (1 pedido entregue) para poder ter dois pedidos abertos.
+        reachCart()
+        for (input in listOf("1", "1", "1", "Rua das Palmeiras, 30", "1", "3", "1")) {
+            assertEquals("p1 '$input'", SendResult.Sent, say(input))
+        }
+        val primeiro = allOrders().single().order
+        assertTrue(store.moveStatus(primeiro.id, OrderStatus.ACCEPTED, now + 1_000L) is StatusChangeResult.Moved)
+        assertTrue(store.moveStatus(primeiro.id, OrderStatus.OUT_FOR_DELIVERY, now + 2_000L) is StatusChangeResult.Moved)
+        assertTrue(store.moveStatus(primeiro.id, OrderStatus.DELIVERED, now + 3_000L) is StatusChangeResult.Moved)
+
+        // Pedido #2 aberto: ENTREGA em dinheiro (igual ao habitual do #1).
+        assertEquals(SendResult.Sent, say("0"))
+        assertEquals(SendResult.Sent, say("1"))
+        assertEquals(SendResult.Sent, say("1"))
+        for (input in listOf("1", "1", "1")) assertEquals("p2 '$input'", SendResult.Sent, say(input))
+        val entregaDinheiro = allOrders().first { it.order.orderNumber == 2 }.order
+        assertEquals(Recebimento.ENTREGA, entregaDinheiro.recebimento)
+        assertEquals(com.barberflow.app.adega.domain.PaymentMethod.CASH, entregaDinheiro.paymentMethod)
+        assertFalse(entregaDinheiro.hasLocationPin)
+
+        // Pedido #3 aberto: RETIRADA no Pix (muda entrega para retirada e pagamento para Pix).
+        assertEquals(SendResult.Sent, say("0"))
+        assertEquals(SendResult.Sent, say("1"))
+        assertEquals(SendResult.Sent, say("1"))
+        for (input in listOf("1", "2", "2", "4", "2", "1", "1")) assertEquals("p3 '$input'", SendResult.Sent, say(input))
+        val retiradaPix = allOrders().first { it.order.orderNumber == 3 }.order
+        assertEquals(Recebimento.RETIRADA, retiradaPix.recebimento)
+        assertEquals(com.barberflow.app.adega.domain.PaymentMethod.PIX, retiradaPix.paymentMethod)
+        assertFalse(retiradaPix.hasLocationPin)
+
+        // Comprovante Pix + localização no mesmo lote: marca a entrega aberta mais nova (#2), nunca a retirada (#3).
+        avisos.clear()
+        now += 60_000L
+        processor().process(
+            batch(
+                event("📷 Foto", id = "pino2-pix", time = now - 300L, mediaKind = MediaKind.IMAGE),
+                event("📍 Localização", id = "pino2-loc", time = now, mediaKind = MediaKind.LOCATION),
+            ),
+        )
+        assertTrue("entrega aberta deve receber o pino", requireNotNull(store.order(entregaDinheiro.id)).order.hasLocationPin)
+        assertFalse("retirada nunca recebe pino", requireNotNull(store.order(retiradaPix.id)).order.hasLocationPin)
+        assertTrue("comprovante Pix continua avisado", avisos.any { it is OwnerNotice.PrecisaOlhar && it.motivo == AttentionReason.PIX_RECEIPT })
+
+        // Contraexemplo 1: só retirada no Pix aberta -> nada marcado.
+        seedClient(otherChat, "c-carla", "Carla")
+        reachCart(otherChat, "Carla")
+        for (input in listOf("1", "2", "1", "1")) assertEquals("carla '$input'", SendResult.Sent, say(input, otherChat, "Carla"))
+        val soRetirada = allOrders().first { it.order.clientId == "c-carla" }.order
+        assertEquals(Recebimento.RETIRADA, soRetirada.recebimento)
+        now += 60_000L
+        processor().process(
+            batch(
+                event("📷 Foto", id = "carla-pix", time = now - 300L, mediaKind = MediaKind.IMAGE),
+                event("📍 Localização", id = "carla-loc", time = now, mediaKind = MediaKind.LOCATION),
+                conversationId = otherChat,
+                label = "Carla",
+            ),
+        )
+        assertFalse("só retirada aberta não marca pino", requireNotNull(store.order(soRetirada.id)).order.hasLocationPin)
+
+        // Contraexemplo 2: um só pedido de entrega no Pix aberto -> marca ele como hoje.
+        val terceira = "wa:" + "f".repeat(64)
+        seedClient(terceira, "c-diego", "Diego")
+        reachCart(terceira, "Diego")
+        for (input in listOf("1", "1", "1", "Rua das Laranjeiras, 88", "1", "1", "1")) {
+            assertEquals("diego '$input'", SendResult.Sent, say(input, terceira, "Diego"))
+        }
+        val soEntrega = allOrders().first { it.order.clientId == "c-diego" }.order
+        assertEquals(Recebimento.ENTREGA, soEntrega.recebimento)
+        now += 60_000L
+        processor().process(
+            batch(
+                event("📷 Foto", id = "diego-pix", time = now - 300L, mediaKind = MediaKind.IMAGE),
+                event("📍 Localização", id = "diego-loc", time = now, mediaKind = MediaKind.LOCATION),
+                conversationId = terceira,
+                label = "Diego",
+            ),
+        )
+        assertTrue("um só pedido de entrega continua marcado", requireNotNull(store.order(soEntrega.id)).order.hasLocationPin)
+    }
+
 }

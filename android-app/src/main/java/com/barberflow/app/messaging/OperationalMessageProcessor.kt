@@ -1070,6 +1070,8 @@ class OperationalMessageProcessor(
                         now = currentTime,
                         detectedPhone = batch.detectedPhone,
                         chegouEm = effectiveReceivedAt[event.eventKey],
+                        // Avisa antes de responder que mais um erro fecha o limite anti-laço, para o restaurante desistir avisando.
+                        ultimoErro = streak + 1 >= LOOP_BREAKER_LIMIT,
                     ),
                     preservePendingPrompt = true,
                 )

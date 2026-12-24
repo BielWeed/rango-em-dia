@@ -79,6 +79,8 @@ data class OrderTurnOutcome(
     val closedNoticeIssued: Boolean = false,
     /** A resposta traz uma lista refeita do catálogo de agora (o coordenador grava o id da outbox em `screenOutboxId`). */
     val menuRebuilt: Boolean = false,
+    /** Restaurante: a tela repetida não mudou nada em relação à original (permite manter o `screenOutboxId` da original já SENT). */
+    val mesmaTela: Boolean = false,
     /** Ver `OrderDecision.Reply.aviso`. */
     val aviso: String? = null,
     /** A resposta traz o que o cliente precisa para responder o passo que ficou (ver `showsWhatToAnswer`). */
@@ -167,6 +169,7 @@ class OrderTurnRunner(
         reviewUndelivered: Boolean = false,
         closedNoticeDelivered: Boolean = false,
         screenUndelivered: Boolean = false,
+        ultimoErro: Boolean = false,
     ): OrderTurnOutcome {
         val currentState = stored?.state ?: OrderConversationState(orderKey = newOrderKey())
         val timedOut = stored != null && (now - stored.updatedAt) > timeoutMinutes.toLong() * 60_000L
@@ -180,6 +183,7 @@ class OrderTurnRunner(
             reviewUndelivered = reviewUndelivered,
             closedNoticeDelivered = closedNoticeDelivered,
             screenUndelivered = screenUndelivered,
+            ultimoErro = ultimoErro,
         )
 
         val decision = machine.handle(currentState, input, ctx)
@@ -254,6 +258,7 @@ class OrderTurnRunner(
             state = finalState,
             closedNoticeIssued = replyDecision.closedNoticeIssued && !erased,
             menuRebuilt = replyDecision.menuRebuilt && !erased,
+            mesmaTela = replyDecision.mesmaTela && !erased,
             aviso = replyDecision.aviso.takeIf { !erased },
             showsWhatToAnswer = finalReply?.showsWhatToAnswer(finalState.step) == true,
             suggestsStoreNumber = (finalReply as? OrderReply.OrderStatusReply)?.let { it.hiddenCount > 0 && it.menuShortcuts } == true,
@@ -334,6 +339,7 @@ class OrderTurnRunner(
         reviewUndelivered: Boolean,
         closedNoticeDelivered: Boolean = false,
         screenUndelivered: Boolean = false,
+        ultimoErro: Boolean = false,
     ): OrderTurnContext {
         val catalogSnapshot = catalog.snapshot()
         val settings = store.settings()
@@ -368,6 +374,7 @@ class OrderTurnRunner(
             ultimo = if (anonymized) null else restaurante?.ultimo(clientId),
             cancelado = if (anonymized || restaurante == null) null else orders.lastOrderIfCancelled(clientId, now - CANCELADO_AINDA_EH_ASSUNTO_MS),
             pixCancelado = if (anonymized || restaurante == null) null else orders.lastCancelledPixOrder(clientId, now - CANCELADO_AINDA_EH_ASSUNTO_MS),
+            ultimoErro = ultimoErro,
         )
     }
 

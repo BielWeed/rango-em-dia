@@ -6,6 +6,7 @@ import com.barberflow.app.adega.domain.OrderRules
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.cardapio.MAX_TEXTO
 import com.barberflow.app.cardapio.Parte
+import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.cabeNaResposta
 import com.barberflow.app.cardapio.confirmaOResumo
@@ -212,7 +213,15 @@ class OrderConversationCoordinator(
             pixReceiptOrderStillOpen(pendingPrompt.deduplicationKey.substringAfter(PIX_RECEIPT_MARKER))
         ) {
             // A foto do Pix e logo a localização: a resposta é a do comprovante, mas o entregador precisa saber do pino.
-            if (turn.mediaKind == MediaKind.LOCATION) db.orders().markLocationPin(pendingPrompt.deduplicationKey.substringAfter(PIX_RECEIPT_MARKER))
+            // Se o pedido do comprovante é retirada (markLocationPin devolve 0), marca o pedido de entrega aberto mais novo do cliente.
+            if (turn.mediaKind == MediaKind.LOCATION) {
+                val pixOrderId = pendingPrompt.deduplicationKey.substringAfter(PIX_RECEIPT_MARKER)
+                if (db.orders().markLocationPin(pixOrderId) == 0 && runner.atendeRestaurante) {
+                    db.orders().openOrdersForClient(turn.clientId)
+                        .firstOrNull { it.recebimento == Recebimento.ENTREGA.name }
+                        ?.let { db.orders().markLocationPin(it.id) }
+                }
+            }
             return@withTransaction InboundTurnResult(
                 duplicate = false,
                 reply = null,
@@ -414,6 +423,8 @@ class OrderConversationCoordinator(
             reviewUndelivered = reviewUndelivered,
             closedNoticeDelivered = closedNoticeDelivered,
             screenUndelivered = telaPresa,
+            // Balão que completa o anterior não é outro erro: só repassa ultimoErro quando o erro contaria no anti-laço.
+            ultimoErro = turn.ultimoErro && enderecoJunto == null && numerosJuntos == null,
         )
 
         // Quem vai falar com uma pessoa, ou acabou de apagar os dados, não precisa mais dele.
@@ -493,6 +504,10 @@ class OrderConversationCoordinator(
         val avisado = closedTrackedState.copy(avisoNaFila = aviso, avisoOutboxId = outboxId.takeIf { aviso != null })
         // Qual mensagem leva a tela do passo que ficou gravado.
         val finalState = when {
+            // Restaurante: tela repetida igual com a original já enviada (SENT) mantém a original, para não reiniciar os 2 s nem prender na cópia.
+            restaurante && !timedOut && outcome.menuRebuilt && outcome.mesmaTela && stored != null && !fechaOPedido(stored.state) &&
+                perguntaOriginalEnviada(turn.conversationId, stored.state) ->
+                avisado.copy(screenOutboxId = stored.state.screenOutboxId)
             // Restaurante: pergunta que o cliente precisa ter visto (lista refeita, resumo, pergunta nova) espera sair; as outras, não.
             restaurante && outcome.menuRebuilt -> avisado.copy(screenOutboxId = outboxId ?: SCREEN_UNSENT)
             // Resposta lateral ("meu pedido", dúvida) com o pedido parado: continua valendo a pergunta que ainda não saiu.
@@ -707,6 +722,13 @@ class OrderConversationCoordinator(
         // Número que chega até 2 s depois da pergunta já vinha a caminho: ninguém lê tão rápido (§4.3).
         // Conta a hora em que ele chegou, e não a da vez dele na fila: na sexta à noite as duas ficam longe.
         return !(saiu && state.step == OrderStep.PEDIDO && chegouEm < row.nextAttemptAt + BALAO_ATRASADO_MS)
+    }
+
+    /** A pergunta original já saiu com envio certo (SENT): só aí a cópia idêntica pode manter o screenOutboxId dela. */
+    private suspend fun perguntaOriginalEnviada(conversationId: String, state: OrderConversationState): Boolean {
+        val id = state.screenOutboxId ?: return false
+        val row = db.dao().outboxMessage(id)?.takeIf { it.conversationId == conversationId } ?: return false
+        return row.state == OUTBOX_STATE_SENT
     }
 
     /** Depois da tela de [state] saiu uma resposta que manda responder [number]? (O comprovante Pix pede "3"; o STATUS, "4".) */

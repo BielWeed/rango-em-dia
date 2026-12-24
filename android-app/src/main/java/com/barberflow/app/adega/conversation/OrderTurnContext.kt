@@ -67,6 +67,8 @@ data class OrderTurnContext(
     val cancelado: Order? = null,
     /** O último Pix que a casa cancelou há menos de um dia, mesmo que ele já tenha feito outro pedido: pode haver dinheiro a devolver. */
     val pixCancelado: Order? = null,
+    /** true quando mais um erro seguido fecha o limite anti-laço do processador: o restaurante já entrega à casa com DESISTI. */
+    val ultimoErro: Boolean = false,
 ) {
     val habitual: Habitual? get() = ultimo?.habitual
 }
@@ -101,6 +103,8 @@ sealed interface OrderDecision {
         val menuRebuilt: Boolean = false,
         /** O que vai em cima da pergunta e o cliente precisa ler, mesmo que ele escreva antes de esta resposta sair (`avisoNaFila`). */
         val aviso: String? = null,
+        /** Restaurante: repetiu exatamente a mesma tela sem nenhuma mudança, então a original já enviada (SENT) pode seguir valendo. */
+        val mesmaTela: Boolean = false,
     ) : OrderDecision
 
     data class PlaceOrder(
