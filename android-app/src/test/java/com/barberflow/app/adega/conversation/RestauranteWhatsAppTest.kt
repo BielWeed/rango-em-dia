@@ -1936,6 +1936,8 @@ class RestauranteWhatsAppTest {
         // "0" e logo "chave": o menu que não saiu vai com ela, e o "1" continua o pedido guardado.
         baloes("0", "chave"); val noMenu = fake.sent.last().second
         assertTrue(noMenu, noMenu.startsWith("*Chave Pix do pedido #1:* pix@bistrodapraca.exemplo\nO pedido que você estava montando ainda não foi enviado.\n\n")); assertTrue(noMenu, "\n1 Fazer pedido\n" in noMenu)
+        // A resposta que estava na fila com o menu não se perde atrás da chave.
+        baloes("aceita cartão?", "chave"); val asDuas = fake.sent.last().second; assertTrue(asDuas, asDuas.startsWith("Aceitamos ")); assertTrue(asDuas, "\n*Chave Pix do pedido #1:* pix@bistrodapraca.exemplo\n" in asDuas)
         assertEquals(SendResult.Sent, say("1")); assertTrue(fake.sent.last().second, "Feijoada completa" in fake.sent.last().second); assertEquals(1, pedido().montagem.carrinho.size)
         assertEquals(SendResult.Sent, say("1")); assertEquals(fake.sent.last().second, Parte.RESUMO, pedido().parte)
         assertEquals(SendResult.Sent, say("1")); assertTrue(fake.sent.last().second, "\npix@bistrodapraca.exemplo\n" in fake.sent.last().second); assertEquals(3, allOrders().size)
