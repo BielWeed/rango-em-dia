@@ -1167,6 +1167,22 @@ class ConversaDoRestauranteTest {
         assertTrue(querMexerNoPedido(normalizeCommand("não quero mais a marmita"))); assertTrue(temAssunto(normalizeCommand("esquece o pedido")))
     }
 
+    /** Cancelar uma parte não é cancelar o pedido: a casa é chamada, e o robô não diz que ele quer cancelar tudo. */
+    @Test fun cancelarUmaParteNaoDizQueQuerCancelarOPedido() {
+        fun aberto(passo: OrderStep) = depoisDoPedido().apply { s = OrderConversationState(step = passo, orderKey = "k0") }
+        val parte = listOf("marmita", "pizza", "quentinha").flatMap { prato -> listOf(
+            "cancela só a segunda $prato", "cancela só a $prato", "cancela a $prato de frango", "pode cancelar a $prato grande", "quero cancelar uma $prato", "cancela uma das ${prato}s",
+            "cancela somente a $prato com ovo", "cancela duas ${prato}s", "desisti da $prato de frango", "cancela minha $prato de carne por favor",
+        ) } + listOf("cancela só a coca", "cancela a coca", "cancela coca", "quero cancelar o suco", "cancela apenas o refrigerante")
+        val inteiro = listOf("marmita", "pizza", "quentinha").flatMap { prato -> listOf(
+            "cancela a $prato", "cancela minha $prato", "cancela a $prato por favor", "cancela a $prato que eu pedi", "cancela a $prato, vai demorar muito", "desisti da $prato",
+        ) } + listOf("cancela", "cancela só o pedido", "cancela só esse pedido", "cancela tudo", "quero cancelar o pedido de ontem")
+        for (passo in passosComPedidoFeito) {
+            for (fala in parte) { val p = aberto(passo).diz(fala); assertEquals("$passo $fala", TextosDaCasa.PESSOA, p.fala); chamouACasa("$passo $fala", p) }
+            for (fala in inteiro) { val p = aberto(passo).diz(fala); assertEquals("$passo $fala", TextosDaCasa.pediuParaCancelar(14), p.fala); chamouACasa("$passo $fala", p) }
+        }
+    }
+
     @Test fun naoQueroMaisComOMotivoJuntoChamaACasa() {
         fun aberto(passo: OrderStep, hora: String = "12:00") = depoisDoPedido().apply { s = OrderConversationState(step = passo, orderKey = "k0"); this.hora = hora }
         for (passo in passosComPedidoFeito) for (hora in listOf("12:00", "20:00")) for (fala in listOf(

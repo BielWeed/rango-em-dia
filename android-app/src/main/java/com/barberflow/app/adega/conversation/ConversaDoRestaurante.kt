@@ -921,9 +921,17 @@ private val PEDIR = Regex("\\b(outro pedido|novo pedido|(fazer|faco) (um )?pedid
 /** Cancelar dito como pedido. "Cancelou?", "foi cancelado" e "não cancela" chamam a casa, mas sem dizer que ele quer cancelar. */
 private val PEDE_CANCELAR = Regex("\\b(cancel(a|ar|e|em|o|amos|ando|amento)|desist(o|i|ir|imos|indo))\\b")
 private val NAO_CANCELA = Regex("\\bnao (\\w+ ){0,3}(cancel|desist)")
-/** "Cancela a coca" tira um item, e não o pedido. */
+private const val PRATO_PEDIDO = "marmitas?|quentinhas?|comida|pizzas?|lanches?"
+/** Depois do prato, o que não diz qual deles é: "cancela a marmita por favor" ainda é o pedido, e "cancela a marmita de frango" é um dos pratos. */
+private const val NAO_ESCOLHE = "por|pf|pfv|favor|que|pra|para|vai|ta|esta|demor\\w*|atras\\w*|ai|aqui|ja|agora|hoje|logo|entao|mesmo|porque|pq|pois|se|viu|ne|nao|eu|obrigad[oa]|" +
+    "moc[oa]|gente|desculp\\w*|desist\\w*|toda|inteira|d[aeo] (?:hoje|ontem|agora|almoco|janta)"
+/** "Cancela a coca", "cancela só a segunda marmita" e "cancela a marmita de frango" tiram um item, e não o pedido. */
 private val CANCELA_OUTRA_COISA = Regex(
-    "\\b(cancel\\w* (o|a|os|as|um|uma)|desist\\w* d[aoe]s?) (?!((meu|minha|esse|essa|este|esta) )?(pedido|marmitas?|quentinhas?|comida|pizzas?|lanches?|encomenda|compra|tudo)\\b)\\w+",
+    "\\b(cancel\\w* (o|a|os|as|um|uma)|desist\\w* d[aoe]s?) (?!((meu|minha|esse|essa|este|esta) )?(pedido|$PRATO_PEDIDO|encomenda|compra|tudo)\\b)\\w+" +
+        "|\\bcancel\\w* (so|somente|apenas) (?!((o|a) )?((meu|minha|esse|essa|este|esta) )?(pedido|encomenda|compra|tudo|por)\\b)\\w+" +
+        "|\\bcancel\\w* (uma?|dois|duas|tres|\\d{1,2}) (?!pedidos?\\b)\\w+" +
+        "|\\b(cancel\\w*( (o|a|os|as))?|desist\\w* d[aoe]s?)( (meu|minha|esse|essa|este|esta))? ($PRATO_PEDIDO) (?!($NAO_ESCOLHE)\\b)\\w+" +
+        "|\\bcancel\\w* ($BEBIDAS)\\b",
 )
 /** Só no começo da frase e sem nada depois que troque o sentido: "não quero mais cebola" e "não esquece o pedido" ficam de fora. */
 private val NAO_QUERO_MAIS = Regex(
