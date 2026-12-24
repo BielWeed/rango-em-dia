@@ -324,7 +324,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val semOi = VOCATIVO.replace(COMECA_SAUDANDO.replace(dito, ""), " ").trim()
         val palavras = semOi.split(NAO_E_LETRA).filter { it.isNotEmpty() }
         return when {
-            palavras.all { it in PALAVRAS_DE_LIGACAO || RISADA.matches(it) || SO_AGRADECE.matches(it) } || ehCortesia(semOi) || agradeceOuElogia(escrito, dito, loja.casa.cardapio) -> true
+            palavras.all { it in PALAVRAS_DE_LIGACAO || RISADA.matches(it) || SO_AGRADECE.matches(it) } || ehCortesia(semOi) -> true
+            // "Pedi 2, chegaram 2" na tela do pedido que ainda não saiu: a casa precisa saber que ele diz que chegou.
+            agradeceOuElogia(escrito, dito, loja.casa.cardapio) -> s.step != OrderStep.COMPLETE || contaCerta(dito) == null
             SO_A_OPCAO.matches(semOi) || (s.step != OrderStep.COMPLETE && SO_A_OPCAO_COM_N.matches(semOi)) || NAO_OBRIGADO.matches(semOi) || SEM_RECADO.matches(semOi) || soSeApresenta(dito) -> true
             respondidaPorInteiro(dito, loja) || pedeOCardapio(dito) -> true
             // Na tela do pedido feito, "quero mais uma marmita" é para somar neste. Quem não pode ter dois também só pode querer isso.

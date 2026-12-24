@@ -186,6 +186,15 @@ class DepoisDeConfirmarTest {
         }
     }
 
+    /** Quem diz que chegou com o pedido ainda em preparo fala com a casa. Com o entregador na rua, a conta certa é só agradecimento. */
+    @Test fun contaCertaAntesDeSairChamaACasa() {
+        for (fala in listOf("pedi 2, chegaram 2, obrigado", "chegaram 3, pedi 3, obrigado", "pedi 2, chegaram 2")) {
+            assertTrue(fala, diz(fala, OrderStep.COMPLETE).chamou)
+            for (lugar in lugares) assertFalse(fala, diz(fala, lugar, abertos = listOf(pedido(Casa(), OrderStatus.OUT_FOR_DELIVERY))).chamou)
+        }
+        for (lugar in lugares) for (estado in estados) assertTrue(diz("pedi uma coca, veio um guaraná", lugar, abertos = listOf(pedido(Casa(), estado))).chamou)
+    }
+
     /** O prato de cada casa vale o mesmo que a marmita: mesma resposta, mesmo passo, mesmo aviso. */
     @Test fun oPratoDeCadaCasaValeOMesmoQueAMarmita() {
         fun frases(um: String, varios: String, homem: Boolean): List<String> {
