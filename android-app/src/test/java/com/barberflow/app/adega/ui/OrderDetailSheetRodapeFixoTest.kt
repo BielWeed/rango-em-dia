@@ -378,7 +378,7 @@ class OrderDetailSheetRodapeFixoTest : ClientesSheetHarness() {
     }
 
     @Test
-    fun `delivered order has no fixed footer and keeps pix and alcohol warnings once in the body`() {
+    fun `delivered order has no fixed footer and shows how it was paid and the alcohol warning once in the body`() {
         semearPedidoOitoItens(
             orderId = "p-rodape-entregue",
             status = "DELIVERED",
@@ -407,7 +407,8 @@ class OrderDetailSheetRodapeFixoTest : ClientesSheetHarness() {
         }.toList()
         assertTrue("pedido entregue não pode ter rodapé fixo visível; encontrados=${botoesVisiveisAbaixo.map { it.boundsInRoot }}", botoesVisiveisAbaixo.isEmpty())
 
-        assertEquals("aviso Pix continua uma vez no corpo sem rodapé", 1, nosNaFolhaComTexto(avisoPixEntrega).size)
+        assertEquals("entregue: não há mais o que conferir no banco", 0, nosNaFolhaComTexto(avisoPixEntrega).size)
+        assertEquals("a forma de pagamento aparece uma vez no corpo", 1, nosNaFolhaComTexto("Pix").size)
         assertEquals("aviso +18 continua uma vez no corpo sem rodapé", 1, nosNaFolhaComTexto(avisoDocumentoEntrega).size)
 
         rolarFolhaDoTopoAteOFim()

@@ -387,6 +387,26 @@ class OrderPresentationTest {
     }
 
     @Test
+    fun `payment line of a closed order tells how it was paid and never what is left to do`() {
+        val now = epochMs(thursday, 21, 40)
+        fun linha(status: OrderStatus, pay: PaymentMethod, troco: Long? = null) =
+            orderSheetModel(pngOrder24(status = status, paymentMethod = pay, cashChangeForCents = troco), now, zone).paymentLine
+        assertEquals("Pix", linha(OrderStatus.DELIVERED, PaymentMethod.PIX))
+        assertEquals("Cartão na maquininha", linha(OrderStatus.DELIVERED, PaymentMethod.CARD))
+        assertEquals("Dinheiro", linha(OrderStatus.DELIVERED, PaymentMethod.CASH))
+        assertEquals("Dinheiro · troco de R$ 10,10", linha(OrderStatus.DELIVERED, PaymentMethod.CASH, 10_000L))
+        assertEquals("Pix. Se o cliente já pagou, devolva R$ 89,90.", linha(OrderStatus.CANCELLED, PaymentMethod.PIX))
+        assertEquals("Cartão", linha(OrderStatus.CANCELLED, PaymentMethod.CARD))
+        assertEquals("Dinheiro", linha(OrderStatus.CANCELLED, PaymentMethod.CASH, 10_000L))
+        for (status in listOf(OrderStatus.NEW, OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) {
+            assertEquals("Pix — CONFERIR NO BANCO ANTES DE SAIR", linha(status, PaymentMethod.PIX))
+            assertEquals("Cartão na maquininha (levar maquininha)", linha(status, PaymentMethod.CARD))
+            assertEquals("Dinheiro (sem troco)", linha(status, PaymentMethod.CASH))
+            assertEquals("Dinheiro · levar troco de R$ 10,10", linha(status, PaymentMethod.CASH, 10_000L))
+        }
+    }
+
+    @Test
     fun `cashier counts only accepted out and delivered`() {
         val at2000 = epochMs(thursday, 20, 0)
         val orders = listOf(

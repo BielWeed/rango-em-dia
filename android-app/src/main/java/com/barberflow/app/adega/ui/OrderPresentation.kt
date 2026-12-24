@@ -342,7 +342,7 @@ internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: Zone
         if (o.hasLocationPin) add("Localização na conversa")
     }.joinToString("\n")
 
-    val paymentLine = when (o.paymentMethod) {
+    val paymentLine = if (!o.status.isOpen) pagamentoEncerrado(o) else when (o.paymentMethod) {
         PaymentMethod.PIX -> if (o.isPickup) "Pix — CONFERIR NO BANCO ANTES DE ENTREGAR" else "Pix — CONFERIR NO BANCO ANTES DE SAIR"
         PaymentMethod.CARD -> if (o.isPickup) "Cartão na maquininha" else "Cartão na maquininha (levar maquininha)"
         PaymentMethod.CASH -> {
@@ -379,6 +379,13 @@ internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: Zone
         documentWarning = documentWarning,
         primaryAction = primaryAction,
     )
+}
+
+/** Encerrado, não há mais o que conferir, levar nem separar: fica como foi pago, ou o Pix a devolver. */
+private fun pagamentoEncerrado(o: Order): String = when (o.paymentMethod) {
+    PaymentMethod.PIX -> if (o.status == OrderStatus.CANCELLED) "Pix. Se o cliente já pagou, devolva ${AdegaMoney.format(o.totalCents)}." else "Pix"
+    PaymentMethod.CARD -> if (o.status == OrderStatus.CANCELLED) "Cartão" else "Cartão na maquininha"
+    PaymentMethod.CASH -> "Dinheiro" + (o.changeDueCents?.takeIf { o.status == OrderStatus.DELIVERED }?.let { " · troco de ${AdegaMoney.format(it)}" } ?: "")
 }
 
 /**
