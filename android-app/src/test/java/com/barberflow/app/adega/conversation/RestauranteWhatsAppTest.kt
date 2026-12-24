@@ -663,6 +663,22 @@ class RestauranteWhatsAppTest {
     }
 
     @Test
+    fun `confirming with 1 and then the same answer written another way sends only the confirmation`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        seedClient(otherChat, "c-maria", "Maria")
+        for ((i, caso) in listOf(Triple(chat, "Lucas", "1."), Triple(otherChat, "Maria", "opção 1")).withIndex()) {
+            val (conversa, nome, repetido) = caso
+            reachSummary(conversa, nome)
+            val antes = fake.sent.size
+            now += 3_000L
+            processor().process(batch(event("1", time = now - 400L), event(repetido, time = now), conversationId = conversa, label = nome))
+            assertEquals("\"1\" e \"$repetido\"", antes + 1, fake.sent.size)
+            assertTrue(fake.sent.last().second, fake.sent.last().second.contains("*Recebemos seu pedido #${i + 1}.*"))
+            assertEquals(i + 1, allOrders().size)
+        }
+    }
+
+    @Test
     fun `confirming twice in burst or while confirmation is pending creates one order with the same total`() = runBlocking<Unit> {
         seedCasaDaPraca()
         reachSummary()

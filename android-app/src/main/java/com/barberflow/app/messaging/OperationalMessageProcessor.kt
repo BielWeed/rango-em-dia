@@ -7,6 +7,7 @@ import androidx.sqlite.db.SimpleSQLiteQuery
 import com.barberflow.app.adega.conversation.OrderConversationCoordinator
 import com.barberflow.app.adega.conversation.ProductionOrderEngine
 import com.barberflow.app.adega.conversation.RoomOrderSessionStore
+import com.barberflow.app.adega.conversation.parseMenuNumber
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.OrderStatus
@@ -1689,8 +1690,9 @@ class OperationalMessageProcessor(
         }
     }
 
+    /** "1", "1." e "opção 1" são a mesma resposta: comparar o texto cru mandaria um menu a mais depois da confirmação. */
     private fun normalizeRepeatBody(body: String): String =
-        body.trim().lowercase(Locale.ROOT)
+        parseMenuNumber(body)?.toString() ?: body.trim().lowercase(Locale.ROOT)
 
     private fun normalizeBody(body: String): String =
         body
