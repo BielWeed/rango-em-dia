@@ -90,7 +90,12 @@ class RobotSimulatorTest {
 
     @Test fun zeroGuardaOCarrinho() {
         val p = papo().diz("oi", "Ana", "Marmita", "M,", "Frango", "1", "Pedir mais", "Marmita", "0")
-        assertTrue(p.fala, p.fala.startsWith("Olá, Ana!\n1 Fazer pedido")); p.diz("Fazer pedido"); assertTrue(p.fala, p.fala.contains("*Subtotal: R$ 22,00*"))
+        assertTrue(p.fala, p.fala.startsWith("Olá, Ana!\nSeu pedido está guardado: mande 1 para continuar.\n1 Fazer pedido")); p.diz("Fazer pedido"); assertTrue(p.fala, p.fala.contains("*Subtotal: R$ 22,00*"))
+    }
+
+    @Test fun menuSoFalaDePedidoGuardadoQuandoHaItens() {
+        val p = papo().diz("oi", "Ana", "Marmita", "0"); assertFalse(p.fala, p.fala.contains("guardado"))
+        p.diz("Fazer pedido", "Marmita", "M,", "Frango", "1", "cancelar", "oi"); assertFalse(p.fala, p.fala.contains("guardado"))
     }
 
     @Test fun carrinhoParadoDuasHorasSome() {

@@ -30,8 +30,10 @@ object TextosDaCasa {
     fun boasVindas(casa: String, resposta: String? = null) =
         "Olá! Aqui é o atendimento automático ${daCasa(casa)}.\n\n${resposta?.let { "$it\n\n" }.orEmpty()}Usamos seu nome, endereço e telefone só para a entrega, feita pela casa ou pelo entregador dela. Para apagar, use o número 5 do menu.\n\n*Qual é o seu nome?*"
 
-    fun menu(nome: String, avisos: List<String> = emptyList()): String =
-        (if (avisos.isEmpty()) "Olá, ${limpo(nome)}!" else avisos.joinToString("\n") + "\n") + "\n" + MENU
+    fun menu(nome: String, avisos: List<String> = emptyList(), guardado: Boolean = false): String {
+        val guarda = if (guardado) listOf("Seu pedido está guardado: mande 1 para continuar.") else emptyList()
+        return (if (avisos.isEmpty()) (listOf("Olá, ${limpo(nome)}!") + guarda).joinToString("\n") else (avisos + guarda).joinToString("\n") + "\n") + "\n" + MENU
+    }
 
     /** O menu sem aviso em cima. Só este pode dar lugar a outra resposta: "Pronto, cancelei" ou a situação do pedido o cliente precisa ler. */
     fun soMenu(fala: String): Boolean = fala.startsWith("Olá, ") && fala.endsWith(MENU)

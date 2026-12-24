@@ -174,7 +174,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun inicio(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply = when {
         !ctx.customer.nameConfirmed -> pergunta(s, ctx)
         !atende(s, loja) -> fechada(s, ctx, loja)
-        else -> s.vai(OrderStep.MAIN_MENU).diz(TextosDaCasa.menu(ctx.customer.name))
+        else -> s.vai(OrderStep.MAIN_MENU).diz(TextosDaCasa.menu(ctx.customer.name, guardado = temGuardado(s, ctx)))
     }
 
     private fun pergunta(s: OrderConversationState, ctx: OrderTurnContext, resposta: String? = null): OrderDecision.Reply =
@@ -184,8 +184,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Não consigo ouvir áudio" vai junto das boas-vindas: sem isso, quem ditou o pedido acha que o robô ouviu.
         !ctx.customer.nameConfirmed -> pergunta(s, ctx, avisos.joinToString("\n").ifEmpty { null })
         !atende(s, loja) -> fechada(s, ctx, loja)
-        else -> s.vai(OrderStep.MAIN_MENU).diz(TextosDaCasa.menu(ctx.customer.name, avisos)).copy(aviso = avisos.joinToString("\n").ifEmpty { null })
+        else -> s.vai(OrderStep.MAIN_MENU).diz(TextosDaCasa.menu(ctx.customer.name, avisos, temGuardado(s, ctx))).copy(aviso = avisos.joinToString("\n").ifEmpty { null })
     }
+
+    /** Quem volta ao menu com itens escolhidos acha que perdeu tudo. Sem poder abrir outro pedido agora, "mande 1" seria promessa falsa. */
+    private fun temGuardado(s: OrderConversationState, ctx: OrderTurnContext) = s.pedido.montagem.carrinho.isNotEmpty() && limite(ctx) == null
 
     private fun nome(s: OrderConversationState, escrito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
         if (ctx.customer.nameConfirmed) return inicio(s, ctx, loja)
