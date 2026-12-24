@@ -324,7 +324,13 @@ class RecadoCertoTest {
         val c = marmitaPronta()
         c.p = c.p.copy(observacao = "sem talher; sou alérgica a camarão; não posso glúten")
         c.repete(linhas)
-        assertEquals("sou alérgica a camarão; não posso glúten", c.p.observacao)
+        assertEquals("o recado desta conversa vai inteiro", "sem talher; sou alérgica a camarão; não posso glúten", c.p.observacao)
+        for (recado in listOf("sou alérgica a camarão; amendoim; leite", "tenho alergia; camarão; amendoim; leite", "tenho alergia, camarão, amendoim $ALERGIA_INCOMPLETA")) {
+            val outra = marmitaPronta(); outra.p = outra.p.copy(observacao = recado); outra.repete(linhas)
+            assertEquals(recado, outra.p.observacao)
+        }
+        val semSaude = marmitaPronta(); semSaude.p = semSaude.p.copy(observacao = "sem talher"); semSaude.repete(linhas)
+        assertEquals("", semSaude.p.observacao)
     }
 
     @Test fun respostaDeQuemNaoTemRecadoNaoViraObservacao() {

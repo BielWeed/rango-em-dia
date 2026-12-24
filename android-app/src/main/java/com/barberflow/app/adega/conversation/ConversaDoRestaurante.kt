@@ -1126,17 +1126,18 @@ internal fun complementoDeAlergia(s: OrderConversationState, escrito: String, ag
     val dito = normalizeCommand(escrito)
     if (dito.none { it.isLetter() }) return null
     val saude = { trecho: String -> falaDeAlergia(normalizeCommand(trecho)) }
-    val outraCoisa = ehCortesia(dito, comSim = true) || (COMECA_PEDINDO.containsMatchIn(dito) && !TIRA_ALGO.containsMatchIn(dito)) ||
-        isMenuCommand(dito) || isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito)
-    // Endereço, cancelamento e hora marcada só deixam de fora quem não cita comida: "leite, casa 2" é alergia.
-    val semComida = !citaAlimento(dito) &&
-        ((dito.length <= CURTA && observacaoCom("x", escrito) == null) || desiste(dito) || isApagarCommand(dito) || NAO_COMPLETA.containsMatchIn(dito))
+    // Todo alimento escrito chega ao pedido: pedido novo só é o verbo seguido de um item ("quero 2 marmitas"), sem tirar nada.
+    val pedindo = PEDE_DO_CARDAPIO.containsMatchIn(dito) && !TIRA_ALGO.containsMatchIn(dito) && !citaAlimento(dito)
+    val outraCoisa = ehCortesia(dito, comSim = true) || isMenuCommand(dito) || pedindo
+    // Endereço, cancelamento, hora marcada e chamado só deixam de fora quem não cita comida: "leite, casa 2" é alergia.
+    val semComida = !citaAlimento(dito) && ((dito.length <= CURTA && observacaoCom("x", escrito) == null) || desiste(dito) || isApagarCommand(dito) ||
+        isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) || NAO_COMPLETA.containsMatchIn(dito))
     if ((outraCoisa || semComida) && !ENTRA_MESMO_ASSIM.containsMatchIn(dito) && !saude(escrito)) return null
     // Junta ao último trecho de saúde. Recado já cortado, ou sem lugar: entra como trecho próprio, na frente.
     val antes = s.pedido.observacao
     val trechos = antes.split("; ")
     val i = trechos.indexOfLast(saude)
-    if (ALERGIA_INCOMPLETA !in antes && i >= 0) {
+    if (ALERGIA_INCOMPLETA !in antes && i >= 0 && escrito.trim().length <= MAX_TEXTO) {
         val ligado = "${trechos[i]}${if (LIGA_AO_ANTERIOR.containsMatchIn(dito)) " " else ", "}${escrito.trim()}"
         val junto = trechos.mapIndexed { n, t -> if (n == i) ligado else t }.joinToString("; ")
         if (junto.length <= MAX_SAUDE) return s.pedido.copy(observacao = junto) to Corte.NADA
@@ -1154,7 +1155,11 @@ private val NAO_COMPLETA = Regex(
         "|^(k{2,}|(rs)+|(ha){2,}h?|(he){2,}|de nada)\\W*$|\\bcancel\\w*",
 )
 private val TIRA_ALGO = Regex("\\b(sem|nao|nada|nem|tira|tire|tirar|retira|evita)\\b")
-private val COMECA_PEDINDO = Regex("^(oi )?(eu )?(quero|queria|vou querer|gostaria|manda|mandem|mandar|traz|trazer|me ve)\\b")
+/** O verbo, quantidade ou artigo e um item de cardápio logo depois. */
+private val PEDE_DO_CARDAPIO = Regex(
+    "^(oi )?(eu )?(quero|queria|vou querer|gostaria( de)?|manda|mandem|mandar|traz|trazer|me ve) ((mais|so|\\d{1,2}|uma?|o|a|os|as|dois|duas|tres|quatro|cinco) )*" +
+        "(marmit\\w*|pizzas?|cocas?|refri\\w*|sucos?|lanches?|hamburguer\\w*|aguas?|cervejas?|porc\\w*|combos?|prato\\w*|pedido)\\b",
+)
 
 private const val ALERGIA_CORTADA = "A alergia não coube inteira na observação do pedido. Confirme com a casa o que ficou de fora antes de confirmar."
 

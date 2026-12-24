@@ -386,7 +386,7 @@ class ConversaDoRestauranteTest {
         val aberta = naEntrega().diz("tenho alergia")
         val fechada = naEntrega().diz("sou alérgica a camarão")
         for (fala in listOf(
-            "vou querer a marmita de frango", "quero 2 marmitas", "manda duas cocas", "me vê um suco", "Rua A 10", "casa 2", "avenida Brasil",
+            "quero 2 marmitas", "manda duas cocas", "me vê um suco", "Rua A 10", "casa 2", "avenida Brasil",
             "kkkk", "rsrs", "quero cancelar", "cancelar", "menu", "voltar", "falar com a casa", "obrigada", "de nada", "ok", "0", "3",
         )) {
             assertNull(fala, aberta.complemento(fala)); assertNull(fala, fechada.complemento(fala))
@@ -403,7 +403,7 @@ class ConversaDoRestauranteTest {
             val obs = naEntrega().diz(antes).esperando(fala).s.pedido.observacao
             assertTrue("$antes, $fala: $obs", fala in obs)
         }
-        for (fala in listOf("vou querer a marmita de frango", "quero 2 marmitas", "manda duas cocas", "quero cancelar", "Rua A 10", "12")) {
+        for (fala in listOf("quero 2 marmitas", "manda duas cocas", "quero cancelar", "Rua A 10", "12")) {
             assertNull(fala, naEntrega().diz("tenho alergia").complemento(fala)); assertNull(fala, naEntrega().diz("sou alérgica a camarão").complemento(fala))
         }
     }
