@@ -1075,6 +1075,34 @@ class RestauranteWhatsAppTest {
         }
     }
 
+    /** Resposta ao recado numa notificação já dispensada: o robô não responde sem ela, e ninguém ficaria sabendo. */
+    @Test
+    fun `payment, complaint or photo sent after the refusal message in a dismissed notification warns the house once`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        val casos = listOf(
+            Triple("já fiz o pix", MediaKind.TEXT, AttentionReason.HUMAN),
+            Triple("passei mal com a comida de vocês", MediaKind.TEXT, AttentionReason.HUMAN),
+            Triple("📷 Foto", MediaKind.IMAGE, AttentionReason.MEDIA),
+            Triple("poxa", MediaKind.TEXT, null),
+        )
+        for ((fala, tipo, motivo) in casos) {
+            reachSummary(); say("1"); assertHouseCalled("manda talher por favor")
+            val recado = casaRecusa(); avisos.clear()
+            now += 1_000L; val depois = event(fala, mediaKind = tipo)
+            fun porOlhar() = avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo }
+            repeat(2) { semNotificacao().recordOwnerSpeechOfStaleBatch(batch(recado, depois)) }
+            assertFalse("a espera acaba: $fala", isWaitingForStoreNow(db, chat)); assertFalse(requireNotNull(bindings.get(chat)).paused)
+            assertTrue("o aviso novo vem depois de tirar o de espera", avisos.first() is OwnerNotice.LeftWaiting)
+            assertEquals(fala, listOfNotNull(motivo), porOlhar())
+            // O que ele escreveu não consta como visto: se a notificação voltar, o robô responde.
+            now += 1_000L; val saiu = fake.sent.size
+            assertEquals(fala, SendResult.Sent, processor().process(batch(recado, depois)))
+            assertEquals(fala, saiu + 1, fake.sent.size)
+            assertEquals("não avisa em dobro: $fala", listOfNotNull(motivo), porOlhar())
+            say("0")
+        }
+    }
+
     /** Quem já pagou e foi cancelado tem dinheiro a receber: qualquer jeito de dizer que pagou avisa, e a cortesia não. */
     @Test
     fun `every way of saying the pix was paid before the refusal message warns the house`() = runBlocking<Unit> {

@@ -1943,19 +1943,33 @@ class OperationalMessageProcessor(
         return avisos.maxOf { it.timestamp }.coerceIn(1L, maxOf(1L, agora))
     }
 
-    /** O recado de [recadoDaRecusaNaEspera] acaba com a espera, sem pausa. Roda na transação de quem chama; os avisos saem depois de ela gravar. */
-    private suspend fun encerrarEsperaPelaRecusa(binding: ConversationBinding, eventos: List<OperationalEvent>, recusadoEm: Long, agora: Long): List<OwnerNotice> {
+    /**
+     * O recado de [recadoDaRecusaNaEspera] acaba com a espera, sem pausa. Roda na transação de quem chama; os avisos saem depois de ela gravar.
+     * [sumiu]: a notificação já não está na bandeja, e o robô não responde ao que veio depois do recado.
+     */
+    private suspend fun encerrarEsperaPelaRecusa(
+        binding: ConversationBinding, eventos: List<OperationalEvent>, recusadoEm: Long, agora: Long, sumiu: Boolean = false,
+    ): List<OwnerNotice> {
         val dao = db.dao()
         val id = binding.conversationId
         val porOlhar = linkedSetOf<AttentionReason>()
+        suspend fun avisa(event: OperationalEvent) {
+            avisoDaMidiaNaEspera(event.mediaKind, binding.clientId, agora)?.let { porOlhar += it }
+            if (event.mediaKind == MediaKind.TEXT && queixaOuPagamento(normalizeCommand(event.body))) porOlhar += AttentionReason.HUMAN
+        }
         // O que o cliente disse antes do recado já teve a resposta da casa: o robô só responde o que vier depois. A alergia dita ali se anota, e
         // foto, queixa ou "já fiz o pix" avisam a casa: a conversa deixa de constar como esperando.
         for (event in eventos) {
-            if (event.own || event.timestamp >= recusadoEm || event.timestamp <= binding.automationSince || event.timestamp < binding.lastProcessedAt) continue
+            if (event.own || event.timestamp <= binding.automationSince) continue
+            if (event.timestamp >= recusadoEm) {
+                // Só avisa, sem marcar como visto: se a notificação voltar, o robô ainda responde.
+                if (sumiu && !isEventSeen(event.eventKey)) avisa(event)
+                continue
+            }
+            if (event.timestamp < binding.lastProcessedAt) continue
             if (dao.insertEvent(InboundEventEntity(event.eventKey, agora)) == -1L) continue
             binding.clientId?.let { conversationEngine.anotaSemResponder(db, id, it, event.body, event.mediaKind, agora) }
-            avisoDaMidiaNaEspera(event.mediaKind, binding.clientId, agora)?.let { porOlhar += it }
-            if (event.mediaKind == MediaKind.TEXT && queixaOuPagamento(normalizeCommand(event.body))) porOlhar += AttentionReason.HUMAN
+            avisa(event)
         }
         RoomOrderSessionStore.retomarOuApagar(db, id, binding.clientId, agora)
         // `lastProcessedAt` não anda: o que o cliente escreveu antes do recado e só chegar depois ninguém leu ainda.
@@ -2157,7 +2171,7 @@ class OperationalMessageProcessor(
                 } else if (recusadoEm != null) {
                     dao.cancelPendingOutbox(conversationId)
                     avisos += try {
-                        encerrarEsperaPelaRecusa(binding, events, recusadoEm, currentTime)
+                        encerrarEsperaPelaRecusa(binding, events, recusadoEm, currentTime, sumiu = true)
                     } catch (erro: Throwable) {
                         throw if (ErroNaConversa.soDestaConversa(erro)) EsperaNaoEncerrada(erro) else erro
                     }
