@@ -144,7 +144,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val cobraAtraso = ((AGUARDA.containsMatchIn(dito) || SO_NADA.containsMatchIn(dito)) && emAndamento(ctx).any { atrasado(it, loja) }) || cobraComUmaPalavra(s, dito, ctx, loja)
         val cala = if (cobraAtraso) false else if (posEntrega) agradeceOuElogia(input.text, dito, cardapio)
             else (aCaminho && agradeceOuElogia(input.text, dito, cardapio)) ||
-                (ehCortesia(dito, comSim = acabouDeConfirmar) && (antes.step == OrderStep.COMPLETE || ((noMenu || s.step == OrderStep.START) && aberto != null)))
+                // No começo, "ok" responde ao recado de cancelamento que acabou de sair, mesmo sem nada aberto.
+                (ehCortesia(dito, comSim = acabouDeConfirmar) && (antes.step == OrderStep.COMPLETE || ((noMenu || s.step == OrderStep.START) && aberto != null) ||
+                    (s.step == OrderStep.START && ctx.cancelado?.let { canceladoHaPouco(it, ctx.now) } == true)))
         if (cala) return OrderDecision.Reply(if (s.step == OrderStep.START) s else antes, reply = null)
         // "1" e logo "confirmar": é a mesma confirmação, e não um recado sobre o pedido.
         if (acabouDeConfirmar && antes.step == OrderStep.COMPLETE && dito.any { it.isLetter() } && confirmaOResumo(dito)) return OrderDecision.Reply(antes, reply = null)

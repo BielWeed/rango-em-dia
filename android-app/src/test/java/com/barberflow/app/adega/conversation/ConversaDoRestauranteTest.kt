@@ -627,6 +627,23 @@ class ConversaDoRestauranteTest {
         }.diz("vai demorar?").fala!!.lines().first())
     }
 
+    /** O recado do cancelamento acabou com a espera, e "ok" chamava a casa de novo só para ela ler um "ok". */
+    @Test fun cortesiaDepoisDoRecadoDeCancelamentoNaoChamaACasa() {
+        fun noComeco(pagamento: PaymentMethod, haMinutos: Long = 10) = canceladoPelaCasa(pagamento, haMinutos).apply { s = OrderConversationState(orderKey = "k0") }
+        for (pagamento in PaymentMethod.entries) {
+            for (fala in listOf("ok", "obrigada", "tá bom", "ok, obrigado", "beleza", "valeu", "👍")) {
+                val p = noComeco(pagamento).diz(fala); assertNull("$pagamento $fala", p.fala); assertTrue(p.d.effects.isEmpty()); assertEquals(OrderStep.START, p.s.step)
+            }
+            // Com queixa ou pagamento junto, a casa precisa ler.
+            for (fala in listOf("ok, mas já paguei", "obrigada por nada", "tá bom, e meu dinheiro?", "ok, mas veio errado ontem", "por que cancelou?", "ok?? que absurdo")) {
+                chamouACasa("$pagamento $fala", noComeco(pagamento).diz(fala))
+            }
+            chamouACasa("o ok calado não encerra o assunto", noComeco(pagamento).diz("ok", "vocês vão devolver?"))
+            assertTrue("a saudação ainda abre o menu", "1 Fazer pedido" in noComeco(pagamento).diz("boa tarde").fala!!)
+            assertTrue("passadas 2 horas é outra conversa", "1 Fazer pedido" in noComeco(pagamento, haMinutos = 121).diz("ok").fala.orEmpty())
+        }
+    }
+
     /** Dois pedidos, um recusado no Pix: "sim" é a resposta ao recado da casa. Se o recusado é o mais antigo, a conversa nem sabe dele. */
     @Test fun simDepoisDeUmDosDoisPedidosRecusadoChegaACasa() {
         val aberto = depoisDoPedido().abertos
