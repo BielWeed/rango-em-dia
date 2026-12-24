@@ -108,8 +108,17 @@ object OperationalNotificationParser {
         "\uD83D\uDC7E gif", // 👾 GIF
     )
 
-    private val REACTION_PREFIX = Regex(
-        "^(?:reagiu\\s+com\\s+\\S+\\s+[aà]|reacted\\s+\\S+\\s+to|reaccion[oó]\\s+con\\s+\\S+\\s+a)(?::|\\s+[\"\u201C\u00AB])",
+    private val REACTION_MEDIA_PT = "(?:(?:uma?|sua|seu)\\s+)?(?:foto|imagem|v[ií]deo|mensagem\\s+de\\s+voz|[aá]udio|figurinha|sticker|gif|documento|arquivo|localiza[cç][aã]o|contato|enquete)"
+    private val REACTION_MEDIA_EN = "(?:(?:an?|your|the)\\s+)?(?:photo|image|video|voice\\s+message|audio|sticker|gif|document|file|location|contact|poll)"
+    private val REACTION_MEDIA_ES = "(?:(?:una?|tu)\\s+)?(?:foto|imagen|v[ií]deo|mensaje\\s+de\\s+voz|audio|sticker|gif|documento|archivo|ubicaci[oó]n|contacto|encuesta)"
+
+    // Reação a texto (com ":" ou aspas) ou a mídia; o token capturado ainda passa em isReactionEmoji.
+    private val REACTION_PATTERN = Regex(
+        "^(?:" +
+            "reagiu\\s+com\\s+(\\S+)\\s+(?:[aà](?::|\\s+[\"\u201C\u00AB])|(?:[aà]|ao)\\s+$REACTION_MEDIA_PT(?=\\z|:|\\s*\\())|" +
+            "reacted\\s+(\\S+)\\s+to(?::|\\s+[\"\u201C\u00AB]|\\s+$REACTION_MEDIA_EN(?=\\z|:|\\s*\\())|" +
+            "reaccion[oó]\\s+con\\s+(\\S+)\\s+(?:a(?::|\\s+[\"\u201C\u00AB])|(?:a|al)\\s+$REACTION_MEDIA_ES(?=\\z|:|\\s*\\())" +
+            ")",
     )
 
     private val IMAGE_DEFAULT_CAPTIONS = setOf("foto", "photo", "imagem", "image")
@@ -221,12 +230,24 @@ object OperationalNotificationParser {
         it.isWhitespace() || it == '\uFE0F' || it == '\u200E' || it == '\u200F' || it == '\uFEFF'
     }
 
+    private fun isReactionBody(normalized: String): Boolean {
+        val match = REACTION_PATTERN.find(normalized) ?: return false
+        val token = (1..3).firstNotNullOfOrNull { match.groups[it]?.value } ?: return false
+        return isReactionEmoji(token)
+    }
+
+    /** Reação de verdade traz só emoji, nunca palavra nem número ("Reagiu com camarão a minha filha" continua texto). */
+    private fun isReactionEmoji(token: String): Boolean {
+        // U+20E3 é a moldura do emoji de número (1 dentro do quadrado), que traz o algarismo junto.
+        return '\u20E3' in token || token.none { it.isLetterOrDigit() }
+    }
+
     private fun isNonTextBody(body: String): Boolean {
         val trimmed = trimNonText(body)
         if (trimmed.isEmpty()) return false
         if (NON_TEXT_PREFIXES.any { trimmed.startsWith(it) }) return true
         val normalized = trimmed.replace("\uFE0F", "").trimEnd('.').lowercase(Locale.ROOT)
-        return normalized in NON_TEXT_EXACT_BODIES || REACTION_PREFIX.containsMatchIn(normalized)
+        return normalized in NON_TEXT_EXACT_BODIES || isReactionBody(normalized)
     }
 
     private fun mediaKindOf(body: String, mime: String?, rawText: String?, media: Boolean, hasMediaData: Boolean): MediaKind {
@@ -236,7 +257,7 @@ object OperationalNotificationParser {
         if (trimmed.startsWith(PREFIX_DELETED) || normalizedExact in DELETED_EXACT_BODIES) {
             return MediaKind.DELETED
         }
-        if (!hasMediaData && REACTION_PREFIX.containsMatchIn(normalizedExact)) {
+        if (!hasMediaData && isReactionBody(normalizedExact)) {
             return MediaKind.REACTION
         }
         if (trimmed.startsWith(PREFIX_LOCATION)) {

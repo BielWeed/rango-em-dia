@@ -1528,4 +1528,213 @@ class RestauranteWhatsAppTest {
         assertTrue(acesos().isEmpty())
     }
 
+    /** Depois da entrega (até 4h) sem montar pedido: cortesia, figurinha e elogio curto ficam sem resposta; em 4h01 ou com pedido novo volta ao normal. */
+    @Test
+    fun `thanks, sticker and short praise stay silent for 3h59 after delivery and wake up at 4h01`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary()
+        assertEquals(SendResult.Sent, say("1"))
+        val id = allOrders().single().order.id
+        for (passo in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) {
+            assertTrue("$passo", OrderStore(db).moveStatus(id, passo, now) is StatusChangeResult.Moved)
+        }
+        val entregueEm = now
+
+        // Consulta a situação (passo MAIN_MENU, carrinho vazio) e agradece / reage / elogia.
+        assertEquals(SendResult.Sent, say("meu pedido"))
+        val antesSilencio = fake.sent.size
+        for (fala in listOf("obrigado", "👍", "chegou, tava uma delicia", "chegou certinho", "muito bom", "adorei")) {
+            assertNull("deveria calar em MAIN_MENU: $fala", say(fala))
+        }
+        assertNull("figurinha depois da entrega cala", say("💟 Figurinha", mediaKind = MediaKind.STICKER))
+        assertEquals("nenhuma resposta enviada", antesSilencio, fake.sent.size)
+        assertFalse("não chama a casa", isWaitingForStoreNow(db, chat))
+        assertEquals("não conta erro", 0, requireNotNull(bindings.get(chat)).invalidStreak)
+
+        // Dentro das 4h, "oi", "quero pedir" e número continuam funcionando normalmente.
+        assertEquals(SendResult.Sent, say("oi"))
+        assertTrue(fake.sent.last().second, "1 Fazer pedido" in fake.sent.last().second)
+        assertEquals(SendResult.Sent, say("quero pedir"))
+        assertTrue(fake.sent.last().second, "Feijoada completa" in fake.sent.last().second)
+        assertEquals(SendResult.Sent, say("1"))
+        assertEquals(1, pedido().montagem.carrinho.size)
+        assertEquals(SendResult.Sent, say("cancelar"))
+
+        // 3h59 depois da entrega (sessão vencida -> START): cortesia, figurinha e elogio continuam calados.
+        now = entregueEm + 3 * 3_600_000L + 59 * 60_000L
+        val antes3h59 = fake.sent.size
+        assertNull("3h59: obrigado", say("obrigado", stepMs = 0L))
+        assertNull("3h59: emoji", say("👍", stepMs = 1_000L))
+        assertNull("3h59: figurinha", say("💟 Figurinha", mediaKind = MediaKind.STICKER, stepMs = 1_000L))
+        assertNull("3h59: elogio", say("chegou certinho", stepMs = 1_000L))
+        assertEquals(antes3h59, fake.sent.size)
+        assertFalse(isWaitingForStoreNow(db, chat))
+
+        // 4h01 depois da entrega: o agradecimento volta a abrir o menu.
+        now = entregueEm + 4 * 3_600_000L + 60_000L
+        assertEquals(SendResult.Sent, say("obrigado", stepMs = 0L))
+        assertTrue(fake.sent.last().second, "1 Fazer pedido" in fake.sent.last().second)
+    }
+
+    /** Reclamação vence sempre depois da entrega, e frase com "não", interrogação ou número não é silenciada como elogio. */
+    @Test
+    fun `complaints after delivery always reach the house and never get silenced as praise`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary()
+        assertEquals(SendResult.Sent, say("1"))
+        val id = allOrders().single().order.id
+        for (passo in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) {
+            assertTrue("$passo", OrderStore(db).moveStatus(id, passo, now) is StatusChangeResult.Moved)
+        }
+        now += 30 * 60_000L
+
+        for (queixa in listOf("chegou frio", "chegou errado", "faltou o refrigerante")) {
+            assertHouseCalled(queixa)
+            assertEquals(SendResult.Sent, say("0"))
+            assertFalse(isWaitingForStoreNow(db, chat))
+        }
+        // Contraexemplos de elogio: "nao", "?" e número nunca ficam calados.
+        for (naoElogio in listOf("nao tava bom", "chegou certinho?", "chegou 1")) {
+            assertEquals("não pode calar: $naoElogio", SendResult.Sent, say(naoElogio))
+            assertEquals(SendResult.Sent, say("0"))
+        }
+    }
+
+    /** Figurinha com carrinho cheio e "obrigado" com outro pedido aberto mantêm o comportamento de antes. */
+    @Test
+    fun `sticker with full cart and thanks with another open order keep previous behavior`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary()
+        assertEquals(SendResult.Sent, say("1"))
+        val primeiroId = allOrders().single().order.id
+        for (passo in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) {
+            assertTrue("$passo", OrderStore(db).moveStatus(primeiroId, passo, now) is StatusChangeResult.Moved)
+        }
+        now += 30 * 60_000L
+
+        // Montando pedido novo (carrinho cheio em PEDIDO e depois em MAIN_MENU): figurinha continua respondendo.
+        reachCart()
+        assertEquals(SendResult.Sent, say("💟 Figurinha", mediaKind = MediaKind.STICKER))
+        assertTrue(fake.sent.last().second, TextosDaCasa.FIGURINHA in fake.sent.last().second)
+        assertEquals(SendResult.Sent, say("0"))
+        assertEquals(SendResult.Sent, say("💟 Figurinha", mediaKind = MediaKind.STICKER))
+        assertTrue(fake.sent.last().second, TextosDaCasa.FIGURINHA in fake.sent.last().second)
+
+        // Fecha o pedido #2 (outro pedido aberto) e confirma: "obrigado" em MAIN_MENU e START continua sem resposta.
+        assertEquals(SendResult.Sent, say("1"))
+        repeat(8) {
+            if (allOrders().size == 2) return@repeat
+            val parte = pedido().parte
+            assertEquals(SendResult.Sent, say(if (parte == Parte.ENDERECO) "Rua das Flores, 120" else "1"))
+        }
+        assertEquals(2, allOrders().size)
+        assertEquals(SendResult.Sent, say("meu pedido"))
+        assertNull("obrigado no menu com outro pedido aberto segue calado", say("obrigado"))
+        now += 125 * 60_000L // sessão vence -> START, pedido #2 ainda aberto (< 12h)
+        assertNull("obrigado em START com outro pedido aberto segue calado", say("obrigado", stepMs = 0L))
+    }
+
+    /** Casa fechada responde dúvida sem prazo junto do aviso de fechada uma vez, cala o segundo aviso e respeita MAX_DUVIDAS. */
+    @Test
+    fun `closed house answers question without eta alongside closed notice once and stops at max doubts`() = runBlocking<Unit> {
+        seedCasaDaPraca(retiradaAtiva = true)
+        RoomCasaRepository(db).fechar(soHoje = false, agora = java.time.Instant.ofEpochMilli(now))
+
+        // Cliente cadastrado: 1ª dúvida traz resposta (sem prazo) + aviso de fechada.
+        assertEquals(SendResult.Sent, say("vocês entregam no Centro?"))
+        val primeira = fake.sent.last().second
+        assertTrue(primeira, "Entregamos em Centro (R$ 5,00)." in primeira)
+        assertTrue(primeira, "Estamos fechados agora." in primeira)
+        assertFalse("sem prazo com a casa fechada: $primeira", "Leva de" in primeira || "min." in primeira)
+
+        // 2ª dúvida: só a resposta, sem repetir aviso de fechada nem prazo de retirada.
+        assertEquals(SendResult.Sent, say("onde fica?"))
+        val segunda = fake.sent.last().second
+        assertTrue(segunda, "Ficamos em Rua Central, 10." in segunda && "Dá para retirar na casa." in segunda)
+        assertFalse(segunda, "Estamos fechados agora." in segunda || "min." in segunda)
+
+        // Contraexemplo: saudação simples depois do aviso já enviado continua calada.
+        assertNull("aviso de fechada não repete em saudação", say("oi"))
+
+        // 3ª, 4ª e 5ª dúvidas respondem só a dúvida; 6ª bate no teto MAX_DUVIDAS e cala.
+        for (pergunta in listOf("aceitam cartão?", "aceitam pix?", "qual a taxa?")) {
+            assertEquals(pergunta, SendResult.Sent, say(pergunta))
+            assertFalse(fake.sent.last().second, "Estamos fechados agora." in fake.sent.last().second)
+        }
+        assertNull("6ª dúvida passa do teto e silencia", say("aceitam dinheiro?"))
+
+        // Cliente novo com casa fechada: 1ª dúvida traz resposta + aviso de fechada + pedido do nome; 2ª não repete o aviso.
+        val nova = "wa:" + "d".repeat(64)
+        assertEquals(SendResult.Sent, say("vocês entregam no Centro?", conversationId = nova, label = "Camila"))
+        val novaPrimeira = fake.sent.last().second
+        assertTrue(novaPrimeira, "Entregamos em Centro (R$ 5,00)." in novaPrimeira)
+        assertTrue(novaPrimeira, "Estamos fechados agora." in novaPrimeira)
+        assertTrue(novaPrimeira, novaPrimeira.endsWith("*Qual é o seu nome?*"))
+        assertFalse(novaPrimeira, "Leva de" in novaPrimeira)
+
+        assertEquals(SendResult.Sent, say("aceitam cartão?", conversationId = nova, label = "Camila"))
+        val novaSegunda = fake.sent.last().second
+        assertTrue(novaSegunda, "Aceitamos Pix, cartão e dinheiro." in novaSegunda)
+        assertTrue(novaSegunda, novaSegunda.endsWith("*Qual é o seu nome?*"))
+        assertFalse("não repete aviso de fechada na 2ª pergunta: $novaSegunda", "Estamos fechados agora." in novaSegunda)
+    }
+
+    /** "Que horas abre?" com a casa em pausa: o aviso já diz, e a linha do horário não sai duas vezes. */
+    @Test
+    fun `asking the hours while closed gets the closed notice only once`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        RoomCasaRepository(db).fechar(soHoje = false, agora = java.time.Instant.ofEpochMilli(now))
+        assertEquals(SendResult.Sent, say("estão abertos? entregam no Centro?"))
+        val resposta = fake.sent.last().second
+        assertTrue(resposta, "Entregamos em Centro (R$ 5,00)." in resposta && "Estamos fechados agora." in resposta)
+        assertFalse(resposta, "Agora não estamos recebendo pedidos." in resposta)
+        assertEquals(resposta, resposta.lines().filter { it.isNotBlank() }.distinct(), resposta.lines().filter { it.isNotBlank() })
+    }
+
+    /** No menu, vaga de emprego e nota fiscal chamam a casa; perguntas de comida e "trabalham com cartão" seguem normais. */
+    @Test
+    fun `job and invoice messages at the menu call the house while food questions stay normal`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        assertEquals(SendResult.Sent, say("Oi"))
+        assertHouseCalled("tem vaga de emprego?")
+        assertFalse(fake.sent.last().second, "Feijoada completa" in fake.sent.last().second)
+
+        assertEquals(SendResult.Sent, say("0"))
+        assertHouseCalled("preciso de nota fiscal")
+
+        // Contraexemplos: "tem vaga pra estacionar?", "tem feijoada?" e "vocês trabalham com cartão?" não chamam a casa.
+        assertEquals(SendResult.Sent, say("0"))
+        assertEquals(SendResult.Sent, say("tem vaga pra estacionar?"))
+        assertFalse(isWaitingForStoreNow(db, chat))
+
+        assertEquals(SendResult.Sent, say("0"))
+        assertEquals(SendResult.Sent, say("tem feijoada?"))
+        assertTrue(fake.sent.last().second, "Feijoada completa" in fake.sent.last().second)
+        assertFalse(isWaitingForStoreNow(db, chat))
+
+        assertEquals(SendResult.Sent, say("0"))
+        assertEquals(SendResult.Sent, say("vocês trabalham com cartão?"))
+        assertTrue(fake.sent.last().second, "Aceitamos " in fake.sent.last().second)
+        assertFalse(isWaitingForStoreNow(db, chat))
+    }
+
+    /** Mensagem automática comprida ou com mais de 3 linhas citando "entrega" não puxa dúvida; pergunta curta em 3 linhas puxa. */
+    @Test
+    fun `long or four-line automated message mentioning delivery does not trigger faq while three short lines do`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        val comprida = "Olá! Seja bem-vindo ao atendimento automático da Empresa Exemplo. Nosso atendimento funciona de segunda a sábado das 8h às 18h. Para saber sobre entrega, digite 1."
+        assertTrue("precisa passar de 160 caracteres", comprida.length > 160)
+        assertEquals(SendResult.Sent, say(comprida))
+        assertFalse("mensagem comprida não puxa resposta de entrega", "Entregamos em" in fake.sent.last().second)
+
+        val quatroLinhas = "Olá!\nTudo bem?\nVocês fazem entrega no Centro?\nQual a taxa?"
+        assertEquals(SendResult.Sent, say(quatroLinhas))
+        assertFalse("4 linhas não puxam resposta de entrega", "Entregamos em" in fake.sent.last().second)
+
+        // Contraexemplo: pergunta de gente em 3 linhas curtas continua valendo.
+        val tresLinhas = "Olá!\nVocês entregam no Centro?\nQual a taxa?"
+        assertEquals(SendResult.Sent, say(tresLinhas))
+        assertTrue("3 linhas curtas devem responder a dúvida", "Entregamos em Centro" in fake.sent.last().second)
+    }
+
 }

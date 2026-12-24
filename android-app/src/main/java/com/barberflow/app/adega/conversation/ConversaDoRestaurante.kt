@@ -13,6 +13,7 @@ import com.barberflow.app.cardapio.respostaAberta
 import com.barberflow.app.cardapio.dizAlgoDoMenu
 import com.barberflow.app.cardapio.falaDeMudanca
 import com.barberflow.app.cardapio.falaDeOutraHora
+import com.barberflow.app.cardapio.horarioDaCasa
 import com.barberflow.app.cardapio.menuEmPalavras
 import com.barberflow.app.cardapio.mexeNoPedido
 import com.barberflow.app.cardapio.mudaOPedidoFeito
@@ -70,7 +71,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // O "sim" repetido da confirmação também não. Passado um minuto, "sim" responde a um recado da casa ("se já fez o Pix, responda
         // aqui para a casa devolver") e precisa chegar lá, mesmo com outro pedido aberto.
         val acabouDeConfirmar = ctx.cancelado == null && emAndamento(ctx).any { ctx.now - it.createdAt < SIM_REPETIDO_MS }
-        if (ehCortesia(dito, comSim = acabouDeConfirmar)) { if (antes.step == OrderStep.COMPLETE || ((noMenu || s.step == OrderStep.START) && aberto != null)) return OrderDecision.Reply(if (s.step == OrderStep.START) s else antes, reply = null) }
+        val paradoSemCarrinho = (s.step == OrderStep.START || noMenu || s.step == OrderStep.COMPLETE) && s.pedido.montagem.carrinho.isEmpty()
+        // Depois da entrega (até 4 horas) e sem montar outro pedido: agradecimento e elogio curto não trazem o menu de volta.
+        val posEntrega = paradoSemCarrinho && aberto == null && entregueRecente(ctx)
+        val calaCortesia = ehCortesia(dito, comSim = acabouDeConfirmar) && (antes.step == OrderStep.COMPLETE || ((noMenu || s.step == OrderStep.START) && aberto != null) || posEntrega)
+        if (calaCortesia || (posEntrega && ehElogioDeEntrega(input.text, dito))) return OrderDecision.Reply(if (s.step == OrderStep.START) s else antes, reply = null)
         // "1" e logo "confirmar": é a mesma confirmação, e não um recado sobre o pedido.
         if (acabouDeConfirmar && antes.step == OrderStep.COMPLETE && dito.any { it.isLetter() } && confirmaOResumo(dito)) return OrderDecision.Reply(antes, reply = null)
         // Fora de uma pergunta, quem já pediu e escreve com palavras está falando do pedido dele.
@@ -89,16 +94,20 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             s.step == OrderStep.LGPD_CONFIRM -> apagar(s, dito, ctx, loja)
             s.step == OrderStep.ASK_NAME -> nome(s, input.text, ctx, loja)
             s.step == OrderStep.PEDIDO -> noPedido(s, input, ctx, loja)
-            s.step == OrderStep.MAIN_MENU -> noMenu(s, dito, ctx, loja)
-            ctx.customer.nameConfirmed && atende(s, loja) -> duvida(s, dito, loja)?.let { menu(s, ctx, loja, listOf(it)).contandoDuvida(s) } ?: inicio(s, ctx, loja)
-            !ctx.customer.nameConfirmed -> duvida(s, dito, loja)?.let { pergunta(s, ctx, it).contandoDuvida(s) } ?: pergunta(s, ctx)
-            else -> inicio(s, ctx, loja)
+            s.step == OrderStep.MAIN_MENU -> noMenu(s, input.text, dito, ctx, loja)
+            ctx.customer.nameConfirmed && atende(s, loja) -> duvida(s, input.text, dito, loja)?.let { menu(s, ctx, loja, listOf(it)).contandoDuvida(s) } ?: inicio(s, ctx, loja)
+            ctx.customer.nameConfirmed -> duvida(s, input.text, dito, loja)?.let { duvidaFechada(s, it, ctx, loja) } ?: inicio(s, ctx, loja)
+            else -> duvida(s, input.text, dito, loja)?.let { duvidaSemNome(s, it, ctx, loja, boasVindas = true) } ?: pergunta(s, ctx)
         }
     }
 
-    /** Resposta pronta não conta como erro, mas tem teto: outro robô do outro lado, falando de "horário" e "entrega", não vira laço. */
-    private fun duvida(s: OrderConversationState, dito: String, loja: LojaNoTurno): String? = if (s.softErrorCount >= MAX_DUVIDAS) null
-        else listOfNotNull(respostaDaCasa(dito, loja), TextosDaCasa.OUTRA_HORA.takeIf { falaDeOutraHora(dito) }).ifEmpty { null }?.joinToString("\n")
+    /** Resposta pronta não conta como erro, mas tem teto e só vale para mensagem curta: outro robô falando de "horário" e "entrega" não puxa resposta nem vira laço. */
+    private fun duvida(s: OrderConversationState, original: String, dito: String, loja: LojaNoTurno): String? {
+        if (s.softErrorCount >= MAX_DUVIDAS) return null
+        val limpo = original.trim()
+        if (limpo.length > MAX_DUVIDA_CARACTERES || limpo.lines().size > MAX_DUVIDA_LINHAS) return null
+        return listOfNotNull(respostaDaCasa(dito, loja), TextosDaCasa.OUTRA_HORA.takeIf { falaDeOutraHora(dito) }).ifEmpty { null }?.joinToString("\n")
+    }
     private fun OrderDecision.Reply.contandoDuvida(s: OrderConversationState) = copy(next = next.copy(softErrorCount = s.softErrorCount + 1, invalidCount = s.invalidCount))
 
     /**
@@ -194,7 +203,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun nome(s: OrderConversationState, escrito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
         if (ctx.customer.nameConfirmed) return inicio(s, ctx, loja)
         // Antes do nome: "onde fica" sem interrogação passaria por nome de gente.
-        duvida(s, normalizeCommand(escrito), loja)?.let { return s.diz("$it\n\n*Qual é o seu nome?*").contandoDuvida(s).copy(aviso = it) }
+        duvida(s, escrito, normalizeCommand(escrito), loja)?.let { return duvidaSemNome(s, it, ctx, loja, boasVindas = false) }
         val nome = parseOrderClientName(escrito) ?: return naoEntendeu(s) { it.diz(TextosDaCasa.NOME_RUIM) }
         val gravar = listOf(OrderEffect.ConfirmName(nome))
         // O nome só é gravado depois deste turno, mas já vale nele: senão a conversa pergunta de novo.
@@ -207,8 +216,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         }
     }
 
-    private fun noMenu(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
-        if (!atende(s, loja)) return fechada(s, ctx, loja)
+    private fun noMenu(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
+        if (!atende(s, loja)) return duvida(s, escrito, dito, loja)?.let { duvidaFechada(s, it, ctx, loja) } ?: fechada(s, ctx, loja)
         // "Boa tarde" ou "obrigada" com o menu já na tela não é erro: mostra o menu de novo, com o mesmo teto das dúvidas.
         if ((SAUDACAO.matches(dito) || soAgradece(dito)) && s.softErrorCount < MAX_DUVIDAS) return menu(s, ctx, loja).contandoDuvida(s)
         val emAndamento = OpenOrderPolicy.latestCounting(ctx.openOrders, ctx.now)
@@ -216,7 +225,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (palavras == EmPalavras.RECADO && emAndamento != null) return pessoa(s, TextosDaCasa.recado(emAndamento.orderNumber))
         if (palavras == EmPalavras.PESSOA) return pessoa(s, TextosDaCasa.PESSOA)
         val escolha = when (palavras) { EmPalavras.PEDIR -> 1; EmPalavras.REPETIR -> 2; else -> parseMenuNumber(dito) }
-        if (escolha != 1 && escolha != 2) duvida(s, dito, loja)?.let { return menu(s, ctx, loja, listOf(it)).contandoDuvida(s) }
+        if (escolha != 1 && escolha != 2) duvida(s, escrito, dito, loja)?.let { return menu(s, ctx, loja, listOf(it)).contandoDuvida(s) }
         if (escolha != 1 && escolha != 2) return naoEntendeu(s) { it.diz(TextosDaCasa.menu(ctx.customer.name, listOf(NAO_ENTENDI_O_MENU))) }
         // Número novo com pedido em andamento não monta outro. Quem é conhecido pode, e fica sabendo que são dois.
         limite(ctx)?.let { return menu(s, ctx, loja, listOf(TextosDaCasa.limite(it.orderNumber))) }
@@ -245,7 +254,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Aceita cartão?" logo depois do endereço também é respondida: a conferência ainda não saiu, e as duas vão juntas.
         if (ctx.screenUndelivered) {
             val dito = normalizeCommand(escrito)
-            val resposta = if (ehPergunta(escrito) && escrito.none { it.isDigit() } && !mexeNoPedido(dito, loja)) duvida(s, dito, loja) else null
+            val resposta = if (ehPergunta(escrito) && escrito.none { it.isDigit() } && !mexeNoPedido(dito, loja)) duvida(s, escrito, dito, loja) else null
             val tela = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(resposta), ctx, loja, chegou = true)
             return if (resposta == null) tela else tela.contandoDuvida(s).copy(aviso = resposta)
         }
@@ -257,7 +266,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Para as 19h" não responde nenhuma das duas, e calar seria deixar o cliente esperando para as 19h.
         val respondendo = !pergunta && (parte == Parte.PAGAMENTO || parte == Parte.RESUMO)
         val resposta = if (parte == Parte.TROCO || (respondendo && !falaDeOutraHora(normalizeCommand(escrito)))) null
-            else duvida(s, normalizeCommand(escrito), loja)?.let { if (parte == Parte.RESUMO) it + CONTINUA_NO_RESUMO else it }
+            else duvida(s, escrito, normalizeCommand(escrito), loja)?.let { if (parte == Parte.RESUMO) it + CONTINUA_NO_RESUMO else it }
         fun responde(r: String) = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(r), ctx, loja).contandoDuvida(s).copy(aviso = r.removeSuffix(CONTINUA_NO_RESUMO))
         // "Obrigada" depois de escolher o bairro não é a rua: a pergunta volta, com o mesmo teto das dúvidas.
         if (parte == Parte.ENDERECO && ehCortesia(normalizeCommand(escrito)) && s.softErrorCount < MAX_DUVIDAS) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja).contandoDuvida(s)
@@ -322,24 +331,64 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     /** Aberta, ou ele tem um carrinho que ainda cabe nos 15 minutos depois do fim do turno. */
     private fun atende(s: OrderConversationState, loja: LojaNoTurno) = loja.recebendo || loja.aindaFecha(s.pedido)
 
+    private fun avisoFechadaCalado(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): Boolean {
+        val agora = loja.agora.toEpochMilli()
+        val ate = s.closedNoticeUntil
+        return ate != null && agora < ate && ate - agora <= JANELA_FECHADA_MS + FUTURE_GENERATION_TOLERANCE_MS && ctx.closedNoticeDelivered
+    }
+
+    private fun fimFechada(loja: LojaNoTurno): Long {
+        val agora = loja.agora.toEpochMilli()
+        val volta = (loja.voltaAs ?: loja.casa.momento.proxima?.aceitaDe)?.toEpochMilli()?.takeIf { it > agora }
+        return minOf(agora + JANELA_FECHADA_MS, volta ?: Long.MAX_VALUE)
+    }
+
+    private fun OrderDecision.Reply.comAvisoDeFechada(loja: LojaNoTurno) = copy(
+        next = next.copy(closedNoticeUntil = fimFechada(loja), closedNoticeOutboxId = null),
+        closedNoticeIssued = true,
+    )
+
+    /** Dúvida com a casa fechada: manda resposta + aviso uma vez, e na segunda só a resposta (com teto). */
+    private fun duvidaFechada(s: OrderConversationState, resposta: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply =
+        if (avisoFechadaCalado(s, ctx, loja)) s.copy(pedido = s.pedido.guardado()).vai(OrderStep.START).diz(resposta).contandoDuvida(s)
+        else fechada(s, ctx, loja, semHorario(resposta, loja)?.plus("\n")).contandoDuvida(s).copy(aviso = resposta)
+
+    /** O aviso de fechada já diz quando abre: a mesma linha duas vezes na mesma mensagem parece defeito. */
+    private fun semHorario(resposta: String, loja: LojaNoTurno): String? {
+        val horario = horarioDaCasa(loja)?.lines().orEmpty().toSet()
+        return resposta.lines().filterNot { it in horario }.ifEmpty { null }?.joinToString("\n")
+    }
+
+    /** Dúvida antes do nome: com a casa fechada junta o aviso único de fechada e segue pedindo o nome. */
+    private fun duvidaSemNome(s: OrderConversationState, resposta: String, ctx: OrderTurnContext, loja: LojaNoTurno, boasVindas: Boolean): OrderDecision.Reply {
+        val avisarFechada = !atende(s, loja) && !avisoFechadaCalado(s, ctx, loja)
+        val texto = if (avisarFechada) listOfNotNull(semHorario(resposta, loja), TextosDaCasa.fechada(loja, guardado = false)).joinToString("\n\n") else resposta
+        val base = if (boasVindas) pergunta(s, ctx, texto).contandoDuvida(s)
+            else s.diz("$texto\n\n*Qual é o seu nome?*").contandoDuvida(s).copy(aviso = resposta)
+        return if (avisarFechada) base.comAvisoDeFechada(loja) else base
+    }
+
     /**
      * Uma vez por hora no máximo, e nunca de novo antes da reabertura: outro robô do outro lado não vira laço. Com [saudacao] é resposta
      * a algo que ele acabou de fazer e sai sempre. O pedido fica guardado.
      * Fim além da janela só existe com o relógio adiantado e depois corrigido: esse não cala.
      */
     private fun fechada(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno, saudacao: String? = null): OrderDecision.Reply {
-        val agora = loja.agora.toEpochMilli()
         val parado = s.copy(pedido = s.pedido.guardado()).vai(OrderStep.START)
-        val ate = s.closedNoticeUntil
-        val calada = ate != null && agora < ate && ate - agora <= JANELA_FECHADA_MS + FUTURE_GENERATION_TOLERANCE_MS
-        if (saudacao == null && calada && ctx.closedNoticeDelivered) return OrderDecision.Reply(parado, reply = null)
-        val volta = (loja.voltaAs ?: loja.casa.momento.proxima?.aceitaDe)?.toEpochMilli()?.takeIf { it > agora }
-        val fim = minOf(agora + JANELA_FECHADA_MS, volta ?: Long.MAX_VALUE)
+        // Mensagem calada não zera o teto das dúvidas: outro robô intercalando "oi" e "horário" não passa do limite.
+        if (saudacao == null && avisoFechadaCalado(s, ctx, loja)) return OrderDecision.Reply(parado.copy(softErrorCount = s.softErrorCount), reply = null)
         return OrderDecision.Reply(
-            next = parado.copy(closedNoticeUntil = fim, closedNoticeOutboxId = null),
+            next = parado,
             reply = OrderReply.Texto(TextosDaCasa.fechada(loja, guardado = parado.pedido.montagem.carrinho.isNotEmpty(), saudacao = saudacao)),
-            closedNoticeIssued = true,
-        )
+        ).comAvisoDeFechada(loja)
+    }
+
+    /** Último pedido do cliente entregue há menos de 4 horas, sem cancelamento mais recente. */
+    private fun entregueRecente(ctx: OrderTurnContext): Boolean {
+        if (ctx.cancelado != null) return false
+        val ultimo = ctx.lastOrder?.order ?: return false
+        val entregueEm = ultimo.deliveredAt ?: return false
+        return ultimo.status == OrderStatus.DELIVERED && (ctx.now - entregueEm) in 0L until ENTREGUE_RECENTE_MS
     }
 
     // ---- Meu pedido, pessoa, apagar
@@ -446,7 +495,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     /** Figurinha quase sempre é um "obrigado": não toca o celular da casa, e fora de uma pergunta nem pede resposta. */
     private fun figurinha(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
-        if (s.step == OrderStep.COMPLETE || (s.step == OrderStep.MAIN_MENU && emAndamento(ctx).isNotEmpty())) return OrderDecision.Reply(s, reply = null)
+        val posEntrega = (s.step == OrderStep.START || s.step == OrderStep.MAIN_MENU || s.step == OrderStep.COMPLETE) &&
+            s.pedido.montagem.carrinho.isEmpty() && emAndamento(ctx).isEmpty() && entregueRecente(ctx)
+        if (s.step == OrderStep.COMPLETE || (s.step == OrderStep.MAIN_MENU && emAndamento(ctx).isNotEmpty()) || posEntrega) return OrderDecision.Reply(s, reply = null)
         if (s.step == OrderStep.START) return inicio(s, ctx, loja)
         if (s.invalidCount + 1 >= MAX_ERROS) return pessoa(s, TextosDaCasa.DESISTI)
         val r = comAviso(s, TextosDaCasa.FIGURINHA, ctx, loja) { reexibir(s.pedido, ctx.habitual, loja).avisando(TextosDaCasa.FIGURINHA) }
@@ -501,9 +552,12 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private companion object {
         const val JANELA_FECHADA_MS = 60L * 60_000L
+        const val ENTREGUE_RECENTE_MS = 4 * 3_600_000L
         const val MAX_ERROS = 3
         const val MAX_PEDIDOS = 5
         const val MAX_DUVIDAS = 5
+        const val MAX_DUVIDA_CARACTERES = 160
+        const val MAX_DUVIDA_LINHAS = 3
         const val NAO_ENTENDI_O_MENU = "Não entendi. Responda só com o número."
         const val CONTINUE = "Para continuar, responda à última pergunta."
         const val FALTA_CONFIRMAR = "Falta confirmar o pedido: mande 1."
@@ -593,6 +647,26 @@ internal fun ehCortesia(normalizado: String, comSim: Boolean = false): Boolean {
     if (normalizado.none { it.isLetterOrDigit() }) return normalizado.any { !it.isWhitespace() && it != '?' }
     val palavras = normalizado.split(' ').map { p -> p.filter { it.isLetterOrDigit() } }.filter { it.isNotEmpty() }
     return palavras.size <= 6 && palavras.all { CORTESIA.matches(it) || (comSim && it == "sim") }
+}
+
+private const val MAX_PALAVRAS_ELOGIO = 8
+private val ELOGIO_NUCLEO = Regex(
+    "(chegou|chegaram|recebi|recebemos|delicia|delicios[oa]s?|gostos[oa]s?|saboros[oa]s?|maravilhos[oa]s?|excelente|sensacional|caprichad[oa]s?|quentinh[oa]s?|certinh[oa]|adorei|adoramos|amei|amamos|gostei|gostamos|parabens|aprovad[oa]|espetacular|incrivel|divin[oa]|bom|boa|otim[oa]|perfeit[oa]|maravilha|show|top)",
+)
+private val ELOGIO_APOIO = setOf(
+    "o", "a", "os", "as", "um", "uma", "e", "de", "do", "da", "que", "ja", "aqui", "tudo", "todo", "toda",
+    "bem", "muito", "super", "demais", "bastante", "ta", "esta", "tava", "estava", "ficou", "veio", "foi",
+    "mesmo", "viu", "pessoal", "galera", "gente", "comida", "pedido", "entrega", "rapido", "rapida", "rapidinho",
+    "certo", "certa", "obrigado", "obrigada", "obg", "brigado", "brigada", "valeu", "vlw", "ok", "blz", "beleza", "joia",
+)
+
+/** Elogio curto depois da entrega, de lista fechada: reclamação, pergunta, número ou dúvida sempre vencem. */
+internal fun ehElogioDeEntrega(original: String, normalizado: String): Boolean {
+    if ('?' in original || '?' in normalizado || original.any { it.isDigit() } || normalizado.any { it.isDigit() }) return false
+    if (SAUDACAO.matches(normalizado) || reclama(normalizado) || cobraDinheiro(normalizado) || falaDeAlergia(normalizado)) return false
+    val palavras = normalizado.split(' ').map { p -> p.filter { it.isLetterOrDigit() } }.filter { it.isNotEmpty() }
+    if (palavras.isEmpty() || palavras.size > MAX_PALAVRAS_ELOGIO || palavras.any { it == "nao" }) return false
+    return palavras.any { ELOGIO_NUCLEO.matches(it) } && palavras.all { ELOGIO_NUCLEO.matches(it) || it in ELOGIO_APOIO }
 }
 
 internal const val FALAR_COM_A_CASA = "falar com a casa"

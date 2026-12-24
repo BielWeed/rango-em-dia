@@ -205,8 +205,11 @@ private class PessoaEmLeitura(val contactId: Long, val chave: String, var nome: 
 internal class AndroidContatosFonte(
     private val resolver: ContentResolver,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val temPermissao: () -> Boolean = { true },
 ) : ContatosFonte {
     override suspend fun ler(): LeituraContatos = withContext(io) {
+        // Sem a permissão já concedida, devolve SemPermissao antes de consultar o ContentResolver.
+        if (!temPermissao()) return@withContext LeituraContatos.SemPermissao
         try {
             lerContatos()
         } catch (_: SecurityException) {

@@ -817,4 +817,36 @@ class OperationalNotificationParserTest {
         val other = person("Outro", "other")
         assertNull(parse(notification(listOf(message("\u3000", 1000, other), message("Oi", 2000, peer)))))
     }
+
+    /** Reação a mídia vira REACTION; palavra ou número depois de "com" (como recado de alergia) continua TEXT. */
+    @Test fun `media reactions in PT-BR EN and ES are REACTION while non-emoji words stay TEXT`() {
+        val mediaReactions = listOf(
+            "Reagiu com 👍 a uma foto",
+            "Reagiu com ❤️ à sua foto",
+            "Reagiu com 😂 ao vídeo",
+            "Reagiu com 👍 a uma mensagem de voz",
+            "Reacted 👍 to a photo",
+            "Reacciono con 👍 a una foto",
+            "Reaccionó con 😂 a un video",
+        )
+        mediaReactions.forEachIndexed { idx, text ->
+            val event = requireBatch(notification(listOf(message(text, 7000L + idx)))).events.single()
+            assertTrue("Reação a mídia '$text' deve ser marcada como mídia", event.media)
+            assertTrue("Reação a mídia sem anexo deve marcar mediaFromBodyOnly", event.mediaFromBodyOnly)
+            assertEquals("Reação a mídia '$text' deve ser MediaKind.REACTION", MediaKind.REACTION, event.mediaKind)
+        }
+
+        val allergyAndNonEmojiTexts = listOf(
+            "Reagiu com camarao a minha filha",
+            "Reagiu com camarão a uma foto",
+            "Reagiu com alergia à sua foto",
+            "Reagiu com 2 a uma foto",
+            "Reagiu com 👍 a minha filha",
+        )
+        allergyAndNonEmojiTexts.forEachIndexed { idx, text ->
+            val event = requireBatch(notification(listOf(message(text, 7100L + idx)))).events.single()
+            assertFalse("Recado '$text' precisa continuar texto", event.media)
+            assertEquals("Recado '$text' deve ser MediaKind.TEXT", MediaKind.TEXT, event.mediaKind)
+        }
+    }
 }

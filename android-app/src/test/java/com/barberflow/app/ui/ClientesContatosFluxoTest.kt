@@ -153,6 +153,37 @@ class ClientesContatosFluxoTest : ClientesTelaHarness() {
         mostra("Carlos Mendes")
     }
 
+    @Test
+    fun `the empty screen shows the blocking hint and opens the same blocking contacts flow without permission`() {
+        abrirTela()
+        mostra(
+            "Nenhum cliente ainda",
+            "Família, fornecedor e motoboy: bloqueie, e o robô não responde.",
+            "Bloquear dos contatos",
+        )
+        // mostraFiltros continua escondendo os chips enquanto não há cliente nem bloqueado.
+        assertNull(nodeWithDescriptionOrNull("Todos"))
+        assertNull(nodeWithDescriptionOrNull("Bloqueados"))
+
+        clicar("Bloquear dos contatos")
+
+        mostra(ContatosTextos.BLOQUEAR_TITULO, "Continuar")
+        naoMostra(ContatosTextos.TRAZER_TITULO)
+        assertEquals(0, agenda.leituras.get())
+    }
+
+    @Test
+    fun `the empty screen bloquear dos contatos opens the contacts list when permission is granted`() {
+        darPermissao()
+        abrirTela()
+        mostra("Família, fornecedor e motoboy: bloqueie, e o robô não responde.")
+
+        clicar("Bloquear dos contatos")
+
+        esperar("a lista abriu") { texts().contains("Contatos do celular") }
+        mostra("Carlos Mendes")
+    }
+
     // ---- 09 a 10: salvar e o resultado --------------------------------------------------------------------------------
 
     @Test

@@ -155,4 +155,57 @@ class DuvidasTest {
         for (d in listOf("quero falar com alguem", "atendente por favor", "tem algum humano ai")) assertEquals(d, EmPalavras.PESSOA, menuEmPalavras(d, loja))
         for (d in listOf("nao quero mais", "cancelar pedido", "aceita cartao?", "qual a taxa pro centro", "banana", "7", "")) assertNull(d, menuEmPalavras(d, loja))
     }
+
+    /** Casa sem receber não pode prometer prazo de entrega nem de retirada; aberta continua informando o prazo. */
+    @Test fun semPrazoQuandoACasaNaoEstaRecebendo() {
+        val m = marmita()
+        val fechada = Fechando(m, "2026-12-25T22:00:00", oDiaTodo(m).map { it.copy(aceitaDe = 660, entregaDe = 660, aceitaAte = 840) }).loja
+        val pausada = loja.copy(casa = loja.casa.copy(parada = true))
+        for (semReceber in listOf(fechada, pausada)) {
+            assertFalse(semReceber.recebendo)
+            val taxa = respostaDaCasa("entrega no centro?", semReceber)!!
+            assertEquals("Entregamos em Centro (R$ 5,00).", taxa)
+            assertFalse(taxa, "Leva de" in taxa || "min." in taxa)
+            val minimo = respostaDaCasa("entrega no centro?", semReceber.copy(minimoCents = 2000))!!
+            assertEquals("Entregamos em Centro (R$ 5,00). Pedido mínimo para entrega: R$ 20,00.", minimo)
+            val local = respostaDaCasa("onde fica?", semReceber)!!
+            assertEquals("Ficamos em Rua do Mercado, 10. Dá para retirar na casa.", local)
+            assertFalse(local, "min." in local || "fica pronto" in local)
+        }
+        // Contraexemplo: com a casa recebendo, o prazo continua saindo normalmente.
+        assertTrue(respostaDaCasa("entrega no centro?", loja)!!.contains("Leva de 40 a 60 min."))
+        assertTrue(respostaDaCasa("onde fica?", loja)!!.contains("fica pronto em 20 a 30 min."))
+    }
+
+    /** Vaga de emprego, currículo, fiscal e fornecedor chamam a casa com ou sem pedido aberto; perguntas de comida seguem iguais. */
+    @Test fun vagaEmpregoFiscalEComercialChamamPessoaSemQuebrarPedidos() {
+        val assuntosDaCasa = listOf(
+            "tem vaga de emprego?",
+            "tem vaga pra motoboy?",
+            "procuro emprego",
+            "posso mandar meu curriculo?",
+            "quero trabalhar com voces",
+            "estou procurando trabalho",
+            "voces emitem nota fiscal?",
+            "manda o boleto",
+            "sou fornecedor de verduras",
+            "sou representante comercial",
+        )
+        for (d in assuntosDaCasa) {
+            assertEquals("sem pedido: $d", EmPalavras.PESSOA, menuEmPalavras(d, loja, temPedido = false))
+            assertEquals("com pedido: $d", EmPalavras.PESSOA, menuEmPalavras(d, loja, temPedido = true))
+            assertTrue("rajada no menu: $d", dizAlgoDoMenu(d))
+        }
+        // Contraexemplos: PEDIR_TALVEZ intacto, "vaga" sozinha/estacionar e "trabalham com" seguem como antes.
+        assertEquals(EmPalavras.PEDIR, menuEmPalavras("tem marmita?", loja))
+        assertEquals(EmPalavras.PEDIR, menuEmPalavras("qual o valor?", loja))
+        assertEquals(EmPalavras.PEDIR, menuEmPalavras("tem vaga pra estacionar?", loja))
+        assertNull("vaga sozinha não conta", menuEmPalavras("vaga", loja))
+        assertEquals(EmPalavras.PEDIR, menuEmPalavras("quero fazer um pedido com nota fiscal", loja))
+        for (d in listOf("manda no meu trabalho", "quero pro trabalho", "vou trabalhar, manda logo", "quero uma marmita pra levar pro trabalho")) {
+            assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja))
+        }
+        assertEquals(EmPalavras.PEDIR, menuEmPalavras("voces trabalham com marmita?", loja))
+        assertNull("trabalham com cartão cai na dúvida pronta", menuEmPalavras("voces trabalham com cartao?", loja))
+    }
 }

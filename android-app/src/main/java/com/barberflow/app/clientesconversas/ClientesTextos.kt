@@ -79,6 +79,8 @@ internal object ClientesTextos {
     // ---- Telas vazias e erro (01e, 02c, 03b, 02d)
     const val VAZIO_TODOS_TITULO = "Nenhum cliente ainda"
     const val VAZIO_TODOS_TEXTO = "Traga os clientes dos contatos do celular. Quem escrever no WhatsApp, o robô cadastra sozinho."
+    /** Aviso na tela vazia para tirar família, fornecedor e motoboy do robô antes de ter o primeiro cliente. */
+    const val VAZIO_TODOS_BLOQUEAR_TEXTO = "Família, fornecedor e motoboy: bloqueie, e o robô não responde."
     const val VAZIO_COM_VOCE_TITULO = "Ninguém esperando você"
     const val VAZIO_COM_VOCE_TEXTO = "O robô está cuidando de todas as conversas."
     // Robô desligado, pausado ou sem um passo feito: "o robô está cuidando" seria mentira.

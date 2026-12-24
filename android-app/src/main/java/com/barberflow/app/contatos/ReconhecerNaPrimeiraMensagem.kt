@@ -646,6 +646,27 @@ internal suspend fun lerAgendaParaReconhecer(db: AppDatabase, id: String, label:
     }
 }
 
+/**
+ * Quando a notificação chega sem telefone (contato salvo com `@lid`) e a conversa ainda é nova, confere na agenda se o
+ * nome corresponde a um único contato cujo telefone é o da cozinha. Sem permissão, leitura falhada, rótulo que não serve
+ * ou nome repetido na agenda: na dúvida devolve falso para nunca silenciar um cliente por engano.
+ */
+internal suspend fun ehCozinhaNosContatos(label: String, telefoneDaCozinha: String): Boolean {
+    val fonte = FonteDeContatos.atual ?: return false
+    if (!isMatchableLabel(label)) return false
+    val leitura = try {
+        fonte.ler()
+    } catch (cancelado: CancellationException) {
+        throw cancelado
+    } catch (_: Exception) {
+        return false
+    }
+    val lidos = leitura as? LeituraContatos.Lidos ?: return false
+    val chave = contactNameKey(label)
+    val doNome = lidos.contatos.filter { contactNameKey(it.nome) == chave }
+    return contatosConfirmamCliente(doNome, telefoneDaCozinha)
+}
+
 private suspend fun precisaDaAgendaAoMudarRotulo(
     db: AppDatabase,
     atual: MessagingBindingEntity,

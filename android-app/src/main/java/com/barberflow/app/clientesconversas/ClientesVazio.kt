@@ -51,11 +51,12 @@ import com.barberflow.app.ui.theme.BarberColors
  * Textos em [ClientesTextos]; os ícones só enfeitam (o texto já diz tudo), por isso não têm descrição.
  */
 
-/** 01e: nenhum cliente ainda. Dois caminhos: trazer dos contatos (principal) ou cadastrar à mão. */
+/** 01e: nenhum cliente ainda. Dois caminhos de cadastro e o atalho para bloquear quem não é cliente antes de ligar o robô. */
 @Composable
 internal fun ClientesVazioTodos(
     onTrazerDosContatos: () -> Unit,
     onCadastrarAMao: () -> Unit,
+    onBloquearDosContatos: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cores = MaterialTheme.colorScheme
@@ -79,6 +80,18 @@ internal fun ClientesVazioTodos(
             icone = Icons.Outlined.Add,
             onClick = onCadastrarAMao,
             modifier = Modifier.padding(top = 12.dp),
+        )
+        // Sem cliente nem bloqueado o filtro Bloqueados fica escondido: esta dica permite bloquear antes de ligar o robô.
+        Texto(
+            ClientesTextos.VAZIO_TODOS_BLOQUEAR_TEXTO,
+            tamanho = 14.sp,
+            linha = 20.sp,
+            modifier = Modifier.padding(top = 24.dp, start = 16.dp, end = 16.dp),
+        )
+        BotaoTexto(
+            texto = ClientesTextos.LINK_BLOQUEAR_DOS_CONTATOS,
+            onClick = onBloquearDosContatos,
+            modifier = Modifier.padding(top = 4.dp),
         )
     }
 }
@@ -262,6 +275,31 @@ private fun BotaoContorno(
             color = tom,
             textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f, fill = false),
+        )
+    }
+}
+
+/** Botão só de texto (sem fundo nem borda), 48 dp no mínimo, que quebra linha com letra grande. */
+@Composable
+private fun BotaoTexto(
+    texto: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cores = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = texto,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium),
+            color = cores.primary,
+            textAlign = TextAlign.Center,
         )
     }
 }

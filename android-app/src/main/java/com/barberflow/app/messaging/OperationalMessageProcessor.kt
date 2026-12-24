@@ -12,8 +12,9 @@ import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.PaymentMethod
-import com.barberflow.app.adega.ui.OrderMessages
 import com.barberflow.app.cardapio.TextosDaCasa
+import com.barberflow.app.clientes.phonesMatchForComparison
+import com.barberflow.app.contatos.ehCozinhaNosContatos
 import com.barberflow.app.conversas.safeConversationName
 import com.barberflow.app.conversation.AvisoDeLimite
 import com.barberflow.app.conversation.HumanWaiting
@@ -318,9 +319,11 @@ class OperationalMessageProcessor(
         // Só cria vínculo novo quando o cliente mandou algo que o robô lê (texto, ou mídia que o motor responde, como áudio e foto
         // de primeiro contato): contato que só reagiu ou só apagou mensagem não pode ocupar o teto de 100 desconhecidos.
         // Conversa já conhecida continua atualizando nome/lastSeenAt; fala do dono sem vínculo continua pausando dentro da transação.
+        val hasRoutableInbound = events.any { !it.own && routable(it) }
+        val existingBinding = bindings.get(batch.identityHash)
         // A cozinha responde ao pedido que a casa mandou: o robô não atende quem trabalha nela, nem a põe na lista de clientes.
-        val cozinha = batch.detectedPhone != null && OrderMessages.mesmoTelefone(db.restaurante().casa()?.telefoneDaCozinha, batch.detectedPhone)
-        if (wasEnabled && ((!cozinha && events.any { !it.own && routable(it) }) || bindings.get(batch.identityHash) != null)) {
+        val cozinha = conversaDaCozinha(batch, existingBinding, hasRoutableInbound, wasEnabled)
+        if (wasEnabled && !cozinha && (hasRoutableInbound || existingBinding != null)) {
             bindings.observe(batch.identityHash, batch.displayLabel, currentTime)
         }
         if (bloqueadaPeloNome) deliverOwnerNotices(listOf(OwnerNotice.LeftWaiting(batch.identityHash, resetThrottle = true)))
@@ -1447,6 +1450,40 @@ class OperationalMessageProcessor(
 
     private fun routable(event: OperationalEvent): Boolean =
         processorHandles(event, conversationEngine)
+
+    /**
+     * Confere se a conversa é da cozinha pelo telefone desta notificação, pelo telefone guardado no vínculo ou no cadastro
+     * ligado a ela, ou — só quando a conversa ainda é nova, o robô está ativo e veio sem telefone — pelo contato único da
+     * agenda com o mesmo nome. Assim chats `@lid` da cozinha ficam mudos e a agenda não é lida a cada mensagem de cliente.
+     */
+    private suspend fun conversaDaCozinha(
+        batch: OperationalBatch,
+        existingBinding: ConversationBinding?,
+        hasRoutableInbound: Boolean,
+        wasEnabled: Boolean,
+    ): Boolean {
+        val telefoneDaCozinha = db.restaurante().casa()?.telefoneDaCozinha?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return false
+        val telefoneDaNotificacao = batch.detectedPhone?.trim()?.takeIf { it.isNotEmpty() }
+        if (telefoneDaNotificacao != null && phonesMatchForComparison(telefoneDaCozinha, telefoneDaNotificacao)) {
+            return true
+        }
+        if (existingBinding != null) {
+            val telefoneDoVinculo = existingBinding.detectedPhone?.trim()?.takeIf { it.isNotEmpty() }
+            if (telefoneDoVinculo != null && phonesMatchForComparison(telefoneDaCozinha, telefoneDoVinculo)) {
+                return true
+            }
+            val telefoneDoCadastro = existingBinding.clientId
+                ?.let { db.dao().client(it) }
+                ?.takeIf { it.anonymizedAt == null }
+                ?.phone
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+            return telefoneDoCadastro != null && phonesMatchForComparison(telefoneDaCozinha, telefoneDoCadastro)
+        }
+        if (telefoneDaNotificacao != null || !hasRoutableInbound || !wasEnabled) return false
+        return ehCozinhaNosContatos(batch.displayLabel, telefoneDaCozinha)
+    }
 
     private suspend fun hasPendingReplyOutbox(conversationId: String, outboxId: String): Boolean =
         db.dao().outboxMessage(outboxId)

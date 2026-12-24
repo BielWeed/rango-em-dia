@@ -26,6 +26,11 @@ private val SO_PERGUNTA = Regex("\\besquec\\w+ (de )?(perguntar|saber)\\b")
 private val AO_ENTREGAR = Regex("\\b(portaria|porteir[oa]|campainha|interfone|portao)\\b")
 private val PEDE_REPETIR = Regex("\\b(repet\\w*|de sempre|o mesmo|a mesma|igual (a|o) (ultim[ao]|outr[ao]))\\b")
 private val PESSOA = Regex("\\b(falar com|atendente|alguem (ai|pode|me)|humano|gerente)\\b")
+/** Contratação, fiscal e comercial vão para a casa mesmo com "tem", "qual" ou "manda" na frase. "Trabalham com" fica de fora, e "marmita pro meu trabalho" é pedido. */
+private val ASSUNTO_DA_CASA = Regex(
+    "\\b(vagas? (de|para|pra|na) (emprego|trabalho|trabalhar|motoboy|entregador\\w*|cozinheir\\w*|cozinha|atendente|garco\\w*|caixa|auxiliar|ajudante|chapeiro|balconista|freela\\w*|diarista)|" +
+        "empregos?|curriculos?|(quero|queria|gostaria de|posso|para|pra) trabalhar (ai|aqui|com voces|com vcs|de|como|na|no)|(procur\\w+|precis\\w+ de) (um )?trabalho|notas? fisca(l|is)|boletos?|fornecedor(es|as?)?|representantes?)\\b",
+)
 private val NEGA = Regex("\\b(nao|cancel\\w*|desist\\w*|reclam\\w*|problema)\\b")
 
 private val PAGAMENTO = Regex("\\b(cartao|cartoes|credito|debito|pix|dinheiro|troco|pagamentos?|como (eu )?pag\\w+|posso pagar)\\b")
@@ -47,6 +52,8 @@ fun falaDeOutraHora(dito: String): Boolean = OUTRA_HORA.containsMatchIn(dito) &&
 fun menuEmPalavras(dito: String, loja: LojaNoTurno, temPedido: Boolean = false): EmPalavras? = when {
     // "Não é na Rua Ipê, muda para a Rua Nova" e "esqueci uma coca" mexem no pedido que a casa já tem.
     temPedido && mudaOPedidoFeito(dito, loja) -> EmPalavras.RECADO
+    // "Quero fazer um pedido com nota fiscal" continua sendo pedido.
+    ASSUNTO_DA_CASA.containsMatchIn(dito) && !PEDIR_CLARO.containsMatchIn(dito) && !citaOCardapio(dito, loja) -> EmPalavras.PESSOA
     NEGA.containsMatchIn(dito) -> null
     PESSOA.containsMatchIn(dito) -> EmPalavras.PESSOA
     PEDE_REPETIR.containsMatchIn(dito) -> EmPalavras.REPETIR
@@ -105,7 +112,7 @@ fun falaDeMudanca(dito: String): Boolean = listOf(MUDANCA, ACRESCENTA, AO_ENTREG
 
 /** Fala de pedir, pagar, entregar, horário ou de chamar alguém: vale responder mesmo com o menu ainda saindo. */
 fun dizAlgoDoMenu(dito: String): Boolean =
-    listOf(PEDIR_CLARO, PEDIR_TALVEZ, MUDANCA, ACRESCENTA, AO_ENTREGAR, PEDE_REPETIR, PESSOA, PAGAMENTO, ENTREGA, ONDE, HORARIO, OUTRA_HORA).any { it.containsMatchIn(dito) }
+    listOf(PEDIR_CLARO, PEDIR_TALVEZ, MUDANCA, ACRESCENTA, AO_ENTREGAR, PEDE_REPETIR, PESSOA, ASSUNTO_DA_CASA, PAGAMENTO, ENTREGA, ONDE, HORARIO, OUTRA_HORA).any { it.containsMatchIn(dito) }
 
 /** "Uma marmita", "calabresa": nome que está no cardápio desta casa. */
 private fun citaOCardapio(dito: String, loja: LojaNoTurno): Boolean {
@@ -124,7 +131,7 @@ fun respostaDaCasa(dito: String, loja: LojaNoTurno): String? = listOfNotNull(
     if (PAGAMENTO.containsMatchIn(dito)) pagamentos(loja) else null,
     if (ENTREGA.containsMatchIn(dito)) entrega(dito, loja) else null,
     if (ONDE.containsMatchIn(dito) && !pedeParaRetirar(dito, loja)) onde(loja) else null,
-    if (HORARIO.containsMatchIn(dito)) horario(loja) else null,
+    if (HORARIO.containsMatchIn(dito)) horarioDaCasa(loja) else null,
 ).ifEmpty { null }?.joinToString("\n")
 
 private fun pagamentos(loja: LojaNoTurno): String? = loja.pagamentos.sorted()
@@ -149,8 +156,9 @@ private fun entrega(dito: String, loja: LojaNoTurno): String? {
         }
     }
     val minimo = if (loja.minimoCents > 0) " Pedido mínimo para entrega: ${reais(loja.minimoCents)}." else ""
-    val leva = comeca(loja, prazo)?.let { "Hoje a entrega começa às $it." } ?: "Leva de ${prazo.minMin} a ${prazo.maxMin} min."
-    return "$lugares $leva$minimo"
+    // Casa sem receber não promete prazo de entrega.
+    val leva = if (!loja.recebendo) "" else " " + (comeca(loja, prazo)?.let { "Hoje a entrega começa às $it." } ?: "Leva de ${prazo.minMin} a ${prazo.maxMin} min.")
+    return "$lugares$leva$minimo"
 }
 
 /** A casa já aceita pedido, mas ainda não entrega: "40 a 60 min" seria promessa falsa. `null`: o prazo normal vale. */
@@ -162,11 +170,15 @@ private fun taxa(cents: Long) = if (cents == 0L) "sem taxa" else "com taxa de ${
 
 private fun onde(loja: LojaNoTurno): String? {
     val lugar = limpo(loja.enderecoDaCasa).takeIf { it.isNotEmpty() }?.let { "Ficamos em $it." }
-    val retirada = loja.retirada?.let { r -> comeca(loja, r)?.let { "Para retirar, hoje fica pronto a partir das $it." } ?: "Para retirar, fica pronto em ${r.minMin} a ${r.maxMin} min." }
+    // Casa sem receber não promete prazo de retirada.
+    val retirada = loja.retirada?.let { r ->
+        if (!loja.recebendo) "Dá para retirar na casa."
+        else comeca(loja, r)?.let { "Para retirar, hoje fica pronto a partir das $it." } ?: "Para retirar, fica pronto em ${r.minMin} a ${r.maxMin} min."
+    }
     return listOfNotNull(lugar, retirada).ifEmpty { null }?.joinToString(" ")
 }
 
-private fun horario(loja: LojaNoTurno): String? {
+fun horarioDaCasa(loja: LojaNoTurno): String? {
     // O [Momento] do turno não conta a pausa: quem está no meio do pedido termina. Quem pergunta "estão abertos?" precisa saber dela.
     if (loja.casa.parada) return "Agora não estamos recebendo pedidos."
     val m = loja.casa.momento

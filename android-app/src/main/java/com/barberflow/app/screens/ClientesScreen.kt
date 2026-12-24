@@ -579,6 +579,7 @@ internal fun ClientesTela(
                         VazioClientes.TODOS -> ClientesVazioTodos(
                             onTrazerDosContatos = trazerDosContatos,
                             onCadastrarAMao = novoCliente,
+                            onBloquearDosContatos = bloquearDosContatos,
                             modifier = lateral,
                         )
                         VazioClientes.COM_VOCE -> ClientesVazioComVoce(
