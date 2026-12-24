@@ -1,5 +1,6 @@
 package com.barberflow.app.adega.domain
 
+import com.barberflow.app.cardapio.Recebimento
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDate
@@ -112,6 +113,27 @@ class OrdersTodaySummaryTest {
         assertEquals(2, dia.resumo.cashierOrderCount)
         assertEquals(5000L, dia.resumo.cashierTotalCents)
         assertEquals(1, dia.resumo.cancelledCount)
+    }
+
+    /** As taxas usam a mesma régua do VENDIDO: o mesmo dia da casa, sem o que não foi aceito, o cancelado e a retirada. */
+    @Test
+    fun `delivery fees of the day follow the same rule as the sales`() {
+        fun entrega(id: String, status: OrderStatus, taxa: Long, em: Long) = order(id, 1, status, 3000L, createdAt = em).copy(deliveryFeeCents = taxa, totalCents = 3000L + taxa)
+        val noite = epochMs(thursday, 20, 0)
+        val pedidos = listOf(
+            entrega("aceito", OrderStatus.ACCEPTED, 500L, noite),
+            entrega("na-rua", OrderStatus.OUT_FOR_DELIVERY, 750L, noite),
+            entrega("entregue", OrderStatus.DELIVERED, 500L, epochMs(friday, 5, 59)),
+            entrega("gratis", OrderStatus.DELIVERED, 0L, noite),
+            entrega("virada", OrderStatus.DELIVERED, 900L, epochMs(friday, 5, 55)).copy(acceptedAt = epochMs(friday, 6, 5)),
+            entrega("novo", OrderStatus.NEW, 9900L, noite),
+            entrega("cancelado", OrderStatus.CANCELLED, 9900L, noite),
+            entrega("retirada", OrderStatus.DELIVERED, 0L, noite).copy(recebimento = Recebimento.RETIRADA),
+            entrega("de-antes", OrderStatus.DELIVERED, 9900L, epochMs(thursday, 5, 59)),
+        )
+        assertEquals(TaxasDeEntrega(entregas = 4, totalCents = 1750L), taxasDeEntrega(pedidos, thursday, zone))
+        assertEquals("aceito depois das 6h", TaxasDeEntrega(entregas = 1, totalCents = 900L), taxasDeEntrega(pedidos, friday, zone))
+        assertEquals(TaxasDeEntrega(entregas = 0, totalCents = 0L), taxasDeEntrega(emptyList(), thursday, zone))
     }
 
     @Test

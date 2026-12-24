@@ -1,6 +1,7 @@
 package com.barberflow.app.adega.ui
 
 import com.barberflow.app.adega.domain.CashierDay
+import com.barberflow.app.adega.domain.TaxasDeEntrega
 import com.barberflow.app.adega.domain.diaDeVenda
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderItem
@@ -404,6 +405,16 @@ class OrderPresentationTest {
             assertEquals("Dinheiro (sem troco)", linha(status, PaymentMethod.CASH))
             assertEquals("Dinheiro · levar troco de R$ 10,10", linha(status, PaymentMethod.CASH, 10_000L))
         }
+    }
+
+    @Test
+    fun `delivery fees line tells how many went out and what was charged`() {
+        assertEquals("17 entregas · R$ 85 de taxa", textoDasTaxas(TaxasDeEntrega(17, 8_500L)))
+        assertEquals("1 entrega · R$ 5 de taxa", textoDasTaxas(TaxasDeEntrega(1, 500L)))
+        assertEquals("2 entregas · R$ 12,50 de taxa", textoDasTaxas(TaxasDeEntrega(2, 1_250L)))
+        assertEquals("3 entregas, sem taxa cobrada", textoDasTaxas(TaxasDeEntrega(3, 0L)))
+        assertEquals("1 entrega, sem taxa cobrada", textoDasTaxas(TaxasDeEntrega(1, 0L)))
+        assertNull("só retirada", textoDasTaxas(TaxasDeEntrega(0, 0L)))
     }
 
     @Test

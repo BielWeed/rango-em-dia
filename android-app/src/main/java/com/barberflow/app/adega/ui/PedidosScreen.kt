@@ -712,14 +712,17 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
 
         if (showClosedToday && ordersReady) {
             item(key = "closed-header") {
-                Text(
-                    text = "Encerrados hoje · ${board.closedToday.size}",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .semantics { heading() },
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Encerrados hoje · ${board.closedToday.size}",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .semantics { heading() },
+                    )
+                    board.taxas?.let { Text("Hoje: $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
             }
             if (board.closedToday.isEmpty()) {
                 item(key = "empty-closed") {

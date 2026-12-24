@@ -12,6 +12,8 @@ import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Temperature
 import com.barberflow.app.adega.domain.horaDoEncerramento
 import com.barberflow.app.adega.domain.summarizeOrders
+import com.barberflow.app.adega.domain.TaxasDeEntrega
+import com.barberflow.app.adega.domain.taxasDeEntrega
 import com.barberflow.app.clientesconversas.formatDiaMesCurto
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.cardapio.ParteDoPreparo
@@ -159,6 +161,8 @@ internal data class OrdersBoard(
     val closedToday: List<OrderWithItems>,
     /** Aceitos em outro dia da casa, há mais de 12 h, que ninguém marcou como entregues. */
     val forgotten: List<Order> = emptyList(),
+    /** "17 entregas · R$ 85 de taxa" do dia da casa. */
+    val taxas: String? = null,
 )
 
 internal fun orderCardModel(
@@ -437,10 +441,18 @@ internal fun buildOrdersBoard(rawOrders: List<OrderWithItems>, nowEpochMs: Long,
         newCount = queue.count { it.order.status == OrderStatus.NEW },
         queue = queue,
         closedToday = closedToday,
+        taxas = textoDasTaxas(taxasDeEntrega(orders.map { it.order }, businessDate, zone)),
         forgotten = queue.map { it.order }.filter {
             it.status != OrderStatus.NEW && it.createdAt < window.fromEpochMs && !OpenOrderPolicy.counts(it, nowEpochMs)
         },
     )
+}
+
+/** `null` = nenhuma entrega (dia só de retirada). */
+internal fun textoDasTaxas(taxas: TaxasDeEntrega): String? {
+    if (taxas.entregas == 0) return null
+    val quantas = if (taxas.entregas == 1) "1 entrega" else "${taxas.entregas} entregas"
+    return if (taxas.totalCents == 0L) "$quantas, sem taxa cobrada" else "$quantas · ${AdegaMoney.formatShort(taxas.totalCents)} de taxa"
 }
 
 internal fun cashierCardModel(summary: OrdersTodaySummary): CashierCardModel {
