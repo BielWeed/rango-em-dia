@@ -65,6 +65,8 @@ import com.barberflow.app.cardapio.texto
 import com.barberflow.app.cardapio.textoRecebido
 import com.barberflow.app.cardapio.PALAVRAS_DE_LIGACAO
 import com.barberflow.app.cardapio.comoMarmita
+import com.barberflow.app.cardapio.dizQuePagou
+import com.barberflow.app.cardapio.falaEmPagar
 import com.barberflow.app.cardapio.compraClara
 import com.barberflow.app.cardapio.pedeOCardapio
 import com.barberflow.app.cardapio.pedeOutroPedido
@@ -226,6 +228,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val paraBuscar = emAndamento(ctx).firstOrNull { it.recebimento == Recebimento.RETIRADA }
         val passou = emAndamento(ctx).any { atrasado(it, loja) }
         val semCarrinho = s.pedido.montagem.carrinho.isEmpty()
+        val noPix = emAndamento(ctx).any { it.paymentMethod == PaymentMethod.PIX }
         // As regras de cobrança e de compra falam de marmita: aqui o pastel, a esfirra e o açaí da casa viram uma. O resto lê como ele escreveu.
         val prato = comoMarmita(dito, loja)
         return when {
@@ -248,7 +251,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             entregue != null && queixaDoEntregador(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             aberto == null && ctx.cancelado != null && respondeAoCancelamento(s, dito, ctx.cancelado, ctx.now) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
             aberto == null -> if (entregue != null && recadoDepoisDaEntrega(dito, loja)) pessoa(s, TextosDaCasa.PESSOA) else null
-            // Antes de "já paguei" e "vai demorar?": responder a situação e engolir "troca o endereço" faria a entrega ir para a rua errada.
+            // Num pedido no Pix, quem confere o dinheiro é a casa. O robô diz a situação do pedido, e nunca que o pagamento caiu.
+            noPix && dizQuePagou(dito) && !naoQuerComMaisCoisa(dito) -> situacaoEAviso(s, ctx, loja)
+            // Antes de "vai demorar?": responder a situação e engolir "troca o endereço" faria a entrega ir para a rua errada.
             mudaOPedidoFeito(dito, loja) -> if (semCarrinho && SITUACAO.containsMatchIn(prato)) situacaoEAviso(s, ctx, loja) else recado(s, ctx)
             // "E minha marmita?" sozinho pergunta do pedido: segue até a situação, abaixo.
             !soPerguntaDoPedido(prato) && corrigeOPrato(dito, loja) -> recado(s, ctx)
@@ -273,7 +278,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                 pessoa(s, TextosDaCasa.atrasado(situacao(pronto ?: requireNotNull(paraBuscar), loja)))
             semCarrinho && perguntaOValor(dito) -> valorDoPedido(s, dito, ctx, loja)
             // "Já saiu? é apto 32": a situação responde a primeira parte, e a outra só a casa pode ler.
-            SITUACAO.containsMatchIn(prato) || soPerguntaDoPedido(prato) -> if (semCarrinho && trazOutroAssunto(prato)) situacaoEAviso(s, ctx, loja) else meuPedido(s, ctx, loja)
+            SITUACAO.containsMatchIn(prato) || soPerguntaDoPedido(prato) -> if ((noPix && falaEmPagar(dito)) || (semCarrinho && trazOutroAssunto(prato))) situacaoEAviso(s, ctx, loja) else meuPedido(s, ctx, loja)
             // "E a entrega?", "vão entregar hoje?", "pedido 12?": a mensagem inteira pergunta do pedido, no prazo ou não.
             (passou && cobraNoAtraso(dito, prato, loja)) || (semCarrinho && COBRA_CURTA.matches(dito)) -> meuPedido(s, ctx, loja)
             cobraComUmaPalavra(s, dito, ctx, loja) -> meuPedido(s, ctx, loja)
@@ -1229,7 +1234,7 @@ private val FALA_O_PIX = Regex("\\bpix\\b")
 private val DA_SITUACAO = (
     "cade kd chega chegam chegar chegando chegue chegou saiu sair saindo vem vindo vir vai vao caminho rota demora demorar demorando demorado demorada demorou falta faltam muito muita pouco mais menos " +
         "minuto minutos min mins hora horas tempo quanto quantos quantas pronto pronta prontos prontas preparo preparando fazendo aceito aceitaram confirmado confirmada confirmaram confirmou recebeu receberam recebido viram viu " +
-        "paguei pagou pago paga pagamento pix comprovante mandei enviei envio mando segue anexo fiz feito cai caiu valor pedi pedimos encomendei previsao entrega entregar entregam entregue entregaram retirar buscar " +
+        "paguei pagou pago paga pagar pagamento pix comprovante transferi transferencia depositei deposito acabei mandei enviei envio mando segue anexo fiz feito cai caiu valor pedi pedimos encomendei previsao entrega entregar entregam entregue entregaram retirar buscar " +
         "sabe saber queria quero gostaria consegue conseguem dizer falar fala diz informar informacao ver verificar pode podem me mim eu nos nossa nosso nao nada fome esperando espero aguardando desde almoco janta jantar atraso atrasado atrasada normal " +
         "assim entao porque pq por pois mesmo vez favor gentileza alguem noticia noticias status situacao andamento"
     ).split(' ').toSet()

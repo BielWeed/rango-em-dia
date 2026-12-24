@@ -139,3 +139,29 @@ private val DO_VALOR = palavras("qual quanto valor total conta deu ficou fica pa
 /** "Cardápio", "o que tem hoje no menu?", "manda o cardápio por favor". */
 fun pedeOCardapio(dito: String): Boolean = O_CARDAPIO.containsMatchIn(dito) && sobra(dito, DE_COMPRA).isEmpty()
 private val O_CARDAPIO = Regex("\\b(cardapio|menu)\\b")
+
+/**
+ * De qualquer jeito que se diga: "já paguei", "pix feito", "o comprovante já foi", "acabei de transferir". Vale na dúvida, porque quem confere
+ * o dinheiro é a casa. "Vou pagar na entrega", "pago no cartão" e "como pago?" ainda não pagaram.
+ */
+fun dizQuePagou(dito: String): Boolean {
+    val frase = FIZ_O_PEDIDO.replace(dito, " ")
+    if (AINDA_NAO_PAGOU.containsMatchIn(frase)) return false
+    return PAGUEI.containsMatchIn(frase) || ESTA_PAGO.containsMatchIn(frase) || ACABEI_DE_PAGAR.containsMatchIn(frase) || (!perguntaOValor(dito) &&
+        ((O_PAGAMENTO.containsMatchIn(frase) && FEITO.containsMatchIn(frase)) || (MANDEI.containsMatchIn(frase) && O_DINHEIRO.containsMatchIn(frase)) || O_COMPROVANTE.containsMatchIn(frase)))
+}
+private val FIZ_O_PEDIDO = Regex("\\b(fiz|fizemos|mandei) (o |um |meu |esse |outro )*pedido\\b")
+private val AINDA_NAO_PAGOU = Regex("\\b(nao|nem) (\\w+ ){0,2}(paguei|pagamos|fiz|fizemos|mandei|enviei|transferi|depositei|consegui|feit[oa]|pag[oa])\\b")
+private val PAGUEI = Regex("\\b(paguei|pagamos|pagou|pagaram|transferi|transferimos|transferiu|depositei|depositamos|depositou)\\b")
+/** "Tá pago", "pix pago", "pago!". "Pago no cartão" e "como eu pago?" são de quem vai pagar. */
+private val ESTA_PAGO = Regex("(?<!\\beu )(?<!\\bcomo )(?<!\\bonde )(?<!\\bquando )(?<!\\bquanto )\\bpag[oa]\\b(?! (no|na|em|com|ao|quando|quanto|como|onde|so|depois|amanha|agora|via|pelo|por|de|o|a|um|uma|dois|duas|\\d+)\\b)")
+private val ACABEI_DE_PAGAR = Regex("\\b(acabei|acabamos|terminei|consegui|conseguimos)\\b.*\\b(pag\\w*|transf\\w*|deposit\\w*|pix|comprovante)\\b")
+private val O_PAGAMENTO = Regex("\\b(pix|pagamentos?|transferencia|transf|deposito|ted|comprovantes?)\\b")
+private val FEITO = Regex("\\b(fiz|fizemos|fez|feit[oa]|mandei|mandamos|mandou|mandad[oa]|enviei|enviamos|enviou|enviad[oa]|passei|efetuei|efetuad[oa]|realizei|realizad[oa]|concluid[oa]|finalizad[oa]|foi|caiu|segue|(ta|esta) ai)\\b|\\b(pix|pagamento|transferencia|deposito) ((ta|esta) )?(ok|certo|pronto)\\b")
+private val MANDEI = Regex("\\b(mandei|mandamos|enviei|enviamos|passei)\\b")
+private val O_DINHEIRO = Regex("\\b(valor|dinheiro)\\b")
+private val O_COMPROVANTE = Regex("^(?!.*\\b(chave|qual|onde|como|precis\\w*)\\b).*\\bcomprovantes?\\b")
+
+/** A frase cita pagamento? Junto de "já saiu?", num pedido no Pix, a casa também lê. */
+fun falaEmPagar(dito: String): Boolean = FALA_EM_PAGAR.containsMatchIn(dito)
+private val FALA_EM_PAGAR = Regex("\\b(pix|pag\\w*|transf\\w*|deposit\\w*|comprovantes?)\\b")

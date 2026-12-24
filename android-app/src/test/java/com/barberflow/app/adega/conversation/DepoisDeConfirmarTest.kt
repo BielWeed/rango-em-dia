@@ -145,6 +145,47 @@ class DepoisDeConfirmarTest {
         }
     }
 
+    /** De todo jeito que se diz que pagou, com o substantivo antes e depois do verbo. */
+    private val pagou = listOf("pix" to "o", "pagamento" to "o", "transferência" to "a", "depósito" to "o", "comprovante" to "o").flatMap { (nome, o) ->
+        listOf("fiz $o $nome", "já fiz $o $nome", "mandei $o $nome", "enviei $o $nome agora", "$o $nome já foi", "$nome feit$o", "$nome enviad$o", "$o $nome tá feit$o", "já foi feit$o $o $nome", "acabei de mandar $o $nome", "boa tarde, já mandei $o $nome, obrigada")
+    } + listOf(
+        "já paguei", "paguei", "paguei agora", "paguei no pix", "já paguei viu", "tá pago", "já tá pago", "pago", "pago!", "pedido pago", "pix pago", "tudo pago", "já foi pago", "valor pago", "a gente já pagou", "meu marido já pagou",
+        "transferi", "já transferi", "transferi o valor", "depositei", "já depositei agora", "acabei de pagar", "acabei de transferir", "acabei de fazer o pix", "consegui pagar", "comprovante", "segue o comprovante", "olha o comprovante", "segue o pix",
+        "mandei o dinheiro", "mandei o valor", "pix ok", "o pix foi", "já paguei, vai demorar?", "já saiu? já paguei", "já fiz o pix, quero fazer outro pedido", "já paguei, põe mais uma coca", "fiz o pix, é apto 32",
+    )
+
+    /** No Pix, quem confere o dinheiro é a casa: ela é avisada, o cliente recebe a situação, e o robô não diz que o pagamento caiu. */
+    @Test fun quemDizQuePagouNoPixAvisaACasa() {
+        val erradas = mutableListOf<String>()
+        for ((nome, casa) in casas) for (lugar in lugares) for (estado in estados) for (fala in pagou) {
+            val r = diz(fala, lugar, casa, listOf(pedido(casa, estado, PaymentMethod.PIX)))
+            val certo = r.chamou && r.fala.startsWith("*Pedido #14*\n") && "Avisei a casa, e alguém vai responder por aqui." in r.fala
+            if (!certo || Regex("caiu|confirmad|pagamento|recebemos").containsMatchIn(r.fala.lowercase())) erradas += "$fala [$nome $lugar $estado] ${r.fala.take(60)}"
+        }
+        assertTrue("${erradas.size} de ${pagou.size * 27}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
+        // Com um Pix e outro em dinheiro, também; atrasado, continua chamando.
+        for (lugar in lugares) for (fala in listOf("já paguei", "já fiz o pix", "transferi")) {
+            assertTrue(diz(fala, lugar, abertos = listOf(pedido(Casa()), pedido(Casa(), pagamento = PaymentMethod.PIX, numero = 15))).chamou)
+            assertTrue(diz(fala, lugar, abertos = listOf(pedido(Casa(), pagamento = PaymentMethod.PIX).copy(previsaoAte = em("11:50").toEpochMilli()))).chamou)
+        }
+    }
+
+    /** Quem ainda vai pagar, ou pergunta como, não recebe a resposta de quem pagou. Em dinheiro ou cartão, "já paguei" só recebe a situação. */
+    @Test fun quemAindaVaiPagarNaoETratadoComoQuemPagou() {
+        val aindaVai = listOf(
+            "vou pagar na entrega", "pago no cartão", "pago na entrega", "como pago?", "como eu pago?", "onde eu pago?", "pago quando chegar", "eu pago em dinheiro", "posso pagar no pix?", "vou fazer o pix", "vou mandar o pix agora", "já vou pagar",
+            "quero pagar no pix", "ainda não fiz o pix", "não consegui fazer o pix", "aceita pix?", "vocês aceitam cartão?", "qual o valor do pix?", "quanto foi o pix?", "qual foi o valor?", "quanto deu?", "me fala o valor", "obrigado", "cadê meu pedido?", "vai demorar?",
+        )
+        for (lugar in lugares) for (estado in estados) for (fala in aindaVai) {
+            val r = diz(fala, lugar, abertos = listOf(pedido(Casa(), estado, PaymentMethod.PIX)))
+            assertFalse("$lugar $estado $fala: ${r.fala}", TextosDaCasa.atrasado("").trim() in r.fala)
+        }
+        for (forma in listOf(PaymentMethod.CASH, PaymentMethod.CARD)) for (lugar in lugares) for (estado in estados) for (fala in listOf("já paguei", "paguei", "paguei agora", "tá pago", "segue o comprovante", "já paguei, vai demorar?")) {
+            val r = diz(fala, lugar, abertos = listOf(pedido(Casa(), estado, forma)))
+            assertTrue("$forma $lugar $estado $fala: ${r.fala}", !r.chamou && r.fala.startsWith("*Pedido #14*\n") || lugar == OrderStep.MAIN_MENU && !r.chamou && "*Pedido #14*" in r.fala)
+        }
+    }
+
     /** O prato de cada casa vale o mesmo que a marmita: mesma resposta, mesmo passo, mesmo aviso. */
     @Test fun oPratoDeCadaCasaValeOMesmoQueAMarmita() {
         fun frases(um: String, varios: String, homem: Boolean): List<String> {
