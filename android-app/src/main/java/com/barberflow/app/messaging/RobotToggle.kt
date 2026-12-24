@@ -3,6 +3,7 @@ package com.barberflow.app.messaging
 import android.content.Context
 import androidx.core.app.NotificationManagerCompat
 import com.barberflow.app.activation.ActivationRuntime
+import com.barberflow.app.activation.licenseEnded
 import com.barberflow.app.adega.data.storeRegistered
 import com.barberflow.app.adega.ui.UNREGISTERED_STORE_WARNING
 import com.barberflow.app.data.AppDatabase
@@ -40,7 +41,8 @@ internal suspend fun ligarRobo(context: Context, db: AppDatabase): ResultadoRobo
     val settings = MessagingSettings(context)
     val activation = ActivationRuntime.get(context).also { it.initialize() }
     val permission = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
-    val licencaAtiva = activation.view().automationAllowed
+    val ativacao = activation.view()
+    val licencaAtiva = ativacao.automationAllowed
     val whatsappBusinessInstalado = isWhatsAppBusinessInstalled(context)
     val androidSuportado = isAndroidSupportedForRobot()
     if (!podeLigarRobo(settings.operationalEnabled, permission, licencaAtiva, whatsappBusinessInstalado, androidSuportado)) {
@@ -53,7 +55,7 @@ internal suspend fun ligarRobo(context: Context, db: AppDatabase): ResultadoRobo
         )
         val texto = when (motivo) {
             MotivoNaoPodeLigarRobo.ANDROID_NAO_SUPORTADO -> UNSUPPORTED_ANDROID_ROBOT_MESSAGE
-            MotivoNaoPodeLigarRobo.FALTA_ATIVACAO -> "Ative o aparelho primeiro."
+            MotivoNaoPodeLigarRobo.FALTA_ATIVACAO -> ativacao.licenseEnded?.sentence ?: "Ative o aparelho primeiro."
             MotivoNaoPodeLigarRobo.FALTA_WHATSAPP_BUSINESS -> "Instale o WhatsApp Business para o robô responder."
             MotivoNaoPodeLigarRobo.FALTA_PASSO_A_PASSO, null -> "Termine o passo a passo “Ligar o robô”."
         }

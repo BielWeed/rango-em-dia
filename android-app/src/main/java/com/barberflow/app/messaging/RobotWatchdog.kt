@@ -171,6 +171,7 @@ internal object RobotWatchdog {
                 // vigia e o modo ligado sem levantar alarme. A pausa do limite da hora volta sozinha: ali o robô
                 // ficaria calado sem licença e sem aviso depois que ela acabasse, então avisa.
                 val view = licenseRound(app)
+                val dataEmDuvida = view?.expiredByUnconfirmedClock == true
                 // A dona pode ter ativado o aparelho durante licenseRound: confere de novo antes de avisar e desligar.
                 if (!robotLicenseProvider(app)) {
                     if (!settings.paused || settings.pausedOnlyForHourlyLimit()) {
@@ -179,7 +180,7 @@ internal object RobotWatchdog {
                             view?.paidExpired == true -> RobotAlertKind.PLANO_VENCIDO
                             else -> RobotAlertKind.ATIVACAO
                         }
-                        RobotAlerts(app).raise(kind) {
+                        RobotAlerts(app).raise(kind, unconfirmedClock = dataEmDuvida) {
                             settings.alertStillApplies(kind) &&
                                 (!settings.paused || settings.pausedOnlyForHourlyLimit()) &&
                                 !robotLicenseProvider(app)
@@ -188,7 +189,8 @@ internal object RobotWatchdog {
                     if (!robotLicenseProvider(app)) {
                         // Data do celular ainda em dúvida: o alarme fica. É ele que confirma o vencimento ou, corrigida a data,
                         // tira o aviso e volta a vigiar sem ninguém abrir o app.
-                        if (!expiredByUnconfirmedClock(app)) cancel(app)
+                        // Se o aviso saiu como dúvida, há mais uma rodada: é ela que troca o texto quando o vencimento se confirma.
+                        if (!dataEmDuvida && !expiredByUnconfirmedClock(app)) cancel(app)
                         watchState.keepAliveStoppedForLicense = true
                         watchState.keepAliveStartRefused = false
                         KeepAlive.stop(app)

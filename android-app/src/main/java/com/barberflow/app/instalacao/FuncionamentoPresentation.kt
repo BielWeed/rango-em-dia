@@ -145,7 +145,7 @@ fun buildFuncionamentoStatusLines(
         )
         !robot.licensed -> FuncionamentoStatusLine(
             id = "robot",
-            text = "Aparelho não ativado",
+            text = robot.licenseEnded?.status ?: "Aparelho não ativado",
             tone = FuncionamentoStatusTone.ERROR,
         )
         !whatsappReady -> FuncionamentoStatusLine(
@@ -193,7 +193,7 @@ fun buildFuncionamentoStatusLines(
         )
         !robot.licensed -> FuncionamentoStatusLine(
             id = "whatsapp",
-            text = "Não está respondendo — ative o aparelho",
+            text = robot.licenseEnded?.let { "Não está respondendo. ${it.hint}" } ?: "Não está respondendo — ative o aparelho",
             tone = FuncionamentoStatusTone.ERROR,
         )
         !robot.storeRegistered -> FuncionamentoStatusLine(

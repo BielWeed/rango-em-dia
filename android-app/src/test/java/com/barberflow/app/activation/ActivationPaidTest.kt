@@ -453,6 +453,28 @@ class ActivationPaidTest {
         uptimeMs += time.toMillis()
     }
 
+    @Test fun viewTellsWhenTheExpiryComesOnlyFromAnUnconfirmedDate() = runBlocking {
+        val c = phone(PaidSharedStore(), PaidFakeClockStore())
+        c.initialize()
+        assertFalse("nunca ativado", c.view().expiredByUnconfirmedClock)
+        assertEquals(ActivationResult.ACTIVATED, c.activate(paid(days = 30)))
+        assertFalse("ativo", c.view().expiredByUnconfirmedClock)
+
+        now = expiryOf().plus(Duration.ofDays(3))
+        assertTrue(c.view().paidExpired)
+        assertTrue("data em dúvida", c.view().expiredByUnconfirmedClock)
+
+        now = t0.plus(Duration.ofHours(1))
+        assertTrue("data corrigida volta sozinha", c.view().paidActive)
+        assertFalse(c.view().expiredByUnconfirmedClock)
+
+        now = expiryOf().plus(Duration.ofDays(3))
+        assertTrue(c.view().expiredByUnconfirmedClock)
+        pass(Duration.ofHours(6).plusMinutes(1))
+        assertTrue(c.view().paidExpired)
+        assertFalse("vencimento confirmado", c.view().expiredByUnconfirmedClock)
+    }
+
     @Test fun briefClockJump_pastPaidExpiry_comesBackWhenThePhoneClockIsFixed() = runBlocking {
         val store = PaidSharedStore()
         val clockStore = PaidFakeClockStore()

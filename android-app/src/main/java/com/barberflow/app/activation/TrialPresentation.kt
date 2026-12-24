@@ -1,5 +1,6 @@
 package com.barberflow.app.activation
 
+import com.barberflow.app.cardapio.hora
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
@@ -21,6 +22,31 @@ internal const val TRIAL_OVER_STATUS = "Teste grátis acabou"
 /** Linha de estado da tela de Ativação com o plano pago vencido. */
 internal const val PAID_OVER_STATUS = "Plano pago acabou"
 
+/** Linha de estado quando só a data do celular, ainda não confirmada, diz que o prazo acabou. */
+internal const val CLOCK_DOUBT_STATUS = "Confira a data do celular"
+internal const val FIX_CLOCK_HINT = "Acerte a data e a hora em Configurações do celular."
+private const val CONTACT_US_HINT = "Fale com a gente para continuar."
+
+/** Sem afirmar que acabou: pela data do celular, já teria. */
+internal fun clockDoubtText(trial: Boolean): String =
+    "$CLOCK_DOUBT_STATUS. Por ela, seu ${if (trial) "teste grátis" else "plano"} já teria acabado, e o robô parou."
+
+/** O que dizer no lugar de "não ativado" quando o aparelho já teve prazo: o que houve e o que fazer. */
+internal data class LicenseEnded(val status: String, val hint: String) {
+    val sentence: String get() = "$status. $hint"
+}
+
+/** `null`: nunca ativou ou está ativo, e valem os textos de sempre. */
+internal fun whyLicenseEnded(trialExpired: Boolean, paidExpired: Boolean, unconfirmedClock: Boolean): LicenseEnded? = when {
+    !trialExpired && !paidExpired -> null
+    unconfirmedClock -> LicenseEnded(CLOCK_DOUBT_STATUS, FIX_CLOCK_HINT)
+    trialExpired -> LicenseEnded(TRIAL_OVER_STATUS, CONTACT_US_HINT)
+    else -> LicenseEnded(PAID_OVER_STATUS, CONTACT_US_HINT)
+}
+
+internal val ActivationView.licenseEnded: LicenseEnded?
+    get() = whyLicenseEnded(trialExpired, paidExpired, expiredByUnconfirmedClock)
+
 /** Dia e mês (`"18/04"`) no fuso do negócio, sem depender do idioma do celular. */
 internal fun formatShortDayMonth(endsAt: Instant, zone: ZoneId): String {
     val date = endsAt.atZone(zone).toLocalDate()
@@ -32,11 +58,12 @@ internal fun formatShortDayMonth(endsAt: Instant, zone: ZoneId): String {
 /**
  * Dia da semana e data no fuso do NEGÓCIO (`bot_settings.timezone`), em português do Brasil e sem depender do idioma
  * do celular: `"sábado, 26/12"`. O gerador marca o fim às 23:59:59 de São Paulo, que no UTC já é o dia
- * seguinte; por isso o fuso nunca pode ser o do UTC.
+ * seguinte; por isso o fuso nunca pode ser o do UTC. Em outro fuso o fim não cai às 23h59, e aí a hora vai junto:
+ * `"sábado, 26/12 às 21h59"`.
  */
 internal fun formatTrialEndDay(endsAt: Instant, zone: ZoneId): String {
-    val date = endsAt.atZone(zone).toLocalDate()
-    val weekday = when (date.dayOfWeek) {
+    val end = endsAt.atZone(zone)
+    val weekday = when (end.dayOfWeek) {
         DayOfWeek.MONDAY -> "segunda-feira"
         DayOfWeek.TUESDAY -> "terça-feira"
         DayOfWeek.WEDNESDAY -> "quarta-feira"
@@ -45,7 +72,8 @@ internal fun formatTrialEndDay(endsAt: Instant, zone: ZoneId): String {
         DayOfWeek.SATURDAY -> "sábado"
         DayOfWeek.SUNDAY -> "domingo"
     }
-    return "$weekday, ${formatShortDayMonth(endsAt, zone)}"
+    val day = "$weekday, ${formatShortDayMonth(endsAt, zone)}"
+    return if (end.hour == 23 && end.minute == 59) day else "$day às ${hora(endsAt, zone)}"
 }
 
 /** Faixa na tela inicial: `"Teste grátis: termina sábado, 26/12"`. */

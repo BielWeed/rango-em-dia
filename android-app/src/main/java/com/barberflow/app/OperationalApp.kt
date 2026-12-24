@@ -27,6 +27,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.barberflow.app.activation.ActivationRuntime
+import com.barberflow.app.activation.ActivationView
+import com.barberflow.app.activation.licenseEnded
 import com.barberflow.app.adega.ui.AdegaScreen
 import com.barberflow.app.adega.ui.PedidosScreen
 import com.barberflow.app.adega.ui.lembrarOQueFaltaNaCasa
@@ -90,6 +93,14 @@ internal const val RESTORE_COMPLETE_MESSAGE =
     "Dados restaurados. O robô está desligado: ligue de novo em “Ligar o robô”. Respostas antigas não serão reenviadas."
 internal const val RESTORE_PREFERENCES_CLEANUP_NOTICE =
     "Dados restaurados. A automação permanece pausada, mas não foi possível limpar suas preferências. Confira o consentimento em Instalação › Ligar o robô antes de reativar."
+/** A ativação não vai na cópia: num aparelho que não está ativo, a mensagem já diz o que falta antes de ligar o robô. */
+internal fun restoreFeedback(message: String, view: ActivationView?): String =
+    if (view == null || view.automationAllowed) {
+        message
+    } else {
+        "$message ${view.licenseEnded?.sentence ?: "Ative este aparelho antes de ligar o robô."}"
+    }
+
 internal const val ERASE_COMPLETE_MESSAGE =
     "Dados excluídos. Automação pausada e consentimento removido."
 internal const val ERASE_PREFERENCES_CLEANUP_NOTICE =
@@ -506,9 +517,18 @@ internal fun OperationalApp(
                     },
                 )
                 executionState.markCommitted()
+                // Só para o texto: falhar aqui nunca transforma a restauração concluída em erro.
+                val ativacao = try {
+                    ActivationRuntime.get(appContext).also { it.initialize() }.view()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
                 when (completion) {
-                    RestoreCompletion.COMPLETE -> RESTORE_COMPLETE_MESSAGE
-                    RestoreCompletion.PREFERENCES_CLEANUP_PENDING -> throw FeedbackNotice(RESTORE_PREFERENCES_CLEANUP_NOTICE)
+                    RestoreCompletion.COMPLETE -> restoreFeedback(RESTORE_COMPLETE_MESSAGE, ativacao)
+                    RestoreCompletion.PREFERENCES_CLEANUP_PENDING ->
+                        throw FeedbackNotice(restoreFeedback(RESTORE_PREFERENCES_CLEANUP_NOTICE, ativacao))
                 }
             }
         },

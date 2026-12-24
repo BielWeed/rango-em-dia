@@ -26,7 +26,7 @@ class TrialPresentationTest {
     @Test fun `the date is the day in the business zone, not the UTC day`() {
         assertEquals("sábado, 26/12", formatTrialEndDay(endsAt, saoPaulo))
         // Controle: no UTC o mesmo instante já é o dia seguinte. A faixa errada diria "domingo, 27/12".
-        assertEquals("domingo, 27/12", formatTrialEndDay(endsAt, ZoneOffset.UTC))
+        assertEquals("domingo, 27/12 às 2h59", formatTrialEndDay(endsAt, ZoneOffset.UTC))
     }
 
     @Test fun `banner status and reminder texts`() {
@@ -38,14 +38,23 @@ class TrialPresentationTest {
 
     @Test fun `another business zone changes the day`() {
         val manaus = ZoneId.of("America/Manaus") // UTC-4, sem horário de verão
-        assertEquals("sábado, 26/12", formatTrialEndDay(endsAt, manaus))
-        assertEquals("sexta-feira, 25/12", formatTrialEndDay(Instant.parse("2026-12-26T01:00:00Z"), manaus))
+        assertEquals("sábado, 26/12 às 22h59", formatTrialEndDay(endsAt, manaus))
+        assertEquals("sexta-feira, 25/12 às 21h", formatTrialEndDay(Instant.parse("2026-12-26T01:00:00Z"), manaus))
+    }
+
+    @Test fun `the end hour shows only where the deadline is not at 23h59`() {
+        assertEquals("sábado, 26/12", formatTrialEndDay(endsAt, saoPaulo))
+        // Noronha (UTC-2) já virou o dia; Rio Branco (UTC-5) perde a noite.
+        assertEquals("domingo, 27/12 às 0h59", formatTrialEndDay(endsAt, ZoneId.of("America/Noronha")))
+        val rioBranco = ZoneId.of("America/Rio_Branco")
+        assertEquals("sábado, 26/12 às 21h59", formatTrialEndDay(endsAt, rioBranco))
+        assertEquals("Teste grátis até sábado, 26/12 às 21h59", trialStatusText(endsAt, rioBranco))
     }
 
     @Test fun `all seven weekday names in Portuguese with two-digit day and month`() {
         val names = listOf("segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo")
         // 04/01/2027 é segunda-feira
-        val monday = Instant.parse("2027-01-04T15:00:00Z")
+        val monday = Instant.parse("2027-01-05T02:59:59Z")
         names.forEachIndexed { offset, name ->
             val day = (4 + offset).toString().padStart(2, '0')
             assertEquals("$name, $day/01", formatTrialEndDay(monday.plus(Duration.ofDays(offset.toLong())), saoPaulo))
@@ -81,7 +90,7 @@ class TrialPresentationTest {
             paidExpiredMessage(null, saoPaulo),
         )
         // Controle negativo: no UTC o mesmo instante já virou domingo, 19/04.
-        assertEquals("Plano pago até domingo, 19/04", paidStatusText(paidEndsAt, ZoneOffset.UTC))
+        assertEquals("Plano pago até domingo, 19/04 às 2h59", paidStatusText(paidEndsAt, ZoneOffset.UTC))
         assertEquals(
             "Seu plano terminou em 19/04. Seus dados estão salvos. O atendimento automático parou. Para continuar, fale com a gente.",
             paidExpiredMessage(paidEndsAt, ZoneOffset.UTC),

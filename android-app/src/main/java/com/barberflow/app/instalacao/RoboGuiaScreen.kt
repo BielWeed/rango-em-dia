@@ -64,6 +64,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.barberflow.app.AppStartup
 import com.barberflow.app.activation.ActivationRuntime
+import com.barberflow.app.activation.ActivationView
+import com.barberflow.app.activation.LicenseEnded
+import com.barberflow.app.activation.licenseEnded
 import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
 import com.barberflow.app.adega.data.resolveStoreTimeZone
 import com.barberflow.app.adega.data.storeRegistered
@@ -157,6 +160,7 @@ fun RoboGuiaScreen(
     var agoraMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var fusoCasa by remember(zone) { mutableStateOf(zone ?: DEFAULT_STORE_ZONE) }
     var licencaAtiva by remember(context) { mutableStateOf<Boolean?>(null) }
+    var prazoAcabado by remember(context) { mutableStateOf<LicenseEnded?>(null) }
     var whatsappBusinessInstalado by remember(context) { mutableStateOf(isWhatsAppBusinessInstalled(context)) }
     var lojaCadastrada by remember(db) { mutableStateOf<Boolean?>(null) }
     var avisosLigados by remember(context) { mutableStateOf(RobotAlerts.areAlertsEnabled(context)) }
@@ -210,7 +214,9 @@ fun RoboGuiaScreen(
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 atualizarEstados()
-                licencaAtiva = lerLicencaAtiva(context)
+                val ativacao = lerAtivacao(context)
+                licencaAtiva = ativacao?.automationAllowed
+                prazoAcabado = ativacao?.licenseEnded
                 delay(POLL_INTERVAL_MS)
             }
         }
@@ -277,7 +283,8 @@ fun RoboGuiaScreen(
             try {
                 val resultado = withContext(Dispatchers.IO) {
                     val activation = ActivationRuntime.get(context).also { it.initialize() }
-                    val licenca = activation.view().automationAllowed
+                    val ativacao = activation.view()
+                    val licenca = ativacao.automationAllowed
                     val permissao = lerNotificacoesLiberadas(context)
                     val termo = settings.operationalEnabled
                     val whatsappBusiness = isWhatsAppBusinessInstalled(context)
@@ -301,6 +308,7 @@ fun RoboGuiaScreen(
                             pausado = settings.paused,
                             voltaDaHora = settings.hourlyLimitResumeAt(),
                             licencaAtiva = licenca,
+                            prazoAcabado = ativacao.licenseEnded,
                             whatsappBusinessInstalado = whatsappBusiness,
                             lojaCadastrada = cadastrada,
                             erro = null,
@@ -310,7 +318,7 @@ fun RoboGuiaScreen(
                             MotivoNaoPodeLigarRobo.ANDROID_NAO_SUPORTADO ->
                                 UNSUPPORTED_ANDROID_ROBOT_MESSAGE
                             MotivoNaoPodeLigarRobo.FALTA_ATIVACAO ->
-                                "Ative o aparelho primeiro."
+                                ativacao.licenseEnded?.sentence ?: "Ative o aparelho primeiro."
                             MotivoNaoPodeLigarRobo.FALTA_WHATSAPP_BUSINESS ->
                                 "Instale o WhatsApp Business para o robô responder."
                             MotivoNaoPodeLigarRobo.FALTA_PASSO_A_PASSO ->
@@ -324,6 +332,7 @@ fun RoboGuiaScreen(
                             pausado = settings.paused,
                             voltaDaHora = settings.hourlyLimitResumeAt(),
                             licencaAtiva = licenca,
+                            prazoAcabado = ativacao.licenseEnded,
                             whatsappBusinessInstalado = whatsappBusiness,
                             lojaCadastrada = cadastrada,
                             erro = mensagem,
@@ -337,6 +346,7 @@ fun RoboGuiaScreen(
                 voltaDaHora = resultado.voltaDaHora
                 agoraMs = System.currentTimeMillis()
                 licencaAtiva = resultado.licencaAtiva
+                prazoAcabado = resultado.prazoAcabado
                 whatsappBusinessInstalado = resultado.whatsappBusinessInstalado
                 lojaCadastrada = resultado.lojaCadastrada
                 erroLigar = resultado.erro
@@ -613,8 +623,9 @@ fun RoboGuiaScreen(
 
                         EstadoFinalRoboGuia.PRECISA_ATIVACAO -> {
                             AcaoFinalRoboCard(
-                                titulo = "Ative o aparelho primeiro",
-                                explicacao = "Os 3 passos estão prontos, mas falta ativar este aparelho para o robô poder responder.",
+                                titulo = prazoAcabado?.status ?: "Ative o aparelho primeiro",
+                                explicacao = prazoAcabado?.hint
+                                    ?: "Os 3 passos estão prontos, mas falta ativar este aparelho para o robô poder responder.",
                                 erro = null,
                                 rotuloBotao = "Ativar o aparelho",
                                 botaoHabilitado = true,
@@ -728,6 +739,7 @@ private data class LigarRoboResultado(
     val pausado: Boolean,
     val voltaDaHora: Long?,
     val licencaAtiva: Boolean,
+    val prazoAcabado: LicenseEnded?,
     val whatsappBusinessInstalado: Boolean,
     val lojaCadastrada: Boolean,
     val erro: String?,
@@ -974,9 +986,9 @@ private suspend fun lerFusoCasa(db: AppDatabase): ZoneId = withContext(Dispatche
     }
 }
 
-private suspend fun lerLicencaAtiva(context: Context): Boolean? = withContext(Dispatchers.IO) {
+private suspend fun lerAtivacao(context: Context): ActivationView? = withContext(Dispatchers.IO) {
     try {
-        ActivationRuntime.get(context).also { it.initialize() }.view().automationAllowed
+        ActivationRuntime.get(context).also { it.initialize() }.view()
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {

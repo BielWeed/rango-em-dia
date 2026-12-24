@@ -123,11 +123,34 @@ class TrialRobotTest {
 
     // ---- o vigia ----
 
+    @Test fun `a wrong phone date asks to check it, and the trial alert becomes the ended one after six hours`() {
+        var uptimeMs = 0L
+        controller = ActivationController(store, keys.verifier, { device }, clockStore, uptime = { uptimeMs }) { now }
+        runBlocking { controller.initialize() }
+        ActivationRuntime.setForTest(controller)
+        val expires = activateTrial()
+
+        now = expires.plus(Duration.ofDays(3))
+        RobotWatchdog.run(context)
+        assertEquals(
+            "Confira a data do celular. Por ela, seu teste grátis já teria acabado, e o robô parou.",
+            requireNotNull(alert()).text(),
+        )
+
+        repeat(24) {
+            now = now.plus(Duration.ofMinutes(15))
+            uptimeMs += Duration.ofMinutes(15).toMillis()
+            RobotWatchdog.run(context)
+        }
+        assertEquals(RobotAlerts.TEXT_TESTE_VENCIDO, requireNotNull(alert()).text())
+        assertTrue(alarms().isEmpty())
+    }
+
     @Test fun `watchdog round with two days left posts the reminder once, with its own id`() {
         val expires = activateTrial()
         now = expires.minus(Duration.ofHours(24)) // 09:00 de 25/12 em SP (de madrugada o lembrete espera)
         RobotWatchdog.run(context)
-        assertEquals("Seu teste grátis termina sábado, 26/12", reminder()!!.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals("Seu teste grátis termina sábado, 26/12 às 9h", reminder()!!.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         assertNull("o espaço do aviso de parada (7101) não é usado", alert())
         assertEquals(1, alarms().size)
 

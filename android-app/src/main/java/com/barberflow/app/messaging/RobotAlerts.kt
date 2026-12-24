@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.barberflow.app.MainActivity
 import com.barberflow.app.R
+import com.barberflow.app.activation.clockDoubtText
 import com.barberflow.app.cardapio.hora
 import java.time.Instant
 import java.time.ZoneId
@@ -65,13 +66,25 @@ internal class RobotAlerts(
      * Posta o aviso. Devolve `true` só se saiu de verdade; `false` se já havia o mesmo aviso, se o robô nunca foi
      * configurado, se o celular não deixa ou se o sistema falhou. Nada disso lança.
      */
-    fun raise(kind: RobotAlertKind, resumeAt: Long? = null, stillValid: (() -> Boolean)? = null): Boolean {
+    fun raise(
+        kind: RobotAlertKind,
+        resumeAt: Long? = null,
+        /** Teste ou plano vencido só por uma data não confirmada: outro texto, e o mesmo tipo volta quando ela se confirma. */
+        unconfirmedClock: Boolean = false,
+        stillValid: (() -> Boolean)? = null,
+    ): Boolean {
         // O fuso vem do banco: lido ANTES da trava, porque um banco danificado pede esta mesma trava para limpar os avisos.
         val fuso = if (kind == RobotAlertKind.PAUSA_HORA) runCatching(zone).getOrNull() else null
-        return post(kind, resumeAt, fuso ?: ZoneId.systemDefault(), stillValid)
+        return post(kind, resumeAt, unconfirmedClock, fuso ?: ZoneId.systemDefault(), stillValid)
     }
 
-    private fun post(kind: RobotAlertKind, resumeAt: Long?, fuso: ZoneId, stillValid: (() -> Boolean)?): Boolean = synchronized(LOCK) {
+    private fun post(
+        kind: RobotAlertKind,
+        resumeAt: Long?,
+        unconfirmedClock: Boolean,
+        fuso: ZoneId,
+        stillValid: (() -> Boolean)?,
+    ): Boolean = synchronized(LOCK) {
         // `stillValid`: quem decidiu avisar pode ter ficado para trás (sinal retirado, dona pausou/religou). Conferido
         // aqui, dentro da trava do aviso e logo antes de notificar, nunca antes de pegá-la.
         // Trava própria do aviso (nunca a `operationalLock`): vigia, serviço e telas podem pedir o mesmo aviso ao mesmo
@@ -83,6 +96,7 @@ internal class RobotAlerts(
             val current = now()
             if (kind == RobotAlertKind.PAUSA_HORA && resumeAt!! <= current) return@synchronized false
             val alreadyShown = state.activeAlertKind == kind.name &&
+                state.activeAlertClockDoubt == unconfirmedClock &&
                 (kind != RobotAlertKind.PAUSA_HORA || state.activeAlertResumeAt == resumeAt)
             if (alreadyShown) return@synchronized false
 
@@ -105,11 +119,12 @@ internal class RobotAlerts(
             // Canal desligado pelo dono nas configurações do celular: o Android descarta o aviso sem erro. Não é "avisei":
             // gravar o aviso ativo e a guarda de som aqui deixaria a mesma parada muda depois que ele religar o canal.
             if (isChannelBlocked(context, channel)) return@synchronized false
-            val notification = build(kind, resumeAt, fuso, current, channel)
+            val notification = build(kind, resumeAt, unconfirmedClock, fuso, current, channel)
             deliver(notification)
             // Só marca depois de entregar: uma falha do sistema não deixa estado preso nem gasta a guarda de som.
             state.activeAlertKind = kind.name
             state.activeAlertResumeAt = resumeAt ?: 0L
+            state.activeAlertClockDoubt = unconfirmedClock
             if (rings) state.lastSoundAt = current
             true
         } catch (error: Exception) {
@@ -198,7 +213,14 @@ internal class RobotAlerts(
         }
     }
 
-    private fun build(kind: RobotAlertKind, resumeAt: Long?, fuso: ZoneId, current: Long, channel: String): Notification {
+    private fun build(
+        kind: RobotAlertKind,
+        resumeAt: Long?,
+        unconfirmedClock: Boolean,
+        fuso: ZoneId,
+        current: Long,
+        channel: String,
+    ): Notification {
         val title: String
         val text: String
         when (kind) {
@@ -206,8 +228,14 @@ internal class RobotAlerts(
             RobotAlertKind.DESCONECTADO -> { title = TITLE_STOPPED; text = TEXT_DESCONECTADO }
             RobotAlertKind.PERMISSAO -> { title = TITLE_STOPPED; text = TEXT_PERMISSAO }
             RobotAlertKind.ATIVACAO -> { title = TITLE_STOPPED; text = TEXT_ATIVACAO }
-            RobotAlertKind.TESTE_VENCIDO -> { title = TITLE_STOPPED; text = TEXT_TESTE_VENCIDO }
-            RobotAlertKind.PLANO_VENCIDO -> { title = TITLE_STOPPED; text = TEXT_PLANO_VENCIDO }
+            RobotAlertKind.TESTE_VENCIDO -> {
+                title = TITLE_STOPPED
+                text = if (unconfirmedClock) clockDoubtText(trial = true) else TEXT_TESTE_VENCIDO
+            }
+            RobotAlertKind.PLANO_VENCIDO -> {
+                title = TITLE_STOPPED
+                text = if (unconfirmedClock) clockDoubtText(trial = false) else TEXT_PLANO_VENCIDO
+            }
             RobotAlertKind.PAUSA_HORA -> {
                 title = pauseTitle(resumeAt!!, fuso)
                 text = pauseText(resumeAt, fuso)

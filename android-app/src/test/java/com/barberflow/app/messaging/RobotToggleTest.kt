@@ -18,6 +18,7 @@ import com.barberflow.app.adega.data.StoreSettingsEntity
 import com.barberflow.app.adega.ui.UNREGISTERED_STORE_WARNING
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.licensing.DeviceCode
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
@@ -181,6 +182,36 @@ class RobotToggleTest {
         assertEquals(ResultadoRobo("Ative o aparelho primeiro.", aviso = true), resultado)
         assertTrue(settings.paused)
         assertTrue(alarmes().isEmpty())
+    }
+
+    @Test fun `turning on after the trial ended says so instead of asking to activate`() {
+        liberarNotificacoes()
+        instalarWhatsAppBusiness()
+        settings.operationalEnabled = true
+        settings.setListenerConnected(true)
+        settings.paused = true
+        // Sem `uptime` o vencimento é aceito na hora; com ele parado, um salto de dias fica em dúvida.
+        val casos = listOf<Pair<(() -> Long)?, String>>(
+            null to "Teste grátis acabou. Fale com a gente para continuar.",
+            { 0L } to "Confira a data do celular. Acerte a data e a hora em Configurações do celular.",
+        )
+        for ((uptime, esperado) in casos) {
+            var relogio = now
+            val vencido = ActivationController(
+                MemoryActivationStore(), keys.verifier, { device }, MemoryClockStore(), uptime = uptime,
+            ) { relogio }
+            runBlocking {
+                vencido.initialize()
+                assertEquals(
+                    ActivationResult.ACTIVATED,
+                    vencido.activate(keys.trialToken(device, now, now.plus(Duration.ofDays(7)))),
+                )
+            }
+            relogio = now.plus(Duration.ofDays(10))
+            ActivationRuntime.setForTest(vencido)
+            assertEquals(ResultadoRobo(esperado, aviso = true), ligar())
+            assertTrue(settings.paused)
+        }
     }
 
     @Test fun `turning on without whatsapp business says to install it`() {

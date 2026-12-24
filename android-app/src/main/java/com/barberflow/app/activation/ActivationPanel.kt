@@ -51,19 +51,31 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 
+private const val CLOCK_DOUBT_CODE_MESSAGE =
+    "Por esta data, o código já venceu. Confira a data do celular e tente de novo."
+
 /** Texto mostrado depois de tentar ativar. Função pura: os textos são congelados em teste. */
-internal fun activationMessage(result: ActivationResult): String = when (result) {
+internal fun activationMessage(result: ActivationResult, view: ActivationView? = null): String = when (result) {
     ActivationResult.ACTIVATED -> "Pronto! Rango em Dia ativado neste aparelho."
     ActivationResult.INVALID_CODE -> "Código inválido. Confira se copiou o código inteiro."
     ActivationResult.WRONG_DEVICE -> "Este código é de outro aparelho. Mande o código deste aparelho para quem te vendeu."
     ActivationResult.NO_DEVICE_ID -> "Não foi possível ler o código deste aparelho."
     ActivationResult.STORAGE -> "Não foi possível salvar. Tente de novo."
-    ActivationResult.TRIAL_EXPIRED -> "Este código de teste já venceu. Peça um novo para quem te vendeu."
+    ActivationResult.TRIAL_EXPIRED ->
+        if (view?.expiredByUnconfirmedClock == true) CLOCK_DOUBT_CODE_MESSAGE
+        else "Este código de teste já venceu. Peça um novo para quem te vendeu."
     ActivationResult.ALREADY_PERMANENT -> "Este aparelho já está ativado para sempre; o código de teste não é necessário."
     ActivationResult.TRIAL_NOT_NEWER -> "Este aparelho já tem um teste grátis que dura o mesmo tempo ou mais. Nada foi mudado."
-    ActivationResult.PAID_EXPIRED -> "Este código já venceu. Peça um novo para quem te vendeu."
+    ActivationResult.PAID_EXPIRED ->
+        if (view?.expiredByUnconfirmedClock == true) CLOCK_DOUBT_CODE_MESSAGE
+        else "Este código já venceu. Peça um novo para quem te vendeu."
     ActivationResult.PAID_NOT_NEWER -> "Este aparelho já tem um plano pago que dura o mesmo tempo ou mais. Nada foi mudado."
-    ActivationResult.ALREADY_PAID -> "Este aparelho já tem plano pago; o código de teste não é necessário."
+    ActivationResult.ALREADY_PAID ->
+        if (view != null && view.paidExpired && !view.expiredByUnconfirmedClock) {
+            "Este código é de teste, e seu plano pago acabou. Para renovar, fale com a gente."
+        } else {
+            "Este aparelho já tem plano pago; o código de teste não é necessário."
+        }
     ActivationResult.PAID_ALREADY_PERMANENT -> "Este aparelho já está ativado para sempre; este código não é necessário."
 }
 
@@ -72,13 +84,16 @@ internal fun activationProblemMessage(
     problem: ActivationProblem,
     expiresAt: Instant? = null,
     zone: ZoneId = DEFAULT_STORE_ZONE,
+    unconfirmedClock: Boolean = false,
 ): String = when (problem) {
     ActivationProblem.NO_DEVICE_ID -> activationMessage(ActivationResult.NO_DEVICE_ID)
     ActivationProblem.WRONG_DEVICE -> activationMessage(ActivationResult.WRONG_DEVICE)
     ActivationProblem.INVALID_CODE -> "O código guardado neste aparelho não vale. Cole o código de ativação de novo."
     ActivationProblem.STORAGE -> "Não foi possível ler o código guardado neste aparelho. Cole o código de ativação de novo."
-    ActivationProblem.TRIAL_EXPIRED -> TRIAL_EXPIRED_MESSAGE
-    ActivationProblem.PAID_EXPIRED -> paidExpiredMessage(expiresAt, zone)
+    ActivationProblem.TRIAL_EXPIRED ->
+        if (unconfirmedClock) "${clockDoubtText(trial = true)} $FIX_CLOCK_HINT" else TRIAL_EXPIRED_MESSAGE
+    ActivationProblem.PAID_EXPIRED ->
+        if (unconfirmedClock) "${clockDoubtText(trial = false)} $FIX_CLOCK_HINT" else paidExpiredMessage(expiresAt, zone)
 }
 
 /** Mensagem enviada pelo WhatsApp: só o código do aparelho (nunca o código de ativação). */
@@ -101,6 +116,7 @@ internal fun activationStatusLine(view: ActivationView, zone: ZoneId): String {
         view.trialActive && endsAt != null -> trialStatusText(endsAt, zone)
         view.paidActive && endsAt != null -> paidStatusText(endsAt, zone)
         view.activated -> "Ativado neste aparelho ✓"
+        view.expiredByUnconfirmedClock -> CLOCK_DOUBT_STATUS
         view.trialExpired -> TRIAL_OVER_STATUS
         view.paidExpired -> PAID_OVER_STATUS
         else -> "Ainda não ativado: o robô do WhatsApp fica desligado até ativar"
@@ -181,7 +197,7 @@ fun ActivationPanel(
             ?.takeUnless { it == ActivationProblem.NO_DEVICE_ID && deviceCode == null }
             ?.let {
                 Text(
-                    text = activationProblemMessage(it, state.expiresAt, zone),
+                    text = activationProblemMessage(it, state.expiresAt, zone, state.expiredByUnconfirmedClock),
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
                 )
@@ -253,7 +269,7 @@ fun ActivationPanel(
                             feedback = if (result == ActivationResult.ACTIVATED) {
                                 activationSuccessMessage(active.view(), zone)
                             } else {
-                                activationMessage(result)
+                                activationMessage(result, active.view())
                             }
                             feedbackIsError = result != ActivationResult.ACTIVATED
                             if (result == ActivationResult.ACTIVATED) {

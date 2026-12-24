@@ -70,6 +70,8 @@ class PaidRobotTest {
     private var now = t0
     private lateinit var controller: ActivationController
 
+    private val PLANO_PELA_DATA = "Confira a data do celular. Por ela, seu plano já teria acabado, e o robô parou."
+
     private fun alert(): Notification? = shadowOf(notifications).getNotification(RobotAlerts.NOTIFICATION_ID)
     private fun paidReminder(): Notification? = shadowOf(notifications).getNotification(PaidReminder.NOTIFICATION_ID)
     private fun trialReminder(): Notification? = shadowOf(notifications).getNotification(TrialReminder.NOTIFICATION_ID)
@@ -204,7 +206,7 @@ class PaidRobotTest {
 
         now = expires.plus(Duration.ofDays(3))
         RobotWatchdog.run(context)
-        assertEquals(RobotAlerts.TEXT_PLANO_VENCIDO, requireNotNull(alert()).text())
+        assertEquals(PLANO_PELA_DATA, requireNotNull(alert()).text())
         assertEquals("a data pode estar errada: o vigia continua", 1, alarms().size)
 
         now = t0.plus(Duration.ofHours(1))
@@ -223,6 +225,7 @@ class PaidRobotTest {
             RobotWatchdog.run(context)
         }
         assertTrue("vencimento confirmado: o vigia se desliga", alarms().isEmpty())
+        assertEquals("o mesmo aviso troca de texto sozinho", RobotAlerts.TEXT_PLANO_VENCIDO, requireNotNull(alert()).text())
         now = t0.plus(Duration.ofHours(2))
         assertFalse("atrasar o relógio não devolve dias", readLicenseFromActivation(context))
     }
@@ -317,7 +320,7 @@ class PaidRobotTest {
         // Data errada no futuro: avisa plano vencido e para o modo "robô ligado".
         now = expires.plus(Duration.ofDays(3))
         RobotWatchdog.run(context)
-        assertEquals(RobotAlerts.TEXT_PLANO_VENCIDO, requireNotNull(alert()).text())
+        assertEquals(PLANO_PELA_DATA, requireNotNull(alert()).text())
         assertNotNull("com a data errada o modo robô ligado é parado", shadowOf(RuntimeEnvironment.getApplication()).nextStoppedService)
         assertTrue(starts.isEmpty())
 
@@ -341,7 +344,7 @@ class PaidRobotTest {
         // Data errada -> aviso e modo parado.
         now = expires.plus(Duration.ofDays(3))
         RobotWatchdog.run(context)
-        assertEquals(RobotAlerts.TEXT_PLANO_VENCIDO, requireNotNull(alert()).text())
+        assertEquals(PLANO_PELA_DATA, requireNotNull(alert()).text())
         assertNotNull(shadowOf(RuntimeEnvironment.getApplication()).nextStoppedService)
         assertTrue(starts.isEmpty())
 
@@ -359,7 +362,7 @@ class PaidRobotTest {
         KeepAlive.enabled = { false }
         now = expires.plus(Duration.ofDays(3))
         RobotWatchdog.run(context)
-        assertEquals(RobotAlerts.TEXT_PLANO_VENCIDO, requireNotNull(alert()).text())
+        assertEquals(PLANO_PELA_DATA, requireNotNull(alert()).text())
 
         now = t0.plus(Duration.ofHours(2))
         RobotWatchdog.run(context)
@@ -483,7 +486,7 @@ class PaidRobotTest {
         // 1) Robô pausado após levantar PLANO_VENCIDO: aviso sai, pausa continua e modo volta uma única vez.
         now = expires.plus(Duration.ofDays(3))
         RobotWatchdog.run(context)
-        assertEquals(RobotAlerts.TEXT_PLANO_VENCIDO, requireNotNull(alert()).text())
+        assertEquals(PLANO_PELA_DATA, requireNotNull(alert()).text())
         MessagingSettings(context).paused = true
 
         now = t0.plus(Duration.ofHours(1))
@@ -507,7 +510,7 @@ class PaidRobotTest {
         settings.setListenerConnected(false)
         now = expires.plus(Duration.ofDays(3))
         RobotWatchdog.run(context)
-        assertEquals(RobotAlerts.TEXT_PLANO_VENCIDO, requireNotNull(alert()).text())
+        assertEquals(PLANO_PELA_DATA, requireNotNull(alert()).text())
 
         now = t0.plus(Duration.ofHours(2))
         RobotWatchdog.run(context)
@@ -523,7 +526,7 @@ class PaidRobotTest {
 
         now = expires.plus(Duration.ofDays(3))
         RobotWatchdog.run(context)
-        assertEquals(RobotAlerts.TEXT_PLANO_VENCIDO, requireNotNull(alert()).text())
+        assertEquals(PLANO_PELA_DATA, requireNotNull(alert()).text())
 
         now = t0.plus(Duration.ofHours(3))
         RobotWatchdog.run(context)
@@ -549,7 +552,7 @@ class PaidRobotTest {
 
             now = expires.plus(Duration.ofDays(3))
             RobotWatchdog.run(context)
-            assertEquals(RobotAlerts.TEXT_PLANO_VENCIDO, requireNotNull(alert()).text())
+            assertEquals(PLANO_PELA_DATA, requireNotNull(alert()).text())
 
             settings.paused = true
             now = t0.plus(Duration.ofHours(1))

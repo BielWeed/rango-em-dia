@@ -168,6 +168,20 @@ class FuncionamentoPresentationTest {
     }
 
     @Test
+    fun `an ended plan is never shown as a device that was not activated`() {
+        fun linhas(robot: RobotStatus) = buildFuncionamentoStatusLines(robot, cleanOutbox, false).take(2).map { it.text }
+        val off = activeRobot.copy(licensed = false)
+        val apoio = "Não está respondendo. Fale com a gente para continuar."
+        assertEquals(listOf("Teste grátis acabou", apoio), linhas(off.copy(trialExpired = true)))
+        assertEquals(listOf("Plano pago acabou", apoio), linhas(off.copy(paidExpired = true)))
+        assertEquals(
+            listOf("Confira a data do celular", "Não está respondendo. Acerte a data e a hora em Configurações do celular."),
+            linhas(off.copy(trialExpired = true, expiredByUnconfirmedClock = true)),
+        )
+        assertEquals(listOf("Aparelho não ativado", "Não está respondendo — ative o aparelho"), linhas(off))
+    }
+
+    @Test
     fun `loading and failed diagnostic states never claim everything is ok`() {
         val checking = buildFuncionamentoStatusLines(
             robot = null,

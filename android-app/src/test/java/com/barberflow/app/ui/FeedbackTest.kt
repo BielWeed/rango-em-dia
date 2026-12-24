@@ -2,6 +2,9 @@ package com.barberflow.app.ui
 
 import androidx.compose.ui.semantics.LiveRegionMode
 import com.barberflow.app.RESTORE_PREFERENCES_CLEANUP_NOTICE
+import com.barberflow.app.activation.ActivationProblem
+import com.barberflow.app.activation.ActivationView
+import com.barberflow.app.restoreFeedback
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -466,6 +469,23 @@ class FeedbackTest {
         assertEquals(
             listOf("Não foi possível salvar. Seus dados anteriores foram preservados." to FeedbackKind.ERROR),
             shown,
+        )
+    }
+
+    @Test fun `after restoring on a device without activation the message says what to do before turning on`() {
+        fun vista(problem: ActivationProblem?, activated: Boolean = false, doubt: Boolean = false) =
+            ActivationView(true, "ABCD", activated, problem, expiredByUnconfirmedClock = doubt)
+        val base = "Dados restaurados."
+        assertEquals("$base Ative este aparelho antes de ligar o robô.", restoreFeedback(base, vista(null)))
+        assertEquals(base, restoreFeedback(base, vista(null, activated = true)))
+        assertEquals(base, restoreFeedback(base, null))
+        assertEquals(
+            "$base Plano pago acabou. Fale com a gente para continuar.",
+            restoreFeedback(base, vista(ActivationProblem.PAID_EXPIRED)),
+        )
+        assertEquals(
+            "$base Confira a data do celular. Acerte a data e a hora em Configurações do celular.",
+            restoreFeedback(base, vista(ActivationProblem.TRIAL_EXPIRED, doubt = true)),
         )
     }
 }

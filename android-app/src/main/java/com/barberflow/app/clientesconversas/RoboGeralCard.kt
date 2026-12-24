@@ -110,6 +110,7 @@ internal fun roboGeralEstado(
         whatsappBusinessInstalled = robot.whatsappBusinessInstalled,
         androidSupported = robot.androidSupported,
         storeRegistered = robot.storeRegistered,
+        licenseEndedText = robot.licenseEnded?.sentence,
     )
     // Pausado de propósito e com tudo pronto: é só o robô desligado para todos.
     if (cabecalho.tone == RobotHeaderTone.PAUSED) return RoboGeralEstado.Desligado

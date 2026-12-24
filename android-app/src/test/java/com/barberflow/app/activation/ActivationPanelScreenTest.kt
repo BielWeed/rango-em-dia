@@ -341,7 +341,7 @@ class ActivationPanelScreenTest {
         withTrialRuntime { keys, deviceId, activation ->
             activateTrialNow(keys, deviceId, activation)
             val texts = awaitLoaded(launch())
-            assertTrue("Faixa com dia e data; textos: $texts", texts.any { it == "Teste grátis até sábado, 26/12" })
+            assertTrue("Faixa com dia e data; textos: $texts", texts.any { it == "Teste grátis até sábado, 26/12 às 9h" })
             assertFalse("Não diz 'Ativado ✓' durante o teste; textos: $texts", texts.any { it.startsWith("Ativado neste aparelho") })
             assertTrue("Campo de colar segue à vista; textos: $texts", texts.any { it == "Código de ativação" })
             assertTrue(texts.any { it == "Colar" })
@@ -372,7 +372,7 @@ class ActivationPanelScreenTest {
         withTrialRuntime { keys, deviceId, activation ->
             activateTrialNow(keys, deviceId, activation)
             val activity = launch()
-            awaitText(activity, "Teste grátis até sábado, 26/12")
+            awaitText(activity, "Teste grátis até sábado, 26/12 às 9h")
             trialNow = trialEnd.plusSeconds(5)
             val texts = awaitText(activity, TRIAL_OVER_STATUS)
             assertTrue("Frase do desenho; textos: $texts", texts.any { it == TRIAL_EXPIRED_MESSAGE })
@@ -447,8 +447,8 @@ class ActivationPanelScreenTest {
             awaitLoaded(activity)
             setText(activity, "Código de ativação", keys.trialToken(deviceId, trialStart, trialEnd))
             click(activity, "Ativar")
-            val texts = awaitText(activity, "Pronto! Teste grátis ativado até sábado, 26/12.")
-            assertTrue(texts.any { it == "Teste grátis até sábado, 26/12" })
+            val texts = awaitText(activity, "Pronto! Teste grátis ativado até sábado, 26/12 às 9h.")
+            assertTrue(texts.any { it == "Teste grátis até sábado, 26/12 às 9h" })
             assertTrue(activation.view().automationAllowed)
         }
     }
@@ -470,7 +470,7 @@ class ActivationPanelScreenTest {
                 val laterEnd = trialEnd.plus(java.time.Duration.ofDays(7))
                 setText(activity, "Código de ativação", keys.trialToken(deviceId, trialNow, laterEnd))
                 click(activity, "Ativar")
-                awaitText(activity, "Pronto! Teste grátis ativado até sábado, 02/01.")
+                awaitText(activity, "Pronto! Teste grátis ativado até sábado, 02/01 às 9h.")
                 val deadline = System.currentTimeMillis() + 5_000L
                 while (shadowOf(notifications).getNotification(com.barberflow.app.messaging.TrialReminder.NOTIFICATION_ID) != null &&
                     System.currentTimeMillis() < deadline
@@ -532,6 +532,12 @@ class ActivationPanelScreenTest {
             assertTrue("Código do aparelho à vista; textos: $texts", texts.any { it == DeviceCode.format(deviceId) })
             assertTrue("Botão de enviar o código; textos: $texts", texts.any { it == "Enviar pelo WhatsApp" })
             assertTrue("Campo de colar renovação; textos: $texts", texts.any { it == "Código de ativação" })
+
+            // Código de teste sobre o plano vencido: recusado como sempre, com a frase que diz que o plano acabou.
+            setText(activity, "Código de ativação", keys.trialToken(deviceId, trialNow, trialNow.plus(Duration.ofDays(7))))
+            click(activity, "Ativar")
+            awaitText(activity, "Este código é de teste, e seu plano pago acabou. Para renovar, fale com a gente.")
+            assertFalse(activation.view().automationAllowed)
         }
     }
 

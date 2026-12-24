@@ -42,6 +42,8 @@ data class ActivationView(
     val trialLicenseId: UUID? = null,
     val expiresAt: Instant? = trialExpiresAt,
     val licenseId: UUID? = trialLicenseId,
+    /** Vencido só por uma data do celular ainda não confirmada. Serve para escolher o texto; não libera nem trava nada. */
+    val expiredByUnconfirmedClock: Boolean = false,
 ) {
     val automationAllowed: Boolean get() = activated
     val trialActive: Boolean get() = activated && plan == ActivationPlan.TRIAL
@@ -245,7 +247,7 @@ class ActivationController internal constructor(
         val expiredOnlyNow = (computed.trialExpired || computed.paidExpired) && computed.expiresAt?.isAfter(seenInstant()) == true
         val issuedAt = if (activeUntil == null) null else current.token?.let { declaredClaims(it)?.issuedAt }
         cached = if (expiredOnlyNow) null else Cached(current, id, computed, activeUntil, issuedAt ?: Instant.EPOCH)
-        return computed
+        return if (expiredOnlyNow) computed.copy(expiredByUnconfirmedClock = true) else computed
     }
 
     /**

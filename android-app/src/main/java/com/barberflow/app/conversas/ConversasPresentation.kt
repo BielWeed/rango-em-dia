@@ -186,6 +186,8 @@ internal fun robotHeaderStatus(
     whatsappBusinessInstalled: Boolean = true,
     androidSupported: Boolean = true,
     storeRegistered: Boolean = true,
+    /** Teste ou plano que acabou ([RobotStatus.licenseEnded]); `null` = aparelho nunca ativado. */
+    licenseEndedText: String? = null,
 ): RobotHeaderStatus {
     if (!statusRead) {
         return RobotHeaderStatus(
@@ -207,7 +209,7 @@ internal fun robotHeaderStatus(
             !consent && !permission -> "Termine o passo a passo “Ligar o robô”."
             !permission -> "Falta liberar as notificações no passo a passo."
             !consent -> "Falta aceitar o termo no passo a passo “Ligar o robô”."
-            !licensed -> "Falta ativar este aparelho na Instalação."
+            !licensed -> licenseEndedText ?: "Falta ativar este aparelho na Instalação."
             !whatsappBusinessInstalled -> "Instale o WhatsApp Business para o robô responder."
             else -> UNREGISTERED_STORE_WARNING
         }

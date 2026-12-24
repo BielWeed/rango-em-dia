@@ -165,11 +165,12 @@ internal fun InstalacaoScreen(
             faltaNaCasa = faltaNaCasa,
         )
     }
-    val checklist = remember(robot, health.batteryRestricted, health.failed) {
+    val checklist = remember(robot, health.batteryRestricted, health.failed, data.zone) {
         buildChecklistItems(
             robot = robot,
             batteryRestricted = health.batteryRestricted,
             diagnosticFailed = health.failed,
+            zone = data.zone,
         )
     }
     val pendentes = remember(robot, health) {

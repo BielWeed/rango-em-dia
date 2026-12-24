@@ -209,7 +209,7 @@ class CopiaScreenTest {
         val screenCombined = allTexts(activity).joinToString("\n")
         assertTrue(
             screenCombined.contains(
-                "Guarde uma cópia dos pedidos, do cardápio, dos clientes e das configurações da casa fora do celular. Se trocar de aparelho, é só restaurar.",
+                "Guarde uma cópia dos pedidos, do cardápio, dos clientes e das configurações da casa fora do celular. Se trocar de aparelho, restaure a cópia e peça um novo código de ativação.",
             ),
         )
         assertTrue(

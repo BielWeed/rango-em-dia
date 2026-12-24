@@ -1,5 +1,8 @@
 package com.barberflow.app.instalacao
 
+import com.barberflow.app.activation.paidStatusText
+import com.barberflow.app.activation.trialStatusText
+import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
 import com.barberflow.app.adega.ui.FaltaNaCasa
 import com.barberflow.app.adega.ui.UNREGISTERED_STORE_WARNING
 import com.barberflow.app.data.ConversationSessionEntity
@@ -11,6 +14,7 @@ import com.barberflow.app.messaging.conversationAttention
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.MainTab
+import java.time.ZoneId
 
 /** Estado geral exibido no cartão-resumo do topo da Instalação e na linha Funcionamento. */
 enum class InstallStatus { CHECKING, OK, ATTENTION }
@@ -280,18 +284,22 @@ fun buildChecklistItems(
     robot: RobotStatus?,
     batteryRestricted: Boolean?,
     diagnosticFailed: Boolean = false,
+    zone: ZoneId = DEFAULT_STORE_ZONE,
 ): List<ChecklistItem> = listOf(
     ChecklistItem(
         id = "licensed",
         title = when {
             robot == null -> "Ativação do aparelho"
             robot.licensed -> "Aparelho ativado"
-            else -> "Ativar o aparelho"
+            else -> robot.licenseEnded?.status ?: "Ativar o aparelho"
         },
         subtitle = when {
             robot == null -> "Conferindo ativação…"
-            robot.licensed -> "Código de ativação aceito"
-            else -> "Informe o código de ativação"
+            // Com prazo correndo, o mesmo fim que a tela de Ativação mostra.
+            robot.licensed -> robot.trialEndsAt?.let { trialStatusText(it, zone) }
+                ?: robot.paidEndsAt?.let { paidStatusText(it, zone) }
+                ?: "Código de ativação aceito"
+            else -> robot.licenseEnded?.hint ?: "Informe o código de ativação"
         },
         state = when {
             robot == null -> CheckState.CHECKING
@@ -444,7 +452,7 @@ fun evaluateRobotSwitch(robot: RobotStatus?): RobotSwitchState {
                 checked = false,
                 switchEnabled = false,
                 canForcePause = true,
-                subtitle = "Ative o aparelho para o robô voltar a responder",
+                subtitle = robot.licenseEnded?.sentence ?: "Ative o aparelho para o robô voltar a responder",
                 fixDestination = Destination.InstalacaoItem(InstallItem.ATIVACAO),
             )
             !robot.notificationPermission -> RobotSwitchState(
@@ -517,7 +525,7 @@ fun evaluateRobotSwitch(robot: RobotStatus?): RobotSwitchState {
             checked = false,
             switchEnabled = false,
             canForcePause = false,
-            subtitle = "Ative o aparelho para poder ligar",
+            subtitle = robot.licenseEnded?.sentence ?: "Ative o aparelho para poder ligar",
             fixDestination = Destination.InstalacaoItem(InstallItem.ATIVACAO),
         )
         !robot.notificationPermission -> RobotSwitchState(

@@ -48,6 +48,11 @@ internal class RobotWatchState(context: Context, private val now: () -> Long = S
         get() = preferences.getLong(KEY_ACTIVE_RESUME_AT, 0L)
         set(value) = preferences.edit().putLong(KEY_ACTIVE_RESUME_AT, value).apply()
 
+    /** O aviso de prazo ativo é o de "confira a data": confirmado o vencimento, o mesmo tipo sai de novo com outro texto. */
+    var activeAlertClockDoubt: Boolean
+        get() = preferences.getBoolean(KEY_ACTIVE_CLOCK_DOUBT, false)
+        set(value) = preferences.edit().putBoolean(KEY_ACTIVE_CLOCK_DOUBT, value).apply()
+
     /** Quando foi o último aviso COM som (a guarda de 30 minutos). */
     var lastSoundAt: Long
         get() = preferences.getLong(KEY_LAST_SOUND_AT, 0L)
@@ -349,6 +354,7 @@ internal class RobotWatchState(context: Context, private val now: () -> Long = S
         const val KEY_PERMISSION_REQUESTS = "alerts_permission_requests"
         const val KEY_ACTIVE_KIND = "alert_active_kind"
         const val KEY_ACTIVE_RESUME_AT = "alert_active_resume_at"
+        const val KEY_ACTIVE_CLOCK_DOUBT = "alert_active_clock_doubt"
         const val KEY_LAST_SOUND_AT = "alert_last_sound_at"
         const val KEY_VERSION_CODE = "last_version_code"
         const val KEY_BOOT_COUNT = "last_boot_count"

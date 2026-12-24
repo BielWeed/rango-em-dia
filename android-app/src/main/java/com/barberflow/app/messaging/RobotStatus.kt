@@ -14,8 +14,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.barberflow.app.activation.ActivationRuntime
+import com.barberflow.app.activation.LicenseEnded
 import com.barberflow.app.activation.isPaidEndingSoon
 import com.barberflow.app.activation.isTrialEndingSoon
+import com.barberflow.app.activation.whyLicenseEnded
 import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
 import com.barberflow.app.adega.data.resolveStoreTimeZone
 import com.barberflow.app.adega.data.storeRegistered
@@ -104,7 +106,12 @@ data class RobotStatus(
     val alertsState: RobotAlertsState? = null,
     /** Hora em que a pausa por muitas mensagens acaba sozinha (`null` fora dela). */
     val hourlyLimitResumeAt: Long? = null,
+    /** O prazo aparece vencido só por uma data do celular ainda não confirmada. Só escolhe texto. */
+    val expiredByUnconfirmedClock: Boolean = false,
 ) {
+    internal val licenseEnded: LicenseEnded?
+        get() = whyLicenseEnded(trialExpired, paidExpired, expiredByUnconfirmedClock)
+
     val isActive: Boolean get() =
         !paused &&
             operationalConsent &&
@@ -288,6 +295,7 @@ suspend fun readRobotStatus(
         storeRegistered = lojaCadastrada,
         alertsState = alertsState,
         hourlyLimitResumeAt = hourlyLimitResumeAt,
+        expiredByUnconfirmedClock = view.expiredByUnconfirmedClock,
     )
 }
 

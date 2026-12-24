@@ -5,6 +5,8 @@ import com.barberflow.app.activation.TRIAL_EXPIRED_MESSAGE
 import com.barberflow.app.adega.ui.TrialBannerModel
 import com.barberflow.app.adega.ui.buildActivationBanner
 import com.barberflow.app.adega.ui.buildTrialBanner
+import com.barberflow.app.clientesconversas.RoboGeralEstado
+import com.barberflow.app.clientesconversas.roboGeralEstado
 import com.barberflow.app.conversationDisplayName
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.ConversationSessionEntity
@@ -234,7 +236,7 @@ class RobotStatusTest {
         )
         // Controle: o dia depende do fuso do negócio, não do UTC.
         assertEquals(
-            "Teste grátis: termina domingo, 27/12",
+            "Teste grátis: termina domingo, 27/12 às 2h59",
             buildTrialBanner(ok.copy(trialEndsAt = trialEnd), ZoneOffset.UTC)?.text,
         )
     }
@@ -263,6 +265,31 @@ class RobotStatusTest {
         assertNull(buildActivationBanner(expired.copy(androidSupported = false)))
     }
 
+    @Test fun `with an unconfirmed phone date the card asks to fix it and never offers to send the code`() {
+        val fix = " Acerte a data e a hora em Configurações do celular."
+        val doubt = ok.copy(licensed = false, expiredByUnconfirmedClock = true, deviceCode = "ABCD-EFGH")
+        assertEquals(
+            ActivationBannerModel("Confira a data do celular. Por ela, seu teste grátis já teria acabado, e o robô parou.$fix", "Ver"),
+            buildActivationBanner(doubt.copy(trialExpired = true)),
+        )
+        assertEquals(
+            ActivationBannerModel("Confira a data do celular. Por ela, seu plano já teria acabado, e o robô parou.$fix", "Ver"),
+            buildActivationBanner(doubt.copy(paidExpired = true)),
+        )
+    }
+
+    @Test fun `the Clientes card says why the robot stopped instead of asking to activate`() {
+        fun motivo(status: RobotStatus) = (roboGeralEstado(status, 0) as RoboGeralEstado.FaltaPasso).motivo
+        val off = ok.copy(licensed = false)
+        assertEquals("Teste grátis acabou. Fale com a gente para continuar.", motivo(off.copy(trialExpired = true)))
+        assertEquals("Plano pago acabou. Fale com a gente para continuar.", motivo(off.copy(paidExpired = true)))
+        assertEquals(
+            "Confira a data do celular. Acerte a data e a hora em Configurações do celular.",
+            motivo(off.copy(paidExpired = true, expiredByUnconfirmedClock = true)),
+        )
+        assertEquals("Falta ativar este aparelho na Instalação.", motivo(off))
+    }
+
     // ---- plano pago com prazo na tela inicial ----
 
     private val paidEnd = Instant.parse("2026-04-19T02:59:59Z") // sábado, 18/04, 23:59:59 em São Paulo
@@ -277,7 +304,7 @@ class RobotStatusTest {
         )
         // Controle negativo: o fuso do negócio manda, não o UTC.
         assertEquals(
-            "Seu plano termina domingo, 19/04. Fale com a gente para renovar.",
+            "Seu plano termina domingo, 19/04 às 2h59. Fale com a gente para renovar.",
             buildTrialBanner(ok.copy(paidEndsAt = paidEnd, paidEndingSoon = true), ZoneOffset.UTC)?.text,
         )
         // Vencido: não aparece como faixa de plano ativo.

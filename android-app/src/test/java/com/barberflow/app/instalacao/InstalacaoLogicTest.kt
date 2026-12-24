@@ -577,6 +577,45 @@ class InstalacaoLogicTest {
     }
 
     @Test
+    fun `an ended plan says so on the checklist and on the switch`() {
+        val off = activeRobot.copy(licensed = false)
+        val fale = "Fale com a gente para continuar."
+        val acerte = "Acerte a data e a hora em Configurações do celular."
+        val casos = listOf(
+            off.copy(trialExpired = true) to ("Teste grátis acabou" to fale),
+            off.copy(paidExpired = true) to ("Plano pago acabou" to fale),
+            off.copy(paidExpired = true, expiredByUnconfirmedClock = true) to ("Confira a data do celular" to acerte),
+        )
+        for ((robot, texto) in casos) {
+            val item = buildChecklistItems(robot, batteryRestricted = false).first()
+            assertEquals(texto.first, item.title)
+            assertEquals(texto.second, item.subtitle)
+            assertEquals(CheckState.PENDING, item.state)
+            val frase = "${texto.first}. ${texto.second}"
+            assertEquals(frase, evaluateRobotSwitch(robot.copy(paused = false)).subtitle)
+            assertEquals(frase, evaluateRobotSwitch(robot.copy(paused = true)).subtitle)
+        }
+        val nunca = buildChecklistItems(off, batteryRestricted = false).first()
+        assertEquals("Ativar o aparelho", nunca.title)
+        assertEquals("Informe o código de ativação", nunca.subtitle)
+        assertEquals("Ative o aparelho para o robô voltar a responder", evaluateRobotSwitch(off).subtitle)
+        assertEquals("Ative o aparelho para poder ligar", evaluateRobotSwitch(off.copy(paused = true)).subtitle)
+    }
+
+    @Test
+    fun `a running plan shows on the checklist the same end as the activation screen`() {
+        val fim = java.time.Instant.parse("2026-12-27T02:59:59Z")
+        val rioBranco = java.time.ZoneId.of("America/Rio_Branco")
+        fun linha(robot: RobotStatus, zone: java.time.ZoneId = java.time.ZoneId.of("America/Sao_Paulo")) =
+            buildChecklistItems(robot, batteryRestricted = false, zone = zone).first()
+        assertEquals("Aparelho ativado", linha(activeRobot.copy(trialEndsAt = fim)).title)
+        assertEquals("Teste grátis até sábado, 26/12", linha(activeRobot.copy(trialEndsAt = fim)).subtitle)
+        assertEquals("Teste grátis até sábado, 26/12 às 21h59", linha(activeRobot.copy(trialEndsAt = fim), rioBranco).subtitle)
+        assertEquals("Plano pago até sábado, 26/12", linha(activeRobot.copy(paidEndsAt = fim)).subtitle)
+        assertEquals("Código de ativação aceito", linha(activeRobot).subtitle)
+    }
+
+    @Test
     fun `status labels match summary and robot activation state`() {
         assertEquals("Tudo certo", funcionamentoStatusLabel(summarizeInstallation(activeRobot, cleanOutbox, false)))
         assertEquals("Conferindo…", funcionamentoStatusLabel(summarizeInstallation(null, cleanOutbox, false)))

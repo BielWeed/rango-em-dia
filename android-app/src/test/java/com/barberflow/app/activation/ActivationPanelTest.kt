@@ -130,7 +130,7 @@ class ActivationPanelTest {
     }
 
     @Test fun `no two results share a message`() {
-        val messages = ActivationResult.values().map(::activationMessage)
+        val messages = ActivationResult.values().map { activationMessage(it) }
         assertEquals(messages.size, messages.toSet().size)
         messages.forEach { assertTrue(it.isNotBlank()) }
     }
@@ -139,5 +139,60 @@ class ActivationPanelTest {
         val text = deviceShareText("ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345")
         assertTrue(text.contains("ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345"))
         assertNotEquals("", text.trim())
+    }
+
+    // ---- prazo vencido: data em dúvida e código de teste sobre plano pago ----
+
+    private val saoPaulo = ZoneId.of("America/Sao_Paulo")
+    private val paidOver = ActivationView(
+        true, "ABCD", activated = false, problem = ActivationProblem.PAID_EXPIRED,
+        plan = ActivationPlan.PAID, expiresAt = Instant.parse("2026-04-19T02:59:59Z"),
+    )
+    private val paidDoubt = paidOver.copy(expiredByUnconfirmedClock = true)
+    private val trialDoubt = paidDoubt.copy(problem = ActivationProblem.TRIAL_EXPIRED, plan = ActivationPlan.TRIAL)
+    private val neverActivated = ActivationView(true, "ABCD", activated = false, problem = null)
+
+    @Test fun `with an unconfirmed phone date the panel asks to check the date instead of saying it ended`() {
+        assertEquals("Confira a data do celular", activationStatusLine(paidDoubt, saoPaulo))
+        assertEquals("Confira a data do celular", activationStatusLine(trialDoubt, saoPaulo))
+        assertEquals("Plano pago acabou", activationStatusLine(paidOver, saoPaulo))
+        assertEquals(
+            "Confira a data do celular. Por ela, seu plano já teria acabado, e o robô parou. " +
+                "Acerte a data e a hora em Configurações do celular.",
+            activationProblemMessage(ActivationProblem.PAID_EXPIRED, paidDoubt.expiresAt, saoPaulo, unconfirmedClock = true),
+        )
+        assertEquals(
+            "Confira a data do celular. Por ela, seu teste grátis já teria acabado, e o robô parou. " +
+                "Acerte a data e a hora em Configurações do celular.",
+            activationProblemMessage(ActivationProblem.TRIAL_EXPIRED, trialDoubt.expiresAt, saoPaulo, unconfirmedClock = true),
+        )
+    }
+
+    @Test fun `a code that looks expired only because of the date asks to check the date`() {
+        val asked = "Por esta data, o código já venceu. Confira a data do celular e tente de novo."
+        assertEquals(asked, activationMessage(ActivationResult.PAID_EXPIRED, paidDoubt))
+        assertEquals(asked, activationMessage(ActivationResult.TRIAL_EXPIRED, trialDoubt))
+        // Controles: vencido de verdade e nunca ativado seguem com a frase de sempre.
+        for (view in listOf(paidOver, neverActivated)) {
+            assertEquals("Este código já venceu. Peça um novo para quem te vendeu.", activationMessage(ActivationResult.PAID_EXPIRED, view))
+            assertEquals(
+                "Este código de teste já venceu. Peça um novo para quem te vendeu.",
+                activationMessage(ActivationResult.TRIAL_EXPIRED, view),
+            )
+        }
+    }
+
+    @Test fun `a trial code over an ended paid plan says it ended, unless the date is unconfirmed`() {
+        assertEquals(
+            "Este código é de teste, e seu plano pago acabou. Para renovar, fale com a gente.",
+            activationMessage(ActivationResult.ALREADY_PAID, paidOver),
+        )
+        val running = paidOver.copy(activated = true, problem = null)
+        for (view in listOf(paidDoubt, running, neverActivated, null)) {
+            assertEquals(
+                "Este aparelho já tem plano pago; o código de teste não é necessário.",
+                activationMessage(ActivationResult.ALREADY_PAID, view),
+            )
+        }
     }
 }
