@@ -1,0 +1,64 @@
+name: Ensaio no celular simulado
+on:
+  push:
+    branches: [ensaio]
+permissions:
+  contents: read
+concurrency:
+  group: ensaio
+  cancel-in-progress: true
+jobs:
+  ensaio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versoes
+        run: cat versoes.txt >> "$GITHUB_ENV"
+      - name: Codigo das duas versoes
+        run: |
+          git clone -q "https://github.com/$GITHUB_REPOSITORY.git" /tmp/nova
+          git clone -q /tmp/nova /tmp/base
+          git -C /tmp/nova checkout -q --detach "$NOVA"
+          git -C /tmp/base checkout -q --detach "$BASE"
+          git -C /tmp/nova log --oneline -1; git -C /tmp/base log --oneline -1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Montar
+        run: bash ensaio/prepara.sh
+      - name: Conversas de mentira
+        env:
+          FALSO_SRC: ${{ secrets.FALSO_SRC }}
+        run: bash ensaio/falso.sh
+      - name: Ligar aceleracao do simulado
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Ensaio
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          cores: 4
+          ram-size: 3072M
+          emulator-port: 5580
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: bash /tmp/ens/roda.sh
+      - name: Guardar o log e as telas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ensaio
+          if-no-files-found: warn
+          path: |
+            /tmp/ens/tudo.log
+            /tmp/ens/*.png
