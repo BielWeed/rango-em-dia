@@ -653,6 +653,24 @@ class ConversaDoRestauranteTest {
         assertNull("o sim repetido da confirmação não pede resposta", agora.fala); assertEquals(OrderStep.COMPLETE, agora.s.step)
     }
 
+    /** Dito antes do recado de cancelamento, é dinheiro que pode ter saído: um aviso a menos custa o dinheiro dele. */
+    @Test fun todoJeitoDeDizerQuePagouAvisaACasa() {
+        val verbos = listOf("enviei", "já enviei", "mandei", "já mandei", "passei", "enviamos", "mandamos")
+        val quantia = listOf("o valor", "os 40 reais", "40 reais", "R$ 40,00", "os 40,00", "a quantia", "a grana")
+        val combinadas = verbos.flatMap { v -> quantia.map { "$v $it" } } + quantia.flatMap { q -> listOf("$q já enviei", "$q já foi", "$q saiu da minha conta", "$q foi debitado", "já descontou $q da conta") }
+        val soltas = listOf(
+            "já enviei", "já enviei sim", "já passei", "enviado o valor", "valor enviado", "saiu da minha conta", "descontou da minha conta", "foi debitado", "já debitou", "debitaram aqui",
+            "e meus 40 reais?", "e os meus R$ 40?", "cadê meus 40,00", "e o meu valor?", "tá quitado", "já quitei", "está quitada", "o pedido tá quitado",
+        )
+        for (fala in combinadas + soltas) assertTrue(fala, queixaOuPagamento(normalizeCommand(fala)))
+        val contrarias = listOf(
+            "qual o valor?", "qual foi o valor?", "quanto deu?", "a conta, por favor", "me manda a conta", "manda o valor", "passa o valor", "quanto ficou o valor total?", "40 reais a marmita?", "a marmita é 40 reais?",
+            "tem troco pra 50 reais?", "troco para 50 reais", "é no débito", "aceita cartão de débito?", "já enviei a localização", "já enviei o endereço", "mandei a mensagem agora", "enviei meu nome", "já passei o número da casa",
+            "passei aí na frente agora", "ok", "obrigada", "tudo bem", "poxa", "meus 2 filhos adoram", "são 40 marmitas",
+        )
+        for (fala in contrarias) assertFalse(fala, queixaOuPagamento(normalizeCommand(fala)))
+    }
+
     /** Dois pedidos, a casa cancela um: sem dizer, ele espera duas entregas e chega uma. */
     @Test fun meuPedidoCitaOAbertoEOCanceladoHaPouco() {
         val aberto = depoisDoPedido().abertos.map { it.copy(id = "o13", orderNumber = 13) }

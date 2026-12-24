@@ -1112,7 +1112,7 @@ class RestauranteWhatsAppTest {
             listOf("fiz $coisa", "mandei $coisa", "enviei $coisa", "passei $coisa", "$nome feito", "$nome enviado", "$coisa já foi")
         } + listOf(
             "tá pago", "já tá pago", "está pago", "pago", "paguei", "já paguei", "acabei de pagar", "vou pagar agora", "pagamento feito", "fiz o pagamento",
-            "quero meu dinheiro de volta", "cadê meu dinheiro",
+            "quero meu dinheiro de volta", "cadê meu dinheiro", "já enviei", "mandei os 40 reais", "o valor saiu da minha conta", "e meus 40 reais?", "tá quitado",
         )
         val cortesia = listOf("ok", "obrigado", "tudo bem", "poxa")
         for (dispensada in listOf(false, true)) for (fala in pagou + cortesia) {

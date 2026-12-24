@@ -1321,12 +1321,21 @@ private val PAGOU = Regex(
 private val FALA_DE_PIX = Regex("\\b(pix|pag(uei|o|amento)|comprovante|dinheiro|transfer\\w*|fiz)\\b")
 /** Pagar em qualquer forma: "tá pago", "acabei de pagar", "pagamos", "o depósito". */
 private val PAGAR = Regex("\\bpag(?!in|od)\\w+|\\bdeposit\\w+")
+private const val QUANTIA = "(?:valor|quantia|grana|reais|r\\$ ?\\d+|\\d+,\\d\\d)"
+/** O dinheiro que já saiu, dito sem "pix" nem "paguei": "enviei os 40 reais", "o valor saiu da conta", "e meus 40 reais?", "tá quitado". */
+private val DINHEIRO_QUE_SAIU = Regex(
+    "\\b(?:envi(?:ei|amos)|mand(?:ei|amos)|pass(?:ei|amos)) (?:\\S+ ){0,3}$QUANTIA\\b" +
+        "|\\bja (?:envi(?:ei|amos)|mandamos|pass(?:ei|amos))\\b(?!.*\\b(?:localizacao|endereco|pedido|mensagem|nome|rua|numero)\\b)" +
+        "|\\b$QUANTIA\\b.*\\b(?:envi(?:ei|amos|ad[oa]s?)|mand(?:ei|amos|ad[oa]s?)|sa(?:iu|iram)|ja (?:foi|foram))\\b|\\benviad[oa]s? (?:o|a|os|as) $QUANTIA\\b" +
+        "|\\b(?:sa(?:iu|iram)|descont(?:ou|aram|ado))\\b.*\\bconta\\b|\\bdebit(?:ou|aram|ad[oa]s?)\\b|\\bquit(?:ei|amos|ou|ad[oa]s?)\\b" +
+        "|\\bmeus? (?:valor\\b|(?:r\\$ ?)?\\d+(?:,\\d\\d| reais)\\b|r\\$ ?\\d+)",
+)
 /**
  * Dito perto do recado de cancelamento, a casa ainda precisa ler: queixa, ou dinheiro que pode ter saído da conta dele. Mais larga que [PAGOU]
  * de propósito: aqui um aviso a mais custa pouco, e um a menos custa o dinheiro do cliente.
  */
 internal fun queixaOuPagamento(normalizado: String): Boolean = naoPodeSumir(normalizado) || cobraDinheiro(normalizado) ||
-    PAGOU.containsMatchIn(normalizado) || FALA_DE_PIX.containsMatchIn(normalizado) || PAGAR.containsMatchIn(normalizado)
+    PAGOU.containsMatchIn(normalizado) || FALA_DE_PIX.containsMatchIn(normalizado) || PAGAR.containsMatchIn(normalizado) || DINHEIRO_QUE_SAIU.containsMatchIn(normalizado)
 /** "Sim", "já", "fiz sim, moça": a frase inteira, para não tomar o lugar de um pedido novo. */
 private val DIZ_QUE_FEZ = Regex(
     "\\W*(?:(?:oi+|ola|moc[oa]|gente|eu|entao|ah|ok|olha)\\W+)*(?:s|ss+|sim+|ja|fiz|isso|aham|uhum|claro|com certeza|pode devolver|devolv\\w+)" +
