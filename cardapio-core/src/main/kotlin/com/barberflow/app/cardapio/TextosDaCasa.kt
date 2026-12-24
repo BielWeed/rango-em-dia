@@ -94,9 +94,9 @@ object TextosDaCasa {
     fun comprovanteDoQueSaiu(numero: Int, podeSerOutraCoisa: Boolean = false) = "Recebi sua imagem. A casa vai conferir o Pix do pedido #$numero no banco." +
         if (podeSerOutraCoisa) " Se a foto é de outra coisa, escreva aqui." else ""
 
-    /** Pediu a chave com um pedido no Pix por confirmar e [numeros] já gravados no Pix: diz de qual pedido é cada uma. */
+    /** Pediu a chave com um pedido no Pix por confirmar e [numeros] já gravados no Pix. A do outro se pede: a confirmação dele pode ter uma chave que a casa já trocou. */
     fun chaveDoNovo(numeros: List<Int>) = "A chave deste pedido novo vai na próxima mensagem, assim que você confirmar. " +
-        (numeros.singleOrNull()?.let { "A do pedido #$it está na mensagem de confirmação dele." } ?: "A dos outros pedidos está na confirmação de cada um.")
+        "Para a chave ${numeros.singleOrNull()?.let { "do pedido #$it" } ?: "dos outros pedidos"}, mande 0 e depois *chave*."
 
     /** Pediu a chave com outro pedido guardado no Pix, ainda por confirmar: diz de quem é a chave, e que o guardado não foi enviado. */
     fun chaveComOutroGuardado(numeros: List<Int>, chave: String) =

@@ -159,6 +159,8 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
 
     fun chavePix(p: Pedido): String {
         if (Pagamento.PIX !in loja.pagamentos) return naoAceitaMais(Pagamento.PIX)
+        // Ainda no endereço, sem ter escolhido o Pix: a chave só vem se ele escolher.
+        if ((p.parte == Parte.ENDERECO || p.parte == Parte.CONFERE_ENDERECO) && p.pagamento != Pagamento.PIX) return "Se você pagar no Pix, a chave vai assim que você confirmar o pedido."
         if (p.parte != Parte.RESUMO) return "A chave Pix vai na próxima mensagem, assim que você confirmar o pedido."
         val vemDepois = "A chave Pix vai na próxima mensagem, assim que você confirmar."
         if (p.pagamento == Pagamento.PIX) return "$vemDepois ${paraConfirmar(p.mostrados.indexOf("confirmar") + 1)}"

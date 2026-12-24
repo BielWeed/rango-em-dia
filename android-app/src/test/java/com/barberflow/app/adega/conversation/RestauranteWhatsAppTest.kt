@@ -1526,7 +1526,7 @@ class RestauranteWhatsAppTest {
         assertEquals(fake.sent.last().second, Parte.PAGAMENTO, pedido().parte)
         baloes("1", "chave")
         val resposta = fake.sent.last().second
-        assertTrue(resposta, resposta.startsWith("A chave deste pedido novo vai na próxima mensagem, assim que você confirmar. A do pedido #1 está na mensagem de confirmação dele.\n")); assertFalse(resposta, "pix@" in resposta); assertEquals(Parte.RESUMO, pedido().parte)
+        assertTrue(resposta, resposta.startsWith("A chave deste pedido novo vai na próxima mensagem, assim que você confirmar. Para a chave do pedido #1, mande 0 e depois *chave*.\n")); assertFalse(resposta, "pix@" in resposta); assertEquals(Parte.RESUMO, pedido().parte)
         // "0" e logo "chave": o menu que não saiu vai com ela, e o "1" continua o pedido guardado.
         baloes("0", "chave"); val noMenu = fake.sent.last().second
         assertTrue(noMenu, noMenu.startsWith("*Chave Pix do pedido #1:* pix@bistrodapraca.exemplo\nO pedido que você estava montando ainda não foi enviado.\n\n")); assertTrue(noMenu, "\n1 Fazer pedido\n" in noMenu)
@@ -1535,6 +1535,22 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, say("1")); assertTrue(fake.sent.last().second, "Feijoada completa" in fake.sent.last().second); assertEquals(1, pedido().montagem.carrinho.size)
         assertEquals(SendResult.Sent, say("1")); assertEquals(fake.sent.last().second, Parte.RESUMO, pedido().parte)
         assertEquals(SendResult.Sent, say("1")); assertTrue(fake.sent.last().second, "\npix@bistrodapraca.exemplo\n" in fake.sent.last().second); assertEquals(3, allOrders().size)
+    }
+
+    /** A casa trocou de chave depois do primeiro pedido: a confirmação dele traz a antiga, e mandar o cliente para lá faria ele pagar na conta errada. */
+    @Test
+    fun `after the store changes the key the open order gets the new one and never points to the old message`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); assertTrue("pix@bistrodapraca.exemplo" in fake.sent.last().second)
+        db.orders().insertOrder(com.barberflow.app.testOrderEntity("antigo", 90, clientId = allOrders().single().order.clientId, status = "DELIVERED", createdAt = now - 30L * 86_400_000L).copy(paymentMethod = "CASH"))
+        val loja = com.barberflow.app.adega.data.RoomStoreRepository(db); loja.saveSettings(loja.settings().copy(pixKey = "nova@bistrodapraca.exemplo"))
+        for (input in listOf("0", "1", "1", "1", "3", "1")) say(input)
+        assertEquals(fake.sent.last().second, Parte.RESUMO, pedido().parte)
+        assertEquals(SendResult.Sent, say("chave")); val noResumo = fake.sent.last().second
+        assertTrue(noResumo, "Para a chave do pedido #1, mande 0 e depois *chave*." in noResumo); assertFalse(noResumo, "bistrodapraca.exemplo" in noResumo); assertFalse(noResumo, "mensagem de confirmação" in noResumo)
+        assertEquals(SendResult.Sent, say("0")); assertEquals(SendResult.Sent, say("chave")); val noMenu = fake.sent.last().second
+        assertTrue(noMenu, noMenu.startsWith("*Chave Pix do pedido #1:* nova@bistrodapraca.exemplo\n")); assertFalse(noMenu, "pix@" in noMenu)
+        assertEquals("o carrinho continua guardado", 1, pedido().montagem.carrinho.size); assertEquals(Pagamento.PIX, pedido().pagamento)
     }
 
     /** Já escolheu Pix, e falta a rua: "manda a chave" logo atrás da rua não é pedaço dela, e a chave não sai antes do "1". */
@@ -1573,7 +1589,7 @@ class RestauranteWhatsAppTest {
         assertEquals(Parte.ENDERECO, pedido().parte); assertEquals(null, pedido().pagamento)
         suspend fun deNovo() { assertEquals(SendResult.Sent, say("2")); assertEquals(fake.sent.last().second, Parte.ENDERECO, pedido().parte) }
         baloes("Rua das Palmeiras, 45", "manda a chave", "ap 302"); val resposta = fake.sent.last().second
-        assertEquals(resposta, "Rua das Palmeiras, 45, ap 302", pedido().endereco); assertTrue(resposta, "A chave Pix vai na próxima mensagem, assim que você confirmar o pedido." in resposta)
+        assertEquals(resposta, "Rua das Palmeiras, 45, ap 302", pedido().endereco); assertTrue(resposta, "Se você pagar no Pix, a chave vai assim que você confirmar o pedido." in resposta)
         deNovo(); baloes("qual a chave pix?", "Rua das Flores, 120"); assertEquals(fake.sent.last().second, "Rua das Flores, 120", pedido().endereco)
         for ((rua, resto) in listOf("Rua das Chaves, 10" to "ap 3", "Rua das Flores, 120" to "portão da chave quebrada", "Rua das Flores, 120" to "deixa a chave com o porteiro", "casa 10" to "Rua das Chaves")) {
             deNovo(); baloes(rua, resto); assertEquals("continua no endereço", "$rua, $resto", pedido().endereco)

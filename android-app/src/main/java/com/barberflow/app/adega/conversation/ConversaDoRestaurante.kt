@@ -966,8 +966,12 @@ internal fun faltaSoConfirmar(s: OrderConversationState): Boolean =
 /** No endereço também: "manda a chave" nunca é a rua, mesmo antes de escolher como pagar. */
 internal fun ouveAChave(s: OrderConversationState): Boolean =
     faltaSoConfirmar(s) || (s.step == OrderStep.PEDIDO && (s.pedido.parte == Parte.ENDERECO || s.pedido.parte == Parte.CONFERE_ENDERECO))
-/** Tem itens escolhidos para pagar no Pix. Fora do pedido (no menu, com a casa fechada), estão guardados e não foram enviados. */
-internal fun guardouNoPix(s: OrderConversationState): Boolean = s.pedido.montagem.carrinho.isNotEmpty() && s.pedido.pagamento == Pagamento.PIX
+/**
+ * Tem itens escolhidos para pagar no Pix, ou está em "Como vai pagar?". Fora do pedido (no menu, com a casa fechada), estão guardados e não
+ * foram enviados. No troco ele já escolheu dinheiro: a chave só pode ser a do outro.
+ */
+internal fun guardouNoPix(s: OrderConversationState): Boolean = s.pedido.montagem.carrinho.isNotEmpty() &&
+    (s.pedido.pagamento == Pagamento.PIX || (s.step == OrderStep.PEDIDO && s.pedido.parte == Parte.PAGAMENTO))
 private val FALTA_SO_CONFIRMAR = setOf(Parte.PAGAMENTO, Parte.TROCO, Parte.RESUMO, Parte.OBSERVACAO)
 
 /**

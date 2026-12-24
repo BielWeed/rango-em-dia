@@ -74,11 +74,14 @@ class OPixInteiroTest {
     /** Na pergunta do endereço, "manda a chave" virava a rua dele. O que só fala de chave continua sendo endereço. */
     @Test fun pedirAChaveNoEnderecoNaoViraARua() {
         fun noEndereco() = Papo().diz("oi", "1", "1", "2", "1", "1", "pronto", "1", "1", "1").also { assertEquals(Parte.ENDERECO, it.s.pedido.parte) }
-        val depois = "A chave Pix vai na próxima mensagem, assim que você confirmar o pedido."
+        // Ele ainda não escolheu como paga: prometer a chave seria escolher por ele.
+        val depois = "Se você pagar no Pix, a chave vai assim que você confirmar o pedido."
         for (fala in PEDEM_A_CHAVE) {
             confere("endereço", fala, noEndereco(), depois, "Rua, número e um ponto de referência?")
             confere("conferência", fala, noEndereco().diz("Rua das Flores, 120"), depois, "Rua das Flores, 120")
         }
+        val noPix = noResumo("Pix").diz("4", "1", "1", "1"); assertEquals(Parte.ENDERECO, noPix.s.pedido.parte); assertEquals(Pagamento.PIX, noPix.s.pedido.pagamento)
+        confere("endereço, já no Pix", "manda a chave", noPix, "A chave Pix vai na próxima mensagem, assim que você confirmar o pedido.", "Rua, número e um ponto de referência?")
         confere("casa sem Pix", "manda a chave", noEndereco().apply { ajuste = SEM_PIX }, "A casa não está aceitando Pix agora.", "Rua, número e um ponto de referência?")
         for (rua in listOf("Rua das Chaves, 10", "Rua X, 10, portão da chave quebrada", "Rua X, 10, deixa a chave com o porteiro")) assertEquals(rua, noEndereco().diz(rua).s.pedido.endereco)
     }
@@ -185,8 +188,8 @@ class OPixInteiroTest {
     @Test fun comPedidoNoPixAChaveSaiSozinha() {
         val conversas = listOf(OrderStep.START, OrderStep.MAIN_MENU, OrderStep.COMPLETE).associate { passo -> "$passo" to { parado(passo) } } + montando()
         for ((conversa, faz) in conversas) for (fala in listOf("chave", "manda a chave", "manda a chave pix de novo", "qual a chave pix?", "Chave!")) for (status in listOf(OrderStatus.NEW, OrderStatus.OUT_FOR_DELIVERY)) for (hora in listOf("12:00", "20:00")) {
-            // Já no Pix, o segundo pedido muda a resposta em qualquer hora: [aChaveComOutroPedidoGuardadoNoPixTemDono].
-            if (conversa in listOf("no resumo", "na observação") || (hora == "12:00" && conversa == "no pagamento")) continue
+            // Já no Pix ou escolhendo como paga, o segundo pedido muda a resposta em qualquer hora: [aChaveComOutroPedidoGuardadoNoPixTemDono].
+            if (conversa in listOf("no pagamento", "no resumo", "na observação")) continue
             val p = comPix(faz().apply { this.hora = hora }, status); val antes = p.s; p.diz(fala); val nome = "$conversa $fala $status $hora: ${p.fala}"
             assertEquals(nome, "pix@cantinadavila.exemplo", p.fala); assertEquals(nome, antes.step, p.s.step); assertTrue(nome, p.d.effects.isEmpty())
             if (antes.step != OrderStep.COMPLETE) assertEquals(nome, antes, p.s)
@@ -201,7 +204,7 @@ class OPixInteiroTest {
         for (fala in listOf("chave", "manda a chave pix de novo", "qual a chave pix?", "qual o pix?")) for (status in listOf(OrderStatus.NEW, OrderStatus.OUT_FOR_DELIVERY)) for (dois in listOf(false, true)) {
             fun aberto(p: Papo) = comPix(p, status).apply { if (dois) abertos = abertos + abertos.single().copy(id = "outro", orderNumber = 15) }
             // Com dois abertos no Pix, o robô não escolhe um número.
-            val aviso = "$doNovo " + if (dois) "A dos outros pedidos está na confirmação de cada um." else "A do pedido #14 está na mensagem de confirmação dele."
+            val aviso = "$doNovo " + if (dois) "Para a chave dos outros pedidos, mande 0 e depois *chave*." else "Para a chave do pedido #14, mande 0 e depois *chave*."
             confere("pagamento", fala, aberto(noPagamento()), aviso, "*Como vai pagar?*")
             confere("resumo", fala, aberto(noResumo("Pix")), aviso, "1 Confirmar")
             confere("observação", fala, aberto(noResumo("Pix").diz("2", "sem cebola", "2")), aviso, "Observação: sem cebola", ficaNaParte = false)
@@ -269,9 +272,16 @@ class OPixInteiroTest {
             assertEquals(nome, OrderStep.MAIN_MENU, p.s.step); assertEquals(nome, pedido, p.s.pedido); assertEquals(nome, 0, p.s.invalidCount); assertTrue(nome, p.d.effects.isEmpty())
         }
         // Com a casa fechada não há menu a repetir, e a conversa fica onde estava.
-        for ((onde, faz) in mapOf("fechou no resumo" to { noResumo("Pix").apply { hora = "14:20" } }, "já avisado" to { noResumo("Pix").apply { hora = "14:20" }.diz("oi") })) {
+        for ((onde, faz) in mapOf("fechou no resumo" to { noResumo("Pix").apply { hora = "14:20" } }, "já avisado" to { noResumo("Pix").apply { hora = "14:20" }.diz("oi") },
+            // Parado em "Como vai pagar?", a chave sem dono parece a deste pedido.
+            "fechou no pagamento" to { noPagamento().apply { hora = "14:20" } })) {
             val p = comPix(faz()); val antes = p.s; assertEquals(onde, umSo, p.diz("chave").fala); assertEquals(onde, antes, p.s)
         }
+        // Quem já escolheu dinheiro só pode estar pedindo a do outro, com a pergunta do troco aberta também.
+        val troco = comPix(noPagamento().diz("4").apply { hora = "14:20" }); assertEquals(Parte.TROCO, troco.s.pedido.parte); assertEquals(Pagamento.DINHEIRO, troco.s.pedido.pagamento)
+        assertEquals("pix@cantinadavila.exemplo", troco.diz("chave").fala)
+        // Pausa não fecha para quem já está montando: a chave deste vem depois do "1".
+        val pausa = comPix(noPagamento()).apply { casa = CasaAgora(pausa = Pausa.AteEuVoltar) }.diz("qual a chave pix?"); assertTrue(pausa.fala, pausa.fala!!.startsWith("A chave deste pedido novo vai"))
         val apagando = comPix(noResumo("Pix").diz("0", "5")).diz("chave"); assertEquals(OrderStep.LGPD_CONFIRM, apagando.s.step); assertTrue(apagando.fala, apagando.fala!!.startsWith("$umSo\n\n"))
     }
 
