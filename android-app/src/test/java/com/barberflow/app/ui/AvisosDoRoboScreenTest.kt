@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -16,6 +17,13 @@ import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.activation.ActivationResult
 import com.barberflow.app.activation.ActivationRuntime
 import com.barberflow.app.activation.TestKeys
+import com.barberflow.app.adega.conversation.sample.SampleRestaurante
+import com.barberflow.app.adega.data.ResultadoDaMudanca
+import com.barberflow.app.adega.data.RoomCasaRepository
+import com.barberflow.app.adega.data.RoomStoreRepository
+import com.barberflow.app.adega.domain.Neighborhood
+import com.barberflow.app.cardapio.TipoCardapio
+import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.instalacao.WHATSAPP_BUSINESS_PACKAGE
 import com.barberflow.app.messaging.BlindWindowNotice
 import com.barberflow.app.messaging.MessagingSettings
@@ -116,6 +124,22 @@ class AvisosDoRoboScreenTest : ShellHarness() {
         if (!askable) RobotWatchState(context).permissionRequests = 2 // já negou duas vezes: o Android não pergunta mais
     }
 
+    private fun alertsOn() {
+        shadowOf(context.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(true)
+        shadowOf(context as android.app.Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    /** Nome, cardápio com horário e bairro: nada falta para vender, e nenhuma tela tem o que cobrar da casa. */
+    private fun casaInteira() {
+        val cardapio = SampleRestaurante.cardapio("marmita")
+        val oDiaTodo = cardapio.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }
+            .flatMap { c -> (1..7).map { Turno("${c.id}-$it", c.id, it, 360, 360, 1_800) } }
+        runBlocking {
+            assertEquals(ResultadoDaMudanca.Gravada, RoomCasaRepository(db).mudar { _, _ -> cardapio to oDiaTodo })
+            RoomStoreRepository(db).saveNeighborhood(Neighborhood(id = "centro", name = "Centro", deliveryFeeCents = 500L, sortOrder = 1))
+        }
+    }
+
     private fun blockChannel(channelId: String) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.deleteNotificationChannel(channelId)
@@ -198,8 +222,7 @@ class AvisosDoRoboScreenTest : ShellHarness() {
         assertEquals("Em destaque", faixa.config.getOrNull(SemanticsProperties.StateDescription))
         assertTrue("a frase e o botão são a mesma faixa", faixa.walk().any { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == semAvisos } })
 
-        shadowOf(context.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(true)
-        shadowOf(context as android.app.Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        alertsOn()
         blockChannel(RobotAlerts.CHANNEL_PARADO)
         val soParou = relaunch(pedidos)
         soParou.shows("Aviso desligado ou sem som no celular: Robô parou", "Ligar avisos")
@@ -299,6 +322,37 @@ class AvisosDoRoboScreenTest : ShellHarness() {
     @Test fun `the robot guide carries the approved care step word for word`() {
         val activity = launch(AppNavigationState().navigate(Destination.RoboGuia))
         activity.shows(guide)
+    }
+
+    // ---------- Instalação ----------
+
+    @Config(sdk = [34], qualifiers = "w360dp-h1600dp")
+    @Test fun `Instalacao only says Tudo certo while a new order rings, and what the house lacks comes first`() {
+        val naoToca = "Pedido novo não toca neste celular: os avisos estão desligados."
+        readyRobot(paused = false)
+        shadowOf(context.getSystemService(PowerManager::class.java)).setIgnoringBatteryOptimizations(context.packageName, true)
+        alertsOff(askable = false)
+
+        // Falta cardápio E os avisos estão desligados: primeiro a casa.
+        val falta = launch(AppNavigationState().navigate(Destination.Instalacao))
+        falta.shows("Atenção", "ainda não consegue vender")
+        assertTrue(texts(falta).none { it.contains("não toca") })
+
+        casaInteira()
+        val desligado = relaunch(AppNavigationState().navigate(Destination.Instalacao))
+        desligado.shows("Atenção", naoToca)
+        desligado.doesNotShow("Tudo certo")
+
+        alertsOn()
+        val ligado = relaunch(AppNavigationState().navigate(Destination.Instalacao))
+        ligado.shows("Tudo certo")
+        ligado.doesNotShow("Atenção", naoToca)
+
+        // Só "Robô parou" desligado: o cartão avisa, mas o pedido toca.
+        blockChannel(RobotAlerts.CHANNEL_PARADO)
+        val soParou = relaunch(AppNavigationState().navigate(Destination.Instalacao))
+        soParou.shows("Atenção", "Aviso desligado ou sem som no celular: Robô parou")
+        assertTrue(texts(soParou).none { it.contains("não toca") })
     }
 
     // ---------- Funcionamento ----------
