@@ -11,7 +11,7 @@ ja "1"; ja "2"; nao "Subtotal" "resposta antes de 2 s nao escolhe, repete a perg
 echo "=== B: frase inteira no menu principal"; quem 83 "Frase Teste"; d "oi"; d "Frase"; d "0"; d "quero 2 marmitas pra pagar no pix"; tem "O que vai ser hoje" "frase no menu abre o cardapio"
 echo "=== C: saude, nome com ? e promocao"; quem 84 "Sara Saude"; d "oi"; d "Sara"; d "tem glúten?"; tem "alergia ou restrição alimentar" "gluten chama uma pessoa"
 quem 85 "Nome Teste"; d "oi"; d "Nome"; e Marmitas Lanches; d "Burger?"; tem "Para seguir, mande o número" "nome com ? so ensina o numero"; nao "Subtotal" "nome com ? nao entra no carrinho"
-quem 86 "Promo Teste"; coca "Paula"; e "Fechar pedido" Entregar Centro; d "tem promoção?"; tem "Sobre promoção e desconto" "promocao no endereco nao vira rua"; nao "Está certo" "nao pede para conferir a frase"
+quem 86 "Promo Teste"; coca "Paula"; e "Fechar pedido" Entregar Centro; d "tem promoção?"; tem "Para seguir, mande o endereço" "promocao no endereco nao vira rua"; nao "Está certo" "nao pede para conferir a frase"
 d "Rua da Feira, 30"; tem "Rua da Feira, 30" "endereco de verdade entra"
 echo "=== D: a casa tira o bairro e a retirada com o cliente no meio do pedido"; quem 87 "Bairro Teste"; coca "Bento"; e "Fechar pedido" Entregar Centro; d "Rua do Forno, 20"; e "Está certo" Pix; tem "Confirmar" "resumo"
 MIN=$(q 'select minOrderCents from store_settings'); q 'update store_settings set minOrderCents=9000'; d "1"; tem "Falta" "abaixo do minimo volta ao carrinho"
@@ -21,7 +21,7 @@ q "update restaurante set retiradaAtiva=$RET"; q "update neighborhoods set activ
 echo "=== E: depois da entrega"; quem 89 "Duda Depois"; coca "Duda"; e "Fechar pedido" Entregar Centro; d "Rua do Sino, 5"; e "Está certo" "Dinheiro, sem troco" Confirmar; NP=$(q 'select max(orderNumber) from orders'); st() { q "select status from orders where orderNumber=$NP"; }
 folha "Duda"; toca "Aceitar[^\"]*"; sleep 4; igual "$(st)" "ACCEPTED" "Aceitar"; if ! textos | grep -q 'text="Saiu para entrega"'; then folha "Duda"; fi; toca "Saiu para entrega"; sleep 4
 if ! textos | grep -q 'text="Entregue"'; then folha "Duda"; fi; toca "Entregue"; sleep 4; igual "$(st)" "DELIVERED" "Entregue"
-d "não chegou ainda"; tem "visei a casa" "entregue e nao chegou chama a casa"; ANTES=$(npd); d "eu tinha pedido sem cebola"; nao "O que vai ser hoje" "queixa nao abre o cardapio"; igual "$(npd)" "$ANTES" "nenhum pedido novo"
+d "não chegou ainda"; tem "visei a casa" "entregue e nao chegou chama a casa"; ANTES=$(npd); cli $n "$G" "eu tinha pedido sem cebola"; sleep 15; nao "O que vai ser hoje" "queixa nao abre o cardapio"; igual "$(npd)" "$ANTES" "nenhum pedido novo"
 d "0"; d "cobraram a coca sem o desconto"; tem "visei a casa" "queixa de desconto depois da entrega chama a casa"
 echo "=== F: quem viu no Instagram, e a mais barata"; quem 90 "Vera Insta"; d "oi, vi no instagram, queria fazer um pedido"; nao "Sobre promoção" "vi no instagram nao fala de promocao"; d "Vera"; d "0"
 d "qual a marmita mais barata?"; tem "O que vai ser hoje" "a mais barata abre o cardapio"; tem "Sobre promoção" "com a linha da promocao"

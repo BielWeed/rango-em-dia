@@ -9,7 +9,7 @@ limpa() { sh am broadcast -n $FALSO --es op limpa --es chat "$1" > /dev/null; }
 falas() { local f=/tmp/ens/falas-${1:-todos}.jsonl; sh logcat -d -s FALSO:I -v raw | grep "^{" > $f; FALAS=$f python3 /tmp/ens/falas.py "$1"; }
 robos() { sh logcat -d -s FALSO:I -v raw | grep -c "\"de\":\"ROBO\",\"chat\":\"$1\""; }
 # diz CHAT NOME TEXTO [SEGUNDOS]: manda e espera a proxima resposta do robo.
-diz() { local n=$(robos "$1") i; cli "$1" "$2" "$3"; for i in $(seq 1 ${4:-40}); do sleep 1; if [ "$(robos "$1")" -gt "$n" ]; then sleep 1; falas "$1" | tail -$(( $(robos "$1") - n )); return 0; fi; done; echo "  [SEM RESPOSTA em ${4:-40}s para: $3]"; return 1; }
+diz() { local n=$(robos "$1") i; cli "$1" "$2" "$3"; for i in $(seq 1 ${4:-40}); do sleep 1; if [ "$(robos "$1")" -gt "$n" ]; then sleep 1; falas "$1" | tail -$(( $(robos "$1") - n )); return 0; fi; done; echo "           [SEM RESPOSTA em ${4:-40}s para: $3]"; return 1; }
 # Celular recem-ligado e lento: o Android avisa que OUTRO programa (a tela inicial) nao responde e tapa tudo. Se for o Rango, o ensaio falha.
 travou() { local t; t=$(sh cat /sdcard/u.xml | grep -o "text=\"[^\"]*isn[^\"]*responding\"" | head -1); [ -n "$t" ] || return 0; case "$t" in *Rango*) echo "  [FALHOU] o aplicativo nao responde: $t";; *) echo "  (aviso do Android fechado: $t)"; toca "Wait"; sleep 2;; esac; }
 # espera TEXTO [s]: ate aparecer. tp TEXTO: espera e toca.
