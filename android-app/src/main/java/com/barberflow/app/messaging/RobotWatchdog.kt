@@ -12,12 +12,15 @@ import com.barberflow.app.AppStartup
 import com.barberflow.app.activation.ActivationRuntime
 import com.barberflow.app.activation.ActivationView
 import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
+import com.barberflow.app.adega.data.RestauranteEntity
 import com.barberflow.app.adega.data.resolveStoreTimeZone
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.BancoDanificado
+import com.barberflow.app.data.DataMaintenanceLock
 import com.barberflow.app.data.DatabasePruner
 import com.barberflow.app.update.UpdateBackgroundCheck
 import com.barberflow.app.update.UpdateNotification
+import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.Executors
 import kotlinx.coroutines.runBlocking
@@ -59,6 +62,9 @@ internal object RobotWatchdog {
 
     /** Costura de teste: relógio usado pelo vigia (sinal de vida e expiração da janela de cegueira). */
     @Volatile internal var clock: () -> Long = System::currentTimeMillis
+
+    /** Costura de teste opcional para apontar um banco em memória na checagem de casa fechada. */
+    @Volatile internal var casaFechadaDatabaseProvider: ((Context) -> AppDatabase?)? = null
 
     private fun pendingIntent(context: Context, flags: Int): PendingIntent? =
         PendingIntent.getBroadcast(
@@ -152,6 +158,7 @@ internal object RobotWatchdog {
                 // Robô desligado de vez (ou dados apagados): um aviso de parada que sobrou na bandeja perdeu o sentido.
                 RobotAlerts(app).clear()
                 BatteryReminder.cancel(app)
+                CasaFechadaReminder(app).cancel()
                 return
             }
             // Rearma ANTES da leitura de licença e do trabalho pesado: se travar, lançar ou o processo morrer no meio,
@@ -187,6 +194,7 @@ internal object RobotWatchdog {
                         KeepAlive.stop(app)
                         // Sem licença o robô não roda: o lembrete de bateria ("para o robô não parar") perdeu o sentido.
                         BatteryReminder.cancel(app)
+                        CasaFechadaReminder(app).cancel()
                         return
                     }
                 }
@@ -227,6 +235,7 @@ internal object RobotWatchdog {
         }
         if (robotActive) {
             licenseRound(app)
+            casaFechadaRound(app)
             // Fora de qualquer trava e isolado em try/catch: uma falha de atualização nunca derruba o vigia.
             try {
                 UpdateBackgroundCheck.runIfDue(app)
@@ -268,6 +277,28 @@ internal object RobotWatchdog {
     } catch (error: Exception) {
         Log.w(TAG, "rodada da licença falhou: ${error.javaClass.simpleName}")
         null
+    }
+
+    /**
+     * Lembrete de casa esquecida fechada ("Até eu abrir"): só roda com o robô ligado, licenciado e sem pausa.
+     * Nunca abre banco inexistente, danificado ou em manutenção, e nunca lança.
+     */
+    private fun casaFechadaRound(app: Context) {
+        try {
+            if (MessagingSettings(app).paused) return
+            if (BancoDanificado.temDanoPendente(app) || DataMaintenanceLock.isMaintenanceActive) return
+            val db = casaFechadaDatabaseProvider?.invoke(app) ?: run {
+                if (!app.getDatabasePath(AppDatabase.DATABASE_NAME).exists()) return
+                AppDatabase.open(app)
+            }
+            runBlocking {
+                val casa = db.restaurante().casa()
+                val fuso = if (casa?.fechadaPelaCasa == RestauranteEntity.SEMPRE) resolveStoreTimeZone(db) else DEFAULT_STORE_ZONE
+                CasaFechadaReminder(app, zone = { fuso }).notifyIfDue(casa, Instant.ofEpochMilli(clock()))
+            }
+        } catch (error: Exception) {
+            Log.w(TAG, "checagem de casa fechada no vigia falhou: ${error.javaClass.simpleName}")
+        }
     }
 
     /** Fuso do negócio para o dia no lembrete; qualquer falha cai no padrão de São Paulo. */

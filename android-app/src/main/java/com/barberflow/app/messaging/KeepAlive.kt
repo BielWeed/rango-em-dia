@@ -268,6 +268,8 @@ internal fun stopRobotExtras(context: Context) {
     // Avisos de cliente e de pedido são dado de cliente: não ficam na bandeja depois de apagar ou restaurar.
     OwnerNoticeDelivery.cancelAll(app)
     BatteryReminder.cancel(app)
+    // Apagar tudo ou restaurar cópia: o lembrete de casa fechada e o arquivo de preferências dele saem junto.
+    CasaFechadaReminder.clear(app)
     RobotWatchdog.cancel(app)
     KeepAlive.stop(app)
     DataMaintenanceLock.notifyMaintenanceReset()

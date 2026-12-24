@@ -93,6 +93,7 @@ import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.StatusChangeResult
 import com.barberflow.app.adega.domain.StoreSettings
+import com.barberflow.app.messaging.CasaFechadaReminder
 import com.barberflow.app.messaging.OrderAlerts
 import com.barberflow.app.cardapio.CasaAgora
 import com.barberflow.app.cardapio.EstadoDaCasa
@@ -358,6 +359,8 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         if (!host.busy) host.execute {
             finishDespiteRotation {
                 casaRepo.abrir()
+                // A dona acabou de abrir pela tela: tira o aviso de casa fechada na hora sem esperar o vigia.
+                CasaFechadaReminder(context).cancel()
                 val guardado = casaRepo.cardapio() as? Guardado.Pronto
                 val agora = Instant.ofEpochMilli(pedidosNowEpochMs())
                 val fuso = resolveStoreTimeZone(db)

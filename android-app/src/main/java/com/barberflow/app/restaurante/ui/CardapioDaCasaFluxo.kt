@@ -31,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -74,6 +75,7 @@ import com.barberflow.app.cardapio.semCardapio
 import com.barberflow.app.cardapio.semItem
 import com.barberflow.app.cardapio.tamanhos
 import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.messaging.CasaFechadaReminder
 import com.barberflow.app.screens.ScreenHost
 import com.barberflow.app.ui.FeedbackBanner
 import com.barberflow.app.ui.FeedbackKind
@@ -315,6 +317,7 @@ internal fun CardapioDaCasaFluxo(
     novoId: () -> String = { UUID.randomUUID().toString() },
     decodificarRascunho: (String?) -> Pair<CardapioDaCasa, List<Turno>>? = CardapioCodec::decode,
 ) {
+    val context = LocalContext.current
     val repo = remember(db) { RoomCasaRepository(db) }
     val guardadoOrNull by remember(repo) { repo.observarCardapio() }.collectAsState(initial = null)
     val restaurante by remember(repo) { repo.observarCasa() }.collectAsState(initial = RestauranteEntity())
@@ -768,7 +771,11 @@ internal fun CardapioDaCasaFluxo(
                                 ) { repo.fecharComVolta(diaDaVolta) }
                             },
                             onAbrirCasa = {
-                                executarAcaoDaCasa { repo.abrir() }
+                                executarAcaoDaCasa {
+                                    repo.abrir()
+                                    // A dona acabou de abrir pelo cardápio: tira o aviso de casa fechada na hora.
+                                    CasaFechadaReminder(context).cancel()
+                                }
                             },
                             onFecharCardapio = { cardapioId, soHoje ->
                                 executarGravacao {
