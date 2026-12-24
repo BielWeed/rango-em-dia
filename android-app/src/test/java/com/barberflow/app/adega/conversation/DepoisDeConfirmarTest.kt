@@ -398,6 +398,15 @@ class DepoisDeConfirmarTest {
         for (lugar in listOf(OrderStep.COMPLETE, OrderStep.MAIN_MENU)) { assertEquals(null, diz("só isso", lugar).reply); assertTrue("com o carrinho vazio, a pergunta é do pedido feito", diz("só isso?", lugar).chamou) }
     }
 
+    /** Onde vão entregar, o endereço que está no pedido, a taxa que ele estranha e a quantidade: quem sabe é a casa. */
+    @Test fun ondeVaoEntregarETaxaPorQueSaoComACasa() {
+        val onde = listOf("onde vai entregar?", "onde vão entregar?", "vai entregar onde?", "onde vocês vão entregar?", "vocês vão entregar onde?", "vão me entregar onde?", "qual o endereço que tá aí?", "qual endereço tá aí?", "qual o endereço que eu passei?", "que endereço ficou aí?")
+        val taxa = listOf("tem taxa por quê?", "vocês cobram taxa por quê?", "essa taxa por quê?", "cobraram taxa por quê?", "o valor mudou por quê?", "tá cobrando frete pq?")
+        emTodoCardapio(onde + taxa, esperado = true)
+        emTodoCardapio(listOf("uma só tá bom", "só uma tá bom", "uma só tá ótimo"), esperado = true, onde = listOf(OrderStep.COMPLETE))
+        emTodoCardapio(listOf("onde vocês entregam?", "vocês entregam onde?", "qual o endereço de vocês?", "onde vocês ficam?", "qual o endereço que vocês ficam?", "tem taxa?", "vocês cobram taxa?", "qual a taxa?", "tá bom", "tá ótimo"), esperado = false)
+    }
+
     /** O prato de cada casa vale o mesmo que a marmita: mesma resposta, mesmo passo, mesmo aviso. */
     @Test fun oPratoDeCadaCasaValeOMesmoQueAMarmita() {
         fun frases(um: String, varios: String, homem: Boolean): List<String> {

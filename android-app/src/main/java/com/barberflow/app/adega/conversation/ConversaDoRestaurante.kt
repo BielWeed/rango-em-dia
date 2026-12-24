@@ -1181,7 +1181,7 @@ private val COMECA_SAUDANDO = Regex("^\\W*((oi+|ola|opa|bom dia|boa tarde|boa no
 private val VOCATIVO = Regex("\\b(com (voces|vcs)|pessoal|gente|galera|moca|moco)\\b")
 private val SO_A_OPCAO = Regex("((pode ser|e|a|o|opcao|numero) )*[1-5]( por favor| pf| pfv)?\\W*")
 /** "Era só uma", "é uma só": corrige quantas ele pediu. */
-private const val DEPOIS_DA_QUANTIDADE = "(\\W+(so|mesmo|ne|viu|ta|hein|tambem|por favor|pfv?|obrigad[oa]))*\\W*"
+private const val DEPOIS_DA_QUANTIDADE = "(\\W+((ja )?(ta|esta) (bom|otimo|certo)|so|mesmo|ne|viu|ta|hein|tambem|por favor|pfv?|obrigad[oa]))*\\W*"
 private val UMA = Regex("\\W*(uma?|ess[ea])$DEPOIS_DA_QUANTIDADE")
 private val SO_A_QUANTIDADE = Regex("\\W*((mas|na verdade|e|eh|era|eram|foi|foram|sao|seria|sera|ser|pra|para|mim|so|somente|apenas)\\W+)+(uma?|ess[ea])$DEPOIS_DA_QUANTIDADE|\\W*uma? so$DEPOIS_DA_QUANTIDADE")
 /** "Pra uma amiga": aqui "amiga" não é jeito de chamar a casa. */

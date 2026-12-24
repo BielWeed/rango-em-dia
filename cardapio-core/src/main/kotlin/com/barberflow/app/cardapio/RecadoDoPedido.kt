@@ -44,8 +44,11 @@ fun soSobreACasa(dito: String, loja: LojaNoTurno): Boolean {
     // "Fecham às 22h?" é do horário. Número solto pode ser a casa dele, ou o troco.
     return sobra(semLugares, DO_CADASTRO).all { perguntaDeHorario(dito, loja) && HORA_ESCRITA.matches(it) }
 }
-/** "Qual o endereço da entrega?" é o do pedido dele, e não o da casa. */
-private val ENDERECO_DA_ENTREGA = Regex("\\bendereco\\b.*\\bentreg|\\bentreg\\w*\\b.*\\bendereco\\b")
+/** "Qual o endereço da entrega?" e "onde vão entregar?" são sobre o pedido dele, e não o da casa. */
+private val ENDERECO_DA_ENTREGA = Regex(
+    "\\bendereco\\b.*\\bentreg|\\bentreg\\w*\\b.*\\bendereco\\b|\\bonde\\b.*\\b(vai|vao) (me )?entregar\\b|\\b(vai|vao) (me )?entregar\\b.*\\bonde\\b" +
+        "|\\bendereco (que )?((ta|esta|tem|ficou|foi|consta)\\b(?! (aberto|fechado|certo|errado))|(eu )?(passei|mandei|coloquei|dei|botei)\\b)",
+)
 private val ENDERECO_DA_CASA = Regex("\\bendereco (de voces|de vcs|d[ao] (loja|casa|restaurante))\\b")
 /** "Qual o pix?" quer a chave, e "aceitamos Pix" não responde. */
 private val PEDE_O_PIX = Regex("\\b(qual|cade|passa|manda)\\b.*\\bpix\\b(?!.*\\baceita)")
@@ -190,6 +193,7 @@ private val CONTESTA_O_VALOR = Regex(
     "(?:^\\W*|[,.;!?]\\W*|\\b(?:oi|ola|opa|e|mas|ue|nossa|gente|moca|moco|entao|dia|tarde|noite) )(?:por ?que|por q|pq) (?:\\w+ ){0,5}?(?:$O_VALOR|car[oa]|cobr\\w+|(?:deu|ficou) (?:ess[ea]|isso|tudo|tao|assim|mais))\\b" +
         "|\\bque $O_VALOR (?:e|eh|foi) ess[ea]\\b|(?<!\\bqual )(?<!\\bqual e )(?<!\\bquanto e )\\bess[ea] $O_VALOR\\b|\\bess[ea] (?:o|a) $O_VALOR\\b" +
         "|\\b$O_VALOR (?:e|eh|ta|esta|era|foi|deu|ficou|seria) (?:mesmo |so )?(?:ess[ea]|isso|cert[oa]|corret[oa]|errad[oa]|alt[oa]|car[oa])\\b" +
+        "|\\b(?:$O_VALOR|cobr\\w+|car[oa])\\b(?: \\w+){0,3} (?:por ?que|por q|pq)\\W*$" +
         "|\\b(?:deu|ficou|cobr\\w+|custa) (?:tudo isso|isso tudo)\\b|\\b(?:tudo isso|isso tudo) (?:so )?(?:de|da|pela|pra) (?:$O_VALOR|entrega)\\b",
 )
 
