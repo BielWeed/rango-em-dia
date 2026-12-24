@@ -943,6 +943,16 @@ class ConversaDoRestauranteTest {
         for (fala in listOf("a carne é a mesma de ontem", "o feijão é o mesmo", "o preço é o mesmo de sempre")) assertEquals(fala, OrderStep.PEDIDO, Papo("12:00").diz("oi", fala).s.step)
     }
 
+    @Test fun bairroComARuaNaMesmaFraseSegueParaOEndereco() {
+        for (fala in listOf("Centro, rua das flores 120", "moro no centro", "é no centro, pix", "bairro centro por favor", "Centro obrigado")) {
+            val p = naEntrega().diz("1", fala)
+            assertEquals(fala, Parte.ENDERECO, p.s.pedido.parte); assertEquals(fala, "centro", p.s.pedido.bairroId); assertNull(fala, p.s.pedido.endereco); assertEquals(fala, 0, p.s.invalidCount)
+        }
+        for (fala in listOf("entrega no centro?", "centro, quanto fica a entrega", "centro, aceita pix?")) {
+            val p = naEntrega().diz("1", fala); assertEquals(fala, Parte.BAIRRO, p.s.pedido.parte); assertTrue("$fala: ${p.fala}", "Entregamos em" in p.fala!! || "Aceitamos" in p.fala!!)
+        }
+    }
+
     @Test fun descontoPerguntadoNoBairroENoEnderecoNaoEscolheNada() {
         val bairro = naEntrega().diz("1")
         assertEquals(Parte.BAIRRO, bairro.s.pedido.parte)

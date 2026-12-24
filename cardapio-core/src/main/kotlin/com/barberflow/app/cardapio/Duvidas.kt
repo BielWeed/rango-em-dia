@@ -363,7 +363,7 @@ private fun citaOCardapio(dito: String, loja: LojaNoTurno): Boolean {
 }
 
 /** Hífen vale espaço, e nome de duas palavras também se escreve junto ("xtudo"). */
-private fun citado(dito: String, nome: String): Boolean {
+internal fun citado(dito: String, nome: String): Boolean {
     val frase = semHifen(dito)
     val separado = semHifen(nome)
     fun tem(forma: String) = Regex("\\b${Regex.escape(forma)}\\b").containsMatchIn(frase)
