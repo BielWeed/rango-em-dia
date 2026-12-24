@@ -116,7 +116,8 @@ private fun semUmDestes(frase: String, nomes: Set<String>): String = if (nomes.i
 fun compraClara(dito: String, loja: LojaNoTurno): Boolean {
     if (NESTE_PEDIDO.containsMatchIn(dito)) return false
     if (pedeOutroPedido(dito, loja)) return true
-    val frase = semHifen(dito)
+    // "Quero uma marmita pra minha mãe": para quem é não muda a compra.
+    val frase = semHifen(if (QUERO.containsMatchIn(dito)) PARA_ALGUEM.replace(dito, " ").trim() else dito)
     if (CORRIGE_QUANTAS.containsMatchIn(frase) && !PEDE_COMPRANDO.containsMatchIn(frase)) return false
     val c = loja.casa.cardapio
     val semPratos = COMIDA_CITADA.replace(semUmDestes(frase, pratosDaCasa(loja)), " ")
@@ -137,7 +138,9 @@ fun compraClara(dito: String, loja: LojaNoTurno): Boolean {
  * tira a compra da frase, e o que sobra ("sem cebola", "mais molho") é do que já existe. [naTelaDoPedido]: ele acabou de confirmar, e o
  * prato citado também é para aquele.
  */
-fun pedeOutroPedido(dito: String, loja: LojaNoTurno, naTelaDoPedido: Boolean = false): Boolean {
+fun pedeOutroPedido(escrito: String, loja: LojaNoTurno, naTelaDoPedido: Boolean = false): Boolean {
+    // "Quero pedir pra minha mãe" compra para ela. "Vou pedir pra minha mãe" fala com ela, e "...pra minha mãe receber" ainda sobra.
+    val dito = if (QUER_PEDIR.containsMatchIn(escrito)) PARA_ALGUEM.replace(escrito, " ").trim() else escrito
     if (mudaOPedidoFeito(dito, loja) || PEDE_UM_FAVOR.containsMatchIn(dito) || NESTE_PEDIDO.containsMatchIn(dito)) return false
     if (OUTRO_PEDIDO.containsMatchIn(dito) || pedeRepetir(dito, loja) || ANOTA_O_PEDIDO.containsMatchIn(dito)) return true
     if (dito.trim() == "pedido" || sobra(dito, emptySet()).toSet() in PEDIDO_E_SO) return true
@@ -150,13 +153,27 @@ private fun sobraSoCompra(dito: String, loja: LojaNoTurno, semPrato: Boolean): B
     val semOpcoes = semUmDestes(semPratos, emTodasAsFormas(loja.casa.cardapio.lista.map { semHifen(nomeSimples(it.nome)) }))
     return sobra(semOpcoes, DE_COMPRA + DO_CADASTRO + DO_PROXIMO).none { it.length > 2 || !it.all(Char::isDigit) }
 }
+private val QUER_PEDIR = Regex("\\b(quero|queria|gostaria de|posso|vim) (pedir|comprar|fazer)\\b")
+private val PARA_ALGUEM = Regex(
+    "\\b(pra|para|pro|pras|pros) ((o|a|os|as|um|uma) )?((meus?|minhas?|outr[ao]s?) )?(pessoas?|mae|pai|pais|marido|mulher|espos[oa]|filh[oa]s?|irma|irmas|irmao|irmaos|amig[oa]s?|vizinh[oa]s?|sogr[oa]|" +
+        "avo|namorad[oa]|noiv[oa]|sobrinh[oa]s?|prim[oa]s?|ti[oa]s?|cunhad[oa]|net[oa]s?|chefe|colegas?|familia|criancas?)\\b",
+)
+
+/** "Já paguei, quero fazer outro pedido": tira o pagamento, e o que sobra é só a compra. "...e é apto 32" não: isso a casa precisa ler. */
+fun pagouEQuerOutro(dito: String, loja: LojaNoTurno, naTelaDoPedido: Boolean): Boolean {
+    val (pagamento, resto) = dito.split(OUTRA_ORACAO).partition(::dizQuePagou)
+    val compra = resto.joinToString(" ").trim()
+    return pagamento.isNotEmpty() && (pedeOCardapio(compra) || (pedeOutroPedido(compra, loja, naTelaDoPedido) && sobraSoCompra(PARA_ALGUEM.replace(compra, " "), loja, naTelaDoPedido)))
+}
+private val OUTRA_ORACAO = Regex("[,.;!?]+| (?=(?:quero|queria|posso|gostaria|manda|me|mostra) )")
 private val OUTRO_PEDIDO = Regex("\\b(fazer|faco|quero|queria|anota) (um |o |meu )?(outro|novo|mais um) pedido\\b")
 /** "Uma coca nesse", "junto", "no mesmo pedido". "Outro pedido nesse endereço" continua sendo outro. */
 private val NESTE_PEDIDO = Regex("\\b(ness[ea]|nest[ea]|junt[oa]s?|(no|do|ao|pro|ess[ea]|dess[ea]|est[ea]|dest[ea]) mesmo pedido)\\b(?! (mesmo )?(endereco|lugar|local|casa|rua|bairro|horario|dia))")
+private val QUERO = Regex("\\b(quero|queria|gostaria de)\\b")
 private val QUANTIA = Regex("\\b(uma?|dois|duas|tres|quatro|cinco|outr[ao](?! (vez|pessoa))|\\d+)\\b")
 /** "Posso pedir no cartão?" logo depois de confirmar deve ser para mudar o que acabou de fazer. */
 private val COMO_RECEBE_E_PAGA = Regex("\\b(cartao|credito|debito|pix|dinheiro|troco|pag\\w*|retir\\w*|buscar|entreg\\w*)\\b")
-private val DO_PROXIMO = palavras("posso pode fala nesse nessa neste nesta mesmo mesma pedido novo novamente vez logo cedo almoco almocar janta jantar lanchar semana proxima proximo")
+private val DO_PROXIMO = palavras("cade posso pode fala nesse nessa neste nesta mesmo mesma pedido novo novamente vez logo cedo almoco almocar janta jantar lanchar semana proxima proximo")
 private val PEDIDO_E_SO = setOf(setOf("outro", "pedido"), setOf("novo", "pedido"))
 private val ANOTA_O_PEDIDO = Regex("\\banota (ai )?(o |um )?(meu )?pedido\\b")
 private val PEDE_UM_FAVOR = Regex("\\bpedir (?!(pra|para) (viagem|levar|comer|hoje|amanha|agora|mais tarde|depois|(o )?almoco|almocar|(a )?janta|jantar)\\b)(pra|para|pro|ao|a|que|desculpas?|um favor)\\b")
@@ -176,8 +193,8 @@ private val CONTESTA_O_VALOR = Regex(
         "|\\b(?:deu|ficou|cobr\\w+|custa) (?:tudo isso|isso tudo)\\b|\\b(?:tudo isso|isso tudo) (?:so )?(?:de|da|pela|pra) (?:$O_VALOR|entrega)\\b",
 )
 
-/** "Cardápio", "o que tem hoje no menu?", "manda o cardápio por favor". */
-fun pedeOCardapio(dito: String): Boolean = O_CARDAPIO.containsMatchIn(dito) && sobra(dito, DE_COMPRA).isEmpty()
+/** "Cardápio", "o que tem hoje no menu?", "quero ver o cardápio de novo". */
+fun pedeOCardapio(dito: String): Boolean = O_CARDAPIO.containsMatchIn(dito) && sobra(dito, DE_COMPRA + DO_PROXIMO).isEmpty()
 private val O_CARDAPIO = Regex("\\b(cardapio|menu)\\b")
 
 /**

@@ -70,7 +70,7 @@ internal class AvisoDeOlhar(context: Context) {
         const val TITULO_PUBLICO = "Um cliente precisa da casa"
 
         fun titulo(quem: String, motivo: AttentionReason): String = when (motivo) {
-            AttentionReason.PIX_RECEIPT -> "$quem mandou a imagem do Pix"
+            AttentionReason.PIX_RECEIPT -> "$quem avisou do Pix"
             AttentionReason.LOOP -> "O robô não entendeu $quem"
             AttentionReason.QUOTA -> "$quem ficou sem resposta"
             AttentionReason.HUMAN -> "$quem quis falar com a casa"

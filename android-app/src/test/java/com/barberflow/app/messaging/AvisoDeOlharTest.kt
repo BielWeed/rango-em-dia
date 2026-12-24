@@ -27,7 +27,7 @@ class AvisoDeOlharTest : OwnerNoticeHarness() {
     @Test fun `each reason says who and what to do and opens the right tab`() = runBlocking {
         chega(AttentionReason.PIX_RECEIPT)
         val pix = requireNotNull(pix())
-        assertEquals("Lucas Teste mandou a imagem do Pix", pix.title())
+        assertEquals("Lucas Teste avisou do Pix", pix.title())
         assertEquals("Confira no banco se o dinheiro caiu antes de aceitar o pedido.", pix.bigText())
         assertEquals("PEDIDOS", shadowOf(pix.contentIntent).savedIntent.getStringExtra(MainActivity.EXTRA_OPEN_TAB))
         assertEquals("Um cliente precisa da casa", requireNotNull(pix.publicVersion).title())
@@ -59,7 +59,7 @@ class AvisoDeOlharTest : OwnerNoticeHarness() {
 
     @Test fun `giving the conversation back and erasing data clear it, and a blocked contact never warns`() = runBlocking {
         chega(AttentionReason.PIX_RECEIPT); OwnerNoticeDelivery.deliver(context, db, OwnerNotice.LeftWaiting(chat)); assertNotNull("o 0 do cliente não some com o comprovante", pix())
-        chega(AttentionReason.MEDIA); assertEquals("a localização que veio depois não toma o lugar do Pix", "Lucas Teste mandou a imagem do Pix", requireNotNull(pix()).title()); assertNotNull(aviso())
+        chega(AttentionReason.MEDIA); assertEquals("a localização que veio depois não toma o lugar do Pix", "Lucas Teste avisou do Pix", requireNotNull(pix()).title()); assertNotNull(aviso())
         chega(AttentionReason.LOOP); StoreRequestAlerts(context).ownerReturned(chat); assertNull(aviso()); assertNull(pix())
         chega(AttentionReason.LOOP); chega(AttentionReason.PIX_RECEIPT); OwnerNoticeDelivery.cancelAll(context); assertNull(aviso()); assertNull(pix())
         assertTrue(bindings.block(chat)); chega(AttentionReason.LOOP); assertNull(aviso())

@@ -99,6 +99,8 @@ object TextosDaCasa {
 
     fun comprovante(numero: Int) = "Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #$numero."
 
+    const val CASA_CONFERE_O_PIX = "Avisei a casa. Quem confere o Pix é ela."
+
     fun localizacaoDoPedido(numero: Int) = "Recebi sua localização para o pedido #$numero. A casa vai ver por aqui."
 
     /** Com pedido na casa, "estamos fechados" e "demos uma pausa" fariam parecer que ele também parou. */

@@ -1498,6 +1498,26 @@ class RestauranteWhatsAppTest {
         assertTrue("${erradas.size}:\n" + erradas.joinToString("\n"), erradas.isEmpty())
     }
 
+    /** A casa é avisada do Pix, e o cliente não fica falando sozinho: o menu abre e o "1" seguinte tem resposta. */
+    @Test
+    fun `payment said with a new order warns about the pix and keeps answering`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); now += 120_000L
+        for (primeiro in listOf(null, "oi", "vai demorar?")) {
+            now += 180_000L; bindings.resume(chat, now - 5_000L)
+            RoomOrderSessionStore(db).save(chat, "c-lucas", OrderConversationState(step = OrderStep.START, orderKey = "k$now"), now)
+            avisos.clear()
+            val pagou = event("já paguei, quero fazer outro pedido", time = now)
+            processor().process(if (primeiro == null) batch(pagou) else batch(event(primeiro, time = now - 300L), pagou))
+            assertTrue("$primeiro", avisos.any { it is OwnerNotice.PrecisaOlhar && it.motivo == AttentionReason.PIX_RECEIPT })
+            assertFalse("$primeiro", isWaitingForStoreNow(db, chat)); assertTrue(avisos.none { it is OwnerNotice.StoreRequested })
+            fake.sent.last().second.let { assertTrue("$primeiro: $it", it.contains("Avisei a casa. Quem confere o Pix é ela.") && it.contains("Fazer pedido")) }
+            now += 10_000L; say("1")
+            // É o primeiro pedido dele: o "1" explica quando libera o próximo. O que importa aqui é que o robô responde.
+            fake.sent.last().second.let { assertTrue("$primeiro: $it", it.contains("Como é o primeiro com a gente")) }; assertFalse(isWaitingForStoreNow(db, chat))
+        }
+    }
+
     @Test
     fun `note right after the pix receipt photo is not swallowed`() = runBlocking<Unit> {
         seedCasaDaPraca()

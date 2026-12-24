@@ -35,6 +35,7 @@ import com.barberflow.app.cardapio.horarioDaCasa
 import com.barberflow.app.cardapio.menuEmPalavras
 import com.barberflow.app.cardapio.mexeNoPedido
 import com.barberflow.app.cardapio.mudaOPedidoFeito
+import com.barberflow.app.cardapio.pagouEQuerOutro
 import com.barberflow.app.cardapio.pedeParaMandar
 import com.barberflow.app.cardapio.pedidoEmFrase
 import com.barberflow.app.cardapio.perguntaDeHorario
@@ -147,6 +148,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (acabouDeConfirmar && antes.step == OrderStep.COMPLETE && dito.any { it.isLetter() } && confirmaOResumo(dito)) return OrderDecision.Reply(antes, reply = null)
         // "120" ou "nº 120" depois de confirmar completa o endereço, e não escolhe nada: a casa precisa ler antes de o entregador sair.
         if (parado && aberto != null && !(s.step == OrderStep.START && esquecido(ctx, loja)) && s.pedido.montagem.carrinho.isEmpty() && numeroQueNaoEOpcao(input.text, noMenu)) return recado(s, ctx)
+        if (parado && s.pedido.montagem.carrinho.isEmpty() && pagouEAbreOutro(s, dito, ctx, loja)) return outroDepoisDePagar(antes, input, ctx)
         // Fora de uma pergunta, quem já pediu e escreve com palavras está falando do pedido dele.
         if (s.step == OrderStep.COMPLETE || noMenu || s.step == OrderStep.START) sobreOPedido(s, dito, aberto, ctx, loja, input.text)?.let { return it }
         return when {
@@ -176,6 +178,22 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                 duvida(s, input.text, dito, loja)?.let { duvidaSemNome(s, listOfNotNull(it, aviso).joinToString("\n"), ctx, loja, boasVindas = true) } ?: pergunta(s, ctx, aviso)
             }
         }
+    }
+
+    private fun pagouEAbreOutro(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): Boolean =
+        ctx.pixCancelado == null && emAndamento(ctx).isNotEmpty() && !cobraDinheiro(dito) && !PROBLEMA.containsMatchIn(dito) &&
+            !falaDeAlergia(dito, loja.casa.cardapio) && pagouEQuerOutro(dito, loja, naTelaDoPedido = s.step == OrderStep.COMPLETE)
+
+    /** "Já paguei, quero fazer outro pedido": a casa confere o Pix sem que a conversa emudeça, e a compra abre como se ele só tivesse pedido. */
+    private fun outroDepoisDePagar(antes: OrderConversationState, input: OrderInput, ctx: OrderTurnContext): OrderDecision {
+        val r = turno(antes, input.copy(text = "quero fazer outro pedido"), ctx) as OrderDecision.Reply
+        if (emAndamento(ctx).none { it.paymentMethod == PaymentMethod.PIX }) return r
+        val fala = r.reply as OrderReply.Texto?
+        val comAviso = listOfNotNull(TextosDaCasa.CASA_CONFERE_O_PIX, fala?.corpo).joinToString("\n\n")
+        return r.copy(
+            reply = fala?.copy(corpo = comAviso) ?: OrderReply.Texto(comAviso), mesmaTela = false,
+            aviso = listOfNotNull(TextosDaCasa.CASA_CONFERE_O_PIX, r.aviso).joinToString("\n"),
+        ).somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)))
     }
 
     /** Na observação, o que ele escreve já vai para a casa. No endereço, com número, "tem bicho solto no quintal" é a rua dele. */
@@ -260,7 +278,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             semCarrinho && contestaOValor(dito) -> recado(s, ctx)
             // "E minha marmita?" sozinho pergunta do pedido: segue até a situação, abaixo.
             !soPerguntaDoPedido(prato) && corrigeOPrato(dito, loja) -> recado(s, ctx)
-            (if (semCarrinho) pedeOutroPedido(dito, loja, naTelaDoPedido = s.step == OrderStep.COMPLETE) else PEDIR.containsMatchIn(dito)) -> null
+            (if (semCarrinho) pedeOutroPedido(dito, loja, naTelaDoPedido = s.step == OrderStep.COMPLETE) || pedeOCardapio(dito) else PEDIR.containsMatchIn(dito)) -> null
             // Com o motivo junto ("pq ta demorando") ou dizendo o prato ("a pizza calabresa"): a frase curta já chamou a casa acima.
             semCarrinho && naoQuerComMaisCoisa(dito) -> recado(s, ctx)
             // Nenhum pedido aberto é do jeito que ele falou: a casa precisa saber antes de o entregador sair, ou de ele esperar em casa.

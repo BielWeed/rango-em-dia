@@ -347,7 +347,7 @@ class OrderTurnRunner(
         val ctx = buildContext(clientId = clientId, currentStep = state.step, now = now, withEmojis = false, timedOut = false, reviewUndelivered = false)
         if (ctx.openOrders.isEmpty()) return false
         val decisao = machine.handle(state, OrderInput(texto), ctx)
-        return decisao is OrderDecision.Reply && decisao.effects.any { it is OrderEffect.MarkAttention && it.reason == AttentionReason.HUMAN }
+        return decisao is OrderDecision.Reply && decisao.effects.any { it is OrderEffect.MarkAttention && (it.reason == AttentionReason.HUMAN || it.reason == AttentionReason.PIX_RECEIPT) }
     }
 
     /** "Voltar", "mudar bairro" ou "vou buscar" logo depois da rua: é ordem sobre o endereço, e não pedaço dele. */

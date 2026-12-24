@@ -165,7 +165,7 @@ class DepoisDeConfirmarTest {
     } + listOf(
         "já paguei", "paguei", "paguei agora", "paguei no pix", "já paguei viu", "tá pago", "já tá pago", "pago", "pago!", "pedido pago", "pix pago", "tudo pago", "já foi pago", "valor pago", "a gente já pagou", "meu marido já pagou",
         "transferi", "já transferi", "transferi o valor", "depositei", "já depositei agora", "acabei de pagar", "acabei de transferir", "acabei de fazer o pix", "consegui pagar", "comprovante", "segue o comprovante", "olha o comprovante", "segue o pix",
-        "mandei o dinheiro", "mandei o valor", "pix ok", "o pix foi", "já paguei, vai demorar?", "já saiu? já paguei", "já fiz o pix, quero fazer outro pedido", "já paguei, põe mais uma coca", "fiz o pix, é apto 32",
+        "mandei o dinheiro", "mandei o valor", "pix ok", "o pix foi", "já paguei, vai demorar?", "já saiu? já paguei", "já paguei, põe mais uma coca", "fiz o pix, é apto 32",
     )
 
     /** No Pix, quem confere o dinheiro é a casa: ela é avisada, o cliente recebe a situação, e o robô não diz que o pagamento caiu. */
@@ -301,6 +301,36 @@ class DepoisDeConfirmarTest {
         }
         assertTrue("${erradas.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
         for (lugar in lugares) for (fala in listOf("vocês entregam no Centro?", "quais bairros vocês entregam?", "vocês entregam?", "tem entrega?")) diz(fala, lugar).let { assertFalse("$lugar $fala: ${it.fala}", it.chamou || "*Pedido #14*" in it.fala) }
+    }
+
+    /** Quem quer comprar de novo encontra a porta aberta, e não uma conversa muda. */
+    @Test fun quemQuerComprarDeNovoAbreACompra() {
+        val cardapio = listOf("quero ver", "manda", "me manda", "posso ver", "mostra", "me passa", "cadê").flatMap { v -> listOf("o cardápio de novo", "o cardápio novamente", "o cardápio outra vez", "de novo o cardápio").map { "$v $it" } }
+        val quem = listOf("pra minha mãe", "pro meu marido", "pra outra pessoa", "para um amigo", "pra minha vizinha", "pra uma amiga", "pros meus filhos", "pra minha esposa")
+        val paraAlguem = quem.flatMap { q -> listOf("agora quero pedir $q", "quero pedir $q", "quero pedir $q também", "queria pedir $q", "quero fazer um pedido $q") }
+        emTodoCardapio(cardapio + paraAlguem, esperado = false)
+        for (q in quem) for (fala in listOf("quero uma marmita $q", "queria 2 marmitas $q")) { assertFalse(fala, diz(fala, OrderStep.MAIN_MENU).chamou); assertTrue(fala, diz(fala, OrderStep.COMPLETE).chamou) }
+        // Pedir um favor a alguém continua recado.
+        emTodoCardapio(listOf("vou pedir pro meu marido receber", "vou pedir pra minha mãe descer", "quero pedir pra minha mãe receber", "vou pedir pro porteiro abrir", "quero pedir pra vocês não buzinarem", "queria pedir pra você caprichar", "queria pedir desculpas", "quero pedir um favor"), esperado = true)
+    }
+
+    /** "Já paguei, quero fazer outro pedido": a casa confere o Pix, e o menu abre na hora. A conversa não emudece. */
+    @Test fun quemPagouEQuerOutroPedidoAvisaDoPixEAbreAcompra() {
+        val erradas = mutableListOf<String>()
+        val falas = listOf("já paguei", "paguei", "já fiz o pix", "pix feito", "tá pago", "mandei o comprovante", "transferi").flatMap { p -> listOf("quero fazer outro pedido", "quero ver o cardápio", "posso fazer um novo pedido?", "agora quero pedir pra minha mãe").flatMap { q -> listOf("$p, $q", "$p e $q", "oi, $p. $q") } }
+        for (modelo in modelos) for ((nome, base) in casas) for (lugar in lugares) for (estado in estados) for (fala in falas) {
+            val casa = base.copy(modelo = modelo)
+            val aberto = listOf(pedido(casa, estado, PaymentMethod.PIX))
+            val r = diz(fala, lugar, casa, aberto); val sem = diz("quero fazer outro pedido", lugar, casa, aberto)
+            val avisou = r.effects.contains(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)) && !r.chamou && r.fala.startsWith("Avisei a casa. Quem confere o Pix é ela.\n\n")
+            if (!avisou || r.next.step != sem.next.step || !r.fala.endsWith(sem.fala) || Regex("caiu|confirmad|recebemos|recebid").containsMatchIn(r.fala.lowercase())) erradas += "$fala [$modelo $nome $lugar $estado] ${r.next.step} ${r.fala.take(90)}"
+        }
+        assertTrue("${erradas.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
+        assertEquals(OrderStep.PEDIDO, diz("já paguei, quero fazer outro pedido", OrderStep.MAIN_MENU, abertos = listOf(pedido(Casa(), pagamento = PaymentMethod.PIX))).next.step)
+        // Em dinheiro ou cartão não há Pix a conferir: só abre a compra.
+        for (lugar in lugares) for (fala in listOf("já paguei, quero fazer outro pedido", "já paguei, quero ver o cardápio", "paguei, quero pedir mais")) diz(fala, lugar).let { assertTrue("$lugar $fala: ${it.fala}", it.effects.isEmpty() && !it.chamou && "conferir" !in it.fala && "Fazer pedido" in it.fala || it.next.step == OrderStep.PEDIDO) }
+        // O que ainda é do pedido pago continua com a casa, com a situação junto.
+        for (fala in listOf("já paguei, põe mais uma coca", "já paguei, posso pedir uma coca nesse?", "já paguei, posso pedir sem cebola?")) for (lugar in lugares) assertTrue(fala, diz(fala, lugar, abertos = listOf(pedido(Casa(), pagamento = PaymentMethod.PIX))).chamou)
     }
 
     /** O prato de cada casa vale o mesmo que a marmita: mesma resposta, mesmo passo, mesmo aviso. */
