@@ -152,6 +152,8 @@ internal fun EscolherClienteConteudo(
     candidatos: List<ClientEntity>,
     escolhido: String?,
     ocupado: Boolean,
+    /** O que acontece com os pedidos da conversa se confirmar com o [escolhido]. */
+    aviso: String?,
     erro: String?,
     onEscolher: (String) -> Unit,
     onVoltar: () -> Unit,
@@ -207,6 +209,14 @@ internal fun EscolherClienteConteudo(
                     }
                 }
             }
+        }
+        if (aviso != null) {
+            Text(
+                text = aviso,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cores.onSurface,
+                modifier = Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
         ErroDaFolha(erro)
         if (botoesLadoALado) {

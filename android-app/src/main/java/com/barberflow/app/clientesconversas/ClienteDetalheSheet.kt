@@ -1,5 +1,6 @@
 package com.barberflow.app.clientesconversas
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -39,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -89,6 +91,7 @@ import com.barberflow.app.ui.updateScreenAfterSave
 import com.barberflow.app.ui.theme.BarberColors
 import com.barberflow.app.adega.domain.CashierDay
 import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
 
 // =====================================================================================================================
 // O QUE A FOLHA MOSTRA (lógica pura: o que cada pessoa oferece e diz)
@@ -593,19 +596,38 @@ internal fun ClienteDetalheSheet(
             }
             Etapa.ESCOLHER -> {
                 val id = requireNotNull(escolhendo)
+                var troca by remember(id) { mutableStateOf(PedidosDaTroca()) }
+                // De novo quando a confirmação é recusada: os pedidos mudaram enquanto a folha estava aberta.
+                LaunchedEffect(id, detalhe, erro) {
+                    try {
+                        troca = acoes.pedidosDaTroca(id)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        // Sem saber, a folha não diz nada, e a confirmação confere de novo antes de gravar.
+                        Log.w("ClienteDetalhe", "pedidos da conversa não lidos: ${error.javaClass.simpleName}")
+                    }
+                }
+                val alvo = candidatos.firstOrNull { it.id == escolhido }
                 EscolherClienteConteudo(
                     titulo = if (corrigindo != null) ClientesTextos.OUTRO_CLIENTE else ClientesTextos.BOTAO_JA_TENHO,
                     candidatos = candidatos.filter { it.id != detalhe.clientId },
                     escolhido = escolhido,
                     ocupado = host.busy,
+                    aviso = alvo?.let { ClientesTextos.pedidosDaTroca(troca, detalhe.nome, it) },
                     erro = erro,
                     onEscolher = { escolhido = it },
                     onVoltar = { escolhendo = null },
                     onConfirmar = confirmar@{
                         val clienteId = escolhido ?: return@confirmar
+                        val vista = troca
                         rodar("religar") {
                             val (religou, outroCliente) = finishDespiteRotation {
-                                val ok = acoes.religarELimpar(id, clienteId, clientesNowEpochMs())
+                                val ok = try {
+                                    acoes.religarELimpar(id, clienteId, clientesNowEpochMs(), vista)
+                                } catch (_: PedidosMudaram) {
+                                    throw FeedbackNotice(ClientesTextos.PEDIDOS_MUDARAM)
+                                }
                                 val elsewhere = if (ok) false else bindings.clientLinkedElsewhere(id, clienteId)
                                 ok to elsewhere
                             }

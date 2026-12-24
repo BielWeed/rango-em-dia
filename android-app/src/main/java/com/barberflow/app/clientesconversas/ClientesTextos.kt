@@ -1,5 +1,7 @@
 package com.barberflow.app.clientesconversas
 
+import com.barberflow.app.data.ClientEntity
+
 /**
  * TODOS os textos fixos da tela Clientes com conversas, nas palavras da Adega: a pessoa é cliente de PEDIDOS, o "atendente" é a
  * loja, e nenhum texto fala de barbeiro, horário ou agenda. É a fonte única da tela (o desenho do Barber Flow está em
@@ -221,6 +223,28 @@ internal object ClientesTextos {
 
     // ---- É outro cliente / É um cliente que já tenho (a lista para escolher, na mesma folha)
     const val ESCOLHER_CLIENTE_TEXTO = "Escolha qual cliente cadastrado corresponde a esta conversa."
+    /** O que a troca faz com os pedidos da conversa, dito antes de confirmar. Sem pedido, nada. */
+    internal fun pedidosDaTroca(troca: PedidosDaTroca, dono: String, alvo: ClientEntity): String? {
+        val frases = mutableListOf<String>()
+        val n = troca.passam.size
+        if (n > 0) {
+            val de = troca.passam.map { it.nome.trim() }.distinct().singleOrNull()?.takeIf { it.isNotEmpty() }?.let { "de $it nesta conversa" } ?: "desta conversa"
+            val verbo = if (troca.passam.all { it.origem == alvo.id }) (if (n == 1) "volta" else "voltam") else (if (n == 1) "passa" else "passam")
+            frases += (if (n == 1) "O pedido" else "Os $n pedidos") + " $de $verbo para ${alvo.name}."
+        }
+        val ficam = troca.ficam
+        if (ficam > 0) {
+            val outro = n > 0
+            frases += if (ficam == 1) {
+                "O " + (if (outro) "outro " else "") + "pedido " + (if (troca.ficamAbertos == 1) "em andamento " else "") + "feito por esta conversa continua com $dono."
+            } else {
+                "Os " + (if (outro) "outros " else "") + "$ficam pedidos feitos por esta conversa continuam com $dono" +
+                    (if (troca.ficamAbertos > 0) ", inclusive ${troca.ficamAbertos} em andamento." else ".")
+            }
+        }
+        return frases.joinToString(" ").ifEmpty { null }
+    }
+    const val PEDIDOS_MUDARAM = "Os pedidos desta conversa mudaram agora. Confira e confirme de novo."
     const val CONFIRMAR = "Confirmar"
     const val VOLTAR = "Voltar"
 
