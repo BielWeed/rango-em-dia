@@ -464,5 +464,14 @@ internal class Listas(private val casa: CasaNoTurno) {
     }
 }
 
+/** Algum item desta pergunta de quantidade já diz no nome quantas peças vêm? Sem o cardápio à mão, supõe que sim: ali só o número vale. */
+internal fun contaPecas(m: Montagem, cardapio: CardapioDaCasa?): Boolean {
+    val nomes = when (m.tela) {
+        Tela.QUANTAS -> m.escolhidos.map { id -> cardapio?.itens?.firstOrNull { it.id == id }?.nome }
+        else -> listOf(m.linha?.let(m.carrinho::getOrNull)?.retrato?.nome)
+    }
+    return nomes.any { it == null || CONTAGEM.containsMatchIn(it) }
+}
+
 /** "4 unidades", "20 peças", "5 fatias": o nome já conta peças. "350 ml" e "2 litros" não contam. */
 private val CONTAGEM = Regex("\\d+ ?(un|und|unid|unidades?|peças?|pecas?|fatias?|pedaços?|pedacos?|bolas?|doces|docinhos|salgados|salgadinhos|espetos|espetinhos)\\b", RegexOption.IGNORE_CASE)

@@ -27,7 +27,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         )
         Parte.PAGAMENTO -> pagamento(p)
         // A resposta é digitada: ensina a palavra que volta às formas de pagamento.
-        Parte.TROCO -> Desenho(titulo = "Troco para quanto?", corpo = total(p) + "Exemplo: 100. Ou mande *voltar*.", rodape = false)
+        Parte.TROCO -> Desenho(titulo = "Troco para quanto?", corpo = total(p) + "Exemplo: ${notaAcima(p)}. Ou mande *voltar*.", rodape = false)
         Parte.OBSERVACAO -> Desenho(
             titulo = "Escreva sua observação.",
             corpo = listOf("Ela não muda o preço. Mudou de ideia? Mande *voltar*.") + (if (p.observacao.isEmpty()) emptyList() else listOf("Para tirar a que já está no pedido, mande 1.")),
@@ -70,6 +70,10 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         }
         return Desenho(opcoes + Opcao(VOLTAR, "Voltar"), titulo = "Como vai pagar?", corpo = total(p).let { if (it.isEmpty()) it else it + "" })
     }
+
+    /** O exemplo tem de cobrir o total logo acima: quem copia "100" num pedido de R$ 150,00 receberia "não cobre". */
+    private fun notaAcima(p: Pedido): Long =
+        (((subtotal(p.montagem.carrinho) ?: 0L) + (if (p.recebimento == Recebimento.ENTREGA) bairro(p.bairroId)?.taxaCents ?: 0L else 0L)) / 10_000L + 1) * 100
 
     /** Quem paga em dinheiro precisa do valor antes de dizer se quer troco, e a taxa ficou lá atrás, na lista de bairros. */
     private fun total(p: Pedido): List<String> {

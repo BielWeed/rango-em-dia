@@ -133,8 +133,8 @@ fun entende(p: Pedido, texto: String, loja: LojaNoTurno? = null): Boolean {
             lerEscolhas(listOf(texto), p.mostrados.size, Limite(1, 1))
         }
         pediuVoltar(listOf(texto)) -> return true
-        m.tela == Tela.QUANTAS -> lerQuantidades(listOf(texto), m.escolhidos.size)
-        m.tela == Tela.QUANTIDADE -> lerQuantidades(listOf(texto), 1)
+        m.tela == Tela.QUANTAS -> lerQuantidades(listOf(texto), m.escolhidos.size, contaPecas(m, loja?.casa?.cardapio))
+        m.tela == Tela.QUANTIDADE -> lerQuantidades(listOf(texto), 1, contaPecas(m, loja?.casa?.cardapio))
         saidaSozinha(m, listOf(texto), VOLTAR) -> return true
         aceitaVarias(m) && saidaSozinha(m, listOf(texto), DE_NOVO) -> return true
         aceitaVarias(m) -> lerVarias(m, listOf(texto))
@@ -313,7 +313,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                     val bairro = p.parte == Parte.BAIRRO && escrito.any { it.isLetter() }
                     val fora = if (loja.bairros.any { it.id == OUTRO_BAIRRO }) TelasDoFechamento.BAIRRO_NA_LISTA else TelasDoFechamento.BAIRRO_FORA
                     val semTroco = p.mostrados.indexOf("pagar:DINHEIRO") + 1; val comTroco = p.mostrados.indexOf("pagar:DINHEIRO+troco") + 1
-                    val dinheiro = p.parte == Parte.PAGAMENTO && semTroco > 0 && comTroco > 0 && "dinheiro" in nomeSimples(escrito)
+                    val dinheiro = p.parte == Parte.PAGAMENTO && semTroco > 0 && comTroco > 0 && nomeSimples(escrito).let { "dinheiro" in it || "troco" in it }
                     naoEntendi(p, if (bairro) fora else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
                 }
                 else -> naoEntendi(p, Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""))

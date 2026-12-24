@@ -25,10 +25,23 @@ class ClienteComPressaTest {
         assertTrue("Total: R$ 27,00, com a entrega\n" in entrega.diz("4").texto)
     }
 
+    /** O exemplo do troco cobre o total que está logo acima dele. */
+    @Test fun exemploDoTrocoCobreOTotal() {
+        assertTrue("Exemplo: 100." in noPagamento().diz("4").texto)
+        val caro = marmitaPronta().faz("Mudar quantidade").diz("5").faz("Fechar", "Retirar").diz("4")
+        assertTrue(caro.texto, "Total: R$ 110,00\nExemplo: 200." in caro.texto)
+        assertEquals("Em dinheiro: mande 3 para sem troco ou 4 para com troco.", noPagamento().diz("com troco para 100").avisos)
+    }
+
     @Test fun naoESimNaMontagem() {
         val sem = Fechando(pizza()).comeca().faz("Pizza", "Grande", "1 3"); assertEquals("bor", sem.p.montagem.etapaId)
         sem.diz("não"); assertEquals(Tela.CARRINHO, sem.p.montagem.tela); assertTrue(sem.p.montagem.carrinho.single().escolhas.porEtapa["bor"].orEmpty().isEmpty())
         val sim = Fechando(pizza()).comeca().faz("Pizza", "Grande", "1 3").diz("sim"); assertEquals("sim não diz qual borda", "bor", sim.p.montagem.etapaId)
+
+        val certo = Fechando(hamburguer().item("xis") { it.copy(retiraveis = it.retiraveis.take(1)) }).comeca().faz("X-salada", "Tirar ingrediente").diz("1")
+        certo.faz("Mudar"); if (certo.p.montagem.tela != Tela.INGREDIENTES) certo.diz("${certo.opcoes.indexOfFirst { "ingrediente" in it } + 1}")
+        assertTrue(certo.texto, "Está certo assim?" in certo.texto); certo.diz("não"); assertEquals("não diz o que mudar", Tela.INGREDIENTES, certo.p.montagem.tela)
+        certo.diz("sim"); assertFalse("sim segue adiante", certo.p.montagem.tela == Tela.INGREDIENTES)
 
         // "Como você quer?" não se responde com "não"; depois do adicional, "Quer mudar mais alguma coisa?" sim.
         val burguer = Fechando(hamburguer()).comeca().faz("X-salada").diz("não"); assertEquals(Tela.COMO_QUER, burguer.p.montagem.tela)

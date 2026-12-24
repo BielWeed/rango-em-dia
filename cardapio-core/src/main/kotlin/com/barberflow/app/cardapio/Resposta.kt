@@ -75,13 +75,17 @@ fun lerEscolhas(baloes: List<String>, opcoes: Int, limite: Limite, pronto: Boole
     }
 }
 
-/** "2x", "2 unidades": aqui não há lista numerada, então só pode ser a quantidade. */
-private val UNIDADES = Regex("(?<![0-9a-z])([0-9]+)(x| ?(un|unid|unidades?))(?![0-9a-z])", RegexOption.IGNORE_CASE)
+/** "2x": aqui não há lista numerada, então só pode ser a quantidade. */
+private val VEZES = Regex("(?<![0-9a-z])([0-9]+)x(?![0-9a-z])", RegexOption.IGNORE_CASE)
+private val UNIDADES = Regex("(?<![0-9a-z])([0-9]+) ?(un|unid|unidades?)(?![0-9a-z])", RegexOption.IGNORE_CASE)
 
-/** "Quantas de cada, nesta ordem?": a ordem conta e número repetido vale ("2 2" são duas de cada). */
-fun lerQuantidades(baloes: List<String>, esperadas: Int): Resposta {
+/**
+ * "Quantas de cada, nesta ordem?": a ordem conta e número repetido vale ("2 2" são duas de cada). [contaPecas]: algum nome já diz quantas
+ * peças vêm. Em "Hot roll, 8 unidades", "8 unidades" é o prato, e não oito pratos: ali só vale o número.
+ */
+fun lerQuantidades(baloes: List<String>, esperadas: Int, contaPecas: Boolean = true): Resposta {
     if (terminaEmZero(baloes)) return Resposta.Menu
-    val numeros = lerNumeros(baloes.map { it.replace(UNIDADES, "$1") }) ?: return Resposta.Ruim(MotivoRuim.NAO_ENTENDI)
+    val numeros = lerNumeros(baloes.map { b -> b.replace(VEZES, "$1").let { if (contaPecas) it else it.replace(UNIDADES, "$1") } }) ?: return Resposta.Ruim(MotivoRuim.NAO_ENTENDI)
     return when {
         numeros.any { it !in 1..QUANTIDADE_MAXIMA } -> Resposta.Ruim(MotivoRuim.QUANTIDADE_INVALIDA)
         numeros.size != esperadas -> Resposta.Ruim(MotivoRuim.QUANTIDADES_DIFERENTES)

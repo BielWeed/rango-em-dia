@@ -86,7 +86,7 @@ class RespostaTest {
         assertEquals(n(4), q("4", esperadas = 1)); assertEquals(n(99, 1), q("99 e 1"))
         assertEquals(ruim(QUANTIDADES_DIFERENTES), q("3")); assertEquals(ruim(QUANTIDADES_DIFERENTES), q("3 2 1"))
         assertEquals(ruim(QUANTIDADE_INVALIDA), q("3 0")); assertEquals(ruim(QUANTIDADE_INVALIDA), q("100 1"))
-        assertEquals("só pode ser quantidade", n(3, 2), q("3x 2x")); assertEquals(n(2), q("2 unidades", esperadas = 1)); assertEquals(ruim(NAO_ENTENDI), q("2 x 3"))
+        assertEquals("só pode ser quantidade", n(3, 2), q("3x 2x")); assertEquals(n(2), lerQuantidades(listOf("2 unidades"), 1, contaPecas = false)); assertEquals("o nome já conta peças", ruim(NAO_ENTENDI), q("2 unidades", esperadas = 1)); assertEquals(ruim(NAO_ENTENDI), q("2 x 3"))
         assertEquals(ruim(NAO_ENTENDI), q("3x carne")); assertEquals(Resposta.Menu, q("0")); assertEquals(Resposta.Menu, q("3", "0"))
     }
 }

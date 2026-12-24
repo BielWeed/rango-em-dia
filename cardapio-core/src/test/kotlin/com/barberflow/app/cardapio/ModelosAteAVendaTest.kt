@@ -18,6 +18,17 @@ class ModelosAteAVendaTest {
         assertEquals("Refrigerante 350 ml: quantas unidades?", Conversa(sushi()).comeca().escolhe("Refrigerante").fala.titulo)
     }
 
+    /** "8 unidades" ali é o prato: virar 8 porções cobraria 64 peças de quem lê mal. */
+    @Test fun oitoUnidadesNaoViramOitoPorcoes() {
+        val hot = Conversa(sushi()).comeca().escolhe("Hot roll"); assertEquals(Tela.QUANTAS, hot.m.tela)
+        hot.diz("8 unidades"); assertEquals(Tela.QUANTAS, hot.m.tela); assertTrue(hot.carrinho.isEmpty())
+        hot.diz("2x"); assertEquals(listOf(2), hot.carrinho.map { it.quantidade })
+        hot.escolhe("Mudar quantidade"); assertEquals(Tela.QUANTIDADE, hot.m.tela)
+        hot.diz("8 unidades"); assertEquals(listOf(2), hot.carrinho.map { it.quantidade })
+        assertEquals("um dos dois conta peças", Tela.QUANTAS, Conversa(sushi()).comeca().escolhe("Hot roll", "Refrigerante").diz("8 unidades 2 unidades").m.tela)
+        assertEquals(listOf(2), Conversa(sushi()).comeca().escolhe("Refrigerante").diz("2 unidades").carrinho.map { it.quantidade })
+    }
+
     @Test fun variosComVirgulaNoNomeVaoUmPorLinha() {
         val dois = Conversa(sushi()).comeca().escolhe("Sushi", "Hot roll")
         assertEquals(listOf("Sushi de salmão, 4 unidades", "Hot roll, 8 unidades"), dois.fala.corpo)

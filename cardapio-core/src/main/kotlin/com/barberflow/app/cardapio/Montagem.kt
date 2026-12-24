@@ -314,8 +314,8 @@ internal class Motor(private val casa: CasaNoTurno) {
         if (saidaSozinha(m, baloes, VOLTAR)) return voltar(m)
         if (aceitaVarias(m) && saidaSozinha(m, baloes, DE_NOVO)) return escolherDeNovo(m)
         val lida = when {
-            m.tela == Tela.QUANTAS -> lerQuantidades(baloes, m.escolhidos.size)
-            m.tela == Tela.QUANTIDADE -> lerQuantidades(baloes, 1)
+            m.tela == Tela.QUANTAS -> lerQuantidades(baloes, m.escolhidos.size, contaPecas(m, c))
+            m.tela == Tela.QUANTIDADE -> lerQuantidades(baloes, 1, contaPecas(m, c))
             aceitaVarias(m) -> lerVarias(m, baloes)
             else -> lerEscolhas(baloes, opcoesParaLer(m), m.limite)
         }
@@ -399,7 +399,7 @@ internal class Motor(private val casa: CasaNoTurno) {
 
     /** Desfaz uma pergunta. O carrinho nunca perde linha. */
     private fun voltar(m: Montagem): Passo = when (m.tela) {
-        Tela.CATEGORIAS -> if (VOLTAR in m.mostrados) abrir(m, refeita = true) else voltarDaPrimeiraLista(m)
+        Tela.CATEGORIAS -> abrir(m, refeita = true)
         Tela.ITENS, Tela.VARIOS -> if (VOLTAR in m.mostrados) voltarDaLista(m) else voltarDaPrimeiraLista(m)
         Tela.QUANTAS -> mostrar(m.copy(tela = Tela.VARIOS, escolhidos = emptyList(), pagina = 0), refeita = true)
         Tela.QUANTIDADE, Tela.QUAL_LINHA, Tela.QUAL_ETAPA -> verCarrinho(m, refeita = true)
