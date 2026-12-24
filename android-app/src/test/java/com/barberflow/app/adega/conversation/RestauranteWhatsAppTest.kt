@@ -1959,23 +1959,29 @@ class RestauranteWhatsAppTest {
         assertEquals("o carrinho continua guardado", 1, pedido().montagem.carrinho.size); assertEquals(Pagamento.PIX, pedido().pagamento)
     }
 
-    /** O #1 recusado e o #2 aberto, os dois no Pix, e um terceiro por confirmar: o dinheiro do #1 não se perde na fila nem no "sim" do resumo. */
+    /** O #1 recusado e o #50 aberto, os dois no Pix, e um terceiro por confirmar: o dinheiro do #1 não se perde na fila nem no "sim" do resumo. */
     @Test
     fun `refused pix with another pix open survives the key and the yes of the summary`() = runBlocking<Unit> {
         seedCasaDaPraca()
         reachSummary(); assertEquals(SendResult.Sent, say("1")); val primeiro = allOrders().single().order.id
         db.orders().insertOrder(com.barberflow.app.testOrderEntity("antigo", 90, clientId = allOrders().single().order.clientId, status = "DELIVERED", createdAt = now - 30L * 86_400_000L).copy(paymentMethod = "CASH"))
-        now += 60_000L; db.orders().insertOrder(requireNotNull(db.orders().newestOrderForClient("c-lucas")).copy(id = "o2", orderNumber = 2, createdAt = now))
+        now += 60_000L; db.orders().insertOrder(requireNotNull(db.orders().newestOrderForClient("c-lucas")).copy(id = "o50", orderNumber = 50, createdAt = now))
         assertTrue(OrderStore(db).moveStatus(primeiro, OrderStatus.CANCELLED, now) is StatusChangeResult.Moved)
         val convite = "O pedido #1 foi cancelado.\nSe você já fez o Pix, responda aqui para a casa devolver o valor."
         // A situação ainda não saiu quando ele pede a chave: ela vai no fim, e o aviso do dinheiro dele vai em cima.
         baloes("cadê meu pedido?", "manda a chave"); assertEquals("$convite\n\npix@bistrodapraca.exemplo", fake.sent.last().second)
         assertEquals(SendResult.Sent, say("chave")); assertEquals("a chave sozinha, para copiar", "pix@bistrodapraca.exemplo", fake.sent.last().second)
-        assertHouseCalled("sim")
+        val naoFoi = "O pedido que você estava montando está guardado e ainda não foi enviado."
+        assertHouseCalled("sim"); assertFalse(fake.sent.last().second, naoFoi in fake.sent.last().second)
         for (input in listOf("0", "1", "1", "1", "3", "1")) say(input)
         assertEquals(fake.sent.last().second, Parte.RESUMO, pedido().parte); val antes = allOrders().size
         assertEquals(SendResult.Sent, say("meu pedido")); assertTrue(fake.sent.last().second, convite in fake.sent.last().second)
         assertHouseCalled("sim"); assertEquals("o sim não grava o pedido novo", antes, allOrders().size); assertEquals(1, pedido().montagem.carrinho.size)
+        assertTrue(fake.sent.last().second, naoFoi in fake.sent.last().second)
+        // De volta ao resumo, sem convite na tela, o "sim" é do pedido.
+        for (input in listOf("0", "1", "1")) assertEquals(SendResult.Sent, say(input))
+        assertEquals(fake.sent.last().second, Parte.RESUMO, pedido().parte); assertEquals(antes, allOrders().size)
+        assertEquals(SendResult.Sent, say("sim")); assertEquals(fake.sent.last().second, antes + 1, allOrders().size)
     }
 
     /** Já escolheu Pix, e falta a rua: "manda a chave" logo atrás da rua não é pedaço dela, e a chave não sai antes do "1". */

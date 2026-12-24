@@ -128,12 +128,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val noMenu = s.step == OrderStep.MAIN_MENU
         val aberto = emAndamento(ctx).firstOrNull()
         // Primeiro a resposta ao "responda aqui para a casa devolver": o "sim" ou a chave dele, em qualquer tela e com outro pedido aberto.
-        if (convidado(s, ctx) && respondeAoConvite(s, dito, loja)) {
-            val pix = ctx.pixCancelado?.takeUnless { outroPix(ctx) }
-            return pessoa(s, pix?.let { TextosDaCasa.recado(it.orderNumber) } ?: TextosDaCasa.PESSOA)
-        }
+        if (convidado(s, ctx) && respondeAoConvite(s, dito, loja)) return avisaDoPixADevolver(s, ctx)
         // Com um Pix a devolver, "pode mandar o pix" é ele pedindo o dinheiro dele. Só quem diz "chave" quer a da casa.
-        if (ctx.pixCancelado != null && pedeAChavePix(dito) && !dizChavePix(dito)) return pessoa(s, if (outroPix(ctx)) TextosDaCasa.PESSOA else TextosDaCasa.recado(ctx.pixCancelado.orderNumber))
+        if (ctx.pixCancelado != null && pedeAChavePix(dito) && !dizChavePix(dito)) return avisaDoPixADevolver(s, ctx)
         if (outroPix(ctx)) {
             // Dentro da mensagem do pedido o celular não copia só a chave: aqui ela vai sozinha, e a conversa fica onde estava. Com outro pedido
             // por confirmar, quem responde é ele ([noPedido]): a chave na mão faria o cliente pagar um pedido que ninguém gravou.
@@ -163,7 +160,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             else (aCaminho && agradeceOuElogia(input.text, dito, cardapio)) ||
                 (ehCortesia(dito, comSim = acabouDeConfirmar) && (antes.step == OrderStep.COMPLETE || ((noMenu || s.step == OrderStep.START) && aberto != null) || respondeAoRecado))
         if (cala) return OrderDecision.Reply(if (s.step == OrderStep.START) s else antes, reply = null)
-        if (pixADevolver != null && (ehCortesia(dito, comSim = true) || DIZ_QUE_FEZ.matches(dito))) return pessoa(s, TextosDaCasa.recado(pixADevolver.orderNumber))
+        if (pixADevolver != null && (ehCortesia(dito, comSim = true) || DIZ_QUE_FEZ.matches(dito))) return avisaDoPixADevolver(s, ctx)
         // "1" e logo "confirmar": é a mesma confirmação, e não um recado sobre o pedido.
         if (acabouDeConfirmar && antes.step == OrderStep.COMPLETE && dito.any { it.isLetter() } && confirmaOResumo(dito)) return OrderDecision.Reply(antes, reply = null)
         // "120" ou "nº 120" depois de confirmar completa o endereço, e não escolhe nada: a casa precisa ler antes de o entregador sair.
@@ -419,18 +416,30 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun convidado(s: OrderConversationState, ctx: OrderTurnContext): Boolean =
         s.convidouPix || (s.step == OrderStep.START && emAndamento(ctx).isNotEmpty() && ctx.pixCancelado?.let { canceladoHaPouco(it, ctx.now) } == true)
 
+    /** Dinheiro do Pix cancelado: quem vê é a casa. Com outro no Pix, o robô não diz de qual é. Com itens no carrinho, ele não pode sair achando que pediu. */
+    private fun avisaDoPixADevolver(s: OrderConversationState, ctx: OrderTurnContext): OrderDecision.Reply {
+        val fala = ctx.pixCancelado?.takeUnless { outroPix(ctx) }?.let { TextosDaCasa.recado(it.orderNumber) } ?: TextosDaCasa.PESSOA
+        return pessoa(s, if (s.pedido.montagem.carrinho.isEmpty()) fala else TextosDaCasa.comOMontando(fala))
+    }
+
     /** Fora de uma pergunta, "sim", "já", "fiz" ou a chave. No meio de outro pedido, só a chave sozinha: "sim" pode ser da pergunta de agora. */
     private fun respondeAoConvite(s: OrderConversationState, dito: String, loja: LojaNoTurno): Boolean = when {
         s.step == OrderStep.START || s.step == OrderStep.MAIN_MENU || s.step == OrderStep.COMPLETE ->
-            (DIZ_QUE_FEZ.matches(dito) || dito.count { it.isDigit() } >= 8 || CHAVE_EM_TEXTO.containsMatchIn(dito) || simEPedeAChave(dito)) && !pedidoNovo(dito, loja)
+            // "Já, manda a chave" tem cara de compra ("manda a..."), mas a frase inteira é a resposta.
+            simEPedeAChave(dito) || pedeDevolver(dito) ||
+                ((DIZ_QUE_FEZ.matches(dito) || dito.count { it.isDigit() } >= 8 || CHAVE_EM_TEXTO.containsMatchIn(dito)) && !pedidoNovo(dito, loja))
         SO_A_CHAVE.matches(dito) -> true
         // Ali o "sim" gravaria o pedido novo, ou iria para o papel da cozinha: na dúvida quem lê é a casa, e o carrinho espera. O "1" confirma.
-        s.step == OrderStep.PEDIDO && (s.pedido.parte == Parte.RESUMO || s.pedido.parte == Parte.OBSERVACAO) -> DIZ_QUE_FEZ.matches(dito) || ESTA_CERTO.matches(dito)
+        s.step == OrderStep.PEDIDO && (s.pedido.parte == Parte.RESUMO || s.pedido.parte == Parte.OBSERVACAO) ->
+            DIZ_QUE_FEZ.matches(dito) || ESTA_CERTO.matches(dito) || simEPedeAChave(dito) || pedeDevolver(dito)
         else -> false
     }
 
     /** "Sim, manda o pix": a frente responde ao convite, e o resto pede o dinheiro dele. */
     private fun simEPedeAChave(dito: String): Boolean = COMECA_COM_SIM.replace(dito, "").let { it != dito && pedeAChavePix(it) }
+
+    /** "Sim, pode me devolver o valor", a frase inteira: "pode devolver o troco em moeda" é recado da entrega. */
+    private fun pedeDevolver(dito: String): Boolean = PEDE_DEVOLVER.matches(COMECA_COM_SIM.replace(dito, ""))
 
     private fun canceladoHaPouco(cancelado: Order, agora: Long): Boolean = cancelado.cancelledAt?.let { agora - it < RESPOSTA_AO_CANCELAMENTO_MS } == true
 
@@ -543,7 +552,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Meu pedido de ontem veio errado" no lugar do endereço não é rua. Vem antes de tudo: não escolhe nada, e o carrinho espera por ele.
         if (s.pedido.parte != Parte.OBSERVACAO && queixaDeOutroPedido(normalizeCommand(escrito))) return pessoa(s, TextosDaCasa.PESSOA)
         // Este pedido ainda não foi confirmado: quem já pagou está falando do Pix que a casa cancelou.
-        if (ctx.pixCancelado != null && PAGOU.containsMatchIn(normalizeCommand(escrito))) return pessoa(s, if (outroPix(ctx)) TextosDaCasa.PESSOA else TextosDaCasa.recado(ctx.pixCancelado.orderNumber))
+        if (ctx.pixCancelado != null && PAGOU.containsMatchIn(normalizeCommand(escrito))) return avisaDoPixADevolver(s, ctx)
         // A mensagem que ele deveria ter lido não saiu: o que digitou responde à tela velha. Manda de novo a de agora.
         // "Aceita cartão?" logo depois do endereço também é respondida: a conferência ainda não saiu, e as duas vão juntas.
         if (ctx.screenUndelivered) {
@@ -1477,10 +1486,16 @@ private val DIZ_QUE_FEZ = Regex(
         "(?:\\W+(?:aguardo|aguardando|no aguardo|estou|to|fico|pronto|ok|certo|sim|ja|fiz|eu|o|pix|isso|mesmo|claro|por favor|pf|pfv|favor|obrigad[oa]|moc[oa]|viu|foi|feito|hoje|ontem|agora|e|meu|dinheiro|valor))*\\W*",
 )
 private val ESTA_CERTO = Regex("\\W*(?:esta |ta )?certo\\W*")
-private val COMECA_COM_SIM = Regex("^\\W*(?:(?:sim+|isso|fiz|claro)\\W+)+")
+/** "Já manda a chave" tem pressa, e não responde a nada: ali o "já" só vale com a vírgula. */
+private val COMECA_COM_SIM = Regex("^\\W*(?:(?:(?:ok\\W+)?sim+|isso|fiz|claro|aham|uhum|ja(?!\\s+\\w.*\\b(?:chaves?|qr|qrcode|copia)\\b))\\W+)+")
 /** E-mail e chave aleatória. Celular, CPF e CNPJ são só números. */
 private const val CHAVE_ESCRITA = "[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+|[0-9a-f]{8}-?(?:[0-9a-f]{4}-?){3}[0-9a-f]{12}"
 private val CHAVE_EM_TEXTO = Regex(CHAVE_ESCRITA)
+private val PEDE_DEVOLVER = Regex(
+    "\\W*(?:(?:pode[mr]?|quero|queria|gostaria|que|voces?|vcs?|a|casa|me|eu|moc[oa]|entao|ai|e|por|favor|pf|pfv)\\W+)*devolv\\w+" +
+        "(?:\\W+(?:o|a|e|eh|meu|minha|pix|dinheiro|valor|tudo|isso|por|favor|pf|pfv|para|pra|mim|me|em|na|no|nessa|nesse|conta|mesm[oa]|chave|cpf|celular|numero|agora|hoje|ja|sim|entao|ai|de|volta|obrigad[oa]|moc[oa]|viu" +
+        "|(?:\\d[ .()/-]{0,2}){10,14}|$CHAVE_ESCRITA))*\\W*",
+)
 /** "Minha chave é 34 99999-0000, Ana". O CEP com a rua não entra: são menos de 10 números seguidos. */
 private val SO_A_CHAVE = Regex(
     "\\W*(?:(?:a|o|e|eh|minha|meu|chave|pix|cpf|cnpj|celular|cel|telefone|tel|numero|zap|whats\\w*|e-?mail|aleatoria|segue|sim|ja|fiz)\\W+)*" +

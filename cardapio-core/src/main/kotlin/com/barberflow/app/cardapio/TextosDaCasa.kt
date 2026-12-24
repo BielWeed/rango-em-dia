@@ -85,9 +85,13 @@ object TextosDaCasa {
      * O robô não cancela pedido gravado: só a casa. [numero] `null`: há mais de um aberto, e não se sabe de qual ele fala. [montando]: ele
      * tinha outro pedido com itens, que não foi cancelado nem enviado.
      */
-    fun pediuParaCancelar(numero: Int?, montando: Boolean = false) = "Avisei a casa que você quer cancelar${numero?.let { " o pedido #$it. Ele" } ?: ". O pedido"} " +
-        "só está cancelado quando ela confirmar por aqui.\n\n" +
-        (if (montando) "O pedido que você estava montando está guardado e ainda não foi enviado.\n\n" else "") + "Para voltar ao atendimento automático, mande 0."
+    fun pediuParaCancelar(numero: Int?, montando: Boolean = false) = ("Avisei a casa que você quer cancelar${numero?.let { " o pedido #$it. Ele" } ?: ". O pedido"} " +
+        "só está cancelado quando ela confirmar por aqui.\n\n$VOLTAR").let { if (montando) comOMontando(it) else it }
+
+    private const val VOLTAR = "Para voltar ao atendimento automático, mande 0."
+
+    /** Uma [fala] que chama a casa, para quem tinha outro pedido por confirmar. O "para fazer outro pedido" dela sai: ele já tem um, guardado. */
+    fun comOMontando(fala: String) = fala.substringBeforeLast("\n\n") + "\n\nO pedido que você estava montando está guardado e ainda não foi enviado.\n\n$VOLTAR"
 
     fun entregue(numero: Int) = "O pedido #$numero consta como entregue."
 

@@ -344,12 +344,19 @@ class OPixInteiroTest {
         assertFalse("de qual dos dois é o dinheiro, quem diz é a casa: $onde: ${p.fala}", "#" in p.fala!!); assertEquals("o carrinho espera: $onde", itens, p.s.pedido.montagem.carrinho.size)
     }
 
+    private val naoFoiEnviado = "O pedido que você estava montando está guardado e ainda não foi enviado."
+    /** Quem estava fechando o segundo pedido leria só "avisei a casa", e ficaria esperando uma comida que ninguém recebeu. */
+    private fun respondeuAoConvite(onde: String, p: Papo, itens: Int) {
+        foiParaACasa(onde, p, itens); assertEquals("$onde: ${p.fala}", if (itens > 0) 1 else 0, p.fala!!.split(naoFoiEnviado).size - 1)
+        assertTrue("$onde: ${p.fala}", p.fala!!.endsWith("\n\nPara voltar ao atendimento automático, mande 0."))
+    }
+
     /** O robô pediu "responda aqui para a casa devolver": a chave dele, o "sim" e o "manda a chave" querem coisas diferentes na mesma tela. */
     @Test fun respostaAoConviteComOutroPixAbertoNaoSeConfundeComPedirAChave() {
         for ((onde, faz) in telas()) {
             fun convidou() = doisPix(faz()).diz("meu pedido").also { assertTrue("$onde: ${it.fala}", convite in it.fala!!) }
             val itens = convidou().s.pedido.montagem.carrinho.size
-            for (dele in chaveDele) foiParaACasa("$onde, $dele", convidou().diz(dele), itens)
+            for (dele in chaveDele) respondeuAoConvite("$onde, $dele", convidou().diz(dele), itens)
             // A chave da casa sai para o #14, ou diz que a do novo vem depois. Nada foi pedido à casa, e o convite continua valendo.
             for (fala in listOf("chave", "manda a chave", "ok, manda a chave")) {
                 val p = convidou(); val antes = p.s; p.diz(fala); val nome = "$onde, $fala: ${p.fala}"
@@ -357,24 +364,59 @@ class OPixInteiroTest {
                 val porConfirmar = onde in setOf("no pagamento", "no resumo", "na observação")
                 assertEquals(nome, !porConfirmar, "pix@cantinadavila.exemplo" in p.fala!!)
                 if (porConfirmar) assertTrue(nome, p.fala!!.startsWith("A chave deste pedido novo vai na próxima mensagem, assim que você confirmar. Para a chave do pedido #14, mande 0 e depois *chave*."))
-                foiParaACasa("$onde, $fala e a chave dele", p.diz(chaveDele.first()), itens)
+                respondeuAoConvite("$onde, $fala e a chave dele", p.diz(chaveDele.first()), itens)
             }
-            foiParaACasa("$onde, manda o pix", convidou().diz("manda o pix"), itens)
+            respondeuAoConvite("$onde, manda o pix", convidou().diz("manda o pix"), itens)
             for (fala in listOf("sim", "isso", "já fiz")) {
                 val p = convidou(); val antes = p.s; p.diz(fala); val nome = "$onde, $fala: ${p.fala}"
                 // No resumo ele gravaria o segundo pedido, e na observação iria para o papel da cozinha.
-                if (antes.step == OrderStep.MAIN_MENU || onde in setOf("no resumo", "resumo no cartão", "na observação") || fala == "já fiz" && antes.step == OrderStep.PEDIDO) foiParaACasa(nome, p, itens)
+                if (antes.step == OrderStep.MAIN_MENU || onde in setOf("no resumo", "resumo no cartão", "na observação") || fala == "já fiz" && antes.step == OrderStep.PEDIDO) respondeuAoConvite(nome, p, itens)
                 else if (onde != "apagando os dados") { assertEquals(nome, OrderStep.PEDIDO, p.s.step); assertEquals(nome, itens, p.s.pedido.montagem.carrinho.size) }
             }
         }
-        for (onde in listOf("no menu", "guardado no Pix")) for (fala in listOf("sim, manda o pix", "isso, pode mandar o pix")) { val p = doisPix(telas().getValue(onde)()).diz("meu pedido"); foiParaACasa("$onde, $fala", p.diz(fala), p.s.pedido.montagem.carrinho.size) }
+        for (onde in listOf("no menu", "guardado no Pix")) for (fala in listOf("sim, manda o pix", "isso, pode mandar o pix")) { val p = doisPix(telas().getValue(onde)()).diz("meu pedido"); respondeuAoConvite("$onde, $fala", p.diz(fala), p.s.pedido.montagem.carrinho.size) }
     }
 
     /** O recado da recusa saiu pelo aplicativo e a conversa está no começo: ainda não houve convite do robô, e vale o mesmo. */
     @Test fun recadoDaRecusaComOutroPixAbertoValeComoConvite() {
-        for (fala in chaveDele + listOf("sim", "manda o pix")) foiParaACasa(fala, doisPix(parado(OrderStep.START)).diz(fala), 0)
+        for (fala in chaveDele + listOf("sim", "manda o pix")) respondeuAoConvite(fala, doisPix(parado(OrderStep.START)).diz(fala), 0)
         assertEquals("pix@cantinadavila.exemplo", doisPix(parado(OrderStep.START)).diz("manda a chave").fala)
         assertTrue("passadas 2 horas o sim não é resposta", doisPix(parado(OrderStep.START), haMinutos = 121).diz("sim").s.step != OrderStep.HANDOFF)
+    }
+
+    /** "Sim" quase nunca vem sozinho. No resumo o resto virava "não entendi", e na observação ia para o papel da cozinha. */
+    @Test fun simComMaisPalavrasTambemRespondeAoConvite() {
+        val onde = listOf("no menu", "pedido confirmado", "guardado no Pix", "no resumo", "resumo no cartão", "na observação")
+        fun convidou(tela: String) = doisPix(telas().getValue(tela)()).diz("meu pedido")
+        val dizemSim = listOf(
+            "sim", "sim, pode devolver", "sim, me devolve", "Sim! Pode me devolver o valor, por favor", "sim, devolve no 34 99999-0000", "sim, manda o pix", "já, manda o pix", "já fiz, manda o pix",
+            "aham, manda o pix", "uhum, pode mandar o pix", "ok, sim, manda o pix", "sim, qual a chave?", "já, manda a chave", "pode devolver", "me devolve o dinheiro",
+        )
+        val perdidas = onde.associateWith { tela -> dizemSim.filter { convidou(tela).diz(it).s.step != OrderStep.HANDOFF } }.filterValues { it.isNotEmpty() }
+        assertEquals("viraram outra coisa", emptyMap<String, List<String>>(), perdidas)
+        for (tela in onde) {
+            val itens = convidou(tela).s.pedido.montagem.carrinho.size
+            for (fala in dizemSim) respondeuAoConvite("$tela, $fala", convidou(tela).diz(fala), itens)
+            // Quem só concorda e pede a chave quer pagar o #14, e quem escreve "já manda" está com pressa.
+            for (fala in listOf("ok, manda a chave", "já manda a chave")) { val p = convidou(tela).diz(fala); assertTrue("$tela, $fala: ${p.fala}", p.s.step != OrderStep.HANDOFF && ("pix@cantinadavila.exemplo" in p.fala!! || "a chave" in p.fala!!.lowercase())) }
+        }
+        // Com o pedido no Pix não há troco: o robô diz isso, e a conversa não para.
+        for (recado in listOf("sem cebola, pode devolver o troco em moeda", "sim, pode devolver o troco em moeda")) { val p = convidou("na observação").diz(recado); assertEquals("$recado: ${p.fala}", OrderStep.PEDIDO, p.s.step); assertTrue(p.fala, "não tem troco" in p.fala!!) }
+        for (recado in listOf("sem cebola, pode devolver a sacola depois", "sim, pode devolver a sacola depois", "sim, sem cebola")) {
+            val p = convidou("na observação").diz(recado); assertEquals("$recado: ${p.fala}", OrderStep.PEDIDO, p.s.step); assertEquals("$recado: ${p.fala}", recado, p.s.pedido.observacao)
+        }
+        // Sem convite, "sim, pode devolver" na observação não responde a nada que o robô perguntou.
+        assertEquals("sim, pode devolver", comPix(noResumo("Pix").diz("2")).diz("sim, pode devolver").s.pedido.observacao)
+    }
+
+    /** Só o #13, cancelado, e o segundo por confirmar: o recado diz o número, e que o novo não foi. */
+    @Test fun respostaAoConviteSemOutroAbertoTambemDizQueONovoNaoFoi() {
+        for (tela in listOf("no resumo", "na observação", "no carrinho", "no pagamento")) for (fala in if (tela == "no resumo" || tela == "na observação") listOf("sim", "sim, pode devolver", "manda o pix", "já paguei") else listOf("34999990000", "manda o pix", "já paguei")) {
+            val p = doisPix(telas().getValue(tela)()).apply { abertos = emptyList(); s = s.copy(convidouPix = true) }.diz(fala)
+            assertEquals("$tela, $fala", OrderStep.HANDOFF, p.s.step); assertEquals("$tela, $fala", listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)), p.d.effects)
+            assertEquals("$tela, $fala", "Avisei a casa para ler sua mensagem sobre o pedido #13.\n\n$naoFoiEnviado\n\nPara voltar ao atendimento automático, mande 0.", p.fala)
+        }
+        assertEquals("sem carrinho", "Avisei a casa para ler sua mensagem sobre o pedido #13.\n\nPara fazer outro pedido, mande 0.", doisPix(parado(OrderStep.MAIN_MENU)).apply { abertos = emptyList(); s = s.copy(convidouPix = true) }.diz("sim").fala)
     }
 
     /** A foto que responde ao convite é do #13: dizer "recebi, a casa vai liberar o #14" apagaria o dinheiro a devolver. */
