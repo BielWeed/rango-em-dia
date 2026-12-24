@@ -7,13 +7,13 @@ rolaate() { local i; for i in 1 2 3 4 5 6 7 8 9 10; do if textos | grep -q "text
 ja() { echo "  > $1 (na hora)"; diz $n "$G" "$1" | cut -c10-1100; }
 folha() { abre; rolaate "$1"; toca "$1[^\"]*"; sleep 4; }
 echo "=== A: resposta em menos de 2 segundos, do oi ate o carrinho"; quem 82 "Rui Rapido"; d "oi"; ja "Rui"; tem "O que vai ser hoje" "nome mandado na hora"
-ja "1"; ja "2"; tem "Coca" "duas escolhas na hora"
+ja "1"; ja "2"; nao "Subtotal" "resposta antes de 2 s nao escolhe, repete a pergunta"; d "2"; tem "Coca" "com a pergunta na tela, a escolha vale"
 echo "=== B: frase inteira no menu principal"; quem 83 "Frase Teste"; d "oi"; d "Frase"; d "0"; d "quero 2 marmitas pra pagar no pix"; tem "O que vai ser hoje" "frase no menu abre o cardapio"
 echo "=== C: saude, nome com ? e promocao"; quem 84 "Sara Saude"; d "oi"; d "Sara"; d "tem glúten?"; tem "alergia ou restrição alimentar" "gluten chama uma pessoa"
-quem 85 "Nome Teste"; d "oi"; d "Nome"; e Marmitas Lanches; d "Burger?"; tem "Para escolher, mande o número" "nome com ? so ensina o numero"; nao "Subtotal" "nome com ? nao entra no carrinho"
-quem 86 "Promo Teste"; coca "Promo"; e "Fechar pedido" Entregar Centro; d "tem promoção?"; tem "não sei responder" "promocao no endereco nao vira rua"; nao "Está certo" "nao pede para conferir a frase"
+quem 85 "Nome Teste"; d "oi"; d "Nome"; e Marmitas Lanches; d "Burger?"; tem "Para seguir, mande o número" "nome com ? so ensina o numero"; nao "Subtotal" "nome com ? nao entra no carrinho"
+quem 86 "Promo Teste"; coca "Paula"; e "Fechar pedido" Entregar Centro; d "tem promoção?"; tem "Sobre promoção e desconto" "promocao no endereco nao vira rua"; nao "Está certo" "nao pede para conferir a frase"
 d "Rua da Feira, 30"; tem "Rua da Feira, 30" "endereco de verdade entra"
-echo "=== D: a casa tira o bairro e a retirada com o cliente no meio do pedido"; quem 87 "Bairro Teste"; coca "Bairro"; e "Fechar pedido" Entregar Centro; d "Rua do Forno, 20"; e "Está certo" Pix; tem "Confirmar" "resumo"
+echo "=== D: a casa tira o bairro e a retirada com o cliente no meio do pedido"; quem 87 "Bairro Teste"; coca "Bento"; e "Fechar pedido" Entregar Centro; d "Rua do Forno, 20"; e "Está certo" Pix; tem "Confirmar" "resumo"
 MIN=$(q 'select minOrderCents from store_settings'); q 'update store_settings set minOrderCents=9000'; d "1"; tem "Falta" "abaixo do minimo volta ao carrinho"
 q "update store_settings set minOrderCents=$MIN"; RET=$(q 'select retiradaAtiva from restaurante'); q 'update restaurante set retiradaAtiva=0'; q "update neighborhoods set active=0 where name='Centro'"; echo "  retirada era $RET, minimo era $MIN"
 e "Fechar pedido"; tem "bairro" "pergunta o bairro em vez de cair"; quem 88 "Outro Cliente"; d "oi"; d "Outro"; tem "O que vai ser hoje" "o cliente seguinte e atendido"
@@ -21,5 +21,8 @@ q "update restaurante set retiradaAtiva=$RET"; q "update neighborhoods set activ
 echo "=== E: depois da entrega"; quem 89 "Duda Depois"; coca "Duda"; e "Fechar pedido" Entregar Centro; d "Rua do Sino, 5"; e "Está certo" "Dinheiro, sem troco" Confirmar; NP=$(q 'select max(orderNumber) from orders'); st() { q "select status from orders where orderNumber=$NP"; }
 folha "Duda"; toca "Aceitar[^\"]*"; sleep 4; igual "$(st)" "ACCEPTED" "Aceitar"; if ! textos | grep -q 'text="Saiu para entrega"'; then folha "Duda"; fi; toca "Saiu para entrega"; sleep 4
 if ! textos | grep -q 'text="Entregue"'; then folha "Duda"; fi; toca "Entregue"; sleep 4; igual "$(st)" "DELIVERED" "Entregue"
-d "não chegou ainda"; tem "consta como entregue" "entregue e nao chegou chama a casa"; ANTES=$(npd); d "eu tinha pedido sem cebola"; nao "O que vai ser hoje" "queixa nao abre o cardapio"; igual "$(npd)" "$ANTES" "nenhum pedido novo"
+d "não chegou ainda"; tem "visei a casa" "entregue e nao chegou chama a casa"; ANTES=$(npd); d "eu tinha pedido sem cebola"; nao "O que vai ser hoje" "queixa nao abre o cardapio"; igual "$(npd)" "$ANTES" "nenhum pedido novo"
+d "0"; d "cobraram a coca sem o desconto"; tem "visei a casa" "queixa de desconto depois da entrega chama a casa"
+echo "=== F: quem viu no Instagram, e a mais barata"; quem 90 "Vera Insta"; d "oi, vi no instagram, queria fazer um pedido"; nao "Sobre promoção" "vi no instagram nao fala de promocao"; d "Vera"; d "0"
+d "qual a marmita mais barata?"; tem "O que vai ser hoje" "a mais barata abre o cardapio"; tem "Sobre promoção" "com a linha da promocao"
 falhas
