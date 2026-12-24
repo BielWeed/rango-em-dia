@@ -29,7 +29,7 @@ private val PESSOA = Regex("\\b(falar com|atendente|alguem (ai|pode|me)|humano|g
 /** Contratação, fiscal e comercial vão para a casa mesmo com "tem", "qual" ou "manda" na frase. "Trabalham com" fica de fora, e "marmita pro meu trabalho" é pedido. */
 private val ASSUNTO_DA_CASA = Regex(
     "\\b(vagas? (de|para|pra|na) (emprego|trabalho|trabalhar|motoboy|entregador\\w*|cozinheir\\w*|cozinha|atendente|garco\\w*|caixa|auxiliar|ajudante|chapeiro|balconista|freela\\w*|diarista)|" +
-        "empregos?|curriculos?|(quero|queria|gostaria de|posso|para|pra) trabalhar (ai|aqui|com voces|com vcs|de|como|na|no)|(procur\\w+|precis\\w+ de) (um )?trabalho|notas? fisca(l|is)|boletos?|fornecedor(es|as?)?|representantes?)\\b",
+        "empregos?|curriculos?|contrat(ando|am|ar|acao)|precis(a|am|ando) de (um |uma )?(motoboy|entregador\\w*|cozinheir\\w*|garco\\w*|ajudante|atendente)|(quero|queria|gostaria de|posso|para|pra) trabalhar (ai|aqui|com voces|com vcs|de|como|na|no)|(procur\\w+|precis\\w+ de) (um )?trabalho|notas? fisca(l|is)|boletos?|fornecedor(es|as?)?|representantes?)\\b",
 )
 private val NEGA = Regex("\\b(nao|cancel\\w*|desist\\w*|reclam\\w*|problema)\\b")
 

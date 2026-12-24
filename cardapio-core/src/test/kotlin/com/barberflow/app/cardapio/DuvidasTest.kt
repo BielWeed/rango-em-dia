@@ -182,6 +182,9 @@ class DuvidasTest {
         val assuntosDaCasa = listOf(
             "tem vaga de emprego?",
             "tem vaga pra motoboy?",
+            "bom dia, voces estao contratando?",
+            "voces contratam cozinheiro?",
+            "ta precisando de motoboy?",
             "procuro emprego",
             "posso mandar meu curriculo?",
             "quero trabalhar com voces",
