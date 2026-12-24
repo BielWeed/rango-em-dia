@@ -229,6 +229,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val passou = emAndamento(ctx).any { atrasado(it, loja) }
         val semCarrinho = s.pedido.montagem.carrinho.isEmpty()
         val noPix = emAndamento(ctx).any { it.paymentMethod == PaymentMethod.PIX }
+        val falaDoPix = noPix && falaEmPagar(dito)
         // As regras de cobrança e de compra falam de marmita: aqui o pastel, a esfirra e o açaí da casa viram uma. O resto lê como ele escreveu.
         val prato = comoMarmita(dito, loja)
         return when {
@@ -252,9 +253,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             aberto == null && ctx.cancelado != null && respondeAoCancelamento(s, dito, ctx.cancelado, ctx.now) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
             aberto == null -> if (entregue != null && recadoDepoisDaEntrega(dito, loja)) pessoa(s, TextosDaCasa.PESSOA) else null
             // Num pedido no Pix, quem confere o dinheiro é a casa. O robô diz a situação do pedido, e nunca que o pagamento caiu.
-            noPix && dizQuePagou(dito) && !naoQuerComMaisCoisa(dito) -> situacaoEAviso(s, ctx, loja)
+            noPix && dizQuePagou(dito) && !naoQuerComMaisCoisa(dito) -> situacaoEAviso(s, ctx, loja, doPix = true)
             // Antes de "vai demorar?": responder a situação e engolir "troca o endereço" faria a entrega ir para a rua errada.
-            mudaOPedidoFeito(dito, loja) -> if (semCarrinho && SITUACAO.containsMatchIn(prato)) situacaoEAviso(s, ctx, loja) else recado(s, ctx)
+            mudaOPedidoFeito(dito, loja) -> if (semCarrinho && SITUACAO.containsMatchIn(prato)) situacaoEAviso(s, ctx, loja, falaDoPix) else recado(s, ctx)
             // "E minha marmita?" sozinho pergunta do pedido: segue até a situação, abaixo.
             !soPerguntaDoPedido(prato) && corrigeOPrato(dito, loja) -> recado(s, ctx)
             (if (semCarrinho) pedeOutroPedido(dito, loja) else PEDIR.containsMatchIn(dito)) -> null
@@ -278,7 +279,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                 pessoa(s, TextosDaCasa.atrasado(situacao(pronto ?: requireNotNull(paraBuscar), loja)))
             semCarrinho && perguntaOValor(dito) -> valorDoPedido(s, dito, ctx, loja)
             // "Já saiu? é apto 32": a situação responde a primeira parte, e a outra só a casa pode ler.
-            SITUACAO.containsMatchIn(prato) || soPerguntaDoPedido(prato) -> if ((noPix && falaEmPagar(dito)) || (semCarrinho && trazOutroAssunto(prato))) situacaoEAviso(s, ctx, loja) else meuPedido(s, ctx, loja)
+            SITUACAO.containsMatchIn(prato) || soPerguntaDoPedido(prato) -> if (falaDoPix || (semCarrinho && trazOutroAssunto(prato))) situacaoEAviso(s, ctx, loja, falaDoPix) else meuPedido(s, ctx, loja)
             // "E a entrega?", "vão entregar hoje?", "pedido 12?": a mensagem inteira pergunta do pedido, no prazo ou não.
             (passou && cobraNoAtraso(dito, prato, loja)) || (semCarrinho && COBRA_CURTA.matches(dito)) -> meuPedido(s, ctx, loja)
             cobraComUmaPalavra(s, dito, ctx, loja) -> meuPedido(s, ctx, loja)
@@ -301,8 +302,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     /** Chama a casa para ler o recado. Com mais de um pedido aberto, o robô não sabe de qual ele fala, e não diz. */
     private fun recado(s: OrderConversationState, ctx: OrderTurnContext): OrderDecision.Reply = pessoa(s, TextosDaCasa.recado(emAndamento(ctx).singleOrNull()?.orderNumber))
 
-    private fun situacaoEAviso(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply =
-        pessoa(s, TextosDaCasa.atrasado(situacoes(emAndamento(ctx), loja).joinToString("\n\n")))
+    private fun situacaoEAviso(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno, doPix: Boolean = false): OrderDecision.Reply =
+        pessoa(s, TextosDaCasa.atrasado(situacoes(emAndamento(ctx), loja, doPix).joinToString("\n\n")))
 
     /** Com um só Pix aberto, a chave e o valor. Dois, ou a pergunta do Pix num pedido em dinheiro ou cartão: quem responde é a casa. */
     private fun valorDoPedido(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
@@ -727,7 +728,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         }
     }
 
-    private fun situacoes(abertos: List<Order>, loja: LojaNoTurno): List<String> = abertos.take(MAX_PEDIDOS).map { situacao(it, loja) } +
+    private fun situacoes(abertos: List<Order>, loja: LojaNoTurno, doPix: Boolean = false): List<String> = abertos.take(MAX_PEDIDOS).map { situacao(it, loja, doPix) } +
         (if (abertos.size > MAX_PEDIDOS) listOf("E mais ${abertos.size - MAX_PEDIDOS} em andamento.") else emptyList())
 
     /** "Que horas vocês fecham?" de quem espera um pedido atrasado: o horário, a situação e como chamar a casa. Sem calar o robô. */
@@ -750,9 +751,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         return aCasaDeve(o) && passouMs > 0 && (!ateHaPouco || passouMs <= RECADO_NO_ATRASO_MS)
     }
 
-    private fun situacao(o: Order, loja: LojaNoTurno): String {
+    /** [doPix]: ele acabou de falar do pagamento, e "Recebido" se leria como "Pix recebido". */
+    private fun situacao(o: Order, loja: LojaNoTurno, doPix: Boolean = false): String {
         val onde = when (o.status) {
-            OrderStatus.NEW -> "Recebido. A casa vai conferir."
+            OrderStatus.NEW -> if (!doPix) "Recebido. A casa vai conferir." else if (o.paymentMethod == PaymentMethod.PIX) "Seu pedido chegou. Quem confere o Pix é a casa." else "Seu pedido chegou. A casa vai conferir."
             OrderStatus.ACCEPTED -> "Em preparo."
             OrderStatus.OUT_FOR_DELIVERY -> if (o.recebimento == Recebimento.RETIRADA) "Pronto para retirar." else "Saiu para entrega."
             OrderStatus.DELIVERED -> "Entregue."

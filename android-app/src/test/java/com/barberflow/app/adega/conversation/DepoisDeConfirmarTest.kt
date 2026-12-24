@@ -160,7 +160,10 @@ class DepoisDeConfirmarTest {
         for ((nome, casa) in casas) for (lugar in lugares) for (estado in estados) for (fala in pagou) {
             val r = diz(fala, lugar, casa, listOf(pedido(casa, estado, PaymentMethod.PIX)))
             val certo = r.chamou && r.fala.startsWith("*Pedido #14*\n") && "Avisei a casa, e alguém vai responder por aqui." in r.fala
-            if (!certo || Regex("caiu|confirmad|pagamento|recebemos").containsMatchIn(r.fala.lowercase())) erradas += "$fala [$nome $lugar $estado] ${r.fala.take(60)}"
+            // "Recebido" logo depois de "já fiz o Pix" se lê como "Pix recebido".
+            val promete = Regex("caiu|confirmad|pagamento|recebemos|recebid").containsMatchIn(r.fala.lowercase())
+            val novo = estado != OrderStatus.NEW || r.fala.startsWith("*Pedido #14*\nSeu pedido chegou. Quem confere o Pix é a casa.\n")
+            if (!certo || promete || !novo) erradas += "$fala [$nome $lugar $estado] ${r.fala.take(60)}"
         }
         assertTrue("${erradas.size} de ${pagou.size * 27}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
         // Com um Pix e outro em dinheiro, também; atrasado, continua chamando.
@@ -193,6 +196,14 @@ class DepoisDeConfirmarTest {
             for (lugar in lugares) assertFalse(fala, diz(fala, lugar, abertos = listOf(pedido(Casa(), OrderStatus.OUT_FOR_DELIVERY))).chamou)
         }
         for (lugar in lugares) for (estado in estados) assertTrue(diz("pedi uma coca, veio um guaraná", lugar, abertos = listOf(pedido(Casa(), estado))).chamou)
+    }
+
+    /** Dois pedidos, um no Pix e outro não, e a pergunta da situação que cita o Pix: nenhuma resposta deste ramo se lê como "Pix recebido". */
+    @Test fun quemFalaDoPixNuncaLeQueFoiRecebido() {
+        for (lugar in lugares) for (um in estados) for (outro in estados) for (forma in PaymentMethod.values()) for (fala in listOf("já fiz o pix", "paguei", "já saiu? o pix tá no nome da minha mãe", "vai demorar? já mandei o comprovante")) {
+            val r = diz(fala, lugar, abertos = listOf(pedido(Casa(), um, PaymentMethod.PIX), pedido(Casa(), outro, forma, numero = 15)))
+            assertTrue("$lugar $um $outro $forma $fala: ${r.fala}", r.chamou && !Regex("caiu|confirmad|recebemos|recebid").containsMatchIn(r.fala.lowercase()))
+        }
     }
 
     /** O prato de cada casa vale o mesmo que a marmita: mesma resposta, mesmo passo, mesmo aviso. */
