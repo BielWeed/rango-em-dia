@@ -26,7 +26,7 @@ internal object OrderMessages {
         val items = order.items.map { item ->
             val linha = PedidoCodec.decodeLinha(item.detailsJson)
             val detalhes = linha?.let { l -> preparoDaLinha(l).map { if (it.troca) "*${it.texto}*" else it.texto } } ?: listOf(plain(item.variantLabelSnapshot)).filter { it.isNotEmpty() }
-            (listOf("*${item.quantity}x ${plain(item.productNameSnapshot)}*") + detalhes).joinToString("\n")
+            (listOf("*${item.quantity}x ${plain(nomeEscrito(item))}*") + detalhes).joinToString("\n")
         }
         val note = noteOf(o.observacao)?.let { "*OBS: $it*" }
         return (listOf(listOfNotNull(header, para).joinToString("\n")) + items + listOfNotNull(note)).joinToString("\n\n")
@@ -264,7 +264,7 @@ internal object OrderMessages {
         append("• ")
         append(item.quantity)
         append("x ")
-        append(product)
+        append(nomeEscrito(item))
         if (!isRedundantVariant(product, variant)) {
             append(" (")
             append(variant)

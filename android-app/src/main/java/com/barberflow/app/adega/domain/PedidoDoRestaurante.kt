@@ -61,7 +61,10 @@ suspend fun GavetaDePedidos.gravarPedido(chave: String, clientId: String, conver
     return ResultadoDaGravacao.Gravado(gravado.order, novo = true)
 }
 
-/** Tudo o que o cliente vê no resumo. Diferença em qualquer ponto é outro pedido, e outro pedido nunca se perde em silêncio. */
+/**
+ * Tudo o que o cliente vê no resumo. Diferença em qualquer ponto é outro pedido, e outro pedido nunca se perde em silêncio. Menos a categoria do
+ * nome repetido: a gravação refaz a linha com o cardápio de agora, e a mesma confirmação mandada de novo ainda traz a linha de antes.
+ */
 private fun mesmoPedido(gravado: OrderWithItems, clientId: String, p: Pedido): Boolean {
     val o = gravado.order
     val linhas = p.montagem.carrinho
@@ -70,9 +73,11 @@ private fun mesmoPedido(gravado: OrderWithItems, clientId: String, p: Pedido): B
         o.recebimento == p.recebimento && o.neighborhoodId == p.bairroId.takeIf { entrega } && o.deliveryAddress == p.endereco.takeIf { entrega }.orEmpty() &&
         o.paymentMethod == p.pagamento?.let(::formaDe) && o.cashChangeForCents == p.trocoCents && o.observacao == p.observacao && gravado.items.size == linhas.size &&
         gravado.items.zip(linhas).all { (item, linha) ->
-            PedidoCodec.decodeLinha(item.detailsJson) == linha && item.quantity == linha.quantidade && item.unitPriceCents == linha.unidadeCents
+            PedidoCodec.decodeLinha(item.detailsJson)?.semCategoria() == linha.semCategoria() && item.quantity == linha.quantidade && item.unitPriceCents == linha.unidadeCents
         }
 }
+
+private fun LinhaDoCarrinho.semCategoria() = copy(retrato = retrato.copy(categoria = null))
 
 private fun formaDe(p: Pagamento) = when (p) { Pagamento.PIX -> PaymentMethod.PIX; Pagamento.CARTAO -> PaymentMethod.CARD; Pagamento.DINHEIRO -> PaymentMethod.CASH }
 

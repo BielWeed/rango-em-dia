@@ -325,7 +325,7 @@ internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: Zone
     val details = order.items.map { item -> PedidoCodec.decodeLinha(item.detailsJson)?.let(::preparoDaLinha).orEmpty() }
     val lines = buildList {
         order.items.forEachIndexed { i, item ->
-            val label = if (details[i].isEmpty()) formatCardItemLine(item) else "${item.quantity}× ${item.productNameSnapshot.trim()}"
+            val label = if (details[i].isEmpty()) formatCardItemLine(item) else "${item.quantity}× ${nomeEscrito(item)}"
             add(label to AdegaMoney.format(item.lineTotalCents))
         }
         val neighborhood = o.neighborhoodName.trim()
@@ -500,6 +500,10 @@ private fun formatClockTime(epochMs: Long, zone: ZoneId): String {
     return "$hour:$minute"
 }
 
+/** "Carne (Pastéis)": a categoria só vem gravada quando a casa repete o nome noutra categoria. */
+internal fun nomeEscrito(item: OrderItem): String =
+    item.productNameSnapshot.trim() + PedidoCodec.decodeLinha(item.detailsJson)?.retrato?.categoria?.let { " ($it)" }.orEmpty()
+
 /** As escolhas do item, escritas agora a partir da linha gravada: o pedido antigo sai como o novo. A linha que não abre fica com o texto da época. */
 internal fun detalheEscrito(item: OrderItem): String =
     (PedidoCodec.decodeLinha(item.detailsJson)?.let { detalheDaLinha(it).orEmpty() } ?: item.variantLabelSnapshot).trim()
@@ -510,7 +514,7 @@ private fun formatCardItemLine(item: OrderItem): String = buildString {
     append(item.quantity)
     append('×')
     append(' ')
-    append(product)
+    append(nomeEscrito(item))
     if (!isRedundantVariantLabel(product, variant)) {
         append(" · ")
         append(variant)

@@ -201,6 +201,7 @@ object PedidoCodec {
         .put("itemId", l.itemId).put("cardapioId", l.cardapioId).put("escolhas", escolhas(l.escolhas))
         .put("quantidade", l.quantidade).put("unidadeCents", l.unidadeCents)
         .put("nome", l.retrato.nome).put("alcool", l.retrato.alcool).put("temEtapas", l.retrato.temEtapas)
+        .seTiver("categoria", l.retrato.categoria)
         .put("detalhes", JSONArray().also { a -> l.retrato.detalhes.forEach { a.put(detalhe(it)) } })
         .put("retiraveis", JSONArray().also { a -> l.retrato.retiraveis.forEach { a.put(JSONObject().put("chave", it.chave).put("nome", it.nome).seTiver("de", it.de)) } })
 
@@ -217,6 +218,8 @@ object PedidoCodec {
             retiraveis = j.lista("retiraveis").objetos().map { Retiravel(it.texto("chave"), it.texto("nome"), it.textoOuNulo("de")) },
             alcool = j.sim("alcool"),
             temEtapas = j.sim("temEtapas"),
+            // Só existe quando o nome se repete na casa: linha gravada antes dela não tem o campo.
+            categoria = j.textoOuNulo("categoria"),
         ),
     )
 

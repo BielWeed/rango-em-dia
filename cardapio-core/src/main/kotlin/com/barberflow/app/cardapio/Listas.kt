@@ -79,6 +79,21 @@ internal class Listas(private val casa: CasaNoTurno) {
     fun opcaoTemAlcool(id: String): Boolean = daCasa(id)?.alcool == true
     private fun daCasa(opcaoId: String) = c.opcoes.firstOrNull { it.id == opcaoId }?.let { o -> c.lista.firstOrNull { it.id == o.opcaoDaCasaId } }
 
+    /** Sem acento, maiúscula nem enfeite: a casa escreve o mesmo nome de vários jeitos. */
+    private fun chave(nome: String) = nomeSimples(limpo(nome)).ifEmpty { limpo(nome) }
+
+    /** Nomes que aparecem em duas categorias de nomes diferentes, no que está ligado na casa em qualquer cardápio e dia. */
+    private val nomesRepetidos: Set<String> by lazy {
+        val cardapios = c.cardapios.filter { it.ativo }.map { it.id }.toSet()
+        val categorias = c.categorias.filter { it.ativa }.filter { it.cardapioId in cardapios }.associate { it.id to chave(it.nome) }
+        c.itens.filter { it.ativo }.mapNotNull { i -> categorias[i.categoriaId]?.let { chave(i.nome) to it } }.distinct()
+            .groupingBy { it.first }.eachCount().filterValues { it > 1 }.keys
+    }
+
+    /** A categoria do item, só quando o nome sozinho não diz qual é: "Carne" em Pastéis e em Esfirras. */
+    fun categoriaADizer(item: Item): String? =
+        if (chave(item.nome) !in nomesRepetidos) null else c.categorias.firstOrNull { it.id == item.categoriaId }?.nome?.let(::limpo)?.ifEmpty { null }
+
     fun aVenda(itemId: String, dia: LocalDate = hoje): ItemAVenda? = (situacao(c, itemId, dia) as? Situacao.AVenda)?.item
     fun itemDe(m: Montagem, r: Rascunho): ItemAVenda? = aVenda(r.itemId, casa.diaDe(m, r.cardapioId))
 
@@ -479,7 +494,7 @@ internal class Listas(private val casa: CasaNoTurno) {
     }
 
     private fun ingredientes(m: Montagem): Desenho? {
-        val nome = m.rascunho?.let { nomeDoItem(it.itemId) } ?: m.linha?.let(m.carrinho::getOrNull)?.retrato?.nome ?: return null
+        val nome = m.rascunho?.let { nomeDoItem(it.itemId) } ?: m.linha?.let(m.carrinho::getOrNull)?.retrato?.nomeEscrito ?: return null
         val retiraveis = retiraveisAgora(m).ifEmpty { return null }
         val marcados = retiraveis.filter { it.chave in m.marcados }
         val iguais = if (m.rascunho == null) m.linha?.let(m.carrinho::getOrNull)?.quantidade ?: 1 else 1
@@ -502,7 +517,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         val etapas = etapasParaRepetir(m).ifEmpty { return null }
         return Desenho(
             etapas.map { Opcao("etapa:${it.etapa.id}", maiuscula(limpo(it.etapa.nome))) } + verCarrinho(m),
-            titulo = "${limpo(alvo.retrato.nome)}: o que quer mudar?",
+            titulo = "${limpo(alvo.retrato.nomeEscrito)}: o que quer mudar?",
         )
     }
 }

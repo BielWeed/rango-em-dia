@@ -145,7 +145,21 @@ fun texto(mudanca: Mudanca): String = Avisos.mudanca(mudanca)
 // ---- A linha do pedido
 
 /** "3x Esfirra de carne, R$ 21,00"; com uma unidade, sem o "1x". */
-fun tituloDaLinha(l: LinhaDoCarrinho): String = (if (l.quantidade > 1) "${l.quantidade}x " else "") + "${limpo(l.retrato.nome)}, ${reais(l.totalCents)}"
+fun tituloDaLinha(l: LinhaDoCarrinho): String = titulo(l, limpo(l.retrato.nomeEscrito))
+
+private fun titulo(l: LinhaDoCarrinho, nome: String): String = (if (l.quantidade > 1) "${l.quantidade}x " else "") + "$nome, ${reais(l.totalCents)}"
+
+/** O título em até [max] letras. Com a categoria no nome, o corte não leva nem ela nem o preço. */
+private fun tituloCortado(l: LinhaDoCarrinho, max: Int): String =
+    if (l.retrato.categoria == null) cortado(tituloDaLinha(l), max) else titulo(l, nomeCortado(l.retrato, max - titulo(l, "").length))
+
+/** O nome em até [max] letras. O corte sai do nome: é a categoria que separa uma "Carne" da outra. */
+private fun nomeCortado(r: Retrato, max: Int): String {
+    val inteiro = limpo(r.nomeEscrito)
+    if (inteiro.length <= max || r.categoria == null) return cortado(inteiro, max)
+    val categoria = " (${cortado(limpo(r.categoria), 40)})"
+    return cortado(limpo(r.nome), max - categoria.length) + categoria
+}
 
 /** "Metade calabresa SEM cebola, metade frango." · "Com ovo e queijo a mais. SEM tomate." · `null` = nada a dizer. */
 fun detalheDaLinha(l: LinhaDoCarrinho): String? = partes(l).let { frases -> if (frases.isEmpty()) null else frases.joinToString(" ") { "${maiuscula(it)}." } }
@@ -235,20 +249,21 @@ private fun maiorDetalheQueCabe(max: Int, teto: Int = TETO_LINHAS, montar: (Int)
 internal fun linhasDoResumo(linhas: List<LinhaDoCarrinho>): List<String> {
     val inteiras = linhas.map { l ->
         val p = partes(l).joinToString(", ")
-        val nome = "${l.quantidade}x ${limpo(l.retrato.nome)}"
-        if (p.isEmpty()) cortado(nome, 90) else "$nome: $p"
+        if (p.isEmpty()) nomeNoResumo(l) else "${l.quantidade}x ${limpo(l.retrato.nomeEscrito)}: $p"
     }
     if (inteiras.sumOf { it.length + 1 } <= TETO_LINHAS) return inteiras
-    val preparadas = linhas.map { l -> cortado("${l.quantidade}x ${limpo(l.retrato.nome)}", 90) to partes(l, semPrimeiro = true).joinToString(", ") }
+    val preparadas = linhas.map { l -> nomeNoResumo(l) to partes(l, semPrimeiro = true).joinToString(", ") }
     val max = preparadas.maxOfOrNull { it.second.length } ?: 0
     return maiorDetalheQueCabe(max) { detalhe ->
         preparadas.map { (nome, p) -> if (p.isEmpty()) nome else "$nome: ${cortado(p, detalhe)}" }
     } ?: preparadas.map { it.first }
 }
 
+private fun nomeNoResumo(l: LinhaDoCarrinho): String = "${l.quantidade}x ".let { it + nomeCortado(l.retrato, 90 - it.length) }
+
 /** Carrinho grande sem destaque: mantém um detalhe curto (com o "SEM ..." primeiro) enquanto couber; só tira o detalhe se não couber. */
 internal fun linhasDoCarrinho(linhas: List<LinhaDoCarrinho>): List<String> {
-    val preparadas = linhas.map { l -> cortado(tituloDaLinha(l), 110) to partes(l, semPrimeiro = true).joinToString(", ") }
+    val preparadas = linhas.map { l -> tituloCortado(l, 110) to partes(l, semPrimeiro = true).joinToString(", ") }
     val max = minOf(160, preparadas.maxOfOrNull { it.second.length } ?: 0)
     return maiorDetalheQueCabe(max) { detalhe ->
         preparadas.map { (titulo, p) -> if (p.isEmpty()) titulo else "$titulo: ${cortado(p, detalhe)}" }

@@ -188,6 +188,22 @@ class OrderPresentationTest {
         assertEquals("R$ 89,90", card.totalText)
     }
 
+    /** Pastel e esfirra de carne, com uma pergunta de sim ou não, do jeito que ficam gravados. */
+    @Test
+    fun `card and sheet tell the repeated name by its category and the bare answer by its question`() {
+        val base = pngOrder24(); val now = epochMs(thursday, 21, 40)
+        fun item(id: String, categoria: String, pergunta: Boolean) = base.items[1].copy(
+            id = id, productNameSnapshot = "Carne", variantLabelSnapshot = if (pergunta) "Sim." else "",
+            detailsJson = """{"itemId":"$id","cardapioId":"c","escolhas":{"porEtapa":{},"sem":[]},"quantidade":1,"unidadeCents":1400,"nome":"Carne","categoria":"$categoria","alcool":false,"temEtapas":$pergunta,"detalhes":[""" +
+                (if (pergunta) """{"etapaId":"t","etapa":"Quer talher?","jeito":"LISTA","opcoes":[{"id":"s","nome":"Sim"}]}""" else "") + """],"retiraveis":[]}""",
+        )
+        val o = base.copy(items = listOf(item("a", "Pastéis", pergunta = true), item("b", "Esfirras", pergunta = false)))
+        assertEquals(listOf("1× Carne (Pastéis) · Quer talher: sim.", "1× Carne (Esfirras)"), orderCardModel(o, now, zone).itemLines)
+        val folha = orderSheetModel(o, now, zone)
+        assertEquals(listOf("1× Carne (Pastéis)", "1× Carne (Esfirras)"), folha.lines.take(2).map { it.first })
+        assertEquals(listOf(listOf("Quer talher: sim"), emptyList()), folha.details.map { d -> d.map { it.texto } })
+    }
+
     @Test
     fun `elapsed minutes disappear after 59 minutes`() {
         val order = pngOrder24(createdAt = epochMs(thursday, 21, 38))

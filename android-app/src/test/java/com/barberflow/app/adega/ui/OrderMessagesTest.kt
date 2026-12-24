@@ -160,6 +160,30 @@ class OrderMessagesTest {
         assertFalse(OrderMessages.courierText(o.copy(order = o.order.copy(customerPhoneSnapshot = "abc@lid")), withEmojis = false, zone = zone).contains("Telefone"))
     }
 
+    /** O JSON como fica gravado: com a categoria do nome repetido e com uma pergunta de sim ou não. */
+    private fun gravado(categoria: String?): OrderItem {
+        val linha = LinhaDoCarrinho(
+            itemId = "carne", cardapioId = "c", escolhas = Escolhas(), quantidade = 2, unidadeCents = 900L,
+            retrato = Retrato("Carne G", listOf(DetalheDaEtapa("tal", "Quer talher?", Jeito.LISTA, listOf(OpcaoEscolhida("s", "Sim")))), retiraveis = emptyList(), alcool = false, temEtapas = true),
+        )
+        val json = org.json.JSONObject(PedidoCodec.encodeLinha(linha)).also { if (categoria != null) it.put("categoria", categoria) }.toString()
+        return lucasOrder14().items[1].copy(productNameSnapshot = "Carne G", variantLabelSnapshot = "Sim.", quantity = 2, lineTotalCents = 4400L, detailsJson = json)
+    }
+
+    @Test
+    fun `kitchen and courier tell the repeated name by its category and the bare answer by its question, even in an order already saved`() {
+        val base = lucasOrder14()
+        fun com(categoria: String?) = base.copy(items = listOf(gravado(categoria)))
+        assertTrue("\n\n*2x Carne G (Pastéis)*\nQuer talher: sim" in OrderMessages.kitchenText(com("Pastéis"), zone))
+        assertTrue("\n\n*2x Carne G*\nQuer talher: sim" in OrderMessages.kitchenText(com(null), zone))
+        assertTrue("\n• 2x Carne G (Pastéis) (Quer talher: sim.)\n" in OrderMessages.courierText(com("Pastéis"), withEmojis = false, zone = zone))
+        assertTrue("\n• 2x Carne G (Quer talher: sim.)\n" in OrderMessages.courierText(com(null), withEmojis = false, zone = zone))
+        // Asterisco no nome da categoria quebraria o negrito.
+        assertTrue("*2x Carne G (Pastéis da casa)*" in OrderMessages.kitchenText(com("*Pastéis* da casa"), zone))
+        val semLinha = base.copy(items = listOf(gravado(null).copy(detailsJson = "{}")))
+        assertTrue("linha que não abre fica com o que foi gravado", "• 2x Carne G (Sim.)" in OrderMessages.courierText(semLinha, withEmojis = false, zone = zone))
+    }
+
     @Test
     fun `pickup customer is told it is ready and not on the way`() {
         val base = lucasOrder14()

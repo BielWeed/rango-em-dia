@@ -98,6 +98,21 @@ class PedidoDoRestauranteStoreTest {
         assertEquals("Rua das Flores, 120", ana.savedAddress); assertEquals("centro", ana.savedNeighborhoodId); assertEquals(agora, ana.lastOrderAt)
     }
 
+    /**
+     * A casa repete o nome do item enquanto o cliente confirma: o pedido grava com a categoria, e a mesma confirmação, mandada de novo depois
+     * de o aplicativo cair, continua sendo o mesmo pedido.
+     */
+    @Test fun nomeRepetidoNaHoraDeConfirmarNaoDuplicaOPedido() = runBlocking {
+        val p = entrega(); val item = cardapio.itens.first { it.id == p.montagem.carrinho.single().itemId }; val nomeDaCategoria = cardapio.categorias.first { it.id == item.categoriaId }.nome
+        val repetido = cardapio.copy(categorias = cardapio.categorias + cardapio.categorias.first().copy(id = "fit", nome = "Linha leve", ordem = 99), itens = cardapio.itens + item.copy(id = "fit", categoriaId = "fit"))
+        novo(gravar(p, c = repetido))
+        val gravado = store.order("k1")!!.items.single()
+        assertEquals("Marmita M", gravado.productNameSnapshot); assertEquals(nomeDaCategoria, JSONObject(gravado.detailsJson!!).getString("categoria"))
+        assertEquals(false, (gravar(p, c = repetido) as ResultadoDaGravacao.Gravado).novo); assertEquals(1, quantos())
+        // E a cópia de segurança leva e traz o campo.
+        val antes = store.order("k1")!!; LocalDataTransfer(db).let { it.restoreJson(it.exportJson()) }; assertEquals(antes, store.order("k1"))
+    }
+
     @Test fun retiradaNaoMexeNoEnderecoSalvo() = runBlocking {
         val o = novo(gravar(retirada()))
         assertEquals(Recebimento.RETIRADA, o.recebimento); assertEquals("", o.deliveryAddress); assertEquals(0L, o.deliveryFeeCents); assertNull(o.neighborhoodId)

@@ -12,6 +12,8 @@ data class DetalheDaEtapa(val etapaId: String, val etapa: String, val jeito: Jei
 /**
  * O que o cliente viu ao escolher. Mudar o cardápio depois não muda o pedido gravado; antes de confirmar, a linha é refeita e ele vê a diferença.
  * [detalhes]: só as etapas com alguma escolha, na ordem da casa. [retiraveis]: o que dá para tirar desta linha.
+ * [categoria]: só quando a casa tem o mesmo nome noutra categoria ("Carne" em Pastéis e em Esfirras). Fica fora do [nome], de onde se leem o
+ * tamanho e quantas peças vêm, e só entra ao escrever, em [nomeEscrito].
  */
 data class Retrato(
     val nome: String,
@@ -19,7 +21,11 @@ data class Retrato(
     val retiraveis: List<Retiravel>,
     val alcool: Boolean,
     val temEtapas: Boolean,
-)
+    val categoria: String? = null,
+) {
+    /** "Carne G (Pastéis)": o nome para quem lê longe do título da categoria. */
+    val nomeEscrito: String get() = if (categoria == null) nome else "$nome ($categoria)"
+}
 
 data class LinhaDoCarrinho(
     val itemId: String,
@@ -38,8 +44,8 @@ data class LinhaDoCarrinho(
     val sem: List<Retiravel> get() = retrato.retiraveis.filter { it.chave in escolhas.semIngredientes }
 }
 
-/** `null` = a conta recusou a escolha ou a quantidade. */
-fun montarLinha(item: ItemAVenda, cardapioId: String, escolhas: Escolhas, quantidade: Int = 1): LinhaDoCarrinho? {
+/** `null` = a conta recusou a escolha ou a quantidade. [categoria]: ver [Retrato]. */
+fun montarLinha(item: ItemAVenda, cardapioId: String, escolhas: Escolhas, quantidade: Int = 1, categoria: String? = null): LinhaDoCarrinho? {
     val preco = (calcular(item, escolhas) as? ResultadoDaConta.Ok)?.preco ?: return null
     if (linha(preco, quantidade) == null) return null
     val tamanhoId = item.tamanho?.let { escolhas.porEtapa[it.etapa.id]?.firstOrNull() }
@@ -62,6 +68,7 @@ fun montarLinha(item: ItemAVenda, cardapioId: String, escolhas: Escolhas, quanti
             retiraveis = retiraveis(item, escolhas),
             alcool = temAlcool(item, escolhas),
             temEtapas = item.etapasPara(tamanho?.id).isNotEmpty(),
+            categoria = categoria,
         ),
     )
 }

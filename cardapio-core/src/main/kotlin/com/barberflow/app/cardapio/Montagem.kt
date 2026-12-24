@@ -656,7 +656,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         val k = m.conferencia
         if (nomes.isEmpty()) return m to emptyList()
         if (k == null) return m to listOf(Avisos.acabou(nomes))
-        val mudou = Mudanca.Acabou(k.atual?.retrato?.nome.orEmpty(), ditos)
+        val mudou = Mudanca.Acabou(k.atual?.retrato?.nomeEscrito.orEmpty(), ditos)
         return m.copy(conferencia = k.copy(mudancas = k.mudancas + mudou)) to listOf(Avisos.mudanca(mudou))
     }
 
@@ -764,7 +764,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         val semSobras = Escolhas(porEtapa)
         val permitidos = retiraveis(item, semSobras).map { it.chave }.toSet()
         val escolhas = semSobras.copy(semIngredientes = r.escolhas.semIngredientes.filter { it in permitidos }.toSet())
-        val linha = montarLinha(item, r.cardapioId, escolhas, r.quantidade) ?: return perdeu(m, Avisos.CHEIO, avisos)
+        val linha = montarLinha(item, r.cardapioId, escolhas, r.quantidade, listas.categoriaADizer(item.item)) ?: return perdeu(m, Avisos.CHEIO, avisos)
         if (m.conferencia != null) return linhaConferida(m, m.conferencia, linha, avisos)
         if (!listas.podeEntrar(r.cardapioId)) return perdeu(m, encerrou(r.cardapioId), avisos)
         val junto = juntar(m.carrinho, linha) ?: return verCarrinho(m, avisos = avisos + Avisos.CHEIO, refeita = true)
@@ -776,7 +776,7 @@ internal class Motor(private val casa: CasaNoTurno) {
     private fun perdeu(m: Montagem, motivo: String, avisos: List<String> = emptyList(), idade: Boolean = false): Passo {
         val k = m.conferencia
         if (k != null) {
-            val nome = k.atual?.retrato?.nome.orEmpty()
+            val nome = k.atual?.retrato?.nomeEscrito.orEmpty()
             val mudou = if (idade) Mudanca.SoMaior(nome) else Mudanca.Saiu(nome)
             return prosseguir(m.copy(rascunho = null, etapaId = null, marcados = emptyList(), conferencia = k.copy(atual = null, mudancas = k.mudancas + mudou)), avisos + Avisos.mudanca(mudou))
         }
@@ -821,7 +821,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         val indices = mutableListOf<Int>()
         val totais = mutableListOf<Long>()
         for ((item, quantidade) in itens.zip(valores)) {
-            val linha = montarLinha(item, cardapioId, Escolhas(), quantidade)
+            val linha = montarLinha(item, cardapioId, Escolhas(), quantidade, listas.categoriaADizer(item.item))
             val junto = linha?.let { juntar(carrinho, it) } ?: return verCarrinho(m, avisos = listOf(Avisos.CHEIO), refeita = true)
             carrinho = junto.carrinho
             indices += junto.indice
@@ -866,7 +866,7 @@ internal class Motor(private val casa: CasaNoTurno) {
     private fun comLinha(m: Montagem, indice: Int): Passo {
         val linha = m.carrinho.getOrNull(indice) ?: return verCarrinho(m)
         return when (m.acao) {
-            Acao.TIRAR -> verCarrinho(m.copy(carrinho = m.carrinho.filterIndexed { i, _ -> i != indice }), avisos = listOf(Avisos.tirei(linha.retrato.nome)))
+            Acao.TIRAR -> verCarrinho(m.copy(carrinho = m.carrinho.filterIndexed { i, _ -> i != indice }), avisos = listOf(Avisos.tirei(linha.retrato.nomeEscrito)))
             // O que já estava tirado volta marcado: quem tira o tomate não quer a cebola de volta.
             Acao.INGREDIENTE -> mostrar(m.copy(tela = Tela.INGREDIENTES, linha = indice, marcados = linha.escolhas.semIngredientes.toList()))
             else -> mostrar(m.copy(tela = Tela.QUANTIDADE, linha = indice))
@@ -949,7 +949,7 @@ internal class Motor(private val casa: CasaNoTurno) {
             val rascunho = Rascunho(linha.itemId, linha.cardapioId, linha.escolhas, linha.quantidade)
             val item = if (vale) listas.itemDe(m.copy(conferencia = k), rascunho) else null
             if (item == null) {
-                val saiu = Mudanca.Saiu(linha.retrato.nome)
+                val saiu = Mudanca.Saiu(linha.retrato.nomeEscrito)
                 k = k.copy(mudancas = k.mudancas + saiu)
                 avisos = avisos + Avisos.mudanca(saiu)
                 continue
@@ -985,7 +985,7 @@ internal class Motor(private val casa: CasaNoTurno) {
                     val limite = listas.limite(etapa, tamanhoId, possiveis)
                     if (faltaTamanho || possiveis.size < limite.min || listas.serve(ids, possiveis, limite)) continue
                     // Tudo à venda, mas a casa mudou quantos podem ou o que mistura.
-                    mudancas += Mudanca.Refeita(linha.retrato.nome)
+                    mudancas += Mudanca.Refeita(linha.retrato.nomeEscrito)
                 }
             }
             // O que ainda está à venda só some da lista dele por ser bebida alcoólica.
@@ -996,13 +996,13 @@ internal class Motor(private val casa: CasaNoTurno) {
             if (etapa != null) refazer += etapaId
         }
         val nomes = linha.retrato.detalhes.flatMap { it.opcoes }.associate { it.id to it.nome }
-        if (perdidas.isNotEmpty()) mudancas += Mudanca.Acabou(linha.retrato.nome, perdidas.map { nomes[it].orEmpty() })
+        if (perdidas.isNotEmpty()) mudancas += Mudanca.Acabou(linha.retrato.nomeEscrito, perdidas.map { nomes[it].orEmpty() })
         val restam = Escolhas(porEtapa)
         val aindaTira = retiraveis(item, restam).map { it.chave }.toSet()
         val escolhidas = porEtapa.values.flatten().toSet() + "item"
         // Ingrediente de opção que saiu vai embora com ela; o que continua no prato e não dá mais para tirar precisa ser dito.
         linha.sem.filter { it.chave.substringBefore('/') in escolhidas }.filter { it.chave !in aindaTira }
-            .forEach { mudancas += Mudanca.NaoDaParaTirar(linha.retrato.nome, it.nome) }
+            .forEach { mudancas += Mudanca.NaoDaParaTirar(linha.retrato.nomeEscrito, it.nome) }
         return Achado(restam.copy(semIngredientes = linha.escolhas.semIngredientes), refazer, mudancas)
     }
 
@@ -1013,15 +1013,15 @@ internal class Motor(private val casa: CasaNoTurno) {
         val mesma = mesmasEscolhas && nomesDe(antes!!) == nomesDe(nova)
         // Com escolhas diferentes, a queda se explica pelo que saiu. Pagar mais nunca passa calado.
         val preco = if (antes != null && (if (mesmasEscolhas) antes.unidadeCents != nova.unidadeCents else antes.unidadeCents < nova.unidadeCents)) {
-            listOf(Mudanca.Preco(nova.retrato.nome, antes.unidadeCents, nova.unidadeCents))
+            listOf(Mudanca.Preco(nova.retrato.nomeEscrito, antes.unidadeCents, nova.unidadeCents))
         } else {
             emptyList()
         }
         // Resposta diferente da original nunca fecha sem resumo novo, mesmo quando nada "acabou" (a casa criou uma etapa).
-        val desta = setOf(nova.retrato.nome) + (antes?.let { a -> a.retrato.detalhes.flatMap { d -> d.opcoes.map { it.nome } } + a.retrato.nome }.orEmpty())
-        val refeita = if (!mesma && preco.isEmpty() && k.mudancas.none { nomeDe(it) in desta }) listOf(Mudanca.Refeita(nova.retrato.nome)) else emptyList()
+        val desta = setOf(nova.retrato.nomeEscrito) + (antes?.let { a -> a.retrato.detalhes.flatMap { d -> d.opcoes.map { it.nome } } + a.retrato.nomeEscrito }.orEmpty())
+        val refeita = if (!mesma && preco.isEmpty() && k.mudancas.none { nomeDe(it) in desta }) listOf(Mudanca.Refeita(nova.retrato.nomeEscrito)) else emptyList()
         val coube = subtotal(m.carrinho + nova) != null
-        val novas = if (coube) preco + refeita else listOf(Mudanca.Saiu(nova.retrato.nome))
+        val novas = if (coube) preco + refeita else listOf(Mudanca.Saiu(nova.retrato.nomeEscrito))
         val seguinte = k.copy(atual = null, mudancas = k.mudancas + novas)
         val carrinho = if (coube) m.carrinho + nova else m.carrinho
         return prosseguir(m.copy(carrinho = carrinho, rascunho = null, etapaId = null, conferencia = seguinte), avisos)
@@ -1038,7 +1038,7 @@ internal class Motor(private val casa: CasaNoTurno) {
 
     private fun escolhidasDe(l: LinhaDoCarrinho) = l.escolhas.porEtapa.values.flatten().toSet()
 
-    /** Só os nomes que o cliente leu na linha: item, opções e o que mandou tirar. */
+    /** Só os nomes que o cliente leu na linha: item, opções e o que mandou tirar. A categoria fica de fora: passar a dizê-la não muda o que ele pediu. */
     private fun nomesDe(l: LinhaDoCarrinho) =
         Triple(l.retrato.nome, l.retrato.detalhes.flatMap { it.opcoes }.associate { it.id to it.nome }, l.sem.associate { it.chave to it.nome })
 
@@ -1046,7 +1046,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         // Nada do pedido antigo está à venda: o carrinho que ele já tinha continua como estava.
         val volta = k.repetindo && m.carrinho.isEmpty()
         val fica = if (volta) m.copy(carrinho = m.originaisDe(k), maiorDeIdade = m.idadeDepoisDe(k)) else m
-        val sairam = if (volta) (k.originais - fica.carrinho.toSet()).map { Mudanca.SoMaior(it.retrato.nome) } else emptyList()
+        val sairam = if (volta) (k.originais - fica.carrinho.toSet()).map { Mudanca.SoMaior(it.retrato.nomeEscrito) } else emptyList()
         val pronta = fica.copy(conferencia = null).semPendencia()
         if (m.carrinho.isEmpty()) return abrir(pronta, (avisos + (k.mudancas + sairam).map(Avisos::mudanca)).distinct(), refeita = true)
         return Passo.Conferido(pronta.copy(tela = Tela.CARRINHO), k.mudancas, k.repetindo)
