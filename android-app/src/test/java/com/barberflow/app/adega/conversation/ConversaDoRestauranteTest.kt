@@ -1104,6 +1104,22 @@ class ConversaDoRestauranteTest {
         }
     }
 
+    @Test fun cobrarOuNegarOPratoDoPedidoFeitoChamaACasa() {
+        val falas = listOf("hamburguer" to listOf("e o x bacon", "e o x-bacon?", "x bacon não é", "x-bacon não é", "não é x bacon", "não é o x-bacon"), "marmita" to listOf("e a marmita?", "e a marmita", "marmita não é", "não é marmita"))
+        for ((casa, frases) in falas) for (fala in frases) {
+            for (passo in passosComPedidoFeito) {
+                for (situacao in listOf(OrderStatus.NEW, OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) {
+                    val p = depoisDoPedido().apply { cardapio = SampleRestaurante.cardapio(casa); s = s.copy(step = passo); abertos = abertos.map { it.copy(status = situacao) } }.diz(fala)
+                    assertEquals("$passo $situacao $fala", TextosDaCasa.recado(14), p.fala); chamouACasa("$passo $situacao $fala", p)
+                }
+                chamouACasa("entregue $passo $fala", recemEntregue(passo).apply { cardapio = SampleRestaurante.cardapio(casa) }.diz(fala))
+            }
+            // Sem pedido, ou com a entrega de ontem, não há o que cobrar.
+            assertTrue(fala, Papo("12:00").apply { cardapio = SampleRestaurante.cardapio(casa) }.diz("oi", fala).d.effects.isEmpty())
+            assertTrue(fala, recemEntregue(haMinutos = 1_500).apply { cardapio = SampleRestaurante.cardapio(casa) }.diz(fala).d.effects.isEmpty())
+        }
+    }
+
     @Test fun aMesmaMisturaAbreOCardapioSemTrocarOCarrinho() {
         for (fala in listOf("quero 2 marmitas, a mesma mistura nas duas", "coloca a mesma salada", "quero 3 marmitas, tudo igual a outra")) {
             val p = naEntrega().diz("0"); val carrinho = p.s.pedido.montagem.carrinho; assertEquals(1, carrinho.size)

@@ -495,6 +495,13 @@ class DuvidasTest {
         for (d in listOf("era x salada", "era x-salada", "o x-salada era sem bacon")) assertTrue(d, corrigeOPrato(d, lanches))
     }
 
+    @Test fun cobrarOuNegarOPratoEhSobreOPedidoFeito() {
+        for (d in listOf("e a marmita?", "e a marmita", "e a minha marmita g?", "marmita nao e", "a marmita nao e essa", "nao e marmita", "nao e a marmita m, e a g", "marmita g nao e com feijao")) assertTrue(d, corrigeOPrato(d, loja))
+        for (d in listOf("e a marmita, quanto e?", "e a marmita custa quanto", "e a taxa?", "a marmita nao e picante?", "nao e dia de marmita", "quero a marmita, nao e pra entregar", "quero marmita e a coca")) assertFalse(d, corrigeOPrato(d, loja))
+        val lanches = Fechando(hamburguer()).loja
+        for (nome in listOf("x salada", "x-salada", "xsalada")) for (d in listOf("e o $nome", "e o $nome?", "$nome nao e", "nao e $nome")) assertTrue(d, corrigeOPrato(d, lanches))
+    }
+
     @Test fun oPixEOMesmoDeSempreNaoRefazOUltimoPedido() {
         for (coisa in listOf("pagamento", "pix", "troco", "rua", "bairro", "telefone", "local", "lugar", "motoboy", "dono")) {
             val d = "o $coisa e o mesmo de sempre"; assertNotEquals(d, EmPalavras.REPETIR, menuEmPalavras(d, loja))

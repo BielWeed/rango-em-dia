@@ -434,8 +434,12 @@ private fun dizQuantos(dito: String, loja: LojaNoTurno): Boolean {
     return nomesDoPedido(loja).any { nome -> Regex("$QUANTIDADE_ANTES${Regex.escape(nome)}s?\\b").findAll(frase).any { it.groupValues[1].isEmpty() } }
 }
 
-/** "Era x-salada", "a marmita era g": com o pedido na casa, corrige o que ele pediu. Pergunta ("quanto era a marmita?") não corrige nada. */
+/**
+ * "Era x-salada", "a marmita era g", "não é x-bacon", "e a marmita?": com o pedido na casa, corrige ou cobra o que ele pediu. Pergunta do
+ * prato ("quanto era a marmita?") não corrige nada.
+ */
 fun corrigeOPrato(dito: String, loja: LojaNoTurno): Boolean {
+    if (cobraOuNegaOPrato(dito, loja)) return true
     if ('?' in dito || ehPergunta(dito) || ELOGIA.containsMatchIn(dito)) return false
     val frase = semHifen(dito).replace(",", " ").replace(Regex(" +"), " ")
     return ERA.containsMatchIn(frase) && nomesDoPedido(loja).flatMap { listOf(it, it.replace(" ", "")) }.filter { it.length >= 4 }.any { nome ->
@@ -443,6 +447,21 @@ fun corrigeOPrato(dito: String, loja: LojaNoTurno): Boolean {
         Regex("\\beram?( \\w+){0,3}? $prato|$prato( \\w+){0,2}? eram?\\b").containsMatchIn(frase)
     }
 }
+
+/** "E o x-bacon?" é a frase inteira: "e a marmita, quanto é?" pergunta o preço. "A marmita não é picante?" também pergunta. */
+private fun cobraOuNegaOPrato(dito: String, loja: LojaNoTurno): Boolean {
+    val frase = semHifen(dito)
+    if (!COBRA_OU_NEGA.containsMatchIn(frase) || falaDePromocao(dito, loja)) return false
+    val pergunta = '?' in dito || ehPergunta(dito)
+    return nomesDoPedido(loja).flatMap { listOf(it, it.replace(" ", "")) }.distinct().any { nome ->
+        val prato = "\\b${Regex.escape(nome)}s?\\b"
+        Regex("^e (cade )?(o|a|os|as) (meus?|minhas?)? ?$prato$TAMANHO_DITO\\W*$").matches(frase) ||
+            Regex("\\bnao (e|eh|era) ((o|a|os|as|um|uma|esse|essa|meu|minha) ){0,2}$prato").containsMatchIn(frase) ||
+            Regex("$prato$TAMANHO_DITO nao (e|eh|era)\\b" + if (pergunta) "\\W*$" else "").containsMatchIn(frase)
+    }
+}
+private const val TAMANHO_DITO = "( (p|m|g|gg|pequen[oa]s?|medi[oa]s?|grandes?))?"
+private val COBRA_OU_NEGA = Regex("^e (cade )?(o|a|os|as) |\\bnao (e|eh|era)\\b")
 
 /** Hífen vale espaço, e nome de duas palavras também se escreve junto ("xtudo"). */
 internal fun citado(dito: String, nome: String): Boolean {
