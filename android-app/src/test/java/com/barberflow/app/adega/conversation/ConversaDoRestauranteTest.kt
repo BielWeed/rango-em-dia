@@ -24,6 +24,7 @@ import com.barberflow.app.messaging.MediaKind
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -274,6 +275,17 @@ class ConversaDoRestauranteTest {
     @Test fun oSegundoRecadoSomaEOkNaoViraRecado() {
         val p = noResumoDaEntrega().diz("2", "sem cebola", "2", "manda talher", "2", "ok")
         assertEquals("sem cebola; manda talher", p.s.pedido.observacao); assertEquals(Parte.RESUMO, p.s.pedido.parte)
+    }
+
+    @Test fun trocoNaObservacaoNaoEhRespondidoComOutraCoisa() {
+        fun emDinheiro() = naEntrega().diz("1", "1", "Rua das Flores, 120", "1", "3", "2").also { assertEquals(it.fala, Parte.OBSERVACAO, it.s.pedido.parte) }
+        val p = emDinheiro().diz("troco pra 500")
+        assertEquals(p.fala, Parte.RESUMO, p.s.pedido.parte); assertEquals("", p.s.pedido.observacao); assertEquals(50_000L, p.s.pedido.trocoCents)
+        assertNotNull("o balão seguinte se junta a este", p.s.balao)
+        val pouco = emDinheiro().diz("troco pra 1")
+        assertEquals(Parte.OBSERVACAO, pouco.s.pedido.parte); assertTrue(pouco.fala, "não cobre" in pouco.fala!!)
+        val pix = noResumoDaEntrega().diz("2", "troco pra 100")
+        assertTrue(pix.fala, "não tem troco" in pix.fala!!); assertEquals("", pix.s.pedido.observacao)
     }
 
     /** O "0" devolve a conversa ao robô; aqui sem o coordenador, do mesmo jeito que [OrderStateMachine.resumed] devolve. */

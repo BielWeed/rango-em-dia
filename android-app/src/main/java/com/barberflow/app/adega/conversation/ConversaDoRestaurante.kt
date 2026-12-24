@@ -363,7 +363,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Aceita cartão?" no meio do pedido: responde e repete a pergunta de agora.
         // "Vou buscar" numa casa sem retirada já vem explicado pelo motor, e conta como não entendido.
         val semRetirada = a is Andamento.Falar && TextosDaCasa.SEM_RETIRADA in a.fala.avisos
-        if (a is Andamento.Falar && (!a.entendeu || a.duvida) && resposta != null && !semRetirada) return responde(resposta)
+        // Na observação, o aviso do motor já explica ("R$ 1,00 não cobre"): a resposta pronta sobre pagamento não toma o lugar dele.
+        val explicado = semRetirada || (parte == Parte.OBSERVACAO && a is Andamento.Falar && a.fala.avisos.isNotEmpty())
+        if (a is Andamento.Falar && (!a.entendeu || a.duvida) && resposta != null && !explicado) return responde(resposta)
         // "Requeijão?" não escolhe: conta no teto das dúvidas, e passado o teto vale como não entendido.
         if (a is Andamento.Falar && a.duvida) {
             val dentro = s.softErrorCount < MAX_DUVIDAS
@@ -383,7 +385,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val pergunteiDeVolta = a is Andamento.Falar && TextosDaCasa.NAO_SEI_ENDERECO in a.fala.avisos
         val continua = if (parte == Parte.ENDERECO) !entendeu && !semRetirada && !pergunteiDeVolta && escrito.length < MAX_TEXTO && normalizeCommand(escrito).let { !ehCortesia(it) && !SAUDACAO.matches(it) }
             // "Sem cebola" e logo "e manda talher": o resumo ainda está saindo, e o segundo é da mesma observação.
-            else if (parte == Parte.OBSERVACAO) a.pedido.observacao.let { it.isNotEmpty() && it != s.pedido.observacao }
+            // O troco escrito ali também: o recado que vem no balão seguinte se junta a ele.
+            else if (parte == Parte.OBSERVACAO) a.pedido.observacao.let { it.isNotEmpty() && it != s.pedido.observacao } || a.pedido.trocoCents != s.pedido.trocoCents
             else respostaAberta(s.pedido, input.baloes, loja.casa.umPorVez, entendeu)
         return if (continua && r.next.step == OrderStep.PEDIDO) r.copy(next = r.next.copy(balao = BalaoAnterior(s.pedido, input.baloes, s.invalidCount))) else r
     }

@@ -63,6 +63,88 @@ class RecadoCertoTest {
         assertEquals("a".repeat(150) + "; " + "b".repeat(48), c.diz("b".repeat(48)).p.observacao)
     }
 
+    // ---- Troco escrito na observação
+
+    private fun emDinheiro(pagar: String = "Dinheiro, sem") = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", pagar)
+        .also { if (it.parte == Parte.TROCO) it.diz("50") }.faz("Escrever")
+
+    @Test fun trocoNaObservacaoERespostaDoTroco() {
+        for ((fala, valor) in listOf("troco pra 100" to 10_000L, "Troco para R$ 100,00 por favor" to 10_000L, "preciso de troco para 100 reais" to 10_000L, "nota de 50" to 5_000L, "troco pra 30!" to 3_000L)) {
+            val c = emDinheiro().diz(fala)
+            assertEquals(fala, Parte.RESUMO, c.parte); assertEquals(fala, "", c.p.observacao)
+            assertTrue(fala, c.p.comTroco); assertEquals(fala, valor, c.p.trocoCents)
+            assertEquals(fala, valor, c.diz("1").fechado.trocoCents)
+        }
+    }
+
+    @Test fun trocoIgualAoTotalESemTrocoEMenorExplica() {
+        val igual = emDinheiro("Dinheiro, com").diz("troco pra 27")
+        assertEquals(Parte.RESUMO, igual.parte); assertFalse(igual.p.comTroco); assertNull(igual.p.trocoCents)
+        val sem = emDinheiro("Dinheiro, com").diz("sem troco")
+        assertEquals("" to false, sem.p.observacao to sem.p.comTroco)
+        val pouco = emDinheiro().diz("troco pra 20")
+        assertEquals(Parte.OBSERVACAO, pouco.parte); assertFalse(pouco.falar.entendeu); assertEquals("", pouco.p.observacao); assertFalse(pouco.p.comTroco)
+        assertTrue(pouco.avisos, "não cobre" in pouco.avisos)
+    }
+
+    @Test fun trocoJuntoDeRecadoSeparaQuandoDaCerteza() {
+        for (fala in listOf("sem cebola e troco pra 100", "sem cebola, troco pra 100", "troco pra 100, sem cebola", "sem cebola. E troco para 100", "troco pra 100 e sem cebola")) {
+            val c = emDinheiro().diz(fala)
+            assertEquals(fala, Parte.RESUMO, c.parte); assertEquals(fala, "sem cebola", c.p.observacao); assertEquals(fala, 10_000L, c.p.trocoCents)
+        }
+        // Balão seguinte: o coordenador junta com vírgula, e o motor separa.
+        assertEquals("sem cebola", emDinheiro().diz(observacaoCom("troco pra 100", "sem cebola")!!).p.observacao)
+    }
+
+    @Test fun trocoSemSepararNaoGravaNada() {
+        for (fala in listOf("troco pra 100 que a nota é grande", "traz troco", "tem troco pra 100?", "troco pra 100 sem cebola")) {
+            val c = emDinheiro().diz(fala)
+            assertEquals(fala, Parte.RESUMO, c.parte); assertEquals(fala, "", c.p.observacao); assertNull(fala, c.p.trocoCents)
+            assertTrue(c.avisos, "Para o troco, mande 4 no resumo." in c.avisos)
+        }
+    }
+
+    @Test fun pixECartaoNaoTemTroco() {
+        for ((pagar, nome) in listOf("Pix" to "Pix", "Cartão" to "cartão")) for (fala in listOf("troco pra 100", "sem cebola e troco pra 100")) {
+            val c = emDinheiro(pagar).diz(fala)
+            assertEquals(fala, Parte.RESUMO, c.parte); assertEquals(fala, "", c.p.observacao); assertNull(fala, c.p.trocoCents)
+            assertEquals("O pagamento escolhido ($nome) não tem troco, e o recado não foi anotado. Para mudar o pagamento, mande 4 no resumo.", c.avisos)
+        }
+    }
+
+    // ---- Ordem sobre o pedido não é recado
+
+    @Test fun mudarEnderecoOuPagamentoVoltaAoResumo() {
+        for (fala in listOf("errei o endereço", "Errei o endereço!", "quero mudar o endereço", "meu endereço está errado", "o endereço tá errado", "quero trocar o pagamento", "muda pra pix")) {
+            val c = noResumo().recado("sem talher").faz("Escrever").diz(fala)
+            assertEquals(fala, Parte.RESUMO, c.parte); assertEquals(fala, "sem talher", c.p.observacao)
+            assertEquals(fala, "Para mudar o endereço ou o pagamento, mande 4 no resumo.", c.avisos)
+        }
+    }
+
+    @Test fun oNumeroDaVoltaValeNaCasaQueSoEntregaOuSoRetira() {
+        val soEntrega = marmitaPronta().casa { it.copy(retirada = null, pagamentos = setOf(Pagamento.PIX)) }
+            .faz("Fechar", "Centro", "Rua das Flores, 120", "Está certo", "Escrever").diz("errei o endereço")
+        assertEquals("Para mudar o endereço, mande 4 no resumo.", soEntrega.avisos); assertTrue(soEntrega.opcoes[3], soEntrega.opcoes[3].startsWith("Mudar entrega"))
+        val soRetira = marmitaPronta().casa { it.copy(entrega = null) }.faz("Fechar", "Pix", "Escrever").diz("errei o endereço")
+        assertEquals("Para mudar o pagamento, mande 4 no resumo.", soRetira.avisos); assertTrue(soRetira.opcoes[3], soRetira.opcoes[3].startsWith("Mudar pagamento"))
+        val nada = marmitaPronta().casa { it.copy(entrega = null, pagamentos = setOf(Pagamento.PIX)) }.faz("Fechar", "Escrever").diz("errei o endereço")
+        assertEquals("Neste pedido não há endereço nem pagamento para mudar.", nada.avisos); assertEquals(3, nada.opcoes.size)
+    }
+
+    @Test fun querDesistirNaObservacaoEnsinaACancelar() {
+        for (fala in listOf("quero cancelar", "quero desistir", "Quero cancelar o pedido", "desistir do pedido", "cancela tudo")) {
+            val c = escrevendo().diz(fala)
+            assertEquals(fala, Parte.RESUMO, c.parte); assertEquals(fala, "", c.p.observacao)
+            assertEquals(fala, "Para desistir, mande cancelar.", c.avisos)
+        }
+    }
+
+    @Test fun oQueSoParecePedidoDeMudancaContinuaRecado() {
+        for (fala in listOf("É na casa dos fundos", "o portão é azul", "número 120, fundos", "quero cancelar a cebola", "troca a coca por guaraná", "o número do ap é 12", "manda a maquininha"))
+            assertEquals(fala, fala, escrevendo().diz(fala).p.observacao)
+    }
+
     // ---- Alergia: fica no recado, na frente quando não cabe
 
     private val saude = { trecho: String -> "alergi" in trecho.lowercase() }

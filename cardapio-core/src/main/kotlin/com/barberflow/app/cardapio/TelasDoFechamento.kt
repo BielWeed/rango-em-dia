@@ -144,6 +144,28 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
     fun naoFazMais(r: Recebimento) = if (r == Recebimento.ENTREGA) "A casa não está entregando agora." else "A casa não está com retirada agora."
     fun naoAceitaMais(p: Pagamento) = "A casa não está aceitando ${when (p) { Pagamento.PIX -> "Pix"; Pagamento.CARTAO -> "cartão"; Pagamento.DINHEIRO -> "dinheiro" }} agora."
     fun trocoNaoCobre(valor: Long, total: Long) = "O total é ${reais(total)}, e ${reais(valor)} não cobre."
+    /** O número da opção do resumo que muda endereço ou pagamento; a casa que só retira com um pagamento só não a tem. */
+    fun paraMudar(mostrados: List<String>): String {
+        val n = opcaoDeMudar(mostrados)
+        return when (mostrados.getOrNull(n - 1)) {
+            "mudar-entrega" -> "Para mudar o endereço ou o pagamento, mande $n no resumo."
+            "mudar:entrega" -> "Para mudar o endereço, mande $n no resumo."
+            "mudar:pagamento" -> "Para mudar o pagamento, mande $n no resumo."
+            else -> "Neste pedido não há endereço nem pagamento para mudar."
+        }
+    }
+
+    fun paraOTroco(mostrados: List<String>) = "Para o troco, mande ${opcaoDeMudar(mostrados)} no resumo."
+
+    fun naoTemTroco(pagamento: Pagamento?, mostrados: List<String>): String {
+        val n = opcaoDeMudar(mostrados)
+        val como = if (pagamento == Pagamento.PIX) "Pix" else "cartão"
+        val mudar = if (mostrados.getOrNull(n - 1).let { it == "mudar-entrega" || it == "mudar:pagamento" }) " Para mudar o pagamento, mande $n no resumo." else ""
+        return "O pagamento escolhido ($como) não tem troco, e o recado não foi anotado.$mudar"
+    }
+
+    private fun opcaoDeMudar(mostrados: List<String>) = mostrados.indexOfFirst { it == "mudar-entrega" || it.startsWith("mudar:") } + 1
+
     fun taxaMudou(b: Bairro?, taxa: Long) = if (b == null) "" else "Entrega para ${limpo(b.nome)}: ${taxa(taxa)}."
 
     companion object {
@@ -155,6 +177,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         const val ENDERECO_CURTO = "Preciso do endereço completo. Exemplo: Rua das Flores, 120, portão azul"
         const val TEXTO_LONGO = "Ficou longo demais. Escreva em até $MAX_TEXTO letras."
         const val OBSERVACAO_RUIM = "Escreva a observação com palavras. Exemplo: mandar talher"
+        const val PARA_DESISTIR = "Para desistir, mande cancelar."
         const val TROCO_RUIM = "Não entendi o valor. Mande só o número. Exemplo: 100"
     }
 }

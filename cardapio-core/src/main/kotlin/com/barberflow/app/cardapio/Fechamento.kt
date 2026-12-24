@@ -569,8 +569,47 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         nomeSimples(escrito) in SEM_RECADO -> seguir(p)
         // Só a frase que é só isso: "vou buscar meu filho, deixa na portaria" continua sendo recado.
         p.recebimento == Recebimento.ENTREGA && querRetirar(escrito) -> retirar(p)
+        QUER_DESISTIR.matches(nomeSimples(escrito)) -> voltaAoResumo(p) { TelasDoFechamento.PARA_DESISTIR }
+        MUDA_ENDERECO_OU_PAGAMENTO.containsMatchIn(nomeSimples(escrito)) -> voltaAoResumo(p) { telas.paraMudar(it) }
+        falaDeTroco(p, escrito) -> trocoNaObservacao(p, escrito)
         escrito.none { it.isLetter() } -> naoEntendi(p, TelasDoFechamento.OBSERVACAO_RUIM)
         else -> somaRecado(p.observacao, escrito)?.let { seguir(p.copy(observacao = it)) } ?: naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
+    }
+
+    /** "Sem troco" só é assunto de quem paga em dinheiro. */
+    private fun falaDeTroco(p: Pedido, escrito: String): Boolean = nomeSimples(escrito).let { dito ->
+        if (dito in SEM_TROCO_ESCRITO) p.pagamento == Pagamento.DINHEIRO else FALA_DE_TROCO.containsMatchIn(dito)
+    }
+
+    /**
+     * Troco escrito na observação responde ao troco, com as mesmas regras da tela dele. Com recado junto, só quando dá para separar os dois
+     * com certeza; senão nada é gravado, e o resumo diz por onde mudar.
+     */
+    private fun trocoNaObservacao(p: Pedido, escrito: String): Andamento {
+        if (p.pagamento != Pagamento.DINHEIRO) return voltaAoResumo(p) { telas.naoTemTroco(p.pagamento, it) }
+        val (valor, resto) = if (nomeSimples(escrito) in SEM_TROCO_ESCRITO) null to "" else separaTroco(escrito) ?: return voltaAoResumo(p) { telas.paraOTroco(it) }
+        val total = totalDe(p) ?: return seguir(p, refeita = true)
+        if (valor != null && valor < total) return naoEntendi(p, telas.trocoNaoCobre(valor, total))
+        if (resto.isNotEmpty() && nomeSimples(resto) !in SEM_RECADO && somaRecado(p.observacao, resto) == null) return naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
+        val troca = valor != null && valor != total
+        val q = p.copy(comTroco = troca, trocoCents = valor.takeIf { troca })
+        return if (resto.isEmpty()) seguir(q) else observacao(q, resto)
+    }
+
+    /** O valor do troco e o que sobra da frase. `null`: não dá para separar com certeza. */
+    private fun separaTroco(escrito: String): Pair<Long, String>? {
+        val frase = escrito.trim().trimEnd('.', '!', ' ')
+        val (achado, resto) = SO_TROCO.matchEntire(frase)?.let { it.groupValues[1] to "" }
+            ?: TROCO_NO_FIM.matchEntire(frase)?.let { it.groupValues[2] to it.groupValues[1] }
+            ?: TROCO_NO_COMECO.matchEntire(frase)?.let { it.groupValues[1] to it.groupValues[2] }
+            ?: return null
+        if (FALA_DE_TROCO.containsMatchIn(nomeSimples(resto))) return null
+        return lerDinheiro(achado)?.let { it to resto.trim() }
+    }
+
+    private fun voltaAoResumo(p: Pedido, aviso: (List<String>) -> String): Andamento {
+        val r = seguir(p)
+        return if (r is Andamento.Falar && r.pedido.parte == Parte.RESUMO) r.copy(fala = r.fala.copy(avisos = r.fala.avisos + aviso(r.pedido.mostrados))) else r
     }
 
     private fun totalDe(p: Pedido): Long? {
@@ -654,6 +693,23 @@ private fun perguntaNoEndereco(escrito: String): Boolean = escrito.none { it.isD
     COMECO_SEM_RESPOSTA.containsMatchIn(it) && (terminaEmPergunta(escrito) || PERGUNTA_CLARA.containsMatchIn(it)) ||
         COMECO_TEM_OU_FAZ.containsMatchIn(it) && (terminaEmPergunta(escrito) || PALAVRA_DE_VANTAGEM.containsMatchIn(it))
 }
+
+private val QUER_DESISTIR = Regex("(eu )?((quero|queria|vou|preciso|pode|podem|gostaria de) )?(cancelar|cancela|desistir|desisto|desisti)( (o |meu |do )?pedido| tudo)?( por favor| pf| pfv)?")
+private val MUDA_ENDERECO_OU_PAGAMENTO = Regex(
+    "\\b(err(ei|amos) (o |a |no |na |meu |minha )?(endereco|rua|bairro|numero)|endereco ((esta|ta|ficou|foi|saiu) )?(errado|novo|certo e)" +
+        "|(muda|mudar|mude|troca|trocar|troque|alterar|altera|corrigir|corrige) (o |a |de |meu |minha )?(endereco|bairro|pagamento|forma de pagamento)" +
+        "|(muda|mudar|troca|trocar) (o pagamento )?(pra|para|no|em) (o )?(pix|cartao|dinheiro))\\b",
+)
+
+private val FALA_DE_TROCO = Regex("\\btrocos?\\b|^nota de [0-9r]")
+private val SEM_TROCO_ESCRITO = setOf("sem troco", "nao precisa de troco", "nao preciso de troco", "nao quero troco")
+/** "Troco pra 100", "preciso de troco para R$ 100,00", "nota de 50". */
+private const val PEDIDO_DE_TROCO = "(?:(?:(?:é|e) )?(?:(?:preciso|precisa|vou precisar)(?: de)? |(?:manda|mandar|traz|trazer|leva|levar) )?(?:o )?troco (?:para|pra|p/) ?(?:uma )?(?:nota de )?|nota de )" +
+    "((?:r\\$ ?)?[0-9](?:[0-9.,]*[0-9])?)(?: ?reais)?(?:,? (?:por favor|pf|pfv))?"
+private const val ENTRE_TROCO_E_RECADO = "(?:\\s*[,;.!\\n]+\\s*(?:e )?|\\s+e\\s+)"
+private val SO_TROCO = Regex(PEDIDO_DE_TROCO, RegexOption.IGNORE_CASE)
+private val TROCO_NO_FIM = Regex("(.+?)$ENTRE_TROCO_E_RECADO$PEDIDO_DE_TROCO", RegexOption.IGNORE_CASE)
+private val TROCO_NO_COMECO = Regex("$PEDIDO_DE_TROCO$ENTRE_TROCO_E_RECADO(.+)", RegexOption.IGNORE_CASE)
 
 /** Entrou na observação e desistiu: "OBS: não" só confundiria a cozinha. */
 private val SEM_RECADO = setOf("nao quero mais", "voltar", "volta", "nao", "nada", "nenhuma", "nenhum", "sem observacao", "nao quero", "nao precisa", "nao tenho", "deixa", "deixa pra la", "esquece",
