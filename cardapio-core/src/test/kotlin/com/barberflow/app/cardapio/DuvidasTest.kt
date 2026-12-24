@@ -332,6 +332,8 @@ class DuvidasTest {
             "nao da pra buscar", "nao da pra eu buscar hoje", "nao tem como ir buscar",
             "nao vou poder passar ai pra pegar", "nao da pra buscar. tem motoboy?", "nao da pra buscar, podem entregar?")) assertEquals(d, leva, recebimentoFalado(d, loja))
         for (d in listOf("nao da pra buscar?", "nao tem como ir buscar?", "nao da pra buscar hoje?")) assertEquals("com ? é pergunta: $d", busca, recebimentoFalado(d, loja))
+        for (d in listOf("nao tem jeito vou buscar ai", "nao tem como vou ter que buscar", "nao da vou buscar ai", "nao tem jeito vou passar ai pra pegar", "nao, vou buscar"))
+            assertEquals("o vou começa outra ideia: $d", busca, recebimentoFalado(d, loja))
         assertEquals(leva, recebimentoFalado("nao da pra entregar", loja))
         for (d in listOf("qual a taxa de entrega?", "entrega no centro?", "onde fica?", "voces entregam?", "tem entrega?", "faz entrega?", "onde posso retirar?", "onde e pra buscar?",
             "tem taxa pra retirar?", "quero fazer um pedido pra retirar", "quero 2 marmitas pra buscar", "vou querer uma marmita, vou buscar", "me ve 2 marmitas que eu vou buscar",

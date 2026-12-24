@@ -42,8 +42,12 @@ private val PEDE_ENTREGA = listOf(
 private val DISPENSA_ENTREGA = Regex("\\bnao (precisa|precisam)( mais)? (me )?(entregar|entrega|trazer)\\b")
 /** "Onde posso retirar?" e "quanto é pra mandar entregar?" são dúvidas, e não mudança. Vale só dentro da mesma frase. */
 private val PERGUNTA_ANTES = Regex("\\b(a?onde|taxas?|frete|quanto|valor|preco)\\b[^.,!?;]*$")
-/** O "não" e as palavras até o verbo: em "não tem como ir buscar", ele nega também o "ir buscar". */
-private val NAO_ANTES = Regex("\\bnao ((eu|mais|vou|posso|consigo|quero|pode|da|tem|como|jeito|de|pra|para|poder|conseguir|ter|que|ir) )*$")
+/**
+ * O "não" e as palavras até o verbo: em "não tem como ir buscar", ele nega também o "ir buscar". O "vou" só conta colado no "não":
+ * em "não tem jeito vou buscar aí", ele começa outra ideia.
+ */
+private val NAO_ANTES = Regex("\\bnao ((eu|mais) )*(vou )?((eu|mais|posso|consigo|quero|pode|da|tem|como|jeito|de|pra|para|poder|conseguir|ter|que|ir) )*$")
+private val NAO_COLADO = Regex("nao ((eu|mais) )*")
 /** "Não pode entregar?" continua sendo um pedido; "não vou buscar" é o contrário de buscar. */
 private val PERGUNTA_COM_NAO = Regex("^(da|tem|pode|podem|podia|poderia|poderiam|consegue|conseguem)\\b")
 /** O que vem depois do verbo: "buscar o troco" e "manda aqui a chave" não são o pedido. */
@@ -205,7 +209,7 @@ fun recebimentoFalado(dito: String, loja: LojaNoTurno): Set<Recebimento> {
         for (achado in regras.flatMap { it.findAll(dito).toList() }) {
             val antes = dito.substring(0, achado.range.first)
             if (PERGUNTA_ANTES.containsMatchIn(antes) || falaDeOutraCoisa(dito.substring(achado.range.last + 1), loja)) continue
-            val nao = NAO_ANTES.find(antes)
+            val nao = NAO_ANTES.find(antes)?.takeIf { !achado.value.startsWith("vou") || NAO_COLADO.matches(it.value) }
             // "Não dá pra buscar" sem "?" na mesma frase diz que não vem; "não dá pra entregar" quase sempre é pedido.
             val perguntando = nao != null && PERGUNTA_COM_NAO.containsMatchIn(dito.substring(nao.range.first).removePrefix("nao ")) &&
                 (jeito == Recebimento.ENTREGA || dito.substring(achado.range.last + 1).firstOrNull { it in ".,;!?" } == '?')
