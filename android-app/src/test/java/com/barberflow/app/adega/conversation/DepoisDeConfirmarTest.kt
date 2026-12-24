@@ -67,13 +67,16 @@ class DepoisDeConfirmarTest {
             .copy(recebimento = Recebimento.ENTREGA, previsaoDe = agora, previsaoAte = agora + 40 * 60_000L)
     }
 
-    private fun diz(fala: String, lugar: OrderStep, casa: Casa = Casa(), abertos: List<Order> = listOf(pedido(casa)), novo: Boolean = false, entregue: Order? = null): OrderDecision.Reply {
+    private fun diz(fala: String, lugar: OrderStep, casa: Casa = Casa(), abertos: List<Order> = listOf(pedido(casa)), novo: Boolean = false, entregue: Order? = null) =
+        diz(fala, OrderConversationState(step = lugar, orderKey = "k0"), casa, abertos, novo, entregue)
+
+    private fun diz(fala: String, estado: OrderConversationState, casa: Casa = Casa(), abertos: List<Order> = listOf(pedido(casa)), novo: Boolean = false, entregue: Order? = null): OrderDecision.Reply {
         val cardapio = SampleRestaurante.cardapio(casa.modelo)
         val agora = em(casa.hora)
         val turnos = cardapio.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }.flatMap { c -> (1..7).map { Turno("${c.id}-$it", c.id, it, 660, 660, 840) } }
         val loja = SampleRestaurante.loja(cardapio, agora).copy(casa = casaNoTurno(cardapio, turnos, casa.agora, agora, SampleRestaurante.FUSO))
         val ctx = AdegaTestFixture.context(openOrders = abertos, isNewCustomer = novo, now = agora.toEpochMilli(), lastOrder = entregue?.let { OrderWithItems(it, emptyList()) }).copy(loja = loja)
-        return ConversaDoRestaurante { "k1" }.responder(OrderConversationState(step = lugar, orderKey = "k0"), OrderInput(fala, MediaKind.TEXT), ctx) as OrderDecision.Reply
+        return ConversaDoRestaurante { "k1" }.responder(estado, OrderInput(fala, MediaKind.TEXT), ctx) as OrderDecision.Reply
     }
 
     private val OrderDecision.Reply.fala get() = (reply as OrderReply.Texto?)?.corpo.orEmpty()
@@ -380,6 +383,19 @@ class DepoisDeConfirmarTest {
             assertTrue("$lugar $fala", diz(fala, lugar, abertos = listOf(pedido(Casa()).copy(previsaoAte = em("11:50").toEpochMilli()))).chamou)
         }
         for (lugar in lugares) for (fala in listOf("quando vai chegar? é apto 32", "tem previsão? tira a cebola", "vai chegar logo? o interfone tá quebrado")) assertTrue(fala, diz(fala, lugar).chamou)
+    }
+
+    /** Com o segundo pedido montado e ainda não confirmado, calar em "só isso" o faria achar que pediu. */
+    @Test fun soIssoComItensGuardadosTemResposta() {
+        var r = diz("menu", OrderStep.MAIN_MENU)
+        for (fala in listOf("1", "2", "1", "1")) r = diz(fala, r.next)
+        assertTrue(r.fala, r.next.pedido.montagem.carrinho.isNotEmpty())
+        val menu = diz("menu", r.next)
+        assertTrue(menu.fala, menu.next.step == OrderStep.MAIN_MENU && "guardados" in menu.fala)
+        for (fala in listOf("só isso", "era só isso, obrigada", "é só isso mesmo")) diz(fala, menu.next).let {
+            assertTrue("$fala: ${it.fala}", it.reply != null && !it.chamou && it.next.pedido.montagem.carrinho.isNotEmpty())
+        }
+        for (lugar in listOf(OrderStep.COMPLETE, OrderStep.MAIN_MENU)) { assertEquals(null, diz("só isso", lugar).reply); assertTrue("com o carrinho vazio, a pergunta é do pedido feito", diz("só isso?", lugar).chamou) }
     }
 
     /** O prato de cada casa vale o mesmo que a marmita: mesma resposta, mesmo passo, mesmo aviso. */

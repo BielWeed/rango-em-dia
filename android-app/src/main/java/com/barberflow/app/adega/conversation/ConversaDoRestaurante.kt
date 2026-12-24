@@ -145,7 +145,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val cobraAtraso = ((AGUARDA.containsMatchIn(dito) || SO_NADA.containsMatchIn(dito)) && emAndamento(ctx).any { atrasado(it, loja) }) || cobraComUmaPalavra(s, dito, ctx, loja)
         val cala = if (cobraAtraso) false else if (posEntrega) votos || agradeceOuElogia(input.text, dito, cardapio)
             else (aCaminho && agradeceOuElogia(input.text, dito, cardapio)) ||
-                ((votos || NADA_MAIS.matches(dito) || ehCortesia(dito, comSim = acabouDeConfirmar)) && (antes.step == OrderStep.COMPLETE || ((noMenu || s.step == OrderStep.START) && aberto != null)))
+                ((votos || (NADA_MAIS.matches(dito) && s.pedido.montagem.carrinho.isEmpty()) || ehCortesia(dito, comSim = acabouDeConfirmar)) && (antes.step == OrderStep.COMPLETE || ((noMenu || s.step == OrderStep.START) && aberto != null)))
         if (cala) return OrderDecision.Reply(if (s.step == OrderStep.START) s else antes, reply = null)
         // "1" e logo "confirmar": é a mesma confirmação, e não um recado sobre o pedido.
         if (acabouDeConfirmar && antes.step == OrderStep.COMPLETE && dito.any { it.isLetter() } && confirmaOResumo(dito)) return OrderDecision.Reply(antes, reply = null)
@@ -351,6 +351,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val palavras = semOi.split(NAO_E_LETRA).filter { it.isNotEmpty() }
         return when {
             SO_A_QUANTIDADE.matches(semOi) || (s.step == OrderStep.COMPLETE && UMA.matches(semOi)) || E_PARA_ALGUEM.matches(COMECA_SAUDANDO.replace(dito, "")) -> false
+            // "Só isso?" estranha o que pediu.
+            '?' in dito && SEM_RECADO.matches(semOi) -> false
             // O 5 só é opção com o menu na tela.
             s.step != OrderStep.MAIN_MENU && '5' in dito && SO_A_OPCAO.matches(semOi) -> false
             palavras.all { it in PALAVRAS_DE_LIGACAO || RISADA.matches(it) || SO_AGRADECE.matches(it) } || ehCortesia(semOi) -> true
