@@ -1,5 +1,6 @@
 package com.barberflow.app.clientesconversas
 
+import com.barberflow.app.adega.data.PedidosAoSeparar
 import com.barberflow.app.adega.data.PedidosFora
 import com.barberflow.app.data.ClientEntity
 
@@ -244,6 +245,22 @@ internal object ClientesTextos {
             }
         }
         return frases.joinToString(" ").ifEmpty { null }
+    }
+    /** O que separar faz com os pedidos que tinham vindo de outro cadastro. Nulo: nenhum veio, e vale o texto de sempre. */
+    internal fun pedidosAoSeparar(s: PedidosAoSeparar, dono: String): String? {
+        val presos = s.presos.size
+        if (s.voltam.isEmpty() && presos == 0) return null
+        val frases = s.voltam.mapTo(mutableListOf()) { (_, nome, pedidos) ->
+            if (pedidos.size == 1) "O pedido de $nome volta para $nome." else "Os ${pedidos.size} pedidos de $nome voltam para $nome."
+        }
+        if (presos > 0) {
+            val de = s.nomeDosPresos?.takeIf { it.isNotEmpty() }?.let { "de $it" } ?: "de outros cadastros"
+            frases += if (presos == 1) "O pedido $de continua com $dono, porque o cadastro de onde veio não existe mais."
+                else "Os $presos pedidos $de continuam com $dono, porque o cadastro de onde vieram não existe mais."
+        }
+        if (s.outros == 1) frases += "O outro continua com $dono."
+        if (s.outros > 1) frases += "Os outros continuam com $dono."
+        return frases.joinToString(" ")
     }
     const val PEDIDOS_MUDARAM = "Os pedidos desta conversa mudaram agora. Confira e confirme de novo."
     const val CONFIRMAR = "Confirmar"

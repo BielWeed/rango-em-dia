@@ -1,11 +1,13 @@
 package com.barberflow.app.clientesconversas
 
 import androidx.room.withTransaction
+import com.barberflow.app.adega.data.PedidosAoSeparar
 import com.barberflow.app.adega.data.PedidosMudaram
 import com.barberflow.app.adega.data.acertarUltimaCompra
-import com.barberflow.app.adega.data.donoAnterior
 import com.barberflow.app.adega.data.emAndamento
 import com.barberflow.app.adega.data.passarPedido
+import com.barberflow.app.adega.data.pedidosAoSeparar
+import com.barberflow.app.adega.data.pedidosComOrigem
 import com.barberflow.app.contatos.apagarMarcasDoMarcador
 import com.barberflow.app.contatos.contactDisplayName
 import com.barberflow.app.contatos.contactNameKey
@@ -444,8 +446,7 @@ class ClientesAcoes(
      */
     internal suspend fun pedidosDaTroca(id: String): PedidosDaTroca = db.withTransaction {
         val dono = dao.messagingBinding(id)?.clientId?.let { dao.client(it) }?.takeIf { it.anonymizedAt == null } ?: return@withTransaction PedidosDaTroca()
-        val marcas = clientes.marcasDeDono(dono.id, id).groupBy { it.orderId }
-        val pedidos = clientes.pedidosDaConversa(dono.id, id).map { p -> p to marcas[p.id]?.firstNotNullOfOrNull { it.donoAnterior(p.id, id) } }
+        val pedidos = pedidosComOrigem(db, dono.id, id)
         val proprios = pedidos.filter { (_, origem) -> origem == null }.map { it.first }
         val doRobo = dono.source == "whatsapp" && dono.phone.isBlank() && proprios.all { it.customerNameSnapshot == dono.name }
         PedidosDaTroca(
@@ -454,6 +455,8 @@ class ClientesAcoes(
             ficamAbertos = if (doRobo) 0 else proprios.count { it.emAndamento() },
         )
     }
+
+    internal suspend fun pedidosAoSeparar(id: String): PedidosAoSeparar = pedidosAoSeparar(db, id)
 
     private suspend fun orfaoProvisorio(cliente: ClientEntity): Boolean {
         if (cliente.source != "whatsapp" || cliente.nameConfirmed || cliente.phone.isNotBlank()) return false

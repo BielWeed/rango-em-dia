@@ -6,9 +6,12 @@ import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.LocalDataTransfer
 import com.barberflow.app.adega.data.DonoDosPedidos
 import com.barberflow.app.adega.data.OrderStore
+import com.barberflow.app.adega.data.PedidosAoSeparar
 import com.barberflow.app.adega.data.PedidosFora
 import com.barberflow.app.adega.data.PedidosMudaram
 import com.barberflow.app.adega.data.RoomCustomerRepository
+import com.barberflow.app.adega.data.VoltaDePedidos
+import com.barberflow.app.adega.data.pedidosAoSeparar
 import com.barberflow.app.adega.data.pedidosForaDe
 import com.barberflow.app.adega.data.toDomain
 import com.barberflow.app.adega.domain.CashierDay
@@ -235,10 +238,57 @@ class PedidosSeguemAPessoaTest {
         cenario(); conversa(outra, "maria"); assertFalse(ligar("maria")); assertFalse(ligar("nao-existe")); assertEquals("joao", dono("j-aberto")); assertTrue(marcas().isEmpty())
     }
 
-    @Test fun `separating leaves the orders where they are`() = runBlocking {
-        cenario(); assertTrue(ligar("maria")); assertTrue(ConversationBindings(db).separate(wa, now + 1)); assertEquals("maria", dono("j-aberto"))
-        // A conversa sem dono, ligada depois a outra pessoa, não puxa o que ficou.
-        assertEquals(PedidosDaTroca(), acoes.pedidosDaTroca(wa)); assertTrue(ligar("jose", em = now + 2)); assertEquals("maria", dono("j-aberto")); assertEquals("maria", dono("j-entregue"))
+    private suspend fun separar(em: Long = now + 1, vista: PedidosAoSeparar? = null) = ConversationBindings(db).separate(wa, em, vista)
+
+    @Test fun `separating sends back what came by this conversation and leaves her own orders`() = runBlocking {
+        cenario(); val joaoAntes = dao.client("joao"); val mariaAntes = dao.client("maria"); val antes = semDono(); val caixa = vendido(); assertTrue(ligar("maria"))
+        pedido("m-pela-conversa", "maria", wa, nome = "Maria", em = at("08:00", "2026-11-30")); val esperado = semDono(); val caixaCheia = vendido()
+        assertEquals(PedidosAoSeparar(listOf(VoltaDePedidos("joao", "João", listOf("j-entregue", "j-aberto"))), outros = 3), pedidosAoSeparar(db, wa))
+        assertTrue(separar(vista = pedidosAoSeparar(db, wa))); assertNull(dao.messagingBinding(wa)?.clientId)
+        assertEquals("joao", dono("j-entregue")); assertEquals("joao", dono("j-aberto")); for (p in listOf("m-casa", "m-outra", "m-pela-conversa")) assertEquals(p, "maria", dono(p))
+        assertEquals(joaoAntes, dao.client("joao")); assertEquals(mariaAntes, dao.client("maria")); assertEquals(esperado, semDono()); assertEquals(caixaCheia, vendido())
+        assertTrue("os de antes também", semDono().containsAll(antes)); assertTrue(caixaCheia.keys.containsAll(caixa.keys)); assertTrue("sem marca sobrando", marcas().isEmpty())
+    }
+
+    @Test fun `after separating, Maria gets her real conversation and the orders of Joao are with Joao`() = runBlocking {
+        cenario(); assertTrue(ligar("maria")); assertTrue(separar()); conversa(outra, null); assertTrue(ligar("maria", outra, now + 2))
+        assertEquals("joao", dono("j-aberto")); assertEquals("joao", dono("j-entregue")); assertEquals("maria", dono("m-outra")); assertEquals("maria", dono("m-casa"))
+        // O número passou a outra pessoa: ligar a conversa separada não leva pedido de ninguém.
+        assertEquals(PedidosDaTroca(), acoes.pedidosDaTroca(wa)); assertTrue(ligar("jose", em = now + 3)); assertEquals("joao", dono("j-aberto")); assertEquals("joao", dono("j-entregue"))
+    }
+
+    @Test fun `with the record of origin removed the orders stay with Maria and nothing follows the conversation`() = runBlocking {
+        cenario(); assertTrue(ligar("maria")); assertEquals(ResultadoRemocao.Removido, acoes.removerCliente("joao", now + 1)); val antes = semDono(); val caixa = vendido()
+        assertEquals(PedidosAoSeparar(presos = listOf("j-entregue", "j-aberto"), nomeDosPresos = "João", outros = 2), pedidosAoSeparar(db, wa)); assertTrue(separar(now + 2))
+        assertTrue("a marca não segue a conversa", marcas().none { it.id.startsWith("dono-anterior:") })
+        // Ligada à Maria outra vez, e depois a quem tem o número agora: nada vai junto.
+        assertTrue(ligar("maria", em = now + 3)); assertTrue(ligar("jose", em = now + 4)); conversa(outra, null); assertTrue(ligar("maria", outra, now + 5))
+        for (p in listOf("j-entregue", "j-aberto", "m-casa", "m-outra")) assertEquals(p, "maria", dono(p)); assertEquals(antes, semDono()); assertEquals(caixa, vendido())
+    }
+
+    @Test fun `an erased record of origin does not receive orders back`() = runBlocking {
+        cenario(); assertTrue(ligar("maria")); dao.saveClient(requireNotNull(dao.client("joao")).copy(name = "Cliente removido", anonymizedAt = now)); assertTrue(separar()); assertEquals("maria", dono("j-aberto"))
+    }
+
+    @Test fun `separating that fails in the middle or shows an old number changes nothing`() = runBlocking {
+        cenario(); assertTrue(ligar("maria")); val vista = pedidosAoSeparar(db, wa); val eventos = marcas(); val clientes = listOf("joao", "maria").map { dao.client(it) }
+        for (gatilho in listOf("DELETE ON order_events", "UPDATE OF lastOrderAt ON clients", "INSERT ON inbound_events")) {
+            val sql = db.openHelper.writableDatabase; sql.execSQL("CREATE TRIGGER falha BEFORE $gatilho BEGIN SELECT RAISE(ABORT, 'no meio'); END")
+            val falhou = runCatching { separar() }.isFailure; sql.execSQL("DROP TRIGGER falha"); assertTrue(gatilho, falhou)
+            for (p in listOf("j-entregue", "j-aberto")) assertEquals("$gatilho $p", "maria", dono(p)); assertEquals(gatilho, "maria", dao.messagingBinding(wa)?.clientId)
+            assertEquals(gatilho, eventos, marcas()); assertEquals(gatilho, clientes, listOf("joao", "maria").map { dao.client(it) })
+        }
+        pedido("m-novo", "maria", wa, "NEW", nome = "Maria"); assertTrue(runCatching { separar(vista = vista) }.exceptionOrNull() is PedidosMudaram)
+        assertEquals("maria", dono("j-aberto")); assertEquals("maria", dao.messagingBinding(wa)?.clientId); assertTrue(separar(vista = pedidosAoSeparar(db, wa))); assertEquals("joao", dono("j-aberto"))
+    }
+
+    @Test fun `separating a conversation without exchanged orders is as always`() = runBlocking {
+        cenario(); assertEquals(PedidosAoSeparar(), pedidosAoSeparar(db, wa)); assertTrue(separar()); assertEquals("joao", dono("j-aberto")); assertEquals("joao", dono("j-entregue"))
+    }
+
+    /** Bloquear não é dizer que a ligação estava errada: a conversa continua do mesmo cliente. */
+    @Test fun `blocking and unblocking keep the orders where they are`() = runBlocking {
+        cenario(); assertTrue(ligar("maria")); val b = ConversationBindings(db); assertTrue(b.block(wa)); assertEquals("maria", dono("j-aberto")); assertTrue(b.unblock(wa, now + 5)); assertEquals("maria", dono("j-aberto"))
     }
 
     @Test fun `putting a delivered order back in the queue keeps the way back`() = runBlocking {

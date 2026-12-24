@@ -52,6 +52,55 @@ internal suspend fun pedidosForaDe(db: AppDatabase, clientId: String): PedidosFo
 
 internal fun OrderEntity.emAndamento(): Boolean = status != "DELIVERED" && status != "CANCELLED"
 
+/** Os pedidos do cliente [dono] feitos por esta conversa, com o cadastro de onde cada um veio; nulo, é pedido próprio. */
+internal suspend fun pedidosComOrigem(db: AppDatabase, dono: String, conversa: String): List<Pair<OrderEntity, String?>> {
+    val marcas = db.clientesDao().marcasDeDono(dono, conversa).groupBy { it.orderId }
+    return db.clientesDao().pedidosDaConversa(dono, conversa).map { p -> p to marcas[p.id]?.firstNotNullOfOrNull { it.donoAnterior(p.id, conversa) } }
+}
+
+internal data class VoltaDePedidos(val origem: String, val nome: String, val pedidos: List<String>)
+
+/**
+ * O que separar a conversa faz com os pedidos do cliente dela: os que tinham vindo de outro cadastro por ela [voltam]. Os [presos] também
+ * vieram, mas o cadastro de origem foi removido ou apagado, e ficam. [outros]: os que são mesmo dele. Vazio: nenhum veio de outro cadastro.
+ */
+internal data class PedidosAoSeparar(
+    val voltam: List<VoltaDePedidos> = emptyList(),
+    val presos: List<String> = emptyList(),
+    val nomeDosPresos: String? = null,
+    val outros: Int = 0,
+)
+
+internal suspend fun pedidosAoSeparar(db: AppDatabase, conversa: String): PedidosAoSeparar = db.withTransaction {
+    val dono = db.dao().messagingBinding(conversa)?.clientId ?: return@withTransaction PedidosAoSeparar()
+    val vieram = pedidosComOrigem(db, dono, conversa).filter { it.second != null }
+    if (vieram.isEmpty()) return@withTransaction PedidosAoSeparar()
+    val voltam = mutableListOf<VoltaDePedidos>()
+    val presos = mutableListOf<OrderEntity>()
+    for ((origem, pedidos) in vieram.groupBy({ requireNotNull(it.second) }, { it.first })) {
+        val cadastro = db.dao().client(origem)?.takeIf { it.anonymizedAt == null }
+        if (cadastro == null) presos += pedidos else voltam += VoltaDePedidos(origem, cadastro.name, pedidos.map { it.id })
+    }
+    PedidosAoSeparar(voltam, presos.map { it.id }, presos.map { it.customerNameSnapshot.trim() }.distinct().singleOrNull(), db.clientesDao().orderRowCount(dono) - vieram.size)
+}
+
+/**
+ * A dona separou a conversa do cliente: o que tinha vindo por ela volta para o cadastro de origem. Depois disto a marca não segue mais a
+ * conversa, porque o número pode passar a outra pessoa. Roda dentro da transação de quem separa, ANTES de a conversa perder o cliente.
+ */
+internal suspend fun devolverPedidosAoSeparar(db: AppDatabase, conversa: String, vista: PedidosAoSeparar?, agora: Long) {
+    val dono = db.dao().messagingBinding(conversa)?.clientId ?: return
+    val separacao = pedidosAoSeparar(db, conversa)
+    if (vista != null && vista != separacao) throw PedidosMudaram()
+    val pedidos = db.clientesDao().pedidosDaConversa(dono, conversa).associateBy { it.id }
+    for (volta in separacao.voltam) {
+        val levados = volta.pedidos.map { requireNotNull(pedidos[it]) }
+        for (pedido in levados) passarPedido(db, pedido, dono, volta.origem, volta.origem, conversa, agora)
+        acertarUltimaCompra(db, levados, dono, volta.origem)
+    }
+    for (pedido in separacao.presos) db.clientesDao().apagarMarcaDeDono(pedido)
+}
+
 /** A "última compra" dos dois cadastros depois que os [pedidos] foram de [de] para [para]. Quem não ganhou nem perdeu a mais nova fica como está. */
 internal suspend fun acertarUltimaCompra(db: AppDatabase, pedidos: List<OrderEntity>, de: String, para: String) {
     val clientes = db.adegaCustomers()

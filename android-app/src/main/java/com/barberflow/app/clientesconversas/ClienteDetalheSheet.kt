@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barberflow.app.LocalOperationalExecutionState
+import com.barberflow.app.adega.data.PedidosAoSeparar
 import com.barberflow.app.adega.data.PedidosMudaram
 import com.barberflow.app.clientes.formatPhone
 import com.barberflow.app.clientes.sortClientsForDisplay
@@ -697,18 +698,32 @@ internal fun ClienteDetalheSheet(
     val idParaSeparar = separando
     if (idParaSeparar != null) {
         val item = itens.firstOrNull { it.id == idParaSeparar }
+        var separacao by remember(idParaSeparar) { mutableStateOf(PedidosAoSeparar()) }
+        LaunchedEffect(idParaSeparar) {
+            try {
+                separacao = acoes.pedidosAoSeparar(idParaSeparar)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("ClienteDetalhe", "pedidos da conversa não lidos: ${error.javaClass.simpleName}")
+            }
+        }
         ConfirmacaoPilula(
             titulo = separateConfirmationTitle(item?.nomeNoWhatsApp.orEmpty(), detalhe.nome),
-            mensagem = separateConfirmationMessage(detalhe.nome),
+            mensagem = separateConfirmationMessage(detalhe.nome, ClientesTextos.pedidosAoSeparar(separacao, detalhe.nome)),
             confirmar = ClientesTextos.SEPARAR,
             destrutiva = false,
             ocupado = host.busy,
             onConfirmar = {
                 separando = null
+                val vista = separacao
                 rodar("separar") {
-                    if (!finishDespiteRotation { bindings.separate(idParaSeparar, clientesNowEpochMs()) }) {
-                        throw FeedbackNotice(ClientesTextos.SEPARAR_FALHOU)
+                    val separou = try {
+                        finishDespiteRotation { bindings.separate(idParaSeparar, clientesNowEpochMs(), vista) }
+                    } catch (_: PedidosMudaram) {
+                        throw FeedbackNotice(ClientesTextos.PEDIDOS_MUDARAM)
                     }
+                    if (!separou) throw FeedbackNotice(ClientesTextos.SEPARAR_FALHOU)
                     executionState?.markCommitted()
                     updateScreenAfterSave {
                         acaoEmCurso = null
