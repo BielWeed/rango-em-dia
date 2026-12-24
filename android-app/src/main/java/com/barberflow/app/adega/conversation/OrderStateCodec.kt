@@ -48,6 +48,8 @@ object OrderStateCodec {
         if (state.pedido != Pedido()) root.put("pedido", PedidoCodec.encode(state.pedido))
         if (state.emMontagem) root.put("emMontagem", true)
         state.alergiaEm?.let { root.put("alergiaEm", it) }
+        if (state.naConta) root.put("naConta", true)
+        if (state.comecouComFrase) root.put("comecouComFrase", true)
         state.balao?.let {
             root.put("balao", JSONObject().put("pedido", PedidoCodec.encode(it.pedido)).put("textos", JSONArray(it.textos)).put("erros", it.erros))
         }
@@ -110,6 +112,8 @@ object OrderStateCodec {
             emMontagem = root.optionalBoolean("emMontagem", false),
             alergiaEm = root.optionalLong("alergiaEm"),
             balao = root.optJSONObject("balao")?.let(::decodeBalao),
+            naConta = root.optionalBoolean("naConta", false),
+            comecouComFrase = root.optionalBoolean("comecouComFrase", false),
             version = version,
         )
     }

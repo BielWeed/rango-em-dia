@@ -31,6 +31,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.json.JSONObject
 import org.junit.Test
 
 /** A conversa do restaurante com a casa abrindo, fechando e pausando no meio. */
@@ -1476,6 +1477,10 @@ class ConversaDoRestauranteTest {
         val d = perguntado().diz("aceita cartão?")
         assertTrue(d.fala, "10 vezes mesmo?" in d.fala!!); assertEquals(listOf(10), d.s.pedido.montagem.aConfirmar); assertEquals(listOf(10), d.diz("sim").levou())
 
+        for (dito in listOf("sim, isso mesmo", "ok ok")) assertEquals(dito, listOf(10), perguntado().diz(dito).levou())
+        for (dito in listOf("não, 1", "não, só 1")) assertEquals(dito, listOf(1), perguntado().diz(dito).levou())
+        val mesmo = perguntado().diz("não, 10")
+        assertTrue(mesmo.fala, "10 vezes mesmo?" in mesmo.fala!!); assertTrue(mesmo.s.pedido.montagem.carrinho.isEmpty()); assertEquals(0, mesmo.s.invalidCount)
         for (dito in listOf("isso", "isso mesmo", "certo", "ok")) assertEquals(dito, listOf(10), perguntado().diz(dito).levou())
         for (dito in listOf("só 1", "quero 1", "só uma")) assertEquals(dito, listOf(1), perguntado().diz(dito).levou())
         // Antes de a pergunta sair, "ok" e "não" também não valem.
@@ -1492,5 +1497,89 @@ class ConversaDoRestauranteTest {
         caro.diz("sim")
         assertTrue(caro.fala, "Dá R$ 150,00." in caro.fala!!); assertTrue(caro.s.pedido.montagem.carrinho.isEmpty()); assertTrue(caro.d.menuRebuilt)
         assertEquals(listOf(10), caro.diz("sim").levou())
+    }
+
+    /** Da lista aberta ao resumo, retirando no balcão. */
+    private fun Papo.ateOResumo(): Papo = diz("1", "2", "1", "1", "pronto", "1", "2", "1").also { assertEquals(it.fala, Parte.RESUMO, it.s.pedido.parte) }
+    private fun Papo.lembra() = "Você escreveu no começo" in fala!!
+
+    /** "Sem cebola" escrito no começo volta no alto do resumo, e nunca vira recado da casa sozinho. */
+    @Test fun oResumoLembraOPedidoEspecialDaFraseDoComeco() {
+        val frase = "quero 2 marmitas de bife sem cebola"
+        val lembrete = "Você escreveu no começo: \"$frase\". Se faltou algum recado, como *sem cebola*, mande *2* e escreva só o recado."
+        for ((onde, p) in listOf(
+            "primeira mensagem" to Papo("12:00").diz(frase),
+            "no menu" to Papo("12:00").diz("oi", frase),
+            "na lista" to Papo("12:00").diz("oi", "1", frase),
+            "antes do nome" to Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz(frase, "Ana Paula"),
+            "com 0 no meio" to Papo("12:00").diz(frase, "0", "1"),
+        )) {
+            val r = p.ateOResumo()
+            assertTrue("$onde: ${r.fala}", lembrete in r.fala!!); assertEquals(onde, "", r.s.pedido.observacao)
+        }
+        // A primeira frase vale: a segunda não troca.
+        assertTrue(lembrete in Papo("12:00").diz(frase, "marmita sem arroz").ateOResumo().fala!!)
+        // O que ele fez no meio.
+        val feito = Papo("12:00").diz(frase).ateOResumo().diz("2", "sem cebola"); assertFalse(feito.fala, feito.lembra())
+        val outro = Papo("12:00").diz(frase).ateOResumo().diz("2", "mandar talher"); assertTrue(outro.fala, outro.lembra())
+        // Copiou a frase inteira: a observação vai como ele escreveu.
+        val comCoca = "quero 2 marmitas de bife sem cebola e 1 coca"
+        val copiou = Papo("12:00").diz(comCoca).ateOResumo().diz("2", comCoca)
+        assertEquals(comCoca, copiou.s.pedido.observacao); assertFalse(copiou.fala, copiou.lembra())
+    }
+
+    /** Os números da casa: conversas em que dava para pedir, quantas começaram numa frase e quantas de cada viraram pedido. */
+    @Test fun contaAsConversasEAsQueComecaramComOPedidoNumaFrase() {
+        val frase = "quero 2 marmitas de bife sem cebola"
+        /** O que cada mensagem soma, como o coordenador faz: o estado de antes contra o que ficou. */
+        fun somas(p: Papo, vararg falas: String) = falas.fold(emptyList<ContagemDeConversas>()) { achadas, fala ->
+            val antes = p.s.takeUnless { p.venceu }
+            p.diz(fala)
+            achadas + listOfNotNull(somaDaContagem(antes, p.s, criouPedido = false))
+        }
+        val conversa = ContagemDeConversas(conversa = true)
+        val frasePrimeiro = ContagemDeConversas(conversa = true, comFrase = true)
+        assertEquals(listOf(conversa), somas(Papo("12:00"), "oi", "1", "0", "cancelar", "1"))
+        assertEquals(listOf(frasePrimeiro), somas(Papo("12:00"), frase, "0", "1"))
+        assertEquals("sem pedido especial também é frase", listOf(frasePrimeiro), somas(Papo("12:00"), "quero 2 marmitas de frango"))
+        assertEquals(listOf(conversa, ContagemDeConversas(comFrase = true)), somas(Papo("12:00"), "oi", frase, frase))
+        assertEquals(listOf(frasePrimeiro), somas(Papo("12:00", cliente = AdegaTestFixture.newCustomer()), frase, "Ana Paula"))
+        assertEquals("casa fechada não conta", emptyList<ContagemDeConversas>(), somas(Papo("20:00"), "oi", frase))
+        val comPedidoNaCasa = Papo("12:00").also { it.abertos = listOf(AdegaTestFixture.sampleOrder(orderNumber = 14, status = OrderStatus.ACCEPTED, createdAt = MEIO_DIA - 1_800_000L)) }
+        assertEquals("quem fala do pedido dele não é conversa nova", emptyList<ContagemDeConversas>(), somas(comPedidoNaCasa, "oi", frase))
+        // Duas horas parado: é outra conversa.
+        val parado = Papo("12:00").diz("oi").also { it.venceu = true }
+        assertEquals(listOf(conversa), somas(parado, "oi"))
+        // Virou pedido: conta conforme o que a conversa era antes de confirmar.
+        fun confirmada(p: Papo) = somaDaContagem(p.s, OrderConversationState(step = OrderStep.COMPLETE, orderKey = "x"), criouPedido = true)
+        assertEquals(ContagemDeConversas(virouPedido = true), confirmada(Papo("12:00").diz("oi")))
+        assertEquals(ContagemDeConversas(virouPedido = true, pedidoDeFrase = true), confirmada(Papo("12:00").diz(frase).ateOResumo()))
+        assertEquals("conversa de antes da conta não vira pedido sem ter entrado", null, confirmada(Papo("12:00")))
+        // Sobrevive à gravação, e conversa gravada antes abre sem a marca.
+        val s = Papo("12:00").diz(frase).s
+        assertEquals(s, OrderStateCodec.decode(OrderStateCodec.encode(s)) { "outra" })
+        val antiga = JSONObject(OrderStateCodec.encode(s)).apply { remove("naConta"); remove("comecouComFrase") }
+        assertEquals(s.copy(naConta = false, comecouComFrase = false), OrderStateCodec.decode(antiga.toString()) { "outra" })
+    }
+
+    @Test fun aFraseNaoPassaDeUmPedidoParaOOutro() {
+        val frase = "quero 2 marmitas de bife sem cebola"
+        fun guardada(p: Papo) = p.s.pedido.fraseDoComeco
+        assertEquals(frase, guardada(Papo("12:00").diz(frase)))
+        // Sem pedido especial, pergunta, casa fechada ou pedido já na casa: nada é guardado.
+        for (dito in listOf("quero 2 marmitas de frango", "tem marmita sem cebola?", "sem cebola")) assertEquals(dito, "", guardada(Papo("12:00").diz(dito)))
+        assertEquals("", guardada(Papo("20:00").diz(frase)))
+        assertEquals("", guardada(Papo("12:00").also { it.abertos = listOf(AdegaTestFixture.sampleOrder(orderNumber = 14, status = OrderStatus.ACCEPTED, createdAt = MEIO_DIA - 1_800_000L)) }.diz(frase)))
+        // Desistiu, apagou os dados, a conversa venceu ou o pedido anterior foi confirmado.
+        for ((como, p) in listOf(
+            "cancelar" to Papo("12:00").diz(frase, "cancelar"),
+            "apagar" to Papo("12:00").diz(frase, "apagar", "1"),
+            "venceu" to Papo("12:00").diz(frase).also { it.venceu = true }.diz("oi"),
+            "confirmado" to Papo("12:00").diz(frase).also { it.s = it.s.copy(step = OrderStep.COMPLETE) }.diz("oi"),
+        )) assertEquals(como, "", guardada(p))
+        val novo = Papo("12:00").diz(frase, "cancelar", "1").ateOResumo(); assertFalse(novo.fala, novo.lembra())
+        // Esvaziou o carrinho pelo "Tirar um item": o que ele escreveu era daquele pedido.
+        val vazio = Papo("12:00").diz(frase, "1", "2", "1", "1", "pronto"); assertEquals(1, vazio.s.pedido.montagem.carrinho.size)
+        vazio.diz("4"); assertTrue(vazio.fala, vazio.s.pedido.montagem.carrinho.isEmpty()); assertEquals("", guardada(vazio))
     }
 }

@@ -63,6 +63,8 @@ data class Pedido(
     val igualRespondido: Boolean = false,
     /** Taxa e total que o último resumo mostrou. O "1" só fecha se ainda forem os mesmos. */
     val visto: Visto? = null,
+    /** A frase do começo, quando pedia algo especial ("sem cebola"): só volta para o cliente, no resumo. Nunca vai para a casa. */
+    val fraseDoComeco: String = "",
 )
 
 data class Visto(val taxaCents: Long, val totalCents: Long)
@@ -164,9 +166,10 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             is Passo.Conferido -> {
                 val mudou = passo.mudancas.map(Avisos::mudanca)
                 // Só agora o repetido toma o lugar do pedido que estava começado: desistir no meio não perde nada.
-                // A alergia dita nesta conversa é do cliente, e não do carrinho que saiu.
+                // A alergia dita nesta conversa é do cliente, e não do carrinho que saiu. A frase do começo também: o resumo lembra dela.
                 val limpo = if (passo.repetindo) {
-                    Pedido(novo.montagem, temLocalizacao = novo.semEndereco().temLocalizacao, observacao = novo.observacao.split("; ").filter(::falaDeSaude).joinToString("; "))
+                    val saude = novo.observacao.split("; ").filter(::falaDeSaude).joinToString("; ")
+                    Pedido(novo.montagem, temLocalizacao = novo.semEndereco().temLocalizacao, observacao = saude, fraseDoComeco = novo.fraseDoComeco)
                 } else novo
                 // No pedido repetido, o cliente precisa ver o carrinho que mudou antes de seguir. Na conferência do resumo, vê o resumo.
                 if (passo.repetindo && mudou.isNotEmpty()) carrinho(limpo, mudou) else seguir(limpo, mudou, refeita = true)
@@ -622,7 +625,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         QUER_DESISTIR.matches(nomeSimples(escrito)) -> voltaAoResumo(p) { TelasDoFechamento.PARA_DESISTIR }
         VOU_PAGAR_COM.matches(nomeSimples(escrito)) -> pagarDeOutroJeito(p, nomeSimples(escrito))
         MUDA_ENDERECO_OU_PAGAMENTO.containsMatchIn(nomeSimples(escrito)) -> voltaAoResumo(p) { telas.paraMudar(it) }
-        mudaOPedido(nomeSimples(escrito), loja.casa.cardapio, p.montagem.carrinho) -> voltaAoResumo(p) { "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${TelasDoFechamento.paraMudarOPedido(it.indexOf("itens") + 1)}" }
+        // A frase do começo copiada aqui não muda o pedido: ele já foi montado, e o recado dela não pode se perder.
+        nomeSimples(escrito) != nomeSimples(p.fraseDoComeco) && mudaOPedido(nomeSimples(escrito), loja.casa.cardapio, p.montagem.carrinho) -> voltaAoResumo(p) { "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${TelasDoFechamento.paraMudarOPedido(it.indexOf("itens") + 1)}" }
         falaDeTroco(p, escrito) -> trocoNaObservacao(p, escrito)
         escrito.none { it.isLetter() } -> naoEntendi(p, TelasDoFechamento.OBSERVACAO_RUIM)
         else -> somaRecado(p.observacao, escrito)?.let { seguir(p.copy(observacao = it)) } ?: naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)

@@ -24,6 +24,7 @@ import com.barberflow.app.cardapio.Categoria
 import com.barberflow.app.cardapio.Item
 import com.barberflow.app.cardapio.MAX_TEXTO
 import com.barberflow.app.cardapio.Parte
+import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.TipoCardapio
@@ -41,6 +42,8 @@ import com.barberflow.app.messaging.OperationalIdentitySource
 import com.barberflow.app.messaging.OperationalMessageProcessor
 import com.barberflow.app.messaging.ReturnToRobotResult
 import com.barberflow.app.messaging.OwnerNotice
+import com.barberflow.app.messaging.RobotDiary
+import com.barberflow.app.messaging.OwnerNoticeDelivery
 import com.barberflow.app.messaging.SendResult
 import com.barberflow.app.messaging.isWaitingForStoreNow
 import kotlinx.coroutines.async
@@ -1124,6 +1127,60 @@ class RestauranteWhatsAppTest {
         processor().process(batch(*falas.mapIndexed { i, fala -> event(fala, time = now - (falas.size - i) * 300L) }.toTypedArray()))
     }
     private suspend fun pedido() = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
+
+    @Test
+    fun `o pedido escrito numa frase volta no resumo, entra na conta e nao chega a casa`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        fun somas() = avisos.filterIsInstance<OwnerNotice.Contagem>().map { it.soma }
+        val frase = "quero feijoada completa sem cebola"
+        for (step in listOf(frase, "1", "1", "1", "Rua das Flores, 120, portão azul", "1", "1")) assertEquals("passo '$step'", SendResult.Sent, say(step))
+        val resumo = fake.sent.last().second
+        assertTrue(resumo, "Você escreveu no começo: \"$frase\". Se faltou algum recado, como *sem cebola*, mande *2* e escreva só o recado." in resumo)
+        assertEquals(SendResult.Sent, say("1"))
+        assertEquals("", allOrders().single().order.observacao)
+        assertEquals(
+            listOf(ContagemDeConversas(conversa = true, comFrase = true), ContagemDeConversas(virouPedido = true, pedidoDeFrase = true)),
+            somas(),
+        )
+        // O diário recebe pelo mesmo caminho dos avisos, depois de gravado.
+        context.getSharedPreferences("robot_diary", Context.MODE_PRIVATE).edit().clear().commit()
+        avisos.filterIsInstance<OwnerNotice.Contagem>().forEach { OwnerNoticeDelivery.deliver(context, db, it) }
+        val linhas = RobotDiary(context).report(null)
+        assertTrue("$linhas", "Conversas em que dava para pedir: 1; viraram pedido 1. Com o pedido escrito numa frase: 1; viraram pedido 1" in linhas)
+    }
+
+    @Test
+    fun `voltar do atendimento sem carrinho nao conta a mesma conversa de novo`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        fun conversas() = avisos.filterIsInstance<OwnerNotice.Contagem>().count { it.soma.conversa }
+        for (fala in listOf("Oi", "atendente")) assertEquals(SendResult.Sent, say(fala))
+        val antes = requireNotNull(RoomOrderSessionStore(db).load(chat))
+        assertEquals(OrderStep.HANDOFF, antes.state.step)
+        assertTrue(bindings.resume(chat, now + 1_000L))
+        val volta = requireNotNull(RoomOrderSessionStore(db).load(chat))
+        assertEquals("o prazo de 2 horas não estica", antes.updatedAt, volta.updatedAt)
+        assertEquals(OrderStep.START to Pedido(), volta.state.step to volta.state.pedido)
+        now += 2_000L
+        assertEquals(SendResult.Sent, say("Oi"))
+        assertEquals(1, conversas())
+    }
+
+    @Test
+    fun `alergia sem item no carrinho sobrevive a volta da casa e a conversa nao conta de novo`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        fun conversas() = avisos.filterIsInstance<OwnerNotice.Contagem>().count { it.soma.conversa }
+        for (fala in listOf("Oi", "1", "sou alérgica a camarão")) assertEquals(SendResult.Sent, say(fala))
+        assertEquals("sou alérgica a camarão", pedido().observacao)
+        assertTrue(bindings.resume(chat, now + 1_000L))
+        val volta = requireNotNull(RoomOrderSessionStore(db).load(chat)).state
+        assertEquals(listOf(OrderStep.START, "sou alérgica a camarão", true), listOf(volta.step, volta.pedido.observacao, volta.naConta))
+        now += 2_000L
+        assertEquals(SendResult.Sent, say("Oi"))
+        assertEquals(1, conversas())
+        // Do menu ao fim, a casa lê a alergia no pedido.
+        for (passo in listOf("1", "1", "1", "1", "Rua das Flores, 120", "1", "1", "1")) assertEquals("passo '$passo'", SendResult.Sent, say(passo))
+        assertEquals("sou alérgica a camarão", allOrders().single().order.observacao)
+    }
 
     @Test
     fun `cart survives when the house answers by hand in the middle of the order`() = runBlocking<Unit> {

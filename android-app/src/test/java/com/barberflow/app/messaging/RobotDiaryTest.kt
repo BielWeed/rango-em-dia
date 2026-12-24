@@ -41,6 +41,18 @@ class RobotDiaryTest {
     }
 
     @Test
+    fun `the phrase numbers add up and only show once there is a conversation`() {
+        assertTrue(diary().report(null, zone).none { it.startsWith("Conversas em que") })
+        repeat(3) { diary().recordContagem(com.barberflow.app.adega.conversation.ContagemDeConversas(conversa = true)) }
+        diary().recordContagem(com.barberflow.app.adega.conversation.ContagemDeConversas(conversa = true, comFrase = true))
+        diary().recordContagem(com.barberflow.app.adega.conversation.ContagemDeConversas(virouPedido = true, pedidoDeFrase = true))
+        assertTrue(
+            diary().report(null, zone).joinToString("\n"),
+            "Conversas em que dava para pedir: 4; viraram pedido 1. Com o pedido escrito numa frase: 1; viraram pedido 1" in diary().report(null, zone),
+        )
+    }
+
+    @Test
     fun `several events in one tick are all kept`() {
         diary().recordTick(
             lateMs = 6 * 60_000L,

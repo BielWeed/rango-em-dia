@@ -73,6 +73,16 @@ class ClosedStoreMediaAsIn034Test {
             MediaKind.LOCATION,
         )
 
+        /** Campos que nasceram depois da referência, com o valor vazio, exato. Um por linha: cada ramo soma os seus. */
+        private val camposVazios = listOf(
+            ", pedido=${Pedido()}",
+            ", emMontagem=false",
+            ", alergiaEm=null",
+            ", balao=null",
+            ", naConta=false",
+            ", comecouComFrase=false",
+        )
+
         private fun sha256(text: String): String =
             java.security.MessageDigest.getInstance("SHA-256").digest(text.replace("\r\n", "\n").toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
@@ -130,10 +140,10 @@ class ClosedStoreMediaAsIn034Test {
                             if (decision == null) {
                                 case.append("erro: ").append(result.exceptionOrNull()!!::class.simpleName).append('\n')
                             } else {
-                                // O pedido do restaurante e o balão anterior nasceram depois da referência. Vazios, não contam; mexidos, aparecem e o teste falha.
+                                // O que nasceu depois da referência está em [camposVazios]. Vazios, não contam; mexidos, aparecem e o teste falha.
                                 // Desde a 0.4.5 da Adega o campo `rebuiltOutboxId` da referência se chama `screenOutboxId`; o resto do texto tem de ser igual.
                                 case.append(
-                                    decision.toString().replace(", pedido=${Pedido()}", "").replace(", balao=null", "").replace(", emMontagem=false, alergiaEm=null", "")
+                                    camposVazios.fold(decision.toString()) { texto, vazio -> texto.replace(vazio, "") }
                                         .replace(", avisoNaFila=null, avisoOutboxId=null", "").replace(", aviso=null, mesmaTela=false)", ")").replace("screenOutboxId=", "rebuiltOutboxId="),
                                 ).append('\n')
                                 val reply = (decision as? OrderDecision.Reply)?.reply

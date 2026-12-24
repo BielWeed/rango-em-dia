@@ -34,6 +34,8 @@ data class InboundTurnResult(
     val apagou: Boolean = false,
     /** Id do pedido que ESTA rodada acabou de gravar (nunca de um pedido já existente). */
     val orderCreatedId: String? = null,
+    /** O que esta rodada soma aos números da casa sobre o pedido escrito numa frase. */
+    val contagem: com.barberflow.app.adega.conversation.ContagemDeConversas? = null,
     /** A resposta do cliente ainda pode vir em outro balão ("1", "3", "5"): espere mais antes de responder. */
     val podeContinuar: Boolean = false,
 )

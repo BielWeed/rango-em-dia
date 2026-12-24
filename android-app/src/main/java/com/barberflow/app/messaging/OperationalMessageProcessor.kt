@@ -1125,6 +1125,7 @@ class OperationalMessageProcessor(
                     if (result.apagou) ownerNotices += OwnerNotice.LeftWaiting(batch.identityHash, resetThrottle = true)
                     result.olharPor?.takeUnless { event.mediaKind == MediaKind.STICKER && it == AttentionReason.MEDIA }?.let { ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, it, currentTime) }
                     result.orderCreatedId?.let { ownerNotices += OwnerNotice.OrderCreated(it) }
+                    result.contagem?.let { ownerNotices += OwnerNotice.Contagem(it) }
                     // O resto deste lote era do cadastro que acabou de ser apagado: seguir cancelaria "Seus dados foram apagados".
                     if (result.apagou) {
                         for (resto in eligibleInbound.drop(eligibleInbound.indexOf(event) + 1)) dao.insertEvent(InboundEventEntity(resto.eventKey, currentTime))

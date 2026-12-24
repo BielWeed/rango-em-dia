@@ -24,6 +24,8 @@ import com.barberflow.app.cardapio.comAlergia
 import com.barberflow.app.cardapio.trocoJuntoDe
 import com.barberflow.app.cardapio.falaDeOutraHora
 import com.barberflow.app.cardapio.falaDePromocao
+import com.barberflow.app.cardapio.fraseLimpa
+import com.barberflow.app.cardapio.pedidosEspeciais
 import com.barberflow.app.cardapio.falaDeRestricao
 import com.barberflow.app.cardapio.horarioDaCasa
 import com.barberflow.app.cardapio.menuEmPalavras
@@ -72,6 +74,17 @@ import java.util.Locale
 internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     fun responder(antes: OrderConversationState, input: OrderInput, ctx: OrderTurnContext): OrderDecision {
+        val d = turno(antes, input, ctx)
+        return if (d is OrderDecision.Reply) d.copy(next = naConta(d.next, ctx)) else d
+    }
+
+    /** A conversa entra na conta quando o robô chega a oferecer o pedido: casa recebendo e nenhum pedido em andamento. */
+    private fun naConta(s: OrderConversationState, ctx: OrderTurnContext): OrderConversationState {
+        val oferecendo = s.step == OrderStep.ASK_NAME || s.step == OrderStep.MAIN_MENU || s.step == OrderStep.PEDIDO
+        return if (!s.naConta && oferecendo && emAndamento(ctx).isEmpty() && atende(s, requireNotNull(ctx.loja))) s.copy(naConta = true) else s
+    }
+
+    private fun turno(antes: OrderConversationState, input: OrderInput, ctx: OrderTurnContext): OrderDecision {
         val loja = requireNotNull(ctx.loja) { "conversa do restaurante sem a casa" }
         if (antes.step == OrderStep.HANDOFF) return OrderDecision.Reply(antes, reply = null)
         if (input.mediaKind == MediaKind.DELETED || input.mediaKind == MediaKind.REACTION) return OrderDecision.Reply(antes, reply = null)
@@ -81,21 +94,22 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Vale também para quem ainda fecha o pedido nos 15 minutos: se o robô voltou a falar com ele, o fim precisa ser dito.
         val aberta = if (atende(atual, loja)) atual.copy(closedNoticeUntil = null, closedNoticeOutboxId = null) else atual
         // A chave do pedido gravado nunca segue adiante: com ela, o próximo pedido seria tomado por repetição deste e se perderia.
-        val s = if (aberta.step == OrderStep.COMPLETE) aberta.copy(orderKey = novaChave(), pedido = Pedido(temLocalizacao = aberta.pedido.temLocalizacao)) else aberta
+        val aoChegar = if (aberta.step == OrderStep.COMPLETE) aberta.copy(orderKey = novaChave(), pedido = Pedido(temLocalizacao = aberta.pedido.temLocalizacao)) else aberta
         // A legenda é texto do cliente: a alergia escrita nela vale como a escrita na conversa.
         if (input.mediaKind == MediaKind.IMAGE_WITH_CAPTION) {
             val legenda = semMarcaDeFoto(input.text)
             val daLegenda = normalizeCommand(legenda)
             if (falaDeAlergia(daLegenda, loja.casa.cardapio)) {
-                val r = alergia(s, legenda, loja)
+                val r = alergia(aoChegar, legenda, loja)
                 // Continua podendo ser o comprovante: quem confere o Pix precisa saber que chegou foto.
                 val pix = emAndamento(ctx).any { it.paymentMethod == PaymentMethod.PIX && (it.status == OrderStatus.NEW || it.status == OrderStatus.ACCEPTED) }
                 return if (pix) r.somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT))) else r
             }
         }
-        if (input.mediaKind != MediaKind.TEXT) return midia(s, input, ctx, loja)
+        if (input.mediaKind != MediaKind.TEXT) return midia(aoChegar, input, ctx, loja)
 
         val dito = normalizeCommand(input.text)
+        val s = comAFraseDoComeco(aoChegar, input.text, dito, ctx, loja)
         val noMenu = s.step == OrderStep.MAIN_MENU
         val aberto = emAndamento(ctx).firstOrNull()
         // "Obrigada!" depois do pedido não pede resposta: mandar o menu de novo só atrapalha.
@@ -158,6 +172,18 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      */
     private fun naoAnotado(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): String? = TextosDaCasa.NAO_ANOTEI.takeIf {
         emAndamento(ctx).isEmpty() && (s.step == OrderStep.PEDIDO || entregueSemOutro(s, ctx) == null || PEDE_ALGO.containsMatchIn(dito)) && atende(s, loja) && escreveOPedido(dito, loja) && menuEmPalavras(dito, loja) == EmPalavras.PEDIR
+    }
+
+    /**
+     * Pedido escrito numa frase antes de haver item no carrinho: a conversa conta como começada assim. Se ela pede algo especial ("sem
+     * cebola"), a primeira fica guardada para o resumo lembrar a quem a escreveu. Nunca vai para a casa.
+     */
+    private fun comAFraseDoComeco(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderConversationState {
+        if (s.pedido.montagem.carrinho.isNotEmpty() || naoAnotado(s, dito, ctx, loja) == null) return s
+        val contada = s.copy(naConta = true, comecouComFrase = true)
+        if (s.pedido.fraseDoComeco.isNotEmpty()) return contada
+        val frase = fraseLimpa(escrito)
+        return if (pedidosEspeciais(frase).isEmpty()) contada else contada.copy(pedido = s.pedido.copy(fraseDoComeco = frase))
     }
 
     /** Resposta pronta não conta como erro, mas tem teto e só vale para mensagem curta: outro robô falando de "horário" e "entrega" não puxa resposta nem vira laço. */
@@ -449,7 +475,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun aplicar(
         s: OrderConversationState, a: Andamento, ctx: OrderTurnContext, loja: LojaNoTurno, chegou: Boolean = false, efeitos: List<OrderEffect> = emptyList(),
     ): OrderDecision.Reply {
-        val com = s.copy(pedido = a.pedido)
+        // Esvaziou o carrinho: o que ele escreveu no começo era daquele pedido. Na conferência o carrinho fica vazio só por um instante.
+        val esvaziou = s.pedido.montagem.carrinho.isNotEmpty() && a.pedido.montagem.carrinho.isEmpty() && a.pedido.montagem.conferencia == null
+        val com = s.copy(pedido = if (esvaziou) a.pedido.copy(fraseDoComeco = "") else a.pedido)
         return when (a) {
             is Andamento.Falar -> {
                 val idade = a.pedido.parte == Parte.MONTANDO && a.pedido.montagem.tela == Tela.IDADE
@@ -469,7 +497,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                 if (a.entendeu) OrderDecision.Reply(com.vai(OrderStep.PEDIDO), fala, efeitos, menuRebuilt = segura, mesmaTela = mesma)
                 else naoEntendeu(com, ctx) { OrderDecision.Reply(it.copy(step = OrderStep.PEDIDO), fala, menuRebuilt = segura, mesmaTela = mesma) }
             }
-            is Andamento.Menu -> menu(com.copy(pedido = a.pedido.deVoltaAoMenu()), ctx, loja).somando(efeitos)
+            is Andamento.Menu -> menu(com.copy(pedido = com.pedido.deVoltaAoMenu()), ctx, loja).somando(efeitos)
             is Andamento.NadaAVenda ->
                 (if (loja.recebendo) menu(com, ctx, loja, a.avisos + TextosDaCasa.nadaAVenda(loja)) else fechada(com, ctx, loja, a.avisos.joinToString(" ").ifEmpty { null })).somando(efeitos)
             is Andamento.Parada -> fechada(com, ctx, loja).somando(efeitos)
