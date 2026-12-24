@@ -1462,18 +1462,17 @@ private fun CampoDeDinheiro(
                     if (valorCents != null) onCentavosChange(null)
                     return@OutlinedTextField
                 }
-                val normalizado = normalizarTextoDinheiro(novo.text) ?: return@OutlinedTextField
-                if (normalizado.isEmpty()) {
+                val limpo = limparTextoDinheiro(novo.text)
+                if (limpo.isEmpty()) {
                     campo = TextFieldValue("")
                     if (valorCents != null) onCentavosChange(null)
                     return@OutlinedTextField
                 }
-                val cents = parseDinheiroEmCentavos(normalizado) ?: return@OutlinedTextField
-                campo = when {
-                    normalizado == novo.text -> novo
-                    normalizado.length == novo.text.length -> novo.copy(text = normalizado)
-                    else -> TextFieldValue(normalizado, TextRange(normalizado.length))
-                }
+                // Vírgula ou ponto no começo vira "0,": recusar a tecla fazia ",50" gravar R$ 50,00.
+                val comecaNoSeparador = limpo[0] in ",." && (campo.text.isEmpty() || limpo.length == 1)
+                val texto = if (comecaNoSeparador) "0," + limpo.drop(1) else limpo
+                val cents = parseDinheiroEmCentavos(texto) ?: return@OutlinedTextField
+                campo = if (texto == novo.text) novo else TextFieldValue(texto, TextRange(texto.length))
                 if (cents != valorCents) onCentavosChange(cents)
             },
             label = { Text(rotulo) },
@@ -2177,38 +2176,32 @@ private fun textoParaCampo(cents: Long): String {
     return "$reais,$frac"
 }
 
-private fun normalizarTextoDinheiro(raw: String): String? {
-    val semPrefixo = REGEX_PREFIXO_REAIS.replace(raw.trim { it.isWhitespace() || it == '\u00A0' }, "")
+/** O texto do campo sem "R$" nem espaços nas pontas. Nada além disso é reescrito enquanto ela digita. */
+private fun limparTextoDinheiro(raw: String): String =
+    REGEX_PREFIXO_REAIS.replace(raw.trim { it.isWhitespace() || it == '\u00A0' }, "")
         .trim { it.isWhitespace() || it == '\u00A0' }
-    if (semPrefixo.isEmpty()) return ""
-    val normalizado = when {
-        ',' in semPrefixo -> {
-            val antes = semPrefixo.substringBefore(',')
-            val depois = semPrefixo.substringAfter(',')
-            if ('.' in depois) return null
-            if ('.' in antes && !REGEX_MILHAR.matches(antes)) return null
-            antes.replace(".", "") + "," + depois
-        }
-        REGEX_MILHAR.matches(semPrefixo) -> semPrefixo.replace(".", "")
-        else -> semPrefixo.replace('.', ',')
-    }
-    val partes = normalizado.split(',')
-    if (partes.size > 2) return null
-    val intStr = partes[0]
-    val fracStr = if (partes.size == 2) partes[1] else ""
-    if (intStr.isEmpty() && fracStr.isEmpty()) return null
-    if (intStr.length > 9 || !intStr.all(Char::isDigit) || !fracStr.all(Char::isDigit)) return null
-    if (fracStr.length > 2) return null
-    return normalizado
-}
 
+/**
+ * Lê o que está no campo como a dona lê: a vírgula separa os centavos; sem vírgula, o último ponto com até 2 dígitos
+ * depois também ("1.80" = 1,80; "18.00" = 18,00) e com 3 é milhar ("1.800" = 1.800,00). `null` = não é um valor.
+ */
 private fun parseDinheiroEmCentavos(raw: String): Long? {
-    val normalizado = normalizarTextoDinheiro(raw) ?: return null
-    if (normalizado.isEmpty()) return null
-    val partes = normalizado.split(',')
-    val intStr = partes[0].trimStart('0').ifEmpty { "0" }
-    val fracStr = if (partes.size == 2) partes[1] else ""
-    val reais = intStr.toLongOrNull() ?: return null
+    val texto = limparTextoDinheiro(raw)
+    val virgula = texto.indexOf(',')
+    val ponto = texto.lastIndexOf('.')
+    val separador = when {
+        virgula >= 0 -> virgula
+        ponto >= 0 && texto.length - ponto - 1 <= 2 -> ponto
+        else -> texto.length
+    }
+    val inteiro = texto.substring(0, separador)
+    val fracStr = texto.drop(separador + 1)
+    if (inteiro.isEmpty() && fracStr.isEmpty()) return null
+    if ('.' in inteiro && !REGEX_MILHAR.matches(inteiro)) return null
+    val digitos = inteiro.replace(".", "")
+    if (digitos.length > 9 || !digitos.all(Char::isDigit)) return null
+    if (fracStr.length > 2 || !fracStr.all(Char::isDigit)) return null
+    val reais = digitos.trimStart('0').ifEmpty { "0" }.toLongOrNull() ?: return null
     if (reais > Cents.MAX / 100L) return null
     val frac = fracStr.padEnd(2, '0').toLongOrNull() ?: return null
     val total = try {
@@ -2224,7 +2217,8 @@ private val TransformacaoMilhar = VisualTransformation { text ->
     val original = text.text
     val virgula = original.indexOf(',')
     val fimInteiro = if (virgula >= 0) virgula else original.length
-    if (fimInteiro <= 3) {
+    // Com ponto digitado por ela, o texto aparece como está: outro ponto por cima mudaria o que se lê.
+    if (fimInteiro <= 3 || '.' in original) {
         return@VisualTransformation TransformedText(text, OffsetMapping.Identity)
     }
     val sb = StringBuilder(original.length + fimInteiro / 3)

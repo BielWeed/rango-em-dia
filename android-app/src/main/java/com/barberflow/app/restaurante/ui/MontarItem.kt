@@ -1636,7 +1636,9 @@ private fun DialogoOndeFicaOPreco(
     val cores = MaterialTheme.colorScheme
     val limpo = precoTexto.trim()
     val centavos = remember(limpo) {
-        if (limpo.isEmpty()) null else AdegaMoney.parseBrlCents(limpo)
+        // ",50" é cinquenta centavos, como no preço das opções.
+        val comZero = if (limpo.startsWith(',') || limpo.startsWith('.')) "0$limpo" else limpo
+        if (limpo.isEmpty()) null else AdegaMoney.parseBrlCents(comZero)
     }
     val precoInvalido = lugarEscolhido == OndeFicaOPreco.ITEM && limpo.isNotEmpty() && centavos == null
 
