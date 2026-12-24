@@ -58,6 +58,12 @@ class ChavePixTest {
         }
     }
 
+    /** "Manda o pix" pode ser "me devolva o Pix": só estas palavras dizem que é a chave da casa. */
+    @Test fun sabeQuandoElaFoiDita() {
+        for (fala in listOf("chave", "manda a chave", "as chaves pix", "manda o qr code", "manda o qrcode", "tem copia e cola?")) assertTrue(fala, dizChavePix(fala))
+        for (fala in listOf("manda o pix", "pode mandar o pix", "qual o pix?", "", "copia")) assertFalse(fala, dizChavePix(fala))
+    }
+
     @Test fun casaSemPixDizQueNaoAceita() {
         val semPix = { l: LojaNoTurno -> l.copy(pagamentos = setOf(Pagamento.CARTAO, Pagamento.DINHEIRO)) }
         for (c in listOf(marmitaPronta().casa(semPix).faz("Fechar", "Retirar"), marmitaPronta().casa(semPix).faz("Fechar", "Retirar", "Cartão"))) {

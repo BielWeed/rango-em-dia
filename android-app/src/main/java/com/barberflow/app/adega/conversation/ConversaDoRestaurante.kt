@@ -15,6 +15,7 @@ import com.barberflow.app.cardapio.corrigeOPrato
 import com.barberflow.app.cardapio.MAX_TEXTO
 import com.barberflow.app.cardapio.respostaAberta
 import com.barberflow.app.cardapio.dizAlgoDoMenu
+import com.barberflow.app.cardapio.dizChavePix
 import com.barberflow.app.cardapio.escreveOPedido
 import com.barberflow.app.cardapio.falaDeMudanca
 import com.barberflow.app.cardapio.ALERGIA_DITA
@@ -115,6 +116,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val s = comAFraseDoComeco(aoChegar, input.text, dito, ctx, loja)
         val noMenu = s.step == OrderStep.MAIN_MENU
         val aberto = emAndamento(ctx).firstOrNull()
+        // Com um Pix a devolver, "pode mandar o pix" é ele pedindo o dinheiro dele. Só quem diz "chave" quer a da casa.
+        if (ctx.pixCancelado != null && pedeAChavePix(dito) && !dizChavePix(dito)) return pessoa(s, if (outroPix(ctx)) TextosDaCasa.PESSOA else TextosDaCasa.recado(ctx.pixCancelado.orderNumber))
         if (outroPix(ctx)) {
             // Dentro da mensagem do pedido o celular não copia só a chave: aqui ela vai sozinha, e a conversa fica onde estava. Com outro pedido
             // por confirmar, quem responde é ele ([noPedido]): a chave na mão faria o cliente pagar um pedido que ninguém gravou.

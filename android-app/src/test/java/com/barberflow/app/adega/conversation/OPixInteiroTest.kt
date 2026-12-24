@@ -214,6 +214,19 @@ class OPixInteiroTest {
         }
     }
 
+    /** Com um Pix a devolver, "pode mandar o pix" é ele pedindo o dinheiro de volta. */
+    @Test fun comPixADevolverSoAChaveDitaRecebeAChave() {
+        fun devolver(p: Papo) = p.apply { pixCancelado = AdegaTestFixture.sampleOrder(orderNumber = 9, status = OrderStatus.CANCELLED).copy(id = "cancelado", paymentMethod = PaymentMethod.PIX) }
+        for (fala in listOf("pode mandar o pix", "manda o pix", "me manda o pix por favor")) {
+            for ((nome, p) in listOf("com outro aberto" to devolver(comPix(parado(OrderStep.MAIN_MENU))), "sem outro" to devolver(parado(OrderStep.MAIN_MENU)), "montando" to devolver(noPagamento()), "no resumo" to devolver(noResumo("Pix")))) {
+                p.diz(fala); assertEquals("$nome $fala: ${p.fala}", OrderStep.HANDOFF, p.s.step); assertFalse("$nome $fala", "pix@" in p.fala!!)
+            }
+            assertEquals("sem Pix a devolver, é a chave", "pix@cantinadavila.exemplo", comPix(parado(OrderStep.MAIN_MENU)).diz(fala).fala)
+        }
+        for (fala in listOf("manda a chave", "manda o qr code", "tem copia e cola?")) assertEquals(fala, "pix@cantinadavila.exemplo", devolver(comPix(parado(OrderStep.MAIN_MENU))).diz(fala).fala)
+        assertTrue(devolver(noPagamento()).diz("manda a chave").fala!!.startsWith("A chave Pix vai na próxima mensagem"))
+    }
+
     @Test fun aChaveSoSaiParaQuemTemPedidoNoPix() {
         for (forma in listOf(PaymentMethod.CASH, PaymentMethod.CARD)) for (passo in listOf(OrderStep.START, OrderStep.MAIN_MENU, OrderStep.COMPLETE)) for (fala in listOf("chave", "qual a chave pix?")) {
             val p = comPix(parado(passo), forma = forma).diz(fala); assertFalse("$forma $passo $fala: ${p.fala}", "pix@" in p.fala.orEmpty())

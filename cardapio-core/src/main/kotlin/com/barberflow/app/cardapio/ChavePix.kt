@@ -19,13 +19,18 @@ private val SEPARA = Regex("[^a-z0-9]+")
 
 /** Ele só está pedindo a chave Pix da casa? */
 fun pedeAChavePix(texto: String): Boolean {
-    val palavras = nomeSimples(texto).split(SEPARA).filter { it.isNotEmpty() }
+    val palavras = palavrasDe(texto)
     val frase = palavras.joinToString(" ")
-    val daChave = palavras.any { it == "chave" || it == "chaves" || it == "qr" || it == "qrcode" } || "copia e cola" in frase
     // "Recebi a chave" e "a chave chegou" não pedem nada.
     if (CHEGOU_OU_NAO.containsMatchIn(frase) && "nao" !in palavras) return false
-    return if (daChave) palavras.all { it in PEDE_E_ENFEITA || it in DO_PAGAMENTO } else PEDE_O_PIX.containsMatchIn(frase) && palavras.all { it == "pix" || it in PEDE_E_ENFEITA || it == "numero" }
+    return if (dizChavePix(palavras)) palavras.all { it in PEDE_E_ENFEITA || it in DO_PAGAMENTO } else PEDE_O_PIX.containsMatchIn(frase) && palavras.all { it == "pix" || it in PEDE_E_ENFEITA || it == "numero" }
 }
+
+/** A frase diz "chave", "qr" ou "copia e cola"? "Manda o pix", sem nada disso, também pode ser "devolva o meu Pix". */
+fun dizChavePix(texto: String): Boolean = dizChavePix(palavrasDe(texto))
+
+private fun dizChavePix(palavras: List<String>) = palavras.any { it == "chave" || it == "chaves" || it == "qr" || it == "qrcode" } || "copia e cola" in palavras.joinToString(" ")
+private fun palavrasDe(texto: String) = nomeSimples(texto).split(SEPARA).filter { it.isNotEmpty() }
 
 /**
  * Resposta a quem pede a chave no pagamento, no resumo ou na observação: quando ela vem, e a pergunta da vez de novo. Nada é escolhido.
