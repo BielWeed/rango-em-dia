@@ -21,7 +21,7 @@ private val PERGUNTA_DITA = Regex("\\b(q|que|qual|quais|quanto|quanta|quantos|qu
 private val DO_CADASTRO = palavras(
     "qual quais quanto quanta quantos quantas como onde aonde quando tem ter teria tempo hora horas horario horarios " +
         "aceita aceitam aceitando trabalha trabalham pagamento pagamentos forma formas pagar paga cartao cartoes credito debito pix dinheiro " +
-        "entrega entregas entregam entregar entregando faz fazem taxa taxas frete bairro bairros valor valores preco custa cobra cobram minimo leva cidade regiao outro outros " +
+        "entrega entregas entregam entregar entregando faz fazem taxa taxas frete bairro bairros valor valores preco custa cobra cobram minimo leva cidade regiao " +
         "fica ficam endereco restaurante loja casa retirada retiram funciona funcionam funcionando aberto aberta abertos abertas fechado fechados fecha fecham fechar abre abrem abrir vao vai " +
         "amanha natal ano novo feriado feriados vespera cozinha segunda terca quarta quinta sexta sabado domingo feira domingos sabados",
 )
@@ -30,16 +30,23 @@ private fun sobra(texto: String, conhecidas: Set<String>): List<String> = texto.
 
 /** "Vocês aceitam cartão?", "entrega no Centro?": pergunta que o cadastro da casa responde inteira. "Entrega no meu trabalho?" sobra, e não é. */
 fun respondidaPorInteiro(dito: String, loja: LojaNoTurno): Boolean {
-    if ('?' !in dito && !PERGUNTA_DITA.containsMatchIn(dito)) return false
-    return (respostaDaCasa(dito, loja, comPromocao = false) != null || perguntaDeHorario(dito, loja)) && !PEDE_O_PIX.containsMatchIn(dito) && soSobreACasa(dito, loja)
+    val pergunta = ME_DIZ.replace(dito, "")
+    if ('?' !in dito && pergunta == dito && !PERGUNTA_DITA.containsMatchIn(dito)) return false
+    return (respostaDaCasa(dito, loja, comPromocao = false) != null || perguntaDeHorario(dito, loja)) && !PEDE_O_PIX.containsMatchIn(dito) && soSobreACasa(pergunta, loja)
 }
+/** "Me passa o endereço de vocês", "fala o horário". */
+private val ME_DIZ = Regex("\\b(me )?(fala|diz|informa|passa|manda) (?=((o|a|os|as|qual) )*(endereco|horarios?|taxas?|frete|bairros?|valor d[ao] (entrega|frete|taxa))\\b)")
 
 /** Nada na frase além do que a casa cadastrou: pagamento, bairro, taxa, endereço e horário. */
 fun soSobreACasa(dito: String, loja: LojaNoTurno): Boolean {
-    val semLugares = semNomes(dito, loja.bairros.filter { it.id != OUTRO_BAIRRO }.map { it.nome })
+    val semLugares = semNomes(dito, loja.bairros.filter { it.id != OUTRO_BAIRRO }.map { it.nome }.filterNot { nomeSimples(it).startsWith("outr") })
+    if (ENDERECO_DA_ENTREGA.containsMatchIn(dito) && !ENDERECO_DA_CASA.containsMatchIn(dito)) return false
     // "Fecham às 22h?" é do horário. Número solto pode ser a casa dele, ou o troco.
     return sobra(semLugares, DO_CADASTRO).all { perguntaDeHorario(dito, loja) && HORA_ESCRITA.matches(it) }
 }
+/** "Qual o endereço da entrega?" é o do pedido dele, e não o da casa. */
+private val ENDERECO_DA_ENTREGA = Regex("\\bendereco\\b.*\\bentreg|\\bentreg\\w*\\b.*\\bendereco\\b")
+private val ENDERECO_DA_CASA = Regex("\\bendereco (de voces|de vcs|d[ao] (loja|casa|restaurante))\\b")
 /** "Qual o pix?" quer a chave, e "aceitamos Pix" não responde. */
 private val PEDE_O_PIX = Regex("\\b(qual|cade|passa|manda)\\b.*\\bpix\\b(?!.*\\baceita)")
 private val HORA_ESCRITA = Regex("\\d{1,2}(h|hs|hrs|h\\d{2})")
@@ -51,7 +58,7 @@ private val COMIDA_CITADA = Regex("\\b(?:$COMIDA_DE_TODA_CASA|sobremesas?|bebida
 /** Sozinhos ("uma calabresa") podem corrigir o que ele já pediu. Junto do prato, só dizem como ele quer. */
 private val SABOR_CITADO = Regex("\\b(?:frango|carne|bife|peixe|calabresa|queijo|bacon|batatas?|feijao|arroz|sal|chocolate|morango)\\b")
 private val BEBE_SE = Regex("\\b(bebidas?|aguas?|sucos?|refri\\w*|cocas?|guaranas?|fantas?|cervejas?|cha|limonadas?|vitaminas?)\\b")
-private val NAO_E_NOME = PALAVRAS_DE_LIGACAO + DO_CADASTRO + palavras("dois duas tres quatro cinco seis sete oito nove dez doze vinte trinta cento meia meio mini mais menos sem nao quero queria pode posso manda pedido pedidos hoje promocao combinado certo")
+private val NAO_E_NOME = PALAVRAS_DE_LIGACAO + DO_CADASTRO + palavras("outro outros dois duas tres quatro cinco seis sete oito nove dez doze vinte trinta cento meia meio mini mais menos sem nao quero queria pode posso manda pedido pedidos hoje promocao combinado certo")
 
 private fun formas(nome: String): List<String> = listOf(nome, nome.removeSuffix("s"), nome.removeSuffix("es"), nome + "s", nome + "es") +
     listOfNotNull(if (nome.endsWith("eis")) nome.dropLast(3) + "el" else null, if (nome.endsWith("el")) nome.dropLast(2) + "eis" else null,
@@ -100,6 +107,8 @@ private val COISA_DE_COMPRA = Regex("\\b(cardapio|menu|sabor|sabores|precos?|opc
 /** "Manda a marmita", "as 2 marmitas": com artigo, é a que ele já pediu. "E uma coca" continua aquele pedido. */
 private val A_QUE_JA_PEDIU = Regex("^(?:(?:e |(?:manda|mande|mandem|traz|traga) )?(?:o(?! que\\b)|a|os|as|meus?|minhas?)|e (?:mais )?(?:uma?|dois|duas|\\d+)) ")
 
+/** "Era só uma marmita" corrige o que ele pediu. "Opção três" escreve por extenso uma opção que o robô não leu. */
+private val CORRIGE_QUANTAS = Regex("^\\W*((mas|na verdade|e|eh|oi|ola)\\W+)*(era|eram|foi|foram|sao|so|somente|apenas)\\b|^\\W*((a|na) )?opcao (uma?|dois|duas|tres|quatro|cinco)\\W*$")
 private val PEDE_COMPRANDO = Regex("\\b(quero|queria|gostaria|manda|mande|mandem|me ve|vou querer|preciso)\\b")
 private fun semUmDestes(frase: String, nomes: Set<String>): String = if (nomes.isEmpty()) frase else Regex("\\b(?:${umDestes(nomes)})\\b").replace(frase, " ")
 
@@ -107,6 +116,7 @@ private fun semUmDestes(frase: String, nomes: Set<String>): String = if (nomes.i
 fun compraClara(dito: String, loja: LojaNoTurno): Boolean {
     if (pedeOutroPedido(dito, loja)) return true
     val frase = semHifen(dito)
+    if (CORRIGE_QUANTAS.containsMatchIn(frase) && !PEDE_COMPRANDO.containsMatchIn(frase)) return false
     val c = loja.casa.cardapio
     val semPratos = COMIDA_CITADA.replace(semUmDestes(frase, pratosDaCasa(loja)), " ")
     val citaPrato = semPratos != frase

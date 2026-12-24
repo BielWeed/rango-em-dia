@@ -89,6 +89,20 @@ class DepoisDeConfirmarTest {
         assertTrue("${erradas.size} de ${casas.size * lugares.size * estados.size * frases.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
     }
 
+    /** O mesmo que [todas], nos quatro cardápios de exemplo e só nos [onde] pedidos. */
+    private fun emTodoCardapio(frases: List<String>, esperado: Boolean, onde: List<OrderStep> = lugares, forma: PaymentMethod = PaymentMethod.CASH) {
+        val erradas = mutableListOf<String>()
+        for (modelo in modelos) for ((nome, base) in casas) for (lugar in onde) for (estado in estados) for (fala in frases) {
+            val casa = base.copy(modelo = modelo)
+            val r = diz(fala, lugar, casa, listOf(pedido(casa, estado, forma)))
+            if (r.chamou != esperado) erradas += "$fala [$modelo $nome $lugar $estado] ${r.fala.take(60)}"
+        }
+        assertTrue("${erradas.size} de ${modelos.size * casas.size * onde.size * estados.size * frases.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
+    }
+
+    private val modelos = listOf("marmita", "pizza", "pastel", "japonesa")
+    private val foraDoMenu = listOf(OrderStep.COMPLETE, OrderStep.START)
+
     @Test fun oQueORoboNaoRespondeuChegaACasa() = todas(recados, esperado = true)
 
     @Test fun oQueEClaramenteOutraCoisaNaoChamaACasa() = todas(outraCoisa, esperado = false)
@@ -204,6 +218,36 @@ class DepoisDeConfirmarTest {
             val r = diz(fala, lugar, abertos = listOf(pedido(Casa(), um, PaymentMethod.PIX), pedido(Casa(), outro, forma, numero = 15)))
             assertTrue("$lugar $um $outro $forma $fala: ${r.fala}", r.chamou && !Regex("caiu|confirmad|recebemos|recebid").containsMatchIn(r.fala.lowercase()))
         }
+    }
+
+    /** Depois do pedido feito, "o número é 3" é a casa dele. Só o número sozinho, ou "opção 3", escolhe no menu. */
+    @Test fun oNumeroDaCasaDeUmACincoNaoEOpcao() {
+        val numeros = (1..5).flatMap { n ->
+            listOf("o número é $n", "é $n", "é o $n", "número é $n", "o número é o $n", "meu número é $n", "o meu número é o $n", "é número $n", "o nº é $n", "oi, é o $n", "o número da casa é $n", "a casa é $n", "é casa $n", "o $n", "é o $n!", "é no $n", "na verdade é $n", "o certo é $n")
+        }
+        emTodoCardapio(numeros + listOf("5 por favor", "pode ser 5"), esperado = true, onde = foraDoMenu)
+        emTodoCardapio((1..3).flatMap { n -> listOf("$n", "opção $n", "$n por favor", "a opção $n", "*$n*", "$n.") }, esperado = false, onde = listOf(OrderStep.COMPLETE, OrderStep.MAIN_MENU))
+    }
+
+    /** O endereço em que ele quer receber só a casa sabe se dá. O endereço da casa, os bairros e a taxa o cadastro responde. */
+    @Test fun outroEnderecoEOEnderecoDaEntregaSaoComACasa() {
+        val outroLugar = listOf("tem como", "dá pra", "teria como", "pode", "vocês podem", "").flatMap { pede ->
+            listOf("entregar em outro endereço?", "entregar em outro bairro?", "entregar em outra rua?", "entregar em outro lugar?", "mandar em outro endereço?").map { "$pede $it".trim() }
+        } + listOf("entrega em outro bairro?", "entregam em outro endereço?", "vocês entregam em outro bairro?", "a entrega pode ser em outro endereço?", "quanto fica a entrega em outro bairro?")
+        val qualEndereco = listOf("qual", "qual é", "qual foi", "qual ficou", "me fala").flatMap { q -> listOf("o endereço da entrega?", "o endereço de entrega?", "o endereço que vão entregar?").map { "$q $it" } } + listOf("vão entregar em qual endereço?", "o endereço da entrega tá certo?", "que endereço vocês vão entregar?")
+        emTodoCardapio(outroLugar + qualEndereco, esperado = true)
+        emTodoCardapio(listOf(
+            "qual o endereço de vocês?", "qual o endereço?", "qual o endereço do restaurante?", "qual o endereço da loja?", "me passa o endereço de vocês?", "me fala o valor da entrega", "me passa o horário?", "onde vocês ficam?", "entregam no Centro?", "vocês entregam no Centro?", "entrega no Jardim América?",
+            "quanto é a entrega no Centro?", "quais bairros vocês entregam?", "vocês entregam? qual o endereço de vocês?", "fazem entrega?", "qual a taxa de entrega?",
+        ), esperado = false)
+    }
+
+    /** "Era só uma" corrige a quantidade do pedido feito. */
+    @Test fun aQuantidadeSozinhaCorrigeOPedido() {
+        emTodoCardapio(listOf("só uma", "era só uma", "é só uma", "era uma só", "era só um", "é só um", "uma só", "só um", "foi só uma", "era uma", "é uma só", "ser só uma", "era pra ser só uma", "só uma tá", "oi, era só uma", "só uma, obrigada", "era só 1", "só duas", "eram duas", "era só duas", "só uma né", "era só essa", "era só uma marmita", "foi só uma marmita", "é só uma marmita", "pra uma amiga", "é pro moço"), esperado = true)
+        val entregue = pedido(Casa(), OrderStatus.DELIVERED, haMinutos = 60).copy(deliveredAt = em("11:50").toEpochMilli())
+        for (lugar in lugares) for (fala in listOf("era só uma", "era só uma marmita", "era só um pastel", "eram duas", "foi só uma coca")) assertTrue("$lugar $fala", diz(fala, lugar, abertos = emptyList(), entregue = entregue).chamou)
+        emTodoCardapio(listOf("só isso", "era só isso", "é só isso", "só isso mesmo, obrigada", "uma boa noite", "um bom dia pra vocês", "obrigada, uma boa tarde"), esperado = false)
     }
 
     /** O prato de cada casa vale o mesmo que a marmita: mesma resposta, mesmo passo, mesmo aviso. */
