@@ -796,4 +796,41 @@ class FechamentoTest {
         }
         c.diz(nome); assertEquals(1, c.p.montagem.carrinho.size)
     }
+
+    @Test fun perguntaDeDescontoNoEnderecoNaoViraARua() {
+        val aviso = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o endereço."
+        for (dito in listOf(
+            "tem promoção?", "faz desconto?", "tem desconto?", "a partir de quanto a entrega é grátis", "tem como fazer mais barato", "fazem combo?!", "tem cupom",
+        )) {
+            val c = marmitaPronta().faz("Fechar", "Entregar", "Centro"); c.diz(dito)
+            assertEquals(dito, aviso, c.avisos); assertEquals(dito, "", c.p.endereco.orEmpty()); assertFalse(dito, c.falar.entendeu)
+        }
+        for (dito in listOf("Rua das Flores, sem número, ok?", "Fazenda Boa Vista, casa azul", "Tem Tem, rua da feira", "Travessa Desconto, casa verde")) {
+            val c = marmitaPronta().faz("Fechar", "Entregar", "Centro"); c.diz(dito)
+            assertEquals(dito, dito, c.p.endereco)
+        }
+    }
+
+    @Test fun perguntaNaListaDeBairrosNaoViraBairroNaoEncontrado() {
+        val aviso = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o número."
+        fun naLista() = marmitaPronta().faz("Fechar", "Entregar").also { assertEquals(Parte.BAIRRO, it.parte) }
+        for (dito in listOf("tem promoção?", "faz desconto?", "tem promoção", "qual o desconto", "o que vem?", "tem entrega aí?")) {
+            val c = naLista(); c.diz(dito); assertEquals(dito, aviso, c.avisos); assertEquals(dito, Parte.BAIRRO, c.parte); assertFalse(dito, c.falar.entendeu)
+        }
+        for (dito in listOf("Centro?", "jardim américa?")) { val c = naLista(); c.diz(dito); assertEquals(dito, Parte.ENDERECO, c.parte) }
+        for (dito in listOf("Vila Nova?", "Temperança", "Tem Tem")) { val c = naLista(); c.diz(dito); assertEquals(dito, TelasDoFechamento.BAIRRO_FORA, c.avisos) }
+    }
+
+    @Test fun avisoRepetidoDePrecoVemUmaVez() {
+        fun tres() = marmitaPronta().faz("Pedir mais", "Marmita", "M,", "Bife", "1", "Pedir mais", "Marmita", "M,", "Frango", "2").also { assertEquals(3, it.p.montagem.carrinho.size) }
+        fun CardapioDaCasa.maisCara(vararg tamanhos: String) = tamanhos.fold(this) { c, t -> c.opcao(t) { it.copy(precoCents = it.precoCents!! + 200) } }
+        fun vezes(c: Fechando) = c.avisos.split("mudou de").size - 1
+        val aoFechar = tres().muda { it.maisCara("tam.m") }.faz("Fechar")
+        assertEquals(aoFechar.avisos, 1, vezes(aoFechar))
+        val aoConfirmar = tres().faz("Fechar", "Retirar", "Pix").muda { it.maisCara("tam.m") }.diz("1")
+        assertEquals(aoConfirmar.avisos, 1, vezes(aoConfirmar))
+        // Tamanhos diferentes continuam com um aviso cada.
+        val dois = tres().faz("Pedir mais", "Marmita", "G,", "Frango", "1").muda { it.maisCara("tam.m", "tam.g") }.faz("Fechar")
+        assertEquals(dois.avisos, 2, vezes(dois))
+    }
 }

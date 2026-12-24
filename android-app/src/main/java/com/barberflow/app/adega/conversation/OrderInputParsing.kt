@@ -263,7 +263,7 @@ private fun parseMoneyTokenToCents(token: String): Long? {
 
 /** Pergunta ou pedido de ver o cardápio na hora do nome. "Sem Hung" é gente: "sem" só recusa com ingrediente ou restrição depois. */
 private val PERGUNTA_NO_LUGAR_DO_NOME = Regex(
-    "\\b(cardapio|sabores)\\b|^(me manda|manda|ver|quais|quantos|quantas|o que|serve|vem)\\b" +
+    "\\b(cardapio|sabores|promocao|promocoes|desconto|cupom)\\b|^(me manda|manda|ver|quais|quantos|quantas|o que|serve|vem)\\b" +
         "|^sem (lactose|gluten|acucar|sal|leite|carne|cebola|tomate|alface|pimenta|maionese|queijo|alho|molho|salada|feijao|arroz|talher|talheres|troco|gelo|milho|ovo|bacon|azeitona|picles)\\b",
 )
 

@@ -447,4 +447,27 @@ class DuvidasTest {
         assertFalse(falaDeRestricao("sem gluten", casa)); assertFalse(falaDeRestricao("sem gluten.", casa))
         assertTrue(falaDeRestricao("tem contaminacao cruzada?", casa)); assertTrue(falaDeRestricao("o oleo e contaminado?"))
     }
+
+    @Test fun promocaoEDescontoPerguntadosEnsinamAChamarACasa() {
+        val linha = "Sobre promoção e desconto, mande *falar com a casa*."
+        for (d in listOf(
+            "tem promocao?", "tem promocoes hoje", "faz desconto?", "tem cupom?", "faz um descontinho", "qual e a mais barata?", "vi no status a 20 reais",
+            "no ifood ta mais barato",
+        )) {
+            assertEquals(d, linha, respostaDaCasa(d, loja))
+            assertNull(d, menuEmPalavras(d, loja))
+        }
+        val pix = respostaDaCasa("tem desconto no pix?", loja)!!
+        assertTrue(pix, pix.startsWith("Aceitamos ") && pix.endsWith("\n$linha"))
+        for (d in listOf("quero uma marmita", "tem combo?", "quero sem cebola", "o preco e o mesmo")) assertFalse(d, linha in respostaDaCasa(d, loja).orEmpty())
+        // Com pedido na casa, o menu segue como era: quem responde é a casa.
+        assertEquals(EmPalavras.RECADO, menuEmPalavras("oi, tem promocao?", loja, temPedido = true))
+        assertTrue(dizAlgoDoMenu("faz desconto?")); assertTrue(dizAlgoDoMenu("tem cupom"))
+        // A casa que tem a categoria com o nome mostra o cardápio, como antes.
+        val casa = marmita().let { c -> c.copy(categorias = c.categorias.map { it.copy(nome = "Promoção") }) }
+        val comPromocao = Fechando(casa).loja
+        assertNull(respostaDaCasa("tem promocao?", comPromocao)); assertNull(respostaDaCasa("tem promocoes?", comPromocao))
+        assertEquals(EmPalavras.PEDIR, menuEmPalavras("tem promocao?", comPromocao))
+        assertEquals(linha, respostaDaCasa("faz desconto?", comPromocao))
+    }
 }

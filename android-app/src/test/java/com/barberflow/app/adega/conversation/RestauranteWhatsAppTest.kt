@@ -989,6 +989,18 @@ class RestauranteWhatsAppTest {
         assertTrue("a casa precisa ser avisada", isWaitingForStoreNow(db, chat))
     }
 
+    /** "oi" e logo "faz desconto?", antes de o menu (ou a pergunta do nome) sair: a pergunta não some. */
+    @Test
+    fun `asking for a discount right after the greeting is answered`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        now += 5 * 60_000L
+        processor().process(batch(event("oi", id = "desconto-a", time = now - 300L), event("faz desconto?", id = "desconto-b", time = now)))
+        assertTrue(fake.sent.last().second, "Sobre promoção e desconto" in fake.sent.last().second)
+        val nova = "wa:" + "c".repeat(64); now += 60_000L
+        processor().process(batch(event("oi", id = "promo-a", time = now - 300L), event("tem promoção?", id = "promo-b", time = now), conversationId = nova, label = "Contato"))
+        assertTrue(fake.sent.last().second, "Sobre promoção e desconto" in fake.sent.last().second)
+    }
+
     @Test
     fun `new client who greets and asks gets the welcome with the answer inside`() = runBlocking<Unit> {
         seedCasaDaPraca()

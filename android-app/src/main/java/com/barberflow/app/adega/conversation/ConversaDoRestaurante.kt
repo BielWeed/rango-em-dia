@@ -125,7 +125,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val linhas = original.lines().filter { it.isNotBlank() }
         if (soCurta && (original.trim().length > MAX_DUVIDA_CARACTERES || linhas.size > MAX_DUVIDA_LINHAS)) return null
         // Quem abre a conversa já pedindo ("quero 2 marmitas, rua tal, pix") não perguntou nada: recebe o começo de sempre.
-        val pronta = if (s.step == OrderStep.START && pedidoEmFrase(dito, loja)) null else respostaDaCasa(dito, loja, s.pedido.recebimento)
+        // No bairro e no endereço, pergunta só de desconto fica com o fechamento, que diz como falar com a casa.
+        val escolhendoOnde = s.step == OrderStep.PEDIDO && (s.pedido.parte == Parte.BAIRRO || s.pedido.parte == Parte.ENDERECO)
+        val pronta = if (s.step == OrderStep.START && pedidoEmFrase(dito, loja)) null
+            else respostaDaCasa(dito, loja, s.pedido.recebimento)?.takeUnless { escolhendoOnde && it == TextosDaCasa.PROMOCAO }
         return listOfNotNull(pronta, TextosDaCasa.OUTRA_HORA.takeIf { falaDeOutraHora(dito, loja) }).ifEmpty { null }?.joinToString("\n")
     }
     private fun OrderDecision.Reply.contandoDuvida(s: OrderConversationState) = copy(next = next.copy(softErrorCount = s.softErrorCount + 1, invalidCount = s.invalidCount))
@@ -167,7 +170,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             jeitoFalado(s, dito, loja) == setOf(Recebimento.RETIRADA) && soVaiBuscar(dito) -> meuPedido(s, ctx, loja)
             SITUACAO.containsMatchIn(dito) -> meuPedido(s, ctx, loja)
             // "Chegou a marmita de outra pessoa" com o entregador na rua: o nome do prato não faz disso um pedido novo.
-            aberto.status == OrderStatus.OUT_FOR_DELIVERY && CHEGOU.containsMatchIn(dito) && ehRecado(dito) && respostaDaCasa(dito, loja) == null &&
+            aberto.status == OrderStatus.OUT_FOR_DELIVERY && CHEGOU.containsMatchIn(dito) && ehRecado(dito) && respostaDaCasa(dito, loja, comPromocao = false) == null &&
                 !querComprar(dito) && !QUER.containsMatchIn(dito) -> pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
             // Casa fechada ou em pausa: o "oi" já levou a conversa ao começo, mas "pode deixar na portaria" continua sendo do pedido dele.
             s.step == OrderStep.START && !atende(s, loja) && ehRecado(dito) && recadoDoPedido(dito, loja) ->
@@ -195,7 +198,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      */
     private fun recadoDepoisDaEntrega(dito: String, loja: LojaNoTurno): Boolean =
         ehRecado(VOCATIVO.replace(COMECA_SAUDANDO.replace(dito, ""), " ").trim()) && !SO_A_OPCAO.matches(dito) && !NAO_OBRIGADO.matches(dito) &&
-            respostaDaCasa(dito, loja) == null && !perguntaDeHorario(dito, loja) && !SEM_RECADO.matches(dito) && !pedidoNovo(dito, loja)
+            respostaDaCasa(dito, loja, comPromocao = false) == null && !perguntaDeHorario(dito, loja) && !SEM_RECADO.matches(dito) && !pedidoNovo(dito, loja)
 
     private fun querComprar(dito: String): Boolean = PEDIR.containsMatchIn(dito) || PEDIDO_NOVO.containsMatchIn(dito) || PERGUNTA_DE_VENDA.containsMatchIn(dito) ||
         PERGUNTA_DO_DIA.containsMatchIn(dito) || SO_QUANTIDADE.matches(dito)

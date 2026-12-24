@@ -331,7 +331,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                     val fora = if (loja.bairros.any { it.id == OUTRO_BAIRRO }) TelasDoFechamento.BAIRRO_NA_LISTA else TelasDoFechamento.BAIRRO_FORA
                     val semTroco = p.mostrados.indexOf("pagar:DINHEIRO") + 1; val comTroco = p.mostrados.indexOf("pagar:DINHEIRO+troco") + 1
                     val dinheiro = p.parte == Parte.PAGAMENTO && semTroco > 0 && comTroco > 0 && nomeSimples(escrito).let { "dinheiro" in it || "troco" in it }
-                    naoEntendi(p, if (bairro) fora else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
+                    naoEntendi(p, if (bairro && perguntaNaListaDeBairros(escrito)) TextosDaCasa.NAO_SEI else if (bairro) fora else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
                 }
                 else -> naoEntendi(p, Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""))
             })
@@ -631,9 +631,19 @@ private val PERGUNTA_CLARA = Regex("^(o que vem|(serve|vem|leva) (com|quant[oa]s
 private fun perguntaSemResposta(escrito: String): Boolean =
     escrito.any { it.isLetter() } && (terminaEmPergunta(escrito) || COMECO_SEM_RESPOSTA.containsMatchIn(nomeSimples(escrito)))
 
+private val COMECO_TEM_OU_FAZ = Regex("^(tem como|tem|faz|fazem|a partir de quanto)\\b")
+/** Com "tem" ou "faz" na frente, uma destas já diz que é pergunta, mesmo sem "?". */
+private val PALAVRA_DE_VANTAGEM = Regex("\\b(promocao|promocoes|descontos?|combos?|gratis|cupom|cupons|mais barat[oa])\\b")
+
+/** "Tem Tem" e "Vila Nova?" continuam sendo nome de bairro que não se achou. */
+private fun perguntaNaListaDeBairros(escrito: String): Boolean = nomeSimples(escrito).let {
+    COMECO_SEM_RESPOSTA.containsMatchIn(it) || PALAVRA_DE_VANTAGEM.containsMatchIn(it) || (COMECO_TEM_OU_FAZ.containsMatchIn(it) && terminaEmPergunta(escrito))
+}
+
 /** Com número é endereço: "Rua das Flores, sem número, ok?" e "Qual a Graça, 10" continuam sendo a rua. */
 private fun perguntaNoEndereco(escrito: String): Boolean = escrito.none { it.isDigit() } && nomeSimples(escrito).let {
-    COMECO_SEM_RESPOSTA.containsMatchIn(it) && (terminaEmPergunta(escrito) || PERGUNTA_CLARA.containsMatchIn(it))
+    COMECO_SEM_RESPOSTA.containsMatchIn(it) && (terminaEmPergunta(escrito) || PERGUNTA_CLARA.containsMatchIn(it)) ||
+        COMECO_TEM_OU_FAZ.containsMatchIn(it) && (terminaEmPergunta(escrito) || PALAVRA_DE_VANTAGEM.containsMatchIn(it))
 }
 
 /** Entrou na observação e desistiu: "OBS: não" só confundiria a cozinha. */

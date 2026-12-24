@@ -165,6 +165,19 @@ private fun falaDeHorario(dito: String, loja: LojaNoTurno?): Boolean {
 private fun semNomes(texto: String, nomes: List<String>): String = nomes.map(::nomeSimples).filter { it.length >= 3 }.sortedByDescending { it.length }
     .fold(texto) { resto, nome -> resto.replace(Regex("\\b${Regex.escape(nome)}\\b"), " ") }
 
+/** Promoção e desconto. Uma família por linha: o nome do prato ou da categoria só responde pela família dele. */
+private val PROMOCOES = listOf(
+    Regex("\\bpromo(c[a-z]*)?\\b"), Regex("\\bdescont[a-z]*"), Regex("\\bcup(om|ons)\\b"), Regex("\\bmais barat[oa]s?\\b"),
+    Regex("\\b(vi|vimos) (\\w+ )?(no|na) ((meu|seu|teu) )?(status|insta[a-z]*|face[a-z]*|stories|story|anuncio|propaganda|panfleto)\\b|\\bno (seu|teu) status\\b"),
+)
+
+/** Casa que tem "Promoção" no cardápio mostra o cardápio; as outras só ensinam a perguntar à casa. */
+private fun sobrePromocao(dito: String, loja: LojaNoTurno): String? {
+    val c = loja.casa.cardapio
+    val nomes = (c.itens.filter { it.ativo }.map { it.nome } + c.categorias.filter { it.ativa }.map { it.nome }).map(::nomeSimples)
+    return TextosDaCasa.PROMOCAO.takeIf { PROMOCOES.any { familia -> familia.containsMatchIn(dito) && nomes.none(familia::containsMatchIn) } }
+}
+
 /** Saúde: glúten, lactose, contaminação e "não posso comer". Leite, açúcar, vegano e "sem carne" ficam de fora. */
 private val RESTRICAO = Regex("\\b(gluten|glutem|lactose)\\b|\\bcontamina\\w*|\\bnao (posso|pode) comer\\b(?! (ai|aqui|agora|hoje)\\b)")
 /** As palavras de um nome que só diz a restrição: "Sem glúten", "Zero lactose", "Opções sem glúten". */
@@ -209,10 +222,10 @@ fun menuEmPalavras(dito: String, loja: LojaNoTurno, temPedido: Boolean = false):
     pedeRepetir(dito) -> EmPalavras.REPETIR
     PEDIR_CLARO.containsMatchIn(dito) -> EmPalavras.PEDIR
     // Perguntou se é o mesmo, sem resposta pronta para isso: o cardápio mostra o de hoje, e o carrinho fica como está.
-    PEDE_REPETIR.containsMatchIn(dito) && respostaDaCasa(dito, loja) == null -> EmPalavras.PEDIR
+    PEDE_REPETIR.containsMatchIn(dito) && respostaDaCasa(dito, loja, comPromocao = !temPedido) == null -> EmPalavras.PEDIR
     // Pedido inteiro numa mensagem ("quero 2 marmitas..., pix") abre o cardápio em vez de responder dúvida de pagamento.
     pedidoEmFrase(dito, loja) -> EmPalavras.PEDIR
-    respostaDaCasa(dito, loja) != null -> null
+    respostaDaCasa(dito, loja, comPromocao = !temPedido) != null -> null
     citaOCardapio(dito, loja) -> EmPalavras.PEDIR
     PEDIR_TALVEZ.containsMatchIn(dito) -> if (temPedido) EmPalavras.RECADO else EmPalavras.PEDIR
     else -> null
@@ -224,7 +237,7 @@ fun menuEmPalavras(dito: String, loja: LojaNoTurno, temPedido: Boolean = false):
  */
 fun mexeNoPedido(dito: String, loja: LojaNoTurno): Boolean = when {
     MUDANCA.containsMatchIn(dito) || CORRECAO.containsMatchIn(dito) || pedeParaRetirar(dito, loja) || AO_ENTREGAR.containsMatchIn(dito) -> true
-    ACRESCENTA.containsMatchIn(dito) -> !(SO_PERGUNTA.containsMatchIn(dito) && respostaDaCasa(dito, loja) != null)
+    ACRESCENTA.containsMatchIn(dito) -> !(SO_PERGUNTA.containsMatchIn(dito) && respostaDaCasa(dito, loja, comPromocao = false) != null)
     else -> false
 }
 
@@ -241,7 +254,8 @@ fun mudaOPedidoFeito(dito: String, loja: LojaNoTurno): Boolean =
  * "tem refrigerante?" e "manda uma marmita" abrem o menu.
  */
 fun pedeParaMandar(dito: String, loja: LojaNoTurno): Boolean =
-    MANDA.containsMatchIn(dito) && !PEDIR_CLARO.containsMatchIn(dito) && !PEDE_REPETIR.containsMatchIn(dito) && respostaDaCasa(dito, loja) == null && !citaOCardapio(dito, loja)
+    MANDA.containsMatchIn(dito) && !PEDIR_CLARO.containsMatchIn(dito) && !PEDE_REPETIR.containsMatchIn(dito) && respostaDaCasa(dito, loja, comPromocao = false) == null &&
+        !citaOCardapio(dito, loja)
 
 /** "Pode retirar a cebola?" é tirar da comida. "Posso retirar o pedido?" e "retirar a marmita" são buscar na casa. */
 private fun pedeParaRetirar(dito: String, loja: LojaNoTurno): Boolean =
@@ -277,7 +291,7 @@ fun assuntoDaCasa(dito: String, loja: LojaNoTurno): Boolean =
 
 /** Fala de pedir, pagar, entregar, horário ou de chamar alguém: vale responder mesmo com o menu ainda saindo. */
 fun dizAlgoDoMenu(dito: String): Boolean =
-    listOf(PEDIR_CLARO, PEDIR_TALVEZ, PEDE_REPETIR, PESSOA, ASSUNTO_DA_CASA, PAGAMENTO, ENTREGA, ONDE, HORARIO, OUTRA_HORA).any { it.containsMatchIn(dito) } || falaDeMudanca(dito)
+    (listOf(PEDIR_CLARO, PEDIR_TALVEZ, PEDE_REPETIR, PESSOA, ASSUNTO_DA_CASA, PAGAMENTO, ENTREGA, ONDE, HORARIO, OUTRA_HORA) + PROMOCOES).any { it.containsMatchIn(dito) } || falaDeMudanca(dito)
 
 /**
  * O jeito de receber que [dito] pede para um pedido já feito. Vazio: não pede (pedido novo, pergunta de taxa ou de lugar, outra coisa). Os
@@ -331,11 +345,12 @@ private fun citado(dito: String, nome: String) = nome.length >= 3 && Regex("\\b$
  * As dúvidas que todo cliente tem antes de pedir, respondidas com o que a casa cadastrou: como paga, onde entrega e por quanto, onde
  * fica e até que horas. O que a casa não cadastrou não se inventa: `null`.
  */
-fun respostaDaCasa(dito: String, loja: LojaNoTurno, recebimento: Recebimento? = null): String? = listOfNotNull(
+fun respostaDaCasa(dito: String, loja: LojaNoTurno, recebimento: Recebimento? = null, comPromocao: Boolean = true): String? = listOfNotNull(
     if (PAGAMENTO.containsMatchIn(dito)) pagamentos(loja) else null,
     if (ENTREGA.containsMatchIn(dito)) entrega(dito, loja, recebimento) else null,
     if (ONDE.containsMatchIn(dito) && !pedeParaRetirar(dito, loja)) onde(dito, loja) else null,
     if (falaDeHorario(dito, loja)) respostaDeHorario(dito, loja) else null,
+    if (comPromocao) sobrePromocao(dito, loja) else null,
 ).ifEmpty { null }?.joinToString("\n")
 
 private fun pagamentos(loja: LojaNoTurno): String? = loja.pagamentos.sorted()

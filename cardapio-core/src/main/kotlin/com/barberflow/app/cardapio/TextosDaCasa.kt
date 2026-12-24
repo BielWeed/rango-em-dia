@@ -64,6 +64,9 @@ object TextosDaCasa {
     const val NAO_SEI = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o número."
     const val NAO_SEI_ENDERECO = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o endereço."
 
+    /** O robô nunca promete nem nega desconto: quem sabe é a casa. */
+    const val PROMOCAO = "Sobre promoção e desconto, mande *falar com a casa*."
+
     fun cancelado(numero: Int) = "O pedido #$numero foi cancelado."
 
     /** Vai no recado da recusa e no "Meu pedido" de quem teve um Pix cancelado. */

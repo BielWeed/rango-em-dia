@@ -14,6 +14,7 @@ import com.barberflow.app.cardapio.Acabou
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Pausa
 import com.barberflow.app.cardapio.Recebimento
+import com.barberflow.app.cardapio.Tela
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
@@ -871,6 +872,40 @@ class ConversaDoRestauranteTest {
         val p = Papo("12:00").diz("oi", "1", "1")
         repeat(2) { p.diz("serve quantas pessoas?"); assertTrue(p.fala, "Essa eu não sei responder." in p.fala!!); assertEquals(OrderStep.PEDIDO, p.s.step) }
         p.diz("serve quantas pessoas?"); chamouACasa("terceira", p)
+    }
+
+    @Test fun perguntaDePromocaoRespondeERepeteATelaSemContarErro() {
+        val linha = "Sobre promoção e desconto, mande *falar com a casa*."
+        val telas = listOf(
+            "menu" to { Papo("12:00").diz("oi") }, "montagem" to { Papo("12:00").diz("oi", "1") },
+            "quantidade" to { Papo("12:00").diz("oi", "1", "2", "1").also { assertEquals(Tela.QUANTAS, it.s.pedido.montagem.tela) } },
+        )
+        for (fala in listOf("tem promoção?", "faz desconto?", "vi no status a 20 reais", "no iFood tá mais barato")) for ((onde, tela) in telas) {
+            val p = tela(); val antes = p.s
+            p.diz(fala)
+            assertTrue("$onde $fala: ${p.fala}", linha in p.fala!!); assertEquals("$onde $fala", 0, p.s.invalidCount); assertEquals("$onde $fala", antes.step, p.s.step)
+            assertEquals("$onde $fala", antes.pedido.montagem.rascunho, p.s.pedido.montagem.rascunho); assertEquals(antes.pedido.montagem.carrinho, p.s.pedido.montagem.carrinho)
+            assertTrue("$onde $fala", p.d.effects.isEmpty())
+        }
+        assertTrue(linha in recemEntregue().diz("tem promoção?").fala!!)
+        for (fala in listOf("tem promoção?", "faz desconto?", "oi, tem promoção?")) for (passo in listOf(OrderStep.COMPLETE, OrderStep.MAIN_MENU)) {
+            val p = depoisDoPedido().apply { s = s.copy(step = passo) }.diz(fala)
+            chamouACasa("$passo $fala", p)
+        }
+        assertTrue(temAssunto(normalizeCommand("faz desconto?")))
+    }
+
+    @Test fun descontoPerguntadoNoBairroENoEnderecoNaoEscolheNada() {
+        val bairro = naEntrega().diz("1")
+        assertEquals(Parte.BAIRRO, bairro.s.pedido.parte)
+        bairro.diz("tem promoção?")
+        assertTrue(bairro.fala, "Essa eu não sei responder." in bairro.fala!!); assertFalse(bairro.fala, "Sobre promoção" in bairro.fala!!)
+        val rua = naEntrega().diz("1", "1")
+        assertEquals(Parte.ENDERECO, rua.s.pedido.parte)
+        rua.diz("tem promoção?")
+        assertTrue(rua.fala, "Para seguir, mande o endereço." in rua.fala!!); assertNull(rua.s.pedido.endereco)
+        rua.diz("tem desconto no pix?")
+        assertTrue(rua.fala, "Aceitamos " in rua.fala!! && "Sobre promoção e desconto" in rua.fala!!); assertNull(rua.s.pedido.endereco)
     }
 
     @Test fun cobrancaDeDinheiroChamaACasa() {
