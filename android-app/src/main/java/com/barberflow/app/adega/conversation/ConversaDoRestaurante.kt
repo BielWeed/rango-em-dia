@@ -114,7 +114,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // [soCurta] = false no meio do pedido: ali, pergunta não reconhecida viraria a rua ou a observação.
         val linhas = original.lines().filter { it.isNotBlank() }
         if (soCurta && (original.trim().length > MAX_DUVIDA_CARACTERES || linhas.size > MAX_DUVIDA_LINHAS)) return null
-        return listOfNotNull(respostaDaCasa(dito, loja), TextosDaCasa.OUTRA_HORA.takeIf { falaDeOutraHora(dito) }).ifEmpty { null }?.joinToString("\n")
+        // Quem abre a conversa já pedindo ("quero 2 marmitas, rua tal, pix") não perguntou nada: recebe o começo de sempre.
+        val pronta = if (s.step == OrderStep.START && pedidoEmFrase(dito, loja)) null else respostaDaCasa(dito, loja)
+        return listOfNotNull(pronta, TextosDaCasa.OUTRA_HORA.takeIf { falaDeOutraHora(dito) }).ifEmpty { null }?.joinToString("\n")
     }
     private fun OrderDecision.Reply.contandoDuvida(s: OrderConversationState) = copy(next = next.copy(softErrorCount = s.softErrorCount + 1, invalidCount = s.invalidCount))
 

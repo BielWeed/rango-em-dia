@@ -522,6 +522,12 @@ class ConversaDoRestauranteTest {
         assertEquals(OrderStep.PEDIDO, noMenu.s.step)
         assertFalse(noMenu.fala.orEmpty(), "Aceitamos " in noMenu.fala.orEmpty())
 
+        // Na primeira mensagem: o menu de sempre, sem "Aceitamos Pix..." em cima; pergunta de verdade continua respondida.
+        val primeira = Papo("12:00").diz(frase)
+        assertEquals(OrderStep.MAIN_MENU, primeira.s.step)
+        assertFalse(primeira.fala.orEmpty(), "Aceitamos " in primeira.fala.orEmpty())
+        assertTrue("Aceitamos " in Papo("12:00").diz("aceita pix?").fala.orEmpty())
+
         // Na montagem (Parte.MONTANDO): a resposta pronta não entra e conta erro com o aviso de sempre.
         val montando = Papo("12:00").diz("oi", "1")
         assertEquals(Parte.MONTANDO, montando.s.pedido.parte)

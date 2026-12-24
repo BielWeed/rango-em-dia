@@ -54,7 +54,7 @@ private val COMECO_DE_PERGUNTA = Regex(
 fun ehPergunta(dito: String): Boolean = dito.trim().endsWith('?') || COMECO_DE_PERGUNTA.containsMatchIn(dito)
 
 /** "Quero saber a taxa da pizza" pede uma resposta, e não a pizza: na dúvida, vale a resposta pronta. */
-private val QUER_SABER = Regex("\\b(saber|quanto|aceita\\w*|tem|posso|qual|quais|como|da (pra|para))\\b")
+private val QUER_SABER = Regex("\\b(saber|ver|quanto|aceita\\w*|tem|posso|qual|quais|como|da (pra|para)|taxas?|frete|valor(es)?|precos?|chave|(quero|queria|pra|para) (eu )?pagar)\\b")
 
 /** Frase que afirma um pedido do cardápio (não é pergunta, pede e cita o cardápio): vence palavra solta de dúvida como "pix". */
 fun pedidoEmFrase(dito: String, loja: LojaNoTurno): Boolean =

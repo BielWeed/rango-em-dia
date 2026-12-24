@@ -294,10 +294,12 @@ class DuvidasTest {
     @Test fun pedidoInteiroNumaMensagemAbreOCardapioSemVirarDuvida() {
         val frase = "quero 2 marmitas de frango, rua das flores 120, pix"
         assertTrue(pedidoEmFrase(frase, loja))
+        assertTrue("quem avisa como vai pagar está pedindo", pedidoEmFrase("quero 2 marmitas, vou pagar no pix", loja))
         assertEquals(EmPalavras.PEDIR, menuEmPalavras(frase, loja))
 
         // Contraexemplos: dúvidas reais continuam retornando null no menu e mantendo a resposta pronta.
-        for (duvida in listOf("aceita pix?", "quero saber se aceita cartao", "qual a taxa de entrega", "entrega no centro?", "quero saber a taxa de entrega da marmita", "quero marmita, aceita pix? sou do centro")) {
+        for (duvida in listOf("aceita pix?", "quero saber se aceita cartao", "qual a taxa de entrega", "entrega no centro?", "quero saber a taxa de entrega da marmita", "quero marmita, aceita pix? sou do centro",
+            "queria ver a taxa de entrega da marmita", "valor da entrega da marmita", "manda o pix pra eu pagar a marmita", "quero pagar a marmita no pix")) {
             assertFalse("não é pedido inteiro: $duvida", pedidoEmFrase(duvida, loja))
             assertNull("deve cair na resposta pronta: $duvida", menuEmPalavras(duvida, loja))
             assertTrue("resposta pronta continua: $duvida", respostaDaCasa(duvida, loja) != null)
