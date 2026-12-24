@@ -6,11 +6,13 @@ import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.LocalDataTransfer
 import com.barberflow.app.adega.data.DonoDosPedidos
 import com.barberflow.app.adega.data.OrderStore
+import com.barberflow.app.adega.data.PedidosAoApagar
 import com.barberflow.app.adega.data.PedidosAoSeparar
 import com.barberflow.app.adega.data.PedidosFora
 import com.barberflow.app.adega.data.PedidosMudaram
 import com.barberflow.app.adega.data.RoomCustomerRepository
 import com.barberflow.app.adega.data.VoltaDePedidos
+import com.barberflow.app.adega.data.pedidosAoApagar
 import com.barberflow.app.adega.data.pedidosAoSeparar
 import com.barberflow.app.adega.data.pedidosForaDe
 import com.barberflow.app.adega.data.toDomain
@@ -181,14 +183,71 @@ class PedidosSeguemAPessoaTest {
 
     @Test fun `erasing tells which orders are with somebody else and stops if they changed meanwhile`() = runBlocking {
         cenario(); assertEquals("nada fora, nada a dizer", PedidosFora(), pedidosForaDe(db, "joao")); assertEquals(PedidosFora(), pedidosForaDe(db, "maria"))
-        assertTrue(ligar("maria")); val vistos = pedidosForaDe(db, "joao")
-        assertEquals(PedidosFora(listOf("j-entregue", "j-aberto"), 1, listOf(DonoDosPedidos("maria", "Maria"))), vistos); assertEquals("os que vieram não são dela", PedidosFora(), pedidosForaDe(db, "maria"))
+        assertTrue(ligar("maria")); val vistos = pedidosAoApagar(db, "joao")
+        assertEquals(PedidosFora(listOf("j-entregue", "j-aberto"), 1, listOf(DonoDosPedidos("maria", "Maria"))), vistos.fora); assertEquals(PedidosFora(), vistos.deOutros); assertEquals("os que vieram não são dela", PedidosFora(), pedidosForaDe(db, "maria"))
         assertTrue(ligar("jose", em = now + 1)); val repo = RoomCustomerRepository(db); val antes = semDono()
         assertTrue(runCatching { repo.eraseClientByOwner("joao", now + 10, vistos) }.exceptionOrNull() is PedidosMudaram)
         assertNull(dao.client("joao")?.anonymizedAt); assertEquals(antes, semDono()); assertEquals("jose", dono("j-entregue")); assertEquals(2, marcas().count { it.id.startsWith("dono-anterior:") })
         // Entregue no meio: a frase falava de um em andamento.
-        val agora = pedidosForaDe(db, "joao"); terminar("j-aberto"); assertTrue(runCatching { repo.eraseClientByOwner("joao", now + 200_000, agora) }.exceptionOrNull() is PedidosMudaram)
-        repo.eraseClientByOwner("joao", now + 200_001, pedidosForaDe(db, "joao")); limpo("j-entregue"); limpo("j-aberto")
+        val agora = pedidosAoApagar(db, "joao"); terminar("j-aberto"); assertTrue(runCatching { repo.eraseClientByOwner("joao", now + 200_000, agora) }.exceptionOrNull() is PedidosMudaram)
+        repo.eraseClientByOwner("joao", now + 200_001, pedidosAoApagar(db, "joao")); limpo("j-entregue"); limpo("j-aberto")
+    }
+
+    private val doJoao = PedidosFora(listOf("j-entregue", "j-aberto"), 1, listOf(DonoDosPedidos("joao", "João")))
+
+    @Test fun `erasing Maria tells which orders came from Joao and stops if they changed meanwhile`() = runBlocking {
+        cenario(); assertEquals("nada veio", PedidosAoApagar(), pedidosAoApagar(db, "maria")); assertTrue(ligar("maria"))
+        val vistos = pedidosAoApagar(db, "maria"); assertEquals(PedidosAoApagar(deOutros = doJoao, separar = 1), vistos)
+        terminar("j-aberto"); val repo = RoomCustomerRepository(db); val antes = semDono(); val eventos = marcas()
+        for (velho in listOf(vistos, PedidosAoApagar())) assertTrue(runCatching { repo.eraseClientByOwner("maria", now + 200_000, velho) }.exceptionOrNull() is PedidosMudaram)
+        assertNull(dao.client("maria")?.anonymizedAt); assertEquals(antes, semDono()); assertEquals(eventos, marcas()); for (p in listOf("j-entregue", "j-aberto", "m-casa")) assertEquals(p, "maria", dono(p))
+        // Confirmado com a conta à vista: vai tudo o que está com ela, e o cadastro do João continua inteiro.
+        val dele = dao.client("joao"); repo.eraseClientByOwner("maria", now + 200_001, pedidosAoApagar(db, "maria"))
+        for (p in listOf("j-entregue", "j-aberto", "m-casa")) limpo(p); assertEquals(dele, dao.client("joao"))
+    }
+
+    @Test fun `after separating, erasing Maria leaves the orders of Joao alone`() = runBlocking {
+        cenario(); assertTrue(ligar("maria")); val vistos = pedidosAoApagar(db, "maria"); assertTrue(separar()); val repo = RoomCustomerRepository(db)
+        assertTrue("o que a tela mostrou já não vale", runCatching { repo.eraseClientByOwner("maria", now + 5, vistos) }.exceptionOrNull() is PedidosMudaram)
+        val dele = listOf("j-entregue", "j-aberto").map { db.orders().order(it) }; assertEquals(PedidosAoApagar(), pedidosAoApagar(db, "maria"))
+        repo.eraseClientByOwner("maria", now + 6, PedidosAoApagar()); limpo("m-casa"); assertEquals(dele, listOf("j-entregue", "j-aberto").map { db.orders().order(it) }); assertEquals("joao", dono("j-aberto"))
+    }
+
+    @Test fun `an origin that was removed or erased is not mentioned`() = runBlocking {
+        cenario(); assertTrue(ligar("maria")); val vivo = requireNotNull(dao.client("joao"))
+        dao.saveClient(vivo.copy(anonymizedAt = now)); assertEquals(PedidosAoApagar(), pedidosAoApagar(db, "maria"))
+        dao.saveClient(vivo); assertEquals(doJoao, pedidosAoApagar(db, "maria").deOutros)
+        assertEquals(ResultadoRemocao.Removido, acoes.removerCliente("joao", now + 1)); assertEquals(PedidosAoApagar(), pedidosAoApagar(db, "maria"))
+    }
+
+    @Test fun `it only sends to separar when the conversation can be separated from here`() = runBlocking {
+        cenario(); assertTrue(ligar("maria")); val vistos = pedidosAoApagar(db, "maria"); val conversa = requireNotNull(dao.messagingBinding(wa))
+        for (c in listOf(conversa.copy(blocked = true), conversa.copy(clientId = null), conversa.copy(clientId = "jose"))) {
+            dao.saveMessagingBinding(c); assertEquals(PedidosAoApagar(deOutros = doJoao, separar = 0), pedidosAoApagar(db, "maria"))
+        }
+        // O caminho que a tela mostrou deixou de existir: ela pede para olhar de novo.
+        assertTrue(runCatching { RoomCustomerRepository(db).eraseClientByOwner("maria", now + 5, vistos) }.exceptionOrNull() is PedidosMudaram); assertNull(dao.client("maria")?.anonymizedAt)
+    }
+
+    @Test fun `the same record can have orders elsewhere and orders of somebody else`() = runBlocking {
+        cenario(); dao.saveClient(joao.copy(id = "ana", name = "Ana")); pedido("a-1", "ana", outra, nome = "Ana"); conversa(outra, "ana")
+        assertTrue(ligar("jose", outra)); assertTrue(ligar("ana", em = now + 1))
+        assertEquals(PedidosAoApagar(PedidosFora(listOf("a-1"), 0, listOf(DonoDosPedidos("jose", "José"))), doJoao, separar = 1), pedidosAoApagar(db, "ana"))
+    }
+
+    @Test fun `the phrase about orders of somebody else`() {
+        fun frase(n: Int, abertos: Int, separar: Int, vararg nomes: String) = ClientesTextos.apagarDadosPedidosDeOutros(
+            PedidosAoApagar(deOutros = PedidosFora(List(n) { "p$it" }, abertos, nomes.mapIndexed { i, nome -> DonoDosPedidos("c$i", nome) }), separar = separar),
+        )
+        assertNull(frase(0, 0, 0))
+        assertEquals("Inclui 2 pedidos de João, 1 em andamento. Se João é outra pessoa, separe a conversa antes.", frase(2, 1, 1, "João"))
+        assertEquals("Inclui 1 pedido de João. Se João é outra pessoa, separe a conversa antes.", frase(1, 0, 1, "João"))
+        assertEquals("Inclui 1 pedido de João, em andamento. Se João é outra pessoa, não apague.", frase(1, 1, 0, "João"))
+        assertEquals("Inclui 1 pedido de outro cliente. Se é de outra pessoa, separe a conversa antes.", frase(1, 0, 1, " "))
+        assertEquals("Inclui 3 pedidos de outros clientes, 2 em andamento. Se algum é de outra pessoa, separe as conversas antes.", frase(3, 2, 2, "João", "Ana"))
+        assertEquals("Inclui 3 pedidos de outros clientes. Se algum é de outra pessoa, não apague.", frase(3, 0, 0, "João", ""))
+        val semNome = PedidosFora(listOf("p"), 0, listOf(DonoDosPedidos("c", "")))
+        assertEquals("Inclui 1 pedido que hoje está com outro cliente. Se é a mesma pessoa, use Remover cliente.", ClientesTextos.apagarDadosPedidosFora(semNome, "João", podeRemover = true))
     }
 
     @Test fun `removing the empty record of Joao does not touch what is with Maria`() = runBlocking {

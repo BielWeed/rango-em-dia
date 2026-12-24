@@ -1,5 +1,6 @@
 package com.barberflow.app.clientesconversas
 
+import com.barberflow.app.adega.data.PedidosAoApagar
 import com.barberflow.app.adega.data.PedidosAoSeparar
 import com.barberflow.app.adega.data.PedidosFora
 import com.barberflow.app.data.ClientEntity
@@ -324,18 +325,36 @@ internal object ClientesTextos {
     internal fun apagarDadosPedidosFora(fora: PedidosFora, nome: String, podeRemover: Boolean): String? {
         val n = fora.pedidos.size
         if (n == 0) return null
-        val dono = fora.donos.singleOrNull()?.nome
-        val com = dono ?: "outros clientes"
+        val dono = fora.donos.singleOrNull()?.nome?.trim()
+        val com = dono?.ifEmpty { "outro cliente" } ?: "outros clientes"
         val inclui = if (n == 1) {
             "Inclui 1 pedido que hoje está com $com" + if (fora.abertos == 1) ", em andamento." else "."
         } else {
             "Inclui $n pedidos que hoje estão com $com" + if (fora.abertos > 0) ", ${fora.abertos} em andamento." else "."
         }
-        return "$inclui Se $nome e ${dono ?: "um deles"} são a mesma pessoa, " + if (podeRemover) "use $REMOVER_CLIENTE." else "não apague."
+        val se = if (nome.isEmpty() || dono?.isEmpty() == true) "Se é a mesma pessoa" else "Se $nome e ${dono ?: "um deles"} são a mesma pessoa"
+        return "$inclui $se, " + if (podeRemover) "use $REMOVER_CLIENTE." else "não apague."
+    }
+    /** Os pedidos que vieram de outro cliente e vão junto. Só manda separar se dá para separar dali. */
+    internal fun apagarDadosPedidosDeOutros(p: PedidosAoApagar): String? {
+        val n = p.deOutros.pedidos.size
+        if (n == 0) return null
+        val varios = p.deOutros.donos.size > 1
+        val nome = p.deOutros.donos.singleOrNull()?.nome?.trim().orEmpty()
+        val de = nome.ifEmpty { if (varios) "outros clientes" else "outro cliente" }
+        val abertos = p.deOutros.abertos
+        val inclui = if (n == 1) "Inclui 1 pedido de $de" + (if (abertos == 1) ", em andamento." else ".") else "Inclui $n pedidos de $de" + if (abertos > 0) ", $abertos em andamento." else "."
+        val se = if (varios) "Se algum é de outra pessoa" else if (nome.isEmpty()) "Se é de outra pessoa" else "Se $nome é outra pessoa"
+        val caminho = when (p.separar) {
+            0 -> "não apague."
+            1 -> "separe a conversa antes."
+            else -> "separe as conversas antes."
+        }
+        return "$inclui $se, $caminho"
     }
     const val APAGAR_PEDIDOS_MUDARAM = "Os pedidos deste cliente mudaram agora. Confira e confirme de novo."
-    fun apagarDadosMensagem(bloqueadoAntes: Boolean, pedidosFora: String? = null): String =
-        APAGAR_DADOS_MENSAGEM + (if (pedidosFora != null) " $pedidosFora" else "") + if (bloqueadoAntes) " O bloqueio também sai: se ela escrever de um número novo, o robô responde." else ""
+    fun apagarDadosMensagem(bloqueadoAntes: Boolean, pedidos: List<String> = emptyList()): String =
+        APAGAR_DADOS_MENSAGEM + pedidos.joinToString("") { " $it" } + if (bloqueadoAntes) " O bloqueio também sai: se ela escrever de um número novo, o robô responde." else ""
     const val APAGAR_DADOS_CONFIRMAR = "Confirmar exclusão"
     const val DADOS_APAGADOS = "Dados do cliente apagados."
     const val DADOS_APAGADOS_PEDIDO_ABERTO = "Dados apagados. O pedido em andamento segue até finalizar."

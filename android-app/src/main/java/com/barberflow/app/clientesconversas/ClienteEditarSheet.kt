@@ -64,9 +64,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.CircleShape
 import com.barberflow.app.LocalOperationalExecutionState
-import com.barberflow.app.adega.data.PedidosFora
+import com.barberflow.app.adega.data.PedidosAoApagar
 import com.barberflow.app.adega.data.PedidosMudaram
-import com.barberflow.app.adega.data.pedidosForaDe
+import com.barberflow.app.adega.data.pedidosAoApagar
 import com.barberflow.app.clientes.clientPhoneErrorText
 import com.barberflow.app.adega.domain.EraseResult
 import com.barberflow.app.adega.data.RoomCustomerRepository
@@ -486,22 +486,15 @@ internal fun ClienteEditarSheet(
     }
 
     if (confirmandoApagar && cliente != null) {
-        var fora by remember(cliente.id) { mutableStateOf(PedidosFora()) }
-        LaunchedEffect(cliente.id) {
-            try {
-                fora = pedidosForaDe(db, cliente.id)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                // Sem saber, a pergunta não fala deles, e a exclusão confere de novo antes de gravar.
-                Log.w("ClienteEditar", "pedidos em outro cadastro não lidos: ${error.javaClass.simpleName}")
-            }
-        }
+        val pedidos = pedidosNaConfirmacao(db, cliente.id)
         ConfirmacaoPilula(
             titulo = ClientesTextos.apagarDadosTitulo(cliente.name),
             mensagem = ClientesTextos.apagarDadosMensagem(
                 bloqueadoAntes = conversasDoCliente.any { isContactPreBlock(it) },
-                pedidosFora = ClientesTextos.apagarDadosPedidosFora(fora, cliente.name.trim(), podeRemover = recusa == null),
+                pedidos = listOfNotNull(
+                    ClientesTextos.apagarDadosPedidosFora(pedidos.fora, cliente.name.trim(), podeRemover = recusa == null),
+                    ClientesTextos.apagarDadosPedidosDeOutros(pedidos),
+                ),
             ),
             confirmar = ClientesTextos.APAGAR_DADOS_CONFIRMAR,
             destrutiva = true,
@@ -509,7 +502,7 @@ internal fun ClienteEditarSheet(
             onCancelar = { confirmandoApagar = false },
             onConfirmar = {
                 confirmandoApagar = false
-                val vistos = fora
+                val vistos = pedidos
                 erro = null
                 falhaSeqAoIniciar = executionState?.failureSeq ?: 0
                 commitSeqAoIniciar = executionState?.commitSeq ?: 0
@@ -626,6 +619,23 @@ internal fun ClienteEditarSheet(
             },
         )
     }
+}
+
+/** Os pedidos que a confirmação precisa citar. Lidos cada vez que ela abre. */
+@Composable
+private fun pedidosNaConfirmacao(db: AppDatabase, clientId: String): PedidosAoApagar {
+    var pedidos by remember(clientId) { mutableStateOf(PedidosAoApagar()) }
+    LaunchedEffect(clientId) {
+        try {
+            pedidos = pedidosAoApagar(db, clientId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            // Sem saber, a pergunta não fala deles, e "Apagar dados" confere de novo antes de gravar.
+            Log.w("ClienteEditar", "pedidos de outro cadastro não lidos: ${error.javaClass.simpleName}")
+        }
+    }
+    return pedidos
 }
 
 /**

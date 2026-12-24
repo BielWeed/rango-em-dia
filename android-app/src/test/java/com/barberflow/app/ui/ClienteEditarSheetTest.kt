@@ -354,6 +354,26 @@ class ClienteEditarSheetTest : ClientesSheetHarness() {
     }
 
     @Test
+    fun `apagar dados of who received orders of somebody else says whose they are`() {
+        semear(listOf(joao, maria)); val ids = pedidosCom(maria, "a", "DELIVERED", "ACCEPTED"); abrir(maria); clicar("Apagar dados")
+        esperar("cita o João") { "Inclui 2 pedidos de João, 1 em andamento. Se João é outra pessoa, separe a conversa antes." in naTela() }
+        runBlocking { OrderStore(db).moveStatus(ids[1], OrderStatus.CANCELLED, agora) }; clicar("Confirmar exclusão")
+        esperar("pede para olhar") { "Os pedidos deste cliente mudaram agora. Confira e confirme de novo." in naTela() }
+        assertTrue(aberta); assertNull(clienteNoBanco(maria.id)?.anonymizedAt); assertEquals(maria.id, runBlocking { db.orders().order(ids[0]) }?.clientId)
+        clicar("Apagar dados"); esperar("a frase nova") { "Inclui 2 pedidos de João. Se João é outra pessoa, separe a conversa antes." in naTela() }
+        clicar("Confirmar exclusão"); esperar("os dados foram apagados") { clienteNoBanco(maria.id)?.anonymizedAt != null }; assertNull(clienteNoBanco(joao.id)?.anonymizedAt)
+    }
+
+    /** Pedidos dela com outro, e de outro com ela: a confirmação diz os dois. */
+    @Test
+    fun `apagar dados says both ways in the same record`() {
+        semear(listOf(joao, maria, jose)); val ana = joao.copy(id = "ana", name = "Ana"); semear(listOf(ana)); val c = conversa("c", "Ana", ana)
+        semear(conversas = listOf(c), pedidos = listOf(pedidoDe(ana.id, "08:30", "2026-12-20", "DELIVERED").copy(conversationId = c.conversationId, customerNameSnapshot = "Ana")))
+        runBlocking { assertTrue(acoes.religarELimpar(c.conversationId, jose.id, agora)) }; pedidosCom(ana, "a", "DELIVERED"); abrir(ana); clicar("Apagar dados")
+        esperar("os dois sentidos") { naTela().let { "Inclui 1 pedido que hoje está com José. Se Ana e José são a mesma pessoa, " in it && " Inclui 1 pedido de João. Se João é outra pessoa, separe a conversa antes." in it } }
+    }
+
+    @Test
     fun `apagar dados without orders elsewhere is as always`() {
         semear(listOf(joao, maria)); abrir(joao); clicar("Apagar dados"); mostra("Confirmar exclusão"); repeat(6) { Thread.sleep(25); settle() }
         assertFalse("Inclui" in naTela())

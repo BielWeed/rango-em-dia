@@ -36,6 +36,9 @@ import kotlinx.coroutines.flow.Flow
             "AND orderId IN (SELECT id FROM orders WHERE clientId=:clientId AND conversationId=:conversa)",
     )
     suspend fun marcasDeDono(clientId: String, conversa: String): List<OrderEventEntity>
+    /** As marcas de todos os pedidos que hoje estão com o cliente. */
+    @Query("SELECT * FROM order_events WHERE substr(id, 1, 14) = 'dono-anterior:' AND orderId IN (SELECT id FROM orders WHERE clientId=:clientId)")
+    suspend fun marcasDosPedidosDe(clientId: String): List<OrderEventEntity>
     /** Os pedidos que saíram do cadastro [clientId] e estão em outro. */
     @Query(
         "SELECT * FROM orders WHERE id IN (SELECT e.orderId FROM order_events e JOIN orders o ON o.id = e.orderId " +
