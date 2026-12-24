@@ -2,6 +2,7 @@ package com.barberflow.app.adega.data
 
 import androidx.room.withTransaction
 import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.data.ClientEntity
 
 /**
  * O pedido que passou de um cadastro para outro leva uma marca em `order_events`: de qual cadastro veio e por qual conversa. É ela que
@@ -10,6 +11,16 @@ import com.barberflow.app.data.AppDatabase
  */
 private const val DONO_ANTERIOR = "dono-anterior:"
 private const val TIPO_DA_MARCA = "ORDER_CREATED"
+
+/**
+ * O cliente apagou os dados e outro cadastro, ligado ao dele por um pedido que mudou de dono, ficou: a casa precisa conferir se é a mesma
+ * pessoa. O identificador leva só o cadastro a conferir e a hora, nunca quem pediu. O tipo é um dos que a versão anterior já aceita.
+ */
+private const val CONFERIR = "conferir-cadastro:"
+private const val TIPO_DE_APAGAR = "CLIENT_ERASED"
+
+/** O cadastro que este evento manda conferir. Ele pode já não existir, ou estar apagado: aí não há o que conferir. */
+internal fun OrderEventEntity.cadastroParaConferir(): String? = id.takeIf { it.startsWith(CONFERIR) }?.removePrefix(CONFERIR)?.substringBeforeLast("|em:", "")?.ifEmpty { null }
 
 private fun marcaDeDono(pedido: String, origem: String, conversa: String): String = "$DONO_ANTERIOR$pedido|de:$origem|por:$conversa"
 
@@ -56,12 +67,16 @@ internal suspend fun pedidosForaDe(db: AppDatabase, clientId: String): PedidosFo
  */
 internal data class PedidosAoApagar(val fora: PedidosFora = PedidosFora(), val deOutros: PedidosFora = PedidosFora(), val separar: Int = 0)
 
-internal suspend fun pedidosAoApagar(db: AppDatabase, clientId: String): PedidosAoApagar = db.withTransaction {
-    val vieram = db.clientesDao().marcasDosPedidosDe(clientId).mapNotNull { marca ->
+/** Os pedidos que estão com [clientId] e vieram de um cadastro que ainda existe, com ele. Do mais antigo para o mais novo. */
+private suspend fun pedidosDeOutroCadastro(db: AppDatabase, clientId: String): List<Pair<OrderEntity, ClientEntity>> =
+    db.clientesDao().marcasDosPedidosDe(clientId).mapNotNull { marca ->
         val pedido = marca.orderId?.let { db.orders().order(it) }
         val origem = pedido?.conversationId?.let { marca.donoAnterior(pedido.id, it) }?.takeIf { it != clientId }?.let { db.dao().client(it) }
         if (pedido == null || origem == null || origem.anonymizedAt != null) null else pedido to origem
     }.sortedWith(compareBy({ it.first.createdAt }, { it.first.id }))
+
+internal suspend fun pedidosAoApagar(db: AppDatabase, clientId: String): PedidosAoApagar = db.withTransaction {
+    val vieram = pedidosDeOutroCadastro(db, clientId)
     val conversas = vieram.mapNotNull { it.first.conversationId }.distinct()
     // As mesmas condições do "Separar": conversa ligada a este cadastro e não bloqueada.
     val separaveis = conversas.all { id -> db.dao().messagingBinding(id)?.let { it.clientId == clientId && !it.blocked } == true }
@@ -134,11 +149,26 @@ internal suspend fun acertarUltimaCompra(db: AppDatabase, pedidos: List<OrderEnt
 /**
  * Antes de apagar os dados de [clientId]: os pedidos que ele fez e que passaram para outro cadastro voltam para ele, senão o endereço
  * dele ficaria guardado lá. As marcas dos pedidos dele saem junto, porque dizem de qual conversa cada um veio.
+ *
+ * [conversa]: por onde o cliente pediu APAGAR. Quem escreve só prova que está com ela, e apagar não tem volta: pedido que mudou de
+ * cadastro por OUTRA conversa não se apaga. O que está com ele volta para o cadastro de origem; o que saiu dele fica com quem está.
+ * Nulo quando é a dona quem apaga: ela vê os dois na confirmação.
  */
-internal suspend fun devolverPedidosAntesDeApagar(db: AppDatabase, clientId: String) {
+internal suspend fun devolverPedidosAntesDeApagar(db: AppDatabase, clientId: String, conversa: String?, agora: Long) {
     val consultas = db.clientesDao()
-    for ((dono, pedidos) in consultas.pedidosQueVieramDe(clientId).groupBy { it.clientId }) {
-        if (dono == null || dono == clientId) continue
+    val sairam = consultas.pedidosQueVieramDe(clientId).filter { it.clientId != null && it.clientId != clientId }
+    if (conversa != null) {
+        val vieram = pedidosDeOutroCadastro(db, clientId)
+        for ((origem, pedidos) in vieram.filter { it.first.conversationId != conversa }.groupBy({ it.second.id }, { it.first })) {
+            for (pedido in pedidos) passarPedido(db, pedido, clientId, origem, origem, requireNotNull(pedido.conversationId), agora)
+            acertarUltimaCompra(db, pedidos, clientId, origem)
+        }
+        for (cadastro in (vieram.map { it.second.id } + sairam.mapNotNull { it.clientId }).distinct()) {
+            val vivo = db.dao().client(cadastro)?.let { it.anonymizedAt == null } == true
+            if (vivo) db.orders().insertEventIgnore(OrderEventEntity("$CONFERIR$cadastro|em:$agora", TIPO_DE_APAGAR, null, agora))
+        }
+    }
+    for ((dono, pedidos) in sairam.filter { conversa == null || it.conversationId == conversa }.groupBy { requireNotNull(it.clientId) }) {
         pedidos.forEach { check(consultas.trocarDono(it.id, dono, clientId) == 1) }
         acertarUltimaCompra(db, pedidos, dono, clientId)
     }

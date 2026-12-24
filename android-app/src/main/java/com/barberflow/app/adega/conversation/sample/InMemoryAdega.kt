@@ -578,7 +578,7 @@ class InMemoryAdega(
     override suspend fun clearAttention(conversationId: String): Boolean =
         attentionByConversation.remove(conversationId) != null
 
-    override suspend fun eraseClient(clientId: String, now: Long): EraseResult {
+    override suspend fun eraseClient(clientId: String, now: Long, conversa: String?): EraseResult {
         val current = customersById[clientId] ?: return EraseResult.NotFound
         customersById[clientId] = current.copy(
             name = REMOVED_CUSTOMER_NAME,

@@ -256,11 +256,11 @@ class RoomCustomerRepository(private val db: AppDatabase) : CustomerRepository {
         eraseClient(clientId, now)
     }
 
-    override suspend fun eraseClient(clientId: String, now: Long): EraseResult = db.withTransaction {
+    override suspend fun eraseClient(clientId: String, now: Long, conversa: String?): EraseResult = db.withTransaction {
         val customers = db.adegaCustomers()
         if (customers.client(clientId) == null) return@withTransaction EraseResult.NotFound
 
-        val anonymizedOrders = applyErasureCore(db, clientId, now)
+        val anonymizedOrders = applyErasureCore(db, clientId, now, conversa)
         val ordersDao = db.orders()
         val openOrdersKept = ordersDao.openOrdersForClient(clientId).size
 
@@ -292,12 +292,12 @@ class RoomCustomerRepository(private val db: AppDatabase) : CustomerRepository {
  * e os bindings sem gravar novo evento e sem mexer em outbox/sessões.
  */
 internal suspend fun reapplyErasure(db: AppDatabase, clientId: String, now: Long) {
-    applyErasureCore(db, clientId, now)
+    applyErasureCore(db, clientId, now, conversa = null)
 }
 
-private suspend fun applyErasureCore(db: AppDatabase, clientId: String, now: Long): Int {
+private suspend fun applyErasureCore(db: AppDatabase, clientId: String, now: Long, conversa: String?): Int {
     val customers = db.adegaCustomers()
-    devolverPedidosAntesDeApagar(db, clientId)
+    devolverPedidosAntesDeApagar(db, clientId, conversa, now)
     customers.anonymizeClient(clientId, ANONYMIZED_CLIENT_NAME, now)
     val anonymizedOrders = db.orders().anonymizeClosedOrdersForClient(clientId, ANONYMIZED_CLIENT_NAME)
     // O bloqueio "antes de escrever" só existe pelo nome, que sai agora: sem isto sobraria em Bloqueados uma linha que não bloqueia ninguém.
