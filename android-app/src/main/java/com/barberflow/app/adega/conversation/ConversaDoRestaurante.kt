@@ -1231,6 +1231,8 @@ private val DA_SITUACAO = (
 private fun trazOutroAssunto(prato: String): Boolean =
     listOf(HORA_DA_CASA, SITUACAO, PERGUNTA_CURTA, HORA_QUE_CHEGA, COBRA_NO_ATRASO, DIZ_A_HORA, TEMPO_DITO).fold(prato) { resto, regra -> regra.replace(resto, " ") }
         .split(NAO_E_LETRA).any { it.isNotEmpty() && it !in COMPANHIA_DO_CADE && it !in PALAVRAS_DE_LIGACAO && it !in DA_SITUACAO && !CORTESIA.matches(it) && !RISADA.matches(it) }
+/** "Já paguei", "segue o comprovante", "fiz o pix agora": nada além do pagamento. */
+internal fun soFalaDoPagamento(normalizado: String): Boolean = FALA_DE_PIX.containsMatchIn(normalizado) && !trazOutroAssunto(normalizado)
 private val AINDA_SEM_NADA = Regex("\\b(esperando|aguardando|no aguardo|nada|pedi|pedimos|fiz|espero)\\b")
 private val AQUI = Regex("\\baqui\\b")
 private val ESPERA_EM_CASA = Regex("\\b(vindo|a caminho|vem|entrega|entregar|entregador|motoboy)\\b")

@@ -1472,6 +1472,32 @@ class RestauranteWhatsAppTest {
         assertTrue("o comprovante continua avisado", avisos.any { it is OwnerNotice.PrecisaOlhar && it.motivo == AttentionReason.PIX_RECEIPT })
     }
 
+    /** O segundo balão chega com a resposta do primeiro ainda na fila: atrás do menu, da situação, do aviso de fechada e do comprovante. */
+    @Test
+    fun `second balloon about the open order always reaches the house`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); now += 120_000L
+        val casa = RoomCasaRepository(db)
+        val recados = listOf("o número é 120", "120", "o 120", "apto 32", "põe mais uma coca", "minha mãe vai receber", "talher", "preciso de troco pra 100", "mudei, entrega no meu trabalho", "é no fundo", "quero pequena", "leva a maquininha")
+        val outra = listOf("1", "2", "obrigado", "ok", "boa tarde")
+        val foto = MediaKind.IMAGE
+        val antes = listOf("menu" to { event("oi", time = now - 300L) }, "situação" to { event("vai demorar?", time = now - 300L) }, "comprovante" to { event("📷 Foto", time = now - 300L, mediaKind = foto) })
+        val erradas = mutableListOf<String>()
+        for (pausa in listOf(false, true)) {
+            casa.mudarCasa { it.copy(pausadaAte = if (pausa) RestauranteEntity.ATE_EU_VOLTAR else null) }
+            for ((nome, primeiro) in antes) for ((lista, esperado) in listOf(recados to true, (outra + if (nome == "comprovante") listOf("já paguei", "segue o comprovante", "fiz o pix agora") else emptyList()) to false)) for (fala in lista) {
+                now += 15_000L; bindings.resume(chat, now - 5_000L)
+                RoomOrderSessionStore(db).save(chat, "c-lucas", OrderConversationState(step = OrderStep.START, orderKey = "k$now"), now)
+                avisos.clear()
+                processor().process(batch(primeiro(), event(fala, time = now)))
+                val chamou = avisos.any { it is OwnerNotice.StoreRequested } && isWaitingForStoreNow(db, chat)
+                if (chamou != esperado) erradas += "$fala [atrás de $nome, pausa=$pausa] chamou=$chamou, ${fake.sent.last().second.take(50)}"
+                if (nome == "comprovante" && avisos.none { it is OwnerNotice.PrecisaOlhar && it.motivo == AttentionReason.PIX_RECEIPT }) erradas += "$fala [pausa=$pausa] sem o aviso do comprovante"
+            }
+        }
+        assertTrue("${erradas.size}:\n" + erradas.joinToString("\n"), erradas.isEmpty())
+    }
+
     @Test
     fun `note right after the pix receipt photo is not swallowed`() = runBlocking<Unit> {
         seedCasaDaPraca()

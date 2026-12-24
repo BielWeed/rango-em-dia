@@ -338,6 +338,18 @@ class OrderTurnRunner(
         if (novo != stored.state) sessions.save(conversationId, clientId, novo, stored.updatedAt)
     }
 
+    /**
+     * Com pedido aberto, esta mensagem é da casa? Quem responde é a própria conversa, sem gravar nem executar nada: assim o segundo balão, que
+     * chega com a resposta do primeiro ainda na fila, segue a mesma regra do primeiro.
+     */
+    internal suspend fun chamaACasaPeloPedido(clientId: String, state: OrderConversationState, texto: String, now: Long): Boolean {
+        if (!atendeRestaurante || (state.step != OrderStep.START && state.step != OrderStep.MAIN_MENU && state.step != OrderStep.COMPLETE)) return false
+        val ctx = buildContext(clientId = clientId, currentStep = state.step, now = now, withEmojis = false, timedOut = false, reviewUndelivered = false)
+        if (ctx.openOrders.isEmpty()) return false
+        val decisao = machine.handle(state, OrderInput(texto), ctx)
+        return decisao is OrderDecision.Reply && decisao.effects.any { it is OrderEffect.MarkAttention && it.reason == AttentionReason.HUMAN }
+    }
+
     /** "Voltar", "mudar bairro" ou "vou buscar" logo depois da rua: é ordem sobre o endereço, e não pedaço dele. */
     internal suspend fun mandaNoEndereco(clientId: String, texto: String, now: Long): Boolean =
         restaurante?.loja(clientId, now)?.let { ordemNoEndereco(texto, it) } == true
