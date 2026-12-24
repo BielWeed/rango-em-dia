@@ -306,6 +306,13 @@ internal object ClientesTextos {
         !temAtiva -> "Ele sai de Clientes, mas continua bloqueado: o robô não responde."
         else -> "Ele sai de Clientes. A conversa bloqueada continua bloqueada; na outra, o robô volta a perguntar o nome."
     }
+    /** Os pedidos dele que estão com outro cliente: sem o cadastro, não há mais para onde voltarem. */
+    internal fun removerPedidosFora(fora: PedidosFora): String? {
+        val n = fora.pedidos.size
+        if (n == 0) return null
+        val com = fora.donos.singleOrNull()?.nome?.trim()?.ifEmpty { "outro cliente" } ?: "outros clientes"
+        return if (n == 1) "O pedido que hoje está com $com fica lá de vez." else "Os $n pedidos que hoje estão com $com ficam lá de vez."
+    }
     const val REMOVER_CONFIRMAR = "Remover"
 
     /** Qualquer pedido (em andamento, entregue ou cancelado) impede: a linha continua no banco e o histórico precisa de dono. */

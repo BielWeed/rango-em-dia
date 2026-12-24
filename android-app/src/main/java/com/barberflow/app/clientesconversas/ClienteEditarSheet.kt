@@ -568,12 +568,13 @@ internal fun ClienteEditarSheet(
     }
 
     if (confirmandoRemocao && cliente != null) {
+        val fora = pedidosNaConfirmacao(db, cliente.id).fora
         ConfirmacaoPilula(
             titulo = ClientesTextos.removerTitulo(cliente.name),
             mensagem = ClientesTextos.removerMensagem(
                 temBloqueada = conversasDoCliente.any { it.blocked },
                 temAtiva = conversasDoCliente.any { !it.blocked },
-            ),
+            ) + ClientesTextos.removerPedidosFora(fora)?.let { " $it" }.orEmpty(),
             confirmar = ClientesTextos.REMOVER_CONFIRMAR,
             destrutiva = true,
             ocupado = host.busy,

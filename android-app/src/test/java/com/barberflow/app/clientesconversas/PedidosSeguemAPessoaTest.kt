@@ -250,6 +250,12 @@ class PedidosSeguemAPessoaTest {
         assertEquals("Inclui 1 pedido que hoje está com outro cliente. Se é a mesma pessoa, use Remover cliente.", ClientesTextos.apagarDadosPedidosFora(semNome, "João", podeRemover = true))
     }
 
+    @Test fun `the phrase about the orders that stay when the record is removed`() {
+        fun frase(n: Int, vararg nomes: String) = ClientesTextos.removerPedidosFora(PedidosFora(List(n) { "p$it" }, 0, nomes.mapIndexed { i, nome -> DonoDosPedidos("c$i", nome) }))
+        assertNull(frase(0)); assertEquals("O pedido que hoje está com Maria fica lá de vez.", frase(1, "Maria")); assertEquals("O pedido que hoje está com outro cliente fica lá de vez.", frase(1, ""))
+        assertEquals("Os 3 pedidos que hoje estão com outros clientes ficam lá de vez.", frase(3, "Maria", "José"))
+    }
+
     @Test fun `removing the empty record of Joao does not touch what is with Maria`() = runBlocking {
         cenario(); assertTrue(ligar("maria")); val antes = semDono(); val dela = dao.client("maria")
         assertEquals(ResultadoRemocao.Removido, acoes.removerCliente("joao", now + 5)); assertNull(dao.client("joao"))

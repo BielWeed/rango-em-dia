@@ -392,7 +392,8 @@ class ClienteEditarSheetTest : ClientesSheetHarness() {
 
     @Test
     fun `remover cliente of the empty record leaves the orders of Maria alone`() {
-        semear(listOf(joao, maria)); val ids = pedidosCom(maria, "a", "DELIVERED", "ACCEPTED"); abrir(joao); clicar("Remover cliente"); clicar("Remover")
+        semear(listOf(joao, maria)); val ids = pedidosCom(maria, "a", "DELIVERED", "ACCEPTED"); abrir(joao); clicar("Remover cliente")
+        esperar("diz onde ficam") { "o robô pergunta o nome. Os 2 pedidos que hoje estão com Maria ficam lá de vez." in naTela() }; clicar("Remover")
         esperar("removeu") { clienteNoBanco(joao.id) == null }; for (id in ids) assertEquals(maria.id, runBlocking { db.orders().order(id) }?.clientId)
     }
 
