@@ -166,7 +166,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                 // Só agora o repetido toma o lugar do pedido que estava começado: desistir no meio não perde nada.
                 // A alergia dita nesta conversa é do cliente, e não do carrinho que saiu.
                 val limpo = if (passo.repetindo) {
-                    Pedido(novo.montagem, temLocalizacao = novo.semEndereco().temLocalizacao, observacao = novo.observacao.split("; ").filter(::falaDeSaude).joinToString("; "))
+                    Pedido(novo.montagem, temLocalizacao = novo.semEndereco().temLocalizacao, observacao = soASaude(novo.observacao))
                 } else novo
                 // No pedido repetido, o cliente precisa ver o carrinho que mudou antes de seguir. Na conferência do resumo, vê o resumo.
                 if (passo.repetindo && mudou.isNotEmpty()) carrinho(limpo, mudou) else seguir(limpo, mudou, refeita = true)
@@ -882,6 +882,8 @@ fun trocoJuntoDe(p: Pedido, texto: String, loja: LojaNoTurno): Pair<Pedido, Stri
 
 /** O recado novo entra junto do que já havia, e o repetido não entra de novo. `null`: passaria do limite. */
 private fun somaRecado(antes: String, novo: String, limite: Int = limiteDoRecado("$antes; $novo")): String? {
+    // A marca de corte não é trecho do recado: sai antes de qualquer conta e volta uma vez, no fim.
+    if (ALERGIA_INCOMPLETA in antes) return somaRecado(semMarca(antes), novo, MAX_SAUDE - ALERGIA_INCOMPLETA.length - 1)?.let { "$it $ALERGIA_INCOMPLETA" }
     val dito = nomeSimples(novo)
     return when {
         antes.isEmpty() -> novo.takeIf { it.length <= limite }
@@ -896,7 +898,15 @@ private fun limiteDoRecado(texto: String): Int = if (falaDeSaude(texto)) MAX_SAU
 /** Alergia dita com todas as letras. [normalizado] já vem sem acento. Frase assim é afirmação mesmo com "?". */
 val ALERGIA_DITA = Regex("\\b(alergi[ac]\\w*|intoleran\\w*|celiac\\w*|anafila\\w*)\\b")
 
-private fun falaDeSaude(trecho: String): Boolean = nomeSimples(trecho).let { ALERGIA_DITA.containsMatchIn(it) || falaDeRestricao(it) }
+private fun semMarca(recado: String): String = recado.replace(ALERGIA_INCOMPLETA, "").trimEnd(' ', ';', ',')
+
+private fun falaDeSaude(trecho: String): Boolean = nomeSimples(semMarca(trecho)).let { ALERGIA_DITA.containsMatchIn(it) || falaDeRestricao(it) }
+
+/** O que fica do recado quando o carrinho é trocado: só o que fala de saúde, com a marca de corte se havia. */
+private fun soASaude(recado: String): String {
+    val saude = semMarca(recado).split("; ").filter(::falaDeSaude).joinToString("; ")
+    return if (saude.isNotEmpty() && ALERGIA_INCOMPLETA in recado) "$saude $ALERGIA_INCOMPLETA" else saude
+}
 
 /** O que não coube na observação: nada, parte do recado comum ou parte da própria alergia. */
 enum class Corte { NADA, RECADO, ALERGIA }
@@ -906,20 +916,21 @@ const val ALERGIA_INCOMPLETA = "(ALERGIA CORTADA, CONFIRMAR)"
 
 /**
  * Alergia ou restrição dita com o pedido em montagem fica no recado, que a cozinha e o entregador leem. Até [MAX_SAUDE] letras nada é
- * cortado nem muda de lugar. Acima disso, o que fala de saúde ([ehDeSaude]) vai na frente, e qualquer corte fica marcado.
+ * cortado nem muda de lugar. Acima disso, o que fala de saúde ([ehDeSaude]) vai na frente, e qualquer corte fica marcado. Num recado já
+ * cortado a ordem não se refaz: o que chega entra na frente. [complemento]: o texto todo é saúde, mesmo sem dizer ("e amendoim").
  */
-fun comAlergia(p: Pedido, texto: String, ehDeSaude: (String) -> Boolean): Pair<Pedido, Corte> {
+fun comAlergia(p: Pedido, texto: String, ehDeSaude: (String) -> Boolean, complemento: Boolean = false): Pair<Pedido, Corte> {
     val novo = texto.replace(ESPACOS, " ").trim()
     val marcada = ALERGIA_INCOMPLETA in p.observacao
-    val antes = p.observacao.replace(ALERGIA_INCOMPLETA, "").trimEnd(' ', ';', ',')
-    val comMarca = MAX_SAUDE - ALERGIA_INCOMPLETA.length - 1
-    somaRecado(antes, novo, if (marcada) comMarca else MAX_SAUDE)?.let { return p.copy(observacao = if (marcada) "$it $ALERGIA_INCOMPLETA" else it) to Corte.NADA }
-    val antigos = antes.split("; ").filter { it.isNotEmpty() && nomeSimples(it) != nomeSimples(novo) }
-    val partes = (listOf(novo) + antigos).map { apartaSaude(it, ehDeSaude) }
+    if (!(complemento && marcada)) somaRecado(p.observacao, novo, MAX_SAUDE)?.let { return p.copy(observacao = it) to Corte.NADA }
+    val antigos = semMarca(p.observacao).split("; ").filter { it.isNotEmpty() && nomeSimples(it) != nomeSimples(novo) }
+    val doNovo = if (complemento) novo to "" else apartaSaude(novo, ehDeSaude)
+    val partes = listOf(doNovo) + antigos.map { apartaSaude(it, ehDeSaude) }
     val saude = partes.map { it.first }.filter { it.isNotEmpty() }.joinToString("; ")
-    val tudo = (listOf(saude) + partes.map { it.second }).filter { it.isNotEmpty() }.joinToString("; ")
+    val emOrdem = if (marcada) listOf(doNovo.first) + antigos + doNovo.second else listOf(saude) + partes.map { it.second }
+    val tudo = emOrdem.filter { it.isNotEmpty() }.joinToString("; ")
     if (!marcada && tudo.length <= MAX_SAUDE) return p.copy(observacao = tudo) to Corte.NADA
-    val cabe = tudo.take(comMarca).trimEnd(' ', ';', ',')
+    val cabe = tudo.take(MAX_SAUDE - ALERGIA_INCOMPLETA.length - 1).trimEnd(' ', ';', ',')
     return p.copy(observacao = "$cabe $ALERGIA_INCOMPLETA") to if (saude.length > cabe.length) Corte.ALERGIA else Corte.RECADO
 }
 
