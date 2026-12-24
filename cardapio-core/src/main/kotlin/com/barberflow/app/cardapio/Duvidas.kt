@@ -212,7 +212,7 @@ private val PASSA_MAL = Regex("\\b(passo|passa|passam|passamos) mal\\b|\\b(me|no
 private val ALIMENTO = Regex(
     "\\b(leite|lactose|gluten|glutem|queijo|iogurte|manteiga|creme de leite|ovos?|camarao|camaroes|amendoim|castanhas?|nozes|frutos do mar|" +
         "peixes?|soja|trigo|mariscos?|acucar|pimenta|pimentao|cebola|alho|tomate|carne|porco|frango|molho|maionese|gordura|fritura|corante|conservante|glutamato|chocolate|mel|" +
-        "abacaxi|banana|kiwi|morango|milho|feijao|coentro|linguica|berinjela|salsicha|azeitona)\\b",
+        "abacaxi|banana|kiwi|morango|milho|feijao|coentro|linguica|berinjela|salsicha|azeitona|gergelim|crustaceos?|caranguejos?|siris?|lagostas?|lulas?|polvos?|mostarda|aipo)\\b",
 )
 private val NAO_PODE_COMER = Regex("\\bnao (como|posso|pode|podemos)\\b")
 /** [dito] sem acento. */
