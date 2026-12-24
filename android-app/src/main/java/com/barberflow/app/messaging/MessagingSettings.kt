@@ -70,6 +70,8 @@ class MessagingSettings(
             editor.remove(KEY_HOUR_COUNT).remove(KEY_HOUR_WINDOW)
         }
         check(editor.commit())
+        // Pelo mesmo motivo, as conversas que erraram antes de religar não contam mais.
+        if (!value) ErrosSeguidos.zerar()
         // Transição pausado -> ligado: grava sinal de vida (se já houve algum) para que uma reconexão posterior
         // nunca abra janela de cegueira cobrindo o período em que o robô estava pausado. A janela de uma queda
         // ANTERIOR à pausa também some: se ficasse, a próxima reconexão (dentro de 60 min dela) a juntaria com a nova e
@@ -174,6 +176,10 @@ class MessagingSettings(
         if (isPausedForGlobalHourlyLimit() || isPausedForFailures()) return
         preferences.edit().putString("diagnostic", value).putLong("diagnostic_at", now()).apply()
     }
+
+    /** Vai para o diário, e não para a linha [diagnostic]: ela é trocada assim que a resposta sai. Sem texto, nome nem telefone do cliente. */
+    internal fun recordTurnError(tipo: String, ponto: String, etapa: String) =
+        RobotDiary(appContext, now).recordTurnError(tipo, ponto, etapa)
 
     internal fun recordDismissedConfirmationWarning(
         message: String,

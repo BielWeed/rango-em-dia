@@ -12,7 +12,8 @@ import java.time.format.DateTimeFormatter
 /**
  * Diário do robô: os números que provam (ou derrubam) a versão simples no celular de verdade — quedas do ouvinte e
  * quanto duraram, atraso entre a mensagem do cliente e a resposta, atraso do vigia, balde de espera do Android
- * (App Standby) e se a bateria está liberada. Só horas e números: nunca nome, telefone ou texto de cliente.
+ * (App Standby) e se a bateria está liberada. Só horas e números, e o tipo e o ponto do código do erro numa conversa: nunca nome, telefone ou
+ * texto de cliente.
  *
  * Arquivo próprio ("robot_diary"), fora da trava de segurança. Nenhum método lança: medir nunca pode derrubar o robô.
  * Leitura: tela Saúde do sistema, ou `adb shell dumpsys activity service com.robopedidos.app/com.barberflow.app.messaging.WhatsAppNotificationService`.
@@ -27,6 +28,12 @@ internal class RobotDiary(context: Context, private val now: () -> Long = System
 
     /** O Android desligou o ouvinte (com o processo ainda vivo). */
     fun recordDisconnected() = guard { preferences.edit().append(listOf(Event(now(), DESCONECTOU))).apply() }
+
+    /** O turno de uma conversa lançou erro: tipo, "Arquivo.kt:linha" e etapa. Nunca a mensagem do erro. */
+    fun recordTurnError(tipo: String, ponto: String, etapa: String) = guard {
+        val resumo = "$tipo em $ponto, ao $etapa".replace(';', ' ').replace('\n', ' ')
+        preferences.edit().append(listOf(Event(now(), ERRO_NA_CONVERSA + resumo))).apply()
+    }
 
     /** Resposta entregue ao WhatsApp [delayMs] depois da mensagem do cliente. */
     fun recordReply(delayMs: Long) = guard {
@@ -129,7 +136,7 @@ internal class RobotDiary(context: Context, private val now: () -> Long = System
         VIGIA_SEM_OUVINTE -> "vigia achou o ouvinte desligado"
         BALDE -> "balde do Android: ${bucketName(event.value.toInt())}"
         BATERIA -> if (event.value == 1L) "bateria liberada" else "bateria com otimização"
-        else -> event.type
+        else -> if (event.type.startsWith(ERRO_NA_CONVERSA)) "erro numa conversa: " + event.type.removePrefix(ERRO_NA_CONVERSA) else event.type
     }
 
     /** Um único append por edição: duas chamadas no mesmo editor leriam a mesma lista antiga e a 2ª apagaria a 1ª. */
@@ -167,6 +174,8 @@ internal class RobotDiary(context: Context, private val now: () -> Long = System
         const val VIGIA_SEM_OUVINTE = "VIGIA_SEM_OUVINTE"
         const val BALDE = "BALDE"
         const val BATERIA = "BATERIA"
+        /** Prefixo: o resumo do erro vem colado no tipo do evento. */
+        const val ERRO_NA_CONVERSA = "ERRO_NA_CONVERSA "
         const val MAX_EVENTS = 80
         private const val REPORT_EVENTS = 30
         /** Alarme do vigia mais de 5 min atrasado (o intervalo é 10 min): o Android está segurando o app. */

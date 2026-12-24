@@ -5,6 +5,8 @@ import com.barberflow.app.data.DataMaintenanceLock
 import androidx.room.withTransaction
 import androidx.sqlite.db.SimpleSQLiteQuery
 import com.barberflow.app.adega.conversation.OrderConversationCoordinator
+import com.barberflow.app.adega.conversation.OrderConversationState
+import com.barberflow.app.adega.conversation.OrderStep
 import com.barberflow.app.adega.conversation.ProductionOrderEngine
 import com.barberflow.app.adega.conversation.RoomOrderSessionStore
 import com.barberflow.app.adega.conversation.parseMenuNumber
@@ -15,6 +17,7 @@ import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.clientes.phonesMatchForComparison
 import com.barberflow.app.contatos.ehCozinhaNosContatos
+import com.barberflow.app.contatos.gravarMarcaComHora
 import com.barberflow.app.conversas.safeConversationName
 import com.barberflow.app.conversation.AvisoDeLimite
 import com.barberflow.app.conversation.HumanWaiting
@@ -37,7 +40,7 @@ internal const val STORE_NOT_REGISTERED_SILENCE =
 class OperationalMessageProcessor(
     private val db: AppDatabase,
     private val adapter: MessagingAdapter,
-    private val enabled: suspend () -> Boolean,
+    enabled: suspend () -> Boolean,
     private val now: () -> Long = System::currentTimeMillis,
     // Pass by name only: a trailing lambda would bind here instead of `now`.
     private val onDispatch: (ConversationBinding) -> Unit = {},
@@ -45,7 +48,7 @@ class OperationalMessageProcessor(
     // Pass by name only; defaults to ReplyPacing.None so existing tests never sleep. Production injects ReplyPacing.Default.
     private val replyPacing: ReplyPacing = ReplyPacing.None,
     // Pass by name only: separates "notification snapshot still matches" from robot authorization (`enabled`).
-    private val snapshotCurrent: suspend () -> Boolean = { true },
+    snapshotCurrent: suspend () -> Boolean = { true },
     // Pass by name only: distinguishes a dismissed notification (currentNotification() == null) from an updated one.
     private val notificationDismissed: suspend () -> Boolean = { false },
     // Pass by name only: true when a fresh notification superseded a sleeping retry timer in WhatsAppNotificationService.
@@ -65,6 +68,23 @@ class OperationalMessageProcessor(
     // `windowFrom` identifica a janela pelo INÍCIO: uma 2ª queda que junta as janelas avança o fim, não o início.
     private val onBlindOverdue: suspend (conversationId: String, displayName: String, windowFrom: Long) -> Unit = { _, _, _ -> },
 ) {
+    /**
+     * Erro lançado por uma conferência que não é da conversa ([enabled], [snapshotCurrent], ouvinte): ela lê e grava preferências, e o
+     * disco cheio aparece ali como `IllegalStateException` comum. Nunca se isola: para tudo.
+     */
+    @Volatile
+    private var erroNaConferencia: Throwable? = null
+
+    private val enabled: suspend () -> Boolean = { conferir { enabled() } }
+    private val snapshotCurrent: suspend () -> Boolean = { conferir { snapshotCurrent() } }
+
+    private inline fun conferir(conferencia: () -> Boolean): Boolean = try {
+        conferencia()
+    } catch (erro: Throwable) {
+        erroNaConferencia = erro
+        throw erro
+    }
+
     /** Linha de outbox preservada de um balão anterior (ex.: lista reconstruída ou pergunta do nome) tentada neste lote. */
     @Volatile
     internal var lastCarriedOutboxId: String? = null
@@ -90,6 +110,7 @@ class OperationalMessageProcessor(
     ): SendResult? = DataMaintenanceLock.withProcessingIfIdle withLock@{
         lastCarriedOutboxId = null
         futureSkewRetryAt = null
+        erroNaConferencia = null
         val currentTime = now()
         if (!batch.identityHash.matches(IDENTITY_HASH_REGEX)) return@withLock null
         if (currentTime < 0) {
@@ -371,6 +392,7 @@ class OperationalMessageProcessor(
         suspend fun esperaEsquecida(binding: ConversationBinding, eventos: List<OperationalEvent>, agora: Long): Boolean {
             if (binding.paused || binding.lastProcessedAt <= 0L || agora - binding.lastProcessedAt < HumanWaiting.ESPERA_ESQUECIDA_MS) return false
             if (!isWaitingForStore(binding, db.dao().conversation(batch.identityHash))) return false
+            if (soADonaDevolve(binding, agora)) return false
             // O que é de antes de a automação valer (cópia restaurada) o robô não vai responder: também não encerra a espera.
             val novos = eventos.filter { it.timestamp > binding.lastProcessedAt }
             // A casa falou agora: quem manda é a pausa de 1 hora dela.
@@ -387,7 +409,12 @@ class OperationalMessageProcessor(
             return OwnerNotice.PrecisaOlhar(batch.identityHash, AttentionReason.HUMAN, currentTime, pedido?.orderNumber)
         }
         val outboxOwnCutoff = activeOwnSpeechCutoff(currentTime)
-        val outcome = try { db.withTransaction {
+        // Erro lançado DENTRO da decisão. Vazio num erro ao abrir ou fechar a gravação: aí não se sabe o que gravou, e para tudo.
+        var erroDoTurno: Throwable? = null
+        var etapa = "ler a conversa"
+        // O motor respondeu ao cliente neste turno (reenvio e lembrete não contam): zera a conta de [ErrosSeguidos].
+        var atendeu = false
+        val outcome = try { db.withTransaction { try {
             ownerNotices.clear()
             expiredConfirmationClientId = null
             droppedConfirmationClientId = null
@@ -889,7 +916,9 @@ class OperationalMessageProcessor(
             val waitingPlan = if (isWaitingForStore(initialBinding, initialSession)) {
                 HumanWaiting.plan(dao.humanNoticeRows(batch.identityHash), batch.identityHash, currentTime)
             } else null
-            val returnInBatch = eligibleInbound.any { it.mediaKind == MediaKind.TEXT && HumanWaiting.isReturnCommand(it.body) }
+            // Segundo erro do robô nesta conversa em 24 h: o "0" cairia no mesmo problema.
+            val zeroVale = waitingPlan == null || !soADonaDevolve(initialBinding, currentTime)
+            val returnInBatch = zeroVale && eligibleInbound.any { it.mediaKind == MediaKind.TEXT && HumanWaiting.isReturnCommand(it.body) }
             val waitingNeedsAction = waitingPlan != null && (returnInBatch || waitingPlan.carry != null || waitingPlan.reminderDue)
             if ((waitingPlan != null && !waitingNeedsAction) || isLegacyHumanStep(initialSession)) {
                 if (!snapshotCurrent()) throw StaleBatchException()
@@ -977,27 +1006,7 @@ class OperationalMessageProcessor(
                     dao.deleteConversation(batch.identityHash)
                     db.menus().delete(batch.identityHash)
                 }
-                val provisionalId = UUID.randomUUID().toString()
-                val provisionalName = batch.displayLabel.trim().take(40).ifBlank { "Cliente WhatsApp" }
-                dao.saveClient(
-                    ClientEntity(
-                        id = provisionalId,
-                        name = provisionalName,
-                        phone = "",
-                        source = "whatsapp",
-                        nameConfirmed = false,
-                    ),
-                )
-                val newAutomationSince = maxOf(initialBinding.automationSince, (eligibleInbound.first().timestamp - 1L).coerceAtLeast(0L))
-                initialBinding.copy(
-                    clientId = provisionalId,
-                    paused = false,
-                    automationSince = newAutomationSince,
-                    // O aviso de atenção era do cliente anterior (apagado, ou o vínculo sem cadastro): o cliente novo não herda.
-                    // Mesmo padrão de ConversationBindings.separate().
-                    attentionReason = null,
-                    attentionAt = null,
-                ).also { dao.saveMessagingBinding(it) }
+                comClienteProvisorio(initialBinding, batch.displayLabel, eligibleInbound.first().timestamp)
             } else initialBinding
             val clientId = requireNotNull(activeBinding.clientId)
             val generation = activeBinding.automationSince
@@ -1016,13 +1025,14 @@ class OperationalMessageProcessor(
             var returnedToRobotInBatch = false
             // Lido antes: o turno que apaga os dados apaga também o nome que os avisos guardados citam.
             val nomeNoCadastro = dao.client(clientId)?.name
+            etapa = "decidir a resposta"
             for (event in eligibleInbound) {
                 if (externallyBlocked(batch.identityHash, clientId, generation)) throw StaleBatchException()
                 val session = dao.conversation(batch.identityHash)
                 val liveBinding = dao.messagingBinding(batch.identityHash)
                 val waiting = !loopPaused && liveBinding != null && isWaitingForStore(liveBinding, session)
                 var leftWaiting = false
-                if (waiting && event.mediaKind == MediaKind.TEXT && HumanWaiting.isReturnCommand(event.body)) {
+                if (waiting && zeroVale && event.mediaKind == MediaKind.TEXT && HumanWaiting.isReturnCommand(event.body)) {
                     // O próprio cliente devolveu ao robô. Caminho próprio, NÃO é o "devolver" do dono: não anda a geração (a
                     // cota por conversa segue contando), não zera o contador anti-laço, não mexe na pausa geral nem
                     // desbloqueia. Sai da espera, apaga o que restou da sessão e deixa o motor responder com o menu normal.
@@ -1052,7 +1062,8 @@ class OperationalMessageProcessor(
                         reminderPending = false
                         val id = "reply:${event.eventKey}"
                         val key = HumanWaiting.waitKey(batch.identityHash, currentTime, event.eventKey)
-                        if (dao.enqueue(OutboxEntity(id, batch.identityHash, HumanWaiting.REMINDER, key, createdAt = currentTime)) != -1L) {
+                        val lembrete = if (zeroVale) HumanWaiting.REMINDER else ErroNaConversa.LEMBRETE_SEM_ZERO
+                        if (dao.enqueue(OutboxEntity(id, batch.identityHash, lembrete, key, createdAt = currentTime)) != -1L) {
                             humanNoticeId = id
                             // "A casa já foi avisada" tem de ser verdade agora, e não só da primeira vez.
                             ownerNotices += OwnerNotice.StoreRequested(batch.identityHash, currentTime)
@@ -1077,6 +1088,7 @@ class OperationalMessageProcessor(
                     preservePendingPrompt = true,
                 )
                 if (!result.duplicate && result.reply != null) {
+                    atendeu = true
                     if (result.unrecognizedInput) {
                         streak += 1
                         if (streak >= LOOP_BREAKER_LIMIT) {
@@ -1109,6 +1121,7 @@ class OperationalMessageProcessor(
                     }
                 }
             }
+            etapa = "gravar o turno"
             // A newer notification can replace this snapshot while a confirmation is being persisted.
             // Roll back the entire batch, including provisional client, booking and inbound claims, instead of committing a partial transition.
             if (!enabled() || !snapshotCurrent()) throw StaleBatchException()
@@ -1228,7 +1241,10 @@ class OperationalMessageProcessor(
                 val carriedId = lastReply?.takeIf { id -> id !in batchOutboxIds && dispatchItems.any { it.outboxId == id } }
                 TransactionOutcome.Dispatch(savedBinding, dispatchItems, carriedOutboxId = carriedId, podeContinuar = podeContinuar)
             }
-        } } catch (_: StaleBatchException) {
+        } catch (erro: Throwable) {
+            erroDoTurno = erro
+            throw erro
+        } } } catch (_: StaleBatchException) {
             ownerNotices.clear()
             expiredConfirmationClientId = null
             droppedConfirmationClientId = null
@@ -1239,7 +1255,37 @@ class OperationalMessageProcessor(
             // por cima da dona na próxima mensagem. É a mesma gravação do ramo "notificação já sumiu" mais acima.
             pauseForOwnerSpeechOfStaleBatch(batch.identityHash, batch.displayLabel, eventsAndCarried.filter { it.own }, currentTime)
             TransactionOutcome.Nothing
+        } catch (erro: Throwable) {
+            // Só a decisão se isola. O que vem antes da gravação (`observe`, agenda, cozinha), a própria gravação e o envio param tudo,
+            // como sempre. Isolar é seguro porque nada do turno desfeito saiu do aparelho: aviso e resposta só saem depois de gravar. O que
+            // `enabled` e `snapshotCurrent` gravam fora do banco (fim da pausa da hora, relógio da licença, linha de diagnóstico) fica: não
+            // depende do turno, não chega ao cliente e já ficava no lote desfeito acima.
+            val doTurno = erroDoTurno
+            if (doTurno == null || erroNaConferencia != null || cozinha ||
+                !ErroNaConversa.soDestaConversa(erro) || !ErroNaConversa.soDestaConversa(doTurno)
+            ) {
+                throw ErroNaConversa.paraTudo(erro)
+            }
+            settings?.recordTurnError(doTurno.javaClass.simpleName, ErroNaConversa.ponto(doTurno), etapa)
+            // A 3ª conversa seguida não se isola: a mensagem dela fica por ler, para quando a dona religar.
+            if (ErrosSeguidos.somar(batch.identityHash, currentTime)) throw ErroNaConversa.paraTudo(erro)
+            atendeu = false
+            ownerNotices.clear()
+            expiredConfirmationClientId = null
+            droppedConfirmationClientId = null
+            unsentConfirmationIds.clear()
+            unsentConfirmationClientId = null
+            val entregue = try {
+                pauseForOwnerSpeechOfStaleBatch(batch.identityHash, batch.displayLabel, eventsAndCarried.filter { it.own }, currentTime)
+                entregarACasa(batch, events, currentTime) { cancelAllPending() }
+            } catch (falha: StackOverflowError) {
+                throw ErroNaConversa.paraTudo(falha)
+            } ?: throw ErroNaConversa.paraTudo(erro)
+            entregue.aviso?.let { ownerNotices += it }
+            droppedConfirmationClientId = entregue.confirmacaoCanceladaDe
+            entregue.outcome
         }
+        if (atendeu && outcome is TransactionOutcome.Dispatch) ErrosSeguidos.zerar()
 
         // A transação gravou (qualquer desfecho que chega aqui): agora o dono pode ser avisado, antes de qualquer envio.
         deliverOwnerNotices(ownerNotices)
@@ -1471,6 +1517,147 @@ class OperationalMessageProcessor(
             ?: existingBinding?.clientId?.let { db.dao().client(it) }?.takeIf { it.anonymizedAt == null }?.phone?.trim()?.takeIf { it.isNotEmpty() }
         if (telefone != null) return phonesMatchForComparison(telefoneDaCozinha, telefone)
         return hasRoutableInbound && wasEnabled && ehCozinhaNosContatos(batch.displayLabel, telefoneDaCozinha, now())
+    }
+
+    /** Conversa sem cadastro (ou de quem apagou os dados) ganha um cliente provisório. Só roda dentro da transação de quem chama. */
+    private suspend fun comClienteProvisorio(binding: ConversationBinding, displayLabel: String, firstInboundAt: Long): ConversationBinding {
+        val provisionalId = UUID.randomUUID().toString()
+        db.dao().saveClient(
+            ClientEntity(
+                id = provisionalId,
+                name = displayLabel.trim().take(40).ifBlank { "Cliente WhatsApp" },
+                phone = "",
+                source = "whatsapp",
+                nameConfirmed = false,
+            ),
+        )
+        return binding.copy(
+            clientId = provisionalId,
+            paused = false,
+            automationSince = maxOf(binding.automationSince, (firstInboundAt - 1L).coerceAtLeast(0L)),
+            // O aviso de atenção era do cliente anterior (apagado, ou o vínculo sem cadastro): o cliente novo não herda.
+            // Mesmo padrão de ConversationBindings.separate().
+            attentionReason = null,
+            attentionAt = null,
+        ).also { db.dao().saveMessagingBinding(it) }
+    }
+
+    /** O robô errou duas vezes em 24 h aqui: nem o "0" nem o tempo devolvem esta espera até completar 24 h do segundo erro. A dona devolve sempre. */
+    private suspend fun soADonaDevolve(binding: ConversationBinding, agora: Long): Boolean {
+        val marcada = db.dao().inboundEventAt(ErroNaConversa.marcaDeNovo(binding.conversationId)) ?: return false
+        return marcada == binding.attentionAt && ErroNaConversa.recente(marcada, agora)
+    }
+
+    /** [confirmacaoCanceladaDe]: cliente com confirmação de pedido já gravado cancelada aqui, que a casa precisa conferir. */
+    private class EntregueACasa(
+        val outcome: TransactionOutcome,
+        val aviso: OwnerNotice? = null,
+        val confirmacaoCanceladaDe: String? = null,
+    )
+
+    /**
+     * O turno desta conversa lançou erro e foi desfeito: numa transação nova, ela fica limpa e esperando a casa (o mesmo estado do "Não
+     * consegui entender"), com TODAS as mensagens do lote vistas, para reconectar ou reler a bandeja não repetirem o erro. A frase ao cliente
+     * é uma linha comum da fila e sai pelo envio de sempre. Nome, endereço e pedidos já feitos ficam.
+     *
+     * Devolve `null`, sem gravar nada, quando não há conversa a entregar (sem vínculo ou bloqueada): quem chama para tudo. Qualquer falha
+     * daqui também para tudo.
+     */
+    private suspend fun entregarACasa(
+        batch: OperationalBatch,
+        events: List<OperationalEvent>,
+        currentTime: Long,
+        cancelarFila: suspend () -> Unit,
+    ): EntregueACasa? = db.withTransaction {
+        val dao = db.dao()
+        val id = batch.identityHash
+        val bindings = ConversationBindings(db)
+        val lido = dao.messagingBinding(id)?.takeUnless { it.blocked } ?: return@withTransaction null
+        val vinculo = bindings.pullBackFutureMarksIfNeeded(lido, currentTime) ?: lido
+        val doCliente = events.filter { !it.own && routable(it) && it.timestamp > vinculo.automationSince }
+        val novas = doCliente.filter { !isEventSeen(it.eventKey) }
+        // Bandeja relida sem nada a responder: o cliente não está esperando, e a frase sairia do nada.
+        if (novas.isEmpty() && dao.pendingOutboxForConversation(id).none { it.attempts < 3 }) {
+            return@withTransaction EntregueACasa(TransactionOutcome.Nothing)
+        }
+        for (event in events) if (!event.own) dao.insertEvent(InboundEventEntity(event.eventKey, currentTime))
+
+        val deNovo = ErroNaConversa.recente(dao.inboundEventAt(ErroNaConversa.marca(id)), currentTime)
+        gravarMarcaComHora(dao, ErroNaConversa.marca(id), currentTime)
+        val comCarrinho = try {
+            RoomOrderSessionStore.temCarrinhoAberto(db, id, vinculo.clientId, currentTime)
+        } catch (erro: Throwable) {
+            // O carrinho pode ser o próprio defeito: sem conseguir ler, vale a frase que não fala de pedido.
+            if (!ErroNaConversa.soDestaConversa(erro)) throw erro
+            false
+        }
+
+        // A casa está nesta conversa (pausa ainda na hora): o robô não fala por cima dela. Pausa vencida já ia voltar ao robô.
+        val comACasa = vinculo.paused && !pauseExpired(vinculo, currentTime)
+        val semCadastro = vinculo.clientId == null || dao.client(vinculo.clientId)?.anonymizedAt != null
+        val primeira = novas.firstOrNull()
+        val ativo = if (semCadastro && !comACasa && primeira != null) {
+            comClienteProvisorio(vinculo, batch.displayLabel, primeira.timestamp)
+        } else {
+            vinculo
+        }
+        val clientId = ativo.clientId
+        val responde = clientId != null && !comACasa && dao.client(clientId) != null && !bindings.clientLinkedElsewhere(id, clientId)
+
+        // Pedido já gravado num lote anterior e ainda não confirmado ao cliente vai junto da frase, como no pedido de atendente.
+        var confirmacoes = emptyList<OutboxEntity>()
+        var confirmacaoCanceladaDe: String? = null
+        if (responde) {
+            val conferidas = committedConfirmationsForNotice(id, snapshotOutboxIds(events, ativo.automationSince))
+            confirmacoes = conferidas.eligible
+            if (conferidas.cancelledUnwarned) confirmacaoCanceladaDe = clientId
+            dao.cancelPendingOutboxExceptCommittedConfirmations(id)
+        } else {
+            cancelarFila()
+        }
+
+        val ultima = novas.lastOrNull()?.eventKey
+        val outboxId = if (ultima != null) "reply:$ultima" else "erro:$id:$currentTime"
+        val texto = ErroNaConversa.texto(deNovo, comCarrinho)
+        val juntas = confirmacoes.takeIf { it.isNotEmpty() && OutboxDispatcher.combinedFitsLimit(it.map { c -> c.body }, texto) }.orEmpty()
+        if (responde) {
+            for (confirmacao in juntas) if (confirmacao.nextAttemptAt > currentTime) dao.resetPendingOutboxBackoff(confirmacao.id)
+            val chave = HumanWaiting.handoffKey(id, currentTime, ultima ?: "erro")
+            check(dao.enqueue(OutboxEntity(outboxId, id, texto, chave, createdAt = currentTime)) != -1L) { "Reply key already exists" }
+        }
+        if (clientId != null) {
+            val limpa = OrderConversationState(
+                step = OrderStep.HANDOFF,
+                orderKey = UUID.randomUUID().toString(),
+                handoffOutboxId = outboxId.takeIf { responde },
+            )
+            RoomOrderSessionStore(db).save(id, clientId, limpa, currentTime)
+        }
+        val salvo = ativo.copy(
+            lastProcessedAt = maxOf(ativo.lastProcessedAt, doCliente.maxOfOrNull { it.timestamp } ?: 0L),
+            invalidStreak = if (comACasa) ativo.invalidStreak else 0,
+            paused = comACasa,
+            pausedAt = if (comACasa) ativo.pausedAt else 0L,
+            // Sem sessão não há espera: o motivo sozinho faria a cópia restaurada trazer a conversa parada sem prazo.
+            attentionReason = if (clientId != null) AttentionReason.HUMAN.name else ativo.attentionReason,
+            attentionAt = if (clientId != null) currentTime else ativo.attentionAt,
+        )
+        dao.saveMessagingBinding(salvo)
+        if (deNovo) gravarMarcaComHora(dao, ErroNaConversa.marcaDeNovo(id), currentTime)
+
+        EntregueACasa(
+            outcome = if (responde) {
+                TransactionOutcome.Dispatch(
+                    binding = salvo,
+                    items = listOf(DispatchItem(outboxId, isConfirmation = juntas.isNotEmpty(), confirmationIds = juntas.map { it.id })),
+                    carriedOutboxId = outboxId.takeIf { ultima == null },
+                )
+            } else {
+                TransactionOutcome.Nothing
+            },
+            aviso = OwnerNotice.RoboParou(id, comCarrinho = comCarrinho, deNovo = deNovo),
+            confirmacaoCanceladaDe = confirmacaoCanceladaDe,
+        )
     }
 
     private suspend fun hasPendingReplyOutbox(conversationId: String, outboxId: String): Boolean =
@@ -1734,8 +1921,9 @@ class OperationalMessageProcessor(
      * Diferente de pausa, desligamento ou licença vencida, que são definitivos para o que chegou: aqui a mensagem volta
      * na releitura da bandeja quando o ouvinte reconecta.
      */
-    private fun listenerDroppedWhileOn(): Boolean =
+    private fun listenerDroppedWhileOn(): Boolean = conferir {
         settings != null && settings.operationalEnabled && !settings.paused && !settings.listenerConnected
+    }
 
     /**
      * A hora da pausa conta da ÚLTIMA fala da dona, não de quando o robô a viu (fila, ouvinte caído): "o robô volta nela

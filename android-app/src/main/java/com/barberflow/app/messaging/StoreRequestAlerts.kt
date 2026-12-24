@@ -61,6 +61,26 @@ internal class StoreRequestAlerts(
     }
 
     /**
+     * O robô errou nesta conversa. Ocupa o lugar do "quer falar com a casa": é a mesma espera, um aviso só por cliente, e sai junto com ela.
+     * Sempre toca: por isso o anterior sai antes. Nunca lança.
+     */
+    fun raiseRoboParou(notice: OwnerNotice.RoboParou, displayName: String): Boolean = try {
+        ensureChannel()
+        if (!RobotAlerts.canPost(context) || RobotAlerts.isChannelBlocked(context, CHANNEL_ID)) {
+            false
+        } else {
+            tirar(notice.conversationId, NOTIFICATION_ID)
+            val titulo = ErroNaConversa.tituloDoAviso(displayName, notice.deNovo)
+            val texto = ErroNaConversa.textoDoAviso(notice.deNovo, notice.comCarrinho)
+            deliver(notice.conversationId, montar(notice.conversationId, titulo, texto, AvisoDeOlhar.TITULO_PUBLICO, silent = false))
+            true
+        }
+    } catch (error: Exception) {
+        Log.w(TAG, "aviso de erro na conversa não saiu: ${error.javaClass.simpleName}")
+        false
+    }
+
+    /**
      * O DONO devolveu a conversa (botão da notificação, cartão da tela Clientes, tela Conversas): tira o aviso e zera o
      * limite de toque de 30 min dessa conversa, para um novo pedido do mesmo cliente tocar de novo. Não é o "0" do cliente
      * (ver [clienteVoltou]). Nunca lança.
@@ -106,6 +126,10 @@ internal class StoreRequestAlerts(
         val title = if (named) title(displayName) else PUBLIC_TITLE
         // "Aceitar e mandar" sem ler o recado mandaria à cozinha o pedido sem a mudança: a casa precisa saber que é de um pedido.
         val text = (if (pedido != null) "Tem o pedido #$pedido em andamento. " else "") + text(if (named) firstNameOf(displayName) else null)
+        return montar(conversationId, title, text, PUBLIC_TITLE, silent)
+    }
+
+    private fun montar(conversationId: String, title: String, text: String, publicTitle: String, silent: Boolean): Notification {
         val data = dataFor(conversationId)
         val open = PendingIntent.getActivity(
             context,
@@ -121,7 +145,7 @@ internal class StoreRequestAlerts(
         )
         val generic = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_robo)
-            .setContentTitle(PUBLIC_TITLE)
+            .setContentTitle(publicTitle)
             .build()
         return NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_robo)

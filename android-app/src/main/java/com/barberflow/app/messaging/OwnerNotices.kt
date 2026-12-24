@@ -48,6 +48,9 @@ sealed interface OwnerNotice {
         val pedido: Int? = null,
     ) : OwnerNotice
 
+    /** O robô errou nesta conversa e a entregou à casa ([ErroNaConversa]). [deNovo]: segunda vez em 24 horas. */
+    data class RoboParou(val conversationId: String, val comCarrinho: Boolean, val deNovo: Boolean) : OwnerNotice
+
     /** O robô gravou um pedido novo (só quando o pedido foi criado de verdade nesta rodada). */
     data class OrderCreated(val orderId: String) : OwnerNotice
 
@@ -87,6 +90,7 @@ internal object OwnerNoticeDelivery {
                     MessagingSettings(context).esquecerNomes(notice.nomes)
                 }
                 is OwnerNotice.PrecisaOlhar -> deliverOlhar(context, db, notice)
+                is OwnerNotice.RoboParou -> deliverRoboParou(context, db, notice)
                 is OwnerNotice.OrderCreated -> deliverOrder(context, db, notice.orderId, OrderNoticeKind.CREATED)
                 is OwnerNotice.OrderCancelled -> deliverOrder(context, db, notice.orderId, OrderNoticeKind.CANCELLED)
             }
@@ -128,6 +132,14 @@ internal object OwnerNoticeDelivery {
         }
         val toca = notice.motivo == AttentionReason.LOOP || notice.motivo == AttentionReason.QUOTA || throttle.allows(chave, notice.at, if (pix) StoreRequestThrottle.PIX_WINDOW_MS else StoreRequestThrottle.WINDOW_MS)
         if (AvisoDeOlhar(context).avisar(notice.conversationId, nome, notice.motivo, silencioso = !toca, pedido = notice.pedido) && toca) throttle.record(chave, notice.at)
+    }
+
+    /** Sem limite de toque: o cliente acabou de ler que a casa vai continuar. */
+    private suspend fun deliverRoboParou(context: Context, db: AppDatabase, notice: OwnerNotice.RoboParou) {
+        val binding = db.dao().messagingBinding(notice.conversationId) ?: return
+        if (binding.blocked) return
+        val nome = safeConversationName(binding, binding.clientId?.let { db.dao().client(it) })
+        StoreRequestAlerts(context).raiseRoboParou(notice, nome)
     }
 
     private suspend fun deliverOrder(context: Context, db: AppDatabase, orderId: String, kind: OrderNoticeKind) {
