@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.getOrNull
 import com.barberflow.app.operationalNowEpochMs
 import com.barberflow.app.testOrderEntity
 import com.barberflow.app.ui.shell.AppNavigationState
+import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.MainTab
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -191,6 +192,21 @@ class FaixaPedidoNovoTelaTest : ShellHarness() {
         // Com o app fechado de vez a marca vale igual: ela fica guardada no aparelho.
         val reaberto = relaunch(AppNavigationState())
         reaberto.shows("Nenhum cliente ainda", "Chegou pedido novo")
+    }
+
+    @Test
+    fun `primeira abertura ja em Clientes nao perde a faixa ao girar`() {
+        val activity = launch(AppNavigationState(Destination.Tab(MainTab.CLIENTES)))
+        activity.shows("Nenhum cliente ainda")
+        relogio = 102_000L
+        runBlocking { db.orders().insertOrder(testOrderEntity("ped-1", orderNumber = 1, status = "NEW", createdAt = 102_000L)) }
+        activity.shows("Chegou pedido novo")
+
+        relogio = 105_000L
+        ShellTestActivity.initial = null
+        controller!!.recreate()
+        settle()
+        controller!!.get().shows("Nenhum cliente ainda", "Chegou pedido novo")
     }
 
     @Test

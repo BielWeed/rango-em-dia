@@ -262,6 +262,8 @@ internal fun OperationalApp(
     // Hora em que a aba Pedidos esteve na tela pela última vez. Guardada no aparelho: o pedido pode chegar com o app fechado.
     val vistos = remember(appContext) { appContext.getSharedPreferences("pedidos_vistos", Context.MODE_PRIVATE) }
     var pedidosVistoEm by remember { mutableLongStateOf(operationalNowEpochMs().let { agora -> minOf(vistos.getLong("em", agora), agora) }) }
+    // Primeira abertura já em outra aba, por notificação: sem gravar o começo, girar a tela recomeçaria de "agora" e apagaria a faixa.
+    LaunchedEffect(vistos) { if (!vistos.contains("em")) vistos.edit().putLong("em", pedidosVistoEm).apply() }
     fun marcarPedidosVistos() {
         if (nav.destination != Destination.Tab(MainTab.PEDIDOS)) return
         pedidosVistoEm = operationalNowEpochMs()
