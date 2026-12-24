@@ -746,6 +746,7 @@ internal fun OrderDetailSheet(
                 order.status == OrderStatus.ACCEPTED || order.status == OrderStatus.OUT_FOR_DELIVERY
             if (showSecondaryActions) {
                 val canNotifyCustomer = !host.busy
+                sheet.locationReminder?.let { AvisoAmareloDaFolha(it) }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),

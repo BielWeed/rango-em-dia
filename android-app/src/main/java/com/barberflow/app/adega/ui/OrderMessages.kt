@@ -102,13 +102,11 @@ internal object OrderMessages {
             // Portão sem resposta: o entregador liga. Quem apagou os dados não tem o número passado adiante.
             if (!clienteApagado && !o.isPickup) phoneForCourier(o.customerPhoneSnapshot)?.let { add("*Telefone:* $it (só para esta entrega)") }
             if (addressText.isNotEmpty()) add("*Endereço:* $addressText")
-            if (neighborhood.isNotEmpty()) add("*Bairro:* $neighborhood")
-            if (o.hasLocationPin) {
-                add(
-                    if (withEmojis) "📍 *Mandou localização — ver na conversa da casa*"
-                    else "*Mandou localização — ver na conversa da casa*",
-                )
+            // Ele não tem a conversa da casa: o ponto do mapa só chega se a casa encaminhar.
+            if (o.hasLocationPin && !o.isPickup) {
+                add((if (withEmojis) "📍 " else "") + "*O cliente mandou a localização. Se não chegou para você, peça à casa.*")
             }
+            if (neighborhood.isNotEmpty()) add("*Bairro:* $neighborhood")
         }
 
         val itemsBlock = buildList {

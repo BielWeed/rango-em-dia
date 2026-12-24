@@ -147,6 +147,8 @@ internal data class OrderSheetModel(
     val addressBlock: String,
     val paymentLine: String,
     val documentWarning: String?,
+    /** Enquanto dá para mandar ao entregador: tocar no botão leva a casa para o WhatsApp, e um aviso que só nascesse depois ninguém leria. */
+    val locationReminder: String?,
     val primaryAction: OrderAction?,
 )
 
@@ -370,6 +372,9 @@ internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: Zone
         null
     }
 
+    val locationReminder = "O cliente mandou a localização. Encaminhe também ao entregador: ela está na conversa dele."
+        .takeIf { o.hasLocationPin && OrderAction.SEND_TO_COURIER in card.actions }
+
     val primaryAction = when (o.status) {
         OrderStatus.NEW -> OrderAction.ACCEPT
         OrderStatus.ACCEPTED -> OrderAction.DISPATCH
@@ -386,6 +391,7 @@ internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: Zone
         addressBlock = addressBlock,
         paymentLine = paymentLine,
         documentWarning = documentWarning,
+        locationReminder = locationReminder,
         primaryAction = primaryAction,
     )
 }

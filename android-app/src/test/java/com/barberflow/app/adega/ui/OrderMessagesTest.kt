@@ -160,6 +160,19 @@ class OrderMessagesTest {
         assertFalse(OrderMessages.courierText(o.copy(order = o.order.copy(customerPhoneSnapshot = "abc@lid")), withEmojis = false, zone = zone).contains("Telefone"))
     }
 
+    @Test
+    fun `courier reads about the location right below the address and never about a chat he does not have`() {
+        val base = lucasOrder14(); val frase = "*O cliente mandou a localização. Se não chegou para você, peça à casa.*"
+        val o = base.copy(order = base.order.copy(deliveryAddress = "120", deliveryReference = "", hasLocationPin = true))
+        assertTrue("\n*Endereço:* 120\n$frase\n*Bairro:* Centro\n" in OrderMessages.courierText(o, withEmojis = false, zone = zone))
+        assertTrue("\n*Endereço:* 120\n📍 $frase\n" in OrderMessages.courierText(o, withEmojis = true, zone = zone))
+        for (e in listOf(true, false)) {
+            assertFalse("ver na conversa" in OrderMessages.courierText(o, withEmojis = e, zone = zone))
+            assertFalse("localização" in OrderMessages.courierText(base, withEmojis = e, zone = zone))
+            assertFalse("localização" in OrderMessages.courierText(o.copy(order = o.order.copy(recebimento = Recebimento.RETIRADA)), withEmojis = e, zone = zone))
+        }
+    }
+
     /** O JSON como fica gravado: com a categoria do nome repetido e com uma pergunta de sim ou não. */
     private fun gravado(categoria: String?): OrderItem {
         val linha = LinhaDoCarrinho(
@@ -265,8 +278,8 @@ class OrderMessagesTest {
 
             *Cliente:* Rafael
             *Endereço:* Casa 48, em frente à padaria Pão Quente
+            *O cliente mandou a localização. Se não chegou para você, peça à casa.*
             *Bairro:* Jardim América
-            *Mandou localização — ver na conversa da casa*
 
             *Itens:*
             • 3x Skol Litrão 1 L · gelada

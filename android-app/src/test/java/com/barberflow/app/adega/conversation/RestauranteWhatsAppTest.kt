@@ -508,7 +508,7 @@ class RestauranteWhatsAppTest {
         assertEquals("Não pode criar pedido novo", 1, ordersAfter.size)
         assertEquals("Não pode alterar o endereço do pedido", "Rua das Flores, 120, portão azul", ordersAfter.single().order.deliveryAddress)
         assertTrue("Deve marcar hasLocationPin no pedido de entrega aberto", ordersAfter.single().order.hasLocationPin)
-        assertTrue("Texto do entregador deve citar a localização", "Mandou localização" in OrderMessages.courierText(ordersAfter.single(), withEmojis = true, zone = zone))
+        assertTrue("Texto do entregador deve citar a localização", "O cliente mandou a localização" in OrderMessages.courierText(ordersAfter.single(), withEmojis = true, zone = zone))
         assertEquals("Rua das Flores, 120, portão azul", db.dao().client("c-lucas")?.savedAddress)
         assertEquals(OrderStep.COMPLETE, RoomOrderSessionStore(db).load(chat)?.state?.step)
     }
