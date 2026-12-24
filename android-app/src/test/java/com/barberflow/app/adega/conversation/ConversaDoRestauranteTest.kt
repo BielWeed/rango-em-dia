@@ -1188,4 +1188,133 @@ class ConversaDoRestauranteTest {
         assertTrue(caro.fala, "Dá R$ 150,00." in caro.fala!!); assertTrue(caro.s.pedido.montagem.carrinho.isEmpty()); assertTrue(caro.d.menuRebuilt)
         assertEquals(listOf(10), caro.diz("sim").levou())
     }
+
+    /** Pedido feito às 11h30, prometido para entre [de] e [ate], visto ao meio-dia. */
+    private fun comPromessa(passo: OrderStep, ate: String, status: OrderStatus = OrderStatus.ACCEPTED, recebimento: Recebimento = Recebimento.ENTREGA, de: String = "11:40") =
+        pedidoFeito(passo, recebimento).apply {
+            fun em(h: String) = Instant.parse("2026-12-25T$h:00-03:00").toEpochMilli()
+            abertos = abertos.map { it.copy(status = status, previsaoDe = em(de), previsaoAte = em(ate)) }
+        }
+
+    private val cadeComOutrasPalavras = listOf(
+        "falta muito?", "quanto falta?", "tá vindo?", "saiu?", "saiu pra entrega?", "tá pronta?", "tá pronta a marmita?", "minha marmita já tá pronta?", "já estão prontas?", "foi aceito?",
+        "já aceitaram meu pedido?", "faz duas horas que pedi", "faz duas horas que pedi e nada", "pedi 11h30 e até agora nada", "estou esperando", "estou esperando há 1 hora", "to esperando a 40 minutos",
+        "nada ainda", "kd meu pedido", "kd", "e o pedido?", "oi, e meu pedido?", "boa tarde, tá a caminho?", "será que já tá vindo?",
+    )
+
+    /** "Falta muito?" recebia o menu com a conversa no começo, e tocava o celular da casa logo depois de confirmar. */
+    @Test fun cadeComOutrasPalavrasRecebeASituacaoENoAtrasoChamaACasa() {
+        for (passo in passosComPedidoFeito) for (fala in cadeComOutrasPalavras) for (status in listOf(OrderStatus.NEW, OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) {
+            val noPrazo = comPromessa(passo, "12:30", status).diz(fala)
+            assertTrue("$passo $status $fala: ${noPrazo.fala}", noPrazo.fala!!.startsWith("*Pedido #14*\n") && "\nPrevisão: entre 11h40 e 12h30.\n" in noPrazo.fala!!)
+            assertTrue("$passo $status $fala", noPrazo.d.effects.isEmpty())
+            val atrasado = comPromessa(passo, "11:50", status).diz(fala)
+            assertTrue("$passo $status $fala: ${atrasado.fala}", "Passou da hora prevista." in atrasado.fala!! && "Avisei a casa" in atrasado.fala!!); chamouACasa("$passo $status $fala", atrasado)
+        }
+        // Sem pedido aberto, "tá pronta a marmita?" pode ser de quem vai comprar.
+        for (fala in cadeComOutrasPalavras) for (passo in listOf(OrderStep.MAIN_MENU, OrderStep.START)) {
+            val p = Papo("12:00").apply { s = OrderConversationState(step = passo, orderKey = "k0") }.diz(fala)
+            assertFalse("$passo $fala: ${p.fala}", "Previsão" in p.fala.orEmpty()); assertTrue("$passo $fala", p.d.effects.isEmpty())
+        }
+        for (fala in listOf("falta muito?", "kd meu pedido", "e o pedido?")) assertTrue("o balão seguinte ao menu não some: $fala", temAssunto(normalizeCommand(fala)))
+    }
+
+    /** As mesmas palavras com outra coisa junto são recado, e o robô não pode responder por cima. */
+    @Test fun recadoComPalavraDeCadeContinuaChegandoNaCasa() {
+        for (status in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) for (fala in listOf(
+            "estou esperando na esquina", "esperando na porta", "estou esperando o troco", "estou esperando vocês responderem", "falta a coca", "falta muito tempero", "kd o talher", "saiu errado", "saiu caro",
+            "foi aceito o pix?", "tá faltando a coca", "não chegou", "nao vem?", "pedi 13h", "faz duas horas que pedi, cancela", "e a sobremesa?", "receberam o pix?",
+        )) chamouACasa("$status $fala", comPromessa(OrderStep.COMPLETE, "12:30", status).diz(fala))
+    }
+
+    @Test fun jaPossoIrRespondeQuemVaiBuscarEAvisaQuandoEEntrega() {
+        for (passo in passosComPedidoFeito) for (fala in listOf("já posso ir?", "posso passar aí?", "oi, já posso ir?")) {
+            val preparo = comPromessa(passo, "12:30", recebimento = Recebimento.RETIRADA).diz(fala)
+            assertTrue("$passo $fala: ${preparo.fala}", "Em preparo.\nPrevisão: entre 11h40 e 12h30." in preparo.fala!!); assertTrue(preparo.d.effects.isEmpty())
+            val pronto = comPromessa(passo, "11:50", OrderStatus.OUT_FOR_DELIVERY, Recebimento.RETIRADA).diz(fala)
+            assertTrue("$passo $fala: ${pronto.fala}", "Pronto para retirar." in pronto.fala!!); assertTrue(pronto.d.effects.isEmpty())
+            val entrega = comPromessa(passo, "12:30").diz(fala); assertEquals("$passo $fala", TextosDaCasa.recado(14), entrega.fala); chamouACasa("$passo $fala", entrega)
+        }
+        // Montando outro pedido, o assunto é o de agora.
+        assertTrue(naEntrega().apply { abertos = depoisDoPedido().abertos }.diz("0", "já posso ir?").d.effects.isEmpty())
+    }
+
+    /** O robô diz "pronto para retirar" e ele continua esperando: pode estar no balcão, ou achar que vão levar. */
+    @Test fun quemEsperaPedidoProntoParaRetirarRecebeASituacaoEChamaACasa() {
+        for (passo in passosComPedidoFeito) for (fala in listOf("estou esperando", "faz duas horas que pedi e nada", "nada ainda")) {
+            val p = comPromessa(passo, "12:30", OrderStatus.OUT_FOR_DELIVERY, Recebimento.RETIRADA).diz(fala)
+            assertTrue("$passo $fala: ${p.fala}", p.fala!!.startsWith("*Pedido #14*\nPronto para retirar.\n") && "Avisei a casa" in p.fala!!); chamouACasa("$passo $fala", p)
+        }
+        for (passo in passosComPedidoFeito) for (status in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) for (fala in listOf("tá vindo?", "tá a caminho?", "kd o motoboy", "esperando o entregador", "tô aqui esperando"))
+            chamouACasa("$passo $status $fala", comPromessa(passo, "12:30", status, Recebimento.RETIRADA).diz(fala))
+        for (status in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) for (fala in listOf("tá pronta?", "falta muito?", "e o pedido?"))
+            assertTrue("$status $fala", comPromessa(OrderStep.COMPLETE, "12:30", status, Recebimento.RETIRADA).diz(fala).d.effects.isEmpty())
+    }
+
+    /** "Estou aguardando" era calado como cortesia mesmo depois da hora prometida. */
+    @Test fun estouAguardandoDepoisDaHoraChamaACasa() {
+        for (passo in passosComPedidoFeito) for (status in listOf(OrderStatus.NEW, OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) {
+            for (fala in listOf("estou aguardando", "aguardando", "no aguardo", "estou no aguardo", "ok obrigada, estou aguardando")) {
+                val p = comPromessa(passo, "11:50", status).diz(fala)
+                assertTrue("$passo $status $fala: ${p.fala}", "Passou da hora prevista." in p.fala.orEmpty()); chamouACasa("$passo $status $fala", p)
+                val noPrazo = comPromessa(passo, "12:30", status).diz(fala); assertNull("$passo $status $fala", noPrazo.fala); assertTrue(noPrazo.d.effects.isEmpty())
+            }
+            chamouACasa("esperando", comPromessa(passo, "11:50", status).diz("esperando"))
+            for (fala in listOf("ok, aguardo", "obrigada", "👍")) assertNull("$passo $status $fala", comPromessa(passo, "11:50", status).diz(fala).fala)
+        }
+        // Basta um dos pedidos ter passado da hora.
+        val dois = comPromessa(OrderStep.COMPLETE, "12:30").apply { abertos = abertos + comPromessa(OrderStep.COMPLETE, "11:50").abertos.map { it.copy(id = "outro", orderNumber = 15) } }
+        chamouACasa("dois", dois.diz("aguardando"))
+    }
+
+    /** "Demos uma pausa nos pedidos" embaixo de "Em preparo" parecia dizer que o pedido dele também parou. */
+    @Test fun comPedidoNaCasaFechadaOuEmPausaDizQueEleContinuaValendo() {
+        val continua = "Seu pedido continua valendo. Só não estamos recebendo pedido novo agora."
+        val buscar = "\nPara saber até que horas dá para buscar, mande *falar com a casa*."
+        val paradas = listOf("pausa" to CasaAgora(pausa = Pausa.AteEuVoltar), "fechada" to CasaAgora(fechada = Acabou(null)))
+        for (passo in passosComPedidoFeito) for ((nome, casa) in paradas) {
+            for (fala in listOf("cadê meu pedido?", "meu pedido", "falta muito?")) {
+                val p = comPromessa(passo, "12:30").apply { this.casa = casa }.diz(fala)
+                assertTrue("$passo $nome $fala: ${p.fala}", p.fala!!.startsWith("*Pedido #14*\nEm preparo.\nPrevisão: entre 11h40 e 12h30.\nTotal: ") && p.fala!!.endsWith("\n\n$continua"))
+                assertTrue(p.d.effects.isEmpty()); assertEquals(OrderStep.START, p.s.step)
+                assertTrue("o balão seguinte não pode sumir atrás desta resposta", p.d.closedNoticeIssued)
+            }
+            val pronto = comPromessa(passo, "11:50", OrderStatus.OUT_FOR_DELIVERY, Recebimento.RETIRADA).apply { this.casa = casa }.diz("já posso buscar?")
+            assertTrue("$passo $nome: ${pronto.fala}", "Pronto para retirar." in pronto.fala!! && pronto.fala!!.endsWith(continua + if (nome == "fechada") buscar else ""))
+            assertTrue(pronto.d.effects.isEmpty())
+            chamouACasa("atrasado", comPromessa(passo, "11:50").apply { this.casa = casa }.diz("falta muito?"))
+        }
+        // Fora do horário: o "oi" conta quando a casa volta, sem dizer que o pedido parou.
+        val noite = comPromessa(OrderStep.COMPLETE, "14:40").apply { hora = "14:30" }
+        noite.diz("cadê?"); assertTrue(noite.fala, noite.fala!!.endsWith("\n\n$continua"))
+        noite.diz("oi"); assertEquals("$continua\nMarmitas: amanhã a partir das 11h", noite.fala)
+        noite.diz("oi"); assertNull("o aviso sai uma vez só", noite.fala)
+        noite.diz("que horas vocês abrem?"); assertEquals("a pergunta da hora não fica sem resposta", "$continua\nMarmitas: amanhã a partir das 11h", noite.fala)
+        chamouACasa("recado", noite.diz("pode deixar na portaria"))
+        // Sem pedido na casa, o aviso é o de antes.
+        assertEquals("Estamos fechados agora.\nMarmitas: amanhã a partir das 11h", Papo("14:30").diz("oi").fala)
+        assertTrue(recemEntregue(hora = "14:30").diz("3").fala!!.endsWith("Estamos fechados agora.\nMarmitas: amanhã a partir das 11h"))
+    }
+
+    /** "Que horas chega?" depois de "Entregue" recebia o horário da casa. */
+    @Test fun depoisDeEntreguePerguntarQueHorasChegaChamaACasa() {
+        for (passo in passosComPedidoFeito) for (fala in listOf(
+            "que horas chega?", "que horas chega na minha casa?", "que horas vai chegar?", "que horas meu pedido chega?", "chega que horas?", "quando chega?", "meu pedido é pra que horas?", "pedido atrasado", "meu pedido tá atrasado", "tá atrasado", "kd meu pedido", "kd",
+        )) for ((casa, p) in recemEntregueEmQualquerCasa(passo)) { p.diz(fala); assertEquals("$casa $passo $fala", TextosDaCasa.entregueNaoChegou(14), p.fala); chamouACasa("$casa $passo $fala", p) }
+        for (passo in passosComPedidoFeito) for (fala in listOf(
+            "quanto tempo demora?", "que horas vocês entregam?", "que horas chega se eu pedir agora?", "pedindo agora chega que horas?", "que horas chega no Centro?", "que horas chega a entrega no Centro?", "que horas vocês fecham?", "kd o cardápio?",
+        )) for ((casa, p) in recemEntregueEmQualquerCasa(passo)) assertTrue("$casa $passo $fala", p.diz(fala).d.effects.isEmpty())
+    }
+
+    @Test fun horarioDaCasaComPedidoAbertoRecebeOHorario() {
+        for (passo in passosComPedidoFeito) {
+            for (fala in listOf("que horas vocês fecham?", "até que horas vocês ficam abertos?", "vocês fecham que horas?", "que horas abre?")) {
+                val p = comPromessa(passo, "12:30").diz(fala)
+                assertTrue("$passo $fala: ${p.fala}", p.fala!!.startsWith("Marmitas: agora, até as 14h.")); assertTrue(p.d.effects.isEmpty())
+            }
+            for (fala in listOf("que horas vocês entregam?", "que horas chega?", "cadê meu pedido? que horas vocês fecham?")) {
+                val p = comPromessa(passo, "12:30").diz(fala); assertTrue("$passo $fala: ${p.fala}", p.fala!!.startsWith("*Pedido #14*\nEm preparo.\nPrevisão: entre 11h40 e 12h30."))
+            }
+        }
+    }
 }

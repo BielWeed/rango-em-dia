@@ -91,7 +91,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Com o entregador na rua, o elogio de quem acabou de receber também não pede resposta.
         val aCaminho = parado && s.pedido.montagem.carrinho.isEmpty() && aberto?.status == OrderStatus.OUT_FOR_DELIVERY
         val cardapio = loja.casa.cardapio
-        val cala = if (posEntrega) agradeceOuElogia(input.text, dito, cardapio)
+        // "Estou aguardando" no prazo é cortesia. Passada a hora prometida, é cobrança: calar deixaria o cliente esperando sozinho.
+        val cobraAtraso = AGUARDA.containsMatchIn(dito) && emAndamento(ctx).any { atrasado(it, loja) }
+        val cala = if (cobraAtraso) false else if (posEntrega) agradeceOuElogia(input.text, dito, cardapio)
             else (aCaminho && agradeceOuElogia(input.text, dito, cardapio)) ||
                 (ehCortesia(dito, comSim = acabouDeConfirmar) && (antes.step == OrderStep.COMPLETE || ((noMenu || s.step == OrderStep.START) && aberto != null)))
         if (cala) return OrderDecision.Reply(if (s.step == OrderStep.START) s else antes, reply = null)
@@ -156,6 +158,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      */
     private fun sobreOPedido(s: OrderConversationState, dito: String, aberto: Order?, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? {
         val entregue = entregueSemOutro(s, ctx)
+        val pronto = prontoParaRetirar(ctx)
+        val paraBuscar = emAndamento(ctx).firstOrNull { it.recebimento == Recebimento.RETIRADA }
         return when {
             aberto == null && entregue == null && ctx.ultimo == null && ctx.cancelado == null && ctx.pixCancelado == null -> null
             // Dinheiro a receber de volta é sempre com a casa, mesmo dito como pergunta ("qual o prazo pra cair meu pix?") e mesmo com pedido novo.
@@ -183,7 +187,20 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             // Nenhum pedido aberto é do jeito que ele falou: a casa precisa saber antes de o entregador sair, ou de ele esperar em casa.
             jeitoFalado(s, dito, loja).any { jeito -> emAndamento(ctx).none { it.recebimento == jeito } } -> pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
             jeitoFalado(s, dito, loja) == setOf(Recebimento.RETIRADA) && soVaiBuscar(dito) -> meuPedido(s, ctx, loja)
-            SITUACAO.containsMatchIn(dito) -> meuPedido(s, ctx, loja)
+            // "Que horas vocês fecham?" pergunta da casa, e não do pedido, se nada mais na frase perguntar dele.
+            HORA_DA_CASA.containsMatchIn(dito) && !SITUACAO.containsMatchIn(HORA_DA_CASA.replace(dito, " ")) ->
+                // Fechada sem horário hoje não tem resposta pronta: o aviso diz quando abre, mesmo que já tenha saído há pouco.
+                if (!atende(s, loja) && respostaDaCasa(dito, loja) == null) fechada(s.copy(closedNoticeUntil = null), ctx, loja) else null
+            // Vai buscar e pergunta do entregador: está esperando em casa.
+            paraBuscar != null && emAndamento(ctx).all { it.recebimento == Recebimento.RETIRADA } && soPerguntaDoPedido(dito) && ESPERA_EM_CASA.containsMatchIn(dito) ->
+                pessoa(s, TextosDaCasa.atrasado(situacao(paraBuscar, loja)))
+            // O robô diz que está pronto e ele continua esperando, ou "tô aqui esperando": pode estar no balcão.
+            soPerguntaDoPedido(dito) && AINDA_SEM_NADA.containsMatchIn(dito) && (pronto != null || (paraBuscar != null && AQUI.containsMatchIn(dito))) ->
+                pessoa(s, TextosDaCasa.atrasado(situacao(pronto ?: requireNotNull(paraBuscar), loja)))
+            SITUACAO.containsMatchIn(dito) || soPerguntaDoPedido(dito) -> meuPedido(s, ctx, loja)
+            // "Já posso ir?" é de quem vai buscar: com o pedido de entrega, ele se enganou no jeito, e a casa precisa saber.
+            s.pedido.montagem.carrinho.isEmpty() && JA_POSSO_IR.matches(dito) ->
+                if (paraBuscar != null) meuPedido(s, ctx, loja) else pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
             // "Chegou a marmita de outra pessoa" com o entregador na rua: o nome do prato não faz disso um pedido novo.
             aberto.status == OrderStatus.OUT_FOR_DELIVERY && CHEGOU.containsMatchIn(dito) && ehRecado(dito) && respostaDaCasa(dito, loja, comPromocao = false) == null &&
                 !querComprar(dito) && !QUER.containsMatchIn(dito) -> pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
@@ -503,7 +520,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (saudacao == null && avisoFechadaCalado(s, ctx, loja)) return OrderDecision.Reply(parado.copy(softErrorCount = s.softErrorCount), reply = null)
         return OrderDecision.Reply(
             next = parado,
-            reply = OrderReply.Texto(TextosDaCasa.fechada(loja, guardado = parado.pedido.montagem.carrinho.isNotEmpty(), saudacao = saudacao)),
+            reply = OrderReply.Texto(TextosDaCasa.fechada(loja, guardado = parado.pedido.montagem.carrinho.isNotEmpty(), saudacao = saudacao, pedidoNaCasa = emAndamento(ctx).isNotEmpty())),
         ).comAvisoDeFechada(loja)
     }
 
@@ -523,6 +540,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     /** Do mais novo para o mais antigo. O que a casa esqueceu de encerrar ontem não é mais assunto: ninguém pergunta "cadê?" dele. */
     private fun emAndamento(ctx: OrderTurnContext): List<Order> = OpenOrderPolicy.countingOpenOrders(ctx.openOrders, ctx.now)
+
+    private fun prontoParaRetirar(ctx: OrderTurnContext): Order? = emAndamento(ctx).firstOrNull { it.status == OrderStatus.OUT_FOR_DELIVERY && it.recebimento == Recebimento.RETIRADA }
 
     private fun meuPedido(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
         val abertos = emAndamento(ctx)
@@ -544,6 +563,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             OrderStep.ASK_NAME -> OrderDecision.Reply(limpo, OrderReply.Texto((linhas + "*Qual é o seu nome?*").joinToString("\n\n")))
             else -> when {
                 !ctx.customer.nameConfirmed -> pergunta(s, ctx)
+                // "Estamos fechados" logo abaixo da situação faria parecer que o pedido dele também parou.
+                !atende(s, loja) && abertos.isNotEmpty() -> s.copy(pedido = s.pedido.guardado()).vai(OrderStep.START)
+                    .diz(linhas.joinToString("\n\n") + "\n\n" + TextosDaCasa.pedidoContinua(loja, paraRetirar = prontoParaRetirar(ctx) != null))
+                    // Marca o aviso para o balão seguinte não sumir atrás dele. Não abre a hora de silêncio: aqui não vai quando a casa volta.
+                    .copy(closedNoticeIssued = true)
                 !atende(s, loja) -> fechada(s, ctx, loja, linhas.joinToString("\n\n") + "\n")
                 else -> menu(limpo, ctx, loja, listOf(linhas.joinToString("\n\n")))
             }
@@ -551,9 +575,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     }
 
     /** Quem já saiu para entregar e não chegou na hora também está atrasado. O que está pronto para retirar espera por ele, e não pela casa. */
+    private fun aCasaDeve(o: Order): Boolean =
+        o.status == OrderStatus.NEW || o.status == OrderStatus.ACCEPTED || (o.status == OrderStatus.OUT_FOR_DELIVERY && o.recebimento == Recebimento.ENTREGA)
+
     private fun atrasado(o: Order, loja: LojaNoTurno): Boolean {
-        val falta = o.status == OrderStatus.NEW || o.status == OrderStatus.ACCEPTED || (o.status == OrderStatus.OUT_FOR_DELIVERY && o.recebimento == Recebimento.ENTREGA)
-        return falta && o.previsaoAte != null && loja.agora.toEpochMilli() > o.previsaoAte
+        return aCasaDeve(o) && o.previsaoAte != null && loja.agora.toEpochMilli() > o.previsaoAte
     }
 
     private fun situacao(o: Order, loja: LojaNoTurno): String {
@@ -567,7 +593,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val como = when (o.paymentMethod) { PaymentMethod.PIX -> "Pix"; PaymentMethod.CARD -> "cartão"; PaymentMethod.CASH -> "dinheiro" }
         val quando = when {
             atrasado(o, loja) -> "\nPassou da hora prevista."
-            o.previsaoAte != null && (o.status == OrderStatus.NEW || o.status == OrderStatus.ACCEPTED) -> "\nPrevisão: ${faixa(o.previsaoDe?.let(Instant::ofEpochMilli), Instant.ofEpochMilli(o.previsaoAte), loja.casa.fuso)}."
+            o.previsaoAte != null && aCasaDeve(o) -> "\nPrevisão: ${faixa(o.previsaoDe?.let(Instant::ofEpochMilli), Instant.ofEpochMilli(o.previsaoAte), loja.casa.fuso)}."
             else -> ""
         }
         return "*Pedido #${o.orderNumber}*\n$onde$quando\nTotal: ${reais(o.totalCents)}, $como"
@@ -762,11 +788,14 @@ private val NAO_CHEGOU = Regex(
     // "Não chegou ainda" é o pedido inteiro; "não chegou a coca" é a falta de um item, e recebe o texto geral.
     "^\\W*((oi|ola|opa|moca|moco|gente|bom dia|boa tarde|boa noite|mas|e|o|a|meu|minha|pedido|comida|entrega|ainda|aqui|ate agora)\\W+)*nao chegou" +
         "(\\W+(o|a|meu|minha|pedido|comida|entrega|ainda|nada|aqui|ate agora))*\\W*$|" +
-    "\\bcade\\b|\\bninguem (apareceu|chegou|veio|bateu|tocou|entregou)\\b|\\bnao (me )?(entregaram|entregou|achou|encontrou)\\b" +
+    "\\b(cade|kd)\\b|\\b(que horas|quando) (que )?((o |a |o meu |a minha |meu |minha )?(pedido|comida|marmita|entrega) )?(vai chegar|(ta |esta )?chegando|chegam?)\\b(?! (a entrega |ai |aqui )?(no|na|em|pra|pro|para)\\b(?! (minha )?casa\\b))|\\bchegam? (ai |aqui )?que horas\\b" +
+        "|\\bmeu pedido (e |eh |ta |esta |ficou )?(pra|para) que horas\\b|\\b(pra|para) que horas (e |eh |ta |esta |ficou )?(o )?meu pedido\\b" +
+        "|\\bpedido (ta |esta )?(muito |bem )?atras(ad[oa]|ou)\\b" +
+        "|\\bninguem (apareceu|chegou|veio|bateu|tocou|entregou)\\b|\\bnao (me )?(entregaram|entregou|achou|encontrou)\\b" +
         "|\\bnao (achou|acharam|encontrou|encontraram) (a |o )?(minha |meu )?(casa|endereco|rua|portao|predio|apartamento)\\b" +
         "|\\b(ta|esta|tava|estava) (muito |bem |meio )?(demorando|demorad[oa]|atrasad[oa])\\b|\\bdemorando (muito|demais)\\b|\\bja saiu\\b",
 )
-private val PERGUNTA_DE_QUEM_VAI_COMPRAR = Regex("\\b(cardapio|menu)\\b|\\bquanto( tempo)? (ta|esta) demorando\\b|\\bdemorando quanto\\b")
+private val PERGUNTA_DE_QUEM_VAI_COMPRAR = Regex("\\b(cardapio|menu)\\b|\\bse (eu |a gente )?(pedir|pedirmos|fizer|comprar)\\b|\\bpedindo\\b|\\bquanto( tempo)? (ta|esta) demorando\\b|\\bdemorando quanto\\b")
 /** "Já saiu o almoço de hoje?" e "cadê a promoção?" perguntam do cardápio. "Meu almoço de hoje" é o pedido. */
 private val PERGUNTA_DO_DIA = Regex("\\bpromocao\\b|\\b(?<!meu )(?<!minha )(almoco|janta|jantar|prato) (de|do) (hoje|dia)\\b")
 private fun naoChegou(normalizado: String): Boolean = NAO_CHEGOU.containsMatchIn(normalizado) &&
@@ -833,6 +862,39 @@ private val SITUACAO = Regex(
     "\\b(cade|demor\\w*|atrasad[oa]s?|atraso|atrasou|atrasando|ja saiu|saiu (ja|para entrega)|((ta|esta|vem) )chegando|vai chegar|quando chega|chega (hoje|logo|que horas)|" +
         "previsao|quanto tempo|que horas|(ta|esta|ficou|fica) pronto|paguei|(ta|esta|foi) pago|comprovante)\\b",
 )
+/** "Que horas vocês fecham?", "até que horas ficam abertos?". "Que horas vocês entregam?" com pedido aberto continua sendo do pedido. */
+private val HORA_DA_CASA = Regex(
+    "\\b(ate )?(a |as )?que horas (que )?(\\w+ ){0,3}(fech(a|am|ar|ando)|abr(e|em|ir)|funciona\\w*|abert[oa]s?)\\b|\\b(fecha|fecham|abre|abrem|funciona|funcionam|abert[oa]s?) (ai )?(ate )?(a |as )?que horas\\b",
+)
+private const val HA_TEMPO = "(?:mais de |quase |umas? |uns )?(?:\\d{1,3} ?(?:h|hs|hrs?|horas?|m|min|mins|minutos?)(?: ?(?:e )?\\d{1,2})?(?: ?(?:min|minutos))?|" +
+    "(?:uma?|duas|tres|meia|dez|quinze|vinte|trinta|quarenta|cinquenta)(?: e (?:cinco|quinze|vinte|trinta))? (?:horas?|min|minutos?)(?: e (?:meia|pouco))?|horas|(?:muito |um |bastante )?(?:tempo|tempao))"
+/**
+ * O "cadê?" dito de outro jeito. São palavras comuns ("saiu", "esperando"), e por isso só valem quando a mensagem é só isso: "estou esperando
+ * na esquina" e "falta muito tempero" são recados, e quem lê é a casa.
+ */
+private val PERGUNTA_CURTA = Regex(
+    "\\b(?:falta (?:muito|pouco|quanto)|quanto falta|kd|(?:ta|tao|esta|estao|ja|vem) (?:ja )?(?:vindo|saindo|a caminho|quase)|ja vem|vem (?:hoje|logo)|" +
+        "saiu(?: (?:pra|para) (?:a )?entreg(?:a|ar))?|(?:ta|tao|esta|estao|ficou|ficaram|fica|ficam|ja) (?:ja |quase |tudo )*pront[oa]s?|" +
+        "(?:foi|ta|esta|ja) (?:aceito|confirmado)|aceitaram|(?:esperando|aguardando)(?: (?:ja )?(?:(?:ha|a|faz|tem) )?$HA_TEMPO)?|no aguardo|" +
+        "nada ainda|ainda nada|e nada|ate agora nada|nada ate agora|nada do (?:meu )?pedido|e (?:o )?(?:meu )?pedido|e (?:a )?minha (?:marmita|quentinha|comida|pizza|entrega)|e (?:o )?meu lanche|" +
+        "(?:faz|fazem|ha|tem) $HA_TEMPO que (?:eu |a gente |nos )?(?:pedi|pedimos|fiz (?:o |meu )?pedido|espero|estou esperando|to esperando)|faz $HA_TEMPO|" +
+        "(?:pedi|pedimos) (?:ja )?(?:ha|faz|tem) $HA_TEMPO)\\b",
+)
+/** "Pedi 12h", "já são 14h": só acompanham o "até agora nada". Sozinhos podem ser a hora que ele quer. */
+private val DIZ_A_HORA = Regex("\\b(?:pedi|pedimos|sao) (?:as |ja |era |eram )*\\d{1,2}(?:(?:h|:)\\d{0,2}|hs| horas)|\\bsera que\\b")
+private val COMPANHIA_DO_CADE = (
+    "oi ola opa ei boa dia tarde noite moca moco amigo amiga gente pessoal ne hein em ai aqui la ja ainda agora hoje mas e o a os as meu minha meus minhas " +
+        "pedido pedidos comida marmita marmitas quentinha quentinhas pizza pizzas lanche lanches entrega entregador motoboy por favor pf pfv eu tou esta estamos continuo voces vcs"
+    ).split(' ').toSet()
+private val NAO_E_LETRA = Regex("[^a-z0-9]+")
+internal fun soPerguntaDoPedido(normalizado: String): Boolean = PERGUNTA_CURTA.containsMatchIn(normalizado) && !PERGUNTA_DO_DIA.containsMatchIn(normalizado) &&
+    DIZ_A_HORA.replace(PERGUNTA_CURTA.replace(normalizado, " "), " ").split(NAO_E_LETRA).all { it.isEmpty() || it in COMPANHIA_DO_CADE || CORTESIA.matches(it) }
+/** O que a cortesia cala no prazo, e que depois da hora prometida cobra. "Ok, aguardo" aceita esperar. */
+private val AGUARDA = Regex("\\b(esperando|aguardando|no aguardo)\\b")
+private val AINDA_SEM_NADA = Regex("\\b(esperando|aguardando|no aguardo|nada|pedi|pedimos|fiz|espero)\\b")
+private val AQUI = Regex("\\baqui\\b")
+private val ESPERA_EM_CASA = Regex("\\b(vindo|a caminho|vem|entrega|entregar|entregador|motoboy)\\b")
+private val JA_POSSO_IR = Regex("\\W*((oi|ola|opa|bom dia|boa tarde|boa noite|moca|moco|e|entao)\\W+)*(ja )?(posso|podemos|da pra|da para) (ja )?(ir|passar)( (ai|la|agora|ja|hoje))*\\W*")
 private val PERGUNTA_DE_VENDA = Regex("^(voces |vcs |vc )?(tem|teria|aceita\\w*|qual|quais|quanto (custa|e|fica))\\b")
 private val DINHEIRO_DE_VOLTA = Regex(
     "\\b(pix|dinheiro|valor)\\b.*\\b(de volta|cai|cair|caiu)\\b|\\b(de volta|cai|cair|caiu)\\b.*\\b(pix|dinheiro|valor)\\b|\\bcade (o )?meu (pix|dinheiro|valor)\\b",
@@ -864,7 +926,7 @@ internal fun queixaDeOutroPedido(normalizado: String): Boolean =
 /** No menu, palavras que o robô sabe responder ou passar para a casa. O segundo balão ("oi" e logo "entregam no Centro?") não pode sumir. */
 internal fun temAssunto(normalizado: String): Boolean =
     dizAlgoDoMenu(normalizado) || reclama(normalizado) || CANCELAR.containsMatchIn(normalizado) || SITUACAO.containsMatchIn(normalizado) ||
-        naoChegou(normalizado) || naoQuerMais(normalizado) || naoQuerComMaisCoisa(normalizado) || queixaDoQueChegou(normalizado) ||
+        soPerguntaDoPedido(normalizado) || naoChegou(normalizado) || naoQuerMais(normalizado) || naoQuerComMaisCoisa(normalizado) || queixaDoQueChegou(normalizado) ||
         aindaEspera(normalizado) || queixaDoEntregador(normalizado)
 
 /** Com o menu e um aviso ainda na fila: o que a casa precisa saber não pode ser engolido pelo balão seguinte. */
