@@ -123,7 +123,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         }
         if (input.mediaKind != MediaKind.TEXT) return midia(aoChegar, input, ctx, loja)
 
-        val dito = normalizeCommand(input.text)
+        val lido = normalizeCommand(input.text)
+        val votos = soVotos(lido)
+        // "Feliz natal, cadê meu pedido?" vale pelo que vem depois do voto.
+        val dito = if (votos) lido else semVotos(lido)
         val s = comAFraseDoComeco(aoChegar, input.text, dito, ctx, loja)
         val noMenu = s.step == OrderStep.MAIN_MENU
         val aberto = emAndamento(ctx).firstOrNull()
@@ -140,9 +143,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val cardapio = loja.casa.cardapio
         // "Estou aguardando" no prazo é cortesia. Passada a hora prometida, é cobrança: calar deixaria o cliente esperando sozinho.
         val cobraAtraso = ((AGUARDA.containsMatchIn(dito) || SO_NADA.containsMatchIn(dito)) && emAndamento(ctx).any { atrasado(it, loja) }) || cobraComUmaPalavra(s, dito, ctx, loja)
-        val cala = if (cobraAtraso) false else if (posEntrega) agradeceOuElogia(input.text, dito, cardapio)
+        val cala = if (cobraAtraso) false else if (posEntrega) votos || agradeceOuElogia(input.text, dito, cardapio)
             else (aCaminho && agradeceOuElogia(input.text, dito, cardapio)) ||
-                ((NADA_MAIS.matches(dito) || ehCortesia(dito, comSim = acabouDeConfirmar)) && (antes.step == OrderStep.COMPLETE || ((noMenu || s.step == OrderStep.START) && aberto != null)))
+                ((votos || NADA_MAIS.matches(dito) || ehCortesia(dito, comSim = acabouDeConfirmar)) && (antes.step == OrderStep.COMPLETE || ((noMenu || s.step == OrderStep.START) && aberto != null)))
         if (cala) return OrderDecision.Reply(if (s.step == OrderStep.START) s else antes, reply = null)
         // "1" e logo "confirmar": é a mesma confirmação, e não um recado sobre o pedido.
         if (acabouDeConfirmar && antes.step == OrderStep.COMPLETE && dito.any { it.isLetter() } && confirmaOResumo(dito)) return OrderDecision.Reply(antes, reply = null)
@@ -1380,6 +1383,25 @@ internal fun ehCortesia(normalizado: String, comSim: Boolean = false): Boolean {
     if (normalizado.none { it.isLetterOrDigit() }) return normalizado.any { !it.isWhitespace() && it != '?' }
     val palavras = normalizado.split(' ').map { p -> p.filter { it.isLetterOrDigit() } }.filter { it.isNotEmpty() }
     return palavras.size <= 6 && palavras.all { CORTESIA.matches(it) || (comSim && it == "sim") }
+}
+
+/** "Feliz natal", "boas festas", "bom fim de semana". O nome da data sem o voto ("abrem no natal?") é pergunta. */
+private val VOTO = Regex(
+    "\\b((um|uma|tenham?|desejo|desejamos) )*(feliz|bom|boas?|otim[oa]s?|excelente|prosper[oa]|abencoad[oa]|maravilhos[oa]) (e (feliz|prosper[oa]|abencoad[oa]) )?" +
+        "(natal|ano novo|ano|pascoa|festas|(fim|final) de (semana|ano)|fds|feriad(o|ao)|semana|virada|carnaval|domingo|sabado|segunda|terca|quarta|quinta|sexta|20\\d\\d|dia d[ao]s? (maes?|pais?|namorados|criancas))\\b|\\b(tenham? (um |uma )?|um |uma )(bom|boa|otim[oa]|excelente|abencoad[oa]) (dia|tarde|noite)\\b",
+)
+private val RETRIBUI = Regex("\\bigualmente\\b|\\b(pra|para) (voces?|vcs?) tambem\\b")
+private val A_QUEM = Regex("(,|\\be\\b|\\b(pra|para|a) (voces?|vcs?|todos|todas)( tambem)?\\b|\\b(voces?|vcs?)\\b|\\b((a|pra|para|toda|sua|da) )*(familia|equipe)( toda)?\\b|\\btodos\\b)")
+internal fun semVotos(normalizado: String): String {
+    if (!VOTO.containsMatchIn(normalizado)) return normalizado
+    val resto = Regex("(${VOTO.pattern})(\\W*${A_QUEM.pattern})*").replace(normalizado, " ").replace(Regex("\\s+"), " ").trim().trimStart { !it.isLetterOrDigit() }
+    return resto.ifEmpty { normalizado }
+}
+/** Só votos, com ou sem agradecimento junto. */
+internal fun soVotos(normalizado: String): Boolean {
+    if ('?' in normalizado || !(VOTO.containsMatchIn(normalizado) || RETRIBUI.containsMatchIn(normalizado))) return false
+    val resto = A_QUEM.replace(RETRIBUI.replace(VOTO.replace(normalizado, " "), " "), " ").replace(Regex("\\s+"), " ").trim()
+    return resto.none { it.isLetterOrDigit() } || ehCortesia(resto)
 }
 
 private const val MAX_PALAVRAS_ELOGIO = 8
