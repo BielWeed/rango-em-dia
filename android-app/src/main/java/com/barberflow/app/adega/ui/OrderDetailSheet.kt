@@ -3,6 +3,7 @@ package com.barberflow.app.adega.ui
 import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -49,6 +51,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -59,6 +62,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barberflow.app.LocalOperationalExecutionState
@@ -66,6 +70,7 @@ import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
+import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.StatusChangeResult
 import com.barberflow.app.adega.domain.podeVoltarParaAFila
 import com.barberflow.app.conversas.BlockConfirmationDialog
@@ -218,6 +223,22 @@ internal fun OrderDetailSheet(
 
     val sheet = remember(currentOrder, nowEpochMs, zone, outroAberto) {
         orderSheetModel(currentOrder, nowEpochMs, zone, outroAberto)
+    }
+    val primaryActionSpec = when (sheet.primaryAction) {
+        OrderAction.ACCEPT -> Triple(rotuloDeAceitar(mandarAoAceitar), OrderStatus.ACCEPTED, false)
+        OrderAction.DISPATCH -> Triple(if (order.isPickup) "Pronto para retirar" else "Saiu para entrega", OrderStatus.OUT_FOR_DELIVERY, false)
+        OrderAction.DELIVER -> Triple(if (order.isPickup) "Retirado" else "Entregue", OrderStatus.DELIVERED, true)
+        else -> null
+    }
+    val temRodape = primaryActionSpec != null
+    // Com o botão principal sempre à vista, recado, Pix e +18 acompanham o botão (ou sobem ao topo do corpo) para impedir erro sem rolar.
+    val avisoPix = sheet.paymentLine.takeIf { temRodape && order.paymentMethod == PaymentMethod.PIX }
+    val avisoDocumento = sheet.documentWarning.takeIf { temRodape }
+    val temAvisosCriticos = temRodape && (temRecado || avisoPix != null || avisoDocumento != null)
+    var alturaAvisosPx by remember(orderId) { mutableIntStateOf(0) }
+    var alturaBotaoPx by remember(orderId) { mutableIntStateOf(0) }
+    LaunchedEffect(temAvisosCriticos) {
+        if (!temAvisosCriticos) alturaAvisosPx = 0
     }
     val busyNow by rememberUpdatedState(host.busy)
     val sheetState = rememberModalBottomSheetState(
@@ -406,51 +427,77 @@ internal fun OrderDetailSheet(
                 scrollState.rolarAteMostrar { noticeTop to noticeHeight }
             }
         }
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                // A folha é outra janela: encostar nela também cala o toque do pedido que acabou de chegar.
+                // A folha é outra janela: encostar nela (corpo ou rodapé) também cala o toque do pedido que acabou de chegar.
                 .pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) OrderAlerts(context).calar() } }
-                .verticalScroll(scrollState)
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .imePadding(),
         ) {
-            // Cabeçalho vinho ("#24 · 21:38 · CLIENTE NOVO") + nome grande negrito.
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val baseHeader = sheet.card.header.substringBefore(" · há ")
-                val overlineText = buildString {
-                    append(baseHeader)
-                    append(if (order.isPickup) " · RETIRADA" else " · ENTREGA")
-                    if (order.status == OrderStatus.CANCELLED) {
-                        append(" · CANCELADO")
-                    } else if (order.isNewCustomer) {
-                        append(" · CLIENTE NOVO")
-                    }
-                }
-                Text(
-                    text = overlineText,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        letterSpacing = 0.6.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = if (order.status == OrderStatus.CANCELLED) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                )
-                Text(
-                    text = sheet.card.customerName,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.semantics { heading() },
-                )
-            }
+            val density = LocalDensity.current
+            // Avisos e botão têm a mesma largura no rodapé e no topo do corpo, então as medidas não mudam ao subir os avisos (sem laço).
+            val rodapeExtraPx = with(density) { (1.dp + 20.dp + 8.dp).roundToPx() }
+            val minBotaoPx = with(density) { 52.dp.roundToPx() }
+            val avisosNoTopo = temAvisosCriticos &&
+                constraints.hasBoundedHeight &&
+                alturaAvisosPx > 0 &&
+                alturaBotaoPx.coerceAtLeast(minBotaoPx) + alturaAvisosPx + rodapeExtraPx > constraints.maxHeight / 2
 
-            // Quatro pílulas de etapa lado a lado (quebram em FlowRow com fonte muito grande).
-            OrderStepsStrip(steps = sheet.steps)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = 24.dp)
+                        .padding(bottom = if (temRodape) 16.dp else 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    // Cabeçalho vinho ("#24 · 21:38 · CLIENTE NOVO") + nome grande negrito.
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val baseHeader = sheet.card.header.substringBefore(" · há ")
+                        val overlineText = buildString {
+                            append(baseHeader)
+                            append(if (order.isPickup) " · RETIRADA" else " · ENTREGA")
+                            if (order.status == OrderStatus.CANCELLED) {
+                                append(" · CANCELADO")
+                            } else if (order.isNewCustomer) {
+                                append(" · CLIENTE NOVO")
+                            }
+                        }
+                        Text(
+                            text = overlineText,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                letterSpacing = 0.6.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = if (order.status == OrderStatus.CANCELLED) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                        )
+                        Text(
+                            text = sheet.card.customerName,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                    }
+
+                    // Quando avisos + botão tomam mais da metade da folha, os avisos sobem para cá e nunca somem abaixo da dobra.
+                    if (temAvisosCriticos && avisosNoTopo) {
+                        AvisosCriticosDoPedido(
+                            temRecado = temRecado,
+                            avisoPix = avisoPix,
+                            avisoDocumento = avisoDocumento,
+                            modifier = Modifier.onSizeChanged { if (it.height > 0 && alturaAvisosPx != it.height) alturaAvisosPx = it.height },
+                        )
+                    }
+
+                    // Quatro pílulas de etapa lado a lado (quebram em FlowRow com fonte muito grande).
+                    OrderStepsStrip(steps = sheet.steps)
 
             if (order.status == OrderStatus.CANCELLED) {
                 val reason = order.cancelReason?.trim().orEmpty()
@@ -572,12 +619,14 @@ internal fun OrderDetailSheet(
                 }
             }
 
-            // Linha de pagamento ocre.
-            Text(
-                text = sheet.paymentLine,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = SheetOchreText,
-            )
+            // Linha de pagamento ocre (no Pix com rodapé, já aparece como aviso perto do botão ou no topo).
+            if (avisoPix == null) {
+                Text(
+                    text = sheet.paymentLine,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    color = SheetOchreText,
+                )
+            }
 
             if (order.needsBottleExchange) {
                 Text(
@@ -587,21 +636,12 @@ internal fun OrderDetailSheet(
                 )
             }
 
-            // Caixas amarelas: outro pedido do mesmo cliente (dá para mandar junto) e o documento (+18).
-            listOfNotNull(outroAberto?.let { "Este cliente tem outro pedido aberto: #$it." }, sheet.documentWarning).forEach { warning ->
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = SheetWarningBg,
-                    border = BorderStroke(1.dp, SheetWarningBorder),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = warning,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = SheetWarningText,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    )
-                }
+            // Caixas amarelas do corpo: outro pedido do mesmo cliente e, sem rodapé, o documento (+18).
+            listOfNotNull(
+                outroAberto?.let { "Este cliente tem outro pedido aberto: #$it." },
+                sheet.documentWarning.takeIf { !temRodape },
+            ).forEach { warning ->
+                AvisoAmareloDaFolha(warning)
             }
 
             // Aviso da ação dentro da própria folha (nunca escondido atrás do scrim).
@@ -642,37 +682,6 @@ internal fun OrderDetailSheet(
                             BarberColors.OkText
                         },
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    )
-                }
-            }
-
-            if (temRecado) OrderMessageNotice()
-
-            // Botão primário vinho (Aceitar / Saiu para entrega / Entregue).
-            sheet.primaryAction?.let { primary ->
-                val (label, targetStatus, closeOnSuccess) = when (primary) {
-                    OrderAction.ACCEPT -> Triple(rotuloDeAceitar(mandarAoAceitar), OrderStatus.ACCEPTED, false)
-                    OrderAction.DISPATCH -> Triple(if (order.isPickup) "Pronto para retirar" else "Saiu para entrega", OrderStatus.OUT_FOR_DELIVERY, false)
-                    OrderAction.DELIVER -> Triple(if (order.isPickup) "Retirado" else "Entregue", OrderStatus.DELIVERED, true)
-                    else -> null
-                } ?: return@let
-
-                Button(
-                    onClick = { if (!toqueRepetido(SystemClock.elapsedRealtime(), mudouEm)) moveOrderFromSheet(target = targetStatus, closeOnSuccess = closeOnSuccess) },
-                    enabled = !host.busy,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        textAlign = TextAlign.Center,
                     )
                 }
             }
@@ -939,6 +948,55 @@ internal fun OrderDetailSheet(
             }
 
             Spacer(Modifier.height(4.dp))
+                }
+
+                // Rodapé fixo da etapa: só aparece quando há botão principal (entregue e cancelado ficam sem rodapé).
+                primaryActionSpec?.let { (label, targetStatus, closeOnSuccess) ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 24.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (temAvisosCriticos && !avisosNoTopo) {
+                                    AvisosCriticosDoPedido(
+                                        temRecado = temRecado,
+                                        avisoPix = avisoPix,
+                                        avisoDocumento = avisoDocumento,
+                                        modifier = Modifier.onSizeChanged { if (it.height > 0 && alturaAvisosPx != it.height) alturaAvisosPx = it.height },
+                                    )
+                                }
+                                Button(
+                                    onClick = { if (!toqueRepetido(SystemClock.elapsedRealtime(), mudouEm)) moveOrderFromSheet(target = targetStatus, closeOnSuccess = closeOnSuccess) },
+                                    enabled = !host.busy,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 52.dp)
+                                        .onSizeChanged { if (it.height > 0 && alturaBotaoPx != it.height) alturaBotaoPx = it.height },
+                                    shape = RoundedCornerShape(16.dp),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    ),
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1027,6 +1085,43 @@ internal fun OrderDetailSheet(
                 }
             },
             onDismiss = { if (!busyNow) confirmBlock = false },
+        )
+    }
+}
+
+@Composable
+private fun AvisosCriticosDoPedido(
+    temRecado: Boolean,
+    avisoPix: String?,
+    avisoDocumento: String?,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (temRecado) OrderMessageNotice()
+        avisoPix?.let { AvisoAmareloDaFolha(it, verticalPadding = 8.dp) }
+        avisoDocumento?.let { AvisoAmareloDaFolha(it, verticalPadding = 8.dp) }
+    }
+}
+
+@Composable
+private fun AvisoAmareloDaFolha(
+    texto: String,
+    verticalPadding: Dp = 10.dp,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = SheetWarningBg,
+        border = BorderStroke(1.dp, SheetWarningBorder),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = texto,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+            color = SheetWarningText,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = verticalPadding),
         )
     }
 }
