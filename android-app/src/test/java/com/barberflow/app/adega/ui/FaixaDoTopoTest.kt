@@ -130,6 +130,33 @@ class FaixaDoTopoTest {
         assertNull("religou: o tempo antigo não vale", faixa(ok, soltoHaMs = 30_000L))
     }
 
+    @Test fun `conta dos 30 s recompor nao reinicia`() {
+        val conta = ContaDoServicoSolto()
+        assertEquals(30_000L, conta.falta(1_000L))
+        assertEquals(20_000L, conta.falta(11_000L))
+        assertEquals(0L, conta.soltoHaMs)
+    }
+
+    @Test fun `conta dos 30 s sair antes reinicia`() {
+        val conta = ContaDoServicoSolto()
+        conta.falta(1_000L)
+        conta.saiu()
+        assertEquals(30_000L, conta.falta(21_000L))
+        assertEquals(0L, conta.soltoHaMs)
+    }
+
+    @Test fun `conta dos 30 s completa sobrevive a sair e so o servico de volta a desfaz`() {
+        val conta = ContaDoServicoSolto()
+        conta.falta(1_000L)
+        conta.completar()
+        conta.saiu()
+        assertEquals(30_000L, conta.soltoHaMs)
+        assertEquals(0L, conta.falta(90_000L))
+        conta.voltou()
+        assertEquals(0L, conta.soltoHaMs)
+        assertEquals(30_000L, conta.falta(100_000L))
+    }
+
     @Test fun `pausa do limite da hora nao tem faixa, mas o servico solto durante ela espera os 30 segundos`() {
         val pausaDaHora = ok.copy(paused = true, hourlyLimitResumeAt = agora + 60_000L)
         assertNull(faixa(pausaDaHora))

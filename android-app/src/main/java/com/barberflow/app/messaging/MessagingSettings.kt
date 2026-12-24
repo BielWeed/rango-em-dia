@@ -51,17 +51,14 @@ class MessagingSettings(
         set(value) = writePaused(value, clearFullHourlyLimit = false)
 
     /** Ligado ou pausado pela mão da dona: se ela liga com a cota da hora cheia, zera a janela para não parar na 1ª mensagem. */
-    internal fun setPausedFromOwner(value: Boolean) = synchronized(operationalLock) {
-        writePaused(value, clearFullHourlyLimit = !value)
-        // Depois do writePaused (que apaga a marca): só o desligar da dona grava a hora.
-        if (value) check(preferences.edit().putLong(KEY_OWNER_OFF_AT, now()).commit())
-    }
+    internal fun setPausedFromOwner(value: Boolean) =
+        writePaused(value, clearFullHourlyLimit = !value, ownerOffAt = now().takeIf { value })
 
     /** Quando a dona desligou o robô; `null` se quem gravou `paused` por último foi outra coisa. */
     internal val ownerTurnedOffAt: Long?
         get() = if (preferences.contains(KEY_OWNER_OFF_AT)) preferences.getLong(KEY_OWNER_OFF_AT, 0L) else null
 
-    private fun writePaused(value: Boolean, clearFullHourlyLimit: Boolean) = synchronized(operationalLock) {
+    private fun writePaused(value: Boolean, clearFullHourlyLimit: Boolean, ownerOffAt: Long? = null) = synchronized(operationalLock) {
         val wasPaused = preferences.getBoolean("paused", true)
         val editor = preferences.edit()
             .putBoolean("paused", value)
@@ -72,6 +69,8 @@ class MessagingSettings(
             // Quem pausa ou religa (a dona, uma parada de seguranca) assume o estado: a pausa da manutencao deixa de valer.
             .remove(KEY_MAINTENANCE_PAUSE)
             .remove(KEY_OWNER_OFF_AT)
+        // Só o desligar da dona traz a hora, e na mesma edição de `paused`: ou gravam as duas ou nenhuma.
+        if (ownerOffAt != null) editor.putLong(KEY_OWNER_OFF_AT, ownerOffAt)
         // Religar e um recomeco: sem zerar, a 1a falha depois de religar ja pausava de novo (3 + 1 -> 3).
         if (!value) editor.remove(KEY_FAILURE_PAUSED).putInt("op_failures", 0)
         // Olha a conta (não a marca da pausa): desligar e ligar de novo apaga a marca, mas a janela cheia ainda travaria.

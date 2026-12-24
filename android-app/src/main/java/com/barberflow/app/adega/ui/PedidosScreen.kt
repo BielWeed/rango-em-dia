@@ -448,20 +448,24 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     val ultimaLeitura = remember(db) { arrayOfNulls<RobotStatus>(1) }
     robotStatus?.let { ultimaLeitura[0] = it }
     val statusDaFaixa = robotStatus ?: ultimaLeitura[0]
-    val soltoAgora = statusDaFaixa != null && servicoSolto(statusDaFaixa)
-    var soltoHaMs by remember { mutableLongStateOf(0L) }
+    val soltoAgora = statusDaFaixa?.let(::servicoSolto)
     LaunchedEffect(lifecycleOwner, soltoAgora) {
-        soltoHaMs = 0L
-        if (soltoAgora) lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            // Fora da tela ninguém olhou: a contagem recomeça.
-            soltoHaMs = 0L
-            delay(SERVICO_SOLTO_ESPERA_MS)
-            soltoHaMs = SERVICO_SOLTO_ESPERA_MS
+        when (soltoAgora) {
+            null -> Unit // Ainda sem leitura: não se sabe se voltou.
+            false -> contaDoServicoSolto.voltou()
+            true -> lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                try {
+                    delay(contaDoServicoSolto.falta(SystemClock.elapsedRealtime()))
+                    contaDoServicoSolto.completar()
+                } finally {
+                    contaDoServicoSolto.saiu()
+                }
+            }
         }
     }
     // Hora lida de novo a cada leitura nova: com a do relógio de 30 s, o desligar recém-feito pareceria no futuro.
     val agoraDaFaixa = remember(statusDaFaixa, nowEpochMs) { pedidosNowEpochMs() }
-    val faixaDoTopo = if (zoneLoaded) buildFaixaDoTopo(statusDaFaixa, agoraDaFaixa, faltaNaCasa, soltoHaMs, data.zone) else null
+    val faixaDoTopo = if (zoneLoaded) buildFaixaDoTopo(statusDaFaixa, agoraDaFaixa, faltaNaCasa, contaDoServicoSolto.soltoHaMs, data.zone) else null
 
     // Teste grátis em andamento: faixa com o dia em que termina. Nos 2 últimos dias fica em cima, porque esquecer ali para o robô;
     // com o lugar de cima ocupado, desce para junto da faixa calma.
@@ -1397,6 +1401,36 @@ internal data class FaixaDoTopo(
     val sharesDeviceCode: Boolean = false,
     val doPrazo: Boolean = false,
 )
+
+/**
+ * A conta dos 30 s do serviço solto. Antes de completar, sair da tela recomeça (ninguém olhou); completa, só o
+ * serviço de volta a desfaz.
+ */
+internal class ContaDoServicoSolto {
+    private var desde: Long? = null
+    private var completa by mutableStateOf(false)
+
+    val soltoHaMs: Long get() = if (completa) SERVICO_SOLTO_ESPERA_MS else 0L
+
+    /** A tela está olhando o serviço solto: quanto ainda falta esperar. */
+    fun falta(agoraMs: Long): Long {
+        if (completa) return 0L
+        val inicio = desde ?: agoraMs.also { desde = it }
+        return (inicio + SERVICO_SOLTO_ESPERA_MS - agoraMs).coerceAtLeast(0L)
+    }
+
+    fun completar() { completa = true }
+
+    fun saiu() { if (!completa) desde = null }
+
+    fun voltou() {
+        desde = null
+        completa = false
+    }
+}
+
+/** Do processo, não da tela: trocar de aba não pode apagar uma faixa que já apareceu. */
+private val contaDoServicoSolto = ContaDoServicoSolto()
 
 /** Ligado pela dona (ou na pausa da hora, que volta sozinha) e com tudo no lugar, mas o celular soltou o serviço. */
 internal fun servicoSolto(status: RobotStatus): Boolean =
