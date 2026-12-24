@@ -18,6 +18,8 @@ internal fun respostaNaoEnviada(nome: String?): String =
 data class DismissedConfirmationWarning(
     val message: String,
     val recordedAt: Long,
+    /** De quem é: duas Marias têm a mesma frase, e o aviso de uma não pode apagar o da outra. */
+    val clientId: String? = null,
 )
 
 /** Sinal gravado dentro da trava de segurança e entregue FORA dela (ver [RobotAlerts.drain]). */
@@ -168,21 +170,16 @@ class MessagingSettings(
         message: String,
         atEpochMs: Long = now(),
         warnedOutboxIds: Collection<String> = emptyList(),
+        clientId: String? = null,
     ) = synchronized(operationalLock) {
         val clean = message.trim()
         if (clean.isEmpty()) return@synchronized
         val timestamp = if (atEpochMs > 0L) atEpochMs else now()
-        val existing = readDismissedConfirmationWarnings().filterNot { it.message == clean }
-        val updated = (listOf(DismissedConfirmationWarning(clean, timestamp)) + existing)
+        val existing = readDismissedConfirmationWarnings().filterNot { it.message == clean && it.clientId == clientId }
+        val updated = (listOf(DismissedConfirmationWarning(clean, timestamp, clientId)) + existing)
             .take(MAX_DISMISSED_CONFIRMATION_WARNINGS)
         val array = JSONArray()
-        for (item in updated) {
-            array.put(
-                JSONObject()
-                    .put("message", item.message)
-                    .put("recordedAt", item.recordedAt),
-            )
-        }
+        for (item in updated) array.put(item.json())
         val editor = preferences.edit().putString(KEY_DISMISSED_CONFIRMATIONS, array.toString())
         val newIds = warnedOutboxIds.asSequence().map { it.trim() }.filter { it.isNotEmpty() }.distinct().toList()
         if (newIds.isNotEmpty()) {
@@ -213,11 +210,11 @@ class MessagingSettings(
         val limpos = nomes.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         if (limpos.isEmpty()) return@synchronized
         val avisos = readDismissedConfirmationWarnings()
-        val sem = avisos.map { a -> if (limpos.any { a.message == respostaNaoEnviada(it) }) a.copy(message = respostaNaoEnviada(null)) else a }.distinctBy { it.message }
+        val sem = avisos.map { a -> if (limpos.any { a.message == respostaNaoEnviada(it) }) a.copy(message = respostaNaoEnviada(null)) else a }.distinctBy { it.message to it.clientId }
         val editor = preferences.edit()
         if (sem != avisos) {
             val array = JSONArray()
-            for (item in sem) array.put(JSONObject().put("message", item.message).put("recordedAt", item.recordedAt))
+            for (item in sem) array.put(item.json())
             editor.putString(KEY_DISMISSED_CONFIRMATIONS, array.toString())
         }
         val diagnostico = preferences.getString("diagnostic", null).orEmpty()
@@ -234,6 +231,7 @@ class MessagingSettings(
         clientName: String?,
         warnedOutboxIds: Collection<String>,
         atEpochMs: Long = now(),
+        clientId: String? = null,
     ): Boolean = synchronized(operationalLock) {
         val cleanIds = warnedOutboxIds.asSequence().map { it.trim() }.filter { it.isNotEmpty() }.distinct().toList()
         if (cleanIds.isEmpty()) return@synchronized false
@@ -241,7 +239,7 @@ class MessagingSettings(
         val unwarned = cleanIds.filter { it !in recorded }
         if (unwarned.isEmpty()) return@synchronized false
         val message = respostaNaoEnviada(clientName)
-        recordDismissedConfirmationWarning(message, atEpochMs, unwarned)
+        recordDismissedConfirmationWarning(message, atEpochMs, unwarned, clientId)
         diagnostic(message)
         true
     }
@@ -676,6 +674,9 @@ class MessagingSettings(
         check(editor.commit())
     }
 
+    private fun DismissedConfirmationWarning.json() =
+        JSONObject().put("message", message).put("recordedAt", recordedAt).also { if (clientId != null) it.put("clientId", clientId) }
+
     private fun readDismissedConfirmationWarnings(): List<DismissedConfirmationWarning> {
         val raw = preferences.getString(KEY_DISMISSED_CONFIRMATIONS, null) ?: return emptyList()
         if (raw.isBlank()) return emptyList()
@@ -687,7 +688,7 @@ class MessagingSettings(
                     val message = obj.optString("message", "").trim()
                     val recordedAt = obj.optLong("recordedAt", 0L)
                     if (message.isNotEmpty()) {
-                        add(DismissedConfirmationWarning(message = message, recordedAt = recordedAt))
+                        add(DismissedConfirmationWarning(message, recordedAt, obj.optString("clientId", "").ifEmpty { null }))
                     }
                 }
             }
@@ -925,7 +926,7 @@ internal suspend fun recordUnsentConfirmationWarning(
         if (standing.isEmpty()) return
         val ids = standing.map { it.id }
         val clientName = clientId?.takeIf { it.isNotBlank() }?.let { db.dao().client(it)?.name }
-        settings.recordUnsentConfirmationWarningIfNew(clientName, ids)
+        settings.recordUnsentConfirmationWarningIfNew(clientName, ids, clientId = clientId)
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {

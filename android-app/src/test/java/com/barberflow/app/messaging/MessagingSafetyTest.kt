@@ -668,5 +668,23 @@ class MessagingSafetyTest {
         assertTrue(settings.isConfirmationWarningRecorded("reply:c2"))
     }
 
+    @Test fun `two customers with the same name keep one warning each`() {
+        val settings = MessagingSettings(context) { 1_700_000_010_000L }
+        settings.clearDismissedConfirmationWarnings()
+        assertTrue(settings.recordUnsentConfirmationWarningIfNew("Maria", listOf("reply:h1"), 1_700_000_010_000L, "maria-1"))
+        assertTrue(settings.recordUnsentConfirmationWarningIfNew("Maria", listOf("reply:h2"), 1_700_000_020_000L, "maria-2"))
+        assertEquals(listOf("maria-2", "maria-1"), settings.dismissedConfirmationWarnings.map { it.clientId })
+
+        // A mesma cliente de novo atualiza o aviso dela, sem empilhar.
+        assertTrue(settings.recordUnsentConfirmationWarningIfNew("Maria", listOf("reply:h3"), 1_700_000_030_000L, "maria-1"))
+        assertEquals(listOf("maria-1", "maria-2"), settings.dismissedConfirmationWarnings.map { it.clientId })
+
+        // Uma apagou os dados: o nome sai dos dois, que têm a mesma frase, e os dois avisos continuam.
+        settings.esquecerNomes(listOf("Maria"))
+        assertEquals(2, settings.dismissedConfirmationWarnings.size)
+        assertTrue(settings.dismissedConfirmationWarnings.none { "Maria" in it.message })
+        settings.clearDismissedConfirmationWarnings()
+    }
+
     private fun enabled() = MessagingSettings(context).apply { paused = false; testRepliesEnabled = true }
 }

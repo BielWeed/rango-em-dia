@@ -1576,10 +1576,10 @@ class OperationalMessageProcessor(
     ) {
         val clientName = clientId?.let { db.dao().client(it)?.name }
         if (warnedOutboxIds.isNotEmpty()) {
-            settings?.recordUnsentConfirmationWarningIfNew(clientName, warnedOutboxIds, now())
+            settings?.recordUnsentConfirmationWarningIfNew(clientName, warnedOutboxIds, now(), clientId)
         } else {
             val message = respostaNaoEnviada(clientName)
-            settings?.recordDismissedConfirmationWarning(message, now(), warnedOutboxIds)
+            settings?.recordDismissedConfirmationWarning(message, now(), warnedOutboxIds, clientId)
             settings?.diagnostic(message)
         }
     }
