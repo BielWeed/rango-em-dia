@@ -62,17 +62,17 @@ internal class StoreRequestAlerts(
 
     /**
      * O robô errou nesta conversa. Ocupa o lugar do "quer falar com a casa": é a mesma espera, um aviso só por cliente, e sai junto com ela.
-     * Sempre toca: por isso o anterior sai antes. Nunca lança.
+     * Para tocar, o anterior sai antes; [silencioso] só o atualiza na bandeja (ou o põe de volta). Nunca lança.
      */
-    fun raiseRoboParou(notice: OwnerNotice.RoboParou, displayName: String): Boolean = try {
+    fun raiseRoboParou(notice: OwnerNotice.RoboParou, displayName: String, silencioso: Boolean = false): Boolean = try {
         ensureChannel()
         if (!RobotAlerts.canPost(context) || RobotAlerts.isChannelBlocked(context, CHANNEL_ID)) {
             false
         } else {
-            tirar(notice.conversationId, NOTIFICATION_ID)
+            if (!silencioso) tirar(notice.conversationId, NOTIFICATION_ID)
             val titulo = ErroNaConversa.tituloDoAviso(displayName, notice.deNovo)
             val texto = ErroNaConversa.textoDoAviso(notice.deNovo, notice.comCarrinho)
-            deliver(notice.conversationId, montar(notice.conversationId, titulo, texto, AvisoDeOlhar.TITULO_PUBLICO, silent = false))
+            deliver(notice.conversationId, montar(notice.conversationId, titulo, texto, AvisoDeOlhar.TITULO_PUBLICO, silencioso))
             true
         }
     } catch (error: Exception) {

@@ -48,8 +48,17 @@ sealed interface OwnerNotice {
         val pedido: Int? = null,
     ) : OwnerNotice
 
-    /** O robô errou nesta conversa e a entregou à casa ([ErroNaConversa]). [deNovo]: segunda vez em 24 horas. */
-    data class RoboParou(val conversationId: String, val comCarrinho: Boolean, val deNovo: Boolean) : OwnerNotice
+    /**
+     * O robô errou nesta conversa e a entregou à casa ([ErroNaConversa]). [deNovo]: segunda vez em 24 horas.
+     * [lembrete]: o cliente voltou a escrever na mesma espera.
+     */
+    data class RoboParou(
+        val conversationId: String,
+        val comCarrinho: Boolean,
+        val deNovo: Boolean,
+        val at: Long,
+        val lembrete: Boolean = false,
+    ) : OwnerNotice
 
     /** O robô gravou um pedido novo (só quando o pedido foi criado de verdade nesta rodada). */
     data class OrderCreated(val orderId: String) : OwnerNotice
@@ -134,12 +143,16 @@ internal object OwnerNoticeDelivery {
         if (AvisoDeOlhar(context).avisar(notice.conversationId, nome, notice.motivo, silencioso = !toca, pedido = notice.pedido) && toca) throttle.record(chave, notice.at)
     }
 
-    /** Sem limite de toque: o cliente acabou de ler que a casa vai continuar. */
+    /** O erro sempre toca: o cliente acabou de ler que a casa vai continuar. O lembrete dele segue o limite de 30 min do "quer falar com a casa". */
     private suspend fun deliverRoboParou(context: Context, db: AppDatabase, notice: OwnerNotice.RoboParou) {
         val binding = db.dao().messagingBinding(notice.conversationId) ?: return
         if (binding.blocked) return
+        // Devolvida entre a gravação e agora: o lembrete nasceria velho.
+        if (notice.lembrete && !isWaitingForStore(binding, db.dao().conversation(notice.conversationId))) return
         val nome = safeConversationName(binding, binding.clientId?.let { db.dao().client(it) })
-        StoreRequestAlerts(context).raiseRoboParou(notice, nome)
+        val throttle = StoreRequestThrottle(context)
+        val toca = !notice.lembrete || throttle.allows(notice.conversationId, notice.at)
+        if (StoreRequestAlerts(context).raiseRoboParou(notice, nome, silencioso = !toca) && toca) throttle.record(notice.conversationId, notice.at)
     }
 
     private suspend fun deliverOrder(context: Context, db: AppDatabase, orderId: String, kind: OrderNoticeKind) {

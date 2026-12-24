@@ -35,11 +35,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -182,6 +184,7 @@ class ErroNaConversaTest {
         shadowOf(manager).getNotification(conversa, StoreRequestAlerts.NOTIFICATION_ID)
     private fun Notification.titulo() = extras.getCharSequence(Notification.EXTRA_TITLE).toString()
     private fun Notification.texto() = extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
+    private fun Notification.mudo() = groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY
     private suspend fun pedidos(): Int = OrderStore(db).ordersBetween(0L, Long.MAX_VALUE).size
 
     private suspend fun montaCarrinho(conversa: String) {
@@ -321,6 +324,33 @@ class ErroNaConversaTest {
         assertEquals("o pedido gravado continua de pé", 1, pedidos())
     }
 
+    @Test fun `com a confirmacao de um pedido na frente a frase nao diz que ele nao foi confirmado`() = runBlocking<Unit> {
+        chegaNoResumo(ana)
+        val sessoes = RoomOrderSessionStore(db)
+        val carrinho = requireNotNull(sessoes.load(ana)).state.pedido.montagem.carrinho
+        fake.sent.clear()
+        semEnvio = true
+        t += 20_000L
+        val confirma = evento("confirma", "1")
+        proc().process(lote(ana, confirma))
+        assertEquals(1, pedidos())
+        // Um carrinho novo já aberto quando o turno seguinte erra, com o "recebemos o pedido" ainda por sair.
+        val estado = requireNotNull(sessoes.load(ana)).state
+        val pedido = estado.pedido.copy(montagem = estado.pedido.montagem.copy(carrinho = carrinho))
+        sessoes.save(ana, "c-Ana", estado.copy(step = OrderStep.PEDIDO, pedido = pedido), t)
+        assertTrue(RoomOrderSessionStore.temCarrinhoAberto(db, ana, "c-Ana", t))
+        assertEquals("PENDING", db.dao().outboxMessage("reply:confirma")?.state)
+
+        semEnvio = false
+        erraCom(ana)
+        t += 20_000L
+        assertEquals(SendResult.Sent, proc().process(lote(ana, confirma, evento("depois", "mais um"))))
+        val unica = enviadas(ana).single()
+        assertTrue(unica, unica.endsWith("\n\n" + ErroNaConversa.SEM_CARRINHO))
+        assertFalse(unica, "ainda não foi confirmado" in unica)
+        assertEquals("Continue pelo WhatsApp. Os outros clientes seguem atendidos.", requireNotNull(aviso(ana)).texto())
+    }
+
     @Test fun `erro de regra da tabela e estouro de pilha isolam so a conversa`() = runBlocking<Unit> {
         erraCom(ana) { SQLiteConstraintException("UNIQUE constraint failed") }
         assertEquals(SendResult.Sent, fala(ana, "Oi"))
@@ -394,9 +424,8 @@ class ErroNaConversaTest {
         assertEquals("SENT", db.dao().outboxMessage("reply:a1")?.state)
     }
 
-    @Test fun `fala da dona no turno desfeito continua pausando e o robo nao fala por cima`() = runBlocking<Unit> {
-        aos(70)
-        assertTrue(bindings.pause(ana, now = inicio))
+    /** A primeira leitura da mídia DENTRO da gravação lança; as de fora e as do isolamento, não. */
+    private fun erraAoLerMidia() {
         var errou = false
         motor.aoVerMidia = {
             if (!errou && db.inTransaction()) {
@@ -404,9 +433,114 @@ class ErroNaConversaTest {
                 throw IllegalStateException("defeito")
             }
         }
+    }
+
+    @Test fun `releitura sem mensagem nova com resposta pendente troca a resposta pela frase uma vez so`() = runBlocking<Unit> {
+        semEnvio = true
+        t += 20_000L
+        val mesmo = lote(ana, evento("audio", "áudio", midia = MediaKind.AUDIO))
+        proc().process(mesmo)
+        assertEquals("PENDING", db.dao().outboxMessage("reply:audio")?.state)
+        assertTrue(enviadas(ana).isEmpty())
+
+        semEnvio = false
+        erraAoLerMidia()
+        aos(2)
+        assertEquals(SendResult.Sent, proc().process(mesmo))
+        assertEquals(listOf(ErroNaConversa.SEM_CARRINHO), enviadas(ana))
+        assertEquals("CANCELLED", db.dao().outboxMessage("reply:audio")?.state)
+        assertTrue(esperando(ana))
+        assertEquals(1, avisosDeErro().size)
+
+        aos(3)
+        proc().process(mesmo)
+        assertEquals(1, enviadas(ana).size)
+        assertEquals(1, avisosDeErro().size)
+    }
+
+    @Test fun `releitura sem mensagem nova e sem resposta pendente nao manda nada`() = runBlocking<Unit> {
+        t += 20_000L
+        val mesmo = lote(ana, evento("audio", "áudio", midia = MediaKind.AUDIO))
+        assertEquals(SendResult.Sent, proc().process(mesmo))
+        val antes = enviadas(ana)
+        erraAoLerMidia()
+        aos(2)
+        assertNull(proc().process(mesmo))
+        assertEquals(antes, enviadas(ana))
+        assertFalse(esperando(ana))
+        assertTrue(avisosDeErro().isEmpty())
+    }
+
+    @Test fun `cliente que apagou os dados ganha um cadastro provisorio e espera a casa`() = runBlocking<Unit> {
+        val apagada = requireNotNull(db.dao().client("c-Ana")).copy(name = "Cliente removido", nameConfirmed = false, anonymizedAt = t)
+        db.dao().saveClient(apagada)
+        erraCom(ana)
+        assertEquals(SendResult.Sent, fala(ana, "Oi", id = "a1"))
+        assertEquals(listOf(ErroNaConversa.SEM_CARRINHO), enviadas(ana))
+        assertTrue(esperando(ana))
+        val novo = requireNotNull(db.dao().client(requireNotNull(bindings.get(ana)?.clientId)))
+        assertNotEquals("c-Ana", novo.id)
+        assertNull(novo.anonymizedAt)
+        assertEquals(novo.id, db.dao().conversation(ana)?.clientId)
+        assertEquals("o cadastro apagado não volta", apagada, db.dao().client("c-Ana"))
+        assertNotNull(aviso(ana))
+
+        fala(ana, "alô?")
+        assertEquals("nenhum outro provisório", novo.id, bindings.get(ana)?.clientId)
+        assertEquals(nomes.size + 1, db.dao().clients().first().size)
+        assertEquals(1, enviadas(ana).size)
+    }
+
+    // ---------- o aviso no lembrete ----------
+
+    @Test fun `o lembrete mantem o aviso do erro com o pedido nao confirmado e sem tocar`() = runBlocking<Unit> {
+        montaCarrinho(ana)
+        erraCom(ana)
+        aos(5)
+        fala(ana, "1")
+        assertFalse("o primeiro toca", requireNotNull(aviso(ana)).mudo())
+        aos(16)
+        assertEquals(SendResult.Sent, fala(ana, "alô?"))
+        val posto = requireNotNull(aviso(ana))
+        assertEquals("O robô parou na conversa de Ana", posto.titulo())
+        assertTrue(posto.texto(), "ainda não foi confirmado" in posto.texto())
+        assertTrue("o lembrete não toca", posto.mudo())
+    }
+
+    @Test fun `o lembrete poe de volta o aviso dispensado e toca de novo depois de 30 minutos`() = runBlocking<Unit> {
+        erraCom(ana)
+        fala(ana, "Oi")
+        manager.cancel(ana, StoreRequestAlerts.NOTIFICATION_ID)
+        aos(12)
+        fala(ana, "alô?")
+        assertTrue(requireNotNull(aviso(ana)).mudo())
+        aos(35)
+        fala(ana, "tem alguém?")
+        val posto = requireNotNull(aviso(ana))
+        assertFalse(posto.mudo())
+        assertEquals("O robô parou na conversa de Ana", posto.titulo())
+        assertEquals("Continue pelo WhatsApp. Os outros clientes seguem atendidos.", posto.texto())
+    }
+
+    @Test fun `quem mandou 0 depois do erro e pediu uma pessoa tem o aviso de sempre no lembrete`() = runBlocking<Unit> {
+        erraCom(ana)
+        fala(ana, "Oi")
+        motor.erro = { null }
+        fala(ana, "0")
+        fala(ana, "atendente")
+        assertTrue(esperando(ana))
+        aos(15)
+        fala(ana, "alô?")
+        assertEquals("Ana quer falar com a casa", requireNotNull(aviso(ana)).titulo())
+        assertEquals(1, avisosDeErro().size)
+    }
+
+    @Test fun `fala da dona no turno desfeito continua pausando e o robo nao fala por cima`() = runBlocking<Unit> {
+        aos(70)
+        assertTrue(bindings.pause(ana, now = inicio))
+        erraAoLerMidia()
         val dela = evento("dona", "Já estou vendo aqui com a cozinha", t - 1_000L, own = true)
         proc().process(lote(ana, dela, evento("audio", "áudio", t, midia = MediaKind.AUDIO)))
-        assertTrue("o erro aconteceu dentro da gravação", errou)
         val vinculo = requireNotNull(bindings.get(ana))
         assertTrue(vinculo.paused)
         assertTrue("a pausa conta da fala nova", vinculo.pausedAt > inicio)
@@ -455,6 +589,7 @@ class ErroNaConversaTest {
         assertEquals(SendResult.Sent, fala(ana, "0"))
         assertEquals("o lembrete não oferece o 0", "A casa já foi avisada e vai te responder em breve.", enviadas(ana).last())
         assertTrue(esperando(ana))
+        assertEquals("o lembrete mantém o aviso", "O robô parou de novo na conversa de Ana", requireNotNull(aviso(ana)).titulo())
         aos(5 * 60)
         fala(ana, "oi")
         assertTrue("três horas sem resposta não devolvem", esperando(ana))

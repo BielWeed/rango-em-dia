@@ -147,9 +147,14 @@ internal object ClientesTextos {
         }
     const val STATUS_PEDIU_TITULO = "Pediu atendimento"
 
-    /** [hora] nula: ninguém respondeu ainda. Com hora: a dona já respondeu no WhatsApp (a hora é a da pausa de 1 h dela). */
-    fun statusPediuTexto(hora: String?): String =
-        if (hora == null) {
+    /**
+     * [hora] nula: ninguém respondeu ainda. Com hora: a dona já respondeu no WhatsApp (a hora é a da pausa de 1 h dela).
+     * [soADonaDevolve]: o robô errou duas vezes em 24 h com esta pessoa, e escrever de novo não a devolve.
+     */
+    fun statusPediuTexto(hora: String?, soADonaDevolve: Boolean = false): String =
+        if (hora == null && soADonaDevolve) {
+            "O robô parou e espera você. $SO_VOLTA_QUANDO_DEVOLVER."
+        } else if (hora == null) {
             "O robô parou e espera você. Volta quando você devolver, ou se o cliente escrever de novo depois de 3 horas."
         } else {
             "Você respondeu no WhatsApp. O robô volta sozinho às $hora."

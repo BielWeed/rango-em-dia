@@ -1066,7 +1066,8 @@ class OperationalMessageProcessor(
                         if (dao.enqueue(OutboxEntity(id, batch.identityHash, lembrete, key, createdAt = currentTime)) != -1L) {
                             humanNoticeId = id
                             // "A casa já foi avisada" tem de ser verdade agora, e não só da primeira vez.
-                            ownerNotices += OwnerNotice.StoreRequested(batch.identityHash, currentTime)
+                            ownerNotices += liveBinding?.let { avisoDoErroNaEspera(it, currentTime) }
+                                ?: OwnerNotice.StoreRequested(batch.identityHash, currentTime)
                         }
                     }
                     if (lastReply != humanNoticeId) lastReply = null
@@ -1544,8 +1545,28 @@ class OperationalMessageProcessor(
 
     /** O robô errou duas vezes em 24 h aqui: nem o "0" nem o tempo devolvem esta espera até completar 24 h do segundo erro. A dona devolve sempre. */
     private suspend fun soADonaDevolve(binding: ConversationBinding, agora: Long): Boolean {
-        val marcada = db.dao().inboundEventAt(ErroNaConversa.marcaDeNovo(binding.conversationId)) ?: return false
-        return marcada == binding.attentionAt && ErroNaConversa.recente(marcada, agora)
+        val marcada = db.dao().inboundEventAt(ErroNaConversa.marcaDeNovo(binding.conversationId))
+        return ErroNaConversa.soADonaDevolve(marcada, binding.attentionAt, agora)
+    }
+
+    /**
+     * O lembrete numa espera que nasceu de erro do robô repete o aviso do erro, e não "quer falar com a casa". Nulo nas outras esperas: a
+     * marca tem de ter a hora DESTA espera, porque o cliente pode ter mandado "0" depois do erro e só então pedido uma pessoa.
+     */
+    private suspend fun avisoDoErroNaEspera(binding: ConversationBinding, agora: Long): OwnerNotice.RoboParou? {
+        val dao = db.dao()
+        val id = binding.conversationId
+        val desde = binding.attentionAt ?: return null
+        if (dao.inboundEventAt(ErroNaConversa.marca(id)) != desde) return null
+        // O carrinho já foi limpo: quem lembra dele é a frase. O envio pode ter regravado o texto com outra mensagem na frente.
+        val frase = dao.humanNoticeRows(id).firstOrNull { it.deduplicationKey.startsWith("handoff:") }?.body
+        return OwnerNotice.RoboParou(
+            conversationId = id,
+            comCarrinho = frase?.endsWith(ErroNaConversa.COM_CARRINHO) == true,
+            deNovo = dao.inboundEventAt(ErroNaConversa.marcaDeNovo(id)) == desde,
+            at = agora,
+            lembrete = true,
+        )
     }
 
     /** [confirmacaoCanceladaDe]: cliente com confirmação de pedido já gravado cancelada aqui, que a casa precisa conferir. */
@@ -1618,8 +1639,11 @@ class OperationalMessageProcessor(
 
         val ultima = novas.lastOrNull()?.eventKey
         val outboxId = if (ultima != null) "reply:$ultima" else "erro:$id:$currentTime"
-        val texto = ErroNaConversa.texto(deNovo, comCarrinho)
-        val juntas = confirmacoes.takeIf { it.isNotEmpty() && OutboxDispatcher.combinedFitsLimit(it.map { c -> c.body }, texto) }.orEmpty()
+        val semCarrinho = ErroNaConversa.texto(deNovo, comCarrinho = false)
+        val juntas = confirmacoes.takeIf { it.isNotEmpty() && OutboxDispatcher.combinedFitsLimit(it.map { c -> c.body }, semCarrinho) }.orEmpty()
+        // Logo abaixo de "recebemos o pedido", "ele ainda não foi confirmado" falaria do pedido errado: o cliente e a dona leem a outra frase.
+        val falaDoCarrinho = comCarrinho && juntas.isEmpty()
+        val texto = if (falaDoCarrinho) ErroNaConversa.texto(deNovo, comCarrinho = true) else semCarrinho
         if (responde) {
             for (confirmacao in juntas) if (confirmacao.nextAttemptAt > currentTime) dao.resetPendingOutboxBackoff(confirmacao.id)
             val chave = HumanWaiting.handoffKey(id, currentTime, ultima ?: "erro")
@@ -1655,7 +1679,7 @@ class OperationalMessageProcessor(
             } else {
                 TransactionOutcome.Nothing
             },
-            aviso = OwnerNotice.RoboParou(id, comCarrinho = comCarrinho, deNovo = deNovo),
+            aviso = OwnerNotice.RoboParou(id, comCarrinho = falaDoCarrinho, deNovo = deNovo, at = currentTime),
             confirmacaoCanceladaDe = confirmacaoCanceladaDe,
         )
     }

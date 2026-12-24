@@ -147,6 +147,8 @@ interface AppDao {
     @Query("DELETE FROM inbound_events WHERE eventKey=:eventKey") suspend fun deleteInboundEvent(eventKey: String)
     /** As chaves de [de] (inclusive) até [ate] (exclusive), pelo índice da chave. */
     @Query("SELECT eventKey FROM inbound_events WHERE eventKey>=:de AND eventKey<:ate") suspend fun chavesDeEventos(de: String, ate: String): List<String>
+    /** As marcas de [de] (inclusive) até [ate] (exclusive), pelo índice da chave, para a tela acompanhar. */
+    @Query("SELECT * FROM inbound_events WHERE eventKey>=:de AND eventKey<:ate") fun marcasEntre(de: String, ate: String): Flow<List<InboundEventEntity>>
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun enqueue(value: OutboxEntity): Long
     @Query("SELECT * FROM bot_settings WHERE singleton=1") fun settings(): Flow<BotSettingsEntity?>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveSettings(value: BotSettingsEntity)

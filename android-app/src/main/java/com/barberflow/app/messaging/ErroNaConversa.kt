@@ -2,6 +2,7 @@ package com.barberflow.app.messaging
 
 import android.database.SQLException
 import android.database.sqlite.SQLiteConstraintException
+import com.barberflow.app.data.InboundEventEntity
 import java.io.IOException
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
@@ -47,7 +48,24 @@ internal object ErroNaConversa {
     fun marca(conversationId: String): String = "erro:$conversationId"
 
     /** Marca do segundo erro em 24 h. Vale só para a espera que ele abriu: a hora dela é a mesma do `attentionAt` do vínculo. */
-    fun marcaDeNovo(conversationId: String): String = "erro-de-novo:$conversationId"
+    fun marcaDeNovo(conversationId: String): String = "$PREFIXO_DE_NOVO$conversationId"
+
+    const val PREFIXO_DE_NOVO = "erro-de-novo:"
+
+    /** ';' vem logo depois de ':' na tabela de caracteres: o intervalo pega todas as chaves com o prefixo. */
+    const val DEPOIS_DO_PREFIXO_DE_NOVO = "erro-de-novo;"
+
+    /** Esta espera é a do segundo erro ([marcadaDeNovo] tem a hora dela) e ainda não deu 24 h: nem o "0" nem o tempo a devolvem. */
+    fun soADonaDevolve(marcadaDeNovo: Long?, attentionAt: Long?, agora: Long): Boolean =
+        marcadaDeNovo != null && marcadaDeNovo == attentionAt && recente(marcadaDeNovo, agora)
+
+    /** As conversas em que [soADonaDevolve] vale agora, para a tela Clientes não prometer outra volta. */
+    fun conversasQueSoADonaDevolve(marcas: List<InboundEventEntity>, bindings: List<ConversationBinding>, agora: Long): Set<String> {
+        if (marcas.isEmpty()) return emptySet()
+        val horas = marcas.associate { it.eventKey to it.receivedAt }
+        return bindings.filter { soADonaDevolve(horas[marcaDeNovo(it.conversationId)], it.attentionAt, agora) }
+            .mapTo(HashSet()) { it.conversationId }
+    }
 
     /** [marcada] há menos de 24 h? Um pouco no futuro (relógio acertado) ainda conta; muito no futuro, não. */
     fun recente(marcada: Long?, agora: Long): Boolean =

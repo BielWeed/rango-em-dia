@@ -171,6 +171,7 @@ internal fun primeiroNomeDe(nome: String): String {
  * O detalhe de UMA pessoa (a [linha] da lista) com o que o banco tem agora. As conversas dela são as de [ClienteLinhaModelo.
  * conversationIds]; o estado de cada uma sai da MESMA regra da lista ([estadoDaConversa]) e, entre as ativas, a que mais
  * precisa do dono manda no texto e no botão Devolver. [robo] só muda o texto do status (04e), nunca os botões.
+ * [soADonaDevolve]: conversas em que o robô errou duas vezes em 24 h (`ErroNaConversa`): não voltam por tempo.
  */
 internal fun montarDetalhe(
     linha: ClienteLinhaModelo,
@@ -181,6 +182,7 @@ internal fun montarDetalhe(
     zone: ZoneId,
     robo: RoboAgora,
     conversasLidas: Boolean = true,
+    soADonaDevolve: Set<String> = emptySet(),
 ): ClienteDetalheModelo {
     // Com um passo faltando ele também não responde nem volta sozinho para ninguém: o mesmo desenho do desligado (04e), com outro título.
     val roboGeralLigado = robo == RoboAgora.RESPONDE || robo == RoboAgora.CONFERINDO
@@ -249,7 +251,10 @@ internal fun montarDetalhe(
         nome = nome,
         subtitulos = subtitulos(cliente, minhas, logica, now, zone),
         podeEditar = cliente != null,
-        status = status(estado, naoECliente, primeiroNome, zone, robo, bloqueadasReais = bloqueadas.count { !isContactPreBlock(it) }),
+        status = status(
+            estado, naoECliente, primeiroNome, zone, robo, bloqueadasReais = bloqueadas.count { !isContactPreBlock(it) },
+            soADonaDevolve = escolhida != null && escolhida.conversationId in soADonaDevolve,
+        ),
         devolverConversaId = devolver,
         bloquearConversaIds = ativas.map { it.conversationId },
         desbloquearConversaIds = bloqueadas.map { it.conversationId },
@@ -305,7 +310,15 @@ private fun subtitulos(
     return listOf(primeira, segunda)
 }
 
-private fun status(estado: ConversaEstado, naoECliente: Boolean, primeiroNome: String, zone: ZoneId, robo: RoboAgora, bloqueadasReais: Int): StatusDetalhe {
+private fun status(
+    estado: ConversaEstado,
+    naoECliente: Boolean,
+    primeiroNome: String,
+    zone: ZoneId,
+    robo: RoboAgora,
+    bloqueadasReais: Int,
+    soADonaDevolve: Boolean,
+): StatusDetalhe {
     val faltaPasso = robo == RoboAgora.FALTA_PASSO
     if (estado is ConversaEstado.RoboDesligadoParaTodos) {
         // Pedido pela loja ainda sem resposta (sem hora de volta): a pessoa está esperando, com o robô parado ou não.
@@ -334,7 +347,7 @@ private fun status(estado: ConversaEstado, naoECliente: Boolean, primeiroNome: S
             StatusDetalhe(ConversaIcone.RELOGIO, null, ClientesTextos.STATUS_COM_VOCE_TITULO, ClientesTextos.STATUS_COM_VOCE_SEM_PRAZO_TEXTO, null)
         is ConversaEstado.PediuAtendimento -> StatusDetalhe(
             ConversaIcone.MAO, null, ClientesTextos.STATUS_PEDIU_TITULO,
-            ClientesTextos.statusPediuTexto(estado.voltaEm?.let { horaCurta(it, zone) }), null,
+            ClientesTextos.statusPediuTexto(estado.voltaEm?.let { horaCurta(it, zone) }, soADonaDevolve), null,
         )
         is ConversaEstado.NaoEntendeu -> StatusDetalhe(
             ConversaIcone.INTERROGACAO, null, ClientesTextos.ROBO_NAO_ENTENDEU,

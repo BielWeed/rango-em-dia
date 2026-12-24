@@ -132,6 +132,7 @@ import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.OutboxEntity
 import com.barberflow.app.messaging.CLIENT_LINKED_ELSEWHERE_MESSAGE
 import com.barberflow.app.messaging.ConversationBindings
+import com.barberflow.app.messaging.ErroNaConversa
 import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.ReturnToRobotResult
 import com.barberflow.app.messaging.RobotStatus
@@ -449,6 +450,10 @@ internal fun ClientesTela(
     // Nomes dos bairros só para o resumo do cadastro (endereço salvo) na folha de editar.
     val bairros by remember(db) { safeDatabaseFlow({ db.store().neighborhoodsFlow() }) }.collectAsState(initial = emptyList())
     val nomesDosBairros = remember(bairros) { neighborhoodLabelsById(bairros) }
+    // Lido com a tela, e não ao abrir a folha: ela não pode nascer prometendo uma volta que não vai acontecer.
+    val marcasDeErro by remember(db) {
+        safeDatabaseFlow({ db.dao().marcasEntre(ErroNaConversa.PREFIXO_DE_NOVO, ErroNaConversa.DEPOIS_DO_PREFIXO_DE_NOVO) })
+    }.collectAsState(initial = emptyList())
     LaunchedEffect(carregando, editarAberto, editarClienteId, clienteEmEdicao == null) {
         if (!carregando && editarAberto && editarClienteId != null && clienteEmEdicao == null) {
             editarAberto = false
@@ -715,7 +720,9 @@ internal fun ClientesTela(
 
     if (detalheChave != null && linhaDoDetalhe != null) {
         val linha = linhaDoDetalhe
-        val detalhe = remember(linha, data.clients, data.messagingBindings, data.conversations, nowEpochMs, roboAgora, data.conversationsFailed) {
+        val detalhe = remember(
+            linha, data.clients, data.messagingBindings, data.conversations, nowEpochMs, roboAgora, data.conversationsFailed, marcasDeErro,
+        ) {
             montarDetalhe(
                 linha = linha,
                 clients = data.clients,
@@ -725,6 +732,7 @@ internal fun ClientesTela(
                 zone = data.zone,
                 robo = roboAgora,
                 conversasLidas = !data.conversationsFailed,
+                soADonaDevolve = ErroNaConversa.conversasQueSoADonaDevolve(marcasDeErro, data.messagingBindings, nowEpochMs),
             )
         }
         val candidatos = remember(data.clients, data.messagingBindings) { candidatosDeCliente(data.clients, data.messagingBindings) }
