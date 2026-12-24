@@ -385,6 +385,12 @@ internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: Zone
     )
 }
 
+internal fun nomeDoPagamento(forma: PaymentMethod): String = when (forma) {
+    PaymentMethod.PIX -> "Pix"
+    PaymentMethod.CARD -> "Cartão"
+    PaymentMethod.CASH -> "Dinheiro"
+}
+
 /** Encerrado, não há mais o que conferir, levar nem separar: fica como foi pago, ou o Pix a devolver. */
 private fun pagamentoEncerrado(o: Order): String = when (o.paymentMethod) {
     PaymentMethod.PIX -> if (o.status == OrderStatus.CANCELLED) "Pix. Se o cliente já pagou, devolva ${AdegaMoney.format(o.totalCents)}." else "Pix"

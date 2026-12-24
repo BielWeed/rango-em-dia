@@ -61,6 +61,7 @@ class OrderDetailSheetRodapeFixoTest : ClientesSheetHarness() {
         comRecado: Boolean = false,
         deliveredAt: Long? = null,
         cancelledAt: Long? = null,
+        numero: Int = 1,
     ) {
         val quantidadeItens = 8
         val precoUnitario = 1_200L
@@ -69,7 +70,7 @@ class OrderDetailSheetRodapeFixoTest : ClientesSheetHarness() {
         val criadoEm = agora - 120_000L
         val pedido = testOrderEntity(
             id = orderId,
-            orderNumber = 1,
+            orderNumber = numero,
             status = status,
             createdAt = criadoEm,
         ).copy(
@@ -417,6 +418,25 @@ class OrderDetailSheetRodapeFixoTest : ClientesSheetHarness() {
         confereVisivelEInteiroNaFolha(voltarParaFila, "Voltar para a fila")
         confereVisivelEInteiroNaFolha(fechar, "Fechar")
         assertFalse("pedido entregue não oferece Cancelar pedido", botaoNaFolhaOrNull("Cancelar pedido") != null)
+    }
+
+    @Test
+    fun `only a delivered order offers another payment and the button fits with large font`() {
+        for ((i, status) in listOf("NEW", "ACCEPTED", "OUT_FOR_DELIVERY", "CANCELLED", "DELIVERED").withIndex()) {
+            val id = "p-pagou-$i"
+            semearPedidoOitoItens(orderId = id, status = status, paymentMethod = "CASH", deliveredAt = if (status == "DELIVERED") agora - 30_000L else null, numero = i + 1)
+            abrirFolha(orderId = id, fontScale = 1.5f)
+            // Os itens são iguais nos cinco: só o número diz que a folha anterior já saiu da tela.
+            esperar("esperava a folha do #${i + 1}") { texts().any { it.startsWith("#${i + 1} ") } }
+            repeat(4) { settle() }
+            assertEquals(status, status == "DELIVERED", botaoNaFolhaOrNull("Pagou de outro jeito") != null)
+        }
+        assertEquals("com o troco que foi levado", 1, nosNaFolhaComTexto("Dinheiro · troco de R$ 18,00").size)
+        rolavelDaFolha().config[SemanticsActions.ScrollBy].action!!.invoke(0f, botaoNaFolhaOrNull("Pagou de outro jeito")!!.positionInRoot.y - rolavelDaFolha().positionInRoot.y - 40f)
+        repeat(4) { settle() }
+        confereVisivelEInteiroNaFolha(requireNotNull(botaoNaFolhaOrNull("Pagou de outro jeito")), "Pagou de outro jeito")
+        clicar("Pagou de outro jeito")
+        mostra("Como o cliente pagou?", "No pedido está: Dinheiro.", "Pix", "Cartão", "Cancelar")
     }
 
     @Test
