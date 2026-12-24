@@ -9,7 +9,9 @@ import com.barberflow.app.adega.conversation.OrderConversationState
 import com.barberflow.app.adega.conversation.OrderStep
 import com.barberflow.app.adega.conversation.ProductionOrderEngine
 import com.barberflow.app.adega.conversation.RoomOrderSessionStore
+import com.barberflow.app.adega.conversation.normalizeCommand
 import com.barberflow.app.adega.conversation.parseMenuNumber
+import com.barberflow.app.adega.conversation.queixaOuPagamento
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.OrderStatus
@@ -377,17 +379,6 @@ class OperationalMessageProcessor(
                 unsentConfirmationClientId = dao.messagingBinding(batch.identityHash)?.clientId
                     ?: dao.conversation(batch.identityHash)?.clientId ?: ""
             }
-        }
-        /** Esperando a casa o robô não responde foto nem áudio, mas quem confere o Pix precisa saber que chegou. */
-        suspend fun avisoDaMidiaNaEspera(tipo: MediaKind, clientId: String?): AttentionReason? = when (tipo) {
-            MediaKind.IMAGE, MediaKind.IMAGE_WITH_CAPTION, MediaKind.DOCUMENT -> {
-                val pix = clientId != null && db.orders().openOrdersForClient(clientId).any {
-                    it.paymentMethod == PaymentMethod.PIX.name && it.status != OrderStatus.OUT_FOR_DELIVERY.name && currentTime - it.createdAt < OpenOrderPolicy.OPEN_ORDER_WINDOW_MS
-                }
-                if (pix) AttentionReason.PIX_RECEIPT else AttentionReason.MEDIA
-            }
-            MediaKind.AUDIO, MediaKind.LOCATION, MediaKind.OTHER -> AttentionReason.MEDIA
-            MediaKind.TEXT, MediaKind.STICKER, MediaKind.DELETED, MediaKind.REACTION -> null
         }
         suspend fun esperaEsquecida(binding: ConversationBinding, eventos: List<OperationalEvent>, agora: Long): Boolean {
             if (binding.paused || binding.lastProcessedAt <= 0L || agora - binding.lastProcessedAt < HumanWaiting.ESPERA_ESQUECIDA_MS) return false
@@ -929,7 +920,7 @@ class OperationalMessageProcessor(
                     anotaCalado(initialBinding, event)
                 }
                 if (waitingPlan != null) for (event in eligibleInbound) {
-                    avisoDaMidiaNaEspera(event.mediaKind, initialBinding.clientId)?.let { ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, it, currentTime) }
+                    avisoDaMidiaNaEspera(event.mediaKind, initialBinding.clientId, currentTime)?.let { ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, it, currentTime) }
                 }
                 claimRepeats()
                 dao.saveMessagingBinding(
@@ -1062,7 +1053,7 @@ class OperationalMessageProcessor(
                     anotaCalado(liveBinding, event)
                     // O aviso do pedido deste lote (ou um adiado) não se cancela: o resto da fila pendente sim.
                     if (waiting) dao.cancelPendingOutboxExceptHumanNotices(batch.identityHash) else dao.cancelPendingOutbox(batch.identityHash)
-                    if (waiting) avisoDaMidiaNaEspera(event.mediaKind, liveBinding?.clientId)?.let { ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, it, currentTime) }
+                    if (waiting) avisoDaMidiaNaEspera(event.mediaKind, liveBinding?.clientId, currentTime)?.let { ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, it, currentTime) }
                     if (waiting && reminderPending) {
                         reminderPending = false
                         val id = "reply:${event.eventKey}"
@@ -1912,6 +1903,18 @@ class OperationalMessageProcessor(
         }
     }
 
+    /** Esperando a casa o robô não responde foto nem áudio, mas quem confere o Pix precisa saber que chegou. */
+    private suspend fun avisoDaMidiaNaEspera(tipo: MediaKind, clientId: String?, agora: Long): AttentionReason? = when (tipo) {
+        MediaKind.IMAGE, MediaKind.IMAGE_WITH_CAPTION, MediaKind.DOCUMENT -> {
+            val pix = clientId != null && db.orders().openOrdersForClient(clientId).any {
+                it.paymentMethod == PaymentMethod.PIX.name && it.status != OrderStatus.OUT_FOR_DELIVERY.name && agora - it.createdAt < OpenOrderPolicy.OPEN_ORDER_WINDOW_MS
+            }
+            if (pix) AttentionReason.PIX_RECEIPT else AttentionReason.MEDIA
+        }
+        MediaKind.AUDIO, MediaKind.LOCATION, MediaKind.OTHER -> AttentionReason.MEDIA
+        MediaKind.TEXT, MediaKind.STICKER, MediaKind.DELETED, MediaKind.REACTION -> null
+    }
+
     /**
      * O cliente (ou o tempo) devolveu a conversa ao robô e a casa pode não ter lido o recado: "sem cebola" e logo o "0" que o robô sugeriu.
      * `null`: nada ficou por ler. Sem pedido nenhum, quem mandou "atendente" e depois "0" desistiu de falar (alergia avisa sempre).
@@ -1943,17 +1946,22 @@ class OperationalMessageProcessor(
     private suspend fun encerrarEsperaPelaRecusa(binding: ConversationBinding, eventos: List<OperationalEvent>, recusadoEm: Long, agora: Long): List<OwnerNotice> {
         val dao = db.dao()
         val id = binding.conversationId
-        // O que o cliente disse antes do recado já teve a resposta da casa: o robô só responde o que vier depois. A alergia dita ali se anota.
+        val porOlhar = linkedSetOf<AttentionReason>()
+        // O que o cliente disse antes do recado já teve a resposta da casa: o robô só responde o que vier depois. A alergia dita ali se anota, e
+        // foto, queixa ou "já fiz o pix" avisam a casa: a conversa deixa de constar como esperando.
         for (event in eventos) {
             if (event.own || event.timestamp >= recusadoEm || event.timestamp <= binding.automationSince || event.timestamp < binding.lastProcessedAt) continue
             if (dao.insertEvent(InboundEventEntity(event.eventKey, agora)) == -1L) continue
             binding.clientId?.let { conversationEngine.anotaSemResponder(db, id, it, event.body, event.mediaKind, agora) }
+            avisoDaMidiaNaEspera(event.mediaKind, binding.clientId, agora)?.let { porOlhar += it }
+            if (event.mediaKind == MediaKind.TEXT && queixaOuPagamento(normalizeCommand(event.body))) porOlhar += AttentionReason.HUMAN
         }
         RoomOrderSessionStore.retomarOuApagar(db, id, binding.clientId, agora)
         // `lastProcessedAt` não anda: o que o cliente escreveu antes do recado e só chegar depois ninguém leu ainda.
         dao.saveMessagingBinding(binding.copy(attentionReason = null, attentionAt = null))
         // Sem pedido na conta: a casa acabou de responder sobre ele. Alergia ainda por ler avisa sempre.
-        return listOfNotNull(OwnerNotice.LeftWaiting(id), recadoPorLer(id, null, agora))
+        if (recadoPorLer(id, null, agora) != null) porOlhar += AttentionReason.HUMAN
+        return listOf(OwnerNotice.LeftWaiting(id)) + porOlhar.map { OwnerNotice.PrecisaOlhar(id, it, agora) }
     }
 
     private suspend fun isRefusalNotice(conversationId: String, body: String): Boolean {

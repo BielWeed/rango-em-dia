@@ -1050,6 +1050,28 @@ class RestauranteWhatsAppTest {
         assertTrue(fake.sent.last().second, fake.sent.last().second.contains("1 Fazer pedido"))
     }
 
+    /** A espera acaba com o recado: o que a casa ainda não leu precisa de aviso próprio. */
+    @Test
+    fun `photo, complaint or payment sent right before the refusal message still warns the house`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        val casos = listOf(
+            Triple("📷 Foto", MediaKind.IMAGE, AttentionReason.MEDIA),
+            Triple("🎤 Mensagem de voz (0:05)", MediaKind.AUDIO, AttentionReason.MEDIA),
+            Triple("passei mal com a comida de vocês", MediaKind.TEXT, AttentionReason.HUMAN),
+            Triple("já fiz o pix", MediaKind.TEXT, AttentionReason.HUMAN),
+            Triple("poxa", MediaKind.TEXT, null),
+        )
+        for (dispensada in listOf(false, true)) for ((fala, tipo, motivo) in casos) {
+            reachSummary(); say("1"); assertHouseCalled("manda talher por favor")
+            now += 2_000L; val antes = event(fala, mediaKind = tipo)
+            val recado = casaRecusa(); avisos.clear()
+            if (dispensada) semNotificacao().recordOwnerSpeechOfStaleBatch(batch(antes, recado)) else processor().process(batch(antes, recado))
+            assertFalse(fala, isWaitingForStoreNow(db, chat))
+            assertTrue("o aviso novo vem depois de tirar o de espera", avisos.first() is OwnerNotice.LeftWaiting)
+            assertEquals("$fala, dispensada=$dispensada", listOfNotNull(motivo), avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo })
+        }
+    }
+
     @Test
     fun `refusal message seen with the listener down ends the wait but not with the robot off`() = runBlocking<Unit> {
         pedidoEsperandoACasa()

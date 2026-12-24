@@ -1001,6 +1001,8 @@ private val PAGOU = Regex(
     "\\b((ja )?(transferi|depositei)|(ja )?(fiz|mandei|feito)\\b.*\\b(pix|dinheiro|valor|transferencia|deposito)" +
         "|ja (fiz|mandei)(?!.*\\b(localizacao|endereco|pedido|mensagem|nome|rua|numero)\\b)|paguei|comprovante)\\b",
 )
+/** Dito logo antes do recado de cancelamento, a casa ainda precisa ler: queixa, ou dinheiro que já saiu da conta dele. */
+internal fun queixaOuPagamento(normalizado: String): Boolean = naoPodeSumir(normalizado) || PAGOU.containsMatchIn(normalizado)
 private val FALA_DE_PIX = Regex("\\b(pix|pag(uei|o|amento)|comprovante|dinheiro|transfer\\w*|fiz)\\b")
 private const val SIM_REPETIDO_MS = 60_000L
 private const val RESPOSTA_AO_CANCELAMENTO_MS = 2 * 3_600_000L
