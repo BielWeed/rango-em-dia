@@ -53,7 +53,9 @@ import com.barberflow.app.cardapio.texto
 import com.barberflow.app.cardapio.textoRecebido
 import com.barberflow.app.messaging.FUTURE_GENERATION_TOLERANCE_MS
 import com.barberflow.app.messaging.MediaKind
+import java.text.Normalizer
 import java.time.Instant
+import java.util.Locale
 
 /**
  * A conversa do restaurante, do "oi" ao pedido gravado. Pura: não toca banco nem relógio. O pedido em si (item, preço, idade, entrega,
@@ -95,6 +97,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (cala) return OrderDecision.Reply(if (s.step == OrderStep.START) s else antes, reply = null)
         // "1" e logo "confirmar": é a mesma confirmação, e não um recado sobre o pedido.
         if (acabouDeConfirmar && antes.step == OrderStep.COMPLETE && dito.any { it.isLetter() } && confirmaOResumo(dito)) return OrderDecision.Reply(antes, reply = null)
+        // "120" ou "nº 120" depois de confirmar completa o endereço, e não escolhe nada: a casa precisa ler antes de o entregador sair.
+        if ((s.step == OrderStep.COMPLETE || noMenu) && aberto != null && s.pedido.montagem.carrinho.isEmpty() && numeroQueNaoEOpcao(input.text, noMenu)) return pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
         // Fora de uma pergunta, quem já pediu e escreve com palavras está falando do pedido dele.
         if (s.step == OrderStep.COMPLETE || noMenu || s.step == OrderStep.START) sobreOPedido(s, dito, aberto, ctx, loja)?.let { return it }
         return when {
@@ -755,6 +759,9 @@ private fun naoQuerComMaisCoisa(normalizado: String): Boolean =
 
 /** Só vale com pedido "Entregue": quem não recebeu. "Quanto tempo demora?" é de quem vai comprar. */
 private val NAO_CHEGOU = Regex(
+    // "Não chegou ainda" é o pedido inteiro; "não chegou a coca" é a falta de um item, e recebe o texto geral.
+    "^\\W*((oi|ola|opa|moca|moco|gente|bom dia|boa tarde|boa noite|mas|e|o|a|meu|minha|pedido|comida|entrega|ainda|aqui|ate agora)\\W+)*nao chegou" +
+        "(\\W+(o|a|meu|minha|pedido|comida|entrega|ainda|nada|aqui|ate agora))*\\W*$|" +
     "\\bcade\\b|\\bninguem (apareceu|chegou|veio|bateu|tocou|entregou)\\b|\\bnao (me )?(entregaram|entregou|achou|encontrou)\\b" +
         "|\\bnao (achou|acharam|encontrou|encontraram) (a |o )?(minha |meu )?(casa|endereco|rua|portao|predio|apartamento)\\b" +
         "|\\b(ta|esta|tava|estava) (muito |bem |meio )?(demorando|demorad[oa]|atrasad[oa])\\b|\\bdemorando (muito|demais)\\b|\\bja saiu\\b",
@@ -872,6 +879,19 @@ private val PAGOU = Regex(
 private val FALA_DE_PIX = Regex("\\b(pix|pag(uei|o|amento)|comprovante|dinheiro|transfer\\w*|fiz)\\b")
 private const val SIM_REPETIDO_MS = 60_000L
 private const val RESPOSTA_AO_CANCELAMENTO_MS = 2 * 3_600_000L
+private const val PARTE_DO_ENDERECO = "(?:n|n[º°o]|num|numero|casa|ap|apt|apto|apartamento|bloco|bl)[ .:]*\\d{1,5} ?[a-z]?"
+private val COMPLETA_O_ENDERECO = Regex("\\W*(?:(?:e|eh|o|a|meu|minha) )*$PARTE_DO_ENDERECO(?:[ ,.e-]+$PARTE_DO_ENDERECO)*\\W*")
+private val NUMERO_SOLTO = Regex("(?:r\\$ ?)?(\\d+)(?:[.,]\\d+)*(?: ?[a-z])?\\W*")
+/**
+ * Com pedido na casa: "120", "120b", "nº 2", "casa 3 bloco 5" e o valor do troco. O texto vai como ele escreveu, porque "nº 2" já lido
+ * vira a opção 2. Do 5 para cima não é opção de tela nenhuma, menos o próprio 5 no menu.
+ */
+private fun numeroQueNaoEOpcao(escrito: String, noMenu: Boolean): Boolean {
+    val dito = Normalizer.normalize(escrito.trim().lowercase(Locale.ROOT), Normalizer.Form.NFD).filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
+    if (COMPLETA_O_ENDERECO.matches(dito)) return true
+    val numero = NUMERO_SOLTO.matchEntire(dito)?.groupValues?.get(1)?.trimStart('0') ?: return false
+    return numero.length > 1 || numero.singleOrNull()?.let { it > '5' || (it == '5' && !noMenu) } == true
+}
 private const val CHAMAR_A_CASA = "Para chamar a casa, mande *falar com a casa*."
 private val SAUDACAO = Regex("\\W*((oi+|ola|opa|bom dia|boa tarde|boa noite|e ai|(tudo|td) (bem|bom|certo)|como vai)\\W*)+")
 

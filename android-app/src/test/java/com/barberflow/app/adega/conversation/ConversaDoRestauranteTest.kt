@@ -1027,6 +1027,37 @@ class ConversaDoRestauranteTest {
         }
     }
 
+    /** "Rua das Flores" no pedido e, depois de confirmar, o número que faltou: a casa precisa saber antes de o entregador sair. */
+    @Test fun numeroDaCasaDepoisDeConfirmarChamaACasa() {
+        val recado = TextosDaCasa.recado(14)
+        for (passo in listOf(OrderStep.COMPLETE, OrderStep.MAIN_MENU)) for (situacao in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) {
+            fun p() = depoisDoPedido().apply { s = s.copy(step = passo); abertos = abertos.map { it.copy(status = situacao) } }
+            for (fala in listOf(
+                "120", "n 120", "nº 120", "n° 120", "número 120", "Numero: 120", "casa 3", "apto 3", "ap 12 bloco 2", "é o número 120", "casa 120, apto 2", "nº 2", "120b", "6", "100", "50,00", "R$ 50",
+            )) { val q = p().diz(fala); assertEquals("$passo $fala", recado, q.fala); chamouACasa("$passo $fala", q) }
+            // "2 marmitas" na tela final já era recado: ali nada mudou.
+            for (fala in listOf("1", "2", "3", "0", "opção 2") + (if (passo == OrderStep.MAIN_MENU) listOf("2 marmitas") else emptyList())) p().diz(fala).let { assertFalse("$passo $fala: ${it.fala}", recado == it.fala) }
+        }
+        // O 5 apaga os dados no menu; na tela final não há lista, e ele é o número da casa.
+        assertEquals(OrderStep.LGPD_CONFIRM, depoisDoPedido().apply { s = s.copy(step = OrderStep.MAIN_MENU) }.diz("5").s.step)
+        chamouACasa("5 na tela final", depoisDoPedido().diz("5"))
+        // Montando outro pedido, com itens guardados, depois da entrega ou sem pedido, tudo como antes.
+        val guardado = naEntrega().diz("0").apply { abertos = depoisDoPedido().abertos }.diz("120"); assertTrue(guardado.fala, guardado.d.effects.isEmpty())
+        for (fala in listOf("120", "número 120")) for (p in listOf(recemEntregue(), recemEntregue(OrderStep.COMPLETE), Papo("12:00"), Papo("12:00").diz("oi"))) assertTrue(fala, p.diz(fala).d.effects.isEmpty())
+    }
+
+    @Test fun naoChegouDepoisDeEntregueDizQueConstaComoEntregue() {
+        val esperado = TextosDaCasa.entregueNaoChegou(14)
+        for (passo in passosComPedidoFeito) for (fala in listOf(
+            "não chegou ainda", "não chegou", "Não chegou nada", "ainda não chegou", "oi, ainda não chegou!", "meu pedido não chegou", "não chegou a comida", "não chegou nada ainda",
+        )) for ((casa, p) in recemEntregueEmQualquerCasa(passo)) { p.diz(fala); assertEquals("$casa $passo $fala", esperado, p.fala); chamouACasa("$casa $passo $fala", p) }
+        // Falta de um item é outra conversa.
+        for (fala in listOf("não chegou a coca", "não chegou o refrigerante", "a coca não chegou", "não chegou a coca ainda")) assertEquals(fala, TextosDaCasa.PESSOA, recemEntregue().diz(fala).fala)
+        // Com o pedido aberto ou na rua, o texto é o de antes.
+        for (situacao in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) for (fala in listOf("não chegou ainda", "não chegou"))
+            assertEquals("$situacao $fala", TextosDaCasa.PESSOA, depoisDoPedido().apply { abertos = abertos.map { it.copy(status = situacao) } }.diz(fala).fala)
+    }
+
     @Test fun aMesmaMisturaAbreOCardapioSemTrocarOCarrinho() {
         for (fala in listOf("quero 2 marmitas, a mesma mistura nas duas", "coloca a mesma salada", "quero 3 marmitas, tudo igual a outra")) {
             val p = naEntrega().diz("0"); val carrinho = p.s.pedido.montagem.carrinho; assertEquals(1, carrinho.size)
