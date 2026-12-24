@@ -4,7 +4,7 @@ S=/tmp/ens; cd $S; A="adb -s emulator-5580"; touch $S/subiu
 $A root; sleep 5; $A wait-for-device
 # A casa de exemplo atende das 10h as 23h30: o ensaio roda sempre as 14h de Brasilia, sem depender de quando o GitHub liga a maquina.
 $A shell settings put global auto_time 0; $A shell settings put global auto_time_zone 0; $A shell settings put global hide_error_dialogs 1
-$A shell setprop persist.sys.timezone America/Sao_Paulo
+$A shell setprop persist.sys.timezone America/Sao_Paulo; $A shell cmd alarm set-timezone America/Sao_Paulo
 AGORA=$(date +%s); H=$(TZ=America/Sao_Paulo date -d 'today 14:00' +%s); if [ $H -lt $AGORA ]; then H=$((H+86400)); fi; $A shell date @$H; $A shell date
 passo() { echo "######## $1 $(date +%H:%M)"; timeout 1200 bash $1.sh 2>&1 | cut -c1-520 | tee $S/p.log; if ! timeout 20 $A get-state > /dev/null 2>&1; then echo "[FALHOU] o simulado fechou em $1"; exit 1; fi; }
 { for f in passos10 passos10n passos10m passos10t passos13 passos9c passos10k passosc; do passo $f; if [ $f = passos10 ]; then if grep -q "PAROU" $S/p.log; then echo "[FALHOU] sem robo ligado nao ha ensaio"; break; fi; fi; done; echo "######## FIM"; } | tee $S/tudo.log
