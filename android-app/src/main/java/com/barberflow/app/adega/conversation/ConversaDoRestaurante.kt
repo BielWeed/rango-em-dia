@@ -155,6 +155,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             // Antes de "já paguei" e "vai demorar?": responder a situação e engolir "troca o endereço" faria a entrega ir para a rua errada.
             mudaOPedidoFeito(dito, loja) -> pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
             PEDIR.containsMatchIn(dito) -> null
+            // Com o motivo junto ("pq ta demorando") ou dizendo o prato ("a pizza calabresa"): a frase curta já chamou a casa acima.
+            s.pedido.montagem.carrinho.isEmpty() && naoQuerComMaisCoisa(dito) -> pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
             // Nenhum pedido aberto é do jeito que ele falou: a casa precisa saber antes de o entregador sair, ou de ele esperar em casa.
             jeitoFalado(s, dito, loja).any { jeito -> emAndamento(ctx).none { it.recebimento == jeito } } -> pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
             jeitoFalado(s, dito, loja) == setOf(Recebimento.RETIRADA) && soVaiBuscar(dito) -> meuPedido(s, ctx, loja)
@@ -188,9 +190,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      */
     private fun recadoDepoisDaEntrega(dito: String, loja: LojaNoTurno): Boolean =
         ehRecado(VOCATIVO.replace(COMECA_SAUDANDO.replace(dito, ""), " ").trim()) && !SO_A_OPCAO.matches(dito) && !NAO_OBRIGADO.matches(dito) &&
-            respostaDaCasa(dito, loja) == null && !perguntaDeHorario(dito) && !pedidoNovo(dito, loja)
+            respostaDaCasa(dito, loja) == null && !perguntaDeHorario(dito) && !SEM_RECADO.matches(dito) && !pedidoNovo(dito, loja)
 
-    private fun querComprar(dito: String): Boolean = PEDIR.containsMatchIn(dito) || PEDIDO_NOVO.containsMatchIn(dito) || PERGUNTA_DE_VENDA.containsMatchIn(dito)
+    private fun querComprar(dito: String): Boolean = PEDIR.containsMatchIn(dito) || PEDIDO_NOVO.containsMatchIn(dito) || PERGUNTA_DE_VENDA.containsMatchIn(dito) ||
+        PERGUNTA_DO_DIA.containsMatchIn(dito) || SO_QUANTIDADE.matches(dito)
 
     private fun pedidoNovo(dito: String, loja: LojaNoTurno): Boolean {
         if (querComprar(dito)) return true
@@ -288,6 +291,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if ((SAUDACAO.matches(dito) || soAgradece(dito)) && s.softErrorCount < MAX_DUVIDAS) return menu(s, ctx, loja).contandoDuvida(s)
         val emAndamento = OpenOrderPolicy.latestCounting(ctx.openOrders, ctx.now)
         val palavras = menuEmPalavras(dito, loja, temPedido = emAndamento != null)
+            ?: EmPalavras.PEDIR.takeIf { emAndamento == null && SO_QUANTIDADE.matches(dito) }
         if (palavras == EmPalavras.RECADO && emAndamento != null) return pessoa(s, TextosDaCasa.recado(emAndamento.orderNumber))
         if (palavras == EmPalavras.PESSOA) return pessoa(s, TextosDaCasa.PESSOA)
         val escolha = when (palavras) { EmPalavras.PEDIR -> 1; EmPalavras.REPETIR -> 2; else -> parseMenuNumber(dito) }
@@ -705,6 +709,10 @@ private val NAO_QUERO_MAIS = Regex(
 private val TROCA_POR_OUTRO = Regex("\\b(quero|queria|prefiro|troca\\w*|muda\\w*|manda|mandem)\\b")
 private fun naoQuerMais(normalizado: String): Boolean =
     NAO_QUERO_MAIS.find(normalizado).let { it != null && !TROCA_POR_OUTRO.containsMatchIn(normalizado.substring(it.range.last + 1)) }
+/** "Não quero mais" em qualquer lugar da frase. Só decide com o pedido na casa e nada em montagem. */
+private val NAO_QUER = Regex("\\b(nao|n) (quero mais|vou querer mais|vou mais querer|precisa mais|preciso mais)\\b")
+private fun naoQuerComMaisCoisa(normalizado: String): Boolean =
+    NAO_QUER.find(normalizado).let { it != null && !TROCA_POR_OUTRO.containsMatchIn(normalizado.substring(it.range.last + 1)) }
 
 /** Só vale com pedido "Entregue": quem não recebeu. "Quanto tempo demora?" é de quem vai comprar. */
 private val NAO_CHEGOU = Regex(
@@ -713,14 +721,29 @@ private val NAO_CHEGOU = Regex(
         "|\\b(ta|esta|tava|estava) (muito |bem |meio )?(demorando|demorad[oa]|atrasad[oa])\\b|\\bdemorando (muito|demais)\\b|\\bja saiu\\b",
 )
 private val PERGUNTA_DE_QUEM_VAI_COMPRAR = Regex("\\b(cardapio|menu)\\b|\\bquanto( tempo)? (ta|esta) demorando\\b|\\bdemorando quanto\\b")
-private fun naoChegou(normalizado: String): Boolean = NAO_CHEGOU.containsMatchIn(normalizado) && !PERGUNTA_DE_QUEM_VAI_COMPRAR.containsMatchIn(normalizado)
+/** "Já saiu o almoço de hoje?" e "cadê a promoção?" perguntam do cardápio. "Meu almoço de hoje" é o pedido. */
+private val PERGUNTA_DO_DIA = Regex("\\bpromocao\\b|\\b(?<!meu )(?<!minha )(almoco|janta|jantar|prato) (de|do) (hoje|dia)\\b")
+private fun naoChegou(normalizado: String): Boolean = NAO_CHEGOU.containsMatchIn(normalizado) &&
+    !PERGUNTA_DE_QUEM_VAI_COMPRAR.containsMatchIn(normalizado) && !PERGUNTA_DO_DIA.containsMatchIn(normalizado)
+/** "Mais duas cocas": a mensagem é só a quantidade e o que é. "As duas cocas estavam quentes" não entra. */
+private val SO_QUANTIDADE = Regex(
+    "\\W*((oi|ola|e|manda|me ve|mais)\\W+)*(dois|duas|tres|\\d{1,2}) " +
+        "(cocas?|refris?|refrigerantes?|sucos?|guaranas?|aguas?|cervejas?|marmitas?|quentinhas?|pizzas?|lanches?)( (por favor|pf|pfv))?\\W*",
+)
+/** "Só isso" e "depois eu peço" não são recado para a casa. */
+private val SEM_RECADO = Regex("\\W*((era )?so isso( mesmo)?|(depois|mais tarde) (eu )?(peco|vejo|falo|faco (o |um )?pedido))( (obrigad[oa]|vlw|valeu|viu))?\\W*")
 
 /** O que tem "veio", "achei" ou "tinha" e não é queixa: elogio, preço, troco. Sai da frase antes de procurar a queixa. */
 private val NAO_E_QUEIXA = Regex(
     "\\b(veio|vieram|tinha|achei)( (o|a|os|as|um|uma|tudo|todo|toda|que|comida|marmitas?|pedido|quentinha|pizza|tava|estava|muito|muita|bem|super|tao|mais))*" +
-        " (bo[ma]s?|otim[oa]s?|delicia|delicios[oa]s?|gostos[oa]s?|saboros[oa]s?|maravilh\\w+|perfeit[oa]s?|certinh[oa]s?|cert[oa]|excelente|quentinh[oa]s?|show|top|caprichad[oa]s?|rapid\\w+|legal|sensacional|incrivel)\\b" +
+        " (bo[ma]s?|otim[oa]s?|delicia|delicios[oa]s?|gostos[oa]s?|saboros[oa]s?|maravilh\\w+|perfeit[oa]s?|certinh[oa]s?|cert[oa]|excelente|quentinh[oa]s?|show|top|caprichad[oa]s?|servid[oa]s?|rapid\\w+|legal|sensacional|incrivel)\\b" +
         "|\\bachei( (que|o|a|frete|taxa|preco|valor|de|entrega|ficou|ta|esta|muito|meio|um|pouco|bem))* (car[oa]s?|barat[oa]s?)\\b" +
-        "|\\b(dinheiro|troco|nota|valor)( ja)? (ta|esta|tava) trocad[oa]\\b|\\btinha (como|que)\\b|\\bachei melhor\\b|\\bveio buscar\\b",
+        "|\\b(dinheiro|troco|nota|valor)( ja)? (ta|esta|tava) trocad[oa]\\b|\\btinha (como|que)\\b|\\bachei melhor\\b|\\bveio buscar\\b" +
+        // Pedido novo contado com "tinha" ou "achei": o que ele achou foi a casa, e o que tinha era do cardápio.
+        "|\\bachei( (o|a|os|as|um|uma))? (cardapio|menu|numero|contato|telefone|whats\\w*|zap|insta\\w*|site|perfil|voces|vcs)\\b" +
+        "|\\btinha (esquecido|pedido|falado|perguntado|pensado|lembrado|visto|dito)\\b|\\btinha (uma |um |a )?(promocao|oferta|combo|desconto)\\b" +
+        "|\\b(ontem|anteontem|antes|outro dia|semana passada|aquele dia|domingo|sabado) tinha\\b(?! (um |uma )?(cabelo|bicho|inseto|mosca|barata|plastico|pedra|vidro|osso|formiga|larva))" +
+        "|\\ba menos de (r\\$ ?)?\\d+",
 )
 private val QUEIXA = Regex(
     "\\b(veio|vieram|tinha|achei|esqueceram|trocaram)\\b|\\b(passei|passando|passou) mal\\b|\\btem (um |uma )?(cabelo|bicho|inseto|mosca|barata|plastico)\\b" +
@@ -777,7 +800,8 @@ internal fun reclama(normalizado: String): Boolean = PROBLEMA.containsMatchIn(no
 
 /** Cancelar, reclamar ou mudar: mesmo com outra resposta ainda saindo, isto não pode ser engolido. */
 internal fun querMexerNoPedido(normalizado: String): Boolean =
-    reclama(normalizado) || CANCELAR.containsMatchIn(normalizado) || falaDeMudanca(normalizado) || naoQuerMais(normalizado) || queixaDoQueChegou(normalizado)
+    reclama(normalizado) || CANCELAR.containsMatchIn(normalizado) || falaDeMudanca(normalizado) || naoQuerMais(normalizado) || naoQuerComMaisCoisa(normalizado) ||
+        queixaDoQueChegou(normalizado)
 
 /** No meio de um pedido novo, só a queixa do que já chegou: "endereço errado" e "escolhi errado" são do pedido de agora. Com número, pode ser rua. */
 internal fun queixaDeOutroPedido(normalizado: String): Boolean =
@@ -786,7 +810,7 @@ internal fun queixaDeOutroPedido(normalizado: String): Boolean =
 /** No menu, palavras que o robô sabe responder ou passar para a casa. O segundo balão ("oi" e logo "entregam no Centro?") não pode sumir. */
 internal fun temAssunto(normalizado: String): Boolean =
     dizAlgoDoMenu(normalizado) || reclama(normalizado) || CANCELAR.containsMatchIn(normalizado) || SITUACAO.containsMatchIn(normalizado) ||
-        naoChegou(normalizado) || naoQuerMais(normalizado) || queixaDoQueChegou(normalizado)
+        naoChegou(normalizado) || naoQuerMais(normalizado) || naoQuerComMaisCoisa(normalizado) || queixaDoQueChegou(normalizado)
 private val PIX_DE_VOLTA = Regex("\\b(de volta|meu (pix|dinheiro|valor|reembolso)|cair|caiu|ja (fiz|paguei|mandei|transferi))\\b")
 /** "Já mandei a localização" não é pagamento; "já fiz o pix desse pedido" é, mesmo citando o pedido. */
 private val PAGOU = Regex(
@@ -816,14 +840,15 @@ internal fun ehCortesia(normalizado: String, comSim: Boolean = false): Boolean {
 
 private const val MAX_PALAVRAS_ELOGIO = 8
 private val ELOGIO_NUCLEO = Regex(
-    "(chegou|chegaram|recebi|recebemos|delicia|delicios[oa]s?|gostos[oa]s?|saboros[oa]s?|maravilhos[oa]s?|excelente|sensacional|caprichad[oa]s?|certinh[oa]|certo|obrigad[oa]|brigad[oa]|obg|valeu|vlw|agradec(o|emos)|ok|okay|blz|beleza|joia|combinado|tchau|amem|adorei|adoramos|amei|amamos|gostei|gostamos|parabens|aprovad[oa]|espetacular|incrivel|divin[oa]|bom|boa|otim[oa]|perfeit[oa]|maravilha|show|top)",
+    "(chegou|chegaram|recebi|recebemos|delicia|delicios[oa]s?|gostos[oa]s?|saboros[oa]s?|maravilhos[oa]s?|excelente|sensacional|caprichad[oa]s?|certinh[oa]|certo|obrigad[oa]|brigad[oa]|obg|valeu|vlw|agradec(o|emos)|ok|okay|blz|beleza|joia|combinado|tchau|amem|adorei|adoramos|amei|amamos|gostei|gostamos|parabens|aprovad[oa]|espetacular|incrivel|divin[oa]|servid[oa]|bom|boa|otim[oa]|perfeit[oa]|maravilha|show|top)",
 )
 private val ELOGIO_APOIO = setOf(
     "o", "a", "os", "as", "um", "uma", "e", "de", "do", "da", "que", "ja", "aqui", "tudo", "todo", "toda",
     "bem", "muito", "super", "demais", "bastante", "ta", "esta", "tava", "estava", "ficou", "veio", "foi",
     "mesmo", "viu", "pessoal", "galera", "gente", "comida", "pedido", "entrega", "rapido", "rapida", "rapidinho",
-    "certa", "quentinha", "quentinho", "pelo", "pela", "atendimento", "voces", "vcs", "deus", "abencoe", "dia", "tarde", "noite",
+    "certa", "quentinha", "quentinho", "pelo", "pela", "atendimento", "voces", "vcs", "deus", "abencoe", "dia", "tarde", "noite", "trabalho",
 )
+private val RISADA = Regex("k{2,}|(rs)+|(ha){2,}h?|(he){2,}h?")
 /** "Uma quentinha, obrigada" é compra, e "ok, e o pedido" é cobrança: com estas palavras, só agradecer não basta para calar. */
 private val COISA_PEDIDA = Regex("(pedido|entrega|comida|quentinh[oa])")
 private val PEDE_OU_COBRA = Regex("\\b(uma?|e o|e a) (pedido|entrega|comida|quentinh[oa])\\b")
@@ -849,7 +874,7 @@ internal fun agradeceOuElogia(original: String, normalizado: String): Boolean {
     if (SAUDACAO.matches(normalizado) || reclama(normalizado) || cobraDinheiro(normalizado) || falaDeAlergia(normalizado)) return false
     val emojis = original.codePoints().toArray().filter { it >= 0x2100 && !Character.isLetterOrDigit(it) && !acompanhaEmoji(it) }
     if (emojis.any { it !in EMOJI_DE_AGRADO }) return false
-    val palavras = semNota.split(Regex("\\s+")).map { p -> p.filter { it.isLetterOrDigit() } }.filter { it.isNotEmpty() }
+    val palavras = semNota.split(Regex("\\s+")).map { p -> p.filter { it.isLetterOrDigit() } }.filter { it.isNotEmpty() && !RISADA.matches(it) }
     if (palavras.isEmpty()) return emojis.isNotEmpty()
     // "Boa noite pessoal" é começo de conversa, e não "boa" de elogio.
     val saudacao = palavras.any { it in PARTE_DO_DIA }
