@@ -273,6 +273,36 @@ class QuantasVezesTest {
         for (dito in listOf("isso", "certo", "ok")) assertTrue(dito, quantas("10 mini coxinhas").diz(dito).passo is Passo.NaoEntendi)
     }
 
+    @Test fun doisSimNaMesmaMensagemValemComoUm() {
+        for ((dito, n) in listOf(
+            "sim, isso mesmo" to 10, "ok, isso mesmo" to 10, "isso, certo" to 10, "ok ok" to 10, "Sim, sim!" to 10, "certo, ok, 10" to 10,
+            "ok, só 1" to 1, "sim, só 1" to 1, "isso, quero 1" to 1,
+        )) assertEquals(dito, listOf(n), quantas("10 mini coxinhas").diz("10").diz(dito).levou())
+        // Mensagem enorme de "ok" não derruba a leitura: grupo repetido sem teto estoura a pilha no Java.
+        for (longo in listOf("ok ".repeat(1_360), "sim, ".repeat(816), "isso mesmo ".repeat(370))) {
+            val c = quantas("10 mini coxinhas").diz("10").diz(longo); assertTrue(c.passo is Passo.NaoEntendi); assertTrue(c.carrinho.isEmpty())
+        }
+    }
+
+    @Test fun naoComNumeroValeONumeroMasNuncaOQueFoiPerguntado() {
+        for ((dito, n) in listOf("não, 1" to 1, "não, só 1" to 1, "nao 1" to 1, "Não, quero 1" to 1, "não, 3" to 3, "não. 20" to 20))
+            assertEquals(dito, listOf(n), quantas("10 mini coxinhas").diz("10").diz(dito).levou())
+        assertEquals(listOf(1), quantas("10 mini coxinhas").diz("10").diz("não", "1").levou())
+        for (dito in listOf("não, 10", "não, só 10", "Não 10 vezes")) {
+            val c = quantas("10 mini coxinhas").diz("10").diz(dito)
+            assertTrue(dito, c.carrinho.isEmpty()); assertEquals(listOf(10), c.m.aConfirmar); assertTrue("não é erro", c.passo is Passo.Mostrar); assertTrue(c.refeita)
+            assertEquals("*10 mini coxinhas*: 10 vezes mesmo?", c.pergunta); assertEquals(listOf(10), c.diz("sim").levou())
+        }
+        // "Não" seguido de "sim" não vira sim.
+        for (dito in listOf("não, sim", "não, ok", "não, isso mesmo", "não quero")) {
+            val c = quantas("10 mini coxinhas").diz("10").diz(dito); assertTrue(dito, c.passo is Passo.NaoEntendi); assertTrue(dito, c.carrinho.isEmpty())
+        }
+        fun dois() = Conversa(casa(coxinhas, lata)).comeca().diz("1 2").diz("10 3")
+        assertTrue(dois().diz("não, 10 3").let { it.carrinho.isEmpty() && it.m.aConfirmar == listOf(10, 3) }); assertEquals(listOf(1, 3), dois().diz("não, 1 3").levou())
+        // Fora da pergunta, "não, 1" continua não entendido.
+        assertTrue(quantas("10 mini coxinhas").diz("não, 1").passo is Passo.NaoEntendi)
+    }
+
     @Test fun soUmEQueroUmValemONumero() {
         for ((dito, n) in listOf(
             "só 1" to 1, "so 1" to 1, "1 só" to 1, "1 so!" to 1, "quero 1" to 1, "só uma" to 1, "só um" to 1, "Só 1." to 1, "quero só 1" to 1,

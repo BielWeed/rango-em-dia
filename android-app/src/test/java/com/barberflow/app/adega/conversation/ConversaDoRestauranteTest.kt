@@ -1171,6 +1171,10 @@ class ConversaDoRestauranteTest {
         val d = perguntado().diz("aceita cartão?")
         assertTrue(d.fala, "10 vezes mesmo?" in d.fala!!); assertEquals(listOf(10), d.s.pedido.montagem.aConfirmar); assertEquals(listOf(10), d.diz("sim").levou())
 
+        for (dito in listOf("sim, isso mesmo", "ok ok")) assertEquals(dito, listOf(10), perguntado().diz(dito).levou())
+        for (dito in listOf("não, 1", "não, só 1")) assertEquals(dito, listOf(1), perguntado().diz(dito).levou())
+        val mesmo = perguntado().diz("não, 10")
+        assertTrue(mesmo.fala, "10 vezes mesmo?" in mesmo.fala!!); assertTrue(mesmo.s.pedido.montagem.carrinho.isEmpty()); assertEquals(0, mesmo.s.invalidCount)
         for (dito in listOf("isso", "isso mesmo", "certo", "ok")) assertEquals(dito, listOf(10), perguntado().diz(dito).levou())
         for (dito in listOf("só 1", "quero 1", "só uma")) assertEquals(dito, listOf(1), perguntado().diz(dito).levou())
         // Antes de a pergunta sair, "ok" e "não" também não valem.
