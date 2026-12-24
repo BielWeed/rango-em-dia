@@ -72,7 +72,8 @@ internal suspend fun notifyCustomerDetailed(
     else OrderMessages.customerDispatchText(order, withEmojis = withEmojis, enderecoDaCasa = db.restaurante().casa()?.enderecoDaCasa.orEmpty()),
 )
 
-internal suspend fun notifyCustomerDetailed(context: Context, db: AppDatabase, order: OrderWithItems, text: String): NotifyCustomerResult {
+/** [recusa]: o texto é o recado de pedido cancelado, que devolve ao robô a conversa que esperava a casa. */
+internal suspend fun notifyCustomerDetailed(context: Context, db: AppDatabase, order: OrderWithItems, text: String, recusa: Boolean = false): NotifyCustomerResult {
     var echoRecordFailed = false
     // Cliente que pediu APAGAR (ou que não existe mais): nada de texto dele guardado nem número usado.
     // O aviso vai pelo compartilhar comum; o pedido em andamento ainda tem a conversa, mas o eco ficaria para sempre.
@@ -80,7 +81,7 @@ internal suspend fun notifyCustomerDetailed(context: Context, db: AppDatabase, o
     val conversationId = order.order.conversationId.takeUnless { erased }
     if (conversationId != null) {
         try {
-            finishDespiteRotation { ManualNotifyEcho.record(db, conversationId, text) }
+            finishDespiteRotation { ManualNotifyEcho.record(db, conversationId, text, refusal = recusa) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

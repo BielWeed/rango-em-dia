@@ -56,7 +56,7 @@ internal suspend fun cancelarPedido(
     }
     val feito = statusMovedMessage(pedido.order.orderNumber, OrderStatus.CANCELLED)
     if (motivo == null) return feito
-    val aviso = notifyCustomerDetailed(context, db, pedido, recadoDaRecusa(pedido.order, motivo))
+    val aviso = notifyCustomerDetailed(context, db, pedido, recadoDaRecusa(pedido.order, motivo), recusa = true)
     return when {
         aviso.outcome == NotifyOutcome.WHATSAPP_MISSING -> throw FeedbackNotice("$feito $WHATSAPP_BUSINESS_MISSING_MESSAGE")
         aviso.echoRecordFailed -> throw FeedbackNotice("$feito $ECHO_RECORD_FAILED_WARNING")

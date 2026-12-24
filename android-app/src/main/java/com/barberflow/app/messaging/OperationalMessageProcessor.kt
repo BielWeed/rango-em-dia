@@ -414,6 +414,19 @@ class OperationalMessageProcessor(
             conversationEngine.anotaSemResponder(db, batch.identityHash, clientId, event.body, event.mediaKind, currentTime)
         }
         val outboxOwnCutoff = activeOwnSpeechCutoff(currentTime)
+        /**
+         * A hora do recado de pedido cancelado que a casa mandou a quem a esperava, ou `null`. Ele ensina "mande 0": a espera acaba e o robô
+         * continua. Com qualquer outra fala da casa no mesmo lote, é ela quem está atendendo e vale a pausa de 1 hora.
+         */
+        suspend fun recadoDaRecusaNaEspera(binding: ConversationBinding, eventos: List<OperationalEvent>, agora: Long): Long? {
+            if (binding.paused || !isWaitingForStore(binding, db.dao().conversation(batch.identityHash)) || soADonaDevolve(binding, agora)) return null
+            val corte = maxOf(effectiveOwnClockMark(binding.automationSince, agora), outboxOwnCutoff)
+            val daCasa = eventos.filter { it.own && it.timestamp > corte && !isEventSeen(it.eventKey) }
+            if (daCasa.any { isHumanOwnSpeech(batch.identityHash, it) }) return null
+            val avisos = daCasa.filter { it.timestamp + 1_000L > (binding.attentionAt ?: 0L) && isManualNotify(batch.identityHash, it.body) }
+            if (avisos.isEmpty() || !avisos.all { isRefusalNotice(batch.identityHash, it.body) }) return null
+            return avisos.maxOf { it.timestamp }.coerceIn(1L, maxOf(1L, agora))
+        }
         // Erro lançado DENTRO da decisão. Vazio num erro ao abrir ou fechar a gravação: aí não se sabe o que gravou, e para tudo.
         var erroDoTurno: Throwable? = null
         var etapa = "ler a conversa"
@@ -464,6 +477,7 @@ class OperationalMessageProcessor(
             val expiredByLoop = loadedBinding != null && !expiredByPause &&
                 loopHandoffExpired(loadedBinding, dao.conversation(batch.identityHash), currentTime)
             val expiredPause = expiredByPause || expiredByLoop
+            val recusadoEm = if (loadedBinding != null && !expiredPause && enabled()) recadoDaRecusaNaEspera(loadedBinding, eventsAndCarried, currentTime) else null
             val canAutoResume = expiredPause && wasEnabled && enabled()
             val resumedBinding = if (canAutoResume) {
                 // Mesmo corte do `ownSeen` abaixo: fala anterior à geração (troca de cliente no meio da pausa) não conta.
@@ -487,6 +501,22 @@ class OperationalMessageProcessor(
                 } else {
                     loadedBinding
                 }
+            } else if (loadedBinding != null && recusadoEm != null) {
+                if (!snapshotCurrent()) throw StaleBatchException()
+                cancelAllPending()
+                // O que o cliente disse antes do recado já teve a resposta da casa: o robô só responde o que vier depois. A alergia dita ali se anota.
+                for (event in eventsAndCarried) {
+                    if (event.own || event.timestamp >= recusadoEm || event.timestamp <= loadedBinding.automationSince || event.timestamp < loadedBinding.lastProcessedAt) continue
+                    if (dao.insertEvent(InboundEventEntity(event.eventKey, currentTime)) != -1L) anotaCalado(loadedBinding, event)
+                }
+                RoomOrderSessionStore.retomarOuApagar(db, batch.identityHash, loadedBinding.clientId, currentTime)
+                dao.saveMessagingBinding(
+                    loadedBinding.copy(attentionReason = null, attentionAt = null, lastProcessedAt = maxOf(loadedBinding.lastProcessedAt, recusadoEm - 1L)),
+                )
+                ownerNotices += OwnerNotice.LeftWaiting(batch.identityHash)
+                // Sem pedido na conta: ela acabou de responder sobre ele. Alergia ainda por ler avisa sempre.
+                recadoPorLer(null)?.let { ownerNotices += it }
+                bindings.get(batch.identityHash)
             } else if (loadedBinding != null && enabled() && esperaEsquecida(loadedBinding, eventsAndCarried, currentTime)) {
                 // Ninguém devolveu a conversa e o cliente voltou horas depois: é assunto novo, e o robô atende de novo.
                 dao.cancelPendingOutboxExceptCommittedConfirmations(batch.identityHash)
@@ -1913,6 +1943,13 @@ class OperationalMessageProcessor(
         val normalized = normalizeBody(body)
         return normalized.isNotEmpty() && db.dao().outboxForConversation(conversationId, ROBOT_ECHO_LOOKBACK).any { row ->
             row.state == ManualNotifyEcho.STATE && (normalizeBody(row.body) == normalized || normalizeBody(truncateOutboundBody(row.body)) == normalized)
+        }
+    }
+
+    private suspend fun isRefusalNotice(conversationId: String, body: String): Boolean {
+        val normalized = normalizeBody(body)
+        return db.dao().outboxForConversation(conversationId, ROBOT_ECHO_LOOKBACK).any { row ->
+            ManualNotifyEcho.isRefusal(row) && (normalizeBody(row.body) == normalized || normalizeBody(truncateOutboundBody(row.body)) == normalized)
         }
     }
 

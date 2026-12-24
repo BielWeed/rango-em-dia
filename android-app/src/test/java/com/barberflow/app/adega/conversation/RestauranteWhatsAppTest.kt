@@ -16,7 +16,10 @@ import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.StatusChangeResult
 import com.barberflow.app.adega.domain.StoreSettings
+import com.barberflow.app.adega.ui.MotivoDaRecusa
 import com.barberflow.app.adega.ui.OrderMessages
+import com.barberflow.app.adega.ui.cancelarPedido
+import com.barberflow.app.adega.ui.pedidosNowEpochMs
 import com.barberflow.app.adega.ui.pedidosComRecadoSemResposta
 import com.barberflow.app.cardapio.Cardapio
 import com.barberflow.app.cardapio.CardapioDaCasa
@@ -33,6 +36,7 @@ import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.messaging.ConversationBindings
 import com.barberflow.app.messaging.FakeMessagingAdapter
+import com.barberflow.app.messaging.ManualNotifyEcho
 import com.barberflow.app.messaging.MediaKind
 import com.barberflow.app.messaging.MessagingAdapter
 import com.barberflow.app.messaging.OperationalBatch
@@ -859,6 +863,126 @@ class RestauranteWhatsAppTest {
         assertTrue(OrderStore(db).moveStatus(allOrders().single().order.id, OrderStatus.CANCELLED, now, "Acabou um item") is StatusChangeResult.Moved)
         assertHouseCalled("já fiz o pix")
         assertTrue(fake.sent.last().second, fake.sent.last().second.contains("pedido #1"))
+    }
+
+    /** O app cancela com motivo, a casa toca em enviar e o WhatsApp mostra o recado como mensagem dela. Devolve o recado, sem mandar processar. */
+    private suspend fun casaRecusa(motivo: MotivoDaRecusa = MotivoDaRecusa.ACABOU): OperationalEvent {
+        now += 3_000L
+        val relogio = pedidosNowEpochMs
+        pedidosNowEpochMs = { now }
+        try {
+            cancelarPedido(context, db, allOrders().maxBy { it.order.orderNumber }.order.id, motivo, semMotivo = null)
+        } finally {
+            pedidosNowEpochMs = relogio
+        }
+        return event(db.dao().outboxMessages().last { it.state == ManualNotifyEcho.STATE }.body, time = now, own = true)
+    }
+
+    private suspend fun pedidoEsperandoACasa(fala: String = "manda talher por favor") {
+        seedCasaDaPraca()
+        reachSummary()
+        assertEquals(SendResult.Sent, say("1"))
+        assertHouseCalled(fala)
+        avisos.clear()
+    }
+
+    @Test
+    fun `the refusal message ends the wait and the zero it teaches brings the menu`() = runBlocking<Unit> {
+        pedidoEsperandoACasa()
+        val antes = fake.sent.size
+        processor().process(batch(casaRecusa()))
+        assertFalse("o recado não é a casa atendendo na mão", requireNotNull(bindings.get(chat)).paused)
+        assertFalse(isWaitingForStoreNow(db, chat))
+        assertEquals("o recado já foi a resposta", antes, fake.sent.size)
+        assertTrue("o aviso de quem espera sai da bandeja", avisos.any { it is OwnerNotice.LeftWaiting })
+        assertTrue("a casa acabou de responder", avisos.none { it is OwnerNotice.PrecisaOlhar })
+        assertEquals(SendResult.Sent, say("0"))
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("1 Fazer pedido"))
+    }
+
+    @Test
+    fun `the zero in the same batch as the refusal message brings the menu`() = runBlocking<Unit> {
+        pedidoEsperandoACasa()
+        val recado = casaRecusa()
+        now += 5_000L
+        assertEquals(SendResult.Sent, processor().process(batch(recado, event("0"))))
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("1 Fazer pedido"))
+    }
+
+    @Test
+    fun `saying the pix was paid after the refusal message calls the house again`() = runBlocking<Unit> {
+        pedidoEsperandoACasa()
+        processor().process(batch(casaRecusa()))
+        avisos.clear()
+        assertHouseCalled("já fiz o pix")
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("pedido #1"))
+        assertTrue("o celular da casa toca", avisos.any { it is OwnerNotice.StoreRequested })
+    }
+
+    @Test
+    fun `the house that also typed keeps the conversation after the refusal message`() = runBlocking<Unit> {
+        pedidoEsperandoACasa()
+        val recado = casaRecusa()
+        now += 5_000L
+        processor().process(batch(recado, event("mas tenho strogonoff, quer?", own = true)))
+        assertTrue("no mesmo lote", requireNotNull(bindings.get(chat)).paused)
+        val antes = fake.sent.size
+        say("quero sim")
+        assertEquals(antes, fake.sent.size)
+
+        // Digitou antes, e a pausa ainda vale quando o recado sai.
+        assertTrue(bindings.resume(chat, now))
+        reachSummary(); say("1"); assertHouseCalled("manda talher por favor")
+        now += 3_000L
+        processor().process(batch(event("oi, já vejo aqui", own = true)))
+        processor().process(batch(casaRecusa()))
+        assertTrue("em lotes separados", requireNotNull(bindings.get(chat)).paused)
+    }
+
+    @Test
+    fun `other notices sent by the house still pause the conversation that waited`() = runBlocking<Unit> {
+        pedidoEsperandoACasa()
+        now += 3_000L
+        ManualNotifyEcho.record(db, chat, "*Seu pedido #1 foi aceito!*")
+        processor().process(batch(event("Seu pedido #1 foi aceito!", own = true)))
+        assertTrue(requireNotNull(bindings.get(chat)).paused)
+    }
+
+    @Test
+    fun `what the client said before the refusal message is not answered late`() = runBlocking<Unit> {
+        pedidoEsperandoACasa()
+        now += 3_000L
+        val atrasada = event("0")
+        val recado = casaRecusa()
+        val antes = fake.sent.size
+        processor().process(batch(atrasada, recado))
+        assertFalse(isWaitingForStoreNow(db, chat))
+        assertEquals(antes, fake.sent.size)
+        now += 5_000L
+        assertEquals(SendResult.Sent, processor().process(batch(atrasada, recado, event("oi"))))
+        assertEquals("só a mensagem nova tem resposta", antes + 1, fake.sent.size)
+    }
+
+    @Test
+    fun `cart and allergy said while waiting survive the refusal message as they survive the zero`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        // Quem já recebeu um pedido pode montar outro com o segundo ainda na casa.
+        reachSummary(); assertEquals(SendResult.Sent, say("1"))
+        for (passo in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) OrderStore(db).moveStatus(allOrders().single().order.id, passo, now)
+        reachCart()
+        repeat(8) { if (allOrders().size < 2) say(if (pedido().parte == Parte.ENDERECO) "Rua das Flores, 120" else "1") }
+        assertEquals(2, allOrders().size)
+        say("Oi"); repeat(4) { if (RoomOrderSessionStore(db).load(chat)?.state?.pedido?.montagem?.carrinho.isNullOrEmpty()) say("1") }
+        assertEquals(fake.sent.last().second, 1, pedido().montagem.carrinho.size)
+        say("tenho alergia")
+        assertTrue(isWaitingForStoreNow(db, chat)); avisos.clear()
+        // O resto da frase chega junto com o recado.
+        now += 3_000L; val resto = event("a camarão")
+        processor().process(batch(resto, casaRecusa()))
+        assertFalse(isWaitingForStoreNow(db, chat))
+        assertEquals("tenho alergia a camarão", pedido().observacao)
+        assertEquals(1, pedido().montagem.carrinho.size)
+        assertEquals("alergia a casa sempre lê", 1, avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().count { it.motivo == AttentionReason.HUMAN })
     }
 
     @Test
