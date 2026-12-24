@@ -55,9 +55,12 @@ object TextosDaCasa {
 
     fun prazer(nome: String) = "Prazer, ${limpo(nome)}!"
 
-    fun outroAberto(numero: Int) = "Você já tem o pedido #$numero em andamento. Este será outro pedido, separado."
+    /** [numero] `null`: há mais de um em andamento, e o robô não sabe a qual ele quer acrescentar. */
+    fun outroAberto(numero: Int?) = if (numero == null) "Você já tem pedidos em andamento. Este será outro pedido, separado. Para acrescentar algo em um deles, mande *falar com a casa*."
+        else "Você já tem o pedido #$numero em andamento. Este será outro pedido, separado. Para acrescentar algo no #$numero, mande *falar com a casa*."
 
-    fun limite(numero: Int) = "Seu pedido #$numero ainda está em andamento. Como é o primeiro com a gente, o próximo fica liberado quando este terminar."
+    fun limite(numero: Int) = "Seu pedido #$numero ainda está em andamento. Como é o primeiro com a gente, o próximo fica liberado quando este terminar. " +
+        "Para acrescentar algo neste, mande *falar com a casa*."
 
     /** [enviado]: o pedido que já está com a casa. Quem escreve "cancelar" montando o segundo pode estar falando do primeiro. */
     fun esvaziei(enviado: Int?) = if (enviado == null) "Pronto, cancelei: nada foi enviado para a casa." else

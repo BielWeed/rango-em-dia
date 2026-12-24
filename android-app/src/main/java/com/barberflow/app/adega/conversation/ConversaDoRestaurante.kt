@@ -465,7 +465,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (escolha != 1 && escolha != 2) return naoEntendeu(s, ctx) { it.diz(TextosDaCasa.menu(ctx.customer.name, listOf(NAO_ENTENDI_O_MENU))) }
         // Número novo com pedido em andamento não monta outro. Quem é conhecido pode, e fica sabendo que são dois.
         limite(ctx)?.let { return menu(s, ctx, loja, listOf(TextosDaCasa.limite(it.orderNumber))) }
-        val outro = emAndamento?.let { TextosDaCasa.outroAberto(it.orderNumber) }
+        val outro = emAndamento?.let { TextosDaCasa.outroAberto(emAndamento(ctx).singleOrNull()?.orderNumber) }
         val outraHora = TextosDaCasa.OUTRA_HORA.takeIf { falaDeOutraHora(dito, loja) }
         val promocao = TextosDaCasa.PROMOCAO.takeIf { emAndamento == null && palavras == EmPalavras.PEDIR && falaDePromocao(dito, loja) }
         val naoAnotei = naoAnotado(s, dito, ctx, loja)

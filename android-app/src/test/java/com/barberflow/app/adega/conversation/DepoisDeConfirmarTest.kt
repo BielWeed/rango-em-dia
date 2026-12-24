@@ -101,9 +101,21 @@ class DepoisDeConfirmarTest {
         }
     }
 
-    /** Quem ainda não pode ter dois pedidos: acrescentar chega à casa. */
+    /** Quem ainda não pode ter dois pedidos: acrescentar chega à casa, e o "1" ensina o caminho. */
     @Test fun primeiroPedidoAbertoQueQuerMaisChegaACasa() {
         for (lugar in lugares) for (fala in listOf("quero mais uma marmita", "manda mais 2 marmitas", "me vê uma coca", "2 marmitas")) assertTrue("$lugar $fala", diz(fala, lugar, novo = true).chamou)
+        val limite = "Seu pedido #14 ainda está em andamento. Como é o primeiro com a gente, o próximo fica liberado quando este terminar. Para acrescentar algo neste, mande *falar com a casa*."
+        for (fala in listOf("1", "quero fazer outro pedido")) diz(fala, OrderStep.MAIN_MENU, novo = true).let { assertTrue("$fala: ${it.fala}", limite in it.fala && !it.chamou) }
+    }
+
+    @Test fun quemPodeFazerOutroSabeQueESeparadoEComoAcrescentar() {
+        for (fala in listOf("1", "quero mais uma marmita")) {
+            val r = diz(fala, OrderStep.MAIN_MENU)
+            assertTrue(r.fala, "Você já tem o pedido #14 em andamento. Este será outro pedido, separado. Para acrescentar algo no #14, mande *falar com a casa*." in r.fala)
+            assertEquals(OrderStep.PEDIDO, r.next.step); assertFalse("sem outra taxa" in r.fala)
+        }
+        val dois = diz("1", OrderStep.MAIN_MENU, abertos = listOf(pedido(Casa()), pedido(Casa(), numero = 15)))
+        assertTrue(dois.fala, "Você já tem pedidos em andamento." in dois.fala && "#1" !in dois.fala)
     }
 
     /** Com dois pedidos na casa, o robô não sabe de qual é o recado, e não diz. */
