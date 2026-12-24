@@ -1075,6 +1075,31 @@ class RestauranteWhatsAppTest {
         }
     }
 
+    /** Quem já pagou e foi cancelado tem dinheiro a receber: qualquer jeito de dizer que pagou avisa, e a cortesia não. */
+    @Test
+    fun `every way of saying the pix was paid before the refusal message warns the house`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        val pagou = listOf("o pix", "a transferência", "o depósito", "o comprovante").flatMap { coisa ->
+            val nome = coisa.drop(2)
+            listOf("fiz $coisa", "mandei $coisa", "enviei $coisa", "passei $coisa", "$nome feito", "$nome enviado", "$coisa já foi")
+        } + listOf(
+            "tá pago", "já tá pago", "está pago", "pago", "paguei", "já paguei", "acabei de pagar", "vou pagar agora", "pagamento feito", "fiz o pagamento",
+            "quero meu dinheiro de volta", "cadê meu dinheiro",
+        )
+        val cortesia = listOf("ok", "obrigado", "tudo bem", "poxa")
+        for (dispensada in listOf(false, true)) for (fala in pagou + cortesia) {
+            // A casa é chamada de novo e manda o recado, sem montar um pedido a cada volta. Os minutos folgam o limite de respostas por hora.
+            now += 120_000L; assertHouseCalled("falar com a casa")
+            now += 2_000L; val antes = event(fala)
+            now += 2_000L; ManualNotifyEcho.record(db, chat, "*Seu pedido #1 foi cancelado.*", now = now, refusal = true)
+            val recado = event("*Seu pedido #1 foi cancelado.*", own = true); avisos.clear()
+            if (dispensada) semNotificacao().recordOwnerSpeechOfStaleBatch(batch(antes, recado)) else processor().process(batch(antes, recado))
+            assertFalse(fala, isWaitingForStoreNow(db, chat))
+            val motivos = avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo }
+            assertEquals("$fala, dispensada=$dispensada", if (fala in cortesia) emptyList() else listOf(AttentionReason.HUMAN), motivos)
+        }
+    }
+
     @Test
     fun `refusal message seen with the listener down ends the wait but not with the robot off`() = runBlocking<Unit> {
         pedidoEsperandoACasa()

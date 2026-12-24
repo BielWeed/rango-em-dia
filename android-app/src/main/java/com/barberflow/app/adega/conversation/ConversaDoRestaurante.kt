@@ -1240,9 +1240,15 @@ private val PAGOU = Regex(
     "\\b((ja )?(transferi|depositei)|(ja )?(fiz|mandei|feito)\\b.*\\b(pix|dinheiro|valor|transferencia|deposito)" +
         "|ja (fiz|mandei)(?!.*\\b(localizacao|endereco|pedido|mensagem|nome|rua|numero)\\b)|paguei|comprovante)\\b",
 )
-/** Dito logo antes do recado de cancelamento, a casa ainda precisa ler: queixa, ou dinheiro que já saiu da conta dele. */
-internal fun queixaOuPagamento(normalizado: String): Boolean = naoPodeSumir(normalizado) || PAGOU.containsMatchIn(normalizado)
 private val FALA_DE_PIX = Regex("\\b(pix|pag(uei|o|amento)|comprovante|dinheiro|transfer\\w*|fiz)\\b")
+/** Pagar em qualquer forma: "tá pago", "acabei de pagar", "pagamos", "o depósito". */
+private val PAGAR = Regex("\\bpag(?!in|od)\\w+|\\bdeposit\\w+")
+/**
+ * Dito perto do recado de cancelamento, a casa ainda precisa ler: queixa, ou dinheiro que pode ter saído da conta dele. Mais larga que [PAGOU]
+ * de propósito: aqui um aviso a mais custa pouco, e um a menos custa o dinheiro do cliente.
+ */
+internal fun queixaOuPagamento(normalizado: String): Boolean = naoPodeSumir(normalizado) || cobraDinheiro(normalizado) ||
+    PAGOU.containsMatchIn(normalizado) || FALA_DE_PIX.containsMatchIn(normalizado) || PAGAR.containsMatchIn(normalizado)
 private const val SIM_REPETIDO_MS = 60_000L
 private const val RESPOSTA_AO_CANCELAMENTO_MS = 2 * 3_600_000L
 private const val PARTE_DO_ENDERECO = "(?:n|n[º°o]|num|numero|casa|ap|apt|apto|apartamento|bloco|bl)[ .:]*\\d{1,5} ?[a-z]?"
