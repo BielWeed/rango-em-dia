@@ -4,7 +4,7 @@ import com.barberflow.app.cardapio.Recebimento
 
 /**
  * Fila do pedido: novo → aceito → saiu → entregue; cancelar vale até antes de entregar.
- * Entregue e cancelado são finais (v1 não desfaz).
+ * Entregue e cancelado são finais. Só o entregue por engano volta, no mesmo dia da casa, por `OrderStore.voltarParaAFila`.
  */
 enum class OrderStatus {
     NEW, ACCEPTED, OUT_FOR_DELIVERY, DELIVERED, CANCELLED;

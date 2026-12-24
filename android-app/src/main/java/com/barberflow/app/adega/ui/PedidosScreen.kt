@@ -320,6 +320,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     var rejectCandidateId by rememberSaveable { mutableStateOf<String?>(null) }
     var rejectCandidateNumber by rememberSaveable { mutableIntStateOf(0) }
     var showCloseDialog by rememberSaveable { mutableStateOf(false) }
+    var janelaDaPausa by rememberSaveable { mutableStateOf(false) }
     var encerrarAntigos by rememberSaveable { mutableStateOf(false) }
     var showPauseDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -332,6 +333,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         ) {
             showCloseDialog = false
         }
+        if (janelaDaPausa != (situacao == SituacaoNaTela.PAUSADA)) showCloseDialog = false
         if (showPauseDialog && situacao != SituacaoNaTela.ABERTA) {
             showPauseDialog = false
         }
@@ -429,7 +431,10 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     when (estadoCasa?.situacao) {
                         SituacaoNaTela.ABERTA,
                         SituacaoNaTela.PAUSADA,
-                        SituacaoNaTela.FORA_DO_HORARIO -> showCloseDialog = true
+                        SituacaoNaTela.FORA_DO_HORARIO -> {
+                            janelaDaPausa = estadoCasa?.situacao == SituacaoNaTela.PAUSADA
+                            showCloseDialog = true
+                        }
                         SituacaoNaTela.FECHADA_PELA_CASA -> abrirCasa()
                         SituacaoNaTela.SEM_CARDAPIO,
                         SituacaoNaTela.CARDAPIO_ESTRAGADO,
@@ -767,7 +772,9 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         )
     }
 
-    if (showCloseDialog && estadoCasa?.situacao == SituacaoNaTela.PAUSADA) {
+    // A pausa que vence com a janela aberta a fecha: trocar os botões no lugar faria "Voltar a receber" virar "Só hoje, até as 6h".
+    val janelaValida = showCloseDialog && janelaDaPausa == (estadoCasa?.situacao == SituacaoNaTela.PAUSADA)
+    if (janelaValida && janelaDaPausa) {
         DialogoOpcoesCasa(
             titulo = "Pedidos pausados",
             descricao = "O robô não está recebendo pedidos.",
@@ -782,7 +789,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             habilitado = !host.busy,
             onCancelar = { showCloseDialog = false },
         )
-    } else if (showCloseDialog) {
+    } else if (janelaValida) {
         DialogoOpcoesCasa(
             titulo = "Fechar a casa?",
             descricao = "O robô para de receber pedidos.",

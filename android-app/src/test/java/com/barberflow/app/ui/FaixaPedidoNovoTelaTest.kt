@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.getOrNull
 import com.barberflow.app.operationalNowEpochMs
 import com.barberflow.app.testOrderEntity
 import com.barberflow.app.ui.shell.AppNavigationState
+import com.barberflow.app.ui.shell.MainTab
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -40,6 +41,8 @@ class FaixaPedidoNovoTelaTest : ShellHarness() {
     @After
     fun restaurarRelogio() {
         operationalNowEpochMs = System::currentTimeMillis
+        ShellTestActivity.avisoTocado = 0
+        ShellTestActivity.abaDoAviso = null
     }
 
     private fun ShellTestActivity.selectedBarTab(): String? = roots(this).flatMap { it.walk().toList() }
@@ -168,6 +171,26 @@ class FaixaPedidoNovoTelaTest : ShellHarness() {
         activity.click("Ver")
         assertEquals("Pedidos", activity.selectedBarTab())
         activity.doesNotShow("Chegou pedido novo")
+    }
+
+    @Test
+    fun `pedido que chega com o app fora da tela acende a faixa quando ela volta por outra notificacao`() {
+        val activity = launch(AppNavigationState())
+        assertEquals("Pedidos", activity.selectedBarTab())
+        relogio = 101_000L
+        controller!!.pause()
+
+        relogio = 102_000L
+        runBlocking { db.orders().insertOrder(testOrderEntity("ped-1", orderNumber = 1, status = "NEW", createdAt = 102_000L)) }
+        relogio = 105_000L
+        ShellTestActivity.abaDoAviso = MainTab.CLIENTES
+        ShellTestActivity.avisoTocado += 1
+        controller!!.resume()
+        activity.shows("Nenhum cliente ainda", "Chegou pedido novo")
+
+        // Com o app fechado de vez a marca vale igual: ela fica guardada no aparelho.
+        val reaberto = relaunch(AppNavigationState())
+        reaberto.shows("Nenhum cliente ainda", "Chegou pedido novo")
     }
 
     @Test

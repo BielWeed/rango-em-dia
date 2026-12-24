@@ -262,7 +262,7 @@ internal fun rotuloDeAceitar(mandaParaCozinha: Boolean): String = if (mandaParaC
 
 /**
  * O botão grande da folha troca de "Saiu para entrega" para "Entregue" no mesmo lugar, em milissegundos: o segundo toque da pressa
- * encerraria o pedido, sem volta.
+ * encerraria o pedido por engano.
  */
 internal fun toqueRepetido(agora: Long, mudouEm: Long?): Boolean = mudouEm != null && agora - mudouEm in 0 until 800
 

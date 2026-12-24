@@ -259,8 +259,14 @@ internal fun OperationalApp(
     var nav by rememberSaveable(stateSaver = AppNavigationState.Saver) {
         mutableStateOf(initialState ?: AppNavigationState.Initial)
     }
-    // Hora em que a aba Pedidos saiu da tela pela última vez; na abertura (Pedidos é a tela inicial) começa em "agora".
-    var pedidosVistoEm by rememberSaveable { mutableLongStateOf(operationalNowEpochMs()) }
+    // Hora em que a aba Pedidos esteve na tela pela última vez. Guardada no aparelho: o pedido pode chegar com o app fechado.
+    val vistos = remember(appContext) { appContext.getSharedPreferences("pedidos_vistos", Context.MODE_PRIVATE) }
+    var pedidosVistoEm by remember { mutableLongStateOf(operationalNowEpochMs().let { agora -> minOf(vistos.getLong("em", agora), agora) }) }
+    fun marcarPedidosVistos() {
+        if (nav.destination != Destination.Tab(MainTab.PEDIDOS)) return
+        pedidosVistoEm = operationalNowEpochMs()
+        vistos.edit().putLong("em", pedidosVistoEm).apply()
+    }
     if (dbReadFailed) {
         DatabaseReadErrorScreen(onRetry = { dbReadFailed = false; dbRetry += 1 })
         return
@@ -393,11 +399,18 @@ internal fun OperationalApp(
     // Trocar de lugar limpa o aviso da tela anterior (como a troca de aba sempre fez).
     val go: (AppNavigationState) -> Unit = { next ->
         // Enquanto Pedidos está aberta tudo conta como visto; a marca fixa no instante em que ela sai da tela.
-        if (nav.destination == Destination.Tab(MainTab.PEDIDOS) &&
-            next.destination != Destination.Tab(MainTab.PEDIDOS)
-        ) {
-            pedidosVistoEm = operationalNowEpochMs()
-        }
+        marcarPedidosVistos()
+        nav = next
+        clearFeedback()
+    }
+    // Aplicativo saindo da tela com Pedidos aberta: o que chegar daqui em diante ninguém viu.
+    DisposableEffect(hostLifecycleOwner) {
+        val aoPausar = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_PAUSE) marcarPedidosVistos() }
+        hostLifecycleOwner.lifecycle.addObserver(aoPausar)
+        onDispose { hostLifecycleOwner.lifecycle.removeObserver(aoPausar) }
+    }
+    // Aberto por uma notificação, o app volta direto em outra tela: passar por Pedidos no caminho não é ter visto os pedidos.
+    val abrirPeloAviso: (AppNavigationState) -> Unit = { next ->
         nav = next
         clearFeedback()
     }
@@ -406,28 +419,28 @@ internal fun OperationalApp(
     LaunchedEffect(openUpdatesRequest) {
         if (openUpdatesRequest > handledOpenUpdatesRequest) {
             handledOpenUpdatesRequest = openUpdatesRequest
-            go(nav.navigate(Destination.InstalacaoItem(InstallItem.ATUALIZACOES)))
+            abrirPeloAviso(nav.navigate(Destination.InstalacaoItem(InstallItem.ATUALIZACOES)))
         }
     }
     var handledOpenActivationRequest by remember { mutableIntStateOf(0) }
     LaunchedEffect(openActivationRequest) {
         if (openActivationRequest > handledOpenActivationRequest) {
             handledOpenActivationRequest = openActivationRequest
-            go(nav.navigate(Destination.InstalacaoItem(InstallItem.ATIVACAO)))
+            abrirPeloAviso(nav.navigate(Destination.InstalacaoItem(InstallItem.ATIVACAO)))
         }
     }
     var handledOpenRoboGuiaRequest by remember { mutableIntStateOf(0) }
     LaunchedEffect(openRoboGuiaRequest) {
         if (openRoboGuiaRequest > handledOpenRoboGuiaRequest) {
             handledOpenRoboGuiaRequest = openRoboGuiaRequest
-            go(nav.navigate(Destination.RoboGuia))
+            abrirPeloAviso(nav.navigate(Destination.RoboGuia))
         }
     }
     var handledOpenBateriaRequest by remember { mutableIntStateOf(0) }
     LaunchedEffect(openBateriaRequest) {
         if (openBateriaRequest > handledOpenBateriaRequest) {
             handledOpenBateriaRequest = openBateriaRequest
-            go(nav.navigate(Destination.Bateria))
+            abrirPeloAviso(nav.navigate(Destination.Bateria))
         }
     }
     // Toque na notificação de cliente ou de pedido (MainActivity): abre a aba pedida, uma vez por toque.
@@ -436,7 +449,7 @@ internal fun OperationalApp(
         if (openTabRequest > handledOpenTabRequest) {
             handledOpenTabRequest = openTabRequest
             val tab = openTab
-            if (tab != null) go(nav.navigate(Destination.Tab(tab)))
+            if (tab != null) abrirPeloAviso(nav.navigate(Destination.Tab(tab)))
         }
     }
     val navigate: (Destination) -> Unit = { go(nav.navigate(it)) }

@@ -10,6 +10,8 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.LocalConfiguration
@@ -74,10 +76,10 @@ class ShellTestActivity : ComponentActivity() {
                     LocalConfiguration provides scaledConfig,
                     LocalDensity provides Density(currentDensity.density, scale),
                 ) {
-                    BarberTheme { OperationalApp(db, initialState = initial) }
+                    BarberTheme { OperationalApp(db, initialState = initial, openTabRequest = avisoTocado, openTab = abaDoAviso) }
                 }
             } else {
-                BarberTheme { OperationalApp(db, initialState = initial) }
+                BarberTheme { OperationalApp(db, initialState = initial, openTabRequest = avisoTocado, openTab = abaDoAviso) }
             }
         }
     }
@@ -85,6 +87,10 @@ class ShellTestActivity : ComponentActivity() {
         var database: AppDatabase? = null
         var initial: AppNavigationState? = null
         var fontScale: Float? = null
+
+        /** Toque numa notificação que abre uma aba: some 1 aqui, como faz a MainActivity. */
+        var avisoTocado by androidx.compose.runtime.mutableIntStateOf(0)
+        var abaDoAviso: MainTab? = null
     }
 }
 

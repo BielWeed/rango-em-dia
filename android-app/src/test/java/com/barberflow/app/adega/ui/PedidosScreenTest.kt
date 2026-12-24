@@ -599,7 +599,7 @@ class PedidosScreenTest : ShellHarness() {
 
         activity.click("Recusar")
         activity.shows("Recusar o pedido #1?", "Acabou um item", "Cozinha cheia", "Não entregamos nesse endereço", "Outro motivo", "Sem avisar o cliente", "Voltar")
-        activity.shows("Ao escolher o motivo, o pedido é cancelado na hora e não volta. Depois o WhatsApp abre com o recado pronto.")
+        activity.shows("Ao escolher, o pedido é cancelado na hora e não volta. Se escolher um motivo, o WhatsApp abre com o recado pronto.")
 
         // Enquanto não confirmar no diálogo, o pedido permanece NEW no banco.
         assertEquals(OrderStatus.NEW, runBlocking { OrderStore(db).order(created.order.id)?.order?.status })
@@ -1054,6 +1054,21 @@ class PedidosScreenTest : ShellHarness() {
         activity.shows("Tirar os 45 min a mais"); activity.click("Tirar os 45 min a mais")
         awaitDb({ db.restaurante().casa()?.atrasoMinutes }) { it == 0 }
         assertEquals(normal.entrega, runBlocking { lojaRepo.loja("cli-ana", fixedNow) }.entrega)
+    }
+
+    @Test
+    fun `pause that ends with its window open closes the window instead of offering to close the house`() {
+        runBlocking { RoomCasaRepository(db).pausar(java.time.Instant.ofEpochMilli(fixedNow + 30L * 60_000L)) }
+        val activity = launch(null)
+        activity.shows("Pedidos pausados")
+        activity.click("Pedidos pausados")
+        activity.shows("Fechar até eu abrir")
+
+        runBlocking { RoomCasaRepository(db).voltarDaPausa() }
+        activity.shows("Casa aberta")
+        activity.doesNotShow("Fechar até eu abrir", "Fechar a casa?", "Só hoje, até as 6h")
+        activity.click("Casa aberta")
+        activity.shows("Fechar a casa?", "Só hoje, até as 6h")
     }
 
     @Test
