@@ -1059,9 +1059,11 @@ class PedidosScreenTest : ShellHarness() {
 
         activity.click("+15 min")
         awaitDb({ db.restaurante().casa()?.atrasoMinutes }) { it == 15 }
-        activity.shows("Prazo com 15 min a mais até o fim deste horário.", "Tirar os 15 min a mais")
+        activity.shows("Pedidos novos com 15 min a mais até o fim deste horário.", "Tirar os 15 min a mais"); activity.doesNotShow("Quem já pediu")
+        runBlocking { createAnaCashOrder() }; activity.shows("Ana Paula")
         activity.click("+30 min")
         awaitDb({ db.restaurante().casa()?.atrasoMinutes }) { it == 45 }
+        activity.shows("Pedidos novos com 45 min a mais até o fim deste horário. Quem já pediu continua com a hora que recebeu.")
         val apertada = runBlocking { lojaRepo.loja("cli-ana", fixedNow) }
         assertEquals(normal.entrega?.comAtraso(45), apertada.entrega); assertEquals(normal.retirada?.comAtraso(45), apertada.retirada)
         val fim = runBlocking { db.restaurante().casa()?.atrasoAte }!!

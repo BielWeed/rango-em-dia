@@ -287,7 +287,13 @@ class OrderPresentationTest {
         assertEquals("ATRASADO: prometido até 22:20", late.promise); assertEquals(true, late.late)
         val cedo = o.copy(order = o.order.copy(previsaoDe = epochMs(thursday, 21, 50)))
         assertEquals("Prometido entre 21:50 e 22:20", orderCardModel(cedo, epochMs(thursday, 21, 0), zone).promise)
-        assertNull("já saiu", orderCardModel(o.copy(order = o.order.copy(status = OrderStatus.OUT_FOR_DELIVERY)), epochMs(thursday, 23, 0), zone).promise)
+        val naRua = o.copy(order = cedo.order.copy(status = OrderStatus.OUT_FOR_DELIVERY))
+        for (minuto in listOf(0, 20)) assertNull("na rua, no prazo", orderCardModel(naRua, epochMs(thursday, 22, minuto), zone).promise)
+        val vencido = orderCardModel(naRua, epochMs(thursday, 22, 21), zone)
+        assertEquals("Prometido até 22h20. Já chegou?", vencido.promise); assertEquals("cor normal, sem ATRASADO", false, vencido.late)
+        assertNull("retirada pronta espera o cliente", orderCardModel(naRua.copy(order = naRua.order.copy(recebimento = Recebimento.RETIRADA)), epochMs(thursday, 23, 0), zone).promise)
+        assertNull("entregue", orderCardModel(naRua.copy(order = naRua.order.copy(status = OrderStatus.DELIVERED)), epochMs(thursday, 23, 0), zone).promise)
+        assertNull("pedido antigo, sem previsão", orderCardModel(naRua.copy(order = naRua.order.copy(previsaoAte = null)), epochMs(thursday, 23, 0), zone).promise)
         assertNull(orderCardModel(base, epochMs(thursday, 21, 40), zone).note)
     }
 

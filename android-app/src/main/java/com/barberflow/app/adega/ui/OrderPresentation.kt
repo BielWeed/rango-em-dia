@@ -18,6 +18,7 @@ import com.barberflow.app.clientesconversas.formatDiaMesCurto
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.cardapio.ParteDoPreparo
 import com.barberflow.app.cardapio.Recebimento
+import com.barberflow.app.cardapio.hora
 import com.barberflow.app.cardapio.preparoDaLinha
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.data.HandoffRow
@@ -120,7 +121,7 @@ internal data class OrderCardModel(
     val actions: List<OrderAction>,
     /** O que o cliente escreveu ("cortar em 12"). Vai em destaque: é o que mais se perde na correria. */
     val note: String? = null,
-    /** "Prometido até 12:25", só com o pedido em andamento. */
+    /** "Prometido até 12:25" até sair; na rua, só depois da hora: "Prometido até 12h25. Já chegou?". */
     val promise: String? = null,
     val late: Boolean = false,
 ) {
@@ -239,6 +240,9 @@ internal fun orderCardModel(
 
     val until = o.previsaoAte?.takeIf { o.status == OrderStatus.NEW || o.status == OrderStatus.ACCEPTED }
     val late = until != null && nowEpochMs > until
+    // O entregador já saiu: não é atraso da cozinha, é a casa lembrar de conferir e tocar em "Entregue".
+    val jaChegou = o.previsaoAte?.takeIf { o.status == OrderStatus.OUT_FOR_DELIVERY && !o.isPickup && nowEpochMs > it }
+        ?.let { "Prometido até ${hora(Instant.ofEpochMilli(it), zone)}. Já chegou?" }
 
     return OrderCardModel(
         orderId = o.id,
@@ -257,7 +261,7 @@ internal fun orderCardModel(
             // Pedido feito às 8h para as 11h: sem o começo da faixa, a cozinha acharia que é para agora.
             val from = o.previsaoDe?.takeIf { de -> de < it && !late }
             (if (late) "ATRASADO: prometido " else "Prometido ") + (if (from == null) "até " else "entre ${formatClockTime(from, zone)} e ") + formatClockTime(it, zone)
-        },
+        } ?: jaChegou,
         late = late,
     )
 }

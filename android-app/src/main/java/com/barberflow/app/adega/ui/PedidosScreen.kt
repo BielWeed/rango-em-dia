@@ -567,7 +567,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                         if (!host.busy) host.execute {
                             finishDespiteRotation {
                                 val ficou = casaRepo.atrasar(minutos, Instant.ofEpochMilli(pedidosNowEpochMs())) ?: throw FeedbackNotice("O horário acabou agora: o prazo não mudou.")
-                                "Prazo com $ficou min a mais até o fim deste horário."
+                                "Pedidos novos com $ficou min a mais até o fim deste horário." + if (orders.any { it.status.isOpen }) " Quem já pediu continua com a hora que recebeu." else ""
                             }
                         }
                     },
