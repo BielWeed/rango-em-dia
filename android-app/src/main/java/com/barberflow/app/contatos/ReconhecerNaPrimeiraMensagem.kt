@@ -646,17 +646,22 @@ internal suspend fun lerAgendaParaReconhecer(db: AppDatabase, id: String, label:
     }
 }
 
-/** O que a agenda já respondeu sobre a cozinha, por nome e telefone: a agenda não é lida de novo a cada mensagem. Só na memória. */
-private object CozinhaNaAgenda {
+/**
+ * Quem a agenda disse há pouco que NÃO é a cozinha: assim ela não é lida a cada mensagem de cliente. O "é a cozinha" nunca fica guardado,
+ * porque cala: a dona salva outra pessoa com o mesmo nome, e a resposta velha deixaria essa cliente sem atendimento. Só na memória.
+ */
+private object NaoEhCozinha {
+    private const val VALE_MS = 10L * 60_000L
     private var fonte: ContatosFonte? = null
-    private val vistos = mutableMapOf<Pair<String, String>, Boolean>()
+    private val desde = mutableMapOf<Pair<String, String>, Long>()
 
-    @Synchronized fun lembrar(de: ContatosFonte, chave: Pair<String, String>): Boolean? = vistos[chave].takeIf { fonte === de }
+    @Synchronized fun vale(de: ContatosFonte, chave: Pair<String, String>, agora: Long): Boolean =
+        fonte === de && desde[chave]?.let { agora - it in 0L until VALE_MS } == true
 
-    @Synchronized fun guardar(de: ContatosFonte, chave: Pair<String, String>, ehCozinha: Boolean) {
-        if (fonte !== de || vistos.size >= 500) vistos.clear()
+    @Synchronized fun guardar(de: ContatosFonte, chave: Pair<String, String>, agora: Long) {
+        if (fonte !== de || desde.size >= 500) desde.clear()
         fonte = de
-        vistos[chave] = ehCozinha
+        desde[chave] = agora
     }
 }
 
@@ -664,11 +669,11 @@ private object CozinhaNaAgenda {
  * Notificação sem telefone (contato salvo com `@lid`): o nome corresponde a um único contato, e o telefone dele é o da cozinha? Sem
  * permissão, leitura falhada, rótulo que não serve ou nome repetido na agenda devolve falso, para nunca calar um cliente por engano.
  */
-internal suspend fun ehCozinhaNosContatos(label: String, telefoneDaCozinha: String): Boolean {
+internal suspend fun ehCozinhaNosContatos(label: String, telefoneDaCozinha: String, agora: Long): Boolean {
     val fonte = FonteDeContatos.atual ?: return false
     if (!isMatchableLabel(label)) return false
     val chave = contactNameKey(label)
-    CozinhaNaAgenda.lembrar(fonte, chave to telefoneDaCozinha)?.let { return it }
+    if (NaoEhCozinha.vale(fonte, chave to telefoneDaCozinha, agora)) return false
     val leitura = try {
         fonte.ler()
     } catch (cancelado: CancellationException) {
@@ -679,7 +684,7 @@ internal suspend fun ehCozinhaNosContatos(label: String, telefoneDaCozinha: Stri
     // Sem permissão ou com falha não fica guardado: a dona pode liberar os contatos daqui a pouco.
     val lidos = leitura as? LeituraContatos.Lidos ?: return false
     val ehCozinha = contatosConfirmamCliente(lidos.contatos.filter { contactNameKey(it.nome) == chave }, telefoneDaCozinha)
-    CozinhaNaAgenda.guardar(fonte, chave to telefoneDaCozinha, ehCozinha)
+    if (!ehCozinha) NaoEhCozinha.guardar(fonte, chave to telefoneDaCozinha, agora)
     return ehCozinha
 }
 

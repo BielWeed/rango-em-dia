@@ -239,9 +239,9 @@ class CozinhaForaDoRoboTest {
         assertEquals(1, fake.sent.size)
     }
 
-    /** A cozinheira já tinha escrito antes de a dona cadastrar o telefone: a agenda responde uma vez, e a resposta fica guardada. */
+    /** A cozinheira já tinha escrito antes de a dona cadastrar o telefone. Depois a dona salva outra pessoa com o mesmo nome. */
     @Test
-    fun `kitchen that had already talked to the robot is recognized and the address book is read once`() = runBlocking<Unit> {
+    fun `kitchen that had already talked is recognized and a namesake added later is served`() = runBlocking<Unit> {
         fonte.leitura = LeituraContatos.Lidos(contatos = listOf(contato(1L, "Dona Cida", "+55 34 99999-1111")), truncado = false)
         db.dao().saveMessagingBinding(
             MessagingBindingEntity(
@@ -254,9 +254,25 @@ class CozinhaForaDoRoboTest {
             ),
         )
 
-        repeat(3) { assertNull(processor().process(lote(chatCozinha, "Dona Cida", detectedPhone = null))) }
+        repeat(2) { assertNull(processor().process(lote(chatCozinha, "Dona Cida", detectedPhone = null))) }
         assertTrue("cozinha fica em silêncio", fake.sent.isEmpty())
+
+        fonte.leitura = LeituraContatos.Lidos(
+            contatos = listOf(contato(1L, "Dona Cida", "+55 34 99999-1111"), contato(2L, "Dona Cida", "+55 34 97777-3333")),
+            truncado = false,
+        )
+        assertEquals("na dúvida, atende", SendResult.Sent, processor().process(lote(chatCliente, "Dona Cida", detectedPhone = null)))
+    }
+
+    /** Cliente comum sem telefone na notificação nem no cadastro: a agenda é lida de novo só depois de 10 minutos. */
+    @Test
+    fun `address book is not read at every message of a customer without phone`() = runBlocking<Unit> {
+        fonte.leitura = LeituraContatos.Lidos(contatos = listOf(contato(1L, "Dona Cida", "+55 34 99999-1111")), truncado = false)
+        repeat(3) { processor().process(lote(chatCliente, "Carla Nunes", detectedPhone = null)) }
         assertEquals(1, fonte.chamadas)
+        now += 11 * 60_000L
+        processor().process(lote(chatCliente, "Carla Nunes", detectedPhone = null))
+        assertEquals(2, fonte.chamadas)
     }
 
     @Test

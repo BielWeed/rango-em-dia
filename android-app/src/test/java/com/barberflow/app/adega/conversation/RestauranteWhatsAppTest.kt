@@ -1543,7 +1543,7 @@ class RestauranteWhatsAppTest {
         // Consulta a situação (passo MAIN_MENU, carrinho vazio) e agradece / reage / elogia.
         assertEquals(SendResult.Sent, say("meu pedido"))
         val antesSilencio = fake.sent.size
-        for (fala in listOf("obrigado", "👍", "👍🏽", "❤️", "chegou, tava uma delicia", "chegou quentinha 😋", "obrigada, boa noite!", "muito bom", "adorei")) {
+        for (fala in listOf("obrigado", "👍", "👍🏽", "❤️", "chegou, tava uma delicia", "chegou quentinha 😋", "obrigada, boa noite!", "obrigado pela comida", "muito bom", "adorei")) {
             assertNull("deveria calar em MAIN_MENU: $fala", say(fala))
         }
         assertNull("figurinha depois da entrega cala", say("💟 Figurinha", mediaKind = MediaKind.STICKER))
@@ -1597,6 +1597,7 @@ class RestauranteWhatsAppTest {
         // "Entregue" marcado por engano, emoji de quem não gostou e pedido novo ("quentinha" é também o nome do prato) também têm resposta.
         val precisamDeResposta = listOf(
             "nao tava bom", "chegou certinho?", "chegou 1", "estou aguardando", "aguardando", "nada bom", "😡", "👎", "chegou 👎", "uma quentinha", "boa noite pessoal",
+            "uma quentinha, obrigada", "ok, uma quentinha", "ok, e o pedido", "valeu, e a entrega", "quentinha, valeu", "chegou :/",
         )
         for (naoElogio in precisamDeResposta) {
             assertEquals("não pode calar: $naoElogio", SendResult.Sent, say(naoElogio))

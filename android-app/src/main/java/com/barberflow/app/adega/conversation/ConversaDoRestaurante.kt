@@ -665,6 +665,12 @@ private val ELOGIO_APOIO = setOf(
     "mesmo", "viu", "pessoal", "galera", "gente", "comida", "pedido", "entrega", "rapido", "rapida", "rapidinho",
     "certa", "quentinha", "quentinho", "pelo", "pela", "atendimento", "voces", "vcs", "deus", "abencoe", "dia", "tarde", "noite",
 )
+/** "Uma quentinha, obrigada" é compra, e "ok, e o pedido" é cobrança: com estas palavras, só agradecer não basta para calar. */
+private val COISA_PEDIDA = Regex("(pedido|entrega|comida|quentinh[oa])")
+private val PEDE_OU_COBRA = Regex("\\b(uma?|e o|e a) (pedido|entrega|comida|quentinh[oa])\\b")
+private val OBRIGADO_POR = Regex("\\bpel[oa] (pedido|entrega|comida|quentinh[oa])\\b")
+private val SO_AGRADECE = Regex("(certo|obrigad[oa]|brigad[oa]|obg|valeu|vlw|agradec(o|emos)|ok|okay|blz|beleza|joia|combinado|tchau|amem)")
+private val CARINHA_RUIM = Regex("[:=;][-']?[(/|\\[\\\\]")
 private val PARTE_DO_DIA = setOf("dia", "tarde", "noite")
 /** Emoji que não está aqui (👎, 😡, 😢) pode ser reclamação: nunca é calado. */
 private val EMOJI_DE_AGRADO = setOf(
@@ -676,13 +682,17 @@ private fun acompanhaEmoji(cp: Int) = cp == 0xFE0F || cp == 0x200D || cp in 0x1F
 
 /** "Obrigada", "👍" ou elogio curto depois da entrega, de lista fechada: reclamação, pergunta, número e o que não se reconhece vencem. */
 internal fun agradeceOuElogia(original: String, normalizado: String): Boolean {
-    if ('?' in original || ":(" in original || original.any { it.isDigit() }) return false
+    if ('?' in original || CARINHA_RUIM.containsMatchIn(original) || original.any { it.isDigit() }) return false
     if (SAUDACAO.matches(normalizado) || reclama(normalizado) || cobraDinheiro(normalizado) || falaDeAlergia(normalizado)) return false
     val emojis = original.codePoints().toArray().filter { it >= 0x2100 && !Character.isLetterOrDigit(it) && !acompanhaEmoji(it) }
     if (emojis.any { it !in EMOJI_DE_AGRADO }) return false
     val palavras = normalizado.split(Regex("\\s+")).map { p -> p.filter { it.isLetterOrDigit() } }.filter { it.isNotEmpty() }
     if (palavras.isEmpty()) return emojis.isNotEmpty()
     // "Boa noite pessoal" é começo de conversa, e não "boa" de elogio.
+    val frase = palavras.joinToString(" ")
+    if (PEDE_OU_COBRA.containsMatchIn(frase)) return false
+    if (palavras.any { COISA_PEDIDA.matches(it) } && !OBRIGADO_POR.containsMatchIn(frase) &&
+        palavras.none { ELOGIO_NUCLEO.matches(it) && !SO_AGRADECE.matches(it) }) return false
     val nucleo = palavras.any { ELOGIO_NUCLEO.matches(it) && !((it == "bom" || it == "boa") && palavras.any { p -> p in PARTE_DO_DIA }) }
     return palavras.size <= MAX_PALAVRAS_ELOGIO && nucleo && palavras.all { ELOGIO_NUCLEO.matches(it) || it in ELOGIO_APOIO }
 }

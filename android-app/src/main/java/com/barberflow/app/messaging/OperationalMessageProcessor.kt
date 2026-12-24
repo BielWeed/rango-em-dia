@@ -1467,7 +1467,7 @@ class OperationalMessageProcessor(
             ?: existingBinding?.detectedPhone?.trim()?.takeIf { it.isNotEmpty() }
             ?: existingBinding?.clientId?.let { db.dao().client(it) }?.takeIf { it.anonymizedAt == null }?.phone?.trim()?.takeIf { it.isNotEmpty() }
         if (telefone != null) return phonesMatchForComparison(telefoneDaCozinha, telefone)
-        return hasRoutableInbound && wasEnabled && ehCozinhaNosContatos(batch.displayLabel, telefoneDaCozinha)
+        return hasRoutableInbound && wasEnabled && ehCozinhaNosContatos(batch.displayLabel, telefoneDaCozinha, now())
     }
 
     private suspend fun hasPendingReplyOutbox(conversationId: String, outboxId: String): Boolean =
