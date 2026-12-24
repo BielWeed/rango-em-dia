@@ -2097,12 +2097,13 @@ class OperationalMessageProcessor(
         currentTime: Long,
     ) = try {
         gravarFalaDaCasa(conversationId, displayLabel, events, currentTime, encerraEspera = true)
-    } catch (_: EsperaNaoEncerrada) {
+    } catch (defeito: EsperaNaoEncerrada) {
         // Defeito só desta conversa (o carrinho dela não se lê): grava a fala, e o cliente segue na lista de quem espera a casa.
+        settings?.recordTurnError(defeito.causa.javaClass.simpleName, ErroNaConversa.ponto(defeito.causa), "encerrar a espera")
         gravarFalaDaCasa(conversationId, displayLabel, events, currentTime, encerraEspera = false)
     }
 
-    private class EsperaNaoEncerrada(causa: Throwable) : Exception(causa)
+    private class EsperaNaoEncerrada(val causa: Throwable) : Exception(causa)
 
     private suspend fun gravarFalaDaCasa(
         conversationId: String,

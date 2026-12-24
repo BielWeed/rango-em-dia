@@ -1151,9 +1151,19 @@ class RestauranteWhatsAppTest {
         val comDefeito = object : InboundConversationEngine by ProductionOrderEngine {
             override suspend fun anotaSemResponder(db: AppDatabase, conversationId: String, clientId: String, body: String, mediaKind: MediaKind, now: Long) = error("defeito")
         }
-        OperationalMessageProcessor(db, fake, { true }, { now }, conversationEngine = comDefeito, onOwnerNotice = { avisos += it })
-            .recordOwnerSpeechOfStaleBatch(batch(antes, casaRecusa()))
+        val settings = MessagingSettings(context).apply { clearLocalData(); operationalEnabled = true; paused = false; setListenerConnected(true) }
+        val errosAntes = RobotDiary(context).events().count { it.type.startsWith(RobotDiary.ERRO_NA_CONVERSA) }
+        try {
+            OperationalMessageProcessor(db, fake, { true }, { now }, settings = settings, conversationEngine = comDefeito, onOwnerNotice = { avisos += it })
+                .recordOwnerSpeechOfStaleBatch(batch(antes, casaRecusa()))
+            assertTrue("o robô segue ligado", settings.operationalEnabled); assertFalse(settings.paused)
+        } finally {
+            settings.clearLocalData()
+        }
         assertTrue("continua na lista de quem espera a casa", isWaitingForStoreNow(db, chat)); assertTrue(avisos.isEmpty())
+        val erros = RobotDiary(context).events().map { it.type }.filter { it.startsWith(RobotDiary.ERRO_NA_CONVERSA) }
+        assertEquals("o defeito fica no diário", errosAntes + 1, erros.size)
+        assertTrue(erros.last(), Regex(".*IllegalStateException em \\w+\\.kt:\\d+, ao encerrar a espera").matches(erros.last()))
     }
 
     @Test
