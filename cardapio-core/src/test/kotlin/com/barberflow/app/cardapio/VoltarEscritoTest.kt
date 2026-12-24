@@ -22,7 +22,7 @@ class VoltarEscritoTest {
         val porcao = Conversa(sushi).comeca().escolhe("Sushi")
         assertEquals(Tela.QUANTAS, porcao.m.tela)
         assertEquals(
-            "*Sushi, 4 unidades: quantas vezes?*\n\nO número 1 já leva Sushi, 4 unidades, R$ 18,00.\nMande um número de 1 a $QUANTIDADE_MAXIMA, ou *voltar*.\n0 Menu principal",
+            "*Sushi, 4 unidades: quantas vezes?*\n\nCada vez é: *Sushi, 4 unidades*, R$ 18,00.\nMande um número de 1 a $QUANTIDADE_MAXIMA, ou *voltar*.\n0 Menu principal",
             porcao.texto,
         )
 

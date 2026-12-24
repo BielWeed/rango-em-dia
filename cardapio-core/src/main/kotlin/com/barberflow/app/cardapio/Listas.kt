@@ -183,7 +183,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         Tela.CARRINHO -> carrinho(m)
         Tela.QUAL_LINHA -> qualLinha(m)
         Tela.QUANTIDADE -> m.linha?.let(m.carrinho::getOrNull)?.let { linha ->
-            m.aConfirmar.singleOrNull()?.let { vezesMesmo(listOf(linha.copy(quantidade = it))) } ?: quantasDe(linha.retrato.nome, linha.unidadeCents, jaContaPecas(linha))
+            aPerguntar(m)?.let(::vezesMesmo) ?: quantasDe(linha.retrato.nome, linha.unidadeCents, jaContaPecas(linha))
         }
         Tela.INGREDIENTES -> ingredientes(m)
         Tela.QUAL_ETAPA -> qualEtapa(m)
@@ -257,43 +257,55 @@ internal class Listas(private val casa: CasaNoTurno) {
         // Sem opção numerada nesta tela: ensina a palavra que volta à lista ou ao carrinho.
         val faixa = "Mande um número de 1 a $QUANTIDADE_MAXIMA, ou *voltar*."
         if (!conta) return Desenho(titulo = "$nome: quantas unidades?", extra = listOf(faixa))
-        return Desenho(titulo = "$nome: quantas vezes?", extra = listOf("O número 1 já leva $nome${precoCents?.let { ", ${reais(it)}" }.orEmpty()}.", faixa))
+        return Desenho(titulo = "$nome: quantas vezes?", extra = listOf(umaVez(nome, precoCents), faixa))
     }
 
-    /** "10 mini coxinhas: 10 vezes mesmo?" [linhas]: o que entraria no pedido, com o preço da conta do carrinho. */
+    /** Verdade com qualquer nome: "já leva" prometia peças em "15 Quatro queijos" e "18 Brócolis". */
+    private fun umaVez(nome: String, precoCents: Long?) = "Cada vez é: *${limpo(nome)}*${precoCents?.let { ", ${reais(it)}" }.orEmpty()}."
+
+    /**
+     * "*10 mini coxinhas*: 10 vezes mesmo?" [linhas]: o que entraria no pedido, com o preço da conta do carrinho. Neste robô número no
+     * começo da linha é opção: aqui nenhuma linha começa com um, nem a do nome que a casa cadastrou assim.
+     */
     private fun vezesMesmo(linhas: List<LinhaDoCarrinho>): Desenho {
+        fun vezes(n: Int) = "$n ${if (n == 1) "vez" else "vezes"}"
         val numeros = linhas.joinToString(" ") { "${it.quantidade}" }
         val deNovo = "Se é isso, mande *$numeros* de novo. Se não, mande"
         val linha = linhas.singleOrNull() ?: return Desenho(
             titulo = "São essas quantidades mesmo?",
-            extra = linhas.map { "${it.quantidade}x ${limpo(it.retrato.nome)}, ${reais(it.totalCents)}" } +
-                "O número 1 já leva a porção inteira." + "$deNovo as quantidades certas, na mesma ordem, ou *voltar*.",
+            extra = linhas.map { "*${limpo(it.retrato.nome)}*: ${vezes(it.quantidade)}, ${reais(it.totalCents)}" } +
+                UMA_VEZ_DE_CADA + "$deNovo as quantidades certas, na mesma ordem, ou *voltar*.",
         )
         val nome = limpo(linha.retrato.nome)
-        val vezes = "${linha.quantidade} ${if (linha.quantidade == 1) "vez" else "vezes"}"
         return Desenho(
-            titulo = "$nome: $vezes mesmo?",
-            extra = listOf("$vezes fica ${reais(linha.totalCents)}.", "O número 1 já leva $nome, ${reais(linha.unidadeCents)}.", "$deNovo quantas vezes você quer, ou *voltar*."),
+            // Sem título: ele sairia todo em negrito, e o negrito aqui é o do nome.
+            corpo = listOf("*$nome*: ${vezes(linha.quantidade)} mesmo?"),
+            extra = listOf("Dá ${reais(linha.totalCents)}.", umaVez(nome, linha.unidadeCents), "$deNovo quantas vezes você quer, ou *voltar*."),
         )
     }
 
-    /** A pergunta de confirmação de "quantas de cada", se há números à espera e todos os itens ainda estão à venda. */
-    private fun aConfirmar(m: Montagem): Desenho? {
-        if (m.aConfirmar.isEmpty() || m.aConfirmar.size != m.escolhidos.size) return null
-        return vezesMesmo(m.escolhidos.zip(m.aConfirmar).map { (id, n) -> aVenda(id)?.let { montarLinha(it, m.cardapioId.orEmpty(), Escolhas(), n) } ?: return null })
+    /** As linhas que o "é isso mesmo?" mostra, ao preço de agora. `null` = não há pergunta, ou um dos itens saiu. */
+    internal fun aPerguntar(m: Montagem): List<LinhaDoCarrinho>? {
+        if (m.aConfirmar.isEmpty()) return null
+        if (m.tela == Tela.QUANTIDADE) return m.linha?.let(m.carrinho::getOrNull)?.let { linha -> m.aConfirmar.singleOrNull()?.let { listOf(linha.copy(quantidade = it)) } }
+        if (m.aConfirmar.size != m.escolhidos.size) return null
+        return m.escolhidos.zip(m.aConfirmar).map { (id, n) -> aVenda(id)?.let { montarLinha(it, m.cardapioId.orEmpty(), Escolhas(), n) } ?: return null }
     }
 
+    /** "10 mini coxinhas" sozinho na linha se lê como a opção 10. */
+    private fun emNegritoSeComecaComNumero(nomes: List<String>) = nomes.map { if (it.firstOrNull()?.isDigit() == true) "*$it*" else it }
+
     private fun quantas(m: Montagem): Desenho {
-        aConfirmar(m)?.let { return it }
+        aPerguntar(m)?.let { return vezesMesmo(it) }
         val nomes = m.escolhidos.map { limpo(nomeDoItem(it)) }
         if (nomes.size == 1) return quantasDe(nomes.single(), c.itens.firstOrNull { it.id == m.escolhidos.single() }?.precoCents)
         val exemplo = nomes.indices.joinToString(" ") { "${3 - it % 3}" }
         val temContagem = nomes.any(::jaContaPecas)
         // Nome com contagem já leva várias peças por 1: sem avisar, quem quer 8 peças responde 8 e paga 8 porções.
-        val porcao = if (temContagem) listOf("O número 1 já leva a porção inteira.") else emptyList()
+        val porcao = if (temContagem) listOf(UMA_VEZ_DE_CADA) else emptyList()
         return Desenho(
             titulo = "Quantas de cada, nesta ordem?",
-            corpo = if (temContagem || nomes.any { ',' in it }) nomes else listOf(nomes.joinToString(", ")),
+            corpo = emNegritoSeComecaComNumero(nomes).let { if (temContagem || nomes.any { n -> ',' in n }) it else listOf(it.joinToString(", ")) },
             // Sem opção numerada nesta tela: ensina a palavra que volta à lista.
             extra = porcao + "Exemplo: $exemplo. Ou mande *voltar*.",
         )
@@ -500,23 +512,27 @@ internal fun contaPecas(m: Montagem, cardapio: CardapioDaCasa?): Boolean = when 
     else -> m.linha?.let(m.carrinho::getOrNull)?.let(::jaContaPecas) != false
 }
 
+private const val UMA_VEZ_DE_CADA = "Cada vez é a porção inteira."
+
 /** Medida, nome de receita ou de marca: número seguido disto não conta peças. O nome chega aqui sem acento. */
 private const val NAO_E_PECA = "(ml|mls|l|lt|lts|litros?|g|gr|gramas?|kg|kilos?|quilos?|cm|oz|polegadas|em|a|ou|anos|pessoas?|queijos|estacoes|carnes" +
-    "|chocolates|sabores|coracoes|folhas|cereais|molhos|estrelas|graus|amores|porquinhos)(?![\\p{L}\\d])"
+    "|chocolates|sabores|coracoes|folhas|cereais|molhos|estrelas|graus|amores|porquinhos|reais)(?![\\p{L}\\d])"
 /** Coisas no plural, na primeira ou na segunda palavra ("8 hot rolls", "10 mini coxinhas"). "12 Calabresa" e "7 Belo" são nomes. */
 private const val COISAS = "(?!$NAO_E_PECA)(\\p{L}+[\\s-]+)?\\p{L}+s(?![\\p{L}\\d])"
 private const val DOIS_OU_MAIS = "([2-9]|[1-9]\\d+)"
 
 /**
- * O nome já conta peças: "4 unidades", "Cento de coxinha", "10 mini coxinhas", "Combo 6 esfihas", "Coxinha (10)". "350 ml", "4 queijos",
- * "Combo 2" e o código "12 - Calabresa" não contam. Na dúvida não conta: prometer peça que não existe é pior que perguntar "quantas unidades?".
+ * O nome já conta peças: "4 unidades", "Cento de coxinha", "Copo 10 mini coxinhas", "Coxinha (10)", "Mini coxinha 10". "350 ml",
+ * "4 queijos", "Combo 2" e o código "12 - Calabresa" não contam. Contar a mais só troca "unidades" por "vezes" e confirma número alto.
  */
 private val CONTAGEM = Regex(
     "(?<!por )\\b(cento|centos|d[uú]zias?)\\b" +
         "|\\d+ ?(un|und|unid|unidades?|peças?|pecas?|pçs?|pcs?|fatias?|pedaços?|pedacos?|bolas?|doces|docinhos|salgados|salgadinhos|espetos|espetinhos)(?![\\p{L}\\d])" +
-        "|^\\s*$DOIS_OU_MAIS\\s+$COISAS" +
-        // Sem "de" nem "com", "Combo 2" é o número do combo: só conta se vierem coisas depois.
-        "|\\b(combo|kit|porcao|bandeja|pack|fardo|caixa|balde|barca)s?\\s+((de|com|c/)\\s*$DOIS_OU_MAIS(?![\\d,.])(?!\\s*$NAO_E_PECA)|$DOIS_OU_MAIS\\s+$COISAS)" +
+        // Em qualquer lugar do nome: "10 mini coxinhas", "Box 12 nuggets", "Combo família 10 esfihas".
+        "|(?<![\\p{L}\\d,.])$DOIS_OU_MAIS\\s+$COISAS" +
+        "|\\b(combo|kit|porcao|bandeja|pack|fardo|caixa|balde|barca)s?\\s+(de|com|c/)\\s*$DOIS_OU_MAIS(?![\\d,.])(?!\\s*$NAO_E_PECA)" +
+        // "Mini coxinha 10". De 2 a 9 no fim é o número do combo ou do prato ("Combo 2").
+        "|\\p{L}{2,}\\s+[1-9]\\d+$" +
         // No fim: "(10)", "x10", "c/ 10".
         "|(\\(\\s*|(?<=\\s)x ?|(?<!\\p{L})(c/|com) ?)$DOIS_OU_MAIS\\)?$",
     RegexOption.IGNORE_CASE,

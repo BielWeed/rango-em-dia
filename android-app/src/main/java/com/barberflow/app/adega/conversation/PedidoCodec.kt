@@ -101,6 +101,7 @@ object PedidoCodec {
         .seTiver("maiorDeIdade", m.maiorDeIdade)
         .seTiver("conferencia", m.conferencia?.let(::conferencia))
         .seTiver("aConfirmar", m.aConfirmar.takeIf { it.isNotEmpty() }?.let { JSONArray(it) })
+        .seTiver("totaisPerguntados", m.totaisPerguntados.takeIf { it.isNotEmpty() }?.let { JSONArray(it) })
 
     private fun lerMontagem(j: JSONObject): Montagem {
         val pagina = j.inteiro("pagina")
@@ -129,6 +130,9 @@ object PedidoCodec {
             // Só existe com o "é isso mesmo?" na tela: conversa de antes dele não tem o campo.
             aConfirmar = if (j.tem("aConfirmar")) j.lista("aConfirmar").let { a ->
                 List(a.length()) { i -> (a.opt(i) as? Int)?.takeIf { it in 1..QUANTIDADE_MAXIMA } ?: error("quantidade à espera inválida") }
+            } else emptyList(),
+            totaisPerguntados = if (j.tem("totaisPerguntados")) j.lista("totaisPerguntados").let { a ->
+                List(a.length()) { i -> JSONObject().put("total", a.opt(i)).dinheiro("total") }
             } else emptyList(),
         )
     }

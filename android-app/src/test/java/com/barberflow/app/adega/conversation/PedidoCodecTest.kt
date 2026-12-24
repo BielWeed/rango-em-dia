@@ -126,8 +126,15 @@ class PedidoCodecTest {
     /** "10 vezes mesmo?" no meio da conversa: o número à espera sobrevive à gravação, e a conversa de antes dele continua abrindo. */
     @Test fun quantidadeAEsperaSobreviveEConversaAntigaAbre() {
         val base = comUmaLinha()
-        val p = base.copy(montagem = base.montagem.copy(tela = com.barberflow.app.cardapio.Tela.QUANTIDADE, linha = 0, aConfirmar = listOf(10)))
+        val p = base.copy(montagem = base.montagem.copy(tela = com.barberflow.app.cardapio.Tela.QUANTIDADE, linha = 0, aConfirmar = listOf(10), totaisPerguntados = listOf(12_000L)))
         assertEquals(p, volta(p))
+        assertEquals(false, PedidoCodec.encode(base).getJSONObject("montagem").has("totaisPerguntados"))
+        val semTotal = PedidoCodec.encode(p).apply { getJSONObject("montagem").remove("totaisPerguntados") }
+        assertEquals(emptyList<Long>(), PedidoCodec.decode(semTotal).montagem.totaisPerguntados)
+        for (ruim in listOf<Any>(-1, "10", 1.5, 100_000_001L)) {
+            val j = PedidoCodec.encode(p).apply { getJSONObject("montagem").put("totaisPerguntados", org.json.JSONArray().put(ruim)) }
+            assertTrue("$ruim", runCatching { PedidoCodec.decode(j) }.isFailure)
+        }
         assertEquals("sem pergunta, o campo nem é gravado", false, PedidoCodec.encode(base).getJSONObject("montagem").has("aConfirmar"))
         val velho = PedidoCodec.encode(p).apply { getJSONObject("montagem").remove("aConfirmar") }
         assertEquals(emptyList<Int>(), PedidoCodec.decode(velho).montagem.aConfirmar)

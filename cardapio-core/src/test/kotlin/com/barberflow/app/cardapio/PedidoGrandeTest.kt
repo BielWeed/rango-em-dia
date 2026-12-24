@@ -248,12 +248,12 @@ class PedidoGrandeTest {
         )
         val comPorcao = Conversa(japones).comeca().diz("1 2")
         assertEquals(Tela.QUANTAS, comPorcao.m.tela)
-        assertTrue(comPorcao.texto, "O número 1 já leva a porção inteira." in comPorcao.fala.extra)
+        assertTrue(comPorcao.texto, "Cada vez é a porção inteira." in comPorcao.fala.extra)
         assertTrue(comPorcao.texto, comPorcao.fala.extra.any { it.startsWith("Exemplo:") })
 
         val semPorcao = Conversa(japones).comeca().diz("2 3")
         assertEquals(Tela.QUANTAS, semPorcao.m.tela)
-        assertFalse(semPorcao.texto, "O número 1 já leva a porção inteira." in semPorcao.fala.extra)
+        assertFalse(semPorcao.texto, "Cada vez é a porção inteira." in semPorcao.fala.extra)
     }
 
     // ---- F: Listas.varios com carrinho mostra "Ver carrinho" e depois "Voltar" (só quando há para onde voltar)

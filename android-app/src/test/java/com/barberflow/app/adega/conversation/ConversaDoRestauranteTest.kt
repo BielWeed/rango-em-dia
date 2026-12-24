@@ -1017,7 +1017,7 @@ class ConversaDoRestauranteTest {
     /** "10" para "10 mini coxinhas" pergunta antes; a pergunta precisa ter saído para valer outro número. */
     @Test fun dezVezesEConfirmadoAntesDeEntrarNoPedido() {
         fun perguntado() = Papo("12:00", coxinhas()).diz("oi", "1", "1", "10").also {
-            assertTrue(it.fala, "*10 mini coxinhas: 10 vezes mesmo?*" in it.fala!!); assertTrue(it.s.pedido.montagem.carrinho.isEmpty())
+            assertTrue(it.fala, "*10 mini coxinhas*: 10 vezes mesmo?" in it.fala!!); assertTrue(it.s.pedido.montagem.carrinho.isEmpty())
             assertTrue("o 10 mandado antes de ela sair não confirma", it.d.menuRebuilt); assertEquals("não é erro", 0, it.s.invalidCount)
         }
         fun Papo.levou() = s.pedido.montagem.carrinho.map { it.quantidade }
@@ -1030,5 +1030,22 @@ class ConversaDoRestauranteTest {
 
         val d = perguntado().diz("aceita cartão?")
         assertTrue(d.fala, "10 vezes mesmo?" in d.fala!!); assertEquals(listOf(10), d.s.pedido.montagem.aConfirmar); assertEquals(listOf(10), d.diz("sim").levou())
+
+        for (dito in listOf("isso", "isso mesmo", "certo", "ok")) assertEquals(dito, listOf(10), perguntado().diz(dito).levou())
+        for (dito in listOf("só 1", "quero 1", "só uma")) assertEquals(dito, listOf(1), perguntado().diz(dito).levou())
+        // Antes de a pergunta sair, "ok" e "não" também não valem.
+        for (dito in listOf("ok", "não", "só 1")) {
+            val q = perguntado(); q.naoSaiu = true; q.diz(dito)
+            assertEquals(dito, listOf(10), q.s.pedido.montagem.aConfirmar); assertTrue(q.s.pedido.montagem.carrinho.isEmpty())
+        }
+        // "Não" repete a pergunta de quantas vezes, sem contar erro.
+        val n = perguntado().diz("não")
+        assertTrue(n.fala, "quantas vezes?" in n.fala!!); assertEquals(0, n.s.invalidCount); assertTrue(n.d.menuRebuilt); assertEquals(listOf(3), n.diz("3").levou())
+        // O preço subiu com a pergunta na tela: pergunta de novo, e só o "sim" seguinte grava.
+        val caro = perguntado()
+        caro.cardapio = coxinhas().let { c -> c.copy(itens = c.itens.map { it.copy(precoCents = 1_500) }) }
+        caro.diz("sim")
+        assertTrue(caro.fala, "Dá R$ 150,00." in caro.fala!!); assertTrue(caro.s.pedido.montagem.carrinho.isEmpty()); assertTrue(caro.d.menuRebuilt)
+        assertEquals(listOf(10), caro.diz("sim").levou())
     }
 }

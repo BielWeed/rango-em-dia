@@ -97,6 +97,15 @@ private val POR_EXTENSO = mapOf(
 )
 private fun porVezes(balao: String) = balao.replace(NUMERO_DE_VEZES) { it.groupValues[1].let { n -> POR_EXTENSO[n.lowercase()] ?: n } }
 
+private val QUERO_OU_SO = Regex("^\\s*((eu\\s+)?quero\\s+)?(s[oó]\\s+)?(?=\\S)|\\s+s[oó](?=[\\s.!]*$)", RegexOption.IGNORE_CASE)
+
+/** Na pergunta "vezes mesmo?": "só 1", "1 só", "quero 1" e "só uma" valem o número. */
+internal fun semSoEQuero(balao: String): String {
+    val resto = balao.replace(QUERO_OU_SO, "")
+    if (resto == balao) return balao
+    return POR_EXTENSO[resto.trim { !it.isLetterOrDigit() }.lowercase()] ?: resto
+}
+
 /** Escreveu "10 unidades": onde o nome já conta peças, pode ser peça e não vez. */
 internal fun escreveuUnidades(balao: String): Boolean = UNIDADES.containsMatchIn(balao)
 

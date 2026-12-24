@@ -13,7 +13,7 @@ class ModelosAteAVendaTest {
     @Test fun nomeQueJaContaPecasDizOQueOUmLeva() {
         val um = Conversa(sushi()).comeca().escolhe("Sushi")
         assertEquals("Sushi de salmão, 4 unidades: quantas vezes?", um.fala.titulo)
-        assertEquals("O número 1 já leva Sushi de salmão, 4 unidades, R$ 18,00.", um.fala.extra.first())
+        assertEquals("Cada vez é: *Sushi de salmão, 4 unidades*, R$ 18,00.", um.fala.extra.first())
         // "350 ml" não conta peças: a pergunta continua a de sempre.
         assertEquals("Refrigerante 350 ml: quantas unidades?", Conversa(sushi()).comeca().escolhe("Refrigerante").fala.titulo)
     }
