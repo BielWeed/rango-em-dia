@@ -106,6 +106,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                 // Continua podendo ser o comprovante: quem confere o Pix precisa saber que chegou foto.
                 return if (pixDoComprovante(aoChegar, ctx) != null) r.somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT))) else r
             }
+            // A foto é da tela de erro do banco, e não um comprovante.
+            if (chaveComErro(daLegenda) && outroPix(ctx)) return pessoa(aoChegar, recadoDoPix(ctx))
         }
         if (input.mediaKind != MediaKind.TEXT) return midia(aoChegar, input, ctx, loja)
 

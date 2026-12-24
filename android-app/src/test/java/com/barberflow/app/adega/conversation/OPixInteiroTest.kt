@@ -206,6 +206,14 @@ class OPixInteiroTest {
         confere("sem chave cadastrada", "chave", comPix(noResumo("cartão")).apply { ajuste = { it.copy(pixChave = "") } }, "Este pedido está no cartão. Para pagar no Pix, mande 4 e mude o pagamento. A chave Pix vai na próxima mensagem, assim que você confirmar.", "1 Confirmar")
     }
 
+    /** A foto é da tela de erro do banco, e não um comprovante. */
+    @Test fun legendaDizendoQueAChaveDaErroChamaACasa() {
+        for ((nome, p) in listOf("parado" to comPix(parado(OrderStep.COMPLETE)), "montando" to comPix(noPagamento()))) {
+            p.manda(MediaKind.IMAGE_WITH_CAPTION, "📷 a chave tá dando erro"); assertEquals("$nome: ${p.fala}", OrderStep.HANDOFF, p.s.step); assertTrue(nome, "#14" in p.fala!!)
+            assertEquals(nome, listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)), p.d.effects)
+        }
+    }
+
     @Test fun aChaveSoSaiParaQuemTemPedidoNoPix() {
         for (forma in listOf(PaymentMethod.CASH, PaymentMethod.CARD)) for (passo in listOf(OrderStep.START, OrderStep.MAIN_MENU, OrderStep.COMPLETE)) for (fala in listOf("chave", "qual a chave pix?")) {
             val p = comPix(parado(passo), forma = forma).diz(fala); assertFalse("$forma $passo $fala: ${p.fala}", "pix@" in p.fala.orEmpty())

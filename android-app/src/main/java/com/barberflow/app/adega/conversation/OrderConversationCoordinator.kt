@@ -601,9 +601,10 @@ class OrderConversationCoordinator(
     private suspend fun cutsThroughPixReceiptGuard(turn: InboundTurn, state: OrderConversationState): Boolean {
         val normalized = normalizeCommand(turn.body)
         // Comprovante e logo outra foto, "olha, veio sem o refrigerante": a legenda é um recado, e não mais um comprovante.
-        if (turn.mediaKind == MediaKind.IMAGE_WITH_CAPTION) return runner.atendeRestaurante && (querMexerNoPedido(normalized) || falaDeAlergia(normalized))
+        // A foto do erro do banco e logo "a chave tá dando erro": é queixa, e quem pede a chave de novo também espera resposta.
+        if (turn.mediaKind == MediaKind.IMAGE_WITH_CAPTION) return runner.atendeRestaurante && (querMexerNoPedido(normalized) || falaDeAlergia(normalized) || chaveComErro(normalizeCommand(semMarcaDeFoto(turn.body))))
         if (turn.mediaKind != MediaKind.TEXT) return false
-        if (isApagarCommand(normalized) || (runner.atendeRestaurante && (passaNaFrente(normalized) || querMexerNoPedido(normalized)))) return true
+        if (isApagarCommand(normalized) || (runner.atendeRestaurante && (passaNaFrente(normalized) || querMexerNoPedido(normalized) || pedeAChavePix(normalized) || chaveComErro(normalized)))) return true
         val number = parseMenuNumber(turn.body)
         val menuNumbers = (number == 3 || number == 4) &&
             runner.shortcutsActiveFor(turn.clientId, state, turn.now)

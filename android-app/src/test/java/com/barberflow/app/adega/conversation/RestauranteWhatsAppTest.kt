@@ -1529,6 +1529,20 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, say("1")); assertTrue(fake.sent.last().second, "\npix@bistrodapraca.exemplo\n" in fake.sent.last().second); assertEquals(3, allOrders().size)
     }
 
+    /** A foto do erro do banco, e logo a queixa: a resposta da foto ainda não saiu, e a queixa sumia. */
+    @Test
+    fun `complaint about the key right behind the photo is not swallowed`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1"))
+        suspend fun fotoE(fala: String, tipo: MediaKind = MediaKind.TEXT) { now += 60_000L; processor().process(batch(event("📷 Foto", time = now - 300L, mediaKind = MediaKind.IMAGE), event(fala, time = now, mediaKind = tipo))) }
+        fotoE("chave"); assertEquals("pix@bistrodapraca.exemplo", fake.sent.last().second)
+        for ((fala, tipo) in listOf("a chave tá dando erro" to MediaKind.TEXT, "📷 a chave tá dando erro" to MediaKind.IMAGE_WITH_CAPTION)) {
+            avisos.clear(); fotoE(fala, tipo)
+            assertEquals("$tipo", OrderStep.HANDOFF, requireNotNull(RoomOrderSessionStore(db).load(chat)).state.step); assertTrue("$tipo", avisos.any { it is OwnerNotice.StoreRequested })
+            assertEquals(SendResult.Sent, say("0"))
+        }
+    }
+
     /** Foto com a casa já chamada e o pedido na rua: era "áudio ou foto", sem falar do Pix. */
     @Test
     fun `pix photo while waiting warns about the pix even with the order on its way`() = runBlocking<Unit> {
