@@ -291,6 +291,21 @@ class OrderPresentationTest {
     }
 
     @Test
+    fun `cancelling reminds the house of who already has the order`() {
+        val pedido = pngOrder24().order
+        fun avisar(status: OrderStatus, cozinha: Boolean, recebimento: Recebimento = Recebimento.ENTREGA) =
+            quemAvisarDoCancelamento(pedido.copy(status = status, recebimento = recebimento), mandaParaCozinha = cozinha)
+        assertEquals("Avise a cozinha.", avisar(OrderStatus.ACCEPTED, cozinha = true))
+        assertEquals("Avise a cozinha.", avisar(OrderStatus.ACCEPTED, cozinha = true, Recebimento.RETIRADA))
+        assertNull("a casa não manda para a cozinha", avisar(OrderStatus.ACCEPTED, cozinha = false))
+        for (cozinha in listOf(true, false)) {
+            assertEquals("Avise o entregador.", avisar(OrderStatus.OUT_FOR_DELIVERY, cozinha))
+            assertNull("pronto no balcão: ninguém saiu com ele", avisar(OrderStatus.OUT_FOR_DELIVERY, cozinha, Recebimento.RETIRADA))
+            assertNull("ninguém começou", avisar(OrderStatus.NEW, cozinha))
+        }
+    }
+
+    @Test
     fun `pickup never talks about delivery`() {
         val base = pngOrder24()
         fun pickup(status: OrderStatus, pay: PaymentMethod = PaymentMethod.CASH) = base.copy(order = base.order.copy(
