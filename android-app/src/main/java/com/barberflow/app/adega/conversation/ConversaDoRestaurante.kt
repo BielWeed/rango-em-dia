@@ -145,7 +145,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val cobraAtraso = ((AGUARDA.containsMatchIn(dito) || SO_NADA.containsMatchIn(dito)) && emAndamento(ctx).any { atrasado(it, loja) }) || cobraComUmaPalavra(s, dito, ctx, loja)
         val cala = if (cobraAtraso) false else if (posEntrega) votos || agradeceOuElogia(input.text, dito, cardapio)
             else (aCaminho && agradeceOuElogia(input.text, dito, cardapio)) ||
-                ((votos || (NADA_MAIS.matches(dito) && s.pedido.montagem.carrinho.isEmpty()) || ehCortesia(dito, comSim = acabouDeConfirmar)) && (antes.step == OrderStep.COMPLETE || ((noMenu || s.step == OrderStep.START) && aberto != null)))
+                ((votos || VOU_AGUARDAR.matches(dito) || (NADA_MAIS.matches(dito) && s.pedido.montagem.carrinho.isEmpty()) || ehCortesia(dito, comSim = acabouDeConfirmar)) && (antes.step == OrderStep.COMPLETE || ((noMenu || s.step == OrderStep.START) && aberto != null)))
         if (cala) return OrderDecision.Reply(if (s.step == OrderStep.START) s else antes, reply = null)
         // "1" e logo "confirmar": é a mesma confirmação, e não um recado sobre o pedido.
         if (acabouDeConfirmar && antes.step == OrderStep.COMPLETE && dito.any { it.isLetter() } && confirmaOResumo(dito)) return OrderDecision.Reply(antes, reply = null)
@@ -1030,6 +1030,8 @@ private val SO_QUANTIDADE = Regex(
 /** "Só isso" e "depois eu peço" não são recado para a casa. */
 /** "Era só isso, obrigada", com o pedido em andamento: não falta responder nada. Com "?" ou depois da entrega pode ser queixa. */
 private val NADA_MAIS = Regex("\\W*(((era|e|eh|foi) )?so|era|foi) isso( mesmo)?(\\W+(obrigad[oa]|vlw|valeu|viu))?[.! ]*")
+/** Aceita esperar. "Estou aguardando", passada a hora, cobra; "vou aguardar no portão" é recado. */
+private val VOU_AGUARDAR = Regex("\\W*((ok|ta|bom|certo|beleza|blz|entao|obrigad[oa])\\W+)*(eu )?(vou (ficar )?|fico |ficarei )(aguardar|esperar|aguardando|esperando|no aguardo)(\\W+(entao|obrigad[oa]|vlw|valeu))*[.! ]*")
 /** Depois da entrega, "era só uma" e "eram duas" dizem que veio a quantidade errada. */
 private val ERA_OUTRA_CONTA = Regex("\\W*((mas|na verdade|oi|ola)\\W+)*(era|eram|foi|foram) (pra ser )?(so |somente |apenas )?(uma?|dois|duas|tres|\\d+)\\b.*")
 private val SEM_RECADO = Regex("\\W*((era )?so isso( mesmo)?|(depois|mais tarde) (eu )?(peco|vejo|falo|faco (o |um )?pedido))( (obrigad[oa]|vlw|valeu|viu))?\\W*")
@@ -1398,6 +1400,13 @@ private val VOTO = Regex(
     "\\b((um|uma|tenham?|desejo|desejamos) )*(feliz|bom|boas?|otim[oa]s?|excelente|prosper[oa]|abencoad[oa]|maravilhos[oa]) (e (feliz|prosper[oa]|abencoad[oa]) )?" +
         "(natal|ano novo|ano|pascoa|festas|(fim|final) de (semana|ano)|fds|feriad(o|ao)|semana|virada|carnaval|domingo|sabado|segunda|terca|quarta|quinta|sexta|20\\d\\d|dia d[ao]s? (maes?|pais?|namorados|criancas))\\b|\\b(tenham? (um |uma )?|um |uma )(bom|boa|otim[oa]|excelente|abencoad[oa]) (dia|tarde|noite)\\b",
 )
+/** "Bom apetite", "obrigada, bom almoço": a mensagem inteira. "Quero um bom almoço" compra. */
+private val BOA_REFEICAO = Regex("\\W*(((ok|ta|bom|certo|muito|obrigad[oa]|valeu|vlw)\\W+)*(bom|boa|otim[oa]) (apetite|almoco|jantar|janta|lanche|descanso)|bom trabalho)( (pra|para|a) (voces?|vcs?|todos))?( tambem)?(\\W+(obrigad[oa]|valeu|vlw))?[.! ]*")
+/** O que se deseja junto do voto: "que deus abençoe", "muita saúde", "obrigada pela atenção", "vocês são demais". */
+private val JUNTO_DO_VOTO = (
+    "que te lhe abencoem proteja ilumine guarde senhor jesus cristo ceu muita muitas saude paz amor alegria alegrias luz sucesso prosperidade felicidade felicidades bencaos realizacoes cheio cheia tudo " +
+        "sua seu suas seus vida lar pela pelo atencao atendimento carinho parceria sempre sao demais queridos querida querido"
+    ).split(' ').toSet()
 private val RETRIBUI = Regex("\\bigualmente\\b|\\b(pra|para) (voces?|vcs?) tambem\\b")
 private val A_QUEM = Regex("(,|\\be\\b|\\b(pra|para|a) (voces?|vcs?|todos|todas)( tambem)?\\b|\\b(voces?|vcs?)\\b|\\b((a|pra|para|toda|sua|da) )*(familia|equipe)( toda)?\\b|\\btodos\\b)")
 internal fun semVotos(normalizado: String): String {
@@ -1407,9 +1416,10 @@ internal fun semVotos(normalizado: String): String {
 }
 /** Só votos, com ou sem agradecimento junto. */
 internal fun soVotos(normalizado: String): Boolean {
+    if (BOA_REFEICAO.matches(normalizado)) return true
     if ('?' in normalizado || !(VOTO.containsMatchIn(normalizado) || RETRIBUI.containsMatchIn(normalizado))) return false
     val resto = A_QUEM.replace(RETRIBUI.replace(VOTO.replace(normalizado, " "), " "), " ").replace(Regex("\\s+"), " ").trim()
-    return resto.none { it.isLetterOrDigit() } || ehCortesia(resto)
+    return resto.none { it.isLetterOrDigit() } || ehCortesia(resto) || resto.split(NAO_E_LETRA).all { it.isEmpty() || it in JUNTO_DO_VOTO || CORTESIA.matches(it) }
 }
 
 private const val MAX_PALAVRAS_ELOGIO = 8

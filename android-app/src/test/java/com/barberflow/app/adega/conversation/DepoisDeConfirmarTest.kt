@@ -339,7 +339,9 @@ class DepoisDeConfirmarTest {
     /** Votos de festa são cortesia: com pedido na casa, nem ela é chamada nem o menu volta. */
     @Test fun votosDeFestaSaoCortesia() {
         val votos = listOf("feliz natal", "boas festas", "feliz ano novo", "bom fim de semana", "bom final de semana", "bom feriado", "feliz páscoa", "bom domingo", "ótimo fim de semana", "um feliz natal", "feliz natal e um próspero ano novo", "feliz 2027", "boa semana", "bom sábado", "tenha um bom dia", "tenham uma ótima noite", "uma boa noite")
-        val falas = votos.flatMap { v -> listOf(v, "$v!", "$v pra vocês", "$v a todos", "$v pra você também", "obrigada, $v", "$v, obrigado", "ok, $v", "$v 🎄", "$v pra você e sua família") } + listOf("igualmente", "pra você também", "obrigada, igualmente")
+        val falas = votos.flatMap { v -> listOf(v, "$v!", "$v pra vocês", "$v a todos", "$v pra você também", "obrigada, $v", "$v, obrigado", "ok, $v", "$v 🎄", "$v pra você e sua família") } + listOf("igualmente", "pra você também", "obrigada, igualmente") +
+            listOf("feliz natal", "boas festas", "feliz ano novo").flatMap { v -> listOf(", que deus abençoe", " e obrigada pela atenção", "!!! vcs são demais", ", muita saúde e paz", " e tudo de bom", ", deus abençoe vocês e sua família", ". obrigado pelo carinho de sempre").map { "$v$it" } } +
+            listOf("bom apetite", "bom almoço", "bom almoço pra vocês", "obrigada, bom almoço", "bom jantar", "bom descanso", "bom trabalho", "bom trabalho pra vocês!")
         val erradas = mutableListOf<String>()
         fun ve(fala: String, onde: String, r: OrderDecision.Reply) { if (r.reply != null || r.effects.isNotEmpty() || r.next.step == OrderStep.HANDOFF) erradas += "$fala [$onde] ${r.fala.take(60)}" }
         for ((nome, casa) in casas) for (lugar in lugares) for (fala in falas) {
@@ -347,10 +349,10 @@ class DepoisDeConfirmarTest {
             ve(fala, "$nome $lugar entregue", diz(fala, lugar, casa, emptyList(), entregue = pedido(casa, OrderStatus.DELIVERED, haMinutos = 60).copy(deliveredAt = em(casa.hora).toEpochMilli() - 600_000L)))
         }
         assertTrue("${erradas.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
-        for (lugar in listOf(OrderStep.COMPLETE, OrderStep.MAIN_MENU)) for (fala in listOf("só isso", "era só isso", "era isso", "é só isso mesmo, obrigada")) assertTrue("$lugar $fala", diz(fala, lugar).let { it.reply == null && it.effects.isEmpty() })
+        for (lugar in listOf(OrderStep.COMPLETE, OrderStep.MAIN_MENU)) for (fala in listOf("só isso", "era só isso", "era isso", "é só isso mesmo, obrigada", "vou aguardar", "ok, vou aguardar", "tá bom, vou esperar", "fico aguardando, obrigada")) assertTrue("$lugar $fala", diz(fala, lugar).let { it.reply == null && it.effects.isEmpty() })
         // O voto não esconde o que vem junto, nem responde por quem pergunta da data.
         for (lugar in lugares) {
-            for (fala in listOf("feliz natal, o número é 120", "boas festas! tira a cebola", "bom fim de semana, minha mãe vai receber")) assertTrue(fala, diz(fala, lugar).chamou)
+            for (fala in listOf("feliz natal, o número é 120", "boas festas! tira a cebola", "bom fim de semana, minha mãe vai receber", "feliz natal, vocês são péssimos", "vou aguardar no portão", "vou esperar lá embaixo", "bom almoço, faltou a coca")) assertTrue(fala, diz(fala, lugar).chamou)
             for (fala in listOf("feliz natal, cadê meu pedido?", "feliz natal, vocês aceitam cartão?", "vocês abrem no natal?", "vão abrir no ano novo?", "feliz natal, quero fazer outro pedido")) diz(fala, lugar).let { assertTrue("$lugar $fala", !it.chamou && it.reply != null) }
             assertTrue("sem pedido nenhum, é começo de conversa", diz("feliz natal", lugar, abertos = emptyList()).reply != null || lugar == OrderStep.COMPLETE)
         }
