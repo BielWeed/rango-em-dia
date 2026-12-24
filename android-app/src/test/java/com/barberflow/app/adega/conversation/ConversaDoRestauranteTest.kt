@@ -676,6 +676,40 @@ class ConversaDoRestauranteTest {
         assertTrue(p.fala, "O pedido #14 continua com a casa." in p.fala!!); assertFalse(p.fala, "nada foi enviado" in p.fala!!); assertTrue(p.s.pedido.montagem.carrinho.isEmpty())
     }
 
+    /** "Quero cancelar" virava rua no endereço e "não entendi" no resto. Todo jeito de cancelar o pedido inteiro vale o mesmo que "cancelar". */
+    @Test fun cancelarOPedidoInteiroValeEmQualquerTelaComoCancelar() {
+        val frases = listOf("", "quero ", "pode ", "queria ", "gostaria de ", "vou ").flatMap { quer -> listOf("cancelar", "cancela", "desistir").flatMap { verbo ->
+            listOf("", " meu pedido", " o pedido", " tudo", " esse pedido", " o pedido que fiz", " o pedido anterior", " o pedido inteiro").flatMap { o -> listOf("", " por favor").map { "$quer$verbo$o$it" } }
+        } } + listOf("desisti do pedido", "desisto de tudo", "moça, cancela", "não, pode cancelar", "Cancela meu pedido, obrigada!", "por favor cancela aí", "cancela porque vai demorar", "tem como cancelar?")
+        val telas: Map<String, () -> Papo> = mapOf(
+            "lista" to { Papo("12:00").diz("oi", "1", "1", "2", "1", "1", "pronto") }, "receber" to { naEntrega() }, "bairro" to { naEntrega().diz("1") },
+            "endereço" to { naEntrega().diz("1", "1") }, "confere" to { naEntrega().diz("1", "1", "Rua das Flores, 120") }, "pagamento" to { naEntrega().diz("2") },
+            "troco" to { naEntrega().diz("2", "4") }, "resumo" to { naEntrega().diz("2", "1") }, "menu, com itens" to { naEntrega().diz("0") },
+        )
+        val partes = telas.mapValues { (_, abre) -> abre().s }
+        assertEquals(listOf(Parte.MONTANDO, Parte.RECEBER, Parte.BAIRRO, Parte.ENDERECO, Parte.CONFERE_ENDERECO, Parte.PAGAMENTO, Parte.TROCO, Parte.RESUMO), partes.values.take(8).map { it.pedido.parte })
+        assertEquals(OrderStep.MAIN_MENU, partes.getValue("menu, com itens").step)
+        for (comOutro in listOf(false, true)) for ((tela, abre) in telas) {
+            fun papo() = abre().apply { if (comOutro) abertos = depoisDoPedido().abertos }
+            val certo = papo().diz("cancelar"); assertEquals(tela, comOutro && tela.startsWith("menu"), certo.s.step == OrderStep.HANDOFF)
+            for (fala in frases) {
+                val p = papo().diz(fala); val onde = "$tela, outro=$comOutro: $fala"
+                assertEquals(onde, certo.fala, p.fala); assertEquals(onde, certo.s.step, p.s.step); assertEquals(onde, certo.s.pedido.montagem.carrinho, p.s.pedido.montagem.carrinho)
+            }
+        }
+        // Só uma parte, ou nem é cancelar: o carrinho fica.
+        for ((tela, abre) in telas) for (fala in listOf(
+            "não quero mais", "cancela a coca", "quero cancelar a cebola", "não cancela", "não quero cancelar", "se não tiver coca cancela", "cancela a marmita de frango",
+            "cancela só a segunda marmita", "até quando posso cancelar?", "Rua Cancela, 12", "Rua do Cancela",
+        )) assertTrue("$tela: $fala", abre().diz(fala).s.pedido.montagem.carrinho.isNotEmpty())
+        // O motivo é uma queixa, ou dinheiro que já saiu: quem lê é a casa, e o carrinho espera.
+        for ((tela, abre) in telas) if (!tela.startsWith("menu")) {
+            val queixa = abre().diz("cancela porque o de ontem veio errado"); chamouACasa(tela, queixa); assertTrue(tela, queixa.s.pedido.montagem.carrinho.isNotEmpty())
+            val pago = abre().apply { pixCancelado = canceladoPelaCasa().cancelado }.diz("cancela porque já paguei o outro"); chamouACasa(tela, pago)
+        }
+        assertFalse("não é complemento da alergia", desiste(normalizeCommand("cancela se tiver leite")))
+    }
+
     @Test fun figurinhaNaoTocaOCelularDaCasa() {
         val saudou = Papo("12:00").diz("oi", "boa tarde", "tudo bem?")
         assertTrue(saudou.fala, "1 Fazer pedido" in saudou.fala!!); assertFalse("saudação não é erro", "Não entendi" in saudou.fala!!)

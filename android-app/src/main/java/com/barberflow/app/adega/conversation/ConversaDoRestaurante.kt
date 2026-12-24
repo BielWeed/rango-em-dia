@@ -893,9 +893,21 @@ internal fun Pedido.guardado(): Pedido {
 internal fun Pedido.deVoltaAoMenu(): Pedido = guardado().let { if (it.recebimento == Recebimento.ENTREGA && it.endereco == null) it.copy(recebimento = null, bairroId = null) else it }
 
 /** "Não quero mais" fica de fora: na observação, no troco e na lista de adicionais ele só não quer aquilo, e o pedido inteiro sumiria. */
-private val DESISTE = setOf("cancelar", "cancela", "cancelar pedido", "cancelar o pedido", "cancela o pedido", "desisti", "desisto")
-/** "Cancelar" sozinho, em qualquer pergunta do pedido: nunca é endereço, nome nem observação. */
-internal fun desiste(normalizado: String): Boolean = normalizado.trim { !it.isLetterOrDigit() } in DESISTE
+private val DESISTE = Regex(
+    "\\W*(?:(?:oi+|ola|opa|bom dia|boa tarde|boa noite|moc[oa]|gente|desculpa|desculpe|entao|ah|olha|melhor|na verdade|por favor|pf|pfv|eu|voces|vcs|nao(?=[,.;!]))\\W+)*" +
+        "(?:(?:quero|queria|gostaria de|preciso|prefiro|vou|vamos|posso|pode|podem|poderia|tem como|da pra|da para) )?" +
+        "(?:cancel(?:a|ar|e|em)|desist(?:o|i|ir))" +
+        "(?: (?:d?[oe] |d?ess[ea] |d?est[ea] )?(?:meu )?(?:pedido|tudo)(?: (?:que (?:eu )?(?:fiz|pedi|mandei)|anterior|antigo|passado|atual|inteiro|todo|(?:numero |n |#)?\\d{1,4}))?)?" +
+        "(?:\\W+(?:por favor|pf|pfv|favor|obrigad[oa]|viu|ai|ja|agora|logo|entao|mesmo|moc[oa]|(?:pra|para) mim))*" +
+        // O motivo não muda o que ele quer.
+        "(?:\\W+(?:porque|pq|pois) .+)?\\W*",
+)
+/**
+ * Cancelar o pedido inteiro, na frase toda e em qualquer pergunta do pedido: nunca é endereço, nome nem observação. "Cancela a coca" fica de
+ * fora, e "cancela porque o de ontem veio errado" ou "porque já paguei" também: esvaziar o carrinho engoliria o que a casa precisa ler.
+ */
+internal fun desiste(normalizado: String): Boolean =
+    DESISTE.matches(normalizado) && !reclama(normalizado) && !queixaDoQueChegou(normalizado) && !cobraDinheiro(normalizado) && !PAGOU.containsMatchIn(normalizado)
 private val CORTESIA = Regex("(ok|okay|obrigad[oa]|muito|obg|brigad[oa]|valeu|vlw|blz|beleza|perfeito|otimo|certo|ta|bom|bem|show|joia|maravilha|top|de|nada|amem|tchau|ate|mais|combinado|isso|deus|abencoe|entao|aguardo|aguardando|no|to|estou|fico)")
 private val AGRADECE = Regex("\\b(obrigad[oa]|brigad[oa]|obg|valeu|vlw)\\b")
 /** Cortesia com agradecimento de verdade: "ok" e "certo" sozinhos podem ser resposta à pergunta da tela. */

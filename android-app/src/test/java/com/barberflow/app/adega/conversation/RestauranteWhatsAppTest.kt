@@ -1449,6 +1449,19 @@ class RestauranteWhatsAppTest {
         assertEquals("Rua das Flores, 120", requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido.endereco)
     }
 
+    /** Com a conferência do endereço ainda na fila, "quero cancelar" não pode virar o complemento da rua. */
+    @Test
+    fun `cancel in other words right after the address is never glued to the address`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        for (fala in listOf("quero cancelar", "pode cancelar por favor", "cancela meu pedido")) {
+            reachCart(); say("1"); say("1")
+            now += 3_000L
+            processor().process(batch(event("Rua das Flores, 120"), event(fala)))
+            assertTrue("$fala: ${fake.sent.last().second}", fake.sent.last().second.startsWith("Pronto, cancelei: nada foi enviado para a casa."))
+            assertTrue(fala, pedido().montagem.carrinho.isEmpty())
+        }
+    }
+
     @Test
     fun `second goodbye does not replace the cancel confirmation`() = runBlocking<Unit> {
         seedCasaDaPraca()
