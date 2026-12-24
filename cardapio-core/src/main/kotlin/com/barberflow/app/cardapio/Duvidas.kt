@@ -232,7 +232,7 @@ private fun pedeParaRetirar(dito: String, loja: LojaNoTurno): Boolean =
 
 private fun eIngrediente(palavra: String, loja: LojaNoTurno): Boolean {
     val c = loja.casa.cardapio
-    val daCasa = { c.itens.flatMap { it.retiraveis }.plus(c.opcoes.flatMap { it.retiraveis }).any { nomeSimples(it.nome) == palavra } }
+    val daCasa = { c.itens.flatMap { it.retiraveis }.plus(c.lista.flatMap { it.retiraveis }).any { nomeSimples(it.nome) == palavra } }
     return (palavra in INGREDIENTES || daCasa()) && !citaOCardapio(palavra, loja)
 }
 
