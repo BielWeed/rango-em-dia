@@ -2778,30 +2778,6 @@ class ContatosImportacaoTest {
         assertEquals("a linha apagada não muda", apagado, runBlocking { dao.client("c-carlos") })
     }
 
-    /** Passar o pedido ao cadastro novo guardaria para sempre o endereço de quem pediu para apagar os dados. */
-    @Test
-    fun `importing a contact whose old record was erased takes the conversation and none of the orders`() {
-        val pedidos = com.barberflow.app.adega.data.OrderStore(db)
-        runBlocking {
-            dao.saveClient(cliente("c-carlos", "Carlos Mendes", "", source = "whatsapp"))
-            for ((i, status) in listOf("DELIVERED", "ACCEPTED").withIndex()) {
-                db.orders().insertOrder(testOrderEntity(id = status, orderNumber = i + 1, clientId = "c-carlos", status = status, createdAt = 400_000L).copy(conversationId = chatDoCarlos))
-            }
-            carlosApagadoQueVoltouAEscrever(bloqueada = false)
-        }
-        val carlos = contato("k-carlos", "Carlos Mendes", "(34) 99321-4455")
-        assertEquals(1, recibo(gravar(daTela(listOf(carlos), cliqueCliente(carlos)), listOf(carlos))).clientesNovos)
-        runBlocking {
-            val novo = requireNotNull(dao.messagingBinding(chatDoCarlos)?.clientId)
-            assertTrue(novo != "c-carlos")
-            assertEquals("nenhum pedido veio", 0, clientes.orderRowCount(novo))
-            assertEquals("c-carlos", db.orders().order("ACCEPTED")?.clientId)
-            pedidos.moveStatus("ACCEPTED", com.barberflow.app.adega.domain.OrderStatus.OUT_FOR_DELIVERY, 600_000L)
-            pedidos.moveStatus("ACCEPTED", com.barberflow.app.adega.domain.OrderStatus.DELIVERED, 700_000L)
-            for (id in listOf("ACCEPTED", "DELIVERED")) assertEquals("os dados somem ao encerrar", "", db.orders().order(id)?.deliveryAddress)
-        }
-    }
-
     @Test
     fun `a contact whose old record was erased becomes a new client and takes the conversation`() {
         runBlocking { carlosApagadoQueVoltouAEscrever(bloqueada = false) }

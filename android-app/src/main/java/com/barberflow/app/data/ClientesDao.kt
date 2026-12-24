@@ -25,15 +25,6 @@ import kotlinx.coroutines.flow.Flow
     suspend fun activeOrderIds(clientId: String): List<String>
     /** A mesma conta de [orderRowCount], ao vivo: a folha de editar mostra "Remover cliente" ou a recusa sem esperar o banco e se atualiza quando um pedido entra. */
     @Query("SELECT COUNT(*) FROM orders WHERE clientId=:clientId") fun orderRowCountFlow(clientId: String): Flow<Int>
-    /** Pedidos do cliente que não vieram da [conversa]: feitos em outra, ou sem conversa nenhuma. */
-    @Query("SELECT COUNT(*) FROM orders WHERE clientId=:clientId AND (conversationId IS NULL OR conversationId != :conversa)")
-    suspend fun orderCountOutside(clientId: String, conversa: String): Int
-    /** Pedidos do cliente gravados com outro nome: ele só confirma o nome uma vez, então quem o trocou depois foi a casa. */
-    @Query("SELECT COUNT(*) FROM orders WHERE clientId=:clientId AND customerNameSnapshot != :nome")
-    suspend fun orderCountWithOtherName(clientId: String, nome: String): Int
-    /** Troca o dono dos pedidos da [conversa]. O retrato (nome, telefone e endereço gravados no pedido) não muda. */
-    @Query("UPDATE orders SET clientId=:para WHERE clientId=:de AND conversationId=:conversa")
-    suspend fun moveOrders(conversa: String, de: String, para: String): Int
     @Query("DELETE FROM clients WHERE id=:id") suspend fun deleteClient(id: String): Int
     /** As conversas do cliente, INCLUSIVE as bloqueadas (`AppDao.bindingsForClient` esconde as bloqueadas). */
     @Query("SELECT * FROM messaging_bindings WHERE clientId=:clientId ORDER BY conversationId") suspend fun bindingsOfClientAll(clientId: String): List<MessagingBindingEntity>

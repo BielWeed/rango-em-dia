@@ -381,15 +381,14 @@ class ClientesAcoes(
 
     /**
      * "É um cliente que já tenho": liga a conversa ao cliente certo (o [ConversationBindings.relink] de sempre, com as
-     * mesmas recusas) e, na MESMA transação, junta o cadastro que o robô tinha criado ([juntarCadastroDoRobo]): os pedidos desta
-     * conversa vão com ela, e o cadastro repetido some. Cadastro do dono nunca é apagado nem perde pedido.
+     * mesmas recusas) e, na MESMA transação, apaga o cliente provisório que o robô tinha criado e que sobrou sem nada:
+     * só se foi o robô quem criou (`source = "whatsapp"`, nome não confirmado, sem telefone) e ninguém mais o usa (sem
+     * pedido, sem conversa, bloqueada ou não, sem sessão). Cadastro do dono nunca é apagado.
      */
     internal suspend fun religarELimpar(id: String, clientId: String, now: Long = System.currentTimeMillis()): Boolean = finishDespiteRotation {
         val confirmacoesCanceladas = mutableListOf<Pair<String?, List<OutboxEntity>>>()
-        var anteriorSumiu = false
         val (religou, anterior) = db.withTransaction {
             confirmacoesCanceladas.clear()
-            anteriorSumiu = false
             val anterior = dao.messagingBinding(id)?.clientId
             // O aviso do celular e o de confirmação cancelada são nossos (depois da transação); o ConversationBindings interno só coleta.
             val bindingsInterno = ConversationBindings(
@@ -400,32 +399,24 @@ class ClientesAcoes(
             )
             if (!bindingsInterno.relink(id, clientId, now)) return@withTransaction false to anterior
             if (anterior != null && anterior != clientId) {
-                anteriorSumiu = dao.client(anterior)?.let { juntarCadastroDoRobo(it, id, clientId) } == true
+                val antigo = dao.client(anterior)
+                if (antigo != null && orfaoProvisorio(antigo)) clientes.deleteClient(anterior)
             }
             true to anterior
         }
         if (religou && anterior != clientId) {
             onLeftWaiting(id)
             confirmacoesCanceladas.forEach { (oldClientId, confirmations) ->
-                // O aviso diz o nome de quem pediu: se o cadastro dele acabou de sumir, vale o cliente certo.
-                onCancelledConfirmations(if (anteriorSumiu) clientId else oldClientId, confirmations)
+                onCancelledConfirmations(oldClientId, confirmations)
             }
         }
         religou
     }
 
-    /**
-     * O cadastro que o robô criou (`source = "whatsapp"`, sem telefone, não apagado, nome igual ao dos pedidos dele) era a mesma pessoa:
-     * TODOS os pedidos desta conversa passam para [certo] e o cadastro é apagado. Tudo ou nada: com pedido, conversa (bloqueada ou não)
-     * ou sessão de outro lugar, nada passa, porque "Apagar os dados" dele deixaria de alcançar o que foi. Quem já teve os dados apagados
-     * continua dono dos pedidos em andamento, que só se limpam ao encerrar por apontarem para ele. Devolve se o cadastro sumiu.
-     */
-    private suspend fun juntarCadastroDoRobo(antigo: ClientEntity, conversa: String, certo: String): Boolean {
-        if (antigo.source != "whatsapp" || antigo.phone.isNotBlank() || antigo.anonymizedAt != null) return false
-        if (clientes.orderCountOutside(antigo.id, conversa) > 0 || clientes.bindingsOfClientAll(antigo.id).isNotEmpty() || clientes.sessionCountOfClient(antigo.id) > 0) return false
-        // Nome confirmado sem nenhum pedido que o prove pode ter sido escrito pela casa: fica.
-        if (antigo.nameConfirmed && (clientes.orderRowCount(antigo.id) == 0 || clientes.orderCountWithOtherName(antigo.id, antigo.name) > 0)) return false
-        if (clientes.moveOrders(conversa, antigo.id, certo) > 0) db.adegaCustomers().refazerUltimoPedido(certo)
-        return clientes.deleteClient(antigo.id) == 1
+    private suspend fun orfaoProvisorio(cliente: ClientEntity): Boolean {
+        if (cliente.source != "whatsapp" || cliente.nameConfirmed || cliente.phone.isNotBlank()) return false
+        return clientes.orderRowCount(cliente.id) == 0 &&
+            clientes.bindingsOfClientAll(cliente.id).isEmpty() &&
+            clientes.sessionCountOfClient(cliente.id) == 0
     }
 }
