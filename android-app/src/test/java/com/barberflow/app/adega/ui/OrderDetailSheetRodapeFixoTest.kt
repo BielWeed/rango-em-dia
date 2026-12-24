@@ -9,6 +9,7 @@ import com.barberflow.app.adega.data.OrderItemEntity
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.conversation.HumanWaiting
+import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.MessagingBindingEntity
 import com.barberflow.app.data.OutboxEntity
 import com.barberflow.app.testOrderEntity
@@ -73,6 +74,8 @@ class OrderDetailSheetRodapeFixoTest : ClientesSheetHarness() {
             createdAt = criadoEm,
         ).copy(
             conversationId = chatCarla,
+            // "Voltar para a fila" só existe com o cliente ainda ligado ao pedido.
+            clientId = if (status == "DELIVERED") "c-rodape" else null,
             subtotalCents = subtotal,
             depositTotalCents = 0L,
             deliveryFeeCents = entrega,
@@ -113,6 +116,7 @@ class OrderDetailSheetRodapeFixoTest : ClientesSheetHarness() {
             )
         }
         runBlocking {
+            if (status == "DELIVERED") db.dao().saveClient(ClientEntity(id = "c-rodape", name = "Carla Souza", phone = "34991110000"))
             db.orders().insertOrder(pedido)
             db.orders().insertItems(itens)
             if (comRecado) {
