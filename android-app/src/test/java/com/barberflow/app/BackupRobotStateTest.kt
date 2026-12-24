@@ -104,6 +104,18 @@ class BackupRobotStateTest {
         } finally { messaging.clearLocalData() }
     }
 
+    @Test fun `failed restore keeps the hour the owner turned the robot off`() = withDatabase { db ->
+        seed(db)
+        val bytes = backupBytes(db)
+        val messaging = freshMessaging()
+        try {
+            messaging.setPausedByOwner(context, true)
+            val desligadoEm = requireNotNull(messaging.ownerTurnedOffAt)
+            restoreThatFailsBeforeCommit(db, bytes) { IllegalStateException("disco") }
+            assertEquals(desligadoEm, messaging.ownerTurnedOffAt)
+        } finally { messaging.clearLocalData() }
+    }
+
     @Test fun `failed restore never turns an owner pause into a running robot`() = withDatabase { db ->
         seed(db)
         val bytes = backupBytes(db)

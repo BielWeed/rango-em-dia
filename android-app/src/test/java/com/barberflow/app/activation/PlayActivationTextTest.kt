@@ -54,7 +54,7 @@ class PlayActivationTextTest {
 
         val play = buildActivationBanner(expiredTrial, playDistribution = true)
         assertNotNull(play)
-        assertEquals(TRIAL_EXPIRED_MESSAGE, play!!.text)
+        assertEquals(TRIAL_STOPPED_BANNER, play!!.text)
         assertEquals("Ativar", play.actionLabel)
         assertFalse(play.sharesDeviceCode)
 
