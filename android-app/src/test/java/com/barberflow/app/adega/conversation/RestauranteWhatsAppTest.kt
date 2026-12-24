@@ -1468,6 +1468,18 @@ class RestauranteWhatsAppTest {
         assertTrue("o comprovante continua avisado", avisos.any { it is OwnerNotice.PrecisaOlhar && it.motivo == AttentionReason.PIX_RECEIPT })
     }
 
+    /** O áudio que vinha logo atrás da foto sumia: nem resposta, nem aviso, nem recado aceso no pedido. */
+    @Test
+    fun `audio right behind the pix receipt photo reaches the house`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); avisos.clear(); now += 60_000L; val antes = fake.sent.size
+        processor().process(batch(event("📷 Foto", time = now - 300L, mediaKind = MediaKind.IMAGE), event("🎤 Mensagem de voz (0:05)", time = now, mediaKind = MediaKind.AUDIO)))
+        assertEquals("o cliente lê só a resposta da foto", listOf("Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #1."), fake.sent.drop(antes).map { it.second })
+        assertEquals(listOf(AttentionReason.PIX_RECEIPT, AttentionReason.MEDIA), avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo })
+        val acesos = pedidosComRecadoSemResposta(allOrders().map { it.order }, db.dao().messagingBindings().first(), db.dao().openOrderHandoffs().first())
+        assertEquals("o pedido mostra que falta ouvir", 1, acesos.size)
+    }
+
     /** "Pix" e logo "manda a chave", ou o recado e logo a chave: a tela ainda não saiu, e a chave não entra no papel da cozinha. */
     @Test
     fun `asking for the key in a hurry is answered and never becomes a kitchen note`() = runBlocking<Unit> {

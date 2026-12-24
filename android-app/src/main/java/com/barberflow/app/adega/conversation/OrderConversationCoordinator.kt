@@ -2,6 +2,7 @@ package com.barberflow.app.adega.conversation
 
 import androidx.room.withTransaction
 import com.barberflow.app.adega.data.storeRegistered
+import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.OrderRules
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.cardapio.MAX_TEXTO
@@ -230,11 +231,15 @@ class OrderConversationCoordinator(
                         ?.let { db.orders().markLocationPin(it.id) }
                 }
             }
+            // A foto do Pix e logo um áudio: o robô não ouve, e o cliente só lê a resposta da foto. A casa precisa saber que há o que ouvir.
+            val paraOuvir = runner.atendeRestaurante && (turn.mediaKind == MediaKind.AUDIO || turn.mediaKind == MediaKind.OTHER)
+            if (paraOuvir) db.adegaCustomers().markAttention(turn.conversationId, AttentionReason.MEDIA.name, turn.now)
             return@withTransaction InboundTurnResult(
                 duplicate = false,
                 reply = null,
                 outboxId = pendingPrompt.id,
                 unrecognizedInput = false,
+                olharPor = AttentionReason.MEDIA.takeIf { paraOuvir },
             )
         }
 
