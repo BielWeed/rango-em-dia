@@ -124,7 +124,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val aCaminho = parado && s.pedido.montagem.carrinho.isEmpty() && aberto?.status == OrderStatus.OUT_FOR_DELIVERY
         val cardapio = loja.casa.cardapio
         // "Estou aguardando" no prazo é cortesia. Passada a hora prometida, é cobrança: calar deixaria o cliente esperando sozinho.
-        val cobraAtraso = (AGUARDA.containsMatchIn(dito) || SO_NADA.containsMatchIn(dito)) && emAndamento(ctx).any { atrasado(it, loja) }
+        val cobraAtraso = ((AGUARDA.containsMatchIn(dito) || SO_NADA.containsMatchIn(dito)) && emAndamento(ctx).any { atrasado(it, loja) }) || cobraComUmaPalavra(s, dito, ctx, loja)
         val cala = if (cobraAtraso) false else if (posEntrega) agradeceOuElogia(input.text, dito, cardapio)
             else (aCaminho && agradeceOuElogia(input.text, dito, cardapio)) ||
                 (ehCortesia(dito, comSim = acabouDeConfirmar) && (antes.step == OrderStep.COMPLETE || ((noMenu || s.step == OrderStep.START) && aberto != null)))
@@ -259,6 +259,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                 pessoa(s, TextosDaCasa.atrasado(situacao(pronto ?: requireNotNull(paraBuscar), loja)))
             SITUACAO.containsMatchIn(dito) || soPerguntaDoPedido(dito) -> meuPedido(s, ctx, loja)
             passou && (s.step == OrderStep.START || s.step == OrderStep.MAIN_MENU) && cobraNoAtraso(dito, loja) -> meuPedido(s, ctx, loja)
+            cobraComUmaPalavra(s, dito, ctx, loja) -> meuPedido(s, ctx, loja)
             // "Já posso ir?" é de quem vai buscar: com o pedido de entrega, ele se enganou no jeito, e a casa precisa saber.
             s.pedido.montagem.carrinho.isEmpty() && JA_POSSO_IR.matches(dito) ->
                 if (paraBuscar != null) meuPedido(s, ctx, loja) else pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
@@ -283,6 +284,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             else -> pessoa(s, TextosDaCasa.recado(aberto.orderNumber))
         }
     }
+
+    /** "Absurdo", "???", "alô": curto demais para valer no prazo, ou depois de [RECADO_NO_ATRASO_MS], quando ele pode ter voltado para comprar. */
+    private fun cobraComUmaPalavra(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): Boolean =
+        s.pedido.montagem.carrinho.isEmpty() && UMA_PALAVRA_DE_COBRANCA.matches(dito) && emAndamento(ctx).any { atrasado(it, loja, ateHaPouco = true) }
 
     /** Cobra pelo nome: "passou da hora", "pedi e nada", "status do pedido", "tem alguém aí?". */
     private fun cobraNoAtraso(dito: String, loja: LojaNoTurno): Boolean = when {
@@ -970,7 +975,7 @@ private val QUEIXA = Regex(
         "|\\b(so|apenas|somente) (veio|vieram|chegou|chegaram|mandaram|trouxeram)\\b|\\b(veio|vieram|chegou|chegaram|mandaram|trouxeram) (so|apenas|somente)\\b" +
         "|\\ba menos\\b(?! que)|\\bnao (e|era) (o |a )?(meu|minha)\\b",
 )
-private const val COMIDA = "marmitas?|quentinhas?|comida|pizzas?|lanches?|almoco|janta|arroz|feijao|carne|frango|bife|peixe|salada|batata"
+private const val COMIDA = "marmitas?|quentinhas?|comida|pizzas?|lanches?|almoco|janta|arroz|feijao|carne|frango|bife|peixe|salada|batata|ovos?|macarrao|macarronada|linguicas?|mistura|pure|farofa"
 private const val BEBIDAS = "bebidas?|aguas?|sucos?|refris?|refrigerantes?|cocas?|guaranas?|cervejas?|cha|limonadas?|acai|sorvetes?|vitaminas?|milk ?shakes?"
 private val BEBIDA = Regex("\\b($BEBIDAS|gelad\\w+)\\b")
 private const val N_ITENS = "\\d+|uma?|dois|duas|tres|quatro|cinco"
@@ -998,17 +1003,53 @@ private val COMIDA_COM_DEFEITO = Regex(
     "\\b($COMIDA) (de )?(\\w+ )?($DEFEITUOSA)\\b|\\b($COMIDA) (\\w+ )?sem (gosto|sabor)\\b" +
         "|\\b($COMIDA) (\\w+ )?abri(u|ram) (toda |tudo )?(na|no|dentro) \\w+|\\b(muito|bem|tao|super) rui(m|ns)\\b|\\bruim demais\\b|\\b($HORRIVEL)\\b",
 )
-/** "Chegou uma marmita só", "mandaram 2, pedi 3": veio menos do que ele pediu. "Recebi um cupom só hoje" não. */
+/** "Chegou uma marmita só", "mandaram 2, pedi 3": veio diferente do que ele pediu. "Recebi um cupom só hoje" não. */
 private val VEIO_MENOS = Regex(
     "\\b(chegou|chegaram|veio|vieram|mandaram|trouxeram|recebi) ($N_ITENS) (($COMIDA|$BEBIDAS) )?(\\w+ )?(so|somente|apenas)\\b(?! (hoje|ontem|agora))" +
         "|\\b(chegou|chegaram|veio|vieram|mandaram|trouxeram|entregaram)\\b.*\\b(pedi|pedimos) ($N_ITENS)\\b|\\brecebi (so )?($N_ITENS)\\b.*\\b(pedi|pedimos) ($N_ITENS)\\b" +
         "|\\b(pedi|pedimos) ($N_ITENS)\\b.*\\b(chegou|chegaram|mandaram|trouxeram|entregaram|recebi) (so )?($N_ITENS)\\b(?! (hora|minuto))",
 )
+private val VEIO_SO = Regex("\\b(so|somente|apenas)\\b")
+private val PEDIU_OU_CHEGOU = Regex("\\b(?:(pedi|pedimos)|chegou|chegaram|veio|vieram|mandaram|trouxeram|entregaram|recebi)\\b")
+private val QUANTOS = Regex("\\b(?:$N_ITENS)\\b")
+private fun quantos(trecho: String): List<Int?> =
+    QUANTOS.findAll(trecho).map { n -> when (val dito = n.value) { "um", "uma" -> 1; "dois", "duas" -> 2; "tres" -> 3; "quatro" -> 4; "cinco" -> 5; else -> dito.toIntOrNull() } }.toList()
+
+/** "Pedi 2, chegaram 2" não é falta: com número dos dois lados, só é queixa se forem diferentes. */
+private fun veioDiferente(frase: String): Boolean {
+    if (!VEIO_MENOS.containsMatchIn(frase)) return false
+    val verbos = PEDIU_OU_CHEGOU.findAll(frase).toList()
+    val pediu = verbos.firstOrNull { it.groupValues[1].isNotEmpty() }
+    val chegou = verbos.firstOrNull { it.groupValues[1].isEmpty() }
+    if (pediu == null || chegou == null || VEIO_SO.containsMatchIn(frase)) return true
+    fun depoisDe(a: MatchResult, b: MatchResult) = quantos(frase.substring(a.range.last + 1, if (b.range.first > a.range.first) b.range.first else frase.length))
+    return depoisDe(pediu, chegou) != depoisDe(chegou, pediu)
+}
+
+private const val PEDI_N = "(?:pedi|pedimos) ($N_ITENS)(?: (?:$COMIDA|$BEBIDAS))?"
+private const val CHEGOU_N = "(?:chegou|chegaram|veio|vieram|mandaram|trouxeram|entregaram|recebi) (?:as |os )?($N_ITENS)(?: (?:$COMIDA|$BEBIDAS))?"
+private val CONTA = Regex("\\b$PEDI_N\\b\\W+(?:(?:e|ja) )?$CHEGOU_N\\b|\\b$CHEGOU_N\\b\\W+(?:e )?$PEDI_N\\b")
+/** "Pedi 2, chegaram 2, obrigado": a conta bate e o resto é só agradecimento. Volta a frase com "certo" no lugar da conta; `null` = não é isso. */
+private fun contaCerta(normalizado: String): String? {
+    val conta = CONTA.find(normalizado) ?: return null
+    val (um, outro) = conta.groupValues.drop(1).filter { it.isNotEmpty() }
+    if (quantos(um) != quantos(outro)) return null
+    val resto = normalizado.replaceRange(conta.range, "certo")
+    val palavras = resto.split(NAO_E_LETRA).filter { it.isNotEmpty() }
+    return resto.takeIf { palavras.all { it in ELOGIO_APOIO || ELOGIO_NUCLEO.matches(it) || CORTESIA.matches(it) } }
+}
 private val RECEBEU = Regex("\\b(veio|vieram|chegou|chegaram|recebi|recebemos|mandaram|trouxeram|entregaram|achei|encontrei|encontramos|tinha|havia|de ontem)\\b")
 private val ESTAVA = Regex("\\b(estava|estavam|tava|tavam)\\b")
 private val ESTAVA_COM_DEFEITO = Regex("\\b(estava|estavam|tava|tavam) ((muito|bem|meio|toda|tudo|com|um|uma|uns) )*(${DEFEITO.pattern})")
 private val QUERO_OUTRA = Regex("\\boutr[oa]s?\\b")
-private val NAO_E_RUIM = Regex("\\b(de|com) frios\\b|\\bnao (e|era|foi|ta|esta|tava|estava|achei) (nada |muito |tao )?(ruim|horrivel|pessim[oa])\\b|\\b(fome|chuva|transito|tempo|calor|dia|sinal|internet) (\\w+ )?(horrivel|pessim[oa]|(muito |bem )?ruim)\\b")
+private val NAO_E_RUIM = Regex("\\b(de|com) frios\\b|\\bnao (e|era|foi|ta|esta|tava|estava|achei) (nada |muito |tao )?(ruim|horrivel|pessim[oa])\\b|\\b(fome|chuva|transito|tempo|calor|dia|sinal|internet) (\\w+ )?(horrivel|pessim[oa]|(muito |bem )?ruim)\\b" +
+    // Ovo duro é ovo cozido. "Frio ou quente?" e "sem peixe cru" perguntam do prato.
+    "|(?<=\\bovo |\\bovos )dur[oa]s?\\b|\\b(fri[oa]s?|cru[as]?) ou (quente|morn|gelad|assad|frit|cozid|grelhad)\\w*|\\b(quente|morn|gelad|assad|frit|cozid|grelhad)\\w* ou (fri[oa]s?|cru[as]?)\\b" +
+    "|\\bsem (($COMIDA) )?cru[as]?\\b")
+/** "A pizza chega fria?" quer saber antes de pedir. "Por que sempre chega fria?" se queixa. */
+private const val CHEGA_RUIM = "\\bchegam? ((muito|bem|meio) )?($DEFEITUOSA)\\b"
+private val CHEGA_ASSIM = Regex(CHEGA_RUIM); private val CHEGA_ASSIM_PERGUNTANDO = Regex("$CHEGA_RUIM(?=[^.,;!]*\\?)")
+private val TODA_VEZ = Regex("\\b(sempre|por ?que|pq|toda vez|de novo)\\b")
 /** Cabelo de anjo e bolo com bichinhos se comem. */
 private val NAO_E_BICHO = Regex("\\bcabelos? (de )?(anjo|milho)\\b|\\bbichos? (de|do) pe\\b|\\b(bolos?|doces?|docinhos?|cupcakes?|biscoitos?|brigadeiros?) (\\w+ ){0,2}bichinhos?\\b")
 private val FEZ_MAL = Regex("(?<!nao )(?<!nao me )\\b(fez|fizeram) (muito )?mal\\b|(?<!nao )\\bpass(ei|ou|amos|aram|ando) (muito )?mal\\b")
@@ -1051,9 +1092,12 @@ internal fun comidaFezMal(normalizado: String, cardapio: CardapioDaCasa? = null)
 
 /** Para quem já tem pedido: o começo de uma queixa do que chegou ("veio…", "achei…", "passei mal"), ou a comida que não prestou ("marmita azeda"). */
 internal fun queixaDoQueChegou(normalizado: String, cardapio: CardapioDaCasa? = null): Boolean {
+    if (contaCerta(normalizado) != null) return false
     if (QUEIXA.containsMatchIn(NAO_E_QUEIXA.replace(normalizado, " ")) || comidaFezMal(normalizado, cardapio)) return true
-    val frase = NAO_E_RUIM.replace(comoComida(NAO_E_BICHO.replace(semPratos(normalizado, cardapio, DEFEITO), " "), cardapio), " ")
-    if (VEIO_MENOS.containsMatchIn(frase)) return true
+    val doPrato = NAO_E_RUIM.replace(comoComida(NAO_E_BICHO.replace(semPratos(normalizado, cardapio, DEFEITO), " "), cardapio), " ")
+    if (CHEGA_ASSIM.containsMatchIn(doPrato) && TODA_VEZ.containsMatchIn(doPrato)) return true
+    val frase = CHEGA_ASSIM_PERGUNTANDO.replace(doPrato, " ")
+    if (veioDiferente(frase)) return true
     val querOutra = QUERO_OUTRA.containsMatchIn(frase)
     return if (PEDE_ITEM.containsMatchIn(frase) || PERGUNTA_PARA_COMPRAR.containsMatchIn(frase)) frase.split(TRECHO).any { chegouComDefeito(it, DEFEITO, true, querOutra) }
         else COMIDA_COM_DEFEITO.containsMatchIn(frase) || DEFEITO_GRAVE.containsMatchIn(frase) || FEZ_MAL.containsMatchIn(frase)
@@ -1128,6 +1172,8 @@ private val COBRA_CURTA = Regex(
     "\\W*((oi|ola|opa|e ai|e|mas|gente|moca|moco|bom dia|boa tarde|boa noite)\\W+)*(((voces|vcs|ces) )?(nao )?(vai|vao) (me )?(entregar|mandar)( (o )?meu pedido)?( hoje| logo| ainda)?|" +
         "((voces|vcs|ces) )?(ja )?(entregaram|entregou|mandaram)( (o )?meu pedido)?|a (minha )?entrega|(o )?pedido( (numero |n |#)?\\d+)?(?=\\W*\\?))\\W*",
 )
+/** "Ok, aguardo" aceita esperar, e fica de fora. */
+private val UMA_PALAVRA_DE_COBRANCA = Regex("\\W*((oi|ola|opa|e ai|gente|moca|moco|bom dia|boa tarde|boa noite)\\W+)*(aguardo|((isso|e|que|um)\\W+)*absurdo|alo+)\\W*|\\?[\\s?!]*")
 private val BOM_DIA_FLOR = Regex("\\W*bom dia,? flor( do dia)?\\W*")
 /** O nome é uma palavra só, e nada vem depois. Com "?" é pergunta. */
 private val DIZ_O_NOME = Regex("(?:aqui )?(?:e|eh|(?:eu )?sou) [oa] (\\w+)[^\\w?]*")
@@ -1281,6 +1327,7 @@ private fun semADemora(normalizado: String): String {
 
 /** "Obrigada", "👍" ou elogio curto depois da entrega, de lista fechada: reclamação, pergunta, número e o que não se reconhece vencem. */
 internal fun agradeceOuElogia(original: String, normalizado: String, cardapio: CardapioDaCasa? = null): Boolean {
+    contaCerta(normalizado)?.let { return agradeceOuElogia(original, it, cardapio) }
     val semNota = NOTA_MAXIMA.replace(semADemora(normalizado), "excelente")
     if ('?' in original || CARINHA_RUIM.containsMatchIn(original) || semNota.any { it.isDigit() }) return false
     if (SAUDACAO.matches(normalizado) || reclama(normalizado) || cobraDinheiro(normalizado) || falaDeAlergia(normalizado, cardapio)) return false
