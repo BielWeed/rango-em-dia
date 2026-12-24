@@ -223,6 +223,23 @@ class AdegaScreenTest : ShellHarness() {
     }
 
     @Test
+    fun `pix key without a holder is saved and says what is missing`() {
+        val repo = RoomStoreRepository(db)
+        val activity = launchAdega()
+        activity.click("Pix com a chave da casa")
+        activity.shows("Nome do titular", "O nome que aparece no banco quando o cliente paga.")
+
+        activity.setText("Chave Pix", "00000000000191")
+        activity.click("Salvar")
+        activity.shows("Escreva o CNPJ com pontos e barra: 00.000.000/0001-00.")
+        activity.setText("Chave Pix", "(34) 99999-0000")
+        activity.click("Salvar")
+
+        awaitDb({ repo.settings() }, { it.pixKey == "+5534999990000" })
+        activity.shows("Pix salvo. Falta o nome do titular: sem ele o cliente vê o nome da casa.")
+    }
+
+    @Test
     fun `opening hours are reachable from the house tab`() {
         val repo = com.barberflow.app.adega.data.RoomCasaRepository(db)
         val marmitaria = com.barberflow.app.adega.conversation.sample.SampleRestaurante.cardapio("marmita")

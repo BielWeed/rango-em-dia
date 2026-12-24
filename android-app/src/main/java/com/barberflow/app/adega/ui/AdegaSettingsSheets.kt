@@ -1013,13 +1013,10 @@ internal fun AdegaPixSheet(
             singleLine = true,
             enabled = !busy,
             isError = holderError != null,
-            supportingText = holderError?.let { msg ->
-                {
-                    Text(
-                        text = msg,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
-                    )
-                }
+            supportingText = {
+                val msg = holderError
+                if (msg != null) Text(text = msg, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
+                else Text("O nome que aparece no banco quando o cliente paga.")
             },
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Words,

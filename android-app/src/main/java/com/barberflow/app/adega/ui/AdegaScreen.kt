@@ -105,6 +105,10 @@ private const val SEM_PAGAMENTO_NOTICE =
 
 private fun StoreSettings.recebe() = PaymentMethod.entries.any { accepts(it) }
 
+/** O que o dono precisa saber depois de salvar a chave. Fica na tela até ele fechar. */
+internal fun ressalvaDoPix(depois: StoreSettings): String? =
+    if (depois.pixKey.isBlank() || depois.pixHolderName.isNotBlank()) null else "Pix salvo. Falta o nome do titular: sem ele o cliente vê o nome da casa."
+
 private enum class AdegaSheet {
     NEIGHBORHOODS,
     MIN_ORDER,
@@ -240,12 +244,13 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         }
     }
 
-    val saveSettingsFromSheet: (
+    fun salvarDaFolha(
         successMessage: String,
         onError: (String) -> Unit,
         onSuccess: () -> Unit,
+        avisar: suspend (antes: StoreSettings, depois: StoreSettings) -> String?,
         update: (StoreSettings) -> StoreSettings,
-    ) -> Unit = { successMessage, onError, onSuccess, update ->
+    ) {
         host.execute {
             var pixNotice: String? = null
             val result = runInsideOverlay(onError = onError) {
@@ -253,8 +258,9 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     val current = repo.settings()
                     val candidate = update(current)
                     val guarded = applyPixGuard(current, candidate)
+                    val ressalva = avisar(current, guarded.settings)
                     repo.saveSettings(guarded.settings)
-                    guarded.notice ?: SEM_PAGAMENTO_NOTICE.takeIf { current.recebe() && !guarded.settings.recebe() }
+                    guarded.notice ?: SEM_PAGAMENTO_NOTICE.takeIf { current.recebe() && !guarded.settings.recebe() } ?: ressalva
                 }
                 executionState?.markCommitted()
                 pixNotice = aviso
@@ -265,6 +271,13 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             result
         }
     }
+
+    val saveSettingsFromSheet: (
+        successMessage: String,
+        onError: (String) -> Unit,
+        onSuccess: () -> Unit,
+        update: (StoreSettings) -> StoreSettings,
+    ) -> Unit = { successMessage, onError, onSuccess, update -> salvarDaFolha(successMessage, onError, onSuccess, { _, _ -> null }, update) }
 
     val saveCasaFromSheet: (
         successMessage: String,
@@ -700,7 +713,9 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                 settings = settings,
                 activateOnSave = pixActivateOnSave,
                 busy = host.busy,
-                onSaveSettings = saveSettingsFromSheet,
+                onSaveSettings = { mensagem, onError, onSuccess, update ->
+                    salvarDaFolha(mensagem, onError, onSuccess, { _, depois -> ressalvaDoPix(depois) }, update)
+                },
                 onDismiss = closeSheet,
             )
             AdegaSheet.ALCOHOL -> AdegaAlcoholCutoffSheet(
