@@ -58,6 +58,13 @@ class ChavePixTest {
         }
     }
 
+    /** Dois pedidos no Pix: a resposta diz de qual é cada chave. Com mais de um já gravado, nenhum número é escolhido. */
+    @Test fun aChaveDoPedidoNovoDizOndeEstaADoOutro() {
+        val doNovo = "A chave deste pedido novo vai na próxima mensagem, assim que você confirmar."
+        assertEquals("$doNovo A do pedido #14 está na mensagem de confirmação dele.", TextosDaCasa.chaveDoNovo(listOf(14)))
+        for (numeros in listOf(listOf(14, 15), listOf(14, 15, 16))) assertEquals("$doNovo A dos outros pedidos está na confirmação de cada um.", TextosDaCasa.chaveDoNovo(numeros))
+    }
+
     /** "Manda o pix" pode ser "me devolva o Pix": só estas palavras dizem que é a chave da casa. */
     @Test fun sabeQuandoElaFoiDita() {
         for (fala in listOf("chave", "manda a chave", "as chaves pix", "manda o qr code", "manda o qrcode", "tem copia e cola?")) assertTrue(fala, dizChavePix(fala))

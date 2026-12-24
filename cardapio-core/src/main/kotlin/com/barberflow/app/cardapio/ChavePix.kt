@@ -34,6 +34,6 @@ private fun palavrasDe(texto: String) = nomeSimples(texto).split(SEPARA).filter 
 
 /**
  * Resposta a quem pede a chave no pagamento, no resumo ou na observação: quando ela vem, e a pergunta da vez de novo. Nada é escolhido.
- * [doAberto]: a chave de outro pedido, já gravado, no lugar do aviso.
+ * [doAberto]: o que dizer a quem tem outro pedido, já gravado, no Pix. Vai no lugar do aviso.
  */
 fun chavePix(p: Pedido, habitual: Habitual?, loja: LojaNoTurno, doAberto: String? = null): Andamento = Fechador(loja, habitual).chavePix(p, doAberto)

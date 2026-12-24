@@ -1526,7 +1526,7 @@ class RestauranteWhatsAppTest {
         assertEquals(fake.sent.last().second, Parte.PAGAMENTO, pedido().parte)
         baloes("1", "chave")
         val resposta = fake.sent.last().second
-        assertTrue(resposta, resposta.startsWith("A chave Pix vai na próxima mensagem, assim que você confirmar. Para confirmar, mande 1.\n")); assertFalse(resposta, "pix@" in resposta); assertEquals(Parte.RESUMO, pedido().parte)
+        assertTrue(resposta, resposta.startsWith("A chave deste pedido novo vai na próxima mensagem, assim que você confirmar. A do pedido #1 está na mensagem de confirmação dele.\n")); assertFalse(resposta, "pix@" in resposta); assertEquals(Parte.RESUMO, pedido().parte)
         assertEquals(SendResult.Sent, say("1")); assertTrue(fake.sent.last().second, "\npix@bistrodapraca.exemplo\n" in fake.sent.last().second); assertEquals(3, allOrders().size)
     }
 

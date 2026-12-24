@@ -94,6 +94,10 @@ object TextosDaCasa {
     fun comprovanteDoQueSaiu(numero: Int, podeSerOutraCoisa: Boolean = false) = "Recebi sua imagem. A casa vai conferir o Pix do pedido #$numero no banco." +
         if (podeSerOutraCoisa) " Se a foto é de outra coisa, escreva aqui." else ""
 
+    /** Pediu a chave com um pedido no Pix por confirmar e [numeros] já gravados no Pix: diz de qual pedido é cada uma. */
+    fun chaveDoNovo(numeros: List<Int>) = "A chave deste pedido novo vai na próxima mensagem, assim que você confirmar. " +
+        (numeros.singleOrNull()?.let { "A do pedido #$it está na mensagem de confirmação dele." } ?: "A dos outros pedidos está na confirmação de cada um.")
+
     /** Para quem monta outro pedido: na mesma linha, porque uma chave que é número pareceria uma opção da tela de baixo. */
     fun chaveDoPedido(numeros: List<Int>, chave: String): String {
         val quais = numeros.map { "#$it" }

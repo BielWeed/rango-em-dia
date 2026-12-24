@@ -184,12 +184,17 @@ class OPixInteiroTest {
 
     /** Com o #14 aberto e o segundo pedido por confirmar, mandar a chave faria ele pagar um pedido que ninguém gravou. */
     @Test fun aChaveDoSegundoPedidoSoVemDepoisDeConfirmar() {
-        val depois = "A chave Pix vai na próxima mensagem, assim que você confirmar"
-        for (fala in listOf("chave", "manda a chave pix de novo", "qual a chave pix?", "qual o pix?")) for (status in listOf(OrderStatus.NEW, OrderStatus.OUT_FOR_DELIVERY)) {
-            confere("pagamento", fala, comPix(noPagamento(), status), "$depois o pedido.", "*Como vai pagar?*")
-            confere("resumo", fala, comPix(noResumo("Pix"), status), "$depois. Para confirmar, mande 1.", "1 Confirmar")
-            confere("observação", fala, comPix(noResumo("Pix").diz("2", "sem cebola", "2"), status), "$depois. Para confirmar, mande 1.", "Observação: sem cebola", ficaNaParte = false)
+        val doNovo = "A chave deste pedido novo vai na próxima mensagem, assim que você confirmar."
+        for (fala in listOf("chave", "manda a chave pix de novo", "qual a chave pix?", "qual o pix?")) for (status in listOf(OrderStatus.NEW, OrderStatus.OUT_FOR_DELIVERY)) for (dois in listOf(false, true)) {
+            fun aberto(p: Papo) = comPix(p, status).apply { if (dois) abertos = abertos + abertos.single().copy(id = "outro", orderNumber = 15) }
+            // Com dois abertos no Pix, o robô não escolhe um número.
+            val aviso = "$doNovo " + if (dois) "A dos outros pedidos está na confirmação de cada um." else "A do pedido #14 está na mensagem de confirmação dele."
+            confere("pagamento", fala, aberto(noPagamento()), aviso, "*Como vai pagar?*")
+            confere("resumo", fala, aberto(noResumo("Pix")), aviso, "1 Confirmar")
+            confere("observação", fala, aberto(noResumo("Pix").diz("2", "sem cebola", "2")), aviso, "Observação: sem cebola", ficaNaParte = false)
         }
+        // O outro não é no Pix: não há duas chaves a confundir, e o texto é o de sempre.
+        confere("outro em dinheiro", "chave", comPix(noResumo("Pix"), forma = PaymentMethod.CASH), "A chave Pix vai na próxima mensagem, assim que você confirmar. Para confirmar, mande 1.", "1 Confirmar")
         assertFalse(comPix(noResumo("Pix")).diz("chave").fala!!, "pix@" in comPix(noResumo("Pix")).diz("chave").fala!!)
     }
 

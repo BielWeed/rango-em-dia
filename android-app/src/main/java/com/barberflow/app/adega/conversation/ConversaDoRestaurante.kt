@@ -561,17 +561,19 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         return if (continua && r.next.step == OrderStep.PEDIDO) r.copy(next = r.next.copy(balao = BalaoAnterior(s.pedido, input.baloes, s.invalidCount))) else r
     }
 
-    /** Este pedido não vai no Pix, e ele tem outro que vai: a chave que ele pede só pode ser a do outro. */
+    /**
+     * Ele tem outro pedido, já gravado, no Pix. Se este não vai no Pix, a chave que ele pede só pode ser a do outro. Se vai, a resposta diz de
+     * qual pedido é cada chave. `null`: não há outro no Pix.
+     */
     private fun chaveDoPedidoAberto(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): String? {
         val p = s.pedido
-        val vaiNoPix = Pagamento.PIX in loja.pagamentos && (p.parte == Parte.PAGAMENTO || (p.parte != Parte.TROCO && p.pagamento == Pagamento.PIX))
-        if (vaiNoPix || loja.pixChave.isBlank()) return null
         val numeros = emAndamento(ctx).filter { it.paymentMethod == PaymentMethod.PIX }.map { it.orderNumber }.sorted().ifEmpty { return null }
-        return TextosDaCasa.chaveDoPedido(numeros, loja.pixChave)
+        val vaiNoPix = Pagamento.PIX in loja.pagamentos && (p.parte == Parte.PAGAMENTO || (p.parte != Parte.TROCO && p.pagamento == Pagamento.PIX))
+        return if (vaiNoPix) TextosDaCasa.chaveDoNovo(numeros) else if (loja.pixChave.isBlank()) null else TextosDaCasa.chaveDoPedido(numeros, loja.pixChave)
     }
 
     /**
-     * Diz quando a chave Pix vem, ou manda a do outro pedido ([doAberto]), e repete a pergunta de agora. Tem o teto das dúvidas, e passado o
+     * Diz quando a chave Pix vem, ou o que vale para o outro pedido ([doAberto]), e repete a pergunta de agora. Tem o teto das dúvidas, e passado o
      * teto conta como não entendido: nunca vira observação.
      */
     private fun chaveVemDepois(s: OrderConversationState, doAberto: String?, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
