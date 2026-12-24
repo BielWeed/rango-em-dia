@@ -976,6 +976,7 @@ private const val MAX_PALAVRAS_ELOGIO = 8
 private val ELOGIO_NUCLEO = Regex(
     "(chegou|chegaram|recebi|recebemos|delicia|delicios[oa]s?|gostos[oa]s?|saboros[oa]s?|maravilhos[oa]s?|excelente|sensacional|caprichad[oa]s?|certinh[oa]|certo|obrigad[oa]|brigad[oa]|obg|valeu|vlw|agradec(o|emos)|ok|okay|blz|beleza|joia|combinado|tchau|amem|adorei|adoramos|amei|amamos|gostei|gostamos|parabens|aprovad[oa]|espetacular|incrivel|divin[oa]|servid[oa]|bom|boa|otim[oa]|perfeit[oa]|maravilha|show|top)",
 )
+private val GOSTOU = Regex("\\b(delicia|delicios[oa]s?|gostos[oa]s?|maravilhos[oa]s?|excelente|otim[oa]|perfeit[oa]|adorei|adoramos|amei|amamos|gostei|gostamos|parabens)\\b")
 private val ELOGIO_APOIO = setOf(
     "o", "a", "os", "as", "um", "uma", "e", "de", "do", "da", "que", "ja", "aqui", "tudo", "todo", "toda",
     "bem", "muito", "super", "demais", "bastante", "ta", "esta", "tava", "estava", "ficou", "veio", "foi",
@@ -1001,9 +1002,21 @@ private fun acompanhaEmoji(cp: Int) = cp == 0xFE0F || cp == 0x200D || cp in 0x1F
 /** O único número que é elogio. "Nota 2" e "chegou 1" continuam com resposta. */
 private val NOTA_MAXIMA = Regex("\\bnota (10|dez|mil|1000)\\b(?![.,]\\d)")
 
+/** "Demorou mas chegou", "demorou, chegou, obrigada": conta que chegou. "Chegou, mas demorou" termina na queixa, e "demorou e chegou frio" tem outra. */
+private val DEMOROU_MAS_CHEGOU = Regex("\\b(?:demorou|atrasou)(?: (?:um )?(?:pouco|pouquinho|tanto|muito|demais|bastante))?\\b(?=(.*?)\\b(?:chegou|chegaram|recebi|recebemos)\\b(.*))")
+private val DEMORA_OU_MAS = Regex("\\b(demor\\w*|atras\\w*|mas)\\b")
+private val LIGA_A_CHEGADA = Regex("\\b(mas|agora|finalmente|enfim)\\b")
+private fun semADemora(normalizado: String): String {
+    val achado = DEMOROU_MAS_CHEGOU.find(normalizado) ?: return normalizado
+    val depois = achado.groupValues[2]
+    val aceita = "mas" in achado.groupValues[1].split(NAO_E_LETRA) || AGRADECE.containsMatchIn(depois) || GOSTOU.containsMatchIn(depois)
+    if (!aceita || DEMORA_OU_MAS.containsMatchIn(depois)) return normalizado
+    return normalizado.replaceRange(achado.range, " ").replace(LIGA_A_CHEGADA, " ").trim()
+}
+
 /** "Obrigada", "👍" ou elogio curto depois da entrega, de lista fechada: reclamação, pergunta, número e o que não se reconhece vencem. */
 internal fun agradeceOuElogia(original: String, normalizado: String, cardapio: CardapioDaCasa? = null): Boolean {
-    val semNota = NOTA_MAXIMA.replace(normalizado, "excelente")
+    val semNota = NOTA_MAXIMA.replace(semADemora(normalizado), "excelente")
     if ('?' in original || CARINHA_RUIM.containsMatchIn(original) || semNota.any { it.isDigit() }) return false
     if (SAUDACAO.matches(normalizado) || reclama(normalizado) || cobraDinheiro(normalizado) || falaDeAlergia(normalizado, cardapio)) return false
     val emojis = original.codePoints().toArray().filter { it >= 0x2100 && !Character.isLetterOrDigit(it) && !acompanhaEmoji(it) }

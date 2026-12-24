@@ -1306,6 +1306,19 @@ class ConversaDoRestauranteTest {
         )) for ((casa, p) in recemEntregueEmQualquerCasa(passo)) assertTrue("$casa $passo $fala", p.diz(fala).d.effects.isEmpty())
     }
 
+    @Test fun demorouMasChegouEhElogioEChegouComQueixaNao() {
+        fun naRua(passo: OrderStep, ate: String) = comPromessa(passo, ate, OrderStatus.OUT_FOR_DELIVERY)
+        for (passo in passosComPedidoFeito) {
+            for (fala in listOf("demorou mas chegou", "Demorou, mas chegou, obrigada!", "demorou um pouco mas chegou, obrigada", "demorou mas finalmente chegou", "demorou, chegou, delícia", "atrasou mas chegou tudo certinho 👍"))
+                for ((nome, p) in listOf("entregue" to recemEntregue(passo), "na rua" to naRua(passo, "12:30"), "na rua, atrasado" to naRua(passo, "11:50"))) {
+                    assertNull("$passo $nome $fala: ${p.diz(fala).fala}", p.fala); assertTrue("$passo $nome $fala", p.d.effects.isEmpty())
+                }
+            for (fala in listOf(
+                "demorou e chegou frio", "demorou mas chegou frio", "chegou, demorou muito", "chegou mas demorou demais", "chegou, obrigada, mas demorou demais", "demorou mas chegou pouco", "demorou mas não chegou tudo", "demorou muito", "demorou e chegou",
+            )) { chamouACasa("$passo entregue $fala", recemEntregue(passo).diz(fala)); chamouACasa("$passo atrasado $fala", naRua(passo, "11:50").diz(fala)) }
+        }
+    }
+
     @Test fun horarioDaCasaComPedidoAbertoRecebeOHorario() {
         for (passo in passosComPedidoFeito) {
             for (fala in listOf("que horas vocês fecham?", "até que horas vocês ficam abertos?", "vocês fecham que horas?", "que horas abre?")) {
