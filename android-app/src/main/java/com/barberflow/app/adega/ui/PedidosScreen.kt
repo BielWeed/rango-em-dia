@@ -74,8 +74,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.barberflow.app.BuildConfig
 import com.barberflow.app.activation.TRIAL_EXPIRED_MESSAGE
 import com.barberflow.app.activation.paidBannerText
-import com.barberflow.app.activation.FIX_CLOCK_HINT
-import com.barberflow.app.activation.clockDoubtText
+import com.barberflow.app.activation.clockDoubtDetail
 import com.barberflow.app.activation.paidExpiredMessage
 import com.barberflow.app.activation.shareDeviceCode
 import com.barberflow.app.activation.trialBannerText
@@ -1410,9 +1409,9 @@ internal fun buildActivationBanner(
 ): ActivationBannerModel? =
     if (status != null && status.androidSupported && !status.licensed) {
         when {
-            // Data em dúvida: nada de mandar o código, o conserto é no relógio do celular.
+            // Data em dúvida: "Ver" leva à Ativação, que tem o código do aparelho para copiar ou enviar.
             status.expiredByUnconfirmedClock -> ActivationBannerModel(
-                text = "${clockDoubtText(status.trialExpired)} $FIX_CLOCK_HINT",
+                text = clockDoubtDetail(status.trialExpired),
                 actionLabel = "Ver",
             )
             status.trialExpired -> {

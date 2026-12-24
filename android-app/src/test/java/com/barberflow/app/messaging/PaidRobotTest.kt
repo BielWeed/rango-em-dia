@@ -70,7 +70,7 @@ class PaidRobotTest {
     private var now = t0
     private lateinit var controller: ActivationController
 
-    private val PLANO_PELA_DATA = "Confira a data do celular. Por ela, seu plano já teria acabado, e o robô parou."
+    private val PLANO_PELA_DATA = "Pela data do celular, seu plano acabou e o robô parou. Confira a data. Se ela estiver certa, fale com a gente."
 
     private fun alert(): Notification? = shadowOf(notifications).getNotification(RobotAlerts.NOTIFICATION_ID)
     private fun paidReminder(): Notification? = shadowOf(notifications).getNotification(PaidReminder.NOTIFICATION_ID)

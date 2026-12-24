@@ -52,7 +52,8 @@ import java.time.Instant
 import java.time.ZoneId
 
 private const val CLOCK_DOUBT_CODE_MESSAGE =
-    "Por esta data, o código já venceu. Confira a data do celular e tente de novo."
+    "Por esta data, o código já venceu. Confira a data do celular. " +
+        "Se ela estiver certa, peça um novo para quem te vendeu."
 
 /** Texto mostrado depois de tentar ativar. Função pura: os textos são congelados em teste. */
 internal fun activationMessage(result: ActivationResult, view: ActivationView? = null): String = when (result) {
@@ -91,9 +92,9 @@ internal fun activationProblemMessage(
     ActivationProblem.INVALID_CODE -> "O código guardado neste aparelho não vale. Cole o código de ativação de novo."
     ActivationProblem.STORAGE -> "Não foi possível ler o código guardado neste aparelho. Cole o código de ativação de novo."
     ActivationProblem.TRIAL_EXPIRED ->
-        if (unconfirmedClock) "${clockDoubtText(trial = true)} $FIX_CLOCK_HINT" else TRIAL_EXPIRED_MESSAGE
+        if (unconfirmedClock) clockDoubtDetail(trial = true) else TRIAL_EXPIRED_MESSAGE
     ActivationProblem.PAID_EXPIRED ->
-        if (unconfirmedClock) "${clockDoubtText(trial = false)} $FIX_CLOCK_HINT" else paidExpiredMessage(expiresAt, zone)
+        if (unconfirmedClock) clockDoubtDetail(trial = false) else paidExpiredMessage(expiresAt, zone)
 }
 
 /** Mensagem enviada pelo WhatsApp: só o código do aparelho (nunca o código de ativação). */

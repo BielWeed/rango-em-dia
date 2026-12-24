@@ -193,7 +193,7 @@ class RobotToggleTest {
         // Sem `uptime` o vencimento é aceito na hora; com ele parado, um salto de dias fica em dúvida.
         val casos = listOf<Pair<(() -> Long)?, String>>(
             null to "Teste grátis acabou. Fale com a gente para continuar.",
-            { 0L } to "Confira a data do celular. Acerte a data e a hora em Configurações do celular.",
+            { 0L } to "Confira a data do celular. Se a data estiver certa, fale com a gente para continuar.",
         )
         for ((uptime, esperado) in casos) {
             var relogio = now

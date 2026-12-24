@@ -133,7 +133,7 @@ class TrialRobotTest {
         now = expires.plus(Duration.ofDays(3))
         RobotWatchdog.run(context)
         assertEquals(
-            "Confira a data do celular. Por ela, seu teste grátis já teria acabado, e o robô parou.",
+            "Pela data do celular, seu teste grátis acabou e o robô parou. Confira a data. Se ela estiver certa, fale com a gente.",
             requireNotNull(alert()).text(),
         )
 

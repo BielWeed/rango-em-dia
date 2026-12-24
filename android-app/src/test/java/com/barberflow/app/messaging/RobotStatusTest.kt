@@ -266,14 +266,14 @@ class RobotStatusTest {
     }
 
     @Test fun `with an unconfirmed phone date the card asks to fix it and never offers to send the code`() {
-        val fix = " Acerte a data e a hora em Configurações do celular."
+        val fix = " Se a data estiver errada, acerte em Configurações do celular. Se estiver certa, fale com a gente para continuar."
         val doubt = ok.copy(licensed = false, expiredByUnconfirmedClock = true, deviceCode = "ABCD-EFGH")
         assertEquals(
-            ActivationBannerModel("Confira a data do celular. Por ela, seu teste grátis já teria acabado, e o robô parou.$fix", "Ver"),
+            ActivationBannerModel("Pela data do celular, seu teste grátis acabou e o robô parou.$fix", "Ver"),
             buildActivationBanner(doubt.copy(trialExpired = true)),
         )
         assertEquals(
-            ActivationBannerModel("Confira a data do celular. Por ela, seu plano já teria acabado, e o robô parou.$fix", "Ver"),
+            ActivationBannerModel("Pela data do celular, seu plano acabou e o robô parou.$fix", "Ver"),
             buildActivationBanner(doubt.copy(paidExpired = true)),
         )
     }
@@ -284,7 +284,7 @@ class RobotStatusTest {
         assertEquals("Teste grátis acabou. Fale com a gente para continuar.", motivo(off.copy(trialExpired = true)))
         assertEquals("Plano pago acabou. Fale com a gente para continuar.", motivo(off.copy(paidExpired = true)))
         assertEquals(
-            "Confira a data do celular. Acerte a data e a hora em Configurações do celular.",
+            "Confira a data do celular. Se a data estiver certa, fale com a gente para continuar.",
             motivo(off.copy(paidExpired = true, expiredByUnconfirmedClock = true)),
         )
         assertEquals("Falta ativar este aparelho na Instalação.", motivo(off))

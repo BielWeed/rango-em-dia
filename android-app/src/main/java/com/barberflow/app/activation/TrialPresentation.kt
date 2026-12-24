@@ -24,12 +24,23 @@ internal const val PAID_OVER_STATUS = "Plano pago acabou"
 
 /** Linha de estado quando só a data do celular, ainda não confirmada, diz que o prazo acabou. */
 internal const val CLOCK_DOUBT_STATUS = "Confira a data do celular"
-internal const val FIX_CLOCK_HINT = "Acerte a data e a hora em Configurações do celular."
+private const val CLOCK_DOUBT_HINT = "Se a data estiver certa, fale com a gente para continuar."
 private const val CONTACT_US_HINT = "Fale com a gente para continuar."
 
-/** Sem afirmar que acabou: pela data do celular, já teria. */
+private fun endedByPhoneDate(trial: Boolean) =
+    "Pela data do celular, seu ${if (trial) "teste grátis" else "plano"} acabou e o robô parou."
+
+/**
+ * A data pode estar errada ou o prazo pode ter acabado de verdade (aplicativo dias sem abrir), e o aparelho ainda não sabe qual:
+ * todo texto daqui diz as duas saídas, senão quem precisa renovar só lê "acerte a data".
+ */
 internal fun clockDoubtText(trial: Boolean): String =
-    "$CLOCK_DOUBT_STATUS. Por ela, seu ${if (trial) "teste grátis" else "plano"} já teria acabado, e o robô parou."
+    "${endedByPhoneDate(trial)} Confira a data. Se ela estiver certa, fale com a gente."
+
+/** Pedidos e Ativação, onde cabe dizer o caminho. */
+internal fun clockDoubtDetail(trial: Boolean): String =
+    "${endedByPhoneDate(trial)} Se a data estiver errada, acerte em Configurações do celular. " +
+        "Se estiver certa, fale com a gente para continuar."
 
 /** O que dizer no lugar de "não ativado" quando o aparelho já teve prazo: o que houve e o que fazer. */
 internal data class LicenseEnded(val status: String, val hint: String) {
@@ -39,7 +50,7 @@ internal data class LicenseEnded(val status: String, val hint: String) {
 /** `null`: nunca ativou ou está ativo, e valem os textos de sempre. */
 internal fun whyLicenseEnded(trialExpired: Boolean, paidExpired: Boolean, unconfirmedClock: Boolean): LicenseEnded? = when {
     !trialExpired && !paidExpired -> null
-    unconfirmedClock -> LicenseEnded(CLOCK_DOUBT_STATUS, FIX_CLOCK_HINT)
+    unconfirmedClock -> LicenseEnded(CLOCK_DOUBT_STATUS, CLOCK_DOUBT_HINT)
     trialExpired -> LicenseEnded(TRIAL_OVER_STATUS, CONTACT_US_HINT)
     else -> LicenseEnded(PAID_OVER_STATUS, CONTACT_US_HINT)
 }

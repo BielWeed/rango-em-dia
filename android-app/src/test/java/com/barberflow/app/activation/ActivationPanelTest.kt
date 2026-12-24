@@ -157,19 +157,19 @@ class ActivationPanelTest {
         assertEquals("Confira a data do celular", activationStatusLine(trialDoubt, saoPaulo))
         assertEquals("Plano pago acabou", activationStatusLine(paidOver, saoPaulo))
         assertEquals(
-            "Confira a data do celular. Por ela, seu plano já teria acabado, e o robô parou. " +
-                "Acerte a data e a hora em Configurações do celular.",
+            "Pela data do celular, seu plano acabou e o robô parou. " +
+                "Se a data estiver errada, acerte em Configurações do celular. Se estiver certa, fale com a gente para continuar.",
             activationProblemMessage(ActivationProblem.PAID_EXPIRED, paidDoubt.expiresAt, saoPaulo, unconfirmedClock = true),
         )
         assertEquals(
-            "Confira a data do celular. Por ela, seu teste grátis já teria acabado, e o robô parou. " +
-                "Acerte a data e a hora em Configurações do celular.",
+            "Pela data do celular, seu teste grátis acabou e o robô parou. " +
+                "Se a data estiver errada, acerte em Configurações do celular. Se estiver certa, fale com a gente para continuar.",
             activationProblemMessage(ActivationProblem.TRIAL_EXPIRED, trialDoubt.expiresAt, saoPaulo, unconfirmedClock = true),
         )
     }
 
     @Test fun `a code that looks expired only because of the date asks to check the date`() {
-        val asked = "Por esta data, o código já venceu. Confira a data do celular e tente de novo."
+        val asked = "Por esta data, o código já venceu. Confira a data do celular. Se ela estiver certa, peça um novo para quem te vendeu."
         assertEquals(asked, activationMessage(ActivationResult.PAID_EXPIRED, paidDoubt))
         assertEquals(asked, activationMessage(ActivationResult.TRIAL_EXPIRED, trialDoubt))
         // Controles: vencido de verdade e nunca ativado seguem com a frase de sempre.

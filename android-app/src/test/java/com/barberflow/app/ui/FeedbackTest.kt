@@ -484,7 +484,7 @@ class FeedbackTest {
             restoreFeedback(base, vista(ActivationProblem.PAID_EXPIRED)),
         )
         assertEquals(
-            "$base Confira a data do celular. Acerte a data e a hora em Configurações do celular.",
+            "$base Confira a data do celular. Se a data estiver certa, fale com a gente para continuar.",
             restoreFeedback(base, vista(ActivationProblem.TRIAL_EXPIRED, doubt = true)),
         )
     }

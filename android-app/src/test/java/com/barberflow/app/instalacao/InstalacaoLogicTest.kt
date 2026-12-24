@@ -580,7 +580,7 @@ class InstalacaoLogicTest {
     fun `an ended plan says so on the checklist and on the switch`() {
         val off = activeRobot.copy(licensed = false)
         val fale = "Fale com a gente para continuar."
-        val acerte = "Acerte a data e a hora em Configurações do celular."
+        val acerte = "Se a data estiver certa, fale com a gente para continuar."
         val casos = listOf(
             off.copy(trialExpired = true) to ("Teste grátis acabou" to fale),
             off.copy(paidExpired = true) to ("Plano pago acabou" to fale),

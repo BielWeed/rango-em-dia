@@ -175,7 +175,7 @@ class FuncionamentoPresentationTest {
         assertEquals(listOf("Teste grátis acabou", apoio), linhas(off.copy(trialExpired = true)))
         assertEquals(listOf("Plano pago acabou", apoio), linhas(off.copy(paidExpired = true)))
         assertEquals(
-            listOf("Confira a data do celular", "Não está respondendo. Acerte a data e a hora em Configurações do celular."),
+            listOf("Confira a data do celular", "Não está respondendo. Se a data estiver certa, fale com a gente para continuar."),
             linhas(off.copy(trialExpired = true, expiredByUnconfirmedClock = true)),
         )
         assertEquals(listOf("Aparelho não ativado", "Não está respondendo — ative o aparelho"), linhas(off))
