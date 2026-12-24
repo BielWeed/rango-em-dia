@@ -171,7 +171,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             s.step != OrderStep.PEDIDO && s.step != OrderStep.LGPD_CONFIRM && assuntoDaCasa(dito, loja) -> pessoa(s, TextosDaCasa.PESSOA)
             isMenuCommand(dito) -> menu(s.copy(pedido = s.pedido.deVoltaAoMenu()), ctx, loja)
             // O pedido que ele quer cancelar é o que já está com a casa: o que está montando espera por ele.
-            s.step == OrderStep.PEDIDO && aberto != null && cancelaOFeito(dito) -> pessoa(s, TextosDaCasa.pediuParaCancelar(qualCancela(dito, emAndamento(ctx))))
+            s.step == OrderStep.PEDIDO && aberto != null && cancelaOFeito(dito) -> pessoa(s, TextosDaCasa.pediuParaCancelar(qualCancela(dito, emAndamento(ctx)), montando = s.pedido.montagem.carrinho.isNotEmpty()))
             // Antes de confirmar nada foi enviado: desistir só esvazia o carrinho.
             // No menu também: ele acabou de ler que os itens estão guardados. Com pedido na casa, "cancelar" é sobre aquele.
             (s.step == OrderStep.PEDIDO || (s.step == OrderStep.MAIN_MENU && aberto == null && s.pedido.montagem.carrinho.isNotEmpty())) && desiste(dito) -> menu(s.copy(pedido = Pedido()), ctx, loja, listOf(TextosDaCasa.esvaziei(aberto?.orderNumber)))
@@ -248,7 +248,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             // Antes do "Meu pedido": "cadê meu pedido?" de um entregue não é consulta, é quem não recebeu.
             entregue != null && (naoChegou(dito) || aindaEspera(dito)) && !cobraDinheiro(dito) && !falaDeAlergia(dito, loja.casa.cardapio) -> pessoa(s, TextosDaCasa.entregueNaoChegou(entregue.orderNumber))
             isApagarCommand(dito) || falaDeAlergia(dito, loja.casa.cardapio) || isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) || isMenuCommand(dito) -> null
-            aberto != null && pedeCancelar(s, dito) -> pessoa(s, TextosDaCasa.pediuParaCancelar(emAndamento(ctx).singleOrNull()?.orderNumber))
+            aberto != null && pedeCancelar(s, dito) -> pessoa(s, TextosDaCasa.pediuParaCancelar(emAndamento(ctx).singleOrNull()?.orderNumber, montando = s.pedido.montagem.carrinho.isNotEmpty()))
             // "Passei o endereço errado" com pedido aberto segue como recado do pedido, se a regra de mudança (abaixo) for pegá-lo; reclamação do que chegou ("veio errado") continua PESSOA.
             (PROBLEMA.containsMatchIn(dito) && !(aberto != null && !JA_CHEGOU.containsMatchIn(dito) && ENDERECO_ERRADO.containsMatchIn(dito) && mudaOPedidoFeito(dito, loja))) ||
                 cobraDinheiro(dito) || (aberto != null && CANCELAR.containsMatchIn(dito)) -> pessoa(s, TextosDaCasa.PESSOA)

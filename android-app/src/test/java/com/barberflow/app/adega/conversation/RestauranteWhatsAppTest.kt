@@ -1537,7 +1537,8 @@ class RestauranteWhatsAppTest {
             assertEquals(Parte.ENDERECO, pedido().parte)
             now += 3_000L
             processor().process(batch(event("Rua das Palmeiras, 45"), event(fala)))
-            assertEquals(fala, TextosDaCasa.pediuParaCancelar(numero), fake.sent.last().second)
+            val resposta = fake.sent.last().second; assertTrue(resposta, resposta.startsWith("Avisei a casa que você quer cancelar o pedido #$numero."))
+            assertTrue(resposta, "O pedido que você estava montando está guardado e ainda não foi enviado." in resposta)
             assertTrue(fala, isWaitingForStoreNow(db, chat))
             assertEquals(fala, "Rua das Palmeiras, 45", pedido().endereco); assertTrue(fala, pedido().montagem.carrinho.isNotEmpty())
         }

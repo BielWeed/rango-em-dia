@@ -833,6 +833,10 @@ class ConversaDoRestauranteTest {
         assertFalse("não é complemento da alergia", desiste(normalizeCommand("cancela se tiver leite")))
     }
 
+    /** O que ele lê ao mandar cancelar o pedido da casa com outro em montagem: sem dizer que o carrinho ficou, ele acha que perdeu os dois. */
+    private fun avisou(qual: String?) = "Avisei a casa que você quer cancelar${qual?.let { " $it" } ?: ". O pedido"} só está cancelado quando ela confirmar por aqui.\n\n" +
+        "O pedido que você estava montando está guardado e ainda não foi enviado.\n\nPara voltar ao atendimento automático, mande 0."
+
     /** Montando outro, "cancela o pedido 14" é o que já está com a casa: ela é chamada, e o carrinho espera. Sem pedido na casa, só há o carrinho. */
     @Test fun cancelarOPedidoJaFeitoNaoEsvaziaOQueEstaMontando() {
         val telas: List<() -> Papo> = listOf(
@@ -847,7 +851,7 @@ class ConversaDoRestauranteTest {
             val antes = abre().s.pedido
             for (fala in frases) {
                 val p = abre().apply { abertos = depoisDoPedido().abertos }.diz(fala); val onde = "tela $i: $fala"
-                chamouACasa(onde, p); assertEquals(onde, TextosDaCasa.pediuParaCancelar(14), p.fala); assertEquals(onde, antes.guardado(), p.s.pedido); assertTrue(onde, p.s.emMontagem)
+                chamouACasa(onde, p); assertEquals(onde, avisou("o pedido #14. Ele"), p.fala); assertEquals(onde, antes.guardado(), p.s.pedido); assertTrue(onde, p.s.emMontagem)
             }
             for (fala in oPedido.filter { "já" !in it && "nº" !in it }) assertTrue("tela $i, nada na casa: $fala", abre().diz("cancela $fala").s.pedido.montagem.carrinho.isEmpty())
             for (fala in soltas) assertTrue("tela $i, nada na casa: $fala", abre().diz("cancela $fala").s.pedido.montagem.carrinho.isNotEmpty())
@@ -856,12 +860,20 @@ class ConversaDoRestauranteTest {
                 val p = abre().apply { abertos = depoisDoPedido().abertos }.diz(fala); assertEquals(fala, OrderStep.MAIN_MENU, p.s.step); assertTrue(fala, p.s.pedido.montagem.carrinho.isEmpty())
             }
             // Nome de coisa do pedido depois de "o outro" ou número solto é outro assunto.
-            for (fala in listOf("cancela o 2", "cancela o outro refrigerante", "não cancela o pedido 14")) assertTrue("tela $i: $fala", abre().apply { abertos = depoisDoPedido().abertos }.diz(fala).fala != TextosDaCasa.pediuParaCancelar(14))
+            for (fala in listOf("cancela o 2", "cancela o outro refrigerante", "não cancela o pedido 14")) assertTrue("tela $i: $fala", abre().apply { abertos = depoisDoPedido().abertos }.diz(fala).fala?.startsWith("Avisei a casa que você quer cancelar") != true)
         }
         val dois = depoisDoPedido().abertos + depoisDoPedido().abertos.map { it.copy(id = "o15", orderNumber = 15) }
         fun comDois(fala: String) = naEntrega().apply { abertos = dois }.diz(fala).fala
-        assertEquals(TextosDaCasa.pediuParaCancelar(15), comDois("cancela o pedido 15")); assertEquals(TextosDaCasa.pediuParaCancelar(null), comDois("cancela o anterior"))
-        assertEquals("esse número não está aberto: a casa vê qual é", TextosDaCasa.pediuParaCancelar(null), comDois("cancela o pedido 99"))
+        assertEquals(avisou("o pedido #15. Ele"), comDois("cancela o pedido 15")); assertEquals(avisou(null), comDois("cancela o anterior"))
+        assertEquals("esse número não está aberto: a casa vê qual é", avisou(null), comDois("cancela o pedido 99"))
+        assertEquals("só o #14 aberto, e ele diz outro número", avisou(null), naEntrega().apply { abertos = depoisDoPedido().abertos }.diz("cancela o pedido 99").fala)
+        // De volta ao menu os itens também estão guardados.
+        assertEquals(avisou("o pedido #14. Ele"), naEntrega().apply { abertos = depoisDoPedido().abertos }.diz("0", "cancelar").fala)
+        // Sem item escolhido não há o que guardar, e o robô não fala de um pedido que não existe.
+        for (fala in listOf("cancela o pedido 14", "cancela o anterior")) {
+            val p = Papo("12:00").apply { abertos = depoisDoPedido().abertos }.diz("oi", "1", fala); chamouACasa(fala, p)
+            assertEquals(fala, "Avisei a casa que você quer cancelar o pedido #14. Ele só está cancelado quando ela confirmar por aqui.\n\nPara voltar ao atendimento automático, mande 0.", p.fala)
+        }
     }
 
     @Test fun figurinhaNaoTocaOCelularDaCasa() {
