@@ -918,6 +918,17 @@ class ConversaDoRestauranteTest {
         assertEquals(OrderStep.PEDIDO, outro.s.step); assertFalse(outro.fala, linha in outro.fala!!)
     }
 
+    @Test fun depoisDaEntregaQueixaDeDescontoQueCitaOPratoChamaACasa() {
+        for (passo in passosComPedidoFeito) for (fala in listOf(
+            "cobraram a marmita sem o desconto", "paguei a marmita sem desconto", "a marmita era pra ter desconto", "vi no insta a marmita a 20 reais e cobraram 25",
+            "quero meu desconto", "e o desconto da marmita?", "não deram o desconto",
+        )) chamouACasa("$passo $fala", recemEntregue(passo).diz(fala))
+        for (passo in passosComPedidoFeito) for (fala in listOf("quero mais uma marmita com desconto", "tem promoção?", "tem marmita em promoção?")) {
+            assertTrue("$passo $fala", recemEntregue(passo).diz(fala).d.effects.isEmpty())
+        }
+        assertEquals(OrderStep.PEDIDO, recemEntregue().diz("quero mais uma marmita com desconto").s.step)
+    }
+
     @Test fun dizerQueViuNoInstagramNaoPerguntaPromocao() {
         val primeira = Papo("12:00").diz("oi").fala
         for (fala in listOf("oi, vi no instagram, queria fazer um pedido", "boa noite, vi vocês no instagram", "vi no insta, tem marmita?", "vi no status, ainda tem feijoada?")) {

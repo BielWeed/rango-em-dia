@@ -207,8 +207,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun pedidoNovo(dito: String, loja: LojaNoTurno): Boolean {
         if (querComprar(dito)) return true
         val palavras = menuEmPalavras(dito, loja)
-        // "O pedido sumiu" fala do que já foi feito, e não de outro.
-        return palavras == EmPalavras.REPETIR || (palavras == EmPalavras.PEDIR && (QUER.containsMatchIn(dito) || !O_PEDIDO_FEITO.containsMatchIn(dito)))
+        // "O pedido sumiu" e "cobraram a marmita sem o desconto" falam do que já foi feito, e não de outro.
+        return palavras == EmPalavras.REPETIR || (palavras == EmPalavras.PEDIR && !falaDePromocao(dito, loja) && (QUER.containsMatchIn(dito) || !O_PEDIDO_FEITO.containsMatchIn(dito)))
     }
 
     /** Com um pedido novo em montagem, "vou buscar" é sobre ele, e não sobre o que a casa já tem. */
