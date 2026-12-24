@@ -22,6 +22,17 @@ private const val TIPO_DE_APAGAR = "CLIENT_ERASED"
 /** O cadastro que este evento manda conferir. Ele pode já não existir, ou estar apagado: aí não há o que conferir. */
 internal fun OrderEventEntity.cadastroParaConferir(): String? = id.takeIf { it.startsWith(CONFERIR) }?.removePrefix(CONFERIR)?.substringBeforeLast("|em:", "")?.ifEmpty { null }
 
+private const val PEDIU_POR = "|por:"
+private val PEDIU = Regex("erased:(.+):\\d+\\|por:(.+)")
+
+/** O registro do APAGAR. [conversa]: por onde o cliente pediu; quando é a dona quem apaga, não há. */
+internal fun eventoDeApagar(clientId: String, agora: Long, conversa: String?): OrderEventEntity =
+    OrderEventEntity("erased:$clientId:$agora" + conversa?.let { PEDIU_POR + it }.orEmpty(), TIPO_DE_APAGAR, null, agora)
+
+/** Quem pediu APAGAR pelo WhatsApp, e por qual conversa: a restauração reaplica com a mesma regra. */
+internal fun conversasQuePediramApagar(eventos: List<OrderEventEntity>): Map<String, String> =
+    eventos.mapNotNull { PEDIU.matchEntire(it.id)?.destructured?.let { (cliente, conversa) -> cliente to conversa } }.toMap()
+
 private fun marcaDeDono(pedido: String, origem: String, conversa: String): String = "$DONO_ANTERIOR$pedido|de:$origem|por:$conversa"
 
 /** O cadastro de onde o [pedido] veio, se a marca é da [conversa]. */

@@ -270,14 +270,7 @@ class RoomCustomerRepository(private val db: AppDatabase) : CustomerRepository {
         customers.deleteSessionsForClient(clientId)
 
         customers.insertErasedClient(ErasedClientEntity(clientId = clientId, erasedAt = now))
-        ordersDao.insertEventIgnore(
-            OrderEventEntity(
-                id = "erased:$clientId:$now",
-                kind = "CLIENT_ERASED",
-                orderId = null,
-                occurredAt = now,
-            ),
-        )
+        ordersDao.insertEventIgnore(eventoDeApagar(clientId, now, conversa))
 
         EraseResult.Erased(
             anonymizedOrders = anonymizedOrders,
@@ -289,10 +282,10 @@ class RoomCustomerRepository(private val db: AppDatabase) : CustomerRepository {
 /**
  * Reaplica a anonimização do APAGAR a um cliente (usada tanto pelo `eraseClient` quanto ao
  * restaurar uma cópia com lápide em `erased_clients`): anonimiza o cliente, os pedidos FECHADOS
- * e os bindings sem gravar novo evento e sem mexer em outbox/sessões.
+ * e os bindings sem gravar novo evento e sem mexer em outbox/sessões. [conversa]: por onde o cliente pediu, se foi ele.
  */
-internal suspend fun reapplyErasure(db: AppDatabase, clientId: String, now: Long) {
-    applyErasureCore(db, clientId, now, conversa = null)
+internal suspend fun reapplyErasure(db: AppDatabase, clientId: String, now: Long, conversa: String?) {
+    applyErasureCore(db, clientId, now, conversa)
 }
 
 private suspend fun applyErasureCore(db: AppDatabase, clientId: String, now: Long, conversa: String?): Int {

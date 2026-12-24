@@ -3,6 +3,7 @@ package com.barberflow.app.clientesconversas
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.barberflow.app.LocalDataTransfer
 import com.barberflow.app.adega.data.OrderEntity
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.data.RoomCustomerRepository
@@ -18,6 +19,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -140,7 +142,35 @@ class ApagarPeloWhatsAppTest {
         db.close(); db = banco(); numero = 1; casoC(); RoomCustomerRepository(db).eraseClientByOwner("joao", apagou); limpo(pedidoDe("j-entregue")); assertEquals("joao", pedidoDe("j-aberto").clientId); assertEquals(emptyList<String>(), aConferir())
     }
 
+    private suspend fun copia() = LocalDataTransfer(db, now = { apagou + 1_000 }).exportJson()
+    private suspend fun restaurar(json: String, em: AppDatabase = db) = LocalDataTransfer(em, now = { apagou + 2_000 }).restoreJson(json)
     private suspend fun retrato() = listOf(todos(), dao.client("joao"), dao.client("maria"), aConferir(), caixa())
+
+    @Test fun `restoring a backup made before the erasure gives the same result, twice`() = runBlocking {
+        for (caso in listOf("B", "C")) {
+            db.close(); db = banco(); numero = 1
+            if (caso == "B") casoB() else casoC(); val anterior = copia(); if (caso == "B") apagar("maria", daMaria) else apagar("joao", joaoNova); val certo = retrato()
+            repeat(2) { restaurar(anterior); assertEquals("$caso, vez ${it + 1}", certo, retrato()) }
+            // A cópia feita depois também leva por onde ele pediu.
+            val posterior = copia(); val outroCelular = banco(); restaurar(posterior, outroCelular); assertEquals(caso, pedidos(deles), pedidos(deles, outroCelular)); assertEquals(caso, aConferir(), aConferir(outroCelular)); outroCelular.close()
+        }
+    }
+
+    @Test fun `a backup from before the exchange keeps what the house still has to check`() = runBlocking {
+        cenario(); val muitoAntes = copia(); db.close(); db = banco(); numero = 1; casoB(); apagar("maria", daMaria); restaurar(muitoAntes)
+        assertEquals(listOf("joao"), aConferir()); assertEquals("joao", pedidoDe("j-aberto").clientId); limpo(pedidoDe("m-entregue"))
+    }
+
+    @Test fun `without knowing by which conversation, restoring works as before`() = runBlocking {
+        casoB(); val anterior = copia(); RoomCustomerRepository(db).eraseClient("maria", apagou); restaurar(anterior); limpo(pedidoDe("j-entregue")); assertEquals(emptyList<String>(), aConferir())
+    }
+
+    /** O tipo e os campos são os que a versão anterior já lê, e a linha não aponta para pedido que ela não ache. */
+    @Test fun `what waits for the house goes in the backup in a way the previous version accepts`() = runBlocking {
+        casoB(); apagar("maria", daMaria); val linhas = JSONObject(copia()).getJSONObject("tables").getJSONArray("order_events")
+        val daCasa = (0 until linhas.length()).map { linhas.getJSONObject(it) }.filter { it.getString("kind") == "CLIENT_ERASED" }
+        assertEquals(2, daCasa.size); for (l in daCasa) { assertEquals(setOf("id", "kind", "orderId", "occurredAt"), l.keys().asSequence().toSet()); assertTrue(l.isNull("orderId")); assertTrue(l.getString("id").isNotBlank()); assertFalse("João" in l.toString() || "Maria" in l.toString()) }
+    }
 
     @Test fun `dying in the middle changes nothing at all`() = runBlocking {
         for (caso in listOf("A", "B", "C")) {
