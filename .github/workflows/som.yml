@@ -8,11 +8,10 @@ permissions:
 concurrency:
   group: ensaio-som
   cancel-in-progress: true
-env:
-  # A versao do controle do Rango: a entregue (teste-18).
-  ENTREGUE: 6ba87f4
 jobs:
   sonda:
+    # DESLIGADA nesta rodada: ja respondeu (rodada 51632340908). Para repetir, troque false por true.
+    if: ${{ false }}
     name: sonda (API ${{ matrix.api }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -71,13 +70,26 @@ jobs:
             /tmp/ens/resumo.md
             /tmp/ens/som-*.png
   rango:
-    # DESLIGADO nesta rodada (so a sonda). Volta junto com o conserto: troque false por true e ENTREGUE pela versao a medir.
-    if: ${{ false }}
+    name: rango (${{ matrix.papel }})
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    timeout-minutes: 130
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # A versao que esta com o dono: o 2o aviso tem de sair mudo, senao o ensaio nao vale.
+          - papel: controle
+            versao: "2157ccc"
+          # O conserto do P49: todo aviso tem de tocar.
+          - papel: conserto
+            versao: "10f99f540439"
+    env:
+      PAPEL: ${{ matrix.papel }}
+      ENTREGUE: ${{ matrix.versao }}
+      LIMITE: 6000
     steps:
       - uses: actions/checkout@v4
-      - name: Codigo da versao entregue
+      - name: Codigo da versao medida
         run: |
           git clone -q "https://github.com/$GITHUB_REPOSITORY.git" /tmp/base
           git -C /tmp/base checkout -q --detach "$ENTREGUE"
@@ -102,7 +114,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Controle no simulado
+      - name: Roteiro no simulado
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
           api-level: 36
@@ -121,7 +133,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           # Lista fechada de arquivos: nada do WhatsApp de mentira (nem codigo nem APK) sai daqui.
-          name: som-rango
+          name: som-rango-${{ matrix.papel }}
           if-no-files-found: warn
           path: |
             /tmp/ens/tudo.log
