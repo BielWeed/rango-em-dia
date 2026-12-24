@@ -597,6 +597,36 @@ class ConversaDoRestauranteTest {
         assertTrue(canceladoPelaCasa().diz("meu pedido").fala!!.startsWith("O pedido #14 foi cancelado."))
     }
 
+    /** O pedido foi cancelado e ele ainda espera a comida: antes o robô dizia que não entendeu, falava da taxa ou abria o cardápio. */
+    @Test fun quemEsperaUmPedidoCanceladoSabeQueFoiCancelado() {
+        fun cancelou(passo: OrderStep, pagamento: PaymentMethod, haMinutos: Long = 10) =
+            canceladoPelaCasa(pagamento, haMinutos).apply { s = OrderConversationState(step = passo, orderKey = "k0") }
+        val linhaDoPix = "O pedido #14 foi cancelado.\nSe você já fez o Pix, responda aqui para a casa devolver o valor.\n\n"
+        val pergunta = listOf("cadê?", "cadê minha marmita?", "kd meu pedido", "vai demorar?", "vai demorar muito?", "tá demorando", "já saiu?", "que horas chega?", "tá vindo?", "e minha marmita?") +
+            listOf("", "o pedido ", "meu pedido ").flatMap { o -> listOf("foi cancelado?", "já foi cancelado?", "tá cancelado?").map { o + it } } +
+            listOf("cancelou?", "cancelaram?", "vocês cancelaram meu pedido?", "oi, cancelaram a marmita?")
+        for (passo in passosComPedidoFeito) for (pagamento in PaymentMethod.entries) for (fala in pergunta) {
+            val p = cancelou(passo, pagamento).diz(fala); val onde = "$passo $pagamento $fala"
+            assertTrue("$onde: ${p.fala}", p.fala.orEmpty().startsWith(if (pagamento == PaymentMethod.PIX) linhaDoPix else "O pedido #14 foi cancelado.\n\n"))
+            assertTrue(onde, "1 Fazer pedido" in p.fala!!); assertTrue(onde, p.d.effects.isEmpty())
+        }
+        // O motivo, o dinheiro e a queixa continuam com a casa, mesmo junto da pergunta.
+        for (passo in passosComPedidoFeito) for (fala in listOf(
+            "por que cancelou?", "cancelou por quê?", "cancelaram por que?", "foi cancelado por qual motivo? já paguei", "cadê? já paguei", "cadê meu pix?", "já fiz o pix, vai demorar?",
+        )) chamouACasa("$passo $fala", cancelou(passo, PaymentMethod.PIX).diz(fala))
+        for (passo in listOf(OrderStep.START, OrderStep.COMPLETE)) for (fala in listOf("vocês cancelaram sem me avisar", "cancelaram e eu esperando com visita em casa")) {
+            chamouACasa("$passo $fala", cancelou(passo, PaymentMethod.CASH).diz(fala))
+        }
+        // Quem já quer comprar de novo não ouve do cancelado.
+        for (fala in listOf("quanto tempo demora a entrega?", "se eu pedir agora vai demorar?", "cadê o cardápio?", "quero outra marmita", "já saiu o almoço de hoje?")) {
+            assertFalse(fala, "foi cancelado" in cancelou(OrderStep.MAIN_MENU, PaymentMethod.CASH).diz(fala).fala.orEmpty())
+        }
+        assertFalse("passadas 2 horas", "foi cancelado" in cancelou(OrderStep.MAIN_MENU, PaymentMethod.CASH, haMinutos = 121).diz("vai demorar?").fala.orEmpty())
+        assertEquals("com outro aberto, a pergunta é dele", "*Pedido #15*", cancelou(OrderStep.MAIN_MENU, PaymentMethod.CASH).apply {
+            cancelado = null; abertos = depoisDoPedido().abertos.map { it.copy(orderNumber = 15) }
+        }.diz("vai demorar?").fala!!.lines().first())
+    }
+
     /** Dois pedidos, um recusado no Pix: "sim" é a resposta ao recado da casa. Se o recusado é o mais antigo, a conversa nem sabe dele. */
     @Test fun simDepoisDeUmDosDoisPedidosRecusadoChegaACasa() {
         val aberto = depoisDoPedido().abertos

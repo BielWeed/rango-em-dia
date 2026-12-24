@@ -235,6 +235,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             entregue != null && corrigeOPrato(dito, loja) -> pessoa(s, TextosDaCasa.PESSOA)
             // "O entregador foi grosso" tem "entreg", mas não pergunta taxa.
             entregue != null && queixaDoEntregador(dito) -> pessoa(s, TextosDaCasa.PESSOA)
+            // Ele ainda espera a comida: saber que foi cancelado vale mais do que "não entendi", a taxa ou o cardápio.
+            aberto == null && ctx.cancelado != null && canceladoHaPouco(ctx.cancelado, ctx.now) && soPerguntaDoCancelado(dito) -> meuPedido(s, ctx, loja)
             aberto == null && ctx.cancelado != null && respondeAoCancelamento(s, dito, ctx.cancelado, ctx.now) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
             aberto == null -> if (entregue != null && recadoDepoisDaEntrega(dito, loja)) pessoa(s, TextosDaCasa.PESSOA) else null
             // Antes de "já paguei" e "vai demorar?": responder a situação e engolir "troca o endereço" faria a entrega ir para a rua errada.
@@ -362,13 +364,15 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Pedir de novo ou perguntar do cardápio é com o robô, mesmo citando o Pix.
         if (PEDIR.containsMatchIn(dito) || PERGUNTA_DE_VENDA.containsMatchIn(dito)) return false
         if (cancelado.paymentMethod == PaymentMethod.PIX && FALA_DE_PIX.containsMatchIn(dito)) return true
-        val recente = agora - (cancelado.cancelledAt ?: return false) < RESPOSTA_AO_CANCELAMENTO_MS
+        val recente = canceladoHaPouco(cancelado, agora)
         // "Por que cancelou?" vale também no menu, que é onde a conversa fica depois de o robô contar.
         if (recente && CONTESTA_CANCELAMENTO.containsMatchIn(dito)) return true
         // Só números, do tamanho de um CPF ou celular, é a chave dele para receber o Pix de volta.
         val chave = cancelado.paymentMethod == PaymentMethod.PIX && dito.count { it.isDigit() } >= 10
         return recente && s.step != OrderStep.MAIN_MENU && (chave || dito.any { it.isLetter() }) && !SAUDACAO.matches(dito)
     }
+
+    private fun canceladoHaPouco(cancelado: Order, agora: Long): Boolean = cancelado.cancelledAt?.let { agora - it < RESPOSTA_AO_CANCELAMENTO_MS } == true
 
     /** O pedido foi gravado (agora ou na confirmação repetida), ou a última conferência achou diferença. */
     fun depoisDeGravar(s: OrderConversationState, r: ResultadoDaGravacao, ctx: OrderTurnContext): OrderDecision.Reply {
@@ -1111,7 +1115,7 @@ private val NAO_OBRIGADO = Regex("\\W*nao\\W+(muito )?(obrigad[oa]|valeu)\\W*")
 /** Depois de o robô contar o cancelamento. "Por que?" sozinho vale; "por que demora?" é outra pergunta. */
 private val CONTESTA_CANCELAMENTO = Regex(
     "^\\W*((oi|ola|ue|ne|mas|nossa|moca|moco|gente|entao|ah|e)\\W+)*(((por ?que|porque|pq)( (isso|foi|mesmo))?\\W*$)|como assim\\b|(por ?que|porque|pq) (\\w+ ){0,3}cancel)" +
-        "|\\bnao (pedi|mandei) ((pra|para|que) )?(\\w+ )?cancel|\\bnao cancelei\\b",
+        "|\\bnao (pedi|mandei) ((pra|para|que) )?(\\w+ )?cancel|\\bnao cancelei\\b|\\bcancel(ou|aram|ad[oa]s?)\\W+(\\w+\\W+){0,3}(por ?que|porque|pq)\\b",
 )
 private val PROBLEMA = Regex("\\b(reclam\\w*|errad[oa]s?|falt(ou|ando|aram)|nao (chegou|veio|recebi)|(veio|vieram|chegou|chegaram) (tudo |toda |todo |bem |muito )?sem|(veio|vieram|chegou|chegaram|esta|estava|ta|tava) (tudo |toda |todo |bem |muito )?(fri[oa]s?|cru[as]?|queimad[oa]s?|amassad[oa]s?|estragad[oa]s?|azed[oa]s?)|estorn\\w*|reembols\\w*|devolv\\w*)\\b")
 private val JA_CHEGOU = Regex("\\b(veio|vieram|chegou|chegaram|recebi|ontem|reclam\\w*|estorn\\w*|reembols\\w*)\\b")
@@ -1191,6 +1195,16 @@ private val DO_PEDIDO_DELE = Regex("^(?!.*\\b(fazer|faz|faca|faco|fazendo|anot\\
 private val QUER_SABER_DO_PEDIDO = Regex("\\b(pedido|quero|queria|gostaria|tem|qual)\\b")
 internal fun soPerguntaDoPedido(normalizado: String): Boolean = PERGUNTA_CURTA.containsMatchIn(normalizado) && !PERGUNTA_DO_DIA.containsMatchIn(normalizado) &&
     DIZ_A_HORA.replace(PERGUNTA_CURTA.replace(normalizado, " "), " ").split(NAO_E_LETRA).all { it.isEmpty() || it in COMPANHIA_DO_CADE || CORTESIA.matches(it) }
+/** "Cadê?", "vai demorar?", "já saiu?", "foi cancelado?": o que pergunta quem teve o pedido cancelado. */
+private val PERGUNTA_DO_CANCELADO = Regex(
+    "\\b(?:cade|onde (?:ta|esta)|(?:vai|vao|ainda|ta|tao|esta|estao) (?:muito |ainda )?(?:demor|atras)\\w*|(?:que horas|quando) (?:que )?(?:vai )?(?:cheg\\w+|sai)|" +
+        "(?:vai|ta|esta) cheg\\w+|(?:foi|foram|ta|tao|esta|estao|ficou) (?:mesmo )?cancelad[oa]s?(?: mesmo)?|cancelou|cancelaram)\\b",
+)
+/** A mensagem é só isso. Com o motivo, o dinheiro ou uma queixa junto sobra palavra, e quem lê é a casa. */
+private fun soPerguntaDoCancelado(normalizado: String): Boolean = PERGUNTA_DO_CANCELADO.replace(normalizado, " ").let { resto ->
+    (resto != normalizado || PERGUNTA_CURTA.containsMatchIn(normalizado)) &&
+        DIZ_A_HORA.replace(PERGUNTA_CURTA.replace(resto, " "), " ").split(NAO_E_LETRA).all { it.isEmpty() || it in COMPANHIA_DO_CADE || CORTESIA.matches(it) }
+}
 /** O que a cortesia cala no prazo, e que depois da hora prometida cobra. "Ok, aguardo" aceita esperar. */
 private val AGUARDA = Regex("\\b(esperando|aguardando|no aguardo)\\b")
 private val AINDA_SEM_NADA = Regex("\\b(esperando|aguardando|no aguardo|nada|pedi|pedimos|fiz|espero)\\b")
