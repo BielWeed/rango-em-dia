@@ -175,7 +175,8 @@ class MessagingSettings(
         val clean = message.trim()
         if (clean.isEmpty()) return@synchronized
         val timestamp = if (atEpochMs > 0L) atEpochMs else now()
-        val existing = readDismissedConfirmationWarnings().filterNot { it.message == clean && it.clientId == clientId }
+        // Aviso sem dono marcado (gravado pela versão anterior) com a mesma frase é o mesmo aviso.
+        val existing = readDismissedConfirmationWarnings().filterNot { it.message == clean && (it.clientId == clientId || it.clientId == null) }
         val updated = (listOf(DismissedConfirmationWarning(clean, timestamp, clientId)) + existing)
             .take(MAX_DISMISSED_CONFIRMATION_WARNINGS)
         val array = JSONArray()
