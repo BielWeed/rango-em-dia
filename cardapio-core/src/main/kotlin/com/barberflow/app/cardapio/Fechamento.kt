@@ -585,7 +585,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         escrito == "1" && p.observacao.isNotEmpty() -> seguir(p.copy(observacao = ""))
         nomeSimples(escrito) in SEM_RECADO -> seguir(p)
         escrito.none { it.isLetter() } -> naoEntendi(p, TelasDoFechamento.OBSERVACAO_RUIM)
-        else -> seguir(p.copy(observacao = escrito))
+        else -> seguir(p.copy(observacao = recadoSemOsItens(escrito, p.fraseDoComeco)))
     }
 
     private fun totalDe(p: Pedido): Long? {

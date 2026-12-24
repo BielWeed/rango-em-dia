@@ -1201,7 +1201,7 @@ class ConversaDoRestauranteTest {
     /** "Sem cebola" escrito no começo volta no alto do resumo, e nunca vira recado da casa sozinho. */
     @Test fun oResumoLembraOPedidoEspecialDaFraseDoComeco() {
         val frase = "quero 2 marmitas de bife sem cebola"
-        val lembrete = "Você escreveu no começo: \"$frase\". Se faltou algo, mande *2* e escreva."
+        val lembrete = "Você escreveu no começo: \"$frase\". Se faltou algum recado, como *sem cebola*, mande *2* e escreva só o recado."
         for ((onde, p) in listOf(
             "primeira mensagem" to Papo("12:00").diz(frase),
             "no menu" to Papo("12:00").diz("oi", frase),
@@ -1217,6 +1217,10 @@ class ConversaDoRestauranteTest {
         // O que ele fez no meio.
         val feito = Papo("12:00").diz(frase).ateOResumo().diz("2", "sem cebola"); assertFalse(feito.fala, feito.lembra())
         val outro = Papo("12:00").diz(frase).ateOResumo().diz("2", "mandar talher"); assertTrue(outro.fala, outro.lembra())
+        // Copiou a frase inteira: a observação leva só o pedido especial.
+        val comCoca = "quero 2 marmitas de bife sem cebola e 1 coca"
+        val copiou = Papo("12:00").diz(comCoca).ateOResumo().diz("2", comCoca)
+        assertEquals("sem cebola", copiou.s.pedido.observacao); assertFalse(copiou.fala, copiou.lembra())
     }
 
     /** Os números da casa: conversas em que dava para pedir, quantas começaram numa frase e quantas de cada viraram pedido. */

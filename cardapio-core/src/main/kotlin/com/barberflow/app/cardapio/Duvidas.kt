@@ -406,17 +406,20 @@ private val DESCREVE_BEM = Regex(DIZ_O_QUE_QUER)
 /** "Boa noite, marmita, por favor" é só "marmita". */
 private val EDUCACAO = Regex("^((oi+|ola|opa|bom dia|boa tarde|boa noite|e ai|tudo bem)\\b\\W*)+|(\\W+(por favor|pf|pfv|(muito )?obrigad[oa]))+\\W*$")
 
+/** Em texto enorme a saudação não é procurada: ela não muda o resultado, e a busca leva quase meio segundo ou estoura a pilha. */
+private fun semEducacao(dito: String) = if (dito.length > 500) dito else EDUCACAO.replace(dito, "")
+
 /**
  * "2 marmitas sem cebola", "marmita grande de frango": ele escreveu o pedido, e pode achar que foi anotado. "Marmita" sozinho só quer ver a
  * lista, e pergunta não é pedido.
  */
-fun escreveOPedido(dito: String, loja: LojaNoTurno): Boolean = EDUCACAO.replace(dito, "").let { oQue ->
+fun escreveOPedido(dito: String, loja: LojaNoTurno): Boolean = semEducacao(dito).let { oQue ->
     '?' !in dito && !ehPergunta(oQue) && !QUER_SABER.containsMatchIn(dito) && !NAO_E_COMPRA.containsMatchIn(dito) &&
         (DESCREVE.containsMatchIn(oQue) || oQue.split(' ').count { p -> p.any(Char::isLetterOrDigit) } >= 4) && nomesDoPedido(loja).any { citado(oQue, it) || citado(oQue, it + "s") }
 }
 
 /** "Marmita grande, frango, arroz. Cartão na entrega": o pedido vence a dúvida de pagamento e de taxa. "Entrega de marmita no Centro" não. */
-private fun pedidoComDuvida(dito: String, loja: LojaNoTurno): Boolean = escreveOPedido(dito, loja) && DESCREVE_BEM.containsMatchIn(EDUCACAO.replace(dito, "")) &&
+private fun pedidoComDuvida(dito: String, loja: LojaNoTurno): Boolean = escreveOPedido(dito, loja) && DESCREVE_BEM.containsMatchIn(semEducacao(dito)) &&
     !QUER_PAGAR.containsMatchIn(dito) && !falaDeHorario(dito, loja)
 
 /** "2 marmitas", "uma de calabresa": quantidade e o nome de um prato, categoria ou sabor. "As 2 marmitas" é o que já foi pedido. */

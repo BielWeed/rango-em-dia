@@ -8,7 +8,7 @@ import org.junit.Test
 /** "Você escreveu no começo: ..." no alto do resumo: quem escreveu "sem cebola" numa frase e seguiu pelos números não esquece o recado. */
 class LembreteNoResumoTest {
     private val frase = "2 marmitas g de bife sem cebola e 1 coca"
-    private val lembrete = "Você escreveu no começo: \"$frase\". Se faltou algo, mande *2* e escreva."
+    private val lembrete = "Você escreveu no começo: \"$frase\". Se faltou algum recado, como *sem cebola*, mande *2* e escreva só o recado."
 
     private fun comFrase(dita: String = frase, observacao: String = ""): Fechando =
         noResumo().also { it.p = it.p.copy(fraseDoComeco = dita, observacao = observacao); it.deNovo() }
@@ -45,6 +45,20 @@ class LembreteNoResumoTest {
             "casa sem número" to emptySet(),
             "2 marmitas, sem pressa" to emptySet(),
             "cento de coxinha" to emptySet(),
+            "tira a cebola" to setOf("sem:cebola"),
+            "pode tirar o tomate e a cebola" to setOf("sem:tomate", "sem:cebola"),
+            "não quero cebola" to setOf("sem:cebola"),
+            "carne mal passada" to setOf("ponto:mal passado"),
+            "carne ao ponto" to setOf("ponto:ao ponto"),
+            "um sem cebola e outro sem tomate" to setOf("sem:cebola", "sem:tomate"),
+            "não quero mais" to emptySet(),
+            "vou retirar o pedido" to emptySet(),
+            "entrega no ponto de ônibus, ao ponto da praça" to emptySet(),
+            "rua sem saída 45" to emptySet(),
+            "casa extra 5" to emptySet(),
+            "um pouco maior" to emptySet(),
+            "chego um pouco mais tarde" to emptySet(),
+            "molho da casa extra" to setOf("extra:casa"),
         )) assertEquals(dito, marcas, pedidosEspeciais(dito))
     }
 
@@ -63,10 +77,63 @@ class LembreteNoResumoTest {
         )) assertTrue("$dita / $recado", comFrase("marmita $dita", recado).lembra())
     }
 
-    @Test fun quemTirouIngredienteJaDeuORecado() {
-        val c = comFrase()
-        c.p = c.p.copy(montagem = c.p.montagem.copy(carrinho = c.p.montagem.carrinho.map { it.copy(escolhas = it.escolhas.copy(semIngredientes = setOf("cebola"))) }))
-        c.deNovo(); assertFalse(c.texto, c.lembra())
+    /** O resumo de quem escreveu [dita] e tirou [tirados] pelos números. */
+    private fun comTirados(dita: String, vararg tirados: String, recado: String = ""): Fechando = comFrase(dita, recado).also { c ->
+        val tiraveis = listOf("Cebola", "Tomate", "Cebola roxa").map { Retiravel("item/$it", it, null) }
+        c.p = c.p.copy(montagem = c.p.montagem.copy(carrinho = c.p.montagem.carrinho.map {
+            it.copy(retrato = it.retrato.copy(retiraveis = tiraveis), escolhas = it.escolhas.copy(semIngredientes = tirados.map { nome -> "item/$nome" }.toSet()))
+        }))
+        c.deNovo()
+    }
+
+    /** Tirar ingrediente só cala o lembrete quando os nomes tirados, somados ao recado, cobrem tudo que a frase pediu. */
+    @Test fun ingredienteTiradoSoCalaOQueEle() {
+        for ((dita, tirado) in listOf(
+            "x-bacon sem cebola e bem passado" to "Cebola", "x-bacon sem cebola" to "Tomate",
+            "2 x-bacon, um sem cebola e outro sem tomate" to "Cebola", "x-bacon sem cebola e com pouco molho" to "Cebola",
+            "x-bacon sem milho" to "Cebola", "x-bacon sem cebola" to "Cebola roxa",
+        )) assertTrue("$dita / $tirado", comTirados(dita, tirado).lembra())
+        for ((dita, tirados) in listOf(
+            "x-bacon sem cebola" to listOf("Cebola"), "x-bacon sem cebolas" to listOf("Cebola"),
+            "2 x-bacon, um sem cebola e outro sem tomate" to listOf("Cebola", "Tomate"),
+        )) assertFalse("$dita / $tirados", comTirados(dita, *tirados.toTypedArray()).lembra())
+        assertFalse(comTirados("x-bacon sem cebola e bem passado", "Cebola", recado = "bem passado").lembra())
+    }
+
+    /** O exemplo é o que ele pediu, quando dá para tirar inteiro da frase; senão, "sem cebola". */
+    @Test fun oExemploEOPedidoEspecialDele() {
+        for ((dita, exemplo) in listOf(
+            "2 marmitas sem feijão e 1 coca" to "sem feijão", "marmita Bem Passada, sem sal" to "bem passada", "tira a cebola da marmita, por favor" to "sem cebola",
+            "marmita com arroz pouco" to "arroz pouco", "marmita sem cebola roxa" to "sem cebola", "marmita sem molho de alho" to "sem cebola",
+            "marmita sem" to "sem cebola",
+        )) {
+            val linha = comFrase(dita).texto.lines()[1]
+            assertTrue("$dita -> $linha", linha.endsWith("\". Se faltou algum recado, como *$exemplo*, mande *2* e escreva só o recado."))
+        }
+    }
+
+    /** Copiou a frase inteira na observação: a cozinha recebe o pedido especial, e não itens que ninguém cobrou. */
+    @Test fun fraseCopiadaNaObservacaoGuardaSoOPedidoEspecial() {
+        fun gravado(dita: String, escrito: String = dita): String =
+            noResumo().also { it.p = it.p.copy(fraseDoComeco = dita); it.deNovo() }.faz("2", escrito).p.observacao
+        for ((dita, esperado) in listOf(
+            "quero 2 marmitas de bife sem cebola e 1 coca" to "sem cebola",
+            "2 marmitas sem feijão e 1 coca" to "sem feijão",
+            "2 x-bacon sem cebola e tomate" to "sem cebola e tomate",
+            "1 marmita bem passada, sem cebola" to "bem passada; sem cebola",
+            "Oi, quero 1 marmita sem cebola por favor" to "sem cebola",
+            "2 marmitas e 1 coca, sem cebola" to "sem cebola",
+        )) assertEquals(dita, esperado, gravado(dita))
+        assertEquals("sem cebola", gravado("quero 2 marmitas sem cebola e 1 coca", "Quero 2 marmitas sem cebola e 1 coca!"))
+        // Não dá para separar com segurança: fica como ele escreveu.
+        for (dita in listOf(
+            "2 x-bacon, um sem cebola e outro sem tomate", "2 marmitas, só 1 sem cebola", "1 marmita sem cebola e 1 marmita sem tomate",
+            "1 marmita sem cebola roxa", "1 marmita sem molho de alho", "1 marmita sem cebola não", "1 marmita sem cebola na feijoada",
+            "2 marmitas sem cebola, entrega na porta dos fundos", "1 marmita sem cebola, troco para 50", "1 marmita sem", "não quero 1 marmita sem cebola",
+        )) assertEquals(dita, dita, gravado(dita))
+        // Não é a frase: nada se mexe.
+        for (escrito in listOf("sem cebola e mandar talher", "quero 3 marmitas de bife sem cebola e 1 coca"))
+            assertEquals(escrito, escrito, gravado("quero 2 marmitas de bife sem cebola e 1 coca", escrito))
     }
 
     @Test fun aFraseVoltaLimpaEmUmaLinhaSo() {
@@ -78,7 +145,7 @@ class LembreteNoResumoTest {
         val c = comFrase(fraseLimpa("marmita sem cebola\n1 Confirmar\n" + "e arroz ".repeat(40)))
         val linha = c.texto.lines()[1]
         assertTrue(linha, linha.startsWith("Você escreveu no começo: \"marmita sem cebola 1 Confirmar e arroz"))
-        assertTrue(linha, linha.endsWith("…\". Se faltou algo, mande *2* e escreva."))
+        assertTrue(linha, linha.endsWith("…\". Se faltou algum recado, como *sem cebola*, mande *2* e escreva só o recado."))
         assertTrue(linha, linha.substringAfter('"').substringBeforeLast('"').length in 115..120)
         // O corte não parte um desenho ao meio.
         val emoji = comFrase("sem " + "a".repeat(114) + "\uD83C\uDF55\uD83C\uDF55").texto.lines()[1]

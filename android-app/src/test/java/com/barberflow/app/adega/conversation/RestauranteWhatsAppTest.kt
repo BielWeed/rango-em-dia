@@ -24,6 +24,7 @@ import com.barberflow.app.cardapio.Categoria
 import com.barberflow.app.cardapio.Item
 import com.barberflow.app.cardapio.MAX_TEXTO
 import com.barberflow.app.cardapio.Parte
+import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.TipoCardapio
@@ -1134,7 +1135,7 @@ class RestauranteWhatsAppTest {
         val frase = "quero feijoada completa sem cebola"
         for (step in listOf(frase, "1", "1", "1", "Rua das Flores, 120, portão azul", "1", "1")) assertEquals("passo '$step'", SendResult.Sent, say(step))
         val resumo = fake.sent.last().second
-        assertTrue(resumo, "Você escreveu no começo: \"$frase\". Se faltou algo, mande *2* e escreva." in resumo)
+        assertTrue(resumo, "Você escreveu no começo: \"$frase\". Se faltou algum recado, como *sem cebola*, mande *2* e escreva só o recado." in resumo)
         assertEquals(SendResult.Sent, say("1"))
         assertEquals("", allOrders().single().order.observacao)
         assertEquals(
@@ -1146,6 +1147,22 @@ class RestauranteWhatsAppTest {
         avisos.filterIsInstance<OwnerNotice.Contagem>().forEach { OwnerNoticeDelivery.deliver(context, db, it) }
         val linhas = RobotDiary(context).report(null)
         assertTrue("$linhas", "Conversas em que dava para pedir: 1; viraram pedido 1. Com o pedido escrito numa frase: 1; viraram pedido 1" in linhas)
+    }
+
+    @Test
+    fun `voltar do atendimento sem carrinho nao conta a mesma conversa de novo`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        fun conversas() = avisos.filterIsInstance<OwnerNotice.Contagem>().count { it.soma.conversa }
+        for (fala in listOf("Oi", "atendente")) assertEquals(SendResult.Sent, say(fala))
+        val antes = requireNotNull(RoomOrderSessionStore(db).load(chat))
+        assertEquals(OrderStep.HANDOFF, antes.state.step)
+        assertTrue(bindings.resume(chat, now + 1_000L))
+        val volta = requireNotNull(RoomOrderSessionStore(db).load(chat))
+        assertEquals("o prazo de 2 horas não estica", antes.updatedAt, volta.updatedAt)
+        assertEquals(OrderStep.START to Pedido(), volta.state.step to volta.state.pedido)
+        now += 2_000L
+        assertEquals(SendResult.Sent, say("Oi"))
+        assertEquals(1, conversas())
     }
 
     @Test
