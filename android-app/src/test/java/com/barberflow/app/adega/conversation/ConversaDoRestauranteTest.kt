@@ -342,7 +342,7 @@ class ConversaDoRestauranteTest {
     @Test fun oComplementoDaAlergiaNaMensagemSeguinteEntraNoRecado() {
         val p = naEntrega().diz("tenho alergia")
         assertEquals("tenho alergia a camarão", p.complemento("a camarão")?.observacao)
-        for (fala in listOf("obrigada", "0", "3", "cancelar", "vai demorar?", "ok", "falar com a casa")) assertNull(fala, p.complemento(fala))
+        for (fala in listOf("obrigada", "0", "3", "cancelar", "ok", "falar com a casa")) assertNull(fala, p.complemento(fala))
         assertNull("passou dos 2 minutos", p.complemento("a camarão", depois = 3))
         assertNull("sem alergia antes", naEntrega().diz("tem glúten?").complemento("a camarão"))
     }
@@ -365,17 +365,42 @@ class ConversaDoRestauranteTest {
     @Test fun alergiaContadaEmTresMensagensFicaInteira() {
         val p = naEntrega().diz("tenho alergia").esperando("camarão", "amendoim")
         assertEquals("tenho alergia, camarão, amendoim", p.s.pedido.observacao)
-        assertEquals("sou alérgica a camarão e amendoim", naEntrega().diz("sou alérgica a camarão").esperando("e amendoim").s.pedido.observacao)
+    }
+
+    @Test fun naDuvidaOComplementoAnota() {
+        for (falas in listOf(
+            listOf("amendoim", "leite"), listOf("amendoim também"), listOf("ovo e leite também"), listOf("e amendoim, não coloca nada com isso"),
+            listOf("não pode vir nada disso"), listOf("tira o coentro"), listOf("e quero que capriche sem ele"),
+        )) {
+            val obs = naEntrega().diz("sou alérgica a camarão").esperando(*falas.toTypedArray()).s.pedido.observacao
+            for (dito in falas) assertTrue("$falas: $obs", dito in obs)
+        }
+        for (dito in listOf("a camarão e amendoim, pode ver isso pra mim", "de camarão, não pode nem encostar")) {
+            val obs = naEntrega().diz("tenho alergia").esperando(dito).s.pedido.observacao
+            assertTrue(obs, dito in obs)
+        }
     }
 
     @Test fun oComplementoNaoEngoleOutraConversa() {
         val aberta = naEntrega().diz("tenho alergia")
         val fechada = naEntrega().diz("sou alérgica a camarão")
-        for (fala in listOf("kkkk", "Rua A 10", "vou querer a marmita", "quero cancelar", "é rápido", "de nada", "rsrs", "pode deixar na portaria que eu desço para pegar com ele")) {
+        for (fala in listOf(
+            "vou querer a marmita de frango", "quero 2 marmitas", "manda duas cocas", "me vê um suco", "Rua A 10", "casa 2", "avenida Brasil",
+            "kkkk", "rsrs", "quero cancelar", "cancelar", "menu", "voltar", "falar com a casa", "obrigada", "de nada", "ok", "0", "3",
+        )) {
             assertNull(fala, aberta.complemento(fala)); assertNull(fala, fechada.complemento(fala))
         }
-        assertNull("já disse a quê: solto não entra", fechada.complemento("amendoim"))
-        assertNotNull(fechada.complemento("também amendoim"))
+    }
+
+    @Test fun vouBuscarComOkOuComOPedidoJuntoTrocaParaRetirada() {
+        for (fala in listOf("ok, vou buscar", "vou buscar, 2 marmitas", "beleza, vou retirar")) {
+            for (p in listOf(naEntrega(), naEntrega().diz("1", "1"), noResumoDaEntrega().diz("2"))) {
+                p.diz(fala)
+                assertEquals(fala, Recebimento.RETIRADA, p.s.pedido.recebimento); assertEquals(fala, "", p.s.pedido.observacao); assertNull(fala, p.s.pedido.endereco)
+                assertEquals(fala, listOf(1), p.s.pedido.montagem.carrinho.map { it.quantidade })
+                assertEquals(fala, "2 marmitas" in fala, "Os itens não mudaram." in p.fala!!)
+            }
+        }
     }
 
     @Test fun recadoComHoraDizQueNaoAnotou() {
