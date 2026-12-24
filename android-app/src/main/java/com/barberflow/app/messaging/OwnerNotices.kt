@@ -286,13 +286,12 @@ internal class OrderAlerts(
                 MainActivity.openTabIntent(context, MainTab.PEDIDOS, Uri.Builder().scheme("rangoemdia").authority("pedido").appendPath(PedidoEsperando.TAG_AVISO).build()),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            val aviso = NotificationCompat.Builder(context, CHANNEL_ID)
+            val aviso = avisoDoRango(context, CHANNEL_ID, NotificationCompat.CATEGORY_EVENT)
                 .setSmallIcon(R.drawable.ic_stat_robo)
                 .setContentTitle(if (quantos == 1) "1 pedido esperando a casa" else "$quantos pedidos esperando a casa")
                 .setContentText("O primeiro chegou há $minutos min. Aceite ou recuse para o cliente saber.")
                 .setContentIntent(abrir)
                 .setAutoCancel(true)
-                .setCategory(NotificationCompat.CATEGORY_EVENT)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .build()
                 .apply { flags = flags or Notification.FLAG_INSISTENT }
@@ -318,11 +317,8 @@ internal class OrderAlerts(
             ),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val generic = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_robo)
-            .setContentTitle(publicTitle(notice.kind))
-            .build()
-        return NotificationCompat.Builder(context, CHANNEL_ID)
+        val generic = versaoDaTelaBloqueada(context, CHANNEL_ID, publicTitle(notice.kind))
+        return avisoDoRango(context, CHANNEL_ID, NotificationCompat.CATEGORY_EVENT)
             .setSmallIcon(R.drawable.ic_stat_robo)
             .setContentTitle(title)
             .setContentText(text)
@@ -332,7 +328,6 @@ internal class OrderAlerts(
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(generic)
-            .setCategory(NotificationCompat.CATEGORY_EVENT)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
             .apply { if (notice.kind == OrderNoticeKind.CREATED) flags = flags or Notification.FLAG_INSISTENT }
@@ -347,7 +342,7 @@ internal class OrderAlerts(
                 if (active.id != NOTIFICATION_ID || notification.flags and Notification.FLAG_INSISTENT == 0) continue
                 // Só tirar o aviso corta o som que já está tocando: trocar por um mudo no lugar deixa tocar. Ele volta em seguida, sem som.
                 manager.cancel(active.tag, active.id)
-                val mudo = NotificationCompat.Builder(context, notification).setSilent(true).build()
+                val mudo = copiaCalada(context, notification)
                 mudo.flags = mudo.flags and Notification.FLAG_INSISTENT.inv()
                 manager.notify(active.tag, active.id, mudo)
             }

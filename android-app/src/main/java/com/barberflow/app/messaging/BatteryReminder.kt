@@ -76,7 +76,7 @@ internal class BatteryReminder(
             MainActivity.openBateriaIntent(context),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        return NotificationCompat.Builder(context, CHANNEL_ID)
+        return avisoDoRango(context, CHANNEL_ID, NotificationCompat.CATEGORY_STATUS)
             .setSmallIcon(R.drawable.ic_stat_robo)
             .setContentTitle(TITLE)
             .setContentText(TEXT)
@@ -85,7 +85,6 @@ internal class BatteryReminder(
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
     }

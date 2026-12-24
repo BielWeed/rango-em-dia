@@ -42,9 +42,8 @@ internal class AvisoDeOlhar(context: Context) {
             MainActivity.openTabIntent(context, aba, Uri.Builder().scheme("rangoemdia").authority(if (motivo == AttentionReason.HUMAN) "recado" else "olhar").appendPath(conversationId).build()),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val generico = NotificationCompat.Builder(context, StoreRequestAlerts.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_robo).setContentTitle(TITULO_PUBLICO).build()
-        return NotificationCompat.Builder(context, StoreRequestAlerts.CHANNEL_ID)
+        val generico = versaoDaTelaBloqueada(context, StoreRequestAlerts.CHANNEL_ID, TITULO_PUBLICO)
+        return avisoDoRango(context, StoreRequestAlerts.CHANNEL_ID, NotificationCompat.CATEGORY_MESSAGE)
             .setSmallIcon(R.drawable.ic_stat_robo)
             .setContentTitle(titulo(quem, motivo))
             .setContentText(texto(motivo, pedido))
@@ -53,7 +52,6 @@ internal class AvisoDeOlhar(context: Context) {
             .setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(generico)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(if (silencioso) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
             .setSilent(silencioso)
             .build()
