@@ -47,6 +47,17 @@ class ChavePixTest {
         assertEquals(Parte.RESUMO, c.parte); assertEquals("sem cebola", c.p.observacao); assertEquals("$vemDepois Para confirmar, mande 1.", c.avisos)
     }
 
+    /** Quem tem outro pedido aberto no Pix pede a chave dele: ela vai na linha do pedido dela, e a pergunta de agora volta inteira. */
+    @Test fun aChaveDoOutroPedidoVaiJuntoDaPerguntaDeAgora() {
+        assertEquals("*Chave Pix do pedido #14:* 12345678901", TextosDaCasa.chaveDoPedido(listOf(14), " 12345678901 "))
+        assertEquals("*Chave Pix dos pedidos #14, #15 e #16:* casa@exemplo.com", TextosDaCasa.chaveDoPedido(listOf(14, 15, 16), "casa@exemplo.com"))
+        val aviso = TextosDaCasa.chaveDoPedido(listOf(14), "12345678901")
+        for (partida in listOf(marmitaPronta().faz("Fechar", "Retirar", "Cartão"), marmitaPronta().faz("Fechar", "Retirar", "Dinheiro, sem"), marmitaPronta().faz("Fechar", "Retirar", "Dinheiro, com"))) {
+            val parte = partida.parte; val antes = partida.p; val a = chavePix(partida.p, partida.habitual, partida.loja, aviso) as Andamento.Falar
+            assertEquals(listOf(aviso), a.fala.avisos); assertEquals(parte, a.pedido.parte); assertEquals("$parte", antes, a.pedido); assertTrue(a.entendeu)
+        }
+    }
+
     @Test fun casaSemPixDizQueNaoAceita() {
         val semPix = { l: LojaNoTurno -> l.copy(pagamentos = setOf(Pagamento.CARTAO, Pagamento.DINHEIRO)) }
         for (c in listOf(marmitaPronta().casa(semPix).faz("Fechar", "Retirar"), marmitaPronta().casa(semPix).faz("Fechar", "Retirar", "Cartão"))) {

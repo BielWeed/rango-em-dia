@@ -255,8 +255,10 @@ class OrderConversationCoordinator(
             !perguntaChegou(turn.conversationId, stored.state, minOf(turn.chegouEm ?: turn.now, turn.now))
 
         // "Manda a chave" de quem tem pedido no Pix: não é pedaço da rua, nem resposta à pergunta que ainda não saiu.
-        val soAChave = restaurante && turn.mediaKind == MediaKind.TEXT && pedeAChavePix(turn.body) &&
+        val chaveDoAberto = restaurante && turn.mediaKind == MediaKind.TEXT && pedeAChavePix(turn.body) &&
             db.orders().openOrdersForClient(turn.clientId).any { it.paymentMethod == PaymentMethod.PIX.name && turn.now - it.createdAt < OpenOrderPolicy.OPEN_ORDER_WINDOW_MS }
+        // Com outro pedido por confirmar, a resposta traz a pergunta dele de volta, e segue como qualquer outra.
+        val soAChave = chaveDoAberto && (stored == null || timedOut || !faltaSoConfirmar(stored.state))
 
         // A entrega da tela se confere ANTES de cancelar a fila (abaixo), pelo id da linha.
         var screen = if (!restaurante && preservePendingPrompt && stored != null && !timedOut) {
@@ -389,7 +391,7 @@ class OrderConversationCoordinator(
             // (3) Entrada de texto não efetiva para o passo atual (incluindo opções numéricas de
             // ASK_AGE_18 e REVIEW enquanto o prompt ainda não saiu): mantém o prompt pendente sem contar erro.
             // Lista refeita ainda na fila: número NÃO escolhe item (vem da tela velha), então também é engolido aqui.
-            if (!juntou && !isEffectiveInputForStep(turn, state, turn.body, normalized, !perguntaPresa, pendingPrompt)) {
+            if (!juntou && !chaveDoAberto && !isEffectiveInputForStep(turn, state, turn.body, normalized, !perguntaPresa, pendingPrompt)) {
                 return@withTransaction InboundTurnResult(
                     duplicate = false,
                     reply = null,
@@ -528,7 +530,7 @@ class OrderConversationCoordinator(
         // Qual mensagem leva a tela do passo que ficou gravado.
         val finalState = when {
             // A chave tomou o lugar de uma pergunta que ainda não tinha saído: ela volta antes de qualquer número valer.
-            soAChave && pendingPrompt != null -> avisado.copy(screenOutboxId = stored?.state?.screenOutboxId ?: SCREEN_UNSENT)
+            soAChave && pendingPrompt != null && outcome.step != OrderStep.HANDOFF -> avisado.copy(screenOutboxId = stored?.state?.screenOutboxId ?: SCREEN_UNSENT)
             // Restaurante: tela repetida igual com a original já enviada (SENT) mantém a original, para não reiniciar os 2 s nem prender na cópia.
             restaurante && !timedOut && outcome.menuRebuilt && outcome.mesmaTela && stored != null && !fechaOPedido(stored.state) &&
                 perguntaOriginalEnviada(turn.conversationId, stored.state) ->
@@ -647,7 +649,7 @@ class OrderConversationCoordinator(
         // "1" e logo "aceita cartão?": a pergunta não escolhe nada na tela que ainda não saiu, e a resposta vai junto dela.
         if (state.step == OrderStep.PEDIDO && runner.perguntaDaCasa(turn.clientId, text, turn.now)) return true
         // "Pix" e logo "manda a chave": o resumo que ainda não saiu vai com a resposta.
-        if (state.step == OrderStep.PEDIDO && state.pedido.parte in FALTA_SO_CONFIRMAR && pedeAChavePix(normalized)) return true
+        if (faltaSoConfirmar(state) && state.pedido.parte != Parte.TROCO && pedeAChavePix(normalized)) return true
         // "Av 7" e logo "obrigada": a rua ainda falta, e o agradecimento não é ela.
         if (state.step == OrderStep.PEDIDO && state.pedido.parte == Parte.ENDERECO && ehCortesia(normalized)) return false
         if (state.step == OrderStep.PEDIDO) return desiste(normalized) || queixaDeOutroPedido(normalized) || (rebuiltReached && runner.entendeNoPedido(turn.clientId, state.pedido, text, turn.now))

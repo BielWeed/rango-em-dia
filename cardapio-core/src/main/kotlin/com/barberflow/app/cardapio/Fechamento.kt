@@ -692,10 +692,10 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     }
 
     /** Da observação volta ao resumo, como em "vou pagar com pix": é nele que estão os números de que o aviso fala. */
-    fun chavePix(p: Pedido): Andamento {
+    fun chavePix(p: Pedido, doAberto: String? = null): Andamento {
         val tela = if (p.parte == Parte.OBSERVACAO) seguir(p) else reexibir(p)
         if (tela !is Andamento.Falar) return tela
-        val aviso = telas.chavePix(tela.pedido)
+        val aviso = doAberto ?: telas.chavePix(tela.pedido)
         return tela.copy(fala = tela.fala.copy(avisos = tela.fala.avisos - aviso + aviso))
     }
 

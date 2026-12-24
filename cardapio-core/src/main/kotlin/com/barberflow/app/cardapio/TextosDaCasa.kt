@@ -93,6 +93,12 @@ object TextosDaCasa {
     /** Na rua ou pronto no balcão, já não há o que liberar. */
     fun comprovanteDoQueSaiu(numero: Int) = "Recebi sua imagem. A casa vai conferir o Pix do pedido #$numero no banco."
 
+    /** Para quem monta outro pedido: na mesma linha, porque uma chave que é número pareceria uma opção da tela de baixo. */
+    fun chaveDoPedido(numeros: List<Int>, chave: String): String {
+        val quais = numeros.map { "#$it" }
+        return "*Chave Pix " + (if (quais.size == 1) "do pedido ${quais.single()}" else "dos pedidos ${quais.dropLast(1).joinToString(", ")} e ${quais.last()}") + ":* ${chave.trim()}"
+    }
+
     fun localizacaoDoPedido(numero: Int) = "Recebi sua localização para o pedido #$numero. A casa vai ver por aqui."
 
     /** Com pedido na casa, "estamos fechados" e "demos uma pausa" fariam parecer que ele também parou. */

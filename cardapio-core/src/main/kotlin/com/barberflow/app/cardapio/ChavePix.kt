@@ -27,5 +27,8 @@ fun pedeAChavePix(texto: String): Boolean {
     return if (daChave) palavras.all { it in PEDE_E_ENFEITA || it in DO_PAGAMENTO } else PEDE_O_PIX.containsMatchIn(frase) && palavras.all { it == "pix" || it in PEDE_E_ENFEITA || it == "numero" }
 }
 
-/** Resposta a quem pede a chave no pagamento, no resumo ou na observação: quando ela vem, e a pergunta da vez de novo. Nada é escolhido. */
-fun chavePix(p: Pedido, habitual: Habitual?, loja: LojaNoTurno): Andamento = Fechador(loja, habitual).chavePix(p)
+/**
+ * Resposta a quem pede a chave no pagamento, no resumo ou na observação: quando ela vem, e a pergunta da vez de novo. Nada é escolhido.
+ * [doAberto]: a chave de outro pedido, já gravado, no lugar do aviso.
+ */
+fun chavePix(p: Pedido, habitual: Habitual?, loja: LojaNoTurno, doAberto: String? = null): Andamento = Fechador(loja, habitual).chavePix(p, doAberto)

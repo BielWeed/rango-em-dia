@@ -172,12 +172,38 @@ class OPixInteiroTest {
     @Test fun comPedidoNoPixAChaveSaiSozinha() {
         val conversas = listOf(OrderStep.START, OrderStep.MAIN_MENU, OrderStep.COMPLETE).associate { passo -> "$passo" to { parado(passo) } } + montando()
         for ((conversa, faz) in conversas) for (fala in listOf("chave", "manda a chave", "manda a chave pix de novo", "qual a chave pix?", "Chave!")) for (status in listOf(OrderStatus.NEW, OrderStatus.OUT_FOR_DELIVERY)) for (hora in listOf("12:00", "20:00")) {
+            if (hora == "12:00" && conversa in listOf("no pagamento", "no resumo", "na observação")) continue
             val p = comPix(faz().apply { this.hora = hora }, status); val antes = p.s; p.diz(fala); val nome = "$conversa $fala $status $hora: ${p.fala}"
             assertEquals(nome, "pix@cantinadavila.exemplo", p.fala); assertEquals(nome, antes.step, p.s.step); assertTrue(nome, p.d.effects.isEmpty())
             if (antes.step != OrderStep.COMPLETE) assertEquals(nome, antes, p.s)
         }
         val dois = comPix(parado(OrderStep.COMPLETE)).apply { abertos = abertos + abertos.single().copy(id = "outro", orderNumber = 15) }; assertEquals("pix@cantinadavila.exemplo", dois.diz("chave").fala)
         assertEquals("a casa parou de aceitar, mas ele ainda precisa pagar", "pix@cantinadavila.exemplo", comPix(parado(OrderStep.COMPLETE)).apply { ajuste = SEM_PIX }.diz("chave").fala)
+    }
+
+    /** Com o #14 aberto e o segundo pedido por confirmar, mandar a chave faria ele pagar um pedido que ninguém gravou. */
+    @Test fun aChaveDoSegundoPedidoSoVemDepoisDeConfirmar() {
+        val depois = "A chave Pix vai na próxima mensagem, assim que você confirmar"
+        for (fala in listOf("chave", "manda a chave pix de novo", "qual a chave pix?", "qual o pix?")) for (status in listOf(OrderStatus.NEW, OrderStatus.OUT_FOR_DELIVERY)) {
+            confere("pagamento", fala, comPix(noPagamento(), status), "$depois o pedido.", "*Como vai pagar?*")
+            confere("resumo", fala, comPix(noResumo("Pix"), status), "$depois. Para confirmar, mande 1.", "1 Confirmar")
+            confere("observação", fala, comPix(noResumo("Pix").diz("2", "sem cebola", "2"), status), "$depois. Para confirmar, mande 1.", "Observação: sem cebola", ficaNaParte = false)
+        }
+        assertFalse(comPix(noResumo("Pix")).diz("chave").fala!!, "pix@" in comPix(noResumo("Pix")).diz("chave").fala!!)
+    }
+
+    /** O segundo vai em dinheiro ou no cartão: a chave só pode ser a do #14, e a pergunta de agora não se perde. */
+    @Test fun comOSegundoEmDinheiroAChaveEDoPedidoAberto() {
+        val chave = "*Chave Pix do pedido #14:* pix@cantinadavila.exemplo"
+        for (forma in listOf("cartão", "sem troco")) {
+            confere("resumo $forma", "chave", comPix(noResumo(forma)), chave, "1 Confirmar")
+            confere("observação $forma", "manda a chave", comPix(noResumo(forma).diz("2")), chave, "1 Confirmar", ficaNaParte = false)
+        }
+        val troco = comPix(noPagamento().diz("4")); assertEquals(Parte.TROCO, troco.s.pedido.parte); confere("troco", "chave", troco, chave, "roco")
+        confere("sem Pix agora", "chave", comPix(noPagamento(semPix = true)), chave, "*Como vai pagar?*")
+        val dois = comPix(noResumo("cartão")).apply { abertos = abertos + abertos.single().copy(id = "outro", orderNumber = 15) }
+        confere("dois", "chave", dois, "*Chave Pix dos pedidos #14 e #15:* pix@cantinadavila.exemplo", "1 Confirmar")
+        confere("sem chave cadastrada", "chave", comPix(noResumo("cartão")).apply { ajuste = { it.copy(pixChave = "") } }, "Este pedido está no cartão. Para pagar no Pix, mande 4 e mude o pagamento. A chave Pix vai na próxima mensagem, assim que você confirmar.", "1 Confirmar")
     }
 
     @Test fun aChaveSoSaiParaQuemTemPedidoNoPix() {

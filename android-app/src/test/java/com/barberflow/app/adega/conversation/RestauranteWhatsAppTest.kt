@@ -1515,6 +1515,20 @@ class RestauranteWhatsAppTest {
         assertEquals("a casa não foi chamada por causa da chave", emptyList<OwnerNotice>(), avisos.filter { it is OwnerNotice.StoreRequested || it is OwnerNotice.PrecisaOlhar })
     }
 
+    /** O segundo pedido, no Pix, com o primeiro ainda aberto: a chave só vem com ele gravado. E a tela que não saiu não se perde. */
+    @Test
+    fun `with another pix order open the key of the new one only comes after confirming`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1"))
+        db.orders().insertOrder(com.barberflow.app.testOrderEntity("antigo", 90, clientId = allOrders().single().order.clientId, status = "DELIVERED", createdAt = now - 30L * 86_400_000L).copy(paymentMethod = "CASH"))
+        for (input in listOf("0", "1", "1", "1", "3")) say(input)
+        assertEquals(fake.sent.last().second, Parte.PAGAMENTO, pedido().parte)
+        baloes("1", "chave")
+        val resposta = fake.sent.last().second
+        assertTrue(resposta, resposta.startsWith("A chave Pix vai na próxima mensagem, assim que você confirmar. Para confirmar, mande 1.\n")); assertFalse(resposta, "pix@" in resposta); assertEquals(Parte.RESUMO, pedido().parte)
+        assertEquals(SendResult.Sent, say("1")); assertTrue(fake.sent.last().second, "\npix@bistrodapraca.exemplo\n" in fake.sent.last().second); assertEquals(3, allOrders().size)
+    }
+
     /** Foto com a casa já chamada e o pedido na rua: era "áudio ou foto", sem falar do Pix. */
     @Test
     fun `pix photo while waiting warns about the pix even with the order on its way`() = runBlocking<Unit> {
