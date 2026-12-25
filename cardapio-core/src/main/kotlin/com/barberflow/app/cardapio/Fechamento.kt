@@ -969,7 +969,7 @@ private fun Pedido.cabemMais(escrito: String): Int = when {
     ALERGIA_INCOMPLETA in observacao -> MAX_SAUDE - ALERGIA_INCOMPLETA.length - 1 - semMarca(observacao).length
     temMaisEspaco -> MAX_SAUDE - observacao.length
     else -> limiteDoRecado("$observacao; $escrito") - observacao.length
-} - "; ".length
+} - "; ".length - (escrito.split("; ").size - 1) // Cada quebra de linha dele vira "; ": se mandar em linhas de novo, o número dito ainda cabe.
 
 /** [escrito] entra no recado de [p] sem passar do limite? */
 fun cabeNoRecado(p: Pedido, escrito: String): Boolean = p.somado(escrito) != null

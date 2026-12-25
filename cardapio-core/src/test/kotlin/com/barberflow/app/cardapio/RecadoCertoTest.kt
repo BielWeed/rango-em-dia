@@ -85,6 +85,9 @@ class RecadoCertoTest {
         for (tem in listOf(389, 395, 398, 400)) noResumo().recado("a".repeat(tem)).faz("Escrever").diz("sem cebola na do João").let { assertEquals("$tem", cheio, it.avisos); assertEquals("a".repeat(tem), it.p.observacao) }
         val longa = noResumo().faz("Escrever").diz("a".repeat(401)); assertEquals("Ficou longo demais. Escreva em até 400 letras.", longa.avisos); assertEquals("", longa.p.observacao)
         assertEquals(400, longa.diz("a".repeat(400)).p.observacao.length)
+        // Em linhas, cada quebra ocupa duas letras: o número dito cabe também assim.
+        val linhas = noResumo().recado("a".repeat(300)).faz("Escrever").diz(List(5) { "b".repeat(30) }.joinToString("\n")); val n = Regex("cabem mais ([0-9]+) letras").find(linhas.avisos)!!.groupValues[1].toInt()
+        val dito = List(5) { "c".repeat(20) }.joinToString("\n").take(n); assertEquals(n, dito.length); assertEquals(Parte.RESUMO, linhas.diz(dito).parte)
         // Com o troco junto, a conta é só do recado: o troco não ocupa lugar.
         val troco = emDinheiro().diz("a".repeat(380)).faz("Escrever").diz("${"b".repeat(30)}, troco pra 100"); assertTrue(troco.avisos, "cabem mais 18 letras" in troco.avisos)
         troco.diz("${"b".repeat(18)}, troco pra 100").let { assertEquals(400, it.p.observacao.length); assertEquals(10_000L, it.p.trocoCents) }
