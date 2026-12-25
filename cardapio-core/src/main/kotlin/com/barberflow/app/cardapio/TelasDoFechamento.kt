@@ -109,10 +109,12 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
                 else -> Opcao("mudar-entrega", "Mudar entrega ou pagamento")
             },
         )
+        val numeroDoRecado = opcoes.indexOfFirst { it.token == "observacao" } + 1
         return Desenho(
             opcoes = opcoes,
             titulo = "Confira seu pedido",
-            lembrete = lembreteDaFrase(p, opcoes.indexOfFirst { it.token == "observacao" } + 1),
+            topo = trouxeAObservacao(numeroDoRecado).takeIf { p.observacao.isNotEmpty() && p.observacao == p.observacaoTrazida },
+            lembrete = lembreteDaFrase(p, numeroDoRecado),
             corpo = linhasDoResumo(p.montagem.carrinho) + listOf(onde, como) + (if (p.observacao.isEmpty()) emptyList() else listOf("Observação: ${limpo(p.observacao)}")) +
                 listOf("", "*Total: ${reais(visto.totalCents)}$total*", "Previsão: ${previsaoEmTexto(p)}", ""),
         )
@@ -188,6 +190,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         const val LOCALIZACAO = "Recebi sua localização. Ela vai junto com o endereço."
         const val LOCALIZACAO_RETIRADA = "Este pedido é para retirar no local."
         const val ENDERECO_CURTO = "Preciso do endereço completo. Exemplo: Rua das Flores, 120, portão azul"
+        fun trouxeAObservacao(numero: Int) = "Trouxe também a observação do último pedido. Se mudou, mande *$numero* para completar ou apagar."
         const val TEXTO_LONGO = "Ficou longo demais. Escreva em até $MAX_TEXTO letras."
         const val OBSERVACAO_RUIM = "Escreva a observação com palavras. Exemplo: mandar talher"
         const val NAO_ANOTEI_RECADO = "Não anotei esse recado."

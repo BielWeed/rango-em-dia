@@ -64,6 +64,7 @@ class PedidoCodecTest {
         val p = comUmaLinha(); val linha = p.montagem.carrinho.single()
         val k = EmConferencia(
             fila = listOf(linha), originais = listOf(linha, linha), repetindo = true, idadeAntes = false, atual = linha,
+            observacao = "sou alérgica a camarão",
             mudancas = listOf(
                 Mudanca.Preco("A", 1, 2), Mudanca.Saiu("B"), Mudanca.Acabou("C", listOf("x", "y")), Mudanca.SoMaior("D"), Mudanca.Refeita("E"), Mudanca.NaoDaParaTirar("F", "cebola"),
             ),
@@ -121,6 +122,17 @@ class PedidoCodecTest {
         val quebrado = OrderStateCodec.encode(s).replace("\"quantidade\":1", "\"quantidade\":0")
         assertNotEquals("o teste precisa mesmo estragar", OrderStateCodec.encode(s), quebrado)
         assertEquals("meio pedido é pior que nenhum", OrderConversationState(orderKey = "nova"), OrderStateCodec.decode(quebrado) { "nova" })
+    }
+
+    /** O recado do último pedido sobrevive à gravação, no meio da conferência e no resumo; conversa de antes dele abre sem os campos. */
+    @Test fun oRecadoTrazidoSobreviveEConversaAntigaAbre() {
+        val linha = comUmaLinha().montagem.carrinho.single()
+        val k = EmConferencia(fila = listOf(linha), originais = emptyList(), repetindo = true, idadeAntes = null, observacao = "sou alérgica a camarão")
+        val p = comUmaLinha().let { it.copy(observacao = "sou alérgica a camarão", observacaoTrazida = "sou alérgica a camarão", montagem = it.montagem.copy(conferencia = k)) }
+        assertEquals(p, volta(p))
+        val velho = PedidoCodec.encode(p).apply { remove("observacaoTrazida"); getJSONObject("montagem").getJSONObject("conferencia").remove("observacao") }
+        assertEquals(p.copy(observacaoTrazida = "", montagem = p.montagem.copy(conferencia = k.copy(observacao = ""))), PedidoCodec.decode(velho))
+        val sem = PedidoCodec.encode(comUmaLinha()); assertEquals("sem recado trazido, nada novo é gravado", false, sem.has("observacaoTrazida"))
     }
 
     /** "10 vezes mesmo?" no meio da conversa: o número à espera sobrevive à gravação, e a conversa de antes dele continua abrindo. */

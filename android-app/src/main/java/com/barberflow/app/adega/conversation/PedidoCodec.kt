@@ -40,6 +40,7 @@ object PedidoCodec {
         .put("comTroco", p.comTroco)
         .put("observacao", p.observacao)
         .seTiver("fraseDoComeco", p.fraseDoComeco.ifEmpty { null })
+        .seTiver("observacaoTrazida", p.observacaoTrazida.ifEmpty { null })
         .put("igualRespondido", p.igualRespondido)
         .seTiver("recebimento", p.recebimento?.name)
         .seTiver("bairroId", p.bairroId)
@@ -67,6 +68,8 @@ object PedidoCodec {
             trocoCents = if (json.tem("trocoCents")) json.dinheiro("trocoCents") else null,
             observacao = json.texto("observacao"),
             fraseDoComeco = if (json.tem("fraseDoComeco")) json.texto("fraseDoComeco") else "",
+            // Conversa guardada antes de "Repetir o último" trazer a observação não tem o campo.
+            observacaoTrazida = if (json.tem("observacaoTrazida")) json.texto("observacaoTrazida") else "",
             igualRespondido = json.sim("igualRespondido"),
             visto = if (json.tem("visto")) json.objeto("visto").let { Visto(it.dinheiro("taxaCents"), it.dinheiro("totalCents")) } else null,
         ).also { require(it.parte != Parte.RESUMO || it.visto != null) { "resumo sem total" } }
@@ -156,6 +159,7 @@ object PedidoCodec {
         .put("mudancas", JSONArray().also { a -> k.mudancas.forEach { a.put(mudanca(it)) } })
         .seTiver("idadeAntes", k.idadeAntes)
         .seTiver("atual", k.atual?.let(::linha))
+        .seTiver("observacao", k.observacao.ifEmpty { null })
 
     private fun lerConferencia(j: JSONObject) = EmConferencia(
         fila = lerLinhas(j.lista("fila")),
@@ -164,6 +168,7 @@ object PedidoCodec {
         idadeAntes = if (j.tem("idadeAntes")) j.sim("idadeAntes") else null,
         atual = if (j.tem("atual")) lerLinha(j.objeto("atual")) else null,
         mudancas = j.lista("mudancas").objetos().map(::lerMudanca),
+        observacao = if (j.tem("observacao")) j.texto("observacao") else "",
     )
 
     private fun mudanca(m: Mudanca): JSONObject = when (m) {

@@ -20,6 +20,8 @@ data class Fala(
     val montando: List<String> = emptyList(),
     /** Uma linha logo abaixo do título, e a primeira a sair se a mensagem não couber. */
     val lembrete: String? = null,
+    /** Em cima do título. Não é aviso: vem toda vez que a tela volta, não segura o "1" de quem confirma e não sai por falta de espaço. */
+    val topo: String? = null,
 )
 
 /** O texto que vai para o WhatsApp, igual às telas aprovadas (`docs/design/2026-12-restaurante`). */
@@ -67,6 +69,7 @@ private fun montarTexto(fala: Fala, avisos: List<String>): String = buildList<St
     // Lista comprida abre no fim, com letra grande: aviso lá em cima ninguém vê, e parece que o robô só repetiu a lista.
     val avisoEmbaixo = avisos.isNotEmpty() && fala.opcoes.size > LISTA_COMPRIDA
     if (avisos.isNotEmpty() && !avisoEmbaixo) { addAll(avisos); add("") }
+    fala.topo?.let { add(it); add("") }
     if (fala.montando.isNotEmpty()) { add("*${fala.montando.first()}*"); addAll(fala.montando.drop(1)); add("") }
     fala.titulo?.let { add("*$it*") }
     fala.lembrete?.let { add(it); add("") }

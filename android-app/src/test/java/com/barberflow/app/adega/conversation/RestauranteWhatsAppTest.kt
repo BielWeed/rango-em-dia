@@ -1337,6 +1337,35 @@ class RestauranteWhatsAppTest {
     }
 
     @Test
+    fun `nothing written in an old order comes back after the client erases the data`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        // Um pedido entregue e um aberto, os dois com recado: o aberto só perde o nome quando termina.
+        for (recado in listOf("sou alérgica a camarão", "tocar no 12")) {
+            // O segundo já é de cliente conhecido: menu, "Fazer pedido" e "Igual à última vez?".
+            if (recado == "tocar no 12") for (resposta in listOf("oi", "1", "1", "1", "1")) assertEquals(SendResult.Sent, say(resposta)) else reachSummary()
+            assertEquals(SendResult.Sent, say("1"))
+            val feito = allOrders().maxBy { it.order.orderNumber }.order
+            db.orders().updateOrder(requireNotNull(db.orders().order(feito.id)).copy(observacao = recado))
+            if (recado == "tocar no 12") continue
+            for (passo in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) assertTrue("$passo", OrderStore(db).moveStatus(feito.id, passo, now) is StatusChangeResult.Moved)
+        }
+        assertEquals("com os dados no lugar, o recado volta", "tocar no 12", requireNotNull(OrderStore(db).ultimoDoRestaurante("c-lucas")).observacao)
+        assertEquals(SendResult.Sent, say("oi")); assertEquals(SendResult.Sent, say("2")); assertTrue(requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido.observacao, "tocar no 12" in requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido.observacao)
+        assertEquals(SendResult.Sent, say("apagar")); assertEquals(SendResult.Sent, say("1"))
+        val apartir = fake.sent.size
+        assertEquals("o entregue já ficou sem recado", listOf(""), allOrders().filter { it.order.status == OrderStatus.DELIVERED }.map { it.order.observacao })
+        assertEquals(SendResult.Sent, say("oi")); assertEquals(SendResult.Sent, say("Lucas Novo")); assertEquals(SendResult.Sent, say("o mesmo de sempre"))
+        val ditas = fake.sent.drop(apartir).joinToString("\n") { it.second }
+        assertFalse(ditas, "camarão" in ditas || "tocar no 12" in ditas || "Trouxe também" in ditas)
+        val estado = RoomOrderSessionStore(db).load(chat)?.state?.pedido
+        assertEquals("", estado?.observacao.orEmpty()); assertEquals("", estado?.observacaoTrazida.orEmpty())
+        // O aberto termina: o recado dele sai junto com o nome.
+        val aberto = allOrders().single { it.order.status == OrderStatus.NEW }.order.id
+        for (passo in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) OrderStore(db).moveStatus(aberto, passo, now)
+        assertEquals(setOf(""), allOrders().map { it.order.observacao }.toSet())
+    }
+
+    @Test
     fun `cancel right after the address is never glued to the address`() = runBlocking<Unit> {
         seedCasaDaPraca()
         reachCart()

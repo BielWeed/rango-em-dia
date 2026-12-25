@@ -18,7 +18,7 @@ internal class Fechando(var cardapio: CardapioDaCasa, var quando: String = "2026
     private fun vai(x: Andamento): Fechando { a = x; p = x.pedido; return this }
 
     fun comeca() = vai(fazerPedido(p, habitual, loja))
-    fun repete(linhas: List<LinhaDoCarrinho>, perdidas: List<String> = emptyList()) = vai(repetirUltimo(linhas, perdidas, p, habitual, loja))
+    fun repete(linhas: List<LinhaDoCarrinho>, perdidas: List<String> = emptyList(), recado: String = "") = vai(repetirUltimo(linhas, perdidas, p, habitual, loja, recado))
     fun diz(vararg baloes: String) = vai(responder(p, baloes.toList(), habitual, loja))
     fun deNovo() = vai(reexibir(p, habitual, loja))
     fun localiza() = vai(localizacao(p, habitual, loja))

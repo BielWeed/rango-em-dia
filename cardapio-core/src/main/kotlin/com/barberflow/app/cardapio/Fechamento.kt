@@ -65,6 +65,11 @@ data class Pedido(
     val visto: Visto? = null,
     /** A frase do começo, quando pedia algo especial ("sem cebola"): só volta para o cliente, no resumo. Nunca vai para a casa. */
     val fraseDoComeco: String = "",
+    /**
+     * O que [observacao] virou quando "Repetir o último" trouxe a do pedido passado. Enquanto as duas forem iguais, o resumo avisa que ela veio
+     * junto; ele mexeu no recado, por qualquer caminho, e o aviso acaba.
+     */
+    val observacaoTrazida: String = "",
 )
 
 data class Visto(val taxaCents: Long, val totalCents: Long)
@@ -110,9 +115,9 @@ sealed interface Andamento {
 
 fun fazerPedido(p: Pedido, habitual: Habitual?, loja: LojaNoTurno): Andamento = Fechador(loja, habitual).run { daMontagem(p, comecar(p.montagem, loja.casa)) }
 
-/** [perdidas]: nomes das linhas gravadas que não abriram mais. */
-fun repetirUltimo(linhas: List<LinhaDoCarrinho>, perdidas: List<String>, p: Pedido, habitual: Habitual?, loja: LojaNoTurno): Andamento =
-    Fechador(loja, habitual).run { daMontagem(p, repetir(linhas, p.montagem, loja.casa, perdidas)) }
+/** [perdidas]: nomes das linhas gravadas que não abriram mais. [observacao]: a do último pedido, que vem inteira para este. */
+fun repetirUltimo(linhas: List<LinhaDoCarrinho>, perdidas: List<String>, p: Pedido, habitual: Habitual?, loja: LojaNoTurno, observacao: String = ""): Andamento =
+    Fechador(loja, habitual).run { daMontagem(p, repetir(linhas, p.montagem, loja.casa, perdidas, observacao)) }
 
 fun responder(p: Pedido, baloes: List<String>, habitual: Habitual?, loja: LojaNoTurno): Andamento = Fechador(loja, habitual).responder(p, baloes)
 
@@ -166,11 +171,14 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             is Passo.Conferido -> {
                 val mudou = passo.mudancas.map(Avisos::mudanca)
                 // Só agora o repetido toma o lugar do pedido que estava começado: desistir no meio não perde nada.
-                // A alergia dita nesta conversa é do cliente, e não do carrinho que saiu: o recado que fala de saúde vai inteiro. A frase do começo
-                // também fica: o resumo lembra dela.
+                // A alergia dita nesta conversa é do cliente, e não do carrinho que saiu: o recado que fala de saúde vai inteiro. Com recado do
+                // último pedido para trazer, os dois somam, e o robô não escolhe. A frase do começo também fica: o resumo lembra dela.
                 val limpo = if (passo.repetindo) {
-                    val recado = novo.observacao.takeIf { ALERGIA_INCOMPLETA in it || falaDeSaude(it) }.orEmpty()
-                    Pedido(novo.montagem, temLocalizacao = novo.semEndereco().temLocalizacao, observacao = recado, fraseDoComeco = novo.fraseDoComeco)
+                    val recado = novo.observacao.takeIf { passo.observacao.isNotBlank() || ALERGIA_INCOMPLETA in it || falaDeSaude(it) }.orEmpty()
+                    Pedido(
+                        novo.montagem, temLocalizacao = novo.semEndereco().temLocalizacao, observacao = recado, fraseDoComeco = novo.fraseDoComeco,
+                        observacaoTrazida = novo.observacaoTrazida,
+                    ).comADoUltimo(passo.observacao)
                 } else novo
                 // No pedido repetido, o cliente precisa ver o carrinho que mudou antes de seguir. Na conferência do resumo, vê o resumo.
                 if (passo.repetindo && mudou.isNotEmpty()) carrinho(limpo, mudou) else seguir(limpo, mudou, refeita = true)
@@ -619,7 +627,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
     private fun observacao(p: Pedido, escrito: String): Andamento = when {
         escrito.length > limiteDoRecado(escrito) -> naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
-        escrito == "1" && p.observacao.isNotEmpty() -> seguir(p.copy(observacao = ""))
+        escrito == "1" && p.observacao.isNotEmpty() -> seguir(p.copy(observacao = "", observacaoTrazida = ""))
         nomeSimples(escrito) in SEM_RECADO -> seguir(p)
         // Só a frase que é só isso: "vou buscar meu filho, deixa na portaria" continua sendo recado.
         p.recebimento == Recebimento.ENTREGA && querRetirar(escrito) -> retirar(p)
@@ -631,7 +639,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         nomeSimples(escrito) != nomeSimples(p.fraseDoComeco) && mudaOPedido(nomeSimples(escrito), loja.casa.cardapio, p.montagem.carrinho) -> voltaAoResumo(p) { "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${TelasDoFechamento.paraMudarOPedido(it.indexOf("itens") + 1)}" }
         falaDeTroco(p, escrito) -> trocoNaObservacao(p, escrito)
         escrito.none { it.isLetter() } -> naoEntendi(p, TelasDoFechamento.OBSERVACAO_RUIM)
-        else -> somaRecado(p.observacao, escrito)?.let { seguir(p.copy(observacao = it)) } ?: naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
+        else -> somaRecado(p.observacao, escrito)?.let { seguir(p.copy(observacao = it, observacaoTrazida = "")) } ?: naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
     }
 
     /** "Sem troco" e "vou pagar com 100" só são troco para quem paga em dinheiro. */
@@ -948,6 +956,24 @@ fun comAlergia(p: Pedido, texto: String, ehDeSaude: (String) -> Boolean, complem
     if (!marcada && tudo.length <= MAX_SAUDE) return p.copy(observacao = tudo) to Corte.NADA
     val cabe = tudo.take(MAX_SAUDE - ALERGIA_INCOMPLETA.length - 1).trimEnd(' ', ';', ',')
     return p.copy(observacao = "$cabe $ALERGIA_INCOMPLETA") to if (saude.length > cabe.length) Corte.ALERGIA else Corte.RECADO
+}
+
+/**
+ * A observação do último pedido entra junto da desta conversa, sem repetir trecho. Ela vem inteira, e ninguém decide o que nela importa: quem
+ * confere é o cliente, no resumo. Só quando as duas não cabem é que o que fala de saúde e o que ele escreveu agora vão na frente, com o corte
+ * marcado, como em [comAlergia].
+ */
+private fun Pedido.comADoUltimo(antiga: String): Pedido {
+    if (antiga.isBlank()) return this
+    fun trechos(recado: String) = semMarca(recado).split("; ").filter { it.isNotBlank() }
+    fun chave(trecho: String) = nomeSimples(trecho).ifEmpty { trecho }
+    val ditos = trechos(observacao).map(::chave).toSet()
+    val falta = trechos(antiga).filter { chave(it) !in ditos }.joinToString("; ")
+    val marca = if (ALERGIA_INCOMPLETA in antiga || ALERGIA_INCOMPLETA in observacao) " $ALERGIA_INCOMPLETA" else ""
+    val tudo = if (observacao.isBlank()) antiga.trim() else listOf(semMarca(observacao), falta).filter { it.isNotEmpty() }.joinToString("; ") + marca
+    if (tudo == observacao) return this
+    val junto = if (tudo.length <= MAX_SAUDE) tudo else comAlergia(copy(observacao = falta + marca), semMarca(observacao), ::falaDeSaude).first.observacao
+    return copy(observacao = junto, observacaoTrazida = junto)
 }
 
 /** Os trechos de um recado que falam de saúde (com a continuação deles, "e a amendoim") e os outros. */
