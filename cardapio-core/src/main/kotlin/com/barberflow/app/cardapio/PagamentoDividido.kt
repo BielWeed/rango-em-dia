@@ -223,11 +223,11 @@ fun poeParteNoPix(recado: String, escolhido: Pagamento): Boolean {
 /** Quem manda é a casa ("no meu pix" é para receber), o Pix falhou ou foi em outro dia. "Me manda a chave" e "me passa o pix que eu pago metade" são ele querendo pagar. */
 private val NAO_VEM_POR_PIX = Regex(
     "\\b(?:devolv\\w*|estorn\\w*|me (?:mand|pass)(?:a|am|e|em)(?! (?:[ao] )?(?:chave|qr|codigo|pix que (?:eu )?(?:pago|mando)))|mand(?:a|am|e|em) (?:o )?(?:resto|restante)" +
-        "|(?:voces?|vcs?) (?:me )?(?:faz|fazem|mandam?|passam?)|nao (?:foi|deu|caiu|passou|funcionou|entrou|abriu|consegui\\w*(?! sacar))|(?:deu )?erro|falhou|recusou|travou" +
+        "|(?:voces?|vcs?) (?:me )?(?:faz|fazem|mandam?|passam?)|nao (?:foi|deu|caiu|passou|funcionou|entrou|abriu|consegui\\w*(?! sacar(?! (?:nem|o pix))))|(?:deu )?erro|falhou|recusou|travou" +
         "|volta (?:o )?(?:resto|restante|\\d+)|[dn]a (?:ultima|outra) vez|(?:semana|mes) passad[ao]|(?:ante)?ontem|outro dia|(?:no|pro|(?:pra|para) o) meu pix)\\b",
 )
 /** "Metade no pix porque o cartão não passou": quem falhou foi o cartão, e o Pix está combinado. Em "40 no pix não passou vai no cartão" foi o Pix. */
-private val CARTAO_QUE_FALHOU = Regex("\\bcartao (?:nao (?:passou|foi|deu|funcionou)|deu (?:erro|problema)|falhou|recusou)\\b|\\bnao (?:passou|consegui\\w*) (?:(?:no|o|na|meu) ){0,2}cartao\\b")
+private val CARTAO_QUE_FALHOU = Regex("\\bcartao (?:nao (?:passou|foi|deu|funcionou)|deu (?:erro|problema)|falhou|recusou)\\b|\\bnao (?:passou|consegui\\w*) (?:(?:no|o|na|meu|passar|usar|pagar|nenhum) ){0,3}cartao\\b")
 
 /** "20 reais no pix", "2 no pix", "pix 20". Em "troco de 20 no pix" o número é o troco, e em "minha chave pix 34 99999" é a chave dele. */
 private fun quantiaNoPix(palavras: List<String>, i: Int): Boolean {
