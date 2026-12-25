@@ -499,7 +499,7 @@ class OrderConversationCoordinator(
         val leva = aindaVale?.takeIf { !soAChave && outcome.step != OrderStep.HANDOFF && !outcome.apagou && it !in outcome.reply.orEmpty() }
         // "Cadê?" e logo "manda a chave": ela toma o lugar da situação que não saiu, mas o "se já fez o Pix, responda aqui" é dinheiro dele e vai junto.
         val pixPreso = pendingPrompt?.body?.takeIf { chaveDoAberto && outcome.step != OrderStep.HANDOFF && !outcome.apagou }?.let(TextosDaCasa::pixADevolverEm)
-        val reply = outcome.reply?.takeIf { it.isNotBlank() }?.let { if (leva == null) it else "$leva\n\n$it" }?.let { if (pixPreso == null || pixPreso in it) it else "$pixPreso\n\n$it" }
+        val reply = outcome.reply?.takeIf { it.isNotBlank() }?.let { r -> leva?.let { TextosDaCasa.semNoticiaRepetida(it, r) }?.let { "$it\n\n$r" } ?: r }?.let { r -> pixPreso?.takeIf { it !in r }?.let { TextosDaCasa.semNoticiaRepetida(it, r) }?.let { "$it\n\n$r" } ?: r }
         val outboxId = reply?.let { text ->
             val id = "$REPLY_ID_PREFIX${turn.eventId}"
             val deduplicationKey = when {
