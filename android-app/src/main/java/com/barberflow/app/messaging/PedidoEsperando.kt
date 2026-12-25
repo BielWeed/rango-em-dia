@@ -36,29 +36,68 @@ internal object PedidoEsperando {
     private const val ENTRE_TOQUES_MS = 10 * 60_000L
     /** O app que abre, o alarme e o robô que volta conferem ao mesmo tempo: um de cada vez, senão o aviso atrasado e o lembrete se emendam. */
     private val umPorVez = Mutex()
+    /** Hora do alarme marcado, no relógio que não volta (o do próprio alarme). */
+    private const val MARCADO = "marcado"
+    private const val LOGO_MS = 60_000L
+    private const val ATRASO_MAXIMO_MS = 10 * 60_000L
+    /** Ler os pedidos e marcar é uma coisa só: o pedido que chega enquanto o alarme toca não pode ficar de fora da conta. */
+    private val marcando = Mutex()
 
-    /** Marca o próximo toque. Sem pedido esperando, tira o alarme. Nunca lança. */
-    suspend fun agendar(context: Context, db: AppDatabase, agora: Long = System.currentTimeMillis()) {
+    /**
+     * Marca o próximo toque. Pedido novo pode adiantar o alarme que já está marcado, nunca atrasar: o Android entrega o alarme com minutos de
+     * atraso, e remarcar por cima apagava o lembrete vencido de um pedido mais antigo. Se esse alarme não existe mais, o lembrete vencido sai
+     * em [LOGO_MS]. [semAlarme]: quem chama sabe que não há nenhum (ele acabou de tocar, ou o celular acabou de ligar) e já deu o que venceu.
+     * Sem nada a tocar, tira o alarme. Nunca lança.
+     */
+    suspend fun agendar(context: Context, db: AppDatabase, agora: Long = System.currentTimeMillis(), semAlarme: Boolean = false): Unit = marcando.withLock {
         try {
             val app = context.applicationContext ?: context
-            val alarmes = app.getSystemService(AlarmManager::class.java) ?: return
-            val intencao = PendingIntent.getBroadcast(
-                app, REQUEST_CODE, Intent(app, PedidoEsperandoReceiver::class.java).setAction(ACTION), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
-            val proximo = proximoToque(db.orders().waitingOrdersSince(agora - JANELA_MS).map { it.createdAt }, agora, ultimoToque(app, agora), naoAntes(app, agora))
-            if (proximo == null) alarmes.cancel(intencao)
-            else alarmes.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + (proximo - agora), intencao)
+            val alarmes = app.getSystemService(AlarmManager::class.java) ?: return@withLock
+            val pendente = if (semAlarme) null else faltaParaOPendente(app)
+            val chegadas = db.orders().waitingOrdersSince(agora - JANELA_MS).map { it.createdAt }
+            val ultimo = ultimoToque(app, agora)
+            val naoAntes = naoAntes(app, agora)
+            val vencido = !semAlarme && naoAntes == 0L && algumVenceu(chegadas, agora, ultimo)
+            val falta = listOfNotNull(proximoToque(chegadas, agora, ultimo, naoAntes)?.let { it - agora }, LOGO_MS.takeIf { vencido && pendente == null }).minOrNull()
+            if (pendente != null && (if (falta == null) vencido else pendente <= falta)) return@withLock
+            val intencao = requireNotNull(intencao(app, PendingIntent.FLAG_UPDATE_CURRENT))
+            if (falta == null) {
+                alarmes.cancel(intencao)
+                intencao.cancel()
+                marca(app).edit().remove(MARCADO).apply()
+            } else {
+                val quando = SystemClock.elapsedRealtime() + falta
+                alarmes.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, quando, intencao)
+                marca(app).edit().putLong(MARCADO, quando).apply()
+            }
         } catch (error: Exception) {
             Log.w(TAG, "não consegui marcar o lembrete: ${error.javaClass.simpleName}")
         }
     }
 
+    private fun intencao(app: Context, marcas: Int): PendingIntent? =
+        PendingIntent.getBroadcast(app, REQUEST_CODE, Intent(app, PedidoEsperandoReceiver::class.java).setAction(ACTION), PendingIntent.FLAG_IMMUTABLE or marcas)
+
+    /**
+     * Quanto falta para o alarme já marcado; negativo, se venceu e o Android ainda não entregou. `null` se não há alarme: nunca foi marcado, o
+     * celular reiniciou ou fecharam o app à força (a intenção some junto), ou o atraso passou do que o Android faz. Conta no relógio que não
+     * volta, o mesmo do alarme: mexer na hora do celular não deixa um alarme velho valendo para sempre.
+     */
+    private fun faltaParaOPendente(app: Context): Long? {
+        val quando = marca(app).getLong(MARCADO, 0L)
+        if (quando == 0L || intencao(app, PendingIntent.FLAG_NO_CREATE) == null) return null
+        return (quando - SystemClock.elapsedRealtime()).takeIf { it >= -ATRASO_MAXIMO_MS }
+    }
+
     /** Com [naoAntes], o lembrete que venceu e foi segurado entra na conta: é adiado, não some. */
     internal fun proximoToque(chegadas: List<Long>, agora: Long, ultimo: Long = 0L, naoAntes: Long = 0L): Long? {
         val porVir = chegadas.flatMap { c -> ESPERAS_MS.map { c + it } }.filter { it > agora + FOLGA_MS }
-        val segurado = naoAntes > 0L && chegadas.any { it >= agora - RECENTE_MS && venceu(it, ultimo, agora + FOLGA_MS) }
+        val segurado = naoAntes > 0L && algumVenceu(chegadas, agora, ultimo)
         return if (segurado) naoAntes else porVir.minOrNull()?.let { maxOf(it, naoAntes) }
     }
+
+    /** Há lembrete vencido e não dado, de pedido da última hora. */
+    private fun algumVenceu(chegadas: List<Long>, agora: Long, ultimo: Long): Boolean = chegadas.any { it >= agora - RECENTE_MS && venceu(it, ultimo, agora + FOLGA_MS) }
 
     /** Algum toque deste pedido já venceu e não foi dado. O que venceria logo depois do último toque já foi contado nele. */
     private fun venceu(chegada: Long, ultimo: Long, ate: Long): Boolean =
@@ -76,7 +115,7 @@ internal object PedidoEsperando {
 
     /** Primeiro o pedido que nunca avisou, com o aviso dele. Devolve se algum tocou. Sem conseguir conferir, o lembrete segue. */
     private suspend fun recuperar(context: Context, db: AppDatabase, agora: Long): Boolean = try {
-        AvisoRecuperavel.conferir(context, db, agora).also { if (it) marca(context).edit().putLong(NAO_ANTES, agora + ENTRE_TOQUES_MS).commit() }
+        AvisoRecuperavel.conferir(context, db, agora).also { if (it) marca(context).edit().putLong(NAO_ANTES, agora + ENTRE_TOQUES_MS).remove(MARCADO).commit() }
     } catch (error: Exception) {
         Log.w(TAG, "não consegui conferir os avisos que faltam: ${error.javaClass.simpleName}")
         false
@@ -100,7 +139,7 @@ internal object PedidoEsperando {
         } catch (error: Exception) {
             Log.w(TAG, "não consegui conferir os pedidos ao ligar: ${error.javaClass.simpleName}")
         }
-        agendar(context, db, agora)
+        agendar(context, db, agora, semAlarme = true)
     }
 
     /**
@@ -126,7 +165,7 @@ internal object PedidoEsperando {
         val espacando = marca(context).getLong(NAO_ANTES, 0L).let { it > 0L && agora - it < ENTRE_TOQUES_MS }
         if (!OrderAlerts(context).lembrar(parados.size, (agora - parados.first().createdAt) / 60_000L)) return
         // Lembrete que saiu adiado empurra o seguinte; os outros já vêm com 10 minutos entre si.
-        marca(context).edit().putLong(ULTIMO, agora).putLong(NAO_ANTES, if (espacando) agora + ENTRE_TOQUES_MS else 0L).apply()
+        marca(context).edit().putLong(ULTIMO, agora).putLong(NAO_ANTES, if (espacando) agora + ENTRE_TOQUES_MS else 0L).remove(MARCADO).apply()
         PedidoVisto.tocou(context, parados.map { it.id }, mudo = celularMudo(context, OrderAlerts.CHANNEL_ID), agora = agora)
     }
 
@@ -144,6 +183,9 @@ internal object PedidoEsperando {
         return true
     }
 
+    /** O alarme foi gasto. Anotado antes da conferência, que pode morrer no meio: senão o pedido seguinte esperaria por um alarme que não vem. */
+    fun alarmeTocou(context: Context) = marca(context).edit().remove(MARCADO).apply()
+
     /** O alarme tocou: avisa se ainda há pedido parado e marca o próximo. */
     suspend fun conferir(context: Context, db: AppDatabase, agora: Long = System.currentTimeMillis()) = umPorVez.withLock {
         recuperar(context, db, agora)
@@ -151,7 +193,7 @@ internal object PedidoEsperando {
         PedidoVisto.podar(context, esperando.mapTo(HashSet()) { it.id }, agora)
         val parados = esperando.filter { agora - it.createdAt >= ESPERAS_MS.first() - FOLGA_MS }
         if (parados.isNotEmpty() && naoAntes(context, agora) == 0L) tocar(context, parados, agora)
-        agendar(context, db, agora)
+        agendar(context, db, agora, semAlarme = true)
     }
 }
 
@@ -161,6 +203,7 @@ class PedidoEsperandoReceiver : BroadcastReceiver() {
         val lembrete = intent.action == PedidoEsperando.ACTION
         if (!lembrete && intent.action != AvisoRecuperavel.ACTION) return
         val app = context.applicationContext ?: context
+        if (lembrete) PedidoEsperando.alarmeTocou(app)
         val pendente = goAsync()
         trabalho.execute {
             try {

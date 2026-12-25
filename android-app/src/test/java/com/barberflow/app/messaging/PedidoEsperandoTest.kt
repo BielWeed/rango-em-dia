@@ -2,6 +2,7 @@ package com.barberflow.app.messaging
 
 import android.app.AlarmManager
 import android.app.Notification
+import android.os.SystemClock
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.testOrderEntity
@@ -16,6 +17,8 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 /** O celular parou de tocar porque alguém encostou nele, e o pedido continuou sem resposta: toca de novo, mas não para sempre. */
 @RunWith(RobolectricTestRunner::class)
@@ -111,6 +114,83 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
         assertEquals(chegou, PedidoVisto.vistoEm(context, id)); assertNull(PedidoVisto.vistoEm(context, "recusado"))
         PedidoEsperando.conferir(context, db, chegou + 12 * 3_600_000L + 1)
         assertNull("depois de 12 horas não toca mais: a marca não serve para nada", PedidoVisto.vistoEm(context, id))
+    }
+
+    private val min = 60_000L
+    private val inicio = System.currentTimeMillis()
+    private var andou = 0L
+    private fun anda(ate: Long) { ShadowSystemClock.advanceBy(Duration.ofMillis(ate - andou)); andou = ate }
+    private fun marcado() = alarmes.scheduledAlarms.singleOrNull { shadowOf(it.operation).savedIntent.action == PedidoEsperando.ACTION }
+    /** Daqui a quanto tempo o Android foi avisado de tocar; negativo, se já devia ter tocado. */
+    private fun falta() = marcado()?.let { it.triggerAtMs - SystemClock.elapsedRealtime() }
+    private fun someDoAndroid() = context.getSystemService(AlarmManager::class.java).cancel(requireNotNull(requireNotNull(marcado()).operation))
+    private fun chega(id: String, em: Long = inicio + andou) = runBlocking {
+        db.orders().insertOrder(testOrderEntity(id, 100 + id.hashCode() % 50, createdAt = em)); OwnerNoticeDelivery.deliver(context, db, OwnerNotice.OrderCreated(id))
+    }
+
+    /** O Android atrasa o alarme, e o pedido novo apagava o lembrete que já devia ter tocado. */
+    @Test fun `a new order does not take out the late alarm of the one before`() {
+        chega("a"); assertEquals(5 * min, falta())
+        anda(4 * min + 45_000L); chega("b"); assertEquals("faltavam 15 segundos", 15_000L, falta())
+        anda(8 * min); chega("c"); assertEquals("venceu há 3 minutos e ainda vai tocar", -3 * min, falta())
+    }
+
+    @Test fun `a new order still brings a far alarm closer`() = runBlocking {
+        chega("a"); anda(5 * min); someDoAndroid(); PedidoEsperando.conferir(context, db, inicio + andou)
+        assertEquals(10 * min, falta()); chega("b"); assertEquals(5 * min, falta())
+    }
+
+    /** O robô voltou e tocou no lugar do alarme atrasado: ele não pode tocar de novo em seguida. */
+    @Test fun `the late alarm goes away when its reminder was already given`() = runBlocking {
+        chega("a"); anda(6 * min); PedidoEsperando.aoVoltar(context, db, inicio + andou)
+        assertNotNull(orderPosted(PedidoEsperando.TAG_AVISO)); assertEquals("o dos 15", 9 * min, falta())
+    }
+
+    /** Celular reiniciado ou app fechado à força: some o alarme, e com ele a intenção. */
+    @Test fun `if the late alarm no longer exists a new order arms it for one minute later`() {
+        chega("a"); val alarme = requireNotNull(requireNotNull(marcado()).operation); anda(6 * min); someDoAndroid(); alarme.cancel()
+        chega("b"); assertEquals(min, falta())
+        anda(6 * min + 30_000L); chega("c"); assertEquals("e o seguinte não empurra", 30_000L, falta())
+    }
+
+    /** O alarme tocou e o app morreu antes de marcar o seguinte: quem chega não espera por ele. */
+    @Test fun `an alarm already spent does not hold the next order`() {
+        chega("a"); anda(5 * min); someDoAndroid(); PedidoEsperando.alarmeTocou(context); chega("b"); assertEquals(min, falta())
+    }
+
+    @Test fun `an alarm later than Android ever is counts as lost`() {
+        chega("a"); anda(16 * min); someDoAndroid(); chega("b"); assertEquals(min, falta())
+    }
+
+    /** A hora guardada é a do relógio que não volta: mexer na hora do celular não deixa um alarme perdido valendo. */
+    @Test fun `a clock set back does not keep a lost alarm pending`() {
+        chega("a"); anda(16 * min); someDoAndroid()
+        chega("b", em = inicio + 8 * min); assertEquals("8 minutos para trás", min, falta())
+    }
+
+    @Test fun `a clock set back hours still arms the next order`() = runBlocking {
+        chega("a"); anda(6 * min); val agora = inicio + 6 * min - 3 * 3_600_000L
+        someDoAndroid(); PedidoEsperando.conferir(context, db, agora)
+        assertTrue("o de antes ficou no futuro, a horas daqui", requireNotNull(falta()) > 3_600_000L)
+        chega("b", em = agora); assertEquals(5 * min, falta())
+    }
+
+    /** O Android entrega o alarme inexato até 75% depois. Contando a noite toda, ninguém passa de 10 minutos calado porque chegou outro. */
+    @Test fun `orders in a row with late alarms never push the reminder away`() = runBlocking {
+        val chegam = mapOf(0L to "a", 6 * min to "b", 12 * min to "c"); val lembrado = mutableMapOf<String, Long>()
+        var visto: Long? = null; var toca = Long.MAX_VALUE
+        for (t in 0L..30 * min step 15_000L) {
+            anda(t); chegam[t]?.let { chega(it) }
+            if (t >= toca) {
+                someDoAndroid(); toca = Long.MAX_VALUE; PedidoEsperando.conferir(context, db, inicio + t)
+                if (orderPosted(PedidoEsperando.TAG_AVISO) != null) chegam.filterKeys { it <= t - 270_000L }.values.forEach { lembrado.putIfAbsent(it, t) }
+                OrderAlerts(context).tirarLembrete(); visto = null
+            }
+            val alarme = marcado()?.triggerAtMs
+            if (alarme != null) { if (alarme != visto) toca = t + (alarme - SystemClock.elapsedRealtime()) * 7 / 4 }
+            visto = alarme
+        }
+        for ((em, id) in chegam) assertTrue("$id esperou ${lembrado[id]?.let { (it - em) / 1000 }} s", (lembrado[id] ?: Long.MAX_VALUE) - em <= 10 * min)
     }
 
     @Test fun `the next ring is the first one still ahead`() {
