@@ -10,6 +10,7 @@ import android.service.notification.NotificationListenerService.Ranking
 import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
 import com.barberflow.app.adega.data.OrderStore
+import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.testOrderEntity
 import kotlinx.coroutines.runBlocking
@@ -22,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
 import org.robolectric.util.ReflectionHelpers
@@ -185,6 +187,24 @@ class ReligarPedidoTest : OwnerNoticeHarness() {
         anda(40 * seg); assertTrue(naBandeja().isEmpty())
         outro(45 * seg, pacote = context.packageName, etiqueta = chat, id = StoreRequestAlerts.NOTIFICATION_ID)
         anda(60 * seg); assertEquals("outro aviso do próprio app corta igual", religado, naBandeja())
+    }
+
+    /** O Pix e o recado do cliente têm etiqueta e número próprios: com som cortam o pedido, calados não, e abrir por eles não é ver o pedido. */
+    @Test fun `the pix receipt and the note of a customer bring the ring back and never count as seen`() = runBlocking {
+        suspend fun cliente(aos: Long, motivo: AttentionReason, id: Int, som: Boolean = true) {
+            anda(aos); OwnerNoticeDelivery.deliver(context, db, OwnerNotice.PrecisaOlhar(chat, motivo, inicio + passou, escrito = true))
+            assertEquals(listOf((if (som) "avisa " else "cala ") + chat), naBandeja())
+            outro(aos, pacote = context.packageName, etiqueta = chat, id = id, som = som); anda(aos + 10 * seg)
+        }
+        chega("p1")
+        cliente(10 * seg, AttentionReason.PIX_RECEIPT, AvisoDeOlhar.PIX_ID); assertEquals("o Pix", religado, naBandeja())
+        cliente(30 * seg, AttentionReason.HUMAN, AvisoDeOlhar.RECADO_ID); assertEquals("o recado", religado, naBandeja())
+        cliente(50 * seg, AttentionReason.PIX_RECEIPT, AvisoDeOlhar.PIX_ID, som = false); assertTrue("o segundo Pix sai calado", naBandeja().isEmpty())
+        val abre = shadowOf(requireNotNull(shadowOf(manager).getNotification(chat, AvisoDeOlhar.PIX_ID)).contentIntent).savedIntent
+        PedidoVisto.tocouNoAviso(context, abre); CartoesAVista.tocouNoLembrete(abre)
+        assertNull(PedidoVisto.vistoEm(context, "p1")); assertNull(CartoesAVista.lembreteTocadoEm.value)
+        anda(300 * seg); PedidoEsperando.conferir(context, db) { inicio + passou }
+        assertEquals("o lembrete dos 5 minutos não espera nenhum deles", listOf("tira esperando", "toca esperando"), naBandeja())
     }
 
     /** O app não sabe da cortina: sem outro som, silêncio até o lembrete. */
