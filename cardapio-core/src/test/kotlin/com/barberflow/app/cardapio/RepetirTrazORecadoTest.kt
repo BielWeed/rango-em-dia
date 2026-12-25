@@ -8,6 +8,8 @@ import org.junit.Test
 /** "Repetir o último" traz a observação do pedido passado inteira, à vista no resumo. Quem não leu o resumo não pode perder a alergia. */
 class RepetirTrazORecadoTest {
     private val aviso = "Trouxe também a observação do último pedido. Se mudou, mande *2* para completar ou apagar."
+    private val mantive = "Mantive a observação que você já tinha escrito. Se mudou, mande *2* para completar ou apagar."
+    private val cortou = "Trouxe também a observação do último pedido, mas não coube tudo. Confira e, se faltar algo, mande *2* para corrigir."
     private val camarao = "sou alérgica a camarão, tocar no 12"
     /** O robô não reconhece esta como saúde, e é por isso que a observação vem inteira. */
     private val empolado = "Meu filho fica todo empolado com amendoim"
@@ -29,6 +31,90 @@ class RepetirTrazORecadoTest {
 
     @Test fun ultimoPedidoSemObservacaoNaoMudaNada() {
         for (vazio in listOf("", "  ")) assertEquals(noResumo().texto, noResumoCom(vazio).texto)
+    }
+
+    /** O carrinho largado sai, e o que ele escreveu nesta conversa fica, reconheça o robô a alergia ou não. */
+    @Test fun semObservacaoNoUltimoADeAgoraFicaComOAvisoDela() {
+        for (recado in listOf(empolado, "sem talher", camarao, "tenho alergia; amendoim $ALERGIA_INCOMPLETA")) for (vazio in listOf("", "  ")) {
+            val c = noResumoCom(vazio, recado)
+            assertTrue(c.texto, c.texto.startsWith("$mantive\n\n*Confira seu pedido*\n")); assertTrue(c.texto, "\nObservação: ${limpo(recado)}\n" in c.texto)
+            assertEquals("o número é o da opção", "Escrever uma observação", c.opcoes[mantive.substringAfter("mande *").substringBefore('*').toInt() - 1])
+            assertEquals("o aviso não segura o 1", recado, c.diz("1").fechado.observacao)
+        }
+        // Some pela mesma regra do outro.
+        val apagou = noResumoCom("", empolado).diz("2").diz("1"); assertEquals(noResumo().texto, apagou.texto)
+        val somou = noResumoCom("", empolado).diz("2").diz("sem cebola"); assertEquals("$empolado; sem cebola", somou.p.observacao); assertFalse(somou.texto, mantive in somou.texto)
+        assertTrue(mantive in noResumoCom("", empolado).diz("2").diz("voltar").texto); assertTrue(mantive in noResumoCom("", empolado).faz("Mudar entrega ou", "Pagamento", "Cartão").texto)
+    }
+
+    @Test fun repetirDeNovoNaoTrocaUmAvisoPeloOutro() {
+        val dela = noResumoCom("", empolado).repete(linhas).faz(*ateOResumo); assertEquals(empolado, dela.p.observacao); assertTrue(dela.texto, dela.texto.startsWith(mantive))
+        // Veio do último, e o último já não a tem: continua sendo a que veio de lá.
+        val doUltimo = noResumoCom(camarao).repete(linhas).faz(*ateOResumo); assertEquals(camarao, doUltimo.p.observacao); assertTrue(doUltimo.texto, doUltimo.texto.startsWith(aviso))
+        val asDuas = noResumoCom("", empolado).repete(linhas, recado = camarao).faz(*ateOResumo); assertEquals("$empolado; $camarao", asDuas.p.observacao); assertTrue(asDuas.texto, asDuas.texto.startsWith(aviso))
+    }
+
+    /** O aviso manda completar: 190 letras sem palavra de saúde não podem responder "Ficou longo demais" a "sem cebola". */
+    @Test fun oRecadoTrazidoPodeSerCompletadoAcimaDe200Letras() {
+        val longo = "$empolado, ".padEnd(190, 'x')
+        for (c in listOf(noResumoCom(longo), noResumoCom("", longo))) {
+            c.diz("2").diz("sem cebola"); assertEquals("$longo; sem cebola", c.p.observacao); assertEquals(Parte.RESUMO, c.parte); assertTrue(c.texto, "\nObservação: $longo; sem cebola\n" in c.texto)
+            // Já passou de 200: continua cabendo até 600.
+            c.diz("2").diz("mandar talher"); assertEquals("$longo; sem cebola; mandar talher", c.p.observacao)
+            c.diz("2").diz("y".repeat(200)); c.diz("2").diz("z".repeat(200)); assertTrue(c.avisos, TelasDoFechamento.TEXTO_LONGO in c.avisos)
+            assertEquals("o que não coube não apaga nada", "$longo; sem cebola; mandar talher; ${"y".repeat(200)}", c.p.observacao)
+        }
+        val deUmaVez = noResumoCom(longo).diz("2").diz("y".repeat(201)); assertTrue(TelasDoFechamento.TEXTO_LONGO in deUmaVez.avisos); assertEquals(longo, deUmaVez.p.observacao)
+        val digitado = noResumo().diz("2").diz(longo).diz("2").diz("sem cebola"); assertTrue("sem Repetir, o limite é o de sempre", TelasDoFechamento.TEXTO_LONGO in digitado.avisos)
+        val comTroco = repetido(longo).faz(*ateOResumo.dropLast(1).toTypedArray(), "Dinheiro, sem").diz("2").diz("sem cebola, troco para 100")
+        assertEquals("$longo; sem cebola" to 10_000L, comTroco.p.observacao to comTroco.p.trocoCents)
+    }
+
+    @Test fun quandoAJuncaoCortaOAvisoDizQueNaoCoubeTudo() {
+        val antigo = "tenho alergia a amendoim; " + (1..25).joinToString("; ") { "recado bem antigo $it" }
+        val c = noResumoCom(antigo, (1..12).joinToString("; ") { "recado de agora $it" })
+        assertTrue(c.p.observacao, c.p.observacao.length <= MAX_SAUDE && c.p.observacao.endsWith(ALERGIA_INCOMPLETA)); assertTrue(c.texto, c.texto.startsWith("$cortou\n\n*Confira seu pedido*\n"))
+        assertEquals("o número é o da opção", "Escrever uma observação", c.opcoes[cortou.substringAfter("mande *").substringBefore('*').toInt() - 1])
+        val obs = c.p.observacao; c.repete(linhas, recado = antigo).faz(*ateOResumo); assertTrue("repetir de novo ainda diz que faltou: ${c.texto}", c.texto.startsWith(cortou))
+        assertEquals("e não muda o recado", obs, c.p.observacao); assertEquals("o aviso não segura o 1", obs, c.diz("1").fechado.observacao)
+        // O antigo já marcado como cortado não passa na frente do que ele escreveu agora.
+        for (marcado in listOf(obs, "tenho alergia; camarão; leite; " + "portão azul ".repeat(43).trim() + " $ALERGIA_INCOMPLETA")) {
+            val deAgora = (1..8).map { "novo recado de agora $it" }; val nova = noResumoCom(marcado, deAgora.joinToString("; "))
+            assertTrue("${marcado.length}", marcado.length <= MAX_SAUDE); assertTrue(nova.texto, nova.texto.startsWith(cortou)); assertTrue("${nova.p.observacao.length}", nova.p.observacao.length <= MAX_SAUDE)
+            for (r in deAgora + marcado.split("; ").first()) assertTrue("$r: ${nova.p.observacao}", r in nova.p.observacao)
+            assertEquals(nova.p.observacao, 2, nova.p.observacao.split(ALERGIA_INCOMPLETA).size); assertFalse(nova.p.observacao, ";;" in nova.p.observacao)
+        }
+        // Já veio cortado do pedido passado, e agora coube: nada se perdeu desta vez.
+        assertTrue(noResumoCom("tenho alergia; amendoim $ALERGIA_INCOMPLETA", "sem talher").texto.startsWith(aviso))
+    }
+
+    /** O envio corta em 4.000 letras: o que sobra para as linhas é o que o aviso, o endereço e a observação deixam. */
+    @Test fun oPiorResumoCabeComTotalObservacaoInteiraEConfirmar() {
+        fun casa(quantos: Int, letras: Int) = CardapioDaCasa(
+            listOf(Cardapio("c", "Pratos")), listOf(Categoria("cat", "c", "Pratos")),
+            (1..quantos).map { Item("i$it", "cat", "Prato especial da casa número $it ".padEnd(80, 'a' + it % 20), precoCents = 3_000L + it, ordem = it, retiraveis = listOf(CEBOLA)) },
+            (1..quantos).map { Etapa("e$it", "i$it", TipoEtapa.ESCOLHA, "acompanhamentos", Limite(5, 5)) },
+            (1..quantos).flatMap { i -> (1..5).map { OpcaoDaEtapa("e$i.o$it", "e$i", "o$i-$it", 0L, ordem = it) } },
+            (1..quantos).flatMap { i -> (1..5).map { OpcaoDaCasa("o$i-$it", "Escolha $it do prato $i ".padEnd(letras, 'b' + it)) } },
+        )
+        val obs = "$empolado; ".padEnd(MAX_SAUDE, 'o'); val rua = "Rua das Flores, 120, ".padEnd(MAX_TEXTO, 'r')
+        for ((quantos, letras) in listOf(15 to 55, MAX_LINHAS to 55, 9 to 60, MAX_LINHAS to 20)) {
+            val casa = casa(quantos, letras)
+            val muitas = (1..quantos).map { i -> montarLinha(casa.vende("i$i"), "c", Escolhas(mapOf("e$i" to (1..5).map { "e$i.o$it" }), setOf("item/cebola")), quantidade = QUANTIDADE_MAXIMA)!! }
+            val trouxe = Fechando(casa).repete(muitas, recado = obs); val manteve = Fechando(casa).also { it.p = Pedido(observacao = obs) }.repete(muitas)
+            val digitou = Fechando(casa).repete(muitas).also { it.p = it.p.copy(observacao = obs) }
+            for ((c, topo) in listOf(trouxe to aviso, manteve to mantive, digitou to "*Confira seu pedido*")) {
+                c.faz("Entregar", "Centro", rua, "Está certo", "Pix"); assertEquals(Parte.RESUMO, c.parte)
+                val cheios = c.falar.fala.copy(avisos = (1..12).map { "Prato especial $it mudou de R$ 22,00 para R$ 25,00 agora, e este aviso é bem comprido." })
+                for (t in listOf(c.texto, texto(cheios))) {
+                    val onde = "$quantos linhas de $letras, ${t.length}: $t"
+                    assertTrue(onde, t.length <= MAX_MENSAGEM); assertTrue(onde, topo in t); assertTrue(onde, "\nObservação: $obs\n" in t)
+                    assertTrue(onde, "\n*Total: " in t); assertTrue(onde, "\n1 Confirmar\n" in t); assertTrue(onde, t.endsWith("\n0 Menu principal")); assertTrue(onde, rua in t)
+                    assertEquals(onde, quantos, t.lines().count { it.startsWith("${QUANTIDADE_MAXIMA}x Prato especial") })
+                }
+                if (quantos == 15) assertEquals("o SEM vem antes do corte", quantos, c.texto.lines().count { "SEM cebola" in it })
+            }
+        }
     }
 
     @Test fun mexerNoRecadoTiraOAvisoDeVez() {
@@ -57,6 +143,7 @@ class RepetirTrazORecadoTest {
             val c = noResumoCom(antigo, agora); assertEquals(junto, c.p.observacao); assertTrue(c.texto, c.texto.startsWith(aviso))
             c.repete(linhas, recado = antigo); assertEquals("repetir de novo não dobra", junto, c.p.observacao)
         }
+        // O que ele escreveu depois de repetir já está à vista, e não veio de outro lugar.
         val igual = noResumoCom(camarao, camarao); assertEquals(camarao, igual.p.observacao); assertFalse("nada veio do último", aviso in igual.texto)
     }
 

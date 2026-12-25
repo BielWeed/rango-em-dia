@@ -205,6 +205,13 @@ private fun partes(l: LinhaDoCarrinho, semPrimeiro: Boolean = false): List<Strin
 private const val TETO_LINHAS = 3_000
 private const val MIN_DETALHE = 10
 
+/** O que fica livre no resumo cheio, para a saudação e um aviso. */
+private const val FOLGA_DO_RESUMO = 200
+
+/** Quantas letras as linhas do pedido podem ter para o [resto] do resumo sair inteiro. O lembrete não conta: ele já é o primeiro a sair. */
+internal fun tetoDasLinhas(resto: Fala): Int =
+    minOf(TETO_LINHAS, MAX_MENSAGEM - FOLGA_DO_RESUMO - montarTexto(resto.copy(lembrete = null), emptyList()).length).coerceAtLeast(MAX_LINHAS * MIN_DETALHE)
+
 /** Procura por busca binária o maior tamanho de detalhe que cabe em [teto], sem degrau brusco; `null` = nem o mínimo cabe. */
 private fun maiorDetalheQueCabe(max: Int, teto: Int = TETO_LINHAS, montar: (Int) -> List<String>): List<String>? {
     if (max <= 0) return null
@@ -225,16 +232,18 @@ private fun maiorDetalheQueCabe(max: Int, teto: Int = TETO_LINHAS, montar: (Int)
  * As linhas do resumo: "1x Marmita M: frango grelhado, arroz, feijão". Pedido enorme perde detalhe, nunca linha: a mensagem inteira
  * precisa caber no WhatsApp, e quando precisa cortar o "SEM ..." vem primeiro para não sumir.
  */
-internal fun linhasDoResumo(linhas: List<LinhaDoCarrinho>): List<String> {
+internal fun linhasDoResumo(linhas: List<LinhaDoCarrinho>, teto: Int = TETO_LINHAS): List<String> {
+    // Só os nomes já têm de caber: trinta nomes de 90 letras passam do que sobra ao lado de observação e endereço compridos.
+    val maxNome = minOf(90, teto / linhas.size.coerceAtLeast(1) - 1)
     val inteiras = linhas.map { l ->
         val p = partes(l).joinToString(", ")
         val nome = "${l.quantidade}x ${limpo(l.retrato.nome)}"
         if (p.isEmpty()) cortado(nome, 90) else "$nome: $p"
     }
-    if (inteiras.sumOf { it.length + 1 } <= TETO_LINHAS) return inteiras
-    val preparadas = linhas.map { l -> cortado("${l.quantidade}x ${limpo(l.retrato.nome)}", 90) to partes(l, semPrimeiro = true).joinToString(", ") }
+    if (inteiras.sumOf { it.length + 1 } <= teto) return inteiras
+    val preparadas = linhas.map { l -> cortado("${l.quantidade}x ${limpo(l.retrato.nome)}", maxNome) to partes(l, semPrimeiro = true).joinToString(", ") }
     val max = preparadas.maxOfOrNull { it.second.length } ?: 0
-    return maiorDetalheQueCabe(max) { detalhe ->
+    return maiorDetalheQueCabe(max, teto) { detalhe ->
         preparadas.map { (nome, p) -> if (p.isEmpty()) nome else "$nome: ${cortado(p, detalhe)}" }
     } ?: preparadas.map { it.first }
 }

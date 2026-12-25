@@ -2,6 +2,7 @@ package com.barberflow.app.adega.conversation
 
 import com.barberflow.app.cardapio.Acao
 import com.barberflow.app.cardapio.Cents
+import com.barberflow.app.cardapio.ComoVeio
 import com.barberflow.app.cardapio.DetalheDaEtapa
 import com.barberflow.app.cardapio.EmConferencia
 import com.barberflow.app.cardapio.Escolhas
@@ -41,6 +42,7 @@ object PedidoCodec {
         .put("observacao", p.observacao)
         .seTiver("fraseDoComeco", p.fraseDoComeco.ifEmpty { null })
         .seTiver("observacaoTrazida", p.observacaoTrazida.ifEmpty { null })
+        .seTiver("comoVeio", p.comoVeio.takeIf { it != ComoVeio.DO_ULTIMO }?.name)
         .put("igualRespondido", p.igualRespondido)
         .seTiver("recebimento", p.recebimento?.name)
         .seTiver("bairroId", p.bairroId)
@@ -70,6 +72,7 @@ object PedidoCodec {
             fraseDoComeco = if (json.tem("fraseDoComeco")) json.texto("fraseDoComeco") else "",
             // Conversa guardada antes de "Repetir o último" trazer a observação não tem o campo.
             observacaoTrazida = if (json.tem("observacaoTrazida")) json.texto("observacaoTrazida") else "",
+            comoVeio = if (json.tem("comoVeio")) ComoVeio.valueOf(json.texto("comoVeio")) else ComoVeio.DO_ULTIMO,
             igualRespondido = json.sim("igualRespondido"),
             visto = if (json.tem("visto")) json.objeto("visto").let { Visto(it.dinheiro("taxaCents"), it.dinheiro("totalCents")) } else null,
         ).also { require(it.parte != Parte.RESUMO || it.visto != null) { "resumo sem total" } }

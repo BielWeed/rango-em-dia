@@ -36,6 +36,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [28])
 class RepetirTrazORecadoConversaTest {
     private val aviso = "Trouxe também a observação do último pedido. Se mudou, mande *2* para completar ou apagar."
+    private val mantive = "Mantive a observação que você já tinha escrito. Se mudou, mande *2* para completar ou apagar."
     private val camarao = "sou alérgica a camarão, tocar no 12"
     private val empolado = "Meu filho fica todo empolado com amendoim"
 
@@ -109,6 +110,20 @@ class RepetirTrazORecadoConversaTest {
     @Test fun oQueORoboNaoReconheceComoSaudeChegaIgual() {
         assertFalse(ALERGIA_DITA.containsMatchIn(normalizeCommand(empolado)) || falaDeRestricao(normalizeCommand(empolado)))
         chegaACozinhaSemChamarACasa(empolado)
+    }
+
+    /** Largou o carrinho com o recado escrito, e o último pedido não tinha observação: o que ele disse chega à cozinha. */
+    @Test fun oRecadoDoCarrinhoLargadoFicaMesmoSemOUltimoTer() {
+        jaPediu(""); diz("oi", "Fazer pedido", "Marmita", "M,", "Frango", "1 2", "Pronto", "Fechar", "Sim", "2", empolado); assertEquals(fala, empolado, s.pedido.observacao)
+        diz("0", "Repetir o último", "Sim"); assertEquals(fala, Parte.RESUMO, s.pedido.parte); assertTrue("é o carrinho do último: $fala", "1x Marmita M: bife" in fala)
+        assertTrue(fala, fala.startsWith("$mantive\n\n*Confira seu pedido*\n")); assertTrue(fala, "\nObservação: $empolado\n" in fala); aCasaNaoFoiChamada(); println("--- MANTIVE\n$fala")
+        diz("Confirmar"); aCasaNaoFoiChamada(); assertEquals(empolado, ultimo().order.observacao); assertTrue(cozinha(), cozinha().endsWith("*OBS: $empolado*"))
+    }
+
+    @Test fun completarORecadoCompridoChegaACozinha() {
+        val longo = "$empolado, ".padEnd(190, 'x'); jaPediu(longo); diz("oi", "Repetir o último", "Sim", "2", "sem cebola")
+        assertEquals(fala, Parte.RESUMO, s.pedido.parte); assertTrue(fala, "\nObservação: $longo; sem cebola\n" in fala); assertFalse(fala, aviso in fala)
+        diz("Confirmar"); assertTrue(cozinha(), cozinha().endsWith("*OBS: $longo; sem cebola*"))
     }
 
     @Test fun apagarNoResumoTiraDoPedidoGravado() {

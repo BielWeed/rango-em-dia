@@ -2,6 +2,7 @@ package com.barberflow.app.adega.conversation
 
 import com.barberflow.app.adega.conversation.sample.SampleRestaurante
 import com.barberflow.app.cardapio.Andamento
+import com.barberflow.app.cardapio.ComoVeio
 import com.barberflow.app.cardapio.EmConferencia
 import com.barberflow.app.cardapio.Mudanca
 import com.barberflow.app.cardapio.Parte
@@ -132,7 +133,9 @@ class PedidoCodecTest {
         assertEquals(p, volta(p))
         val velho = PedidoCodec.encode(p).apply { remove("observacaoTrazida"); getJSONObject("montagem").getJSONObject("conferencia").remove("observacao") }
         assertEquals(p.copy(observacaoTrazida = "", montagem = p.montagem.copy(conferencia = k.copy(observacao = ""))), PedidoCodec.decode(velho))
-        val sem = PedidoCodec.encode(comUmaLinha()); assertEquals("sem recado trazido, nada novo é gravado", false, sem.has("observacaoTrazida"))
+        for (como in ComoVeio.entries) assertEquals(p.copy(comoVeio = como), volta(p.copy(comoVeio = como)))
+        assertEquals("o estado de antes do campo é o do último pedido", ComoVeio.DO_ULTIMO, PedidoCodec.decode(PedidoCodec.encode(p.copy(comoVeio = ComoVeio.DESTA_CONVERSA)).apply { remove("comoVeio") }).comoVeio)
+        val sem = PedidoCodec.encode(comUmaLinha()); assertEquals("de onde veio só é gravado quando muda", false, sem.has("comoVeio")); assertEquals("sem recado trazido, nada novo é gravado", false, sem.has("observacaoTrazida"))
     }
 
     /** "10 vezes mesmo?" no meio da conversa: o número à espera sobrevive à gravação, e a conversa de antes dele continua abrindo. */
