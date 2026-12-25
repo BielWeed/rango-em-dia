@@ -141,6 +141,16 @@ class RepetirTrazORecadoConversaTest {
         diz("Fechar", "Sim"); assertTrue(fala, fala.startsWith(aviso)); assertTrue(fala, "\nObservação: tocar a campainha; $camarao\n" in fala); aCasaNaoFoiChamada()
     }
 
+    /** Dita no menu, antes de "Repetir": a mesma alergia entra uma vez só, e a nova soma à do último. */
+    @Test fun alergiaDitaAntesDeRepetirNaoDuplica() {
+        jaPediu(camarao)
+        for ((dita, linha) in listOf(camarao to camarao, "tenho alergia a amendoim" to "tenho alergia a amendoim; $camarao")) {
+            comeca(); diz("oi", dita, dita); assertEquals(dita, s.pedido.observacao)
+            gravado = OrderStateCodec.encode(OrderConversationState(orderKey = "volta${++chaves}", pedido = s.pedido.guardado()))
+            diz("oi", "Repetir o último", "Sim"); assertEquals(fala, Parte.RESUMO, s.pedido.parte); assertTrue(fala, "\nObservação: $linha\n" in fala)
+        }
+    }
+
     @Test fun alergiaEscritaNestaConversaContinuaChamandoACasaEOsDoisEntram() {
         jaPediu(camarao); diz("oi", "Repetir o último", "Sim"); aCasaNaoFoiChamada()
         diz("tenho alergia a amendoim"); assertEquals(OrderStep.HANDOFF, s.step); assertTrue("$efeitos", efeitos.isNotEmpty())

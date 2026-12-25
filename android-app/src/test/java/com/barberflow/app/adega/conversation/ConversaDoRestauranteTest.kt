@@ -78,7 +78,7 @@ class ConversaDoRestauranteTest {
             return this
         }
         fun confirma(): Pedido = (conversa.responder(s, OrderInput("1", MediaKind.TEXT), ctx()) as OrderDecision.GravarPedido).state.pedido
-        fun anota(texto: String): Pedido? = alergiaNoPedido(s, texto, requireNotNull(ctx().loja))?.first
+        fun anota(texto: String): Pedido? = alergiaNoPedido(s, texto, requireNotNull(ctx().loja), semPedidoNaCasa = abertos.isEmpty())?.first
         fun complemento(texto: String, depois: Int = 0): Pedido? = complementoDeAlergia(s, texto, requireNotNull(ctx().loja).agora.toEpochMilli() + depois * 60_000L)?.first
         fun manda(tipo: MediaKind) = vai(OrderInput("", tipo))
         fun legenda(texto: String) = vai(OrderInput(texto, MediaKind.IMAGE_WITH_CAPTION))
@@ -314,9 +314,10 @@ class ConversaDoRestauranteTest {
         assertEquals(OrderStep.HANDOFF, montando.s.step); assertTrue(montando.s.pedido.montagem.carrinho.isEmpty())
         assertEquals("é que sou celíaca", montando.anota("é que sou celíaca")?.observacao)
         assertNull(montando.anota("esse vai lactose?")); assertNull(montando.anota("tá bom, obrigada"))
-        assertNull("sem pedido em montagem", Papo("13:50").diz("oi", "tem glúten?").anota("sou celíaca"))
-        val confirmado = naEntrega().apply { s = s.copy(step = OrderStep.COMPLETE) }
-        assertNull("pedido gravado não muda", confirmado.anota("sou celíaca"))
+        val noMenu = Papo("13:50").diz("oi", "tem glúten?"); assertEquals("", noMenu.s.pedido.observacao)
+        assertEquals("vale para o pedido que ele montar", "sou celíaca", noMenu.anota("sou celíaca")?.observacao)
+        assertNull("é sobre o pedido que já está na casa", noMenu.apply { abertos = depoisDoPedido().abertos }.anota("sou celíaca"))
+        assertNull("pedido gravado não muda", depoisDoPedido().anota("sou celíaca"))
     }
 
     @Test fun fraseDeAlergiaGravaSempreComOuSemInterrogacao() {
@@ -696,9 +697,71 @@ class ConversaDoRestauranteTest {
             assertEquals(rua, naEntrega().diz("1", "1", rua).s.pedido.endereco)
     }
 
-    @Test fun semCarrinhoAAlergiaNaoFicaGuardada() {
-        val p = Papo("13:50").diz("oi", "sou alérgica a camarão")
-        assertEquals(OrderStep.HANDOFF, p.s.step); assertEquals("", p.s.pedido.observacao)
+    /** Quem conta a alergia antes de escolher a comida não pode mandar um pedido sem ela. */
+    @Test fun alergiaDitaAntesDoPrimeiroItemVaiNoPedidoQueEleMontar() {
+        val fala = "sou alérgica a camarão"; val nova = AdegaTestFixture.newCustomer()
+        val antes = mapOf(
+            "primeira mensagem" to { Papo("13:50") }, "nome" to { Papo("13:50", cliente = nova).diz("oi") }, "menu" to { Papo("13:50").diz("oi") },
+            "lista" to { Papo("13:50").diz("oi", "1") }, "fechada" to { Papo("20:00").diz("oi") },
+        )
+        for ((onde, abre) in antes) {
+            val p = abre().diz(fala); chamouACasa(onde, p); assertEquals(onde, fala, p.s.pedido.observacao); assertEquals(onde, TextosDaCasa.ALERGIA, p.fala)
+            assertTrue(onde, p.s.pedido.montagem.carrinho.isEmpty()); assertEquals("$onde: só na lista havia pedido", onde == "lista", p.s.emMontagem)
+            assertFalse("$onde: ${p.fala}", "confirmado" in p.fala!!)
+            // A observação sozinha não é pedido: o menu não oferece continuar, e "fechado" não diz que guardou.
+            p.volta(); p.hora = "13:50"; p.cliente = AdegaTestFixture.confirmedCustomer(); p.diz("oi")
+            assertEquals("$onde: ${p.fala}", Papo("13:50").diz("oi").fala, p.fala)
+            val fechou = Papo("20:00").apply { s = p.s.copy(step = OrderStep.START) }.diz("oi"); assertEquals(onde, Papo("20:00").diz("oi").fala, fechou.fala)
+        }
+        val p = Papo("13:50").diz("oi", fala).volta().diz("oi", "1", "1", "2", "1", "1", "pronto", "1", "1", "1", "Rua das Flores, 120", "1", "1")
+        assertEquals(p.fala, Parte.RESUMO, p.s.pedido.parte); assertTrue(p.fala, "\nObservação: $fala\n" in p.fala!!)
+        assertEquals(fala, p.confirma().observacao)
+        p.diz("2", "1"); assertEquals("ele pode tirar", "", p.s.pedido.observacao); assertFalse(p.fala, fala in p.fala!!)
+    }
+
+    @Test fun alergiaSemItemNaoGravaPerguntaPuraNemRepeteENaoPassaDoPrazo() {
+        val fala = "sou alérgica a camarão"
+        for (pergunta in listOf("tem glúten?", "vocês têm opção sem lactose?")) assertEquals(pergunta, "", Papo("13:50").diz("oi", pergunta).also { chamouACasa(pergunta, it) }.s.pedido.observacao)
+        val p = Papo("13:50").diz("oi", fala); p.volta().diz("oi", fala); assertEquals(fala, p.s.pedido.observacao)
+        p.volta().diz("apagar meus dados", "1"); assertEquals("", p.s.pedido.observacao)
+        val velha = Papo("13:50").diz("oi", fala).volta(); velha.venceu = true; velha.diz("oi"); assertEquals("depois do prazo", "", velha.s.pedido.observacao)
+        val feita = OrderConversationState(step = OrderStep.COMPLETE, orderKey = "k9", pedido = Pedido(observacao = fala))
+        assertEquals("confirmou: o próximo começa limpo", "", Papo("13:50").apply { s = feita }.diz("oi").s.pedido.observacao)
+    }
+
+    /** Com pedido na casa, a alergia é sobre ele: a casa lê a conversa, e o próximo pedido não herda. */
+    @Test fun comPedidoNaCasaAAlergiaNaoEntraNoProximo() {
+        for (inicio in listOf(emptyArray(), arrayOf("0"))) {
+            val p = depoisDoPedido().diz(*inicio, "sou alérgica a camarão"); chamouACasa("com #14", p); assertEquals("", p.s.pedido.observacao)
+        }
+    }
+
+    @Test fun cancelarLimpaOsRecadosEMantemAAlergia() {
+        val p = noResumoDaEntrega().diz("2", "tocar a campainha", "tenho alergia a leite").volta().diz("oi", "1")
+        assertEquals("tenho alergia a leite; tocar a campainha".split("; ").toSet(), p.s.pedido.observacao.split("; ").toSet())
+        p.diz("cancelar"); assertTrue(p.fala, p.fala!!.startsWith("Pronto, cancelei")); assertEquals(Pedido(observacao = "tenho alergia a leite"), p.s.pedido)
+        val so = noResumoDaEntrega().diz("2", "tocar a campainha", "cancelar"); assertEquals(Pedido(), so.s.pedido)
+    }
+
+    /** O que a revisão achou: garganta e hospital com outras palavras, e os parentes que faltavam. */
+    @Test fun gloteHospitalDeOutraPessoaEParentesVaoAoPapel() {
+        val passos = emCadaPasso()
+        for (fala in listOf(
+            "se vier amendoim minha glote fecha", "cuidado com castanha que meu marido fecha a glote", "se tiver amendoim minha filha vai pro hospital na hora",
+            "ela foi pro hospital por causa do camarão", "fui internada por causa de amendoim", "meu filho ficou internado por causa de leite", "camarão me dá placas vermelhas",
+            "quando como carne fico toda vermelha", "carne de porco me deixa toda vermelha", "camarão me mata, sério", "passo mal cada vez que como leite",
+            "tem lactose? não posso", "tem glúten? eu não posso", "tem glúten? ela pode comer?", "ela pode comer glúten?", "tem glúten? é pra minha tia", "tem lactose? é pro meu primo",
+            "tem glúten? é pra minha cunhada", "tem lactose? é pra minha filhinha", "tem lactose? é pro meu neném", "tem glúten? é pra uma amiga",
+        )) for (passo in listOf("carrinho", "endereco")) {
+            val p = passos.getValue(passo)(); val rua = p.s.pedido.endereco; chamouACasa("$passo | $fala", p.diz(fala))
+            assertEquals("$passo | $fala", fala, p.s.pedido.observacao); assertEquals("$passo | $fala", rua, p.s.pedido.endereco)
+        }
+        for (fala in listOf(
+            "essa pimenta me mata, pode caprichar", "esse chocolate me mata", "a carne veio toda vermelha da outra vez, quero bem passada", "não quero a carne toda vermelha por dentro",
+            "a tampa fica mal fechada e o molho vaza", "o feijão fica mal temperado", "vou pro hospital ficar com minha mãe, manda uma de frango",
+        )) for (passo in listOf("carrinho", "endereco")) {
+            val p = passos.getValue(passo)().diz(fala); assertTrue("$passo | $fala | ${p.fala}", p.s.step != OrderStep.HANDOFF)
+        }
     }
 
     @Test fun alergiaQueNaoCabeVaiNaFrenteComAvisoEApagarMeusDadosLevaJunto() {

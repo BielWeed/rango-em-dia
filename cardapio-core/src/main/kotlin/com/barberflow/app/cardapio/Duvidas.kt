@@ -274,7 +274,7 @@ private const val OUTRO_VERBO = "vim|vem|manda|falta|esquece|busca|tira|coloca|b
 private val NAO_PODE_ALIMENTO = Regex("\\b(nao|n|num) (posso|pode|podem|podemos)( (?!($OUTRO_VERBO)\\b)((?=($COMER)\\b)|(?!\\w*[aei]r\\b))\\w+){0,5} $FAZ_ADOECER\\b")
 private val PASSA_MAL_COM = Regex("\\b(passo|passa|passam|passamos)( (muito|bem|meio))? mal (com|se (eu |ele |ela )?comer)\\b")
 /** "Passo mal" e "faz mal" sozinhos são exagero ("passo mal de fome"): só valem com o alimento ou com "não como"/"não posso" na frase. */
-private val PASSA_MAL = Regex("\\b(passo|passa|passam|passamos|fico|fica)( (muito|bem|meio))? mal\\b(?! (passad|assad|cozid|frit))|\\b(me|nos|lhe) (faz|fazem) (muito )?mal\\b|\\b(faz|fazem) (muito )?mal (pra|para|pro) (mim|ele|ela|meu|minha)\\b")
+private val PASSA_MAL = Regex("\\b(passo|passa|passam|passamos|fico|fica)( (muito|bem|meio))? mal\\b(?! (passad|assad|cozid|frit|fechad|tampad|embalad|temperad|cortad|servid|acostumad))|\\b(me|nos|lhe) (faz|fazem) (muito )?mal\\b|\\b(faz|fazem) (muito )?mal (pra|para|pro) (mim|ele|ela|meu|minha)\\b")
 private val ALIMENTO = Regex(
     "\\b(leite|lactose|gluten|glutem|queijo|iogurte|manteiga|creme de leite|ovos?|camarao|camaroes|amendoim|castanhas?|nozes|frutos do mar|" +
         "peixes?|soja|trigo|mariscos?|acucar|pimenta|pimentao|cebola|alho|tomate|carne|porco|frango|molho|maionese|gordura|fritura|corante|conservante|glutamato|chocolate|mel|" +
@@ -290,17 +290,18 @@ private val PROIBIDO_PELO_MEDICO = Regex(
 )
 /** O que a comida causa no corpo. Só vale com a comida, ou com "se eu comer", na mesma frase. */
 private val NO_CORPO = Regex(
-    "\\b(inch\\w*|coceira|cocando|falta de ar|sem ar|nao consig\\w+ respirar|vomit\\w*|reac(ao|oes)(?! d[ao]s? )|(da|deu|dao|dar|tenho|teve|tive) (uma )?crise)\\b" +
+    "\\b(inch\\w*|glote|internad[oa]|placas? vermelhas?|coceira|cocando|falta de ar|sem ar|nao consig\\w+ respirar|vomit\\w*|reac(ao|oes)(?! d[ao]s? )|(da|deu|dao|dar|tenho|teve|tive) (uma )?crise)\\b" +
         "|\\bgarganta( \\w+){0,2} (fech|inch|coc|trav|apert)|\\b(fech|inch|coc|trav|apert)\\w*( \\w+){0,2} garganta\\b|\\b(atac|embrulh|queim|doi|dor)\\w*( \\w+){0,2} estomago\\b" +
-        "|\\b(par(ar|o|ei|ou|amos) (no|na|num)|(vou|fui|ia) (pro|pra|para o|para a)) (hospital|upa|pronto socorro)\\b" +
+        "|\\b(par(ar|o|ei|ou|amos) (no|na|num)|(vou|fui|ia|vai|foi) (pro|pra|para o|para a)) (hospital|upa|pronto socorro)\\b" +
         "|\\bmorr(e|em|er|eria)\\b|\\b(eu morro|quase morri|quase morreu)\\b|\\b(me mata|mata (ele|ela))\\b" +
         "|\\btod[oa] vermelh[oa]|\\bmanchas? vermelhas?|\\b(pele|rosto|corpo)( \\w+){0,2} vermelh|\\bchei[oa] de (bolinha|mancha|ferida|pinta)",
 )
-/** "Morrendo de fome", "me mata de tão bom", "sem ar condicionado" e o pé inchado não são o que a comida causou. */
+/** "Morrendo de fome", "essa pimenta me mata", "sem ar condicionado", a carne vermelha e quem trabalha no hospital não são o que a comida causou. */
 private val JEITO_DE_FALAR = Regex(
-    "\\b((de|pra|para) morrer|morr\\w+ (de|por|se nao)|(eu )?quase morr\\w+ (de|por)|me mata de|(fome|demora|espera|saudade|preco|de voces|de vcs|de vc|daqui|dai)( \\w+){0,2} me mata)\\b" +
+    "\\b((de|pra|para) morrer|morr\\w+ (de|por|se nao)|(eu )?quase morr\\w+ (de|por)|me mata de|(fome|demora|espera|saudade|preco|de voces|de vcs|de vc|daqui|dai)( \\w+){0,2} me mata|ess[ea]s?( \\w+){1,4} me mata)\\b" +
         "|\\bsem ar (condicionado|fresco)\\b|\\b(pes?|pernas?|joelhos?|maos?|dentes?|bracos?|tornozelos?)( \\w+){0,2} inch\\w*|\\binch\\w*( \\w+){0,2} (pes?|pernas?|joelhos?|dentes?|tornozelos?)\\b" +
-        "|\\b(gat[oa]|cachorr[oa]|bebad[oa])( \\w+){0,2} vomit\\w*|\\bestomago( \\w+){0,3} fome\\b|\\b(hospital|upa|pronto socorro) (trabalhar|visitar|ver|buscar|levar|dar plantao)\\b",
+        "|\\b(gat[oa]|cachorr[oa]|bebad[oa])( \\w+){0,2} vomit\\w*|\\bestomago( \\w+){0,3} fome\\b|\\b(hospital|upa|pronto socorro) (trabalhar|visitar|ver|buscar|levar|ficar|cuidar|acompanhar|dar plantao)\\b" +
+        "|\\b(carnes?|bifes?|frangos?|linguicas?|files?|hamburguer)( (?!(eu|me|fic\\w*|deix\\w*)\\b)\\w+){0,3} tod[oa] vermelh[oa]\\b",
 )
 private val SE_COMER = Regex("\\b(se|quando|qdo|q|que)( (eu|ele|ela))? (comer|como|come|comi|comeu)\\b")
 private val SAL = Regex("\\bsal\\b")

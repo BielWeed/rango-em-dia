@@ -38,7 +38,7 @@ class AlergiaNaEsperaTest {
 
     /** O que o robô calado faz com a mensagem seguinte (`OrderTurnRunner.anotaSemResponder`). */
     private fun OrderConversationState.ouve(fala: String): OrderConversationState =
-        copy(pedido = alergiaNoPedido(this, fala, loja)?.first ?: complementoDeAlergia(this, fala, agora)?.first ?: pedido)
+        copy(pedido = alergiaNoPedido(this, fala, loja, semPedidoNaCasa = true)?.first ?: complementoDeAlergia(this, fala, agora)?.first ?: pedido)
 
     private fun Pedido.repetido(carrinho: Pedido): Pedido = repetirUltimo(carrinho.montagem.carrinho, emptyList(), this, null, loja).pedido
 

@@ -995,6 +995,13 @@ private fun semMarca(recado: String): String = recado.replace(ALERGIA_INCOMPLETA
 
 private fun falaDeSaude(trecho: String): Boolean = nomeSimples(semMarca(trecho)).let { ALERGIA_DITA.containsMatchIn(it) || falaDeRestricao(it) }
 
+/**
+ * O pedido novo de quem cancelou: os recados saem, e a alergia fica para o próximo. O trecho que fala dela fica inteiro. Recado que já foi
+ * cortado também: nele não dá mais para saber o que era de quem.
+ */
+fun Pedido.soComAAlergia(): Pedido =
+    Pedido(observacao = if (ALERGIA_INCOMPLETA in observacao) observacao else observacao.split("; ").filter(::falaDeSaude).joinToString("; "))
+
 /** O que não coube na observação: nada, parte do recado comum ou parte da própria alergia. */
 enum class Corte { NADA, RECADO, ALERGIA }
 

@@ -2014,6 +2014,19 @@ class RestauranteWhatsAppTest {
         reachSummary(otherChat, "Bia"); say("1", otherChat, "Bia"); say("falar com a casa", otherChat, "Bia")
         say("sou celíaca", otherChat, "Bia")
         assertEquals("", allOrders().single().order.observacao)
+        assertEquals("é sobre o pedido que já está na casa", "", requireNotNull(RoomOrderSessionStore(db).load(otherChat)).state.pedido.observacao)
+    }
+
+    /** A pergunta chama a casa; o "sou celíaca" chega com o robô calado, antes de haver pedido, e vai no que ele montar. */
+    @Test
+    fun `allergy said in the menu while waiting for the house reaches the kitchen`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        say("Oi"); say("tem glúten?"); assertTrue(isWaitingForStoreNow(db, chat)); assertEquals("", pedido().observacao)
+        say("sou celíaca"); assertEquals("sou celíaca", pedido().observacao); assertTrue(pedido().montagem.carrinho.isEmpty())
+        assertFalse("só a alergia não é pedido em montagem", RoomOrderSessionStore.temCarrinhoAberto(db, chat, "c-lucas", now))
+        now += 2_000L; say("0")
+        for (passo in listOf("1", "1", "1", "1", "Rua das Flores, 120", "1", "1", "1")) assertEquals("passo '$passo'", SendResult.Sent, say(passo))
+        assertEquals("sou celíaca", allOrders().single().order.observacao)
     }
 
     @Test
