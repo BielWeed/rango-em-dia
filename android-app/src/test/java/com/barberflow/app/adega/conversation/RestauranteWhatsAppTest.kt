@@ -2224,6 +2224,104 @@ class RestauranteWhatsAppTest {
         private const val DB_NAME: String = "restaurante-wa.db"
     }
 
+    private val aindaNao = "Seu pedido ainda não foi enviado. Como passou um tempo, confira e mande *1* de novo."
+
+    /** Quem foi buscar a carteira e voltou logo fecha com um toque só. */
+    @Test
+    fun `summary read within half an hour closes with one touch`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachSummary()
+        assertEquals(SendResult.Sent, say("1", stepMs = 5 * 60_000L)); assertEquals("5 minutos", 1, allOrders().size)
+        seedClient(otherChat, "c-maria", "Maria"); reachSummary(otherChat, "Maria")
+        assertEquals(SendResult.Sent, say("1", otherChat, "Maria", stepMs = 29 * 60_000L)); assertEquals("29 minutos", 2, allOrders().size)
+        assertTrue("$aindaNao não sai no prazo", fake.sent.none { aindaNao in it.second })
+    }
+
+    /** O "1" era do "entre 13h e 13h15" lido ao meio-dia: a pessoa lê a previsão de agora antes de o pedido ir para a cozinha. */
+    @Test
+    fun `old summary comes back with the forecast of now`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        assertEquals(ResultadoDaMudanca.Gravada, RoomCasaRepository(db).mudar { c, turnos -> c to turnos.map { it.copy(entregaDe = 780) } })
+        reachSummary()
+        val velho = fake.sent.last().second; assertTrue(velho, "Previsão: entre 13h e 13h" in velho)
+        assertEquals(SendResult.Sent, say("1", stepMs = 90 * 60_000L)); val novo = fake.sent.last().second
+        assertTrue(novo, novo.startsWith(aindaNao) && "Previsão: 30 a 45 min" in novo); assertFalse(novo, "entre 13h" in novo)
+        assertTrue(allOrders().isEmpty())
+        assertEquals(SendResult.Sent, say("1"))
+        val gravado = allOrders().single().order; assertTrue("a previsão gravada é a que ele leu", requireNotNull(gravado.previsaoDe) >= now + 29 * 60_000L)
+    }
+
+    @Test
+    fun `old summary is shown again and the second 1 saves a single order`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        val casos = listOf(Triple(chat, "Lucas", 31L to "1"), Triple(otherChat, "Maria", 90L to "1"), Triple("wa:" + "c".repeat(64), "Rita", 31L to "sim"), Triple("wa:" + "d".repeat(64), "Davi", 45L to "confirmar"))
+        casos.forEachIndexed { i, (quem, nome, caso) ->
+            val (minutos, confirma) = caso
+            if (quem != chat) seedClient(quem, "c-$nome", nome)
+            reachSummary(quem, nome)
+            val velho = fake.sent.last().second
+            assertEquals(SendResult.Sent, say(confirma, quem, nome, stepMs = minutos * 60_000L))
+            val novo = fake.sent.last().second
+            assertEquals("$minutos min, '$confirma': nada gravado", i, allOrders().size)
+            assertTrue(novo, novo.startsWith(aindaNao + "\n"))
+            val resumo = novo.removePrefix(aindaNao).trim()
+            assertTrue(novo, "R$ 40,00" in resumo && "Feijoada completa" in resumo)
+            assertEquals("o resto é o mesmo resumo", velho.trim(), resumo)
+            assertEquals(Parte.RESUMO, requireNotNull(RoomOrderSessionStore(db).load(quem)).state.pedido.parte)
+            // Os 30 minutos recomeçam no resumo novo.
+            assertEquals(SendResult.Sent, say(confirma, quem, nome, stepMs = 29 * 60_000L)); assertEquals(i + 1, allOrders().size)
+            assertTrue(fake.sent.last().second, "Recebemos seu pedido" in fake.sent.last().second)
+        }
+    }
+
+    /** O robô é que atrasou: vale a hora em que o "1" chegou, e não a da vez dele. */
+    @Test
+    fun `confirmation that arrived in time and was read late still closes the order`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachSummary()
+        val chegou = now + 10 * 60_000L
+        now += 40 * 60_000L
+        assertEquals(SendResult.Sent, processor().process(batch(event("1", id = "parado", time = chegou)), receivedAt = mapOf("parado" to chegou)))
+        assertEquals(1, allOrders().size)
+    }
+
+    /** "1" e logo "1": o segundo não responde ao resumo novo, que ainda nem saiu. E ninguém recebe a frase duas vezes. */
+    @Test
+    fun `two confirmations together on an old summary save nothing and send one summary`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachSummary()
+        val antes = fake.sent.size
+        now += 60 * 60_000L
+        processor().process(batch(event("1", id = "dois-a", time = now - 300L), event("sim", id = "dois-b", time = now)))
+        assertTrue(allOrders().isEmpty())
+        assertEquals(1, fake.sent.size - antes); assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith(aindaNao))
+        assertEquals(SendResult.Sent, say("1")); assertEquals(1, allOrders().size)
+    }
+
+    /** "Cadê meu pedido?" responde sem mostrar o resumo de novo: ele continua sendo o de uma hora atrás. A figurinha traz o resumo de volta. */
+    @Test
+    fun `a side message does not hide how old the summary is`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        listOf("meu pedido" to MediaKind.TEXT, "figurinha" to MediaKind.STICKER).forEachIndexed { i, (fala, tipo) ->
+            val quem = "wa:" + "${i + 1}".repeat(64); val nome = listOf("Ana", "Bia")[i]
+            seedClient(quem, "c-$nome", nome); reachSummary(quem, nome)
+            assertEquals(SendResult.Sent, say(fala, quem, nome, mediaKind = tipo, stepMs = 20 * 60_000L))
+            assertEquals("$fala traz o resumo?", tipo == MediaKind.STICKER, "Feijoada completa" in fake.sent.last().second)
+            // 15 minutos depois da figurinha o resumo dela ainda é novo; o de quem perguntou do pedido saiu há 35.
+            assertEquals(SendResult.Sent, say("1", quem, nome, stepMs = 15 * 60_000L))
+            assertEquals("$fala: ${fake.sent.last().second}", tipo == MediaKind.TEXT, fake.sent.last().second.startsWith(aindaNao))
+            assertEquals(fala, i, allOrders().size)
+        }
+    }
+
+    /** Se a casa desligou o Pix nesse meio-tempo, o "1" da tela seguinte é outra coisa: a frase não pode mandar repeti-lo. */
+    @Test
+    fun `old summary whose payment is gone goes to the payment question without asking for the 1`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachSummary()
+        val store = RoomStoreRepository(db)
+        store.saveSettings(store.settings().copy(acceptPix = false))
+        assertEquals(SendResult.Sent, say("1", stepMs = 60 * 60_000L))
+        assertEquals(Parte.PAGAMENTO, pedido().parte); assertTrue(allOrders().isEmpty())
+        assertFalse(fake.sent.last().second, aindaNao in fake.sent.last().second)
+    }
+
     /** O aplicativo morreu entre marcar e mandar o resumo: o "1" repetido não pode gravar um pedido que o cliente não leu. */
     @Test
     fun `summary that may not have arrived is sent again before the order is saved`() = runBlocking<Unit> {

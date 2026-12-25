@@ -80,6 +80,9 @@ object TextosDaCasa {
     const val NAO_SEI = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o número."
     const val NAO_SEI_ENDERECO = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o endereço."
 
+    /** Em cima do resumo que ficou parado. A primeira frase importa mais: sem ela, quem mandou "1" acha que já pediu. */
+    const val AINDA_NAO_ENVIADO = "Seu pedido ainda não foi enviado. Como passou um tempo, confira e mande *1* de novo."
+
     /** O robô nunca promete nem nega desconto: quem sabe é a casa. */
     const val PROMOCAO = "Sobre promoção e desconto, mande *falar com a casa*."
 

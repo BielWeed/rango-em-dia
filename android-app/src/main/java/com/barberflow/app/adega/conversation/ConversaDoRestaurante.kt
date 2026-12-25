@@ -688,6 +688,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Entregar amanhã às 19h" na observação: o robô não marca hora, e aceitar calado seria prometer.
         if (parte == Parte.OBSERVACAO && resposta != null && falaDeOutraHora(normalizeCommand(escrito), loja)) return responde("$RECADO_NAO_ANOTADO ${TextosDaCasa.OUTRA_HORA}")
         val a = responder(s.pedido, input.baloes, ctx.habitual, loja)
+        if (a is Andamento.Confirmado && ctx.resumoParado) {
+            // "1" de uma hora depois: ele leu uma previsão que já passou. O resumo de agora conta o tempo de novo, e o "1" seguinte fecha.
+            val tela = reexibir(s.pedido, ctx.habitual, loja)
+            return aplicar(s, tela.avisando(TextosDaCasa.AINDA_NAO_ENVIADO.takeIf { tela.pedido.parte == Parte.RESUMO }), ctx, loja, chegou = true)
+        }
         if (a is Andamento.Confirmado) return OrderDecision.GravarPedido(s.copy(pedido = a.pedido).semErros())
         // "Quero mais uma marmita, a de ontem me fez mal": o motor viu a ordem e não anotou. A queixa junto dela não pode sumir.
         if (parte == Parte.OBSERVACAO && a.pedido.observacao == s.pedido.observacao && (comidaFezMal(dito, loja.casa.cardapio) || queixaDeOutroPedido(dito))) return pessoa(s, TextosDaCasa.PESSOA)
