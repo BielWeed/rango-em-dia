@@ -8,6 +8,7 @@ import com.barberflow.app.adega.domain.OrderRules
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.cardapio.MAX_TEXTO
+import com.barberflow.app.cardapio.cabeNoRecado
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.TextosDaCasa
@@ -374,8 +375,11 @@ class OrderConversationCoordinator(
                     numerosJuntos = balao.copy(textos = balao.textos + pedaco)
                 } else if (balao.pedido.parte == Parte.OBSERVACAO) {
                     // "Sem cebola" e logo "manda a chave": o segundo é pergunta, e não pode ir para o papel da cozinha.
-                    val junta = if (ehCortesia(normalized, comSim = true) || pedeAChavePix(pedaco) || runner.perguntaDaCasa(turn.clientId, pedaco, turn.now)) null else observacaoCom(balao.textos.joinToString(" "), pedaco)
-                    if (junta != null) numerosJuntos = balao.copy(textos = listOf(junta))
+                    val outraCoisa = ehCortesia(normalized, comSim = true) || pedeAChavePix(pedaco) || runner.perguntaDaCasa(turn.clientId, pedaco, turn.now)
+                    val junta = if (outraCoisa) null else observacaoCom(balao.textos.joinToString(" "), pedaco)
+                    if (junta != null && cabeNoRecado(balao.pedido, junta)) numerosJuntos = balao.copy(textos = listOf(junta))
+                    // Juntos passariam do limite: o primeiro balão já está guardado e fica, e só este responde de novo.
+                    else if (!outraCoisa && observacaoCom("x", pedaco) != null && state.pedido.parte == Parte.RESUMO) numerosJuntos = balao.copy(pedido = state.pedido.copy(parte = Parte.OBSERVACAO), textos = listOf(pedaco))
                 } else if (cabeNaResposta(balao.pedido, balao.textos, pedaco)) {
                     numerosJuntos = balao.copy(textos = balao.textos + pedaco)
                 }

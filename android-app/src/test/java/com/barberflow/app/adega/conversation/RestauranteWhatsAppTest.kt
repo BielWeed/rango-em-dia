@@ -3452,4 +3452,13 @@ class RestauranteWhatsAppTest {
         val fala = "tenho alergia a leite, 2 no pix e 2 em dinheiro, troco pra 100"; say(fala)
         assertEquals(fala, pedido().observacao); assertEquals(null, pedido().trocoCents); assertFalse(fake.sent.last().second, "troco não ficou" in fake.sent.last().second)
     }
+
+    /** Dois balões que juntos não cabem: o primeiro já foi lido como guardado, e continua. */
+    @Test
+    fun `second balloon that does not fit keeps the first one`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachSummary(); say("2"); val um = "Ana frango, ".repeat(20).trimEnd(',', ' '); val dois = "Bia peixe, ".repeat(20).trimEnd(',', ' ')
+        baloes(um, dois); assertEquals(um, pedido().observacao); assertEquals(Parte.OBSERVACAO, pedido().parte)
+        assertTrue(fake.sent.last().second, "Esse pedaço não coube. O que você já escreveu continua guardado, e cabem mais ${400 - um.length - 2} letras." in fake.sent.last().second)
+        say("Bia peixe"); assertEquals("$um; Bia peixe", pedido().observacao); assertEquals(Parte.RESUMO, pedido().parte)
+    }
 }

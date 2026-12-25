@@ -76,7 +76,11 @@ data class Pedido(
 )
 
 /** De onde veio a [Pedido.observacaoTrazida]: do último pedido, dele sem caber tudo, ou só desta conversa. */
-enum class ComoVeio { DO_ULTIMO, DO_ULTIMO_CORTADA, DESTA_CONVERSA }
+enum class ComoVeio {
+    DO_ULTIMO, DO_ULTIMO_CORTADA, DESTA_CONVERSA,
+    /** Veio do último e ele já escreveu junto: continua cabendo até [MAX_SAUDE], porque o aviso mandou completar. */
+    COMPLETADA,
+}
 
 data class Visto(val taxaCents: Long, val totalCents: Long)
 
@@ -650,7 +654,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     }
 
     private fun observacao(p: Pedido, escrito: String): Andamento = when {
-        escrito.length > limiteDoRecado(escrito) -> naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
+        escrito.length > if (p.observacao.isEmpty()) limiteDoRecado(escrito) else MAX_SAUDE -> naoCoube(p, escrito)
         escrito == "1" && p.observacao.isNotEmpty() -> seguir(p.comRecado(""))
         nomeSimples(escrito) in SEM_RECADO -> seguir(p)
         // Só a frase que é só isso: "vou buscar meu filho, deixa na portaria" continua sendo recado.
@@ -666,8 +670,11 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         // "2 no pix e 2 em dinheiro, troco pra 100": o troco é de uma parte, e a conta sobre o total sairia errada. Vai tudo no recado.
         falaDeTroco(p, escrito) && !divideAConta(p, escrito) -> trocoNaObservacao(p, escrito)
         escrito.none { it.isLetter() } -> naoEntendi(p, TelasDoFechamento.OBSERVACAO_RUIM)
-        else -> p.somado(escrito)?.let { if (falaDeHora(escrito)) voltaAoResumo(p.comRecado(it)) { TextosDaCasa.ANOTEI_SEM_HORA } else seguir(p.comRecado(it)) } ?: naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
+        else -> p.somado(escrito)?.let { if (falaDeHora(escrito)) voltaAoResumo(p.comRecado(it)) { TextosDaCasa.ANOTEI_SEM_HORA } else seguir(p.comRecado(it)) } ?: naoCoube(p, escrito)
     }
+
+    /** O número dito cabe exato: o robô põe "; " entre as partes, e isso já sai da conta. */
+    private fun naoCoube(p: Pedido, escrito: String): Andamento = naoEntendi(p, if (p.observacao.isEmpty()) TelasDoFechamento.RECADO_LONGO else TelasDoFechamento.pedacoNaoCoube(p.cabemMais(escrito)))
 
     /** "Sem troco" e "vou pagar com 100" só são troco para quem paga em dinheiro. */
     private fun falaDeTroco(p: Pedido, escrito: String): Boolean = nomeSimples(escrito).let { dito ->
@@ -701,7 +708,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val total = totalDe(p) ?: return seguir(p, refeita = true)
         if (valor != null && valor < total) return naoEntendi(p, telas.trocoNaoCobre(valor, total))
         if (valor != null && trocoAlto(valor, total)) return naoEntendi(p, telas.trocoAlto(valor, total))
-        if (resto.isNotEmpty() && nomeSimples(resto) !in SEM_RECADO && p.somado(resto) == null) return naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
+        if (resto.isNotEmpty() && nomeSimples(resto) !in SEM_RECADO && p.somado(resto) == null) return naoCoube(p, resto)
         val troca = valor != null && valor != total
         val q = p.copy(comTroco = troca, trocoCents = valor.takeIf { troca })
         return if (resto.isEmpty()) seguir(q) else observacao(q, resto)
@@ -944,14 +951,27 @@ private fun somaRecado(antes: String, novo: String, limite: Int = limiteDoRecado
 }
 
 /** O recado que o cliente escreveu ou apagou: deixa de ser o que veio junto. */
-private fun Pedido.comRecado(recado: String) = copy(observacao = recado, observacaoTrazida = "", comoVeio = ComoVeio.DO_ULTIMO)
+private fun Pedido.comRecado(recado: String) =
+    copy(observacao = recado, observacaoTrazida = "", comoVeio = if (recado.isNotEmpty() && temMaisEspaco) ComoVeio.COMPLETADA else ComoVeio.DO_ULTIMO)
+/** O que veio de "Repetir" ou de uma alergia já pode ter passado de [MAX_RECADO]: ali o limite é o maior. */
+private val Pedido.temMaisEspaco get() = observacao.isNotEmpty() && (observacao == observacaoTrazida || comoVeio == ComoVeio.COMPLETADA || observacao.length > MAX_RECADO)
 
-/** [observacao] com o que ele escreveu agora. O aviso do resumo manda completar a que veio junto, e ela pode já ter quase [MAX_TEXTO] letras. */
+/** [observacao] com o que ele escreveu agora. O aviso do resumo manda completar a que veio junto, e ela pode já ter até [MAX_SAUDE] letras. */
 private fun Pedido.somado(escrito: String): String? =
-    if (observacao.isNotEmpty() && (observacao == observacaoTrazida || observacao.length > MAX_TEXTO)) somaRecado(observacao, escrito, MAX_SAUDE) else somaRecado(observacao, escrito)
+    if (temMaisEspaco) somaRecado(observacao, escrito, MAX_SAUDE) else somaRecado(observacao, escrito)
+
+/** Quantas letras ainda cabem junto do que já está anotado. A conta é a mesma de [somaRecado]. */
+private fun Pedido.cabemMais(escrito: String): Int = when {
+    ALERGIA_INCOMPLETA in observacao -> MAX_SAUDE - ALERGIA_INCOMPLETA.length - 1 - semMarca(observacao).length
+    temMaisEspaco -> MAX_SAUDE - observacao.length
+    else -> limiteDoRecado("$observacao; $escrito") - observacao.length
+} - "; ".length
+
+/** [escrito] entra no recado de [p] sem passar do limite? */
+fun cabeNoRecado(p: Pedido, escrito: String): Boolean = p.somado(escrito) != null
 
 /** Recado que fala de saúde tem mais espaço: cortar alergia é o erro que não se desfaz. */
-private fun limiteDoRecado(texto: String): Int = if (falaDeSaude(texto)) MAX_SAUDE else MAX_TEXTO
+private fun limiteDoRecado(texto: String): Int = if (falaDeSaude(texto)) MAX_SAUDE else MAX_RECADO
 
 /** Alergia dita com todas as letras. [normalizado] já vem sem acento. Frase assim é afirmação mesmo com "?". */
 val ALERGIA_DITA = Regex("\\b(alergi[ac]\\w*|intoleran\\w*|celiac\\w*|anafila\\w*)\\b")
@@ -1052,8 +1072,10 @@ fun observacaoCom(antes: String, pedaco: String): String? {
 private const val TROCO_DEMAIS = 20_000L
 private fun trocoAlto(valor: Long, total: Long) = valor - total >= TROCO_DEMAIS
 
-/** Endereço e observação. */
+/** Endereço. */
 const val MAX_TEXTO: Int = 200
+/** Observação: cabem uns 20 nomes. O que falta até [MAX_SAUDE] fica para uma alergia dita depois. */
+const val MAX_RECADO: Int = 400
 /** Observação que fala de alergia ou restrição. */
 const val MAX_SAUDE: Int = 600
 /** Sem acento, sem enfeite nas pontas e com um espaço só: "  Pão de Açúcar! " e "pao de acucar" são o mesmo nome. */

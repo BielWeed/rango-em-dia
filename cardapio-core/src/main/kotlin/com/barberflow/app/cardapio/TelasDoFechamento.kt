@@ -202,9 +202,13 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         fun observacaoVeioJunto(como: ComoVeio, numero: Int) = when (como) {
             ComoVeio.DO_ULTIMO -> "Trouxe também a observação do último pedido. Se mudou, mande *$numero* para completar ou apagar."
             ComoVeio.DO_ULTIMO_CORTADA -> "Trouxe também a observação do último pedido, mas não coube tudo. Confira e, se faltar algo, mande *$numero* para corrigir."
-            ComoVeio.DESTA_CONVERSA -> "Mantive a observação que você já tinha escrito. Se mudou, mande *$numero* para completar ou apagar."
+            ComoVeio.DESTA_CONVERSA, ComoVeio.COMPLETADA -> "Mantive a observação que você já tinha escrito. Se mudou, mande *$numero* para completar ou apagar."
         }
         const val TEXTO_LONGO = "Ficou longo demais. Escreva em até $MAX_TEXTO letras."
+        const val RECADO_LONGO = "Ficou longo demais. Escreva em até $MAX_RECADO letras."
+        /** Com menos de 10 letras não se escreve recado nenhum: quem resolve é a casa. */
+        fun pedacoNaoCoube(cabem: Int) = if (cabem < 10) "O recado está cheio, e o que você já escreveu continua guardado. Para o resto, mande *falar com a casa*."
+            else "Esse pedaço não coube. O que você já escreveu continua guardado, e cabem mais $cabem letras."
         const val OBSERVACAO_RUIM = "Escreva a observação com palavras. Exemplo: mandar talher"
         const val NAO_ANOTEI_RECADO = "Não anotei esse recado."
         const val ITENS_IGUAIS = "Os itens não mudaram."

@@ -57,10 +57,44 @@ class RecadoCertoTest {
     }
 
     @Test fun passouDoLimiteMantemOAnterior() {
-        val c = noResumo().recado("a".repeat(150)).faz("Escrever").diz("b".repeat(60))
-        assertEquals(Parte.OBSERVACAO, c.parte); assertFalse(c.falar.entendeu); assertEquals("a".repeat(150), c.p.observacao)
-        assertTrue(c.avisos, TelasDoFechamento.TEXTO_LONGO in c.avisos)
-        assertEquals("a".repeat(150) + "; " + "b".repeat(48), c.diz("b".repeat(48)).p.observacao)
+        val c = noResumo().recado("a".repeat(323)).faz("Escrever").diz("b".repeat(80))
+        assertEquals(Parte.OBSERVACAO, c.parte); assertFalse(c.falar.entendeu); assertEquals("a".repeat(323), c.p.observacao)
+        assertEquals("Esse pedaço não coube. O que você já escreveu continua guardado, e cabem mais 75 letras.", c.avisos)
+        assertEquals("a".repeat(323) + "; " + "b".repeat(75), c.diz("b".repeat(75)).p.observacao)
+    }
+
+    // ---- A lista da firma em duas partes
+
+    private val nomes = listOf("João: frango", "Maria: bife sem cebola", "Pedro: frango, sem feijão", "Ana: bife", "Carlos: peixe", "Bia: frango sem salada", "Léo: bife bem passado", "Rita: frango", "Davi: peixe sem arroz", "Lia: bife", "Caio: frango", "Nina: peixe com limão")
+
+    @Test fun dozeNomesEntramDeUmaVezEEmDuasPartes() {
+        val deUmaVez = noResumo().recado(nomes.joinToString("\n")); assertEquals(Parte.RESUMO, deUmaVez.parte); assertEquals(nomes.joinToString("; "), deUmaVez.p.observacao)
+        assertTrue("a lista passa de 200", deUmaVez.p.observacao.length > 200)
+        val emDuas = noResumo().recado(nomes.take(6).joinToString("\n"), nomes.drop(6).joinToString("\n")); assertEquals(nomes.joinToString("; "), emDuas.p.observacao); assertEquals("", emDuas.avisos)
+    }
+
+    /** O número dito é promessa: com ele cabe, e com uma letra a mais não. */
+    @Test fun oNumeroDeLetrasQueCabemEExato() {
+        for (tem in listOf(1, 150, 200, 323, 387, 388)) {
+            fun c() = noResumo().recado("a".repeat(tem)).faz("Escrever").diz("b".repeat(400))
+            val n = Regex("cabem mais ([0-9]+) letras").find(c().avisos)!!.groupValues[1].toInt(); assertEquals(400 - tem - 2, n)
+            c().diz("c".repeat(n)).let { assertEquals("$tem", Parte.RESUMO, it.parte); assertEquals(400, it.p.observacao.length) }
+            c().diz("c".repeat(n + 1)).let { assertEquals("$tem", Parte.OBSERVACAO, it.parte); assertEquals("a".repeat(tem), it.p.observacao) }
+        }
+        val cheio = "O recado está cheio, e o que você já escreveu continua guardado. Para o resto, mande *falar com a casa*."
+        for (tem in listOf(389, 395, 398, 400)) noResumo().recado("a".repeat(tem)).faz("Escrever").diz("sem cebola na do João").let { assertEquals("$tem", cheio, it.avisos); assertEquals("a".repeat(tem), it.p.observacao) }
+        val longa = noResumo().faz("Escrever").diz("a".repeat(401)); assertEquals("Ficou longo demais. Escreva em até 400 letras.", longa.avisos); assertEquals("", longa.p.observacao)
+        assertEquals(400, longa.diz("a".repeat(400)).p.observacao.length)
+        // Com o troco junto, a conta é só do recado: o troco não ocupa lugar.
+        val troco = emDinheiro().diz("a".repeat(380)).faz("Escrever").diz("${"b".repeat(30)}, troco pra 100"); assertTrue(troco.avisos, "cabem mais 18 letras" in troco.avisos)
+        troco.diz("${"b".repeat(18)}, troco pra 100").let { assertEquals(400, it.p.observacao.length); assertEquals(10_000L, it.p.trocoCents) }
+    }
+
+    @Test fun alergiaDitaDepoisDeQuatrocentasLetrasDeNomesEntraInteira() {
+        val lista = "Ana frango, ".repeat(40).take(400).trimEnd(',', ' ').padEnd(400, 'o')
+        val c = noResumo().recado(lista); assertEquals(lista, c.p.observacao)
+        val (p, corte) = comAlergia(c.p, "alergia a camarão") { "alergia" in it }; assertEquals(Corte.NADA, corte); assertTrue(p.observacao, "alergia a camarão" in p.observacao && lista in p.observacao)
+        val escrita = c.faz("Escrever").diz("alergia a camarão"); assertEquals("$lista; alergia a camarão", escrita.p.observacao)
     }
 
     // ---- Troco escrito na observação

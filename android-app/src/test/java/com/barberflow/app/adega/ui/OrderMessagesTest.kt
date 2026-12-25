@@ -135,6 +135,14 @@ class OrderMessagesTest {
         assertTrue("o entregador confere a observação", OrderMessages.courierText(order, withEmojis = false, zone = zone).contains("\n*O cliente escreveu:* mandar talher\n"))
     }
 
+    /** Doze nomes num parágrafo só não servem para montar marmita: com três partes ou mais, cada uma tem a sua linha. */
+    @Test
+    fun `kitchen reads one name per line when the note is a list`() {
+        val base = lucasOrder14(); fun fim(recado: String) = OrderMessages.kitchenText(base.copy(order = base.order.copy(observacao = recado)), zone).substringAfterLast("\n\n")
+        assertEquals("*OBS DO CLIENTE:*\n*João: frango*\n*Maria: bife sem cebola*\n*Ana: peixe*", fim("João: frango; Maria: bife *sem cebola*; Ana: peixe"))
+        assertEquals("*OBS DO CLIENTE: João: frango; Maria: bife*", fim("João: frango; Maria: bife")); assertEquals("*OBS DO CLIENTE: sem cebola*", fim("sem cebola")); assertEquals("*OBS DO CLIENTE: a; b;*", fim("a; b; "))
+    }
+
     /** Trote e golpe: o que o cliente escreve chega ao entregador com o nome dele, e nunca com a cara de uma linha da casa. */
     @Test
     fun `nothing the customer writes looks like an order from the house`() {
