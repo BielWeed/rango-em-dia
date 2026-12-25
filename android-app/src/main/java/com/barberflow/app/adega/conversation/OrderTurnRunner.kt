@@ -363,7 +363,7 @@ class OrderTurnRunner(
         val loja = if (clientId == null || (largo.isEmpty() && !(esperando && entregue && ehRecado(dito)))) return largo else restaurante.loja(clientId, now)
         // [esperando]: quem já recebeu a comida e conta algo é da casa, mesmo que nenhuma regra reconheça do que ele fala. O chamado que abriu a
         // espera não conta assim: gastaria o toque da primeira queixa de verdade.
-        return assuntosGraves(dito, loja.casa.cardapio, entregue).ifEmpty { if (esperando && entregue && machine.relatoDoEntregue(dito, loja)) listOf(AssuntoGrave.QUEIXA) else emptyList() }
+        return assuntosGraves(dito, loja.casa.cardapio, entregue).ifEmpty { if (esperando && entregue && machine.relatoDoEntregue(dito, loja)) listOf(AssuntoGrave.RECADO) else emptyList() }
     }
 
     /**

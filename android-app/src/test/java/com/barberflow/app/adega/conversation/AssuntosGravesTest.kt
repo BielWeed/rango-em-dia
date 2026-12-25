@@ -29,6 +29,23 @@ class AssuntosGravesTest {
         )) for (fala in falas) assertEquals(fala, listOf(assunto), de(fala))
     }
 
+    /** "Devolver tudo" depois de comer é passar mal, e não dinheiro. Pedir de volta continua dinheiro. */
+    @Test fun devolverTudoDepoisDeComerNaoEDinheiro() {
+        val corpo = listOf(
+        "jantei e meia hora depois tava devolvendo tudo", "comi a marmita e devolvi tudo", "meu filho comeu e devolveu tudo", "almocei aí e tô devolvendo tudo desde as 2", "minha mãe comeu e já devolveu tudo no banheiro",
+        "a gente comeu e devolvemos tudo de madrugada", "comi e devolvi quase tudo", "depois da marmita tô devolvendo tudo", "as crianças comeram e devolveram tudo", "tô devolvendo tudo desde que almocei",
+        "devolvi tudo que comi", "meu filho devolveu a marmita inteira no banheiro", "ela comeu e tá devolvendo tudo", "meu filho tá devolvendo tudo", "devolveu o que comeu",
+        )
+        val dinheiro = listOf(
+        "quero que devolva tudo", "devolve meu dinheiro", "comi e não gostei, devolve tudo", "comi só metade, quero que vocês devolvam tudo", "vocês não devolveram tudo, e eu comi só uma",
+        "comi ontem e vocês ainda não me devolveram tudo", "vão devolver tudo?", "comi uma e devolvi tudo pro motoboy", "comi uma só, já devolveu tudo no pix?", "não comi nada, quero devolver tudo",
+        "quero devolver a marmita", "vocês tão devolvendo tudo?", "devolvi a marmita, veio trocada", "quero que devolva o que comi",
+        )
+        val erros = corpo.filter { de(it) != listOf(PASSOU_MAL) } + dinheiro.filter { DINHEIRO !in de(it) || PASSOU_MAL in de(it) }
+        assertEquals(emptyList<String>(), erros.map { "$it ${de(it)}" })
+        assertEquals("as duas coisas", listOf(PASSOU_MAL, DINHEIRO), de("vomitei, devolve meu dinheiro"))
+    }
+
     /** Quem fala de dois assuntos fala de dois, na ordem em que tocam. */
     @Test fun doisAssuntosNaMesmaMensagem() {
         assertEquals(listOf(ALERGIA, CANCELAR), de("quero cancelar, sou alérgica a camarão"))

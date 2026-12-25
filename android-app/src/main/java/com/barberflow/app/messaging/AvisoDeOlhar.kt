@@ -30,9 +30,9 @@ internal class AvisoDeOlhar(context: Context) {
         }
 
     /** Assunto grave na espera. Um aviso por assunto: "quer cancelar" não pode tomar o lugar da alergia que a casa ainda não leu. */
-    fun avisarAssunto(conversationId: String, nome: String, assunto: AssuntoGrave, silencioso: Boolean, pedido: Int?): Boolean =
+    fun avisarAssunto(conversationId: String, nome: String, assunto: AssuntoGrave, silencioso: Boolean, pedido: Int?, eDinheiro: Boolean = false): Boolean =
         postar(conversationId, ASSUNTO_IDS[assunto.ordinal]) {
-            montar(conversationId, ASSUNTO_IDS[assunto.ordinal], tituloDoAssunto(quem(nome), assunto), textoDoAssunto(pedido), if (pedido != null) MainTab.PEDIDOS else MainTab.CLIENTES, "assunto", silencioso)
+            montar(conversationId, ASSUNTO_IDS[assunto.ordinal], tituloDoAssunto(quem(nome), assunto), textoDoAssunto(pedido, eDinheiro && assunto != AssuntoGrave.DINHEIRO), if (pedido != null) MainTab.PEDIDOS else MainTab.CLIENTES, "assunto", silencioso)
         }
 
     private fun quem(nome: String) = nome.trim().takeUnless { StoreRequestAlerts.isPlaceholderName(it) } ?: "Um cliente"
@@ -78,7 +78,7 @@ internal class AvisoDeOlhar(context: Context) {
         /** Comprovante é dinheiro: o áudio ou a localização que vem logo depois não pode tomar o lugar dele na bandeja. */
         const val PIX_ID = 7123
         /** Um por [AssuntoGrave], na ordem dele. */
-        val ASSUNTO_IDS = listOf(7126, 7127, 7128, 7129, 7130)
+        val ASSUNTO_IDS = listOf(7126, 7127, 7128, 7129, 7130, 7131)
         private fun idDe(motivo: AttentionReason) = when (motivo) { AttentionReason.HUMAN -> RECADO_ID; AttentionReason.PIX_RECEIPT -> PIX_ID; else -> NOTIFICATION_ID }
         const val TITULO_PUBLICO = "Um cliente precisa da casa"
 
@@ -88,9 +88,11 @@ internal class AvisoDeOlhar(context: Context) {
             AssuntoGrave.CANCELAR -> "$quem quer cancelar"
             AssuntoGrave.QUEIXA -> "$quem reclamou do pedido"
             AssuntoGrave.DINHEIRO -> "$quem falou de dinheiro"
+            AssuntoGrave.RECADO -> "$quem escreveu sobre o pedido"
         }
 
-        fun textoDoAssunto(pedido: Int?): String = (if (pedido != null) "Pedido #$pedido. " else "") + "Leia a conversa no WhatsApp: o robô está esperando você responder."
+        /** [eDinheiro]: o título é de outro assunto, e a mesma mensagem fala de dinheiro. */
+        fun textoDoAssunto(pedido: Int?, eDinheiro: Boolean): String = (if (pedido != null) "Pedido #$pedido. " else "") + (if (eDinheiro) "Falou também de dinheiro. " else "") + "Leia a conversa no WhatsApp: o robô está esperando você responder."
 
         /** [escrito]: ele disse que pagou. Senão chegou uma foto, que o robô não vê: pode ser o comprovante. */
         fun titulo(quem: String, motivo: AttentionReason, escrito: Boolean = false): String = when (motivo) {

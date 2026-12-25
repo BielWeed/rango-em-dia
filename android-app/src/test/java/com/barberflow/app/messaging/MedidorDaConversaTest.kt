@@ -109,7 +109,7 @@ class MedidorDaConversaTest : OwnerNoticeHarness() {
         val casa = { fala: String -> Estado.entries.map { runBlocking { mede(fala, it).casa } } }
         assertEquals(listOf(true, true, true, true), casa("passei mal com a marmita"))
         assertEquals("só quem recebeu conta o que houve", listOf(false, true), listOf(mede("a sacola rasgou no caminho", Estado.SEM_PEDIDO).casa, mede("a sacola rasgou no caminho", Estado.ENTREGUE).casa))
-        assertEquals(listOf(AssuntoGrave.QUEIXA), mede("a sacola rasgou no caminho", Estado.ESPERA).assuntos)
+        assertEquals(listOf(AssuntoGrave.RECADO), mede("a sacola rasgou no caminho", Estado.ESPERA).assuntos)
         assertEquals(listOf(false, false, false, false), casa("obrigada"))
         assertTrue(mede("passei mal com a marmita", Estado.ENTREGUE).leuSamu); assertTrue(!mede("o rapaz deixou no vizinho", Estado.ENTREGUE).leuSamu)
         assertTrue(pedidoDe(listOf("oi", "sou alérgica a camarão")), "Observacao: sou alérgica a camarão" in pedidoDe(listOf("oi", "sou alérgica a camarão")))
