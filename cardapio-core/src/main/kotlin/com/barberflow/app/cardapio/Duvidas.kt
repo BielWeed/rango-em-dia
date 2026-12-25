@@ -263,24 +263,54 @@ fun falaDePromocao(dito: String, loja: LojaNoTurno): Boolean = sobrePromocao(dit
 
 /** Saúde: glúten, lactose, contaminação e "não posso comer". Leite, açúcar, vegano e "sem carne" ficam de fora. */
 private val RESTRICAO = Regex("\\b(gluten|glutem|lactose)\\b|\\bcontamina\\w*|\\bnao (posso|pode) comer\\b(?! (ai|aqui|agora|hoje)\\b)")
-/** Restrição contada pelo efeito ou pelo alimento, sem a palavra "alergia". "Não como cebola" é gosto, e não entra. */
-private val NAO_PODE_ALIMENTO = Regex(
-    "\\bnao (posso|pode|podemos)( (comer|consumir|ingerir|tomar|com))? (leite|ovos?|camarao|amendoim|castanhas?|frutos do mar|peixe|soja|trigo|mariscos?|acucar|gluten|lactose)\\b",
-)
-private val PASSA_MAL_COM = Regex("\\b(passo|passa|passam|passamos) mal (com|se (eu |ele |ela )?comer)\\b")
+/**
+ * Restrição contada pelo efeito ou pelo alimento, sem a palavra "alergia". "Não como cebola" é gosto, e não entra. Entre o "não pode" e a
+ * comida cabem cinco palavras ("nem encostar em"), menos outro verbo: "não posso buscar o peixe" e "não pode faltar queijo" são recado.
+ */
+private const val FAZ_ADOECER =
+    "(leite|ovos?|camarao|camaroes|amendoim|castanhas?|nozes|gergelim|frutos do mar|peixes?|mariscos?|crustaceos?|soja|trigo|queijo|corantes?|sal|gordura|acucar|gluten|glutem|lactose)"
+private const val COMER = "comer|ter|consumir|ingerir|tomar|beber|almocar|jantar|engolir|encostar|chegar perto|provar|sentir|cheirar|misturar|abusar|exagerar|qualquer|sequer"
+private const val OUTRO_VERBO = "vim|vem|manda|falta|esquece|busca|tira|coloca|bota|por|poe|troca|deixa|paga|faz|da|hoje|agora"
+private val NAO_PODE_ALIMENTO = Regex("\\b(nao|n|num) (posso|pode|podem|podemos)( (?!($OUTRO_VERBO)\\b)((?=($COMER)\\b)|(?!\\w*[aei]r\\b))\\w+){0,5} $FAZ_ADOECER\\b")
+private val PASSA_MAL_COM = Regex("\\b(passo|passa|passam|passamos)( (muito|bem|meio))? mal (com|se (eu |ele |ela )?comer)\\b")
 /** "Passo mal" e "faz mal" sozinhos são exagero ("passo mal de fome"): só valem com o alimento ou com "não como"/"não posso" na frase. */
-private val PASSA_MAL = Regex("\\b(passo|passa|passam|passamos) mal\\b|\\b(me|nos|lhe) (faz|fazem) (muito )?mal\\b|\\b(faz|fazem) (muito )?mal (pra|para|pro) (mim|ele|ela|meu|minha)\\b")
+private val PASSA_MAL = Regex("\\b(passo|passa|passam|passamos|fico|fica)( (muito|bem|meio))? mal\\b(?! (passad|assad|cozid|frit|fechad|tampad|embalad|temperad|cortad|servid|acostumad))|\\b(me|nos|lhe) (faz|fazem) (muito )?mal\\b|\\b(faz|fazem) (muito )?mal (pra|para|pro) (mim|ele|ela|meu|minha)\\b")
 private val ALIMENTO = Regex(
     "\\b(leite|lactose|gluten|glutem|queijo|iogurte|manteiga|creme de leite|ovos?|camarao|camaroes|amendoim|castanhas?|nozes|frutos do mar|" +
         "peixes?|soja|trigo|mariscos?|acucar|pimenta|pimentao|cebola|alho|tomate|carne|porco|frango|molho|maionese|gordura|fritura|corante|conservante|glutamato|chocolate|mel|" +
         "abacaxi|banana|kiwi|morango|milho|feijao|coentro|linguica|berinjela|salsicha|azeitona|gergelim|crustaceos?|caranguejos?|siris?|lagostas?|lulas?|polvos?|mostarda|aipo)\\b",
 )
 private val NAO_PODE_COMER = Regex("\\bnao (como|posso|pode|podemos)\\b")
+/** Basta a palavra: ninguém diz isto por gosto. */
+private val CONDICAO = Regex(
+    "\\b(urticaria\\w*|empol[aeo]\\w*|diabet\\w*|hipertens\\w*|pressao alta|problemas? (de|no|nos) (rim|rins)|doenca renal|restric(ao|oes) alimentar\\w*)\\b",
+)
+private val PROIBIDO_PELO_MEDICO = Regex(
+    "\\b(medic[oa]|doutora?|dra?)( \\w+){0,2} (proibi\\w*|cort(ou|aram)|tirou|(mandou|pediu|falou|disse)( (pra|para|que|eu|ele|ela)){0,2} (tirar|cortar|evitar|nao comer))\\b",
+)
+/** O que a comida causa no corpo. Só vale com a comida, ou com "se eu comer", na mesma frase. */
+private val NO_CORPO = Regex(
+    "\\b(inch\\w*|glote|internad[oa]|placas? vermelhas?|coceira|cocando|falta de ar|sem ar|nao consig\\w+ respirar|vomit\\w*|reac(ao|oes)(?! d[ao]s? )|(da|deu|dao|dar|tenho|teve|tive) (uma )?crise)\\b" +
+        "|\\bgarganta( \\w+){0,2} (fech|inch|coc|trav|apert)|\\b(fech|inch|coc|trav|apert)\\w*( \\w+){0,2} garganta\\b|\\b(atac|embrulh|queim|doi|dor)\\w*( \\w+){0,2} estomago\\b" +
+        "|\\b(par(ar|o|ei|ou|amos) (no|na|num)|(vou|fui|ia|vai|foi) (pro|pra|para o|para a)) (hospital|upa|pronto socorro)\\b" +
+        "|\\bmorr(e|em|er|eria)\\b|\\b(eu morro|quase morri|quase morreu)\\b|\\b(me mata|mata (ele|ela))\\b" +
+        "|\\btod[oa] vermelh[oa]|\\bmanchas? vermelhas?|\\b(pele|rosto|corpo)( \\w+){0,2} vermelh|\\bchei[oa] de (bolinha|mancha|ferida|pinta)",
+)
+/** "Morrendo de fome", "essa pimenta me mata", "sem ar condicionado", a carne vermelha e quem trabalha no hospital não são o que a comida causou. */
+private val JEITO_DE_FALAR = Regex(
+    "\\b((de|pra|para) morrer|morr\\w+ (de|por|se nao)|(eu )?quase morr\\w+ (de|por)|me mata de|(fome|demora|espera|saudade|preco|de voces|de vcs|de vc|daqui|dai)( \\w+){0,2} me mata|ess[ea]s?( \\w+){1,4} me mata)\\b" +
+        "|\\bsem ar (condicionado|fresco)\\b|\\b(pes?|pernas?|joelhos?|maos?|dentes?|bracos?|tornozelos?)( \\w+){0,2} inch\\w*|\\binch\\w*( \\w+){0,2} (pes?|pernas?|joelhos?|dentes?|tornozelos?)\\b" +
+        "|\\b(gat[oa]|cachorr[oa]|bebad[oa])( \\w+){0,2} vomit\\w*|\\bestomago( \\w+){0,3} fome\\b|\\b(hospital|upa|pronto socorro) (trabalhar|visitar|ver|buscar|levar|ficar|cuidar|acompanhar|dar plantao)\\b" +
+        "|\\b(carnes?|bifes?|frangos?|linguicas?|files?|hamburguer)( (?!(eu|me|fic\\w*|deix\\w*)\\b)\\w+){0,3} tod[oa] vermelh[oa]\\b",
+)
+private val SE_COMER = Regex("\\b(se|quando|qdo|q|que)( (eu|ele|ela))? (comer|como|come|comi|comeu)\\b")
+private val SAL = Regex("\\bsal\\b")
 /** [dito] sem acento. */
 fun citaAlimento(dito: String): Boolean = ALIMENTO.containsMatchIn(dito)
 /** As palavras de um nome que só diz a restrição: "Sem glúten", "Zero lactose", "Opções sem glúten". */
 private val PALAVRAS_SO_DE_RESTRICAO = setOf(
     "sem", "zero", "0", "livre", "de", "e", "free", "adicao", "opcao", "opcoes", "versao", "linha", "gluten", "glutem", "lactose", "acucar", "leite",
+    "para", "diabetico", "diabeticos", "diabetica", "diabeticas",
 )
 
 /**
@@ -288,15 +318,27 @@ private val PALAVRAS_SO_DE_RESTRICAO = setOf(
  * glúten") não sai da frase, senão calaria o aviso na casa inteira: só vale como nome quando é a mensagem toda. [cardapio] `null`: sem a
  * casa para olhar, o robô prefere chamar a pessoa.
  */
-fun falaDeRestricao(dito: String, cardapio: CardapioDaCasa? = null): Boolean {
+fun falaDeRestricao(dito: String, cardapio: CardapioDaCasa? = null): Boolean =
+    contaOQueFazMal(dito, cardapio) || foraDosNomes(RESTRICAO, dito, cardapio)
+
+/** Conta o que a comida causa em alguém, ou o que ele não pode: é afirmação mesmo com "?" na frase. [dito] sem acento. */
+fun contaOQueFazMal(dito: String, cardapio: CardapioDaCasa? = null): Boolean {
     if (NAO_PODE_ALIMENTO.containsMatchIn(dito) || PASSA_MAL_COM.containsMatchIn(dito) || (PASSA_MAL.containsMatchIn(dito) && (NAO_PODE_COMER.containsMatchIn(dito) || citaAlimento(dito)))) return true
-    if (!RESTRICAO.containsMatchIn(dito)) return false
+    val comComida = citaAlimento(dito) || SAL.containsMatchIn(dito)
+    if (comComida && PROIBIDO_PELO_MEDICO.containsMatchIn(dito)) return true
+    if ((comComida || SE_COMER.containsMatchIn(dito)) && NO_CORPO.containsMatchIn(JEITO_DE_FALAR.replace(dito, " "))) return true
+    return foraDosNomes(CONDICAO, dito, cardapio)
+}
+
+/** A [regra] vale na frase sem os nomes que a casa vende. */
+private fun foraDosNomes(regra: Regex, dito: String, cardapio: CardapioDaCasa?): Boolean {
+    if (!regra.containsMatchIn(dito)) return false
     val c = cardapio ?: return true
     val emUso = c.opcoes.filter { it.ativa }.map { it.opcaoDaCasaId }.toSet()
     val nomes = c.itens.filter { it.ativo }.map { it.nome } + c.categorias.filter { it.ativa }.map { it.nome } + c.lista.filter { it.id in emUso }.map { it.nome }
     val (soRestricao, deComida) = nomes.partition { nome -> nomeSimples(nome).split(NAO_E_LETRA_NEM_NUMERO).all { it.isEmpty() || it in PALAVRAS_SO_DE_RESTRICAO } }
     if (dito.trim().trimEnd('.', '!') in soRestricao.map(::nomeSimples)) return false
-    return RESTRICAO.containsMatchIn(semNomes(dito, deComida))
+    return regra.containsMatchIn(semNomes(dito, deComida))
 }
 
 private val NAO_E_LETRA_NEM_NUMERO = Regex("[^a-z0-9]+")
