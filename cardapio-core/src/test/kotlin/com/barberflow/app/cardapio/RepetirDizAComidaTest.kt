@@ -84,4 +84,51 @@ class RepetirDizAComidaTest {
         val c = nova().repete(listOf(bife), recado = "sou alérgica a camarão"); assertEquals(listOf("1x Marmita M: bife acebolado"), comida(c)); assertFalse(c.texto, "camarão" in c.texto)
         c.diz("1"); assertTrue(c.texto, c.texto.startsWith("Trouxe também a observação do último pedido.")); assertTrue(c.texto, "\nObservação: sou alérgica a camarão\n" in c.texto)
     }
+
+    // ---- Quando "Igual à última vez?" não vale mais, a primeira pergunta diz a comida
+
+    private val titulo = "*Repetindo seu último pedido:*"
+    private fun semBairro(l: LojaNoTurno) = l.copy(bairros = l.bairros.filter { it.id != "centro" })
+    private fun repetidoEm(muda: (LojaNoTurno) -> LojaNoTurno, vararg linhas: LinhaDoCarrinho) = nova().casa(muda).repete(linhas.toList())
+
+    @Test fun aPrimeiraPerguntaDizAComidaQuandoAUltimaVezNaoValeMais() {
+        for (muda in listOf(::semBairro, { l: LojaNoTurno -> l.copy(pagamentos = setOf(Pagamento.CARTAO, Pagamento.DINHEIRO)) })) {
+            val c = repetidoEm(muda, bife); assertEquals(Parte.RECEBER, c.parte)
+            assertEquals("$titulo\n1x Marmita M: bife acebolado\n\n*Como quer receber?*\n1 Entregar\n2 Retirar no local\n3 Voltar\n0 Menu principal", c.texto)
+            assertEquals("mandada de novo, continua inteira", c.texto, c.deNovo().texto); assertTrue("quem não foi entendido lê de novo", titulo in c.diz("abacaxi").texto)
+        }
+        val soRetira = repetidoEm({ it.copy(entrega = null) }, bife); assertEquals(Parte.PAGAMENTO, soRetira.parte); assertTrue(soRetira.texto, soRetira.texto.startsWith("$titulo\n1x Marmita M: bife acebolado\n\n*Como vai pagar?*\n"))
+        val soEntrega = repetidoEm({ semBairro(it).copy(retirada = null) }, bife); assertEquals(Parte.BAIRRO, soEntrega.parte); assertTrue(soEntrega.texto, soEntrega.texto.startsWith("$titulo\n1x Marmita M: bife acebolado\n\n*Qual é o seu bairro?*\n"))
+        assertTrue("sete linhas viram cinco", "e mais 2 itens, que aparecem no resumo.\n\n*Como quer" in repetidoEm(::semBairro, *(1..7).map { bife.copy(quantidade = it) }.toTypedArray()).texto)
+    }
+
+    @Test fun soNaPrimeiraTelaENuncaDepoisDoCarrinho() {
+        for (resposta in listOf("1", "2", "entregar", "vou buscar", "3", "voltar")) { val c = repetidoEm(::semBairro, bife).diz(resposta); assertFalse(resposta, c.parte == Parte.RECEBER); assertFalse("$resposta: ${c.texto}", titulo in c.texto) }
+        val volta = repetidoEm(::semBairro, bife).diz("1").diz("voltar"); assertEquals(Parte.RECEBER, volta.parte); assertFalse(volta.texto, titulo in volta.texto)
+        // Já leu a comida em "Igual à última vez?".
+        for (c in listOf(repetido(bife).diz("2"), repetido(bife).diz("3"), repetido(bife).localiza(), repetido(bife).casa(::semBairro).diz("1"))) { assertFalse("${c.parte}", c.parte == Parte.IGUAL); assertFalse(c.texto, titulo in c.texto) }
+        val mudou = nova(casa.opcao("tam.m") { it.copy(precoCents = 2_500) }).casa(::semBairro).repete(listOf(bife)); assertEquals(Tela.CARRINHO, mudou.p.montagem.tela)
+        assertFalse(titulo in mudou.texto); assertFalse(titulo in mudou.faz("Fechar").texto)
+        assertFalse("1 Fazer pedido", titulo in marmitaPronta(casa).faz("Fechar").texto)
+        // Um jeito só de receber e de pagar: a primeira tela já é o resumo, com os itens.
+        val direto = repetidoEm({ it.copy(entrega = null, pagamentos = setOf(Pagamento.PIX)) }, bife); direto.habitual = null; direto.repete(listOf(bife))
+        assertEquals(Parte.RESUMO, direto.parte); assertFalse(titulo in direto.texto); assertEquals(1, direto.texto.lines().count { "Marmita M" in it })
+    }
+
+    /** O pior caso: a lista de bairros cheia de nomes compridos, embaixo de um pedido enorme e de um aviso. */
+    @Test fun aComidaCabeEmCimaDaListaDeBairros() {
+        val muitos = (1..40).map { Bairro("b$it", "Residencial Parque das Nações Unidas quadra $it ".padEnd(90, 'q'), 500L + it) }
+        val comprida = bife.copy(retrato = bife.retrato.copy(nome = "Prato especial da casa ".padEnd(80, 'a')))
+        for (nomes in listOf(muitos, muitos.map { it.copy(nome = it.nome.padEnd(400, 'z')) })) {
+            val c = nova().casa { it.copy(retirada = null, bairros = nomes) }.repete(List(30) { bife.copy(quantidade = it + 1) }); assertEquals(Parte.BAIRRO, c.parte)
+            c.p = c.p.copy(montagem = c.p.montagem.copy(carrinho = List(30) { comprida.copy(quantidade = it + 1) })); c.deNovo()
+            val cheia = texto(c.falar.fala.copy(avisos = listOf("Você já tem o pedido #1 em andamento. Este será outro pedido, separado. Para acrescentar algo no #1, mande *falar com a casa*.")))
+            for (t in listOf(c.texto, cheia)) {
+                assertTrue("${t.length}", t.length <= MAX_MENSAGEM); assertTrue(t, "$titulo\n1x Prato especial da casa" in t); assertTrue(t, "\ne mais 25 itens, que aparecem no resumo.\n\n*Qual é o seu bairro?*\n1 Residencial" in t)
+                for (n in 1..10) assertTrue("bairro $n", t.lines().any { it.startsWith("$n Residencial") && it.endsWith("R$ 5,${"%02d".format(n)}") })
+                assertTrue(t, t.endsWith("\n11 Ver mais\n12 Voltar\n0 Menu principal"))
+            }
+            c.diz("11"); assertEquals(1, c.p.pagina); assertFalse("na segunda página ele já leu", titulo in c.texto)
+        }
+    }
 }

@@ -71,7 +71,7 @@ data class Pedido(
      */
     val observacaoTrazida: String = "",
     val comoVeio: ComoVeio = ComoVeio.DO_ULTIMO,
-    /** Veio direto de "Repetir o último", sem passar pelo carrinho: ainda não leu o que vai pedir. */
+    /** Veio direto de "Repetir o último", sem passar pelo carrinho: a primeira pergunta diz a comida, e a marca sai quando ele responde a ela. */
     val veioDoRepetir: Boolean = false,
 )
 
@@ -305,7 +305,18 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         return if (novo is Andamento.Falar) novo.copy(fala = novo.fala.copy(avisos = novo.fala.avisos + listOfNotNull(aviso)), entendeu = false) else novo
     }
 
-    fun localizacao(p: Pedido): Andamento {
+    fun localizacao(p: Pedido): Andamento = soNaPrimeira(p, ::comOPino)
+
+    /** A comida do Repetir vem na primeira tela, toda vez que ela volta. Na seguinte, ou na outra página, ele já leu. */
+    private fun soNaPrimeira(p: Pedido, vai: (Pedido) -> Andamento): Andamento {
+        val a = vai(p)
+        val outra = a.pedido.parte != p.parte || a.pedido.pagina != p.pagina
+        if (!outra || !a.pedido.veioDoRepetir || a !is Andamento.Falar) return a
+        // O que o resumo traz em cima é o aviso da observação, e não a comida.
+        return a.copy(pedido = a.pedido.copy(veioDoRepetir = false), fala = if (a.pedido.parte == Parte.RESUMO) a.fala else a.fala.copy(topo = null))
+    }
+
+    private fun comOPino(p: Pedido): Andamento {
         // Pedido de retirada não usa pino de entrega: avisa sem gravar a localização.
         if (p.recebimento == Recebimento.RETIRADA) {
             val novo = reexibir(p)
@@ -321,7 +332,9 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
     // ---- Resposta do cliente
 
-    fun responder(p: Pedido, ditos: List<String>): Andamento {
+    fun responder(p: Pedido, ditos: List<String>): Andamento = soNaPrimeira(p) { ler(it, ditos) }
+
+    private fun ler(p: Pedido, ditos: List<String>): Andamento {
         val escritoNaLista = ditos.joinToString(" ")
         if (p.parte == Parte.BAIRRO && escritoNaLista.any { it.isLetter() }) bairroPeloNome(escritoNaLista)?.let { return escolher(p, "bairro:${it.id}") }
         // Escolheu "Entregar" sem querer: na lista de bairros, "vou buscar" ainda troca.

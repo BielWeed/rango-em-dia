@@ -4,7 +4,13 @@ import java.time.Instant
 
 /** O texto e as opções de cada tela do fechamento, iguais às telas aprovadas 06 e 07. Não decide nada. */
 internal class TelasDoFechamento(private val loja: LojaNoTurno) {
-    fun desenhar(p: Pedido, habitual: Habitual?): Desenho = when (p.parte) {
+    /** "Igual à última vez?" e o resumo já dizem os itens. Nas outras perguntas, quem vem do Repetir os lê em cima. */
+    fun desenhar(p: Pedido, habitual: Habitual?): Desenho = tela(p, habitual).let {
+        if (!p.veioDoRepetir || p.parte == Parte.IGUAL || p.parte == Parte.RESUMO) it
+        else it.copy(topo = (listOf("*Repetindo seu último pedido:*") + linhasDoRepetido(p.montagem.carrinho)).joinToString("\n"))
+    }
+
+    private fun tela(p: Pedido, habitual: Habitual?): Desenho = when (p.parte) {
         Parte.MONTANDO -> error("a montagem tem as telas dela")
         Parte.IGUAL -> igual(p, habitual!!)
         Parte.RECEBER -> Desenho(listOf(Opcao("receber:ENTREGA", "Entregar"), Opcao("receber:RETIRADA", "Retirar no local"), Opcao(VOLTAR, "Voltar")), titulo = "Como quer receber?")

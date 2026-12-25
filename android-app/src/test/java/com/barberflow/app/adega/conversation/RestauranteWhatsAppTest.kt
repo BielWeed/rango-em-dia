@@ -3153,6 +3153,27 @@ class RestauranteWhatsAppTest {
         val antes = fake.sent.size; say("2"); assertEquals("quem espera a casa não volta ao menu pelo 2", OrderStep.HANDOFF, passo()); assertFalse(fake.sent.drop(antes).any { menuDoLucas in it.second })
     }
 
+    /** "Ainda não anotei nada" em cima de "os itens que você escolheu estão guardados" se contradiz. */
+    @Test
+    fun `an early number two with items kept does not say that nothing was noted`() = runBlocking<Unit> {
+        seedCasaDaPraca(); jaPediuFeijoada(); reachCart()
+        val guardados = "Escolha pelo número daqui:\n\nOs itens que você escolheu estão guardados: mande 1 para continuar.\n\n$menuDoLucas"
+        baloes("0", "2"); assertEquals(guardados, fake.sent.last().second); assertEquals(OrderStep.MAIN_MENU, passo()); assertEquals(1, pedido().montagem.carrinho.size)
+        // Continua podendo dar lugar ao que ele escreve logo atrás.
+        baloes("0", "2", "repetir o último"); assertEquals(comAComida, fake.sent.last().second)
+    }
+
+    /** Quem é conhecido pode abrir outro com um em preparo: a situação do pedido em cima de "não anotei nada" assustaria. */
+    @Test
+    fun `an early number two with an order at the house does not say that nothing was noted`() = runBlocking<Unit> {
+        seedCasaDaPraca(); jaPediuFeijoada()
+        for (fala in listOf("oi", "2", "1", "1")) assertEquals(fala, SendResult.Sent, say(fala)); assertEquals(2, allOrders().size)
+        val soEscolha = "Escolha pelo número daqui:\n\n$menuDoLucas"
+        baloes("oi", "2"); assertEquals(soEscolha, fake.sent.last().second); nadaRepetido("oi")
+        baloes("3", "2"); val fala = fake.sent.last().second; assertTrue(fala, "#2" in fala.substringBefore(soEscolha)); assertTrue(fala, fala.endsWith("\n\n$soEscolha")); assertFalse(fala, "Ainda não anotei" in fala); nadaRepetido("3")
+        assertEquals("ninguém repetiu nada", 2, allOrders().size)
+    }
+
     /** Pedido na casa e Pix a devolver: o "2" cedo não os cala, e a resposta ao convite continua chegando à casa. */
     @Test
     fun `an early number two does not take the turn of an open order or of a pix to give back`() = runBlocking<Unit> {

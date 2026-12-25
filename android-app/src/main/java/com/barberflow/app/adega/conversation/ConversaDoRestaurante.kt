@@ -608,7 +608,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Número novo com pedido em andamento não monta outro. Quem é conhecido pode, e fica sabendo que são dois.
         limite(ctx)?.let { return menu(s, ctx, loja, listOf(TextosDaCasa.limite(it.orderNumber))) }
         // Só o número é ambíguo: quem escreve "repetir o último" é atendido na hora. A frase é só deste menu, e não acompanha a resposta seguinte.
-        if (escolha == 2 && palavras == null && ctx.menuPorLer) return menu(s, ctx, loja, listOf(TextosDaCasa.AINDA_NADA)).copy(aviso = null, antesDoMenu = true)
+        if (escolha == 2 && palavras == null && ctx.menuPorLer) return menu(s, ctx, loja, listOf(TextosDaCasa.ainda(temAlgo = emAndamento != null || temGuardado(s, ctx)))).copy(aviso = null, antesDoMenu = true)
         val outro = emAndamento?.let { TextosDaCasa.outroAberto(emAndamento(ctx).singleOrNull()?.orderNumber) }
         val outraHora = TextosDaCasa.OUTRA_HORA.takeIf { falaDeOutraHora(dito, loja) }
         val promocao = TextosDaCasa.PROMOCAO.takeIf { emAndamento == null && palavras == EmPalavras.PEDIR && falaDePromocao(dito, loja) }
