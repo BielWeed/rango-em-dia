@@ -3042,4 +3042,30 @@ class RestauranteWhatsAppTest {
         assertTrue("um só pedido de entrega continua marcado", requireNotNull(store.order(soEntrega.id)).order.hasLocationPin)
     }
 
+    // ---- "Repetir o último"
+
+    /** Um pedido já entregue, e o cliente volta três dias depois. */
+    private suspend fun jaPediuFeijoada() {
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); val feito = allOrders().single().order
+        for (passo in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) assertTrue("$passo", OrderStore(db).moveStatus(feito.id, passo, now) is StatusChangeResult.Moved)
+        now += 3 * 86_400_000L
+    }
+    private val semSinal = object : MessagingAdapter {
+        override suspend fun send(conversationId: String, body: String) = SendResult.Unavailable("Notificação indisponível")
+    }
+    private val comAComida = "*Igual à última vez?*\n1x Feijoada completa\nEntregar: Rua das Flores, 120, portão azul, Centro, R$ 5,00\nPagar: Pix\n\n1 Sim\n2 Mudar entrega\n3 Mudar pagamento\n4 Mudar o pedido\n0 Menu principal"
+
+    @Test
+    fun `repeating from a menu of one hour ago says the food and the question sent again still does`() = runBlocking<Unit> {
+        seedCasaDaPraca(); jaPediuFeijoada()
+        assertEquals(SendResult.Sent, say("oi")); assertEquals(SendResult.Sent, say("2", stepMs = 3_600_000L)); assertEquals(comAComida, fake.sent.last().second)
+        // A pergunta não saiu: vai a mesma quando ele escreve de novo, e refeita se a fila foi cancelada. O "1" que não a leu não vale.
+        for (some in listOf(false, true)) {
+            assertEquals(SendResult.Sent, say("0")); now += 3_000L
+            assertTrue(processor(adapter = semSinal).process(batch(event("2", time = now))) is SendResult.Unavailable)
+            if (some) db.dao().cancelPendingOutbox(chat)
+            assertEquals(SendResult.Sent, say("1")); assertEquals("cancelada: $some", comAComida, fake.sent.last().second); assertEquals(Parte.IGUAL, pedido().parte)
+        }
+        assertEquals(SendResult.Sent, say("1")); assertEquals(Parte.RESUMO, pedido().parte)
+    }
 }

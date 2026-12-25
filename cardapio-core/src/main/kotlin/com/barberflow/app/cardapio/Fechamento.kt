@@ -71,6 +71,8 @@ data class Pedido(
      */
     val observacaoTrazida: String = "",
     val comoVeio: ComoVeio = ComoVeio.DO_ULTIMO,
+    /** Veio direto de "Repetir o último", sem passar pelo carrinho: ainda não leu o que vai pedir. */
+    val veioDoRepetir: Boolean = false,
 )
 
 /** De onde veio a [Pedido.observacaoTrazida]: do último pedido, dele sem caber tudo, ou só desta conversa. */
@@ -164,7 +166,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     // ---- A montagem por dentro do pedido
 
     fun daMontagem(p: Pedido, passo: Passo): Andamento {
-        val novo = p.copy(montagem = passo.montagem, parte = Parte.MONTANDO, mostrados = emptyList(), pagina = 0)
+        val novo = p.copy(montagem = passo.montagem, parte = Parte.MONTANDO, mostrados = emptyList(), pagina = 0, veioDoRepetir = false)
         return when (passo) {
             is Passo.Mostrar -> Andamento.Falar(novo, passo.fala, passo.refeita)
             is Passo.NaoEntendi -> Andamento.Falar(novo, passo.fala, passo.refeita, entendeu = false)
@@ -184,7 +186,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                     ).comADoUltimo(passo.observacao)
                 } else novo
                 // No pedido repetido, o cliente precisa ver o carrinho que mudou antes de seguir. Na conferência do resumo, vê o resumo.
-                if (passo.repetindo && mudou.isNotEmpty()) carrinho(limpo, mudou) else seguir(limpo, mudou, refeita = true)
+                if (passo.repetindo && mudou.isNotEmpty()) carrinho(limpo, mudou) else seguir(limpo.copy(veioDoRepetir = passo.repetindo), mudou, refeita = true)
             }
         }
     }

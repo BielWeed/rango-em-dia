@@ -167,4 +167,12 @@ class PedidoCodecTest {
             assertTrue("$ruim", runCatching { PedidoCodec.decode(j) }.isFailure)
         }
     }
+
+    /** A marca de quem veio de "Repetir o último" sobrevive à gravação. Conversa de antes dela lê a tela curta. */
+    @Test fun aMarcaDoRepetirSobreviveEConversaAntigaAbre() {
+        val p = comUmaLinha().copy(parte = Parte.IGUAL, veioDoRepetir = true)
+        assertEquals(p, volta(p)); assertEquals("só é gravada quando vale", false, PedidoCodec.encode(comUmaLinha()).has("veioDoRepetir"))
+        assertEquals(p.copy(veioDoRepetir = false), PedidoCodec.decode(PedidoCodec.encode(p).apply { remove("veioDoRepetir") }))
+        assertTrue(runCatching { PedidoCodec.decode(PedidoCodec.encode(p).put("veioDoRepetir", "sim")) }.isFailure)
+    }
 }

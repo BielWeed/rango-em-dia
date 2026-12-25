@@ -43,6 +43,7 @@ object PedidoCodec {
         .seTiver("fraseDoComeco", p.fraseDoComeco.ifEmpty { null })
         .seTiver("observacaoTrazida", p.observacaoTrazida.ifEmpty { null })
         .seTiver("comoVeio", p.comoVeio.takeIf { it != ComoVeio.DO_ULTIMO }?.name)
+        .seTiver("veioDoRepetir", true.takeIf { p.veioDoRepetir })
         .put("igualRespondido", p.igualRespondido)
         .seTiver("recebimento", p.recebimento?.name)
         .seTiver("bairroId", p.bairroId)
@@ -73,6 +74,8 @@ object PedidoCodec {
             // Conversa guardada antes de "Repetir o último" trazer a observação não tem o campo.
             observacaoTrazida = if (json.tem("observacaoTrazida")) json.texto("observacaoTrazida") else "",
             comoVeio = if (json.tem("comoVeio")) ComoVeio.valueOf(json.texto("comoVeio")) else ComoVeio.DO_ULTIMO,
+            // Conversa guardada antes de a pergunta dizer a comida: vale a tela curta, que é a que ele leu.
+            veioDoRepetir = if (json.tem("veioDoRepetir")) json.sim("veioDoRepetir") else false,
             igualRespondido = json.sim("igualRespondido"),
             visto = if (json.tem("visto")) json.objeto("visto").let { Visto(it.dinheiro("taxaCents"), it.dinheiro("totalCents")) } else null,
         ).also { require(it.parte != Parte.RESUMO || it.visto != null) { "resumo sem total" } }

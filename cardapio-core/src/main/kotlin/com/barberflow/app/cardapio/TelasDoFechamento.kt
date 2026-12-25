@@ -6,7 +6,7 @@ import java.time.Instant
 internal class TelasDoFechamento(private val loja: LojaNoTurno) {
     fun desenhar(p: Pedido, habitual: Habitual?): Desenho = when (p.parte) {
         Parte.MONTANDO -> error("a montagem tem as telas dela")
-        Parte.IGUAL -> igual(habitual!!)
+        Parte.IGUAL -> igual(p, habitual!!)
         Parte.RECEBER -> Desenho(listOf(Opcao("receber:ENTREGA", "Entregar"), Opcao("receber:RETIRADA", "Retirar no local"), Opcao(VOLTAR, "Voltar")), titulo = "Como quer receber?")
         Parte.BAIRRO -> paginado(p.pagina, loja.bairros.map { Opcao("bairro:${it.id}", "${limpo(it.nome)}, ${taxa(it.taxaCents)}") }, listOf(Opcao(VOLTAR, "Voltar"))).copy(titulo = "Qual é o seu bairro?")
         Parte.ENDERECO -> (p.bairroId == OUTRO_BAIRRO).let { fora ->
@@ -46,7 +46,8 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
     /** Um jeito só de pagar, e sem troco para escolher. */
     val soUmPagamento: Boolean = loja.pagamentos.singleOrNull().let { it != null && it != Pagamento.DINHEIRO }
 
-    private fun igual(h: Habitual): Desenho {
+    /** Quem veio de "Repetir o último" ainda não leu a comida: sem ela, o "sim" é às cegas, e a saída para o carrinho precisa ter nome. */
+    private fun igual(p: Pedido, h: Habitual): Desenho {
         val onde = if (h.recebimento == Recebimento.RETIRADA) "Retirar no local" else bairro(h.bairroId)!!.let { "Entregar: ${limpo(h.endereco!!)}, ${limpo(it.nome)}, ${taxa(it.taxaCents)}" }
         val como = when (h.pagamento) {
             Pagamento.PIX -> "Pix"
@@ -54,8 +55,8 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
             Pagamento.DINHEIRO -> if (h.comTroco) "dinheiro, com troco" else "dinheiro, sem troco"
         }
         return Desenho(
-            listOfNotNull(Opcao("igual:sim", "Sim"), Opcao("igual:entrega", "Mudar entrega").takeUnless { soRetira }, Opcao("igual:pagamento", "Mudar pagamento").takeUnless { soUmPagamento }, Opcao(VOLTAR, "Voltar")),
-            titulo = "Igual à última vez?", corpo = listOf(onde, "Pagar: $como", ""),
+            listOfNotNull(Opcao("igual:sim", "Sim"), Opcao("igual:entrega", "Mudar entrega").takeUnless { soRetira }, Opcao("igual:pagamento", "Mudar pagamento").takeUnless { soUmPagamento }, Opcao(VOLTAR, if (p.veioDoRepetir) "Mudar o pedido" else "Voltar")),
+            titulo = "Igual à última vez?", corpo = (if (p.veioDoRepetir) linhasDoRepetido(p.montagem.carrinho) else emptyList()) + listOf(onde, "Pagar: $como", ""),
         )
     }
 
