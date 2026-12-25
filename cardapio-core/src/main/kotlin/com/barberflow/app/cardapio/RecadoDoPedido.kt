@@ -183,7 +183,7 @@ fun outroPedidoComRecado(dito: String, loja: LojaNoTurno, naTelaDoPedido: Boolea
     val antes = dito.substring(0, achado.range.first)
     val depois = dito.substring(achado.range.last + 1)
     val nega = if (outro == null) NAO_QUER_REPETIR.find(antes) else null
-    val soRecusa = nega != null && NAO_QUERO.matchesAt(dito, nega.range.first) && !OUTRA_CONTA.containsMatchIn(nega.value)
+    val soRecusa = nega != null && NAO_QUERO.matchesAt(dito, nega.range.first) && !OUTRA_CONTA.containsMatchIn(nega.value) && !E_SO_POR_ORA.containsMatchIn(depois)
     val (doAntes, doDepois) = listOf(if (soRecusa) NAO_QUER_REPETIR.replace(antes, " ") else antes, PODE_MANDAR_E_SO.replace(depois, " ")).map { MANDA_O_CARDAPIO.replace(it, " ") }
     val sobrou = (if (naTelaDoPedido) sobra(doAntes, JUNTO_DA_COMPRA) else semAEscolha(doAntes, loja)) + semAEscolha(doDepois, loja)
     return OutroPedido(if (outro != null || nega != null) "quero fazer outro pedido" else "o mesmo de sempre", "$antes $depois".replace(Regex("\\s+"), " ").trimStart { !it.isLetterOrDigit() }, sobrou)
@@ -215,6 +215,8 @@ private val NAO_QUER_REPETIR = Regex(
 /** Só "não quero" e "não vou querer" recusam a compra sem a casa precisar ler. "Não foi", "não manda", "não queria" e "não quero mais" podem ser do pedido que ela já tem. */
 private val NAO_QUERO = Regex("(nao|n|nem) ((eu|hoje) )*(quero|queremos|(vou|vamos) (querer|repetir|pedir))\\b")
 private val OUTRA_CONTA = Regex("\\b(mais|ainda|agora|que)\\b")
+/** "Não quero o de sempre mais", sem vírgula: vale o mesmo que "não quero mais o de sempre". */
+private val E_SO_POR_ORA = Regex("^ (hoje )?(mais|ainda|agora)\\b")
 internal fun recusaRepetir(dito: String): Boolean = O_DE_SEMPRE.find(dito)?.let { NAO_QUER_REPETIR.containsMatchIn(dito.substring(0, it.range.first)) } == true
 /** "O mesmo de sempre, pode mandar": só isso depois da compra é dela. "Pode mandar amanhã" e "esse pode mandar" não são. */
 private val PODE_MANDAR_E_SO = Regex("^\\W*(pode |podem )?(me )?(manda|mandar|mandem)(\\W+(ai|logo|por favor|pf|pfv|(pra|para) mim))*\\W*$")
