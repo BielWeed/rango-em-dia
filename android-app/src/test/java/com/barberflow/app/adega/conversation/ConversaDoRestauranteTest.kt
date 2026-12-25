@@ -611,6 +611,19 @@ class ConversaDoRestauranteTest {
         }
     }
 
+    /** "Cancela porque já paguei" não esvazia o carrinho calado nem vira rua, e "o pedido 12 veio errado" é queixa mesmo com número. */
+    @Test fun cancelarContandoMaisEQueixaComNumeroVaoParaACasa() {
+        for ((passo, abre) in emCadaPasso()) for (fala in listOf("cancela porque já paguei", "cancela o pedido, já paguei", "quero cancelar, o de ontem veio errado", "o pedido 12 veio errado", "o pedido nº 12 chegou frio", "o #12 veio sem a coca")) {
+            val p = abre(); val rua = p.s.pedido.endereco; val itens = p.s.pedido.montagem.carrinho; p.diz(fala); val onde = "$passo | $fala: ${p.fala}"
+            if (passo == "observacao" && fala in p.s.pedido.observacao) { assertTrue(onde, "já paguei" !in fala); continue }
+            chamouACasa(onde, p); assertEquals(onde, itens, p.s.pedido.montagem.carrinho); assertEquals(onde, rua, p.s.pedido.endereco); assertFalse(onde, fala in p.s.pedido.observacao)
+        }
+        // Continuam como eram: item, rua com número e quem só desiste.
+        for (fala in listOf("cancela a coca", "não cancela não")) assertTrue(fala, noResumoDaEntrega().diz(fala).s.step != OrderStep.HANDOFF)
+        assertEquals("Rua Pedido Novo, 12", naEntrega().diz("1", "1", "Rua Pedido Novo, 12").s.pedido.endereco)
+        assertTrue(noResumoDaEntrega().diz("cancela").s.pedido.montagem.carrinho.isEmpty())
+    }
+
     /** Uma conversa parada em cada passo do pedido, com um item no carrinho. */
     private fun emCadaPasso(): Map<String, () -> Papo> = mapOf(
         "carrinho" to { Papo("13:50").diz("oi", "1", "1", "2", "1", "1", "pronto").also { assertEquals(Tela.CARRINHO, it.s.pedido.montagem.tela) } },

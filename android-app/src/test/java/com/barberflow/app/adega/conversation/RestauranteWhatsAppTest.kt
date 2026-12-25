@@ -3448,6 +3448,49 @@ class RestauranteWhatsAppTest {
         doisBaloes("wa:" + "c".repeat(64), "quebrei o dente")
     }
 
+    private suspend fun entregueHa(minutos: Long) {
+        val feito = allOrders().single().order
+        for (passo in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) assertTrue("$passo", OrderStore(db).moveStatus(feito.id, passo, now))
+        now += minutos * 60_000L
+    }
+
+    /** O segundo balão decide como decidiria sozinho, também com o pedido já entregue ou cancelado: atrás do "oi", ele sumia no menu. */
+    @Test
+    fun `second balloon about a delivered or cancelled order reaches the house`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachSummary(); say("1"); entregueHa(10); var n = 0
+        suspend fun oiE(fala: String): Boolean {
+            now += 5_000L; avisos.clear(); n++
+            processor().process(batch(event("oi", id = "dois-$n-a", time = now - 300L), event(fala, id = "dois-$n-b", time = now)))
+            val chamou = avisos.any { it is OwnerNotice.StoreRequested }; assertEquals(fala, chamou, isWaitingForStoreNow(db, chat)); if (chamou) say("0"); return chamou
+        }
+        for (fala in listOf("não mandaram o talher", "o rapaz deixou no vizinho", "ele levou meu troco")) assertTrue(fala, oiE(fala))
+        for (fala in listOf("quero uma marmita", "aceita cartão?", "obrigada")) assertFalse(fala, oiE(fala))
+        now += 5 * 3_600_000L; assertFalse("entregue há 5 h: só o menu", oiE("não mandaram o talher")); assertTrue(fake.sent.last().second, "1 Fazer pedido" in fake.sent.last().second)
+        reachSummary(); say("1"); val outro = allOrders().maxBy { it.order.orderNumber }.order
+        assertTrue(OrderStore(db).moveStatus(outro.id, OrderStatus.CANCELLED, now)); now += 60_000L
+        assertTrue("cancelado há 1 minuto", oiE("por que cancelaram meu pedido"))
+        now += 3 * 3_600_000L; assertFalse("cancelado há 3 h", oiE("a sacola rasgou no caminho"))
+    }
+
+    /** "Sem cebola" e logo "já paguei": o segundo não completa o recado, a rua nem a resposta, e quem cancela não some atrás da pergunta. */
+    @Test
+    fun `paying and cancelling in the second balloon never disappear nor go to the kitchen`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        val ateARua = listOf("Oi", "1", "1", "1", "1"); val ateAConferencia = ateARua + "Rua das Flores, 120"; val erros = mutableListOf<String>(); var n = 0
+        for (fala in listOf("já paguei", "cancela porque já paguei", "o pedido 12 veio errado", "cancela tudo por favor, mudei de ideia")) for ((onde, passos, primeiro) in listOf(
+            Triple("endereço", ateARua, "Rua das Flores, 120"), Triple("pagamento", ateAConferencia, "1"), Triple("resumo", ateAConferencia + "1", "1"), Triple("observação", ateAConferencia + "1" + "1" + "2", "sem cebola"),
+        )) {
+            val id = "wa:" + (++n).toString().padStart(64, 'e'); seedClient(id, "p-$n", "Lia")
+            for (p in passos) say(p, conversationId = id, label = "Lia")
+            avisos.clear(); now += 3_000L; val saiu = fake.sent.size
+            processor().process(batch(event(primeiro, id = "p$n-a", time = now - 300L), event(fala, id = "p$n-b", time = now), conversationId = id, label = "Lia"))
+            val pedido = requireNotNull(RoomOrderSessionStore(db).load(id)).state.pedido; val casa = isWaitingForStoreNow(db, id); val lido = fake.sent.drop(saiu).joinToString("|") { it.second }
+            val sozinha = fala.startsWith("cancela porque") || "12" in fala
+            if ((sozinha && !casa) || fala in pedido.observacao || fala in pedido.endereco.orEmpty() || lido.isEmpty()) erros += "$onde, $fala: casa=$casa obs=${pedido.observacao} rua=${pedido.endereco} | ${lido.take(200)}"
+        }
+        assertEquals(emptyList<String>(), erros)
+    }
+
     /** O segundo balão chega com a pergunta ainda na fila: quem passou mal nunca some, com ou sem dia, e o recado do primeiro fica no pedido. */
     @Test
     fun `being sick in the second balloon calls the house while the question is still in the queue`() = runBlocking<Unit> {

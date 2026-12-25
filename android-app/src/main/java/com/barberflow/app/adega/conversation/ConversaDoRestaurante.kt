@@ -208,6 +208,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             isMenuCommand(dito) -> menu(s.copy(pedido = s.pedido.deVoltaAoMenu()), ctx, loja)
             // O pedido que ele quer cancelar é o que já está com a casa: o que está montando espera por ele.
             s.step == OrderStep.PEDIDO && aberto != null && cancelaOFeito(dito) -> pessoa(s, TextosDaCasa.pediuParaCancelar(qualCancela(dito, emAndamento(ctx)), montando = s.pedido.montagem.carrinho.isNotEmpty()))
+            s.step == OrderStep.PEDIDO && cancelaEContaMais(dito) -> (if (naObservacao(s)) pessoaSemAnotar(s, input.text) else pessoa(s, TextosDaCasa.PESSOA)).comOPixDoOutro(input.text, ctx)
             // Antes de confirmar nada foi enviado: desistir só esvazia o carrinho. A alergia dita fica para o próximo pedido.
             // No menu também: ele acabou de ler que os itens estão guardados. Com pedido na casa, "cancelar" é sobre aquele.
             (s.step == OrderStep.PEDIDO || (s.step == OrderStep.MAIN_MENU && aberto == null && s.pedido.montagem.carrinho.isNotEmpty())) && desiste(dito) -> menu(s.copy(pedido = s.pedido.soComAAlergia()), ctx, loja, listOf(TextosDaCasa.esvaziei(aberto?.orderNumber)))
@@ -1908,9 +1909,21 @@ private val CHAVE_COM_ERRO = Regex(
         ".*\\b(erro|errad[ao]|invalid[ao]|nao (funciona|funcionou|existe|deu|da|vai|foi|aceita|aceitou|encontra|encontrou|acha|achou|passa|passou|entra|entrou|pega|pegou))\\b",
 )
 
-/** No meio de um pedido novo, só a queixa do que já chegou: "endereço errado" e "escolhi errado" são do pedido de agora. Com número, pode ser rua. */
-internal fun queixaDeOutroPedido(normalizado: String): Boolean =
-    reclama(normalizado) && JA_CHEGOU.containsMatchIn(normalizado) && normalizado.none { it.isDigit() }
+/**
+ * No meio de um pedido novo, só a queixa do que já chegou: "endereço errado" e "escolhi errado" são do pedido de agora. Com número pode ser rua, a
+ * não ser que ele diga o que o número é: "o pedido 12 veio errado", "veio 1 marmita errada".
+ */
+internal fun queixaDeOutroPedido(normalizado: String): Boolean = reclama(normalizado) && JA_CHEGOU.containsMatchIn(normalizado) &&
+    (normalizado.none { it.isDigit() } || (NUMERO_DO_PEDIDO.containsMatchIn(normalizado) && !COMECA_COM_RUA.containsMatchIn(normalizado)))
+private val NUMERO_DO_PEDIDO = Regex("\\bpedido\\W+(numero |n[º°o.]? ?)?#?\\d{1,4}\\b|#\\d{1,4}\\b|\\b\\d{1,2} ($COMIDA|$BEBIDAS)\\b")
+
+/** Cancelar o pedido, de qualquer jeito que se diga. "Cancela a coca" muda um item, e "não cancela" é o contrário. */
+internal fun cancelaOPedido(normalizado: String): Boolean =
+    PEDE_CANCELAR.containsMatchIn(normalizado) && !NAO_CANCELA.containsMatchIn(normalizado) && !CANCELA_OUTRA_COISA.containsMatchIn(normalizado)
+
+/** "Cancela porque já paguei", "cancela, o de ontem veio errado": esvaziar o carrinho engoliria o que a casa precisa ler ([desiste]). */
+private fun cancelaEContaMais(normalizado: String): Boolean = cancelaOPedido(normalizado) &&
+    (PAGOU.containsMatchIn(normalizado) || avisaQuePagou(normalizado) || cobraDinheiro(normalizado) || (reclama(normalizado) && JA_CHEGOU.containsMatchIn(normalizado)))
 
 /** No menu, palavras que o robô sabe responder ou passar para a casa. O segundo balão ("oi" e logo "entregam no Centro?") não pode sumir. */
 internal fun temAssunto(normalizado: String): Boolean =

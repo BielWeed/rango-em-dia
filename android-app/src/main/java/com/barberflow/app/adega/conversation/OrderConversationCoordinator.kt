@@ -362,7 +362,8 @@ class OrderConversationCoordinator(
             // (2-bis) O mesmo no pedido do restaurante: "Rua das Flores" e logo "120". Número também completa o endereço: a pergunta
             // seguinte ainda não chegou, ele não pode estar respondendo a ela.
             // "Rua das Flores" e logo "manda a chave": a frase que só pede a chave nunca é pedaço do endereço nem da resposta anterior.
-            val pedeAChave = pedeAChavePix(normalized) || pagouOAberto
+            // "Já paguei" e "cancela porque já paguei" também não: o cozinheiro leria no papel que este pedido está pago.
+            val pedeAChave = pedeAChavePix(normalized) || pagouOAberto || (runner.atendeRestaurante && (avisaQuePagou(normalized) || cancelaOPedido(normalized)))
             val endereco = state.pedido.endereco
             if (state.step == OrderStep.PEDIDO && state.pedido.parte == Parte.CONFERE_ENDERECO && endereco != null && !pedeAChave &&
                 state.addressPromptOutboxId == pendingPrompt.id && !comandoGeral(turn, normalized) && !desiste(normalized) && !cancelaOFeito(normalized) && !queixaDeOutroPedido(normalized)
@@ -697,6 +698,8 @@ class OrderConversationCoordinator(
         pendente: OutboxEntity,
     ): Boolean {
         if (comandoGeral(turn, normalized, text)) return true
+        // Cancelar o pedido e dizer que pagou nunca somem atrás da resposta ao balão anterior: valem o que valeriam sozinhos.
+        if (runner.atendeRestaurante && (state.step == OrderStep.PEDIDO || state.step == OrderStep.MAIN_MENU) && (avisaQuePagou(normalized) || cancelaOPedido(normalized))) return true
         // Casa fechada ou em pausa: "boa noite" e logo "meu pedido veio errado" não pode sumir atrás do aviso. "Seus dados foram apagados"
         // também deixa o passo em START, e essa o cliente precisa ler.
         if (state.step == OrderStep.START && runner.atendeRestaurante) {
