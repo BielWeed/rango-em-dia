@@ -139,7 +139,8 @@ class OrderMessagesTest {
     @Test
     fun `kitchen reads one name per line when the note is a list`() {
         val base = lucasOrder14(); fun fim(recado: String) = OrderMessages.kitchenText(base.copy(order = base.order.copy(observacao = recado)), zone).substringAfterLast("\n\n")
-        assertEquals("*OBS DO CLIENTE:*\n*João: frango*\n*Maria: bife sem cebola*\n*Ana: peixe*", fim("João: frango; Maria: bife *sem cebola*; Ana: peixe"))
+        assertEquals("*OBS DO CLIENTE:*\n• *João: frango*\n• *Maria: bife sem cebola*\n• *Ana: peixe*", fim("João: frango; Maria: bife *sem cebola*; Ana: peixe"))
+        assertEquals("nunca igual a um item", "*OBS DO CLIENTE:*\n• *a*\n• *b*\n• *2x Marmita M*", fim("a; b; 2x Marmita M"))
         assertEquals("*OBS DO CLIENTE: João: frango; Maria: bife*", fim("João: frango; Maria: bife")); assertEquals("*OBS DO CLIENTE: sem cebola*", fim("sem cebola")); assertEquals("*OBS DO CLIENTE: a; b;*", fim("a; b; "))
     }
 

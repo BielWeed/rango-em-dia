@@ -33,9 +33,10 @@ internal object OrderMessages {
             val detalhes = linha?.let { l -> preparoDaLinha(l).map { if (it.troca) "*${it.texto}*" else it.texto } } ?: listOf(plain(item.variantLabelSnapshot)).filter { it.isNotEmpty() }
             (listOf("*${item.quantity}x ${plain(nomeEscrito(item))}*") + detalhes).joinToString("\n")
         }
-        // Lista de nomes escrita em partes: uma por linha, para a cozinha montar marmita por marmita.
+        // Lista de nomes escrita em partes: uma por linha, para a cozinha montar marmita por marmita. Com "• " na frente, "2x Marmita M" escrito
+        // pelo cliente não parece um item do pedido.
         val partes = o.observacao.split("; ").mapNotNull(::noteOf)
-        val note = if (partes.size >= 3) "*OBS DO CLIENTE:*\n" + partes.joinToString("\n") { "*$it*" } else noteOf(o.observacao)?.let { "*OBS DO CLIENTE: $it*" }
+        val note = if (partes.size >= 3) "*OBS DO CLIENTE:*\n" + partes.joinToString("\n") { "• *$it*" } else noteOf(o.observacao)?.let { "*OBS DO CLIENTE: $it*" }
         return (listOf(listOfNotNull(header, para).joinToString("\n")) + items + listOfNotNull(note)).joinToString("\n\n")
     }
 
