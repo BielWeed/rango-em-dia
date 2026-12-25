@@ -20,7 +20,7 @@ for p in $(seq 1 $QUANTAS); do
 done
 for r in $LISTA; do case "$FEITOS" in *" $r "*) ;; *) ruim "falta $r, da lista completa";; esac; done
 { cat $T; echo; echo "certos: $C   falhas: $F   pulado: $U   roteiros da lista: $(wc -w <<< "$LISTA")"; if [ -s $T.p ]; then echo; cat $T.p; fi
-  echo; grep -hE "RESULTADO|^TOTAL" "$1"/ensaio-*/tudo.log | sed "s/^ *//" | cut -c1-200
+  echo; grep -hE "RESULTADO|^TOTAL|OLHADA|PREPARO INVALIDO" "$1"/ensaio-*/tudo.log | sed "s/^ *//" | cut -c1-200
   echo; if [ -s $MAL ]; then echo "VERMELHO"; cat $MAL; else echo "VERDE"; fi; } | tee $T.f
 if [ -n "$GITHUB_STEP_SUMMARY" ]; then { echo '```'; cat $T.f; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi
 if [ -s $MAL ]; then exit 1; fi

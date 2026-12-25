@@ -5,7 +5,7 @@ $A root; sleep 5; $A wait-for-device
 # A casa de exemplo atende das 10h as 23h30: o ensaio roda sempre as 14h de Brasilia, sem depender de quando o GitHub liga a maquina.
 $A shell settings put global auto_time 0; $A shell settings put global auto_time_zone 0; $A shell settings put global hide_error_dialogs 1
 $A shell setprop persist.sys.timezone America/Sao_Paulo; $A shell cmd alarm set-timezone America/Sao_Paulo
-AGORA=$(date +%s); H=$(TZ=America/Sao_Paulo date -d 'today 14:00' +%s); if [ $H -lt $AGORA ]; then H=$((H+86400)); fi; $A shell date @$H; $A shell date
+echo "Android $($A shell getprop ro.build.version.release)"; AGORA=$(date +%s); H=$(TZ=America/Sao_Paulo date -d 'today 14:00' +%s); if [ $H -lt $AGORA ]; then H=$((H+86400)); fi; $A shell date @$H; $A shell date
 $A logcat -b system,crash -G 4M; $A logcat -b main,events -G 16M
 # O registro do Android desde aqui, fora do buffer que roda: quando o app morreu e voltou, e quando cada aviso foi posto e tirado.
 FILTRO='com\.robopedidos\.app| am_(kill|proc_start|proc_died|proc_bound|low_memory|anr|crash) *:|notification_(enqueue|cancel[a-z_]*|alert) *:|[Ff]orce.?stop|[Aa]larm|PedidoEsperando|AvisoRecuperavel|OrderAlerts|OwnerNoticeDelivery|ReligarPedido|KeepAlive|RobotWatchdog|BarberFlow|StoreRequestThrottle'

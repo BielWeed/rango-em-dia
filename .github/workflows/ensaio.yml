@@ -10,13 +10,24 @@ concurrency:
 jobs:
   # Cada parte monta os aplicativos dela: o repositorio e publico, e artefato ou cache deixaria o APK ao alcance de qualquer pessoa.
   ensaio:
-    name: parte ${{ matrix.parte }}
+    name: parte ${{ matrix.parte }}, API ${{ matrix.api }}
     runs-on: ubuntu-latest
     timeout-minutes: 110
     strategy:
       fail-fast: false
       matrix:
-        parte: [1, 2, 3, 4, 5, 6]
+        include:
+          - {parte: 1, api: 34}
+          - {parte: 2, api: 34}
+          - {parte: 3, api: 34}
+          - {parte: 4, api: 34}
+          - {parte: 5, api: 34}
+          - {parte: 6, api: 33}
+          - {parte: 7, api: 34}
+          - {parte: 8, api: 34}
+          - {parte: 9, api: 34}
+          - {parte: 10, api: 33}
+          - {parte: 11, api: 30}
     steps:
       - uses: actions/checkout@v4
       - name: Versoes
@@ -50,7 +61,7 @@ jobs:
       - name: Ensaio
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_3a

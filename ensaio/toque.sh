@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Por que o toque curto da Aurora atrasou 436 s no ensaio 51840856195? Repete a cena, com o registro inteiro do Android. FAMILIA vem de quem chama.
 #   A: a sequencia exata daquela rodada, do pedido da Aurora ao toque, com o app fechado a forca nos mesmos tres pontos.
-#   B: um pedido ja visto, com o toque por vencer em menos de 2 minutos, e o app fechado a forca pouco antes, em cima e pouco depois.
+#   B: um pedido ja visto e com hora marcada, preparado com o app fechado de verdade, em tres cenas que se revezam:
+#      P: fechado a forca 3 vezes antes da hora, sem abrir o app: 12 s depois, o alarme esta na mesma hora? E o toque sai na hora, uma vez so?
+#      V: o toque vence com o app fechado e o ouvinte desligado. Ligado so o ouvinte, sai logo e uma vez so? Fechado de novo depois, nao repete?
+#      N: fechado a forca pouco antes, em cima e pouco depois da hora, e aberto logo em seguida.
 # Os pedidos, as telas e os ajudantes sao os do passos24, ate a linha que separa as definicoes do roteiro.
 sed '/^# =====/,$d' /tmp/ens/passos24.sh > /tmp/ens/defs24.sh; . /tmp/ens/defs24.sh
 trap - TERM INT; VEZES=0; RUINS=0; PV=$D/shared_prefs/pedido_visto.xml; PE=$D/shared_prefs/pedido_esperando.xml; N0=${PARTE:-1}
@@ -37,10 +40,11 @@ pelaforca() {
 }
 eval "$(declare -f pedidos | sed '1s/pedidos/pedidosmanso/')"; FORCA=""
 pedidos() { if [ -n "$FORCA" ]; then pelaforca; else pedidosmanso; fi; }
-# Nada do ciclo anterior conta para o seguinte: pedidos entregues ontem, e as marcas dos toques apagadas com o app fechado.
+# Nada do ciclo anterior conta para o seguinte: pedidos entregues ontem. As marcas dos toques ficam: apagar o arquivo aqui nao vale, o Android
+# religa o ouvinte 80 ms depois de fechar a forca, e o app ja leu tudo. Quem precisa delas limpas usa "prepara".
 zera() {
   q "update orders set status='DELIVERED',createdAt=createdAt-86400000 where status in ('NEW','ACCEPTED') and orderNumber>2"
-  sh am force-stop $P; sleep 2; sh rm -f $PV $PV.bak $PE $PE.bak; sh monkey -p $P -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; espera "Novos" 40; sleep 2; casa
+  sh am force-stop $P; sleep 2; sh monkey -p $P -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; espera "Novos" 40; sleep 2; casa
 }
 # resultado NOME DESDE DEVIDO ATE: saiu na hora? Se nao, fica olhando ate 11 minutos depois da hora: a hora em que sai diz a causa.
 resultado() {
@@ -48,7 +52,7 @@ resultado() {
   esperasom 7106 sem_resposta $2 $4
   if [ -n "$SOM" ]; then
     d=$(( ${SOM%.*}-$3 )); sleep 5; i=$(quantos 7106 sem_resposta $2)
-    if [ $d -ge -30 ]; then certo "RESULTADO $1: tocou as $(hora $SOM), $d s da hora$(if [ $i != 1 ]; then echo ", E TOCOU $i VEZES"; fi)"; else falhou "RESULTADO $1: CEDO, tocou as $(hora $SOM), $d s da hora"; fi
+    if [ $d -ge -30 ]; then if [ $i = 1 ]; then certo "RESULTADO $1: tocou as $(hora $SOM), $d s da hora"; else falhou "RESULTADO $1: tocou as $(hora $SOM) e TOCOU $i VEZES"; fi; else falhou "RESULTADO $1: CEDO, tocou as $(hora $SOM), $d s da hora"; fi
     marcas "depois do toque"; return
   fi
   RUINS=$((RUINS+1)); falhou "RESULTADO $1: ATRASOU, nao tocou ate as $(hora $4) (era para as $(hora $3))"; marcas "o toque nao saiu"; registro $2
@@ -76,36 +80,123 @@ cicloA() {
   resultado "A copia $N0 vez $c" $va $devido $((devido+45)); registro $desde; zera
 }
 
-# preparo do B: o app fechado, o pedido visto ha 10 minutos menos $1 segundos, e nenhum toque dado. Quem marca o alarme e o app, ao abrir.
+# alarme TITULO: escreve as marcas e guarda quantos alarmes do toque ha (NAL), a hora do primeiro no relogio dele, em ms (MS), e na do celular (EM), e o processo (PID).
+alarme() { marcas "$1"; read NAL MS EM PID < <(python3 /tmp/ens/marcas.py hora /tmp/ens/bruto.txt /tmp/ens/numeros.txt -); NAL=${NAL:-0}; MS=${MS:-0}; EM=${EM:-0}; PID=${PID:-0}; }
+OUVINTE=$P/com.barberflow.app.messaging.WhatsAppNotificationService
+# Fechado de verdade: com o ouvinte ligado o Android religa o app em 80 ms, e fechar a forca nao o deixa fechado. Tres olhadas seguidas sem processo.
+fechadeverdade() {
+  local i n=0
+  sh "cmd notification disallow_listener $OUVINTE; am force-stop $P"
+  for i in $(seq 1 20); do sleep 1; if [ -z "$(sh pidof $P)" ]; then n=$((n+1)); else n=0; if [ $((i%5)) = 0 ]; then sh am force-stop $P; fi; fi; if [ $n = 3 ]; then return 0; fi; done
+  echo "    (o app nao ficou fechado)"; return 1
+}
+# So o ouvinte: nenhuma tela do app e aberta. RELIGOU: a hora do celular.
+religaouvinte() {
+  local i
+  RELIGOU=$(agora); sh cmd notification allow_listener $OUVINTE
+  for i in $(seq 1 15); do if [ -n "$(sh pidof $P)" ]; then return 0; fi; sleep 1; done
+  echo "    (o app nao voltou com o ouvinte ligado)"; return 1
+}
+# prepara SEGUNDOS: o pedido visto ha 10 minutos menos SEGUNDOS, e nenhum toque dado. As marcas sao escritas com o app fechado de verdade; quem
+# marca o alarme e o app. So vale com 1 alarme na hora certa; senao e defeito do preparo, e nao conta como falha do app.
 prepara() {
-  sh am force-stop $P; sleep 2; DEVIDO=$(( $(agora)+$1 ))
-  sh "echo '<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?><map><long name=\"visto:$ID\" value=\"$(( (DEVIDO-600)*1000 ))\" /></map>' > $PV; rm -f $PV.bak $PE $PE.bak"
-  sh monkey -p $P -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; espera "Novos" 20; sleep 1; casa
+  local dono
+  if ! fechadeverdade; then return 1; fi
+  DEVIDO=$(( $(agora)+$1 )); dono=$(sh stat -c %u:%g $D)
+  sh "echo '<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?><map><long name=\"visto:$ID\" value=\"$(( (DEVIDO-600)*1000 ))\" /></map>' > $PV; rm -f $PV.bak $PE $PE.bak; chown $dono $PV; chmod 660 $PV; restorecon $PV"
+  if [ -n "$(sh pidof $P)" ]; then echo "    (o app acordou no meio do preparo)"; return 1; fi
+  if ! religaouvinte; then return 1; fi
+  sleep 4; sh monkey -p $P -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; espera "Novos" 20; sleep 1; casa
+  alarme "preparado: o toque e para as $(hora $DEVIDO)"
+  if [ $NAL != 1 ] || [ $((EM-DEVIDO)) -gt 3 ] || [ $((DEVIDO-EM)) -gt 3 ]; then echo "    ($NAL alarmes, o primeiro para as $(hora $EM))"; return 1; fi
+  if [ "$(quantos 7106 sem_resposta $((DEVIDO-$1)))" != 0 ]; then echo "    (tocou no meio do preparo)"; return 1; fi
 }
-cicloB() {
-  local c=$1 x=$2 tela=$3 esp=$4 duas=$5 l=50 desde=$(agora) ate
-  if [ $x -lt 0 ]; then l=$((50-x)); fi
-  cena "B, copia $N0, vez $c: fechar a forca $x s da hora do toque, tela $tela, espera $esp s, vezes $duas"
-  prepara $l; marcas "preparado: o toque e para as $(hora $DEVIDO)"; if grep -q "^SEM " /tmp/ens/marcas.txt; then echo "    (sem alarme logo depois do preparo)"; fi
+SEGUIDOS=0; INVALIDOS=0
+preparado() {
+  if prepara $1; then SEGUIDOS=0; return 0; fi
+  SEGUIDOS=$((SEGUIDOS+1)); INVALIDOS=$((INVALIDOS+1)); echo "    PREPARO INVALIDO: esta vez nao conta"; sh cmd notification allow_listener $OUVINTE
+  if [ $SEGUIDOS = 3 ]; then echo "PAROU: tres preparos invalidos seguidos, o ensaio nao serve"; sh ls -lZ $D/shared_prefs | grep pedido; falhas; exit 1; fi
+  return 1
+}
+# conta NOME DEVIDO DE ATE CEDO: espera ate a hora ATE e conta os toques curtos desde DE. So passa com um, entre CEDO e 45 s depois de DEVIDO.
+conta() {
+  local n d; VEZES=$((VEZES+1)); dormeate $4; SOM=$(som 7106 sem_resposta $3 | head -1); n=$(quantos 7106 sem_resposta $3)
+  if [ $n = 0 ]; then RUINS=$((RUINS+1)); falhou "RESULTADO $1: NAO TOCOU ate as $(hora $4) (era para as $(hora $2))"
+  else
+    d=$(( ${SOM%.*}-$2 ))
+    if [ $n != 1 ]; then RUINS=$((RUINS+1)); falhou "RESULTADO $1: TOCOU $n VEZES, a primeira as $(hora $SOM), $d s da hora"
+    elif [ $d -lt $5 ] || [ $d -gt 45 ]; then RUINS=$((RUINS+1)); falhou "RESULTADO $1: FORA DA HORA, tocou as $(hora $SOM), $d s da hora"
+    else certo "RESULTADO $1: tocou as $(hora $SOM), $d s da hora, 1 vez so"; fi
+  fi
+  marcas "fim da vez"; echo "    na bandeja (posto, tirado pelo app, primeiro): $(python3 /tmp/ens/marcas.py postos /tmp/ens/android.log /tmp/ens/numeros.txt "$(TZ=America/Sao_Paulo date -d "@$3" '+%m-%d %H:%M:%S')")"
+}
+OLHADAS=0; SUMIRAM=0
+cicloP() {
+  local c=$1 desde=$(agora) antes k dif
+  cena "P, copia $N0, vez $c: fechado a forca 3 vezes antes da hora, sem abrir o app"
+  if ! preparado 190; then registro $desde; return; fi
+  antes=$MS
+  for k in 96 66 36; do
+    dormeate $((DEVIDO-k)); FECHOU=$(agora); sh am force-stop $P; sleep 12; alarme "fechado a forca as $(hora $FECHOU), 12 s depois, sem abrir o app"; OLHADAS=$((OLHADAS+1)); dif=$((MS-antes))
+    if [ "$PID" = 0 ]; then echo "    (o ouvinte nao voltou em 12 s)"; fi
+    if [ $NAL = 1 ] && [ ${dif#-} -le 2000 ]; then certo "OLHADA $k s antes: 1 alarme, na mesma hora ($dif ms)"; else SUMIRAM=$((SUMIRAM+1)); falhou "OLHADA $k s antes: $NAL alarmes, $(if [ $NAL != 0 ]; then echo "a $dif ms do de antes"; else echo "sumiu"; fi)"; fi
+  done
+  conta "P copia $N0 vez $c" $DEVIDO $desde $((DEVIDO+120)) -5; registro $desde
+}
+# cicloV N SEGUNDOS: quanto tempo o toque fica vencido antes de o ouvinte voltar.
+cicloV() {
+  local c=$1 desde=$(agora)
+  cena "V, copia $N0, vez $c: o toque vence com o app fechado, e so o ouvinte volta $2 s depois"
+  if ! preparado 100; then registro $desde; return; fi
+  if ! fechadeverdade; then echo "    PREPARO INVALIDO: esta vez nao conta"; INVALIDOS=$((INVALIDOS+1)); sh cmd notification allow_listener $OUVINTE; return; fi
+  alarme "fechado de verdade, sem o ouvinte"; if [ $(agora) -ge $DEVIDO ]; then echo "    (fechou ja vencido)"; fi
+  dormeate $((DEVIDO+$2))
+  if [ -n "$(sh pidof $P)" ] || [ "$(quantos 7106 sem_resposta $desde)" != 0 ]; then echo "    PREPARO INVALIDO: o app nao ficou fechado ate aqui, esta vez nao conta"; INVALIDOS=$((INVALIDOS+1)); sh cmd notification allow_listener $OUVINTE; registro $desde; return; fi
+  if ! religaouvinte; then falhou "o ouvinte nao voltou"; fi
+  # Fechado a forca de novo depois do toque: quem comeca outra vez nao pode repetir.
+  dormeate $((RELIGOU+90)); alarme "90 s depois de o ouvinte voltar"; sh am force-stop $P
+  conta "V copia $N0 vez $c (vencido ha $2 s; hora contada da volta do ouvinte)" $RELIGOU $desde $((RELIGOU+200)) 0; registro $desde
+}
+cicloN() {
+  local c=$1 x=$2 tela=$3 esp=$4 desde=$(agora) ate p t h
+  cena "N, copia $N0, vez $c: fechar a forca $x s da hora do toque, tela $tela, abrir $esp s depois"
+  if ! preparado $(( x<0 ? 90-x : 90 )); then registro $desde; return; fi
   case $tela in pedidos) sh am start -f 0x34000000 -n $P/com.barberflow.app.MainActivity > /dev/null 2>&1;; apagada) sh input keyevent 223;; esac
-  dormeate $((DEVIDO+x-5)); marcas "antes de fechar a forca"; while [ $(agora) -lt $((DEVIDO+x)) ]; do sleep 0.2; done
-  fecha $esp; if [ $duas = 2 ]; then sleep 6; marcas "entre os dois fechamentos"; fecha $esp; fi
-  sleep 3; marcas "depois de abrir"; case $tela in casa) casa;; apagada) sh input keyevent 223;; esac
+  dormeate $((DEVIDO+x-2)); while [ $(agora) -lt $((DEVIDO+x)) ]; do sleep 0.2; done
+  fecha $esp; sleep 3; marcas "depois de abrir"; case $tela in casa) casa;; apagada) sh input keyevent 223;; esac
   # Aberto com o toque ja vencido, o app o da em 1 minuto (LOGO_MS): isso e a regra dele.
-  ate=$((DEVIDO+45)); if [ $((REABRIU+105)) -gt $ate ]; then ate=$((REABRIU+105)); fi
-  resultado "B copia $N0 vez $c ($x s, $tela, espera $esp, vezes $duas)" $((DEVIDO-40)) $DEVIDO $ate; sh input keyevent 224; registro $desde
+  ate=$((DEVIDO+45)); if [ $((REABRIU+105)) -gt $ate ]; then ate=$((REABRIU+105)); fi; dormeate $ate
+  read p t h < <(python3 /tmp/ens/marcas.py postos /tmp/ens/android.log /tmp/ens/numeros.txt "$(TZ=America/Sao_Paulo date -d "@$desde" '+%m-%d %H:%M:%S')")
+  # A tela Pedidos tira o toque da bandeja ao abrir: quem esta com ela na frente ja viu. Posto uma vez e tirado antes do som nao e toque perdido.
+  if [ "$p" = 1 ] && [ "$t" = 1 ] && [ "$(quantos 7106 sem_resposta $desde)" = 0 ]; then VEZES=$((VEZES+1)); certo "RESULTADO N copia $N0 vez $c ($x s, $tela, abrir $esp): saiu as $h e a tela Pedidos o tirou antes do som"
+  else conta "N copia $N0 vez $c ($x s, $tela, abrir $esp)" $DEVIDO $desde $ate -65; fi
+  sh input keyevent 224; registro $desde
 }
+
+# 45 minutos sem um resultado novo: para, em vez de gastar o celular ate o corte.
+if [ -z "$SEMVIGIA" ]; then
+  ( ult=-1; quando=$(date +%s)
+    while sleep 20; do
+      if ! kill -0 $$ 2> /dev/null; then exit; fi
+      k=$(grep -cE "RESULTADO|PREPARO" /tmp/ens/p.log); if [ "$k" != "$ult" ]; then ult=$k; quando=$(date +%s); fi
+      if [ $(( $(date +%s)-quando )) -gt 2700 ]; then echo "PAROU: 45 minutos sem resultado novo" >> /tmp/ens/tudo.log; kill -TERM $$; exit; fi
+    done ) > /dev/null 2>&1 &
+fi
 
 sh logcat -G 16M; sh svc power stayon true; sh input keyevent 224; casa; DESDE0=$(agora)
 if [ "$FAMILIA" = A ]; then
-  zera; c=1; while [ $(passou) -lt 2200 ]; do cicloA $c; c=$((c+1)); done
+  zera; c=1; while [ $(passou) -lt 2700 ]; do cicloA $c; c=$((c+1)); done
 else
   zera; quem 290 "Aurora Teste"; noresumo "Aurora" "Dinheiro, sem troco"; novopedido; vefolha "Aurora"; exige $DESDE0
   q "update orders set createdAt=createdAt-3600000 where orderNumber=$NP"
-  XS=(-20 0 -5 4 -2 -10 1 12 -35 -1); TS=(casa pedidos apagada); c=1; k=$(( (N0-4)*3 ))
-  while [ $(passou) -lt 2400 ]; do cicloB $c ${XS[$((k%10))]} ${TS[$(( (k+N0)%3 ))]} $(( (k+k/10)%2*2 )) $(( k%4==3 ? 2 : 1 )); c=$((c+1)); k=$((k+1)); done
+  GS=(20 120 660 5 240 60); XS=(-45 4 -20 1 12 -35 0 -60 -2 20); TS=(casa pedidos apagada); c=1; k=$((N0-7)); b=$((N0-7))
+  while [ $(passou) -lt 3000 ]; do
+    case $(( (c-1)%3 )) in 0) cicloP $c;; 1) cicloV $c ${GS[$((k%6))]};; 2) cicloN $c ${XS[$((b%10))]} ${TS[$((b%3))]} $((b%2*2)); k=$((k+1)); b=$((b+3));; esac
+    c=$((c+1))
+  done
+  echo "TOTAL olhadas sem abrir o app, copia $N0: $OLHADAS, alarme sumido ou fora da hora em $SUMIRAM; preparos invalidos: $INVALIDOS"
 fi
 sh input keyevent 224
-echo "TOTAL familia $FAMILIA copia $N0: $VEZES vezes, $RUINS atrasadas"
+echo "TOTAL familia $FAMILIA copia $N0: $VEZES vezes, $RUINS com defeito"
 echo "=== fim ($(date +%H:%M), $(( $(passou)/60 )) minutos)"
 falhas
