@@ -191,7 +191,7 @@ class FechamentoTest {
         val c = marmitaPronta().localiza()
         assertEquals("no meio da montagem, a lista continua", Tela.CARRINHO, c.p.montagem.tela); assertEquals("Recebi sua localização. Ela vai junto com o endereço.", c.avisos)
         c.faz("Fechar", "Entregar", "Centro")
-        assertTrue(c.texto.startsWith("*Qual é o número e um ponto de referência?*"))
+        assertTrue(c.texto.startsWith("🏠 *Qual é o número e um ponto de referência?*"))
         assertEquals("120", c.diz("120").p.endereco); assertTrue(c.faz("Está certo", "Pix", "Confirmar").fechado.temLocalizacao)
     }
 
@@ -208,13 +208,13 @@ class FechamentoTest {
         fun noResumoComPino() = marmitaPronta().localiza().also { it.faz("Fechar", "Entregar", "Centro").diz("120"); it.faz("Está certo", "Pix"); assertEquals(Parte.RESUMO, it.parte); assertTrue(it.p.temLocalizacao) }
         val v = noResumoComPino().diz("voltar"); assertEquals(Parte.PAGAMENTO, v.parte); v.diz("voltar"); assertEquals(Parte.CONFERE_ENDERECO, v.parte)
         assertTrue("só conferir não perde o pino", v.p.temLocalizacao)
-        v.diz("voltar"); assertEquals(Parte.ENDERECO, v.parte); assertTrue(v.texto, v.texto.startsWith("*Rua, número"))
+        v.diz("voltar"); assertEquals(Parte.ENDERECO, v.parte); assertTrue(v.texto, v.texto.startsWith("🏠 *Rua, número"))
         v.diz("voltar"); assertEquals(Parte.BAIRRO, v.parte); v.faz("Centro").diz("Rua Nova, 45")
         assertFalse("o pino era do endereço de antes", v.faz("Está certo", "Pix", "Confirmar").fechado.temLocalizacao)
         for (opcao in listOf("Corrigir", "Mudar o bairro")) assertFalse(opcao, noResumoComPino().diz("voltar").diz("voltar").faz(opcao).p.temLocalizacao)
         // Tocou no bairro errado: sem o pino, "120" sozinho não pode seguir como endereço.
         val bairro = noResumoComPino().diz("voltar").diz("voltar").faz("Mudar o bairro", "Centro")
-        assertEquals(Parte.ENDERECO, bairro.parte); assertTrue(bairro.texto, bairro.texto.startsWith("*Rua, número"))
+        assertEquals(Parte.ENDERECO, bairro.parte); assertTrue(bairro.texto, bairro.texto.startsWith("🏠 *Rua, número"))
         val semPino = noResumo().diz("voltar").diz("voltar").faz("Mudar o bairro", "Centro"); assertEquals("quem escreveu a rua não escreve de novo", Parte.CONFERE_ENDERECO, semPino.parte)
         val antes = marmitaPronta().localiza().faz("Fechar", "Entregar", "Centro").diz("120").faz("Corrigir")
         assertTrue("antes do resumo é só acerto de digitação", antes.p.temLocalizacao)
@@ -226,7 +226,7 @@ class FechamentoTest {
     @Test fun bairroQueSaiuLevaALocalizacaoJunto() {
         val c = comPinoNoResumo().casa { l -> l.copy(bairros = l.bairros.filter { it.id != "centro" }) }.faz("Confirmar")
         assertEquals(Parte.BAIRRO, c.parte); assertFalse(c.p.temLocalizacao)
-        c.faz("Jardim"); assertTrue(c.texto, c.texto.startsWith("*Rua, número")); c.diz("45"); assertEquals("45 não diz a rua", Parte.ENDERECO, c.parte)
+        c.faz("Jardim"); assertTrue(c.texto, c.texto.startsWith("🏠 *Rua, número")); c.diz("45"); assertEquals("45 não diz a rua", Parte.ENDERECO, c.parte)
         c.diz("Rua Nova, 45").faz("Está certo"); assertEquals(Parte.RESUMO, c.parte); assertEquals("a taxa ele leu na lista", "", c.avisos)
         val semEntrega = comPinoNoResumo().casa { it.copy(entrega = null) }.faz("Confirmar"); assertFalse(semEntrega.p.temLocalizacao)
     }
@@ -234,7 +234,7 @@ class FechamentoTest {
     /** Endereço começado, "0" e "repetir o último": o pino era do pedido que ele largou. Sem endereço escrito, o pino continua. */
     @Test fun repetirLargaALocalizacaoDoPedidoAbandonado() {
         val c = marmitaPronta(); val linhas = c.p.montagem.carrinho; c.localiza().faz("Fechar", "Entregar", "Centro").diz("120"); c.repete(linhas)
-        assertFalse(c.p.temLocalizacao); c.faz("Entregar", "Centro"); assertTrue(c.texto, c.texto.startsWith("*Rua, número"))
+        assertFalse(c.p.temLocalizacao); c.faz("Entregar", "Centro"); assertTrue(c.texto, c.texto.startsWith("🏠 *Rua, número"))
         assertTrue("mandou só a localização", marmitaPronta().localiza().repete(linhas).p.temLocalizacao)
     }
 
@@ -242,7 +242,7 @@ class FechamentoTest {
     @Test fun mudarParaOutroBairroPedeONomeDele() {
         val c = marmitaPronta().casa { it.copy(bairros = listOf(Bairro("c", "Centro", 500L), Bairro("j", "Jardim", 600L), Bairro(OUTRO_BAIRRO, "Outro bairro", 900L))) }
         c.faz("Fechar", "Entregar", "Centro").diz("Rua das Flores, 120"); c.faz("Mudar o bairro", "Jardim"); assertEquals("bairro da lista não pede a rua de novo", Parte.CONFERE_ENDERECO, c.parte)
-        c.faz("Mudar o bairro", "Outro bairro"); assertEquals(Parte.ENDERECO, c.parte); assertTrue(c.texto, c.texto.startsWith("*Rua, número, bairro"))
+        c.faz("Mudar o bairro", "Outro bairro"); assertEquals(Parte.ENDERECO, c.parte); assertTrue(c.texto, c.texto.startsWith("🏠 *Rua, número, bairro"))
     }
 
     /** Voltou do resumo, trocou a rua e mandou a localização nova: corrigir a digitação não pode apagar a nova. */
@@ -378,7 +378,7 @@ class FechamentoTest {
 
     @Test fun nomeDaOpcaoNaMontagem() {
         val c = marmitaPronta().diz("pedir mais").diz("marmita").diz("m").diz("frango")
-        assertTrue(c.texto, c.texto.startsWith("*Montando: Marmita M*\n✓ Frango grelhado"))
+        assertTrue(c.texto, c.texto.startsWith("🍱 *Montando: Marmita M*\n✓ Frango grelhado"))
         c.diz("feijao"); assertTrue(c.texto, "✓ Feijão" in c.texto); c.diz("arroz e salada"); assertFalse("duas coisas numa frase não se adivinha", c.falar.entendeu)
         assertEquals(2, c.diz("pronto").p.montagem.carrinho.size)
     }
@@ -393,7 +393,7 @@ class FechamentoTest {
         val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com")
         assertEquals("O total é R$ 27,00, e R$ 20,00 não cobre.", c.diz("20").avisos); assertEquals(Parte.TROCO, c.parte)
         assertEquals("Não entendi o valor. Mande só o número. Exemplo: 100", c.diz("uma nota grande").avisos)
-        assertEquals("exato vira sem troco", "Dinheiro, sem troco", c.diz("27").texto.lines()[3]); assertNull(c.p.trocoCents)
+        assertEquals("exato vira sem troco", "💵 Dinheiro, sem troco", c.diz("27").texto.lines()[6]); assertNull(c.p.trocoCents)
         assertEquals(10_000L, c.faz("Mudar entrega ou", "Pagamento", "Dinheiro, com", "R$ 100,00").p.trocoCents)
         for (fala in listOf("não precisa", "Não", "sem troco")) assertEquals(fala, Parte.RESUMO, c.faz("Mudar entrega ou", "Pagamento", "Dinheiro, com", fala).parte)
         assertNull(c.p.trocoCents)
@@ -473,7 +473,7 @@ class FechamentoTest {
     /** O bairro foi lido a R$ 5,00 e a casa subiu a taxa antes do resumo: o valor da entrega aparece no total. */
     @Test fun resumoDizQuantoEAEntrega() {
         val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo").casa { it.copy(bairros = it.bairros.map { b -> b.copy(taxaCents = 1_000) }) }.faz("Pix")
-        assertTrue(c.texto, "*Total: R$ 32,00, com a entrega de R$ 10,00*" in c.texto)
+        assertTrue(c.texto, "*Total: R$ 32,00*\n_com a entrega de R$ 10,00_" in c.texto)
     }
 
     @Test fun taxaMudou() {
@@ -610,7 +610,7 @@ class FechamentoTest {
     @Test fun pausaQuePassaDoTurnoDizODia() {
         val c = marmitaPronta(); val amanha = c.loja.agora.plusSeconds(23 * 3_600)
         fun aviso(volta: java.time.Instant) = c.loja.let { l -> TextosDaCasa.fechada(l.copy(casa = l.casa.copy(parada = true), voltaAs = volta), guardado = false) }
-        assertEquals("Demos uma pausa nos pedidos. Voltamos amanhã às 11h.", aviso(amanha)); assertEquals("Demos uma pausa nos pedidos. Voltamos às 13h.", aviso(c.loja.agora.plusSeconds(3_600)))
+        assertEquals("🕐 Demos uma pausa nos pedidos. Voltamos amanhã às 11h.", aviso(amanha)); assertEquals("🕐 Demos uma pausa nos pedidos. Voltamos às 13h.", aviso(c.loja.agora.plusSeconds(3_600)))
     }
 
     /** Pausa fora do turno nunca promete a abertura normal; sem volta cala a hora, com volta promete a mais tarde. */
@@ -636,38 +636,38 @@ class FechamentoTest {
         val almocoEJantar = listOf(Turno("t-a", "alm", 4, 600, 660, 840), Turno("t-j", "jan", 4, 1_080, 1_110, 1_320))
         // Pausa sem volta após o almoço (14h05) com jantar às 18h: não promete horário nenhum.
         assertEquals(
-            "Estamos fechados agora. Quando abrirmos, é só mandar uma mensagem.",
+            "🕐 Estamos fechados agora. Quando abrirmos, é só mandar uma mensagem.",
             TextosDaCasa.fechada(lojaEm(vespera14h05, almocoEJantar, CasaAgora(pausa = Pausa.AteEuVoltar)), guardado = false),
         )
         // Pausa até 14h50 com turno abrindo às 14h30: volta cai dentro do turno, então promete 14h50 (não 14h30).
         val abreAs14h30 = listOf(Turno("t-a", "alm", 4, 600, 660, 840), Turno("t-j", "jan", 4, 870, 870, 1_320))
         assertEquals(
-            "Estamos fechados agora.\nJantar: hoje a partir das 14h50",
+            "🕐 Estamos fechados agora.\nJantar: hoje a partir das 14h50",
             TextosDaCasa.fechada(lojaEm(vespera14h05, abreAs14h30, CasaAgora(pausa = Pausa.Ate(hora("2026-12-24T14:50:00")))), guardado = false),
         )
         // Pausa até 14h50 passando de um turno curto (14h30..14h40): volta cai fora de qualquer turno e promete a abertura seguinte (18h).
         val cafeCurtoEJantar = listOf(Turno("t-c", "caf", 4, 870, 870, 880), Turno("t-j", "jan", 4, 1_080, 1_110, 1_320))
         assertEquals(
-            "Estamos fechados agora.\nJantar: hoje a partir das 18h",
+            "🕐 Estamos fechados agora.\nJantar: hoje a partir das 18h",
             TextosDaCasa.fechada(lojaEm(vespera14h05, cafeCurtoEJantar, CasaAgora(pausa = Pausa.Ate(hora("2026-12-24T14:50:00")))), guardado = false),
         )
         // Contraexemplos: pausa durante o turno aberto continua igual, e fora do horário sem pausa promete 18h.
         assertEquals(
-            "Demos uma pausa nos pedidos. Voltamos em breve.",
+            "🕐 Demos uma pausa nos pedidos. Voltamos em breve.",
             TextosDaCasa.fechada(lojaEm("2026-12-24T12:00:00", almocoEJantar, CasaAgora(pausa = Pausa.AteEuVoltar)), guardado = false),
         )
         assertEquals(
-            "Estamos fechados agora.\nJantar: hoje a partir das 18h",
+            "🕐 Estamos fechados agora.\nJantar: hoje a partir das 18h",
             TextosDaCasa.fechada(lojaEm(vespera14h05, almocoEJantar, CasaAgora()), guardado = false),
         )
         // Com pedido na casa, o aviso diz que ele continua e ainda conta quando ela volta.
         val continua = "Seu pedido continua valendo. Só não estamos recebendo pedido novo agora."
         val meioDia = "2026-12-24T12:00:00"
         fun comPedido(loja: LojaNoTurno, guardado: Boolean = false) = TextosDaCasa.fechada(loja, guardado = guardado, pedidoNaCasa = true)
-        assertEquals("$continua Voltamos em breve.", comPedido(lojaEm(meioDia, almocoEJantar, CasaAgora(pausa = Pausa.AteEuVoltar))))
-        assertEquals("$continua Quando abrirmos, é só mandar uma mensagem.", comPedido(lojaEm(vespera14h05, almocoEJantar, CasaAgora(pausa = Pausa.AteEuVoltar))))
+        assertEquals("🕐 $continua Voltamos em breve.", comPedido(lojaEm(meioDia, almocoEJantar, CasaAgora(pausa = Pausa.AteEuVoltar))))
+        assertEquals("🕐 $continua Quando abrirmos, é só mandar uma mensagem.", comPedido(lojaEm(vespera14h05, almocoEJantar, CasaAgora(pausa = Pausa.AteEuVoltar))))
         assertEquals(
-            "$continua\nJantar: hoje a partir das 18h\nO pedido que você estava montando está guardado por 2 horas.",
+            "🕐 $continua\nJantar: hoje a partir das 18h\nO pedido que você estava montando está guardado por 2 horas.",
             comPedido(lojaEm(vespera14h05, almocoEJantar, CasaAgora()), guardado = true),
         )
         // Pronto para retirar: na pausa há gente na casa; fechada, o robô não sabe.
@@ -689,12 +689,12 @@ class FechamentoTest {
         }
         // Quinta 24/12 olhando quinta 31/12 (7 dias): inclui a data.
         assertEquals(
-            "Estamos fechados agora.\nMarmitas: quinta-feira, 31/12 a partir das 10h",
+            "🕐 Estamos fechados agora.\nMarmitas: quinta-feira, 31/12 a partir das 10h",
             textoEm(listOf(Turno("q4", id, 4, 600, 660, 840))),
         )
         // Contraexemplo: quinta 24/12 olhando quarta 30/12 (6 dias): sem data.
         assertEquals(
-            "Estamos fechados agora.\nMarmitas: quarta-feira a partir das 10h",
+            "🕐 Estamos fechados agora.\nMarmitas: quarta-feira a partir das 10h",
             textoEm(listOf(Turno("q3", id, 3, 600, 660, 840))),
         )
     }
@@ -714,22 +714,22 @@ class FechamentoTest {
         }
         val volta26 = CasaAgora(fechada = Acabou(SEXTA))
         assertEquals(
-            "Estamos fechados agora.\nPizzas: sábado, 26/12, a partir das 18h",
+            "🕐 Estamos fechados agora.\nPizzas: sábado, 26/12, a partir das 18h",
             textoEm("2026-12-24T22:00:00", volta26),
         )
         // Na véspera da volta (1 dia) e na madrugada de 26/12 às 2h (hoje), segue como hoje sem repetir a data.
         assertEquals(
-            "Estamos fechados agora.\nPizzas: amanhã a partir das 18h",
+            "🕐 Estamos fechados agora.\nPizzas: amanhã a partir das 18h",
             textoEm("2026-12-25T12:00:00", volta26),
         )
         assertEquals(
-            "Estamos fechados agora.\nPizzas: hoje a partir das 18h",
+            "🕐 Estamos fechados agora.\nPizzas: hoje a partir das 18h",
             textoEm("2026-12-26T02:00:00", volta26),
         )
         // 10 dias na virada do ano (volta em 02/01): encontra a data certa além dos 8 dias.
         val voltaAnoNovo = CasaAgora(fechada = Acabou(SEXTA.plusDays(7)))
         assertEquals(
-            "Estamos fechados agora.\nPizzas: sábado, 02/01, a partir das 18h",
+            "🕐 Estamos fechados agora.\nPizzas: sábado, 02/01, a partir das 18h",
             textoEm("2026-12-24T22:00:00", voltaAnoNovo),
         )
     }
@@ -901,7 +901,7 @@ class FechamentoTest {
         val linha = "Se isto é um recado ou alergia, mande *falar com a casa*."
         fun confere(dito: String) = marmitaPronta().faz("Fechar", "Entregar", "Centro").diz(dito).also { assertEquals(dito, Parte.CONFERE_ENDERECO, it.parte); assertEquals(dito, it.p.endereco) }
         assertEquals(
-            "*Confira o endereço. Está certo?*\ntenho crohn, nada de verdura crua\nCentro, R$ 5,00\nFaltou o número da casa? Mande 2 para corrigir.\n$linha\n\n1 Está certo\n2 Corrigir o endereço\n3 Mudar o bairro\n0 Menu principal",
+            "🏠 *Confira o endereço. Está certo?*\n\ntenho crohn, nada de verdura crua\nCentro · R$ 5,00\nFaltou o número da casa? Mande 2 para corrigir.\n$linha\n\n*1*  Está certo\n*2*  Corrigir o endereço\n*3*  Mudar o bairro\n\n*0*  Menu principal",
             confere("tenho crohn, nada de verdura crua").texto,
         )
         for (dito in listOf("cebola me ataca a enxaqueca forte, tira de tudo", "dona Rita do bar")) assertTrue(dito, linha in confere(dito).texto)

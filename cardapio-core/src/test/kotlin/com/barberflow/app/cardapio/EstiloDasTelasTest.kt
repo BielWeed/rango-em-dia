@@ -1,0 +1,164 @@
+package com.barberflow.app.cardapio
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Percorre toda tela que o cliente recebe ([telasDoCliente]). Cada teste junta tudo o que achou de errado, para ler de uma vez. */
+class EstiloDasTelasTest {
+    private val telas = telasDoCliente()
+    private val emoji = Estilo.EMOJIS.sortedByDescending { it.length }.joinToString("|", "(?:", ")", transform = Regex::escape)
+
+    private fun confere(oque: String, erros: List<String>) = assertTrue("$oque, ${erros.size}:\n" + erros.take(40).joinToString("\n---\n"), erros.isEmpty())
+    private fun acha(oque: String, telas: Map<String, TelaDoCliente> = this.telas, erro: (String) -> Any?) =
+        confere(oque, telas.mapNotNull { (nome, t) -> erro(t.texto)?.takeIf { it != false }?.let { "$nome: $it\n${t.texto}" } })
+
+    @Test fun percorreAsTelasTodas() {
+        val vistas = telas.keys.flatMap { it.split(' ') }.toSet()
+        val faltam = (Tela.entries.map { it.name } - "CATEGORIAS" + Parte.entries.map { it.name } - "MONTANDO").filter { it !in vistas }
+        assertEquals("telas por onde o teste não passa", emptyList<String>(), faltam); assertTrue("${telas.size}", telas.size > 500)
+    }
+
+    @Test fun umEmojiSoENoLugarDele() {
+        val dois = Regex("$emoji[ \\uFE0F]*$emoji"); val noMeio = Regex("^(?!\\*\\d+\\)?\\*  $emoji)(?!$emoji ).+?$emoji(?!$)")
+        acha("dois emojis seguidos") { dois.find(it)?.value }
+        acha("emoji no meio da frase") { t -> t.lines().firstOrNull { noMeio.containsMatchIn(it) } }
+        acha("emoji que a lista da casa não conhece") { t -> t.codePoints().toArray().firstOrNull { it > 0x1F000 && String(Character.toChars(it)).let { e -> e !in Estilo.EMOJIS && "$e\uFE0F" !in Estilo.EMOJIS } }?.let { String(Character.toChars(it)) } }
+        // Android 8 mostra até o Emoji 5.0. Nada de cor de pele, bandeira, nem desenho emendado.
+        for (e in Estilo.EMOJIS) assertTrue(e, e.codePointCount(0, e.length) == 1 || (e.codePointCount(0, e.length) == 2 && e.endsWith("\uFE0F")))
+        val ate2017 = listOf(0x2600..0x27BF, 0x1F300..0x1F64F, 0x1F680..0x1F6D2, 0x1F6E0..0x1F6F8, 0x1F910..0x1F93E, 0x1F940..0x1F94C, 0x1F950..0x1F96B, 0x1F980..0x1F997, 0x1F9C0..0x1F9C0, 0x1F9D0..0x1F9E6)
+        confere("emoji que o Android 8 não mostra", Estilo.EMOJIS.filter { e -> ate2017.none { e.codePointAt(0) in it } })
+    }
+
+    /** O texto da mensagem séria não muda: sem emoji antes, sem emoji depois. */
+    @Test fun mensagemSeriaSaiSemEmoji() {
+        val t = TextosDaCasa; val tela = telas.getValue("casa marmita CARRINHO 1").texto; assertTrue(tela, Regex(emoji).containsMatchIn(tela))
+        val serias = listOf(
+            t.PASSOU_MAL, t.ALERGIA, t.PESSOA, t.DESISTI, t.SO_PESSOA, t.MIDIA, t.RECADO_OU_ALERGIA, t.SE_FOR_ALERGIA, t.NAO_PARECE_ENDERECO, t.NAO_SEI, t.NAO_SEI_ENDERECO, t.NOME_RUIM,
+            t.APAGAR, t.PIX_A_DEVOLVER, t.CASA_CONFERE_O_PIX, t.cancelado(5), t.esvaziei(null), t.esvaziei(5), t.recado(5), t.recado(null), t.avisei(5), t.pediuParaCancelar(5), t.entregueNaoChegou(5),
+            t.atrasado("📦 *Pedido #5*\nEm preparo.\nPassou da hora prevista."), t.imagemDoCancelado(5), t.comprovante(5), t.avisouDoPix(5, false), Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""), TelasDoFechamento.TROCO_RUIM,
+        )
+        confere("séria com emoji, sozinha", serias.map { Estilo.naSaida(it) }.filter { Regex(emoji).containsMatchIn(it) })
+        confere("séria com emoji na tela de baixo", serias.map { Estilo.naSaida("$it\n\n$tela") }.filter { Regex(emoji).containsMatchIn(it) })
+        confere("o texto sério mudou", serias.filter { "📦" !in it && Estilo.naSaida(it) != it })
+        confere("a tela de sempre perdeu o emoji", telas.values.map { it.texto }.filter { !it.contains("Não entendi") && !it.startsWith("*Apagar") && Estilo.naSaida(it) != it })
+        assertTrue("a pergunta da alergia no pé da tela não é séria", !Estilo.ehSeria("Contém glúten. Tem alergia? Fale com a casa antes de pedir."))
+    }
+
+    @Test fun desligadoNosAjustesNaoSaiNenhum() = acha("emoji com o botão desligado", telas.mapValues { TelaDoCliente(Estilo.naSaida(it.value.texto, comEmojis = false)) }) { Regex(emoji).find(it)?.value }
+
+    @Test fun chavePixSozinhaNaLinhaESemEnfeite() {
+        val chave = "pix@cantinadavila.exemplo"; val comChave = telas.filter { chave in it.value.texto }; assertTrue(comChave.size > 10)
+        acha("chave com enfeite", comChave) { t -> t.lines().filter { chave in it } != listOf(chave) }
+    }
+
+    /** "*1*  Texto", com o número em ordem, uma linha vazia antes das escolhas e outra antes do "Voltar" e do menu. */
+    @Test fun opcaoNoFormato() {
+        val linha = Regex("^\\*(\\d+)(\\)?)\\*  (?:$emoji )?\\S.*$"); val solta = Regex("^\\W{0,2}\\d+\\)? ?[*_]* +\\p{Lu}")
+        val erros = telas.filter { it.value.opcoes.isNotEmpty() }.mapNotNull { (nome, t) ->
+            val linhas = t.texto.lines(); val daTela = linhas.mapNotNull { l -> linha.find(l)?.let { it.groupValues[1].toInt() } }
+            val esperado = (1..t.opcoes.size).toList() + if ("Menu principal" in t.texto) listOf(0) else emptyList()
+            val primeira = linhas.indexOfFirst { linha.matches(it) }; val volta = linhas.indexOfFirst { Regex("^\\*\\d+\\)?\\*  (Voltar|Ver mais|Ver carrinho)$").matches(it) }; val menu = linhas.indexOfFirst { it.endsWith("*  Menu principal") }
+            val nome1 = t.opcoes.any { it.first().isDigit() }
+            when {
+                daTela != esperado -> "números $daTela"
+                linhas.any { solta.containsMatchIn(it) && !linha.matches(it) } -> "opção no jeito antigo"
+                nome1 != linhas.any { Regex("^\\*\\d+\\)\\*").containsMatchIn(it) } -> "o parêntese é só da lista em que um nome começa por número"
+                primeira > 0 && linhas[primeira - 1].let { it.isNotEmpty() && !it.startsWith("_") } -> "escolhas coladas no texto"
+                menu >= 0 && (if (volta in 0 until menu) volta else menu).let { it > 0 && linhas[it - 1].isNotEmpty() } -> "voltar e menu colados nas escolhas"
+                Regex(", (\\+ )?R\\$").containsMatchIn(linhas.filter { linha.matches(it) }.joinToString("\n")) -> "preço sem o ponto"
+                else -> null
+            }?.let { "$nome: $it\n${t.texto}" }
+        }
+        confere("opção fora do formato", erros)
+    }
+
+    @Test fun negritoEItalicoFechamNaMesmaLinha() = acha("marca aberta") { t ->
+        t.lines().firstOrNull { l -> l.count { it == '*' } % 2 != 0 || l.count { it == '_' } % 2 != 0 || Regex("\\* | \\*[ .,]|\\*\\*|__").containsMatchIn(l.replace(Regex("\\*([^*\\s]|[^*\\s][^*]*[^*\\s])\\*"), "x")) }
+    }
+
+    /** O nome que a casa ou o cliente escreveu com * ou _ não abre nem fecha negrito. */
+    @Test fun nomeComAsteriscoNaoQuebraONegrito() {
+        val c = Fechando(marmita().item("marmita") { it.copy(nome = "Mar*mita_ da casa") }).comeca().faz("Mar", "M,", "Frango", "1 2 4")
+        val textos = listOf(c.texto, c.faz("Fechar", "Retirar", "Pix").texto, TextosDaCasa.ola("A*na_"), TextosDaCasa.prazer("*Ana"), TextosDaCasa.boasVindas("_Ze*"), Estilo.titulo("a*b_c"), Estilo.opcao(1, "x_*y"))
+        confere("marca sobrando", textos.filter { t -> t.lines().any { l -> l.count { it == '*' } % 2 != 0 || l.count { it == '_' } % 2 != 0 } })
+        assertTrue(c.texto, "*1x Marmita da casa M*" in c.texto)
+    }
+
+    /** A tela que cresce demais é a que o cliente não lê: o WhatsApp esconde o fim. Contra a mesma tela de antes do estilo, no arquivo ao lado. */
+    @Test fun nenhumaTelaCresceuMaisDeSeisLinhas() {
+        val antes = javaClass.getResource("/linhas-antes-do-estilo.txt")!!.readText().trim().lines().flatMap { l -> val (nome, linhas) = l.split('|'); linhas.split(' ').mapIndexed { i, n -> "$nome ${i + 1}" to n.toInt() } }.toMap()
+        assertEquals("a tela mudou de nome ou de lugar: refaça a conta com a versão de antes", antes.keys, telas.keys)
+        confere("cresceu mais de 6 linhas", telas.mapNotNull { (nome, t) -> val a = antes.getValue(nome); val d = t.texto.lines().size; if (d - a > 6) "$nome: de $a para $d\n${t.texto}" else null })
+    }
+
+    /** O WhatsApp anuncia foto, áudio e pino com um desenho no começo, e a resposta do robô que começa assim volta lida como fala da casa: ele se cala. */
+    @Test fun nenhumaMensagemComecaComoFotoOuLocalizacao() = acha("começa como mídia do WhatsApp") { t -> listOf("📍", "📷", "🎥", "📹", "🎤", "🎵", "🎧", "💟", "📄", "📊", "👤", "🚫", "🎞", "👾").firstOrNull(t::startsWith) }
+
+    /** As telas de verdade não chegam perto, e por isso vai junto a maior lista que o cadastro deixa, com nome de 80 letras, emoji, preço e descrição em cada linha. */
+    @Test fun nadaPassaDoLimite() {
+        val enormes = listOf(20, MAX_SABORES).associate { n ->
+            "lista de $n" to TelaDoCliente(texto(Fala(listOf("Acabou agora: Coca."), "Bebidas", emptyList(), (1..n).map { OpcaoDaFala("${"Bebida $it de nome comprido".padEnd(80, 'o')}, R$ 112,00\n${"feita na hora ".repeat(6)}", temDescricao = true, emoji = Estilo.CARDAPIO) }, emoji = Estilo.CARDAPIO)))
+        }
+        acha("acima de $MAX_MENSAGEM", telas + enormes) { if (it.length > MAX_MENSAGEM) it.length else null }
+        for ((nome, t) in enormes) assertTrue("$nome: ${t.texto}", t.texto.contains("*20*  ") && t.texto.endsWith("*0*  Menu principal"))
+    }
+
+    /** O tipo do produto não é gravado: o emoji sai do nome da categoria, e na dúvida não sai. */
+    @Test fun emojiDaCategoria() {
+        val certos = mapOf(
+            "Marmitas" to "🍱", "Marmitex" to "🍱", "Pizzas" to "🍕", "Mini pizzas" to "🍕", "Pizzas doces" to "🍕", "Hambúrgueres" to "🍔", "Burgers" to "🍔", "Bebidas" to "🥤", "Refrigerantes" to "🥤", "Sucos" to "🥤",
+            "Cervejas" to "🍺", "Açaí" to "🍧", "Doces" to "🍧", "Sobremesas" to "🍧", "Sorvetes" to "🍦", "Bolos" to "🍰", "Tortas" to "🍰", "Hot dog" to "🌭", "Cachorro-quente" to "🌭", "Macarrão" to "🍝", "Sushi" to "🍣", "Saladas" to "🥗",
+            "Pizzas e bebidas" to null, "Marmitas, pizzas" to null, "Doces e bolos" to null, "Pizzas/Esfirras" to null, "Lanches" to null, "Combos" to null, "Combo pizza" to null, "Pastéis" to null, "Esfirras" to null, "Porções" to null, "Salgados" to null,
+            "Outro" to null, "" to null, "Promoção da pizza" to null, "Pizzaria" to null, "Bebida e refrigerante" to "🥤",
+        )
+        confere("emoji da categoria", certos.mapNotNull { (nome, e) -> Estilo.daCategoria(nome).let { if (it == e) null else "$nome: esperado $e, saiu $it" } })
+        assertEquals("doces no cardápio de pizzas", "🍕", Estilo.daCategoria("Doces", "Pizzas")); assertEquals("🍧", Estilo.daCategoria("Doces", "Sobremesas"))
+    }
+
+    // ---- A linha copiada de volta
+
+    /** O cliente copia a linha da opção, com o enfeite, sem ele, ou só o nome com o emoji, e manda: vale o número dela. */
+    @Test fun aLinhaCopiadaDeCadaOpcaoVale() {
+        val erros = ArrayList<String>(); var linhas = 0
+        for ((nome, t) in telas) {
+            val c = t.pedido ?: continue; if (t.opcoes.isEmpty()) continue
+            val naTela = Regex("^\\*(\\d+)\\)?\\*  .+$")
+            for (l in t.texto.lines().filter { naTela.matches(it) }) {
+                val n = naTela.find(l)!!.groupValues[1].toInt()
+                for (copia in listOf(l, l.replace("*", ""), "  $l ")) { linhas++; val lido = copiaDaTela(t.estado!!, copia, t.habitual, c.loja); if (lido != n) erros += "$nome: \"$copia\" lido como $lido" }
+            }
+        }
+        confere("linha copiada que não valeu", erros); assertTrue("$linhas", linhas > 3_000)
+    }
+
+    @Test fun aCopiaSoValeQuandoNumeroETextoSaoDaMesmaOpcao() {
+        val categorias = listOf("Marmitas", "Pizzas", "Bebidas")
+        for ((escrito, n) in listOf("1 Marmitas" to 1, "1. marmitas" to 1, "*2*  🍕 Pizzas" to 2, "🍕 Pizzas" to 2, "*3*" to 3, "0 Menu principal" to 0, "*0*  Menu principal" to 0, "0) menu principal" to 0))
+            assertEquals(escrito, n, numeroDaCopia(escrito, categorias))
+        for (escrito in listOf("2 Marmitas", "1 marmita de frango", "Marmitas", "1", "4 Pizzas", "quero 1 Marmitas", "*9*", "1 Marmitas 2 Pizzas", "")) assertNull(escrito, numeroDaCopia(escrito, categorias))
+        val itens = listOf("Água, R$ 4,00", "Coca-Cola, R$ 6,00\nLata gelada")
+        assertNull("\"2 coca-cola\" pode ser duas", numeroDaCopia("2 coca-cola, R$ 9,00", itens) ); assertNull(numeroDaCopia("2 Coca-Cola", listOf("Água", "Coca-Cola")) { true })
+        assertEquals("uma água, ou a opção 1: dá no mesmo", 1, numeroDaCopia("1 Água", listOf("Água", "Coca-Cola")) { true })
+        for (copia in listOf("*2*  Coca-Cola · R$ 6,00", "2 Coca-Cola, R$ 6,00", "Coca-Cola · R$ 6,00", "*2*  Coca-Cola · R$ 6,00\n_Lata gelada_")) assertEquals(copia, 2, numeroDaCopia(copia, itens) { true })
+        // O nome que começa por número: "1) 10 mini coxinhas" não pode virar dez, nem onze.
+        val coxinhas = listOf("10 mini coxinhas, R$ 12,00", "25 mini coxinhas, R$ 25,00")
+        assertEquals(1, numeroDaCopia("*1)*  10 mini coxinhas · R$ 12,00", coxinhas) { true }); assertEquals(2, numeroDaCopia("2) 25 mini coxinhas, R$ 25,00", coxinhas) { true }); assertNull(numeroDaCopia("10 mini coxinhas", coxinhas) { true })
+    }
+
+    @Test fun oMenuEApagarTambemAceitamACopia() {
+        for ((nome, ler) in mapOf<String, (String) -> Int?>("menu 1" to TextosDaCasa::copiaDoMenu, "apagar 1" to TextosDaCasa::copiaDeApagar)) for (l in telas.getValue(nome).texto.lines()) {
+            val n = Regex("^\\*(\\d)\\*").find(l)?.groupValues?.get(1)?.toInt() ?: continue
+            assertEquals(l, n, ler(l)); assertEquals(l, n, ler(l.replace("*", ""))); assertEquals(l, n, ler("$n ${Estilo.semEnfeite(l).drop(2)}"))
+        }
+    }
+
+    /** O que já foi enviado pela versão de antes, na hora da atualização, continua sendo o menu. */
+    @Test fun oMenuDaVersaoDeAntesContinuaSendoMenu() {
+        val menu = "1 Fazer pedido\n2 Repetir o último\n3 Meu pedido\n4 Falar com a casa\n5 Apagar meus dados"
+        for (m in listOf(menu, "Olá, Ana!\n$menu", "Olá, Ana!\nOs itens que você escolheu estão guardados: mande 1 para continuar.\n$menu", TextosDaCasa.menu("Ana"), TextosDaCasa.menu("Ana", guardado = true), Estilo.semEmoji(TextosDaCasa.menu("Ana")))) { assertTrue(m, TextosDaCasa.soMenu(m)); assertTrue(m, TextosDaCasa.trazOMenu(m)) }
+        for (m in listOf("Pronto, cancelei.\n\n$menu", TextosDaCasa.menu("Ana", listOf("Pronto, cancelei.")))) { assertTrue(m, !TextosDaCasa.soMenu(m)); assertTrue(m, TextosDaCasa.trazOMenu(m)) }
+        assertEquals(TextosDaCasa.menu("Ana").substringAfter("\n\n"), TextosDaCasa.semOla(TextosDaCasa.menu("Ana"), "Ana"))
+    }
+}

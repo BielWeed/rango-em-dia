@@ -23,7 +23,7 @@ class RepetirTrazORecadoTest {
         assertFalse("esta o robô não reconhece", ALERGIA_DITA.containsMatchIn(nomeSimples(naoReconhecida)) || falaDeRestricao(nomeSimples(naoReconhecida)))
         for (recado in listOf(camarao, naoReconhecida, "É aniversário hoje", "sem talher; tenho alergia; amendoim $ALERGIA_INCOMPLETA")) {
             val c = noResumoCom(recado)
-            assertTrue(c.texto, c.texto.startsWith("$aviso\n\n*Confira seu pedido*\n")); assertTrue(c.texto, "\nObservação: ${limpo(recado)}\n" in c.texto)
+            assertTrue(c.texto, c.texto.startsWith("$aviso\n\n📋 *Confira seu pedido*")); assertTrue(c.texto, "\nObservação: ${limpo(recado)}\n" in c.texto)
             assertEquals("o número é o da opção", "Escrever uma observação", c.opcoes[aviso.substringAfter("mande *").substringBefore('*').toInt() - 1])
             assertEquals("o aviso não segura o 1", recado, c.diz("1").fechado.observacao)
         }
@@ -37,7 +37,7 @@ class RepetirTrazORecadoTest {
     @Test fun semObservacaoNoUltimoADeAgoraFicaComOAvisoDela() {
         for (recado in listOf(naoReconhecida, "sem talher", camarao, "tenho alergia; amendoim $ALERGIA_INCOMPLETA")) for (vazio in listOf("", "  ")) {
             val c = noResumoCom(vazio, recado)
-            assertTrue(c.texto, c.texto.startsWith("$mantive\n\n*Confira seu pedido*\n")); assertTrue(c.texto, "\nObservação: ${limpo(recado)}\n" in c.texto)
+            assertTrue(c.texto, c.texto.startsWith("$mantive\n\n📋 *Confira seu pedido*")); assertTrue(c.texto, "\nObservação: ${limpo(recado)}\n" in c.texto)
             assertEquals("o número é o da opção", "Escrever uma observação", c.opcoes[mantive.substringAfter("mande *").substringBefore('*').toInt() - 1])
             assertEquals("o aviso não segura o 1", recado, c.diz("1").fechado.observacao)
         }
@@ -73,7 +73,7 @@ class RepetirTrazORecadoTest {
     @Test fun quandoAJuncaoCortaOAvisoDizQueNaoCoubeTudo() {
         val antigo = "tenho alergia a amendoim; " + (1..25).joinToString("; ") { "recado bem antigo $it" }
         val c = noResumoCom(antigo, (1..12).joinToString("; ") { "recado de agora $it" })
-        assertTrue(c.p.observacao, c.p.observacao.length <= MAX_SAUDE && c.p.observacao.endsWith(ALERGIA_INCOMPLETA)); assertTrue(c.texto, c.texto.startsWith("$cortou\n\n*Confira seu pedido*\n"))
+        assertTrue(c.p.observacao, c.p.observacao.length <= MAX_SAUDE && c.p.observacao.endsWith(ALERGIA_INCOMPLETA)); assertTrue(c.texto, c.texto.startsWith("$cortou\n\n📋 *Confira seu pedido*"))
         assertEquals("o número é o da opção", "Escrever uma observação", c.opcoes[cortou.substringAfter("mande *").substringBefore('*').toInt() - 1])
         val obs = c.p.observacao; c.repete(linhas, recado = antigo).faz(*ateOResumo); assertTrue("repetir de novo ainda diz que faltou: ${c.texto}", c.texto.startsWith(cortou))
         assertEquals("e não muda o recado", obs, c.p.observacao); assertEquals("o aviso não segura o 1", obs, c.diz("1").fechado.observacao)
@@ -113,14 +113,14 @@ class RepetirTrazORecadoTest {
             val muitas = (1..quantos).map { i -> montarLinha(casa.vende("i$i"), "c", Escolhas(mapOf("e$i" to (1..5).map { "e$i.o$it" }), setOf("item/cebola")), quantidade = QUANTIDADE_MAXIMA)!! }
             val trouxe = Fechando(casa).repete(muitas, recado = obs); val manteve = Fechando(casa).also { it.p = Pedido(observacao = obs) }.repete(muitas)
             val digitou = Fechando(casa).repete(muitas).also { it.p = it.p.copy(observacao = obs) }
-            for ((c, topo) in listOf(trouxe to aviso, manteve to mantive, digitou to "*Confira seu pedido*")) {
+            for ((c, topo) in listOf(trouxe to aviso, manteve to mantive, digitou to "📋 *Confira seu pedido*")) {
                 c.faz("Entregar", "Centro", rua, "Está certo", "Pix"); assertEquals(Parte.RESUMO, c.parte)
                 val cheios = c.falar.fala.copy(avisos = (1..12).map { "Prato especial $it mudou de R$ 22,00 para R$ 25,00 agora, e este aviso é bem comprido." })
                 for (t in listOf(c.texto, texto(cheios))) {
                     val onde = "$quantos linhas de $letras, ${t.length}: $t"
                     assertTrue(onde, t.length <= MAX_MENSAGEM); assertTrue(onde, topo in t); assertTrue(onde, "\nObservação: $obs\n" in t)
-                    assertTrue(onde, "\n*Total: " in t); assertTrue(onde, "\n1 Confirmar\n" in t); assertTrue(onde, t.endsWith("\n0 Menu principal")); assertTrue(onde, rua in t)
-                    assertEquals(onde, quantos, t.lines().count { it.startsWith("${QUANTIDADE_MAXIMA}x Prato especial") })
+                    assertTrue(onde, "\n*Total: " in t); assertTrue(onde, "\n*1*  ✅ Confirmar\n" in t); assertTrue(onde, t.endsWith("\n*0*  Menu principal")); assertTrue(onde, rua in t)
+                    assertEquals(onde, quantos, t.lines().count { it.startsWith("*${QUANTIDADE_MAXIMA}x Prato especial") })
                 }
                 if (quantos == 15) assertEquals("o SEM vem antes do corte", quantos, c.texto.lines().count { "SEM cebola" in it })
             }
@@ -195,6 +195,6 @@ class RepetirTrazORecadoTest {
         c.deNovo(); val t = texto(c.falar.fala.copy(avisos = (1..12).map { "Marmita executiva especial $it mudou de R$ 22,00 para R$ 25,00 agora." }, corpo = c.falar.fala.corpo + "c".repeat(MAX_MENSAGEM - c.texto.length)))
         assertTrue("${t.length}", t.length <= MAX_MENSAGEM); assertTrue(t, aviso in t); assertFalse(t, "Você escreveu no começo" in t); assertTrue(t, "*Total" in t)
         val curto = noResumoCom(camarao); curto.p = curto.p.copy(fraseDoComeco = "2 marmitas sem cebola"); curto.deNovo()
-        assertTrue(curto.texto, curto.texto.startsWith("$aviso\n\n*Confira seu pedido*\nVocê escreveu no começo: "))
+        assertTrue(curto.texto, curto.texto.startsWith("$aviso\n\n📋 *Confira seu pedido*\n\nVocê escreveu no começo: "))
     }
 }

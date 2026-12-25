@@ -18,26 +18,25 @@ class FalasDoFechamentoTest {
         assertTrue(TextosDaCasa.citaOPedido("*Pedido #1*", 1)); assertFalse(TextosDaCasa.citaOPedido("*Pedido #14*", 1))
     }
 
-    private val opcoesDoResumo = "1 Confirmar\n2 Escrever uma observação\n3 Mudar o pedido\n4 Mudar entrega ou pagamento\n0 Menu principal"
+    private val opcoesDoResumo = "*1*  ✅ Confirmar\n*2*  📝 Escrever uma observação\n*3*  Mudar o pedido\n*4*  Mudar entrega ou pagamento\n\n*0*  Menu principal"
 
     @Test fun marmitaClienteNovo() {
         val c = marmitaPronta()
-        assertEquals("*Como quer receber?*\n1 Entregar\n2 Retirar no local\n3 Voltar\n0 Menu principal", c.faz("Fechar").texto)
-        assertEquals("*Qual é o seu bairro?*\n1 Centro, R$ 5,00\n2 Jardim América, R$ 6,00\n3 Outro bairro, R$ 9,00\n4 Voltar\n0 Menu principal", c.diz("1").texto)
-        assertEquals("*Rua, número e um ponto de referência?*\nOu mande *voltar*.", c.diz("1").texto)
+        assertEquals("🛵 *Como quer receber?*\n\n*1*  Entregar\n*2*  Retirar no local\n\n*3*  Voltar\n*0*  Menu principal", c.faz("Fechar").texto)
+        assertEquals("🏠 *Qual é o seu bairro?*\n\n*1*  Centro · R$ 5,00\n*2*  Jardim América · R$ 6,00\n*3*  Outro bairro · R$ 9,00\n\n*4*  Voltar\n*0*  Menu principal", c.diz("1").texto)
+        assertEquals("🏠 *Rua, número e um ponto de referência?*\n\nOu mande *voltar*.", c.diz("1").texto)
         assertEquals(
-            "*Confira o endereço. Está certo?*\nRua das Flores, 120, portão azul\nCentro, R$ 5,00\n\n1 Está certo\n2 Corrigir o endereço\n3 Mudar o bairro\n0 Menu principal",
+            "🏠 *Confira o endereço. Está certo?*\n\nRua das Flores, 120, portão azul\nCentro · R$ 5,00\n\n*1*  Está certo\n*2*  Corrigir o endereço\n*3*  Mudar o bairro\n\n*0*  Menu principal",
             c.diz("Rua das Flores, 120, portão azul").texto,
         )
-        assertEquals("*Como vai pagar?*\nTotal: R$ 27,00, com a entrega\n\n1 Pix\n2 Cartão na entrega\n3 Dinheiro, sem troco\n4 Dinheiro, com troco\n5 Voltar\n0 Menu principal", c.diz("1").texto)
+        assertEquals("💳 *Como vai pagar?*\n\n*Total: R$ 27,00*\n_com a entrega_\n\n*1*  Pix\n*2*  Cartão na entrega\n*3*  Dinheiro, sem troco\n*4*  Dinheiro, com troco\n\n*5*  Voltar\n*0*  Menu principal", c.diz("1").texto)
         assertEquals(
-            "*Confira seu pedido*\n1x Marmita M: frango grelhado, arroz, feijão, salada\nEntrega: Rua das Flores, 120, portão azul, Centro\nPix\n\n" +
-                "*Total: R$ 27,00, com a entrega de R$ 5,00*\nPrevisão: 40 a 60 min\n\n$opcoesDoResumo",
+            "📋 *Confira seu pedido*\n\n*1x Marmita M*\n_Frango grelhado, arroz, feijão, salada_\n\n📍 Rua das Flores, 120, portão azul, Centro\n💳 Pix\n🕐 Previsão: 40 a 60 min\n\n" +
+                "*Total: R$ 27,00*\n_com a entrega de R$ 5,00_\n\n$opcoesDoResumo",
             c.diz("1").texto,
         )
         assertEquals(
-            "*Recebemos seu pedido #20.*\nA casa vai conferir e avisar por aqui.\nPrevisão: entre 12h40 e 13h.\n\n*Chave Pix*\npix@cantinadavila.exemplo\nPara copiar só a chave, mande *chave*.\nCantina da Vila, R$ 27,00\n" +
-                "Mande o comprovante nesta conversa.\n\nNÃO É DOCUMENTO FISCAL",
+            "✅ *Recebemos seu pedido #20.*\nA casa vai conferir e avisar por aqui.\n🕐 Previsão: entre 12h40 e 13h.\n\n💳 *Chave Pix*\n\npix@cantinadavila.exemplo\n\nPara copiar só a chave, mande *chave*.\nCantina da Vila, R$ 27,00\nMande o comprovante nesta conversa.\n\nNÃO É DOCUMENTO FISCAL",
             textoRecebido(20, c.diz("1").fechado, c.loja),
         )
     }
@@ -47,39 +46,39 @@ class FalasDoFechamentoTest {
         c.habitual = Habitual(Recebimento.ENTREGA, Pagamento.DINHEIRO, comTroco = true, bairroId = "jardim", endereco = "Rua Ipê, 45, casa 2")
         c.faz("Pizza", "Grande", "1 3", "Sem borda", "Tirar ingrediente", "Cebola", "Pedir mais", "Bebidas", "Cerveja", "Tenho 18", "1")
         assertEquals(
-            "*Igual à última vez?*\nEntregar: Rua Ipê, 45, casa 2, Jardim América, R$ 6,00\nPagar: dinheiro, com troco\n\n1 Sim\n2 Mudar entrega\n3 Mudar pagamento\n4 Voltar\n0 Menu principal",
+            "🔁 *Igual à última vez?*\n\n📍 Entregar: Rua Ipê, 45, casa 2, Jardim América · R$ 6,00\n💵 Pagar: dinheiro, com troco\n\n*1*  Sim\n*2*  Mudar entrega\n*3*  Mudar pagamento\n\n*4*  Voltar\n*0*  Menu principal",
             c.faz("Fechar").texto,
         )
-        assertEquals("*Troco para quanto?*\nTotal: R$ 73,00, com a entrega\nExemplo: 100. Ou mande *voltar*.", c.diz("1").texto)
+        assertEquals("💵 *Troco para quanto?*\n\n*Total: R$ 73,00*\n_com a entrega_\n\nExemplo: 100. Ou mande *voltar*.", c.diz("1").texto)
         val resumo = c.diz("100").texto
-        assertTrue(resumo, resumo.startsWith("*Confira seu pedido*\n1x Pizza grande: metade calabresa SEM cebola, metade frango com catupiry"))
-        assertTrue(resumo, resumo.endsWith("1x Cerveja 600 ml\nEntrega: Rua Ipê, 45, casa 2, Jardim América\nDinheiro, troco para R$ 100,00\n\n*Total: R$ 73,00, com a entrega de R$ 6,00*\nPrevisão: 40 a 60 min\n\n$opcoesDoResumo"))
-        assertEquals("*Escreva sua observação.*\nEla não muda o preço. Mudou de ideia? Mande *voltar*.", c.diz("2").texto)
-        assertTrue(c.diz("cortar em 12 pedaços").texto.contains("\nObservação: cortar em 12 pedaços\n\n*Total: R$ 73,00"))
+        assertTrue(resumo, resumo.startsWith("📋 *Confira seu pedido*\n\n*1x Pizza grande*\n_Metade calabresa SEM cebola, metade frango com catupiry_"))
+        assertTrue(resumo, resumo.endsWith("*1x Cerveja 600 ml*\n\n📍 Rua Ipê, 45, casa 2, Jardim América\n💵 Dinheiro, troco para R$ 100,00\n🕐 Previsão: 40 a 60 min\n\n*Total: R$ 73,00*\n_com a entrega de R$ 6,00_\n\n$opcoesDoResumo"))
+        assertEquals("📝 *Escreva sua observação.*\n\nEla não muda o preço. Mudou de ideia? Mande *voltar*.", c.diz("2").texto)
+        assertTrue(c.diz("cortar em 12 pedaços").texto.contains("\nObservação: cortar em 12 pedaços\n\n*Total: R$ 73,00*"))
         assertEquals(
-            "*Recebemos seu pedido #31.*\nA casa vai conferir e avisar por aqui.\nPrevisão: entre 12h40 e 13h.\nTenha um documento com foto na entrega.\n\nNÃO É DOCUMENTO FISCAL",
+            "✅ *Recebemos seu pedido #31.*\nA casa vai conferir e avisar por aqui.\n🕐 Previsão: entre 12h40 e 13h.\nTenha um documento com foto na entrega.\n\nNÃO É DOCUMENTO FISCAL",
             textoRecebido(31, c.diz("1").fechado, c.loja),
         )
     }
 
     @Test fun retirada() {
         val c = marmitaPronta().faz("Fechar", "Retirar", "Dinheiro, sem")
-        assertEquals("*Confira seu pedido*\n1x Marmita M: frango grelhado, arroz, feijão, salada\nRetirar em: Rua do Mercado, 10\nDinheiro, sem troco\n\n*Total: R$ 22,00*\nPrevisão: 20 a 30 min\n\n$opcoesDoResumo", c.texto)
+        assertEquals("📋 *Confira seu pedido*\n\n*1x Marmita M*\n_Frango grelhado, arroz, feijão, salada_\n\n📍 Retirar em: Rua do Mercado, 10\n💵 Dinheiro, sem troco\n🕐 Previsão: 20 a 30 min\n\n*Total: R$ 22,00*\n\n$opcoesDoResumo", c.texto)
     }
 
     @Test fun entregaQueAindaNaoComecou() {
         val turnos = listOf(Turno("t", marmita().cardapios.single().id, 5, 480, 690, 900))
         val c = Fechando(marmita(), "2026-12-25T09:00:00", turnos).comeca().faz("Marmita", "M,", "Frango", "1 2 4", "Fechar", "Retirar", "Pix")
-        assertTrue(c.texto, c.texto.contains("\nPrevisão: entre 11h30 e 12h\n"))
+        assertTrue(c.texto, c.texto.contains("\n🕐 Previsão: entre 11h30 e 12h\n"))
         val f = c.diz("1").fechado
         assertEquals("a promessa gravada é a mesma do resumo", hora("2026-12-25T11:30:00") to hora("2026-12-25T12:00:00"), f.previsaoDe to f.previsaoAte)
-        assertTrue(textoRecebido(1, f, c.loja).contains("\nPrevisão: entre 11h30 e 12h.\n"))
+        assertTrue(textoRecebido(1, f, c.loja).contains("\n🕐 Previsão: entre 11h30 e 12h.\n"))
     }
 
     @Test fun entregaGratis() {
         val c = marmitaPronta().casa { l -> l.copy(bairros = listOf(Bairro("centro", "Centro", 0))) }.faz("Fechar", "Entregar")
         assertEquals(listOf("Centro, entrega grátis", "Voltar"), c.opcoes)
-        assertTrue(c.faz("Centro", "Rua das Flores, 120", "Está certo", "Pix").texto.contains("*Total: R$ 22,00, com entrega grátis*"))
+        assertTrue(c.faz("Centro", "Rua das Flores, 120", "Está certo", "Pix").texto.contains("*Total: R$ 22,00*\n_com entrega grátis_"))
     }
 
     @Test fun muitosBairrosEmPaginas() {

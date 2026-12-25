@@ -27,11 +27,20 @@ object TextosDaCasa {
     const val SEM_ULTIMO = "Ainda não tenho um pedido seu para repetir."
     const val SEM_PEDIDO = "Você não tem pedido em andamento."
     const val NAO_APAGUEI = "Pronto, não apaguei nada."
-    const val APAGAR = "*Apagar seus dados?*\nVamos apagar seu nome, telefone e endereço do cadastro desta conversa. Os pedidos ficam no histórico da casa sem o seu nome.\n1 Sim, apagar\n2 Não\n0 Menu principal"
-    private const val MENU = "1 Fazer pedido\n2 Repetir o último\n3 Meu pedido\n4 Falar com a casa\n5 Apagar meus dados"
+    const val QUAL_NOME = "*Qual é o seu nome?*"
+    private val OPCOES_DE_APAGAR = listOf("Sim, apagar", "Não")
+    val APAGAR = "*Apagar seus dados?*\n\nVamos apagar seu nome, telefone e endereço do cadastro desta conversa. Os pedidos ficam no histórico da casa sem o seu nome.\n\n" +
+        OPCOES_DE_APAGAR.mapIndexed { i, o -> Estilo.opcao(i + 1, o) }.joinToString("\n") + "\n\n" + Estilo.menuPrincipal()
+    private val DO_MENU = listOf("Fazer pedido" to Estilo.CARDAPIO, "Repetir o último" to Estilo.DE_NOVO, "Meu pedido" to Estilo.PEDIDO, "Falar com a casa" to Estilo.CONVERSA, "Apagar meus dados" to null)
+    private val MENU = DO_MENU.mapIndexed { i, (texto, emoji) -> Estilo.opcao(i + 1, texto, emoji) }.joinToString("\n")
+    private val MENU_SEM_ENFEITE = Estilo.semEnfeite(MENU)
 
     /** Quantas opções o menu tem. A 2 aparece sempre: as boas-vindas prometem o número 5 para apagar os dados. */
     const val OPCOES_DO_MENU = 5
+
+    /** O número da linha que ele copiou do menu, ou de "Apagar seus dados?". `null`: não é cópia. */
+    fun copiaDoMenu(escrito: String): Int? = numeroDaCopia(escrito, DO_MENU.map { it.first })
+    fun copiaDeApagar(escrito: String): Int? = numeroDaCopia(escrito, OPCOES_DE_APAGAR)
 
     /** [resposta]: a dúvida que ele mandou na primeira mensagem ("entrega no Centro?") não fica sem resposta. */
     fun boasVindas(casa: String, resposta: String? = null, temEntrega: Boolean = true, temRetirada: Boolean = true): String {
@@ -39,32 +48,37 @@ object TextosDaCasa {
         val uso = if (temEntrega) "Usamos seu nome, endereço e telefone só para a entrega, feita pela casa ou pelo entregador dela."
             else (if (temRetirada) "Por enquanto, os pedidos são só para retirar na casa. " else "") +
                 "Usamos seu nome e telefone só para o seu pedido, e o endereço só se ele for para entrega, feita pela casa ou pelo entregador dela."
-        return "Olá! Aqui é o atendimento automático ${daCasa(casa)}.\n\n${resposta?.let { "$it\n\n" }.orEmpty()}$uso Para apagar, use o número 5 do menu.\n\n*Qual é o seu nome?*"
+        return Estilo.titulo("Olá! Que bom ter você aqui.", Estilo.OLA) + "\nEste é o atendimento automático ${daCasa(casa)}.\n\n${resposta?.let { "$it\n\n" }.orEmpty()}" +
+            "${Estilo.PRIVACIDADE} _$uso Para apagar, use o número 5 do menu._\n\n$QUAL_NOME"
     }
 
     /** Quem escreve o pedido inteiro acha que ele foi anotado. O resumo sempre oferece a observação, na entrega e na retirada. */
     const val NAO_ANOTEI = "Ainda não anotei o que você escreveu: aqui o pedido é pelos números. Recado para a casa, como *sem cebola*, vai no fim, antes de confirmar."
 
-    fun ola(nome: String) = "Olá, ${limpo(nome)}!"
+    fun ola(nome: String) = "${Estilo.OLA} Olá, *${limpo(nome)}*!"
+
+    /** [fala] sem o "Olá, Ana!" de cima: a notícia de um cancelamento entra no lugar dele. */
+    fun semOla(fala: String, nome: String): String = if (fala.startsWith(ola(nome))) fala.removePrefix(ola(nome)).trimStart('\n') else fala
 
     private const val GUARDADOS = "Os itens que você escolheu estão guardados: mande 1 para continuar."
     fun menu(nome: String, avisos: List<String> = emptyList(), guardado: Boolean = false): String {
         // "Pedido" aqui se confundiria com o que já foi para a casa, ou com "Você não tem pedido em andamento", logo acima.
         val guarda = if (guardado) listOf(GUARDADOS) else emptyList()
-        if (avisos.isEmpty()) return (listOf(ola(nome)) + guarda + MENU).joinToString("\n")
-        return (avisos + "" + (if (guardado) guarda + "" else guarda) + MENU).joinToString("\n")
+        return (listOf(if (avisos.isEmpty()) ola(nome) else avisos.joinToString("\n")) + guarda + MENU).joinToString("\n\n")
     }
 
-    /** O menu sem aviso em cima, ou só com [ainda], que não conta nada que ele precise ler. Só este pode dar lugar a outra resposta: "Pronto, cancelei" ou a situação do pedido o cliente precisa ler. */
-    fun soMenu(fala: String): Boolean = fala == MENU || fala == "$GUARDADOS\n$MENU" || (fala.startsWith("Olá, ") || fala.startsWith(ainda(true)) || fala.startsWith(ainda(false))) && fala.endsWith(MENU)
+    /** O menu sem aviso em cima, ou só com [ainda], que não conta nada que ele precise ler. Só este pode dar lugar a outra resposta: "Pronto, cancelei" ou a situação do pedido o cliente precisa ler. O enfeite não conta: o que está na fila pode ter saído de outra versão do aplicativo. */
+    fun soMenu(fala: String): Boolean = Estilo.semEnfeite(fala).let { f ->
+        f == MENU_SEM_ENFEITE || f == "$GUARDADOS\n$MENU_SEM_ENFEITE" || (f.startsWith("Olá, ") || f.startsWith(ainda(true)) || f.startsWith(ainda(false))) && f.endsWith(MENU_SEM_ENFEITE)
+    }
 
     /** A fala traz as opções do menu, com ou sem aviso em cima. */
-    fun trazOMenu(fala: String): Boolean = MENU in fala
+    fun trazOMenu(fala: String): Boolean = MENU_SEM_ENFEITE in Estilo.semEnfeite(fala)
 
     /** Em cima do menu de quem mandou "2" antes de ele chegar. [temAlgo]: itens guardados ou pedido com a casa, e "não anotei nada" seria falso. */
     fun ainda(temAlgo: Boolean) = (if (temAlgo) "" else "Ainda não anotei nada. ") + "Escolha pelo número daqui:"
 
-    fun prazer(nome: String) = "Prazer, ${limpo(nome)}!"
+    fun prazer(nome: String) = "Prazer, *${limpo(nome)}*! ${Estilo.PRAZER}"
 
     /** [numero] `null`: há mais de um em andamento, e o robô não sabe a qual ele quer acrescentar. */
     fun outroAberto(numero: Int?) = if (numero == null) "Você já tem pedidos em andamento. Este será outro pedido, separado. Para acrescentar algo em um deles, mande *falar com a casa*."
@@ -84,7 +98,8 @@ object TextosDaCasa {
     fun avisei(numero: Int?) = if (numero == null) "Avisei a casa para ler sua mensagem." else "Avisei a casa sobre o pedido #$numero."
 
     /** Quem pergunta o valor do Pix: a chave fica sozinha na linha, para copiar. */
-    fun valorDoPix(numero: Int, totalCents: Long, loja: LojaNoTurno, dividido: Boolean = false) = "*Pix do pedido #$numero*\n${loja.pixChave}\n${titularEValor(totalCents, loja, dividido)}\n" +
+    fun valorDoPix(numero: Int, totalCents: Long, loja: LojaNoTurno, dividido: Boolean = false) =
+        Estilo.titulo("Pix do pedido #$numero", Estilo.PAGAR) + "\n\n${loja.pixChave}\n\n${titularEValor(totalCents, loja, dividido)}\n" +
         "Se você já pagou, não precisa pagar de novo.\nMande o comprovante nesta conversa."
 
     /** Embaixo da chave Pix: em nome de quem e quanto. Com a conta dividida, o total no Pix cobraria também a parte em dinheiro. [totalCents] `null`: ele escolheu outra forma, e o total ali pareceria o valor do Pix. */
@@ -186,14 +201,17 @@ object TextosDaCasa {
 
     /** Pediu a chave com outro pedido guardado no Pix, ainda por confirmar: diz de quem é a chave, e que o guardado não foi enviado. */
     fun chaveComOutroGuardado(numeros: List<Int>, chave: String) =
-        (numeros.singleOrNull()?.let { chaveDoPedido(listOf(it), chave) } ?: "*Chave Pix dos pedidos que você já confirmou:* ${chave.trim()}") +
-            "\nO pedido que você estava montando ainda não foi enviado."
+        (numeros.singleOrNull()?.let { chaveDoPedido(listOf(it), chave) } ?: chaveSozinha("Chave Pix dos pedidos que você já confirmou:", chave)) +
+            "\n\nO pedido que você estava montando ainda não foi enviado."
 
-    /** Para quem monta outro pedido: na mesma linha, porque uma chave que é número pareceria uma opção da tela de baixo. */
+    /** Para quem monta outro pedido. A chave que é número não se confunde com as opções da tela de baixo, que têm o número em negrito e o nome. */
     fun chaveDoPedido(numeros: List<Int>, chave: String): String {
         val quais = numeros.map { "#$it" }
-        return "*Chave Pix " + (if (quais.size == 1) "do pedido ${quais.single()}" else "dos pedidos ${quais.dropLast(1).joinToString(", ")} e ${quais.last()}") + ":* ${chave.trim()}"
+        return chaveSozinha("Chave Pix " + (if (quais.size == 1) "do pedido ${quais.single()}" else "dos pedidos ${quais.dropLast(1).joinToString(", ")} e ${quais.last()}") + ":", chave)
     }
+
+    /** Sozinha na linha e sem enfeite: é para copiar. */
+    private fun chaveSozinha(titulo: String, chave: String) = Estilo.titulo(titulo, Estilo.PAGAR) + "\n\n" + chave.trim()
 
     /** "Já paguei" no meio de outro pedido. [numero] nulo: há mais de um no Pix. */
     fun avisouDoPix(numero: Int?, naObservacao: Boolean) = "Avisei a casa para conferir o Pix${numero?.let { " do pedido #$it" }.orEmpty()}." +
@@ -236,9 +254,10 @@ object TextosDaCasa {
                 listOf("Estamos fechados agora.", "$prefixo${dia(quando, loja, loja.casa.voltaMarcada)} a partir das ${hora(quando, loja.casa.fuso)}")
             }
         }
-        val linhas = if (pedidoNaCasa && emDia) listOf(avisos.first().replace(PARADA_OU_FECHADA, PEDIDO_CONTINUA)) + avisos.drop(1) else avisos
+        val linhas = (if (pedidoNaCasa && emDia) listOf(avisos.first().replace(PARADA_OU_FECHADA, PEDIDO_CONTINUA)) + avisos.drop(1) else avisos)
+            .let { listOf(Estilo.comEmoji(Estilo.HORA, it.first())) + it.drop(1) }
         val guarda = if (guardado) listOf(if (pedidoNaCasa) MONTANDO_GUARDADO else "Seu pedido está guardado por 2 horas.") else emptyList()
-        return (listOfNotNull(saudacao) + linhas + guarda).joinToString("\n")
+        return saudacao?.let { it.trimEnd() + "\n\n" }.orEmpty() + (linhas + guarda).joinToString("\n")
     }
 
     /** Aberta e sem nada à venda: diz o que ainda abre hoje, se abrir. */
@@ -273,7 +292,7 @@ object TextosDaCasa {
             primeira.endsWith("a") || primeira == "lanchonete" -> "da"
             else -> "de"
         }
-        return "$liga ${limpo(nome)}"
+        return "$liga *${limpo(nome)}*"
     }
 }
 

@@ -22,13 +22,13 @@ class NomeDaPerguntaTest {
     /** A única resposta de uma pergunta só, na cozinha e no resumo. */
     private fun sai(pergunta: String, resposta: String, preco: Long = 0L, max: Int = 1): Pair<String, String> {
         val l = linha(marmitaCom(Triple(pergunta, max, listOf(resposta to preco, "Outra coisa" to preco))), listOf(0))
-        return preparoDaLinha(l).last().texto to linhasDoResumo(listOf(l)).single().substringAfter("feijão, ")
+        return preparoDaLinha(l).last().texto to resumoSimples(listOf(l)).single().substringAfter("feijão, ")
     }
 
     @Test fun simENaoSaemComONomeDaPergunta() {
         val l = linha(marmitaCom(simOuNao("Quer talher?"), simOuNao("Com farofa?")), listOf(0), listOf(1))
         assertEquals(listOf("Frango grelhado", "Arroz, feijão", "Quer talher: sim", "Com farofa: não"), preparoDaLinha(l).map { it.texto })
-        assertEquals(listOf("1x Marmita M: frango grelhado, arroz, feijão, Quer talher: sim, Com farofa: não"), linhasDoResumo(listOf(l)))
+        assertEquals(listOf("1x Marmita M: frango grelhado, arroz, feijão, Quer talher: sim, Com farofa: não"), resumoSimples(listOf(l)))
         assertEquals("Frango grelhado. Arroz, feijão. Quer talher: sim. Com farofa: não.", detalheDaLinha(l))
     }
 

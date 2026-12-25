@@ -5,9 +5,9 @@ import java.time.Instant
 /** O texto e as opções de cada tela do fechamento, iguais às telas aprovadas 06 e 07. Não decide nada. */
 internal class TelasDoFechamento(private val loja: LojaNoTurno) {
     /** "Igual à última vez?" e o resumo já dizem os itens. Nas outras perguntas, quem vem do Repetir os lê em cima. */
-    fun desenhar(p: Pedido, habitual: Habitual?): Desenho = tela(p, habitual).let {
+    fun desenhar(p: Pedido, habitual: Habitual?): Desenho = tela(p, habitual).copy(emoji = EMOJI_DA_PARTE[p.parte]).let {
         if (!p.veioDoRepetir || p.parte == Parte.IGUAL || p.parte == Parte.RESUMO) it
-        else it.copy(topo = (listOf("*Repetindo seu último pedido:*") + linhasDoRepetido(p.montagem.carrinho)).joinToString("\n"))
+        else it.copy(topo = (listOf(Estilo.titulo("Repetindo seu último pedido:", Estilo.DE_NOVO), "") + linhasDoRepetido(p.montagem.carrinho)).joinToString("\n"))
     }
 
     private fun tela(p: Pedido, habitual: Habitual?): Desenho = when (p.parte) {
@@ -28,13 +28,13 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
             listOf(Opcao("endereco:certo", "Está certo"), Opcao("endereco:corrigir", "Corrigir o endereço")) +
                 (if (loja.bairros.size > 1) listOf(Opcao("endereco:bairro", "Mudar o bairro")) else emptyList()),
             titulo = "Confira o endereço. Está certo?",
-            corpo = listOf(limpo(p.endereco!!), bairro(p.bairroId)!!.let { "${limpo(it.nome)}, ${taxa(it.taxaCents)}" }) +
+            corpo = listOf(limpo(p.endereco!!), bairro(p.bairroId)!!.let { Estilo.comPreco("${limpo(it.nome)}, ${taxa(it.taxaCents)}") }) +
                 (if (p.endereco.none { it.isDigit() } && !p.temLocalizacao) listOf("Faltou o número da casa? Mande 2 para corrigir.") else emptyList()) +
                 (if (pareceEndereco(p.endereco)) emptyList() else listOf(TextosDaCasa.NAO_PARECE_ENDERECO)) + "",
         )
         Parte.PAGAMENTO -> pagamento(p)
         // A resposta é digitada: ensina a palavra que volta às formas de pagamento.
-        Parte.TROCO -> Desenho(titulo = "Troco para quanto?", corpo = total(p) + "Exemplo: ${notaAcima(p)}. Ou mande *voltar*.", rodape = false)
+        Parte.TROCO -> Desenho(titulo = "Troco para quanto?", corpo = total(p).let { if (it.isEmpty()) it else it + "" } + "Exemplo: ${notaAcima(p)}. Ou mande *voltar*.", rodape = false)
         Parte.OBSERVACAO -> Desenho(
             titulo = "Escreva sua observação.",
             corpo = listOf("Ela não muda o preço. Mudou de ideia? Mande *voltar*.") + (if (p.observacao.isEmpty()) emptyList() else listOf("Recado de agora: \"${limpo(p.observacao)}\". O que você escrever entra junto. Para apagar, mande 1.")),
@@ -55,7 +55,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
 
     /** Quem veio de "Repetir o último" ainda não leu a comida: sem ela, o "sim" é às cegas, e a saída para o carrinho precisa ter nome. */
     private fun igual(p: Pedido, h: Habitual): Desenho {
-        val onde = if (h.recebimento == Recebimento.RETIRADA) "Retirar no local" else bairro(h.bairroId)!!.let { "Entregar: ${limpo(h.endereco!!)}, ${limpo(it.nome)}, ${taxa(it.taxaCents)}" }
+        val onde = if (h.recebimento == Recebimento.RETIRADA) "Retirar no local" else bairro(h.bairroId)!!.let { Estilo.comPreco("Entregar: ${limpo(h.endereco!!)}, ${limpo(it.nome)}, ${taxa(it.taxaCents)}") }
         val como = when (h.pagamento) {
             Pagamento.PIX -> "Pix"
             Pagamento.CARTAO -> "cartão"
@@ -63,7 +63,8 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         }
         return Desenho(
             listOfNotNull(Opcao("igual:sim", "Sim"), Opcao("igual:entrega", "Mudar entrega").takeUnless { soRetira }, Opcao("igual:pagamento", "Mudar pagamento").takeUnless { soUmPagamento }, Opcao(VOLTAR, if (p.veioDoRepetir) "Mudar o pedido" else "Voltar")),
-            titulo = "Igual à última vez?", corpo = (if (p.veioDoRepetir) linhasDoRepetido(p.montagem.carrinho) else emptyList()) + listOf(onde, "Pagar: $como", ""),
+            titulo = "Igual à última vez?", corpo = (if (p.veioDoRepetir) linhasDoRepetido(p.montagem.carrinho) + "" else emptyList()) +
+                listOf(Estilo.comEmoji(Estilo.LUGAR, onde), Estilo.comEmoji(emojiDe(h.pagamento), "Pagar: $como")),
         )
     }
 
@@ -86,16 +87,16 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
     /** Quem paga em dinheiro precisa do valor antes de dizer se quer troco, e a taxa ficou lá atrás, na lista de bairros. */
     private fun total(p: Pedido): List<String> {
         val itens = subtotal(p.montagem.carrinho) ?: return emptyList()
-        if (p.recebimento != Recebimento.ENTREGA) return listOf("Total: ${reais(itens)}")
+        if (p.recebimento != Recebimento.ENTREGA) return Estilo.total("Total", itens)
         val taxa = bairro(p.bairroId)?.taxaCents ?: return emptyList()
-        return listOf(if (taxa == 0L) "Total: ${reais(itens)}, com entrega grátis" else "Total: ${reais(itens + taxa)}, com a entrega")
+        return Estilo.total("Total", itens + taxa, if (taxa == 0L) "com entrega grátis" else "com a entrega")
     }
 
     private fun resumo(p: Pedido): Desenho {
         val visto = p.visto!!
         val b = bairro(p.bairroId)
         val onde = when (p.recebimento!!) {
-            Recebimento.ENTREGA -> "Entrega: ${limpo(p.endereco!!)}, ${limpo(b!!.nome)}"
+            Recebimento.ENTREGA -> "${limpo(p.endereco!!)}, ${limpo(b!!.nome)}"
             Recebimento.RETIRADA -> if (loja.enderecoDaCasa.isBlank()) "Retirar no local" else "Retirar em: ${limpo(loja.enderecoDaCasa)}"
         }
         val como = if (divideAConta(p)) "Pagamento dividido, como está na observação." else when (p.pagamento!!) {
@@ -105,9 +106,9 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         }
         val total = when {
             p.recebimento == Recebimento.RETIRADA -> ""
-            visto.taxaCents == 0L -> ", com entrega grátis"
+            visto.taxaCents == 0L -> "com entrega grátis"
             // O valor à vista: a taxa pode ter mudado depois de ele escolher o bairro.
-            else -> ", com a entrega de ${reais(visto.taxaCents)}"
+            else -> "com a entrega de ${reais(visto.taxaCents)}"
         }
         val opcoes = listOfNotNull(
             Opcao("confirmar", "Confirmar"), Opcao("observacao", "Escrever uma observação"), Opcao("itens", "Mudar o pedido"), when {
@@ -123,10 +124,13 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
             titulo = "Confira seu pedido",
             topo = observacaoVeioJunto(p.comoVeio, numeroDoRecado).takeIf { p.observacao.isNotEmpty() && p.observacao == p.observacaoTrazida },
             lembrete = lembreteDaFrase(p, numeroDoRecado),
-            corpo = linhas + listOf(onde, como) + (if (p.observacao.isEmpty()) emptyList() else listOf("Observação: ${limpo(p.observacao)}")) +
-                listOf("", "*Total: ${reais(visto.totalCents)}$total*", "Previsão: ${previsaoEmTexto(p)}", ""),
+            corpo = linhas + "" + listOf(Estilo.comEmoji(Estilo.LUGAR, onde), Estilo.comEmoji(emojiDe(p.pagamento!!.takeUnless { divideAConta(p) }), como), Estilo.comEmoji(Estilo.HORA, "Previsão: ${previsaoEmTexto(p)}")) +
+                (if (p.observacao.isEmpty()) emptyList() else listOf("Observação: ${limpo(p.observacao)}")) + "" + Estilo.total("Total", visto.totalCents, total),
         )
-        return com(linhasDoResumo(p.montagem.carrinho, tetoDasLinhas(com(emptyList()).fala(emptyList()))))
+        val semLinhas = com(emptyList()); val linhas = linhasDoResumo(p.montagem.carrinho, tetoDasLinhas(semLinhas.fala(emptyList())))
+        // O recado de cima já alonga a tela: com ele, só um item leva o detalhe na linha de baixo.
+        val cabem = if (semLinhas.topo == null && semLinhas.lembrete == null) DETALHE_EMBAIXO else DETALHE_EMBAIXO - 1
+        return com(escritas(linhas, embaixo = linhas.count { it.detalhe.isNotEmpty() } <= cabem))
     }
 
     fun previsaoDe(p: Pedido): Pair<Instant, Instant> {
@@ -149,6 +153,8 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
             else -> "${prazo.minMin} a ${prazo.maxMin} min"
         }
     }
+
+    private fun emojiDe(p: Pagamento?): String = if (p == Pagamento.DINHEIRO) Estilo.DINHEIRO else Estilo.PAGAR
 
     // ---- Avisos
 
@@ -194,6 +200,11 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
     fun taxaMudou(b: Bairro?, taxa: Long) = if (b == null) "" else "Entrega para ${limpo(b.nome)}: ${taxa(taxa)}."
 
     companion object {
+        private val EMOJI_DA_PARTE = mapOf(
+            Parte.IGUAL to Estilo.DE_NOVO, Parte.RECEBER to Estilo.ENTREGA, Parte.BAIRRO to Estilo.ONDE, Parte.ENDERECO to Estilo.ONDE, Parte.CONFERE_ENDERECO to Estilo.ONDE,
+            Parte.PAGAMENTO to Estilo.PAGAR, Parte.TROCO to Estilo.DINHEIRO, Parte.OBSERVACAO to Estilo.ESCREVER, Parte.RESUMO to Estilo.CONFIRA,
+        )
+
         const val SEM_BAIRRO = "A casa não está mais entregando nesse bairro."
         const val BAIRRO_NA_LISTA = "Não achei esse bairro. Se ele não aparece na lista, escolha \"Outro bairro\"."
         const val BAIRRO_FORA = "Não achei esse bairro na lista. Se o seu não aparece, mande 0 e depois 4 para falar com a casa."
@@ -241,15 +252,15 @@ fun textoRecebido(numero: Int, f: PedidoFechado, loja: LojaNoTurno): String = te
 
 /** [parteNoPix]: escolheu dinheiro ou cartão e pôs uma parte no Pix ([poeParteNoPix]). Sem a chave aqui, ele teria de pedir. */
 fun textoRecebido(numero: Int, conferirIdade: Boolean, recebimento: Recebimento, pagamento: Pagamento, totalCents: Long, previsaoDe: Instant?, previsaoAte: Instant?, loja: LojaNoTurno, dividido: Boolean = false, parteNoPix: Boolean = false): String = buildList<String> {
-    add("*Recebemos seu pedido #$numero.*")
+    add(Estilo.titulo("Recebemos seu pedido #$numero.", Estilo.CERTO))
     add("A casa vai conferir e avisar por aqui.")
     // A promessa gravada: se o prazo mudou depois do resumo, é aqui que o cliente fica sabendo.
-    previsaoAte?.let { add("Previsão: ${faixa(previsaoDe, it, loja.casa.fuso)}.") }
+    previsaoAte?.let { add(Estilo.comEmoji(Estilo.HORA, "Previsão: ${faixa(previsaoDe, it, loja.casa.fuso)}.")) }
     if (conferirIdade) add("Tenha um documento com foto na ${if (recebimento == Recebimento.ENTREGA) "entrega" else "retirada"}.")
     add("")
     val soParte = parteNoPix && pagamento != Pagamento.PIX && Pagamento.PIX in loja.pagamentos && loja.pixChave.isNotBlank()
     if (pagamento == Pagamento.PIX || soParte) {
-        addAll(listOf("*Chave Pix*", loja.pixChave, "Para copiar só a chave, mande *chave*.", TextosDaCasa.titularEValor(totalCents.takeUnless { soParte }, loja, dividido || soParte), "Mande o comprovante nesta conversa.", ""))
+        addAll(listOf(Estilo.titulo("Chave Pix", Estilo.PAGAR), "", loja.pixChave, "", "Para copiar só a chave, mande *chave*.", TextosDaCasa.titularEValor(totalCents.takeUnless { soParte }, loja, dividido || soParte), "Mande o comprovante nesta conversa.", ""))
     }
     add("NÃO É DOCUMENTO FISCAL")
 }.joinToString("\n")

@@ -15,48 +15,48 @@ class VoltarEscritoTest {
         // Quantas unidades (1 item sem contagem de peças)
         val um = Conversa(esfirras()).comeca().escolhe("Carne")
         assertEquals(Tela.QUANTAS, um.m.tela)
-        assertEquals("*Carne: quantas unidades?*\n\nMande um número de 1 a $QUANTIDADE_MAXIMA, ou *voltar*.\n0 Menu principal", um.texto)
+        assertEquals("*Carne: quantas unidades?*\n\nMande um número de 1 a $QUANTIDADE_MAXIMA, ou *voltar*.\n\n*0*  Menu principal", um.texto)
 
         // Quantas vezes (1 item cujo nome já conta peças)
         val sushi = esfirras().item("carne") { it.copy(nome = "Sushi, 4 unidades", precoCents = 1_800) }
         val porcao = Conversa(sushi).comeca().escolhe("Sushi")
         assertEquals(Tela.QUANTAS, porcao.m.tela)
         assertEquals(
-            "*Sushi, 4 unidades: quantas vezes?*\n\nCada vez é: *Sushi, 4 unidades*, R$ 18,00.\nMande um número de 1 a $QUANTIDADE_MAXIMA, ou *voltar*.\n0 Menu principal",
+            "*Sushi, 4 unidades: quantas vezes?*\n\nCada vez é: *Sushi, 4 unidades*, R$ 18,00.\nMande um número de 1 a $QUANTIDADE_MAXIMA, ou *voltar*.\n\n*0*  Menu principal",
             porcao.texto,
         )
 
         // Mudar quantidade pelo carrinho (usa a mesma função quantasDe)
         val mudar = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("M,").escolhe("Frango").diz("1 2 4").escolhe("Mudar quantidade")
         assertEquals(Tela.QUANTIDADE, mudar.m.tela)
-        assertEquals("*Marmita M: quantas unidades?*\n\nMande um número de 1 a $QUANTIDADE_MAXIMA, ou *voltar*.\n0 Menu principal", mudar.texto)
+        assertEquals("🍱 *Marmita M: quantas unidades?*\n\nMande um número de 1 a $QUANTIDADE_MAXIMA, ou *voltar*.\n\n*0*  Menu principal", mudar.texto)
 
         // Quantas de cada (2+ itens)
         val varios = Conversa(esfirras()).comeca().escolhe("Carne", "Queijo")
         assertEquals(Tela.QUANTAS, varios.m.tela)
-        assertEquals("*Quantas de cada, nesta ordem?*\nCarne, Queijo\n\nExemplo: 3 2. Ou mande *voltar*.\n0 Menu principal", varios.texto)
+        assertEquals("*Quantas de cada, nesta ordem?*\n\nCarne, Queijo\n\nExemplo: 3 2. Ou mande *voltar*.\n\n*0*  Menu principal", varios.texto)
 
         // Troco
         val troco = marmitaPronta().faz("Fechar", "Retirar", "Dinheiro, com")
         assertEquals(Parte.TROCO, troco.parte)
-        assertEquals("*Troco para quanto?*\nTotal: R$ 22,00\nExemplo: 100. Ou mande *voltar*.", troco.texto)
+        assertEquals("💵 *Troco para quanto?*\n\n*Total: R$ 22,00*\n\nExemplo: 100. Ou mande *voltar*.", troco.texto)
 
         // Endereço (normal, com localização, outro bairro e outro bairro com localização)
         val end = marmitaPronta().faz("Fechar", "Entregar", "Centro")
         assertEquals(Parte.ENDERECO, end.parte)
-        assertEquals("*Rua, número e um ponto de referência?*\nOu mande *voltar*.", end.texto)
+        assertEquals("🏠 *Rua, número e um ponto de referência?*\n\nOu mande *voltar*.", end.texto)
 
         val loc = marmitaPronta().localiza().faz("Fechar", "Entregar", "Centro")
         assertEquals(Parte.ENDERECO, loc.parte)
-        assertEquals("*Qual é o número e um ponto de referência?*\nOu mande *voltar*.", loc.texto)
+        assertEquals("🏠 *Qual é o número e um ponto de referência?*\n\nOu mande *voltar*.", loc.texto)
 
         val outro = marmitaPronta().casa { it.copy(bairros = listOf(Bairro(OUTRO_BAIRRO, "Outro bairro", 900))) }.faz("Fechar", "Entregar", "Outro bairro")
         assertEquals(Parte.ENDERECO, outro.parte)
-        assertEquals("*Rua, número, bairro e um ponto de referência?*\nOu mande *voltar*.", outro.texto)
+        assertEquals("🏠 *Rua, número, bairro e um ponto de referência?*\n\nOu mande *voltar*.", outro.texto)
 
         val outroLoc = marmitaPronta().casa { it.copy(bairros = listOf(Bairro(OUTRO_BAIRRO, "Outro bairro", 900))) }.localiza().faz("Fechar", "Entregar", "Outro bairro")
         assertEquals(Parte.ENDERECO, outroLoc.parte)
-        assertEquals("*Qual é o bairro, o número e um ponto de referência?*\nOu mande *voltar*.", outroLoc.texto)
+        assertEquals("🏠 *Qual é o bairro, o número e um ponto de referência?*\n\nOu mande *voltar*.", outroLoc.texto)
 
         // As três telas que só passam a aceitar a palavra não ganham texto novo, e tela sem volta não ensina voltar.
         assertFalse("carrinho não escreve voltar", marmitaPronta().texto.contains("voltar", ignoreCase = true))

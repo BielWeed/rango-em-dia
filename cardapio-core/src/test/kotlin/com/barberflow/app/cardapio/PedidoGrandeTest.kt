@@ -24,7 +24,7 @@ class PedidoGrandeTest {
 
         assertTrue("${saida.length} letras", saida.length <= MAX_MENSAGEM)
         assertTrue(saida, "*Total" in saida)
-        assertTrue(saida, "0 Menu principal" in saida)
+        assertTrue(saida, "*0*  Menu principal" in saida)
         val mostrados = avisos.count { it in saida }
         assertTrue("deve mostrar os primeiros e deixar alguns de fora: $mostrados", mostrados in 1..11)
         assertEquals(avisos.take(mostrados), avisos.filter { it in saida })
@@ -38,7 +38,7 @@ class PedidoGrandeTest {
         assertTrue(umDeFora, "A".repeat(45) in umDeFora)
         assertFalse(umDeFora, "B".repeat(45) in umDeFora)
         assertTrue(umDeFora, "E mais 1 aviso." in umDeFora)
-        assertTrue(umDeFora, "0 Menu principal" in umDeFora)
+        assertTrue(umDeFora, "*0*  Menu principal" in umDeFora)
     }
 
     @Test fun piorCasoCadastravelDoResumoSemAvisosCabeNaMensagem() {
@@ -64,8 +64,8 @@ class PedidoGrandeTest {
         assertEquals(Parte.RESUMO, c.parte)
         assertTrue("${c.texto.length} letras", c.texto.length <= MAX_MENSAGEM)
         assertTrue(c.texto, "*Total" in c.texto)
-        assertTrue(c.texto, "0 Menu principal" in c.texto)
-        assertEquals(MAX_LINHAS, c.texto.lines().count { it.startsWith("${QUANTIDADE_MAXIMA}x ") })
+        assertTrue(c.texto, "*0*  Menu principal" in c.texto)
+        assertEquals(MAX_LINHAS, c.texto.lines().count { it.startsWith("*${QUANTIDADE_MAXIMA}x ") })
     }
 
     // ---- B: linhasDoResumo com SEM primeiro ao cortar e busca sem degrau brusco; pedido pequeno idêntico a hoje
@@ -87,7 +87,7 @@ class PedidoGrandeTest {
             "c",
             Escolhas(mapOf("esc" to (1..5).map { "esc.o$it" }), semIngredientes = setOf("item/cebola")),
         )!!
-        val quinze = linhasDoResumo(List(15) { linha })
+        val quinze = resumoSimples(List(15) { linha })
 
         assertEquals(15, quinze.size)
         assertTrue("${quinze.sumOf { it.length + 1 }}", quinze.sumOf { it.length + 1 } <= 3_000)
@@ -103,7 +103,7 @@ class PedidoGrandeTest {
             "c",
             Escolhas(mapOf("esc" to (1..5).map { "esc.o$it" }), semIngredientes = setOf("esc.o5/cebola")),
         )!!
-        val quinzeOpcao = linhasDoResumo(List(15) { linhaOpcao })
+        val quinzeOpcao = resumoSimples(List(15) { linhaOpcao })
         assertEquals("SEM cebola da opção também não some", 15, quinzeOpcao.count { "SEM cebola" in it })
 
         // Pedido pequeno, que não precisa cortar, sai idêntico a hoje (SEM na posição original).
@@ -111,11 +111,11 @@ class PedidoGrandeTest {
             .escolhe("Colocar adicionais").diz("1").pronto()
             .escolhe("Tirar ingrediente").escolhe("Cebola")
             .diz("1").carrinho
-        assertEquals(listOf("1x X-salada: com bacon a mais, SEM cebola"), linhasDoResumo(xis))
+        assertEquals(listOf("1x X-salada: com bacon a mais, SEM cebola"), resumoSimples(xis))
 
         val marmitaBife = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("M,").escolhe("Bife").escolhe("Arroz")
             .escolhe("Tirar ingrediente").diz("1").carrinho
-        assertEquals(listOf("1x Marmita M: bife acebolado SEM cebola, arroz"), linhasDoResumo(marmitaBife))
+        assertEquals(listOf("1x Marmita M: bife acebolado SEM cebola, arroz"), resumoSimples(marmitaBife))
     }
 
     @Test fun detalheCurtoCortadoMostraOSemPrimeiro() {
