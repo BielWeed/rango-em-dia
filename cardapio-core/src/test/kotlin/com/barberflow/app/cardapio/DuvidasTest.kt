@@ -67,7 +67,7 @@ class DuvidasTest {
 
     @Test fun pagarNaHoraNaoEPagarDepois() {
         for (d in listOf(
-            "posso pagar depois que chegar?", "posso pagar na entrega?", "qual a conta para o pix?", "qual a conta da empresa pra fazer o pix?", "posso pagar no cartao?", "pago depois da entrega", "quero pra amanha e pago no pix",
+            "posso pagar depois na entrega?", "pagar so depois quando o motoboy chegar", "posso pagar depois, quando receber?", "pago agora ou depois?", "posso pagar depois que chegar?", "posso pagar na entrega?", "qual a conta para o pix?", "qual a conta da empresa pra fazer o pix?", "posso pagar no cartao?", "pago depois da entrega", "quero pra amanha e pago no pix",
             "ja paguei", "vou pagar no pix", "poe mais uma coca na conta", "fecha a conta", "quanto deu a conta?", "voces entregam ate o fim do mes?", "pagar a segunda marmita no pix", "pago no pix, chega depois de que horas?", "marca o endereco",
             "e depois?", "sexta voces abrem?", "metade no pix e metade em dinheiro", "depois de pagar quanto demora?",
         )) assertFalse(d, falaDePagarDepois(d))

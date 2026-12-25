@@ -23,8 +23,14 @@ private fun ehDepois(t: List<String>, i: Int): Boolean = when (t[i]) {
  * Quer pagar depois: fiado, na conta, no fim do mês, "pago sexta"? O cadastro só diz as formas de pagar, e "Aceitamos dinheiro" para quem
  * perguntou do fiado é um sim que ninguém deu. Quem sabe é a casa.
  */
-fun falaDePagarDepois(dito: String): Boolean = trechosDe(dito).any { t ->
-    t.any { it == "fiado" || it == "fiada" } || naConta(t) || noFimDoMes(t) || t.indices.any { i -> t[i] in PAGA && t.getOrNull(i - 1) !in JA_PAGOU && pagaDepois(t, i) }
+fun falaDePagarDepois(dito: String): Boolean = trechosDe(dito).let { trechos -> trechos.any { t ->
+    t.any { it == "fiado" || it == "fiada" } || naConta(t) || noFimDoMes(t) || trechos.none(::naEntrega) && t.indices.any { i -> t[i] in PAGA && t.getOrNull(i - 1) !in JA_PAGOU && pagaDepois(t, i) }
+} }
+
+/** "Pagar depois, na entrega", "quando o motoboy chegar", "agora ou depois?": é pagar na hora, como sempre. */
+private fun naEntrega(t: List<String>): Boolean = ("agora" in t && "ou" in t) || t.indices.any { i ->
+    (t[i] == "na" && t.getOrNull(i + 1) == "entrega") ||
+        (t[i] == "quando" && (i + 1..i + LONGE).any { n -> t.getOrNull(n).orEmpty().let { it.startsWith("cheg") || it.startsWith("receb") || it.startsWith("entreg") } })
 }
 
 private fun pagaDepois(t: List<String>, i: Int): Boolean {
