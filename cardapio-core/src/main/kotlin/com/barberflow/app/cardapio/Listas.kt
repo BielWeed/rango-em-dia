@@ -20,6 +20,9 @@ internal const val INGREDIENTE = "ingrediente"
 internal const val REPETIR = "repetir"
 internal const val ASSIM = "assim"
 
+/** A tela mostra "Pronto, pode seguir": ali "pronto", "sim" e "certo" respondem a ela, e a mais ninguém. */
+val Montagem.esperaPronto: Boolean get() = PRONTO in mostrados || ASSIM in mostrados
+
 /** Escolha única tem páginas deste tamanho. Resposta com vários números sai sempre com a lista inteira (§4.3). */
 internal const val POR_PAGINA = 10
 /** Até este tanto de linhas, o carrinho inteiro aparece com o detalhe de cada uma. */

@@ -65,10 +65,10 @@ private fun ehUmaNota(palavras: List<String>, i: Int): Boolean = palavras[i] == 
 private fun formaEm(palavras: List<String>, i: Int): Pagamento? = PALAVRA_DE_PAGAR[palavras[i]].takeIf { palavras[i] != "especie" || palavras.getOrNull(i - 1).let { it == "em" || it == "com" } }
 
 /** As formas que não são a [escolhido] e que o recado cita, fora o que claramente não é pagar com elas. */
-private fun outrasFormas(trechos: List<List<String>>, escolhido: Pagamento): Set<Pagamento> = trechos.flatMap { palavras ->
+private fun outrasFormas(trechos: List<List<String>>, escolhido: Pagamento): Set<Pagamento> = temParteDaConta(trechos).let { temParte -> trechos.flatMap { palavras ->
     val duvida = "ou" in palavras && palavras.all { it in SO_A_DUVIDA || it in PALAVRA_DE_PAGAR } && palavras.indices.any { formaEm(palavras, it) == escolhido }
-    if (duvida) emptyList() else palavras.indices.mapNotNull { i -> (formaEm(palavras, i) ?: OUTRA_PALAVRA_DE_PAGAR[palavras[i]] ?: Pagamento.DINHEIRO.takeIf { ehUmaNota(palavras, i) })?.takeIf { it != escolhido && !claramenteNao(palavras, i) } }
-}.toSet()
+    if (duvida) emptyList() else palavras.indices.mapNotNull { i -> (formaEm(palavras, i) ?: OUTRA_PALAVRA_DE_PAGAR[palavras[i]] ?: Pagamento.DINHEIRO.takeIf { ehUmaNota(palavras, i) })?.takeIf { it != escolhido && !claramenteNao(palavras, i, temParte) } }
+} }.toSet()
 
 private fun chegaOuRecebe(palavra: String?): Boolean = palavra.orEmpty().let { it.startsWith("cheg") || it.startsWith("receb") || it.startsWith("entreg") }
 /** Começa em [i] o "na porta", "no portão", "ao receber", "na hora da entrega", "assim que o motoboy chegar", "pro motoboy" ou "com o motoboy". "Na hora" só no fim: "na hora do almoço" é outra coisa. */
@@ -88,12 +88,31 @@ private val JA_FEZ = setOf("ja", "fiz", "fizemos", "feito", "foi")
 private val COMIDA_OU_LUGAR = palavrasDe("comida salada arroz feijao carne frango cima baixo frente tras fora dentro")
 private fun ehDaComida(palavras: List<String>, i: Int): Boolean = palavras.getOrNull(i + 1) in setOf("de", "da", "do") && palavras.getOrNull(i + 2) in COMIDA_OU_LUGAR
 
+private fun temParteDaConta(trechos: List<List<String>>): Boolean = trechos.any { t -> t.indices.any { t[it] in PARTE_DA_CONTA && !ehDaComida(t, it) } }
+
 /** "Já fiz o pagamento", "pagamento feito". "O pagamento da Maria não foi" ainda falta, e em "já fiz o meu e o pagamento da Maria é na entrega" o "fiz" é do outro. */
 private fun pagamentoFeito(palavras: List<String>, i: Int): Boolean = (i - 3..i + 3).any { palavras.getOrNull(it) in JA_FEZ } && "nao" !in palavras
 
-/** "O pagamento ainda não foi feito, vai ser na entrega": a vírgula separa quem falta pagar do lugar. */
-private fun faltaPagarNaPorta(trechos: List<List<String>>): Boolean = trechos.any { t -> "pagamento" in t && "nao" in t && t.any { it in JA_FEZ } } &&
+/** "O pagamento ainda não foi feito, vai ser na entrega", "não consegui fazer o pix, vai ser na entrega": a vírgula separa quem falta pagar do lugar. */
+private fun faltaPagarNaPorta(trechos: List<List<String>>): Boolean = trechos.any { t -> ("pagamento" in t && "nao" in t) || pixPorFazer(t) || naoConseguiuPagar(t) } &&
     trechos.any { t -> t.indices.any { ehNaPorta(t, it) || ehComOEntregador(t, it) } }
+
+/** "Não consegui pagar", "não estou conseguindo fazer o pix". */
+private fun naoConseguiuPagar(palavras: List<String>): Boolean {
+    val consegui = palavras.indexOfFirst { it.startsWith("conseg") }
+    return consegui > 0 && (consegui - 3 until consegui).any { palavras.getOrNull(it) == "nao" } && palavras.drop(consegui).any { it == "pagar" || it == "pix" }
+}
+
+/** "Não consegui mandar o pix", "o pix não deu certo", "o pix ainda não foi", "o pix deu erro". Em "paguei no pix não toca o interfone", o "não" é de outra coisa. */
+private fun pixPorFazer(palavras: List<String>): Boolean = palavras.indices.any { i ->
+    if (palavras[i] != "pix") return@any false
+    var j = i - 1
+    while (j >= 0 && palavras[j] in ENTRE_NAO_E_O_PIX) j--
+    val depois = palavras.subList(i + 1, minOf(i + 5, palavras.size)).filter { it != "ainda" }
+    palavras.getOrNull(j) == "nao" || (depois.firstOrNull() == "nao" && depois.getOrNull(1) in PIX_QUE_FALHOU) || depois.take(3).any { it in DEU_ERRO }
+}
+private val DEU_ERRO = setOf("erro", "problema", "falhou", "recusou", "travou")
+private val ENTRE_NAO_E_O_PIX = ENTRE_NAO_E_A_FORMA + palavrasDe("mandar mandei enviar enviei transferir passar passei fiz fizemos deu pra para")
 
 /** Quem ainda vai pagar. "Paguei" e "já fiz o pagamento" não são; "o pagamento é na entrega" e "paguei a minha" são. */
 private fun aindaVaiPagar(palavras: List<String>, i: Int): Boolean = palavras[i] in COBRA ||
@@ -140,14 +159,15 @@ private fun comEleSePaga(palavras: List<String>, i: Int, alguemPaga: () -> Boole
 /** "Já fiz o pix do outro": é de outro pedido. "Do outro lado", "da outra metade" e o que mais vier depois continuam dividindo. */
 private fun ehDoOutroPedido(palavras: List<String>, i: Int): Boolean = palavras.getOrNull(i + 1) == "do" && palavras.getOrNull(i + 2) == "outro" &&
     (i - 3 until i).any { palavras.getOrNull(it) in FIZ_O_PIX } && palavras.getOrNull(i + 3).let { it == null || it in DEPOIS_DO_OUTRO }
-private val FIZ_O_PIX = setOf("ja", "fiz", "fizemos", "mandei")
-private val DEPOIS_DO_OUTRO = setOf("pedido", "e", "eu", "sou", "tenho", "to", "estou")
+private val FIZ_O_PIX = palavrasDe("ja fiz fizemos mandei paguei pagamos transferi enviei passei")
+private val DEPOIS_DO_OUTRO = palavrasDe("pedido e eu sou tenho to estou sem")
 
-private fun claramenteNao(palavras: List<String>, i: Int): Boolean {
+/** [temParte]: em "paguei o pix do outro, o resto na entrega", o outro é a outra pessoa, e a conta é deste. */
+private fun claramenteNao(palavras: List<String>, i: Int, temParte: Boolean): Boolean {
     fun antesDe(pula: Set<String>): Int { var j = i - 1; while (j >= 0 && palavras[j] in pula) j--; return j }
     val nao = antesDe(ENTRE_NAO_E_A_FORMA)
     val troco = antesDe(ENTRE_O_TROCO_E_A_FORMA)
-    return naoEDoPagamento(palavras, i) || ehDoOutroPedido(palavras, i) || palavras.getOrNull(i - 1) == "sem" ||
+    return naoEDoPagamento(palavras, i) || (!temParte && ehDoOutroPedido(palavras, i)) || palavras.getOrNull(i - 1) == "sem" ||
         ((palavras.getOrNull(nao) == "nao" || palavras.getOrNull(nao) == "nem") && palavras.getOrNull(nao - 1) !in DEPENDE) ||
         emVezDe(palavras, antesDe(ENTRE_VEZ_E_A_FORMA)) ||
         (palavras.getOrNull(troco) in E_OUTRA_COISA && palavras.getOrNull(troco - 1) != "sem")
@@ -167,8 +187,56 @@ fun pagamentoDividido(recado: String, escolhido: Pagamento?): Set<Pagamento> {
     val trechos = trechosDoPagamento(recado)
     val outras = outrasFormas(trechos, escolhido) + vale
     // A escolhida entra sempre: quem escolheu Pix já recebeu a chave, e o banco precisa ser conferido.
-    val naPorta = escolhido == Pagamento.PIX && (trechos.any(::alguemPagaNaPorta) || faltaPagarNaPorta(trechos))
-    return if (ditas.isEmpty() && outras.isEmpty() && !naPorta) emptySet() else ditas + outras + escolhido
+    return if (ditas.isEmpty() && outras.isEmpty() && !naPorta(trechos, escolhido)) emptySet() else ditas + outras + escolhido
+}
+
+/** Só quem escolheu Pix paga antes: aí, pagar na porta já é outra forma. */
+private fun naPorta(trechos: List<List<String>>, escolhido: Pagamento): Boolean = escolhido == Pagamento.PIX && (trechos.any(::alguemPagaNaPorta) || faltaPagarNaPorta(trechos))
+
+/**
+ * "Já paguei metade, a Maria paga o resto na entrega", com outro pedido no Pix: além do que foi pago, diz como [escolhido], o de agora, se paga.
+ * "Já paguei no pix o outro" só conta do outro: a divisão tem de vir de uma parte, da porta ou do que ele disse fora do "já paguei".
+ */
+fun divideEstePedido(escrito: String, escolhido: Pagamento?): Boolean {
+    if (escolhido == null || pagamentoDividido(escrito, escolhido).isEmpty()) return false
+    val trechos = trechosDoPagamento(escrito)
+    return temParteDaConta(trechos) || naPorta(trechos, escolhido) ||
+        pagamentoDividido(trechos.filterNot { t -> t.any { it in FIZ_O_PIX } }.joinToString(", ") { it.joinToString(" ") }, escolhido).isNotEmpty()
+}
+
+/**
+ * Quem escolheu dinheiro ou cartão põe mesmo uma parte no Pix: "metade no pix", "20 no pix", "o resto da Maria no pix". Só citar o Pix ("era pra ser no
+ * pix mas vai em dinheiro") divide na dúvida, mas não basta para mandar a chave: ela chamaria para o Pix quem vai pagar em dinheiro. O que já foi pago,
+ * o que volta para ele e o Pix que não foi também não: "ontem paguei 35 no pix", "levo 100, manda o resto no pix", "o pix de 40 não foi".
+ */
+fun poeParteNoPix(recado: String, escolhido: Pagamento): Boolean {
+    if (escolhido == Pagamento.PIX || Pagamento.PIX !in pagamentoDividido(recado, escolhido) || !divideEstePedido(recado, escolhido)) return false
+    val trechos = trechosDoPagamento(recado)
+    val temParte = temParteDaConta(trechos)
+    return trechos.any { t ->
+        t.none { it != "ja" && it in FIZ_O_PIX } && !NAO_VEM_POR_PIX.containsMatchIn(CARTAO_QUE_FALHOU.replace(t.joinToString(" "), " ")) && t.indices.any { i ->
+            (formaEm(t, i) ?: OUTRA_PALAVRA_DE_PAGAR[t[i]]) == Pagamento.PIX && !claramenteNao(t, i, temParte) && (temParteDaConta(listOf(t)) || quantiaNoPix(t, i))
+        }
+    }
+}
+
+/** Quem manda é a casa ("no meu pix" é para receber), o Pix falhou ou foi em outro dia. "Me manda a chave" e "me passa o pix que eu pago metade" são ele querendo pagar. */
+private val NAO_VEM_POR_PIX = Regex(
+    "\\b(?:devolv\\w*|estorn\\w*|me (?:mand|pass)(?:a|am|e|em)(?! (?:[ao] )?(?:chave|qr|codigo|pix que (?:eu )?(?:pago|mando)))|mand(?:a|am|e|em) (?:o )?(?:resto|restante)" +
+        "|(?:voces?|vcs?) (?:me )?(?:faz|fazem|mandam?|passam?)|nao (?:foi|deu|caiu|passou|funcionou|entrou|abriu|consegui\\w*(?! sacar))|(?:deu )?erro|falhou|recusou|travou" +
+        "|volta (?:o )?(?:resto|restante|\\d+)|[dn]a (?:ultima|outra) vez|(?:semana|mes) passad[ao]|(?:ante)?ontem|outro dia|(?:no|pro|(?:pra|para) o) meu pix)\\b",
+)
+/** "Metade no pix porque o cartão não passou": quem falhou foi o cartão, e o Pix está combinado. Em "40 no pix não passou vai no cartão" foi o Pix. */
+private val CARTAO_QUE_FALHOU = Regex("\\bcartao (?:nao (?:passou|foi|deu|funcionou)|deu (?:erro|problema)|falhou|recusou)\\b|\\bnao (?:passou|consegui\\w*) (?:(?:no|o|na|meu) ){0,2}cartao\\b")
+
+/** "20 reais no pix", "2 no pix", "pix 20". Em "troco de 20 no pix" o número é o troco, e em "minha chave pix 34 99999" é a chave dele. */
+private fun quantiaNoPix(palavras: List<String>, i: Int): Boolean {
+    fun quantia(j: Int) = palavras.getOrNull(j).orEmpty().let { DINHEIRO_DITO.matches(it) || NUMERO_DITO.matches(it) }
+    var antes = i - 1
+    while (antes >= 0 && palavras[antes] in LIGA) antes--
+    var depois = i + 1
+    while (palavras.getOrNull(depois) == "de") depois++
+    return (quantia(antes) && !eNota(palavras, antes)) || (palavras.getOrNull(i - 1) != "chave" && quantia(depois) && palavras.getOrNull(depois + 1)?.firstOrNull()?.isDigit() != true)
 }
 
 /** "Metade no pix": diz que é uma parte, e não só o nome de duas formas ("aceita pix e cartão?"). */
@@ -194,11 +262,13 @@ internal fun formasDitas(recado: String, escolhido: Pagamento?): FormasDitas {
     val pagas = mutableListOf<String>()
     var comParte = false
     var deAlguem = false
-    for (palavras in trechosDoPagamento(recado)) {
+    val trechos = trechosDoPagamento(recado)
+    val temParte = temParteDaConta(trechos)
+    for (palavras in trechos) {
         if (trocoDeAlguem(palavras) || cadaUmPaga(palavras)) deAlguem = true
         for ((i, palavra) in palavras.withIndex()) {
             val forma = formaEm(palavras, i) ?: continue
-            if (claramenteNao(palavras, i)) continue
+            if (claramenteNao(palavras, i, temParte)) continue
             var j = i - 1
             while (j >= 0 && palavras[j] in LIGA) j--
             val antes = palavras.getOrNull(j)

@@ -73,6 +73,8 @@ data class OrderTurnContext(
     val pixCancelado: Order? = null,
     /** O último que a casa cancelou há menos de um dia, em qualquer pagamento e mesmo com outro pedido depois. */
     val ultimoCancelado: Order? = null,
+    /** Cancelados que ele ainda não sabe: a notícia vai em cima da primeira resposta, uma vez. */
+    val porContar: List<Order> = emptyList(),
     /** true quando mais um erro seguido fecha o limite anti-laço do processador: o restaurante já entrega à casa com DESISTI. */
     val ultimoErro: Boolean = false,
 ) {

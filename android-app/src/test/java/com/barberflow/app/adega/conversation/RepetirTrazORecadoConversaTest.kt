@@ -107,6 +107,14 @@ class RepetirTrazORecadoConversaTest {
 
     @Test fun peloMenuEPorEscritoORecadoChegaAoResumoEACozinhaSemChamarACasa() = chegaACozinhaSemChamarACasa(camarao)
 
+    /** O recado que volta com o Repetir também divide a conta: quem entrega não lê que não há o que cobrar. */
+    @Test fun oRepetirTrazAContaDividida() {
+        val recado = "a Maria paga na entrega"; jaPediu(recado); diz("oi", "Repetir o último", "Sim")
+        assertEquals(Parte.RESUMO, s.pedido.parte); assertTrue(fala, "Pagamento dividido, como está na observação.\nObservação: $recado" in fala)
+        diz("Confirmar"); assertEquals(recado, ultimo().order.observacao)
+        val entregador = OrderMessages.courierText(ultimo(), false, SampleRestaurante.FUSO); assertFalse(entregador, "R$ 0,00" in entregador); assertTrue(entregador, recado in entregador)
+    }
+
     @Test fun oQueORoboNaoReconheceComoSaudeChegaIgual() {
         assertFalse(ALERGIA_DITA.containsMatchIn(normalizeCommand(naoReconhecida)) || falaDeRestricao(normalizeCommand(naoReconhecida)))
         chegaACozinhaSemChamarACasa(naoReconhecida)

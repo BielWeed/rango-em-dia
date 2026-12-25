@@ -4,6 +4,8 @@ import com.barberflow.app.cardapio.Pagamento.CARTAO
 import com.barberflow.app.cardapio.Pagamento.DINHEIRO
 import com.barberflow.app.cardapio.Pagamento.PIX
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Quando o recado divide a conta. As frases são de quem pede para a firma, e a segunda lista é do que NÃO pode virar divisão. */
@@ -47,6 +49,10 @@ class PagamentoDivididoTest {
             "cobra a Maria na porta" to PIX, "pode cobrar na entrega" to PIX, "a Maria paga no portão" to PIX, "a Maria paga na portaria" to PIX, "a Maria paga na hora" to PIX, "a Maria paga na chegada" to PIX, "a Maria paga no ato" to PIX, "o resto assim que chegar" to PIX,
             "já fiz o pix da outra metade" to DINHEIRO, "já fiz o pix do outro valor" to DINHEIRO, "já fiz o pix, sou alérgica a camarão" to DINHEIRO,
             "o pagamento da Maria não foi, é na entrega" to PIX, "o pagamento da Maria não foi é na entrega" to PIX, "o pagamento ainda não foi feito, vai ser na entrega" to PIX, "o pagamento ainda não foi feito vai ser na entrega" to PIX, "já fiz o meu pagamento e o pagamento da Maria é na entrega" to PIX, "já fiz o meu pagamento, e o pagamento da Maria é na entrega" to PIX, "não fiz o pagamento ainda é na entrega" to PIX,
+            "não consegui fazer o pagamento, vai ser na entrega" to PIX, "o pagamento não deu certo, vai ser na entrega" to PIX, "o pagamento não passou, é na entrega" to PIX, "não consegui fazer o pix, vai ser na entrega" to PIX,
+            "o pix não deu certo, vai ser na entrega" to PIX, "não consegui mandar o pix vai ser na entrega" to PIX, "paguei o pix da outra metade" to DINHEIRO,
+            "não consegui pagar, vai ser na entrega" to PIX, "o pix deu erro, vai ser na entrega" to PIX, "o pix ainda não foi, vai na entrega" to PIX, "não estou conseguindo fazer o pix, vai ser na entrega" to PIX,
+            "paguei o pix do outro, o resto na entrega" to DINHEIRO, "já paguei o pix do outro, metade em dinheiro" to DINHEIRO,
             "a Maria paga assim que o motoboy chegar" to PIX, "o resto assim que vocês chegarem" to PIX, "o resto assim que o motoboy chegar" to PIX,
             "vinte e cinco na entrega" to PIX, "trinta e dois reais na porta" to PIX, "cinco reais na entrega" to PIX, "duzentos na entrega" to PIX, "cento e vinte e cinco na entrega" to PIX, "doze reais na entrega" to PIX, "um real na entrega" to PIX,
             "o pagamento é na entrega" to PIX, "metade agora e o resto ao receber" to PIX, "metade no portão, o resto eu acerto na porta" to PIX,
@@ -67,6 +73,9 @@ class PagamentoDivididoTest {
             "em vez de dinheiro vai no pix" to PIX, "no lugar do cartão, pix" to PIX, "ao invés de dinheiro pago no pix" to PIX,
             "posso pagar depois, na entrega?" to PIX, "posso pagar depois na entrega?" to PIX, "pago no pix e me liga quando chegar" to PIX, "já paguei, avisa quando chegar" to PIX, "metade frango metade carne e me liga quando chegar" to PIX, "deixar na portaria na entrega" to PIX,
             "já fiz o pix do outro sou alérgica a camarão" to DINHEIRO, "já fiz o pix do outro pedido e sou alérgica a camarão" to DINHEIRO,
+            "paguei o pix do outro, sou alérgica a camarão" to DINHEIRO, "pagamos o pix do outro" to DINHEIRO, "transferi o pix do outro" to DINHEIRO, "enviei o pix do outro" to DINHEIRO, "passei o pix do outro" to DINHEIRO, "já fiz o pix do outro sem cebola nesse" to DINHEIRO,
+            "paguei no pix não toca o interfone deixa na portaria" to PIX, "já fiz o pix, não toca o interfone, deixa na portaria" to PIX,
+            "já fiz o pix do outro, sem a parte de cima da salada" to DINHEIRO, "não precisa pagar nada, deixa na portaria" to PIX, "não consegui abrir o portão, deixa na portaria" to PIX,
             "pagamento feito me avisa quando chegar" to PIX, "o pagamento já foi feito deixa na portaria" to PIX, "me liga assim que o motoboy chegar" to PIX, "me avisem assim que vocês chegarem" to PIX,
             "apto vinte e cinco na portaria" to PIX, "casa cento e vinte e cinco no portão" to PIX, "entregar às doze e trinta na portaria" to PIX, "deixa um na portaria" to PIX,
             "apto 20 na entrega principal" to PIX, "casa 20 na portaria" to PIX, "bloco 3 no portão" to PIX, "número 20 na porta azul" to PIX, "sala 20 na chegada" to PIX, "torre 2 na portaria" to PIX, "entregar às 12 na portaria" to PIX,
@@ -78,6 +87,18 @@ class PagamentoDivididoTest {
             "em vez de pix vou pagar em dinheiro" to DINHEIRO, "o pix não funcionou, vou pagar em dinheiro" to DINHEIRO, "não consegui fazer o pix, pago em dinheiro" to DINHEIRO, "pago em dinheiro e o troco pode mandar no pix" to DINHEIRO,
             "troco pra 100 em dinheiro" to DINHEIRO, "troco pra 50 reais em dinheiro" to DINHEIRO, "nota de 50 em dinheiro" to DINHEIRO, "2 em dinheiro" to DINHEIRO,
         )) assertEquals("$escolhida: $dito", emptySet<Pagamento>(), pagamentoDividido(dito, escolhida))
+    }
+
+    /** "Já paguei" com outro pedido no Pix: o que é do outro fica fora do papel, e o que diz como este se paga entra. */
+    @Test fun soDivideEstePedidoOQueFalaDele() {
+        for ((dito, escolhida) in listOf(
+            "já paguei metade, a Maria paga o resto na entrega" to PIX, "já paguei metade, a Maria paga em dinheiro" to PIX, "já paguei o outro, a Maria paga em dinheiro" to PIX, "já paguei o outro, esse eu pago na entrega" to PIX,
+            "já paguei o outro esse eu pago na entrega" to PIX, "já fiz metade no pix, o resto em dinheiro" to DINHEIRO,
+        )) assertEquals("$escolhida: $dito", true, divideEstePedido(dito, escolhida))
+        for ((dito, escolhida) in listOf(
+            "já paguei o outro" to PIX, "já paguei" to DINHEIRO, "já paguei no pix o outro" to DINHEIRO, "já paguei no pix o outro, esse é em dinheiro" to DINHEIRO, "já fiz o pix do outro, sem cebola" to DINHEIRO,
+            "já paguei o outro, sem cebola nesse" to PIX, "já paguei metade frango metade carne" to PIX, "já paguei o outro no pix, sem parte de cima da salada" to DINHEIRO, "já paguei metade, a Maria paga o resto na entrega" to null,
+        )) assertEquals("$escolhida: $dito", false, divideEstePedido(dito, escolhida))
     }
 
     @Test fun textoEnormeRespondeLogo() {
@@ -92,5 +113,31 @@ class PagamentoDivididoTest {
             "a Maria paga {F}", "20 reais {F}", "2 marmitex {F}", "a minha mãe vai pagar a dela {F}", "os outros pagam {F}", "já mandei 20 reais {F}", "sem cebola vou pagar {F}", "uma {F}", "o João quer {F}", "pago 30 {F}",
             "a de frango é {F}", "Maria {F}", "o pessoal da firma acerta {F}", "eu pago a minha {F} e o resto normal", "só a última {F}", "pode cobrar 15 {F}", "combinei com vocês 20 {F}", "{F} a do João", "a segunda marmita {F}", "R$ 43,50 {F}",
         )
+    }
+
+    /** A chave só vai sozinha para quem põe uma parte no Pix. Citar o Pix divide na dúvida, e quem quiser a chave pede. */
+    @Test fun soQuemPoeParteNoPixRecebeAChave() {
+        for (fala in listOf("metade no pix", "metade em dinheiro e a outra no pix", "o resto da Maria no pix", "20 no pix", "vinte reais no pix, o resto em dinheiro", "2 vão no pix e 2 em dinheiro", "pix 20 e o resto em dinheiro", "cada um paga no pix", "metade por transferência"))
+            for (escolhido in listOf(DINHEIRO, CARTAO)) { assertTrue("$escolhido: $fala", poeParteNoPix(fala, escolhido)); assertFalse("quem escolheu Pix já a recebe: $fala", poeParteNoPix(fala, PIX)) }
+        for (fala in listOf("", "sem cebola", "era pra ser no pix mas vai em dinheiro", "da outra vez paguei no pix", "minha chave pix é 34999990000, para o troco", "minha chave pix 34 99999 0000", "manda o troco de 20 no pix", "metade da salada sem tomate",
+            "já fiz o pix do outro", "não tenho pix, metade em dinheiro e metade no cartão")) assertFalse(fala, poeParteNoPix(fala, DINHEIRO))
+    }
+
+    /** Vai pagar tudo em dinheiro, e a chave o chamaria para o Pix: o que já foi pago, o troco e o Pix que não foi. */
+    @Test fun pixPassadoTrocoEPixQueFalhouNaoTrazemAChave() {
+        val semChave = listOf(
+            "da outra vez paguei 20 no pix", "ontem paguei 35 no pix", "ontem paguei 35 no pix, hoje vai em dinheiro", "vou pagar com 50, me devolve o resto no pix", "levo 100, manda o resto no pix",
+            "se faltar troco manda o resto no pix", "o pix de 40 não foi, vai em dinheiro", "nota de 100, o resto vocês fazem pix", "pago com 100, o resto me manda no pix", "tenho 100, o resto vocês me mandam no pix",
+            "da última vez foi metade no pix", "semana passada foi 20 no pix", "nota de 100, volta o resto no pix", "não consegui mandar os 40 no pix, vai em dinheiro", "metade no cartão pq o pix não passou",
+            "40 no pix não passou vai no cartão", "o pix de 40 não passou vai no cartão", "metade no pix não passou então no cartão", "20 no pix não consegui vai no cartão",
+            "nota de 100, o resto no meu pix", "nota de 100, o resto joga no meu pix", "nota de 100, o resto vai pro meu pix",
+            "outro dia foi metade no pix", "anteontem foi 20 no pix", "mês passado foi 20 no pix",
+        )
+        val comChave = listOf("metade no pix", "20 no pix", "metade no pix, me manda a chave", "me manda a chave que pago metade no pix", "20 no pix, não esquece o talher",
+            "me passa o pix que eu pago metade", "metade no pix pq o cartão não passou", "20 no pix pq o cartão deu erro",
+            "metade no pix, não passou no cartão", "metade no pix pq não passou no meu cartão", "metade no pix pq não consegui sacar")
+        val saiu = listOf(DINHEIRO, CARTAO).flatMap { e -> semChave.filter { poeParteNoPix(it, e) }.map { "$e, a chave saiu: $it" } }
+        val faltou = comChave.filterNot { poeParteNoPix(it, DINHEIRO) }.map { "a chave faltou: $it" }
+        assertEquals("", (saiu + faltou).joinToString("\n"))
     }
 }

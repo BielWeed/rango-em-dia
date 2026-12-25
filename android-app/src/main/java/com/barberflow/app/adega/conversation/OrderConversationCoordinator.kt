@@ -2,12 +2,13 @@ package com.barberflow.app.adega.conversation
 
 import androidx.room.withTransaction
 import com.barberflow.app.adega.data.storeRegistered
+import com.barberflow.app.adega.data.toDomain
 import com.barberflow.app.adega.domain.AssuntoGrave
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.OrderRules
 import com.barberflow.app.adega.domain.OrderStatus
-import com.barberflow.app.adega.domain.PaymentMethod
+import com.barberflow.app.adega.domain.temParteNoPix
 import com.barberflow.app.cardapio.MAX_TEXTO
 import com.barberflow.app.cardapio.cabeNoRecado
 import com.barberflow.app.cardapio.Parte
@@ -281,7 +282,7 @@ class OrderConversationCoordinator(
 
         // "Manda a chave" de quem tem pedido no Pix: não é pedaço da rua, nem resposta à pergunta que ainda não saiu.
         val temPixAberto = restaurante && turn.mediaKind == MediaKind.TEXT && (pedeAChavePix(turn.body) || avisaQuePagou(normalizeCommand(turn.body))) &&
-            db.orders().openOrdersForClient(turn.clientId).any { it.paymentMethod == PaymentMethod.PIX.name && turn.now - it.createdAt < OpenOrderPolicy.OPEN_ORDER_WINDOW_MS }
+            db.orders().openOrdersForClient(turn.clientId).any { turn.now - it.createdAt < OpenOrderPolicy.OPEN_ORDER_WINDOW_MS && it.toDomain().temParteNoPix }
         val chaveDoAberto = temPixAberto && pedeAChavePix(turn.body)
         // "Já paguei" também não: a casa é avisada do Pix do outro, e a tela de agora volta.
         val pagouOAberto = temPixAberto && !chaveDoAberto
@@ -504,7 +505,7 @@ class OrderConversationCoordinator(
         val leva = aindaVale?.takeIf { !soAChave && outcome.step != OrderStep.HANDOFF && !outcome.apagou && it !in outcome.reply.orEmpty() }
         // "Cadê?" e logo "manda a chave": ela toma o lugar da situação que não saiu, mas o "se já fez o Pix, responda aqui" é dinheiro dele e vai junto.
         val pixPreso = pendingPrompt?.body?.takeIf { chaveDoAberto && outcome.step != OrderStep.HANDOFF && !outcome.apagou }?.let(TextosDaCasa::pixADevolverEm)
-        val reply = outcome.reply?.takeIf { it.isNotBlank() }?.let { if (leva == null) it else "$leva\n\n$it" }?.let { if (pixPreso == null || pixPreso in it) it else "$pixPreso\n\n$it" }
+        val reply = outcome.reply?.takeIf { it.isNotBlank() }?.let { r -> leva?.let { TextosDaCasa.semNoticiaRepetida(it, r) }?.let { "$it\n\n$r" } ?: r }?.let { r -> pixPreso?.takeIf { it !in r }?.let { TextosDaCasa.semNoticiaRepetida(it, r) }?.let { "$it\n\n$r" } ?: r }
         val outboxId = reply?.let { text ->
             val id = "$REPLY_ID_PREFIX${turn.eventId}"
             val deduplicationKey = when {

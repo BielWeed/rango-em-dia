@@ -9,6 +9,7 @@ import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.ResultadoDaGravacao
 import com.barberflow.app.adega.domain.formasDivididas
 import com.barberflow.app.adega.domain.pagamento
+import com.barberflow.app.adega.domain.temParteNoPix
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.EmPalavras
 import com.barberflow.app.cardapio.assuntoDaCasa
@@ -58,6 +59,7 @@ import com.barberflow.app.cardapio.pagouEQuerOutro
 import com.barberflow.app.cardapio.pedeParaMandar
 import com.barberflow.app.cardapio.pedidoEmFrase
 import com.barberflow.app.cardapio.perguntaDeHorario
+import com.barberflow.app.cardapio.poeParteNoPix
 import com.barberflow.app.cardapio.recadoDoPedido
 import com.barberflow.app.cardapio.recebimentoFalado
 import com.barberflow.app.cardapio.respostaDaCasa
@@ -89,13 +91,17 @@ import com.barberflow.app.cardapio.soVaiBuscar
 import com.barberflow.app.cardapio.temEntrega
 import com.barberflow.app.cardapio.texto
 import com.barberflow.app.cardapio.divideAConta
+import com.barberflow.app.cardapio.divideEstePedido
 import com.barberflow.app.cardapio.repartePagamento
 import com.barberflow.app.cardapio.textoRecebido
 import com.barberflow.app.cardapio.PALAVRAS_DE_LIGACAO
+import com.barberflow.app.cardapio.citaComida
+import com.barberflow.app.cardapio.esperaPronto
 import com.barberflow.app.cardapio.comoMarmita
 import com.barberflow.app.cardapio.dizQuePagou
 import com.barberflow.app.cardapio.falaEmPagar
 import com.barberflow.app.cardapio.compraClara
+import com.barberflow.app.cardapio.compraInteira
 import com.barberflow.app.cardapio.pedeOCardapio
 import com.barberflow.app.cardapio.pedeOutroPedido
 import com.barberflow.app.cardapio.perguntaOValor
@@ -119,16 +125,50 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     fun responder(antes: OrderConversationState, input: OrderInput, ctx: OrderTurnContext): OrderDecision {
         return when (val d = turno(antes, input, ctx)) {
-            is OrderDecision.Reply -> d.copy(next = naConta(d.next, ctx).copy(convidouPix = convidouPix(d, input)))
+            is OrderDecision.Reply -> comANoticia(antes, d, input, ctx).let { it.copy(next = naConta(it.next, ctx).copy(convidouPix = convidouPix(it, input))) }
             is OrderDecision.GravarPedido -> d.copy(state = d.state.copy(convidouPix = false))
             else -> d
         }
     }
 
-    /** Calado, ou respondendo só a chave da casa e o valor do outro pedido, o robô não tirou o convite da conversa: ele continua valendo. O número que não valeu também não o tira. */
+    /** Calado, ou respondendo só a chave da casa e o valor do outro pedido, o robô não tirou o convite da conversa: ele continua valendo. O número que não valeu também não o tira, nem abrir a lista. */
     private fun convidouPix(d: OrderDecision.Reply, input: OrderInput): Boolean =
-        if (d.reply == null || d.antesDoMenu || (input.mediaKind == MediaKind.TEXT && (pedeAChavePix(input.text) || perguntaOValor(normalizeCommand(input.text))) && d.next.convidouPix)) d.next.convidouPix
-        else TextosDaCasa.PIX_A_DEVOLVER in (d.reply as? OrderReply.Texto)?.corpo.orEmpty()
+        if (TextosDaCasa.PIX_A_DEVOLVER in (d.reply as? OrderReply.Texto)?.corpo.orEmpty()) true
+        else if (d.reply == null || d.antesDoMenu || semItemAinda(d.next) || (input.mediaKind == MediaKind.TEXT && (pedeAChavePix(input.text) || perguntaOValor(normalizeCommand(input.text))) && d.next.convidouPix)) d.next.convidouPix
+        else false
+
+    /**
+     * Quem só diz "oi" não sabe que a casa cancelou: o recado sai pelo aplicativo, e quem envia é ela. A notícia vai uma vez, em cima da primeira
+     * resposta. Fica para a próxima quando a mensagem chamou a casa ou fala de saúde, quando a tela é a de apagar os dados e quando a chave vai
+     * sozinha para copiar.
+     */
+    private fun comANoticia(antes: OrderConversationState, d: OrderDecision.Reply, input: OrderInput, ctx: OrderTurnContext): OrderDecision.Reply {
+        val texto = d.reply as? OrderReply.Texto ?: return d
+        val corpo = texto.corpo
+        val chamou = d.next.step == OrderStep.HANDOFF
+        if (ctx.porContar.isEmpty() || antes.step == OrderStep.HANDOFF || d.next.step == OrderStep.LGPD_CONFIRM || OrderEffect.EraseCustomer in d.effects || corpo == ctx.loja?.pixChave?.trim()) return d
+        if (falaDeAlergiaOuDoenca(input, ctx)) return d
+        if (chamou && !(input.mediaKind == MediaKind.TEXT && DIZ_QUE_ESPERA.containsMatchIn(normalizeCommand(input.text)))) return d
+        val noticia = noticia(ctx, corpo, comDevolucao = !chamou) ?: return d
+        return d.copy(reply = texto.copy(corpo = "$noticia\n\n${corpo.removePrefix(TextosDaCasa.ola(ctx.customer.name) + "\n")}"))
+    }
+
+    /** Alergia, "passei mal", ou comida com bicho: nada vai em cima da resposta. Toda fala de saúde nova entra aqui. */
+    private fun falaDeAlergiaOuDoenca(input: OrderInput, ctx: OrderTurnContext): Boolean {
+        val dito = normalizeCommand(semMarcaDeFoto(input.text))
+        val cardapio = ctx.loja?.casa?.cardapio
+        return falaDeAlergia(dito, cardapio) || adoeceu(dito, cardapio) || comidaFezMal(dito, cardapio)
+    }
+
+    /** `null`: [corpo] já conta todos. */
+    private fun noticia(ctx: OrderTurnContext, corpo: String = "", comDevolucao: Boolean = true): String? {
+        val faltam = ctx.porContar.filterNot { TextosDaCasa.contaOCancelado(corpo, it.orderNumber) }.ifEmpty { return null }
+        val continuam = emAndamento(ctx).filterNot { TextosDaCasa.citaOPedido(corpo, it.orderNumber) }.sortedBy { it.orderNumber }
+            .joinToString("") { " " + TextosDaCasa.outroContinua(it.orderNumber, comACasa = it.status != OrderStatus.OUT_FOR_DELIVERY) }
+        return faltam.sortedBy { it.orderNumber }.joinToString("\n\n") { o ->
+            listOfNotNull(TextosDaCasa.cancelado(o.orderNumber) + continuam.takeIf { o == faltam.maxBy { f -> f.orderNumber } }.orEmpty(), TextosDaCasa.PIX_A_DEVOLVER.takeIf { comDevolucao && o.temParteNoPix }).joinToString("\n")
+        }
+    }
 
     /** A conversa entra na conta quando o robô chega a oferecer o pedido: casa recebendo e nenhum pedido em andamento. */
     private fun naConta(s: OrderConversationState, ctx: OrderTurnContext): OrderConversationState {
@@ -156,7 +196,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             if (deAlergia || adoeceu(daLegenda, loja.casa.cardapio)) {
                 val r = if (deAlergia) alergia(aoChegar, legenda, ctx, loja) else doente(aoChegar, legenda, loja)
                 // Continua podendo ser o comprovante: quem confere o Pix precisa saber que chegou foto.
-                return if (pixDoComprovante(aoChegar, ctx) != null) r.somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT))) else r
+                return if (pixDoComprovante(aoChegar, ctx) != null) r.somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT))) else r.comOPixDoOutro(legenda, ctx)
             }
             // A foto é da tela de erro do banco, e não um comprovante.
             if (chaveComErro(daLegenda) && outroPix(ctx)) return pessoa(aoChegar, recadoDoPix(ctx))
@@ -188,6 +228,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val parado = s.step == OrderStep.START || noMenu || s.step == OrderStep.COMPLETE
         val cardapio = loja.casa.cardapio
         val pixADevolver = pixPorResponder(s, ctx)
+        // "Aguardo" de quem não sabe do cancelamento: ele espera uma comida que não vem. Com Pix a devolver, a casa também lê, como abaixo.
+        if (ctx.porContar.isNotEmpty() && pixADevolver == null && parado && s.pedido.montagem.carrinho.isEmpty() && soEspera(dito) && emAndamento(ctx).none { atrasado(it, loja) }) return menu(s, ctx, loja)
         if (cala(antes, s, input.text, dito, votos, acabouDeConfirmar, ctx, loja)) return OrderDecision.Reply(if (s.step == OrderStep.START) s else antes, reply = null)
         if (pixADevolver != null && (ehCortesia(dito, comSim = true) || DIZ_QUE_FEZ.matches(dito) || VOU_AGUARDAR.matches(dito))) return avisaDoPixADevolver(s, ctx)
         // "1" e logo "confirmar": é a mesma confirmação, e não um recado sobre o pedido.
@@ -277,7 +319,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     /** "Já paguei, quero fazer outro pedido": a casa confere o Pix sem que a conversa emudeça, e a compra abre como se ele só tivesse pedido. */
     private fun outroDepoisDePagar(antes: OrderConversationState, ctx: OrderTurnContext): OrderDecision {
         val compra = "quero fazer outro pedido"
-        return if (emAndamento(ctx).none { it.paymentMethod == PaymentMethod.PIX }) turno(antes, OrderInput(compra), ctx) else abreAvisando(antes, compra, ctx, TextosDaCasa.CASA_CONFERE_O_PIX, AttentionReason.PIX_RECEIPT)
+        return if (!outroPix(ctx)) turno(antes, OrderInput(compra), ctx) else abreAvisando(antes, compra, ctx, TextosDaCasa.CASA_CONFERE_O_PIX, AttentionReason.PIX_RECEIPT)
     }
 
     /** Responde à [compra] como se ele só tivesse dito isso, com [avisei] na frente, e avisa a casa. A conversa não para. */
@@ -346,7 +388,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val paraBuscar = emAndamento(ctx).firstOrNull { it.recebimento == Recebimento.RETIRADA }
         val passou = emAndamento(ctx).any { atrasado(it, loja) }
         val semCarrinho = s.pedido.montagem.carrinho.isEmpty()
-        val noPix = emAndamento(ctx).any { it.paymentMethod == PaymentMethod.PIX }
+        val noPix = outroPix(ctx)
         val falaDePagar = falaEmPagar(dito) || dizQuePagou(dito)
         val falaDoPix = noPix && falaEmPagar(dito)
         // As regras de cobrança e de compra falam de marmita: aqui o pastel, a esfirra e o açaí da casa viram uma. O resto lê como ele escreveu.
@@ -374,7 +416,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             entregue != null && queixaDoEntregador(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             // Ele ainda espera a comida: saber que foi cancelado vale mais do que "não entendi", a taxa ou o cardápio.
             aberto == null && ctx.cancelado != null && canceladoHaPouco(ctx.cancelado, ctx.now) && soPerguntaDoCancelado(dito) -> meuPedido(s, ctx, loja)
-            aberto == null && ctx.cancelado != null && respondeAoCancelamento(s, dito, ctx.cancelado, ctx.now) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
+            aberto == null && ctx.cancelado != null && respondeAoCancelamento(s, dito, ctx.cancelado, ctx.now, loja) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
             aberto == null -> if (entregue != null && (recadoDepoisDaEntrega(dito, loja) || ERA_OUTRA_CONTA.matches(dito))) pessoa(s, TextosDaCasa.PESSOA) else null
             // Num pedido no Pix, quem confere o dinheiro é a casa. O robô diz a situação do pedido, e nunca que o pagamento caiu.
             // Só isso, e no prazo, a conversa segue, como na foto do comprovante. Repetir sem fim é com uma pessoa.
@@ -449,11 +491,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)),
     )
 
-    /** Com um só Pix aberto, a chave e o valor. Dois, ou a pergunta do Pix num pedido em dinheiro ou cartão: quem responde é a casa. */
+    /** Com um só Pix aberto, a chave e o valor. Quem escolheu dinheiro e pergunta só "quanto deu?" lê o total: a chave o chamaria para o Pix. Dois, ou a pergunta do Pix num pedido em dinheiro ou cartão: quem responde é a casa. */
     private fun valorDoPedido(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
         val falaDoPix = FALA_O_PIX.containsMatchIn(dito)
         val noPix = abertosNoPix(ctx)
-        val dele = noPix.singleOrNull()?.takeIf { (falaDoPix || emAndamento(ctx).size == 1) && loja.pixChave.isNotBlank() }
+        val dele = noPix.singleOrNull()?.takeIf { (falaDoPix || (emAndamento(ctx).size == 1 && it.paymentMethod == PaymentMethod.PIX)) && loja.pixChave.isNotBlank() }
         return when {
             dele != null -> s.semErros().diz(TextosDaCasa.valorDoPix(dele.orderNumber, dele.totalCents, loja, dele.formasDivididas.isNotEmpty()))
             falaDoPix -> recado(s, ctx)
@@ -578,19 +620,37 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun jeitoFalado(s: OrderConversationState, dito: String, loja: LojaNoTurno): Set<Recebimento> =
         if (s.pedido.montagem.carrinho.isEmpty()) recebimentoFalado(dito, loja) else emptySet()
 
-    /** Falar do Pix de um pedido cancelado vale por um dia. Outro recado, só como resposta ao cancelamento: logo depois, e antes do menu. */
-    private fun respondeAoCancelamento(s: OrderConversationState, dito: String, cancelado: Order, agora: Long): Boolean {
+    /**
+     * Falar do Pix de um pedido cancelado vale por um dia. Outro recado, só como resposta ao cancelamento: logo depois, e antes do menu. No menu,
+     * só o que fala de comida sem ser uma compra.
+     */
+    private fun respondeAoCancelamento(s: OrderConversationState, dito: String, cancelado: Order, agora: Long, loja: LojaNoTurno): Boolean {
         val recente = canceladoHaPouco(cancelado, agora)
         // "Por que cancelou?" vale também no menu, que é onde a conversa fica depois de o robô contar. "Qual o motivo?" não pergunta do cardápio.
         // Quem diz "cancelamento" fala dele também horas depois; "por quê?" sozinho, só logo em seguida.
         if ((recente || "cancel" in dito) && CONTESTA_CANCELAMENTO.containsMatchIn(dito)) return true
         // Pedir de novo ou perguntar do cardápio é com o robô, mesmo citando o Pix.
         if (PEDIR.containsMatchIn(dito) || PERGUNTA_DE_VENDA.containsMatchIn(dito)) return false
-        if (cancelado.paymentMethod == PaymentMethod.PIX && FALA_DE_PIX.containsMatchIn(dito)) return true
+        if (cancelado.temParteNoPix && FALA_DE_PIX.containsMatchIn(dito)) return true
+        if (compraDeNovo(dito, loja)) return false
         // Só números, do tamanho de um CPF ou celular, é a chave dele para receber o Pix de volta.
-        val chave = cancelado.paymentMethod == PaymentMethod.PIX && dito.count { it.isDigit() } >= 10
-        return recente && s.step != OrderStep.MAIN_MENU && (chave || dito.any { it.isLetter() }) && !SAUDACAO.matches(dito)
+        val chave = cancelado.temParteNoPix && dito.count { it.isDigit() } >= 10
+        if (s.step == OrderStep.MAIN_MENU) return recente && s.pedido.montagem.carrinho.isEmpty() && falaDaComidaRecusada(dito, loja)
+        return recente && (chave || dito.any { it.isLetter() }) && !SAUDACAO.matches(dito)
     }
+
+    /**
+     * "Quero as 2 marmitas ou os 40 reais" no menu, logo depois de ele ler que foi recusado. Quem chama já separou a compra inteira e a pergunta de
+     * venda. "Marmita" sozinho escolhe da lista, e "que horas sai a marmita?" e "quanto tá a marmita?" têm resposta.
+     */
+    private fun falaDaComidaRecusada(dito: String, loja: LojaNoTurno): Boolean = citaComida(dito, loja) &&
+        !(dito.none { it.isDigit() } && soNomeDoCardapio(QUANTO_TA.replace(dito, ""), loja)) && !('?' in dito && perguntaDeHorario(dito, loja))
+
+    /**
+     * "Quero uma marmita" logo depois de recusado é outra compra, e a lista responde. Só a frase que é a compra inteira: "quero as 2 marmitas ou
+     * os 40 reais" e "quero 2 marmitas, vocês me devem" são do cancelado, e quem lê é a casa.
+     */
+    private fun compraDeNovo(dito: String, loja: LojaNoTurno): Boolean = compraInteira(dito, loja) && menuEmPalavras(dito, loja) == EmPalavras.PEDIR
 
     /**
      * O robô acabou de pedir "responda aqui para a casa devolver". No começo da conversa, com outro pedido aberto, quem pediu foi o recado do
@@ -613,10 +673,15 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                 ((DIZ_QUE_FEZ.matches(dito) || dito.count { it.isDigit() } >= 8 || CHAVE_EM_TEXTO.containsMatchIn(dito)) && !pedidoNovo(dito, loja))
         SO_A_CHAVE.matches(dito) -> true
         // Ali o "sim" gravaria o pedido novo, ou iria para o papel da cozinha: na dúvida quem lê é a casa, e o carrinho espera. O "1" confirma.
-        s.step == OrderStep.PEDIDO && (s.pedido.parte == Parte.RESUMO || s.pedido.parte == Parte.OBSERVACAO) ->
+        // Sem nada no carrinho ele não escolhe item nenhum: só pode ser a resposta ao convite.
+        s.step == OrderStep.PEDIDO && (s.pedido.parte == Parte.RESUMO || s.pedido.parte == Parte.OBSERVACAO || semItemAinda(s)) ->
             DIZ_QUE_FEZ.matches(dito) || ESTA_CERTO.matches(dito) || simEPedeAChave(dito) || pedeDevolver(dito) || dinheiroQueSaiu(dito, loja)
         else -> false
     }
+
+    /** Escolhendo o primeiro item: na lista ou no tamanho dele. Na idade, na quantidade e onde há "Pronto, pode seguir", "sim" responde à tela. */
+    private fun semItemAinda(s: OrderConversationState): Boolean = s.step == OrderStep.PEDIDO && s.pedido.parte == Parte.MONTANDO &&
+        s.pedido.montagem.let { it.carrinho.isEmpty() && it.tela !in TELAS_DE_SIM && !it.esperaPronto }
 
     /**
      * O dinheiro que saiu avisa sempre, mesmo com uma compra na frase. "Já passei aí" e "meus 30 reais" podem ser de quem só quer comprar, e aí
@@ -680,7 +745,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun recebido(o: Order, loja: LojaNoTurno): String = textoRecebido(
         o.orderNumber, o.containsAlcohol, o.recebimento, o.pagamento, o.totalCents, o.previsaoDe?.let(Instant::ofEpochMilli), o.previsaoAte?.let(Instant::ofEpochMilli), loja,
-        dividido = o.formasDivididas.isNotEmpty(),
+        dividido = o.formasDivididas.isNotEmpty(), parteNoPix = poeParteNoPix(o.observacao, o.pagamento),
     )
 
     // ---- Começo, nome e menu
@@ -751,7 +816,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         return aplicar(s, repetirUltimo(ultimo.linhas, ultimo.perdidas, s.pedido, ctx.habitual, loja, ultimo.observacao).avisando(outro), ctx, loja, chegou = true)
     }
 
-    private fun abertosNoPix(ctx: OrderTurnContext) = emAndamento(ctx).filter { it.paymentMethod == PaymentMethod.PIX }
+    private fun abertosNoPix(ctx: OrderTurnContext) = emAndamento(ctx).filter { it.temParteNoPix }
     private fun outroPix(ctx: OrderTurnContext) = abertosNoPix(ctx).isNotEmpty()
 
     /** De qual pedido é o pagamento: do único no Pix, contado o cancelado que pode ter dinheiro a devolver. Com dois, o robô não diz. */
@@ -787,7 +852,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (queixa && (falaDeOutroDia(escrito) || ctx.screenUndelivered || loja.acabou(s.pedido))) return pessoaSemAnotar(s, escrito).comOPixDoOutro(escrito, ctx)
         // Este pedido ainda não foi confirmado: quem já pagou está falando do Pix que a casa cancelou.
         if (ctx.pixCancelado != null && normalizeCommand(escrito).let { PAGOU.containsMatchIn(it) || avisaQuePagou(it) || DINHEIRO_QUE_SAIU.containsMatchIn(it) }) return avisaDoPixADevolver(s, ctx)
-        pagouOOutro(s, normalizeCommand(escrito), ctx, loja)?.let { return it }
+        pagouOOutro(s, normalizeCommand(escrito), ctx, loja, input)?.let { return it }
         // A mensagem que ele deveria ter lido não saiu: o que digitou responde à tela velha. Manda de novo a de agora.
         // "Aceita cartão?" logo depois do endereço também é respondida: a conferência ainda não saiu, e as duas vão juntas.
         if (ctx.screenUndelivered) {
@@ -870,7 +935,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     }
 
     /** "Já paguei" com um pedido ainda por confirmar só pode ser do outro, que já está com a casa. Não é a rua, nem observação, nem o pagamento deste. */
-    private fun pagouOOutro(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? {
+    private fun pagouOOutro(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno, recado: OrderInput? = null): OrderDecision.Reply? {
         if (!outroPix(ctx) || !avisaQuePagou(dito)) return null
         // Cancelar, reclamar e mudar é com uma pessoa. Repetir a mesma frase também, para dois robôs não conversarem sem fim.
         val naObservacao = s.step == OrderStep.PEDIDO && s.pedido.parte == Parte.OBSERVACAO
@@ -879,11 +944,16 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             val fala = numero?.let(TextosDaCasa::recado) ?: TextosDaCasa.PESSOA
             return pessoa(s, if (s.pedido.montagem.carrinho.isEmpty()) fala else TextosDaCasa.comOMontando(fala)).somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)))
         }
+        // "Já paguei metade, a Maria paga o resto na entrega" também diz como este se paga: fora do papel, quem entrega leria que não há o que cobrar.
+        if (naObservacao && recado != null && !ctx.screenUndelivered && !loja.acabou(s.pedido) && !falaDeOutroDia(recado.text) && divideEstePedido(recado.text, s.pedido.pagamento)) {
+            val aviso = TextosDaCasa.avisouDoPix(numero, naObservacao = false)
+            return aplicar(s, responder(s.pedido, recado.baloes, ctx.habitual, loja).avisando(aviso), ctx, loja).copy(aviso = aviso).somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)))
+        }
         val r = avisandoDoPix(s, TextosDaCasa.avisouDoPix(numero, naObservacao), ctx, loja)
         return r.copy(next = r.next.copy(softErrorCount = s.softErrorCount + 1, invalidCount = s.invalidCount))
     }
 
-    private fun numerosNoPix(ctx: OrderTurnContext) = emAndamento(ctx).filter { it.paymentMethod == PaymentMethod.PIX }.map { it.orderNumber }.sorted()
+    private fun numerosNoPix(ctx: OrderTurnContext) = abertosNoPix(ctx).map { it.orderNumber }.sorted()
 
     /** Fora do pedido ele pode querer pagar o que já confirmou: a chave sai, com dono, e a tela de agora volta. Casa fechada não tem tela a repetir. */
     private fun chaveComOutroGuardado(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
@@ -1010,7 +1080,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun fechada(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno, saudacao: String? = null): OrderDecision.Reply {
         val parado = s.copy(pedido = s.pedido.guardado()).vai(OrderStep.START)
         // Mensagem calada não zera o teto das dúvidas: outro robô intercalando "oi" e "horário" não passa do limite.
-        if (saudacao == null && avisoFechadaCalado(s, ctx, loja)) return OrderDecision.Reply(parado.copy(softErrorCount = s.softErrorCount), reply = null)
+        // A notícia de um pedido cancelado sai mesmo assim: é outra coisa, e vai uma vez só.
+        if (saudacao == null && avisoFechadaCalado(s, ctx, loja)) return OrderDecision.Reply(parado.copy(softErrorCount = s.softErrorCount), reply = noticia(ctx)?.let { OrderReply.Texto(it) })
         return OrderDecision.Reply(
             next = parado,
             reply = OrderReply.Texto(TextosDaCasa.fechada(loja, guardado = parado.pedido.montagem.carrinho.isNotEmpty(), saudacao = saudacao, pedidoNaCasa = emAndamento(ctx).isNotEmpty(), emDia = emAndamento(ctx).none { atrasado(it, loja) })),
@@ -1065,7 +1136,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     }
 
     private fun foiCancelado(o: Order): String =
-        listOfNotNull(TextosDaCasa.cancelado(o.orderNumber), TextosDaCasa.PIX_A_DEVOLVER.takeIf { o.paymentMethod == PaymentMethod.PIX }).joinToString("\n")
+        listOfNotNull(TextosDaCasa.cancelado(o.orderNumber), TextosDaCasa.PIX_A_DEVOLVER.takeIf { o.temParteNoPix }).joinToString("\n")
 
     private fun situacoes(abertos: List<Order>, loja: LojaNoTurno, doPix: Boolean = false): List<String> = abertos.take(MAX_PEDIDOS).map { situacao(it, loja, doPix) } +
         (if (abertos.size > MAX_PEDIDOS) listOf("E mais ${abertos.size - MAX_PEDIDOS} em andamento.") else emptyList())
@@ -1093,7 +1164,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     /** Num pedido no Pix, ou quando ele acabou de falar do pagamento ([doPix]), "Recebido" se leria como "Pix recebido". */
     private fun situacao(o: Order, loja: LojaNoTurno, doPix: Boolean = false): String {
         val onde = when (o.status) {
-            OrderStatus.NEW -> if (doPix || o.paymentMethod == PaymentMethod.PIX) "Seu pedido está com a casa." else "Recebido. A casa vai conferir."
+            OrderStatus.NEW -> if (doPix || o.temParteNoPix) "Seu pedido está com a casa." else "Recebido. A casa vai conferir."
             OrderStatus.ACCEPTED -> "Em preparo."
             OrderStatus.OUT_FOR_DELIVERY -> if (o.recebimento == Recebimento.RETIRADA) "Pronto para retirar." else "Saiu para entrega."
             OrderStatus.DELIVERED -> "Entregue."
@@ -1832,6 +1903,9 @@ private fun soPerguntaDoCancelado(normalizado: String): Boolean = PERGUNTA_DO_CA
 }
 /** O que a cortesia cala no prazo, e que depois da hora prometida cobra. "Ok, aguardo" aceita esperar. */
 private val AGUARDA = Regex("\\b(esperando|aguardando|no aguardo)\\b")
+private val DIZ_QUE_ESPERA = Regex("\\b(esperando|aguardando|aguardo|aguardar|esperar)\\b")
+private val SO_ESPERA = Regex("\\W*(eu )?(ainda )?(to|tou|estou|fico|sigo) (aqui )?(ainda )?(esperando|aguardando|no aguardo)( (aqui|ainda))?\\W*")
+private fun soEspera(dito: String): Boolean = SO_ESPERA.matches(dito) || VOU_AGUARDAR.matches(dito) || (ehCortesia(dito) && DIZ_QUE_ESPERA.containsMatchIn(dito))
 private val FALA_O_PIX = Regex("\\bpix\\b")
 /** O que acompanha "já paguei", "vai demorar?" e "que horas chega?" sem trazer outro assunto. Sobrou outra palavra: a casa também lê. */
 private val DA_SITUACAO = (
@@ -1852,6 +1926,8 @@ private val AQUI = Regex("\\baqui\\b")
 private val ESPERA_EM_CASA = Regex("\\b(vindo|a caminho|vem|entrega|entregar|entregador|motoboy)\\b")
 private val JA_POSSO_IR = Regex("\\W*((oi|ola|opa|bom dia|boa tarde|boa noite|moca|moco|e|entao)\\W+)*(ja )?(posso|podemos|da pra|da para) (ja )?(ir|passar)( (ai|la|agora|ja|hoje))*\\W*")
 private val PERGUNTA_DE_VENDA = Regex("^(voces |vcs |vc )?(tem|teria|vendem?|aceita\\w*|qual|quais|quanto (custa|e|fica))\\b")
+/** "Quanto tá a marmita?" é preço. "Quanto tá demorando a marmita" sobra "demorando", e não é. */
+private val QUANTO_TA = Regex("^\\W*quanto (?:ta|esta) (?:saindo )?(?:[ao]s? )?")
 private val DINHEIRO_DE_VOLTA = Regex(
     "\\b(pix|dinheiro|valor)\\b.*\\b(de volta|cai|cair|caiu)\\b|\\b(de volta|cai|cair|caiu)\\b.*\\b(pix|dinheiro|valor)\\b|\\bcade (o )?meu (pix|dinheiro|valor)\\b",
 )
@@ -2008,11 +2084,12 @@ private val DINHEIRO_TALVEZ = Regex("\\bja pass(?:ei|amos)\\b$O_QUE_NAO_E_DINHEI
  */
 internal fun queixaOuPagamento(normalizado: String): Boolean = naoPodeSumir(normalizado) || cobraDinheiro(normalizado) ||
     PAGOU.containsMatchIn(normalizado) || FALA_DE_PIX.containsMatchIn(normalizado) || PAGAR.containsMatchIn(normalizado) || DINHEIRO_QUE_SAIU.containsMatchIn(normalizado) || DINHEIRO_TALVEZ.containsMatchIn(normalizado)
-/** "Sim", "já", "fiz sim, moça", "ok, aguardo": a frase inteira, para não tomar o lugar de um pedido novo. */
+private val TELAS_DE_SIM = setOf(Tela.IDADE, Tela.QUANTAS, Tela.QUANTIDADE)
+/** "Sim", "já", "já tinha feito", "fiz sim, moça", "ok, aguardo": a frase inteira, para não tomar o lugar de um pedido novo. */
 private val DIZ_QUE_FEZ = Regex(
     "\\W*(?:(?:oi+|ola|moc[oa]|gente|eu|entao|ah|ok|olha|certo|ta bom|beleza|blz|obrigad[oa])\\W+)*(?:s|ss+|sim+|ja|fiz|isso|aham|uhum|claro|com certeza|pode devolver|devolv\\w+" +
-        "|feito|pronto|(?:(?:estou|to|tou|fico|estamos|ficamos) )?(?:no aguardo|aguardando)|aguardo)" +
-        "(?:\\W+(?:aguardo|aguardando|no aguardo|estou|to|fico|pronto|ok|certo|sim|ja|fiz|eu|o|pix|isso|mesmo|claro|por favor|pf|pfv|favor|obrigad[oa]|moc[oa]|viu|foi|feito|hoje|ontem|agora|e|meu|dinheiro|valor))*\\W*",
+        "|(?:tinha )?feito|pronto|(?:(?:estou|to|tou|fico|estamos|ficamos) )?(?:no aguardo|aguardando)|aguardo)" +
+        "(?:\\W+(?:aguardo|aguardando|no aguardo|estou|to|fico|pronto|ok|certo|sim|ja|fiz|eu|o|pix|isso|mesmo|claro|por favor|pf|pfv|favor|obrigad[oa]|moc[oa]|viu|foi|tinha|feito|hoje|ontem|agora|e|meu|dinheiro|valor))*\\W*",
 )
 private val ESTA_CERTO = Regex("\\W*(?:esta |ta )?certo\\W*")
 /** "Já manda a chave" tem pressa, e não responde a nada: ali o "já" só vale com a vírgula. */

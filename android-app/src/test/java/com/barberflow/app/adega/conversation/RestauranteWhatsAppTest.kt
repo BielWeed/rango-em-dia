@@ -14,6 +14,7 @@ import com.barberflow.app.adega.domain.AssuntoGrave
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.Neighborhood
 import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.StatusChangeResult
 import com.barberflow.app.adega.domain.StoreSettings
@@ -1211,7 +1212,7 @@ class RestauranteWhatsAppTest {
         seedCasaDaPraca()
         reachSummary(); say("1")
         val store = OrderStore(db); val modelo = requireNotNull(db.orders().newestOrderForClient("c-lucas"))
-        assertTrue(store.moveStatus(modelo.id, OrderStatus.CANCELLED, now) is StatusChangeResult.Moved); now += 3 * 3_600_000L
+        assertTrue(store.moveStatus(modelo.id, OrderStatus.CANCELLED, now) is StatusChangeResult.Moved); now += 24 * 3_600_000L + 60_000L
         for (forma in listOf("PIX", "CARD")) for (maisAntigo in listOf(false, true)) {
             val (primeiro, segundo) = listOf(20, 10).map { minutos ->
                 val numero = requireNotNull(allOrders().maxOfOrNull { it.order.orderNumber }) + 1
@@ -1223,8 +1224,8 @@ class RestauranteWhatsAppTest {
             val fala = fake.sent.last().second; val onde = "forma=$forma, maisAntigo=$maisAntigo: $fala"
             assertTrue(onde, "*Pedido #${aberto.orderNumber}*" in fala); assertTrue(onde, "O pedido #${cancelado.orderNumber} foi cancelado." in fala)
             assertEquals(onde, forma == "PIX", "Se você já fez o Pix, responda aqui para a casa devolver o valor." in fala)
-            // Passa do prazo em que o cancelado ainda é novidade, para a volta seguinte começar limpa.
-            assertTrue(store.moveStatus(aberto.id, OrderStatus.CANCELLED, now) is StatusChangeResult.Moved); now += 3 * 3_600_000L
+            // Passa do prazo em que o robô ainda conta o cancelado, para a volta seguinte começar limpa.
+            assertTrue(store.moveStatus(aberto.id, OrderStatus.CANCELLED, now) is StatusChangeResult.Moved); now += 24 * 3_600_000L + 60_000L
         }
     }
 
@@ -1241,7 +1242,8 @@ class RestauranteWhatsAppTest {
             assertEquals(onde, if (esperava) OrderStep.START else OrderStep.COMPLETE, RoomOrderSessionStore(db).load(chat)?.state?.step ?: OrderStep.START)
             now += 5_000L; val antes = fake.sent.size; avisos.clear()
             processor().process(batch(*falas.map { event(it) }.toTypedArray()))
-            assertTrue(onde, isWaitingForStoreNow(db, chat)); assertEquals(onde, antes + 1, fake.sent.size); assertEquals(onde, TextosDaCasa.recado(numero), fake.sent.last().second)
+            assertTrue(onde, isWaitingForStoreNow(db, chat)); assertEquals(onde, antes + 1, fake.sent.size); // Quem aguarda não sabe do cancelamento, e lê isso também. Depois do "ok" a casa já foi chamada, e o balão seguinte não tem resposta.
+            assertEquals(onde, (if ("aguardo" in falas.first()) "O pedido #$numero foi cancelado.\n\n" else "") + TextosDaCasa.recado(numero), fake.sent.last().second)
             val avisou = avisos.toList(); assertTrue(onde, avisou.isNotEmpty())
             say("ok"); say("aguardo")
             assertEquals("$onde, de novo", antes + 1, fake.sent.size); assertEquals("um aviso só: $onde", avisou, avisos.toList())
@@ -2289,6 +2291,22 @@ class RestauranteWhatsAppTest {
         val store = OrderStore(db); for (status in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) assertTrue(store.moveStatus(pedido.id, status, now) is StatusChangeResult.Moved)
         assertEquals(SendResult.Sent, say("falar com a casa")); avisos.clear(); say("📷 Foto", mediaKind = MediaKind.IMAGE)
         assertEquals(listOf(AttentionReason.PIX_RECEIPT), avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo })
+    }
+
+    /** Escolheu dinheiro e escreveu "metade no pix": a foto na espera, e o "já paguei" colado à rua do segundo pedido, são do Pix dele. */
+    @Test
+    fun `an order in cash with a part on pix is a pix order for the house`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); say("1"); val naCasa = requireNotNull(db.orders().newestOrderForClient("c-lucas"))
+        db.orders().updateOrder(naCasa.copy(paymentMethod = "CASH", observacao = "metade no pix e metade em dinheiro"))
+        // Cliente novo não abre o segundo pedido: ele já recebeu um, dias atrás.
+        db.orders().insertOrder(naCasa.copy(id = "o-entregue", orderNumber = naCasa.orderNumber + 1, status = "DELIVERED", createdAt = now - 5 * 86_400_000L))
+        fun motivos() = avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo }
+        now += 120_000L; reachCart(); repeat(8) { when (pedido().parte) { Parte.ENDERECO -> Unit; Parte.RESUMO -> say("4"); Parte.CONFERE_ENDERECO -> say("2"); else -> say("1") } }
+        assertEquals(Parte.ENDERECO, pedido().parte); avisos.clear(); baloes("Rua das Palmeiras, 45", "já paguei")
+        assertEquals("Rua das Palmeiras, 45", pedido().endereco); assertEquals(listOf(AttentionReason.PIX_RECEIPT), motivos())
+        assertEquals(SendResult.Sent, say("falar com a casa")); avisos.clear(); say("📷 Foto", mediaKind = MediaKind.IMAGE)
+        assertEquals(listOf(AttentionReason.PIX_RECEIPT), motivos())
     }
 
     /** O segundo balão chega com a resposta do primeiro ainda na fila: atrás do menu, da situação, do aviso de fechada e do comprovante. */
@@ -3674,6 +3692,109 @@ class RestauranteWhatsAppTest {
         assertEquals("$aindaNada\n\n$menuDoLucas", fake.sent.last().second); assertHouseCalled("sim")
     }
 
+    // ---- O cancelado que ele não sabe (P61): o recado da recusa só sai se a casa tocar em enviar
+
+    private val devolve = "Se você já fez o Pix, responda aqui para a casa devolver o valor."
+    /** A casa cancelou há [haMinutos], e ninguém sabe se o recado dela saiu. */
+    private suspend fun cancelado(numero: Int = 14, forma: String = "CASH", haMinutos: Int = 20, observacao: String = "", motivo: String = "Acabou um item") = db.orders().insertOrder(
+        com.barberflow.app.testOrderEntity("c$numero", numero, clientId = "c-lucas", status = "CANCELLED", createdAt = now - (haMinutos + 10) * 60_000L)
+            .copy(conversationId = chat, customerNameSnapshot = "Lucas", paymentMethod = forma, observacao = observacao, cancelReason = motivo, cancelledAt = now - haMinutos * 60_000L),
+    )
+    private suspend fun ultima(fala: String): String { now += 60_000L; assertEquals(fala, SendResult.Sent, say(fala)); return fake.sent.last().second }
+    private suspend fun calado(fala: String) { now += 60_000L; val antes = fake.sent.size; say(fala); assertEquals("$fala não pede resposta", antes, fake.sent.size) }
+
+    @Test
+    fun `the first hello after a refusal tells the cancellation once above the menu`() = runBlocking<Unit> {
+        seedCasaDaPraca(); cancelado()
+        assertEquals("O pedido #14 foi cancelado.\n\n$menuDoLucas", ultima("oi"))
+        assertEquals("Olá, Lucas!\n$menuDoLucas", ultima("oi"))
+        // Cancelado a pedido dele: conta do mesmo jeito, sem o motivo.
+        cancelado(15, motivo = "O cliente pediu"); assertEquals("O pedido #15 foi cancelado.\n\n$menuDoLucas", ultima("oi"))
+    }
+
+    @Test
+    fun `the refused pix also offers the money back and the answer reaches the house`() = runBlocking<Unit> {
+        seedCasaDaPraca(); var numero = 13
+        // Quem escolheu dinheiro e pôs parte no Pix também pode ter dinheiro a receber.
+        for ((forma, observacao) in listOf("PIX" to "", "CASH" to "metade no pix e metade em dinheiro")) for (resposta in listOf("sim", "já paguei")) {
+            numero++; cancelado(numero, forma, observacao = observacao)
+            assertEquals("O pedido #$numero foi cancelado.\n$devolve\n\n$menuDoLucas", ultima("oi"))
+            assertHouseCalled(resposta); assertTrue(fake.sent.last().second, "#$numero." in fake.sent.last().second); assertTrue(pedido().montagem.carrinho.isEmpty())
+            assertFalse("cancelado" in ultima("0"))
+        }
+    }
+
+    @Test
+    fun `cash is news for four hours and pix for one day`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        for ((i, caso) in listOf(Triple("CASH", 235, true), Triple("CASH", 300, false), Triple("CARD", 300, false), Triple("PIX", 300, true), Triple("PIX", 23 * 60, true), Triple("PIX", 25 * 60, false)).withIndex()) {
+            val (forma, haMinutos, conta) = caso; cancelado(14 + i, forma, haMinutos); val fala = ultima("oi")
+            assertEquals("$caso: $fala", conta, "O pedido #${14 + i} foi cancelado." in fala)
+        }
+    }
+
+    @Test
+    fun `the news goes above the list and the list still works`() = runBlocking<Unit> {
+        seedCasaDaPraca(); cancelado(); val lista = ultima("quero uma feijoada")
+        assertTrue(lista, lista.startsWith("O pedido #14 foi cancelado.\n\n") && "Feijoada completa" in lista); assertFalse(lista, "Olá" in lista)
+        assertEquals(OrderStep.PEDIDO, passo()); assertFalse(ultima("1"), "cancelado" in fake.sent.last().second); assertEquals(1, pedido().montagem.carrinho.size)
+        // No meio de outro pedido, em cima da próxima tela, e o carrinho fica.
+        cancelado(15); val tela = ultima("1"); assertTrue(tela, tela.startsWith("O pedido #15 foi cancelado.\n\n")); assertEquals(1, pedido().montagem.carrinho.size)
+    }
+
+    @Test
+    fun `asking for the order already tells it and a reply that did not go out does not count`() = runBlocking<Unit> {
+        seedCasaDaPraca(); cancelado()
+        assertTrue("O pedido #14 foi cancelado." in ultima("cadê meu pedido?")); assertFalse("cancelado" in ultima("oi"))
+        cancelado(15); now += 60_000L
+        assertTrue(processor(adapter = semSinal).process(batch(event("oi", time = now))) is SendResult.Unavailable)
+        assertEquals("O pedido #15 foi cancelado.\n\n$menuDoLucas", ultima("oi")); assertFalse("cancelado" in ultima("oi"))
+        // Dois balões: a situação que não chegou a sair e o menu contam uma vez só.
+        cancelado(16); baloes("cadê meu pedido?", "oi"); val junto = fake.sent.last().second; assertEquals(junto, 2, junto.split("O pedido #16 foi cancelado.").size)
+    }
+
+    @Test
+    fun `thanks stay unanswered and whoever still waits is told`() = runBlocking<Unit> {
+        seedCasaDaPraca(); cancelado()
+        for (fala in listOf("Obrigada", "ok")) calado(fala)
+        assertEquals("O pedido #14 foi cancelado.\n\n$menuDoLucas", ultima("oi"))
+        for ((i, fala) in listOf("Aguardo", "tô esperando", "ok, aguardo", "estou no aguardo", "vou aguardar").withIndex()) {
+            cancelado(20 + i); assertEquals(fala, "O pedido #${20 + i} foi cancelado.\n\n$menuDoLucas", ultima(fala))
+        }
+    }
+
+    @Test
+    fun `the closed house that already said so still tells the cancellation`() = runBlocking<Unit> {
+        seedCasaDaPraca(); RoomCasaRepository(db).fechar(soHoje = false, agora = java.time.Instant.ofEpochMilli(now))
+        assertTrue(ultima("oi").startsWith("Estamos fechados agora.")); now += 10 * 60_000L; cancelado(haMinutos = 5)
+        assertEquals("O pedido #14 foi cancelado.", ultima("oi")); calado("oi")
+        // Sem aviso ainda, os dois vão juntos.
+        now += 26 * 3_600_000L; cancelado(15); val fala = ultima("oi"); assertTrue(fala, fala.startsWith("O pedido #15 foi cancelado.\n\nEstamos fechados agora."))
+    }
+
+    @Test
+    fun `whoever has another order open reads that it goes on`() = runBlocking<Unit> {
+        seedCasaDaPraca(); cancelado(); pedidoNoBanco("aberto", 15, "c-lucas", chat, "Lucas")
+        assertEquals("O pedido #14 foi cancelado. O pedido #15 continua com a casa.\n\n$menuDoLucas", ultima("oi"))
+        cancelado(16, "PIX"); assertTrue(OrderStore(db).moveStatus("aberto", OrderStatus.OUT_FOR_DELIVERY, now) is StatusChangeResult.Moved)
+        assertEquals("O pedido #16 foi cancelado. O pedido #15 continua valendo.\n$devolve\n\n$menuDoLucas", ultima("oi"))
+    }
+
+    @Test
+    fun `calling the house or confirming leaves the news for the next answer`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachSummary(); cancelado()
+        val recebido = ultima("1"); assertFalse(recebido, "cancelado" in recebido); val novo = allOrders().map { it.order }.single { it.status == OrderStatus.NEW }.orderNumber
+        assertHouseCalled("falar com a casa"); assertFalse(fake.sent.last().second, "cancelado" in fake.sent.last().second)
+        val fala = ultima("0"); assertTrue(fala, fala.startsWith("O pedido #14 foi cancelado. O pedido #$novo continua com a casa.\n\n"))
+    }
+
+    @Test
+    fun `erased data tells nothing about the refused order`() = runBlocking<Unit> {
+        seedCasaDaPraca(); cancelado(forma = "PIX")
+        val pergunta = ultima("apagar"); assertTrue(pergunta, pergunta.startsWith("*Apagar seus dados?*"))
+        assertTrue(ultima("1").startsWith("Apagamos seu nome")); naoFalaDePedidoNenhum(14)
+    }
+
     /** O pedido da firma: ela aprende a dividir, a chave sai sem o total como valor, e a alergia dita junto não faz conta de troco. */
     @Test
     fun `split payment is taught, kept whole and never charged in full on pix`() = runBlocking<Unit> {
@@ -3697,6 +3818,18 @@ class RestauranteWhatsAppTest {
         val dinheiro = fake.sent.last().second.lines().first { it.endsWith("Dinheiro, sem troco") }.substringBefore(' '); say(dinheiro); assertEquals(Parte.RESUMO, pedido().parte)
         val fala = "tenho alergia a leite, 2 no pix e 2 em dinheiro, troco pra 100"; say(fala)
         assertEquals(fala, pedido().observacao); assertEquals(null, pedido().trocoCents); assertFalse(fake.sent.last().second, "troco não ficou" in fake.sent.last().second)
+    }
+
+    /** Escolheu dinheiro e pôs parte no Pix: a chave vem ao confirmar, sem o total. */
+    @Test
+    fun `cash order with a part on pix gets the key when it is confirmed`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachCart()
+        for (input in listOf("1", "1", "Rua das Flores, 120, portão azul", "1")) say(input)
+        val dinheiro = fake.sent.last().second.lines().first { it.endsWith("Dinheiro, sem troco") }.substringBefore(' '); say(dinheiro); assertEquals(Parte.RESUMO, pedido().parte)
+        val fala = "2 no pix e 2 em dinheiro"; say("2"); say(fala); assertEquals(fala, pedido().observacao); assertEquals(Parte.RESUMO, pedido().parte)
+        say("1"); val recebido = fake.sent.last().second; val o = allOrders().single().order
+        assertEquals(fala, o.observacao); assertEquals(PaymentMethod.CASH, o.paymentMethod)
+        assertTrue(recebido, "\n*Chave Pix*\npix@bistrodapraca.exemplo\n" in recebido); assertFalse(recebido, "R$" in recebido)
     }
 
     /** Dois balões que juntos não cabem: o primeiro já foi lido como guardado, e continua. */

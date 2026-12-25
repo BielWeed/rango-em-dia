@@ -1718,7 +1718,7 @@ Valores exatos das variáveis condicionais (versão com emojis / sem emojis):
 - `{{alert_card}}` (se cartão): `💳 *LEVAR MAQUININHA*` / `*LEVAR MAQUININHA*`
 - `{{location_warning}}` (se pin): `📍 *Mandou localização — ver na conversa da loja*` / `*Mandou localização — ver na conversa da loja*`
 - `{{collect_line}}`:
-  - Pix: `R$ 0,00 (Pix — confirmar com a loja se caiu no banco)`
+  - Pix: `R$ 0,00 (Pix — confirmar com a casa se caiu no banco)`; com observação, `R$ 0,00 (Pix — confirmar com a casa se caiu no banco, e ler o que o cliente escreveu)`
   - Cartão: `*{{total}}* na *maquininha*`
   - Dinheiro sem troco: `*{{total}}* em *dinheiro* (sem troco)`
   - Dinheiro com troco: `*{{total}}* em *dinheiro*`

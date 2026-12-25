@@ -15,6 +15,7 @@ import com.barberflow.app.adega.domain.horaDoEncerramento
 import com.barberflow.app.adega.domain.summarizeOrders
 import com.barberflow.app.adega.domain.TaxasDeEntrega
 import com.barberflow.app.adega.domain.taxasDeEntrega
+import com.barberflow.app.adega.domain.temParteNoPix
 import com.barberflow.app.clientesconversas.formatDiaMesCurto
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.cardapio.ParteDoPreparo
@@ -226,7 +227,7 @@ internal fun orderCardModel(
         if (o.isNewCustomer) add(OrderBadge.NEW_CUSTOMER)
         if (o.containsAlcohol) add(OrderBadge.CHECK_ID)
         if (o.needsBottleExchange) add(OrderBadge.BOTTLE_EXCHANGE)
-        if (o.paymentMethod == PaymentMethod.PIX || PaymentMethod.PIX in divididas) add(OrderBadge.PIX_CHECK)
+        if (o.temParteNoPix) add(OrderBadge.PIX_CHECK)
         if (o.hasLocationPin) add(OrderBadge.LOCATION)
         if (otherOpenOrderNumber != null) add(OrderBadge.OTHER_OPEN_ORDER)
     }

@@ -73,6 +73,8 @@ interface OrderRepository {
     suspend fun lastCancelledPixOrder(clientId: String, since: Long): Order?
     /** O último pedido que a casa cancelou de [since] para cá, em qualquer pagamento e mesmo com outro pedido depois dele. */
     suspend fun lastCancelledOrder(clientId: String, since: Long): Order?
+    /** Os que a casa cancelou há pouco e o robô ainda não contou nesta conversa. O recado da casa não conta: ninguém sabe se ela o enviou. */
+    suspend fun canceladosPorContar(clientId: String, conversationId: String, now: Long): List<Order> = emptyList()
 }
 
 /** Cadastro do cliente e os avisos da conversa. Implementação Room: `RoomCustomerRepository` (Tarefa 4). */

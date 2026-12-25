@@ -18,7 +18,7 @@ import com.barberflow.app.adega.domain.CANCELADO_AINDA_EH_ASSUNTO_MS
 import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.OrderItem
 import com.barberflow.app.adega.domain.OrderStatus
-import com.barberflow.app.adega.domain.PaymentMethod
+import com.barberflow.app.adega.domain.temParteNoPix
 import com.barberflow.app.adega.ui.AdegaMoney
 import com.barberflow.app.conversas.safeConversationName
 import com.barberflow.app.data.AppDatabase
@@ -180,7 +180,7 @@ internal object OwnerNoticeDelivery {
             // "Sou alérgica" e "0" juntos: o assunto acabou de tocar, e o recado dele só fica na bandeja.
             (notice.motivo != AttentionReason.HUMAN || throttle.semAssuntoHaPouco(notice.conversationId, notice.at)))
         val store = OrderStore(db)
-        val noPix = if (pix) binding.clientId?.let { OpenOrderPolicy.countingOpenOrders(store.openOrdersForClient(it), notice.at) }.orEmpty().filter { it.paymentMethod == PaymentMethod.PIX } else emptyList()
+        val noPix = if (pix) binding.clientId?.let { OpenOrderPolicy.countingOpenOrders(store.openOrdersForClient(it), notice.at) }.orEmpty().filter { it.temParteNoPix } else emptyList()
         // Com dois no Pix, ou um cancelado há pouco, a foto pode ser de qualquer um: sem número é melhor que o número errado.
         val pedido = if (!pix) notice.pedido
             else noPix.singleOrNull()?.orderNumber?.takeIf { binding.clientId?.let { id -> store.lastCancelledPixOrder(id, notice.at - CANCELADO_AINDA_EH_ASSUNTO_MS) } == null }

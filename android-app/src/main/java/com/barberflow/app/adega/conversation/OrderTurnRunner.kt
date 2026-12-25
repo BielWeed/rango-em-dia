@@ -184,6 +184,7 @@ class OrderTurnRunner(
 
         val ctx = buildContext(
             clientId = clientId,
+            conversationId = conversationId,
             currentStep = currentState.step,
             now = now,
             withEmojis = withEmojis,
@@ -398,6 +399,7 @@ class OrderTurnRunner(
 
     private suspend fun buildContext(
         clientId: String,
+        conversationId: String? = null,
         currentStep: OrderStep,
         now: Long,
         withEmojis: Boolean,
@@ -443,6 +445,7 @@ class OrderTurnRunner(
             cancelado = if (anonymized || restaurante == null) null else orders.lastOrderIfCancelled(clientId, now - CANCELADO_AINDA_EH_ASSUNTO_MS),
             pixCancelado = if (anonymized || restaurante == null) null else orders.lastCancelledPixOrder(clientId, now - CANCELADO_AINDA_EH_ASSUNTO_MS),
             ultimoCancelado = if (anonymized || restaurante == null) null else orders.lastCancelledOrder(clientId, now - CANCELADO_AINDA_EH_ASSUNTO_MS),
+            porContar = if (anonymized || restaurante == null || conversationId == null) emptyList() else orders.canceladosPorContar(clientId, conversationId, now),
             ultimoErro = ultimoErro,
         )
     }

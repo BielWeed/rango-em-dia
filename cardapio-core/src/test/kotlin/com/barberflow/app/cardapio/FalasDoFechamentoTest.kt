@@ -8,6 +8,16 @@ import org.junit.Test
 
 /** Letra por letra, contra as telas aprovadas 06 e 07. */
 class FalasDoFechamentoTest {
+    @Test fun aNoticiaDoCanceladoNaoVaiDuasVezesNaMesmaMensagem() {
+        val comPix = "O pedido #14 foi cancelado.\n${TextosDaCasa.PIX_A_DEVOLVER}"
+        assertEquals(null, TextosDaCasa.semNoticiaRepetida(comPix, "O pedido #14 foi cancelado. O pedido #15 continua com a casa.\n${TextosDaCasa.PIX_A_DEVOLVER}\n\nmenu"))
+        // A oferta do dinheiro só sai do aviso quando a resposta também a traz.
+        assertEquals(TextosDaCasa.PIX_A_DEVOLVER, TextosDaCasa.semNoticiaRepetida(comPix, "O pedido #14 foi cancelado.\n\nmenu"))
+        for (aviso in listOf(comPix, "Pronto, cancelei.", "*Pedido #15*\nRecebido.\n\n$comPix")) assertEquals(aviso, TextosDaCasa.semNoticiaRepetida(aviso, "O pedido #1 foi cancelado.\n\nmenu"))
+        assertEquals("*Pedido #15*\nRecebido.", TextosDaCasa.semNoticiaRepetida("*Pedido #15*\nRecebido.\n\n$comPix", "$comPix\n\nmenu"))
+        assertTrue(TextosDaCasa.citaOPedido("*Pedido #1*", 1)); assertFalse(TextosDaCasa.citaOPedido("*Pedido #14*", 1))
+    }
+
     private val opcoesDoResumo = "1 Confirmar\n2 Escrever uma observação\n3 Mudar o pedido\n4 Mudar entrega ou pagamento\n0 Menu principal"
 
     @Test fun marmitaClienteNovo() {

@@ -86,9 +86,9 @@ object TextosDaCasa {
     fun valorDoPix(numero: Int, totalCents: Long, loja: LojaNoTurno, dividido: Boolean = false) = "*Pix do pedido #$numero*\n${loja.pixChave}\n${titularEValor(totalCents, loja, dividido)}\n" +
         "Se você já pagou, não precisa pagar de novo.\nMande o comprovante nesta conversa."
 
-    /** Embaixo da chave Pix: em nome de quem e quanto. Com a conta dividida, o total no Pix cobraria também a parte em dinheiro. */
-    internal fun titularEValor(totalCents: Long, loja: LojaNoTurno, dividido: Boolean): String = limpo(loja.pixTitular.ifBlank { loja.nome }) +
-        if (dividido) "\nPagamento dividido: mande no Pix só a parte combinada. Total do pedido: ${reais(totalCents)}" else ", ${reais(totalCents)}"
+    /** Embaixo da chave Pix: em nome de quem e quanto. Com a conta dividida, o total no Pix cobraria também a parte em dinheiro. [totalCents] `null`: ele escolheu outra forma, e o total ali pareceria o valor do Pix. */
+    internal fun titularEValor(totalCents: Long?, loja: LojaNoTurno, dividido: Boolean): String = limpo(loja.pixTitular.ifBlank { loja.nome }) +
+        if (dividido) "\nPagamento dividido: mande no Pix só a parte combinada." + totalCents?.let { " Total do pedido: ${reais(it)}" }.orEmpty() else totalCents?.let { ", ${reais(it)}" }.orEmpty()
 
     private const val PARA_DIVIDIR = "Para dividir, "
 
@@ -123,6 +123,23 @@ object TextosDaCasa {
     const val PAGAR_DEPOIS = "Sobre pagar depois, mande *falar com a casa*."
 
     fun cancelado(numero: Int) = "O pedido #$numero foi cancelado."
+
+    /** Como [cancelado], e o que diz a foto do comprovante, contam a notícia: é o que se procura no que já foi enviado. */
+    fun contaOCancelado(fala: String, numero: Int): Boolean = "pedido #$numero foi cancelado" in fala
+
+    /** "#1" não é o "#14". */
+    fun citaOPedido(fala: String, numero: Int): Boolean = fala.split("#$numero").drop(1).any { it.firstOrNull()?.isDigit() != true }
+
+    /** Sem isto, quem pediu duas vezes acharia que perdeu tudo. [comACasa] `false`: já saiu para entrega, ou está pronto para retirar. */
+    fun outroContinua(numero: Int, comACasa: Boolean) = if (comACasa) "O pedido #$numero continua com a casa." else "O pedido #$numero continua valendo."
+
+    /** [aviso] sem a notícia do cancelamento que [resposta] já traz: as duas vão na mesma mensagem. */
+    fun semNoticiaRepetida(aviso: String, resposta: String): String? {
+        val linhas = aviso.lines(); val repetida = linhas.map { l -> FOI_CANCELADO.find(l)?.let { contaOCancelado(resposta, it.groupValues[1].toInt()) } == true }
+        if (repetida.none { it }) return aviso
+        return linhas.filterIndexed { i, l -> !repetida[i] && !(l == PIX_A_DEVOLVER && i > 0 && repetida[i - 1] && l in resposta) }.joinToString("\n").trim().ifEmpty { null }
+    }
+    private val FOI_CANCELADO = Regex("^O pedido #(\\d{1,9}) foi cancelado\\.")
 
     /** Vai no recado da recusa e no "Meu pedido" de quem teve um Pix cancelado. */
     const val PIX_A_DEVOLVER = "Se você já fez o Pix, responda aqui para a casa devolver o valor."

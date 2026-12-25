@@ -2,6 +2,7 @@ package com.barberflow.app.adega.data
 
 import androidx.room.withTransaction
 import com.barberflow.app.adega.domain.CANCELADO_AINDA_EH_ASSUNTO_MS
+import com.barberflow.app.adega.domain.CANCELADO_AINDA_EH_NOTICIA_MS
 import com.barberflow.app.adega.domain.CITY_NEIGHBORHOOD_ID
 import com.barberflow.app.adega.domain.CashierDay
 import com.barberflow.app.adega.domain.CatalogSnapshot
@@ -30,12 +31,13 @@ import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.adega.domain.UltimoPedido
 import com.barberflow.app.adega.domain.comoUltimo
 import com.barberflow.app.adega.domain.diaDeVenda
-import com.barberflow.app.adega.domain.formasDivididas
 import com.barberflow.app.adega.domain.gravarPedido
 import com.barberflow.app.adega.domain.podeVoltarParaAFila
+import com.barberflow.app.adega.domain.temParteNoPix
 import com.barberflow.app.cardapio.LojaNoTurno
 import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.Recebimento
+import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.adega.ui.OrderMessages
 import com.barberflow.app.clientes.phonesMatchForComparison
 import com.barberflow.app.data.AppDatabase
@@ -452,12 +454,21 @@ class OrderStore(
     override suspend fun lastOrderIfCancelled(clientId: String, since: Long): Order? =
         db.orders().newestOrderForClient(clientId)?.toDomain()?.takeIf { it.canceladoDesde(since) }
 
-    override suspend fun lastCancelledPixOrder(clientId: String, since: Long): Order? = db.orders().lastCancelledPixOrder(clientId, since)?.toDomain()
+    override suspend fun lastCancelledPixOrder(clientId: String, since: Long): Order? = pixCancelados(clientId, since).firstOrNull()
 
-    /** Os cancelados em que pode ter entrado Pix, também o de pagamento dividido. A janela de criação é a de [lastCancelledOrder]. */
+    /** Os cancelados em que pode ter entrado Pix, também o de pagamento dividido. O cancelado por último vem primeiro. */
     suspend fun pixCancelados(clientId: String, since: Long): List<Order> =
-        db.orders().otherOrdersForClientBetween(clientId, excludeId = "", from = since - CANCELADO_AINDA_EH_ASSUNTO_MS, until = Long.MAX_VALUE)
-            .map { it.toDomain() }.filter { it.canceladoDesde(since) && (it.paymentMethod == PaymentMethod.PIX || PaymentMethod.PIX in it.formasDivididas) }
+        db.orders().cancelledOrdersForClient(clientId, since).map { it.toDomain() }.filter { it.temParteNoPix }
+
+    /** O texto enviado fica 30 dias na fila de saída (`DatabasePruner`). Só o que saiu mesmo conta: na dúvida, ele lê a notícia de novo. */
+    override suspend fun canceladosPorContar(clientId: String, conversationId: String, now: Long): List<Order> {
+        val cancelados = db.orders().cancelledOrdersForClient(clientId, now - CANCELADO_AINDA_EH_ASSUNTO_MS).map { it.toDomain() }
+            .filter { it.temParteNoPix || it.canceladoDesde(now - CANCELADO_AINDA_EH_NOTICIA_MS) }
+        if (cancelados.isEmpty()) return cancelados
+        val enviadas = db.dao().outboxForConversation(conversationId, 100).filter { it.state == "SENT" }
+        // Reaberto e cancelado outra vez é outra notícia: só vale o que saiu depois do cancelamento de agora.
+        return cancelados.filter { o -> enviadas.none { it.createdAt >= (o.cancelledAt ?: 0L) && TextosDaCasa.contaOCancelado(it.body, o.orderNumber) } }
+    }
 
     /** Pedido fica aberto por horas, e não por dias: os criados até um dia antes de [since] bastam. */
     override suspend fun lastCancelledOrder(clientId: String, since: Long): Order? =

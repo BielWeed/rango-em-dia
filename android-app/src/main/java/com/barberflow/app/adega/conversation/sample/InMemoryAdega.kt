@@ -35,6 +35,7 @@ import com.barberflow.app.adega.domain.StoreRepository
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.adega.domain.Temperature
 import com.barberflow.app.adega.domain.neighborhoodBecomesAvailable
+import com.barberflow.app.adega.domain.temParteNoPix
 import com.barberflow.app.cardapio.Recebimento
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -438,7 +439,7 @@ class InMemoryAdega(
             .maxWithOrNull(compareBy<Order> { it.createdAt }.thenBy { it.orderNumber })?.takeIf { it.canceladoDesde(since) }
 
     override suspend fun lastCancelledPixOrder(clientId: String, since: Long): Order? =
-        ordersById.values.map { it.order }.filter { it.clientId == clientId && it.paymentMethod == PaymentMethod.PIX && it.canceladoDesde(since) }
+        ordersById.values.map { it.order }.filter { it.clientId == clientId && it.temParteNoPix && it.canceladoDesde(since) }
             .maxWithOrNull(compareBy<Order> { it.cancelledAt ?: 0L }.thenBy { it.orderNumber })
 
     override suspend fun lastCancelledOrder(clientId: String, since: Long): Order? =
