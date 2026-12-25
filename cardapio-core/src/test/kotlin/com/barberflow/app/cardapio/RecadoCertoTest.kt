@@ -172,6 +172,19 @@ class RecadoCertoTest {
         }
     }
 
+    /** O robô ensina "escreva quem paga como": o que vier não pode virar total no Pix nem troco sobre o total. */
+    @Test fun quemPagaComoOutraFormaFicaNoRecadoSemConta() {
+        for ((pagar, falas) in listOf(
+            "Pix" to listOf("a Maria paga em dinheiro", "20 reais em dinheiro", "2 marmitex em dinheiro", "minha mãe vai pagar a dela no cartão", "sem cebola vou pagar em dinheiro", "os outros pagam em dinheiro"),
+            "Dinheiro, com" to listOf("20 reais no pix, troco pra 50", "já mandei 20 reais no pix, troco pra 50", "a Ana paga no cartão, troco pra 50", "cada um paga a sua, troco pra 100"),
+        )) for (fala in falas) {
+            val c = emDinheiro(pagar).diz(fala); val nome = "$pagar: $fala"; assertEquals(nome, Parte.RESUMO, c.parte); assertEquals(nome, fala, c.p.observacao); assertTrue(c.texto, "\n$dividido\n" in c.texto)
+            val f = c.diz("1").fechado; assertNull(nome, f.trocoCents)
+            if (pagar == "Pix") textoRecebido(20, f, c.loja).let { assertTrue(it, "Pagamento dividido: mande no Pix só a parte combinada." in it); assertFalse(it, "Cantina da Vila, R$" in it) }
+        }
+        val muda = emDinheiro("Pix").diz("muda o pagamento pra dinheiro"); assertEquals("trocar a forma do pedido inteiro é no resumo", "", muda.p.observacao); assertTrue(muda.avisos, "mande 4" in muda.avisos)
+    }
+
     @Test fun oTrocoQueJaExistiaEsperaEVoltaSeORecadoForApagado() {
         val c = emDinheiro("Dinheiro, com").diz("2 no pix e 2 em dinheiro"); assertTrue(c.texto, "\n$dividido\n" in c.texto); assertFalse(c.texto, "troco para" in c.texto)
         val apagou = c.faz("Escrever").diz("1"); assertEquals("", apagou.p.observacao); assertTrue(apagou.texto, "\nDinheiro, troco para R$ 50,00\n" in apagou.texto)

@@ -537,6 +537,15 @@ class OrderMessagesTest {
         }
         val cartao = texto(PaymentMethod.CASH, "metade no cartão e metade em dinheiro"); assertTrue(cartao, "*LEVAR MAQUININHA*" in cartao); assertFalse(cartao, "BANCO" in cartao)
         val pix = texto(PaymentMethod.PIX, "2 em dinheiro"); assertTrue(pix, "PAGAMENTO DIVIDIDO. Confirme com a casa quanto cobrar." in pix); assertTrue(pix, "CONFERIR NO BANCO" in pix)
+        // Em nenhuma forma escolhida, dita a outra de qualquer jeito, o entregador lê valor para cobrar, zero ou troco.
+        val formas = mapOf(PaymentMethod.PIX to "no pix", PaymentMethod.CARD to "no cartão", PaymentMethod.CASH to "em dinheiro")
+        for (escolhida in PaymentMethod.entries) for ((outra, f) in formas) if (outra != escolhida) for (jeito in listOf(
+            "a Maria paga", "20 reais", "2 marmitex", "a minha mãe vai pagar a dela", "os outros pagam", "já mandei 20 reais", "sem cebola vou pagar", "uma", "o João quer", "pago 30", "a de frango é", "Maria", "o pessoal acerta", "só a última", "combinei com vocês 20",
+        )) {
+            val t = texto(escolhida, "$jeito $f, troco pra 50", 10_000L.takeIf { escolhida == PaymentMethod.CASH }); val cobrar = t.substringAfter("*Cobrar na entrega:*")
+            assertEquals("$escolhida, $jeito $f", " PAGAMENTO DIVIDIDO. Confirme com a casa quanto cobrar.\n*Total do pedido:* R$ 91,90", cobrar)
+            assertEquals("$escolhida, $jeito $f", escolhida == PaymentMethod.PIX || outra == PaymentMethod.PIX, "CONFERIR NO BANCO" in t); assertEquals("$escolhida, $jeito $f", escolhida == PaymentMethod.CARD || outra == PaymentMethod.CARD, "LEVAR MAQUININHA" in t)
+        }
         for (comum in listOf("sem cebola", "troco pra 100, por favor", "metade frango metade carne", "o resto normal")) assertTrue(comum, texto(PaymentMethod.CASH, comum, 10_000L).endsWith("*Troco para:* R$ 100,00 (*levar R$ 8,10 de troco*)"))
         val cliente = OrderMessages.customerDispatchText(base.copy(order = base.order.copy(observacao = "2 no pix e 2 em dinheiro")), withEmojis = false)
         assertTrue(cliente, "*Total:* R$ 91,90 (pagamento dividido)" in cliente); assertFalse(cliente, "de troco" in cliente)

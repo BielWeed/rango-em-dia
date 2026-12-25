@@ -11,10 +11,11 @@ private fun palavrasDe(frase: String): Set<String> = frase.split(' ').toSet()
 private val LIGA = palavrasDe(
     "no na nos nas em com de do da dos das o a os as pelo pela via por pra pro para ser vai vao vou sera seria fica ficam quero queremos queria prefiro " +
         "paga pagam pagar pago pagamos pagou manda mandar passa passam passar passo leva levar levem traz trazer acerta acertar agora hoje so eu seu sua dele dela " +
-        "valor total conta pedido marmita marmitas pode posso tudo usar uso tenho tem temos precisa preciso maquininha maquina consigo der da dar cair aceito aceita aceitam",
+        "valor total conta pedido marmita marmitas pode posso tudo usar uso tenho tem temos precisa preciso maquininha maquina consigo der da dar cair aceito aceita aceitam " +
+        "real reais conto contos pessoa pessoas marmitex quentinha quentinhas almoco almocos prato pratos deles delas",
 )
 private val TROCOU_POR = setOf("pra", "pro", "para", "por")
-private val PARTE_DA_CONTA = setOf("metade", "resto", "restante", "parte", "cadaum")
+private val PARTE_DA_CONTA = setOf("metade", "resto", "restante", "parte", "faltar", "cadaum")
 /** "Não tenho dinheiro", "em vez de pix", "se não der no pix": a forma foi citada, e não é com ela que ele paga. */
 private val NAO_E_COM_ELA = setOf("nao", "nem", "sem", "vez", "inves", "lugar", "era", "se", "senao", "caso", "quando")
 /** "Troco no pix", "devolve em dinheiro", "escreve no cartão". */
@@ -39,15 +40,65 @@ private val ANTES_DO_TROCO = palavrasDe("de do um o vai vao")
 /** O que um recado diz do pagamento. [comParte]: disse que é uma parte ("metade no pix"), e não só o nome de duas formas. */
 internal class FormasDitas(val formas: Set<Pagamento>, val comParte: Boolean)
 
+// ---- Outra forma que não a escolhida. Como as pessoas falam não cabe em lista: cita outra forma, divide. A lista é só a do que claramente não divide.
+
+/** Só para isto: "leva a maquininha" num pedido em dinheiro também é outra forma. */
+private val OUTRA_PALAVRA_DE_PAGAR = mapOf(
+    "maquininha" to Pagamento.CARTAO, "pics" to Pagamento.PIX, "picpay" to Pagamento.PIX, "transferencia" to Pagamento.PIX, "transferir" to Pagamento.PIX, "transfere" to Pagamento.PIX,
+    "transfiro" to Pagamento.PIX, "grana" to Pagamento.DINHEIRO, "cash" to Pagamento.DINHEIRO,
+)
+/** "Não vou pagar em dinheiro", "não precisa de maquininha". Fora disto no meio, o "não" é de outra coisa. */
+private val ENTRE_NAO_E_A_FORMA = palavrasDe("vou vai vamos quero queremos tenho tem temos posso consigo consegui achei e ser pagar pago fazer usar uso preciso precisa mais em no na com de o a um uma meu minha")
+private val DEPENDE = setOf("se", "caso", "quando", "senao")
+private val ENTRE_VEZ_E_A_FORMA = palavrasDe("de do da o a pagar em no na ser")
+/** "O troco pode mandar no pix". Em "sem troco eu pago no pix", quem vai no Pix é o pagamento. */
+private val ENTRE_O_TROCO_E_A_FORMA = palavrasDe("pode podem me o a manda mandar mandem devolve devolver faz fazer ser vai via pelo por em no na de")
+/** "Pix ou dinheiro", "pode ser no pix ou no cartão": a frase inteira é a dúvida. "A Maria paga no pix ou cartão" não é. */
+private val SO_A_DUVIDA = palavrasDe("ou pode ser vou pagar pago eu quero no na em com de o a tanto faz pelo por sim cartao")
+
+private fun outraForma(palavras: List<String>, i: Int): Pagamento? {
+    val palavra = palavras[i]
+    if (palavra == "especie" && palavras.getOrNull(i - 1) != "em") return null
+    return PALAVRA_DE_PAGAR[palavra] ?: OUTRA_PALAVRA_DE_PAGAR[palavra]
+}
+
+/** As formas que não são a [escolhido] e que o recado cita, fora o que claramente não é pagar com elas. */
+private fun outrasFormas(trechos: List<List<String>>, escolhido: Pagamento): Set<Pagamento> = trechos.flatMap { palavras ->
+    val duvida = "ou" in palavras && palavras.all { it in SO_A_DUVIDA || it in PALAVRA_DE_PAGAR }
+    if (duvida) emptyList() else palavras.indices.mapNotNull { i -> outraForma(palavras, i)?.takeIf { it != escolhido && !claramenteNao(palavras, i) } }
+}.toSet()
+
+private fun claramenteNao(palavras: List<String>, i: Int): Boolean {
+    fun antesDe(pula: Set<String>): Int { var j = i - 1; while (j >= 0 && palavras[j] in pula) j--; return j }
+    val nao = antesDe(ENTRE_NAO_E_A_FORMA)
+    val troco = antesDe(ENTRE_O_TROCO_E_A_FORMA)
+    return naoEDoPagamento(palavras, i) || palavras.getOrNull(i - 1) == "sem" ||
+        ((palavras.getOrNull(nao) == "nao" || palavras.getOrNull(nao) == "nem") && palavras.getOrNull(nao - 1) !in DEPENDE) ||
+        palavras.getOrNull(antesDe(ENTRE_VEZ_E_A_FORMA)) in setOf("vez", "inves", "lugar") ||
+        (palavras.getOrNull(troco) in E_OUTRA_COISA && palavras.getOrNull(troco - 1) != "sem")
+}
+
 /**
  * As formas de pagar quando o recado divide a conta: "2 no pix e 2 em dinheiro, troco pra 100". Vazio: o pedido é pago de um jeito só. O robô
  * não faz a conta de quem paga quanto: quem lê o recado é a casa. Vale duas formas juntas, uma forma com "metade", "o resto" ou "cada um", o
- * troco de uma pessoa ("João precisa de troco") e uma quantidade noutra forma que não a [escolhido]. "Pix ou dinheiro" é dúvida, e não divide.
+ * troco de uma pessoa ("João precisa de troco") e qualquer outra forma que não a [escolhido] ("a Maria paga em dinheiro" num pedido no Pix):
+ * na dúvida divide, porque isso custa uma ligação, e o contrário custa dinheiro. "Pix ou dinheiro" é só dúvida, e não divide.
  */
-fun pagamentoDividido(recado: String, escolhido: Pagamento?): Set<Pagamento> = formasDitas(recado, escolhido).formas
+fun pagamentoDividido(recado: String, escolhido: Pagamento?): Set<Pagamento> {
+    val ditas = formasDitas(recado, escolhido).formas
+    if (escolhido == null) return ditas
+    // O vale passa na maquininha: só para quem escolheu cartão ele não é outra forma.
+    val vale = if (escolhido != Pagamento.CARTAO && falaDeVale(nomeSimples(recado))) setOf(Pagamento.CARTAO) else emptySet()
+    val outras = outrasFormas(trechosDoPagamento(recado), escolhido) + vale
+    // A escolhida entra sempre: quem escolheu Pix já recebeu a chave, e o banco precisa ser conferido.
+    return if (ditas.isEmpty() && outras.isEmpty()) emptySet() else ditas + outras + escolhido
+}
 
 /** "Metade no pix": diz que é uma parte, e não só o nome de duas formas ("aceita pix e cartão?"). */
 fun repartePagamento(escrito: String): Boolean = formasDitas(escrito, null).comParte
+
+/** Diz ele mesmo como divide? "Muda o pagamento pra dinheiro" cita outra forma, mas quer trocar a do pedido inteiro. */
+internal fun dizComoDivide(p: Pedido, escrito: String): Boolean = formasDitas("${p.observacao}; $escrito", p.pagamento).formas.isNotEmpty()
 
 /** Com o que [escrito] acrescenta ao recado, a conta fica dividida? Aí o troco dito ali é de uma parte, e não do pedido. */
 fun divideAConta(p: Pedido, escrito: String = ""): Boolean = pagamentoDividido("${p.observacao}; $escrito", p.pagamento).isNotEmpty()
@@ -55,15 +106,19 @@ fun divideAConta(p: Pedido, escrito: String = ""): Boolean = pagamentoDividido("
 /** O troco que vale para o pedido inteiro. Com a conta dividida, ele espera guardado: apagar o recado o devolve. */
 val Pedido.trocoDoPedido: Long? get() = trocoCents.takeIf { !divideAConta(this) }
 
+private fun trechosDoPagamento(recado: String): List<List<String>> =
+    CENTAVOS.replace(CADA_UM.replace(nomeSimples(recado), "cadaum"), "$1").replace("/", " ou ").split(FIM_DO_TRECHO).map { t -> t.split(ENTRE_PALAVRAS).filter { it.isNotEmpty() } }
+
+/** "Cada um paga a sua": sem dizer a forma, a conta já é de cada pessoa. */
+private fun cadaUmPaga(palavras: List<String>): Boolean = palavras.indices.any { i -> palavras[i] == "cadaum" && (i + 1..i + 2).any { palavras.getOrNull(it).orEmpty().startsWith("pag") } }
+
 internal fun formasDitas(recado: String, escolhido: Pagamento?): FormasDitas {
     val citadas = mutableSetOf<Pagamento>()
     val pagas = mutableListOf<String>()
     var comParte = false
     var deAlguem = false
-    val dito = CENTAVOS.replace(CADA_UM.replace(nomeSimples(recado), "cadaum"), "$1").replace("/", " ou ")
-    for (trecho in dito.split(FIM_DO_TRECHO)) {
-        val palavras = trecho.split(ENTRE_PALAVRAS).filter { it.isNotEmpty() }
-        if (trocoDeAlguem(palavras)) deAlguem = true
+    for (palavras in trechosDoPagamento(recado)) {
+        if (trocoDeAlguem(palavras) || cadaUmPaga(palavras)) deAlguem = true
         for ((i, palavra) in palavras.withIndex()) {
             val forma = PALAVRA_DE_PAGAR[palavra] ?: continue
             if (naoEDoPagamento(palavras, i)) continue
