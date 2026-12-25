@@ -46,6 +46,7 @@ internal object PedidoEsperando {
     /**
      * O alarme e o robô que volta conferem ao mesmo tempo: um de cada vez, senão os dois tocam. A hora só é lida quando chega a vez.
      */
+    @Volatile private var marcadoNesteProcesso = false
     private val umPorVez = Mutex()
     /** Ler os pedidos e marcar é uma coisa só: o pedido que chega enquanto o alarme toca não pode ficar de fora da conta. */
     private val marcando = Mutex()

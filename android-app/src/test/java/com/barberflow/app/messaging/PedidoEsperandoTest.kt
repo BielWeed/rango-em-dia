@@ -28,6 +28,7 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowSystemClock
+import org.robolectric.util.ReflectionHelpers
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -258,6 +259,50 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS); PedidoEsperando.aoVoltar(context, db, inicio + 6 * min); assertNotNull(orderPosted(PedidoEsperando.TAG_AVISO))
     }
 
+    /** O app começou de novo: o que ele só tinha na memória se foi. */
+    private fun processoNovo() = ReflectionHelpers.setStaticField(PedidoEsperando::class.java, "marcadoNesteProcesso", false)
+
+    /** Até o Android 14, fechar à força apaga o alarme e deixa a intenção, que não prova mais nada. */
+    private fun fechamAForca() {
+        val intencao = requireNotNull(requireNotNull(marcado()).operation); someDoAndroid(); processoNovo()
+        assertNull(marcado()); assertFalse("a intenção ficou", shadowOf(intencao).isCanceled)
+    }
+
+    @Test fun `closed by force up to Android 14 the reminder comes back at its own hour`() = runBlocking {
+        chega("a"); val hora = requireNotNull(marcado()).triggerAtMs; anda(2 * min); fechamAForca()
+        PedidoEsperando.recuperarAvisos(context, db, inicio + andou); assertEquals("nem depois, nem antes", hora, marcado()?.triggerAtMs)
+        anda(5 * min); someDoAndroid(); PedidoEsperando.conferir(context, db, inicio + andou); assertNotNull(orderPosted(PedidoEsperando.TAG_AVISO))
+    }
+
+    @Test fun `a reminder that came due while closed by force rings in a minute and only once`() = runBlocking {
+        chega("a"); anda(6 * min); fechamAForca()
+        PedidoEsperando.recuperarAvisos(context, db, inicio + andou); assertEquals(min, falta()); assertNull(orderPosted(PedidoEsperando.TAG_AVISO))
+        anda(6 * min + 30_000L); processoNovo(); PedidoEsperando.recuperarAvisos(context, db, inicio + andou); assertEquals("outro começo não empurra", 30_000L, falta())
+        anda(7 * min); someDoAndroid(); PedidoEsperando.conferir(context, db, inicio + andou); assertNotNull(orderPosted(PedidoEsperando.TAG_AVISO)); OrderAlerts(context).tirarLembrete()
+        anda(8 * min); processoNovo(); PedidoEsperando.aoVoltar(context, db, inicio + andou)
+        assertNull("o mesmo lembrete não toca duas vezes", orderPosted(PedidoEsperando.TAG_AVISO)); assertEquals("o seguinte, 10 minutos depois do que saiu", 9 * min, falta())
+    }
+
+    /** Quem chega depois do fechamento não apaga o lembrete vencido de quem já esperava. */
+    @Test fun `after a forced close a new order does not lose the overdue reminder of the one before`() {
+        chega("a"); anda(6 * min); fechamAForca(); chega("b"); assertEquals(min, falta())
+    }
+
+    @Test fun `a new process with the alarm still standing neither doubles nor delays it`() = runBlocking {
+        chega("a"); val hora = requireNotNull(marcado()).triggerAtMs
+        for (t in listOf(1L, 2L, 4L)) {
+            anda(t * min); processoNovo(); PedidoEsperando.recuperarAvisos(context, db, inicio + andou)
+            assertEquals("aos $t minutos, um só e na mesma hora", hora, marcado()?.triggerAtMs)
+        }
+    }
+
+    /** O app volta tão depressa que marca antes de o Android acabar de apagar os alarmes: a conferência seguinte repõe. */
+    @Test fun `an alarm erased just after the app came back is set again by the next check`() = runBlocking {
+        chega("a"); val hora = requireNotNull(marcado()).triggerAtMs; anda(2 * min); fechamAForca()
+        PedidoEsperando.recuperarAvisos(context, db, inicio + andou); someDoAndroid()
+        PedidoEsperando.aoVoltar(context, db, inicio + andou); assertEquals(hora, marcado()?.triggerAtMs)
+    }
+
     /** Fecharam o app à força, o que apaga o alarme, e abriram de novo com o robô ainda parado: ninguém mais marcaria o lembrete. */
     @Test fun `opening the app again brings back a reminder whose alarm was lost`() {
         assertFalse("nunca houve pedido: nem abre o banco", PedidoEsperando.temLembrete(context))
@@ -296,7 +341,7 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
         chega("b", em = inicio + andou - 2 * min); assertEquals(min, falta())
     }
 
-    /** Celular reiniciado ou app fechado à força: some o alarme, e com ele a intenção. */
+    /** Celular reiniciado, ou app fechado à força do Android 15 em diante: some o alarme, e com ele a intenção. */
     @Test fun `if the late alarm no longer exists a new order arms it for one minute later`() {
         chega("a"); val alarme = requireNotNull(requireNotNull(marcado()).operation); anda(6 * min); someDoAndroid(); alarme.cancel()
         chega("b"); assertEquals(min, falta())

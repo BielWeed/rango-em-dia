@@ -52,6 +52,7 @@ internal object RobotWatchdog {
     const val INTERVAL_MS = 10 * 60_000L
     /** Um carimbo do próximo alarme mais distante que isto só pode vir de um relógio que andou para trás. */
     private const val MAX_AHEAD_MS = 2 * INTERVAL_MS
+    @Volatile private var armedFor = 0L
     private const val REQUEST_CODE = 7103
     private const val TAG = "RobotWatchdog"
 
