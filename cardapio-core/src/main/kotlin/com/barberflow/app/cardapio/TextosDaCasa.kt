@@ -23,7 +23,7 @@ object TextosDaCasa {
     const val SEM_ULTIMO = "Ainda não tenho um pedido seu para repetir."
     const val SEM_PEDIDO = "Você não tem pedido em andamento."
     const val NAO_APAGUEI = "Pronto, não apaguei nada."
-    const val APAGAR = "*Apagar seus dados?*\nVamos apagar seu nome, endereço, telefone e histórico deste atendimento.\n1 Sim, apagar\n2 Não\n0 Menu principal"
+    const val APAGAR = "*Apagar seus dados?*\nVamos apagar seu nome, telefone e endereço do cadastro desta conversa. Os pedidos ficam no histórico da casa sem o seu nome.\n1 Sim, apagar\n2 Não\n0 Menu principal"
     private const val MENU = "1 Fazer pedido\n2 Repetir o último\n3 Meu pedido\n4 Falar com a casa\n5 Apagar meus dados"
 
     /** Quantas opções o menu tem. A 2 aparece sempre: as boas-vindas prometem o número 5 para apagar os dados. */
@@ -86,8 +86,14 @@ object TextosDaCasa {
     const val NAO_SEI = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o número."
     const val NAO_SEI_ENDERECO = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o endereço."
 
+    /** Em cima do resumo que ficou parado. A primeira frase importa mais: sem ela, quem mandou "1" acha que já pediu. */
+    const val AINDA_NAO_ENVIADO = "Seu pedido ainda não foi enviado. Como passou um tempo, confira e mande *1* de novo."
+
     /** O robô nunca promete nem nega desconto: quem sabe é a casa. */
     const val PROMOCAO = "Sobre promoção e desconto, mande *falar com a casa*."
+
+    /** O cadastro não diz se a casa aceita vale: "Aceitamos cartão" para quem perguntou do Alelo é um sim que ninguém deu. */
+    const val VALE = "Sobre vale-refeição, mande *falar com a casa*."
 
     fun cancelado(numero: Int) = "O pedido #$numero foi cancelado."
 
@@ -118,9 +124,10 @@ object TextosDaCasa {
 
     fun imagemDoCancelado(numero: Int) = "Recebi sua imagem. O pedido #$numero foi cancelado, e avisei a casa para conferir o Pix.\n\nPara fazer outro pedido, mande 0."
 
-    fun comprovante(numero: Int) = "Recebi sua imagem e avisei a casa. Quem confere o Pix do pedido #$numero é ela."
+    /** [numero] nulo: há mais de um Pix, e o robô não sabe de qual é a foto. */
+    fun comprovante(numero: Int?) = "Recebi sua imagem e avisei a casa. Quem confere o Pix ${numero?.let { "do pedido #$it " }.orEmpty()}é ela."
     /** Na rua ou pronto no balcão, já não há o que liberar. */
-    fun comprovanteDoQueSaiu(numero: Int, podeSerOutraCoisa: Boolean = false) = comprovante(numero) +
+    fun comprovanteDoQueSaiu(numero: Int?, podeSerOutraCoisa: Boolean = false) = comprovante(numero) +
         if (podeSerOutraCoisa) " Se a foto é de outra coisa, escreva aqui." else ""
 
     /** Pediu a chave com um pedido no Pix por confirmar e [numeros] já gravados no Pix. A do outro se pede: a confirmação dele pode ter uma chave que a casa já trocou. */

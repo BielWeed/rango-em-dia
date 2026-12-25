@@ -22,17 +22,28 @@ import java.time.ZoneId
 /** Por que o robô parou (spec A). Todos tocam no canal principal, respeitando a guarda de 30 minutos. */
 enum class RobotAlertKind { FALHAS, DESCONECTADO, PERMISSAO, PAUSA_HORA, ATIVACAO, TESTE_VENCIDO, PLANO_VENCIDO }
 
-/** Estado dos avisos no celular: tudo ligado, aviso de parada desligado, ou só canais específicos desligados. */
+/** Estado dos avisos no celular: tudo ligado, nenhum aparece, ou só canais específicos desligados. */
 sealed interface RobotAlertsState {
     /** Todos os avisos acompanhados podem aparecer normalmente. */
     data object Enabled : RobotAlertsState
 
-    /** Sem permissão, notificações do app desligadas, ou o canal que toca quando o robô para está desligado. */
+    /** Sem permissão ou com as notificações do app desligadas: nenhum aviso aparece, nem o de pedido novo nem o de robô parado. */
     data object StopAlertsOff : RobotAlertsState
 
-    /** O aviso de parada segue ligado, mas a dona desligou outros canais nas configurações do celular. */
+    /**
+     * O app pode avisar, mas a dona desligou (ou deixou sem som) estes canais nas configurações do celular. Só com
+     * [OrderAlerts.CHANNEL_NAME] na lista é que o pedido novo não toca.
+     */
     data class ChannelsOff(val channelNames: List<String>) : RobotAlertsState
 }
+
+/** O pedido novo toca neste celular? Só não toca quando nada aparece ou quando o canal dos pedidos está desligado ou sem som. */
+internal val RobotAlertsState.newOrderRings: Boolean
+    get() = when (this) {
+        RobotAlertsState.Enabled -> true
+        RobotAlertsState.StopAlertsOff -> false
+        is RobotAlertsState.ChannelsOff -> OrderAlerts.CHANNEL_NAME !in channelNames
+    }
 
 /**
  * O aviso à dona, no celular, quando o robô para (spec aprovada 17/12/2026).
@@ -404,15 +415,17 @@ internal class RobotAlerts(
         }
 
         /**
-         * Como estão os avisos no celular: tudo ligado, aviso de parada desligado (permissão, app ou canal "Robô parou"),
-         * ou só canais específicos desligados pela dona. Não conta para o robô estar ativo.
+         * Como estão os avisos no celular: tudo ligado, nada aparece (permissão ou app), ou só canais específicos
+         * desligados pela dona, "Robô parou" entre eles: com só ele desligado, o pedido novo toca. Não conta para o robô
+         * estar ativo.
          */
         fun alertsState(context: Context): RobotAlertsState {
             val app = context.applicationContext ?: context
-            if (!canPost(app) || isChannelMute(app, CHANNEL_PARADO)) {
-                return RobotAlertsState.StopAlertsOff
+            if (!canPost(app)) return RobotAlertsState.StopAlertsOff
+            val blocked = ArrayList<String>(4)
+            if (isChannelMute(app, CHANNEL_PARADO)) {
+                blocked += CHANNEL_PARADO_NAME
             }
-            val blocked = ArrayList<String>(3)
             if (isChannelMute(app, StoreRequestAlerts.CHANNEL_ID)) {
                 blocked += StoreRequestAlerts.CHANNEL_NAME
             }

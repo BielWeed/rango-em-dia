@@ -15,8 +15,46 @@ class DuvidasTest {
     @Test fun comoPaga() {
         for (d in listOf("aceita cartao?", "tem pix?", "quais as formas de pagamento", "tem troco pra 100?")) assertEquals(d, "Aceitamos Pix, cartão e dinheiro.", respostaDaCasa(d, loja))
         assertEquals("Aceitamos Pix.", respostaDaCasa("aceita cartao?", loja.copy(pagamentos = setOf(Pagamento.PIX))))
-        assertNull("vale não está no cadastro", respostaDaCasa("aceita vale refeicao?", loja))
         assertNull(respostaDaCasa("aceita cartao?", loja.copy(pagamentos = emptySet())))
+    }
+
+    private val vale = "Sobre vale-refeição, mande *falar com a casa*."
+
+    /** O cadastro não diz se a casa aceita vale: "Aceitamos cartão" para quem perguntou do Alelo é um sim que ninguém deu. */
+    @Test fun valeRefeicaoNuncaRecebeAceitamos() {
+        for (d in listOf(
+            "aceita cartao alelo?", "passa cartao refeicao?", "posso pagar no vr?", "aceita vr?", "aceita va?", "aceita vale refeicao?", "aceita vale-refeicao?",
+            "voces aceitam vale-alimentacao", "aceita cartao alimentacao?", "aceita sodexo ou pluxee?", "vr passa ai?", "aceita pix ou alelo?", "da pra pagar com alelo?",
+            "aceita ticket?", "aceita cartao ticket restaurante?", "passa ben?", "aceita cartao ben?", "aceita vale?", "pode pagar no flash?", "aceita cartao flash?", "aceita caju?",
+            "posso pagar com o caju?", "aceita cartao caju?", "ticket voces aceitam?", "aceita credito, debito e vr?", "aceita pix, cartao ou ticket?", "voces trabalham com vale refeicao?", "aceita pix, cartao, caju?",
+        )) assertEquals(d, vale, respostaDaCasa(d, loja))
+        assertEquals("nem com o cadastro vazio", vale, respostaDaCasa("aceita vr?", loja.copy(pagamentos = emptySet())))
+    }
+
+    @Test(timeout = 5_000) fun textoRepetidoNaoPrendeORobo() {
+        for (d in listOf("pix ", "aceita ", "vale ", "aceita pix, ", "ticket ai ", "cartao de ")) falaDeVale(d.repeat(5_000))
+    }
+
+    /** A outra pergunta da mesma mensagem continua respondida. */
+    @Test fun valeRefeicaoNaoTiraARespostaDaTaxa() {
+        val so = loja.copy(bairros = loja.bairros.take(2))
+        val taxa = respostaDaCasa("qual a taxa de entrega?", so)!!
+        assertEquals("$vale\n$taxa", respostaDaCasa("aceita alelo? e qual a taxa de entrega?", so))
+    }
+
+    @Test fun conversaComumNaoFalaEmValeRefeicao() {
+        for (d in listOf(
+            "vale a pena a g?", "quero suco de caju", "pode va sem cebola", "ben", "aqui e o ben", "o ben vai pagar no pix", "suco de caju, aceita cartao?", "tem suco de caju? aceita cartao?",
+            "quero um suco de caju e pagar no cartao", "pagar no pix vale a pena?", "no cartao vale o mesmo preco?", "pode pagar, va com calma", "qual o valor?", "vale", "ticket", "pago quando o ben chegar",
+            "aceita cartao?", "tem pix?", "va la", "rua vale do sol, 10", "aceito um caju", "passa um caju", "pago no pix, caju mesmo", "vou no pix vale?", "dinheiro vale",
+        )) assertFalse(d, vale in respostaDaCasa(d, loja).orEmpty())
+        for (d in listOf("aceita cartao?", "suco de caju, aceita cartao?", "tem suco de caju? aceita cartao?", "pagar no pix vale a pena?", "o ben vai pagar no pix")) assertEquals(d, "Aceitamos Pix, cartão e dinheiro.", respostaDaCasa(d, loja))
+    }
+
+    /** Com o pedido na casa, quem responde sobre vale é ela, como antes. */
+    @Test fun valeRefeicaoComPedidoFeitoContinuaComACasa() {
+        for (d in listOf("aceita vr?", "aceita va?", "aceita vale?", "posso pagar no vr?", "aceita cartao alelo?")) { assertFalse(d, respondidaPorInteiro(d, loja)); assertTrue(d, dizAlgoDoMenu(d)) }
+        assertTrue(respondidaPorInteiro("aceita cartao?", loja))
     }
 
     @Test fun ondeEntregaEPorQuanto() {

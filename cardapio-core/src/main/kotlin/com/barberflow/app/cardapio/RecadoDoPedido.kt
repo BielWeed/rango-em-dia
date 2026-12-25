@@ -30,6 +30,8 @@ private fun sobra(texto: String, conhecidas: Set<String>): List<String> = texto.
 
 /** "Vocês aceitam cartão?", "entrega no Centro?": pergunta que o cadastro da casa responde inteira. "Entrega no meu trabalho?" sobra, e não é. */
 fun respondidaPorInteiro(dito: String, loja: LojaNoTurno): Boolean {
+    // Do vale-refeição o cadastro não sabe: com o pedido já na casa, ela responde.
+    if (falaDeVale(dito)) return false
     val pergunta = ME_DIZ.replace(dito, "")
     if ('?' !in dito && pergunta == dito && !PERGUNTA_DITA.containsMatchIn(dito)) return false
     return (respostaDaCasa(dito, loja, comPromocao = false) != null || perguntaDeHorario(dito, loja)) && !PEDE_O_PIX.containsMatchIn(dito) && soSobreACasa(pergunta, loja)

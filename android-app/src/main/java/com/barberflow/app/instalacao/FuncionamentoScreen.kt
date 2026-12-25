@@ -29,6 +29,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +58,7 @@ import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.StoppedWithoutWarning
 import com.barberflow.app.messaging.StoppedWithoutWarningCounts
 import com.barberflow.app.messaging.UNSAFE_METADATA_DIAGNOSTIC
+import com.barberflow.app.messaging.rememberEnableAlerts
 import com.barberflow.app.messaging.rememberRobotStatus
 import com.barberflow.app.saveBusinessTimezone
 import com.barberflow.app.screens.Execute
@@ -157,6 +159,7 @@ internal fun FuncionamentoPanel(
             dismissedConfirmations = dismissedWarnings.size,
         ) + avisosLines.filter { it.id != STOPPED_WITHOUT_WARNING_LINE_ID }
     }
+    val enableAlerts = rememberEnableAlerts()
     val stoppedWithoutWarningLine = avisosLines.firstOrNull { it.id == STOPPED_WITHOUT_WARNING_LINE_ID }
 
     InstalacaoCard {
@@ -181,6 +184,12 @@ internal fun FuncionamentoPanel(
                         )
                     }
                     StatusLineRow(line = line)
+                    if (line.id == ALERTS_LINE_ID && line.tone == FuncionamentoStatusTone.ATTENTION) {
+                        // Recuo que alinha o botão com o texto da linha, depois da bolinha.
+                        TextButton(onClick = enableAlerts, modifier = Modifier.padding(start = 10.dp).heightIn(min = 48.dp)) {
+                            Text(text = "Ligar avisos", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                 }
             }
         }

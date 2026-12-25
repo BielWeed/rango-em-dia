@@ -332,10 +332,11 @@ class OrderReplyFormatter(private val withEmojis: Boolean) {
 
         is OrderReply.LgpdDeleted -> {
             val openOrderBlock = reply.openOrderNumber?.let {
-                "O pedido #$it que já está em andamento segue normalmente." + if (reply.falarComACasa) " Para falar dele, mande *falar com a casa*." else ""
+                "O pedido #$it que já está em andamento segue normalmente." + if (reply.falarComACasa) " Seus dados saem dele quando terminar. Para falar dele, mande *falar com a casa*." else ""
             }.orEmpty()
             joinBlocks(
-                "Seus dados foram apagados deste atendimento. Se quiser fazer um novo pedido no futuro, é só mandar uma mensagem por aqui.",
+                if (reply.falarComACasa) "Apagamos seu nome, telefone e endereço do cadastro desta conversa. Se quiser pedir de novo, é só mandar uma mensagem por aqui."
+                else "Seus dados foram apagados deste atendimento. Se quiser fazer um novo pedido no futuro, é só mandar uma mensagem por aqui.",
                 openOrderBlock,
             )
         }

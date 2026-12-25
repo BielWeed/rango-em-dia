@@ -141,7 +141,7 @@ class RobotSimulatorTest {
         val p = papo().diz("oi", "Ana", "Marmita", "M,", "Frango", "1", "Fechar", "Retirar", "Cartão", "Confirmar", "oi", "Meu pedido")
         assertTrue(p.fala, Regex("\\*Pedido #1\\*\nRecebido\\. A casa vai conferir\\.\nPrevisão: entre \\d+h\\d* e \\d+h\\d*\\.\nTotal: R\\$ 22,00, cartão\n\n1 Fazer pedido.*", RegexOption.DOT_MATCHES_ALL).matches(p.fala))
         assertTrue(p.diz("Apagar").fala.startsWith("*Apagar seus dados?*")); p.diz("Não"); assertTrue(p.fala, p.fala.startsWith("Pronto, não apaguei nada."))
-        p.diz("Apagar", "Sim"); assertTrue(p.fala, p.fala.contains("apagados")); assertTrue("quem tem pedido na cozinha sabe como falar dele: ${p.fala}", p.fala.contains("segue normalmente. Para falar dele, mande *falar com a casa*.")); assertTrue(p.diz("oi").fala.endsWith("*Qual é o seu nome?*"))
+        p.diz("Apagar", "Sim"); assertTrue(p.fala, p.fala.startsWith("Apagamos seu nome, telefone e endereço do cadastro desta conversa.")); assertTrue("quem tem pedido na cozinha sabe como falar dele: ${p.fala}", p.fala.contains("segue normalmente. Seus dados saem dele quando terminar. Para falar dele, mande *falar com a casa*.")); assertTrue(p.diz("oi").fala.endsWith("*Qual é o seu nome?*"))
     }
 
     @Test fun segundoPedidoIgualNuncaSePerde() {

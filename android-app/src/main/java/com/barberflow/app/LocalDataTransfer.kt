@@ -24,6 +24,8 @@ import com.barberflow.app.adega.data.ProductVariantEntity
 import com.barberflow.app.adega.data.StoreHoursEntity
 import com.barberflow.app.adega.data.RestauranteEntity
 import com.barberflow.app.adega.data.StoreSettingsEntity
+import com.barberflow.app.adega.data.cadastroParaConferir
+import com.barberflow.app.adega.data.conversasQuePediramApagar
 import com.barberflow.app.adega.data.reapplyErasure
 import com.barberflow.app.adega.data.toDomain
 import com.barberflow.app.adega.data.toEntity
@@ -813,6 +815,8 @@ class LocalDataTransfer internal constructor(
                     val currentTombstones = customers.erasedClients()
                     val mergedTombstones = mergeTombstones(currentTombstones, validated.erasedClients)
                     val erasedClientIds = mergedTombstones.mapTo(HashSet()) { it.clientId }
+                    // Junto com as lápides: por qual conversa cada um pediu, e os cadastros que a casa ainda vai conferir.
+                    val eventosDeApagar = db.clientesDao().eventosDeApagar()
 
                     // Table identifiers are fixed in code; no SQL is ever assembled from backup keys.
                     for (name in RESTORE_REQUIRED_WIPE_TABLES) {
@@ -850,8 +854,15 @@ class LocalDataTransfer internal constructor(
                     for (tombstone in mergedTombstones) {
                         customers.insertErasedClient(tombstone)
                     }
-                    for (tombstone in mergedTombstones) {
-                        reapplyErasure(db, tombstone.clientId, tombstone.erasedAt)
+                    val pediramPor = conversasQuePediramApagar(validated.orderEvents + eventosDeApagar)
+                    // Na ordem em que aconteceram: o pedido devolvido a quem apagou depois também some.
+                    for (tombstone in mergedTombstones.sortedBy { it.erasedAt }) {
+                        reapplyErasure(db, tombstone.clientId, tombstone.erasedAt, pediramPor[tombstone.clientId])
+                    }
+                    // Sem isto, restaurar a mesma cópia outra vez já não saberia.
+                    val clientes = validated.clients.mapTo(HashSet()) { it.id }
+                    for (evento in eventosDeApagar) {
+                        if (evento.cadastroParaConferir()?.let { it in clientes } ?: conversasQuePediramApagar(listOf(evento)).isNotEmpty()) ordersDao.insertEventIgnore(evento)
                     }
 
                     beforeTransactionCommit()

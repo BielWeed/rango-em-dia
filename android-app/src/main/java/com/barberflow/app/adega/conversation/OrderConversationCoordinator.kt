@@ -456,6 +456,7 @@ class OrderConversationCoordinator(
             reviewUndelivered = reviewUndelivered,
             closedNoticeDelivered = closedNoticeDelivered,
             screenUndelivered = telaPresa,
+            resumoParado = restaurante && stored != null && !timedOut && resumoParado(turn, stored.state),
             // Balão que completa o anterior não é outro erro: só repassa ultimoErro quando o erro contaria no anti-laço.
             ultimoErro = turn.ultimoErro && enderecoJunto == null && numerosJuntos == null,
             menuPorLer = menu != null && !menuLido(menu, chegouEm),
@@ -468,7 +469,10 @@ class OrderConversationCoordinator(
         val outcome = if (ficaOMenu) saida.copy(reply = pendingPrompt?.body, state = stored!!.state, aviso = avisoPreso) else saida
 
         // Quem vai falar com uma pessoa, ou acabou de apagar os dados, não precisa mais dele. E a chave vai sozinha, para ele copiar.
-        val leva = avisoPreso?.takeIf { !soAChave && outcome.step != OrderStep.HANDOFF && !outcome.apagou && it !in outcome.reply.orEmpty() }
+        // "Ainda não foi enviado, mande 1 de novo" só vai com o resumo: em outra tela o 1 é outra coisa.
+        val levaOResumo = outcome.menuRebuilt && fechaOPedido(outcome.state)
+        val aindaVale = if (levaOResumo) avisoPreso else avisoPreso?.lines()?.filter { it != TextosDaCasa.AINDA_NAO_ENVIADO }?.joinToString("\n")?.ifBlank { null }
+        val leva = aindaVale?.takeIf { !soAChave && outcome.step != OrderStep.HANDOFF && !outcome.apagou && it !in outcome.reply.orEmpty() }
         // "Cadê?" e logo "manda a chave": ela toma o lugar da situação que não saiu, mas o "se já fez o Pix, responda aqui" é dinheiro dele e vai junto.
         val pixPreso = pendingPrompt?.body?.takeIf { chaveDoAberto && outcome.step != OrderStep.HANDOFF && !outcome.apagou }?.let(TextosDaCasa::pixADevolverEm)
         val reply = outcome.reply?.takeIf { it.isNotBlank() }?.let { if (leva == null) it else "$leva\n\n$it" }?.let { if (pixPreso == null || pixPreso in it) it else "$pixPreso\n\n$it" }
@@ -555,8 +559,9 @@ class OrderConversationCoordinator(
                 avisado.copy(screenOutboxId = stored.state.screenOutboxId)
             // Restaurante: pergunta que o cliente precisa ter visto (lista refeita, resumo, pergunta nova) espera sair; as outras, não.
             restaurante && outcome.menuRebuilt -> avisado.copy(screenOutboxId = outboxId ?: SCREEN_UNSENT)
-            // Resposta lateral ("meu pedido", dúvida) com o pedido parado: continua valendo a pergunta que ainda não saiu.
-            restaurante && telaPresa && stored != null &&
+            // Resposta lateral ("meu pedido", dúvida) com o pedido parado: continua valendo a pergunta que ainda não saiu. No resumo, sempre: é
+            // pela mensagem dele que se sabe há quanto tempo ele saiu.
+            restaurante && stored != null && (telaPresa || fechaOPedido(stored.state)) &&
                 outcome.state.step == stored.state.step && outcome.state.menu == stored.state.menu && outcome.state.pedido == stored.state.pedido ->
                 avisado.copy(screenOutboxId = stored.state.screenOutboxId)
             restaurante -> avisado.copy(screenOutboxId = null)
@@ -790,6 +795,19 @@ class OrderConversationCoordinator(
     private fun menuLido(menu: OutboxEntity, chegouEm: Long): Boolean =
         menu.mayHaveArrived() && chegouEm >= (if (menu.state == OUTBOX_STATE_SENT) menu.nextAttemptAt else menu.createdAt) + BALAO_ATRASADO_MS
 
+    /**
+     * O último resumo saiu há [RESUMO_PARADO_MS] ou mais, na hora em que ele respondeu? Só conta o envio certo: sem ele, o resumo já é mandado
+     * de novo por [perguntaChegou], e a pessoa nunca fica presa sem conseguir fechar. Vale a hora em que ele escreveu, porque o robô pode ter
+     * ficado fora do ar; se ela não cabe entre o resumo e a chegada (relógio torto), vale a chegada.
+     */
+    private suspend fun resumoParado(turn: InboundTurn, state: OrderConversationState): Boolean {
+        val id = state.screenOutboxId?.takeIf { fechaOPedido(state) } ?: return false
+        val row = db.dao().outboxMessage(id)?.takeIf { it.conversationId == turn.conversationId && it.state == OUTBOX_STATE_SENT } ?: return false
+        val chegouEm = minOf(turn.chegouEm ?: turn.now, turn.now)
+        val respondeuEm = turn.enviadoEm?.takeIf { it in row.nextAttemptAt..chegouEm } ?: chegouEm
+        return respondeuEm - row.nextAttemptAt >= RESUMO_PARADO_MS
+    }
+
     /** A pergunta original já saiu com envio certo (SENT): só aí a cópia idêntica pode manter o screenOutboxId dela. */
     private suspend fun perguntaOriginalEnviada(conversationId: String, state: OrderConversationState): Boolean {
         val id = state.screenOutboxId ?: return false
@@ -825,6 +843,8 @@ class OrderConversationCoordinator(
 
     companion object {
         internal const val BALAO_ATRASADO_MS: Long = 2_000L
+        /** Meia hora: quem foi buscar a carteira e voltou ainda fecha com um toque só. */
+        internal const val RESUMO_PARADO_MS: Long = 30 * 60_000L
         internal const val REPLY_ID_PREFIX: String = "reply:"
         internal const val CONFIRMATION_DEDUP_PREFIX: String = "confirm:"
         internal const val CONFIRMATION_ORDER_MARKER: String = "|o:"
