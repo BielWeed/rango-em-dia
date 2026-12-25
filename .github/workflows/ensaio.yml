@@ -10,7 +10,7 @@ concurrency:
 jobs:
   ensaio:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 140
     steps:
       - uses: actions/checkout@v4
       - name: Versoes
