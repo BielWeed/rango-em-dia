@@ -980,6 +980,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
             resetBackoffOnEmpty = work.attempt == 0,
             conversationEngine = engine,
             onOwnerNotice = { notice -> OwnerNoticeDelivery.deliver(applicationContext, db, notice) },
+            antesDeGravarPedido = { orderId, at -> AvisoRecuperavel.vaiGravar(applicationContext, orderId, at) },
             blindWindow = { at -> state.activeBlindWindow(at) },
             blindResumeAt = { at -> state.activeBlindResumeAt(at) },
             onBlindOverdue = { conversationId, displayName, windowFrom ->
@@ -1183,7 +1184,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
                 // Se o Android matou o app entre gravar o pedido e avisar, nem o toque nem o lembrete existem: aqui eles voltam.
                 scope.launch {
                     try {
-                        PedidoEsperando.aoVoltar(applicationContext, db, clock())
+                        PedidoEsperando.aoVoltar(applicationContext, db, clock)
                     } catch (error: Exception) {
                         Log.w("BarberFlow", "Não consegui marcar o lembrete de pedido: ${error.javaClass.simpleName}")
                     }
@@ -1194,6 +1195,12 @@ class WhatsAppNotificationService : NotificationListenerService() {
         } catch (error: RuntimeException) {
             Log.w("BarberFlow", "Não consegui atualizar o aviso do robô: ${error.javaClass.simpleName}")
         }
+    }
+
+    /** O Android chama este, com a classificação. O de baixo continua cuidando das mensagens. */
+    override fun onNotificationPosted(sbn: StatusBarNotification?, rankingMap: RankingMap?) {
+        if (sbn != null && !serviceDestroyed) ReligarPedido.outroAviso(applicationContext, sbn, rankingMap) { db }
+        super.onNotificationPosted(sbn, rankingMap)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {

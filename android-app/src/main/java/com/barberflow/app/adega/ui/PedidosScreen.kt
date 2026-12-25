@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -95,6 +96,9 @@ import com.barberflow.app.adega.domain.StatusChangeResult
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.messaging.CasaFechadaReminder
 import com.barberflow.app.messaging.OrderAlerts
+import com.barberflow.app.messaging.OwnerNoticeDelivery
+import com.barberflow.app.messaging.PedidoEsperando
+import com.barberflow.app.messaging.PedidoVisto
 import com.barberflow.app.cardapio.CasaAgora
 import com.barberflow.app.cardapio.EstadoDaCasa
 import com.barberflow.app.cardapio.EstadoNaTela
@@ -307,7 +311,10 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     val outrosAbertos = remember(orders) { OpenOrderPolicy.outrosAbertos(orders) }
     val pedidosComRecado = remember(orders, data.messagingBindings, handoffRows) { pedidosComRecadoSemResposta(orders, data.messagingBindings, handoffRows) }
     val atendidos = remember(orders) { orders.filter { it.status != OrderStatus.NEW }.mapTo(HashSet()) { it.id } }
-    LaunchedEffect(atendidos) { OrderAlerts(context).tirarAtendidos(atendidos) }
+    LaunchedEffect(atendidos) { OwnerNoticeDelivery.tirarAtendidos(context, { db }, atendidos) }
+    // Pedido visto troca os lembretes por um toque curto, e não sobra alarme nenhum para lembrar dele.
+    val vistos by PedidoVisto.vistos.collectAsState()
+    LaunchedEffect(vistos) { PedidoEsperando.agendar(context, db) }
     val esperandoResposta = remember(orders) { orders.any { it.status == OrderStatus.NEW } }
     // Também quando o celular é desbloqueado com esta tela já aberta.
     LaunchedEffect(lifecycleOwner, esperandoResposta) { lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { OrderAlerts(context).tirarLembrete() } }
@@ -481,8 +488,12 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         }
     }
 
+    val lista = rememberLazyListState()
+    ContarCartoesAVista(lista, novos = remember(orders) { orders.filter { it.status == OrderStatus.NEW }.mapTo(HashSet()) { it.id } })
+
     // A ordem é fixa (quem está com pressa toca de memória): o que impede de vender, a casa, os pedidos e só depois o dinheiro do dia.
     LazyColumn(
+        state = lista,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -783,6 +794,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     }
 
     if (zoneLoaded) selectedOrderId?.let { orderId ->
+        LaunchedEffect(orderId) { PedidoVisto.ver(context, orderId) }
         val liveOrder = remember(orders, orderId) { orders.find { it.id == orderId } }
         OrderDetailSheet(
             db = db,
@@ -1869,6 +1881,7 @@ private fun NewOrderCard(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Área clicável separada dos botões para não aninhar alvos de toque/semântica.
+            // A altura daqui até o nome do cliente está copiada em fimDoTitulo (VistoPorEncosto): mudou aqui, mude lá.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

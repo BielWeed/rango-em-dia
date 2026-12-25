@@ -19,7 +19,7 @@ import com.barberflow.app.R
 internal const val GRUPO_DOS_AVISOS = "rango.avisos"
 
 /**
- * Com [esperaACasa] (pedido novo e lembrete) o aviso sai como alarme no Android 15+: sem isso, o 2º aviso do app em menos de um
+ * Com [esperaACasa] (pedido novo, lembrete e toque curto) o aviso sai como alarme no Android 15+: sem isso, o 2º aviso do app em menos de um
  * minuto toca baixo (o "descanso de notificações"). Ninguém mais vira alarme.
  */
 internal fun avisoDoRango(context: Context, canal: String, categoria: String, esperaACasa: Boolean = false): NotificationCompat.Builder =

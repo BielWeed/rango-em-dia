@@ -17,6 +17,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -41,6 +42,7 @@ import com.barberflow.app.instalacao.RoboGuiaScreen
 import com.barberflow.app.instalacao.rememberEtapasPendentes
 import com.barberflow.app.mensagens.chavePixParaLer
 import com.barberflow.app.messaging.OrderAlerts
+import com.barberflow.app.messaging.PedidoEsperando
 import com.barberflow.app.screens.ClientesScreen
 import com.barberflow.app.screens.AppData
 import com.barberflow.app.screens.CopiaActions
@@ -51,6 +53,7 @@ import com.barberflow.app.ui.FeedbackBanner
 import com.barberflow.app.ui.FeedbackKind
 import com.barberflow.app.ui.FeedbackNotice
 import com.barberflow.app.ui.LocalFeedbackBottomReserve
+import com.barberflow.app.ui.LocalPeCoberto
 import com.barberflow.app.ui.feedbackAutoDismissMs
 import com.barberflow.app.ui.finishDespiteRotation
 import com.barberflow.app.ui.operationalExecute
@@ -415,7 +418,11 @@ internal fun OperationalApp(
         inFlight = executeInFlight,
     )
     // Quem aceita ou recusa um pedido já viu o aviso, mesmo por dentro de uma folha.
-    val execute: (suspend () -> String) -> Unit = { acao -> OrderAlerts(context).calar(); executar(acao) }
+    // A resposta solta os pedidos que o limite de toques calou: a conta é refeita aqui, porque quem aceita pode ir direto para o WhatsApp.
+    val execute: (suspend () -> String) -> Unit = { acao ->
+        OrderAlerts(context).calar()
+        executar { try { acao() } finally { finishDespiteRotation { PedidoEsperando.agendar(context, db) } } }
+    }
     // Trocar de lugar limpa o aviso da tela anterior (como a troca de aba sempre fez).
     val go: (AppNavigationState) -> Unit = { next ->
         // Enquanto Pedidos está aberta tudo conta como visto; a marca fixa no instante em que ela sai da tela.
@@ -588,7 +595,8 @@ internal fun OperationalApp(
     val pedidosChegaram = remember(pedidosAbertos, pedidosVistoEm) { contarPedidosNovosApos(pedidosAbertos, pedidosVistoEm) }
     // A tela aberta pode ocupar o pé (a faixa Desfazer de Clientes): o aviso geral sobe esse tanto em vez de cobri-la.
     val feedbackBottomReserve = remember { mutableStateOf(0.dp) }
-    CompositionLocalProvider(LocalOperationalExecutionState provides executionState) {
+    val peCoberto = remember { mutableIntStateOf(0) }
+    CompositionLocalProvider(LocalOperationalExecutionState provides executionState, LocalPeCoberto provides peCoberto) {
         AppShell(
             state = nav,
             onStateChange = go,
@@ -656,12 +664,14 @@ internal fun OperationalApp(
                     }
                 }
                 if (feedback.isNotEmpty()) {
+                    DisposableEffect(Unit) { onDispose { peCoberto.intValue = 0 } }
                     FeedbackBanner(
                         message = feedback,
                         kind = feedbackKind,
                         onDismiss = clearFeedback,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
+                            .onSizeChanged { peCoberto.intValue = it.height }
                             .imePadding()
                             .padding(start = 24.dp, end = 24.dp, bottom = 16.dp + feedbackBottomReserve.value),
                     )

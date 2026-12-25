@@ -71,6 +71,8 @@ class OperationalMessageProcessor(
     // Pass by name only: coleta clientes nascidos no escuro que passaram de 60 min (aviso único por janela à dona).
     // `windowFrom` identifica a janela pelo INÍCIO: uma 2ª queda que junta as janelas avança o fim, não o início.
     private val onBlindOverdue: suspend (conversationId: String, displayName: String, windowFrom: Long) -> Unit = { _, _, _ -> },
+    // Pass by name only: há um pedido novo nesta gravação, que ainda não valeu ([AvisoRecuperavel]). Chamado DENTRO da transação.
+    private val antesDeGravarPedido: (orderId: String, agora: Long) -> Unit = { _, _ -> },
 ) {
     /**
      * Erro lançado por uma conferência que não é da conversa ([enabled], [snapshotCurrent], ouvinte): ela lê e grava preferências, e o
@@ -1117,7 +1119,7 @@ class OperationalMessageProcessor(
                         val jaAvisa = motivo == AttentionReason.HUMAN && ownerNotices.any { it is OwnerNotice.PrecisaOlhar && it.motivo == motivo && it.pedido == pedido }
                         if (!jaAvisa) ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, motivo, currentTime, pedido, escrito = event.mediaKind == MediaKind.TEXT)
                     }
-                    result.orderCreatedId?.let { ownerNotices += OwnerNotice.OrderCreated(it) }
+                    result.orderCreatedId?.let { antesDeGravarPedido(it, currentTime); ownerNotices += OwnerNotice.OrderCreated(it) }
                     result.contagem?.let { ownerNotices += OwnerNotice.Contagem(it) }
                     // O resto deste lote era do cadastro que acabou de ser apagado: seguir cancelaria "Seus dados foram apagados".
                     if (result.apagou) {

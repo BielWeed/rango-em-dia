@@ -14,7 +14,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.IntState
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +44,9 @@ internal enum class FeedbackKind { SUCCESS, WARNING, ERROR }
  * os dois ficarem um em cima do outro em vez de o aviso cobrir a faixa. Nulo (sem host, como nos testes de uma tela só): nada sobe.
  */
 internal val LocalFeedbackBottomReserve = staticCompositionLocalOf<MutableState<Dp>?> { null }
+
+/** O contrário: quantos pixels do pé da tela aberta o aviso geral está cobrindo, com a margem dele. Zero sem aviso ou sem host. */
+internal val LocalPeCoberto = staticCompositionLocalOf<IntState> { mutableIntStateOf(0) }
 
 /**
  * Lançada por um bloco de `execute` para avisar falha, recusa ou ressalva sem derrubar a ação:

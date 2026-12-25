@@ -21,6 +21,7 @@ import com.barberflow.app.clientesconversas.ClientesTextos
 import com.barberflow.app.messaging.OrderAlerts
 import com.barberflow.app.messaging.OrderNotice
 import com.barberflow.app.messaging.OrderNoticeKind
+import com.barberflow.app.messaging.PedidoVisto
 import com.barberflow.app.ui.shell.MainTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -90,6 +91,30 @@ class MainActivityOpenTabTest {
         } finally {
             controller.fecharSemSobra()
         }
+    }
+
+    /** Tocar no aviso do pedido é ver o pedido. O lembrete vale por todos e o cancelado já não espera ninguém: esses dois não marcam. */
+    @Test fun `tapping the notice of an order marks that order as seen`() {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        fun toqueEm(tag: String) = Intent(shadowOf(requireNotNull(shadowOf(manager).getNotification(tag, OrderAlerts.NOTIFICATION_ID).contentIntent)).savedIntent)
+        PedidoVisto.esquecerTudo(context)
+        for (id in listOf("o1", "o2", "o3")) OrderAlerts(context).raise(OrderNotice(OrderNoticeKind.CREATED, id, 1, "Ana", 2_200L, "Centro"))
+        OrderAlerts(context).raise(OrderNotice(OrderNoticeKind.CANCELLED, "o4", 1, "Ana", 2_200L, "Centro"))
+        OrderAlerts(context).lembrar(3, 5)
+        // Lidos antes: abrir a fila de Pedidos tira o lembrete da bandeja.
+        val (lembrete, cancelado, outro) = listOf("esperando", "cancelado:o4", "novo:o2").map { toqueEm(it) }
+        val controller = Robolectric.buildActivity(MainActivity::class.java, toqueEm("novo:o1")).setup()
+        try {
+            assertTrue("abriu o app pelo aviso", PedidoVisto.foiVisto(context, "o1"))
+            controller.newIntent(lembrete); controller.newIntent(cancelado)
+            assertEquals(listOf(false, false, false), listOf("o2", "o3", "o4").map { PedidoVisto.foiVisto(context, it) })
+            controller.newIntent(outro)
+            assertTrue("com o app já aberto", PedidoVisto.foiVisto(context, "o2")); assertFalse(PedidoVisto.foiVisto(context, "o3"))
+        } finally {
+            controller.fecharSemSobra()
+        }
+        PedidoVisto.tocouNoAviso(context, null); PedidoVisto.tocouNoAviso(context, Intent()); PedidoVisto.tocouNoAviso(context, Intent().setData(Uri.parse("mailto:a@b")))
     }
 
     @OptIn(InternalComposeUiApi::class, ExperimentalComposeUiApi::class)
