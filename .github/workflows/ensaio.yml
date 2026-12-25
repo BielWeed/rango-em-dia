@@ -81,5 +81,5 @@ jobs:
         with:
           pattern: ensaio-*
           path: /tmp/partes
-      - name: Resumo das 4 partes
+      - name: Resumo das partes
         run: bash ensaio/resumo.sh /tmp/partes
