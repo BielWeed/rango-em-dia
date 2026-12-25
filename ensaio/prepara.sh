@@ -9,4 +9,5 @@ P=$(grep -oE 'MFkw[A-Za-z0-9+/=]{80,}' $S/chave.txt | head -1); [ -n "$P" ]
 apk() { bash ./gradlew --no-daemon -q :android-app:assembleDebug; cp android-app/build/outputs/apk/debug/android-app-debug.apk "$1"; ls -l "$1"; }
 K=android-app/licensing-keys.json; CHAVE="{\"rango-ensaio-descartavel\":\"$P\"}"
 apk $S/t10.apk; echo "$CHAVE" > $K; apk $S/SO-ENSAIO10.apk; git checkout -- $K
+if [ "$NOVA" = "$BASE" ]; then cp $S/t10.apk $S/t9.apk; cp $S/SO-ENSAIO10.apk $S/SO-ENSAIO.apk; exit 0; fi
 cd /tmp/base; apk $S/t9.apk; echo "$CHAVE" > $K; apk $S/SO-ENSAIO.apk; git checkout -- $K

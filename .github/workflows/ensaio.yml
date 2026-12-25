@@ -1,22 +1,22 @@
-name: Ensaio no celular simulado
+name: Repete o toque curto
 on:
   push:
-    branches: [ensaio]
+    branches: [ensaio-toque]
 permissions:
   contents: read
 concurrency:
-  group: ensaio
+  group: ensaio-toque
   cancel-in-progress: true
 jobs:
   # Cada parte monta os aplicativos dela: o repositorio e publico, e artefato ou cache deixaria o APK ao alcance de qualquer pessoa.
   ensaio:
     name: parte ${{ matrix.parte }}
     runs-on: ubuntu-latest
-    timeout-minutes: 140
+    timeout-minutes: 110
     strategy:
       fail-fast: false
       matrix:
-        parte: [1, 2, 3, 4]
+        parte: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
       - name: Versoes
@@ -34,8 +34,8 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          # So as bibliotecas baixadas, e uma parte so grava.
-          cache-read-only: ${{ matrix.parte != 1 }}
+          # So le as bibliotecas ja guardadas: nada daqui vai para o cache.
+          cache-read-only: true
       - name: Montar
         run: bash ensaio/prepara.sh
       - name: Conversas de mentira
@@ -68,6 +68,7 @@ jobs:
           if-no-files-found: warn
           path: |
             /tmp/ens/tudo.log
+            /tmp/ens/android.log
             /tmp/ens/*.png
   resumo:
     needs: ensaio
