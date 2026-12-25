@@ -20,6 +20,20 @@ private val PARTE_DA_CONTA = setOf("metade", "resto", "restante", "parte", "falt
 private val NAO_E_COM_ELA = setOf("nao", "nem", "sem", "era", "se", "senao", "caso", "quando")
 /** "Troco no pix", "devolve em dinheiro", "escreve no cartão". */
 private val E_OUTRA_COISA = setOf("troco", "trocos", "devolve", "devolver", "devolva", "devolvam", "estorna", "estornar", "escreve", "escrever", "escreva", "escrito")
+/** "Devolve meu dinheiro", "reembolso do pix", "quero o dinheiro de volta": é o que ele já pagou voltando, e não como paga este. */
+private val DEVOLVE = Regex("devol[vu]\\w*|reembols\\w*|ressarc\\w*|estorn\\w*")
+private val ENTRE_DEVOLVE_E_A_FORMA = palavrasDe("me o a os as meu minha nosso do da de no em pelo por via pra mim todo tudo valor dinheiro pix grana que eu paguei reais")
+private fun eDevolucao(palavras: List<String>, i: Int): Boolean {
+    var j = i - 1
+    while (j >= 0 && j >= i - 8 && (palavras[j] in ENTRE_DEVOLVE_E_A_FORMA || palavras[j].all(Char::isDigit))) j--
+    val antes = palavras.getOrNull(j).orEmpty()
+    if (DEVOLVE.matches(antes) || (antes == "volta" && palavras.getOrNull(j - 1) == "de")) return true
+    // Colado na forma: em "20 em dinheiro e quero o troco de volta", ele paga com ela.
+    var k = i + 1
+    while (k <= i + 3 && palavras.getOrNull(k) in ENTRE_A_FORMA_E_DE_VOLTA) k++
+    return palavras.getOrNull(k) == "de" && palavras.getOrNull(k + 1) == "volta"
+}
+private val ENTRE_A_FORMA_E_DE_VOLTA = palavrasDe("todo tudo inteiro do pix")
 private val PIX_QUE_FALHOU = palavrasDe("funciona funcionou caiu cai deu passa passou foi abre abriu entra entrou")
 private val CARTAO_DE_PAPEL = palavrasDe("aniversario visita presente natal fidelidade felicitacoes parabens")
 private val NUMERO_DITO = Regex("[0-9]{1,5}|uma?|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez")
@@ -167,7 +181,7 @@ private fun claramenteNao(palavras: List<String>, i: Int, temParte: Boolean): Bo
     fun antesDe(pula: Set<String>): Int { var j = i - 1; while (j >= 0 && palavras[j] in pula) j--; return j }
     val nao = antesDe(ENTRE_NAO_E_A_FORMA)
     val troco = antesDe(ENTRE_O_TROCO_E_A_FORMA)
-    return naoEDoPagamento(palavras, i) || (!temParte && ehDoOutroPedido(palavras, i)) || palavras.getOrNull(i - 1) == "sem" ||
+    return naoEDoPagamento(palavras, i) || eDevolucao(palavras, i) || (!temParte && ehDoOutroPedido(palavras, i)) || palavras.getOrNull(i - 1) == "sem" ||
         ((palavras.getOrNull(nao) == "nao" || palavras.getOrNull(nao) == "nem") && palavras.getOrNull(nao - 1) !in DEPENDE) ||
         emVezDe(palavras, antesDe(ENTRE_VEZ_E_A_FORMA)) ||
         (palavras.getOrNull(troco) in E_OUTRA_COISA && palavras.getOrNull(troco - 1) != "sem")

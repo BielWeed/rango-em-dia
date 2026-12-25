@@ -562,7 +562,7 @@ class ConversaDoRestauranteTest {
             val semTela = noResumoDaEntrega().diz("2").apply { naoSaiu = true }.diz(fala); assertEquals("a tela não saiu: $fala", TextosDaCasa.PASSOU_MAL, semTela.fala)
         }
         val pergunta = noResumoDaEntrega().diz("2", "passei mal com a marmita de ontem, vocês entregam no centro?"); assertEquals(TextosDaCasa.PASSOU_MAL, pergunta.fala); chamouACasa("com pergunta junto", pergunta)
-        val naoAnotei = "Não anotei esse recado. Se tem algo que você não pode comer, escreva assim: *não posso comer camarão*.\n\n${TextosDaCasa.PASSOU_MAL}"
+        val naoAnotei = "Não anotei esse recado. ${TextosDaCasa.PASSOU_MAL}\n\nSe tem algo que você não pode comer, escreva assim: *não posso comer camarão*."
         for (fala in listOf("a marmita com camarão me fez mal, sem camarão, quero mais uma marmita", "quero mais uma marmita, a de ontem me fez mal", "muda pra pix, a de ontem me fez mal", "entregar amanhã, a de ontem me fez mal", "a de ontem me fez mal, é pra amanhã", "a de ontem me fez mal e quero mais uma marmita", "vou buscar amanhã, a de ontem me fez mal")) {
             val p = noResumoDaEntrega().diz("2", "sem alface", "2", fala); assertEquals(fala, naoAnotei, p.fala); chamouACasa(fala, p); assertEquals("a ordem não vai para o papel", "sem alface", p.s.pedido.observacao)
         }
@@ -1288,7 +1288,7 @@ class ConversaDoRestauranteTest {
         val semDinheiro = listOf("tô devolvendo tudo desde ontem", "passei mal com a de ontem"); val alergia = "sou alérgica a camarão e pago em dinheiro"
         val erradas = (comDinheiro + semDinheiro + alergia).mapNotNull { fala ->
             val p = noResumoDaEntrega().diz("2"); assertEquals(Parte.OBSERVACAO, p.s.pedido.parte); val itens = p.s.pedido.montagem.carrinho.size; p.diz(fala)
-            val certa = if (fala in comDinheiro) "Não anotei esse recado. Se tem algo que você não pode comer, escreva assim: *não posso comer camarão*.\n\n${TextosDaCasa.PASSOU_MAL}" to "" else (if (fala == alergia) TextosDaCasa.ALERGIA else TextosDaCasa.PASSOU_MAL) to fala
+            val certa = if (fala in comDinheiro) "Não anotei esse recado. ${TextosDaCasa.PASSOU_MAL}\n\nSe tem algo que você não pode comer, escreva assim: *não posso comer camarão*." to "" else (if (fala == alergia) TextosDaCasa.ALERGIA else TextosDaCasa.PASSOU_MAL) to fala
             if (chamou(p) && (p.fala to p.s.pedido.observacao) == certa && itens == p.s.pedido.montagem.carrinho.size) null else "$fala -> ${p.fala}, papel: ${p.s.pedido.observacao}"
         }
         assertEquals("", erradas.joinToString("\n") { it.replace("\n", " / ") })

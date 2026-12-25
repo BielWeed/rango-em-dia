@@ -775,10 +775,10 @@ class OPixInteiroTest {
         fun naObservacao() = noResumo("Pix").diz("2", "sem cebola", "2")
         val p = comPix(naObservacao()).diz(fala)
         assertEquals(OrderStep.HANDOFF, p.s.step); assertEquals("sem cebola", p.s.pedido.observacao)
-        assertEquals("Não anotei esse recado. Se tem algo que você não pode comer, escreva assim: *não posso comer camarão*.\n\n${TextosDaCasa.PASSOU_MAL}", p.fala)
+        assertEquals("Não anotei esse recado. ${TextosDaCasa.PASSOU_MAL}\n\nSe tem algo que você não pode comer, escreva assim: *não posso comer camarão*.", p.fala)
         assertTrue("a casa confere o Pix e lê a queixa", p.d.effects.containsAll(avisaDoPix + OrderEffect.MarkAttention(AttentionReason.HUMAN)))
-        // Só o pedaço do dinheiro sai: o que ele não pode comer fica no papel, e o Pix do outro continua por conferir.
-        val camarao = comPix(naObservacao()).diz("já paguei o outro, da última vez passei mal com o camarão, sem camarão"); assertEquals("sem cebola; da última vez passei mal com o camarão, sem camarão", camarao.s.pedido.observacao)
+        // Citando comida, a frase vai inteira: o que ele não pode comer fica no papel, e o Pix do outro continua por conferir.
+        val camarao = comPix(naObservacao()).diz("já paguei o outro, da última vez passei mal com o camarão, sem camarão"); assertEquals("sem cebola; já paguei o outro, da última vez passei mal com o camarão, sem camarão", camarao.s.pedido.observacao)
         assertEquals(TextosDaCasa.PASSOU_MAL, camarao.fala); assertTrue(camarao.d.effects.containsAll(avisaDoPix + OrderEffect.MarkAttention(AttentionReason.HUMAN)))
         // Sem Pix em aberto, e com o Pix em aberto mas sem falar de pagamento, o recado continua guardado.
         for ((nome, q) in listOf("sem falar de Pix" to comPix(naObservacao()).diz("a marmita de ontem me fez mal"), "sem outro" to naObservacao().diz("a marmita de ontem me fez mal"))) {
