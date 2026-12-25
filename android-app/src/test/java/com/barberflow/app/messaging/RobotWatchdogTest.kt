@@ -191,6 +191,15 @@ class RobotWatchdogTest {
         RobotWatchState(context).nextTickAt -= ms - (System.currentTimeMillis() - before)
     }
 
+    @Test fun `a cancelled alarm is not waited for even if its time was kept`() {
+        RobotWatchdog.arm(context)
+        RobotWatchdog.cancel(context)
+        SystemClock.sleep(12 * 60_000L)
+        RobotWatchState(context).nextTickAt = System.currentTimeMillis() - 2 * 60_000L
+        RobotWatchdog.ensureArmed(context)
+        assertEquals("sem alarme de pé, marca outro", 60_000L, dueIn())
+    }
+
     @Test fun `on a phone that kills the app all the time the watchdog still fires at its original time`() {
         for (erased in listOf(false, true)) {
             RobotWatchdog.arm(context)

@@ -82,6 +82,8 @@ internal object RobotWatchdog {
     /** Marca o próximo alarme para daqui a ~10 minutos, substituindo qualquer um que já existisse (nunca ficam dois). */
     fun arm(context: Context) = armAt(context, SystemClock.elapsedRealtime() + INTERVAL_MS)
 
+    /** Armar e cancelar, um de cada vez: um cancelamento no meio deixaria a hora gravada sem alarme. */
+    @Synchronized
     private fun armAt(context: Context, at: Long) {
         val app = context.applicationContext
         try {
@@ -123,8 +125,10 @@ internal object RobotWatchdog {
         }
     }
 
+    @Synchronized
     fun cancel(context: Context) {
         val app = context.applicationContext
+        armedFor = 0L
         try {
             val pending = pendingIntent(app, PendingIntent.FLAG_NO_CREATE)
             if (pending != null) {
