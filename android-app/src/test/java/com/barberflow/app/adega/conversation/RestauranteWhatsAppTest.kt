@@ -1219,8 +1219,8 @@ class RestauranteWhatsAppTest {
             assertEquals(onde, if (esperava) OrderStep.START else OrderStep.COMPLETE, RoomOrderSessionStore(db).load(chat)?.state?.step ?: OrderStep.START)
             now += 5_000L; val antes = fake.sent.size; avisos.clear()
             processor().process(batch(*falas.map { event(it) }.toTypedArray()))
-            assertTrue(onde, isWaitingForStoreNow(db, chat)); assertEquals(onde, antes + 1, fake.sent.size); // Quem aguarda não sabe do cancelamento, e lê isso também.
-            assertEquals(onde, (if (falas.last() == "👍") "" else "O pedido #$numero foi cancelado.\n\n") + TextosDaCasa.recado(numero), fake.sent.last().second)
+            assertTrue(onde, isWaitingForStoreNow(db, chat)); assertEquals(onde, antes + 1, fake.sent.size); // Quem aguarda não sabe do cancelamento, e lê isso também. Depois do "ok" a casa já foi chamada, e o balão seguinte não tem resposta.
+            assertEquals(onde, (if ("aguardo" in falas.first()) "O pedido #$numero foi cancelado.\n\n" else "") + TextosDaCasa.recado(numero), fake.sent.last().second)
             val avisou = avisos.toList(); assertTrue(onde, avisou.isNotEmpty())
             say("ok"); say("aguardo")
             assertEquals("$onde, de novo", antes + 1, fake.sent.size); assertEquals("um aviso só: $onde", avisou, avisos.toList())
