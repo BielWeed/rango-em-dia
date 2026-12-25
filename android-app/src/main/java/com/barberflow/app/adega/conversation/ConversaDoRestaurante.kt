@@ -614,7 +614,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (escolha == 1) return aplicar(s, fazerPedido(s.pedido, ctx.habitual, loja).avisando(outro).avisando(outraHora).avisando(promocao).avisando(naoAnotei).let { if (ola == null) it else it.saudando(ola) }, ctx, loja, chegou = true)
             .let { r -> if (naoAnotei == null) r else r.copy(aviso = naoAnotei) }
         val ultimo = ctx.ultimo ?: return menu(s, ctx, loja, listOf(TextosDaCasa.SEM_ULTIMO))
-        return aplicar(s, repetirUltimo(ultimo.linhas, ultimo.perdidas, s.pedido, ctx.habitual, loja).avisando(outro), ctx, loja, chegou = true)
+        return aplicar(s, repetirUltimo(ultimo.linhas, ultimo.perdidas, s.pedido, ctx.habitual, loja, ultimo.observacao).avisando(outro), ctx, loja, chegou = true)
     }
 
     /** Com outro Pix em andamento, o robô não diz de qual pedido é o pagamento: pode ser de qualquer um dos dois. */
