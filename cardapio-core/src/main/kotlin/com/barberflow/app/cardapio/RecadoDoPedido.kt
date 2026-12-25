@@ -182,9 +182,11 @@ fun outroPedidoComRecado(dito: String, loja: LojaNoTurno, naTelaDoPedido: Boolea
     val achado = outro ?: O_DE_SEMPRE.find(dito)?.takeIf { pedeRepetir(oracaoEm(dito, it.range), loja) } ?: return null
     val antes = dito.substring(0, achado.range.first)
     val depois = dito.substring(achado.range.last + 1)
-    val (doAntes, doDepois) = listOf(antes, depois).map { MANDA_O_CARDAPIO.replace(it, " ") }
+    val nega = if (outro == null) NAO_QUER_REPETIR.find(antes) else null
+    val soRecusa = nega != null && NAO_QUERO.matchesAt(dito, nega.range.first) && !OUTRA_CONTA.containsMatchIn(nega.value)
+    val (doAntes, doDepois) = listOf(if (soRecusa) NAO_QUER_REPETIR.replace(antes, " ") else antes, PODE_MANDAR_E_SO.replace(depois, " ")).map { MANDA_O_CARDAPIO.replace(it, " ") }
     val sobrou = (if (naTelaDoPedido) sobra(doAntes, JUNTO_DA_COMPRA) else semAEscolha(doAntes, loja)) + semAEscolha(doDepois, loja)
-    return OutroPedido(if (outro != null) "quero fazer outro pedido" else "o mesmo de sempre", "$antes $depois".replace(Regex("\\s+"), " ").trimStart { !it.isLetterOrDigit() }, sobrou)
+    return OutroPedido(if (outro != null || nega != null) "quero fazer outro pedido" else "o mesmo de sempre", "$antes $depois".replace(Regex("\\s+"), " ").trimStart { !it.isLetterOrDigit() }, sobrou)
 }
 private fun oracaoEm(dito: String, onde: IntRange): String =
     dito.substring(0, onde.first).substringAfterLast('?').substringAfterLast(',').substringAfterLast('.').substringAfterLast('!') + dito.substring(onde.first, onde.last + 1) +
@@ -202,6 +204,20 @@ private const val DO_NOVO = "(,? (pra|para|de|no|na|em) (retir\\w*|buscar|entreg
 private val PEDE_OUTRO = Regex("\\b(vou (querer )?)?((quero|queria|gostaria de|posso) )?(fazer|faco|quero|queria|anota|pedir) (um |o |meu )?(outro|novo|mais um) pedido\\b( sem \\w+)?$DO_NOVO")
 /** "Não quero mais fazer outro pedido". Em "não quero esse quero outro pedido", sem vírgula, o "não" é do pedido que a casa já tem. */
 private val NAO_QUER_OUTRO = Regex("\\b(nao|n|nem) ((?!\\w+ (quero|queria) )(\\w+ ){0,2}(fazer|faco|pedir)|(eu |mais )?(quero|queria|anota)) (um |o |meu )?(outro|novo|mais um) pedido\\b")
+/**
+ * O "não" que vale para [O_DE_SEMPRE]: o carrinho não enche, e a lista abre. Em "não quero esse, o mesmo de sempre", o "não" é do pedido que
+ * a casa já tem.
+ */
+private val NAO_QUER_REPETIR = Regex(
+    "\\b(nao|n|nem) ((eu|hoje|agora|ainda|mais|vou|vai|vamos|quero|queria|queremos|querer|precisa|preciso|precisava|manda|mandar|mande|mandem|mandou|mandaram|faz|faca|fazer|fez|fizeram|que|pra|" +
+        "e|eh|era|foi|ser|ta|esta|tava|estava|igual|parece|ficou|tem|veio|vieram|chegou|recebi|pedi|pediu) )*$",
+)
+/** Só "não quero" e "não vou querer" recusam a compra sem a casa precisar ler. "Não foi", "não manda", "não queria" e "não quero mais" podem ser do pedido que ela já tem. */
+private val NAO_QUERO = Regex("(nao|n|nem) ((eu|hoje) )*(quero|queremos|(vou|vamos) (querer|repetir|pedir))\\b")
+private val OUTRA_CONTA = Regex("\\b(mais|ainda|agora|que)\\b")
+internal fun recusaRepetir(dito: String): Boolean = O_DE_SEMPRE.find(dito)?.let { NAO_QUER_REPETIR.containsMatchIn(dito.substring(0, it.range.first)) } == true
+/** "O mesmo de sempre, pode mandar": só isso depois da compra é dela. "Pode mandar amanhã" e "esse pode mandar" não são. */
+private val PODE_MANDAR_E_SO = Regex("^\\W*(pode |podem )?(me )?(manda|mandar|mandem)(\\W+(ai|logo|por favor|pf|pfv|(pra|para) mim))*\\W*$")
 private val O_DE_SEMPRE = Regex(
     "\\b((vou querer|pode ser|da (pra|para)|tem como|quero|queria|gostaria de|manda|mandem|mandar|me ve|pode|faz|fazer|pedir|anota) )*" +
         "(((o|a) )?(mesm[oa] )?(meu )?(pedido )?de sempre|repet(e|ir|ia|ido|ita)( (o|a|meu|esse|este|ultim[oa]|mesm[oa]))*( pedido)?|((o|a) )?mesm[oa]( (pedido|coisa))?|igual (a|o|ao) (ultim[ao]|outr[ao])( (vez|pedido))?)" +
