@@ -101,9 +101,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         }
     }
 
-    /** Calado, ou respondendo só qual é a chave da casa para o outro pedido, o robô não tirou o convite da conversa: ele continua valendo. */
+    /** Calado, ou respondendo só a chave da casa e o valor do outro pedido, o robô não tirou o convite da conversa: ele continua valendo. */
     private fun convidouPix(d: OrderDecision.Reply, input: OrderInput): Boolean =
-        if (d.reply == null || (input.mediaKind == MediaKind.TEXT && pedeAChavePix(input.text) && d.next.convidouPix)) d.next.convidouPix
+        if (d.reply == null || (input.mediaKind == MediaKind.TEXT && (pedeAChavePix(input.text) || perguntaOValor(normalizeCommand(input.text))) && d.next.convidouPix)) d.next.convidouPix
         else TextosDaCasa.PIX_A_DEVOLVER in (d.reply as? OrderReply.Texto)?.corpo.orEmpty()
 
     /** A conversa entra na conta quando o robô chega a oferecer o pedido: casa recebendo e nenhum pedido em andamento. */
@@ -303,7 +303,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             aberto == null && entregue == null && ctx.ultimo == null && ctx.cancelado == null && ctx.pixCancelado == null -> null
             // Dinheiro a receber de volta é sempre com a casa, mesmo dito como pergunta ("qual o prazo pra cair meu pix?") e mesmo com pedido novo.
             // Com outro Pix em andamento, "já paguei" pode ser de qualquer um dos dois: o robô não diz de qual é.
-            ctx.pixCancelado != null && (PIX_DE_VOLTA.containsMatchIn(dito) || ((aberto != null || ctx.cancelado == null) && PAGOU.containsMatchIn(dito))) ->
+            ctx.pixCancelado != null && (PIX_DE_VOLTA.containsMatchIn(dito) || ((aberto != null || ctx.cancelado == null) && (PAGOU.containsMatchIn(dito) || dizQuePagou(dito)))) ->
                 pessoa(s, if (aberto?.paymentMethod == PaymentMethod.PIX) TextosDaCasa.PESSOA else TextosDaCasa.recado(ctx.pixCancelado.orderNumber))
             // Antes do "Meu pedido": "cadê meu pedido?" de um entregue não é consulta, é quem não recebeu.
             entregue != null && (naoChegou(prato) || aindaEspera(prato) || (ESPERA_O_PRATO.containsMatchIn(prato) && !FALA_DE_COMPRA.containsMatchIn(dito))) && !cobraDinheiro(dito) && !falaDeAlergia(dito, loja.casa.cardapio) -> pessoa(s, TextosDaCasa.entregueNaoChegou(entregue.orderNumber))
@@ -509,7 +509,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun respondeAoConvite(s: OrderConversationState, dito: String, loja: LojaNoTurno): Boolean = when {
         s.step == OrderStep.START || s.step == OrderStep.MAIN_MENU || s.step == OrderStep.COMPLETE ->
             // "Já, manda a chave" tem cara de compra ("manda a..."), mas a frase inteira é a resposta.
-            simEPedeAChave(dito) || pedeDevolver(dito) ||
+            simEPedeAChave(dito) || pedeDevolver(dito) || VOU_AGUARDAR.matches(dito) ||
                 ((DIZ_QUE_FEZ.matches(dito) || dito.count { it.isDigit() } >= 8 || CHAVE_EM_TEXTO.containsMatchIn(dito)) && !pedidoNovo(dito, loja))
         SO_A_CHAVE.matches(dito) -> true
         // Ali o "sim" gravaria o pedido novo, ou iria para o papel da cozinha: na dúvida quem lê é a casa, e o carrinho espera. O "1" confirma.

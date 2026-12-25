@@ -1885,7 +1885,7 @@ class RestauranteWhatsAppTest {
         seedCasaDaPraca()
         reachSummary(); assertEquals(SendResult.Sent, say("1")); avisos.clear(); now += 60_000L; val antes = fake.sent.size
         processor().process(batch(event("📷 Foto", time = now - 300L, mediaKind = MediaKind.IMAGE), event("🎤 Mensagem de voz (0:05)", time = now, mediaKind = MediaKind.AUDIO)))
-        assertEquals("o cliente lê só a resposta da foto", listOf("Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #1."), fake.sent.drop(antes).map { it.second })
+        assertEquals("o cliente lê só a resposta da foto", listOf("Recebi sua imagem e avisei a casa. Quem confere o Pix do pedido #1 é ela."), fake.sent.drop(antes).map { it.second })
         assertEquals(listOf(AttentionReason.PIX_RECEIPT, AttentionReason.MEDIA), avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo })
         val acesos = pedidosComRecadoSemResposta(allOrders().map { it.order }, db.dao().messagingBindings().first(), db.dao().openOrderHandoffs().first())
         assertEquals("o pedido mostra que falta ouvir", 1, acesos.size)

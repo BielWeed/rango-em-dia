@@ -134,7 +134,7 @@ class RobotSimulatorTest {
         runBlocking { p.robo.sendLocation() }; assertTrue(p.fala, p.fala.startsWith("Recebi sua localização.") && p.fala.contains("qual tamanho?*"))
         p.diz("M,", "Frango", "1", "Fechar", "Entregar", "Centro"); assertEquals("*Qual é o número e um ponto de referência?*\nOu mande *voltar*.", p.fala)
         p.diz("120", "Está certo", "Pix", "Confirmar"); runBlocking { p.robo.sendPhoto() }
-        assertEquals("Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #1.", p.fala)
+        assertEquals("Recebi sua imagem e avisei a casa. Quem confere o Pix do pedido #1 é ela.", p.fala)
     }
 
     @Test fun meuPedidoEApagarDados() {

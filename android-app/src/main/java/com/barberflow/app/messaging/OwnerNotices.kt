@@ -48,6 +48,8 @@ sealed interface OwnerNotice {
         val at: Long = System.currentTimeMillis(),
         /** Com [AttentionReason.HUMAN]: o pedido de quem deixou o recado. */
         val pedido: Int? = null,
+        /** Ele escreveu agora ("já paguei", "é apto 32, quero outro pedido") e o robô segue com ele. `false`: foi foto, ou um recado que ficou para trás. */
+        val escrito: Boolean = false,
     ) : OwnerNotice
 
     /**
@@ -152,7 +154,7 @@ internal object OwnerNoticeDelivery {
         val pedido = if (!pix) notice.pedido
             else noPix.singleOrNull()?.orderNumber?.takeIf { binding.clientId?.let { id -> store.lastCancelledPixOrder(id, notice.at - CANCELADO_AINDA_EH_ASSUNTO_MS) } == null }
         val saiu = noPix.isNotEmpty() && noPix.all { it.status == OrderStatus.OUT_FOR_DELIVERY }
-        if (AvisoDeOlhar(context).avisar(notice.conversationId, nome, notice.motivo, silencioso = !toca, pedido = pedido, saiu = saiu) && toca) throttle.record(chave, notice.at)
+        if (AvisoDeOlhar(context).avisar(notice.conversationId, nome, notice.motivo, silencioso = !toca, pedido = pedido, saiu = saiu, escrito = notice.escrito) && toca) throttle.record(chave, notice.at)
     }
 
     /** O erro sempre toca: o cliente acabou de ler que a casa vai continuar. O lembrete dele segue o limite de 30 min do "quer falar com a casa". */

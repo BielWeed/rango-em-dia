@@ -112,9 +112,9 @@ object TextosDaCasa {
 
     fun imagemDoCancelado(numero: Int) = "Recebi sua imagem. O pedido #$numero foi cancelado, e avisei a casa para conferir o Pix.\n\nPara fazer outro pedido, mande 0."
 
-    fun comprovante(numero: Int) = "Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #$numero."
+    fun comprovante(numero: Int) = "Recebi sua imagem e avisei a casa. Quem confere o Pix do pedido #$numero é ela."
     /** Na rua ou pronto no balcão, já não há o que liberar. */
-    fun comprovanteDoQueSaiu(numero: Int, podeSerOutraCoisa: Boolean = false) = "Recebi sua imagem. A casa vai conferir o Pix do pedido #$numero no banco." +
+    fun comprovanteDoQueSaiu(numero: Int, podeSerOutraCoisa: Boolean = false) = comprovante(numero) +
         if (podeSerOutraCoisa) " Se a foto é de outra coisa, escreva aqui." else ""
 
     /** Pediu a chave com um pedido no Pix por confirmar e [numeros] já gravados no Pix. A do outro se pede: a confirmação dele pode ter uma chave que a casa já trocou. */

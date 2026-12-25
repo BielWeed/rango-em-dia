@@ -1111,7 +1111,8 @@ class OperationalMessageProcessor(
                     result.olharPor?.takeUnless { event.mediaKind == MediaKind.STICKER && it == AttentionReason.MEDIA }?.let { motivo ->
                         val pedido = if (motivo == AttentionReason.HUMAN) ultimoPedido(clientId, currentTime)?.orderNumber else null
                         // Dois recados no mesmo lote, ou o de agora com o que ficou por ler, são um aviso só.
-                        OwnerNotice.PrecisaOlhar(batch.identityHash, motivo, currentTime, pedido).takeUnless { motivo == AttentionReason.HUMAN && it in ownerNotices }?.let { ownerNotices += it }
+                        val jaAvisa = motivo == AttentionReason.HUMAN && ownerNotices.any { it is OwnerNotice.PrecisaOlhar && it.motivo == motivo && it.pedido == pedido }
+                        if (!jaAvisa) ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, motivo, currentTime, pedido, escrito = event.mediaKind == MediaKind.TEXT)
                     }
                     result.orderCreatedId?.let { ownerNotices += OwnerNotice.OrderCreated(it) }
                     result.contagem?.let { ownerNotices += OwnerNotice.Contagem(it) }
