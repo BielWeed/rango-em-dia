@@ -692,17 +692,17 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Cartão alelo" e "pago sexta" na hora de pagar também não: não são a opção Cartão nem Dinheiro, e quem sabe é a casa.
         val vale = (falaDeVale(dito) || falaDePagarDepois(dito)) && parte != Parte.MONTANDO
         val respondendo = !pergunta && !vale && (parte == Parte.PAGAMENTO || parte == Parte.RESUMO || (parte == Parte.MONTANDO && s.pedido.montagem.tela !in NAO_E_LISTA && (pedidoEmFrase(dito, loja) || naoAnotado(s, escrito, dito, ctx, loja) != null)))
-        val resposta = if ((parte == Parte.TROCO && !vale) || (respondendo && !falaDeOutraHora(dito, loja) && !(parte == Parte.MONTANDO && falaDePromocao(dito, loja)))) null
-            else duvida(s, escrito, dito, loja, soCurta = false)?.let { if (parte == Parte.RESUMO) it + CONTINUA_NO_RESUMO else it }
+        val resposta = if ((parte == Parte.TROCO && !vale) || (respondendo && !falaDeOutraHora(dito, loja) && !falaDeOutroDia(escrito) && !(parte == Parte.MONTANDO && falaDePromocao(dito, loja)))) null
+            else (duvida(s, escrito, dito, loja, soCurta = false) ?: TextosDaCasa.OUTRA_HORA.takeIf { parte == Parte.RESUMO && s.softErrorCount < MAX_DUVIDAS && falaDeOutroDia(escrito) })?.let { if (parte == Parte.RESUMO) it + CONTINUA_NO_RESUMO else it }
         fun responde(r: String) = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(r), ctx, loja).contandoDuvida(s).copy(aviso = r.removeSuffix(CONTINUA_NO_RESUMO))
         // "Obrigada" depois de escolher o bairro não é a rua: a pergunta volta, com o mesmo teto das dúvidas.
         if (parte == Parte.ENDERECO && ehCortesia(normalizeCommand(escrito)) && s.softErrorCount < MAX_DUVIDAS) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja).contandoDuvida(s)
+        // "Entregar amanhã às 19h" na observação: a cozinha prepararia hoje. A hora de hoje o motor anota, e avisa que não marca.
+        if (parte == Parte.OBSERVACAO && s.softErrorCount < MAX_DUVIDAS && falaDeOutroDia(escrito)) return responde("$RECADO_NAO_ANOTADO ${TextosDaCasa.OUTRA_HORA}")
         // "Aceita cartão?" não pode virar a rua da entrega; "Rua X, 120, ok?" pode.
         // "Pode entregar na portaria?" e "pode ser metade no pix e metade em dinheiro?" na observação são o próprio recado.
         val recado = parte == Parte.OBSERVACAO && (mexeNoPedido(normalizeCommand(escrito), loja) || repartePagamento(escrito) || (falaDeOutraHora(dito, loja) && !falaDeOutroDia(escrito) && (falaDeHora(escrito) || falaDeEncomenda(escrito))))
         if ((parte == Parte.ENDERECO || parte == Parte.OBSERVACAO) && !recado && pergunta && escrito.none { it.isDigit() } && resposta != null) return responde(resposta)
-        // "Entregar amanhã às 19h" na observação: a cozinha prepararia hoje. A hora de hoje o motor anota, e avisa que não marca.
-        if (parte == Parte.OBSERVACAO && resposta != null && falaDeOutroDia(escrito)) return responde("$RECADO_NAO_ANOTADO ${TextosDaCasa.OUTRA_HORA}")
         val a = responder(s.pedido, input.baloes, ctx.habitual, loja)
         if (a is Andamento.Confirmado && ctx.resumoParado) {
             // "1" de uma hora depois: ele leu uma previsão que já passou. O resumo de agora conta o tempo de novo, e o "1" seguinte fecha.

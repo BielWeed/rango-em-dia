@@ -16,12 +16,18 @@ class HoraDoRecadoTest {
         for (fala in listOf(
             "João frango, Maria bife, chegar 12h em ponto", "às 12h", "tem que chegar 12h em ponto", "chegar até 12h", "entregar 12 horas em ponto", "sem cebola e entrega às 20h",
             "pra 12h30, é o horário do almoço da firma", "se der, chega antes das 11:45", "precisa chegar ao meio-dia", "chegar até as 12", "entregar às 12 na portaria", "o portão fecha 12h",
-            "pode entregar mais tarde, saio do banho agora", "manda mais tarde um pouco", "chegar 12 em ponto", "traz às 7 da noite", "agendar para as 13h", "são 12 nomes: Ana, Bia, Caio. Almoço às 12hs",
+            "pode entregar mais tarde, saio do banho agora", "manda mais tarde um pouco", "chegar 12 em ponto", "traz às 7 da noite", "às 12", "sem cebola, pras 12", "até as doze", "sete e meia da noite", "uma hora da tarde", "pra mais tarde", "quero mais tarde", "vou buscar mais tarde", "agendar para as 13h", "são 12 nomes: Ana, Bia, Caio. Almoço às 12hs",
         )) anota(fala, aviso)
     }
 
     @Test fun outroDiaContinuaRecusado() {
         for (fala in listOf(
+            // Retirada, pedido direto, frase curta, hora sem "h", com pagamento junto, frase comprida.
+            "vou buscar amanhã", "passo aí amanhã pra pegar", "amanhã eu busco", "retiro amanhã", "quero amanhã", "quero receber amanhã", "faz amanhã", "preciso amanhã", "faz pra amanhã por favor", "amanhã por favor", "só amanhã", "hoje não, amanhã",
+            "amanhã às 12", "amanhã meio dia", "amanhã no almoço", "pago no pix e quero pra amanhã", "quero pra amanhã e pago no pix", "pago no pix pra amanhã", "amanhã eu busco e pago", "amanhã a firma toda vai almoçar",
+            "entregar para a equipe que vai trabalhar no plantão amanhã", "João frango, Maria bife, tudo pra amanhã",
+            // Outro dia sem dizer "amanhã", e sem hora.
+            "entregar na sexta", "é pro sábado", "pra segunda-feira no almoço", "entregar dia 28", "semana que vem", "quero pra semana que vem", "entregar semana que vem", "vou buscar domingo", "manda na quinta", "sexta-feira", "é pra próxima terça", "pra dia 30",
             "entregar amanhã às 19h", "é pra amanhã", "quero pra amanhã no almoço", "manda só amanhã", "amanhã às 12h", "amanhã", "amanhã de manhã", "sem cebola, entregar amanhã", "pode trazer depois de amanhã",
             "pra depois de amanhã", "entregar no escritório, amanhã 12h", "entregar amanhã pago no pix", "entregar na segunda às 12h", "entregar sexta-feira 11h30", "chegar no sábado 12h", "entregar dia 28 às 12h",
         )) escreve(fala).let { assertEquals(fala, Parte.OBSERVACAO, it.parte); assertEquals(fala, "", it.p.observacao); assertEquals(fala, outroDia, it.avisos) }
@@ -30,9 +36,17 @@ class HoraDoRecadoTest {
 
     @Test fun oQueNaoEHoraNemOutroDiaFicaSemAviso() {
         for (fala in listOf(
+            "a de sexta veio fria", "igual sábado passado", "hoje é sexta", "a firma paga sexta", "quero igual de sábado", "manda a mesma de sexta", "entregar hoje, sexta não abrimos", "a firma paga amanhã", "a firma paga amanhã quando entregar", "deixa o pagamento pra amanhã",
+            "entregar na segunda casa", "na segunda porta à esquerda", "entregar na segunda à esquerda", "dia 28 é aniversário dela", "entregar no portão e a firma paga sexta", "quarta, quinta e sexta marmita sem feijão",
             "entregar no setor de encomendas", "deixar na sala de encomenda", "entregar no portão, a firma paga amanhã", "entregar no portão e a firma paga amanhã", "amanhã eu acerto o resto com vocês", "a firma paga no fim do mês", "bota na conta da firma", "o pagamento fica pra amanhã",
             "vou comer mais tarde, manda bem quente", "entregar as 2 juntas", "a segunda marmita sem cebola", "apto 12, bloco 3", "tira a cebola de todas as 12", "entregar na rua 7 de setembro", "bem passado", "2 com feijão, 3 sem",
         )) anota(fala, "")
+    }
+
+    /** A dúvida cai do lado que avisa: "amanhã" nunca entra calado, dito de qualquer jeito, sem alguém pagando. */
+    @Test fun amanhaNuncaEntraCalado() {
+        for (jeito in listOf("%s", "é %s", "%s cedo", "quero %s", "%s sem falta", "todo mundo almoça %s", "o pedido é %s", "bem quente %s", "Maria bife %s", "%s a mesma coisa", "separa %s", "deixa pronto %s"))
+            for (dia in listOf("amanhã", "pra amanhã", "depois de amanhã", "AMANHA")) jeito.format(dia).let { assertEquals(it, outroDia, escreve(it).avisos) }
     }
 
     @Test fun oBalaoSeguinteComHoraEntraEOComOutroDiaNao() {

@@ -2,71 +2,91 @@ package com.barberflow.app.cardapio
 
 /** Onde um pedaço do recado acaba: "entregar no portão, a firma paga amanhã" são dois assuntos. */
 private val FIM_DO_TRECHO = Regex("[.,;!?()]")
+private const val NUMERO_POR_EXTENSO = "uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze"
 private val HORA_DITA = Regex(
-    "\\b([01]?[0-9]|2[0-3]) ?(h|hs|hr|hrs|hora|horas)\\b|\\b([01]?[0-9]|2[0-3])(h|:)[0-5][0-9]\\b|\\b[0-9]{1,2} em ponto\\b|" +
-        "\\b[0-9]{1,2} (da|de) (manha|tarde|noite)\\b|\\bmeio dia\\b|\\bagendar\\b|\\bagendad[oa]\\b",
+    "\\b([01]?[0-9]|2[0-3]) ?(h|hs|hr|hrs|hora|horas)\\b|\\b([01]?[0-9]|2[0-3])(h|:)[0-5][0-9]\\b|\\b([0-9]{1,2}|$NUMERO_POR_EXTENSO) (em ponto|e meia)\\b|\\b($NUMERO_POR_EXTENSO) horas?\\b|" +
+        "\\b([0-9]{1,2}|$NUMERO_POR_EXTENSO) (da|de) (manha|tarde|noite)\\b|\\b(as|pras|ate) (sete|oito|nove|dez|onze|doze)$|\\bmeio dia\\b|\\bagendar\\b|\\bagendad[oa]\\b",
 )
 private val DIAS_SO_DIAS = setOf("sabado", "domingo")
 /** "A segunda marmita" é ordem, e "na segunda" é dia. */
 private val DIAS_QUE_CONTAM = setOf("segunda", "terca", "quarta", "quinta", "sexta")
-private val DEPOIS_DO_DIA = setOf("feira", "as", "ao", "a", "de", "por", "ate", "meio", "depois", "antes", "cedo", "que", "eu", "vou", "te")
+private val DEPOIS_DO_DIA = setOf("feira", "as", "ao", "a", "de", "por", "pelo", "pela", "ate", "meio", "depois", "antes", "cedo", "que", "eu", "vou", "te", "no", "na", "para", "pra", "pro", "e", "ok", "ta", "viu", "obrigado", "obrigada")
 private val ARTIGO = setOf("a", "as", "uma", "da", "cada")
-private val PARA = setOf("para", "pra", "pro")
-/** "Amanhã" sozinho, ou só com a parte do dia. */
-private val SO_O_DIA = setOf("so", "e", "eh", "depois", "de", "amanha", "cedo", "manha", "a", "tarde", "noite", "no", "na", "almoco", "ao", "meio", "dia")
-private const val PERTO = 6
+private val PARA = setOf("para", "pra", "pro", "pras")
+/** "Sexta-feira", "na segunda de manhã": a frase inteira é o dia. */
+private val SO_O_DIA = setOf("so", "e", "eh", "de", "cedo", "manha", "a", "tarde", "noite", "no", "na", "almoco", "ao", "meio", "dia", "feira", "que", "vem", "por", "favor", "proxima", "proximo")
+/** "O pagamento fica pra amanhã": o "pra" é do pagamento. */
+private val FICA = setOf("fica", "ficar", "ficou", "deixa", "deixo", "deixar", "vai", "ser", "sera", "so", "o", "a", "resto", "tudo")
+/** "Igual de sexta", "a mesma de sábado". */
+private val COMO_OUTRO = setOf("igual", "iguais", "mesma", "mesmo", "como")
+private val PEDE = listOf("quer", "precis", "entreg", "busc", "receb", "cheg", "mand", "traz", "trag", "faz", "faca", "faco", "peg", "retir", "venh", "passo", "passar")
 
+/** Quer a comida: entregar, buscar, "quero", "faz". "Chegou" e "mandou" já aconteceram. */
+private fun ehPedir(p: String) = PEDE.any(p::startsWith) && !p.endsWith("ou") && !p.endsWith("aram")
 internal fun ehEntregar(p: String) = p.startsWith("entreg") || p.startsWith("cheg") || p.startsWith("mand") || p.startsWith("traz") || p.startsWith("trag")
 private fun ehPagar(p: String) = p.startsWith("pag") || p.startsWith("acert") || p.startsWith("deposit") || p.startsWith("transf")
 
 internal fun trechosDe(escrito: String): List<List<String>> =
     FIM_DO_TRECHO.split(semHifen(nomeSimples(escrito))).map { t -> t.split(' ').filter(String::isNotEmpty) }.filter { it.isNotEmpty() }
 
-/** O que está mais perto da palavra [i] é entregar, e não pagar? "Entregar no portão a firma paga amanhã" fala do pagamento. */
-private fun fala(palavras: List<String>, i: Int): Boolean {
-    fun distancia(eh: (String) -> Boolean) = palavras.indices.filter { eh(palavras[it]) }.minOfOrNull { kotlin.math.abs(it - i) }
-    val entregar = distancia(::ehEntregar) ?: return false
-    return entregar <= PERTO && entregar <= (distancia(::ehPagar) ?: Int.MAX_VALUE)
+private fun distancia(t: List<String>, i: Int, eh: (String) -> Boolean): Int? = t.indices.filter { it != i && eh(t[it]) }.minOfOrNull { kotlin.math.abs(it - i) }
+
+/** Perto do dia em [i], o que se diz é pagar, e não querer a comida: "entregar no portão e a firma paga amanhã". */
+private fun ehDoPagamento(t: List<String>, i: Int): Boolean {
+    val pagar = distancia(t, i, ::ehPagar) ?: return false
+    var j = i - 1
+    while (j >= 0 && (t[j] == "depois" || t[j] == "de")) j--
+    if (t.getOrNull(j) in PARA) {
+        var k = j - 1
+        while (k >= 0 && t[k] in FICA) k--
+        if (k < 0 || !ehPagar(t[k])) return false
+    }
+    return pagar < (distancia(t, i, ::ehPedir) ?: Int.MAX_VALUE)
 }
 
-/** O dia dito em [i] é o da entrega? Com hora no mesmo trecho também: "amanhã às 19h". */
-private fun ehODaEntrega(palavras: List<String>, i: Int): Boolean {
-    val antes = palavras.take(i)
-    val para = antes.lastOrNull { it != "depois" && it != "de" && it != "o" && it != "dia" } in PARA
-    if (fala(palavras, i)) return true
-    return palavras.none(::ehPagar) && (para || HORA_DITA.containsMatchIn(palavras.joinToString(" ")) || palavras.all { it in SO_O_DIA })
+/** O dia da semana ou a data em [i] é para quando ele quer a comida? "A de sexta veio fria" e "igual sábado passado" lembram outro pedido. */
+private fun querParaEsseDia(t: List<String>, i: Int): Boolean {
+    val antes = t.getOrNull(i - 1)
+    if (ehDoPagamento(t, i) || antes == "hoje" || t.getOrNull(i - 2) == "hoje" || t.drop(i + 1).take(3).any { it.startsWith("passad") }) return false
+    if (antes in COMO_OUTRO || (antes in setOf("de", "do", "no", "na") && t.getOrNull(i - 2) in COMO_OUTRO + setOf("a", "o", "as", "os").filter { antes == "de" })) return false
+    val para = t.take(i).lastOrNull { it != "proxima" && it != "proximo" && it != "o" && it != "essa" && it != "esse" } in PARA
+    return para || t.any(::ehPedir) || HORA_DITA.containsMatchIn(t.joinToString(" ")) || t.withIndex().all { (n, p) -> n == i || p in SO_O_DIA || p.toIntOrNull() != null }
 }
 
 /**
- * O recado pede a entrega para outro dia? Anotar faria a cozinha preparar hoje. "Amanhã" conta perto de entregar, chegar, mandar ou trazer,
- * depois de "pra", com hora, ou sozinho. Dia da semana e data só contam com hora marcada: sem ela, são recado como qualquer outro.
+ * O recado pede a comida para outro dia? Anotar calado faria a cozinha preparar hoje, e por isso a dúvida recusa: "amanhã" só passa quando ali
+ * se fala de pagar ("a firma paga amanhã"). Dia da semana, data e "semana que vem" contam depois de "pra", com hora, sozinhos, ou junto de
+ * entregar, buscar, "quero".
  */
-fun falaDeOutroDia(escrito: String): Boolean {
-    val trechos = trechosDe(escrito)
-    if (trechos.any { t -> t.indices.any { t[it] == "amanha" && ehODaEntrega(t, it) } }) return true
-    if (!falaDeHora(escrito) || trechos.any { "hoje" in it }) return false
-    return trechos.any { t ->
-        t.indices.any { i -> ehDiaMarcado(t, i) && ehODaEntrega(t, i) }
+fun falaDeOutroDia(escrito: String): Boolean = trechosDe(escrito).any { t ->
+    t.indices.any { i ->
+        when {
+            t[i] == "amanha" -> !ehDoPagamento(t, i)
+            t[i] == "semana" || t[i] == "mes" -> ((t.getOrNull(i + 1) == "que" && t.getOrNull(i + 2) == "vem") || t.getOrNull(i - 1).orEmpty().startsWith("proxim")) && querParaEsseDia(t, i)
+            else -> ehDiaMarcado(t, i) && querParaEsseDia(t, i)
+        }
     }
 }
 
 /** "Sexta", "na segunda", "dia 28". */
 internal fun ehDiaMarcado(t: List<String>, i: Int): Boolean {
     val depois = t.getOrNull(i + 1)
-    return t[i] in DIAS_SO_DIAS || (t[i] in DIAS_QUE_CONTAM && t.getOrNull(i - 1) !in ARTIGO && (depois == null || depois in DEPOIS_DO_DIA || depois[0].isDigit())) ||
+    val lado = depois == "a" && t.getOrNull(i + 2).let { it == "esquerda" || it == "direita" }
+    return t[i] in DIAS_SO_DIAS || (t[i] in DIAS_QUE_CONTAM && !lado && t.getOrNull(i - 1) !in ARTIGO && (depois == null || depois in DEPOIS_DO_DIA || depois[0].isDigit())) ||
         (t[i] == "dia" && t.getOrNull(i - 1) != "meio" && depois?.toIntOrNull() in 1..31)
 }
 
 /**
- * O recado marca hora? O robô anota e avisa que não marca: na dúvida ("o portão fecha 12h") sobra só um aviso. "Mais tarde" e a hora sem o
- * "h" ("chegar até 12") só contam perto de entregar.
+ * O recado marca hora? O robô anota e avisa que não marca: na dúvida ("o portão fecha 12h") sobra só um aviso. "Mais tarde" conta com "pra" ou
+ * perto de querer a comida: "vou comer mais tarde" não é hora de entrega.
  */
-fun falaDeHora(escrito: String): Boolean = HORA_DITA.containsMatchIn(semHifen(nomeSimples(escrito))) || trechosDe(escrito).any { t ->
-    t.indices.any { i ->
+fun falaDeHora(escrito: String): Boolean = trechosDe(escrito).any { t ->
+    HORA_DITA.containsMatchIn(t.joinToString(" ")) || t.indices.any { i ->
         val depois = t.getOrNull(i + 1)
         when (t[i]) {
-            "mais" -> depois == "tarde" && fala(t, i)
-            "ate", "as" -> depois?.toIntOrNull() in 1..23 && t.getOrNull(i - 1) != "todas" && t.getOrNull(i + 2).let { it == null || it == "no" || it == "na" || it == "por" } && fala(t, i)
+            "mais" -> depois == "tarde" && (t.getOrNull(i - 1) in PARA || t.any(::ehPedir)) && !ehDoPagamento(t, i)
+            // "Chegar até 12", "às 12". "As 2 marmitas" e "todas as 12" contam marmita.
+            "ate", "as", "pras" -> depois?.toIntOrNull() in (if (t.any(::ehEntregar)) 1 else 6)..23 && t.getOrNull(i - 1) != "todas" && t.getOrNull(i + 2) in setOf(null, "no", "na", "por", "em", "ok")
             else -> false
         }
     }

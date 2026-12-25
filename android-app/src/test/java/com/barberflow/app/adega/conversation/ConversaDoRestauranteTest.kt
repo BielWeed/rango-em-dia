@@ -508,8 +508,15 @@ class ConversaDoRestauranteTest {
         for (fala in listOf("entregar no setor de encomendas", "pode deixar no setor de encomendas?")) noResumoDaEntrega().diz("2", fala).let {
             assertEquals(fala, it.s.pedido.observacao); assertFalse(it.fala, "não marco hora" in it.fala!!); assertFalse(it.fala, TextosDaCasa.OUTRA_HORA in it.fala!!)
         }
-        for (fala in listOf("sem cebola e entrega amanhã às 20h", "pode entregar amanhã?")) noResumoDaEntrega().diz("2", fala).let {
+        for (fala in listOf("sem cebola e entrega amanhã às 20h", "pode entregar amanhã?", "vou buscar amanhã", "pode entregar na sexta?", "entregar na sexta")) noResumoDaEntrega().diz("2", fala).let {
             assertEquals(fala, Parte.OBSERVACAO, it.s.pedido.parte); assertEquals(fala, "", it.s.pedido.observacao); assertTrue(it.fala, TextosDaCasa.OUTRA_HORA in it.fala!!)
+        }
+    }
+
+    /** Já no resumo, o balão seguinte com outro dia é respondido, e o recado de antes fica. */
+    @Test fun outroDiaNoResumoEhRespondido() {
+        for (fala in listOf("entregar na sexta", "é pra amanhã", "vou buscar amanhã")) {
+            val p = noResumoDaEntrega().diz("2", "sem cebola", fala); assertTrue("$fala: ${p.fala}", TextosDaCasa.OUTRA_HORA in p.fala!!); assertEquals("sem cebola", p.s.pedido.observacao); assertEquals(Parte.RESUMO, p.s.pedido.parte)
         }
     }
 
