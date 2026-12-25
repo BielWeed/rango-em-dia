@@ -1253,6 +1253,45 @@ class ConversaDoRestauranteTest {
         assertEquals(TextosDaCasa.PESSOA, recemEntregue().diz("falar com a casa").fala)
     }
 
+    /** Quem conta o que houve com o pedido entregue precisa da casa, mesmo com "entrega", "troco" ou o nome do prato na frase. */
+    @Test fun quemContaOQueHouveDepoisDaEntregaChamaACasa() {
+        for (passo in passosComPedidoFeito) for (fala in listOf(
+            "ele levou meu troco", "não me deu o troco", "faltou troco", "ficou me devendo 5 reais", "levou o troco", "valeu motoboy, levou meu troco", "troco veio errado", "cadê meu troco",
+            "o pix saiu duas vezes da minha conta", "o pix saiu duas vezes da minha conta, olha ai", "o rapaz da entrega deixou no vizinho e o vizinho viajou", "o entregador ligou e caiu, não consigo retornar",
+            "já faz mais de uma hora e nada", "ja faz mais de uma hora e nada, meus filho ta chorando de fome", "a marmita dela tá com bacon", "descobri agora que minha visita é vegetariana e a marmita dela ta com bacon",
+            "o menino da entrega largou a marmita na chuva", "a entrega foi parar na outra rua", "o cachorro comeu a marmita que ele deixou no portão", "ele deixou a entrega no portão, tem muita gente passando",
+            "o moço da entrega não esperou eu descer", "o rapaz deixou a marmita no vizinho. pode ver isso?", "o motoboy não entregou certo a marmita", "o vizinho comeu minha marmita", "alguém pegou a marmita na portaria", "o rapaz deixou no vizinho, quero uma solução", "minha marmita tá sem talher", "o entregador cobrou 10 reais de taxa",
+            "manda 2 talher", "uai, ocês pode mandar um guardanapo a mais e uma colher? aqui num tem nada",
+        )) for ((casa, p) in recemEntregueEmQualquerCasa(passo)) chamouACasa("$casa $passo $fala", p.diz(fala))
+    }
+
+    /** O outro lado, que é venda: pergunta e pedido novo depois da entrega continuam com o robô. */
+    @Test fun perguntaECompraDepoisDaEntregaSeguemComORobo() {
+        for (passo in passosComPedidoFeito) for (fala in listOf(
+            "vocês aceitam pix?", "aceita cartão", "qual a taxa pro centro", "entrega no jardim américa?", "tem marmita hoje", "quero outra marmita", "leva troco pra 100", "manda mais uma igual", "tem promoção", "que horas fecham",
+            "tem troco pra 100?", "preciso de troco pra 100", "vocês levam troco?", "o entregador leva troco?", "taxa de entrega", "entregam no centro", "pix ou cartão",
+            "já acabou a marmita", "acabou a marmita de frango", "a taxa mudou", "vocês mudaram o horário", "aumentou a entrega",
+            "meu marido adorou a marmita, manda mais uma", "meu filho gostou da marmita quero mais 2", "minha sogra chegou de repente, da pra acrescentar mais uma marmita de qualquer coisa",
+            "minha vizinha comprou aí, vocês entregam no centro", "meu cartão tá sem limite, aceita pix", "minha filha tá querendo uma marmita", "meu filho pediu uma marmita", "bateu aquela fome", "é pra minha filha que tá com fome", "meu filho tá doido pra comer a marmita de vocês", "meu dinheiro tá trocado", "deu saudade da marmita", "minha amiga falou que a marmita é boa", "esqueceu de mandar o cardápio",
+            "meu bairro tá na área de entrega", "a visita ficou, manda mais 2 marmitas", "meu irmão chegou quero 3 marmitas", "o preço da marmita aumentou", "voltou a entrega no centro", "minha mãe amou a marmita", "a entrega chegou certinho",
+        )) for ((casa, p) in recemEntregueEmQualquerCasa(passo)) {
+            p.diz(fala); assertTrue("$casa $passo $fala: ${p.fala}", p.d.effects.isEmpty()); assertTrue("$casa $passo $fala", p.s.step != OrderStep.HANDOFF)
+        }
+    }
+
+    /** O troco que não voltou e o Pix que saiu duas vezes são dinheiro dele em qualquer momento; o troco que ele pede para levar, não. */
+    @Test fun trocoQueNaoVoltouEDinheiroDele() {
+        for (fala in listOf(
+            "ele levou meu troco", "o motoboy ficou com o troco", "ficaram com meu troco", "não me deu o troco", "o rapaz nao devolveu meu troco", "faltou troco", "faltou o meu troco", "ficou me devendo 5 reais",
+            "vocês me devem 10 reais", "troco veio errado", "o troco veio a menos", "cadê meu troco", "cadê o meu troco?", "levou o troco", "o pix saiu duas vezes da minha conta", "o valor foi duas vezes",
+        )) assertTrue(fala, cobraDinheiro(normalizeCommand(fala)))
+        for (fala in listOf(
+            "leva troco pra 100", "levou troco?", "ele levou o troco pra 100?", "ele levou o troco?", "tem troco?", "o entregador tem troco?", "preciso de troco pra 100", "não precisa de troco", "nao precisa levar troco", "faltou o troco pra 100",
+            "não tenho troco", "da outra vez ele não tinha troco", "nao tem troco pra 50?", "quanto eu tô devendo", "esqueci de pedir troco", "sem troco", "estou esperando o troco", "o pix foi", "o pix saiu agora", "paguei em 2x",
+        )) assertFalse(fala, cobraDinheiro(normalizeCommand(fala)))
+        chamouACasa("primeira conversa", Papo("12:00").diz("ele levou meu troco"))
+    }
+
     @Test fun queixaDoQueChegouChamaACasa() {
         for (passo in passosComPedidoFeito) for (fala in listOf(
             "Achei um cabelo na comida", "passei mal", "a comida estava ruim", "veio vazando", "esqueceram a coca", "veio trocado", "trocaram meu pedido",
