@@ -513,21 +513,42 @@ class OPixInteiroTest {
 
     /** "Qual", "tem" e "outro pedido" também são de quem cobra o dinheiro dele: ali a lista de comida calava a cobrança. */
     @Test fun perguntaSobreODinheiroNuncaAbreAListaDeComida() {
-        val falas = listOf("qual a previsão dos meus 40 reais?", "tem como mandar meus 40 reais hoje?", "já enviei os 40 reais do outro pedido", "meus 40 reais saíram da conta e quero uma marmita")
+        val falas = listOf("qual a previsão dos meus 40 reais?", "tem como mandar meus 40 reais hoje?", "já enviei os 40 reais do outro pedido", "meus 40 reais saíram da conta e quero uma marmita") + listOf(
+            // Como o cliente fala, sem olhar as palavras da regra.
+            "paguei o outro pedido", "fiz o pix do outro pedido", "transferi os 40 reais do outro pedido", "mandei o pix do outro pedido", "acabei de pagar o outro pedido", "paguei, quero fazer outro pedido",
+            "qual a previsão do pix?", "qual o prazo da devolução?", "tem previsão do reembolso?", "vocês receberam o pix?", "chegou o pix aí?", "e o meu pagamento?", "o pix que eu fiz", "quero de volta o que paguei",
+            "vão me devolver?", "quando vocês devolvem?", "e o dinheiro?", "cadê o dinheiro do pix?", "o que eu paguei vai voltar?", "tem como estornar?",
+        )
         val calou = mutableListOf<String>()
         for (fala in falas) for (comConvite in listOf(true, false)) for (fechada in listOf(false, true)) for (tela in foraDoPedido) {
             val p = soO13(tela, comConvite, fechada); val itens = p.s.pedido.montagem.carrinho.size
             if (naoAvisou(p.diz(fala), itens)) calou += "$tela, convite=$comConvite, fechada=$fechada, $fala"
         }
-        for (tela in listOf("no resumo", "na observação")) if (naoAvisou(soO13(tela, comConvite = true).diz("já enviei os 40 reais do outro pedido"), 1)) calou += tela
+        for (tela in listOf("no resumo", "na observação")) for (comConvite in listOf(true, false)) for (fala in listOf("já enviei os 40 reais do outro pedido", "paguei o outro pedido"))
+            if (naoAvisou(soO13(tela, comConvite).diz(fala), 1)) calou += "$tela, convite=$comConvite, $fala"
         assertEquals(calou.joinToString("; "), 0, calou.size)
+    }
+
+    /** Mandar a localização ou passar na porta não é dinheiro. O cancelamento tem 3 horas: logo depois dele, tudo o que ele escreve a casa lê. */
+    @Test fun mandarEnderecoOuMensagemNaoEDinheiro() {
+        val falas = listOf(
+            "já mandei a localização", "já enviei meu endereço", "já mandei mensagem ontem", "passei aí ontem", "já passei o endereço", "já mandei as mensagens", "já mandei msg", "já enviei o cep",
+            "já passei meu bairro", "já mandei o complemento",
+        )
+        val chamou = mutableListOf<String>()
+        for (fala in falas) for (tela in foraDoPedido) for (fechada in listOf(false, true)) {
+            val p = soO13(tela, comConvite = false, fechada = fechada).apply { cancelado = cancelado!!.copy(cancelledAt = agora - 180 * 60_000L); pixCancelado = cancelado }
+            if (p.diz(fala).s.step == OrderStep.HANDOFF) chamou += "$tela, fechada=$fechada, $fala"
+        }
+        assertEquals(chamou.joinToString("; "), 0, chamou.size)
+        assertEquals("foto pode ser o comprovante", OrderStep.HANDOFF, soO13("no menu", comConvite = false).diz("já mandei a foto").s.step)
     }
 
     /** Dinheiro que saiu da conta dele avisa a casa, com qualquer compra na mesma frase. */
     @Test fun dinheiroQueSaiuJuntoDeQualquerCompraSempreAvisa() {
         val saiu = listOf(
             "já enviei", "já mandei", "já mandamos", "enviei os 40 reais", "mandei os 40 reais", "passei os 40 reais", "os 40 reais já foram", "saíram 40 reais da minha conta",
-            "descontou da minha conta", "debitou aqui", "já quitei", "meus 40 reais saíram da conta",
+            "descontou da minha conta", "debitou aqui", "já quitei", "meus 40 reais saíram da conta", "paguei", "fiz o pix", "mandei o pix", "transferi", "acabei de pagar", "fiz o pagamento",
         )
         val compra = listOf(
             "quero uma marmita", "quero fazer outro pedido", "quero pedir", "me vê duas marmitas", "2 marmitas", "qual o cardápio?", "tem marmita hoje?", "o que tem hoje?", "vou querer mais uma",
@@ -536,9 +557,29 @@ class OPixInteiroTest {
         val calou = mutableListOf<String>()
         for (dinheiro in saiu) for (c in compra) for (fala in listOf("$dinheiro, $c", "$dinheiro e $c", "$c $dinheiro")) {
             for (tela in foraDoPedido) for (comConvite in listOf(true, false)) if (soO13(tela, comConvite).diz(fala).s.step != OrderStep.HANDOFF) calou += "$tela, convite=$comConvite: $fala"
-            for (tela in listOf("no resumo", "na observação")) if (soO13(tela, comConvite = true).diz(fala).s.step != OrderStep.HANDOFF) calou += "$tela: $fala"
+            for (tela in listOf("no resumo", "na observação")) for (comConvite in listOf(true, false)) if (soO13(tela, comConvite).diz(fala).s.step != OrderStep.HANDOFF) calou += "$tela, convite=$comConvite: $fala"
         }
         assertEquals("${calou.size} sem aviso", emptyList<String>(), calou.take(12))
+    }
+
+    /** "Qual o motivo?" começa como quem pergunta do cardápio: a resposta era a lista de comida, ou o aviso de fechada. */
+    @Test fun quemPerguntaOMotivoDoCancelamentoChegaACasa() {
+        val falas = listOf(
+            "tem como explicar por que cancelaram?", "qual o motivo do cancelamento?", "qual o motivo do cancelamento? quero pedir outro", "qual foi o motivo?", "cancelaram por qual motivo?",
+            "queria entender por que cancelaram", "por que cancelaram? quero pedir de novo",
+        )
+        fun recusado(tela: String, forma: PaymentMethod, fechada: Boolean, haMinutos: Long = 10) = soO13(tela, comConvite = forma == PaymentMethod.PIX, fechada = fechada)
+            .apply { cancelado = cancelado!!.copy(paymentMethod = forma, cancelledAt = agora - haMinutos * 60_000L); pixCancelado = cancelado.takeIf { forma == PaymentMethod.PIX } }
+        val calou = mutableListOf<String>()
+        for (forma in listOf(PaymentMethod.PIX, PaymentMethod.CASH)) for (fechada in listOf(false, true)) for (tela in foraDoPedido) {
+            for (fala in falas) for (haMinutos in if ("cancel" in fala) listOf(10L, 300L) else listOf(10L)) {
+                val p = recusado(tela, forma, fechada, haMinutos); val itens = p.s.pedido.montagem.carrinho.size; if (naoAvisou(p.diz(fala), itens)) calou += "$forma, há $haMinutos, fechada=$fechada, $tela, $fala"
+            }
+        }
+        assertEquals(calou.joinToString("; "), 0, calou.size)
+        // Quem só quer pedir de novo continua com o robô.
+        for (tela in foraDoPedido) for (fala in listOf("quero pedir outro", "quero pedir de novo porque cancelaram o outro", "tem marmita hoje?", "qual o cardápio?"))
+            recusado(tela, PaymentMethod.CASH, fechada = false).diz(fala).let { assertTrue("$tela, $fala: ${it.fala}", it.s.step != OrderStep.HANDOFF) }
     }
 
     /** O robô acabou de escrever "mande 1 para continuar". */
@@ -553,6 +594,10 @@ class OPixInteiroTest {
         for (fala in listOf("continuar", "quero continuar")) for (comO14 in listOf(true, false)) {
             val p = doisPix(noResumo("Pix").diz("0")).apply { if (!comO14) { abertos = emptyList(); cancelado = pixCancelado } }.diz("meu pedido").apply { hora = "14:20" }.diz(fala)
             assertTrue("$fala, com o #14=$comO14: ${p.fala}", p.s.step != OrderStep.HANDOFF && ("Estamos fechados" in p.fala.orEmpty() || "continua valendo" in p.fala.orEmpty()))
+        }
+        for (fala in listOf("continuar", "quero continuar")) {
+            val p = comPix(noResumo("Pix").diz("0")).apply { hora = "14:20"; s = s.copy(step = OrderStep.START) }.diz(fala)
+            assertTrue("no começo, com o #14, $fala: ${p.fala}", p.s.step != OrderStep.HANDOFF && p.fala != null)
         }
         assertEquals("sem nada guardado, não há o que continuar", OrderStep.MAIN_MENU, parado(OrderStep.MAIN_MENU).diz("continuar").s.step)
     }
