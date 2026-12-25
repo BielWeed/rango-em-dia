@@ -41,14 +41,33 @@ class SaudeTest {
 
     /** O que se sente agora conta sempre. */
     @Test fun oQueSenteAgora() = sempre(
-        "tô enjoada desde a marmita", "tô com náusea", "tô com dor de estômago", "tô com dor na barriga", "tô com caganeira", "tô com piriri", "tô me sentindo mal depois da comida", "passo mal desde ontem",
+        "tô enjoada desde a marmita", "tô com caganeira", "tô com piriri", "tô me sentindo mal depois da comida", "passo mal desde ontem",
         "tô passando mal", "minha filha tá vomitando",
     )
 
     @Test fun outrosJeitosDeDizer() = sim(
-        "enjoo", "me deu náusea", "dor de estômago", "dor na barriga", "caganeira", "piriri", "fiquei mal com a marmita", "fiquei doente com a comida", "passei super mal", "passei tão mal", "passei bastante mal", "passei mau",
+        "caganeira", "piriri", "fiquei mal com a marmita", "fiquei doente com a comida", "passei super mal", "passei tão mal", "passei bastante mal", "passei mau",
         "me fez mal", "aquilo me fez mal",
     )
+
+    /** Enjoo, náusea e dor de barriga sem falar da comida daqui são de quem quer comida leve: o robô não para a compra. Na espera, contam. */
+    @Test fun leveSemAComidaDaqui() {
+        val leves = listOf(
+            "tô enjoada, sem cebola por favor", "tô com dor de barriga, manda sem gordura", "tô grávida e enjoada, bem levinha", "tô com dor de estômago, quero uma sopa", "quero uma canja que tô com dor de barriga",
+            "vou querer a sopa porque tô enjoada", "tô com náusea, vocês têm algo leve?", "vcs têm sopa pra quem tá com dor de barriga?", "tô enjoada, quero fazer um pedido bem leve", "tô com náusea", "tô com dor na barriga", "enjoo", "me deu náusea",
+        )
+        for (f in leves) { assertFalse(f, passouMal(f)); assertTrue("na espera: $f", passouMalNaEspera(f)) }
+    }
+
+    @Test fun leveComAComidaDaquiConta() = sempre(
+        "enjoada desde a marmita de vocês", "tô com dor de barriga depois da marmita", "a marmita me deu dor de barriga", "comi aí e tô com náusea", "fiquei com dor de estômago com a de ontem", "tô enjoada por causa do pedido",
+        "tô com dor de barriga com a comida daí",
+    )
+
+    /** Junto de um sintoma leve, o grave manda. */
+    @Test fun leveComGraveConta() = sempre("tô enjoada e com falta de ar", "tô com dor de barriga e vomitando", "tô enjoada, tô passando mal")
+
+    @Test fun leveDeQuemReclama() = sim("me deu dor de barriga, amanhã passo aí", "tô com dor de barriga, quero cancelar", "comi a marmita, tô com dor de barriga")
 
     /** O sintoma já passou e ele está comprando, mas fala da casa: chama. */
     @Test fun compraDeQuemPassouMalComACasa() = sim(
