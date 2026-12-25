@@ -627,6 +627,10 @@ class DuvidasTest {
         val bolo = pizza().let { it.copy(itens = it.itens + it.itens.first().copy(id = "bd", nome = "Bolo para diabéticos"), categorias = it.categorias.map { c -> c.copy(nome = "Diabético") }) }
         for (d in listOf("quero o bolo para diabeticos", "diabetico")) assertFalse(d, falaDeRestricao(d, bolo))
         for (d in listOf("sou diabetico", "minha mae e diabetica", "quero o bolo para diabeticos, tenho pressao alta")) assertTrue(d, falaDeRestricao(d, bolo))
+        // O plural do nome continua sendo o nome, e não solta a frase inteira.
+        val um = pizza().let { it.copy(itens = it.itens + it.itens.first().copy(id = "bd", nome = "Bolo para diabético") + it.itens.first().copy(id = "ms", nome = "Marmita sem glúten")) }
+        for (d in listOf("quero 2 bolos para diabeticos", "1 bolo para diabetico", "2 marmitas sem gluten")) assertFalse(d, falaDeRestricao(d, um))
+        for (d in listOf("2 bolos para diabeticos e minha mae e diabetica", "somos diabeticos", "2 marmitas sem gluten nem lactose", "2 bolos sem gluten")) assertTrue(d, falaDeRestricao(d, um))
     }
 
     @Test fun oQueAComidaCausaSoValeComAComidaOuComComer() {

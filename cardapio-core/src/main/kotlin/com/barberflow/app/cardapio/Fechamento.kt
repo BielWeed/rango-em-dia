@@ -1005,11 +1005,24 @@ private fun semMarca(recado: String): String = recado.replace(ALERGIA_INCOMPLETA
 private fun falaDeSaude(trecho: String): Boolean = nomeSimples(semMarca(trecho)).let { ALERGIA_DITA.containsMatchIn(it) || falaDeRestricao(it) }
 
 /**
- * O pedido novo de quem cancelou: os recados saem, e a alergia fica para o próximo. O trecho que fala dela fica inteiro. Recado que já foi
- * cortado também: nele não dá mais para saber o que era de quem.
+ * O pedido novo de quem cancelou: os recados saem, e a alergia fica para o próximo. O trecho que fala dela fica inteiro, com a continuação
+ * curta ("tenho alergia; camarão; amendoim") e com a lista comprida de comidas, que entra antes dela. Recado que já foi cortado também:
+ * nele não dá mais para saber o que era de quem.
  */
-fun Pedido.soComAAlergia(): Pedido =
-    Pedido(observacao = if (ALERGIA_INCOMPLETA in observacao) observacao else observacao.split("; ").filter(::falaDeSaude).joinToString("; "))
+fun Pedido.soComAAlergia(): Pedido {
+    if (ALERGIA_INCOMPLETA in observacao) return Pedido(observacao = observacao)
+    val trechos = observacao.split("; ")
+    if (trechos.none(::falaDeSaude)) return Pedido()
+    var emSaude = false
+    val fica = trechos.filter { trecho ->
+        emSaude = falaDeSaude(trecho) || (trecho.length > MAX_TEXTO && citaAlimento(nomeSimples(trecho))) || (emSaude && continuaALista(trecho))
+        emSaude
+    }
+    return Pedido(observacao = fica.joinToString("; "))
+}
+
+/** Até três palavras logo depois é a lista continuando: "alérgica a camarão, amendoim, leite". */
+private fun continuaALista(trecho: String): Boolean = CONTINUA.containsMatchIn(nomeSimples(trecho)) || trecho.split(" ").size <= 3
 
 /** O que não coube na observação: nada, parte do recado comum ou parte da própria alergia. */
 enum class Corte { NADA, RECADO, ALERGIA }
@@ -1075,8 +1088,7 @@ private fun apartaSaude(texto: String, ehDeSaude: (String) -> Boolean): Pair<Str
     val resto = mutableListOf<String>()
     var emSaude = false
     for (trecho in texto.split(DEPOIS_DA_PONTUACAO)) {
-        // Até três palavras logo depois é a lista continuando: "alérgica a camarão, amendoim, leite".
-        emSaude = ehDeSaude(trecho) || (emSaude && (CONTINUA.containsMatchIn(nomeSimples(trecho)) || trecho.split(" ").size <= 3))
+        emSaude = ehDeSaude(trecho) || (emSaude && continuaALista(trecho))
         if (!emSaude) { resto += trecho; continue }
         // Comprido e sem pontuação: começa três palavras antes de onde a saúde é dita.
         val palavras = trecho.split(" ")

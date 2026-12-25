@@ -364,7 +364,11 @@ private fun foraDosNomes(regra: Regex, dito: String, cardapio: CardapioDaCasa?):
     val nomes = c.itens.filter { it.ativo }.map { it.nome } + c.categorias.filter { it.ativa }.map { it.nome } + c.lista.filter { it.id in emUso }.map { it.nome }
     val (soRestricao, deComida) = nomes.partition { nome -> nomeSimples(nome).split(NAO_E_LETRA_NEM_NUMERO).all { it.isEmpty() || it in PALAVRAS_SO_DE_RESTRICAO } }
     if (dito.trim().trimEnd('.', '!') in soRestricao.map(::nomeSimples)) return false
-    return regra.containsMatchIn(semNomes(dito, deComida))
+    // "2 bolos para diabéticos" é o "Bolo para diabético" do cardápio.
+    val semOsNomes = deComida.map(::nomeSimples).filter { it.length >= 3 }.sortedByDescending { it.length }.fold(dito) { resto, nome ->
+        resto.replace(Regex(nome.split(' ').joinToString(" ", "\\b", "\\b") { palavra -> Regex.escape(if (palavra.length > 3) palavra.removeSuffix("s") else palavra) + "(e?s)?" }), " ")
+    }
+    return regra.containsMatchIn(semOsNomes)
 }
 
 private val NAO_E_LETRA_NEM_NUMERO = Regex("[^a-z0-9]+")

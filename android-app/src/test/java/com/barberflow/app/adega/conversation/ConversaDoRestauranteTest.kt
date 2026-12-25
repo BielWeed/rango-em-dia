@@ -783,6 +783,26 @@ class ConversaDoRestauranteTest {
         val so = noResumoDaEntrega().diz("2", "tocar a campainha", "cancelar"); assertEquals(Pedido(), so.s.pedido)
     }
 
+    /** A lista em três balões fica inteira; o recado comprido de antes sai. */
+    @Test fun cancelarMantemAListaDaAlergia() {
+        fun cancela(recado: String) = noResumoDaEntrega().apply { s = s.copy(pedido = s.pedido.copy(observacao = recado)) }.diz("cancelar").s.pedido.observacao
+        assertEquals("tenho alergia; camarão; amendoim", cancela("pode deixar na portaria do prédio; tenho alergia; camarão; amendoim"))
+        assertEquals("sou celíaca; e a leite também viu moça", cancela("sou celíaca; e a leite também viu moça; pode tocar a campainha do vizinho"))
+        val lista = "camarão, amendoim, leite e " + "castanha do pará, ".repeat(12).trim(); assertEquals("$lista; tenho alergia", cancela("$lista; tenho alergia; manda dois garfos e guardanapo"))
+        assertEquals("", cancela("sem cebola; tocar a campainha"))
+    }
+
+    /** Alergia dita no menu e, em seguida, o pedido escrito: na observação ele seria outra comida para a cozinha. */
+    @Test fun pedidoEscritoLogoDepoisDaAlergiaNaoViraRecado() {
+        val alergia = "sou alérgica a camarão"
+        for (fala in listOf("quero 1 marmita de frango", "me vê duas marmitas de carne", "manda uma feijoada", "vou querer 2 bifes com arroz", "oi quero mais um suco de abacaxi"))
+            assertNull(fala, Papo("13:50").diz("oi", alergia).complemento(fala))
+        for (fala in listOf("e leite também", "camarão e lula", "amendoim", "quero uma marmita sem leite", "quero um cuidado com o leite", "manda um prato que não tenha ovo"))
+            assertTrue(fala, fala in Papo("13:50").diz("oi", alergia).complemento(fala)!!.observacao)
+        // Com item escolhido, todo alimento escrito continua chegando ao pedido.
+        assertTrue("de frango" in naEntrega().diz(alergia).complemento("quero 1 marmita de frango")!!.observacao)
+    }
+
     /** O que a revisão achou: garganta e hospital com outras palavras, e os parentes que faltavam. */
     @Test fun gloteHospitalDeOutraPessoaEParentesVaoAoPapel() {
         val passos = emCadaPasso()

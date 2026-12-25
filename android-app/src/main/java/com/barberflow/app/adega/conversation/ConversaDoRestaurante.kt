@@ -2018,7 +2018,9 @@ internal fun complementoDeAlergia(s: OrderConversationState, escrito: String, ag
     if (dito.none { it.isLetter() }) return null
     val saude = { trecho: String -> falaDeAlergia(normalizeCommand(trecho)) }
     // Todo alimento escrito chega ao pedido: pedido novo só é o verbo seguido de um item ("quero 2 marmitas"), sem tirar nada.
-    val pedindo = PEDE_DO_CARDAPIO.containsMatchIn(dito) && !TIRA_ALGO.containsMatchIn(dito) && !citaAlimento(dito)
+    // Sem nada no carrinho ele está começando o pedido, e "quero 1 marmita de frango" na observação seria outra comida para a cozinha.
+    val comecando = s.pedido.montagem.carrinho.isEmpty() && PEDE_QUANTIDADE.containsMatchIn(dito)
+    val pedindo = (PEDE_DO_CARDAPIO.containsMatchIn(dito) && !citaAlimento(dito) || comecando) && !TIRA_ALGO.containsMatchIn(dito)
     val outraCoisa = ehCortesia(dito, comSim = true) || isMenuCommand(dito) || pedindo
     // Endereço, cancelamento, hora marcada e chamado só deixam de fora quem não cita comida: "leite, casa 2" é alergia.
     val semComida = !citaAlimento(dito) && ((dito.length <= CURTA && (falaDeOutraHora(dito) || falaDePagarDepois(dito) || observacaoCom("x", escrito) == null)) || desiste(dito) || isApagarCommand(dito) ||
@@ -2050,6 +2052,12 @@ private val TIRA_ALGO = Regex("\\b(sem|nao|nada|nem|tira|tire|tirar|retira|evita
 private val PEDE_DO_CARDAPIO = Regex(
     "^(oi )?(eu )?(quero|queria|vou querer|gostaria( de)?|manda|mandem|mandar|traz|trazer|me ve) ((mais|so|\\d{1,2}|uma?|o|a|os|as|dois|duas|tres|quatro|cinco) )*" +
         "(marmit\\w*|pizzas?|cocas?|refri\\w*|sucos?|lanches?|hamburguer\\w*|aguas?|cervejas?|porc\\w*|combos?|prato\\w*|pedido)\\b",
+)
+
+/** O verbo de pedir, a quantidade e a comida. "Quero um cuidado com leite" não pede nada. */
+private val PEDE_QUANTIDADE = Regex(
+    "^(oi )?(eu )?(quero|queria|vou querer|gostaria( de)?|manda|mandem|mandar|traz|trazer|me ve) ((mais|so) )?(\\d{1,2}x?|uma?|dois|duas|tres|quatro|cinco|seis|meia) " +
+        "(?!.*\\b(cuidado|atencao|favor|coisa|pessoa|atendente|resposta|informacao|evit\\w*)\\b)\\w",
 )
 
 private const val ALERGIA_CORTADA = "A alergia não coube inteira na observação do pedido. Confirme com a casa o que ficou de fora antes de confirmar."
