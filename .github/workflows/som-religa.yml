@@ -20,7 +20,7 @@ jobs:
     env:
       API_ESPERADA: ${{ matrix.api }}
       # A versao medida e a que esta com o dono. As duas rodam no mesmo celular: primeiro o controle, depois o conserto.
-      CONSERTO: "9b3f4fb10ef1928d533800e86fc981ec0f7420c1"
+      CONSERTO: "d551276077f43d64801fe371952bffec97d1b5fd"
       CONTROLE: "10f99f540439"
       LIMITE: 6000
       # Aqui quem decide e a linha de cada caso: um passo que falhou e foi repetido nao reprova.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# P54: o pedido cortado pelo som de outro aplicativo volta a tocar? Controle (10f99f5) e conserto (9b3f4fb) no MESMO celular simulado.
+# P54: o pedido cortado pelo som de outro aplicativo volta a tocar? Controle (10f99f5) e conserto (CONSERTO, no som-religa.yml) no MESMO celular simulado.
 #   G  controle, PRIMEIRO: na versao antiga o corte cala e o toque nao volta. Sem isso os outros casos nao provam nada.
 #   A  corte aos 10 s: volta? em quantos segundos e em que volume?
 #   B  tres cortes em 2 minutos: volta nas tres, e o Android nao silencia o aplicativo.
@@ -10,7 +10,8 @@
 #   F2 aviso perdido com o processo vivo, tela apagada: quanto demora so pelo alarme do aplicativo?
 #   H  seis mensagens com som, 5 s entre elas: o pedido termina tocando.
 #   I  "cliente quer falar" do proprio Rango por cima do pedido: volta? (so volta se o ouvinte receber os avisos do proprio aplicativo)
-#   J  um toque na tela logo DEPOIS de voltar a tocar: fica calado.
+#   J  um toque na tela 1,5 s DEPOIS de voltar a tocar, com o som ja no ar: fica calado.
+#   J2 um toque na tela assim que o Android anuncia o som, antes de saber se ele ja comecou: fica calado do mesmo jeito.
 # Cada caso da UMA linha: [CERTO], [ERRADO] ou [NÃO VALEU] (nao conseguiu montar a situacao). O que nao valeu e tentado mais uma vez.
 # Toda medida e no relogio do celular (hora que o Android escreveu), nunca no tempo que o roteiro mandou esperar.
 . /tmp/ens/som-lib.sh
@@ -306,18 +307,49 @@ caso_I() {
   outro=$(som_de "|$W|" $t0); if [ -n "$outro" ]; then MOTIVO="o WhatsApp tambem tocou: nao da para saber quem fez voltar; $MEDIDA"; return 2; fi
   return $r
 }
-caso_J() {
-  local antes t t1 r
-  if ! pedido_tocando aberto; then return 2; fi
-  if ! corta $(mais $T_PED 8); then return 2; fi
-  if ! espera_som "[$CHAVE," $T_CORTE 15; then MOTIVO="com o aplicativo aberto o pedido nao voltou a tocar"; return 2; fi
-  T_V=$T_S; antes=$(diferenca $T_CORTE $T_V)
-  if ! nosso_toca; then MOTIVO="voltou em $antes s mas nao esta tocando"; return 2; fi
-  sh input tap $AQUI; t=$(agora); t1=$(diferenca $T_V $t)
-  calado $t 20; r=$?
+centesimos() { awk -v a="$1" -v b="$2" 'BEGIN{printf "%.2f", b-a}'; }
+# Com o aplicativo aberto, deixa o pedido cortado, prestes a voltar.
+prestes_a_voltar() { if ! pedido_tocando aberto; then return 1; fi; corta $(mais $T_PED 8); }
+# depois_do_toque HORA: encostaram na tela nessa hora e o pedido tem de ficar calado, sem deixar de ser Novo.
+depois_do_toque() {
+  local r
+  calado $1 20; r=$?
   if [ "$(estado_do_novo)" != NEW ]; then MOTIVO="o pedido deixou de ser Novo ($(estado_do_novo))"; return 2; fi
   if [ $r = 0 ] && [ "$(insiste)" != nao ]; then MOTIVO="o toque na tela nao calou o aviso (insiste: $(insiste))"; return 2; fi
+  return $r
+}
+caso_J() {
+  local antes t t1 r
+  if ! prestes_a_voltar; then return 2; fi
+  if ! espera_som "[$CHAVE," $T_CORTE 15; then MOTIVO="com o aplicativo aberto o pedido nao voltou a tocar"; return 2; fi
+  T_V=$T_S; antes=$(diferenca $T_CORTE $T_V)
+  # O Android escreve que tocou antes de o som sair: a mesma folga que toca_agora da. Sem ela o caso nao valeu nos tres Androids (25/12).
+  espera_cel $(mais $T_V 1.5)
+  if ! nosso_toca; then MOTIVO="voltou em $antes s mas nao esta tocando 1.5 s depois (dono do som: $(dono_do_som))"; return 2; fi
+  sh input tap $AQUI; t=$(agora); t1=$(diferenca $T_V $t)
+  depois_do_toque $t; r=$?
   MEDIDA="voltou em $antes s; toque na tela ate $t1 s depois de voltar: $MEDIDA"; return $r
+}
+# Quem espera e encosta e o proprio celular, para nao perder tempo no cabo.
+caso_J2() {
+  local id pid i ini fim r
+  if ! prestes_a_voltar; then return 2; fi
+  id=${CHAVE#*"|novo:"}; id=${id%%"|"*}
+  cat > $S/toque.sh <<'T'
+logcat -b events -v epoch -T 1 -s notification_alert | while read -r l; do
+  case "$l" in *"novo:$1|"*) echo "aviso $l"; echo "ini $(date +%s.%N)"; input tap $2 $3; echo "fim $(date +%s.%N)"; break;; esac
+done
+T
+  a push $S/toque.sh /data/local/tmp/toque.sh > /dev/null 2>&1
+  "$A" -s emulator-5580 shell sh /data/local/tmp/toque.sh "$id" $AQUI < /dev/null > $S/toque.txt 2>&1 & pid=$!
+  for i in $(seq 1 60); do if grep -q '^fim' $S/toque.txt; then break; fi; sleep 0.2; done
+  kill $pid 2>/dev/null; wait $pid 2>/dev/null
+  T_V=$(awk '/^aviso/{print $2}' $S/toque.txt); ini=$(tr -d '\r' < $S/toque.txt | awk '/^ini/{print $2}'); fim=$(tr -d '\r' < $S/toque.txt | awk '/^fim/{print $2}')
+  if [ -z "$fim" ] || [ -z "$T_V" ]; then MOTIVO="o celular nao encostou na tela: $(tr -d '\r' < $S/toque.txt | tr '\n' ' ')"; return 2; fi
+  if ! espera_som "[$CHAVE," $T_CORTE 3; then MOTIVO="o pedido nao voltou com som"; return 2; fi
+  if menor $T_V $T_CORTE; then MOTIVO="o anuncio lido era de antes do corte"; return 2; fi
+  depois_do_toque $fim; r=$?
+  MEDIDA="voltou em $(diferenca $T_CORTE $T_V) s; toque na tela entre $(centesimos $T_V $ini) e $(centesimos $T_V $fim) s depois do anuncio do som: $MEDIDA"; return $r
 }
 # perde MODO: o aviso se perde entre gravar e avisar, com a tela apagada; em quantos segundos o pedido toca?
 perde() {
@@ -346,7 +378,8 @@ perde() {
   como="$como; volume $(volume $T_S); tela $(acordado)"
   if ! toca_agora; then MEDIDA="$como; mas $MOTIVO"; return 1; fi
   MEDIDA="$como; tocando sem parar"
-  menor $i 120
+  # So pelo alarme: 35 s pedidos, ate 61 com o atraso do Android.
+  if [ $modo = engole ]; then menor $i 70; else menor $i 120; fi
 }
 caso_F() { perde morre; }
 caso_F2() { perde engole; }
@@ -368,11 +401,11 @@ caso() {
 
 caso G
 instala SO-ENSAIO.apk; sh cmd notification allow_listener $L
-for c in A B C D E F F2 H I J; do caso $c; done
+for c in A B C D E F F2 H I J J2; do caso $c; done
 
 acende; confere_ajuste
 echo "######## RESULTADO, Android $(sh getprop ro.build.version.release) (API $API)"
-{ echo; echo "### Religar o pedido, API $API: controle 10f99f5, conserto 9b3f4fb"; echo; echo "| caso | resultado | medida |"; echo "|---|---|---|"; } >> $S/resumo.md
+{ echo; echo "### Religar o pedido, API $API: controle 10f99f5, conserto ${CONSERTO:0:7}"; echo; echo "| caso | resultado | medida |"; echo "|---|---|---|"; } >> $S/resumo.md
 for c in "${FEITOS[@]}"; do
   if [ $c != G ] && [ "${RES[G]}" != CERTO ] && [ "${RES[$c]}" = CERTO ]; then RES[$c]="NÃO VALEU"; MED_DE[$c]="sem o controle G isto nao prova nada. ${MED_DE[$c]}"; fi
   echo "  [${RES[$c]}] $c: ${MED_DE[$c]}"; echo "| $c | ${RES[$c]} | ${MED_DE[$c]//|//} |" >> $S/resumo.md
