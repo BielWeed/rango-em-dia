@@ -20,6 +20,7 @@ import com.barberflow.app.adega.domain.StoreStatus
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
+import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.entende
 import com.barberflow.app.cardapio.mexeNoPedido
@@ -349,6 +350,10 @@ class OrderTurnRunner(
         val novo = stored.state.copy(pedido = pedido, alergiaEm = desde)
         if (novo != stored.state) sessions.save(conversationId, clientId, novo, stored.updatedAt)
     }
+
+    /** O que está na fila, sem a notícia do cancelamento que a resposta seguinte conta de novo. */
+    internal suspend fun semANoticia(clientId: String, conversationId: String, fala: String, now: Long): String =
+        TextosDaCasa.semANoticia(fala, orders.canceladosPorContar(clientId, conversationId, now).map { it.orderNumber }.toSet())
 
     /** [adoeceu] fora da conversa. O cardápio só é lido quando a dúvida é de quem é a culpa: "a feijoada me deu dor de barriga". */
     internal suspend fun adoeceu(clientId: String, dito: String, now: Long): Boolean =

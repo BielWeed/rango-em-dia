@@ -146,13 +146,13 @@ class AlergiaComPedidoEntregueTest : OwnerNoticeHarness() {
             diz(conversa, "tenho alergia a leite", depois = min); assertEquals("$parte", listOf(listOf(AssuntoGrave.ALERGIA)), assuntos())
             diz(conversa, "ovo também", depois = 20_000L); assertEquals("$parte", listOf(listOf(AssuntoGrave.ALERGIA)), assuntos())
             // O relato que chega logo depois da alergia continua sendo relato.
-            diz(conversa, "a sacola rasgou no caminho", depois = 3 * min); assertEquals("$parte", listOf(listOf(AssuntoGrave.QUEIXA)), assuntos())
+            diz(conversa, "a sacola rasgou no caminho", depois = 3 * min); assertEquals("$parte", listOf(listOf(AssuntoGrave.RECADO)), assuntos())
             assertTrue("$parte", "tenho alergia a leite, ovo também" in confirma(conversa))
         }
     }
 
     @Test fun `asking for a person along with what happened is still a report`() = runBlocking {
         val conversa = montando(Parte.MONTANDO, entregue = true); diz(conversa, "quero falar com o dono")
-        for (fala in listOf("me liga, o rapaz deixou no vizinho", "quero reclamar do entregador")) { diz(conversa, fala, depois = min); assertEquals(fala, listOf(listOf(AssuntoGrave.QUEIXA)), assuntos()) }
+        for ((fala, assunto) in listOf("me liga, o rapaz deixou no vizinho" to AssuntoGrave.RECADO, "quero reclamar do entregador" to AssuntoGrave.QUEIXA)) { diz(conversa, fala, depois = min); assertEquals(fala, listOf(listOf(assunto)), assuntos()) }
     }
 }

@@ -734,7 +734,7 @@ class OrderConversationCoordinator(
             -> false
 
             OrderStep.MAIN_MENU -> (choice != null && rebuiltReached && choice in 1..(if (runner.atendeRestaurante) TextosDaCasa.OPCOES_DO_MENU else 4)) ||
-                (runner.atendeRestaurante && (naoPodeSumir(normalized) || (TextosDaCasa.soMenu(pendente.body) && temAssunto(normalized)) ||
+                (runner.atendeRestaurante && (naoPodeSumir(normalized) || (temAssunto(normalized) && TextosDaCasa.soMenu(runner.semANoticia(turn.clientId, turn.conversationId, pendente.body, turn.now))) ||
                     // "Oi" e logo "o número é 120", com pedido na casa: é dela, seja qual for a resposta que ainda está na fila.
                     (!escolheNoMenu(choice) && runner.chamaACasaPeloPedido(turn.clientId, state, text, turn.now))))
             OrderStep.CATEGORY -> choice != null && state.menu.getOrNull(choice - 1) != null

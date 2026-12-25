@@ -3712,6 +3712,34 @@ class RestauranteWhatsAppTest {
         cancelado(15, motivo = "O cliente pediu"); assertEquals("O pedido #15 foi cancelado.\n\n$menuDoLucas", ultima("oi"))
     }
 
+    /** O "oi" ganharia a notícia, mas a compra cobrada logo atrás chama a casa: a notícia sai na próxima resposta. */
+    @Test
+    fun `hello and the refused order asked back in one batch call the house and the news waits`() = runBlocking<Unit> {
+        seedCasaDaPraca(); cancelado(haMinutos = 10); baloes("oi", "quero minhas 2 marmitas")
+        assertTrue(isWaitingForStoreNow(db, chat)); val chamado = fake.sent.last().second; assertFalse(chamado, "foi cancelado" in chamado)
+        assertEquals("O pedido #14 foi cancelado.\n\n$menuDoLucas", ultima("0")); assertFalse("cancelado" in ultima("oi"))
+    }
+
+    @Test
+    fun `hello and a new order in one batch open the list with the news once`() = runBlocking<Unit> {
+        seedCasaDaPraca(); cancelado(haMinutos = 10); val antes = fake.sent.size; baloes("oi", "quero uma marmita")
+        assertEquals(OrderStep.PEDIDO, passo()); val saiu = fake.sent.drop(antes).joinToString("\n") { it.second }
+        assertEquals(saiu, 2, saiu.split("O pedido #14 foi cancelado.").size); assertFalse("cancelado" in ultima("1"))
+        // Já contado, não se conta de novo: a resposta do "cadê?" que está na fila é a única que diz, e não some atrás da compra.
+        ultima("cancelar"); val la = fake.sent.size; baloes("cadê meu pedido?", "quero uma marmita")
+        val conta = fake.sent.drop(la).joinToString("\n") { it.second }; assertTrue(conta, "O pedido #14 foi cancelado." in conta)
+    }
+
+    /** "Tô esperando, passei mal": o 192 sai limpo, e o cancelamento só na resposta seguinte. */
+    @Test
+    fun `being sick while waiting for a refused order reads only the emergency number first`() = runBlocking<Unit> {
+        for ((i, fala) in listOf("tô esperando, passei mal", "tô esperando, sou alérgica a camarão").withIndex()) {
+            if (i == 0) seedCasaDaPraca(); cancelado(14 + i, haMinutos = 10); now += 60_000L
+            assertHouseCalled(fala); assertEquals(if (i == 0) TextosDaCasa.PASSOU_MAL else TextosDaCasa.ALERGIA, fake.sent.last().second)
+            val depois = ultima("0"); assertTrue(depois, depois.startsWith("O pedido #${14 + i} foi cancelado.\n\n"))
+        }
+    }
+
     @Test
     fun `the refused pix also offers the money back and the answer reaches the house`() = runBlocking<Unit> {
         seedCasaDaPraca(); var numero = 13

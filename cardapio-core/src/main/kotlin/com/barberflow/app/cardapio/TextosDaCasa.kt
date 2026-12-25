@@ -47,15 +47,16 @@ object TextosDaCasa {
 
     fun ola(nome: String) = "Olá, ${limpo(nome)}!"
 
+    private const val GUARDADOS = "Os itens que você escolheu estão guardados: mande 1 para continuar."
     fun menu(nome: String, avisos: List<String> = emptyList(), guardado: Boolean = false): String {
         // "Pedido" aqui se confundiria com o que já foi para a casa, ou com "Você não tem pedido em andamento", logo acima.
-        val guarda = if (guardado) listOf("Os itens que você escolheu estão guardados: mande 1 para continuar.") else emptyList()
+        val guarda = if (guardado) listOf(GUARDADOS) else emptyList()
         if (avisos.isEmpty()) return (listOf(ola(nome)) + guarda + MENU).joinToString("\n")
         return (avisos + "" + (if (guardado) guarda + "" else guarda) + MENU).joinToString("\n")
     }
 
     /** O menu sem aviso em cima, ou só com [ainda], que não conta nada que ele precise ler. Só este pode dar lugar a outra resposta: "Pronto, cancelei" ou a situação do pedido o cliente precisa ler. */
-    fun soMenu(fala: String): Boolean = (fala.startsWith("Olá, ") || fala.startsWith(ainda(true)) || fala.startsWith(ainda(false))) && fala.endsWith(MENU)
+    fun soMenu(fala: String): Boolean = fala == MENU || fala == "$GUARDADOS\n$MENU" || (fala.startsWith("Olá, ") || fala.startsWith(ainda(true)) || fala.startsWith(ainda(false))) && fala.endsWith(MENU)
 
     /** A fala traz as opções do menu, com ou sem aviso em cima. */
     fun trazOMenu(fala: String): Boolean = MENU in fala
@@ -140,6 +141,11 @@ object TextosDaCasa {
         return linhas.filterIndexed { i, l -> !repetida[i] && !(l == PIX_A_DEVOLVER && i > 0 && repetida[i - 1] && l in resposta) }.joinToString("\n").trim().ifEmpty { null }
     }
     private val FOI_CANCELADO = Regex("^O pedido #(\\d{1,9}) foi cancelado\\.")
+
+    /** [fala] sem a notícia dos cancelados [porContar], em cima dela: se esta não sair, a próxima resposta conta de novo. */
+    fun semANoticia(fala: String, porContar: Set<Int>): String = fala.split("\n\n").dropWhile { bloco ->
+        val linhas = bloco.lines(); FOI_CANCELADO.find(linhas[0])?.let { it.groupValues[1].toInt() in porContar } == true && linhas.drop(1).all { it == PIX_A_DEVOLVER }
+    }.joinToString("\n\n")
 
     /** Vai no recado da recusa e no "Meu pedido" de quem teve um Pix cancelado. */
     const val PIX_A_DEVOLVER = "Se você já fez o Pix, responda aqui para a casa devolver o valor."

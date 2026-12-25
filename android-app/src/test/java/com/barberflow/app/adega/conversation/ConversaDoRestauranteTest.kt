@@ -1282,6 +1282,33 @@ class ConversaDoRestauranteTest {
         assertEquals("", erradas.joinToString("\n") { it.replace("\n", " / ").take(260) })
     }
 
+    /** "Não quero mais, já paguei" chama a casa no menu e montando, mas não toma o lugar da alergia, do 192 nem de quem pede uma pessoa. */
+    @Test fun naoQueroMaisJaPagueiNaoTomaOLugarDaSaude() {
+        val erradas = mutableListOf<String>()
+        for (caminho in listOf(listOf("oi"), listOf("oi", "1", "1", "2", "1", "1", "pronto"), listOf("oi", "1", "1", "2", "1", "1", "pronto", "0"))) for ((fala, texto) in listOf(
+            "sou alérgica a camarão, não quero mais, já paguei" to TextosDaCasa.ALERGIA, "passei mal, não quero mais, já paguei" to TextosDaCasa.PASSOU_MAL,
+            "quero falar com a dona, não quero mais, já paguei" to TextosDaCasa.PESSOA, "não quero mais, já paguei" to TextosDaCasa.PESSOA,
+        )) {
+            val p = Papo("12:00").diz(*caminho.toTypedArray()); val itens = p.s.pedido.montagem.carrinho.size; p.diz(fala)
+            if (!chamou(p) || texto !in p.fala.orEmpty() || itens != p.s.pedido.montagem.carrinho.size || (texto == TextosDaCasa.ALERGIA) != ("camarão" in p.s.pedido.observacao)) erradas += "$caminho, $fala -> ${p.fala}, papel: ${p.s.pedido.observacao}"
+        }
+        assertEquals("", erradas.joinToString("\n") { it.replace("\n", " / ").take(300) })
+    }
+
+    /** O robô convidou para a devolução do Pix, e ele conta que passou mal: saúde vem antes do dinheiro, e a casa é chamada do mesmo jeito. */
+    @Test fun passarMalVenceOConviteDaDevolucao() {
+        val erradas = mutableListOf<String>()
+        for (caminho in listOf(listOf("oi"), listOf("oi", "1"), listOf("quero uma marmita"))) for ((fala, texto) in listOf(
+            "passei mal, quero meu dinheiro de volta" to TextosDaCasa.PASSOU_MAL, "devolve meu pix, vomitei a noite toda" to TextosDaCasa.PASSOU_MAL, "sou alérgica a camarão, me devolve o pix" to TextosDaCasa.ALERGIA,
+        )) {
+            val p = canceladoPelaCasa().apply { s = OrderConversationState(orderKey = "k0"); porContar = listOfNotNull(cancelado) }.diz(*caminho.take(1).toTypedArray()).apply { porContar = emptyList() }
+            for (f in caminho.drop(1)) p.diz(f)
+            assertTrue("$caminho: o convite vale", p.s.convidouPix); p.diz(fala)
+            if (!chamou(p) || texto !in p.fala.orEmpty()) erradas += "$caminho, $fala -> ${p.fala}"
+        }
+        assertEquals("", erradas.joinToString("\n") { it.replace("\n", " / ").take(260) })
+    }
+
     /** Fala de saúde sai limpa: a notícia do cancelamento espera a próxima resposta. */
     @Test fun aNoticiaNuncaVaiEmCimaDaFalaDeSaude() {
         val erradas = mutableListOf<String>()
