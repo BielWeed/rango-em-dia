@@ -1,11 +1,11 @@
 name: Ensaio no celular simulado
 on:
   push:
-    branches: [ensaio]
+    branches: [ensaio-2]
 permissions:
   contents: read
 concurrency:
-  group: ensaio
+  group: ensaio-2
   cancel-in-progress: true
 jobs:
   ensaio:
