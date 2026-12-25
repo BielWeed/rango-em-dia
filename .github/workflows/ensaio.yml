@@ -1,22 +1,22 @@
-name: Ensaio no celular simulado
+name: Repete o fim do ensaio
 on:
   push:
-    branches: [ensaio]
+    branches: [ensaio-queda]
 permissions:
   contents: read
 concurrency:
-  group: ensaio
+  group: ensaio-queda
   cancel-in-progress: true
 jobs:
   # Cada parte monta os aplicativos dela: o repositorio e publico, e artefato ou cache deixaria o APK ao alcance de qualquer pessoa.
   ensaio:
     name: parte ${{ matrix.parte }}
     runs-on: ubuntu-latest
-    timeout-minutes: 140
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        parte: [1, 2, 3, 4]
+        parte: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
       - name: Versoes
