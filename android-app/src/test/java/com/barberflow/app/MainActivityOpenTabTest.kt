@@ -18,11 +18,13 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.clientesconversas.ClientesTextos
+import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.messaging.OrderAlerts
 import com.barberflow.app.messaging.OrderNotice
 import com.barberflow.app.messaging.OrderNoticeKind
 import com.barberflow.app.messaging.PedidoVisto
 import com.barberflow.app.ui.shell.MainTab
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -115,6 +117,28 @@ class MainActivityOpenTabTest {
             controller.fecharSemSobra()
         }
         PedidoVisto.tocouNoAviso(context, null); PedidoVisto.tocouNoAviso(context, Intent()); PedidoVisto.tocouNoAviso(context, Intent().setData(Uri.parse("mailto:a@b")))
+    }
+
+    /** O encosto que cala é o mesmo que conta como ver, e tocar no lembrete já vale por ele. */
+    @Test @Config(qualifiers = "w360dp-h1400dp") fun `touching the screen or tapping the reminder sees the cards in view`() {
+        // O banco aberto por outro teste não serve neste.
+        AppDatabase.closeForTest(); val banco = AppDatabase.open(context)
+        fun chega(id: String, numero: Int) = runBlocking { banco.orders().insertOrder(testOrderEntity(id, numero, createdAt = System.currentTimeMillis()).copy(customerNameSnapshot = "Cliente $id")) }
+        fun passa(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+        PedidoVisto.esquecerTudo(context); chega("e1", 1)
+        val controller = Robolectric.buildActivity(MainActivity::class.java, MainActivity.openTabIntent(context, MainTab.PEDIDOS)).setup()
+        try {
+            controller.windowFocusChanged(true)
+            assertTrue(screenTexts(controller.get()) { on -> on.any { "Cliente e1" in it } }.any { "Cliente e1" in it }); passa(4_000L)
+            assertFalse(PedidoVisto.foiVisto(context, "e1"))
+            val toque = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, 1f, 1f, 0); controller.get().dispatchTouchEvent(toque); toque.recycle()
+            assertTrue(PedidoVisto.foiVisto(context, "e1"))
+            chega("e2", 2); assertTrue(screenTexts(controller.get()) { on -> on.any { "Cliente e2" in it } }.any { "Cliente e2" in it })
+            controller.newIntent(MainActivity.openTabIntent(context, MainTab.PEDIDOS, Uri.parse("rangoemdia://pedido/esperando"))); passa(1_000L)
+            assertFalse("ainda não deu 3 segundos", PedidoVisto.foiVisto(context, "e2")); passa(3_000L); assertTrue(PedidoVisto.foiVisto(context, "e2"))
+        } finally {
+            controller.fecharSemSobra()
+        }
     }
 
     @OptIn(InternalComposeUiApi::class, ExperimentalComposeUiApi::class)

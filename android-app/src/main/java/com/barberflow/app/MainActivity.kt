@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.messaging.OrderAlerts
+import com.barberflow.app.messaging.CartoesAVista
 import com.barberflow.app.messaging.PedidoVisto
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
@@ -36,6 +37,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PedidoVisto.tocouNoAviso(this, intent)
+        if (savedInstanceState == null) CartoesAVista.tocouNoLembrete(intent)
         val initialOpenUpdates = savedInstanceState == null && wantsOpenUpdates(intent)
         if (initialOpenUpdates) {
             intent?.removeExtra(EXTRA_OPEN_UPDATES)
@@ -59,6 +61,7 @@ class MainActivity : ComponentActivity() {
         addOnNewIntentListener { newIntent ->
             setIntent(newIntent)
             PedidoVisto.tocouNoAviso(this, newIntent)
+            CartoesAVista.tocouNoLembrete(newIntent)
             if (wantsOpenUpdates(newIntent)) {
                 newIntent.removeExtra(EXTRA_OPEN_UPDATES)
                 openUpdatesRequest += 1
@@ -119,9 +122,12 @@ class MainActivity : ComponentActivity() {
         if (hasFocus) OrderAlerts(this).calar()
     }
 
-    /** Com o app já aberto no balcão, o pedido novo toca até alguém encostar na tela. */
+    /** Com o app já aberto no balcão, o pedido novo toca até alguém encostar na tela, e o encosto conta os cartões que já estavam à vista. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) OrderAlerts(this).calar()
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            OrderAlerts(this).calar()
+            CartoesAVista.encostou(this)
+        }
         return super.dispatchTouchEvent(event)
     }
 

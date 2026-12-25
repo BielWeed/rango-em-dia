@@ -1,0 +1,80 @@
+package com.barberflow.app.adega.ui
+
+import android.os.SystemClock
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.barberflow.app.messaging.CartoesAVista
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+
+/** Onde um cartão está na lista e a altura dele, nas medidas da própria lista. */
+internal class CartaoNaLista(val id: String, val topo: Int, val altura: Int)
+
+/**
+ * Dos cartões na tela, os que mostram o título inteiro: o número do pedido e o nome. Só uma ponta à vista não é ver. [tituloDe] e [tituloAte]
+ * contam do topo do cartão.
+ */
+internal fun comTituloAVista(cartoes: List<CartaoNaLista>, inicio: Int, fim: Int, tituloDe: Int, tituloAte: Int): Set<String> =
+    cartoes.filter { it.topo + tituloDe >= inicio }.filter { it.topo + minOf(tituloAte, it.altura) <= fim }.mapTo(HashSet()) { it.id }
+
+/**
+ * Conta há quanto tempo cada pedido de [novos] está à vista em [lista], para o próximo encosto dizer quais foram vistos. Com a tela apagada,
+ * outro aplicativo, folha, diálogo ou cortina por cima, a conta recomeça.
+ */
+@Composable
+internal fun ContarCartoesAVista(lista: LazyListState, novos: Set<String>) {
+    val context = LocalContext.current
+    val dono = LocalLifecycleOwner.current
+    val comFoco = LocalWindowInfo.current.isWindowFocused
+    val novosAgora by rememberUpdatedState(novos)
+    val medida = LocalDensity.current
+    // A margem de cima do cartão, a linha do número, o espaço e a linha do nome, com a letra do tamanho que a casa escolheu.
+    val tituloDe = with(medida) { 16.dp.roundToPx() }
+    val tituloAte = with(medida) { 24.dp.roundToPx() + maxOf(18.sp.roundToPx(), 26.dp.roundToPx()) + 22.sp.roundToPx() }
+    val tela = remember { CartoesAVista() }
+    LaunchedEffect(lista, dono, comFoco, tituloAte) {
+        if (!comFoco) return@LaunchedEffect
+        dono.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            CartoesAVista.naFrente = tela
+            try {
+                // Na linha principal, e não na do Compose: é dela o relógio que espera sem depender de outra linha.
+                launch(Dispatchers.Main) {
+                    CartoesAVista.lembreteTocadoEm.collectLatest { em ->
+                        if (em == null) return@collectLatest
+                        delay((em + CartoesAVista.TEMPO_DE_LER_MS - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+                        // Num celular lento os cartões demoram a aparecer.
+                        while (tela.lidos().isEmpty()) {
+                            if (SystemClock.elapsedRealtime() - em > CartoesAVista.ABRIR_MS) break
+                            delay(200)
+                        }
+                        if (SystemClock.elapsedRealtime() - em <= CartoesAVista.ABRIR_MS + 1_000L) CartoesAVista.encostou(context)
+                        CartoesAVista.lembreteTocadoEm.value = null
+                    }
+                }
+                snapshotFlow {
+                    val naTela = lista.layoutInfo
+                    val cartoes = naTela.visibleItemsInfo.filter { it.key in novosAgora }.map { CartaoNaLista(it.key as String, it.offset, it.size) }
+                    comTituloAVista(cartoes, naTela.viewportStartOffset, naTela.viewportEndOffset, tituloDe, tituloAte)
+                }.collect { tela.estao(it) }
+            } finally {
+                tela.estao(emptySet())
+                if (CartoesAVista.naFrente === tela) CartoesAVista.naFrente = null
+            }
+        }
+    }
+}
