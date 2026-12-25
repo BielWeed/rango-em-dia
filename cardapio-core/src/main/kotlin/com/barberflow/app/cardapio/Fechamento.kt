@@ -385,18 +385,20 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                     val mudar = p.parte == Parte.RESUMO && mudaOPedido(nomeSimples(escrito), loja.casa.cardapio, p.montagem.carrinho)
                     val fechar = p.parte == Parte.RESUMO && QUER_FECHAR.matches(nomeSimples(escrito))
                     naoEntendi(p, if (mudar) TelasDoFechamento.paraMudarOPedido(p.mostrados.indexOf("itens") + 1)
-                        else if (fechar) TelasDoFechamento.paraConfirmar(p.mostrados.indexOf("confirmar") + 1) else if (recado) TelasDoFechamento.paraMandarRecado(p.mostrados.indexOf("observacao") + 1) else if (bairro && perguntaNaListaDeBairros(escrito)) TextosDaCasa.NAO_SEI else if (bairro) fora.takeIf { bairroDoComeco(escrito) == null } else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
+                        else if (fechar) TelasDoFechamento.paraConfirmar(p.mostrados.indexOf("confirmar") + 1) else if (recado) TelasDoFechamento.paraMandarRecado(p.mostrados.indexOf("observacao") + 1).comAlergia(escrito) else if (bairro && perguntaNaListaDeBairros(escrito)) TextosDaCasa.NAO_SEI else if (bairro) fora.comAlergia(escrito).takeIf { bairroDoComeco(escrito) == null } else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
                 }
                 else -> naoEntendi(p, Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""))
             })
         }
     }
 
-    /** Pergunta que o robô não sabe: no lugar do "Não entendi", diz como perguntar à casa. Continua contando como não entendido. */
+    /** No lugar do "Não entendi": a pergunta que o robô não sabe e a frase que ele não leu dizem como falar com a casa. Continua contando como não entendido. */
     private fun ensinaACasa(a: Andamento, ditos: List<String>): Andamento {
-        if (a !is Andamento.Falar || a.entendeu || !perguntaSemResposta(ditos.joinToString(" "))) return a
+        if (a !is Andamento.Falar || a.entendeu) return a
+        val dito = ditos.joinToString(" ")
+        val ensina = if (perguntaSemResposta(dito)) TextosDaCasa.NAO_SEI else if (ehFrase(dito)) TextosDaCasa.RECADO_OU_ALERGIA else return a
         val naoEntendi = Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), "")
-        return a.copy(fala = a.fala.copy(avisos = a.fala.avisos.map { if (it == naoEntendi) TextosDaCasa.NAO_SEI else it }))
+        return a.copy(fala = a.fala.copy(avisos = a.fala.avisos.map { if (it == naoEntendi) ensina else it }))
     }
 
     /**
@@ -644,7 +646,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val total = totalDe(p) ?: return seguir(p, refeita = true)
         if (nomeSimples(escrito) in VOLTA_A_LISTA) return seguir(p.copy(pagamento = null, comTroco = false, trocoCents = null, igualRespondido = true), refeita = true)
         if (escrito.lowercase().replace('ã', 'a').trimEnd('.', '!') in SEM_TROCO) return seguir(p.copy(comTroco = false, trocoCents = null))
-        val valor = lerDinheiro(escrito) ?: return naoEntendi(p, TelasDoFechamento.TROCO_RUIM)
+        // "Uma nota grande" fala do troco, e continua com o exemplo do número.
+        val valor = lerDinheiro(escrito) ?: return naoEntendi(p, if (ehFrase(escrito) && !FALA_DE_NOTA.containsMatchIn(nomeSimples(escrito))) TextosDaCasa.RECADO_OU_ALERGIA else TelasDoFechamento.TROCO_RUIM)
         return when {
             valor < total -> naoEntendi(p, telas.trocoNaoCobre(valor, total))
             trocoAlto(valor, total) -> naoEntendi(p, telas.trocoAlto(valor, total))
@@ -797,6 +800,12 @@ fun ordemNoEndereco(escrito: String, loja: LojaNoTurno): Boolean =
 /** Na casa sem retirada, "Retiro" sozinho é nome de bairro. */
 private fun LojaNoTurno.falaDeRetirar(nome: String): Boolean =
     PARA_RETIRAR.matches(nome) && (retirada != null || (temEntrega && SEM_O_OK.replace(nome, "") != "retiro"))
+
+private val FALA_DE_NOTA = Regex("\\b(nota|notas|real|reais|troco|trocado|moedas?|centavos)\\b")
+
+/** Duas palavras ou mais, fora os números: é frase, e não uma escolha mal digitada. */
+fun ehFrase(escrito: String): Boolean = nomeSimples(escrito).split(' ').count { palavra -> palavra.any { it.isLetter() } } >= 2
+private fun String.comAlergia(escrito: String) = if (ehFrase(escrito)) "$this ${TextosDaCasa.SE_FOR_ALERGIA}" else this
 
 /** Na pergunta do endereço: quer a pergunta de antes. */
 private val QUER_VOLTAR = setOf("voltar", "volta", "voltar para o bairro", "mudar o bairro", "mudar bairro", "bairro errado")

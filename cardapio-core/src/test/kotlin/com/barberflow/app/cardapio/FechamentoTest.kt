@@ -112,7 +112,7 @@ class FechamentoTest {
         c.diz("São José"); assertEquals("a taxa seria outra", Parte.BAIRRO, c.parte); assertFalse(c.falar.entendeu)
         assertEquals(Parte.ENDERECO, c.diz("sao jose operario").parte); assertEquals("op", c.p.bairroId)
         val d = marmitaPronta().casa { it.copy(bairros = listOf(Bairro("c", "Centro", 500L), Bairro(OUTRO_BAIRRO, "Outro bairro", 900L))) }.faz("Fechar", "Entregar").diz("Vila Longe")
-        assertEquals("Não achei esse bairro. Se ele não aparece na lista, escolha \"Outro bairro\".", d.avisos)
+        assertEquals("Não achei esse bairro. Se ele não aparece na lista, escolha \"Outro bairro\". Se for alergia, mande *falar com a casa*.", d.avisos)
         assertEquals(OUTRO_BAIRRO, d.diz("outro bairro").p.bairroId)
         assertTrue("só ele sabe o nome: ${d.texto}", "Rua, número, bairro e" in d.texto)
     }
@@ -369,7 +369,7 @@ class FechamentoTest {
         val c = marmitaPronta().diz("fechar pedido"); assertEquals(Parte.RECEBER, c.parte)
         assertEquals(Parte.BAIRRO, c.diz("Entregar").parte)
         c.diz("Vila Longe"); assertEquals(Parte.BAIRRO, c.parte); assertFalse(c.falar.entendeu)
-        assertEquals("Não achei esse bairro na lista. Se o seu não aparece, mande 0 e depois 4 para falar com a casa.", c.avisos)
+        assertEquals("Não achei esse bairro na lista. Se o seu não aparece, mande 0 e depois 4 para falar com a casa. Se for alergia, mande *falar com a casa*.", c.avisos)
         assertEquals(Parte.ENDERECO, c.diz("centro!").parte)
         c.diz("Rua das Flores, 120").diz("sim"); assertEquals(Parte.PAGAMENTO, c.parte)
         c.diz("dinheiro"); assertEquals("com ou sem troco: na dúvida, pergunta", Parte.PAGAMENTO, c.parte); assertFalse(c.falar.entendeu)
@@ -802,7 +802,7 @@ class FechamentoTest {
             val c = Fechando(marmita()).comeca().faz("Marmita")
             c.diz(dito); assertEquals(dito, sabe, c.avisos); assertFalse(dito, c.falar.entendeu)
         }
-        for (dito in listOf("quero aquele", "2?", "abacaxi")) {
+        for (dito in listOf("2?", "abacaxi")) {
             val c = Fechando(marmita()).comeca().faz("Marmita")
             c.diz(dito); assertEquals(dito, "Não entendi. Responda só com o número.", c.avisos)
         }
@@ -874,7 +874,41 @@ class FechamentoTest {
             val c = naLista(); c.diz(dito); assertEquals(dito, aviso, c.avisos); assertEquals(dito, Parte.BAIRRO, c.parte); assertFalse(dito, c.falar.entendeu)
         }
         for (dito in listOf("Centro?", "jardim américa?")) { val c = naLista(); c.diz(dito); assertEquals(dito, Parte.ENDERECO, c.parte) }
-        for (dito in listOf("Vila Nova?", "Temperança", "Tem Tem")) { val c = naLista(); c.diz(dito); assertEquals(dito, TelasDoFechamento.BAIRRO_FORA, c.avisos) }
+        for (dito in listOf("Vila Nova?", "Temperança", "Tem Tem")) { val c = naLista(); c.diz(dito); assertTrue(dito, c.avisos.startsWith(TelasDoFechamento.BAIRRO_FORA)) }
+    }
+
+    /** Quem contou uma alergia que o robô não reconheceu precisa saber como falar dela, em qualquer pergunta. A frase continua contando como não entendida. */
+    @Test fun fraseQueORoboNaoLeEnsinaAFalarComACasa() {
+        val linha = "Não entendi. Se é um recado ou alergia, mande *falar com a casa*."; val seFor = "Se for alergia, mande *falar com a casa*."
+        val ateOPagamento = arrayOf("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo")
+        for (fala in listOf("tenho crohn, nada de verdura crua", "quero aquele")) {
+            for ((onde, c) in listOf(
+                "lista" to Fechando(marmita()).comeca().faz("Marmita"), "carrinho" to marmitaPronta(), "receber" to marmitaPronta().faz("Fechar"),
+                "pagamento" to marmitaPronta().faz(*ateOPagamento), "troco" to marmitaPronta().faz(*ateOPagamento, "Dinheiro, com"),
+            )) { val parte = c.parte; c.diz(fala); assertEquals("$onde $fala", linha, c.avisos); assertFalse("$onde $fala", c.falar.entendeu); assertEquals(parte, c.parte); assertFalse(c.texto, "Responda só com o número" in c.texto) }
+            val bairro = marmitaPronta().faz("Fechar", "Entregar").diz(fala); assertEquals("${TelasDoFechamento.BAIRRO_FORA} $seFor", bairro.avisos); assertFalse(bairro.falar.entendeu)
+            val resumo = noResumo().diz(fala); assertEquals("Para mandar um recado para a casa, mande 2 e escreva. $seFor", resumo.avisos); assertFalse(resumo.falar.entendeu)
+        }
+        // Uma palavra só é escolha mal digitada, e quem fala da nota quer o exemplo do número.
+        assertEquals("Não entendi. Responda só com o número.", marmitaPronta().diz("abacaxi").avisos); assertEquals(TelasDoFechamento.BAIRRO_FORA, marmitaPronta().faz("Fechar", "Entregar").diz("Temperança").avisos)
+        assertEquals("Para mandar um recado para a casa, mande 2 e escreva.", noResumo().diz("talher").avisos)
+        for (fala in listOf("uma nota grande", "cem reais", "abacaxi")) assertEquals(fala, TelasDoFechamento.TROCO_RUIM, marmitaPronta().faz(*ateOPagamento, "Dinheiro, com").diz(fala).avisos)
+    }
+
+    /** O endereço nunca é recusado. O que não parece endereço ganha uma linha na conferência. */
+    @Test fun oQueNaoPareceEnderecoGanhaALinhaNaConferencia() {
+        val linha = "Se isto é um recado ou alergia, mande *falar com a casa*."
+        fun confere(dito: String) = marmitaPronta().faz("Fechar", "Entregar", "Centro").diz(dito).also { assertEquals(dito, Parte.CONFERE_ENDERECO, it.parte); assertEquals(dito, it.p.endereco) }
+        assertEquals(
+            "*Confira o endereço. Está certo?*\ntenho crohn, nada de verdura crua\nCentro, R$ 5,00\nFaltou o número da casa? Mande 2 para corrigir.\n$linha\n\n1 Está certo\n2 Corrigir o endereço\n3 Mudar o bairro\n0 Menu principal",
+            confere("tenho crohn, nada de verdura crua").texto,
+        )
+        for (dito in listOf("cebola me ataca a enxaqueca forte, tira de tudo", "dona Rita do bar")) assertTrue(dito, linha in confere(dito).texto)
+        for (dito in listOf(
+            "jardim das acácias, porta verde", "Rua das Flores, 120", "Av. Brasil, 45", "Travessa do Ipê sem número", "subindo a ladeira, muro branco", "condomínio Boa Vista", "Sítio Boa Esperança", "perto da padaria", "centro", "Centro!",
+        )) assertFalse(dito, linha in confere(dito).texto)
+        // Está certo é está certo: a linha não prende ninguém.
+        assertEquals(Parte.PAGAMENTO, confere("dona Rita do bar").diz("1").parte)
     }
 
     @Test fun avisoRepetidoDePrecoVemUmaVez() {

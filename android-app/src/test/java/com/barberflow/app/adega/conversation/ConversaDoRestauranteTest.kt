@@ -726,6 +726,17 @@ class ConversaDoRestauranteTest {
         assertEquals("Rua Nova, 10, chama a gerente", naEntrega().diz("1", "1", "Rua Nova, 10, chama a gerente").s.pedido.endereco)
     }
 
+    /** O que o robô não reconhece ganha a linha que ensina a falar com a casa, e a frase ensinada funciona. */
+    @Test fun alergiaQueORoboNaoReconheceGanhaALinhaEmQualquerPasso() {
+        val fala = "tenho crohn, nada de verdura crua"; val linhas = listOf("Se é um recado ou alergia, mande *falar com a casa*.", "Se for alergia, mande *falar com a casa*.", "Se isto é um recado ou alergia, mande *falar com a casa*.")
+        for ((passo, abre) in emCadaPasso() - "observacao" + ("menu" to { Papo("12:00").diz("oi") })) {
+            val p = abre().diz(fala); assertTrue("$passo: ${p.fala}", linhas.any { it in p.fala!! }); assertTrue(passo, p.s.step != OrderStep.HANDOFF)
+            if (passo != "endereco") assertEquals("$passo conta como não entendida", 1, p.s.invalidCount)
+            chamouACasa(passo, p.diz("falar com a casa"))
+        }
+        for (passo in listOf("carrinho", "bairro", "pagamento", "resumo")) chamouACasa("três seguidas, $passo", emCadaPasso().getValue(passo)().diz(fala, "quero aquele la", fala))
+    }
+
     /** Quem conta a alergia antes de escolher a comida não pode mandar um pedido sem ela. */
     @Test fun alergiaDitaAntesDoPrimeiroItemVaiNoPedidoQueEleMontar() {
         val fala = "sou alérgica a camarão"; val nova = AdegaTestFixture.newCustomer()

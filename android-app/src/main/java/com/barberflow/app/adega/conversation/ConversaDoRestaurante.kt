@@ -18,6 +18,7 @@ import com.barberflow.app.cardapio.corrigeOPrato
 import com.barberflow.app.cardapio.MAX_TEXTO
 import com.barberflow.app.cardapio.respostaAberta
 import com.barberflow.app.cardapio.dizAlgoDoMenu
+import com.barberflow.app.cardapio.ehFrase
 import com.barberflow.app.cardapio.falaDeVale
 import com.barberflow.app.cardapio.dizChavePix
 import com.barberflow.app.cardapio.colouALista
@@ -690,7 +691,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val escolha = when (palavras) { EmPalavras.PEDIR -> 1; EmPalavras.REPETIR -> 2; else -> parseMenuNumber(dito) }
         if (escolha != 1 && escolha != 2) duvida(s, escrito, dito, loja)?.let { return menu(s, ctx, loja, listOf(it)).contandoDuvida(s) }
         if (escolha != 1 && escolha != 2 && podeSerAResposta(s, dito, ctx, loja)) return avisaDoPixADevolver(s, ctx)
-        if (escolha != 1 && escolha != 2) return naoEntendeu(s, ctx) { it.diz(TextosDaCasa.menu(ctx.customer.name, listOf(NAO_ENTENDI_O_MENU))) }
+        if (escolha != 1 && escolha != 2) return naoEntendeu(s, ctx) { it.diz(TextosDaCasa.menu(ctx.customer.name, listOf(if (ehFrase(escrito)) TextosDaCasa.RECADO_OU_ALERGIA else NAO_ENTENDI_O_MENU))) }
         // Número novo com pedido em andamento não monta outro. Quem é conhecido pode, e fica sabendo que são dois.
         limite(ctx)?.let { return menu(s, ctx, loja, listOf(TextosDaCasa.limite(it.orderNumber))) }
         // Só o número é ambíguo: quem escreve "repetir o último" é atendido na hora. A frase é só deste menu, e não acompanha a resposta seguinte.

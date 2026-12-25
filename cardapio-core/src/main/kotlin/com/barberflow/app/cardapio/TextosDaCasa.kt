@@ -95,6 +95,15 @@ object TextosDaCasa {
         (if (noPix) "escolha *Pix* aqui: a chave vai depois de confirmar." else "escolha uma das formas aqui.") + " No resumo, mande *2* e escreva quem paga como."
     fun ensinaADividir(avisos: List<String>): Boolean = avisos.any { it.startsWith(PARA_DIVIDIR) }
 
+    /** No lugar do "Não entendi" quando ele escreveu uma frase: quem contou uma alergia que o robô não reconheceu precisa saber como falar dela. */
+    const val RECADO_OU_ALERGIA = "Não entendi. Se é um recado ou alergia, mande *falar com a casa*."
+
+    /** Depois do aviso da tela que já ensina outra coisa: o recado no resumo e o bairro que não está na lista. */
+    const val SE_FOR_ALERGIA = "Se for alergia, mande *falar com a casa*."
+
+    /** Na conferência do endereço que não parece endereço. */
+    const val NAO_PARECE_ENDERECO = "Se isto é um recado ou alergia, mande *falar com a casa*."
+
     /** No lugar do "Não entendi" quando ele fez uma pergunta que o robô não sabe. */
     const val NAO_SEI = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o número."
     const val NAO_SEI_ENDERECO = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o endereço."

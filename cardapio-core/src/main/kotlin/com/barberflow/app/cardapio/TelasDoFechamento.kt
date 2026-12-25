@@ -29,7 +29,8 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
                 (if (loja.bairros.size > 1) listOf(Opcao("endereco:bairro", "Mudar o bairro")) else emptyList()),
             titulo = "Confira o endereço. Está certo?",
             corpo = listOf(limpo(p.endereco!!), bairro(p.bairroId)!!.let { "${limpo(it.nome)}, ${taxa(it.taxaCents)}" }) +
-                (if (p.endereco.none { it.isDigit() } && !p.temLocalizacao) listOf("Faltou o número da casa? Mande 2 para corrigir.") else emptyList()) + "",
+                (if (p.endereco.none { it.isDigit() } && !p.temLocalizacao) listOf("Faltou o número da casa? Mande 2 para corrigir.") else emptyList()) +
+                (if (pareceEndereco(p.endereco)) emptyList() else listOf(TextosDaCasa.NAO_PARECE_ENDERECO)) + "",
         )
         Parte.PAGAMENTO -> pagamento(p)
         // A resposta é digitada: ensina a palavra que volta às formas de pagamento.
@@ -217,6 +218,12 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         fun paraMudarOPedido(numero: Int) = "Para mudar o pedido, mande $numero."
         fun paraConfirmar(numero: Int) = "Para confirmar, mande $numero."
         fun paraMandarRecado(numero: Int) = "Para mandar um recado para a casa, mande $numero e escreva."
+        /** "Tenho crohn, nada cru" no lugar do endereço: nunca é recusado, e a conferência ensina a falar com a casa. */
+        fun pareceEndereco(escrito: String) = !ehFrase(escrito) || PALAVRA_DE_ENDERECO.containsMatchIn(nomeSimples(escrito))
+        private val PALAVRA_DE_ENDERECO = Regex(
+            "\\b(rua|r|avenida|av|travessa|tv|praca|ladeira|estrada|casa|apto|ap|apt|apartamento|bloco|bl|quadra|qd|lote|lt|condominio|cond|residencial|predio|jardim|jd|vila|bairro|sitio|chacara" +
+                "|fundos|esquina|portao|porta|perto|lado|frente)\\b",
+        )
         const val TROCO_RUIM = "Não entendi o valor. Mande só o número. Exemplo: 100"
     }
 }
