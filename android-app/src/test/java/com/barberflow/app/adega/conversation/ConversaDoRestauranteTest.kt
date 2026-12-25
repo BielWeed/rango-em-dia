@@ -454,7 +454,8 @@ class ConversaDoRestauranteTest {
             val chamou = p.s.step == OrderStep.HANDOFF && p.d.effects == listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN))
             // Fica para o teste-21: defeito leve ("veio azeda", "veio fria") em frase com número não chama a casa. O cliente é avisado.
             val avisou = "azeda" in queixa && fala.any { it.isDigit() } && avisouQueNaoAnotou(p)
-            val ordemNoPapel = ordem !in listOf("troco pra 100", "vou buscar") && ordem in p.s.pedido.observacao
+            // A queixa leve ("veio azeda") com a ordem depois continua indo inteira no recado, sem chamar a casa.
+            val ordemNoPapel = chamou && ordem !in listOf("troco pra 100", "vou buscar") && ordem in p.s.pedido.observacao
             if ((!chamou && queixa !in p.s.pedido.observacao && !avisou) || ordemNoPapel) sumiram += "$pagar $fala -> ${p.fala}"
         }
         assertEquals(sumiram.take(12).joinToString("\n"), 0, sumiram.size)
@@ -530,7 +531,7 @@ class ConversaDoRestauranteTest {
             val semTela = noResumoDaEntrega().diz("2").apply { naoSaiu = true }.diz(fala); assertEquals("a tela não saiu: $fala", TextosDaCasa.PESSOA, semTela.fala)
         }
         val pergunta = noResumoDaEntrega().diz("2", "passei mal com a marmita de ontem, vocês entregam no centro?"); assertEquals(TextosDaCasa.PESSOA, pergunta.fala); chamouACasa("com pergunta junto", pergunta)
-        for (fala in listOf("quero mais uma marmita, a de ontem me fez mal", "muda pra pix, a de ontem me fez mal", "entregar amanhã, a de ontem me fez mal", "a de ontem me fez mal, é pra amanhã", "vou buscar amanhã, a de ontem me fez mal")) {
+        for (fala in listOf("quero mais uma marmita, a de ontem me fez mal", "muda pra pix, a de ontem me fez mal", "entregar amanhã, a de ontem me fez mal", "a de ontem me fez mal, é pra amanhã", "a de ontem me fez mal e quero mais uma marmita", "vou buscar amanhã, a de ontem me fez mal")) {
             val p = noResumoDaEntrega().diz("2", "sem alface", "2", fala); assertEquals(fala, TextosDaCasa.PESSOA, p.fala); chamouACasa(fala, p); assertEquals("a ordem não vai para o papel", "sem alface", p.s.pedido.observacao)
         }
         val soma = noResumoDaEntrega().diz("2", "sem alface", "2", "a marmita me fez mal"); assertTrue(soma.s.pedido.observacao, "sem alface" in soma.s.pedido.observacao); assertTrue(soma.s.pedido.observacao, "me fez mal" in soma.s.pedido.observacao)
