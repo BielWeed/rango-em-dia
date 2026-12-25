@@ -204,6 +204,31 @@ fun divideEstePedido(escrito: String, escolhido: Pagamento?): Boolean {
         pagamentoDividido(trechos.filterNot { t -> t.any { it in FIZ_O_PIX } }.joinToString(", ") { it.joinToString(" ") }, escolhido).isNotEmpty()
 }
 
+/**
+ * Quem escolheu dinheiro ou cartão põe mesmo uma parte no Pix: "metade no pix", "20 no pix", "o resto da Maria no pix". Só citar o Pix ("era pra ser no
+ * pix mas vai em dinheiro") divide na dúvida, mas não basta para mandar a chave: ela chamaria para o Pix quem vai pagar em dinheiro.
+ */
+fun poeParteNoPix(recado: String, escolhido: Pagamento): Boolean {
+    if (escolhido == Pagamento.PIX || Pagamento.PIX !in pagamentoDividido(recado, escolhido)) return false
+    val trechos = trechosDoPagamento(recado)
+    val temParte = temParteDaConta(trechos)
+    return trechos.any { t ->
+        t.indices.any { i ->
+            (formaEm(t, i) ?: OUTRA_PALAVRA_DE_PAGAR[t[i]]) == Pagamento.PIX && !claramenteNao(t, i, temParte) && (temParteDaConta(listOf(t)) || quantiaNoPix(t, i))
+        }
+    }
+}
+
+/** "20 reais no pix", "2 no pix", "pix 20". Em "troco de 20 no pix" o número é o troco, e em "minha chave pix 34 99999" é a chave dele. */
+private fun quantiaNoPix(palavras: List<String>, i: Int): Boolean {
+    fun quantia(j: Int) = palavras.getOrNull(j).orEmpty().let { DINHEIRO_DITO.matches(it) || NUMERO_DITO.matches(it) }
+    var antes = i - 1
+    while (antes >= 0 && palavras[antes] in LIGA) antes--
+    var depois = i + 1
+    while (palavras.getOrNull(depois) == "de") depois++
+    return (quantia(antes) && !eNota(palavras, antes)) || (palavras.getOrNull(i - 1) != "chave" && quantia(depois) && palavras.getOrNull(depois + 1)?.firstOrNull()?.isDigit() != true)
+}
+
 /** "Metade no pix": diz que é uma parte, e não só o nome de duas formas ("aceita pix e cartão?"). */
 fun repartePagamento(escrito: String): Boolean = formasDitas(escrito, null).comParte
 

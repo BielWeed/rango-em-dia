@@ -3681,6 +3681,9 @@ class RestauranteWhatsAppTest {
         val dinheiro = fake.sent.last().second.lines().first { it.endsWith("Dinheiro, sem troco") }.substringBefore(' '); say(dinheiro); assertEquals(Parte.RESUMO, pedido().parte)
         val fala = "tenho alergia a leite, 2 no pix e 2 em dinheiro, troco pra 100"; say(fala)
         assertEquals(fala, pedido().observacao); assertEquals(null, pedido().trocoCents); assertFalse(fake.sent.last().second, "troco não ficou" in fake.sent.last().second)
+        // Escolheu dinheiro e pôs parte no Pix: a chave vem ao confirmar, sem o total.
+        say("1"); val recebido = fake.sent.last().second; assertEquals(fala, allOrders().single().order.observacao)
+        assertTrue(recebido, "\n*Chave Pix*\npix@bistrodapraca.exemplo\n" in recebido); assertFalse(recebido, "R$" in recebido)
     }
 
     /** Dois balões que juntos não cabem: o primeiro já foi lido como guardado, e continua. */

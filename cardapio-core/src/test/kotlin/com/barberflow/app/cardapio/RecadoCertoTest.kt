@@ -237,6 +237,15 @@ class RecadoCertoTest {
         val inteiro = noResumo(); assertTrue("\nCantina da Vila, R$ 27,00\n" in textoRecebido(20, inteiro.diz("1").fechado, inteiro.loja))
     }
 
+    /** Em dinheiro com parte no Pix, a chave vai junto da confirmação. O total não aparece ali: pareceria o valor do Pix. */
+    @Test fun quemPoeParteNoPixRecebeAChaveAoConfirmar() {
+        fun recebido(pagar: String, fala: String, casa: (LojaNoTurno) -> LojaNoTurno = { it }) = emDinheiro(pagar).diz(fala).let { textoRecebido(20, it.diz("1").fechado, casa(it.loja)) }
+        val bloco = "\n*Chave Pix*\npix@cantinadavila.exemplo\nPara copiar só a chave, mande *chave*.\nCantina da Vila\nPagamento dividido: mande no Pix só a parte combinada.\nMande o comprovante nesta conversa.\n"
+        for (fala in listOf("metade no pix", "2 no pix e 2 em dinheiro", "20 reais no pix, troco pra 50")) { val t = recebido("Dinheiro, sem", fala); assertTrue("$fala: $t", bloco in t); assertFalse(t, "R$" in t) }
+        for (fala in listOf("era pra ser no pix mas vai em dinheiro", "sem cebola")) { val t = recebido("Dinheiro, sem", fala); assertFalse("$fala: $t", "Pix" in t || "pix@" in t) }
+        for (semPix in listOf<(LojaNoTurno) -> LojaNoTurno>({ it.copy(pagamentos = setOf(Pagamento.CARTAO, Pagamento.DINHEIRO)) }, { it.copy(pixChave = " ") })) assertFalse("Pix" in recebido("Dinheiro, sem", "metade no pix", semPix))
+    }
+
     @Test fun notaDeRefeicaoNaoETroco() {
         for (pagar in listOf("Pix", "Dinheiro, sem")) for (fala in listOf("nota de refeição no nome da firma", "Nota de restaurante pra firma Silva"))
             assertEquals("$pagar: $fala", fala, emDinheiro(pagar).diz(fala).p.observacao)

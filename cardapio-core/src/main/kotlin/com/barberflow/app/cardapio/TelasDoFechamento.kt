@@ -234,17 +234,19 @@ fun faixa(de: Instant?, ate: Instant, fuso: java.time.ZoneId): String {
 const val OUTRO_BAIRRO: String = "@resto-da-cidade"
 
 /** "Recebemos seu pedido #20.", com a chave Pix e o documento, quando for o caso. */
-fun textoRecebido(numero: Int, f: PedidoFechado, loja: LojaNoTurno): String = textoRecebido(numero, f.conferirIdade, f.recebimento, f.pagamento, f.totalCents, f.previsaoDe, f.previsaoAte, loja, pagamentoDividido(f.observacao, f.pagamento).isNotEmpty())
+fun textoRecebido(numero: Int, f: PedidoFechado, loja: LojaNoTurno): String = textoRecebido(numero, f.conferirIdade, f.recebimento, f.pagamento, f.totalCents, f.previsaoDe, f.previsaoAte, loja, pagamentoDividido(f.observacao, f.pagamento).isNotEmpty(), poeParteNoPix(f.observacao, f.pagamento))
 
-fun textoRecebido(numero: Int, conferirIdade: Boolean, recebimento: Recebimento, pagamento: Pagamento, totalCents: Long, previsaoDe: Instant?, previsaoAte: Instant?, loja: LojaNoTurno, dividido: Boolean = false): String = buildList<String> {
+/** [parteNoPix]: escolheu dinheiro ou cartão e pôs uma parte no Pix ([poeParteNoPix]). Sem a chave aqui, ele teria de pedir. */
+fun textoRecebido(numero: Int, conferirIdade: Boolean, recebimento: Recebimento, pagamento: Pagamento, totalCents: Long, previsaoDe: Instant?, previsaoAte: Instant?, loja: LojaNoTurno, dividido: Boolean = false, parteNoPix: Boolean = false): String = buildList<String> {
     add("*Recebemos seu pedido #$numero.*")
     add("A casa vai conferir e avisar por aqui.")
     // A promessa gravada: se o prazo mudou depois do resumo, é aqui que o cliente fica sabendo.
     previsaoAte?.let { add("Previsão: ${faixa(previsaoDe, it, loja.casa.fuso)}.") }
     if (conferirIdade) add("Tenha um documento com foto na ${if (recebimento == Recebimento.ENTREGA) "entrega" else "retirada"}.")
     add("")
-    if (pagamento == Pagamento.PIX) {
-        addAll(listOf("*Chave Pix*", loja.pixChave, "Para copiar só a chave, mande *chave*.", TextosDaCasa.titularEValor(totalCents, loja, dividido), "Mande o comprovante nesta conversa.", ""))
+    val soParte = parteNoPix && pagamento != Pagamento.PIX && Pagamento.PIX in loja.pagamentos && loja.pixChave.isNotBlank()
+    if (pagamento == Pagamento.PIX || soParte) {
+        addAll(listOf("*Chave Pix*", loja.pixChave, "Para copiar só a chave, mande *chave*.", TextosDaCasa.titularEValor(totalCents.takeUnless { soParte }, loja, dividido || soParte), "Mande o comprovante nesta conversa.", ""))
     }
     add("NÃO É DOCUMENTO FISCAL")
 }.joinToString("\n")

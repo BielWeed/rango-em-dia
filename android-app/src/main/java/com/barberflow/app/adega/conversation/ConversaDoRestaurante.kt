@@ -52,6 +52,7 @@ import com.barberflow.app.cardapio.pagouEQuerOutro
 import com.barberflow.app.cardapio.pedeParaMandar
 import com.barberflow.app.cardapio.pedidoEmFrase
 import com.barberflow.app.cardapio.perguntaDeHorario
+import com.barberflow.app.cardapio.poeParteNoPix
 import com.barberflow.app.cardapio.recadoDoPedido
 import com.barberflow.app.cardapio.recebimentoFalado
 import com.barberflow.app.cardapio.respostaDaCasa
@@ -661,7 +662,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun recebido(o: Order, loja: LojaNoTurno): String = textoRecebido(
         o.orderNumber, o.containsAlcohol, o.recebimento, o.pagamento, o.totalCents, o.previsaoDe?.let(Instant::ofEpochMilli), o.previsaoAte?.let(Instant::ofEpochMilli), loja,
-        dividido = o.formasDivididas.isNotEmpty(),
+        dividido = o.formasDivididas.isNotEmpty(), parteNoPix = poeParteNoPix(o.observacao, o.pagamento),
     )
 
     // ---- Começo, nome e menu

@@ -4,6 +4,8 @@ import com.barberflow.app.cardapio.Pagamento.CARTAO
 import com.barberflow.app.cardapio.Pagamento.DINHEIRO
 import com.barberflow.app.cardapio.Pagamento.PIX
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Quando o recado divide a conta. As frases são de quem pede para a firma, e a segunda lista é do que NÃO pode virar divisão. */
@@ -111,5 +113,13 @@ class PagamentoDivididoTest {
             "a Maria paga {F}", "20 reais {F}", "2 marmitex {F}", "a minha mãe vai pagar a dela {F}", "os outros pagam {F}", "já mandei 20 reais {F}", "sem cebola vou pagar {F}", "uma {F}", "o João quer {F}", "pago 30 {F}",
             "a de frango é {F}", "Maria {F}", "o pessoal da firma acerta {F}", "eu pago a minha {F} e o resto normal", "só a última {F}", "pode cobrar 15 {F}", "combinei com vocês 20 {F}", "{F} a do João", "a segunda marmita {F}", "R$ 43,50 {F}",
         )
+    }
+
+    /** A chave só vai sozinha para quem põe uma parte no Pix. Citar o Pix divide na dúvida, e quem quiser a chave pede. */
+    @Test fun soQuemPoeParteNoPixRecebeAChave() {
+        for (fala in listOf("metade no pix", "metade em dinheiro e a outra no pix", "o resto da Maria no pix", "20 no pix", "vinte reais no pix, o resto em dinheiro", "2 vão no pix e 2 em dinheiro", "pix 20 e o resto em dinheiro", "cada um paga no pix", "metade por transferência"))
+            for (escolhido in listOf(DINHEIRO, CARTAO)) { assertTrue("$escolhido: $fala", poeParteNoPix(fala, escolhido)); assertFalse("quem escolheu Pix já a recebe: $fala", poeParteNoPix(fala, PIX)) }
+        for (fala in listOf("", "sem cebola", "era pra ser no pix mas vai em dinheiro", "da outra vez paguei no pix", "minha chave pix é 34999990000, para o troco", "minha chave pix 34 99999 0000", "manda o troco de 20 no pix", "metade da salada sem tomate",
+            "já fiz o pix do outro", "não tenho pix, metade em dinheiro e metade no cartão")) assertFalse(fala, poeParteNoPix(fala, DINHEIRO))
     }
 }
