@@ -478,7 +478,14 @@ class DepoisDeConfirmarTest {
     /** "Não" colado no pedido de repetir recusa o de sempre: a lista abre e o carrinho fica vazio. Longe dele, é do pedido que a casa já tem. */
     @Test fun naoQueroODeSempreNaoRepeteOUltimo() {
         val erradas = mutableListOf<String>()
-        val recusas = listOf("não quero o mesmo de sempre", "não quero o de sempre", "não quero repetir o pedido", "não quero repetir", "não vou querer o mesmo de sempre", "não manda o mesmo de sempre", "não é o mesmo de sempre", "hoje não quero o de sempre", "n quero o de sempre")
+        // Queixa do que chegou, ou desistência do que ainda vai: a casa lê, e o carrinho não enche.
+        val daCasa = listOf(
+            "não é o mesmo de sempre", "não era o de sempre", "não foi o mesmo de sempre", "isso não era o de sempre", "a comida não foi a mesma de sempre", "a marmita não foi a mesma de sempre", "o lanche hoje não foi o mesmo de sempre",
+            "não veio o mesmo de sempre", "não tava igual o de sempre", "não chegou o de sempre", "não pedi o de sempre", "por que não o mesmo de sempre?", "não quero mais o de sempre", "não quero mais o mesmo de sempre, quero outro prato",
+            "não precisa mandar o mesmo de sempre", "não precisa mais o de sempre", "não vou querer mais o mesmo de sempre", "não manda mais o de sempre", "não manda ainda o de sempre", "não manda agora o de sempre",
+            "não manda o mesmo de sempre", "não faz o de sempre", "não queria o de sempre", "não o mesmo de sempre", "não repete o pedido",
+        )
+        val recusas = listOf("não quero o mesmo de sempre", "não quero o de sempre", "não quero repetir o pedido", "não quero repetir", "não vou querer o mesmo de sempre", "hoje não quero o de sempre", "n quero o de sempre")
         for (modelo in modelos) for ((lugar, estado, ultimo) in umPedidoDe(modelo).let { u -> lugares.flatMap { l -> estados.map { Triple(l, it, u) } } }) {
             val casa = Casa(modelo = modelo); val abertos = listOf(pedido(casa, estado))
             fun carrinho(r: OrderDecision.Reply) = r.next.pedido.montagem.carrinho
@@ -488,8 +495,8 @@ class DepoisDeConfirmarTest {
                 if (carrinho(it).isNotEmpty() || it.effects.isNotEmpty()) erradas += "$fala [$modelo $lugar $estado] ${carrinho(it).size} ${it.effects} ${it.fala.take(80)}"
             }
             // O recado que vem junto da recusa não se perde, e o carrinho continua vazio.
-            for (fala in recusas.map { "$it, é apto 32" } + listOf("não quero mais o de sempre", "não quero mais o mesmo de sempre, quero outro prato", "não precisa mandar o mesmo de sempre", "não precisa mais o de sempre")) diz(fala, lugar, casa, abertos, ultimo = ultimo).let {
-                if (carrinho(it).isNotEmpty() || it.effects != listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN))) erradas += "$fala [$modelo $lugar $estado] ${carrinho(it).size} ${it.effects} ${it.fala.take(80)}"
+            for (fala in recusas.map { "$it, é apto 32" } + daCasa.flatMap { listOf(it, "oi, $it") }) diz(fala, lugar, casa, abertos, ultimo = ultimo).let {
+                if (carrinho(it).isNotEmpty() || it.effects != listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN))) erradas += "$fala [$modelo $lugar $estado] ${it.next.step} ${carrinho(it).size} ${it.effects} ${it.fala.take(80)}"
             }
             for (fala in listOf("não quero esse, o mesmo de sempre", "não quero esse, quero o de sempre", "não manda esse, manda o de sempre")) diz(fala, lugar, casa, abertos, ultimo = ultimo).let {
                 if (carrinho(it).isEmpty() == (lugar == OrderStep.MAIN_MENU) || !it.fala.startsWith("Avisei a casa sobre o pedido #14.\n\n")) erradas += "$fala [$modelo $lugar $estado] ${carrinho(it).size} ${it.effects} ${it.fala.take(80)}"
