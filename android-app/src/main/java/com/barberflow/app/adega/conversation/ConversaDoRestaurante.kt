@@ -694,7 +694,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (a is Andamento.Confirmado && ctx.resumoParado) {
             // "1" de uma hora depois: ele leu uma previsão que já passou. O resumo de agora conta o tempo de novo, e o "1" seguinte fecha.
             val tela = reexibir(s.pedido, ctx.habitual, loja)
-            return aplicar(s, tela.avisando(TextosDaCasa.AINDA_NAO_ENVIADO.takeIf { tela.pedido.parte == Parte.RESUMO }), ctx, loja, chegou = true)
+            val aviso = TextosDaCasa.AINDA_NAO_ENVIADO.takeIf { tela is Andamento.Falar && tela.pedido.parte == Parte.RESUMO }
+            return aplicar(s, tela.avisando(aviso), ctx, loja, chegou = true).copy(aviso = aviso)
         }
         if (a is Andamento.Confirmado) return OrderDecision.GravarPedido(s.copy(pedido = a.pedido).semErros())
         // "Quero mais uma marmita, a de ontem me fez mal": o motor viu a ordem e não anotou. A queixa junto dela não pode sumir.

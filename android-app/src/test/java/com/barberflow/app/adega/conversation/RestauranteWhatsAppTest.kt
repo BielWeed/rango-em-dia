@@ -40,6 +40,7 @@ import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.messaging.ConversationBindings
 import com.barberflow.app.messaging.FakeMessagingAdapter
 import com.barberflow.app.messaging.InboundConversationEngine
+import com.barberflow.app.messaging.InboundTurn
 import com.barberflow.app.messaging.ManualNotifyEcho
 import com.barberflow.app.messaging.MediaKind
 import com.barberflow.app.messaging.MessagingAdapter
@@ -2318,6 +2319,63 @@ class RestauranteWhatsAppTest {
         now += 40 * 60_000L
         assertEquals(SendResult.Sent, processor().process(batch(event("1", id = "parado", time = chegou)), receivedAt = mapOf("parado" to chegou)))
         assertEquals(1, allOrders().size)
+    }
+
+    /** O celular matou o robô logo depois do resumo: o "1" de 2 minutos só foi visto aos 40. Quem atrasou foi o robô, e o pedido fecha. */
+    @Test
+    fun `confirmation sent in time while the robot was down closes the order`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachSummary()
+        val resumo = now; val escreveu = resumo + 2 * 60_000L
+        now = resumo + 40 * 60_000L
+        assertEquals(SendResult.Sent, semRobo(resumo + 60_000L).process(batch(event("1", id = "no-escuro", time = escreveu)), receivedAt = mapOf("no-escuro" to now)))
+        assertEquals(1, allOrders().size); assertTrue(fake.sent.none { aindaNao in it.second })
+    }
+
+    /** O robô também esteve fora, mas o "1" foi escrito aos 40 minutos: a previsão que ele leu já passou. */
+    @Test
+    fun `confirmation sent late after the robot was down shows the summary again`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachSummary()
+        val resumo = now; now = resumo + 40 * 60_000L
+        assertEquals(SendResult.Sent, semRobo(resumo + 60_000L).process(batch(event("1", id = "tarde", time = now)), receivedAt = mapOf("tarde" to now)))
+        assertTrue(allOrders().isEmpty()); assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith(aindaNao))
+        assertEquals(SendResult.Sent, say("1")); assertEquals(1, allOrders().size)
+    }
+
+    /** Hora zerada, no futuro ou anterior ao próprio resumo é relógio torto: vale a hora em que a mensagem chegou. */
+    @Test
+    fun `crooked clock on the confirmation counts from the arrival`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        listOf<(Long, Long) -> Long?>({ _, _ -> 0L }, { _, viu -> viu + 60_000L }, { resumo, _ -> resumo - 60_000L }, { _, _ -> null }).forEachIndexed { i, hora ->
+            val quem = "wa:" + "${i + 1}".repeat(64); val nome = listOf("Ana", "Bia", "Caio", "Duda")[i]
+            seedClient(quem, "c-$nome", nome); reachSummary(quem, nome)
+            val resumo = now; now += 40 * 60_000L
+            val r = OrderConversationCoordinator(db, roomOrderTurnRunner(db)) { false }
+                .process(InboundTurn("torto-$i", quem, "c-$nome", "1", MediaKind.TEXT, now, chegouEm = now, enviadoEm = hora(resumo, now)), preservePendingPrompt = true)
+            assertTrue("caso $i: ${r.reply}", r.reply.orEmpty().startsWith(aindaNao)); assertTrue(allOrders().isEmpty())
+        }
+    }
+
+    /** O robô ficou fora do ar de [desde] até agora. */
+    private fun semRobo(desde: Long): OperationalMessageProcessor { val volta = now; return OperationalMessageProcessor(db = db, adapter = fake, enabled = { true }, now = { now }, blindWindow = { desde to volta }, onOwnerNotice = { avisos += it }) }
+
+    /** "1" atrasado e logo "aceita cartão?": a resposta sai com as duas coisas, senão ele acha que o pedido foi. */
+    @Test
+    fun `question right after the late confirmation keeps saying the order was not sent`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachSummary()
+        val antes = fake.sent.size; now += 35 * 60_000L
+        processor().process(batch(event("1", id = "tarde-a", time = now - 300L), event("aceita cartão?", id = "tarde-b", time = now)))
+        assertEquals(1, fake.sent.size - antes); val r = fake.sent.last().second
+        assertTrue(r, r.startsWith(aindaNao) && "Aceitamos Pix, cartão e dinheiro." in r && "*Confira seu pedido*" in r); assertTrue(allOrders().isEmpty())
+        assertEquals(SendResult.Sent, say("1")); assertEquals(1, allOrders().size)
+    }
+
+    /** Fora do resumo a frase não acompanha: no menu, o 1 é outra coisa. */
+    @Test
+    fun `giving up right after the late confirmation does not ask for the 1`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachSummary()
+        now += 35 * 60_000L
+        processor().process(batch(event("1", id = "desiste-a", time = now - 600L), event("aceita cartão?", id = "desiste-b", time = now - 300L), event("cancelar", id = "desiste-c", time = now)))
+        val r = fake.sent.last().second; assertTrue(r, "1 Fazer pedido" in r); assertFalse(r, aindaNao in r); assertTrue(allOrders().isEmpty())
     }
 
     /** "1" e logo "1": o segundo não responde ao resumo novo, que ainda nem saiu. E ninguém recebe a frase duas vezes. */

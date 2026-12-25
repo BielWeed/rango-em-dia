@@ -147,7 +147,7 @@ private val PAGAMENTO = Regex("\\b(cartao|cartoes|credito|debito|pix|dinheiro|tr
 private val VALE_PELO_NOME = Regex("\\b(alelo|sodexo|pluxee|vr|vale ?(refeicao|alimentacao)|cart(ao|oes) (de )?(refeicao|alimentacao))\\b")
 private const val MEIO_DE_PAGAR = "cartao|cartoes|credito|debito|pix|dinheiro"
 /** "Pode vá sem cebola", "vale a pena" e "vale o mesmo preço" não são o nome do vale. */
-private const val VALE_COMUM = "(va(?! (sem|com|la|direto|ate|buscar|entregar)\\b)|vale(?! (a|o|as|os|mais|muito|quanto|pra|para|presente|compras?|desconto|gas)\\b)|(?<!do )ben|ticket|flash|caju)"
+private const val VALE_COMUM = "(va(?! (sem|com|la|direto|ate|buscar|entregar)\\b)|(?<!\\b(pix|dinheiro) )vale(?! (a|o|as|os|mais|muito|quanto|pra|para|presente|compras?|desconto|gas)\\b)|(?<!do )ben|ticket|flash|caju)"
 /**
  * As que são conversa comum ("vá", "vale", "suco de caju", o nome Ben) só contam coladas em pagar, aceitar, passar ou cartão. O teto de 12 é
  * para um texto repetido mil vezes não prender o robô.
