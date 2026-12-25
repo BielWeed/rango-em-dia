@@ -9,6 +9,7 @@ import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
 import com.barberflow.app.adega.data.ResultadoDaMudanca
 import com.barberflow.app.adega.data.RoomCasaRepository
+import com.barberflow.app.adega.domain.AssuntoGrave
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.cardapio.Cardapio
 import com.barberflow.app.cardapio.CardapioDaCasa
@@ -153,6 +154,39 @@ class AssuntoNaEsperaTest : OwnerNoticeHarness() {
         assertEquals(1, diz("sou alérgica a camarão", depois = min).toques()); diz("0")
         assertEquals("o mesmo assunto, de novo", 0, diz("sou alérgica a camarão", depois = 5 * min).toques()); diz("0")
         assertEquals("o toque da alergia não estica os 30 minutos do genérico", 1, diz("falar com a casa", depois = 20 * min).toques())
+    }
+
+    /** "Sou alérgica" ao meio-dia e a reação vinte minutos depois: a hora de um não cala o outro. */
+    @Test fun `an allergic reaction twenty minutes after the allergy rings`() {
+        chamaPeloTalher(); assertEquals(1, diz("sou alérgica a camarão", depois = 4 * min).toques())
+        assertEquals(1, diz("tive uma reação alérgica", depois = 20 * min).toques()); assertTrue("Lucas Teste disse que passou mal" in titulos())
+    }
+
+    // ---- O recado grave e o "0" no mesmo lote (celular que ficou sem rede)
+
+    @Test fun `being sick and zero in the same batch still ring`() {
+        assertEquals(1, diz("passei mal com a marmita", "0").toques())
+        assertFalse(esperando()); assertTrue(titulos().toString(), "Lucas Teste disse que passou mal" in titulos())
+    }
+
+    @Test fun `allergy and zero in the same batch ring inside the thirty minutes of the plain request`() {
+        assertEquals(1, diz("falar com a casa").toques()); diz("0", depois = min)
+        assertEquals(1, diz("sou alérgica a camarão", "0", depois = 5 * min).toques())
+        assertFalse(esperando()); assertTrue(titulos().toString(), "Lucas Teste falou de alergia" in titulos())
+    }
+
+    @Test fun `allergy and zero in the same batch are one ring and the plain request leaves nothing`() {
+        assertEquals("sem toque antes: um só, e não dois", 1, diz("sou alérgica a camarão", "0").toques())
+        assertEquals("quem só chamou e desistiu", 0, diz("falar com a casa", "0", depois = 40 * min).toques())
+    }
+
+    /** A chave liga a conversa a um assunto de saúde: vai um número, e some sozinha ao abrir o aplicativo. */
+    @Test fun `the ring memory does not name the subject and old ones are swept on start`() {
+        val memoria = { context.getSharedPreferences("store_request_throttle", 0).all.keys }
+        chamaPeloTalher(); diz("sou alérgica a camarão", depois = 4 * min); diz("passei mal", depois = min)
+        assertEquals(3, memoria().size); assertTrue(memoria().toString(), memoria().none { chave -> AssuntoGrave.entries.any { it.name in chave } })
+        StoreRequestThrottle(context).varrer(agora + 20 * min); assertEquals("ainda valem", 2, memoria().size - 1)
+        StoreRequestThrottle(context).varrer(agora + 31 * min); assertEquals(emptySet<String>(), memoria())
     }
 
     // ---- As bordas

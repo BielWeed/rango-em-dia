@@ -18,6 +18,7 @@ import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.messaging.OrderAlerts
 import com.barberflow.app.messaging.CartoesAVista
 import com.barberflow.app.messaging.PedidoVisto
+import com.barberflow.app.messaging.StoreRequestThrottle
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.MainTab
@@ -36,6 +37,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // O robô mantém o processo vivo por dias: só a abertura dele não bastava.
+        StoreRequestThrottle.aoAbrir(this)
         PedidoVisto.tocouNoAviso(this, intent)
         if (savedInstanceState == null) CartoesAVista.tocouNoLembrete(intent)
         val initialOpenUpdates = savedInstanceState == null && wantsOpenUpdates(intent)

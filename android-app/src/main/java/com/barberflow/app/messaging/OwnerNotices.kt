@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -169,7 +170,9 @@ internal object OwnerNoticeDelivery {
             notice.motivo == AttentionReason.HUMAN -> notice.conversationId
             else -> StoreRequestThrottle.olhar(notice.conversationId)
         }
-        val toca = notice.motivo == AttentionReason.LOOP || notice.motivo == AttentionReason.QUOTA || throttle.allows(chave, notice.at, if (pix) StoreRequestThrottle.PIX_WINDOW_MS else StoreRequestThrottle.WINDOW_MS)
+        val toca = notice.motivo == AttentionReason.LOOP || notice.motivo == AttentionReason.QUOTA || (throttle.allows(chave, notice.at, if (pix) StoreRequestThrottle.PIX_WINDOW_MS else StoreRequestThrottle.WINDOW_MS) &&
+            // "Sou alérgica" e "0" juntos: o assunto acabou de tocar, e o recado dele só fica na bandeja.
+            (notice.motivo != AttentionReason.HUMAN || throttle.semAssuntoHaPouco(notice.conversationId, notice.at)))
         if (AvisoDeOlhar(context).avisar(notice.conversationId, nome, notice.motivo, silencioso = !toca, pedido = notice.pedido) && toca) throttle.record(chave, notice.at)
     }
 
@@ -600,7 +603,8 @@ internal class OrderAlerts(
  *
  * Fica em SharedPreferences (não em memória): sobrevive a reinício do serviço, e o app limpo/restaurado zera junto com os
  * dados (ver [OwnerNoticeDelivery.cancelAll]). A chave é o identificador da conversa, que já é um hash e não tem telefone.
- * Só guarda a hora; entradas com mais de 30 min são varridas a cada gravação, então o arquivo nunca cresce.
+ * Guarda a hora do toque e, nos assuntos graves, o número do assunto ([AssuntoGrave.numero]). Entradas com mais de 30 min são varridas a cada
+ * gravação e ao abrir o aplicativo ([varrer]).
  */
 internal class StoreRequestThrottle(context: Context) {
     private val preferences = (context.applicationContext ?: context).getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -612,11 +616,18 @@ internal class StoreRequestThrottle(context: Context) {
     }
 
     fun record(conversationId: String, at: Long) {
+        semAsVencidas(at).putLong(KEY_PREFIX + conversationId, at).apply()
+    }
+
+    /** Sem aviso novo, ninguém tirava as vencidas: "passou mal" ficaria ligado à conversa por meses. */
+    fun varrer(at: Long) = semAsVencidas(at).apply()
+
+    private fun semAsVencidas(at: Long): SharedPreferences.Editor {
         val editor = preferences.edit()
         for ((key, value) in preferences.all) {
             if (key.startsWith(KEY_PREFIX) && value is Long && at - value >= WINDOW_MS) editor.remove(key)
         }
-        editor.putLong(KEY_PREFIX + conversationId, at).apply()
+        return editor
     }
 
     /** O dono devolveu a conversa: o próximo pedido dela volta a tocar. */
@@ -636,13 +647,22 @@ internal class StoreRequestThrottle(context: Context) {
     }
 
     companion object {
+        /** Quais conversas tocaram há mais de 30 min, e por quê, não precisam ficar no celular. Nunca impede o aplicativo de abrir. */
+        fun aoAbrir(context: Context) {
+            try {
+                StoreRequestThrottle(context).varrer(System.currentTimeMillis())
+            } catch (error: Exception) {
+                Log.w("StoreRequestThrottle", "não varri os toques vencidos: ${error.javaClass.simpleName}")
+            }
+        }
+
         const val WINDOW_MS = 30 * 60_000L
         const val PIX_WINDOW_MS = 2 * 60_000L
         fun olhar(conversationId: String) = "olhar:$conversationId"
         /** Entre dois toques da mesma conversa: três balões seguidos são um toque. */
         const val ENTRE_TOQUES_MS = 2 * 60_000L
         fun pix(conversationId: String) = "pix:$conversationId"
-        fun assunto(conversationId: String, assunto: AssuntoGrave) = "assunto:${assunto.name}:$conversationId"
+        fun assunto(conversationId: String, assunto: AssuntoGrave) = "assunto:${assunto.numero}:$conversationId"
         private fun chavesDa(conversationId: String) = listOf(conversationId, olhar(conversationId), pix(conversationId)) + AssuntoGrave.entries.map { assunto(conversationId, it) }
         private const val FILE = "store_request_throttle"
         private const val KEY_PREFIX = "last_"

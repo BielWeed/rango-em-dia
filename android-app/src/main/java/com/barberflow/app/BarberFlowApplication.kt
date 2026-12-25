@@ -8,6 +8,7 @@ import com.barberflow.app.contatos.temPermissaoDeContatos
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.messaging.AvisoRecuperavel
 import com.barberflow.app.messaging.StoppedWithoutWarning
+import com.barberflow.app.messaging.StoreRequestThrottle
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -25,6 +26,7 @@ class BarberFlowApplication : Application() {
             StoppedWithoutWarning.onAppCreate(this, BuildConfig.VERSION_CODE)
         } catch (_: Exception) {
         }
+        StoreRequestThrottle.aoAbrir(this)
         // De onde o reconhecimento na primeira mensagem e a checagem da cozinha leem a agenda do celular (só leitura; sem a permissão nada é lido).
         FonteDeContatos.atual = AndroidContatosFonte(contentResolver, temPermissao = { temPermissaoDeContatos(this) })
         // Pedido gravado que morreu antes de avisar: não espera o robô voltar a ler.

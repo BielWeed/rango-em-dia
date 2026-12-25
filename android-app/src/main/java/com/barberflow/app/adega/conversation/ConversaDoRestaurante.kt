@@ -58,7 +58,7 @@ import com.barberflow.app.cardapio.reais
 import com.barberflow.app.cardapio.recebendo
 import com.barberflow.app.cardapio.reexibir
 import com.barberflow.app.cardapio.repetirUltimo
-import com.barberflow.app.cardapio.passouMal
+import com.barberflow.app.cardapio.passouMalNaEspera
 import com.barberflow.app.cardapio.responder
 import com.barberflow.app.cardapio.semPendencia
 import com.barberflow.app.cardapio.soVaiBuscar
@@ -1223,8 +1223,7 @@ private val DEVOLVER = Regex("\\b(estorn|reembols|devolv)\\w*")
  */
 internal fun assuntosGraves(normalizado: String, cardapio: CardapioDaCasa? = null): List<AssuntoGrave> = buildList {
     if (falaDeAlergia(normalizado, cardapio)) add(AssuntoGrave.ALERGIA)
-    // O texto puro primeiro: na espera, "quero uma canja" junto não tira o som de quem passou mal.
-    val passouMal = passouMal(normalizado) || passouMal(comoComida(normalizado, cardapio))
+    val passouMal = passouMalNaEspera(normalizado)
     if (passouMal) add(AssuntoGrave.PASSOU_MAL)
     if ((PEDE_CANCELAR.containsMatchIn(normalizado) && !NAO_CANCELA.containsMatchIn(normalizado)) || naoQuerMais(normalizado) || naoQuerComMaisCoisa(normalizado)) add(AssuntoGrave.CANCELAR)
     // "Devolve meu dinheiro" é dinheiro, e não queixa do pedido.

@@ -1065,7 +1065,10 @@ class OperationalMessageProcessor(
                     RoomOrderSessionStore.retomarOuApagar(db, batch.identityHash, clientId, currentTime)
                     dao.saveMessagingBinding(liveBinding!!.copy(attentionReason = null, attentionAt = null))
                     // O aviso de quem espera sai da bandeja (ou nem nasce, no mesmo lote). O recado que a casa pode não ter lido fica em outro.
-                    ownerNotices.removeAll { it is OwnerNotice.StoreRequested && it.conversationId == batch.identityHash }
+                    // "Passei mal" e "0" no mesmo lote: o chamado acabou, e o assunto grave ainda toca.
+                    val chamados = ownerNotices.filterIsInstance<OwnerNotice.StoreRequested>().filter { it.conversationId == batch.identityHash }
+                    ownerNotices.removeAll(chamados)
+                    chamados.flatMap { it.assuntos }.distinct().takeIf { it.isNotEmpty() }?.let { ownerNotices += OwnerNotice.AssuntoNaEspera(batch.identityHash, it, currentTime, pedidoSemDuvida(clientId)) }
                     ownerNotices += OwnerNotice.LeftWaiting(batch.identityHash)
                     recadoPorLer(clientId)?.let { ownerNotices += it }
                     humanNoticeId = null
