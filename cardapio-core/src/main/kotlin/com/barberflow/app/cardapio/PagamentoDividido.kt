@@ -71,13 +71,17 @@ private fun outrasFormas(trechos: List<List<String>>, escolhido: Pagamento): Set
 }.toSet()
 
 private fun chegaOuRecebe(palavra: String?): Boolean = palavra.orEmpty().let { it.startsWith("cheg") || it.startsWith("receb") || it.startsWith("entreg") }
-/** Começa em [i] o "na porta", "ao receber", "na hora da entrega" ou "pro motoboy". */
+/** Começa em [i] o "na porta", "no portão", "ao receber", "na hora da entrega", "assim que chegar", "pro motoboy" ou "com o motoboy". "Na hora" só no fim: "na hora do almoço" é outra coisa. */
 private fun ehComOEntregador(palavras: List<String>, i: Int): Boolean {
     val depois = palavras.getOrNull(i + 1)
-    val quem = if (depois == "o" && palavras[i] in TROCOU_POR) palavras.getOrNull(i + 2) else depois.takeIf { palavras[i] == "pro" || palavras[i] == "ao" }
-    return (palavras[i] == "na" && (depois == "porta" || (depois == "hora" && chegaOuRecebe(palavras.getOrNull(i + 3))))) || (palavras[i] == "ao" && chegaOuRecebe(depois)) || quem in ENTREGADOR
+    val quem = if (palavras[i] == "com") palavras.getOrNull(if (depois == "o") i + 2 else i + 1) else if (depois == "o" && palavras[i] in TROCOU_POR) palavras.getOrNull(i + 2) else depois.takeIf { palavras[i] == "pro" || palavras[i] == "ao" }
+    val naHora = depois == "hora" && (i + 1 == palavras.lastIndex || chegaOuRecebe(palavras.getOrNull(i + 3)))
+    return (palavras[i] == "na" && (depois in NA_PORTA || naHora)) || (palavras[i] == "no" && (depois == "portao" || depois == "ato")) ||
+        (palavras[i] == "assim" && depois == "que" && chegaOuRecebe(palavras.getOrNull(i + 2))) || (palavras[i] == "ao" && chegaOuRecebe(depois)) || quem in ENTREGADOR
 }
 private val ENTREGADOR = setOf("motoboy", "entregador", "motoqueiro", "boy")
+private val NA_PORTA = setOf("porta", "portaria", "chegada")
+private val COBRA = setOf("cobra", "cobrar", "cobre", "cobrem")
 private val JA_FEZ = setOf("ja", "fiz", "fizemos", "feito", "foi")
 
 /** "Metade da salada", "na parte de cima". Em "a parte da Maria", a parte é da conta. */
@@ -85,11 +89,21 @@ private val COMIDA_OU_LUGAR = palavrasDe("comida salada arroz feijao carne frang
 private fun ehDaComida(palavras: List<String>, i: Int): Boolean = palavras.getOrNull(i + 1) in setOf("de", "da", "do") && palavras.getOrNull(i + 2) in COMIDA_OU_LUGAR
 
 /** Quem ainda vai pagar. "Paguei" e "já fiz o pagamento" não são; "o pagamento é na entrega" e "paguei a minha" são. */
-private fun aindaVaiPagar(palavras: List<String>, i: Int): Boolean =
+private fun aindaVaiPagar(palavras: List<String>, i: Int): Boolean = palavras[i] in COBRA ||
     dizQuandoPaga(palavras, i) && (palavras[i] != "paguei" || (1..2).any { palavras.getOrNull(i + it).let { p -> p == "minha" || p == "meu" } }) && (palavras[i] != "pagamento" || palavras.none { it in JA_FEZ })
 
+private val DINHEIRO_DITO = Regex("[0-9]{1,5}(reais)?|dez|quinze|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem")
+/** "Apto 20 na entrega principal", "às 12 na portaria". */
+private val NUMERO_DE_OUTRA_COISA = setOf("apto", "ap", "apartamento", "casa", "bloco", "numero", "sala", "torre", "as")
+
+/** "20 na entrega", "falta 20 reais na entrega": o valor logo antes do lugar. */
+private fun valorAntes(palavras: List<String>, i: Int): Boolean {
+    val n = if (palavras.getOrNull(i - 1) in setOf("reais", "real", "conto", "contos")) i - 2 else i - 1
+    return DINHEIRO_DITO.matches(palavras.getOrNull(n).orEmpty()) && palavras.getOrNull(n - 1) !in NUMERO_DE_OUTRA_COISA
+}
+
 /**
- * "A Maria paga na entrega", "o resto na entrega": quem escolheu Pix paga antes, e aqui alguém paga na porta. "Posso pagar na entrega?" é
+ * "A Maria paga na entrega", "o resto na entrega", "20 na entrega": quem escolheu Pix paga antes, e aqui alguém paga na porta. "Posso pagar na entrega?" é
  * pergunta, "pago no pix e me liga quando chegar" diz como ele paga, e em "metade da salada na entrega" a metade é da comida.
  */
 private fun alguemPagaNaPorta(palavras: List<String>): Boolean {
@@ -102,7 +116,7 @@ private fun comEleSePaga(palavras: List<String>, i: Int, alguemPaga: () -> Boole
     var j = i - 1
     while (j >= 0 && (palavras[j] in LIGA || palavras[j] == "e")) j--
     // "O resto eu dou na entrega", "a parte da Maria na entrega": perto basta. Na dúvida divide.
-    return palavras.getOrNull(j) in PARTE_DA_CONTA || (1..3).any { palavras.getOrNull(i - it) in PARTE_DA_CONTA && !ehDaComida(palavras, i - it) } || alguemPaga()
+    return palavras.getOrNull(j) in PARTE_DA_CONTA || (1..3).any { palavras.getOrNull(i - it) in PARTE_DA_CONTA && !ehDaComida(palavras, i - it) } || valorAntes(palavras, i) || alguemPaga()
 }
 
 private fun claramenteNao(palavras: List<String>, i: Int): Boolean {
