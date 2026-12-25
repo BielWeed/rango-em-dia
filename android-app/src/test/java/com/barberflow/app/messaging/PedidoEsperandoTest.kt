@@ -13,6 +13,7 @@ import com.barberflow.app.testOrderEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -22,6 +23,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
@@ -160,6 +162,25 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
         chega("a"); assertEquals(5 * min, falta())
         anda(4 * min + 45_000L); chega("b"); assertEquals("faltavam 15 segundos", 15_000L, falta())
         anda(8 * min); chega("c"); assertEquals("venceu há 3 minutos e ainda vai tocar", -3 * min, falta())
+    }
+
+    /** O alarme comum atrasa até 75% do que falta: o lembrete dos 15 minutos tocava aos 26. */
+    @Test fun `out of battery saving the reminder is set for the exact time`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        chega("a"); assertEquals(5 * min, falta()); assertEquals("na hora", 0L, requireNotNull(marcado()).windowLengthMs)
+        assertTrue("com o celular parado também", requireNotNull(marcado()).isAllowWhileIdle)
+    }
+
+    /** Sem a isenção, a hora exata é recusada pelo Android 12 em diante: o lembrete sai, com o atraso dele. */
+    @Test fun `in battery saving the reminder is still set, without the exact time`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        chega("a"); assertEquals(5 * min, falta()); assertNotEquals("aproximada", 0L, requireNotNull(marcado()).windowLengthMs)
+    }
+
+    @Config(sdk = [30])
+    @Test fun `up to Android 11 the exact time needs nothing`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        chega("a"); assertEquals("na hora", 0L, requireNotNull(marcado()).windowLengthMs)
     }
 
     @Test fun `a new order still brings a far alarm closer`() = runBlocking {

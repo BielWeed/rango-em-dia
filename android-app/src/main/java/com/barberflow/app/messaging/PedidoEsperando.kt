@@ -1,10 +1,12 @@
 package com.barberflow.app.messaging
 
+import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import com.barberflow.app.adega.data.resolveStoreTimeZone
@@ -20,7 +22,7 @@ import java.util.concurrent.Executors
 /**
  * O pedido novo toca até alguém encostar no celular. Enquanto ninguém o viu ([PedidoVisto]), ou se quem viu não aceitou nem recusou, a casa é
  * chamada de novo nas horas que [ContaDosToques] diz, e só: o celular não fica tocando a noite inteira. Um alarme por vez, para todos os
- * pedidos; o alarme é inexato, e o Android pode atrasar alguns minutos com o celular parado.
+ * pedidos. Ele sai na hora se o app está fora da economia de bateria, como a Instalação pede; senão o Android atrasa ([marcar]).
  */
 internal object PedidoEsperando {
     private const val TAG = "PedidoEsperando"
@@ -67,11 +69,27 @@ internal object PedidoEsperando {
             val falta = (proximo - agora).takeIf { it > 0 } ?: if (falhou) ContaDosToques.ENTRE_MS else LOGO_MS
             if (pendente != null && pendente <= falta) return@withLock
             val quando = SystemClock.elapsedRealtime() + falta
-            alarmes.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, quando, requireNotNull(intencao(app, PendingIntent.FLAG_UPDATE_CURRENT)))
+            marcar(alarmes, quando, requireNotNull(intencao(app, PendingIntent.FLAG_UPDATE_CURRENT)))
             marca(app).edit().putLong(MARCADO, quando).apply()
         } catch (error: Exception) {
             Log.w(TAG, "não consegui marcar o lembrete: ${error.javaClass.simpleName}")
         }
+    }
+
+    /**
+     * Na hora exata, quando o Android deixa: até o 11 sempre, e do 12 em diante a quem está fora da economia de bateria, sem permissão nova. O
+     * alarme comum atrasa até 75% do que falta: o lembrete dos 15 minutos tocou aos 26 (medido em 25/12). Sem poder, fica o comum.
+     */
+    @SuppressLint("ScheduleExactAlarm", "MissingPermission") // A isenção de bateria dispensa a permissão, e a recusa é tratada aqui.
+    private fun marcar(alarmes: AlarmManager, quando: Long, intencao: PendingIntent) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmes.canScheduleExactAlarms()) {
+            try {
+                return alarmes.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, quando, intencao)
+            } catch (_: SecurityException) {
+                Log.w(TAG, "o Android recusou a hora exata: fica a aproximada")
+            }
+        }
+        alarmes.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, quando, intencao)
     }
 
     private fun intencao(app: Context, marcas: Int): PendingIntent? =
