@@ -210,6 +210,8 @@ class ApagarPeloWhatsAppTest {
         dao.saveConversation(ConversationSessionEntity(doJoao, "maria", passo, now, "ord-montando")); db.menus().save(ConversationMenuEntity(doJoao, "ORDER_STATE", "{\"endereco\":\"$DELA\"}", now))
         dao.enqueue(OutboxEntity("saiu", doJoao, "Entrega: $DELA", "reply:saiu", state = "SENT")); dao.enqueue(OutboxEntity("fila", doJoao, "Confere? $DELA", "reply:fila"))
         dao.enqueue(OutboxEntity("confirma", doJoao, "Recebemos seu pedido.", "confirm:ev|o:j-aberto"))
+        // O aplicativo morreu no meio deste envio: ninguém sabe se ele chegou.
+        dao.enqueue(OutboxEntity("no-meio", doJoao, "Entrega: $DELA", "confirm:ev0|o:m-aberto", state = "UNCERTAIN", attempts = 1))
     }
 
     /** Em quais tabelas do banco inteiro o texto ainda aparece. */
@@ -231,6 +233,7 @@ class ApagarPeloWhatsAppTest {
         casoB(); montando(); assertEquals(setOf("clients", "conversation_menus", "outbox"), onde(DELA)); apagar("maria", daMaria)
         assertEquals(emptySet<String>(), onde(DELA)); assertNull(dao.conversation(doJoao)); assertNull(db.menus().get(doJoao)); assertEquals("joao", dono(doJoao))
         assertEquals("CANCELLED", dao.outboxMessage("fila")?.state)
+        dao.outboxMessage("no-meio").let { assertEquals("CANCELLED", it?.state); assertEquals("", it?.body); assertEquals("confirm:erased:no-meio", it?.deduplicationKey) }
         dao.outboxMessage("confirma").let { assertEquals("PENDING", it?.state); assertEquals("Recebemos seu pedido.", it?.body) }
     }
 

@@ -265,7 +265,8 @@ class RoomCustomerRepository(private val db: AppDatabase) : CustomerRepository {
         val openOrdersKept = ordersDao.openOrdersForClient(clientId).size
 
         // Limpa outbox e remove menus ANTES de apagar conversation_sessions para preservar a união de conversas.
-        customers.clearFinishedOutboxBodiesForClient(clientId)
+        // Com [conversa], quem chama é o turno do robô, que segura a trava dos envios: o que está "em envio" parou antes dele.
+        customers.clearFinishedOutboxBodiesForClient(clientId, paradas = conversa != null)
         customers.deleteMenusForClient(clientId)
         customers.deleteSessionsForClient(clientId)
 

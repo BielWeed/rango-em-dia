@@ -190,8 +190,10 @@ private suspend fun devolverConversa(db: AppDatabase, id: String, de: String, pa
     val sessao = dao.conversation(id)
     val dono = para.takeIf { conversa.blocked || dao.bindingsForClient(para).none { it.conversationId != id } }
     dao.cancelPendingOutboxExceptHumanNotices(id)
+    // Bloqueada, nada sai por ela: o que ficou "em envio" é de um aplicativo que morreu no meio.
+    if (conversa.blocked) db.adegaCustomers().cancelClaimedOutbox(id)
     // Enquanto a conversa ainda é de [de]: a limpeza geral de quem apaga acha as linhas por ele.
-    db.adegaCustomers().clearFinishedOutboxBodiesForClient(de)
+    db.adegaCustomers().clearFinishedOutboxBodiesForClient(de, paradas = true)
     dao.deleteConversation(id)
     db.menus().delete(id)
     val espera = dono != null && sessao?.step == OrderStep.HANDOFF.name

@@ -1105,6 +1105,19 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, say("oi")); assertFalse("c-lucas" == db.dao().messagingBinding(chat)?.clientId)
     }
 
+    /** O aplicativo morreu no meio de uma resposta, dias antes: ela não sai de novo, o texto some, e o eco dela no mesmo retrato não vira fala da casa. */
+    @Test
+    fun `erasing clears an old answer that died halfway without sending anything again`() = runBlocking<Unit> {
+        seedCasaDaPraca(); val texto = "Vamos entregar na *Rua das Flores, 120*. Está certo?"
+        db.dao().enqueue(OutboxEntity("reply:velha", chat, texto, "reply:velha", state = "UNCERTAIN", attempts = 1))
+        assertEquals(SendResult.Sent, say("apagar")); val antes = fake.sent.size; now += 3_000L
+        assertEquals(SendResult.Sent, processor().process(batch(event(texto, time = now - 60_000L, own = true), event("1", time = now))))
+        assertEquals("uma resposta só", antes + 1, fake.sent.size); assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("Apagamos seu nome"))
+        db.dao().outboxMessage("reply:velha").let { assertEquals("", it?.body); assertEquals("UNCERTAIN", it?.state) }
+        assertEquals(SendResult.Sent, say("oi")); assertEquals(antes + 2, fake.sent.size); assertTrue(fake.sent.none { it.second.isBlank() })
+        assertEquals("UNCERTAIN", db.dao().outboxMessage("reply:velha")?.state)
+    }
+
     /** O João continua com a comida em preparo: desbloqueada a conversa dele, "Meu pedido" acha o pedido, sem nascer outro cadastro. */
     @Test
     fun `after somebody else erases, the owner of the order asks for it and finds it`() = runBlocking<Unit> {

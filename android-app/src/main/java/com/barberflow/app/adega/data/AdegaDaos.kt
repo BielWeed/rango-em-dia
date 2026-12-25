@@ -348,8 +348,11 @@ interface AdegaCustomerDao {
 
     /**
      * APAGAR: texto das mensagens já encerradas (SENT/FAILED/CANCELLED) e dos avisos manuais
-     * registrados pelo dono (MANUAL_NOTIFY) some; PENDING (a resposta do próprio APAGAR) e
-     * UNCERTAIN (em envio) ficam. A chave da confirmação e a do comprovante terminam com o id do pedido, e ele
+     * registrados pelo dono (MANUAL_NOTIFY) some; PENDING (a resposta do próprio APAGAR) fica.
+     * UNCERTAIN (em envio) só entra com [paradas], que vale apenas para quem segura a trava dos turnos
+     * (`DataMaintenanceLock`): aí nenhum envio está em curso, e a linha é de um aplicativo que morreu no meio e não sai mais.
+     * O estado dela não muda: a casa segue vendo que há resposta a conferir.
+     * A chave da confirmação e a do comprovante terminam com o id do pedido, e ele
      * ligaria esta conversa ao pedido já sem nome: trocadas por uma chave própria da linha, com o mesmo começo.
      */
     @Query(
@@ -357,12 +360,16 @@ interface AdegaCustomerDao {
             "WHEN deduplicationKey LIKE 'confirm:%' AND instr(deduplicationKey, '|o:') > 0 THEN 'confirm:erased:' || id " +
             "WHEN substr(deduplicationKey, 1, length(id) + 3) = id || '|p:' THEN id " +
             "ELSE deduplicationKey END " +
-            "WHERE state IN ('SENT', 'FAILED', 'CANCELLED', 'MANUAL_NOTIFY') " +
+            "WHERE (state IN ('SENT', 'FAILED', 'CANCELLED', 'MANUAL_NOTIFY') OR (:paradas AND state = 'UNCERTAIN')) " +
             "AND (body != '' OR instr(deduplicationKey, '|o:') > 0 OR instr(deduplicationKey, '|p:') > 0) " +
             "AND (conversationId IN (SELECT conversationId FROM messaging_bindings WHERE clientId = :clientId) " +
             "OR conversationId IN (SELECT conversationId FROM conversation_sessions WHERE clientId = :clientId))",
     )
-    suspend fun clearFinishedOutboxBodiesForClient(clientId: String): Int
+    suspend fun clearFinishedOutboxBodiesForClient(clientId: String, paradas: Boolean): Int
+
+    /** O que ficou "em envio" na conversa não sai mais. Só para conversa bloqueada: `ConversationBindings.deliverIfCurrent` já recusa a entrega nela. */
+    @Query("UPDATE outbox SET state='CANCELLED' WHERE conversationId = :conversationId AND state = 'UNCERTAIN'")
+    suspend fun cancelClaimedOutbox(conversationId: String): Int
 
     @Query(
         "DELETE FROM conversation_menus " +

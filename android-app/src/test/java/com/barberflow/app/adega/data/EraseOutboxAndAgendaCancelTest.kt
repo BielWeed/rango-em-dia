@@ -66,6 +66,27 @@ class EraseOutboxAndAgendaCancelTest {
         assertEquals("Pedido de Joao Teste", outbox("other").body)
     }
 
+    /** O cliente pede pelo turno do robô, e o que ficou "em envio" antes dele é de um aplicativo que morreu: não sai mais, e o texto não pode ficar. */
+    @Test
+    fun `the client erasing by the robot also clears the text of a sending that died halfway, and the house still sees it`() = runBlocking {
+        seed()
+        put("reply:1", chatMaria, "UNCERTAIN", key = "confirm:1|o:pedido-7")
+        put("reply:2", chatMaria, "UNCERTAIN", key = "reply:2|p:pedido-7", body = "")
+        put("pending", chatMaria, "PENDING", body = "Seus dados foram apagados.")
+        put("other", chatJoao, "UNCERTAIN", key = "confirm:3|o:pedido-1", body = "Pedido de Joao Teste")
+        val doJoao = outbox("other"); val resposta = outbox("pending")
+
+        repeat(2) {
+            RoomCustomerRepository(db).eraseClient("cli-maria", 5_000L + it, chatMaria)
+
+            outbox("reply:1").let { linha -> assertEquals("UNCERTAIN", linha.state); assertEquals("", linha.body); assertEquals("confirm:erased:reply:1", linha.deduplicationKey) }
+            outbox("reply:2").let { linha -> assertEquals("UNCERTAIN", linha.state); assertEquals("reply:2", linha.deduplicationKey) }
+            assertEquals(resposta, outbox("pending")); assertEquals("outro cliente não muda", doJoao, outbox("other"))
+        }
+        assertEquals("a linha limpa nunca volta para a fila de envio", 0, db.dao().claimOutbox("reply:1", 9_000L))
+        assertEquals("a casa ainda confere", 3, db.dao().acknowledgeUncertainOutbox())
+    }
+
     @Test
     fun `erase cuts the link between the conversation and its order in finished messages`() = runBlocking {
         seed()
