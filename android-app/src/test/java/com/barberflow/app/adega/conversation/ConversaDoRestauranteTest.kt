@@ -1328,6 +1328,12 @@ class ConversaDoRestauranteTest {
             "quero meu troco", "quero meu troco de volta", "preciso do meu troco", "e o troco?", "e o meu troco?", "falta meu troco", "tô sem meu troco", "manda meu troco no pix", "não voltou com o troco", "ele não voltou com o troco",
             "o rapaz foi buscar troco e não voltou", "paguei 50 e ele não voltou com o troco", "cadê o troco?", "e o troco", "paguei 2 marmitas, e o troco?", "ele deixou 2 marmitas, e o troco nada", "fiquei sem troco", "ele falou que não tem troco", "troco", "passei o cartão e foi duas vezes", "o pix foi descontado duas vezes",
             "o cachorro comeu a marmita", "o cachorro do vizinho comeu a marmita toda", "meu filho não comeu a marmita toda, tava fria", "a marmita nem matou a fome", "o entregador perguntou o endereço e foi embora com a marmita",
+            "quando o entregador traz o troco?", "o rapaz leva o troco hoje ainda?", "vocês trazem o troco amanhã?",
+            // A compra na mesma mensagem não cala o troco que faltou.
+            "ele saiu sem dar troco e quero mais uma marmita", "fiquei sem troco, quero uma marmita", "o troco sumiu, quero uma marmita no lugar", "sem troco de novo, quero outra marmita", "manda mais uma marmita, desconta o troco",
+            "chegou uma marmita sem troco", "veio 2 marmitas sem troco", "entregaram uma marmita sem troco", "Quero uma marmita, e o troco?", "deixa meu troco com o porteiro",
+            // Elogio com outra coisa junto não é só elogio.
+            "a gente devorou a marmita e a coca ficou com o entregador", "a marmita rendeu e o entregador quebrou meu vaso", "a marmita deu pra dois mas pedi pra quatro", "meu filho comeu a marmita toda, só que o entregador foi embora com a sacola",
             "manda talher", "manda sachê", "manda mais um talher", "manda 2 talher", "uai, ocês pode mandar um guardanapo a mais e uma colher? aqui num tem nada",
         )) for ((casa, p) in recemEntregueEmQualquerCasa(passo)) chamouACasa("$casa $passo $fala", p.diz(fala))
     }
@@ -1363,7 +1369,7 @@ class ConversaDoRestauranteTest {
             "vocês me devem 10 reais", "troco veio errado", "o troco veio a menos", "cadê meu troco", "cadê o meu troco?", "levou o troco", "o pix saiu duas vezes da minha conta", "o valor foi duas vezes",
         )) assertTrue(fala, cobraDinheiro(normalizeCommand(fala)))
         for (fala in listOf(
-            "leva troco pra 100", "levou troco?", "ele levou o troco pra 100?", "ele levou o troco?", "tem troco?", "o entregador tem troco?", "preciso de troco pra 100", "não precisa de troco", "nao precisa levar troco", "faltou o troco pra 100", "faltou o troco, é pra 100", "troco errado, é pra 50", "coloquei o troco errado", "esqueceu o troco", "cadê o troco", "faltou troco", "meu troco é pra 50", "quanto é meu troco?",
+            "leva troco pra 100", "levou troco?", "ele levou o troco pra 100?", "ele levou o troco?", "tem troco?", "o entregador tem troco?", "preciso de troco pra 100", "não precisa de troco", "nao precisa levar troco", "faltou o troco pra 100", "faltou o troco, é pra 100", "troco errado, é pra 50", "deixa meu troco com o porteiro", "meu troco é de 100", "não esquece meu troco", "meu troco pode ser no pix", "não quero meu troco", "quero mudar meu troco", "metade no pix e metade em dinheiro, meu troco é de 100", "coloquei o troco errado", "esqueceu o troco", "cadê o troco", "faltou troco", "meu troco é pra 50", "quanto é meu troco?",
             "não tenho troco", "da outra vez ele não tinha troco", "nao tem troco pra 50?", "quanto eu tô devendo", "esqueci de pedir troco", "sem troco", "estou esperando o troco", "o pix foi", "o pix saiu agora", "paguei em 2x",
         )) assertFalse(fala, cobraDinheiro(normalizeCommand(fala)))
         chamouACasa("primeira conversa", Papo("12:00").diz("ele levou meu troco"))
@@ -1376,7 +1382,11 @@ class ConversaDoRestauranteTest {
             for (fala in listOf("troco errado, é pra 500", "faltou o troco, é pra 500", "coloquei o troco errado", "esqueceu o troco", "cadê o troco", "faltou troco")) {
                 val p = abre().diz(fala); assertEquals("$tela $fala: ${p.fala}", OrderStep.PEDIDO, p.s.step); assertTrue("$tela $fala", p.d.effects.isEmpty())
             }
-            for (fala in listOf("ele levou meu troco", "cadê meu troco", "vocês me devem 5 reais", "faltou troco ontem", "da outra vez esqueceram o troco")) chamouACasa("$tela $fala", abre().diz(fala))
+            for (fala in listOf("ele levou meu troco", "cadê meu troco", "vocês me devem 5 reais", "faltou troco ontem", "da outra vez esqueceram o troco", "quero meu troco", "preciso do meu troco", "falta meu troco", "tô sem meu troco")) chamouACasa("$tela $fala", abre().diz(fala))
+            // Recado sobre o troco deste pedido não é cobrança.
+            for (fala in listOf("deixa meu troco com o porteiro", "meu troco é de 100", "não esquece meu troco", "meu troco pode ser no pix")) {
+                val p = abre().diz(fala); assertEquals("$tela $fala: ${p.fala}", OrderStep.PEDIDO, p.s.step); assertTrue("$tela $fala", p.d.effects.isEmpty())
+            }
             val p = abre().diz("ele não trouxe troco ontem, manda troco pra 500"); chamouACasa(tela, p)
             assertEquals(tela, "O troco não ficou anotado: confira antes de confirmar o pedido.\n\n" + TextosDaCasa.PESSOA, p.fala); assertTrue(tela, p.s.pedido.montagem.carrinho.isNotEmpty())
         }

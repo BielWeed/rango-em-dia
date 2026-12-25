@@ -527,13 +527,17 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (falaDoTroco(dito) && !compraFalandoDoTroco(dito, loja)) return true
         if (!ehRecado(VOCATIVO.replace(COMECA_SAUDANDO.replace(dito, ""), " ").trim()) || SO_A_OPCAO.matches(dito) || NAO_OBRIGADO.matches(dito) || SEM_RECADO.matches(dito)) return false
         if (!deQuemVaiComprar(dito, loja) || soPedeTalher(dito, loja)) return true
-        val (relato, resto) = dito.split(CADA_FRASE).partition { contaOQueHouve(comoMarmita(it, loja)) }
+        val soElogia = !elogiaEContaMais(comoMarmita(dito, loja))
+        val (relato, resto) = dito.split(CADA_FRASE).partition { contaOQueHouve(comoMarmita(it, loja), soElogia) }
         return relato.isNotEmpty() && resto.none { deQuemVaiComprar(it, loja) && (!MOTIVO_FRACO.containsMatchIn(it) || '?' in it || FALA_DO_QUE_VENDE.containsMatchIn(comoMarmita(it, loja))) }
     }
 
-    /** "Quero uma marmita, não precisa de troco" é pedido novo. "Paguei 2 marmitas, e o troco?" não. */
-    private fun compraFalandoDoTroco(dito: String, loja: LojaNoTurno): Boolean = comoMarmita(TROCO_DITO_NO_PEDIDO.replace(dito, " "), loja).split(CADA_FRASE)
-        .any { !falaDoTroco(it) && PEDIDO_NOVO.containsMatchIn(it) && !JA_COMPROU.containsMatchIn(it) && !contaOQueHouve(it) }
+    /** "Quero uma marmita, não precisa de troco" é pedido novo. Se ainda sobra troco na mensagem, é o que faltou, e a compra junto não cala isso. */
+    private fun compraFalandoDoTroco(dito: String, loja: LojaNoTurno): Boolean {
+        val semOTroco = TROCO_DITO_NO_PEDIDO.replace(dito, " ")
+        return !TROCO.containsMatchIn(semOTroco) &&
+            comoMarmita(semOTroco, loja).split(CADA_FRASE).any { PEDIDO_NOVO.containsMatchIn(it) && !JA_COMPROU.containsMatchIn(it) && !contaOQueHouve(it) }
+    }
 
     /** "Manda 2 talher" é o que faltou na entrega. "Manda mais duas com talher" é compra. */
     private fun soPedeTalher(dito: String, loja: LojaNoTurno): Boolean {
@@ -1608,6 +1612,10 @@ private val ELOGIO_CONTADO = Regex(
     "($QUEM_COMEU)( \\w+){0,3} ((devor|rasp)(ou|aram)|repet(iu|iram)|lamb(eu|eram)|vici(ou|aram)|com(eu|eram) (tudo|tod[oa]s?|duas|dois|((a|as|o|os) )?\\w+ (tod[oa]s?|inteir[oa]s?)))\\b" +
         "|\\b((surpreend|rend)(eu|eram)|(arras|conquist)(ou|aram)|caprich(ou|aram)|matou (a |minha |nossa |aquela )?fome|deu (pra|para) (dois|duas|tres|quatro|todos?|todo mundo|a familia|\\d+)|acab(ou|aram) em \\w+ minutos?|melhor d[ao])\\b",
 )
+/** "Comeu tudo, mas veio fria", "rendeu e o entregador quebrou o vaso": o elogio não esconde o resto da mensagem. */
+private val ELOGIO_E_MAIS = Regex("\\b(mas|so que|porem|pedi|entregador\\w*|motoboy)\\b")
+private fun elogiaEContaMais(mensagem: String): Boolean =
+    ELOGIO_CONTADO.find(mensagem)?.let { ELOGIO_E_MAIS.containsMatchIn(mensagem) || " e " in mensagem.substring(it.range.last + 1) } == true
 /** Quem escolhe, indica ou pergunta ainda vai comprar. Se foi o entregador, é relato. */
 private val ESCOLHE_OU_INDICA = Regex("\\b((prefer|suger)(iu|iram)|escolh(eu|eram)|resolv(eu|eram)|(indic|recomend|pergunt|lembr)(ou|aram)|fal(ou|aram) (d[aeo]s?|que (voces|vcs)))\\b")
 private val QUEM_ENTREGA = Regex("\\b(entregador\\w*|motoboy|motoqueiro|rapaz|moc[oa]|menin[oa] da entrega|porteir[oa])\\b")
@@ -1618,9 +1626,9 @@ private val AINDA_COMPRA = Regex(
     "\\b(mais (uma?|dois|duas|tres|\\d+)(?! (vez|minuto|hora|dia))|outr[oa]s? (igual|marmitas?|pedido)|quer|querem|querendo|quiser|pedindo|vontade|afim|compr\\w+|cardapio|menu|com (muita )?fome|(pra|para) comer|aceita\\w*|qua(l|is)|quanto|que horas|vende\\w*|entregam|fazem|trabalham)\\b|\\b(posso|pode|podem|da pra|da para) (pag|ped|entreg|retir|busc|faz)\\w*" +
         "|\\b(deu|bateu|apertou) (\\w+ )?(fome|saudades?)\\b|\\bped(iu|iram) (uma?|dois|duas|tres|\\d+|mais|outr[oa]s?)\\b",
 )
-/** Conta o que houve, sem perguntar nem comprar na mesma frase. */
-private fun contaOQueHouve(frase: String): Boolean = listOf(ALGUEM_FEZ, COMO_ESTA_O_DELE, HORAS_E_NADA).any { it.containsMatchIn(frase) } && '?' !in frase && !ehPergunta(frase) &&
-    (DIZ_NAO.containsMatchIn(frase) || (!DEU_CERTO.containsMatchIn(frase) && !ELOGIO_CONTADO.containsMatchIn(frase))) &&
+/** Conta o que houve, sem perguntar nem comprar na mesma frase. [soElogia]: a mensagem inteira não traz nada além do elogio. */
+private fun contaOQueHouve(frase: String, soElogia: Boolean = true): Boolean = listOf(ALGUEM_FEZ, COMO_ESTA_O_DELE, HORAS_E_NADA).any { it.containsMatchIn(frase) } && '?' !in frase && !ehPergunta(frase) &&
+    (DIZ_NAO.containsMatchIn(frase) || (!DEU_CERTO.containsMatchIn(frase) && !(soElogia && ELOGIO_CONTADO.containsMatchIn(frase)))) &&
     (QUEM_ENTREGA.containsMatchIn(frase) || !ESCOLHE_OU_INDICA.containsMatchIn(frase)) && listOf(MUDOU_NA_CASA, AINDA_COMPRA, QUER, PEDIR).none { it.containsMatchIn(frase) }
 private val VOCATIVO = Regex("\\b(com (voces|vcs)|pessoal|gente|galera|moca|moco)\\b")
 /** Nenhuma palavra traz assunto sozinha. Juntas podem trazer: ver [juntasDizemAlgo]. */
@@ -1794,19 +1802,19 @@ private val TROCO_QUE_NAO_VOLTOU = Regex(
         "|\\bnao (\\w+ )?(deu|deram|devolv(eu|eram)|troux(e|eram)|mand(ou|aram)|deix(ou|aram)|entreg(ou|aram)|volt(ou|aram)|veio)( com)?( (o|meu|o meu))? troco\\b(?! (pra|para)\\b)" +
         "|\\b(me|nos) (devendo|devem?|deveu) ((o |um |uns |uma )?(troco|dinheiro|valor)|(r\\$ ?)?\\d)",
 )
-/** "Quero meu troco" cobra. "Quanto é meu troco?" e "traz meu troco" ainda são do pedido. */
-private val MEU_TROCO = Regex("\\bmeu troco\\b")
-private val MEU_TROCO_DO_PEDIDO = Regex("\\b(lev(a|ar|em|e)|tra(z|zer|ga|gam)|errei|mud(a|ar|ei)|qual|quanto)( \\w+){0,2} meu troco\\b")
+/** "Quero meu troco" cobra. "Deixa meu troco com o porteiro", "traz meu troco" e "quanto é meu troco?" ainda são do pedido. */
+private val COBRA_O_TROCO = Regex("(?<!nao )\\b(cade|kd|quero|queria|preciso d[eo]|falt\\w+|sem|devolv\\w+|mand\\w+)( o)? meu troco\\b")
 /** Com um pedido em montagem, isto é quem está comprando corrigindo o troco. Só é cobrança se contar de outra vez. */
 private val TROCO_TALVEZ = Regex("\\b(falt(ou|ando|aram)|cade|kd|esquec(eu|eram)( d[eo])?)( o)? troco\\b|\\btroco (\\w+ )?(\\w+ )?(errado|a menos|faltando|incompleto)\\b")
 private val DE_OUTRA_VEZ = Regex("\\b(ontem|anteontem|outra vez|ultima vez|outro dia|semana passada|mes passado|veio|vieram)\\b")
 private const val VALOR_DITO = "(?:r\\$ ?)?(?:\\d{1,4}(?![\\d-])|dez|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|duzentos|quinhentos|mil|(?:uma )?nota)"
 /** "Troco pra 100", "troco errado, é pra 50": o valor que ele vai dar ao entregador. */
 private val TROCO_PRA_QUANTO = Regex("\\btroco\\b[^.!?]{0,30}?\\b(?:pra|para|p)\\b/? ?$VALOR_DITO")
-/** "Tem troco?", "vocês levam troco": ainda vai comprar. */
-private val TROCO_DE_QUEM_COMPRA = Regex("(?<!nao )\\b(tem|lev(a|am|ar|e|em)|tra(z|zem|ga|gam))( (o|um|algum))? troco\\b")
-private val TROCO_DITO_NO_PEDIDO = Regex("\\b(sem|com|(nao )?precis(o|a) de|nao quero) troco\\b")
-private val JA_COMPROU = Regex("\\b(paguei|pagamos|dei|comprei|compramos|pedi|pedimos|recebi|recebemos)\\b")
+/** "Tem troco?", "vocês levam troco": ainda vai comprar. "Traz o troco" é o que ficou para voltar. */
+private val TROCO_DE_QUEM_COMPRA = Regex("(?<!nao )\\b(tem|lev(a|am|ar|e|em)|tra(z|zem|ga|gam))( (um|algum))? troco\\b")
+/** "Sem troco" que se pede. "Fiquei sem troco" e "sem troco de novo" é o que faltou. */
+private val TROCO_DITO_NO_PEDIDO = Regex("(?<!\\b(?:fiquei|ficamos|ficou|saiu|foi|veio|chegou|dar) )\\b(sem|com|(nao )?precis(o|a) de|nao quero) troco\\b(?! de novo\\b)")
+private val JA_COMPROU = Regex("\\b(paguei|pagamos|dei|comprei|compramos|pedi|pedimos|recebi|recebemos|cheg(ou|aram)|veio|vieram|entreg(ou|aram)|comi|comemos)\\b")
 /** Só depois da entrega: aí o troco sem valor já é o que não voltou. */
 internal fun falaDoTroco(normalizado: String): Boolean = TROCO.containsMatchIn(normalizado) && listOf(TROCO_PRA_QUANTO, TROCO_DE_QUEM_COMPRA).none { it.containsMatchIn(normalizado) }
 private val TROCO = Regex("\\btroco\\b")
@@ -1828,7 +1836,7 @@ private const val DOBRADO = "dobrad[oa]|duplicad[oa]|(em |o )?dobro|em duplicida
 
 /** "Cadê meu Pix de volta?", "o Pix caiu?": só a casa olha o banco. Passa na frente de qualquer pergunta, como a alergia. */
 internal fun cobraDinheiro(normalizado: String): Boolean = listOf(DINHEIRO_DE_VOLTA, COBRANCA_ERRADA, TROCO_QUE_NAO_VOLTOU).any { it.containsMatchIn(normalizado) } ||
-    (MEU_TROCO.containsMatchIn(normalizado) && listOf(MEU_TROCO_DO_PEDIDO, TROCO_PRA_QUANTO).none { it.containsMatchIn(normalizado) }) || (TROCO_TALVEZ.containsMatchIn(normalizado) && DE_OUTRA_VEZ.containsMatchIn(normalizado))
+    (COBRA_O_TROCO.containsMatchIn(normalizado) && !TROCO_PRA_QUANTO.containsMatchIn(normalizado)) || (TROCO_TALVEZ.containsMatchIn(normalizado) && DE_OUTRA_VEZ.containsMatchIn(normalizado))
 
 private val DEVOLVER = Regex("\\b(estorn|reembols|devolv)\\w*")
 
