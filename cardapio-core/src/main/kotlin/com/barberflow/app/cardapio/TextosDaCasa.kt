@@ -133,6 +133,10 @@ object TextosDaCasa {
         return "*Chave Pix " + (if (quais.size == 1) "do pedido ${quais.single()}" else "dos pedidos ${quais.dropLast(1).joinToString(", ")} e ${quais.last()}") + ":* ${chave.trim()}"
     }
 
+    /** "Já paguei" no meio de outro pedido. [numero] nulo: há mais de um no Pix. */
+    fun avisouDoPix(numero: Int?, naObservacao: Boolean) = "Avisei a casa para conferir o Pix${numero?.let { " do pedido #$it" }.orEmpty()}." +
+        if (naObservacao) " Isso não entrou na observação deste pedido." else ""
+
     const val CASA_CONFERE_O_PIX = "Avisei a casa. Quem confere o Pix é ela."
 
     fun localizacaoDoPedido(numero: Int) = "Recebi sua localização para o pedido #$numero. A casa vai ver por aqui."

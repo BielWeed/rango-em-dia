@@ -666,10 +666,13 @@ class ConversaDoRestauranteTest {
             val com = em(OrderStep.MAIN_MENU, PaymentMethod.PIX).diz("cadê?", fala); val sem = em(OrderStep.MAIN_MENU, PaymentMethod.PIX).diz("oi", fala)
             assertEquals("menu: $fala", sem.fala, com.fala); assertEquals("menu: $fala", sem.s.step, com.s.step)
         }
-        // Passadas 2 horas é outra conversa, e com outro pedido aberto o "ok" é dele.
+        // Passadas 2 horas é outra conversa. Com outro pedido aberto o "ok" é dele, se foi feito depois do recado; antes, é a resposta ao recado.
         assertTrue("1 Fazer pedido" in em(OrderStep.START, PaymentMethod.PIX, haMinutos = 121).diz("ok").fala.orEmpty())
         calou("confirmado, 2 horas", em(OrderStep.COMPLETE, PaymentMethod.PIX, haMinutos = 121).diz("ok"))
-        for (passo in listOf(OrderStep.START, OrderStep.COMPLETE)) calou("com outro aberto: $passo", em(passo, PaymentMethod.PIX).apply { abertos = depoisDoPedido().abertos.map { it.copy(id = "o15", orderNumber = 15) } }.diz("ok"))
+        for (passo in listOf(OrderStep.START, OrderStep.COMPLETE)) {
+            fun comOutro(depoisDoRecado: Long) = em(passo, PaymentMethod.PIX).apply { abertos = depoisDoPedido().abertos.map { it.copy(id = "o15", orderNumber = 15, createdAt = cancelado!!.cancelledAt!! + depoisDoRecado) } }.diz("ok")
+            calou("com outro aberto: $passo", comOutro(60_000L)); chamouACasa("recusado depois do outro: $passo", comOutro(-60_000L))
+        }
         // O último cancelado foi no cartão, mas há pouco houve outro no Pix.
         val dois = em(OrderStep.START, PaymentMethod.CARD).apply { pixCancelado = canceladoPelaCasa().cancelado!!.copy(id = "o13", orderNumber = 13) }.diz("ok, aguardo")
         chamouACasa("dois cancelados", dois); assertEquals(TextosDaCasa.recado(13), dois.fala)

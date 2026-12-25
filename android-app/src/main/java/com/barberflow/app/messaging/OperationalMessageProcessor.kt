@@ -11,8 +11,11 @@ import com.barberflow.app.adega.conversation.ProductionOrderEngine
 import com.barberflow.app.adega.conversation.RoomOrderSessionStore
 import com.barberflow.app.adega.conversation.normalizeCommand
 import com.barberflow.app.adega.conversation.parseMenuNumber
+import com.barberflow.app.adega.conversation.podeSerDoPixRecusado
 import com.barberflow.app.adega.conversation.queixaOuPagamento
+import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.domain.AttentionReason
+import com.barberflow.app.adega.domain.CANCELADO_AINDA_EH_ASSUNTO_MS
 import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.cardapio.TextosDaCasa
@@ -1959,9 +1962,13 @@ class OperationalMessageProcessor(
         val dao = db.dao()
         val id = binding.conversationId
         val porOlhar = linkedSetOf<AttentionReason>()
+        val pixRecusado = binding.clientId?.takeIf { sumiu }?.let { OrderStore(db).lastCancelledPixOrder(it, agora - CANCELADO_AINDA_EH_ASSUNTO_MS) }
         suspend fun avisa(event: OperationalEvent) {
             avisoDaMidiaNaEspera(event.mediaKind, binding.clientId, agora)?.let { porOlhar += it }
-            if (event.mediaKind == MediaKind.TEXT && queixaOuPagamento(normalizeCommand(event.body))) porOlhar += AttentionReason.HUMAN
+            if (event.mediaKind != MediaKind.TEXT) return
+            val dito = normalizeCommand(event.body)
+            // Antes do recado ele não podia estar respondendo a ele.
+            if (queixaOuPagamento(dito) || (event.timestamp >= recusadoEm && podeSerDoPixRecusado(dito, pixRecusado, agora))) porOlhar += AttentionReason.HUMAN
         }
         // O que o cliente disse antes do recado já teve a resposta da casa: o robô só responde o que vier depois. A alergia dita ali se anota, e
         // foto, queixa ou "já fiz o pix" avisam a casa: a conversa deixa de constar como esperando.

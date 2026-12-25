@@ -255,8 +255,11 @@ class OrderConversationCoordinator(
             !perguntaChegou(turn.conversationId, stored.state, minOf(turn.chegouEm ?: turn.now, turn.now))
 
         // "Manda a chave" de quem tem pedido no Pix: não é pedaço da rua, nem resposta à pergunta que ainda não saiu.
-        val chaveDoAberto = restaurante && turn.mediaKind == MediaKind.TEXT && pedeAChavePix(turn.body) &&
+        val temPixAberto = restaurante && turn.mediaKind == MediaKind.TEXT && (pedeAChavePix(turn.body) || avisaQuePagou(normalizeCommand(turn.body))) &&
             db.orders().openOrdersForClient(turn.clientId).any { it.paymentMethod == PaymentMethod.PIX.name && turn.now - it.createdAt < OpenOrderPolicy.OPEN_ORDER_WINDOW_MS }
+        val chaveDoAberto = temPixAberto && pedeAChavePix(turn.body)
+        // "Já paguei" também não: a casa é avisada do Pix do outro, e a tela de agora volta.
+        val pagouOAberto = temPixAberto && !chaveDoAberto
         // Com outro pedido por confirmar, ou guardado no Pix, a resposta traz a tela de volta, e segue como qualquer outra.
         val soAChave = chaveDoAberto && (stored == null || timedOut || !(faltaSoConfirmar(stored.state) || guardouNoPix(stored.state)))
 
@@ -335,7 +338,7 @@ class OrderConversationCoordinator(
             // (2-bis) O mesmo no pedido do restaurante: "Rua das Flores" e logo "120". Número também completa o endereço: a pergunta
             // seguinte ainda não chegou, ele não pode estar respondendo a ela.
             // "Rua das Flores" e logo "manda a chave": a frase que só pede a chave nunca é pedaço do endereço nem da resposta anterior.
-            val pedeAChave = pedeAChavePix(normalized)
+            val pedeAChave = pedeAChavePix(normalized) || pagouOAberto
             val endereco = state.pedido.endereco
             if (state.step == OrderStep.PEDIDO && state.pedido.parte == Parte.CONFERE_ENDERECO && endereco != null && !pedeAChave &&
                 state.addressPromptOutboxId == pendingPrompt.id && !comandoGeral(normalized) && !desiste(normalized) && !cancelaOFeito(normalized) && !queixaDeOutroPedido(normalized)
@@ -393,7 +396,7 @@ class OrderConversationCoordinator(
             // (3) Entrada de texto não efetiva para o passo atual (incluindo opções numéricas de
             // ASK_AGE_18 e REVIEW enquanto o prompt ainda não saiu): mantém o prompt pendente sem contar erro.
             // Lista refeita ainda na fila: número NÃO escolhe item (vem da tela velha), então também é engolido aqui.
-            if (!juntou && !chaveDoAberto && !isEffectiveInputForStep(turn, state, turn.body, normalized, !perguntaPresa, pendingPrompt)) {
+            if (!juntou && !temPixAberto && !isEffectiveInputForStep(turn, state, turn.body, normalized, !perguntaPresa, pendingPrompt)) {
                 return@withTransaction InboundTurnResult(
                     duplicate = false,
                     reply = null,

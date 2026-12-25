@@ -1086,7 +1086,10 @@ class RestauranteWhatsAppTest {
             Triple("já fiz o pix", MediaKind.TEXT, AttentionReason.HUMAN),
             Triple("passei mal com a comida de vocês", MediaKind.TEXT, AttentionReason.HUMAN),
             Triple("📷 Foto", MediaKind.IMAGE, AttentionReason.MEDIA),
-            Triple("poxa", MediaKind.TEXT, null),
+            // O recado do Pix pede resposta: só o obrigado e o voto não dizem nada.
+            Triple("poxa", MediaKind.TEXT, AttentionReason.HUMAN),
+            Triple("ok, aguardo", MediaKind.TEXT, AttentionReason.HUMAN),
+            Triple("obrigado", MediaKind.TEXT, null),
         )
         for ((fala, tipo, motivo) in casos) {
             reachSummary(); say("1"); assertHouseCalled("manda talher por favor")
@@ -1099,8 +1102,9 @@ class RestauranteWhatsAppTest {
             assertEquals(fala, listOfNotNull(motivo), porOlhar())
             // O que ele escreveu não consta como visto: se a notificação voltar, o robô responde.
             now += 1_000L; val saiu = fake.sent.size
-            assertEquals(fala, SendResult.Sent, processor().process(batch(recado, depois)))
-            assertEquals(fala, saiu + 1, fake.sent.size)
+            val resultado = processor().process(batch(recado, depois))
+            if (motivo != null) assertEquals(fala, SendResult.Sent, resultado)
+            assertEquals(fala, if (motivo == null) saiu else saiu + 1, fake.sent.size)
             assertEquals("não avisa em dobro: $fala", listOfNotNull(motivo), porOlhar())
             say("0")
         }
@@ -1631,6 +1635,26 @@ class RestauranteWhatsAppTest {
             assertTrue(fala, isWaitingForStoreNow(db, chat))
             assertEquals(fala, "Rua das Palmeiras, 45", pedido().endereco); assertTrue(fala, pedido().montagem.carrinho.isNotEmpty())
         }
+    }
+
+    /** "Já paguei" logo depois da rua ou da observação fala do Pix do pedido que já está na casa. */
+    @Test
+    fun `saying the other order was paid is never glued to the address or the note and warns the house`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); say("1"); val naCasa = requireNotNull(db.orders().newestOrderForClient("c-lucas")); val numero = naCasa.orderNumber
+        db.orders().insertOrder(naCasa.copy(id = "o-entregue", orderNumber = numero + 1, status = "DELIVERED", createdAt = now - 5 * 86_400_000L))
+        now += 120_000L
+        reachCart(); repeat(8) { when (pedido().parte) { Parte.ENDERECO -> Unit; Parte.RESUMO -> say("4"); Parte.CONFERE_ENDERECO -> say("2"); else -> say("1") } }
+        assertEquals(Parte.ENDERECO, pedido().parte); avisos.clear()
+        fun motivos() = avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo }
+        baloes("Rua das Palmeiras, 45", "já paguei")
+        assertEquals("Rua das Palmeiras, 45", pedido().endereco); assertEquals(Parte.CONFERE_ENDERECO, pedido().parte); assertEquals(listOf(AttentionReason.PIX_RECEIPT), motivos())
+        var resposta = fake.sent.last().second; assertTrue(resposta, "Avisei a casa para conferir o Pix do pedido #$numero." in resposta && "Confira o endereço" in resposta)
+        repeat(4) { if (pedido().parte != Parte.RESUMO) say("1") }; assertEquals(Parte.RESUMO, pedido().parte); say("2"); assertEquals(Parte.OBSERVACAO, pedido().parte); avisos.clear()
+        baloes("sem cebola", "pix feito")
+        assertEquals("sem cebola", pedido().observacao); assertEquals(listOf(AttentionReason.PIX_RECEIPT), motivos())
+        resposta = fake.sent.last().second; assertTrue(resposta, "Avisei a casa para conferir o Pix do pedido #$numero." in resposta && "Observação: sem cebola" in resposta)
+        assertFalse(isWaitingForStoreNow(db, chat))
     }
 
     @Test
