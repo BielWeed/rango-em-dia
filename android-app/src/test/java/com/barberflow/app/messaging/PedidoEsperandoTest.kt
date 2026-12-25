@@ -104,6 +104,15 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
         }
     }
 
+    @Test fun `the reminder check forgets who saw an order that no longer waits`() = runBlocking {
+        val chegou = pede(); val id = allOrders().single().order.id
+        PedidoVisto.ver(context, id, chegou); PedidoVisto.ver(context, "recusado", chegou)
+        PedidoEsperando.conferir(context, db, chegou + 5 * 60_000L)
+        assertEquals(chegou, PedidoVisto.vistoEm(context, id)); assertNull(PedidoVisto.vistoEm(context, "recusado"))
+        PedidoEsperando.conferir(context, db, chegou + 12 * 3_600_000L + 1)
+        assertNull("depois de 12 horas não toca mais: a marca não serve para nada", PedidoVisto.vistoEm(context, id))
+    }
+
     @Test fun `the next ring is the first one still ahead`() {
         val min = 60_000L
         assertEquals(5 * min, PedidoEsperando.proximoToque(listOf(0L), 0L))

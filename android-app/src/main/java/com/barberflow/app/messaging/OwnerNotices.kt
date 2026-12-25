@@ -170,7 +170,7 @@ internal object OwnerNoticeDelivery {
         } else {
             emptyList()
         }
-        OrderAlerts(context).raise(
+        val saiu = OrderAlerts(context).raise(
             OrderNotice(
                 kind = kind,
                 orderId = order.id,
@@ -181,7 +181,10 @@ internal object OwnerNoticeDelivery {
                 soldOutItems = soldOutItems,
             ),
         )
-        if (kind == OrderNoticeKind.CREATED) PedidoEsperando.agendar(context, db, agora = order.createdAt)
+        if (kind == OrderNoticeKind.CREATED) {
+            if (saiu) PedidoVisto.tocou(context, listOf(order.id), mudo = celularMudo(context, OrderAlerts.CHANNEL_ID))
+            PedidoEsperando.agendar(context, db, agora = order.createdAt)
+        }
     }
 
     private suspend fun soldOutLabelsForOrder(db: AppDatabase, items: List<OrderItem>): List<String> {
@@ -212,6 +215,7 @@ internal object OwnerNoticeDelivery {
             StoreRequestThrottle(context).clear()
             BlindWindowNotice(context).clear()
             RobotWatchState(context).clearBlindWindow()
+            PedidoVisto.esquecerTudo(context)
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             for (active in manager.activeNotifications) {
                 if (active.id == StoreRequestAlerts.NOTIFICATION_ID ||
@@ -392,6 +396,9 @@ internal class OrderAlerts(
         const val CHANNEL_ID = "pedidos_adega"
         const val CHANNEL_NAME = "Pedidos da casa"
         const val NOTIFICATION_ID = 7106
+
+        /** O pedido de que fala o aviso com esta etiqueta, se for o de pedido novo. */
+        fun pedidoNovoDe(etiqueta: String?): String? = etiqueta?.takeIf { it.startsWith(NOVO) }?.removePrefix(NOVO)?.takeIf { it.isNotEmpty() }
 
         fun tagFor(notice: OrderNotice): String = when (notice.kind) {
             OrderNoticeKind.CREATED -> "$NOVO${notice.orderId}"

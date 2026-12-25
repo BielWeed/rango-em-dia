@@ -83,12 +83,16 @@ internal object PedidoEsperando {
     private fun marca(context: Context) = (context.applicationContext ?: context).getSharedPreferences("pedido_esperando", Context.MODE_PRIVATE)
 
     private fun tocar(context: Context, parados: List<OrderEntity>, agora: Long) {
-        if (OrderAlerts(context).lembrar(parados.size, (agora - parados.first().createdAt) / 60_000L)) marca(context).edit().putLong(ULTIMO, agora).apply()
+        if (!OrderAlerts(context).lembrar(parados.size, (agora - parados.first().createdAt) / 60_000L)) return
+        marca(context).edit().putLong(ULTIMO, agora).apply()
+        PedidoVisto.tocou(context, parados.map { it.id }, mudo = celularMudo(context, OrderAlerts.CHANNEL_ID), agora = agora)
     }
 
     /** O alarme tocou: avisa se ainda há pedido parado e marca o próximo. */
     suspend fun conferir(context: Context, db: AppDatabase, agora: Long = System.currentTimeMillis()) {
-        val parados = db.orders().waitingOrdersSince(agora - JANELA_MS).filter { agora - it.createdAt >= ESPERAS_MS.first() - FOLGA_MS }
+        val esperando = db.orders().waitingOrdersSince(agora - JANELA_MS)
+        PedidoVisto.podar(context, esperando.mapTo(HashSet()) { it.id }, agora)
+        val parados = esperando.filter { agora - it.createdAt >= ESPERAS_MS.first() - FOLGA_MS }
         if (parados.isNotEmpty()) tocar(context, parados, agora)
         agendar(context, db, agora)
     }
