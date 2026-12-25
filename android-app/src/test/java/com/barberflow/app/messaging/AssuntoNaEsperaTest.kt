@@ -241,6 +241,19 @@ class AssuntoNaEsperaTest : OwnerNoticeHarness() {
         assertNull(aviso.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.takeIf { "Lucas" in it || "alergia" in it })
     }
 
+    /** Com a comida já na mão dele, "e o troco?" é dinheiro que não voltou. Com o pedido ainda na casa, é de quem vai pagar. */
+    @Test fun `missing change rings as money only after the delivery`() {
+        chamaPeloTalher(); assertEquals(0, diz("e o troco?", depois = 4 * min).toques())
+        runBlocking { db.orders().updateOrder(requireNotNull(db.orders().order("p14")).copy(status = OrderStatus.DELIVERED.name, deliveredAt = agora)) }
+        assertEquals(1, diz("e o troco?", depois = 4 * min).toques()); assertTrue(titulos().toString(), "Lucas Teste falou de dinheiro" in titulos())
+    }
+
+    @Test fun `change of a delivery five hours ago does not ring`() {
+        pedido(14, OrderStatus.DELIVERED, haMinutos = 6 * 60)
+        runBlocking { db.orders().updateOrder(requireNotNull(db.orders().order("p14")).copy(deliveredAt = agora - 300 * min)) }
+        assertEquals(1, diz("falar com a casa").toques()); assertEquals(0, diz("e o troco?", depois = 4 * min).toques())
+    }
+
     @Test fun `the caption of a photo counts`() {
         chamaPeloTalher(); diz("📷 sou alérgica a camarão", depois = 4 * min, tipo = MediaKind.IMAGE_WITH_CAPTION)
         assertTrue(titulos().toString(), "Lucas Teste falou de alergia" in titulos())

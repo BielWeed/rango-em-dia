@@ -355,10 +355,11 @@ class OrderTurnRunner(
     internal suspend fun assuntosGraves(clientId: String?, texto: String, mediaKind: MediaKind, now: Long): List<AssuntoGrave> {
         if (restaurante == null || (mediaKind != MediaKind.TEXT && mediaKind != MediaKind.IMAGE_WITH_CAPTION)) return emptyList()
         val dito = normalizeCommand(if (mediaKind == MediaKind.TEXT) texto else semMarcaDeFoto(texto))
+        val entregue = clientId != null && orders.lastOrderForClient(clientId)?.let { entregueHaPouco(it.order, now) } == true
         // Sem o cardápio a conta é mais larga: só serve para não carregar a casa a cada "ok".
-        val largo = assuntosGraves(dito)
+        val largo = assuntosGraves(dito, entregue = entregue)
         val cardapio = if (largo.isEmpty() || clientId == null) null else restaurante.loja(clientId, now).casa.cardapio
-        return if (cardapio == null) largo else assuntosGraves(dito, cardapio)
+        return if (cardapio == null) largo else assuntosGraves(dito, cardapio, entregue)
     }
 
     /**

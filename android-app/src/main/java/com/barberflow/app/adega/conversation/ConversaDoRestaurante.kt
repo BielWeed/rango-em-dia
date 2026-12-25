@@ -744,11 +744,14 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun noPedido(s: OrderConversationState, input: OrderInput, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision {
         val escrito = input.text
-        // Na observação, quem conta que passou mal também chama a casa, e o que escreveu fica no recado: "sem cebola, da última vez me fez mal".
-        if (naObservacao(s) && adoeceu(normalizeCommand(escrito), loja.casa.cardapio)) return when {
-            !falaDoPixDeOutro(escrito, ctx) -> passouMalNaObservacao(s, escrito, loja)
-            // "Já paguei o outro, a de ontem me fez mal": guardado, a casa leria no papel que este já está pago. E o Pix do outro continua por conferir.
-            else -> pessoaSemAnotar(s, escrito, TextosDaCasa.PASSOU_MAL).comOPixDoOutro(escrito, ctx)
+        // Na observação, quem conta que passou mal ou que achou um bicho também chama a casa, e o que escreveu fica no recado: "sem cebola, da última vez me fez mal".
+        if (naObservacao(s)) {
+            val dito = normalizeCommand(escrito); val doente = adoeceu(dito, loja.casa.cardapio)
+            if (doente || comidaFezMal(dito, loja.casa.cardapio)) {
+                val fala = if (doente) TextosDaCasa.PASSOU_MAL else TextosDaCasa.PESSOA
+                // "Já paguei o outro, a de ontem me fez mal": guardado, a casa leria no papel que este já está pago. E o Pix do outro continua por conferir.
+                return if (falaDoPixDeOutro(escrito, ctx)) pessoaSemAnotar(s, escrito, fala).comOPixDoOutro(escrito, ctx) else passouMalNaObservacao(s, escrito, loja, fala)
+            }
         }
         // Antes de tudo: "manda a chave" iria para o papel da cozinha, e "a chave não chegou" pareceria queixa de outro pedido.
         if (ouveAChave(s) && !loja.acabou(s.pedido) && pedeAChavePix(escrito)) {
@@ -1001,9 +1004,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     /** Último pedido do cliente entregue há menos de 4 horas, sem cancelamento mais recente. */
     private fun entregueRecente(ctx: OrderTurnContext): Boolean {
         if (ctx.cancelado != null) return false
-        val ultimo = ctx.lastOrder?.order ?: return false
-        val entregueEm = ultimo.deliveredAt ?: return false
-        return ultimo.status == OrderStatus.DELIVERED && (ctx.now - entregueEm) in 0L until ENTREGUE_RECENTE_MS
+        return ctx.lastOrder?.order?.let { entregueHaPouco(it, ctx.now) } == true
     }
 
     // ---- Meu pedido, pessoa, apagar
@@ -1109,12 +1110,12 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun pessoaSemAnotar(s: OrderConversationState, escrito: String, fala: String = TextosDaCasa.PESSOA): OrderDecision.Reply =
         pessoa(s, if (escrito.trim() in s.pedido.observacao) fala else "$RECADO_NAO_ANOTADO ${fala.removePrefix("Certo! ")}")
 
-    /** Quem passou mal, com o pedido em montagem: chama a casa e guarda a frase no recado, como a alergia. Com uma ordem junto não guarda: a casa resolve. */
-    private fun passouMalNaObservacao(s: OrderConversationState, escrito: String, loja: LojaNoTurno): OrderDecision.Reply {
+    /** Quem passou mal, ou achou um bicho na comida, com o pedido em montagem: chama a casa e guarda a frase no recado, como a alergia. Com uma ordem junto não guarda: a casa resolve. */
+    private fun passouMalNaObservacao(s: OrderConversationState, escrito: String, loja: LojaNoTurno, fala: String): OrderDecision.Reply {
         val cardapio = loja.casa.cardapio
-        if (daUmaOrdem(s.pedido, escrito, cardapio)) return pessoaSemAnotar(s, escrito, TextosDaCasa.PASSOU_MAL)
-        val (pedido, avisos) = guardaSaude(s, escrito, loja, RECADO_CORTADO) { trecho -> normalizeCommand(trecho).let { adoeceu(it, cardapio) || falaDeAlergia(it, cardapio) } }
-        return pessoa(s.copy(pedido = pedido), (avisos + TextosDaCasa.PASSOU_MAL).joinToString("\n\n"))
+        if (daUmaOrdem(s.pedido, escrito, cardapio)) return pessoaSemAnotar(s, escrito, fala)
+        val (pedido, avisos) = guardaSaude(s, escrito, loja, RECADO_CORTADO) { trecho -> normalizeCommand(trecho).let { adoeceu(it, cardapio) || comidaFezMal(it, cardapio) || falaDeAlergia(it, cardapio) } }
+        return pessoa(s.copy(pedido = pedido), (avisos + fala).joinToString("\n\n"))
     }
 
     private fun apagar(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply = when {
@@ -1273,7 +1274,6 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private companion object {
         const val JANELA_FECHADA_MS = 60L * 60_000L
-        const val ENTREGUE_RECENTE_MS = 4 * 3_600_000L
         const val MAX_ERROS = 3
         const val MAX_PEDIDOS = 5
         const val MAX_DUVIDAS = 5
@@ -1832,11 +1832,15 @@ internal fun cobraDinheiro(normalizado: String): Boolean = listOf(DINHEIRO_DE_VO
 
 private val DEVOLVER = Regex("\\b(estorn|reembols|devolv)\\w*")
 
+/** Entregue há menos de 4 horas: a comida ainda é o assunto. */
+internal fun entregueHaPouco(o: Order, agora: Long): Boolean = o.status == OrderStatus.DELIVERED && o.deliveredAt?.let { agora - it in 0L until ENTREGUE_RECENTE_MS } == true
+private const val ENTREGUE_RECENTE_MS = 4 * 3_600_000L
+
 /**
  * Do que fala quem já está esperando a casa. Só estes cinco assuntos tocam de novo: na dúvida entre eles e o silêncio, toca. Quem passou mal
- * por causa da comida fala de uma coisa só, e não também de queixa.
+ * por causa da comida fala de uma coisa só, e não também de queixa. [entregue]: com a comida já na mão dele, "e o troco?" é dinheiro que faltou.
  */
-internal fun assuntosGraves(normalizado: String, cardapio: CardapioDaCasa? = null): List<AssuntoGrave> = buildList {
+internal fun assuntosGraves(normalizado: String, cardapio: CardapioDaCasa? = null, entregue: Boolean = false): List<AssuntoGrave> = buildList {
     if (falaDeAlergia(normalizado, cardapio)) add(AssuntoGrave.ALERGIA)
     val passouMal = passouMalNaEspera(normalizado)
     if (passouMal) add(AssuntoGrave.PASSOU_MAL)
@@ -1846,7 +1850,7 @@ internal fun assuntosGraves(normalizado: String, cardapio: CardapioDaCasa? = nul
     val naoRecebeu = NAO_CHEGOU.containsMatchIn(normalizado) && !PERGUNTA_DE_QUEM_VAI_COMPRAR.containsMatchIn(normalizado) && !PERGUNTA_DO_DIA.containsMatchIn(normalizado)
     val deDinheiro = cobraDinheiro(normalizado)
     if (!passouMal && (reclama(semDevolver) || queixaDoQueChegou(normalizado, cardapio) || (naoRecebeu && !deDinheiro) || queixaDoEntregador(normalizado))) add(AssuntoGrave.QUEIXA)
-    if (deDinheiro || DEVOLVER.containsMatchIn(normalizado) || PAGOU.containsMatchIn(normalizado)) add(AssuntoGrave.DINHEIRO)
+    if (deDinheiro || DEVOLVER.containsMatchIn(normalizado) || PAGOU.containsMatchIn(normalizado) || (entregue && falaDoTroco(normalizado))) add(AssuntoGrave.DINHEIRO)
 }
 
 /** "Veio errado", "faltou a bebida": a casa precisa saber, qualquer que seja a mensagem esperando para sair. */

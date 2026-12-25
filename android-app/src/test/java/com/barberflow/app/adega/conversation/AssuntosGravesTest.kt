@@ -24,7 +24,7 @@ class AssuntosGravesTest {
             ),
             CANCELAR to listOf("quero cancelar", "cancela meu pedido", "desisti, pode cancelar", "não quero mais o pedido", "cancela a coca"),
             QUEIXA to listOf("veio errado", "faltou a bebida", "não chegou ainda", "tinha um cabelo na comida", "chegou fria", "o entregador foi grosso", "cadê meu pedido?"),
-            DINHEIRO to listOf("devolve meu dinheiro", "quero reembolso", "cadê meu pix de volta?", "me cobraram duas vezes", "já fiz o pix"),
+            DINHEIRO to listOf("devolve meu dinheiro", "quero reembolso", "cadê meu pix de volta?", "me cobraram duas vezes", "já fiz o pix", "ele levou meu troco", "o pix saiu duas vezes", "cadê meu troco"),
         )) for (fala in falas) assertEquals(fala, listOf(assunto), de(fala))
     }
 
@@ -35,6 +35,13 @@ class AssuntosGravesTest {
         // Reação é passar mal além de alergia: quem já disse "sou alérgica" tem de tocar de novo.
         assertEquals(listOf(ALERGIA, PASSOU_MAL), de("tive uma reação alérgica"))
         assertEquals(listOf(QUEIXA, DINHEIRO), de("veio errado, devolve meu dinheiro"))
+    }
+
+    /** "E o troco?" só é dinheiro dele com o pedido já entregue. Antes disso é de quem ainda vai pagar. */
+    @Test fun trocoSoEDinheiroDepoisDeEntregue() {
+        assertEquals(emptyList<AssuntoGrave>(), de("e o troco?")); assertEquals(listOf(DINHEIRO), assuntosGraves(normalizeCommand("e o troco?"), entregue = true))
+        assertEquals("já era queixa", listOf(QUEIXA), de("faltou troco")); assertEquals(listOf(QUEIXA, DINHEIRO), assuntosGraves(normalizeCommand("faltou troco"), entregue = true))
+        for (fala in listOf("leva troco pra 100", "tem troco?", "ok, obrigada")) assertEquals(fala, emptyList<AssuntoGrave>(), assuntosGraves(normalizeCommand(fala), entregue = true))
     }
 
     @Test fun oRestoNaoToca() {
