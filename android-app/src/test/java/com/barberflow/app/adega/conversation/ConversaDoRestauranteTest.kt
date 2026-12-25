@@ -520,15 +520,18 @@ class ConversaDoRestauranteTest {
         }
     }
 
-    /** Saúde antes do dia: quem passou mal não lê "o pedido é para hoje", e a casa é chamada, na observação e no resumo. */
+    /** Saúde antes de tudo: quem passou mal chama a casa sempre, com ou sem dia, e na observação o que escreveu fica no pedido. */
     @Test fun quemPassouMalChamaACasaMesmoFalandoDeOutroDia() {
-        for (fala in listOf("amanhã eu vou ao médico, passei mal com a marmita", "recebi a marmita no sábado e passei mal", "a que recebi sexta me fez mal", "a marmita de ontem me fez mal, amanhã passo aí")) {
+        for (fala in listOf("amanhã eu vou ao médico, passei mal com a marmita", "recebi a marmita no sábado e passei mal", "a que recebi sexta me fez mal", "a marmita de ontem me fez mal, amanhã passo aí", "a marmita me fez mal", "sem cebola, da última vez a marmita me fez mal")) {
             val resumo = noResumoDaEntrega().diz(fala); assertEquals("resumo: $fala", TextosDaCasa.PESSOA, resumo.fala); chamouACasa("resumo: $fala", resumo)
-            val nota = noResumoDaEntrega().diz("2", fala); assertEquals("observação: $fala", TextosDaCasa.PESSOA, nota.fala); chamouACasa("observação: $fala", nota)
+            val nota = noResumoDaEntrega().diz("2", fala); assertEquals("observação: $fala", TextosDaCasa.PESSOA, nota.fala); assertEquals("fica no pedido", fala, nota.s.pedido.observacao); chamouACasa("observação: $fala", nota)
             val muitas = noResumoDaEntrega().diz("2", "entregar na sexta", "entregar na sexta", "entregar na sexta", "entregar na sexta", fala); assertEquals("depois do teto: $fala", TextosDaCasa.PESSOA, muitas.fala)
             val semTela = noResumoDaEntrega().diz("2").apply { naoSaiu = true }.diz(fala); assertEquals("a tela não saiu: $fala", TextosDaCasa.PESSOA, semTela.fala)
         }
         val pergunta = noResumoDaEntrega().diz("2", "passei mal com a marmita de ontem, vocês entregam no centro?"); assertEquals(TextosDaCasa.PESSOA, pergunta.fala); chamouACasa("com pergunta junto", pergunta)
+        val soma = noResumoDaEntrega().diz("2", "sem alface", "2", "a marmita me fez mal"); assertTrue(soma.s.pedido.observacao, "sem alface" in soma.s.pedido.observacao); assertTrue(soma.s.pedido.observacao, "me fez mal" in soma.s.pedido.observacao)
+        val troco = emDinheiroNoResumo().diz("2", "da última vez a marmita me fez mal, troco pra 100"); assertEquals(TextosDaCasa.PESSOA, troco.fala); assertEquals(10_000L, troco.s.pedido.trocoCents)
+        for (fala in listOf("camarão me faz mal", "sem pimenta que me faz mal")) noResumoDaEntrega().diz("2", fala).let { assertEquals(fala, it.s.pedido.observacao); assertTrue("$fala: ${it.fala}", it.fala != TextosDaCasa.PESSOA) }
     }
 
     /** Em qualquer tela a resposta é a mesma, sem prometer nada, e a pergunta de agora volta. Na observação, a frase é o próprio recado. */
