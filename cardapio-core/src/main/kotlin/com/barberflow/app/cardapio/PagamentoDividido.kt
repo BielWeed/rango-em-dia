@@ -71,13 +71,13 @@ private fun outrasFormas(trechos: List<List<String>>, escolhido: Pagamento): Set
 }.toSet()
 
 private fun chegaOuRecebe(palavra: String?): Boolean = palavra.orEmpty().let { it.startsWith("cheg") || it.startsWith("receb") || it.startsWith("entreg") }
-/** Começa em [i] o "na porta", "no portão", "ao receber", "na hora da entrega", "assim que chegar", "pro motoboy" ou "com o motoboy". "Na hora" só no fim: "na hora do almoço" é outra coisa. */
+/** Começa em [i] o "na porta", "no portão", "ao receber", "na hora da entrega", "assim que o motoboy chegar", "pro motoboy" ou "com o motoboy". "Na hora" só no fim: "na hora do almoço" é outra coisa. */
 private fun ehComOEntregador(palavras: List<String>, i: Int): Boolean {
     val depois = palavras.getOrNull(i + 1)
     val quem = if (palavras[i] == "com") palavras.getOrNull(if (depois == "o") i + 2 else i + 1) else if (depois == "o" && palavras[i] in TROCOU_POR) palavras.getOrNull(i + 2) else depois.takeIf { palavras[i] == "pro" || palavras[i] == "ao" }
     val naHora = depois == "hora" && (i + 1 == palavras.lastIndex || chegaOuRecebe(palavras.getOrNull(i + 3)))
     return (palavras[i] == "na" && (depois in NA_PORTA || naHora)) || (palavras[i] == "no" && (depois == "portao" || depois == "ato")) ||
-        (palavras[i] == "assim" && depois == "que" && chegaOuRecebe(palavras.getOrNull(i + 2))) || (palavras[i] == "ao" && chegaOuRecebe(depois)) || quem in ENTREGADOR
+        (palavras[i] == "assim" && depois == "que" && (i + 2..i + 5).any { chegaOuRecebe(palavras.getOrNull(it)) }) || (palavras[i] == "ao" && chegaOuRecebe(depois)) || quem in ENTREGADOR
 }
 private val ENTREGADOR = setOf("motoboy", "entregador", "motoqueiro", "boy")
 private val NA_PORTA = setOf("porta", "portaria", "chegada")
@@ -88,18 +88,36 @@ private val JA_FEZ = setOf("ja", "fiz", "fizemos", "feito", "foi")
 private val COMIDA_OU_LUGAR = palavrasDe("comida salada arroz feijao carne frango cima baixo frente tras fora dentro")
 private fun ehDaComida(palavras: List<String>, i: Int): Boolean = palavras.getOrNull(i + 1) in setOf("de", "da", "do") && palavras.getOrNull(i + 2) in COMIDA_OU_LUGAR
 
+/** "Já fiz o pagamento", "pagamento feito". "O pagamento da Maria não foi" ainda falta, e em "já fiz o meu e o pagamento da Maria é na entrega" o "fiz" é do outro. */
+private fun pagamentoFeito(palavras: List<String>, i: Int): Boolean = (i - 3..i + 3).any { palavras.getOrNull(it) in JA_FEZ } && "nao" !in palavras
+
+/** "O pagamento ainda não foi feito, vai ser na entrega": a vírgula separa quem falta pagar do lugar. */
+private fun faltaPagarNaPorta(trechos: List<List<String>>): Boolean = trechos.any { t -> "pagamento" in t && "nao" in t && t.any { it in JA_FEZ } } &&
+    trechos.any { t -> t.indices.any { ehNaPorta(t, it) || ehComOEntregador(t, it) } }
+
 /** Quem ainda vai pagar. "Paguei" e "já fiz o pagamento" não são; "o pagamento é na entrega" e "paguei a minha" são. */
 private fun aindaVaiPagar(palavras: List<String>, i: Int): Boolean = palavras[i] in COBRA ||
-    dizQuandoPaga(palavras, i) && (palavras[i] != "paguei" || (1..2).any { palavras.getOrNull(i + it).let { p -> p == "minha" || p == "meu" } }) && (palavras[i] != "pagamento" || palavras.none { it in JA_FEZ })
+    dizQuandoPaga(palavras, i) && (palavras[i] != "paguei" || (1..2).any { palavras.getOrNull(i + it).let { p -> p == "minha" || p == "meu" } }) && (palavras[i] != "pagamento" || !pagamentoFeito(palavras, i))
 
-private val DINHEIRO_DITO = Regex("[0-9]{1,5}(reais)?|dez|quinze|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem")
+private val DINHEIRO_DITO = Regex(
+    "[0-9]{1,5}(reais)?|dez|onze|doze|treze|quatorze|catorze|quinze|dez[ea]sseis|dez[ea]ssete|dezoito|dez[ea]nove|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|" +
+        "cem|cento|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos",
+)
+/** Só com "e" antes ou "reais" depois: "vinte e cinco", "cinco reais". "Deixa um na portaria" não é valor. */
+private val UNIDADE = palavrasDe("um dois tres quatro cinco seis sete oito nove")
+private val REAIS = setOf("reais", "real", "conto", "contos")
 /** "Apto 20 na entrega principal", "às 12 na portaria". */
 private val NUMERO_DE_OUTRA_COISA = setOf("apto", "ap", "apartamento", "casa", "bloco", "numero", "sala", "torre", "as")
 
 /** "20 na entrega", "falta 20 reais na entrega": o valor logo antes do lugar. */
 private fun valorAntes(palavras: List<String>, i: Int): Boolean {
-    val n = if (palavras.getOrNull(i - 1) in setOf("reais", "real", "conto", "contos")) i - 2 else i - 1
-    return DINHEIRO_DITO.matches(palavras.getOrNull(n).orEmpty()) && palavras.getOrNull(n - 1) !in NUMERO_DE_OUTRA_COISA
+    val emReais = palavras.getOrNull(i - 1) in REAIS
+    var n = if (emReais) i - 2 else i - 1
+    val unidade = palavras.getOrNull(n) in UNIDADE && (emReais || palavras.getOrNull(n - 1) == "e")
+    if (!unidade && !DINHEIRO_DITO.matches(palavras.getOrNull(n).orEmpty())) return false
+    // "Apto cento e vinte e cinco": quem diz o que é o número vem antes dele todo.
+    while (palavras.getOrNull(n - 1) == "e" && DINHEIRO_DITO.matches(palavras.getOrNull(n - 2).orEmpty())) n -= 2
+    return palavras.getOrNull(n - 1) !in NUMERO_DE_OUTRA_COISA
 }
 
 /**
@@ -143,7 +161,7 @@ fun pagamentoDividido(recado: String, escolhido: Pagamento?): Set<Pagamento> {
     val trechos = trechosDoPagamento(recado)
     val outras = outrasFormas(trechos, escolhido) + vale
     // A escolhida entra sempre: quem escolheu Pix já recebeu a chave, e o banco precisa ser conferido.
-    val naPorta = escolhido == Pagamento.PIX && trechos.any(::alguemPagaNaPorta)
+    val naPorta = escolhido == Pagamento.PIX && (trechos.any(::alguemPagaNaPorta) || faltaPagarNaPorta(trechos))
     return if (ditas.isEmpty() && outras.isEmpty() && !naPorta) emptySet() else ditas + outras + escolhido
 }
 

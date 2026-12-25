@@ -136,7 +136,8 @@ internal object OrderMessages {
         val changeFor = o.cashChangeForCents
         val changeDue = o.changeDueCents
         val collectLine = when (o.paymentMethod) {
-            PaymentMethod.PIX -> "R$ 0,00 (Pix — confirmar com a casa se caiu no banco)"
+            // O que o cliente escreveu pode falar de dinheiro de um jeito que [formasDivididas] não conhece: quem entrega lê antes de não cobrar.
+            PaymentMethod.PIX -> "R$ 0,00 (Pix — confirmar com a casa se caiu no banco${if (noteOf(o.observacao) == null) "" else ", e ler o que o cliente escreveu"})"
             PaymentMethod.CARD -> "*$total* na *maquininha*"
             PaymentMethod.CASH -> if (changeFor != null) "*$total* em *dinheiro*" else "*$total* em *dinheiro* (sem troco)"
         }

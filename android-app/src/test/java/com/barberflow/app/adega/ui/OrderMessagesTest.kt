@@ -525,6 +525,17 @@ class OrderMessagesTest {
         assertTrue(customer.contains("Deixe *1 casco* separado(s) para trocar na entrega."))
     }
 
+    /** A regra que lê o pagamento no recado não conhece toda frase: com recado, o entregador lê antes de não cobrar. */
+    @Test fun noPixComRecadoOEntregadorELembradoDeLer() {
+        val base = lucasOrder14()
+        fun texto(recado: String, forma: PaymentMethod = PaymentMethod.PIX) = OrderMessages.courierText(base.copy(order = base.order.copy(observacao = recado, paymentMethod = forma, cashChangeForCents = null)), withEmojis = true, zone = zone)
+        for (recado in listOf("sem cebola", "já paguei a minha, a Maria na entrega"))
+            assertTrue(texto(recado), "*Cobrar na entrega:* R$ 0,00 (Pix — confirmar com a casa se caiu no banco, e ler o que o cliente escreveu)" in texto(recado))
+        for (recado in listOf("", "  ")) assertTrue(texto(recado), "*Cobrar na entrega:* R$ 0,00 (Pix — confirmar com a casa se caiu no banco)" in texto(recado))
+        assertFalse("dividido, quem diz é a casa", "R$ 0,00" in texto("a Maria paga na entrega"))
+        for (forma in listOf(PaymentMethod.CARD, PaymentMethod.CASH)) assertFalse("ler o que o cliente" in texto("sem cebola", forma))
+    }
+
     /** A conta pronta ("levar R$ 8,10 de troco", "R$ 0,00") estaria errada, e o recado é a palavra do cliente: quanto cobrar, só a casa diz. */
     @Test
     fun `split payment sends the courier to ask the house in any payment method`() {
