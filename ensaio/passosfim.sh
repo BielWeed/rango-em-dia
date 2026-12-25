@@ -6,7 +6,7 @@ vejo() { if textos | grep -qF -- "$1"; then echo "  [OK] $2"; else echo "  [FALH
 echo "=== A: religa o robo com a chave do ensaio"; a install -r /tmp/ens/SO-ENSAIO10.apk | tail -1; sleep 3; abre
 vejo "O robô está desligado e não responde ninguém." "faixa do robo parado depois de restaurar"; foto parado18; toca "Ligar"; sleep 3; textos | cut -c1-120 | head -14; toca "Aceito"; sleep 2; sh input swipe 540 1700 540 500 200; sleep 1; toca "Ligar o robô agora"; sleep 4; abre; textos | grep -i "rob\|Ative" | cut -c1-120; vejo "Robô atendendo" "robo religado"
 echo "=== B: fecha ate depois de amanha e o dia chega"; DIA=$(sh date +%s); VOLTA=$(TZ=America/Sao_Paulo date -d "@$((DIA+2*86400))" +%d/%m)
-toca "Casa aberta"; tp "Escolher o dia da volta"; espera "Quando a casa volta"; toca "[^\"]*$VOLTA"; sleep 3; vejo "$VOLTA" "fechou ate $VOLTA"
+toca "Casa aberta"; tp "Escolher o dia da volta"; espera "Quando a casa volta"; toca "[^\"]*$VOLTA"; espera "Fechada, volta" 20; vejo "$VOLTA" "fechou ate $VOLTA"
 quem 80 "Volta Teste"; d "oi"; d "Lia"; tem "Estamos fechados agora" "fechada antes do dia"
 sh "date @$((DIA+2*86400))" > /dev/null; sh date; sleep 5; abre; textos | cut -c1-140 | head -12; foto diadavolta17; vejo 'text="Casa aberta"' "abriu sozinha no dia"
 quem 81 "Dia Teste"; d "oi"; d "Bia"; tem "O que vai ser hoje" "robo vende no dia da volta"
