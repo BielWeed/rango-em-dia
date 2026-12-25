@@ -22,8 +22,9 @@ internal class NoiteAteAgora(
  * que vence antes disso espera, não some. Depois do último, silêncio.
  *
  * Pedido visto e sem resposta pede um toque curto, um só: 15 minutos depois de chegar ou 10 depois de visto, o que for mais tarde. O curto
- * espera 10 minutos de qualquer lembrete ou curto; o lembrete não espera o curto. São no máximo [CURTOS_POR_VEZ] até a casa aceitar ou recusar
- * algum pedido, para não irritar a casa que não usa esses botões.
+ * espera 10 minutos de qualquer lembrete ou curto, e da chegada de um pedido que ninguém viu: esse toca sem parar, e o curto o calaria. O
+ * lembrete não espera o curto. São no máximo [CURTOS_POR_VEZ] até a casa aceitar ou recusar algum pedido, para não irritar a casa que não usa
+ * esses botões.
  */
 internal object ContaDosToques {
     val ESPERAS_MS = listOf(5 * 60_000L, 15 * 60_000L, 30 * 60_000L)
@@ -50,7 +51,8 @@ internal object ContaDosToques {
     fun curto(pedidos: List<PedidoParado>, noite: NoiteAteAgora, agora: Long): Pair<Long, PedidoParado>? {
         val ultimaResposta = noite.respostas.maxOrNull() ?: 0L
         if (noite.curtos.count { it > maxOf(noite.virada, ultimaResposta) } >= CURTOS_POR_VEZ) return null
-        val livre = listOfNotNull(noite.lembrete, noite.avisoAtrasado, noite.curtos.maxOrNull()).maxOrNull()?.plus(ENTRE_MS) ?: 0L
+        val chegouSemNinguemVer = pedidos.filter { it.vistoEm == null && it.chegou <= agora + 60_000L }.maxOfOrNull { it.chegou }
+        val livre = listOfNotNull(noite.lembrete, noite.avisoAtrasado, noite.curtos.maxOrNull(), chegouSemNinguemVer).maxOrNull()?.plus(ENTRE_MS) ?: 0L
         val liberado = quandoLiberou(noite)
         val horas = pedidos.filter { it.vistoEm != null && !it.curtoDado }.mapNotNull { pedido ->
             val vence = venceOCurto(pedido, agora)

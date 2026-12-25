@@ -109,13 +109,20 @@ class ContaDosToquesTest {
         assertEquals("os de 5 e 15 já tinham saído", listOf(5L, 15L), passar(listOf(Pedido(0, visto = 20 * min))).lembretes.minutos())
     }
 
-    /** O curto espera 10 minutos de qualquer toque; o lembrete de quem ninguém viu não espera o curto. */
+    /** O curto espera 10 minutos de qualquer toque, também o do pedido que chegou e ninguém viu; o lembrete não espera o curto. */
     @Test fun `a short ring waits for the others and never holds a reminder`() {
-        val depois = passar(listOf(Pedido(0, visto = 3 * min), Pedido(13 * min)))
-        assertEquals(listOf(15L), depois.curtos.minutos()); assertEquals("três minutos depois do curto", 18L, depois.lembretes.minutos().first())
         val antes = passar(listOf(Pedido(0), Pedido(2 * min, visto = 3 * min)))
-        assertEquals(listOf(5L, 15L, 30L), antes.lembretes.minutos()); assertEquals("venceu aos 17 e esperou o lembrete dos 15", listOf(25L), antes.curtos.minutos())
+        assertEquals(listOf(5L, 15L, 30L), antes.lembretes.minutos()); assertEquals("venceu aos 17, esperou o lembrete dos 15, e o dos 30 não esperou por ele", listOf(25L), antes.curtos.minutos())
         assertEquals("10 minutos entre dois curtos", listOf(15L, 25L), curtos(Pedido(0, visto = min), Pedido(min, visto = 2 * min)))
+    }
+
+    /** O pedido novo toca sem parar, e o curto por cima o calaria: passados 2 minutos ele não religa. */
+    @Test fun `a short ring never cuts an order that arrived and nobody saw`() {
+        val noite = passar(listOf(Pedido(0, visto = 3 * min), Pedido(12 * min)))
+        assertEquals("o lembrete não muda de hora", listOf(17L, 27L, 42L), noite.lembretes.minutos()); assertEquals("venceu aos 15 e esperou a vez", listOf(37L), noite.curtos.minutos())
+        assertEquals("visto aos 14: não há o que calar", listOf(15L), passar(listOf(Pedido(0, visto = 3 * min), Pedido(12 * min, visto = 14 * min, respondido = 16 * min))).curtos.minutos())
+        val futuro = listOf(PedidoParado("a", 0, vistoEm = min), PedidoParado("b", 180 * min))
+        assertEquals("o relógio voltou para trás: a hora no futuro não prende o curto", 15 * min, ContaDosToques.curto(futuro, NoiteAteAgora(), 20 * min)?.first)
     }
 
     /** A casa que só usa o WhatsApp e nunca aperta "Aceitar". */

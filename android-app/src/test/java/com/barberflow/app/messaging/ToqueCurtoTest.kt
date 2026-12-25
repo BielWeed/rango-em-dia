@@ -43,7 +43,14 @@ class ToqueCurtoTest : OwnerNoticeHarness() {
 
     @Test fun `the short ring counts every order seen and not answered`() {
         chega("a", 0, visto = 1); chega("b", 5, visto = 6); chega("c", 12, visto = 13); chega("ninguém viu", 14)
-        conferir(15); assertEquals("3 pedidos sem resposta", requireNotNull(curto()).title())
+        conferir(15); assertNull("o que chegou agora ainda toca", curto()); for (aos in listOf(19L, 29L)) { conferir(aos); assertNotNull(lembrete()); limpa() }
+        conferir(39); assertEquals("3 pedidos sem resposta", requireNotNull(curto()).title())
+    }
+
+    /** O curto por cima do pedido novo o deixaria calado até o lembrete. */
+    @Test fun `an order nobody saw is not silenced by the short ring of another`() {
+        chega("a", 0, visto = 3); chega("b", 12); conferir(15); assertNull(curto()); assertNull(lembrete()); assertEquals("o lembrete na hora dele", 2L, falta())
+        conferir(17); assertNotNull(lembrete()); assertNull(curto())
     }
 
     /** O de quem ninguém viu é mais urgente: sai primeiro, e o curto espera. */
