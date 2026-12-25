@@ -84,6 +84,7 @@ import com.barberflow.app.cardapio.divideEstePedido
 import com.barberflow.app.cardapio.repartePagamento
 import com.barberflow.app.cardapio.textoRecebido
 import com.barberflow.app.cardapio.PALAVRAS_DE_LIGACAO
+import com.barberflow.app.cardapio.citaComida
 import com.barberflow.app.cardapio.comoMarmita
 import com.barberflow.app.cardapio.dizQuePagou
 import com.barberflow.app.cardapio.falaEmPagar
@@ -570,7 +571,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun jeitoFalado(s: OrderConversationState, dito: String, loja: LojaNoTurno): Set<Recebimento> =
         if (s.pedido.montagem.carrinho.isEmpty()) recebimentoFalado(dito, loja) else emptySet()
 
-    /** Falar do Pix de um pedido cancelado vale por um dia. Outro recado, só como resposta ao cancelamento: logo depois, e antes do menu. */
+    /**
+     * Falar do Pix de um pedido cancelado vale por um dia. Outro recado, só como resposta ao cancelamento: logo depois, e antes do menu. No menu,
+     * só o que fala de comida sem ser uma compra.
+     */
     private fun respondeAoCancelamento(s: OrderConversationState, dito: String, cancelado: Order, agora: Long, loja: LojaNoTurno): Boolean {
         val recente = canceladoHaPouco(cancelado, agora)
         // "Por que cancelou?" vale também no menu, que é onde a conversa fica depois de o robô contar. "Qual o motivo?" não pergunta do cardápio.
@@ -582,8 +586,16 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (compraDeNovo(dito, loja)) return false
         // Só números, do tamanho de um CPF ou celular, é a chave dele para receber o Pix de volta.
         val chave = cancelado.temParteNoPix && dito.count { it.isDigit() } >= 10
-        return recente && s.step != OrderStep.MAIN_MENU && (chave || dito.any { it.isLetter() }) && !SAUDACAO.matches(dito)
+        if (s.step == OrderStep.MAIN_MENU) return recente && s.pedido.montagem.carrinho.isEmpty() && falaDaComidaRecusada(dito, loja)
+        return recente && (chave || dito.any { it.isLetter() }) && !SAUDACAO.matches(dito)
     }
+
+    /**
+     * "Quero as 2 marmitas ou os 40 reais" no menu, logo depois de ele ler que foi recusado. Quem chama já separou a compra inteira e a pergunta de
+     * venda. "Marmita" sozinho escolhe da lista, e "que horas sai a marmita?" tem resposta.
+     */
+    private fun falaDaComidaRecusada(dito: String, loja: LojaNoTurno): Boolean = citaComida(dito, loja) &&
+        !(dito.none { it.isDigit() } && soNomeDoCardapio(dito, loja)) && !('?' in dito && perguntaDeHorario(dito, loja))
 
     /**
      * "Quero uma marmita" logo depois de recusado é outra compra, e a lista responde. Só a frase que é a compra inteira: "quero as 2 marmitas ou

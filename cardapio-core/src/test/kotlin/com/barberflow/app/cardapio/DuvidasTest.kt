@@ -55,11 +55,11 @@ class DuvidasTest {
     @Test fun compraInteiraNaoTemPalavraSobrando() {
         val compras = listOf(
             "quero uma marmita", "queria 2 marmitas de frango sem cebola", "me ve 3 marmitas", "manda uma marmita de carne", "2 marmitas", "oi, boa noite, quero uma marmita, por favor", "quero 2 marmitas grandes",
-            "quero 1 marmita e uma coca", "2 marmitas, 1 de frango e 1 de carne", "quero comprar uma marmita!", "2 marmitas com arroz e feijao, sem tomate",
+            "quero 1 marmita e uma coca", "2 marmitas, 1 de frango e 1 de carne", "quero comprar uma marmita!", "eu quero uma marmita", "eu queria 2 marmitas", "2 marmitas com arroz e feijao, sem tomate",
         )
         val outras = listOf(
             "", "marmita", "quero", "2", "quero minhas 2 marmitas", "quero as 2 marmitas", "quero 2 marmitas ou 40 reais", "quero 2 marmitas e 40 reais", "quero 2 marmitas de volta", "quero 2 marmitas, ja acertei",
-            "quero mais uma marmita", "quero outra marmita", "quero 2 marmitas ja", "comprei 2 marmitas", "eram 2 marmitas", "quero 2 marmitas?", "entao 1 marmita", "manda 2 marmitas de carne no lugar", "quero 2 marmitas sem demora",
+            "quero mais uma marmita", "quero outra marmita", "eu quero as 2 marmitas", "eu pedi 2 marmitas", "quero 2 marmitas ja", "comprei 2 marmitas", "eram 2 marmitas", "quero 2 marmitas?", "entao 1 marmita", "manda 2 marmitas de carne no lugar", "quero 2 marmitas sem demora",
         )
         assertEquals("", (compras.filterNot { compraInteira(it, loja) }.map { "é compra: $it" } + outras.filter { compraInteira(it, loja) }.map { "não é só compra: $it" }).joinToString("\n"))
     }

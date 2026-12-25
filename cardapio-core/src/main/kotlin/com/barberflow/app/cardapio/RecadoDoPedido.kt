@@ -121,8 +121,13 @@ fun compraInteira(dito: String, loja: LojaNoTurno): Boolean {
     val doPrato = umDestes(emTodasAsFormas(loja.casa.cardapio.lista.map { semHifen(nomeSimples(it.nome)) }) + INGREDIENTES)
     // `?>`: cada pedaço é lido de um jeito só, e uma frase que não fecha não prende o robô.
     val mais = "(?>(?: e |, ?e |, ?| )(?:(?:de|com|sem) )?(?:$TANTAS (?:de )?)?(?:$pratos|(?:$doPrato|${SABOR_CITADO.pattern}|$TAMANHO_SO)(?![a-z0-9])))*"
-    val compra = Regex("(?:$QUERO_COMPRAR )?$TANTAS (?>$pratos)$mais[ .,!]*")
+    val compra = Regex("(?:(?:eu )?$QUERO_COMPRAR )?$TANTAS (?>$pratos)$mais[ .,!]*")
     return compra.matches(frase)
+}
+
+/** Fala de prato, bebida ou sabor, comprando ou não. */
+fun citaComida(dito: String, loja: LojaNoTurno): Boolean = semHifen(dito).let {
+    COMIDA_CITADA.containsMatchIn(it) || SABOR_CITADO.containsMatchIn(it) || semUmDestes(it, pratosDaCasa(loja)) != it
 }
 
 private val DE_COMPRA = palavras(

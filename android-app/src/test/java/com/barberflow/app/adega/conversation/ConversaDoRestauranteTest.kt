@@ -882,11 +882,30 @@ class ConversaDoRestauranteTest {
         val erradas = mutableListOf<String>()
         for (passo in listOf(OrderStep.START, OrderStep.COMPLETE)) for (pagamento in PaymentMethod.entries) {
             fun em() = canceladoPelaCasa(pagamento).apply { s = OrderConversationState(step = passo, orderKey = "k0") }
-            for (fala in listOf("quero uma marmita", "queria 2 marmitas de frango sem cebola", "me vê 3 marmitas", "manda uma marmita de carne", "me vê uma marmita", "2 marmitas")) {
+            for (fala in listOf("quero uma marmita", "queria 2 marmitas de frango sem cebola", "me vê 3 marmitas", "manda uma marmita de carne", "me vê uma marmita", "2 marmitas", "eu quero uma marmita", "eu queria 2 marmitas")) {
                 val p = em().diz(fala); if (p.s.step != OrderStep.PEDIDO || p.d.effects.isNotEmpty()) erradas += "$passo $pagamento, não abriu a lista: $fala -> ${p.fala}"
             }
             for (fala in QUEIXA_COM_COMIDA) { val p = em().diz(fala); if (!chamou(p)) erradas += "$passo $pagamento, não chamou a casa: $fala -> ${p.fala}" }
         }
+        assertEquals("", erradas.joinToString("\n") { it.replace("\n", " / ").take(220) })
+    }
+
+    /** O robô acabou de contar o cancelamento e mostrou o menu: a mesma queixa ali abria a lista. O que é do menu continua com o robô. */
+    @Test fun noMenuDepoisDoCanceladoAQueixaComComidaChamaACasa() {
+        val doMenu = listOf(
+            "1", "3", "oi", "bom dia", "cardápio", "me manda o cardápio", "quero fazer um pedido", "quero fazer outro pedido", "que horas fecha?", "qual a taxa de entrega?", "vocês entregam no centro?", "aceita cartão?",
+            "tem marmita de frango?", "quanto custa a marmita?", "marmita",
+        )
+        val erradas = mutableListOf<String>()
+        for (pagamento in PaymentMethod.entries) {
+            fun em(haMinutos: Long = 10) = canceladoPelaCasa(pagamento, haMinutos).apply { s = OrderConversationState(orderKey = "k0"); porContar = listOfNotNull(cancelado) }.diz("oi").apply { porContar = emptyList() }
+            assertEquals("$pagamento", OrderStep.MAIN_MENU, em().s.step)
+            for (fala in QUEIXA_COM_COMIDA) { val p = em().diz(fala); if (!chamou(p)) erradas += "$pagamento, não chamou a casa: $fala -> ${p.fala}" }
+            for (fala in doMenu) { val p = em().diz(fala); if (p.s.step == OrderStep.HANDOFF || p.d.effects.isNotEmpty()) erradas += "$pagamento, chamou à toa: $fala -> ${p.fala}" }
+            for (fala in listOf("quero uma marmita", "eu quero uma marmita", "2 marmitas")) { val p = em().diz(fala); if (p.s.step != OrderStep.PEDIDO) erradas += "$pagamento, não abriu a lista: $fala -> ${p.fala}" }
+        }
+        val depois = canceladoPelaCasa(PaymentMethod.CASH, 300).apply { s = OrderConversationState(step = OrderStep.MAIN_MENU, orderKey = "k0") }.diz("quero minhas 2 marmitas")
+        if (chamou(depois)) erradas += "passada a janela, chamou à toa -> ${depois.fala}"
         assertEquals("", erradas.joinToString("\n") { it.replace("\n", " / ").take(220) })
     }
 
