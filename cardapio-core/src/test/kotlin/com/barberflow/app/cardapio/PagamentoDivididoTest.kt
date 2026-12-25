@@ -41,6 +41,8 @@ class PagamentoDivididoTest {
             "vou pagar em dinheiro ou cartão" to PIX, "pode ser em dinheiro ou cartão" to PIX, "pix ou dinheiro" to CARTAO, "pode ser no pix ou no cartão" to DINHEIRO,
             "a Maria paga na entrega" to PIX, "o resto na entrega" to PIX, "metade agora metade na entrega" to PIX, "o resto quando chegar" to PIX, "a Maria paga quando o motoboy chegar" to PIX, "a outra parte é na entrega" to PIX, "o João acerta na entrega" to PIX,
             "a Maria paga na porta" to PIX, "a Maria paga ao receber" to PIX, "a Maria paga na hora da entrega" to PIX, "a Maria paga pro motoboy" to PIX, "a Maria paga pro entregador" to PIX, "a Maria paga para o motoboy" to PIX, "posso pagar metade agora e metade na entrega?" to PIX,
+            "o resto depois na entrega" to PIX, "o resto eu dou na entrega" to PIX, "o resto te dou na entrega" to PIX, "o resto a Maria na entrega" to PIX, "a parte da Maria na entrega" to PIX, "a outra metade lá na entrega" to PIX,
+            "metade depois quando chegar" to PIX, "paguei metade e o resto depois na entrega" to PIX, "paguei a minha e a Maria na entrega" to PIX,
             "o pagamento é na entrega" to PIX, "metade agora e o resto ao receber" to PIX, "metade no portão, o resto eu acerto na porta" to PIX,
             "a Maria paga com nota de 50" to PIX, "vou pagar com espécie" to PIX, "sem cebola vou pagar em dinheiro" to PIX,
         )) assertEquals("$escolhida: $dito", true, escolhida in pagamentoDividido(dito, escolhida))

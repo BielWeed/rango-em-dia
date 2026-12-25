@@ -80,9 +80,13 @@ private fun ehComOEntregador(palavras: List<String>, i: Int): Boolean {
 private val ENTREGADOR = setOf("motoboy", "entregador", "motoqueiro", "boy")
 private val JA_FEZ = setOf("ja", "fiz", "fizemos", "feito", "foi")
 
-/** Quem ainda vai pagar. "Paguei" e "já fiz o pagamento" não são; "o pagamento é na entrega" é. */
+/** "Metade da salada", "na parte de cima". Em "a parte da Maria", a parte é da conta. */
+private val COMIDA_OU_LUGAR = palavrasDe("comida salada arroz feijao carne frango cima baixo frente tras fora dentro")
+private fun ehDaComida(palavras: List<String>, i: Int): Boolean = palavras.getOrNull(i + 1) in setOf("de", "da", "do") && palavras.getOrNull(i + 2) in COMIDA_OU_LUGAR
+
+/** Quem ainda vai pagar. "Paguei" e "já fiz o pagamento" não são; "o pagamento é na entrega" e "paguei a minha" são. */
 private fun aindaVaiPagar(palavras: List<String>, i: Int): Boolean =
-    dizQuandoPaga(palavras, i) && palavras[i] != "paguei" && (palavras[i] != "pagamento" || palavras.none { it in JA_FEZ })
+    dizQuandoPaga(palavras, i) && (palavras[i] != "paguei" || (1..2).any { palavras.getOrNull(i + it).let { p -> p == "minha" || p == "meu" } }) && (palavras[i] != "pagamento" || palavras.none { it in JA_FEZ })
 
 /**
  * "A Maria paga na entrega", "o resto na entrega": quem escolheu Pix paga antes, e aqui alguém paga na porta. "Posso pagar na entrega?" é
@@ -92,7 +96,8 @@ private fun alguemPagaNaPorta(palavras: List<String>): Boolean = palavras.indice
     if (!ehNaPorta(palavras, i) && !ehComOEntregador(palavras, i)) return@any false
     var j = i - 1
     while (j >= 0 && (palavras[j] in LIGA || palavras[j] == "e")) j--
-    palavras.getOrNull(j) in PARTE_DA_CONTA || ("posso" !in palavras && "podemos" !in palavras && palavras.indices.any { aindaVaiPagar(palavras, it) })
+    // "O resto eu dou na entrega", "a parte da Maria na entrega": perto basta. Na dúvida divide.
+    palavras.getOrNull(j) in PARTE_DA_CONTA || (1..3).any { palavras.getOrNull(i - it) in PARTE_DA_CONTA && !ehDaComida(palavras, i - it) } || ("posso" !in palavras && "podemos" !in palavras && palavras.indices.any { aindaVaiPagar(palavras, it) })
 }
 
 private fun claramenteNao(palavras: List<String>, i: Int): Boolean {
