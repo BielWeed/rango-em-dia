@@ -161,13 +161,19 @@ internal object OwnerNoticeDelivery {
 
     private suspend fun deliverOrder(context: Context, db: AppDatabase, orderId: String, kind: OrderNoticeKind) {
         val aviso = avisoDoPedido(db, orderId, kind) ?: return
-        val saiu = OrderAlerts(context).raise(aviso)
+        val alertas = OrderAlerts(context)
+        val saiu = alertas.raise(aviso)
         if (kind == OrderNoticeKind.CREATED) {
             if (saiu) {
                 AvisoRecuperavel.resolvido(context, orderId)
                 PedidoVisto.tocou(context, listOf(orderId), mudo = celularMudo(context, OrderAlerts.CHANNEL_ID))
             }
-            db.orders().order(orderId)?.let { PedidoEsperando.agendar(context, db, agora = it.createdAt) }
+            val pedido = db.orders().order(orderId)
+            // Respondido ou visto enquanto o aviso saía: quem respondeu não achou o que tirar da bandeja, e ele ficaria tocando.
+            if (saiu) {
+                if (pedido?.status != OrderStatus.NEW.name) alertas.tirarAtendidos(setOf(orderId)) else if (PedidoVisto.foiVisto(context, orderId)) alertas.calar()
+            }
+            pedido?.let { PedidoEsperando.agendar(context, db, agora = it.createdAt) }
         }
     }
 

@@ -260,4 +260,20 @@ class ReligarPedidoTest : OwnerNoticeHarness() {
         noAndroid(28); anda(30 * seg); assertTrue(naBandeja().isEmpty())
         noAndroid(29); anda(60 * seg); assertEquals(religado, naBandeja())
     }
+
+    /** Aceito ou recusado depois de o app conferir e antes de o aviso sair: não fica tocando um pedido já resolvido. */
+    @Test fun `answered at the very moment it first rings is taken out`() {
+        for ((i, status) in listOf(OrderStatus.ACCEPTED, OrderStatus.CANCELLED).withIndex()) {
+            val id = "a$i"
+            BandejaQueAnota.aoPostar = { if (it == "novo:$id") runBlocking { OrderStore(db).moveStatus(id, status, inicio + passou) } }
+            chega(id); assertNull("$status", orderPosted("novo:$id"))
+        }
+    }
+
+    @Test fun `seen at the very moment it first rings is silenced and stays in the tray`() {
+        BandejaQueAnota.aoPostar = { if (it == "novo:p1") PedidoVisto.ver(context, "p1") }
+        chega("p1"); assertEquals(0, requireNotNull(orderPosted("novo:p1")).flags and Notification.FLAG_INSISTENT)
+        BandejaQueAnota.aoPostar = {}
+        chega("p2"); assertTrue("o que ninguém viu toca", requireNotNull(orderPosted("novo:p2")).flags and Notification.FLAG_INSISTENT != 0)
+    }
 }
