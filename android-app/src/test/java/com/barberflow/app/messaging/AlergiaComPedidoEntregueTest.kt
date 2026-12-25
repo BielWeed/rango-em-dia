@@ -136,6 +136,27 @@ class AlergiaComPedidoEntregueTest : OwnerNoticeHarness() {
         assertEquals("", erros.joinToString("\n"))
     }
 
+    /** Passou mal e falou de dinheiro na observação: a casa é chamada dos dois assuntos, e o pagamento que ele escolheu chega inteiro ao pedido. */
+    @Test fun `money said while being sick never changes how the order is paid`() = runBlocking {
+        val erros = mutableListOf<String>()
+        for ((forma, gravada, troco) in listOf(Triple("Pix", "PIX", null), Triple("Cartão", "CARD", null), Triple("Dinheiro, com troco", "CASH", 10_000L))) for (fala in listOf(
+            "passei mal com a de ontem, quero meu dinheiro de volta", "não quero mais nada, já paguei e tô vomitando", "passei mal, devolve meu pix", "passei mal, devolve o dinheiro do pix",
+        )) {
+            val conversa = montando(Parte.PAGAMENTO, entregue = false); val telaDePagar = fake.sent.last().second
+            diz(conversa, requireNotNull(telaDePagar.lines().firstOrNull { forma in it && it.first().isDigit() }) { telaDePagar }.substringBefore(' ')); if (troco != null) diz(conversa, "100")
+            assertEquals(fake.sent.last().second, Parte.RESUMO, estado(conversa).pedido.parte); val antes = fake.sent.last().second
+            diz(conversa, "2"); val lido = diz(conversa, fala); val chamado = assuntos()
+            diz(conversa, "0"); segue(conversa, Parte.RESUMO); val resumo = fake.sent.last().second; val feitos = allOrders().map { it.order.id }
+            val recebido = diz(conversa, "1"); val o = allOrders().map { it.order }.single { it.id !in feitos }
+            fun resumido(tela: String) = tela.lines().dropWhile { "Feijoada" !in it }
+            val certo = lido == "Não anotei esse recado. ${TextosDaCasa.PASSOU_MAL}" && chamado.size == 1 && chamado.single().containsAll(listOf(AssuntoGrave.PASSOU_MAL, AssuntoGrave.DINHEIRO)) &&
+                resumido(resumo).isNotEmpty() && resumido(resumo) == resumido(antes) && o.observacao == "" && o.paymentMethod.name == gravada &&
+                o.cashChangeForCents == troco && "dividido" !in recebido && (gravada != "PIX" || "Bistrô da Praça, R$ 40,00" in recebido) && o.totalCents == 4_000L
+            if (!certo) erros += "$forma, $fala: $chamado | $lido | $resumo | ${o.paymentMethod} ${o.cashChangeForCents} '${o.observacao}' | $recebido".replace("\n", " / ")
+        }
+        assertEquals("", erros.joinToString("\n"))
+    }
+
     // ---- Alergia na espera
 
     @Test fun `allergy during the wait reaches the paper and rings as allergy`() = runBlocking {

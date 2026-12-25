@@ -1282,11 +1282,14 @@ class ConversaDoRestauranteTest {
         assertEquals("", erradas.joinToString("\n") { it.replace("\n", " / ").take(260) })
     }
 
-    /** Na observação, passar mal com dinheiro junto: o dinheiro não toma o lugar do 192, e a frase fica no recado. */
+    /** Na observação, passar mal com dinheiro junto: o dinheiro não toma o lugar do 192. A frase não vai para o papel, onde mudaria o pagamento, e ele fica sabendo. */
     @Test fun naObservacaoPassarMalComDinheiroJuntoLeODoSamu() {
-        val erradas = listOf("passei mal com a de ontem, quero meu dinheiro de volta", "não quero mais nada, já paguei e tô vomitando").mapNotNull { fala ->
+        val comDinheiro = listOf("passei mal com a de ontem, quero meu dinheiro de volta", "não quero mais nada, já paguei e tô vomitando", "passei mal, devolve meu pix", "passei mal, devolve o dinheiro do pix", "tô passando mal, pago em dinheiro")
+        val semDinheiro = listOf("tô devolvendo tudo desde ontem", "passei mal com a de ontem"); val alergia = "sou alérgica a camarão e pago em dinheiro"
+        val erradas = (comDinheiro + semDinheiro + alergia).mapNotNull { fala ->
             val p = noResumoDaEntrega().diz("2"); assertEquals(Parte.OBSERVACAO, p.s.pedido.parte); val itens = p.s.pedido.montagem.carrinho.size; p.diz(fala)
-            if (chamou(p) && TextosDaCasa.PASSOU_MAL in p.fala.orEmpty() && fala in p.s.pedido.observacao && itens == p.s.pedido.montagem.carrinho.size) null else "$fala -> ${p.fala}, papel: ${p.s.pedido.observacao}"
+            val certa = if (fala in comDinheiro) "Não anotei esse recado. ${TextosDaCasa.PASSOU_MAL}" to "" else (if (fala == alergia) TextosDaCasa.ALERGIA else TextosDaCasa.PASSOU_MAL) to fala
+            if (chamou(p) && (p.fala to p.s.pedido.observacao) == certa && itens == p.s.pedido.montagem.carrinho.size) null else "$fala -> ${p.fala}, papel: ${p.s.pedido.observacao}"
         }
         assertEquals("", erradas.joinToString("\n") { it.replace("\n", " / ") })
     }

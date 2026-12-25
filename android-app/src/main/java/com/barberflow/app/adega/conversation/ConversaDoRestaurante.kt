@@ -69,6 +69,7 @@ import com.barberflow.app.cardapio.Andamento
 import com.barberflow.app.cardapio.LojaNoTurno
 import com.barberflow.app.cardapio.OutroPedido
 import com.barberflow.app.cardapio.Pagamento
+import com.barberflow.app.cardapio.pagamentoDividido
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.Pedido
@@ -839,8 +840,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             val dito = normalizeCommand(escrito); val doente = adoeceu(dito, loja.casa.cardapio)
             if (doente || comidaFezMal(dito, loja.casa.cardapio)) {
                 val fala = if (doente) falaDeSaude(escrito, loja) else TextosDaCasa.PESSOA
-                // "Já paguei o outro, a de ontem me fez mal": guardado, a casa leria no papel que este já está pago. E o Pix do outro continua por conferir.
-                return if (falaDoPixDeOutro(escrito, ctx)) pessoaSemAnotar(s, escrito, fala).comOPixDoOutro(escrito, ctx) else passouMalNaObservacao(s, escrito, loja, fala)
+                return if (falaDeDinheiro(s, escrito, loja)) pessoaSemAnotar(s, escrito, fala).comOPixDoOutro(escrito, ctx) else passouMalNaObservacao(s, escrito, loja, fala)
             }
         }
         // Antes de tudo: "manda a chave" iria para o papel da cozinha, e "a chave não chegou" pareceria queixa de outro pedido.
@@ -1195,7 +1195,19 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     /** Quem passou mal. Montando o pedido e citando a comida ("ovo me dá bolinhas na pele"), a frase também fica no recado, como a alergia. */
     private fun doente(s: OrderConversationState, escrito: String, loja: LojaNoTurno): OrderDecision.Reply {
         val fala = falaDeSaude(escrito, loja)
-        return if (s.step == OrderStep.PEDIDO && citaAlimento(normalizeCommand(escrito))) passouMalNaObservacao(s, escrito, loja, fala) else pessoa(s, fala)
+        return when {
+            s.step != OrderStep.PEDIDO || !citaAlimento(normalizeCommand(escrito)) -> pessoa(s, fala)
+            falaDeDinheiro(s, escrito, loja) -> pessoaSemAnotar(s, escrito, fala)
+            else -> passouMalNaObservacao(s, escrito, loja, fala)
+        }
+    }
+
+    /**
+     * "Passei mal, quero meu dinheiro de volta", "a de ontem me fez mal, já paguei": guardado, o robô leria ali outra forma de pagar ([pagamentoDividido]),
+     * e a cozinha, que este pedido já está pago. A casa é chamada do mesmo jeito.
+     */
+    private fun falaDeDinheiro(s: OrderConversationState, escrito: String, loja: LojaNoTurno): Boolean = normalizeCommand(escrito).let { dito ->
+        avisaQuePagou(dito) || AssuntoGrave.DINHEIRO in assuntosGraves(dito, loja.casa.cardapio) || (s.pedido.pagamento?.let(::listOf) ?: Pagamento.entries).any { pagamentoDividido(escrito, it).isNotEmpty() }
     }
 
     /** Chama a pessoa e guarda a afirmação no recado do pedido que ele monta, ou do que vai montar ([alergiaNoPedido]). */
