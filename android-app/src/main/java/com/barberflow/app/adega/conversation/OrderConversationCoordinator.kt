@@ -2,11 +2,12 @@ package com.barberflow.app.adega.conversation
 
 import androidx.room.withTransaction
 import com.barberflow.app.adega.data.storeRegistered
+import com.barberflow.app.adega.data.toDomain
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.OrderRules
 import com.barberflow.app.adega.domain.OrderStatus
-import com.barberflow.app.adega.domain.PaymentMethod
+import com.barberflow.app.adega.domain.temParteNoPix
 import com.barberflow.app.cardapio.MAX_TEXTO
 import com.barberflow.app.cardapio.cabeNoRecado
 import com.barberflow.app.cardapio.Parte
@@ -276,7 +277,7 @@ class OrderConversationCoordinator(
 
         // "Manda a chave" de quem tem pedido no Pix: não é pedaço da rua, nem resposta à pergunta que ainda não saiu.
         val temPixAberto = restaurante && turn.mediaKind == MediaKind.TEXT && (pedeAChavePix(turn.body) || avisaQuePagou(normalizeCommand(turn.body))) &&
-            db.orders().openOrdersForClient(turn.clientId).any { it.paymentMethod == PaymentMethod.PIX.name && turn.now - it.createdAt < OpenOrderPolicy.OPEN_ORDER_WINDOW_MS }
+            db.orders().openOrdersForClient(turn.clientId).any { turn.now - it.createdAt < OpenOrderPolicy.OPEN_ORDER_WINDOW_MS && it.toDomain().temParteNoPix }
         val chaveDoAberto = temPixAberto && pedeAChavePix(turn.body)
         // "Já paguei" também não: a casa é avisada do Pix do outro, e a tela de agora volta.
         val pagouOAberto = temPixAberto && !chaveDoAberto

@@ -8,6 +8,7 @@ import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.ResultadoDaGravacao
 import com.barberflow.app.adega.domain.formasDivididas
 import com.barberflow.app.adega.domain.pagamento
+import com.barberflow.app.adega.domain.temParteNoPix
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.EmPalavras
 import com.barberflow.app.cardapio.assuntoDaCasa
@@ -78,6 +79,7 @@ import com.barberflow.app.cardapio.soVaiBuscar
 import com.barberflow.app.cardapio.temEntrega
 import com.barberflow.app.cardapio.texto
 import com.barberflow.app.cardapio.divideAConta
+import com.barberflow.app.cardapio.divideEstePedido
 import com.barberflow.app.cardapio.repartePagamento
 import com.barberflow.app.cardapio.textoRecebido
 import com.barberflow.app.cardapio.PALAVRAS_DE_LIGACAO
@@ -142,7 +144,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             if (falaDeAlergia(daLegenda, loja.casa.cardapio)) {
                 val r = alergia(aoChegar, legenda, loja)
                 // Continua podendo ser o comprovante: quem confere o Pix precisa saber que chegou foto.
-                return if (pixDoComprovante(aoChegar, ctx) != null) r.somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT))) else r
+                return if (pixDoComprovante(aoChegar, ctx) != null) r.somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT))) else r.comOPixDoOutro(legenda, ctx)
             }
             // A foto é da tela de erro do banco, e não um comprovante.
             if (chaveComErro(daLegenda) && outroPix(ctx)) return pessoa(aoChegar, recadoDoPix(ctx))
@@ -258,7 +260,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     /** "Já paguei, quero fazer outro pedido": a casa confere o Pix sem que a conversa emudeça, e a compra abre como se ele só tivesse pedido. */
     private fun outroDepoisDePagar(antes: OrderConversationState, ctx: OrderTurnContext): OrderDecision {
         val compra = "quero fazer outro pedido"
-        return if (emAndamento(ctx).none { it.paymentMethod == PaymentMethod.PIX }) turno(antes, OrderInput(compra), ctx) else abreAvisando(antes, compra, ctx, TextosDaCasa.CASA_CONFERE_O_PIX, AttentionReason.PIX_RECEIPT)
+        return if (!outroPix(ctx)) turno(antes, OrderInput(compra), ctx) else abreAvisando(antes, compra, ctx, TextosDaCasa.CASA_CONFERE_O_PIX, AttentionReason.PIX_RECEIPT)
     }
 
     /** Responde à [compra] como se ele só tivesse dito isso, com [avisei] na frente, e avisa a casa. A conversa não para. */
@@ -326,7 +328,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val paraBuscar = emAndamento(ctx).firstOrNull { it.recebimento == Recebimento.RETIRADA }
         val passou = emAndamento(ctx).any { atrasado(it, loja) }
         val semCarrinho = s.pedido.montagem.carrinho.isEmpty()
-        val noPix = emAndamento(ctx).any { it.paymentMethod == PaymentMethod.PIX }
+        val noPix = outroPix(ctx)
         val falaDePagar = falaEmPagar(dito) || dizQuePagou(dito)
         val falaDoPix = noPix && falaEmPagar(dito)
         // As regras de cobrança e de compra falam de marmita: aqui o pastel, a esfirra e o açaí da casa viram uma. O resto lê como ele escreveu.
@@ -538,9 +540,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if ((recente || "cancel" in dito) && CONTESTA_CANCELAMENTO.containsMatchIn(dito)) return true
         // Pedir de novo ou perguntar do cardápio é com o robô, mesmo citando o Pix.
         if (PEDIR.containsMatchIn(dito) || PERGUNTA_DE_VENDA.containsMatchIn(dito)) return false
-        if (cancelado.paymentMethod == PaymentMethod.PIX && FALA_DE_PIX.containsMatchIn(dito)) return true
+        if (cancelado.temParteNoPix && FALA_DE_PIX.containsMatchIn(dito)) return true
         // Só números, do tamanho de um CPF ou celular, é a chave dele para receber o Pix de volta.
-        val chave = cancelado.paymentMethod == PaymentMethod.PIX && dito.count { it.isDigit() } >= 10
+        val chave = cancelado.temParteNoPix && dito.count { it.isDigit() } >= 10
         return recente && s.step != OrderStep.MAIN_MENU && (chave || dito.any { it.isLetter() }) && !SAUDACAO.matches(dito)
     }
 
@@ -703,7 +705,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         return aplicar(s, repetirUltimo(ultimo.linhas, ultimo.perdidas, s.pedido, ctx.habitual, loja, ultimo.observacao).avisando(outro), ctx, loja, chegou = true)
     }
 
-    private fun abertosNoPix(ctx: OrderTurnContext) = emAndamento(ctx).filter { it.paymentMethod == PaymentMethod.PIX }
+    private fun abertosNoPix(ctx: OrderTurnContext) = emAndamento(ctx).filter { it.temParteNoPix }
     private fun outroPix(ctx: OrderTurnContext) = abertosNoPix(ctx).isNotEmpty()
 
     /** De qual pedido é o pagamento: do único no Pix, contado o cancelado que pode ter dinheiro a devolver. Com dois, o robô não diz. */
@@ -736,7 +738,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (queixa && (falaDeOutroDia(escrito) || ctx.screenUndelivered || loja.acabou(s.pedido))) return pessoaSemAnotar(s, escrito).comOPixDoOutro(escrito, ctx)
         // Este pedido ainda não foi confirmado: quem já pagou está falando do Pix que a casa cancelou.
         if (ctx.pixCancelado != null && normalizeCommand(escrito).let { PAGOU.containsMatchIn(it) || avisaQuePagou(it) || DINHEIRO_QUE_SAIU.containsMatchIn(it) }) return avisaDoPixADevolver(s, ctx)
-        pagouOOutro(s, normalizeCommand(escrito), ctx, loja)?.let { return it }
+        pagouOOutro(s, normalizeCommand(escrito), ctx, loja, input)?.let { return it }
         // A mensagem que ele deveria ter lido não saiu: o que digitou responde à tela velha. Manda de novo a de agora.
         // "Aceita cartão?" logo depois do endereço também é respondida: a conferência ainda não saiu, e as duas vão juntas.
         if (ctx.screenUndelivered) {
@@ -819,7 +821,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     }
 
     /** "Já paguei" com um pedido ainda por confirmar só pode ser do outro, que já está com a casa. Não é a rua, nem observação, nem o pagamento deste. */
-    private fun pagouOOutro(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? {
+    private fun pagouOOutro(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno, recado: OrderInput? = null): OrderDecision.Reply? {
         if (!outroPix(ctx) || !avisaQuePagou(dito)) return null
         // Cancelar, reclamar e mudar é com uma pessoa. Repetir a mesma frase também, para dois robôs não conversarem sem fim.
         val naObservacao = s.step == OrderStep.PEDIDO && s.pedido.parte == Parte.OBSERVACAO
@@ -828,11 +830,16 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             val fala = numero?.let(TextosDaCasa::recado) ?: TextosDaCasa.PESSOA
             return pessoa(s, if (s.pedido.montagem.carrinho.isEmpty()) fala else TextosDaCasa.comOMontando(fala)).somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)))
         }
+        // "Já paguei metade, a Maria paga o resto na entrega" também diz como este se paga: fora do papel, quem entrega leria que não há o que cobrar.
+        if (naObservacao && recado != null && !ctx.screenUndelivered && !loja.acabou(s.pedido) && !falaDeOutroDia(recado.text) && divideEstePedido(recado.text, s.pedido.pagamento)) {
+            val aviso = TextosDaCasa.avisouDoPix(numero, naObservacao = false)
+            return aplicar(s, responder(s.pedido, recado.baloes, ctx.habitual, loja).avisando(aviso), ctx, loja).copy(aviso = aviso).somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)))
+        }
         val r = avisandoDoPix(s, TextosDaCasa.avisouDoPix(numero, naObservacao), ctx, loja)
         return r.copy(next = r.next.copy(softErrorCount = s.softErrorCount + 1, invalidCount = s.invalidCount))
     }
 
-    private fun numerosNoPix(ctx: OrderTurnContext) = emAndamento(ctx).filter { it.paymentMethod == PaymentMethod.PIX }.map { it.orderNumber }.sorted()
+    private fun numerosNoPix(ctx: OrderTurnContext) = abertosNoPix(ctx).map { it.orderNumber }.sorted()
 
     /** Fora do pedido ele pode querer pagar o que já confirmou: a chave sai, com dono, e a tela de agora volta. Casa fechada não tem tela a repetir. */
     private fun chaveComOutroGuardado(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
@@ -1016,7 +1023,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     }
 
     private fun foiCancelado(o: Order): String =
-        listOfNotNull(TextosDaCasa.cancelado(o.orderNumber), TextosDaCasa.PIX_A_DEVOLVER.takeIf { o.paymentMethod == PaymentMethod.PIX }).joinToString("\n")
+        listOfNotNull(TextosDaCasa.cancelado(o.orderNumber), TextosDaCasa.PIX_A_DEVOLVER.takeIf { o.temParteNoPix }).joinToString("\n")
 
     private fun situacoes(abertos: List<Order>, loja: LojaNoTurno, doPix: Boolean = false): List<String> = abertos.take(MAX_PEDIDOS).map { situacao(it, loja, doPix) } +
         (if (abertos.size > MAX_PEDIDOS) listOf("E mais ${abertos.size - MAX_PEDIDOS} em andamento.") else emptyList())
@@ -1044,7 +1051,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     /** Num pedido no Pix, ou quando ele acabou de falar do pagamento ([doPix]), "Recebido" se leria como "Pix recebido". */
     private fun situacao(o: Order, loja: LojaNoTurno, doPix: Boolean = false): String {
         val onde = when (o.status) {
-            OrderStatus.NEW -> if (doPix || o.paymentMethod == PaymentMethod.PIX) "Seu pedido está com a casa." else "Recebido. A casa vai conferir."
+            OrderStatus.NEW -> if (doPix || o.temParteNoPix) "Seu pedido está com a casa." else "Recebido. A casa vai conferir."
             OrderStatus.ACCEPTED -> "Em preparo."
             OrderStatus.OUT_FOR_DELIVERY -> if (o.recebimento == Recebimento.RETIRADA) "Pronto para retirar." else "Saiu para entrega."
             OrderStatus.DELIVERED -> "Entregue."

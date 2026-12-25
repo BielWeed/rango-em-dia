@@ -56,6 +56,14 @@ class AvisoDeOlharTest : OwnerNoticeHarness() {
         pixOrder(15); chega(AttentionReason.PIX_RECEIPT); assertEquals("mais de um no Pix: não dá para saber", "Pode ser o comprovante do Pix. Confira no banco se o dinheiro caiu antes de liberar.", texto())
     }
 
+    @Test fun `pix receipt of an order with a part on pix says its number`() = runBlocking {
+        val divide = testOrderEntity("o-12", 12, clientId = "client", createdAt = clock).copy(paymentMethod = PaymentMethod.CASH.name)
+        db.orders().insertOrder(divide.copy(observacao = "metade no pix e metade em dinheiro")); chega(AttentionReason.PIX_RECEIPT)
+        assertEquals("Pode ser o comprovante do Pix do pedido #12. Confira no banco se o dinheiro caiu antes de liberar.", requireNotNull(pix()).bigText())
+        db.orders().updateOrder(divide.copy(observacao = "metade no cartão e metade em dinheiro")); chega(AttentionReason.PIX_RECEIPT)
+        assertEquals("Pode ser o comprovante do Pix. Confira no banco se o dinheiro caiu antes de liberar.", requireNotNull(pix()).bigText())
+    }
+
     /** A foto pode ser do Pix que a casa cancelou: dizer o número do outro mandaria ela conferir o pedido errado. */
     @Test fun `pix receipt has no number while a cancelled pix may be the one`() = runBlocking {
         suspend fun cancelado(id: String, forma: PaymentMethod, ha: Long) = db.orders().insertOrder(testOrderEntity(id, id.hashCode(), clientId = "client", status = "CANCELLED", createdAt = clock - ha).copy(paymentMethod = forma.name, cancelledAt = clock - ha))

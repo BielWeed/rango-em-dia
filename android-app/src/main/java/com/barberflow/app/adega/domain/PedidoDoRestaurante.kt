@@ -88,6 +88,12 @@ val Order.pagamento: Pagamento get() = when (paymentMethod) { PaymentMethod.PIX 
 /** As formas citadas no recado, quando ele divide a conta. Vazio: um pagamento só. Sai do recado, e por isso vale para o pedido já gravado. */
 val Order.formasDivididas: Set<PaymentMethod> get() = pagamentoDividido(observacao, pagamento).map(::formaDe).toSet()
 
+/**
+ * Pode ter entrado Pix neste pedido: é a forma escolhida, ou o recado põe uma parte no Pix. Toda pergunta "é no Pix?" passa por aqui, para o "já paguei"
+ * de quem escolheu dinheiro e escreveu "metade no pix" também chegar à casa. Dividido sem Pix ("metade no cartão") não conta.
+ */
+val Order.temParteNoPix: Boolean get() = paymentMethod == PaymentMethod.PIX || PaymentMethod.PIX in formasDivididas
+
 private fun montar(
     chave: String, numero: Int, cliente: CustomerProfile, telefone: String, novo: Boolean, conversationId: String?, f: PedidoFechado, agora: Long,
 ): OrderWithItems {

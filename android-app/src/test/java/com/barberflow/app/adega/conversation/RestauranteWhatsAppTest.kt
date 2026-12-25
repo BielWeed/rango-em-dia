@@ -2239,6 +2239,20 @@ class RestauranteWhatsAppTest {
         assertEquals(listOf(AttentionReason.PIX_RECEIPT), avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo })
     }
 
+    /** Escolheu dinheiro e escreveu "metade no pix": a foto na espera, e o "já paguei" colado à rua do segundo pedido, são do Pix dele. */
+    @Test
+    fun `an order in cash with a part on pix is a pix order for the house`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); say("1"); val naCasa = requireNotNull(db.orders().newestOrderForClient("c-lucas"))
+        db.orders().updateOrder(naCasa.copy(paymentMethod = "CASH", observacao = "metade no pix e metade em dinheiro"))
+        fun motivos() = avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo }
+        now += 120_000L; reachCart(); repeat(8) { when (pedido().parte) { Parte.ENDERECO -> Unit; Parte.RESUMO -> say("4"); Parte.CONFERE_ENDERECO -> say("2"); else -> say("1") } }
+        assertEquals(Parte.ENDERECO, pedido().parte); avisos.clear(); baloes("Rua das Palmeiras, 45", "já paguei")
+        assertEquals("Rua das Palmeiras, 45", pedido().endereco); assertEquals(listOf(AttentionReason.PIX_RECEIPT), motivos())
+        assertEquals(SendResult.Sent, say("falar com a casa")); avisos.clear(); say("📷 Foto", mediaKind = MediaKind.IMAGE)
+        assertEquals(listOf(AttentionReason.PIX_RECEIPT), motivos())
+    }
+
     /** O segundo balão chega com a resposta do primeiro ainda na fila: atrás do menu, da situação, do aviso de fechada e do comprovante. */
     @Test
     fun `second balloon about the open order always reaches the house`() = runBlocking<Unit> {

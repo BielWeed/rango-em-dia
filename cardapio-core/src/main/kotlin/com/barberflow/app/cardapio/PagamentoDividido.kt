@@ -91,9 +91,18 @@ private fun ehDaComida(palavras: List<String>, i: Int): Boolean = palavras.getOr
 /** "Já fiz o pagamento", "pagamento feito". "O pagamento da Maria não foi" ainda falta, e em "já fiz o meu e o pagamento da Maria é na entrega" o "fiz" é do outro. */
 private fun pagamentoFeito(palavras: List<String>, i: Int): Boolean = (i - 3..i + 3).any { palavras.getOrNull(it) in JA_FEZ } && "nao" !in palavras
 
-/** "O pagamento ainda não foi feito, vai ser na entrega": a vírgula separa quem falta pagar do lugar. */
-private fun faltaPagarNaPorta(trechos: List<List<String>>): Boolean = trechos.any { t -> "pagamento" in t && "nao" in t && t.any { it in JA_FEZ } } &&
+/** "O pagamento ainda não foi feito, vai ser na entrega", "não consegui fazer o pix, vai ser na entrega": a vírgula separa quem falta pagar do lugar. */
+private fun faltaPagarNaPorta(trechos: List<List<String>>): Boolean = trechos.any { t -> ("pagamento" in t && "nao" in t) || pixPorFazer(t) } &&
     trechos.any { t -> t.indices.any { ehNaPorta(t, it) || ehComOEntregador(t, it) } }
+
+/** "Não consegui mandar o pix", "o pix não deu certo". Em "paguei no pix não toca o interfone", o "não" é de outra coisa. */
+private fun pixPorFazer(palavras: List<String>): Boolean = palavras.indices.any { i ->
+    if (palavras[i] != "pix") return@any false
+    var j = i - 1
+    while (j >= 0 && palavras[j] in ENTRE_NAO_E_O_PIX) j--
+    palavras.getOrNull(j) == "nao" || (palavras.getOrNull(i + 1) == "nao" && palavras.getOrNull(i + 2) in PIX_QUE_FALHOU)
+}
+private val ENTRE_NAO_E_O_PIX = ENTRE_NAO_E_A_FORMA + palavrasDe("mandar mandei enviar enviei transferir passar passei fiz fizemos deu pra para")
 
 /** Quem ainda vai pagar. "Paguei" e "já fiz o pagamento" não são; "o pagamento é na entrega" e "paguei a minha" são. */
 private fun aindaVaiPagar(palavras: List<String>, i: Int): Boolean = palavras[i] in COBRA ||
@@ -140,8 +149,8 @@ private fun comEleSePaga(palavras: List<String>, i: Int, alguemPaga: () -> Boole
 /** "Já fiz o pix do outro": é de outro pedido. "Do outro lado", "da outra metade" e o que mais vier depois continuam dividindo. */
 private fun ehDoOutroPedido(palavras: List<String>, i: Int): Boolean = palavras.getOrNull(i + 1) == "do" && palavras.getOrNull(i + 2) == "outro" &&
     (i - 3 until i).any { palavras.getOrNull(it) in FIZ_O_PIX } && palavras.getOrNull(i + 3).let { it == null || it in DEPOIS_DO_OUTRO }
-private val FIZ_O_PIX = setOf("ja", "fiz", "fizemos", "mandei")
-private val DEPOIS_DO_OUTRO = setOf("pedido", "e", "eu", "sou", "tenho", "to", "estou")
+private val FIZ_O_PIX = palavrasDe("ja fiz fizemos mandei paguei pagamos transferi enviei passei")
+private val DEPOIS_DO_OUTRO = palavrasDe("pedido e eu sou tenho to estou sem")
 
 private fun claramenteNao(palavras: List<String>, i: Int): Boolean {
     fun antesDe(pula: Set<String>): Int { var j = i - 1; while (j >= 0 && palavras[j] in pula) j--; return j }
@@ -167,8 +176,21 @@ fun pagamentoDividido(recado: String, escolhido: Pagamento?): Set<Pagamento> {
     val trechos = trechosDoPagamento(recado)
     val outras = outrasFormas(trechos, escolhido) + vale
     // A escolhida entra sempre: quem escolheu Pix já recebeu a chave, e o banco precisa ser conferido.
-    val naPorta = escolhido == Pagamento.PIX && (trechos.any(::alguemPagaNaPorta) || faltaPagarNaPorta(trechos))
-    return if (ditas.isEmpty() && outras.isEmpty() && !naPorta) emptySet() else ditas + outras + escolhido
+    return if (ditas.isEmpty() && outras.isEmpty() && !naPorta(trechos, escolhido)) emptySet() else ditas + outras + escolhido
+}
+
+/** Só quem escolheu Pix paga antes: aí, pagar na porta já é outra forma. */
+private fun naPorta(trechos: List<List<String>>, escolhido: Pagamento): Boolean = escolhido == Pagamento.PIX && (trechos.any(::alguemPagaNaPorta) || faltaPagarNaPorta(trechos))
+
+/**
+ * "Já paguei metade, a Maria paga o resto na entrega", com outro pedido no Pix: além do que foi pago, diz como [escolhido], o de agora, se paga.
+ * "Já paguei no pix o outro" só conta do outro: a divisão tem de vir de uma parte, da porta ou do que ele disse fora do "já paguei".
+ */
+fun divideEstePedido(escrito: String, escolhido: Pagamento?): Boolean {
+    if (escolhido == null || pagamentoDividido(escrito, escolhido).isEmpty()) return false
+    val trechos = trechosDoPagamento(escrito)
+    return trechos.any { t -> t.any { it in PARTE_DA_CONTA } } || naPorta(trechos, escolhido) ||
+        pagamentoDividido(trechos.filterNot { t -> t.any { it in FIZ_O_PIX } }.joinToString(", ") { it.joinToString(" ") }, escolhido).isNotEmpty()
 }
 
 /** "Metade no pix": diz que é uma parte, e não só o nome de duas formas ("aceita pix e cartão?"). */

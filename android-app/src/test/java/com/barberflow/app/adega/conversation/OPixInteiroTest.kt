@@ -5,6 +5,8 @@ import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.PaymentMethod
+import com.barberflow.app.adega.ui.MotivoDaRecusa
+import com.barberflow.app.adega.ui.recadoDaRecusa
 import com.barberflow.app.cardapio.CasaAgora
 import com.barberflow.app.cardapio.LojaNoTurno
 import com.barberflow.app.cardapio.Pagamento
@@ -790,7 +792,7 @@ class OPixInteiroTest {
         val falas = listOf(
             "já fiz o pix do outro, sou alérgica a camarão", "sou alérgica a camarão, já fiz o pix do outro", "já fiz o pix do outro sou alérgica a camarão", "já fiz o pix do outro e sou alérgica a camarão",
             "sou alérgica a camarão, já paguei o outro e a amendoim também", "já paguei o outro e nada de camarão nesse, tenho alergia", "já paguei o outro sem cebola nesse, sou alérgica a camarão",
-            "tenho alergia, já paguei o outro mas nesse tira o amendoim", "sou alérgica a camarão, amendoim, já paguei o outro, leite", "sem cebola, já fiz o pix do outro, sou alérgica a camarão",
+            "paguei o pix do outro, sou alérgica a camarão", "tenho alergia, já paguei o outro mas nesse tira o amendoim", "sou alérgica a camarão, amendoim, já paguei o outro, leite", "sem cebola, já fiz o pix do outro, sou alérgica a camarão",
         )
         for (naObservacao in listOf(false, true)) for (fala in falas) {
             val novo = noPagamento().diz("4", "100").apply { assertEquals(fala, Parte.RESUMO, s.pedido.parte); if (naObservacao) diz("2") }
@@ -811,10 +813,17 @@ class OPixInteiroTest {
         }
     }
 
-    /** Junção do 23: a conta dividida do pedido novo, escrita com "já paguei" e outro Pix aberto, não some calada. */
-    @Test fun contaDivididaComJaPagueiEOutroPixDizQueNaoAnotou() {
-        val p = comPix(noResumo("Pix").diz("2")).diz("já paguei metade, a Maria paga o resto na entrega")
-        assertEquals("", p.s.pedido.observacao); assertTrue(p.fala, "Isso não entrou na observação deste pedido." in p.fala!!); assertEquals(avisaDoPix, p.d.effects)
+    /** Fora do papel, quem entrega leria R$ 0,00. A casa confere o Pix do outro, e a conta dividida deste fica escrita. */
+    @Test fun contaDivididaComJaPagueiEOutroPixFicaNoPapelEAvisa() {
+        val fala = "já paguei metade, a Maria paga o resto na entrega"
+        val p = comPix(noResumo("Pix").diz("2")).diz(fala)
+        assertEquals(fala, p.s.pedido.observacao); assertEquals(Parte.RESUMO, p.s.pedido.parte); assertEquals(avisaDoPix, p.d.effects)
+        assertTrue(p.fala, p.fala!!.startsWith("Avisei a casa para conferir o Pix do pedido #14.\n") && "Pagamento dividido" in p.fala!!); assertFalse(p.fala, "não entrou na observação" in p.fala!!)
+        // Outro dia, a pergunta ainda na fila e a casa fechada: nada se anota, e a casa é avisada do mesmo jeito.
+        for ((nome, q) in listOf("outro dia" to comPix(noResumo("Pix").diz("2")).diz("já paguei metade, a Maria paga o resto na entrega amanhã"), "na fila" to comPix(noResumo("Pix").diz("2")).apply { naoSaiu = true }.diz(fala), "fechada" to comPix(noResumo("Pix").diz("2")).apply { hora = "14:20" }.diz(fala))) {
+            assertEquals("$nome: ${q.fala}", "", q.s.pedido.observacao); assertTrue(nome, avisaDoPix.single() in q.d.effects)
+        }
+        assertTrue(comPix(noResumo("Pix").diz("2")).diz(fala, "2").let { it.s.pedido.parte == Parte.OBSERVACAO && it.s.pedido.observacao == fala })
         val semPagar = comPix(noResumo("Pix").diz("2")).diz("a Maria paga o resto na entrega"); assertEquals("a Maria paga o resto na entrega", semPagar.s.pedido.observacao); assertEquals(Parte.RESUMO, semPagar.s.pedido.parte)
     }
 
@@ -828,6 +837,56 @@ class OPixInteiroTest {
             val sem = telas().getValue(tela)().diz(fala); val dinheiro = comPix(telas().getValue(tela)(), forma = PaymentMethod.CASH).diz(fala)
             for (p in listOf(sem, dinheiro)) { assertFalse("$tela, $fala", avisaDoPix.single() in p.d.effects); assertFalse("$tela, $fala: ${p.fala}", "conferir o Pix" in p.fala.orEmpty()) }
         }
+    }
+
+    private val metadeNoPix = "metade no pix e metade em dinheiro"
+    /** O #14, escolhido em dinheiro ou cartão, com [recado] na observação. */
+    private fun comRecado(p: Papo, recado: String, forma: PaymentMethod = PaymentMethod.CASH) = comPix(p, forma = forma).apply { abertos = abertos.map { it.copy(observacao = recado) } }
+    private val naoTemPix = listOf(
+        "" to PaymentMethod.CASH, "sem cebola" to PaymentMethod.CASH, "metade no cartão e metade em dinheiro" to PaymentMethod.CASH, "a Maria paga em dinheiro" to PaymentMethod.CARD, "não vou pagar no pix" to PaymentMethod.CASH,
+        "já fiz o pix do outro" to PaymentMethod.CASH, "cada um paga a sua" to PaymentMethod.CASH,
+    )
+
+    /** Escolheu dinheiro, escreveu "metade no pix", fez o Pix e disse "já paguei": o robô só repetia a situação, e a casa não sabia. */
+    @Test fun parteNoPixValeComoOPixInteiro() {
+        for (passo in listOf(OrderStep.START, OrderStep.MAIN_MENU, OrderStep.COMPLETE)) for ((recado, forma) in listOf(metadeNoPix to PaymentMethod.CASH, "20 no pix" to PaymentMethod.CASH, "a Maria paga no pix" to PaymentMethod.CARD)) {
+            val p = comRecado(parado(passo), recado, forma).diz("já paguei"); val nome = "$passo, $recado: ${p.fala}"
+            assertEquals(nome, avisaDoPix, p.d.effects); assertFalse(nome, p.s.step == OrderStep.HANDOFF); assertTrue(nome, "Avisei a casa para conferir o Pix do pedido #14." in p.fala!!)
+            // O robô nunca diz que o dinheiro caiu: "Recebido." se leria assim, também em "meu pedido".
+            for (f in listOf(p.fala!!, comRecado(parado(passo), recado, forma).diz("meu pedido").fala!!)) { assertFalse(f, "Recebido" in f); assertTrue(f, "Seu pedido está com a casa." in f && "pagamento dividido" in f) }
+            assertEquals(nome, "pix@cantinadavila.exemplo", comRecado(parado(passo), recado, forma).diz("manda a chave").fala)
+            assertEquals(nome, avisaDoPix, comRecado(parado(passo), recado, forma).manda(MediaKind.IMAGE).d.effects)
+        }
+        for (tela in noMeio) for (fala in dizemQuePagou) { val p = comRecado(telas().getValue(tela)(), metadeNoPix); val antes = p.s.pedido; p.diz(fala); assertEquals("$tela, $fala: ${p.fala}", avisaDoPix, p.d.effects); assertEquals("$tela, $fala", antes, p.s.pedido) }
+        val novo = comRecado(noResumo("Pix").diz("2"), metadeNoPix).diz("já paguei o outro"); assertEquals("o papel do novo diria que ele está pago", "", novo.s.pedido.observacao); assertEquals(avisaDoPix, novo.d.effects)
+        for ((recado, forma) in naoTemPix) for (tela in listOf("pedido confirmado", "no menu", "no resumo")) {
+            val p = comRecado(telas().getValue(tela)(), recado, forma).diz("já paguei"); assertFalse("$tela, $recado: ${p.fala}", avisaDoPix.single() in p.d.effects)
+        }
+    }
+
+    /** Cancelado com parte no Pix: a casa pode ter o que devolver. Dividido sem Pix não oferece devolver um Pix que ninguém fez. */
+    @Test fun canceladoComParteNoPixTambemOfereceDevolver() {
+        val oferta = "Se você já fez o Pix, responda aqui para a casa devolver o valor."
+        fun recusado(recado: String, forma: PaymentMethod) = AdegaTestFixture.sampleOrder(orderNumber = 13, status = OrderStatus.CANCELLED).copy(id = "recusado", paymentMethod = forma, observacao = recado)
+        fun Papo.comRecusado(recado: String, forma: PaymentMethod, noPix: Boolean) = apply { cancelado = recusado(recado, forma).copy(cancelledAt = agora - 600_000L); if (noPix) pixCancelado = cancelado }
+        for ((recado, forma) in listOf(metadeNoPix to PaymentMethod.CASH, "a Maria paga no pix" to PaymentMethod.CARD)) {
+            assertTrue(recado, recadoDaRecusa(recusado(recado, forma), MotivoDaRecusa.CHEIA).endsWith(oferta))
+            val p = parado(OrderStep.START).comRecusado(recado, forma, true).diz("meu pedido"); assertTrue(p.fala, oferta in p.fala!!)
+            for (fala in listOf("34999990000", "manda o pix de volta", "já paguei")) { val q = parado(OrderStep.START).comRecusado(recado, forma, true).diz(fala); assertEquals("$recado, $fala: ${q.fala}", OrderStep.HANDOFF, q.s.step) }
+        }
+        for ((recado, forma) in naoTemPix) {
+            assertFalse(recado, "Pix" in recadoDaRecusa(recusado(recado, forma), MotivoDaRecusa.CHEIA))
+            val p = parado(OrderStep.START).comRecusado(recado, forma, false).diz("meu pedido"); assertTrue(p.fala, "O pedido #13 foi cancelado." in p.fala!!); assertFalse("$recado: ${p.fala}", oferta in p.fala!!)
+        }
+    }
+
+    /** Com um Pix a devolver e outro aberto, a foto com alergia calava o "já paguei o outro" da legenda. */
+    @Test fun alergiaNaLegendaComPixADevolverEOutroAbertoAvisaUmaVez() {
+        for (tela in listOf("no resumo", "no carrinho")) for ((legenda, avisa) in listOf("📷 já paguei o outro, sou alérgica a camarão" to true, "📷 sou alérgica a camarão" to false)) {
+            val p = doisPix(telas().getValue(tela)()).manda(MediaKind.IMAGE_WITH_CAPTION, legenda); val nome = "$tela, $legenda: ${p.fala}"
+            assertEquals(nome, OrderStep.HANDOFF, p.s.step); assertEquals(nome, if (avisa) 1 else 0, p.d.effects.count { it == avisaDoPix.single() }); assertTrue(nome, OrderEffect.MarkAttention(AttentionReason.HUMAN) in p.d.effects)
+        }
+        val umSo = comPix(noResumo("Pix")).manda(MediaKind.IMAGE_WITH_CAPTION, "📷 já paguei o outro, sou alérgica a camarão"); assertEquals("sem repetir o aviso", 1, umSo.d.effects.count { it == avisaDoPix.single() })
     }
 
     /** O outro robô que repete "pagamento feito" não vira laço: passado o teto das dúvidas, uma pessoa assume. */

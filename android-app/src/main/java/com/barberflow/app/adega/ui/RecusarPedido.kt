@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderStatus
-import com.barberflow.app.adega.domain.PaymentMethod
+import com.barberflow.app.adega.domain.temParteNoPix
 import com.barberflow.app.adega.domain.StatusChangeResult
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.data.AppDatabase
@@ -28,7 +28,7 @@ internal enum class MotivoDaRecusa(val rotulo: String, val frase: String) {
 internal fun recadoDaRecusa(order: Order, motivo: MotivoDaRecusa): String = listOfNotNull(
     "*Seu pedido #${order.orderNumber} foi cancelado.*",
     motivo.frase,
-    TextosDaCasa.PIX_A_DEVOLVER.takeIf { order.paymentMethod == PaymentMethod.PIX },
+    TextosDaCasa.PIX_A_DEVOLVER.takeIf { order.temParteNoPix },
 ).joinToString("\n\n")
 
 /** Quem já está com o pedido na mão não fica sabendo pelo app. [antes] é o pedido como estava ANTES de cancelar. */

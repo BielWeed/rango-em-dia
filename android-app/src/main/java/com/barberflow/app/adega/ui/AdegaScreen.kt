@@ -61,6 +61,7 @@ import com.barberflow.app.adega.data.toDomain
 import com.barberflow.app.adega.domain.Neighborhood
 import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.PaymentMethod
+import com.barberflow.app.adega.domain.temParteNoPix
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.conversation.ConversationStyles
 import com.barberflow.app.cardapio.TipoCardapio
@@ -127,7 +128,7 @@ private const val MAX_PEDIDOS_NO_AVISO = 5
 
 /** Pedidos abertos no Pix, os das últimas horas: o que ficou esquecido aberto ontem não é mais de ninguém que ainda vá pagar. */
 private suspend fun pedidosNoPix(db: AppDatabase): List<Int> =
-    OpenOrderPolicy.countingOpenOrders(db.orders().openOrdersFlow().first().map { it.toDomain() }, pedidosNowEpochMs()).filter { it.paymentMethod == PaymentMethod.PIX }.map { it.orderNumber }
+    OpenOrderPolicy.countingOpenOrders(db.orders().openOrdersFlow().first().map { it.toDomain() }, pedidosNowEpochMs()).filter { it.temParteNoPix }.map { it.orderNumber }
 
 private enum class AdegaSheet {
     NEIGHBORHOODS,

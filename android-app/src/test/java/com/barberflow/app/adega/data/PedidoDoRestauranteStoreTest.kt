@@ -177,6 +177,14 @@ class PedidoDoRestauranteStoreTest {
         assertNull(store.lastCancelledPixOrder("ana", agora + 120_001)); assertNull(store.lastCancelledPixOrder("outra", agora))
     }
 
+    /** Dinheiro com metade no Pix, cancelado: também pode ter dinheiro a devolver. O mais novo cancelado, dividido sem Pix, não toma o lugar dele. */
+    @Test fun canceladoComParteNoPixEAchado() = runBlocking {
+        fun cancela(chave: String, recado: String, depois: Long) = runBlocking { novo(gravar(entrega().copy(observacao = recado), chave, quando = agora + depois)); store.moveStatus(chave, OrderStatus.CANCELLED, agora + depois + 1_000, "Acabou") }
+        cancela("k1", "metade no pix e metade em dinheiro", 0L); cancela("k2", "metade no cartão e metade em dinheiro", 60_000L); cancela("k3", "sem cebola", 120_000L)
+        assertEquals("k1", store.lastCancelledPixOrder("ana", agora)!!.id); assertEquals(listOf("k1"), store.pixCancelados("ana", agora).map { it.id }); assertNull(store.lastCancelledPixOrder("ana", agora + 1_001))
+        cancela("k4", "a Maria paga no pix", 180_000L); assertEquals(listOf("k4", "k1"), store.pixCancelados("ana", agora).map { it.id }); assertEquals("k4", store.lastCancelledPixOrder("ana", agora)!!.id)
+    }
+
     @Test fun aMesmaConfirmacaoDuasVezesGravaUma() {
         val p = entrega(); novo(gravar(p))
         val outra = gravar(p) as ResultadoDaGravacao.Gravado; assertEquals(false, outra.novo); assertEquals(1, outra.pedido.orderNumber); assertEquals(1, quantos())
