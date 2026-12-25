@@ -56,16 +56,13 @@ private val ENTRE_O_TROCO_E_A_FORMA = palavrasDe("pode podem me o a manda mandar
 /** "Pix ou dinheiro", "pode ser no pix ou no cartão": a frase inteira é a dúvida. "A Maria paga no pix ou cartão" não é. */
 private val SO_A_DUVIDA = palavrasDe("ou pode ser vou pagar pago eu quero no na em com de o a tanto faz pelo por sim cartao")
 
-private fun outraForma(palavras: List<String>, i: Int): Pagamento? {
-    val palavra = palavras[i]
-    if (palavra == "especie" && palavras.getOrNull(i - 1) != "em") return null
-    return PALAVRA_DE_PAGAR[palavra] ?: OUTRA_PALAVRA_DE_PAGAR[palavra]
-}
+/** "Alergia a uma espécie de camarão" não é dinheiro: só "em espécie". */
+private fun formaEm(palavras: List<String>, i: Int): Pagamento? = PALAVRA_DE_PAGAR[palavras[i]].takeIf { palavras[i] != "especie" || palavras.getOrNull(i - 1) == "em" }
 
 /** As formas que não são a [escolhido] e que o recado cita, fora o que claramente não é pagar com elas. */
 private fun outrasFormas(trechos: List<List<String>>, escolhido: Pagamento): Set<Pagamento> = trechos.flatMap { palavras ->
     val duvida = "ou" in palavras && palavras.all { it in SO_A_DUVIDA || it in PALAVRA_DE_PAGAR }
-    if (duvida) emptyList() else palavras.indices.mapNotNull { i -> outraForma(palavras, i)?.takeIf { it != escolhido && !claramenteNao(palavras, i) } }
+    if (duvida) emptyList() else palavras.indices.mapNotNull { i -> (formaEm(palavras, i) ?: OUTRA_PALAVRA_DE_PAGAR[palavras[i]])?.takeIf { it != escolhido && !claramenteNao(palavras, i) } }
 }.toSet()
 
 private fun claramenteNao(palavras: List<String>, i: Int): Boolean {
@@ -120,8 +117,8 @@ internal fun formasDitas(recado: String, escolhido: Pagamento?): FormasDitas {
     for (palavras in trechosDoPagamento(recado)) {
         if (trocoDeAlguem(palavras) || cadaUmPaga(palavras)) deAlguem = true
         for ((i, palavra) in palavras.withIndex()) {
-            val forma = PALAVRA_DE_PAGAR[palavra] ?: continue
-            if (naoEDoPagamento(palavras, i)) continue
+            val forma = formaEm(palavras, i) ?: continue
+            if (claramenteNao(palavras, i)) continue
             var j = i - 1
             while (j >= 0 && palavras[j] in LIGA) j--
             val antes = palavras.getOrNull(j)

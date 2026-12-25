@@ -534,7 +534,7 @@ class OrderMessagesTest {
         val fim = "*O cliente escreveu:* 2 no pix e 2 em dinheiro, troco pra 100\n\n*Cobrar na entrega:* PAGAMENTO DIVIDIDO. Confirme com a casa quanto cobrar.\n*Total do pedido:* R$ 91,90"
         for ((forma, troco) in listOf(PaymentMethod.CASH to 10_000L, PaymentMethod.CASH to null, PaymentMethod.PIX to null, PaymentMethod.CARD to null)) {
             val t = texto(forma, "2 no pix e 2 em dinheiro, troco pra 100", troco)
-            assertTrue(t, t.endsWith(fim)); assertTrue(t, "*PIX — CONFERIR NO BANCO ANTES DE SAIR*" in t); assertFalse(t, "MAQUININHA" in t); assertFalse(t, "R$ 0,00" in t); assertFalse(t, "Troco para" in t)
+            assertTrue(t, t.endsWith(fim)); assertTrue(t, "*PIX — CONFERIR NO BANCO ANTES DE SAIR*" in t); assertEquals("a forma escolhida entra sempre", forma == PaymentMethod.CARD, "*LEVAR MAQUININHA*" in t); assertFalse(t, "R$ 0,00" in t); assertFalse(t, "Troco para" in t)
         }
         val cartao = texto(PaymentMethod.CASH, "metade no cartão e metade em dinheiro"); assertTrue(cartao, "*LEVAR MAQUININHA*" in cartao); assertFalse(cartao, "BANCO" in cartao)
         val pix = texto(PaymentMethod.PIX, "2 em dinheiro"); assertTrue(pix, "PAGAMENTO DIVIDIDO. Confirme com a casa quanto cobrar." in pix); assertTrue(pix, "CONFERIR NO BANCO" in pix)
