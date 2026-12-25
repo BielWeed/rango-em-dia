@@ -104,6 +104,26 @@ class RecadoCertoTest {
         }
     }
 
+    /** Troco de R$ 200,00 ou mais é zero a mais no dedo, ou golpe: a conta do cliente volta para ele conferir, nos dois lugares em que ele escreve o valor. */
+    @Test fun trocoDeDuzentosOuMaisPedeParaConferir() {
+        val total = 2_700L; fun reaisDe(c: Long) = "R$ " + "%,d".format(java.util.Locale.ROOT, c / 100).replace(',', '.') + ",00"
+        for (valor in listOf(227L, 235L, 1_000L)) {
+            val aviso = "Para ${reaisDe(valor * 100)}, o troco seria de ${reaisDe(valor * 100 - total)}. Confira o valor e mande de novo."
+            val tela = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com").diz("$valor")
+            assertEquals("$valor", Parte.TROCO, tela.parte); assertEquals(aviso, tela.avisos); assertNull(tela.p.trocoCents); assertEquals("corrigiu", 5_000L, tela.diz("50").p.trocoCents)
+            for (fala in listOf("troco pra $valor", "sem cebola, troco pra $valor", "vou pagar com $valor")) {
+                val c = emDinheiro().diz(fala); assertEquals(fala, Parte.OBSERVACAO, c.parte); assertEquals(fala, aviso, c.avisos); assertNull(fala, c.p.trocoCents); assertEquals(fala, "", c.p.observacao)
+            }
+            assertNull("junto da alergia", emDinheiro().let { trocoJuntoDe(it.p, "tenho alergia a ovo, troco pra $valor", it.loja) })
+        }
+        for (valor in listOf(226L, 200L, 50L)) {
+            assertEquals("$valor", valor * 100, marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com").diz("$valor").p.trocoCents)
+            assertEquals("$valor", valor * 100, emDinheiro().diz("troco pra $valor").p.trocoCents)
+        }
+        // Dividido vai para a casa como ele escreveu: ali o robô não faz conta nenhuma.
+        val c = emDinheiro().diz("metade no pix e metade em dinheiro, troco pra 1000"); assertEquals(Parte.RESUMO, c.parte); assertEquals("metade no pix e metade em dinheiro, troco pra 1000", c.p.observacao)
+    }
+
     // ---- Pagamento dividido: o recado inteiro vai para a casa, e o robô não faz conta de troco
 
     private val dividido = "Pagamento dividido, como está na observação."

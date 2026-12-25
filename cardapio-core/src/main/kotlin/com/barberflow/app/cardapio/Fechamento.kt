@@ -264,7 +264,9 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (q.comTroco && !divideAConta(q)) {
             val troco = q.trocoCents
             if (troco != null && troco <= total) ditos += telas.trocoNaoCobre(troco, total)
-            if (troco == null || troco <= total) return pergunta(q.copy(parte = Parte.TROCO, trocoCents = null))
+            // Tirou itens depois de dizer o troco: a sobra cresceu, e a conferência vale de novo.
+            if (troco != null && trocoAlto(troco, total)) ditos += telas.trocoAlto(troco, total)
+            if (troco == null || troco <= total || trocoAlto(troco, total)) return pergunta(q.copy(parte = Parte.TROCO, trocoCents = null))
         }
         val antes = q.visto
         if (antes != null && antes.taxaCents != taxa) ditos += telas.taxaMudou(bairro(q), taxa)
@@ -641,6 +643,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val valor = lerDinheiro(escrito) ?: return naoEntendi(p, TelasDoFechamento.TROCO_RUIM)
         return when {
             valor < total -> naoEntendi(p, telas.trocoNaoCobre(valor, total))
+            trocoAlto(valor, total) -> naoEntendi(p, telas.trocoAlto(valor, total))
             valor == total -> seguir(p.copy(comTroco = false, trocoCents = null))
             else -> seguir(p.copy(trocoCents = valor))
         }
@@ -682,7 +685,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (p.pagamento != Pagamento.DINHEIRO || divideAConta(p, escrito)) return null
         val (valor, resto) = separaTroco(escrito) ?: return null
         val total = totalDe(p) ?: return null
-        if (valor != null && valor < total) return null
+        if (valor != null && (valor < total || trocoAlto(valor, total))) return null
         val troca = valor != null && valor != total
         return p.copy(comTroco = troca, trocoCents = valor.takeIf { troca }) to resto
     }
@@ -696,6 +699,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val (valor, resto) = if (nomeSimples(escrito) in SEM_TROCO_ESCRITO) null to "" else separaTroco(escrito) ?: return voltaAoResumo(p) { telas.paraOTroco(it) }
         val total = totalDe(p) ?: return seguir(p, refeita = true)
         if (valor != null && valor < total) return naoEntendi(p, telas.trocoNaoCobre(valor, total))
+        if (valor != null && trocoAlto(valor, total)) return naoEntendi(p, telas.trocoAlto(valor, total))
         if (resto.isNotEmpty() && nomeSimples(resto) !in SEM_RECADO && p.somado(resto) == null) return naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
         val troca = valor != null && valor != total
         val q = p.copy(comTroco = troca, trocoCents = valor.takeIf { troca })
@@ -1042,6 +1046,10 @@ fun observacaoCom(antes: String, pedaco: String): String? {
     if (falaDeOutraHora(nomeSimples(dito))) return null
     return "$antes, $dito".takeIf { it.length <= limiteDoRecado(it) }
 }
+
+/** A maior nota é de R$ 200,00: quem recebesse isso ou mais de volta poderia dar uma nota a menos. É dedo a mais, ou golpe no troco. */
+private const val TROCO_DEMAIS = 20_000L
+private fun trocoAlto(valor: Long, total: Long) = valor - total >= TROCO_DEMAIS
 
 /** Endereço e observação. */
 const val MAX_TEXTO: Int = 200

@@ -155,6 +155,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         "Faltam ${reais(loja.minimoCents - subtotal)} para o pedido mínimo de ${reais(loja.minimoCents)}" + if (retira) " na entrega. Para retirar na casa, não tem mínimo." else "."
     fun naoFazMais(r: Recebimento) = if (r == Recebimento.ENTREGA) "A casa não está entregando agora." else "A casa não está com retirada agora."
     fun naoAceitaMais(p: Pagamento) = "A casa não está aceitando ${when (p) { Pagamento.PIX -> "Pix"; Pagamento.CARTAO -> "cartão"; Pagamento.DINHEIRO -> "dinheiro" }} agora."
+    fun trocoAlto(valor: Long, total: Long) = "Para ${reais(valor)}, o troco seria de ${reais(valor - total)}. Confira o valor e mande de novo."
     fun trocoNaoCobre(valor: Long, total: Long) = "O total é ${reais(total)}, e ${reais(valor)} não cobre."
     /** O número da opção do resumo que muda endereço ou pagamento; a casa que só retira com um pagamento só não a tem. */
     fun paraMudar(mostrados: List<String>): String {

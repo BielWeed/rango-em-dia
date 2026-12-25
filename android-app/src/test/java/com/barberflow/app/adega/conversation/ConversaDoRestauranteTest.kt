@@ -290,9 +290,12 @@ class ConversaDoRestauranteTest {
     private fun emDinheiroNoResumo() = naEntrega().diz("1", "1", "Rua das Flores, 120", "1", "3").also { assertEquals(it.fala, Parte.RESUMO, it.s.pedido.parte) }
 
     @Test fun alergiaComTrocoGravaOsDois() {
-        val p = emDinheiroNoResumo().diz("2", "tenho alergia a ovo e troco pra 500")
+        val p = emDinheiroNoResumo().diz("2", "tenho alergia a ovo e troco pra 200")
         assertEquals(OrderStep.HANDOFF, p.s.step); assertEquals("tenho alergia a ovo", p.s.pedido.observacao)
-        assertEquals(50_000L, p.s.pedido.trocoCents); assertTrue(p.s.pedido.comTroco); assertEquals(TextosDaCasa.ALERGIA, p.fala)
+        assertEquals(20_000L, p.s.pedido.trocoCents); assertTrue(p.s.pedido.comTroco); assertEquals(TextosDaCasa.ALERGIA, p.fala)
+        val alto = emDinheiroNoResumo().diz("2", "tenho alergia a ovo e troco pra 1000")
+        assertEquals(OrderStep.HANDOFF, alto.s.step); assertNull(alto.s.pedido.trocoCents); assertTrue(alto.s.pedido.observacao, "alergia a ovo" in alto.s.pedido.observacao)
+        assertTrue(alto.fala, "O troco não ficou anotado" in alto.fala!!)
         val junto = emDinheiroNoResumo().diz("2", "tenho alergia a ovo troco pra 500")
         assertEquals("tenho alergia a ovo troco pra 500", junto.s.pedido.observacao); assertNull(junto.s.pedido.trocoCents)
         assertTrue(junto.fala, "O troco não ficou anotado" in junto.fala!!); assertTrue(junto.fala, junto.fala!!.endsWith(TextosDaCasa.ALERGIA))
@@ -504,8 +507,8 @@ class ConversaDoRestauranteTest {
 
     @Test fun trocoNaObservacaoNaoEhRespondidoComOutraCoisa() {
         fun emDinheiro() = naEntrega().diz("1", "1", "Rua das Flores, 120", "1", "3", "2").also { assertEquals(it.fala, Parte.OBSERVACAO, it.s.pedido.parte) }
-        val p = emDinheiro().diz("troco pra 500")
-        assertEquals(p.fala, Parte.RESUMO, p.s.pedido.parte); assertEquals("", p.s.pedido.observacao); assertEquals(50_000L, p.s.pedido.trocoCents)
+        val p = emDinheiro().diz("troco pra 200")
+        assertEquals(p.fala, Parte.RESUMO, p.s.pedido.parte); assertEquals("", p.s.pedido.observacao); assertEquals(20_000L, p.s.pedido.trocoCents)
         assertNotNull("o balão seguinte se junta a este", p.s.balao)
         val pouco = emDinheiro().diz("troco pra 1")
         assertEquals(Parte.OBSERVACAO, pouco.s.pedido.parte); assertTrue(pouco.fala, "não cobre" in pouco.fala!!)
