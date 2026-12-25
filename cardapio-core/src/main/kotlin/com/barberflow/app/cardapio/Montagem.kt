@@ -656,7 +656,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         val k = m.conferencia
         if (nomes.isEmpty()) return m to emptyList()
         if (k == null) return m to listOf(Avisos.acabou(nomes))
-        val mudou = Mudanca.Acabou(k.atual?.retrato?.nomeEscrito.orEmpty(), ditos)
+        val mudou = Mudanca.Acabou(k.atual?.let(listas::nomeNoAviso).orEmpty(), ditos)
         return m.copy(conferencia = k.copy(mudancas = k.mudancas + mudou)) to listOf(Avisos.mudanca(mudou))
     }
 
@@ -776,7 +776,7 @@ internal class Motor(private val casa: CasaNoTurno) {
     private fun perdeu(m: Montagem, motivo: String, avisos: List<String> = emptyList(), idade: Boolean = false): Passo {
         val k = m.conferencia
         if (k != null) {
-            val nome = k.atual?.retrato?.nomeEscrito.orEmpty()
+            val nome = k.atual?.let(listas::nomeNoAviso).orEmpty()
             val mudou = if (idade) Mudanca.SoMaior(nome) else Mudanca.Saiu(nome)
             return prosseguir(m.copy(rascunho = null, etapaId = null, marcados = emptyList(), conferencia = k.copy(atual = null, mudancas = k.mudancas + mudou)), avisos + Avisos.mudanca(mudou))
         }
@@ -949,7 +949,7 @@ internal class Motor(private val casa: CasaNoTurno) {
             val rascunho = Rascunho(linha.itemId, linha.cardapioId, linha.escolhas, linha.quantidade)
             val item = if (vale) listas.itemDe(m.copy(conferencia = k), rascunho) else null
             if (item == null) {
-                val saiu = Mudanca.Saiu(linha.retrato.nomeEscrito)
+                val saiu = Mudanca.Saiu(listas.nomeNoAviso(linha))
                 k = k.copy(mudancas = k.mudancas + saiu)
                 avisos = avisos + Avisos.mudanca(saiu)
                 continue
@@ -985,7 +985,7 @@ internal class Motor(private val casa: CasaNoTurno) {
                     val limite = listas.limite(etapa, tamanhoId, possiveis)
                     if (faltaTamanho || possiveis.size < limite.min || listas.serve(ids, possiveis, limite)) continue
                     // Tudo à venda, mas a casa mudou quantos podem ou o que mistura.
-                    mudancas += Mudanca.Refeita(linha.retrato.nomeEscrito)
+                    mudancas += Mudanca.Refeita(listas.nomeNoAviso(linha))
                 }
             }
             // O que ainda está à venda só some da lista dele por ser bebida alcoólica.
@@ -996,13 +996,13 @@ internal class Motor(private val casa: CasaNoTurno) {
             if (etapa != null) refazer += etapaId
         }
         val nomes = linha.retrato.detalhes.flatMap { it.opcoes }.associate { it.id to it.nome }
-        if (perdidas.isNotEmpty()) mudancas += Mudanca.Acabou(linha.retrato.nomeEscrito, perdidas.map { nomes[it].orEmpty() })
+        if (perdidas.isNotEmpty()) mudancas += Mudanca.Acabou(listas.nomeNoAviso(linha), perdidas.map { nomes[it].orEmpty() })
         val restam = Escolhas(porEtapa)
         val aindaTira = retiraveis(item, restam).map { it.chave }.toSet()
         val escolhidas = porEtapa.values.flatten().toSet() + "item"
         // Ingrediente de opção que saiu vai embora com ela; o que continua no prato e não dá mais para tirar precisa ser dito.
         linha.sem.filter { it.chave.substringBefore('/') in escolhidas }.filter { it.chave !in aindaTira }
-            .forEach { mudancas += Mudanca.NaoDaParaTirar(linha.retrato.nomeEscrito, it.nome) }
+            .forEach { mudancas += Mudanca.NaoDaParaTirar(listas.nomeNoAviso(linha), it.nome) }
         return Achado(restam.copy(semIngredientes = linha.escolhas.semIngredientes), refazer, mudancas)
     }
 
@@ -1018,7 +1018,7 @@ internal class Motor(private val casa: CasaNoTurno) {
             emptyList()
         }
         // Resposta diferente da original nunca fecha sem resumo novo, mesmo quando nada "acabou" (a casa criou uma etapa).
-        val desta = setOf(nova.retrato.nomeEscrito) + (antes?.let { a -> a.retrato.detalhes.flatMap { d -> d.opcoes.map { it.nome } } + a.retrato.nomeEscrito }.orEmpty())
+        val desta = setOf(nova.retrato.nomeEscrito) + (antes?.let { a -> a.retrato.detalhes.flatMap { d -> d.opcoes.map { it.nome } } + listas.nomeNoAviso(a) }.orEmpty())
         val refeita = if (!mesma && preco.isEmpty() && k.mudancas.none { nomeDe(it) in desta }) listOf(Mudanca.Refeita(nova.retrato.nomeEscrito)) else emptyList()
         val coube = subtotal(m.carrinho + nova) != null
         val novas = if (coube) preco + refeita else listOf(Mudanca.Saiu(nova.retrato.nomeEscrito))

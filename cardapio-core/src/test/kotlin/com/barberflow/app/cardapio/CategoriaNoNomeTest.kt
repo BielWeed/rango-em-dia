@@ -71,11 +71,19 @@ class CategoriaNoNomeTest {
         assertTrue(f.ateOResumo().texto.contains("1x Marmita M (Marmitas): frango grelhado, arroz, feijão, salada\n"))
     }
 
-    /** "10 un" é da categoria, e não do item: a pergunta continua "quantas unidades?", e 10 não pede confirmação. */
+    /** Com as duas no carrinho, a pergunta diz de qual é. "10 un" é da categoria, e não do item: continua "quantas unidades?", e 10 não pede confirmação. */
     @Test fun numeroNoNomeDaCategoriaNaoMudaAPerguntaDeQuantidade() {
         val c = Fechando(casa(categoria = "Salgados 10 un")).comeca().faz("Salgados", "Carne", "Mudar quantidade")
-        assertTrue(c.texto, "Carne: quantas unidades?" in c.texto); assertFalse(c.texto, "vezes" in c.texto)
+        assertTrue(c.texto, "*Carne (Salgados 10 un): quantas unidades?*" in c.texto); assertFalse(c.texto, "vezes" in c.texto)
         c.diz("10"); assertTrue(c.texto, "*10x Carne (Salgados 10 un), R$ 90,00*" in c.texto)
+    }
+
+    @Test fun nomeQueContaPecasTambemDizACategoriaNaPerguntaENaConfirmacao() {
+        val nome = "10 mini coxinhas"; val casa = casa(outroItem = nome).item("pc") { it.copy(nome = nome) }
+        val c = Fechando(casa).comeca().faz("Pastéis", nome, "Pedir mais", "Esfirras", nome, "Mudar quantidade").diz("2")
+        assertTrue(c.texto, "*$nome (Esfirras): quantas vezes?*" in c.texto); assertTrue(c.texto, "Cada vez é: *$nome (Esfirras)*, R$ 7,00." in c.texto)
+        c.diz("10"); assertTrue(c.texto, "*$nome (Esfirras)*: 10 vezes mesmo?" in c.texto); assertTrue(c.texto, "Cada vez é: *$nome (Esfirras)*, R$ 7,00." in c.texto)
+        assertEquals("só o nome muda", listOf(1, 10), c.diz("10").linhas().map { it.quantidade })
     }
 
     /** Pedido gravado antes de existir a categoria, ou antes de a casa repetir o nome: repetir não diz que algo mudou. */
@@ -87,6 +95,43 @@ class CategoriaNoNomeTest {
         // E ao contrário: a casa desligou a outra, e o nome volta a sair sozinho, também sem aviso.
         val volta = Fechando(casa(outroItem = "Calabresa")).repete(soOPastel(casa()).linhas())
         assertEquals("", volta.avisos); assertTrue(volta.faz("Retirar", "Pix").texto.contains("1x Carne\n"))
+    }
+
+    private fun List<LinhaDoCarrinho>.antigas() = map { it.copy(retrato = it.retrato.copy(categoria = null)) }
+
+    /** Pedido gravado antes de existir a categoria: o aviso vai ao cardápio de agora para dizer qual dos dois saiu. */
+    @Test fun repetirPedidoAntigoDizQualDosDoisSaiu() {
+        val osDois = soOPastel(casa()).faz("Pedir mais", "Esfirras", "Carne").linhas().antigas()
+        for ((porque, agora) in listOf("esgotou" to casa().item("ec") { it.copy(acabou = Acabou(null)) }, "a casa desligou" to casa().item("ec") { it.copy(ativo = false) },
+            "a casa desligou a categoria" to casa().let { c -> c.copy(categorias = c.categorias.map { if (it.id == "esf") it.copy(ativa = false) else it }) })) {
+            val c = Fechando(agora).repete(osDois)
+            assertEquals(porque, "Carne (Esfirras) saiu do pedido: não está mais à venda agora.", c.avisos); assertEquals(porque, listOf("pc"), c.linhas().map { it.itemId })
+        }
+        val apagou = casa().let { c -> c.copy(itens = c.itens.filter { it.id != "ec" }) }
+        assertEquals("sem o item não há de onde tirar", "Carne saiu do pedido: não está mais à venda agora.", Fechando(apagou).repete(osDois).avisos)
+        val unico = soOPastel(casa(outroItem = "Calabresa")).linhas()
+        assertEquals("nome que não se repete sai sozinho", "Carne saiu do pedido: não está mais à venda agora.", Fechando(casa(outroItem = "Calabresa").item("pc") { it.copy(ativo = false) }).repete(unico).avisos)
+        assertEquals("o do pedido saiu, o outro ficou", "Carne (Pastéis) saiu do pedido: não está mais à venda agora.", Fechando(casa().item("pc") { it.copy(ativo = false) }).repete(unico).avisos)
+    }
+
+    /** Linha antiga e linha nova dão os mesmos avisos, nem um a mais, em tudo o que a casa pode ter mudado. */
+    @Test fun repetirPedidoAntigoAvisaIgualAoNovo() {
+        val base = marmita().let { it.copy(categorias = it.categorias + Categoria("fit", "c", "Linha leve", ordem = 1), itens = it.itens + Item("fit", "fit", "Marmita", precoCents = 2_000)) }
+        val escolhas = Escolhas(mapOf("tam" to listOf("tam.m"), "mis" to listOf("mis.bife"), "aco" to listOf("aco.arroz", "aco.feijao")), setOf("mis.bife/cebola"))
+        val nova = listOf(montarLinha(base.vende("marmita"), "c", escolhas, categoria = "Marmitas")!!)
+        for ((aviso, agora) in listOf(
+            "Marmita M (Marmitas) saiu do pedido: não está mais à venda agora." to base.item("marmita") { it.copy(acabou = Acabou(null)) },
+            "Marmita M (Marmitas): acabou Bife acebolado." to base.acabou("bife"),
+            "Marmita M (Marmitas): a casa mudou as opções deste item." to base.etapa("aco") { it.copy(limitePorTamanho = emptyMap(), limite = Limite(1, 1)) },
+            "Marmita M (Marmitas): não dá mais para tirar Cebola." to base.daCasa("bife") { it.copy(retiraveis = emptyList()) },
+            "Marmita M (Marmitas) mudou de R$ 22,00 para R$ 25,00." to base.opcao("tam.m") { it.copy(precoCents = 2_500) },
+        )) {
+            val (a, n) = listOf(nova.antigas(), nova).map { Fechando(agora).repete(it) }
+            assertEquals(aviso, n.avisos); assertEquals(aviso, a.avisos)
+            // Até a conferência acabar: responder o que ela pergunta não pode anunciar outra mudança.
+            for (f in listOf(a, n)) if (f.p.montagem.conferencia != null) f.diz("1").let { if (it.p.montagem.conferencia != null) it.faz("Pronto") }
+            assertEquals(aviso, n.texto, a.texto); assertEquals(aviso, n.p.montagem.conferencia, a.p.montagem.conferencia)
+        }
     }
 
     /** A casa cria a esfirra de carne com o resumo do pastel na tela: o "1" fecha, sem resumo novo, e a cozinha já lê a categoria. */

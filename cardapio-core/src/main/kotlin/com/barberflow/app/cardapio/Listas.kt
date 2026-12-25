@@ -82,17 +82,20 @@ internal class Listas(private val casa: CasaNoTurno) {
     /** Sem acento, maiúscula nem enfeite: a casa escreve o mesmo nome de vários jeitos. */
     private fun chave(nome: String) = nomeSimples(limpo(nome)).ifEmpty { limpo(nome) }
 
-    /** Nomes que aparecem em duas categorias de nomes diferentes, no que está ligado na casa em qualquer cardápio e dia. */
-    private val nomesRepetidos: Set<String> by lazy {
+    /** Em que categorias cada nome aparece, no que está ligado na casa em qualquer cardápio e dia. Duas de mesmo nome são uma. */
+    private val categoriasDoNome: Map<String, Set<String>> by lazy {
         val cardapios = c.cardapios.filter { it.ativo }.map { it.id }.toSet()
         val categorias = c.categorias.filter { it.ativa }.filter { it.cardapioId in cardapios }.associate { it.id to chave(it.nome) }
-        c.itens.filter { it.ativo }.mapNotNull { i -> categorias[i.categoriaId]?.let { chave(i.nome) to it } }.distinct()
-            .groupingBy { it.first }.eachCount().filterValues { it > 1 }.keys
+        c.itens.filter { it.ativo }.mapNotNull { i -> categorias[i.categoriaId]?.let { chave(i.nome) to it } }.groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
     }
 
     /** A categoria do item, só quando o nome sozinho não diz qual é: "Carne" em Pastéis e em Esfirras. */
-    fun categoriaADizer(item: Item): String? =
-        if (chave(item.nome) !in nomesRepetidos) null else c.categorias.firstOrNull { it.id == item.categoriaId }?.nome?.let(::limpo)?.ifEmpty { null }
+    fun categoriaADizer(item: Item): String? = c.categorias.firstOrNull { it.id == item.categoriaId }?.nome?.let(::limpo)?.ifEmpty { null }
+        ?.takeIf { (categoriasDoNome[chave(item.nome)].orEmpty() - chave(it)).isNotEmpty() }
+
+    /** O nome da linha num aviso. A gravada antes de existir a categoria não a tem: ela vem do cardápio de agora, e só para escrever. */
+    fun nomeNoAviso(l: LinhaDoCarrinho): String =
+        if (l.retrato.categoria != null) l.retrato.nomeEscrito else l.retrato.copy(categoria = c.itens.firstOrNull { it.id == l.itemId }?.let(::categoriaADizer)).nomeEscrito
 
     fun aVenda(itemId: String, dia: LocalDate = hoje): ItemAVenda? = (situacao(c, itemId, dia) as? Situacao.AVenda)?.item
     fun itemDe(m: Montagem, r: Rascunho): ItemAVenda? = aVenda(r.itemId, casa.diaDe(m, r.cardapioId))
@@ -199,7 +202,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         Tela.CARRINHO -> carrinho(m)
         Tela.QUAL_LINHA -> qualLinha(m)
         Tela.QUANTIDADE -> m.linha?.let(m.carrinho::getOrNull)?.let { linha ->
-            aPerguntar(m)?.let(::vezesMesmo) ?: quantasDe(linha.retrato.nome, linha.unidadeCents, jaContaPecas(linha))
+            aPerguntar(m)?.let(::vezesMesmo) ?: quantasDe(linha.retrato.nomeEscrito, linha.unidadeCents, jaContaPecas(linha))
         }
         Tela.INGREDIENTES -> ingredientes(m)
         Tela.QUAL_ETAPA -> qualEtapa(m)
@@ -289,10 +292,10 @@ internal class Listas(private val casa: CasaNoTurno) {
         val deNovo = "Se é isso, mande *$numeros* de novo. Se não, mande"
         val linha = linhas.singleOrNull() ?: return Desenho(
             titulo = "São essas quantidades mesmo?",
-            extra = linhas.map { "*${limpo(it.retrato.nome)}*: ${vezes(it.quantidade)}, ${reais(it.totalCents)}" } +
+            extra = linhas.map { "*${limpo(it.retrato.nomeEscrito)}*: ${vezes(it.quantidade)}, ${reais(it.totalCents)}" } +
                 UMA_VEZ_DE_CADA + "$deNovo as quantidades certas, na mesma ordem, ou *voltar*.",
         )
-        val nome = limpo(linha.retrato.nome)
+        val nome = limpo(linha.retrato.nomeEscrito)
         return Desenho(
             // Sem título: ele sairia todo em negrito, e o negrito aqui é o do nome.
             corpo = listOf("*$nome*: ${vezes(linha.quantidade)} mesmo?"),
