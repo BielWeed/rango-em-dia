@@ -1108,7 +1108,12 @@ class OperationalMessageProcessor(
                     }
                     if (result.apagou) ownerNotices += OwnerNotice.DadosApagados(batch.identityHash, listOfNotNull(nomeNoCadastro, batch.displayLabel))
                     if (result.apagou) ownerNotices += OwnerNotice.LeftWaiting(batch.identityHash, resetThrottle = true)
-                    result.olharPor?.takeUnless { event.mediaKind == MediaKind.STICKER && it == AttentionReason.MEDIA }?.let { ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, it, currentTime) }
+                    result.olharPor?.takeUnless { event.mediaKind == MediaKind.STICKER && it == AttentionReason.MEDIA }?.let { motivo ->
+                        val pedido = if (motivo == AttentionReason.HUMAN) ultimoPedido(clientId, currentTime)?.orderNumber else null
+                        // Dois recados no mesmo lote, ou o de agora com o que ficou por ler, são um aviso só.
+                        val jaAvisa = motivo == AttentionReason.HUMAN && ownerNotices.any { it is OwnerNotice.PrecisaOlhar && it.motivo == motivo && it.pedido == pedido }
+                        if (!jaAvisa) ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, motivo, currentTime, pedido, escrito = event.mediaKind == MediaKind.TEXT)
+                    }
                     result.orderCreatedId?.let { ownerNotices += OwnerNotice.OrderCreated(it) }
                     result.contagem?.let { ownerNotices += OwnerNotice.Contagem(it) }
                     // O resto deste lote era do cadastro que acabou de ser apagado: seguir cancelaria "Seus dados foram apagados".
@@ -1915,13 +1920,15 @@ class OperationalMessageProcessor(
         MediaKind.TEXT, MediaKind.STICKER, MediaKind.DELETED, MediaKind.REACTION -> null
     }
 
+    private suspend fun ultimoPedido(clientId: String?, agora: Long) = clientId?.let { db.orders().newestOrderForClient(it) }?.takeIf { agora - it.createdAt < RECADO_DE_PEDIDO_MS }
+
     /**
      * O cliente (ou o tempo) devolveu a conversa ao robô e a casa pode não ter lido o recado: "sem cebola" e logo o "0" que o robô sugeriu.
      * `null`: nada ficou por ler. Sem pedido nenhum, quem mandou "atendente" e depois "0" desistiu de falar (alergia avisa sempre).
      */
     private suspend fun recadoPorLer(conversationId: String, clientId: String?, agora: Long): OwnerNotice? {
         val aviso = db.dao().humanNoticeRows(conversationId).firstOrNull { it.deduplicationKey.startsWith("handoff:") }?.body
-        val pedido = clientId?.let { db.orders().newestOrderForClient(it) }?.takeIf { agora - it.createdAt < RECADO_DE_PEDIDO_MS }
+        val pedido = ultimoPedido(clientId, agora)
         // A frase do aviso vem por último: antes dela pode vir o que o cliente precisa saber sobre o recado.
         if (pedido == null && aviso?.endsWith(TextosDaCasa.ALERGIA) != true) return null
         return OwnerNotice.PrecisaOlhar(conversationId, AttentionReason.HUMAN, agora, pedido?.orderNumber)

@@ -506,7 +506,7 @@ class RobotAlertsTest {
         assertTrue(RobotAlerts.areAlertsEnabled(context))
         unblock(RobotAlerts.CHANNEL_PAUSA)
 
-        // Permissão negada, notificações do app desligadas ou canal que toca bloqueado -> StopAlertsOff.
+        // Permissão negada ou notificações do app desligadas -> StopAlertsOff: nem o pedido novo toca.
         shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
         assertEquals(RobotAlertsState.StopAlertsOff, RobotAlerts.alertsState(context))
         assertFalse(RobotAlerts.areAlertsEnabled(context))
@@ -517,9 +517,14 @@ class RobotAlertsTest {
         assertFalse(RobotAlerts.areAlertsEnabled(context))
         shadowOf(manager).setNotificationsEnabled(true)
 
+        // Só o canal "Robô parou": o pedido novo continua tocando, então não pode ser o mesmo estado de "nada toca".
         blockChannel(RobotAlerts.CHANNEL_PARADO)
-        assertEquals(RobotAlertsState.StopAlertsOff, RobotAlerts.alertsState(context))
+        assertEquals(RobotAlertsState.ChannelsOff(listOf("Robô parou")), RobotAlerts.alertsState(context))
         assertFalse(RobotAlerts.areAlertsEnabled(context))
+        // Ligado, mas em "Silencioso": o aviso não toca do mesmo jeito.
+        unblock(RobotAlerts.CHANNEL_PARADO)
+        manager.createNotificationChannel(NotificationChannel(RobotAlerts.CHANNEL_PARADO, "mudo", NotificationManager.IMPORTANCE_LOW))
+        assertEquals(RobotAlertsState.ChannelsOff(listOf("Robô parou")), RobotAlerts.alertsState(context))
         unblock(RobotAlerts.CHANNEL_PARADO)
 
         // Cada um dos três canais específicos bloqueado isoladamente.
@@ -547,7 +552,7 @@ class RobotAlertsTest {
         assertFalse(RobotAlerts.areAlertsEnabled(context))
         unblock(OrderAlerts.CHANNEL_ID)
 
-        // Combinação de canais específicos e precedência do canal de parada.
+        // Combinação de canais: cada um pelo nome, e só a permissão tira todos de uma vez.
         blockChannel(StoreRequestAlerts.CHANNEL_ID)
         blockChannel(OrderAlerts.CHANNEL_ID)
         assertEquals(
@@ -565,8 +570,13 @@ class RobotAlertsTest {
         )
 
         blockChannel(RobotAlerts.CHANNEL_PARADO)
-        assertEquals("aviso de parada prevalece sobre canais específicos", RobotAlertsState.StopAlertsOff, RobotAlerts.alertsState(context))
+        assertEquals(
+            RobotAlertsState.ChannelsOff(listOf("Robô parou", "Cliente pediu a casa", "Clientes sem resposta", "Pedidos da casa")),
+            RobotAlerts.alertsState(context),
+        )
         assertFalse(RobotAlerts.areAlertsEnabled(context))
+        shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        assertEquals("sem permissão nada aparece, e isso vale mais que a lista", RobotAlertsState.StopAlertsOff, RobotAlerts.alertsState(context))
     }
 
     @Test fun `areAlertsEnabled is false when the blind window channel is blocked`() {

@@ -2,6 +2,7 @@ package com.barberflow.app.instalacao
 
 import com.barberflow.app.adega.ui.UNREGISTERED_STORE_WARNING
 import com.barberflow.app.diagnostics.DiagnosticOutboxCounts
+import com.barberflow.app.messaging.OrderAlerts
 import com.barberflow.app.messaging.RobotAlertsState
 import com.barberflow.app.messaging.RobotStatus
 import com.barberflow.app.messaging.StoppedWithoutWarningCounts
@@ -320,17 +321,17 @@ internal fun buildFuncionamentoAvisosLines(
     if (robot != null) {
         lines += when (val alerts = robot.effectiveAlertsState) {
             RobotAlertsState.Enabled -> FuncionamentoStatusLine(
-                id = "alerts",
-                text = "Avisos ligados: o celular te avisa se o robô parar",
+                id = ALERTS_LINE_ID,
+                text = "Avisos ligados: o celular toca no pedido novo e avisa se o robô parar. Precisa estar com som e fora do Não perturbe.",
                 tone = FuncionamentoStatusTone.OK,
             )
             RobotAlertsState.StopAlertsOff -> FuncionamentoStatusLine(
-                id = "alerts",
+                id = ALERTS_LINE_ID,
                 text = ALERTS_OFF_TEXT,
                 tone = FuncionamentoStatusTone.ATTENTION,
             )
             is RobotAlertsState.ChannelsOff -> FuncionamentoStatusLine(
-                id = "alerts",
+                id = ALERTS_LINE_ID,
                 text = blockedAlertsText(alerts.channelNames),
                 tone = FuncionamentoStatusTone.ATTENTION,
             )
@@ -363,11 +364,28 @@ internal fun buildFuncionamentoAvisosLines(
 /** Id da linha do contador "parou sem avisar": a tela a mostra dentro das Ferramentas de suporte, não no cartão principal. */
 internal const val STOPPED_WITHOUT_WARNING_LINE_ID = "stopped_without_warning"
 
-/** A frase aprovada para "os avisos estão desligados": a mesma na tela de Pedidos e aqui. */
-internal const val ALERTS_OFF_TEXT = "Avisos desligados: se o robô parar, você não fica sabendo."
+/** Id da linha dos avisos: em atenção, a tela põe o botão "Ligar avisos" embaixo dela. */
+internal const val ALERTS_LINE_ID = "alerts"
 
-/** Frase para quando o aviso de parada segue ligado, mas canais específicos foram desligados no celular. */
-internal fun blockedAlertsText(channelNames: List<String>): String = when (channelNames.size) {
+/** A frase aprovada para "os avisos estão desligados": a mesma na tela de Pedidos e aqui. */
+internal const val ALERTS_OFF_TEXT = "Avisos desligados: pedido novo não toca, e você não fica sabendo se o robô parar."
+
+/** A frase aprovada para só o canal dos pedidos desligado ou sem som. */
+internal const val ORDER_ALERTS_OFF_TEXT =
+    "Pedido novo não toca: o aviso \"${OrderAlerts.CHANNEL_NAME}\" está desligado ou sem som."
+
+/**
+ * Frase para quando o app pode avisar, mas canais específicos foram desligados no celular. O dos pedidos vem primeiro e
+ * diz o que se perde; os outros não calam o pedido, então só são citados pelo nome.
+ */
+internal fun blockedAlertsText(channelNames: List<String>): String {
+    if (OrderAlerts.CHANNEL_NAME !in channelNames) return blockedChannelsText(channelNames)
+    val others = channelNames - OrderAlerts.CHANNEL_NAME
+    return if (others.isEmpty()) ORDER_ALERTS_OFF_TEXT else "$ORDER_ALERTS_OFF_TEXT ${blockedChannelsText(others)}"
+}
+
+/** Só os nomes dos canais desligados, sem dizer o que cada um deixa de avisar. */
+internal fun blockedChannelsText(channelNames: List<String>): String = when (channelNames.size) {
     0 -> "Há avisos desligados no celular"
     1 -> "Aviso desligado ou sem som no celular: ${channelNames[0]}"
     else -> "Avisos desligados ou sem som no celular: ${channelNames.dropLast(1).joinToString(", ")} e ${channelNames.last()}"

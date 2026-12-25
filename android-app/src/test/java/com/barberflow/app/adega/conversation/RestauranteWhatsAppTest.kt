@@ -33,6 +33,7 @@ import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
+import com.barberflow.app.clientesconversas.ClientesAcoes
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
@@ -53,6 +54,7 @@ import com.barberflow.app.messaging.RobotDiary
 import com.barberflow.app.messaging.OwnerNoticeDelivery
 import com.barberflow.app.messaging.SendResult
 import com.barberflow.app.messaging.isWaitingForStoreNow
+import com.barberflow.app.testOrderEntity
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
@@ -1272,13 +1274,17 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, say("1"))
         assertEquals(SendResult.Sent, say("📷 Foto", mediaKind = MediaKind.IMAGE))
         assertEquals(listOf(AttentionReason.MEDIA, AttentionReason.PIX_RECEIPT), motivos())
-        // Com pedido na casa, número solto é o que faltou do endereço, e chama a casa de primeira.
-        for (ruim in listOf("0", "abacate", "acerola", "pitanga")) say(ruim)
+        // Com pedido na casa, o que o robô não entendeu pode ser do pedido, e chama a casa de primeira.
+        say("0"); say("abacate")
+        assertEquals(TextosDaCasa.recado(1), fake.sent.last().second); assertTrue("a casa foi chamada", avisos.last() is OwnerNotice.StoreRequested)
+        // Sem pedido, só no terceiro erro.
+        seedClient(otherChat, "c-bia", "Bia")
+        for (ruim in listOf("Oi", "abacate", "acerola", "pitanga")) say(ruim, otherChat, "Bia")
         assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("Não consegui entender. Já avisei a casa"))
         assertTrue("a casa foi chamada", avisos.last() is OwnerNotice.StoreRequested)
-        assertEquals("quem errou três vezes volta com o 0", SendResult.Sent, say("0"))
+        assertEquals("quem errou três vezes volta com o 0", SendResult.Sent, say("0", otherChat, "Bia"))
         assertTrue(fake.sent.last().second, fake.sent.last().second.contains("1 Fazer pedido"))
-        assertEquals("depois do 0, um erro não cala o robô", SendResult.Sent, say("abacate"))
+        assertEquals("depois do 0, um erro não cala o robô", SendResult.Sent, say("abacate", otherChat, "Bia"))
     }
 
     @Test
@@ -1438,7 +1444,48 @@ class RestauranteWhatsAppTest {
         reachSummary(); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("apagar"))
         now += 60_000L
         processor().process(batch(event("1", time = now - 300L), event("cancela meu pedido também", time = now)))
-        assertTrue(fake.sent.last().second, "apagados" in fake.sent.last().second || "apaguei" in fake.sent.last().second.lowercase())
+        assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("Apagamos seu nome"))
+    }
+
+    private suspend fun pedidoNoBanco(id: String, numero: Int, dono: String, conversa: String, nome: String) = db.orders().insertOrder(
+        testOrderEntity(id, numero, clientId = dono, status = "ACCEPTED", createdAt = now - 60_000L + numero).copy(conversationId = conversa, customerNameSnapshot = nome, acceptedAt = now),
+    )
+
+    /** A casa ligou a conversa do João ao Lucas antes de a dele chegar, e depois a bloqueou. */
+    private suspend fun joaoPassaParaOLucas() {
+        val doLucas = requireNotNull(db.dao().messagingBinding(chat)); db.dao().saveMessagingBinding(doLucas.copy(blocked = true))
+        assertTrue(ClientesAcoes(db).religarELimpar(otherChat, "c-lucas", now)); assertTrue(bindings.block(otherChat)); db.dao().saveMessagingBinding(doLucas)
+    }
+
+    /** O pedido do João estava com o Lucas por engano da casa: volta para o João no mesmo turno, e a resposta sai, falando só do pedido do Lucas. */
+    @Test
+    fun `erasing returns the order of somebody else in the same turn and the answer still goes out`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        seedClient(otherChat, "c-joao", "João"); pedidoNoBanco("p-lucas", 7, "c-lucas", chat, "Lucas"); pedidoNoBanco("p-joao", 8, "c-joao", otherChat, "João")
+        val doJoao = db.orders().order("p-joao"); joaoPassaParaOLucas(); assertEquals("c-lucas", db.orders().order("p-joao")?.clientId)
+        assertEquals(SendResult.Sent, say("apagar"))
+        assertEquals(
+            "*Apagar seus dados?*\nVamos apagar seu nome, telefone e endereço do cadastro desta conversa. Os pedidos ficam no histórico da casa sem o seu nome.\n1 Sim, apagar\n2 Não\n0 Menu principal",
+            fake.sent.last().second,
+        )
+        val antes = fake.sent.size; assertEquals(SendResult.Sent, say("1")); assertEquals(antes + 1, fake.sent.size)
+        assertEquals(
+            "Apagamos seu nome, telefone e endereço do cadastro desta conversa. Se quiser pedir de novo, é só mandar uma mensagem por aqui.\n\n" +
+                "O pedido #7 que já está em andamento segue normalmente. Seus dados saem dele quando terminar. Para falar dele, mande *falar com a casa*.",
+            fake.sent.last().second,
+        )
+        assertEquals(doJoao, db.orders().order("p-joao")); assertNull(db.dao().client("c-joao")?.anonymizedAt); assertNotNull(db.dao().client("c-lucas")?.anonymizedAt)
+        // O pedido do João não prende a conversa: a próxima mensagem começa um cadastro novo.
+        assertEquals(SendResult.Sent, say("oi")); assertFalse("c-lucas" == db.dao().messagingBinding(chat)?.clientId)
+    }
+
+    @Test
+    fun `erasing does not speak of an open order that belongs to somebody else`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        seedClient(otherChat, "c-joao", "João"); pedidoNoBanco("p-joao", 8, "c-joao", otherChat, "João")
+        joaoPassaParaOLucas()
+        assertEquals(SendResult.Sent, say("apagar")); assertEquals(SendResult.Sent, say("1"))
+        assertEquals("Apagamos seu nome, telefone e endereço do cadastro desta conversa. Se quiser pedir de novo, é só mandar uma mensagem por aqui.", fake.sent.last().second)
     }
 
     @Test
@@ -1448,7 +1495,7 @@ class RestauranteWhatsAppTest {
         now += 60_000L
         val lote = batch(event("1", id = "sim", time = now - 300L), event("falar com a casa", id = "depois", time = now))
         processor().process(lote)
-        assertTrue(fake.sent.last().second, "apagados" in fake.sent.last().second || "apaguei" in fake.sent.last().second.lowercase())
+        assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("Apagamos seu nome"))
         assertFalse("ninguém fica esperando a casa por um cadastro apagado", isWaitingForStoreNow(db, chat))
         val saiu = fake.sent.size; now += 3_000L
         processor().process(lote); assertEquals("a mesma rajada não volta", saiu, fake.sent.size)
@@ -1877,8 +1924,8 @@ class RestauranteWhatsAppTest {
         // Os dois balões no mesmo lote: antes, o aviso nem nascia.
         avisos.clear(); baloes("tira o arroz também", "0"); assertEquals(1, porLer().single().pedido); assertTrue(avisos.none { it is OwnerNotice.StoreRequested })
         // O robô não entendeu, o cliente explicou com ele já calado e mandou o 0: também ficou por ler.
-        avisos.clear(); for (fala in listOf("qwe", "asd", "zxc")) assertEquals("o cliente nunca fica sem resposta: $fala", SendResult.Sent, say(fala))
-        assertTrue(fake.sent.last().second, TextosDaCasa.DESISTI in fake.sent.last().second); assertTrue("e o celular da casa toca", avisos.any { it is OwnerNotice.StoreRequested })
+        avisos.clear(); assertEquals("o cliente nunca fica sem resposta", SendResult.Sent, say("qwe"))
+        assertEquals(TextosDaCasa.recado(1), fake.sent.last().second); assertTrue("e o celular da casa toca", avisos.any { it is OwnerNotice.StoreRequested })
         assertTrue(isWaitingForStoreNow(db, chat)); say("o meu veio sem o refrigerante"); avisos.clear(); say("0"); assertEquals(1, porLer().single().pedido)
         // Alergia avisa mesmo sem pedido; "atendente" sem pedido nenhum é desistência.
         seedClient(otherChat, "c-bia", "Bia"); avisos.clear()
@@ -1912,7 +1959,7 @@ class RestauranteWhatsAppTest {
         seedCasaDaPraca()
         reachSummary(); assertEquals(SendResult.Sent, say("1")); avisos.clear(); now += 60_000L; val antes = fake.sent.size
         processor().process(batch(event("📷 Foto", time = now - 300L, mediaKind = MediaKind.IMAGE), event("🎤 Mensagem de voz (0:05)", time = now, mediaKind = MediaKind.AUDIO)))
-        assertEquals("o cliente lê só a resposta da foto", listOf("Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #1."), fake.sent.drop(antes).map { it.second })
+        assertEquals("o cliente lê só a resposta da foto", listOf("Recebi sua imagem e avisei a casa. Quem confere o Pix do pedido #1 é ela."), fake.sent.drop(antes).map { it.second })
         assertEquals(listOf(AttentionReason.PIX_RECEIPT, AttentionReason.MEDIA), avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo })
         val acesos = pedidosComRecadoSemResposta(allOrders().map { it.order }, db.dao().messagingBindings().first(), db.dao().openOrderHandoffs().first())
         assertEquals("o pedido mostra que falta ouvir", 1, acesos.size)
@@ -2080,6 +2127,77 @@ class RestauranteWhatsAppTest {
         val store = OrderStore(db); for (status in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) assertTrue(store.moveStatus(pedido.id, status, now) is StatusChangeResult.Moved)
         assertEquals(SendResult.Sent, say("falar com a casa")); avisos.clear(); say("📷 Foto", mediaKind = MediaKind.IMAGE)
         assertEquals(listOf(AttentionReason.PIX_RECEIPT), avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo })
+    }
+
+    /** O segundo balão chega com a resposta do primeiro ainda na fila: atrás do menu, da situação, do aviso de fechada e do comprovante. */
+    @Test
+    fun `second balloon about the open order always reaches the house`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); now += 120_000L
+        val casa = RoomCasaRepository(db)
+        val recados = listOf("o número é 120", "120", "o 120", "apto 32", "põe mais uma coca", "minha mãe vai receber", "talher", "preciso de troco pra 100", "mudei, entrega no meu trabalho", "é no fundo", "quero pequena", "leva a maquininha")
+        val outra = listOf("1", "2", "obrigado", "ok", "boa tarde")
+        val foto = MediaKind.IMAGE
+        val antes = listOf("menu" to { event("oi", time = now - 300L) }, "situação" to { event("vai demorar?", time = now - 300L) }, "comprovante" to { event("📷 Foto", time = now - 300L, mediaKind = foto) })
+        val erradas = mutableListOf<String>()
+        for (pausa in listOf(false, true)) {
+            casa.mudarCasa { it.copy(pausadaAte = if (pausa) RestauranteEntity.ATE_EU_VOLTAR else null) }
+            for ((nome, primeiro) in antes) for ((lista, esperado) in listOf(recados to true, (outra + if (nome == "comprovante") listOf("já paguei", "segue o comprovante", "fiz o pix agora") else emptyList()) to false)) for (fala in lista) {
+                now += 15_000L; bindings.resume(chat, now - 5_000L)
+                RoomOrderSessionStore(db).save(chat, "c-lucas", OrderConversationState(step = OrderStep.START, orderKey = "k$now"), now)
+                avisos.clear()
+                processor().process(batch(primeiro(), event(fala, time = now)))
+                val chamou = avisos.any { it is OwnerNotice.StoreRequested } && isWaitingForStoreNow(db, chat)
+                if (chamou != esperado) erradas += "$fala [atrás de $nome, pausa=$pausa] chamou=$chamou, ${fake.sent.last().second.take(50)}"
+                if (nome == "comprovante" && avisos.none { it is OwnerNotice.PrecisaOlhar && it.motivo == AttentionReason.PIX_RECEIPT }) erradas += "$fala [pausa=$pausa] sem o aviso do comprovante"
+            }
+        }
+        assertTrue("${erradas.size}:\n" + erradas.joinToString("\n"), erradas.isEmpty())
+    }
+
+    /** A casa é avisada do Pix, e o cliente não fica falando sozinho: o menu abre e o "1" seguinte tem resposta. */
+    @Test
+    fun `payment said with a new order warns about the pix and keeps answering`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); now += 120_000L
+        for (primeiro in listOf(null, "oi", "vai demorar?")) {
+            now += 180_000L; bindings.resume(chat, now - 5_000L)
+            RoomOrderSessionStore(db).save(chat, "c-lucas", OrderConversationState(step = OrderStep.START, orderKey = "k$now"), now)
+            avisos.clear()
+            val pagou = event("já paguei, quero fazer outro pedido", time = now)
+            processor().process(if (primeiro == null) batch(pagou) else batch(event(primeiro, time = now - 300L), pagou))
+            assertTrue("$primeiro", avisos.any { it is OwnerNotice.PrecisaOlhar && it.motivo == AttentionReason.PIX_RECEIPT })
+            assertFalse("$primeiro", isWaitingForStoreNow(db, chat)); assertTrue(avisos.none { it is OwnerNotice.StoreRequested })
+            fake.sent.last().second.let { assertTrue("$primeiro: $it", it.contains("Avisei a casa. Quem confere o Pix é ela.") && it.contains("Fazer pedido")) }
+            now += 10_000L; say("1")
+            // É o primeiro pedido dele: o "1" explica quando libera o próximo. O que importa aqui é que o robô responde.
+            fake.sent.last().second.let { assertTrue("$primeiro: $it", it.contains("Como é o primeiro com a gente")) }; assertFalse(isWaitingForStoreNow(db, chat))
+        }
+    }
+
+    /** O recado que veio junto da compra chega à casa uma vez só, e a conversa continua. */
+    @Test
+    fun `note sent with a new order warns the store once and keeps answering`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); now += 120_000L
+        fun recados() = avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>()
+        for (fala in listOf("é apto 32, quero fazer outro pedido", "o motoboy foi grosso, o mesmo de sempre")) for (primeiro in listOf(null, "oi", "vai demorar?", "o interfone tá quebrado, quero fazer outro pedido")) {
+            now += 180_000L; bindings.resume(chat, now - 5_000L)
+            RoomOrderSessionStore(db).save(chat, "c-lucas", OrderConversationState(step = OrderStep.START, orderKey = "k$now"), now)
+            avisos.clear()
+            val recado = event(fala, time = now)
+            processor().process(if (primeiro == null) batch(recado) else batch(event(primeiro, time = now - 300L), recado))
+            assertEquals("$primeiro + $fala", listOf(AttentionReason.HUMAN to 1), recados().map { it.motivo to it.pedido })
+            assertTrue(avisos.none { it is OwnerNotice.StoreRequested }); assertFalse("$primeiro", isWaitingForStoreNow(db, chat))
+            // Marcado como espera, o vínculo voltaria mudo numa troca de celular.
+            assertTrue(db.dao().messagingBinding(chat)?.attentionReason != AttentionReason.HUMAN.name)
+            fake.sent.last().second.let { assertTrue("$primeiro: $it", it.contains("Avisei a casa sobre o pedido #1.")) }
+            avisos.clear(); now += 10_000L; say("1")
+            fake.sent.last().second.let { assertTrue("$primeiro: $it", it.contains("Como é o primeiro com a gente")) }; assertTrue(avisos.isEmpty())
+        }
+        // Quem esperava a casa há horas e volta com recado e compra: também um aviso só.
+        now += 180_000L; assertEquals(SendResult.Sent, say("falar com a casa")); assertTrue(isWaitingForStoreNow(db, chat))
+        now += 60_000L; avisos.clear(); say("0"); assertEquals(1, recados().size)
     }
 
     @Test

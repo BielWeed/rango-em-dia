@@ -77,9 +77,12 @@ import com.barberflow.app.messaging.AlertsAction
 import com.barberflow.app.messaging.KeepAlive
 import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.RobotAlerts
+import com.barberflow.app.messaging.RobotAlertsState
 import com.barberflow.app.messaging.RobotWatchdog
 import com.barberflow.app.messaging.currentAlertsAction
+import com.barberflow.app.messaging.newOrderRings
 import com.barberflow.app.messaging.rememberAskAlertsPermission
+import com.barberflow.app.messaging.rememberEnableAlerts
 import com.barberflow.app.messaging.setPausedByOwner
 import com.barberflow.app.messaging.UNSUPPORTED_ANDROID_ROBOT_MESSAGE
 import com.barberflow.app.messaging.isAndroidSupportedForRobot
@@ -96,7 +99,7 @@ private const val POLL_INTERVAL_MS = 1_500L
 /** Texto aprovado (spec A): vem logo acima de "Ligar o robô agora" quando o celular vai perguntar sobre notificações. */
 internal const val AVISO_PERGUNTA_NOTIFICACAO =
     "O celular vai perguntar se o Rango em Dia pode mostrar notificações. " +
-        "Toque em Permitir: é assim que o app te avisa se o robô parar."
+        "Toque em Permitir: é assim que o pedido novo toca neste celular e o app te avisa se o robô parar."
 
 /** Texto aprovado (spec E): o cuidado que mantém o robô respondendo. */
 internal const val GUIA_CUIDADOS_WHATSAPP =
@@ -163,7 +166,8 @@ fun RoboGuiaScreen(
     var prazoAcabado by remember(context) { mutableStateOf<LicenseEnded?>(null) }
     var whatsappBusinessInstalado by remember(context) { mutableStateOf(isWhatsAppBusinessInstalled(context)) }
     var lojaCadastrada by remember(db) { mutableStateOf<Boolean?>(null) }
-    var avisosLigados by remember(context) { mutableStateOf(RobotAlerts.areAlertsEnabled(context)) }
+    var estadoAvisos by remember(context) { mutableStateOf(RobotAlerts.alertsState(context)) }
+    val avisosLigados = estadoAvisos == RobotAlertsState.Enabled
     // O que um toque em "Ligar o robô agora" faz com os avisos. Lido uma vez no primeiro quadro (como está gravado) e depois só em
     // `atualizarEstados`, fora da thread principal: antes era recalculado a cada recomposição e lia o SharedPreferences toda vez (K4i).
     var acaoAvisos by remember(context) { mutableStateOf(currentAlertsAction(context, avisosLigados)) }
@@ -181,7 +185,8 @@ fun RoboGuiaScreen(
     val atualizarEstados: suspend () -> Unit = {
         val pausadoAgora = lerPausadoForaDaThreadPrincipal { settings.paused }
         val voltaAgora = lerForaDaThreadPrincipal { settings.hourlyLimitResumeAt() }
-        val avisosAgora = RobotAlerts.areAlertsEnabled(context)
+        val estadoAvisosAgora = RobotAlerts.alertsState(context)
+        val avisosAgora = estadoAvisosAgora == RobotAlertsState.Enabled
         val (termoAgora, acaoAgora) = lerForaDaThreadPrincipal { settings.operationalEnabled to currentAlertsAction(context, avisosAgora) }
         val lojaAgora = lerLojaCadastrada(db)
         val fusoAgora = zone ?: lerFusoCasa(db)
@@ -194,7 +199,7 @@ fun RoboGuiaScreen(
         pausado = pausadoAgora
         voltaDaHora = voltaAgora
         whatsappBusinessInstalado = isWhatsAppBusinessInstalled(context)
-        avisosLigados = avisosAgora
+        estadoAvisos = estadoAvisosAgora
         acaoAvisos = acaoAgora
     }
 
@@ -363,11 +368,14 @@ fun RoboGuiaScreen(
     val perguntarAvisos = rememberAskAlertsPermission {
         // Qualquer resposta (Permitir, Não permitir ou fechar a janela) liga o robô: o aviso é um extra, nunca uma exigência.
         perguntandoAvisos = false
+        estadoAvisos = RobotAlerts.alertsState(context)
         if (aguardandoAvisos) {
             aguardandoAvisos = false
             ligarRobo()
         }
     }
+
+    val ligarAvisos = rememberEnableAlerts { estadoAvisos = RobotAlerts.alertsState(context) }
 
     val passosPermissao = remember(sdk) {
         notificationAccessSteps(NotificationAccessProblem.PERMISSION_MISSING, sdk)
@@ -467,16 +475,39 @@ fun RoboGuiaScreen(
                 Spacer(Modifier.height(16.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (progresso.estadoFinal == EstadoFinalRoboGuia.RESPONDENDO) {
+                        // "Pronto!" só com o pedido novo tocando. O que falta na casa vem antes dos avisos: sem isso nem há pedido.
+                        val avisos = estadoAvisos
                         if (faltaNaCasa == null) {
-                            GuiaAllDoneBannerCard(
-                                title = "Pronto! O robô está respondendo seus clientes.",
-                            )
+                            if (avisos.newOrderRings) {
+                                GuiaAllDoneBannerCard(
+                                    title = "Pronto! O robô está respondendo seus clientes.",
+                                    body = "O pedido novo toca neste celular. Deixe ele com som, fora do Não perturbe e perto de quem recebe os pedidos.",
+                                )
+                            }
                         } else {
                             GuiaAllDoneBannerCard(
-                                title = if (faltaNaCasa.vende) "Pronto! O robô já vende. Falta só uma coisa." else "Robô ligado. Falta um passo para vender.",
+                                title = when {
+                                    !faltaNaCasa.vende -> "Robô ligado. Falta um passo para vender."
+                                    avisos.newOrderRings -> "Pronto! O robô já vende. Falta só uma coisa."
+                                    else -> "O robô já vende, mas falta uma coisa na casa."
+                                },
                                 body = "${faltaNaCasa.oQue}.",
                             )
                             GuiaPrimaryStepButton(label = "Resolver agora", onClick = { onResolverFalta(faltaNaCasa) })
+                        }
+                        if (!avisos.newOrderRings) {
+                            AcaoFinalRoboCard(
+                                titulo = "O robô responde, mas pedido novo não toca.",
+                                explicacao = if (avisos is RobotAlertsState.ChannelsOff) {
+                                    blockedChannelsText(avisos.channelNames)
+                                } else {
+                                    "Os avisos deste celular estão desligados."
+                                },
+                                erro = null,
+                                rotuloBotao = "Ligar avisos",
+                                botaoHabilitado = true,
+                                onClick = ligarAvisos,
+                            )
                         }
                     }
 

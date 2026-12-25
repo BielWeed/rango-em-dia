@@ -48,6 +48,8 @@ sealed interface OwnerNotice {
         val at: Long = System.currentTimeMillis(),
         /** Com [AttentionReason.HUMAN]: o pedido de quem deixou o recado. */
         val pedido: Int? = null,
+        /** Ele escreveu agora ("já paguei", "é apto 32, quero outro pedido") e o robô segue com ele. `false`: foi foto, ou um recado que ficou para trás. */
+        val escrito: Boolean = false,
     ) : OwnerNotice
 
     /**
@@ -152,7 +154,7 @@ internal object OwnerNoticeDelivery {
         val pedido = if (!pix) notice.pedido
             else noPix.singleOrNull()?.orderNumber?.takeIf { binding.clientId?.let { id -> store.lastCancelledPixOrder(id, notice.at - CANCELADO_AINDA_EH_ASSUNTO_MS) } == null }
         val saiu = noPix.isNotEmpty() && noPix.all { it.status == OrderStatus.OUT_FOR_DELIVERY }
-        if (AvisoDeOlhar(context).avisar(notice.conversationId, nome, notice.motivo, silencioso = !toca, pedido = pedido, saiu = saiu) && toca) throttle.record(chave, notice.at)
+        if (AvisoDeOlhar(context).avisar(notice.conversationId, nome, notice.motivo, silencioso = !toca, pedido = pedido, saiu = saiu, escrito = notice.escrito) && toca) throttle.record(chave, notice.at)
     }
 
     /** O erro sempre toca: o cliente acabou de ler que a casa vai continuar. O lembrete dele segue o limite de 30 min do "quer falar com a casa". */
@@ -245,6 +247,8 @@ internal object OwnerNoticeDelivery {
  *   outro; o mesmo evento repetido substitui a si mesmo e não toca de novo).
  * - Pedido novo toca SEM PARAR até alguém abrir a bandeja, abrir o app ou tocar na tela dele ([calar]): numa cozinha, um toque
  *   só não é ouvido. O volume e o "não perturbe" do celular continuam valendo.
+ * - No Android 15+, com o "não perturbe" desligado, pedido novo e lembrete saem como alarme ([avisoDoRango]), para o segundo em
+ *   menos de um minuto não tocar baixo. Com ele ligado, saem como evento e ficam calados como antes.
  * - Toque abre o app em Pedidos. Na tela bloqueada só aparece a versão genérica, sem nome e sem valor.
  * - Nunca lança: sem permissão ou com erro do sistema, não posta e segue.
  */
@@ -294,13 +298,12 @@ internal class OrderAlerts(
                 MainActivity.openTabIntent(context, MainTab.PEDIDOS, Uri.Builder().scheme("rangoemdia").authority("pedido").appendPath(PedidoEsperando.TAG_AVISO).build()),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            val aviso = NotificationCompat.Builder(context, CHANNEL_ID)
+            val aviso = avisoDoRango(context, CHANNEL_ID, NotificationCompat.CATEGORY_EVENT, esperaACasa = true)
                 .setSmallIcon(R.drawable.ic_stat_robo)
                 .setContentTitle(if (quantos == 1) "1 pedido esperando a casa" else "$quantos pedidos esperando a casa")
                 .setContentText("O primeiro chegou há $minutos min. Aceite ou recuse para o cliente saber.")
                 .setContentIntent(abrir)
                 .setAutoCancel(true)
-                .setCategory(NotificationCompat.CATEGORY_EVENT)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .build()
                 .apply { flags = flags or Notification.FLAG_INSISTENT }
@@ -326,11 +329,8 @@ internal class OrderAlerts(
             ),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val generic = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_robo)
-            .setContentTitle(publicTitle(notice.kind))
-            .build()
-        return NotificationCompat.Builder(context, CHANNEL_ID)
+        val generic = versaoDaTelaBloqueada(context, CHANNEL_ID, publicTitle(notice.kind))
+        return avisoDoRango(context, CHANNEL_ID, NotificationCompat.CATEGORY_EVENT, esperaACasa = notice.kind == OrderNoticeKind.CREATED)
             .setSmallIcon(R.drawable.ic_stat_robo)
             .setContentTitle(title)
             .setContentText(text)
@@ -340,7 +340,6 @@ internal class OrderAlerts(
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(generic)
-            .setCategory(NotificationCompat.CATEGORY_EVENT)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
             .apply { if (notice.kind == OrderNoticeKind.CREATED) flags = flags or Notification.FLAG_INSISTENT }
@@ -355,7 +354,7 @@ internal class OrderAlerts(
                 if (active.id != NOTIFICATION_ID || notification.flags and Notification.FLAG_INSISTENT == 0) continue
                 // Só tirar o aviso corta o som que já está tocando: trocar por um mudo no lugar deixa tocar. Ele volta em seguida, sem som.
                 manager.cancel(active.tag, active.id)
-                val mudo = NotificationCompat.Builder(context, notification).setSilent(true).build()
+                val mudo = copiaCalada(context, notification)
                 mudo.flags = mudo.flags and Notification.FLAG_INSISTENT.inv()
                 manager.notify(active.tag, active.id, mudo)
             }

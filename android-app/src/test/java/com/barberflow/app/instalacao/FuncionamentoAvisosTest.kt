@@ -40,7 +40,7 @@ class FuncionamentoAvisosTest {
 
     @Test fun `robot active with alerts off adds the approved line and button`() {
         val line = buildAlertsOffLine(ok.copy(alertsEnabled = false))!!
-        assertEquals("Avisos desligados: se o robô parar, você não fica sabendo.", line.text)
+        assertEquals("Avisos desligados: pedido novo não toca, e você não fica sabendo se o robô parar.", line.text)
         assertEquals("Ligar avisos", line.actionLabel)
     }
 
@@ -55,11 +55,11 @@ class FuncionamentoAvisosTest {
     @Test fun `alerts line is green when on and attention when off, using the same sentence as Pedidos`() {
         val on = buildFuncionamentoAvisosLines(ok, null).single { it.id == "alerts" }
         assertEquals(FuncionamentoStatusTone.OK, on.tone)
-        assertEquals("Avisos ligados: o celular te avisa se o robô parar", on.text)
+        assertEquals("Avisos ligados: o celular toca no pedido novo e avisa se o robô parar. Precisa estar com som e fora do Não perturbe.", on.text)
 
         val off = buildFuncionamentoAvisosLines(ok.copy(alertsEnabled = false), null).single { it.id == "alerts" }
         assertEquals(FuncionamentoStatusTone.ATTENTION, off.tone)
-        assertEquals("Avisos desligados: se o robô parar, você não fica sabendo.", off.text)
+        assertEquals("Avisos desligados: pedido novo não toca, e você não fica sabendo se o robô parar.", off.text)
     }
 
     @Test fun `while the robot state is still loading there is no alerts line and no invented number`() {
@@ -113,7 +113,7 @@ class FuncionamentoAvisosTest {
             null,
         ).single { it.id == "alerts" }
         assertEquals(FuncionamentoStatusTone.ATTENTION, oneOrder.tone)
-        assertEquals("Aviso desligado ou sem som no celular: Pedidos da casa", oneOrder.text)
+        assertEquals("Pedido novo não toca: o aviso \"Pedidos da casa\" está desligado ou sem som.", oneOrder.text)
 
         val oneBlind = buildFuncionamentoAvisosLines(
             ok.copy(alertsEnabled = false, alertsState = RobotAlertsState.ChannelsOff(listOf("Clientes sem resposta"))),
@@ -132,7 +132,7 @@ class FuncionamentoAvisosTest {
             null,
         ).single { it.id == "alerts" }
         assertEquals(FuncionamentoStatusTone.ATTENTION, two.tone)
-        assertEquals("Avisos desligados ou sem som no celular: Cliente pediu a casa e Pedidos da casa", two.text)
+        assertEquals("Pedido novo não toca: o aviso \"Pedidos da casa\" está desligado ou sem som. Aviso desligado ou sem som no celular: Cliente pediu a casa", two.text)
 
         val three = buildFuncionamentoAvisosLines(
             ok.copy(
@@ -145,9 +145,17 @@ class FuncionamentoAvisosTest {
         ).single { it.id == "alerts" }
         assertEquals(FuncionamentoStatusTone.ATTENTION, three.tone)
         assertEquals(
-            "Avisos desligados ou sem som no celular: Cliente pediu a casa, Clientes sem resposta e Pedidos da casa",
+            "Pedido novo não toca: o aviso \"Pedidos da casa\" está desligado ou sem som. Avisos desligados ou sem som no celular: Cliente pediu a casa e Clientes sem resposta",
             three.text,
         )
+
+        // Só "Robô parou" desligado: o pedido novo toca, e a frase não pode dizer que não.
+        val oneStop = buildFuncionamentoAvisosLines(
+            ok.copy(alertsEnabled = false, alertsState = RobotAlertsState.ChannelsOff(listOf("Robô parou"))),
+            null,
+        ).single { it.id == "alerts" }
+        assertEquals(FuncionamentoStatusTone.ATTENTION, oneStop.tone)
+        assertEquals("Aviso desligado ou sem som no celular: Robô parou", oneStop.text)
 
         val stopOff = buildFuncionamentoAvisosLines(
             ok.copy(alertsEnabled = false, alertsState = RobotAlertsState.StopAlertsOff),
@@ -161,7 +169,11 @@ class FuncionamentoAvisosTest {
         val ordersOnly = buildAlertsOffLine(
             ok.copy(alertsEnabled = false, alertsState = RobotAlertsState.ChannelsOff(listOf("Pedidos da casa"))),
         )!!
-        assertEquals("Aviso desligado ou sem som no celular: Pedidos da casa", ordersOnly.text)
+        assertEquals("Pedido novo não toca: o aviso \"Pedidos da casa\" está desligado ou sem som.", ordersOnly.text)
+        assertEquals(
+            "Aviso desligado ou sem som no celular: Robô parou",
+            buildAlertsOffLine(ok.copy(alertsEnabled = false, alertsState = RobotAlertsState.ChannelsOff(listOf("Robô parou"))))!!.text,
+        )
         assertNull(
             buildAlertsOffLine(
                 ok.copy(alertsEnabled = false, alertsState = RobotAlertsState.ChannelsOff(listOf("Clientes sem resposta"))),
@@ -173,7 +185,7 @@ class FuncionamentoAvisosTest {
                 alertsState = RobotAlertsState.ChannelsOff(listOf("Clientes sem resposta", "Pedidos da casa")),
             ),
         )!!
-        assertEquals("Aviso desligado ou sem som no celular: Pedidos da casa", blindAndOrder.text)
+        assertEquals("Pedido novo não toca: o aviso \"Pedidos da casa\" está desligado ou sem som.", blindAndOrder.text)
 
         val storeOnly = buildAlertsOffLine(
             ok.copy(
@@ -194,7 +206,7 @@ class FuncionamentoAvisosTest {
                 ),
             ),
         )!!
-        assertEquals("Avisos desligados ou sem som no celular: Cliente pediu a casa e Pedidos da casa", storeAndOrder.text)
+        assertEquals("Pedido novo não toca: o aviso \"Pedidos da casa\" está desligado ou sem som. Aviso desligado ou sem som no celular: Cliente pediu a casa", storeAndOrder.text)
         assertEquals("Ligar avisos", storeAndOrder.actionLabel)
 
         val stopOff = buildAlertsOffLine(

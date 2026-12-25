@@ -626,10 +626,15 @@ class OrderConversationCoordinator(
         if (turn.mediaKind != MediaKind.TEXT) return false
         if (isApagarCommand(normalized) || (runner.atendeRestaurante && (passaNaFrente(normalized) || querMexerNoPedido(normalized) || pedeAChavePix(normalized) || chaveComErro(normalized)))) return true
         val number = parseMenuNumber(turn.body)
+        // "Apto 32" logo depois da foto do Pix: a casa precisa ler antes de o entregador sair. "Já paguei" é do próprio comprovante, e espera.
+        if (!escolheNoMenu(number) && !soFalaDoPagamento(normalized) && runner.chamaACasaPeloPedido(turn.clientId, state, turn.body, turn.now)) return true
         val menuNumbers = (number == 3 || number == 4) &&
             runner.shortcutsActiveFor(turn.clientId, state, turn.now)
         return isStatusRequest(normalized, menuNumbers, turn.body) || isHumanRequest(normalized, menuNumbers, turn.body)
     }
+
+    /** Número de opção mandado antes de a pergunta sair não escolhe nada. Acima das opções ("120") é o número da casa dele. */
+    private fun escolheNoMenu(numero: Int?): Boolean = numero != null && numero <= TextosDaCasa.OPCOES_DO_MENU
 
     /** O que passa na frente de qualquer pergunta. Alergia, Pix de volta e "falar com a casa" só existem na conversa do restaurante. */
     private fun comandoGeral(normalized: String, text: String = normalized): Boolean =
@@ -665,7 +670,9 @@ class OrderConversationCoordinator(
         // Casa fechada ou em pausa: "boa noite" e logo "meu pedido veio errado" não pode sumir atrás do aviso. "Seus dados foram apagados"
         // também deixa o passo em START, e essa o cliente precisa ler.
         if (state.step == OrderStep.START && runner.atendeRestaurante) {
-            return state.closedNoticeOutboxId == pendente.id && (temAssunto(normalized) || ehRecado(normalized))
+            suspend fun eDaCasa() = !escolheNoMenu(parseMenuNumber(text)) && runner.chamaACasaPeloPedido(turn.clientId, state, text, turn.now)
+            if (state.closedNoticeOutboxId == pendente.id) return temAssunto(normalized) || ehRecado(normalized) || eDaCasa()
+            return pendente.deduplicationKey.startsWith(pendente.id + PIX_RECEIPT_MARKER) && eDaCasa()
         }
         // "1" e logo "aceita cartão?": a pergunta não escolhe nada na tela que ainda não saiu, e a resposta vai junto dela.
         if (state.step == OrderStep.PEDIDO && runner.perguntaDaCasa(turn.clientId, text, turn.now)) return true
@@ -691,7 +698,9 @@ class OrderConversationCoordinator(
             -> false
 
             OrderStep.MAIN_MENU -> (choice != null && rebuiltReached && choice in 1..(if (runner.atendeRestaurante) TextosDaCasa.OPCOES_DO_MENU else 4)) ||
-                (runner.atendeRestaurante && (naoPodeSumir(normalized) || (TextosDaCasa.soMenu(pendente.body) && temAssunto(normalized))))
+                (runner.atendeRestaurante && (naoPodeSumir(normalized) || (TextosDaCasa.soMenu(pendente.body) && temAssunto(normalized)) ||
+                    // "Oi" e logo "o número é 120", com pedido na casa: é dela, seja qual for a resposta que ainda está na fila.
+                    (!escolheNoMenu(choice) && runner.chamaACasaPeloPedido(turn.clientId, state, text, turn.now))))
             OrderStep.CATEGORY -> choice != null && state.menu.getOrNull(choice - 1) != null
             OrderStep.PRODUCT,
             OrderStep.VARIANT,

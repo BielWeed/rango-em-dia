@@ -247,7 +247,7 @@ android {
         targetSdk = if (playBuild) 36 else 35
         // Um número por entrega (teste-17 = 17): o Android recusa voltar a uma versão mais velha, que leria errado o dia da volta,
         // e a atualização não conta como "o celular parou o robô".
-        val entrega = 20
+        val entrega = 21
         versionCode = entrega
         versionName = "0.1.$entrega"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

@@ -23,7 +23,7 @@ object TextosDaCasa {
     const val SEM_ULTIMO = "Ainda não tenho um pedido seu para repetir."
     const val SEM_PEDIDO = "Você não tem pedido em andamento."
     const val NAO_APAGUEI = "Pronto, não apaguei nada."
-    const val APAGAR = "*Apagar seus dados?*\nVamos apagar seu nome, endereço, telefone e histórico deste atendimento.\n1 Sim, apagar\n2 Não\n0 Menu principal"
+    const val APAGAR = "*Apagar seus dados?*\nVamos apagar seu nome, telefone e endereço do cadastro desta conversa. Os pedidos ficam no histórico da casa sem o seu nome.\n1 Sim, apagar\n2 Não\n0 Menu principal"
     private const val MENU = "1 Fazer pedido\n2 Repetir o último\n3 Meu pedido\n4 Falar com a casa\n5 Apagar meus dados"
 
     /** Quantas opções o menu tem. A 2 aparece sempre: as boas-vindas prometem o número 5 para apagar os dados. */
@@ -55,15 +55,26 @@ object TextosDaCasa {
 
     fun prazer(nome: String) = "Prazer, ${limpo(nome)}!"
 
-    fun outroAberto(numero: Int) = "Você já tem o pedido #$numero em andamento. Este será outro pedido, separado."
+    /** [numero] `null`: há mais de um em andamento, e o robô não sabe a qual ele quer acrescentar. */
+    fun outroAberto(numero: Int?) = if (numero == null) "Você já tem pedidos em andamento. Este será outro pedido, separado. Para acrescentar algo em um deles, mande *falar com a casa*."
+        else "Você já tem o pedido #$numero em andamento. Este será outro pedido, separado. Para acrescentar algo no #$numero, mande *falar com a casa*."
 
-    fun limite(numero: Int) = "Seu pedido #$numero ainda está em andamento. Como é o primeiro com a gente, o próximo fica liberado quando este terminar."
+    fun limite(numero: Int) = "Seu pedido #$numero ainda está em andamento. Como é o primeiro com a gente, o próximo fica liberado quando este terminar. " +
+        "Para acrescentar algo neste, mande *falar com a casa*."
 
     /** [enviado]: o pedido que já está com a casa. Quem escreve "cancelar" montando o segundo pode estar falando do primeiro. */
     fun esvaziei(enviado: Int?) = if (enviado == null) "Pronto, cancelei: nada foi enviado para a casa." else
         "Pronto, esvaziei o pedido que você estava montando. O pedido #$enviado continua com a casa. Para cancelar o #$enviado, mande *falar com a casa*."
 
-    fun recado(numero: Int) = "Avisei a casa para ler sua mensagem sobre o pedido #$numero.\n\nPara fazer outro pedido, mande 0."
+    /** [numero] `null`: há mais de um aberto, e não se sabe de qual ele fala. */
+    fun recado(numero: Int?) = "Avisei a casa para ler sua mensagem${numero?.let { " sobre o pedido #$it" }.orEmpty()}.\n\nPara fazer outro pedido, mande 0."
+
+    /** A conversa segue: o recado veio junto da compra. [numero] como em [recado]. */
+    fun avisei(numero: Int?) = if (numero == null) "Avisei a casa para ler sua mensagem." else "Avisei a casa sobre o pedido #$numero."
+
+    /** Quem pergunta o valor do Pix: a chave fica sozinha na linha, para copiar. */
+    fun valorDoPix(numero: Int, totalCents: Long, loja: LojaNoTurno) = "*Pix do pedido #$numero*\n${loja.pixChave}\n${limpo(loja.pixTitular.ifBlank { loja.nome })}, ${reais(totalCents)}\n" +
+        "Se você já pagou, não precisa pagar de novo.\nMande o comprovante nesta conversa."
 
     /** No lugar do "Não entendi" quando ele fez uma pergunta que o robô não sabe. */
     const val NAO_SEI = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o número."
@@ -101,9 +112,10 @@ object TextosDaCasa {
 
     fun imagemDoCancelado(numero: Int) = "Recebi sua imagem. O pedido #$numero foi cancelado, e avisei a casa para conferir o Pix.\n\nPara fazer outro pedido, mande 0."
 
-    fun comprovante(numero: Int) = "Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #$numero."
+    /** [numero] nulo: há mais de um Pix, e o robô não sabe de qual é a foto. */
+    fun comprovante(numero: Int?) = "Recebi sua imagem e avisei a casa. Quem confere o Pix ${numero?.let { "do pedido #$it " }.orEmpty()}é ela."
     /** Na rua ou pronto no balcão, já não há o que liberar. */
-    fun comprovanteDoQueSaiu(numero: Int, podeSerOutraCoisa: Boolean = false) = "Recebi sua imagem. A casa vai conferir o Pix do pedido #$numero no banco." +
+    fun comprovanteDoQueSaiu(numero: Int?, podeSerOutraCoisa: Boolean = false) = comprovante(numero) +
         if (podeSerOutraCoisa) " Se a foto é de outra coisa, escreva aqui." else ""
 
     /** Pediu a chave com um pedido no Pix por confirmar e [numeros] já gravados no Pix. A do outro se pede: a confirmação dele pode ter uma chave que a casa já trocou. */
@@ -120,6 +132,8 @@ object TextosDaCasa {
         val quais = numeros.map { "#$it" }
         return "*Chave Pix " + (if (quais.size == 1) "do pedido ${quais.single()}" else "dos pedidos ${quais.dropLast(1).joinToString(", ")} e ${quais.last()}") + ":* ${chave.trim()}"
     }
+
+    const val CASA_CONFERE_O_PIX = "Avisei a casa. Quem confere o Pix é ela."
 
     fun localizacaoDoPedido(numero: Int) = "Recebi sua localização para o pedido #$numero. A casa vai ver por aqui."
 
