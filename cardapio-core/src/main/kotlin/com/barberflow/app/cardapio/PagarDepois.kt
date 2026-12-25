@@ -13,9 +13,11 @@ private const val LONGE = 4
 /** Quando ele diz que vai pagar. "Depois que chegar" e "depois da entrega" são pagar na hora. [naHora]: "depois, na entrega" também é. */
 private fun ehDepois(t: List<String>, i: Int, naHora: Boolean): Boolean = when (t[i]) {
     "depois" -> !naHora && t.getOrNull(i + 1).let { it == null || it !in setOf("que", "de", "da", "do", "das", "dos", "disso") }
-    "amanha" -> true
+    "amanha", "salario" -> true
+    "outro" -> t.getOrNull(i + 1) == "dia"
+    "dia" -> t.getOrNull(i + 1) == "util" || ehDiaMarcado(t, i)
     "mais" -> !naHora && t.getOrNull(i + 1) == "tarde"
-    "semana", "mes" -> t.getOrNull(i + 1) == "que" && t.getOrNull(i + 2) == "vem"
+    "semana", "mes" -> (t.getOrNull(i + 1) == "que" && t.getOrNull(i + 2) == "vem") || ehFimDeSemana(t, i)
     else -> ehDiaMarcado(t, i)
 }
 
@@ -44,7 +46,7 @@ private fun pagaDepois(t: List<String>, i: Int, naHora: Boolean): Boolean {
     if (adiante != null && (i + 1 until adiante).none { t[it] == "e" || ehEntregar(t[it]) }) return true
     val atras = (i - 1 downTo maxOf(i - 1 - LONGE, 0)).firstOrNull { ehDepois(t, it, naHora) } ?: return false
     // De "dia 5" e "mais tarde", a segunda palavra ainda é do dia.
-    val fim = when (t[atras]) { "dia", "mais" -> atras + 2; "semana", "mes" -> atras + 3; else -> atras + 1 }
+    val fim = when (t[atras]) { "dia", "mais", "outro" -> atras + 2; "semana", "mes" -> if (ehFimDeSemana(t, atras)) atras + 1 else atras + 3; else -> atras + 1 }
     return (fim until i).all { t[it] in ENTRE_O_DIA_E_PAGAR }
 }
 

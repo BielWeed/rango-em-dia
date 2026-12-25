@@ -60,6 +60,7 @@ class DuvidasTest {
             "a firma paga so no final do mes, pode?", "posso pagar depois?", "posso pagar amanha?", "da pra pagar dia 5?", "posso pagar na sexta?", "pago semana que vem, pode ser?", "sexta eu te pago", "amanha eu acerto com voces",
             "posso pagar no pix amanha?", "posso pagar no cartao dia 10?", "depois eu pago, pode?", "posso pagar mais tarde?", "pagar depois de amanha, pode?",
             "posso pagar sexta quando eu receber?", "pago dia 5 quando receber", "posso pagar amanha quando receber?", "pago semana que vem quando receber", "posso pagar depois de amanha, quando receber?", "pago mes que vem, quando eu receber",
+            "pago segunda sem falta", "posso pagar quando cair meu salario?", "posso pagar outro dia?", "posso pagar no quinto dia util?", "posso pagar no fim de semana?", "no fim de semana eu pago", "outro dia eu acerto",
         )) {
             assertTrue(d, falaDePagarDepois(d)); assertEquals(d, depois, respostaDaCasa(d, loja)); assertFalse(d, falaDeOutraHora(d, loja)); assertTrue(d, dizAlgoDoMenu(d)); assertFalse(d, respondidaPorInteiro(d, loja))
         }
@@ -69,7 +70,7 @@ class DuvidasTest {
     @Test fun pagarNaHoraNaoEPagarDepois() {
         for (d in listOf(
             "posso pagar depois na entrega?", "pagar so depois quando o motoboy chegar", "posso pagar depois, quando receber?", "pago agora ou depois?", "posso pagar depois que chegar?", "posso pagar na entrega?", "qual a conta para o pix?", "qual a conta da empresa pra fazer o pix?", "posso pagar no cartao?", "pago depois da entrega", "quero pra amanha e pago no pix",
-            "ja paguei", "vou pagar no pix", "poe mais uma coca na conta", "fecha a conta", "quanto deu a conta?", "voces entregam ate o fim do mes?", "pagar a segunda marmita no pix", "pago no pix, chega depois de que horas?", "marca o endereco",
+            "ja paguei", "vou pagar no pix", "poe mais uma coca na conta", "fecha a conta", "quanto deu a conta?", "voces entregam ate o fim do mes?", "entregam no fim de semana?", "segunda sem cebola", "pagar a segunda marmita", "pagar a segunda marmita no pix", "pago no pix, chega depois de que horas?", "marca o endereco",
             "e depois?", "sexta voces abrem?", "metade no pix e metade em dinheiro", "depois de pagar quanto demora?",
         )) assertFalse(d, falaDePagarDepois(d))
         assertEquals("Aceitamos Pix, cartão e dinheiro.", respostaDaCasa("posso pagar no cartao?", loja)); assertTrue(falaDeOutraHora("quero pra amanha e pago sexta", loja))

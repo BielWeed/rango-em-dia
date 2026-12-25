@@ -10,7 +10,7 @@ private val HORA_DITA = Regex(
 private val DIAS_SO_DIAS = setOf("sabado", "domingo")
 /** "A segunda marmita" é ordem, e "na segunda" é dia. */
 private val DIAS_QUE_CONTAM = setOf("segunda", "terca", "quarta", "quinta", "sexta")
-private val DEPOIS_DO_DIA = setOf("feira", "as", "ao", "a", "de", "por", "pelo", "pela", "ate", "meio", "depois", "antes", "cedo", "que", "eu", "vou", "te", "no", "na", "para", "pra", "pro", "e", "ok", "ta", "viu", "obrigado", "obrigada")
+private val DEPOIS_DO_DIA = setOf("feira", "as", "ao", "a", "de", "por", "pelo", "pela", "ate", "meio", "depois", "antes", "cedo", "que", "eu", "vou", "te", "no", "na", "para", "pra", "pro", "e", "quando", "ok", "ta", "viu", "obrigado", "obrigada")
 private val ARTIGO = setOf("a", "as", "uma", "da", "cada")
 private val PARA = setOf("para", "pra", "pro", "pras")
 /** "Sexta-feira", "na segunda de manhã": a frase inteira é o dia. */
@@ -39,6 +39,8 @@ internal fun dizQuandoPaga(t: List<String>, n: Int): Boolean =
 
 /** Perto do dia em [i], o que se diz é pagar, e não querer a comida: "entregar no portão e a firma paga amanhã". */
 private fun ehDoPagamento(t: List<String>, i: Int): Boolean {
+    // "A firma paga no pix amanhã": o dia encostado na forma é o do pagamento, se ali ninguém pede a comida.
+    if (t.getOrNull(i - 1) in FORMA_DITA && t.none(::ehPedir) && t.indices.any { ehPagar(t[it]) && t.getOrNull(it - 1) !in JA_PAGOU }) return true
     val pagar = t.indices.filter { it != i && dizQuandoPaga(t, it) }.minOfOrNull { kotlin.math.abs(it - i) } ?: return false
     var j = i - 1
     while (j >= 0 && (t[j] == "depois" || t[j] == "de")) j--
@@ -69,15 +71,18 @@ fun falaDeOutroDia(escrito: String): Boolean = trechosDe(escrito).any { t ->
     t.indices.any { i ->
         when {
             t[i] == "amanha" -> !ehDoPagamento(t, i)
-            t[i] == "feriado" -> "hoje" !in t && querParaEsseDia(t, i, querComida)
+            t[i] == "feriado" || ehFesta(t, i) -> "hoje" !in t && querParaEsseDia(t, i, querComida)
             t[i] == "semana" || t[i] == "mes" -> (ehOQueVem(t, i) || ehFimDeSemana(t, i)) && querParaEsseDia(t, i, querComida)
             else -> ehDiaMarcado(t, i) && querParaEsseDia(t, i, querComida)
         }
     }
 }
 
+/** "No Natal", "depois do ano novo". "Feliz Natal" e "ceia de Natal" não são dia. */
+private fun ehFesta(t: List<String>, i: Int): Boolean = (t[i] == "natal" || (t[i] == "ano" && t.getOrNull(i + 1) == "novo")) &&
+    t.getOrNull(i - 1).let { it in PARA || it == "no" || it == "o" || it == "ate" || (it in setOf("do", "de") && t.getOrNull(i - 2) in setOf("depois", "antes", "dia", "vespera")) }
 private fun ehOQueVem(t: List<String>, i: Int) = (t.getOrNull(i + 1) == "que" && t.getOrNull(i + 2) == "vem") || t.getOrNull(i - 1).orEmpty().startsWith("proxim")
-private fun ehFimDeSemana(t: List<String>, i: Int) = t[i] == "semana" && t.getOrNull(i - 1) in setOf("de", "da") && t.getOrNull(i - 2) in setOf("fim", "final")
+internal fun ehFimDeSemana(t: List<String>, i: Int) = t[i] == "semana" && t.getOrNull(i - 1) in setOf("de", "da") && t.getOrNull(i - 2) in setOf("fim", "final")
 /** "28/12", "28/12/26". "1/2 frango" é metade, e "apto 10/12" é lugar. */
 private fun ehData(t: List<String>, i: Int): Boolean {
     val n = t[i].split('/').map { it.toIntOrNull() ?: return false }
@@ -87,11 +92,11 @@ private fun ehData(t: List<String>, i: Int): Boolean {
 
 private val LUGAR_COM_BARRA = setOf("apto", "ap", "apartamento", "sala", "bloco", "casa", "lote", "quadra")
 
-/** "Sexta", "na segunda", "dia 28", "28/12". Logo depois de "entregar", "segunda" é o dia, siga o que seguir. */
+/** "Sexta", "na segunda", "dia 28", "28/12". Logo depois de "entregar" ou "pago", "segunda" é o dia, siga o que seguir. */
 internal fun ehDiaMarcado(t: List<String>, i: Int): Boolean {
     val depois = t.getOrNull(i + 1)
     val lado = depois == "a" && t.getOrNull(i + 2).let { it == "esquerda" || it == "direita" }
-    return t[i] in DIAS_SO_DIAS || (t[i] in DIAS_QUE_CONTAM && !lado && t.getOrNull(i - 1) !in ARTIGO && (depois == null || depois in DEPOIS_DO_DIA || depois[0].isDigit() || ehEntregar(t.getOrNull(i - 1).orEmpty()))) ||
+    return t[i] in DIAS_SO_DIAS || (t[i] in DIAS_QUE_CONTAM && !lado && t.getOrNull(i - 1) !in ARTIGO && (depois == null || depois in DEPOIS_DO_DIA || depois[0].isDigit() || t.getOrNull(i - 1).orEmpty().let { ehEntregar(it) || ehPagar(it) })) ||
         (t[i] == "dia" && t.getOrNull(i - 1) != "meio" && (depois == "primeiro" || depois?.trimEnd('o', 'º')?.toIntOrNull() in 1..31)) || ('/' in t[i] && ehData(t, i))
 }
 
