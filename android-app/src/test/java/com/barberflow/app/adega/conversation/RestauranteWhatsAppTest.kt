@@ -1796,6 +1796,37 @@ class RestauranteWhatsAppTest {
         assertTrue(avisos.none { it is OwnerNotice.StoreRequested })
     }
 
+    /** Até a tela da observação de um pedido em dinheiro, que é onde o troco se escreve. */
+    private suspend fun naObservacaoEmDinheiro() {
+        seedCasaDaPraca()
+        reachCart()
+        for (input in listOf("1", "1", "Rua das Flores, 120, portão azul", "1", "3", "2")) assertEquals("passo '$input'", SendResult.Sent, say(input))
+        assertEquals(Parte.OBSERVACAO to Pagamento.DINHEIRO, pedido().let { it.parte to it.pagamento })
+    }
+
+    /** Uma mensagem absurda não para o robô: ele responde a ela, e a conversa seguinte não espera. */
+    @Test
+    fun `a message full of blank lines is answered at once and the next client is served`() = runBlocking<Unit> {
+        naObservacaoEmDinheiro()
+        seedClient(otherChat, "c-maria", "Maria")
+        val inicio = System.nanoTime()
+        assertEquals(SendResult.Sent, say("sem cebola, troco" + "\n".repeat(1_500) + "x"))
+        assertEquals(chat, fake.sent.last().first)
+        assertEquals(SendResult.Sent, say("Oi", conversationId = otherChat, label = "Maria"))
+        val ms = (System.nanoTime() - inicio) / 1_000_000
+        assertTrue("levou $ms ms", ms < 2_000)
+        assertEquals(otherChat, fake.sent.last().first)
+        assertTrue(fake.sent.last().second, "Olá, Maria!" in fake.sent.last().second)
+    }
+
+    @Test
+    fun `the robot reads repeated blank lines as one, and the note keeps every line that says something`() = runBlocking<Unit> {
+        naObservacaoEmDinheiro()
+        assertEquals(SendResult.Sent, say("sem cebola\n\n \n\n\nbem passada\nsem sal"))
+        assertEquals("sem cebola; bem passada; sem sal", pedido().observacao)
+        assertEquals(listOf("sem cebola\n\nbem passada\nsem sal"), requireNotNull(RoomOrderSessionStore(db).load(chat)).state.balao?.textos)
+    }
+
     @Test
     fun `question right after the address or the note is answered and not glued to it`() = runBlocking<Unit> {
         seedCasaDaPraca()

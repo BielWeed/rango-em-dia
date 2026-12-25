@@ -903,7 +903,11 @@ private val SEM_TROCO_ESCRITO = setOf("sem troco", "nao precisa de troco", "nao 
 /** "Troco pra 100", "preciso de troco para R$ 100,00", "nota de 50". */
 private const val PEDIDO_DE_TROCO = "(?:(?:(?:é|e) )?(?:(?:preciso|precisa|vou precisar)(?: de)? |(?:manda|mandar|traz|trazer|leva|levar) )?(?:o )?troco (?:para|pra|p/) ?(?:uma )?(?:nota de )?|nota de )" +
     "((?:r\\$ ?)?[0-9](?:[0-9.,]*[0-9])?)(?: ?reais)?(?:,? (?:por favor|pf|pfv))?"
-private const val ENTRE_TROCO_E_RECADO = "(?:\\s*[,;.!\\n]+\\s*(?:e )?|\\s+e\\s+)"
+/**
+ * Vírgula, ponto ou linha nova entre o recado e o troco. Cada letra só cabe numa das partes: quando a linha nova cabia em três, 800 linhas em
+ * branco levavam 17 segundos. Os `(?<!` fazem uma fileira de espaços ou de "!!!!" contar uma vez, e não uma por letra.
+ */
+private const val ENTRE_TROCO_E_RECADO = "(?<!.\\s)(?:(?:\\s*(?<!.[,;.!])[,;.!](?:[,;.!\\n]*[,;.!])?\\s*|[^\\S\\n]*\\n\\s*)(?:e )?|\\s+e\\s+)"
 private const val SEM_TROCO_DITO = "(?:sem troco|n[aã]o (?:precisa|preciso|quero) (?:de )?troco)"
 private val SEM_TROCO_NA_FRASE = Regex(SEM_TROCO_DITO, RegexOption.IGNORE_CASE)
 private val SO_TROCO = Regex(PEDIDO_DE_TROCO, RegexOption.IGNORE_CASE)

@@ -32,6 +32,16 @@ import com.barberflow.app.messaging.MediaKind
 private val WHITESPACE_COLLAPSE = Regex("\\s+")
 
 /**
+ * O texto como o robô o lê: de várias linhas vazias seguidas fica uma. Linha vazia repetida não diz nada, e uma regra mal escrita leva
+ * minutos nela. Sem expressão regular de propósito. O texto guardado e o que reconhece eco ou mensagem repetida continuam os do cliente.
+ */
+internal fun semLinhasVaziasDeSobra(texto: String): String {
+    val linhas = texto.lines()
+    val lidas = linhas.filterIndexed { i, linha -> i == 0 || linha.isNotBlank() || linhas[i - 1].isNotBlank() }
+    return if (lidas.size == linhas.size) texto else lidas.joinToString("\n")
+}
+
+/**
  * Motor de entrada da adega plugado na porta [InboundConversationEngine] da Fase 1.
  * Encaminha para o coordenador todas as mídias exceto [MediaKind.TEXT] (tratado como texto
  * comum pelo processador), [MediaKind.DELETED] e [MediaKind.REACTION] (ignorados em silêncio).
@@ -45,7 +55,7 @@ class OrderInboundEngine(
 
     override suspend fun anotaSemResponder(db: AppDatabase, conversationId: String, clientId: String, body: String, mediaKind: MediaKind, now: Long) {
         val timeoutMinutes = (db.dao().conversationPreferences() ?: ConversationPreferencesEntity()).timeoutMinutes
-        runnerFactory(db).anotaSemResponder(conversationId, clientId, body, mediaKind, now, timeoutMinutes)
+        runnerFactory(db).anotaSemResponder(conversationId, clientId, semLinhasVaziasDeSobra(body), mediaKind, now, timeoutMinutes)
     }
 
     /**
@@ -127,7 +137,13 @@ class OrderConversationCoordinator(
     /** A tela do passo atual: chegou (ou é a digitação adiantada), está presa na fila, ou não vai sair mais. */
     private enum class Screen { REACHED, QUEUED, LOST }
 
+    /** Toda mensagem que o robô responde passa por aqui antes de qualquer tela ler o texto: por isso as linhas vazias de sobra saem aqui. */
     override suspend fun process(
+        turn: InboundTurn,
+        preservePendingPrompt: Boolean,
+    ): InboundTurnResult = responde(turn.copy(body = semLinhasVaziasDeSobra(turn.body)), preservePendingPrompt)
+
+    private suspend fun responde(
         turn: InboundTurn,
         preservePendingPrompt: Boolean,
     ): InboundTurnResult = db.withTransaction {
