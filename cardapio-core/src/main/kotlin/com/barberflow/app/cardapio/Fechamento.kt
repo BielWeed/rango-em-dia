@@ -670,8 +670,12 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         // "2 no pix e 2 em dinheiro, troco pra 100": o troco é de uma parte, e a conta sobre o total sairia errada. Vai tudo no recado.
         falaDeTroco(p, escrito) && !divideAConta(p, escrito) -> trocoNaObservacao(p, escrito)
         escrito.none { it.isLetter() } -> naoEntendi(p, TelasDoFechamento.OBSERVACAO_RUIM)
-        else -> p.somado(escrito)?.let { if (falaDeHora(escrito)) voltaAoResumo(p.comRecado(it)) { TextosDaCasa.ANOTEI_SEM_HORA } else seguir(p.comRecado(it)) } ?: naoCoube(p, escrito)
+        else -> p.somado(escrito)?.let { seguir(p.comRecado(it)).avisandoAHora(escrito) } ?: naoCoube(p, escrito)
     }
+
+    /** Também quando a próxima tela é a do troco: calar seria aceitar a hora. */
+    private fun Andamento.avisandoAHora(escrito: String): Andamento =
+        if (this is Andamento.Falar && falaDeHora(escrito)) copy(fala = fala.copy(avisos = fala.avisos + TextosDaCasa.ANOTEI_SEM_HORA)) else this
 
     /** O número dito cabe exato: o robô põe "; " entre as partes, e isso já sai da conta. */
     private fun naoCoube(p: Pedido, escrito: String): Andamento = naoEntendi(p, if (p.observacao.isEmpty()) TelasDoFechamento.RECADO_LONGO else TelasDoFechamento.pedacoNaoCoube(p.cabemMais(escrito)))
@@ -707,8 +711,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val (valor, resto) = if (nomeSimples(escrito) in SEM_TROCO_ESCRITO) null to "" else separaTroco(escrito) ?: return voltaAoResumo(p) { telas.paraOTroco(it) }
         val total = totalDe(p) ?: return seguir(p, refeita = true)
         if (valor != null && valor < total) return naoEntendi(p, telas.trocoNaoCobre(valor, total))
-        if (valor != null && trocoAlto(valor, total)) return naoEntendi(p, telas.trocoAlto(valor, total))
         if (resto.isNotEmpty() && nomeSimples(resto) !in SEM_RECADO && p.somado(resto) == null) return naoCoube(p, resto)
+        // Troco alto demais também entra aqui: [seguir] mostra a conta e abre "Troco para quanto?", com o recado já guardado.
         val troca = valor != null && valor != total
         val q = p.copy(comTroco = troca, trocoCents = valor.takeIf { troca })
         return if (resto.isEmpty()) seguir(q) else observacao(q, resto)

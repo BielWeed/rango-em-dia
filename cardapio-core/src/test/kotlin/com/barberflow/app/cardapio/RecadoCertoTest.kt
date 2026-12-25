@@ -145,8 +145,10 @@ class RecadoCertoTest {
             val aviso = "Para ${reaisDe(valor * 100)}, o troco seria de ${reaisDe(valor * 100 - total)}. Confira o valor e mande de novo."
             val tela = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com").diz("$valor")
             assertEquals("$valor", Parte.TROCO, tela.parte); assertEquals(aviso, tela.avisos); assertNull(tela.p.trocoCents); assertEquals("corrigiu", 5_000L, tela.diz("50").p.trocoCents)
-            for (fala in listOf("troco pra $valor", "sem cebola, troco pra $valor", "vou pagar com $valor")) {
-                val c = emDinheiro().diz(fala); assertEquals(fala, Parte.OBSERVACAO, c.parte); assertEquals(fala, aviso, c.avisos); assertNull(fala, c.p.trocoCents); assertEquals(fala, "", c.p.observacao)
+            // Na observação, abre a pergunta do troco: ali "50" é entendido, e o recado que veio junto não se perde.
+            for ((fala, recado) in listOf("troco pra $valor" to "", "sem cebola, troco pra $valor" to "sem cebola", "vou pagar com $valor" to "")) {
+                val c = emDinheiro().diz(fala); assertEquals(fala, Parte.TROCO, c.parte); assertEquals(fala, aviso, c.avisos); assertNull(fala, c.p.trocoCents); assertEquals(fala, recado, c.p.observacao)
+                val certo = c.diz("50"); assertEquals(fala, Parte.RESUMO, certo.parte); assertEquals(fala, recado, certo.p.observacao); assertEquals(fala, 5_000L, certo.p.trocoCents)
             }
             assertNull("junto da alergia", emDinheiro().let { trocoJuntoDe(it.p, "tenho alergia a ovo, troco pra $valor", it.loja) })
         }
@@ -156,6 +158,14 @@ class RecadoCertoTest {
         }
         // Dividido vai para a casa como ele escreveu: ali o robô não faz conta nenhuma.
         val c = emDinheiro().diz("metade no pix e metade em dinheiro, troco pra 1000"); assertEquals(Parte.RESUMO, c.parte); assertEquals("metade no pix e metade em dinheiro, troco pra 1000", c.p.observacao)
+    }
+
+    /** Tirou um item depois de dizer o troco: a sobra cresceu, e a conta volta para ele conferir. */
+    @Test fun trocoQueFicouAltoDepoisDeTirarUmItemPedeDeNovo() {
+        val c = marmitaPronta(marmita().comBebidas()).faz("Pedir mais", "Bebidas", "Água", "1", "Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com")
+        val total = 2_700L + c.p.montagem.carrinho.last().let { subtotal(listOf(it))!! }; val nota = total + 19_900L
+        c.diz("${nota / 100},${"%02d".format(nota % 100)}"); assertEquals(c.avisos, Parte.RESUMO, c.parte); assertEquals(nota, c.p.trocoCents)
+        c.faz("Mudar o pedido", "Tirar um item", "Água", "Fechar"); assertEquals(Parte.TROCO, c.parte); assertNull(c.p.trocoCents); assertTrue(c.avisos, "Confira o valor e mande de novo." in c.avisos)
     }
 
     // ---- Pagamento dividido: o recado inteiro vai para a casa, e o robô não faz conta de troco
