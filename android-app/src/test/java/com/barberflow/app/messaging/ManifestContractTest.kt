@@ -28,7 +28,7 @@ class ManifestContractTest {
         )) {
             assertTrue("falta $permission", manifest.contains("""<uses-permission android:name="$permission"/>"""))
         }
-        assertFalse("alarme exato não é necessário (setAndAllowWhileIdle)", manifest.contains("SCHEDULE_EXACT_ALARM"))
+        assertFalse("a isenção de bateria já dispensa a permissão de alarme exato", manifest.contains("SCHEDULE_EXACT_ALARM"))
         assertFalse(manifest.contains("USE_EXACT_ALARM"))
     }
 

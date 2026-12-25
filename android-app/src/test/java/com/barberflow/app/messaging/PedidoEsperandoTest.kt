@@ -3,6 +3,7 @@ package com.barberflow.app.messaging
 import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
+import android.app.PendingIntent
 import android.content.Context
 import android.os.SystemClock
 import com.barberflow.app.BarberFlowApplication
@@ -23,6 +24,8 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
@@ -35,6 +38,12 @@ internal suspend fun PedidoEsperando.conferir(context: Context, db: AppDatabase,
 internal suspend fun PedidoEsperando.aoVoltar(context: Context, db: AppDatabase, agora: Long) = aoVoltar(context, db) { agora }
 internal suspend fun PedidoEsperando.aoLigar(context: Context, db: AppDatabase, agora: Long) = aoLigar(context, db) { agora }
 internal suspend fun PedidoEsperando.recuperarAvisos(context: Context, db: AppDatabase, agora: Long) = recuperarAvisos(context, db) { agora }
+
+@Implements(AlarmManager::class)
+class RecusaHoraExata : ShadowAlarmManager() {
+    @Implementation
+    override fun setExactAndAllowWhileIdle(type: Int, triggerAtMs: Long, operation: PendingIntent?): Unit = throw SecurityException("recusado pelo aparelho")
+}
 
 /** O celular parou de tocar porque alguém encostou nele, e o pedido continuou sem resposta: toca de novo, mas não para sempre. */
 @RunWith(RobolectricTestRunner::class)
@@ -174,6 +183,13 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
     /** Sem a isenção, a hora exata é recusada pelo Android 12 em diante: o lembrete sai, com o atraso dele. */
     @Test fun `in battery saving the reminder is still set, without the exact time`() {
         ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        chega("a"); assertEquals(5 * min, falta()); assertNotEquals("aproximada", 0L, requireNotNull(marcado()).windowLengthMs)
+    }
+
+    /** O Android diz que pode e o aparelho recusa: o lembrete não se perde. */
+    @Config(shadows = [RecusaHoraExata::class])
+    @Test fun `a phone that refuses the exact time still gets the reminder`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
         chega("a"); assertEquals(5 * min, falta()); assertNotEquals("aproximada", 0L, requireNotNull(marcado()).windowLengthMs)
     }
 

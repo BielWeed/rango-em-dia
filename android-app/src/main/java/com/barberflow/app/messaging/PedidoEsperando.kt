@@ -82,12 +82,12 @@ internal object PedidoEsperando {
      */
     @SuppressLint("ScheduleExactAlarm", "MissingPermission") // A isenção de bateria dispensa a permissão, e a recusa é tratada aqui.
     private fun marcar(alarmes: AlarmManager, quando: Long, intencao: PendingIntent) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmes.canScheduleExactAlarms()) {
-            try {
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmes.canScheduleExactAlarms()) {
                 return alarmes.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, quando, intencao)
-            } catch (_: SecurityException) {
-                Log.w(TAG, "o Android recusou a hora exata: fica a aproximada")
             }
+        } catch (error: RuntimeException) { // Há fabricante que recusa até a pergunta.
+            Log.w(TAG, "sem hora exata, fica a aproximada: ${error.javaClass.simpleName}")
         }
         alarmes.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, quando, intencao)
     }
