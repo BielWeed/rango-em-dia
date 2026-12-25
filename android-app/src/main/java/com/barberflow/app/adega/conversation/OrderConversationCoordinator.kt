@@ -121,6 +121,9 @@ class OrderConversationCoordinator(
     /** Telas refeitas ou reapresentadas neste lote: também não saíram ainda, mas não valem como digitação adiantada. */
     private val heldScreens = mutableSetOf<String>()
 
+    /** Menus do restaurante que nasceram neste lote: ainda podem dar lugar a outro. O de um lote anterior já está para sair, e sai como está. */
+    private val menusDoLote = mutableSetOf<String>()
+
     /** A tela do passo atual: chegou (ou é a digitação adiantada), está presa na fila, ou não vai sair mais. */
     private enum class Screen { REACHED, QUEUED, LOST }
 
@@ -425,11 +428,14 @@ class OrderConversationCoordinator(
             }
         // Pergunta que não saiu (ou tela, na adega): o que ele mandou responde à tela velha. Balão que completa o anterior não responde a ela.
         val telaPresa = if (restaurante) perguntaPresa && enderecoJunto == null && numerosJuntos == null else screen != Screen.REACHED
+        // "Oi" e logo "2": conferido antes de cancelar a fila (abaixo).
+        val chegouEm = minOf(turn.chegouEm ?: turn.now, turn.now)
+        val menu = if (restaurante && stored != null && !timedOut && stored.state.step == OrderStep.MAIN_MENU && turn.mediaKind == MediaKind.TEXT) ultimoMenu(turn.conversationId) else null
         val previousOrderKey = stored?.state?.orderKey
         // O aviso que ia em cima da pergunta anterior ainda não saiu: vai junto da resposta de agora, que toma o lugar daquela.
         val avisoPreso = stored?.state?.avisoNaFila?.takeIf { restaurante && !timedOut && pendingPrompt != null && stored.state.avisoOutboxId == pendingPrompt.id }
         dao.cancelSupersededOutbox(turn.conversationId)
-        val outcome = runner.executeWithSession(
+        val saida = runner.executeWithSession(
             stored = when {
                 numerosJuntos != null -> stored?.let { it.copy(state = it.state.copy(pedido = numerosJuntos.pedido, invalidCount = numerosJuntos.erros)) }
                 enderecoJunto != null -> stored?.let {
@@ -452,7 +458,14 @@ class OrderConversationCoordinator(
             screenUndelivered = telaPresa,
             // Balão que completa o anterior não é outro erro: só repassa ultimoErro quando o erro contaria no anti-laço.
             ultimoErro = turn.ultimoErro && enderecoJunto == null && numerosJuntos == null,
+            menuPorLer = menu != null && !menuLido(menu, chegouEm),
         )
+        // O menu que ele ainda vai ler, ou que chegou logo depois do "2", já é a resposta: dois menus seguidos parecem defeito. Hora de envio no
+        // futuro é relógio corrigido: ali sai outro menu, para ele nunca ficar sem resposta.
+        val ficaOMenu = saida.antesDoMenu && stored != null && menu != null &&
+            (if (menu.id == pendingPrompt?.id) menu.id !in menusDoLote else menu.state == OUTBOX_STATE_SENT && menu.nextAttemptAt in (chegouEm + 1)..turn.now)
+        // Nada mudou na conversa: o que estava para sair (a fila já foi cancelada) sai igual, e o convite do Pix e o aviso continuam valendo.
+        val outcome = if (ficaOMenu) saida.copy(reply = pendingPrompt?.body, state = stored!!.state, aviso = avisoPreso) else saida
 
         // Quem vai falar com uma pessoa, ou acabou de apagar os dados, não precisa mais dele. E a chave vai sozinha, para ele copiar.
         val leva = avisoPreso?.takeIf { !soAChave && outcome.step != OrderStep.HANDOFF && !outcome.apagou && it !in outcome.reply.orEmpty() }
@@ -490,6 +503,7 @@ class OrderConversationCoordinator(
                     ),
                 ) != -1L,
             ) { "Reply key already exists" }
+            if (restaurante && !ficaOMenu && TextosDaCasa.trazOMenu(text)) menusDoLote += id
             id
         }
 
@@ -767,6 +781,14 @@ class OrderConversationCoordinator(
         // Conta a hora em que ele chegou, e não a da vez dele na fila: na sexta à noite as duas ficam longe.
         return !(saiu && state.step == OrderStep.PEDIDO && chegouEm < row.nextAttemptAt + BALAO_ATRASADO_MS)
     }
+
+    /** A última mensagem com as opções do menu, tenha saído ou não. Só ela conta: um menu de ontem não faz do "2" de hoje um pedido. */
+    private suspend fun ultimoMenu(conversationId: String): OutboxEntity? =
+        db.dao().outboxForConversation(conversationId, OUTBOX_HISTORY_LIMIT).firstOrNull { TextosDaCasa.trazOMenu(it.body) }
+
+    /** A mesma folga das perguntas do pedido. Sem a hora do envio (pode ter chegado), conta a hora em que a mensagem foi escrita. */
+    private fun menuLido(menu: OutboxEntity, chegouEm: Long): Boolean =
+        menu.mayHaveArrived() && chegouEm >= (if (menu.state == OUTBOX_STATE_SENT) menu.nextAttemptAt else menu.createdAt) + BALAO_ATRASADO_MS
 
     /** A pergunta original já saiu com envio certo (SENT): só aí a cópia idêntica pode manter o screenOutboxId dela. */
     private suspend fun perguntaOriginalEnviada(conversationId: String, state: OrderConversationState): Boolean {

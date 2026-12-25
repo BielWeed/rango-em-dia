@@ -50,8 +50,14 @@ object TextosDaCasa {
         return (avisos + "" + (if (guardado) guarda + "" else guarda) + MENU).joinToString("\n")
     }
 
-    /** O menu sem aviso em cima. Só este pode dar lugar a outra resposta: "Pronto, cancelei" ou a situação do pedido o cliente precisa ler. */
-    fun soMenu(fala: String): Boolean = fala.startsWith("Olá, ") && fala.endsWith(MENU)
+    /** O menu sem aviso em cima, ou só com [AINDA_NADA], que não conta nada que ele precise ler. Só este pode dar lugar a outra resposta: "Pronto, cancelei" ou a situação do pedido o cliente precisa ler. */
+    fun soMenu(fala: String): Boolean = (fala.startsWith("Olá, ") || fala.startsWith(AINDA_NADA)) && fala.endsWith(MENU)
+
+    /** A fala traz as opções do menu, com ou sem aviso em cima. */
+    fun trazOMenu(fala: String): Boolean = MENU in fala
+
+    /** Em cima do menu de quem mandou "2" antes de ele chegar. */
+    const val AINDA_NADA = "Ainda não anotei nada. Escolha pelo número daqui:"
 
     fun prazer(nome: String) = "Prazer, ${limpo(nome)}!"
 

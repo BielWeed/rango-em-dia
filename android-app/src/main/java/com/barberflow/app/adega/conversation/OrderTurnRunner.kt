@@ -82,6 +82,8 @@ data class OrderTurnOutcome(
     val menuRebuilt: Boolean = false,
     /** Restaurante: a tela repetida não mudou nada em relação à original (permite manter o `screenOutboxId` da original já SENT). */
     val mesmaTela: Boolean = false,
+    /** Ver `OrderDecision.Reply.antesDoMenu`. */
+    val antesDoMenu: Boolean = false,
     /** Ver `OrderDecision.Reply.aviso`. */
     val aviso: String? = null,
     /** A resposta traz o que o cliente precisa para responder o passo que ficou (ver `showsWhatToAnswer`). */
@@ -171,6 +173,7 @@ class OrderTurnRunner(
         closedNoticeDelivered: Boolean = false,
         screenUndelivered: Boolean = false,
         ultimoErro: Boolean = false,
+        menuPorLer: Boolean = false,
     ): OrderTurnOutcome {
         val currentState = stored?.state ?: OrderConversationState(orderKey = newOrderKey())
         val timedOut = stored != null && (now - stored.updatedAt) > timeoutMinutes.toLong() * 60_000L
@@ -185,7 +188,7 @@ class OrderTurnRunner(
             closedNoticeDelivered = closedNoticeDelivered,
             screenUndelivered = screenUndelivered,
             ultimoErro = ultimoErro,
-        )
+        ).copy(menuPorLer = menuPorLer)
 
         val decision = machine.handle(currentState, input, ctx)
         var createdOrderId: String? = null
@@ -263,6 +266,7 @@ class OrderTurnRunner(
             closedNoticeIssued = replyDecision.closedNoticeIssued && !erased,
             menuRebuilt = replyDecision.menuRebuilt && !erased,
             mesmaTela = replyDecision.mesmaTela && !erased,
+            antesDoMenu = replyDecision.antesDoMenu && !erased,
             aviso = replyDecision.aviso.takeIf { !erased },
             showsWhatToAnswer = finalReply?.showsWhatToAnswer(finalState.step) == true,
             suggestsStoreNumber = (finalReply as? OrderReply.OrderStatusReply)?.let { it.hiddenCount > 0 && it.menuShortcuts } == true,
