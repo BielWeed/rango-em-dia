@@ -130,6 +130,20 @@ internal object PedidoEsperando {
         PedidoVisto.tocou(context, parados.map { it.id }, mudo = celularMudo(context, OrderAlerts.CHANNEL_ID), agora = agora)
     }
 
+    /**
+     * Outro aplicativo cortou o toque do lembrete ([ReligarPedido]). Só volta se ainda há pedido Novo que ninguém viu; o último deixou de
+     * esperar enquanto religava, o aviso sai na hora.
+     */
+    suspend fun religar(context: Context, db: AppDatabase, geracao: Long, agora: Long = System.currentTimeMillis()): Boolean {
+        val parados = db.orders().waitingOrdersSince(agora - JANELA_MS)
+        if (parados.all { PedidoVisto.foiVisto(context, it.id) }) return false
+        val alertas = OrderAlerts(context)
+        if (!alertas.religar(TAG_AVISO, geracao) { montarLembrete(parados.size, (agora - parados.first().createdAt) / 60_000L) }) return false
+        PedidoVisto.tocou(context, parados.map { it.id }, mudo = false, agora = agora)
+        if (db.orders().waitingOrdersSince(agora - JANELA_MS).isEmpty()) alertas.tirarLembrete()
+        return true
+    }
+
     /** O alarme tocou: avisa se ainda há pedido parado e marca o próximo. */
     suspend fun conferir(context: Context, db: AppDatabase, agora: Long = System.currentTimeMillis()) = umPorVez.withLock {
         recuperar(context, db, agora)

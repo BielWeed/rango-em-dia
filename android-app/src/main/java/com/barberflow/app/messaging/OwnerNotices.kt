@@ -160,34 +160,47 @@ internal object OwnerNoticeDelivery {
     }
 
     private suspend fun deliverOrder(context: Context, db: AppDatabase, orderId: String, kind: OrderNoticeKind) {
-        val orderWithItems = OrderStore(db).order(orderId) ?: return
+        val aviso = avisoDoPedido(db, orderId, kind) ?: return
+        val saiu = OrderAlerts(context).raise(aviso)
+        if (kind == OrderNoticeKind.CREATED) {
+            if (saiu) {
+                AvisoRecuperavel.resolvido(context, orderId)
+                PedidoVisto.tocou(context, listOf(orderId), mudo = celularMudo(context, OrderAlerts.CHANNEL_ID))
+            }
+            db.orders().order(orderId)?.let { PedidoEsperando.agendar(context, db, agora = it.createdAt) }
+        }
+    }
+
+    private suspend fun avisoDoPedido(db: AppDatabase, orderId: String, kind: OrderNoticeKind): OrderNotice? {
+        val orderWithItems = OrderStore(db).order(orderId) ?: return null
         val order = orderWithItems.order
         // O pedido pode ter mudado de novo entre a gravação e agora: avisa só o estado que ainda é verdade.
         val expected = if (kind == OrderNoticeKind.CANCELLED) OrderStatus.CANCELLED else OrderStatus.NEW
-        if (order.status != expected) return
+        if (order.status != expected) return null
         val soldOutItems = if (kind == OrderNoticeKind.CREATED) {
             soldOutLabelsForOrder(db, orderWithItems.items)
         } else {
             emptyList()
         }
-        val saiu = OrderAlerts(context).raise(
-            OrderNotice(
-                kind = kind,
-                orderId = order.id,
-                orderNumber = order.orderNumber,
-                clientName = order.customerNameSnapshot.trim().ifBlank { "Cliente" },
-                totalCents = order.totalCents,
-                neighborhoodName = order.neighborhoodName.trim(),
-                soldOutItems = soldOutItems,
-            ),
+        return OrderNotice(
+            kind = kind,
+            orderId = order.id,
+            orderNumber = order.orderNumber,
+            clientName = order.customerNameSnapshot.trim().ifBlank { "Cliente" },
+            totalCents = order.totalCents,
+            neighborhoodName = order.neighborhoodName.trim(),
+            soldOutItems = soldOutItems,
         )
-        if (kind == OrderNoticeKind.CREATED) {
-            if (saiu) {
-                AvisoRecuperavel.resolvido(context, order.id)
-                PedidoVisto.tocou(context, listOf(order.id), mudo = celularMudo(context, OrderAlerts.CHANNEL_ID))
-            }
-            PedidoEsperando.agendar(context, db, agora = order.createdAt)
-        }
+    }
+
+    /** O toque deste pedido foi cortado ([ReligarPedido]). Só toca o que ainda é Novo; mudou enquanto religava, o aviso sai na hora. */
+    suspend fun religar(context: Context, db: AppDatabase, orderId: String, geracao: Long): Boolean {
+        val aviso = avisoDoPedido(db, orderId, OrderNoticeKind.CREATED) ?: return false
+        val alertas = OrderAlerts(context)
+        if (!alertas.religar(OrderAlerts.tagFor(aviso), geracao) { montarNovo(aviso) }) return false
+        PedidoVisto.tocou(context, listOf(orderId), mudo = false)
+        if (db.orders().order(orderId)?.status != OrderStatus.NEW.name) alertas.tirarAtendidos(setOf(orderId))
+        return true
     }
 
     private suspend fun soldOutLabelsForOrder(db: AppDatabase, items: List<OrderItem>): List<String> {
@@ -454,7 +467,7 @@ internal class OrderAlerts(
         private const val NOVO = "novo:"
         /** Pôr, tirar, calar e religar um aviso de pedido, um de cada vez. Quem segura não lê o banco: a tela espera aqui a cada toque. */
         private val porta = Any()
-        val toques = ToquesDePedido()
+        val toques = ToquesDePedido { ReligarPedido.hora() }
 
         /** Apagou os dados: nenhum toque de antes pode voltar. */
         fun esquecerToques() = synchronized(porta) { toques.calou() }
@@ -462,6 +475,9 @@ internal class OrderAlerts(
         const val CHANNEL_ID = "pedidos_adega"
         const val CHANNEL_NAME = "Pedidos da casa"
         const val NOTIFICATION_ID = 7106
+
+        /** Pedido novo ou lembrete: os que tocam sem parar. O de cancelamento toca uma vez só e corta os outros como qualquer aviso. */
+        fun ehToque(etiqueta: String?, id: Int): Boolean = id == NOTIFICATION_ID && (etiqueta == PedidoEsperando.TAG_AVISO || pedidoNovoDe(etiqueta) != null)
 
         /** O pedido de que fala o aviso com esta etiqueta, se for o de pedido novo. */
         fun pedidoNovoDe(etiqueta: String?): String? = etiqueta?.takeIf { it.startsWith(NOVO) }?.removePrefix(NOVO)?.takeIf { it.isNotEmpty() }

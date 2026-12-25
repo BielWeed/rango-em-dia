@@ -1195,6 +1195,12 @@ class WhatsAppNotificationService : NotificationListenerService() {
         }
     }
 
+    /** O Android chama este, com a classificação. O de baixo continua cuidando das mensagens. */
+    override fun onNotificationPosted(sbn: StatusBarNotification?, rankingMap: RankingMap?) {
+        if (sbn != null && !serviceDestroyed) ReligarPedido.outroAviso(applicationContext, sbn, rankingMap) { db }
+        super.onNotificationPosted(sbn, rankingMap)
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         // Instância já destruída recebendo notificação atrasada do Android (o Handler do sistema não é limpo no
         // onDestroy): não grava sinal de vida nem pausa o robô; a instância nova relê a bandeja em onListenerConnected.
