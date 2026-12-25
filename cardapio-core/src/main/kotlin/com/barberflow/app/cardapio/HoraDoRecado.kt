@@ -66,10 +66,21 @@ private fun querParaEsseDia(t: List<String>, i: Int, querComida: Boolean, comHor
  * se fala de quando vão pagar ("a firma paga amanhã"). Dia da semana, data, feriado e "semana que vem" contam
  * depois de "pra", com hora, sozinhos, ou junto de entregar, buscar, "quero".
  */
-fun falaDeOutroDia(escrito: String): Boolean = trechosDe(escrito).any { t ->
+fun falaDeOutroDia(escrito: String): Boolean = trechosDe(escrito).any(::temOutroDia)
+
+/** Pede a comida para outro dia, e não só conta de outro dia: "entregar amanhã" pede; "amanhã eu vou ao médico" e "recebi no sábado" contam. */
+internal fun pedeParaOutroDia(escrito: String): Boolean = trechosDe(escrito).any { t ->
+    temOutroDia(t) && (t.any { ehPedir(it) && !it.startsWith("receb") && !it.startsWith("pass") } || t.indices.any { t[it] in PARA && diaPertoDe(t, it) } || t.all { it in SO_O_DIA || it == "amanha" })
+}
+
+/** "É pra amanhã", "pra próxima sexta". Em "amanhã vou pro médico", o "pro" é do médico. */
+private fun diaPertoDe(t: List<String>, para: Int): Boolean =
+    (para + 1..minOf(para + 3, t.lastIndex)).any { t[it] == "amanha" || t[it] in setOf("semana", "mes", "feriado", "natal", "ano") || ehDiaMarcado(t, it) }
+
+private fun temOutroDia(t: List<String>): Boolean {
     val hora by lazy { temHora(t) }
     val querComida by lazy { t.any(::ehPedir) || HORA_DITA.containsMatchIn(t.joinToString(" ")) }
-    t.indices.any { i ->
+    return t.indices.any { i ->
         when {
             t[i] == "amanha" -> !ehDoPagamento(t, i) { hora }
             t[i] == "feriado" || ehFesta(t, i) -> "hoje" !in t && querParaEsseDia(t, i, querComida) { hora }
@@ -82,7 +93,8 @@ fun falaDeOutroDia(escrito: String): Boolean = trechosDe(escrito).any { t ->
 private val CUMPRIMENTO = setOf("boas", "bom", "feliz", "otimo")
 /** "No Natal", "depois do ano novo". "Feliz Natal", "vou passar o Natal sozinha" e "ceia de Natal" não são dia. */
 private fun ehFesta(t: List<String>, i: Int): Boolean = (t[i] == "natal" || (t[i] == "ano" && t.getOrNull(i + 1) == "novo")) &&
-    t.getOrNull(i - 1).let { it in PARA || it == "no" || it == "ate" || (it == "o" && t.getOrNull(i - 2) in PARA) || (it in setOf("do", "de") && t.getOrNull(i - 2) in setOf("depois", "antes", "dia", "vespera")) } && t.none { it in CUMPRIMENTO }
+    t.getOrNull(i - 1).let { it in PARA || it == "no" || it == "ate" || (it == "o" && t.getOrNull(i - 2) in PARA) || (it in setOf("do", "de") && t.getOrNull(i - 2) in setOf("depois", "antes", "dia", "vespera")) } &&
+    t.indices.none { t[it] in CUMPRIMENTO && !(t[it] == "bom" && t.getOrNull(it + 1) == "dia") }
 private fun ehOQueVem(t: List<String>, i: Int) = (t.getOrNull(i + 1) == "que" && t.getOrNull(i + 2) == "vem") || t.getOrNull(i - 1).orEmpty().startsWith("proxim")
 internal fun ehFimDeSemana(t: List<String>, i: Int) = t[i] == "semana" && t.getOrNull(i - 1) in setOf("de", "da") && t.getOrNull(i - 2) in setOf("fim", "final")
 /** "28/12", "28/12/26". "1/2 frango" é metade, e "apto 10/12" é lugar. */

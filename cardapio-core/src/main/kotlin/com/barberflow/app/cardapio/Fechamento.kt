@@ -877,6 +877,11 @@ private fun mudaOPedido(dito: String, cardapio: CardapioDaCasa, carrinho: List<L
         SEMPRE_ITEM.any { comida -> resto.firstOrNull() == comida && noCarrinho.any { nome -> nome.any { it.startsWith(comida) } } }
 }
 
+/** A frase dá uma ordem que o recado não cumpre: "quero mais uma marmita", "muda pra pix", "entregar amanhã". Guardada, a cozinha leria e ninguém cobraria. */
+fun daUmaOrdem(p: Pedido, escrito: String, cardapio: CardapioDaCasa): Boolean = nomeSimples(escrito).let { dito ->
+    MUDA_ENDERECO_OU_PAGAMENTO.containsMatchIn(dito) || (dito != nomeSimples(p.fraseDoComeco) && mudaOPedido(dito, cardapio, p.montagem.carrinho)) || pedeParaOutroDia(escrito)
+}
+
 private fun palavras(texto: String): List<String> =
     texto.split(NAO_E_PALAVRA).filter { it.isNotEmpty() }.map { if (it.endsWith("oes")) it.dropLast(3) + "ao" else it.removeSuffix("s") }
 

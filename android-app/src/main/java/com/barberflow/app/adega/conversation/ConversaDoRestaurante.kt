@@ -43,6 +43,7 @@ import com.barberflow.app.cardapio.pedidosEspeciais
 import com.barberflow.app.cardapio.falaDeRestricao
 import com.barberflow.app.cardapio.horarioDaCasa
 import com.barberflow.app.cardapio.menuEmPalavras
+import com.barberflow.app.cardapio.daUmaOrdem
 import com.barberflow.app.cardapio.mexeNoPedido
 import com.barberflow.app.cardapio.mudaOPedidoFeito
 import com.barberflow.app.cardapio.pedeAChavePix
@@ -998,9 +999,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         return pessoa(s.copy(pedido = pedido, alergiaEm = loja.agora.toEpochMilli()), (avisos + TextosDaCasa.ALERGIA).joinToString("\n\n"))
     }
 
-    /** Quem passou mal, com o pedido em montagem: chama a casa e guarda a frase no recado, como a alergia. */
+    /** Quem passou mal, com o pedido em montagem: chama a casa e guarda a frase no recado, como a alergia. Com uma ordem junto não guarda: a casa resolve. */
     private fun passouMal(s: OrderConversationState, escrito: String, loja: LojaNoTurno): OrderDecision.Reply {
         val cardapio = loja.casa.cardapio
+        if (daUmaOrdem(s.pedido, escrito, cardapio)) return pessoa(s, TextosDaCasa.PESSOA)
         val (pedido, avisos) = guardaSaude(s, escrito, loja, RECADO_CORTADO) { trecho -> normalizeCommand(trecho).let { comidaFezMal(it, cardapio) || falaDeAlergia(it, cardapio) } }
         return pessoa(s.copy(pedido = pedido), (avisos + TextosDaCasa.PESSOA).joinToString("\n\n"))
     }
