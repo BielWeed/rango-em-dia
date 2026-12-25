@@ -131,7 +131,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val corpo = texto.corpo
         val chamou = d.next.step == OrderStep.HANDOFF
         if (ctx.porContar.isEmpty() || antes.step == OrderStep.HANDOFF || d.next.step == OrderStep.LGPD_CONFIRM || OrderEffect.EraseCustomer in d.effects || corpo == ctx.loja?.pixChave?.trim()) return d
-        if (chamou && !(input.mediaKind == MediaKind.TEXT && AINDA_ESPERA.containsMatchIn(normalizeCommand(input.text)))) return d
+        if (chamou && !(input.mediaKind == MediaKind.TEXT && DIZ_QUE_ESPERA.containsMatchIn(normalizeCommand(input.text)))) return d
         val noticia = noticia(ctx, corpo, comDevolucao = !chamou) ?: return d
         return d.copy(reply = texto.copy(corpo = "$noticia\n\n${corpo.removePrefix(TextosDaCasa.ola(ctx.customer.name) + "\n")}"))
     }
@@ -1731,9 +1731,9 @@ private fun soPerguntaDoCancelado(normalizado: String): Boolean = PERGUNTA_DO_CA
 }
 /** O que a cortesia cala no prazo, e que depois da hora prometida cobra. "Ok, aguardo" aceita esperar. */
 private val AGUARDA = Regex("\\b(esperando|aguardando|no aguardo)\\b")
-private val AINDA_ESPERA = Regex("\\b(esperando|aguardando|aguardo|aguardar|esperar)\\b")
+private val DIZ_QUE_ESPERA = Regex("\\b(esperando|aguardando|aguardo|aguardar|esperar)\\b")
 private val SO_ESPERA = Regex("\\W*(eu )?(ainda )?(to|tou|estou|fico|sigo) (aqui )?(ainda )?(esperando|aguardando|no aguardo)( (aqui|ainda))?\\W*")
-private fun soEspera(dito: String): Boolean = SO_ESPERA.matches(dito) || VOU_AGUARDAR.matches(dito) || (ehCortesia(dito) && AINDA_ESPERA.containsMatchIn(dito))
+private fun soEspera(dito: String): Boolean = SO_ESPERA.matches(dito) || VOU_AGUARDAR.matches(dito) || (ehCortesia(dito) && DIZ_QUE_ESPERA.containsMatchIn(dito))
 private val FALA_O_PIX = Regex("\\bpix\\b")
 /** O que acompanha "já paguei", "vai demorar?" e "que horas chega?" sem trazer outro assunto. Sobrou outra palavra: a casa também lê. */
 private val DA_SITUACAO = (
