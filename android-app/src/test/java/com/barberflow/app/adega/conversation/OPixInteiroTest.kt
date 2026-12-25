@@ -32,6 +32,7 @@ class OPixInteiroTest {
         var casa = CasaAgora()
         var abertos: List<Order> = emptyList()
         var pixCancelado: Order? = null
+        var cancelado: Order? = null
         var naoSaiu = false
         var ajuste: (LojaNoTurno) -> LojaNoTurno = { it }
         private var chaves = 0
@@ -46,7 +47,7 @@ class OPixInteiroTest {
             val turnos = cardapio.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }.flatMap { c -> (1..7).map { Turno("${c.id}-$it", c.id, it, 660, 660, 840) } }
             val loja = ajuste(SampleRestaurante.loja(cardapio, instante).copy(casa = casaNoTurno(cardapio, turnos, casa, instante, SampleRestaurante.FUSO)))
             return AdegaTestFixture.context(customer = AdegaTestFixture.confirmedCustomer(), openOrders = abertos, now = agora)
-                .copy(loja = loja, closedNoticeDelivered = true, pixCancelado = pixCancelado, screenUndelivered = naoSaiu)
+                .copy(loja = loja, closedNoticeDelivered = true, pixCancelado = pixCancelado, cancelado = cancelado, screenUndelivered = naoSaiu)
         }
 
         fun diz(vararg falas: String) = apply { for (f in falas) vai(OrderInput(f, MediaKind.TEXT)) }
@@ -334,7 +335,8 @@ class OPixInteiroTest {
 
     // ---- O Pix do #13 recusado e o #14 aberto, também no Pix
 
-    private fun doisPix(p: Papo, haMinutos: Long = 10) = comPix(p).apply {
+    private fun doisPix(p: Papo, haMinutos: Long = 10) = comPix(p).apply { doisPixDe(haMinutos) }
+    private fun Papo.doisPixDe(haMinutos: Long) {
         pixCancelado = abertos.single().copy(id = "o13", orderNumber = 13, status = OrderStatus.CANCELLED, cancelledAt = agora - haMinutos * 60_000L)
     }
     private val convite = "O pedido #13 foi cancelado.\nSe você já fez o Pix, responda aqui para a casa devolver o valor."
@@ -459,17 +461,66 @@ class OPixInteiroTest {
         }
     }
 
+    private val respostasLivres = listOf(
+        "já enviei", "já passei", "enviei", "já efetuei", "acabei de fazer", "mandei os 40 reais", "tá quitado", "debitou da minha conta", "o valor saiu da conta", "enviei o valor",
+        "da minha parte tá resolvido", "deu certo aqui no banco", "foi pelo aplicativo do meu filho",
+    )
+
+    /** A casa fechada cala o robô para quem só cumprimenta, e não para quem responde ao que ele perguntou. */
+    @Test fun comACasaFechadaARespostaAoConviteTambemChega() {
+        /** Convite às [convite], resposta às [resposta]. O #13 foi cancelado [haMinutos] antes do convite. */
+        fun convidou(tela: String, comO14: Boolean, convite: String, haMinutos: Long, resposta: String) = telas().getValue(tela)().apply {
+            hora = convite; comPix(this); abertos = abertos.map { it.copy(createdAt = agora - 60_000L) }; doisPixDe(haMinutos)
+            if (!comO14) { abertos = emptyList(); cancelado = pixCancelado }
+        }.diz("meu pedido").also { assertTrue("$tela às $convite: ${it.fala}", "Se você já fez o Pix, responda aqui" in it.fala.orEmpty()); it.hora = resposta }
+        val casos = mapOf<String, (String) -> Papo>(
+            "fechada, 3 horas depois" to { convidou(it, comO14 = false, convite = "15:30", haMinutos = 180, resposta = "15:31") },
+            "fechada, com o #14" to { convidou(it, comO14 = true, convite = "15:30", haMinutos = 60, resposta = "15:31") },
+            "fechou no meio" to { convidou(it, comO14 = false, convite = "13:58", haMinutos = 60, resposta = "14:20") },
+            "fechou no meio, com o #14" to { convidou(it, comO14 = true, convite = "13:58", haMinutos = 60, resposta = "14:20") },
+        )
+        for ((caso, abre) in casos) for (tela in listOf("no menu", "guardado no Pix")) {
+            for (fala in respostasLivres) {
+                val p = abre(tela); val itens = p.s.pedido.montagem.carrinho.size; p.diz(fala); val onde = "$caso, $tela, $fala: ${p.fala}"
+                assertEquals(onde, OrderStep.HANDOFF, p.s.step); assertEquals(onde, listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)), p.d.effects); assertEquals(onde, itens, p.s.pedido.montagem.carrinho.size)
+                assertEquals(onde, itens > 0, naoFoiEnviado in p.fala!!)
+            }
+            for (fala in listOf("1", "ok", "cardápio", "marmita", "quero uma marmita", "que horas abre?")) { val p = abre(tela).diz(fala); assertTrue("$caso, $tela, $fala: ${p.fala}", p.s.step != OrderStep.HANDOFF) }
+            // Quem só cumprimenta lê o aviso de fechada, e uma vez.
+            val oi = abre(tela); val avisos = listOf(oi.fala, oi.diz("oi").fala, oi.diz("oi").fala).count { "Estamos fechados" in it.orEmpty() }
+            assertTrue("$caso, $tela: avisou $avisos vezes", avisos <= 1 && oi.s.step != OrderStep.HANDOFF)
+        }
+    }
+
+    /** "Passei aí" e "meus 30 reais" também são de quem quer comprar: com o pedido junto, a compra abre. */
+    @Test fun dinheiroNaMesmaFraseDaCompraAbreACompra() {
+        for (tela in listOf("no menu", "guardado no Pix")) for (fala in listOf("já passei aí, quero uma marmita", "quero gastar meus 30 reais, o que tem?")) {
+            for (comO14 in listOf(true, false)) {
+                val p = doisPix(telas().getValue(tela)()).apply { if (!comO14) { abertos = emptyList(); cancelado = pixCancelado } }.diz("meu pedido", fala)
+                // Com o #14 aberto vale o que já valia sem o #13: quem escreve pode estar falando dele.
+                if (comO14) assertEquals("$tela, $fala: ${p.fala}", comPix(telas().getValue(tela)()).diz("meu pedido", fala).s.step, p.s.step) else assertEquals("$tela, $fala: ${p.fala}", OrderStep.PEDIDO, p.s.step)
+            }
+        }
+    }
+
+    /** O robô acabou de escrever "mande 1 para continuar". */
+    @Test fun continuarComItensGuardadosEAOpcaoUm() {
+        for (fala in listOf("continuar", "continua", "quero continuar", "Continuar!")) {
+            for (abre in listOf({ noResumo("Pix").diz("0") }, { comPix(noResumo("Pix").diz("0")) }, { doisPix(noResumo("Pix").diz("0")).diz("meu pedido") })) {
+                assertTrue(abre().fala, "mande 1 para continuar" in abre().fala!!); val um = abre().diz("1"); val p = abre().diz(fala)
+                assertEquals(fala, um.fala, p.fala); assertEquals(fala, OrderStep.PEDIDO, p.s.step); assertEquals(fala, 1, p.s.pedido.montagem.carrinho.size)
+            }
+        }
+        assertEquals("sem nada guardado, não há o que continuar", OrderStep.MAIN_MENU, parado(OrderStep.MAIN_MENU).diz("continuar").s.step)
+    }
+
     /** O robô pediu uma resposta: o que ele não entende logo depois é a resposta, e não um erro. Não há lista de verbos que chegue. */
     @Test fun depoisDoConviteOQueORoboNaoEntendeVaiParaACasa() {
-        val falas = listOf(
-            "já enviei", "já passei", "enviei", "já efetuei", "acabei de fazer", "mandei os 40 reais", "tá quitado", "debitou da minha conta", "o valor saiu da conta", "enviei o valor",
-            "da minha parte tá resolvido", "deu certo aqui no banco", "foi pelo aplicativo do meu filho",
-        )
         // Sem pedido aberto, "meu pedido" deixa a conversa no menu.
         val noMenu = listOf("no menu", "guardado no Pix")
         fun soO13(tela: String) = doisPix(telas().getValue(tela)()).apply { abertos = emptyList(); s = s.copy(convidouPix = true) }
         for (tela in semCarrinho + "guardado no Pix") {
-            for (fala in falas) {
+            for (fala in respostasLivres) {
                 val dois = doisPix(telas().getValue(tela)()).diz("meu pedido"); val itens = dois.s.pedido.montagem.carrinho.size
                 respondeuAoConvite("$tela, $fala", dois.diz(fala), itens)
                 if (tela in noMenu) { val um = soO13(tela).diz(fala); assertEquals("$tela, só o #13, $fala: ${um.fala}", OrderStep.HANDOFF, um.s.step); assertEquals("$tela, $fala", itens, um.s.pedido.montagem.carrinho.size) }
