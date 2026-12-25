@@ -115,6 +115,32 @@ private val REPETE_UMA_PARTE = Regex(
 private val ERA = Regex("\\beram?\\b")
 private val ELOGIA = Regex("\\b(delicia|delicios[oa]s?|gostos[oa]s?|otim[oa]s?|maravilh\\w+|perfeit[oa]s?|excelentes?|bo[ma]s?|boas)\\b")
 private val PESSOA = Regex("\\b(falar com|atendente|alguem (ai|pode|me)|humano|gerente)\\b")
+
+/** Quem atende, dito pelo cargo. "Dona" só sozinha: "chama a dona Rita" pode ser a vizinha. */
+private const val QUEM_ATENDE = "(gerente|dono|responsavel|vendedor|funcionari[oa]|proprietari[oa]|dona(?= (da|do|de|ai|pf\\w*|por favor)\\b|\\W*$))"
+/** "Gente" que não seja "a gente" nem "pra gente". */
+private const val ALGUEM = "(alguem|(?<!a )gente|(alguma )?pessoa|moc[ao]|rapaz|pessoal|povo)"
+/** O pedido de falar com uma pessoa, por extenso: o verbo de chamar e quem atende. */
+private val PEDE_GENTE = Regex(
+    "\\batendentes?\\b|\\bhumano\\b|\\brobo\\b|\\bfalando com (uma )?maquina\\b|\\b(vc|voce|isso|isto) (e|eh) (uma )?maquina\\b" +
+        "|\\b(quero|qro|queria|preciso|posso|deixa eu|como|da pra|consigo|gostaria de|prefiro)( \\w+){0,2} (falar|conversar|tratar|resolver)( direto)? com (?!(o |a )?(meu|minha|nosso|nossa)\\b)" +
+        "|^\\W*(falar|conversar) com \\w|\\bfala(r)? comigo\\b|\\bfala com (o|a) $QUEM_ATENDE" +
+        "|\\b(chama|chamar|chame|passa|passar|transfere|transferir|cade|tem)( (?!nao\\b)\\w+){0,3} $QUEM_ATENDE\\b" +
+        "|\\b(chama|chamar|chame|cade|quero|qro|queria|preciso|prefiro)( (a|o|uma?|por|com|de|falar|logo|ai|aqui)){0,3} ($ALGUEM|$QUEM_ATENDE)\\b" +
+        "|\\b(passa|passar|transfere|transferir)( (pra|para|pro|a|o|uma?|logo|ai)){0,3} $ALGUEM\\b" +
+        "|\\btem (alguem|gente)( (ai|atend\\w+|que atend\\w+|pra (me )?atender|de verdade|online)\\b|\\W*$)|\\bresponde alguem\\b" +
+        "|\\balguem (ai|dai|da loja|do restaurante|me (atend|ajud|respond|lig|telefon)\\w*|(pode|poderia|consegue)( me)? (atend|ajud|respond|lig|telefon|fal)\\w*)\\b" +
+        "|\\bme (liga|ligue|ligar|telefona|telefonar|atende|atenda|atender|ajuda|ajude|ajudar|responde|responda)\\b(?! a escolher)(?!.*\\b(quando|qdo|se|antes|assim que)\\b)|\\blig(a|ue) (pra|para) mim\\b" +
+        "|\\b(posso|prefiro|quero|queria|como|consigo|pra|pra eu|para eu) ligar\\b|\\bnumero eu ligo\\b|\\b(qual|tem|me passa|manda|me da)( \\w+){0,2} telefone\\b" +
+        "|\\b(quero|queria|preciso|gostaria de)( \\w+){0,2} reclam(ar|acao|acoes)\\b|\\b(vcs?|voces?|moc[oa]|alguem)( ainda)? (ta|tao|esta|estao) ai\\b",
+)
+/** Quem recebe ou entrega: "fala com o porteiro", "me liga ao chegar" e "deixa com a atendente da recepção" são recado da entrega. */
+private val DA_ENTREGA = Regex(
+    "\\b(porteir[oa]|portaria|recepc\\w*|entregador|motoboy|interfone|campainha|portao|vizinh[oa]|cheg(ar|ando|arem|ada)|recebe|receber|deixa com|deixar com|pessoa so|loja de|casa da|qualquer (coisa|duvida))\\b",
+)
+
+/** Ele quer uma pessoa, em qualquer passo do pedido. Com número na frase pode ser endereço ou telefone, e segue o passo. [dito] sem acento. */
+fun pedeGente(dito: String): Boolean = dito.none { it.isDigit() } && PEDE_GENTE.containsMatchIn(dito) && !DA_ENTREGA.containsMatchIn(dito)
 /** Contratação, fiscal e comercial vão para a casa mesmo com "tem", "qual" ou "manda" na frase. "Trabalham com" fica de fora, e "marmita pro meu trabalho" é pedido. */
 private val ASSUNTO_DA_CASA = Regex(
     "\\b(vagas? (de|para|pra|na) (emprego|trabalho|trabalhar|motoboy|entregador\\w*|cozinheir\\w*|cozinha|atendente|garco\\w*|caixa|auxiliar|ajudante|chapeiro|balconista|freela\\w*|diarista)|" +

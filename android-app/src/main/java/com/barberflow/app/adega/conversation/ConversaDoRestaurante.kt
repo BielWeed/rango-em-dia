@@ -48,6 +48,7 @@ import com.barberflow.app.cardapio.daUmaOrdem
 import com.barberflow.app.cardapio.mexeNoPedido
 import com.barberflow.app.cardapio.mudaOPedidoFeito
 import com.barberflow.app.cardapio.pedeAChavePix
+import com.barberflow.app.cardapio.pedeGente
 import com.barberflow.app.cardapio.pagouEQuerOutro
 import com.barberflow.app.cardapio.pedeParaMandar
 import com.barberflow.app.cardapio.pedidoEmFrase
@@ -193,7 +194,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             // Bicho, cabelo, comida estragada: não depende de haver pedido no robô.
             !escreveLivre(s, dito) && comidaFezMal(dito, cardapio) -> pessoa(s, TextosDaCasa.PESSOA)
             isStatusRequest(dito, noMenu) -> meuPedido(s, ctx, loja)
-            isHumanRequest(dito, noMenu) || pedeCasa(dito) -> pessoa(s, TextosDaCasa.PESSOA)
+            isHumanRequest(dito, noMenu) || pedeCasa(dito) || pedeGente(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             // Vaga, nota fiscal, fornecedor: já na primeira mensagem e com a casa fechada, porque quem escreve isso não quer cardápio.
             s.step != OrderStep.PEDIDO && s.step != OrderStep.LGPD_CONFIRM && assuntoDaCasa(dito, loja) -> pessoa(s, TextosDaCasa.PESSOA)
             isMenuCommand(dito) -> menu(s.copy(pedido = s.pedido.deVoltaAoMenu()), ctx, loja)

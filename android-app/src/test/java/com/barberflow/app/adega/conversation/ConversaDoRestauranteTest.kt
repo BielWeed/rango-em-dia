@@ -697,6 +697,35 @@ class ConversaDoRestauranteTest {
             assertEquals(rua, naEntrega().diz("1", "1", rua).s.pedido.endereco)
     }
 
+    /** Antes só valia no menu: no endereço, "quero falar com um atendente" virava a rua. */
+    @Test fun pedirGentePorEscritoChamaACasaEmQualquerPassoEGuardaOCarrinho() {
+        val passos = emCadaPasso()
+        for (fala in listOf(
+            "quero falar com um atendente", "tem alguém aí?", "quero falar com uma pessoa", "chama o dono", "não quero falar com robô", "me liga por favor", "atendente",
+            "vocês têm telefone? prefiro ligar", "quero fazer uma reclamação", "chama alguém da cozinha pra mim", "me passa pra uma pessoa",
+        )) for ((passo, abre) in passos) {
+            val p = abre(); val antes = p.s.pedido; p.diz(fala); val onde = "$passo | $fala"
+            chamouACasa(onde, p); assertEquals(onde, TextosDaCasa.PESSOA, p.fala)
+            assertEquals(onde, antes.endereco, p.s.pedido.endereco); assertEquals(onde, "", p.s.pedido.observacao); assertEquals(onde, antes.montagem.carrinho, p.s.pedido.montagem.carrinho)
+        }
+        // De volta com 0, o carrinho ainda está lá.
+        val p = naEntrega().diz("1", "1", "quero falar com um atendente").volta().diz("oi", "1"); assertEquals(1, p.s.pedido.montagem.carrinho.size)
+        chamouACasa("nome", Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz("oi", "quero falar com um atendente"))
+        chamouACasa("primeira mensagem", Papo("12:00").diz("quero falar com uma pessoa"))
+    }
+
+    @Test fun oRecadoDaEntregaQueCitaGenteNaoChamaACasa() {
+        for (fala in listOf(
+            "pode falar com o porteiro", "me liga quando chegar", "chama no interfone que eu desço", "deixa com alguém da portaria", "quando chegar grita que alguém atende",
+            "avisa o entregador que o cachorro é bravo", "é pra uma pessoa só", "minha gente tá com fome", "deixa com a atendente da recepção", "leva a máquina de cartão", "vou falar com meu marido",
+        )) {
+            val obs = noResumoDaEntrega().diz("2", fala); assertEquals(fala, Parte.RESUMO, obs.s.pedido.parte); assertEquals(fala, fala, obs.s.pedido.observacao)
+            for (passo in listOf("carrinho", "pagamento", "endereco")) assertTrue("$passo | $fala", emCadaPasso().getValue(passo)().diz(fala).s.step != OrderStep.HANDOFF)
+        }
+        // Com número pode ser o endereço ou o telefone dele.
+        assertEquals("Rua Nova, 10, chama a gerente", naEntrega().diz("1", "1", "Rua Nova, 10, chama a gerente").s.pedido.endereco)
+    }
+
     /** Quem conta a alergia antes de escolher a comida não pode mandar um pedido sem ela. */
     @Test fun alergiaDitaAntesDoPrimeiroItemVaiNoPedidoQueEleMontar() {
         val fala = "sou alérgica a camarão"; val nova = AdegaTestFixture.newCustomer()
