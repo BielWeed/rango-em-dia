@@ -1182,7 +1182,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
                 // Se o Android matou o app entre gravar o pedido e avisar, nem o toque nem o lembrete existem: aqui eles voltam.
                 scope.launch {
                     try {
-                        PedidoEsperando.aoVoltar(applicationContext, db, clock())
+                        PedidoEsperando.aoVoltar(applicationContext, db, clock)
                     } catch (error: Exception) {
                         Log.w("BarberFlow", "Não consegui marcar o lembrete de pedido: ${error.javaClass.simpleName}")
                     }

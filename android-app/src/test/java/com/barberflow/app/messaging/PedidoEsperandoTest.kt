@@ -2,12 +2,15 @@ package com.barberflow.app.messaging
 
 import android.app.AlarmManager
 import android.app.Notification
+import android.content.Context
 import android.os.SystemClock
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.testOrderEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -19,6 +22,15 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/** Nos testes a hora vem pronta; no app, ela é lida quando chega a vez de conferir. */
+internal suspend fun PedidoEsperando.conferir(context: Context, db: AppDatabase, agora: Long) = conferir(context, db) { agora }
+internal suspend fun PedidoEsperando.aoVoltar(context: Context, db: AppDatabase, agora: Long) = aoVoltar(context, db) { agora }
+internal suspend fun PedidoEsperando.aoLigar(context: Context, db: AppDatabase, agora: Long) = aoLigar(context, db) { agora }
+internal suspend fun PedidoEsperando.recuperarAvisos(context: Context, db: AppDatabase, agora: Long) = recuperarAvisos(context, db) { agora }
 
 /** O celular parou de tocar porque alguém encostou nele, e o pedido continuou sem resposta: toca de novo, mas não para sempre. */
 @RunWith(RobolectricTestRunner::class)
@@ -144,6 +156,54 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
     @Test fun `the late alarm goes away when its reminder was already given`() = runBlocking {
         chega("a"); anda(6 * min); PedidoEsperando.aoVoltar(context, db, inicio + andou)
         assertNotNull(orderPosted(PedidoEsperando.TAG_AVISO)); assertEquals("o dos 15", 9 * min, falta())
+    }
+
+    /** Com menos de 1 segundo entre os dois, o Android cala o segundo, e tirar o aviso já tinha cortado o primeiro: o lembrete ficava mudo. */
+    @Test @Config(shadows = [BandejaQueAnota::class])
+    fun `the alarm and the robot coming back together ring once`() = runBlocking {
+        val seis = inicio + 6 * min; val robo: suspend (Long) -> Unit = { PedidoEsperando.aoVoltar(context, db, it) }
+        val alarme: suspend (Long) -> Unit = { PedidoEsperando.conferir(context, db, it) }; val ligou: suspend (Long) -> Unit = { PedidoEsperando.aoLigar(context, db, it) }
+        db.orders().insertOrder(testOrderEntity("a", 101, createdAt = inicio))
+        // 50 ms antes: quem esperou a vez leu a hora antes de esperar.
+        for ((nome, dois) in listOf("robô e alarme" to (robo to alarme), "alarme e robô" to (alarme to robo), "robô e celular ligando" to (robo to ligou))) for (depois in listOf(50L, -50L)) {
+            BandejaQueAnota.desdeAUltima(); dois.first(seis); dois.second(seis + depois)
+            assertEquals("$nome, $depois", listOf("tira esperando", "toca esperando"), BandejaQueAnota.desdeAUltima())
+            assertTrue(requireNotNull(orderPosted(PedidoEsperando.TAG_AVISO)).flags and Notification.FLAG_INSISTENT != 0)
+            manager.cancelAll(); context.getSharedPreferences("pedido_esperando", Context.MODE_PRIVATE).edit().clear().commit()
+        }
+    }
+
+    /** Quem espera a vez só olha a hora quando ela chega: lida antes, o lembrete que acabou de sair pareceria do futuro. */
+    @Test @Config(shadows = [BandejaQueAnota::class])
+    fun `whoever waits its turn reads the clock only when it comes`() {
+        chega("a"); val leu = CountDownLatch(1); lateinit var robo: Thread
+        try {
+            BandejaQueAnota.aoPostar = { if (it == PedidoEsperando.TAG_AVISO) {
+                BandejaQueAnota.aoPostar = {}
+                robo = thread { runBlocking { PedidoEsperando.aoVoltar(context, db) { leu.countDown(); inicio + 6 * min } } }
+                assertFalse(leu.await(300, TimeUnit.MILLISECONDS))
+            } }
+            runBlocking { PedidoEsperando.conferir(context, db, inicio + 6 * min) }
+            robo.join(5_000); assertEquals(0L, leu.count)
+        } finally {
+            BandejaQueAnota.aoPostar = {}
+        }
+    }
+
+    /** O lembrete de outro pedido que vence logo depois de um que acabou de sair não some: sai um minuto mais tarde. */
+    @Test fun `the reminder of another order due right after one is put off and not lost`() = runBlocking {
+        chega("a"); anda(45_000L); chega("b"); anda(5 * min); PedidoEsperando.aoVoltar(context, db, inicio + andou)
+        assertNotNull(orderPosted(PedidoEsperando.TAG_AVISO)); OrderAlerts(context).tirarLembrete(); assertEquals("o de b", 45_000L, falta())
+        anda(5 * min + 45_000L); someDoAndroid(); PedidoEsperando.conferir(context, db, inicio + andou)
+        assertNull("saiu um há 45 segundos", orderPosted(PedidoEsperando.TAG_AVISO)); assertEquals(min, falta())
+        anda(6 * min + 45_000L); someDoAndroid(); PedidoEsperando.conferir(context, db, inicio + andou)
+        assertNotNull(orderPosted(PedidoEsperando.TAG_AVISO)); assertEquals("e segue para o dos 15", 8 * min + 15_000L, falta())
+    }
+
+    /** Tocou e o celular reiniciou no mesmo minuto: o Android apagou o aviso, e ninguém ouviu. */
+    @Test fun `a reminder erased by a restart rings again even within the minute`() = runBlocking {
+        chega("a"); PedidoEsperando.conferir(context, db, inicio + 5 * min); manager.cancelAll()
+        PedidoEsperando.aoLigar(context, db, inicio + 5 * min + 50_000L); assertNotNull(orderPosted(PedidoEsperando.TAG_AVISO))
     }
 
     /** Celular reiniciado ou app fechado à força: some o alarme, e com ele a intenção. */

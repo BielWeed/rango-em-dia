@@ -305,8 +305,12 @@ internal class OrderAlerts(
     }
 
     /** O aviso deste pedido novo está na bandeja, tocando ou calado. */
-    fun naBandeja(orderId: String): Boolean = try {
-        context.getSystemService(NotificationManager::class.java)?.activeNotifications.orEmpty().any { it.id == NOTIFICATION_ID && it.tag == NOVO + orderId }
+    fun naBandeja(orderId: String): Boolean = estaNaBandeja(NOVO + orderId)
+
+    fun lembreteNaBandeja(): Boolean = estaNaBandeja(PedidoEsperando.TAG_AVISO)
+
+    private fun estaNaBandeja(etiqueta: String): Boolean = try {
+        context.getSystemService(NotificationManager::class.java)?.activeNotifications.orEmpty().any { it.id == NOTIFICATION_ID && it.tag == etiqueta }
     } catch (_: RuntimeException) {
         false
     }
