@@ -10,6 +10,8 @@ import com.barberflow.app.cardapio.PedidoFechado
 import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.conferirParaGravar
 import com.barberflow.app.cardapio.detalheDaLinha
+import com.barberflow.app.cardapio.pagamentoDividido
+import com.barberflow.app.cardapio.trocoDoPedido
 
 /** O último pedido do cliente. [perdidas]: nomes das linhas gravadas que não abrem mais. [observacao]: só o que o cliente escreveu. */
 data class UltimoPedido(val linhas: List<LinhaDoCarrinho>, val perdidas: List<String>, val habitual: Habitual?, val observacao: String = "")
@@ -61,20 +63,30 @@ suspend fun GavetaDePedidos.gravarPedido(chave: String, clientId: String, conver
     return ResultadoDaGravacao.Gravado(gravado.order, novo = true)
 }
 
-/** Tudo o que o cliente vê no resumo. Diferença em qualquer ponto é outro pedido, e outro pedido nunca se perde em silêncio. */
+/**
+ * Tudo o que o cliente vê no resumo. Diferença em qualquer ponto é outro pedido, e outro pedido nunca se perde em silêncio. Menos a categoria do
+ * nome repetido: a gravação refaz a linha com o cardápio de agora, e a mesma confirmação mandada de novo ainda traz a linha de antes.
+ */
 private fun mesmoPedido(gravado: OrderWithItems, clientId: String, p: Pedido): Boolean {
     val o = gravado.order
     val linhas = p.montagem.carrinho
     val entrega = p.recebimento == Recebimento.ENTREGA
     return o.clientId == clientId && o.totalCents == p.visto?.totalCents && o.deliveryFeeCents == p.visto?.taxaCents &&
         o.recebimento == p.recebimento && o.neighborhoodId == p.bairroId.takeIf { entrega } && o.deliveryAddress == p.endereco.takeIf { entrega }.orEmpty() &&
-        o.paymentMethod == p.pagamento?.let(::formaDe) && o.cashChangeForCents == p.trocoCents && o.observacao == p.observacao && gravado.items.size == linhas.size &&
+        o.paymentMethod == p.pagamento?.let(::formaDe) && o.cashChangeForCents == p.trocoDoPedido && o.observacao == p.observacao && gravado.items.size == linhas.size &&
         gravado.items.zip(linhas).all { (item, linha) ->
-            PedidoCodec.decodeLinha(item.detailsJson) == linha && item.quantity == linha.quantidade && item.unitPriceCents == linha.unidadeCents
+            PedidoCodec.decodeLinha(item.detailsJson)?.semCategoria() == linha.semCategoria() && item.quantity == linha.quantidade && item.unitPriceCents == linha.unidadeCents
         }
 }
 
+private fun LinhaDoCarrinho.semCategoria() = copy(retrato = retrato.copy(categoria = null))
+
 private fun formaDe(p: Pagamento) = when (p) { Pagamento.PIX -> PaymentMethod.PIX; Pagamento.CARTAO -> PaymentMethod.CARD; Pagamento.DINHEIRO -> PaymentMethod.CASH }
+
+val Order.pagamento: Pagamento get() = when (paymentMethod) { PaymentMethod.PIX -> Pagamento.PIX; PaymentMethod.CARD -> Pagamento.CARTAO; PaymentMethod.CASH -> Pagamento.DINHEIRO }
+
+/** As formas citadas no recado, quando ele divide a conta. Vazio: um pagamento só. Sai do recado, e por isso vale para o pedido já gravado. */
+val Order.formasDivididas: Set<PaymentMethod> get() = pagamentoDividido(observacao, pagamento).map(::formaDe).toSet()
 
 private fun montar(
     chave: String, numero: Int, cliente: CustomerProfile, telefone: String, novo: Boolean, conversationId: String?, f: PedidoFechado, agora: Long,
@@ -141,13 +153,12 @@ private fun montar(
  */
 fun OrderWithItems.comoUltimo(): UltimoPedido {
     val abertas = items.map { it to PedidoCodec.decodeLinha(it.detailsJson) }
-    val pagamento = when (order.paymentMethod) { PaymentMethod.PIX -> Pagamento.PIX; PaymentMethod.CARD -> Pagamento.CARTAO; PaymentMethod.CASH -> Pagamento.DINHEIRO }
     val entrega = order.recebimento == Recebimento.ENTREGA
     return UltimoPedido(
         linhas = abertas.mapNotNull { it.second },
         perdidas = abertas.filter { it.second == null }.map { it.first.productNameSnapshot },
         habitual = Habitual(
-            order.recebimento, pagamento, comTroco = order.cashChangeForCents != null,
+            order.recebimento, order.pagamento, comTroco = order.cashChangeForCents != null,
             bairroId = if (entrega) order.neighborhoodId else null, endereco = if (entrega && !order.hasLocationPin) order.deliveryAddress.takeIf { it.isNotBlank() } else null,
         ),
         // Só o cliente escreve aqui hoje. O que a casa vier a anotar no pedido não é dele, e tem de ficar fora desta linha.

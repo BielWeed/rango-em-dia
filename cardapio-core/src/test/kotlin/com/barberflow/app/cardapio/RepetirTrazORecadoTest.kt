@@ -55,17 +55,17 @@ class RepetirTrazORecadoTest {
     }
 
     /** O aviso manda completar: 190 letras sem palavra de saúde não podem responder "Ficou longo demais" a "sem cebola". */
-    @Test fun oRecadoTrazidoPodeSerCompletadoAcimaDe200Letras() {
+    @Test fun oRecadoTrazidoPodeSerCompletadoAte600Letras() {
         val longo = "$empolado, ".padEnd(190, 'x')
         for (c in listOf(noResumoCom(longo), noResumoCom("", longo))) {
             c.diz("2").diz("sem cebola"); assertEquals("$longo; sem cebola", c.p.observacao); assertEquals(Parte.RESUMO, c.parte); assertTrue(c.texto, "\nObservação: $longo; sem cebola\n" in c.texto)
-            // Já passou de 200: continua cabendo até 600.
+            // Completar não tira o espaço que o recado do último pedido tinha: continua cabendo até 600.
             c.diz("2").diz("mandar talher"); assertEquals("$longo; sem cebola; mandar talher", c.p.observacao)
-            c.diz("2").diz("y".repeat(200)); c.diz("2").diz("z".repeat(200)); assertTrue(c.avisos, TelasDoFechamento.TEXTO_LONGO in c.avisos)
+            c.diz("2").diz("y".repeat(200)); c.diz("2").diz("z".repeat(200)); assertTrue(c.avisos, "cabem mais ${600 - c.p.observacao.length - 2} letras" in c.avisos)
             assertEquals("o que não coube não apaga nada", "$longo; sem cebola; mandar talher; ${"y".repeat(200)}", c.p.observacao)
         }
-        val deUmaVez = noResumoCom(longo).diz("2").diz("y".repeat(201)); assertTrue(TelasDoFechamento.TEXTO_LONGO in deUmaVez.avisos); assertEquals(longo, deUmaVez.p.observacao)
-        val digitado = noResumo().diz("2").diz(longo).diz("2").diz("sem cebola"); assertTrue("sem Repetir, o limite é o de sempre", TelasDoFechamento.TEXTO_LONGO in digitado.avisos)
+        val deUmaVez = noResumoCom(longo).diz("2").diz("y".repeat(409)); assertTrue(deUmaVez.avisos, "cabem mais 408 letras" in deUmaVez.avisos); assertEquals(longo, deUmaVez.p.observacao); assertEquals(600, deUmaVez.diz("y".repeat(408)).p.observacao.length)
+        val digitado = noResumo().diz("2").diz(longo).diz("2").diz("w".repeat(209)); assertTrue("sem Repetir, o limite é o de sempre", "cabem mais 208 letras" in digitado.avisos)
         val comTroco = repetido(longo).faz(*ateOResumo.dropLast(1).toTypedArray(), "Dinheiro, sem").diz("2").diz("sem cebola, troco para 100")
         assertEquals("$longo; sem cebola" to 10_000L, comTroco.p.observacao to comTroco.p.trocoCents)
     }

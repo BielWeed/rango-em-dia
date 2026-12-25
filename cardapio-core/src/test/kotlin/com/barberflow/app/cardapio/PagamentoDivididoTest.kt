@@ -1,0 +1,89 @@
+package com.barberflow.app.cardapio
+
+import com.barberflow.app.cardapio.Pagamento.CARTAO
+import com.barberflow.app.cardapio.Pagamento.DINHEIRO
+import com.barberflow.app.cardapio.Pagamento.PIX
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** Quando o recado divide a conta. As frases são de quem pede para a firma, e a segunda lista é do que NÃO pode virar divisão. */
+class PagamentoDivididoTest {
+    @Test fun oQueDivideAConta() {
+        val ditas = listOf(
+            "2 no pix e 2 em dinheiro, troco pra 100" to setOf(PIX, DINHEIRO), "9 no pix e 3 em dinheiro" to setOf(PIX, DINHEIRO), "9 no pix, o resto em dinheiro" to setOf(PIX, DINHEIRO),
+            "metade no pix e metade em dinheiro, troco pra 20" to setOf(PIX, DINHEIRO), "Metade eu quero pagar no Pix, metade no cartão" to setOf(PIX, CARTAO),
+            "João: pix; Maria: dinheiro, troco pra 50; Pedro: pix" to setOf(PIX, DINHEIRO), "João paga no pix\nMaria paga em dinheiro" to setOf(PIX, DINHEIRO),
+            "o Carlos vai passar o dele no débito e eu pago em dinheiro" to setOf(CARTAO, DINHEIRO), "50 reais no pix e o restante no cartao" to setOf(PIX, CARTAO),
+            "cada um paga o seu no cartão" to setOf(CARTAO, DINHEIRO), "cada um vai pagar em dinheiro" to setOf(DINHEIRO), "2 no crédito e 1 no débito" to setOf(CARTAO, DINHEIRO),
+            "João precisa de troco pra 50" to setOf(DINHEIRO), "a Maria vai querer troco pra 20" to setOf(DINHEIRO), "troco pra 50 pro João" to setOf(DINHEIRO), "sem cebola; o João da Silva precisa de troco" to setOf(DINHEIRO),
+            "2 no pix e 2 no cartão ou dinheiro" to setOf(PIX, CARTAO, DINHEIRO), "uma parte no pix" to setOf(PIX, DINHEIRO), "vou pagar 3 marmitas no cartão" to setOf(CARTAO, DINHEIRO),
+            "R$ 50,00 no pix e R$ 43,00 em dinheiro" to setOf(PIX, DINHEIRO), "sem cebola na do João, 2 pix 2 dinheiro" to setOf(PIX, DINHEIRO),
+        )
+        for ((dito, formas) in ditas) assertEquals(dito, formas + DINHEIRO, pagamentoDividido(dito, DINHEIRO))
+        // No Pix, "2 em dinheiro" é outra parte; em dinheiro, não.
+        assertEquals(setOf(PIX, DINHEIRO), pagamentoDividido("2 em dinheiro", PIX)); assertEquals(emptySet<Pagamento>(), pagamentoDividido("2 em dinheiro", DINHEIRO))
+    }
+
+    /** Citou outra forma que não a escolhida: divide, dita de qualquer jeito. Errar para este lado custa uma ligação. */
+    @Test fun outraFormaDivideDitaDeQualquerJeito() {
+        for (escolhida in Pagamento.entries) for ((forma, comoSeDiz) in FORMAS) if (forma != escolhida) for (f in comoSeDiz) for (jeito in JEITOS) for (fim in listOf("", ", troco pra 50")) {
+            val dito = jeito.replace("{F}", f) + fim; assertEquals("$escolhida: $dito", true, pagamentoDividido(dito, escolhida).containsAll(setOf(forma, escolhida)))
+        }
+    }
+
+    @Test fun outrosNomesDaMesmaForma() {
+        for ((dito, escolhida) in listOf(
+            "a Ana transfere 20" to DINHEIRO, "20 de transferência" to DINHEIRO, "leva a maquininha" to DINHEIRO, "2 no vr e 2 em dinheiro, troco pra 50" to DINHEIRO, "a Bia vai pagar no alelo" to PIX, "leva a maquininha pra Bia" to PIX,
+            "no pix ou se não der em dinheiro" to PIX, "se o pix não cair eu pago em dinheiro" to PIX, "em vez de pix vou pagar em dinheiro" to PIX, "não tenho dinheiro, pago no cartão" to PIX, "sem troco eu pago no pix" to DINHEIRO,
+            "a Maria paga no cartão ou pix" to DINHEIRO, "João não tem pix, paga em dinheiro" to PIX, "eu não, a Maria em dinheiro" to PIX, "metade no cartão e metade em dinheiro" to PIX, "troco pra 100 em dinheiro" to PIX,
+            "cada um paga a sua, troco pra 100" to DINHEIRO, "cada um paga a sua" to PIX, "o que faltar em dinheiro" to DINHEIRO,
+            "dessa vez em dinheiro" to PIX, "dessa vez no cartão" to PIX, "dessa vez dá pra pagar em dinheiro" to PIX, "passa uma vez no cartão e uma vez no pix" to PIX, "uma vez no pix e uma vez no cartão, troco pra 50" to DINHEIRO, "primeira vez no cartão" to DINHEIRO,
+            "vou pagar em dinheiro ou cartão" to PIX, "pode ser em dinheiro ou cartão" to PIX, "pix ou dinheiro" to CARTAO, "pode ser no pix ou no cartão" to DINHEIRO,
+            "a Maria paga na entrega" to PIX, "o resto na entrega" to PIX, "metade agora metade na entrega" to PIX, "o resto quando chegar" to PIX, "a Maria paga quando o motoboy chegar" to PIX, "a outra parte é na entrega" to PIX, "o João acerta na entrega" to PIX,
+            "a Maria paga na porta" to PIX, "a Maria paga ao receber" to PIX, "a Maria paga na hora da entrega" to PIX, "a Maria paga pro motoboy" to PIX, "a Maria paga pro entregador" to PIX, "a Maria paga para o motoboy" to PIX, "posso pagar metade agora e metade na entrega?" to PIX,
+            "o resto depois na entrega" to PIX, "o resto eu dou na entrega" to PIX, "o resto te dou na entrega" to PIX, "o resto a Maria na entrega" to PIX, "a parte da Maria na entrega" to PIX, "a outra metade lá na entrega" to PIX,
+            "metade depois quando chegar" to PIX, "paguei metade e o resto depois na entrega" to PIX, "paguei a minha e a Maria na entrega" to PIX,
+            "o resto com o motoboy" to PIX, "a Maria acerta com o motoboy" to PIX, "a Maria acerta com o entregador" to PIX, "20 na entrega" to PIX, "mandei 20 no pix, 20 na entrega" to PIX, "falta 20 na entrega" to PIX, "faltam 20 reais na entrega" to PIX, "vinte com o motoboy" to PIX,
+            "cobra a Maria na porta" to PIX, "pode cobrar na entrega" to PIX, "a Maria paga no portão" to PIX, "a Maria paga na portaria" to PIX, "a Maria paga na hora" to PIX, "a Maria paga na chegada" to PIX, "a Maria paga no ato" to PIX, "o resto assim que chegar" to PIX,
+            "o pagamento é na entrega" to PIX, "metade agora e o resto ao receber" to PIX, "metade no portão, o resto eu acerto na porta" to PIX,
+            "a Maria paga com nota de 50" to PIX, "vou pagar com espécie" to PIX, "sem cebola vou pagar em dinheiro" to PIX,
+        )) assertEquals("$escolhida: $dito", true, escolhida in pagamentoDividido(dito, escolhida))
+    }
+
+    /** Lista curta e fechada: a mesma forma, a dúvida inteira, a forma negada, o troco e o cartão de papel. */
+    @Test fun oQueNaoDivide() {
+        for (dito in listOf(
+            "sem cebola, troco pra 100", "troco pra 100, sem cebola", "metade frango metade carne", "o resto normal",
+            "sem cebola e precisa de troco pra 100", "a gente precisa de troco pra 100", "eu preciso de troco", "não precisa de troco", "obrigada precisa de troco pra 100", "bem passado e quero troco pra 50",
+            "troco pra 100 pra facilitar", "nota de refeição no nome da firma", "cada um com seu talher", "2 garfos e 2 facas", "João frango, Maria bife", "sou alérgica a camarão", "alergia a uma espécie de camarão", "",
+            "a firma paga amanhã", "20 reais de desconto", "2 marmitex bem quentes",
+        )) for (escolhida in Pagamento.entries) assertEquals("$escolhida: $dito", emptySet<Pagamento>(), pagamentoDividido(dito, escolhida))
+        for ((dito, escolhida) in listOf(
+            "pix ou dinheiro?" to PIX, "pix ou dinheiro" to PIX, "pix ou dinheiro" to DINHEIRO, "pode ser no pix ou no cartão" to PIX, "pode ser no pix ou no cartão" to CARTAO, "vou pagar em dinheiro ou cartão" to DINHEIRO,
+            "em vez de dinheiro vai no pix" to PIX, "no lugar do cartão, pix" to PIX, "ao invés de dinheiro pago no pix" to PIX,
+            "posso pagar depois, na entrega?" to PIX, "posso pagar depois na entrega?" to PIX, "pago no pix e me liga quando chegar" to PIX, "já paguei, avisa quando chegar" to PIX, "metade frango metade carne e me liga quando chegar" to PIX, "deixar na portaria na entrega" to PIX,
+            "apto 20 na entrega principal" to PIX, "casa 20 na portaria" to PIX, "bloco 3 no portão" to PIX, "número 20 na porta azul" to PIX, "sala 20 na chegada" to PIX, "torre 2 na portaria" to PIX, "entregar às 12 na portaria" to PIX,
+            "deixa com o porteiro no portão" to PIX, "me liga na chegada" to PIX, "entrega com o motoboy de sempre" to PIX, "chama na portaria" to PIX, "me liga assim que chegar" to PIX, "me avisa na hora" to PIX, "pago no pix e deixa na portaria" to PIX,
+            "o resto da comida na entrega de baixo" to PIX, "metade da salada na entrega" to PIX, "na parte de cima quando chegar me liga" to PIX, "paguei me liga quando chegar" to PIX, "já fiz o pagamento me liga quando chegar" to PIX, "deixa na porta" to PIX, "entrega pro porteiro" to PIX, "avisa ao chegar" to PIX, "pago no pix e deixa na porta" to PIX,
+            "a Maria paga na entrega" to DINHEIRO, "com nota de 50" to DINHEIRO, "vou pagar no pix" to PIX, "vou pagar no pix, por favor" to PIX, "metade frango metade carne, vou pagar no pix" to PIX, "metade frango metade carne pago no pix" to PIX, "o resto normal, pago no pix" to PIX, "pago no pix e o resto normal" to PIX,
+            "cada um com seu talher, pago no pix" to PIX, "não vou pagar em dinheiro, vai ser no pix" to PIX, "escreve no cartão feliz aniversário, já paguei no pix" to PIX, "mandar cartão de aniversário, paguei no pix" to PIX, "não precisa de maquininha" to PIX, "sem dinheiro aqui, pago no pix" to PIX,
+            "não tenho dinheiro, pago no cartão" to CARTAO, "cartão de crédito" to CARTAO, "vou passar no cartão, no débito" to CARTAO, "crédito ou débito" to CARTAO, "vou usar o cartão alelo" to CARTAO, "leva a maquininha" to CARTAO,
+            "em vez de pix vou pagar em dinheiro" to DINHEIRO, "o pix não funcionou, vou pagar em dinheiro" to DINHEIRO, "não consegui fazer o pix, pago em dinheiro" to DINHEIRO, "pago em dinheiro e o troco pode mandar no pix" to DINHEIRO,
+            "troco pra 100 em dinheiro" to DINHEIRO, "troco pra 50 reais em dinheiro" to DINHEIRO, "nota de 50 em dinheiro" to DINHEIRO, "2 em dinheiro" to DINHEIRO,
+        )) assertEquals("$escolhida: $dito", emptySet<Pagamento>(), pagamentoDividido(dito, escolhida))
+    }
+
+    @Test fun textoEnormeRespondeLogo() {
+        val inicio = System.nanoTime()
+        for (pedaco in listOf("no pix ", "metade ", "a o de no ", "precisa de troco ", "e ", "2 no pix, ", "pix dinheiro ", "nao vou pagar no dinheiro ", "ou ", "cada um ", "metade e na entrega ", "na porta ", "e e e na entrega ")) for (escolhida in Pagamento.entries) pagamentoDividido(pedaco.repeat(4_000), escolhida)
+        val ms = (System.nanoTime() - inicio) / 1_000_000; assertEquals("$ms ms", true, ms < 4_000)
+    }
+
+    private companion object {
+        val FORMAS = listOf(PIX to listOf("no pix", "pelo pix"), CARTAO to listOf("no cartão", "no débito", "no crédito"), DINHEIRO to listOf("em dinheiro", "com dinheiro"))
+        val JEITOS = listOf(
+            "a Maria paga {F}", "20 reais {F}", "2 marmitex {F}", "a minha mãe vai pagar a dela {F}", "os outros pagam {F}", "já mandei 20 reais {F}", "sem cebola vou pagar {F}", "uma {F}", "o João quer {F}", "pago 30 {F}",
+            "a de frango é {F}", "Maria {F}", "o pessoal da firma acerta {F}", "eu pago a minha {F} e o resto normal", "só a última {F}", "pode cobrar 15 {F}", "combinei com vocês 20 {F}", "{F} a do João", "a segunda marmita {F}", "R$ 43,50 {F}",
+        )
+    }
+}

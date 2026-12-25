@@ -1291,8 +1291,8 @@ class PedidosScreenTest : ShellHarness() {
             val inner = requireNotNull(chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT))
             val courierBody = requireNotNull(inner.getStringExtra(Intent.EXTRA_TEXT))
             assertEquals(OrderMessages.courierText(createdAna, withEmojis = true, zone = manaus), courierBody)
-            assertTrue("texto ao entregador deve trazer hora de Manaus (22:15); veio: $courierBody", courierBody.contains("(22:15)"))
-            assertFalse("texto ao entregador não pode trazer hora de SP (23:15)", courierBody.contains("(23:15)"))
+            assertTrue("texto ao entregador deve trazer hora de Manaus (22:15); veio: $courierBody", courierBody.contains("(pedido às 22:15)"))
+            assertFalse("texto ao entregador não pode trazer hora de SP (23:15)", courierBody.contains("23:15"))
         } finally {
             TimeZone.setDefault(previousTimeZone)
         }
@@ -1430,7 +1430,8 @@ class PedidosScreenTest : ShellHarness() {
         activity.click("Mandar ao entregador")
         @Suppress("DEPRECATION")
         val paraAMoto = activity.awaitStartedActivity().getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.getStringExtra(Intent.EXTRA_TEXT)!!
-        assertFalse("cliente apagado não expõe telefone ao entregador: $paraAMoto", "*Telefone:*" in paraAMoto || "97777-6666" in paraAMoto)
+        assertFalse("cliente apagado não expõe telefone ao entregador: $paraAMoto", "97777-6666" in paraAMoto)
+        assertTrue(paraAMoto, "\n*Telefone:* não temos. Se precisar, ligue para a casa.\n" in paraAMoto)
         assertTrue(paraAMoto, "#${created.order.orderNumber}" in paraAMoto)
     }
 

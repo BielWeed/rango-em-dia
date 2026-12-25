@@ -148,7 +148,23 @@ fun texto(mudanca: Mudanca): String = Avisos.mudanca(mudanca)
 // ---- A linha do pedido
 
 /** "3x Esfirra de carne, R$ 21,00"; com uma unidade, sem o "1x". */
-fun tituloDaLinha(l: LinhaDoCarrinho): String = (if (l.quantidade > 1) "${l.quantidade}x " else "") + "${limpo(l.retrato.nome)}, ${reais(l.totalCents)}"
+fun tituloDaLinha(l: LinhaDoCarrinho): String = titulo(l, limpo(l.retrato.nomeEscrito))
+
+private fun titulo(l: LinhaDoCarrinho, nome: String): String = (if (l.quantidade > 1) "${l.quantidade}x " else "") + "$nome, ${reais(l.totalCents)}"
+
+/** O título em até [max] letras. Com a categoria no nome, o corte não leva nem ela nem o preço. */
+private fun tituloCortado(l: LinhaDoCarrinho, max: Int): String =
+    if (l.retrato.categoria == null) cortado(tituloDaLinha(l), max) else titulo(l, nomeCortado(l.retrato, max - titulo(l, "").length))
+
+/** O nome em até [max] letras. O corte sai do nome: é a categoria que separa uma "Carne" da outra. */
+private fun nomeCortado(r: Retrato, max: Int): String {
+    val inteiro = limpo(r.nomeEscrito)
+    if (inteiro.length <= max || r.categoria == null) return cortado(inteiro, max)
+    // Pedido enorme deixa poucas letras para cada linha: os dois encolhem juntos.
+    if (max < 12) return cortado(inteiro, max)
+    val categoria = " (${cortado(limpo(r.categoria), minOf(40, (max - 3) * 2 / 3))})"
+    return cortado(limpo(r.nome), max - categoria.length) + categoria
+}
 
 /** "Metade calabresa SEM cebola, metade frango." · "Com ovo e queijo a mais. SEM tomate." · `null` = nada a dizer. */
 fun detalheDaLinha(l: LinhaDoCarrinho): String? = partes(l).let { frases -> if (frases.isEmpty()) null else frases.joinToString(" ") { "${maiuscula(it)}." } }
@@ -167,9 +183,9 @@ fun preparoDaLinha(l: LinhaDoCarrinho): List<ParteDoPreparo> {
             d.opcoes.flatMap { o -> listOf(ParteDoPreparo("1/${d.opcoes.size} ${maiuscula(limpo(o.nome))}")) + semDe(o.id) }
         } else {
             val lista = nomes.mapIndexed { i, n -> if (i == 0) n else minuscula(n) }.joinToString(", ")
-            val texto = when (d.jeito) {
-                Jeito.A_MAIS -> "A mais: ${nomes.joinToString(", ") { minuscula(it) }}"
-                Jeito.COM_NOME -> if (jaDizAEtapa(d)) maiuscula(lista) else "${maiuscula(limpo(d.etapa))}: ${nomes.joinToString(", ") { minuscula(it) }}"
+            val texto = when {
+                levaONome(d) -> "${maiuscula(nomeDaPergunta(d))}: ${nomes.joinToString(", ") { minuscula(it) }}"
+                d.jeito == Jeito.A_MAIS -> "A mais: ${nomes.joinToString(", ") { minuscula(it) }}"
                 else -> maiuscula(lista)
             }
             listOf(ParteDoPreparo(texto)) + d.opcoes.flatMap { o -> semDe(o.id, o.nome.takeIf { d.opcoes.size > 1 }) }
@@ -179,7 +195,16 @@ fun preparoDaLinha(l: LinhaDoCarrinho): List<ParteDoPreparo> {
 }
 
 /** "Borda de requeijão" na pergunta "borda" já diz tudo: "Borda: borda de requeijão" repete. */
-private fun jaDizAEtapa(d: DetalheDaEtapa) = d.opcoes.isNotEmpty() && d.opcoes.all { minuscula(limpo(it.nome)).startsWith(minuscula(limpo(d.etapa))) }
+private fun jaDizAEtapa(d: DetalheDaEtapa) = d.opcoes.isNotEmpty() && d.opcoes.all { minuscula(limpo(it.nome)).startsWith(minuscula(nomeDaPergunta(d))) }
+
+/** "Quer talher?" antes da resposta é "Quer talher". */
+private fun nomeDaPergunta(d: DetalheDaEtapa) = limpo(d.etapa).trimEnd { it == '?' || it == ':' || it.isWhitespace() }
+
+/** Respostas que sozinhas não dizem nada a quem prepara. Vale a resposta inteira: "Sem gelo" se explica. O nome chega aqui sem acento. */
+private val NAO_SE_EXPLICA = Regex("sim|nao|com|sem|quero|nao quero|nenhuma?|normal|pouco|medio|muito|ambos|os dois|\\d+([.,]\\d+)?")
+
+/** "Borda: catupiry" e "Quer talher: sim": a que cobra e só aceita uma sempre leva o nome; as outras, quando alguma resposta não se explica. */
+private fun levaONome(d: DetalheDaEtapa) = !jaDizAEtapa(d) && (d.jeito == Jeito.COM_NOME || d.opcoes.any { NAO_SE_EXPLICA.matches(nomeSimples(limpo(it.nome))) })
 
 private fun partes(l: LinhaDoCarrinho, semPrimeiro: Boolean = false): List<String> {
     val sem = l.sem.groupBy { it.chave.substringBefore('/') }
@@ -187,11 +212,12 @@ private fun partes(l: LinhaDoCarrinho, semPrimeiro: Boolean = false): List<Strin
     fun opcao(o: OpcaoEscolhida) = (listOf(minuscula(limpo(o.nome))) + if (semPrimeiro) emptyList() else semDe(o.id)).joinToString(" ")
     val escolhas = l.retrato.detalhes.filter { it.jeito != Jeito.TAMANHO }.map { d ->
         val nomes = d.opcoes.map(::opcao)
-        when (d.jeito) {
-            Jeito.METADES -> when (nomes.size) { 1 -> nomes.single(); 2 -> nomes.joinToString(", ") { "metade $it" }; else -> nomes.joinToString(", ") { "1/${nomes.size} $it" } }
-            Jeito.A_MAIS -> "com ${emLista(nomes)} a mais"
-            Jeito.COM_NOME -> if (jaDizAEtapa(d)) emLista(nomes) else "${limpo(d.etapa)}: ${emLista(nomes)}"
-            else -> nomes.joinToString(", ")
+        val lista = if (d.jeito == Jeito.LISTA) nomes.joinToString(", ") else emLista(nomes)
+        when {
+            d.jeito == Jeito.METADES && nomes.size > 1 -> nomes.joinToString(", ") { if (nomes.size == 2) "metade $it" else "1/${nomes.size} $it" }
+            levaONome(d) -> "${nomeDaPergunta(d)}: $lista"
+            d.jeito == Jeito.A_MAIS -> "com $lista a mais"
+            else -> lista
         }
     }
     if (!semPrimeiro) return escolhas + listOf(semDe("item").joinToString(", ")).filter { it.isNotEmpty() }
@@ -230,8 +256,7 @@ private fun maiorDetalheQueCabe(max: Int, teto: Int = TETO_LINHAS, montar: (Int)
 
 private fun linhaInteira(l: LinhaDoCarrinho): String {
     val p = partes(l).joinToString(", ")
-    val nome = "${l.quantidade}x ${limpo(l.retrato.nome)}"
-    return if (p.isEmpty()) cortado(nome, 90) else "$nome: $p"
+    return if (p.isEmpty()) nomeNoResumo(l) else "${l.quantidade}x ${limpo(l.retrato.nomeEscrito)}: $p"
 }
 
 private const val LINHAS_DO_REPETIDO = 6
@@ -242,7 +267,7 @@ internal fun linhasDoRepetido(linhas: List<LinhaDoCarrinho>): List<String> {
     val cabem = if (linhas.size > LINHAS_DO_REPETIDO) LINHAS_DO_REPETIDO - 1 else linhas.size
     val ditas = linhas.take(cabem).map { l ->
         linhaInteira(l).takeIf { it.length <= LINHA_DO_REPETIDO }
-            ?: cortado("${l.quantidade}x ${limpo(l.retrato.nome)}", 70).let { nome -> "$nome: ${cortado(partes(l, semPrimeiro = true).joinToString(", "), LINHA_DO_REPETIDO - nome.length - 2)}" }
+            ?: nomeNoResumo(l, 70).let { nome -> "$nome: ${cortado(partes(l, semPrimeiro = true).joinToString(", "), LINHA_DO_REPETIDO - nome.length - 2)}" }
     }
     return if (cabem == linhas.size) ditas else ditas + "e mais ${linhas.size - cabem} itens, que aparecem no resumo."
 }
@@ -256,16 +281,18 @@ internal fun linhasDoResumo(linhas: List<LinhaDoCarrinho>, teto: Int = TETO_LINH
     val maxNome = minOf(90, teto / linhas.size.coerceAtLeast(1) - 1)
     val inteiras = linhas.map(::linhaInteira)
     if (inteiras.sumOf { it.length + 1 } <= teto) return inteiras
-    val preparadas = linhas.map { l -> cortado("${l.quantidade}x ${limpo(l.retrato.nome)}", maxNome) to partes(l, semPrimeiro = true).joinToString(", ") }
+    val preparadas = linhas.map { l -> nomeNoResumo(l, maxNome) to partes(l, semPrimeiro = true).joinToString(", ") }
     val max = preparadas.maxOfOrNull { it.second.length } ?: 0
     return maiorDetalheQueCabe(max, teto) { detalhe ->
         preparadas.map { (nome, p) -> if (p.isEmpty()) nome else "$nome: ${cortado(p, detalhe)}" }
     } ?: preparadas.map { it.first }
 }
 
+private fun nomeNoResumo(l: LinhaDoCarrinho, max: Int = 90): String = "${l.quantidade}x ".let { it + nomeCortado(l.retrato, max - it.length) }
+
 /** Carrinho grande sem destaque: mantém um detalhe curto (com o "SEM ..." primeiro) enquanto couber; só tira o detalhe se não couber. */
 internal fun linhasDoCarrinho(linhas: List<LinhaDoCarrinho>): List<String> {
-    val preparadas = linhas.map { l -> cortado(tituloDaLinha(l), 110) to partes(l, semPrimeiro = true).joinToString(", ") }
+    val preparadas = linhas.map { l -> tituloCortado(l, 110) to partes(l, semPrimeiro = true).joinToString(", ") }
     val max = minOf(160, preparadas.maxOfOrNull { it.second.length } ?: 0)
     return maiorDetalheQueCabe(max) { detalhe ->
         preparadas.map { (titulo, p) -> if (p.isEmpty()) titulo else "$titulo: ${cortado(p, detalhe)}" }
@@ -277,7 +304,7 @@ internal fun detalheCurto(l: LinhaDoCarrinho): String? = detalheDaLinha(l)?.let 
     if (inteiro.length <= 160) inteiro else cortado(partes(l, semPrimeiro = true).joinToString(" ") { "${maiuscula(it)}." }, 160)
 }
 
-internal fun cortado(texto: String, max: Int): String = if (texto.length <= max) texto else texto.take(max - 1).trimEnd() + "…"
+internal fun cortado(texto: String, max: Int): String = if (texto.length <= max) texto else texto.take((max - 1).coerceAtLeast(0)).trimEnd() + "…"
 
 /** O maior texto que o robô manda de uma vez. O envio corta em 4.000 (`MAX_OUTBOUND_BODY_LENGTH`): acima disso, sumia o fim da lista. */
 const val MAX_MENSAGEM: Int = 4_000

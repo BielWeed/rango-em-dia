@@ -101,7 +101,7 @@ class RepetirTrazORecadoConversaTest {
             assertTrue(fala, fala.startsWith("$aviso\n\n*Confira seu pedido*\n")); assertTrue(fala, "\nObservação: $recado\n" in fala); aCasaNaoFoiChamada()
             println("--- RESUMO ($pede)\n$fala")
             diz("Confirmar"); aCasaNaoFoiChamada(); assertEquals(recado, ultimo().order.observacao)
-            assertTrue(cozinha(), cozinha().endsWith("*OBS: $recado*")); println("--- COZINHA\n${cozinha()}")
+            assertTrue(cozinha(), cozinha().endsWith("*OBS DO CLIENTE: $recado*")); println("--- COZINHA\n${cozinha()}")
         }
     }
 
@@ -117,13 +117,13 @@ class RepetirTrazORecadoConversaTest {
         jaPediu(""); diz("oi", "Fazer pedido", "Marmita", "M,", "Frango", "1 2", "Pronto", "Fechar", "Sim", "2", empolado); assertEquals(fala, empolado, s.pedido.observacao)
         diz("0", "Repetir o último", "Sim"); assertEquals(fala, Parte.RESUMO, s.pedido.parte); assertTrue("é o carrinho do último: $fala", "1x Marmita M: bife" in fala)
         assertTrue(fala, fala.startsWith("$mantive\n\n*Confira seu pedido*\n")); assertTrue(fala, "\nObservação: $empolado\n" in fala); aCasaNaoFoiChamada(); println("--- MANTIVE\n$fala")
-        diz("Confirmar"); aCasaNaoFoiChamada(); assertEquals(empolado, ultimo().order.observacao); assertTrue(cozinha(), cozinha().endsWith("*OBS: $empolado*"))
+        diz("Confirmar"); aCasaNaoFoiChamada(); assertEquals(empolado, ultimo().order.observacao); assertTrue(cozinha(), cozinha().endsWith("*OBS DO CLIENTE: $empolado*"))
     }
 
     @Test fun completarORecadoCompridoChegaACozinha() {
         val longo = "$empolado, ".padEnd(190, 'x'); jaPediu(longo); diz("oi", "Repetir o último", "Sim", "2", "sem cebola")
         assertEquals(fala, Parte.RESUMO, s.pedido.parte); assertTrue(fala, "\nObservação: $longo; sem cebola\n" in fala); assertFalse(fala, aviso in fala)
-        diz("Confirmar"); assertTrue(cozinha(), cozinha().endsWith("*OBS: $longo; sem cebola*"))
+        diz("Confirmar"); assertTrue(cozinha(), cozinha().endsWith("*OBS DO CLIENTE: $longo; sem cebola*"))
     }
 
     @Test fun apagarNoResumoTiraDoPedidoGravado() {

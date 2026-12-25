@@ -171,6 +171,7 @@ class OrderTurnRunner(
         reviewUndelivered: Boolean = false,
         closedNoticeDelivered: Boolean = false,
         screenUndelivered: Boolean = false,
+        resumoParado: Boolean = false,
         ultimoErro: Boolean = false,
         menuPorLer: Boolean = false,
     ): OrderTurnOutcome {
@@ -186,6 +187,7 @@ class OrderTurnRunner(
             reviewUndelivered = reviewUndelivered,
             closedNoticeDelivered = closedNoticeDelivered,
             screenUndelivered = screenUndelivered,
+            resumoParado = resumoParado,
             ultimoErro = ultimoErro,
         ).copy(menuPorLer = menuPorLer)
 
@@ -376,6 +378,7 @@ class OrderTurnRunner(
         reviewUndelivered: Boolean,
         closedNoticeDelivered: Boolean = false,
         screenUndelivered: Boolean = false,
+        resumoParado: Boolean = false,
         ultimoErro: Boolean = false,
     ): OrderTurnContext {
         val catalogSnapshot = catalog.snapshot()
@@ -406,6 +409,7 @@ class OrderTurnRunner(
             reviewUndelivered = reviewUndelivered,
             closedNoticeDelivered = closedNoticeDelivered,
             screenUndelivered = screenUndelivered,
+            resumoParado = resumoParado,
             withEmojis = withEmojis,
             loja = restaurante?.loja(clientId, now),
             ultimo = if (anonymized) null else restaurante?.ultimo(clientId),

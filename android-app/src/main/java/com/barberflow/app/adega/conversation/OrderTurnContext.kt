@@ -60,6 +60,8 @@ data class OrderTurnContext(
     val screenUndelivered: Boolean = false,
     /** Restaurante: esta mensagem chegou antes de ele ler o último menu. "2" pode ser o prato 2 do status, e não "Repetir o último". */
     val menuPorLer: Boolean = false,
+    /** O último resumo saiu há meia hora ou mais: a previsão que ele leu já passou, e confirmar mostra a de agora antes de fechar. */
+    val resumoParado: Boolean = false,
     val withEmojis: Boolean = true,
     /** A casa e o cardápio do restaurante neste instante. `null` = conversa antiga, da adega (sai na fase 5). */
     val loja: LojaNoTurno? = null,

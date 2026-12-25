@@ -8,6 +8,7 @@ import com.barberflow.app.cardapio.Mudanca
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.fazerPedido
+import com.barberflow.app.cardapio.repetirUltimo
 import com.barberflow.app.cardapio.responder
 import java.time.Instant
 import kotlin.random.Random
@@ -115,6 +116,20 @@ class PedidoCodecTest {
         val linha = comUmaLinha().montagem.carrinho.single()
         assertEquals(linha, PedidoCodec.decodeLinha(PedidoCodec.encodeLinha(linha)))
         for (ruim in listOf(null, "", "{}", "[]", "marmita", """{"itemId":"x"}""")) assertNull(ruim, PedidoCodec.decodeLinha(ruim))
+    }
+
+    /** Pastel e esfirra de carne: a categoria vai num campo próprio, e o nome gravado fica como sempre foi. */
+    @Test fun aCategoriaDoNomeRepetidoVaiAParteESobreviveAGravacao() {
+        val umaSo = comUmaLinha(); val nome = umaSo.montagem.carrinho.single().retrato.nome
+        assertEquals("sem repetição, nada novo é gravado", false, JSONObject(PedidoCodec.encodeLinha(umaSo.montagem.carrinho.single())).has("categoria"))
+        val base = SampleRestaurante.cardapio("marmita"); val item = base.itens.first { it.id == umaSo.montagem.carrinho.single().itemId }
+        val repetido = base.copy(categorias = base.categorias + base.categorias.first().copy(id = "fit", nome = "Linha leve", ordem = 99), itens = base.itens + item.copy(id = "fit", categoriaId = "fit"))
+        val p = (repetirUltimo(umaSo.montagem.carrinho, emptyList(), Pedido(), null, SampleRestaurante.loja(repetido, agora)) as Andamento.Falar).also { assertEquals(emptyList<String>(), it.fala.avisos) }.pedido
+        val gravada = PedidoCodec.encodeLinha(p.montagem.carrinho.single())
+        assertEquals(nome, JSONObject(gravada).getString("nome")); assertEquals(base.categorias.first { it.id == item.categoriaId }.nome, JSONObject(gravada).getString("categoria"))
+        assertEquals(p, volta(p)); assertEquals(p.montagem.carrinho.single(), PedidoCodec.decodeLinha(gravada))
+        // Conversa ou pedido de antes do campo: abre, e é a mesma linha.
+        assertEquals(umaSo.montagem.carrinho.single(), PedidoCodec.decodeLinha(JSONObject(gravada).apply { remove("categoria") }.toString()))
     }
 
     @Test fun estadoDaConversaGuardaOPedido() {

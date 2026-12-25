@@ -57,10 +57,47 @@ class RecadoCertoTest {
     }
 
     @Test fun passouDoLimiteMantemOAnterior() {
-        val c = noResumo().recado("a".repeat(150)).faz("Escrever").diz("b".repeat(60))
-        assertEquals(Parte.OBSERVACAO, c.parte); assertFalse(c.falar.entendeu); assertEquals("a".repeat(150), c.p.observacao)
-        assertTrue(c.avisos, TelasDoFechamento.TEXTO_LONGO in c.avisos)
-        assertEquals("a".repeat(150) + "; " + "b".repeat(48), c.diz("b".repeat(48)).p.observacao)
+        val c = noResumo().recado("a".repeat(323)).faz("Escrever").diz("b".repeat(80))
+        assertEquals(Parte.OBSERVACAO, c.parte); assertFalse(c.falar.entendeu); assertEquals("a".repeat(323), c.p.observacao)
+        assertEquals("Esse pedaço não coube. O que você já escreveu continua guardado, e cabem mais 75 letras.", c.avisos)
+        assertEquals("a".repeat(323) + "; " + "b".repeat(75), c.diz("b".repeat(75)).p.observacao)
+    }
+
+    // ---- A lista da firma em duas partes
+
+    private val nomes = listOf("João: frango", "Maria: bife sem cebola", "Pedro: frango, sem feijão", "Ana: bife", "Carlos: peixe", "Bia: frango sem salada", "Léo: bife bem passado", "Rita: frango", "Davi: peixe sem arroz", "Lia: bife", "Caio: frango", "Nina: peixe com limão")
+
+    @Test fun dozeNomesEntramDeUmaVezEEmDuasPartes() {
+        val deUmaVez = noResumo().recado(nomes.joinToString("\n")); assertEquals(Parte.RESUMO, deUmaVez.parte); assertEquals(nomes.joinToString("; "), deUmaVez.p.observacao)
+        assertTrue("a lista passa de 200", deUmaVez.p.observacao.length > 200)
+        val emDuas = noResumo().recado(nomes.take(6).joinToString("\n"), nomes.drop(6).joinToString("\n")); assertEquals(nomes.joinToString("; "), emDuas.p.observacao); assertEquals("", emDuas.avisos)
+    }
+
+    /** O número dito é promessa: com ele cabe, e com uma letra a mais não. */
+    @Test fun oNumeroDeLetrasQueCabemEExato() {
+        for (tem in listOf(1, 150, 200, 323, 387, 388)) {
+            fun c() = noResumo().recado("a".repeat(tem)).faz("Escrever").diz("b".repeat(400))
+            val n = Regex("cabem mais ([0-9]+) letras").find(c().avisos)!!.groupValues[1].toInt(); assertEquals(400 - tem - 2, n)
+            c().diz("c".repeat(n)).let { assertEquals("$tem", Parte.RESUMO, it.parte); assertEquals(400, it.p.observacao.length) }
+            c().diz("c".repeat(n + 1)).let { assertEquals("$tem", Parte.OBSERVACAO, it.parte); assertEquals("a".repeat(tem), it.p.observacao) }
+        }
+        val cheio = "O recado está cheio, e o que você já escreveu continua guardado. Para o resto, mande *falar com a casa*."
+        for (tem in listOf(389, 395, 398, 400)) noResumo().recado("a".repeat(tem)).faz("Escrever").diz("sem cebola na do João").let { assertEquals("$tem", cheio, it.avisos); assertEquals("a".repeat(tem), it.p.observacao) }
+        val longa = noResumo().faz("Escrever").diz("a".repeat(401)); assertEquals("Ficou longo demais. Escreva em até 400 letras.", longa.avisos); assertEquals("", longa.p.observacao)
+        assertEquals(400, longa.diz("a".repeat(400)).p.observacao.length)
+        // Em linhas, cada quebra ocupa duas letras: o número dito cabe também assim.
+        val linhas = noResumo().recado("a".repeat(300)).faz("Escrever").diz(List(5) { "b".repeat(30) }.joinToString("\n")); val n = Regex("cabem mais ([0-9]+) letras").find(linhas.avisos)!!.groupValues[1].toInt()
+        val dito = List(5) { "c".repeat(20) }.joinToString("\n").take(n); assertEquals(n, dito.length); assertEquals(Parte.RESUMO, linhas.diz(dito).parte)
+        // Com o troco junto, a conta é só do recado: o troco não ocupa lugar.
+        val troco = emDinheiro().diz("a".repeat(380)).faz("Escrever").diz("${"b".repeat(30)}, troco pra 100"); assertTrue(troco.avisos, "cabem mais 18 letras" in troco.avisos)
+        troco.diz("${"b".repeat(18)}, troco pra 100").let { assertEquals(400, it.p.observacao.length); assertEquals(10_000L, it.p.trocoCents) }
+    }
+
+    @Test fun alergiaDitaDepoisDeQuatrocentasLetrasDeNomesEntraInteira() {
+        val lista = "Ana frango, ".repeat(40).take(400).trimEnd(',', ' ').padEnd(400, 'o')
+        val c = noResumo().recado(lista); assertEquals(lista, c.p.observacao)
+        val (p, corte) = comAlergia(c.p, "alergia a camarão", { "alergia" in it }); assertEquals(Corte.NADA, corte); assertTrue(p.observacao, "alergia a camarão" in p.observacao && lista in p.observacao)
+        val escrita = c.faz("Escrever").diz("alergia a camarão"); assertEquals("$lista; alergia a camarão", escrita.p.observacao)
     }
 
     // ---- Troco escrito na observação
@@ -102,6 +139,108 @@ class RecadoCertoTest {
             assertEquals(fala, Parte.RESUMO, c.parte); assertEquals(fala, "", c.p.observacao); assertNull(fala, c.p.trocoCents)
             assertTrue(c.avisos, "Para o troco, mande 4 no resumo." in c.avisos)
         }
+    }
+
+    /** Troco de R$ 200,00 ou mais é zero a mais no dedo, ou golpe: a conta do cliente volta para ele conferir, nos dois lugares em que ele escreve o valor. */
+    @Test fun trocoDeDuzentosOuMaisPedeParaConferir() {
+        val total = 2_700L; fun reaisDe(c: Long) = "R$ " + "%,d".format(java.util.Locale.ROOT, c / 100).replace(',', '.') + ",00"
+        for (valor in listOf(227L, 235L, 1_000L)) {
+            val aviso = "Para ${reaisDe(valor * 100)}, o troco seria de ${reaisDe(valor * 100 - total)}. Confira o valor e mande de novo."
+            val tela = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com").diz("$valor")
+            assertEquals("$valor", Parte.TROCO, tela.parte); assertEquals(aviso, tela.avisos); assertNull(tela.p.trocoCents); assertEquals("corrigiu", 5_000L, tela.diz("50").p.trocoCents)
+            // Na observação, abre a pergunta do troco: ali "50" é entendido, e o recado que veio junto não se perde.
+            for ((fala, recado) in listOf("troco pra $valor" to "", "sem cebola, troco pra $valor" to "sem cebola", "vou pagar com $valor" to "")) {
+                val c = emDinheiro().diz(fala); assertEquals(fala, Parte.TROCO, c.parte); assertEquals(fala, aviso, c.avisos); assertNull(fala, c.p.trocoCents); assertEquals(fala, recado, c.p.observacao)
+                val certo = c.diz("50"); assertEquals(fala, Parte.RESUMO, certo.parte); assertEquals(fala, recado, certo.p.observacao); assertEquals(fala, 5_000L, certo.p.trocoCents)
+            }
+            assertNull("junto da alergia", emDinheiro().let { trocoJuntoDe(it.p, "tenho alergia a ovo, troco pra $valor", it.loja) })
+        }
+        for (valor in listOf(226L, 200L, 50L)) {
+            assertEquals("$valor", valor * 100, marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com").diz("$valor").p.trocoCents)
+            assertEquals("$valor", valor * 100, emDinheiro().diz("troco pra $valor").p.trocoCents)
+        }
+        // Dividido vai para a casa como ele escreveu: ali o robô não faz conta nenhuma.
+        val c = emDinheiro().diz("metade no pix e metade em dinheiro, troco pra 1000"); assertEquals(Parte.RESUMO, c.parte); assertEquals("metade no pix e metade em dinheiro, troco pra 1000", c.p.observacao)
+    }
+
+    /** Tirou um item depois de dizer o troco: a sobra cresceu, e a conta volta para ele conferir. */
+    @Test fun trocoQueFicouAltoDepoisDeTirarUmItemPedeDeNovo() {
+        val c = marmitaPronta(marmita().comBebidas()).faz("Pedir mais", "Bebidas", "Água", "1", "Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com")
+        val total = 2_700L + c.p.montagem.carrinho.last().let { subtotal(listOf(it))!! }; val nota = total + 19_900L
+        c.diz("${nota / 100},${"%02d".format(nota % 100)}"); assertEquals(c.avisos, Parte.RESUMO, c.parte); assertEquals(nota, c.p.trocoCents)
+        c.faz("Mudar o pedido", "Tirar um item", "Água", "Fechar"); assertEquals(Parte.TROCO, c.parte); assertNull(c.p.trocoCents); assertTrue(c.avisos, "Confira o valor e mande de novo." in c.avisos)
+    }
+
+    // ---- Pagamento dividido: o recado inteiro vai para a casa, e o robô não faz conta de troco
+
+    private val dividido = "Pagamento dividido, como está na observação."
+
+    @Test fun pagamentoDivididoVaiInteiroNoRecadoESemTroco() {
+        for (pagar in listOf("Dinheiro, sem", "Pix", "Cartão")) for (fala in listOf("metade no pix e metade em dinheiro, troco pra 20", "metade no pix e metade em dinheiro, troco pra 50", "2 no pix e 2 em dinheiro, troco pra 100",
+            "João precisa de troco pra 50", "muda o pagamento, metade no pix e metade em dinheiro", "sem cebola, 9 no pix, o resto em dinheiro com troco pra 100")) {
+            val c = emDinheiro(pagar).diz(fala); val nome = "$pagar: $fala"
+            assertEquals(nome, Parte.RESUMO, c.parte); assertEquals(nome, fala, c.p.observacao); assertNull(nome, c.p.trocoCents); assertEquals(nome, "", c.avisos)
+            assertTrue(c.texto, "\n$dividido\nObservação: $fala\n" in c.texto)
+            val f = c.diz("1").fechado; assertEquals(nome, fala, f.observacao); assertNull(nome, f.trocoCents)
+        }
+    }
+
+    /** O robô ensina "escreva quem paga como": o que vier não pode virar total no Pix nem troco sobre o total. */
+    @Test fun quemPagaComoOutraFormaFicaNoRecadoSemConta() {
+        for ((pagar, falas) in listOf(
+            "Pix" to listOf("a Maria paga em dinheiro", "20 reais em dinheiro", "2 marmitex em dinheiro", "minha mãe vai pagar a dela no cartão", "sem cebola vou pagar em dinheiro", "os outros pagam em dinheiro", "dessa vez em dinheiro", "a Maria paga na entrega", "o resto na entrega"),
+            "Dinheiro, com" to listOf("20 reais no pix, troco pra 50", "já mandei 20 reais no pix, troco pra 50", "a Ana paga no cartão, troco pra 50", "uma vez no pix e uma vez no cartão, troco pra 50", "cada um paga a sua, troco pra 100"),
+        )) for (fala in falas) {
+            val c = emDinheiro(pagar).diz(fala); val nome = "$pagar: $fala"; assertEquals(nome, Parte.RESUMO, c.parte); assertEquals(nome, fala, c.p.observacao); assertTrue(c.texto, "\n$dividido\n" in c.texto)
+            val f = c.diz("1").fechado; assertNull(nome, f.trocoCents)
+            if (pagar == "Pix") textoRecebido(20, f, c.loja).let { assertTrue(it, "Pagamento dividido: mande no Pix só a parte combinada." in it); assertFalse(it, "Cantina da Vila, R$" in it) }
+        }
+        val muda = emDinheiro("Pix").diz("muda o pagamento pra dinheiro"); assertEquals("trocar a forma do pedido inteiro é no resumo", "", muda.p.observacao); assertTrue(muda.avisos, "mande 4" in muda.avisos)
+    }
+
+    @Test fun oTrocoQueJaExistiaEsperaEVoltaSeORecadoForApagado() {
+        val c = emDinheiro("Dinheiro, com").diz("2 no pix e 2 em dinheiro"); assertTrue(c.texto, "\n$dividido\n" in c.texto); assertFalse(c.texto, "troco para" in c.texto)
+        val apagou = c.faz("Escrever").diz("1"); assertEquals("", apagou.p.observacao); assertTrue(apagou.texto, "\nDinheiro, troco para R$ 50,00\n" in apagou.texto)
+        assertEquals(5_000L, apagou.diz("1").fechado.trocoCents)
+        assertNull(emDinheiro("Dinheiro, com").diz("2 no pix e 2 em dinheiro").diz("1").fechado.trocoCents)
+    }
+
+    /** O troco dito depois é da mesma conta: sozinho, ele viraria o troco do total. E "com troco" não pergunta um valor que não cobriria. */
+    @Test fun trocoDitoDepoisDeDividirTambemVaiNoRecado() {
+        val c = emDinheiro().diz("2 no pix e 2 em dinheiro").faz("Escrever").diz("troco pra 100")
+        assertEquals("2 no pix e 2 em dinheiro; troco pra 100", c.p.observacao); assertNull(c.p.trocoCents)
+        val mudou = emDinheiro("Pix").diz("2 no pix e 2 em dinheiro").faz("Mudar entrega", "Pagamento", "Dinheiro, com"); assertEquals(Parte.RESUMO, mudou.parte); assertTrue(mudou.texto, "\n$dividido\n" in mudou.texto)
+        assertEquals("sem o recado, a pergunta do troco volta", Parte.TROCO, mudou.faz("Escrever").diz("1").parte)
+    }
+
+    @Test fun comoVaiPagarEnsinaADividir() {
+        val pix = "Para dividir, escolha *Pix* aqui: a chave vai depois de confirmar. No resumo, mande *2* e escreva quem paga como."
+        val outra = "Para dividir, escolha uma das formas aqui. No resumo, mande *2* e escreva quem paga como."
+        fun pagando() = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo").also { assertEquals(Parte.PAGAMENTO, it.parte) }
+        for ((fala, ensina) in listOf("9 no pix e 3 em dinheiro" to pix, "1 no pix e 2 no cartão" to pix, "metade no pix" to pix, "metade no pix e metade em dinheiro?" to pix, "metade no cartão e o resto em dinheiro" to outra)) {
+            val c = pagando().diz(fala); assertEquals(fala, Parte.PAGAMENTO, c.parte); assertEquals(fala, ensina, c.avisos); assertNull(fala, c.p.pagamento)
+        }
+        assertEquals("casa sem Pix", outra, pagando().casa { it.copy(pagamentos = setOf(Pagamento.CARTAO, Pagamento.DINHEIRO)) }.diz("2 no pix e 2 no cartão").avisos)
+        for (fala in listOf("dinheiro", "pix ou dinheiro", "vocês aceitam pix e cartão?")) assertFalse(fala, "dividir" in pagando().diz(fala).avisos)
+        assertEquals(Parte.RESUMO, pagando().diz("pix").parte)
+    }
+
+    @Test fun noResumoQuemDivideAprendeOndeEscrever() {
+        val c = noResumo().diz("2 no pix e 2 em dinheiro"); assertEquals(Parte.RESUMO, c.parte); assertEquals("Para mandar um recado para a casa, mande 2 e escreva.", c.avisos)
+        assertFalse("mande 2 e escreva" in noResumo().diz("muda pra dinheiro").avisos)
+    }
+
+    /** A chave vai para quem confirmou no Pix: com a conta dividida, o total não pode parecer o valor do Pix. */
+    @Test fun aChavePixNaoCobraOTotalDeQuemDividiu() {
+        val c = noResumo().faz("Escrever").diz("2 no pix e 2 em dinheiro"); val t = textoRecebido(20, c.diz("1").fechado, c.loja)
+        assertFalse(t, "Cantina da Vila, R$ 27,00" in t); assertTrue(t, "\nCantina da Vila\nPagamento dividido: mande no Pix só a parte combinada. Total do pedido: R$ 27,00\nMande o comprovante nesta conversa.\n" in t)
+        val inteiro = noResumo(); assertTrue("\nCantina da Vila, R$ 27,00\n" in textoRecebido(20, inteiro.diz("1").fechado, inteiro.loja))
+    }
+
+    @Test fun notaDeRefeicaoNaoETroco() {
+        for (pagar in listOf("Pix", "Dinheiro, sem")) for (fala in listOf("nota de refeição no nome da firma", "Nota de restaurante pra firma Silva"))
+            assertEquals("$pagar: $fala", fala, emDinheiro(pagar).diz(fala).p.observacao)
+        for (fala in listOf("nota de 50", "nota de R$ 50", "nota de r$50")) emDinheiro().diz(fala).let { assertEquals(fala, "" to 5_000L, it.p.observacao to it.p.trocoCents) }
     }
 
     @Test fun pixECartaoNaoTemTroco() {

@@ -15,7 +15,7 @@ class PedidoGrandeTest {
         val c = marmitaPronta(cardapio)
         val base = c.p.montagem.carrinho.single()
         c.p = c.p.copy(montagem = c.p.montagem.copy(carrinho = List(MAX_LINHAS) { base.copy(quantidade = it + 1) }))
-        c.faz("Fechar", "Entregar", "Centro").diz("Rua 120 " + "a".repeat(192)).faz("Está certo", "Pix", "Escrever").diz("Obs " + "b".repeat(196))
+        c.faz("Fechar", "Entregar", "Centro").diz("Rua 120 " + "a".repeat(192)).faz("Está certo", "Pix", "Escrever").diz("Obs " + "b".repeat(MAX_RECADO - 4))
         assertEquals(Parte.RESUMO, c.parte)
 
         val avisos = (1..12).map { i -> "Marmita executiva especial $i mudou de R$ 22,00 para R$ ${22 + i},00 agora." }
@@ -59,7 +59,7 @@ class PedidoGrandeTest {
             l.copy(bairros = listOf(Bairro("centro", "Bairro bem comprido ".padEnd(60, 'b'), 500L)))
         }
         c.p = c.p.copy(montagem = Montagem(tela = Tela.CARRINHO, carrinho = List(MAX_LINHAS) { linha }))
-        c.comeca().faz("Fechar", "Entregar", "Bairro").diz("Rua 120 " + "r".repeat(192)).faz("Está certo", "Dinheiro, com", "100000", "Escrever").diz("Obs " + "o".repeat(196))
+        c.comeca().faz("Fechar", "Entregar", "Bairro").diz("Rua 120 " + "r".repeat(192)).faz("Está certo", "Dinheiro, com", "${(subtotal(c.p.montagem.carrinho)!! + 500L) / 100 + 150}", "Escrever").diz("Obs " + "o".repeat(MAX_RECADO - 4))
 
         assertEquals(Parte.RESUMO, c.parte)
         assertTrue("${c.texto.length} letras", c.texto.length <= MAX_MENSAGEM)

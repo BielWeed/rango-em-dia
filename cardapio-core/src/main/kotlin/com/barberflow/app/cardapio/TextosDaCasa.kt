@@ -16,6 +16,8 @@ object TextosDaCasa {
     const val MIDIA = "Por aqui não consigo ouvir áudio nem ver foto, mas já avisei a casa."
     const val FIGURINHA = "Aqui é o atendimento automático, e não entendo figurinha."
     /** Quem escreve "para meio-dia" ou "amanhã" não pode achar que a hora foi anotada. */
+    /** Hora de hoje no recado: guarda-se tudo, e a casa fica sabendo. Calar seria aceitar a hora. */
+    const val ANOTEI_SEM_HORA = "Anotei o recado, mas não marco hora: vale a previsão abaixo. Para combinar, mande *falar com a casa*."
     const val OUTRA_HORA = "Por aqui o pedido é para hoje, na hora que aparecer na previsão. Para combinar outra hora ou outro dia, mande *falar com a casa*."
     /** O robô só conhece os turnos normais de hoje: feriado e dias futuros ficam com a casa. */
     const val OUTRO_DIA = "Sobre outros dias, mande *falar com a casa*."
@@ -79,15 +81,35 @@ object TextosDaCasa {
     fun avisei(numero: Int?) = if (numero == null) "Avisei a casa para ler sua mensagem." else "Avisei a casa sobre o pedido #$numero."
 
     /** Quem pergunta o valor do Pix: a chave fica sozinha na linha, para copiar. */
-    fun valorDoPix(numero: Int, totalCents: Long, loja: LojaNoTurno) = "*Pix do pedido #$numero*\n${loja.pixChave}\n${limpo(loja.pixTitular.ifBlank { loja.nome })}, ${reais(totalCents)}\n" +
+    fun valorDoPix(numero: Int, totalCents: Long, loja: LojaNoTurno, dividido: Boolean = false) = "*Pix do pedido #$numero*\n${loja.pixChave}\n${titularEValor(totalCents, loja, dividido)}\n" +
         "Se você já pagou, não precisa pagar de novo.\nMande o comprovante nesta conversa."
+
+    /** Embaixo da chave Pix: em nome de quem e quanto. Com a conta dividida, o total no Pix cobraria também a parte em dinheiro. */
+    internal fun titularEValor(totalCents: Long, loja: LojaNoTurno, dividido: Boolean): String = limpo(loja.pixTitular.ifBlank { loja.nome }) +
+        if (dividido) "\nPagamento dividido: mande no Pix só a parte combinada. Total do pedido: ${reais(totalCents)}" else ", ${reais(totalCents)}"
+
+    private const val PARA_DIVIDIR = "Para dividir, "
+
+    /** Em "Como vai pagar?", quem escreveu "9 no pix e 3 em dinheiro". O 2 é "Escrever uma observação", sempre a segunda opção do resumo. */
+    fun paraDividir(noPix: Boolean): String = PARA_DIVIDIR +
+        (if (noPix) "escolha *Pix* aqui: a chave vai depois de confirmar." else "escolha uma das formas aqui.") + " No resumo, mande *2* e escreva quem paga como."
+    fun ensinaADividir(avisos: List<String>): Boolean = avisos.any { it.startsWith(PARA_DIVIDIR) }
 
     /** No lugar do "Não entendi" quando ele fez uma pergunta que o robô não sabe. */
     const val NAO_SEI = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o número."
     const val NAO_SEI_ENDERECO = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o endereço."
 
+    /** Em cima do resumo que ficou parado. A primeira frase importa mais: sem ela, quem mandou "1" acha que já pediu. */
+    const val AINDA_NAO_ENVIADO = "Seu pedido ainda não foi enviado. Como passou um tempo, confira e mande *1* de novo."
+
     /** O robô nunca promete nem nega desconto: quem sabe é a casa. */
     const val PROMOCAO = "Sobre promoção e desconto, mande *falar com a casa*."
+
+    /** O cadastro não diz se a casa aceita vale: "Aceitamos cartão" para quem perguntou do Alelo é um sim que ninguém deu. */
+    const val VALE = "Sobre vale-refeição, mande *falar com a casa*."
+
+    /** Fiado, na conta, "pago sexta": igual ao vale, só a casa sabe. */
+    const val PAGAR_DEPOIS = "Sobre pagar depois, mande *falar com a casa*."
 
     fun cancelado(numero: Int) = "O pedido #$numero foi cancelado."
 

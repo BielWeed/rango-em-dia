@@ -30,6 +30,7 @@ import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.adega.domain.UltimoPedido
 import com.barberflow.app.adega.domain.comoUltimo
 import com.barberflow.app.adega.domain.diaDeVenda
+import com.barberflow.app.adega.domain.formasDivididas
 import com.barberflow.app.adega.domain.gravarPedido
 import com.barberflow.app.adega.domain.podeVoltarParaAFila
 import com.barberflow.app.cardapio.LojaNoTurno
@@ -452,6 +453,11 @@ class OrderStore(
         db.orders().newestOrderForClient(clientId)?.toDomain()?.takeIf { it.canceladoDesde(since) }
 
     override suspend fun lastCancelledPixOrder(clientId: String, since: Long): Order? = db.orders().lastCancelledPixOrder(clientId, since)?.toDomain()
+
+    /** Os cancelados em que pode ter entrado Pix, também o de pagamento dividido. A janela de criação é a de [lastCancelledOrder]. */
+    suspend fun pixCancelados(clientId: String, since: Long): List<Order> =
+        db.orders().otherOrdersForClientBetween(clientId, excludeId = "", from = since - CANCELADO_AINDA_EH_ASSUNTO_MS, until = Long.MAX_VALUE)
+            .map { it.toDomain() }.filter { it.canceladoDesde(since) && (it.paymentMethod == PaymentMethod.PIX || PaymentMethod.PIX in it.formasDivididas) }
 
     /** Pedido fica aberto por horas, e não por dias: os criados até um dia antes de [since] bastam. */
     override suspend fun lastCancelledOrder(clientId: String, since: Long): Order? =

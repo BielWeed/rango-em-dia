@@ -2118,7 +2118,7 @@ private fun CompactOrderCard(
     // Separado dos itens: uma marmita bem montada ocupa as duas linhas, e a casa não pode perder de vista a retirada nem o pagamento.
     val itens = remember(card.itemLines) { card.itemLines.joinToString(" · ") }
     val comoSai = listOfNotNull("Retirada na casa".takeIf { order.isPickup }, card.paymentChip.takeIf { it.isNotBlank() }).joinToString(" · ")
-    val conferir = if (order.status.isOpen) card.badges.filter { it == OrderBadge.CHECK_ID || it == OrderBadge.PIX_CHECK || it == OrderBadge.OTHER_OPEN_ORDER } else emptyList()
+    val conferir = if (order.status.isOpen) card.badges.filter { it == OrderBadge.CHECK_ID || it == OrderBadge.PIX_CHECK || it == OrderBadge.OTHER_OPEN_ORDER || (it == OrderBadge.LOCATION && !order.isPickup) } else emptyList()
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -2186,7 +2186,10 @@ private fun CompactOrderCard(
                 }
                 if (conferir.isNotEmpty()) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        conferir.forEach { SmallPillChip(text = card.badgeText(it), containerColor = SoftWarningBg, contentColor = SoftWarningText) }
+                        conferir.forEach {
+                            val (bg, fg) = if (it == OrderBadge.LOCATION) PaymentChipBg to MaterialTheme.colorScheme.onSurfaceVariant else SoftWarningBg to SoftWarningText
+                            SmallPillChip(text = card.badgeText(it), containerColor = bg, contentColor = fg)
+                        }
                     }
                 }
                 if (order.status.isOpen) card.note?.let { CustomerNote(it) }

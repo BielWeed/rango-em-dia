@@ -5,6 +5,7 @@ import com.barberflow.app.adega.domain.OrderItem
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.adega.domain.formasDivididas
 import com.barberflow.app.cardapio.faixa
 import com.barberflow.app.cardapio.hora
 import com.barberflow.app.cardapio.preparoDaLinha
@@ -16,26 +17,33 @@ import java.time.ZoneId
  * normalização de telefone para links `wa.me`.
  */
 internal object OrderMessages {
-    private val WHITESPACE = Regex("\\s+")
+    /** Todo espaço, também os que quebram linha sem ser o Enter comum: uma linha a mais na folha pareceria escrita pela casa. */
+    private val WHITESPACE = Regex("[\\s\\p{Z}\\u0085]+")
+
+    /** Para o entregador. Quanto cobrar é a casa quem diz: a observação é o que o cliente escreveu, e "PAGO, NÃO COBRAR" também cabe nela. */
+    const val PAGAMENTO_DIVIDIDO = "PAGAMENTO DIVIDIDO. Confirme com a casa quanto cobrar."
 
     /** O pedido para quem prepara: o que fazer, cada troca numa linha e a observação. Sem nome, telefone, endereço nem preço. */
     fun kitchenText(order: OrderWithItems, zone: ZoneId): String {
         val o = order.order
         val header = "*PEDIDO ${o.orderNumber}, ${if (o.isPickup) "RETIRADA" else "ENTREGA"}, ${formatClockTime(o.createdAt, zone).replace(':', 'h')}*"
-        val para = o.previsaoAte?.let { "*PARA ${horaDe(o.previsaoDe, it, zone)}*" }
+        val para = o.previsaoAte?.let { prometido(o.previsaoDe, it, zone) }?.let { (de, ate) -> "*PARA ${if (de == null) ate else "$de A $ate"}*" }
         val items = order.items.map { item ->
             val linha = PedidoCodec.decodeLinha(item.detailsJson)
             val detalhes = linha?.let { l -> preparoDaLinha(l).map { if (it.troca) "*${it.texto}*" else it.texto } } ?: listOf(plain(item.variantLabelSnapshot)).filter { it.isNotEmpty() }
-            (listOf("*${item.quantity}x ${plain(item.productNameSnapshot)}*") + detalhes).joinToString("\n")
+            (listOf("*${item.quantity}x ${plain(nomeEscrito(item))}*") + detalhes).joinToString("\n")
         }
-        val note = noteOf(o.observacao)?.let { "*OBS: $it*" }
+        // Lista de nomes escrita em partes: uma por linha, para a cozinha montar marmita por marmita. Com "• " na frente, "2x Marmita M" escrito
+        // pelo cliente não parece um item do pedido.
+        val partes = o.observacao.split("; ").mapNotNull(::noteOf)
+        val note = if (partes.size >= 3) "*OBS DO CLIENTE:*\n" + partes.joinToString("\n") { "• *$it*" } else noteOf(o.observacao)?.let { "*OBS DO CLIENTE: $it*" }
         return (listOf(listOfNotNull(header, para).joinToString("\n")) + items + listOfNotNull(note)).joinToString("\n\n")
     }
 
-    private fun horaDe(de: Long?, ate: Long, zone: ZoneId): String {
+    /** O começo e o fim do que o robô prometeu, iguais para a cozinha e para o entregador. Sem começo: a promessa é uma hora só. */
+    private fun prometido(de: Long?, ate: Long, zone: ZoneId): Pair<String?, String> {
         val fim = hora(Instant.ofEpochMilli(ate), zone)
-        val comeco = de?.let { hora(Instant.ofEpochMilli(it), zone) }
-        return if (comeco == null || comeco == fim) fim else "$comeco A $fim"
+        return de?.let { hora(Instant.ofEpochMilli(it), zone) }?.takeIf { it != fim } to fim
     }
 
     /** "+55 34 99999-0000". `null`: o WhatsApp não mostrou o número. */
@@ -55,11 +63,13 @@ internal object OrderMessages {
     fun courierText(order: OrderWithItems, withEmojis: Boolean, zone: ZoneId, clienteApagado: Boolean = false): String {
         val o = order.order
         val createdTime = formatClockTime(o.createdAt, zone)
-        val header = if (withEmojis) {
-            "🛵 *ENTREGA — PEDIDO #${o.orderNumber}* ($createdTime)"
-        } else {
-            "*ENTREGA — PEDIDO #${o.orderNumber}* ($createdTime)"
-        }
+        val titulo = (if (withEmojis) "🛵 " else "") + "*ENTREGA — PEDIDO #${o.orderNumber}* (pedido às $createdTime)"
+        val entregar = o.previsaoAte?.let { prometido(o.previsaoDe, it, zone) }?.let { (de, ate) -> "*Entregar:* ${if (de == null) "até $ate" else "$de a $ate"}" }
+        val header = listOfNotNull(titulo, entregar).joinToString("\n")
+
+        // Com a conta dividida, o que levar e conferir sai de cada forma citada no recado; quanto cobrar, só da casa.
+        val divididas = o.formasDivididas
+        val formas = divididas.ifEmpty { setOf(o.paymentMethod) }
 
         val bottleQty = bottleExchangeQty(order.items)
         val bottleWord = if (bottleQty == 1) "casco" else "cascos"
@@ -80,35 +90,37 @@ internal object OrderMessages {
             if (o.isNewCustomer) {
                 add(if (withEmojis) "🆕 *CLIENTE NOVO*" else "*CLIENTE NOVO*")
             }
-            if (o.paymentMethod == PaymentMethod.PIX) {
+            if (PaymentMethod.PIX in formas) {
                 add(
                     if (withEmojis) "🏦 *PIX — CONFERIR NO BANCO ANTES DE SAIR*"
                     else "*PIX — CONFERIR NO BANCO ANTES DE SAIR*",
                 )
             }
-            if (o.paymentMethod == PaymentMethod.CARD) {
+            if (PaymentMethod.CARD in formas) {
                 add(if (withEmojis) "💳 *LEVAR MAQUININHA*" else "*LEVAR MAQUININHA*")
             }
         }
 
-        val customerName = o.customerNameSnapshot.trim().ifEmpty { "Cliente" }
-        val addressText = listOf(o.deliveryAddress.trim(), o.deliveryReference.trim())
+        // Tudo que o cliente escreve sai limpo: uma quebra de linha e um asterisco no endereço fariam um segundo "Cobrar na entrega".
+        val customerName = plain(o.customerNameSnapshot).ifEmpty { "Cliente" }
+        val addressText = listOf(plain(o.deliveryAddress), plain(o.deliveryReference))
             .filter { it.isNotEmpty() }
             .joinToString(", ")
-        val neighborhood = o.neighborhoodName.trim()
+        val neighborhood = plain(o.neighborhoodName)
 
         val deliveryBlock = buildList {
             add("*Cliente:* $customerName")
-            // Portão sem resposta: o entregador liga. Quem apagou os dados não tem o número passado adiante.
-            if (!clienteApagado && !o.isPickup) phoneForCourier(o.customerPhoneSnapshot)?.let { add("*Telefone:* $it (só para esta entrega)") }
-            if (addressText.isNotEmpty()) add("*Endereço:* $addressText")
-            if (neighborhood.isNotEmpty()) add("*Bairro:* $neighborhood")
-            if (o.hasLocationPin) {
-                add(
-                    if (withEmojis) "📍 *Mandou localização — ver na conversa da casa*"
-                    else "*Mandou localização — ver na conversa da casa*",
-                )
+            // Portão sem resposta: o entregador liga. Quem apagou os dados não tem o número passado adiante, e a frase é a mesma de quem nunca o deu.
+            if (!o.isPickup) {
+                val telefone = if (clienteApagado) null else phoneForCourier(o.customerPhoneSnapshot)
+                add("*Telefone:* " + (telefone?.let { "$it (só para esta entrega)" } ?: "não temos. Se precisar, ligue para a casa."))
             }
+            if (addressText.isNotEmpty()) add("*Endereço:* $addressText")
+            // Ele não tem a conversa da casa: o ponto do mapa só chega se a casa encaminhar.
+            if (o.hasLocationPin && !o.isPickup) {
+                add((if (withEmojis) "📍 " else "") + "*O cliente mandou a localização. Se não chegou para você, peça à casa.*")
+            }
+            if (neighborhood.isNotEmpty()) add("*Bairro:* $neighborhood")
         }
 
         val itemsBlock = buildList {
@@ -116,7 +128,8 @@ internal object OrderMessages {
             for (item in order.items) {
                 add(formatCourierItemLine(item))
             }
-            noteOf(o.observacao)?.let { add("*OBS: $it*") }
+            // Negrito só no rótulo: "PAGO, NÃO COBRAR" escrito pelo cliente não pode parecer ordem da casa.
+            noteOf(o.observacao)?.let { add("*O cliente escreveu:* $it") }
         }
 
         val total = AdegaMoney.format(o.totalCents)
@@ -127,7 +140,7 @@ internal object OrderMessages {
             PaymentMethod.CARD -> "*$total* na *maquininha*"
             PaymentMethod.CASH -> if (changeFor != null) "*$total* em *dinheiro*" else "*$total* em *dinheiro* (sem troco)"
         }
-        val paymentBlock = buildList {
+        val paymentBlock = if (divididas.isNotEmpty()) listOf("*Cobrar na entrega:* $PAGAMENTO_DIVIDIDO", "*Total do pedido:* $total") else buildList {
             add("*Cobrar na entrega:* $collectLine")
             if (o.paymentMethod == PaymentMethod.CASH && changeFor != null && changeDue != null) {
                 add(
@@ -168,7 +181,8 @@ internal object OrderMessages {
             "*Seu pedido #${o.orderNumber} saiu para entrega$namePart!*"
         }
 
-        val paymentShort = when (o.paymentMethod) {
+        val dividido = o.formasDivididas.isNotEmpty()
+        val paymentShort = if (dividido) "pagamento dividido" else when (o.paymentMethod) {
             PaymentMethod.PIX -> "Pix"
             PaymentMethod.CARD -> if (o.isPickup) "cartão" else "cartão na entrega"
             PaymentMethod.CASH -> "dinheiro"
@@ -182,7 +196,7 @@ internal object OrderMessages {
             add("*Total:* ${AdegaMoney.format(o.totalCents)} ($paymentShort)")
             val changeFor = o.cashChangeForCents
             val changeDue = o.changeDueCents
-            if (!o.isPickup && o.paymentMethod == PaymentMethod.CASH && changeFor != null && changeDue != null) {
+            if (!dividido && !o.isPickup && o.paymentMethod == PaymentMethod.CASH && changeFor != null && changeDue != null) {
                 add("O entregador leva *${AdegaMoney.format(changeDue)}* de troco (para ${AdegaMoney.format(changeFor)}).")
             }
             if (o.needsBottleExchange && bottleQty > 0) {
@@ -260,11 +274,11 @@ internal object OrderMessages {
 
     private fun formatCourierItemLine(item: OrderItem): String = buildString {
         val product = item.productNameSnapshot.trim()
-        val variant = item.variantLabelSnapshot.trim()
+        val variant = detalheEscrito(item)
         append("• ")
         append(item.quantity)
         append("x ")
-        append(product)
+        append(nomeEscrito(item))
         if (!isRedundantVariant(product, variant)) {
             append(" (")
             append(variant)

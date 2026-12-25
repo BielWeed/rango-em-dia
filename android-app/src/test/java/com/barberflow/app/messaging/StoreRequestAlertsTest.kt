@@ -167,6 +167,21 @@ class StoreRequestAlertsTest : OwnerNoticeHarness() {
         assertEquals(1, shadowOf(manager).allNotifications.size)
     }
 
+    /** Quem pede a casa logo depois de um cancelamento pode cobrar um Pix que nunca caiu: a dona lê isso antes de responder. */
+    @Test fun `a recent cancelled pix tells the owner to look at the bank before giving money back`() = runBlocking {
+        fun cancelado(id: String, numero: Int, forma: String, quando: Long, recado: String = "") =
+            testOrderEntity(id = id, orderNumber = numero, clientId = "client", status = "CANCELLED", createdAt = quando - 60_000L).copy(paymentMethod = forma, cancelledAt = quando, observacao = recado)
+        suspend fun texto(vararg pedidos: com.barberflow.app.adega.data.OrderEntity): String {
+            pedidos.forEach { db.orders().insertOrder(it) }
+            OwnerNoticeDelivery.deliver(context, db, OwnerNotice.StoreRequested(chat, clock)); return requireNotNull(storeRequestPosted()).bigText()
+        }
+        processor().process(batch(chat, event("ask", "loja"))); val comum = requireNotNull(storeRequestPosted()).bigText()
+        assertEquals("em dinheiro não há o que devolver", comum, texto(cancelado("d1", 11, "CASH", clock - 1_000L)))
+        assertEquals("de outro dia já não é assunto", comum, texto(cancelado("v1", 12, "PIX", clock - 3L * 86_400_000L)))
+        assertEquals("O pedido #14 foi cancelado. Antes de devolver, veja no banco se o Pix caiu. $comum", texto(cancelado("p1", 14, "PIX", clock - 1_000L)))
+        assertEquals("Há pedidos cancelados no Pix. Antes de devolver, veja no banco se caiu. $comum", texto(cancelado("p2", 15, "CASH", clock - 500L, "2 no pix e 2 em dinheiro")))
+    }
+
     @Test fun `raising the same conversation twice replaces the first notification`() {
         val alerts = StoreRequestAlerts(context)
         assertTrue(alerts.raise(chat, "Lucas Teste"))

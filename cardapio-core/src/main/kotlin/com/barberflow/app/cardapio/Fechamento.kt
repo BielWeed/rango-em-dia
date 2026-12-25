@@ -76,7 +76,11 @@ data class Pedido(
 )
 
 /** De onde veio a [Pedido.observacaoTrazida]: do último pedido, dele sem caber tudo, ou só desta conversa. */
-enum class ComoVeio { DO_ULTIMO, DO_ULTIMO_CORTADA, DESTA_CONVERSA }
+enum class ComoVeio {
+    DO_ULTIMO, DO_ULTIMO_CORTADA, DESTA_CONVERSA,
+    /** Veio do último e ele já escreveu junto: continua cabendo até [MAX_SAUDE], porque o aviso mandou completar. */
+    COMPLETADA,
+}
 
 data class Visto(val taxaCents: Long, val totalCents: Long)
 
@@ -261,10 +265,12 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         }
         // Troco só existe em dinheiro, e só quando sobra.
         if (q.pagamento != Pagamento.DINHEIRO || q.trocoCents == total) q = q.copy(comTroco = false, trocoCents = null)
-        if (q.comTroco) {
+        if (q.comTroco && !divideAConta(q)) {
             val troco = q.trocoCents
             if (troco != null && troco <= total) ditos += telas.trocoNaoCobre(troco, total)
-            if (troco == null || troco <= total) return pergunta(q.copy(parte = Parte.TROCO, trocoCents = null))
+            // Tirou itens depois de dizer o troco: a sobra cresceu, e a conferência vale de novo.
+            if (troco != null && trocoAlto(troco, total)) ditos += telas.trocoAlto(troco, total)
+            if (troco == null || troco <= total || trocoAlto(troco, total)) return pergunta(q.copy(parte = Parte.TROCO, trocoCents = null))
         }
         val antes = q.visto
         if (antes != null && antes.taxaCents != taxa) ditos += telas.taxaMudou(bairro(q), taxa)
@@ -345,6 +351,9 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (p.parte == Parte.MONTANDO) return ensinaACasa(daMontagem(p, responder(p.montagem, baloes, loja.casa)), ditos)
         if (lerEscolhas(baloes, 1, Limite(1, 1)) == Resposta.Menu) return daMontagem(p, Passo.MenuPrincipal(p.montagem.semPendencia()))
         val escrito = baloes.joinToString(" ").replace(ESPACOS, " ").trim()
+        // "Pix" e logo "dinheiro" é correção, e "aceita pix e cartão?" é pergunta: só vale a frase que divide mesmo.
+        val divisao = formasDitas(escrito, null).takeIf { it.comParte || (it.formas.isNotEmpty() && baloes.size == 1 && !terminaEmPergunta(escrito)) }
+        if (p.parte == Parte.PAGAMENTO && divisao != null) return naoEntendi(p, TextosDaCasa.paraDividir(Pagamento.PIX in divisao.formas && Pagamento.PIX in loja.pagamentos))
         return when (p.parte) {
             Parte.ENDERECO -> when {
                 querRetirar(escrito) -> retirar(p)
@@ -372,7 +381,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                     val fora = if (loja.bairros.any { it.id == OUTRO_BAIRRO }) TelasDoFechamento.BAIRRO_NA_LISTA else TelasDoFechamento.BAIRRO_FORA
                     val semTroco = p.mostrados.indexOf("pagar:DINHEIRO") + 1; val comTroco = p.mostrados.indexOf("pagar:DINHEIRO+troco") + 1
                     val dinheiro = p.parte == Parte.PAGAMENTO && semTroco > 0 && comTroco > 0 && nomeSimples(escrito).let { "dinheiro" in it || "troco" in it }
-                    val recado = p.parte == Parte.RESUMO && pareceRecado(escrito)
+                    val recado = p.parte == Parte.RESUMO && (pareceRecado(escrito) || (divisao != null && !terminaEmPergunta(escrito)))
                     val mudar = p.parte == Parte.RESUMO && mudaOPedido(nomeSimples(escrito), loja.casa.cardapio, p.montagem.carrinho)
                     val fechar = p.parte == Parte.RESUMO && QUER_FECHAR.matches(nomeSimples(escrito))
                     naoEntendi(p, if (mudar) TelasDoFechamento.paraMudarOPedido(p.mostrados.indexOf("itens") + 1)
@@ -638,13 +647,14 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val valor = lerDinheiro(escrito) ?: return naoEntendi(p, TelasDoFechamento.TROCO_RUIM)
         return when {
             valor < total -> naoEntendi(p, telas.trocoNaoCobre(valor, total))
+            trocoAlto(valor, total) -> naoEntendi(p, telas.trocoAlto(valor, total))
             valor == total -> seguir(p.copy(comTroco = false, trocoCents = null))
             else -> seguir(p.copy(trocoCents = valor))
         }
     }
 
     private fun observacao(p: Pedido, escrito: String): Andamento = when {
-        escrito.length > limiteDoRecado(escrito) -> naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
+        escrito.length > if (p.observacao.isEmpty()) limiteDoRecado(escrito) else MAX_SAUDE -> naoCoube(p, escrito)
         escrito == "1" && p.observacao.isNotEmpty() -> seguir(p.comRecado(""))
         nomeSimples(escrito) in SEM_RECADO -> seguir(p)
         // Só a frase que é só isso: "vou buscar meu filho, deixa na portaria" continua sendo recado.
@@ -652,13 +662,23 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         QUER_DESISTIR.matches(nomeSimples(escrito)) -> voltaAoResumo(p) { TelasDoFechamento.PARA_DESISTIR }
         VOU_PAGAR_COM.matches(nomeSimples(escrito)) -> pagarDeOutroJeito(p, nomeSimples(escrito))
         // "Muda o endereço, a de ontem veio fria": sem dizer que não anotou, a queixa sumia calada.
-        MUDA_ENDERECO_OU_PAGAMENTO.containsMatchIn(nomeSimples(escrito)) -> voltaAoResumo(p) { "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${telas.paraMudar(it)}" }
+        // "Muda o pagamento: metade no pix e metade em dinheiro" não se resolve na tela dele, que só tem uma forma por vez.
+        MUDA_ENDERECO_OU_PAGAMENTO.find(nomeSimples(escrito)).let { it != null && !(MUDA_O_PAGAMENTO.containsMatchIn(it.value) && dizComoDivide(p, escrito)) } -> voltaAoResumo(p) { "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${telas.paraMudar(it)}" }
         // A frase do começo copiada aqui não muda o pedido: ele já foi montado, e o recado dela não pode se perder.
         nomeSimples(escrito) != nomeSimples(p.fraseDoComeco) && mudaOPedido(nomeSimples(escrito), loja.casa.cardapio, p.montagem.carrinho) -> voltaAoResumo(p) { "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${TelasDoFechamento.paraMudarOPedido(it.indexOf("itens") + 1)}" }
-        falaDeTroco(p, escrito) -> trocoNaObservacao(p, escrito)
+        falaDeOutroDia(escrito) -> naoEntendi(p, "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${TextosDaCasa.OUTRA_HORA}")
+        // "2 no pix e 2 em dinheiro, troco pra 100": o troco é de uma parte, e a conta sobre o total sairia errada. Vai tudo no recado.
+        falaDeTroco(p, escrito) && !divideAConta(p, escrito) -> trocoNaObservacao(p, escrito)
         escrito.none { it.isLetter() } -> naoEntendi(p, TelasDoFechamento.OBSERVACAO_RUIM)
-        else -> p.somado(escrito)?.let { seguir(p.comRecado(it)) } ?: naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
+        else -> p.somado(escrito)?.let { seguir(p.comRecado(it)).avisandoAHora(escrito) } ?: naoCoube(p, escrito)
     }
+
+    /** Também quando a próxima tela é a do troco: calar seria aceitar a hora. */
+    private fun Andamento.avisandoAHora(escrito: String): Andamento =
+        if (this is Andamento.Falar && falaDeHora(escrito)) copy(fala = fala.copy(avisos = fala.avisos + TextosDaCasa.ANOTEI_SEM_HORA)) else this
+
+    /** O número dito cabe exato: o robô põe "; " entre as partes, e isso já sai da conta. */
+    private fun naoCoube(p: Pedido, escrito: String): Andamento = naoEntendi(p, if (p.observacao.isEmpty()) TelasDoFechamento.RECADO_LONGO else TelasDoFechamento.pedacoNaoCoube(p.cabemMais(escrito)))
 
     /** "Sem troco" e "vou pagar com 100" só são troco para quem paga em dinheiro. */
     private fun falaDeTroco(p: Pedido, escrito: String): Boolean = nomeSimples(escrito).let { dito ->
@@ -674,10 +694,10 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
     /** O troco dito junto de outra coisa. `null`: não dá para separar com certeza, ou o valor não cobre, ou o pedido não é em dinheiro. */
     fun trocoJunto(p: Pedido, escrito: String): Pair<Pedido, String>? {
-        if (p.pagamento != Pagamento.DINHEIRO) return null
+        if (p.pagamento != Pagamento.DINHEIRO || divideAConta(p, escrito)) return null
         val (valor, resto) = separaTroco(escrito) ?: return null
         val total = totalDe(p) ?: return null
-        if (valor != null && valor < total) return null
+        if (valor != null && (valor < total || trocoAlto(valor, total))) return null
         val troca = valor != null && valor != total
         return p.copy(comTroco = troca, trocoCents = valor.takeIf { troca }) to resto
     }
@@ -691,7 +711,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val (valor, resto) = if (nomeSimples(escrito) in SEM_TROCO_ESCRITO) null to "" else separaTroco(escrito) ?: return voltaAoResumo(p) { telas.paraOTroco(it) }
         val total = totalDe(p) ?: return seguir(p, refeita = true)
         if (valor != null && valor < total) return naoEntendi(p, telas.trocoNaoCobre(valor, total))
-        if (resto.isNotEmpty() && nomeSimples(resto) !in SEM_RECADO && p.somado(resto) == null) return naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
+        if (resto.isNotEmpty() && nomeSimples(resto) !in SEM_RECADO && p.somado(resto) == null) return naoCoube(p, resto)
+        // Troco alto demais também entra aqui: [seguir] mostra a conta e abre "Troco para quanto?", com o recado já guardado.
         val troca = valor != null && valor != total
         val q = p.copy(comTroco = troca, trocoCents = valor.takeIf { troca })
         return if (resto.isEmpty()) seguir(q) else observacao(q, resto)
@@ -759,7 +780,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             endereco = if (entrega) p.endereco else null,
             temLocalizacao = entrega && p.temLocalizacao,
             pagamento = p.pagamento!!,
-            trocoCents = p.trocoCents,
+            trocoCents = p.trocoDoPedido,
             observacao = p.observacao,
             conferirIdade = carrinho.any { it.retrato.alcool },
             previsaoDe = de,
@@ -856,6 +877,13 @@ private fun mudaOPedido(dito: String, cardapio: CardapioDaCasa, carrinho: List<L
         SEMPRE_ITEM.any { comida -> resto.firstOrNull() == comida && noCarrinho.any { nome -> nome.any { it.startsWith(comida) } } }
 }
 
+/** A frase dá uma ordem que o recado não cumpre: "quero mais uma marmita", "muda pra pix", "entregar amanhã". Guardada, a cozinha leria e ninguém cobraria. */
+fun daUmaOrdem(p: Pedido, escrito: String, cardapio: CardapioDaCasa): Boolean = nomeSimples(escrito).let { dito ->
+    MUDA_ENDERECO_OU_PAGAMENTO.containsMatchIn(dito) || pedeParaOutroDia(escrito) ||
+        // A ordem pode vir depois: "a de ontem me fez mal, quero mais uma marmita".
+        (dito != nomeSimples(p.fraseDoComeco) && dito.replace(" e ", ", ").split(FIM_DE_TRECHO).any { mudaOPedido(it.trim(), cardapio, p.montagem.carrinho) })
+}
+
 private fun palavras(texto: String): List<String> =
     texto.split(NAO_E_PALAVRA).filter { it.isNotEmpty() }.map { if (it.endsWith("oes")) it.dropLast(3) + "ao" else it.removeSuffix("s") }
 
@@ -891,6 +919,7 @@ private val MUDA_ENDERECO_OU_PAGAMENTO = Regex(
         "|(muda|mudar|troca|trocar) (o pagamento )?(pra|para|no|em) (o )?(pix|cartao|dinheiro))\\b",
 )
 
+private val MUDA_O_PAGAMENTO = Regex("pagamento|pix|cartao|dinheiro")
 private val VOU_PAGAR_COM = Regex("(eu )?(vou pagar|quero pagar|vou passar|pago) (com |no |em )?(o )?(pix|cartao|credito|debito)( por favor)?")
 /** "Vou pagar com 100", "levo 100": só quando a frase é só isso. */
 private val PAGO_COM = Regex(
@@ -898,7 +927,7 @@ private val PAGO_COM = Regex(
     RegexOption.IGNORE_CASE,
 )
 private fun semPontoFinal(escrito: String) = escrito.trim().trimEnd('.', '!', ' ')
-private val FALA_DE_TROCO = Regex("\\btrocos?\\b|^nota de [0-9r]")
+private val FALA_DE_TROCO = Regex("\\btrocos?\\b|^nota de (r\\$ ?)?[0-9]")
 private val SEM_TROCO_ESCRITO = setOf("sem troco", "nao precisa de troco", "nao preciso de troco", "nao quero troco")
 /** "Troco pra 100", "preciso de troco para R$ 100,00", "nota de 50". */
 private const val PEDIDO_DE_TROCO = "(?:(?:(?:é|e) )?(?:(?:preciso|precisa|vou precisar)(?: de)? |(?:manda|mandar|traz|trazer|leva|levar) )?(?:o )?troco (?:para|pra|p/) ?(?:uma )?(?:nota de )?|nota de )" +
@@ -937,14 +966,27 @@ private fun somaRecado(antes: String, novo: String, limite: Int = limiteDoRecado
 }
 
 /** O recado que o cliente escreveu ou apagou: deixa de ser o que veio junto. */
-private fun Pedido.comRecado(recado: String) = copy(observacao = recado, observacaoTrazida = "", comoVeio = ComoVeio.DO_ULTIMO)
+private fun Pedido.comRecado(recado: String) =
+    copy(observacao = recado, observacaoTrazida = "", comoVeio = if (recado.isNotEmpty() && temMaisEspaco) ComoVeio.COMPLETADA else ComoVeio.DO_ULTIMO)
+/** O que veio de "Repetir" ou de uma alergia já pode ter passado de [MAX_RECADO]: ali o limite é o maior. */
+private val Pedido.temMaisEspaco get() = observacao.isNotEmpty() && (observacao == observacaoTrazida || comoVeio == ComoVeio.COMPLETADA || observacao.length > MAX_RECADO)
 
-/** [observacao] com o que ele escreveu agora. O aviso do resumo manda completar a que veio junto, e ela pode já ter quase [MAX_TEXTO] letras. */
+/** [observacao] com o que ele escreveu agora. O aviso do resumo manda completar a que veio junto, e ela pode já ter até [MAX_SAUDE] letras. */
 private fun Pedido.somado(escrito: String): String? =
-    if (observacao.isNotEmpty() && (observacao == observacaoTrazida || observacao.length > MAX_TEXTO)) somaRecado(observacao, escrito, MAX_SAUDE) else somaRecado(observacao, escrito)
+    if (temMaisEspaco) somaRecado(observacao, escrito, MAX_SAUDE) else somaRecado(observacao, escrito)
+
+/** Quantas letras ainda cabem junto do que já está anotado. A conta é a mesma de [somaRecado]. */
+private fun Pedido.cabemMais(escrito: String): Int = when {
+    ALERGIA_INCOMPLETA in observacao -> MAX_SAUDE - ALERGIA_INCOMPLETA.length - 1 - semMarca(observacao).length
+    temMaisEspaco -> MAX_SAUDE - observacao.length
+    else -> limiteDoRecado("$observacao; $escrito") - observacao.length
+} - "; ".length - (escrito.split("; ").size - 1) // Cada quebra de linha dele vira "; ": se mandar em linhas de novo, o número dito ainda cabe.
+
+/** [escrito] entra no recado de [p] sem passar do limite? */
+fun cabeNoRecado(p: Pedido, escrito: String): Boolean = p.somado(escrito) != null
 
 /** Recado que fala de saúde tem mais espaço: cortar alergia é o erro que não se desfaz. */
-private fun limiteDoRecado(texto: String): Int = if (falaDeSaude(texto)) MAX_SAUDE else MAX_TEXTO
+private fun limiteDoRecado(texto: String): Int = if (falaDeSaude(texto)) MAX_SAUDE else MAX_RECADO
 
 /** Alergia dita com todas as letras. [normalizado] já vem sem acento. Frase assim é afirmação mesmo com "?". */
 val ALERGIA_DITA = Regex("\\b(alergi[ac]\\w*|intoleran\\w*|celiac\\w*|anafila\\w*)\\b")
@@ -1032,17 +1074,23 @@ private fun apartaSaude(texto: String, ehDeSaude: (String) -> Boolean): Pair<Str
 private val DEPOIS_DA_PONTUACAO = Regex("(?<=[.,;!?]) ")
 private val CONTINUA = Regex("^(e|a|ao|de|tambem) ")
 
-/** A observação com o balão seguinte. `null`: ele não é parte dela ("sim", "nada", só números, hora marcada). */
+/** A observação com o balão seguinte. `null`: ele não é parte dela ("sim", "nada", só números, outro dia). */
 fun observacaoCom(antes: String, pedaco: String): String? {
     val dito = pedaco.trim().trimEnd('?').trim()
     if (dito.none { it.isLetter() } || dito.lowercase().trimEnd('.', '!').let { it in SIM || it in CONFIRMA } || nomeSimples(dito) in SEM_RECADO) return null
-    // O robô não marca hora: juntar "entrega às 19h" faria a observação inteira ser recusada, e "sem cebola" se perderia.
-    if (falaDeOutraHora(nomeSimples(dito))) return null
+    // Juntar "entregar amanhã" faria a observação inteira ser recusada, e "sem cebola" se perderia. A hora de hoje entra, com o aviso.
+    if (falaDeOutroDia(dito)) return null
     return "$antes, $dito".takeIf { it.length <= limiteDoRecado(it) }
 }
 
-/** Endereço e observação. */
+/** A maior nota é de R$ 200,00: quem recebesse isso ou mais de volta poderia dar uma nota a menos. É dedo a mais, ou golpe no troco. */
+private const val TROCO_DEMAIS = 20_000L
+private fun trocoAlto(valor: Long, total: Long) = valor - total >= TROCO_DEMAIS
+
+/** Endereço. */
 const val MAX_TEXTO: Int = 200
+/** Observação: cabem uns 20 nomes. O que falta até [MAX_SAUDE] fica para uma alergia dita depois. */
+const val MAX_RECADO: Int = 400
 /** Observação que fala de alergia ou restrição. */
 const val MAX_SAUDE: Int = 600
 /** Sem acento, sem enfeite nas pontas e com um espaço só: "  Pão de Açúcar! " e "pao de acucar" são o mesmo nome. */
