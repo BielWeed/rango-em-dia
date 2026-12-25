@@ -536,6 +536,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         return relato.isNotEmpty() && resto.none { deQuemVaiComprar(it, loja) && (!MOTIVO_FRACO.containsMatchIn(it) || '?' in it || FALA_DO_QUE_VENDE.containsMatchIn(comoMarmita(it, loja))) }
     }
 
+    /** Com a casa já chamada: quem recebeu a comida e conta algo toca de novo, reconhecida a queixa ou não. Elogio sozinho não. */
+    internal fun relatoDoEntregue(dito: String, loja: LojaNoTurno): Boolean = recadoDepoisDaEntrega(dito, loja) && !soElogia(dito)
+
     /** "Quero uma marmita, não precisa de troco" é pedido novo. Se ainda sobra troco na mensagem, é o que faltou, e a compra junto não cala isso. */
     private fun compraFalandoDoTroco(dito: String, loja: LojaNoTurno): Boolean {
         val semOTroco = TROCO_DITO_NO_PEDIDO.replace(dito, " ")
@@ -1462,7 +1465,7 @@ private val SEM_RECADO = Regex("\\W*((era )?so isso( mesmo)?|(depois|mais tarde)
 /** O que tem "veio", "achei" ou "tinha" e não é queixa: elogio, preço, troco. Sai da frase antes de procurar a queixa. */
 private val NAO_E_QUEIXA = Regex(
     "\\b(veio|vieram|tinha|achei)( (o|a|os|as|um|uma|tudo|todo|toda|que|comida|marmitas?|pedido|quentinha|pizza|tava|estava|muito|muita|bem|super|tao|mais))*" +
-        " (bo[ma]s?|otim[oa]s?|delicia|delicios[oa]s?|gostos[oa]s?|saboros[oa]s?|maravilh\\w+|perfeit[oa]s?|certinh[oa]s?|cert[oa]|excelente|quentinh[oa]s?|show|top|caprichad[oa]s?|servid[oa]s?|rapid\\w+|legal|sensacional|incrivel)\\b" +
+        " (bo[ma]s?|otim[oa]s?|delicia|delicios[oa]s?|gostos[oa]s?|saboros[oa]s?|maravilh\\w+|perfeit[oa]s?|certinh[oa]s?|cert[oa]|com (muito |todo )?(carinho|amor|capricho)|excelente|quentinh[oa]s?|show|top|caprichad[oa]s?|servid[oa]s?|rapid\\w+|legal|sensacional|incrivel)\\b" +
         "|\\bachei( (que|o|a|frete|taxa|preco|valor|de|entrega|ficou|ta|esta|muito|meio|um|pouco|bem))* (car[oa]s?|barat[oa]s?)\\b" +
         "|\\b(dinheiro|troco|nota|valor)( ja)? (ta|esta|tava) trocad[oa]\\b|\\btinha (como|que)\\b|\\bachei melhor\\b|\\bveio buscar\\b" +
         // Pedido novo contado com "tinha" ou "achei": o que ele achou foi a casa, e o que tinha era do cardápio.
@@ -1630,6 +1633,19 @@ private val ELOGIO_CONTADO = Regex(
 private val ELOGIO_E_MAIS = Regex("\\b(mas|so que|porem|pedi|entregador\\w*|motoboy)\\b")
 private fun elogiaEContaMais(mensagem: String): Boolean =
     ELOGIO_CONTADO.find(mensagem)?.let { ELOGIO_E_MAIS.containsMatchIn(mensagem) || " e " in mensagem.substring(it.range.last + 1) } == true
+private val PALAVRA_DE_ELOGIO = Regex(
+    "\\b(ador|am|gost|aprov|elogi)(ei|amos|ou|aram|ando)\\b|\\b(otim[oa]s?|excelentes?|perfeit[oa]s?|sensaciona\\w+|divin[oa]s?|incrive\\w+|top|show|arrasou|arrasaram|parabens|caprichad\\w+|carinho|quentinh[oa]s?|certinh[oa]s?|direitinho|" +
+        "delici\\w+|gostos\\w+|saboros\\w+|maravilh\\w+|bo[ma]s?(?! (dia|tarde|noite)\\b)|nota (10|dez|mil)|sao demais)\\b",
+)
+/** O que cabe num elogio sem ser relato: "chegou certinho", "a comida estava ótima", "ficou bom". */
+private val DO_ELOGIO = Regex("\\b(cheg(ou|aram)|veio|vieram|receb(i|emos)|ficou|ficaram|foi|estava|tava|comeu|comi|comemos|valeu)\\b")
+/** Junto de um elogio, qualquer destas traz outro assunto. */
+private val MAIS_QUE_ELOGIO = Regex("\\b(nao|nem|nunca|mas|so que|porem|sem|falt\\w*|quer\\w*|precis\\w*|mand[ae]\\w*|lig(a|ar|uem|ou)|pedi|entregador\\w*|motoboy|cade|nada|so)\\b|\\?")
+private fun soElogia(dito: String): Boolean {
+    if (MAIS_QUE_ELOGIO.containsMatchIn(dito) || !(PALAVRA_DE_ELOGIO.containsMatchIn(dito) || ELOGIO_CONTADO.containsMatchIn(dito)) || elogiaEContaMais(dito)) return false
+    val resto = listOf(ELOGIO_CONTADO, PALAVRA_DE_ELOGIO, DO_ELOGIO).fold(dito) { frase, regra -> regra.replace(frase, " ") }
+    return listOf(ALGUEM_FEZ, COMO_ESTA_O_DELE, HORAS_E_NADA).none { it.containsMatchIn(resto) }
+}
 /** Quem escolhe, indica ou pergunta ainda vai comprar. Se foi o entregador, é relato. */
 private val ESCOLHE_OU_INDICA = Regex("\\b((prefer|suger)(iu|iram)|escolh(eu|eram)|resolv(eu|eram)|(indic|recomend|pergunt|lembr)(ou|aram)|fal(ou|aram) (d[aeo]s?|que (voces|vcs)))\\b")
 private val QUEM_ENTREGA = Regex("\\b(entregador\\w*|motoboy|motoqueiro|rapaz|moc[oa]|menin[oa] da entrega|porteir[oa])\\b")
@@ -1863,9 +1879,11 @@ private const val ENTREGUE_RECENTE_MS = 4 * 3_600_000L
  * por causa da comida fala de uma coisa só, e não também de queixa. [entregue]: com a comida já na mão dele, "e o troco?" é dinheiro que faltou.
  */
 internal fun assuntosGraves(normalizado: String, cardapio: CardapioDaCasa? = null, entregue: Boolean = false): List<AssuntoGrave> = buildList {
-    if (falaDeAlergia(normalizado, cardapio)) add(AssuntoGrave.ALERGIA)
     val passouMal = passouMalNaEspera(normalizado)
-    if (passouMal) add(AssuntoGrave.PASSOU_MAL)
+    // "Castanha me dá coceira" é um assunto só, a alergia: dois avisos da mesma frase ensinam a casa a não olhar.
+    val costume = passouMal && contaOCostume(normalizado)
+    if (costume || falaDeAlergia(normalizado, cardapio)) add(AssuntoGrave.ALERGIA)
+    if (passouMal && !costume) add(AssuntoGrave.PASSOU_MAL)
     if ((PEDE_CANCELAR.containsMatchIn(normalizado) && !NAO_CANCELA.containsMatchIn(normalizado)) || naoQuerMais(normalizado) || naoQuerComMaisCoisa(normalizado)) add(AssuntoGrave.CANCELAR)
     // "Devolve meu dinheiro" é dinheiro, e não queixa do pedido.
     val semDevolver = DEVOLVER.replace(normalizado, " ")

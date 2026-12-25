@@ -360,8 +360,9 @@ class OrderTurnRunner(
         val entregue = clientId != null && orders.lastOrderForClient(clientId)?.let { entregueHaPouco(it.order, now) } == true
         // Sem o cardápio a conta é mais larga: só serve para não carregar a casa a cada "ok".
         val largo = assuntosGraves(dito, entregue = entregue)
-        val cardapio = if (largo.isEmpty() || clientId == null) null else restaurante.loja(clientId, now).casa.cardapio
-        return if (cardapio == null) largo else assuntosGraves(dito, cardapio, entregue)
+        val loja = if (clientId == null || (largo.isEmpty() && !(entregue && ehRecado(dito)))) return largo else restaurante.loja(clientId, now)
+        // Quem já recebeu a comida e conta algo é da casa, mesmo que nenhuma regra reconheça do que ele fala.
+        return assuntosGraves(dito, loja.casa.cardapio, entregue).ifEmpty { if (entregue && machine.relatoDoEntregue(dito, loja)) listOf(AssuntoGrave.QUEIXA) else emptyList() }
     }
 
     /**

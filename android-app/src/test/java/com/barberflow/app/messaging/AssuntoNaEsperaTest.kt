@@ -7,6 +7,7 @@ import android.os.Process
 import android.service.notification.NotificationListenerService.Ranking
 import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
+import com.barberflow.app.adega.conversation.ProductionOrderEngine
 import com.barberflow.app.adega.data.ResultadoDaMudanca
 import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.domain.AssuntoGrave
@@ -247,6 +248,42 @@ class AssuntoNaEsperaTest : OwnerNoticeHarness() {
         runBlocking { db.orders().updateOrder(requireNotNull(db.orders().order("p14")).copy(status = OrderStatus.DELIVERED.name, deliveredAt = agora)) }
         assertEquals(1, diz("e o troco?", depois = 4 * min).toques()); assertTrue(titulos().toString(), "Lucas Teste falou de dinheiro" in titulos())
     }
+
+    private fun entregueEsperando(haMinutos: Long) {
+        pedido(14, OrderStatus.DELIVERED, haMinutos = haMinutos + 40)
+        runBlocking { db.orders().updateOrder(requireNotNull(db.orders().order("p14")).copy(deliveredAt = agora - haMinutos * min)) }
+        assertEquals(1, diz("falar com a casa").toques())
+    }
+
+    /** Quem já recebeu e conta algo toca, mesmo que nenhuma regra saiba do que ele fala. Uma vez, e o mesmo assunto só de novo em 30 minutos. */
+    @Test fun `any account of the delivery rings once as a complaint`() {
+        entregueEsperando(60)
+        assertEquals(1, diz("o rapaz deixou no vizinho e ele viajou", depois = 4 * min).toques())
+        val aviso = requireNotNull(naBandeja("Lucas Teste reclamou do pedido")); assertTrue(aviso.bigText(), aviso.bigText().startsWith("Pedido #14. "))
+        assertEquals("o mesmo assunto", 0, diz("a sacola rasgou no caminho", depois = 4 * min).toques())
+        assertEquals("aos 31 min", 1, diz("a sacola rasgou no caminho", depois = 28 * min).toques())
+    }
+
+    @Test fun `accounts that no rule knows ring, praise and a new order do not`() {
+        val relatos = listOf("minha língua tá esquisita", "a sacola rasgou no caminho", "o menino da entrega largou na chuva", "ninguém dormiu aqui em casa", "a comida tava boa mas o suco derramou", "adorei, só que o rapaz bateu no portão", "obrigada, minha sogra achou esquisito")
+        val naoTocam = listOf(
+            "veio com carinho, obrigada", "veio bem quentinha", "a comida estava ótima", "chegou certinho, obrigada", "adorei a marmita", "meu filho comeu a marmita toda", "vocês são demais", "parabéns pelo tempero",
+            "quero outra marmita", "que horas vocês abrem amanhã?", "aceita cartão", "obrigada", "👍", "ok, obrigada",
+        )
+        val erros = mutableListOf<String>()
+        entregueEsperando(60)
+        for (fala in relatos) if (assuntos(fala) != listOf(AssuntoGrave.QUEIXA)) erros += "devia tocar: $fala ${assuntos(fala)}"
+        for (fala in naoTocam) if (assuntos(fala).isNotEmpty()) erros += "não devia: $fala ${assuntos(fala)}"
+        assertEquals(emptyList<String>(), erros)
+        assertEquals("a queixa junto do elogio continua", listOf(AssuntoGrave.QUEIXA), assuntos("veio com carinho, mas faltou a coca"))
+        agora += 4 * 60 * min; for (fala in relatos.take(4)) assertEquals("entregue há 5 h: $fala", emptyList<AssuntoGrave>(), assuntos(fala))
+    }
+
+    @Test fun `with the order still at the house an account no rule knows does not ring`() {
+        chamaPeloTalher(); assertEquals(emptyList<AssuntoGrave>(), assuntos("a sacola rasgou no caminho"))
+    }
+
+    private fun assuntos(fala: String) = runBlocking { ProductionOrderEngine.assuntosGraves(db, "client", fala, MediaKind.TEXT, agora) }
 
     @Test fun `change of a delivery five hours ago does not ring`() {
         pedido(14, OrderStatus.DELIVERED, haMinutos = 6 * 60)

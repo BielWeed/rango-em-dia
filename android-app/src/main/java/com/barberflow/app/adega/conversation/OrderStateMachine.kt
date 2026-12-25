@@ -16,6 +16,7 @@ import com.barberflow.app.adega.domain.ProductVariant
 import com.barberflow.app.adega.domain.ResultadoDaGravacao
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.cardapio.LojaNoTurno
 import com.barberflow.app.conversation.paginateMenuItems
 import com.barberflow.app.messaging.FUTURE_GENERATION_TOLERANCE_MS
 import com.barberflow.app.messaging.MediaKind
@@ -45,6 +46,9 @@ class OrderStateMachine(
     private val newOrderKey: () -> String = { UUID.randomUUID().toString() },
 ) {
     private val restaurante = ConversaDoRestaurante(newOrderKey)
+
+    /** Ver [ConversaDoRestaurante.relatoDoEntregue]. */
+    internal fun relatoDoEntregue(dito: String, loja: LojaNoTurno): Boolean = restaurante.relatoDoEntregue(dito, loja)
 
     fun handle(
         state: OrderConversationState,

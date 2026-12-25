@@ -7,6 +7,7 @@ import com.barberflow.app.adega.domain.AssuntoGrave.DINHEIRO
 import com.barberflow.app.adega.domain.AssuntoGrave.PASSOU_MAL
 import com.barberflow.app.adega.domain.AssuntoGrave.QUEIXA
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** O que, na espera, toca o celular da casa. O resto do texto não toca. */
@@ -34,6 +35,8 @@ class AssuntosGravesTest {
         assertEquals(listOf(PASSOU_MAL, CANCELAR), de("quero cancelar 1 marmita, passei mal"))
         // Reação é passar mal além de alergia: quem já disse "sou alérgica" tem de tocar de novo.
         assertEquals(listOf(ALERGIA, PASSOU_MAL), de("tive uma reação alérgica"))
+        for (fala in listOf("castanha me dá coceira", "Meu filho fica todo empolado com amendoim", "ovo me dá bolinhas na pele", "sou alérgica a camarão, me dá falta de ar")) assertEquals("costume é um aviso só: $fala", listOf(ALERGIA), de(fala))
+        for (fala in listOf("minha garganta tá coçando, foi a castanha", "não consigo respirar, sou alérgica a camarão")) assertTrue(fala, PASSOU_MAL in de(fala))
         assertEquals("o que a comida causou", listOf(ALERGIA, PASSOU_MAL), de("meu rosto inchou depois que comi"))
         assertEquals(listOf(QUEIXA, DINHEIRO), de("veio errado, devolve meu dinheiro"))
     }
