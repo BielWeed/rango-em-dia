@@ -26,7 +26,7 @@ class DuvidasTest {
             "aceita cartao alelo?", "passa cartao refeicao?", "posso pagar no vr?", "aceita vr?", "aceita va?", "aceita vale refeicao?", "aceita vale-refeicao?",
             "voces aceitam vale-alimentacao", "aceita cartao alimentacao?", "aceita sodexo ou pluxee?", "vr passa ai?", "aceita pix ou alelo?", "da pra pagar com alelo?",
             "aceita ticket?", "aceita cartao ticket restaurante?", "passa ben?", "aceita cartao ben?", "aceita vale?", "pode pagar no flash?", "aceita cartao flash?", "aceita caju?",
-            "posso pagar com o caju?", "aceita cartao caju?", "ticket voces aceitam?", "aceita credito, debito e vr?", "aceita pix, cartao ou ticket?", "voces trabalham com vale refeicao?", "aceita pix, cartao, caju?",
+            "aceita pix dinheiro vale?", "voces aceitam cartao e dinheiro vale?", "posso pagar com o caju?", "aceita cartao caju?", "ticket voces aceitam?", "aceita credito, debito e vr?", "aceita pix, cartao ou ticket?", "voces trabalham com vale refeicao?", "aceita pix, cartao, caju?",
         )) assertEquals(d, vale, respostaDaCasa(d, loja))
         assertEquals("nem com o cadastro vazio", vale, respostaDaCasa("aceita vr?", loja.copy(pagamentos = emptySet())))
     }
@@ -46,9 +46,32 @@ class DuvidasTest {
         for (d in listOf(
             "vale a pena a g?", "quero suco de caju", "pode va sem cebola", "ben", "aqui e o ben", "o ben vai pagar no pix", "suco de caju, aceita cartao?", "tem suco de caju? aceita cartao?",
             "quero um suco de caju e pagar no cartao", "pagar no pix vale a pena?", "no cartao vale o mesmo preco?", "pode pagar, va com calma", "qual o valor?", "vale", "ticket", "pago quando o ben chegar",
-            "aceita cartao?", "tem pix?", "va la", "rua vale do sol, 10", "aceito um caju", "passa um caju", "pago no pix, caju mesmo", "vou no pix vale?", "dinheiro vale",
+            "aceita cartao?", "tem pix?", "va la", "rua vale do sol, 10", "aceito um caju", "passa um caju", "pago no pix, caju mesmo", "vou no pix vale?", "pago no dinheiro vale?", "dinheiro vale", "aceita pix vale o mesmo preco?",
         )) assertFalse(d, vale in respostaDaCasa(d, loja).orEmpty())
         for (d in listOf("aceita cartao?", "suco de caju, aceita cartao?", "tem suco de caju? aceita cartao?", "pagar no pix vale a pena?", "o ben vai pagar no pix")) assertEquals(d, "Aceitamos Pix, cartão e dinheiro.", respostaDaCasa(d, loja))
+    }
+
+    private val depois = "Sobre pagar depois, mande *falar com a casa*."
+
+    /** Fiado e conta da firma: "Aceitamos dinheiro" e "o pedido é para hoje" respondem outra coisa. */
+    @Test fun pagarDepoisQuemSabeEACasa() {
+        for (d in listOf(
+            "vende fiado?", "faz fiado?", "bota na conta", "poe na conta da firma", "marca ai na minha conta", "anota na conta pra mim", "pode por na conta?", "e na conta da empresa", "posso pagar no fim do mes?",
+            "a firma paga so no final do mes, pode?", "posso pagar depois?", "posso pagar amanha?", "da pra pagar dia 5?", "posso pagar na sexta?", "pago semana que vem, pode ser?", "sexta eu te pago", "amanha eu acerto com voces",
+            "posso pagar no pix amanha?", "posso pagar no cartao dia 10?", "depois eu pago, pode?", "posso pagar mais tarde?", "pagar depois de amanha, pode?",
+        )) {
+            assertTrue(d, falaDePagarDepois(d)); assertEquals(d, depois, respostaDaCasa(d, loja)); assertFalse(d, falaDeOutraHora(d, loja)); assertTrue(d, dizAlgoDoMenu(d)); assertFalse(d, respondidaPorInteiro(d, loja))
+        }
+        val taxa = respostaDaCasa("qual a taxa de entrega?", loja)!!; assertEquals("a outra pergunta também é respondida", "$depois\n$taxa", respostaDaCasa("vende fiado? e qual a taxa de entrega?", loja))
+    }
+
+    @Test fun pagarNaHoraNaoEPagarDepois() {
+        for (d in listOf(
+            "posso pagar depois que chegar?", "posso pagar na entrega?", "qual a conta para o pix?", "qual a conta da empresa pra fazer o pix?", "posso pagar no cartao?", "pago depois da entrega", "quero pra amanha e pago no pix",
+            "ja paguei", "vou pagar no pix", "poe mais uma coca na conta", "fecha a conta", "quanto deu a conta?", "voces entregam ate o fim do mes?", "pagar a segunda marmita no pix", "pago no pix, chega depois de que horas?", "marca o endereco",
+            "e depois?", "sexta voces abrem?", "metade no pix e metade em dinheiro", "depois de pagar quanto demora?",
+        )) assertFalse(d, falaDePagarDepois(d))
+        assertEquals("Aceitamos Pix, cartão e dinheiro.", respostaDaCasa("posso pagar no cartao?", loja)); assertTrue(falaDeOutraHora("quero pra amanha e pago sexta", loja))
     }
 
     /** Com o pedido na casa, quem responde sobre vale é ela, como antes. */

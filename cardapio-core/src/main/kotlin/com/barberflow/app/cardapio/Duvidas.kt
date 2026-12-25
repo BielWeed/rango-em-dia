@@ -153,6 +153,8 @@ private const val VALE_COMUM = "(va(?! (sem|com|la|direto|ate|buscar|entregar)\\
  * para um texto repetido mil vezes não prender o robô.
  */
 private val VALE_JUNTO_DE_PAGAR = listOf(
+    // "Vou no pix, vale?" quer dizer "combinado?". Depois de "aceita", é mais um da lista: "aceita pix dinheiro vale?".
+    Regex("\\baceita(m|r|ndo)?( (o|a|no|na|em|com|e|ou|voces|voce|vcs|vc|tambem|ai|$MEIO_DE_PAGAR)|, ($MEIO_DE_PAGAR)){0,12} vale(?! (a|o|as|os|mais|muito|quanto|pra|para|presente|compras?|desconto|gas)\\b)\\b"),
     Regex(
         "\\b(aceita(m|r|ndo)?|pag(o|a|ar|amos|am|ando|amentos?)|pass(a|o|ar|am|amos)|$MEIO_DE_PAGAR)" +
             "( (o|a|os|as|no|na|nos|nas|com|de|do|da|em|e|ou|pelo|pela|por|voces|voce|vcs|vc|tambem|ai|so|meu|vale)|,? ($MEIO_DE_PAGAR)){0,12} $VALE_COMUM\\b",
@@ -207,7 +209,9 @@ fun pedidoEmFrase(dito: String, loja: LojaNoTurno): Boolean =
         ((PEDIR_TALVEZ.containsMatchIn(dito) && citaOCardapio(dito, loja)) || (dizQuantos(dito, loja) && !NAO_E_COMPRA.containsMatchIn(dito)))
 
 /** Falou de hora ou de outro dia ao pedir. "Troco para 100" e "Rua 12, 340" não são hora. */
-fun falaDeOutraHora(dito: String, loja: LojaNoTurno? = null): Boolean = OUTRA_HORA.containsMatchIn(dito) && !falaDeHorario(dito, loja)
+fun falaDeOutraHora(dito: String, loja: LojaNoTurno? = null): Boolean = OUTRA_HORA.containsMatchIn(dito) && !falaDeHorario(dito, loja) &&
+    // "Posso pagar amanhã?" não pede a entrega para amanhã.
+    (!falaDePagarDepois(dito) || falaDeOutroDia(dito))
 
 /** Pergunta de hora da casa. O nome do prato ou da categoria ("Esfirras abertas") sai da frase antes. */
 private fun falaDeHorario(dito: String, loja: LojaNoTurno?): Boolean {
@@ -391,7 +395,7 @@ fun assuntoDaCasa(dito: String, loja: LojaNoTurno): Boolean =
     ASSUNTO_DA_CASA.containsMatchIn(dito) && !PEDIR_CLARO.containsMatchIn(dito) && !citaOCardapio(dito, loja)
 
 /** Fala de pedir, pagar, entregar, horário ou de chamar alguém: vale responder mesmo com o menu ainda saindo. */
-fun dizAlgoDoMenu(dito: String): Boolean = falaDeVale(dito) ||
+fun dizAlgoDoMenu(dito: String): Boolean = falaDeVale(dito) || falaDePagarDepois(dito) ||
     (listOf(PEDIR_CLARO, PEDIR_TALVEZ, PEDE_REPETIR, PESSOA, ASSUNTO_DA_CASA, PAGAMENTO, ENTREGA, ONDE, HORARIO, OUTRA_HORA) + PROMOCOES).any { it.containsMatchIn(dito) } || falaDeMudanca(dito)
 
 /**
@@ -528,7 +532,8 @@ internal fun citado(dito: String, nome: String): Boolean {
  * fica e até que horas. O que a casa não cadastrou não se inventa: `null`.
  */
 fun respostaDaCasa(dito: String, loja: LojaNoTurno, recebimento: Recebimento? = null, comPromocao: Boolean = true): String? = listOfNotNull(
-    if (falaDeVale(dito)) TextosDaCasa.VALE else if (PAGAMENTO.containsMatchIn(dito)) pagamentos(loja) else null,
+    if (falaDeVale(dito)) TextosDaCasa.VALE else null,
+    if (falaDePagarDepois(dito)) TextosDaCasa.PAGAR_DEPOIS else if (!falaDeVale(dito) && PAGAMENTO.containsMatchIn(dito)) pagamentos(loja) else null,
     if (ENTREGA.containsMatchIn(dito)) entrega(dito, loja, recebimento) else null,
     if (ONDE.containsMatchIn(dito) && !pedeParaRetirar(dito, loja)) onde(dito, loja) else null,
     if (falaDeHorario(dito, loja)) respostaDeHorario(dito, loja) else null,

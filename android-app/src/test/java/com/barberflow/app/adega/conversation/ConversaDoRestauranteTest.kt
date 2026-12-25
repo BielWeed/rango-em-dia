@@ -513,6 +513,18 @@ class ConversaDoRestauranteTest {
         }
     }
 
+    /** Em qualquer tela a resposta é a mesma, sem prometer nada, e a pergunta de agora volta. Na observação, a frase é o próprio recado. */
+    @Test fun pagarDepoisRespondeEmQualquerTela() {
+        val depois = "Sobre pagar depois, mande *falar com a casa*."
+        fun pagando() = naEntrega().diz("1", "1", "Rua das Flores, 120", "1").also { assertEquals(it.fala, Parte.PAGAMENTO, it.s.pedido.parte) }
+        for (fala in listOf("vende fiado?", "bota na conta da firma", "posso pagar sexta?", "pago no cartão dia 5", "posso pagar no fim do mês?")) for ((tela, abre) in listOf("menu" to { Papo("12:00").diz("oi") }, "pagamento" to ::pagando, "resumo" to { noResumoDaEntrega() })) {
+            val p = abre(); val antes = p.s.pedido.pagamento; p.diz(fala); val onde = "$tela, $fala: ${p.fala}"
+            assertTrue(onde, depois in p.fala!!); assertFalse(onde, "Aceitamos" in p.fala!!); assertFalse(onde, TextosDaCasa.OUTRA_HORA in p.fala!!); assertFalse(onde, "Não entendi" in p.fala!!)
+            assertEquals(onde, antes, p.s.pedido.pagamento)
+        }
+        val recado = noResumoDaEntrega().diz("2", "a firma paga no fim do mês"); assertEquals("a firma paga no fim do mês", recado.s.pedido.observacao); assertFalse(recado.fala, depois in recado.fala!!)
+    }
+
     @Test fun trocoNaObservacaoNaoEhRespondidoComOutraCoisa() {
         fun emDinheiro() = naEntrega().diz("1", "1", "Rua das Flores, 120", "1", "3", "2").also { assertEquals(it.fala, Parte.OBSERVACAO, it.s.pedido.parte) }
         val p = emDinheiro().diz("troco pra 200")

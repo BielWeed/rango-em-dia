@@ -9,17 +9,17 @@ private val HORA_DITA = Regex(
 private val DIAS_SO_DIAS = setOf("sabado", "domingo")
 /** "A segunda marmita" é ordem, e "na segunda" é dia. */
 private val DIAS_QUE_CONTAM = setOf("segunda", "terca", "quarta", "quinta", "sexta")
-private val DEPOIS_DO_DIA = setOf("feira", "as", "ao", "a", "de", "por", "ate", "meio", "depois", "antes", "cedo", "que")
+private val DEPOIS_DO_DIA = setOf("feira", "as", "ao", "a", "de", "por", "ate", "meio", "depois", "antes", "cedo", "que", "eu", "vou", "te")
 private val ARTIGO = setOf("a", "as", "uma", "da", "cada")
 private val PARA = setOf("para", "pra", "pro")
 /** "Amanhã" sozinho, ou só com a parte do dia. */
 private val SO_O_DIA = setOf("so", "e", "eh", "depois", "de", "amanha", "cedo", "manha", "a", "tarde", "noite", "no", "na", "almoco", "ao", "meio", "dia")
 private const val PERTO = 6
 
-private fun ehEntregar(p: String) = p.startsWith("entreg") || p.startsWith("cheg") || p.startsWith("mand") || p.startsWith("traz") || p.startsWith("trag")
+internal fun ehEntregar(p: String) = p.startsWith("entreg") || p.startsWith("cheg") || p.startsWith("mand") || p.startsWith("traz") || p.startsWith("trag")
 private fun ehPagar(p: String) = p.startsWith("pag") || p.startsWith("acert") || p.startsWith("deposit") || p.startsWith("transf")
 
-private fun trechosDe(escrito: String): List<List<String>> =
+internal fun trechosDe(escrito: String): List<List<String>> =
     FIM_DO_TRECHO.split(semHifen(nomeSimples(escrito))).map { t -> t.split(' ').filter(String::isNotEmpty) }.filter { it.isNotEmpty() }
 
 /** O que está mais perto da palavra [i] é entregar, e não pagar? "Entregar no portão a firma paga amanhã" fala do pagamento. */
@@ -46,13 +46,15 @@ fun falaDeOutroDia(escrito: String): Boolean {
     if (trechos.any { t -> t.indices.any { t[it] == "amanha" && ehODaEntrega(t, it) } }) return true
     if (!falaDeHora(escrito) || trechos.any { "hoje" in it }) return false
     return trechos.any { t ->
-        t.indices.any { i ->
-            val depois = t.getOrNull(i + 1)
-            val dia = t[i] in DIAS_SO_DIAS || (t[i] in DIAS_QUE_CONTAM && t.getOrNull(i - 1) !in ARTIGO && (depois == null || depois in DEPOIS_DO_DIA || depois[0].isDigit())) ||
-                (t[i] == "dia" && t.getOrNull(i - 1) != "meio" && depois?.toIntOrNull() in 1..31)
-            dia && ehODaEntrega(t, i)
-        }
+        t.indices.any { i -> ehDiaMarcado(t, i) && ehODaEntrega(t, i) }
     }
+}
+
+/** "Sexta", "na segunda", "dia 28". */
+internal fun ehDiaMarcado(t: List<String>, i: Int): Boolean {
+    val depois = t.getOrNull(i + 1)
+    return t[i] in DIAS_SO_DIAS || (t[i] in DIAS_QUE_CONTAM && t.getOrNull(i - 1) !in ARTIGO && (depois == null || depois in DEPOIS_DO_DIA || depois[0].isDigit())) ||
+        (t[i] == "dia" && t.getOrNull(i - 1) != "meio" && depois?.toIntOrNull() in 1..31)
 }
 
 /**
