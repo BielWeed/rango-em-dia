@@ -86,6 +86,9 @@ object TextosDaCasa {
     /** O robô nunca promete nem nega desconto: quem sabe é a casa. */
     const val PROMOCAO = "Sobre promoção e desconto, mande *falar com a casa*."
 
+    /** O cadastro não diz se a casa aceita vale: "Aceitamos cartão" para quem perguntou do Alelo é um sim que ninguém deu. */
+    const val VALE = "Sobre vale-refeição, mande *falar com a casa*."
+
     fun cancelado(numero: Int) = "O pedido #$numero foi cancelado."
 
     /** Vai no recado da recusa e no "Meu pedido" de quem teve um Pix cancelado. */

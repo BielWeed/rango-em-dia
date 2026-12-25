@@ -142,6 +142,29 @@ private fun semDispensa(dito: String, loja: LojaNoTurno): String? {
 }
 
 private val PAGAMENTO = Regex("\\b(cartao|cartoes|credito|debito|pix|dinheiro|troco|pagamentos?|como (eu )?pag\\w+|posso pagar)\\b")
+
+/** Vale-refeição pelo nome: estas palavras não têm outro sentido na conversa. */
+private val VALE_PELO_NOME = Regex("\\b(alelo|sodexo|pluxee|vr|vale ?(refeicao|alimentacao)|cart(ao|oes) (de )?(refeicao|alimentacao))\\b")
+private const val MEIO_DE_PAGAR = "cartao|cartoes|credito|debito|pix|dinheiro"
+/** "Pode vá sem cebola", "vale a pena" e "vale o mesmo preço" não são o nome do vale. */
+private const val VALE_COMUM = "(va(?! (sem|com|la|direto|ate|buscar|entregar)\\b)|vale(?! (a|o|as|os|mais|muito|quanto|pra|para|presente|compras?|desconto|gas)\\b)|(?<!do )ben|ticket|flash|caju)"
+/**
+ * As que são conversa comum ("vá", "vale", "suco de caju", o nome Ben) só contam coladas em pagar, aceitar, passar ou cartão. O teto de 12 é
+ * para um texto repetido mil vezes não prender o robô.
+ */
+private val VALE_JUNTO_DE_PAGAR = listOf(
+    Regex(
+        "\\b(aceita(m|r|ndo)?|pag(o|a|ar|amos|am|ando|amentos?)|pass(a|o|ar|am|amos)|$MEIO_DE_PAGAR)" +
+            "( (o|a|os|as|no|na|nos|nas|com|de|do|da|em|e|ou|pelo|pela|por|voces|voce|vcs|vc|tambem|ai|so|meu|vale)|,? ($MEIO_DE_PAGAR)){0,12} $VALE_COMUM\\b",
+    ),
+    Regex("\\baceita(m|r|ndo)?( (o|a|no|na|em|com|e|ou|voces|voce|vcs|vc|tambem|ai|$MEIO_DE_PAGAR)|, ($MEIO_DE_PAGAR)){0,12}, (va|ticket|flash|caju)\\b"),
+    // "Ticket vocês aceitam?" pergunta do ticket; "suco de caju, aceita cartão?", do cartão.
+    Regex("(?<!\\bde )\\b(va|vale|ticket|flash|caju)( (restaurante|voces|voce|vcs|vc|tambem|ai)){0,12},? (aceita(m|r|ndo)?|passa)\\b(?! ((o|a|no|em) )?($MEIO_DE_PAGAR)\\b)"),
+)
+
+/** Fala de vale-refeição? O cadastro só tem Pix, cartão e dinheiro, e quem sabe do vale é a casa. */
+fun falaDeVale(dito: String): Boolean = semHifen(dito).let { d -> VALE_PELO_NOME.containsMatchIn(d) || VALE_JUNTO_DE_PAGAR.any { it.containsMatchIn(d) } }
+
 private val ENTREGA = Regex("\\b(taxas?|frete|entreg\\w+|bairros?|(pedido|valor) minimo|quanto tempo|demora\\w*)\\b")
 private val ONDE = Regex("\\b(onde (voces |vcs |vc |que )?(fica\\w*|e|sao)|(qual|passa) (e )?o endereco|endereco de voces|retira\\w*|buscar)\\b")
 private val HORARIO = Regex("\\b(que horas|horarios?|abert[oa]s?|fecham|fechad[oa]s|abre|abrem|(vao|vai|vamos|vcs|voces|ces|cs) (\\w+ )?abrir(?! (o |a )?port)|funciona\\w*)\\b")
@@ -368,7 +391,7 @@ fun assuntoDaCasa(dito: String, loja: LojaNoTurno): Boolean =
     ASSUNTO_DA_CASA.containsMatchIn(dito) && !PEDIR_CLARO.containsMatchIn(dito) && !citaOCardapio(dito, loja)
 
 /** Fala de pedir, pagar, entregar, horário ou de chamar alguém: vale responder mesmo com o menu ainda saindo. */
-fun dizAlgoDoMenu(dito: String): Boolean =
+fun dizAlgoDoMenu(dito: String): Boolean = falaDeVale(dito) ||
     (listOf(PEDIR_CLARO, PEDIR_TALVEZ, PEDE_REPETIR, PESSOA, ASSUNTO_DA_CASA, PAGAMENTO, ENTREGA, ONDE, HORARIO, OUTRA_HORA) + PROMOCOES).any { it.containsMatchIn(dito) } || falaDeMudanca(dito)
 
 /**
@@ -505,7 +528,7 @@ internal fun citado(dito: String, nome: String): Boolean {
  * fica e até que horas. O que a casa não cadastrou não se inventa: `null`.
  */
 fun respostaDaCasa(dito: String, loja: LojaNoTurno, recebimento: Recebimento? = null, comPromocao: Boolean = true): String? = listOfNotNull(
-    if (PAGAMENTO.containsMatchIn(dito)) pagamentos(loja) else null,
+    if (falaDeVale(dito)) TextosDaCasa.VALE else if (PAGAMENTO.containsMatchIn(dito)) pagamentos(loja) else null,
     if (ENTREGA.containsMatchIn(dito)) entrega(dito, loja, recebimento) else null,
     if (ONDE.containsMatchIn(dito) && !pedeParaRetirar(dito, loja)) onde(dito, loja) else null,
     if (falaDeHorario(dito, loja)) respostaDeHorario(dito, loja) else null,

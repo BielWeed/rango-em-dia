@@ -2224,6 +2224,43 @@ class RestauranteWhatsAppTest {
         private const val DB_NAME: String = "restaurante-wa.db"
     }
 
+    private val vale = "Sobre vale-refeição, mande *falar com a casa*."
+
+    /** O robô não sabe se a casa aceita vale, e "Aceitamos cartão" soaria como um sim. A pergunta em que a pessoa estava volta junto. */
+    @Test
+    fun `meal voucher question never gets a yes and keeps the order where it was`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        suspend fun conta(fala: String, traz: String) {
+            assertEquals(fala, SendResult.Sent, say(fala)); val r = fake.sent.last().second
+            assertTrue("$fala: $r", vale in r && traz in r); assertFalse("$fala: $r", "Aceitamos" in r)
+        }
+        conta("Aceita VR?", "1 Fazer pedido"); conta("aceita cartão alelo?", "1 Fazer pedido")
+        assertEquals(SendResult.Sent, say("aceita cartão?")); assertTrue(fake.sent.last().second, "Aceitamos Pix, cartão e dinheiro." in fake.sent.last().second && vale !in fake.sent.last().second)
+        assertEquals(SendResult.Sent, say("1")); conta("aceita va?", "Feijoada completa")
+        assertEquals(SendResult.Sent, say("1")); val carrinho = pedido().montagem.carrinho
+        assertEquals(SendResult.Sent, say("1")); conta("passa cartão refeição?", "Centro"); assertEquals(Parte.BAIRRO, pedido().parte)
+        assertEquals(SendResult.Sent, say("1")); conta("aceita vale-refeição?", "Rua, número"); assertEquals(Parte.ENDERECO, pedido().parte); assertEquals("não virou a rua", "", pedido().endereco.orEmpty())
+        for (fala in listOf("Rua das Flores, 120, portão azul", "1")) assertEquals(SendResult.Sent, say(fala))
+        // Na hora de pagar ele responde sem o "?": "cartão alelo" não é a opção Cartão.
+        for (fala in listOf("posso pagar no VR?", "cartão alelo", "vale refeição")) { conta(fala, "Pix"); assertEquals(fala, Parte.PAGAMENTO, pedido().parte) }
+        assertEquals(SendResult.Sent, say("4")); assertEquals(Parte.TROCO, pedido().parte)
+        conta("aceita alelo?", "Troco para quanto"); assertEquals(Parte.TROCO, pedido().parte)
+        assertEquals("o carrinho continua igual", carrinho, pedido().montagem.carrinho); assertTrue(allOrders().isEmpty())
+        assertNull("a casa não foi chamada", bindings.get(chat)?.attentionReason)
+    }
+
+    @Test
+    fun `meal voucher question at the summary keeps the summary and after the order still goes to the house`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachSummary()
+        for (fala in listOf("aceita vr?", "quero pagar no vr")) {
+            assertEquals(SendResult.Sent, say(fala)); val r = fake.sent.last().second
+            assertTrue(r, vale in r && "Seu pedido continua como está no resumo." in r && "R$ 40,00" in r); assertFalse(r, "Aceitamos" in r)
+        }
+        assertEquals(SendResult.Sent, say("1")); assertEquals(1, allOrders().size)
+        say("aceita vr?"); val depois = fake.sent.last().second
+        assertTrue(depois, "Avisei a casa" in depois); assertFalse(depois, vale in depois)
+    }
+
     private val aindaNao = "Seu pedido ainda não foi enviado. Como passou um tempo, confira e mande *1* de novo."
 
     /** Quem foi buscar a carteira e voltou logo fecha com um toque só. */
