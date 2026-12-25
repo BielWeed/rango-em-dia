@@ -1713,9 +1713,11 @@ private val JUNTO_DO_VOTO = (
     ).split(' ').toSet()
 private val RETRIBUI = Regex("\\bigualmente\\b|\\b(pra|para) (voces?|vcs?) tambem\\b")
 private val A_QUEM = Regex("(,|\\be\\b|\\b(pra|para|a) (voces?|vcs?|todos|todas)( tambem)?\\b|\\b(voces?|vcs?)\\b|\\b((a|pra|para|toda|sua|da) )*(familia|equipe)( toda)?\\b|\\btodos\\b)")
+/** O voto e as pessoas a quem ele vai: "feliz natal pra vocês e toda a família". */
+private val VOTO_A_ALGUEM = Regex("(${VOTO.pattern})(\\W*${A_QUEM.pattern})*")
 internal fun semVotos(normalizado: String): String {
     if (!VOTO.containsMatchIn(normalizado)) return normalizado
-    val resto = Regex("(${VOTO.pattern})(\\W*${A_QUEM.pattern})*").replace(normalizado, " ").replace(Regex("\\s+"), " ").trim().trimStart { !it.isLetterOrDigit() }
+    val resto = VOTO_A_ALGUEM.replace(normalizado, " ").replace(Regex("\\s+"), " ").trim().trimStart { !it.isLetterOrDigit() }
     return resto.ifEmpty { normalizado }
 }
 /** Só votos, com ou sem agradecimento junto. */

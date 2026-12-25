@@ -17,7 +17,7 @@ import java.util.regex.Pattern
  * Regra nova entra sozinha, sem ninguém lembrar de cadastrar:
  * - as guardadas em campo (também dentro de lista, conjunto, mapa e par) são achadas nas classes compiladas;
  * - as escritas dentro de função são lidas no código-fonte;
- * - ficam de fora só as montadas na hora com o nome de um item ou com outra regra ([FORA_NO_MAXIMO]). O limite não deixa a lista crescer calada.
+ * - ficam de fora só as montadas na hora com um nome do cardápio, uma a uma em [NA_HORA]. A que não está lá derruba o teste pelo nome.
  *
  * O que ele NÃO prova: o celular usa outro motor de regras (ICU), e o do computador escapa sozinho de alguns casos.
  */
@@ -28,6 +28,16 @@ class NenhumaRegraTravaTest {
         var erro: Throwable? = null
         Thread(null, { erro = runCatching { confere() }.exceptionOrNull() }, "regras", 1L shl 29).apply { start(); join() }
         erro?.let { throw it }
+    }
+
+    /** A regra montada na função logo abaixo de um campo passava por ele, e ninguém a media. */
+    @Test fun `a rule built inside a function is never taken for the field above it`() {
+        val codigo = "private val CAMPO = Regex(\"a\" + OUTRA)\nprivate fun semUmDestes(nome: String) = Regex(nome)\n\n" +
+            "fun String.semDois(nome: String): String {\n    val dito = replace(Regex(nome), \"\")\n    return dito.replace(Regex(\"$\" + nome), \"\")\n}\n"
+        val lida = regrasDoTexto("Casa.kt", codigo, setOf("CAMPO"))
+        assertEquals(mapOf("Casa.kt semUmDestes" to 2, "Casa.kt semDois" to 5, "Casa.kt semDois 2" to 6), lida.naHora)
+        assertEquals(4, lida.lidas)
+        assertEquals("o campo que ninguém achou nas classes também aparece", "Casa.kt CAMPO", regrasDoTexto("Casa.kt", codigo, emptySet()).naHora.keys.first())
     }
 
     private fun confere() {
@@ -46,7 +56,8 @@ class NenhumaRegraTravaTest {
             listOf("FechamentoKt.TROCO_NO_FIM", "ConversaDoRestauranteKt.NAO_CHEGOU").all { it in guardadas },
         )
         assertTrue("leu menos regras no código do que existem: $resumo", lidas >= LIDAS_NO_MINIMO)
-        assertTrue("regra montada dentro de função não é conferida aqui: guarde num campo. $resumo\n${fora.joinToString("\n")}", fora.size <= FORA_NO_MAXIMO)
+        assertEquals("regra montada dentro de função não é medida aqui: guarde num campo ou, se leva nome do cardápio, ponha em NA_HORA (o número é a linha)", emptyMap<String, Int>(), fora - NA_HORA.keys)
+        assertEquals("saiu do código: tire de NA_HORA", emptySet<String>(), NA_HORA.keys - fora.keys)
         assertTrue("classe com regra que não abre fora do celular: $resumo", naoCarregaram.size <= SEM_ABRIR_NO_MAXIMO)
 
         val travadas = (guardadas + escritas).mapNotNull { (nome, regra) -> trava(nome, regra) }
@@ -159,29 +170,43 @@ class NenhumaRegraTravaTest {
 
     // ---------- as escritas dentro de função ----------
 
+    /** [porExtenso]: a regra inteira, pelo lugar em que está. [naHora]: a que é montada com outra coisa e nenhum campo guarda, pela função, e a linha. */
+    private class RegrasDoTexto(val porExtenso: Map<String, String>, val naHora: Map<String, Int>, val lidas: Int)
+
+    private fun regrasDoTexto(arquivo: String, texto: String, campos: Set<String>): RegrasDoTexto {
+        val escritas = TreeMap<String, String>()
+        val naHora = LinkedHashMap<String, Int>()
+        val achados = COMECO_DE_REGRA.findAll(texto).toList()
+        for (achado in achados) {
+            val antes = texto.substring(0, achado.range.first)
+            val linha = antes.count { it == '\n' } + 1
+            val regra = porExtenso(texto, achado.range.last + 1)
+            if (regra != null) { escritas["$arquivo:$linha:${achado.range.first}"] = regra; continue }
+            val campo = DECLARACAO.findAll(antes).lastOrNull()
+            val funcao = FUNCAO.findAll(antes).lastOrNull()
+            // Montada com outras, mas guardada num campo: já foi achada na classe. Com uma função no meio, ela é da função.
+            if (campo?.groupValues?.get(1) in campos && (funcao == null || funcao.range.first < campo!!.range.first)) continue
+            val nome = "$arquivo ${(funcao ?: campo)?.groupValues?.get(1)}"
+            val qual = naHora.keys.count { it == nome || it.substringBeforeLast(' ') == nome } + 1
+            naHora[if (qual == 1) nome else "$nome $qual"] = linha
+        }
+        return RegrasDoTexto(escritas, naHora, achados.size)
+    }
+
     /** O que o código-fonte escreve por extenso e nenhum campo guarda, e o que não dá para ler: a regra montada na hora. */
-    private fun regrasDoFonte(guardadas: Map<String, Pattern>): Triple<Map<String, Pattern>, List<String>, Int> {
+    private fun regrasDoFonte(guardadas: Map<String, Pattern>): Triple<Map<String, Pattern>, Map<String, Int>, Int> {
         val conhecidas = guardadas.values.mapTo(HashSet()) { it.pattern() }
         val campos = guardadas.keys.mapTo(HashSet()) { it.substringAfter('.').substringBefore('.').substringBefore('[') }
         val escritas = TreeMap<String, Pattern>()
-        val fora = mutableListOf<String>()
+        val fora = LinkedHashMap<String, Int>()
         var lidas = 0
         val projeto = listOf(File(".."), File(".")).first { File(it, "cardapio-core/src/main").isDirectory }
         val fontes = listOf("cardapio-core/src/main", "android-app/src/main").flatMap { File(projeto, it).walk().filter { f -> f.extension == "kt" }.toList() }
         for (fonte in fontes) {
-            val texto = fonte.readText().replace("\r\n", "\n")
-            for (achado in COMECO_DE_REGRA.findAll(texto)) {
-                val antes = texto.substring(0, achado.range.first)
-                val onde = "${fonte.name}:${antes.count { it == '\n' } + 1}"
-                val regra = porExtenso(texto, achado.range.last + 1)
-                lidas++
-                when {
-                    regra != null -> if (regra !in conhecidas) escritas["$onde:${achado.range.first}"] = Pattern.compile(regra)
-                    // Montada com outras, mas guardada num campo: já foi achada na classe.
-                    DECLARACAO.findAll(antes).lastOrNull()?.groupValues?.get(1) in campos -> Unit
-                    else -> fora += onde
-                }
-            }
+            val lida = regrasDoTexto(fonte.name, fonte.readText().replace("\r\n", "\n"), campos)
+            lida.porExtenso.filterValues { it !in conhecidas }.forEach { (onde, regra) -> escritas[onde] = Pattern.compile(regra) }
+            fora += lida.naHora
+            lidas += lida.lidas
         }
         return Triple(escritas, fora, lidas)
     }
@@ -221,10 +246,26 @@ class NenhumaRegraTravaTest {
         val OUTROS = listOf("oi ", "1-", "1.", "1,", "a, ", "sim ", "e ", "de ", "um ", "2 x ", " \n", "!\n", ". ", "- ", "r$ 1 ")
         val COMECO_DE_REGRA = Regex("(?<!\\w)(?:Regex|Pattern\\.compile)\\(")
         val DECLARACAO = Regex("(?m)^ *(?:[a-z]+ )*va[lr] (\\w+)")
+        val FUNCAO = Regex("\\bfun (?:<[^>]*> )?(?:[\\w.<>?]+\\.)?(\\w+)\\(")
 
-        const val GUARDADAS_NO_MINIMO = 300
-        const val LIDAS_NO_MINIMO = 300
-        const val FORA_NO_MAXIMO = 10
+        /** As que ninguém mede: arquivo, função e, da segunda em diante, qual é na função. Todas levam um nome que só a casa sabe. */
+        val NA_HORA = mapOf(
+            "Duvidas.kt semNomes" to "cada nome do cardápio sai da frase",
+            "Duvidas.kt dizQuantos" to "a quantidade antes de cada prato pedido",
+            "Duvidas.kt corrigeOPrato" to "\"era\" antes do prato da casa",
+            "Duvidas.kt corrigeOPrato 2" to "\"era\" depois do prato da casa",
+            "Duvidas.kt cobraOuNegaOPrato" to "\"e cadê\" o prato da casa",
+            "Duvidas.kt cobraOuNegaOPrato 2" to "\"não é\" o prato da casa",
+            "Duvidas.kt cobraOuNegaOPrato 3" to "o prato da casa \"não é\"",
+            "Duvidas.kt tem" to "o nome escrito junto ou separado",
+            "RecadoDoPedido.kt comoMarmita" to "o prato da casa vira marmita ou lanche",
+            "RecadoDoPedido.kt semUmDestes" to "os nomes da casa saem da frase",
+            "ConversaDoRestaurante.kt semPratos" to "o nome que parece queixa sai da frase",
+            "ConversaDoRestaurante.kt simples" to "em comoComida: o prato da casa vira comida",
+        )
+
+        const val GUARDADAS_NO_MINIMO = 370
+        const val LIDAS_NO_MINIMO = 390
         const val SEM_ABRIR_NO_MAXIMO = 0
     }
 }
