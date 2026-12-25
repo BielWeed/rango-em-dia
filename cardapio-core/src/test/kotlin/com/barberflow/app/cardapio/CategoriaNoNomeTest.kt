@@ -157,4 +157,23 @@ class CategoriaNoNomeTest {
         }
         assertTrue(linhasDoCarrinho(listOf(linha)).single().endsWith("R$ 891,00"))
     }
+
+    /** Quem repete lê as duas "Carne" separadas, em "Igual à última vez?" e na primeira pergunta quando ela não vale mais. */
+    @Test fun oRepetirDizDeQualCategoriaEhCadaUm() {
+        val linhas = listOf("pc", "ec").map { montarLinha(casa().vende(it), "c", Escolhas())!! }
+        val igual = Fechando(casa()).also { it.habitual = Habitual(Recebimento.RETIRADA, Pagamento.PIX) }.repete(linhas); assertEquals(Parte.IGUAL, igual.parte)
+        assertTrue(igual.texto, "*Igual à última vez?*\n1x Carne (Pastéis)\n1x Carne (Esfirras)\n" in igual.texto)
+        val nova = Fechando(casa()).repete(linhas); assertEquals(Parte.RECEBER, nova.parte)
+        assertTrue(nova.texto, "pedido:*\n1x Carne (Pastéis)\n1x Carne (Esfirras)\n\n" in nova.texto)
+    }
+
+    /** Sobrando pouco espaço, o nome e a categoria encolhem juntos: nada estoura e a linha não some. */
+    @Test fun linhaMuitoCurtaNaoEstoura() {
+        val base = montarLinha(casa(categoria = "Pastéis assados especiais da casa inteira").vende("pc"), "c", Escolhas())!!
+        for (nome in listOf("Carne", "Carne seca com catupiry e cebola roxa caramelizada".padEnd(90, 'x'))) for (n in listOf(1, 30)) for (teto in 300..3_000 step 7) {
+            val linhas = List(n) { base.copy(quantidade = 99, retrato = base.retrato.copy(nome = nome, categoria = "Pastéis assados especiais da casa inteira")) }
+            val saem = linhasDoResumo(linhas, teto); assertEquals(n, saem.size)
+            assertTrue("$n linhas em $teto: ${saem.sumOf { it.length + 1 }}", saem.sumOf { it.length + 1 } <= teto); assertTrue(saem.all { it.startsWith("99x C") })
+        }
+    }
 }

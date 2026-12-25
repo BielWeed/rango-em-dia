@@ -11,8 +11,8 @@ import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.conferirParaGravar
 import com.barberflow.app.cardapio.detalheDaLinha
 
-/** O último pedido do cliente. [perdidas]: nomes das linhas gravadas que não abrem mais. */
-data class UltimoPedido(val linhas: List<LinhaDoCarrinho>, val perdidas: List<String>, val habitual: Habitual?)
+/** O último pedido do cliente. [perdidas]: nomes das linhas gravadas que não abrem mais. [observacao]: só o que o cliente escreveu. */
+data class UltimoPedido(val linhas: List<LinhaDoCarrinho>, val perdidas: List<String>, val habitual: Habitual?, val observacao: String = "")
 
 /** A casa, o cardápio e os pedidos do restaurante, do jeito que a conversa precisa. */
 interface LojaRepository {
@@ -155,5 +155,7 @@ fun OrderWithItems.comoUltimo(): UltimoPedido {
             order.recebimento, pagamento, comTroco = order.cashChangeForCents != null,
             bairroId = if (entrega) order.neighborhoodId else null, endereco = if (entrega && !order.hasLocationPin) order.deliveryAddress.takeIf { it.isNotBlank() } else null,
         ),
+        // Só o cliente escreve aqui hoje. O que a casa vier a anotar no pedido não é dele, e tem de ficar fora desta linha.
+        observacao = order.observacao,
     )
 }

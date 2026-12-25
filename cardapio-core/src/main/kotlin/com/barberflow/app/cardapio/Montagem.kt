@@ -79,6 +79,8 @@ data class EmConferencia(
     val idadeAntes: Boolean?,
     val atual: LinhaDoCarrinho? = null,
     val mudancas: List<Mudanca> = emptyList(),
+    /** A observação do último pedido, quando [repetindo]. Só entra no pedido novo com as linhas: desistir no meio não traz nada. */
+    val observacao: String = "",
 )
 
 sealed interface Mudanca {
@@ -137,8 +139,8 @@ sealed interface Passo {
     data class NadaAVenda(override val montagem: Montagem, val avisos: List<String> = emptyList()) : Passo
     /** Pausada ou fechada na mão: o carrinho fica como está. */
     data class CasaParada(override val montagem: Montagem) : Passo
-    /** Conferência terminada. Sem [mudancas], pode gravar; com elas, precisa de um resumo novo e de outro "1". */
-    data class Conferido(override val montagem: Montagem, val mudancas: List<Mudanca>, val repetindo: Boolean) : Passo
+    /** Conferência terminada. Sem [mudancas], pode gravar; com elas, precisa de um resumo novo e de outro "1". [observacao]: ver [EmConferencia]. */
+    data class Conferido(override val montagem: Montagem, val mudancas: List<Mudanca>, val repetindo: Boolean, val observacao: String = "") : Passo
 }
 
 /** "Fazer pedido": o carrinho guardado, se houver, ou o cardápio. */
@@ -158,10 +160,10 @@ fun reconferir(m: Montagem, casa: CasaNoTurno): Passo {
 
 /**
  * O último pedido com o cardápio e os preços de hoje. É um pedido novo: troca o carrinho e pergunta a idade de novo.
- * [perdidas]: nomes das linhas gravadas que não abriram mais. O cliente fica sabendo que elas saíram.
+ * [perdidas]: nomes das linhas gravadas que não abriram mais. O cliente fica sabendo que elas saíram. [observacao]: ver [EmConferencia].
  */
-fun repetir(linhas: List<LinhaDoCarrinho>, m: Montagem, casa: CasaNoTurno, perdidas: List<String> = emptyList()): Passo =
-    Motor(casa).conferir(m.semPendencia(), linhas.take(MAX_LINHAS), repetindo = true, jaSabe = perdidas.map { Mudanca.Saiu(it) })
+fun repetir(linhas: List<LinhaDoCarrinho>, m: Montagem, casa: CasaNoTurno, perdidas: List<String> = emptyList(), observacao: String = ""): Passo =
+    Motor(casa).conferir(m.semPendencia(), linhas.take(MAX_LINHAS), repetindo = true, jaSabe = perdidas.map { Mudanca.Saiu(it) }, observacao = observacao)
 
 /** O carrinho inteiro, com avisos do fechamento (pedido mínimo, o que mudou no pedido repetido). */
 internal fun mostrarCarrinho(m: Montagem, casa: CasaNoTurno, avisos: List<String>): Passo = Motor(casa).verCarrinho(m, avisos = avisos, refeita = true)
@@ -932,8 +934,8 @@ internal class Motor(private val casa: CasaNoTurno) {
 
     // ---- Conferência
 
-    fun conferir(m: Montagem, linhas: List<LinhaDoCarrinho>, repetindo: Boolean, jaSabe: List<Mudanca> = emptyList()): Passo {
-        val k = EmConferencia(linhas, originais = m.carrinho, repetindo = repetindo, idadeAntes = m.maiorDeIdade, mudancas = jaSabe)
+    fun conferir(m: Montagem, linhas: List<LinhaDoCarrinho>, repetindo: Boolean, jaSabe: List<Mudanca> = emptyList(), observacao: String = ""): Passo {
+        val k = EmConferencia(linhas, originais = m.carrinho, repetindo = repetindo, idadeAntes = m.maiorDeIdade, mudancas = jaSabe, observacao = observacao)
         return prosseguir(m.copy(maiorDeIdade = if (repetindo) null else m.maiorDeIdade, carrinho = emptyList(), conferencia = k), jaSabe.map(Avisos::mudanca))
     }
 
@@ -1049,7 +1051,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         val sairam = if (volta) (k.originais - fica.carrinho.toSet()).map { Mudanca.SoMaior(it.retrato.nomeEscrito) } else emptyList()
         val pronta = fica.copy(conferencia = null).semPendencia()
         if (m.carrinho.isEmpty()) return abrir(pronta, (avisos + (k.mudancas + sairam).map(Avisos::mudanca)).distinct(), refeita = true)
-        return Passo.Conferido(pronta.copy(tela = Tela.CARRINHO), k.mudancas, k.repetindo)
+        return Passo.Conferido(pronta.copy(tela = Tela.CARRINHO), k.mudancas, k.repetindo, k.observacao)
     }
 }
 

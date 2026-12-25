@@ -22,18 +22,18 @@ internal class AvisoDeOlhar(context: Context) {
     private val context: Context = context.applicationContext ?: context
 
     /** Devolve `true` só se o aviso saiu. Nunca lança. */
-    fun avisar(conversationId: String, nome: String, motivo: AttentionReason, silencioso: Boolean, pedido: Int? = null, saiu: Boolean = false): Boolean = try {
+    fun avisar(conversationId: String, nome: String, motivo: AttentionReason, silencioso: Boolean, pedido: Int? = null, saiu: Boolean = false, escrito: Boolean = false): Boolean = try {
         StoreRequestAlerts(context).ensureChannel()
         val manager = context.getSystemService(NotificationManager::class.java)
         val pode = manager != null && RobotAlerts.canPost(context) && !RobotAlerts.isChannelBlocked(context, StoreRequestAlerts.CHANNEL_ID)
-        if (pode) manager?.notify(conversationId, idDe(motivo), montar(conversationId, nome, motivo, silencioso, pedido, saiu))
+        if (pode) manager?.notify(conversationId, idDe(motivo), montar(conversationId, nome, motivo, silencioso, pedido, saiu, escrito))
         pode
     } catch (error: Exception) {
         Log.w(TAG, "aviso de conversa para olhar não saiu: ${error.javaClass.simpleName}")
         false
     }
 
-    private fun montar(conversationId: String, nome: String, motivo: AttentionReason, silencioso: Boolean, pedido: Int?, saiu: Boolean): Notification {
+    private fun montar(conversationId: String, nome: String, motivo: AttentionReason, silencioso: Boolean, pedido: Int?, saiu: Boolean, escrito: Boolean): Notification {
         val quem = nome.trim().takeUnless { StoreRequestAlerts.isPlaceholderName(it) } ?: "Um cliente"
         val aba = if (motivo == AttentionReason.PIX_RECEIPT || pedido != null) MainTab.PEDIDOS else MainTab.CLIENTES
         val abrir = PendingIntent.getActivity(
@@ -46,9 +46,9 @@ internal class AvisoDeOlhar(context: Context) {
             .setSmallIcon(R.drawable.ic_stat_robo).setContentTitle(TITULO_PUBLICO).build()
         return NotificationCompat.Builder(context, StoreRequestAlerts.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_robo)
-            .setContentTitle(titulo(quem, motivo, saiu))
-            .setContentText(texto(motivo, pedido, saiu))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(texto(motivo, pedido, saiu)))
+            .setContentTitle(titulo(quem, motivo, escrito))
+            .setContentText(texto(motivo, pedido, saiu, escrito))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(texto(motivo, pedido, saiu, escrito)))
             .setContentIntent(abrir)
             .setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -69,18 +69,27 @@ internal class AvisoDeOlhar(context: Context) {
         private fun idDe(motivo: AttentionReason) = when (motivo) { AttentionReason.HUMAN -> RECADO_ID; AttentionReason.PIX_RECEIPT -> PIX_ID; else -> NOTIFICATION_ID }
         const val TITULO_PUBLICO = "Um cliente precisa da casa"
 
-        /** [saiu]: o pedido no Pix já está na rua ou pronto, e a foto pode ser da comida. */
-        fun titulo(quem: String, motivo: AttentionReason, saiu: Boolean = false): String = when (motivo) {
-            AttentionReason.PIX_RECEIPT -> if (saiu) "$quem mandou uma imagem" else "$quem mandou a imagem do Pix"
+        /** [escrito]: ele disse que pagou. Senão chegou uma foto, que o robô não vê: pode ser o comprovante. */
+        fun titulo(quem: String, motivo: AttentionReason, escrito: Boolean = false): String = when (motivo) {
+            AttentionReason.PIX_RECEIPT -> if (escrito) "$quem avisou do Pix" else "$quem mandou uma imagem"
             AttentionReason.LOOP -> "O robô não entendeu $quem"
             AttentionReason.QUOTA -> "$quem ficou sem resposta"
             AttentionReason.HUMAN -> "$quem quis falar com a casa"
             else -> "$quem mandou algo que o robô não lê"
         }
 
-        fun texto(motivo: AttentionReason, pedido: Int? = null, saiu: Boolean = false): String = when (motivo) {
-            AttentionReason.HUMAN -> (if (pedido != null) "O último pedido é o #$pedido. " else "") + "Leia a conversa no WhatsApp: o robô já voltou a atender."
-            AttentionReason.PIX_RECEIPT -> if (saiu) "Abra a conversa: pode ser o comprovante do Pix" + (pedido?.let { " do pedido #$it." } ?: ".") else (if (pedido != null) "Pedido #$pedido: confira" else "Confira") + " no banco se o dinheiro caiu antes de liberar."
+        /** [saiu]: o pedido no Pix já está na rua ou pronto, e não há mais o que liberar. */
+        fun texto(motivo: AttentionReason, pedido: Int? = null, saiu: Boolean = false, escrito: Boolean = false): String = when (motivo) {
+            // Só quem voltou da espera teve o robô parado. O recado junto de outra compra não para nada.
+            AttentionReason.HUMAN -> (if (pedido != null) "O último pedido é o #$pedido. " else "") + "Leia a conversa no WhatsApp: o robô " + (if (escrito) "continua atendendo." else "já voltou a atender.")
+            AttentionReason.PIX_RECEIPT -> pedido?.let { " do pedido #$it" }.orEmpty().let { dele ->
+                when {
+                    escrito && saiu -> "Confira no banco se o Pix$dele caiu."
+                    escrito -> (if (pedido != null) "Pedido #$pedido: confira" else "Confira") + " no banco se o dinheiro caiu antes de liberar."
+                    saiu -> "Abra a conversa: pode ser o comprovante do Pix$dele."
+                    else -> "Pode ser o comprovante do Pix$dele. Confira no banco se o dinheiro caiu antes de liberar."
+                }
+            }
             AttentionReason.LOOP -> "Ele parou de responder nessa conversa. Responda no WhatsApp e, quando terminar, devolva ao robô na tela Clientes."
             AttentionReason.QUOTA -> "Foram muitas mensagens seguidas, e o robô parou nessa conversa. Responda no WhatsApp e, quando terminar, devolva ao robô na tela Clientes."
             else -> "Pode ser áudio, foto ou localização. Abra a conversa no WhatsApp. O robô continua atendendo."

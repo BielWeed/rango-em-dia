@@ -737,8 +737,10 @@ class ConversaDoRestauranteTest {
                 val com = abre().diz("cadê?", fala); val sem = abre().diz("oi", fala)
                 assertEquals("$caso $fala", sem.fala, com.fala); assertEquals("$caso $fala", sem.s.step, com.s.step)
             }
-            // Sem o convite logo antes, "sim" no menu fica como sempre foi.
-            for (p in listOf(abre().diz("oi", "sim"), abre().diz("cadê?", "0", "sim"))) assertEquals(caso, OrderStep.MAIN_MENU, p.s.step)
+            // Sem o convite logo antes, "sim" no menu não é do Pix cancelado. Com outro pedido aberto, a casa lê o que o robô não entende.
+            for (p in listOf(abre().diz("oi", "sim"), abre().diz("cadê?", "0", "sim"))) {
+                if (caso == "nada aberto") assertEquals(caso, OrderStep.MAIN_MENU, p.s.step) else assertEquals(caso, TextosDaCasa.recado(15), p.fala)
+            }
             val gravada = abre().diz("cadê?"); gravada.s = OrderStateCodec.decode(OrderStateCodec.encode(gravada.s)) { "outra" }
             chamouACasa("$caso, depois de gravada", gravada.diz("sim"))
         }
@@ -747,7 +749,7 @@ class ConversaDoRestauranteTest {
         // O recado de recusa acabou de sair e a conversa está no começo, com o outro pedido aberto.
         fun recusado(haMinutos: Long) = depoisDoPedido().apply { abertos = outro; pixCancelado = canceladoPelaCasa(haMinutos = haMinutos).cancelado; s = OrderConversationState(orderKey = "k0") }
         for (fala in sim + chaves) chamouACasa("no começo: $fala", recusado(10).diz(fala))
-        assertEquals("passadas 2 horas", OrderStep.MAIN_MENU, recusado(121).diz("sim").s.step)
+        assertEquals("passadas 2 horas", TextosDaCasa.recado(15), recusado(121).diz("sim").fala)
         // Montando outro pedido, só a chave é resposta certa: "sim" pode ser da pergunta de agora, e o CEP é da rua.
         fun montando() = naEntrega().apply { cancelado = pix.copy(cancelledAt = MEIO_DIA + 6_000_000L); pixCancelado = cancelado }
         for (fala in chaves) { val p = montando().diz("meu pedido", fala); chamouACasa("montando: $fala", p); assertTrue(fala, p.s.pedido.montagem.carrinho.isNotEmpty()) }
@@ -1011,8 +1013,9 @@ class ConversaDoRestauranteTest {
             chamouACasa("menu: $fala", noMenuComPedido().diz(fala))
             chamouACasa("completo: $fala", noMenuComPedido().apply { s = s.copy(step = OrderStep.COMPLETE) }.diz(fala))
         }
-        // Falar com o menu, ou "errei" sem dizer o quê, não para o robô.
-        for (fala in listOf("1 por favor", "pode ser o 1", "bom dia pessoal", "errei")) {
+        chamouACasa("errei", noMenuComPedido().diz("errei"))
+        // Falar com o menu não para o robô.
+        for (fala in listOf("1 por favor", "pode ser o 1", "bom dia pessoal")) {
             assertTrue(fala, noMenuComPedido().diz(fala).d.effects.isEmpty())
         }
 
@@ -1273,9 +1276,9 @@ class ConversaDoRestauranteTest {
         )) {
             val p = aberto(passo, hora).diz(fala); assertEquals("$passo $hora $fala", TextosDaCasa.PESSOA, p.fala); chamouACasa("$passo $hora $fala", p)
         }
-        for (fala in listOf("achei caro o frete", "meu dinheiro tá trocado", "quero mais uma marmita")) {
-            assertTrue(fala, aberto(OrderStep.MAIN_MENU).diz(fala).d.effects.isEmpty())
-        }
+        assertTrue(aberto(OrderStep.MAIN_MENU).diz("quero mais uma marmita").d.effects.isEmpty())
+        // Não é queixa, mas o robô também não respondeu: a casa lê.
+        for (fala in listOf("achei caro o frete", "meu dinheiro tá trocado")) chamouACasa(fala, aberto(OrderStep.MAIN_MENU).diz(fala))
         // Com o pedido na casa, "quero outra" é recado dele, como antes: ela ainda pode acrescentar. Não é a queixa.
         val outra = aberto(OrderStep.MAIN_MENU).diz("veio muito boa, quero outra")
         assertEquals(TextosDaCasa.recado(14), outra.fala); chamouACasa("veio muito boa, quero outra", outra)
@@ -1344,8 +1347,8 @@ class ConversaDoRestauranteTest {
         )) {
             val p = aberto(passo, hora).diz(fala); assertEquals("$passo $hora $fala", TextosDaCasa.recado(14), p.fala); chamouACasa("$passo $hora $fala", p)
         }
-        // Trocar por outra coisa continua como estava, e com outro pedido em montagem nada muda.
-        assertTrue(aberto(OrderStep.MAIN_MENU).diz("não quero mais a marmita, quero a pizza").d.effects.isEmpty())
+        // Trocar por outra coisa também é com a casa. Com outro pedido em montagem, nada muda.
+        chamouACasa("troca", aberto(OrderStep.MAIN_MENU).diz("não quero mais a marmita, quero a pizza"))
         val montando = naEntrega().apply { abertos = depoisDoPedido().abertos }.diz("não quero mais pq demorou")
         assertTrue(montando.d.effects.isEmpty()); assertTrue(montando.s.pedido.montagem.carrinho.isNotEmpty())
         // Com a resposta anterior ainda saindo, o coordenador não pode engolir.
@@ -1662,9 +1665,12 @@ class ConversaDoRestauranteTest {
         // "E minha marmita?" no prazo pergunta do pedido. Entregue ou atrasado, é quem não recebeu.
         for (passo in passosComPedidoFeito) {
             chamouACasa("entregue $passo", recemEntregue(passo).diz("e minha marmita?")); chamouACasa("atrasado $passo", comPromessa(passo, "11:50").diz("e minha marmita?"))
+            // O x-bacon da hamburgueria vale o mesmo que a marmita.
+            fun xBacon(ate: String) = comPromessa(passo, ate).apply { cardapio = SampleRestaurante.cardapio("hamburguer") }.diz("e meu x-bacon?")
+            chamouACasa("x-bacon atrasado $passo", xBacon("11:50")); assertTrue(xBacon("12:30").fala!!.startsWith("*Pedido #14*"))
             val p = comPromessa(passo, "12:30").diz("e minha marmita?"); assertTrue(p.fala, p.fala!!.startsWith("*Pedido #14*\nEm preparo.\nPrevisão: ") && p.d.effects.isEmpty())
         }
-        for (passo in passosComPedidoFeito) for ((casa, fala) in listOf("hamburguer" to "e meu x-bacon?", "pizza" to "pizza de calabresa fria", "japonesa" to "temaki estragado")) chamouACasa("$passo $fala", depoisDoPedido().apply { cardapio = SampleRestaurante.cardapio(casa); s = s.copy(step = passo) }.diz(fala))
+        for (passo in passosComPedidoFeito) for ((casa, fala) in listOf("pizza" to "pizza de calabresa fria", "japonesa" to "temaki estragado")) chamouACasa("$passo $fala", depoisDoPedido().apply { cardapio = SampleRestaurante.cardapio(casa); s = s.copy(step = passo) }.diz(fala))
         for (fala in listOf("veio estragada, quero outra", "a marmita de ontem me fez mal, quero 2 marmitas", "passei mal com a marmita", "comi a marmita, passei mal")) chamouACasa(fala, Papo("12:00").diz("oi", fala))
     }
 
@@ -2145,12 +2151,14 @@ class ConversaDoRestauranteTest {
     @Test fun quemEstaComprandoComPedidoAtrasadoContinuaComORobo() {
         for (fala in listOf(
             "oi", "boa tarde", "bom dia pessoal", "oi, tudo bem?", "boa tarde quero uma marmita", "quero uma marmita", "uma marmita", "duas marmitas", "marmita", "bebidas", "quero pedir", "quero fazer outro pedido", "quero fazer meu pedido", "gostaria de fazer um pedido",
-            "o mesmo de sempre", "tem coca?", "tem feijoada hoje?", "ainda tem marmita?", "vocês têm sobremesa?", "o que tem hoje?", "o que vem na marmita?", "qual o cardápio de hoje?", "quais os sabores?", "meu pedido é uma marmita", "anota meu pedido", "me vê uma marmita", "manda uma marmita",
-            "quanto custa a marmita?", "qual o valor da grande?", "vocês entregam no centro?", "aceita cartão?", "que horas abre?", "vocês fazem marmita fitness?", "tem promoção?", "serve quantas pessoas?", "vem talher?", "x salada", "o que dá pra comer?", "obrigado, bom trabalho", "vocês entregam hoje?", "vai entregar no centro?", "pedido", "1", "2", "frango grelhado", "coca cola", "10 mini coxinhas", "boa noite, quentinha, obrigada", "uma pizza grande", "duas quentinhas pra já",
+            "o mesmo de sempre", "tem coca?", "tem feijoada hoje?", "ainda tem marmita?", "vocês têm sobremesa?", "o que tem hoje?", "o que vem na marmita?", "qual o cardápio de hoje?", "quais os sabores?", "anota meu pedido", "me vê uma marmita", "manda uma marmita",
+            "quanto custa a marmita?", "qual o valor da grande?", "vocês entregam no centro?", "aceita cartão?", "que horas abre?", "vocês fazem marmita fitness?", "serve quantas pessoas?", "x salada", "o que dá pra comer?", "obrigado, bom trabalho", "vocês entregam hoje?", "vai entregar no centro?", "pedido", "1", "2", "coca cola", "10 mini coxinhas", "boa noite, quentinha, obrigada", "uma pizza grande", "duas quentinhas pra já",
         )) {
             val p = comPromessa(OrderStep.START, "11:50").diz(fala)
             assertTrue("$fala: ${p.fala}", p.d.effects.isEmpty() && p.s.step != OrderStep.HANDOFF && p.fala != null)
         }
+        // Podem ser do pedido que já existe: na dúvida, a casa lê.
+        for (fala in listOf("vem talher?", "tem promoção?", "meu pedido é uma marmita", "frango grelhado")) chamouACasa(fala, comPromessa(OrderStep.START, "11:50").diz(fala))
     }
 
     @Test fun avisoDeFechadaComPedidoAtrasadoOuCarrinhoComecado() {

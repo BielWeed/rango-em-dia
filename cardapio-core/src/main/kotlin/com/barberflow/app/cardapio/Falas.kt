@@ -20,6 +20,8 @@ data class Fala(
     val montando: List<String> = emptyList(),
     /** Uma linha logo abaixo do título, e a primeira a sair se a mensagem não couber. */
     val lembrete: String? = null,
+    /** Em cima do título. Não é aviso: vem toda vez que a tela volta, não segura o "1" de quem confirma e não sai por falta de espaço. */
+    val topo: String? = null,
 )
 
 /** O texto que vai para o WhatsApp, igual às telas aprovadas (`docs/design/2026-12-restaurante`). */
@@ -67,6 +69,7 @@ private fun montarTexto(fala: Fala, avisos: List<String>): String = buildList<St
     // Lista comprida abre no fim, com letra grande: aviso lá em cima ninguém vê, e parece que o robô só repetiu a lista.
     val avisoEmbaixo = avisos.isNotEmpty() && fala.opcoes.size > LISTA_COMPRIDA
     if (avisos.isNotEmpty() && !avisoEmbaixo) { addAll(avisos); add("") }
+    fala.topo?.let { add(it); add("") }
     if (fala.montando.isNotEmpty()) { add("*${fala.montando.first()}*"); addAll(fala.montando.drop(1)); add("") }
     fala.titulo?.let { add("*$it*") }
     fala.lembrete?.let { add(it); add("") }
@@ -157,7 +160,9 @@ private fun tituloCortado(l: LinhaDoCarrinho, max: Int): String =
 private fun nomeCortado(r: Retrato, max: Int): String {
     val inteiro = limpo(r.nomeEscrito)
     if (inteiro.length <= max || r.categoria == null) return cortado(inteiro, max)
-    val categoria = " (${cortado(limpo(r.categoria), 40)})"
+    // Pedido enorme deixa poucas letras para cada linha: os dois encolhem juntos.
+    if (max < 12) return cortado(inteiro, max)
+    val categoria = " (${cortado(limpo(r.categoria), minOf(40, (max - 3) * 2 / 3))})"
     return cortado(limpo(r.nome), max - categoria.length) + categoria
 }
 
@@ -226,6 +231,13 @@ private fun partes(l: LinhaDoCarrinho, semPrimeiro: Boolean = false): List<Strin
 private const val TETO_LINHAS = 3_000
 private const val MIN_DETALHE = 10
 
+/** O que fica livre no resumo cheio, para a saudação e um aviso. */
+private const val FOLGA_DO_RESUMO = 200
+
+/** Quantas letras as linhas do pedido podem ter para o [resto] do resumo sair inteiro. O lembrete não conta: ele já é o primeiro a sair. */
+internal fun tetoDasLinhas(resto: Fala): Int =
+    minOf(TETO_LINHAS, MAX_MENSAGEM - FOLGA_DO_RESUMO - montarTexto(resto.copy(lembrete = null), emptyList()).length).coerceAtLeast(MAX_LINHAS * MIN_DETALHE)
+
 /** Procura por busca binária o maior tamanho de detalhe que cabe em [teto], sem degrau brusco; `null` = nem o mínimo cabe. */
 private fun maiorDetalheQueCabe(max: Int, teto: Int = TETO_LINHAS, montar: (Int) -> List<String>): List<String>? {
     if (max <= 0) return null
@@ -242,24 +254,41 @@ private fun maiorDetalheQueCabe(max: Int, teto: Int = TETO_LINHAS, montar: (Int)
     return montar(lo)
 }
 
+private fun linhaInteira(l: LinhaDoCarrinho): String {
+    val p = partes(l).joinToString(", ")
+    return if (p.isEmpty()) nomeNoResumo(l) else "${l.quantidade}x ${limpo(l.retrato.nomeEscrito)}: $p"
+}
+
+private const val LINHAS_DO_REPETIDO = 6
+private const val LINHA_DO_REPETIDO = 120
+
+/** A comida em "Igual à última vez?": curta para caber na tela do celular, porque o resumo vem logo depois. Ao cortar, o "SEM ..." vem primeiro. */
+internal fun linhasDoRepetido(linhas: List<LinhaDoCarrinho>): List<String> {
+    val cabem = if (linhas.size > LINHAS_DO_REPETIDO) LINHAS_DO_REPETIDO - 1 else linhas.size
+    val ditas = linhas.take(cabem).map { l ->
+        linhaInteira(l).takeIf { it.length <= LINHA_DO_REPETIDO }
+            ?: nomeNoResumo(l, 70).let { nome -> "$nome: ${cortado(partes(l, semPrimeiro = true).joinToString(", "), LINHA_DO_REPETIDO - nome.length - 2)}" }
+    }
+    return if (cabem == linhas.size) ditas else ditas + "e mais ${linhas.size - cabem} itens, que aparecem no resumo."
+}
+
 /**
  * As linhas do resumo: "1x Marmita M: frango grelhado, arroz, feijão". Pedido enorme perde detalhe, nunca linha: a mensagem inteira
  * precisa caber no WhatsApp, e quando precisa cortar o "SEM ..." vem primeiro para não sumir.
  */
-internal fun linhasDoResumo(linhas: List<LinhaDoCarrinho>): List<String> {
-    val inteiras = linhas.map { l ->
-        val p = partes(l).joinToString(", ")
-        if (p.isEmpty()) nomeNoResumo(l) else "${l.quantidade}x ${limpo(l.retrato.nomeEscrito)}: $p"
-    }
-    if (inteiras.sumOf { it.length + 1 } <= TETO_LINHAS) return inteiras
-    val preparadas = linhas.map { l -> nomeNoResumo(l) to partes(l, semPrimeiro = true).joinToString(", ") }
+internal fun linhasDoResumo(linhas: List<LinhaDoCarrinho>, teto: Int = TETO_LINHAS): List<String> {
+    // Só os nomes já têm de caber: trinta nomes de 90 letras passam do que sobra ao lado de observação e endereço compridos.
+    val maxNome = minOf(90, teto / linhas.size.coerceAtLeast(1) - 1)
+    val inteiras = linhas.map(::linhaInteira)
+    if (inteiras.sumOf { it.length + 1 } <= teto) return inteiras
+    val preparadas = linhas.map { l -> nomeNoResumo(l, maxNome) to partes(l, semPrimeiro = true).joinToString(", ") }
     val max = preparadas.maxOfOrNull { it.second.length } ?: 0
-    return maiorDetalheQueCabe(max) { detalhe ->
+    return maiorDetalheQueCabe(max, teto) { detalhe ->
         preparadas.map { (nome, p) -> if (p.isEmpty()) nome else "$nome: ${cortado(p, detalhe)}" }
     } ?: preparadas.map { it.first }
 }
 
-private fun nomeNoResumo(l: LinhaDoCarrinho): String = "${l.quantidade}x ".let { it + nomeCortado(l.retrato, 90 - it.length) }
+private fun nomeNoResumo(l: LinhaDoCarrinho, max: Int = 90): String = "${l.quantidade}x ".let { it + nomeCortado(l.retrato, max - it.length) }
 
 /** Carrinho grande sem destaque: mantém um detalhe curto (com o "SEM ..." primeiro) enquanto couber; só tira o detalhe se não couber. */
 internal fun linhasDoCarrinho(linhas: List<LinhaDoCarrinho>): List<String> {
@@ -275,7 +304,7 @@ internal fun detalheCurto(l: LinhaDoCarrinho): String? = detalheDaLinha(l)?.let 
     if (inteiro.length <= 160) inteiro else cortado(partes(l, semPrimeiro = true).joinToString(" ") { "${maiuscula(it)}." }, 160)
 }
 
-internal fun cortado(texto: String, max: Int): String = if (texto.length <= max) texto else texto.take(max - 1).trimEnd() + "…"
+internal fun cortado(texto: String, max: Int): String = if (texto.length <= max) texto else texto.take((max - 1).coerceAtLeast(0)).trimEnd() + "…"
 
 /** O maior texto que o robô manda de uma vez. O envio corta em 4.000 (`MAX_OUTBOUND_BODY_LENGTH`): acima disso, sumia o fim da lista. */
 const val MAX_MENSAGEM: Int = 4_000

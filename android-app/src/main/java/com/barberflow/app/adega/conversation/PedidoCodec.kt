@@ -2,6 +2,7 @@ package com.barberflow.app.adega.conversation
 
 import com.barberflow.app.cardapio.Acao
 import com.barberflow.app.cardapio.Cents
+import com.barberflow.app.cardapio.ComoVeio
 import com.barberflow.app.cardapio.DetalheDaEtapa
 import com.barberflow.app.cardapio.EmConferencia
 import com.barberflow.app.cardapio.Escolhas
@@ -40,6 +41,9 @@ object PedidoCodec {
         .put("comTroco", p.comTroco)
         .put("observacao", p.observacao)
         .seTiver("fraseDoComeco", p.fraseDoComeco.ifEmpty { null })
+        .seTiver("observacaoTrazida", p.observacaoTrazida.ifEmpty { null })
+        .seTiver("comoVeio", p.comoVeio.takeIf { it != ComoVeio.DO_ULTIMO }?.name)
+        .seTiver("veioDoRepetir", true.takeIf { p.veioDoRepetir })
         .put("igualRespondido", p.igualRespondido)
         .seTiver("recebimento", p.recebimento?.name)
         .seTiver("bairroId", p.bairroId)
@@ -67,6 +71,11 @@ object PedidoCodec {
             trocoCents = if (json.tem("trocoCents")) json.dinheiro("trocoCents") else null,
             observacao = json.texto("observacao"),
             fraseDoComeco = if (json.tem("fraseDoComeco")) json.texto("fraseDoComeco") else "",
+            // Conversa guardada antes de "Repetir o último" trazer a observação não tem o campo.
+            observacaoTrazida = if (json.tem("observacaoTrazida")) json.texto("observacaoTrazida") else "",
+            comoVeio = if (json.tem("comoVeio")) ComoVeio.valueOf(json.texto("comoVeio")) else ComoVeio.DO_ULTIMO,
+            // Conversa guardada antes de a pergunta dizer a comida: vale a tela curta, que é a que ele leu.
+            veioDoRepetir = if (json.tem("veioDoRepetir")) json.sim("veioDoRepetir") else false,
             igualRespondido = json.sim("igualRespondido"),
             visto = if (json.tem("visto")) json.objeto("visto").let { Visto(it.dinheiro("taxaCents"), it.dinheiro("totalCents")) } else null,
         ).also { require(it.parte != Parte.RESUMO || it.visto != null) { "resumo sem total" } }
@@ -156,6 +165,7 @@ object PedidoCodec {
         .put("mudancas", JSONArray().also { a -> k.mudancas.forEach { a.put(mudanca(it)) } })
         .seTiver("idadeAntes", k.idadeAntes)
         .seTiver("atual", k.atual?.let(::linha))
+        .seTiver("observacao", k.observacao.ifEmpty { null })
 
     private fun lerConferencia(j: JSONObject) = EmConferencia(
         fila = lerLinhas(j.lista("fila")),
@@ -164,6 +174,7 @@ object PedidoCodec {
         idadeAntes = if (j.tem("idadeAntes")) j.sim("idadeAntes") else null,
         atual = if (j.tem("atual")) lerLinha(j.objeto("atual")) else null,
         mudancas = j.lista("mudancas").objetos().map(::lerMudanca),
+        observacao = if (j.tem("observacao")) j.texto("observacao") else "",
     )
 
     private fun mudanca(m: Mudanca): JSONObject = when (m) {
