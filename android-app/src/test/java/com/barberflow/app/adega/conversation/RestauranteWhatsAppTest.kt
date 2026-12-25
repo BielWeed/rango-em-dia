@@ -3450,7 +3450,7 @@ class RestauranteWhatsAppTest {
 
     private suspend fun entregueHa(minutos: Long) {
         val feito = allOrders().single().order
-        for (passo in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) assertTrue("$passo", OrderStore(db).moveStatus(feito.id, passo, now))
+        for (passo in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) assertTrue("$passo", OrderStore(db).moveStatus(feito.id, passo, now) is StatusChangeResult.Moved)
         now += minutos * 60_000L
     }
 
@@ -3467,7 +3467,7 @@ class RestauranteWhatsAppTest {
         for (fala in listOf("quero uma marmita", "aceita cartão?", "obrigada")) assertFalse(fala, oiE(fala))
         now += 5 * 3_600_000L; assertFalse("entregue há 5 h: só o menu", oiE("não mandaram o talher")); assertTrue(fake.sent.last().second, "1 Fazer pedido" in fake.sent.last().second)
         reachSummary(); say("1"); val outro = allOrders().maxBy { it.order.orderNumber }.order
-        assertTrue(OrderStore(db).moveStatus(outro.id, OrderStatus.CANCELLED, now)); now += 60_000L
+        assertTrue(OrderStore(db).moveStatus(outro.id, OrderStatus.CANCELLED, now) is StatusChangeResult.Moved); now += 60_000L
         assertTrue("cancelado há 1 minuto", oiE("por que cancelaram meu pedido"))
         now += 3 * 3_600_000L; assertFalse("cancelado há 3 h", oiE("a sacola rasgou no caminho"))
     }
