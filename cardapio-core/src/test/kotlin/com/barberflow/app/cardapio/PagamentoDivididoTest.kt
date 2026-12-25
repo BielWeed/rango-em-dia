@@ -122,4 +122,16 @@ class PagamentoDivididoTest {
         for (fala in listOf("", "sem cebola", "era pra ser no pix mas vai em dinheiro", "da outra vez paguei no pix", "minha chave pix é 34999990000, para o troco", "minha chave pix 34 99999 0000", "manda o troco de 20 no pix", "metade da salada sem tomate",
             "já fiz o pix do outro", "não tenho pix, metade em dinheiro e metade no cartão")) assertFalse(fala, poeParteNoPix(fala, DINHEIRO))
     }
+
+    /** Vai pagar tudo em dinheiro, e a chave o chamaria para o Pix: o que já foi pago, o troco e o Pix que não foi. */
+    @Test fun pixPassadoTrocoEPixQueFalhouNaoTrazemAChave() {
+        val semChave = listOf(
+            "da outra vez paguei 20 no pix", "ontem paguei 35 no pix", "ontem paguei 35 no pix, hoje vai em dinheiro", "vou pagar com 50, me devolve o resto no pix", "levo 100, manda o resto no pix",
+            "se faltar troco manda o resto no pix", "o pix de 40 não foi, vai em dinheiro", "nota de 100, o resto vocês fazem pix", "pago com 100, o resto me manda no pix", "tenho 100, o resto vocês me mandam no pix",
+        )
+        val comChave = listOf("metade no pix", "20 no pix", "metade no pix, me manda a chave", "me manda a chave que pago metade no pix", "20 no pix, não esquece o talher")
+        val saiu = listOf(DINHEIRO, CARTAO).flatMap { e -> semChave.filter { poeParteNoPix(it, e) }.map { "$e, a chave saiu: $it" } }
+        val faltou = comChave.filterNot { poeParteNoPix(it, DINHEIRO) }.map { "a chave faltou: $it" }
+        assertEquals("", (saiu + faltou).joinToString("\n"))
+    }
 }

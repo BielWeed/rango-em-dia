@@ -206,18 +206,25 @@ fun divideEstePedido(escrito: String, escolhido: Pagamento?): Boolean {
 
 /**
  * Quem escolheu dinheiro ou cartão põe mesmo uma parte no Pix: "metade no pix", "20 no pix", "o resto da Maria no pix". Só citar o Pix ("era pra ser no
- * pix mas vai em dinheiro") divide na dúvida, mas não basta para mandar a chave: ela chamaria para o Pix quem vai pagar em dinheiro.
+ * pix mas vai em dinheiro") divide na dúvida, mas não basta para mandar a chave: ela chamaria para o Pix quem vai pagar em dinheiro. O que já foi pago,
+ * o que volta para ele e o Pix que não foi também não: "ontem paguei 35 no pix", "levo 100, manda o resto no pix", "o pix de 40 não foi".
  */
 fun poeParteNoPix(recado: String, escolhido: Pagamento): Boolean {
-    if (escolhido == Pagamento.PIX || Pagamento.PIX !in pagamentoDividido(recado, escolhido)) return false
+    if (escolhido == Pagamento.PIX || Pagamento.PIX !in pagamentoDividido(recado, escolhido) || !divideEstePedido(recado, escolhido)) return false
     val trechos = trechosDoPagamento(recado)
     val temParte = temParteDaConta(trechos)
     return trechos.any { t ->
-        t.indices.any { i ->
+        t.none { it != "ja" && it in FIZ_O_PIX } && !NAO_VEM_POR_PIX.containsMatchIn(t.joinToString(" ")) && t.indices.any { i ->
             (formaEm(t, i) ?: OUTRA_PALAVRA_DE_PAGAR[t[i]]) == Pagamento.PIX && !claramenteNao(t, i, temParte) && (temParteDaConta(listOf(t)) || quantiaNoPix(t, i))
         }
     }
 }
+
+/** Quem manda é a casa, ou o Pix falhou. "Me manda a chave" é ele querendo pagar. */
+private val NAO_VEM_POR_PIX = Regex(
+    "\\b(?:devolv\\w*|estorn\\w*|me (?:mand|pass)(?:a|am|e|em)(?! (?:[ao] )?(?:chave|qr|codigo))|mand(?:a|am|e|em) (?:o )?(?:resto|restante)" +
+        "|(?:voces?|vcs?) (?:me )?(?:faz|fazem|mandam?|passam?)|nao (?:foi|deu|caiu|passou|funcionou|entrou|abriu)|(?:deu )?erro|falhou|recusou|travou)\\b",
+)
 
 /** "20 reais no pix", "2 no pix", "pix 20". Em "troco de 20 no pix" o número é o troco, e em "minha chave pix 34 99999" é a chave dele. */
 private fun quantiaNoPix(palavras: List<String>, i: Int): Boolean {

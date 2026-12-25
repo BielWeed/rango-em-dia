@@ -20,7 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** O WhatsApp abriu na recusa, mas quem envia é a casa: a folha do cancelado abre o mesmo recado de novo. */
+/** Na recusa quem envia o recado é a casa, e o app não sabe se ela enviou: a folha do cancelado abre o mesmo recado de novo. */
 @RunWith(FreshSandboxRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h1600dp")
 class RecadoDaRecusaDeNovoTelaTest : ShellHarness() {
@@ -42,7 +42,7 @@ class RecadoDaRecusaDeNovoTelaTest : ShellHarness() {
 
     @Test
     fun `cancelled order opens the same refusal message again and says nothing when the house chose not to warn`() {
-        val porEnviar = "O WhatsApp abriu com o recado, mas quem envia é você. Se não enviou, toque em Avisar cliente."
+        val porEnviar = "Se o recado não foi enviado, toque em Avisar cliente."
         runBlocking {
             pedidosNowEpochMs = { agora }
             db.dao().saveSettings(BotSettingsEntity(paused = true, timezone = zone.id)); cadastrarLoja()

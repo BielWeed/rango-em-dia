@@ -382,8 +382,8 @@ class OPixInteiroTest {
             respondeuAoConvite("$onde, manda o pix", convidou().diz("manda o pix"), itens)
             for (fala in listOf("sim", "isso", "já fiz")) {
                 val p = convidou(); val antes = p.s; p.diz(fala); val nome = "$onde, $fala: ${p.fala}"
-                // No resumo ele gravaria o segundo pedido, e na observação iria para o papel da cozinha.
-                if (antes.step == OrderStep.MAIN_MENU || onde in setOf("no resumo", "resumo no cartão", "na observação") || fala == "já fiz" && antes.step == OrderStep.PEDIDO) respondeuAoConvite(nome, p, itens)
+                // No resumo ele gravaria o segundo pedido, na observação iria para o papel da cozinha, e na lista ele não escolhe nada.
+                if (onde == "na lista" || antes.step == OrderStep.MAIN_MENU || onde in setOf("no resumo", "resumo no cartão", "na observação") || fala == "já fiz" && antes.step == OrderStep.PEDIDO) respondeuAoConvite(nome, p, itens)
                 else if (onde != "apagando os dados") { assertEquals(nome, OrderStep.PEDIDO, p.s.step); assertEquals(nome, itens, p.s.pedido.montagem.carrinho.size) }
             }
         }

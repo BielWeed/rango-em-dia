@@ -104,6 +104,27 @@ fun comoMarmita(dito: String, loja: LojaNoTurno): String {
     }
 }
 
+private const val QUERO_COMPRAR = "(?:quero|queria|vou querer|gostaria de|preciso de|(?:quero|queria|gostaria de|vou) (?:pedir|comprar|encomendar)|(?:me )?(?:ve|manda|mande|faz|faca|separa|anota))"
+private const val TANTAS = "(?:uma?|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|\\d{1,2}(?: ?x)?)"
+private const val TAMANHO_SO = "pp?|m|gg?|grandes?|medi[ao]s?|pequen[ao]s?"
+/** Compra inteira cabe numa linha. O que passa disto conta alguma coisa, e quem lê é a casa. */
+private const val COMPRA_MAIS_LONGA = 160
+
+/**
+ * "Quero uma marmita", "me vê 2 marmitas de frango sem cebola, por favor": a frase INTEIRA é a compra, com quantas e o quê, e nada além do que
+ * está no cardápio. Sobrou qualquer palavra ("quero as 2 marmitas ou os 40 reais", "quero minhas 2 marmitas"), não é.
+ */
+fun compraInteira(dito: String, loja: LojaNoTurno): Boolean {
+    val frase = semEducacao(semHifen(dito)).trim()
+    if (frase.length > COMPRA_MAIS_LONGA) return false
+    val pratos = "(?:${umDestes(pratosDaCasa(loja)).ifEmpty { "marmita" }}|${COMIDA_CITADA.pattern})(?![a-z0-9])"
+    val doPrato = umDestes(emTodasAsFormas(loja.casa.cardapio.lista.map { semHifen(nomeSimples(it.nome)) }) + INGREDIENTES)
+    // `?>`: cada pedaço é lido de um jeito só, e uma frase que não fecha não prende o robô.
+    val mais = "(?>(?: e |, ?e |, ?| )(?:(?:de|com|sem) )?(?:$TANTAS (?:de )?)?(?:$pratos|(?:$doPrato|${SABOR_CITADO.pattern}|$TAMANHO_SO)(?![a-z0-9])))*"
+    val compra = Regex("(?:$QUERO_COMPRAR )?$TANTAS (?>$pratos)$mais[ .,!]*")
+    return compra.matches(frase)
+}
+
 private val DE_COMPRA = palavras(
     "tem teria vende vendem vendendo fazem faz serve servem trabalham custa custam preco precos valor valores quanto quantas quantos quais qual como sabor sabores tamanho tamanhos opcao opcoes " +
         "cardapio menu comer comprar pedir encomendar quero queria gostaria querer mais outra outro outras outros me ve manda mande mandem mandar anota anotar separa vem vou vao vai dar da pessoa pessoas " +

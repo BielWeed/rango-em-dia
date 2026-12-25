@@ -18,7 +18,7 @@ private val RETIRAR_ALGO = Regex("\\bretirar? (a|o|as|os) ([a-z]+)")
 /** Sem o artigo, só ingrediente conhecido é tirar da comida: "retirar hoje" e "retirar aí" continuam sendo buscar. */
 private val RETIRAR_SOLTO = Regex("\\bretirar? ([a-z]+)")
 private val LOGO_DEPOIS = Regex("^ ([a-z]+)")
-private val INGREDIENTES = (
+internal val INGREDIENTES = (
     "cebola tomate alface picles pimenta maionese queijo bacon azeitona milho ervilha molho salada feijao arroz farofa ovo alho pepino cenoura " +
         "beterraba couve ketchup mostarda catupiry cheddar presunto coentro salsinha cebolinha oregano vinagrete batata"
     ).split(' ').toSet()

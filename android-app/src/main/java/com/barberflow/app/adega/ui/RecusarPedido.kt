@@ -34,8 +34,8 @@ internal fun recadoDaRecusa(order: Order, motivo: MotivoDaRecusa): String = list
     TextosDaCasa.PIX_A_DEVOLVER.takeIf { order.temParteNoPix },
 ).joinToString("\n\n")
 
-/** Na folha do cancelado: o app não sabe se a casa tocou em enviar. */
-internal const val RECADO_DA_RECUSA_POR_ENVIAR = "O WhatsApp abriu com o recado, mas quem envia é você. Se não enviou, toque em Avisar cliente."
+/** Na folha do cancelado: o app não sabe se o WhatsApp abriu nem se a casa tocou em enviar. */
+internal const val RECADO_DA_RECUSA_POR_ENVIAR = "Se o recado não foi enviado, toque em Avisar cliente."
 
 /**
  * O mesmo recado da recusa, para a casa enviar depois. `null` quando ela escolheu não avisar, quando passou o prazo em que o robô ainda

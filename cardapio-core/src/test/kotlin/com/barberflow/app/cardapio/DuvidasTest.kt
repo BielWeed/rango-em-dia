@@ -51,6 +51,23 @@ class DuvidasTest {
         for (d in listOf("aceita cartao?", "suco de caju, aceita cartao?", "tem suco de caju? aceita cartao?", "pagar no pix vale a pena?", "o ben vai pagar no pix")) assertEquals(d, "Aceitamos Pix, cartão e dinheiro.", respostaDaCasa(d, loja))
     }
 
+    /** Só a frase que é a compra inteira. Uma palavra a mais pode ser a queixa de quem foi recusado. */
+    @Test fun compraInteiraNaoTemPalavraSobrando() {
+        val compras = listOf(
+            "quero uma marmita", "queria 2 marmitas de frango sem cebola", "me ve 3 marmitas", "manda uma marmita de carne", "2 marmitas", "oi, boa noite, quero uma marmita, por favor", "quero 2 marmitas grandes",
+            "quero 1 marmita e uma coca", "2 marmitas, 1 de frango e 1 de carne", "quero comprar uma marmita!", "2 marmitas com arroz e feijao, sem tomate",
+        )
+        val outras = listOf(
+            "", "marmita", "quero", "2", "quero minhas 2 marmitas", "quero as 2 marmitas", "quero 2 marmitas ou 40 reais", "quero 2 marmitas e 40 reais", "quero 2 marmitas de volta", "quero 2 marmitas, ja acertei",
+            "quero mais uma marmita", "quero outra marmita", "quero 2 marmitas ja", "comprei 2 marmitas", "eram 2 marmitas", "quero 2 marmitas?", "entao 1 marmita", "manda 2 marmitas de carne no lugar", "quero 2 marmitas sem demora",
+        )
+        assertEquals("", (compras.filterNot { compraInteira(it, loja) }.map { "é compra: $it" } + outras.filter { compraInteira(it, loja) }.map { "não é só compra: $it" }).joinToString("\n"))
+    }
+
+    @Test(timeout = 5_000) fun compraEnormeNaoPrendeORobo() {
+        for (d in listOf("2 marmitas ", "arroz ", "e frango ", ", ", "de ", "quero ")) for (n in listOf(10, 20, 5_000)) assertFalse(d, compraInteira("quero 2 marmitas " + d.repeat(n) + "ja", loja))
+    }
+
     private val depois = "Sobre pagar depois, mande *falar com a casa*."
 
     /** Fiado e conta da firma: "Aceitamos dinheiro" e "o pedido é para hoje" respondem outra coisa. */

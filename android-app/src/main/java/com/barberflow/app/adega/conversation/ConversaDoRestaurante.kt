@@ -88,6 +88,7 @@ import com.barberflow.app.cardapio.comoMarmita
 import com.barberflow.app.cardapio.dizQuePagou
 import com.barberflow.app.cardapio.falaEmPagar
 import com.barberflow.app.cardapio.compraClara
+import com.barberflow.app.cardapio.compraInteira
 import com.barberflow.app.cardapio.pedeOCardapio
 import com.barberflow.app.cardapio.pedeOutroPedido
 import com.barberflow.app.cardapio.perguntaOValor
@@ -116,24 +117,33 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         }
     }
 
-    /** Calado, ou respondendo só a chave da casa e o valor do outro pedido, o robô não tirou o convite da conversa: ele continua valendo. O número que não valeu também não o tira. */
+    /** Calado, ou respondendo só a chave da casa e o valor do outro pedido, o robô não tirou o convite da conversa: ele continua valendo. O número que não valeu também não o tira, nem abrir a lista. */
     private fun convidouPix(d: OrderDecision.Reply, input: OrderInput): Boolean =
         if (TextosDaCasa.PIX_A_DEVOLVER in (d.reply as? OrderReply.Texto)?.corpo.orEmpty()) true
-        else if (d.reply == null || d.antesDoMenu || (input.mediaKind == MediaKind.TEXT && (pedeAChavePix(input.text) || perguntaOValor(normalizeCommand(input.text))) && d.next.convidouPix)) d.next.convidouPix
+        else if (d.reply == null || d.antesDoMenu || semItemAinda(d.next) || (input.mediaKind == MediaKind.TEXT && (pedeAChavePix(input.text) || perguntaOValor(normalizeCommand(input.text))) && d.next.convidouPix)) d.next.convidouPix
         else false
 
     /**
      * Quem só diz "oi" não sabe que a casa cancelou: o recado sai pelo aplicativo, e quem envia é ela. A notícia vai uma vez, em cima da primeira
-     * resposta. Fica para a próxima quando a mensagem chamou a casa, quando a tela é a de apagar os dados e quando a chave vai sozinha para copiar.
+     * resposta. Fica para a próxima quando a mensagem chamou a casa ou fala de saúde, quando a tela é a de apagar os dados e quando a chave vai
+     * sozinha para copiar.
      */
     private fun comANoticia(antes: OrderConversationState, d: OrderDecision.Reply, input: OrderInput, ctx: OrderTurnContext): OrderDecision.Reply {
         val texto = d.reply as? OrderReply.Texto ?: return d
         val corpo = texto.corpo
         val chamou = d.next.step == OrderStep.HANDOFF
         if (ctx.porContar.isEmpty() || antes.step == OrderStep.HANDOFF || d.next.step == OrderStep.LGPD_CONFIRM || OrderEffect.EraseCustomer in d.effects || corpo == ctx.loja?.pixChave?.trim()) return d
+        if (falaDeSaude(input, ctx)) return d
         if (chamou && !(input.mediaKind == MediaKind.TEXT && DIZ_QUE_ESPERA.containsMatchIn(normalizeCommand(input.text)))) return d
         val noticia = noticia(ctx, corpo, comDevolucao = !chamou) ?: return d
         return d.copy(reply = texto.copy(corpo = "$noticia\n\n${corpo.removePrefix(TextosDaCasa.ola(ctx.customer.name) + "\n")}"))
+    }
+
+    /** Alergia, "passei mal", ou comida com bicho: nada vai em cima da resposta. Toda fala de saúde nova entra aqui. */
+    private fun falaDeSaude(input: OrderInput, ctx: OrderTurnContext): Boolean {
+        val dito = normalizeCommand(semMarcaDeFoto(input.text))
+        val cardapio = ctx.loja?.casa?.cardapio
+        return falaDeAlergia(dito, cardapio) || FEZ_MAL.containsMatchIn(dito) || comidaFezMal(dito, cardapio)
     }
 
     /** `null`: [corpo] já conta todos. */
@@ -576,14 +586,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     }
 
     /**
-     * "Quero uma marmita" logo depois de recusado é outra compra, e a lista responde. "Manda a marmita mesmo assim", "eu pedi uma marmita" e o
-     * que cita dinheiro podem ser do cancelado: na dúvida a casa lê.
+     * "Quero uma marmita" logo depois de recusado é outra compra, e a lista responde. Só a frase que é a compra inteira: "quero as 2 marmitas ou
+     * os 40 reais" e "quero 2 marmitas, vocês me devem" são do cancelado, e quem lê é a casa.
      */
-    private fun compraDeNovo(dito: String, loja: LojaNoTurno): Boolean {
-        val prato = comoMarmita(dito, loja)
-        return (SO_QUANTIDADE.matches(prato) || (PEDE_ALGO.containsMatchIn(dito) && PEDIDO_NOVO.containsMatchIn(prato))) &&
-            !JA_TINHA_PEDIDO.containsMatchIn(dito) && !queixaOuPagamento(dito) && menuEmPalavras(dito, loja) == EmPalavras.PEDIR
-    }
+    private fun compraDeNovo(dito: String, loja: LojaNoTurno): Boolean = compraInteira(dito, loja) && menuEmPalavras(dito, loja) == EmPalavras.PEDIR
 
     /**
      * O robô acabou de pedir "responda aqui para a casa devolver". No começo da conversa, com outro pedido aberto, quem pediu foi o recado do
@@ -606,10 +612,15 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                 ((DIZ_QUE_FEZ.matches(dito) || dito.count { it.isDigit() } >= 8 || CHAVE_EM_TEXTO.containsMatchIn(dito)) && !pedidoNovo(dito, loja))
         SO_A_CHAVE.matches(dito) -> true
         // Ali o "sim" gravaria o pedido novo, ou iria para o papel da cozinha: na dúvida quem lê é a casa, e o carrinho espera. O "1" confirma.
-        s.step == OrderStep.PEDIDO && (s.pedido.parte == Parte.RESUMO || s.pedido.parte == Parte.OBSERVACAO) ->
+        // Sem nada no carrinho ele não escolhe item nenhum: só pode ser a resposta ao convite.
+        s.step == OrderStep.PEDIDO && (s.pedido.parte == Parte.RESUMO || s.pedido.parte == Parte.OBSERVACAO || semItemAinda(s)) ->
             DIZ_QUE_FEZ.matches(dito) || ESTA_CERTO.matches(dito) || simEPedeAChave(dito) || pedeDevolver(dito) || dinheiroQueSaiu(dito, loja)
         else -> false
     }
+
+    /** Escolhendo o primeiro item: na lista ou no tamanho dele. Na idade e na quantidade, "sim" pode responder à pergunta da tela. */
+    private fun semItemAinda(s: OrderConversationState): Boolean = s.step == OrderStep.PEDIDO && s.pedido.parte == Parte.MONTANDO &&
+        s.pedido.montagem.let { it.carrinho.isEmpty() && it.tela !in TELAS_DE_SIM }
 
     /**
      * O dinheiro que saiu avisa sempre, mesmo com uma compra na frase. "Já passei aí" e "meus 30 reais" podem ser de quem só quer comprar, e aí
@@ -1600,7 +1611,6 @@ private val PEDIDO_NOVO = Regex(
 )
 private val PEDE_ALGO = Regex("\\b(quero|queria|querer|gostaria|quer(emos|iamos)|preciso|manda|mande|mandem|mandar|me ve|ve pra mim|faz|faca|fazer|faco|separa|traz|traga|anota|pedir|peco|encomendar)\\b")
 private val QUER = Regex("\\b(quero|queria|vou querer|fazer|faco|pedir)\\b")
-private val JA_TINHA_PEDIDO = Regex("\\b(pedi|pedimos|mandei|mandamos|tinha|encomendei)\\b")
 private val O_PEDIDO_FEITO = Regex("\\b(meu|o|esse|este|do|no) pedido\\b")
 private val CHEGOU = Regex("\\b(chegou|chegaram|recebi|recebemos)\\b")
 private val COMECA_SAUDANDO = Regex("^\\W*((oi+|ola|opa|bom dia|boa tarde|boa noite|e ai|(tudo|td) (bem|bom|certo)|como vai)\\b\\W*)+")
@@ -1860,11 +1870,12 @@ private val DINHEIRO_TALVEZ = Regex("\\bja pass(?:ei|amos)\\b$O_QUE_NAO_E_DINHEI
  */
 internal fun queixaOuPagamento(normalizado: String): Boolean = naoPodeSumir(normalizado) || cobraDinheiro(normalizado) ||
     PAGOU.containsMatchIn(normalizado) || FALA_DE_PIX.containsMatchIn(normalizado) || PAGAR.containsMatchIn(normalizado) || DINHEIRO_QUE_SAIU.containsMatchIn(normalizado) || DINHEIRO_TALVEZ.containsMatchIn(normalizado)
-/** "Sim", "já", "fiz sim, moça", "ok, aguardo": a frase inteira, para não tomar o lugar de um pedido novo. */
+private val TELAS_DE_SIM = setOf(Tela.IDADE, Tela.QUANTAS, Tela.QUANTIDADE)
+/** "Sim", "já", "já tinha feito", "fiz sim, moça", "ok, aguardo": a frase inteira, para não tomar o lugar de um pedido novo. */
 private val DIZ_QUE_FEZ = Regex(
     "\\W*(?:(?:oi+|ola|moc[oa]|gente|eu|entao|ah|ok|olha|certo|ta bom|beleza|blz|obrigad[oa])\\W+)*(?:s|ss+|sim+|ja|fiz|isso|aham|uhum|claro|com certeza|pode devolver|devolv\\w+" +
-        "|feito|pronto|(?:(?:estou|to|tou|fico|estamos|ficamos) )?(?:no aguardo|aguardando)|aguardo)" +
-        "(?:\\W+(?:aguardo|aguardando|no aguardo|estou|to|fico|pronto|ok|certo|sim|ja|fiz|eu|o|pix|isso|mesmo|claro|por favor|pf|pfv|favor|obrigad[oa]|moc[oa]|viu|foi|feito|hoje|ontem|agora|e|meu|dinheiro|valor))*\\W*",
+        "|(?:tinha )?feito|pronto|(?:(?:estou|to|tou|fico|estamos|ficamos) )?(?:no aguardo|aguardando)|aguardo)" +
+        "(?:\\W+(?:aguardo|aguardando|no aguardo|estou|to|fico|pronto|ok|certo|sim|ja|fiz|eu|o|pix|isso|mesmo|claro|por favor|pf|pfv|favor|obrigad[oa]|moc[oa]|viu|foi|tinha|feito|hoje|ontem|agora|e|meu|dinheiro|valor))*\\W*",
 )
 private val ESTA_CERTO = Regex("\\W*(?:esta |ta )?certo\\W*")
 /** "Já manda a chave" tem pressa, e não responde a nada: ali o "já" só vale com a vírgula. */

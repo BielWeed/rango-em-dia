@@ -270,6 +270,7 @@ class NenhumaRegraTravaTest {
             "Duvidas.kt cobraOuNegaOPrato 3" to "o prato da casa \"não é\"",
             "Duvidas.kt tem" to "o nome escrito junto ou separado",
             "RecadoDoPedido.kt comoMarmita" to "o prato da casa vira marmita ou lanche",
+            "RecadoDoPedido.kt compraInteira" to "a frase inteira é a compra, com os nomes da casa",
             "RecadoDoPedido.kt semUmDestes" to "os nomes da casa saem da frase",
             "ConversaDoRestaurante.kt semPratos" to "o nome que parece queixa sai da frase",
             "ConversaDoRestaurante.kt simples" to "em comoComida: o prato da casa vira comida",
