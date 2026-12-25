@@ -411,6 +411,30 @@ internal fun OrderDetailSheet(
         )
     }
 
+    fun avisarCliente(abre: suspend (OrderWithItems) -> NotifyCustomerResult) {
+        clearNotice()
+        startPendingAction(acao = "notify", closeOnSuccess = false)
+        host.execute {
+            runInsideOverlay(
+                onError = { message ->
+                    clearPendingAction()
+                    showNotice(message, isWarning = true)
+                },
+            ) {
+                val full = orderStore.order(orderId) ?: throw FeedbackNotice(ORDER_ALREADY_CHANGED_MESSAGE)
+                val result = abre(full)
+                when {
+                    result.outcome == NotifyOutcome.WHATSAPP_MISSING -> throw FeedbackNotice(WHATSAPP_BUSINESS_MISSING_MESSAGE)
+                    result.echoRecordFailed -> throw FeedbackNotice(ECHO_RECORD_FAILED_WARNING)
+                    else -> {
+                        updateScreenAfterSave { clearPendingAction() }
+                        ""
+                    }
+                }
+            }
+        }
+    }
+
     val fechamento = rememberFechamentoDaFolha(
         sheetState = sheetState,
         podeFechar = !host.busy,
@@ -540,6 +564,20 @@ internal fun OrderDetailSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     )
+                }
+                if (recadoDaRecusaDeNovo(order, nowEpochMs) != null) {
+                    Text(
+                        text = RECADO_DA_RECUSA_POR_ENVIAR,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    BotaoAvisarCliente(habilitado = !host.busy, modifier = Modifier.fillMaxWidth()) {
+                        avisarCliente { full ->
+                            val recado = recadoDaRecusaDeNovo(full.order, pedidosNowEpochMs()) ?: throw FeedbackNotice(ORDER_ALREADY_CHANGED_MESSAGE)
+                            notifyCustomerDetailed(context, db, full, recado, recusa = true)
+                        }
+                    }
                 }
             }
 
@@ -746,7 +784,6 @@ internal fun OrderDetailSheet(
             val showSecondaryActions =
                 order.status == OrderStatus.ACCEPTED || order.status == OrderStatus.OUT_FOR_DELIVERY
             if (showSecondaryActions) {
-                val canNotifyCustomer = !host.busy
                 sheet.locationReminder?.let { AvisoAmareloDaFolha(it) }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -800,59 +837,8 @@ internal fun OrderDetailSheet(
                         )
                     }
 
-                    Button(
-                        onClick = {
-                            clearNotice()
-                            startPendingAction(acao = "notify", closeOnSuccess = false)
-                            host.execute {
-                                runInsideOverlay(
-                                    onError = { message ->
-                                        clearPendingAction()
-                                        showNotice(message, isWarning = true)
-                                    },
-                                ) {
-                                    val full = orderStore.order(orderId)
-                                        ?: throw FeedbackNotice(ORDER_ALREADY_CHANGED_MESSAGE)
-                                    val withEmojis = readOrderMessagesUseEmojis(db)
-                                    val result = notifyCustomerDetailed(
-                                        context = context,
-                                        db = db,
-                                        order = full,
-                                        withEmojis = withEmojis,
-                                    )
-                                    when {
-                                        result.outcome == NotifyOutcome.WHATSAPP_MISSING ->
-                                            throw FeedbackNotice(WHATSAPP_BUSINESS_MISSING_MESSAGE)
-                                        result.echoRecordFailed ->
-                                            throw FeedbackNotice(ECHO_RECORD_FAILED_WARNING)
-                                        else -> {
-                                            updateScreenAfterSave { clearPendingAction() }
-                                            ""
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                        enabled = canNotifyCustomer,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = SheetSoftPinkBg,
-                            contentColor = MaterialTheme.colorScheme.primary,
-                            disabledContainerColor = SheetSoftPinkDisabledBg,
-                            disabledContentColor = SheetSoftPinkDisabledText,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                    ) {
-                        Text(
-                            text = "Avisar cliente",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    BotaoAvisarCliente(habilitado = !host.busy, modifier = Modifier.weight(1f)) {
+                        avisarCliente { full -> notifyCustomerDetailed(context = context, db = db, order = full, withEmojis = readOrderMessagesUseEmojis(db)) }
                     }
                 }
             }
@@ -1243,6 +1229,31 @@ private fun OrderStepPill(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+        )
+    }
+}
+
+@Composable
+private fun BotaoAvisarCliente(habilitado: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = habilitado,
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = SheetSoftPinkBg,
+            contentColor = MaterialTheme.colorScheme.primary,
+            disabledContainerColor = SheetSoftPinkDisabledBg,
+            disabledContentColor = SheetSoftPinkDisabledText,
+        ),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+    ) {
+        Text(
+            text = "Avisar cliente",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

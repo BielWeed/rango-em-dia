@@ -3,8 +3,11 @@ package com.barberflow.app.adega.ui
 import android.content.Context
 import androidx.compose.runtime.Composable
 import com.barberflow.app.adega.data.OrderStore
+import com.barberflow.app.adega.domain.CANCELADO_AINDA_EH_ASSUNTO_MS
+import com.barberflow.app.adega.domain.CANCELADO_AINDA_EH_NOTICIA_MS
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.canceladoDesde
 import com.barberflow.app.adega.domain.temParteNoPix
 import com.barberflow.app.adega.domain.StatusChangeResult
 import com.barberflow.app.cardapio.TextosDaCasa
@@ -30,6 +33,19 @@ internal fun recadoDaRecusa(order: Order, motivo: MotivoDaRecusa): String = list
     motivo.frase,
     TextosDaCasa.PIX_A_DEVOLVER.takeIf { order.temParteNoPix },
 ).joinToString("\n\n")
+
+/** Na folha do cancelado: o app não sabe se a casa tocou em enviar. */
+internal const val RECADO_DA_RECUSA_POR_ENVIAR = "O WhatsApp abriu com o recado, mas quem envia é você. Se não enviou, toque em Avisar cliente."
+
+/**
+ * O mesmo recado da recusa, para a casa enviar depois. `null` quando ela escolheu não avisar, quando passou o prazo em que o robô ainda
+ * contaria o cancelamento, ou quando o pedido não é mais de ninguém (dados apagados).
+ */
+internal fun recadoDaRecusaDeNovo(order: Order, now: Long): String? {
+    val motivo = MotivoDaRecusa.entries.find { it.rotulo == order.cancelReason } ?: return null
+    val aindaVale = order.canceladoDesde(now - if (order.temParteNoPix) CANCELADO_AINDA_EH_ASSUNTO_MS else CANCELADO_AINDA_EH_NOTICIA_MS)
+    return if (aindaVale && (order.clientId != null || order.conversationId != null)) recadoDaRecusa(order, motivo) else null
+}
 
 /** Quem já está com o pedido na mão não fica sabendo pelo app. [antes] é o pedido como estava ANTES de cancelar. */
 internal fun quemAvisarDoCancelamento(antes: Order, mandaParaCozinha: Boolean): String? = when {

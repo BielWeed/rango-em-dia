@@ -7,6 +7,7 @@ import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.ui.MotivoDaRecusa
 import com.barberflow.app.adega.ui.recadoDaRecusa
+import com.barberflow.app.adega.ui.recadoDaRecusaDeNovo
 import com.barberflow.app.cardapio.CasaAgora
 import com.barberflow.app.cardapio.LojaNoTurno
 import com.barberflow.app.cardapio.Pagamento
@@ -894,6 +895,18 @@ class OPixInteiroTest {
     @Test fun recusadoQueSoCitaPixAindaLeAOfertaCondicional() {
         val o = AdegaTestFixture.sampleOrder(orderNumber = 13, status = OrderStatus.CANCELLED).copy(paymentMethod = PaymentMethod.CASH, observacao = "era pra ser no pix mas vai em dinheiro")
         val linhas = recadoDaRecusa(o, MotivoDaRecusa.CHEIA).lines().filter { "Pix" in it }; assertEquals(listOf("Se você já fez o Pix, responda aqui para a casa devolver o valor."), linhas)
+    }
+
+    /** Na folha do cancelado, o mesmo recado com o mesmo motivo, só enquanto o robô ainda contaria: 4 horas, ou um dia com parte no Pix. */
+    @Test fun aFolhaRefazORecadoDaRecusaNoPrazo() {
+        val hora = 3_600_000L; val agora = 100 * hora
+        fun de(forma: PaymentMethod, haHoras: Int, motivo: String?, recado: String = "") = AdegaTestFixture.sampleOrder(orderNumber = 13, status = OrderStatus.CANCELLED)
+            .copy(paymentMethod = forma, observacao = recado, cancelReason = motivo, cancelledAt = agora - haHoras * hora)
+        for (m in MotivoDaRecusa.entries) { val o = de(PaymentMethod.CASH, 3, m.rotulo); assertEquals(recadoDaRecusa(o, m), recadoDaRecusaDeNovo(o, agora)) }
+        val cheia = MotivoDaRecusa.CHEIA.rotulo
+        for ((o, tem) in listOf(de(PaymentMethod.CASH, 5, cheia) to false, de(PaymentMethod.CARD, 5, cheia) to false, de(PaymentMethod.PIX, 5, cheia) to true, de(PaymentMethod.CASH, 5, cheia, metadeNoPix) to true, de(PaymentMethod.PIX, 25, cheia) to false,
+            de(PaymentMethod.PIX, 1, null) to false, de(PaymentMethod.PIX, 1, "Recusado pela casa") to false, de(PaymentMethod.PIX, 1, cheia).copy(status = OrderStatus.NEW) to false, de(PaymentMethod.PIX, 1, cheia).copy(clientId = null, conversationId = null) to false))
+            assertEquals("${o.paymentMethod} ${o.cancelReason} ${o.observacao}", tem, recadoDaRecusaDeNovo(o, agora) != null)
     }
 
     /** Com um Pix a devolver e outro aberto, a foto com alergia calava o "já paguei o outro" da legenda. */
