@@ -222,11 +222,8 @@ internal class BlindWindowNotice(
             openIntent(),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val generic = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_robo)
-            .setContentTitle(title)
-            .build()
-        return NotificationCompat.Builder(context, CHANNEL_ID)
+        val generic = versaoDaTelaBloqueada(context, CHANNEL_ID, title)
+        return avisoDoRango(context, CHANNEL_ID, NotificationCompat.CATEGORY_MESSAGE)
             .setSmallIcon(R.drawable.ic_stat_robo)
             .setContentTitle(title)
             .setContentText(body)
@@ -236,7 +233,6 @@ internal class BlindWindowNotice(
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(generic)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
     }

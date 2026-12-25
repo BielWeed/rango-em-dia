@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import com.barberflow.app.MainActivity
 import com.barberflow.app.R
 import com.barberflow.app.messaging.RobotAlerts
+import com.barberflow.app.messaging.avisoDoRango
 
 /**
  * Notificação no celular quando sai uma nova versão verificada do app.
@@ -163,7 +164,7 @@ internal class UpdateNotification(
             MainActivity.openUpdatesIntent(context),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        return NotificationCompat.Builder(context, CHANNEL_ID)
+        return avisoDoRango(context, CHANNEL_ID, NotificationCompat.CATEGORY_STATUS)
             .setSmallIcon(R.drawable.ic_stat_robo)
             .setContentTitle(TITLE)
             .setContentText(TEXT)
@@ -171,7 +172,6 @@ internal class UpdateNotification(
             .setContentIntent(open)
             .setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
     }

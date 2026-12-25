@@ -97,14 +97,14 @@ internal class CasaFechadaReminder(
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         // Sem setOnlyAlertOnce: no 2º dia precisa tocar de novo mesmo com o aviso do 1º dia ainda na bandeja.
-        return NotificationCompat.Builder(context, RobotAlerts.CHANNEL_PARADO)
+        return avisoDoRango(context, RobotAlerts.CHANNEL_PARADO, NotificationCompat.CATEGORY_STATUS)
             .setSmallIcon(R.drawable.ic_stat_robo)
             .setContentTitle(TITLE).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(open).setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             // Acabou o turno, "o horário de hoje começou" deixa de ser verdade: o aviso sai sozinho.
             .setTimeoutAfter(resta.toMillis().coerceAtLeast(1L))
-            .setCategory(NotificationCompat.CATEGORY_STATUS).setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
     }
 
