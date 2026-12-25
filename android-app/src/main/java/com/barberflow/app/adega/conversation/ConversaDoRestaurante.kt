@@ -246,8 +246,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         return when {
             isApagarCommand(dito) || (noMenu && dito == "5") -> s.vai(OrderStep.LGPD_CONFIRM).diz(TextosDaCasa.APAGAR, segura = true)
             falaDeAlergia(dito, cardapio) -> alergia(s, input.text, ctx, loja).comOPixDoOutro(input.text, ctx)
-            // Na observação o recado também fica no pedido ([noPedido]). No endereço, "tô na UPA 24h" é o lugar da entrega.
-            !naObservacao(s) && adoeceu(if (escreveOLugar(s)) "entregar $dito" else dito, cardapio) -> doente(s, input.text, loja).comOPixDoOutro(input.text, ctx)
+            // Na observação o recado também fica no pedido, e quem cuida é [noPedido]. No endereço, "tô na UPA 24h" é o lugar da entrega.
+            adoeceu(if (escreveOLugar(s)) "entregar $dito" else dito, cardapio) -> if (naObservacao(s)) noPedido(s, input, ctx, loja) else doente(s, input.text, loja).comOPixDoOutro(input.text, ctx)
             // Em qualquer passo e com qualquer pedido: quem já fez outro pedido depois do cancelado continua tendo o Pix a receber.
             // "Ele não trouxe troco ontem, manda troco pra 50": a casa é chamada, e ele sabe que o "pra 50" não ficou no pedido.
             cobraDinheiro(dito) -> pessoa(s, listOfNotNull(TROCO_NAO_ANOTADO.takeIf { s.pedido.montagem.carrinho.isNotEmpty() && TROCO_PRA_QUANTO.containsMatchIn(dito) }, TextosDaCasa.PESSOA).joinToString("\n\n"))
@@ -2326,8 +2326,20 @@ internal fun complementoDeAlergia(s: OrderConversationState, escrito: String, ag
     return comAlergia(s.pedido, escrito, saude, complemento = true)
 }
 
-/** "Me liga", "quero falar com o dono", com a casa já chamada: não traz nada novo. Com o que houve junto, é relato. */
-internal fun soPedeGente(dito: String): Boolean = pedeGente(dito) && dito.split(CADA_FRASE).none { contaOQueHouve(it) }
+/**
+ * "Me liga", "oi, quero falar com o dono, por favor", com a casa já chamada: não traz nada novo. Cada pedaço da frase tem de ser pedido de gente,
+ * cortesia ou saudação. O que sobra é relato ("me ajuda, a menina tá estranha"), e "socorro" nunca é só um pedido.
+ */
+internal fun soPedeGente(dito: String): Boolean = pedeGente(dito) && !SOCORRO.containsMatchIn(dito) && dito.split(CADA_FRASE).flatMap { it.split(O_MOTIVO) }.all { trecho ->
+    val resto = VOCATIVO.replace(POR_FAVOR.replace(trecho, " "), " ").trim()
+    !contaOQueHouve(trecho) && (PALAVRA_SOLTA.matches(resto) || pedeGente(trecho) || ehCortesia(resto) || SAUDACAO.matches(resto))
+}
+/** O que sobra do corte antes de "quero": "não quero falar com robô". */
+private val PALAVRA_SOLTA = Regex("(?:\\b(?:nao|eu|e|mas|so)\\b|\\W)*")
+private val SOCORRO = Regex("\\bsocorro\\b")
+private val POR_FAVOR = Regex("\\b(por favor|favor|pfv?r?|urgente|urgencia)\\b")
+/** "Me liga porque tá um nojo": sem vírgula, o motivo também é outro pedaço. */
+private val O_MOTIVO = Regex("\\b(?=(?:porque|pq|pois)\\b)")
 
 /** "E amendoim também", logo depois de "sou alérgica a camarão": é a mesma alergia, e não queixa do pedido que ele já recebeu. */
 internal fun soContinuaAAlergia(s: OrderConversationState, escrito: String, agora: Long): Boolean =

@@ -739,4 +739,11 @@ class DuvidasTest {
         assertEquals(EmPalavras.PEDIR, menuEmPalavras("tem promocao?", comPromocao))
         assertEquals(linha, respostaDaCasa("faz desconto?", comPromocao))
     }
+
+    /** Embalagem aberta é queixa, e não pergunta de horário: na espera, a casa precisa saber. */
+    @Test fun embalagemAbertaNaoPerguntaOHorario() {
+        val loja = Fechando(marmita()).loja
+        for (d in listOf("a embalagem tava aberta", "me liga, a embalagem tava aberta", "a marmita veio aberta", "a sacola chegou toda aberta", "as tampas estavam abertas")) { assertFalse(d, perguntaDeHorario(d, loja)); assertNull(d, respostaDaCasa(d, loja)) }
+        for (d in listOf("voces estao abertos?", "a loja ta aberta", "ta aberto?", "tem marmita, ta aberto ai?")) assertTrue(d, perguntaDeHorario(d, loja))
+    }
 }

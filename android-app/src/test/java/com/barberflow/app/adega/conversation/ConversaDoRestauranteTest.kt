@@ -1282,6 +1282,15 @@ class ConversaDoRestauranteTest {
         assertEquals("", erradas.joinToString("\n") { it.replace("\n", " / ").take(260) })
     }
 
+    /** Na observação, passar mal com dinheiro junto: o dinheiro não toma o lugar do 192, e a frase fica no recado. */
+    @Test fun naObservacaoPassarMalComDinheiroJuntoLeODoSamu() {
+        val erradas = listOf("passei mal com a de ontem, quero meu dinheiro de volta", "não quero mais nada, já paguei e tô vomitando").mapNotNull { fala ->
+            val p = noResumoDaEntrega().diz("2"); assertEquals(Parte.OBSERVACAO, p.s.pedido.parte); val itens = p.s.pedido.montagem.carrinho.size; p.diz(fala)
+            if (chamou(p) && TextosDaCasa.PASSOU_MAL in p.fala.orEmpty() && fala in p.s.pedido.observacao && itens == p.s.pedido.montagem.carrinho.size) null else "$fala -> ${p.fala}, papel: ${p.s.pedido.observacao}"
+        }
+        assertEquals("", erradas.joinToString("\n") { it.replace("\n", " / ") })
+    }
+
     /** "Não quero mais, já paguei" chama a casa no menu e montando, mas não toma o lugar da alergia, do 192 nem de quem pede uma pessoa. */
     @Test fun naoQueroMaisJaPagueiNaoTomaOLugarDaSaude() {
         val erradas = mutableListOf<String>()

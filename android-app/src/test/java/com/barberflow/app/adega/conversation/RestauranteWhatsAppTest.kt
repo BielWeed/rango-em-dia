@@ -3730,6 +3730,15 @@ class RestauranteWhatsAppTest {
         val conta = fake.sent.drop(la).joinToString("\n") { it.second }; assertTrue(conta, "O pedido #14 foi cancelado." in conta)
     }
 
+    /** Com o cancelado no Pix, a lista leva a notícia e o convite da devolução, uma vez, e o convite vale. */
+    @Test
+    fun `hello and a new order in one batch carry the refused pix and its refund once`() = runBlocking<Unit> {
+        seedCasaDaPraca(); cancelado(forma = "PIX", haMinutos = 10); val antes = fake.sent.size; baloes("oi", "quero uma marmita")
+        val saiu = fake.sent.drop(antes).joinToString("\n") { it.second }; assertTrue(saiu, saiu.startsWith("O pedido #14 foi cancelado.\n$devolve\n\n")); assertEquals(OrderStep.PEDIDO, passo())
+        assertEquals(saiu, 2, saiu.split("foi cancelado").size); assertEquals(saiu, 2, saiu.split(devolve).size)
+        assertHouseCalled("sim"); assertFalse(fake.sent.last().second, "foi cancelado" in fake.sent.last().second); assertFalse("cancelado" in ultima("0"))
+    }
+
     /** "Tô esperando, passei mal": o 192 sai limpo, e o cancelamento só na resposta seguinte. */
     @Test
     fun `being sick while waiting for a refused order reads only the emergency number first`() = runBlocking<Unit> {

@@ -228,8 +228,9 @@ fun falaDeVale(dito: String): Boolean = semHifen(dito).let { d -> VALE_PELO_NOME
 private val ENTREGA = Regex("\\b(taxas?|frete|entreg\\w+|bairros?|(pedido|valor) minimo|quanto tempo|demora\\w*)\\b")
 private val ONDE = Regex("\\b(onde (voces |vcs |vc |que )?(fica\\w*|e|sao)|(qual|passa) (e )?o endereco|endereco de voces|retira\\w*|buscar)\\b")
 private val HORARIO = Regex("\\b(que horas|horarios?|abert[oa]s?|fecham|fechad[oa]s|abre|abrem|(vao|vai|vamos|vcs|voces|ces|cs) (\\w+ )?abrir(?! (o |a )?port)|funciona\\w*)\\b")
-/** "Esfirra aberta" e "pastel de queijo fechado" são o formato da comida, e não a casa aberta ou fechada. */
-private val COMIDA_ABERTA = Regex("\\b(esfirras?|esfihas?|massas?|pastel|pasteis)( de [a-z]+)? (abert|fechad)[oa]s?\\b")
+/** "Esfirra aberta" e "pastel de queijo fechado" são o formato da comida, e "a embalagem tava aberta" é queixa: não é a casa aberta ou fechada. */
+private val COMIDA_ABERTA = Regex("\\b(esfirras?|esfihas?|massas?|pastel|pasteis)( de [a-z]+)? (abert|fechad)[oa]s?\\b" +
+    "|\\b(embalage(m|ns)|marmit(as?|ex)|quentinhas?|sacolas?|tampas?|potes?|lacres?) (ta|tao|tava|tavam|esta|estao|estava|estavam|veio|vieram|chegou|chegaram) ([a-z]+ )?(abert|fechad)[oa]s?\\b")
 /** "Como funciona a marmita?" é do cardápio. "Como funciona o horário?" continua com a palavra "horário". */
 private val COMO_FUNCIONA = Regex("\\bcomo (e que )?funciona\\w*(?= (o|a|os|as) )")
 /** Feriados, datas e dias futuros: o robô nunca responde sim nem não sobre outro dia. */
