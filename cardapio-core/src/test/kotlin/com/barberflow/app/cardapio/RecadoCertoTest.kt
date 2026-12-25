@@ -226,7 +226,7 @@ class RecadoCertoTest {
     }
 
     @Test fun noResumoQuemDivideAprendeOndeEscrever() {
-        val c = noResumo().diz("2 no pix e 2 em dinheiro"); assertEquals(Parte.RESUMO, c.parte); assertEquals("Para mandar um recado para a casa, mande 2 e escreva.", c.avisos)
+        val c = noResumo().diz("2 no pix e 2 em dinheiro"); assertEquals(Parte.RESUMO, c.parte); assertEquals("Para mandar um recado para a casa, mande 2 e escreva. Se for alergia, mande *falar com a casa*.", c.avisos)
         assertFalse("mande 2 e escreva" in noResumo().diz("muda pra dinheiro").avisos)
     }
 
@@ -318,10 +318,11 @@ class RecadoCertoTest {
         for (fala in listOf("sem cebola", "manda talher", "não toca a campainha", "talher")) {
             val c = noResumo().diz(fala)
             assertEquals(fala, Parte.RESUMO, c.parte); assertFalse(fala, c.falar.entendeu); assertEquals(fala, "", c.p.observacao)
-            assertEquals(fala, "Para mandar um recado para a casa, mande 2 e escreva.", c.avisos)
+            assertEquals(fala, "Para mandar um recado para a casa, mande 2 e escreva." + (if (' ' in fala) " Se for alergia, mande *falar com a casa*." else ""), c.avisos)
         }
-        for (fala in listOf("muda pra pix", "não", "oi", "ok", "obrigado", "bom dia", "quero cancelar", "quanto tempo demora", "dinheiro"))
-            assertEquals(fala, "Não entendi. Responda só com o número.", noResumo().diz(fala).avisos)
+        for (fala in listOf("não", "oi", "ok", "obrigado", "dinheiro")) assertEquals(fala, "Não entendi. Responda só com o número.", noResumo().diz(fala).avisos)
+        for (fala in listOf("muda pra pix", "bom dia", "quero cancelar", "quanto tempo demora"))
+            assertEquals(fala, "Não entendi. Se é um recado ou alergia, mande *falar com a casa*.", noResumo().diz(fala).avisos)
     }
 
     // ---- Alergia: fica no recado, na frente quando não cabe

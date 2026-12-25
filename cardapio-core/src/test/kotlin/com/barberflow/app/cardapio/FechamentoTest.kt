@@ -112,7 +112,7 @@ class FechamentoTest {
         c.diz("São José"); assertEquals("a taxa seria outra", Parte.BAIRRO, c.parte); assertFalse(c.falar.entendeu)
         assertEquals(Parte.ENDERECO, c.diz("sao jose operario").parte); assertEquals("op", c.p.bairroId)
         val d = marmitaPronta().casa { it.copy(bairros = listOf(Bairro("c", "Centro", 500L), Bairro(OUTRO_BAIRRO, "Outro bairro", 900L))) }.faz("Fechar", "Entregar").diz("Vila Longe")
-        assertEquals("Não achei esse bairro. Se ele não aparece na lista, escolha \"Outro bairro\".", d.avisos)
+        assertEquals("Não achei esse bairro. Se ele não aparece na lista, escolha \"Outro bairro\". Se for alergia, mande *falar com a casa*.", d.avisos)
         assertEquals(OUTRO_BAIRRO, d.diz("outro bairro").p.bairroId)
         assertTrue("só ele sabe o nome: ${d.texto}", "Rua, número, bairro e" in d.texto)
     }
@@ -369,7 +369,7 @@ class FechamentoTest {
         val c = marmitaPronta().diz("fechar pedido"); assertEquals(Parte.RECEBER, c.parte)
         assertEquals(Parte.BAIRRO, c.diz("Entregar").parte)
         c.diz("Vila Longe"); assertEquals(Parte.BAIRRO, c.parte); assertFalse(c.falar.entendeu)
-        assertEquals("Não achei esse bairro na lista. Se o seu não aparece, mande 0 e depois 4 para falar com a casa.", c.avisos)
+        assertEquals("Não achei esse bairro na lista. Se o seu não aparece, mande 0 e depois 4 para falar com a casa. Se for alergia, mande *falar com a casa*.", c.avisos)
         assertEquals(Parte.ENDERECO, c.diz("centro!").parte)
         c.diz("Rua das Flores, 120").diz("sim"); assertEquals(Parte.PAGAMENTO, c.parte)
         c.diz("dinheiro"); assertEquals("com ou sem troco: na dúvida, pergunta", Parte.PAGAMENTO, c.parte); assertFalse(c.falar.entendeu)
@@ -802,7 +802,7 @@ class FechamentoTest {
             val c = Fechando(marmita()).comeca().faz("Marmita")
             c.diz(dito); assertEquals(dito, sabe, c.avisos); assertFalse(dito, c.falar.entendeu)
         }
-        for (dito in listOf("quero aquele", "2?", "abacaxi")) {
+        for (dito in listOf("2?", "abacaxi")) {
             val c = Fechando(marmita()).comeca().faz("Marmita")
             c.diz(dito); assertEquals(dito, "Não entendi. Responda só com o número.", c.avisos)
         }
@@ -874,8 +874,88 @@ class FechamentoTest {
             val c = naLista(); c.diz(dito); assertEquals(dito, aviso, c.avisos); assertEquals(dito, Parte.BAIRRO, c.parte); assertFalse(dito, c.falar.entendeu)
         }
         for (dito in listOf("Centro?", "jardim américa?")) { val c = naLista(); c.diz(dito); assertEquals(dito, Parte.ENDERECO, c.parte) }
-        for (dito in listOf("Vila Nova?", "Temperança", "Tem Tem")) { val c = naLista(); c.diz(dito); assertEquals(dito, TelasDoFechamento.BAIRRO_FORA, c.avisos) }
+        for (dito in listOf("Vila Nova?", "Temperança", "Tem Tem")) { val c = naLista(); c.diz(dito); assertTrue(dito, c.avisos.startsWith(TelasDoFechamento.BAIRRO_FORA)) }
     }
+
+    /** Quem contou uma alergia que o robô não reconheceu precisa saber como falar dela, em qualquer pergunta. A frase continua contando como não entendida. */
+    @Test fun fraseQueORoboNaoLeEnsinaAFalarComACasa() {
+        val linha = "Não entendi. Se é um recado ou alergia, mande *falar com a casa*."; val seFor = "Se for alergia, mande *falar com a casa*."
+        val ateOPagamento = arrayOf("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo")
+        for (fala in listOf("tenho crohn, nada de verdura crua", "quero aquele")) {
+            for ((onde, c) in listOf(
+                "lista" to Fechando(marmita()).comeca().faz("Marmita"), "carrinho" to marmitaPronta(), "receber" to marmitaPronta().faz("Fechar"),
+                "pagamento" to marmitaPronta().faz(*ateOPagamento),
+            )) { val parte = c.parte; c.diz(fala); assertEquals("$onde $fala", linha, c.avisos); assertFalse("$onde $fala", c.falar.entendeu); assertEquals(parte, c.parte); assertFalse(c.texto, "Responda só com o número" in c.texto) }
+            val bairro = marmitaPronta().faz("Fechar", "Entregar").diz(fala); assertEquals("${TelasDoFechamento.BAIRRO_FORA} $seFor", bairro.avisos); assertFalse(bairro.falar.entendeu)
+            val troco = marmitaPronta().faz(*ateOPagamento, "Dinheiro, com").diz(fala); assertEquals("${TelasDoFechamento.TROCO_RUIM} $seFor", troco.avisos); assertFalse(troco.falar.entendeu)
+            val resumo = noResumo().diz(fala); assertEquals("Para mandar um recado para a casa, mande 2 e escreva. $seFor", resumo.avisos); assertFalse(resumo.falar.entendeu)
+        }
+        // Uma palavra só é escolha mal digitada, e quem fala da nota quer o exemplo do número.
+        assertEquals("Não entendi. Responda só com o número.", marmitaPronta().diz("abacaxi").avisos); assertEquals(TelasDoFechamento.BAIRRO_FORA, marmitaPronta().faz("Fechar", "Entregar").diz("Temperança").avisos)
+        assertEquals("Para mandar um recado para a casa, mande 2 e escreva.", noResumo().diz("talher").avisos)
+        for (fala in listOf("uma nota grande", "cem reais", "abacaxi")) assertEquals(fala, TelasDoFechamento.TROCO_RUIM, marmitaPronta().faz(*ateOPagamento, "Dinheiro, com").diz(fala).avisos)
+    }
+
+    /** O endereço nunca é recusado. O que não parece endereço ganha uma linha na conferência. */
+    @Test fun oQueNaoPareceEnderecoGanhaALinhaNaConferencia() {
+        val linha = "Se isto é um recado ou alergia, mande *falar com a casa*."
+        fun confere(dito: String) = marmitaPronta().faz("Fechar", "Entregar", "Centro").diz(dito).also { assertEquals(dito, Parte.CONFERE_ENDERECO, it.parte); assertEquals(dito, it.p.endereco) }
+        assertEquals(
+            "*Confira o endereço. Está certo?*\ntenho crohn, nada de verdura crua\nCentro, R$ 5,00\nFaltou o número da casa? Mande 2 para corrigir.\n$linha\n\n1 Está certo\n2 Corrigir o endereço\n3 Mudar o bairro\n0 Menu principal",
+            confere("tenho crohn, nada de verdura crua").texto,
+        )
+        for (dito in listOf("cebola me ataca a enxaqueca forte, tira de tudo", "dona Rita do bar")) assertTrue(dito, linha in confere(dito).texto)
+        for (dito in listOf(
+            "jardim das acácias, porta verde", "Rua das Flores, 120", "Av. Brasil, 45", "Travessa do Ipê sem número", "subindo a ladeira, muro branco", "condomínio Boa Vista", "Sítio Boa Esperança", "perto da padaria", "centro", "Centro!",
+            "João Pinheiro, 120", "Getúlio Vargas 45", "Alameda das Rosas", "beco do João", "edifício Aurora", "Fazenda Boa Vista", "conjunto Primavera", "hospital municipal", "escola Dom Bosco", "salão da Rita",
+        )) assertFalse(dito, linha in confere(dito).texto)
+        // Está certo é está certo: a linha não prende ninguém.
+        assertEquals(Parte.PAGAMENTO, confere("dona Rita do bar").diz("1").parte)
+    }
+
+    /** Alergia com número, "hospital" ou "escola" não passa por endereço em silêncio: vai à casa ou ganha a linha. Endereço de verdade fica limpo. */
+    @Test fun alergiaComNumeroOuLugarGanhaALinhaEEnderecoNao() {
+        val erradas = ALERGIAS_COM_LUGAR.filter { TelasDoFechamento.pareceEndereco(it) && !falaDeRestricao(it) }.map { "sem a linha | $it" } + ENDERECOS_DE_VERDADE.filterNot { TelasDoFechamento.pareceEndereco(it) }.map { "linha à toa | $it" }
+        assertEquals("", erradas.joinToString("\n"))
+        assertTrue(falaDeRestricao("minha glote fecha, rua X 120"))
+        for (dito in listOf("o hospital me proibiu de comer camarão", "tenho crohn, já parei 2 vezes no hospital")) {
+            val p = marmitaPronta().faz("Fechar", "Entregar", "Centro").diz(dito); assertEquals(dito, Parte.CONFERE_ENDERECO, p.parte); assertEquals(dito, p.p.endereco)
+            assertTrue(p.texto, "Se isto é um recado ou alergia, mande *falar com a casa*." in p.texto); assertEquals(dito, Parte.PAGAMENTO, p.diz("1").parte)
+        }
+    }
+
+    private val ALERGIAS_COM_LUGAR = listOf(
+        "ovo dá choque nele, já foi 3 vezes pro hospital", "o hospital me proibiu de comer camarão", "não pode vir com amendoim de jeito nenhum, 1 grama mata",
+        "meu filho de 5 anos não se dá com ovo", "tenho crohn, já parei 2 vezes no hospital", "minha glote fecha, rua X 120",
+        "meu sobrinho parou na emergência 2 vezes por causa de amendoim", "abacaxi queima minha boca toda, já precisei de injeção 1 vez",
+        "o hospital deu uma lista: leite e ovo proibidos", "a professora da escola disse que ele fica roxo com kiwi",
+        "tenho 58 anos e triglicérides altíssimo, sem fritura", "meu marido infartou faz 20 dias, comida sem sal",
+        "ela tem síndrome do intestino irritável, cebola não, já sofreu 1 mês", "camarão pra mim é veneno, 1 só já basta",
+        "glúten 0 por favor, é doença mesmo", "tomo varfarina, 5 mg, couve não posso", "minha neta de 6 anos sufoca com castanha",
+        "saí da cirurgia ontem, dieta pastosa por 7 dias", "da última vez o mel fechou minha garganta, fui pro hospital",
+        "tenho enxaqueca forte com queijo, fico 2 dias de cama", "a clínica de alergia mandou evitar trigo",
+        "qualquer pedacinho de peixe e eu desmaio, 3 vezes já", "sou renal, faço hemodiálise 3x por semana, sem potássio",
+        "a criança tem 11 meses, sem mel por causa do botulismo", "lúpus, 15 anos já, alho me ataca",
+        "não coloca gergelim, da outra vez levei 2 injeções", "meu amigo aqui da frente não come porco, passa muito mal",
+        "intoxiquei com maionese, 3 dias de soro, não manda", "leite de vaca me dá falta de ar, uso bombinha desde os 9",
+        "meu filho é autista e engasga com pedaço grande, 7 anos", "tenho 1 epipen aqui mas não quero usar, nada de nozes",
+    )
+    private val ENDERECOS_DE_VERDADE = listOf(
+        "Rua do Peixe, 40", "Rua Camarão, 12", "Rua Pimenta Bueno, 250, apto 3", "casa da minha filha", "São Benedito, rua 8, quadra 3", "Quinze de Novembro, 340",
+        "fui eu que pedi ontem, mesmo endereço, casa 4", "fui eu que pedi semana passada, Rua Acre 12", "clínica médica Vida, Rua Sergipe 55", "farmácia Bom Remédio, Av Central 70",
+        "Rua Mandioca Brava, 21", "Rua do Arroz, 300, casa B", "Travessa Limoeiro, 8", "Rua Manoel Carneiro, 412",
+        "Rua Figueira, 17, portão de ferro", "Praça da Uva, 3, sobrado", "Rua Nossa Senhora das Dores, 90", "bairro Santa Luzia, rua 14, casa 2",
+        "Rua Sexta-feira Santa, 5", "Avenida Primeiro de Janeiro, 1800", "Rua Treze de Maio, 77, sobreloja",
+        "casa da minha avó, a azul da esquina", "casa do meu filho, Rua Tocantins 44", "é na casa da minha filha hoje, Rua Amapá 6",
+        "minha esposa recebe, Rua Roraima, 53", "a rua não tem placa, casa 10, muro branco", "sem complemento, Rua Belém 88",
+        "número 45 sem portão, perto do campo", "fui eu que pedi agora há pouco, é casa 7", "foi o mesmo da semana passada, Rua Alagoas 19",
+        "mesmo lugar de ontem, sala 4", "eu fico na recepção do hospital Santa Clara", "escola técnica, bloco D, falar com o Rui",
+        "creche Pequeno Príncipe, Rua Rondônia 2", "em frente à clínica veterinária, 210", "do lado da farmácia Santana, casa 5",
+        "em cima do restaurante Sabor, apto 1", "padaria Pão Quente, Rua Ipê 10", "açougue Boi Gordo, Av Norte 71",
+        "estou no ponto de ônibus da rua 9", "sou eu de novo, Rua Amazonas 14", "tenho cachorro bravo, casa 52, não entra",
+        "não pode parar na frente, estaciona na rua 6", "apto 804, torre Sul, Condomínio das Mangueiras", "loja 12 do shopping, segundo piso",
+        "chácara Recanto, 2 km depois do trevo", "Rua Engenheiro Farias, 640, ap 31, interfone 31",
+    )
 
     @Test fun avisoRepetidoDePrecoVemUmaVez() {
         fun tres() = marmitaPronta().faz("Pedir mais", "Marmita", "M,", "Bife", "1", "Pedir mais", "Marmita", "M,", "Frango", "2").also { assertEquals(3, it.p.montagem.carrinho.size) }

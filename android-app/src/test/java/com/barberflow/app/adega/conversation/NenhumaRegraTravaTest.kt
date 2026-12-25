@@ -262,6 +262,7 @@ class NenhumaRegraTravaTest {
          */
         val NA_HORA = mapOf(
             "Duvidas.kt semNomes" to "cada nome do cardápio sai da frase",
+            "Duvidas.kt foraDosNomes" to "cada nome do cardápio, no singular ou no plural; DuvidasTest mede com 200 nomes e 4.000 letras",
             "Duvidas.kt dizQuantos" to "a quantidade antes de cada prato pedido",
             "Duvidas.kt corrigeOPrato" to "\"era\" antes do prato da casa",
             "Duvidas.kt corrigeOPrato 2" to "\"era\" depois do prato da casa",

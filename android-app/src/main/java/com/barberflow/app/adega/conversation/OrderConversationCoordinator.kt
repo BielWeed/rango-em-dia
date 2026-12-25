@@ -17,6 +17,7 @@ import com.barberflow.app.cardapio.cabeNaResposta
 import com.barberflow.app.cardapio.confirmaOResumo
 import com.barberflow.app.cardapio.observacaoCom
 import com.barberflow.app.cardapio.pedeAChavePix
+import com.barberflow.app.cardapio.pedeGente
 import com.barberflow.app.cardapio.pedeParaBuscar
 import com.barberflow.app.conversation.ConversationStyles
 import com.barberflow.app.conversation.HumanWaiting
@@ -671,7 +672,8 @@ class OrderConversationCoordinator(
     private suspend fun comandoGeral(turn: InboundTurn, normalized: String, text: String = normalized): Boolean =
         isGlobalCommand(normalized, text) || (runner.atendeRestaurante && passaNaFrente(turn, normalized))
 
-    private suspend fun passaNaFrente(turn: InboundTurn, normalized: String) = falaDeAlergia(normalized) || runner.adoeceu(turn.clientId, normalized, turn.now) || cobraDinheiro(normalized) || pedeCasa(normalized)
+    private suspend fun passaNaFrente(turn: InboundTurn, normalized: String) =
+        falaDeAlergia(normalized) || runner.adoeceu(turn.clientId, normalized, turn.now) || cobraDinheiro(normalized) || pedeCasa(normalized) || pedeGente(normalized)
 
     private fun isGlobalCommand(normalized: String, text: String): Boolean =
         isApagarCommand(normalized) ||

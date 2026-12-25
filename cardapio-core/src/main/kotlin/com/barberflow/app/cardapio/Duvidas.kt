@@ -115,6 +115,64 @@ private val REPETE_UMA_PARTE = Regex(
 private val ERA = Regex("\\beram?\\b")
 private val ELOGIA = Regex("\\b(delicia|delicios[oa]s?|gostos[oa]s?|otim[oa]s?|maravilh\\w+|perfeit[oa]s?|excelentes?|bo[ma]s?|boas)\\b")
 private val PESSOA = Regex("\\b(falar com|atendente|alguem (ai|pode|me)|humano|gerente)\\b")
+
+/** Quem atende, dito pelo cargo. "Dona" só sozinha: "chama a dona Rita" pode ser a vizinha. */
+private const val QUEM_ATENDE = "(gerente|dono|responsavel|vendedor|funcionari[oa]|proprietari[oa]|dona(?= (da|do|de|ai|pf\\w*|por favor)\\b|\\W*$))"
+/** "Gente" que não seja "a gente" nem "pra gente". */
+private const val DE_FALA = "((?<!a )gente|moc[ao]|rapaz|pessoal|povo)"
+private const val ALGUEM = "(alguem|(alguma )?pessoa|$DE_FALA)"
+/** "Quero moço uma marmita": no meio do pedido é jeito de falar. Depois de "quero", só vale no fim ou com o que vem dele. */
+private const val ALGUEM_QUE_EU_QUERO = "(alguem|(alguma )?pessoa|$DE_FALA(?=\\W*$| (ai|pra|para|que|da|do|de verdade)\\b))"
+private const val QUERO_FALAR_COM =
+    "\\b(quero|qro|queria|preciso|posso|deixa eu|como|da pra|consigo|gostaria de|prefiro|me (poe|coloca|bota))( \\w+){0,2} (falar|conversar|tratar|resolver|trocar uma ideia|tirar (uma |umas |minha )?duvidas?)( direto)? com "
+/** O pedido de falar com uma pessoa, com todas as letras: o verbo de chamar e quem atende. */
+private val PEDE_GENTE = Regex(
+    "\\batendentes?\\b|\\bhumano\\b|$QUERO_FALAR_COM(?!(o |a )?(meu|minha|nosso|nossa)\\b)" +
+        "|^\\W*(falar|conversar) com \\w|\\bfala(r)? comigo\\b|\\bfala com (o|a) $QUEM_ATENDE|\\b(falar|conversar|resolver|pedir) (por|pelo) telefone\\b" +
+        "|\\b(chama|chamar|chame|passa|passar|transfere|transferir|cade|tem)( (?!nao\\b)\\w+){0,3} $QUEM_ATENDE\\b" +
+        "|\\b(chama|chamar|chame)( (a|o|uma?|por|com|de|falar|logo|ai|aqui)){0,3} ($ALGUEM|$QUEM_ATENDE)\\b" +
+        "|\\b(cade|quero|qro|queria|preciso|prefiro)( (a|o|uma?|por|com|de|falar|logo|ai|aqui)){0,3} ($ALGUEM_QUE_EU_QUERO|$QUEM_ATENDE)\\b" +
+        "|\\b(passa|passar|transfere|transferir)( (pra|para|pro|a|o|uma?|logo|ai)){0,3} ($ALGUEM_QUE_EU_QUERO|atendimento)\\b" +
+        "|$QUERO_RECLAMAR",
+)
+/** Quer resposta de gente, sem dizer com todas as letras. Numa pergunta que o robô sabe responder ("me ajuda, quanto é a entrega?"), vale a resposta. */
+private val CHAMA_ATENCAO = Regex(
+    "\\brobo\\b|\\bfalando com (uma )?maquina\\b|\\b(vc|voce|isso|isto) (e|eh) (uma )?maquina\\b|\\b(e|eh) (uma )?(gente|pessoa) (ou|de verdade)\\b" +
+        "|\\btem (alguem|gente)( (ai|atend\\w+|que atend\\w+|pra (me )?atender|de verdade|online)\\b|\\W*$)|\\bresponde alguem\\b" +
+        "|\\balguem (ai|dai|da loja|do restaurante|me (atend|ajud|respond|lig|telefon)\\w*|(pode|poderia|consegue)( me)? (atend|ajud|respond|lig|telefon|fal)\\w*)\\b" +
+        "|\\balguem( \\w+){1,2} (pode|poderia|consegue) me (atend|ajud|respond|lig|telefon)\\w*|\\bpreciso de (uma )?ajuda\\b|\\blig(a|ue) (pra|para) mim\\b" +
+        "|\\b(posso|prefiro|quero|queria|como|consigo|pra|pra eu|para eu) ligar\\b|\\bnumero eu ligo\\b|\\b(qual|tem|me passa|manda|me da)( \\w+){0,2} telefone\\b" +
+        "|\\b(vcs?|voces?|moc[oa]|alguem)( ainda)? (ta|tao|esta|estao) ai\\b",
+)
+private val ME_LIGA = Regex("\\bme (liga|ligue|ligar|telefona|telefonar|atende|atenda|atender|ajuda|ajude|ajudar|responde|responda)\\b(?! a escolher\\b)")
+/** "Me liga quando chegar" depois, e "se não achar a casa, me liga" antes: a hora de ligar é a da entrega. */
+private val SO_QUANDO = Regex("\\b(quando|qdo|se|antes|assim que)\\b")
+private val SE_ACONTECER = Regex("\\bse (nao|faltar|tiver|precisar|der)\\b")
+private val ME_CHAMA = Regex("\\bme (liga|ligue|chama)\\b")
+/** Quem recebe ou entrega: "fala com o porteiro", "me liga ao chegar" e "deixa com a atendente da recepção" são recado da entrega. */
+private val DA_ENTREGA = Regex(
+    "\\b(porteir[oa]|portaria|recepc\\w*|entregador|motoboy|motoqueiro|interfone|campainha|portao|vizinh[oa]|cheg(ar|ando|arem|ada)|recebe|receber|deixa com|deixar com|pessoa so|loja de|casa da|qualquer (coisa|duvida))\\b",
+)
+/** O resto do recado da entrega. */
+private val JEITO_DE_ENTREGAR = Regex(
+    "\\b(nao ach(ar|arem|ando)|(qualquer|der( algum| um)?) problema|buzin\\w*|palmas?|garagem|balcao|escritorio|salao|me liga que eu|ajuda(r)? a (subir|carregar|descer))\\b" +
+        "|\\b(entreg\\w*|lev(a|ar)|procur(a|ar|e|em)|deix(a|ar)|ped(e|ir))( (com|pra|para|pro|por|a|ao|o)){1,2} (atendente|gerente|dono|dona|moc[ao])\\b(?! me (lig|cham|atend|respond))",
+)
+private const val QUERO_RECLAMAR = "\\b(quero|queria|preciso|gostaria de)( \\w+){0,2} reclam(ar|acao|acoes)\\b"
+private val QUERO_FALAR_COM_GENTE = Regex("$QUERO_FALAR_COM((o|a|uma?|algum|alguma) )?(alguem|pessoa|gente|humano|atendentes?|$QUEM_ATENDE)\\b|$QUERO_RECLAMAR")
+
+/** Ele quer uma pessoa, em qualquer passo do pedido. Com número na frase pode ser endereço ou telefone, e segue o passo. [dito] sem acento. */
+fun pedeGente(dito: String): Boolean = dito.none { it.isDigit() } && (PEDE_GENTE.containsMatchIn(dito) || CHAMA_ATENCAO.containsMatchIn(dito) || meLiga(dito)) &&
+    (querFalarComGente(dito) || !(DA_ENTREGA.containsMatchIn(dito) || JEITO_DE_ENTREGAR.containsMatchIn(dito) || seAcontecerMeLiga(dito)))
+
+/** "Quero falar com o dono, o motoboy foi grosso", "quero reclamar do entregador": vale mesmo citando a entrega ou um lugar. [dito] sem acento. */
+fun querFalarComGente(dito: String): Boolean = QUERO_FALAR_COM_GENTE.containsMatchIn(dito)
+
+/** "Quero falar com alguém", "atendente": não é só "moça, me responde". [dito] sem acento. */
+fun pedeGenteComTodasAsLetras(dito: String): Boolean = PEDE_GENTE.containsMatchIn(dito)
+
+private fun meLiga(dito: String): Boolean = ME_LIGA.find(dito)?.let { !SO_QUANDO.containsMatchIn(dito.substring(it.range.last + 1)) } == true
+private fun seAcontecerMeLiga(dito: String): Boolean = SE_ACONTECER.find(dito)?.let { ME_CHAMA.containsMatchIn(dito.substring(it.range.last + 1)) } == true
 /** Contratação, fiscal e comercial vão para a casa mesmo com "tem", "qual" ou "manda" na frase. "Trabalham com" fica de fora, e "marmita pro meu trabalho" é pedido. */
 private val ASSUNTO_DA_CASA = Regex(
     "\\b(vagas? (de|para|pra|na) (emprego|trabalho|trabalhar|motoboy|entregador\\w*|cozinheir\\w*|cozinha|atendente|garco\\w*|caixa|auxiliar|ajudante|chapeiro|balconista|freela\\w*|diarista)|" +
@@ -283,7 +341,7 @@ private val ALIMENTO = Regex(
 private val NAO_PODE_COMER = Regex("\\bnao (como|posso|pode|podemos)\\b")
 /** Basta a palavra: ninguém diz isto por gosto. */
 private val CONDICAO = Regex(
-    "\\b(urticaria\\w*|empol[aeo]\\w*|diabet\\w*|hipertens\\w*|pressao alta|problemas? (de|no|nos) (rim|rins)|doenca renal|restric(ao|oes) alimentar\\w*)\\b",
+    "\\b(urticaria\\w*|glote|empol[aeo]\\w*|diabet\\w*|hipertens\\w*|pressao alta|problemas? (de|no|nos) (rim|rins)|doenca renal|restric(ao|oes) alimentar\\w*)\\b",
 )
 private val PROIBIDO_PELO_MEDICO = Regex(
     "\\b(medic[oa]|doutora?|dra?)( \\w+){0,2} (proibi\\w*|cort(ou|aram)|tirou|(mandou|pediu|falou|disse)( (pra|para|que|eu|ele|ela)){0,2} (tirar|cortar|evitar|nao comer))\\b",
@@ -338,7 +396,13 @@ private fun foraDosNomes(regra: Regex, dito: String, cardapio: CardapioDaCasa?):
     val nomes = c.itens.filter { it.ativo }.map { it.nome } + c.categorias.filter { it.ativa }.map { it.nome } + c.lista.filter { it.id in emUso }.map { it.nome }
     val (soRestricao, deComida) = nomes.partition { nome -> nomeSimples(nome).split(NAO_E_LETRA_NEM_NUMERO).all { it.isEmpty() || it in PALAVRAS_SO_DE_RESTRICAO } }
     if (dito.trim().trimEnd('.', '!') in soRestricao.map(::nomeSimples)) return false
-    return regra.containsMatchIn(semNomes(dito, deComida))
+    // "2 bolos para diabéticos" é o "Bolo para diabético" do cardápio. Nome que não tem todas as palavras na frase nem vira regra, e o "s" que já
+    // casou não volta atrás ("?+"): com duzentos nomes compridos e uma mensagem enorme, é o que não deixa o robô parar.
+    val semOsNomes = deComida.map(::nomeSimples).filter { it.length >= 3 }.distinct().sortedByDescending { it.length }.fold(dito) { resto, nome ->
+        val palavras = nome.split(' ').map { if (it.length > 3) it.removeSuffix("s") else it }
+        if (palavras.all { it in resto }) resto.replace(Regex(palavras.joinToString("(?:e?s)?+ ", "\\b", "(?:e?s)?\\b") { Regex.escape(it) }), " ") else resto
+    }
+    return regra.containsMatchIn(semOsNomes)
 }
 
 private val NAO_E_LETRA_NEM_NUMERO = Regex("[^a-z0-9]+")

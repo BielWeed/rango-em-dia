@@ -19,6 +19,7 @@ import com.barberflow.app.cardapio.corrigeOPrato
 import com.barberflow.app.cardapio.MAX_TEXTO
 import com.barberflow.app.cardapio.respostaAberta
 import com.barberflow.app.cardapio.dizAlgoDoMenu
+import com.barberflow.app.cardapio.ehFrase
 import com.barberflow.app.cardapio.falaDeVale
 import com.barberflow.app.cardapio.dizChavePix
 import com.barberflow.app.cardapio.colouALista
@@ -46,10 +47,13 @@ import com.barberflow.app.cardapio.pedidosEspeciais
 import com.barberflow.app.cardapio.falaDeRestricao
 import com.barberflow.app.cardapio.horarioDaCasa
 import com.barberflow.app.cardapio.menuEmPalavras
+import com.barberflow.app.cardapio.daUmLugar
 import com.barberflow.app.cardapio.daUmaOrdem
 import com.barberflow.app.cardapio.mexeNoPedido
 import com.barberflow.app.cardapio.mudaOPedidoFeito
 import com.barberflow.app.cardapio.pedeAChavePix
+import com.barberflow.app.cardapio.pedeGente
+import com.barberflow.app.cardapio.pedeGenteComTodasAsLetras
 import com.barberflow.app.cardapio.pagouEQuerOutro
 import com.barberflow.app.cardapio.pedeParaMandar
 import com.barberflow.app.cardapio.pedidoEmFrase
@@ -74,6 +78,7 @@ import com.barberflow.app.cardapio.localizacao
 import com.barberflow.app.cardapio.reais
 import com.barberflow.app.cardapio.recebendo
 import com.barberflow.app.cardapio.reexibir
+import com.barberflow.app.cardapio.querFalarComGente
 import com.barberflow.app.cardapio.repetirUltimo
 import com.barberflow.app.cardapio.passouMal
 import com.barberflow.app.cardapio.passouMalNaEspera
@@ -203,6 +208,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             !escreveLivre(s, dito) && comidaFezMal(dito, cardapio) -> pessoa(s, TextosDaCasa.PESSOA)
             isStatusRequest(dito, noMenu) -> meuPedido(s, ctx, loja)
             isHumanRequest(dito, noMenu) || pedeCasa(dito) -> pessoa(s, TextosDaCasa.PESSOA)
+            querGente(s, input.text, dito, loja) -> chamaGente(s, input.text, ctx, loja)
             // Vaga, nota fiscal, fornecedor: já na primeira mensagem e com a casa fechada, porque quem escreve isso não quer cardápio.
             s.step != OrderStep.PEDIDO && s.step != OrderStep.LGPD_CONFIRM && assuntoDaCasa(dito, loja) -> pessoa(s, TextosDaCasa.PESSOA)
             isMenuCommand(dito) -> menu(s.copy(pedido = s.pedido.deVoltaAoMenu()), ctx, loja)
@@ -728,7 +734,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val escolha = when (palavras) { EmPalavras.PEDIR -> 1; EmPalavras.REPETIR -> 2; else -> parseMenuNumber(dito) }
         if (escolha != 1 && escolha != 2) duvida(s, escrito, dito, loja)?.let { return menu(s, ctx, loja, listOf(it)).contandoDuvida(s) }
         if (escolha != 1 && escolha != 2 && podeSerAResposta(s, dito, ctx, loja)) return avisaDoPixADevolver(s, ctx)
-        if (escolha != 1 && escolha != 2) return naoEntendeu(s, ctx) { it.diz(TextosDaCasa.menu(ctx.customer.name, listOf(NAO_ENTENDI_O_MENU))) }
+        if (escolha != 1 && escolha != 2) return naoEntendeu(s, ctx) { it.diz(TextosDaCasa.menu(ctx.customer.name, listOf(if (ehFrase(escrito)) TextosDaCasa.RECADO_OU_ALERGIA else NAO_ENTENDI_O_MENU))) }
         // Número novo com pedido em andamento não monta outro. Quem é conhecido pode, e fica sabendo que são dois.
         limite(ctx)?.let { return menu(s, ctx, loja, listOf(TextosDaCasa.limite(it.orderNumber))) }
         // Só o número é ambíguo: quem escreve "repetir o último" é atendido na hora. A frase é só deste menu, e não acompanha a resposta seguinte.
@@ -1132,6 +1138,22 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     /** Chama a casa e diz que a frase da observação não ficou no pedido: o "sem camarão" que veio nela sumiria sem ninguém contar. */
     private fun pessoaSemAnotar(s: OrderConversationState, escrito: String, fala: String = TextosDaCasa.PESSOA): OrderDecision.Reply =
         pessoa(s, if (escrito.trim() in s.pedido.observacao) fala else "$RECADO_NAO_ANOTADO ${fala.removePrefix("Certo! ")}")
+
+    /**
+     * Ele escreveu que quer uma pessoa. No endereço, frase que dá um lugar é o endereço ("clínica Sorriso, falar com a gerente"), menos com
+     * "quero falar com um atendente, não acho o bairro". E pergunta que o robô sabe responder ("moça me responde,
+     * vocês aceitam cartão?") tem a resposta, se ele não pediu a pessoa com todas as letras.
+     */
+    private fun querGente(s: OrderConversationState, escrito: String, dito: String, loja: LojaNoTurno): Boolean = pedeGente(dito) &&
+        !(s.step == OrderStep.PEDIDO && s.pedido.parte == Parte.ENDERECO && !querFalarComGente(dito) && daUmLugar(dito.replace("da casa", " "))) &&
+        (pedeGenteComTodasAsLetras(dito) || !ehPergunta(escrito) || respostaDaCasa(dito, loja) == null)
+
+    /** Na observação a frase também fica no papel: "sem cebola, e me liga por favor" traz um recado que a cozinha precisa ler. */
+    private fun chamaGente(s: OrderConversationState, escrito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply = when {
+        !naObservacao(s) -> pessoa(s, TextosDaCasa.PESSOA)
+        falaDoPixDeOutro(escrito, ctx) -> pessoaSemAnotar(s, escrito).comOPixDoOutro(escrito, ctx)
+        else -> passouMalNaObservacao(s, escrito, loja, TextosDaCasa.PESSOA)
+    }
 
     /** Quem passou mal, ou achou um bicho na comida, com o pedido em montagem: chama a casa e guarda a frase no recado, como a alergia. Com uma ordem junto não guarda: a casa resolve. */
     private fun passouMalNaObservacao(s: OrderConversationState, escrito: String, loja: LojaNoTurno, fala: String): OrderDecision.Reply {
@@ -2185,7 +2207,9 @@ internal fun complementoDeAlergia(s: OrderConversationState, escrito: String, ag
     if (dito.none { it.isLetter() }) return null
     val saude = { trecho: String -> falaDeAlergia(normalizeCommand(trecho)) }
     // Todo alimento escrito chega ao pedido: pedido novo só é o verbo seguido de um item ("quero 2 marmitas"), sem tirar nada.
-    val pedindo = PEDE_DO_CARDAPIO.containsMatchIn(dito) && !TIRA_ALGO.containsMatchIn(dito) && !citaAlimento(dito)
+    // Sem nada no carrinho ele está começando o pedido, e "quero 1 marmita de frango" na observação seria outra comida para a cozinha.
+    val comecando = s.pedido.montagem.carrinho.isEmpty() && PEDE_QUANTIDADE.containsMatchIn(dito)
+    val pedindo = (PEDE_DO_CARDAPIO.containsMatchIn(dito) && !citaAlimento(dito) || comecando) && !TIRA_ALGO.containsMatchIn(dito)
     val outraCoisa = ehCortesia(dito, comSim = true) || isMenuCommand(dito) || pedindo
     // Endereço, cancelamento, hora marcada e chamado só deixam de fora quem não cita comida: "leite, casa 2" é alergia.
     val semComida = !citaAlimento(dito) && ((dito.length <= CURTA && (falaDeOutraHora(dito) || falaDePagarDepois(dito) || observacaoCom("x", escrito) == null)) || desiste(dito) || isApagarCommand(dito) ||
@@ -2217,6 +2241,12 @@ private val TIRA_ALGO = Regex("\\b(sem|nao|nada|nem|tira|tire|tirar|retira|evita
 private val PEDE_DO_CARDAPIO = Regex(
     "^(oi )?(eu )?(quero|queria|vou querer|gostaria( de)?|manda|mandem|mandar|traz|trazer|me ve) ((mais|so|\\d{1,2}|uma?|o|a|os|as|dois|duas|tres|quatro|cinco) )*" +
         "(marmit\\w*|pizzas?|cocas?|refri\\w*|sucos?|lanches?|hamburguer\\w*|aguas?|cervejas?|porc\\w*|combos?|prato\\w*|pedido)\\b",
+)
+
+/** O verbo de pedir, a quantidade e a comida. "Quero um cuidado com leite" não pede nada. */
+private val PEDE_QUANTIDADE = Regex(
+    "^(oi )?(eu )?(quero|queria|vou querer|gostaria( de)?|manda|mandem|mandar|traz|trazer|me ve) ((mais|so) )?(\\d{1,2}x?|uma?|dois|duas|tres|quatro|cinco|seis|meia) " +
+        "(?!.*\\b(cuidado|atencao|favor|coisa|pessoa|atendente|resposta|informacao|evit\\w*|tambem|proibid\\w*|longe|livre|menos)\\b)\\w",
 )
 
 private const val ALERGIA_CORTADA = "A alergia não coube inteira na observação do pedido. Confirme com a casa o que ficou de fora antes de confirmar."

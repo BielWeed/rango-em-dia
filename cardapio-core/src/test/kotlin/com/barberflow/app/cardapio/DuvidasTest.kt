@@ -627,6 +627,24 @@ class DuvidasTest {
         val bolo = pizza().let { it.copy(itens = it.itens + it.itens.first().copy(id = "bd", nome = "Bolo para diabéticos"), categorias = it.categorias.map { c -> c.copy(nome = "Diabético") }) }
         for (d in listOf("quero o bolo para diabeticos", "diabetico")) assertFalse(d, falaDeRestricao(d, bolo))
         for (d in listOf("sou diabetico", "minha mae e diabetica", "quero o bolo para diabeticos, tenho pressao alta")) assertTrue(d, falaDeRestricao(d, bolo))
+        // O plural do nome continua sendo o nome, e não solta a frase inteira.
+        val um = pizza().let { it.copy(itens = it.itens + it.itens.first().copy(id = "bd", nome = "Bolo para diabético") + it.itens.first().copy(id = "ms", nome = "Marmita sem glúten")) }
+        for (d in listOf("quero 2 bolos para diabeticos", "1 bolo para diabetico", "2 marmitas sem gluten")) assertFalse(d, falaDeRestricao(d, um))
+        for (d in listOf("2 bolos para diabeticos e minha mae e diabetica", "somos diabeticos", "2 marmitas sem gluten nem lactose", "2 bolos sem gluten")) assertTrue(d, falaDeRestricao(d, um))
+    }
+
+    /** Cada nome do cardápio vira uma regra na hora: duzentos nomes compridos e quase iguais, e a maior mensagem, não podem parar o robô. */
+    @Test fun cardapioEnormeEMensagemEnormeNaoParamORobo() {
+        fun cardapio(nome: (Int) -> String) = pizza().let { it.copy(itens = it.itens + (0 until 200).map { n -> it.itens.first().copy(id = "n$n", nome = nome(n)) }) }
+        val comprido = "bolo ".repeat(15)
+        for ((qual, casa) in listOf("quase iguais" to cardapio { "$comprido${1000 + it}" }, "iguais" to cardapio { comprido + "fim" }, "uma letra" to cardapio { "a ".repeat(38) + (1000 + it) })) {
+            for (repete in listOf("bolo ", "bolos ", "a ", "es ")) for (fim in listOf("sou diabetico", (1000 until 1200).joinToString(" ") + " fim sou diabetico")) {
+                val texto = repete.repeat((4_000 - fim.length) / repete.length) + fim
+                val menor = (1..2).minOf { val inicio = System.nanoTime(); assertTrue(qual, falaDeRestricao(texto, casa)); (System.nanoTime() - inicio) / 1_000_000 }
+                assertTrue("$qual, '$repete': $menor ms", menor < 2_000)
+            }
+        }
+        assertFalse("o nome repetido no cardápio ainda sai da frase", falaDeRestricao("2 bolos para diabeticos", cardapio { "Bolo para diabético" }))
     }
 
     @Test fun oQueAComidaCausaSoValeComAComidaOuComComer() {

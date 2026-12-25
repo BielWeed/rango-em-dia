@@ -385,18 +385,20 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                     val mudar = p.parte == Parte.RESUMO && mudaOPedido(nomeSimples(escrito), loja.casa.cardapio, p.montagem.carrinho)
                     val fechar = p.parte == Parte.RESUMO && QUER_FECHAR.matches(nomeSimples(escrito))
                     naoEntendi(p, if (mudar) TelasDoFechamento.paraMudarOPedido(p.mostrados.indexOf("itens") + 1)
-                        else if (fechar) TelasDoFechamento.paraConfirmar(p.mostrados.indexOf("confirmar") + 1) else if (recado) TelasDoFechamento.paraMandarRecado(p.mostrados.indexOf("observacao") + 1) else if (bairro && perguntaNaListaDeBairros(escrito)) TextosDaCasa.NAO_SEI else if (bairro) fora.takeIf { bairroDoComeco(escrito) == null } else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
+                        else if (fechar) TelasDoFechamento.paraConfirmar(p.mostrados.indexOf("confirmar") + 1) else if (recado) TelasDoFechamento.paraMandarRecado(p.mostrados.indexOf("observacao") + 1).comAlergia(escrito) else if (bairro && perguntaNaListaDeBairros(escrito)) TextosDaCasa.NAO_SEI else if (bairro) fora.comAlergia(escrito).takeIf { bairroDoComeco(escrito) == null } else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
                 }
                 else -> naoEntendi(p, Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""))
             })
         }
     }
 
-    /** Pergunta que o robô não sabe: no lugar do "Não entendi", diz como perguntar à casa. Continua contando como não entendido. */
+    /** No lugar do "Não entendi": a pergunta que o robô não sabe e a frase que ele não leu dizem como falar com a casa. Continua contando como não entendido. */
     private fun ensinaACasa(a: Andamento, ditos: List<String>): Andamento {
-        if (a !is Andamento.Falar || a.entendeu || !perguntaSemResposta(ditos.joinToString(" "))) return a
+        if (a !is Andamento.Falar || a.entendeu) return a
+        val dito = ditos.joinToString(" ")
+        val ensina = if (perguntaSemResposta(dito)) TextosDaCasa.NAO_SEI else if (ehFrase(dito)) TextosDaCasa.RECADO_OU_ALERGIA else return a
         val naoEntendi = Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), "")
-        return a.copy(fala = a.fala.copy(avisos = a.fala.avisos.map { if (it == naoEntendi) TextosDaCasa.NAO_SEI else it }))
+        return a.copy(fala = a.fala.copy(avisos = a.fala.avisos.map { if (it == naoEntendi) ensina else it }))
     }
 
     /**
@@ -644,7 +646,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val total = totalDe(p) ?: return seguir(p, refeita = true)
         if (nomeSimples(escrito) in VOLTA_A_LISTA) return seguir(p.copy(pagamento = null, comTroco = false, trocoCents = null, igualRespondido = true), refeita = true)
         if (escrito.lowercase().replace('ã', 'a').trimEnd('.', '!') in SEM_TROCO) return seguir(p.copy(comTroco = false, trocoCents = null))
-        val valor = lerDinheiro(escrito) ?: return naoEntendi(p, TelasDoFechamento.TROCO_RUIM)
+        // "Uma nota grande" fala do troco, e basta o exemplo do número. Outra frase leva também a linha da alergia.
+        val valor = lerDinheiro(escrito) ?: return naoEntendi(p, if (FALA_DE_NOTA.containsMatchIn(nomeSimples(escrito))) TelasDoFechamento.TROCO_RUIM else TelasDoFechamento.TROCO_RUIM.comAlergia(escrito))
         return when {
             valor < total -> naoEntendi(p, telas.trocoNaoCobre(valor, total))
             trocoAlto(valor, total) -> naoEntendi(p, telas.trocoAlto(valor, total))
@@ -797,6 +800,37 @@ fun ordemNoEndereco(escrito: String, loja: LojaNoTurno): Boolean =
 /** Na casa sem retirada, "Retiro" sozinho é nome de bairro. */
 private fun LojaNoTurno.falaDeRetirar(nome: String): Boolean =
     PARA_RETIRAR.matches(nome) && (retirada != null || (temEntrega && SEM_O_OK.replace(nome, "") != "retiro"))
+
+private val FALA_DE_PAGAR = Regex("\\b(pix|cartao|cartoes|dinheiro|debito|credito|pag(o|a|ar|amento)|metade|troco|trocado|notas?|real|reais)\\b")
+private val FALA_DE_NOTA = Regex("\\b(nota|notas|real|reais|troco|trocado|moedas?|centavos)\\b")
+
+/** Duas palavras ou mais, fora os números: é frase, e não uma escolha mal digitada. */
+fun ehFrase(escrito: String): Boolean = nomeSimples(escrito).split(' ').count { palavra -> palavra.any { it.isLetter() } } >= 2
+private val PALAVRA_DE_ENDERECO = Regex(
+    "\\b(rua|r|avenida|av|travessa|tv|praca|ladeira|estrada|casa|apto|ap|apt|apartamento|bloco|bl|quadra|qd|lote|lt|condominio|cond|residencial|predio|jardim|jd|vila|bairro|sitio|chacara" +
+        "|fundos|esquina|portao|porta|perto|lado|frente|alameda|rodovia|beco|edificio|fazenda|conjunto|hospital|escola|salao|clinica)\\b",
+)
+
+/** Tem número ou palavra de endereço: "Getúlio Vargas 45", "clínica Sorriso, procurar a atendente". */
+fun daUmLugar(escrito: String): Boolean = escrito.any { it.isDigit() } || PALAVRA_DE_ENDERECO.containsMatchIn(nomeSimples(escrito))
+
+/** O nome da rua ("Rua do Peixe") e a casa de alguém da família ("casa da minha filha"): não contam nada de ninguém. */
+private val NOME_DO_LUGAR = Regex(
+    "\\b(rua|r|avenida|av|travessa|tv|praca|ladeira|estrada|alameda|rodovia|beco|vila|bairro|jardim|jd|condominio|conjunto|edificio|residencial|sitio|chacara|fazenda|farmacia)[.]?( d[aeo]s?)?( [a-z]+){1,2}" +
+        "|\\bcasa d[aeo] (minha|meu|nossa|nosso) \\w+",
+)
+/** Fala de uma pessoa, do corpo dela ou do que ela não come. "Fui eu que pedi", "sou o Beto" e "tenho portão branco" são de quem dá o endereço. */
+private val CONTA_DE_ALGUEM = Regex(
+    "\\b(tenho(?! (o |um |uma )?(portao|campainha|interfone|cachorr))|temos|tive|sou(?! (o|a|do|da|eu|vizinh[oa])\\b)|somos(?! (o|a|do|da|no|na)\\b)|estou(?! (no|na|em|perto|aqui)\\b)|to com|fiz(?! (o |um )?(pedido|ontem|hoje))" +
+        "|fui(?! eu\\b)|foi(?! (eu|ontem|o mesmo)\\b)|saiu|sai (do|da) hospital|comer|come|comi|como(?! (chegar|referencia)\\b)|comida|nada de|nada cr\\w+|sem (?!(numero|saida|campainha|interfone|complemento|portao|porteiro|placa|cep|asfalto|elevador|nome)\\b)\\w{2,}" +
+        "|nao (pode|podem|posso|podemos)(?! (entrar|parar|estacionar|subir|descer|passar|buzinar)\\b)|proibi\\w*|restric\\w*|evit\\w*|mata|morr(e|em|er|eu|eria|endo)|pele|corpo|garganta|glote|crise|choque|internad[oa]|gravid\\w*" +
+        "|anos?|mes|meses|semanas?(?! passada)|dias|vezes|\\d vez|(uma|duas) vez|gramas?|remedio|(?<!clinica )medic\\w*|doenca|bebe|crianca|filh[oa]s?(?! (\\w+ )?(mora|recebe|atende|vai (estar|receber|atender|descer|buscar|pegar))\\b))\\b",
+)
+
+/** Tem comida ou fala de alguém, mesmo com número ou lugar: "o hospital me proibiu de comer camarão", "meu filho de 5 anos não se dá com ovo". */
+fun contaDeAlguem(escrito: String): Boolean = NOME_DO_LUGAR.replace(nomeSimples(escrito), " ").let { citaAlimento(it) || CONTA_DE_ALGUEM.containsMatchIn(it) }
+
+private fun String.comAlergia(escrito: String) = if (ehFrase(escrito)) "$this ${TextosDaCasa.SE_FOR_ALERGIA}" else this
 
 /** Na pergunta do endereço: quer a pergunta de antes. */
 private val QUER_VOLTAR = setOf("voltar", "volta", "voltar para o bairro", "mudar o bairro", "mudar bairro", "bairro errado")
@@ -996,11 +1030,24 @@ private fun semMarca(recado: String): String = recado.replace(ALERGIA_INCOMPLETA
 private fun falaDeSaude(trecho: String): Boolean = nomeSimples(semMarca(trecho)).let { ALERGIA_DITA.containsMatchIn(it) || falaDeRestricao(it) }
 
 /**
- * O pedido novo de quem cancelou: os recados saem, e a alergia fica para o próximo. O trecho que fala dela fica inteiro. Recado que já foi
- * cortado também: nele não dá mais para saber o que era de quem.
+ * O pedido novo de quem cancelou: os recados saem, e a alergia fica para o próximo. O trecho que fala dela fica inteiro, com a continuação
+ * curta ("tenho alergia; camarão; amendoim", mas não "metade no pix") e com a lista comprida de comidas, que entra antes dela. Recado que já foi cortado também:
+ * nele não dá mais para saber o que era de quem.
  */
-fun Pedido.soComAAlergia(): Pedido =
-    Pedido(observacao = if (ALERGIA_INCOMPLETA in observacao) observacao else observacao.split("; ").filter(::falaDeSaude).joinToString("; "))
+fun Pedido.soComAAlergia(): Pedido {
+    if (ALERGIA_INCOMPLETA in observacao) return Pedido(observacao = observacao)
+    val trechos = observacao.split("; ")
+    if (trechos.none(::falaDeSaude)) return Pedido()
+    var emSaude = false
+    val fica = trechos.filter { trecho ->
+        emSaude = falaDeSaude(trecho) || (trecho.length > MAX_TEXTO && citaAlimento(nomeSimples(trecho))) || (emSaude && continuaALista(trecho) && !FALA_DE_PAGAR.containsMatchIn(nomeSimples(trecho)))
+        emSaude
+    }
+    return Pedido(observacao = fica.joinToString("; "))
+}
+
+/** Até três palavras logo depois é a lista continuando: "alérgica a camarão, amendoim, leite". */
+private fun continuaALista(trecho: String): Boolean = CONTINUA.containsMatchIn(nomeSimples(trecho)) || trecho.split(" ").size <= 3
 
 /** O que não coube na observação: nada, parte do recado comum ou parte da própria alergia. */
 enum class Corte { NADA, RECADO, ALERGIA }
@@ -1066,8 +1113,7 @@ private fun apartaSaude(texto: String, ehDeSaude: (String) -> Boolean): Pair<Str
     val resto = mutableListOf<String>()
     var emSaude = false
     for (trecho in texto.split(DEPOIS_DA_PONTUACAO)) {
-        // Até três palavras logo depois é a lista continuando: "alérgica a camarão, amendoim, leite".
-        emSaude = ehDeSaude(trecho) || (emSaude && (CONTINUA.containsMatchIn(nomeSimples(trecho)) || trecho.split(" ").size <= 3))
+        emSaude = ehDeSaude(trecho) || (emSaude && continuaALista(trecho))
         if (!emSaude) { resto += trecho; continue }
         // Comprido e sem pontuação: começa três palavras antes de onde a saúde é dita.
         val palavras = trecho.split(" ")
