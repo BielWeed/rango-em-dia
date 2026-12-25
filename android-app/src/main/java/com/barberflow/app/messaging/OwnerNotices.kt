@@ -218,6 +218,7 @@ internal object OwnerNoticeDelivery {
             StoreRequestThrottle(context).clear()
             BlindWindowNotice(context).clear()
             RobotWatchState(context).clearBlindWindow()
+            OrderAlerts.esquecerToques()
             PedidoVisto.esquecerTudo(context)
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             for (active in manager.activeNotifications) {
@@ -266,13 +267,17 @@ internal class OrderAlerts(
             } else {
                 val tag = tagFor(notice)
                 val notification = build(notice, tag)
-                val send = notifier
-                if (send != null) {
-                    send(tag, NOTIFICATION_ID, notification)
-                } else {
-                    val manager = context.getSystemService(NotificationManager::class.java)
-                        ?: throw IllegalStateException("NotificationManager unavailable")
-                    manager.notify(tag, NOTIFICATION_ID, notification)
+                synchronized(porta) {
+                    // O mesmo aviso de novo na bandeja só troca o texto: o toque é o que já estava.
+                    if (notice.kind == OrderNoticeKind.CANCELLED) toques.acabou(NOVO + notice.orderId) else if (!naBandeja(notice.orderId)) toques.comecou(tag)
+                    val send = notifier
+                    if (send != null) {
+                        send(tag, NOTIFICATION_ID, notification)
+                    } else {
+                        val manager = context.getSystemService(NotificationManager::class.java)
+                            ?: throw IllegalStateException("NotificationManager unavailable")
+                        manager.notify(tag, NOTIFICATION_ID, notification)
+                    }
                 }
                 true
             }
@@ -296,29 +301,64 @@ internal class OrderAlerts(
         if (manager == null || !RobotAlerts.canPost(context) || RobotAlerts.isChannelBlocked(context, CHANNEL_ID)) {
             false
         } else {
-            val abrir = PendingIntent.getActivity(
-                context,
-                NOTIFICATION_ID * 31 + PedidoEsperando.TAG_AVISO.hashCode(),
-                MainActivity.openTabIntent(context, MainTab.PEDIDOS, Uri.Builder().scheme("rangoemdia").authority("pedido").appendPath(PedidoEsperando.TAG_AVISO).build()),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
-            val aviso = avisoDoRango(context, CHANNEL_ID, NotificationCompat.CATEGORY_EVENT, esperaACasa = true)
-                .setSmallIcon(R.drawable.ic_stat_robo)
-                .setContentTitle(if (quantos == 1) "1 pedido esperando a casa" else "$quantos pedidos esperando a casa")
-                .setContentText("O primeiro chegou há $minutos min. Aceite ou recuse para o cliente saber.")
-                .setContentIntent(abrir)
-                .setAutoCancel(true)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .build()
-                .apply { flags = flags or Notification.FLAG_INSISTENT }
-            manager.cancel(PedidoEsperando.TAG_AVISO, NOTIFICATION_ID)
-            manager.notify(PedidoEsperando.TAG_AVISO, NOTIFICATION_ID, aviso)
+            val aviso = montarLembrete(quantos, minutos)
+            synchronized(porta) {
+                toques.comecou(PedidoEsperando.TAG_AVISO)
+                manager.cancel(PedidoEsperando.TAG_AVISO, NOTIFICATION_ID)
+                manager.notify(PedidoEsperando.TAG_AVISO, NOTIFICATION_ID, aviso)
+            }
             true
         }
     } catch (error: Exception) {
         Log.w(TAG, "lembrete de pedido não saiu: ${error.javaClass.simpleName}")
         false
     }
+
+    /**
+     * Outro aplicativo cortou o toque de [etiqueta]: toca de novo. Postar por cima não faz som (medido em 24/12): é preciso tirar e pôr, com o
+     * aviso montado de novo, porque a cópia do que está na bandeja sai muda no Android 16.
+     *
+     * Tudo dentro da trava de [calar]: quem encostou depois de [geracao] ser lida ganha, e quem encostar no meio espera e cala o que acabou
+     * de tocar. Também não toca se arrastaram o aviso, se alguém já viu ou se o celular ficou mudo. Nunca lança.
+     */
+    fun religar(etiqueta: String, geracao: Long, montar: OrderAlerts.() -> Notification): Boolean = try {
+        synchronized(porta) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            val vale = manager != null && geracao == toques.geracao && toques.tem(etiqueta) &&
+                manager.activeNotifications.any { it.id == NOTIFICATION_ID && it.tag == etiqueta && it.notification.flags and Notification.FLAG_INSISTENT != 0 } &&
+                pedidoNovoDe(etiqueta)?.let { PedidoVisto.foiVisto(context, it) } != true && !celularMudo(context, CHANNEL_ID)
+            if (vale) {
+                val aviso = montar()
+                toques.religou()
+                manager!!.cancel(etiqueta, NOTIFICATION_ID)
+                manager.notify(etiqueta, NOTIFICATION_ID, aviso)
+            }
+            vale
+        }
+    } catch (error: Exception) {
+        Log.w(TAG, "não consegui religar o aviso de pedido: ${error.javaClass.simpleName}")
+        false
+    }
+
+    fun montarLembrete(quantos: Int, minutos: Long): Notification {
+        val abrir = PendingIntent.getActivity(
+            context,
+            NOTIFICATION_ID * 31 + PedidoEsperando.TAG_AVISO.hashCode(),
+            MainActivity.openTabIntent(context, MainTab.PEDIDOS, Uri.Builder().scheme("rangoemdia").authority("pedido").appendPath(PedidoEsperando.TAG_AVISO).build()),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return avisoDoRango(context, CHANNEL_ID, NotificationCompat.CATEGORY_EVENT, esperaACasa = true)
+            .setSmallIcon(R.drawable.ic_stat_robo)
+            .setContentTitle(if (quantos == 1) "1 pedido esperando a casa" else "$quantos pedidos esperando a casa")
+            .setContentText("O primeiro chegou há $minutos min. Aceite ou recuse para o cliente saber.")
+            .setContentIntent(abrir)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+            .apply { flags = flags or Notification.FLAG_INSISTENT }
+    }
+
+    fun montarNovo(notice: OrderNotice): Notification = build(notice, tagFor(notice))
 
     private fun build(notice: OrderNotice, tag: String): Notification {
         val title = title(notice.kind, notice.clientName, notice.totalCents)
@@ -352,15 +392,18 @@ internal class OrderAlerts(
     /** Alguém está com o celular na mão: para o toque e deixa o aviso na bandeja. Nunca lança. */
     fun calar() {
         try {
-            val manager = context.getSystemService(NotificationManager::class.java) ?: return
-            for (active in manager.activeNotifications) {
-                val notification = active.notification
-                if (active.id != NOTIFICATION_ID || notification.flags and Notification.FLAG_INSISTENT == 0) continue
-                // Só tirar o aviso corta o som que já está tocando: trocar por um mudo no lugar deixa tocar. Ele volta em seguida, sem som.
-                manager.cancel(active.tag, active.id)
-                val mudo = copiaCalada(context, notification)
-                mudo.flags = mudo.flags and Notification.FLAG_INSISTENT.inv()
-                manager.notify(active.tag, active.id, mudo)
+            synchronized(porta) {
+                toques.calou()
+                val manager = context.getSystemService(NotificationManager::class.java) ?: return
+                for (active in manager.activeNotifications) {
+                    val notification = active.notification
+                    if (active.id != NOTIFICATION_ID || notification.flags and Notification.FLAG_INSISTENT == 0) continue
+                    // Só tirar o aviso corta o som que já está tocando: trocar por um mudo no lugar deixa tocar. Ele volta em seguida, sem som.
+                    manager.cancel(active.tag, active.id)
+                    val mudo = copiaCalada(context, notification)
+                    mudo.flags = mudo.flags and Notification.FLAG_INSISTENT.inv()
+                    manager.notify(active.tag, active.id, mudo)
+                }
             }
         } catch (error: Exception) {
             Log.w(TAG, "não consegui calar o aviso de pedido: ${error.javaClass.simpleName}")
@@ -370,7 +413,10 @@ internal class OrderAlerts(
     /** A fila de Pedidos abriu e diz a mesma coisa que o lembrete. Quem encostou em outra tela só cala o toque. Nunca lança. */
     fun tirarLembrete() {
         try {
-            context.getSystemService(NotificationManager::class.java)?.cancel(PedidoEsperando.TAG_AVISO, NOTIFICATION_ID)
+            synchronized(porta) {
+                toques.acabou(PedidoEsperando.TAG_AVISO)
+                context.getSystemService(NotificationManager::class.java)?.cancel(PedidoEsperando.TAG_AVISO, NOTIFICATION_ID)
+            }
         } catch (error: Exception) {
             Log.w(TAG, "não consegui tirar o lembrete de pedido: ${error.javaClass.simpleName}")
         }
@@ -379,10 +425,13 @@ internal class OrderAlerts(
     /** Pedido aceito, recusado ou cancelado já não é "Pedido novo": o aviso sai da bandeja para não esconder o próximo. Nunca lança. */
     fun tirarAtendidos(orderIds: Set<String>) {
         try {
-            val manager = context.getSystemService(NotificationManager::class.java) ?: return
-            for (active in manager.activeNotifications) {
-                val tag = active.tag ?: continue
-                if (active.id == NOTIFICATION_ID && tag.startsWith(NOVO) && tag.removePrefix(NOVO) in orderIds) manager.cancel(tag, active.id)
+            synchronized(porta) {
+                orderIds.forEach { toques.acabou(NOVO + it) }
+                val manager = context.getSystemService(NotificationManager::class.java) ?: return
+                for (active in manager.activeNotifications) {
+                    val tag = active.tag ?: continue
+                    if (active.id == NOTIFICATION_ID && pedidoNovoDe(tag) in orderIds) manager.cancel(tag, active.id)
+                }
             }
         } catch (error: Exception) {
             Log.w(TAG, "não consegui tirar o aviso de pedido: ${error.javaClass.simpleName}")
@@ -403,6 +452,13 @@ internal class OrderAlerts(
     companion object {
         private const val TAG = "OrderAlerts"
         private const val NOVO = "novo:"
+        /** Pôr, tirar, calar e religar um aviso de pedido, um de cada vez. Quem segura não lê o banco: a tela espera aqui a cada toque. */
+        private val porta = Any()
+        val toques = ToquesDePedido()
+
+        /** Apagou os dados: nenhum toque de antes pode voltar. */
+        fun esquecerToques() = synchronized(porta) { toques.calou() }
+
         const val CHANNEL_ID = "pedidos_adega"
         const val CHANNEL_NAME = "Pedidos da casa"
         const val NOTIFICATION_ID = 7106
