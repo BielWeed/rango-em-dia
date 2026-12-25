@@ -156,6 +156,18 @@ class ApagarPeloWhatsAppTest {
         }
     }
 
+    /** "Apagar tudo do aparelho" não esquece por onde cada um pediu: a cópia antiga, trazida depois, não apaga nem puxa pedido de outra pessoa. */
+    @Test fun `erasing the whole device between the erasure and the restore changes nothing`() = runBlocking {
+        for (caso in listOf("B", "C")) {
+            db.close(); db = banco(); numero = 1
+            if (caso == "B") casoB() else casoC(); val anterior = copia(); if (caso == "B") apagar("maria", daMaria) else apagar("joao", joaoNova); val certo = retrato()
+            repeat(2) {
+                LocalDataTransfer(db).erase(); assertEquals(emptyList<OrderEntity>(), todos()); assertEquals("só por onde pediu", 1, eventos().size)
+                restaurar(anterior); assertEquals("$caso, vez ${it + 1}", certo, retrato())
+            }
+        }
+    }
+
     @Test fun `a backup from before the exchange keeps what the house still has to check`() = runBlocking {
         cenario(); val muitoAntes = copia(); db.close(); db = banco(); numero = 1; casoB(); apagar("maria", daMaria); restaurar(muitoAntes)
         assertEquals(listOf("joao"), aConferir()); assertEquals("joao", pedidoDe("j-aberto").clientId); limpo(pedidoDe("m-entregue"))

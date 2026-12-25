@@ -19,6 +19,7 @@ import com.barberflow.app.adega.data.NeighborhoodEntity
 import com.barberflow.app.adega.data.OrderEntity
 import com.barberflow.app.adega.data.OrderEventEntity
 import com.barberflow.app.adega.data.OrderItemEntity
+import com.barberflow.app.adega.data.PEDIU_APAGAR_SQL
 import com.barberflow.app.adega.data.ProductEntity
 import com.barberflow.app.adega.data.ProductVariantEntity
 import com.barberflow.app.adega.data.StoreHoursEntity
@@ -2584,9 +2585,11 @@ class LocalDataTransfer internal constructor(
                 val writable = db.openHelper.writableDatabase
                 val tables = queryUserTables(writable)
                 // A lápide do APAGAR fica: guarda só um id e uma data, e sem ela uma cópia antiga
-                // restaurada depois do "Apagar dados" devolveria o cliente que pediu para ser apagado.
+                // restaurada depois do "Apagar dados" devolveria o cliente que pediu para ser apagado. Fica também por qual
+                // conversa ele pediu: a restauração precisa disso para não apagar pedido de outra pessoa.
                 for (name in sortTablesForDeletion(writable, tables).filter { it != "erased_clients" }) {
-                    writable.execSQL("DELETE FROM ${quoteIdentifier(name)}")
+                    val menos = if (name == "order_events") " WHERE NOT $PEDIU_APAGAR_SQL" else ""
+                    writable.execSQL("DELETE FROM ${quoteIdentifier(name)}$menos")
                 }
             }
             // Rebuild the file and then fold the write-ahead log into it, so deleted client data does not

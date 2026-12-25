@@ -508,4 +508,25 @@ class FreshInstallDatabaseTest {
             TimeZone.setDefault(previousTimeZone)
         }
     }
+
+    /** O que fica em `order_events` depois de "Apagar dados" não é dado da casa. Qualquer outro evento continua sendo. */
+    @Test
+    fun `the line saying by which conversation a client asked to be erased leaves the device looking new`() = runBlocking<Unit> {
+        val previousTimeZone = TimeZone.getDefault()
+        val fixedNow = Instant.parse("2026-12-17T20:00:00Z")
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Manaus"))
+            val db = openProductionDatabase()
+            db.dao().saveClient(ClientEntity("cli-1", "Lucas Teste", "34999990000"))
+            RoomCustomerRepository(db).eraseClient("cli-1", fixedNow.toEpochMilli(), "wa:" + "a".repeat(64))
+            LocalDataTransfer(db).erase(context)
+            assertEquals(1, db.clientesDao().eventosDeApagar().size)
+            assertEquals(0, db.dao().hasAnyBusinessData())
+            assertEquals("America/Manaus", initializeStoreTimezoneIfEmpty(db, now = fixedNow))
+            db.orders().insertEvent(OrderEventEntity("erased:cli-2:5", "CLIENT_ERASED", null, 5L))
+            assertEquals(1, db.dao().hasAnyBusinessData())
+        } finally {
+            TimeZone.setDefault(previousTimeZone)
+        }
+    }
 }

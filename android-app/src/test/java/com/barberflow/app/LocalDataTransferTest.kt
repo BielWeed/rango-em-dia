@@ -851,6 +851,22 @@ class LocalDataTransferTest {
         assertEquals(listOf("cli-erased"), db.adegaCustomers().erasedClients().map { it.clientId })
     }
 
+    /** Do que a casa tinha em `order_events`, só fica por qual conversa o cliente pediu APAGAR. */
+    @Test
+    fun eraseKeepsOnlyByWhichConversationAClientAskedToBeErased() = withDatabase { db ->
+        seedRichAdega(db)
+        val pediu = OrderEventEntity("erased:cli-erased:$baseNow|por:$chatMaria", "CLIENT_ERASED", null, baseNow)
+        db.orders().insertEvent(pediu)
+        db.orders().insertEvent(OrderEventEntity("erased:cli-outro:$baseNow", "CLIENT_ERASED", null, baseNow))
+        db.orders().insertEvent(OrderEventEntity("conferir-cadastro:cli-1|em:$baseNow", "CLIENT_ERASED", null, baseNow))
+        assertTrue(countTableRows(db, "order_events") > 3)
+
+        repeat(2) { LocalDataTransfer(db).erase() }
+
+        assertEquals(listOf(pediu), db.orders().recentEventsFlow().first())
+        for (table in listUserTables(db).filter { it != "erased_clients" && it != "order_events" }) assertEquals(table, 0, countTableRows(db, table))
+    }
+
     @Test
     fun storeSettingsWithOtherSingletonIsRejectedWithoutTouchingDb() = withDatabase { db ->
         seedRichAdega(db)

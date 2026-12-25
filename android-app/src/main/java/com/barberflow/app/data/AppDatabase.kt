@@ -11,6 +11,7 @@ import com.barberflow.app.adega.data.OrderDao
 import com.barberflow.app.adega.data.OrderEntity
 import com.barberflow.app.adega.data.OrderEventEntity
 import com.barberflow.app.adega.data.OrderItemEntity
+import com.barberflow.app.adega.data.PEDIU_APAGAR_SQL
 import com.barberflow.app.adega.data.ProductEntity
 import com.barberflow.app.adega.data.ProductVariantEntity
 import com.barberflow.app.adega.data.StoreDao
@@ -154,8 +155,8 @@ interface AppDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveSettings(value: BotSettingsEntity)
     @Query("SELECT * FROM bot_settings WHERE singleton=1") suspend fun settingsValue(): BotSettingsEntity?
     /**
-     * Há qualquer dado local da adega no banco? Exclui `bot_settings` (verificado à parte) e
-     * `erased_clients` (lápide LGPD preservada pelo "Apagar dados").
+     * Há qualquer dado local da adega no banco? Exclui `bot_settings` (verificado à parte) e o que o
+     * "Apagar dados" preserva: `erased_clients` (lápide LGPD) e por qual conversa cada um pediu.
      */
     @Query(
         "SELECT CASE WHEN " +
@@ -167,7 +168,7 @@ interface AppDao {
             "EXISTS(SELECT 1 FROM store_hours) OR " +
             "EXISTS(SELECT 1 FROM orders) OR " +
             "EXISTS(SELECT 1 FROM order_items) OR " +
-            "EXISTS(SELECT 1 FROM order_events) OR " +
+            "EXISTS(SELECT 1 FROM order_events WHERE NOT $PEDIU_APAGAR_SQL) OR " +
             "EXISTS(SELECT 1 FROM clients) OR " +
             "EXISTS(SELECT 1 FROM messaging_bindings) OR " +
             "EXISTS(SELECT 1 FROM conversation_sessions) OR " +

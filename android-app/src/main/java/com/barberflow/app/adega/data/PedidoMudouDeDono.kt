@@ -23,6 +23,12 @@ private const val TIPO_DE_APAGAR = "CLIENT_ERASED"
 internal fun OrderEventEntity.cadastroParaConferir(): String? = id.takeIf { it.startsWith(CONFERIR) }?.removePrefix(CONFERIR)?.substringBeforeLast("|em:", "")?.ifEmpty { null }
 
 private const val PEDIU_POR = "|por:"
+
+/**
+ * As linhas que dizem por qual conversa um cliente pediu APAGAR. "Apagar tudo do aparelho" as conserva junto com as lápides, pelo mesmo
+ * motivo: sem elas, uma cópia antiga restaurada depois apagaria pedido de outra pessoa. Só um id, uma conversa e uma hora; não são dado da casa.
+ */
+internal const val PEDIU_APAGAR_SQL = "(substr(id, 1, 7) = 'erased:' AND instr(id, '|por:') > 0)"
 private val PEDIU = Regex("erased:(.+):\\d+\\|por:(.+)")
 
 /** O registro do APAGAR. [conversa]: por onde o cliente pediu; quando é a dona quem apaga, não há. */
