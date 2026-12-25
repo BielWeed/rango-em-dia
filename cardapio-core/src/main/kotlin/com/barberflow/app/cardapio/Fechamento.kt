@@ -307,11 +307,11 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
     fun localizacao(p: Pedido): Andamento = soNaPrimeira(p, ::comOPino)
 
-    /** A comida do Repetir vem na primeira tela, toda vez que ela volta. Na seguinte, ou na outra página, ele já leu. */
+    /** A comida do Repetir vem na primeira tela, toda vez que ela volta. Na seguinte, ou na outra página, ele já leu. Vale a marca de antes da resposta: a que nasce agora, depois da idade, é da tela que ele ainda vai ler. */
     private fun soNaPrimeira(p: Pedido, vai: (Pedido) -> Andamento): Andamento {
         val a = vai(p)
         val outra = a.pedido.parte != p.parte || a.pedido.pagina != p.pagina
-        if (!outra || !a.pedido.veioDoRepetir || a !is Andamento.Falar) return a
+        if (!outra || !p.veioDoRepetir || !a.pedido.veioDoRepetir || a !is Andamento.Falar) return a
         // O que o resumo traz em cima é o aviso da observação, e não a comida.
         return a.copy(pedido = a.pedido.copy(veioDoRepetir = false), fala = if (a.pedido.parte == Parte.RESUMO) a.fala else a.fala.copy(topo = null))
     }

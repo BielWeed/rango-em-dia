@@ -73,10 +73,28 @@ class RepetirDizAComidaTest {
         assertTrue("e repetir de novo mostra outra vez", "1x Marmita M: bife acebolado" in comida(c.repete(listOf(bife))))
     }
 
+    private val cerveja by lazy { marmitaPronta(casa).faz("Pedir mais", "Bebidas", "Cerveja", "Tenho 18", "1").p.montagem.carrinho }
+
     @Test fun aPerguntaDeIdadeNoMeioNaoTiraAComida() {
-        val cerveja = marmitaPronta(casa).faz("Pedir mais", "Bebidas", "Cerveja", "Tenho 18", "1").p.montagem.carrinho
         val c = nova().repete(cerveja); assertEquals(Tela.IDADE, c.p.montagem.tela); c.faz("Tenho 18")
         assertEquals(Parte.IGUAL, c.parte); assertEquals(cerveja.size, comida(c).size); assertTrue(c.texto, comida(c).any { "Cerveja" in it })
+        assertTrue(c.texto, "\n4 Mudar o pedido\n" in c.texto); assertEquals("mandada de novo, continua inteira", c.texto, c.deNovo().texto)
+    }
+
+    /** O bairro saiu: a primeira pergunta depois da idade também diz a comida, e só ela. */
+    @Test fun aPrimeiraPerguntaDepoisDaIdadeDizAComida() {
+        val outra = repetidoEm(::semBairro, *cerveja.toTypedArray()); assertEquals(Tela.IDADE, outra.p.montagem.tela); assertFalse(outra.texto, titulo in outra.texto); outra.faz("Tenho 18")
+        assertEquals(Parte.RECEBER, outra.parte); assertTrue(outra.texto, outra.texto.startsWith("$titulo\n1x Marmita M: ")); assertTrue(outra.texto, "Cerveja" in outra.texto.substringBefore("*Como quer receber?*"))
+        assertEquals(outra.texto, outra.deNovo().texto); assertFalse(titulo in outra.diz("1").texto); assertFalse(titulo in outra.diz("voltar").texto)
+    }
+
+    /** Sem 18 anos a bebida sai: ele lê no carrinho o que sobrou, com o motivo, e as perguntas seguintes não repetem a comida. */
+    @Test fun semDezoitoAnosALeituraEDoQueSobrou() {
+        for (muda in listOf({ l: LojaNoTurno -> l }, ::semBairro)) {
+            val c = repetidoEm(muda, *cerveja.toTypedArray()).faz("Tenho menos"); assertEquals(Tela.CARRINHO, c.p.montagem.tela); assertEquals(1, c.p.montagem.carrinho.size)
+            assertTrue(c.texto, c.texto.startsWith("Cerveja 600 ml não pode entrar no pedido: é só para maiores de 18.\n\n*Marmita M, R$ 22,00*\nFrango grelhado. Arroz, feijão, salada.\n\n*Subtotal: R$ 22,00*\n1 Fechar pedido\n"))
+            assertFalse(titulo in c.texto); c.faz("Fechar"); assertFalse(c.parte == Parte.MONTANDO); assertFalse(c.texto, "Marmita" in c.texto || "Cerveja" in c.texto)
+        }
     }
 
     /** A observação e a alergia do último pedido continuam no resumo, com o aviso em cima. */
