@@ -27,7 +27,14 @@ import org.junit.Test
  */
 class DepoisDeConfirmarTest {
 
-    private val recados = listOf(
+    /** Só palavras de ligação, e juntas dizem onde ele está, para quando é ou que algo aconteceu. */
+    private val ondeEQuando = listOf(
+        "tô aqui", "já tô aqui", "estou aí", "estou aqui já", "já era pra tá aqui", "é pra noite", "pra hoje à tarde", "só pra noite", "é pra hoje", "já foi?", "ainda não", "era pra já", "é aqui", "tá aí?", "é essa", "que isso?",
+    )
+
+    private val recados = ondeEQuando + listOf(
+        // Quem pergunta se dá quer mudar o dele: "aceitamos cartão" se leria como um sim.
+        "tem como pagar no cartão?", "dá pra pagar no cartão?", "dá pra pagar no dinheiro?", "teria como pagar no débito?", "tem como entregar amanhã?", "teria como entregar no centro?", "no cartão tem como?",
         // Endereço e quem recebe
         "o número é 120", "o número é 120, não 12", "o 120", "é 120", "120", "é apto 32", "apto 32", "apto 32 bloco b", "é no fundo", "a casa é de portão verde", "o interfone tá quebrado", "minha mãe vai receber",
         "mudei, entrega no meu trabalho, Rua Nova, 500", "pode entregar no meu trabalho?", "entrega no trabalho da minha mãe", "estou na casa da vizinha", "pode deixar com o porteiro", "liga quando chegar", "meu telefone mudou, é 34 99999-0000",
@@ -46,6 +53,7 @@ class DepoisDeConfirmarTest {
     )
 
     private val outraCoisa = listOf(
+        "isso aí", "tá bom", "é isso", "é só isso", "isso", "tá", "boa noite pessoal", "oi tudo bem", "tudo bem com você?", "e aí, tudo certo com vocês?", "tá bom, obrigado", "valeu aí", "boa noite pra vocês também", "agora entendi, obrigada", "que bom", "como vai você?", "ok, tá certo então", "obrigada por tudo",
         "oi", "boa tarde", "bom dia, tudo bem?", "oi, é a Joana", "obrigado", "muito obrigada!", "ok", "👍", "kkkk", "valeu, boa noite", "só isso",
         "vocês aceitam cartão?", "aceita pix?", "quais as formas de pagamento?", "entrega no Centro?", "vocês entregam no Jardim América?", "qual a taxa?", "quanto é a taxa de entrega?", "quanto custa a entrega no centro?",
         "que horas fecham?", "até que horas vocês ficam abertos?", "vocês abrem amanhã?", "onde vocês ficam?", "qual o endereço de vocês?", "alô",
@@ -175,31 +183,74 @@ class DepoisDeConfirmarTest {
 
     /** De todo jeito que se diz que pagou, com o substantivo antes e depois do verbo. */
     private val COM_A_CASA = "Seu pedido está com a casa."
-    private val pagou = listOf("pix" to "o", "pagamento" to "o", "transferência" to "a", "depósito" to "o", "comprovante" to "o").flatMap { (nome, o) ->
+    private val soPagou = listOf("pix" to "o", "pagamento" to "o", "transferência" to "a", "depósito" to "o", "comprovante" to "o").flatMap { (nome, o) ->
         listOf("fiz $o $nome", "já fiz $o $nome", "mandei $o $nome", "enviei $o $nome agora", "$o $nome já foi", "$nome feit$o", "$nome enviad$o", "$o $nome tá feit$o", "já foi feit$o $o $nome", "acabei de mandar $o $nome", "boa tarde, já mandei $o $nome, obrigada")
     } + listOf(
-        "já paguei", "paguei", "paguei agora", "paguei no pix", "já paguei viu", "tá pago", "já tá pago", "pago", "pago!", "pedido pago", "pix pago", "tudo pago", "já foi pago", "valor pago", "a gente já pagou", "meu marido já pagou",
+        "já paguei", "paguei", "paguei agora", "paguei no pix", "já paguei viu", "já paguei, tá?", "oi, tudo bem? já paguei, muito obrigada!", "tá pago", "já tá pago", "pago", "pago!", "pedido pago", "pix pago", "tudo pago", "já foi pago", "valor pago", "a gente já pagou",
         "transferi", "já transferi", "transferi o valor", "depositei", "já depositei agora", "acabei de pagar", "acabei de transferir", "acabei de fazer o pix", "consegui pagar", "comprovante", "segue o comprovante", "olha o comprovante", "segue o pix",
-        "mandei o dinheiro", "mandei o valor", "pix ok", "o pix foi", "já paguei, vai demorar?", "já saiu? já paguei", "já paguei, põe mais uma coca", "fiz o pix, é apto 32",
+        "mandei o dinheiro", "mandei o valor", "mandei o pix pra vocês", "pix ok", "o pix foi",
     )
+    private val pagouEMais = listOf("meu marido já pagou", "já paguei, vai demorar?", "já saiu? já paguei", "já paguei, põe mais uma coca", "fiz o pix, é apto 32")
+
+    private val OrderDecision.Reply.avisouDoPix get() = next.step != OrderStep.HANDOFF && effects == listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT))
 
     /** No Pix, quem confere o dinheiro é a casa: ela é avisada, o cliente recebe a situação, e o robô não diz que o pagamento caiu. */
     @Test fun quemDizQuePagouNoPixAvisaACasa() {
         val erradas = mutableListOf<String>()
-        for ((nome, casa) in casas) for (lugar in lugares) for (estado in estados) for (fala in pagou) {
+        for ((nome, casa) in casas) for (lugar in lugares) for (estado in estados) for (fala in soPagou + pagouEMais) {
             val r = diz(fala, lugar, casa, listOf(pedido(casa, estado, PaymentMethod.PIX)))
-            val certo = r.chamou && r.fala.startsWith("*Pedido #14*\n") && "Avisei a casa, e alguém vai responder por aqui." in r.fala
+            // Só isso, e a conversa segue onde estava. Com mais alguma coisa, uma pessoa lê.
+            val certo = r.fala.startsWith("*Pedido #14*\n") &&
+                if (fala in soPagou) r.avisouDoPix && r.next.step == lugar && r.fala.endsWith("\n\nAvisei a casa para conferir o Pix do pedido #14.") else r.chamou && "Avisei a casa, e alguém vai responder por aqui." in r.fala
             // "Recebido" logo depois de "já fiz o Pix" se lê como "Pix recebido".
             val promete = Regex("caiu|confirmad|pagamento|recebemos|recebid").containsMatchIn(r.fala.lowercase())
             val novo = estado != OrderStatus.NEW || r.fala.startsWith("*Pedido #14*\n$COM_A_CASA\n")
             if (!certo || promete || !novo) erradas += "$fala [$nome $lugar $estado] ${r.fala.take(60)}"
         }
-        assertTrue("${erradas.size} de ${pagou.size * 27}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
-        // Com um Pix e outro em dinheiro, também; atrasado, continua chamando.
+        assertTrue("${erradas.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
         for (lugar in lugares) for (fala in listOf("já paguei", "já fiz o pix", "transferi")) {
-            assertTrue(diz(fala, lugar, abertos = listOf(pedido(Casa()), pedido(Casa(), pagamento = PaymentMethod.PIX, numero = 15))).chamou)
+            val comDinheiro = diz(fala, lugar, abertos = listOf(pedido(Casa()), pedido(Casa(), pagamento = PaymentMethod.PIX, numero = 15)))
+            assertTrue(comDinheiro.fala, comDinheiro.avisouDoPix && comDinheiro.fala.endsWith("Avisei a casa para conferir o Pix do pedido #15."))
+            // Dois no Pix: o robô não sabe qual ele pagou.
+            val dois = diz(fala, lugar, abertos = listOf(pedido(Casa(), pagamento = PaymentMethod.PIX), pedido(Casa(), pagamento = PaymentMethod.PIX, numero = 15)))
+            assertTrue(dois.fala, dois.avisouDoPix && dois.fala.endsWith("Avisei a casa para conferir o Pix."))
+            // Atrasado, continua chamando.
             assertTrue(diz(fala, lugar, abertos = listOf(pedido(Casa(), pagamento = PaymentMethod.PIX).copy(previsaoAte = em("11:50").toEpochMilli()))).chamou)
         }
+    }
+
+    /** O robô calava por até 3 horas depois da frase mais comum do Pix. Repetida sem fim, vira uma pessoa: dois robôs não conversam para sempre. */
+    @Test fun depoisDoJaPagueiORoboContinuaRespondendo() {
+        val pix = listOf(pedido(Casa(), pagamento = PaymentMethod.PIX))
+        for (lugar in lugares) {
+            var r = diz("já paguei", lugar, abertos = pix); val saiu = diz("já saiu?", r.next, abertos = pix)
+            assertTrue("$lugar: ${saiu.fala}", !saiu.chamou && "*Pedido #14*\nEm preparo." in saiu.fala)
+            repeat(4) { r = diz("já paguei", r.next, abertos = pix); assertTrue("$lugar $it: ${r.fala}", r.avisouDoPix) }
+            assertTrue(lugar.name, diz("já paguei", r.next, abertos = pix).chamou)
+        }
+    }
+
+    /** Uma palavra que ninguém previu, e uma pessoa lê a frase inteira. */
+    @Test fun quemPagouEDizMaisAlgumaCoisaFalaComUmaPessoa() {
+        val mais = listOf(
+            "já paguei, quero retirar", "já paguei, falta um", "já paguei, tô aqui", "já paguei, muda o endereço", "paguei a mais", "paguei e não caiu", "paguei 2 vezes", "paguei duas vezes", "paguei ontem", "já paguei?", "tá pago?", "o pix caiu?", "pix ok?",
+            "paguei no cartão", "paguei em dinheiro", "paguei no dinheiro", "paguei aí", "paguei o da minha mãe", "paguei errado", "já paguei, é pra noite", "minha filha fez o pix", "paguei 35 reais", "já paguei, cadê?",
+        )
+        for (lugar in lugares) for (fala in mais) diz(fala, lugar, abertos = listOf(pedido(Casa(), pagamento = PaymentMethod.PIX))).let { assertTrue("$lugar $fala: ${it.fala}", it.chamou) }
+    }
+
+    /** O cumprimento não esconde o recado, antes nem depois dele. Pronto para retirar, "obrigado, já tô aqui" é de quem está no balcão. */
+    @Test fun cortesiaJuntoDeOndeOuQuandoNaoEscondeORecado() {
+        val cortesias = listOf("oi", "bom dia", "boa noite", "tudo bem?", "obrigado", "valeu", "por favor", "moça", "tá bom", "ok", "show")
+        val frases = ondeEQuando.filter { it != "ainda não" }.flatMap { r -> cortesias.flatMap { c -> listOf("$c, $r", "$r, $c") } } + listOf("ok, de noite", "certo, de tarde")
+        val erradas = mutableListOf<String>()
+        for ((nome, casa) in casas) for (lugar in lugares) for (estado in estados) for (jeito in Recebimento.values()) for (fala in frases) {
+            // Com o entregador na rua, "obrigado, já tá aqui" é de quem recebeu.
+            if (estado == OrderStatus.OUT_FOR_DELIVERY && jeito == Recebimento.ENTREGA) continue
+            val r = diz(fala, lugar, casa, listOf(pedido(casa, estado).copy(recebimento = jeito)))
+            if (!r.chamou) erradas += "$fala [$nome $lugar $estado $jeito] ${r.fala.take(60)}"
+        }
+        assertTrue("${erradas.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
     }
 
     /** Quem ainda vai pagar, ou pergunta como, não recebe a resposta de quem pagou. Em dinheiro ou cartão, "já paguei" só recebe a situação. */
@@ -231,7 +282,7 @@ class DepoisDeConfirmarTest {
     @Test fun quemFalaDoPixNuncaLeQueFoiRecebido() {
         for (lugar in lugares) for (um in estados) for (outro in estados) for (forma in PaymentMethod.values()) for (fala in listOf("já fiz o pix", "paguei", "já saiu? o pix tá no nome da minha mãe", "vai demorar? já mandei o comprovante")) {
             val r = diz(fala, lugar, abertos = listOf(pedido(Casa(), um, PaymentMethod.PIX), pedido(Casa(), outro, forma, numero = 15)))
-            assertTrue("$lugar $um $outro $forma $fala: ${r.fala}", r.chamou && !Regex("caiu|confirmad|recebemos|recebid").containsMatchIn(r.fala.lowercase()))
+            assertTrue("$lugar $um $outro $forma $fala: ${r.fala}", (r.chamou || r.avisouDoPix) && !Regex("caiu|confirmad|recebemos|recebid").containsMatchIn(r.fala.lowercase()))
         }
     }
 
@@ -242,6 +293,12 @@ class DepoisDeConfirmarTest {
         }
         emTodoCardapio(numeros + listOf("5 por favor", "pode ser 5"), esperado = true, onde = foraDoMenu)
         emTodoCardapio((1..3).flatMap { n -> listOf("$n", "opção $n", "$n por favor", "a opção $n", "*$n*", "$n.") }, esperado = false, onde = listOf(OrderStep.COMPLETE, OrderStep.MAIN_MENU))
+    }
+
+    /** O "no" e o "nº" repetidos paravam o robô no celular. Com um só, o número da casa continua chegando. */
+    @Test fun oNumeroDitoComNoOuComONSinalChegaACasa() {
+        emTodoCardapio(listOf("no 3", "casa no 4", "o número é 3", "n 3", "é nº 4"), esperado = true, onde = foraDoMenu)
+        for (lugar in foraDoMenu) for (fala in listOf("no ", "nº ", "no nº ").map { it.repeat(60) + "x" }) assertTrue(diz(fala, lugar).chamou)
     }
 
     /** O endereço em que ele quer receber só a casa sabe se dá. O endereço da casa, os bairros e a taxa o cadastro responde. */

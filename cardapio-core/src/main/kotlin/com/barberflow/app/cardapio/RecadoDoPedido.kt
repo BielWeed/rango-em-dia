@@ -32,8 +32,10 @@ private fun sobra(texto: String, conhecidas: Set<String>): List<String> = texto.
 fun respondidaPorInteiro(dito: String, loja: LojaNoTurno): Boolean {
     val pergunta = ME_DIZ.replace(dito, "")
     if ('?' !in dito && pergunta == dito && !PERGUNTA_DITA.containsMatchIn(dito)) return false
-    return (respostaDaCasa(dito, loja, comPromocao = false) != null || perguntaDeHorario(dito, loja)) && !PEDE_O_PIX.containsMatchIn(dito) && soSobreACasa(pergunta, loja)
+    return (respostaDaCasa(dito, loja, comPromocao = false) != null || perguntaDeHorario(dito, loja)) && !PEDE_O_PIX.containsMatchIn(dito) && !PERGUNTA_SE_DA.containsMatchIn(dito) && soSobreACasa(pergunta, loja)
 }
+/** "Tem como pagar no cartão?" quer mudar o pedido dele: "aceitamos cartão" se leria como um sim. */
+private val PERGUNTA_SE_DA = Regex("\\b(?:(?:tem|teria) como|(?:da|daria) (?:pra|para))\\b")
 /** "Me passa o endereço de vocês", "fala o horário". */
 private val ME_DIZ = Regex("\\b(me )?(fala|diz|informa|passa|manda) (?=((o|a|os|as|qual) )*(endereco|horarios?|taxas?|frete|bairros?|valor d[ao] (entrega|frete|taxa))\\b)")
 
@@ -275,6 +277,28 @@ fun dizQuePagou(dito: String): Boolean {
     return PAGUEI.containsMatchIn(frase) || ESTA_PAGO.containsMatchIn(frase) || ACABEI_DE_PAGAR.containsMatchIn(frase) || (!perguntaOValor(dito) &&
         ((O_PAGAMENTO.containsMatchIn(frase) && FEITO.containsMatchIn(frase)) || (MANDEI.containsMatchIn(frase) && O_DINHEIRO.containsMatchIn(frase)) || O_COMPROVANTE.containsMatchIn(frase)))
 }
+
+/**
+ * A frase inteira diz que pagou, com cumprimento ou obrigado em volta. Qualquer palavra fora daqui ("quero retirar", "a mais", "não caiu",
+ * "ontem", "no cartão") é assunto que só uma pessoa lê, e pergunta também: "tá pago?" quer saber se o dinheiro chegou.
+ */
+fun soDizQuePagou(dito: String): Boolean {
+    val frase = TA_NO_FIM.replace(dito, "")
+    return '?' !in EM_VOLTA_DO_PAGAMENTO.replace(frase, " ") && dizQuePagou(frase) &&
+        EM_VOLTA_DO_PAGAMENTO.replace(frase, " ").split(SEPARA).all { it.isEmpty() || it in DE_QUEM_PAGOU }
+}
+/** "Já paguei, tá?" */
+private val TA_NO_FIM = Regex("\\b(?:ta|ok|viu) ?\\?+\\W*$")
+private val EM_VOLTA_DO_PAGAMENTO = Regex(
+    "\\b(?:bom dia|boa tarde|boa noite|(?:tudo|td) (?:bem|bom|certo) ?\\??|(?:muito )?obrigad[oa]|por favor|agora mesmo|(?:pra|para) (?:voces?|vcs?)|o dinheiro|(?:segue|ta|esta) ai|" +
+        "a gente (?:ja )?(?:pagou|fez|mandou|transferiu|depositou))(?!\\w)",
+)
+private val DE_QUEM_PAGOU = palavras(
+    "oi oie ola opa moca moco amigo amiga pessoal gente obg valeu vlw ok certo pronto olha viu ta esta ja agora eu e o a de do da no pelo via meu tudo " +
+        "paguei pagamos pago paga pagar transferi transferimos transferir depositei depositamos depositar acabei acabamos terminei consegui conseguimos " +
+        "fiz fizemos fazer feito feita mandei mandamos mandar mandado mandada enviei enviamos enviar enviado enviada passei efetuei efetuado realizei realizado concluido finalizado foi segue " +
+        "pix pagamento transferencia transf deposito ted comprovante comprovantes valor pedido",
+)
 private val FIZ_O_PEDIDO = Regex("\\b(fiz|fizemos|mandei) (o |um |meu |esse |outro )*pedido\\b")
 private val AINDA_NAO_PAGOU = Regex("\\b(nao|nem) (\\w+ ){0,2}(paguei|pagamos|fiz|fizemos|mandei|enviei|transferi|depositei|consegui|feit[oa]|pag[oa])\\b")
 private val PAGUEI = Regex("\\b(paguei|pagamos|pagou|pagaram|transferi|transferimos|transferiu|depositei|depositamos|depositou)\\b")

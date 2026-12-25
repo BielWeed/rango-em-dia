@@ -56,13 +56,20 @@ class NenhumaRegraTravaTest {
             listOf("FechamentoKt.TROCO_NO_FIM", "ConversaDoRestauranteKt.NAO_CHEGOU").all { it in guardadas },
         )
         assertTrue("leu menos regras no código do que existem: $resumo", lidas >= LIDAS_NO_MINIMO)
-        assertEquals("regra montada dentro de função não é medida aqui: guarde num campo ou, se leva nome do cardápio, ponha em NA_HORA (o número é a linha)", emptyMap<String, Int>(), fora - NA_HORA.keys)
+        assertEquals("regra montada dentro de função não é medida aqui: guarde num campo ou, se leva nome do cardápio, ponha em NA_HORA. Linhas de todas as regras da função: ${linhasDasNovas(fora)}", emptyMap<String, Int>(), fora - NA_HORA.keys)
         assertEquals("saiu do código: tire de NA_HORA", emptySet<String>(), NA_HORA.keys - fora.keys)
         assertTrue("classe com regra que não abre fora do celular: $resumo", naoCarregaram.size <= SEM_ABRIR_NO_MAXIMO)
 
         val travadas = (guardadas + escritas).mapNotNull { (nome, regra) -> trava(nome, regra) }
         println("NenhumaRegraTrava: $resumo em ${(System.nanoTime() - inicio) / 1_000_000} ms; a mais lenta: $maisLenta ms")
         assertEquals("regra que para o robô ($resumo)", "", travadas.joinToString("\n"))
+    }
+
+    /** Uma regra nova no começo da função empurra o número das outras, e a acusada seria a última: por isso vão as linhas de todas. */
+    private fun linhasDasNovas(fora: Map<String, Int>): Map<String, List<Int>> {
+        fun funcao(nome: String) = nome.split(' ').take(2).joinToString(" ")
+        val novas = (fora.keys - NA_HORA.keys).map(::funcao).toSet()
+        return fora.entries.groupBy({ funcao(it.key) }, { it.value }).filterKeys { it in novas }
     }
 
     // ---------- a medição ----------
@@ -243,12 +250,16 @@ class NenhumaRegraTravaTest {
         /** A pior regra boa levou 46 ms (155 com o computador cheio). A do troco passava de meio segundo com as mesmas 400 letras. */
         const val LIMITE_MS = 500L
         val ESSENCIAIS = listOf("1 ", "1", "a ", "a", " ", "\n", "!", ",")
-        val OUTROS = listOf("oi ", "1-", "1.", "1,", "a, ", "sim ", "e ", "de ", "um ", "2 x ", " \n", "!\n", ". ", "- ", "r$ 1 ")
+        /** O "no " parou o robô no celular, e aqui a regra passava: o motor do computador anota onde já tentou, e o do Android não. Verde aqui não basta. */
+        val OUTROS = listOf("oi ", "1-", "1.", "1,", "a, ", "sim ", "e ", "no ", "nº ", "de ", "um ", "2 x ", " \n", "!\n", ". ", "- ", "r$ 1 ")
         val COMECO_DE_REGRA = Regex("(?<!\\w)(?:Regex|Pattern\\.compile)\\(")
         val DECLARACAO = Regex("(?m)^ *(?:[a-z]+ )*va[lr] (\\w+)")
         val FUNCAO = Regex("\\bfun (?:<[^>]*> )?(?:[\\w.<>?]+\\.)?(\\w+)\\(")
 
-        /** As que ninguém mede: arquivo, função e, da segunda em diante, qual é na função. Todas levam um nome que só a casa sabe. */
+        /**
+         * As que ninguém mede: arquivo, função e, da segunda em diante, qual é na função. Todas levam um nome que só a casa sabe.
+         * A lista guarda a função, e não a regra: trocar a regra dentro de uma função listada não é percebido. Quem mexer numa delas mede à mão.
+         */
         val NA_HORA = mapOf(
             "Duvidas.kt semNomes" to "cada nome do cardápio sai da frase",
             "Duvidas.kt dizQuantos" to "a quantidade antes de cada prato pedido",

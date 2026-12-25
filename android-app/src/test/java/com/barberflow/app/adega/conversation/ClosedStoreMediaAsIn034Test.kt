@@ -82,6 +82,7 @@ class ClosedStoreMediaAsIn034Test {
             ", naConta=false",
             ", comecouComFrase=false",
             ", convidouPix=false",
+            ", antesDoMenu=false",
         )
 
         private fun sha256(text: String): String =
