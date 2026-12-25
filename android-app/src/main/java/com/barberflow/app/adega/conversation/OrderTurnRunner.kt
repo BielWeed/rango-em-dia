@@ -354,7 +354,7 @@ class OrderTurnRunner(
         passouMal(dito) || (passouMalNaEspera(dito) && restaurante != null && adoeceu(dito, restaurante.loja(clientId, now).casa.cardapio))
 
     /** Os assuntos graves do texto ou da legenda ([com.barberflow.app.adega.conversation.assuntosGraves]). A conversa antiga, da adega, não tem. */
-    internal suspend fun assuntosGraves(clientId: String?, texto: String, mediaKind: MediaKind, now: Long, esperando: Boolean = false): List<AssuntoGrave> {
+    internal suspend fun assuntosGraves(clientId: String?, texto: String, mediaKind: MediaKind, now: Long, esperando: Boolean = false, conversationId: String? = null): List<AssuntoGrave> {
         if (restaurante == null || (mediaKind != MediaKind.TEXT && mediaKind != MediaKind.IMAGE_WITH_CAPTION)) return emptyList()
         val dito = normalizeCommand(if (mediaKind == MediaKind.TEXT) texto else semMarcaDeFoto(texto))
         val entregue = clientId != null && orders.lastOrderForClient(clientId)?.let { entregueHaPouco(it.order, now) } == true
@@ -363,7 +363,11 @@ class OrderTurnRunner(
         val loja = if (clientId == null || (largo.isEmpty() && !(esperando && entregue && ehRecado(dito)))) return largo else restaurante.loja(clientId, now)
         // [esperando]: quem já recebeu a comida e conta algo é da casa, mesmo que nenhuma regra reconheça do que ele fala. O chamado que abriu a
         // espera não conta assim: gastaria o toque da primeira queixa de verdade.
-        return assuntosGraves(dito, loja.casa.cardapio, entregue).ifEmpty { if (esperando && entregue && machine.relatoDoEntregue(dito, loja)) listOf(AssuntoGrave.QUEIXA) else emptyList() }
+        return assuntosGraves(dito, loja.casa.cardapio, entregue).ifEmpty {
+            if (!(esperando && entregue && machine.relatoDoEntregue(dito, loja)) || soPedeGente(dito)) return@ifEmpty emptyList()
+            val sessao = conversationId?.let { sessions.load(it) }?.state
+            listOf(if (sessao != null && soContinuaAAlergia(sessao, texto, now)) AssuntoGrave.ALERGIA else AssuntoGrave.QUEIXA)
+        }
     }
 
     /**

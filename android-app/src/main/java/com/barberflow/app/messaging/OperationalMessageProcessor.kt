@@ -385,7 +385,7 @@ class OperationalMessageProcessor(
                     ?: dao.conversation(batch.identityHash)?.clientId ?: ""
             }
         }
-        suspend fun assuntosDe(event: OperationalEvent, clientId: String?, esperando: Boolean = false) = conversationEngine.assuntosGraves(db, clientId, event.body, event.mediaKind, currentTime, esperando)
+        suspend fun assuntosDe(event: OperationalEvent, clientId: String?, esperando: Boolean = false) = conversationEngine.assuntosGraves(db, clientId, event.body, event.mediaKind, currentTime, esperando, batch.identityHash)
         /** O número só entra quando não há dúvida de qual pedido é: o único aberto ou, sem nenhum, o único do dia. */
         suspend fun pedidoSemDuvida(clientId: String?): Int? {
             if (clientId == null) return null

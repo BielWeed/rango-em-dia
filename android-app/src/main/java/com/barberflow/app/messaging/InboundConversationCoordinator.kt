@@ -64,8 +64,8 @@ interface InboundConversationEngine {
      * montagem): não responde, não enfileira e não reivindica o evento.
      */
     suspend fun anotaSemResponder(db: AppDatabase, conversationId: String, clientId: String, body: String, mediaKind: MediaKind, now: Long) = Unit
-    /** O que esta mensagem traz de grave o bastante para tocar o celular da casa com o robô calado. Só lê. */
-    suspend fun assuntosGraves(db: AppDatabase, clientId: String?, body: String, mediaKind: MediaKind, now: Long, esperando: Boolean = false): List<AssuntoGrave> = emptyList()
+    /** O que esta mensagem traz de grave o bastante para tocar o celular da casa com o robô calado. Só lê. [conversationId]: na espera, para saber se a frase continua a alergia que ele acabou de contar. */
+    suspend fun assuntosGraves(db: AppDatabase, clientId: String?, body: String, mediaKind: MediaKind, now: Long, esperando: Boolean = false, conversationId: String? = null): List<AssuntoGrave> = emptyList()
     /**
      * true = o cliente do binding foi aposentado (ex.: APAGAR/LGPD anonimizou o cadastro). O processador,
      * no INÍCIO do lote seguinte, religa a conversa a um cliente provisório NOVO, como faz quando o binding

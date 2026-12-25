@@ -1,0 +1,150 @@
+package com.barberflow.app.messaging
+
+import android.app.Application
+import com.barberflow.app.adega.conversation.OrderConversationState
+import com.barberflow.app.adega.conversation.OrderStep
+import com.barberflow.app.adega.conversation.RoomOrderSessionStore
+import com.barberflow.app.adega.data.ResultadoDaMudanca
+import com.barberflow.app.adega.data.RoomCasaRepository
+import com.barberflow.app.adega.data.RoomStoreRepository
+import com.barberflow.app.adega.domain.AssuntoGrave
+import com.barberflow.app.adega.domain.Neighborhood
+import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.StoreSettings
+import com.barberflow.app.cardapio.Cardapio
+import com.barberflow.app.cardapio.CardapioDaCasa
+import com.barberflow.app.cardapio.Categoria
+import com.barberflow.app.cardapio.Item
+import com.barberflow.app.cardapio.Parte
+import com.barberflow.app.cardapio.TextosDaCasa
+import com.barberflow.app.cardapio.TipoCardapio
+import com.barberflow.app.cardapio.Turno
+import com.barberflow.app.testOrderEntity
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * As cenas em que a alergia no meio do pedido encontra quem passou mal e quem já recebeu a comida: a cozinha lê a alergia, a casa é avisada
+ * do assunto certo, e quem passou mal lê do SAMU sem nada por cima. Processador, conversa e banco de verdade.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class AlergiaComPedidoEntregueTest : OwnerNoticeHarness() {
+    private val min = 60_000L
+    private var agora = 0L
+    private var n = 0
+    private val avisos = mutableListOf<OwnerNotice>()
+    private val passos = listOf(Parte.MONTANDO, Parte.ENDERECO, Parte.CONFERE_ENDERECO, Parte.PAGAMENTO, Parte.RESUMO, Parte.OBSERVACAO)
+
+    @Before fun abrir() = runBlocking {
+        RoomStoreRepository(db).saveSettings(StoreSettings(storeName = "Bistrô da Praça", isOpen = true, pixKey = "pix@bistro.exemplo", acceptPix = true, acceptCardOnDelivery = true, acceptCash = true))
+        RoomStoreRepository(db).saveNeighborhood(Neighborhood(id = "praca", name = "Praça", deliveryFeeCents = 500L))
+        val cardapio = CardapioDaCasa(
+            cardapios = listOf(Cardapio(id = "almoco", nome = "Almoço", tipo = TipoCardapio.PRINCIPAL)),
+            categorias = listOf(Categoria(id = "pratos", cardapioId = "almoco", nome = "Pratos do dia")),
+            itens = listOf(Item(id = "feijoada", categoriaId = "pratos", nome = "Feijoada completa", precoCents = 3_500L)),
+        )
+        assertEquals(ResultadoDaMudanca.Gravada, RoomCasaRepository(db).mudar { _, _ -> cardapio to (1..7).map { Turno("almoco-$it", "almoco", it, 360, 360, 1_800) } })
+        agora = clock
+    }
+
+    /** Um lote por chamada: dois textos são dois balões na mesma leva. Devolve o que o cliente leu. */
+    private suspend fun diz(conversa: String, vararg falas: String, depois: Long = 5_000L): String {
+        agora += depois; val saiu = fake.sent.size; avisos.clear()
+        OperationalMessageProcessor(db = db, adapter = fake, enabled = { true }, now = { agora + 100 }, onOwnerNotice = { avisos += it })
+            .process(batch(conversa, *falas.mapIndexed { i, fala -> event("a-${++n}", fala, time = agora + i) }.toTypedArray()))
+        return fake.sent.drop(saiu).joinToString("\n") { it.second }
+    }
+
+    private suspend fun estado(conversa: String): OrderConversationState = requireNotNull(RoomOrderSessionStore(db).load(conversa)).state
+    private fun assuntos(): List<List<AssuntoGrave>> = avisos.mapNotNull { (it as? OwnerNotice.StoreRequested)?.assuntos ?: (it as? OwnerNotice.AssuntoNaEspera)?.assuntos }
+
+    /** Um cliente novo montando uma feijoada, parado em [parte]. [entregue]: a casa entregou outra a ele há 1 hora. */
+    private suspend fun montando(parte: Parte, entregue: Boolean): String {
+        val conversa = "wa:" + (++n).toString().padStart(64, '0'); registerLinkedClient(conversa, "cliente-$n", "Cliente Teste")
+        if (entregue) db.orders().insertOrder(testOrderEntity("pedido-$n", 5_000 + n, "cliente-$n", OrderStatus.DELIVERED.name, createdAt = agora - 100 * min).copy(deliveredAt = agora - 60 * min))
+        diz(conversa, "oi"); diz(conversa, "1"); diz(conversa, "1")
+        assertEquals(1, estado(conversa).pedido.montagem.carrinho.size); if (parte != Parte.MONTANDO) segue(conversa, if (parte == Parte.OBSERVACAO) Parte.RESUMO else parte)
+        if (parte == Parte.OBSERVACAO) diz(conversa, "2")
+        return conversa.also { assertEquals(parte, estado(it).pedido.parte) }
+    }
+
+    /** Responde o que o robô for perguntando, até chegar em [ate]. */
+    private suspend fun segue(conversa: String, ate: Parte) {
+        for (vez in 1..12) {
+            val s = estado(conversa); if (s.step == OrderStep.PEDIDO && s.pedido.parte == ate) return
+            when {
+                s.pedido.parte == Parte.BAIRRO -> diz(conversa, "Praça")
+                s.pedido.parte == Parte.ENDERECO -> diz(conversa, "Rua das Flores, 120")
+                else -> diz(conversa, "1")
+            }
+        }
+        assertEquals(fake.sent.last().second, ate, estado(conversa).pedido.parte)
+    }
+
+    /** Volta com 0, confirma sozinho, e devolve a observação que a cozinha lê. */
+    private suspend fun confirma(conversa: String): String {
+        diz(conversa, "0"); segue(conversa, Parte.RESUMO); val antes = allOrders().size; diz(conversa, "1")
+        assertEquals(fake.sent.last().second, antes + 1, allOrders().size); return allOrders().maxBy { it.order.createdAt }.order.observacao
+    }
+
+    // ---- Alergia no meio do pedido, com outro entregue há 1 hora
+
+    @Test fun `allergy in the middle of an order with one delivered an hour ago is an allergy, not a complaint`() = runBlocking {
+        for (parte in passos) {
+            val conversa = montando(parte, entregue = true)
+            assertEquals("$parte", TextosDaCasa.ALERGIA, diz(conversa, "sou alérgica a camarão")); assertEquals("$parte", listOf(listOf(AssuntoGrave.ALERGIA)), assuntos())
+            assertEquals("$parte", "", diz(conversa, "e amendoim também", depois = 20_000L)); assertEquals("$parte: a mesma alergia", listOf(listOf(AssuntoGrave.ALERGIA)), assuntos())
+            assertEquals("$parte", 1, estado(conversa).pedido.montagem.carrinho.size)
+            assertTrue("$parte", "sou alérgica a camarão e amendoim também" in confirma(conversa))
+        }
+    }
+
+    /** No endereço, a alergia que o robô não reconhece ganha a linha, e ter recebido outro pedido não muda isso. */
+    @Test fun `the address step teaches to call the house whether or not an order was delivered`() = runBlocking {
+        for (entregue in listOf(false, true)) {
+            val conversa = montando(Parte.ENDERECO, entregue); val lido = diz(conversa, "o hospital me proibiu de comer camarão")
+            assertTrue(lido, TextosDaCasa.NAO_PARECE_ENDERECO in lido); assertEquals(emptyList<List<AssuntoGrave>>(), assuntos()); assertEquals(Parte.CONFERE_ENDERECO, estado(conversa).pedido.parte)
+        }
+    }
+
+    // ---- "Passei mal" montando o pedido
+
+    @Test fun `being sick while building an order reads only the emergency number in every step`() = runBlocking {
+        val erros = mutableListOf<String>()
+        for (entregue in listOf(false, true)) for (parte in passos) for (falas in listOf(
+            listOf("passei mal"), listOf("passei mal, quero falar com alguém"), listOf("me liga, tô passando muito mal"), listOf("cebola me ataca a enxaqueca forte, tira de tudo", "passei mal"),
+        )) {
+            val conversa = montando(parte, entregue); val lido = diz(conversa, *falas.toTypedArray())
+            val certo = lido == TextosDaCasa.PASSOU_MAL && assuntos() == listOf(listOf(AssuntoGrave.PASSOU_MAL)) && estado(conversa).step == OrderStep.HANDOFF && estado(conversa).pedido.montagem.carrinho.size == 1
+            if (!certo) erros += "$parte, entregue=$entregue, $falas: ${assuntos()} | $lido"
+        }
+        assertEquals("", erros.joinToString("\n"))
+    }
+
+    // ---- Alergia na espera
+
+    @Test fun `allergy during the wait reaches the paper and rings as allergy`() = runBlocking {
+        for (parte in listOf(Parte.MONTANDO, Parte.ENDERECO, Parte.RESUMO)) {
+            val conversa = montando(parte, entregue = true)
+            assertEquals("$parte", TextosDaCasa.PESSOA, diz(conversa, "quero falar com o dono")); assertEquals("$parte", listOf(emptyList<AssuntoGrave>()), assuntos())
+            for (denovo in listOf("me liga", "quero falar com a dona, por favor")) { assertEquals("", diz(conversa, denovo, depois = min)); assertEquals("$parte, $denovo: já chamou", emptyList<List<AssuntoGrave>>(), assuntos()) }
+            diz(conversa, "tenho alergia a leite", depois = min); assertEquals("$parte", listOf(listOf(AssuntoGrave.ALERGIA)), assuntos())
+            diz(conversa, "ovo também", depois = 20_000L); assertEquals("$parte", listOf(listOf(AssuntoGrave.ALERGIA)), assuntos())
+            // O relato que chega logo depois da alergia continua sendo relato.
+            diz(conversa, "a sacola rasgou no caminho", depois = 3 * min); assertEquals("$parte", listOf(listOf(AssuntoGrave.QUEIXA)), assuntos())
+            assertTrue("$parte", "tenho alergia a leite, ovo também" in confirma(conversa))
+        }
+    }
+
+    @Test fun `asking for a person along with what happened is still a report`() = runBlocking {
+        val conversa = montando(Parte.MONTANDO, entregue = true); diz(conversa, "quero falar com o dono")
+        for (fala in listOf("me liga, o rapaz deixou no vizinho", "quero reclamar do entregador")) { diz(conversa, fala, depois = min); assertEquals(fala, listOf(listOf(AssuntoGrave.QUEIXA)), assuntos()) }
+    }
+}

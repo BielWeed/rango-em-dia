@@ -1148,11 +1148,14 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         !(s.step == OrderStep.PEDIDO && s.pedido.parte == Parte.ENDERECO && !querFalarComGente(dito) && daUmLugar(dito.replace("da casa", " "))) &&
         (pedeGenteComTodasAsLetras(dito) || !ehPergunta(escrito) || respostaDaCasa(dito, loja) == null)
 
-    /** Na observação a frase também fica no papel: "sem cebola, e me liga por favor" traz um recado que a cozinha precisa ler. */
-    private fun chamaGente(s: OrderConversationState, escrito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply = when {
-        !naObservacao(s) -> pessoa(s, TextosDaCasa.PESSOA)
-        falaDoPixDeOutro(escrito, ctx) -> pessoaSemAnotar(s, escrito).comOPixDoOutro(escrito, ctx)
-        else -> passouMalNaObservacao(s, escrito, loja, TextosDaCasa.PESSOA)
+    /**
+     * Na observação a frase também fica no papel: "sem cebola, e me liga por favor" traz um recado que a cozinha precisa ler. "Passei mal, quero
+     * falar com alguém" chega aqui só na observação, e lê do SAMU como em qualquer passo.
+     */
+    private fun chamaGente(s: OrderConversationState, escrito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
+        if (!naObservacao(s)) return pessoa(s, TextosDaCasa.PESSOA)
+        val fala = if (adoeceu(normalizeCommand(escrito), loja.casa.cardapio)) falaDeSaude(escrito, loja) else TextosDaCasa.PESSOA
+        return if (falaDoPixDeOutro(escrito, ctx)) pessoaSemAnotar(s, escrito, fala).comOPixDoOutro(escrito, ctx) else passouMalNaObservacao(s, escrito, loja, fala)
     }
 
     /** Quem passou mal, ou achou um bicho na comida, com o pedido em montagem: chama a casa e guarda a frase no recado, como a alergia. Com uma ordem junto não guarda: a casa resolve. */
@@ -2226,6 +2229,13 @@ internal fun complementoDeAlergia(s: OrderConversationState, escrito: String, ag
     }
     return comAlergia(s.pedido, escrito, saude, complemento = true)
 }
+
+/** "Me liga", "quero falar com o dono", com a casa já chamada: não traz nada novo. Com o que houve junto, é relato. */
+internal fun soPedeGente(dito: String): Boolean = pedeGente(dito) && dito.split(CADA_FRASE).none { contaOQueHouve(it) }
+
+/** "E amendoim também", logo depois de "sou alérgica a camarão": é a mesma alergia, e não queixa do pedido que ele já recebeu. */
+internal fun soContinuaAAlergia(s: OrderConversationState, escrito: String, agora: Long): Boolean =
+    complementoDeAlergia(s, escrito, agora) != null && normalizeCommand(escrito).let { citaAlimento(it) && !contaOQueHouve(it) }
 
 internal const val COMPLEMENTO_DA_ALERGIA_MS = 2 * 60_000L
 private const val CURTA = 40
