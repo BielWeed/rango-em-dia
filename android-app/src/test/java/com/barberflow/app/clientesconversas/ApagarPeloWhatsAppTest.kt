@@ -136,6 +136,13 @@ class ApagarPeloWhatsAppTest {
         assertFalse("não diz quem pediu", "maria" in e.id.lowercase() || doJoao in e.id || daMaria in e.id)
     }
 
+    /** Trocou de número e a casa ligou a conversa nova ao cadastro antigo: é a mesma pessoa, e tudo dela sai. */
+    @Test fun `a person who changed numbers has the orders of both conversations erased, with nothing to check`() = runBlocking {
+        cenario(); conversa(daMaria, "maria", blocked = true); dao.saveClient(ClientEntity("provisorio", "Maria nova", "", "whatsapp", nameConfirmed = false)); conversa(joaoNova, "provisorio")
+        assertTrue(ClientesAcoes(db).religarELimpar(joaoNova, "maria", now)); pedido("m-nova", "maria", joaoNova, "DELIVERED", "Maria", at("09:12")); apagar("maria", joaoNova)
+        for (p in listOf("m-casa", "m-entregue", "m-nova")) limpo(pedidoDe(p)); assertEquals("", dao.client("maria")?.phone); assertEquals(emptyList<String>(), aConferir())
+    }
+
     @Test fun `a client without exchanged orders is erased as always and nothing is left to check`() = runBlocking {
         suspend fun depois(conversa: String?): List<Any?> {
             db.close(); db = banco(); numero = 1; cenario(); conversa(daMaria, "maria"); RoomCustomerRepository(db).eraseClient("maria", apagou, conversa); assertEquals(emptyList<String>(), aConferir())

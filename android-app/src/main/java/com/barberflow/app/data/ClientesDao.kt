@@ -30,6 +30,12 @@ import kotlinx.coroutines.flow.Flow
     /** Os pedidos do cliente feitos por esta conversa, do mais antigo para o mais novo. */
     @Query("SELECT * FROM orders WHERE clientId=:clientId AND conversationId=:conversa ORDER BY createdAt, id")
     suspend fun pedidosDaConversa(clientId: String, conversa: String): List<OrderEntity>
+    /** Quantos pedidos não cancelados o cliente fez por conversas que não são esta. Pedido sem conversa (balcão) não conta. Apagado (LGPD): nenhum. */
+    @Query(
+        "SELECT COUNT(*) FROM orders o JOIN clients c ON c.id = o.clientId WHERE o.clientId=:clientId AND c.anonymizedAt IS NULL " +
+            "AND o.conversationId IS NOT NULL AND o.conversationId != :conversa AND o.status != 'CANCELLED'",
+    )
+    suspend fun pedidosPorOutraConversa(clientId: String, conversa: String): Int
     /** As marcas de quem já teve outro dono (`PedidoMudouDeDono.kt`), dos pedidos do cliente feitos por esta conversa. */
     @Query(
         "SELECT * FROM order_events WHERE substr(id, 1, 14) = 'dono-anterior:' " +

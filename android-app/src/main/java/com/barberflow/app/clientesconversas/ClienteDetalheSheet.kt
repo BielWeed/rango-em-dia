@@ -598,11 +598,12 @@ internal fun ClienteDetalheSheet(
             }
             Etapa.ESCOLHER -> {
                 val id = requireNotNull(escolhendo)
-                var troca by remember(id) { mutableStateOf(PedidosDaTroca()) }
+                // Por escolhido: a frase de um nunca aparece embaixo do outro.
+                var troca by remember(id, escolhido) { mutableStateOf(PedidosDaTroca()) }
                 // De novo quando a confirmação é recusada: os pedidos mudaram enquanto a folha estava aberta.
-                LaunchedEffect(id, detalhe, erro) {
+                LaunchedEffect(id, escolhido, detalhe, erro) {
                     try {
-                        troca = acoes.pedidosDaTroca(id)
+                        troca = acoes.pedidosDaTroca(id, escolhido)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {

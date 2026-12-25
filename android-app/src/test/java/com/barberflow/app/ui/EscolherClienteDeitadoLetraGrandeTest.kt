@@ -211,6 +211,22 @@ class EscolherClienteDeitadoLetraGrandeTest : ClientesSheetHarness() {
         for (nome in listOf("Confirmar", "Voltar")) confereBotaoInteiroNaRaiz(clickableWithText(nome), nome)
     }
 
+    private fun confereMesmaPessoa() {
+        val id = conversaTrocada(); val bruno = candidatos8[1]
+        semear(pedidos = List(2) { pedidoDe(bruno.id, "08:00", "2026-12-19").copy(conversationId = "wa:" + "9".repeat(64), customerNameSnapshot = bruno.name) })
+        abrirFicha(); clicar("Corrigir"); clicar("É outro cliente"); repeat(3) { settle() }; rolarListaAteEncontrar("Bruno Lima"); clicar("Bruno Lima")
+        confereFrase("Os 2 pedidos de João Pedro nesta conversa passam para Bruno Lima. Os outros 3 pedidos feitos por esta conversa continuam com Marcos Silva, inclusive 1 em andamento. Bruno Lima já tem 2 pedidos feitos por outra conversa. Só confirme se é a mesma pessoa.")
+        for (nome in listOf("Confirmar", "Voltar")) confereBotaoInteiroNaRaiz(clickableWithText(nome), nome)
+        clicar("Confirmar"); esperar("ligou") { binding(id)?.clientId == bruno.id }
+    }
+
+    @Test
+    fun `the question about the same person is whole in landscape at 2f and confirmar stays in sight`() = confereMesmaPessoa()
+
+    @Test
+    @Config(qualifiers = "w320dp-h568dp-port-xhdpi")
+    fun `the question about the same person is whole on a small phone at 2f and confirmar stays in sight`() = confereMesmaPessoa()
+
     @Test
     fun `voltar in landscape 320dp at fontScale 2f with 8 clients returns to corrigir`() {
         abrirSeletorDeitado2x()

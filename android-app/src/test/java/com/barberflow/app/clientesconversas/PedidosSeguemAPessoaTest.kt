@@ -300,7 +300,14 @@ class PedidosSeguemAPessoaTest {
         cenario(); val vista = acoes.pedidosDaTroca(wa); assertEquals(2, vista.passam.size); pedido("j-novo", "joao", wa, "NEW", em = at("09:09"))
         assertTrue(runCatching { acoes.religarELimpar(wa, "maria", now, vista) }.exceptionOrNull() is PedidosMudaram)
         assertEquals("joao", dono("j-entregue")); assertEquals("joao", dao.messagingBinding(wa)?.clientId)
-        assertTrue(acoes.religarELimpar(wa, "maria", now, acoes.pedidosDaTroca(wa))); assertEquals("maria", dono("j-novo"))
+        assertTrue(acoes.religarELimpar(wa, "maria", now, acoes.pedidosDaTroca(wa, "maria"))); assertEquals("maria", dono("j-novo"))
+    }
+
+    /** Conversa ainda sem cadastro: não há pedido a passar, mas o que a dona leu sobre a escolhida também vale. */
+    @Test fun `the orders the chosen client made by another conversation are part of what was read`() = runBlocking {
+        cenario(); conversa(wa, null); assertEquals(PedidosDaTroca(doEscolhido = 1), acoes.pedidosDaTroca(wa, "maria"))
+        assertTrue(runCatching { acoes.religarELimpar(wa, "maria", now, PedidosDaTroca()) }.exceptionOrNull() is PedidosMudaram); assertNull(dao.messagingBinding(wa)?.clientId)
+        assertTrue(acoes.religarELimpar(wa, "maria", now, acoes.pedidosDaTroca(wa, "maria"))); assertEquals("maria", dao.messagingBinding(wa)?.clientId)
     }
 
     @Test fun `a refused link moves nothing`() = runBlocking {

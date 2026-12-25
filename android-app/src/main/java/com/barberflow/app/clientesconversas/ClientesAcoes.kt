@@ -78,8 +78,12 @@ internal fun podeRemoverDe(clientId: String, clientIdsComPedido: Collection<Stri
 /** Um pedido que segue a conversa. [origem]: o cadastro de onde ele já tinha vindo; nulo, ainda está onde nasceu. */
 internal data class PedidoQuePassa(val id: String, val nome: String, val origem: String?)
 
-/** O que ligar a conversa a outro cliente faz com os pedidos dela. [ficam] continuam com o cliente de agora, [ficamAbertos] deles em andamento. */
-internal data class PedidosDaTroca(val passam: List<PedidoQuePassa> = emptyList(), val ficam: Int = 0, val ficamAbertos: Int = 0)
+/**
+ * O que ligar a conversa a outro cliente faz com os pedidos dela. [ficam] continuam com o cliente de agora, [ficamAbertos] deles em
+ * andamento. [doEscolhido]: quantos pedidos o cliente escolhido já fez por outra conversa. Com algum, a dona confere se é a mesma pessoa
+ * ANTES de ligar, porque depois um "apagar meus dados" vindo desta conversa limpa o cadastro inteiro.
+ */
+internal data class PedidosDaTroca(val passam: List<PedidoQuePassa> = emptyList(), val ficam: Int = 0, val ficamAbertos: Int = 0, val doEscolhido: Int = 0)
 
 /**
  * As ações de dados da tela Clientes com conversas. Mesmo desenho do [ConversationBindings]: cada ação é UMA transação
@@ -406,7 +410,7 @@ class ClientesAcoes(
         val (religou, anterior) = db.withTransaction {
             confirmacoesCanceladas.clear()
             val anterior = dao.messagingBinding(id)?.clientId
-            val troca = pedidosDaTroca(id)
+            val troca = pedidosDaTroca(id, clientId)
             // O aviso do celular e o de confirmação cancelada são nossos (depois da transação); o ConversationBindings interno só coleta.
             val bindingsInterno = ConversationBindings(
                 db,
@@ -415,8 +419,8 @@ class ClientesAcoes(
                 },
             )
             if (!bindingsInterno.relink(id, clientId, now)) return@withTransaction false to anterior
+            if (anterior != clientId && vista != null && vista != troca) throw PedidosMudaram()
             if (anterior != null && anterior != clientId) {
-                if (vista != null && vista != troca) throw PedidosMudaram()
                 val pedidos = clientes.pedidosDaConversa(anterior, id).associateBy { it.id }
                 val levados = troca.passam.map { requireNotNull(pedidos[it.id]) }
                 for ((pedido, passa) in levados.zip(troca.passam)) passarPedido(db, pedido, anterior, clientId, passa.origem, id, now)
@@ -443,9 +447,12 @@ class ClientesAcoes(
      * Cadastro da casa (feito à mão, dos contatos, com telefone, ou com o nome trocado depois do pedido) não perde pedido próprio, nem em
      * andamento: ninguém sabe se quem pediu foi a pessoa do cadastro, e juntar duas pessoas é pior que um cadastro repetido. A tela diz
      * que ficam. Quem teve os dados apagados não cede nada: os pedidos em andamento dele só se limpam ao encerrar por apontarem para ele.
+     *
+     * [escolhido]: o cliente a quem ligar; nulo enquanto a dona não escolheu.
      */
-    internal suspend fun pedidosDaTroca(id: String): PedidosDaTroca = db.withTransaction {
-        val dono = dao.messagingBinding(id)?.clientId?.let { dao.client(it) }?.takeIf { it.anonymizedAt == null } ?: return@withTransaction PedidosDaTroca()
+    internal suspend fun pedidosDaTroca(id: String, escolhido: String? = null): PedidosDaTroca = db.withTransaction {
+        val doEscolhido = escolhido?.let { clientes.pedidosPorOutraConversa(it, id) } ?: 0
+        val dono = dao.messagingBinding(id)?.clientId?.let { dao.client(it) }?.takeIf { it.anonymizedAt == null } ?: return@withTransaction PedidosDaTroca(doEscolhido = doEscolhido)
         val pedidos = pedidosComOrigem(db, dono.id, id)
         val proprios = pedidos.filter { (_, origem) -> origem == null }.map { it.first }
         val doRobo = dono.source == "whatsapp" && dono.phone.isBlank() && proprios.all { it.customerNameSnapshot == dono.name }
@@ -453,6 +460,7 @@ class ClientesAcoes(
             passam = pedidos.filter { (_, origem) -> doRobo || origem != null }.map { (p, origem) -> PedidoQuePassa(p.id, p.customerNameSnapshot, origem) },
             ficam = if (doRobo) 0 else proprios.size,
             ficamAbertos = if (doRobo) 0 else proprios.count { it.emAndamento() },
+            doEscolhido = doEscolhido,
         )
     }
 

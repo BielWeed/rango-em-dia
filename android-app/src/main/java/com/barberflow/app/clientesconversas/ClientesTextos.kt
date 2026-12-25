@@ -4,6 +4,7 @@ import com.barberflow.app.adega.data.PedidosAoApagar
 import com.barberflow.app.adega.data.PedidosAoSeparar
 import com.barberflow.app.adega.data.PedidosFora
 import com.barberflow.app.data.ClientEntity
+import com.barberflow.app.messaging.StoreRequestAlerts
 
 /**
  * TODOS os textos fixos da tela Clientes com conversas, nas palavras da Adega: a pessoa é cliente de PEDIDOS, o "atendente" é a
@@ -226,7 +227,7 @@ internal object ClientesTextos {
 
     // ---- É outro cliente / É um cliente que já tenho (a lista para escolher, na mesma folha)
     const val ESCOLHER_CLIENTE_TEXTO = "Escolha qual cliente cadastrado corresponde a esta conversa."
-    /** O que a troca faz com os pedidos da conversa, dito antes de confirmar. Sem pedido, nada. */
+    /** O que a troca faz com os pedidos da conversa, e se o escolhido já pediu por outra, dito antes de confirmar. Sem pedido, nada. */
     internal fun pedidosDaTroca(troca: PedidosDaTroca, dono: String, alvo: ClientEntity): String? {
         val frases = mutableListOf<String>()
         val n = troca.passam.size
@@ -244,6 +245,11 @@ internal object ClientesTextos {
                 "Os " + (if (outro) "outros " else "") + "$ficam pedidos feitos por esta conversa continuam com $dono" +
                     (if (troca.ficamAbertos > 0) ", inclusive ${troca.ficamAbertos} em andamento." else ".")
             }
+        }
+        val dele = troca.doEscolhido
+        if (dele > 0) {
+            val quem = if (StoreRequestAlerts.isPlaceholderName(alvo.name)) "Este cliente" else alvo.name
+            frases += "$quem já tem " + (if (dele == 1) "1 pedido feito" else "$dele pedidos feitos") + " por outra conversa. Só confirme se é a mesma pessoa."
         }
         return frases.joinToString(" ").ifEmpty { null }
     }

@@ -496,7 +496,7 @@ class ClienteDetalheSheetTest : ClientesSheetHarness() {
         esperar("diz que ficam") { "Os 2 pedidos feitos por esta conversa continuam com Marcos Silva, inclusive 1 em andamento." in texts() }
         clicar("Confirmar"); esperar("a conversa foi") { binding(a.conversationId)?.clientId == andre.id }; assertEquals(listOf(marcos.id, marcos.id), donos())
         esperar("a folha fechou") { !aberta }
-        abrirEscolha("Felipe Ramos", "Marcos Silva"); esperar("carregou") { !desligado("Confirmar") }; repeat(6) { Thread.sleep(25); settle() }
+        abrirEscolha("Felipe Ramos", "André Souza"); esperar("carregou") { !desligado("Confirmar") }; repeat(6) { Thread.sleep(25); settle() }
         assertTrue("sem pedido, como sempre", texts().none { "pedido" in it.lowercase() })
     }
 
@@ -506,6 +506,39 @@ class ClienteDetalheSheetTest : ClientesSheetHarness() {
         runBlocking { assertTrue(acoes.religarELimpar(a.conversationId, bruno.id, agora)) }; recarregarConversas()
         abrirEscolha("Bruno Lima", "João"); esperar("volta") { "O pedido de João nesta conversa volta para João." in texts() }
         clicar("Confirmar"); esperar("voltou") { donos() == listOf(joao.id) }
+    }
+
+    private var outros = 0
+    /** Pedido que o cliente fez por uma conversa que não é a que está na tela. */
+    private fun porOutra(de: com.barberflow.app.data.ClientEntity, status: String = "DELIVERED") = pelaConversa(de, conversa("outra${outros++}", de.name, de), status)
+
+    @Test
+    fun `a client who already has orders by another conversation asks to confirm it is the same person`() {
+        val a = conversa("j1", "João", joao)
+        semear(listOf(joao, bruno), listOf(a), pedidos = listOf(pelaConversa(joao, a)) + List(5) { porOutra(bruno) } + porOutra(bruno, "CANCELLED") + pedidoDe(bruno.id, "10:00", "2026-12-03"))
+        abrirEscolha("João", "Bruno Lima")
+        esperar("a frase vem depois da dos pedidos") { "O pedido de João nesta conversa passa para Bruno Lima. Bruno Lima já tem 5 pedidos feitos por outra conversa. Só confirme se é a mesma pessoa." in texts() }
+        clicar("Confirmar"); esperar("a conversa foi") { binding(a.conversationId)?.clientId == bruno.id }
+    }
+
+    @Test
+    fun `the question is alone when no order goes along, and only for who has orders by another conversation`() {
+        val a = conversa("f1", "Felipe Ramos", felipe); val semNome = cliente("Cliente WhatsApp", source = "whatsapp")
+        semear(listOf(felipe, bruno, andre, marcos, semNome), listOf(a), pedidos = listOf(porOutra(bruno), porOutra(semNome), pelaConversa(marcos, a)))
+        abrirEscolha("Felipe Ramos", "Bruno Lima"); esperar("no singular") { "Bruno Lima já tem 1 pedido feito por outra conversa. Só confirme se é a mesma pessoa." in texts() }
+        clicar("Cliente WhatsApp"); esperar("sem nome") { "Este cliente já tem 1 pedido feito por outra conversa. Só confirme se é a mesma pessoa." in texts() }
+        for (sem in listOf("André Souza", "Marcos Silva")) { clicar(sem); esperar("como sempre: $sem") { texts().none { "pedido" in it.lowercase() } }; repeat(4) { Thread.sleep(25); settle() }; assertTrue(sem, texts().none { "pedido" in it.lowercase() }) }
+        clicar("Confirmar"); esperar("a conversa foi") { binding(a.conversationId)?.clientId == marcos.id }
+    }
+
+    @Test
+    fun `an order that arrives by the other conversation meanwhile asks to look again`() {
+        val a = conversa("f1", "Felipe Ramos", felipe); semear(listOf(felipe, bruno), listOf(a), pedidos = listOf(porOutra(bruno)))
+        abrirEscolha("Felipe Ramos", "Bruno Lima"); esperar("um") { "Bruno Lima já tem 1 pedido feito por outra conversa. Só confirme se é a mesma pessoa." in texts() }
+        semear(pedidos = listOf(porOutra(bruno, "NEW"))); clicar("Confirmar"); esperar("pede para conferir") { "Os pedidos desta conversa mudaram agora. Confira e confirme de novo." in texts() }
+        assertTrue(aberta); assertEquals(felipe.id, binding(a.conversationId)?.clientId)
+        esperar("com o número novo") { "Bruno Lima já tem 2 pedidos feitos por outra conversa. Só confirme se é a mesma pessoa." in texts() }
+        clicar("Confirmar"); esperar("a conversa foi") { binding(a.conversationId)?.clientId == bruno.id }
     }
 
     private val proximaMensagem = "Na próxima mensagem, o robô pergunta o nome dessa pessoa e cria um cadastro novo para ela."
