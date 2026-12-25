@@ -416,14 +416,14 @@ private const val DIVIDIDO_PARA_A_CASA = "PAGAMENTO DIVIDIDO, veja a observaçã
 private fun pagamentoEncerrado(o: Order): String = o.formasDivididas.let { divididas ->
     when {
         divididas.isEmpty() -> pagamentoUnicoEncerrado(o)
-        o.status == OrderStatus.CANCELLED && PaymentMethod.PIX in divididas -> "Pagamento dividido. Se o cliente já fez a parte dele no Pix, devolva."
+        o.status == OrderStatus.CANCELLED && PaymentMethod.PIX in divididas -> "Pagamento dividido. Veja no banco: se caiu alguma parte no Pix, devolva pelo próprio Pix recebido."
         // A forma é a que entrou na soma do dia, e a casa pode corrigi-la.
         else -> "${nomeDoPagamento(o.paymentMethod)} (dividido, veja a observação)"
     }
 }
 
 private fun pagamentoUnicoEncerrado(o: Order): String = when (o.paymentMethod) {
-    PaymentMethod.PIX -> if (o.status == OrderStatus.CANCELLED) "Pix. Se o cliente já pagou, devolva ${AdegaMoney.format(o.totalCents)}." else "Pix"
+    PaymentMethod.PIX -> if (o.status == OrderStatus.CANCELLED) "Pix. Veja no banco: se caiu, devolva ${AdegaMoney.format(o.totalCents)} pelo próprio Pix recebido." else "Pix"
     PaymentMethod.CARD -> if (o.status == OrderStatus.CANCELLED) "Cartão" else "Cartão na maquininha"
     PaymentMethod.CASH -> "Dinheiro" + (o.changeDueCents?.takeIf { o.status == OrderStatus.DELIVERED }?.let { " · troco de ${AdegaMoney.format(it)}" } ?: "")
 }

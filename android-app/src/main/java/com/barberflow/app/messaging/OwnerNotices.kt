@@ -129,8 +129,10 @@ internal object OwnerNoticeDelivery {
         // conversa a cada 30 min. Dentro da janela ele continua aparecendo na bandeja, só que sem som nem vibração.
         val throttle = StoreRequestThrottle(context)
         val rings = throttle.allows(conversationId, at)
-        val pedido = client?.let { OpenOrderPolicy.latestCounting(OrderStore(db).openOrdersForClient(it.id), at)?.orderNumber }
-        val posted = StoreRequestAlerts(context).raise(conversationId, safeConversationName(binding, client), silent = !rings, pedido = pedido)
+        val store = OrderStore(db)
+        val pedido = client?.let { OpenOrderPolicy.latestCounting(store.openOrdersForClient(it.id), at)?.orderNumber }
+        val pixCancelados = client?.let { store.pixCancelados(it.id, at - CANCELADO_AINDA_EH_ASSUNTO_MS) }.orEmpty().map { it.orderNumber }
+        val posted = StoreRequestAlerts(context).raise(conversationId, safeConversationName(binding, client), silent = !rings, pedido = pedido, pixCancelados = pixCancelados)
         if (posted && rings) throttle.record(conversationId, at)
     }
 

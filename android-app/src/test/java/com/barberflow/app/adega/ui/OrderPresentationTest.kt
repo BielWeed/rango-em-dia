@@ -437,7 +437,7 @@ class OrderPresentationTest {
         assertEquals("PAGAMENTO DIVIDIDO, veja a observação.\nCartão na maquininha (levar maquininha)", orderSheetModel(pedido("metade no cartão, metade em dinheiro"), now, zone).paymentLine)
         assertEquals("Dinheiro (sem troco)", orderSheetModel(pedido("metade frango metade carne"), now, zone).paymentLine)
         // Encerrado: devolver o total a quem pagou só uma parte no Pix seria dinheiro a mais.
-        assertEquals("Pagamento dividido. Se o cliente já fez a parte dele no Pix, devolva.", orderSheetModel(pedido(recado, PaymentMethod.PIX, OrderStatus.CANCELLED), now, zone).paymentLine)
+        assertEquals("Pagamento dividido. Veja no banco: se caiu alguma parte no Pix, devolva pelo próprio Pix recebido.", orderSheetModel(pedido(recado, PaymentMethod.PIX, OrderStatus.CANCELLED), now, zone).paymentLine)
         assertEquals("Dinheiro (dividido, veja a observação)", orderSheetModel(pedido(recado, PaymentMethod.CASH, OrderStatus.DELIVERED), now, zone).paymentLine)
     }
 
@@ -450,7 +450,7 @@ class OrderPresentationTest {
         assertEquals("Cartão na maquininha", linha(OrderStatus.DELIVERED, PaymentMethod.CARD))
         assertEquals("Dinheiro", linha(OrderStatus.DELIVERED, PaymentMethod.CASH))
         assertEquals("Dinheiro · troco de R$ 10,10", linha(OrderStatus.DELIVERED, PaymentMethod.CASH, 10_000L))
-        assertEquals("Pix. Se o cliente já pagou, devolva R$ 89,90.", linha(OrderStatus.CANCELLED, PaymentMethod.PIX))
+        assertEquals("Pix. Veja no banco: se caiu, devolva R$ 89,90 pelo próprio Pix recebido.", linha(OrderStatus.CANCELLED, PaymentMethod.PIX))
         assertEquals("Cartão", linha(OrderStatus.CANCELLED, PaymentMethod.CARD))
         assertEquals("Dinheiro", linha(OrderStatus.CANCELLED, PaymentMethod.CASH, 10_000L))
         for (status in listOf(OrderStatus.NEW, OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) {
