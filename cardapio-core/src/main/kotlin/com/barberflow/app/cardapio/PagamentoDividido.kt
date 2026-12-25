@@ -137,11 +137,17 @@ private fun comEleSePaga(palavras: List<String>, i: Int, alguemPaga: () -> Boole
     return palavras.getOrNull(j) in PARTE_DA_CONTA || (1..3).any { palavras.getOrNull(i - it) in PARTE_DA_CONTA && !ehDaComida(palavras, i - it) } || valorAntes(palavras, i) || alguemPaga()
 }
 
+/** "Já fiz o pix do outro": é de outro pedido. "Do outro lado", "da outra metade" e o que mais vier depois continuam dividindo. */
+private fun ehDoOutroPedido(palavras: List<String>, i: Int): Boolean = palavras.getOrNull(i + 1) == "do" && palavras.getOrNull(i + 2) == "outro" &&
+    (i - 3 until i).any { palavras.getOrNull(it) in FIZ_O_PIX } && palavras.getOrNull(i + 3).let { it == null || it in DEPOIS_DO_OUTRO }
+private val FIZ_O_PIX = setOf("ja", "fiz", "fizemos", "mandei")
+private val DEPOIS_DO_OUTRO = setOf("pedido", "e", "eu", "sou", "tenho", "to", "estou")
+
 private fun claramenteNao(palavras: List<String>, i: Int): Boolean {
     fun antesDe(pula: Set<String>): Int { var j = i - 1; while (j >= 0 && palavras[j] in pula) j--; return j }
     val nao = antesDe(ENTRE_NAO_E_A_FORMA)
     val troco = antesDe(ENTRE_O_TROCO_E_A_FORMA)
-    return naoEDoPagamento(palavras, i) || palavras.getOrNull(i - 1) == "sem" ||
+    return naoEDoPagamento(palavras, i) || ehDoOutroPedido(palavras, i) || palavras.getOrNull(i - 1) == "sem" ||
         ((palavras.getOrNull(nao) == "nao" || palavras.getOrNull(nao) == "nem") && palavras.getOrNull(nao - 1) !in DEPENDE) ||
         emVezDe(palavras, antesDe(ENTRE_VEZ_E_A_FORMA)) ||
         (palavras.getOrNull(troco) in E_OUTRA_COISA && palavras.getOrNull(troco - 1) != "sem")

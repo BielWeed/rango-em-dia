@@ -140,7 +140,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             val legenda = semMarcaDeFoto(input.text)
             val daLegenda = normalizeCommand(legenda)
             if (falaDeAlergia(daLegenda, loja.casa.cardapio)) {
-                val r = alergia(aoChegar, legenda, loja)
+                val r = alergia(aoChegar, legenda, loja, pagouOutro = falaDoPixDeOutro(legenda, ctx))
                 // Continua podendo ser o comprovante: quem confere o Pix precisa saber que chegou foto.
                 return if (pixDoComprovante(aoChegar, ctx) != null) r.somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT))) else r
             }
@@ -185,7 +185,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (s.step == OrderStep.COMPLETE || noMenu || s.step == OrderStep.START) sobreOPedido(s, dito, aberto, ctx, loja, input.text)?.let { return it }
         return when {
             isApagarCommand(dito) || (noMenu && dito == "5") -> s.vai(OrderStep.LGPD_CONFIRM).diz(TextosDaCasa.APAGAR, segura = true)
-            falaDeAlergia(dito, cardapio) -> alergia(s, input.text, loja)
+            falaDeAlergia(dito, cardapio) -> alergia(s, input.text, loja, pagouOutro = falaDoPixDeOutro(input.text, ctx)).comOPixDoOutro(input.text, ctx)
             // Em qualquer passo e com qualquer pedido: quem já fez outro pedido depois do cancelado continua tendo o Pix a receber.
             cobraDinheiro(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             // Bicho, cabelo, comida estragada: não depende de haver pedido no robô.
@@ -718,10 +718,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val escrito = input.text
         // Na observação, quem conta que passou mal também chama a casa, e o que escreveu fica no recado: "sem cebola, da última vez me fez mal".
         if (s.pedido.parte == Parte.OBSERVACAO && comidaFezMal(normalizeCommand(escrito), loja.casa.cardapio)) return when {
-            !avisaQuePagou(normalizeCommand(escrito)) || (ctx.pixCancelado == null && !outroPix(ctx)) -> passouMal(s, escrito, loja)
+            !falaDoPixDeOutro(escrito, ctx) -> passouMal(s, escrito, loja)
             // "Já paguei o outro, a de ontem me fez mal": guardado, a casa leria no papel que este já está pago. E o Pix do outro continua por conferir.
-            outroPix(ctx) -> pessoaSemAnotar(s, escrito).somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)))
-            else -> pessoaSemAnotar(s, escrito)
+            else -> pessoaSemAnotar(s, escrito).comOPixDoOutro(escrito, ctx)
         }
         // Antes de tudo: "manda a chave" iria para o papel da cozinha, e "a chave não chegou" pareceria queixa de outro pedido.
         if (ouveAChave(s) && !loja.acabou(s.pedido) && pedeAChavePix(escrito)) {
@@ -734,7 +733,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Na observação, a queixa vai para a casa no papel do pedido. Quando a frase não vai ser anotada (fala de outro dia, a tela não saiu,
         // a casa fechou), a casa é chamada: "o pedido é para hoje" não responde a quem reclama.
         val queixa = s.pedido.parte == Parte.OBSERVACAO && queixaDeOutroPedido(normalizeCommand(escrito))
-        if (queixa && (falaDeOutroDia(escrito) || ctx.screenUndelivered || loja.acabou(s.pedido))) return pessoaSemAnotar(s, escrito)
+        if (queixa && (falaDeOutroDia(escrito) || ctx.screenUndelivered || loja.acabou(s.pedido))) return pessoaSemAnotar(s, escrito).comOPixDoOutro(escrito, ctx)
         // Este pedido ainda não foi confirmado: quem já pagou está falando do Pix que a casa cancelou.
         if (ctx.pixCancelado != null && normalizeCommand(escrito).let { PAGOU.containsMatchIn(it) || avisaQuePagou(it) || DINHEIRO_QUE_SAIU.containsMatchIn(it) }) return avisaDoPixADevolver(s, ctx)
         pagouOOutro(s, normalizeCommand(escrito), ctx, loja)?.let { return it }
@@ -1065,10 +1064,17 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         s.copy(pedido = s.pedido.guardado(), emMontagem = s.step == OrderStep.PEDIDO).vai(OrderStep.HANDOFF).diz(fala, listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)))
 
     /** Chama a pessoa e, com um pedido em montagem, guarda a afirmação no recado dele ([alergiaNoPedido]). */
-    private fun alergia(s: OrderConversationState, escrito: String, loja: LojaNoTurno): OrderDecision.Reply {
-        val (pedido, avisos) = alergiaNoPedido(s, escrito, loja) ?: return pessoa(s, TextosDaCasa.ALERGIA)
+    private fun alergia(s: OrderConversationState, escrito: String, loja: LojaNoTurno, pagouOutro: Boolean): OrderDecision.Reply {
+        val (pedido, avisos) = alergiaNoPedido(s, escrito, loja, pagouOutro) ?: return pessoa(s, TextosDaCasa.ALERGIA)
         return pessoa(s.copy(pedido = pedido, alergiaEm = loja.agora.toEpochMilli()), (avisos + TextosDaCasa.ALERGIA).joinToString("\n\n"))
     }
+
+    /** Este pedido ainda não foi confirmado: quem já pagou fala do outro, no Pix aberto ou no que a casa cancelou. */
+    private fun falaDoPixDeOutro(escrito: String, ctx: OrderTurnContext): Boolean = (ctx.pixCancelado != null || outroPix(ctx)) && avisaQuePagou(normalizeCommand(escrito))
+
+    /** Alergia ou queixa junto de "já paguei o outro": a casa também confere o Pix. */
+    private fun OrderDecision.Reply.comOPixDoOutro(escrito: String, ctx: OrderTurnContext): OrderDecision.Reply =
+        if (outroPix(ctx) && avisaQuePagou(normalizeCommand(escrito))) somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT))) else this
 
     /** Chama a casa e diz que a frase da observação não ficou no pedido: o "sem camarão" que veio nela sumiria sem ninguém contar. */
     private fun pessoaSemAnotar(s: OrderConversationState, escrito: String): OrderDecision.Reply =
@@ -1971,9 +1977,10 @@ internal fun semMarcaDeFoto(texto: String): String = texto.trim().trimStart { !i
 /**
  * A regra única da alergia: afirmação dita com o pedido em montagem entra no recado dele, que a cozinha e o entregador leem. Quem volta
  * pelo "0" e confirma sozinho não pode mandar um pedido sem ela. Pergunta não grava; sem pedido em montagem, ou já gravado, também não.
- * O troco da mesma frase vale quando dá para separar com certeza. `null`: nada a gravar; senão, o pedido e o que o cliente precisa saber.
+ * O troco da mesma frase vale quando dá para separar com certeza. [pagouOutro]: "já fiz o pix do outro" não é deste, e fica fora.
+ * `null`: nada a gravar; senão, o pedido e o que o cliente precisa saber.
  */
-internal fun alergiaNoPedido(s: OrderConversationState, escrito: String, loja: LojaNoTurno): Pair<Pedido, List<String>>? {
+internal fun alergiaNoPedido(s: OrderConversationState, escrito: String, loja: LojaNoTurno, pagouOutro: Boolean = false): Pair<Pedido, List<String>>? {
     if (s.step == OrderStep.COMPLETE) return null
     val cardapio = loja.casa.cardapio
     val dito = normalizeCommand(escrito)
@@ -1981,8 +1988,23 @@ internal fun alergiaNoPedido(s: OrderConversationState, escrito: String, loja: L
         s.pedido.montagem.carrinho.isNotEmpty() || s.pedido.observacao.isNotEmpty()
     // Alergia dita com todas as letras grava com ou sem "?": perguntar e afirmar só se separa em glúten, lactose e parecidos.
     if (!montando || !falaDeAlergia(dito, cardapio) || (!ALERGIA_DITA.containsMatchIn(dito) && perguntaDeSaude(escrito, dito))) return null
-    return guardaSaude(s, escrito, loja, ALERGIA_CORTADA) { falaDeAlergia(normalizeCommand(it), cardapio) }
+    val ehDeSaude = { trecho: String -> falaDeAlergia(normalizeCommand(trecho), cardapio) }
+    return guardaSaude(s, if (pagouOutro) semOPagamentoDoOutro(escrito, ehDeSaude) else escrito, loja, ALERGIA_CORTADA, ehDeSaude)
 }
+
+/**
+ * Tira só o trecho que diz "já paguei" e mais nada: no papel deste pedido, a casa leria que ele está pago. Com número ou parte da conta
+ * ("já mandei 20 no pix"), ou sem pontuação que separe, fica a frase inteira: a alergia nunca se perde por causa do Pix.
+ */
+private fun semOPagamentoDoOutro(escrito: String, ehDeSaude: (String) -> Boolean): String {
+    val resto = TRECHO.replace(escrito) { achado ->
+        val dito = normalizeCommand(achado.value)
+        if (avisaQuePagou(dito) && !ehDeSaude(achado.value) && dito.none { it.isDigit() } && !DIZ_UMA_PARTE.containsMatchIn(dito)) "" else achado.value
+    }.trim().trimEnd(',', ';')
+    return if (ehDeSaude(resto)) resto else escrito
+}
+private val TRECHO = Regex("[^.,;!?\\n]+[.,;!?\\n]*")
+private val DIZ_UMA_PARTE = Regex("\\b(?:metade|parte|resto|restante)\\b")
 
 /** A frase de saúde entra no recado do pedido, com o troco da mesma frase quando dá para separar. [naoCoube]: o aviso quando ela mesma foi cortada. */
 private fun guardaSaude(s: OrderConversationState, escrito: String, loja: LojaNoTurno, naoCoube: String, ehDeSaude: (String) -> Boolean): Pair<Pedido, List<String>> {
