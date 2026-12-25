@@ -28,7 +28,7 @@ class HoraDoRecadoTest {
             "entregar para a equipe que vai trabalhar no plantão amanhã", "João frango, Maria bife, tudo pra amanhã",
             // Diz como paga, e não quando: o "amanhã" é da comida.
             "amanhã no almoço pago em dinheiro", "deixa pronto amanhã pago no pix", "prepara amanhã que eu pago no pix", "o almoço é amanhã e a firma paga", "é amanhã e já tá pago", "separa amanhã, a firma paga", "amanhã, já tá pago", "deixa pronto amanhã que a firma paga",
-            "entregar segunda agora", "entregar segunda bem cedinho", "entregar 28/12", "é pra 28/12/2026", "entregar dia primeiro", "entregar dia 1/2", "entregar no fim de semana", "entregar no natal", "entregar no ano novo", "é pro natal", "entregar depois do ano novo", "deixa pronto, pago no pix e entrega amanhã", "pago no pix e quero amanhã", "deixa pronto que a firma paga no pix amanhã", "pro final de semana", "entregar depois do feriado", "deixa pronto sexta", "prepara sexta",
+            "entregar segunda agora", "entregar na sexta me avisa antes", "entregar segunda bem cedinho", "entregar 28/12", "é pra 28/12/2026", "entregar dia primeiro", "entregar dia 1/2", "entregar no fim de semana", "entregar no natal", "entregar na véspera de natal", "véspera de natal", "pro ano novo", "entregar para o natal", "pago no pix amanhã às 12h", "pago no pix amanhã às 12", "entregar no ano novo", "é pro natal", "entregar depois do ano novo", "deixa pronto, pago no pix e entrega amanhã", "pago no pix e quero amanhã", "deixa pronto que a firma paga no pix amanhã", "pro final de semana", "entregar depois do feriado", "deixa pronto sexta", "prepara sexta",
             // Outro dia sem dizer "amanhã", e sem hora.
             "entregar na sexta", "é pro sábado", "pra segunda-feira no almoço", "entregar dia 28", "semana que vem", "quero pra semana que vem", "entregar semana que vem", "vou buscar domingo", "manda na quinta", "sexta-feira", "é pra próxima terça", "pode ser na sexta?", "pode ser sexta", "pra dia 30",
             "entregar amanhã às 19h", "é pra amanhã", "quero pra amanhã no almoço", "manda só amanhã", "amanhã às 12h", "amanhã", "amanhã de manhã", "sem cebola, entregar amanhã", "pode trazer depois de amanhã",
@@ -39,7 +39,7 @@ class HoraDoRecadoTest {
 
     @Test fun oQueNaoEHoraNemOutroDiaFicaSemAviso() {
         for (fala in listOf(
-            "a de sexta veio fria", "igual sábado passado", "hoje é sexta", "a firma paga sexta", "quero igual de sábado", "manda a mesma de sexta", "entregar hoje, sexta não abrimos", "a firma paga amanhã", "a firma paga amanhã quando entregar", "deixa o pagamento pra amanhã", "a firma paga amanhã no pix", "a firma paga no pix amanhã", "a firma paga no cartão dia 28", "feliz natal pra vocês", "segunda sem cebola",
+            "a de sexta veio fria", "igual sábado passado", "hoje é sexta", "a firma paga sexta", "quero igual de sábado", "manda a mesma de sexta", "entregar hoje, sexta não abrimos", "a firma paga amanhã", "a firma paga amanhã quando entregar", "deixa o pagamento pra amanhã", "a firma paga amanhã no pix", "a firma paga no pix amanhã", "a firma paga no cartão dia 28", "feliz natal pra vocês", "Um ótimo natal, e que o ano novo traga muita paz", "vou passar o natal sozinha, capricha", "manda bem caprichada que é o natal das crianças", "boas festas pro ano novo", "tudo de bom pro ano novo", "segunda sem cebola",
             "quero 1/2 frango e 1/2 carne", "entregar no apto 10/12", "a firma paga no fim de semana", "a firma paga dia 28/12", "entregar hoje que é feriado", "entregar na segunda porta",
             "entregar na segunda casa", "na segunda porta à esquerda", "entregar na segunda à esquerda", "dia 28 é aniversário dela", "entregar no portão e a firma paga sexta", "a quarta e a quinta marmita sem feijão",
             "entregar no setor de encomendas", "deixar na sala de encomenda", "entregar no portão, a firma paga amanhã", "entregar no portão e a firma paga amanhã", "amanhã eu acerto o resto com vocês", "a firma paga no fim do mês", "bota na conta da firma", "o pagamento fica pra amanhã",
@@ -55,7 +55,7 @@ class HoraDoRecadoTest {
 
     @Test fun textoEnormeRespondeLogo() {
         val inicio = System.nanoTime()
-        for (pedaco in listOf("sabado foi ", "sexta ", "paga amanha ", "12h de ", "28/12 ", "fim de semana ")) { falaDeOutroDia(pedaco.repeat(400)); falaDeHora(pedaco.repeat(400)); falaDePagarDepois(pedaco.repeat(400)) }
+        for (pedaco in listOf("sabado foi ", "sexta ", "paga amanha ", "pago no pix amanha ", "12h de ", "28/12 ", "fim de semana ")) { falaDeOutroDia(pedaco.repeat(400)); falaDeHora(pedaco.repeat(400)); falaDePagarDepois(pedaco.repeat(400)) }
         val ms = (System.nanoTime() - inicio) / 1_000_000; assertEquals("$ms ms", true, ms < 2_000)
     }
 

@@ -13,7 +13,7 @@ private const val LONGE = 4
 /** Quando ele diz que vai pagar. "Depois que chegar" e "depois da entrega" são pagar na hora. [naHora]: "depois, na entrega" também é. */
 private fun ehDepois(t: List<String>, i: Int, naHora: Boolean): Boolean = when (t[i]) {
     "depois" -> !naHora && t.getOrNull(i + 1).let { it == null || it !in setOf("que", "de", "da", "do", "das", "dos", "disso") }
-    "amanha", "salario" -> true
+    "amanha" -> true
     "outro" -> t.getOrNull(i + 1) == "dia"
     "dia" -> t.getOrNull(i + 1) == "util" || ehDiaMarcado(t, i)
     "mais" -> !naHora && t.getOrNull(i + 1) == "tarde"
@@ -27,7 +27,10 @@ private fun ehDepois(t: List<String>, i: Int, naHora: Boolean): Boolean = when (
  */
 fun falaDePagarDepois(dito: String): Boolean {
     val trechos = trechosDe(dito)
-    val naHora = trechos.any(::naEntrega)
+    // "Quando eu receber o salário" vale para a frase toda, e aí "quando receber" não é a comida.
+    val noSalario = trechos.any { "salario" in it && "quando" in it }
+    if (noSalario && trechos.any { t -> t.indices.any { t[it] in PAGA && t.getOrNull(it - 1) !in JA_PAGOU } }) return true
+    val naHora = trechos.none { "salario" in it } && trechos.any(::naEntrega)
     return trechos.any { t ->
         t.any { it == "fiado" || it == "fiada" } || naConta(t) || noFimDoMes(t) || t.indices.any { i -> t[i] in PAGA && t.getOrNull(i - 1) !in JA_PAGOU && pagaDepois(t, i, naHora) }
     }
