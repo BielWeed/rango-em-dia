@@ -43,10 +43,11 @@ internal object PedidoEsperando {
     private const val GASTO = -1L
     private const val LOGO_MS = 60_000L
     private const val ATRASO_MAXIMO_MS = 10 * 60_000L
+    /** Só na memória: fechar o app à força apaga os alarmes, e quem começa de novo não sabe se o dele sobrou. */
+    @Volatile private var marcadoNesteProcesso = false
     /**
      * O alarme e o robô que volta conferem ao mesmo tempo: um de cada vez, senão os dois tocam. A hora só é lida quando chega a vez.
      */
-    @Volatile private var marcadoNesteProcesso = false
     private val umPorVez = Mutex()
     /** Ler os pedidos e marcar é uma coisa só: o pedido que chega enquanto o alarme toca não pode ficar de fora da conta. */
     private val marcando = Mutex()
@@ -54,13 +55,14 @@ internal object PedidoEsperando {
     /**
      * Marca o próximo toque, ou tira o alarme se não há nenhum. Pedido novo pode adiantar o alarme que já está marcado, nunca atrasar: o
      * Android o entrega com minutos de atraso, e remarcar por cima apagava o lembrete vencido de um pedido mais antigo. O vencido que ficou sem
-     * alarme sai em [LOGO_MS]; o que não pôde sair ([falhou]: os avisos do celular estão desligados) tenta de novo em 10 minutos. Nunca lança.
+     * alarme sai em [LOGO_MS]; o que não pôde sair ([falhou]: os avisos do celular estão desligados) tenta de novo em 10 minutos. O que ainda não
+     * venceu é marcado outra vez na mesma hora, que troca o alarme por ele mesmo ou repõe o que o Android apagou. Nunca lança.
      */
     suspend fun agendar(context: Context, db: AppDatabase, agora: Long = System.currentTimeMillis(), falhou: Boolean = false): Unit = marcando.withLock {
         try {
             val app = context.applicationContext ?: context
             val alarmes = app.getSystemService(AlarmManager::class.java) ?: return@withLock
-            val pendente = faltaParaOPendente(app)
+            val pendente = horaDoPendente(app)
             val proximo = olhar(app, db, agora).run { listOfNotNull(lembrete, curto?.first).minOrNull() }
             if (proximo == null) {
                 requireNotNull(intencao(app, PendingIntent.FLAG_UPDATE_CURRENT)).let { alarmes.cancel(it); it.cancel() }
@@ -68,9 +70,11 @@ internal object PedidoEsperando {
                 return@withLock
             }
             val falta = (proximo - agora).takeIf { it > 0 } ?: if (falhou) ContaDosToques.ENTRE_MS else LOGO_MS
-            if (pendente != null && pendente <= falta) return@withLock
-            val quando = SystemClock.elapsedRealtime() + falta
+            val pedida = SystemClock.elapsedRealtime() + falta
+            val quando = if (pendente == null) pedida else minOf(pendente, pedida)
+            if (marcadoNesteProcesso && quando <= SystemClock.elapsedRealtime()) return@withLock
             marcar(alarmes, quando, requireNotNull(intencao(app, PendingIntent.FLAG_UPDATE_CURRENT)))
+            marcadoNesteProcesso = true
             marca(app).edit().putLong(MARCADO, quando).apply()
         } catch (error: Exception) {
             Log.w(TAG, "não consegui marcar o lembrete: ${error.javaClass.simpleName}")
@@ -97,14 +101,16 @@ internal object PedidoEsperando {
         PendingIntent.getBroadcast(app, REQUEST_CODE, Intent(app, PedidoEsperandoReceiver::class.java).setAction(ACTION), PendingIntent.FLAG_IMMUTABLE or marcas)
 
     /**
-     * Quanto falta para o alarme já marcado; negativo, se venceu e o Android ainda não entregou. `null` se não há alarme: já foi gasto, o
-     * celular reiniciou ou fecharam o app à força (a intenção some junto), ou o atraso passou do que o Android faz. Conta no relógio que não
-     * volta, o mesmo do alarme: mexer na hora do celular não deixa um alarme velho valendo para sempre.
+     * A hora do alarme já marcado, que pode ter passado sem o Android entregar. `null` se não há o que esperar: já foi gasto, o celular
+     * reiniciou, ou o atraso passou do que o Android faz. Sem a intenção não há alarme, mas ela existir não prova nada: até o Android 14,
+     * fechar o app à força apaga o alarme e deixa a intenção. Por isso o vencido só vale se foi marcado neste processo. Conta no relógio que
+     * não volta, o mesmo do alarme: mexer na hora do celular não deixa um alarme velho valendo para sempre.
      */
-    private fun faltaParaOPendente(app: Context): Long? {
+    private fun horaDoPendente(app: Context): Long? {
         val quando = marca(app).getLong(MARCADO, GASTO)
         if (quando == GASTO || intencao(app, PendingIntent.FLAG_NO_CREATE) == null) return null
-        return (quando - SystemClock.elapsedRealtime()).takeIf { it >= -ATRASO_MAXIMO_MS }
+        val atraso = SystemClock.elapsedRealtime() - quando
+        return quando.takeIf { atraso < 0 || (marcadoNesteProcesso && atraso <= ATRASO_MAXIMO_MS) }
     }
 
     /** Quem espera a casa agora, do mais antigo para o mais novo, e o que [ContaDosToques] diz disso. */

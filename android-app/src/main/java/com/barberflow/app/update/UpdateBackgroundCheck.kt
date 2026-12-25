@@ -104,38 +104,49 @@ internal object UpdateBackgroundCheck {
      */
     fun armAlarm(context: Context) {
         if (!UpdateRuntime.selfUpdateEnabled()) return
-        val app = context.applicationContext ?: context
+        armAlarmAt(context.applicationContext ?: context, SystemClock.elapsedRealtime() + ALARM_INTERVAL_MS)
+    }
+
+    private fun armAlarmAt(app: Context, at: Long) {
         if (UpdateRuntime.configProvider() == null) return
-        var pending: PendingIntent? = null
         try {
             val alarms = app.getSystemService(AlarmManager::class.java) ?: return
-            pending = alarmPendingIntent(app, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
+            val pending = alarmPendingIntent(app, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
             alarms.setInexactRepeating(
                 AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                SystemClock.elapsedRealtime() + ALARM_INTERVAL_MS,
+                at,
                 ALARM_INTERVAL_MS,
                 pending,
             )
+            SharedPrefsUpdateCheckStore(app).writeNextAlarmAt(at)
         } catch (error: Exception) {
-            // O PendingIntent já existe no sistema e é ele que `ensureAlarmArmed` procura: se o sistema recusou o alarme e o
-            // PendingIntent fica, o app acha que está armado e nunca mais tenta. Cancelar devolve a verdade ("não armado").
-            runCatching { pending?.cancel() }
             Log.w(TAG, "não consegui armar o alarme de atualização: ${error.javaClass.simpleName}")
         }
     }
 
-    /** Garante o alarme de atualização armado sem empurrar um alarme já agendado para depois. */
+    /**
+     * Garante o alarme de atualização armado sem empurrar um alarme já agendado para depois: marca de novo na hora guardada, o
+     * que troca o alarme por ele mesmo ou repõe o que sumiu. Não pergunta ao Android se ele existe: até o 14, "forçar parada"
+     * apaga o alarme e deixa o PendingIntent. Hora que já passou sem o alarme chegar sai assim que o Android puder.
+     */
     fun ensureAlarmArmed(context: Context) {
         if (!UpdateRuntime.selfUpdateEnabled()) return
         val app = context.applicationContext ?: context
-        if (UpdateRuntime.configProvider() == null) return
         try {
-            if (alarmPendingIntent(app, PendingIntent.FLAG_NO_CREATE) == null) {
-                armAlarm(app)
-            }
+            val full = SystemClock.elapsedRealtime() + ALARM_INTERVAL_MS
+            // Mais longe que um intervalo é hora de antes de o celular reiniciar.
+            armAlarmAt(app, SharedPrefsUpdateCheckStore(app).readNextAlarmAt().takeIf { it in 1..full } ?: full)
         } catch (error: Exception) {
             Log.w(TAG, "não consegui conferir o alarme de atualização: ${error.javaClass.simpleName}")
         }
+    }
+
+    /** O alarme chegou: a hora guardada passa a ser a da próxima repetição. */
+    fun alarmFired(context: Context) {
+        val store = SharedPrefsUpdateCheckStore(context)
+        val now = SystemClock.elapsedRealtime()
+        val due = store.readNextAlarmAt()
+        if (due in 1..now) store.writeNextAlarmAt(due + ((now - due) / ALARM_INTERVAL_MS + 1) * ALARM_INTERVAL_MS)
     }
 
     fun cancelAlarm(context: Context) {
@@ -146,6 +157,7 @@ internal object UpdateBackgroundCheck {
                 app.getSystemService(AlarmManager::class.java)?.cancel(pending)
                 pending.cancel()
             }
+            SharedPrefsUpdateCheckStore(app).writeNextAlarmAt(0L)
         } catch (error: Exception) {
             Log.w(TAG, "não consegui cancelar o alarme de atualização: ${error.javaClass.simpleName}")
         }
@@ -310,7 +322,12 @@ class UpdateCheckReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (!UpdateRuntime.selfUpdateEnabled()) return
         val work: () -> Unit = when (intent.action) {
-            UpdateBackgroundCheck.ACTION_CHECK -> { { UpdateBackgroundCheck.runIfDue(context) } }
+            UpdateBackgroundCheck.ACTION_CHECK -> {
+                {
+                    UpdateBackgroundCheck.alarmFired(context)
+                    UpdateBackgroundCheck.runIfDue(context)
+                }
+            }
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 {
                     UpdateNotification.clearIfInstalled(context)

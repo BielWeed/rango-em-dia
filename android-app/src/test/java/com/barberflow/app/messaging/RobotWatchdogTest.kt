@@ -167,11 +167,13 @@ class RobotWatchdogTest {
     }
 
     @Test fun `a round that came due while force stopped runs within a minute, however many times the process is born`() {
-        RobotWatchdog.arm(context)
-        RobotWatchState(context).nextTickAt = System.currentTimeMillis() - 2 * 60_000L
-        forceStop()
-        RobotWatchdog.ensureArmed(context)
-        assertEquals(60_000L, dueIn())
+        for (late in listOf(2 * 60_000L, 3 * 3_600_000L)) {
+            RobotWatchdog.arm(context)
+            RobotWatchState(context).nextTickAt = System.currentTimeMillis() - late
+            forceStop()
+            RobotWatchdog.ensureArmed(context)
+            assertEquals("venceu há ${late / 60_000L} min", 60_000L, dueIn())
+        }
 
         repeat(3) {
             RobotWatchState(context).nextTickAt -= 15_000L // passaram 15 segundos
