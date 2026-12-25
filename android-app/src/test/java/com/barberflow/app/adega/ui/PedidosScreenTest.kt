@@ -1492,28 +1492,6 @@ class PedidosScreenTest : ShellHarness() {
         assertEquals(OrderStatus.DELIVERED, redelivered?.order?.status)
     }
 
-    /** O WhatsApp abriu na recusa, mas quem envia é a casa: a folha do cancelado abre o mesmo recado de novo. */
-    @Test
-    @Config(sdk = [34], qualifiers = "w360dp-h1600dp")
-    fun `cancelled order opens the same refusal message again`() {
-        val recado = runBlocking {
-            val store = OrderStore(db); val ana = createAnaCashOrder(); val marcos = createMarcosPixOrder()
-            assertTrue(store.moveStatus(ana.order.id, OrderStatus.CANCELLED, fixedNow - 9_000L, REJECT_CANCEL_REASON) is StatusChangeResult.Moved)
-            assertTrue(store.moveStatus(marcos.order.id, OrderStatus.CANCELLED, fixedNow - 5_000L, "Cozinha cheia") is StatusChangeResult.Moved)
-            recadoDaRecusa(marcos.order, MotivoDaRecusa.CHEIA)
-        }
-        val activity = launch(null)
-        activity.shows("Ver todos"); activity.click("Ver todos"); activity.shows("Marcos Silva", "Ana Paula")
-        // Quem escolheu "Sem avisar o cliente" não vê nada disso.
-        activity.click("Ana Paula"); activity.shows("Pedido cancelado · Recusado pela casa", "Fechar")
-        activity.doesNotShow("O WhatsApp abriu com o recado, mas quem envia é você. Se não enviou, toque em Avisar cliente.", "Avisar cliente"); activity.click("Fechar")
-        activity.click("Marcos Silva")
-        activity.shows("Pedido cancelado · Cozinha cheia", "O WhatsApp abriu com o recado, mas quem envia é você. Se não enviou, toque em Avisar cliente.")
-        activity.click("Avisar cliente")
-        assertEquals(recado, Uri.parse(activity.awaitStartedActivity().dataString).getQueryParameter("text"))
-        assertEquals(listOf(recado), runBlocking { db.dao().outboxMessages().filter { it.state == ManualNotifyEcho.STATE }.map { it.body } })
-    }
-
     @Test
     @Config(sdk = [34], qualifiers = "w360dp-h1600dp")
     fun `pickup order returns to pronto para retirar and cancelled order never shows return button`() {

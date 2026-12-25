@@ -382,7 +382,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             entregue != null && queixaDoEntregador(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             // Ele ainda espera a comida: saber que foi cancelado vale mais do que "não entendi", a taxa ou o cardápio.
             aberto == null && ctx.cancelado != null && canceladoHaPouco(ctx.cancelado, ctx.now) && soPerguntaDoCancelado(dito) -> meuPedido(s, ctx, loja)
-            aberto == null && ctx.cancelado != null && respondeAoCancelamento(s, dito, ctx.cancelado, ctx.now) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
+            aberto == null && ctx.cancelado != null && respondeAoCancelamento(s, dito, ctx.cancelado, ctx.now, loja) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
             aberto == null -> if (entregue != null && (recadoDepoisDaEntrega(dito, loja) || ERA_OUTRA_CONTA.matches(dito))) pessoa(s, TextosDaCasa.PESSOA) else null
             // Num pedido no Pix, quem confere o dinheiro é a casa. O robô diz a situação do pedido, e nunca que o pagamento caiu.
             // Só isso, e no prazo, a conversa segue, como na foto do comprovante. Repetir sem fim é com uma pessoa.
@@ -561,7 +561,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (s.pedido.montagem.carrinho.isEmpty()) recebimentoFalado(dito, loja) else emptySet()
 
     /** Falar do Pix de um pedido cancelado vale por um dia. Outro recado, só como resposta ao cancelamento: logo depois, e antes do menu. */
-    private fun respondeAoCancelamento(s: OrderConversationState, dito: String, cancelado: Order, agora: Long): Boolean {
+    private fun respondeAoCancelamento(s: OrderConversationState, dito: String, cancelado: Order, agora: Long, loja: LojaNoTurno): Boolean {
         val recente = canceladoHaPouco(cancelado, agora)
         // "Por que cancelou?" vale também no menu, que é onde a conversa fica depois de o robô contar. "Qual o motivo?" não pergunta do cardápio.
         // Quem diz "cancelamento" fala dele também horas depois; "por quê?" sozinho, só logo em seguida.
@@ -569,9 +569,20 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Pedir de novo ou perguntar do cardápio é com o robô, mesmo citando o Pix.
         if (PEDIR.containsMatchIn(dito) || PERGUNTA_DE_VENDA.containsMatchIn(dito)) return false
         if (cancelado.temParteNoPix && FALA_DE_PIX.containsMatchIn(dito)) return true
+        if (compraDeNovo(dito, loja)) return false
         // Só números, do tamanho de um CPF ou celular, é a chave dele para receber o Pix de volta.
         val chave = cancelado.temParteNoPix && dito.count { it.isDigit() } >= 10
         return recente && s.step != OrderStep.MAIN_MENU && (chave || dito.any { it.isLetter() }) && !SAUDACAO.matches(dito)
+    }
+
+    /**
+     * "Quero uma marmita" logo depois de recusado é outra compra, e a lista responde. "Manda a marmita mesmo assim", "eu pedi uma marmita" e o
+     * que cita dinheiro podem ser do cancelado: na dúvida a casa lê.
+     */
+    private fun compraDeNovo(dito: String, loja: LojaNoTurno): Boolean {
+        val prato = comoMarmita(dito, loja)
+        return (SO_QUANTIDADE.matches(prato) || (PEDE_ALGO.containsMatchIn(dito) && PEDIDO_NOVO.containsMatchIn(prato))) &&
+            !JA_TINHA_PEDIDO.containsMatchIn(dito) && !queixaOuPagamento(dito) && menuEmPalavras(dito, loja) == EmPalavras.PEDIR
     }
 
     /**
@@ -1589,6 +1600,7 @@ private val PEDIDO_NOVO = Regex(
 )
 private val PEDE_ALGO = Regex("\\b(quero|queria|querer|gostaria|quer(emos|iamos)|preciso|manda|mande|mandem|mandar|me ve|ve pra mim|faz|faca|fazer|faco|separa|traz|traga|anota|pedir|peco|encomendar)\\b")
 private val QUER = Regex("\\b(quero|queria|vou querer|fazer|faco|pedir)\\b")
+private val JA_TINHA_PEDIDO = Regex("\\b(pedi|pedimos|mandei|mandamos|tinha|encomendei)\\b")
 private val O_PEDIDO_FEITO = Regex("\\b(meu|o|esse|este|do|no) pedido\\b")
 private val CHEGOU = Regex("\\b(chegou|chegaram|recebi|recebemos)\\b")
 private val COMECA_SAUDANDO = Regex("^\\W*((oi+|ola|opa|bom dia|boa tarde|boa noite|e ai|(tudo|td) (bem|bom|certo)|como vai)\\b\\W*)+")

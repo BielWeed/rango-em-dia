@@ -13,6 +13,7 @@ import com.barberflow.app.adega.data.RoomStoreRepository
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.Neighborhood
 import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.StatusChangeResult
 import com.barberflow.app.adega.domain.StoreSettings
@@ -3646,7 +3647,7 @@ class RestauranteWhatsAppTest {
     @Test
     fun `calling the house or confirming leaves the news for the next answer`() = runBlocking<Unit> {
         seedCasaDaPraca(); reachSummary(); cancelado()
-        val recebido = ultima("1"); assertFalse(recebido, "cancelado" in recebido); val novo = allOrders().maxOf { it.order.orderNumber }
+        val recebido = ultima("1"); assertFalse(recebido, "cancelado" in recebido); val novo = allOrders().map { it.order }.single { it.status == OrderStatus.NEW }.orderNumber
         assertHouseCalled("falar com a casa"); assertFalse(fake.sent.last().second, "cancelado" in fake.sent.last().second)
         val fala = ultima("0"); assertTrue(fala, fala.startsWith("O pedido #14 foi cancelado. O pedido #$novo continua com a casa.\n\n"))
     }
@@ -3681,8 +3682,17 @@ class RestauranteWhatsAppTest {
         val dinheiro = fake.sent.last().second.lines().first { it.endsWith("Dinheiro, sem troco") }.substringBefore(' '); say(dinheiro); assertEquals(Parte.RESUMO, pedido().parte)
         val fala = "tenho alergia a leite, 2 no pix e 2 em dinheiro, troco pra 100"; say(fala)
         assertEquals(fala, pedido().observacao); assertEquals(null, pedido().trocoCents); assertFalse(fake.sent.last().second, "troco não ficou" in fake.sent.last().second)
-        // Escolheu dinheiro e pôs parte no Pix: a chave vem ao confirmar, sem o total.
-        say("1"); val recebido = fake.sent.last().second; assertEquals(fala, allOrders().single().order.observacao)
+    }
+
+    /** Escolheu dinheiro e pôs parte no Pix: a chave vem ao confirmar, sem o total. */
+    @Test
+    fun `cash order with a part on pix gets the key when it is confirmed`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachCart()
+        for (input in listOf("1", "1", "Rua das Flores, 120, portão azul", "1")) say(input)
+        val dinheiro = fake.sent.last().second.lines().first { it.endsWith("Dinheiro, sem troco") }.substringBefore(' '); say(dinheiro); assertEquals(Parte.RESUMO, pedido().parte)
+        val fala = "2 no pix e 2 em dinheiro"; say("2"); say(fala); assertEquals(fala, pedido().observacao); assertEquals(Parte.RESUMO, pedido().parte)
+        say("1"); val recebido = fake.sent.last().second; val o = allOrders().single().order
+        assertEquals(fala, o.observacao); assertEquals(PaymentMethod.CASH, o.paymentMethod)
         assertTrue(recebido, "\n*Chave Pix*\npix@bistrodapraca.exemplo\n" in recebido); assertFalse(recebido, "R$" in recebido)
     }
 

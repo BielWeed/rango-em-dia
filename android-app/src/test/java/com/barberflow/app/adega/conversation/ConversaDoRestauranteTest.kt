@@ -847,6 +847,19 @@ class ConversaDoRestauranteTest {
         assertEquals("número curto ainda é menu", OrderStep.MAIN_MENU, canceladoPelaCasa().diz("1").s.step)
     }
 
+    /** Recusado há 10 minutos, "quero uma marmita" chamava a casa como resposta ao recado, em vez de abrir a lista. */
+    @Test fun compraLogoDepoisDoCanceladoAbreALista() {
+        for (passo in listOf(OrderStep.START, OrderStep.COMPLETE)) for (pagamento in PaymentMethod.entries) {
+            fun em() = canceladoPelaCasa(pagamento).apply { s = OrderConversationState(step = passo, orderKey = "k0") }
+            for (fala in listOf("quero uma marmita", "queria 2 marmitas de frango sem cebola", "me vê uma marmita", "2 marmitas")) {
+                val p = em().diz(fala); assertEquals("$passo $pagamento $fala: ${p.fala}", OrderStep.PEDIDO, p.s.step); assertTrue(fala, p.d.effects.isEmpty())
+            }
+            // Pode ser do cancelado, ou de dinheiro: a casa continua lendo.
+            for (fala in listOf("manda a marmita mesmo assim", "eu pedi 2 marmitas pra minha família, e agora", "mandei fazer 2 marmitas pra visita, e agora", "quero uma marmita, já paguei"))
+                chamouACasa("$passo $pagamento $fala", em().diz(fala))
+        }
+    }
+
     @Test fun depoisDoCanceladoAindaDaParaPedir() {
         for (fala in listOf("oi", "0", "1", "quero fazer outro pedido")) assertTrue(fala, "1 Fazer pedido" in canceladoPelaCasa().diz(fala).fala!!)
         val outroDia = canceladoPelaCasa(haMinutos = 300).apply { s = OrderConversationState(orderKey = "k0") }
