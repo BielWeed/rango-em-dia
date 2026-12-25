@@ -1,9 +1,11 @@
 package com.barberflow.app.adega.ui
 
+import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -11,6 +13,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.messaging.CartoesAVista
+import com.barberflow.app.messaging.PedidoEsperando
 import com.barberflow.app.messaging.PedidoVisto
 import com.barberflow.app.testOrderEntity
 import com.barberflow.app.ui.FreshSandboxRunner
@@ -19,6 +22,7 @@ import com.barberflow.app.ui.ShellTestActivity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,6 +50,27 @@ class PedidoVistoNaTelaTest : ShellHarness() {
         tela.shows("Cancelar pedido")
         assertTrue(PedidoVisto.foiVisto(context, "ana"))
         assertFalse("a do outro ninguém abriu", PedidoVisto.foiVisto(context, "beto"))
+    }
+
+    /** Os toques que já saíram, há tantos minutos, sem alarme nenhum marcado. */
+    private fun jaTocou(lembrete: Long, vararg curtos: Long) = context.getSharedPreferences("pedido_esperando", Context.MODE_PRIVATE).edit()
+        .putLong("ultimo_toque", agora - lembrete * 60_000L).putString("curtos", curtos.joinToString(",") { "${agora - it * 60_000L}" }).commit()
+    private fun alarme() = shadowOf(context.getSystemService(AlarmManager::class.java)).scheduledAlarms.singleOrNull { shadowOf(it.operation).savedIntent.action == PedidoEsperando.ACTION }
+        ?.let { (it.triggerAtMs - SystemClock.elapsedRealtime()) / 60_000f }
+    private fun esperaAlarme() { var vezes = 0; while (alarme() == null && vezes++ < 200) { Thread.sleep(25); settle() } }
+
+    /** Os três lembretes já saíram e não há mais alarme: ver o pedido tem de marcar o do toque curto. */
+    @Test fun `seeing an order after its last reminder arms the short ring`() {
+        runBlocking { db.orders().insertOrder(testOrderEntity("ana", 1, createdAt = agora - 45 * 60_000L).copy(customerNameSnapshot = "Ana Teste")) }
+        jaTocou(lembrete = 12); val tela = launch(null); tela.shows("Ana Teste"); assertNull(alarme())
+        tela.click("Ana Teste"); esperaAlarme(); assertEquals(10f, requireNotNull(alarme()), 0.5f)
+    }
+
+    /** Quem aceita pode ir direto para o WhatsApp: o pedido que o limite de toques calou volta para a conta já ali. */
+    @Test fun `accepting an order arms the short ring of the silenced one`() {
+        runBlocking { for (i in 1..2) db.orders().insertOrder(testOrderEntity("p$i", i, createdAt = agora - (60 - i) * 60_000L).copy(customerNameSnapshot = "Cliente $i")); for (i in 1..2) PedidoVisto.ver(context, "p$i", agora - 50 * 60_000L) }
+        jaTocou(55, 40, 30); val tela = launch(null); tela.shows("Cliente 1", "Cliente 2"); assertNull(alarme())
+        tela.click("Aceitar e mandar para a cozinha"); esperaAlarme(); assertEquals(10f, requireNotNull(alarme()), 0.5f)
     }
 
     private val agora = System.currentTimeMillis()

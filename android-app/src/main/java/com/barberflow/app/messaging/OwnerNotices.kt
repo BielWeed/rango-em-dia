@@ -242,6 +242,7 @@ internal object OwnerNoticeDelivery {
             RobotWatchState(context).clearBlindWindow()
             OrderAlerts.esquecerToques()
             PedidoVisto.esquecerTudo(context)
+            PedidoEsperando.esquecerTudo(context)
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             for (active in manager.activeNotifications) {
                 if (active.id == StoreRequestAlerts.NOTIFICATION_ID ||
@@ -321,17 +322,22 @@ internal class OrderAlerts(
     }
 
     /** Pedidos que ninguém aceitou: toca de novo, do mesmo jeito que o pedido novo. */
-    fun lembrar(quantos: Int, minutos: Long): Boolean = try {
+    fun lembrar(quantos: Int, minutos: Long): Boolean = chamarDeNovo(PedidoEsperando.TAG_AVISO) { montarLembrete(quantos, minutos) }
+
+    /** Pedidos que alguém viu e não respondeu: toca uma vez só, sem insistir. */
+    fun lembrarSemResposta(quantos: Int): Boolean = chamarDeNovo(PedidoEsperando.TAG_CURTO) { montarSemResposta(quantos) }
+
+    private fun chamarDeNovo(etiqueta: String, montar: () -> Notification): Boolean = try {
         val manager = context.getSystemService(NotificationManager::class.java)
         ensureChannel()
         if (manager == null || !RobotAlerts.canPost(context) || RobotAlerts.isChannelBlocked(context, CHANNEL_ID)) {
             false
         } else {
-            val aviso = montarLembrete(quantos, minutos)
+            val aviso = montar()
             synchronized(porta) {
-                toques.comecou(PedidoEsperando.TAG_AVISO)
-                manager.cancel(PedidoEsperando.TAG_AVISO, NOTIFICATION_ID)
-                manager.notify(PedidoEsperando.TAG_AVISO, NOTIFICATION_ID, aviso)
+                if (ehToque(etiqueta, NOTIFICATION_ID)) toques.comecou(etiqueta)
+                manager.cancel(etiqueta, NOTIFICATION_ID)
+                manager.notify(etiqueta, NOTIFICATION_ID, aviso)
             }
             true
         }
@@ -366,22 +372,33 @@ internal class OrderAlerts(
         false
     }
 
-    fun montarLembrete(quantos: Int, minutos: Long): Notification {
+    fun montarLembrete(quantos: Int, minutos: Long): Notification = montarParaPedidos(
+        PedidoEsperando.TAG_AVISO,
+        if (quantos == 1) "1 pedido esperando a casa" else "$quantos pedidos esperando a casa",
+        "O primeiro chegou há $minutos min. Aceite ou recuse para o cliente saber.",
+    ).apply { flags = flags or Notification.FLAG_INSISTENT }
+
+    private fun montarSemResposta(quantos: Int): Notification = montarParaPedidos(
+        PedidoEsperando.TAG_CURTO,
+        if (quantos == 1) "1 pedido sem resposta" else "$quantos pedidos sem resposta",
+        "O cliente ainda espera. Toque em Aceitar ou Recusar no pedido.",
+    )
+
+    private fun montarParaPedidos(etiqueta: String, titulo: String, texto: String): Notification {
         val abrir = PendingIntent.getActivity(
             context,
-            NOTIFICATION_ID * 31 + PedidoEsperando.TAG_AVISO.hashCode(),
-            MainActivity.openTabIntent(context, MainTab.PEDIDOS, Uri.Builder().scheme("rangoemdia").authority("pedido").appendPath(PedidoEsperando.TAG_AVISO).build()),
+            NOTIFICATION_ID * 31 + etiqueta.hashCode(),
+            MainActivity.openTabIntent(context, MainTab.PEDIDOS, Uri.Builder().scheme("rangoemdia").authority("pedido").appendPath(etiqueta).build()),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return avisoDoRango(context, CHANNEL_ID, NotificationCompat.CATEGORY_EVENT, esperaACasa = true)
             .setSmallIcon(R.drawable.ic_stat_robo)
-            .setContentTitle(if (quantos == 1) "1 pedido esperando a casa" else "$quantos pedidos esperando a casa")
-            .setContentText("O primeiro chegou há $minutos min. Aceite ou recuse para o cliente saber.")
+            .setContentTitle(titulo)
+            .setContentText(texto)
             .setContentIntent(abrir)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
-            .apply { flags = flags or Notification.FLAG_INSISTENT }
     }
 
     fun montarNovo(notice: OrderNotice): Notification = build(notice, tagFor(notice))
@@ -440,12 +457,13 @@ internal class OrderAlerts(
         return tocava
     }
 
-    /** A fila de Pedidos abriu e diz a mesma coisa que o lembrete. Quem encostou em outra tela só cala o toque. Nunca lança. */
+    /** A fila de Pedidos abriu e diz a mesma coisa que o lembrete e que o toque curto. Quem encostou em outra tela só cala o toque. Nunca lança. */
     fun tirarLembrete() {
         try {
             synchronized(porta) {
                 toques.acabou(PedidoEsperando.TAG_AVISO)
-                context.getSystemService(NotificationManager::class.java)?.cancel(PedidoEsperando.TAG_AVISO, NOTIFICATION_ID)
+                val manager = context.getSystemService(NotificationManager::class.java) ?: return
+                for (etiqueta in listOf(PedidoEsperando.TAG_AVISO, PedidoEsperando.TAG_CURTO)) manager.cancel(etiqueta, NOTIFICATION_ID)
             }
         } catch (error: Exception) {
             Log.w(TAG, "não consegui tirar o lembrete de pedido: ${error.javaClass.simpleName}")

@@ -41,6 +41,7 @@ import com.barberflow.app.instalacao.GuiaPrimaryStepButton
 import com.barberflow.app.instalacao.RoboGuiaScreen
 import com.barberflow.app.instalacao.rememberEtapasPendentes
 import com.barberflow.app.messaging.OrderAlerts
+import com.barberflow.app.messaging.PedidoEsperando
 import com.barberflow.app.screens.ClientesScreen
 import com.barberflow.app.screens.AppData
 import com.barberflow.app.screens.CopiaActions
@@ -410,7 +411,11 @@ internal fun OperationalApp(
         inFlight = executeInFlight,
     )
     // Quem aceita ou recusa um pedido já viu o aviso, mesmo por dentro de uma folha.
-    val execute: (suspend () -> String) -> Unit = { acao -> OrderAlerts(context).calar(); executar(acao) }
+    // A resposta solta os pedidos que o limite de toques calou: a conta é refeita aqui, porque quem aceita pode ir direto para o WhatsApp.
+    val execute: (suspend () -> String) -> Unit = { acao ->
+        OrderAlerts(context).calar()
+        executar { try { acao() } finally { finishDespiteRotation { PedidoEsperando.agendar(context, db) } } }
+    }
     // Trocar de lugar limpa o aviso da tela anterior (como a troca de aba sempre fez).
     val go: (AppNavigationState) -> Unit = { next ->
         // Enquanto Pedidos está aberta tudo conta como visto; a marca fixa no instante em que ela sai da tela.

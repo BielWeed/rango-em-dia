@@ -3,6 +3,7 @@ package com.barberflow.app.messaging
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Quem já olhou cada pedido e que toque ninguém ouviu. Calar não é ver: encostar no celular para o barulho não prova que alguém leu.
@@ -15,6 +16,10 @@ internal object PedidoVisto {
     private const val VISTO = "visto:"
     private const val DEVENDO = "devendo:"
     private const val AVISAR = "avisar:"
+    private const val CURTO = "curto:"
+
+    /** Muda toda vez que alguém vê um pedido: a tela Pedidos refaz a conta dos toques. */
+    val vistos = MutableStateFlow(0)
 
     private fun marcas(context: Context): SharedPreferences = (context.applicationContext ?: context).getSharedPreferences(ARQUIVO, Context.MODE_PRIVATE)
 
@@ -22,7 +27,9 @@ internal object PedidoVisto {
     @Synchronized
     fun ver(context: Context, id: String, agora: Long = System.currentTimeMillis()) {
         val marcas = marcas(context)
-        if (!marcas.contains(VISTO + id)) marcas.edit().putLong(VISTO + id, agora).apply()
+        if (marcas.contains(VISTO + id)) return
+        marcas.edit().putLong(VISTO + id, agora).apply()
+        vistos.value++
     }
 
     /** Abriu o app pelo aviso de um pedido novo. O lembrete vale por todos e não diz qual foi visto: não marca. Aceita qualquer intenção. */
@@ -34,6 +41,11 @@ internal object PedidoVisto {
     fun vistoEm(context: Context, id: String): Long? = marcas(context).run { if (contains(VISTO + id)) getLong(VISTO + id, 0L) else null }
 
     fun foiVisto(context: Context, id: String): Boolean = marcas(context).contains(VISTO + id)
+
+    /** Este pedido já provocou o toque curto dele: cada um provoca um só. */
+    fun deuCurto(context: Context, id: String, agora: Long) = marcas(context).edit().putLong(CURTO + id, agora).apply()
+
+    fun curtoDado(context: Context, id: String): Boolean = marcas(context).contains(CURTO + id)
 
     /** Um toque destes pedidos saiu. O que saiu [mudo] não conta como dado: fica devendo, desde a primeira vez, até um ser ouvido. */
     @Synchronized
@@ -65,7 +77,7 @@ internal object PedidoVisto {
     @Synchronized
     fun podar(context: Context, esperando: Set<String>, agora: Long) {
         val marcas = marcas(context)
-        val sobram = listOf(VISTO, DEVENDO).flatMap { tipo -> horas(marcas, tipo).filter { (id, em) -> id !in esperando && em <= agora }.keys.map { tipo + it } }
+        val sobram = listOf(VISTO, DEVENDO, CURTO).flatMap { tipo -> horas(marcas, tipo).filter { (id, em) -> id !in esperando && em <= agora }.keys.map { tipo + it } }
         if (sobram.isNotEmpty()) marcas.edit().apply { sobram.forEach(::remove) }.apply()
     }
 

@@ -22,6 +22,7 @@ import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.messaging.OrderAlerts
 import com.barberflow.app.messaging.OrderNotice
 import com.barberflow.app.messaging.OrderNoticeKind
+import com.barberflow.app.messaging.PedidoEsperando
 import com.barberflow.app.messaging.PedidoVisto
 import com.barberflow.app.ui.FreshSandboxRunner
 import com.barberflow.app.ui.shell.MainTab
@@ -46,10 +47,10 @@ class EncostoNoBalcaoTest {
 
     /** A tela Pedidos do aplicativo de verdade, com o dedo chegando por onde chega no celular. */
     private inner class Balcao(private val controle: ActivityController<MainActivity>, private val banco: AppDatabase) {
-        fun chega(id: String, tocando: Boolean = false) {
+        fun chega(id: String, tocando: Boolean = false, espera: Boolean = true) {
             runBlocking { banco.orders().insertOrder(testOrderEntity(id, 1 + id.hashCode() % 90, createdAt = System.currentTimeMillis()).copy(customerNameSnapshot = "Cliente $id")) }
             if (tocando) assertTrue(OrderAlerts(context).raise(OrderNotice(OrderNoticeKind.CREATED, id, 1, "Cliente $id", 2_200L, "Centro")))
-            aparece("Cliente $id")
+            if (espera) aparece("Cliente $id")
         }
         fun aparece(texto: String) = screenTexts(controle.get()) { on -> on.any { texto in it } }.let { on -> assertTrue("$texto; tem: $on", on.any { texto in it }) }
         fun passa(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
@@ -64,7 +65,9 @@ class EncostoNoBalcaoTest {
             val no = walk(requireNotNull(findRoot(controle.get().window.decorView)).semanticsOwner.rootSemanticsNode).first { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == texto } }
             no.boundsInWindow.center.let { encosta(it.x, it.y) }
         }
-        fun tocaNoLembrete() = controle.newIntent(MainActivity.openTabIntent(context, MainTab.PEDIDOS, Uri.parse("rangoemdia://pedido/esperando")))
+        fun lembreteAos(minutos: Long) = runBlocking { PedidoEsperando.conferir(context, banco) { System.currentTimeMillis() + minutos * 60_000L } }
+        /** Com o app já aberto, o Android pausa a tela, entrega o toque e volta. */
+        fun tocaNoLembrete() { controle.pause(); controle.newIntent(MainActivity.openTabIntent(context, MainTab.PEDIDOS, Uri.parse("rangoemdia://pedido/esperando"))); controle.resume() }
         fun tocando() = context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.notification.flags and Notification.FLAG_INSISTENT != 0 }
         fun vistos() = listOf("e1", "e2", "e3").filter { PedidoVisto.foiVisto(context, it) }
     }
@@ -93,6 +96,7 @@ class EncostoNoBalcaoTest {
     @Test fun `the touch that stops a ring sees no order and starts the count again`() = noBalcao {
         chega("e1"); passa(60_000L); chega("e2", tocando = true); passa(10_000L)
         encosta(); assertFalse(tocando()); assertEquals("só calou", emptyList<String>(), vistos())
+        lembreteAos(5); assertTrue("o dos 5 minutos toca pelos dois", tocando()); OrderAlerts(context).tirarLembrete()
         passa(1_000L); encosta(); assertEquals("encostou de novo depressa", emptyList<String>(), vistos())
         passa(60_000L); assertEquals("ficar à vista não basta", emptyList<String>(), vistos())
         chega("e3", tocando = true); passa(5_000L); encosta(); passa(1_000L); encosta(); passa(3_000L); encosta()
@@ -102,6 +106,7 @@ class EncostoNoBalcaoTest {
     @Test fun `the touch that stops the reminder sees no order`() = noBalcao {
         chega("e1"); passa(60_000L); assertTrue(OrderAlerts(context).lembrar(1, 5)); assertTrue(tocando())
         encosta(); assertFalse(tocando()); assertEquals(emptyList<String>(), vistos())
+        lembreteAos(15); assertTrue("e o dos 15 vem", tocando())
     }
 
     /** Abrir a folha é ver aquele pedido, mesmo no toque que calou o som. */
@@ -113,8 +118,9 @@ class EncostoNoBalcaoTest {
 
     /** Tocou no lembrete, e antes dos 3 segundos outro pedido chegou tocando: quem encosta para calar já não está lendo. */
     @Test fun `a ring stopped while the reminder waits cancels the wait`() = noBalcao {
-        chega("e1"); tocaNoLembrete(); passa(500L); chega("e2", tocando = true)
-        encosta(); passa(20_000L); assertEquals(emptyList<String>(), vistos())
+        chega("e1"); tocaNoLembrete(); passa(500L)
+        // Sem esperar o cartão: cada volta da espera anda o relógio, e num computador lento os 3 segundos venceriam antes do encosto.
+        chega("e2", tocando = true, espera = false); encosta(); passa(20_000L); assertEquals(emptyList<String>(), vistos())
     }
 
     @OptIn(InternalComposeUiApi::class, ExperimentalComposeUiApi::class)

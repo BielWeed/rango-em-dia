@@ -98,6 +98,7 @@ import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.messaging.CasaFechadaReminder
 import com.barberflow.app.messaging.OrderAlerts
 import com.barberflow.app.messaging.OwnerNoticeDelivery
+import com.barberflow.app.messaging.PedidoEsperando
 import com.barberflow.app.messaging.PedidoVisto
 import com.barberflow.app.cardapio.CasaAgora
 import com.barberflow.app.cardapio.EstadoDaCasa
@@ -312,6 +313,9 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     val pedidosComRecado = remember(orders, data.messagingBindings, handoffRows) { pedidosComRecadoSemResposta(orders, data.messagingBindings, handoffRows) }
     val atendidos = remember(orders) { orders.filter { it.status != OrderStatus.NEW }.mapTo(HashSet()) { it.id } }
     LaunchedEffect(atendidos) { OwnerNoticeDelivery.tirarAtendidos(context, { db }, atendidos) }
+    // Pedido visto troca os lembretes por um toque curto, e não sobra alarme nenhum para lembrar dele.
+    val vistos by PedidoVisto.vistos.collectAsState()
+    LaunchedEffect(vistos) { PedidoEsperando.agendar(context, db) }
     val esperandoResposta = remember(orders) { orders.any { it.status == OrderStatus.NEW } }
     // Também quando o celular é desbloqueado com esta tela já aberta.
     LaunchedEffect(lifecycleOwner, esperandoResposta) { lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { OrderAlerts(context).tirarLembrete() } }
