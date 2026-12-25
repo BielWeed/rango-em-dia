@@ -206,6 +206,17 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
         PedidoEsperando.aoLigar(context, db, inicio + 5 * min + 50_000L); assertNotNull(orderPosted(PedidoEsperando.TAG_AVISO))
     }
 
+    /** O pedido foi gravado um segundo antes de o lembrete sair e fez a conta depois: o que acabou de tocar não é devido. */
+    @Test fun `an order saved just before a reminder does not ask for another one`() = runBlocking {
+        chega("a"); anda(15 * min); someDoAndroid(); PedidoEsperando.conferir(context, db, inicio + andou); assertNull(falta())
+        chega("b", em = inicio + andou - 1_000L); assertEquals(5 * min, falta())
+    }
+
+    @Test fun `a reminder far in the future is a clock set back and does not count`() = runBlocking {
+        chega("a"); anda(15 * min); someDoAndroid(); PedidoEsperando.conferir(context, db, inicio + andou)
+        chega("b", em = inicio + andou - 2 * min); assertEquals(min, falta())
+    }
+
     /** Celular reiniciado ou app fechado à força: some o alarme, e com ele a intenção. */
     @Test fun `if the late alarm no longer exists a new order arms it for one minute later`() {
         chega("a"); val alarme = requireNotNull(requireNotNull(marcado()).operation); anda(6 * min); someDoAndroid(); alarme.cancel()

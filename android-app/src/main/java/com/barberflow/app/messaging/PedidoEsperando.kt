@@ -109,8 +109,11 @@ internal object PedidoEsperando {
     private fun venceu(chegada: Long, ultimo: Long, ate: Long): Boolean =
         ESPERAS_MS.any { chegada + it > ultimo + (if (ultimo == 0L) 0L else FOLGA_MS) && chegada + it <= ate }
 
-    /** Relógio que voltou para trás não prende o toque: vale como nunca ter tocado. */
-    private fun ultimoToque(context: Context, agora: Long): Long = marca(context).getLong(ULTIMO, 0L).takeIf { it <= agora } ?: 0L
+    /**
+     * Relógio que voltou para trás não prende o toque: vale como nunca ter tocado. Até 1 minuto à frente é o pedido gravado um instante antes
+     * de o lembrete sair, que faz a conta pela hora em que chegou.
+     */
+    private fun ultimoToque(context: Context, agora: Long): Long = marca(context).getLong(ULTIMO, 0L).takeIf { it <= agora + JUNTOS_MS } ?: 0L
 
     /** Até quando o lembrete espera; zero, se já pode sair. Relógio que voltou para trás não prende. */
     private fun naoAntes(context: Context, agora: Long): Long =
