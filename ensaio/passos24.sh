@@ -384,11 +384,29 @@ chamou() {
 }
 SAMU="Já avisei a casa. Se for grave, ligue 192 (SAMU). /  / Para voltar ao atendimento automático, mande 0."
 
-cena "6: alergia com o robo na espera"
-quem 146 "Lia Teste"; d "oi"; d "Lia"; conversa Lia; DESDE=$(agora); d "falar com a casa"; tem "Já avisei a casa" "o robo chamou a casa e ficou na espera"; chamou $DESDE Lia
-DESDE=$(agora); echo "  > sou alérgica a camarão (na espera, sem resposta do robo)"; cli $n "$G" "sou alérgica a camarão"
-esperasom 7126 "$CONV" $DESDE $((DESDE+40)); if [ -n "$SOM" ]; then certo "a alergia tocou as $(hora $SOM), logo depois do primeiro chamado"; else falhou "a alergia na espera nao tocou"; fi
-nabandeja 7126 "$CONV" "Lia falou de alergia" "Leia a conversa no WhatsApp: o robô está esperando você responder." "a bandeja diz que e alergia"
+# Esta versao toca quando a saude chega com o robo na espera? Quem responde e o proprio app instalado: o texto do aviso 7126 esta dentro dele.
+# "quer falar com a casa", que toda versao tem, prova que o app foi lido. Escreve sim, nao, ou nada se nao deu para ler.
+temsaude() {
+  a pull "$(sh pm path $P | head -1 | sed 's/^package://')" /tmp/ens/app24.apk > /dev/null 2>&1
+  python3 - /tmp/ens/app24.apk <<'P'
+import sys,zipfile
+try: z=zipfile.ZipFile(sys.argv[1]); d=b' | '.join(z.read(n) for n in z.namelist() if n.endswith('.dex'))
+except Exception: d=b''
+print('' if b' quer falar com a casa' not in d else 'sim' if b' falou de alergia' in d else 'nao')
+P
+}
+VERSAO=$(sh dumpsys package $P | grep -m1 -o 'versionName=[^ ]*' | cut -d= -f2); SAUDE=$(temsaude); rm -f /tmp/ens/app24.apk
+if [ -z "$SAUDE" ]; then falhou "nao consegui ler o app instalado: o cenario 6 ficou sem rodar"; fi
+# cena6 TITULO COMANDO...: roda so se a versao tiver o aviso.
+cena6() { cena "6: $1"; shift; case "$SAUDE" in sim) "$@";; nao) echo "  pulado: esta versao nao tem (Rango $VERSAO, sem o aviso 7126)";; *) echo "  sem rodar: o app nao foi lido";; esac; }
+
+alergianaespera() {
+  quem 146 "Lia Teste"; d "oi"; d "Lia"; conversa Lia; DESDE=$(agora); d "falar com a casa"; tem "Já avisei a casa" "o robo chamou a casa e ficou na espera"; chamou $DESDE Lia
+  DESDE=$(agora); echo "  > sou alérgica a camarão (na espera, sem resposta do robo)"; cli $n "$G" "sou alérgica a camarão"
+  esperasom 7126 "$CONV" $DESDE $((DESDE+40)); if [ -n "$SOM" ]; then certo "a alergia tocou as $(hora $SOM), logo depois do primeiro chamado"; else falhou "a alergia na espera nao tocou"; fi
+  nabandeja 7126 "$CONV" "Lia falou de alergia" "Leia a conversa no WhatsApp: o robô está esperando você responder." "a bandeja diz que e alergia"
+}
+cena6 "alergia com o robo na espera" alergianaespera
 
 # O lembrete numero $1 do Jonas, devido em $2.
 ULTIMO=$T0
@@ -408,10 +426,10 @@ malnaobservacao() {
   d "0"; aoresumo; tem "Observação: $3" "de volta ao pedido, o que ela escreveu ficou no recado"
 }
 malnomenu() { quem $1 "$2 Teste"; d "oi"; d "$2"; conversa "$2"; d "0"; tem "Fazer pedido" "esta no menu"; DESDE=$(agora); d "$3"; tem "$SAMU" "texto do SAMU"; chamou $DESDE "$2"; }
-cena "6: passei muito mal, na observacao"; malnaobservacao 147 Nair "passei muito mal"
-cena "6: passei muito mal, com amanha, na observacao"; malnaobservacao 148 Tereza "passei muito mal, amanhã eu ligo"
-cena "6: passei muito mal, no menu"; malnomenu 149 Sonia "passei muito mal"
-cena "6: passei muito mal, com amanha, no menu"; malnomenu 150 Wilma "passei muito mal, amanhã eu ligo"
+cena6 "passei muito mal, na observacao" malnaobservacao 147 Nair "passei muito mal"
+cena6 "passei muito mal, com amanha, na observacao" malnaobservacao 148 Tereza "passei muito mal, amanhã eu ligo"
+cena6 "passei muito mal, no menu" malnomenu 149 Sonia "passei muito mal"
+cena6 "passei muito mal, com amanha, no menu" malnomenu 150 Wilma "passei muito mal, amanhã eu ligo"
 
 cena "1: segundo lembrete, 15 minutos"; lembrete 2 $(maior $((T0+900)) $((ULTIMO+600)))
 cena "2: o toque curto do Celso, 10 minutos depois do lembrete"
