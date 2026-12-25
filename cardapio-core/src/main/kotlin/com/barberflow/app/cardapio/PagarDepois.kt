@@ -32,10 +32,12 @@ fun falaDePagarDepois(dito: String): Boolean {
 }
 
 /** "Pagar depois, na entrega", "quando o motoboy chegar", "agora ou depois?": é pagar na hora. Com dia dito não: "sexta, quando eu receber" é o salário. */
-private fun naEntrega(t: List<String>): Boolean = ("agora" in t && "ou" in t) || t.indices.any { i ->
+private fun naEntrega(t: List<String>): Boolean = ("agora" in t && "ou" in t) || t.indices.any { ehNaPorta(t, it) }
+
+/** Começa em [i] o "na entrega" ou o "quando o motoboy chegar". */
+internal fun ehNaPorta(t: List<String>, i: Int): Boolean =
     (t[i] == "na" && t.getOrNull(i + 1) == "entrega") ||
         (t[i] == "quando" && (i + 1..i + LONGE).any { n -> t.getOrNull(n).orEmpty().let { it.startsWith("cheg") || it.startsWith("receb") || it.startsWith("entreg") } })
-}
 
 private fun pagaDepois(t: List<String>, i: Int, naHora: Boolean): Boolean {
     val adiante = (i + 1..minOf(i + 1 + LONGE, t.lastIndex)).firstOrNull { ehDepois(t, it, naHora) }

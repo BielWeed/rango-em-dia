@@ -188,8 +188,8 @@ class RecadoCertoTest {
     /** O robô ensina "escreva quem paga como": o que vier não pode virar total no Pix nem troco sobre o total. */
     @Test fun quemPagaComoOutraFormaFicaNoRecadoSemConta() {
         for ((pagar, falas) in listOf(
-            "Pix" to listOf("a Maria paga em dinheiro", "20 reais em dinheiro", "2 marmitex em dinheiro", "minha mãe vai pagar a dela no cartão", "sem cebola vou pagar em dinheiro", "os outros pagam em dinheiro"),
-            "Dinheiro, com" to listOf("20 reais no pix, troco pra 50", "já mandei 20 reais no pix, troco pra 50", "a Ana paga no cartão, troco pra 50", "cada um paga a sua, troco pra 100"),
+            "Pix" to listOf("a Maria paga em dinheiro", "20 reais em dinheiro", "2 marmitex em dinheiro", "minha mãe vai pagar a dela no cartão", "sem cebola vou pagar em dinheiro", "os outros pagam em dinheiro", "dessa vez em dinheiro", "a Maria paga na entrega", "o resto na entrega"),
+            "Dinheiro, com" to listOf("20 reais no pix, troco pra 50", "já mandei 20 reais no pix, troco pra 50", "a Ana paga no cartão, troco pra 50", "uma vez no pix e uma vez no cartão, troco pra 50", "cada um paga a sua, troco pra 100"),
         )) for (fala in falas) {
             val c = emDinheiro(pagar).diz(fala); val nome = "$pagar: $fala"; assertEquals(nome, Parte.RESUMO, c.parte); assertEquals(nome, fala, c.p.observacao); assertTrue(c.texto, "\n$dividido\n" in c.texto)
             val f = c.diz("1").fechado; assertNull(nome, f.trocoCents)

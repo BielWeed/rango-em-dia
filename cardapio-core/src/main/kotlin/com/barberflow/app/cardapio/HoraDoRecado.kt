@@ -34,7 +34,7 @@ private fun distancia(t: List<String>, i: Int, eh: (String) -> Boolean): Int? = 
 private val COM_QUE_PAGA = setOf("no", "em", "com", "na", "pelo")
 private val FORMA_DITA = setOf("pix", "dinheiro", "cartao", "credito", "debito", "maquininha", "especie")
 /** "Já tá pago" e "pago no pix" dizem como, e não quando: o "amanhã" da mesma frase é da comida. */
-private fun dizQuandoPaga(t: List<String>, n: Int): Boolean =
+internal fun dizQuandoPaga(t: List<String>, n: Int): Boolean =
     ehPagar(t[n]) && t.getOrNull(n - 1) !in JA_PAGOU && !(t.getOrNull(n + 1) in COM_QUE_PAGA && t.getOrNull(n + 2) in FORMA_DITA)
 
 /** Perto do dia em [i], o que se diz é pagar, e não querer a comida: "entregar no portão e a firma paga amanhã". */

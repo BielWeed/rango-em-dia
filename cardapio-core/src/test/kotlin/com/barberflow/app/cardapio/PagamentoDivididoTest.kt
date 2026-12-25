@@ -36,20 +36,27 @@ class PagamentoDivididoTest {
             "a Ana transfere 20" to DINHEIRO, "20 de transferência" to DINHEIRO, "leva a maquininha" to DINHEIRO, "2 no vr e 2 em dinheiro, troco pra 50" to DINHEIRO, "a Bia vai pagar no alelo" to PIX, "leva a maquininha pra Bia" to PIX,
             "no pix ou se não der em dinheiro" to PIX, "se o pix não cair eu pago em dinheiro" to PIX, "em vez de pix vou pagar em dinheiro" to PIX, "não tenho dinheiro, pago no cartão" to PIX, "sem troco eu pago no pix" to DINHEIRO,
             "a Maria paga no cartão ou pix" to DINHEIRO, "João não tem pix, paga em dinheiro" to PIX, "eu não, a Maria em dinheiro" to PIX, "metade no cartão e metade em dinheiro" to PIX, "troco pra 100 em dinheiro" to PIX,
-            "cada um paga a sua, troco pra 100" to DINHEIRO, "cada um paga a sua" to PIX, "o que faltar em dinheiro" to DINHEIRO, "sem cebola vou pagar em dinheiro" to PIX,
+            "cada um paga a sua, troco pra 100" to DINHEIRO, "cada um paga a sua" to PIX, "o que faltar em dinheiro" to DINHEIRO,
+            "dessa vez em dinheiro" to PIX, "dessa vez no cartão" to PIX, "dessa vez dá pra pagar em dinheiro" to PIX, "passa uma vez no cartão e uma vez no pix" to PIX, "uma vez no pix e uma vez no cartão, troco pra 50" to DINHEIRO, "primeira vez no cartão" to DINHEIRO,
+            "vou pagar em dinheiro ou cartão" to PIX, "pode ser em dinheiro ou cartão" to PIX, "pix ou dinheiro" to CARTAO, "pode ser no pix ou no cartão" to DINHEIRO,
+            "a Maria paga na entrega" to PIX, "o resto na entrega" to PIX, "metade agora metade na entrega" to PIX, "o resto quando chegar" to PIX, "a Maria paga quando o motoboy chegar" to PIX, "a outra parte é na entrega" to PIX, "o João acerta na entrega" to PIX,
+            "a Maria paga com nota de 50" to PIX, "vou pagar com espécie" to PIX, "sem cebola vou pagar em dinheiro" to PIX,
         )) assertEquals("$escolhida: $dito", true, escolhida in pagamentoDividido(dito, escolhida))
     }
 
     /** Lista curta e fechada: a mesma forma, a dúvida inteira, a forma negada, o troco e o cartão de papel. */
     @Test fun oQueNaoDivide() {
         for (dito in listOf(
-            "sem cebola, troco pra 100", "troco pra 100, sem cebola", "pix ou dinheiro?", "pix ou dinheiro", "pode ser no pix ou no cartão", "metade frango metade carne", "o resto normal",
+            "sem cebola, troco pra 100", "troco pra 100, sem cebola", "metade frango metade carne", "o resto normal",
             "sem cebola e precisa de troco pra 100", "a gente precisa de troco pra 100", "eu preciso de troco", "não precisa de troco", "obrigada precisa de troco pra 100", "bem passado e quero troco pra 50",
             "troco pra 100 pra facilitar", "nota de refeição no nome da firma", "cada um com seu talher", "2 garfos e 2 facas", "João frango, Maria bife", "sou alérgica a camarão", "alergia a uma espécie de camarão", "",
             "a firma paga amanhã", "20 reais de desconto", "2 marmitex bem quentes",
         )) for (escolhida in Pagamento.entries) assertEquals("$escolhida: $dito", emptySet<Pagamento>(), pagamentoDividido(dito, escolhida))
         for ((dito, escolhida) in listOf(
-            "vou pagar no pix" to PIX, "vou pagar no pix, por favor" to PIX, "metade frango metade carne, vou pagar no pix" to PIX, "metade frango metade carne pago no pix" to PIX, "o resto normal, pago no pix" to PIX, "pago no pix e o resto normal" to PIX,
+            "pix ou dinheiro?" to PIX, "pix ou dinheiro" to PIX, "pix ou dinheiro" to DINHEIRO, "pode ser no pix ou no cartão" to PIX, "pode ser no pix ou no cartão" to CARTAO, "vou pagar em dinheiro ou cartão" to DINHEIRO,
+            "em vez de dinheiro vai no pix" to PIX, "no lugar do cartão, pix" to PIX, "ao invés de dinheiro pago no pix" to PIX,
+            "posso pagar depois, na entrega?" to PIX, "posso pagar depois na entrega?" to PIX, "pago no pix e me liga quando chegar" to PIX, "já paguei, avisa quando chegar" to PIX, "metade frango metade carne e me liga quando chegar" to PIX, "deixar na portaria na entrega" to PIX,
+            "a Maria paga na entrega" to DINHEIRO, "com nota de 50" to DINHEIRO, "vou pagar no pix" to PIX, "vou pagar no pix, por favor" to PIX, "metade frango metade carne, vou pagar no pix" to PIX, "metade frango metade carne pago no pix" to PIX, "o resto normal, pago no pix" to PIX, "pago no pix e o resto normal" to PIX,
             "cada um com seu talher, pago no pix" to PIX, "não vou pagar em dinheiro, vai ser no pix" to PIX, "escreve no cartão feliz aniversário, já paguei no pix" to PIX, "mandar cartão de aniversário, paguei no pix" to PIX, "não precisa de maquininha" to PIX, "sem dinheiro aqui, pago no pix" to PIX,
             "não tenho dinheiro, pago no cartão" to CARTAO, "cartão de crédito" to CARTAO, "vou passar no cartão, no débito" to CARTAO, "crédito ou débito" to CARTAO, "vou usar o cartão alelo" to CARTAO, "leva a maquininha" to CARTAO,
             "em vez de pix vou pagar em dinheiro" to DINHEIRO, "o pix não funcionou, vou pagar em dinheiro" to DINHEIRO, "não consegui fazer o pix, pago em dinheiro" to DINHEIRO, "pago em dinheiro e o troco pode mandar no pix" to DINHEIRO,

@@ -16,8 +16,8 @@ private val LIGA = palavrasDe(
 )
 private val TROCOU_POR = setOf("pra", "pro", "para", "por")
 private val PARTE_DA_CONTA = setOf("metade", "resto", "restante", "parte", "faltar", "cadaum")
-/** "Não tenho dinheiro", "em vez de pix", "se não der no pix": a forma foi citada, e não é com ela que ele paga. */
-private val NAO_E_COM_ELA = setOf("nao", "nem", "sem", "vez", "inves", "lugar", "era", "se", "senao", "caso", "quando")
+/** "Não tenho dinheiro", "se não der no pix": a forma foi citada, e não é com ela que ele paga. */
+private val NAO_E_COM_ELA = setOf("nao", "nem", "sem", "era", "se", "senao", "caso", "quando")
 /** "Troco no pix", "devolve em dinheiro", "escreve no cartão". */
 private val E_OUTRA_COISA = setOf("troco", "trocos", "devolve", "devolver", "devolva", "devolvam", "estorna", "estornar", "escreve", "escrever", "escreva", "escrito")
 private val PIX_QUE_FALHOU = palavrasDe("funciona funcionou caiu cai deu passa passou foi abre abriu entra entrou")
@@ -51,19 +51,32 @@ private val OUTRA_PALAVRA_DE_PAGAR = mapOf(
 private val ENTRE_NAO_E_A_FORMA = palavrasDe("vou vai vamos quero queremos tenho tem temos posso consigo consegui achei e ser pagar pago fazer usar uso preciso precisa mais em no na com de o a um uma meu minha")
 private val DEPENDE = setOf("se", "caso", "quando", "senao")
 private val ENTRE_VEZ_E_A_FORMA = palavrasDe("de do da o a pagar em no na ser")
+/** "Em vez de pix", "no lugar do cartão". "Dessa vez em dinheiro" e "uma vez no cartão" são pagar com ela. */
+private fun emVezDe(palavras: List<String>, i: Int): Boolean =
+    palavras.getOrNull(i) in setOf("vez", "inves", "lugar") && palavras.getOrNull(i - 1) in setOf("em", "ao", "no") && palavras.getOrNull(i + 1) in setOf("de", "do", "da")
 /** "O troco pode mandar no pix". Em "sem troco eu pago no pix", quem vai no Pix é o pagamento. */
 private val ENTRE_O_TROCO_E_A_FORMA = palavrasDe("pode podem me o a manda mandar mandem devolve devolver faz fazer ser vai via pelo por em no na de")
-/** "Pix ou dinheiro", "pode ser no pix ou no cartão": a frase inteira é a dúvida. "A Maria paga no pix ou cartão" não é. */
+/** "Pix ou dinheiro", "pode ser no pix ou no cartão", com a escolhida entre elas: a frase inteira é a dúvida. "A Maria paga no pix ou cartão" não é. */
 private val SO_A_DUVIDA = palavrasDe("ou pode ser vou pagar pago eu quero no na em com de o a tanto faz pelo por sim cartao")
 
+/** "Com nota de 50". */
+private fun ehUmaNota(palavras: List<String>, i: Int): Boolean = palavras[i] == "nota" && palavras.getOrNull(i + 1) == "de" && palavras.getOrNull(i + 2).orEmpty().firstOrNull()?.isDigit() == true
 /** "Alergia a uma espécie de camarão" não é dinheiro: só "em espécie". */
-private fun formaEm(palavras: List<String>, i: Int): Pagamento? = PALAVRA_DE_PAGAR[palavras[i]].takeIf { palavras[i] != "especie" || palavras.getOrNull(i - 1) == "em" }
+private fun formaEm(palavras: List<String>, i: Int): Pagamento? = PALAVRA_DE_PAGAR[palavras[i]].takeIf { palavras[i] != "especie" || palavras.getOrNull(i - 1).let { it == "em" || it == "com" } }
 
 /** As formas que não são a [escolhido] e que o recado cita, fora o que claramente não é pagar com elas. */
 private fun outrasFormas(trechos: List<List<String>>, escolhido: Pagamento): Set<Pagamento> = trechos.flatMap { palavras ->
-    val duvida = "ou" in palavras && palavras.all { it in SO_A_DUVIDA || it in PALAVRA_DE_PAGAR }
-    if (duvida) emptyList() else palavras.indices.mapNotNull { i -> (formaEm(palavras, i) ?: OUTRA_PALAVRA_DE_PAGAR[palavras[i]])?.takeIf { it != escolhido && !claramenteNao(palavras, i) } }
+    val duvida = "ou" in palavras && palavras.all { it in SO_A_DUVIDA || it in PALAVRA_DE_PAGAR } && palavras.indices.any { formaEm(palavras, it) == escolhido }
+    if (duvida) emptyList() else palavras.indices.mapNotNull { i -> (formaEm(palavras, i) ?: OUTRA_PALAVRA_DE_PAGAR[palavras[i]] ?: Pagamento.DINHEIRO.takeIf { ehUmaNota(palavras, i) })?.takeIf { it != escolhido && !claramenteNao(palavras, i) } }
 }.toSet()
+
+/**
+ * "A Maria paga na entrega", "o resto na entrega": quem escolheu Pix paga antes, e aqui alguém paga na porta. "Posso pagar na entrega?" é
+ * pergunta, e "pago no pix e me liga quando chegar" diz como ele paga.
+ */
+private fun alguemPagaNaPorta(palavras: List<String>): Boolean = "posso" !in palavras && "podemos" !in palavras && palavras.indices.any { i ->
+    ehNaPorta(palavras, i) && (palavras.indices.any { dizQuandoPaga(palavras, it) } || (1..3).any { palavras.getOrNull(i - it) in PARTE_DA_CONTA })
+}
 
 private fun claramenteNao(palavras: List<String>, i: Int): Boolean {
     fun antesDe(pula: Set<String>): Int { var j = i - 1; while (j >= 0 && palavras[j] in pula) j--; return j }
@@ -71,7 +84,7 @@ private fun claramenteNao(palavras: List<String>, i: Int): Boolean {
     val troco = antesDe(ENTRE_O_TROCO_E_A_FORMA)
     return naoEDoPagamento(palavras, i) || palavras.getOrNull(i - 1) == "sem" ||
         ((palavras.getOrNull(nao) == "nao" || palavras.getOrNull(nao) == "nem") && palavras.getOrNull(nao - 1) !in DEPENDE) ||
-        palavras.getOrNull(antesDe(ENTRE_VEZ_E_A_FORMA)) in setOf("vez", "inves", "lugar") ||
+        emVezDe(palavras, antesDe(ENTRE_VEZ_E_A_FORMA)) ||
         (palavras.getOrNull(troco) in E_OUTRA_COISA && palavras.getOrNull(troco - 1) != "sem")
 }
 
@@ -86,9 +99,11 @@ fun pagamentoDividido(recado: String, escolhido: Pagamento?): Set<Pagamento> {
     if (escolhido == null) return ditas
     // O vale passa na maquininha: só para quem escolheu cartão ele não é outra forma.
     val vale = if (escolhido != Pagamento.CARTAO && falaDeVale(nomeSimples(recado))) setOf(Pagamento.CARTAO) else emptySet()
-    val outras = outrasFormas(trechosDoPagamento(recado), escolhido) + vale
+    val trechos = trechosDoPagamento(recado)
+    val outras = outrasFormas(trechos, escolhido) + vale
     // A escolhida entra sempre: quem escolheu Pix já recebeu a chave, e o banco precisa ser conferido.
-    return if (ditas.isEmpty() && outras.isEmpty()) emptySet() else ditas + outras + escolhido
+    val naPorta = escolhido == Pagamento.PIX && trechos.any(::alguemPagaNaPorta)
+    return if (ditas.isEmpty() && outras.isEmpty() && !naPorta) emptySet() else ditas + outras + escolhido
 }
 
 /** "Metade no pix": diz que é uma parte, e não só o nome de duas formas ("aceita pix e cartão?"). */
@@ -122,7 +137,7 @@ internal fun formasDitas(recado: String, escolhido: Pagamento?): FormasDitas {
             var j = i - 1
             while (j >= 0 && palavras[j] in LIGA) j--
             val antes = palavras.getOrNull(j)
-            if (antes in NAO_E_COM_ELA || antes in E_OUTRA_COISA) continue
+            if (antes in NAO_E_COM_ELA || antes in E_OUTRA_COISA || emVezDe(palavras, j)) continue
             citadas += forma
             if (antes == "ou") continue
             // "Muda do pix pro dinheiro": sai uma e entra a outra.
