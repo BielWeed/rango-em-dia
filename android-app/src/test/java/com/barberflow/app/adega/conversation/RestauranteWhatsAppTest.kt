@@ -2245,6 +2245,8 @@ class RestauranteWhatsAppTest {
         seedCasaDaPraca()
         reachSummary(); say("1"); val naCasa = requireNotNull(db.orders().newestOrderForClient("c-lucas"))
         db.orders().updateOrder(naCasa.copy(paymentMethod = "CASH", observacao = "metade no pix e metade em dinheiro"))
+        // Cliente novo não abre o segundo pedido: ele já recebeu um, dias atrás.
+        db.orders().insertOrder(naCasa.copy(id = "o-entregue", orderNumber = naCasa.orderNumber + 1, status = "DELIVERED", createdAt = now - 5 * 86_400_000L))
         fun motivos() = avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo }
         now += 120_000L; reachCart(); repeat(8) { when (pedido().parte) { Parte.ENDERECO -> Unit; Parte.RESUMO -> say("4"); Parte.CONFERE_ENDERECO -> say("2"); else -> say("1") } }
         assertEquals(Parte.ENDERECO, pedido().parte); avisos.clear(); baloes("Rua das Palmeiras, 45", "já paguei")
