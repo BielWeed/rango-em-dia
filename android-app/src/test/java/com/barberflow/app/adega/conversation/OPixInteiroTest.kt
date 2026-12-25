@@ -880,6 +880,22 @@ class OPixInteiroTest {
         }
     }
 
+    /** Quem escolheu dinheiro e cita um Pix que não vai fazer: "quanto deu?" responde o total. A chave o chamaria para o Pix. */
+    @Test fun quantoDeuEmDinheiroNaoTrazAChave() {
+        for (recado in listOf("era pra ser no pix mas vai em dinheiro", metadeNoPix)) for (passo in listOf(OrderStep.START, OrderStep.MAIN_MENU, OrderStep.COMPLETE)) {
+            val p = comRecado(parado(passo), recado).diz("quanto deu?"); val nome = "$passo, $recado: ${p.fala}"
+            assertTrue(nome, "Total: " in p.fala!!); assertFalse(nome, "pix@cantinadavila.exemplo" in p.fala!!)
+            val chave = comRecado(parado(passo), recado).diz("qual o valor do pix?"); assertTrue(chave.fala, "pix@cantinadavila.exemplo" in chave.fala!!)
+        }
+        val noPix = comPix(parado(OrderStep.COMPLETE)).diz("quanto deu?"); assertTrue(noPix.fala, "pix@cantinadavila.exemplo" in noPix.fala!!)
+    }
+
+    /** Decidido: na dúvida a oferta aparece, porque calar esconderia o dinheiro de quem pagou. Ela é condicional, e o robô não diz que houve Pix. */
+    @Test fun recusadoQueSoCitaPixAindaLeAOfertaCondicional() {
+        val o = AdegaTestFixture.sampleOrder(orderNumber = 13, status = OrderStatus.CANCELLED).copy(paymentMethod = PaymentMethod.CASH, observacao = "era pra ser no pix mas vai em dinheiro")
+        val linhas = recadoDaRecusa(o, MotivoDaRecusa.CHEIA).lines().filter { "Pix" in it }; assertEquals(listOf("Se você já fez o Pix, responda aqui para a casa devolver o valor."), linhas)
+    }
+
     /** Com um Pix a devolver e outro aberto, a foto com alergia calava o "já paguei o outro" da legenda. */
     @Test fun alergiaNaLegendaComPixADevolverEOutroAbertoAvisaUmaVez() {
         for (tela in listOf("no resumo", "no carrinho")) for ((legenda, avisa) in listOf("📷 já paguei o outro, sou alérgica a camarão" to true, "📷 sou alérgica a camarão" to false)) {

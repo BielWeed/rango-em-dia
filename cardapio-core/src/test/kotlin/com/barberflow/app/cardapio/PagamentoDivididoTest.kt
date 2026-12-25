@@ -49,6 +49,8 @@ class PagamentoDivididoTest {
             "o pagamento da Maria não foi, é na entrega" to PIX, "o pagamento da Maria não foi é na entrega" to PIX, "o pagamento ainda não foi feito, vai ser na entrega" to PIX, "o pagamento ainda não foi feito vai ser na entrega" to PIX, "já fiz o meu pagamento e o pagamento da Maria é na entrega" to PIX, "já fiz o meu pagamento, e o pagamento da Maria é na entrega" to PIX, "não fiz o pagamento ainda é na entrega" to PIX,
             "não consegui fazer o pagamento, vai ser na entrega" to PIX, "o pagamento não deu certo, vai ser na entrega" to PIX, "o pagamento não passou, é na entrega" to PIX, "não consegui fazer o pix, vai ser na entrega" to PIX,
             "o pix não deu certo, vai ser na entrega" to PIX, "não consegui mandar o pix vai ser na entrega" to PIX, "paguei o pix da outra metade" to DINHEIRO,
+            "não consegui pagar, vai ser na entrega" to PIX, "o pix deu erro, vai ser na entrega" to PIX, "o pix ainda não foi, vai na entrega" to PIX, "não estou conseguindo fazer o pix, vai ser na entrega" to PIX,
+            "paguei o pix do outro, o resto na entrega" to DINHEIRO, "já paguei o pix do outro, metade em dinheiro" to DINHEIRO,
             "a Maria paga assim que o motoboy chegar" to PIX, "o resto assim que vocês chegarem" to PIX, "o resto assim que o motoboy chegar" to PIX,
             "vinte e cinco na entrega" to PIX, "trinta e dois reais na porta" to PIX, "cinco reais na entrega" to PIX, "duzentos na entrega" to PIX, "cento e vinte e cinco na entrega" to PIX, "doze reais na entrega" to PIX, "um real na entrega" to PIX,
             "o pagamento é na entrega" to PIX, "metade agora e o resto ao receber" to PIX, "metade no portão, o resto eu acerto na porta" to PIX,
@@ -71,6 +73,7 @@ class PagamentoDivididoTest {
             "já fiz o pix do outro sou alérgica a camarão" to DINHEIRO, "já fiz o pix do outro pedido e sou alérgica a camarão" to DINHEIRO,
             "paguei o pix do outro, sou alérgica a camarão" to DINHEIRO, "pagamos o pix do outro" to DINHEIRO, "transferi o pix do outro" to DINHEIRO, "enviei o pix do outro" to DINHEIRO, "passei o pix do outro" to DINHEIRO, "já fiz o pix do outro sem cebola nesse" to DINHEIRO,
             "paguei no pix não toca o interfone deixa na portaria" to PIX, "já fiz o pix, não toca o interfone, deixa na portaria" to PIX,
+            "já fiz o pix do outro, sem a parte de cima da salada" to DINHEIRO, "não precisa pagar nada, deixa na portaria" to PIX, "não consegui abrir o portão, deixa na portaria" to PIX,
             "pagamento feito me avisa quando chegar" to PIX, "o pagamento já foi feito deixa na portaria" to PIX, "me liga assim que o motoboy chegar" to PIX, "me avisem assim que vocês chegarem" to PIX,
             "apto vinte e cinco na portaria" to PIX, "casa cento e vinte e cinco no portão" to PIX, "entregar às doze e trinta na portaria" to PIX, "deixa um na portaria" to PIX,
             "apto 20 na entrega principal" to PIX, "casa 20 na portaria" to PIX, "bloco 3 no portão" to PIX, "número 20 na porta azul" to PIX, "sala 20 na chegada" to PIX, "torre 2 na portaria" to PIX, "entregar às 12 na portaria" to PIX,
@@ -92,7 +95,7 @@ class PagamentoDivididoTest {
         )) assertEquals("$escolhida: $dito", true, divideEstePedido(dito, escolhida))
         for ((dito, escolhida) in listOf(
             "já paguei o outro" to PIX, "já paguei" to DINHEIRO, "já paguei no pix o outro" to DINHEIRO, "já paguei no pix o outro, esse é em dinheiro" to DINHEIRO, "já fiz o pix do outro, sem cebola" to DINHEIRO,
-            "já paguei o outro, sem cebola nesse" to PIX, "já paguei metade frango metade carne" to PIX, "já paguei metade, a Maria paga o resto na entrega" to null,
+            "já paguei o outro, sem cebola nesse" to PIX, "já paguei metade frango metade carne" to PIX, "já paguei o outro no pix, sem parte de cima da salada" to DINHEIRO, "já paguei metade, a Maria paga o resto na entrega" to null,
         )) assertEquals("$escolhida: $dito", false, divideEstePedido(dito, escolhida))
     }
 

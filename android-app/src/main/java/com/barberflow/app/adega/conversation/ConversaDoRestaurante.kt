@@ -429,11 +429,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)),
     )
 
-    /** Com um só Pix aberto, a chave e o valor. Dois, ou a pergunta do Pix num pedido em dinheiro ou cartão: quem responde é a casa. */
+    /** Com um só Pix aberto, a chave e o valor. Quem escolheu dinheiro e pergunta só "quanto deu?" lê o total: a chave o chamaria para o Pix. Dois, ou a pergunta do Pix num pedido em dinheiro ou cartão: quem responde é a casa. */
     private fun valorDoPedido(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
         val falaDoPix = FALA_O_PIX.containsMatchIn(dito)
         val noPix = abertosNoPix(ctx)
-        val dele = noPix.singleOrNull()?.takeIf { (falaDoPix || emAndamento(ctx).size == 1) && loja.pixChave.isNotBlank() }
+        val dele = noPix.singleOrNull()?.takeIf { (falaDoPix || (emAndamento(ctx).size == 1 && it.paymentMethod == PaymentMethod.PIX)) && loja.pixChave.isNotBlank() }
         return when {
             dele != null -> s.semErros().diz(TextosDaCasa.valorDoPix(dele.orderNumber, dele.totalCents, loja, dele.formasDivididas.isNotEmpty()))
             falaDoPix -> recado(s, ctx)
