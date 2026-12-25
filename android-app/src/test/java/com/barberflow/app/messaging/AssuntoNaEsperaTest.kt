@@ -321,8 +321,8 @@ class AssuntoNaEsperaTest : OwnerNoticeHarness() {
         agora += 4 * 60 * min; for (fala in relatos.take(4)) assertEquals("entregue há 5 h: $fala", emptyList<AssuntoGrave>(), assuntos(fala))
     }
 
-    /** O que nenhuma regra conhece pode ser elogio: o aviso não chama de reclamação. Os dois dividem o toque, e um não toma o lugar do outro. */
-    @Test fun `an unknown account is not called a complaint and shares its ring`() {
+    /** O que nenhuma regra conhece pode ser elogio: o aviso não chama de reclamação. Ele não gasta o toque da queixa que vem depois. */
+    @Test fun `an unknown account is not called a complaint and does not spend its ring`() {
         val erros = mutableListOf<String>()
         fun confere(fala: String, toques: Int, vararg avisos: String) {
             val teve = diz(fala, depois = 4 * min).toques(); if (teve != toques) erros += "$fala: tocou $teve, e não $toques"
@@ -330,11 +330,22 @@ class AssuntoNaEsperaTest : OwnerNoticeHarness() {
         }
         entregueEsperando(60)
         confere("vocês salvaram meu domingo", 1, "escreveu sobre o pedido")
-        confere("veio tudo errado", 0, "escreveu sobre o pedido", "reclamou do pedido")
+        confere("veio tudo errado", 1, "escreveu sobre o pedido", "reclamou do pedido")
         agora += 30 * min; confere("faltou a coca", 1, "escreveu sobre o pedido", "reclamou do pedido")
         confere("o rapaz deixou no vizinho", 0, "escreveu sobre o pedido", "reclamou do pedido")
         assertEquals(emptyList<String>(), erros)
         receive(); assertEquals("a casa devolveu: some tudo", emptySet<String>(), titulos().filter { it.startsWith("Lucas Teste") }.toSet())
+    }
+
+    @Test fun `a complaint thirty seconds after an unknown account waits the two minutes`() {
+        entregueEsperando(60); assertEquals(1, diz("vocês salvaram meu domingo", depois = 4 * min).toques())
+        assertEquals(0, diz("veio tudo errado", depois = 30 * seg).toques())
+        assertEquals("escreveu de novo", 1, diz("veio tudo errado", depois = 2 * min).toques())
+    }
+
+    @Test fun `after a complaint an unknown account does not ring`() {
+        entregueEsperando(60); assertEquals(1, diz("veio tudo errado", depois = 4 * min).toques())
+        assertEquals(0, diz("vocês salvaram meu domingo", depois = 4 * min).toques())
     }
 
     @Test fun `with the order still at the house an account no rule knows does not ring`() {

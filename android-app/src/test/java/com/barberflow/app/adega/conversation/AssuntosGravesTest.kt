@@ -44,6 +44,8 @@ class AssuntosGravesTest {
         val erros = corpo.filter { de(it) != listOf(PASSOU_MAL) } + dinheiro.filter { DINHEIRO !in de(it) || PASSOU_MAL in de(it) }
         assertEquals(emptyList<String>(), erros.map { "$it ${de(it)}" })
         assertEquals("as duas coisas", listOf(PASSOU_MAL, DINHEIRO), de("vomitei, devolve meu dinheiro"))
+        for (fala in listOf("comi, tô devolvendo tudo, quero meu dinheiro", "meu filho comeu e tá devolvendo tudo, devolve meu dinheiro", "almocei aí e tô devolvendo tudo, quero reembolso")) assertEquals(fala, listOf(PASSOU_MAL, DINHEIRO), de(fala))
+        assertEquals(listOf(DINHEIRO), de("quero que devolva tudo, comi e não gostei"))
     }
 
     /** Quem fala de dois assuntos fala de dois, na ordem em que tocam. */

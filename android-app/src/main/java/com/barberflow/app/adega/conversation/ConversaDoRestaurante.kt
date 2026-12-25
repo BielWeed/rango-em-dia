@@ -12,6 +12,7 @@ import com.barberflow.app.adega.domain.pagamento
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.DEVOLVEU_O_QUE_COMEU
 import com.barberflow.app.cardapio.EmPalavras
+import com.barberflow.app.cardapio.PALAVRA_DE_DINHEIRO
 import com.barberflow.app.cardapio.assuntoDaCasa
 import com.barberflow.app.cardapio.chavePix
 import com.barberflow.app.cardapio.confirmaOResumo
@@ -1880,6 +1881,7 @@ internal fun cobraDinheiro(normalizado: String): Boolean = listOf(DINHEIRO_DE_VO
     (COBRA_O_TROCO.containsMatchIn(normalizado) && !TROCO_PRA_QUANTO.containsMatchIn(normalizado)) || (TROCO_TALVEZ.containsMatchIn(normalizado) && DE_OUTRA_VEZ.containsMatchIn(normalizado))
 
 private val DEVOLVEU_TUDO = Regex(DEVOLVEU_O_QUE_COMEU)
+private val FALA_DE_DINHEIRO = Regex(PALAVRA_DE_DINHEIRO)
 private val DEVOLVER = Regex("\\b(estorn|reembols|devolv)\\w*")
 
 /** Entregue há menos de 4 horas: a comida ainda é o assunto. */
@@ -1902,7 +1904,7 @@ internal fun assuntosGraves(normalizado: String, cardapio: CardapioDaCasa? = nul
     val naoRecebeu = NAO_CHEGOU.containsMatchIn(normalizado) && !PERGUNTA_DE_QUEM_VAI_COMPRAR.containsMatchIn(normalizado) && !PERGUNTA_DO_DIA.containsMatchIn(normalizado)
     val deDinheiro = cobraDinheiro(normalizado)
     if (!passouMal && (reclama(semDevolver) || queixaDoQueChegou(normalizado, cardapio) || (naoRecebeu && !deDinheiro) || queixaDoEntregador(normalizado))) add(AssuntoGrave.QUEIXA)
-    if (deDinheiro || (DEVOLVER.containsMatchIn(normalizado) && !(passouMal && DEVOLVEU_TUDO.containsMatchIn(normalizado))) || PAGOU.containsMatchIn(normalizado) || (entregue && falaDoTroco(normalizado))) add(AssuntoGrave.DINHEIRO)
+    if (deDinheiro || (DEVOLVER.containsMatchIn(normalizado) && !(passouMal && DEVOLVEU_TUDO.containsMatchIn(normalizado) && !FALA_DE_DINHEIRO.containsMatchIn(normalizado))) || PAGOU.containsMatchIn(normalizado) || (entregue && falaDoTroco(normalizado))) add(AssuntoGrave.DINHEIRO)
 }
 
 /** "Veio errado", "faltou a bebida": a casa precisa saber, qualquer que seja a mensagem esperando para sair. */

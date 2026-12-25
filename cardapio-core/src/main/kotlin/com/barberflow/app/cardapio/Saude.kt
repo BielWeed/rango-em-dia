@@ -59,17 +59,20 @@ private val PASSOU_MAL = Regex(
 
 private const val NAO_CONSEGUE = "(?:nao|sem|mal|dificuldade|dificil|custando|parou|parando)"
 private const val DA_BOCA = "(?:boca|lingua|gengiva|garganta|labios?)"
-private const val CORPO = "(?:$DA_BOCA|rosto|cara|olhos?|pele|corpo|bracos?|maos?|pescoco)"
+private const val MENOS_A_PELE = "$DA_BOCA|rosto|cara|olhos?|corpo|bracos?|maos?|pescoco"
+private const val CORPO = "(?:$MENOS_A_PELE|pele)"
 
 private const val COMIDA_DAQUI = "(?:marmit\\w*|quentinhas?|comidas?|pizzas?|lanches?|almoco|janta|jantar|pratos?|arroz|feijao|feijoada|carnes?|frango|bifes?|peixes?|camarao|saladas?|batatas?|ovos?|macarrao|macarronada|lasanha|estrogonofe|strogonoff" +
     "|linguicas?|calabresas?|maionese|molhos?|hamburguer\\w*|hot ?dog|cachorro quente|x[ -]\\w+|pastel|pasteis|coxinhas?|salgad\\w*|churrasco|espetinhos?|sushi|temaki|bolos?|doces?|mistura|farofa|sopas?|canja|caldos?|bebidas?|sucos?|refris?" +
     "|refrigerantes?|acai|sorvetes?|pedidos?|entrega|que (?:pedi|comi|veio|chegou|mandaram))"
 
+const val PALAVRA_DE_DINHEIRO = "\\b(?:dinheiro|valor|grana|pix|estorn\\w*|reembols\\w*|reais|troco|cartao|pag\\w+|cobr\\w+)\\b"
+
 /**
  * "Jantei e tava devolvendo tudo" é vômito. É dinheiro quando a frase fala dele, quando quem devolve é a casa, quando ele pede ("devolve tudo") e
- * quando a comida voltou para alguém ("devolvi tudo pro motoboy"). O app usa a mesma regra para não ouvir dinheiro aqui.
+ * quando a comida voltou para alguém ("devolvi tudo pro motoboy"). "Comi, tô devolvendo tudo, quero meu dinheiro" são os dois. O app usa a mesma regra para não ouvir dinheiro aqui.
  */
-const val DEVOLVEU_O_QUE_COMEU = "^(?!.*\\b(?:dinheiro|valor|grana|pix|estorn\\w*|reembols\\w*|reais|troco|cartao|pag\\w+|cobr\\w+)\\b)" +
+const val DEVOLVEU_O_QUE_COMEU = "^(?!(?!(?=.*\\b(?:com(?:i|eu|emos|eram)|almoc(?:ei|ou)|jant(?:ei|ou))\\b).*\\b(?:est\\w+|to|ta|tao|tava) devolvendo).*$PALAVRA_DE_DINHEIRO)" +
     "(?!.*\\b(?:(?:voces?|vcs?|loja|motoboy|entregador|rapaz|nao|n|nem|nunca|ninguem) (?:(?:nao|ja|ainda|so|me|nos|estou|estao|esta|estava|estavam|to|ta|tao|tava|tavam) ){0,4}|(?:me|nos) )devolv)" +
     "(?=.*\\b(?:(?<!nao )(?:com(?:i|eu|emos|eram|er)|almoc(?:ei|ou|amos|aram|ar)|jant(?:ei|ou|amos|aram))|(?:depois|desde|apos)(?: \\w+){0,2} $COMIDA_DAQUI" +
     "|(?:est\\w+|to|ta|tao|tava|tavam) devolvendo|(?:banheiro|vaso|privada|pia))\\b)" +
@@ -78,12 +81,15 @@ const val DEVOLVEU_O_QUE_COMEU = "^(?!.*\\b(?:dinheiro|valor|grana|pix|estorn\\w
 
 /**
  * Passou mal mesmo, ainda que a frase elogie a comida: outra pessoa ("meu filho passou mal"), mais de um, ou ele com a hora dita ("passei mal de
- * madrugada"). O exagero ("tão boa que passei mal") já foi apagado por [DERRUBA].
+ * madrugada", "dessa vez passei mal") ou com o que veio depois ("e não consegui trabalhar"). O exagero ("tão boa que passei mal") já foi apagado por [DERRUBA].
  */
 private const val DE_TAO_BOM = "(?: (?:de|por) t(?:ao|anto|anta)\\b)"
 private const val PASSOU_MESMO = "\\b(?:(?:pass?(?:ou|amos|aram)|(?:esta|estao|estamos) passando)(?: \\w+)? $MAL(?!$DE_TAO_BOM)" +
     "|(?:me[iu]s? \\w+|minhas? \\w+|el[ea]s?) fic(?:ou|aram)(?: \\w+)? $MAL(?!$DE_TAO_BOM)" +
     "|(?:depois|madrugada|noite|ontem|horas?|agora|acordei)(?:\\W+\\w+){0,4}\\W+(?:$PASSOU|fiquei)(?: \\w+)? $MAL(?!$DE_TAO_BOM)" +
+    "|(?:dess[ae]|dest[ae]) vez(?:\\W+\\w+){0,3}\\W+(?:$PASSOU|fiquei)(?: \\w+)? $MAL(?!$DE_TAO_BOM)" +
+    "|hoje (?:eu )?(?:$PASSOU|fiquei)(?: \\w+)? $MAL(?!$DE_TAO_BOM)" +
+    "|(?:$PASSOU|fiquei)(?: \\w+)? $MAL(?!$DE_TAO_BOM)(?:(?: \\w+){0,6} ontem| e (?:nao consegui|tive|fui|fiquei|faltei|perdi))" +
     "|(?:$PASSOU|fiquei)(?: \\w+)? $MAL(?!$DE_TAO_BOM)(?: \\w+){0,3} (?:noite|madrugada|tarde (?:toda|inteira)|dia (?:todo|inteiro)|depois|ontem|horas)\\b)"
 
 /** Conta sempre: na espera e fora dela, em qualquer passo, com ou sem compra junto. */
@@ -94,7 +100,7 @@ private val GRAVE = Regex(
         "|garganta(?: \\w+){0,3} (?:fech|apert|trav|inch)\\w*|(?:fech|apert|trav)\\w*(?: \\w+){0,2} garganta" +
         // reação
         "|formig(?:ando|amento|ou)|coc(?:ando|eira|ar)|urticaria|anafil\\w*|(?:reac\\w+|crise|choque|ataque) alergic\\w*|(?:tive|teve|deu|dando|tendo) (?:uma )?reacao|inch(?:ou|a|ei|ando|aram|aco|ad[oa]s?)|empol(?:ad[oa]s?|ou|ei|ando)" +
-        "|(?:bolinh|bolh|manch|plac|caroc|verg|pint)\\w*(?: \\w+){0,2} (?:vermelh\\w*|$CORPO)|$CORPO(?: \\w+){0,3} (?:de|com) (?:bolinha|bolha|mancha|caroco|pinta|verga?o)e?s?\\b|$CORPO(?: \\w+)? (?:vermelh|rox|dorment)\\w*|(?:fiquei|ficou|estou|esta) tod[oa] (?:vermelh|rox)\\w*" +
+        "|(?:bolinh|bolh|manch|plac|caroc|verg|pint)\\w*(?: \\w+){0,2} (?:vermelh\\w*|$CORPO)|(?:$MENOS_A_PELE|minha pele|pele del[ea])(?: \\w+){0,3} (?:de|com) (?:bolinha|bolha|mancha|caroco|pinta|verga?o)e?s?\\b|$CORPO(?: \\w+)? (?:vermelh|rox|dorment)\\w*|(?:fiquei|ficou|estou|esta) tod[oa] (?:vermelh|rox)\\w*" +
         // apagou, socorro
         "|desmai\\w*|desacordad[oa]|inconsciente|convuls\\w*|nao(?: \\w+){0,2} acord(?:a|ou|ando|ar)(?! cedo)|ambulancia|samu|internad[oa]s?|internou|internaram" +
         "|(?:vista|visao)(?: \\w+){0,2} (?:escur|turv|embac)\\w*|vendo tudo(?: \\w+)? (?:escur|pret|rod|girand|dobrad)\\w*|pressao(?: \\w+)? (?:caiu|baixou|subiu|despenc\\w*)|dor\\w*(?: \\w+){0,2} peito|coracao(?: \\w+){0,2} (?:dispar|aceler)\\w*|palpitacao|suando frio" +

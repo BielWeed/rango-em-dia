@@ -655,7 +655,9 @@ internal class StoreRequestThrottle(context: Context) {
     /** [mudo]: ninguém ouviria este toque agora. Só então valem as marcas de [tocou] feitas com o celular mudo. */
     fun podeTocar(conversationId: String, assunto: AssuntoGrave, at: Long, mudo: Boolean): Boolean {
         val deSaude = assunto == AssuntoGrave.ALERGIA || assunto == AssuntoGrave.PASSOU_MAL
-        return allows(assunto(conversationId, assunto), at) && (deSaude || chavesDa(conversationId).all { allows(it, at, ENTRE_TOQUES_MS) }) &&
+        // O relato pode ser elogio: ele espera a queixa que já tocou, e nunca a cala.
+        val livre = allows(assunto(conversationId, assunto), at) && (assunto != AssuntoGrave.RECADO || allows(assunto(conversationId, AssuntoGrave.QUEIXA), at))
+        return livre && (deSaude || chavesDa(conversationId).all { allows(it, at, ENTRE_TOQUES_MS) }) &&
             (!mudo || (if (deSaude) listOf(noMudo(conversationId, assunto)) else noMudoDa(conversationId)).all { allows(it, at, ENTRE_TOQUES_MS) })
     }
 

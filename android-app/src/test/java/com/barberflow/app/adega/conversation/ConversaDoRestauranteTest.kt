@@ -642,7 +642,7 @@ class ConversaDoRestauranteTest {
     @Test fun passouMalLeODoSamuComElogioEComPixADevolver() {
         val erros = mutableListOf<String>()
         fun confere(onde: String, p: Papo, fala: String) { p.diz(fala); if (p.s.step != OrderStep.HANDOFF || "192" !in p.fala.orEmpty()) erros += "$onde, $fala: ${p.s.step} ${p.fala}" }
-        for (passo in listOf(OrderStep.MAIN_MENU, OrderStep.COMPLETE, OrderStep.START)) for (fala in listOf("a marmita veio gostosa e meu filho passou mal", "tava uma delícia a marmita, passei mal a noite toda", "ela comeu e tá devolvendo tudo"))
+        for (passo in listOf(OrderStep.MAIN_MENU, OrderStep.COMPLETE, OrderStep.START)) for (fala in listOf("a marmita veio gostosa e meu filho passou mal", "tava uma delícia a marmita, passei mal a noite toda", "ela comeu e tá devolvendo tudo", "comi, tô devolvendo tudo, quero meu dinheiro"))
             confere("entregue $passo", recemEntregue(passo, haMinutos = 60), fala)
         for (fala in listOf("tô passando mal, me liga 34 99999-0000", "tô passando mal, manda o pix de volta")) {
             confere("convidado", canceladoPelaCasa().diz("cadê meu pedido?"), fala); confere("recusa recente", canceladoPelaCasa(), fala)

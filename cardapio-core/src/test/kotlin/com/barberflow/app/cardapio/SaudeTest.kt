@@ -83,6 +83,18 @@ class SaudeTest {
         "devolvi tudo que comi", "meu filho devolveu a marmita inteira no banheiro", "ela comeu e tá devolvendo tudo", "meu filho tá devolvendo tudo", "devolveu o que comeu",
     )
 
+    /** O dinheiro na mesma frase não apaga o vômito de quem comeu: valem os dois. */
+    @Test fun devolvendoTudoEQuerODinheiro() {
+        sempre(
+        "comi, tô devolvendo tudo, quero meu dinheiro", "meu filho comeu e tá devolvendo tudo, devolve meu dinheiro", "almocei aí e tô devolvendo tudo, quero reembolso", "jantei e tava devolvendo tudo desde cedo, quero o pix de volta",
+        "a gente comeu e tava devolvendo tudo de noite, quero o valor de volta", "quero meu dinheiro, minha filha comeu e tá devolvendo tudo",
+        )
+        nunca(
+        "quero que devolva tudo, comi e não gostei", "comi, vocês tão devolvendo tudo no pix?", "comi metade, devolve tudo no cartão", "meu filho não gostou, quero que devolva tudo, meu dinheiro", "comi uma, tô devolvendo tudo pro motoboy, quero meu dinheiro",
+        "tô devolvendo tudo, quero meu dinheiro",
+        )
+    }
+
     @Test fun querTudoDeVolta() = nunca(
         "quero que devolva tudo", "devolve meu dinheiro", "comi e não gostei, devolve tudo", "comi só metade, quero que vocês devolvam tudo", "vocês não devolveram tudo, e eu comi só uma",
         "comi ontem e vocês ainda não me devolveram tudo", "vão devolver tudo?", "comi uma e devolvi tudo pro motoboy", "comi uma só, já devolveu tudo no pix?", "não comi nada, quero devolver tudo",
@@ -109,7 +121,12 @@ class SaudeTest {
         "comida incrível, minha mãe passou mal com ela", "perfeito o atendimento, meu irmão passou mal com o peixe", "uma delícia o camarão e nós passamos mal", "comi tanto dessa delícia e passei mal a noite toda",
         "tava deliciosa, uma hora depois eu passei mal", "a torta é maravilhosa e minha sogra ficou mal depois", "o molho tava gostoso e eu fiquei passando mal a tarde inteira", "espetacular a janta, meu avô passou mal e tá deitado",
         "a marmita veio gostosa e meu filho passou mal", "a feijoada de ontem tava uma delícia e passei mal a noite toda", "comi a lasanha, uma delícia, e passei mal de madrugada", "tava perfeita a pizza, umas horas depois passamos mal",
-        "que delícia de almoço, meu bebê ficou mal", "tudo maravilhoso, a gente comeu e passou mal", "amei a marmita mas minha irmã passou mal",
+        "que delícia de almoço, meu bebê ficou mal",
+        "amei o tempero, maravilhoso, hoje passei mal com ele", "sempre peço aí, comida perfeita, dessa vez passei mal", "o baião é divino, passei mal e tive que ir embora do serviço", "comida deliciosa, fiquei mal e perdi a prova",
+        "adoro a lasanha, uma delícia, passei mal com a de ontem", "que delícia de marmita e eu passei mal", "gostoso demais, hoje eu passei muito mal", "maravilhosa a torta, passei mal e faltei no trabalho",
+        "a carne tava perfeita, desta vez eu passei mal", "o almoço tava gostoso, passei mal e fui parar no médico", "eu amo a feijoada, é divina, dessa vez passei mal com ela", "marmita deliciosa, passei mal e não consegui trabalhar",
+        "kkkk gente sério, passei mal com a marmita de ontem", "adoro vocês, comida maravilhosa, hoje passei mal",
+        "tudo maravilhoso, a gente comeu e passou mal", "amei a marmita mas minha irmã passou mal",
     )
 
     @Test fun exageroDeQuemGostou() = nunca(
@@ -118,13 +135,16 @@ class SaudeTest {
         "passei mal de amor por essa lasanha maravilhosa", "minha filha quase passou mal de tanto que gostou, uma delícia", "tô passando mal só de ver, deve ser uma delícia", "maravilhosa, passei mal kkkk",
         "passei mal com o tempero, divino", "incrível esse bolo, passei mal real", "tô passando mal com esse cardápio maravilhoso", "essa pizza tá tão boa que a gente passou mal rindo",
         "passei mal com tanta delícia junto", "tão gostosa e cheirosa que passei mal", "delícia demais e passei mal hahaha", "meu marido quase passou mal de tão gostosa",
+        "que delícia, hoje eu quase passei mal", "hoje passei mal de tão bom, maravilhosa", "dessa vez passei mal de tanto que comi, delícia", "passei mal com essa lasanha maravilhosa",
+        "gente que tempero divino, passei mal real", "passei mal só de olhar, que delícia", "comi ontem, uma delícia, passei mal de tão gostoso", "uma delícia, passei mal e já quero outra",
+        "incrível, passei mal de felicidade com essa feijoada",
         "tava tão deliciosa que todo mundo passou mal de comer", "foi tão boa que passei mal, obrigada",
     )
 
     @Test fun utiPostoDeSaudeEBolinhaNoCorpo() {
-        sempre("corri pro posto de saúde com meu filho por causa do lanche", "minha mãe tá na UTI", "meu corpo encheu de bolinha", "o rosto dele ficou cheio de mancha")
+        sempre("corri pro posto de saúde com meu filho por causa do lanche", "minha mãe tá na UTI", "meu corpo encheu de bolinha", "o rosto dele ficou cheio de mancha", "minha pele ficou cheia de mancha", "a pele dela encheu de bolinha")
         soNaEspera("entrega na UTI, quarto 3", "sem problema, moro do lado do posto de saúde")
-        nunca("vou na padaria da Rutinha", "fico no posto Ipiranga", "me deu água na boca esse bolinho")
+        nunca("vou na padaria da Rutinha", "fico no posto Ipiranga", "me deu água na boca esse bolinho", "a pele do frango veio com manchas")
     }
 
     @Test fun negado() = nunca(
