@@ -538,7 +538,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     }
 
     /** Com a casa já chamada: quem recebeu a comida e conta algo toca de novo, reconhecida a queixa ou não. Elogio sozinho não. */
-    internal fun relatoDoEntregue(dito: String, loja: LojaNoTurno): Boolean = recadoDepoisDaEntrega(dito, loja) && !soElogia(dito)
+    internal fun relatoDoEntregue(dito: String, loja: LojaNoTurno): Boolean = !ehComando(dito) && recadoDepoisDaEntrega(dito, loja) && !soElogia(dito)
+    private fun ehComando(dito: String): Boolean = isApagarCommand(dito) || isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) || isMenuCommand(dito)
 
     /** "Quero uma marmita, não precisa de troco" é pedido novo. Se ainda sobra troco na mensagem, é o que faltou, e a compra junto não cala isso. */
     private fun compraFalandoDoTroco(dito: String, loja: LojaNoTurno): Boolean {

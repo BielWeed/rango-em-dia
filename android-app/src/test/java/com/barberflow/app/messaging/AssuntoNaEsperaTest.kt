@@ -257,11 +257,28 @@ class AssuntoNaEsperaTest : OwnerNoticeHarness() {
 
     /** Quem já recebeu e conta algo toca, mesmo que nenhuma regra saiba do que ele fala. Uma vez, e o mesmo assunto só de novo em 30 minutos. */
     @Test fun `any account of the delivery rings once as a complaint`() {
+        val erros = mutableListOf<String>()
+        fun confere(toques: Int, fala: String, depois: Long) { val teve = diz(fala, depois = depois).toques(); if (teve != toques) erros += "$fala (${depois / min} min depois): tocou $teve, e não $toques" }
         entregueEsperando(60)
-        assertEquals(1, diz("o rapaz deixou no vizinho e ele viajou", depois = 4 * min).toques())
-        val aviso = requireNotNull(naBandeja("Lucas Teste reclamou do pedido")); assertTrue(aviso.bigText(), aviso.bigText().startsWith("Pedido #14. "))
-        assertEquals("o mesmo assunto", 0, diz("a sacola rasgou no caminho", depois = 4 * min).toques())
-        assertEquals("aos 31 min", 1, diz("a sacola rasgou no caminho", depois = 28 * min).toques())
+        confere(1, "o rapaz deixou no vizinho e ele viajou", 4 * min)
+        val texto = naBandeja("Lucas Teste reclamou do pedido")?.bigText(); if (texto?.startsWith("Pedido #14. ") != true) erros += "bandeja: $texto"
+        confere(0, "a sacola rasgou no caminho", 4 * min)
+        confere(1, "a sacola rasgou no caminho", 28 * min)
+        assertEquals(emptyList<String>(), erros)
+    }
+
+    /** O chamado que abriu a espera não é queixa, diga ele "falar com a casa" ou um relato: o primeiro relato depois dele ainda toca. */
+    @Test fun `the call that opened the wait does not spend the ring of the first account`() {
+        val erros = mutableListOf<String>()
+        pedido(14, OrderStatus.DELIVERED, haMinutos = 100)
+        for (abre in listOf("falar com a casa", "quero falar com alguém", "a sacola rasgou no caminho")) {
+            agora += 40 * min; runBlocking { db.orders().updateOrder(requireNotNull(db.orders().order("p14")).copy(deliveredAt = agora - 30 * min)) }
+            if (diz(abre).toques() != 1 || !esperando()) erros += "não chamou: $abre"
+            if (diz("o rapaz deixou no vizinho", depois = 4 * min).toques() != 1) erros += "calou o relato depois de: $abre"
+            diz("0", depois = min)
+        }
+        assertEquals(emptyList<String>(), erros)
+        for (comando in listOf("falar com a casa", "meu pedido", "apagar meus dados", "falar com atendente")) assertEquals(comando, emptyList<AssuntoGrave>(), assuntos(comando))
     }
 
     @Test fun `accounts that no rule knows ring, praise and a new order do not`() {
@@ -283,7 +300,7 @@ class AssuntoNaEsperaTest : OwnerNoticeHarness() {
         chamaPeloTalher(); assertEquals(emptyList<AssuntoGrave>(), assuntos("a sacola rasgou no caminho"))
     }
 
-    private fun assuntos(fala: String) = runBlocking { ProductionOrderEngine.assuntosGraves(db, "client", fala, MediaKind.TEXT, agora) }
+    private fun assuntos(fala: String) = runBlocking { ProductionOrderEngine.assuntosGraves(db, "client", fala, MediaKind.TEXT, agora, esperando = true) }
 
     @Test fun `change of a delivery five hours ago does not ring`() {
         pedido(14, OrderStatus.DELIVERED, haMinutos = 6 * 60)

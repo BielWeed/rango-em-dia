@@ -60,8 +60,8 @@ class OrderInboundEngine(
         runnerFactory(db).anotaSemResponder(conversationId, clientId, semLinhasVaziasDeSobra(body), mediaKind, now, timeoutMinutes)
     }
 
-    override suspend fun assuntosGraves(db: AppDatabase, clientId: String?, body: String, mediaKind: MediaKind, now: Long): List<AssuntoGrave> =
-        runnerFactory(db).assuntosGraves(clientId, body, mediaKind, now)
+    override suspend fun assuntosGraves(db: AppDatabase, clientId: String?, body: String, mediaKind: MediaKind, now: Long, esperando: Boolean): List<AssuntoGrave> =
+        runnerFactory(db).assuntosGraves(clientId, body, mediaKind, now, esperando)
 
     /**
      * Cliente anonimizado pelo APAGAR (`eraseClient` grava `anonymizedAt`) está aposentado: o

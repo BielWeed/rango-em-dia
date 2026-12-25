@@ -3457,19 +3457,23 @@ class RestauranteWhatsAppTest {
     /** O segundo balão decide como decidiria sozinho, também com o pedido já entregue ou cancelado: atrás do "oi", ele sumia no menu. */
     @Test
     fun `second balloon about a delivered or cancelled order reaches the house`() = runBlocking<Unit> {
-        seedCasaDaPraca(); reachSummary(); say("1"); entregueHa(10); var n = 0
+        seedCasaDaPraca(); reachSummary(); say("1"); entregueHa(10); var n = 0; val erros = mutableListOf<String>()
         suspend fun oiE(fala: String): Boolean {
             now += 5_000L; avisos.clear(); n++
             processor().process(batch(event("oi", id = "dois-$n-a", time = now - 300L), event(fala, id = "dois-$n-b", time = now)))
-            val chamou = avisos.any { it is OwnerNotice.StoreRequested }; assertEquals(fala, chamou, isWaitingForStoreNow(db, chat)); if (chamou) say("0"); return chamou
+            val chamou = avisos.any { it is OwnerNotice.StoreRequested }; if (chamou != isWaitingForStoreNow(db, chat)) erros += "$fala: avisou=$chamou e a espera não concorda"
+            if (chamou) say("0"); return chamou
         }
-        for (fala in listOf("não mandaram o talher", "o rapaz deixou no vizinho", "ele levou meu troco")) assertTrue(fala, oiE(fala))
-        for (fala in listOf("quero uma marmita", "aceita cartão?", "obrigada")) assertFalse(fala, oiE(fala))
-        now += 5 * 3_600_000L; assertFalse("entregue há 5 h: só o menu", oiE("não mandaram o talher")); assertTrue(fake.sent.last().second, "1 Fazer pedido" in fake.sent.last().second)
-        reachSummary(); say("1"); val outro = allOrders().maxBy { it.order.orderNumber }.order
+        suspend fun confere(quando: String, casa: Boolean, vararg falas: String) { for (fala in falas) if (oiE(fala) != casa) erros += "$quando, $fala: a casa ${if (casa) "não " else ""}foi chamada | ${fake.sent.last().second.take(120)}" }
+        confere("entregue há 10 min", true, "não mandaram o talher", "o rapaz deixou no vizinho", "ele levou meu troco")
+        confere("entregue há 10 min", false, "quero uma marmita", "aceita cartão?", "obrigada")
+        now += 5 * 3_600_000L; confere("entregue há 5 h", false, "não mandaram o talher"); if ("1 Fazer pedido" !in fake.sent.last().second) erros += "sem o menu: ${fake.sent.last().second.take(200)}"
+        // Quem já pediu ouve "igual à última vez?", e o caminho até o resumo é mais curto.
+        reachCart(); repeat(4) { if (pedido().parte != Parte.RESUMO) say("1") }; assertEquals(Parte.RESUMO, pedido().parte); say("1")
+        assertEquals(2, allOrders().size); val outro = allOrders().maxBy { it.order.orderNumber }.order
         assertTrue(OrderStore(db).moveStatus(outro.id, OrderStatus.CANCELLED, now) is StatusChangeResult.Moved); now += 60_000L
-        assertTrue("cancelado há 1 minuto", oiE("por que cancelaram meu pedido"))
-        now += 3 * 3_600_000L; assertFalse("cancelado há 3 h", oiE("a sacola rasgou no caminho"))
+        confere("cancelado há 1 min", true, "por que cancelaram meu pedido"); now += 3 * 3_600_000L; confere("cancelado há 3 h", false, "a sacola rasgou no caminho")
+        assertEquals(emptyList<String>(), erros)
     }
 
     /** "Sem cebola" e logo "já paguei": o segundo não completa o recado, a rua nem a resposta, e quem cancela não some atrás da pergunta. */

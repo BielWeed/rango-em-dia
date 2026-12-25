@@ -354,15 +354,16 @@ class OrderTurnRunner(
         passouMal(dito) || (passouMalNaEspera(dito) && restaurante != null && adoeceu(dito, restaurante.loja(clientId, now).casa.cardapio))
 
     /** Os assuntos graves do texto ou da legenda ([com.barberflow.app.adega.conversation.assuntosGraves]). A conversa antiga, da adega, não tem. */
-    internal suspend fun assuntosGraves(clientId: String?, texto: String, mediaKind: MediaKind, now: Long): List<AssuntoGrave> {
+    internal suspend fun assuntosGraves(clientId: String?, texto: String, mediaKind: MediaKind, now: Long, esperando: Boolean = false): List<AssuntoGrave> {
         if (restaurante == null || (mediaKind != MediaKind.TEXT && mediaKind != MediaKind.IMAGE_WITH_CAPTION)) return emptyList()
         val dito = normalizeCommand(if (mediaKind == MediaKind.TEXT) texto else semMarcaDeFoto(texto))
         val entregue = clientId != null && orders.lastOrderForClient(clientId)?.let { entregueHaPouco(it.order, now) } == true
         // Sem o cardápio a conta é mais larga: só serve para não carregar a casa a cada "ok".
         val largo = assuntosGraves(dito, entregue = entregue)
-        val loja = if (clientId == null || (largo.isEmpty() && !(entregue && ehRecado(dito)))) return largo else restaurante.loja(clientId, now)
-        // Quem já recebeu a comida e conta algo é da casa, mesmo que nenhuma regra reconheça do que ele fala.
-        return assuntosGraves(dito, loja.casa.cardapio, entregue).ifEmpty { if (entregue && machine.relatoDoEntregue(dito, loja)) listOf(AssuntoGrave.QUEIXA) else emptyList() }
+        val loja = if (clientId == null || (largo.isEmpty() && !(esperando && entregue && ehRecado(dito)))) return largo else restaurante.loja(clientId, now)
+        // [esperando]: quem já recebeu a comida e conta algo é da casa, mesmo que nenhuma regra reconheça do que ele fala. O chamado que abriu a
+        // espera não conta assim: gastaria o toque da primeira queixa de verdade.
+        return assuntosGraves(dito, loja.casa.cardapio, entregue).ifEmpty { if (esperando && entregue && machine.relatoDoEntregue(dito, loja)) listOf(AssuntoGrave.QUEIXA) else emptyList() }
     }
 
     /**

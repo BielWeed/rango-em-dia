@@ -385,7 +385,7 @@ class OperationalMessageProcessor(
                     ?: dao.conversation(batch.identityHash)?.clientId ?: ""
             }
         }
-        suspend fun assuntosDe(event: OperationalEvent, clientId: String?) = conversationEngine.assuntosGraves(db, clientId, event.body, event.mediaKind, currentTime)
+        suspend fun assuntosDe(event: OperationalEvent, clientId: String?, esperando: Boolean = false) = conversationEngine.assuntosGraves(db, clientId, event.body, event.mediaKind, currentTime, esperando)
         /** O número só entra quando não há dúvida de qual pedido é: o único aberto ou, sem nenhum, o único do dia. */
         suspend fun pedidoSemDuvida(clientId: String?): Int? {
             if (clientId == null) return null
@@ -397,7 +397,7 @@ class OperationalMessageProcessor(
         /** O que chega com o robô já calado, à espera da casa: a mídia avisa, e o texto só com assunto grave. Os dois caminhos da espera passam por aqui. */
         suspend fun avisaNaEspera(event: OperationalEvent, clientId: String?) {
             avisoDaMidiaNaEspera(event.mediaKind, clientId, currentTime)?.let { ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, it, currentTime) }
-            val assuntos = assuntosDe(event, clientId)
+            val assuntos = assuntosDe(event, clientId, esperando = true)
             if (assuntos.isNotEmpty()) ownerNotices += OwnerNotice.AssuntoNaEspera(batch.identityHash, assuntos, currentTime, pedidoSemDuvida(clientId))
         }
         suspend fun esperaEsquecida(binding: ConversationBinding, eventos: List<OperationalEvent>, agora: Long): Boolean {
