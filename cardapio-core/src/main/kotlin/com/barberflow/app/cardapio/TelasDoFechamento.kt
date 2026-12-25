@@ -200,7 +200,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         const val ENDERECO_CURTO = "Preciso do endereço completo. Exemplo: Rua das Flores, 120, portão azul"
         fun observacaoVeioJunto(como: ComoVeio, numero: Int) = when (como) {
             ComoVeio.DO_ULTIMO -> "Trouxe também a observação do último pedido. Se mudou, mande *$numero* para completar ou apagar."
-            ComoVeio.DO_ULTIMO_CORTADA -> "Trouxe também a observação do último pedido, mas não coube tudo. Confira e, se faltar algo, mande *$numero* para corrigir."
+            ComoVeio.DO_ULTIMO_CORTADA -> "Trouxe também a observação do último pedido, mas não coube tudo. Confira e, se faltar algo, mande *$numero* para apagar e escrever de novo."
             ComoVeio.DESTA_CONVERSA -> "Mantive a observação que você já tinha escrito. Se mudou, mande *$numero* para completar ou apagar."
         }
         const val TEXTO_LONGO = "Ficou longo demais. Escreva em até $MAX_TEXTO letras."

@@ -1525,7 +1525,7 @@ class RestauranteWhatsAppTest {
     fun `erasing ends the invitation of the refused pix and nothing of it stays in the conversation`() = runBlocking<Unit> {
         seedCasaDaPraca()
         reachSummary(); assertEquals(SendResult.Sent, say("1")); val primeiro = allOrders().single().order
-        now += 60_000L; db.orders().insertOrder(requireNotNull(db.orders().newestOrderForClient("c-lucas")).copy(id = "o50", orderNumber = 50, createdAt = now))
+        now += 60_000L; db.orders().insertOrder(requireNotNull(db.orders().newestOrderForClient("c-lucas")).copy(id = "o50", orderNumber = 50, createdAt = now, observacao = "sou alérgica a camarão"))
         assertTrue(OrderStore(db).moveStatus(primeiro.id, OrderStatus.CANCELLED, now) is StatusChangeResult.Moved)
         assertEquals(SendResult.Sent, say("meu pedido")); assertTrue(fake.sent.last().second, TextosDaCasa.PIX_A_DEVOLVER in fake.sent.last().second)
         assertEquals(SendResult.Sent, say("apagar")); assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("*Apagar seus dados?*"))
@@ -1533,6 +1533,20 @@ class RestauranteWhatsAppTest {
         assertTrue(apagou, apagou.startsWith("Apagamos seu nome")); assertFalse(apagou, "#1 " in apagou || "pix@" in apagou || TextosDaCasa.PIX_A_DEVOLVER in apagou); assertFalse(isWaitingForStoreNow(db, chat))
         now += 60_000L; avisos.clear(); assertEquals(SendResult.Sent, say("sim")); assertFalse("não há mais convite", isWaitingForStoreNow(db, chat))
         naoFalaDePedidoNenhum(1, 50)
+        // Pedindo de novo, não há último pedido a repetir, nem a observação dele.
+        val ate = fake.sent.size; var repetiu = false; bindings.resume(chat, now); say("0")
+        repeat(11) {
+            now += 60_000L; val tela = fake.sent.last().second
+            say(when {
+                "*Qual é o seu nome?*" in tela -> "Lucas"
+                "ponto de referência?" in tela -> "Rua das Flores, 120"
+                "2 Repetir o último" in tela && !repetiu -> { repetiu = true; "2" }
+                else -> "1"
+            })
+        }
+        assertTrue("tentou repetir", repetiu)
+        val depois = fake.sent.drop(ate).map { it.second }; assertTrue("chegou ao resumo: $depois", depois.any { "*Confira seu pedido*" in it })
+        for (fala in depois) assertFalse(fala, "camarão" in fala || "última vez" in fala || "último pedido, " in fala)
     }
 
     /** Os pedidos do João, um aberto e um recusado no Pix, estavam com o Lucas por engano. Quando voltam, a conversa do Lucas não sabe mais deles. */

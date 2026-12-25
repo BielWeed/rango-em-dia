@@ -9,7 +9,7 @@ import org.junit.Test
 class RepetirTrazORecadoTest {
     private val aviso = "Trouxe também a observação do último pedido. Se mudou, mande *2* para completar ou apagar."
     private val mantive = "Mantive a observação que você já tinha escrito. Se mudou, mande *2* para completar ou apagar."
-    private val cortou = "Trouxe também a observação do último pedido, mas não coube tudo. Confira e, se faltar algo, mande *2* para corrigir."
+    private val cortou = "Trouxe também a observação do último pedido, mas não coube tudo. Confira e, se faltar algo, mande *2* para apagar e escrever de novo."
     private val camarao = "sou alérgica a camarão, tocar no 12"
     /** O robô não reconhece esta como saúde, e é por isso que a observação vem inteira. */
     private val empolado = "Meu filho fica todo empolado com amendoim"
@@ -86,6 +86,16 @@ class RepetirTrazORecadoTest {
         }
         // Já veio cortado do pedido passado, e agora coube: nada se perdeu desta vez.
         assertTrue(noResumoCom("tenho alergia; amendoim $ALERGIA_INCOMPLETA", "sem talher").texto.startsWith(aviso))
+    }
+
+    /** Depois do corte a observação está cheia: o caminho que o aviso ensina tem de chegar ao fim. */
+    @Test fun depoisDoCorteOAvisoEnsinaUmCaminhoQueFunciona() {
+        val antigo = "tenho alergia a amendoim; " + (1..25).joinToString("; ") { "recado bem antigo $it" }; val nova = "tenho alergia a amendoim e a camarão; sem talher"
+        val c = noResumoCom(antigo, (1..12).joinToString("; ") { "recado de agora $it" }); assertTrue(c.texto, c.texto.startsWith("$cortou\n\n")); val cheia = c.p.observacao
+        c.diz("2").diz(nova); assertTrue("acrescentar não cabe", TelasDoFechamento.TEXTO_LONGO in c.avisos); assertEquals(cheia, c.p.observacao)
+        assertTrue(c.texto, "Para apagar, mande 1." in c.texto); c.diz("1"); assertEquals(Parte.RESUMO, c.parte); assertEquals("", c.p.observacao)
+        c.diz("2").diz(nova); assertEquals(Parte.RESUMO, c.parte); assertEquals(nova, c.p.observacao)
+        assertTrue(c.texto, "\nObservação: $nova\n" in c.texto); assertFalse(c.texto, "não coube tudo" in c.texto); assertEquals(nova, c.diz("1").fechado.observacao)
     }
 
     /** O envio corta em 4.000 letras: o que sobra para as linhas é o que o aviso, o endereço e a observação deixam. */
