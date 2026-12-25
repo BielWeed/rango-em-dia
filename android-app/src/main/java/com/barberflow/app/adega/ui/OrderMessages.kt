@@ -6,6 +6,7 @@ import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Temperature
 import com.barberflow.app.adega.domain.formasDivididas
+import com.barberflow.app.cardapio.Estilo
 import com.barberflow.app.cardapio.faixa
 import com.barberflow.app.cardapio.hora
 import com.barberflow.app.cardapio.preparoDaLinha
@@ -161,12 +162,12 @@ internal object OrderMessages {
     }
 
     /** "Avisar cliente" logo depois de aceitar: o robô prometeu que a casa ia conferir e avisar. Hora que já passou não se promete: pede desculpa. */
-    fun customerAcceptedText(order: OrderWithItems, zone: ZoneId, now: Long): String {
+    fun customerAcceptedText(order: OrderWithItems, zone: ZoneId, now: Long, withEmojis: Boolean = true): String {
         val o = order.order
         val nome = firstNameOf(o.customerNameSnapshot).let { if (it.isEmpty()) "" else ", $it" }
-        if (o.previsaoAte != null && now > o.previsaoAte) return "*Seu pedido #${o.orderNumber} está em preparo$nome.*\nPassou da hora prevista. Desculpe a demora."
-        val previsao = o.previsaoAte?.takeIf { it > now }?.let { "\n${if (o.isPickup) "Pronto" else "Entrega"} ${faixa(o.previsaoDe?.let(Instant::ofEpochMilli), Instant.ofEpochMilli(it), zone)}." }.orEmpty()
-        return "*Seu pedido #${o.orderNumber} foi aceito$nome!*\nJá está em preparo.$previsao"
+        if (o.previsaoAte != null && now > o.previsaoAte) return "*Seu pedido #${o.orderNumber} está em preparo$nome.*\n\nPassou da hora prevista. Desculpe a demora."
+        val previsao = o.previsaoAte?.takeIf { it > now }?.let { "\n${if (withEmojis) "${Estilo.HORA} " else ""}${if (o.isPickup) "Pronto" else "Entrega"} ${faixa(o.previsaoDe?.let(Instant::ofEpochMilli), Instant.ofEpochMilli(it), zone)}." }.orEmpty()
+        return "${if (withEmojis) "${Estilo.CERTO} " else ""}*Seu pedido #${o.orderNumber} foi aceito$nome!*\n\nJá está em preparo.$previsao"
     }
 
     /** Monta a mensagem de "Avisar cliente" (saiu para entrega, `roteiro-conversa.md` §5). */
@@ -175,7 +176,7 @@ internal object OrderMessages {
         val firstName = firstNameOf(o.customerNameSnapshot)
         val namePart = if (firstName.isNotEmpty()) ", $firstName" else ""
         val header = if (o.isPickup) {
-            "*Seu pedido #${o.orderNumber} está pronto para retirar$namePart!*"
+            "${if (withEmojis) "${Estilo.CERTO} " else ""}*Seu pedido #${o.orderNumber} está pronto para retirar$namePart!*"
         } else if (withEmojis) {
             "🛵 *Seu pedido #${o.orderNumber} saiu para entrega$namePart!*"
         } else {
@@ -193,8 +194,9 @@ internal object OrderMessages {
         val bottleWord = if (bottleQty == 1) "casco" else "cascos"
 
         val details = buildList {
-            if (o.isPickup) plain(enderecoDaCasa).takeIf { it.isNotEmpty() }?.let { add("*Retire em:* $it") }
-            add("*Total:* ${AdegaMoney.format(o.totalCents)} ($paymentShort)")
+            if (o.isPickup) plain(enderecoDaCasa).takeIf { it.isNotEmpty() }?.let { add("${if (withEmojis) "${Estilo.LUGAR} " else ""}*Retire em:* $it") }
+            val comoPaga = if (!dividido && o.paymentMethod == PaymentMethod.CASH) Estilo.DINHEIRO else Estilo.PAGAR
+            add("${if (withEmojis) "$comoPaga " else ""}*Total:* ${AdegaMoney.format(o.totalCents)} ($paymentShort)")
             val changeFor = o.cashChangeForCents
             val changeDue = o.changeDueCents
             if (!dividido && !o.isPickup && o.paymentMethod == PaymentMethod.CASH && changeFor != null && changeDue != null) {

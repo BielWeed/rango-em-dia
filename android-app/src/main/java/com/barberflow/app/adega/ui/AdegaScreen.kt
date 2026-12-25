@@ -338,7 +338,7 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     )
                 }
             }
-            if (enabled) "Avisos com emojis." else "Avisos sem emojis."
+            if (enabled) "Mensagens com emojis." else "Mensagens sem emojis."
         }
     }
 
@@ -585,10 +585,10 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     )
                     RowDivider()
                     SettingsSwitchRow(
-                        title = "Emojis nos avisos do pedido",
+                        title = "Emojis nas mensagens",
                         checked = emojisEnabled,
                         enabled = enabled,
-                        ajuda = "Vale para o recado do entregador e os avisos que você manda. A conversa do robô não usa emojis.",
+                        ajuda = "Vale para a conversa do robô, os avisos que você manda ao cliente e o recado do entregador. Assunto sério sai sempre sem emoji.",
                         onCheckedChange = { checked -> saveEmojisEnabled(checked) },
                     )
                     RowDivider()

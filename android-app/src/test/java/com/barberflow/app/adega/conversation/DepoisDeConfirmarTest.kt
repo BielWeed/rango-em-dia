@@ -133,7 +133,7 @@ class DepoisDeConfirmarTest {
     @Test fun aSituacaoComOutroAssuntoRespondeEAvisa() {
         for (lugar in lugares) for (fala in listOf("já paguei, o número é 120 e não 12", "já saiu? é apto 32", "já saiu? se der, manda mais uma coca")) {
             val r = diz(fala, lugar)
-            assertTrue("$lugar $fala: ${r.fala}", r.fala.startsWith("*Pedido #14*\n") && "Avisei a casa, e alguém vai responder por aqui." in r.fala && r.chamou)
+            assertTrue("$lugar $fala: ${r.fala}", r.fala.startsWith("📦 *Pedido #14*\n") && "Avisei a casa, e alguém vai responder por aqui." in r.fala && r.chamou)
         }
     }
 
@@ -167,7 +167,7 @@ class DepoisDeConfirmarTest {
     /** O valor do Pix vem com a chave sozinha na linha. Sem certeza de qual é o pedido, quem responde é a casa. */
     @Test fun quemPerguntaOValorDoPixRecebeAChaveEOValor() {
         val pix = pedido(Casa(), pagamento = PaymentMethod.PIX).copy(subtotalCents = 3_000, totalCents = 3_500)
-        val texto = "*Pix do pedido #14*\npix@cantinadavila.exemplo\nCantina da Vila, R$ 35,00\nSe você já pagou, não precisa pagar de novo.\nMande o comprovante nesta conversa."
+        val texto = "💳 *Pix do pedido #14*\n\npix@cantinadavila.exemplo\n\nCantina da Vila, R$ 35,00\nSe você já pagou, não precisa pagar de novo.\nMande o comprovante nesta conversa."
         for (lugar in lugares) for (fala in listOf("qual o valor do pix?", "quanto é o pix?", "quanto deu?", "qual o valor que tenho que pagar", "me fala o valor do pix")) {
             val r = diz(fala, lugar, abertos = listOf(pix)); assertEquals("$lugar $fala", texto, r.fala); assertFalse(r.chamou); assertEquals("a conversa fica onde estava", lugar, r.next.step)
         }
@@ -200,11 +200,11 @@ class DepoisDeConfirmarTest {
         for ((nome, casa) in casas) for (lugar in lugares) for (estado in estados) for (fala in soPagou + pagouEMais) {
             val r = diz(fala, lugar, casa, listOf(pedido(casa, estado, PaymentMethod.PIX)))
             // Só isso, e a conversa segue onde estava. Com mais alguma coisa, uma pessoa lê.
-            val certo = r.fala.startsWith("*Pedido #14*\n") &&
+            val certo = r.fala.startsWith("📦 *Pedido #14*\n") &&
                 if (fala in soPagou) r.avisouDoPix && r.next.step == lugar && r.fala.endsWith("\n\nAvisei a casa para conferir o Pix do pedido #14.") else r.chamou && "Avisei a casa, e alguém vai responder por aqui." in r.fala
             // "Recebido" logo depois de "já fiz o Pix" se lê como "Pix recebido".
             val promete = Regex("caiu|confirmad|pagamento|recebemos|recebid").containsMatchIn(r.fala.lowercase())
-            val novo = estado != OrderStatus.NEW || r.fala.startsWith("*Pedido #14*\n$COM_A_CASA\n")
+            val novo = estado != OrderStatus.NEW || r.fala.startsWith("📦 *Pedido #14*\n$COM_A_CASA\n")
             if (!certo || promete || !novo) erradas += "$fala [$nome $lugar $estado] ${r.fala.take(60)}"
         }
         assertTrue("${erradas.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
@@ -265,7 +265,7 @@ class DepoisDeConfirmarTest {
         }
         for (forma in listOf(PaymentMethod.CASH, PaymentMethod.CARD)) for (lugar in lugares) for (estado in estados) for (fala in listOf("já paguei", "paguei", "paguei agora", "tá pago", "segue o comprovante", "já paguei, vai demorar?")) {
             val r = diz(fala, lugar, abertos = listOf(pedido(Casa(), estado, forma)))
-            assertTrue("$forma $lugar $estado $fala: ${r.fala}", !r.chamou && r.fala.startsWith("*Pedido #14*\n") || lugar == OrderStep.MAIN_MENU && !r.chamou && "*Pedido #14*" in r.fala)
+            assertTrue("$forma $lugar $estado $fala: ${r.fala}", !r.chamou && r.fala.startsWith("📦 *Pedido #14*\n") || lugar == OrderStep.MAIN_MENU && !r.chamou && "*Pedido #14*" in r.fala)
         }
     }
 

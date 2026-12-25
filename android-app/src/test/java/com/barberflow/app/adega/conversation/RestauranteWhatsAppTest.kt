@@ -26,6 +26,7 @@ import com.barberflow.app.adega.ui.pedidosComRecadoSemResposta
 import com.barberflow.app.cardapio.Cardapio
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.Categoria
+import com.barberflow.app.cardapio.Estilo
 import com.barberflow.app.cardapio.Item
 import com.barberflow.app.cardapio.MAX_TEXTO
 import com.barberflow.app.cardapio.Pagamento
@@ -275,7 +276,7 @@ class RestauranteWhatsAppTest {
         seedCasaDaPraca(precoFeijoadaCents = 3_500L, taxaCentroCents = 500L)
 
         assertEquals(SendResult.Sent, say("Oi"))
-        assertTrue(fake.sent.last().second.contains("Olá, Lucas!"))
+        assertTrue(fake.sent.last().second.contains("👋 Olá, *Lucas*!"))
 
         assertEquals(SendResult.Sent, say("1"))
         val itensTexto = fake.sent.last().second
@@ -290,7 +291,7 @@ class RestauranteWhatsAppTest {
         }
 
         val confirmReply = fake.sent.last().second
-        assertTrue("Confirmação do restaurante: $confirmReply", confirmReply.contains("*Recebemos seu pedido #1.*"))
+        assertTrue("Confirmação do restaurante: $confirmReply", confirmReply.contains("✅ *Recebemos seu pedido #1.*"))
         assertTrue("Total com entrega: $confirmReply", confirmReply.contains("R$ 40,00"))
         val order = allOrders().single()
         assertEquals(1, order.order.orderNumber)
@@ -311,7 +312,7 @@ class RestauranteWhatsAppTest {
 
         assertEquals(SendResult.Sent, say("Oi"))
         val closedReply = fake.sent.last().second
-        assertTrue("Sem cardápio da casa deve avisar que está fechada: $closedReply", closedReply.startsWith("Estamos fechados agora."))
+        assertTrue("Sem cardápio da casa deve avisar que está fechada: $closedReply", closedReply.startsWith("🕐 Estamos fechados agora."))
         assertFalse("Não pode abrir menu de pedidos: $closedReply", closedReply.contains("Fazer pedido"))
 
         // Tentar pedir ("1") continua sem vender nada e sem gravar pedido (e respeita janela de silêncio).
@@ -327,7 +328,7 @@ class RestauranteWhatsAppTest {
 
         assertEquals(SendResult.Sent, say("Oi"))
         val closedReply = fake.sent.last().second
-        assertTrue("Cardápio estragado deve responder como casa fechada: $closedReply", closedReply.startsWith("Estamos fechados agora."))
+        assertTrue("Cardápio estragado deve responder como casa fechada: $closedReply", closedReply.startsWith("🕐 Estamos fechados agora."))
         assertNull(say("1"))
         assertEquals("{estragado", db.restaurante().casa()?.cardapioJson)
         assertTrue("Nenhum pedido pode ser gravado com cardápio estragado", allOrders().isEmpty())
@@ -356,7 +357,7 @@ class RestauranteWhatsAppTest {
 
         assertEquals(SendResult.Sent, say("1"))
         val reply = fake.sent.last().second
-        assertTrue("Deve avisar casa fechada ao tentar confirmar: $reply", reply.startsWith("Estamos fechados agora."))
+        assertTrue("Deve avisar casa fechada ao tentar confirmar: $reply", reply.startsWith("🕐 Estamos fechados agora."))
         assertEquals("{quebrado", db.restaurante().casa()?.cardapioJson)
         assertTrue("Nenhum pedido pode ser gravado", allOrders().isEmpty())
     }
@@ -378,7 +379,7 @@ class RestauranteWhatsAppTest {
 
         // 30 minutos depois (dentro das 2 horas): "0" volta ao menu e "1" mostra o carrinho guardado.
         assertEquals(SendResult.Sent, say("0", stepMs = 30 * 60_000L))
-        assertTrue(fake.sent.last().second.contains("1 Fazer pedido"))
+        assertTrue(fake.sent.last().second.contains("*1*  🍽️ Fazer pedido"))
         assertEquals(SendResult.Sent, say("1"))
         val cartReply = fake.sent.last().second
         assertTrue("Carrinho guardado deve reaparecer dentro das 2 horas: $cartReply", cartReply.contains("Feijoada completa"))
@@ -388,11 +389,11 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, say("Falar com a casa"))
         assertEquals("HANDOFF", db.dao().conversation(chat)?.step)
         assertEquals(SendResult.Sent, say("0", stepMs = 121 * 60_000L))
-        assertTrue(fake.sent.last().second.contains("1 Fazer pedido"))
+        assertTrue(fake.sent.last().second.contains("*1*  🍽️ Fazer pedido"))
         assertEquals(SendResult.Sent, say("1"))
         val freshReply = fake.sent.last().second
         assertFalse("Depois de 2 horas o carrinho não pode voltar: $freshReply", freshReply.contains("Subtotal"))
-        assertTrue("Deve recomeçar mostrando o cardápio: $freshReply", freshReply.contains("1 Feijoada completa"))
+        assertTrue("Deve recomeçar mostrando o cardápio: $freshReply", freshReply.contains("*1*  Feijoada completa"))
     }
 
     @Test
@@ -431,7 +432,7 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, say("1", conversationId = otherChat, label = "Maria"))
         val expiredReply = fake.sent.last().second
         assertFalse("Passou de 2h desde o HANDOFF: devolver em 1h30 não esticou o prazo: $expiredReply", expiredReply.contains("Subtotal"))
-        assertTrue(expiredReply.contains("1 Feijoada completa"))
+        assertTrue(expiredReply.contains("*1*  Feijoada completa"))
     }
 
     @Test
@@ -531,7 +532,7 @@ class RestauranteWhatsAppTest {
 
         val newReplies = fake.sent.drop(sentBefore).map { it.second }
         assertEquals("Confirmação e resposta da localização devem sair na ordem", 2, newReplies.size)
-        assertTrue(newReplies[0].contains("*Recebemos seu pedido #1.*"))
+        assertTrue(newReplies[0].contains("✅ *Recebemos seu pedido #1.*"))
         assertTrue(newReplies[1].contains("#1") && newReplies[1].contains("A casa vai ver"))
         assertEquals(AttentionReason.MEDIA.name, bindings.get(chat)?.attentionReason)
         assertEquals(1, allOrders().size)
@@ -640,7 +641,7 @@ class RestauranteWhatsAppTest {
         )
         assertEquals(SendResult.Sent, r1)
         assertEquals("Resposta intermediária do menu é substituída pela do cardápio", 1, fake.sent.size)
-        assertTrue(fake.sent.single().second.contains("1 Feijoada completa"))
+        assertTrue(fake.sent.single().second.contains("*1*  Feijoada completa"))
 
         // Escolhe Feijoada (1) e fecha (1) -> Parte.RECEBER (Entregar / Retirar na casa).
         assertEquals(SendResult.Sent, say("1"))
@@ -661,7 +662,7 @@ class RestauranteWhatsAppTest {
         val semBairro = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
         assertEquals(Recebimento.ENTREGA, semBairro.recebimento)
         assertEquals(Parte.BAIRRO, semBairro.parte)
-        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("1 Centro"))
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("*1*  Centro"))
         assertEquals(SendResult.Sent, say("1"))
         val pedido = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
         assertEquals("centro", pedido.bairroId)
@@ -692,7 +693,7 @@ class RestauranteWhatsAppTest {
             now += 3_000L
             processor().process(batch(event("1", time = now - 400L), event(repetido, time = now), conversationId = conversa, label = nome))
             assertEquals("\"1\" e \"$repetido\"", antes + 1, fake.sent.size)
-            assertTrue(fake.sent.last().second, fake.sent.last().second.contains("*Recebemos seu pedido #${i + 1}.*"))
+            assertTrue(fake.sent.last().second, fake.sent.last().second.contains("✅ *Recebemos seu pedido #${i + 1}.*"))
             assertEquals(i + 1, allOrders().size)
         }
     }
@@ -740,7 +741,7 @@ class RestauranteWhatsAppTest {
         )
         assertEquals(SendResult.Sent, secondConfirm)
         assertEquals("Deve entregar apenas a confirmação pendente, sem abrir menu nem segundo pedido", sentBeforeB + 1, fake.sent.size)
-        assertTrue(fake.sent.last().second.contains("*Recebemos seu pedido #2.*"))
+        assertTrue(fake.sent.last().second.contains("✅ *Recebemos seu pedido #2.*"))
         assertEquals("SENT", db.dao().outboxMessage("reply:c2-b1")?.state)
         assertNull(db.dao().outboxMessage("reply:c2-b2"))
         assertEquals(2, allOrders().size)
@@ -768,7 +769,7 @@ class RestauranteWhatsAppTest {
             ),
         )
         assertTrue("Resumo ainda não tinha saído: nenhum pedido pode nascer", allOrders().isEmpty())
-        assertTrue(fake.sent.last().second.contains("*Confira seu pedido*"))
+        assertTrue(fake.sent.last().second.contains("📋 *Confira seu pedido*"))
         assertEquals(Parte.RESUMO, RoomOrderSessionStore(db).load(chat)?.state?.pedido?.parte)
     }
 
@@ -801,7 +802,7 @@ class RestauranteWhatsAppTest {
         // 2º "1": agora sim, cliente viu o preço novo -> grava com o preço do banco.
         assertEquals(SendResult.Sent, say("1"))
         val confirmReply = fake.sent.last().second
-        assertTrue(confirmReply.contains("*Recebemos seu pedido #1.*"))
+        assertTrue(confirmReply.contains("✅ *Recebemos seu pedido #1.*"))
         assertTrue(confirmReply.contains("R$ 47,00"))
 
         val saved = allOrders().single()
@@ -852,7 +853,7 @@ class RestauranteWhatsAppTest {
         assertHouseCalled("esqueci de falar, é sem cebola")
         assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("Avisei a casa para ler sua mensagem sobre o pedido #1."))
         assertEquals(SendResult.Sent, say("0"))
-        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("1 Fazer pedido"))
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("*1*  🍽️ Fazer pedido"))
     }
 
     @Test
@@ -908,7 +909,7 @@ class RestauranteWhatsAppTest {
         assertTrue("o aviso de quem espera sai da bandeja", avisos.any { it is OwnerNotice.LeftWaiting })
         assertTrue("a casa acabou de responder", avisos.none { it is OwnerNotice.PrecisaOlhar })
         assertEquals(SendResult.Sent, say("0"))
-        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("1 Fazer pedido"))
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("*1*  Fazer pedido"))
     }
 
     @Test
@@ -917,7 +918,7 @@ class RestauranteWhatsAppTest {
         val recado = casaRecusa()
         now += 5_000L
         assertEquals(SendResult.Sent, processor().process(batch(recado, event("0"))))
-        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("1 Fazer pedido"))
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("*1*  Fazer pedido"))
     }
 
     @Test
@@ -1056,7 +1057,7 @@ class RestauranteWhatsAppTest {
         assertFalse(isWaitingForStoreNow(db, chat)); assertFalse(requireNotNull(bindings.get(chat)).paused)
         assertTrue(avisos.any { it is OwnerNotice.LeftWaiting })
         assertEquals(SendResult.Sent, say("0"))
-        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("1 Fazer pedido"))
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("*1*  Fazer pedido"))
     }
 
     /** A espera acaba com o recado: o que a casa ainda não leu precisa de aviso próprio. */
@@ -1312,7 +1313,7 @@ class RestauranteWhatsAppTest {
         assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("Não consegui entender. Já avisei a casa"))
         assertTrue("a casa foi chamada", avisos.last() is OwnerNotice.StoreRequested)
         assertEquals("quem errou três vezes volta com o 0", SendResult.Sent, say("0", otherChat, "Bia"))
-        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("1 Fazer pedido"))
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("*1*  🍽️ Fazer pedido"))
         assertEquals("depois do 0, um erro não cala o robô", SendResult.Sent, say("abacate", otherChat, "Bia"))
     }
 
@@ -1345,7 +1346,7 @@ class RestauranteWhatsAppTest {
         now += 3 * 60 * 60_000L
         assertEquals(SendResult.Sent, say("oi"))
         assertFalse(isWaitingForStoreNow(db, chat))
-        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("1 Fazer pedido"))
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("*1*  🍽️ Fazer pedido"))
     }
 
     /** A cópia restaurada liga o robô de novo: o que já estava na bandeja antes disso ele não responde, e a espera não pode sumir calada. */
@@ -1421,9 +1422,9 @@ class RestauranteWhatsAppTest {
         }
         doisBaloes("vocês entregam no Centro?", "entrega")
         assertTrue(fake.sent.last().second, fake.sent.last().second.contains("Entregamos em Centro"))
-        assertTrue("o menu vai junto", fake.sent.last().second.contains("1 Fazer pedido"))
+        assertTrue("o menu vai junto", fake.sent.last().second.contains("*1*  🍽️ Fazer pedido"))
         doisBaloes("tudo bem?", "nada")
-        assertTrue("sem assunto, só o menu", fake.sent.last().second.contains("1 Fazer pedido"))
+        assertTrue("sem assunto, só o menu", fake.sent.last().second.contains("*1*  🍽️ Fazer pedido"))
         doisBaloes("quero fazer um pedido", "pedir")
         assertTrue(fake.sent.last().second, fake.sent.last().second.contains("Feijoada completa"))
         doisBaloes("cadê meu pix de volta?", "pix")
@@ -1452,7 +1453,7 @@ class RestauranteWhatsAppTest {
         }
         baloes("boa noite", "entregam no Centro?")
         val fala = fake.sent.last().second
-        assertTrue(fala, fala.startsWith("Olá! Aqui é o atendimento automático")); assertTrue(fala, "Entregamos em Centro" in fala)
+        assertTrue(fala, fala.startsWith("👋 *Olá! Que bom ter você aqui.*\nEste é o atendimento automático")); assertTrue(fala, "Entregamos em Centro" in fala)
         assertTrue("as boas-vindas não perdem o aviso dos dados", "Para apagar, use o número 5" in fala); assertTrue(fala, fala.endsWith("*Qual é o seu nome?*"))
         assertEquals("uma mensagem só", 1, fake.sent.size)
     }
@@ -1523,7 +1524,7 @@ class RestauranteWhatsAppTest {
         val doJoao = db.orders().order("p-joao"); joaoPassaParaOLucas(); assertEquals("c-lucas", db.orders().order("p-joao")?.clientId)
         assertEquals(SendResult.Sent, say("apagar"))
         assertEquals(
-            "*Apagar seus dados?*\nVamos apagar seu nome, telefone e endereço do cadastro desta conversa. Os pedidos ficam no histórico da casa sem o seu nome.\n1 Sim, apagar\n2 Não\n0 Menu principal",
+            "*Apagar seus dados?*\n\nVamos apagar seu nome, telefone e endereço do cadastro desta conversa. Os pedidos ficam no histórico da casa sem o seu nome.\n\n*1*  Sim, apagar\n*2*  Não\n\n*0*  Menu principal",
             fake.sent.last().second,
         )
         val antes = fake.sent.size; assertEquals(SendResult.Sent, say("1")); assertEquals(antes + 1, fake.sent.size)
@@ -1565,12 +1566,12 @@ class RestauranteWhatsAppTest {
             say(when {
                 "*Qual é o seu nome?*" in tela -> "Lucas"
                 "ponto de referência?" in tela -> "Rua das Flores, 120"
-                "2 Repetir o último" in tela && !repetiu -> { repetiu = true; "2" }
+                "*2*  🔁 Repetir o último" in tela && !repetiu -> { repetiu = true; "2" }
                 else -> "1"
             })
         }
         assertTrue("tentou repetir", repetiu)
-        val depois = fake.sent.drop(ate).map { it.second }; assertTrue("chegou ao resumo: $depois", depois.any { "*Confira seu pedido*" in it })
+        val depois = fake.sent.drop(ate).map { it.second }; assertTrue("chegou ao resumo: $depois", depois.any { "📋 *Confira seu pedido*" in it })
         for (fala in depois) assertFalse(fala, "camarão" in fala || "última vez" in fala || "último pedido, " in fala)
     }
 
@@ -1828,7 +1829,7 @@ class RestauranteWhatsAppTest {
             now += 60_000L
             processor().process(batch(event(dito, time = now - 300L), event(dito, time = now), conversationId = conversa, label = "Cliente $i"))
             assertEquals(dito, i + 1, allOrders().size); assertFalse("$dito chamou a casa", isWaitingForStoreNow(db, conversa))
-            assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("*Recebemos seu pedido"))
+            assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("✅ *Recebemos seu pedido"))
             // Depois de a confirmação sair, o "sim" que sobrou também não vira recado.
             say("sim", conversationId = conversa, label = "Cliente $i"); assertFalse("$dito e sim", isWaitingForStoreNow(db, conversa))
         }
@@ -1855,7 +1856,7 @@ class RestauranteWhatsAppTest {
         val ms = (System.nanoTime() - inicio) / 1_000_000
         assertTrue("levou $ms ms", ms < 2_000)
         assertEquals(otherChat, fake.sent.last().first)
-        assertTrue(fake.sent.last().second, "Olá, Maria!" in fake.sent.last().second)
+        assertTrue(fake.sent.last().second, "👋 Olá, *Maria*!" in fake.sent.last().second)
     }
 
     @Test
@@ -2146,7 +2147,7 @@ class RestauranteWhatsAppTest {
     fun `with a pix order open the key goes alone and the conversation stays where it was`() = runBlocking<Unit> {
         seedCasaDaPraca()
         reachSummary(); assertEquals(SendResult.Sent, say("1"))
-        assertTrue(fake.sent.last().second, "\npix@bistrodapraca.exemplo\nPara copiar só a chave, mande *chave*.\n" in fake.sent.last().second)
+        assertTrue(fake.sent.last().second, "\npix@bistrodapraca.exemplo\n\nPara copiar só a chave, mande *chave*.\n" in fake.sent.last().second)
         assertEquals(SendResult.Sent, say("chave")); assertEquals("pix@bistrodapraca.exemplo", fake.sent.last().second)
         // O WhatsApp devolve a mensagem do próprio robô: a chave sozinha não pode parecer a casa falando.
         now += 1_000L; processor().process(batch(event("pix@bistrodapraca.exemplo", time = now, own = true)))
@@ -2177,9 +2178,9 @@ class RestauranteWhatsAppTest {
         assertTrue(resposta, resposta.startsWith("A chave deste pedido novo vai na próxima mensagem, assim que você confirmar. Para a chave do pedido #1, mande 0 e depois *chave*.\n")); assertFalse(resposta, "pix@" in resposta); assertEquals(Parte.RESUMO, pedido().parte)
         // "0" e logo "chave": o menu que não saiu vai com ela, e o "1" continua o pedido guardado.
         baloes("0", "chave"); val noMenu = fake.sent.last().second
-        assertTrue(noMenu, noMenu.startsWith("*Chave Pix do pedido #1:* pix@bistrodapraca.exemplo\nO pedido que você estava montando ainda não foi enviado.\n\n")); assertTrue(noMenu, "\n1 Fazer pedido\n" in noMenu)
+        assertTrue(noMenu, noMenu.startsWith("💳 *Chave Pix do pedido #1:*\n\npix@bistrodapraca.exemplo\n\nO pedido que você estava montando ainda não foi enviado.\n\n")); assertTrue(noMenu, "\n*1*  🍽️ Fazer pedido\n" in noMenu)
         // A resposta que estava na fila com o menu não se perde atrás da chave.
-        baloes("aceita cartão?", "chave"); val asDuas = fake.sent.last().second; assertTrue(asDuas, asDuas.startsWith("Aceitamos ")); assertTrue(asDuas, "\n*Chave Pix do pedido #1:* pix@bistrodapraca.exemplo\n" in asDuas)
+        baloes("aceita cartão?", "chave"); val asDuas = fake.sent.last().second; assertTrue(asDuas, asDuas.startsWith("💳 Aceitamos ")); assertTrue(asDuas, "\n💳 *Chave Pix do pedido #1:*\n\npix@bistrodapraca.exemplo\n" in asDuas)
         assertEquals(SendResult.Sent, say("1")); assertTrue(fake.sent.last().second, "Feijoada completa" in fake.sent.last().second); assertEquals(1, pedido().montagem.carrinho.size)
         assertEquals(SendResult.Sent, say("1")); assertEquals(fake.sent.last().second, Parte.RESUMO, pedido().parte)
         assertEquals(SendResult.Sent, say("1")); assertTrue(fake.sent.last().second, "\npix@bistrodapraca.exemplo\n" in fake.sent.last().second); assertEquals(3, allOrders().size)
@@ -2197,7 +2198,7 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, say("chave")); val noResumo = fake.sent.last().second
         assertTrue(noResumo, "Para a chave do pedido #1, mande 0 e depois *chave*." in noResumo); assertFalse(noResumo, "bistrodapraca.exemplo" in noResumo); assertFalse(noResumo, "mensagem de confirmação" in noResumo)
         assertEquals(SendResult.Sent, say("0")); assertEquals(SendResult.Sent, say("chave")); val noMenu = fake.sent.last().second
-        assertTrue(noMenu, noMenu.startsWith("*Chave Pix do pedido #1:* nova@bistrodapraca.exemplo\n")); assertFalse(noMenu, "pix@" in noMenu)
+        assertTrue(noMenu, noMenu.startsWith("💳 *Chave Pix do pedido #1:*\n\nnova@bistrodapraca.exemplo\n")); assertFalse(noMenu, "pix@" in noMenu)
         assertEquals("o carrinho continua guardado", 1, pedido().montagem.carrinho.size); assertEquals(Pagamento.PIX, pedido().pagamento)
     }
 
@@ -2445,7 +2446,7 @@ class RestauranteWhatsAppTest {
             assertEquals(fala, SendResult.Sent, say(fala)); val r = fake.sent.last().second
             assertTrue("$fala: $r", vale in r && traz in r); assertFalse("$fala: $r", "Aceitamos" in r)
         }
-        conta("Aceita VR?", "1 Fazer pedido"); conta("aceita cartão alelo?", "1 Fazer pedido")
+        conta("Aceita VR?", "*1*  🍽️ Fazer pedido"); conta("aceita cartão alelo?", "*1*  🍽️ Fazer pedido")
         assertEquals(SendResult.Sent, say("aceita cartão?")); assertTrue(fake.sent.last().second, "Aceitamos Pix, cartão e dinheiro." in fake.sent.last().second && vale !in fake.sent.last().second)
         assertEquals(SendResult.Sent, say("1")); conta("aceita va?", "Feijoada completa")
         assertEquals(SendResult.Sent, say("1")); val carrinho = pedido().montagem.carrinho
@@ -2575,7 +2576,7 @@ class RestauranteWhatsAppTest {
         val antes = fake.sent.size; now += 35 * 60_000L
         processor().process(batch(event("1", id = "tarde-a", time = now - 300L), event("aceita cartão?", id = "tarde-b", time = now)))
         assertEquals(1, fake.sent.size - antes); val r = fake.sent.last().second
-        assertTrue(r, r.startsWith(aindaNao) && "Aceitamos Pix, cartão e dinheiro." in r && "*Confira seu pedido*" in r); assertTrue(allOrders().isEmpty())
+        assertTrue(r, r.startsWith(aindaNao) && "Aceitamos Pix, cartão e dinheiro." in r && "📋 *Confira seu pedido*" in r); assertTrue(allOrders().isEmpty())
         assertEquals(SendResult.Sent, say("1")); assertEquals(1, allOrders().size)
     }
 
@@ -2585,7 +2586,7 @@ class RestauranteWhatsAppTest {
         seedCasaDaPraca(); reachSummary()
         now += 35 * 60_000L
         processor().process(batch(event("1", id = "desiste-a", time = now - 600L), event("aceita cartão?", id = "desiste-b", time = now - 300L), event("cancelar", id = "desiste-c", time = now)))
-        val r = fake.sent.last().second; assertTrue(r, "1 Fazer pedido" in r); assertFalse(r, aindaNao in r); assertTrue(allOrders().isEmpty())
+        val r = fake.sent.last().second; assertTrue(r, "*1*  Fazer pedido" in r); assertFalse(r, aindaNao in r); assertTrue(allOrders().isEmpty())
     }
 
     /** "1" e logo "1": o segundo não responde ao resumo novo, que ainda nem saiu. E ninguém recebe a frase duas vezes. */
@@ -2833,7 +2834,7 @@ class RestauranteWhatsAppTest {
 
         // Dentro das 4h, "oi", "quero pedir" e número continuam funcionando normalmente.
         assertEquals(SendResult.Sent, say("oi"))
-        assertTrue(fake.sent.last().second, "1 Fazer pedido" in fake.sent.last().second)
+        assertTrue(fake.sent.last().second, "*1*  🍽️ Fazer pedido" in fake.sent.last().second)
         assertEquals(SendResult.Sent, say("quero pedir"))
         assertTrue(fake.sent.last().second, "Feijoada completa" in fake.sent.last().second)
         assertEquals(SendResult.Sent, say("1"))
@@ -2853,7 +2854,7 @@ class RestauranteWhatsAppTest {
         // 4h01 depois da entrega: o agradecimento volta a abrir o menu.
         now = entregueEm + 4 * 3_600_000L + 60_000L
         assertEquals(SendResult.Sent, say("obrigado", stepMs = 0L))
-        assertTrue(fake.sent.last().second, "1 Fazer pedido" in fake.sent.last().second)
+        assertTrue(fake.sent.last().second, "*1*  🍽️ Fazer pedido" in fake.sent.last().second)
     }
 
     /** Reclamação vence sempre depois da entrega, e frase com "não", interrogação ou número não é silenciada como elogio. */
@@ -2929,14 +2930,14 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, say("vocês entregam no Centro?"))
         val primeira = fake.sent.last().second
         assertTrue(primeira, "Entregamos em Centro (R$ 5,00)." in primeira)
-        assertTrue(primeira, "Estamos fechados agora." in primeira)
+        assertTrue(primeira, "🕐 Estamos fechados agora." in primeira)
         assertFalse("sem prazo com a casa fechada: $primeira", "Leva de" in primeira || "min." in primeira)
 
         // 2ª dúvida: só a resposta, sem repetir aviso de fechada nem prazo de retirada.
         assertEquals(SendResult.Sent, say("onde fica?"))
         val segunda = fake.sent.last().second
         assertTrue(segunda, "Ficamos em Rua Central, 10." in segunda && "Dá para retirar na casa." in segunda)
-        assertFalse(segunda, "Estamos fechados agora." in segunda || "min." in segunda)
+        assertFalse(segunda, "🕐 Estamos fechados agora." in segunda || "min." in segunda)
 
         // Contraexemplo: saudação simples depois do aviso já enviado continua calada.
         assertNull("aviso de fechada não repete em saudação", say("oi"))
@@ -2944,7 +2945,7 @@ class RestauranteWhatsAppTest {
         // 3ª, 4ª e 5ª dúvidas respondem só a dúvida; 6ª bate no teto MAX_DUVIDAS e cala.
         for (pergunta in listOf("aceitam cartão?", "aceitam pix?", "qual a taxa?")) {
             assertEquals(pergunta, SendResult.Sent, say(pergunta))
-            assertFalse(fake.sent.last().second, "Estamos fechados agora." in fake.sent.last().second)
+            assertFalse(fake.sent.last().second, "🕐 Estamos fechados agora." in fake.sent.last().second)
         }
         assertNull("6ª dúvida passa do teto e silencia", say("aceitam dinheiro?"))
 
@@ -2953,7 +2954,7 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, say("vocês entregam no Centro?", conversationId = nova, label = "Camila"))
         val novaPrimeira = fake.sent.last().second
         assertTrue(novaPrimeira, "Entregamos em Centro (R$ 5,00)." in novaPrimeira)
-        assertTrue(novaPrimeira, "Estamos fechados agora." in novaPrimeira)
+        assertTrue(novaPrimeira, "🕐 Estamos fechados agora." in novaPrimeira)
         assertTrue(novaPrimeira, novaPrimeira.endsWith("*Qual é o seu nome?*"))
         assertFalse(novaPrimeira, "Leva de" in novaPrimeira)
 
@@ -2961,7 +2962,7 @@ class RestauranteWhatsAppTest {
         val novaSegunda = fake.sent.last().second
         assertTrue(novaSegunda, "Aceitamos Pix, cartão e dinheiro." in novaSegunda)
         assertTrue(novaSegunda, novaSegunda.endsWith("*Qual é o seu nome?*"))
-        assertFalse("não repete aviso de fechada na 2ª pergunta: $novaSegunda", "Estamos fechados agora." in novaSegunda)
+        assertFalse("não repete aviso de fechada na 2ª pergunta: $novaSegunda", "🕐 Estamos fechados agora." in novaSegunda)
     }
 
     /** "Que horas abre?" com a casa em pausa: o aviso já diz, e a linha do horário não sai duas vezes. */
@@ -2971,7 +2972,7 @@ class RestauranteWhatsAppTest {
         RoomCasaRepository(db).fechar(soHoje = false, agora = java.time.Instant.ofEpochMilli(now))
         assertEquals(SendResult.Sent, say("estão abertos? entregam no Centro?"))
         val resposta = fake.sent.last().second
-        assertTrue(resposta, "Entregamos em Centro (R$ 5,00)." in resposta && "Estamos fechados agora." in resposta)
+        assertTrue(resposta, "Entregamos em Centro (R$ 5,00)." in resposta && "🕐 Estamos fechados agora." in resposta)
         assertFalse(resposta, "Agora não estamos recebendo pedidos." in resposta)
         assertEquals(resposta, resposta.lines().filter { it.isNotBlank() }.distinct(), resposta.lines().filter { it.isNotBlank() })
     }
@@ -3015,7 +3016,7 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, say(comprida))
         assertFalse("mensagem comprida não puxa resposta de entrega", "Entregamos em" in fake.sent.last().second)
 
-        val seteLinhas = "Menu\n1 Segunda via\n2 Planos\n3 Entrega\n4 Taxas\n5 Suporte\n6 Sair"
+        val seteLinhas = "Menu\n\n*1*  Segunda via\n*2*  Planos\n*3*  Entrega\n*4*  Taxas\n*5*  Suporte\n*6*  Sair"
         assertEquals(SendResult.Sent, say(seteLinhas))
         assertFalse("7 linhas não puxam resposta de entrega", "Entregamos em" in fake.sent.last().second)
 
@@ -3354,7 +3355,7 @@ class RestauranteWhatsAppTest {
         assertEquals(enviadasAntes, fake.sent.size)
         assertEquals(SendResult.Sent, say("0"))
         assertFalse(isWaitingForStoreNow(db, chat))
-        assertTrue(fake.sent.last().second, "1 Fazer pedido" in fake.sent.last().second)
+        assertTrue(fake.sent.last().second, "*1*  🍽️ Fazer pedido" in fake.sent.last().second)
 
         // Contraexemplo: três erros, "0", um erro e uma resposta certa (no último erro) -> segue normal e zera streak.
         seedClient(otherChat, "c-bruno", "Bruno")
@@ -3493,7 +3494,7 @@ class RestauranteWhatsAppTest {
         suspend fun confere(quando: String, casa: Boolean, vararg falas: String) { for (fala in falas) if (oiE(fala) != casa) erros += "$quando, $fala: a casa ${if (casa) "não " else ""}foi chamada | ${fake.sent.last().second.take(120)}" }
         confere("entregue há 10 min", true, "não mandaram o talher", "o rapaz deixou no vizinho", "ele levou meu troco")
         confere("entregue há 10 min", false, "quero uma marmita", "aceita cartão?", "obrigada")
-        now += 5 * 3_600_000L; confere("entregue há 5 h", false, "não mandaram o talher"); if ("1 Fazer pedido" !in fake.sent.last().second) erros += "sem o menu: ${fake.sent.last().second.take(200)}"
+        now += 5 * 3_600_000L; confere("entregue há 5 h", false, "não mandaram o talher"); if ("*1*  🍽️ Fazer pedido" !in fake.sent.last().second) erros += "sem o menu: ${fake.sent.last().second.take(200)}"
         // Quem já pediu ouve "igual à última vez?", e o caminho até o resumo é mais curto.
         reachCart(); repeat(4) { if (pedido().parte != Parte.RESUMO) say("1") }; assertEquals(Parte.RESUMO, pedido().parte); say("1")
         assertEquals(2, allOrders().size); val outro = allOrders().maxBy { it.order.orderNumber }.order
@@ -3554,7 +3555,7 @@ class RestauranteWhatsAppTest {
     private val semSinal = object : MessagingAdapter {
         override suspend fun send(conversationId: String, body: String) = SendResult.Unavailable("Notificação indisponível")
     }
-    private val comAComida = "*Igual à última vez?*\n1x Feijoada completa\nEntregar: Rua das Flores, 120, portão azul, Centro, R$ 5,00\nPagar: Pix\n\n1 Sim\n2 Mudar entrega\n3 Mudar pagamento\n4 Mudar o pedido\n0 Menu principal"
+    private val comAComida = "🔁 *Igual à última vez?*\n\n*1x Feijoada completa*\n\n📍 Entregar: Rua das Flores, 120, portão azul, Centro · R$ 5,00\n💳 Pagar: Pix\n\n*1*  Sim\n*2*  Mudar entrega\n*3*  Mudar pagamento\n*4*  Mudar o pedido\n\n*0*  Menu principal"
 
     @Test
     fun `repeating from a menu of one hour ago says the food and the question sent again still does`() = runBlocking<Unit> {
@@ -3570,7 +3571,9 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, say("1")); assertEquals(Parte.RESUMO, pedido().parte)
     }
 
-    private val menuDoLucas = "1 Fazer pedido\n2 Repetir o último\n3 Meu pedido\n4 Falar com a casa\n5 Apagar meus dados"
+    private val menuDoLucas = "*1*  🍽️ Fazer pedido\n*2*  🔁 Repetir o último\n*3*  📦 Meu pedido\n*4*  💬 Falar com a casa\n*5*  Apagar meus dados"
+    /** O menu embaixo de um cancelamento ou de um Pix a devolver: o mesmo, sem emoji. */
+    private val menuSerio = Estilo.semEmoji(menuDoLucas)
     private val aindaNada = "Ainda não anotei nada. Escolha pelo número daqui:"
     private suspend fun passo() = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.step
     private suspend fun nadaRepetido(onde: String) { assertEquals(onde, OrderStep.MAIN_MENU, passo()); assertTrue(onde, pedido().montagem.carrinho.isEmpty()) }
@@ -3602,7 +3605,7 @@ class RestauranteWhatsAppTest {
         val fila = object : MessagingAdapter { override suspend fun send(conversationId: String, body: String): SendResult { now += 9_000L; return fake.send(conversationId, body) } }
         now += 3_000L; val chegou = now + 5_000L; assertEquals(SendResult.Sent, processor(adapter = fila).process(batch(event("oi", time = now)))); val antes = fake.sent.size
         now += 1_000L; assertNull(processor().process(batch(event("2", id = "antes", time = chegou)), receivedAt = mapOf("antes" to chegou)))
-        assertEquals(antes, fake.sent.size); assertEquals("Olá, Lucas!\n$menuDoLucas", fake.sent.last().second); nadaRepetido("antes"); assertEquals("foi lido, e não ignorado", 1, db.dao().inboundEventCount("antes"))
+        assertEquals(antes, fake.sent.size); assertEquals("👋 Olá, *Lucas*!\n\n$menuDoLucas", fake.sent.last().second); nadaRepetido("antes"); assertEquals("foi lido, e não ignorado", 1, db.dao().inboundEventCount("antes"))
         assertEquals("e o próximo vale", SendResult.Sent, say("2")); assertEquals(comAComida, fake.sent.last().second)
         for ((depois, lido) in listOf(500L to 500L, 1_000L to 1_000L, 1_999L to 9_000L)) {
             assertEquals(SendResult.Sent, say("cancelar")); assertEquals("$depois", SendResult.Sent, chega(depois, lido, "cedo-$depois"))
@@ -3629,7 +3632,7 @@ class RestauranteWhatsAppTest {
         seedCasaDaPraca(); jaPediuFeijoada()
         suspend fun presoNaFila(fala: String) { now += 3_000L; assertTrue(processor(adapter = semSinal).process(batch(event(fala, time = now))) is SendResult.Unavailable) }
         presoNaFila("oi"); var antes = fake.sent.size
-        assertEquals(SendResult.Sent, say("2")); assertEquals(antes + 1, fake.sent.size); assertEquals("Olá, Lucas!\n$menuDoLucas", fake.sent.last().second); nadaRepetido("na fila")
+        assertEquals(SendResult.Sent, say("2")); assertEquals(antes + 1, fake.sent.size); assertEquals("👋 Olá, *Lucas*!\n\n$menuDoLucas", fake.sent.last().second); nadaRepetido("na fila")
         assertTrue("não sobrou outro", db.dao().pendingOutboxForConversation(chat).isEmpty())
         assertEquals(SendResult.Sent, say("2")); assertEquals(comAComida, fake.sent.last().second)
         // O aviso que ia em cima do menu não se perde, nem com outra mensagem atrás.
@@ -3651,7 +3654,7 @@ class RestauranteWhatsAppTest {
         baloes("oi", "3"); assertFalse(fake.sent.last().second, aindaNada in fake.sent.last().second); assertEquals(OrderStep.MAIN_MENU, passo())
         baloes("oi", "5"); assertEquals(OrderStep.LGPD_CONFIRM, passo()); assertEquals(SendResult.Sent, say("2"))
         baloes("oi", "4"); assertEquals(OrderStep.HANDOFF, passo())
-        val antes = fake.sent.size; say("2"); assertEquals("quem espera a casa não volta ao menu pelo 2", OrderStep.HANDOFF, passo()); assertFalse(fake.sent.drop(antes).any { menuDoLucas in it.second })
+        val antes = fake.sent.size; say("2"); assertEquals("quem espera a casa não volta ao menu pelo 2", OrderStep.HANDOFF, passo()); assertFalse(fake.sent.drop(antes).any { menuSerio in Estilo.semEmoji(it.second) })
     }
 
     /** "Ainda não anotei nada" em cima de "os itens que você escolheu estão guardados" se contradiz. */
@@ -3684,10 +3687,10 @@ class RestauranteWhatsAppTest {
         assertTrue(OrderStore(db).moveStatus(primeiro.id, OrderStatus.CANCELLED, now) is StatusChangeResult.Moved)
         val convite = "O pedido #1 foi cancelado.\nSe você já fez o Pix, responda aqui para a casa devolver o valor."
         // Junto, na fila e um segundo depois do convite: o "2" não o apaga da fila nem da conversa.
-        baloes("3", "2"); assertEquals("$convite\n\n$aindaNada\n\n$menuDoLucas", fake.sent.last().second); assertHouseCalled("sim")
+        baloes("3", "2"); assertEquals("$convite\n\n$aindaNada\n\n$menuSerio", fake.sent.last().second); assertHouseCalled("sim")
         now += 60_000L; assertEquals(SendResult.Sent, say("0")); now += 3_000L
         assertTrue(processor(adapter = semSinal).process(batch(event("3", time = now))) is SendResult.Unavailable)
-        assertEquals(SendResult.Sent, say("2")); assertEquals("$convite\n\n$menuDoLucas", fake.sent.last().second); assertHouseCalled("sim")
+        assertEquals(SendResult.Sent, say("2")); assertEquals("$convite\n\n$menuSerio", fake.sent.last().second); assertHouseCalled("sim")
         now += 60_000L; assertEquals(SendResult.Sent, say("0")); assertEquals(SendResult.Sent, say("3")); assertEquals(SendResult.Sent, say("2", stepMs = 1_000L))
         assertEquals("$aindaNada\n\n$menuDoLucas", fake.sent.last().second); assertHouseCalled("sim")
     }
@@ -3706,10 +3709,10 @@ class RestauranteWhatsAppTest {
     @Test
     fun `the first hello after a refusal tells the cancellation once above the menu`() = runBlocking<Unit> {
         seedCasaDaPraca(); cancelado()
-        assertEquals("O pedido #14 foi cancelado.\n\n$menuDoLucas", ultima("oi"))
-        assertEquals("Olá, Lucas!\n$menuDoLucas", ultima("oi"))
+        assertEquals("O pedido #14 foi cancelado.\n\n$menuSerio", ultima("oi"))
+        assertEquals("👋 Olá, *Lucas*!\n\n$menuDoLucas", ultima("oi"))
         // Cancelado a pedido dele: conta do mesmo jeito, sem o motivo.
-        cancelado(15, motivo = "O cliente pediu"); assertEquals("O pedido #15 foi cancelado.\n\n$menuDoLucas", ultima("oi"))
+        cancelado(15, motivo = "O cliente pediu"); assertEquals("O pedido #15 foi cancelado.\n\n$menuSerio", ultima("oi"))
     }
 
     /** O "oi" ganharia a notícia, mas a compra cobrada logo atrás chama a casa: a notícia sai na próxima resposta. */
@@ -3717,7 +3720,7 @@ class RestauranteWhatsAppTest {
     fun `hello and the refused order asked back in one batch call the house and the news waits`() = runBlocking<Unit> {
         seedCasaDaPraca(); cancelado(haMinutos = 10); baloes("oi", "quero minhas 2 marmitas")
         assertTrue(isWaitingForStoreNow(db, chat)); val chamado = fake.sent.last().second; assertFalse(chamado, "foi cancelado" in chamado)
-        assertEquals("O pedido #14 foi cancelado.\n\n$menuDoLucas", ultima("0")); assertFalse("cancelado" in ultima("oi"))
+        assertEquals("O pedido #14 foi cancelado.\n\n$menuSerio", ultima("0")); assertFalse("cancelado" in ultima("oi"))
     }
 
     @Test
@@ -3755,7 +3758,7 @@ class RestauranteWhatsAppTest {
         // Quem escolheu dinheiro e pôs parte no Pix também pode ter dinheiro a receber.
         for ((forma, observacao) in listOf("PIX" to "", "CASH" to "metade no pix e metade em dinheiro")) for (resposta in listOf("sim", "já paguei")) {
             numero++; cancelado(numero, forma, observacao = observacao)
-            assertEquals("O pedido #$numero foi cancelado.\n$devolve\n\n$menuDoLucas", ultima("oi"))
+            assertEquals("O pedido #$numero foi cancelado.\n$devolve\n\n$menuSerio", ultima("oi"))
             assertHouseCalled(resposta); assertTrue(fake.sent.last().second, "#$numero." in fake.sent.last().second); assertTrue(pedido().montagem.carrinho.isEmpty())
             assertFalse("cancelado" in ultima("0"))
         }
@@ -3785,7 +3788,7 @@ class RestauranteWhatsAppTest {
         assertTrue("O pedido #14 foi cancelado." in ultima("cadê meu pedido?")); assertFalse("cancelado" in ultima("oi"))
         cancelado(15); now += 60_000L
         assertTrue(processor(adapter = semSinal).process(batch(event("oi", time = now))) is SendResult.Unavailable)
-        assertEquals("O pedido #15 foi cancelado.\n\n$menuDoLucas", ultima("oi")); assertFalse("cancelado" in ultima("oi"))
+        assertEquals("O pedido #15 foi cancelado.\n\n$menuSerio", ultima("oi")); assertFalse("cancelado" in ultima("oi"))
         // Dois balões: a situação que não chegou a sair e o menu contam uma vez só.
         cancelado(16); baloes("cadê meu pedido?", "oi"); val junto = fake.sent.last().second; assertEquals(junto, 2, junto.split("O pedido #16 foi cancelado.").size)
     }
@@ -3794,16 +3797,16 @@ class RestauranteWhatsAppTest {
     fun `thanks stay unanswered and whoever still waits is told`() = runBlocking<Unit> {
         seedCasaDaPraca(); cancelado()
         for (fala in listOf("Obrigada", "ok")) calado(fala)
-        assertEquals("O pedido #14 foi cancelado.\n\n$menuDoLucas", ultima("oi"))
+        assertEquals("O pedido #14 foi cancelado.\n\n$menuSerio", ultima("oi"))
         for ((i, fala) in listOf("Aguardo", "tô esperando", "ok, aguardo", "estou no aguardo", "vou aguardar").withIndex()) {
-            cancelado(20 + i); assertEquals(fala, "O pedido #${20 + i} foi cancelado.\n\n$menuDoLucas", ultima(fala))
+            cancelado(20 + i); assertEquals(fala, "O pedido #${20 + i} foi cancelado.\n\n$menuSerio", ultima(fala))
         }
     }
 
     @Test
     fun `the closed house that already said so still tells the cancellation`() = runBlocking<Unit> {
         seedCasaDaPraca(); RoomCasaRepository(db).fechar(soHoje = false, agora = java.time.Instant.ofEpochMilli(now))
-        assertTrue(ultima("oi").startsWith("Estamos fechados agora.")); now += 10 * 60_000L; cancelado(haMinutos = 5)
+        assertTrue(ultima("oi").startsWith("🕐 Estamos fechados agora.")); now += 10 * 60_000L; cancelado(haMinutos = 5)
         assertEquals("O pedido #14 foi cancelado.", ultima("oi")); calado("oi")
         // Sem aviso ainda, os dois vão juntos.
         now += 26 * 3_600_000L; cancelado(15); val fala = ultima("oi"); assertTrue(fala, fala.startsWith("O pedido #15 foi cancelado.\n\nEstamos fechados agora."))
@@ -3812,9 +3815,9 @@ class RestauranteWhatsAppTest {
     @Test
     fun `whoever has another order open reads that it goes on`() = runBlocking<Unit> {
         seedCasaDaPraca(); cancelado(); pedidoNoBanco("aberto", 15, "c-lucas", chat, "Lucas")
-        assertEquals("O pedido #14 foi cancelado. O pedido #15 continua com a casa.\n\n$menuDoLucas", ultima("oi"))
+        assertEquals("O pedido #14 foi cancelado. O pedido #15 continua com a casa.\n\n$menuSerio", ultima("oi"))
         cancelado(16, "PIX"); assertTrue(OrderStore(db).moveStatus("aberto", OrderStatus.OUT_FOR_DELIVERY, now) is StatusChangeResult.Moved)
-        assertEquals("O pedido #16 foi cancelado. O pedido #15 continua valendo.\n$devolve\n\n$menuDoLucas", ultima("oi"))
+        assertEquals("O pedido #16 foi cancelado. O pedido #15 continua valendo.\n$devolve\n\n$menuSerio", ultima("oi"))
     }
 
     @Test
@@ -3841,7 +3844,7 @@ class RestauranteWhatsAppTest {
         say("posso pagar metade no pix e metade em dinheiro?"); assertTrue(fake.sent.last().second, "Para dividir, escolha *Pix* aqui: a chave vai depois de confirmar. No resumo, mande *2* e escreva quem paga como." in fake.sent.last().second)
         say("1"); say("2"); say("pode ser metade no pix e metade em dinheiro?"); assertEquals("pode ser metade no pix e metade em dinheiro?", pedido().observacao)
         say("2"); say("1"); assertEquals("", pedido().observacao); say("2"); say("metade no pix e metade em dinheiro, troco pra 50")
-        assertTrue(fake.sent.last().second, "Pagamento dividido, como está na observação.\nObservação: metade no pix e metade em dinheiro, troco pra 50" in fake.sent.last().second)
+        assertTrue(fake.sent.last().second, "💳 Pagamento dividido, como está na observação.\n🕐 Previsão: 30 a 45 min\nObservação: metade no pix e metade em dinheiro, troco pra 50" in fake.sent.last().second)
         say("1"); val recebido = fake.sent.last().second; val o = allOrders().single().order
         assertEquals("metade no pix e metade em dinheiro, troco pra 50", o.observacao); assertEquals(null, o.cashChangeForCents)
         assertTrue(recebido, "Pagamento dividido: mande no Pix só a parte combinada. Total do pedido: " in recebido)
@@ -3852,7 +3855,7 @@ class RestauranteWhatsAppTest {
     fun `allergy said with a split payment is kept whole without a change warning`() = runBlocking<Unit> {
         seedCasaDaPraca(); reachCart()
         for (input in listOf("1", "1", "Rua das Flores, 120, portão azul", "1")) say(input)
-        val dinheiro = fake.sent.last().second.lines().first { it.endsWith("Dinheiro, sem troco") }.substringBefore(' '); say(dinheiro); assertEquals(Parte.RESUMO, pedido().parte)
+        val dinheiro = fake.sent.last().second.lines().map(Estilo::semEnfeite).first { it.endsWith("Dinheiro, sem troco") }.substringBefore(' '); say(dinheiro); assertEquals(Parte.RESUMO, pedido().parte)
         val fala = "tenho alergia a leite, 2 no pix e 2 em dinheiro, troco pra 100"; say(fala)
         assertEquals(fala, pedido().observacao); assertEquals(null, pedido().trocoCents); assertFalse(fake.sent.last().second, "troco não ficou" in fake.sent.last().second)
     }
@@ -3862,11 +3865,11 @@ class RestauranteWhatsAppTest {
     fun `cash order with a part on pix gets the key when it is confirmed`() = runBlocking<Unit> {
         seedCasaDaPraca(); reachCart()
         for (input in listOf("1", "1", "Rua das Flores, 120, portão azul", "1")) say(input)
-        val dinheiro = fake.sent.last().second.lines().first { it.endsWith("Dinheiro, sem troco") }.substringBefore(' '); say(dinheiro); assertEquals(Parte.RESUMO, pedido().parte)
+        val dinheiro = fake.sent.last().second.lines().map(Estilo::semEnfeite).first { it.endsWith("Dinheiro, sem troco") }.substringBefore(' '); say(dinheiro); assertEquals(Parte.RESUMO, pedido().parte)
         val fala = "2 no pix e 2 em dinheiro"; say("2"); say(fala); assertEquals(fala, pedido().observacao); assertEquals(Parte.RESUMO, pedido().parte)
         say("1"); val recebido = fake.sent.last().second; val o = allOrders().single().order
         assertEquals(fala, o.observacao); assertEquals(PaymentMethod.CASH, o.paymentMethod)
-        assertTrue(recebido, "\n*Chave Pix*\npix@bistrodapraca.exemplo\n" in recebido); assertFalse(recebido, "R$" in recebido)
+        assertTrue(recebido, "\n💳 *Chave Pix*\n\npix@bistrodapraca.exemplo\n" in recebido); assertFalse(recebido, "R$" in recebido)
     }
 
     /** Dois balões que juntos não cabem: o primeiro já foi lido como guardado, e continua. */

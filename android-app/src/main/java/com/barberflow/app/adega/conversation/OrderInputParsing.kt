@@ -4,6 +4,7 @@ import com.barberflow.app.adega.domain.Cents
 import com.barberflow.app.conversation.parseClientName
 import java.text.Normalizer
 import java.util.Locale
+import com.barberflow.app.cardapio.ehMenuPrincipal
 import com.barberflow.app.cardapio.numeroSozinho
 
 /** Resultado do parser de resposta no passo de troco em dinheiro (`CHANGE`). */
@@ -174,7 +175,7 @@ private fun parseDigitToken(token: String): String? = when {
  * O número de opção de menu, escrito como for ("1", "1.", "1️⃣", "opção 1"): a mesma leitura do pedido ([numeroSozinho]) e, além
  * dela, o que só o enfeite atrapalha ("*1*", "1-", "opção *1*").
  */
-internal fun parseMenuNumber(text: String): Int? = numeroSozinho(text) ?: numeroEnfeitado(text)
+internal fun parseMenuNumber(text: String): Int? = numeroSozinho(text) ?: numeroEnfeitado(text) ?: if (ehMenuPrincipal(text)) 0 else null
 
 /**
  * Interpreta a mensagem inteira como número de opção de menu: dígitos (`0`, `1`, `10`…), pontuação simples no fim

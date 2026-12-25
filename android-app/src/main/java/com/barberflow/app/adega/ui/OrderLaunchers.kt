@@ -68,7 +68,7 @@ internal suspend fun notifyCustomerDetailed(
     context,
     db,
     order,
-    if (order.order.status == OrderStatus.ACCEPTED) OrderMessages.customerAcceptedText(order, resolveStoreTimeZone(db), pedidosNowEpochMs())
+    if (order.order.status == OrderStatus.ACCEPTED) OrderMessages.customerAcceptedText(order, resolveStoreTimeZone(db), pedidosNowEpochMs(), withEmojis)
     else OrderMessages.customerDispatchText(order, withEmojis = withEmojis, enderecoDaCasa = db.restaurante().casa()?.enderecoDaCasa.orEmpty()),
 )
 

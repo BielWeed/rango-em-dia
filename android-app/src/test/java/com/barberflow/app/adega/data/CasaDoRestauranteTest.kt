@@ -299,7 +299,7 @@ class CasaDoRestauranteTest {
         val robo = RobotSimulator(clock = { meioDia.toEpochMilli() }, casa = semTurno)
         robo.send("oi")
         robo.send("Bia")
-        assertFalse(robo.bubbles.value.last { !it.fromClient }.text.contains("Estamos fechados agora"))
+        assertFalse(robo.bubbles.value.last { !it.fromClient }.text.contains("🕐 Estamos fechados agora"))
         assertTrue("o teste não grava horário", pronto().turnos.isEmpty())
     }
 
@@ -398,10 +398,10 @@ class CasaDoRestauranteTest {
         dizer("Rua do Mercado, 10")
         dizer("1") // Está certo
         val resumo = dizer("1") // Pix
-        assertTrue(resumo, resumo.contains("*Total: R$ 38,00, com a entrega de "))
+        assertTrue(resumo, resumo.contains("*Total: R$ 38,00*\n_com a entrega de "))
 
         val confirmado = dizer("1") // Confirmar
-        assertTrue(confirmado, confirmado.startsWith("*Recebemos seu pedido #1.*"))
+        assertTrue(confirmado, confirmado.startsWith("✅ *Recebemos seu pedido #1.*"))
         assertTrue(confirmado, confirmado.contains("Casa da Praça, R$ 38,00"))
         assertTrue(confirmado, confirmado.contains("pix@casadapraca.exemplo"))
 
@@ -411,7 +411,7 @@ class CasaDoRestauranteTest {
         dizer("1")
         relogio += 121 * 60_000L
         val depoisDoPrazo = dizer("1")
-        assertTrue(depoisDoPrazo, depoisDoPrazo.startsWith("Olá, Bia!"))
+        assertTrue(depoisDoPrazo, depoisDoPrazo.startsWith("👋 Olá, *Bia*!"))
 
         assertTrue(db.orders().ordersBetween(0L, Long.MAX_VALUE).isEmpty())
         assertTrue(db.dao().clients().first().isEmpty())

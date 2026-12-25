@@ -168,11 +168,12 @@ class OrderMessagesTest {
     fun `accepted order tells the client the promised time only while it is still ahead`() {
         val base = lucasOrder14(); val treze = epochMs(13, 5)
         val o = base.copy(order = base.order.copy(previsaoAte = treze))
-        assertEquals("*Seu pedido #14 foi aceito, Lucas!*\nJá está em preparo.\nEntrega até 13h05.", OrderMessages.customerAcceptedText(o, zone, treze - 1))
-        assertEquals("*Seu pedido #14 foi aceito, Lucas!*\nJá está em preparo.", OrderMessages.customerAcceptedText(o, zone, treze))
-        assertEquals("*Seu pedido #14 está em preparo, Lucas.*\nPassou da hora prevista. Desculpe a demora.", OrderMessages.customerAcceptedText(o, zone, treze + 1))
-        assertEquals("sem previsão não há atraso", "*Seu pedido #14 foi aceito, Lucas!*\nJá está em preparo.", OrderMessages.customerAcceptedText(base, zone, treze + 1))
-        assertEquals("*Seu pedido #14 está em preparo.*\nPassou da hora prevista. Desculpe a demora.", OrderMessages.customerAcceptedText(o.copy(order = o.order.copy(customerNameSnapshot = "")), zone, treze + 1))
+        assertEquals("✅ *Seu pedido #14 foi aceito, Lucas!*\n\nJá está em preparo.\n🕐 Entrega até 13h05.", OrderMessages.customerAcceptedText(o, zone, treze - 1))
+        assertEquals("✅ *Seu pedido #14 foi aceito, Lucas!*\n\nJá está em preparo.", OrderMessages.customerAcceptedText(o, zone, treze))
+        assertEquals("*Seu pedido #14 está em preparo, Lucas.*\n\nPassou da hora prevista. Desculpe a demora.", OrderMessages.customerAcceptedText(o, zone, treze + 1))
+        assertEquals("sem previsão não há atraso", "✅ *Seu pedido #14 foi aceito, Lucas!*\n\nJá está em preparo.", OrderMessages.customerAcceptedText(base, zone, treze + 1))
+        assertEquals("*Seu pedido #14 está em preparo.*\n\nPassou da hora prevista. Desculpe a demora.", OrderMessages.customerAcceptedText(o.copy(order = o.order.copy(customerNameSnapshot = "")), zone, treze + 1))
+        assertEquals("com o botão desligado", "*Seu pedido #14 foi aceito, Lucas!*\n\nJá está em preparo.\nEntrega até 13h05.", OrderMessages.customerAcceptedText(o, zone, treze - 1, withEmojis = false))
         assertTrue(OrderMessages.customerAcceptedText(o.copy(order = o.order.copy(recebimento = Recebimento.RETIRADA)), zone, 0L).endsWith("Pronto até 13h05."))
         assertTrue(OrderMessages.customerAcceptedText(o.copy(order = o.order.copy(previsaoDe = epochMs(12, 45))), zone, 0L).endsWith("Entrega entre 12h45 e 13h05."))
     }
@@ -247,9 +248,9 @@ class OrderMessagesTest {
         val o = base.copy(order = base.order.copy(recebimento = Recebimento.RETIRADA))
         for (emojis in listOf(true, false)) {
             val t = OrderMessages.customerDispatchText(o, withEmojis = emojis)
-            assertTrue(t, t.startsWith("*Seu pedido #14 está pronto para retirar, Lucas!*")); assertFalse(t, t.contains("entrega")); assertFalse(t, t.contains("O entregador"))
+            assertTrue(t, t.startsWith((if (emojis) "✅ " else "") + "*Seu pedido #14 está pronto para retirar, Lucas!*")); assertFalse(t, t.contains("entrega")); assertFalse(t, t.contains("O entregador"))
             assertFalse(t, t.contains("Retire em"))
-            assertTrue(OrderMessages.customerDispatchText(o, withEmojis = emojis, enderecoDaCasa = "Rua do Mercado, 10").contains("\n*Retire em:* Rua do Mercado, 10\n"))
+            assertTrue(OrderMessages.customerDispatchText(o, withEmojis = emojis, enderecoDaCasa = "Rua do Mercado, 10").contains("\n${if (emojis) "📍 " else ""}*Retire em:* Rua do Mercado, 10\n"))
             assertFalse(OrderMessages.customerDispatchText(base, withEmojis = emojis, enderecoDaCasa = "Rua do Mercado, 10").contains("Mercado"))
         }
     }
@@ -391,7 +392,7 @@ class OrderMessagesTest {
         val expectedWithEmojis = """
             🛵 *Seu pedido #20 saiu para entrega, Ana!*
 
-            *Total:* R$ 25,00 (dinheiro)
+            💵 *Total:* R$ 25,00 (dinheiro)
             O entregador leva *R$ 25,00* de troco (para R$ 50,00).
             🔄 Deixe *2 cascos* separado(s) para trocar na entrega.
             ⚠️ Tenha um *documento com foto* em mãos (bebida alcoólica).
@@ -459,7 +460,7 @@ class OrderMessagesTest {
         val expected = """
             🛵 *Seu pedido #21 saiu para entrega!*
 
-            *Total:* R$ 20,00 (Pix)
+            💳 *Total:* R$ 20,00 (Pix)
         """.trimIndent()
 
         assertEquals(expected, text)
