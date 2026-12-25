@@ -3426,4 +3426,29 @@ class RestauranteWhatsAppTest {
         now += 60_000L; assertEquals(SendResult.Sent, say("0")); assertEquals(SendResult.Sent, say("3")); assertEquals(SendResult.Sent, say("2", stepMs = 1_000L))
         assertEquals("$aindaNada\n\n$menuDoLucas", fake.sent.last().second); assertHouseCalled("sim")
     }
+
+    /** O pedido da firma: ela aprende a dividir, a chave sai sem o total como valor, e a alergia dita junto não faz conta de troco. */
+    @Test
+    fun `split payment is taught, kept whole and never charged in full on pix`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachCart()
+        for (input in listOf("1", "1", "Rua das Flores, 120, portão azul", "1")) say(input)
+        assertEquals(Parte.PAGAMENTO, pedido().parte)
+        say("posso pagar metade no pix e metade em dinheiro?"); assertTrue(fake.sent.last().second, "Para dividir, escolha *Pix* aqui: a chave vai depois de confirmar. No resumo, mande *2* e escreva quem paga como." in fake.sent.last().second)
+        say("1"); say("2"); say("pode ser metade no pix e metade em dinheiro?"); assertEquals("pode ser metade no pix e metade em dinheiro?", pedido().observacao)
+        say("2"); say("1"); assertEquals("", pedido().observacao); say("2"); say("metade no pix e metade em dinheiro, troco pra 50")
+        assertTrue(fake.sent.last().second, "Pagamento dividido, como está na observação.\nObservação: metade no pix e metade em dinheiro, troco pra 50" in fake.sent.last().second)
+        say("1"); val recebido = fake.sent.last().second; val o = allOrders().single().order
+        assertEquals("metade no pix e metade em dinheiro, troco pra 50", o.observacao); assertEquals(null, o.cashChangeForCents)
+        assertTrue(recebido, "Pagamento dividido: mande no Pix só a parte combinada. Total do pedido: " in recebido)
+        say("qual o valor do pix?"); val valor = fake.sent.last().second; assertTrue(valor, "*Pix do pedido #1*" in valor && "Pagamento dividido: mande no Pix só a parte combinada." in valor)
+    }
+
+    @Test
+    fun `allergy said with a split payment is kept whole without a change warning`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachCart()
+        for (input in listOf("1", "1", "Rua das Flores, 120, portão azul", "1")) say(input)
+        val dinheiro = fake.sent.last().second.lines().first { it.endsWith("Dinheiro, sem troco") }.substringBefore(' '); say(dinheiro); assertEquals(Parte.RESUMO, pedido().parte)
+        val fala = "tenho alergia a leite, 2 no pix e 2 em dinheiro, troco pra 100"; say(fala)
+        assertEquals(fala, pedido().observacao); assertEquals(null, pedido().trocoCents); assertFalse(fake.sent.last().second, "troco não ficou" in fake.sent.last().second)
+    }
 }

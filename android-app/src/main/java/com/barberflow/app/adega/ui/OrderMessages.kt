@@ -5,6 +5,7 @@ import com.barberflow.app.adega.domain.OrderItem
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.adega.domain.formasDivididas
 import com.barberflow.app.cardapio.faixa
 import com.barberflow.app.cardapio.hora
 import com.barberflow.app.cardapio.preparoDaLinha
@@ -17,6 +18,9 @@ import java.time.ZoneId
  */
 internal object OrderMessages {
     private val WHITESPACE = Regex("\\s+")
+
+    /** Para o entregador. Quanto cobrar é a casa quem diz: a observação é o que o cliente escreveu, e "PAGO, NÃO COBRAR" também cabe nela. */
+    const val PAGAMENTO_DIVIDIDO = "PAGAMENTO DIVIDIDO. Confirme com a casa quanto cobrar."
 
     /** O pedido para quem prepara: o que fazer, cada troca numa linha e a observação. Sem nome, telefone, endereço nem preço. */
     fun kitchenText(order: OrderWithItems, zone: ZoneId): String {
@@ -59,6 +63,10 @@ internal object OrderMessages {
         val entregar = o.previsaoAte?.let { prometido(o.previsaoDe, it, zone) }?.let { (de, ate) -> "*Entregar:* ${if (de == null) "até $ate" else "$de a $ate"}" }
         val header = listOfNotNull(titulo, entregar).joinToString("\n")
 
+        // Com a conta dividida, o que levar e conferir sai de cada forma citada no recado; quanto cobrar, só da casa.
+        val divididas = o.formasDivididas
+        val formas = divididas.ifEmpty { setOf(o.paymentMethod) }
+
         val bottleQty = bottleExchangeQty(order.items)
         val bottleWord = if (bottleQty == 1) "casco" else "cascos"
 
@@ -78,13 +86,13 @@ internal object OrderMessages {
             if (o.isNewCustomer) {
                 add(if (withEmojis) "🆕 *CLIENTE NOVO*" else "*CLIENTE NOVO*")
             }
-            if (o.paymentMethod == PaymentMethod.PIX) {
+            if (PaymentMethod.PIX in formas) {
                 add(
                     if (withEmojis) "🏦 *PIX — CONFERIR NO BANCO ANTES DE SAIR*"
                     else "*PIX — CONFERIR NO BANCO ANTES DE SAIR*",
                 )
             }
-            if (o.paymentMethod == PaymentMethod.CARD) {
+            if (PaymentMethod.CARD in formas) {
                 add(if (withEmojis) "💳 *LEVAR MAQUININHA*" else "*LEVAR MAQUININHA*")
             }
         }
@@ -126,7 +134,7 @@ internal object OrderMessages {
             PaymentMethod.CARD -> "*$total* na *maquininha*"
             PaymentMethod.CASH -> if (changeFor != null) "*$total* em *dinheiro*" else "*$total* em *dinheiro* (sem troco)"
         }
-        val paymentBlock = buildList {
+        val paymentBlock = if (divididas.isNotEmpty()) listOf("*Cobrar na entrega:* $PAGAMENTO_DIVIDIDO", "*Total do pedido:* $total") else buildList {
             add("*Cobrar na entrega:* $collectLine")
             if (o.paymentMethod == PaymentMethod.CASH && changeFor != null && changeDue != null) {
                 add(
@@ -167,7 +175,8 @@ internal object OrderMessages {
             "*Seu pedido #${o.orderNumber} saiu para entrega$namePart!*"
         }
 
-        val paymentShort = when (o.paymentMethod) {
+        val dividido = o.formasDivididas.isNotEmpty()
+        val paymentShort = if (dividido) "pagamento dividido" else when (o.paymentMethod) {
             PaymentMethod.PIX -> "Pix"
             PaymentMethod.CARD -> if (o.isPickup) "cartão" else "cartão na entrega"
             PaymentMethod.CASH -> "dinheiro"
@@ -181,7 +190,7 @@ internal object OrderMessages {
             add("*Total:* ${AdegaMoney.format(o.totalCents)} ($paymentShort)")
             val changeFor = o.cashChangeForCents
             val changeDue = o.changeDueCents
-            if (!o.isPickup && o.paymentMethod == PaymentMethod.CASH && changeFor != null && changeDue != null) {
+            if (!dividido && !o.isPickup && o.paymentMethod == PaymentMethod.CASH && changeFor != null && changeDue != null) {
                 add("O entregador leva *${AdegaMoney.format(changeDue)}* de troco (para ${AdegaMoney.format(changeFor)}).")
             }
             if (o.needsBottleExchange && bottleQty > 0) {

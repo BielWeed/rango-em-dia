@@ -496,6 +496,24 @@ class OrderMessagesTest {
         assertTrue(customer.contains("Deixe *1 casco* separado(s) para trocar na entrega."))
     }
 
+    /** A conta pronta ("levar R$ 8,10 de troco", "R$ 0,00") estaria errada: quem paga quanto está no recado. */
+    @Test
+    fun `split payment sends the courier to the note in any payment method`() {
+        val base = lucasOrder14()
+        fun texto(forma: PaymentMethod, recado: String, troco: Long? = null) =
+            OrderMessages.courierText(base.copy(order = base.order.copy(paymentMethod = forma, cashChangeForCents = troco, observacao = recado)), withEmojis = false, zone = zone)
+        val fim = "*OBS: 2 no pix e 2 em dinheiro, troco pra 100*\n\n*Cobrar na entrega:* PAGAMENTO DIVIDIDO. Confirme com a casa quanto cobrar.\n*Total do pedido:* R$ 91,90"
+        for ((forma, troco) in listOf(PaymentMethod.CASH to 10_000L, PaymentMethod.CASH to null, PaymentMethod.PIX to null, PaymentMethod.CARD to null)) {
+            val t = texto(forma, "2 no pix e 2 em dinheiro, troco pra 100", troco)
+            assertTrue(t, t.endsWith(fim)); assertTrue(t, "*PIX — CONFERIR NO BANCO ANTES DE SAIR*" in t); assertFalse(t, "MAQUININHA" in t); assertFalse(t, "R$ 0,00" in t); assertFalse(t, "Troco para" in t)
+        }
+        val cartao = texto(PaymentMethod.CASH, "metade no cartão e metade em dinheiro"); assertTrue(cartao, "*LEVAR MAQUININHA*" in cartao); assertFalse(cartao, "BANCO" in cartao)
+        val pix = texto(PaymentMethod.PIX, "2 em dinheiro"); assertTrue(pix, "PAGAMENTO DIVIDIDO. Confirme com a casa quanto cobrar." in pix); assertTrue(pix, "CONFERIR NO BANCO" in pix)
+        for (comum in listOf("sem cebola", "troco pra 100, por favor", "metade frango metade carne", "o resto normal")) assertTrue(comum, texto(PaymentMethod.CASH, comum, 10_000L).endsWith("*Troco para:* R$ 100,00 (*levar R$ 8,10 de troco*)"))
+        val cliente = OrderMessages.customerDispatchText(base.copy(order = base.order.copy(observacao = "2 no pix e 2 em dinheiro")), withEmojis = false)
+        assertTrue(cliente, "*Total:* R$ 91,90 (pagamento dividido)" in cliente); assertFalse(cliente, "de troco" in cliente)
+    }
+
     @Test
     fun `customer text names card payment as card on delivery`() {
         val cash = lucasOrder14()

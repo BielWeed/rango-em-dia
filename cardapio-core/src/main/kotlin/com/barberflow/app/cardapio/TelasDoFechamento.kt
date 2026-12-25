@@ -97,7 +97,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
             Recebimento.ENTREGA -> "Entrega: ${limpo(p.endereco!!)}, ${limpo(b!!.nome)}"
             Recebimento.RETIRADA -> if (loja.enderecoDaCasa.isBlank()) "Retirar no local" else "Retirar em: ${limpo(loja.enderecoDaCasa)}"
         }
-        val como = when (p.pagamento!!) {
+        val como = if (divideAConta(p)) "Pagamento dividido, como está na observação." else when (p.pagamento!!) {
             Pagamento.PIX -> "Pix"
             Pagamento.CARTAO -> if (p.recebimento == Recebimento.RETIRADA) "Cartão na retirada" else "Cartão na entrega"
             Pagamento.DINHEIRO -> p.trocoCents?.let { "Dinheiro, troco para ${reais(it)}" } ?: "Dinheiro, sem troco"
@@ -229,9 +229,9 @@ fun faixa(de: Instant?, ate: Instant, fuso: java.time.ZoneId): String {
 const val OUTRO_BAIRRO: String = "@resto-da-cidade"
 
 /** "Recebemos seu pedido #20.", com a chave Pix e o documento, quando for o caso. */
-fun textoRecebido(numero: Int, f: PedidoFechado, loja: LojaNoTurno): String = textoRecebido(numero, f.conferirIdade, f.recebimento, f.pagamento, f.totalCents, f.previsaoDe, f.previsaoAte, loja)
+fun textoRecebido(numero: Int, f: PedidoFechado, loja: LojaNoTurno): String = textoRecebido(numero, f.conferirIdade, f.recebimento, f.pagamento, f.totalCents, f.previsaoDe, f.previsaoAte, loja, pagamentoDividido(f.observacao, f.pagamento).isNotEmpty())
 
-fun textoRecebido(numero: Int, conferirIdade: Boolean, recebimento: Recebimento, pagamento: Pagamento, totalCents: Long, previsaoDe: Instant?, previsaoAte: Instant?, loja: LojaNoTurno): String = buildList<String> {
+fun textoRecebido(numero: Int, conferirIdade: Boolean, recebimento: Recebimento, pagamento: Pagamento, totalCents: Long, previsaoDe: Instant?, previsaoAte: Instant?, loja: LojaNoTurno, dividido: Boolean = false): String = buildList<String> {
     add("*Recebemos seu pedido #$numero.*")
     add("A casa vai conferir e avisar por aqui.")
     // A promessa gravada: se o prazo mudou depois do resumo, é aqui que o cliente fica sabendo.
@@ -239,7 +239,7 @@ fun textoRecebido(numero: Int, conferirIdade: Boolean, recebimento: Recebimento,
     if (conferirIdade) add("Tenha um documento com foto na ${if (recebimento == Recebimento.ENTREGA) "entrega" else "retirada"}.")
     add("")
     if (pagamento == Pagamento.PIX) {
-        addAll(listOf("*Chave Pix*", loja.pixChave, "Para copiar só a chave, mande *chave*.", "${limpo(loja.pixTitular.ifBlank { loja.nome })}, ${reais(totalCents)}", "Mande o comprovante nesta conversa.", ""))
+        addAll(listOf("*Chave Pix*", loja.pixChave, "Para copiar só a chave, mande *chave*.", TextosDaCasa.titularEValor(totalCents, loja, dividido), "Mande o comprovante nesta conversa.", ""))
     }
     add("NÃO É DOCUMENTO FISCAL")
 }.joinToString("\n")

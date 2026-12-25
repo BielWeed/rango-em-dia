@@ -424,6 +424,23 @@ class OrderPresentationTest {
         assertEquals("Pix — CONFERIR NO BANCO ANTES DE SAIR", sheet.paymentLine)
     }
 
+    /** A folha diz que a conta é dividida, e nenhuma conta de troco sobre o total. */
+    @Test
+    fun `split payment says the same on the card and on the sheet`() {
+        val now = epochMs(thursday, 21, 40)
+        fun pedido(recado: String, forma: PaymentMethod = PaymentMethod.CASH, status: OrderStatus = OrderStatus.NEW) = pngOrder24(status = status, paymentMethod = forma, cashChangeForCents = null).let { it.copy(order = it.order.copy(observacao = recado)) }
+        val recado = "2 no pix e 2 em dinheiro, troco pra 100"
+        for (forma in listOf(PaymentMethod.CASH, PaymentMethod.PIX)) {
+            val card = orderCardModel(pedido(recado, forma), now, zone); assertEquals("Pagamento dividido", card.paymentChip); assertTrue(OrderBadge.PIX_CHECK in card.badges)
+            assertEquals("PAGAMENTO DIVIDIDO, veja a observação.\nPix — CONFERIR NO BANCO ANTES DE SAIR", orderSheetModel(pedido(recado, forma), now, zone).paymentLine)
+        }
+        assertEquals("PAGAMENTO DIVIDIDO, veja a observação.\nCartão na maquininha (levar maquininha)", orderSheetModel(pedido("metade no cartão, metade em dinheiro"), now, zone).paymentLine)
+        assertEquals("Dinheiro (sem troco)", orderSheetModel(pedido("metade frango metade carne"), now, zone).paymentLine)
+        // Encerrado: devolver o total a quem pagou só uma parte no Pix seria dinheiro a mais.
+        assertEquals("Pagamento dividido. Se o cliente já fez a parte dele no Pix, devolva.", orderSheetModel(pedido(recado, PaymentMethod.PIX, OrderStatus.CANCELLED), now, zone).paymentLine)
+        assertEquals("Dinheiro (dividido, veja a observação)", orderSheetModel(pedido(recado, PaymentMethod.CASH, OrderStatus.DELIVERED), now, zone).paymentLine)
+    }
+
     @Test
     fun `payment line of a closed order tells how it was paid and never what is left to do`() {
         val now = epochMs(thursday, 21, 40)

@@ -72,6 +72,7 @@ import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.StatusChangeResult
+import com.barberflow.app.adega.domain.formasDivididas
 import com.barberflow.app.adega.domain.podeVoltarParaAFila
 import com.barberflow.app.conversas.BlockConfirmationDialog
 import com.barberflow.app.data.AppDatabase
@@ -234,7 +235,7 @@ internal fun OrderDetailSheet(
     }
     val temRodape = primaryActionSpec != null
     // Com o botão principal sempre à vista, recado, Pix e +18 acompanham o botão (ou sobem ao topo do corpo) para impedir erro sem rolar.
-    val avisoPix = sheet.paymentLine.takeIf { temRodape && order.paymentMethod == PaymentMethod.PIX }
+    val avisoPix = sheet.paymentLine.takeIf { temRodape && (order.paymentMethod == PaymentMethod.PIX || order.formasDivididas.isNotEmpty()) }
     val avisoDocumento = sheet.documentWarning.takeIf { temRodape }
     val temAvisosCriticos = temRodape && (temRecado || avisoPix != null || avisoDocumento != null)
     var alturaAvisosPx by remember(orderId) { mutableIntStateOf(0) }

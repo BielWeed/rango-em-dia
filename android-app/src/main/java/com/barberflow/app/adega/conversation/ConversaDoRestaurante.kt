@@ -6,6 +6,8 @@ import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.ResultadoDaGravacao
+import com.barberflow.app.adega.domain.formasDivididas
+import com.barberflow.app.adega.domain.pagamento
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.EmPalavras
 import com.barberflow.app.cardapio.assuntoDaCasa
@@ -69,6 +71,8 @@ import com.barberflow.app.cardapio.semPendencia
 import com.barberflow.app.cardapio.soVaiBuscar
 import com.barberflow.app.cardapio.temEntrega
 import com.barberflow.app.cardapio.texto
+import com.barberflow.app.cardapio.divideAConta
+import com.barberflow.app.cardapio.repartePagamento
 import com.barberflow.app.cardapio.textoRecebido
 import com.barberflow.app.cardapio.PALAVRAS_DE_LIGACAO
 import com.barberflow.app.cardapio.comoMarmita
@@ -392,7 +396,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val noPix = abertosNoPix(ctx)
         val dele = noPix.singleOrNull()?.takeIf { (falaDoPix || emAndamento(ctx).size == 1) && loja.pixChave.isNotBlank() }
         return when {
-            dele != null -> s.semErros().diz(TextosDaCasa.valorDoPix(dele.orderNumber, dele.totalCents, loja))
+            dele != null -> s.semErros().diz(TextosDaCasa.valorDoPix(dele.orderNumber, dele.totalCents, loja, dele.formasDivididas.isNotEmpty()))
             falaDoPix -> recado(s, ctx)
             else -> meuPedido(s, ctx, loja, falaEmPagar(dito))
         }
@@ -570,10 +574,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         return aplicar(s, if (a is Andamento.Confirmado) reexibir(s.pedido, ctx.habitual, loja) else a, ctx, loja, chegou = true)
     }
 
-    private fun recebido(o: Order, loja: LojaNoTurno): String {
-        val pagamento = when (o.paymentMethod) { PaymentMethod.PIX -> Pagamento.PIX; PaymentMethod.CARD -> Pagamento.CARTAO; PaymentMethod.CASH -> Pagamento.DINHEIRO }
-        return textoRecebido(o.orderNumber, o.containsAlcohol, o.recebimento, pagamento, o.totalCents, o.previsaoDe?.let(Instant::ofEpochMilli), o.previsaoAte?.let(Instant::ofEpochMilli), loja)
-    }
+    private fun recebido(o: Order, loja: LojaNoTurno): String = textoRecebido(
+        o.orderNumber, o.containsAlcohol, o.recebimento, o.pagamento, o.totalCents, o.previsaoDe?.let(Instant::ofEpochMilli), o.previsaoAte?.let(Instant::ofEpochMilli), loja,
+        dividido = o.formasDivididas.isNotEmpty(),
+    )
 
     // ---- Começo, nome e menu
 
@@ -687,8 +691,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Obrigada" depois de escolher o bairro não é a rua: a pergunta volta, com o mesmo teto das dúvidas.
         if (parte == Parte.ENDERECO && ehCortesia(normalizeCommand(escrito)) && s.softErrorCount < MAX_DUVIDAS) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja).contandoDuvida(s)
         // "Aceita cartão?" não pode virar a rua da entrega; "Rua X, 120, ok?" pode.
-        // "Pode entregar na portaria?" na observação é o próprio recado.
-        val recado = parte == Parte.OBSERVACAO && mexeNoPedido(normalizeCommand(escrito), loja)
+        // "Pode entregar na portaria?" e "pode ser metade no pix e metade em dinheiro?" na observação são o próprio recado.
+        val recado = parte == Parte.OBSERVACAO && (mexeNoPedido(normalizeCommand(escrito), loja) || repartePagamento(escrito))
         if ((parte == Parte.ENDERECO || parte == Parte.OBSERVACAO) && !recado && pergunta && escrito.none { it.isDigit() } && resposta != null) return responde(resposta)
         // "Entregar amanhã às 19h" na observação: o robô não marca hora, e aceitar calado seria prometer.
         if (parte == Parte.OBSERVACAO && resposta != null && falaDeOutraHora(normalizeCommand(escrito), loja)) return responde("$RECADO_NAO_ANOTADO ${TextosDaCasa.OUTRA_HORA}")
@@ -706,7 +710,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Vou buscar" numa casa sem retirada já vem explicado pelo motor, e conta como não entendido.
         val semRetirada = a is Andamento.Falar && TextosDaCasa.SEM_RETIRADA in a.fala.avisos
         // Na observação, o aviso do motor já explica ("R$ 1,00 não cobre"): a resposta pronta sobre pagamento não toma o lugar dele.
-        val explicado = semRetirada || (parte == Parte.OBSERVACAO && a is Andamento.Falar && a.fala.avisos.isNotEmpty())
+        val explicado = semRetirada || (a is Andamento.Falar && !vale && TextosDaCasa.ensinaADividir(a.fala.avisos)) || (parte == Parte.OBSERVACAO && a is Andamento.Falar && a.fala.avisos.isNotEmpty())
         if (a is Andamento.Falar && (!a.entendeu || a.duvida) && resposta != null && !explicado) return responde(resposta)
         // "Requeijão?" não escolhe: conta no teto das dúvidas, e passado o teto vale como não entendido.
         if (a is Andamento.Falar && a.duvida) {
@@ -958,7 +962,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             OrderStatus.DELIVERED -> "Entregue."
             OrderStatus.CANCELLED -> "Cancelado."
         }
-        val como = when (o.paymentMethod) { PaymentMethod.PIX -> "Pix"; PaymentMethod.CARD -> "cartão"; PaymentMethod.CASH -> "dinheiro" }
+        val como = if (o.formasDivididas.isNotEmpty()) "pagamento dividido" else when (o.paymentMethod) { PaymentMethod.PIX -> "Pix"; PaymentMethod.CARD -> "cartão"; PaymentMethod.CASH -> "dinheiro" }
         val quando = when {
             atrasado(o, loja) -> "\nPassou da hora prevista."
             o.previsaoAte != null && aCasaDeve(o) -> "\nPrevisão: ${faixa(o.previsaoDe?.let(Instant::ofEpochMilli), Instant.ofEpochMilli(o.previsaoAte), loja.casa.fuso)}."
@@ -1822,7 +1826,7 @@ internal fun alergiaNoPedido(s: OrderConversationState, escrito: String, loja: L
     val troco = if (citaTroco(escrito)) trocoJuntoDe(s.pedido, escrito, loja) else null
     val (pedido, corte) = comAlergia(troco?.first ?: s.pedido, troco?.second ?: escrito, { falaDeAlergia(normalizeCommand(it), cardapio) })
     val cortado = when (corte) { Corte.NADA -> null; Corte.RECADO -> RECADO_CORTADO; Corte.ALERGIA -> ALERGIA_CORTADA }
-    return pedido to listOfNotNull(cortado, TROCO_NAO_ANOTADO.takeIf { citaTroco(escrito) && troco == null })
+    return pedido to listOfNotNull(cortado, TROCO_NAO_ANOTADO.takeIf { citaTroco(escrito) && troco == null && !divideAConta(s.pedido, escrito) })
 }
 
 /**

@@ -38,6 +38,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -234,6 +235,13 @@ class PedidoDoRestauranteStoreTest {
 
     private suspend fun entregar(chave: String = "k1") { for (s in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) assertTrue(store.moveStatus(chave, s, agora + 1, null) is StatusChangeResult.Moved) }
     private suspend fun resumo() = ZoneId.of("America/Sao_Paulo").let { z -> summarizeOrders(store.ordersBetween(0L, Long.MAX_VALUE), CashierDay.businessDate(agora, z), z) }
+
+    /** O troco fica guardado na conversa e fora do pedido; a mesma confirmação mandada de novo continua sendo o mesmo pedido. */
+    @Test fun pagamentoDivididoGravaSemTrocoEUmaVezSo() = runBlocking {
+        val p = entrega().copy(observacao = "2 no pix e 2 em dinheiro, troco pra 50"); assertEquals(10_000L, p.trocoCents)
+        val o = novo(gravar(p)); assertNull(o.cashChangeForCents); assertEquals(PaymentMethod.CASH, o.paymentMethod); assertEquals(p.observacao, o.observacao); assertEquals(1, quantos())
+        val denovo = gravar(p) as ResultadoDaGravacao.Gravado; assertFalse(denovo.novo); assertEquals(o, denovo.pedido); assertEquals(1, quantos())
+    }
 
     @Test fun trocarOPagamentoMudaSoAFormaEApagaOTroco() = runBlocking {
         novo(gravar(entrega())); entregar(); novo(gravar(retirada(), "k2")); entregar("k2")
