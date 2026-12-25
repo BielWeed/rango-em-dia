@@ -11,6 +11,7 @@
 #  ~18 a ~49  o app nao e aberto. Lembretes do Jonas aos 5, 15 e 30; no meio, o "ja paguei" da Marina e as conversas do silencio.
 #  ~49  o que nao coube antes, e a folha da cozinha.
 . /tmp/ens/comandos.sh
+readonly A # e o adb do f.sh: em 25/12 um A=$(aviso) calou o celular no meio do ensaio.
 X=/tmp/ens/u24.xml; DUMP=/tmp/ens/bandeja24.txt; SONS=/tmp/ens/sons24.txt; CRU=/tmp/ens/tela24.cru
 INICIO=$(date +%s)
 cena() { echo "=== $1 ($(date +%H:%M))"; }
@@ -79,7 +80,9 @@ rolaate() { local i; for i in $(seq 1 24); do tela; ACHADO=$(olha "${2:-texto}" 
 vaieToca() { if rolaate "$@"; then sh input tap $ACHADO; else return 1; fi; }
 
 # ---- O relogio. Tudo pela hora do celular, a mesma do registro de sons do Android.
-agora() { sh date +%s; }
+agora() { # Sem a hora do celular nenhuma espera termina: para o roteiro na hora, em vez de girar ate o corte.
+  local h; h=$(sh date +%s); if [ -z "$h" ]; then sleep 5; h=$(sh date +%s); fi
+  if [ -z "$h" ]; then echo "  [FALHOU] PAROU: o celular nao responde a hora" >&2; kill -TERM $$; exit 1; fi; echo "$h"; }
 hora() { TZ=America/Sao_Paulo date -d "@${1%.*}" +%H:%M:%S; }
 dormeate() { local falta=$(( ${1%.*} - $(agora) )); if [ $falta -gt 0 ]; then sleep $falta; fi; }
 
@@ -354,7 +357,7 @@ cena "1: o pedido do Jonas, que ninguem ve"
 quem 143 "Jonas Teste"; noresumo "Jonas" "Dinheiro, sem troco"; dormeate $((CURTO+345)); confirma; JONAS=$ID; NJONAS=$NP; T0=$CHEGOU
 esperasom 7106 "novo:$JONAS" $((T0-5)) $((T0+40)); if [ -n "$SOM" ]; then certo "tocou ao chegar, as $(hora $SOM)"; else falhou "nao tocou ao chegar"; fi
 QUEM=$(donodosom); case "$QUEM" in *"|7106|novo:$JONAS|"*) certo "e segue tocando";; *) falhou "nao e ele que esta tocando: $QUEM";; esac
-A=$(aviso 7106 "novo:$JONAS"); case "$A" in "Pedido novo de Jonas — R\$"*"@@Pedido #$NP"*) certo "bandeja: ${A%@@*}";; *) falhou "o aviso do pedido novo nao esta na bandeja: $A";; esac
+AVISOJ=$(aviso 7106 "novo:$JONAS"); case "$AVISOJ" in "Pedido novo de Jonas — R\$"*"@@Pedido #$NP"*) certo "bandeja: ${AVISOJ%@@*}";; *) falhou "o aviso do pedido novo nao esta na bandeja: $AVISOJ";; esac
 VENCECELSO=$(python3 -c 'import sys; c,v,t=map(int,sys.argv[1:]); print(max(c+900,v+600,t+600))' $CHEGOUCELSO $VISTOCELSO $CURTO)
 echo "  o toque curto do Celso venceria as $(hora $VENCECELSO), $((VENCECELSO-T0)) s depois de o Jonas chegar"
 if [ $VENCECELSO -le $T0 ] || [ $VENCECELSO -ge $((T0+300)) ]; then falhou "o cruzamento nao aconteceu: o Celso tinha de vencer nos 5 primeiros minutos do Jonas"; else certo "o Celso vence com o Jonas tocando, antes do primeiro lembrete"; fi
