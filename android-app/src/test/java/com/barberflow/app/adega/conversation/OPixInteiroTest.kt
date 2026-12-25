@@ -546,6 +546,40 @@ class OPixInteiroTest {
         assertEquals("foto pode ser o comprovante", OrderStep.HANDOFF, soO13("no menu", comConvite = false).diz("já mandei a foto").s.step)
     }
 
+    /** "Pago dinheiro" e "pix ok" respondem a "Como vai pagar?", com um Pix cancelado, com outro aberto ou sem nada. */
+    @Test fun dizerComoVaiPagarNaoEDizerQuePagou() {
+        val escolhas = listOf("pago dinheiro", "pago cartão", "pago pix", "pix ok", "pix certo", "eu pago no cartão de crédito", "pago em dinheiro mesmo", "pix pf", "pago", "ok, pix certo", "pix pronto", "paga no pix", "pago no débito")
+        val casos = mapOf<String, (String) -> Papo>("só o #13" to { soO13(it, comConvite = false) }, "o #14 no Pix" to { comPix(telas().getValue(it)()) }, "os dois" to { doisPix(telas().getValue(it)()) })
+        val chamou = mutableListOf<String>()
+        for ((caso, abre) in casos) for (tela in listOf("no pagamento", "no resumo", "na observação", "no troco", "no carrinho")) for (fala in escolhas)
+            if (abre(tela).diz(fala).let { it.s.step == OrderStep.HANDOFF || it.d.effects.isNotEmpty() }) chamou += "$caso, $tela, $fala"
+        assertEquals(chamou.joinToString("; "), 0, chamou.size)
+        for (tela in listOf("no pagamento", "no resumo", "na observação")) for (fala in listOf("paguei o outro pedido", "acabei de pagar o outro", "já tá pago", "pix pago", "pagamento ok", "já paguei", "pix feito", "tá pago", "a conta tá paga"))
+            for ((caso, abre) in casos) assertTrue("$caso, $tela, $fala", abre(tela).diz(fala).d.effects.isNotEmpty())
+        // O prazo da entrega é dúvida; o do dinheiro dele é com a casa.
+        for (tela in listOf("no menu", "guardado no Pix")) {
+            for (fala in listOf("qual o prazo e o valor da entrega?", "qual a previsão e o valor do frete?")) assertTrue("$tela, $fala", soO13(tela, comConvite = false).diz(fala).s.step != OrderStep.HANDOFF)
+            for (fala in listOf("qual o prazo do meu valor?", "qual a previsão do pix?")) assertEquals("$tela, $fala", OrderStep.HANDOFF, soO13(tela, comConvite = false).diz(fala).s.step)
+        }
+    }
+
+    /** O recado que vem junto do "já paguei" é do pedido que está com a casa, e o carrinho espera. */
+    @Test fun jaPagueiComUmaMudancaChegaInteiroNaCasa() {
+        for (tela in listOf("no carrinho", "no pagamento", "no resumo")) for (fala in listOf("já paguei o outro, muda o endereço dele", "paguei o outro, troca o endereço pra rua das flores 12")) {
+            val p = comPix(telas().getValue(tela)()).diz(fala); val nome = "$tela, $fala: ${p.fala}"
+            assertEquals(nome, OrderStep.HANDOFF, p.s.step); assertEquals(nome, listOf(AttentionReason.PIX_RECEIPT, AttentionReason.HUMAN).map { OrderEffect.MarkAttention(it) }, p.d.effects)
+            assertEquals(nome, 1, p.s.pedido.montagem.carrinho.size); assertTrue(nome, naoFoiEnviado in p.fala!!)
+        }
+    }
+
+    @Test fun quemPagaEODepositoDaEsquinaNaoSaoPagamentoFeito() {
+        for (recado in listOf("quem paga é minha mãe", "o porteiro paga")) for (abre in listOf<(Papo) -> Papo>({ comPix(it) }, { doisPix(it) }))
+            assertTrue(recado, abre(noResumo("Pix").diz("2")).diz(recado).d.effects.isEmpty())
+        val rua = "em frente ao depósito que foi do João, 45"; assertEquals(rua, comPix(telas().getValue("no endereço")()).diz(rua).s.pedido.endereco)
+        // Com o #13 a devolver, o robô não diz que o Pix é do #14.
+        val apagando = doisPix(telas().getValue("apagando os dados")()).diz("já paguei"); assertEquals(avisaDoPix, apagando.d.effects); assertFalse(apagando.fala, "#" in apagando.fala!!)
+    }
+
     /** Dinheiro que saiu da conta dele avisa a casa, com qualquer compra na mesma frase. */
     @Test fun dinheiroQueSaiuJuntoDeQualquerCompraSempreAvisa() {
         val saiu = listOf(

@@ -772,13 +772,14 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     /** "Já paguei" com um pedido ainda por confirmar só pode ser do outro, que já está com a casa. Não é a rua, nem observação, nem o pagamento deste. */
     private fun pagouOOutro(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? {
         if (!outroPix(ctx) || !avisaQuePagou(dito)) return null
-        // Cancelar e reclamar é com uma pessoa. Repetir a mesma frase também, para dois robôs não conversarem sem fim.
-        if (PEDE_CANCELAR.containsMatchIn(dito) || naoPodeSumir(dito) || s.softErrorCount >= MAX_DUVIDAS) {
-            val fala = recadoDoPix(ctx)
+        // Cancelar, reclamar e mudar é com uma pessoa. Repetir a mesma frase também, para dois robôs não conversarem sem fim.
+        val naObservacao = s.step == OrderStep.PEDIDO && s.pedido.parte == Parte.OBSERVACAO
+        val numero = pixDeQueFala(ctx)?.orderNumber
+        if (PEDE_CANCELAR.containsMatchIn(dito) || naoPodeSumir(dito) || (!naObservacao && falaDeMudanca(dito)) || s.softErrorCount >= MAX_DUVIDAS) {
+            val fala = numero?.let(TextosDaCasa::recado) ?: TextosDaCasa.PESSOA
             return pessoa(s, if (s.pedido.montagem.carrinho.isEmpty()) fala else TextosDaCasa.comOMontando(fala)).somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)))
         }
-        val naObservacao = s.step == OrderStep.PEDIDO && s.pedido.parte == Parte.OBSERVACAO
-        val r = avisandoDoPix(s, TextosDaCasa.avisouDoPix(numerosNoPix(ctx).singleOrNull(), naObservacao), ctx, loja)
+        val r = avisandoDoPix(s, TextosDaCasa.avisouDoPix(numero, naObservacao), ctx, loja)
         return r.copy(next = r.next.copy(softErrorCount = s.softErrorCount + 1, invalidCount = s.invalidCount))
     }
 
@@ -1673,13 +1674,20 @@ internal fun temAssunto(normalizado: String): Boolean =
 /** Com o menu e um aviso ainda na fila: o que a casa precisa saber não pode ser engolido pelo balão seguinte. */
 internal fun naoPodeSumir(normalizado: String): Boolean = reclama(normalizado) || queixaDoQueChegou(normalizado) || naoQuerMais(normalizado) ||
     naoQuerComMaisCoisa(normalizado) || naoChegou(normalizado) || aindaEspera(normalizado) || queixaDoEntregador(normalizado)
-/** Diz que pagou, e não está escrevendo o endereço: "Rua Pix Feito, 12". */
-internal fun avisaQuePagou(normalizado: String): Boolean = dizQuePagou(normalizado) && !COMECA_COM_RUA.containsMatchIn(normalizado)
+/** Diz que pagou, e não está escrevendo o endereço ("Rua Pix Feito, 12") nem respondendo como vai pagar ("pago dinheiro", "pix ok"). */
+internal fun avisaQuePagou(normalizado: String): Boolean =
+    dizQuePagou(NAO_E_O_PAGAMENTO.replace(normalizado, " ")) && !COMECA_COM_RUA.containsMatchIn(normalizado) && !COMO_VAI_PAGAR.matches(normalizado)
+/** "Quem paga é minha mãe", "em frente ao depósito que foi do João". "A conta tá paga" e "fiz o depósito" são. */
+private val NAO_E_O_PAGAMENTO = Regex("(?<!\\b(?:ta|esta|foi|ja) )\\bpaga\\b|\\b(?:ao|do|no|pelo) deposito\\b")
+private val COMO_VAI_PAGAR = Regex(
+    "\\W*(?:(?:eu|entao|ok|sim|vai ser|vou de|pode ser)\\W+)*(?:pago\\b\\W*)?(?:(?:pix|cartao|dinheiro|credito|debito|especie|maquininha|no|na|em|com|de|a|o|via|por)\\b\\W*)*" +
+        "(?:(?:ok|certo|pronto|mesmo|sim|por favor|pfv?|obrigad[oa])\\b\\W*)*",
+)
 private val COMECA_COM_RUA = Regex("^\\W*(rua|r|av|avenida|travessa|tv|alameda|praca|rodovia|estrada|beco|viela|vila|quadra|qd|lote|condominio|conjunto|residencial|edificio|predio|bloco|sitio|chacara|fazenda)\\b")
 /** O recado do Pix recusado pede resposta: fora o obrigado e o voto, qualquer "ok, aguardo" pode ser de quem pagou. */
 internal fun podeSerDoPixRecusado(normalizado: String, pix: Order?, agora: Long): Boolean =
     pix?.cancelledAt?.let { agora - it < RESPOSTA_AO_CANCELAMENTO_MS } == true && !soObrigado(normalizado) && !soVotos(normalizado)
-private val PIX_DE_VOLTA = Regex("\\b(de volta|meu (pix|dinheiro|valor|reembolso)|cair|caiu|ja (fiz|paguei|mandei|transferi)$O_QUE_NAO_E_DINHEIRO)\\b|\\b(previsao|prazo)\\b.*\\b(pix|dinheiro|valor)\\b|\\b(devolucao|reembolso|estorno)\\b")
+private val PIX_DE_VOLTA = Regex("\\b(de volta|meu (pix|dinheiro|valor|reembolso)|cair|caiu|ja (fiz|paguei|mandei|transferi)$O_QUE_NAO_E_DINHEIRO)\\b|\\b(previsao|prazo)\\b.*\\b(pix|dinheiro|meu valor)\\b|\\b(devolucao|reembolso|estorno)\\b")
 /** "Já mandei a localização" não é pagamento; "já fiz o pix desse pedido" é, mesmo citando o pedido. */
 private val PAGOU = Regex(
     "\\b((ja )?(transferi|depositei)|(ja )?(fiz|mandei|feito)\\b.*\\b(pix|dinheiro|valor|transferencia|deposito)" +
