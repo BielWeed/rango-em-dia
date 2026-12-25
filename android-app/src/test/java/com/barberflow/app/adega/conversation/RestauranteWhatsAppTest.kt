@@ -1479,6 +1479,47 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, say("oi")); assertFalse("c-lucas" == db.dao().messagingBinding(chat)?.clientId)
     }
 
+    /** O que uma conversa sem pedido nenhum não pode dizer: número, chave ou valor de pedido que não é dela. */
+    private suspend fun naoFalaDePedidoNenhum(vararg numeros: Int) {
+        for (fala in listOf("oi", "manda a chave", "quanto deu?", "qual o valor do pix?", "meu pedido", "já paguei", "sim", "34999990000")) {
+            now += 60_000L; bindings.resume(chat, now - 5_000L); say(fala); val dito = fake.sent.last().second
+            assertFalse("$fala: $dito", numeros.any { "#$it" in dito } || "pix@" in dito || TextosDaCasa.PIX_A_DEVOLVER in dito)
+        }
+    }
+
+    /** O #1 recusado com Pix a devolver e o #50 aberto: quem apaga os dados encerra o convite, e o "sim" seguinte não chama a casa pelo #1. */
+    @Test
+    fun `erasing ends the invitation of the refused pix and nothing of it stays in the conversation`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1")); val primeiro = allOrders().single().order
+        now += 60_000L; db.orders().insertOrder(requireNotNull(db.orders().newestOrderForClient("c-lucas")).copy(id = "o50", orderNumber = 50, createdAt = now))
+        assertTrue(OrderStore(db).moveStatus(primeiro.id, OrderStatus.CANCELLED, now) is StatusChangeResult.Moved)
+        assertEquals(SendResult.Sent, say("meu pedido")); assertTrue(fake.sent.last().second, TextosDaCasa.PIX_A_DEVOLVER in fake.sent.last().second)
+        assertEquals(SendResult.Sent, say("apagar")); assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("*Apagar seus dados?*"))
+        assertEquals(SendResult.Sent, say("1")); val apagou = fake.sent.last().second
+        assertTrue(apagou, apagou.startsWith("Apagamos seu nome")); assertFalse(apagou, "#1 " in apagou || "pix@" in apagou || TextosDaCasa.PIX_A_DEVOLVER in apagou); assertFalse(isWaitingForStoreNow(db, chat))
+        now += 60_000L; avisos.clear(); assertEquals(SendResult.Sent, say("sim")); assertFalse("não há mais convite", isWaitingForStoreNow(db, chat))
+        naoFalaDePedidoNenhum(1, 50)
+    }
+
+    /** Os pedidos do João, um aberto e um recusado no Pix, estavam com o Lucas por engano. Quando voltam, a conversa do Lucas não sabe mais deles. */
+    @Test
+    fun `orders that went back to their owner are out of the conversation that erased`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        seedClient(otherChat, "c-joao", "João"); pedidoNoBanco("p-joao", 8, "c-joao", otherChat, "João"); pedidoNoBanco("p-recusado", 9, "c-joao", otherChat, "João")
+        assertTrue(OrderStore(db).moveStatus("p-recusado", OrderStatus.CANCELLED, now) is StatusChangeResult.Moved)
+        joaoPassaParaOLucas()
+        assertEquals(SendResult.Sent, say("meu pedido")); val antes = fake.sent.last().second
+        assertTrue("sem isto o teste não prova nada: $antes", "#8" in antes && "O pedido #9 foi cancelado.\n${TextosDaCasa.PIX_A_DEVOLVER}" in antes)
+        assertEquals(SendResult.Sent, say("manda a chave")); assertEquals("pix@bistrodapraca.exemplo", fake.sent.last().second)
+        assertEquals(SendResult.Sent, say("apagar")); assertEquals(SendResult.Sent, say("1"))
+        assertEquals("Apagamos seu nome, telefone e endereço do cadastro desta conversa. Se quiser pedir de novo, é só mandar uma mensagem por aqui.", fake.sent.last().second)
+        val pedidos = OrderStore(db)
+        assertEquals(emptyList<Int>(), pedidos.openOrdersForClient("c-lucas").map { it.orderNumber }); assertNull(pedidos.lastCancelledPixOrder("c-lucas", 0L)); assertNull(pedidos.lastCancelledOrder("c-lucas", 0L))
+        assertEquals(listOf(8), pedidos.openOrdersForClient("c-joao").map { it.orderNumber }); assertEquals(9, pedidos.lastCancelledPixOrder("c-joao", 0L)?.orderNumber)
+        naoFalaDePedidoNenhum(8, 9)
+    }
+
     @Test
     fun `erasing does not speak of an open order that belongs to somebody else`() = runBlocking<Unit> {
         seedCasaDaPraca()
