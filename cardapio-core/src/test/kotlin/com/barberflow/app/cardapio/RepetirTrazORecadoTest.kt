@@ -92,7 +92,7 @@ class RepetirTrazORecadoTest {
     @Test fun depoisDoCorteOAvisoEnsinaUmCaminhoQueFunciona() {
         val antigo = "tenho alergia a amendoim; " + (1..25).joinToString("; ") { "recado bem antigo $it" }; val nova = "tenho alergia a amendoim e a camarão; sem talher"
         val c = noResumoCom(antigo, (1..12).joinToString("; ") { "recado de agora $it" }); assertTrue(c.texto, c.texto.startsWith("$cortou\n\n")); val cheia = c.p.observacao
-        c.diz("2").diz(nova); assertTrue("acrescentar não cabe", TelasDoFechamento.TEXTO_LONGO in c.avisos); assertEquals(cheia, c.p.observacao)
+        c.diz("2").diz(nova); assertTrue("acrescentar não cabe: ${c.avisos}", TelasDoFechamento.pedacoNaoCoube(0) in c.avisos); assertEquals(cheia, c.p.observacao)
         assertTrue(c.texto, "Para apagar, mande 1." in c.texto); c.diz("1"); assertEquals(Parte.RESUMO, c.parte); assertEquals("", c.p.observacao)
         c.diz("2").diz(nova); assertEquals(Parte.RESUMO, c.parte); assertEquals(nova, c.p.observacao)
         assertTrue(c.texto, "\nObservação: $nova\n" in c.texto); assertFalse(c.texto, "não coube tudo" in c.texto); assertEquals(nova, c.diz("1").fechado.observacao)

@@ -717,7 +717,12 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun noPedido(s: OrderConversationState, input: OrderInput, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision {
         val escrito = input.text
         // Na observação, quem conta que passou mal também chama a casa, e o que escreveu fica no recado: "sem cebola, da última vez me fez mal".
-        if (s.pedido.parte == Parte.OBSERVACAO && comidaFezMal(normalizeCommand(escrito), loja.casa.cardapio)) return passouMal(s, escrito, loja)
+        if (s.pedido.parte == Parte.OBSERVACAO && comidaFezMal(normalizeCommand(escrito), loja.casa.cardapio)) return when {
+            !avisaQuePagou(normalizeCommand(escrito)) || (ctx.pixCancelado == null && !outroPix(ctx)) -> passouMal(s, escrito, loja)
+            // "Já paguei o outro, a de ontem me fez mal": guardado, a casa leria no papel que este já está pago. E o Pix do outro continua por conferir.
+            outroPix(ctx) -> pessoaSemAnotar(s, escrito).somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)))
+            else -> pessoaSemAnotar(s, escrito)
+        }
         // Antes de tudo: "manda a chave" iria para o papel da cozinha, e "a chave não chegou" pareceria queixa de outro pedido.
         if (ouveAChave(s) && !loja.acabou(s.pedido) && pedeAChavePix(escrito)) {
             val doAberto = chaveDoPedidoAberto(s, ctx, loja)
