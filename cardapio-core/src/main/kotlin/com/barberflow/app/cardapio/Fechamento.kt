@@ -662,10 +662,11 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         MUDA_ENDERECO_OU_PAGAMENTO.find(nomeSimples(escrito)).let { it != null && !(MUDA_O_PAGAMENTO.containsMatchIn(it.value) && divideAConta(p, escrito)) } -> voltaAoResumo(p) { "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${telas.paraMudar(it)}" }
         // A frase do começo copiada aqui não muda o pedido: ele já foi montado, e o recado dela não pode se perder.
         nomeSimples(escrito) != nomeSimples(p.fraseDoComeco) && mudaOPedido(nomeSimples(escrito), loja.casa.cardapio, p.montagem.carrinho) -> voltaAoResumo(p) { "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${TelasDoFechamento.paraMudarOPedido(it.indexOf("itens") + 1)}" }
+        falaDeOutroDia(escrito) -> naoEntendi(p, "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${TextosDaCasa.OUTRA_HORA}")
         // "2 no pix e 2 em dinheiro, troco pra 100": o troco é de uma parte, e a conta sobre o total sairia errada. Vai tudo no recado.
         falaDeTroco(p, escrito) && !divideAConta(p, escrito) -> trocoNaObservacao(p, escrito)
         escrito.none { it.isLetter() } -> naoEntendi(p, TelasDoFechamento.OBSERVACAO_RUIM)
-        else -> p.somado(escrito)?.let { seguir(p.comRecado(it)) } ?: naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
+        else -> p.somado(escrito)?.let { if (falaDeHora(escrito)) voltaAoResumo(p.comRecado(it)) { TextosDaCasa.ANOTEI_SEM_HORA } else seguir(p.comRecado(it)) } ?: naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
     }
 
     /** "Sem troco" e "vou pagar com 100" só são troco para quem paga em dinheiro. */
@@ -1038,12 +1039,12 @@ private fun apartaSaude(texto: String, ehDeSaude: (String) -> Boolean): Pair<Str
 private val DEPOIS_DA_PONTUACAO = Regex("(?<=[.,;!?]) ")
 private val CONTINUA = Regex("^(e|a|ao|de|tambem) ")
 
-/** A observação com o balão seguinte. `null`: ele não é parte dela ("sim", "nada", só números, hora marcada). */
+/** A observação com o balão seguinte. `null`: ele não é parte dela ("sim", "nada", só números, outro dia). */
 fun observacaoCom(antes: String, pedaco: String): String? {
     val dito = pedaco.trim().trimEnd('?').trim()
     if (dito.none { it.isLetter() } || dito.lowercase().trimEnd('.', '!').let { it in SIM || it in CONFIRMA } || nomeSimples(dito) in SEM_RECADO) return null
-    // O robô não marca hora: juntar "entrega às 19h" faria a observação inteira ser recusada, e "sem cebola" se perderia.
-    if (falaDeOutraHora(nomeSimples(dito))) return null
+    // Juntar "entregar amanhã" faria a observação inteira ser recusada, e "sem cebola" se perderia. A hora de hoje entra, com o aviso.
+    if (falaDeOutroDia(dito)) return null
     return "$antes, $dito".takeIf { it.length <= limiteDoRecado(it) }
 }
 

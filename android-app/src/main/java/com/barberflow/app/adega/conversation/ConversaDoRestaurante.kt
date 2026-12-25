@@ -31,7 +31,10 @@ import com.barberflow.app.cardapio.citaTroco
 import com.barberflow.app.cardapio.observacaoCom
 import com.barberflow.app.cardapio.comAlergia
 import com.barberflow.app.cardapio.trocoJuntoDe
+import com.barberflow.app.cardapio.falaDeEncomenda
+import com.barberflow.app.cardapio.falaDeHora
 import com.barberflow.app.cardapio.falaDeOutraHora
+import com.barberflow.app.cardapio.falaDeOutroDia
 import com.barberflow.app.cardapio.falaDePromocao
 import com.barberflow.app.cardapio.fraseLimpa
 import com.barberflow.app.cardapio.pedidosEspeciais
@@ -692,10 +695,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (parte == Parte.ENDERECO && ehCortesia(normalizeCommand(escrito)) && s.softErrorCount < MAX_DUVIDAS) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja).contandoDuvida(s)
         // "Aceita cartão?" não pode virar a rua da entrega; "Rua X, 120, ok?" pode.
         // "Pode entregar na portaria?" e "pode ser metade no pix e metade em dinheiro?" na observação são o próprio recado.
-        val recado = parte == Parte.OBSERVACAO && (mexeNoPedido(normalizeCommand(escrito), loja) || repartePagamento(escrito))
+        val recado = parte == Parte.OBSERVACAO && (mexeNoPedido(normalizeCommand(escrito), loja) || repartePagamento(escrito) || (falaDeOutraHora(dito, loja) && !falaDeOutroDia(escrito) && (falaDeHora(escrito) || falaDeEncomenda(escrito))))
         if ((parte == Parte.ENDERECO || parte == Parte.OBSERVACAO) && !recado && pergunta && escrito.none { it.isDigit() } && resposta != null) return responde(resposta)
-        // "Entregar amanhã às 19h" na observação: o robô não marca hora, e aceitar calado seria prometer.
-        if (parte == Parte.OBSERVACAO && resposta != null && falaDeOutraHora(normalizeCommand(escrito), loja)) return responde("$RECADO_NAO_ANOTADO ${TextosDaCasa.OUTRA_HORA}")
+        // "Entregar amanhã às 19h" na observação: a cozinha prepararia hoje. A hora de hoje o motor anota, e avisa que não marca.
+        if (parte == Parte.OBSERVACAO && resposta != null && falaDeOutroDia(escrito)) return responde("$RECADO_NAO_ANOTADO ${TextosDaCasa.OUTRA_HORA}")
         val a = responder(s.pedido, input.baloes, ctx.habitual, loja)
         if (a is Andamento.Confirmado && ctx.resumoParado) {
             // "1" de uma hora depois: ele leu uma previsão que já passou. O resumo de agora conta o tempo de novo, e o "1" seguinte fecha.
@@ -1844,7 +1847,7 @@ internal fun complementoDeAlergia(s: OrderConversationState, escrito: String, ag
     val pedindo = PEDE_DO_CARDAPIO.containsMatchIn(dito) && !TIRA_ALGO.containsMatchIn(dito) && !citaAlimento(dito)
     val outraCoisa = ehCortesia(dito, comSim = true) || isMenuCommand(dito) || pedindo
     // Endereço, cancelamento, hora marcada e chamado só deixam de fora quem não cita comida: "leite, casa 2" é alergia.
-    val semComida = !citaAlimento(dito) && ((dito.length <= CURTA && observacaoCom("x", escrito) == null) || desiste(dito) || isApagarCommand(dito) ||
+    val semComida = !citaAlimento(dito) && ((dito.length <= CURTA && (falaDeOutraHora(dito) || observacaoCom("x", escrito) == null)) || desiste(dito) || isApagarCommand(dito) ||
         isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) || NAO_COMPLETA.containsMatchIn(dito))
     if ((outraCoisa || semComida) && !ENTRA_MESMO_ASSIM.containsMatchIn(dito) && !saude(escrito)) return null
     // Junta ao último trecho de saúde. Recado já cortado, ou sem lugar: entra como trecho próprio, na frente.

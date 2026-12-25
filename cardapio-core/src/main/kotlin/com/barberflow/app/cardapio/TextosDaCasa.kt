@@ -16,6 +16,8 @@ object TextosDaCasa {
     const val MIDIA = "Por aqui não consigo ouvir áudio nem ver foto, mas já avisei a casa."
     const val FIGURINHA = "Aqui é o atendimento automático, e não entendo figurinha."
     /** Quem escreve "para meio-dia" ou "amanhã" não pode achar que a hora foi anotada. */
+    /** Hora de hoje no recado: guarda-se tudo, e a casa fica sabendo. Calar seria aceitar a hora. */
+    const val ANOTEI_SEM_HORA = "Anotei o recado, mas não marco hora: vale a previsão abaixo. Para combinar, mande *falar com a casa*."
     const val OUTRA_HORA = "Por aqui o pedido é para hoje, na hora que aparecer na previsão. Para combinar outra hora ou outro dia, mande *falar com a casa*."
     /** O robô só conhece os turnos normais de hoje: feriado e dias futuros ficam com a casa. */
     const val OUTRO_DIA = "Sobre outros dias, mande *falar com a casa*."

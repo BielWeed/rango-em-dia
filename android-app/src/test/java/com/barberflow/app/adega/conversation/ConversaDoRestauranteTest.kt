@@ -499,10 +499,18 @@ class ConversaDoRestauranteTest {
         }
     }
 
-    @Test fun recadoComHoraDizQueNaoAnotou() {
-        val p = noResumoDaEntrega().diz("2", "sem cebola e entrega às 20h")
-        assertEquals(Parte.OBSERVACAO, p.s.pedido.parte); assertEquals("", p.s.pedido.observacao)
-        assertTrue(p.fala, p.fala!!.startsWith("Não anotei esse recado.")); assertTrue(p.fala, TextosDaCasa.OUTRA_HORA in p.fala!!)
+    @Test fun recadoComHoraFicaInteiroEAvisaQueNaoMarca() {
+        for (fala in listOf("sem cebola e entrega às 20h", "João frango, Maria bife, chegar 12h em ponto", "pode chegar meio-dia?", "pode entregar mais tarde?")) {
+            val p = noResumoDaEntrega().diz("2", fala)
+            assertEquals(fala, Parte.RESUMO, p.s.pedido.parte); assertEquals(fala, p.s.pedido.observacao)
+            assertTrue(p.fala, p.fala!!.startsWith("Anotei o recado, mas não marco hora: vale a previsão abaixo. Para combinar, mande *falar com a casa*.\n\n*Confira seu pedido*"))
+        }
+        for (fala in listOf("entregar no setor de encomendas", "pode deixar no setor de encomendas?")) noResumoDaEntrega().diz("2", fala).let {
+            assertEquals(fala, it.s.pedido.observacao); assertFalse(it.fala, "não marco hora" in it.fala!!); assertFalse(it.fala, TextosDaCasa.OUTRA_HORA in it.fala!!)
+        }
+        for (fala in listOf("sem cebola e entrega amanhã às 20h", "pode entregar amanhã?")) noResumoDaEntrega().diz("2", fala).let {
+            assertEquals(fala, Parte.OBSERVACAO, it.s.pedido.parte); assertEquals(fala, "", it.s.pedido.observacao); assertTrue(it.fala, TextosDaCasa.OUTRA_HORA in it.fala!!)
+        }
     }
 
     @Test fun trocoNaObservacaoNaoEhRespondidoComOutraCoisa() {
