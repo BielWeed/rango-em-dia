@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import com.barberflow.app.MainActivity
 import com.barberflow.app.R
 import com.barberflow.app.adega.data.OrderStore
+import com.barberflow.app.adega.domain.AssuntoGrave
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.OrderItem
@@ -26,8 +27,11 @@ import kotlinx.coroutines.CancellationException
  * depois que ela gravou ([OperationalMessageProcessor]): lote desfeito não avisa, evento repetido não avisa.
  */
 sealed interface OwnerNotice {
-    /** O cliente desta conversa pediu uma pessoa (a conversa foi para o atendimento da loja). */
-    data class StoreRequested(val conversationId: String, val at: Long = System.currentTimeMillis()) : OwnerNotice
+    /** O cliente desta conversa pediu uma pessoa (a conversa foi para o atendimento da loja). [assuntos]: do que falava a mensagem que chamou. */
+    data class StoreRequested(val conversationId: String, val at: Long = System.currentTimeMillis(), val assuntos: List<AssuntoGrave> = emptyList()) : OwnerNotice
+
+    /** A conversa já espera a casa e o cliente escreveu algo grave. [pedido]: só quando não há dúvida de qual é. */
+    data class AssuntoNaEspera(val conversationId: String, val assuntos: List<AssuntoGrave>, val at: Long, val pedido: Int? = null) : OwnerNotice
 
     /**
      * A conversa deixou de esperar a loja (o cliente mandou "0" ou a pausa de 1 hora acabou sozinha): o aviso do pedido sai
@@ -91,7 +95,8 @@ internal object OwnerNoticeDelivery {
     suspend fun deliver(context: Context, db: AppDatabase, notice: OwnerNotice) {
         try {
             when (notice) {
-                is OwnerNotice.StoreRequested -> deliverStoreRequest(context, db, notice.conversationId, notice.at)
+                is OwnerNotice.StoreRequested -> deliverStoreRequest(context, db, notice.conversationId, notice.at, notice.assuntos)
+                is OwnerNotice.AssuntoNaEspera -> deliverAssunto(context, db, notice)
                 is OwnerNotice.LeftWaiting -> if (notice.resetThrottle) {
                     StoreRequestAlerts(context).ownerReturned(notice.conversationId)
                 } else {
@@ -114,7 +119,7 @@ internal object OwnerNoticeDelivery {
         }
     }
 
-    private suspend fun deliverStoreRequest(context: Context, db: AppDatabase, conversationId: String, at: Long) {
+    private suspend fun deliverStoreRequest(context: Context, db: AppDatabase, conversationId: String, at: Long, assuntos: List<AssuntoGrave>) {
         val dao = db.dao()
         val binding = dao.messagingBinding(conversationId) ?: return
         // Devolvida ou bloqueada entre a gravação e agora: o aviso nasceria velho.
@@ -124,10 +129,31 @@ internal object OwnerNoticeDelivery {
         // Cliente que alterna "atendente" e "0" não faz o celular do dono tocar sem parar: o aviso TOCA no máximo 1 vez por
         // conversa a cada 30 min. Dentro da janela ele continua aparecendo na bandeja, só que sem som nem vibração.
         val throttle = StoreRequestThrottle(context)
-        val rings = throttle.allows(conversationId, at)
+        // O lembrete que vence junto com um assunto grave não toca por cima dele. E o limite de 30 min é do pedido genérico: quem voltou ao
+        // robô com "0" e agora diz que é alérgico chama a casa de novo, com som.
+        val generico = throttle.allows(conversationId, at) && throttle.semAssuntoHaPouco(conversationId, at)
+        val rings = generico || assuntos.any { throttle.podeTocar(conversationId, it, at) }
         val pedido = client?.let { OpenOrderPolicy.latestCounting(OrderStore(db).openOrdersForClient(it.id), at)?.orderNumber }
         val posted = StoreRequestAlerts(context).raise(conversationId, safeConversationName(binding, client), silent = !rings, pedido = pedido)
-        if (posted && rings) throttle.record(conversationId, at)
+        if (posted && rings) {
+            if (generico) throttle.record(conversationId, at)
+            // "Quero cancelar" que chamou a casa já é o toque de cancelar.
+            if (!celularMudo(context, StoreRequestAlerts.CHANNEL_ID)) for (assunto in assuntos) throttle.record(StoreRequestThrottle.assunto(conversationId, assunto), at)
+        }
+    }
+
+    /**
+     * Cada assunto toca uma vez a cada 30 minutos, e a conversa uma vez a cada 2, menos alergia e passar mal. Fora disso só atualiza a bandeja,
+     * e o que ficou mudo, por regra ou porque o celular estava sem som, não conta como dado: se a pessoa escrever de novo, toca.
+     */
+    private suspend fun deliverAssunto(context: Context, db: AppDatabase, notice: OwnerNotice.AssuntoNaEspera) {
+        val binding = db.dao().messagingBinding(notice.conversationId) ?: return
+        if (binding.blocked) return
+        val nome = safeConversationName(binding, binding.clientId?.let { db.dao().client(it) })
+        val throttle = StoreRequestThrottle(context)
+        val toca = notice.assuntos.firstOrNull { throttle.podeTocar(notice.conversationId, it, notice.at) }
+        val saiu = AvisoDeOlhar(context).avisarAssunto(notice.conversationId, nome, toca ?: notice.assuntos.first(), silencioso = toca == null, pedido = notice.pedido)
+        if (saiu && toca != null && !celularMudo(context, StoreRequestAlerts.CHANNEL_ID)) throttle.record(StoreRequestThrottle.assunto(notice.conversationId, toca), notice.at)
     }
 
     private suspend fun deliverOlhar(context: Context, db: AppDatabase, notice: OwnerNotice.PrecisaOlhar) {
@@ -249,6 +275,7 @@ internal object OwnerNoticeDelivery {
                     active.id == AvisoDeOlhar.NOTIFICATION_ID ||
                     active.id == AvisoDeOlhar.RECADO_ID ||
                     active.id == AvisoDeOlhar.PIX_ID ||
+                    active.id in AvisoDeOlhar.ASSUNTO_IDS ||
                     active.id == OrderAlerts.NOTIFICATION_ID ||
                     active.id == BlindWindowNotice.NOTIFICATION_ID
                 ) {
@@ -594,8 +621,15 @@ internal class StoreRequestThrottle(context: Context) {
 
     /** O dono devolveu a conversa: o próximo pedido dela volta a tocar. */
     fun forget(conversationId: String) {
-        preferences.edit().remove(KEY_PREFIX + conversationId).remove(KEY_PREFIX + olhar(conversationId)).remove(KEY_PREFIX + pix(conversationId)).apply()
+        val editor = preferences.edit()
+        for (chave in chavesDa(conversationId)) editor.remove(KEY_PREFIX + chave)
+        editor.apply()
     }
+
+    fun podeTocar(conversationId: String, assunto: AssuntoGrave, at: Long): Boolean = allows(assunto(conversationId, assunto), at) &&
+        (assunto == AssuntoGrave.ALERGIA || assunto == AssuntoGrave.PASSOU_MAL || chavesDa(conversationId).all { allows(it, at, ENTRE_TOQUES_MS) })
+
+    fun semAssuntoHaPouco(conversationId: String, at: Long): Boolean = AssuntoGrave.entries.all { allows(assunto(conversationId, it), at, ENTRE_TOQUES_MS) }
 
     fun clear() {
         preferences.edit().clear().apply()
@@ -605,7 +639,11 @@ internal class StoreRequestThrottle(context: Context) {
         const val WINDOW_MS = 30 * 60_000L
         const val PIX_WINDOW_MS = 2 * 60_000L
         fun olhar(conversationId: String) = "olhar:$conversationId"
+        /** Entre dois toques da mesma conversa: três balões seguidos são um toque. */
+        const val ENTRE_TOQUES_MS = 2 * 60_000L
         fun pix(conversationId: String) = "pix:$conversationId"
+        fun assunto(conversationId: String, assunto: AssuntoGrave) = "assunto:${assunto.name}:$conversationId"
+        private fun chavesDa(conversationId: String) = listOf(conversationId, olhar(conversationId), pix(conversationId)) + AssuntoGrave.entries.map { assunto(conversationId, it) }
         private const val FILE = "store_request_throttle"
         private const val KEY_PREFIX = "last_"
     }

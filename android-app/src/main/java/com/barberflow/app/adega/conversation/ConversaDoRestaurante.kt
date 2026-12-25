@@ -1,5 +1,6 @@
 package com.barberflow.app.adega.conversation
 
+import com.barberflow.app.adega.domain.AssuntoGrave
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.Order
@@ -57,6 +58,7 @@ import com.barberflow.app.cardapio.reais
 import com.barberflow.app.cardapio.recebendo
 import com.barberflow.app.cardapio.reexibir
 import com.barberflow.app.cardapio.repetirUltimo
+import com.barberflow.app.cardapio.passouMal
 import com.barberflow.app.cardapio.responder
 import com.barberflow.app.cardapio.semPendencia
 import com.barberflow.app.cardapio.soVaiBuscar
@@ -1212,6 +1214,26 @@ private val COBRANCA_ERRADA = Regex(
 
 /** "Cadê meu Pix de volta?", "o Pix caiu?": só a casa olha o banco. Passa na frente de qualquer pergunta, como a alergia. */
 internal fun cobraDinheiro(normalizado: String): Boolean = DINHEIRO_DE_VOLTA.containsMatchIn(normalizado) || COBRANCA_ERRADA.containsMatchIn(normalizado)
+
+private val DEVOLVER = Regex("\\b(estorn|reembols|devolv)\\w*")
+
+/**
+ * Do que fala quem já está esperando a casa. Só estes cinco assuntos tocam de novo: na dúvida entre eles e o silêncio, toca. Quem passou mal
+ * por causa da comida fala de uma coisa só, e não também de queixa.
+ */
+internal fun assuntosGraves(normalizado: String, cardapio: CardapioDaCasa? = null): List<AssuntoGrave> = buildList {
+    if (falaDeAlergia(normalizado, cardapio)) add(AssuntoGrave.ALERGIA)
+    // O texto puro primeiro: na espera, "quero uma canja" junto não tira o som de quem passou mal.
+    val passouMal = passouMal(normalizado) || passouMal(comoComida(normalizado, cardapio))
+    if (passouMal) add(AssuntoGrave.PASSOU_MAL)
+    if ((PEDE_CANCELAR.containsMatchIn(normalizado) && !NAO_CANCELA.containsMatchIn(normalizado)) || naoQuerMais(normalizado) || naoQuerComMaisCoisa(normalizado)) add(AssuntoGrave.CANCELAR)
+    // "Devolve meu dinheiro" é dinheiro, e não queixa do pedido.
+    val semDevolver = DEVOLVER.replace(normalizado, " ")
+    val naoRecebeu = NAO_CHEGOU.containsMatchIn(normalizado) && !PERGUNTA_DE_QUEM_VAI_COMPRAR.containsMatchIn(normalizado) && !PERGUNTA_DO_DIA.containsMatchIn(normalizado)
+    val deDinheiro = cobraDinheiro(normalizado)
+    if (!passouMal && (reclama(semDevolver) || queixaDoQueChegou(normalizado, cardapio) || (naoRecebeu && !deDinheiro) || queixaDoEntregador(normalizado))) add(AssuntoGrave.QUEIXA)
+    if (deDinheiro || DEVOLVER.containsMatchIn(normalizado) || PAGOU.containsMatchIn(normalizado)) add(AssuntoGrave.DINHEIRO)
+}
 
 /** "Veio errado", "faltou a bebida": a casa precisa saber, qualquer que seja a mensagem esperando para sair. */
 internal fun reclama(normalizado: String): Boolean = PROBLEMA.containsMatchIn(normalizado)

@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.barberflow.app.MainActivity
 import com.barberflow.app.R
+import com.barberflow.app.adega.domain.AssuntoGrave
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.ui.shell.MainTab
 
@@ -22,32 +23,44 @@ internal class AvisoDeOlhar(context: Context) {
     private val context: Context = context.applicationContext ?: context
 
     /** Devolve `true` só se o aviso saiu. Nunca lança. */
-    fun avisar(conversationId: String, nome: String, motivo: AttentionReason, silencioso: Boolean, pedido: Int? = null): Boolean = try {
+    fun avisar(conversationId: String, nome: String, motivo: AttentionReason, silencioso: Boolean, pedido: Int? = null): Boolean =
+        postar(conversationId, idDe(motivo)) {
+            val aba = if (motivo == AttentionReason.PIX_RECEIPT || pedido != null) MainTab.PEDIDOS else MainTab.CLIENTES
+            montar(conversationId, idDe(motivo), titulo(quem(nome), motivo), texto(motivo, pedido), aba, if (motivo == AttentionReason.HUMAN) "recado" else "olhar", silencioso)
+        }
+
+    /** Assunto grave na espera. Um aviso por assunto: "quer cancelar" não pode tomar o lugar da alergia que a casa ainda não leu. */
+    fun avisarAssunto(conversationId: String, nome: String, assunto: AssuntoGrave, silencioso: Boolean, pedido: Int?): Boolean =
+        postar(conversationId, ASSUNTO_IDS[assunto.ordinal]) {
+            montar(conversationId, ASSUNTO_IDS[assunto.ordinal], tituloDoAssunto(quem(nome), assunto), textoDoAssunto(pedido), if (pedido != null) MainTab.PEDIDOS else MainTab.CLIENTES, "assunto", silencioso)
+        }
+
+    private fun quem(nome: String) = nome.trim().takeUnless { StoreRequestAlerts.isPlaceholderName(it) } ?: "Um cliente"
+
+    private fun postar(conversationId: String, id: Int, aviso: () -> Notification): Boolean = try {
         StoreRequestAlerts(context).ensureChannel()
         val manager = context.getSystemService(NotificationManager::class.java)
         val pode = manager != null && RobotAlerts.canPost(context) && !RobotAlerts.isChannelBlocked(context, StoreRequestAlerts.CHANNEL_ID)
-        if (pode) manager?.notify(conversationId, idDe(motivo), montar(conversationId, nome, motivo, silencioso, pedido))
+        if (pode) manager?.notify(conversationId, id, aviso())
         pode
     } catch (error: Exception) {
         Log.w(TAG, "aviso de conversa para olhar não saiu: ${error.javaClass.simpleName}")
         false
     }
 
-    private fun montar(conversationId: String, nome: String, motivo: AttentionReason, silencioso: Boolean, pedido: Int?): Notification {
-        val quem = nome.trim().takeUnless { StoreRequestAlerts.isPlaceholderName(it) } ?: "Um cliente"
-        val aba = if (motivo == AttentionReason.PIX_RECEIPT || pedido != null) MainTab.PEDIDOS else MainTab.CLIENTES
+    private fun montar(conversationId: String, id: Int, titulo: String, texto: String, aba: MainTab, destino: String, silencioso: Boolean): Notification {
         val abrir = PendingIntent.getActivity(
             context,
-            idDe(motivo) * 31 + conversationId.hashCode(),
-            MainActivity.openTabIntent(context, aba, Uri.Builder().scheme("rangoemdia").authority(if (motivo == AttentionReason.HUMAN) "recado" else "olhar").appendPath(conversationId).build()),
+            id * 31 + conversationId.hashCode(),
+            MainActivity.openTabIntent(context, aba, Uri.Builder().scheme("rangoemdia").authority(destino).appendPath(conversationId).build()),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val generico = versaoDaTelaBloqueada(context, StoreRequestAlerts.CHANNEL_ID, TITULO_PUBLICO)
         return avisoDoRango(context, StoreRequestAlerts.CHANNEL_ID, NotificationCompat.CATEGORY_MESSAGE)
             .setSmallIcon(R.drawable.ic_stat_robo)
-            .setContentTitle(titulo(quem, motivo))
-            .setContentText(texto(motivo, pedido))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(texto(motivo, pedido)))
+            .setContentTitle(titulo)
+            .setContentText(texto)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(texto))
             .setContentIntent(abrir)
             .setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -64,8 +77,20 @@ internal class AvisoDeOlhar(context: Context) {
         const val RECADO_ID = 7122
         /** Comprovante é dinheiro: o áudio ou a localização que vem logo depois não pode tomar o lugar dele na bandeja. */
         const val PIX_ID = 7123
+        /** Um por [AssuntoGrave], na ordem dele. */
+        val ASSUNTO_IDS = listOf(7126, 7127, 7128, 7129, 7130)
         private fun idDe(motivo: AttentionReason) = when (motivo) { AttentionReason.HUMAN -> RECADO_ID; AttentionReason.PIX_RECEIPT -> PIX_ID; else -> NOTIFICATION_ID }
         const val TITULO_PUBLICO = "Um cliente precisa da casa"
+
+        fun tituloDoAssunto(quem: String, assunto: AssuntoGrave): String = when (assunto) {
+            AssuntoGrave.ALERGIA -> "$quem falou de alergia"
+            AssuntoGrave.PASSOU_MAL -> "$quem disse que passou mal"
+            AssuntoGrave.CANCELAR -> "$quem quer cancelar"
+            AssuntoGrave.QUEIXA -> "$quem reclamou do pedido"
+            AssuntoGrave.DINHEIRO -> "$quem falou de dinheiro"
+        }
+
+        fun textoDoAssunto(pedido: Int?): String = (if (pedido != null) "Pedido #$pedido. " else "") + "Leia a conversa no WhatsApp: o robô está esperando você responder."
 
         fun titulo(quem: String, motivo: AttentionReason): String = when (motivo) {
             AttentionReason.PIX_RECEIPT -> "$quem mandou a imagem do Pix"

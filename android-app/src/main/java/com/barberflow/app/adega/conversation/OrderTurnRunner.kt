@@ -7,6 +7,7 @@ import com.barberflow.app.adega.domain.CreateOrderResult
 import com.barberflow.app.adega.domain.CustomerProfile
 import com.barberflow.app.adega.domain.CustomerRepository
 import com.barberflow.app.adega.domain.EraseResult
+import com.barberflow.app.adega.domain.AssuntoGrave
 import com.barberflow.app.adega.domain.CANCELADO_AINDA_EH_ASSUNTO_MS
 import com.barberflow.app.adega.domain.LojaRepository
 import com.barberflow.app.adega.domain.ResultadoDaGravacao
@@ -336,6 +337,16 @@ class OrderTurnRunner(
         val desde = stored.state.alergiaEm?.takeIf { now - it in 0..COMPLEMENTO_DA_ALERGIA_MS } ?: now.takeIf { dita != null }
         val novo = stored.state.copy(pedido = pedido, alergiaEm = desde)
         if (novo != stored.state) sessions.save(conversationId, clientId, novo, stored.updatedAt)
+    }
+
+    /** Os assuntos graves do texto ou da legenda ([com.barberflow.app.adega.conversation.assuntosGraves]). A conversa antiga, da adega, não tem. */
+    internal suspend fun assuntosGraves(clientId: String?, texto: String, mediaKind: MediaKind, now: Long): List<AssuntoGrave> {
+        if (restaurante == null || (mediaKind != MediaKind.TEXT && mediaKind != MediaKind.IMAGE_WITH_CAPTION)) return emptyList()
+        val dito = normalizeCommand(if (mediaKind == MediaKind.TEXT) texto else semMarcaDeFoto(texto))
+        // Sem o cardápio a conta é mais larga: só serve para não carregar a casa a cada "ok".
+        val largo = assuntosGraves(dito)
+        val cardapio = if (largo.isEmpty() || clientId == null) null else restaurante.loja(clientId, now).casa.cardapio
+        return if (cardapio == null) largo else assuntosGraves(dito, cardapio)
     }
 
     /** "Voltar", "mudar bairro" ou "vou buscar" logo depois da rua: é ordem sobre o endereço, e não pedaço dele. */

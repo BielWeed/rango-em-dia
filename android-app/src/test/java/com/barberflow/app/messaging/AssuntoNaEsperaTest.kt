@@ -1,0 +1,232 @@
+package com.barberflow.app.messaging
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.media.AudioManager
+import android.os.Process
+import android.service.notification.NotificationListenerService.Ranking
+import android.service.notification.NotificationListenerService.RankingMap
+import android.service.notification.StatusBarNotification
+import com.barberflow.app.adega.data.ResultadoDaMudanca
+import com.barberflow.app.adega.data.RoomCasaRepository
+import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.cardapio.Cardapio
+import com.barberflow.app.cardapio.CardapioDaCasa
+import com.barberflow.app.cardapio.Categoria
+import com.barberflow.app.cardapio.Item
+import com.barberflow.app.cardapio.TipoCardapio
+import com.barberflow.app.cardapio.Turno
+import com.barberflow.app.testOrderEntity
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter
+
+/**
+ * O robô já chamou a casa e está calado. O recado comum continua sem aviso; alergia, passou mal, cancelar, queixa e dinheiro tocam, uma vez
+ * por assunto a cada 30 minutos. Processador, conversa e bandeja de verdade, com a casa aberta o dia todo.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], shadows = [BandejaQueAnota::class])
+class AssuntoNaEsperaTest : OwnerNoticeHarness() {
+    private val seg = 1_000L
+    private val min = 60 * seg
+    private var agora = 0L
+    private var seq = 0
+
+    @Before fun abrir() = runBlocking {
+        ligarOSom(context)
+        val cardapio = CardapioDaCasa(
+            cardapios = listOf(Cardapio(id = "almoco", nome = "Almoço", tipo = TipoCardapio.PRINCIPAL)),
+            categorias = listOf(Categoria(id = "pratos", cardapioId = "almoco", nome = "Pratos do dia")),
+            itens = listOf(Item(id = "feijoada", categoriaId = "pratos", nome = "Feijoada completa", precoCents = 3_500L)),
+        )
+        assertEquals(ResultadoDaMudanca.Gravada, RoomCasaRepository(db).mudar { _, _ -> cardapio to (1..7).map { Turno("almoco-$it", "almoco", it, 360, 360, 1_800) } })
+        agora = clock
+        BandejaQueAnota.desdeAUltima()
+        Unit
+    }
+
+    @After fun volta() {
+        context.getSystemService(AudioManager::class.java).ringerMode = AudioManager.RINGER_MODE_NORMAL
+        BandejaQueAnota.aoPostar = {}; OrderAlerts.esquecerToques()
+    }
+
+    /** Um processador novo a cada fala, como depois de o aplicativo ser fechado. Devolve o que apareceu na bandeja. */
+    private fun diz(vararg falas: String, depois: Long = 5 * seg, tipo: MediaKind = MediaKind.TEXT): List<String> = runBlocking {
+        agora += depois
+        val eventos = falas.map { event("a-${++seq}", it, time = agora + seq, mediaKind = tipo) }
+        OperationalMessageProcessor(
+            db = db, adapter = fake, enabled = { true }, now = { agora + 100 }, onOwnerNotice = { OwnerNoticeDelivery.deliver(context, db, it) },
+        ).process(batch(chat, *eventos.toTypedArray()))
+        BandejaQueAnota.desdeAUltima()
+    }
+
+    private fun List<String>.toques() = count { it == "avisa $chat" }
+    private fun pedido(numero: Int, status: OrderStatus = OrderStatus.ACCEPTED, haMinutos: Long = 20) = runBlocking {
+        db.orders().insertOrder(testOrderEntity("p$numero", numero, "client", status.name, createdAt = agora - haMinutos * min))
+    }
+    private fun naBandeja(titulo: String): Notification? = manager.activeNotifications.map { it.notification }.firstOrNull { it.title() == titulo }
+    private fun titulos() = manager.activeNotifications.map { it.notification.title() }.toSet()
+    private fun esperando() = runBlocking { isWaitingForStoreNow(db, chat) }
+
+    /** "Manda talher" com o pedido na casa: ela é chamada, e o robô se cala. */
+    private fun chamaPeloTalher() { pedido(14); assertEquals(1, diz("manda talher").toques()); assertTrue(esperando()) }
+
+    // ---- Os exemplos da decisão
+
+    @Test fun `allergy four minutes into the wait rings again`() {
+        chamaPeloTalher()
+        assertEquals(1, diz("sou alérgica a camarão", depois = 4 * min).toques())
+        val aviso = requireNotNull(naBandeja("Lucas Teste falou de alergia"))
+        assertEquals("Pedido #14. Leia a conversa no WhatsApp: o robô está esperando você responder.", aviso.bigText())
+        assertEquals("o cliente não recebe nada novo", 1, fake.sent.size); assertTrue(esperando())
+    }
+
+    @Test fun `allergy and being sick do not wait the two minutes`() {
+        chamaPeloTalher()
+        assertEquals(1, diz("sou alérgica a camarão", depois = 30 * seg).toques())
+        assertEquals("passar mal também não", 1, diz("minha filha passou mal", depois = 10 * seg).toques())
+        assertTrue(titulos().containsAll(setOf("Lucas Teste falou de alergia", "Lucas Teste disse que passou mal")))
+    }
+
+    @Test fun `three balloons in twenty seconds are one ring`() {
+        pedido(14)
+        assertEquals(1, diz("quero cancelar").toques() + diz("veio errado", depois = 10 * seg).toques() + diz("devolve meu dinheiro", depois = 10 * seg).toques())
+        assertTrue("os mudos ficam na bandeja", titulos().containsAll(setOf("Lucas Teste reclamou do pedido", "Lucas Teste falou de dinheiro")))
+    }
+
+    @Test fun `three balloons already in the wait are one ring too`() {
+        chamaPeloTalher()
+        assertEquals(1, diz("quero cancelar", depois = 4 * min).toques() + diz("veio errado", depois = 10 * seg).toques() + diz("devolve meu dinheiro", depois = 10 * seg).toques())
+    }
+
+    @Test fun `the same subject rings again only after thirty minutes`() {
+        pedido(14)
+        assertEquals(1, diz("quero cancelar").toques())
+        assertEquals(0, diz("quero cancelar", depois = 9 * min).toques()); assertTrue(titulos().toString(), "Lucas Teste quer cancelar" in titulos())
+        assertEquals("aos 31 min", 1, diz("quero cancelar", depois = 22 * min).toques())
+    }
+
+    @Test fun `thanks and ordinary words make no notice`() {
+        chamaPeloTalher()
+        for (fala in listOf("ok, obrigada", "👍", "e manda guardanapo", "pode deixar na portaria")) assertEquals(fala, emptyList<String>(), diz(fala, depois = 3 * min / 2).filter { it.startsWith("avisa") || it.startsWith("cala") })
+    }
+
+    /** Exemplo 10: o aviso da alergia corta o pedido novo que tocava, e ele volta em 3 segundos. Nada do pedido muda. */
+    @Test fun `allergy over a ringing order brings the order back`() {
+        val marcas = { context.getSharedPreferences("pedido_esperando", 0).all.toMap() }
+        val fila = mutableListOf<Pair<Long, () -> Unit>>(); val deVerdade = ReligarPedido.agenda; val inicio = System.currentTimeMillis()
+        try {
+            ReligarPedido.agenda = { espera, faz -> fila += espera to faz }; ReligarPedido.hora = { inicio }
+            chamaPeloTalher(); OrderAlerts.esquecerToques()
+            runBlocking { db.orders().insertOrder(testOrderEntity("novo1", 15, "client2", createdAt = inicio)); OwnerNoticeDelivery.deliver(context, db, OwnerNotice.OrderCreated("novo1")) }
+            BandejaQueAnota.desdeAUltima(); val antes = marcas()
+            diz("sou alérgica a camarão", depois = 4 * min)
+            val posto = manager.activeNotifications.single { it.notification.title() == "Lucas Teste falou de alergia" }
+            ReligarPedido.hora = { inicio + 10 * seg }
+            val aviso = StatusBarNotification(context.packageName, context.packageName, posto.id, posto.tag, 0, 0, 0, posto.notification, Process.myUserHandle(), inicio + 10 * seg)
+            val som = Ranking(); ReflectionHelpers.setField(som, "mKey", aviso.key); ReflectionHelpers.setField(som, "mLastAudiblyAlertedMs", inicio + 10 * seg)
+            ReligarPedido.outroAviso(context, aviso, ReflectionHelpers.callConstructor(RankingMap::class.java, ClassParameter.from(Array<Ranking>::class.java, arrayOf(som)))) { db }
+            // O recado do som sai da linha do ouvinte na hora, e o religar fica marcado para 3 segundos depois.
+            val (naHora, recado) = fila.removeAt(0); assertEquals(0L, naHora); recado()
+            val (espera, religar) = fila.single(); assertEquals(3 * seg, espera)
+            ReligarPedido.hora = { inicio + 13 * seg }; religar()
+            assertEquals(listOf("tira novo:novo1", "toca novo:novo1"), BandejaQueAnota.desdeAUltima())
+            assertFalse("não conta como visto", PedidoVisto.foiVisto(context, "novo1")); assertEquals("não adia lembrete nem gasta toque curto", antes, marcas())
+        } finally { ReligarPedido.agenda = deVerdade; ReligarPedido.hora = System::currentTimeMillis }
+    }
+
+    /** Chamou a casa, mandou "0" e voltou: o limite de 30 minutos é do pedido genérico, e não da alergia. */
+    @Test fun `called again out of the wait a new grave subject rings and the plain request does not`() {
+        assertEquals(1, diz("falar com a casa").toques()); diz("0"); assertFalse(esperando())
+        assertEquals("o genérico, de novo", 0, diz("falar com a casa", depois = 5 * min).toques()); assertTrue(esperando()); diz("0")
+        assertEquals(1, diz("sou alérgica a camarão", depois = min).toques()); diz("0")
+        assertEquals("o mesmo assunto, de novo", 0, diz("sou alérgica a camarão", depois = 5 * min).toques()); diz("0")
+        assertEquals("o toque da alergia não estica os 30 minutos do genérico", 1, diz("falar com a casa", depois = 20 * min).toques())
+    }
+
+    // ---- As bordas
+
+    /** Aos 11 minutos o lembrete ao cliente também vence, e o processador segue por outro caminho: o aviso tem de ser o mesmo, e um toque só. */
+    @Test fun `a grave subject along with the reminder rings once`() {
+        chamaPeloTalher()
+        val bandeja = diz("sou alérgica a camarão", depois = 31 * min)
+        assertEquals("$bandeja", 1, bandeja.toques()); assertTrue("Lucas Teste falou de alergia" in titulos())
+        assertEquals("o lembrete ao cliente saiu", 2, fake.sent.size)
+    }
+
+    @Test fun `call and allergy in the same batch both notify`() {
+        pedido(14); diz("manda talher", "sou alérgica a camarão")
+        assertEquals(setOf("Lucas Teste quer falar com a casa", "Lucas Teste falou de alergia"), titulos())
+    }
+
+    @Test fun `what was muted does not count as given`() {
+        chamaPeloTalher()
+        assertEquals(0, diz("quero cancelar", depois = 30 * seg).toques())
+        assertEquals("escreveu de novo", 1, diz("quero cancelar", depois = 2 * min).toques())
+        assertEquals(0, diz("quero cancelar", depois = 3 * min).toques())
+    }
+
+    @Test fun `a ring the phone swallowed does not count as given`() {
+        chamaPeloTalher(); val som = context.getSystemService(AudioManager::class.java)
+        som.ringerMode = AudioManager.RINGER_MODE_SILENT; diz("sou alérgica a camarão", depois = 4 * min)
+        som.ringerMode = AudioManager.RINGER_MODE_NORMAL; ligarOSom(context)
+        assertEquals(1, diz("sou alérgica a camarão", depois = 4 * min).toques())
+    }
+
+    @Test fun `without an order or with two the number stays out`() {
+        diz("falar com a casa"); diz("quero cancelar", depois = 4 * min)
+        val semNumero = "Leia a conversa no WhatsApp: o robô está esperando você responder."
+        assertEquals(semNumero, requireNotNull(naBandeja("Lucas Teste quer cancelar")).bigText())
+        pedido(14); pedido(15); diz("veio errado", depois = 4 * min)
+        assertEquals(semNumero, requireNotNull(naBandeja("Lucas Teste reclamou do pedido")).bigText())
+    }
+
+    /** Quem reclama do que chegou já não tem pedido aberto: vale o entregue hoje, se for um só. */
+    @Test fun `a complaint about the delivered order carries its number`() {
+        pedido(14, OrderStatus.DELIVERED, haMinutos = 60); diz("falar com a casa"); diz("veio errado", depois = 4 * min)
+        assertTrue(requireNotNull(naBandeja("Lucas Teste reclamou do pedido")).bigText().startsWith("Pedido #14. "))
+        pedido(12, OrderStatus.DELIVERED, haMinutos = 200); diz("quero cancelar", depois = 4 * min)
+        assertTrue(requireNotNull(naBandeja("Lucas Teste quer cancelar")).bigText().startsWith("Leia a conversa"))
+    }
+
+    @Test fun `the locked screen shows neither name nor subject`() {
+        chamaPeloTalher(); diz("sou alérgica a camarão", depois = 4 * min)
+        val aviso = requireNotNull(naBandeja("Lucas Teste falou de alergia"))
+        assertEquals(Notification.VISIBILITY_PRIVATE, aviso.visibility); assertEquals("Um cliente precisa da casa", aviso.publicVersion.title())
+        assertNull(aviso.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.takeIf { "Lucas" in it || "alergia" in it })
+    }
+
+    @Test fun `the caption of a photo counts`() {
+        chamaPeloTalher(); diz("📷 sou alérgica a camarão", depois = 4 * min, tipo = MediaKind.IMAGE_WITH_CAPTION)
+        assertTrue(titulos().toString(), "Lucas Teste falou de alergia" in titulos())
+    }
+
+    /** Devolvida pela casa, some tudo e a conta recomeça. O "0" do cliente não apaga o que a casa ainda não leu. */
+    @Test fun `the house giving back clears it and the client zero does not`() {
+        pedido(14); diz("manda talher"); diz("quero cancelar", depois = 4 * min); diz("0", depois = 10 * seg)
+        assertFalse(esperando()); assertTrue(titulos().toString(), "Lucas Teste quer cancelar" in titulos())
+        diz("manda talher", depois = 10 * seg); assertTrue(esperando()); receive()
+        assertFalse(esperando()); assertEquals(emptySet<String>(), titulos())
+        assertEquals("de novo, conta do zero", 1, diz("manda talher", depois = 10 * seg).toques())
+        assertEquals(1, diz("quero cancelar", depois = 3 * min).toques())
+        OwnerNoticeDelivery.cancelAll(context); assertEquals("apagar tudo não deixa nome na bandeja", emptySet<String>(), titulos())
+    }
+
+    /** A casa assumiu a conversa: ela já está lendo, e o robô não toca. */
+    @Test fun `with the house talking nothing rings`() = runBlocking {
+        chamaPeloTalher(); bindings.pause(chat, now = agora)
+        assertEquals(0, diz("sou alérgica a camarão", depois = 4 * min).toques())
+        assertFalse(titulos().toString(), "Lucas Teste falou de alergia" in titulos())
+    }
+}

@@ -391,6 +391,21 @@ class OperationalMessageProcessor(
             MediaKind.AUDIO, MediaKind.LOCATION, MediaKind.OTHER -> AttentionReason.MEDIA
             MediaKind.TEXT, MediaKind.STICKER, MediaKind.DELETED, MediaKind.REACTION -> null
         }
+        suspend fun assuntosDe(event: OperationalEvent, clientId: String?) = conversationEngine.assuntosGraves(db, clientId, event.body, event.mediaKind, currentTime)
+        /** O número só entra quando não há dúvida de qual pedido é: o único aberto ou, sem nenhum, o único do dia. */
+        suspend fun pedidoSemDuvida(clientId: String?): Int? {
+            if (clientId == null) return null
+            val abertos = db.orders().openOrdersForClient(clientId).filter { currentTime - it.createdAt < OpenOrderPolicy.OPEN_ORDER_WINDOW_MS }
+            if (abertos.isNotEmpty()) return abertos.singleOrNull()?.orderNumber
+            val ultimo = db.orders().newestOrderForClient(clientId)?.takeIf { currentTime - it.createdAt < RECADO_DE_PEDIDO_MS } ?: return null
+            return ultimo.orderNumber.takeIf { db.orders().otherOrdersForClientBetween(clientId, ultimo.id, currentTime - RECADO_DE_PEDIDO_MS, ultimo.createdAt).isEmpty() }
+        }
+        /** O que chega com o robô já calado, à espera da casa: a mídia avisa, e o texto só com assunto grave. Os dois caminhos da espera passam por aqui. */
+        suspend fun avisaNaEspera(event: OperationalEvent, clientId: String?) {
+            avisoDaMidiaNaEspera(event.mediaKind, clientId)?.let { ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, it, currentTime) }
+            val assuntos = assuntosDe(event, clientId)
+            if (assuntos.isNotEmpty()) ownerNotices += OwnerNotice.AssuntoNaEspera(batch.identityHash, assuntos, currentTime, pedidoSemDuvida(clientId))
+        }
         suspend fun esperaEsquecida(binding: ConversationBinding, eventos: List<OperationalEvent>, agora: Long): Boolean {
             if (binding.paused || binding.lastProcessedAt <= 0L || agora - binding.lastProcessedAt < HumanWaiting.ESPERA_ESQUECIDA_MS) return false
             if (!isWaitingForStore(binding, db.dao().conversation(batch.identityHash))) return false
@@ -935,9 +950,7 @@ class OperationalMessageProcessor(
                     dao.insertEvent(InboundEventEntity(event.eventKey, currentTime))
                     anotaCalado(initialBinding, event)
                 }
-                if (waitingPlan != null) for (event in eligibleInbound) {
-                    avisoDaMidiaNaEspera(event.mediaKind, initialBinding.clientId)?.let { ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, it, currentTime) }
-                }
+                if (waitingPlan != null) for (event in eligibleInbound) avisaNaEspera(event, initialBinding.clientId)
                 claimRepeats()
                 dao.saveMessagingBinding(
                     initialBinding.copy(
@@ -1069,7 +1082,7 @@ class OperationalMessageProcessor(
                     anotaCalado(liveBinding, event)
                     // O aviso do pedido deste lote (ou um adiado) não se cancela: o resto da fila pendente sim.
                     if (waiting) dao.cancelPendingOutboxExceptHumanNotices(batch.identityHash) else dao.cancelPendingOutbox(batch.identityHash)
-                    if (waiting) avisoDaMidiaNaEspera(event.mediaKind, liveBinding?.clientId)?.let { ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, it, currentTime) }
+                    if (waiting) avisaNaEspera(event, liveBinding?.clientId)
                     if (waiting && reminderPending) {
                         reminderPending = false
                         val id = "reply:${event.eventKey}"
@@ -1121,7 +1134,7 @@ class OperationalMessageProcessor(
                     podeContinuar = result.podeContinuar
                     if (result.humanRequested) {
                         humanNoticeId = result.outboxId
-                        ownerNotices += OwnerNotice.StoreRequested(batch.identityHash, currentTime)
+                        ownerNotices += OwnerNotice.StoreRequested(batch.identityHash, currentTime, assuntosDe(event, clientId))
                     }
                     if (result.apagou) ownerNotices += OwnerNotice.DadosApagados(batch.identityHash, listOfNotNull(nomeNoCadastro, batch.displayLabel))
                     if (result.apagou) ownerNotices += OwnerNotice.LeftWaiting(batch.identityHash, resetThrottle = true)

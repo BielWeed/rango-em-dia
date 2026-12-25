@@ -2,6 +2,7 @@ package com.barberflow.app.adega.conversation
 
 import androidx.room.withTransaction
 import com.barberflow.app.adega.data.storeRegistered
+import com.barberflow.app.adega.domain.AssuntoGrave
 import com.barberflow.app.adega.domain.OrderRules
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.cardapio.MAX_TEXTO
@@ -43,6 +44,9 @@ class OrderInboundEngine(
         val timeoutMinutes = (db.dao().conversationPreferences() ?: ConversationPreferencesEntity()).timeoutMinutes
         runnerFactory(db).anotaSemResponder(conversationId, clientId, body, mediaKind, now, timeoutMinutes)
     }
+
+    override suspend fun assuntosGraves(db: AppDatabase, clientId: String?, body: String, mediaKind: MediaKind, now: Long): List<AssuntoGrave> =
+        runnerFactory(db).assuntosGraves(clientId, body, mediaKind, now)
 
     /**
      * Cliente anonimizado pelo APAGAR (`eraseClient` grava `anonymizedAt`) está aposentado: o

@@ -95,7 +95,7 @@ internal class StoreRequestAlerts(
     }
 
     /** Tira os avisos desta conversa da bandeja. Nunca lança. */
-    fun cancel(conversationId: String) = tirar(conversationId, NOTIFICATION_ID, AvisoDeOlhar.NOTIFICATION_ID, AvisoDeOlhar.RECADO_ID, AvisoDeOlhar.PIX_ID)
+    fun cancel(conversationId: String) = tirar(conversationId, NOTIFICATION_ID, AvisoDeOlhar.NOTIFICATION_ID, AvisoDeOlhar.RECADO_ID, AvisoDeOlhar.PIX_ID, *AvisoDeOlhar.ASSUNTO_IDS.toIntArray())
 
     /** O CLIENTE voltou ao robô com "0": só o pedido de atendimento acabou. O comprovante que a casa ainda não viu continua na bandeja. */
     fun clienteVoltou(conversationId: String) = tirar(conversationId, NOTIFICATION_ID)
