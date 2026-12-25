@@ -10,6 +10,7 @@ class SaudeTest {
 
     /** Conta fora e dentro da espera, e até junto de uma compra. */
     private fun sempre(vararg falas: String) { confere(true, falas, ::passouMal); confere(true, falas, ::passouMalNaEspera); confere(true, falas.map { "$it, quero uma marmita leve" }.toTypedArray(), ::passouMal) }
+    private fun conta(vararg falas: String) { confere(true, falas, ::passouMal); confere(true, falas, ::passouMalNaEspera) }
     private fun nunca(vararg falas: String) { confere(false, falas, ::passouMal); confere(false, falas, ::passouMalNaEspera) }
     /** Fora da espera não para a compra; na espera, a casa fica sabendo. */
     private fun soNaEspera(vararg falas: String) { confere(false, falas, ::passouMal); confere(true, falas, ::passouMalNaEspera) }
@@ -58,20 +59,31 @@ class SaudeTest {
 
     @Test fun leveSozinhoEComidaLeve() = soNaEspera(
         "tô enjoada, sem cebola por favor", "tô com dor de barriga, manda sem gordura", "tô grávida e enjoada, bem levinha", "tô com dor de estômago, quero uma sopa", "quero uma canja que tô com dor de barriga", "vou querer a sopa porque tô enjoada",
-        "tô com náusea, vocês têm algo leve?", "vcs têm sopa pra quem tá com dor de barriga?", "tô enjoada, quero fazer um pedido bem leve", "tô com náusea", "tô com dor na barriga", "enjoo", "me deu náusea", "meu estômago tá doendo",
-        "intestino solto", "tô com diarreia, quero uma canja", "piriri", "minha mãe tá doente, quero uma canja",
+        "tô com náusea, vocês têm algo leve?", "vcs têm sopa pra quem tá com dor de barriga?", "tô enjoada, quero fazer um pedido bem leve", "tô com diarreia, quero uma canja", "minha mãe tá doente, quero uma canja",
+        "tô com azia, sem molho", "tô de cama, manda uma sopa", "tô com mal-estar, tem algo leve?", "minha barriga tá roncando aqui", "meu estômago agradece",
+    )
+
+    /** Sem nenhum pedido de comida na mensagem, quem conta que está enjoado está avisando a casa. */
+    @Test fun leveSozinhoSemPedirNada() = conta(
+        "que dor de barriga", "tô verde de enjoo", "tô com náusea", "tô com dor na barriga", "enjoo", "me deu náusea", "meu estômago tá doendo", "intestino solto", "piriri", "tô com azia", "deu um mal-estar aqui", "tô desidratada",
+        "tô de cama hoje", "tô tonta", "quero falar com alguém, tô com diarreia", "deu uma soltura aqui em casa", "não saio do banheiro", "tô no banheiro direto", "nem deu tempo de chegar no banheiro",
+    )
+
+    @Test fun leveComCulpaHoraOuMaisDeUm() = sempre(
+        "acho que foi a maionese, tô com cólica", "foi o frango, tô com enjoo", "todo mundo com dor de barriga", "os dois com diarreia", "tô com cólica desde as 5 da tarde", "a feijoada me derrubou, tô de cama", "o molho me deixou enjoada",
+        "meu filho comeu a marmita toda e tá com diarreia", "meu filho comeu tudo e vomitou", "devolve a taxa de entrega, minha filha tá no pronto socorro",
     )
 
     /** Fora da espera é o lugar da entrega. */
     @Test fun lugarDaEntrega() = soNaEspera(
         "entrega no hospital", "entregar no hospital", "hospital santa casa, 2 marmitas", "entrega na UPA", "é na upa da vila, 2 marmitas", "pronto socorro municipal, recepção", "trabalho na upa", "tô na UPA, pode entregar aqui",
-        "o pedido foi entregue na UPA?", "vou estar na UPA", "pode deixar na recepção do hospital",
+        "o pedido foi entregue na UPA?", "vou estar na UPA", "pode deixar na recepção do hospital", "tô de acompanhante na internação, entrega na portaria",
     )
 
     /** "Tá tão bom que passei mal" lia o 192. */
     @Test fun elogio() = nunca(
         "tá tão bom que passei mal", "tava tão gostosa que passei mal", "passei mal com essa marmita, que delícia", "comi tanto que passei mal kkk", "passei mal de tão bom", "passei mal de tanto comer kkk", "passei mal de tanto rir",
-        "tô passando mal de fome", "passando mal de tanta fome", "morrendo de fome", "passei mal de rir", "tô desmaiando de fome", "barriga cheia, obrigada", "a comida estava ótima", "que delícia",
+        "tô passando mal de fome", "passando mal de tanta fome", "morrendo de fome", "passei mal de rir", "tô desmaiando de fome", "barriga cheia, obrigada", "vou desmaiar de tanto comer", "comi até a barriga doer", "comi muito até não aguentar", "a comida estava ótima", "que delícia",
     )
 
     @Test fun negado() = nunca(
