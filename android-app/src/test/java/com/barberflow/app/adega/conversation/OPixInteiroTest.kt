@@ -11,6 +11,7 @@ import com.barberflow.app.cardapio.Pagamento
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Pausa
 import com.barberflow.app.cardapio.Recebimento
+import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.cardapio.casaNoTurno
@@ -381,7 +382,8 @@ class OPixInteiroTest {
     @Test fun recadoDaRecusaComOutroPixAbertoValeComoConvite() {
         for (fala in chaveDele + listOf("sim", "manda o pix")) respondeuAoConvite(fala, doisPix(parado(OrderStep.START)).diz(fala), 0)
         assertEquals("pix@cantinadavila.exemplo", doisPix(parado(OrderStep.START)).diz("manda a chave").fala)
-        assertTrue("passadas 2 horas o sim não é resposta", doisPix(parado(OrderStep.START), haMinutos = 121).diz("sim").s.step != OrderStep.HANDOFF)
+        // Passadas 2 horas não responde mais ao Pix cancelado, mas com pedido aberto a casa lê o que o robô não entende.
+        assertEquals(TextosDaCasa.recado(14), doisPix(parado(OrderStep.START), haMinutos = 121).diz("sim").fala)
     }
 
     /** "Sim" quase nunca vem sozinho. No resumo o resto virava "não entendi", e na observação ia para o papel da cozinha. */

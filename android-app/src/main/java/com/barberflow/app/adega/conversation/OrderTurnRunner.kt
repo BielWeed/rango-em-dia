@@ -90,7 +90,7 @@ data class OrderTurnOutcome(
     val suggestsStoreNumber: Boolean = false,
     /** O turno levou a conversa ao atendimento da loja a pedido do cliente (efeito `MarkAttention(HUMAN)`). */
     val humanRequested: Boolean = false,
-    /** Áudio, foto, comprovante de Pix ou "não entendi" três vezes: a resposta diz que a casa foi avisada, então ela é. */
+    /** Áudio, foto, comprovante de Pix ou "não entendi" três vezes: a resposta diz que a casa foi avisada, então ela é. `HUMAN`: recado de quem continua com o robô. */
     val olharPor: AttentionReason? = null,
     /** O cliente apagou os dados neste turno: nenhum aviso com o nome dele pode ficar no celular da casa. */
     val apagou: Boolean = false,
@@ -223,12 +223,15 @@ class OrderTurnRunner(
 
         var erased = false
         var finalReply = replyDecision.reply
+        val esperaACasa = replyDecision.next.step == OrderStep.HANDOFF
+        val motivos = replyDecision.effects.mapNotNull { (it as? OrderEffect.MarkAttention)?.reason }
         for (effect in replyDecision.effects) {
             when (effect) {
                 is OrderEffect.ConfirmName -> writes.confirmName(clientId, effect.name)
                 OrderEffect.ConfirmAge18 -> customers.confirmAge18(clientId, now)
                 OrderEffect.MarkLgpdNoticeShown -> customers.markLgpdNoticeShown(clientId, now)
-                is OrderEffect.MarkAttention -> customers.markAttention(conversationId, effect.reason, now)
+                // HUMAN gravado no vínculo é a marca de quem espera a casa, e a cópia para outro celular voltaria com a conversa muda.
+                is OrderEffect.MarkAttention -> if (effect.reason != AttentionReason.HUMAN || esperaACasa) customers.markAttention(conversationId, effect.reason, now)
                 is OrderEffect.MarkOrderLocationPin -> orders.markLocationPin(effect.orderId)
                 OrderEffect.EraseCustomer -> {
                     val eraseResult = customers.eraseClient(clientId, now)
@@ -263,8 +266,8 @@ class OrderTurnRunner(
             aviso = replyDecision.aviso.takeIf { !erased },
             showsWhatToAnswer = finalReply?.showsWhatToAnswer(finalState.step) == true,
             suggestsStoreNumber = (finalReply as? OrderReply.OrderStatusReply)?.let { it.hiddenCount > 0 && it.menuShortcuts } == true,
-            humanRequested = replyDecision.effects.any { it is OrderEffect.MarkAttention && it.reason == AttentionReason.HUMAN },
-            olharPor = replyDecision.effects.firstNotNullOfOrNull { (it as? OrderEffect.MarkAttention)?.reason?.takeIf { r -> r != AttentionReason.HUMAN } },
+            humanRequested = esperaACasa && AttentionReason.HUMAN in motivos,
+            olharPor = motivos.firstOrNull { it != AttentionReason.HUMAN || !esperaACasa },
             createdOrderId = createdOrderId,
             apagou = erased,
             pixReceiptOrderId = ((finalReply as? OrderReply.MediaPixReceipt)?.orderNumber ?: (finalReply as? OrderReply.Texto)?.comprovanteDe)?.let { numero ->
@@ -336,6 +339,18 @@ class OrderTurnRunner(
         val desde = stored.state.alergiaEm?.takeIf { now - it in 0..COMPLEMENTO_DA_ALERGIA_MS } ?: now.takeIf { dita != null }
         val novo = stored.state.copy(pedido = pedido, alergiaEm = desde)
         if (novo != stored.state) sessions.save(conversationId, clientId, novo, stored.updatedAt)
+    }
+
+    /**
+     * Com pedido aberto, esta mensagem é da casa? Quem responde é a própria conversa, sem gravar nem executar nada: assim o segundo balão, que
+     * chega com a resposta do primeiro ainda na fila, segue a mesma regra do primeiro.
+     */
+    internal suspend fun chamaACasaPeloPedido(clientId: String, state: OrderConversationState, texto: String, now: Long): Boolean {
+        if (!atendeRestaurante || (state.step != OrderStep.START && state.step != OrderStep.MAIN_MENU && state.step != OrderStep.COMPLETE)) return false
+        val ctx = buildContext(clientId = clientId, currentStep = state.step, now = now, withEmojis = false, timedOut = false, reviewUndelivered = false)
+        if (ctx.openOrders.isEmpty()) return false
+        val decisao = machine.handle(state, OrderInput(texto), ctx)
+        return decisao is OrderDecision.Reply && decisao.effects.any { it is OrderEffect.MarkAttention && (it.reason == AttentionReason.HUMAN || it.reason == AttentionReason.PIX_RECEIPT) }
     }
 
     /** "Voltar", "mudar bairro" ou "vou buscar" logo depois da rua: é ordem sobre o endereço, e não pedaço dele. */

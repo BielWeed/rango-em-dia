@@ -55,15 +55,26 @@ object TextosDaCasa {
 
     fun prazer(nome: String) = "Prazer, ${limpo(nome)}!"
 
-    fun outroAberto(numero: Int) = "Você já tem o pedido #$numero em andamento. Este será outro pedido, separado."
+    /** [numero] `null`: há mais de um em andamento, e o robô não sabe a qual ele quer acrescentar. */
+    fun outroAberto(numero: Int?) = if (numero == null) "Você já tem pedidos em andamento. Este será outro pedido, separado. Para acrescentar algo em um deles, mande *falar com a casa*."
+        else "Você já tem o pedido #$numero em andamento. Este será outro pedido, separado. Para acrescentar algo no #$numero, mande *falar com a casa*."
 
-    fun limite(numero: Int) = "Seu pedido #$numero ainda está em andamento. Como é o primeiro com a gente, o próximo fica liberado quando este terminar."
+    fun limite(numero: Int) = "Seu pedido #$numero ainda está em andamento. Como é o primeiro com a gente, o próximo fica liberado quando este terminar. " +
+        "Para acrescentar algo neste, mande *falar com a casa*."
 
     /** [enviado]: o pedido que já está com a casa. Quem escreve "cancelar" montando o segundo pode estar falando do primeiro. */
     fun esvaziei(enviado: Int?) = if (enviado == null) "Pronto, cancelei: nada foi enviado para a casa." else
         "Pronto, esvaziei o pedido que você estava montando. O pedido #$enviado continua com a casa. Para cancelar o #$enviado, mande *falar com a casa*."
 
-    fun recado(numero: Int) = "Avisei a casa para ler sua mensagem sobre o pedido #$numero.\n\nPara fazer outro pedido, mande 0."
+    /** [numero] `null`: há mais de um aberto, e não se sabe de qual ele fala. */
+    fun recado(numero: Int?) = "Avisei a casa para ler sua mensagem${numero?.let { " sobre o pedido #$it" }.orEmpty()}.\n\nPara fazer outro pedido, mande 0."
+
+    /** A conversa segue: o recado veio junto da compra. [numero] como em [recado]. */
+    fun avisei(numero: Int?) = if (numero == null) "Avisei a casa para ler sua mensagem." else "Avisei a casa sobre o pedido #$numero."
+
+    /** Quem pergunta o valor do Pix: a chave fica sozinha na linha, para copiar. */
+    fun valorDoPix(numero: Int, totalCents: Long, loja: LojaNoTurno) = "*Pix do pedido #$numero*\n${loja.pixChave}\n${limpo(loja.pixTitular.ifBlank { loja.nome })}, ${reais(totalCents)}\n" +
+        "Se você já pagou, não precisa pagar de novo.\nMande o comprovante nesta conversa."
 
     /** No lugar do "Não entendi" quando ele fez uma pergunta que o robô não sabe. */
     const val NAO_SEI = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o número."
@@ -120,6 +131,8 @@ object TextosDaCasa {
         val quais = numeros.map { "#$it" }
         return "*Chave Pix " + (if (quais.size == 1) "do pedido ${quais.single()}" else "dos pedidos ${quais.dropLast(1).joinToString(", ")} e ${quais.last()}") + ":* ${chave.trim()}"
     }
+
+    const val CASA_CONFERE_O_PIX = "Avisei a casa. Quem confere o Pix é ela."
 
     fun localizacaoDoPedido(numero: Int) = "Recebi sua localização para o pedido #$numero. A casa vai ver por aqui."
 
