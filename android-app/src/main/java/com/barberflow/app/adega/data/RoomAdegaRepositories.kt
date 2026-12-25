@@ -282,7 +282,9 @@ class RoomCustomerRepository(private val db: AppDatabase) : CustomerRepository {
 /**
  * Reaplica a anonimização do APAGAR a um cliente (usada tanto pelo `eraseClient` quanto ao
  * restaurar uma cópia com lápide em `erased_clients`): anonimiza o cliente, os pedidos FECHADOS
- * e os bindings sem gravar novo evento e sem mexer em outbox/sessões. [conversa]: por onde o cliente pediu, se foi ele.
+ * e os bindings. O registro do APAGAR, a fila e as sessões do próprio cliente ficam com quem chama.
+ * [conversa]: por onde o cliente pediu, se foi ele. Aí também devolve os pedidos e as conversas que são
+ * de outros cadastros e grava em `order_events` os que a casa ainda vai conferir ([devolverPedidosAntesDeApagar]).
  */
 internal suspend fun reapplyErasure(db: AppDatabase, clientId: String, now: Long, conversa: String?) {
     applyErasureCore(db, clientId, now, conversa)
