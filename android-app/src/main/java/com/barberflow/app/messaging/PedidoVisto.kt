@@ -14,6 +14,7 @@ internal object PedidoVisto {
     private const val ARQUIVO = "pedido_visto"
     private const val VISTO = "visto:"
     private const val DEVENDO = "devendo:"
+    private const val AVISAR = "avisar:"
 
     private fun marcas(context: Context): SharedPreferences = (context.applicationContext ?: context).getSharedPreferences(ARQUIVO, Context.MODE_PRIVATE)
 
@@ -47,6 +48,18 @@ internal object PedidoVisto {
 
     /** Pedidos com toque que ninguém ouviu, e desde quando. */
     fun devendo(context: Context): Map<String, Long> = horas(marcas(context), DEVENDO)
+
+    /** O pedido vai ser gravado e ainda não avisou ([AvisoRecuperavel]). Só volta com a anotação no disco: o app pode morrer em seguida. */
+    fun vaiAvisar(context: Context, id: String, agora: Long) {
+        marcas(context).edit().putLong(AVISAR + id, agora).commit()
+    }
+
+    fun avisado(context: Context, id: String) {
+        marcas(context).edit().remove(AVISAR + id).commit()
+    }
+
+    /** Pedidos gravados, ou quase, cujo aviso ainda não saiu, e desde quando. */
+    fun porAvisar(context: Context): Map<String, Long> = horas(marcas(context), AVISAR)
 
     /** Fica só o que ainda espera a casa. Marca feita depois de [agora], a hora em que [esperando] foi lido, é de pedido que a lista não conhecia. */
     @Synchronized

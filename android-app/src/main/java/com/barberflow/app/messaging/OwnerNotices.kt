@@ -182,7 +182,10 @@ internal object OwnerNoticeDelivery {
             ),
         )
         if (kind == OrderNoticeKind.CREATED) {
-            if (saiu) PedidoVisto.tocou(context, listOf(order.id), mudo = celularMudo(context, OrderAlerts.CHANNEL_ID))
+            if (saiu) {
+                AvisoRecuperavel.resolvido(context, order.id)
+                PedidoVisto.tocou(context, listOf(order.id), mudo = celularMudo(context, OrderAlerts.CHANNEL_ID))
+            }
             PedidoEsperando.agendar(context, db, agora = order.createdAt)
         }
     }
@@ -276,6 +279,13 @@ internal class OrderAlerts(
         }
     } catch (error: Exception) {
         Log.w(TAG, "aviso de pedido não saiu: ${error.javaClass.simpleName}")
+        false
+    }
+
+    /** O aviso deste pedido novo está na bandeja, tocando ou calado. */
+    fun naBandeja(orderId: String): Boolean = try {
+        context.getSystemService(NotificationManager::class.java)?.activeNotifications.orEmpty().any { it.id == NOTIFICATION_ID && it.tag == NOVO + orderId }
+    } catch (_: RuntimeException) {
         false
     }
 
