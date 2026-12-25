@@ -6,6 +6,7 @@ import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.PaymentMethod
+import com.barberflow.app.adega.domain.UltimoPedido
 import com.barberflow.app.cardapio.CasaAgora
 import com.barberflow.app.cardapio.Pausa
 import com.barberflow.app.cardapio.Recebimento
@@ -67,16 +68,26 @@ class DepoisDeConfirmarTest {
             .copy(recebimento = Recebimento.ENTREGA, previsaoDe = agora, previsaoAte = agora + 40 * 60_000L)
     }
 
-    private fun diz(fala: String, lugar: OrderStep, casa: Casa = Casa(), abertos: List<Order> = listOf(pedido(casa)), novo: Boolean = false, entregue: Order? = null) =
-        diz(fala, OrderConversationState(step = lugar, orderKey = "k0"), casa, abertos, novo, entregue)
+    private fun diz(fala: String, lugar: OrderStep, casa: Casa = Casa(), abertos: List<Order> = listOf(pedido(casa)), novo: Boolean = false, entregue: Order? = null, ultimo: UltimoPedido? = null) =
+        diz(fala, OrderConversationState(step = lugar, orderKey = "k0"), casa, abertos, novo, entregue, ultimo)
 
-    private fun diz(fala: String, estado: OrderConversationState, casa: Casa = Casa(), abertos: List<Order> = listOf(pedido(casa)), novo: Boolean = false, entregue: Order? = null): OrderDecision.Reply {
+    private fun diz(fala: String, estado: OrderConversationState, casa: Casa = Casa(), abertos: List<Order> = listOf(pedido(casa)), novo: Boolean = false, entregue: Order? = null, ultimo: UltimoPedido? = null): OrderDecision.Reply {
         val cardapio = SampleRestaurante.cardapio(casa.modelo)
         val agora = em(casa.hora)
         val turnos = cardapio.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }.flatMap { c -> (1..7).map { Turno("${c.id}-$it", c.id, it, 660, 660, 840) } }
         val loja = SampleRestaurante.loja(cardapio, agora).copy(casa = casaNoTurno(cardapio, turnos, casa.agora, agora, SampleRestaurante.FUSO))
-        val ctx = AdegaTestFixture.context(openOrders = abertos, isNewCustomer = novo, now = agora.toEpochMilli(), lastOrder = entregue?.let { OrderWithItems(it, emptyList()) }).copy(loja = loja)
+        val ctx = AdegaTestFixture.context(openOrders = abertos, isNewCustomer = novo, now = agora.toEpochMilli(), lastOrder = entregue?.let { OrderWithItems(it, emptyList()) }).copy(loja = loja, ultimo = ultimo)
         return ConversaDoRestaurante { "k1" }.responder(estado, OrderInput(fala, MediaKind.TEXT), ctx) as OrderDecision.Reply
+    }
+
+    /** O primeiro item que se monta respondendo só números, para o "de sempre" ter o que repetir. */
+    private fun umPedidoDe(modelo: String): UltimoPedido {
+        var telas = listOf(diz("1", OrderStep.MAIN_MENU, Casa(modelo = modelo), emptyList()).next)
+        repeat(8) {
+            telas = telas.flatMap { tela -> listOf("1", "2", "3").map { diz(it, tela, Casa(modelo = modelo), emptyList()).next } }.distinctBy { it.pedido.montagem }
+            telas.firstOrNull { it.pedido.montagem.carrinho.isNotEmpty() }?.let { return UltimoPedido(it.pedido.montagem.carrinho, emptyList(), null) }
+        }
+        error("$modelo: não montei nenhum item")
     }
 
     private val OrderDecision.Reply.fala get() = (reply as OrderReply.Texto?)?.corpo.orEmpty()
@@ -462,6 +473,44 @@ class DepoisDeConfirmarTest {
         val dois = diz("é apto 32, quero fazer outro pedido", OrderStep.COMPLETE, abertos = listOf(pedido(Casa()), pedido(Casa(), numero = 15)))
         assertTrue(dois.fala, dois.fala.startsWith("Avisei a casa para ler sua mensagem.\n\n"))
         diz("é apto 32, quero fazer outro pedido", OrderStep.MAIN_MENU, novo = true).let { assertTrue(it.fala, "Avisei a casa sobre o pedido #14." in it.fala && "Como é o primeiro com a gente" in it.fala) }
+    }
+
+    /** "Não" colado no pedido de repetir recusa o de sempre: a lista abre e o carrinho fica vazio. Longe dele, é do pedido que a casa já tem. */
+    @Test fun naoQueroODeSempreNaoRepeteOUltimo() {
+        val erradas = mutableListOf<String>()
+        val recusas = listOf("não quero o mesmo de sempre", "não quero o de sempre", "não quero repetir o pedido", "não quero repetir", "não vou querer o mesmo de sempre", "não manda o mesmo de sempre", "não é o mesmo de sempre", "hoje não quero o de sempre", "n quero o de sempre")
+        for (modelo in modelos) for ((lugar, estado, ultimo) in umPedidoDe(modelo).let { u -> lugares.flatMap { l -> estados.map { Triple(l, it, u) } } }) {
+            val casa = Casa(modelo = modelo); val abertos = listOf(pedido(casa, estado))
+            fun carrinho(r: OrderDecision.Reply) = r.next.pedido.montagem.carrinho
+            // Só o menu repete na hora; as outras telas mostram o menu antes.
+            assertEquals("$modelo $lugar", lugar == OrderStep.MAIN_MENU, carrinho(diz("o mesmo de sempre", lugar, casa, abertos, ultimo = ultimo)).isNotEmpty())
+            for (fala in recusas.flatMap { listOf(it, "$it, quero outro prato", "$it. quero ver o cardápio", "oi, $it") }) diz(fala, lugar, casa, abertos, ultimo = ultimo).let {
+                if (carrinho(it).isNotEmpty() || it.effects.isNotEmpty()) erradas += "$fala [$modelo $lugar $estado] ${carrinho(it).size} ${it.effects} ${it.fala.take(80)}"
+            }
+            // O recado que vem junto da recusa não se perde, e o carrinho continua vazio.
+            for (fala in recusas.map { "$it, é apto 32" } + listOf("não quero mais o de sempre", "não quero mais o mesmo de sempre, quero outro prato", "não precisa mandar o mesmo de sempre", "não precisa mais o de sempre")) diz(fala, lugar, casa, abertos, ultimo = ultimo).let {
+                if (carrinho(it).isNotEmpty() || it.effects != listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN))) erradas += "$fala [$modelo $lugar $estado] ${carrinho(it).size} ${it.effects} ${it.fala.take(80)}"
+            }
+            for (fala in listOf("não quero esse, o mesmo de sempre", "não quero esse, quero o de sempre", "não manda esse, manda o de sempre")) diz(fala, lugar, casa, abertos, ultimo = ultimo).let {
+                if (carrinho(it).isEmpty() == (lugar == OrderStep.MAIN_MENU) || !it.fala.startsWith("Avisei a casa sobre o pedido #14.\n\n")) erradas += "$fala [$modelo $lugar $estado] ${carrinho(it).size} ${it.effects} ${it.fala.take(80)}"
+            }
+        }
+        assertTrue("${erradas.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
+    }
+
+    /** "Pode mandar" que só fecha a compra é dela. Com mais alguma coisa, pode ser do pedido que a casa já tem. */
+    @Test fun podeMandarNoFimDaCompraNaoChamaACasa() {
+        val erradas = mutableListOf<String>()
+        val compras = listOf("o mesmo de sempre", "quero o mesmo de sempre", "quero fazer outro pedido", "quero outro pedido")
+        val fecha = listOf("pode mandar", "manda aí", "manda logo", "pode mandar logo, por favor", "pode mandar pra mim", "manda")
+        val avisa = listOf("pode mandar amanhã", "não manda", "não pode mandar", "manda separado", "manda depois", "depois manda", "amanhã manda", "esse pode mandar", "não quero esse, manda outro", "não quero esse, pode mandar", "é apto 32, pode mandar")
+        for (modelo in modelos) for ((nome, base) in casas) for (lugar in lugares) for (estado in estados) for (compra in compras) {
+            val casa = base.copy(modelo = modelo); val abertos = listOf(pedido(casa, estado))
+            for ((fim, chama) in fecha.map { it to false } + avisa.map { it to true }) for (fala in listOf("$compra, $fim", "$compra $fim", "$compra. $fim!")) diz(fala, lugar, casa, abertos).let {
+                if (it.effects != (if (chama) listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)) else emptyList())) erradas += "$fala [$modelo $nome $lugar $estado] ${it.effects} ${it.fala.take(80)}"
+            }
+        }
+        assertTrue("${erradas.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
     }
 
     /** Só a compra, com ou sem cortesia, não avisa ninguém. Saúde, queixa, cobrança e cancelamento continuam parando a conversa. */
