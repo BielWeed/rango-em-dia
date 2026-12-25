@@ -322,7 +322,7 @@ internal fun buildFuncionamentoAvisosLines(
         lines += when (val alerts = robot.effectiveAlertsState) {
             RobotAlertsState.Enabled -> FuncionamentoStatusLine(
                 id = ALERTS_LINE_ID,
-                text = "Avisos ligados: o celular toca no pedido novo e avisa se o robô parar.",
+                text = "Avisos ligados: o celular toca no pedido novo e avisa se o robô parar. Precisa estar com som e fora do Não perturbe.",
                 tone = FuncionamentoStatusTone.OK,
             )
             RobotAlertsState.StopAlertsOff -> FuncionamentoStatusLine(

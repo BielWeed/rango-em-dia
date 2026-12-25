@@ -55,7 +55,7 @@ class FuncionamentoAvisosTest {
     @Test fun `alerts line is green when on and attention when off, using the same sentence as Pedidos`() {
         val on = buildFuncionamentoAvisosLines(ok, null).single { it.id == "alerts" }
         assertEquals(FuncionamentoStatusTone.OK, on.tone)
-        assertEquals("Avisos ligados: o celular toca no pedido novo e avisa se o robô parar.", on.text)
+        assertEquals("Avisos ligados: o celular toca no pedido novo e avisa se o robô parar. Precisa estar com som e fora do Não perturbe.", on.text)
 
         val off = buildFuncionamentoAvisosLines(ok.copy(alertsEnabled = false), null).single { it.id == "alerts" }
         assertEquals(FuncionamentoStatusTone.ATTENTION, off.tone)

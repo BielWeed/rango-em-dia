@@ -481,12 +481,16 @@ fun RoboGuiaScreen(
                             if (avisos.newOrderRings) {
                                 GuiaAllDoneBannerCard(
                                     title = "Pronto! O robô está respondendo seus clientes.",
-                                    body = "O pedido novo toca neste celular. Deixe ele com som e perto de quem recebe os pedidos.",
+                                    body = "O pedido novo toca neste celular. Deixe ele com som, fora do Não perturbe e perto de quem recebe os pedidos.",
                                 )
                             }
                         } else {
                             GuiaAllDoneBannerCard(
-                                title = if (faltaNaCasa.vende) "Pronto! O robô já vende. Falta só uma coisa." else "Robô ligado. Falta um passo para vender.",
+                                title = when {
+                                    !faltaNaCasa.vende -> "Robô ligado. Falta um passo para vender."
+                                    avisos.newOrderRings -> "Pronto! O robô já vende. Falta só uma coisa."
+                                    else -> "O robô já vende, mas falta uma coisa na casa."
+                                },
                                 body = "${faltaNaCasa.oQue}.",
                             )
                             GuiaPrimaryStepButton(label = "Resolver agora", onClick = { onResolverFalta(faltaNaCasa) })

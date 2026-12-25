@@ -1557,6 +1557,16 @@ private fun PedidosActionBanner(
     /** Em destaque (teste grátis terminando, avisos desligados): mesma paleta de "atenção" do resto do app. */
     highlighted: Boolean = false,
 ) {
+    // Letra grande: lado a lado a frase fica tão estreita que parte palavra no meio e empurra os pedidos para baixo.
+    val empilhar = LocalDensity.current.fontScale >= 1.3f
+    val acao: @Composable (Modifier) -> Unit = { modifier ->
+        Text(
+            text = actionLabel,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            color = if (highlighted) BarberColors.WaitingTitle else MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = modifier,
+        )
+    }
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(24.dp),
@@ -1568,31 +1578,32 @@ private fun PedidosActionBanner(
             // Cor sozinha não basta para quem não a enxerga: o leitor de tela também diz que está em destaque.
             .semantics { if (highlighted) stateDescription = "Em destaque" },
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         ) {
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(if (highlighted) BarberColors.WaitingDot else MaterialTheme.colorScheme.primary),
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (highlighted) BarberColors.WaitingTitle else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = actionLabel,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = if (highlighted) BarberColors.WaitingTitle else MaterialTheme.colorScheme.onPrimaryContainer,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (highlighted) BarberColors.WaitingDot else MaterialTheme.colorScheme.primary),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (highlighted) BarberColors.WaitingTitle else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                if (!empilhar) {
+                    Spacer(Modifier.width(12.dp))
+                    acao(Modifier)
+                }
+            }
+            if (empilhar) acao(Modifier.fillMaxWidth())
         }
     }
 }

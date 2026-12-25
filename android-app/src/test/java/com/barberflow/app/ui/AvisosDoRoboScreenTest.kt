@@ -9,10 +9,12 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.activation.ActivationResult
 import com.barberflow.app.activation.ActivationRuntime
@@ -47,6 +49,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /** As telas do aviso: tela de Pedidos, botão "Ligar o robô agora", Funcionamento e o passo novo do guia (spec A, D, E). */
@@ -60,7 +63,7 @@ class AvisosDoRoboScreenTest : ShellHarness() {
     private val asking = "O celular vai perguntar se o Rango em Dia pode mostrar notificações. " +
         "Toque em Permitir: é assim que o pedido novo toca neste celular e o app te avisa se o robô parar."
     private val semAvisos = "Avisos desligados: pedido novo não toca, e você não fica sabendo se o robô parar."
-    private val comAvisos = "Avisos ligados: o celular toca no pedido novo e avisa se o robô parar."
+    private val comAvisos = "Avisos ligados: o celular toca no pedido novo e avisa se o robô parar. Precisa estar com som e fora do Não perturbe."
     private val semPedidos = "Pedido novo não toca: o aviso \"Pedidos da casa\" está desligado ou sem som."
     private val guide = "Deixe as notificações do WhatsApp Business ligadas. Não silencie nem arquive conversa de cliente. " +
         "Conversa aberta na tela enquanto você digita, o robô não responde: é você atendendo."
@@ -320,7 +323,7 @@ class AvisosDoRoboScreenTest : ShellHarness() {
     // ---------- fim do guia: o pedido novo toca neste celular? ----------
 
     private val pronto = "Pronto! O robô está respondendo seus clientes."
-    private val tocaAqui = "O pedido novo toca neste celular. Deixe ele com som e perto de quem recebe os pedidos."
+    private val tocaAqui = "O pedido novo toca neste celular. Deixe ele com som, fora do Não perturbe e perto de quem recebe os pedidos."
     private val naoToca = "O robô responde, mas pedido novo não toca."
     private val avisosDesligados = "Os avisos deste celular estão desligados."
 
@@ -400,6 +403,72 @@ class AvisosDoRoboScreenTest : ShellHarness() {
         val naTela = texts(activity)
         assertTrue("a falta vem primeiro; tem: $naTela", naTela.indexOf("Resolver agora") in 0 until naTela.indexOf(naoToca))
         activity.doesNotShow(pronto, tocaAqui)
+    }
+
+    @Test fun `a house that already sells but lacks something only reads Pronto while the order rings`() {
+        val jaVende = "Pronto! O robô já vende. Falta só uma coisa."
+        val jaVendeSemTocar = "O robô já vende, mas falta uma coisa na casa."
+        readyRobot(paused = false)
+        casaInteira()
+        // Retirada ligada sem o endereço da casa: o robô fecha pedido, mas falta isso.
+        runBlocking { RoomCasaRepository(db).mudarCasa { it.copy(retiradaAtiva = true, enderecoDaCasa = "") } }
+        alertsOn()
+        val tocando = launch(AppNavigationState().navigate(Destination.RoboGuia))
+        tocando.mostraNaReleitura(jaVende, "Resolver agora")
+        tocando.doesNotShow(jaVendeSemTocar, naoToca)
+
+        alertsOff(askable = false)
+        val calado = relaunch(AppNavigationState().navigate(Destination.RoboGuia))
+        calado.mostraNaReleitura(jaVendeSemTocar, "Resolver agora", naoToca, "Ligar avisos")
+        assertTrue("nada de Pronto com o pedido calado: ${texts(calado)}", texts(calado).none { it.startsWith("Pronto!") })
+    }
+
+    // ---------- faixas de Pedidos com letra grande ----------
+
+    @OptIn(InternalComposeUiApi::class)
+    private fun ShellTestActivity.textoSolto(texto: String): SemanticsNode =
+        requireNotNull(findRoot(window.decorView)).semanticsOwner.unmergedRootSemanticsNode.walk()
+            .firstOrNull { it.config.getOrNull(SemanticsProperties.Text).orEmpty().singleOrNull()?.text == texto }
+            ?: error("nenhum texto '$texto'; tem: ${texts(this)}")
+
+    /** Texto inteiro na caixa, e nenhuma linha acabando no meio de uma palavra. */
+    private fun assertInteiro(no: SemanticsNode, onde: String) {
+        val medidas = mutableListOf<TextLayoutResult>()
+        assertTrue(onde, no.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(medidas))
+        val medida = medidas.first()
+        val texto = medida.layoutInput.text.text
+        val linhas = (0 until medida.lineCount).map { texto.substring(medida.getLineStart(it), medida.getLineEnd(it)) }
+        assertFalse("$onde: cortado na altura $linhas", medida.didOverflowHeight)
+        assertTrue("$onde: com reticências $linhas", (0 until medida.lineCount).none { medida.isLineEllipsized(it) })
+        assertTrue("$onde: palavra partida $linhas", linhas.dropLast(1).all { it.last().isWhitespace() })
+    }
+
+    @Config(sdk = [34], qualifiers = "w320dp-h2400dp-xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun `on a narrow phone the Pedidos banners put the action under the sentence with large letters and beside it with normal ones`() {
+        readyRobot(paused = false)
+        alertsOff(askable = true)
+        // A mesma peça em duas faixas: a do topo (falta na casa) e a dos avisos.
+        val faixas = listOf("O robô está ligado, mas ainda não consegue vender. Escolha o que a casa vende." to "Resolver", semAvisos to "Ligar avisos")
+        for (letra in listOf(1f, 1.3f, 2f)) {
+            ShellTestActivity.fontScale = letra
+            val activity = relaunch(AppNavigationState().navigate(Destination.Tab(com.barberflow.app.ui.shell.MainTab.PEDIDOS)))
+            for ((frase, botao) in faixas) {
+                activity.shows(frase, botao)
+                val f = activity.textoSolto(frase)
+                val b = activity.textoSolto(botao)
+                val onde = "letra $letra, '$botao': frase=${f.boundsInRoot}, botão=${b.boundsInRoot}"
+                if (letra >= 1.3f) {
+                    assertTrue("$onde: o botão fica embaixo", b.boundsInRoot.top >= f.boundsInRoot.bottom - 1f)
+                    assertTrue("$onde: na largura toda", b.boundsInRoot.width >= f.boundsInRoot.width)
+                    assertInteiro(f, onde)
+                    assertInteiro(b, onde)
+                } else {
+                    assertTrue("$onde: o botão fica ao lado", b.boundsInRoot.left >= f.boundsInRoot.right - 1f)
+                    assertTrue("$onde: na mesma linha", b.boundsInRoot.top < f.boundsInRoot.bottom && b.boundsInRoot.bottom > f.boundsInRoot.top)
+                }
+            }
+        }
     }
 
     // ---------- guia (spec E) ----------
