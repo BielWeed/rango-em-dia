@@ -367,7 +367,7 @@ class OrderTurnRunner(
         return assuntosGraves(dito, loja.casa.cardapio, entregue).ifEmpty {
             if (!(esperando && entregue && machine.relatoDoEntregue(dito, loja)) || soPedeGente(dito)) return@ifEmpty emptyList()
             val sessao = conversationId?.let { sessions.load(it) }?.state
-            listOf(if (sessao != null && soContinuaAAlergia(sessao, texto, now)) AssuntoGrave.ALERGIA else AssuntoGrave.QUEIXA)
+            listOf(if (sessao != null && soContinuaAAlergia(sessao, texto, now)) AssuntoGrave.ALERGIA else AssuntoGrave.RECADO)
         }
     }
 

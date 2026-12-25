@@ -137,7 +137,8 @@ internal object OwnerNoticeDelivery {
         // O lembrete que vence junto com um assunto grave não toca por cima dele. E o limite de 30 min é do pedido genérico: quem voltou ao
         // robô com "0" e agora diz que é alérgico chama a casa de novo, com som.
         val generico = throttle.allows(conversationId, at) && throttle.semAssuntoHaPouco(conversationId, at)
-        val rings = generico || assuntos.any { throttle.podeTocar(conversationId, it, at) }
+        val mudo = celularMudo(context, StoreRequestAlerts.CHANNEL_ID)
+        val rings = generico || assuntos.any { throttle.podeTocar(conversationId, it, at, mudo) }
         val store = OrderStore(db)
         val pedido = client?.let { OpenOrderPolicy.latestCounting(store.openOrdersForClient(it.id), at)?.orderNumber }
         val pixCancelados = client?.let { store.pixCancelados(it.id, at - CANCELADO_AINDA_EH_ASSUNTO_MS) }.orEmpty().map { it.orderNumber }
@@ -145,22 +146,24 @@ internal object OwnerNoticeDelivery {
         if (posted && rings) {
             if (generico) throttle.record(conversationId, at)
             // "Quero cancelar" que chamou a casa já é o toque de cancelar.
-            if (!celularMudo(context, StoreRequestAlerts.CHANNEL_ID)) for (assunto in assuntos) throttle.record(StoreRequestThrottle.assunto(conversationId, assunto), at)
+            for (assunto in assuntos) throttle.tocou(conversationId, assunto, at, mudo)
         }
     }
 
     /**
      * Cada assunto toca uma vez a cada 30 minutos, e a conversa uma vez a cada 2, menos alergia e passar mal. Fora disso só atualiza a bandeja,
-     * e o que ficou mudo, por regra ou porque o celular estava sem som, não conta como dado: se a pessoa escrever de novo, toca.
+     * e o que ficou mudo, por regra ou porque o celular estava sem som, não conta como dado: se a pessoa escrever de novo, toca. Numa ligação o
+     * Android troca o toque por um bipe, e aí vale só o limite de 2 minutos, até a ligação acabar.
      */
     private suspend fun deliverAssunto(context: Context, db: AppDatabase, notice: OwnerNotice.AssuntoNaEspera) {
         val binding = db.dao().messagingBinding(notice.conversationId) ?: return
         if (binding.blocked) return
         val nome = safeConversationName(binding, binding.clientId?.let { db.dao().client(it) })
         val throttle = StoreRequestThrottle(context)
-        val toca = notice.assuntos.firstOrNull { throttle.podeTocar(notice.conversationId, it, notice.at) }
-        val saiu = AvisoDeOlhar(context).avisarAssunto(notice.conversationId, nome, toca ?: notice.assuntos.first(), silencioso = toca == null, pedido = notice.pedido)
-        if (saiu && toca != null && !celularMudo(context, StoreRequestAlerts.CHANNEL_ID)) throttle.record(StoreRequestThrottle.assunto(notice.conversationId, toca), notice.at)
+        val mudo = celularMudo(context, StoreRequestAlerts.CHANNEL_ID)
+        val toca = notice.assuntos.firstOrNull { throttle.podeTocar(notice.conversationId, it, notice.at, mudo) }
+        val saiu = AvisoDeOlhar(context).avisarAssunto(notice.conversationId, nome, toca ?: notice.assuntos.first(), silencioso = toca == null, pedido = notice.pedido, eDinheiro = AssuntoGrave.DINHEIRO in notice.assuntos)
+        if (saiu && toca != null) throttle.tocou(notice.conversationId, toca, notice.at, mudo)
     }
 
     private suspend fun deliverOlhar(context: Context, db: AppDatabase, notice: OwnerNotice.PrecisaOlhar) {
@@ -645,12 +648,18 @@ internal class StoreRequestThrottle(context: Context) {
     /** O dono devolveu a conversa: o próximo pedido dela volta a tocar. */
     fun forget(conversationId: String) {
         val editor = preferences.edit()
-        for (chave in chavesDa(conversationId)) editor.remove(KEY_PREFIX + chave)
+        for (chave in chavesDa(conversationId) + noMudoDa(conversationId)) editor.remove(KEY_PREFIX + chave)
         editor.apply()
     }
 
-    fun podeTocar(conversationId: String, assunto: AssuntoGrave, at: Long): Boolean = allows(assunto(conversationId, assunto), at) &&
-        (assunto == AssuntoGrave.ALERGIA || assunto == AssuntoGrave.PASSOU_MAL || chavesDa(conversationId).all { allows(it, at, ENTRE_TOQUES_MS) })
+    /** [mudo]: ninguém ouviria este toque agora. Só então valem as marcas de [tocou] feitas com o celular mudo. */
+    fun podeTocar(conversationId: String, assunto: AssuntoGrave, at: Long, mudo: Boolean): Boolean {
+        val deSaude = assunto == AssuntoGrave.ALERGIA || assunto == AssuntoGrave.PASSOU_MAL
+        return allows(assunto(conversationId, assunto), at) && (deSaude || chavesDa(conversationId).all { allows(it, at, ENTRE_TOQUES_MS) }) &&
+            (!mudo || (if (deSaude) listOf(noMudo(conversationId, assunto)) else noMudoDa(conversationId)).all { allows(it, at, ENTRE_TOQUES_MS) })
+    }
+
+    fun tocou(conversationId: String, assunto: AssuntoGrave, at: Long, mudo: Boolean) = record(if (mudo) noMudo(conversationId, assunto) else assunto(conversationId, assunto), at)
 
     fun semAssuntoHaPouco(conversationId: String, at: Long): Boolean = AssuntoGrave.entries.all { allows(assunto(conversationId, it), at, ENTRE_TOQUES_MS) }
 
@@ -675,6 +684,9 @@ internal class StoreRequestThrottle(context: Context) {
         const val ENTRE_TOQUES_MS = 2 * 60_000L
         fun pix(conversationId: String) = "pix:$conversationId"
         fun assunto(conversationId: String, assunto: AssuntoGrave) = "assunto:${assunto.numero}:$conversationId"
+        /** O bipe que saiu com o celular mudo: não gasta os 30 minutos do assunto, e só segura o bipe seguinte. */
+        private fun noMudo(conversationId: String, assunto: AssuntoGrave) = "mudo:${assunto.numero}:$conversationId"
+        private fun noMudoDa(conversationId: String) = AssuntoGrave.entries.map { noMudo(conversationId, it) }
         private fun chavesDa(conversationId: String) = listOf(conversationId, olhar(conversationId), pix(conversationId)) + AssuntoGrave.entries.map { assunto(conversationId, it) }
         private const val FILE = "store_request_throttle"
         private const val KEY_PREFIX = "last_"

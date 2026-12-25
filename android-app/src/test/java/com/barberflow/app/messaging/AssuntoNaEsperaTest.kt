@@ -59,7 +59,7 @@ class AssuntoNaEsperaTest : OwnerNoticeHarness() {
     }
 
     @After fun volta() {
-        context.getSystemService(AudioManager::class.java).ringerMode = AudioManager.RINGER_MODE_NORMAL
+        context.getSystemService(AudioManager::class.java).run { ringerMode = AudioManager.RINGER_MODE_NORMAL; mode = AudioManager.MODE_NORMAL }
         BandejaQueAnota.aoPostar = {}; OrderAlerts.esquecerToques()
     }
 
@@ -219,6 +219,29 @@ class AssuntoNaEsperaTest : OwnerNoticeHarness() {
         assertEquals(1, diz("sou alérgica a camarão", depois = 4 * min).toques())
     }
 
+    /** Numa ligação o toque vira bipe: três queixas são um bipe, e o que ninguém ouviu ainda toca depois. A saúde tem o limite só dela. */
+    @Test fun `with the phone in a call three complaints beep once and the first one after it still rings`() {
+        chamaPeloTalher(); val som = context.getSystemService(AudioManager::class.java); agora += 4 * min
+        som.mode = AudioManager.MODE_IN_CALL
+        assertEquals(1, listOf("veio errado", "faltou a coca", "chegou fria").sumOf { diz(it).toques() })
+        assertEquals("a saúde não espera a queixa", 1, listOf("passei mal", "vomitei").sumOf { diz(it).toques() })
+        assertEquals("outro bipe em 2 minutos", 1, diz("veio errado", depois = 2 * min).toques())
+        som.mode = AudioManager.MODE_NORMAL
+        assertEquals("acabou a ligação", 1, diz("veio errado", depois = 20 * seg).toques())
+        assertEquals("agora valem os 30", 0, diz("faltou a coca", depois = 10 * min).toques())
+    }
+
+    @Test fun `throwing up ten minutes after asking for the money rings`() {
+        chamaPeloTalher(); assertEquals(1, diz("quero meu dinheiro de volta", depois = 4 * min).toques())
+        assertEquals(1, diz("meu filho tá devolvendo tudo", depois = 10 * min).toques()); assertTrue(titulos().toString(), "Lucas Teste disse que passou mal" in titulos())
+    }
+
+    @Test fun `two subjects with money say so in the text`() {
+        chamaPeloTalher(); diz("cancela porque já paguei", depois = 4 * min)
+        assertEquals("Pedido #14. Falou também de dinheiro. Leia a conversa no WhatsApp: o robô está esperando você responder.", requireNotNull(naBandeja("Lucas Teste quer cancelar")).bigText())
+        diz("quero meu dinheiro de volta", depois = 4 * min); assertFalse("também" in requireNotNull(naBandeja("Lucas Teste falou de dinheiro")).bigText())
+    }
+
     @Test fun `without an order or with two the number stays out`() {
         diz("falar com a casa"); diz("quero cancelar", depois = 4 * min)
         val semNumero = "Leia a conversa no WhatsApp: o robô está esperando você responder."
@@ -261,7 +284,7 @@ class AssuntoNaEsperaTest : OwnerNoticeHarness() {
         fun confere(toques: Int, fala: String, depois: Long) { val teve = diz(fala, depois = depois).toques(); if (teve != toques) erros += "$fala (${depois / min} min depois): tocou $teve, e não $toques" }
         entregueEsperando(60)
         confere(1, "o rapaz deixou no vizinho e ele viajou", 4 * min)
-        val texto = naBandeja("Lucas Teste reclamou do pedido")?.bigText(); if (texto?.startsWith("Pedido #14. ") != true) erros += "bandeja: $texto"
+        val texto = naBandeja("Lucas Teste escreveu sobre o pedido")?.bigText(); if (texto?.startsWith("Pedido #14. ") != true || "Lucas Teste reclamou do pedido" in titulos()) erros += "bandeja: ${titulos()} $texto"
         confere(0, "a sacola rasgou no caminho", 4 * min)
         confere(1, "a sacola rasgou no caminho", 28 * min)
         assertEquals(emptyList<String>(), erros)
@@ -286,14 +309,32 @@ class AssuntoNaEsperaTest : OwnerNoticeHarness() {
         val naoTocam = listOf(
             "veio com carinho, obrigada", "veio bem quentinha", "a comida estava ótima", "chegou certinho, obrigada", "adorei a marmita", "meu filho comeu a marmita toda", "vocês são demais", "parabéns pelo tempero",
             "quero outra marmita", "que horas vocês abrem amanhã?", "aceita cartão", "obrigada", "👍", "ok, obrigada",
+            "obrigado viu", "muito obrigado pela atenção", "pode deixar", "sem problema",
         )
         val erros = mutableListOf<String>()
         entregueEsperando(60)
-        for (fala in relatos) if (assuntos(fala) != listOf(AssuntoGrave.QUEIXA)) erros += "devia tocar: $fala ${assuntos(fala)}"
+        for (fala in relatos) if (assuntos(fala) != listOf(AssuntoGrave.RECADO)) erros += "devia tocar: $fala ${assuntos(fala)}"
         for (fala in naoTocam) if (assuntos(fala).isNotEmpty()) erros += "não devia: $fala ${assuntos(fala)}"
         assertEquals(emptyList<String>(), erros)
+        assertEquals("é recado", listOf(AssuntoGrave.RECADO), assuntos("pode deixar que o porteiro entregou"))
         assertEquals("a queixa junto do elogio continua", listOf(AssuntoGrave.QUEIXA), assuntos("veio com carinho, mas faltou a coca"))
         agora += 4 * 60 * min; for (fala in relatos.take(4)) assertEquals("entregue há 5 h: $fala", emptyList<AssuntoGrave>(), assuntos(fala))
+    }
+
+    /** O que nenhuma regra conhece pode ser elogio: o aviso não chama de reclamação. Os dois dividem o toque, e um não toma o lugar do outro. */
+    @Test fun `an unknown account is not called a complaint and shares its ring`() {
+        val erros = mutableListOf<String>()
+        fun confere(fala: String, toques: Int, vararg avisos: String) {
+            val teve = diz(fala, depois = 4 * min).toques(); if (teve != toques) erros += "$fala: tocou $teve, e não $toques"
+            for (aviso in listOf("reclamou do pedido", "escreveu sobre o pedido")) if (("Lucas Teste $aviso" in titulos()) != (aviso in avisos)) erros += "$fala: ${titulos()}"
+        }
+        entregueEsperando(60)
+        confere("vocês salvaram meu domingo", 1, "escreveu sobre o pedido")
+        confere("veio tudo errado", 0, "escreveu sobre o pedido", "reclamou do pedido")
+        agora += 30 * min; confere("faltou a coca", 1, "escreveu sobre o pedido", "reclamou do pedido")
+        confere("o rapaz deixou no vizinho", 0, "escreveu sobre o pedido", "reclamou do pedido")
+        assertEquals(emptyList<String>(), erros)
+        receive(); assertEquals("a casa devolveu: some tudo", emptySet<String>(), titulos().filter { it.startsWith("Lucas Teste") }.toSet())
     }
 
     @Test fun `with the order still at the house an account no rule knows does not ring`() {

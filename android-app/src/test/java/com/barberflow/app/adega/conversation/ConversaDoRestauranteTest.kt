@@ -643,15 +643,42 @@ class ConversaDoRestauranteTest {
 
     /** "Cancela porque já paguei" não esvazia o carrinho calado nem vira rua, e "o pedido 12 veio errado" é queixa mesmo com número. */
     @Test fun cancelarContandoMaisEQueixaComNumeroVaoParaACasa() {
-        for ((passo, abre) in emCadaPasso()) for (fala in listOf("cancela porque já paguei", "cancela o pedido, já paguei", "quero cancelar, o de ontem veio errado", "o pedido 12 veio errado", "o pedido nº 12 chegou frio", "o #12 veio sem a coca")) {
+        for ((passo, abre) in emCadaPasso()) for (fala in listOf("cancela porque já paguei", "cancela o pedido, já paguei", "não quero mais, já paguei", "desisto, já fiz o pix", "quero cancelar, o de ontem veio errado", "o pedido 12 veio errado", "o pedido nº 12 chegou frio", "o #12 veio sem a coca")) {
             val p = abre(); val rua = p.s.pedido.endereco; val itens = p.s.pedido.montagem.carrinho; p.diz(fala); val onde = "$passo | $fala: ${p.fala}"
-            if (passo == "observacao" && fala in p.s.pedido.observacao) { assertTrue(onde, "já paguei" !in fala); continue }
+            if (passo == "observacao" && fala in p.s.pedido.observacao) { assertTrue(onde, "já" !in fala); continue }
             chamouACasa(onde, p); assertEquals(onde, itens, p.s.pedido.montagem.carrinho); assertEquals(onde, rua, p.s.pedido.endereco); assertFalse(onde, fala in p.s.pedido.observacao)
         }
         // Continuam como eram: item, rua com número e quem só desiste.
         for (fala in listOf("cancela a coca", "não cancela não")) assertTrue(fala, noResumoDaEntrega().diz(fala).s.step != OrderStep.HANDOFF)
         assertEquals("Rua Pedido Novo, 12", naEntrega().diz("1", "1", "Rua Pedido Novo, 12").s.pedido.endereco)
         assertTrue(noResumoDaEntrega().diz("cancela").s.pedido.montagem.carrinho.isEmpty())
+    }
+
+    /** O dinheiro que já saiu só a casa vê: no menu, com ou sem itens guardados, e depois da entrega. Sem o pagamento, nada muda. */
+    @Test fun naoQuerMaisEJaPagouChamaACasaForaDaMontagem() {
+        val telas = mapOf("menu" to { Papo("13:50").diz("oi") }, "menu com itens" to { naEntrega().diz("0") }, "entregue" to { recemEntregue(OrderStep.COMPLETE, haMinutos = 60) }, "entregue, no menu" to { recemEntregue(haMinutos = 60) })
+        val erros = mutableListOf<String>()
+        for ((tela, abre) in telas) for (fala in listOf("cancela porque já paguei", "não quero mais, já paguei", "não quero mais ja paguei", "desisto, já fiz o pix")) {
+            val p = abre(); val itens = p.s.pedido.montagem.carrinho; p.diz(fala)
+            if (p.s.step != OrderStep.HANDOFF || p.s.pedido.montagem.carrinho != itens) erros += "$tela, $fala: ${p.s.step} ${p.fala}"
+        }
+        for (tela in listOf("menu", "menu com itens")) for (fala in listOf("não quero mais", "não quero mais, ainda não paguei", "cancela")) {
+            val p = telas.getValue(tela)().diz(fala); if (p.s.step == OrderStep.HANDOFF) erros += "não devia, $tela, $fala"
+        }
+        assertEquals(emptyList<String>(), erros)
+    }
+
+    /** Depois da entrega, o elogio na mesma frase apagava o "passou mal": ele lia o cardápio. E com um Pix a devolver, o telefone junto virava chave. */
+    @Test fun passouMalLeODoSamuComElogioEComPixADevolver() {
+        val erros = mutableListOf<String>()
+        fun confere(onde: String, p: Papo, fala: String) { p.diz(fala); if (p.s.step != OrderStep.HANDOFF || "192" !in p.fala.orEmpty()) erros += "$onde, $fala: ${p.s.step} ${p.fala}" }
+        for (passo in listOf(OrderStep.MAIN_MENU, OrderStep.COMPLETE, OrderStep.START)) for (fala in listOf("a marmita veio gostosa e meu filho passou mal", "tava uma delícia a marmita, passei mal a noite toda", "ela comeu e tá devolvendo tudo"))
+            confere("entregue $passo", recemEntregue(passo, haMinutos = 60), fala)
+        for (fala in listOf("tô passando mal, me liga 34 99999-0000", "tô passando mal, manda o pix de volta")) {
+            confere("convidado", canceladoPelaCasa().diz("cadê meu pedido?"), fala); confere("recusa recente", canceladoPelaCasa(), fala)
+        }
+        val exagero = recemEntregue(haMinutos = 60).diz("a marmita tava tão boa que passei mal"); if ("192" in exagero.fala.orEmpty()) erros += "exagero: ${exagero.fala}"
+        assertEquals(emptyList<String>(), erros)
     }
 
     /** Uma conversa parada em cada passo do pedido, com um item no carrinho. */

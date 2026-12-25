@@ -34,6 +34,9 @@ private const val DE_FOME_OU_RIR = "de (?:tant[oa] |muit[oa] )?(?:fome|rir|riso|
 private val DERRUBA = Regex(
     "\\b(?:nao|nunca|nem|ninguem|sem|jamais|senao|evitar) $NO_MEIO{0,4}$NEGAVEL" +
         "|\\bse (?:(?:eu|ela|ele|alguem|a gente) )+$NO_MEIO{0,3}$NEGAVEL" +
+        // O exagero de quem gostou: "quase passei mal", "tão boa que a gente passou mal".
+        "|\\bquase $PASSOU(?: \\w+)? mal\\b|\\btao (?:bo[am]|gostos|delicios|perfeit|maravilh|cheiros|divin|top)\\w*(?: e \\w+)?(?: \\w+)? que (?:quase |ate |eu |a gente |todo mundo |estou |estamos |meu \\w+ |minha \\w+ ){0,3}" +
+        "(?:$PASSOU|sent\\w+)(?: \\w+)? mal\\b(?!(?: \\w+){0,3} (?:noite|madrugada|depois|horas))" +
         "|\\b(?:$PASSOU mal|desmai\\w*|engasg\\w*|morr\\w*) $DE_FOME_OU_RIR\\b" +
         "|\\b(?:sent\\w+|sint\\w+|fiquei|fic\\w+|fez|fizeram)(?: \\w+){0,2} mal(?: \\w+){0,3} (?:atend\\w+|trat\\w+|reclam\\w+|demora|atraso|entregador|motoboy|cobr\\w+|pedir|falar)\\b" +
         "|\\b(?:fez|fizeram) mal (?:o|a|os|as) (?:me[ou]s? |minhas? |nosso )?(?:pedidos?|contas?|entrega|troco|embalagem)\\b" +
@@ -46,7 +49,8 @@ private val DERRUBA = Regex(
 private val ELOGIO = Regex(
     "(?<!nao )(?<!nada )(?<!nao estava )(?<!nao esta )\\b(?:tao (?:bo[am]|gostos|delicios|perfeit)|gostos|delici|maravilh|perfeit|divin|sensacional|incrivel|espetacul)\\w*|k{3,}|\\b(?:rs)+\\b|\\b(?:ha){2,}|\\btanto (?:que )?(?:comer|rir)\\b|\\bcomi (?:tanto|demais)\\b",
 )
-private val FRASE = Regex("[.!?]+|\\b(?:mas|porem|so que)\\b")
+/** O "e" também separa: "veio gostosa e meu filho passou mal" elogia a comida, e não o mal dele. */
+private val FRASE = Regex("[.!?]+|\\b(?:mas|porem|so que|e)\\b")
 
 private val PASSOU_MAL = Regex(
     "\\b(?:$PASSOU|comec\\w+ a passar|(?:fez|fazendo|deixou)(?: \\w+){1,3} passar|sent(?:i|iu|indo|imos|iram)|sinto|fi(?:quei|cou|camos|caram|cando)|estou|esta|estava|estamos|estao)(?: (?!e\\b|que\\b)\\w+){0,2} $MAL" +
@@ -57,6 +61,31 @@ private const val NAO_CONSEGUE = "(?:nao|sem|mal|dificuldade|dificil|custando|pa
 private const val DA_BOCA = "(?:boca|lingua|gengiva|garganta|labios?)"
 private const val CORPO = "(?:$DA_BOCA|rosto|cara|olhos?|pele|corpo|bracos?|maos?|pescoco)"
 
+private const val COMIDA_DAQUI = "(?:marmit\\w*|quentinhas?|comidas?|pizzas?|lanches?|almoco|janta|jantar|pratos?|arroz|feijao|feijoada|carnes?|frango|bifes?|peixes?|camarao|saladas?|batatas?|ovos?|macarrao|macarronada|lasanha|estrogonofe|strogonoff" +
+    "|linguicas?|calabresas?|maionese|molhos?|hamburguer\\w*|hot ?dog|cachorro quente|x[ -]\\w+|pastel|pasteis|coxinhas?|salgad\\w*|churrasco|espetinhos?|sushi|temaki|bolos?|doces?|mistura|farofa|sopas?|canja|caldos?|bebidas?|sucos?|refris?" +
+    "|refrigerantes?|acai|sorvetes?|pedidos?|entrega|que (?:pedi|comi|veio|chegou|mandaram))"
+
+/**
+ * "Jantei e tava devolvendo tudo" é vômito. É dinheiro quando a frase fala dele, quando quem devolve é a casa, quando ele pede ("devolve tudo") e
+ * quando a comida voltou para alguém ("devolvi tudo pro motoboy"). O app usa a mesma regra para não ouvir dinheiro aqui.
+ */
+const val DEVOLVEU_O_QUE_COMEU = "^(?!.*\\b(?:dinheiro|valor|grana|pix|estorn\\w*|reembols\\w*|reais|troco|cartao|pag\\w+|cobr\\w+)\\b)" +
+    "(?!.*\\b(?:(?:voces?|vcs?|loja|motoboy|entregador|rapaz|nao|n|nem|nunca|ninguem) (?:(?:nao|ja|ainda|so|me|nos|estou|estao|esta|estava|estavam|to|ta|tao|tava|tavam) ){0,4}|(?:me|nos) )devolv)" +
+    "(?=.*\\b(?:(?<!nao )(?:com(?:i|eu|emos|eram|er)|almoc(?:ei|ou|amos|aram|ar)|jant(?:ei|ou|amos|aram))|(?:depois|desde|apos)(?: \\w+){0,2} $COMIDA_DAQUI" +
+    "|(?:est\\w+|to|ta|tao|tava|tavam) devolvendo|(?:banheiro|vaso|privada|pia))\\b)" +
+    ".*\\bdevolv(?:endo|i|eu|emos|eram) (?:(?:\\w+ ){0,2}(?:tudo|tudinho|td)\\b(?! (?:pro|pra|para|ao|na loja|no restaurante)\\b(?! fora))" +
+    "|o que (?:eu |ele |ela )?com(?:i|eu|emos|eram)\\b|(?:\\w+ ){1,5}n[oa] (?:banheiro|vaso|privada|pia)\\b)"
+
+/**
+ * Passou mal mesmo, ainda que a frase elogie a comida: outra pessoa ("meu filho passou mal"), mais de um, ou ele com a hora dita ("passei mal de
+ * madrugada"). O exagero ("tão boa que passei mal") já foi apagado por [DERRUBA].
+ */
+private const val DE_TAO_BOM = "(?: (?:de|por) t(?:ao|anto|anta)\\b)"
+private const val PASSOU_MESMO = "\\b(?:(?:pass?(?:ou|amos|aram)|(?:esta|estao|estamos) passando)(?: \\w+)? $MAL(?!$DE_TAO_BOM)" +
+    "|(?:me[iu]s? \\w+|minhas? \\w+|el[ea]s?) fic(?:ou|aram)(?: \\w+)? $MAL(?!$DE_TAO_BOM)" +
+    "|(?:depois|madrugada|noite|ontem|horas?|agora|acordei)(?:\\W+\\w+){0,4}\\W+(?:$PASSOU|fiquei)(?: \\w+)? $MAL(?!$DE_TAO_BOM)" +
+    "|(?:$PASSOU|fiquei)(?: \\w+)? $MAL(?!$DE_TAO_BOM)(?: \\w+){0,3} (?:noite|madrugada|tarde (?:toda|inteira)|dia (?:todo|inteiro)|depois|ontem|horas)\\b)"
+
 /** Conta sempre: na espera e fora dela, em qualquer passo, com ou sem compra junto. */
 private val GRAVE = Regex(
     "\\b(?:" +
@@ -65,7 +94,7 @@ private val GRAVE = Regex(
         "|garganta(?: \\w+){0,3} (?:fech|apert|trav|inch)\\w*|(?:fech|apert|trav)\\w*(?: \\w+){0,2} garganta" +
         // reação
         "|formig(?:ando|amento|ou)|coc(?:ando|eira|ar)|urticaria|anafil\\w*|(?:reac\\w+|crise|choque|ataque) alergic\\w*|(?:tive|teve|deu|dando|tendo) (?:uma )?reacao|inch(?:ou|a|ei|ando|aram|aco|ad[oa]s?)|empol(?:ad[oa]s?|ou|ei|ando)" +
-        "|(?:bolinh|bolh|manch|plac|caroc|verg|pint)\\w*(?: \\w+){0,2} (?:vermelh\\w*|$CORPO)|$CORPO(?: \\w+)? (?:vermelh|rox|dorment)\\w*|(?:fiquei|ficou|estou|esta) tod[oa] (?:vermelh|rox)\\w*" +
+        "|(?:bolinh|bolh|manch|plac|caroc|verg|pint)\\w*(?: \\w+){0,2} (?:vermelh\\w*|$CORPO)|$CORPO(?: \\w+){0,3} (?:de|com) (?:bolinha|bolha|mancha|caroco|pinta|verga?o)e?s?\\b|$CORPO(?: \\w+)? (?:vermelh|rox|dorment)\\w*|(?:fiquei|ficou|estou|esta) tod[oa] (?:vermelh|rox)\\w*" +
         // apagou, socorro
         "|desmai\\w*|desacordad[oa]|inconsciente|convuls\\w*|nao(?: \\w+){0,2} acord(?:a|ou|ando|ar)(?! cedo)|ambulancia|samu|internad[oa]s?|internou|internaram" +
         "|(?:vista|visao)(?: \\w+){0,2} (?:escur|turv|embac)\\w*|vendo tudo(?: \\w+)? (?:escur|pret|rod|girand|dobrad)\\w*|pressao(?: \\w+)? (?:caiu|baixou|subiu|despenc\\w*)|dor\\w*(?: \\w+){0,2} peito|coracao(?: \\w+){0,2} (?:dispar|aceler)\\w*|palpitacao|suando frio" +
@@ -77,7 +106,7 @@ private val GRAVE = Regex(
         "|(?:quebr|lasc|trinc|perdi|perdeu|part|arranc)\\w*(?: \\w+){0,2} dentes?(?! de alho)|dentes?(?: \\w+){0,2} (?:quebr|lasc|trinc|part|caiu)\\w*|(?:cortei|cortou|cortando|machuq?u?c?\\w*|feri|feriu|furei|furou|rasg\\w+|queimei|queimou)(?: \\w+){0,2} $DA_BOCA" +
         "|machuquei|se machucou" +
         "|(?:cusp|tossi|evacu|cag|coco|fezes|boca|nariz|dor)\\w*(?: \\w+){0,4} sangue|sangue(?: \\w+){0,3} $CORPO|$DA_BOCA(?: \\w+){0,2} sangr\\w*" +
-        ")\\b",
+        ")\\b|$PASSOU_MESMO|$DEVOLVEU_O_QUE_COMEU",
 )
 
 private const val ORGAO = "(?:barriga|estomago|intestin\\w*|bucho)"
@@ -97,9 +126,6 @@ private val PEDE_COMIDA = Regex(
     "\\b(?:(?:quer\\w*|vou querer)(?! (?:falar|saber|reclamar|cancelar|meu dinheiro|ajuda))|mand(?:a|ar|e|em)|me ve|traz|traga|faz|fazem|tem|teria|vend\\w+|sem(?! parar)|pouc[oa]|leves?|levinh[oa]s?|fraquinh[oa]|canjas?|sop\\w+|caldos?|opc\\w+|cardapio|pedir|anota|separa|evit\\w+|\\d+ marmitas?)\\b",
 )
 
-private const val COMIDA_DAQUI = "(?:marmit\\w*|quentinhas?|comidas?|pizzas?|lanches?|almoco|janta|jantar|pratos?|arroz|feijao|feijoada|carnes?|frango|bifes?|peixes?|camarao|saladas?|batatas?|ovos?|macarrao|macarronada|lasanha|estrogonofe|strogonoff" +
-    "|linguicas?|calabresas?|maionese|molhos?|hamburguer\\w*|hot ?dog|cachorro quente|x[ -]\\w+|pastel|pasteis|coxinhas?|salgad\\w*|churrasco|espetinhos?|sushi|temaki|bolos?|doces?|mistura|farofa|sopas?|canja|caldos?|bebidas?|sucos?|refris?" +
-    "|refrigerantes?|acai|sorvetes?|pedidos?|entrega|que (?:pedi|comi|veio|chegou|mandaram))"
 private const val FORTE = "(?:fort\\w*|muita|sem parar|nao (?:para|paro|passa|melhor\\w+)|sangue|morrendo|insuportavel|horrivel|piorando|(?:39|40) graus|desde (?:ontem|anteontem|cedo|hoje|a noite|as \\d+|de (?:manha|madrugada|noite))" +
     "|(?:noite|dia|madrugada) (?:tod[oa]|inteir[oa])|passei a (?:noite|madrugada)|todo mundo|todos|os dois|as duas|nos dois|a familia)"
 
@@ -113,7 +139,7 @@ private val COMIDA_CULPADA = Regex(
         "|\\bdai\\b|\\bpasso ai\\b|\\bdepois de comer\\b|\\b(?:cancel|devolv|reembols|estorn)\\w*",
 )
 
-private const val SOCORRO = "(?:hospital|internacao|upa|ps|pronto[ -]?socorro|emergencia|soro)"
+private const val SOCORRO = "(?:hospital|internacao|upa|uti|ps|posto de saude|pronto[ -]?socorro|emergencia|soro)"
 private val LUGAR = Regex("\\b$SOCORRO\\b")
 
 /** Quem está lá, foi ou levou alguém. "É na UPA da vila" e "vou estar na UPA" são endereço, e quem vai visitar não passou mal. */
