@@ -8,9 +8,15 @@ concurrency:
   group: ensaio
   cancel-in-progress: true
 jobs:
+  # Cada parte monta os aplicativos dela: o repositorio e publico, e artefato ou cache deixaria o APK ao alcance de qualquer pessoa.
   ensaio:
+    name: parte ${{ matrix.parte }}
     runs-on: ubuntu-latest
     timeout-minutes: 140
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - name: Versoes
@@ -28,7 +34,8 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: false
+          # So as bibliotecas baixadas, e uma parte so grava.
+          cache-read-only: ${{ matrix.parte != 1 }}
       - name: Montar
         run: bash ensaio/prepara.sh
       - name: Conversas de mentira
@@ -52,13 +59,27 @@ jobs:
           emulator-port: 5580
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
-          script: bash /tmp/ens/roda.sh
+          script: bash /tmp/ens/roda.sh ${{ matrix.parte }}
       - name: Guardar o log e as telas
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ensaio
+          name: ensaio-${{ matrix.parte }}
           if-no-files-found: warn
           path: |
             /tmp/ens/tudo.log
             /tmp/ens/*.png
+  resumo:
+    needs: ensaio
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: ensaio-*
+          path: /tmp/partes
+      - name: Resumo das 4 partes
+        run: bash ensaio/resumo.sh /tmp/partes
