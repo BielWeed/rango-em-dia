@@ -12,7 +12,6 @@ import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.cabeNaResposta
 import com.barberflow.app.cardapio.confirmaOResumo
 import com.barberflow.app.cardapio.observacaoCom
-import com.barberflow.app.cardapio.passouMal
 import com.barberflow.app.cardapio.pedeParaBuscar
 import com.barberflow.app.conversation.ConversationStyles
 import com.barberflow.app.conversation.HumanWaiting
@@ -279,13 +278,13 @@ class OrderConversationCoordinator(
             val normalized = normalizeCommand(turn.body)
 
             // (0) "Boa noite" e logo "entregam no Centro?", de quem ainda não deu o nome: as boas-vindas que não saíram são refeitas com a resposta.
-            comecaDeNovo = state.step == OrderStep.ASK_NAME && runner.atendeRestaurante && !comandoGeral(normalized) && temAssunto(normalized) &&
+            comecaDeNovo = state.step == OrderStep.ASK_NAME && runner.atendeRestaurante && !comandoGeral(turn, normalized) && temAssunto(normalized) &&
                 !nameQuestionReachedClient(turn.conversationId, turn.clientId, state.orderKey)
 
             // (1) ASK_NAME: engole enquanto a pergunta do nome DESTA fase ainda não chegou ao cliente, ou enquanto há um
             // "não entendi" na fila e o balão seguinte também não é nome: o nome válido continua passando.
             if (state.step == OrderStep.ASK_NAME && !comecaDeNovo &&
-                !comandoGeral(normalized, turn.body) &&
+                !comandoGeral(turn, normalized, turn.body) &&
                 (!nameQuestionReachedClient(turn.conversationId, turn.clientId, state.orderKey) ||
                     parseOrderClientName(turn.body) == null)
             ) {
@@ -327,7 +326,7 @@ class OrderConversationCoordinator(
             // seguinte ainda não chegou, ele não pode estar respondendo a ela.
             val endereco = state.pedido.endereco
             if (state.step == OrderStep.PEDIDO && state.pedido.parte == Parte.CONFERE_ENDERECO && endereco != null &&
-                state.addressPromptOutboxId == pendingPrompt.id && !comandoGeral(normalized) && !desiste(normalized) && !queixaDeOutroPedido(normalized)
+                state.addressPromptOutboxId == pendingPrompt.id && !comandoGeral(turn, normalized) && !desiste(normalized) && !queixaDeOutroPedido(normalized)
             ) {
                 val complemento = turn.body.trim().replace(WHITESPACE_COLLAPSE, " ")
                 // Não corta no limite aqui: se passar de MAX_TEXTO, o Fechamento recusa e pede de novo sem guardar pedaço cortado.
@@ -347,7 +346,7 @@ class OrderConversationCoordinator(
             // (2-ter) A resposta em pedaços: "Av 7" e logo "120", ou "1" e logo "3" na pergunta que aceita vários. O robô refaz a resposta
             // com os balões juntos, a partir de como o pedido estava antes do primeiro.
             val balao = state.balao
-            if (state.step == OrderStep.PEDIDO && balao != null && enderecoJunto == null && !comandoGeral(normalized) && !desiste(normalized) && !queixaDeOutroPedido(normalized)) {
+            if (state.step == OrderStep.PEDIDO && balao != null && enderecoJunto == null && !comandoGeral(turn, normalized) && !desiste(normalized) && !queixaDeOutroPedido(normalized)) {
                 val pedaco = turn.body.trim().replace(WHITESPACE_COLLAPSE, " ")
                 if (balao.pedido.parte == Parte.ENDERECO) {
                     enderecoJunto = when {
@@ -591,7 +590,7 @@ class OrderConversationCoordinator(
         // Comprovante e logo outra foto, "olha, veio sem o refrigerante": a legenda é um recado, e não mais um comprovante.
         if (turn.mediaKind == MediaKind.IMAGE_WITH_CAPTION) return runner.atendeRestaurante && (querMexerNoPedido(normalized) || falaDeAlergia(normalized))
         if (turn.mediaKind != MediaKind.TEXT) return false
-        if (isApagarCommand(normalized) || (runner.atendeRestaurante && (passaNaFrente(normalized) || querMexerNoPedido(normalized)))) return true
+        if (isApagarCommand(normalized) || (runner.atendeRestaurante && (passaNaFrente(turn, normalized) || querMexerNoPedido(normalized)))) return true
         val number = parseMenuNumber(turn.body)
         val menuNumbers = (number == 3 || number == 4) &&
             runner.shortcutsActiveFor(turn.clientId, state, turn.now)
@@ -599,10 +598,10 @@ class OrderConversationCoordinator(
     }
 
     /** O que passa na frente de qualquer pergunta. Alergia, Pix de volta e "falar com a casa" só existem na conversa do restaurante. */
-    private fun comandoGeral(normalized: String, text: String = normalized): Boolean =
-        isGlobalCommand(normalized, text) || (runner.atendeRestaurante && passaNaFrente(normalized))
+    private suspend fun comandoGeral(turn: InboundTurn, normalized: String, text: String = normalized): Boolean =
+        isGlobalCommand(normalized, text) || (runner.atendeRestaurante && passaNaFrente(turn, normalized))
 
-    private fun passaNaFrente(normalized: String) = falaDeAlergia(normalized) || passouMal(normalized) || cobraDinheiro(normalized) || pedeCasa(normalized)
+    private suspend fun passaNaFrente(turn: InboundTurn, normalized: String) = falaDeAlergia(normalized) || runner.adoeceu(turn.clientId, normalized, turn.now) || cobraDinheiro(normalized) || pedeCasa(normalized)
 
     private fun isGlobalCommand(normalized: String, text: String): Boolean =
         isApagarCommand(normalized) ||
@@ -628,7 +627,7 @@ class OrderConversationCoordinator(
         rebuiltReached: Boolean,
         pendente: OutboxEntity,
     ): Boolean {
-        if (comandoGeral(normalized, text)) return true
+        if (comandoGeral(turn, normalized, text)) return true
         // Casa fechada ou em pausa: "boa noite" e logo "meu pedido veio errado" não pode sumir atrás do aviso. "Seus dados foram apagados"
         // também deixa o passo em START, e essa o cliente precisa ler.
         if (state.step == OrderStep.START && runner.atendeRestaurante) {

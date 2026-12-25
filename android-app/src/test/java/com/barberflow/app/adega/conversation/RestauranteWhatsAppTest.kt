@@ -2375,7 +2375,7 @@ class RestauranteWhatsAppTest {
     fun `being sick in the second balloon calls the house while the question is still in the queue`() = runBlocking<Unit> {
         seedCasaDaPraca()
         val ateAConferencia = listOf("Oi", "1", "1", "1", "1", "Rua das Flores, 120"); val erros = mutableListOf<String>(); var n = 0
-        for (grave in listOf("a marmita de ontem me fez mal, amanhã passo aí", "a marmita de ontem me fez mal", "passei muito mal", "passei muito mal, amanhã vou no médico"))
+        for (grave in listOf("a marmita de ontem me fez mal, amanhã passo aí", "a marmita de ontem me fez mal", "passei muito mal", "passei muito mal, amanhã vou no médico", "a feijoada me deu dor de barriga, manda 1 canja"))
             for ((onde, passos, primeiro) in listOf(
                 Triple("pagamento", ateAConferencia, "1"), Triple("resumo", ateAConferencia + "1", "1"),
                 Triple("pergunta da observação", ateAConferencia + "1" + "1", "2"), Triple("observação", ateAConferencia + "1" + "1" + "2", "sem cebola"),

@@ -1,115 +1,125 @@
 package com.barberflow.app.cardapio
 
-// Negado não conta: "não passei mal", "nunca vomitei", "ninguém passou mal", "não me machuquei".
-private const val SEM_NEGAR = "(?<!nao )(?<!nunca )(?<!nem )(?<!ninguem )(?<!nao me )(?<!nao tive )(?<!sem )"
-private const val MUITO = "(?:muito |bem |super |tao |bastante |meio |mega )?"
+/*
+ * O reconhecedor de saúde do app. Procura a PALAVRA do corpo, e não a frase: o jeito de contar que passou mal não tem fim, e a palavra quase tem.
+ * Na dúvida diz que sim. O texto que o cliente lê é condicional ("se alguém estiver passando mal agora"), então o engano não assusta.
+ */
 
-/** "Passando mal de fome", "de rir" e "de tão bom" são jeito de falar. */
-private const val JEITO_DE_FALAR = "(?! (?:de|com) (?:(?:tanta |tanto |muita |essa |uma )?(?:fome|rir|riso|vontade|desejo|saudade)|tao \\w+|tanto comer)\\b)"
-
-// "Senão me dá diarreia" e "pra não ter dor de barriga" falam do que evitar.
-private const val SEM_EVITAR = "$SEM_NEGAR(?<!dar )(?<!ter )(?<!senao da )(?<!senao me da )"
-
-/** O que o corpo sentiu, menos o que é leve ([SINTOMA_LEVE]). */
-private val SINTOMA = Regex(
-    "$SEM_NEGAR\\b(?:pass(?:ei|ou|amos|aram|ando) ${MUITO}ma[lu]|passo ${MUITO}mal desde|comec(?:ei|ou|amos|aram) a passar ${MUITO}mal|(?:sentindo|senti|sentiu|sinto) ${MUITO}mal" +
-        "|vomit(?:ei|ou|amos|aram|ando|ar|o))\\b$JEITO_DE_FALAR" +
-        "|$SEM_NEGAR\\b(?:fiquei|ficou|ficamos|ficaram) $MUITO(?:mal|doentes?) (?:com|depois|desde|por causa)\\b(?! (?:o |a )?(?:atendimento|atraso|demora|entregador|motoboy))" +
-        "|$SEM_EVITAR\\b(?:diarreia|caganeira|piriri)\\b$JEITO_DE_FALAR",
+/** Escrita de WhatsApp, desfeita uma vez só, antes de procurar. */
+private val ABREVIADO = mapOf(
+    "n" to "nao", "nn" to "nao", "naum" to "nao", "c" to "com", "d" to "de", "q" to "que", "to" to "estou", "tou" to "estou", "tow" to "estou", "ta" to "esta", "tava" to "estava", "tamo" to "estamos",
+    "tamos" to "estamos", "mto" to "muito", "mt" to "muito", "mtu" to "muito", "muto" to "muito", "mta" to "muita", "dps" to "depois", "dpois" to "depois", "pq" to "porque", "vc" to "voce", "vcs" to "voces",
+    "ngm" to "ninguem", "passano" to "passando", "pasando" to "passando", "passanu" to "passando", "pasei" to "passei", "vomitano" to "vomitando", "sentino" to "sentindo", "conseguino" to "conseguindo", "consigu" to "consigo",
+    "respirano" to "respirando", "inchano" to "inchando", "cocano" to "cocando", "fechano" to "fechando", "doeno" to "doendo", "formigano" to "formigando", "morreno" to "morrendo",
 )
-
-/** "Tô enjoada, sem cebola" é de quem quer comida leve. "Enjoei de frango" é de quem cansou. */
-private val SINTOMA_LEVE = Regex(
-    "$SEM_EVITAR\\b(?:dor(?:es)? (?:de|na|no) (?:barriga|estomago)|enjoos?|enjoei(?! d[aeo]s? )|enjoad[oa]s?(?! d[aeo]s? )|nauseas?|nausead[oa]s?)\\b$JEITO_DE_FALAR",
-)
-
-private const val PARTE_DO_CORPO = "(?:rosto|(?:a|minha) cara|boca|labios?|lingua|garganta|olhos?|pescoco)"
-private const val PRONTO_SOCORRO = "(?:pronto[ -]socorro|upa|ps)"
-private const val FOI = "(?:fui|fomos|foi(?! entreg)|foram|corri|corremos|parei|parou|levei|levamos|acabei|acabou)"
-
-/** Reação, desmaio, intoxicação, dente quebrado, engasgo, corte: vale até no meio de uma compra. "Hospital" e "na UPA" sozinhos são lugar de entrega. */
-private val SE_MACHUCOU = Regex(
-    "$SEM_NEGAR\\bintoxic(?:acao|ou|ad[oa]s?)\\b|\\binfec(?:cao|coes) (?:alimentar|intestinal)\\b|$SEM_NEGAR\\bengasg(?:uei|ou|amos|aram|ando)\\b" +
-        "|$SEM_NEGAR\\b(?:quebrei|quebrou|lasquei|lascou|trinquei|trincou|perdi|perdeu|parti|partiu) (?:o |um |meu |o meu )?dentes?\\b(?! de alho)" +
-        "|\\bdente (?:dela |dele |meu )?(?:quebrou|lascou|trincou|partiu)\\b" +
-        "|$SEM_NEGAR\\b(?:cortei|cortou|machuquei|machucou|feri|feriu|furei|furou) (?:a |minha |a minha )?(?:boca|lingua|gengiva|garganta)\\b" +
-        "|$SEM_NEGAR\\bmachuquei\\b|\\bse machucou\\b" +
-        "|$SEM_NEGAR\\bfalta de ar\\b|\\b(?:nao consig\\w+|sem conseguir|dificuldade (?:de|pra|para)) respirar\\b" +
-        "|\\b$PARTE_DO_CORPO (?:\\w+ ){0,2}inch(?:ou|aram|ando|ad[oa]s?)\\b|\\binch(?:ou|aram|ando|ad[oa]s?) (?:\\w+ ){0,2}$PARTE_DO_CORPO\\b|\\binchei\\b" +
-        "|\\b(?:to|tou|estou|fiquei) (?:tod[oa] )?inchad[oa]\\b|\\bgarganta (?:\\w+ ){0,3}fech(?:ando|ou|ada)\\b|\\bempol(?:ad[oa]s?|ei|ou)\\b" +
-        "|$SEM_NEGAR(?<!nao ter )\\breac(?:ao|oes) alergicas?\\b|$SEM_NEGAR\\bdesmai(?:ei|ou|aram|ando|ad[oa])\\b$JEITO_DE_FALAR" +
-        "|$SEM_NEGAR\\bengol(?:i|iu|imos|iram) (?:\\w+ ){0,3}(?:vidro|ossos?|ossinho|cacos?|espinha|plastico|metal|arame|grampo|pedra)\\b" +
-        "|\\b$FOI parar n[oa] (?:hospital|$PRONTO_SOCORRO)\\b|\\b$FOI (?:\\w+ ){0,3}(?:pr[oa]|n[oa]|ao?|para [oa]) $PRONTO_SOCORRO\\b|\\b(?:vou|vamos) (?:\\w+ )?(?:pr[oa]|ao?|para [oa]) $PRONTO_SOCORRO\\b" +
-        "|\\b$FOI (?:pro|ao|para o|no) hospital (?:\\w+ ){0,2}(?:com|por causa|por conta|depois)\\b",
-)
-/** "Tô no pronto socorro" é de quem passou mal. "Tô na UPA, pode entregar aqui" é o endereço de quem trabalha lá. */
-private val ESTA_NO_PRONTO_SOCORRO = Regex("\\b(?:to|tou|estou|ta|esta|estamos|tamos) (?:\\w+ )?n[oa] $PRONTO_SOCORRO\\b")
-private val ENTREGA_LA = Regex("\\b(?:entregar|entregam|entrega (?:aqui|n[oa]|pr[oa]|em)|trabalh\\w+|plantao)\\b")
-
-private val FEZ_MAL = Regex("$SEM_NEGAR(?<!nunca me )\\b(?:fez|fizeram|fazendo) (?:muito |tao |super )?mal\\b")
-/** "O remédio me fez mal" não é da comida daqui. */
-private val DE_OUTRA_COISA = Regex("\\b(?:remedios?|medicamentos?|comprimidos?|antibioticos?|vacina|pimenta|calor|sol)\\b")
-
-private const val COISA = "marmit\\w*|quentinhas?|comidas?|pizzas?|lanches?|almoco|janta|jantar|pratos?|arroz|feijao|carnes?|frango|bifes?|peixes?|saladas?|batatas?|ovos?|macarrao|macarronada|linguicas?|" +
-    "mistura|pure|farofa|sopas?|canja|caldos?|bebidas?|aguas?|sucos?|refris?|refrigerantes?|cocas?|guaranas?|cervejas?|cha|limonadas?|acai|sorvetes?|vitaminas?"
-private val E_COISA = Regex("\\b($COISA)\\b")
-private val COMPRA = Regex(
-    "\\b(quero|queria|querer|gostaria|preciso|manda|mande|mandem|mandar|me ve|faz|faca|separa|traz|traga|anota|pedir|encomendar) (\\w+ ){0,3}(\\d+|dois|duas|tres|quatro|cinco|algo|$COISA)\\b" +
-        "|\\b(tem|teria|vendem?|fazem|servem) (\\w+ ){0,2}(algo|alguma coisa|$COISA)\\b",
-)
-/** A comida daqui: a que ele comeu ou recebeu, "a de ontem", "manda outra". */
-private val DAQUI = Regex(
-    "\\b(comi|comemos|comeu|comeram|recebi|recebemos|chegou|veio|outr[oa]s?|voces|vcs)\\b" +
-        "|\\b[ao]s? (de|da|do) (ontem|anteontem|hoje|segunda|terca|quarta|quinta|sexta|sabado|domingo|semana|almoco|janta)\\b|\\b[ao]s? que (comi|pedi|chegou|veio)\\b",
-)
-private val COMEU = Regex("\\b(comi|comemos|comeu|comeram|recebi|recebemos|chegou|veio|de ontem)\\b")
-/** Com o sintoma já passado e uma compra junto, falar do pedido, "daí" ou "a sua" ainda é falar da comida desta casa. */
-private val DA_CASA = Regex("\\b(?:pedidos?|ai|dai|de comer|seus?|suas?|d[aeo]s? (?:voces|vcs|ces)|cancel\\w*|devolv\\w*)\\b")
-private val JA_PASSOU = Regex("\\b(?:pass(?:ei|ou|amos|aram)|vomit(?:ei|ou|amos|aram)|fi(?:quei|cou|camos|caram)|senti|sentiu|tive|teve|deu|tava|estava|enjoei|fez|ontem)\\b")
-private val AGORA = Regex("\\b(?:passando|passo|sentindo|sinto|vomitando|to|tou|estou|ta|esta|estao|tamos|estamos|comec\\w+|ainda|agora|desde)\\b")
-/** O trecho põe a culpa do sintoma leve na comida daqui: "enjoada desde a marmita", "a de ontem me deu dor de barriga". */
-private val POR_CAUSA_DAQUI = Regex(
-    "(?<!nao )\\b(?:comi|comemos|comeu|comeram|recebi|recebemos)\\b|\\b[ao]s? (?:de|da|do) (?:ontem|anteontem|hoje|segunda|terca|quarta|quinta|sexta|sabado|domingo)\\b|\\b[ao]s? que (?:pedi|chegou|veio)\\b" +
-        "|\\b(?:desde|com|depois|apos|causa|conta) (?:\\w+ ){0,2}(?:pedido|$COISA)\\b|\\b(?:$COISA) (?:\\w+ ){0,3}(?:deu|deram|deixou|causou|fez|fizeram)\\b" +
-        "|\\bdai\\b|\\bde comer\\b|\\bd[aeo]s? (?:voces|vcs|ces)\\b",
-)
-private val PEDE_COMIDA = Regex("\\b(?:sem|leves?|levinh[oa]s?|quero|queria|querer|manda|mande|mandem|me ve|tem|fazem)\\b")
-private val DESISTE_OU_DEVOLVE = Regex("\\b(?:cancel|devolv)\\w*")
+private val PALAVRA = Regex("[a-z0-9]+")
+private val LETRA_REPETIDA = Regex("([a-jl-z])\\1{2,}")
 private val ESPACOS = Regex("\\s+")
-private val PEDACO = Regex("[,.;!?]+|\\b(?=(quero|queria|manda|mande|mandem|me ve|mas) )")
 
-/** "Vomitei, manda outra marmita": quer outra no lugar da que fez mal. */
-private val OUTRA_NO_LUGAR = Regex("\\b(quero|queria|manda|mande|mandem) (\\w+ )?outr[oa]\\b")
+private fun dito(texto: String): String =
+    PALAVRA.replace(nomeSimples(texto).replace(ESPACOS, " ").replace(LETRA_REPETIDA, "$1")) { ABREVIADO[it.value] ?: it.value }
 
-private fun dito(texto: String) = nomeSimples(texto).replace(ESPACOS, " ")
+/** "Mal atendida", "mal passada": não é o corpo. */
+private const val MAL = "ma[lu]\\b(?![ -](?:atend|trat|passad|serv|feit|embal|educ|explic|anot|acab|assad|cozid|temper|humor|informad|entendid|fechad|o cartao|a maquininha))"
+private const val PASSOU = "pass?(?:ei|ou|amos|aram|ando|ava|avam)"
 
-private fun seMachucou(dito: String) = SE_MACHUCOU.containsMatchIn(dito) || (ESTA_NO_PRONTO_SOCORRO.containsMatchIn(dito) && !ENTREGA_LA.containsMatchIn(dito))
+/** O que a negação alcança. Respirar e acordar ficam de fora: "não consigo respirar" e "não acorda" são o próprio mal. */
+private const val NEGAVEL = "(?:(?:$PASSOU|pass[ao]r?|sent\\w+|sint\\w+|fic\\w+|fiquei|est\\w+|fez|fizeram|faz\\w*)(?: \\w+)? mal|falta de ar|vomit\\w*|desmai\\w*|engasg\\w*|intoxic\\w*|machuq?u?\\w*|inch\\w*|coc[ae]\\w*" +
+    "|diarr?\\w*|enjo\\w*|febr\\w*|dor\\w*(?: \\w+){0,2} (?:barriga|estomago|peito)|nause\\w*|tont\\w*|reac\\w*(?: alergic\\w*)?|doentes?|ambulancia|samu|hospital|upa|pronto[ -]socorro|internad\\w*|infecc\\w*|convuls\\w*" +
+    "|urticaria|empol\\w*)"
+private const val NO_MEIO = "(?:(?:estou|estava|esta|estamos|estao|eu|ela|ele|ja|mais|me|se|foi|e|era|tive|teve|tenho|tem|ter|dar|da|deu|fui|levei|ficar|com|de|uma?|nenhum\\w*|precis\\w+|cham\\w+|no|na|pro|pra|o|a|muito|chegou) )"
+private const val DE_FOME_OU_RIR = "de (?:tant[oa] |muit[oa] )?(?:fome|rir|riso|vontade|desejo|saudades?|sono)"
+
+/** O que se apaga da frase antes de procurar: negação, jeito de falar e o "mal" que é do atendimento, do cartão ou do pedido. */
+private val DERRUBA = Regex(
+    "\\b(?:nao|nunca|nem|ninguem|sem|jamais|senao|evitar) $NO_MEIO{0,4}$NEGAVEL" +
+        "|\\bse (?:(?:eu|ela|ele|alguem|a gente) )+$NO_MEIO{0,3}$NEGAVEL" +
+        "|\\b(?:$PASSOU mal|desmai\\w*|engasg\\w*|morr\\w*) $DE_FOME_OU_RIR\\b" +
+        "|\\b(?:sent\\w+|sint\\w+|fiquei|fic\\w+|fez|fizeram)(?: \\w+){0,2} mal(?: \\w+){0,3} (?:atend\\w+|trat\\w+|reclam\\w+|demora|atraso|entregador|motoboy|cobr\\w+|pedir|falar)\\b" +
+        "|\\b(?:fez|fizeram) mal (?:o|a|os|as) (?:me[ou]s? |minhas? |nosso )?(?:pedidos?|contas?|entrega|troco|embalagem)\\b" +
+        "|\\b(?:embalage\\w+|latas?|tampas?|pacotes?|potes?|garrafas?|caixas?|sacos?)(?: \\w+){0,2} inch\\w*" +
+        "|\\bbarriga (?:cheia|de porco|suina)|\\bench\\w+ (?:a |minha |bem a )?barriga|\\bfrio na barriga|\\benjo(?:ei|o|ad[oa]s?|amos) d[aeo]s? " +
+        "|\\b(?:base|posto|predio|frente|lado|perto|sede|entreg\\w+)(?: \\w+){0,3} samu\\b|\\bsem ar condicionado|\\blingua d[eo] boi",
+)
+
+/** Elogio derruba só "passei mal": "tava tão boa que passei mal". Vômito, desmaio e falta de ar ele não derruba. */
+private val ELOGIO = Regex(
+    "(?<!nao )(?<!nada )(?<!nao estava )(?<!nao esta )\\b(?:tao (?:bo[am]|gostos|delicios|perfeit)|gostos|delici|maravilh|perfeit|divin|sensacional|incrivel|espetacul)\\w*|k{3,}|\\b(?:rs)+\\b|\\b(?:ha){2,}|\\btanto (?:que )?(?:comer|rir)\\b|\\bcomi (?:tanto|demais)\\b",
+)
+private val FRASE = Regex("[.!?]+|\\b(?:mas|porem|so que)\\b")
+
+private val PASSOU_MAL = Regex(
+    "\\b(?:$PASSOU|comec\\w+ a passar|(?:fez|fazendo|deixou)(?: \\w+){1,3} passar|sent(?:i|iu|indo|imos|iram)|sinto|fi(?:quei|cou|camos|caram|cando)|estou|esta|estava|estamos|estao)(?: (?!e\\b|que\\b)\\w+){0,2} $MAL" +
+        "|\\bpasso mal desde\\b",
+)
+
+private const val NAO_CONSEGUE = "(?:nao|sem|mal|dificuldade|dificil|custando|parou|parando)"
+private const val DA_BOCA = "(?:boca|lingua|gengiva|garganta|labios?)"
+private const val CORPO = "(?:$DA_BOCA|rosto|cara|olhos?|pele|corpo|bracos?|maos?|pescoco)"
+
+/** Conta sempre: na espera e fora dela, em qualquer passo, com ou sem compra junto. */
+private val GRAVE = Regex(
+    "\\b(?:" +
+        // respirar
+        "$NAO_CONSEGUE(?: \\w+){0,4} (?:respir|engolir)\\w*|respir\\w*(?: \\w+){0,2} (?:mal|ruim|dificil|pesad\\w|curt\\w)|(?:sem|falta(?: de)?|faltando|faltou)(?: o)? (?:ar|folego)|sufoc\\w*|asfixi\\w*|glote" +
+        "|garganta(?: \\w+){0,3} (?:fech|apert|trav|inch)\\w*|(?:fech|apert|trav)\\w*(?: \\w+){0,2} garganta" +
+        // reação
+        "|formig(?:ando|amento|ou)|coc(?:ando|eira|ar)|urticaria|anafil\\w*|(?:reac\\w+|crise|choque|ataque) alergic\\w*|(?:tive|teve|deu|dando|tendo) (?:uma )?reacao|inch(?:ou|a|ei|ando|aram|aco|ad[oa]s?)|empol(?:ad[oa]s?|ou|ei|ando)" +
+        "|(?:bolinh|bolh|manch|plac|caroc|verg|pint)\\w*(?: \\w+){0,2} (?:vermelh\\w*|$CORPO)|$CORPO(?: \\w+)? (?:vermelh|rox|dorment)\\w*|(?:fiquei|ficou|estou|esta) tod[oa] (?:vermelh|rox)\\w*" +
+        // apagou, socorro
+        "|desmai\\w*|desacordad[oa]|inconsciente|convuls\\w*|nao(?: \\w+){0,2} acord(?:a|ou|ando|ar)(?! cedo)|ambulancia|samu|internad[oa]s?|internou|internaram|internacao" +
+        "|(?:vista|visao)(?: \\w+){0,2} (?:escur|turv|embac)\\w*|vendo tudo(?: \\w+)? (?:escur|pret|rod|girand|dobrad)\\w*|pressao(?: \\w+)? (?:caiu|baixou|subiu|despenc\\w*)|dor\\w*(?: \\w+){0,2} peito|coracao(?: \\w+){0,2} (?:dispar|aceler)\\w*|palpitacao|suando frio" +
+        // o estômago devolveu, ou a comida fez mal
+        "|[vg][ou]mit\\w*|(?:bot|coloc|pond|pus)\\w*(?: \\w+){0,4} (?:pra|para) fora|intoxic\\w*|envenen\\w*|salmonel\\w*|infecc\\w*|(?:fez|fizeram|fazendo)(?: \\w+){0,2} $MAL|(?:caiu|cairam|deixou|deixaram)(?: \\w+){0,2} $MAL" +
+        "|nao(?: \\w+){0,2} (?:caiu|cairam|sinto|senti|sentindo|passando|passei|fiquei)(?: \\w+){0,2} bem|nao estou (?:nada |muito )?bem" +
+        // engasgou, engoliu, se cortou
+        "|engasg\\w*|engol\\w*(?: \\w+){0,4} (?:vidr|oss|preg|cac|metal|metais|aram|plastic|pedr|gramp|paraf|espinh|palit|agulh|dent)\\w*|(?:pres|parad|agarrad|atravessad|entalad|entalou|entalei)\\w*(?: \\w+){0,3} garganta" +
+        "|(?:quebr|lasc|trinc|perdi|perdeu|part|arranc)\\w*(?: \\w+){0,2} dentes?(?! de alho)|dentes?(?: \\w+){0,2} (?:quebr|lasc|trinc|part|caiu)\\w*|(?:cortei|cortou|cortando|machuq?u?c?\\w*|feri|feriu|furei|furou|rasg\\w+|queimei|queimou)(?: \\w+){0,2} $DA_BOCA" +
+        "|machuquei|se machucou" +
+        "|(?:cusp|tossi|evacu|cag|coco|fezes|boca|nariz|dor)\\w*(?: \\w+){0,4} sangue|sangue(?: \\w+){0,3} $CORPO|$DA_BOCA(?: \\w+){0,2} sangr\\w*" +
+        ")\\b",
+)
+
+private const val NOME_LEVE = "(?:enjo\\w*|nause\\w*|ansia|tont\\w*|vertigem|febr\\w*|diarr?ei?\\w*|caganeira|piriri|desarranjo|barriga|estomago|intestin\\w*|bucho|colicas?|doentes?|calafrios?|(?:estou|estamos|fiquei|ficamos|sentindo|sinto|senti)(?: \\w+)? (?:ruim|pessim[oa]|frac[oa]|mole))"
+
+/** Na espera conta sempre. Fora dela, sozinho, é de quem quer comida leve ("tô enjoada, sem cebola"). */
+private val LEVE = Regex("\\b$NOME_LEVE\\b")
+
+private const val COMIDA_DAQUI = "(?:marmit\\w*|quentinhas?|comidas?|pizzas?|lanches?|almoco|janta|jantar|pratos?|arroz|feijao|carnes?|frango|bifes?|peixes?|saladas?|batatas?|ovos?|macarrao|macarronada|linguicas?|" +
+    "mistura|farofa|sopas?|canja|caldos?|bebidas?|sucos?|refris?|refrigerantes?|acai|sorvetes?|pedidos?|entrega|que (?:pedi|comi|veio|chegou|mandaram))"
+private const val FORTE = "(?:fort\\w*|muita|sem parar|nao (?:para|paro|passa|melhor\\w+)|sangue|morrendo|insuportavel|horrivel|piorando|(?:39|40) graus|desde (?:ontem|anteontem|cedo|hoje|a noite|de (?:manha|madrugada|noite))|(?:noite|dia|madrugada) (?:tod[oa]|inteir[oa])|passei a (?:noite|madrugada))"
+
+/** O leve que é sério: forte, sem parar, ou com a comida daqui de culpada. */
+private val LEVE_SERIO = Regex(
+    "\\b$FORTE(?:\\W+\\w+){0,4}\\W+$NOME_LEVE\\b|\\b$NOME_LEVE(?:\\W+\\w+){0,4}\\W+$FORTE\\b|\\b$NOME_LEVE(?: \\w+){0,3} com(?: \\w+){0,2} $COMIDA_DAQUI\\b",
+)
+private val COMIDA_CULPADA = Regex(
+    "(?<!nao )\\b(?:comi|comemos|comeu|comeram|almocei|jantei|recebi|recebemos)\\b|\\b[ao]s? (?:de|da|do) (?:ontem|anteontem|segunda|terca|quarta|quinta|sexta|sabado|domingo)\\b" +
+        "|\\b(?:desde|depois|apos|causa|conta|culpa)(?: \\w+){0,3} $COMIDA_DAQUI\\b|\\b$COMIDA_DAQUI(?: \\w+){0,4} (?:deu|deram|deixou|deixaram|causou|fez|fizeram|estragad[oa]|azed[oa]|podres?|vencid[oa]|cru[oa]?)\\b" +
+        "|\\bdai\\b|\\bpasso ai\\b|\\bdepois de comer\\b|\\b(?:cancel|devolv|reembols|estorn)\\w*",
+)
+
+private const val SOCORRO = "(?:hospital|upa|ps|pronto[ -]?socorro|emergencia|soro)"
+private val LUGAR = Regex("\\b$SOCORRO\\b")
+
+/** Quem está lá, foi ou levou alguém. "É na UPA da vila" e "vou estar na UPA" são endereço. */
+private val FOI_PARA_LA = Regex(
+    "\\b(?:fui|foi|fomos|foram|indo|vou(?! estar)|vamos|levei|levou|levamos|levaram|levando|corri|corremos|parei|parou|parar|acabei|vim|viemos|sai|saiu|saindo|estou|esta|estamos|estava|estao|tomando|tomei|tomou)(?: \\w+){0,5} $SOCORRO\\b" +
+        "|\\b$SOCORRO\\b(?:\\W+\\w+){0,3}\\W+(?:causa|culpa|depois|com)(?: \\w+){0,3} $COMIDA_DAQUI\\b",
+)
+private val ENTREGA_LA = Regex("\\b(?:entreg(?:a|ar|am|ue|uem)|deix(?:a|ar|e|em)|trabalh\\w+|plantao|recepcao|portaria|quarto|leito)\\b")
+
+private fun grave(limpo: String): Boolean = GRAVE.containsMatchIn(limpo) || limpo.split(FRASE).any { PASSOU_MAL.containsMatchIn(it) && !ELOGIO.containsMatchIn(it) }
 
 /**
- * Quem escreveu [texto] passou mal ou se machucou? É o reconhecedor de saúde do app inteiro: só o texto entra, com ou sem acento, e não precisa
- * citar comida. Na dúvida diz que sim. A compra junto só derruba o que já passou e não fala desta casa: "passei mal ontem, quero uma marmita
- * leve" é compra; "tô passando mal, me manda uma água" não é. O sintoma leve só conta com a comida daqui ([leveDaqui]). Com a conversa já esperando a casa, use [passouMalNaEspera].
+ * Quem escreveu [texto] passou mal ou se machucou? Só o texto entra, com ou sem acento. O leve sozinho não conta, para não parar a compra de quem
+ * quer comida leve, e hospital só conta quando não é o lugar da entrega. Com a conversa já esperando a casa, use [passouMalNaEspera].
  */
 fun passouMal(texto: String): Boolean {
-    val dito = dito(texto)
-    if (seMachucou(dito) || leveDaqui(dito)) return true
-    val sintoma = SINTOMA.containsMatchIn(dito)
-    if (!sintoma && !FEZ_MAL.containsMatchIn(dito)) return false
-    val pedacos = dito.split(PEDACO)
-    val daqui = pedacos.any { (SINTOMA.containsMatchIn(it) || FEZ_MAL.containsMatchIn(it)) && (DAQUI.containsMatchIn(it) || E_COISA.containsMatchIn(it)) } ||
-        pedacos.any { COMEU.containsMatchIn(it) && E_COISA.containsMatchIn(it) } || OUTRA_NO_LUGAR.containsMatchIn(dito) || DA_CASA.containsMatchIn(dito)
-    if (daqui) return true
-    if (COMPRA.containsMatchIn(dito)) return pedacos.any { SINTOMA.containsMatchIn(it) && (AGORA.containsMatchIn(it) || !JA_PASSOU.containsMatchIn(it)) }
-    return sintoma || !DE_OUTRA_COISA.containsMatchIn(dito)
+    val limpo = DERRUBA.replace(dito(texto), " ")
+    return grave(limpo) || (LEVE.containsMatchIn(limpo) && (LEVE_SERIO.containsMatchIn(limpo) || COMIDA_CULPADA.containsMatchIn(limpo))) ||
+        (FOI_PARA_LA.containsMatchIn(limpo) && !ENTREGA_LA.containsMatchIn(limpo))
 }
 
-/** Enjoo, náusea e dor de barriga só contam se a comida daqui tem parte nisso: sem ela, é quem quer comida leve, e o robô não para a compra. */
-private fun leveDaqui(dito: String): Boolean {
-    if (!SINTOMA_LEVE.containsMatchIn(dito)) return false
-    val pedacos = dito.split(PEDACO)
-    return pedacos.any { SINTOMA_LEVE.containsMatchIn(it) && POR_CAUSA_DAQUI.containsMatchIn(it) } || pedacos.any { COMEU.containsMatchIn(it) && E_COISA.containsMatchIn(it) } ||
-        DESISTE_OU_DEVOLVE.containsMatchIn(dito) || (DA_CASA.containsMatchIn(dito) && !PEDE_COMIDA.containsMatchIn(dito))
-}
-
-/** A mesma pergunta para quem já espera a casa: ali não há compra a proteger, e o sintoma conta sempre, até o leve. */
-fun passouMalNaEspera(texto: String): Boolean = dito(texto).let { seMachucou(it) || SINTOMA.containsMatchIn(it) || SINTOMA_LEVE.containsMatchIn(it) || FEZ_MAL.containsMatchIn(it) }
+/** A mesma pergunta para quem já espera a casa: ali o engano custa um toque, e basta a palavra. */
+fun passouMalNaEspera(texto: String): Boolean = DERRUBA.replace(dito(texto), " ").let { grave(it) || LEVE.containsMatchIn(it) || LUGAR.containsMatchIn(it) }

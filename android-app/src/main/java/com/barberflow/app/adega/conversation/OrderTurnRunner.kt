@@ -24,6 +24,8 @@ import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.entende
 import com.barberflow.app.cardapio.mexeNoPedido
 import com.barberflow.app.cardapio.ordemNoEndereco
+import com.barberflow.app.cardapio.passouMal
+import com.barberflow.app.cardapio.passouMalNaEspera
 import com.barberflow.app.cardapio.respostaDaCasa
 
 /** Sessão de conversa persistida por conversa para retomar o estado entre turnos. */
@@ -338,6 +340,10 @@ class OrderTurnRunner(
         val novo = stored.state.copy(pedido = pedido, alergiaEm = desde)
         if (novo != stored.state) sessions.save(conversationId, clientId, novo, stored.updatedAt)
     }
+
+    /** [adoeceu] fora da conversa. O cardápio só é lido quando a dúvida é de quem é a culpa: "a feijoada me deu dor de barriga". */
+    internal suspend fun adoeceu(clientId: String, dito: String, now: Long): Boolean =
+        passouMal(dito) || (passouMalNaEspera(dito) && restaurante != null && adoeceu(dito, restaurante.loja(clientId, now).casa.cardapio))
 
     /** Os assuntos graves do texto ou da legenda ([com.barberflow.app.adega.conversation.assuntosGraves]). A conversa antiga, da adega, não tem. */
     internal suspend fun assuntosGraves(clientId: String?, texto: String, mediaKind: MediaKind, now: Long): List<AssuntoGrave> {

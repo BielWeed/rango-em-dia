@@ -226,9 +226,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val passou = emAndamento(ctx).any { atrasado(it, loja) }
         return when {
             aberto == null && entregue == null && ctx.ultimo == null && ctx.cancelado == null && ctx.pixCancelado == null -> null
-            // Saúde vem antes de cancelamento e de dinheiro. Com pedido na casa ou entregue há pouco, "passei mal" basta: não precisa dizer com o quê.
-            !falaDeAlergia(dito, loja.casa.cardapio) && (adoeceu(dito, loja.casa.cardapio) || ((entregue != null || aberto != null) && passouMalNaEspera(dito))) ->
-                pessoa(s, TextosDaCasa.PASSOU_MAL)
+            // Saúde vem antes de cancelamento e de dinheiro.
+            !falaDeAlergia(dito, loja.casa.cardapio) && adoeceu(dito, loja.casa.cardapio) -> pessoa(s, TextosDaCasa.PASSOU_MAL)
             // Dinheiro a receber de volta é sempre com a casa, mesmo dito como pergunta ("qual o prazo pra cair meu pix?") e mesmo com pedido novo.
             // Com outro Pix em andamento, "já paguei" pode ser de qualquer um dos dois: o robô não diz de qual é.
             ctx.pixCancelado != null && (PIX_DE_VOLTA.containsMatchIn(dito) || ((aberto != null || ctx.cancelado == null) && PAGOU.containsMatchIn(dito))) ->
@@ -1096,7 +1095,7 @@ internal fun comidaFezMal(normalizado: String, cardapio: CardapioDaCasa? = null)
     return frase.split(TRECHO).any { chegouComDefeito(it, DEFEITO_GRAVE, pede, querOutra) }
 }
 
-/** [passouMal] com os pratos desta casa: "o temaki me fez mal" é da comida, e "quero um temaki" é compra. */
+/** [passouMal] com os pratos desta casa: "o temaki me deu enjoo" põe a culpa na comida daqui. */
 internal fun adoeceu(normalizado: String, cardapio: CardapioDaCasa? = null): Boolean = passouMal(comoComida(normalizado, cardapio))
 
 /** Para quem já tem pedido: o começo de uma queixa do que chegou ("veio…", "achei…", "passei mal"), ou a comida que não prestou ("marmita azeda"). */

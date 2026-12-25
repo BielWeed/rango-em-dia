@@ -1379,7 +1379,7 @@ class ConversaDoRestauranteTest {
     @Test fun defeitoDeOutraCoisaNaoCalaOPedido() {
         for (fala in listOf(
             "minha geladeira está estragada, quero 2 marmitas", "o micro-ondas aqui de casa estragado, manda uma marmita", "a geladeira estragada manda uma marmita", "minha comida ficou estragada, quero uma marmita",
-            "pimenta me fez mal, vem com pimenta?", "o remédio me fez mal, quero algo leve", "passei mal ontem, quero uma marmita leve", "2 marmitas, a geladeira tá estragada",
+            "2 marmitas, a geladeira tá estragada",
         )) for ((onde, p) in listOf("primeira" to Papo("12:00"), "menu" to Papo("12:00").diz("oi"), "montagem" to Papo("12:00").diz("oi", "1"), "entregue há dias" to recemEntregue(haMinutos = 3_000)))
             assertTrue("$onde $fala: ${p.diz(fala).fala}", p.d.effects.isEmpty())
         for (fala in listOf("bolo com bichinhos", "vocês fazem bolo com bichinhos?")) for (p in listOf(Papo("12:00", SampleRestaurante.cardapio("doces")), Papo("12:00", SampleRestaurante.cardapio("doces")).diz("oi")))
@@ -1985,7 +1985,7 @@ class ConversaDoRestauranteTest {
 
     /** Quem passou mal ou se machucou lê do SAMU, em qualquer passo e com a casa aberta, fechada ou em pausa. */
     @Test fun quemPassouMalChamaACasaELeDoSamu() {
-        assertEquals("Já avisei a casa. Se for grave, ligue 192 (SAMU).\n\nPara voltar ao atendimento automático, mande 0.", TextosDaCasa.PASSOU_MAL)
+        assertEquals("Já avisei a casa. Se alguém estiver passando mal agora, ligue 192 (SAMU).\n\nPara voltar ao atendimento automático, mande 0.", TextosDaCasa.PASSOU_MAL)
         for (fala in passaramMal) for ((onde, p) in listOf(
             "primeira" to Papo("12:00"), "menu" to Papo("12:00").diz("oi"), "sem nome" to Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz("oi"), "montagem" to Papo("12:00").diz("oi", "1"), "endereço" to naEntrega(),
             "fechada" to Papo("20:00"), "fechada, depois do oi" to Papo("20:00").diz("oi"), "pausa" to Papo("12:00").apply { casa = CasaAgora(pausa = Pausa.AteEuVoltar) }.diz("oi"),
@@ -1995,10 +1995,16 @@ class ConversaDoRestauranteTest {
         }
     }
 
+    /** O grave conta mesmo no meio de uma compra: o texto é condicional, e quem decide é a casa. */
+    @Test fun compraJuntoNaoEscondeQuemPassouMal() {
+        for (fala in listOf("passei mal ontem, quero uma marmita leve", "a marmita de ontem me fez mal, quero 2 marmitas", "o remédio me fez mal, quero algo leve", "pimenta me fez mal, vem com pimenta?"))
+            for ((onde, p) in listOf("primeira" to Papo("12:00"), "menu" to Papo("12:00").diz("oi"), "montagem" to Papo("12:00").diz("oi", "1"))) { p.diz(fala); assertEquals("$onde $fala", TextosDaCasa.PASSOU_MAL, p.fala); chamouACasa("$onde $fala", p) }
+    }
+
     @Test fun jeitoDeFalarNaoEDoenca() {
         for (fala in listOf(
             "tô passando mal de fome", "tô passando mal de tanta fome", "morrendo de fome", "passei mal de rir", "nunca passei mal com a comida de vocês", "não passei mal", "me vê um pão com dente de alho",
-            "passei mal ontem, quero uma marmita leve", "o remédio me fez mal, quero algo leve", "vomitei ontem, tem marmita leve?",
+            "tá tão bom que passei mal", "passei mal com essa marmita, que delícia", "não tô passando mal", "me senti mal com o atendimento", "passou mal o cartão", "tô enjoada, sem cebola por favor", "tô com dor de barriga, manda sem gordura",
         )) for ((onde, p) in listOf("primeira" to Papo("12:00"), "menu" to Papo("12:00").diz("oi"), "fechada" to Papo("20:00").diz("oi"), "montagem" to Papo("12:00").diz("oi", "1")))
             assertTrue("$onde $fala: ${p.diz(fala).fala}", p.d.effects.isEmpty())
         // Cabelo na comida e "sou alérgica" ficam com os textos deles.
