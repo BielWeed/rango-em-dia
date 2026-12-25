@@ -475,6 +475,21 @@ fun escreveOPedido(dito: String, loja: LojaNoTurno): Boolean = semEducacao(dito)
         (DESCREVE.containsMatchIn(oQue) || oQue.split(' ').count { p -> p.any(Char::isLetterOrDigit) } >= 4) && nomesDoPedido(loja).any { citado(oQue, it) || citado(oQue, it + "s") }
 }
 
+/**
+ * "João: frango" e, na outra linha, "Maria: bife sem cebola": a lista da firma, colada de uma vez, sem dizer "marmita". Só com duas linhas que
+ * citem uma opção da casa: numa linha só, "sem cebola" pode ser recado de outra coisa.
+ */
+fun colouALista(escrito: String, loja: LojaNoTurno): Boolean {
+    val linhas = escrito.lines().map { semHifen(nomeSimples(it)) }.filter { it.isNotEmpty() }
+    val dito = linhas.joinToString(" ")
+    if (linhas.size < 2 || '?' in escrito || ehPergunta(dito) || QUER_SABER.containsMatchIn(dito) || NAO_E_COMPRA.containsMatchIn(dito)) return false
+    if (menuEmPalavras(dito, loja).let { it != null && it != EmPalavras.PEDIR }) return false
+    val c = loja.casa.cardapio
+    // "Frango grelhado" no cardápio é "frango" na lista dele.
+    val nomes = c.lista.map { semHifen(nomeSimples(it.nome)) }.flatMap { listOf(it, it.substringBefore(' ')) }.filter { it.length >= 4 }.distinct()
+    return linhas.count { linha -> nomes.any { citado(linha, it) } } >= 2
+}
+
 /** "Marmita grande, frango, arroz. Cartão na entrega": o pedido vence a dúvida de pagamento e de taxa. "Entrega de marmita no Centro" não. */
 private fun pedidoComDuvida(dito: String, loja: LojaNoTurno): Boolean = escreveOPedido(dito, loja) && DESCREVE_BEM.containsMatchIn(semEducacao(dito)) &&
     !QUER_PAGAR.containsMatchIn(dito) && !falaDeHorario(dito, loja)

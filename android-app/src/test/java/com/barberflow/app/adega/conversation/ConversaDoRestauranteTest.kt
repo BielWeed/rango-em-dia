@@ -525,6 +525,17 @@ class ConversaDoRestauranteTest {
         val recado = noResumoDaEntrega().diz("2", "a firma paga no fim do mês"); assertEquals("a firma paga no fim do mês", recado.s.pedido.observacao); assertFalse(recado.fala, depois in recado.fala!!)
     }
 
+    /** A lista da firma, colada de uma vez, não diz "marmita": sem o aviso, quem colou acha que pediu. */
+    @Test fun listaColadaAbreOCardapioDizendoQueNaoAnotou() {
+        val lista = "João: frango\nMaria: bife sem cebola"; val aviso = TextosDaCasa.NAO_ANOTEI
+        for ((onde, p) in listOf("chegando" to Papo("12:00"), "no menu" to Papo("12:00").diz("oi"), "na lista de tamanhos" to Papo("12:00").diz("oi", "1"))) {
+            p.diz(lista); assertTrue("$onde: ${p.fala}", aviso in p.fala!!); assertEquals("$onde: ${p.fala}", OrderStep.PEDIDO, p.s.step); assertTrue(p.s.pedido.montagem.carrinho.isEmpty()); assertTrue(p.d.effects.isEmpty())
+        }
+        val doze = List(12) { "Pessoa $it: ${if (it % 2 == 0) "frango" else "bife"}" }.joinToString("\n"); assertTrue(aviso in Papo("12:00").diz(doze).fala!!)
+        for (outra in listOf("Sem cebola", "frango", "João: frango", "Rua das Flores, 120\nCentro", "bom dia\ntudo bem", "tem frango?\ntem bife?", "quanto custa\nfrango\nbife")) Papo("12:00").diz(outra).let { assertFalse("$outra: ${it.fala}", aviso in it.fala.orEmpty()) }
+        val comPedido = Papo("12:00").diz("oi").apply { abertos = comPromessa(OrderStep.COMPLETE, "12:30").abertos }.diz(lista); assertFalse("com pedido na casa pode ser recado dele", aviso in comPedido.fala.orEmpty())
+    }
+
     @Test fun trocoNaObservacaoNaoEhRespondidoComOutraCoisa() {
         fun emDinheiro() = naEntrega().diz("1", "1", "Rua das Flores, 120", "1", "3", "2").also { assertEquals(it.fala, Parte.OBSERVACAO, it.s.pedido.parte) }
         val p = emDinheiro().diz("troco pra 200")
