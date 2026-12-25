@@ -8,11 +8,17 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
+import androidx.room.withTransaction
+import com.barberflow.app.adega.data.OrderStore
+import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.clientesconversas.ClienteEditarSheet
 import com.barberflow.app.clientesconversas.PodeRemover
 import com.barberflow.app.clientesconversas.podeRemoverDe
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.OutboxEntity
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,6 +75,9 @@ class ClienteEditarSheetTest : ClientesSheetHarness() {
         }
     }
 
+    /** "Remover" só acende depois de a contagem dos pedidos chegar. */
+    private fun remover() { esperar("dá para remover") { clickableWithText("Remover").isEnabled() }; clicar("Remover") }
+
     // ---- 04g: editar e remover quem nunca fez pedido -------------------------------------------------------------------
 
     @Test
@@ -103,7 +112,7 @@ class ClienteEditarSheetTest : ClientesSheetHarness() {
         assertTrue(aberta)
 
         clicar("Remover cliente")
-        clicar("Remover")
+        remover()
         esperar("o cliente saiu do banco") { clienteNoBanco(gustavo.id) == null }
         esperar("a folha fechou") { !aberta }
         assertNotNull("os outros ficam", clienteNoBanco(bruno.id))
@@ -145,7 +154,7 @@ class ClienteEditarSheetTest : ClientesSheetHarness() {
         // ...mas um pedido entra antes do toque (o robô fechou um pedido): quem decide é a transação, não a tela.
         runBlocking { db.orders().insertOrder(pedidoDe(gustavo.id, "09:05", "2026-12-20", status = "NEW")) }
         clicar("Remover cliente")
-        clicar("Remover")
+        remover()
         esperar("a recusa aparece na folha") { texts().contains("Tem pedidos. Não dá para remover.") }
         assertNotNull("o cliente continua cadastrado", clienteNoBanco(gustavo.id))
         assertTrue("a folha continua aberta", aberta)
@@ -158,7 +167,7 @@ class ClienteEditarSheetTest : ClientesSheetHarness() {
         semear(listOf(gustavo), listOf(conversaGustavo))
         abrir(gustavo)
         clicar("Remover cliente")
-        clicar("Remover")
+        remover()
         esperar("o cliente saiu") { clienteNoBanco(gustavo.id) == null }
         // A conversa ficou, sem cliente: a próxima mensagem cai em "não é cliente" e o robô pergunta o nome.
         assertNull(binding(conversaGustavo.conversationId)?.clientId)
@@ -172,7 +181,7 @@ class ClienteEditarSheetTest : ClientesSheetHarness() {
         abrir(gustavo)
         clicar("Remover cliente")
         mostra("Ele sai de Clientes, mas continua bloqueado: o robô não responde.")
-        clicar("Remover")
+        remover()
         esperar("o cliente saiu") { clienteNoBanco(gustavo.id) == null }
         assertTrue("remover não desbloqueia", binding(bloqueada.conversationId)!!.blocked)
     }
@@ -306,6 +315,105 @@ class ClienteEditarSheetTest : ClientesSheetHarness() {
         esperar("a folha fechou") { !aberta }
         assertEquals(listOf("Dados do cliente apagados."), mensagens.toList())
         assertEquals("o pedido fica no histórico, sem dono identificado", 1, runBlocking { db.orders().ordersBetween(0L, Long.MAX_VALUE) }.size)
+    }
+
+    // ---- "Apagar dados" de quem tem pedido com outro cliente ----------------------------------------------------------------
+
+    private val joao = cliente("João", source = "whatsapp")
+    private val maria = cliente("Maria", "(34) 99811-2020")
+    private val jose = cliente("José", "(34) 99811-3030")
+    private fun naTela() = texts().joinToString(" | ")
+
+    /** João pediu pelo WhatsApp e a conversa foi ligada a [alvo]: os pedidos estão com ele. */
+    private fun pedidosCom(alvo: ClientEntity, letra: String, vararg status: String): List<String> {
+        val c = conversa(letra, "João", joao)
+        val pedidos = status.map { pedidoDe(joao.id, "08:30", "2026-12-20", it).copy(conversationId = c.conversationId, customerNameSnapshot = "João") }
+        semear(conversas = listOf(c), pedidos = pedidos); runBlocking { assertTrue(acoes.religarELimpar(c.conversationId, alvo.id, agora)) }; pedidosNoBanco.clear()
+        return pedidos.map { it.id }
+    }
+
+    @Test
+    fun `apagar dados says how many orders are with somebody else before confirming`() {
+        semear(listOf(joao, maria)); val ids = pedidosCom(maria, "a", "DELIVERED", "ACCEPTED"); abrir(joao); clicar("Apagar dados")
+        val frase = "Inclui 2 pedidos que hoje estão com Maria, 1 em andamento. Se João e Maria são a mesma pessoa, use Remover cliente."
+        esperar("a confirmação diz o que inclui") { frase in naTela() }; mostra("Remover cliente"); assertEquals(maria.id, runBlocking { db.orders().order(ids[0]) }?.clientId)
+        clicar("Confirmar exclusão"); esperar("os dados foram apagados") { clienteNoBanco(joao.id)?.anonymizedAt != null }; esperar("a folha fechou") { !aberta }
+        assertNull(runBlocking { db.orders().order(ids[0]) }?.clientId)
+    }
+
+    @Test
+    fun `apagar dados uses the singular and only speaks of what is in progress when there is`() {
+        semear(listOf(joao, maria)); pedidosCom(maria, "a", "DELIVERED"); abrir(joao); clicar("Apagar dados")
+        esperar("singular") { "Inclui 1 pedido que hoje está com Maria. Se João e Maria são a mesma pessoa, use Remover cliente." in naTela() }
+    }
+
+    @Test
+    fun `apagar dados with orders in more than one client gives the total`() {
+        semear(listOf(joao, maria, jose)); pedidosCom(maria, "a", "DELIVERED"); pedidosCom(jose, "b", "DELIVERED", "DELIVERED"); abrir(joao); clicar("Apagar dados")
+        esperar("o total") { "Inclui 3 pedidos que hoje estão com outros clientes. Se João e um deles são a mesma pessoa, use Remover cliente." in naTela() }
+    }
+
+    /** Com pedido próprio não há "Remover cliente": a frase não manda para um botão que não existe. */
+    @Test
+    fun `apagar dados does not send to remover cliente when it is not there`() {
+        semear(listOf(joao, maria)); pedidosCom(maria, "a", "DELIVERED"); semear(pedidos = listOf(pedidoDe(joao.id, "10:00", "2026-12-03"))); abrir(joao); clicar("Apagar dados")
+        esperar("outra saída") { "Inclui 1 pedido que hoje está com Maria. Se João e Maria são a mesma pessoa, não apague." in naTela() }
+    }
+
+    @Test
+    fun `apagar dados of who received orders of somebody else says whose they are`() {
+        semear(listOf(joao, maria)); val ids = pedidosCom(maria, "a", "DELIVERED", "ACCEPTED"); abrir(maria); clicar("Apagar dados")
+        esperar("cita o João") { "Inclui 2 pedidos de João, 1 em andamento. Se João é outra pessoa, separe a conversa antes." in naTela() }
+        runBlocking { OrderStore(db).moveStatus(ids[1], OrderStatus.CANCELLED, agora) }; clicar("Confirmar exclusão")
+        esperar("pede para olhar") { "Os pedidos deste cliente mudaram agora. Confira e confirme de novo." in naTela() }
+        assertTrue(aberta); assertNull(clienteNoBanco(maria.id)?.anonymizedAt); assertEquals(maria.id, runBlocking { db.orders().order(ids[0]) }?.clientId)
+        clicar("Apagar dados"); esperar("a frase nova") { "Inclui 2 pedidos de João. Se João é outra pessoa, separe a conversa antes." in naTela() }
+        clicar("Confirmar exclusão"); esperar("os dados foram apagados") { clienteNoBanco(maria.id)?.anonymizedAt != null }; assertNull(clienteNoBanco(joao.id)?.anonymizedAt)
+    }
+
+    /** Pedidos dela com outro, e de outro com ela: a confirmação diz os dois. */
+    @Test
+    fun `apagar dados says both ways in the same record`() {
+        semear(listOf(joao, maria, jose)); val ana = joao.copy(id = "ana", name = "Ana"); semear(listOf(ana)); val c = conversa("c", "Ana", ana)
+        semear(conversas = listOf(c), pedidos = listOf(pedidoDe(ana.id, "08:30", "2026-12-20", "DELIVERED").copy(conversationId = c.conversationId, customerNameSnapshot = "Ana")))
+        runBlocking { assertTrue(acoes.religarELimpar(c.conversationId, jose.id, agora)) }; pedidosCom(ana, "a", "DELIVERED"); abrir(ana); clicar("Apagar dados")
+        esperar("os dois sentidos") { naTela().let { "Inclui 1 pedido que hoje está com José. Se Ana e José são a mesma pessoa, " in it && " Inclui 1 pedido de João. Se João é outra pessoa, separe a conversa antes." in it } }
+    }
+
+    @Test
+    fun `apagar dados without orders elsewhere is as always`() {
+        semear(listOf(joao, maria)); abrir(joao); clicar("Apagar dados"); mostra("Confirmar exclusão"); repeat(6) { Thread.sleep(25); settle() }
+        assertFalse("Inclui" in naTela())
+    }
+
+    @Test
+    fun `apagar dados asks to look again when the orders changed meanwhile`() {
+        semear(listOf(joao, maria)); val ids = pedidosCom(maria, "a", "DELIVERED", "ACCEPTED"); abrir(joao); clicar("Apagar dados")
+        esperar("dois") { "Inclui 2 pedidos que hoje estão com Maria, 1 em andamento." in naTela() }
+        runBlocking { OrderStore(db).moveStatus(ids[1], OrderStatus.CANCELLED, agora) }; clicar("Confirmar exclusão")
+        esperar("pede para olhar") { "Os pedidos deste cliente mudaram agora. Confira e confirme de novo." in naTela() }
+        assertTrue(aberta); assertNull(clienteNoBanco(joao.id)?.anonymizedAt); assertEquals(maria.id, runBlocking { db.orders().order(ids[0]) }?.clientId)
+        clicar("Apagar dados"); esperar("a frase nova") { "Inclui 2 pedidos que hoje estão com Maria. Se João" in naTela() }
+        clicar("Confirmar exclusão"); esperar("os dados foram apagados") { clienteNoBanco(joao.id)?.anonymizedAt != null }
+    }
+
+    @Test
+    fun `remover cliente of the empty record leaves the orders of Maria alone`() {
+        semear(listOf(joao, maria)); val ids = pedidosCom(maria, "a", "DELIVERED", "ACCEPTED"); abrir(joao); clicar("Remover cliente")
+        esperar("diz onde ficam") { "o robô pergunta o nome. Os 2 pedidos que hoje estão com Maria ficam lá de vez." in naTela() }; remover()
+        esperar("removeu") { clienteNoBanco(joao.id) == null }; for (id in ids) assertEquals(maria.id, runBlocking { db.orders().order(id) }?.clientId)
+    }
+
+    @Test
+    fun `remover waits for the orders to be counted and cancel works meanwhile`() {
+        semear(listOf(joao, maria)); pedidosCom(maria, "a", "DELIVERED"); abrir(joao)
+        val entrou = CountDownLatch(1); val soltar = CountDownLatch(1)
+        val ocupa = thread { runBlocking { db.withTransaction { entrou.countDown(); soltar.await() } } }
+        try {
+            assertTrue(entrou.await(10, TimeUnit.SECONDS)); clicar("Remover cliente"); repeat(4) { Thread.sleep(25); settle() }
+            assertFalse("ainda não contou", clickableWithText("Remover").isEnabled()); assertTrue(clickableWithText("Cancelar").isEnabled()); assertFalse("de vez" in naTela())
+        } finally { soltar.countDown(); ocupa.join() }
+        esperar("contou") { "O pedido que hoje está com Maria fica lá de vez." in naTela() }; assertTrue(clickableWithText("Remover").isEnabled())
     }
 
     @Test

@@ -1,5 +1,10 @@
 package com.barberflow.app.clientesconversas
 
+import com.barberflow.app.adega.data.PedidosAoApagar
+import com.barberflow.app.adega.data.PedidosAoSeparar
+import com.barberflow.app.adega.data.PedidosFora
+import com.barberflow.app.data.ClientEntity
+
 /**
  * TODOS os textos fixos da tela Clientes com conversas, nas palavras da Adega: a pessoa é cliente de PEDIDOS, o "atendente" é a
  * loja, e nenhum texto fala de barbeiro, horário ou agenda. É a fonte única da tela (o desenho do Barber Flow está em
@@ -221,6 +226,44 @@ internal object ClientesTextos {
 
     // ---- É outro cliente / É um cliente que já tenho (a lista para escolher, na mesma folha)
     const val ESCOLHER_CLIENTE_TEXTO = "Escolha qual cliente cadastrado corresponde a esta conversa."
+    /** O que a troca faz com os pedidos da conversa, dito antes de confirmar. Sem pedido, nada. */
+    internal fun pedidosDaTroca(troca: PedidosDaTroca, dono: String, alvo: ClientEntity): String? {
+        val frases = mutableListOf<String>()
+        val n = troca.passam.size
+        if (n > 0) {
+            val de = troca.passam.map { it.nome.trim() }.distinct().singleOrNull()?.takeIf { it.isNotEmpty() }?.let { "de $it nesta conversa" } ?: "desta conversa"
+            val verbo = if (troca.passam.all { it.origem == alvo.id }) (if (n == 1) "volta" else "voltam") else (if (n == 1) "passa" else "passam")
+            frases += (if (n == 1) "O pedido" else "Os $n pedidos") + " $de $verbo para ${alvo.name}."
+        }
+        val ficam = troca.ficam
+        if (ficam > 0) {
+            val outro = n > 0
+            frases += if (ficam == 1) {
+                "O " + (if (outro) "outro " else "") + "pedido " + (if (troca.ficamAbertos == 1) "em andamento " else "") + "feito por esta conversa continua com $dono."
+            } else {
+                "Os " + (if (outro) "outros " else "") + "$ficam pedidos feitos por esta conversa continuam com $dono" +
+                    (if (troca.ficamAbertos > 0) ", inclusive ${troca.ficamAbertos} em andamento." else ".")
+            }
+        }
+        return frases.joinToString(" ").ifEmpty { null }
+    }
+    /** O que separar faz com os pedidos que tinham vindo de outro cadastro. Nulo: nenhum veio, e vale o texto de sempre. */
+    internal fun pedidosAoSeparar(s: PedidosAoSeparar, dono: String): String? {
+        val presos = s.presos.size
+        if (s.voltam.isEmpty() && presos == 0) return null
+        val frases = s.voltam.mapTo(mutableListOf()) { (_, nome, pedidos) ->
+            if (pedidos.size == 1) "O pedido de $nome volta para $nome." else "Os ${pedidos.size} pedidos de $nome voltam para $nome."
+        }
+        if (presos > 0) {
+            val de = s.nomeDosPresos?.takeIf { it.isNotEmpty() }?.let { "de $it" } ?: "de outros cadastros"
+            frases += if (presos == 1) "O pedido $de continua com $dono, porque o cadastro de onde veio não existe mais."
+                else "Os $presos pedidos $de continuam com $dono, porque o cadastro de onde vieram não existe mais."
+        }
+        if (s.outros == 1) frases += "O outro continua com $dono."
+        if (s.outros > 1) frases += "Os outros continuam com $dono."
+        return frases.joinToString(" ")
+    }
+    const val PEDIDOS_MUDARAM = "Os pedidos desta conversa mudaram agora. Confira e confirme de novo."
     const val CONFIRMAR = "Confirmar"
     const val VOLTAR = "Voltar"
 
@@ -263,7 +306,15 @@ internal object ClientesTextos {
         !temAtiva -> "Ele sai de Clientes, mas continua bloqueado: o robô não responde."
         else -> "Ele sai de Clientes. A conversa bloqueada continua bloqueada; na outra, o robô volta a perguntar o nome."
     }
+    /** Os pedidos dele que estão com outro cliente: sem o cadastro, não há mais para onde voltarem. */
+    internal fun removerPedidosFora(fora: PedidosFora): String? {
+        val n = fora.pedidos.size
+        if (n == 0) return null
+        val com = fora.donos.singleOrNull()?.nome?.trim()?.ifEmpty { "outro cliente" } ?: "outros clientes"
+        return if (n == 1) "O pedido que hoje está com $com fica lá de vez." else "Os $n pedidos que hoje estão com $com ficam lá de vez."
+    }
     const val REMOVER_CONFIRMAR = "Remover"
+    const val REMOVER_NAO_CONFERIDO = "Não deu para conferir os pedidos agora. Tente de novo."
 
     /** Qualquer pedido (em andamento, entregue ou cancelado) impede: a linha continua no banco e o histórico precisa de dono. */
     const val REMOVER_RECUSADO_PEDIDOS = "Tem pedidos. Não dá para remover."
@@ -278,8 +329,41 @@ internal object ClientesTextos {
     fun apagarDadosTitulo(nome: String): String = if (nome.isNotBlank()) "Apagar dados de ${nome.trim()}?" else "Apagar dados deste cliente?"
     const val APAGAR_DADOS_MENSAGEM =
         "Nome, telefone e endereço somem do cadastro. Os pedidos ficam no histórico sem identificar a pessoa, e o número não volta a ser reconhecido. Se houver pedido em andamento, a entrega segue e os dados somem ao finalizar."
-    fun apagarDadosMensagem(bloqueadoAntes: Boolean): String =
-        APAGAR_DADOS_MENSAGEM + if (bloqueadoAntes) " O bloqueio também sai: se ela escrever de um número novo, o robô responde." else ""
+    /** Os pedidos dele que hoje estão com outro cliente e vão junto. [podeRemover]: só manda para "Remover cliente" se o botão existe. */
+    internal fun apagarDadosPedidosFora(fora: PedidosFora, nome: String, podeRemover: Boolean): String? {
+        val n = fora.pedidos.size
+        if (n == 0) return null
+        val dono = fora.donos.singleOrNull()?.nome?.trim()
+        val com = dono?.ifEmpty { "outro cliente" } ?: "outros clientes"
+        val inclui = if (n == 1) {
+            "Inclui 1 pedido que hoje está com $com" + if (fora.abertos == 1) ", em andamento." else "."
+        } else {
+            "Inclui $n pedidos que hoje estão com $com" + if (fora.abertos > 0) ", ${fora.abertos} em andamento." else "."
+        }
+        val se = if (nome.isEmpty() || dono?.isEmpty() == true) "Se é a mesma pessoa" else "Se $nome e ${dono ?: "um deles"} são a mesma pessoa"
+        return "$inclui $se, " + if (podeRemover) "use $REMOVER_CLIENTE." else "não apague."
+    }
+    /** Os pedidos que vieram de outro cliente e vão junto. Só manda separar se dá para separar dali. */
+    internal fun apagarDadosPedidosDeOutros(p: PedidosAoApagar): String? {
+        val n = p.deOutros.pedidos.size
+        if (n == 0) return null
+        val varios = p.deOutros.donos.size > 1
+        val nome = p.deOutros.donos.singleOrNull()?.nome?.trim().orEmpty()
+        val de = nome.ifEmpty { if (varios) "outros clientes" else "outro cliente" }
+        val abertos = p.deOutros.abertos
+        val inclui = if (n == 1) "Inclui 1 pedido de $de" + (if (abertos == 1) ", em andamento." else ".") else "Inclui $n pedidos de $de" + if (abertos > 0) ", $abertos em andamento." else "."
+        val se = if (varios) "Se algum é de outra pessoa" else if (nome.isEmpty()) "Se é de outra pessoa" else "Se $nome é outra pessoa"
+        val separe = if (p.desbloquear) "desbloqueie e separe" else "separe"
+        val caminho = when (p.separar) {
+            0 -> "não apague."
+            1 -> "$separe a conversa antes."
+            else -> "$separe as conversas antes."
+        }
+        return "$inclui $se, $caminho"
+    }
+    const val APAGAR_PEDIDOS_MUDARAM = "Os pedidos deste cliente mudaram agora. Confira e confirme de novo."
+    fun apagarDadosMensagem(bloqueadoAntes: Boolean, pedidos: List<String> = emptyList()): String =
+        APAGAR_DADOS_MENSAGEM + pedidos.joinToString("") { " $it" } + if (bloqueadoAntes) " O bloqueio também sai: se ela escrever de um número novo, o robô responde." else ""
     const val APAGAR_DADOS_CONFIRMAR = "Confirmar exclusão"
     const val DADOS_APAGADOS = "Dados do cliente apagados."
     const val DADOS_APAGADOS_PEDIDO_ABERTO = "Dados apagados. O pedido em andamento segue até finalizar."

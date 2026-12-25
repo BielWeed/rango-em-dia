@@ -1,5 +1,6 @@
 package com.barberflow.app.clientesconversas
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -39,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -57,6 +59,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barberflow.app.LocalOperationalExecutionState
+import com.barberflow.app.adega.data.PedidosAoSeparar
+import com.barberflow.app.adega.data.PedidosMudaram
 import com.barberflow.app.clientes.formatPhone
 import com.barberflow.app.clientes.sortClientsForDisplay
 import com.barberflow.app.contatos.OrigemCliente
@@ -89,6 +93,7 @@ import com.barberflow.app.ui.updateScreenAfterSave
 import com.barberflow.app.ui.theme.BarberColors
 import com.barberflow.app.adega.domain.CashierDay
 import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
 
 // =====================================================================================================================
 // O QUE A FOLHA MOSTRA (lógica pura: o que cada pessoa oferece e diz)
@@ -593,19 +598,38 @@ internal fun ClienteDetalheSheet(
             }
             Etapa.ESCOLHER -> {
                 val id = requireNotNull(escolhendo)
+                var troca by remember(id) { mutableStateOf(PedidosDaTroca()) }
+                // De novo quando a confirmação é recusada: os pedidos mudaram enquanto a folha estava aberta.
+                LaunchedEffect(id, detalhe, erro) {
+                    try {
+                        troca = acoes.pedidosDaTroca(id)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        // Sem saber, a folha não diz nada, e a confirmação confere de novo antes de gravar.
+                        Log.w("ClienteDetalhe", "pedidos da conversa não lidos: ${error.javaClass.simpleName}")
+                    }
+                }
+                val alvo = candidatos.firstOrNull { it.id == escolhido }
                 EscolherClienteConteudo(
                     titulo = if (corrigindo != null) ClientesTextos.OUTRO_CLIENTE else ClientesTextos.BOTAO_JA_TENHO,
                     candidatos = candidatos.filter { it.id != detalhe.clientId },
                     escolhido = escolhido,
                     ocupado = host.busy,
+                    aviso = alvo?.let { ClientesTextos.pedidosDaTroca(troca, detalhe.nome, it) },
                     erro = erro,
                     onEscolher = { escolhido = it },
                     onVoltar = { escolhendo = null },
                     onConfirmar = confirmar@{
                         val clienteId = escolhido ?: return@confirmar
+                        val vista = troca
                         rodar("religar") {
                             val (religou, outroCliente) = finishDespiteRotation {
-                                val ok = acoes.religarELimpar(id, clienteId, clientesNowEpochMs())
+                                val ok = try {
+                                    acoes.religarELimpar(id, clienteId, clientesNowEpochMs(), vista)
+                                } catch (_: PedidosMudaram) {
+                                    throw FeedbackNotice(ClientesTextos.PEDIDOS_MUDARAM)
+                                }
                                 val elsewhere = if (ok) false else bindings.clientLinkedElsewhere(id, clienteId)
                                 ok to elsewhere
                             }
@@ -674,18 +698,32 @@ internal fun ClienteDetalheSheet(
     val idParaSeparar = separando
     if (idParaSeparar != null) {
         val item = itens.firstOrNull { it.id == idParaSeparar }
+        var separacao by remember(idParaSeparar) { mutableStateOf(PedidosAoSeparar()) }
+        LaunchedEffect(idParaSeparar) {
+            try {
+                separacao = acoes.pedidosAoSeparar(idParaSeparar)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("ClienteDetalhe", "pedidos da conversa não lidos: ${error.javaClass.simpleName}")
+            }
+        }
         ConfirmacaoPilula(
             titulo = separateConfirmationTitle(item?.nomeNoWhatsApp.orEmpty(), detalhe.nome),
-            mensagem = separateConfirmationMessage(detalhe.nome),
+            mensagem = separateConfirmationMessage(detalhe.nome, ClientesTextos.pedidosAoSeparar(separacao, detalhe.nome)),
             confirmar = ClientesTextos.SEPARAR,
             destrutiva = false,
             ocupado = host.busy,
             onConfirmar = {
                 separando = null
+                val vista = separacao
                 rodar("separar") {
-                    if (!finishDespiteRotation { bindings.separate(idParaSeparar, clientesNowEpochMs()) }) {
-                        throw FeedbackNotice(ClientesTextos.SEPARAR_FALHOU)
+                    val separou = try {
+                        finishDespiteRotation { bindings.separate(idParaSeparar, clientesNowEpochMs(), vista) }
+                    } catch (_: PedidosMudaram) {
+                        throw FeedbackNotice(ClientesTextos.PEDIDOS_MUDARAM)
                     }
+                    if (!separou) throw FeedbackNotice(ClientesTextos.SEPARAR_FALHOU)
                     executionState?.markCommitted()
                     updateScreenAfterSave {
                         acaoEmCurso = null

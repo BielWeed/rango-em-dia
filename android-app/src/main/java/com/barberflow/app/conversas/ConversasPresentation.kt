@@ -277,8 +277,8 @@ internal fun separateConfirmationTitle(contactName: String, clientName: String):
     "Separar $contactName do cadastro $clientName?"
 
 /** Explicação exibida na confirmação antes de separar uma conversa do cadastro de cliente atual. */
-internal fun separateConfirmationMessage(clientName: String): String =
-    "Os pedidos continuam no cadastro $clientName. Na próxima mensagem, o robô pergunta o nome dessa pessoa e cria um cadastro novo para ela."
+internal fun separateConfirmationMessage(clientName: String, pedidos: String? = null): String =
+    "${pedidos ?: "Os pedidos continuam no cadastro $clientName."} Na próxima mensagem, o robô pergunta o nome dessa pessoa e cria um cadastro novo para ela."
 
 /** Subtítulo da seção recolhida "Bloqueados". */
 internal fun blockedCountSubtitle(count: Int): String =

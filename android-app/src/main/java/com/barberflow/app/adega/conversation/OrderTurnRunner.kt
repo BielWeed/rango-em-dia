@@ -6,7 +6,6 @@ import com.barberflow.app.adega.domain.CatalogRepository
 import com.barberflow.app.adega.domain.CreateOrderResult
 import com.barberflow.app.adega.domain.CustomerProfile
 import com.barberflow.app.adega.domain.CustomerRepository
-import com.barberflow.app.adega.domain.EraseResult
 import com.barberflow.app.adega.domain.CANCELADO_AINDA_EH_ASSUNTO_MS
 import com.barberflow.app.adega.domain.LojaRepository
 import com.barberflow.app.adega.domain.ResultadoDaGravacao
@@ -234,13 +233,11 @@ class OrderTurnRunner(
                 is OrderEffect.MarkAttention -> if (effect.reason != AttentionReason.HUMAN || esperaACasa) customers.markAttention(conversationId, effect.reason, now)
                 is OrderEffect.MarkOrderLocationPin -> orders.markLocationPin(effect.orderId)
                 OrderEffect.EraseCustomer -> {
-                    val eraseResult = customers.eraseClient(clientId, now)
+                    customers.eraseClient(clientId, now, conversationId)
                     erased = true
-                    if (eraseResult is EraseResult.Erased &&
-                        eraseResult.openOrdersKept == 0 &&
-                        finalReply is OrderReply.LgpdDeleted
-                    ) {
-                        finalReply = OrderReply.LgpdDeleted(openOrderNumber = null)
+                    // Lido depois: pedido de outra pessoa que estava neste cadastro voltou para o dela, e não é dele que a resposta fala.
+                    (finalReply as? OrderReply.LgpdDeleted)?.let {
+                        finalReply = it.copy(openOrderNumber = latestOpenOrder(orders.openOrdersForClient(clientId))?.orderNumber)
                     }
                 }
             }

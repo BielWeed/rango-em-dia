@@ -23,7 +23,7 @@ object TextosDaCasa {
     const val SEM_ULTIMO = "Ainda não tenho um pedido seu para repetir."
     const val SEM_PEDIDO = "Você não tem pedido em andamento."
     const val NAO_APAGUEI = "Pronto, não apaguei nada."
-    const val APAGAR = "*Apagar seus dados?*\nVamos apagar seu nome, endereço, telefone e histórico deste atendimento.\n1 Sim, apagar\n2 Não\n0 Menu principal"
+    const val APAGAR = "*Apagar seus dados?*\nVamos apagar seu nome, telefone e endereço do cadastro desta conversa. Os pedidos ficam no histórico da casa sem o seu nome.\n1 Sim, apagar\n2 Não\n0 Menu principal"
     private const val MENU = "1 Fazer pedido\n2 Repetir o último\n3 Meu pedido\n4 Falar com a casa\n5 Apagar meus dados"
 
     /** Quantas opções o menu tem. A 2 aparece sempre: as boas-vindas prometem o número 5 para apagar os dados. */

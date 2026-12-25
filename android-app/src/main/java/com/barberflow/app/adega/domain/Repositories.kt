@@ -106,8 +106,10 @@ interface CustomerRepository {
      * religa a conversa a um cliente NOVO é o processador da Fase 1, no início do lote seguinte:
      * ele pergunta ao motor (`InboundConversationEngine.clientRetired`), e o motor da adega
      * (`OrderInboundEngine`) responde `true` quando o cliente tem `anonymizedAt` gravado.
+     *
+     * [conversa]: por onde o cliente pediu. Pedido que mudou de cadastro por outra conversa não é apagado (`PedidoMudouDeDono.kt`).
      */
-    suspend fun eraseClient(clientId: String, now: Long): EraseResult
+    suspend fun eraseClient(clientId: String, now: Long, conversa: String? = null): EraseResult
 }
 
 sealed interface EraseResult {
