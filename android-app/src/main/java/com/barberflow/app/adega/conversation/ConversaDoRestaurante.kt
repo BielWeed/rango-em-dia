@@ -304,7 +304,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             aberto == null && entregue == null && ctx.ultimo == null && ctx.cancelado == null && ctx.pixCancelado == null -> null
             // Dinheiro a receber de volta é sempre com a casa, mesmo dito como pergunta ("qual o prazo pra cair meu pix?") e mesmo com pedido novo.
             // Com outro Pix em andamento, "já paguei" pode ser de qualquer um dos dois: o robô não diz de qual é.
-            ctx.pixCancelado != null && (PIX_DE_VOLTA.containsMatchIn(dito) || ((aberto != null || ctx.cancelado == null) && (PAGOU.containsMatchIn(dito) || dizQuePagou(dito) || dinheiroQueSaiu(dito, loja)))) ->
+            ctx.pixCancelado != null && (PIX_DE_VOLTA.containsMatchIn(dito) || ((aberto != null || ctx.cancelado == null) && (PAGOU.containsMatchIn(dito) || dizQuePagou(dito))) || dinheiroQueSaiu(dito, loja)) ->
                 avisaDoPixADevolver(s, ctx)
             // Antes do "Meu pedido": "cadê meu pedido?" de um entregue não é consulta, é quem não recebeu.
             entregue != null && (naoChegou(prato) || aindaEspera(prato) || (ESPERA_O_PRATO.containsMatchIn(prato) && !FALA_DE_COMPRA.containsMatchIn(dito))) && !cobraDinheiro(dito) && !falaDeAlergia(dito, loja.casa.cardapio) -> pessoa(s, TextosDaCasa.entregueNaoChegou(entregue.orderNumber))
@@ -525,16 +525,22 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         else -> false
     }
 
-    /** "Já passei aí, quero uma marmita" e "quero gastar meus 30 reais, o que tem?" são compra. */
+    /**
+     * O dinheiro que saiu avisa sempre, mesmo com uma compra na frase. "Já passei aí" e "meus 30 reais" podem ser de quem só quer comprar, e aí
+     * a compra precisa estar dita: "qual", "tem" e "outro pedido" soltos também são de quem cobra o dinheiro dele.
+     */
     private fun dinheiroQueSaiu(dito: String, loja: LojaNoTurno): Boolean =
-        DINHEIRO_QUE_SAIU.containsMatchIn(dito) && !querComprar(comoMarmita(dito, loja)) && !DINHEIRO_PARA_GASTAR.containsMatchIn(dito)
+        DINHEIRO_QUE_SAIU.containsMatchIn(dito) || (DINHEIRO_TALVEZ.containsMatchIn(dito) && !dizACompra(comoMarmita(dito, loja)))
+
+    private fun dizACompra(dito: String): Boolean =
+        PEDIDO_NOVO.containsMatchIn(dito) || SO_QUANTIDADE.matches(dito) || QUER_PEDIR.containsMatchIn(dito) || DINHEIRO_PARA_GASTAR.containsMatchIn(dito)
 
     /**
      * Fora de uma pergunta, logo depois do convite, o que o robô não entende é a resposta que ele pediu: "acabei de fazer", "deu certo aqui".
      * Número solto é opção do menu, "ok" não responde nada, e o nome do prato é de quem quer comer.
      */
     private fun podeSerAResposta(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): Boolean =
-        convidado(s, ctx) && dito.any { it.isLetter() } && !SAUDACAO.matches(dito) && !ehCortesia(dito) && !soObrigado(dito) && !soVotos(dito) && !soNomeDoCardapio(dito, loja)
+        convidado(s, ctx) && dito.any { it.isLetter() } && !(CONTINUAR.matches(dito) && s.pedido.montagem.carrinho.isNotEmpty()) && !SAUDACAO.matches(dito) && !ehCortesia(dito) && !soObrigado(dito) && !soVotos(dito) && !soNomeDoCardapio(dito, loja)
 
     /** O mesmo onde o "não entendi" não chega a sair: com a casa fechada, ou no começo da conversa. Dúvida e compra seguem com o robô. */
     private fun soPodeSerAResposta(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): Boolean =
@@ -1632,24 +1638,27 @@ private val PAGOU = Regex(
 private val FALA_DE_PIX = Regex("\\b(pix|pag(uei|o|amento)|comprovante|dinheiro|transfer\\w*|fiz)\\b")
 /** Pagar em qualquer forma: "tá pago", "acabei de pagar", "pagamos", "o depósito". */
 private val PAGAR = Regex("\\bpag(?!in|od)\\w+|\\bdeposit\\w+")
+private val QUER_PEDIR = Regex("\\b(?:quero|queria|vou) (?:pedir|(?:fazer )?(?:um |uma )?(?:outro |novo )?pedido)\\b")
 private val DINHEIRO_PARA_GASTAR = Regex("\\bgast(?:ar|o)\\b|\\bo que (?:(?:voces|vcs|ces) )?(?:tem|vendem?)(?: (?:hoje|ai|agora|de bom|(?:pra|para) comer))*\\W*$")
 /** O menu com itens guardados diz "mande 1 para continuar". */
 private val CONTINUAR = Regex("\\W*(?:(?:quero|vou|vamos|pode|sim|pra|para)\\W+)*continua(?:r|mos)?\\W*")
 private const val QUANTIA = "(?:valor|quantia|grana|reais|r\\$ ?\\d+|\\d+,\\d\\d)"
+private const val O_QUE_NAO_E_DINHEIRO = "(?! (?:(?:o|a|os|as|um|uma|meu|minha|aqui|pra|para|voce|voces|vcs) ){0,3}(?:localizacao|endereco|pedido|mensagem|nome|rua|numero)\\b)"
 /** O dinheiro que já saiu, dito sem "pix" nem "paguei": "enviei os 40 reais", "o valor saiu da conta", "e meus 40 reais?", "tá quitado". */
 private val DINHEIRO_QUE_SAIU = Regex(
     "\\b(?:envi(?:ei|amos)|mand(?:ei|amos)|pass(?:ei|amos)) (?:\\S+ ){0,3}$QUANTIA\\b" +
-        "|\\bja (?:envi(?:ei|amos)|mandamos|pass(?:ei|amos))\\b(?!.*\\b(?:localizacao|endereco|pedido|mensagem|nome|rua|numero)\\b)" +
+        "|\\bja (?:envi(?:ei|amos)|mand(?:ei|amos))\\b$O_QUE_NAO_E_DINHEIRO" +
         "|\\b$QUANTIA\\b.*\\b(?:envi(?:ei|amos|ad[oa]s?)|mand(?:ei|amos|ad[oa]s?)|sa(?:iu|iram)|ja (?:foi|foram))\\b|\\benviad[oa]s? (?:o|a|os|as) $QUANTIA\\b" +
-        "|\\b(?:sa(?:iu|iram)|descont(?:ou|aram|ado))\\b.*\\bconta\\b|\\bdebit(?:ou|aram|ad[oa]s?)\\b|\\bquit(?:ei|amos|ou|ad[oa]s?)\\b" +
-        "|\\bmeus? (?:valor\\b|(?:r\\$ ?)?\\d+(?:,\\d\\d| reais)\\b|r\\$ ?\\d+)",
+        "|\\b(?:sa(?:iu|iram)|descont(?:ou|aram|ado))\\b.*\\bconta\\b|\\bdebit(?:ou|aram|ad[oa]s?)\\b|\\bquit(?:ei|amos|ou|ad[oa]s?)\\b",
 )
+/** Pode ser o dinheiro que saiu, ou de quem passou na porta e quer gastar: "já passei", "meus 40 reais", "meu valor". */
+private val DINHEIRO_TALVEZ = Regex("\\bja pass(?:ei|amos)\\b$O_QUE_NAO_E_DINHEIRO|\\bmeus? (?:valor\\b|(?:r\\$ ?)?\\d+(?:,\\d\\d| reais)\\b|r\\$ ?\\d+)")
 /**
  * Dito perto do recado de cancelamento, a casa ainda precisa ler: queixa, ou dinheiro que pode ter saído da conta dele. Mais larga que [PAGOU]
  * de propósito: aqui um aviso a mais custa pouco, e um a menos custa o dinheiro do cliente.
  */
 internal fun queixaOuPagamento(normalizado: String): Boolean = naoPodeSumir(normalizado) || cobraDinheiro(normalizado) ||
-    PAGOU.containsMatchIn(normalizado) || FALA_DE_PIX.containsMatchIn(normalizado) || PAGAR.containsMatchIn(normalizado) || DINHEIRO_QUE_SAIU.containsMatchIn(normalizado)
+    PAGOU.containsMatchIn(normalizado) || FALA_DE_PIX.containsMatchIn(normalizado) || PAGAR.containsMatchIn(normalizado) || DINHEIRO_QUE_SAIU.containsMatchIn(normalizado) || DINHEIRO_TALVEZ.containsMatchIn(normalizado)
 /** "Sim", "já", "fiz sim, moça", "ok, aguardo": a frase inteira, para não tomar o lugar de um pedido novo. */
 private val DIZ_QUE_FEZ = Regex(
     "\\W*(?:(?:oi+|ola|moc[oa]|gente|eu|entao|ah|ok|olha|certo|ta bom|beleza|blz|obrigad[oa])\\W+)*(?:s|ss+|sim+|ja|fiz|isso|aham|uhum|claro|com certeza|pode devolver|devolv\\w+" +

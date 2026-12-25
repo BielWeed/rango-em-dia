@@ -503,6 +503,44 @@ class OPixInteiroTest {
         }
     }
 
+    /** Só o #13, cancelado agora há pouco. [comConvite]: o robô já escreveu "responda aqui". */
+    private fun soO13(tela: String, comConvite: Boolean, fechada: Boolean = false) = doisPix(telas().getValue(tela)()).apply {
+        abertos = emptyList(); cancelado = pixCancelado; s = s.copy(convidouPix = comConvite); if (fechada) hora = "14:20"
+    }
+    private val foraDoPedido = listOf("no começo", "no menu", "pedido confirmado", "guardado no Pix")
+    private fun naoAvisou(p: Papo, itens: Int): Boolean =
+        p.s.step != OrderStep.HANDOFF || p.d.effects != listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)) || p.s.pedido.montagem.carrinho.size != itens
+
+    /** "Qual", "tem" e "outro pedido" também são de quem cobra o dinheiro dele: ali a lista de comida calava a cobrança. */
+    @Test fun perguntaSobreODinheiroNuncaAbreAListaDeComida() {
+        val falas = listOf("qual a previsão dos meus 40 reais?", "tem como mandar meus 40 reais hoje?", "já enviei os 40 reais do outro pedido", "meus 40 reais saíram da conta e quero uma marmita")
+        val calou = mutableListOf<String>()
+        for (fala in falas) for (comConvite in listOf(true, false)) for (fechada in listOf(false, true)) for (tela in foraDoPedido) {
+            val p = soO13(tela, comConvite, fechada); val itens = p.s.pedido.montagem.carrinho.size
+            if (naoAvisou(p.diz(fala), itens)) calou += "$tela, convite=$comConvite, fechada=$fechada, $fala"
+        }
+        for (tela in listOf("no resumo", "na observação")) if (naoAvisou(soO13(tela, comConvite = true).diz("já enviei os 40 reais do outro pedido"), 1)) calou += tela
+        assertEquals(calou.joinToString("; "), 0, calou.size)
+    }
+
+    /** Dinheiro que saiu da conta dele avisa a casa, com qualquer compra na mesma frase. */
+    @Test fun dinheiroQueSaiuJuntoDeQualquerCompraSempreAvisa() {
+        val saiu = listOf(
+            "já enviei", "já mandei", "já mandamos", "enviei os 40 reais", "mandei os 40 reais", "passei os 40 reais", "os 40 reais já foram", "saíram 40 reais da minha conta",
+            "descontou da minha conta", "debitou aqui", "já quitei", "meus 40 reais saíram da conta",
+        )
+        val compra = listOf(
+            "quero uma marmita", "quero fazer outro pedido", "quero pedir", "me vê duas marmitas", "2 marmitas", "qual o cardápio?", "tem marmita hoje?", "o que tem hoje?", "vou querer mais uma",
+            "aceita cartão?", "quais as opções?", "quero gastar o resto", "o do outro pedido", "quero outro pedido",
+        )
+        val calou = mutableListOf<String>()
+        for (dinheiro in saiu) for (c in compra) for (fala in listOf("$dinheiro, $c", "$dinheiro e $c", "$c $dinheiro")) {
+            for (tela in foraDoPedido) for (comConvite in listOf(true, false)) if (soO13(tela, comConvite).diz(fala).s.step != OrderStep.HANDOFF) calou += "$tela, convite=$comConvite: $fala"
+            for (tela in listOf("no resumo", "na observação")) if (soO13(tela, comConvite = true).diz(fala).s.step != OrderStep.HANDOFF) calou += "$tela: $fala"
+        }
+        assertEquals("${calou.size} sem aviso", emptyList<String>(), calou.take(12))
+    }
+
     /** O robô acabou de escrever "mande 1 para continuar". */
     @Test fun continuarComItensGuardadosEAOpcaoUm() {
         for (fala in listOf("continuar", "continua", "quero continuar", "Continuar!")) {
@@ -510,6 +548,11 @@ class OPixInteiroTest {
                 assertTrue(abre().fala, "mande 1 para continuar" in abre().fala!!); val um = abre().diz("1"); val p = abre().diz(fala)
                 assertEquals(fala, um.fala, p.fala); assertEquals(fala, OrderStep.PEDIDO, p.s.step); assertEquals(fala, 1, p.s.pedido.montagem.carrinho.size)
             }
+        }
+        // Com a casa fechada não há o que continuar agora, e a resposta é o aviso, e não uma pessoa.
+        for (fala in listOf("continuar", "quero continuar")) for (comO14 in listOf(true, false)) {
+            val p = doisPix(noResumo("Pix").diz("0")).apply { if (!comO14) { abertos = emptyList(); cancelado = pixCancelado } }.diz("meu pedido").apply { hora = "14:20" }.diz(fala)
+            assertTrue("$fala, com o #14=$comO14: ${p.fala}", p.s.step != OrderStep.HANDOFF && ("Estamos fechados" in p.fala.orEmpty() || "continua valendo" in p.fala.orEmpty()))
         }
         assertEquals("sem nada guardado, não há o que continuar", OrderStep.MAIN_MENU, parado(OrderStep.MAIN_MENU).diz("continuar").s.step)
     }
