@@ -105,7 +105,8 @@ interface CustomerRepository {
      * ele pergunta ao motor (`InboundConversationEngine.clientRetired`), e o motor da adega
      * (`OrderInboundEngine`) responde `true` quando o cliente tem `anonymizedAt` gravado.
      *
-     * [conversa]: por onde o cliente pediu. Pedido que mudou de cadastro por outra conversa não é apagado (`PedidoMudouDeDono.kt`).
+     * [conversa]: por onde o cliente pediu. Pedido que mudou de cadastro por outra conversa não é apagado, e ela volta com ele ao
+     * cadastro de origem (`PedidoMudouDeDono.kt`).
      */
     suspend fun eraseClient(clientId: String, now: Long, conversa: String? = null): EraseResult
 }

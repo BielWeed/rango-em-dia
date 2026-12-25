@@ -1,19 +1,25 @@
 package com.barberflow.app.clientesconversas
 
 import android.content.Context
+import android.database.Cursor
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.LocalDataTransfer
 import com.barberflow.app.adega.data.OrderEntity
+import com.barberflow.app.adega.data.OrderEventEntity
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.data.RoomCustomerRepository
 import com.barberflow.app.adega.data.cadastroParaConferir
 import com.barberflow.app.adega.data.toDomain
 import com.barberflow.app.adega.domain.CashierDay
 import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.conversation.ConversationMenuEntity
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ClientEntity
+import com.barberflow.app.data.ConversationSessionEntity
 import com.barberflow.app.data.MessagingBindingEntity
+import com.barberflow.app.data.OutboxEntity
+import com.barberflow.app.messaging.isWaitingForStoreNow
 import com.barberflow.app.testOrderEntity
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -48,6 +54,8 @@ class ApagarPeloWhatsAppTest {
     private val apagou = now + 60_000L
     private val dao get() = db.dao()
     private var numero = 1
+
+    private companion object { const val DELA = "Rua da Maria, 2" }
 
     private fun at(hhmm: String, day: String = "2026-12-20"): Long = LocalDateTime.parse("${day}T$hhmm:00").atZone(zone).toInstant().toEpochMilli()
     private fun banco() = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), AppDatabase::class.java).build()
@@ -184,18 +192,95 @@ class ApagarPeloWhatsAppTest {
         assertEquals(2, daCasa.size); for (l in daCasa) { assertEquals(setOf("id", "kind", "orderId", "occurredAt"), l.keys().asSequence().toSet()); assertTrue(l.isNull("orderId")); assertTrue(l.getString("id").isNotBlank()); assertFalse("João" in l.toString() || "Maria" in l.toString()) }
     }
 
+    // ---- A conversa volta junto com o pedido
+
+    private suspend fun ligada(id: String, em: AppDatabase = db) = em.dao().messagingBinding(id)
+    private suspend fun dono(id: String, em: AppDatabase = db) = requireNotNull(ligada(id, em)).clientId
+    private suspend fun ativasDe(cliente: String) = dao.bindingsForClient(cliente).map { it.conversationId }
+
+    /** O João montava um pedido pela conversa dele, ligada à Maria: o endereço dela está no carrinho, na fila e no que já saiu. */
+    private suspend fun montando(passo: String = "PEDIDO") {
+        dao.saveConversation(ConversationSessionEntity(doJoao, "maria", passo, now, "ord-montando")); db.menus().save(ConversationMenuEntity(doJoao, "ORDER_STATE", "{\"endereco\":\"$DELA\"}", now))
+        dao.enqueue(OutboxEntity("saiu", doJoao, "Entrega: $DELA", "reply:saiu", state = "SENT")); dao.enqueue(OutboxEntity("fila", doJoao, "Confere? $DELA", "reply:fila"))
+        dao.enqueue(OutboxEntity("confirma", doJoao, "Recebemos seu pedido.", "confirm:ev|o:j-aberto"))
+    }
+
+    /** Em quais tabelas do banco inteiro o texto ainda aparece. */
+    private fun onde(texto: String): Set<String> {
+        val sql = db.openHelper.writableDatabase; val achou = mutableSetOf<String>()
+        val tabelas = sql.query("SELECT name FROM sqlite_master WHERE type = 'table'").use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+        for (t in tabelas) sql.query("SELECT * FROM `$t`").use { c -> while (c.moveToNext()) for (i in 0 until c.columnCount) if (c.getType(i) == Cursor.FIELD_TYPE_STRING && texto in c.getString(i)) achou += t }
+        return achou
+    }
+
+    @Test fun `the conversation goes back with its orders, blocked and named as it was`() = runBlocking {
+        casoB(); val antes = requireNotNull(ligada(doJoao)).copy(displayLabel = "João W", detectedPhone = "34900000001"); dao.saveMessagingBinding(antes); apagar("maria", daMaria)
+        assertEquals(antes.copy(clientId = "joao"), ligada(doJoao))
+        // A de quem pediu é apagada como sempre, e continua ligada ao cadastro apagado até a próxima mensagem dela.
+        requireNotNull(ligada(daMaria)).let { assertEquals("maria", it.clientId); assertEquals("Conversa", it.displayLabel) }
+    }
+
+    @Test fun `what was being ordered there and the texts already sent leave no trace of who erased`() = runBlocking {
+        casoB(); montando(); assertEquals(setOf("clients", "conversation_menus", "outbox"), onde(DELA)); apagar("maria", daMaria)
+        assertEquals(emptySet<String>(), onde(DELA)); assertNull(dao.conversation(doJoao)); assertNull(db.menus().get(doJoao)); assertEquals("joao", dono(doJoao))
+        assertEquals("CANCELLED", dao.outboxMessage("fila")?.state)
+        dao.outboxMessage("confirma").let { assertEquals("PENDING", it?.state); assertEquals("Recebemos seu pedido.", it?.body) }
+    }
+
+    @Test fun `cancelling the order that went back also cancels the confirmation still in the line`() = runBlocking {
+        casoB(); montando(); apagar("maria", daMaria); assertEquals("PENDING", dao.outboxMessage("confirma")?.state)
+        OrderStore(db).moveStatus("j-aberto", OrderStatus.CANCELLED, apagou + 60_000); assertEquals("CANCELLED", dao.outboxMessage("confirma")?.state)
+    }
+
+    @Test fun `waiting for the house and the pause go along`() = runBlocking {
+        casoB(); montando("HANDOFF"); val pediuGente = requireNotNull(ligada(doJoao)).copy(blocked = false, paused = false, attentionReason = "HUMAN", attentionAt = now)
+        dao.saveMessagingBinding(pediuGente); assertTrue(isWaitingForStoreNow(db, doJoao)); apagar("maria", daMaria)
+        assertEquals(pediuGente.copy(clientId = "joao"), ligada(doJoao)); assertTrue("continua esperando", isWaitingForStoreNow(db, doJoao)); assertEquals(emptySet<String>(), onde(DELA))
+        db.close(); db = banco(); numero = 1; casoB(); val pausada = requireNotNull(ligada(doJoao)).copy(blocked = false, paused = true, pausedAt = now); dao.saveMessagingBinding(pausada); apagar("maria", daMaria)
+        assertEquals(pausada.copy(clientId = "joao"), ligada(doJoao))
+    }
+
+    @Test fun `there are never two active conversations on the same record`() = runBlocking {
+        casoB(); conversa(joaoNova, "joao"); apagar("maria", daMaria); assertEquals("joao", dono(doJoao)); assertTrue(requireNotNull(ligada(doJoao)).blocked); assertEquals(listOf(joaoNova), ativasDe("joao"))
+        db.close(); db = banco(); numero = 1; casoB(); conversa(joaoNova, "joao"); conversa(doJoao, "maria"); montando("HANDOFF"); dao.saveMessagingBinding(requireNotNull(ligada(doJoao)).copy(attentionReason = "HUMAN", attentionAt = now)); apagar("maria", daMaria)
+        assertNull("fica sem cadastro", dono(doJoao)); assertEquals(listOf(joaoNova), ativasDe("joao")); assertEquals("joao", pedidoDe("j-aberto").clientId); assertEquals(emptySet<String>(), onde(DELA)); assertNull(dao.conversation(doJoao))
+        assertTrue("quem esperava a casa não volta ao robô sozinho", requireNotNull(ligada(doJoao)).paused)
+    }
+
+    @Test fun `with orders of more than one record, the one being prepared decides, then the newest`() = runBlocking {
+        suspend fun comJose() { casoB(); dao.saveClient(ClientEntity("jose", "José", "", "whatsapp")); pedido("z-jose", "maria", doJoao, "DELIVERED", "José", at("09:05")); db.orders().insertEvent(OrderEventEntity("dono-anterior:z-jose|de:jose|por:$doJoao", "ORDER_CREATED", "z-jose", now)) }
+        comJose(); apagar("maria", daMaria); assertEquals("jose", pedidoDe("z-jose").clientId); assertEquals("joao", dono(doJoao))
+        db.close(); db = banco(); numero = 1; comJose(); terminar("j-aberto"); apagar("maria", daMaria); assertEquals("joao", pedidoDe("j-aberto").clientId); assertEquals("jose", dono(doJoao))
+    }
+
+    @Test fun `a conversation that is no longer with who erased stays where it is, and the owner erasing moves none`() = runBlocking {
+        casoB(); dao.saveClient(ClientEntity("jose", "José", "")); conversa(doJoao, "jose"); apagar("maria", daMaria); assertEquals("joao", pedidoDe("j-aberto").clientId); assertEquals("jose", dono(doJoao))
+        db.close(); db = banco(); numero = 1; casoB(); RoomCustomerRepository(db).eraseClientByOwner("maria", apagou); assertEquals("maria", dono(doJoao)); assertEquals("Conversa", ligada(doJoao)?.displayLabel)
+    }
+
+    @Test fun `restoring a backup made before the erasure also sends the conversation back`() = runBlocking {
+        for (esperando in listOf(false, true)) {
+            db.close(); db = banco(); numero = 1; casoB(); montando(if (esperando) "HANDOFF" else "PEDIDO")
+            if (esperando) dao.saveMessagingBinding(requireNotNull(ligada(doJoao)).copy(blocked = false, paused = false, attentionReason = "HUMAN", attentionAt = now))
+            suspend fun conversas(em: AppDatabase = db) = listOf(doJoao, daMaria).map { id -> requireNotNull(ligada(id, em)).let { listOf(it.clientId, it.displayLabel, it.blocked, it.attentionReason, isWaitingForStoreNow(em, id)) } }
+            val anterior = copia(); apagar("maria", daMaria); val certo = conversas(); assertEquals("joao", dono(doJoao)); assertEquals(esperando, isWaitingForStoreNow(db, doJoao))
+            repeat(2) { restaurar(anterior); assertEquals("esperando=$esperando, vez ${it + 1}", certo, conversas()) }
+            val posterior = copia(); val outro = banco(); restaurar(posterior, outro); assertEquals("joao", dono(doJoao, outro)); outro.close()
+        }
+    }
+
     @Test fun `dying in the middle changes nothing at all`() = runBlocking {
         for (caso in listOf("A", "B", "C")) {
-            db.close(); db = banco(); numero = 1; when (caso) { "A" -> trocado(); "B" -> casoB(); else -> casoC() }
-            suspend fun tudo() = listOf(retrato(), eventos(), dao.messagingBinding(doJoao), dao.messagingBinding(daMaria), dao.messagingBinding(joaoNova), db.adegaCustomers().erasedClients())
+            db.close(); db = banco(); numero = 1; when (caso) { "A" -> trocado(); "B" -> { casoB(); montando() }; else -> casoC() }
+            suspend fun tudo() = listOf(retrato(), eventos(), dao.messagingBinding(doJoao), dao.messagingBinding(daMaria), dao.messagingBinding(joaoNova), db.adegaCustomers().erasedClients(), dao.conversation(doJoao), db.menus().get(doJoao), dao.outboxMessages())
             val antes = tudo(); val cliente = if (caso == "C") "joao" else "maria"; val por = mapOf("A" to doJoao, "B" to daMaria, "C" to joaoNova).getValue(caso)
-            val passos = listOf("UPDATE ON orders", "UPDATE OF anonymizedAt ON clients", "INSERT ON order_events", "UPDATE ON messaging_bindings", "INSERT ON erased_clients") + if (caso == "B") listOf("DELETE ON order_events", "UPDATE OF lastOrderAt ON clients") else emptyList()
+            val passos = listOf("UPDATE ON orders", "UPDATE OF anonymizedAt ON clients", "INSERT ON order_events", "UPDATE ON messaging_bindings", "INSERT ON erased_clients") + if (caso == "B") listOf("DELETE ON order_events", "UPDATE OF lastOrderAt ON clients", "UPDATE OF clientId ON messaging_bindings", "DELETE ON conversation_sessions", "DELETE ON conversation_menus", "UPDATE ON outbox") else emptyList()
             for (passo in passos) {
                 val sql = db.openHelper.writableDatabase; sql.execSQL("CREATE TRIGGER falha BEFORE $passo BEGIN SELECT RAISE(ABORT, 'no meio'); END")
                 val falhou = runCatching { RoomCustomerRepository(db).eraseClient(cliente, apagou, por) }.isFailure; sql.execSQL("DROP TRIGGER falha")
                 assertTrue("$caso $passo", falhou); assertEquals("$caso $passo", antes, tudo())
             }
-            apagar(cliente, por); assertEquals(1, aConferir().size)
+            apagar(cliente, por); assertEquals(1, aConferir().size); if (caso == "B") assertEquals("juntos", listOf("joao", "joao"), listOf(pedidoDe("j-aberto").clientId, dono(doJoao)))
         }
     }
 }

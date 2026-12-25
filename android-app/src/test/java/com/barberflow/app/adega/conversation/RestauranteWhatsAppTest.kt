@@ -30,9 +30,12 @@ import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.clientesconversas.ClientesAcoes
+import com.barberflow.app.conversation.ConversationMenuEntity
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
+import com.barberflow.app.data.ConversationSessionEntity
+import com.barberflow.app.data.OutboxEntity
 import com.barberflow.app.messaging.ConversationBindings
 import com.barberflow.app.messaging.FakeMessagingAdapter
 import com.barberflow.app.messaging.MediaKind
@@ -1100,6 +1103,22 @@ class RestauranteWhatsAppTest {
         assertEquals(doJoao, db.orders().order("p-joao")); assertNull(db.dao().client("c-joao")?.anonymizedAt); assertNotNull(db.dao().client("c-lucas")?.anonymizedAt)
         // O pedido do João não prende a conversa: a próxima mensagem começa um cadastro novo.
         assertEquals(SendResult.Sent, say("oi")); assertFalse("c-lucas" == db.dao().messagingBinding(chat)?.clientId)
+    }
+
+    /** O João continua com a comida em preparo: desbloqueada a conversa dele, "Meu pedido" acha o pedido, sem nascer outro cadastro. */
+    @Test
+    fun `after somebody else erases, the owner of the order asks for it and finds it`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        seedClient(otherChat, "c-joao", "João"); pedidoNoBanco("p-lucas", 7, "c-lucas", chat, "Lucas"); pedidoNoBanco("p-joao", 8, "c-joao", otherChat, "João"); joaoPassaParaOLucas()
+        // O que sobrou na conversa do João é mexido no turno do Lucas, e a resposta dele sai do mesmo jeito.
+        db.dao().saveConversation(ConversationSessionEntity(otherChat, "c-lucas", "PEDIDO", now, "ord-montando")); db.menus().save(ConversationMenuEntity(otherChat, "ORDER_STATE", "{}", now))
+        db.dao().enqueue(OutboxEntity("fila-joao", otherChat, "Entrega na Rua do Lucas", "reply:fila-joao")); db.dao().enqueue(OutboxEntity("confirma-joao", otherChat, "Recebemos seu pedido.", "confirm:ev-joao|o:p-joao"))
+        assertEquals(SendResult.Sent, say("apagar")); val antes = fake.sent.size; assertEquals(SendResult.Sent, say("1"))
+        assertEquals(antes + 1, fake.sent.size); assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("Apagamos seu nome") && "#7" in fake.sent.last().second)
+        assertNull(db.dao().conversation(otherChat)); assertEquals("CANCELLED", db.dao().outboxMessage("fila-joao")?.state); assertEquals("PENDING", db.dao().outboxMessage("confirma-joao")?.state)
+        val cadastros = db.dao().clients().first().size
+        assertTrue(bindings.unblock(otherChat, now)); assertEquals(SendResult.Sent, say("cadê meu pedido?", conversationId = otherChat, label = "João"))
+        assertTrue(fake.sent.last().second, "#8" in fake.sent.last().second); assertEquals("c-joao", db.dao().messagingBinding(otherChat)?.clientId); assertEquals(cadastros, db.dao().clients().first().size)
     }
 
     @Test

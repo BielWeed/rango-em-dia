@@ -1,8 +1,13 @@
 package com.barberflow.app.adega.data
 
 import androidx.room.withTransaction
+import com.barberflow.app.adega.conversation.OrderConversationState
+import com.barberflow.app.adega.conversation.OrderStep
+import com.barberflow.app.adega.conversation.RoomOrderSessionStore
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ClientEntity
+import com.barberflow.app.messaging.parkedWithoutDeadline
+import java.util.UUID
 
 /**
  * O pedido que passou de um cadastro para outro leva uma marca em `order_events`: de qual cadastro veio e por qual conversa. É ela que
@@ -172,11 +177,47 @@ internal suspend fun acertarUltimaCompra(db: AppDatabase, pedidos: List<OrderEnt
 }
 
 /**
+ * A conversa [id], por onde vieram pedidos que voltaram ao cadastro [para], vai junto: senão, na próxima mensagem, quem escreve por ela
+ * ganharia um cadastro novo e não acharia o pedido em preparo. Só se ela ainda está com [de], que mandou apagar.
+ *
+ * Nome, telefone, bloqueio, pausa e espera pela casa ficam, e a confirmação de pedido na fila ainda sai. O pedido em montagem e os textos
+ * já enviados não: foram feitos no cadastro de [de] e podem ter o endereço dele. [para] nunca fica com duas conversas ativas: aí esta fica
+ * sem cadastro. Roda dentro da transação de quem chama, ANTES de os vínculos de [de] perderem o nome.
+ */
+private suspend fun devolverConversa(db: AppDatabase, id: String, de: String, para: String) {
+    val dao = db.dao()
+    val conversa = dao.messagingBinding(id)?.takeIf { it.clientId == de } ?: return
+    val sessao = dao.conversation(id)
+    val dono = para.takeIf { conversa.blocked || dao.bindingsForClient(para).none { it.conversationId != id } }
+    dao.cancelPendingOutboxExceptHumanNotices(id)
+    // Enquanto a conversa ainda é de [de]: a limpeza geral de quem apaga acha as linhas por ele.
+    db.adegaCustomers().clearFinishedOutboxBodiesForClient(de)
+    dao.deleteConversation(id)
+    db.menus().delete(id)
+    val espera = dono != null && sessao?.step == OrderStep.HANDOFF.name
+    if (dono != null && sessao != null && espera) {
+        RoomOrderSessionStore(db).save(id, dono, OrderConversationState(step = OrderStep.HANDOFF, orderKey = UUID.randomUUID().toString()), sessao.updatedAt)
+    }
+    // Sem a sessão, quem esperava a casa voltaria ao robô sozinho: fica pausado até a dona devolver.
+    val pausada = conversa.paused || (!espera && parkedWithoutDeadline(conversa, sessao))
+    val comAviso = dono != null || pausada
+    dao.saveMessagingBinding(
+        conversa.copy(
+            clientId = dono,
+            paused = pausada,
+            attentionReason = conversa.attentionReason.takeIf { comAviso },
+            attentionAt = conversa.attentionAt.takeIf { comAviso },
+        ),
+    )
+}
+
+/**
  * Antes de apagar os dados de [clientId]: os pedidos que ele fez e que passaram para outro cadastro voltam para ele, senão o endereço
  * dele ficaria guardado lá. As marcas dos pedidos dele saem junto, porque dizem de qual conversa cada um veio.
  *
  * [conversa]: por onde o cliente pediu APAGAR. Quem escreve só prova que está com ela, e apagar não tem volta: pedido que mudou de
- * cadastro por OUTRA conversa não se apaga. O que está com ele volta para o cadastro de origem; o que saiu dele fica com quem está.
+ * cadastro por OUTRA conversa não se apaga. O que está com ele volta para o cadastro de origem, com a conversa por onde veio; o que saiu
+ * dele fica com quem está.
  * Nulo quando é a dona quem apaga: ela vê os dois na confirmação.
  */
 internal suspend fun devolverPedidosAntesDeApagar(db: AppDatabase, clientId: String, conversa: String?, agora: Long) {
@@ -184,9 +225,15 @@ internal suspend fun devolverPedidosAntesDeApagar(db: AppDatabase, clientId: Str
     val sairam = consultas.pedidosQueVieramDe(clientId).filter { it.clientId != null && it.clientId != clientId }
     if (conversa != null) {
         val vieram = pedidosDeOutroCadastro(db, clientId)
-        for ((origem, pedidos) in vieram.filter { it.first.conversationId != conversa }.groupBy({ it.second.id }, { it.first })) {
+        val voltam = vieram.filter { it.first.conversationId != conversa }
+        for ((origem, pedidos) in voltam.groupBy({ it.second.id }, { it.first })) {
             for (pedido in pedidos) passarPedido(db, pedido, clientId, origem, origem, requireNotNull(pedido.conversationId), agora)
             acertarUltimaCompra(db, pedidos, clientId, origem)
+        }
+        for ((id, porEla) in voltam.groupBy { requireNotNull(it.first.conversationId) }) {
+            // Vieram de mais de um cadastro: vale o do pedido em andamento, ou o do mais novo.
+            val (_, origem) = porEla.lastOrNull { it.first.emAndamento() } ?: porEla.last()
+            devolverConversa(db, id, clientId, origem.id)
         }
         for (cadastro in (vieram.map { it.second.id } + sairam.mapNotNull { it.clientId }).distinct()) {
             val vivo = db.dao().client(cadastro)?.let { it.anonymizedAt == null } == true

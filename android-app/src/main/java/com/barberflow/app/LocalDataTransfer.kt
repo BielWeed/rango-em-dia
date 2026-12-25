@@ -815,7 +815,6 @@ class LocalDataTransfer internal constructor(
                     // Lê as lápides atuais ANTES de limpar para nunca desfazer um APAGAR já concluído.
                     val currentTombstones = customers.erasedClients()
                     val mergedTombstones = mergeTombstones(currentTombstones, validated.erasedClients)
-                    val erasedClientIds = mergedTombstones.mapTo(HashSet()) { it.clientId }
                     // Junto com as lápides: por qual conversa cada um pediu, e os cadastros que a casa ainda vai conferir.
                     val eventosDeApagar = db.clientesDao().eventosDeApagar()
 
@@ -838,15 +837,9 @@ class LocalDataTransfer internal constructor(
                     }
                     validated.orderEvents.forEach { ordersDao.insertEvent(it) }
                     validated.bindings.forEach { dao.saveMessagingBinding(it) }
-                    val activeHandoffIds = validated.handoffSessions.asSequence()
-                        .filter { it.clientId !in erasedClientIds }
-                        .mapTo(HashSet()) { it.conversationId }
-                    validated.handoffSessions.forEach { session ->
-                        if (session.conversationId in activeHandoffIds) dao.saveConversation(session)
-                    }
-                    validated.handoffMenus.forEach { menu ->
-                        if (menu.conversationId in activeHandoffIds) menusDao.save(menu)
-                    }
+                    // A espera de quem apagou os dados sai logo abaixo, depois de a conversa que é de outra pessoa voltar para ela.
+                    validated.handoffSessions.forEach { dao.saveConversation(it) }
+                    validated.handoffMenus.forEach { menusDao.save(it) }
                     validated.ownerMarkEvents.forEach { dao.insertEvent(it) }
                     validated.restoredPreferences?.let { dao.saveConversationPreferences(it) }
                     dao.saveSettings(validated.botSettings)
@@ -859,6 +852,8 @@ class LocalDataTransfer internal constructor(
                     // Na ordem em que aconteceram: o pedido devolvido a quem apagou depois também some.
                     for (tombstone in mergedTombstones.sortedBy { it.erasedAt }) {
                         reapplyErasure(db, tombstone.clientId, tombstone.erasedAt, pediramPor[tombstone.clientId])
+                        customers.deleteMenusForClient(tombstone.clientId)
+                        customers.deleteSessionsForClient(tombstone.clientId)
                     }
                     // Sem isto, restaurar a mesma cópia outra vez já não saberia.
                     val clientes = validated.clients.mapTo(HashSet()) { it.id }
