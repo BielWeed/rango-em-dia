@@ -85,6 +85,13 @@ class ToqueCurtoTest : OwnerNoticeHarness() {
         conferir(seis + 12); assertNull("o da madrugada ficou para trás", curto()); assertNull(falta())
     }
 
+    /** O celular dormiu no meio da madrugada: o pedido das 5h20, visto às 5h28, venceu antes das 6h. A casa que responde outro às 6h18 não o traz de volta. */
+    @Test fun `an answer after six does not bring back the one due before it`() {
+        val cincoEVinte = 8 * 60L + 20
+        chega("madrugada", cincoEVinte, visto = cincoEVinte + 8); chega("outro", cincoEVinte + 50, visto = cincoEVinte + 51)
+        responde("outro", OrderStatus.ACCEPTED, cincoEVinte + 58); assertNull(falta()); conferir(cincoEVinte + 70); assertNull(curto())
+    }
+
     @Test fun `with the notices turned off the short ring is not spent`() {
         chega("a", 0, visto = 1); shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS); conferir(15); assertEquals("tenta de novo", 10L, falta())
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS); conferir(25); assertNotNull(curto())

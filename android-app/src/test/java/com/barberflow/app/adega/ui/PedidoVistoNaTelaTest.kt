@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
+import com.barberflow.app.casaNoMeioDaTarde
 import com.barberflow.app.messaging.CartoesAVista
 import com.barberflow.app.messaging.PedidoEsperando
 import com.barberflow.app.messaging.PedidoVisto
@@ -68,7 +69,8 @@ class PedidoVistoNaTelaTest : ShellHarness() {
 
     /** Quem aceita pode ir direto para o WhatsApp: o pedido que o limite de toques calou volta para a conta já ali. */
     @Test fun `accepting an order arms the short ring of the silenced one`() {
-        runBlocking { for (i in 1..2) db.orders().insertOrder(testOrderEntity("p$i", i, createdAt = agora - (60 - i) * 60_000L).copy(customerNameSnapshot = "Cliente $i")); for (i in 1..2) PedidoVisto.ver(context, "p$i", agora - 50 * 60_000L) }
+        // O curto do que venceu antes das 6h não sai: com a hora do computador, este teste falharia toda manhã.
+        runBlocking { db.casaNoMeioDaTarde(agora); for (i in 1..2) db.orders().insertOrder(testOrderEntity("p$i", i, createdAt = agora - (60 - i) * 60_000L).copy(customerNameSnapshot = "Cliente $i")); for (i in 1..2) PedidoVisto.ver(context, "p$i", agora - 50 * 60_000L) }
         jaTocou(55, 40, 30); val tela = launch(null); tela.shows("Cliente 1", "Cliente 2"); assertNull(alarme())
         tela.click("Aceitar e mandar para a cozinha"); esperaAlarme(); assertEquals(10f, requireNotNull(alarme()), 0.5f)
     }
