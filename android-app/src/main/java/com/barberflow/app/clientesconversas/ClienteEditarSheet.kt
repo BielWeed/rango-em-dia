@@ -1,6 +1,5 @@
 package com.barberflow.app.clientesconversas
 
-import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -638,7 +637,6 @@ private fun pedidosNaConfirmacao(db: AppDatabase, clientId: String, aoFalhar: ()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            Log.w("ClienteEditar", "pedidos de outro cadastro não lidos: ${error.javaClass.simpleName}")
             falhou()
         }
     }

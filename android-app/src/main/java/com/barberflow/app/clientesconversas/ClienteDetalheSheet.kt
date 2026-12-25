@@ -1,6 +1,5 @@
 package com.barberflow.app.clientesconversas
 
-import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -608,7 +607,6 @@ internal fun ClienteDetalheSheet(
                         throw cancelled
                     } catch (error: Exception) {
                         // Sem saber, a folha não diz nada, e a confirmação confere de novo antes de gravar.
-                        Log.w("ClienteDetalhe", "pedidos da conversa não lidos: ${error.javaClass.simpleName}")
                     }
                 }
                 val alvo = candidatos.firstOrNull { it.id == escolhido }
@@ -706,7 +704,7 @@ internal fun ClienteDetalheSheet(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                Log.w("ClienteDetalhe", "pedidos da conversa não lidos: ${error.javaClass.simpleName}")
+                // Sem saber, a pergunta não diz nada dos pedidos. Nada desta tela vai para o registro do celular.
             }
         }
         ConfirmacaoPilula(
