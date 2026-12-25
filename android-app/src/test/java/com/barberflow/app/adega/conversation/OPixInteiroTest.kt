@@ -498,15 +498,23 @@ class OPixInteiroTest {
         }
     }
 
-    /** "Passei aí" e "meus 30 reais" também são de quem quer comprar: com o pedido junto, a compra abre. */
+    /**
+     * "Passei aí" e "meus 30 reais" também são de quem quer comprar: com o pedido junto, a compra abre. Menos no menu vazio, logo depois da
+     * recusa: ali só a compra inteira abre a lista, e "já passei aí" é uma palavra a mais. Passadas 2 horas, ou com itens guardados, abre.
+     */
     @Test fun dinheiroNaMesmaFraseDaCompraAbreACompra() {
-        for (tela in listOf("no menu", "guardado no Pix")) for (fala in listOf("já passei aí, quero uma marmita", "quero gastar meus 30 reais, o que tem?")) {
-            for (comO14 in listOf(true, false)) {
-                val p = doisPix(telas().getValue(tela)()).apply { if (!comO14) { abertos = emptyList(); cancelado = pixCancelado } }.diz("meu pedido", fala)
-                // Com o #14 aberto vale o que já valia sem o #13: quem escreve pode estar falando dele.
-                if (comO14) assertEquals("$tela, $fala: ${p.fala}", comPix(telas().getValue(tela)()).diz("meu pedido", fala).s.step, p.s.step) else assertEquals("$tela, $fala: ${p.fala}", OrderStep.PEDIDO, p.s.step)
+        val passei = "já passei aí, quero uma marmita"
+        val erradas = mutableListOf<String>()
+        for (tela in listOf("no menu", "guardado no Pix")) for (fala in listOf(passei, "quero gastar meus 30 reais, o que tem?")) {
+            fun confere(cena: String, esperado: OrderStep, p: Papo) { if (p.s.step != esperado) erradas += "$tela, $cena, $fala: esperava $esperado e veio ${p.s.step} -> ${p.fala}" }
+            // Com o #14 aberto vale o que já valia sem o #13: quem escreve pode estar falando dele.
+            confere("com o #14", comPix(telas().getValue(tela)()).diz("meu pedido", fala).s.step, doisPix(telas().getValue(tela)()).diz("meu pedido", fala))
+            for (haMinutos in listOf(10L, 121L)) {
+                val p = doisPix(telas().getValue(tela)(), haMinutos).apply { abertos = emptyList(); cancelado = pixCancelado }.diz("meu pedido", fala)
+                confere("só o #13, há $haMinutos minutos", if (tela == "no menu" && fala == passei && haMinutos == 10L) OrderStep.HANDOFF else OrderStep.PEDIDO, p)
             }
         }
+        assertEquals("", erradas.joinToString("\n") { it.replace("\n", " / ").take(260) })
     }
 
     /** Só o #13, cancelado agora há pouco. [comConvite]: o robô já escreveu "responda aqui". */
