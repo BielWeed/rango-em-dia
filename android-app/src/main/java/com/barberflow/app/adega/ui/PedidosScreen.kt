@@ -97,6 +97,7 @@ import com.barberflow.app.adega.domain.StatusChangeResult
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.messaging.CasaFechadaReminder
 import com.barberflow.app.messaging.OrderAlerts
+import com.barberflow.app.messaging.OwnerNoticeDelivery
 import com.barberflow.app.messaging.PedidoVisto
 import com.barberflow.app.cardapio.CasaAgora
 import com.barberflow.app.cardapio.EstadoDaCasa
@@ -310,7 +311,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     val outrosAbertos = remember(orders) { OpenOrderPolicy.outrosAbertos(orders) }
     val pedidosComRecado = remember(orders, data.messagingBindings, handoffRows) { pedidosComRecadoSemResposta(orders, data.messagingBindings, handoffRows) }
     val atendidos = remember(orders) { orders.filter { it.status != OrderStatus.NEW }.mapTo(HashSet()) { it.id } }
-    LaunchedEffect(atendidos) { OrderAlerts(context).tirarAtendidos(atendidos) }
+    LaunchedEffect(atendidos) { OwnerNoticeDelivery.tirarAtendidos(context, { db }, atendidos) }
     val esperandoResposta = remember(orders) { orders.any { it.status == OrderStatus.NEW } }
     // Também quando o celular é desbloqueado com esta tela já aberta.
     LaunchedEffect(lifecycleOwner, esperandoResposta) { lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { OrderAlerts(context).tirarLembrete() } }

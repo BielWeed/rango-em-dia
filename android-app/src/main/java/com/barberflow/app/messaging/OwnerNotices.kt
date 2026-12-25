@@ -170,7 +170,7 @@ internal object OwnerNoticeDelivery {
             }
             val pedido = db.orders().order(orderId)
             // Respondido ou visto enquanto o aviso saía: quem respondeu não achou o que tirar da bandeja, e ele ficaria tocando. Só este sai: outro pode estar tocando.
-            if (saiu) if (pedido?.status != OrderStatus.NEW.name || PedidoVisto.foiVisto(context, orderId)) alertas.tirarAtendidos(setOf(orderId))
+            if (saiu) if (pedido?.status != OrderStatus.NEW.name || PedidoVisto.foiVisto(context, orderId)) tirarAtendidos(context, { db }, setOf(orderId))
             pedido?.let { PedidoEsperando.agendar(context, db, agora = it.createdAt) }
         }
     }
@@ -203,8 +203,13 @@ internal object OwnerNoticeDelivery {
         val alertas = OrderAlerts(context)
         if (!alertas.religar(OrderAlerts.tagFor(aviso), geracao) { montarNovo(aviso) }) return false
         PedidoVisto.tocou(context, listOf(orderId), mudo = false)
-        if (db.orders().order(orderId)?.status != OrderStatus.NEW.name) alertas.tirarAtendidos(setOf(orderId))
+        if (db.orders().order(orderId)?.status != OrderStatus.NEW.name) tirarAtendidos(context, { db }, setOf(orderId))
         return true
+    }
+
+    /** Tira da bandeja os avisos destes pedidos. Se era um deles que tocava, volta o pedido que tocava antes e ainda ninguém viu. Nunca lança. */
+    fun tirarAtendidos(context: Context, banco: () -> AppDatabase, orderIds: Set<String>) {
+        if (OrderAlerts(context).tirarAtendidos(orderIds)) ReligarPedido.tirouOQueTocava(context, banco)
     }
 
     private suspend fun soldOutLabelsForOrder(db: AppDatabase, items: List<OrderItem>): List<String> {
@@ -350,7 +355,7 @@ internal class OrderAlerts(
                 pedidoNovoDe(etiqueta)?.let { PedidoVisto.foiVisto(context, it) } != true && !celularMudo(context, CHANNEL_ID)
             if (vale) {
                 val aviso = montar()
-                toques.religou()
+                toques.religou(etiqueta)
                 manager!!.cancel(etiqueta, NOTIFICATION_ID)
                 manager.notify(etiqueta, NOTIFICATION_ID, aviso)
             }
@@ -447,20 +452,28 @@ internal class OrderAlerts(
         }
     }
 
-    /** Pedido aceito, recusado ou cancelado já não é "Pedido novo": o aviso sai da bandeja para não esconder o próximo. Nunca lança. */
-    fun tirarAtendidos(orderIds: Set<String>) {
+    /**
+     * Pedido aceito, recusado ou cancelado já não é "Pedido novo": o aviso sai da bandeja para não esconder o próximo. Devolve se o som que
+     * estava saindo era de um deles, e parou junto: quem chama é [OwnerNoticeDelivery.tirarAtendidos]. Nunca lança.
+     */
+    fun tirarAtendidos(orderIds: Set<String>): Boolean {
+        var parou = false
         try {
             synchronized(porta) {
+                val soando = toques.soando
                 orderIds.forEach { toques.acabou(NOVO + it) }
-                val manager = context.getSystemService(NotificationManager::class.java) ?: return
+                val manager = context.getSystemService(NotificationManager::class.java) ?: return false
                 for (active in manager.activeNotifications) {
                     val tag = active.tag ?: continue
-                    if (active.id == NOTIFICATION_ID && pedidoNovoDe(tag) in orderIds) manager.cancel(tag, active.id)
+                    if (active.id != NOTIFICATION_ID || pedidoNovoDe(tag) !in orderIds) continue
+                    manager.cancel(tag, active.id)
+                    if (tag == soando) parou = true
                 }
             }
         } catch (error: Exception) {
             Log.w(TAG, "não consegui tirar o aviso de pedido: ${error.javaClass.simpleName}")
         }
+        return parou
     }
 
     private fun ensureChannel() {

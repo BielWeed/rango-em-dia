@@ -57,6 +57,13 @@ internal object ReligarPedido {
         }
     }
 
+    /** O aviso que tocava saiu da bandeja e o som parou com ele: o pedido que tocava antes volta como depois de um corte. Nunca lança. */
+    fun tirouOQueTocava(context: Context, banco: () -> AppDatabase) {
+        // Um instante depois: ele pode ter saído no mesmo milissegundo em que tocou.
+        val somMs = hora() + 1
+        agenda(0L) { cortou(context, somMs, banco) }
+    }
+
     /**
      * A hora em que o aviso de outro aplicativo fez som, ou `null` se saiu calado. Quem diz é o Android, do 10 em diante; antes disso não há
      * como saber, e religar no palpite tocaria por cima de quem não cortou nada: ali o pedido cortado espera o lembrete.

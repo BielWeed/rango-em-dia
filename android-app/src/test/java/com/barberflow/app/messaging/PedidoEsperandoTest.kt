@@ -1,9 +1,11 @@
 package com.barberflow.app.messaging
 
+import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
 import android.content.Context
 import android.os.SystemClock
+import com.barberflow.app.BarberFlowApplication
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.data.AppDatabase
@@ -39,7 +41,7 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
     private val alarmes get() = shadowOf(context.getSystemService(AlarmManager::class.java))
     private suspend fun pede(): Long { say(chat, *untilReview, "1"); return allOrders().single().order.createdAt }
 
-    @Test fun `an order nobody accepted rings again after 5 and 15 minutes and then stops`() = runBlocking {
+    @Test fun `an order nobody accepted rings again after 5, 15 and 30 minutes and then stops`() = runBlocking {
         val chegou = pede()
         assertNotNull("o pedido novo já deixa o lembrete marcado", alarmes.peekNextScheduledAlarm())
         PedidoEsperando.conferir(context, db, chegou + 5 * 60_000L)
@@ -50,8 +52,20 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
         OrderAlerts(context).calar()
         assertTrue("encostou em outra tela: cala, mas o aviso fica", requireNotNull(orderPosted(PedidoEsperando.TAG_AVISO)).flags and Notification.FLAG_INSISTENT == 0)
         OrderAlerts(context).tirarLembrete(); assertNull("abriu a fila de Pedidos", orderPosted(PedidoEsperando.TAG_AVISO))
-        PedidoEsperando.conferir(context, db, chegou + 15 * 60_000L); assertNotNull(orderPosted(PedidoEsperando.TAG_AVISO))
-        assertNull("depois do segundo, silêncio", alarmes.peekNextScheduledAlarm())
+        for (minutos in listOf(15, 30)) {
+            PedidoEsperando.conferir(context, db, chegou + minutos * 60_000L); assertNotNull("$minutos", orderPosted(PedidoEsperando.TAG_AVISO)); OrderAlerts(context).tirarLembrete()
+        }
+        assertNull("depois do terceiro, silêncio", alarmes.peekNextScheduledAlarm())
+    }
+
+    /** Visto por alguém: o lembrete que já estava marcado não toca, e o dos outros não o conta. */
+    @Test fun `an order someone saw asks for no reminder and is not counted`() = runBlocking {
+        chega("a"); chega("b"); PedidoVisto.ver(context, "a", inicio + min)
+        PedidoEsperando.conferir(context, db, inicio + 5 * min); assertEquals("1 pedido esperando a casa", requireNotNull(orderPosted(PedidoEsperando.TAG_AVISO)).title())
+        OrderAlerts(context).tirarLembrete(); PedidoVisto.ver(context, "b", inicio + 6 * min)
+        for (minutos in listOf(15, 30)) PedidoEsperando.conferir(context, db, inicio + minutos * min)
+        PedidoEsperando.aoVoltar(context, db, inicio + 31 * min); PedidoEsperando.aoLigar(context, db, inicio + 32 * min)
+        assertNull(orderPosted(PedidoEsperando.TAG_AVISO)); assertNull(marcado())
     }
 
     /** O Android matou o app depois de gravar o pedido e antes de avisar: sem isto, a casa não ficava sabendo de jeito nenhum. */
@@ -83,7 +97,8 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
         PedidoEsperando.aoVoltar(context, db, chegou + 7 * min); assertNull("caiu e voltou: não toca de novo", orderPosted(PedidoEsperando.TAG_AVISO))
         PedidoEsperando.aoVoltar(context, db, chegou + 20 * min); assertNotNull("voltou depois dos 15 min", orderPosted(PedidoEsperando.TAG_AVISO))
         OrderAlerts(context).tirarLembrete()
-        PedidoEsperando.aoVoltar(context, db, chegou + 40 * min); assertNull(orderPosted(PedidoEsperando.TAG_AVISO))
+        PedidoEsperando.aoVoltar(context, db, chegou + 40 * min); assertNotNull("e depois dos 30", orderPosted(PedidoEsperando.TAG_AVISO)); OrderAlerts(context).tirarLembrete()
+        PedidoEsperando.aoVoltar(context, db, chegou + 55 * min); assertNull(orderPosted(PedidoEsperando.TAG_AVISO))
     }
 
     @Test fun `accepted or refused orders never ring again`() = runBlocking {
@@ -148,14 +163,14 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
     }
 
     @Test fun `a new order still brings a far alarm closer`() = runBlocking {
-        chega("a"); anda(5 * min); someDoAndroid(); PedidoEsperando.conferir(context, db, inicio + andou)
-        assertEquals(10 * min, falta()); chega("b"); assertEquals(5 * min, falta())
+        chega("a"); anda(15 * min); someDoAndroid(); PedidoEsperando.conferir(context, db, inicio + andou)
+        assertEquals("o dos 30", 15 * min, falta()); chega("b"); assertEquals("10 minutos depois do que acabou de sair", 10 * min, falta())
     }
 
     /** O robô voltou e tocou no lugar do alarme atrasado: ele não pode tocar de novo em seguida. */
     @Test fun `the late alarm goes away when its reminder was already given`() = runBlocking {
         chega("a"); anda(6 * min); PedidoEsperando.aoVoltar(context, db, inicio + andou)
-        assertNotNull(orderPosted(PedidoEsperando.TAG_AVISO)); assertEquals("o dos 15", 9 * min, falta())
+        assertNotNull(orderPosted(PedidoEsperando.TAG_AVISO)); assertEquals("o dos 15 espera 10 minutos deste", 10 * min, falta())
     }
 
     /** Com menos de 1 segundo entre os dois, o Android cala o segundo, e tirar o aviso já tinha cortado o primeiro: o lembrete ficava mudo. */
@@ -190,14 +205,41 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
         }
     }
 
-    /** O lembrete de outro pedido que vence logo depois de um que acabou de sair não some: sai um minuto mais tarde. */
+    /** O lembrete de outro pedido que vence logo depois de um que acabou de sair não some: sai 10 minutos depois, uma vez pelos dois. */
     @Test fun `the reminder of another order due right after one is put off and not lost`() = runBlocking {
-        chega("a"); anda(45_000L); chega("b"); anda(5 * min); PedidoEsperando.aoVoltar(context, db, inicio + andou)
-        assertNotNull(orderPosted(PedidoEsperando.TAG_AVISO)); OrderAlerts(context).tirarLembrete(); assertEquals("o de b", 45_000L, falta())
-        anda(5 * min + 45_000L); someDoAndroid(); PedidoEsperando.conferir(context, db, inicio + andou)
-        assertNull("saiu um há 45 segundos", orderPosted(PedidoEsperando.TAG_AVISO)); assertEquals(min, falta())
-        anda(6 * min + 45_000L); someDoAndroid(); PedidoEsperando.conferir(context, db, inicio + andou)
-        assertNotNull(orderPosted(PedidoEsperando.TAG_AVISO)); assertEquals("e segue para o dos 15", 8 * min + 15_000L, falta())
+        chega("a"); anda(4 * min); chega("b"); anda(5 * min); PedidoEsperando.aoVoltar(context, db, inicio + andou)
+        assertNotNull(orderPosted(PedidoEsperando.TAG_AVISO)); OrderAlerts(context).tirarLembrete(); assertEquals("aos 15, não aos 9", 10 * min, falta())
+        anda(9 * min); PedidoEsperando.aoVoltar(context, db, inicio + andou); assertNull("o robô voltou bem na hora do de b", orderPosted(PedidoEsperando.TAG_AVISO)); assertEquals(6 * min, falta())
+        anda(15 * min); someDoAndroid(); PedidoEsperando.conferir(context, db, inicio + andou)
+        assertEquals("2 pedidos esperando a casa", requireNotNull(orderPosted(PedidoEsperando.TAG_AVISO)).title()); assertEquals("o dos 15 de b", 10 * min, falta())
+    }
+
+    /** Com os avisos do celular desligados nada sai, e tentar a cada minuto só gastaria bateria. Religados, o lembrete vem. */
+    @Test fun `with the notices turned off it tries again in ten minutes`() = runBlocking {
+        chega("a"); anda(5 * min); someDoAndroid(); shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        PedidoEsperando.conferir(context, db, inicio + andou); assertEquals(10 * min, falta())
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS); PedidoEsperando.aoVoltar(context, db, inicio + 6 * min); assertNotNull(orderPosted(PedidoEsperando.TAG_AVISO))
+    }
+
+    /** Fecharam o app à força, o que apaga o alarme, e abriram de novo com o robô ainda parado: ninguém mais marcaria o lembrete. */
+    @Test fun `opening the app again brings back a reminder whose alarm was lost`() {
+        assertFalse("nunca houve pedido: nem abre o banco", PedidoEsperando.temLembrete(context))
+        chega("a", em = inicio - 6 * min); val alarme = requireNotNull(requireNotNull(marcado()).operation); someDoAndroid(); alarme.cancel()
+        AvisoRecuperavel.banco = { db }
+        try {
+            (app as BarberFlowApplication).onCreate(); var vezes = 0
+            while (marcado() == null && vezes++ < 200) Thread.sleep(25)
+        } finally {
+            AvisoRecuperavel.banco = AppDatabase::open
+        }
+        assertEquals("quem abre está com o celular na mão: não toca já, sai no minuto seguinte", min, falta()); assertNull(orderPosted(PedidoEsperando.TAG_AVISO))
+    }
+
+    /** O app foi atualizado três minutos depois de um lembrete que continua na bandeja: repetir seria tocar duas vezes pelo mesmo. */
+    @Test fun `turning on with the last reminder still in the tray does not repeat it`() = runBlocking {
+        chega("a"); PedidoEsperando.conferir(context, db, inicio + 5 * min); OrderAlerts(context).calar()
+        PedidoEsperando.aoLigar(context, db, inicio + 8 * min)
+        assertEquals("continua calado", 0, requireNotNull(orderPosted(PedidoEsperando.TAG_AVISO)).flags and Notification.FLAG_INSISTENT)
     }
 
     /** Tocou e o celular reiniciou no mesmo minuto: o Android apagou o aviso, e ninguém ouviu. */
@@ -208,8 +250,8 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
 
     /** O pedido foi gravado um segundo antes de o lembrete sair e fez a conta depois: o que acabou de tocar não é devido. */
     @Test fun `an order saved just before a reminder does not ask for another one`() = runBlocking {
-        chega("a"); anda(15 * min); someDoAndroid(); PedidoEsperando.conferir(context, db, inicio + andou); assertNull(falta())
-        chega("b", em = inicio + andou - 1_000L); assertEquals(5 * min, falta())
+        chega("a"); anda(15 * min); someDoAndroid(); PedidoEsperando.conferir(context, db, inicio + andou); assertEquals(15 * min, falta())
+        chega("b", em = inicio + andou - 1_000L); assertEquals(10 * min + 1_000L, falta())
     }
 
     @Test fun `a reminder far in the future is a clock set back and does not count`() = runBlocking {
@@ -246,7 +288,7 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
         chega("b", em = agora); assertEquals(5 * min, falta())
     }
 
-    /** O Android entrega o alarme inexato até 75% depois. Contando a noite toda, ninguém passa de 10 minutos calado porque chegou outro. */
+    /** O Android entrega o alarme inexato até 75% depois. O pedido que chega não empurra o lembrete de quem já esperava. */
     @Test fun `orders in a row with late alarms never push the reminder away`() = runBlocking {
         val chegam = mapOf(0L to "a", 6 * min to "b", 12 * min to "c"); val lembrado = mutableMapOf<String, Long>()
         var visto: Long? = null; var toca = Long.MAX_VALUE
@@ -261,15 +303,7 @@ class PedidoEsperandoTest : OwnerNoticeHarness() {
             if (alarme != null) { if (alarme != visto) toca = t + (alarme - SystemClock.elapsedRealtime()) * 7 / 4 }
             visto = alarme
         }
-        for ((em, id) in chegam) assertTrue("$id esperou ${lembrado[id]?.let { (it - em) / 1000 }} s", (lembrado[id] ?: Long.MAX_VALUE) - em <= 10 * min)
-    }
-
-    @Test fun `the next ring is the first one still ahead`() {
-        val min = 60_000L
-        assertEquals(5 * min, PedidoEsperando.proximoToque(listOf(0L), 0L))
-        assertEquals(15 * min, PedidoEsperando.proximoToque(listOf(0L), 5 * min))
-        assertEquals(8 * min, PedidoEsperando.proximoToque(listOf(0L, 3 * min), 5 * min))
-        assertNull(PedidoEsperando.proximoToque(listOf(0L), 15 * min))
-        assertNull(PedidoEsperando.proximoToque(emptyList(), 0L))
+        // Um lembrete vale por todos: quem não pegou o que acabou de sair espera o seguinte, 10 minutos depois, mais o atraso do Android.
+        for ((em, id) in chegam) assertTrue("$id esperou ${lembrado[id]?.let { (it - em) / 1000 }} s", (lembrado[id] ?: Long.MAX_VALUE) - em <= if (id == "a") 10 * min else 5 * min + 17 * min + 30_000L)
     }
 }

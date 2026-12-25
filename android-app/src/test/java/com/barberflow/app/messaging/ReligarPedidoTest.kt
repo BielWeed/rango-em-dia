@@ -276,7 +276,31 @@ class ReligarPedidoTest : OwnerNoticeHarness() {
         BandejaQueAnota.aoPostar = { if (it == "novo:p1") PedidoVisto.ver(context, "p1") }
         chega("p1"); BandejaQueAnota.aoPostar = {}
         assertNull(orderPosted("novo:p1"))
-        assertTrue("o outro continua tocando", requireNotNull(orderPosted("novo:p0")).flags and Notification.FLAG_INSISTENT != 0)
+        assertTrue("o outro continua sem resposta", requireNotNull(orderPosted("novo:p0")).flags and Notification.FLAG_INSISTENT != 0)
+        anda(23 * seg); assertEquals("e volta a tocar", listOf("tira novo:p0", "toca novo:p0"), naBandeja())
         outro(30 * seg); anda(60 * seg); assertEquals("e volta se for cortado", listOf("tira novo:p0", "toca novo:p0"), naBandeja())
+    }
+
+    private fun tira(vararg ids: String) = OwnerNoticeDelivery.tirarAtendidos(context, { db }, ids.toSet())
+
+    /** Tirar o aviso que tocava para o som, e o Android não volta sozinho para o pedido que tocava antes: ele ficava mudo até o lembrete. */
+    @Test fun `taking out the notice that was ringing brings back the order before it`() = runBlocking {
+        chega("p1"); anda(20 * seg); chega("p2"); OrderStore(db).moveStatus("p2", OrderStatus.CANCELLED, inicio + passou)
+        tira("p2"); anda(passou); assertEquals(listOf("tira novo:p2"), naBandeja())
+        anda(60 * seg); assertEquals(religado, naBandeja()); assertTrue(OrderAlerts.toques.tem("novo:p1"))
+    }
+
+    @Test fun `taking out a notice that was not the one ringing changes nothing`() {
+        chega("p0"); anda(20 * seg); chega("p1"); tira("p0"); anda(60 * seg); assertEquals(listOf("tira novo:p0"), naBandeja())
+        tira("p0", "outro"); anda(90 * seg); assertTrue(naBandeja().isEmpty())
+    }
+
+    @Test fun `nobody comes back when the house silenced, saw or two minutes went by`() {
+        fun nao(porque: String, antes: Long = 0, faz: (String) -> Unit = {}) {
+            manager.cancelAll(); OrderAlerts.esquecerToques(); val velho = "v${chave++}"; val novo = "n${chave++}"
+            chega(velho); anda(passou + antes); chega(novo); tira(novo); anda(passou + seg); faz(velho); naBandeja()
+            anda(passou + 60 * seg); assertTrue(porque, naBandeja().isEmpty())
+        }
+        nao("encostou") { OrderAlerts(context).calar() }; nao("visto") { PedidoVisto.ver(context, it) }; nao("tocava há 3 minutos", antes = 180 * seg)
     }
 }

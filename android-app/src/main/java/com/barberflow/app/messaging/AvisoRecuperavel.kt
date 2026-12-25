@@ -83,12 +83,12 @@ internal object AvisoRecuperavel {
         return tocou
     }
 
-    /** O app começou, por qualquer motivo. Sem nada anotado nem abre o banco. Nunca lança nem segura quem chamou. */
+    /** O app começou, por qualquer motivo. Sem aviso anotado e sem lembrete por dar, nem abre o banco. Nunca lança nem segura quem chamou. */
     fun aoAbrirProcesso(context: Context) {
         val app = context.applicationContext ?: context
         Thread({
             try {
-                if (PedidoVisto.porAvisar(app).isNotEmpty()) runBlocking { withTimeout(8_000L) { PedidoEsperando.recuperarAvisos(app, banco(app)) } }
+                if (PedidoVisto.porAvisar(app).isNotEmpty() || PedidoEsperando.temLembrete(app)) runBlocking { withTimeout(8_000L) { PedidoEsperando.recuperarAvisos(app, banco(app)) } }
             } catch (error: Exception) {
                 Log.w(TAG, "avisos de pedido não conferidos ao abrir: ${error.javaClass.simpleName}")
             }

@@ -19,6 +19,10 @@ internal class ToquesDePedido(private val hora: () -> Long = System::currentTime
     @Volatile var tocando = false
         private set
 
+    /** De quem é o som que está saindo, ou o último que saiu e ninguém calou: no Android cada toque corta o de antes. */
+    @Volatile var soando: String? = null
+        private set
+
     @Synchronized
     fun comecou(etiqueta: String) {
         val agora = SystemClock.elapsedRealtime()
@@ -26,13 +30,15 @@ internal class ToquesDePedido(private val hora: () -> Long = System::currentTime
         inicios.remove(etiqueta)
         inicios[etiqueta] = agora
         ultimoSom = hora()
+        soando = etiqueta
         tocando = true
     }
 
     /** Tocou de novo pelo mesmo motivo: os 2 minutos continuam contando do começo, senão nunca acabariam. */
     @Synchronized
-    fun religou() {
+    fun religou(etiqueta: String) {
         ultimoSom = hora()
+        soando = etiqueta
     }
 
     @Synchronized
@@ -44,6 +50,7 @@ internal class ToquesDePedido(private val hora: () -> Long = System::currentTime
     @Synchronized
     fun calou() {
         inicios.clear()
+        soando = null
         tocando = false
         geracao++
     }

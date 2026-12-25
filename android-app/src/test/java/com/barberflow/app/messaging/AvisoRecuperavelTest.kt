@@ -139,7 +139,8 @@ class AvisoRecuperavelTest : OwnerNoticeHarness() {
         PedidoEsperando.conferir(context, db, chegou + 14 * min); assertNotNull(lembrete())
         OrderAlerts(context).tirarLembrete()
         PedidoEsperando.conferir(context, db, chegou + 15 * min); assertNull("saiu um há um minuto", lembrete())
-        PedidoEsperando.conferir(context, db, chegou + 24 * min); assertNotNull("o de 15 foi adiado, não sumiu", lembrete())
+        PedidoEsperando.conferir(context, db, chegou + 24 * min); assertNotNull("o de 15 foi adiado, não sumiu", lembrete()); OrderAlerts(context).tirarLembrete()
+        PedidoEsperando.conferir(context, db, chegou + 34 * min); assertNotNull("e o de 30", lembrete())
         assertTrue("e acabou", lembretesMarcados().isEmpty())
     }
 
