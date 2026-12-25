@@ -482,7 +482,7 @@ class ClienteDetalheSheetTest : ClientesSheetHarness() {
         val a = conversa("j1", "João", joao); semear(listOf(joao, bruno), listOf(a), pedidos = listOf(pelaConversa(joao, a)))
         abrirEscolha("João", "Bruno Lima"); esperar("singular") { "O pedido de João nesta conversa passa para Bruno Lima." in texts() }
         semear(pedidos = listOf(pelaConversa(joao, a, "NEW"))); clicar("Confirmar")
-        esperar("pede para conferir") { "Os pedidos desta conversa mudaram agora. Confira e confirme de novo." in texts() }
+        esperar("pede para conferir") { "Os pedidos mudaram agora. Confira e confirme de novo." in texts() }
         assertTrue(aberta); assertEquals(listOf(joao.id, joao.id), donos()); assertEquals(joao.id, binding(a.conversationId)?.clientId)
         esperar("com o número novo") { "Os 2 pedidos de João nesta conversa passam para Bruno Lima." in texts() }
         clicar("Confirmar"); esperar("os pedidos foram") { donos() == listOf(bruno.id, bruno.id) }
@@ -535,7 +535,7 @@ class ClienteDetalheSheetTest : ClientesSheetHarness() {
     fun `an order that arrives by the other conversation meanwhile asks to look again`() {
         val a = conversa("f1", "Felipe Ramos", felipe); semear(listOf(felipe, bruno), listOf(a), pedidos = listOf(porOutra(bruno)))
         abrirEscolha("Felipe Ramos", "Bruno Lima"); esperar("um") { "Bruno Lima já tem 1 pedido feito por outra conversa. Só confirme se é a mesma pessoa." in texts() }
-        semear(pedidos = listOf(porOutra(bruno, "NEW"))); clicar("Confirmar"); esperar("pede para conferir") { "Os pedidos desta conversa mudaram agora. Confira e confirme de novo." in texts() }
+        semear(pedidos = listOf(porOutra(bruno, "NEW"))); clicar("Confirmar"); esperar("pede para conferir") { "Os pedidos mudaram agora. Confira e confirme de novo." in texts() }
         assertTrue(aberta); assertEquals(felipe.id, binding(a.conversationId)?.clientId)
         esperar("com o número novo") { "Bruno Lima já tem 2 pedidos feitos por outra conversa. Só confirme se é a mesma pessoa." in texts() }
         clicar("Confirmar"); esperar("a conversa foi") { binding(a.conversationId)?.clientId == bruno.id }
@@ -579,7 +579,7 @@ class ClienteDetalheSheetTest : ClientesSheetHarness() {
     @Test
     fun `separar asks to look again when the orders changed meanwhile`() {
         val a = joaoLigadoAoBruno("DELIVERED"); abrirSeparar("Bruno Lima"); esperar("a frase") { "O pedido de João volta para João. $proximaMensagem" in texts() }
-        semear(pedidos = listOf(pelaConversa(bruno, a, "NEW"))); clicar("Separar"); esperar("pede para olhar") { "Os pedidos desta conversa mudaram agora. Confira e confirme de novo." in texts() }
+        semear(pedidos = listOf(pelaConversa(bruno, a, "NEW"))); clicar("Separar"); esperar("pede para olhar") { "Os pedidos mudaram agora. Confira e confirme de novo." in texts() }
         assertTrue(aberta); assertEquals(bruno.id, binding(a.conversationId)?.clientId); assertEquals(listOf(bruno.id, bruno.id), donos())
         clicar("Separar de Bruno Lima"); esperar("a frase nova") { "O pedido de João volta para João. O outro continua com Bruno Lima. $proximaMensagem" in texts() }
         clicar("Separar"); esperar("separou") { binding(a.conversationId)?.clientId == null }; assertEquals(listOf(joao.id, bruno.id), donos())

@@ -269,7 +269,7 @@ internal object ClientesTextos {
         if (s.outros > 1) frases += "Os outros continuam com $dono."
         return frases.joinToString(" ")
     }
-    const val PEDIDOS_MUDARAM = "Os pedidos desta conversa mudaram agora. Confira e confirme de novo."
+    const val PEDIDOS_MUDARAM = "Os pedidos mudaram agora. Confira e confirme de novo."
     const val CONFIRMAR = "Confirmar"
     const val VOLTAR = "Voltar"
 
