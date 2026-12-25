@@ -212,6 +212,10 @@ jobs:
           chmod +x scripts/*.sh
           test ! -f gradlew || chmod +x gradlew
           test ! -f android-app/gradlew || chmod +x android-app/gradlew
+      # O Maven respondeu 429 no meio do lint tres vezes em 25/12/2026. Aqui so o download se repete, ate 4 vezes; teste nunca.
+      - name: Download dependencies
+        timeout-minutes: 20
+        run: ./scripts/dependencias-ci.sh
       - name: Other modules tests, contract tests, lint, and debug APK
         env:
           # A analise dos testes estourou os 2 GB do gradle.properties (25/12/2026). So aqui sao 4: no computador ficam os 2.

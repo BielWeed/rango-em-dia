@@ -1,0 +1,14 @@
+// So o CI usa (dependencias-ci.sh): baixa os arquivos de fora que a compilacao, os testes e o lint da versao debug leem, sem compilar nem testar
+// nada. Fora daqui: a versao de loja, o que so roda em aparelho e o compilador nativo do Kotlin (enorme, e ninguem usa).
+def precisa = { nome -> nome ==~ /(?i).*(classpath\w*|kotlin-extension)/ && !(nome =~ /(?i)release|unified-test-platform|klib|kotlinNative|NonEmbeddable/) }
+allprojects {
+    tasks.register('baixaDependencias') {
+        doLast {
+            def total = 0
+            configurations.findAll { it.canBeResolved && precisa(it.name) }.each { c ->
+                total += c.incoming.artifactView { componentFilter { it instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier } }.files.files.size()
+            }
+            println "$path: $total arquivos"
+        }
+    }
+}
