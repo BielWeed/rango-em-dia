@@ -270,10 +270,13 @@ class ReligarPedidoTest : OwnerNoticeHarness() {
         }
     }
 
-    @Test fun `seen at the very moment it first rings is silenced and stays in the tray`() {
+    /** Quem viu este pedido não calou os outros: só o aviso dele sai. */
+    @Test fun `seen at the very moment it first rings takes out only its own notice`() {
+        chega("p0"); anda(20 * seg)
         BandejaQueAnota.aoPostar = { if (it == "novo:p1") PedidoVisto.ver(context, "p1") }
-        chega("p1"); assertEquals(0, requireNotNull(orderPosted("novo:p1")).flags and Notification.FLAG_INSISTENT)
-        BandejaQueAnota.aoPostar = {}
-        chega("p2"); assertTrue("o que ninguém viu toca", requireNotNull(orderPosted("novo:p2")).flags and Notification.FLAG_INSISTENT != 0)
+        chega("p1"); BandejaQueAnota.aoPostar = {}
+        assertNull(orderPosted("novo:p1"))
+        assertTrue("o outro continua tocando", requireNotNull(orderPosted("novo:p0")).flags and Notification.FLAG_INSISTENT != 0)
+        outro(30 * seg); anda(60 * seg); assertEquals("e volta se for cortado", listOf("tira novo:p0", "toca novo:p0"), naBandeja())
     }
 }

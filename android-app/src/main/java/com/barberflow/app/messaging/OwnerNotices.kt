@@ -169,10 +169,8 @@ internal object OwnerNoticeDelivery {
                 PedidoVisto.tocou(context, listOf(orderId), mudo = celularMudo(context, OrderAlerts.CHANNEL_ID))
             }
             val pedido = db.orders().order(orderId)
-            // Respondido ou visto enquanto o aviso saía: quem respondeu não achou o que tirar da bandeja, e ele ficaria tocando.
-            if (saiu) {
-                if (pedido?.status != OrderStatus.NEW.name) alertas.tirarAtendidos(setOf(orderId)) else if (PedidoVisto.foiVisto(context, orderId)) alertas.calar()
-            }
+            // Respondido ou visto enquanto o aviso saía: quem respondeu não achou o que tirar da bandeja, e ele ficaria tocando. Só este sai: outro pode estar tocando.
+            if (saiu) if (pedido?.status != OrderStatus.NEW.name || PedidoVisto.foiVisto(context, orderId)) alertas.tirarAtendidos(setOf(orderId))
             pedido?.let { PedidoEsperando.agendar(context, db, agora = it.createdAt) }
         }
     }
