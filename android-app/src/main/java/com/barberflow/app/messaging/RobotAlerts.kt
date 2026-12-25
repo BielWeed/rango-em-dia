@@ -260,7 +260,7 @@ internal class RobotAlerts(
             contentIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val builder = NotificationCompat.Builder(context, channel)
+        val builder = avisoDoRango(context, channel, NotificationCompat.CATEGORY_STATUS)
             .setSmallIcon(R.drawable.ic_stat_robo)
             .setContentTitle(title)
             .setContentText(text)
@@ -269,7 +269,6 @@ internal class RobotAlerts(
             .setAutoCancel(true)
             .setOnlyAlertOnce(channel != CHANNEL_PARADO)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setPriority(if (channel == CHANNEL_PARADO) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_LOW)
         if (kind == RobotAlertKind.PAUSA_HORA) builder.setTimeoutAfter((resumeAt!! - current).coerceAtLeast(1L))
         return builder.build()
@@ -290,7 +289,7 @@ internal class RobotAlerts(
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            val notification = NotificationCompat.Builder(context, CHANNEL_PARADO)
+            val notification = avisoDoRango(context, CHANNEL_PARADO, NotificationCompat.CATEGORY_STATUS)
                 .setSmallIcon(R.drawable.ic_stat_robo)
                 .setContentTitle(TITLE_DATA_DAMAGED)
                 .setContentText(TEXT_DATA_DAMAGED)
@@ -298,7 +297,6 @@ internal class RobotAlerts(
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setCategory(NotificationCompat.CATEGORY_STATUS)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .build()
             context.getSystemService(NotificationManager::class.java)?.notify(DATA_DAMAGED_ID, notification)

@@ -143,11 +143,8 @@ internal class StoreRequestAlerts(
             ReturnToRobotReceiver.intentFor(context, conversationId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val generic = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_robo)
-            .setContentTitle(publicTitle)
-            .build()
-        return NotificationCompat.Builder(context, CHANNEL_ID)
+        val generic = versaoDaTelaBloqueada(context, CHANNEL_ID, publicTitle)
+        return avisoDoRango(context, CHANNEL_ID, NotificationCompat.CATEGORY_MESSAGE)
             .setSmallIcon(R.drawable.ic_stat_robo)
             .setContentTitle(title)
             .setContentText(text)
@@ -160,7 +157,6 @@ internal class StoreRequestAlerts(
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(generic)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(if (silent) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
             .setSilent(silent)
             .build()

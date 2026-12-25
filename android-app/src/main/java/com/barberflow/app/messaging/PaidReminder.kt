@@ -87,7 +87,7 @@ internal class PaidReminder(
             MainActivity.openActivationIntent(context),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        return NotificationCompat.Builder(context, RobotAlerts.CHANNEL_PARADO)
+        return avisoDoRango(context, RobotAlerts.CHANNEL_PARADO, NotificationCompat.CATEGORY_STATUS)
             .setSmallIcon(R.drawable.ic_stat_robo)
             .setContentTitle(paidReminderTitle(endsAt, zone()))
             .setContentText(TEXT)
@@ -96,7 +96,6 @@ internal class PaidReminder(
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
     }
