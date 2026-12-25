@@ -101,9 +101,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         }
     }
 
-    /** Calado, ou respondendo só a chave da casa e o valor do outro pedido, o robô não tirou o convite da conversa: ele continua valendo. */
+    /** Calado, ou respondendo só a chave da casa e o valor do outro pedido, o robô não tirou o convite da conversa: ele continua valendo. O número que não valeu também não o tira. */
     private fun convidouPix(d: OrderDecision.Reply, input: OrderInput): Boolean =
-        if (d.reply == null || (input.mediaKind == MediaKind.TEXT && (pedeAChavePix(input.text) || perguntaOValor(normalizeCommand(input.text))) && d.next.convidouPix)) d.next.convidouPix
+        if (d.reply == null || d.antesDoMenu || (input.mediaKind == MediaKind.TEXT && (pedeAChavePix(input.text) || perguntaOValor(normalizeCommand(input.text))) && d.next.convidouPix)) d.next.convidouPix
         else TextosDaCasa.PIX_A_DEVOLVER in (d.reply as? OrderReply.Texto)?.corpo.orEmpty()
 
     /** A conversa entra na conta quando o robô chega a oferecer o pedido: casa recebendo e nenhum pedido em andamento. */
@@ -666,6 +666,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (escolha != 1 && escolha != 2) return naoEntendeu(s, ctx) { it.diz(TextosDaCasa.menu(ctx.customer.name, listOf(NAO_ENTENDI_O_MENU))) }
         // Número novo com pedido em andamento não monta outro. Quem é conhecido pode, e fica sabendo que são dois.
         limite(ctx)?.let { return menu(s, ctx, loja, listOf(TextosDaCasa.limite(it.orderNumber))) }
+        // Só o número é ambíguo: quem escreve "repetir o último" é atendido na hora. A frase é só deste menu, e não acompanha a resposta seguinte.
+        if (escolha == 2 && palavras == null && ctx.menuPorLer) return menu(s, ctx, loja, listOf(TextosDaCasa.ainda(temAlgo = emAndamento != null || temGuardado(s, ctx)))).copy(aviso = null, antesDoMenu = true)
         val outro = emAndamento?.let { TextosDaCasa.outroAberto(emAndamento(ctx).singleOrNull()?.orderNumber) }
         val outraHora = TextosDaCasa.OUTRA_HORA.takeIf { falaDeOutraHora(dito, loja) }
         val promocao = TextosDaCasa.PROMOCAO.takeIf { emAndamento == null && palavras == EmPalavras.PEDIR && falaDePromocao(dito, loja) }
@@ -673,7 +675,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (escolha == 1) return aplicar(s, fazerPedido(s.pedido, ctx.habitual, loja).avisando(outro).avisando(outraHora).avisando(promocao).avisando(naoAnotei).let { if (ola == null) it else it.saudando(ola) }, ctx, loja, chegou = true)
             .let { r -> if (naoAnotei == null) r else r.copy(aviso = naoAnotei) }
         val ultimo = ctx.ultimo ?: return menu(s, ctx, loja, listOf(TextosDaCasa.SEM_ULTIMO))
-        return aplicar(s, repetirUltimo(ultimo.linhas, ultimo.perdidas, s.pedido, ctx.habitual, loja).avisando(outro), ctx, loja, chegou = true)
+        return aplicar(s, repetirUltimo(ultimo.linhas, ultimo.perdidas, s.pedido, ctx.habitual, loja, ultimo.observacao).avisando(outro), ctx, loja, chegou = true)
     }
 
     private fun abertosNoPix(ctx: OrderTurnContext) = emAndamento(ctx).filter { it.paymentMethod == PaymentMethod.PIX }

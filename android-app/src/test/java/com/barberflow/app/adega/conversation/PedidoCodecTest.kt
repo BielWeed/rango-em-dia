@@ -2,6 +2,7 @@ package com.barberflow.app.adega.conversation
 
 import com.barberflow.app.adega.conversation.sample.SampleRestaurante
 import com.barberflow.app.cardapio.Andamento
+import com.barberflow.app.cardapio.ComoVeio
 import com.barberflow.app.cardapio.EmConferencia
 import com.barberflow.app.cardapio.Mudanca
 import com.barberflow.app.cardapio.Parte
@@ -64,6 +65,7 @@ class PedidoCodecTest {
         val p = comUmaLinha(); val linha = p.montagem.carrinho.single()
         val k = EmConferencia(
             fila = listOf(linha), originais = listOf(linha, linha), repetindo = true, idadeAntes = false, atual = linha,
+            observacao = "sou alérgica a camarão",
             mudancas = listOf(
                 Mudanca.Preco("A", 1, 2), Mudanca.Saiu("B"), Mudanca.Acabou("C", listOf("x", "y")), Mudanca.SoMaior("D"), Mudanca.Refeita("E"), Mudanca.NaoDaParaTirar("F", "cebola"),
             ),
@@ -123,6 +125,19 @@ class PedidoCodecTest {
         assertEquals("meio pedido é pior que nenhum", OrderConversationState(orderKey = "nova"), OrderStateCodec.decode(quebrado) { "nova" })
     }
 
+    /** O recado do último pedido sobrevive à gravação, no meio da conferência e no resumo; conversa de antes dele abre sem os campos. */
+    @Test fun oRecadoTrazidoSobreviveEConversaAntigaAbre() {
+        val linha = comUmaLinha().montagem.carrinho.single()
+        val k = EmConferencia(fila = listOf(linha), originais = emptyList(), repetindo = true, idadeAntes = null, observacao = "sou alérgica a camarão")
+        val p = comUmaLinha().let { it.copy(observacao = "sou alérgica a camarão", observacaoTrazida = "sou alérgica a camarão", montagem = it.montagem.copy(conferencia = k)) }
+        assertEquals(p, volta(p))
+        val velho = PedidoCodec.encode(p).apply { remove("observacaoTrazida"); getJSONObject("montagem").getJSONObject("conferencia").remove("observacao") }
+        assertEquals(p.copy(observacaoTrazida = "", montagem = p.montagem.copy(conferencia = k.copy(observacao = ""))), PedidoCodec.decode(velho))
+        for (como in ComoVeio.entries) assertEquals(p.copy(comoVeio = como), volta(p.copy(comoVeio = como)))
+        assertEquals("o estado de antes do campo é o do último pedido", ComoVeio.DO_ULTIMO, PedidoCodec.decode(PedidoCodec.encode(p.copy(comoVeio = ComoVeio.DESTA_CONVERSA)).apply { remove("comoVeio") }).comoVeio)
+        val sem = PedidoCodec.encode(comUmaLinha()); assertEquals("de onde veio só é gravado quando muda", false, sem.has("comoVeio")); assertEquals("sem recado trazido, nada novo é gravado", false, sem.has("observacaoTrazida"))
+    }
+
     /** "10 vezes mesmo?" no meio da conversa: o número à espera sobrevive à gravação, e a conversa de antes dele continua abrindo. */
     /** A frase do começo sobrevive à gravação; conversa de antes dela abre sem o campo. */
     @Test fun aFraseDoComecoSobreviveEConversaAntigaAbre() {
@@ -151,5 +166,13 @@ class PedidoCodecTest {
             val j = PedidoCodec.encode(p).apply { getJSONObject("montagem").put("aConfirmar", org.json.JSONArray().put(ruim)) }
             assertTrue("$ruim", runCatching { PedidoCodec.decode(j) }.isFailure)
         }
+    }
+
+    /** A marca de quem veio de "Repetir o último" sobrevive à gravação. Conversa de antes dela lê a tela curta. */
+    @Test fun aMarcaDoRepetirSobreviveEConversaAntigaAbre() {
+        val p = comUmaLinha().copy(parte = Parte.IGUAL, veioDoRepetir = true)
+        assertEquals(p, volta(p)); assertEquals("só é gravada quando vale", false, PedidoCodec.encode(comUmaLinha()).has("veioDoRepetir"))
+        assertEquals(p.copy(veioDoRepetir = false), PedidoCodec.decode(PedidoCodec.encode(p).apply { remove("veioDoRepetir") }))
+        assertTrue(runCatching { PedidoCodec.decode(PedidoCodec.encode(p).put("veioDoRepetir", "sim")) }.isFailure)
     }
 }

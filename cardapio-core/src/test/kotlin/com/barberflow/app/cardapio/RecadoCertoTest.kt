@@ -330,7 +330,7 @@ class RecadoCertoTest {
             assertEquals(recado, outra.p.observacao)
         }
         val semSaude = marmitaPronta(); semSaude.p = semSaude.p.copy(observacao = "sem talher"); semSaude.repete(linhas)
-        assertEquals("", semSaude.p.observacao)
+        assertEquals("o que não fala de saúde também é dele", "sem talher", semSaude.p.observacao)
     }
 
     @Test fun respostaDeQuemNaoTemRecadoNaoViraObservacao() {
