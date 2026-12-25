@@ -92,12 +92,17 @@ private fun aindaVaiPagar(palavras: List<String>, i: Int): Boolean =
  * "A Maria paga na entrega", "o resto na entrega": quem escolheu Pix paga antes, e aqui alguém paga na porta. "Posso pagar na entrega?" é
  * pergunta, "pago no pix e me liga quando chegar" diz como ele paga, e em "metade da salada na entrega" a metade é da comida.
  */
-private fun alguemPagaNaPorta(palavras: List<String>): Boolean = palavras.indices.any { i ->
-    if (!ehNaPorta(palavras, i) && !ehComOEntregador(palavras, i)) return@any false
+private fun alguemPagaNaPorta(palavras: List<String>): Boolean {
+    val alguemPaga by lazy { "posso" !in palavras && "podemos" !in palavras && palavras.indices.any { aindaVaiPagar(palavras, it) } }
+    return palavras.indices.any { i -> comEleSePaga(palavras, i) { alguemPaga } }
+}
+
+private fun comEleSePaga(palavras: List<String>, i: Int, alguemPaga: () -> Boolean): Boolean {
+    if (!ehNaPorta(palavras, i) && !ehComOEntregador(palavras, i)) return false
     var j = i - 1
     while (j >= 0 && (palavras[j] in LIGA || palavras[j] == "e")) j--
     // "O resto eu dou na entrega", "a parte da Maria na entrega": perto basta. Na dúvida divide.
-    palavras.getOrNull(j) in PARTE_DA_CONTA || (1..3).any { palavras.getOrNull(i - it) in PARTE_DA_CONTA && !ehDaComida(palavras, i - it) } || ("posso" !in palavras && "podemos" !in palavras && palavras.indices.any { aindaVaiPagar(palavras, it) })
+    return palavras.getOrNull(j) in PARTE_DA_CONTA || (1..3).any { palavras.getOrNull(i - it) in PARTE_DA_CONTA && !ehDaComida(palavras, i - it) } || alguemPaga()
 }
 
 private fun claramenteNao(palavras: List<String>, i: Int): Boolean {
