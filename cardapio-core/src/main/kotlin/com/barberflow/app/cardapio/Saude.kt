@@ -161,3 +161,6 @@ fun contaOCostume(texto: String): Boolean {
         // "Camarão me ataca, não consigo respirar" é agora. "Se comer camarão não consigo respirar" é sempre.
         (seComer || "nao consig" !in limpo)
 }
+
+/** O mal do corpo contado como costume: "ovo me dá bolinhas na pele". É alergia dita de outro jeito, e a cozinha precisa ler. */
+fun reageSempre(texto: String): Boolean = contaOCostume(texto) && passouMal(texto)

@@ -81,6 +81,7 @@ import com.barberflow.app.cardapio.reexibir
 import com.barberflow.app.cardapio.querFalarComGente
 import com.barberflow.app.cardapio.repetirUltimo
 import com.barberflow.app.cardapio.passouMal
+import com.barberflow.app.cardapio.reageSempre
 import com.barberflow.app.cardapio.passouMalNaEspera
 import com.barberflow.app.cardapio.responder
 import com.barberflow.app.cardapio.semPendencia
@@ -1123,7 +1124,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     /** Chama a pessoa e guarda a afirmação no recado do pedido que ele monta, ou do que vai montar ([alergiaNoPedido]). */
     private fun alergia(s: OrderConversationState, escrito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
-        val fala = falaDeSaude(escrito, loja)
+        val fala = falaDeSaude(escrito, loja); val dito = normalizeCommand(escrito); val cardapio = loja.casa.cardapio
+        // "Quero mais uma marmita, ovo me dá bolinhas na pele": contada só pelo que faz e com uma ordem junto, a casa resolve.
+        if (s.step == OrderStep.PEDIDO && !ALERGIA_DITA.containsMatchIn(dito) && !falaDeRestricao(dito, cardapio) && daUmaOrdem(s.pedido, escrito, cardapio)) return pessoaSemAnotar(s, escrito, fala)
         val (pedido, avisos) = alergiaNoPedido(s, escrito, loja, semPedidoNaCasa = emAndamento(ctx).isEmpty()) ?: return pessoa(s, fala)
         return pessoa(s.copy(pedido = pedido, alergiaEm = loja.agora.toEpochMilli()), (avisos + fala).joinToString("\n\n"))
     }
@@ -2288,7 +2291,8 @@ private fun perguntaDeSaude(escrito: String, dito: String): Boolean = !AFIRMA_DE
 
 /**
  * Alergia e restrição alimentar. [normalizado] já vem sem acento. Vale em qualquer passo, inclusive no meio do endereço e da observação
- * (§5.5). Alergia, intolerância e celíaco não têm exceção; glúten e lactose podem ser o nome de um prato de [cardapio].
+ * (§5.5). Alergia, intolerância e celíaco não têm exceção; glúten e lactose podem ser o nome de um prato de [cardapio]. "Ovo me dá bolinhas na
+ * pele" também é alergia, e vai para o papel como as outras.
  */
 internal fun falaDeAlergia(normalizado: String, cardapio: CardapioDaCasa? = null): Boolean =
-    ALERGIA_DITA.containsMatchIn(normalizado) || falaDeRestricao(normalizado, cardapio)
+    ALERGIA_DITA.containsMatchIn(normalizado) || falaDeRestricao(normalizado, cardapio) || reageSempre(normalizado)

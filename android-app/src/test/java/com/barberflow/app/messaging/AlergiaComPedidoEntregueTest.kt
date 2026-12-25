@@ -114,6 +114,14 @@ class AlergiaComPedidoEntregueTest : OwnerNoticeHarness() {
         }
     }
 
+    /** "Ovo me dá bolinhas na pele" é alergia contada pelo que faz: fica no pedido, soma o que vem depois e resiste ao "cancelar". */
+    @Test fun `a reaction told as a habit is kept like any allergy`() = runBlocking {
+        val conversa = montando(Parte.MONTANDO, entregue = false); val obs = "ovo me dá bolinhas na pele e leite também"
+        assertEquals(TextosDaCasa.ALERGIA, diz(conversa, "ovo me dá bolinhas na pele")); diz(conversa, "e leite também", depois = 20_000L); assertEquals(obs, estado(conversa).pedido.observacao)
+        diz(conversa, "0"); diz(conversa, "cancelar"); assertEquals(0, estado(conversa).pedido.montagem.carrinho.size); assertEquals(obs, estado(conversa).pedido.observacao)
+        diz(conversa, "1"); diz(conversa, "1"); segue(conversa, Parte.RESUMO); assertTrue(fake.sent.last().second, obs in fake.sent.last().second)
+    }
+
     // ---- "Passei mal" montando o pedido
 
     @Test fun `being sick while building an order reads only the emergency number in every step`() = runBlocking {
