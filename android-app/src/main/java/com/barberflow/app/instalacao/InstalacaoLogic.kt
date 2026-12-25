@@ -8,6 +8,7 @@ import com.barberflow.app.adega.ui.UNREGISTERED_STORE_WARNING
 import com.barberflow.app.data.ConversationSessionEntity
 import com.barberflow.app.data.MessagingBindingEntity
 import com.barberflow.app.diagnostics.DiagnosticOutboxCounts
+import com.barberflow.app.messaging.RobotAlertsState
 import com.barberflow.app.messaging.RobotStatus
 import com.barberflow.app.messaging.UNSUPPORTED_ANDROID_ROBOT_MESSAGE
 import com.barberflow.app.messaging.conversationAttention
@@ -73,7 +74,8 @@ data class ConversationCounts(
  * Regras:
  * - `robot == null` -> sempre "Conferindo…", nunca "Tudo certo".
  * - "Tudo certo" exige: `robot.isActive`, diagnóstico carregado sem erro, `outbox.uncertain == 0`,
- *   `outbox.unknown == 0` e `batteryRestricted == false`.
+ *   `outbox.unknown == 0`, `batteryRestricted == false`, nada faltando na casa e os avisos do celular ligados
+ *   (robô respondendo com pedido que não toca não é "Tudo certo").
  * - `outbox.failed`, `pending`, `sent` e `cancelled` (inclusive falhas antigas do simulador) NÃO geram alerta.
  */
 fun summarizeInstallation(
@@ -261,10 +263,25 @@ fun summarizeInstallation(
         )
     }
 
+    // Por último: o robô atende e a casa vende, mas quem recebe o pedido pode não ficar sabendo. O botão que religa mora em Funcionamento.
+    val avisosDesligados = when (val avisos = robot.effectiveAlertsState) {
+        RobotAlertsState.Enabled -> null
+        RobotAlertsState.StopAlertsOff -> "Pedido novo não toca neste celular: os avisos estão desligados."
+        is RobotAlertsState.ChannelsOff -> blockedAlertsText(avisos.channelNames)
+    }
+    if (avisosDesligados != null) {
+        return InstallSummary(
+            status = InstallStatus.ATTENTION,
+            title = "Atenção",
+            detail = avisosDesligados,
+            actionDestination = Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO),
+        )
+    }
+
     return InstallSummary(
         status = InstallStatus.OK,
         title = "Tudo certo",
-        detail = "Robô ativo no WhatsApp e aparelho sem alertas.",
+        detail = "Robô ativo no WhatsApp e avisos ligados.",
         actionDestination = Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO),
     )
 }

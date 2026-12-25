@@ -54,7 +54,7 @@ class RobotSimulatorTest {
         assertTrue(p.fala, p.fala.startsWith("*Confira seu pedido*\n1x Marmita M: ")); assertTrue(p.fala, p.fala.contains("*Total: R$ 27,00, com a entrega de "))
         p.diz("Confirmar")
         assertEquals(
-            "*Recebemos seu pedido #1.*\nA casa vai conferir e avisar por aqui.\n\n*Chave Pix*\npix@cantinadavila.exemplo\nCantina da Vila, R$ 27,00\nMande o comprovante nesta conversa.\n\nNÃO É DOCUMENTO FISCAL",
+            "*Recebemos seu pedido #1.*\nA casa vai conferir e avisar por aqui.\n\n*Chave Pix*\npix@cantinadavila.exemplo\nPara copiar só a chave, mande *chave*.\nCantina da Vila, R$ 27,00\nMande o comprovante nesta conversa.\n\nNÃO É DOCUMENTO FISCAL",
             p.fala.replace(Regex("Previsão: entre 12h[0-9]* e 13h[0-9]*\\.\n"), ""),
         )
         assertTrue(p.fala, "\nPrevisão: entre 12h" in p.fala)
@@ -65,7 +65,7 @@ class RobotSimulatorTest {
         val p = papo().diz("oi", "Ana", "Marmita", "M,", "Frango", "1 2 4", "Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Pix", "Confirmar")
         p.respostas = 0
         assertEquals("Olá, Ana!\n1 Fazer pedido\n2 Repetir o último\n3 Meu pedido\n4 Falar com a casa\n5 Apagar meus dados", p.diz("boa noite").fala)
-        p.diz("Fazer pedido"); assertTrue(p.fala, p.fala.startsWith("Você já tem o pedido #1 em andamento. Este será outro pedido, separado.\n\n*O que vai ser hoje?*"))
+        p.diz("Fazer pedido"); assertTrue(p.fala, p.fala.startsWith("Você já tem o pedido #1 em andamento. Este será outro pedido, separado. Para acrescentar algo no #1, mande *falar com a casa*.\n\n*O que vai ser hoje?*"))
         p.diz("Marmita", "G,", "1 2", "1", "Fechar")
         assertTrue(p.fala, p.fala.startsWith("*Igual à última vez?*\nEntregar: Rua das Flores, 120, Centro, R$ 5,00\nPagar: Pix\n"))
         p.diz("Sim", "Confirmar"); assertTrue(p.fala, p.fala.startsWith("*Recebemos seu pedido #2.*"))
@@ -134,14 +134,14 @@ class RobotSimulatorTest {
         runBlocking { p.robo.sendLocation() }; assertTrue(p.fala, p.fala.startsWith("Recebi sua localização.") && p.fala.contains("qual tamanho?*"))
         p.diz("M,", "Frango", "1", "Fechar", "Entregar", "Centro"); assertEquals("*Qual é o número e um ponto de referência?*\nOu mande *voltar*.", p.fala)
         p.diz("120", "Está certo", "Pix", "Confirmar"); runBlocking { p.robo.sendPhoto() }
-        assertEquals("Recebi sua imagem. A casa vai conferir o Pix no banco antes de liberar o pedido #1.", p.fala)
+        assertEquals("Recebi sua imagem e avisei a casa. Quem confere o Pix do pedido #1 é ela.", p.fala)
     }
 
     @Test fun meuPedidoEApagarDados() {
         val p = papo().diz("oi", "Ana", "Marmita", "M,", "Frango", "1", "Fechar", "Retirar", "Cartão", "Confirmar", "oi", "Meu pedido")
         assertTrue(p.fala, Regex("\\*Pedido #1\\*\nRecebido\\. A casa vai conferir\\.\nPrevisão: entre \\d+h\\d* e \\d+h\\d*\\.\nTotal: R\\$ 22,00, cartão\n\n1 Fazer pedido.*", RegexOption.DOT_MATCHES_ALL).matches(p.fala))
         assertTrue(p.diz("Apagar").fala.startsWith("*Apagar seus dados?*")); p.diz("Não"); assertTrue(p.fala, p.fala.startsWith("Pronto, não apaguei nada."))
-        p.diz("Apagar", "Sim"); assertTrue(p.fala, p.fala.contains("apagados")); assertTrue("quem tem pedido na cozinha sabe como falar dele: ${p.fala}", p.fala.contains("segue normalmente. Para falar dele, mande *falar com a casa*.")); assertTrue(p.diz("oi").fala.endsWith("*Qual é o seu nome?*"))
+        p.diz("Apagar", "Sim"); assertTrue(p.fala, p.fala.startsWith("Apagamos seu nome, telefone e endereço do cadastro desta conversa.")); assertTrue("quem tem pedido na cozinha sabe como falar dele: ${p.fala}", p.fala.contains("segue normalmente. Seus dados saem dele quando terminar. Para falar dele, mande *falar com a casa*.")); assertTrue(p.diz("oi").fala.endsWith("*Qual é o seu nome?*"))
     }
 
     @Test fun segundoPedidoIgualNuncaSePerde() {

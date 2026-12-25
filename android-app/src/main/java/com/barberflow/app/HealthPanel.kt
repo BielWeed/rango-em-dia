@@ -30,6 +30,7 @@ import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.RobotDiary
 import com.barberflow.app.messaging.RobotWatchState
 import com.barberflow.app.messaging.UNSUPPORTED_ANDROID_ROBOT_MESSAGE
+import com.barberflow.app.ui.theme.BarberColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -131,7 +132,7 @@ fun HealthPanel(
             if (report.outbox.uncertain > 0 || dismissedWarnings.isNotEmpty()) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    colors = CardDefaults.cardColors(containerColor = BarberColors.WaitingCard),
                 ) {
                     Column(
                         modifier = Modifier
@@ -142,14 +143,14 @@ fun HealthPanel(
                         if (report.outbox.uncertain > 0) {
                             Text(
                                 text = "Confira as conversas com resultado incerto. Elas não serão repetidas automaticamente.",
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = BarberColors.WaitingTitle,
                             )
                         }
                         dismissedWarnings.forEach { warning ->
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     text = warning.message,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    color = BarberColors.WaitingTitle,
                                 )
                                 val warningTime = formatRobotDiagnosticTime(
                                     nowEpochMs = diagnosticNowMs,
@@ -160,7 +161,7 @@ fun HealthPanel(
                                     Text(
                                         text = warningTime,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        color = BarberColors.WaitingTitle,
                                     )
                                 }
                             }

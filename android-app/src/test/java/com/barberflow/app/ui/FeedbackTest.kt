@@ -488,4 +488,10 @@ class FeedbackTest {
             restoreFeedback(base, vista(ActivationProblem.TRIAL_EXPIRED, doubt = true)),
         )
     }
+
+    @Test
+    fun `restored pix key is named so the owner can check it`() {
+        assertEquals("A chave Pix voltou a ser 34 99999-0000. Confira em Casa se ainda é a sua.", com.barberflow.app.avisoDaChaveRestaurada("+5534999990000"))
+        for (semChave in listOf(null, "", " ")) assertEquals(null, com.barberflow.app.avisoDaChaveRestaurada(semChave))
+    }
 }

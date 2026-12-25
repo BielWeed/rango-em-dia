@@ -235,10 +235,11 @@ class DadosDanificadosTelaTest {
         assentar()
     }
 
-    private fun copiaBoa(): ByteArray = runBlocking {
+    private fun copiaBoa(pix: String = ""): ByteArray = runBlocking {
         val origem = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         origem.dao().saveSettings(BotSettingsEntity())
         seedAdegaCatalog(origem)
+        origem.store().upsertSettings(requireNotNull(origem.store().settings()).copy(pixKey = pix))
         origem.dao().saveClient(ClientEntity("da-copia", "Carlos Mendes", "(34) 99111-2222"))
         val saida = ByteArrayOutputStream()
         LocalDataTransfer(origem).exportToStream(saida, context)
@@ -568,6 +569,27 @@ class DadosDanificadosTelaTest {
         tela.mostra("Pedidos")
 
         assertEquals("reabre uma vez, já sem a marca", listOf(false), reaberturas)
+    }
+
+    /** Quem trocou de conta depois da cópia receberia os próximos Pix na antiga, sem nada na tela dizendo que a chave voltou. */
+    @Test fun `copia restaurada depois do dano mostra a chave Pix que voltou, uma vez`() {
+        val (_, tela) = appInteiroComDano()
+        tela.escolherArquivo(copiaBoa(pix = "+5534999990000"))
+        tela.mostra("A chave Pix voltou a ser 34 99999-0000. Confira em Casa se ainda é a sua.")
+        destruirTela()
+        montar { OperationalApp(abrir()) }.mostra("Pedidos")
+        assertFalse("${textos()}", textos().any { "A chave Pix voltou" in it })
+    }
+
+    /** O dano com o app aberto encerra o processo ao sair: o aviso espera no aparelho. Quem começa do zero não tem chave a conferir. */
+    @Test fun `aviso da chave restaurada espera o app reabrir e nao aparece para quem comeca do zero`() {
+        ChaveRestaurada.lembrar(context); semear()
+        val db = abrir(); runBlocking { db.store().upsertSettings(requireNotNull(db.store().settings()).copy(pixKey = "casa@exemplo.com")) }
+        montar { OperationalApp(db) }.mostra("A chave Pix voltou a ser casa@exemplo.com. Confira em Casa se ainda é a sua.")
+        runBlocking { db.store().upsertSettings(requireNotNull(db.store().settings()).copy(pixKey = "")) }
+        ChaveRestaurada.lembrar(context); assertNull(runBlocking { ChaveRestaurada.aviso(context, db) })
+        runBlocking { db.store().upsertSettings(requireNotNull(db.store().settings()).copy(pixKey = "casa@exemplo.com")) }
+        assertNull("já foi dado", runBlocking { ChaveRestaurada.aviso(context, db) })
     }
 
     @Test fun `dano achado ao abrir o app nao precisa reabrir e a lista acompanha o que se grava`() {

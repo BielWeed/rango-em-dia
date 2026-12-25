@@ -50,6 +50,8 @@ internal fun ConfirmacaoPilula(
     ocupado: Boolean,
     onConfirmar: () -> Unit,
     onCancelar: () -> Unit,
+    /** Falso enquanto a [mensagem] ainda não está completa: dá para cancelar, não para confirmar. */
+    podeConfirmar: Boolean = true,
 ) {
     val cores = MaterialTheme.colorScheme
     val empilha = LocalDensity.current.fontScale >= ESCALA_BOTOES_EMPILHADOS
@@ -84,7 +86,7 @@ internal fun ConfirmacaoPilula(
                 val acao: @Composable (Modifier) -> Unit = { modificador ->
                     Pilula(
                         rotulo = confirmar,
-                        habilitado = !ocupado,
+                        habilitado = !ocupado && podeConfirmar,
                         modificador = modificador,
                         onClick = onConfirmar,
                         fundo = if (destrutiva) cores.error else cores.primary,

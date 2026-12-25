@@ -197,6 +197,35 @@ internal fun InstalacaoCard(
     }
 }
 
+// "Falta fazer" é sempre âmbar, nunca a cor da marca: ela é verde, e verde aqui quer dizer que está tudo certo.
+@Composable
+internal fun fundoDoResumo(status: InstallStatus): Color = when (status) {
+    InstallStatus.OK -> MaterialTheme.colorScheme.tertiaryContainer
+    InstallStatus.ATTENTION -> BarberColors.WaitingCard
+    InstallStatus.CHECKING -> MaterialTheme.colorScheme.surface
+}
+
+@Composable
+internal fun seloDoResumo(status: InstallStatus): Color = when (status) {
+    InstallStatus.OK -> BarberColors.Ok
+    InstallStatus.ATTENTION -> BarberColors.WaitingDot
+    InstallStatus.CHECKING -> MaterialTheme.colorScheme.surfaceVariant
+}
+
+@Composable
+internal fun tituloDoResumo(status: InstallStatus): Color = when (status) {
+    InstallStatus.OK -> MaterialTheme.colorScheme.onTertiaryContainer
+    InstallStatus.ATTENTION -> BarberColors.WaitingTitle
+    InstallStatus.CHECKING -> MaterialTheme.colorScheme.onSurface
+}
+
+@Composable
+internal fun circuloDoChecklist(state: CheckState): Color = when (state) {
+    CheckState.OK -> BarberColors.Ok
+    CheckState.PENDING -> BarberColors.WaitingDot
+    CheckState.CHECKING -> MaterialTheme.colorScheme.surfaceVariant
+}
+
 /**
  * Cartão-resumo do topo da Instalação: mostra o motivo do alerta e, quando há destino
  * ([InstallSummary.actionDestination]), o toque leva direto à tela que resolve.
@@ -207,21 +236,13 @@ internal fun InstalacaoSummaryCard(
     onAction: (Destination) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val containerColor = when (summary.status) {
-        InstallStatus.OK -> MaterialTheme.colorScheme.tertiaryContainer
-        InstallStatus.ATTENTION -> MaterialTheme.colorScheme.primaryContainer
-        InstallStatus.CHECKING -> MaterialTheme.colorScheme.surface
-    }
+    val containerColor = fundoDoResumo(summary.status)
     val borderColor = when (summary.status) {
         InstallStatus.OK -> BarberColors.Ok.copy(alpha = 0.25f)
-        InstallStatus.ATTENTION -> MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+        InstallStatus.ATTENTION -> BarberColors.WaitingBorder
         InstallStatus.CHECKING -> MaterialTheme.colorScheme.outlineVariant
     }
-    val badgeColor = when (summary.status) {
-        InstallStatus.OK -> BarberColors.Ok
-        InstallStatus.ATTENTION -> MaterialTheme.colorScheme.primary
-        InstallStatus.CHECKING -> MaterialTheme.colorScheme.surfaceVariant
-    }
+    val badgeColor = seloDoResumo(summary.status)
     val icon = when (summary.status) {
         InstallStatus.OK -> Icons.Rounded.Check
         InstallStatus.ATTENTION -> Icons.Outlined.PriorityHigh
@@ -232,11 +253,7 @@ internal fun InstalacaoSummaryCard(
         InstallStatus.ATTENTION -> MaterialTheme.colorScheme.onPrimary
         InstallStatus.CHECKING -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val titleColor = when (summary.status) {
-        InstallStatus.OK -> MaterialTheme.colorScheme.onTertiaryContainer
-        InstallStatus.ATTENTION -> MaterialTheme.colorScheme.onPrimaryContainer
-        InstallStatus.CHECKING -> MaterialTheme.colorScheme.onSurface
-    }
+    val titleColor = tituloDoResumo(summary.status)
     val detailColor = when (summary.status) {
         InstallStatus.CHECKING -> MaterialTheme.colorScheme.onSurfaceVariant
         InstallStatus.OK, InstallStatus.ATTENTION -> MaterialTheme.colorScheme.onSurface
@@ -322,11 +339,7 @@ internal fun ChecklistItemRow(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val circleColor = when (item.state) {
-        CheckState.OK -> BarberColors.Ok
-        CheckState.PENDING -> MaterialTheme.colorScheme.primary
-        CheckState.CHECKING -> MaterialTheme.colorScheme.surfaceVariant
-    }
+    val circleColor = circuloDoChecklist(item.state)
     val icon = when (item.state) {
         CheckState.OK -> Icons.Rounded.Check
         CheckState.PENDING -> Icons.Outlined.PriorityHigh
@@ -487,7 +500,7 @@ internal fun RobotToggleRow(
                             Text(
                                 text = state.subtitle,
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = BarberColors.WaitingTitle,
                             )
                         }
                     } else {
@@ -495,7 +508,7 @@ internal fun RobotToggleRow(
                             text = state.subtitle,
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
                             color = if (fixDestination != null) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
+                                BarberColors.WaitingTitle
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },

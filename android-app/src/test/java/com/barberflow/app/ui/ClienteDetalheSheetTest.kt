@@ -460,6 +460,98 @@ class ClienteDetalheSheetTest : ClientesSheetHarness() {
         assertEquals("a outra segue com o Marcos", marcos.id, binding(b.conversationId)?.clientId)
     }
 
+    // ---- Os pedidos seguem a pessoa ----------------------------------------------------------------------------------------
+
+    private val joao = cliente("João", source = "whatsapp")
+    private fun pelaConversa(de: com.barberflow.app.data.ClientEntity, conversa: MessagingBindingEntity, status: String = "DELIVERED", nome: String = de.name) =
+        pedidoDe(de.id, "08:30", "2026-12-20", status).copy(conversationId = conversa.conversationId, customerNameSnapshot = nome)
+    private fun abrirEscolha(nome: String, alvo: String) { abrir(nome); clicar("Corrigir"); clicar("É outro cliente"); clicar(alvo) }
+    private fun donos() = runBlocking { pedidosNoBanco.map { db.orders().order(it.id)?.clientId } }
+
+    @Test
+    fun `outro cliente says how many orders go along, with both names, before confirming`() {
+        val a = conversa("j1", "João", joao)
+        semear(listOf(joao, bruno), listOf(a), pedidos = listOf(pelaConversa(joao, a), pelaConversa(joao, a, "ACCEPTED")))
+        abrirEscolha("João", "Bruno Lima"); val frase = "Os 2 pedidos de João nesta conversa passam para Bruno Lima."
+        esperar("a folha diz o que vai junto") { frase in texts() }; assertEquals("só dizer não muda", listOf(joao.id, joao.id), donos())
+        clicar("Confirmar"); esperar("os pedidos foram") { donos() == listOf(bruno.id, bruno.id) }; esperar("a folha fechou") { !aberta }
+    }
+
+    @Test
+    fun `one order is told in the singular and an order that arrives meanwhile asks to look again`() {
+        val a = conversa("j1", "João", joao); semear(listOf(joao, bruno), listOf(a), pedidos = listOf(pelaConversa(joao, a)))
+        abrirEscolha("João", "Bruno Lima"); esperar("singular") { "O pedido de João nesta conversa passa para Bruno Lima." in texts() }
+        semear(pedidos = listOf(pelaConversa(joao, a, "NEW"))); clicar("Confirmar")
+        esperar("pede para conferir") { "Os pedidos desta conversa mudaram agora. Confira e confirme de novo." in texts() }
+        assertTrue(aberta); assertEquals(listOf(joao.id, joao.id), donos()); assertEquals(joao.id, binding(a.conversationId)?.clientId)
+        esperar("com o número novo") { "Os 2 pedidos de João nesta conversa passam para Bruno Lima." in texts() }
+        clicar("Confirmar"); esperar("os pedidos foram") { donos() == listOf(bruno.id, bruno.id) }
+    }
+
+    @Test
+    fun `orders of a client of the house are told to stay, and without orders nothing is said`() {
+        val a = conversa("m1", "Marcos", marcos); val b = conversa("f1", "Felipe Ramos", felipe)
+        semear(listOf(marcos, andre, felipe), listOf(a, b), pedidos = listOf(pelaConversa(marcos, a), pelaConversa(marcos, a, "ACCEPTED")))
+        abrirEscolha("Marcos Silva", "André Souza")
+        esperar("diz que ficam") { "Os 2 pedidos feitos por esta conversa continuam com Marcos Silva, inclusive 1 em andamento." in texts() }
+        clicar("Confirmar"); esperar("a conversa foi") { binding(a.conversationId)?.clientId == andre.id }; assertEquals(listOf(marcos.id, marcos.id), donos())
+        esperar("a folha fechou") { !aberta }
+        abrirEscolha("Felipe Ramos", "Marcos Silva"); esperar("carregou") { !desligado("Confirmar") }; repeat(6) { Thread.sleep(25); settle() }
+        assertTrue("sem pedido, como sempre", texts().none { "pedido" in it.lowercase() })
+    }
+
+    @Test
+    fun `picking the record the orders came from says they go back`() {
+        val a = conversa("j1", "João", joao); semear(listOf(joao, bruno), listOf(a), pedidos = listOf(pelaConversa(joao, a)))
+        runBlocking { assertTrue(acoes.religarELimpar(a.conversationId, bruno.id, agora)) }; recarregarConversas()
+        abrirEscolha("Bruno Lima", "João"); esperar("volta") { "O pedido de João nesta conversa volta para João." in texts() }
+        clicar("Confirmar"); esperar("voltou") { donos() == listOf(joao.id) }
+    }
+
+    private val proximaMensagem = "Na próxima mensagem, o robô pergunta o nome dessa pessoa e cria um cadastro novo para ela."
+    private fun abrirSeparar(nome: String) { abrir(nome); clicar("Corrigir"); clicar("Separar de $nome") }
+
+    /** João pediu, e a conversa dele foi ligada ao Bruno. */
+    private fun joaoLigadoAoBruno(vararg status: String): MessagingBindingEntity {
+        val a = conversa("j1", "João", joao); semear(listOf(joao, bruno), listOf(a), pedidos = status.map { pelaConversa(joao, a, it) })
+        runBlocking { assertTrue(acoes.religarELimpar(a.conversationId, bruno.id, agora)) }; recarregarConversas(); return a
+    }
+
+    @Test
+    fun `separar without exchanged orders says the orders stay`() {
+        val a = conversa("m1", "Marcos", marcos); semear(listOf(marcos), listOf(a), pedidos = listOf(pelaConversa(marcos, a)))
+        abrirSeparar("Marcos Silva"); mostra("Os pedidos continuam no cadastro Marcos Silva. $proximaMensagem")
+        clicar("Separar"); esperar("separou") { binding(a.conversationId)?.clientId == null }; assertEquals(listOf(marcos.id), donos())
+    }
+
+    @Test
+    fun `separar says who gets the orders back and who keeps the others`() {
+        val a = joaoLigadoAoBruno("DELIVERED", "ACCEPTED"); semear(pedidos = listOf(pedidoDe(bruno.id, "10:00", "2026-12-03"), pedidoDe(bruno.id, "11:00", "2026-12-04")))
+        abrirSeparar("Bruno Lima"); esperar("a frase") { "Os 2 pedidos de João voltam para João. Os outros continuam com Bruno Lima. $proximaMensagem" in texts() }
+        clicar("Separar"); esperar("separou") { binding(a.conversationId)?.clientId == null }; assertEquals(listOf(joao.id, joao.id, bruno.id, bruno.id), donos())
+    }
+
+    @Test
+    fun `separar without others says only the first sentence, in the singular`() {
+        joaoLigadoAoBruno("DELIVERED"); abrirSeparar("Bruno Lima"); esperar("a frase") { "O pedido de João volta para João. $proximaMensagem" in texts() }
+    }
+
+    @Test
+    fun `separar says the orders stay when the record they came from is gone`() {
+        joaoLigadoAoBruno("DELIVERED", "DELIVERED"); runBlocking { acoes.removerCliente(joao.id, agora) }; clientesNoBanco.remove(joao)
+        abrirSeparar("Bruno Lima"); esperar("a frase") { "Os 2 pedidos de João continuam com Bruno Lima, porque o cadastro de onde vieram não existe mais. $proximaMensagem" in texts() }
+        clicar("Separar"); esperar("a folha fechou") { !aberta }; assertEquals(listOf(bruno.id, bruno.id), donos())
+    }
+
+    @Test
+    fun `separar asks to look again when the orders changed meanwhile`() {
+        val a = joaoLigadoAoBruno("DELIVERED"); abrirSeparar("Bruno Lima"); esperar("a frase") { "O pedido de João volta para João. $proximaMensagem" in texts() }
+        semear(pedidos = listOf(pelaConversa(bruno, a, "NEW"))); clicar("Separar"); esperar("pede para olhar") { "Os pedidos desta conversa mudaram agora. Confira e confirme de novo." in texts() }
+        assertTrue(aberta); assertEquals(bruno.id, binding(a.conversationId)?.clientId); assertEquals(listOf(bruno.id, bruno.id), donos())
+        clicar("Separar de Bruno Lima"); esperar("a frase nova") { "O pedido de João volta para João. O outro continua com Bruno Lima. $proximaMensagem" in texts() }
+        clicar("Separar"); esperar("separou") { binding(a.conversationId)?.clientId == null }; assertEquals(listOf(joao.id, bruno.id), donos())
+    }
+
     @Test
     fun `outro cliente lists the other clients in pt-BR alphabetical order`() {
         // Era o teste "Trocar cliente na Conversas ordena em pt-BR": o seletor de Corrigir usa a mesma ordem da lista.

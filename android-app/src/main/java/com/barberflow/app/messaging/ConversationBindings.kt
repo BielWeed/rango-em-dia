@@ -22,6 +22,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import com.barberflow.app.adega.conversation.RoomOrderSessionStore
+import com.barberflow.app.adega.data.PedidosAoSeparar
+import com.barberflow.app.adega.data.devolverPedidosAoSeparar
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.data.DataMaintenanceLock
 
@@ -572,18 +574,23 @@ class ConversationBindings(
         db.menus().delete(id)
         true
     }
-    /** Unlinks this conversation and leaves it active so the next message creates a fresh customer record. */
-    suspend fun separate(id: String, now: Long = System.currentTimeMillis()): Boolean {
-        val cancelled = separateInTransaction(id, now) ?: return false
+    /**
+     * Unlinks this conversation and leaves it active so the next message creates a fresh customer record. Os pedidos que tinham vindo de
+     * outro cadastro por ela voltam para ele ([devolverPedidosAoSeparar]); se já não são os da [vista], lança e nada muda.
+     */
+    suspend fun separate(id: String, now: Long = System.currentTimeMillis()): Boolean = separate(id, now, null)
+    internal suspend fun separate(id: String, now: Long, vista: PedidosAoSeparar?): Boolean {
+        val cancelled = separateInTransaction(id, now, vista) ?: return false
         onLeftWaiting(id)
         notifyCancelledConfirmations(cancelled.clientId, cancelled.confirmations)
         return true
     }
-    private suspend fun separateInTransaction(id: String, now: Long): CancelledConfirmations? = db.withTransaction {
+    private suspend fun separateInTransaction(id: String, now: Long, vista: PedidosAoSeparar?): CancelledConfirmations? = db.withTransaction {
         require(now >= 0)
         val current = get(id) ?: return@withTransaction null
         if (current.blocked) return@withTransaction null
         val dao = db.dao()
+        devolverPedidosAoSeparar(db, id, vista, now)
         val pendingConfirmations = dao.pendingConfirmations(id)
         val clientId = current.clientId ?: dao.conversation(id)?.clientId
         dao.cancelPendingOutbox(id)

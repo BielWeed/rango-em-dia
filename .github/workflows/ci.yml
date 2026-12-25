@@ -213,11 +213,16 @@ jobs:
           test ! -f gradlew || chmod +x gradlew
           test ! -f android-app/gradlew || chmod +x android-app/gradlew
       - name: Other modules tests, contract tests, lint, and debug APK
+        env:
+          # A analise dos testes estourou os 2 GB do gradle.properties (25/12/2026). So aqui sao 4: no computador ficam os 2.
+          GRADLE_OPTS: '"-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8"'
         run: |
           # Memoria do runner e os 3 processos que mais usam RAM, a cada minuto (sem JVM extra).
           ./scripts/memoria-ci.sh &
           TEST_SOMENTE=outros ./scripts/test.sh
           ./scripts/lint.sh
+          # Quem analisa e o processo de fundo do gradle, nao o que o chama: sem os 4 GB nele, o passo falha aqui e diz por que.
+          ps -eo args= | grep '[G]radleDaemon' | grep -q -- '-Xmx4g' || { echo "o gradle nao recebeu os 4 GB"; exit 1; }
           ./scripts/build.sh
       # O APK nao sobe: repositorio publico, e publicar o aplicativo e decisao do Gabriel.
       - name: Upload reports

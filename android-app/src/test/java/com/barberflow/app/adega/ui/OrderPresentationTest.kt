@@ -188,6 +188,22 @@ class OrderPresentationTest {
         assertEquals("R$ 89,90", card.totalText)
     }
 
+    /** Pastel e esfirra de carne, com uma pergunta de sim ou não, do jeito que ficam gravados. */
+    @Test
+    fun `card and sheet tell the repeated name by its category and the bare answer by its question`() {
+        val base = pngOrder24(); val now = epochMs(thursday, 21, 40)
+        fun item(id: String, categoria: String, pergunta: Boolean) = base.items[1].copy(
+            id = id, productNameSnapshot = "Carne", variantLabelSnapshot = if (pergunta) "Sim." else "",
+            detailsJson = """{"itemId":"$id","cardapioId":"c","escolhas":{"porEtapa":{},"sem":[]},"quantidade":1,"unidadeCents":1400,"nome":"Carne","categoria":"$categoria","alcool":false,"temEtapas":$pergunta,"detalhes":[""" +
+                (if (pergunta) """{"etapaId":"t","etapa":"Quer talher?","jeito":"LISTA","opcoes":[{"id":"s","nome":"Sim"}]}""" else "") + """],"retiraveis":[]}""",
+        )
+        val o = base.copy(items = listOf(item("a", "Pastéis", pergunta = true), item("b", "Esfirras", pergunta = false)))
+        assertEquals(listOf("1× Carne (Pastéis) · Quer talher: sim.", "1× Carne (Esfirras)"), orderCardModel(o, now, zone).itemLines)
+        val folha = orderSheetModel(o, now, zone)
+        assertEquals(listOf("1× Carne (Pastéis)", "1× Carne (Esfirras)"), folha.lines.take(2).map { it.first })
+        assertEquals(listOf(listOf("Quer talher: sim"), emptyList()), folha.details.map { d -> d.map { it.texto } })
+    }
+
     @Test
     fun `elapsed minutes disappear after 59 minutes`() {
         val order = pngOrder24(createdAt = epochMs(thursday, 21, 38))
@@ -298,6 +314,21 @@ class OrderPresentationTest {
     }
 
     @Test
+    fun `cancelling reminds the house of who already has the order`() {
+        val pedido = pngOrder24().order
+        fun avisar(status: OrderStatus, cozinha: Boolean, recebimento: Recebimento = Recebimento.ENTREGA) =
+            quemAvisarDoCancelamento(pedido.copy(status = status, recebimento = recebimento), mandaParaCozinha = cozinha)
+        assertEquals("Avise a cozinha.", avisar(OrderStatus.ACCEPTED, cozinha = true))
+        assertEquals("Avise a cozinha.", avisar(OrderStatus.ACCEPTED, cozinha = true, Recebimento.RETIRADA))
+        assertNull("a casa não manda para a cozinha", avisar(OrderStatus.ACCEPTED, cozinha = false))
+        for (cozinha in listOf(true, false)) {
+            assertEquals("Avise o entregador.", avisar(OrderStatus.OUT_FOR_DELIVERY, cozinha))
+            assertNull("pronto no balcão: ninguém saiu com ele", avisar(OrderStatus.OUT_FOR_DELIVERY, cozinha, Recebimento.RETIRADA))
+            assertNull("ninguém começou", avisar(OrderStatus.NEW, cozinha))
+        }
+    }
+
+    @Test
     fun `pickup never talks about delivery`() {
         val base = pngOrder24()
         fun pickup(status: OrderStatus, pay: PaymentMethod = PaymentMethod.CASH) = base.copy(order = base.order.copy(
@@ -393,6 +424,23 @@ class OrderPresentationTest {
         assertEquals("Pix — CONFERIR NO BANCO ANTES DE SAIR", sheet.paymentLine)
     }
 
+    /** A folha diz que a conta é dividida, e nenhuma conta de troco sobre o total. */
+    @Test
+    fun `split payment says the same on the card and on the sheet`() {
+        val now = epochMs(thursday, 21, 40)
+        fun pedido(recado: String, forma: PaymentMethod = PaymentMethod.CASH, status: OrderStatus = OrderStatus.NEW) = pngOrder24(status = status, paymentMethod = forma, cashChangeForCents = null).let { it.copy(order = it.order.copy(observacao = recado)) }
+        val recado = "2 no pix e 2 em dinheiro, troco pra 100"
+        for (forma in listOf(PaymentMethod.CASH, PaymentMethod.PIX)) {
+            val card = orderCardModel(pedido(recado, forma), now, zone); assertEquals("Pagamento dividido", card.paymentChip); assertTrue(OrderBadge.PIX_CHECK in card.badges)
+            assertEquals("PAGAMENTO DIVIDIDO, veja a observação.\nPix — CONFERIR NO BANCO ANTES DE SAIR", orderSheetModel(pedido(recado, forma), now, zone).paymentLine)
+        }
+        assertEquals("PAGAMENTO DIVIDIDO, veja a observação.\nCartão na maquininha (levar maquininha)", orderSheetModel(pedido("metade no cartão, metade em dinheiro"), now, zone).paymentLine)
+        assertEquals("Dinheiro (sem troco)", orderSheetModel(pedido("metade frango metade carne"), now, zone).paymentLine)
+        // Encerrado: devolver o total a quem pagou só uma parte no Pix seria dinheiro a mais.
+        assertEquals("Pagamento dividido. Veja no banco: se caiu alguma parte no Pix, devolva pelo próprio Pix recebido.", orderSheetModel(pedido(recado, PaymentMethod.PIX, OrderStatus.CANCELLED), now, zone).paymentLine)
+        assertEquals("Dinheiro (dividido, veja a observação)", orderSheetModel(pedido(recado, PaymentMethod.CASH, OrderStatus.DELIVERED), now, zone).paymentLine)
+    }
+
     @Test
     fun `payment line of a closed order tells how it was paid and never what is left to do`() {
         val now = epochMs(thursday, 21, 40)
@@ -402,7 +450,7 @@ class OrderPresentationTest {
         assertEquals("Cartão na maquininha", linha(OrderStatus.DELIVERED, PaymentMethod.CARD))
         assertEquals("Dinheiro", linha(OrderStatus.DELIVERED, PaymentMethod.CASH))
         assertEquals("Dinheiro · troco de R$ 10,10", linha(OrderStatus.DELIVERED, PaymentMethod.CASH, 10_000L))
-        assertEquals("Pix. Se o cliente já pagou, devolva R$ 89,90.", linha(OrderStatus.CANCELLED, PaymentMethod.PIX))
+        assertEquals("Pix. Veja no banco: se caiu, devolva R$ 89,90 pelo próprio Pix recebido.", linha(OrderStatus.CANCELLED, PaymentMethod.PIX))
         assertEquals("Cartão", linha(OrderStatus.CANCELLED, PaymentMethod.CARD))
         assertEquals("Dinheiro", linha(OrderStatus.CANCELLED, PaymentMethod.CASH, 10_000L))
         for (status in listOf(OrderStatus.NEW, OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) {

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,10 +33,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -152,6 +155,8 @@ internal fun EscolherClienteConteudo(
     candidatos: List<ClientEntity>,
     escolhido: String?,
     ocupado: Boolean,
+    /** O que acontece com os pedidos da conversa se confirmar com o [escolhido]. */
+    aviso: String?,
     erro: String?,
     onEscolher: (String) -> Unit,
     onVoltar: () -> Unit,
@@ -161,6 +166,13 @@ internal fun EscolherClienteConteudo(
     val config = LocalConfiguration.current
     val telaBaixa = config.screenHeightDp < 480
     val botoesLadoALado = telaBaixa && config.screenWidthDp >= 480
+    val lista = rememberLazyListState()
+    val posicao = candidatos.indexOfFirst { it.id == escolhido }
+    val letraGrande = LocalDensity.current.fontScale >= 1.5f
+    // O aviso rola junto da lista, logo abaixo do escolhido: em tela baixa ou com letra grande ele não empurra o Confirmar para fora.
+    LaunchedEffect(aviso, escolhido) {
+        if (aviso != null && posicao >= 0) lista.scrollToItem(posicao + (if (telaBaixa) 1 else 0) + (if (telaBaixa || letraGrande) 1 else 0))
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -177,7 +189,7 @@ internal fun EscolherClienteConteudo(
             )
         }
         // weight(1f, fill = false) cede altura para Confirmar/Voltar em tela baixa; heightIn segura o teto em pé.
-        LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 320.dp)) {
+        LazyColumn(state = lista, modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 320.dp)) {
             if (telaBaixa) {
                 // Em tela baixa o texto rola junto da lista para não tomar a altura dos clientes e botões.
                 item(key = "__escolher_intro__") {
@@ -189,7 +201,7 @@ internal fun EscolherClienteConteudo(
                     )
                 }
             }
-            items(candidatos, key = { it.id }) { cliente ->
+            val linha: @Composable (ClientEntity) -> Unit = { cliente ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -207,6 +219,18 @@ internal fun EscolherClienteConteudo(
                     }
                 }
             }
+            items(candidatos.take(posicao + 1), key = { it.id }) { linha(it) }
+            if (aviso != null && posicao >= 0) {
+                item(key = "__aviso__") {
+                    Text(
+                        text = aviso,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cores.onSurface,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            }
+            items(candidatos.drop(posicao + 1), key = { it.id }) { linha(it) }
         }
         ErroDaFolha(erro)
         if (botoesLadoALado) {

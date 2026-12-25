@@ -59,6 +59,7 @@ import com.barberflow.app.adega.data.StoreSettingsEntity
 import com.barberflow.app.adega.data.isStoreRegistered
 import com.barberflow.app.adega.data.toDomain
 import com.barberflow.app.adega.domain.Neighborhood
+import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.conversation.ConversationStyles
@@ -85,6 +86,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -104,6 +106,28 @@ private const val SEM_PAGAMENTO_NOTICE =
     "Sem nenhuma forma de pagamento, o robô não fecha pedido."
 
 private fun StoreSettings.recebe() = PaymentMethod.entries.any { accepts(it) }
+
+/** O que o dono precisa saber depois de salvar a chave. Fica na tela até ele fechar. */
+internal fun ressalvaDoPix(antes: StoreSettings, depois: StoreSettings, noPix: List<Int>): String? {
+    val numeros = noPix.sorted().map { "#$it" }
+    // Ninguém lê vinte números num aviso: passou de cinco, os outros estão na tela Pedidos.
+    val quais = if (numeros.size > MAX_PEDIDOS_NO_AVISO) numeros.take(MAX_PEDIDOS_NO_AVISO) + "mais ${numeros.size - MAX_PEDIDOS_NO_AVISO}" else numeros
+    val receberam = when {
+        antes.pixKey.isBlank() || antes.pixKey == depois.pixKey || quais.isEmpty() -> null
+        quais.size == 1 -> "O pedido ${quais.single()} recebeu a chave"
+        else -> "Os pedidos ${quais.dropLast(1).joinToString(", ")} e ${quais.last()} receberam a chave"
+    }
+    if (depois.pixKey.isBlank()) return receberam?.let { "Chave Pix removida. $it que você tirou." }
+    val antiga = receberam?.let { "$it antiga. Se ela não vale mais, avise ${if (quais.size == 1) "o cliente" else "os clientes"}." }
+    val titular = "Falta o nome do titular: sem ele o cliente vê o nome da casa.".takeIf { depois.pixHolderName.isBlank() }
+    return listOfNotNull(antiga, titular).ifEmpty { null }?.joinToString(" ", prefix = "Pix salvo. ")
+}
+
+private const val MAX_PEDIDOS_NO_AVISO = 5
+
+/** Pedidos abertos no Pix, os das últimas horas: o que ficou esquecido aberto ontem não é mais de ninguém que ainda vá pagar. */
+private suspend fun pedidosNoPix(db: AppDatabase): List<Int> =
+    OpenOrderPolicy.countingOpenOrders(db.orders().openOrdersFlow().first().map { it.toDomain() }, pedidosNowEpochMs()).filter { it.paymentMethod == PaymentMethod.PIX }.map { it.orderNumber }
 
 private enum class AdegaSheet {
     NEIGHBORHOODS,
@@ -240,12 +264,13 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         }
     }
 
-    val saveSettingsFromSheet: (
+    fun salvarDaFolha(
         successMessage: String,
         onError: (String) -> Unit,
         onSuccess: () -> Unit,
+        avisar: suspend (antes: StoreSettings, depois: StoreSettings) -> String?,
         update: (StoreSettings) -> StoreSettings,
-    ) -> Unit = { successMessage, onError, onSuccess, update ->
+    ) {
         host.execute {
             var pixNotice: String? = null
             val result = runInsideOverlay(onError = onError) {
@@ -253,8 +278,10 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     val current = repo.settings()
                     val candidate = update(current)
                     val guarded = applyPixGuard(current, candidate)
+                    val ressalva = avisar(current, guarded.settings)
                     repo.saveSettings(guarded.settings)
-                    guarded.notice ?: SEM_PAGAMENTO_NOTICE.takeIf { current.recebe() && !guarded.settings.recebe() }
+                    val desligou = guarded.notice ?: SEM_PAGAMENTO_NOTICE.takeIf { current.recebe() && !guarded.settings.recebe() }
+                    listOfNotNull(ressalva, desligou).ifEmpty { null }?.joinToString(" ")
                 }
                 executionState?.markCommitted()
                 pixNotice = aviso
@@ -265,6 +292,13 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             result
         }
     }
+
+    val saveSettingsFromSheet: (
+        successMessage: String,
+        onError: (String) -> Unit,
+        onSuccess: () -> Unit,
+        update: (StoreSettings) -> StoreSettings,
+    ) -> Unit = { successMessage, onError, onSuccess, update -> salvarDaFolha(successMessage, onError, onSuccess, { _, _ -> null }, update) }
 
     val saveCasaFromSheet: (
         successMessage: String,
@@ -700,7 +734,9 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                 settings = settings,
                 activateOnSave = pixActivateOnSave,
                 busy = host.busy,
-                onSaveSettings = saveSettingsFromSheet,
+                onSaveSettings = { mensagem, onError, onSuccess, update ->
+                    salvarDaFolha(mensagem, onError, onSuccess, { antes, depois -> ressalvaDoPix(antes, depois, pedidosNoPix(db)) }, update)
+                },
                 onDismiss = closeSheet,
             )
             AdegaSheet.ALCOHOL -> AdegaAlcoholCutoffSheet(

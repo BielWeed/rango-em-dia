@@ -10,6 +10,7 @@ import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.OrdersTodaySummary
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.adega.domain.formasDivididas
 import com.barberflow.app.adega.domain.horaDoEncerramento
 import com.barberflow.app.adega.domain.summarizeOrders
 import com.barberflow.app.adega.domain.TaxasDeEntrega
@@ -18,6 +19,7 @@ import com.barberflow.app.clientesconversas.formatDiaMesCurto
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.cardapio.ParteDoPreparo
 import com.barberflow.app.cardapio.Recebimento
+import com.barberflow.app.cardapio.detalheDaLinha
 import com.barberflow.app.cardapio.hora
 import com.barberflow.app.cardapio.preparoDaLinha
 import com.barberflow.app.conversation.HumanWaiting
@@ -146,6 +148,8 @@ internal data class OrderSheetModel(
     val addressBlock: String,
     val paymentLine: String,
     val documentWarning: String?,
+    /** Enquanto dá para mandar ao entregador: tocar no botão leva a casa para o WhatsApp, e um aviso que só nascesse depois ninguém leria. */
+    val locationReminder: String?,
     val primaryAction: OrderAction?,
 )
 
@@ -203,7 +207,8 @@ internal fun orderCardModel(
         .filter { it.isNotEmpty() }
         .joinToString(" · ")
 
-    val paymentChip = when (o.paymentMethod) {
+    val divididas = o.formasDivididas
+    val paymentChip = if (divididas.isNotEmpty()) "Pagamento dividido" else when (o.paymentMethod) {
         PaymentMethod.PIX -> "Pix"
         PaymentMethod.CARD -> "Cartão"
         PaymentMethod.CASH -> {
@@ -221,7 +226,7 @@ internal fun orderCardModel(
         if (o.isNewCustomer) add(OrderBadge.NEW_CUSTOMER)
         if (o.containsAlcohol) add(OrderBadge.CHECK_ID)
         if (o.needsBottleExchange) add(OrderBadge.BOTTLE_EXCHANGE)
-        if (o.paymentMethod == PaymentMethod.PIX) add(OrderBadge.PIX_CHECK)
+        if (o.paymentMethod == PaymentMethod.PIX || PaymentMethod.PIX in divididas) add(OrderBadge.PIX_CHECK)
         if (o.hasLocationPin) add(OrderBadge.LOCATION)
         if (otherOpenOrderNumber != null) add(OrderBadge.OTHER_OPEN_ORDER)
     }
@@ -324,7 +329,7 @@ internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: Zone
     val details = order.items.map { item -> PedidoCodec.decodeLinha(item.detailsJson)?.let(::preparoDaLinha).orEmpty() }
     val lines = buildList {
         order.items.forEachIndexed { i, item ->
-            val label = if (details[i].isEmpty()) formatCardItemLine(item) else "${item.quantity}× ${item.productNameSnapshot.trim()}"
+            val label = if (details[i].isEmpty()) formatCardItemLine(item) else "${item.quantity}× ${nomeEscrito(item)}"
             add(label to AdegaMoney.format(item.lineTotalCents))
         }
         val neighborhood = o.neighborhoodName.trim()
@@ -350,9 +355,14 @@ internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: Zone
         if (o.hasLocationPin) add("Localização na conversa")
     }.joinToString("\n")
 
-    val paymentLine = if (!o.status.isOpen) pagamentoEncerrado(o) else when (o.paymentMethod) {
-        PaymentMethod.PIX -> if (o.isPickup) "Pix — CONFERIR NO BANCO ANTES DE ENTREGAR" else "Pix — CONFERIR NO BANCO ANTES DE SAIR"
-        PaymentMethod.CARD -> if (o.isPickup) "Cartão na maquininha" else "Cartão na maquininha (levar maquininha)"
+    val divididas = o.formasDivididas
+    val noPix = if (o.isPickup) "Pix — CONFERIR NO BANCO ANTES DE ENTREGAR" else "Pix — CONFERIR NO BANCO ANTES DE SAIR"
+    val noCartao = if (o.isPickup) "Cartão na maquininha" else "Cartão na maquininha (levar maquininha)"
+    val paymentLine = if (!o.status.isOpen) pagamentoEncerrado(o)
+    else if (divididas.isNotEmpty()) listOfNotNull(DIVIDIDO_PARA_A_CASA, noPix.takeIf { PaymentMethod.PIX in divididas }, noCartao.takeIf { PaymentMethod.CARD in divididas }).joinToString("\n")
+    else when (o.paymentMethod) {
+        PaymentMethod.PIX -> noPix
+        PaymentMethod.CARD -> noCartao
         PaymentMethod.CASH -> {
             val changeDue = o.changeDueCents
             if (changeDue != null) {
@@ -368,6 +378,9 @@ internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: Zone
     } else {
         null
     }
+
+    val locationReminder = "O cliente mandou a localização. Encaminhe também ao entregador: ela está na conversa dele."
+        .takeIf { o.hasLocationPin && OrderAction.SEND_TO_COURIER in card.actions }
 
     val primaryAction = when (o.status) {
         OrderStatus.NEW -> OrderAction.ACCEPT
@@ -385,6 +398,7 @@ internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: Zone
         addressBlock = addressBlock,
         paymentLine = paymentLine,
         documentWarning = documentWarning,
+        locationReminder = locationReminder,
         primaryAction = primaryAction,
     )
 }
@@ -395,9 +409,21 @@ internal fun nomeDoPagamento(forma: PaymentMethod): String = when (forma) {
     PaymentMethod.CASH -> "Dinheiro"
 }
 
+/** A folha é de quem combina com o cliente: aqui a observação ajuda. O entregador lê [OrderMessages.PAGAMENTO_DIVIDIDO]. */
+private const val DIVIDIDO_PARA_A_CASA = "PAGAMENTO DIVIDIDO, veja a observação."
+
 /** Encerrado, não há mais o que conferir, levar nem separar: fica como foi pago, ou o Pix a devolver. */
-private fun pagamentoEncerrado(o: Order): String = when (o.paymentMethod) {
-    PaymentMethod.PIX -> if (o.status == OrderStatus.CANCELLED) "Pix. Se o cliente já pagou, devolva ${AdegaMoney.format(o.totalCents)}." else "Pix"
+private fun pagamentoEncerrado(o: Order): String = o.formasDivididas.let { divididas ->
+    when {
+        divididas.isEmpty() -> pagamentoUnicoEncerrado(o)
+        o.status == OrderStatus.CANCELLED && PaymentMethod.PIX in divididas -> "Pagamento dividido. Veja no banco: se caiu alguma parte no Pix, devolva pelo próprio Pix recebido."
+        // A forma é a que entrou na soma do dia, e a casa pode corrigi-la.
+        else -> "${nomeDoPagamento(o.paymentMethod)} (dividido, veja a observação)"
+    }
+}
+
+private fun pagamentoUnicoEncerrado(o: Order): String = when (o.paymentMethod) {
+    PaymentMethod.PIX -> if (o.status == OrderStatus.CANCELLED) "Pix. Veja no banco: se caiu, devolva ${AdegaMoney.format(o.totalCents)} pelo próprio Pix recebido." else "Pix"
     PaymentMethod.CARD -> if (o.status == OrderStatus.CANCELLED) "Cartão" else "Cartão na maquininha"
     PaymentMethod.CASH -> "Dinheiro" + (o.changeDueCents?.takeIf { o.status == OrderStatus.DELIVERED }?.let { " · troco de ${AdegaMoney.format(it)}" } ?: "")
 }
@@ -499,13 +525,21 @@ private fun formatClockTime(epochMs: Long, zone: ZoneId): String {
     return "$hour:$minute"
 }
 
+/** "Carne (Pastéis)": a categoria só vem gravada quando a casa repete o nome noutra categoria. */
+internal fun nomeEscrito(item: OrderItem): String =
+    item.productNameSnapshot.trim() + PedidoCodec.decodeLinha(item.detailsJson)?.retrato?.categoria?.let { " ($it)" }.orEmpty()
+
+/** As escolhas do item, escritas agora a partir da linha gravada: o pedido antigo sai como o novo. A linha que não abre fica com o texto da época. */
+internal fun detalheEscrito(item: OrderItem): String =
+    (PedidoCodec.decodeLinha(item.detailsJson)?.let { detalheDaLinha(it).orEmpty() } ?: item.variantLabelSnapshot).trim()
+
 private fun formatCardItemLine(item: OrderItem): String = buildString {
     val product = item.productNameSnapshot.trim()
-    val variant = item.variantLabelSnapshot.trim()
+    val variant = detalheEscrito(item)
     append(item.quantity)
     append('×')
     append(' ')
-    append(product)
+    append(nomeEscrito(item))
     if (!isRedundantVariantLabel(product, variant)) {
         append(" · ")
         append(variant)

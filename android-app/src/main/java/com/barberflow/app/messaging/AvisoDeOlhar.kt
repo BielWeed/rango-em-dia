@@ -23,10 +23,10 @@ internal class AvisoDeOlhar(context: Context) {
     private val context: Context = context.applicationContext ?: context
 
     /** Devolve `true` só se o aviso saiu. Nunca lança. */
-    fun avisar(conversationId: String, nome: String, motivo: AttentionReason, silencioso: Boolean, pedido: Int? = null): Boolean =
+    fun avisar(conversationId: String, nome: String, motivo: AttentionReason, silencioso: Boolean, pedido: Int? = null, saiu: Boolean = false, escrito: Boolean = false): Boolean =
         postar(conversationId, idDe(motivo)) {
             val aba = if (motivo == AttentionReason.PIX_RECEIPT || pedido != null) MainTab.PEDIDOS else MainTab.CLIENTES
-            montar(conversationId, idDe(motivo), titulo(quem(nome), motivo), texto(motivo, pedido), aba, if (motivo == AttentionReason.HUMAN) "recado" else "olhar", silencioso)
+            montar(conversationId, idDe(motivo), titulo(quem(nome), motivo, escrito), texto(motivo, pedido, saiu, escrito), aba, if (motivo == AttentionReason.HUMAN) "recado" else "olhar", silencioso)
         }
 
     /** Assunto grave na espera. Um aviso por assunto: "quer cancelar" não pode tomar o lugar da alergia que a casa ainda não leu. */
@@ -92,17 +92,27 @@ internal class AvisoDeOlhar(context: Context) {
 
         fun textoDoAssunto(pedido: Int?): String = (if (pedido != null) "Pedido #$pedido. " else "") + "Leia a conversa no WhatsApp: o robô está esperando você responder."
 
-        fun titulo(quem: String, motivo: AttentionReason): String = when (motivo) {
-            AttentionReason.PIX_RECEIPT -> "$quem mandou a imagem do Pix"
+        /** [escrito]: ele disse que pagou. Senão chegou uma foto, que o robô não vê: pode ser o comprovante. */
+        fun titulo(quem: String, motivo: AttentionReason, escrito: Boolean = false): String = when (motivo) {
+            AttentionReason.PIX_RECEIPT -> if (escrito) "$quem avisou do Pix" else "$quem mandou uma imagem"
             AttentionReason.LOOP -> "O robô não entendeu $quem"
             AttentionReason.QUOTA -> "$quem ficou sem resposta"
             AttentionReason.HUMAN -> "$quem quis falar com a casa"
             else -> "$quem mandou algo que o robô não lê"
         }
 
-        fun texto(motivo: AttentionReason, pedido: Int? = null): String = when (motivo) {
-            AttentionReason.HUMAN -> (if (pedido != null) "O último pedido é o #$pedido. " else "") + "Leia a conversa no WhatsApp: o robô já voltou a atender."
-            AttentionReason.PIX_RECEIPT -> "Confira no banco se o dinheiro caiu antes de aceitar o pedido."
+        /** [saiu]: o pedido no Pix já está na rua ou pronto, e não há mais o que liberar. */
+        fun texto(motivo: AttentionReason, pedido: Int? = null, saiu: Boolean = false, escrito: Boolean = false): String = when (motivo) {
+            // Só quem voltou da espera teve o robô parado. O recado junto de outra compra não para nada.
+            AttentionReason.HUMAN -> (if (pedido != null) "O último pedido é o #$pedido. " else "") + "Leia a conversa no WhatsApp: o robô " + (if (escrito) "continua atendendo." else "já voltou a atender.")
+            AttentionReason.PIX_RECEIPT -> pedido?.let { " do pedido #$it" }.orEmpty().let { dele ->
+                when {
+                    escrito && saiu -> "Confira no banco se o Pix$dele caiu."
+                    escrito -> (if (pedido != null) "Pedido #$pedido: confira" else "Confira") + " no banco se o dinheiro caiu antes de liberar."
+                    saiu -> "Abra a conversa: pode ser o comprovante do Pix$dele."
+                    else -> "Pode ser o comprovante do Pix$dele. Confira no banco se o dinheiro caiu antes de liberar."
+                }
+            }
             AttentionReason.LOOP -> "Ele parou de responder nessa conversa. Responda no WhatsApp e, quando terminar, devolva ao robô na tela Clientes."
             AttentionReason.QUOTA -> "Foram muitas mensagens seguidas, e o robô parou nessa conversa. Responda no WhatsApp e, quando terminar, devolva ao robô na tela Clientes."
             else -> "Pode ser áudio, foto ou localização. Abra a conversa no WhatsApp. O robô continua atendendo."

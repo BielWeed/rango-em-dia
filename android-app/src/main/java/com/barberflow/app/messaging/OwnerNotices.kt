@@ -14,9 +14,11 @@ import com.barberflow.app.R
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.domain.AssuntoGrave
 import com.barberflow.app.adega.domain.AttentionReason
+import com.barberflow.app.adega.domain.CANCELADO_AINDA_EH_ASSUNTO_MS
 import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.OrderItem
 import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.ui.AdegaMoney
 import com.barberflow.app.conversas.safeConversationName
 import com.barberflow.app.data.AppDatabase
@@ -51,6 +53,8 @@ sealed interface OwnerNotice {
         val at: Long = System.currentTimeMillis(),
         /** Com [AttentionReason.HUMAN]: o pedido de quem deixou o recado. */
         val pedido: Int? = null,
+        /** Ele escreveu agora ("já paguei", "é apto 32, quero outro pedido") e o robô segue com ele. `false`: foi foto, ou um recado que ficou para trás. */
+        val escrito: Boolean = false,
     ) : OwnerNotice
 
     /**
@@ -134,8 +138,10 @@ internal object OwnerNoticeDelivery {
         // robô com "0" e agora diz que é alérgico chama a casa de novo, com som.
         val generico = throttle.allows(conversationId, at) && throttle.semAssuntoHaPouco(conversationId, at)
         val rings = generico || assuntos.any { throttle.podeTocar(conversationId, it, at) }
-        val pedido = client?.let { OpenOrderPolicy.latestCounting(OrderStore(db).openOrdersForClient(it.id), at)?.orderNumber }
-        val posted = StoreRequestAlerts(context).raise(conversationId, safeConversationName(binding, client), silent = !rings, pedido = pedido)
+        val store = OrderStore(db)
+        val pedido = client?.let { OpenOrderPolicy.latestCounting(store.openOrdersForClient(it.id), at)?.orderNumber }
+        val pixCancelados = client?.let { store.pixCancelados(it.id, at - CANCELADO_AINDA_EH_ASSUNTO_MS) }.orEmpty().map { it.orderNumber }
+        val posted = StoreRequestAlerts(context).raise(conversationId, safeConversationName(binding, client), silent = !rings, pedido = pedido, pixCancelados = pixCancelados)
         if (posted && rings) {
             if (generico) throttle.record(conversationId, at)
             // "Quero cancelar" que chamou a casa já é o toque de cancelar.
@@ -173,7 +179,13 @@ internal object OwnerNoticeDelivery {
         val toca = notice.motivo == AttentionReason.LOOP || notice.motivo == AttentionReason.QUOTA || (throttle.allows(chave, notice.at, if (pix) StoreRequestThrottle.PIX_WINDOW_MS else StoreRequestThrottle.WINDOW_MS) &&
             // "Sou alérgica" e "0" juntos: o assunto acabou de tocar, e o recado dele só fica na bandeja.
             (notice.motivo != AttentionReason.HUMAN || throttle.semAssuntoHaPouco(notice.conversationId, notice.at)))
-        if (AvisoDeOlhar(context).avisar(notice.conversationId, nome, notice.motivo, silencioso = !toca, pedido = notice.pedido) && toca) throttle.record(chave, notice.at)
+        val store = OrderStore(db)
+        val noPix = if (pix) binding.clientId?.let { OpenOrderPolicy.countingOpenOrders(store.openOrdersForClient(it), notice.at) }.orEmpty().filter { it.paymentMethod == PaymentMethod.PIX } else emptyList()
+        // Com dois no Pix, ou um cancelado há pouco, a foto pode ser de qualquer um: sem número é melhor que o número errado.
+        val pedido = if (!pix) notice.pedido
+            else noPix.singleOrNull()?.orderNumber?.takeIf { binding.clientId?.let { id -> store.lastCancelledPixOrder(id, notice.at - CANCELADO_AINDA_EH_ASSUNTO_MS) } == null }
+        val saiu = noPix.isNotEmpty() && noPix.all { it.status == OrderStatus.OUT_FOR_DELIVERY }
+        if (AvisoDeOlhar(context).avisar(notice.conversationId, nome, notice.motivo, silencioso = !toca, pedido = pedido, saiu = saiu, escrito = notice.escrito) && toca) throttle.record(chave, notice.at)
     }
 
     /** O erro sempre toca: o cliente acabou de ler que a casa vai continuar. O lembrete dele segue o limite de 30 min do "quer falar com a casa". */

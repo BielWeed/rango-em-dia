@@ -3,6 +3,7 @@ package com.barberflow.app.instalacao
 import com.barberflow.app.data.ConversationSessionEntity
 import com.barberflow.app.data.MessagingBindingEntity
 import com.barberflow.app.diagnostics.DiagnosticOutboxCounts
+import com.barberflow.app.messaging.RobotAlertsState
 import com.barberflow.app.messaging.RobotStatus
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
@@ -40,6 +41,49 @@ class InstalacaoLogicTest {
         assertTrue(shouldShowSummaryCard(summary))
     }
 
+    // ---------- avisos do celular ----------
+
+    @Test
+    fun `alerts off is attention and says that a new order does not ring`() {
+        for (robot in listOf(activeRobot.copy(alertsEnabled = false), activeRobot.copy(alertsEnabled = false, alertsState = RobotAlertsState.StopAlertsOff))) {
+            val summary = summarizeInstallation(robot, cleanOutbox, false)
+            assertEquals(InstallStatus.ATTENTION, summary.status)
+            assertEquals("Atenção", summary.title)
+            assertEquals("Pedido novo não toca neste celular: os avisos estão desligados.", summary.detail)
+            assertEquals(InstallItem.FUNCIONAMENTO, summary.actionItem)
+            assertTrue(shouldShowSummaryCard(summary))
+            assertEquals("Atenção", funcionamentoStatusLabel(summary))
+        }
+    }
+
+    @Test
+    fun `with specific channels off the summary only says the order does not ring when it is true`() {
+        fun detalhe(vararg canais: String): String {
+            val summary = summarizeInstallation(
+                activeRobot.copy(alertsEnabled = false, alertsState = RobotAlertsState.ChannelsOff(canais.toList())), cleanOutbox, false,
+            )
+            assertEquals("${canais.toList()}: não pode dizer que os avisos estão ligados", InstallStatus.ATTENTION, summary.status)
+            assertEquals(InstallItem.FUNCIONAMENTO, summary.actionItem)
+            return summary.detail
+        }
+        assertEquals("Pedido novo não toca: o aviso \"Pedidos da casa\" está desligado ou sem som.", detalhe("Pedidos da casa"))
+        assertTrue(detalhe("Robô parou", "Pedidos da casa").startsWith("Pedido novo não toca: "))
+        assertEquals("Aviso desligado ou sem som no celular: Robô parou", detalhe("Robô parou"))
+        assertEquals("Aviso desligado ou sem som no celular: Clientes sem resposta", detalhe("Clientes sem resposta"))
+    }
+
+    @Test
+    fun `what the house still lacks comes before the alerts, and what stops the robot comes before both`() {
+        val falta = com.barberflow.app.adega.ui.FaltaNaCasa("Escolha o que a casa vende", Destination.Tab(com.barberflow.app.ui.shell.MainTab.CARDAPIO))
+        val semAvisos = activeRobot.copy(alertsEnabled = false)
+        val summary = summarizeInstallation(semAvisos, cleanOutbox, false, faltaNaCasa = falta)
+        assertEquals("O robô está ligado, mas ainda não consegue vender. Escolha o que a casa vende.", summary.detail)
+        assertEquals(falta.onde, summary.actionDestination)
+
+        val pausado = summarizeInstallation(semAvisos.copy(paused = true), cleanOutbox, false, faltaNaCasa = falta)
+        assertEquals(summarizeInstallation(activeRobot.copy(paused = true), cleanOutbox, false), pausado)
+    }
+
     @Test
     fun `null robot returns checking and never tudo certo`() {
         val summary = summarizeInstallation(
@@ -61,6 +105,7 @@ class InstalacaoLogicTest {
         )
         assertEquals(InstallStatus.OK, summary.status)
         assertEquals("Tudo certo", summary.title)
+        assertEquals("Robô ativo no WhatsApp e avisos ligados.", summary.detail)
         assertEquals(InstallItem.FUNCIONAMENTO, summary.actionItem)
     }
 

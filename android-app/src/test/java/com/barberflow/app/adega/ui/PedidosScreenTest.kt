@@ -552,6 +552,15 @@ class PedidosScreenTest : ShellHarness() {
         assertEquals(WHATSAPP_BUSINESS_PACKAGE, direto.`package`)
         assertTrue(direto.dataString, direto.dataString!!.startsWith("https://wa.me/5534988880000?text="))
         assertEquals(OrderStatus.ACCEPTED, runBlocking { OrderStore(db).order(outro.order.id) }?.order?.status)
+
+        // Cancelado depois de mandado: a cozinha não fica sabendo pelo app. O aviso espera a casa voltar do WhatsApp.
+        val deVolta = relaunch(null)
+        deVolta.shows("Ana Paula"); deVolta.click("Ana Paula"); deVolta.shows("Cancelar pedido"); deVolta.click("Cancelar pedido")
+        deVolta.shows("Acabou um item"); deVolta.click("Acabou um item")
+        assertTrue("foi cancelado." in deVolta.awaitStartedActivity().dataString.orEmpty().let(Uri::decode))
+        deVolta.shows("Pedido #1 cancelado. Avise a cozinha.")
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(3 * com.barberflow.app.ui.FEEDBACK_SUCCESS_DURATION_MS))
+        deVolta.shows("Pedido #1 cancelado. Avise a cozinha.")
     }
 
     @Test
@@ -971,7 +980,7 @@ class PedidosScreenTest : ShellHarness() {
             it?.order?.status == OrderStatus.CANCELLED
         }
         assertEquals(OrderStatus.CANCELLED, cancelled?.order?.status)
-        activity.shows("Pedido #1 cancelado.")
+        activity.shows("Pedido #1 cancelado. Avise o entregador.")
     }
 
     @Test
@@ -1282,8 +1291,8 @@ class PedidosScreenTest : ShellHarness() {
             val inner = requireNotNull(chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT))
             val courierBody = requireNotNull(inner.getStringExtra(Intent.EXTRA_TEXT))
             assertEquals(OrderMessages.courierText(createdAna, withEmojis = true, zone = manaus), courierBody)
-            assertTrue("texto ao entregador deve trazer hora de Manaus (22:15); veio: $courierBody", courierBody.contains("(22:15)"))
-            assertFalse("texto ao entregador não pode trazer hora de SP (23:15)", courierBody.contains("(23:15)"))
+            assertTrue("texto ao entregador deve trazer hora de Manaus (22:15); veio: $courierBody", courierBody.contains("(pedido às 22:15)"))
+            assertFalse("texto ao entregador não pode trazer hora de SP (23:15)", courierBody.contains("23:15"))
         } finally {
             TimeZone.setDefault(previousTimeZone)
         }
@@ -1421,7 +1430,8 @@ class PedidosScreenTest : ShellHarness() {
         activity.click("Mandar ao entregador")
         @Suppress("DEPRECATION")
         val paraAMoto = activity.awaitStartedActivity().getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.getStringExtra(Intent.EXTRA_TEXT)!!
-        assertFalse("cliente apagado não expõe telefone ao entregador: $paraAMoto", "*Telefone:*" in paraAMoto || "97777-6666" in paraAMoto)
+        assertFalse("cliente apagado não expõe telefone ao entregador: $paraAMoto", "97777-6666" in paraAMoto)
+        assertTrue(paraAMoto, "\n*Telefone:* não temos. Se precisar, ligue para a casa.\n" in paraAMoto)
         assertTrue(paraAMoto, "#${created.order.orderNumber}" in paraAMoto)
     }
 

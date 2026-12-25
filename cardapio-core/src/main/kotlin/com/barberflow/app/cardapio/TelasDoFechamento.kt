@@ -4,9 +4,15 @@ import java.time.Instant
 
 /** O texto e as opções de cada tela do fechamento, iguais às telas aprovadas 06 e 07. Não decide nada. */
 internal class TelasDoFechamento(private val loja: LojaNoTurno) {
-    fun desenhar(p: Pedido, habitual: Habitual?): Desenho = when (p.parte) {
+    /** "Igual à última vez?" e o resumo já dizem os itens. Nas outras perguntas, quem vem do Repetir os lê em cima. */
+    fun desenhar(p: Pedido, habitual: Habitual?): Desenho = tela(p, habitual).let {
+        if (!p.veioDoRepetir || p.parte == Parte.IGUAL || p.parte == Parte.RESUMO) it
+        else it.copy(topo = (listOf("*Repetindo seu último pedido:*") + linhasDoRepetido(p.montagem.carrinho)).joinToString("\n"))
+    }
+
+    private fun tela(p: Pedido, habitual: Habitual?): Desenho = when (p.parte) {
         Parte.MONTANDO -> error("a montagem tem as telas dela")
-        Parte.IGUAL -> igual(habitual!!)
+        Parte.IGUAL -> igual(p, habitual!!)
         Parte.RECEBER -> Desenho(listOf(Opcao("receber:ENTREGA", "Entregar"), Opcao("receber:RETIRADA", "Retirar no local"), Opcao(VOLTAR, "Voltar")), titulo = "Como quer receber?")
         Parte.BAIRRO -> paginado(p.pagina, loja.bairros.map { Opcao("bairro:${it.id}", "${limpo(it.nome)}, ${taxa(it.taxaCents)}") }, listOf(Opcao(VOLTAR, "Voltar"))).copy(titulo = "Qual é o seu bairro?")
         Parte.ENDERECO -> (p.bairroId == OUTRO_BAIRRO).let { fora ->
@@ -46,7 +52,8 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
     /** Um jeito só de pagar, e sem troco para escolher. */
     val soUmPagamento: Boolean = loja.pagamentos.singleOrNull().let { it != null && it != Pagamento.DINHEIRO }
 
-    private fun igual(h: Habitual): Desenho {
+    /** Quem veio de "Repetir o último" ainda não leu a comida: sem ela, o "sim" é às cegas, e a saída para o carrinho precisa ter nome. */
+    private fun igual(p: Pedido, h: Habitual): Desenho {
         val onde = if (h.recebimento == Recebimento.RETIRADA) "Retirar no local" else bairro(h.bairroId)!!.let { "Entregar: ${limpo(h.endereco!!)}, ${limpo(it.nome)}, ${taxa(it.taxaCents)}" }
         val como = when (h.pagamento) {
             Pagamento.PIX -> "Pix"
@@ -54,8 +61,8 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
             Pagamento.DINHEIRO -> if (h.comTroco) "dinheiro, com troco" else "dinheiro, sem troco"
         }
         return Desenho(
-            listOfNotNull(Opcao("igual:sim", "Sim"), Opcao("igual:entrega", "Mudar entrega").takeUnless { soRetira }, Opcao("igual:pagamento", "Mudar pagamento").takeUnless { soUmPagamento }, Opcao(VOLTAR, "Voltar")),
-            titulo = "Igual à última vez?", corpo = listOf(onde, "Pagar: $como", ""),
+            listOfNotNull(Opcao("igual:sim", "Sim"), Opcao("igual:entrega", "Mudar entrega").takeUnless { soRetira }, Opcao("igual:pagamento", "Mudar pagamento").takeUnless { soUmPagamento }, Opcao(VOLTAR, if (p.veioDoRepetir) "Mudar o pedido" else "Voltar")),
+            titulo = "Igual à última vez?", corpo = (if (p.veioDoRepetir) linhasDoRepetido(p.montagem.carrinho) else emptyList()) + listOf(onde, "Pagar: $como", ""),
         )
     }
 
@@ -90,7 +97,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
             Recebimento.ENTREGA -> "Entrega: ${limpo(p.endereco!!)}, ${limpo(b!!.nome)}"
             Recebimento.RETIRADA -> if (loja.enderecoDaCasa.isBlank()) "Retirar no local" else "Retirar em: ${limpo(loja.enderecoDaCasa)}"
         }
-        val como = when (p.pagamento!!) {
+        val como = if (divideAConta(p)) "Pagamento dividido, como está na observação." else when (p.pagamento!!) {
             Pagamento.PIX -> "Pix"
             Pagamento.CARTAO -> if (p.recebimento == Recebimento.RETIRADA) "Cartão na retirada" else "Cartão na entrega"
             Pagamento.DINHEIRO -> p.trocoCents?.let { "Dinheiro, troco para ${reais(it)}" } ?: "Dinheiro, sem troco"
@@ -109,13 +116,16 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
                 else -> Opcao("mudar-entrega", "Mudar entrega ou pagamento")
             },
         )
-        return Desenho(
+        val numeroDoRecado = opcoes.indexOfFirst { it.token == "observacao" } + 1
+        fun com(linhas: List<String>) = Desenho(
             opcoes = opcoes,
             titulo = "Confira seu pedido",
-            lembrete = lembreteDaFrase(p, opcoes.indexOfFirst { it.token == "observacao" } + 1),
-            corpo = linhasDoResumo(p.montagem.carrinho) + listOf(onde, como) + (if (p.observacao.isEmpty()) emptyList() else listOf("Observação: ${limpo(p.observacao)}")) +
+            topo = observacaoVeioJunto(p.comoVeio, numeroDoRecado).takeIf { p.observacao.isNotEmpty() && p.observacao == p.observacaoTrazida },
+            lembrete = lembreteDaFrase(p, numeroDoRecado),
+            corpo = linhas + listOf(onde, como) + (if (p.observacao.isEmpty()) emptyList() else listOf("Observação: ${limpo(p.observacao)}")) +
                 listOf("", "*Total: ${reais(visto.totalCents)}$total*", "Previsão: ${previsaoEmTexto(p)}", ""),
         )
+        return com(linhasDoResumo(p.montagem.carrinho, tetoDasLinhas(com(emptyList()).fala(emptyList()))))
     }
 
     fun previsaoDe(p: Pedido): Pair<Instant, Instant> {
@@ -145,6 +155,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         "Faltam ${reais(loja.minimoCents - subtotal)} para o pedido mínimo de ${reais(loja.minimoCents)}" + if (retira) " na entrega. Para retirar na casa, não tem mínimo." else "."
     fun naoFazMais(r: Recebimento) = if (r == Recebimento.ENTREGA) "A casa não está entregando agora." else "A casa não está com retirada agora."
     fun naoAceitaMais(p: Pagamento) = "A casa não está aceitando ${when (p) { Pagamento.PIX -> "Pix"; Pagamento.CARTAO -> "cartão"; Pagamento.DINHEIRO -> "dinheiro" }} agora."
+    fun trocoAlto(valor: Long, total: Long) = "Para ${reais(valor)}, o troco seria de ${reais(valor - total)}. Confira o valor e mande de novo."
     fun trocoNaoCobre(valor: Long, total: Long) = "O total é ${reais(total)}, e ${reais(valor)} não cobre."
     /** O número da opção do resumo que muda endereço ou pagamento; a casa que só retira com um pagamento só não a tem. */
     fun paraMudar(mostrados: List<String>): String {
@@ -155,6 +166,17 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
             "mudar:pagamento" -> "Para mudar o pagamento, mande $n no resumo."
             else -> "Neste pedido não há endereço nem pagamento para mudar."
         }
+    }
+
+    fun chavePix(p: Pedido): String {
+        if (Pagamento.PIX !in loja.pagamentos) return naoAceitaMais(Pagamento.PIX)
+        // Ainda no endereço, sem ter escolhido o Pix: a chave só vem se ele escolher.
+        if ((p.parte == Parte.ENDERECO || p.parte == Parte.CONFERE_ENDERECO) && p.pagamento != Pagamento.PIX) return "Se você pagar no Pix, a chave vai assim que você confirmar o pedido."
+        if (p.parte != Parte.RESUMO) return "A chave Pix vai na próxima mensagem, assim que você confirmar o pedido."
+        val vemDepois = "A chave Pix vai na próxima mensagem, assim que você confirmar."
+        if (p.pagamento == Pagamento.PIX) return "$vemDepois ${paraConfirmar(p.mostrados.indexOf("confirmar") + 1)}"
+        val como = if (p.pagamento == Pagamento.CARTAO) "no cartão" else "em dinheiro"
+        return "Este pedido está $como. Para pagar no Pix, mande ${opcaoDeMudar(p.mostrados)} e mude o pagamento. $vemDepois"
     }
 
     fun paraOTroco(mostrados: List<String>) = "Não anotei esse recado. Para o troco, mande ${opcaoDeMudar(mostrados)} no resumo."
@@ -177,7 +199,16 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         const val LOCALIZACAO = "Recebi sua localização. Ela vai junto com o endereço."
         const val LOCALIZACAO_RETIRADA = "Este pedido é para retirar no local."
         const val ENDERECO_CURTO = "Preciso do endereço completo. Exemplo: Rua das Flores, 120, portão azul"
+        fun observacaoVeioJunto(como: ComoVeio, numero: Int) = when (como) {
+            ComoVeio.DO_ULTIMO -> "Trouxe também a observação do último pedido. Se mudou, mande *$numero* para completar ou apagar."
+            ComoVeio.DO_ULTIMO_CORTADA -> "Trouxe também a observação do último pedido, mas não coube tudo. Confira e, se faltar algo, mande *$numero* para apagar e escrever de novo."
+            ComoVeio.DESTA_CONVERSA, ComoVeio.COMPLETADA -> "Mantive a observação que você já tinha escrito. Se mudou, mande *$numero* para completar ou apagar."
+        }
         const val TEXTO_LONGO = "Ficou longo demais. Escreva em até $MAX_TEXTO letras."
+        const val RECADO_LONGO = "Ficou longo demais. Escreva em até $MAX_RECADO letras."
+        /** Com menos de 10 letras não se escreve recado nenhum: quem resolve é a casa. */
+        fun pedacoNaoCoube(cabem: Int) = if (cabem < 10) "O recado está cheio, e o que você já escreveu continua guardado. Para o resto, mande *falar com a casa*."
+            else "Esse pedaço não coube. O que você já escreveu continua guardado, e cabem mais $cabem letras."
         const val OBSERVACAO_RUIM = "Escreva a observação com palavras. Exemplo: mandar talher"
         const val NAO_ANOTEI_RECADO = "Não anotei esse recado."
         const val ITENS_IGUAIS = "Os itens não mudaram."
@@ -203,9 +234,9 @@ fun faixa(de: Instant?, ate: Instant, fuso: java.time.ZoneId): String {
 const val OUTRO_BAIRRO: String = "@resto-da-cidade"
 
 /** "Recebemos seu pedido #20.", com a chave Pix e o documento, quando for o caso. */
-fun textoRecebido(numero: Int, f: PedidoFechado, loja: LojaNoTurno): String = textoRecebido(numero, f.conferirIdade, f.recebimento, f.pagamento, f.totalCents, f.previsaoDe, f.previsaoAte, loja)
+fun textoRecebido(numero: Int, f: PedidoFechado, loja: LojaNoTurno): String = textoRecebido(numero, f.conferirIdade, f.recebimento, f.pagamento, f.totalCents, f.previsaoDe, f.previsaoAte, loja, pagamentoDividido(f.observacao, f.pagamento).isNotEmpty())
 
-fun textoRecebido(numero: Int, conferirIdade: Boolean, recebimento: Recebimento, pagamento: Pagamento, totalCents: Long, previsaoDe: Instant?, previsaoAte: Instant?, loja: LojaNoTurno): String = buildList<String> {
+fun textoRecebido(numero: Int, conferirIdade: Boolean, recebimento: Recebimento, pagamento: Pagamento, totalCents: Long, previsaoDe: Instant?, previsaoAte: Instant?, loja: LojaNoTurno, dividido: Boolean = false): String = buildList<String> {
     add("*Recebemos seu pedido #$numero.*")
     add("A casa vai conferir e avisar por aqui.")
     // A promessa gravada: se o prazo mudou depois do resumo, é aqui que o cliente fica sabendo.
@@ -213,7 +244,7 @@ fun textoRecebido(numero: Int, conferirIdade: Boolean, recebimento: Recebimento,
     if (conferirIdade) add("Tenha um documento com foto na ${if (recebimento == Recebimento.ENTREGA) "entrega" else "retirada"}.")
     add("")
     if (pagamento == Pagamento.PIX) {
-        addAll(listOf("*Chave Pix*", loja.pixChave, "${limpo(loja.pixTitular.ifBlank { loja.nome })}, ${reais(totalCents)}", "Mande o comprovante nesta conversa.", ""))
+        addAll(listOf("*Chave Pix*", loja.pixChave, "Para copiar só a chave, mande *chave*.", TextosDaCasa.titularEValor(totalCents, loja, dividido), "Mande o comprovante nesta conversa.", ""))
     }
     add("NÃO É DOCUMENTO FISCAL")
 }.joinToString("\n")

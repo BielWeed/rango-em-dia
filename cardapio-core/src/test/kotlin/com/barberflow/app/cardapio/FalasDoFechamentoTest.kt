@@ -26,7 +26,7 @@ class FalasDoFechamentoTest {
             c.diz("1").texto,
         )
         assertEquals(
-            "*Recebemos seu pedido #20.*\nA casa vai conferir e avisar por aqui.\nPrevisão: entre 12h40 e 13h.\n\n*Chave Pix*\npix@cantinadavila.exemplo\nCantina da Vila, R$ 27,00\n" +
+            "*Recebemos seu pedido #20.*\nA casa vai conferir e avisar por aqui.\nPrevisão: entre 12h40 e 13h.\n\n*Chave Pix*\npix@cantinadavila.exemplo\nPara copiar só a chave, mande *chave*.\nCantina da Vila, R$ 27,00\n" +
                 "Mande o comprovante nesta conversa.\n\nNÃO É DOCUMENTO FISCAL",
             textoRecebido(20, c.diz("1").fechado, c.loja),
         )

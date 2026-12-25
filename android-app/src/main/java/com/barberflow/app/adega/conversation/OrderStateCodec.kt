@@ -50,6 +50,7 @@ object OrderStateCodec {
         state.alergiaEm?.let { root.put("alergiaEm", it) }
         if (state.naConta) root.put("naConta", true)
         if (state.comecouComFrase) root.put("comecouComFrase", true)
+        if (state.convidouPix) root.put("convidouPix", true)
         state.balao?.let {
             root.put("balao", JSONObject().put("pedido", PedidoCodec.encode(it.pedido)).put("textos", JSONArray(it.textos)).put("erros", it.erros))
         }
@@ -114,6 +115,7 @@ object OrderStateCodec {
             balao = root.optJSONObject("balao")?.let(::decodeBalao),
             naConta = root.optionalBoolean("naConta", false),
             comecouComFrase = root.optionalBoolean("comecouComFrase", false),
+            convidouPix = root.optionalBoolean("convidouPix", false),
             version = version,
         )
     }

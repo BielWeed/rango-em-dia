@@ -326,18 +326,18 @@ private fun UpdateInstallCard(
 }
 
 @Composable
-private fun statusDotColor(tone: UpdateStatusTone): Color = when (tone) {
+internal fun statusDotColor(tone: UpdateStatusTone): Color = when (tone) {
     UpdateStatusTone.GRAY -> MaterialTheme.colorScheme.outline
     UpdateStatusTone.GREEN -> BarberColors.Ok
-    UpdateStatusTone.ORANGE -> MaterialTheme.colorScheme.primary
+    UpdateStatusTone.ORANGE -> BarberColors.WaitingDot
     UpdateStatusTone.RED -> MaterialTheme.colorScheme.error
 }
 
 @Composable
-private fun statusTextColor(tone: UpdateStatusTone): Color = when (tone) {
+internal fun statusTextColor(tone: UpdateStatusTone): Color = when (tone) {
     UpdateStatusTone.GRAY -> MaterialTheme.colorScheme.onSurfaceVariant
     UpdateStatusTone.GREEN -> BarberColors.OkText
-    UpdateStatusTone.ORANGE -> MaterialTheme.colorScheme.onPrimaryContainer
+    UpdateStatusTone.ORANGE -> BarberColors.WaitingTitle
     UpdateStatusTone.RED -> MaterialTheme.colorScheme.error
 }
 

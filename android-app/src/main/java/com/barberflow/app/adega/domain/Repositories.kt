@@ -71,6 +71,8 @@ interface OrderRepository {
     suspend fun lastOrderIfCancelled(clientId: String, since: Long): Order?
     /** O último pedido no Pix que a casa cancelou de [since] para cá, mesmo com outro pedido depois dele: o dinheiro ainda é assunto. */
     suspend fun lastCancelledPixOrder(clientId: String, since: Long): Order?
+    /** O último pedido que a casa cancelou de [since] para cá, em qualquer pagamento e mesmo com outro pedido depois dele. */
+    suspend fun lastCancelledOrder(clientId: String, since: Long): Order?
 }
 
 /** Cadastro do cliente e os avisos da conversa. Implementação Room: `RoomCustomerRepository` (Tarefa 4). */
@@ -104,8 +106,10 @@ interface CustomerRepository {
      * religa a conversa a um cliente NOVO é o processador da Fase 1, no início do lote seguinte:
      * ele pergunta ao motor (`InboundConversationEngine.clientRetired`), e o motor da adega
      * (`OrderInboundEngine`) responde `true` quando o cliente tem `anonymizedAt` gravado.
+     *
+     * [conversa]: por onde o cliente pediu. Pedido que mudou de cadastro por outra conversa não é apagado (`PedidoMudouDeDono.kt`).
      */
-    suspend fun eraseClient(clientId: String, now: Long): EraseResult
+    suspend fun eraseClient(clientId: String, now: Long, conversa: String? = null): EraseResult
 }
 
 sealed interface EraseResult {

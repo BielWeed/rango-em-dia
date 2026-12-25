@@ -37,7 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -551,19 +550,15 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             }
         }
 
-        // O robô responde, mas se parar a dona não fica sabendo: um toque religa os avisos (mesma frase do Funcionamento).
+        // O robô responde, mas o celular não avisa: um toque religa os avisos (mesma frase do Funcionamento).
         buildAlertsOffLine(robotStatus)?.let { line ->
             item(key = "alerts-off") {
-                Column {
-                    Text(
-                        text = line.text,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(onClick = enableAlerts, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(text = line.actionLabel, style = MaterialTheme.typography.labelLarge)
-                    }
-                }
+                PedidosActionBanner(
+                    text = line.text,
+                    actionLabel = line.actionLabel,
+                    highlighted = true,
+                    onClick = enableAlerts,
+                )
             }
         }
 
@@ -1571,9 +1566,19 @@ private fun PedidosActionBanner(
     text: String,
     actionLabel: String,
     onClick: () -> Unit,
-    /** Em destaque (teste grátis terminando): mesma paleta de "atenção" do resto do app. */
+    /** Em destaque (teste grátis terminando, avisos desligados): mesma paleta de "atenção" do resto do app. */
     highlighted: Boolean = false,
 ) {
+    // Letra grande: lado a lado a frase fica tão estreita que parte palavra no meio e empurra os pedidos para baixo.
+    val empilhar = LocalDensity.current.fontScale >= 1.3f
+    val acao: @Composable (Modifier) -> Unit = { modifier ->
+        Text(
+            text = actionLabel,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            color = if (highlighted) BarberColors.WaitingTitle else MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = modifier,
+        )
+    }
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(24.dp),
@@ -1585,36 +1590,37 @@ private fun PedidosActionBanner(
             // Cor sozinha não basta para quem não a enxerga: o leitor de tela também diz que está em destaque.
             .semantics { if (highlighted) stateDescription = "Em destaque" },
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         ) {
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(if (highlighted) BarberColors.WaitingDot else MaterialTheme.colorScheme.primary),
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (highlighted) BarberColors.WaitingTitle else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = actionLabel,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = if (highlighted) BarberColors.WaitingTitle else MaterialTheme.colorScheme.onPrimaryContainer,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (highlighted) BarberColors.WaitingDot else MaterialTheme.colorScheme.primary),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (highlighted) BarberColors.WaitingTitle else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                if (!empilhar) {
+                    Spacer(Modifier.width(12.dp))
+                    acao(Modifier)
+                }
+            }
+            if (empilhar) acao(Modifier.fillMaxWidth())
         }
     }
 }
 
-/** Linha "avisos desligados" da tela de Pedidos: só com o robô atendendo e o aviso de parada, de pedido ou de cliente pedindo a loja desligado. */
+/** Linha "avisos desligados" da tela de Pedidos: só com o robô atendendo e o aviso de pedido, de robô parado ou de cliente pedindo a casa desligado. */
 internal data class AlertsOffLine(val text: String, val actionLabel: String)
 
 internal fun buildAlertsOffLine(status: RobotStatus?): AlertsOffLine? {
@@ -2112,7 +2118,7 @@ private fun CompactOrderCard(
     // Separado dos itens: uma marmita bem montada ocupa as duas linhas, e a casa não pode perder de vista a retirada nem o pagamento.
     val itens = remember(card.itemLines) { card.itemLines.joinToString(" · ") }
     val comoSai = listOfNotNull("Retirada na casa".takeIf { order.isPickup }, card.paymentChip.takeIf { it.isNotBlank() }).joinToString(" · ")
-    val conferir = if (order.status.isOpen) card.badges.filter { it == OrderBadge.CHECK_ID || it == OrderBadge.PIX_CHECK || it == OrderBadge.OTHER_OPEN_ORDER } else emptyList()
+    val conferir = if (order.status.isOpen) card.badges.filter { it == OrderBadge.CHECK_ID || it == OrderBadge.PIX_CHECK || it == OrderBadge.OTHER_OPEN_ORDER || (it == OrderBadge.LOCATION && !order.isPickup) } else emptyList()
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -2180,7 +2186,10 @@ private fun CompactOrderCard(
                 }
                 if (conferir.isNotEmpty()) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        conferir.forEach { SmallPillChip(text = card.badgeText(it), containerColor = SoftWarningBg, contentColor = SoftWarningText) }
+                        conferir.forEach {
+                            val (bg, fg) = if (it == OrderBadge.LOCATION) PaymentChipBg to MaterialTheme.colorScheme.onSurfaceVariant else SoftWarningBg to SoftWarningText
+                            SmallPillChip(text = card.badgeText(it), containerColor = bg, contentColor = fg)
+                        }
                     }
                 }
                 if (order.status.isOpen) card.note?.let { CustomerNote(it) }

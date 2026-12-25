@@ -31,8 +31,16 @@ internal fun recadoDaRecusa(order: Order, motivo: MotivoDaRecusa): String = list
     TextosDaCasa.PIX_A_DEVOLVER.takeIf { order.paymentMethod == PaymentMethod.PIX },
 ).joinToString("\n\n")
 
+/** Quem já está com o pedido na mão não fica sabendo pelo app. [antes] é o pedido como estava ANTES de cancelar. */
+internal fun quemAvisarDoCancelamento(antes: Order, mandaParaCozinha: Boolean): String? = when {
+    antes.status == OrderStatus.ACCEPTED && mandaParaCozinha -> "Avise a cozinha."
+    antes.status == OrderStatus.OUT_FOR_DELIVERY && !antes.isPickup -> "Avise o entregador."
+    else -> null
+}
+
 /**
  * Cancela primeiro e só depois abre o WhatsApp com o recado: se o WhatsApp faltar, o pedido já saiu da fila e a tela avisa.
+ * Com a cozinha ou o entregador por avisar, o texto vai como [FeedbackNotice]: não some sozinho enquanto a casa está no WhatsApp.
  * [motivo] `null` = sem avisar. Roda dentro do `host.execute` de quem chama.
  */
 internal suspend fun cancelarPedido(
@@ -54,12 +62,14 @@ internal suspend fun cancelarPedido(
         }
         StatusChangeResult.NotFound, is StatusChangeResult.NotAllowed -> throw FeedbackNotice(ORDER_ALREADY_CHANGED_MESSAGE)
     }
-    val feito = statusMovedMessage(pedido.order.orderNumber, OrderStatus.CANCELLED)
-    if (motivo == null) return feito
-    val aviso = notifyCustomerDetailed(context, db, pedido, recadoDaRecusa(pedido.order, motivo))
+    val quemAvisar = quemAvisarDoCancelamento(pedido.order, db.restaurante().casa()?.mandarParaCozinha == true)
+    val feito = listOfNotNull(statusMovedMessage(pedido.order.orderNumber, OrderStatus.CANCELLED), quemAvisar).joinToString(" ")
+    if (motivo == null) return if (quemAvisar == null) feito else throw FeedbackNotice(feito)
+    val aviso = notifyCustomerDetailed(context, db, pedido, recadoDaRecusa(pedido.order, motivo), recusa = true)
     return when {
         aviso.outcome == NotifyOutcome.WHATSAPP_MISSING -> throw FeedbackNotice("$feito $WHATSAPP_BUSINESS_MISSING_MESSAGE")
         aviso.echoRecordFailed -> throw FeedbackNotice("$feito $ECHO_RECORD_FAILED_WARNING")
+        quemAvisar != null -> throw FeedbackNotice(feito)
         else -> feito
     }
 }

@@ -441,6 +441,10 @@ class InMemoryAdega(
         ordersById.values.map { it.order }.filter { it.clientId == clientId && it.paymentMethod == PaymentMethod.PIX && it.canceladoDesde(since) }
             .maxWithOrNull(compareBy<Order> { it.cancelledAt ?: 0L }.thenBy { it.orderNumber })
 
+    override suspend fun lastCancelledOrder(clientId: String, since: Long): Order? =
+        ordersById.values.map { it.order }.filter { it.clientId == clientId && it.canceladoDesde(since) }
+            .maxWithOrNull(compareBy<Order> { it.cancelledAt ?: 0L }.thenBy { it.orderNumber })
+
     override suspend fun lastOrderForClient(clientId: String): OrderWithItems? =
         ordersById.values
             .filter { it.order.clientId == clientId && it.order.status != OrderStatus.CANCELLED }
@@ -578,7 +582,7 @@ class InMemoryAdega(
     override suspend fun clearAttention(conversationId: String): Boolean =
         attentionByConversation.remove(conversationId) != null
 
-    override suspend fun eraseClient(clientId: String, now: Long): EraseResult {
+    override suspend fun eraseClient(clientId: String, now: Long, conversa: String?): EraseResult {
         val current = customersById[clientId] ?: return EraseResult.NotFound
         customersById[clientId] = current.copy(
             name = REMOVED_CUSTOMER_NAME,

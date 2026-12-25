@@ -39,9 +39,10 @@ internal class StoreRequestAlerts(
 
     /**
      * Devolve `true` só se a notificação saiu de verdade. Nunca lança.
+     * [pixCancelados]: pedidos no Pix cancelados há pouco. Quem pede a casa agora pode estar cobrando um Pix que nunca caiu.
      * [silent]: fica na bandeja (o dono sempre vê quem espera) mas sem som nem vibração, para o celular não tocar de novo.
      */
-    fun raise(conversationId: String, displayName: String, silent: Boolean = false, pedido: Int? = null): Boolean = try {
+    fun raise(conversationId: String, displayName: String, silent: Boolean = false, pedido: Int? = null, pixCancelados: List<Int> = emptyList()): Boolean = try {
         if (!RobotAlerts.canPost(context)) {
             false
         } else {
@@ -51,7 +52,7 @@ internal class StoreRequestAlerts(
             if (RobotAlerts.isChannelBlocked(context, CHANNEL_ID)) {
                 false
             } else {
-                deliver(conversationId, build(conversationId, displayName, silent, pedido))
+                deliver(conversationId, build(conversationId, displayName, silent, pedido, pixCancelados))
                 true
             }
         }
@@ -120,12 +121,12 @@ internal class StoreRequestAlerts(
         }
     }
 
-    private fun build(conversationId: String, displayName: String, silent: Boolean, pedido: Int?): Notification {
+    private fun build(conversationId: String, displayName: String, silent: Boolean, pedido: Int?, pixCancelados: List<Int>): Notification {
         // Sem nome de verdade (rótulo que o próprio app inventa, ou vazio): título genérico e "essa pessoa" no corpo.
         val named = !isPlaceholderName(displayName)
         val title = if (named) title(displayName) else PUBLIC_TITLE
         // "Aceitar e mandar" sem ler o recado mandaria à cozinha o pedido sem a mudança: a casa precisa saber que é de um pedido.
-        val text = (if (pedido != null) "Tem o pedido #$pedido em andamento. " else "") + text(if (named) firstNameOf(displayName) else null)
+        val text = antesDeDevolver(pixCancelados) + (if (pedido != null) "Tem o pedido #$pedido em andamento. " else "") + text(if (named) firstNameOf(displayName) else null)
         return montar(conversationId, title, text, PUBLIC_TITLE, silent)
     }
 
@@ -199,6 +200,13 @@ internal class StoreRequestAlerts(
         /** O robô segue respondendo (aviso e lembrete), mas só isso: não é mais "parou de responder". */
         fun text(firstName: String?): String =
             "Até você devolver, o robô só avisa ${firstName ?: "essa pessoa"} que a casa vai responder. Responda no WhatsApp e, quando terminar, devolva ao robô na tela Clientes."
+
+        /** Vem na frente de tudo: na bandeja recolhida só o começo aparece. */
+        private fun antesDeDevolver(pixCancelados: List<Int>): String = when (pixCancelados.size) {
+            0 -> ""
+            1 -> "O pedido #${pixCancelados.single()} foi cancelado. Antes de devolver, veja no banco se o Pix caiu. "
+            else -> "Há pedidos cancelados no Pix. Antes de devolver, veja no banco se caiu. "
+        }
 
         /** `data` única por conversa: sem isso o Android trataria as intenções de duas conversas como a mesma. */
         internal fun dataFor(conversationId: String): Uri =

@@ -2,11 +2,13 @@ package com.barberflow.app.adega.conversation
 
 import com.barberflow.app.adega.conversation.sample.SampleRestaurante
 import com.barberflow.app.cardapio.Andamento
+import com.barberflow.app.cardapio.ComoVeio
 import com.barberflow.app.cardapio.EmConferencia
 import com.barberflow.app.cardapio.Mudanca
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.fazerPedido
+import com.barberflow.app.cardapio.repetirUltimo
 import com.barberflow.app.cardapio.responder
 import java.time.Instant
 import kotlin.random.Random
@@ -64,6 +66,7 @@ class PedidoCodecTest {
         val p = comUmaLinha(); val linha = p.montagem.carrinho.single()
         val k = EmConferencia(
             fila = listOf(linha), originais = listOf(linha, linha), repetindo = true, idadeAntes = false, atual = linha,
+            observacao = "sou alérgica a camarão",
             mudancas = listOf(
                 Mudanca.Preco("A", 1, 2), Mudanca.Saiu("B"), Mudanca.Acabou("C", listOf("x", "y")), Mudanca.SoMaior("D"), Mudanca.Refeita("E"), Mudanca.NaoDaParaTirar("F", "cebola"),
             ),
@@ -115,12 +118,39 @@ class PedidoCodecTest {
         for (ruim in listOf(null, "", "{}", "[]", "marmita", """{"itemId":"x"}""")) assertNull(ruim, PedidoCodec.decodeLinha(ruim))
     }
 
+    /** Pastel e esfirra de carne: a categoria vai num campo próprio, e o nome gravado fica como sempre foi. */
+    @Test fun aCategoriaDoNomeRepetidoVaiAParteESobreviveAGravacao() {
+        val umaSo = comUmaLinha(); val nome = umaSo.montagem.carrinho.single().retrato.nome
+        assertEquals("sem repetição, nada novo é gravado", false, JSONObject(PedidoCodec.encodeLinha(umaSo.montagem.carrinho.single())).has("categoria"))
+        val base = SampleRestaurante.cardapio("marmita"); val item = base.itens.first { it.id == umaSo.montagem.carrinho.single().itemId }
+        val repetido = base.copy(categorias = base.categorias + base.categorias.first().copy(id = "fit", nome = "Linha leve", ordem = 99), itens = base.itens + item.copy(id = "fit", categoriaId = "fit"))
+        val p = (repetirUltimo(umaSo.montagem.carrinho, emptyList(), Pedido(), null, SampleRestaurante.loja(repetido, agora)) as Andamento.Falar).also { assertEquals(emptyList<String>(), it.fala.avisos) }.pedido
+        val gravada = PedidoCodec.encodeLinha(p.montagem.carrinho.single())
+        assertEquals(nome, JSONObject(gravada).getString("nome")); assertEquals(base.categorias.first { it.id == item.categoriaId }.nome, JSONObject(gravada).getString("categoria"))
+        assertEquals(p, volta(p)); assertEquals(p.montagem.carrinho.single(), PedidoCodec.decodeLinha(gravada))
+        // Conversa ou pedido de antes do campo: abre, e é a mesma linha.
+        assertEquals(umaSo.montagem.carrinho.single(), PedidoCodec.decodeLinha(JSONObject(gravada).apply { remove("categoria") }.toString()))
+    }
+
     @Test fun estadoDaConversaGuardaOPedido() {
         val s = OrderConversationState(step = OrderStep.PEDIDO, orderKey = "k", pedido = comUmaLinha())
         assertEquals(s, OrderStateCodec.decode(OrderStateCodec.encode(s)) { "nova" })
         val quebrado = OrderStateCodec.encode(s).replace("\"quantidade\":1", "\"quantidade\":0")
         assertNotEquals("o teste precisa mesmo estragar", OrderStateCodec.encode(s), quebrado)
         assertEquals("meio pedido é pior que nenhum", OrderConversationState(orderKey = "nova"), OrderStateCodec.decode(quebrado) { "nova" })
+    }
+
+    /** O recado do último pedido sobrevive à gravação, no meio da conferência e no resumo; conversa de antes dele abre sem os campos. */
+    @Test fun oRecadoTrazidoSobreviveEConversaAntigaAbre() {
+        val linha = comUmaLinha().montagem.carrinho.single()
+        val k = EmConferencia(fila = listOf(linha), originais = emptyList(), repetindo = true, idadeAntes = null, observacao = "sou alérgica a camarão")
+        val p = comUmaLinha().let { it.copy(observacao = "sou alérgica a camarão", observacaoTrazida = "sou alérgica a camarão", montagem = it.montagem.copy(conferencia = k)) }
+        assertEquals(p, volta(p))
+        val velho = PedidoCodec.encode(p).apply { remove("observacaoTrazida"); getJSONObject("montagem").getJSONObject("conferencia").remove("observacao") }
+        assertEquals(p.copy(observacaoTrazida = "", montagem = p.montagem.copy(conferencia = k.copy(observacao = ""))), PedidoCodec.decode(velho))
+        for (como in ComoVeio.entries) assertEquals(p.copy(comoVeio = como), volta(p.copy(comoVeio = como)))
+        assertEquals("o estado de antes do campo é o do último pedido", ComoVeio.DO_ULTIMO, PedidoCodec.decode(PedidoCodec.encode(p.copy(comoVeio = ComoVeio.DESTA_CONVERSA)).apply { remove("comoVeio") }).comoVeio)
+        val sem = PedidoCodec.encode(comUmaLinha()); assertEquals("de onde veio só é gravado quando muda", false, sem.has("comoVeio")); assertEquals("sem recado trazido, nada novo é gravado", false, sem.has("observacaoTrazida"))
     }
 
     /** "10 vezes mesmo?" no meio da conversa: o número à espera sobrevive à gravação, e a conversa de antes dele continua abrindo. */
@@ -151,5 +181,13 @@ class PedidoCodecTest {
             val j = PedidoCodec.encode(p).apply { getJSONObject("montagem").put("aConfirmar", org.json.JSONArray().put(ruim)) }
             assertTrue("$ruim", runCatching { PedidoCodec.decode(j) }.isFailure)
         }
+    }
+
+    /** A marca de quem veio de "Repetir o último" sobrevive à gravação. Conversa de antes dela lê a tela curta. */
+    @Test fun aMarcaDoRepetirSobreviveEConversaAntigaAbre() {
+        val p = comUmaLinha().copy(parte = Parte.IGUAL, veioDoRepetir = true)
+        assertEquals(p, volta(p)); assertEquals("só é gravada quando vale", false, PedidoCodec.encode(comUmaLinha()).has("veioDoRepetir"))
+        assertEquals(p.copy(veioDoRepetir = false), PedidoCodec.decode(PedidoCodec.encode(p).apply { remove("veioDoRepetir") }))
+        assertTrue(runCatching { PedidoCodec.decode(PedidoCodec.encode(p).put("veioDoRepetir", "sim")) }.isFailure)
     }
 }

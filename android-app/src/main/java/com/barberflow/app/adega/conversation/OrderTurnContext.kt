@@ -58,6 +58,10 @@ data class OrderTurnContext(
      * cancelada, falha ou sumida). Aí a resposta dele não escolhe nada: a máquina reapresenta a tela de agora.
      */
     val screenUndelivered: Boolean = false,
+    /** Restaurante: esta mensagem chegou antes de ele ler o último menu. "2" pode ser o prato 2 do status, e não "Repetir o último". */
+    val menuPorLer: Boolean = false,
+    /** O último resumo saiu há meia hora ou mais: a previsão que ele leu já passou, e confirmar mostra a de agora antes de fechar. */
+    val resumoParado: Boolean = false,
     val withEmojis: Boolean = true,
     /** A casa e o cardápio do restaurante neste instante. `null` = conversa antiga, da adega (sai na fase 5). */
     val loja: LojaNoTurno? = null,
@@ -67,6 +71,8 @@ data class OrderTurnContext(
     val cancelado: Order? = null,
     /** O último Pix que a casa cancelou há menos de um dia, mesmo que ele já tenha feito outro pedido: pode haver dinheiro a devolver. */
     val pixCancelado: Order? = null,
+    /** O último que a casa cancelou há menos de um dia, em qualquer pagamento e mesmo com outro pedido depois. */
+    val ultimoCancelado: Order? = null,
     /** true quando mais um erro seguido fecha o limite anti-laço do processador: o restaurante já entrega à casa com DESISTI. */
     val ultimoErro: Boolean = false,
 ) {
@@ -105,6 +111,8 @@ sealed interface OrderDecision {
         val aviso: String? = null,
         /** Restaurante: repetiu exatamente a mesma tela sem nenhuma mudança, então a original já enviada (SENT) pode seguir valendo. */
         val mesmaTela: Boolean = false,
+        /** Restaurante: o número não valeu porque o menu ainda não tinha sido lido. Se aquele menu ainda chega a ele, esta resposta não sai. */
+        val antesDoMenu: Boolean = false,
     ) : OrderDecision
 
     data class PlaceOrder(

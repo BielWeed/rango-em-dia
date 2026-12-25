@@ -76,6 +76,13 @@ internal fun normalizePixKey(raw: String): String? {
     }
 }
 
+private const val CHAVE_INVALIDA = "Chave Pix inválida. Escreva o CPF com pontos ou o celular com (DDD)."
+private const val CNPJ_COM_ZERO = "Escreva o CNPJ com pontos e barra: 00.000.000/0001-00."
+
+/** O que dizer quando [normalizePixKey] recusa. O CNPJ que começa com 0 está certo, só falta escrever sem dúvida. */
+internal fun erroDaChavePix(raw: String): String =
+    if (raw.trim().let { it.length == 14 && it[0] == '0' && it.all { c -> c in '0'..'9' } }) CNPJ_COM_ZERO else CHAVE_INVALIDA
+
 /** Celular brasileiro com DDD que existe, com ou sem o 55 na frente. */
 private fun brazilianPhone(raw: String): String? {
     val (areaInParens, bareArea, number) = CELLPHONE.matchEntire(raw)?.destructured ?: return null
@@ -94,6 +101,14 @@ internal fun describePixKey(key: String): String = when {
     key.length == 14 -> "CNPJ"
     UUID_REGEX.matches(key) -> "Chave aleatória"
     else -> "Chave"
+}
+
+/** A chave salva do jeito que o dono a reconhece: "34 99999-0000", e não "+5534999990000". */
+internal fun chavePixParaLer(key: String): String = when {
+    key.length == 14 && key.startsWith("+55") -> key.drop(3).let { "${it.take(2)} ${it.substring(2, 7)}-${it.takeLast(4)}" }
+    describePixKey(key) == "CPF" -> "${key.take(3)}.${key.substring(3, 6)}.${key.substring(6, 9)}-${key.takeLast(2)}"
+    describePixKey(key) == "CNPJ" -> "${key.take(2)}.${key.substring(2, 5)}.${key.substring(5, 8)}/${key.substring(8, 12)}-${key.takeLast(2)}"
+    else -> key
 }
 
 internal fun isValidCpf(digits: String): Boolean {
