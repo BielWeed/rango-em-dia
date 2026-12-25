@@ -762,7 +762,7 @@ class ConversaDoRestauranteTest {
         "minha mãe vai receber, ela é meio surda, fala alto com ela", "se não achar a casa me liga", "qualquer problema me liga", "me liga que eu desço",
         "buzina ou me liga", "entregar para a atendente Ana", "clínica sorriso, procurar a atendente", "bate palma e chama alguém",
         "quero moço uma marmita de frango", "queria moça uma marmita", "quero pessoal uma marmita grande", "ajuda a subir a caixa, moço",
-        "moça me responde, vocês aceitam cartão?", "me ajuda, quanto é a entrega?",
+        "moça me responde, vocês aceitam cartão?", "me ajuda, quanto é a entrega?", "chama a dona Maria, ela recebe", "falar com a dona Maria no portão",
     )
     private val pedidosDeGente = listOf(
         "oi, dá pra falar com alguém da loja?", "queria trocar uma ideia com o dono", "não tô entendendo nada, me põe pra falar com uma pessoa",
@@ -776,6 +776,7 @@ class ConversaDoRestauranteTest {
         "prefiro falar por telefone", "quero tirar uma dúvida com alguém", "transfere pro atendimento", "alguém da cozinha pode me responder?",
         "pede pro gerente me ligar", "quero falar com alguém da casa", "quero falar com o dono, o motoboy foi grosso", "quero reclamar do entregador",
         "deixa eu falar com o dono, qualquer dúvida é com ele", "quero falar com um atendente, não acho o bairro", "quero falar com uma pessoa, moro na vila e não aparece",
+        "quero falar com a dona, o motoboy me xingou", "chama a dona, por favor",
     )
 
     /** O recado de sempre da entrega segue o passo, e quem quer uma pessoa chama a casa. A falha lista todas as erradas. */

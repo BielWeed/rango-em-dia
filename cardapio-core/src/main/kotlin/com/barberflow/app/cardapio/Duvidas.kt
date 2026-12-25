@@ -117,7 +117,7 @@ private val ELOGIA = Regex("\\b(delicia|delicios[oa]s?|gostos[oa]s?|otim[oa]s?|m
 private val PESSOA = Regex("\\b(falar com|atendente|alguem (ai|pode|me)|humano|gerente)\\b")
 
 /** Quem atende, dito pelo cargo. "Dona" só sozinha: "chama a dona Rita" pode ser a vizinha. */
-private const val QUEM_ATENDE = "(gerente|dono|responsavel|vendedor|funcionari[oa]|proprietari[oa]|dona(?= (da|do|de|ai|pf\\w*|por favor)\\b|\\W*$))"
+private const val QUEM_ATENDE = "(gerente|dono|responsavel|vendedor|funcionari[oa]|proprietari[oa]|dona(?= (da|do|de|ai|pf\\w*|por favor)\\b|\\s*[,.;!?]|\\W*$))"
 /** "Gente" que não seja "a gente" nem "pra gente". */
 private const val DE_FALA = "((?<!a )gente|moc[ao]|rapaz|pessoal|povo)"
 private const val ALGUEM = "(alguem|(alguma )?pessoa|$DE_FALA)"

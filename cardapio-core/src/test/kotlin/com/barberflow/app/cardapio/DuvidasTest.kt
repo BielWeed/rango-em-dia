@@ -633,6 +633,12 @@ class DuvidasTest {
         for (d in listOf("2 bolos para diabeticos e minha mae e diabetica", "somos diabeticos", "2 marmitas sem gluten nem lactose", "2 bolos sem gluten")) assertTrue(d, falaDeRestricao(d, um))
     }
 
+    /** "A dona" é quem atende. "A dona Maria" pode ser a vizinha que recebe. */
+    @Test fun aDonaSoComNomeNaoEQuemAtende() {
+        for (sinal in listOf(",", ".", ";", "!", "?", " ,")) assertTrue(sinal, querFalarComGente("quero falar com a dona$sinal o motoboy me xingou") && pedeGente("quero falar com a dona$sinal o motoboy me xingou"))
+        for (fora in listOf("quero falar com a dona maria, o motoboy me xingou", "falar com a dona maria no portao", "chama a dona maria", "chama a dona rita, ela recebe")) assertFalse(fora, querFalarComGente(fora) || pedeGente(fora))
+    }
+
     /** Cada nome do cardápio vira uma regra na hora: duzentos nomes compridos e quase iguais, e a maior mensagem, não podem parar o robô. */
     @Test fun cardapioEnormeEMensagemEnormeNaoParamORobo() {
         fun cardapio(nome: (Int) -> String) = pizza().let { it.copy(itens = it.itens + (0 until 200).map { n -> it.itens.first().copy(id = "n$n", nome = nome(n)) }) }
