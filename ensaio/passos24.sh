@@ -106,7 +106,7 @@ quantos() { som "$@" | grep -c .; }
 # esperasom ID ETIQUETA DESDE ATE: espera o primeiro som desse aviso. A hora fica em SOM, vazia se nao tocou.
 esperasom() { while :; do SOM=$(som "$1" "$2" "$3" | head -1); if [ -n "$SOM" ]; then return 0; fi; if [ $(agora) -ge ${4%.*} ]; then return 1; fi; sleep 4; done; }
 donodosom() { sh dumpsys notification | grep -m1 'mSoundNotificationKey=' | sed 's/.*mSoundNotificationKey=//'; }
-# nahora DEVIDO CONTADO_DE MENSAGEM: o som em SOM saiu na hora? O alarme e inexato: vale de 30 s antes a 4 min depois. Diz a hora e o atraso.
+# nahora DEVIDO CONTADO_DE MENSAGEM: o som em SOM saiu na hora? Fora da economia de bateria o alarme e exato: vale de 30 s antes a 45 s depois. Diz a hora e o atraso.
 nahora() {
   local h=""; if [ -n "$SOM" ]; then h=$(hora $SOM); fi
   python3 - "${SOM:-0}" "$1" "$2" "$3" "$h" "$(hora $1)" <<'P'
@@ -115,7 +115,7 @@ sys.stdout.reconfigure(encoding='utf-8')
 som,dev,ini=map(float,sys.argv[1:4]); msg,h,hd=sys.argv[4:7]
 if not som: print('  [FALHOU] %s: nao tocou (era para as %s)'%(msg,hd))
 else:
-    d=som-dev; print('  [%s] %s: tocou as %s, aos %.1f min (era para as %s; diferenca de %d s)'%('OK' if -30<=d<=240 else 'FALHOU',msg,h,(som-ini)/60,hd,d))
+    d=som-dev; print('  [%s] %s: tocou as %s, aos %.1f min (era para as %s; diferenca de %d s)'%('OK' if -30<=d<=45 else 'FALHOU',msg,h,(som-ini)/60,hd,d))
 P
 }
 
@@ -393,7 +393,7 @@ nabandeja 7126 "$CONV" "Lia falou de alergia" "Leia a conversa no WhatsApp: o ro
 # O lembrete numero $1 do Jonas, devido em $2.
 ULTIMO=$T0
 lembrete() {
-  esperasom 7106 esperando $((ULTIMO+1)) $(($2+300)); nahora $2 $T0 "lembrete $1 do Jonas"
+  esperasom 7106 esperando $(maior $((ULTIMO+1)) $(($2-60))) $(($2+300)); nahora $2 $T0 "lembrete $1 do Jonas"
   if [ -z "$(visto $JONAS)" ]; then certo "ninguem abriu o pedido do Jonas"; else falhou "o pedido do Jonas ficou como visto sem ninguem abrir"; fi
   nabandeja 7106 esperando "$(titulolembrete)" "O primeiro chegou há MIN min. Aceite ou recuse para o cliente saber." "o aviso conta quem espera, e ha quanto tempo"
   ULTIMO=${SOM:-$2}; ULTIMO=${ULTIMO%.*}; echo "    quem toca: $(donodosom)"
