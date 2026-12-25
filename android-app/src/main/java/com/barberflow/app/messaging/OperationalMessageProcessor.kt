@@ -417,13 +417,13 @@ class OperationalMessageProcessor(
         }
         /**
          * O cliente (ou o tempo) devolveu a conversa ao robô e a casa pode não ter lido o recado: "sem cebola" e logo o "0" que o robô sugeriu.
-         * `null`: nada ficou por ler. Sem pedido nenhum, quem mandou "atendente" e depois "0" desistiu de falar (alergia avisa sempre).
+         * `null`: nada ficou por ler. Sem pedido nenhum, quem mandou "atendente" e depois "0" desistiu de falar (alergia e passar mal avisam sempre).
          */
         suspend fun recadoPorLer(clientId: String?): OwnerNotice? {
             val aviso = db.dao().humanNoticeRows(batch.identityHash).firstOrNull { it.deduplicationKey.startsWith("handoff:") }?.body
             val pedido = clientId?.let { db.orders().newestOrderForClient(it) }?.takeIf { currentTime - it.createdAt < RECADO_DE_PEDIDO_MS }
             // A frase do aviso vem por último: antes dela pode vir o que o cliente precisa saber sobre o recado.
-            if (pedido == null && aviso?.endsWith(TextosDaCasa.ALERGIA) != true) return null
+            if (pedido == null && aviso?.endsWith(TextosDaCasa.ALERGIA) != true && aviso?.endsWith(TextosDaCasa.PASSOU_MAL) != true) return null
             return OwnerNotice.PrecisaOlhar(batch.identityHash, AttentionReason.HUMAN, currentTime, pedido?.orderNumber)
         }
         suspend fun anotaCalado(binding: ConversationBinding?, event: OperationalEvent) {

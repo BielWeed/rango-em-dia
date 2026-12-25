@@ -2355,4 +2355,40 @@ class RestauranteWhatsAppTest {
         assertTrue("um só pedido de entrega continua marcado", requireNotNull(store.order(soEntrega.id)).order.hasLocationPin)
     }
 
+    /** Casa fechada, "oi" e logo "tô com intoxicação": a casa é chamada, e o "0" depois não apaga o recado que ela pode não ter lido. */
+    @Test
+    fun `being sick right after the greeting calls the house open or closed`() = runBlocking<Unit> {
+        var n = 0
+        suspend fun doisBaloes(id: String, segundo: String) {
+            now += 3_000L; avisos.clear(); n++
+            processor().process(batch(event("oi", id = "$n-a", time = now - 300L), event(segundo, id = "$n-b", time = now), conversationId = id, label = "Contato"))
+            assertEquals("$n $segundo", TextosDaCasa.PASSOU_MAL, fake.sent.last().second); assertEquals(1, avisos.filterIsInstance<OwnerNotice.StoreRequested>().size)
+        }
+        seedAdegaCatalogNoBanco(); doisBaloes(chat, "tô com intoxicação")
+        say("0"); assertTrue(avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().any { it.motivo == AttentionReason.HUMAN })
+        seedClient(otherChat, "c-maria", "Maria"); seedCasaDaPraca(); doisBaloes(otherChat, "vomitei")
+        doisBaloes("wa:" + "c".repeat(64), "quebrei o dente")
+    }
+
+    /** O segundo balão chega com a pergunta ainda na fila: quem passou mal nunca some, com ou sem dia, e o recado do primeiro fica no pedido. */
+    @Test
+    fun `being sick in the second balloon calls the house while the question is still in the queue`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        val ateAConferencia = listOf("Oi", "1", "1", "1", "1", "Rua das Flores, 120"); val erros = mutableListOf<String>(); var n = 0
+        for (grave in listOf("a marmita de ontem me fez mal, amanhã passo aí", "a marmita de ontem me fez mal", "passei muito mal", "passei muito mal, amanhã vou no médico"))
+            for ((onde, passos, primeiro) in listOf(
+                Triple("pagamento", ateAConferencia, "1"), Triple("resumo", ateAConferencia + "1", "1"),
+                Triple("pergunta da observação", ateAConferencia + "1" + "1", "2"), Triple("observação", ateAConferencia + "1" + "1" + "2", "sem cebola"),
+            )) {
+                n++; val id = "wa:" + n.toString().padStart(64, '0'); seedClient(id, "c-$n", "Bia"); now += 60_000L
+                for (p in passos) assertEquals("$onde: passo '$p'", SendResult.Sent, say(p, id, "Bia"))
+                avisos.clear(); now += 3_000L
+                processor().process(batch(event(primeiro, id = "$n-a", time = now - 300L), event(grave, id = "$n-b", time = now), conversationId = id, label = "Bia"))
+                val pedido = requireNotNull(RoomOrderSessionStore(db).load(id)).state.pedido
+                val certo = fake.sent.last().second.endsWith(TextosDaCasa.PASSOU_MAL) && isWaitingForStoreNow(db, id) && avisos.count { it is OwnerNotice.StoreRequested } == 1 &&
+                    pedido.montagem.carrinho.size == 1 && (primeiro != "sem cebola" || pedido.observacao == "sem cebola")
+                if (!certo) erros += "$onde, $grave: ${fake.sent.last().second.take(60)} | espera=${isWaitingForStoreNow(db, id)} | recado=${pedido.observacao}"
+            }
+        assertEquals(emptyList<String>(), erros)
+    }
 }

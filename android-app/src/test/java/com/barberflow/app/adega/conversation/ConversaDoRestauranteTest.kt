@@ -1019,7 +1019,7 @@ class ConversaDoRestauranteTest {
 
     @Test fun queixaDoQueChegouChamaACasa() {
         for (passo in passosComPedidoFeito) for (fala in listOf(
-            "Achei um cabelo na comida", "passei mal", "a comida estava ruim", "veio vazando", "esqueceram a coca", "veio trocado", "trocaram meu pedido",
+            "Achei um cabelo na comida", "a comida estava ruim", "veio vazando", "esqueceram a coca", "veio trocado", "trocaram meu pedido",
             "pedi sem cebola e veio com cebola", "veio só uma marmita", "tinha um cabelo na marmita",
             "o frango tava duro", "o pedido estava ruim", "só chegou uma marmita", "tem um cabelo na marmita", "mandaram uma marmita a menos",
             "recebi uma marmita que não é minha", "oi, a marmita tava muito salgada", "não achei bom", "não tava bom",
@@ -1039,7 +1039,7 @@ class ConversaDoRestauranteTest {
         // Com o pedido ainda aberto e o menu na tela, a queixa vence o nome do prato; com a casa fechada também.
         fun aberto(passo: OrderStep, hora: String = "12:00") = depoisDoPedido().apply { s = OrderConversationState(step = passo, orderKey = "k0"); this.hora = hora }
         for (passo in passosComPedidoFeito) for (hora in listOf("12:00", "20:00")) for (fala in listOf(
-            "tinha um cabelo na marmita", "veio só uma marmita", "veio vazando", "passei mal", "esqueceram a coca", "trocaram a marmita",
+            "tinha um cabelo na marmita", "veio só uma marmita", "veio vazando", "esqueceram a coca", "trocaram a marmita",
         )) {
             val p = aberto(passo, hora).diz(fala); assertEquals("$passo $hora $fala", TextosDaCasa.PESSOA, p.fala); chamouACasa("$passo $hora $fala", p)
         }
@@ -1364,7 +1364,7 @@ class ConversaDoRestauranteTest {
     @Test fun queixaQueCitaOPratoDepoisDaEntregaChamaACasa() {
         for (passo in passosComPedidoFeito) for (fala in listOf(
             "marmita com bicho", "marmita com cabelo", "uma marmita azeda", "duas marmitas estragadas", "marmita fria, sem tempero, horrível", "muito ruim, marmita sem carne", "chegou uma marmita só",
-            "mandaram 2 marmitas, pedi 3", "a marmita de ontem me fez mal",
+            "mandaram 2 marmitas, pedi 3",
         )) for ((casa, p) in recemEntregueEmQualquerCasa(passo)) { p.diz(fala); assertEquals("$casa $passo $fala", TextosDaCasa.PESSOA, p.fala); chamouACasa("$casa $passo $fala", p) }
         for (passo in passosComPedidoFeito) for (fala in listOf("x bacon frio", "x-bacon frio", "x bacon murcho", "x-tudo amassado", "era x salada")) chamouACasa("$passo $fala", recemEntregue(passo).apply { cardapio = SampleRestaurante.cardapio("hamburguer") }.diz(fala))
         // Entregue há pouco: o aviso é só para quem está pedindo.
@@ -1975,5 +1975,68 @@ class ConversaDoRestauranteTest {
         }
         // "Ok, aguardo" aceita esperar.
         for (passo in passosComPedidoFeito) assertNull(comPromessa(passo, "11:50").diz("ok, aguardo").fala)
+    }
+
+    private val passaramMal = listOf(
+        "tô com intoxicação", "minha filha comeu e vomitou", "quebrei o dente", "a marmita me fez mal", "a marmita de ontem me fez mal", "passei mal", "tô passando mal", "minha mãe passou muito mal",
+        "tive intoxicação alimentar por causa de vocês", "quebrei meu dente numa pedra", "meu dente quebrou", "meu filho engasgou com um osso", "tô com diarreia desde ontem", "cortei a boca com um plástico",
+        "fui parar no hospital", "minha filha comeu a marmita e vomitou, quero meu dinheiro de volta", "vomitei a noite toda",
+    )
+
+    /** Quem passou mal ou se machucou lê do SAMU, em qualquer passo e com a casa aberta, fechada ou em pausa. */
+    @Test fun quemPassouMalChamaACasaELeDoSamu() {
+        assertEquals("Já avisei a casa. Se for grave, ligue 192 (SAMU).\n\nPara voltar ao atendimento automático, mande 0.", TextosDaCasa.PASSOU_MAL)
+        for (fala in passaramMal) for ((onde, p) in listOf(
+            "primeira" to Papo("12:00"), "menu" to Papo("12:00").diz("oi"), "sem nome" to Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz("oi"), "montagem" to Papo("12:00").diz("oi", "1"), "endereço" to naEntrega(),
+            "fechada" to Papo("20:00"), "fechada, depois do oi" to Papo("20:00").diz("oi"), "pausa" to Papo("12:00").apply { casa = CasaAgora(pausa = Pausa.AteEuVoltar) }.diz("oi"),
+            "aberto" to depoisDoPedido(), "cancelado" to canceladoPelaCasa(), "entregue há dias" to recemEntregue(haMinutos = 3_000),
+        ) + recemEntregueEmQualquerCasa(OrderStep.MAIN_MENU).map { (casa, p) -> "entregue, $casa" to p }) {
+            p.diz(fala); assertEquals("$onde $fala", TextosDaCasa.PASSOU_MAL, p.fala); chamouACasa("$onde $fala", p)
+        }
+    }
+
+    @Test fun jeitoDeFalarNaoEDoenca() {
+        for (fala in listOf(
+            "tô passando mal de fome", "tô passando mal de tanta fome", "morrendo de fome", "passei mal de rir", "nunca passei mal com a comida de vocês", "não passei mal", "me vê um pão com dente de alho",
+            "passei mal ontem, quero uma marmita leve", "o remédio me fez mal, quero algo leve", "vomitei ontem, tem marmita leve?",
+        )) for ((onde, p) in listOf("primeira" to Papo("12:00"), "menu" to Papo("12:00").diz("oi"), "fechada" to Papo("20:00").diz("oi"), "montagem" to Papo("12:00").diz("oi", "1")))
+            assertTrue("$onde $fala: ${p.diz(fala).fala}", p.d.effects.isEmpty())
+        // Cabelo na comida e "sou alérgica" ficam com os textos deles.
+        assertEquals(TextosDaCasa.PESSOA, Papo("12:00").diz("tinha um cabelo na marmita").fala); assertEquals(TextosDaCasa.ALERGIA, Papo("12:00").diz("sou alérgica a camarão").fala)
+        for (p in listOf(depoisDoPedido(), recemEntregue())) assertTrue("${p.diz("tô passando mal de fome").fala}", p.fala != TextosDaCasa.PASSOU_MAL)
+    }
+
+    /** O caso mais grave dos dois: lê do SAMU, e a alergia fica guardada no pedido que ele montava. */
+    @Test fun alergiaDeQuemJaPassaMal() {
+        val p = noResumoDaEntrega().diz("sou alérgica a camarão e tô passando mal"); chamouACasa("alergia", p)
+        assertTrue(p.fala, p.fala!!.endsWith(TextosDaCasa.PASSOU_MAL)); assertFalse(p.fala, TextosDaCasa.ALERGIA in p.fala!!); assertTrue(p.s.pedido.observacao, "alérgica a camarão" in p.s.pedido.observacao)
+        assertEquals(TextosDaCasa.PASSOU_MAL, Papo("20:00").diz("sou alérgico e tô passando mal").fala)
+    }
+
+    /** Na observação virava só uma linha no papel da cozinha. A casa é chamada, e o resto do recado continua no pedido. */
+    @Test fun naObservacaoTambemChama() {
+        for (fala in listOf("a marmita de ontem me fez mal", "passei muito mal", "sem cebola, a marmita de ontem me fez mal")) {
+            val p = noResumoDaEntrega().diz("2").diz(fala); assertEquals(fala, TextosDaCasa.PASSOU_MAL, p.fala); chamouACasa(fala, p)
+            if ("cebola" in fala) assertTrue(p.s.pedido.observacao, "sem cebola" in p.s.pedido.observacao)
+        }
+    }
+
+    /** A pergunta ainda na fila, ou o prazo do pedido vencido: a mensagem de saúde não pode ser trocada pela tela repetida nem pelo "já fechamos". */
+    @Test fun naObservacaoPresaOuVencidaTambemChama() {
+        val presa = noResumoDaEntrega().diz("2").apply { naoSaiu = true }.diz("a marmita de ontem me fez mal")
+        assertEquals(TextosDaCasa.PASSOU_MAL, presa.fala); chamouACasa("presa", presa); assertEquals("não respondia à pergunta", "", presa.s.pedido.observacao)
+        val vencida = noResumoDaEntrega().diz("2").apply { hora = "14:20" }.diz("passei muito mal"); assertEquals(TextosDaCasa.PASSOU_MAL, vencida.fala); chamouACasa("vencida", vencida)
+    }
+
+    /** Com número, a frase virava a rua. "Tô na UPA 24h" é mesmo o lugar da entrega. */
+    @Test fun noEnderecoComNumero() {
+        fun rua() = naEntrega().diz("1", "1").also { assertEquals(Parte.ENDERECO, it.s.pedido.parte) }
+        for (fala in listOf("a marmita de 2 dias atrás me fez mal", "passei mal às 3 da manhã")) { val p = rua().diz(fala); assertEquals(fala, TextosDaCasa.PASSOU_MAL, p.fala); chamouACasa(fala, p); assertNull(fala, p.s.pedido.endereco) }
+        for (fala in listOf("tô na UPA 24h, recepção", "tô na UPA, recepção", "hospital santa casa, 120")) { val p = rua().diz(fala); assertTrue("$fala: ${p.fala}", p.d.effects.isEmpty()); assertTrue(fala, p.fala != TextosDaCasa.PASSOU_MAL) }
+    }
+
+    @Test fun legendaDeQuemPassouMal() {
+        val p = Papo("12:00").legenda("📷 minha filha comeu e vomitou"); assertEquals(TextosDaCasa.PASSOU_MAL, p.fala); chamouACasa("legenda", p)
+        val pix = depoisDoPedido().legenda("📷 passei mal com a marmita"); assertEquals(TextosDaCasa.PASSOU_MAL, pix.fala); assertEquals(OrderStep.HANDOFF, pix.s.step)
     }
 }
