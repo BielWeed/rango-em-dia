@@ -57,13 +57,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('android-app/build.gradle.kts') }}
-          restore-keys: robolectric-${{ runner.os }}-
+          key: robolectric-todas-${{ runner.os }}-${{ hashFiles('scripts/robolectric-ci.sh') }}
       - name: Make scripts executable
         run: |
           chmod +x scripts/*.sh
           test ! -f gradlew || chmod +x gradlew
           test ! -f android-app/gradlew || chmod +x android-app/gradlew
+      - name: Imagens do Android para os testes
+        run: ./scripts/robolectric-ci.sh
       - name: Unit tests (fatia ${{ matrix.shard }} de ${{ strategy.job-total }})
         run: |
           # Memoria do runner e os 3 processos que mais usam RAM, a cada minuto (sem JVM extra).
@@ -103,13 +104,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('android-app/build.gradle.kts') }}
-          restore-keys: robolectric-${{ runner.os }}-
+          key: robolectric-todas-${{ runner.os }}-${{ hashFiles('scripts/robolectric-ci.sh') }}
       - name: Make scripts executable
         run: |
           chmod +x scripts/*.sh
           test ! -f gradlew || chmod +x gradlew
           test ! -f android-app/gradlew || chmod +x android-app/gradlew
+      - name: Imagens do Android para os testes
+        run: ./scripts/robolectric-ci.sh
       - name: Unit tests (classes de desenho nativo, um processo por classe)
         run: |
           # Memoria do runner e os 3 processos que mais usam RAM, a cada minuto (sem JVM extra).
