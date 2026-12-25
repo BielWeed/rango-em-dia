@@ -96,6 +96,7 @@ import com.barberflow.app.adega.domain.StatusChangeResult
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.messaging.CasaFechadaReminder
 import com.barberflow.app.messaging.OrderAlerts
+import com.barberflow.app.messaging.PedidoVisto
 import com.barberflow.app.cardapio.CasaAgora
 import com.barberflow.app.cardapio.EstadoDaCasa
 import com.barberflow.app.cardapio.EstadoNaTela
@@ -788,6 +789,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     }
 
     if (zoneLoaded) selectedOrderId?.let { orderId ->
+        LaunchedEffect(orderId) { PedidoVisto.ver(context, orderId) }
         val liveOrder = remember(orders, orderId) { orders.find { it.id == orderId } }
         OrderDetailSheet(
             db = db,
