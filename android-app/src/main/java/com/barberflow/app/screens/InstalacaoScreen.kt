@@ -191,7 +191,7 @@ internal fun InstalacaoScreen(
     val switchState = remember(robot) { evaluateRobotSwitch(robot) }
     val funcionamentoStatusColor = when (summary.status) {
         InstallStatus.OK -> BarberColors.OkText
-        InstallStatus.ATTENTION -> MaterialTheme.colorScheme.onPrimaryContainer
+        InstallStatus.ATTENTION -> BarberColors.WaitingTitle
         InstallStatus.CHECKING -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 

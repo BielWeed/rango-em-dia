@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.barberflow.app.screens.CopiaActions
+import com.barberflow.app.ui.theme.BarberColors
 
 /**
  * Tela Cópia de segurança no visual aprovado da Bateria:
@@ -89,8 +90,8 @@ internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                color = BarberColors.WaitingCard,
+                border = BorderStroke(1.dp, BarberColors.WaitingBorder),
             ) {
                 Row(
                     modifier = Modifier
@@ -102,13 +103,13 @@ internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
                     Icon(
                         imageVector = Icons.Outlined.ErrorOutline,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        tint = BarberColors.WaitingTitle,
                         modifier = Modifier.size(20.dp),
                     )
                     Text(
                         text = "Restaurar substitui os pedidos, o cardápio, os clientes e os dados atuais da casa deste celular. Faça uma cópia antes se precisar guardar o que já existe.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = BarberColors.WaitingTitle,
                         modifier = Modifier.weight(1f),
                     )
                 }

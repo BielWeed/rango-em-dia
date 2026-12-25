@@ -86,6 +86,7 @@ import com.barberflow.app.messaging.rememberEnableAlerts
 import com.barberflow.app.messaging.setPausedByOwner
 import com.barberflow.app.messaging.UNSUPPORTED_ANDROID_ROBOT_MESSAGE
 import com.barberflow.app.messaging.isAndroidSupportedForRobot
+import com.barberflow.app.ui.theme.BarberColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -413,8 +414,8 @@ fun RoboGuiaScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = GuiaCardShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                        color = BarberColors.WaitingCard,
+                        border = BorderStroke(1.dp, BarberColors.WaitingBorder),
                         shadowElevation = 0.dp,
                     ) {
                         Column(
@@ -428,7 +429,7 @@ fun RoboGuiaScreen(
                                 fontSize = 17.sp,
                                 lineHeight = 22.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = BarberColors.WaitingTitle,
                             )
                             Text(
                                 text = UNSUPPORTED_ANDROID_ROBOT_MESSAGE,

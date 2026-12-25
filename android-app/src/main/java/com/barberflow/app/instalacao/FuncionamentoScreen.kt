@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -234,8 +235,8 @@ internal fun FuncionamentoPanel(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                    color = BarberColors.WaitingCard,
+                    border = BorderStroke(1.dp, BarberColors.WaitingBorder),
                     shadowElevation = 0.dp,
                 ) {
                     Column(
@@ -249,7 +250,7 @@ internal fun FuncionamentoPanel(
                                 Text(
                                     text = warning.message,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    color = BarberColors.WaitingTitle,
                                 )
                                 val warningTime = formatRobotDiagnosticTime(
                                     nowEpochMs = diagnosticNowMs,
@@ -260,7 +261,7 @@ internal fun FuncionamentoPanel(
                                     Text(
                                         text = warningTime,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        color = BarberColors.WaitingTitle,
                                     )
                                 }
                             }
@@ -508,13 +509,16 @@ fun formatRobotDiagnosticTime(
 }
 
 @Composable
+internal fun corDaBolinha(tone: FuncionamentoStatusTone): Color = when (tone) {
+    FuncionamentoStatusTone.OK -> BarberColors.Ok
+    FuncionamentoStatusTone.ATTENTION -> BarberColors.WaitingDot
+    FuncionamentoStatusTone.ERROR -> MaterialTheme.colorScheme.error
+    FuncionamentoStatusTone.CHECKING -> GuiaFutureCircleBorder
+}
+
+@Composable
 private fun StatusLineRow(line: FuncionamentoStatusLine) {
-    val dotColor = when (line.tone) {
-        FuncionamentoStatusTone.OK -> BarberColors.Ok
-        FuncionamentoStatusTone.ATTENTION -> MaterialTheme.colorScheme.primary
-        FuncionamentoStatusTone.ERROR -> MaterialTheme.colorScheme.error
-        FuncionamentoStatusTone.CHECKING -> GuiaFutureCircleBorder
-    }
+    val dotColor = corDaBolinha(line.tone)
 
     Row(
         modifier = Modifier
