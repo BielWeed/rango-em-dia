@@ -27,12 +27,13 @@ naovejo() { tela; if grep -qF -- "$1" $X; then falhou "$2 (apareceu: $1)"; else 
 desce() { sh input swipe 540 1700 540 800 1200; sleep 1; }
 descepouco() { sh input swipe 540 1500 540 1100 600; sleep 1; }
 sobe() { sh input swipe 540 700 540 1800 200; sleep 1; sh input swipe 540 700 540 1800 200; sleep 2; }
-# Traz a tela Pedidos sem matar o app: quem fecha a forca apaga o alarme e tira os avisos da bandeja.
+# Traz a tela Pedidos sem matar o app: quem fecha a forca apaga o alarme e tira os avisos da bandeja. A lista volta rolada como estava, com o
+# titulo "Novos" fora da tela: e preciso subir. Sem isto o roteiro fechava o app a forca 3 vezes antes do toque da Aurora (ensaios de 25/12).
 pedidos() {
   local i
   sh am start -f 0x34000000 -n $P/com.barberflow.app.MainActivity --es com.robopedidos.app.EXTRA_OPEN_TAB PEDIDOS > /dev/null 2>&1; sleep 3
-  for i in $(seq 1 12); do tela; if grep -q 'text="Novos' $X; then sleep 3; sobe; return 0; fi; sleep 1; done
-  echo "  (a tela Pedidos nao veio pelo atalho: abrindo de novo)"; abre
+  for i in $(seq 1 12); do tela; if grep -q 'text="Novos' $X; then sleep 3; sobe; return 0; fi; if [ $((i%3)) = 2 ]; then sobe; fi; sleep 1; done
+  echo "  (a tela Pedidos nao veio pelo atalho: fechando a forca e abrindo de novo, as $(hora $(agora)))"; abre; relogios "app fechado a forca pelo roteiro"
 }
 campo() { q "select $1 from orders where orderNumber=$NP"; }
 
@@ -117,6 +118,35 @@ if not som: print('  [FALHOU] %s: nao tocou (era para as %s)'%(msg,hd))
 else:
     d=som-dev; print('  [%s] %s: tocou as %s, aos %.1f min (era para as %s; diferenca de %d s)'%('OK' if -30<=d<=45 else 'FALHOU',msg,h,(som-ini)/60,hd,d))
 P
+}
+
+# ---- O que o app marcou e o que o Android guardou, para um toque que nao saiu ou saiu fora de hora dizer por que. So escreve, nao reprova.
+# "aviso_atrasado" empurra o toque curto 10 minutos; "marcado" e a hora do alarme (-1: ja foi gasto); "avisar" e pedido novo que ainda nao avisou.
+MARCAS=/tmp/ens/marcas24.txt; NUMEROS=/tmp/ens/numeros24.txt; COMECO=0
+relogios() {
+  local h=$(agora) u=$(sh cat /proc/uptime | cut -d' ' -f1)
+  echo "    -- marcas do app as $(hora $h): $1"
+  { sh cat $D/shared_prefs/pedido_esperando.xml; sh cat $D/shared_prefs/pedido_visto.xml; } > $MARCAS 2>/dev/null
+  q "select orderNumber,id from orders order by orderNumber desc limit 12" > $NUMEROS; som 7106 "*" $COMECO > /dev/null
+  python3 - $MARCAS $NUMEROS $SONS "$h" "${u:-0}" $COMECO <<'P'
+import re,sys,time
+sys.stdout.reconfigure(encoding='utf-8')
+ler=lambda f: open(f,encoding='utf-8',errors='ignore').read()
+marcas,numeros,sons=map(ler,sys.argv[1:4]); agora,ligado,comeco=map(float,sys.argv[4:7])
+hm=lambda s: time.strftime('%H:%M:%S',time.gmtime(s-10800))
+ped=dict(reversed(l.split('|',1)) for l in numeros.split() if '|' in l)
+for n,v in re.findall(r'<long name="([^"]*)" value="(-?\d+)"',marcas):
+    v=int(v); tipo,_,i=n.partition(':')
+    if i and i not in ped: continue
+    print('       %s = %s'%('%s #%s'%(tipo,ped[i]) if i else n,'gasto' if v<0 else hm(agora+v/1000-ligado) if n=='marcado' else hm(v/1000)))
+for v in re.findall(r'<string name="curtos">([^<]*)<',marcas): print('       curtos = '+', '.join(hm(int(x)/1000) for x in v.split(',') if x.isdigit()))
+for t,k in re.findall(r'^\s*(\d+\.\d+)\s.*notification_alert: \[([^,\]]*),\d+,1,',sons,re.M):
+    k=k.split('|')
+    if float(t)<comeco or len(k)<5 or k[1]!='com.robopedidos.app' or k[2]!='7106': continue
+    tag='|'.join(k[3:-1]); print('       tocou %s %s'%(hm(float(t)),'pedido novo #'+ped.get(tag[5:],'?') if tag.startswith('novo:') else tag))
+P
+  sh "ps -A -o ETIME,NAME" | grep com.robopedidos.app | sed 's/^/       app aberto ha /'
+  sh "dumpsys alarm" | grep -A3 -E "PEDIDO_ESPERANDO|AVISO_DE_PEDIDO" | cut -c1-200 | head -28 | sed 's/^ */       alarme: /'
 }
 
 # ---- A bandeja, pelo dumpsys. aviso ID ETIQUETA: titulo, texto e hora em que o Android criou o aviso, separados por "@@".
@@ -331,7 +361,7 @@ ambar() {
 # O som fica todo no registro do Android: ele e grande o bastante para uma hora. Tela acesa: com ela apagada o alarme inexato atrasa muito mais.
 sh logcat -G 16M; LIGADA=$(sh settings get global stay_on_while_plugged_in); case "$LIGADA" in [0-9]*) ;; *) LIGADA=0;; esac
 sh svc power stayon true; sh input keyevent 224; casa
-igual "$(esperando visto)/$(esperando novisto)" "0/0" "pedidos esperando a casa antes de comecar"
+COMECO=$(agora); igual "$(esperando visto)/$(esperando novisto)" "0/0" "pedidos esperando a casa antes de comecar"
 
 cena "2: pedido visto e sem resposta, comeco"
 quem 140 "Aurora Teste"; noresumo "Aurora" "Dinheiro, sem troco"; confirma
@@ -344,17 +374,28 @@ quem 141 "Celso Teste"; noresumo "Celso" "Dinheiro, sem troco"; confirma; CHEGOU
 cena "3: o pedido no Pix da Marina, que a casa aceita"
 quem 142 "Marina Teste"; noresumo "Marina" Pix; confirma; MARINA=$NP; igual "$(campo paymentMethod)" "PIX" "pedido no Pix"; aceita; casa
 
-LIMITE=$((DEVIDO-45)); if cabe dividido 330; then dividido; fi; if cabe cozinha 240; then cozinha; fi; casa
+LIMITE=$((DEVIDO-75)); if cabe dividido 330; then dividido; fi; if cabe cozinha 240; then cozinha; fi; casa
+
+# De proposito, uma vez so, e a ultima coisa antes do toque: fechar a forca apaga o alarme, e o app tem de marcar de novo ao abrir.
+cena "2: o app fechado a forca e aberto de novo, com o toque da Aurora por vencer"
+if [ $((DEVIDO-$(agora))) -ge 45 ]; then abre; casa; relogios "fechado a forca de proposito; o toque da Aurora e para as $(hora $DEVIDO)"; else echo "  pulado: faltam menos de 45 s para o toque da Aurora"; fi
 
 cena "2: o toque curto da Aurora"
 esperasom 7106 sem_resposta $VISTOAURORA $((DEVIDO+300)); nahora $DEVIDO $VISTOAURORA "toque curto da Aurora, contado de quando foi visto"; CURTO=${SOM:-$(agora)}; CURTO=${CURTO%.*}
+if [ -z "$SOM" ]; then relogios "o toque da Aurora nao saiu"; fi
+# Toque curto antes de o Jonas chegar: ou e o da Aurora, atrasado, ou e um a mais. Reprova aqui, com a hora, e as contas seguintes partem dele:
+# sem isto ele era tomado pelo do Celso, e um defeito virava quatro (ensaio de 73cc0f8).
+foradahora() {
+  local t=$(som 7106 sem_resposta $((CURTO+5)) | tail -1); if [ -z "$t" ]; then return 1; fi
+  CURTO=${t%.*}; falhou "toque curto fora de hora: saiu as $(hora $t), $((CURTO-DEVIDO)) s depois da hora da Aurora"; relogios "toque curto fora de hora"; return 0
+}
 nabandeja 7106 sem_resposta "$(titulocurto)" "$SEMRESPOSTA" "o aviso conta os pedidos vistos e sem resposta"
 igual "$(quantos 7106 esperando $VISTOAURORA)" "0" "lembretes de pedido nao visto, com todos vistos"
 
 LIMITE=$((CURTO+440)); if cabe ambar 340; then ambar; fi; if cabe dividido 330; then dividido; fi; if cabe cozinha 240; then cozinha; fi; casa
 
 cena "1: o pedido do Jonas, que ninguem ve"
-quem 143 "Jonas Teste"; noresumo "Jonas" "Dinheiro, sem troco"; dormeate $((CURTO+345)); confirma; JONAS=$ID; NJONAS=$NP; T0=$CHEGOU
+foradahora; quem 143 "Jonas Teste"; noresumo "Jonas" "Dinheiro, sem troco"; dormeate $((CURTO+345)); if foradahora; then dormeate $((CURTO+345)); fi; confirma; JONAS=$ID; NJONAS=$NP; T0=$CHEGOU
 esperasom 7106 "novo:$JONAS" $((T0-5)) $((T0+40)); if [ -n "$SOM" ]; then certo "tocou ao chegar, as $(hora $SOM)"; else falhou "nao tocou ao chegar"; fi
 QUEM=$(donodosom); case "$QUEM" in *"|7106|novo:$JONAS|"*) certo "e segue tocando";; *) falhou "nao e ele que esta tocando: $QUEM";; esac
 AVISOJ=$(aviso 7106 "novo:$JONAS"); case "$AVISOJ" in "Pedido novo de Jonas — R\$"*"@@Pedido #$NP"*) certo "bandeja: ${AVISOJ%@@*}";; *) falhou "o aviso do pedido novo nao esta na bandeja: $AVISOJ";; esac
@@ -382,7 +423,6 @@ chamou() {
   t=$(aviso 7105 "$CONV"); if [ -z "$t" ]; then t=$(aviso 7127 "$CONV"); fi
   case "$t" in "$2 quer falar com a casa@@"*|"$2 disse que passou mal@@"*) certo "bandeja: ${t%%@@*}";; *) falhou "a bandeja nao tem o aviso de $2: $t";; esac
 }
-SAMU="Já avisei a casa. Se for grave, ligue 192 (SAMU). /  / Para voltar ao atendimento automático, mande 0."
 
 # Esta versao toca quando a saude chega com o robo na espera? Quem responde e o proprio app instalado: o texto do aviso 7126 esta dentro dele.
 # "quer falar com a casa", que toda versao tem, prova que o app foi lido. Escreve sim, nao, ou nada se nao deu para ler.
@@ -397,6 +437,7 @@ P
 }
 VERSAO=$(sh dumpsys package $P | grep -m1 -o 'versionName=[^ ]*' | cut -d= -f2); SAUDE=$(temsaude); rm -f /tmp/ens/app24.apk
 if [ -z "$SAUDE" ]; then falhou "nao consegui ler o app instalado: o cenario 6 ficou sem rodar"; fi
+if [ "$SAUDE" = sim ]; then samu; fi
 # cena6 TITULO COMANDO...: roda so se a versao tiver o aviso.
 cena6() { cena "6: $1"; shift; case "$SAUDE" in sim) "$@";; nao) echo "  pulado: esta versao nao tem (Rango $VERSAO, sem o aviso 7126)";; *) echo "  sem rodar: o app nao foi lido";; esac; }
 

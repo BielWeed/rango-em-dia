@@ -5,7 +5,7 @@
 #   [alergia]  alergia-23  2339ac8  TextosDaCasa, TelasDoFechamento, ConversaDoRestauranteTest (pedirGenteNaObservacaoNaoPerdeORecado)
 #   [recusa]   recusa-24   40a69e5  TextosDaCasa, TelasDoFechamento.textoRecebido, OrderMessages, RestauranteWhatsAppTest (P61)
 #   [silencio] silencio-23 3441c3f  TextosDaCasa.PASSOU_MAL, AvisoDeOlhar, AssuntoNaEsperaTest. ESSE RAMO AINDA ESTAVA EM REVISAO:
-#              as cenas 4 e 5 dependem dele. Se o texto ou o numero do aviso mudar, mudam SAMU, 7127 e 7130 aqui.
+#              as cenas 4 e 5 dependem dele. Se o texto ou o numero do aviso mudar, mudam 7127 e 7130 aqui (o texto do 192 e lido do fonte).
 # Primeiro os pedidos de quem vai ser recusado e as conversas; a casa abre o app para recusar e, no fim, para ler e aceitar.
 . /tmp/ens/comandos.sh
 readonly A
@@ -237,7 +237,7 @@ d "0"; segue "Confira seu pedido" Retirar; tem "Observação: $GENTE /" "e a fra
 cena "5 [silencio], comeco: pedido entregue, e o robo ja espera a casa"
 pedido 174 Marcos; entregue Marcos; ESPERA=$(agora); d "falar com a casa"; tem "$AVISEI" "o robo chama a casa e se cala"; chamou $ESPERA Marcos; CMARCOS=$CONV
 
-SAMU="Já avisei a casa. Se alguém estiver passando mal agora, ligue 192 (SAMU). /  / Para voltar ao atendimento automático, mande 0."
+samu
 cena "4 [silencio]: pedido entregue, elogio e passou mal na mesma frase"
 pedido 173 Igor; entregue Igor; DESDE=$(agora); d "a marmita veio gostosa e meu filho passou mal"
 tem "$SAMU" "o cliente le o 192"; nao "O que vai ser hoje" "e nao le o cardapio"; chamou $DESDE Igor
