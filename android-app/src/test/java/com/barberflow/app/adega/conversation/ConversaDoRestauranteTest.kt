@@ -706,12 +706,69 @@ class ConversaDoRestauranteTest {
         )) for ((passo, abre) in passos) {
             val p = abre(); val antes = p.s.pedido; p.diz(fala); val onde = "$passo | $fala"
             chamouACasa(onde, p); assertEquals(onde, TextosDaCasa.PESSOA, p.fala)
-            assertEquals(onde, antes.endereco, p.s.pedido.endereco); assertEquals(onde, "", p.s.pedido.observacao); assertEquals(onde, antes.montagem.carrinho, p.s.pedido.montagem.carrinho)
+            assertEquals(onde, antes.endereco, p.s.pedido.endereco); assertEquals(onde, if (passo == "observacao" && fala != "atendente") fala else "", p.s.pedido.observacao); assertEquals(onde, antes.montagem.carrinho, p.s.pedido.montagem.carrinho)
         }
         // De volta com 0, o carrinho ainda está lá.
         val p = naEntrega().diz("1", "1", "quero falar com um atendente").volta().diz("oi", "1"); assertEquals(1, p.s.pedido.montagem.carrinho.size)
         chamouACasa("nome", Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz("oi", "quero falar com um atendente"))
         chamouACasa("primeira mensagem", Papo("12:00").diz("quero falar com uma pessoa"))
+    }
+
+    private val recadosDaEntrega = listOf(
+        "quando o rapaz chegar pede pra buzinar duas vezes", "o portão tá quebrado, pede pro moço empurrar", "se eu não atender liga pro meu marido",
+        "deixa na mesa da secretária do dentista", "entregar pra Cida do salão, ela paga", "fala pro rapaz subir que o elevador tá funcionando",
+        "pede pro motoqueiro me ligar que eu saio na calçada", "tem gente em casa sim, pode vir", "é na escola, chamar a diretora na entrada",
+        "quero que o pessoal da obra receba, tô trabalhando", "cuidado com a cachorra, chama no portão antes de entrar",
+        "não tem ninguém na recepção, sobe direto", "moço entrega na lojinha de costura do lado", "pode deixar com o segurança do mercado",
+        "bate palma que alguém aparece", "na oficina do Zeca, é só perguntar pelo dono", "quero para o pessoal do escritório, vem com talher",
+        "se demorar me avisa que eu espero lá fora", "quando tiver perto me dá um toque no telefone", "entrega pro funcionário do caixa do posto",
+        "a campainha não funciona, grita meu nome", "tem uma pessoa com deficiência aqui, sobe até a porta por favor", "chama o zelador que ele abre",
+        "clínica veterinária, falar com a moça do balcão", "quero uma comida pra uma pessoa que come bem", "preciso que o entregador traga troco",
+        "quarto da frente, chamar por Neide", "me liga assim que sair daí", "a gente tá com pressa, capricha",
+        "minha mãe vai receber, ela é meio surda, fala alto com ela", "se não achar a casa me liga", "qualquer problema me liga", "me liga que eu desço",
+        "buzina ou me liga", "entregar para a atendente Ana", "clínica sorriso, procurar a atendente", "bate palma e chama alguém",
+        "quero moço uma marmita de frango", "queria moça uma marmita", "quero pessoal uma marmita grande", "ajuda a subir a caixa, moço",
+        "moça me responde, vocês aceitam cartão?", "me ajuda, quanto é a entrega?",
+    )
+    private val pedidosDeGente = listOf(
+        "oi, dá pra falar com alguém da loja?", "queria trocar uma ideia com o dono", "não tô entendendo nada, me põe pra falar com uma pessoa",
+        "quero atendimento humano", "moça, você pode me ajudar?", "alguém pode me atender por favor", "para com esse robô e me passa pra alguém",
+        "preciso falar com o gerente agora", "liga pra mim, é mais fácil", "quem é o responsável aí? quero conversar com ele", "isso é gente ou máquina?",
+        "esse robô não me entende, cadê o atendente", "me transfere pra uma atendente", "quero falar com quem faz a comida",
+        "tem como falar com vocês direto?", "chama uma pessoa de verdade", "qual o telefone de vocês? quero ligar", "quero reclamar do atendimento",
+        "oi tem alguem ai pra me atender", "preciso de ajuda de uma pessoa", "posso falar com a cozinheira?", "eu queria falar com alguem sobre meu pedido",
+        "não quero responder número, quero falar com gente", "vocês podem me ligar?", "chama a moça que me atendeu ontem", "atendente por favor",
+        "quero conversar com um funcionário", "por favor alguém me responde", "cansei desse robô", "me passa o contato do dono",
+        "prefiro falar por telefone", "quero tirar uma dúvida com alguém", "transfere pro atendimento", "alguém da cozinha pode me responder?",
+        "pede pro gerente me ligar", "quero falar com alguém da casa",
+    )
+
+    /** O recado de sempre da entrega segue o passo, e quem quer uma pessoa chama a casa. A falha lista todas as erradas. */
+    @Test fun recadoDaEntregaSegueEQuemQuerGenteChamaACasa() {
+        val passos = emCadaPasso()
+        val erradas = listOf("carrinho", "endereco", "observacao").flatMap { passo ->
+            recadosDaEntrega.filter { passos.getValue(passo)().diz(it).s.step == OrderStep.HANDOFF }.map { "chamou à toa | $passo | $it" } +
+                pedidosDeGente.filter { passos.getValue(passo)().diz(it).s.step != OrderStep.HANDOFF }.map { "não chamou | $passo | $it" }
+        }
+        assertEquals("", erradas.joinToString("\n"))
+    }
+
+    /** Na observação, a casa é chamada e a frase fica no papel: volta com 0, confirma, e a cozinha lê. */
+    @Test fun pedirGenteNaObservacaoNaoPerdeORecado() {
+        for (fala in listOf("sem cebola, e me liga por favor", "tenho crohn, nada cru, quero falar com uma pessoa", "caprichar no arroz e quero falar com alguém")) {
+            val p = noResumoDaEntrega().diz("2", fala); chamouACasa(fala, p); assertEquals(fala, fala, p.s.pedido.observacao); assertEquals(fala, TextosDaCasa.PESSOA, p.fala)
+            p.volta().diz("oi", "1"); for (vez in 1..6) if (p.s.pedido.parte != Parte.RESUMO) p.diz("1")
+            assertEquals(p.fala, Parte.RESUMO, p.s.pedido.parte); assertTrue(p.fala, "\nObservação: $fala\n" in p.fala!!); assertEquals(fala, p.confirma().observacao)
+        }
+        // "Já paguei o outro" no papel diria que este está pago.
+        val pix = noResumoDaEntrega().diz("2").apply { abertos = depoisDoPedido().abertos.map { it.copy(paymentMethod = PaymentMethod.PIX) } }.diz("já paguei o outro, quero falar com uma pessoa")
+        assertEquals(OrderStep.HANDOFF, pix.s.step); assertEquals("", pix.s.pedido.observacao); assertTrue(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT) in pix.d.effects)
+    }
+
+    /** No endereço, quem dá um lugar deu o endereço, mesmo citando quem atende. */
+    @Test fun lugarNoEnderecoEOEnderecoMesmoCitandoQuemAtende() {
+        for (rua in listOf("clínica sorriso, chamar a atendente", "Alameda das Rosas, falar com a gerente", "hospital, ala B, me liga", "salão da Rita, atendente Ana"))
+            assertEquals(rua, naEntrega().diz("1", "1", rua).s.pedido.endereco)
     }
 
     @Test fun oRecadoDaEntregaQueCitaGenteNaoChamaACasa() {
@@ -790,6 +847,7 @@ class ConversaDoRestauranteTest {
         assertEquals("sou celíaca; e a leite também viu moça", cancela("sou celíaca; e a leite também viu moça; pode tocar a campainha do vizinho"))
         val lista = "camarão, amendoim, leite e " + "castanha do pará, ".repeat(12).trim(); assertEquals("$lista; tenho alergia", cancela("$lista; tenho alergia; manda dois garfos e guardanapo"))
         assertEquals("", cancela("sem cebola; tocar a campainha"))
+        for (pagar in listOf("metade no pix", "troco pra 50", "pago no cartão")) assertEquals(pagar, "tenho alergia a leite", cancela("tenho alergia a leite; $pagar"))
     }
 
     /** Alergia dita no menu e, em seguida, o pedido escrito: na observação ele seria outra comida para a cozinha. */
@@ -797,6 +855,8 @@ class ConversaDoRestauranteTest {
         val alergia = "sou alérgica a camarão"
         for (fala in listOf("quero 1 marmita de frango", "me vê duas marmitas de carne", "manda uma feijoada", "vou querer 2 bifes com arroz", "oi quero mais um suco de abacaxi"))
             assertNull(fala, Papo("13:50").diz("oi", alergia).complemento(fala))
+        for (fala in listOf("quero uma marmita, camarão também", "manda duas marmitas, amendoim é proibido pra ela", "quero uma marmita longe do camarão", "quero um prato livre de leite"))
+            assertTrue(fala, fala in Papo("13:50").diz("oi", alergia).complemento(fala)!!.observacao)
         for (fala in listOf("e leite também", "camarão e lula", "amendoim", "quero uma marmita sem leite", "quero um cuidado com o leite", "manda um prato que não tenha ovo"))
             assertTrue(fala, fala in Papo("13:50").diz("oi", alergia).complemento(fala)!!.observacao)
         // Com item escolhido, todo alimento escrito continua chegando ao pedido.

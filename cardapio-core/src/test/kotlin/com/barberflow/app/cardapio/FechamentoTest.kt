@@ -884,9 +884,10 @@ class FechamentoTest {
         for (fala in listOf("tenho crohn, nada de verdura crua", "quero aquele")) {
             for ((onde, c) in listOf(
                 "lista" to Fechando(marmita()).comeca().faz("Marmita"), "carrinho" to marmitaPronta(), "receber" to marmitaPronta().faz("Fechar"),
-                "pagamento" to marmitaPronta().faz(*ateOPagamento), "troco" to marmitaPronta().faz(*ateOPagamento, "Dinheiro, com"),
+                "pagamento" to marmitaPronta().faz(*ateOPagamento),
             )) { val parte = c.parte; c.diz(fala); assertEquals("$onde $fala", linha, c.avisos); assertFalse("$onde $fala", c.falar.entendeu); assertEquals(parte, c.parte); assertFalse(c.texto, "Responda só com o número" in c.texto) }
             val bairro = marmitaPronta().faz("Fechar", "Entregar").diz(fala); assertEquals("${TelasDoFechamento.BAIRRO_FORA} $seFor", bairro.avisos); assertFalse(bairro.falar.entendeu)
+            val troco = marmitaPronta().faz(*ateOPagamento, "Dinheiro, com").diz(fala); assertEquals("${TelasDoFechamento.TROCO_RUIM} $seFor", troco.avisos); assertFalse(troco.falar.entendeu)
             val resumo = noResumo().diz(fala); assertEquals("Para mandar um recado para a casa, mande 2 e escreva. $seFor", resumo.avisos); assertFalse(resumo.falar.entendeu)
         }
         // Uma palavra só é escolha mal digitada, e quem fala da nota quer o exemplo do número.
@@ -906,6 +907,7 @@ class FechamentoTest {
         for (dito in listOf("cebola me ataca a enxaqueca forte, tira de tudo", "dona Rita do bar")) assertTrue(dito, linha in confere(dito).texto)
         for (dito in listOf(
             "jardim das acácias, porta verde", "Rua das Flores, 120", "Av. Brasil, 45", "Travessa do Ipê sem número", "subindo a ladeira, muro branco", "condomínio Boa Vista", "Sítio Boa Esperança", "perto da padaria", "centro", "Centro!",
+            "João Pinheiro, 120", "Getúlio Vargas 45", "Alameda das Rosas", "beco do João", "edifício Aurora", "Fazenda Boa Vista", "conjunto Primavera", "hospital municipal", "escola Dom Bosco", "salão da Rita",
         )) assertFalse(dito, linha in confere(dito).texto)
         // Está certo é está certo: a linha não prende ninguém.
         assertEquals(Parte.PAGAMENTO, confere("dona Rita do bar").diz("1").parte)

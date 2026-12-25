@@ -646,8 +646,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val total = totalDe(p) ?: return seguir(p, refeita = true)
         if (nomeSimples(escrito) in VOLTA_A_LISTA) return seguir(p.copy(pagamento = null, comTroco = false, trocoCents = null, igualRespondido = true), refeita = true)
         if (escrito.lowercase().replace('ã', 'a').trimEnd('.', '!') in SEM_TROCO) return seguir(p.copy(comTroco = false, trocoCents = null))
-        // "Uma nota grande" fala do troco, e continua com o exemplo do número.
-        val valor = lerDinheiro(escrito) ?: return naoEntendi(p, if (ehFrase(escrito) && !FALA_DE_NOTA.containsMatchIn(nomeSimples(escrito))) TextosDaCasa.RECADO_OU_ALERGIA else TelasDoFechamento.TROCO_RUIM)
+        // "Uma nota grande" fala do troco, e basta o exemplo do número. Outra frase leva também a linha da alergia.
+        val valor = lerDinheiro(escrito) ?: return naoEntendi(p, if (FALA_DE_NOTA.containsMatchIn(nomeSimples(escrito))) TelasDoFechamento.TROCO_RUIM else TelasDoFechamento.TROCO_RUIM.comAlergia(escrito))
         return when {
             valor < total -> naoEntendi(p, telas.trocoNaoCobre(valor, total))
             trocoAlto(valor, total) -> naoEntendi(p, telas.trocoAlto(valor, total))
@@ -801,10 +801,18 @@ fun ordemNoEndereco(escrito: String, loja: LojaNoTurno): Boolean =
 private fun LojaNoTurno.falaDeRetirar(nome: String): Boolean =
     PARA_RETIRAR.matches(nome) && (retirada != null || (temEntrega && SEM_O_OK.replace(nome, "") != "retiro"))
 
+private val FALA_DE_PAGAR = Regex("\\b(pix|cartao|cartoes|dinheiro|debito|credito|pag(o|a|ar|amento)|metade|troco|trocado|notas?|real|reais)\\b")
 private val FALA_DE_NOTA = Regex("\\b(nota|notas|real|reais|troco|trocado|moedas?|centavos)\\b")
 
 /** Duas palavras ou mais, fora os números: é frase, e não uma escolha mal digitada. */
 fun ehFrase(escrito: String): Boolean = nomeSimples(escrito).split(' ').count { palavra -> palavra.any { it.isLetter() } } >= 2
+private val PALAVRA_DE_ENDERECO = Regex(
+    "\\b(rua|r|avenida|av|travessa|tv|praca|ladeira|estrada|casa|apto|ap|apt|apartamento|bloco|bl|quadra|qd|lote|lt|condominio|cond|residencial|predio|jardim|jd|vila|bairro|sitio|chacara" +
+        "|fundos|esquina|portao|porta|perto|lado|frente|alameda|rodovia|beco|edificio|fazenda|conjunto|hospital|escola|salao|clinica)\\b",
+)
+
+/** Tem número ou palavra de endereço: "Getúlio Vargas 45", "clínica Sorriso, procurar a atendente". */
+fun daUmLugar(escrito: String): Boolean = escrito.any { it.isDigit() } || PALAVRA_DE_ENDERECO.containsMatchIn(nomeSimples(escrito))
 private fun String.comAlergia(escrito: String) = if (ehFrase(escrito)) "$this ${TextosDaCasa.SE_FOR_ALERGIA}" else this
 
 /** Na pergunta do endereço: quer a pergunta de antes. */
@@ -1006,7 +1014,7 @@ private fun falaDeSaude(trecho: String): Boolean = nomeSimples(semMarca(trecho))
 
 /**
  * O pedido novo de quem cancelou: os recados saem, e a alergia fica para o próximo. O trecho que fala dela fica inteiro, com a continuação
- * curta ("tenho alergia; camarão; amendoim") e com a lista comprida de comidas, que entra antes dela. Recado que já foi cortado também:
+ * curta ("tenho alergia; camarão; amendoim", mas não "metade no pix") e com a lista comprida de comidas, que entra antes dela. Recado que já foi cortado também:
  * nele não dá mais para saber o que era de quem.
  */
 fun Pedido.soComAAlergia(): Pedido {
@@ -1015,7 +1023,7 @@ fun Pedido.soComAAlergia(): Pedido {
     if (trechos.none(::falaDeSaude)) return Pedido()
     var emSaude = false
     val fica = trechos.filter { trecho ->
-        emSaude = falaDeSaude(trecho) || (trecho.length > MAX_TEXTO && citaAlimento(nomeSimples(trecho))) || (emSaude && continuaALista(trecho))
+        emSaude = falaDeSaude(trecho) || (trecho.length > MAX_TEXTO && citaAlimento(nomeSimples(trecho))) || (emSaude && continuaALista(trecho) && !FALA_DE_PAGAR.containsMatchIn(nomeSimples(trecho)))
         emSaude
     }
     return Pedido(observacao = fica.joinToString("; "))

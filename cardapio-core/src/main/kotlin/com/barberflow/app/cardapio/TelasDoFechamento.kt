@@ -219,11 +219,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         fun paraConfirmar(numero: Int) = "Para confirmar, mande $numero."
         fun paraMandarRecado(numero: Int) = "Para mandar um recado para a casa, mande $numero e escreva."
         /** "Tenho crohn, nada cru" no lugar do endereço: nunca é recusado, e a conferência ensina a falar com a casa. */
-        fun pareceEndereco(escrito: String) = !ehFrase(escrito) || PALAVRA_DE_ENDERECO.containsMatchIn(nomeSimples(escrito))
-        private val PALAVRA_DE_ENDERECO = Regex(
-            "\\b(rua|r|avenida|av|travessa|tv|praca|ladeira|estrada|casa|apto|ap|apt|apartamento|bloco|bl|quadra|qd|lote|lt|condominio|cond|residencial|predio|jardim|jd|vila|bairro|sitio|chacara" +
-                "|fundos|esquina|portao|porta|perto|lado|frente)\\b",
-        )
+        fun pareceEndereco(escrito: String) = !ehFrase(escrito) || daUmLugar(escrito)
         const val TROCO_RUIM = "Não entendi o valor. Mande só o número. Exemplo: 100"
     }
 }

@@ -45,11 +45,13 @@ import com.barberflow.app.cardapio.pedidosEspeciais
 import com.barberflow.app.cardapio.falaDeRestricao
 import com.barberflow.app.cardapio.horarioDaCasa
 import com.barberflow.app.cardapio.menuEmPalavras
+import com.barberflow.app.cardapio.daUmLugar
 import com.barberflow.app.cardapio.daUmaOrdem
 import com.barberflow.app.cardapio.mexeNoPedido
 import com.barberflow.app.cardapio.mudaOPedidoFeito
 import com.barberflow.app.cardapio.pedeAChavePix
 import com.barberflow.app.cardapio.pedeGente
+import com.barberflow.app.cardapio.pedeGenteComTodasAsLetras
 import com.barberflow.app.cardapio.pagouEQuerOutro
 import com.barberflow.app.cardapio.pedeParaMandar
 import com.barberflow.app.cardapio.pedidoEmFrase
@@ -195,7 +197,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             // Bicho, cabelo, comida estragada: não depende de haver pedido no robô.
             !escreveLivre(s, dito) && comidaFezMal(dito, cardapio) -> pessoa(s, TextosDaCasa.PESSOA)
             isStatusRequest(dito, noMenu) -> meuPedido(s, ctx, loja)
-            isHumanRequest(dito, noMenu) || pedeCasa(dito) || pedeGente(dito) -> pessoa(s, TextosDaCasa.PESSOA)
+            isHumanRequest(dito, noMenu) || pedeCasa(dito) -> pessoa(s, TextosDaCasa.PESSOA)
+            querGente(s, input.text, dito, loja) -> chamaGente(s, input.text, ctx, loja)
             // Vaga, nota fiscal, fornecedor: já na primeira mensagem e com a casa fechada, porque quem escreve isso não quer cardápio.
             s.step != OrderStep.PEDIDO && s.step != OrderStep.LGPD_CONFIRM && assuntoDaCasa(dito, loja) -> pessoa(s, TextosDaCasa.PESSOA)
             isMenuCommand(dito) -> menu(s.copy(pedido = s.pedido.deVoltaAoMenu()), ctx, loja)
@@ -1083,6 +1086,21 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     /** Chama a casa e diz que a frase da observação não ficou no pedido: o "sem camarão" que veio nela sumiria sem ninguém contar. */
     private fun pessoaSemAnotar(s: OrderConversationState, escrito: String): OrderDecision.Reply =
         pessoa(s, if (escrito.trim() in s.pedido.observacao) TextosDaCasa.PESSOA else "$RECADO_NAO_ANOTADO ${TextosDaCasa.PESSOA.removePrefix("Certo! ")}")
+
+    /**
+     * Ele escreveu que quer uma pessoa. No endereço, frase que dá um lugar é o endereço ("clínica Sorriso, procurar a atendente"). E pergunta que o
+     * robô sabe responder ("moça me responde, vocês aceitam cartão?") tem a resposta, se ele não pediu a pessoa com todas as letras.
+     */
+    private fun querGente(s: OrderConversationState, escrito: String, dito: String, loja: LojaNoTurno): Boolean = pedeGente(dito) &&
+        !(s.step == OrderStep.PEDIDO && s.pedido.parte == Parte.ENDERECO && daUmLugar(dito.replace("da casa", " "))) &&
+        (pedeGenteComTodasAsLetras(dito) || !ehPergunta(escrito) || respostaDaCasa(dito, loja) == null)
+
+    /** Na observação a frase também fica no papel: "sem cebola, e me liga por favor" traz um recado que a cozinha precisa ler. */
+    private fun chamaGente(s: OrderConversationState, escrito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply = when {
+        s.step != OrderStep.PEDIDO || s.pedido.parte != Parte.OBSERVACAO -> pessoa(s, TextosDaCasa.PESSOA)
+        falaDoPixDeOutro(escrito, ctx) -> pessoaSemAnotar(s, escrito).comOPixDoOutro(escrito, ctx)
+        else -> passouMal(s, escrito, loja)
+    }
 
     /** Quem passou mal, com o pedido em montagem: chama a casa e guarda a frase no recado, como a alergia. Com uma ordem junto não guarda: a casa resolve. */
     private fun passouMal(s: OrderConversationState, escrito: String, loja: LojaNoTurno): OrderDecision.Reply {
@@ -2057,7 +2075,7 @@ private val PEDE_DO_CARDAPIO = Regex(
 /** O verbo de pedir, a quantidade e a comida. "Quero um cuidado com leite" não pede nada. */
 private val PEDE_QUANTIDADE = Regex(
     "^(oi )?(eu )?(quero|queria|vou querer|gostaria( de)?|manda|mandem|mandar|traz|trazer|me ve) ((mais|so) )?(\\d{1,2}x?|uma?|dois|duas|tres|quatro|cinco|seis|meia) " +
-        "(?!.*\\b(cuidado|atencao|favor|coisa|pessoa|atendente|resposta|informacao|evit\\w*)\\b)\\w",
+        "(?!.*\\b(cuidado|atencao|favor|coisa|pessoa|atendente|resposta|informacao|evit\\w*|tambem|proibid\\w*|longe|livre|menos)\\b)\\w",
 )
 
 private const val ALERGIA_CORTADA = "A alergia não coube inteira na observação do pedido. Confirme com a casa o que ficou de fora antes de confirmar."

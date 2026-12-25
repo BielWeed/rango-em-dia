@@ -633,6 +633,20 @@ class DuvidasTest {
         for (d in listOf("2 bolos para diabeticos e minha mae e diabetica", "somos diabeticos", "2 marmitas sem gluten nem lactose", "2 bolos sem gluten")) assertTrue(d, falaDeRestricao(d, um))
     }
 
+    /** Cada nome do cardápio vira uma regra na hora: duzentos nomes compridos e quase iguais, e a maior mensagem, não podem parar o robô. */
+    @Test fun cardapioEnormeEMensagemEnormeNaoParamORobo() {
+        fun cardapio(nome: (Int) -> String) = pizza().let { it.copy(itens = it.itens + (0 until 200).map { n -> it.itens.first().copy(id = "n$n", nome = nome(n)) }) }
+        val comprido = "bolo ".repeat(15)
+        for ((qual, casa) in listOf("quase iguais" to cardapio { "$comprido${1000 + it}" }, "iguais" to cardapio { comprido + "fim" }, "uma letra" to cardapio { "a ".repeat(38) + (1000 + it) })) {
+            for (repete in listOf("bolo ", "bolos ", "a ", "es ")) for (fim in listOf("sou diabetico", (1000 until 1200).joinToString(" ") + " fim sou diabetico")) {
+                val texto = repete.repeat((4_000 - fim.length) / repete.length) + fim
+                val menor = (1..2).minOf { val inicio = System.nanoTime(); assertTrue(qual, falaDeRestricao(texto, casa)); (System.nanoTime() - inicio) / 1_000_000 }
+                assertTrue("$qual, '$repete': $menor ms", menor < 2_000)
+            }
+        }
+        assertFalse("o nome repetido no cardápio ainda sai da frase", falaDeRestricao("2 bolos para diabeticos", cardapio { "Bolo para diabético" }))
+    }
+
     @Test fun oQueAComidaCausaSoValeComAComidaOuComComer() {
         for (d in listOf(
             "se eu comer isso eu incho", "leite me embrulha o estomago", "minha filha ja quase morreu com amendoim", "nao posso chegar perto de amendoim", "nao posso nem sentir cheiro de peixe",
