@@ -38,8 +38,7 @@ class RepetirTrazORecadoConversaTest {
     private val aviso = "Trouxe também a observação do último pedido. Se mudou, mande *2* para completar ou apagar."
     private val mantive = "Mantive a observação que você já tinha escrito. Se mudou, mande *2* para completar ou apagar."
     private val camarao = "sou alérgica a camarão, tocar no 12"
-    private val empolado = "Meu filho fica todo empolado com amendoim"
-    private val aniversario = "É aniversário do meu filho hoje"
+    private val naoReconhecida = "Tenho crohn, nada de verdura crua pra mim"
 
     private lateinit var db: AppDatabase
     private lateinit var store: OrderStore
@@ -109,20 +108,20 @@ class RepetirTrazORecadoConversaTest {
     @Test fun peloMenuEPorEscritoORecadoChegaAoResumoEACozinhaSemChamarACasa() = chegaACozinhaSemChamarACasa(camarao)
 
     @Test fun oQueORoboNaoReconheceComoSaudeChegaIgual() {
-        assertFalse(ALERGIA_DITA.containsMatchIn(normalizeCommand(empolado)) || falaDeRestricao(normalizeCommand(empolado)))
-        chegaACozinhaSemChamarACasa(empolado)
+        assertFalse(ALERGIA_DITA.containsMatchIn(normalizeCommand(naoReconhecida)) || falaDeRestricao(normalizeCommand(naoReconhecida)))
+        chegaACozinhaSemChamarACasa(naoReconhecida)
     }
 
     /** Largou o carrinho com o recado escrito, e o último pedido não tinha observação: o que ele disse chega à cozinha. */
     @Test fun oRecadoDoCarrinhoLargadoFicaMesmoSemOUltimoTer() {
-        jaPediu(""); diz("oi", "Fazer pedido", "Marmita", "M,", "Frango", "1 2", "Pronto", "Fechar", "Sim", "2", aniversario); assertEquals(fala, aniversario, s.pedido.observacao)
+        jaPediu(""); diz("oi", "Fazer pedido", "Marmita", "M,", "Frango", "1 2", "Pronto", "Fechar", "Sim", "2", naoReconhecida); assertEquals(fala, naoReconhecida, s.pedido.observacao)
         diz("0", "Repetir o último", "Sim"); assertEquals(fala, Parte.RESUMO, s.pedido.parte); assertTrue("é o carrinho do último: $fala", "1x Marmita M: bife" in fala)
-        assertTrue(fala, fala.startsWith("$mantive\n\n*Confira seu pedido*\n")); assertTrue(fala, "\nObservação: $aniversario\n" in fala); aCasaNaoFoiChamada(); println("--- MANTIVE\n$fala")
-        diz("Confirmar"); aCasaNaoFoiChamada(); assertEquals(aniversario, ultimo().order.observacao); assertTrue(cozinha(), cozinha().endsWith("*OBS DO CLIENTE: $aniversario*"))
+        assertTrue(fala, fala.startsWith("$mantive\n\n*Confira seu pedido*\n")); assertTrue(fala, "\nObservação: $naoReconhecida\n" in fala); aCasaNaoFoiChamada(); println("--- MANTIVE\n$fala")
+        diz("Confirmar"); aCasaNaoFoiChamada(); assertEquals(naoReconhecida, ultimo().order.observacao); assertTrue(cozinha(), cozinha().endsWith("*OBS DO CLIENTE: $naoReconhecida*"))
     }
 
     @Test fun completarORecadoCompridoChegaACozinha() {
-        val longo = "$empolado, ".padEnd(190, 'x'); jaPediu(longo); diz("oi", "Repetir o último", "Sim", "2", "sem cebola")
+        val longo = "$naoReconhecida, ".padEnd(190, 'x'); jaPediu(longo); diz("oi", "Repetir o último", "Sim", "2", "sem cebola")
         assertEquals(fala, Parte.RESUMO, s.pedido.parte); assertTrue(fala, "\nObservação: $longo; sem cebola\n" in fala); assertFalse(fala, aviso in fala)
         diz("Confirmar"); assertTrue(cozinha(), cozinha().endsWith("*OBS DO CLIENTE: $longo; sem cebola*"))
     }
@@ -140,6 +139,16 @@ class RepetirTrazORecadoConversaTest {
         diz("0", "Repetir o último"); assertEquals(Tela.CARRINHO, s.pedido.montagem.tela); assertTrue(fala, "mudou de R$ 22,00 para R$ 25,00" in fala); assertFalse(fala, aviso in fala)
         assertEquals(1, s.pedido.montagem.carrinho.size)
         diz("Fechar", "Sim"); assertTrue(fala, fala.startsWith(aviso)); assertTrue(fala, "\nObservação: tocar a campainha; $camarao\n" in fala); aCasaNaoFoiChamada()
+    }
+
+    /** Dita no menu, antes de "Repetir": a mesma alergia entra uma vez só, e a nova soma à do último. */
+    @Test fun alergiaDitaAntesDeRepetirNaoDuplica() {
+        jaPediu(camarao)
+        for ((dita, linha) in listOf(camarao to camarao, "tenho alergia a amendoim" to "tenho alergia a amendoim; $camarao")) {
+            comeca(); diz("oi", dita, dita); assertEquals(dita, s.pedido.observacao)
+            gravado = OrderStateCodec.encode(OrderConversationState(orderKey = "volta${++chaves}", pedido = s.pedido.guardado()))
+            diz("oi", "Repetir o último", "Sim"); assertEquals(fala, Parte.RESUMO, s.pedido.parte); assertTrue(fala, "\nObservação: $linha\n" in fala)
+        }
     }
 
     @Test fun alergiaEscritaNestaConversaContinuaChamandoACasaEOsDoisEntram() {

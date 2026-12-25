@@ -10,6 +10,7 @@ import com.barberflow.app.adega.data.ResultadoDaMudanca
 import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.data.RoomCatalogRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
+import com.barberflow.app.adega.domain.AssuntoGrave
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.Neighborhood
 import com.barberflow.app.adega.domain.OrderStatus
@@ -1079,6 +1080,27 @@ class RestauranteWhatsAppTest {
         }
     }
 
+    /** O recado da recusa encerra a espera, e o que é grave toca como em toda espera: escrito antes dele, ou depois numa notificação já dispensada. */
+    @Test
+    fun `allergy and being sick around the refusal message ring as they ring in any wait`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        val casos = listOf(
+            "sou alérgica a camarão" to listOf(AssuntoGrave.ALERGIA), "passei mal com a comida de vocês" to listOf(AssuntoGrave.PASSOU_MAL), "comi camarão e minha garganta fechou, sou alérgica" to listOf(AssuntoGrave.ALERGIA, AssuntoGrave.PASSOU_MAL),
+            "poxa" to null, "já fiz o pix" to null, "veio errado" to null,
+        )
+        for (jeito in listOf("antes", "antes, dispensada", "depois, dispensada")) for ((fala, assuntos) in casos) {
+            reachSummary(); say("1"); assertHouseCalled("manda talher por favor")
+            now += 2_000L; val antes = event(fala, id = "$jeito-$fala"); val recado = casaRecusa(); avisos.clear()
+            when (jeito) {
+                "antes" -> processor().process(batch(antes, recado))
+                "antes, dispensada" -> repeat(2) { semNotificacao().recordOwnerSpeechOfStaleBatch(batch(antes, recado)) }
+                else -> { now += 1_000L; val depois = event(fala, id = "$jeito-$fala"); repeat(2) { semNotificacao().recordOwnerSpeechOfStaleBatch(batch(recado, depois)) } }
+            }
+            assertFalse("$jeito, $fala", isWaitingForStoreNow(db, chat)); assertTrue("$jeito, $fala", avisos.first() is OwnerNotice.LeftWaiting)
+            assertEquals("$jeito, $fala", listOfNotNull(assuntos), avisos.filterIsInstance<OwnerNotice.AssuntoNaEspera>().map { it.assuntos }); say("0")
+        }
+    }
+
     /** Resposta ao recado numa notificação já dispensada: o robô não responde sem ela, e ninguém ficaria sabendo. */
     @Test
     fun `payment, complaint or photo sent after the refusal message in a dismissed notification warns the house once`() = runBlocking<Unit> {
@@ -1930,6 +1952,15 @@ class RestauranteWhatsAppTest {
     }
 
     @Test
+    fun `allergy told by its effect right after the address calls the house and never becomes part of it`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart(); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1"))
+        baloes("Rua das Flores, 120", "se tiver amendoim ele morre, sério")
+        assertTrue(isWaitingForStoreNow(db, chat)); assertEquals("Rua das Flores, 120", pedido().endereco)
+        assertEquals("se tiver amendoim ele morre, sério", pedido().observacao)
+    }
+
+    @Test
     fun `several items in separate balloons are one answer`() = runBlocking<Unit> {
         seedCasaDaPraca()
         val nomes = listOf("Carne", "Queijo", "Frango")
@@ -2005,6 +2036,19 @@ class RestauranteWhatsAppTest {
         reachSummary(otherChat, "Bia"); say("1", otherChat, "Bia"); say("falar com a casa", otherChat, "Bia")
         say("sou celíaca", otherChat, "Bia")
         assertEquals("", allOrders().single().order.observacao)
+        assertEquals("é sobre o pedido que já está na casa", "", requireNotNull(RoomOrderSessionStore(db).load(otherChat)).state.pedido.observacao)
+    }
+
+    /** A pergunta chama a casa; o "sou celíaca" chega com o robô calado, antes de haver pedido, e vai no que ele montar. */
+    @Test
+    fun `allergy said in the menu while waiting for the house reaches the kitchen`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        say("Oi"); say("tem glúten?"); assertTrue(isWaitingForStoreNow(db, chat)); assertEquals("", pedido().observacao)
+        say("sou celíaca"); assertEquals("sou celíaca", pedido().observacao); assertTrue(pedido().montagem.carrinho.isEmpty())
+        assertFalse("só a alergia não é pedido em montagem", RoomOrderSessionStore.temCarrinhoAberto(db, chat, "c-lucas", now))
+        now += 2_000L; say("0")
+        for (passo in listOf("1", "1", "1", "1", "Rua das Flores, 120", "1", "1", "1")) assertEquals("passo '$passo'", SendResult.Sent, say(passo))
+        assertEquals("sou celíaca", allOrders().single().order.observacao)
     }
 
     @Test

@@ -1,6 +1,8 @@
 package com.barberflow.app.cardapio
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** O reconhecedor de saúde: pela palavra do corpo, em três níveis. As frases vêm das duas revisões e das decisões; as novas são das que o celular vê. */
@@ -76,7 +78,7 @@ class SaudeTest {
 
     /** Fora da espera é o lugar da entrega. */
     @Test fun lugarDaEntrega() = soNaEspera(
-        "entrega no hospital", "entregar no hospital", "hospital santa casa, 2 marmitas", "entrega na UPA", "é na upa da vila, 2 marmitas", "pronto socorro municipal, recepção", "trabalho na upa", "tô na UPA, pode entregar aqui",
+        "vou pro hospital ficar com minha mãe, manda uma de frango", "vou no hospital visitar meu tio", "entrega no hospital", "entregar no hospital", "hospital santa casa, 2 marmitas", "entrega na UPA", "é na upa da vila, 2 marmitas", "pronto socorro municipal, recepção", "trabalho na upa", "tô na UPA, pode entregar aqui",
         "o pedido foi entregue na UPA?", "vou estar na UPA", "pode deixar na recepção do hospital", "tô de acompanhante na internação, entrega na portaria",
     )
 
@@ -92,8 +94,20 @@ class SaudeTest {
     )
 
     @Test fun oMalDeOutraCoisa() = nunca(
-        "me senti mal com o atendimento", "me senti mal tratada", "me sinto mal em reclamar, mas faltou a coca", "passou mal o cartão", "vocês fizeram mal o meu pedido", "fui mal atendida", "a marmita tá mal fechada", "carne mal passada",
+        "tô com o pé inchado, manda o frango", "meu joelho inchou, não posso ir buscar", "me senti mal com o atendimento", "me senti mal tratada", "me sinto mal em reclamar, mas faltou a coca", "passou mal o cartão", "vocês fizeram mal o meu pedido", "fui mal atendida", "a marmita tá mal fechada", "carne mal passada",
         "o motoboy foi mal-educado", "a embalagem inchou", "enjoei de frango", "camarão me faz mal", "com dente de alho", "tem suco de coco?", "tinha uma formiga na marmita", "tinha um cabelo na marmita", "veio errado", "sou alérgica a camarão",
         "sem ar condicionado aqui, tá calor", "barriga de porco", "oi", "ok, obrigada", "quero uma marmita", "não acordei ainda pra almoçar", "", "1",
     )
+
+    /** Alergia contada como costume, com a comida citada. O que aconteceu, o que está acontecendo e a dúvida não são. */
+    @Test fun costumeComAComidaCitada() {
+        for (fala in listOf(
+            "fica empolado com amendoim", "castanha me dá coceira", "minha garganta fecha se comer", "se eu comer amendoim não consigo respirar", "camarão me deixa com falta de ar", "sou alérgica a camarão, me dá falta de ar",
+            "meu filho tem reação alérgica com leite", "tenho choque anafilático com amendoim", "o médico proibiu ovo, me dá urticária", "ovo me da bolinhas na pele", "qualquer coisa com leite eu vou parar na upa",
+        )) { assertTrue(fala, contaOCostume(fala)); assertTrue("a casa é chamada: $fala", passouMal(fala)) }
+        for (fala in listOf(
+            "comi camarão e minha garganta fechou", "tô empolada", "minha garganta tá fechando", "camarão me ataca, não consigo respirar", "meu rosto tá inchando, sou alérgica a camarão", "o camarão me deu coceira",
+            "falta de ar, tinha amendoim?", "socorro, sou alérgica a camarão, falta de ar", "não consigo respirar, sou alérgica a camarão", "me dá falta de ar agora, foi o ovo", "inchou minha boca, sou alérgico a ovo", "fico com falta de ar",
+        )) { assertFalse(fala, contaOCostume(fala)); assertTrue(fala, passouMal(fala)) }
+    }
 }

@@ -22,6 +22,8 @@ import com.barberflow.app.cardapio.dizAlgoDoMenu
 import com.barberflow.app.cardapio.falaDeVale
 import com.barberflow.app.cardapio.dizChavePix
 import com.barberflow.app.cardapio.colouALista
+import com.barberflow.app.cardapio.contaOCostume
+import com.barberflow.app.cardapio.contaOQueFazMal
 import com.barberflow.app.cardapio.escreveOPedido
 import com.barberflow.app.cardapio.falaDeMudanca
 import com.barberflow.app.cardapio.ALERGIA_DITA
@@ -94,6 +96,7 @@ import com.barberflow.app.cardapio.perguntaOValor
 import com.barberflow.app.cardapio.outroPedidoComRecado
 import com.barberflow.app.cardapio.respondidaPorInteiro
 import com.barberflow.app.cardapio.soDizQuePagou
+import com.barberflow.app.cardapio.soComAAlergia
 import com.barberflow.app.cardapio.soSobreACasa
 import com.barberflow.app.messaging.FUTURE_GENERATION_TOLERANCE_MS
 import com.barberflow.app.messaging.MediaKind
@@ -142,9 +145,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (input.mediaKind == MediaKind.IMAGE_WITH_CAPTION) {
             val legenda = semMarcaDeFoto(input.text)
             val daLegenda = normalizeCommand(legenda)
+            // Alergia primeiro porque é ela que grava. Quem já passa mal lê do SAMU nos dois caminhos ([falaDeSaude]).
             val deAlergia = falaDeAlergia(daLegenda, loja.casa.cardapio)
             if (deAlergia || adoeceu(daLegenda, loja.casa.cardapio)) {
-                val r = if (deAlergia) alergia(aoChegar, legenda, loja) else pessoa(aoChegar, TextosDaCasa.PASSOU_MAL)
+                val r = if (deAlergia) alergia(aoChegar, legenda, ctx, loja) else doente(aoChegar, legenda, loja)
                 // Continua podendo ser o comprovante: quem confere o Pix precisa saber que chegou foto.
                 return if (pixDoComprovante(aoChegar, ctx) != null) r.somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT))) else r
             }
@@ -189,9 +193,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (s.step == OrderStep.COMPLETE || noMenu || s.step == OrderStep.START) sobreOPedido(s, dito, aberto, ctx, loja, input.text)?.let { return it }
         return when {
             isApagarCommand(dito) || (noMenu && dito == "5") -> s.vai(OrderStep.LGPD_CONFIRM).diz(TextosDaCasa.APAGAR, segura = true)
-            falaDeAlergia(dito, cardapio) -> alergia(s, input.text, loja).comOPixDoOutro(input.text, ctx)
+            falaDeAlergia(dito, cardapio) -> alergia(s, input.text, ctx, loja).comOPixDoOutro(input.text, ctx)
             // Na observação o recado também fica no pedido ([noPedido]). No endereço, "tô na UPA 24h" é o lugar da entrega.
-            !naObservacao(s) && adoeceu(if (escreveOLugar(s)) "entregar $dito" else dito, cardapio) -> pessoa(s, TextosDaCasa.PASSOU_MAL).comOPixDoOutro(input.text, ctx)
+            !naObservacao(s) && adoeceu(if (escreveOLugar(s)) "entregar $dito" else dito, cardapio) -> doente(s, input.text, loja).comOPixDoOutro(input.text, ctx)
             // Em qualquer passo e com qualquer pedido: quem já fez outro pedido depois do cancelado continua tendo o Pix a receber.
             // "Ele não trouxe troco ontem, manda troco pra 50": a casa é chamada, e ele sabe que o "pra 50" não ficou no pedido.
             cobraDinheiro(dito) -> pessoa(s, listOfNotNull(TROCO_NAO_ANOTADO.takeIf { s.pedido.montagem.carrinho.isNotEmpty() && TROCO_PRA_QUANTO.containsMatchIn(dito) }, TextosDaCasa.PESSOA).joinToString("\n\n"))
@@ -204,9 +208,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             isMenuCommand(dito) -> menu(s.copy(pedido = s.pedido.deVoltaAoMenu()), ctx, loja)
             // O pedido que ele quer cancelar é o que já está com a casa: o que está montando espera por ele.
             s.step == OrderStep.PEDIDO && aberto != null && cancelaOFeito(dito) -> pessoa(s, TextosDaCasa.pediuParaCancelar(qualCancela(dito, emAndamento(ctx)), montando = s.pedido.montagem.carrinho.isNotEmpty()))
-            // Antes de confirmar nada foi enviado: desistir só esvazia o carrinho.
+            // Antes de confirmar nada foi enviado: desistir só esvazia o carrinho. A alergia dita fica para o próximo pedido.
             // No menu também: ele acabou de ler que os itens estão guardados. Com pedido na casa, "cancelar" é sobre aquele.
-            (s.step == OrderStep.PEDIDO || (s.step == OrderStep.MAIN_MENU && aberto == null && s.pedido.montagem.carrinho.isNotEmpty())) && desiste(dito) -> menu(s.copy(pedido = Pedido()), ctx, loja, listOf(TextosDaCasa.esvaziei(aberto?.orderNumber)))
+            (s.step == OrderStep.PEDIDO || (s.step == OrderStep.MAIN_MENU && aberto == null && s.pedido.montagem.carrinho.isNotEmpty())) && desiste(dito) -> menu(s.copy(pedido = s.pedido.soComAAlergia()), ctx, loja, listOf(TextosDaCasa.esvaziei(aberto?.orderNumber)))
             s.step == OrderStep.LGPD_CONFIRM -> pagouOOutro(s, dito, ctx, loja) ?: apagar(s, dito, ctx, loja)
             s.step == OrderStep.ASK_NAME -> pagouOOutro(s, dito, ctx, loja) ?: nome(s, input.text, ctx, loja)
             s.step == OrderStep.PEDIDO -> noPedido(s, input, ctx, loja)
@@ -343,7 +347,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         return when {
             aberto == null && entregue == null && ctx.ultimo == null && ctx.cancelado == null && ctx.pixCancelado == null -> null
             // Saúde vem antes de cancelamento e de dinheiro.
-            !falaDeAlergia(dito, loja.casa.cardapio) && adoeceu(dito, loja.casa.cardapio) -> pessoa(s, TextosDaCasa.PASSOU_MAL).comOPixDoOutro(escrito, ctx)
+            !falaDeAlergia(dito, loja.casa.cardapio) && adoeceu(dito, loja.casa.cardapio) -> doente(s, escrito, loja).comOPixDoOutro(escrito, ctx)
             // Dinheiro a receber de volta é sempre com a casa, mesmo dito como pergunta ("qual o prazo pra cair meu pix?") e mesmo com pedido novo.
             // Com outro Pix em andamento, "já paguei" pode ser de qualquer um dos dois: o robô não diz de qual é.
             ctx.pixCancelado != null && (PIX_DE_VOLTA.containsMatchIn(dito) || PAGOU.containsMatchIn(dito) || dizQuePagou(dito) || dinheiroQueSaiu(dito, loja)) ->
@@ -752,7 +756,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (naObservacao(s)) {
             val dito = normalizeCommand(escrito); val doente = adoeceu(dito, loja.casa.cardapio)
             if (doente || comidaFezMal(dito, loja.casa.cardapio)) {
-                val fala = if (doente) TextosDaCasa.PASSOU_MAL else TextosDaCasa.PESSOA
+                val fala = if (doente) falaDeSaude(escrito, loja) else TextosDaCasa.PESSOA
                 // "Já paguei o outro, a de ontem me fez mal": guardado, a casa leria no papel que este já está pago. E o Pix do outro continua por conferir.
                 return if (falaDoPixDeOutro(escrito, ctx)) pessoaSemAnotar(s, escrito, fala).comOPixDoOutro(escrito, ctx) else passouMalNaObservacao(s, escrito, loja, fala)
             }
@@ -1096,10 +1100,20 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun pessoa(s: OrderConversationState, fala: String): OrderDecision.Reply =
         s.copy(pedido = s.pedido.guardado(), emMontagem = s.step == OrderStep.PEDIDO).vai(OrderStep.HANDOFF).diz(fala, listOf(OrderEffect.MarkAttention(AttentionReason.HUMAN)))
 
-    /** Chama a pessoa e, com um pedido em montagem, guarda a afirmação no recado dele ([alergiaNoPedido]). Quem já está passando mal lê do SAMU. */
-    private fun alergia(s: OrderConversationState, escrito: String, loja: LojaNoTurno): OrderDecision.Reply {
-        val fala = if (adoeceu(normalizeCommand(escrito), loja.casa.cardapio)) TextosDaCasa.PASSOU_MAL else TextosDaCasa.ALERGIA
-        val (pedido, avisos) = alergiaNoPedido(s, escrito, loja) ?: return pessoa(s, fala)
+    /** O que lê quem fala de saúde: o SAMU é para o que aconteceu ou está acontecendo, e não para "castanha me dá coceira". */
+    private fun falaDeSaude(escrito: String, loja: LojaNoTurno): String =
+        if (adoeceu(normalizeCommand(escrito), loja.casa.cardapio) && !contaOCostume(escrito)) TextosDaCasa.PASSOU_MAL else TextosDaCasa.ALERGIA
+
+    /** Quem passou mal. Montando o pedido e citando a comida ("ovo me dá bolinhas na pele"), a frase também fica no recado, como a alergia. */
+    private fun doente(s: OrderConversationState, escrito: String, loja: LojaNoTurno): OrderDecision.Reply {
+        val fala = falaDeSaude(escrito, loja)
+        return if (s.step == OrderStep.PEDIDO && citaAlimento(normalizeCommand(escrito))) passouMalNaObservacao(s, escrito, loja, fala) else pessoa(s, fala)
+    }
+
+    /** Chama a pessoa e guarda a afirmação no recado do pedido que ele monta, ou do que vai montar ([alergiaNoPedido]). */
+    private fun alergia(s: OrderConversationState, escrito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
+        val fala = falaDeSaude(escrito, loja)
+        val (pedido, avisos) = alergiaNoPedido(s, escrito, loja, semPedidoNaCasa = emAndamento(ctx).isEmpty()) ?: return pessoa(s, fala)
         return pessoa(s.copy(pedido = pedido, alergiaEm = loja.agora.toEpochMilli()), (avisos + fala).joinToString("\n\n"))
     }
 
@@ -2101,18 +2115,20 @@ internal fun semMarcaDeFoto(texto: String): String = texto.trim().trimStart { !i
 
 /**
  * A regra única da alergia: afirmação dita com o pedido em montagem entra no recado dele, que a cozinha e o entregador leem. Quem volta
- * pelo "0" e confirma sozinho não pode mandar um pedido sem ela. Pergunta não grava; sem pedido em montagem, ou já gravado, também não.
+ * pelo "0" e confirma sozinho não pode mandar um pedido sem ela. Antes do primeiro item ela espera o pedido que ele montar em seguida, menos
+ * quando a casa já tem um pedido dele aberto ([semPedidoNaCasa] falso): aí é sobre aquele. A pergunta pura, sem ninguém dito ("tem glúten?"),
+ * nunca grava.
  * O troco da mesma frase vale quando dá para separar com certeza. O resto vai inteiro, também o "já paguei o outro":
  * cortar levaria junto o "e a amendoim também". `null`: nada a gravar; senão, o pedido e o que o cliente precisa saber.
  */
-internal fun alergiaNoPedido(s: OrderConversationState, escrito: String, loja: LojaNoTurno): Pair<Pedido, List<String>>? {
-    if (s.step == OrderStep.COMPLETE) return null
+internal fun alergiaNoPedido(s: OrderConversationState, escrito: String, loja: LojaNoTurno, semPedidoNaCasa: Boolean): Pair<Pedido, List<String>>? {
+    if (s.step == OrderStep.COMPLETE && !semPedidoNaCasa) return null
     val cardapio = loja.casa.cardapio
     val dito = normalizeCommand(escrito)
-    val montando = s.step == OrderStep.PEDIDO || (s.step == OrderStep.HANDOFF && s.emMontagem) ||
+    val temPedido = semPedidoNaCasa || s.step == OrderStep.PEDIDO || (s.step == OrderStep.HANDOFF && s.emMontagem) ||
         s.pedido.montagem.carrinho.isNotEmpty() || s.pedido.observacao.isNotEmpty()
-    // Alergia dita com todas as letras grava com ou sem "?": perguntar e afirmar só se separa em glúten, lactose e parecidos.
-    if (!montando || !falaDeAlergia(dito, cardapio) || (!ALERGIA_DITA.containsMatchIn(dito) && perguntaDeSaude(escrito, dito))) return null
+    // Alergia dita, ou contada pelo que a comida causa, grava com ou sem "?": perguntar e afirmar só se separa em glúten, lactose e parecidos.
+    if (!temPedido || !falaDeAlergia(dito, cardapio) || (!ALERGIA_DITA.containsMatchIn(dito) && !contaOQueFazMal(dito, cardapio) && perguntaDeSaude(escrito, dito))) return null
     return guardaSaude(s, escrito, loja, ALERGIA_CORTADA) { falaDeAlergia(normalizeCommand(it), cardapio) }
 }
 
@@ -2188,7 +2204,14 @@ private val COMECA_PERGUNTANDO = Regex(
     "^\\W*((oi|ola|bom dia|boa tarde|boa noite|moco|moca|e|mas)\\W+)*(tem(?! que\\b)|vai|leva|contem|vem|esse|essa|este|esta|isso|qual|quais|algum|alguma|o que|voces|voce|vcs|vc)\\b",
 )
 
-private fun perguntaDeSaude(escrito: String, dito: String): Boolean = !AFIRMA_DE_QUEM.containsMatchIn(dito) &&
+/** Alguém dito na pergunta: "tem glúten? é pra minha filha", "eu não como lactose, esse tem?". */
+private val GENTE_DITA = Regex(
+    "\\b(meus?|minhas?|noss[oa]s?|o|a|os|as|um|uma|pra|pro|para|do|da) (filh[oa]s?|filhinh[oa]s?|menin[oa]s?|bebes?|nenem|net[oa]s?|marido|espos[oa]|mulher|mae|pai|vo|avo|vovo|irma|irmao|sobrinh[oa]s?|namorad[oa]|sogr[oa]|" +
+        "cunhad[oa]s?|ti[oa]s?|prim[oa]s?|afilhad[oa]s?|nora|genro|amig[oa]s?|criancas?|gravida|gestante|pessoa)\\b" +
+        "|\\b(pra|para) (mim|ele|ela|eles|elas)\\b|\\bnao (posso|podemos|como)\\b|\\b(ele|ela|eles|elas) (nao )?(podem?|comem?)\\b",
+)
+
+private fun perguntaDeSaude(escrito: String, dito: String): Boolean = !AFIRMA_DE_QUEM.containsMatchIn(dito) && !GENTE_DITA.containsMatchIn(dito) &&
     (ehPergunta(escrito) || (PERGUNTA_DE_SAUDE.containsMatchIn(dito) && !(AFIRMA_RESTRICAO.containsMatchIn(dito) && !COMECA_PERGUNTANDO.containsMatchIn(dito))))
 
 /**

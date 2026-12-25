@@ -988,12 +988,19 @@ fun cabeNoRecado(p: Pedido, escrito: String): Boolean = p.somado(escrito) != nul
 /** Recado que fala de saúde tem mais espaço: cortar alergia é o erro que não se desfaz. */
 private fun limiteDoRecado(texto: String): Int = if (falaDeSaude(texto)) MAX_SAUDE else MAX_RECADO
 
-/** Alergia dita com todas as letras. [normalizado] já vem sem acento. Frase assim é afirmação mesmo com "?". */
-val ALERGIA_DITA = Regex("\\b(alergi[ac]\\w*|intoleran\\w*|celiac\\w*|anafila\\w*)\\b")
+/** Alergia dita com todas as letras, ou com uma trocada ("alegia", "alerjia"). "Alegria" não é. O texto já vem sem acento. Frase assim é afirmação mesmo com "?". */
+val ALERGIA_DITA = Regex("\\b(h?al(er|e|r|re|el|err)[gj][iu][aoc]\\w*|intoleran\\w*|[cs]eliac\\w*|anafila\\w*|aplv)\\b")
 
 private fun semMarca(recado: String): String = recado.replace(ALERGIA_INCOMPLETA, "").trimEnd(' ', ';', ',')
 
 private fun falaDeSaude(trecho: String): Boolean = nomeSimples(semMarca(trecho)).let { ALERGIA_DITA.containsMatchIn(it) || falaDeRestricao(it) }
+
+/**
+ * O pedido novo de quem cancelou: os recados saem, e a alergia fica para o próximo. O trecho que fala dela fica inteiro. Recado que já foi
+ * cortado também: nele não dá mais para saber o que era de quem.
+ */
+fun Pedido.soComAAlergia(): Pedido =
+    Pedido(observacao = if (ALERGIA_INCOMPLETA in observacao) observacao else observacao.split("; ").filter(::falaDeSaude).joinToString("; "))
 
 /** O que não coube na observação: nada, parte do recado comum ou parte da própria alergia. */
 enum class Corte { NADA, RECADO, ALERGIA }

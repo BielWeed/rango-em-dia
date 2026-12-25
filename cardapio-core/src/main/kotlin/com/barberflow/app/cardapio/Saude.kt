@@ -37,7 +37,7 @@ private val DERRUBA = Regex(
         "|\\b(?:$PASSOU mal|desmai\\w*|engasg\\w*|morr\\w*) $DE_FOME_OU_RIR\\b" +
         "|\\b(?:sent\\w+|sint\\w+|fiquei|fic\\w+|fez|fizeram)(?: \\w+){0,2} mal(?: \\w+){0,3} (?:atend\\w+|trat\\w+|reclam\\w+|demora|atraso|entregador|motoboy|cobr\\w+|pedir|falar)\\b" +
         "|\\b(?:fez|fizeram) mal (?:o|a|os|as) (?:me[ou]s? |minhas? |nosso )?(?:pedidos?|contas?|entrega|troco|embalagem)\\b" +
-        "|\\b(?:embalage\\w+|latas?|tampas?|pacotes?|potes?|garrafas?|caixas?|sacos?)(?: \\w+){0,2} inch\\w*" +
+        "|\\b(?:embalage\\w+|latas?|tampas?|pacotes?|potes?|garrafas?|caixas?|sacos?)(?: \\w+){0,2} inch\\w*|\\b(?:pes?|pernas?|joelhos?|tornozelos?)(?: \\w+){0,2} inch\\w*" +
         "|\\bcomi(?: \\w+){0,3} ate(?: \\w+){1,4}|\\bbarriga (?:cheia|de porco|suina)|\\bench\\w+ (?:a |minha |bem a )?barriga|\\bfrio na barriga|\\benjo(?:ei|o|ad[oa]s?|amos) d[aeo]s? " +
         "|\\b(?:base|posto|predio|frente|lado|perto|sede|entreg\\w+)(?: \\w+){0,3} samu\\b|\\bsem ar condicionado|\\blingua d[eo] boi",
 )
@@ -116,12 +116,12 @@ private val COMIDA_CULPADA = Regex(
 private const val SOCORRO = "(?:hospital|internacao|upa|ps|pronto[ -]?socorro|emergencia|soro)"
 private val LUGAR = Regex("\\b$SOCORRO\\b")
 
-/** Quem está lá, foi ou levou alguém. "É na UPA da vila" e "vou estar na UPA" são endereço. */
+/** Quem está lá, foi ou levou alguém. "É na UPA da vila" e "vou estar na UPA" são endereço, e quem vai visitar não passou mal. */
 private val FOI_PARA_LA = Regex(
     "\\b(?:fui|foi|fomos|foram|indo|vou(?! estar)|vamos|levei|levou|levamos|levaram|levando|corri|corremos|parei|parou|parar|acabei|vim|viemos|sai|saiu|saindo|estou|esta|estamos|estava|estao|tomando|tomei|tomou)(?: \\w+){0,5} $SOCORRO\\b" +
         "|\\b$SOCORRO\\b(?:\\W+\\w+){0,3}\\W+(?:causa|culpa|depois|com)(?: \\w+){0,3} $COMIDA_DAQUI\\b",
 )
-private val ENTREGA_LA = Regex("(?<!taxa de )(?<!taxa da )\\b(?:entreg(?:a|ar|am|ue|uem)|deix(?:a|ar|e|em)|trabalh\\w+|plantao|recepcao|portaria|quarto|leito)\\b")
+private val ENTREGA_LA = Regex("(?<!taxa de )(?<!taxa da )\\b(?:entreg(?:a|ar|am|ue|uem)|deix(?:a|ar|e|em)|trabalh\\w+|plantao|recepcao|portaria|quarto|leito|visitar|buscar|cuidar|acompanhar|ficar com)\\b")
 
 private fun grave(limpo: String): Boolean = GRAVE.containsMatchIn(limpo) || limpo.split(FRASE).any { PASSOU_MAL.containsMatchIn(it) && !ELOGIO.containsMatchIn(it) }
 
@@ -138,3 +138,26 @@ fun passouMal(texto: String): Boolean {
 
 /** A mesma pergunta para quem já espera a casa: ali o engano custa um toque, e basta a palavra. */
 fun passouMalNaEspera(texto: String): Boolean = DERRUBA.replace(dito(texto), " ").let { grave(it) || LEVE.containsMatchIn(it) || CITA_O_ORGAO.containsMatchIn(it) || LUGAR.containsMatchIn(it) }
+
+/** Diz o que a comida faz nele sempre: "fica", "me dá", "se comer". */
+private val DE_COSTUME = Regex(
+    "\\b(?:fic[ao]m?|(?:me|nos|lhe) (?:faz|fazem|deixam?|mata)|da|dao|causam?|fecham?|inch[ao]m?|empol[ao]m?|vomit[ao]m?|pass[ao]m?|ataca|morre|morro|tenho|sou|(?:tem|e) (?:\\w+ )?(?:alergi\\w*|intoleran\\w*|celiac\\w*|choque|reacao|crise)|sempre|tod[oa]s? vez(?:es)?|(?:se|quando|que)(?: (?:eu|ele|ela))? (?:comer|come|como|tiver)|vou parar|vai parar)\\b",
+)
+/** Aconteceu, ou está acontecendo: o verbo no passado, "tá fechando", "tô com", "agora", "depois de". O médico que proibiu não é o mal. */
+private val ACONTECEU = Regex(
+    "\\b(?!(?:vou|sou|dou|ou|meu|seu|teu|eu|sei|proibiu|mandou|falou|disse|pediu|avisou|cortou|tirou|descobriu|nasceu)\\b)\\w*(?:ou|ei|eu|iu|aram|eram|iram)\\b" +
+        "|\\b(?:comi|bebi|senti|foi|fui|fez|fizeram|tive|veio|vieram|estive|sai|saiu)\\b|\\b(?!(?:quando|mando|segundo)\\b)\\w+(?:ando|endo|indo)\\b" +
+        "|\\b(?:estou|esta|estamos|estao|estava|estavam|agora|ontem|anteontem|depois|apos|desde|socorro|urgente|ajuda|ambulancia|samu)\\b",
+)
+private val SE_COMER = Regex("\\b(?:se|quando|sempre que)(?: (?:eu|ele|ela))? (?:comer|come|como|tiver)\\b")
+
+/**
+ * Alergia contada como costume, com a comida citada: "fica empolado com amendoim", "minha garganta fecha se comer". A casa é chamada do mesmo
+ * jeito que em [passouMal]; só não é caso de mandar ligar para o SAMU. Na dúvida diz que não.
+ */
+fun contaOCostume(texto: String): Boolean {
+    val limpo = dito(texto); val seComer = SE_COMER.containsMatchIn(limpo)
+    return (citaAlimento(limpo) || seComer) && DE_COSTUME.containsMatchIn(limpo) && !ACONTECEU.containsMatchIn(limpo) &&
+        // "Camarão me ataca, não consigo respirar" é agora. "Se comer camarão não consigo respirar" é sempre.
+        (seComer || "nao consig" !in limpo)
+}

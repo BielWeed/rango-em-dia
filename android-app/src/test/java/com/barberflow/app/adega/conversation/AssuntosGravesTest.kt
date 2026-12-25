@@ -20,7 +20,7 @@ class AssuntosGravesTest {
                 "passei muito mal, amanhã vou no médico", "minha filha passou mal, amanhã passo aí", "passei mal com a de sexta, manda outra amanhã", "recebi sexta e passei mal",
                 "vomitei depois da marmita, amanhã vou ao médico", "tô com intoxicação da marmita, amanhã vou ao médico", "me deu dor de barriga, amanhã passo aí", "tô com diarreia",
                 "passei mal", "a marmita me fez mal", "minha filha tá passando mal", "a comida veio estragada e passei mal",
-                "comi e tô com falta de ar", "meu rosto inchou depois que comi", "tô passando mal, me manda uma água", "vomitei tudo, preciso de uma água", "passei mal com o pedido de sábado, manda 2 hoje sem maionese", "me fez mal", "não tô conseguindo respirar", "tô sem ar", "tô enjoada", "minha mãe foi pro hospital",
+                "comi e tô com falta de ar", "tô passando mal, me manda uma água", "vomitei tudo, preciso de uma água", "passei mal com o pedido de sábado, manda 2 hoje sem maionese", "me fez mal", "não tô conseguindo respirar", "tô sem ar", "tô enjoada", "minha mãe foi pro hospital",
             ),
             CANCELAR to listOf("quero cancelar", "cancela meu pedido", "desisti, pode cancelar", "não quero mais o pedido", "cancela a coca"),
             QUEIXA to listOf("veio errado", "faltou a bebida", "não chegou ainda", "tinha um cabelo na comida", "chegou fria", "o entregador foi grosso", "cadê meu pedido?"),
@@ -34,6 +34,7 @@ class AssuntosGravesTest {
         assertEquals(listOf(PASSOU_MAL, CANCELAR), de("quero cancelar 1 marmita, passei mal"))
         // Reação é passar mal além de alergia: quem já disse "sou alérgica" tem de tocar de novo.
         assertEquals(listOf(ALERGIA, PASSOU_MAL), de("tive uma reação alérgica"))
+        assertEquals("o que a comida causou", listOf(ALERGIA, PASSOU_MAL), de("meu rosto inchou depois que comi"))
         assertEquals(listOf(QUEIXA, DINHEIRO), de("veio errado, devolve meu dinheiro"))
     }
 

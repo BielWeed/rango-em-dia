@@ -1,5 +1,6 @@
 package com.barberflow.app.adega.conversation
 
+import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.messaging.MediaKind
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.CatalogRepository
@@ -339,7 +340,8 @@ class OrderTurnRunner(
         // Sem o cardápio a conta é mais larga: só serve para não carregar a casa a cada "ok".
         if (stored.state.alergiaEm == null && !falaDeAlergia(normalizeCommand(escrito))) return
         val loja = restaurante?.loja(clientId, now) ?: return
-        val dita = alergiaNoPedido(stored.state, escrito, loja)?.first
+        val semPedidoNaCasa = OpenOrderPolicy.countingOpenOrders(orders.openOrdersForClient(clientId), now).isEmpty()
+        val dita = alergiaNoPedido(stored.state, escrito, loja, semPedidoNaCasa)?.first
         val pedido = dita ?: complementoDeAlergia(stored.state, escrito, now)?.first ?: stored.state.pedido
         // Os 2 minutos contam da primeira afirmação e valem para tudo o que chegar neles.
         val desde = stored.state.alergiaEm?.takeIf { now - it in 0..COMPLEMENTO_DA_ALERGIA_MS } ?: now.takeIf { dita != null }
