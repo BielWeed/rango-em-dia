@@ -21,6 +21,7 @@ import com.barberflow.app.cardapio.dizAlgoDoMenu
 import com.barberflow.app.cardapio.falaDeVale
 import com.barberflow.app.cardapio.dizChavePix
 import com.barberflow.app.cardapio.colouALista
+import com.barberflow.app.cardapio.contaOQueFazMal
 import com.barberflow.app.cardapio.escreveOPedido
 import com.barberflow.app.cardapio.falaDeMudanca
 import com.barberflow.app.cardapio.ALERGIA_DITA
@@ -1976,7 +1977,8 @@ internal fun semMarcaDeFoto(texto: String): String = texto.trim().trimStart { !i
 
 /**
  * A regra única da alergia: afirmação dita com o pedido em montagem entra no recado dele, que a cozinha e o entregador leem. Quem volta
- * pelo "0" e confirma sozinho não pode mandar um pedido sem ela. Pergunta não grava; sem pedido em montagem, ou já gravado, também não.
+ * pelo "0" e confirma sozinho não pode mandar um pedido sem ela. Só não grava a pergunta pura, sem ninguém dito ("tem glúten?"); sem
+ * pedido em montagem, ou já gravado, também não.
  * O troco da mesma frase vale quando dá para separar com certeza. O resto vai inteiro, também o "já paguei o outro":
  * cortar levaria junto o "e a amendoim também". `null`: nada a gravar; senão, o pedido e o que o cliente precisa saber.
  */
@@ -1986,8 +1988,8 @@ internal fun alergiaNoPedido(s: OrderConversationState, escrito: String, loja: L
     val dito = normalizeCommand(escrito)
     val montando = s.step == OrderStep.PEDIDO || (s.step == OrderStep.HANDOFF && s.emMontagem) ||
         s.pedido.montagem.carrinho.isNotEmpty() || s.pedido.observacao.isNotEmpty()
-    // Alergia dita com todas as letras grava com ou sem "?": perguntar e afirmar só se separa em glúten, lactose e parecidos.
-    if (!montando || !falaDeAlergia(dito, cardapio) || (!ALERGIA_DITA.containsMatchIn(dito) && perguntaDeSaude(escrito, dito))) return null
+    // Alergia dita, ou contada pelo que a comida causa, grava com ou sem "?": perguntar e afirmar só se separa em glúten, lactose e parecidos.
+    if (!montando || !falaDeAlergia(dito, cardapio) || (!ALERGIA_DITA.containsMatchIn(dito) && !contaOQueFazMal(dito, cardapio) && perguntaDeSaude(escrito, dito))) return null
     return guardaSaude(s, escrito, loja, ALERGIA_CORTADA) { falaDeAlergia(normalizeCommand(it), cardapio) }
 }
 
@@ -2063,7 +2065,13 @@ private val COMECA_PERGUNTANDO = Regex(
     "^\\W*((oi|ola|bom dia|boa tarde|boa noite|moco|moca|e|mas)\\W+)*(tem(?! que\\b)|vai|leva|contem|vem|esse|essa|este|esta|isso|qual|quais|algum|alguma|o que|voces|voce|vcs|vc)\\b",
 )
 
-private fun perguntaDeSaude(escrito: String, dito: String): Boolean = !AFIRMA_DE_QUEM.containsMatchIn(dito) &&
+/** Alguém dito na pergunta: "tem glúten? é pra minha filha", "eu não como lactose, esse tem?". */
+private val GENTE_DITA = Regex(
+    "\\b(meus?|minhas?|noss[oa]s?|o|a|os|as|um|uma|pra|pro|para|do|da) (filh[oa]s?|menin[oa]s?|bebes?|net[oa]s?|marido|espos[oa]|mulher|mae|pai|vo|avo|vovo|irma|irmao|sobrinh[oa]s?|namorad[oa]|sogr[oa]|criancas?|gravida|gestante)\\b" +
+        "|\\b(pra|para) (mim|ele|ela|eles|elas)\\b|\\b(eu|ele|ela) nao (como|come)\\b",
+)
+
+private fun perguntaDeSaude(escrito: String, dito: String): Boolean = !AFIRMA_DE_QUEM.containsMatchIn(dito) && !GENTE_DITA.containsMatchIn(dito) &&
     (ehPergunta(escrito) || (PERGUNTA_DE_SAUDE.containsMatchIn(dito) && !(AFIRMA_RESTRICAO.containsMatchIn(dito) && !COMECA_PERGUNTANDO.containsMatchIn(dito))))
 
 /**

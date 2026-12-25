@@ -622,6 +622,25 @@ class DuvidasTest {
         )) assertFalse(d, falaDeRestricao(d, pizza))
     }
 
+    /** Prato ou categoria que diz a condição continua à venda, e "sou diabético" continua com a pessoa. */
+    @Test fun pratoParaDiabeticoNaoParaAVendaENaoCalaQuemEDiabetico() {
+        val bolo = pizza().let { it.copy(itens = it.itens + it.itens.first().copy(id = "bd", nome = "Bolo para diabéticos"), categorias = it.categorias.map { c -> c.copy(nome = "Diabético") }) }
+        for (d in listOf("quero o bolo para diabeticos", "diabetico")) assertFalse(d, falaDeRestricao(d, bolo))
+        for (d in listOf("sou diabetico", "minha mae e diabetica", "quero o bolo para diabeticos, tenho pressao alta")) assertTrue(d, falaDeRestricao(d, bolo))
+    }
+
+    @Test fun oQueAComidaCausaSoValeComAComidaOuComComer() {
+        for (d in listOf(
+            "se eu comer isso eu incho", "leite me embrulha o estomago", "minha filha ja quase morreu com amendoim", "nao posso chegar perto de amendoim", "nao posso nem sentir cheiro de peixe",
+            "n posso com camarao", "se eu comer camarao vou parar no hospital", "fico sem ar quando como castanha", "o doutor cortou meu sal",
+        )) assertTrue(d, contaOQueFazMal(d))
+        for (d in listOf(
+            "meu dente ta inchado", "lingua ao molho hoje tem?", "quero bolinha de queijo", "carne vermelha nao, quero frango", "nao pode manda sem o queijo", "nao pode vim com ovo mole",
+            "nao posso ficar sem esse peixe", "nao posso gastar muito tem ovo?", "to com dor de garganta, manda uma canja de frango", "a crise ta feia, tem frango mais barato?",
+            "vou pro hospital trabalhar, manda o frango la", "o frango fica mal passado?", "morro de vontade de comer camarao", "to empolgada pra provar o camarao", "tem gluten?",
+        )) assertFalse(d, contaOQueFazMal(d))
+    }
+
     @Test fun opcaoQueSoSeChamaSemGlutenNaoDesligaOAvisoDeSaude() {
         val casa = marmita().let { c -> c.copy(lista = c.lista + OpcaoDaCasa("sg", "Sem glúten"), opcoes = c.opcoes + OpcaoDaEtapa("mis.sg", "mis", "sg")) }
         for (d in listOf("minha filha so come sem gluten", "o molho e sem gluten?", "preciso de tudo sem gluten", "sem gluten?", "quero sem gluten")) {

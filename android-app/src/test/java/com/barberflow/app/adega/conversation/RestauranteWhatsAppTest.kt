@@ -1930,6 +1930,15 @@ class RestauranteWhatsAppTest {
     }
 
     @Test
+    fun `allergy told by its effect right after the address calls the house and never becomes part of it`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart(); assertEquals(SendResult.Sent, say("1")); assertEquals(SendResult.Sent, say("1"))
+        baloes("Rua das Flores, 120", "se tiver amendoim ele morre, sério")
+        assertTrue(isWaitingForStoreNow(db, chat)); assertEquals("Rua das Flores, 120", pedido().endereco)
+        assertEquals("se tiver amendoim ele morre, sério", pedido().observacao)
+    }
+
+    @Test
     fun `several items in separate balloons are one answer`() = runBlocking<Unit> {
         seedCasaDaPraca()
         val nomes = listOf("Carne", "Queijo", "Frango")

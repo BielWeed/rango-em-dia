@@ -988,8 +988,8 @@ fun cabeNoRecado(p: Pedido, escrito: String): Boolean = p.somado(escrito) != nul
 /** Recado que fala de saúde tem mais espaço: cortar alergia é o erro que não se desfaz. */
 private fun limiteDoRecado(texto: String): Int = if (falaDeSaude(texto)) MAX_SAUDE else MAX_RECADO
 
-/** Alergia dita com todas as letras. [normalizado] já vem sem acento. Frase assim é afirmação mesmo com "?". */
-val ALERGIA_DITA = Regex("\\b(alergi[ac]\\w*|intoleran\\w*|celiac\\w*|anafila\\w*)\\b")
+/** Alergia dita com todas as letras, ou com uma trocada ("alegia", "alerjia"). "Alegria" não é. O texto já vem sem acento. Frase assim é afirmação mesmo com "?". */
+val ALERGIA_DITA = Regex("\\b(h?al(er|e|r|re|el|err)[gj][iu][aoc]\\w*|intoleran\\w*|[cs]eliac\\w*|anafila\\w*|aplv)\\b")
 
 private fun semMarca(recado: String): String = recado.replace(ALERGIA_INCOMPLETA, "").trimEnd(' ', ';', ',')
 

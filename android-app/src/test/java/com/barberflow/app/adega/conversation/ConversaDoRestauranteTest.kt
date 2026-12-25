@@ -610,6 +610,92 @@ class ConversaDoRestauranteTest {
         }
     }
 
+    /** Uma conversa parada em cada passo do pedido, com um item no carrinho. */
+    private fun emCadaPasso(): Map<String, () -> Papo> = mapOf(
+        "carrinho" to { Papo("13:50").diz("oi", "1", "1", "2", "1", "1", "pronto").also { assertEquals(Tela.CARRINHO, it.s.pedido.montagem.tela) } },
+        "lista" to { Papo("13:50").diz("oi", "1", "1") },
+        "quantidade" to { Papo("13:50").diz("oi", "1", "1", "2", "1", "1", "pronto").apply { s = s.copy(pedido = s.pedido.copy(montagem = s.pedido.montagem.copy(tela = Tela.QUANTIDADE, linha = 0))) } },
+        "igual a ultima vez" to { naEntrega().apply { s = s.copy(pedido = s.pedido.copy(parte = Parte.IGUAL)) } },
+        "receber" to { naEntrega() },
+        "bairro" to { naEntrega().diz("1").also { assertEquals(Parte.BAIRRO, it.s.pedido.parte) } },
+        "endereco" to { naEntrega().diz("1", "1").also { assertEquals(Parte.ENDERECO, it.s.pedido.parte) } },
+        "confere o endereco" to { naEntrega().diz("1", "1", "Rua das Flores, 120").also { assertEquals(Parte.CONFERE_ENDERECO, it.s.pedido.parte) } },
+        "pagamento" to { naEntrega().diz("1", "1", "Rua das Flores, 120", "1").also { assertEquals(Parte.PAGAMENTO, it.s.pedido.parte) } },
+        "troco" to { naEntrega().diz("1", "1", "Rua das Flores, 120", "1", "4").also { assertEquals(it.fala, Parte.TROCO, it.s.pedido.parte) } },
+        "resumo" to { noResumoDaEntrega() },
+        "observacao" to { noResumoDaEntrega().diz("2").also { assertEquals(Parte.OBSERVACAO, it.s.pedido.parte) } },
+    )
+
+    /** Como as pessoas contam uma alergia: pela palavra, com erro de digitação, e pelo que a comida causa. */
+    private val alergiasEscritas = listOf(
+        "tenho alergia a camarao", "sou alergica a amendoim ta", "minha filha tem alergia de leite", "se eu comer camarao vou parar no hospital",
+        "meu menino e celiaco", "sou intolerante a lactose", "nao posso comer gluten de jeito nenhum", "minha esposa nao pode com pimenta q ela passa mal",
+        "cuidado com o amendoim pq meu filho incha todo", "a ultima vez que comi ovo fechou minha garganta", "sou alergico", "tenho alergiaa a corante",
+        "tenho alegia a frutos do mar", "lactose me faz muito mal", "meu marido e diabetico nao pode acucar", "sou hipertensa, pouco sal por favor nao posso",
+        "castanha me da coceira no corpo todo", "o bebe tem aplv nao pode ter nada de leite", "eu empolo toda se tiver camarao",
+        "nao pode ter nem traco de amendoim, e grave", "minha mae tem doenca celiaca", "queijo me ataca o estomago feio, nao posso",
+        "tenho choque anafilatico com amendoim", "meu filho tem alergia alimentar severa a ovo", "tenho intolerancia a gluten", "soja me faz mal",
+        "qualquer coisa com leite eu vou parar na upa", "nao coloca cebola pq sou alergica", "eu tenho problema com lactose",
+        "a crianca nao pode comer nada com ovo, da reacao nela", "passo muito mal com leite", "tenho rinite e se tiver corante amarelo eu fico sem ar",
+        "minha vo tem problema de rim nao pode sal nenhum", "sou alergico a pimentao moco nao esquece", "ovo me da urticaria", "n posso camarao, alergia",
+        "to gravida e o medico proibiu carne mal passada", "se tiver amendoim ele morre, serio", "meu neto tem alergia aquele negocio do trigo",
+        "da ultima vez veio camarao e eu fiquei toda inchada",
+    )
+
+    @Test fun alergiaContadaPeloQueAComidaCausaChamaACasaEVaiAoPapelEmQualquerPasso() {
+        val passos = emCadaPasso()
+        for (fala in alergiasEscritas) for (passo in listOf("carrinho", "endereco", "observacao")) {
+            val p = passos.getValue(passo)(); val rua = p.s.pedido.endereco
+            chamouACasa("$passo | $fala", p.diz(fala))
+            assertEquals("$passo | $fala", fala, p.s.pedido.observacao); assertEquals("$passo | $fala", TextosDaCasa.ALERGIA, p.fala)
+            assertEquals("a alergia não vira rua", rua, p.s.pedido.endereco); assertEquals(1, p.s.pedido.montagem.carrinho.size)
+        }
+        // Os outros passos, com um exemplo de cada jeito de contar.
+        val umaDeCada = listOf(
+            "se tiver amendoim ele morre, sério", "tenho alegia a frutos do mar", "castanha me dá coceira no corpo todo", "ovo me dá urticária",
+            "não pode ter nem traço de amendoim, é grave", "sou hipertensa, pouco sal por favor não posso", "passo muito mal com leite", "o médico proibiu carne mal passada",
+        )
+        for (fala in umaDeCada) for ((passo, abre) in passos) {
+            val p = abre().diz(fala); chamouACasa("$passo | $fala", p); assertEquals("$passo | $fala", fala, p.s.pedido.observacao); assertEquals(TextosDaCasa.ALERGIA, p.fala)
+        }
+    }
+
+    @Test fun alergiaForaDaMontagemChamaACasaEANaFotoValeComoEscrita() {
+        for (fala in alergiasEscritas) chamouACasa("menu | $fala", Papo("12:00").diz("oi", fala))
+        val fala = "camarão me empola inteiro"
+        chamouACasa("primeira mensagem", Papo("12:00").diz(fala))
+        chamouACasa("nome", Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz("oi", fala))
+        chamouACasa("fechada", Papo("20:00").diz("oi", fala))
+        val foto = noResumoDaEntrega().legenda("📷 $fala"); assertEquals(OrderStep.HANDOFF, foto.s.step); assertEquals(fala, foto.s.pedido.observacao)
+        // A casa já foi chamada, e ele conta o resto: a regra do robô calado é a mesma.
+        assertEquals("tenho alergia; se tiver camarão eu incho toda", naEntrega().diz("tenho alergia").anota("se tiver camarão eu incho toda")?.observacao)
+    }
+
+    /** O que chamou a casa por alergia vai ao papel, com pergunta junto ou não. Só fica de fora a pergunta sem ninguém dito. */
+    @Test fun alergiaComPerguntaJuntoVaiAoPapelEAPerguntaPuraNao() {
+        for (fala in listOf(
+            "alguma coisa aí tem soja? me faz muito mal", "sou diabético tipo 1, essa farofa tem açúcar?", "tem glúten? é pra minha filha", "esse tem lactose? é pro bebê",
+            "meu menino tem APLV, pode mandar sem queijo?", "gergelim me faz mal de verdade, o pão tem?", "tem lactose nisso? eu não como",
+        )) assertEquals(fala, fala, naEntrega().diz(fala).also { chamouACasa(fala, it) }.s.pedido.observacao)
+        for (fala in listOf("esse prato tem glúten?", "tem lactose no purê?", "moça, tem glúten?", "essa pizza, ela tem glúten?"))
+            assertEquals(fala, "", naEntrega().diz(fala).also { chamouACasa(fala, it) }.s.pedido.observacao)
+    }
+
+    @Test fun gostoBrincadeiraERuaNaoSaoAlergia() {
+        val inocentes = listOf(
+            "tô morrendo de fome", "não pode faltar a farofa hein", "esse feijão de vocês é de matar de bom", "tô sem ar condicionado manda um suco bem gelado",
+            "capricha no molho que hoje é dia de alegria", "não posso buscar o frango agora", "não pode vir com cebola que a criança não come", "ovo com gema mole",
+            "bife bem passado, odeio carne vermelhinha", "não posso pagar agora a carne", "tô com o pé inchado, manda o frango", "não tem crise, pode ser frango mesmo",
+            "nao pode falta queijo hein", "voces fazem um frango de morrer", "essa demora me mata, cade meu frango", "vou morrer se nao chegar logo essa carne", "Dona Alegria",
+        )
+        for (fala in inocentes) for ((passo, abre) in emCadaPasso()) {
+            val p = abre().diz(fala); assertTrue("$passo | $fala | ${p.fala}", p.fala != TextosDaCasa.ALERGIA)
+            if (passo == "carrinho" || passo == "observacao") assertTrue("$passo | $fala", p.s.step != OrderStep.HANDOFF)
+        }
+        for (rua in listOf("Rua do Morro, 12, perto da peixaria", "Recepção do Hospital São José, ala B", "Rua Alegria, 40", "UPA do centro, portão 2"))
+            assertEquals(rua, naEntrega().diz("1", "1", rua).s.pedido.endereco)
+    }
+
     @Test fun semCarrinhoAAlergiaNaoFicaGuardada() {
         val p = Papo("13:50").diz("oi", "sou alérgica a camarão")
         assertEquals(OrderStep.HANDOFF, p.s.step); assertEquals("", p.s.pedido.observacao)
