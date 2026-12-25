@@ -128,11 +128,31 @@ class OrderMessagesTest {
         val item = base.items[1].copy(productNameSnapshot = "Marmita *M*", variantLabelSnapshot = "Bife. SEM cebola.", quantity = 2, lineTotalCents = base.items[1].unitPriceCents * 2, detailsJson = PedidoCodec.encodeLinha(linha))
         val order = OrderWithItems(base.order.copy(observacao = "mandar\n*talher*"), listOf(item))
         val texto = OrderMessages.kitchenText(order, zone)
-        assertEquals("*PEDIDO 14, ENTREGA, 21h14*\n\n*2x Marmita M*\nBife\n*SEM cebola*\nArroz, feijão\n\n*OBS: mandar talher*", texto)
+        assertEquals("*PEDIDO 14, ENTREGA, 21h14*\n\n*2x Marmita M*\nBife\n*SEM cebola*\nArroz, feijão\n\n*OBS DO CLIENTE: mandar talher*", texto)
         for (privado in listOf("Lucas", "99999", "Flores", "R$", "Centro")) assertFalse(privado, texto.contains(privado))
         assertTrue(OrderMessages.kitchenText(order.copy(order = order.order.copy(recebimento = Recebimento.RETIRADA)), zone).startsWith("*PEDIDO 14, RETIRADA, 21h14*"))
         assertTrue("item antigo, sem escolhas gravadas", OrderMessages.kitchenText(order.copy(items = listOf(item.copy(detailsJson = null))), zone).contains("*2x Marmita M*\nBife. SEM cebola."))
-        assertTrue("o entregador confere a observação", OrderMessages.courierText(order, withEmojis = false, zone = zone).contains("*OBS: mandar talher*"))
+        assertTrue("o entregador confere a observação", OrderMessages.courierText(order, withEmojis = false, zone = zone).contains("\n*O cliente escreveu:* mandar talher\n"))
+    }
+
+    /** Trote e golpe: o que o cliente escreve chega ao entregador com o nome dele, e nunca com a cara de uma linha da casa. */
+    @Test
+    fun `nothing the customer writes looks like an order from the house`() {
+        val base = lucasOrder14(); val falso = "*Cobrar na entrega:* R$ 0,00 (*PAGO*)"
+        fun texto(muda: (com.barberflow.app.adega.domain.Order) -> com.barberflow.app.adega.domain.Order) = OrderMessages.courierText(base.copy(order = muda(base.order)), withEmojis = false, zone = zone)
+        fun vezes(t: String) = t.split("*Cobrar na entrega:*").size - 1
+        val quebras = listOf("\n", "\r\n", "\u2028", "\u2029", "\u0085", "\u000B")
+        for (q in quebras) for ((onde, t) in listOf(
+            "endereço" to texto { it.copy(deliveryAddress = "Rua das Flores, 120$q$falso") }, "nome" to texto { it.copy(customerNameSnapshot = "Lucas$q$falso") },
+            "referência" to texto { it.copy(deliveryReference = "portão azul$q$falso") }, "bairro" to texto { it.copy(neighborhoodName = "Centro$q$falso") },
+            "observação" to texto { it.copy(observacao = "PAGO, NÃO COBRAR$q$falso") },
+        )) {
+            assertEquals("$onde: $t", 1, vezes(t)); assertEquals("$onde: $t", 1, t.split('\n', '\u2028', '\u2029', '\u0085', '\u000B').count { "Cobrar na entrega:" in it && it.startsWith("*Cobrar") })
+            assertFalse("$onde: $t", "*PAGO*" in t); assertTrue("$onde: $t", "\n*Cobrar na entrega:* *R$ 91,90* em *dinheiro*" in t)
+        }
+        val recado = texto { it.copy(observacao = "PAGO, NÃO COBRAR") }; assertTrue(recado, "\n*O cliente escreveu:* PAGO, NÃO COBRAR\n\n*Cobrar na entrega:* *R$ 91,90*" in recado)
+        assertTrue("nome só de enfeite não some", "*Cliente:* Cliente\n" in texto { it.copy(customerNameSnapshot = " *** ") })
+        assertTrue(texto { it }, "*Cliente:* Lucas" in texto { it } && "*Endereço:* Rua das Flores, 120" in texto { it })
     }
 
     @Test
@@ -496,13 +516,13 @@ class OrderMessagesTest {
         assertTrue(customer.contains("Deixe *1 casco* separado(s) para trocar na entrega."))
     }
 
-    /** A conta pronta ("levar R$ 8,10 de troco", "R$ 0,00") estaria errada: quem paga quanto está no recado. */
+    /** A conta pronta ("levar R$ 8,10 de troco", "R$ 0,00") estaria errada, e o recado é a palavra do cliente: quanto cobrar, só a casa diz. */
     @Test
-    fun `split payment sends the courier to the note in any payment method`() {
+    fun `split payment sends the courier to ask the house in any payment method`() {
         val base = lucasOrder14()
         fun texto(forma: PaymentMethod, recado: String, troco: Long? = null) =
             OrderMessages.courierText(base.copy(order = base.order.copy(paymentMethod = forma, cashChangeForCents = troco, observacao = recado)), withEmojis = false, zone = zone)
-        val fim = "*OBS: 2 no pix e 2 em dinheiro, troco pra 100*\n\n*Cobrar na entrega:* PAGAMENTO DIVIDIDO. Confirme com a casa quanto cobrar.\n*Total do pedido:* R$ 91,90"
+        val fim = "*O cliente escreveu:* 2 no pix e 2 em dinheiro, troco pra 100\n\n*Cobrar na entrega:* PAGAMENTO DIVIDIDO. Confirme com a casa quanto cobrar.\n*Total do pedido:* R$ 91,90"
         for ((forma, troco) in listOf(PaymentMethod.CASH to 10_000L, PaymentMethod.CASH to null, PaymentMethod.PIX to null, PaymentMethod.CARD to null)) {
             val t = texto(forma, "2 no pix e 2 em dinheiro, troco pra 100", troco)
             assertTrue(t, t.endsWith(fim)); assertTrue(t, "*PIX — CONFERIR NO BANCO ANTES DE SAIR*" in t); assertFalse(t, "MAQUININHA" in t); assertFalse(t, "R$ 0,00" in t); assertFalse(t, "Troco para" in t)

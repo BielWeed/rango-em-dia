@@ -17,7 +17,8 @@ import java.time.ZoneId
  * normalização de telefone para links `wa.me`.
  */
 internal object OrderMessages {
-    private val WHITESPACE = Regex("\\s+")
+    /** Todo espaço, também os que quebram linha sem ser o Enter comum: uma linha a mais na folha pareceria escrita pela casa. */
+    private val WHITESPACE = Regex("[\\s\\p{Z}\\u0085]+")
 
     /** Para o entregador. Quanto cobrar é a casa quem diz: a observação é o que o cliente escreveu, e "PAGO, NÃO COBRAR" também cabe nela. */
     const val PAGAMENTO_DIVIDIDO = "PAGAMENTO DIVIDIDO. Confirme com a casa quanto cobrar."
@@ -32,7 +33,7 @@ internal object OrderMessages {
             val detalhes = linha?.let { l -> preparoDaLinha(l).map { if (it.troca) "*${it.texto}*" else it.texto } } ?: listOf(plain(item.variantLabelSnapshot)).filter { it.isNotEmpty() }
             (listOf("*${item.quantity}x ${plain(nomeEscrito(item))}*") + detalhes).joinToString("\n")
         }
-        val note = noteOf(o.observacao)?.let { "*OBS: $it*" }
+        val note = noteOf(o.observacao)?.let { "*OBS DO CLIENTE: $it*" }
         return (listOf(listOfNotNull(header, para).joinToString("\n")) + items + listOfNotNull(note)).joinToString("\n\n")
     }
 
@@ -97,11 +98,12 @@ internal object OrderMessages {
             }
         }
 
-        val customerName = o.customerNameSnapshot.trim().ifEmpty { "Cliente" }
-        val addressText = listOf(o.deliveryAddress.trim(), o.deliveryReference.trim())
+        // Tudo que o cliente escreve sai limpo: uma quebra de linha e um asterisco no endereço fariam um segundo "Cobrar na entrega".
+        val customerName = plain(o.customerNameSnapshot).ifEmpty { "Cliente" }
+        val addressText = listOf(plain(o.deliveryAddress), plain(o.deliveryReference))
             .filter { it.isNotEmpty() }
             .joinToString(", ")
-        val neighborhood = o.neighborhoodName.trim()
+        val neighborhood = plain(o.neighborhoodName)
 
         val deliveryBlock = buildList {
             add("*Cliente:* $customerName")
@@ -123,7 +125,8 @@ internal object OrderMessages {
             for (item in order.items) {
                 add(formatCourierItemLine(item))
             }
-            noteOf(o.observacao)?.let { add("*OBS: $it*") }
+            // Negrito só no rótulo: "PAGO, NÃO COBRAR" escrito pelo cliente não pode parecer ordem da casa.
+            noteOf(o.observacao)?.let { add("*O cliente escreveu:* $it") }
         }
 
         val total = AdegaMoney.format(o.totalCents)
