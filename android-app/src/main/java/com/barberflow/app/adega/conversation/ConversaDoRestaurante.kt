@@ -193,7 +193,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             // Na observação o recado também fica no pedido ([noPedido]). No endereço, "tô na UPA 24h" é o lugar da entrega.
             !naObservacao(s) && adoeceu(if (escreveOLugar(s)) "entregar $dito" else dito, cardapio) -> pessoa(s, TextosDaCasa.PASSOU_MAL).comOPixDoOutro(input.text, ctx)
             // Em qualquer passo e com qualquer pedido: quem já fez outro pedido depois do cancelado continua tendo o Pix a receber.
-            cobraDinheiro(dito) -> pessoa(s, TextosDaCasa.PESSOA)
+            // "Ele não trouxe troco ontem, manda troco pra 50": a casa é chamada, e ele sabe que o "pra 50" não ficou no pedido.
+            cobraDinheiro(dito) -> pessoa(s, listOfNotNull(TROCO_NAO_ANOTADO.takeIf { s.pedido.montagem.carrinho.isNotEmpty() && TROCO_PRA_QUANTO.containsMatchIn(dito) }, TextosDaCasa.PESSOA).joinToString("\n\n"))
             // Bicho, cabelo, comida estragada: não depende de haver pedido no robô.
             !escreveLivre(s, dito) && comidaFezMal(dito, cardapio) -> pessoa(s, TextosDaCasa.PESSOA)
             isStatusRequest(dito, noMenu) -> meuPedido(s, ctx, loja)
@@ -519,11 +520,29 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     /**
      * Depois da entrega, o que não é conversa de quem vai comprar é com a casa. Saudação, cortesia, opção do menu, pergunta que o cadastro
-     * dela já responde e pedido novo seguem com o robô.
+     * dela já responde e pedido novo seguem com o robô. Ter "entrega", "pix" ou o nome do prato não basta: quem conta o que houve ("o rapaz
+     * da entrega deixou no vizinho") precisa da casa, a não ser que o resto da mensagem compre ou pergunte.
      */
-    private fun recadoDepoisDaEntrega(dito: String, loja: LojaNoTurno): Boolean =
-        ehRecado(VOCATIVO.replace(COMECA_SAUDANDO.replace(dito, ""), " ").trim()) && !SO_A_OPCAO.matches(dito) && !NAO_OBRIGADO.matches(dito) &&
-            respostaDaCasa(dito, loja, comPromocao = false) == null && !perguntaDeHorario(dito, loja) && !SEM_RECADO.matches(dito) && !pedidoNovo(dito, loja)
+    private fun recadoDepoisDaEntrega(dito: String, loja: LojaNoTurno): Boolean {
+        if (falaDoTroco(dito) && !compraFalandoDoTroco(dito, loja)) return true
+        if (!ehRecado(VOCATIVO.replace(COMECA_SAUDANDO.replace(dito, ""), " ").trim()) || SO_A_OPCAO.matches(dito) || NAO_OBRIGADO.matches(dito) || SEM_RECADO.matches(dito)) return false
+        if (!deQuemVaiComprar(dito, loja) || soPedeTalher(dito, loja)) return true
+        val (relato, resto) = dito.split(CADA_FRASE).partition { contaOQueHouve(comoMarmita(it, loja)) }
+        return relato.isNotEmpty() && resto.none { deQuemVaiComprar(it, loja) && (!MOTIVO_FRACO.containsMatchIn(it) || '?' in it || FALA_DO_QUE_VENDE.containsMatchIn(comoMarmita(it, loja))) }
+    }
+
+    /** "Quero uma marmita, não precisa de troco" é pedido novo. "Paguei 2 marmitas, e o troco?" não. */
+    private fun compraFalandoDoTroco(dito: String, loja: LojaNoTurno): Boolean = comoMarmita(TROCO_DITO_NO_PEDIDO.replace(dito, " "), loja).split(CADA_FRASE)
+        .any { !falaDoTroco(it) && PEDIDO_NOVO.containsMatchIn(it) && !JA_COMPROU.containsMatchIn(it) && !contaOQueHouve(it) }
+
+    /** "Manda 2 talher" é o que faltou na entrega. "Manda mais duas com talher" é compra. */
+    private fun soPedeTalher(dito: String, loja: LojaNoTurno): Boolean {
+        val semTalher = COISA_DA_MESA.replace(comoMarmita(dito, loja), " ")
+        return pedeParaMandar(dito, loja) && COISA_DA_MESA.containsMatchIn(dito) && listOf(PEDIDO_NOVO, COMPRA_DE_NOVO, FALA_DO_QUE_VENDE).none { it.containsMatchIn(semTalher) }
+    }
+
+    private fun deQuemVaiComprar(dito: String, loja: LojaNoTurno): Boolean =
+        respostaDaCasa(dito, loja, comPromocao = false) != null || perguntaDeHorario(dito, loja) || pedidoNovo(dito, loja)
 
     private fun querComprar(dito: String): Boolean = PEDIR.containsMatchIn(dito) || PEDIDO_NOVO.containsMatchIn(dito) || PERGUNTA_DE_VENDA.containsMatchIn(dito) ||
         PERGUNTA_DO_DIA.containsMatchIn(dito) || SO_QUANTIDADE.matches(dito)
@@ -1565,6 +1584,44 @@ private val QUER = Regex("\\b(quero|queria|vou querer|fazer|faco|pedir)\\b")
 private val O_PEDIDO_FEITO = Regex("\\b(meu|o|esse|este|do|no) pedido\\b")
 private val CHEGOU = Regex("\\b(chegou|chegaram|recebi|recebemos)\\b")
 private val COMECA_SAUDANDO = Regex("^\\W*((oi+|ola|opa|bom dia|boa tarde|boa noite|e ai|(tudo|td) (bem|bom|certo)|como vai)\\b\\W*)+")
+/** Cada frase da mensagem, com o "?" dela. "Meu filho gostou quero mais uma" são duas. */
+private val CADA_FRASE = Regex("(?<=[,.;!?\\n])|\\b(?=(?:quero|queria|manda|mande|mandem|me ve|mas) )")
+/** Com a quantidade e o "da marmita": tirado da frase, sobra só o que ele compra. */
+private val COISA_DA_MESA = Regex(
+    "\\b((mais|outr[oa]s?|uns|umas|uma?|dois|duas|tres|\\d+|par de|jogos? de) ){0,3}(talher(es)?|guardanapos?|garfos?|colher(es)?|canudos?|descartave(l|is)|sach(e|es)( de \\w+)?|hashis?|sacolas?|sacolinhas?)\\b" +
+        "( (da|das|na|nas|pra|para) ((a|as|minhas?) )?(marmitas?|comida))?",
+)
+/** Alguém fez alguma coisa: "deixou", "ligou e caiu", "esqueceram". Pela forma do verbo, e não por uma lista de queixas. */
+private val ALGUEM_FEZ = Regex(
+    "\\b(?!(?:vou|sou|dou|tou|estou|show|meu|seu|teu|ceu|valeu|romeu|viu|riu|tiram|param|(?:pre|se|com)param|esperam|operam|liberam)\\b)[a-z]+(ou|aram|eram|iram|eu|iu)\\b" +
+        "|\\bfoi (pr[ao]|para|parar|embora)\\b|\\b(fez|trouxe|disse)\\b",
+)
+/** "A marmita dela tá com bacon": como está o que é dele, ou de quem come com ele. */
+private val COMO_ESTA_O_DELE = Regex("\\b(meus?|minhas?|del[ea]s?)(?! (bairro|cidade|dinheiro|cartao|pix)\\b)( \\w+){0,2} (ta|tao|esta|estao|tava|estava|ficou|ficaram)\\b")
+private val HORAS_E_NADA = Regex("\\b$HA_TEMPO e nada\\b")
+/** Chegou bem, ou agradou: não falta a casa fazer nada. */
+private val DEU_CERTO = Regex("\\b(cheg(ou|aram)|receb(eu|eram)|ador(ou|aram)|am(ou|aram)|gost(ou|aram)|aprov(ou|aram)|elogi(ou|aram)|salvou|cert[oa]|certinh[oa]|direitinho|rapid\\w+|bo[am]s?|bem|otim[oa]s?|delici\\w+|gostos\\w+|maravilh\\w+|educad\\w+|atencios\\w+)\\b")
+private const val QUEM_COMEU = "\\b(?:meus?|minhas?) (?:filh\\w+|marido|mulher|espos\\w+|mae|pais?|irma\\w*|sogr\\w+|net\\w+|avos?|sobrinh\\w+|prim\\w+|ti[oa]s?|cunhad\\w+|namorad\\w+|noiv\\w+|famil\\w+|amig\\w+|colegas?|crianc\\w+|menin\\w+)\\b" +
+    "|\\b(?:a gente|todo mundo|(?:o )?pessoal|a galera|a turma|a familia|as? criancas?|os meninos|nos)\\b"
+/** O elogio contado: "meu filho comeu a marmita toda", "matou a fome". Quem comeu tem de ser da casa dele: "o cachorro comeu a marmita" é relato. */
+private val ELOGIO_CONTADO = Regex(
+    "($QUEM_COMEU)( \\w+){0,3} ((devor|rasp)(ou|aram)|repet(iu|iram)|lamb(eu|eram)|vici(ou|aram)|com(eu|eram) (tudo|tod[oa]s?|duas|dois|((a|as|o|os) )?\\w+ (tod[oa]s?|inteir[oa]s?)))\\b" +
+        "|\\b((surpreend|rend)(eu|eram)|(arras|conquist)(ou|aram)|caprich(ou|aram)|matou (a |minha |nossa |aquela )?fome|deu (pra|para) (dois|duas|tres|quatro|todos?|todo mundo|a familia|\\d+)|acab(ou|aram) em \\w+ minutos?|melhor d[ao])\\b",
+)
+/** Quem escolhe, indica ou pergunta ainda vai comprar. Se foi o entregador, é relato. */
+private val ESCOLHE_OU_INDICA = Regex("\\b((prefer|suger)(iu|iram)|escolh(eu|eram)|resolv(eu|eram)|(indic|recomend|pergunt|lembr)(ou|aram)|fal(ou|aram) (d[aeo]s?|que (voces|vcs)))\\b")
+private val QUEM_ENTREGA = Regex("\\b(entregador\\w*|motoboy|motoqueiro|rapaz|moc[oa]|menin[oa] da entrega|porteir[oa])\\b")
+private val DIZ_NAO = Regex("\\b(nao|nem|nunca)\\b")
+/** O que a casa vende e quando: "já acabou a marmita", "a taxa mudou", "a cozinha fechou". Sem o "?", ainda é pergunta de quem vai comprar. */
+private val MUDOU_NA_CASA = Regex("\\b(acab|sobr|abr|fech|comec|volt|lanc|mud|aument|abaix|baix)(ou|aram|iu|iram)\\b")
+private val AINDA_COMPRA = Regex(
+    "\\b(mais (uma?|dois|duas|tres|\\d+)(?! (vez|minuto|hora|dia))|outr[oa]s? (igual|marmitas?|pedido)|quer|querem|querendo|quiser|pedindo|vontade|afim|compr\\w+|cardapio|menu|com (muita )?fome|(pra|para) comer|aceita\\w*|qua(l|is)|quanto|que horas|vende\\w*|entregam|fazem|trabalham)\\b|\\b(posso|pode|podem|da pra|da para) (pag|ped|entreg|retir|busc|faz)\\w*" +
+        "|\\b(deu|bateu|apertou) (\\w+ )?(fome|saudades?)\\b|\\bped(iu|iram) (uma?|dois|duas|tres|\\d+|mais|outr[oa]s?)\\b",
+)
+/** Conta o que houve, sem perguntar nem comprar na mesma frase. */
+private fun contaOQueHouve(frase: String): Boolean = listOf(ALGUEM_FEZ, COMO_ESTA_O_DELE, HORAS_E_NADA).any { it.containsMatchIn(frase) } && '?' !in frase && !ehPergunta(frase) &&
+    (DIZ_NAO.containsMatchIn(frase) || (!DEU_CERTO.containsMatchIn(frase) && !ELOGIO_CONTADO.containsMatchIn(frase))) &&
+    (QUEM_ENTREGA.containsMatchIn(frase) || !ESCOLHE_OU_INDICA.containsMatchIn(frase)) && listOf(MUDOU_NA_CASA, AINDA_COMPRA, QUER, PEDIR).none { it.containsMatchIn(frase) }
 private val VOCATIVO = Regex("\\b(com (voces|vcs)|pessoal|gente|galera|moca|moco)\\b")
 /** Nenhuma palavra traz assunto sozinha. Juntas podem trazer: ver [juntasDizemAlgo]. */
 private fun soLigamOuAgradecem(semOi: String): Boolean =
@@ -1682,6 +1739,9 @@ private val NOME_DE_COMIDA = Regex(
     "(marmit\\w*|quentinhas?|pizzas?|lanches?|(x|cheese)?-?(burg\\w*|salada|bacon|tudo|egg)|hambur\\w*|acai|cocas?|guarana|fanta|refri\\w*|cervejas?|heineken|chop\\w*|suco|agua|past(el|eis)|coxinhas?|esfi\\w*|salgad\\w*|kibes?|" +
         "bolos?|doces?|combos?|porc(ao|oes)|bebidas?|sobremesas?|feijoada|frango|carne|bife|peixe|file|picanha|costela|linguica|calabresa|arroz|feijao|macarrao|batatas?|temaki|sushi|cachorro|salada|bacon|queijo|molho)",
 )
+/** Ao lado de um relato, "quero uma solução", "tem gente na porta" e "tô com fome" não são compra; com o prato ou o "?", são. */
+private val MOTIVO_FRACO = Regex("\\bfome\\b|^\\W*((e|que|ai|aqui|eu|so|agora) )*(tem|quero|queria)\\b")
+private val FALA_DO_QUE_VENDE = Regex("\\b(cardapio|menu|outro pedido|novo pedido|fazer (um )?pedido|pedir|comprar)\\b|\\b${NOME_DE_COMIDA.pattern}")
 private val FALA_DE_COMPRA = Regex(
     "\\b(quero|queria|gostaria|quer|querer|pedir|comprar|encomendar|me ve|cardapio|menu|sabor(es)?|opc(ao|oes)|promoc(ao|oes)|desconto|preco|valor|quanto|custa|vendem?|fazem|servem|trabalham|aceitam?|teria|quais|" +
         "tem(?! (hora|$HA_TEMPO))|qual(?! (o |e o )?(horario|hora|previsao))|o que (tem|vem|vai|sai|voces|vcs)|dia de hoje|prato|serve|talher(es)?|" +
@@ -1728,6 +1788,29 @@ private val DINHEIRO_DE_VOLTA = Regex(
     "\\b(pix|dinheiro|valor)\\b.*\\b(de volta|cai|cair|caiu)\\b|\\b(de volta|cai|cair|caiu)\\b.*\\b(pix|dinheiro|valor)\\b|\\bcade (o )?meu (pix|dinheiro|valor)\\b",
 )
 
+/** "Ele levou meu troco", "não me deu o troco", "ficou me devendo 5 reais". "Leva troco pra 100" e "levou troco?" são do pedido. */
+private val TROCO_QUE_NAO_VOLTOU = Regex(
+    "\\b((lev|roub|embols|guard|peg)(ou|aram)|(fic|sum)(ou|aram|iu|iram) com)( (meu|o meu|o)(?! troco\\W*\\?)|(?<=com)| (meu|o meu)) troco\\b(?! (pra|para|de)\\b)" +
+        "|\\bnao (\\w+ )?(deu|deram|devolv(eu|eram)|troux(e|eram)|mand(ou|aram)|deix(ou|aram)|entreg(ou|aram)|volt(ou|aram)|veio)( com)?( (o|meu|o meu))? troco\\b(?! (pra|para)\\b)" +
+        "|\\b(me|nos) (devendo|devem?|deveu) ((o |um |uns |uma )?(troco|dinheiro|valor)|(r\\$ ?)?\\d)",
+)
+/** "Quero meu troco" cobra. "Quanto é meu troco?" e "traz meu troco" ainda são do pedido. */
+private val MEU_TROCO = Regex("\\bmeu troco\\b")
+private val MEU_TROCO_DO_PEDIDO = Regex("\\b(lev(a|ar|em|e)|tra(z|zer|ga|gam)|errei|mud(a|ar|ei)|qual|quanto)( \\w+){0,2} meu troco\\b")
+/** Com um pedido em montagem, isto é quem está comprando corrigindo o troco. Só é cobrança se contar de outra vez. */
+private val TROCO_TALVEZ = Regex("\\b(falt(ou|ando|aram)|cade|kd|esquec(eu|eram)( d[eo])?)( o)? troco\\b|\\btroco (\\w+ )?(\\w+ )?(errado|a menos|faltando|incompleto)\\b")
+private val DE_OUTRA_VEZ = Regex("\\b(ontem|anteontem|outra vez|ultima vez|outro dia|semana passada|mes passado|veio|vieram)\\b")
+private const val VALOR_DITO = "(?:r\\$ ?)?(?:\\d{1,4}(?![\\d-])|dez|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|duzentos|quinhentos|mil|(?:uma )?nota)"
+/** "Troco pra 100", "troco errado, é pra 50": o valor que ele vai dar ao entregador. */
+private val TROCO_PRA_QUANTO = Regex("\\btroco\\b[^.!?]{0,30}?\\b(?:pra|para|p)\\b/? ?$VALOR_DITO")
+/** "Tem troco?", "vocês levam troco": ainda vai comprar. */
+private val TROCO_DE_QUEM_COMPRA = Regex("(?<!nao )\\b(tem|lev(a|am|ar|e|em)|tra(z|zem|ga|gam))( (o|um|algum))? troco\\b")
+private val TROCO_DITO_NO_PEDIDO = Regex("\\b(sem|com|(nao )?precis(o|a) de|nao quero) troco\\b")
+private val JA_COMPROU = Regex("\\b(paguei|pagamos|dei|comprei|compramos|pedi|pedimos|recebi|recebemos)\\b")
+/** Só depois da entrega: aí o troco sem valor já é o que não voltou. */
+internal fun falaDoTroco(normalizado: String): Boolean = TROCO.containsMatchIn(normalizado) && listOf(TROCO_PRA_QUANTO, TROCO_DE_QUEM_COMPRA).none { it.containsMatchIn(normalizado) }
+private val TROCO = Regex("\\btroco\\b")
+
 /** "Quero meu dinheiro", "paguei dobrado", "tão me cobrando de novo", "isso é golpe". "Já paguei" e "paguei em 2x" não entram. */
 private val COBRANCA_ERRADA = Regex(
     "\\bquero (o )?meu (dinheiro|pix)\\b(?! (trocado|copia|chave|pra pagar|para pagar))" +
@@ -1738,12 +1821,14 @@ private val COBRANCA_ERRADA = Regex(
         "|\\bcobr(aram|ou|ando|ado|ar)( \\w+){0,3} (duas vezes|2 vezes|2 ?x|$DOBRADO)\\b|\\bcobranca (a mais|errada|$DOBRADO)\\b" +
         "|\\b(me|nos) cobrando\\b|\\bcobr(ou|aram|ando|ar)\\b.*\\bja (paguei|pagamos)\\b|\\bja (paguei|pagamos)\\b.*\\bcobr(ou|aram|ando)\\b" +
         "|\\b(debitou|debitaram|(passou|passaram) (o |no )?(meu )?cartao)( (o|no|do|meu|pix|cartao|valor))* (duas vezes|2 vezes|2 ?x|$DOBRADO)\\b" +
+        "|\\b(pix|dinheiro|valor|pagamento|cartao),? (e )?(ja )?(saiu|foi|passou|entrou|debitou) ((descont|debit|cobr|pass)ad[oa] )?(duas vezes|2 vezes|em dobro|dobrado|duplicado|repetido)\\b" +
         "|\\b(ter que|tenho que|preciso|que eu) pag(ar|ue) (\\w+ )?($DOBRADO)\\b|\\b(golpe|golpistas?|fraude)\\b",
 )
 private const val DOBRADO = "dobrad[oa]|duplicad[oa]|(em |o )?dobro|em duplicidade|indevid[oa]|repetid[oa]|de novo|outra vez|novamente"
 
 /** "Cadê meu Pix de volta?", "o Pix caiu?": só a casa olha o banco. Passa na frente de qualquer pergunta, como a alergia. */
-internal fun cobraDinheiro(normalizado: String): Boolean = DINHEIRO_DE_VOLTA.containsMatchIn(normalizado) || COBRANCA_ERRADA.containsMatchIn(normalizado)
+internal fun cobraDinheiro(normalizado: String): Boolean = listOf(DINHEIRO_DE_VOLTA, COBRANCA_ERRADA, TROCO_QUE_NAO_VOLTOU).any { it.containsMatchIn(normalizado) } ||
+    (MEU_TROCO.containsMatchIn(normalizado) && listOf(MEU_TROCO_DO_PEDIDO, TROCO_PRA_QUANTO).none { it.containsMatchIn(normalizado) }) || (TROCO_TALVEZ.containsMatchIn(normalizado) && DE_OUTRA_VEZ.containsMatchIn(normalizado))
 
 private val DEVOLVER = Regex("\\b(estorn|reembols|devolv)\\w*")
 
