@@ -484,8 +484,9 @@ class DepoisDeConfirmarTest {
             "não veio o mesmo de sempre", "não tava igual o de sempre", "não chegou o de sempre", "não pedi o de sempre", "por que não o mesmo de sempre?", "não quero mais o de sempre", "não quero mais o mesmo de sempre, quero outro prato",
             "não precisa mandar o mesmo de sempre", "não precisa mais o de sempre", "não vou querer mais o mesmo de sempre", "não manda mais o de sempre", "não manda ainda o de sempre", "não manda agora o de sempre",
             "não manda o mesmo de sempre", "não faz o de sempre", "não queria o de sempre", "não o mesmo de sempre", "não repete o pedido",
+            "não quero o de sempre mais", "não vou querer o de sempre mais", "não quero repetir mais", "não quero o de sempre agora", "não quero o de sempre ainda",
         )
-        val recusas = listOf("não quero o mesmo de sempre", "não quero o de sempre", "não quero repetir o pedido", "não quero repetir", "não vou querer o mesmo de sempre", "hoje não quero o de sempre", "n quero o de sempre")
+        val recusas = listOf("não quero o mesmo de sempre", "não quero o de sempre", "não quero repetir o pedido", "não quero repetir", "não vou querer o mesmo de sempre", "hoje não quero o de sempre", "n quero o de sempre", "não quero o de sempre, quero mais uma coca", "não quero o de sempre, agora quero pizza")
         for (modelo in modelos) for ((lugar, estado, ultimo) in umPedidoDe(modelo).let { u -> lugares.flatMap { l -> estados.map { Triple(l, it, u) } } }) {
             val casa = Casa(modelo = modelo); val abertos = listOf(pedido(casa, estado))
             fun carrinho(r: OrderDecision.Reply) = r.next.pedido.montagem.carrinho
