@@ -840,7 +840,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             val dito = normalizeCommand(escrito); val doente = adoeceu(dito, loja.casa.cardapio)
             if (doente || comidaFezMal(dito, loja.casa.cardapio)) {
                 val fala = if (doente) falaDeSaude(escrito, loja) else TextosDaCasa.PESSOA
-                return if (falaDeDinheiro(s, escrito, loja)) pessoaSemAnotar(s, escrito, fala).comOPixDoOutro(escrito, ctx) else passouMalNaObservacao(s, escrito, loja, fala)
+                return anotaSemODinheiro(s, escrito, loja, fala).comOPixDoOutro(escrito, ctx)
             }
         }
         // Antes de tudo: "manda a chave" iria para o papel da cozinha, e "a chave não chegou" pareceria queixa de outro pedido.
@@ -1195,12 +1195,39 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     /** Quem passou mal. Montando o pedido e citando a comida ("ovo me dá bolinhas na pele"), a frase também fica no recado, como a alergia. */
     private fun doente(s: OrderConversationState, escrito: String, loja: LojaNoTurno): OrderDecision.Reply {
         val fala = falaDeSaude(escrito, loja)
-        return when {
-            s.step != OrderStep.PEDIDO || !citaAlimento(normalizeCommand(escrito)) -> pessoa(s, fala)
-            falaDeDinheiro(s, escrito, loja) -> pessoaSemAnotar(s, escrito, fala)
-            else -> passouMalNaObservacao(s, escrito, loja, fala)
-        }
+        return if (s.step == OrderStep.PEDIDO && citaAlimento(normalizeCommand(escrito))) anotaSemODinheiro(s, escrito, loja, fala) else pessoa(s, fala)
     }
+
+    /**
+     * A frase de saúde vai para o papel sem o pedaço que fala de dinheiro. Não dando para separar, a que tira uma comida ou conta uma restrição vai inteira:
+     * o resumo pode dizer "Pagamento dividido", e perder a restrição é pior. As outras não vão, e ele fica sabendo.
+     */
+    private fun anotaSemODinheiro(s: OrderConversationState, escrito: String, loja: LojaNoTurno, fala: String): OrderDecision.Reply {
+        if (daUmaOrdem(s.pedido, escrito, loja.casa.cardapio)) return pessoaSemAnotar(s, escrito, fala)
+        val guarda = semODinheiro(s, escrito, loja) ?: escrito.takeIf { !falaDeDinheiro(s, it, loja) || tiraOuRestringe(it, loja.casa.cardapio) }
+        return guarda?.let { passouMalNaObservacao(s, it, loja, fala) } ?: pessoaSemAnotar(s, escrito, fala)
+    }
+
+    /** "Sem camarão já paguei", "ovo me dá bolinhas na pele já paguei": o verbo do pagamento não pode esconder o costume. */
+    private fun tiraOuRestringe(escrito: String, cardapio: CardapioDaCasa): Boolean = normalizeCommand(escrito).let { dito ->
+        citaAlimento(dito) && (TIRA_ALGO.containsMatchIn(dito) || (escrito.split(CADA_PEDACO).map(::normalizeCommand) + dito + JA_PAGUEI.replace(dito, " ")).any { falaDeAlergia(it, cardapio) })
+    }
+
+    /**
+     * "Ovo me dá bolinhas na pele, já paguei" sem o "já paguei". `null`: não dá para separar com certeza, porque não sobra comida, porque o pedaço do
+     * dinheiro levaria embora uma que só ele cita, ou porque ele divide a conta em partes, e isso a casa precisa ler inteiro.
+     */
+    private fun semODinheiro(s: OrderConversationState, escrito: String, loja: LojaNoTurno): String? {
+        fun ehDinheiro(pedaco: String) = falaDeDinheiro(s, pedaco, loja) || (!citaTroco(pedaco) && Pagamento.entries.any { pagamentoDividido(pedaco, it).isNotEmpty() })
+        var pedacos = escrito.split(CADA_PEDACO)
+        if (pedacos.none(::ehDinheiro)) return escrito.takeUnless { falaDeDinheiro(s, it, loja) }
+        if (pagamentoDividido(escrito, null).isNotEmpty()) return null
+        fun resto() = pedacos.filterNot(::ehDinheiro).joinToString("")
+        fun some() = palavras(resto()).let { ficam -> pedacos.filter(::ehDinheiro).any { p -> citaAlimento(normalizeCommand(p)) && palavras(p).filter(::citaAlimento).let { comidas -> comidas.isEmpty() || !ficam.containsAll(comidas) } } }
+        if (some()) pedacos = pedacos.flatMap { if (ehDinheiro(it)) it.split(ANTES_DO_E) else listOf(it) }
+        return resto().trim(',', ';', ' ', '\n').removePrefix("e ").takeIf { !some() && citaAlimento(normalizeCommand(it)) && !falaDeDinheiro(s, it, loja) }
+    }
+    private fun palavras(escrito: String): List<String> = normalizeCommand(escrito).split(NAO_E_LETRA)
 
     /**
      * "Passei mal, quero meu dinheiro de volta", "a de ontem me fez mal, já paguei": guardado, o robô leria ali outra forma de pagar ([pagamentoDividido]),
@@ -1215,7 +1242,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val fala = falaDeSaude(escrito, loja); val dito = normalizeCommand(escrito); val cardapio = loja.casa.cardapio
         // "Quero mais uma marmita, ovo me dá bolinhas na pele": contada só pelo que faz e com uma ordem junto, a casa resolve.
         if (s.step == OrderStep.PEDIDO && !ALERGIA_DITA.containsMatchIn(dito) && !falaDeRestricao(dito, cardapio) && daUmaOrdem(s.pedido, escrito, cardapio)) return pessoaSemAnotar(s, escrito, fala)
-        val (pedido, avisos) = alergiaNoPedido(s, escrito, loja, semPedidoNaCasa = emAndamento(ctx).isEmpty()) ?: return pessoa(s, fala)
+        // Alergia dita com a palavra nunca é cortada. Contada só pelo que faz, "já paguei" sai, se o que sobra ainda conta a mesma coisa.
+        val guarda = if (ALERGIA_DITA.containsMatchIn(dito)) escrito else semODinheiro(s, escrito, loja)?.takeIf { falaDeAlergia(normalizeCommand(it), cardapio) } ?: escrito
+        val (pedido, avisos) = alergiaNoPedido(s, guarda, loja, semPedidoNaCasa = emAndamento(ctx).isEmpty()) ?: return pessoa(s, fala)
         return pessoa(s.copy(pedido = pedido, alergiaEm = loja.agora.toEpochMilli()), (avisos + fala).joinToString("\n\n"))
     }
 
@@ -1228,7 +1257,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     /** Chama a casa e diz que a frase da observação não ficou no pedido: o "sem camarão" que veio nela sumiria sem ninguém contar. */
     private fun pessoaSemAnotar(s: OrderConversationState, escrito: String, fala: String = TextosDaCasa.PESSOA): OrderDecision.Reply =
-        pessoa(s, if (escrito.trim() in s.pedido.observacao) fala else "$RECADO_NAO_ANOTADO ${fala.removePrefix("Certo! ")}")
+        pessoa(s, if (escrito.trim() in s.pedido.observacao) fala else if (fala == TextosDaCasa.PASSOU_MAL || fala == TextosDaCasa.ALERGIA) "$RECADO_NAO_ANOTADO $COMO_DIZER_A_RESTRICAO\n\n$fala" else "$RECADO_NAO_ANOTADO ${fala.removePrefix("Certo! ")}")
 
     /**
      * Ele escreveu que quer uma pessoa. No endereço, frase que dá um lugar é o endereço ("clínica Sorriso, falar com a gerente"), menos com
@@ -2382,6 +2411,12 @@ private val PEDE_QUANTIDADE = Regex(
 private const val ALERGIA_CORTADA = "A alergia não coube inteira na observação do pedido. Confirme com a casa o que ficou de fora antes de confirmar."
 
 private const val RECADO_NAO_ANOTADO = "Não anotei esse recado."
+/** Escrito assim, na espera, vai para o papel do pedido. "Sem camarão" não iria. */
+private const val COMO_DIZER_A_RESTRICAO = "Se tem algo que você não pode comer, escreva assim: *não posso comer camarão*."
+/** O fim de cada pedaço da mensagem. A vírgula de "R$ 35,00" não é. */
+private val CADA_PEDACO = Regex("(?<=[,.;!?\\n])(?!\\d)")
+private val ANTES_DO_E = Regex("(?<= )(?=e )", RegexOption.IGNORE_CASE)
+private val JA_PAGUEI = Regex("\\b(ja )?(paguei|pagamos|transferi|(fiz|mandei|enviei) (o )?(pix|pagamento)|(o )?(pix|pagamento) ja foi)\\b")
 
 private const val RECADO_CORTADO = "A observação passou do limite de letras e o fim foi cortado. Confira antes de confirmar."
 

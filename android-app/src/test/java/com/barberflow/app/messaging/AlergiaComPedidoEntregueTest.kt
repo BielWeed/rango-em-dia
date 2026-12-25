@@ -36,6 +36,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class AlergiaComPedidoEntregueTest : OwnerNoticeHarness() {
+    private val NAO_ANOTEI = "Não anotei esse recado. Se tem algo que você não pode comer, escreva assim: *não posso comer camarão*."
     private val min = 60_000L
     private var agora = 0L
     private var n = 0
@@ -136,25 +137,71 @@ class AlergiaComPedidoEntregueTest : OwnerNoticeHarness() {
         assertEquals("", erros.joinToString("\n"))
     }
 
+    private data class Forma(val opcao: String, val gravada: String, val troco: Long?)
+    private val formas = listOf(Forma("Pix", "PIX", null), Forma("Cartão", "CARD", null), Forma("Dinheiro, com troco", "CASH", 10_000L))
+
+    private val lugares = listOf("na observação", "com carrinho", "sem carrinho")
+    private suspend fun abre(lugar: String): String = when (lugar) {
+        "sem carrinho" -> montando(Parte.MONTANDO, entregue = false).also { diz(it, "cancelar"); diz(it, "1"); assertEquals(0, estado(it).pedido.montagem.carrinho.size) }
+        else -> montando(Parte.MONTANDO, entregue = false)
+    }
+
+    /** Diz [fala] em [lugar], volta com 0, escolhe a [forma] (se ainda não escolheu) e confirma. O pedido leva só o [papel], com a forma, o troco e o total dela. `null`: tudo certo. */
+    private suspend fun confirmaDepoisDe(fala: String, lugar: String, forma: Forma, papel: String): String? {
+        val conversa = abre(lugar); val naObservacao = lugar == "na observação"
+        suspend fun paga() {
+            segue(conversa, Parte.PAGAMENTO)
+            val tela = fake.sent.last().second; diz(conversa, requireNotNull(tela.lines().firstOrNull { forma.opcao in it && it.first().isDigit() }) { tela }.substringBefore(' ')); if (forma.troco != null) diz(conversa, "100")
+            assertEquals(fake.sent.last().second, Parte.RESUMO, estado(conversa).pedido.parte)
+        }
+        if (naObservacao) { paga(); diz(conversa, "2") }
+        val lido = diz(conversa, fala); val chamado = assuntos(); diz(conversa, "0")
+        if (naObservacao) segue(conversa, Parte.RESUMO) else { if (lugar == "sem carrinho") { diz(conversa, "1"); if (estado(conversa).pedido.montagem.carrinho.isEmpty()) diz(conversa, "1") }; paga() }
+        val resumo = fake.sent.last().second; val feitos = allOrders().map { it.order.id }; val recebido = diz(conversa, "1"); val o = allOrders().map { it.order }.single { it.id !in feitos }
+        val texto = if (papel.isEmpty()) "$NAO_ANOTEI\n\n${TextosDaCasa.PASSOU_MAL}" else TextosDaCasa.PASSOU_MAL
+        // Guardada inteira porque não deu para separar, a frase pode dividir o pagamento: é o preço aceito.
+        val inteira = papel == fala
+        val certo = lido == texto && chamado.size == 1 && (papel.isNotEmpty() || chamado.single().containsAll(listOf(AssuntoGrave.PASSOU_MAL, AssuntoGrave.DINHEIRO))) && (inteira || "dividido" !in resumo + recebido) &&
+            (if (papel.isEmpty()) "Observação:" !in resumo else "Observação: $papel\n" in resumo) && o.observacao == papel && o.paymentMethod.name == forma.gravada && (inteira || o.cashChangeForCents == forma.troco) && o.totalCents == 4_000L &&
+            (inteira || forma.gravada != "PIX" || "Bistrô da Praça, R$ 40,00" in recebido)
+        return if (certo) null else "$lugar, ${forma.opcao}, $fala: $chamado | $lido | $resumo | ${o.paymentMethod} ${o.cashChangeForCents} '${o.observacao}' | $recebido".replace("\n", " / ").take(700)
+    }
+
     /** Passou mal e falou de dinheiro na observação: a casa é chamada dos dois assuntos, e o pagamento que ele escolheu chega inteiro ao pedido. */
     @Test fun `money said while being sick never changes how the order is paid`() = runBlocking {
-        val erros = mutableListOf<String>()
-        for ((forma, gravada, troco) in listOf(Triple("Pix", "PIX", null), Triple("Cartão", "CARD", null), Triple("Dinheiro, com troco", "CASH", 10_000L))) for (fala in listOf(
-            "passei mal com a de ontem, quero meu dinheiro de volta", "não quero mais nada, já paguei e tô vomitando", "passei mal, devolve meu pix", "passei mal, devolve o dinheiro do pix",
-        )) {
-            val conversa = montando(Parte.PAGAMENTO, entregue = false); val telaDePagar = fake.sent.last().second
-            diz(conversa, requireNotNull(telaDePagar.lines().firstOrNull { forma in it && it.first().isDigit() }) { telaDePagar }.substringBefore(' ')); if (troco != null) diz(conversa, "100")
-            assertEquals(fake.sent.last().second, Parte.RESUMO, estado(conversa).pedido.parte); val antes = fake.sent.last().second
-            diz(conversa, "2"); val lido = diz(conversa, fala); val chamado = assuntos()
-            diz(conversa, "0"); segue(conversa, Parte.RESUMO); val resumo = fake.sent.last().second; val feitos = allOrders().map { it.order.id }
-            val recebido = diz(conversa, "1"); val o = allOrders().map { it.order }.single { it.id !in feitos }
-            fun resumido(tela: String) = tela.lines().dropWhile { "Feijoada" !in it }
-            val certo = lido == "Não anotei esse recado. ${TextosDaCasa.PASSOU_MAL}" && chamado.size == 1 && chamado.single().containsAll(listOf(AssuntoGrave.PASSOU_MAL, AssuntoGrave.DINHEIRO)) &&
-                resumido(resumo).isNotEmpty() && resumido(resumo) == resumido(antes) && o.observacao == "" && o.paymentMethod.name == gravada &&
-                o.cashChangeForCents == troco && "dividido" !in recebido && (gravada != "PIX" || "Bistrô da Praça, R$ 40,00" in recebido) && o.totalCents == 4_000L
-            if (!certo) erros += "$forma, $fala: $chamado | $lido | $resumo | ${o.paymentMethod} ${o.cashChangeForCents} '${o.observacao}' | $recebido".replace("\n", " / ")
-        }
+        val falas = listOf(
+            "passei mal com a de ontem, quero meu dinheiro de volta", "não quero mais nada, já paguei e tô vomitando", "passei mal, devolve meu pix", "passei mal, devolve o dinheiro do pix", "passei mal com camarão já paguei",
+        )
+        assertEquals("", formas.flatMap { forma -> falas.mapNotNull { confirmaDepoisDe(it, "na observação", forma, papel = "") } }.joinToString("\n"))
+    }
+
+    /** "Ovo me dá bolinhas na pele, já paguei": só o pedaço do dinheiro sai, e a cozinha lê o que ele não pode comer. Não dando para separar, a frase vai inteira. */
+    @Test fun `what they cannot eat stays on the paper when money is said along`() = runBlocking {
+        val separadas = mapOf(
+            "ovo me dá bolinhas na pele, o pix já foi" to "ovo me dá bolinhas na pele", "ovo me dá bolinhas na pele\njá paguei" to "ovo me dá bolinhas na pele",
+            "passei mal com a pimenta de ontem, sem pimenta hoje, já paguei" to "passei mal com a pimenta de ontem, sem pimenta hoje",
+            "da última vez passei mal com o camarão, sem camarão, pago em dinheiro" to "da última vez passei mal com o camarão, sem camarão",
+            "sem leite, minha filha passou mal com queijo ontem, dinheiro na mão" to "sem leite, minha filha passou mal com queijo ontem",
+            "sem cebola, da última vez me fez mal, pago no pix" to "sem cebola, da última vez me fez mal", "já paguei, e camarão me deixa inchada" to "camarão me deixa inchada",
+            "sem cebola, da última vez me fez mal e pago no pix" to "sem cebola", "sem cebola, da última vez me fez mal, pago em dinheiro" to "sem cebola, da última vez me fez mal",
+            "passei mal com o camarão da outra vez, sem camarão por favor, pago no cartão" to "passei mal com o camarão da outra vez, sem camarão por favor",
+            "sem pimenta, passei mal da outra vez, leva a maquininha" to "sem pimenta, passei mal da outra vez", "tira o ovo, passei mal com ele e não tenho dinheiro trocado" to "tira o ovo",
+            // O pedaço do dinheiro não leva embora a comida que só ele cita.
+            "da última vez passei mal, sem camarão e pago no pix" to "da última vez passei mal, sem camarão",
+        )
+        val inteiras = listOf("passei mal com camarão sem camarão pago em dinheiro", "da última vez passei mal, sem camarão já paguei", "ovo me dá bolinhas na pele já paguei").associateWith { it }
+        val erros = lugares.flatMap { lugar -> formas.flatMap { forma -> (separadas + inteiras).mapNotNull { (fala, papel) -> confirmaDepoisDe(fala, lugar, forma, papel) } } }
         assertEquals("", erros.joinToString("\n"))
+    }
+
+    /** O jeito que o robô ensina grava na espera, com e sem comida no carrinho. */
+    @Test fun `the way the robot teaches is kept during the wait`() = runBlocking {
+        for (lugar in lugares.drop(1)) for (ensinada in listOf("não posso comer camarão", "*não posso comer camarão*")) {
+            val conversa = abre(lugar); assertEquals("$NAO_ANOTEI\n\n${TextosDaCasa.PASSOU_MAL}", diz(conversa, "passei mal com camarão já paguei")); assertEquals("", estado(conversa).pedido.observacao)
+            diz(conversa, ensinada, depois = min); assertEquals(OrderStep.HANDOFF, estado(conversa).step); assertEquals(lugar, ensinada, estado(conversa).pedido.observacao)
+            diz(conversa, "0"); if (lugar == "sem carrinho") { diz(conversa, "1"); if (estado(conversa).pedido.montagem.carrinho.isEmpty()) diz(conversa, "1") }; segue(conversa, Parte.RESUMO); assertTrue(fake.sent.last().second, "Observação: ${ensinada.trim('*')}" in fake.sent.last().second.replace("*", ""))
+            val antes = allOrders().map { it.order.id }; diz(conversa, "1"); assertEquals(ensinada, allOrders().map { it.order }.single { it.id !in antes }.observacao)
+        }
     }
 
     // ---- Alergia na espera
