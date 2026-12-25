@@ -6,8 +6,12 @@ rolaate() { local i; for i in 1 2 3 4 5 6 7 8 9 10; do if textos | grep -q "text
 # ja TEXTO: responde logo depois do robo, sem os 3 segundos de espera.
 ja() { echo "  > $1 (na hora)"; diz $n "$G" "$1" | cut -c10-1100; }
 folha() { abre; rolaate "$1"; toca "$1[^\"]*"; sleep 4; }
-echo "=== A: resposta em menos de 2 segundos, do oi ate o carrinho"; quem 82 "Rui Rapido"; d "oi"; ja "Rui"; tem "O que vai ser hoje" "nome mandado na hora"
-ja "1"; ja "2"; nao "Subtotal" "resposta antes de 2 s nao escolhe, repete a pergunta"; d "2"; tem "Coca" "com a pergunta na tela, a escolha vale"
+# logo TEXTO: espera a fala do robo sem folga e responde na mesma hora. Diz quanto demorou entre ver a fala e mandar.
+logo() { local q t0 i; q=$(robos $n); cli $n "$G" "$1"; for i in $(seq 1 150); do if [ "$(robos $n)" -gt "$q" ]; then break; fi; sleep 0.2; done; t0=$(date +%s%3N); q=$(robos $n); echo "  > $1, e logo $2"; cli $n "$G" "$2"; MS=$(( $(date +%s%3N) - t0 )); for i in $(seq 1 40); do sleep 1; if [ "$(robos $n)" -gt "$q" ]; then break; fi; done; sleep 1; ult; }
+echo "=== A: resposta em menos de 2 segundos repete a pergunta, e com calma escolhe"
+for v in 1 2 3; do quem 8$((v+100)) "Rui Rapido $v"; d "oi"; logo "Rui" "1"; echo "  mandou $MS ms depois de ver a fala"
+  if [ "$MS" -lt 1500 ]; then tem "O que vai ser hoje" "vez $v: antes de 2 s nao escolhe, repete a pergunta"; else echo "  (maquina lenta: sem prova desta vez)"; fi
+  if ult | grep -q "O que vai ser hoje"; then d "1"; fi; tem "2 Bebidas" "vez $v: com calma, o 1 abre Marmitas"; d "2"; tem "Coca" "vez $v: o 2 abre Bebidas"; d "2"; tem "Subtotal" "vez $v: a coca entra no carrinho"; done
 echo "=== B: frase inteira no menu principal"; quem 83 "Frase Teste"; d "oi"; d "Frase"; d "0"; d "quero 2 marmitas pra pagar no pix"; tem "O que vai ser hoje" "frase no menu abre o cardapio"
 echo "=== C: saude, nome com ? e promocao"; quem 84 "Sara Saude"; d "oi"; d "Sara"; d "tem glúten?"; tem "alergia ou restrição alimentar" "gluten chama uma pessoa"
 quem 85 "Nome Teste"; d "oi"; d "Nome"; e Marmitas Lanches; d "Burger?"; tem "Para seguir, mande o número" "nome com ? so ensina o numero"; nao "Subtotal" "nome com ? nao entra no carrinho"
