@@ -785,23 +785,30 @@ class OPixInteiroTest {
         }
     }
 
-    /** A alergia entra sempre. O "pix do outro" no papel faria a casa ler que o novo está pago, ou dividir a conta e perder o troco. */
-    @Test fun alergiaComOPixDoOutroGuardaAAlergiaEOTroco() {
-        val casos = listOf(
-            "já fiz o pix do outro, sou alérgica a camarão" to "sou alérgica a camarão", "sou alérgica a camarão, já fiz o pix do outro" to "sou alérgica a camarão", "já paguei o outro\nsou alérgica a camarão" to "sou alérgica a camarão",
-            "sem cebola, já fiz o pix do outro, sou alérgica a camarão" to "sem cebola, sou alérgica a camarão",
-            // Sem pontuação não dá para separar: vai inteira.
-            "já fiz o pix do outro sou alérgica a camarão" to "já fiz o pix do outro sou alérgica a camarão", "já fiz o pix do outro e sou alérgica a camarão" to "já fiz o pix do outro e sou alérgica a camarão",
+    /** Mensagem que fala de alergia nunca é cortada: tirar o "já paguei o outro" levava junto o amendoim, e o papel parecia completo. */
+    @Test fun alergiaComOPixDoOutroVaiInteiraEOTrocoFica() {
+        val falas = listOf(
+            "já fiz o pix do outro, sou alérgica a camarão", "sou alérgica a camarão, já fiz o pix do outro", "já fiz o pix do outro sou alérgica a camarão", "já fiz o pix do outro e sou alérgica a camarão",
+            "sou alérgica a camarão, já paguei o outro e a amendoim também", "já paguei o outro e nada de camarão nesse, tenho alergia", "já paguei o outro sem cebola nesse, sou alérgica a camarão",
+            "tenho alergia, já paguei o outro mas nesse tira o amendoim", "sou alérgica a camarão, amendoim, já paguei o outro, leite", "sem cebola, já fiz o pix do outro, sou alérgica a camarão",
         )
-        for (naObservacao in listOf(false, true)) for ((fala, recado) in casos) {
+        for (naObservacao in listOf(false, true)) for (fala in falas) {
             val novo = noPagamento().diz("4", "100").apply { assertEquals(fala, Parte.RESUMO, s.pedido.parte); if (naObservacao) diz("2") }
             val p = comPix(novo).diz(fala); val nome = "$fala, obs=$naObservacao: ${p.fala}"
-            assertEquals(nome, OrderStep.HANDOFF, p.s.step); assertEquals(nome, recado, p.s.pedido.observacao); assertEquals("o troco do novo: $nome", 10_000L, p.s.pedido.trocoDoPedido)
+            assertEquals(nome, OrderStep.HANDOFF, p.s.step); assertEquals(nome, fala, p.s.pedido.observacao); assertEquals("sem dividir, e com o troco do novo: $nome", 10_000L, p.s.pedido.trocoDoPedido)
             assertTrue(nome, p.d.effects.containsAll(avisaDoPix + OrderEffect.MarkAttention(AttentionReason.HUMAN))); assertTrue(nome, p.fala!!.endsWith(TextosDaCasa.ALERGIA))
         }
-        // Parte da conta não se tira do papel, e sem outro Pix nada muda.
+        // Parte da conta divide, e sem outro Pix a casa só é chamada.
         val parte = comPix(noPagamento().diz("4", "100")).diz("já mandei 20 no pix, sou alérgica a camarão"); assertEquals("já mandei 20 no pix, sou alérgica a camarão", parte.s.pedido.observacao); assertEquals(null, parte.s.pedido.trocoDoPedido)
         val semOutro = noPagamento().diz("4", "100").diz("já paguei, sou alérgica a camarão"); assertEquals("já paguei, sou alérgica a camarão", semOutro.s.pedido.observacao); assertFalse(avisaDoPix.single() in semOutro.d.effects)
+    }
+
+    /** Fora da observação também: a queixa saía sem o aviso do Pix. */
+    @Test fun queixaComJaPagueiEmQualquerTelaAvisaDoPix() {
+        for (tela in listOf("no pagamento", "no resumo", "no endereço")) for (comOutro in listOf(true, false)) {
+            val p = telas().getValue(tela)().let { if (comOutro) comPix(it) else it }.diz("já paguei o outro e veio errado"); val nome = "$tela, outro=$comOutro: ${p.fala}"
+            assertEquals(nome, OrderStep.HANDOFF, p.s.step); assertTrue(nome, OrderEffect.MarkAttention(AttentionReason.HUMAN) in p.d.effects); assertEquals(nome, comOutro, avisaDoPix.single() in p.d.effects)
+        }
     }
 
     /** Junção do 23: a conta dividida do pedido novo, escrita com "já paguei" e outro Pix aberto, não some calada. */
