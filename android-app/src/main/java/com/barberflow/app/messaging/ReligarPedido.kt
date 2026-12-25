@@ -1,7 +1,5 @@
 package com.barberflow.app.messaging
 
-import android.app.Notification
-import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import android.os.PowerManager
@@ -52,14 +50,7 @@ internal object ReligarPedido {
             if (aviso.packageName == context.packageName && OrderAlerts.ehToque(aviso.tag, aviso.id)) return
             val dele = Ranking()
             if (classificacao?.getRanking(aviso.key, dele) != true) return
-            val somMs = quandoFezSom(
-                sdk = Build.VERSION.SDK_INT,
-                ultimoSomMs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) dele.lastAudiblyAlertedMillis else 0L,
-                importancia = dele.importance,
-                passaNoNaoPerturbe = dele.matchesInterruptionFilter(),
-                caladoPeloGrupo = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && caladoPeloGrupo(aviso.notification),
-                agora = hora(),
-            ) ?: return
+            val somMs = quandoFezSom(dele) ?: return
             agenda(0L) { cortou(context, somMs, banco) }
         } catch (error: Exception) {
             Log.w(TAG, "não consegui conferir se o pedido parou de tocar: ${error.javaClass.simpleName}")
@@ -67,18 +58,11 @@ internal object ReligarPedido {
     }
 
     /**
-     * A hora em que o aviso de outro aplicativo fez som, ou `null` se saiu calado. Do Android 10 em diante é o próprio Android que diz; antes
-     * disso, o que ele deixaria tocar conta como som.
+     * A hora em que o aviso de outro aplicativo fez som, ou `null` se saiu calado. Quem diz é o Android, do 10 em diante; antes disso não há
+     * como saber, e religar no palpite tocaria por cima de quem não cortou nada: ali o pedido cortado espera o lembrete.
      */
-    internal fun quandoFezSom(sdk: Int, ultimoSomMs: Long, importancia: Int, passaNoNaoPerturbe: Boolean, caladoPeloGrupo: Boolean, agora: Long): Long? =
-        if (sdk >= Build.VERSION_CODES.Q) ultimoSomMs.takeIf { it > 0L }
-        else agora.takeIf { importancia >= NotificationManager.IMPORTANCE_DEFAULT && passaNoNaoPerturbe && !caladoPeloGrupo }
-
-    private fun caladoPeloGrupo(aviso: Notification): Boolean {
-        if (aviso.group == null) return false
-        val resumo = aviso.flags and Notification.FLAG_GROUP_SUMMARY != 0
-        return aviso.groupAlertBehavior == if (resumo) Notification.GROUP_ALERT_CHILDREN else Notification.GROUP_ALERT_SUMMARY
-    }
+    private fun quandoFezSom(aviso: Ranking): Long? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) aviso.lastAudiblyAlertedMillis.takeIf { it > 0L } else null
 
     private fun cortou(context: Context, somMs: Long, banco: () -> AppDatabase) {
         val toques = OrderAlerts.toques

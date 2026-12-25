@@ -3,6 +3,7 @@ package com.barberflow.app.messaging
 import android.app.Notification
 import android.app.NotificationManager
 import android.media.AudioManager
+import android.os.Build
 import android.os.Process
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService.Ranking
@@ -243,10 +244,20 @@ class ReligarPedidoTest : OwnerNoticeHarness() {
         outro(10 * seg); anda(20 * seg); assertEquals(religado, naBandeja()); assertTrue(PedidoVisto.devendo(context).isEmpty())
     }
 
-    @Test fun `before android 10 what would be allowed to ring counts as sound`() {
-        fun som(sdk: Int, ultimo: Long = 0L, importancia: Int = NotificationManager.IMPORTANCE_HIGH, passa: Boolean = true, grupo: Boolean = false) =
-            ReligarPedido.quandoFezSom(sdk, ultimo, importancia, passa, grupo, agora = 50L)
-        assertEquals(50L, som(28)); assertNull(som(28, importancia = NotificationManager.IMPORTANCE_LOW)); assertNull(som(28, passa = false)); assertNull(som(28, grupo = true))
-        assertEquals(40L, som(29, ultimo = 40L)); assertNull("o Android disse que saiu calado", som(29, ultimo = -1L)); assertNull(som(34, ultimo = 0L))
+    /** Antes do Android 10 o celular não conta se o outro aviso fez som: religar no palpite tocaria por cima de quem não cortou nada. */
+    @Test fun `before android 10 nothing rings again`() {
+        chega("p1"); anda(10 * seg)
+        val a = aviso("com.whatsapp.w4b"); val alto = classificacao(a, inicio + passou)
+        val dele = Ranking(); alto.getRanking(a.key, dele)
+        ReflectionHelpers.setField(dele, "mImportance", NotificationManager.IMPORTANCE_HIGH); ReflectionHelpers.setField(dele, "mMatchesInterruptionFilter", true)
+        val mapa = ReflectionHelpers.callConstructor(RankingMap::class.java, ClassParameter.from(Array<Ranking>::class.java, arrayOf(dele)))
+        val atual = Build.VERSION.SDK_INT
+        fun noAndroid(sdk: Int) = try {
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", sdk); ReligarPedido.outroAviso(context, a, mapa) { db }
+        } finally {
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", atual)
+        }
+        noAndroid(28); anda(30 * seg); assertTrue(naBandeja().isEmpty())
+        noAndroid(29); anda(60 * seg); assertEquals(religado, naBandeja())
     }
 }
