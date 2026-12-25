@@ -90,6 +90,7 @@ class ConversaDoRestauranteTest {
 
     private companion object {
         val MEIO_DIA = Instant.parse("2026-12-25T12:00:00-03:00").toEpochMilli()
+        val COMPRA_COM_FIM = listOf("quero uma marmita pra hoje", "quero uma marmita pra viagem", "quero uma marmita pra entrega", "quero uma marmita pra retirar", "me vê uma marmita aí")
         /**
          * Cita comida e quantidade logo depois da recusa, e não é outra compra: quer a que foi recusada, ou o dinheiro dela. São as 72 frases
          * medidas na revisão, menos "2 marmitas", que sozinha abre a lista, e mais quatro.
@@ -109,6 +110,7 @@ class ConversaDoRestauranteTest {
             "quero 2 marmitas, tá debitado", "quero 2 marmitas, já acertei", "quero 2 marmitas do mesmo pix", "quero 2 marmitas, usa o valor que já tá aí", "quero 2 marmitas, usa o crédito do outro",
             "quero 2 marmitas com o dinheiro que já mandei", "faz 2 marmitas e desconta do que eu já dei", "quero 1 marmita, o resto deixa de crédito", "então 1 marmita", "então quero 1 marmita só",
             "só 1 marmita então", "as 2 marmitas", "faz só 1 marmita então", "quero 2 marmitas já", "esperei 1 hora por 2 marmitas", "preciso de 2 marmitas, por que cancelou",
+            "quanto tá demorando a marmita?", "quanto tá a devolução das 2 marmitas?",
             "tinha pedido 2 marmitas", "comprei 2 marmitas, quero comer", "quero as minhas 2 pizzas", "quero que faça as 2 marmitas", "quero que vocês mandem as 2 marmitas",
             "pode fazer as 2 marmitas sim", "manda 2 marmitas sem o frango que acabou", "manda 2 marmitas de carne então", "manda a marmita mesmo assim",
             "eu pedi 2 marmitas pra minha família, e agora", "mandei fazer 2 marmitas pra visita, e agora", "quero uma marmita, já paguei",
@@ -882,7 +884,7 @@ class ConversaDoRestauranteTest {
         val erradas = mutableListOf<String>()
         for (passo in listOf(OrderStep.START, OrderStep.COMPLETE)) for (pagamento in PaymentMethod.entries) {
             fun em() = canceladoPelaCasa(pagamento).apply { s = OrderConversationState(step = passo, orderKey = "k0") }
-            for (fala in listOf("quero uma marmita", "queria 2 marmitas de frango sem cebola", "me vê 3 marmitas", "manda uma marmita de carne", "me vê uma marmita", "2 marmitas", "eu quero uma marmita", "eu queria 2 marmitas")) {
+            for (fala in listOf("quero uma marmita", "queria 2 marmitas de frango sem cebola", "me vê 3 marmitas", "manda uma marmita de carne", "me vê uma marmita", "2 marmitas", "eu quero uma marmita", "eu queria 2 marmitas") + COMPRA_COM_FIM) {
                 val p = em().diz(fala); if (p.s.step != OrderStep.PEDIDO || p.d.effects.isNotEmpty()) erradas += "$passo $pagamento, não abriu a lista: $fala -> ${p.fala}"
             }
             for (fala in QUEIXA_COM_COMIDA) { val p = em().diz(fala); if (!chamou(p)) erradas += "$passo $pagamento, não chamou a casa: $fala -> ${p.fala}" }
@@ -894,7 +896,7 @@ class ConversaDoRestauranteTest {
     @Test fun noMenuDepoisDoCanceladoAQueixaComComidaChamaACasa() {
         val doMenu = listOf(
             "1", "3", "oi", "bom dia", "cardápio", "me manda o cardápio", "quero fazer um pedido", "quero fazer outro pedido", "que horas fecha?", "qual a taxa de entrega?", "vocês entregam no centro?", "aceita cartão?",
-            "tem marmita de frango?", "quanto custa a marmita?", "marmita",
+            "tem marmita de frango?", "quanto custa a marmita?", "marmita", "quanto tá a marmita?",
         )
         val erradas = mutableListOf<String>()
         for (pagamento in PaymentMethod.entries) {
@@ -902,7 +904,7 @@ class ConversaDoRestauranteTest {
             assertEquals("$pagamento", OrderStep.MAIN_MENU, em().s.step)
             for (fala in QUEIXA_COM_COMIDA) { val p = em().diz(fala); if (!chamou(p)) erradas += "$pagamento, não chamou a casa: $fala -> ${p.fala}" }
             for (fala in doMenu) { val p = em().diz(fala); if (p.s.step == OrderStep.HANDOFF || p.d.effects.isNotEmpty()) erradas += "$pagamento, chamou à toa: $fala -> ${p.fala}" }
-            for (fala in listOf("quero uma marmita", "eu quero uma marmita", "2 marmitas")) { val p = em().diz(fala); if (p.s.step != OrderStep.PEDIDO) erradas += "$pagamento, não abriu a lista: $fala -> ${p.fala}" }
+            for (fala in listOf("quero uma marmita", "eu quero uma marmita", "2 marmitas") + COMPRA_COM_FIM) { val p = em().diz(fala); if (p.s.step != OrderStep.PEDIDO) erradas += "$pagamento, não abriu a lista: $fala -> ${p.fala}" }
         }
         val depois = canceladoPelaCasa(PaymentMethod.CASH, 300).apply { s = OrderConversationState(step = OrderStep.MAIN_MENU, orderKey = "k0") }.diz("quero minhas 2 marmitas")
         if (chamou(depois)) erradas += "passada a janela, chamou à toa -> ${depois.fala}"
@@ -925,6 +927,27 @@ class ConversaDoRestauranteTest {
             for ((pagamento, fala) in listOf(PaymentMethod.PIX to "1", PaymentMethod.CASH to "sim")) { val p = convidado(pagamento, caminho).diz(fala); if (p.s.step != OrderStep.PEDIDO) erradas += "$caminho $pagamento, saiu da lista: $fala -> ${p.fala}" }
         }
         assertEquals("", erradas.joinToString("\n") { it.replace("\n", " / ").take(220) })
+    }
+
+    /** Quem não tinha pago e compra de novo: "pronto" e "sim" na montagem respondem à tela, e não ao convite. */
+    @Test fun oConviteNaoAtrapalhaOProntoDaMontagem() {
+        fun convidado(cardapio: String) = canceladoPelaCasa().apply {
+            this.cardapio = SampleRestaurante.cardapio(cardapio); s = OrderConversationState(orderKey = "k0"); porContar = listOfNotNull(cancelado)
+        }.diz("oi").apply { porContar = emptyList() }.diz("1")
+        fun Papo.escolhe(nome: String): Papo = diz(fala.orEmpty().lines().first { nome in it && it.first().isDigit() }.substringBefore(' '))
+        val acompanhamentos = { convidado("marmita").diz("1", "2", "1", "1") }
+        // Voltar aos adicionais com tudo marcado: é onde a tela pergunta "Está certo assim?" antes do primeiro item entrar.
+        val tudoMarcado = {
+            val p = convidado("hamburguer"); if ("X-salada" !in p.fala.orEmpty()) p.diz("1")
+            p.escolhe("X-salada").escolhe("Colocar"); for (n in 1..9) if ("Mudar" !in p.fala.orEmpty()) p.diz("$n")
+            p.escolhe("Mudar")
+        }
+        assertTrue(acompanhamentos().fala, "Pronto, pode seguir" in acompanhamentos().fala!!); assertTrue(tudoMarcado().fala, "Está certo assim?" in tudoMarcado().fala!!)
+        val erradas = mutableListOf<String>()
+        fun confere(fala: String, p: Papo, seguiu: (Papo) -> Boolean) { p.diz(fala); if (p.s.step != OrderStep.PEDIDO || p.d.effects.isNotEmpty() || !seguiu(p)) erradas += "$fala -> ${p.s.step}, ${p.fala}" }
+        confere("pronto", acompanhamentos()) { it.s.pedido.montagem.carrinho.size == 1 }
+        for (fala in listOf("sim", "certo", "isso", "pronto")) confere(fala, tudoMarcado()) { "Está certo assim?" !in it.fala.orEmpty() }
+        assertEquals("", erradas.joinToString("\n") { it.replace("\n", " / ").take(260) })
     }
 
     /** Fala de saúde sai limpa: a notícia do cancelamento espera a próxima resposta. */

@@ -214,17 +214,20 @@ fun poeParteNoPix(recado: String, escolhido: Pagamento): Boolean {
     val trechos = trechosDoPagamento(recado)
     val temParte = temParteDaConta(trechos)
     return trechos.any { t ->
-        t.none { it != "ja" && it in FIZ_O_PIX } && !NAO_VEM_POR_PIX.containsMatchIn(t.joinToString(" ")) && t.indices.any { i ->
+        t.none { it != "ja" && it in FIZ_O_PIX } && !NAO_VEM_POR_PIX.containsMatchIn(CARTAO_QUE_FALHOU.replace(t.joinToString(" "), " ")) && t.indices.any { i ->
             (formaEm(t, i) ?: OUTRA_PALAVRA_DE_PAGAR[t[i]]) == Pagamento.PIX && !claramenteNao(t, i, temParte) && (temParteDaConta(listOf(t)) || quantiaNoPix(t, i))
         }
     }
 }
 
-/** Quem manda é a casa, ou o Pix falhou. "Me manda a chave" é ele querendo pagar. */
+/** Quem manda é a casa, o Pix falhou ou foi em outro dia. "Me manda a chave" e "me passa o pix que eu pago metade" são ele querendo pagar. */
 private val NAO_VEM_POR_PIX = Regex(
-    "\\b(?:devolv\\w*|estorn\\w*|me (?:mand|pass)(?:a|am|e|em)(?! (?:[ao] )?(?:chave|qr|codigo))|mand(?:a|am|e|em) (?:o )?(?:resto|restante)" +
-        "|(?:voces?|vcs?) (?:me )?(?:faz|fazem|mandam?|passam?)|nao (?:foi|deu|caiu|passou|funcionou|entrou|abriu)|(?:deu )?erro|falhou|recusou|travou)\\b",
+    "\\b(?:devolv\\w*|estorn\\w*|me (?:mand|pass)(?:a|am|e|em)(?! (?:[ao] )?(?:chave|qr|codigo|pix que (?:eu )?(?:pago|mando)))|mand(?:a|am|e|em) (?:o )?(?:resto|restante)" +
+        "|(?:voces?|vcs?) (?:me )?(?:faz|fazem|mandam?|passam?)|nao (?:foi|deu|caiu|passou|funcionou|entrou|abriu|consegui\\w*)|(?:deu )?erro|falhou|recusou|travou" +
+        "|volta (?:o )?(?:resto|restante|\\d+)|[dn]a (?:ultima|outra) vez|semana passada|ontem)\\b",
 )
+/** "Metade no pix porque o cartão não passou": quem falhou foi o cartão, e o Pix está combinado. */
+private val CARTAO_QUE_FALHOU = Regex("\\bcartao (?:nao (?:passou|foi|deu|funcionou)|deu (?:erro|problema)|falhou|recusou)\\b|\\bnao (?:passou|consegui\\w*) (?:\\w+ ){0,3}cartao\\b")
 
 /** "20 reais no pix", "2 no pix", "pix 20". Em "troco de 20 no pix" o número é o troco, e em "minha chave pix 34 99999" é a chave dele. */
 private fun quantiaNoPix(palavras: List<String>, i: Int): Boolean {

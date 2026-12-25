@@ -107,6 +107,8 @@ fun comoMarmita(dito: String, loja: LojaNoTurno): String {
 private const val QUERO_COMPRAR = "(?:quero|queria|vou querer|gostaria de|preciso de|(?:quero|queria|gostaria de|vou) (?:pedir|comprar|encomendar)|(?:me )?(?:ve|manda|mande|faz|faca|separa|anota))"
 private const val TANTAS = "(?:uma?|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|\\d{1,2}(?: ?x)?)"
 private const val TAMANHO_SO = "pp?|m|gg?|grandes?|medi[ao]s?|pequen[ao]s?"
+/** Só no fim da compra. "Já" e "agora" não: também são de quem cobra a que foi recusada. */
+private const val FIM_DA_COMPRA = "(?:,? (?:ai|(?:pra|para) (?:hoje|viagem|entrega|entregar|retirada|retirar)))?"
 /** Compra inteira cabe numa linha. O que passa disto conta alguma coisa, e quem lê é a casa. */
 private const val COMPRA_MAIS_LONGA = 160
 
@@ -121,7 +123,7 @@ fun compraInteira(dito: String, loja: LojaNoTurno): Boolean {
     val doPrato = umDestes(emTodasAsFormas(loja.casa.cardapio.lista.map { semHifen(nomeSimples(it.nome)) }) + INGREDIENTES)
     // `?>`: cada pedaço é lido de um jeito só, e uma frase que não fecha não prende o robô.
     val mais = "(?>(?: e |, ?e |, ?| )(?:(?:de|com|sem) )?(?:$TANTAS (?:de )?)?(?:$pratos|(?:$doPrato|${SABOR_CITADO.pattern}|$TAMANHO_SO)(?![a-z0-9])))*"
-    val compra = Regex("(?:(?:eu )?$QUERO_COMPRAR )?$TANTAS (?>$pratos)$mais[ .,!]*")
+    val compra = Regex("(?:(?:eu )?$QUERO_COMPRAR )?$TANTAS (?>$pratos)$mais$FIM_DA_COMPRA[ .,!]*")
     return compra.matches(frase)
 }
 

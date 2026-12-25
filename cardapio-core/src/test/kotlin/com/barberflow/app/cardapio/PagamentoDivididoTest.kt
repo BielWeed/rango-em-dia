@@ -128,8 +128,10 @@ class PagamentoDivididoTest {
         val semChave = listOf(
             "da outra vez paguei 20 no pix", "ontem paguei 35 no pix", "ontem paguei 35 no pix, hoje vai em dinheiro", "vou pagar com 50, me devolve o resto no pix", "levo 100, manda o resto no pix",
             "se faltar troco manda o resto no pix", "o pix de 40 não foi, vai em dinheiro", "nota de 100, o resto vocês fazem pix", "pago com 100, o resto me manda no pix", "tenho 100, o resto vocês me mandam no pix",
+            "da última vez foi metade no pix", "semana passada foi 20 no pix", "nota de 100, volta o resto no pix", "não consegui mandar os 40 no pix, vai em dinheiro", "metade no cartão pq o pix não passou",
         )
-        val comChave = listOf("metade no pix", "20 no pix", "metade no pix, me manda a chave", "me manda a chave que pago metade no pix", "20 no pix, não esquece o talher")
+        val comChave = listOf("metade no pix", "20 no pix", "metade no pix, me manda a chave", "me manda a chave que pago metade no pix", "20 no pix, não esquece o talher",
+            "me passa o pix que eu pago metade", "metade no pix pq o cartão não passou", "20 no pix pq o cartão deu erro")
         val saiu = listOf(DINHEIRO, CARTAO).flatMap { e -> semChave.filter { poeParteNoPix(it, e) }.map { "$e, a chave saiu: $it" } }
         val faltou = comChave.filterNot { poeParteNoPix(it, DINHEIRO) }.map { "a chave faltou: $it" }
         assertEquals("", (saiu + faltou).joinToString("\n"))

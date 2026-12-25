@@ -85,6 +85,7 @@ import com.barberflow.app.cardapio.repartePagamento
 import com.barberflow.app.cardapio.textoRecebido
 import com.barberflow.app.cardapio.PALAVRAS_DE_LIGACAO
 import com.barberflow.app.cardapio.citaComida
+import com.barberflow.app.cardapio.esperaPronto
 import com.barberflow.app.cardapio.comoMarmita
 import com.barberflow.app.cardapio.dizQuePagou
 import com.barberflow.app.cardapio.falaEmPagar
@@ -134,14 +135,14 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val corpo = texto.corpo
         val chamou = d.next.step == OrderStep.HANDOFF
         if (ctx.porContar.isEmpty() || antes.step == OrderStep.HANDOFF || d.next.step == OrderStep.LGPD_CONFIRM || OrderEffect.EraseCustomer in d.effects || corpo == ctx.loja?.pixChave?.trim()) return d
-        if (falaDeSaude(input, ctx)) return d
+        if (falaDeAlergiaOuDoenca(input, ctx)) return d
         if (chamou && !(input.mediaKind == MediaKind.TEXT && DIZ_QUE_ESPERA.containsMatchIn(normalizeCommand(input.text)))) return d
         val noticia = noticia(ctx, corpo, comDevolucao = !chamou) ?: return d
         return d.copy(reply = texto.copy(corpo = "$noticia\n\n${corpo.removePrefix(TextosDaCasa.ola(ctx.customer.name) + "\n")}"))
     }
 
     /** Alergia, "passei mal", ou comida com bicho: nada vai em cima da resposta. Toda fala de saúde nova entra aqui. */
-    private fun falaDeSaude(input: OrderInput, ctx: OrderTurnContext): Boolean {
+    private fun falaDeAlergiaOuDoenca(input: OrderInput, ctx: OrderTurnContext): Boolean {
         val dito = normalizeCommand(semMarcaDeFoto(input.text))
         val cardapio = ctx.loja?.casa?.cardapio
         return falaDeAlergia(dito, cardapio) || FEZ_MAL.containsMatchIn(dito) || comidaFezMal(dito, cardapio)
@@ -592,10 +593,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     /**
      * "Quero as 2 marmitas ou os 40 reais" no menu, logo depois de ele ler que foi recusado. Quem chama já separou a compra inteira e a pergunta de
-     * venda. "Marmita" sozinho escolhe da lista, e "que horas sai a marmita?" tem resposta.
+     * venda. "Marmita" sozinho escolhe da lista, e "que horas sai a marmita?" e "quanto tá a marmita?" têm resposta.
      */
     private fun falaDaComidaRecusada(dito: String, loja: LojaNoTurno): Boolean = citaComida(dito, loja) &&
-        !(dito.none { it.isDigit() } && soNomeDoCardapio(dito, loja)) && !('?' in dito && perguntaDeHorario(dito, loja))
+        !(dito.none { it.isDigit() } && soNomeDoCardapio(QUANTO_TA.replace(dito, ""), loja)) && !('?' in dito && perguntaDeHorario(dito, loja))
 
     /**
      * "Quero uma marmita" logo depois de recusado é outra compra, e a lista responde. Só a frase que é a compra inteira: "quero as 2 marmitas ou
@@ -630,9 +631,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         else -> false
     }
 
-    /** Escolhendo o primeiro item: na lista ou no tamanho dele. Na idade e na quantidade, "sim" pode responder à pergunta da tela. */
+    /** Escolhendo o primeiro item: na lista ou no tamanho dele. Na idade, na quantidade e onde há "Pronto, pode seguir", "sim" responde à tela. */
     private fun semItemAinda(s: OrderConversationState): Boolean = s.step == OrderStep.PEDIDO && s.pedido.parte == Parte.MONTANDO &&
-        s.pedido.montagem.let { it.carrinho.isEmpty() && it.tela !in TELAS_DE_SIM }
+        s.pedido.montagem.let { it.carrinho.isEmpty() && it.tela !in TELAS_DE_SIM && !it.esperaPronto }
 
     /**
      * O dinheiro que saiu avisa sempre, mesmo com uma compra na frase. "Já passei aí" e "meus 30 reais" podem ser de quem só quer comprar, e aí
@@ -1788,6 +1789,8 @@ private val AQUI = Regex("\\baqui\\b")
 private val ESPERA_EM_CASA = Regex("\\b(vindo|a caminho|vem|entrega|entregar|entregador|motoboy)\\b")
 private val JA_POSSO_IR = Regex("\\W*((oi|ola|opa|bom dia|boa tarde|boa noite|moca|moco|e|entao)\\W+)*(ja )?(posso|podemos|da pra|da para) (ja )?(ir|passar)( (ai|la|agora|ja|hoje))*\\W*")
 private val PERGUNTA_DE_VENDA = Regex("^(voces |vcs |vc )?(tem|teria|vendem?|aceita\\w*|qual|quais|quanto (custa|e|fica))\\b")
+/** "Quanto tá a marmita?" é preço. "Quanto tá demorando a marmita" sobra "demorando", e não é. */
+private val QUANTO_TA = Regex("^\\W*quanto (?:ta|esta) (?:saindo )?(?:[ao]s? )?")
 private val DINHEIRO_DE_VOLTA = Regex(
     "\\b(pix|dinheiro|valor)\\b.*\\b(de volta|cai|cair|caiu)\\b|\\b(de volta|cai|cair|caiu)\\b.*\\b(pix|dinheiro|valor)\\b|\\bcade (o )?meu (pix|dinheiro|valor)\\b",
 )
