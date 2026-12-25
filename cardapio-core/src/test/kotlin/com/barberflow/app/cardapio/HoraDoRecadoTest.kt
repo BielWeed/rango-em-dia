@@ -26,6 +26,9 @@ class HoraDoRecadoTest {
             "vou buscar amanhã", "passo aí amanhã pra pegar", "amanhã eu busco", "retiro amanhã", "quero amanhã", "quero receber amanhã", "faz amanhã", "preciso amanhã", "faz pra amanhã por favor", "amanhã por favor", "só amanhã", "hoje não, amanhã",
             "amanhã às 12", "amanhã meio dia", "amanhã no almoço", "pago no pix e quero pra amanhã", "quero pra amanhã e pago no pix", "pago no pix pra amanhã", "amanhã eu busco e pago", "amanhã a firma toda vai almoçar",
             "entregar para a equipe que vai trabalhar no plantão amanhã", "João frango, Maria bife, tudo pra amanhã",
+            // Diz como paga, e não quando: o "amanhã" é da comida.
+            "amanhã no almoço pago em dinheiro", "deixa pronto amanhã pago no pix", "prepara amanhã que eu pago no pix", "o almoço é amanhã e a firma paga", "é amanhã e já tá pago", "separa amanhã, a firma paga", "amanhã, já tá pago", "deixa pronto amanhã que a firma paga",
+            "entregar segunda agora", "entregar segunda bem cedinho", "entregar 28/12", "é pra 28/12/2026", "entregar dia primeiro", "entregar dia 1/2", "entregar no fim de semana", "pro final de semana", "entregar depois do feriado", "deixa pronto sexta", "prepara sexta",
             // Outro dia sem dizer "amanhã", e sem hora.
             "entregar na sexta", "é pro sábado", "pra segunda-feira no almoço", "entregar dia 28", "semana que vem", "quero pra semana que vem", "entregar semana que vem", "vou buscar domingo", "manda na quinta", "sexta-feira", "é pra próxima terça", "pode ser na sexta?", "pode ser sexta", "pra dia 30",
             "entregar amanhã às 19h", "é pra amanhã", "quero pra amanhã no almoço", "manda só amanhã", "amanhã às 12h", "amanhã", "amanhã de manhã", "sem cebola, entregar amanhã", "pode trazer depois de amanhã",
@@ -36,7 +39,8 @@ class HoraDoRecadoTest {
 
     @Test fun oQueNaoEHoraNemOutroDiaFicaSemAviso() {
         for (fala in listOf(
-            "a de sexta veio fria", "igual sábado passado", "hoje é sexta", "a firma paga sexta", "quero igual de sábado", "manda a mesma de sexta", "entregar hoje, sexta não abrimos", "a firma paga amanhã", "a firma paga amanhã quando entregar", "deixa o pagamento pra amanhã",
+            "a de sexta veio fria", "igual sábado passado", "hoje é sexta", "a firma paga sexta", "quero igual de sábado", "manda a mesma de sexta", "entregar hoje, sexta não abrimos", "a firma paga amanhã", "a firma paga amanhã quando entregar", "deixa o pagamento pra amanhã", "a firma paga amanhã no pix",
+            "quero 1/2 frango e 1/2 carne", "entregar no apto 10/12", "a firma paga no fim de semana", "a firma paga dia 28/12", "entregar hoje que é feriado", "entregar na segunda porta",
             "entregar na segunda casa", "na segunda porta à esquerda", "entregar na segunda à esquerda", "dia 28 é aniversário dela", "entregar no portão e a firma paga sexta", "a quarta e a quinta marmita sem feijão",
             "entregar no setor de encomendas", "deixar na sala de encomenda", "entregar no portão, a firma paga amanhã", "entregar no portão e a firma paga amanhã", "amanhã eu acerto o resto com vocês", "a firma paga no fim do mês", "bota na conta da firma", "o pagamento fica pra amanhã",
             "vou comer mais tarde, manda bem quente", "entregar as 2 juntas", "a segunda marmita sem cebola", "apto 12, bloco 3", "tira a cebola de todas as 12", "entregar na rua 7 de setembro", "bem passado", "2 com feijão, 3 sem",
@@ -47,6 +51,12 @@ class HoraDoRecadoTest {
     @Test fun amanhaNuncaEntraCalado() {
         for (jeito in listOf("%s", "é %s", "%s cedo", "quero %s", "%s sem falta", "todo mundo almoça %s", "o pedido é %s", "bem quente %s", "Maria bife %s", "%s a mesma coisa", "separa %s", "deixa pronto %s"))
             for (dia in listOf("amanhã", "pra amanhã", "depois de amanhã", "AMANHA")) jeito.format(dia).let { assertEquals(it, outroDia, escreve(it).avisos) }
+    }
+
+    @Test fun textoEnormeRespondeLogo() {
+        val inicio = System.nanoTime()
+        for (pedaco in listOf("sabado foi ", "sexta ", "paga amanha ", "12h de ", "28/12 ", "fim de semana ")) { falaDeOutroDia(pedaco.repeat(400)); falaDeHora(pedaco.repeat(400)); falaDePagarDepois(pedaco.repeat(400)) }
+        val ms = (System.nanoTime() - inicio) / 1_000_000; assertEquals("$ms ms", true, ms < 2_000)
     }
 
     @Test fun oBalaoSeguinteComHoraEntraEOComOutroDiaNao() {

@@ -1,7 +1,7 @@
 package com.barberflow.app.cardapio
 
 private val PAGA = setOf("pagar", "pago", "paga", "pagam", "pagamos", "pagando", "pague", "pagamento", "acertar", "acerto", "acerta", "acertamos")
-private val JA_PAGOU = setOf("ja", "foi", "ta", "esta", "tava", "estava")
+internal val JA_PAGOU = setOf("ja", "foi", "ta", "esta", "tava", "estava")
 private val ANOTA = setOf("bota", "botar", "bote", "poe", "ponha", "coloca", "colocar", "coloque", "marca", "marcar", "marque", "anota", "anotar", "anote", "pendura", "pendurar", "joga", "jogar", "lanca", "lancar")
 /** "Põe mais uma coca na conta" pede a coca. */
 private val PEDE_MAIS = setOf("mais", "um", "uma", "dois", "duas", "outro", "outra")
