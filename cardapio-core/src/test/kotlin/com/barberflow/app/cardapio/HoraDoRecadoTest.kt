@@ -27,7 +27,7 @@ class HoraDoRecadoTest {
             "amanhã às 12", "amanhã meio dia", "amanhã no almoço", "pago no pix e quero pra amanhã", "quero pra amanhã e pago no pix", "pago no pix pra amanhã", "amanhã eu busco e pago", "amanhã a firma toda vai almoçar",
             "entregar para a equipe que vai trabalhar no plantão amanhã", "João frango, Maria bife, tudo pra amanhã",
             // Outro dia sem dizer "amanhã", e sem hora.
-            "entregar na sexta", "é pro sábado", "pra segunda-feira no almoço", "entregar dia 28", "semana que vem", "quero pra semana que vem", "entregar semana que vem", "vou buscar domingo", "manda na quinta", "sexta-feira", "é pra próxima terça", "pra dia 30",
+            "entregar na sexta", "é pro sábado", "pra segunda-feira no almoço", "entregar dia 28", "semana que vem", "quero pra semana que vem", "entregar semana que vem", "vou buscar domingo", "manda na quinta", "sexta-feira", "é pra próxima terça", "pode ser na sexta?", "pode ser sexta", "pra dia 30",
             "entregar amanhã às 19h", "é pra amanhã", "quero pra amanhã no almoço", "manda só amanhã", "amanhã às 12h", "amanhã", "amanhã de manhã", "sem cebola, entregar amanhã", "pode trazer depois de amanhã",
             "pra depois de amanhã", "entregar no escritório, amanhã 12h", "entregar amanhã pago no pix", "entregar na segunda às 12h", "entregar sexta-feira 11h30", "chegar no sábado 12h", "entregar dia 28 às 12h",
         )) escreve(fala).let { assertEquals(fala, Parte.OBSERVACAO, it.parte); assertEquals(fala, "", it.p.observacao); assertEquals(fala, outroDia, it.avisos) }
@@ -37,7 +37,7 @@ class HoraDoRecadoTest {
     @Test fun oQueNaoEHoraNemOutroDiaFicaSemAviso() {
         for (fala in listOf(
             "a de sexta veio fria", "igual sábado passado", "hoje é sexta", "a firma paga sexta", "quero igual de sábado", "manda a mesma de sexta", "entregar hoje, sexta não abrimos", "a firma paga amanhã", "a firma paga amanhã quando entregar", "deixa o pagamento pra amanhã",
-            "entregar na segunda casa", "na segunda porta à esquerda", "entregar na segunda à esquerda", "dia 28 é aniversário dela", "entregar no portão e a firma paga sexta", "quarta, quinta e sexta marmita sem feijão",
+            "entregar na segunda casa", "na segunda porta à esquerda", "entregar na segunda à esquerda", "dia 28 é aniversário dela", "entregar no portão e a firma paga sexta", "a quarta e a quinta marmita sem feijão",
             "entregar no setor de encomendas", "deixar na sala de encomenda", "entregar no portão, a firma paga amanhã", "entregar no portão e a firma paga amanhã", "amanhã eu acerto o resto com vocês", "a firma paga no fim do mês", "bota na conta da firma", "o pagamento fica pra amanhã",
             "vou comer mais tarde, manda bem quente", "entregar as 2 juntas", "a segunda marmita sem cebola", "apto 12, bloco 3", "tira a cebola de todas as 12", "entregar na rua 7 de setembro", "bem passado", "2 com feijão, 3 sem",
         )) anota(fala, "")

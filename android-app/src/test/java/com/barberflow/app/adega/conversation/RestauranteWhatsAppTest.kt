@@ -1851,9 +1851,9 @@ class RestauranteWhatsAppTest {
         assertTrue(fake.sent.last().second, TextosDaCasa.OUTRA_HORA in fake.sent.last().second); assertEquals("", pedido().observacao)
         assertEquals(SendResult.Sent, say("mandar talher")); assertEquals(Parte.RESUMO to "mandar talher", pedido().let { it.parte to it.observacao })
         // A hora no balão seguinte: entra no recado, com o aviso de que ninguém marcou. Outro dia não entra, e o que havia fica.
-        assertEquals(SendResult.Sent, say("entregar às 19h"))
+        assertEquals(SendResult.Sent, say("2")); assertEquals(SendResult.Sent, say("1")); assertEquals("", pedido().observacao); assertEquals(SendResult.Sent, say("2")); baloes("mandar talher", "entregar às 19h")
         assertTrue(fake.sent.last().second, TextosDaCasa.ANOTEI_SEM_HORA in fake.sent.last().second); assertEquals(Parte.RESUMO to "mandar talher, entregar às 19h", pedido().let { it.parte to it.observacao })
-        assertEquals(SendResult.Sent, say("entregar amanhã")); assertEquals("mandar talher, entregar às 19h", pedido().observacao)
+        assertEquals(SendResult.Sent, say("entregar na sexta")); assertTrue(fake.sent.last().second, TextosDaCasa.OUTRA_HORA in fake.sent.last().second); assertEquals("mandar talher, entregar às 19h", pedido().observacao)
     }
 
     @Test
@@ -1864,7 +1864,7 @@ class RestauranteWhatsAppTest {
         assertTrue("o 1 antes de ler o resumo não confirma", allOrders().isEmpty()); assertFalse(isWaitingForStoreNow(db, chat))
         assertEquals(SendResult.Sent, say("2")); baloes("sem alface", "e entrega mais tarde")
         // O segundo recado soma ao primeiro.
-        assertEquals("hora marcada não derruba o que ele já disse", "sem cebola, e manda talher; sem alface", pedido().observacao)
+        assertEquals("a hora entra, com o aviso, e não derruba o que ele já disse", "sem cebola, e manda talher; sem alface, e entrega mais tarde", pedido().observacao)
         assertEquals(SendResult.Sent, say("1")); assertEquals(1, allOrders().size)
     }
 

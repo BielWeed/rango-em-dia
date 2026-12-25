@@ -693,7 +693,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val vale = (falaDeVale(dito) || falaDePagarDepois(dito)) && parte != Parte.MONTANDO
         val respondendo = !pergunta && !vale && (parte == Parte.PAGAMENTO || parte == Parte.RESUMO || (parte == Parte.MONTANDO && s.pedido.montagem.tela !in NAO_E_LISTA && (pedidoEmFrase(dito, loja) || naoAnotado(s, escrito, dito, ctx, loja) != null)))
         val resposta = if ((parte == Parte.TROCO && !vale) || (respondendo && !falaDeOutraHora(dito, loja) && !falaDeOutroDia(escrito) && !(parte == Parte.MONTANDO && falaDePromocao(dito, loja)))) null
-            else (duvida(s, escrito, dito, loja, soCurta = false) ?: TextosDaCasa.OUTRA_HORA.takeIf { parte == Parte.RESUMO && s.softErrorCount < MAX_DUVIDAS && falaDeOutroDia(escrito) })?.let { if (parte == Parte.RESUMO) it + CONTINUA_NO_RESUMO else it }
+            else duvida(s, escrito, dito, loja, soCurta = false).let { d ->
+                // "Entregar na sexta" já no resumo: só a lista de bairros calaria sobre o dia.
+                val outroDia = parte == Parte.RESUMO && s.softErrorCount < MAX_DUVIDAS && falaDeOutroDia(escrito) && TextosDaCasa.OUTRA_HORA !in d.orEmpty()
+                if (outroDia) listOfNotNull(d, TextosDaCasa.OUTRA_HORA).joinToString("\n") else d
+            }?.let { if (parte == Parte.RESUMO) it + CONTINUA_NO_RESUMO else it }
         fun responde(r: String) = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(r), ctx, loja).contandoDuvida(s).copy(aviso = r.removeSuffix(CONTINUA_NO_RESUMO))
         // "Obrigada" depois de escolher o bairro não é a rua: a pergunta volta, com o mesmo teto das dúvidas.
         if (parte == Parte.ENDERECO && ehCortesia(normalizeCommand(escrito)) && s.softErrorCount < MAX_DUVIDAS) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja).contandoDuvida(s)

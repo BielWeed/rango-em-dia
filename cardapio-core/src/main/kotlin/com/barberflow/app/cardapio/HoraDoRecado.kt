@@ -14,7 +14,7 @@ private val DEPOIS_DO_DIA = setOf("feira", "as", "ao", "a", "de", "por", "pelo",
 private val ARTIGO = setOf("a", "as", "uma", "da", "cada")
 private val PARA = setOf("para", "pra", "pro", "pras")
 /** "Sexta-feira", "na segunda de manhã": a frase inteira é o dia. */
-private val SO_O_DIA = setOf("so", "e", "eh", "de", "cedo", "manha", "a", "tarde", "noite", "no", "na", "almoco", "ao", "meio", "dia", "feira", "que", "vem", "por", "favor", "proxima", "proximo")
+private val SO_O_DIA = setOf("pode", "ser", "da", "marca", "marcar", "agenda", "melhor", "so", "e", "eh", "de", "cedo", "manha", "a", "tarde", "noite", "no", "na", "almoco", "ao", "meio", "dia", "feira", "que", "vem", "por", "favor", "proxima", "proximo")
 /** "O pagamento fica pra amanhã": o "pra" é do pagamento. */
 private val FICA = setOf("fica", "ficar", "ficou", "deixa", "deixo", "deixar", "vai", "ser", "sera", "so", "o", "a", "resto", "tudo")
 /** "Igual de sexta", "a mesma de sábado". */

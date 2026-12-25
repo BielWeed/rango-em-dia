@@ -151,7 +151,9 @@ class DuvidasTest {
 
     @Test fun observacaoEmDoisBaloes() {
         assertEquals("sem cebola, e manda talher", observacaoCom("sem cebola", "e manda talher")); assertEquals("sem cebola, pode mandar talher", observacaoCom("sem cebola", "pode mandar talher?"))
-        for (d in listOf("1", "sim", "Confirmar", "nada", "👍", "e entrega mais tarde", "pode ser pras 19h?")) assertNull(d, observacaoCom("sem cebola", d))
+        for (d in listOf("1", "sim", "Confirmar", "nada", "👍", "e entrega amanhã", "pode ser na sexta?")) assertNull(d, observacaoCom("sem cebola", d))
+        // A hora de hoje entra, e o robô avisa que não marca (HoraDoRecadoTest).
+        assertEquals("sem cebola, e entrega mais tarde", observacaoCom("sem cebola", "e entrega mais tarde"))
         assertNull("não corta pela metade", observacaoCom("a".repeat(MAX_RECADO - 3), "talher"))
     }
 
