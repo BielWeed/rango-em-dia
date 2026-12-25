@@ -122,11 +122,10 @@ class MainActivity : ComponentActivity() {
         if (hasFocus) OrderAlerts(this).calar()
     }
 
-    /** Com o app já aberto no balcão, o pedido novo toca até alguém encostar na tela, e o encosto conta os cartões que já estavam à vista. */
+    /** Com o app já aberto no balcão, o pedido novo toca até alguém encostar na tela. Só o encosto com tudo calado conta os cartões que estavam à vista. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            OrderAlerts(this).calar()
-            CartoesAVista.encostou(this)
+            if (OrderAlerts(this).calar()) CartoesAVista.encostouParaCalar() else CartoesAVista.encostou(this)
         }
         return super.dispatchTouchEvent(event)
     }

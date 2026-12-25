@@ -11,16 +11,19 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.barberflow.app.messaging.CartoesAVista
+import com.barberflow.app.ui.LocalPeCoberto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlin.math.ceil
 
 /** Onde um cartão está na lista e a altura dele, nas medidas da própria lista. */
 internal class CartaoNaLista(val id: String, val topo: Int, val altura: Int)
@@ -33,19 +36,29 @@ internal fun comTituloAVista(cartoes: List<CartaoNaLista>, inicio: Int, fim: Int
     cartoes.filter { it.topo + tituloDe >= inicio }.filter { it.topo + minOf(tituloAte, it.altura) <= fim }.mapTo(HashSet()) { it.id }
 
 /**
+ * Do topo do NewOrderCard ao fim do nome do cliente, com a letra que a casa escolheu. Cópia das alturas de lá: a margem, a linha do número
+ * (que cresce com a etiqueta de cliente novo), o espaço e o nome. O Compose estica a linha na proporção da letra dela, e o Android 14 aumenta
+ * menos a letra que já é grande: por isso a altura sai da letra.
+ */
+internal fun Density.fimDoTitulo(): Int {
+    fun linha(letra: Int, altura: Int) = ceil(letra.sp.toPx() * altura / letra).toInt()
+    return 24.dp.roundToPx() + maxOf(linha(13, 18), 8.dp.roundToPx() + linha(11, 16)) + linha(16, 22)
+}
+
+/**
  * Conta há quanto tempo cada pedido de [novos] está à vista em [lista], para o próximo encosto dizer quais foram vistos. Com a tela apagada,
- * outro aplicativo, folha, diálogo ou cortina por cima, a conta recomeça.
+ * outro aplicativo, folha, diálogo ou cortina por cima, a conta recomeça. O que está atrás do aviso do próprio app não está à vista.
  */
 @Composable
 internal fun ContarCartoesAVista(lista: LazyListState, novos: Set<String>) {
     val context = LocalContext.current
     val dono = LocalLifecycleOwner.current
     val comFoco = LocalWindowInfo.current.isWindowFocused
+    val peCoberto = LocalPeCoberto.current
     val novosAgora by rememberUpdatedState(novos)
     val medida = LocalDensity.current
-    // A margem de cima do cartão, a linha do número, o espaço e a linha do nome, com a letra do tamanho que a casa escolheu.
     val tituloDe = with(medida) { 16.dp.roundToPx() }
-    val tituloAte = with(medida) { 24.dp.roundToPx() + maxOf(18.sp.roundToPx(), 26.dp.roundToPx()) + 22.sp.roundToPx() }
+    val tituloAte = medida.fimDoTitulo()
     val tela = remember { CartoesAVista() }
     LaunchedEffect(lista, dono, comFoco, tituloAte) {
         if (!comFoco) return@LaunchedEffect
@@ -69,7 +82,7 @@ internal fun ContarCartoesAVista(lista: LazyListState, novos: Set<String>) {
                 snapshotFlow {
                     val naTela = lista.layoutInfo
                     val cartoes = naTela.visibleItemsInfo.filter { it.key in novosAgora }.map { CartaoNaLista(it.key as String, it.offset, it.size) }
-                    comTituloAVista(cartoes, naTela.viewportStartOffset, naTela.viewportEndOffset, tituloDe, tituloAte)
+                    comTituloAVista(cartoes, naTela.viewportStartOffset, naTela.viewportEndOffset - peCoberto.intValue, tituloDe, tituloAte)
                 }.collect { tela.estao(it) }
             } finally {
                 tela.estao(emptySet())

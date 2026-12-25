@@ -410,15 +410,17 @@ internal class OrderAlerts(
             .apply { if (notice.kind == OrderNoticeKind.CREATED) flags = flags or Notification.FLAG_INSISTENT }
     }
 
-    /** Alguém está com o celular na mão: para o toque e deixa o aviso na bandeja. Nunca lança. */
-    fun calar() {
+    /** Alguém está com o celular na mão: para o toque e deixa o aviso na bandeja. Devolve se havia algum tocando; na dúvida, sim. Nunca lança. */
+    fun calar(): Boolean {
+        var tocava = false
         try {
             synchronized(porta) {
                 toques.calou()
-                val manager = context.getSystemService(NotificationManager::class.java) ?: return
+                val manager = context.getSystemService(NotificationManager::class.java) ?: return true
                 for (active in manager.activeNotifications) {
                     val notification = active.notification
                     if (active.id != NOTIFICATION_ID || notification.flags and Notification.FLAG_INSISTENT == 0) continue
+                    tocava = true
                     // Só tirar o aviso corta o som que já está tocando: trocar por um mudo no lugar deixa tocar. Ele volta em seguida, sem som.
                     manager.cancel(active.tag, active.id)
                     val mudo = copiaCalada(context, notification)
@@ -428,7 +430,9 @@ internal class OrderAlerts(
             }
         } catch (error: Exception) {
             Log.w(TAG, "não consegui calar o aviso de pedido: ${error.javaClass.simpleName}")
+            return true
         }
+        return tocava
     }
 
     /** A fila de Pedidos abriu e diz a mesma coisa que o lembrete. Quem encostou em outra tela só cala o toque. Nunca lança. */

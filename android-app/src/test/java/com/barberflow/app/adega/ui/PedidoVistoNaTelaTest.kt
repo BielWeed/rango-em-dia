@@ -4,12 +4,18 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Looper
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.messaging.CartoesAVista
 import com.barberflow.app.messaging.PedidoVisto
 import com.barberflow.app.testOrderEntity
 import com.barberflow.app.ui.FreshSandboxRunner
 import com.barberflow.app.ui.ShellHarness
+import com.barberflow.app.ui.ShellTestActivity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 
 /** Calar não é ver: viu quem abriu a folha do pedido, ou encostou com o cartão dele à vista há 3 segundos. A aba aberta sozinha no balcão não conta. */
@@ -74,6 +81,44 @@ class PedidoVistoNaTelaTest : ShellHarness() {
         fun aVista(topo: Int) = comTituloAVista(listOf(CartaoNaLista("a", topo, 200)), inicio = 0, fim = 1_000, tituloDe = 16, tituloAte = 70).isNotEmpty()
         assertTrue(aVista(0)); assertTrue("só a margem de cima saiu", aVista(-16)); assertFalse("o título começou a sumir", aVista(-17))
         assertTrue(aVista(930)); assertFalse("o nome ainda não apareceu inteiro", aVista(931))
+    }
+
+    /** O aviso de erro fica até alguém tocar nele, por cima da lista: o toque que o fecha não viu o cartão que estava atrás. */
+    @Test @Config(qualifiers = "w360dp-h1000dp") @GraphicsMode(GraphicsMode.Mode.NATIVE) fun `a card behind the notice of the app is not seen`() {
+        val ids = List(6) { "p$it" }.toTypedArray(); chega(*ids); val tela = abre(); tela.shows("Cliente p0")
+        db.openHelper.writableDatabase.execSQL("CREATE TRIGGER recusa BEFORE UPDATE ON orders BEGIN SELECT RAISE(ABORT, 'recusado'); END")
+        tela.click("Aceitar e mandar para a cozinha"); var vezes = 0
+        while (tela.aviso() == null && vezes++ < 200) { Thread.sleep(25); settle() }
+        val aviso = requireNotNull(tela.aviso()) { "tem: ${texts(tela)}" }.boundsInRoot
+        // Rola até o nome de um cartão ficar atrás do aviso.
+        fun atras() = tela.nomes().firstOrNull { it.boundsInRoot.top > aviso.top && it.boundsInRoot.bottom < aviso.bottom }
+        vezes = 0
+        while (atras() == null && vezes++ < 40) {
+            roots(tela).first().walk().first { it.config.contains(SemanticsActions.ScrollBy) && it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 20f); settle()
+        }
+        val id = requireNotNull(atras()).config[SemanticsProperties.Text].single().text.removePrefix("Cliente ")
+        passa(4_000L); encosta(); assertEquals(emptyList<String>(), vistos(id)); assertTrue("os de cima, sim", vistos(*ids).isNotEmpty())
+        tela.click(requireNotNull(tela.aviso()).walk().firstNotNullOf { it.config.getOrNull(SemanticsProperties.Text) }.single().text)
+        encosta(); assertEquals("acabou de aparecer", emptyList<String>(), vistos(id))
+        passa(3_000L); encosta(); assertEquals("sem o aviso na frente", listOf(id), vistos(id))
+    }
+
+    private fun ShellTestActivity.aviso() = roots(this).first().walk().firstOrNull { it.config.contains(SemanticsProperties.LiveRegion) && it.config.contains(SemanticsActions.OnClick) }
+    @OptIn(InternalComposeUiApi::class)
+    private fun ShellTestActivity.nomes() = requireNotNull(findRoot(window.decorView)).semanticsOwner.unmergedRootSemanticsNode.walk()
+        .filter { no -> no.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text?.startsWith("Cliente ") == true }.toList()
+
+    /** A altura do título é copiada do cartão: mudou o cartão, isto acusa. Com letra grande e a etiqueta de cliente novo, que aumenta a linha. */
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) fun `the title height matches the card that is drawn`() {
+        chega("a"); runBlocking { db.orders().updateOrder(requireNotNull(db.orders().order("a")).copy(isNewCustomer = true)) }
+        for (letra in listOf(1f, 1.3f, 2f)) {
+            ShellTestActivity.fontScale = letra; val tela = relaunch(null); tela.shows("Cliente a", "CLIENTE NOVO")
+            val nome = tela.nomes().first { it.config[SemanticsProperties.Text].single().text == "Cliente a" }
+            val cartao = generateSequence(nome) { it.parent }.first { it.config.contains(SemanticsActions.OnClick) }
+            val medido = nome.positionInRoot.y + nome.size.height - cartao.positionInRoot.y
+            val conta = Density(tela.resources.displayMetrics.density, letra).fimDoTitulo()
+            assertTrue("letra $letra: desenhado $medido, na conta $conta", conta - medido in 0f..3f)
+        }
     }
 
     @Test fun `something on top of the screen or the screen off starts the count again`() {

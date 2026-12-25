@@ -1870,6 +1870,7 @@ private fun NewOrderCard(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Área clicável separada dos botões para não aninhar alvos de toque/semântica.
+            // A altura daqui até o nome do cliente está copiada em fimDoTitulo (VistoPorEncosto): mudou aqui, mude lá.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

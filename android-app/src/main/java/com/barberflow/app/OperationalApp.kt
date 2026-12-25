@@ -17,6 +17,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -50,6 +51,7 @@ import com.barberflow.app.ui.FeedbackBanner
 import com.barberflow.app.ui.FeedbackKind
 import com.barberflow.app.ui.FeedbackNotice
 import com.barberflow.app.ui.LocalFeedbackBottomReserve
+import com.barberflow.app.ui.LocalPeCoberto
 import com.barberflow.app.ui.feedbackAutoDismissMs
 import com.barberflow.app.ui.finishDespiteRotation
 import com.barberflow.app.ui.operationalExecute
@@ -573,7 +575,8 @@ internal fun OperationalApp(
     val pedidosChegaram = remember(pedidosAbertos, pedidosVistoEm) { contarPedidosNovosApos(pedidosAbertos, pedidosVistoEm) }
     // A tela aberta pode ocupar o pé (a faixa Desfazer de Clientes): o aviso geral sobe esse tanto em vez de cobri-la.
     val feedbackBottomReserve = remember { mutableStateOf(0.dp) }
-    CompositionLocalProvider(LocalOperationalExecutionState provides executionState) {
+    val peCoberto = remember { mutableIntStateOf(0) }
+    CompositionLocalProvider(LocalOperationalExecutionState provides executionState, LocalPeCoberto provides peCoberto) {
         AppShell(
             state = nav,
             onStateChange = go,
@@ -641,12 +644,14 @@ internal fun OperationalApp(
                     }
                 }
                 if (feedback.isNotEmpty()) {
+                    DisposableEffect(Unit) { onDispose { peCoberto.intValue = 0 } }
                     FeedbackBanner(
                         message = feedback,
                         kind = feedbackKind,
                         onDismiss = clearFeedback,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
+                            .onSizeChanged { peCoberto.intValue = it.height }
                             .imePadding()
                             .padding(start = 24.dp, end = 24.dp, bottom = 16.dp + feedbackBottomReserve.value),
                     )
