@@ -408,7 +408,7 @@ class FechamentoTest {
     @Test fun observacao() {
         val c = noResumo().faz("Escrever"); assertEquals(Parte.OBSERVACAO, c.parte)
         assertEquals("um número solto não é observação", Parte.OBSERVACAO, c.diz("1").parte); assertFalse(c.falar.entendeu)
-        assertEquals(Parte.OBSERVACAO, c.diz("a".repeat(201)).parte)
+        assertEquals(Parte.OBSERVACAO, c.diz("a".repeat(MAX_RECADO + 1)).parte)
         assertEquals("cortar em 12 pedaços", c.diz("cortar em 12 pedaços").p.observacao); assertEquals(Parte.RESUMO, c.parte)
         assertEquals("mandar 1 tira", "", c.faz("Escrever").diz("1").p.observacao); assertEquals(Parte.RESUMO, c.parte)
         for (desistiu in listOf("não", "Voltar", "nenhuma")) { val v = noResumo().faz("Escrever").diz(desistiu); assertEquals(desistiu, Parte.RESUMO to "", v.parte to v.p.observacao) }

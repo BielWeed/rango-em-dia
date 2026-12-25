@@ -96,7 +96,7 @@ class RecadoCertoTest {
     @Test fun alergiaDitaDepoisDeQuatrocentasLetrasDeNomesEntraInteira() {
         val lista = "Ana frango, ".repeat(40).take(400).trimEnd(',', ' ').padEnd(400, 'o')
         val c = noResumo().recado(lista); assertEquals(lista, c.p.observacao)
-        val (p, corte) = comAlergia(c.p, "alergia a camarão") { "alergia" in it }; assertEquals(Corte.NADA, corte); assertTrue(p.observacao, "alergia a camarão" in p.observacao && lista in p.observacao)
+        val (p, corte) = comAlergia(c.p, "alergia a camarão", { "alergia" in it }); assertEquals(Corte.NADA, corte); assertTrue(p.observacao, "alergia a camarão" in p.observacao && lista in p.observacao)
         val escrita = c.faz("Escrever").diz("alergia a camarão"); assertEquals("$lista; alergia a camarão", escrita.p.observacao)
     }
 
