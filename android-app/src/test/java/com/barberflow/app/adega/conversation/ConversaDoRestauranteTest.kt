@@ -531,9 +531,13 @@ class ConversaDoRestauranteTest {
             val semTela = noResumoDaEntrega().diz("2").apply { naoSaiu = true }.diz(fala); assertEquals("a tela não saiu: $fala", TextosDaCasa.PESSOA, semTela.fala)
         }
         val pergunta = noResumoDaEntrega().diz("2", "passei mal com a marmita de ontem, vocês entregam no centro?"); assertEquals(TextosDaCasa.PESSOA, pergunta.fala); chamouACasa("com pergunta junto", pergunta)
-        for (fala in listOf("quero mais uma marmita, a de ontem me fez mal", "muda pra pix, a de ontem me fez mal", "entregar amanhã, a de ontem me fez mal", "a de ontem me fez mal, é pra amanhã", "a de ontem me fez mal e quero mais uma marmita", "vou buscar amanhã, a de ontem me fez mal")) {
-            val p = noResumoDaEntrega().diz("2", "sem alface", "2", fala); assertEquals(fala, TextosDaCasa.PESSOA, p.fala); chamouACasa(fala, p); assertEquals("a ordem não vai para o papel", "sem alface", p.s.pedido.observacao)
+        val naoAnotei = "Não anotei esse recado. Já avisei a casa. Alguém vai responder por aqui.\n\nPara voltar ao atendimento automático, mande 0."
+        for (fala in listOf("a marmita com camarão me fez mal, sem camarão, quero mais uma marmita", "quero mais uma marmita, a de ontem me fez mal", "muda pra pix, a de ontem me fez mal", "entregar amanhã, a de ontem me fez mal", "a de ontem me fez mal, é pra amanhã", "a de ontem me fez mal e quero mais uma marmita", "vou buscar amanhã, a de ontem me fez mal")) {
+            val p = noResumoDaEntrega().diz("2", "sem alface", "2", fala); assertEquals(fala, naoAnotei, p.fala); chamouACasa(fala, p); assertEquals("a ordem não vai para o papel", "sem alface", p.s.pedido.observacao)
         }
+        // Queixa sem saúde: guardada, não diz que não anotou; com a ordem ou com outro dia, diz.
+        for (fala in listOf("muda o endereço, a de ontem veio fria", "a marmita de ontem veio fria, entregar amanhã")) noResumoDaEntrega().diz("2", fala).let { assertEquals(fala, naoAnotei, it.fala); assertEquals("", it.s.pedido.observacao) }
+        noResumoDaEntrega().diz("2", "a marmita de ontem veio fria, capricha").let { assertEquals("a marmita de ontem veio fria, capricha", it.s.pedido.observacao); assertFalse(it.fala, "Não anotei" in it.fala!!) }
         val soma = noResumoDaEntrega().diz("2", "sem alface", "2", "a marmita me fez mal"); assertTrue(soma.s.pedido.observacao, "sem alface" in soma.s.pedido.observacao); assertTrue(soma.s.pedido.observacao, "me fez mal" in soma.s.pedido.observacao)
         val troco = emDinheiroNoResumo().diz("2", "da última vez a marmita me fez mal, troco pra 100"); assertEquals(TextosDaCasa.PESSOA, troco.fala); assertEquals(10_000L, troco.s.pedido.trocoCents)
         for (fala in listOf("camarão me faz mal", "sem pimenta que me faz mal")) noResumoDaEntrega().diz("2", fala).let { assertEquals(fala, it.s.pedido.observacao); assertTrue("$fala: ${it.fala}", it.fala != TextosDaCasa.PESSOA) }

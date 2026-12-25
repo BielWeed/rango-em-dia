@@ -678,7 +678,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Na observação, a queixa vai para a casa no papel do pedido. Quando a frase não vai ser anotada (fala de outro dia, a tela não saiu,
         // a casa fechou), a casa é chamada: "o pedido é para hoje" não responde a quem reclama.
         val queixa = s.pedido.parte == Parte.OBSERVACAO && queixaDeOutroPedido(normalizeCommand(escrito))
-        if (queixa && (falaDeOutroDia(escrito) || ctx.screenUndelivered || loja.acabou(s.pedido))) return pessoa(s, TextosDaCasa.PESSOA)
+        if (queixa && (falaDeOutroDia(escrito) || ctx.screenUndelivered || loja.acabou(s.pedido))) return pessoaSemAnotar(s, escrito)
         // Este pedido ainda não foi confirmado: quem já pagou está falando do Pix que a casa cancelou.
         if (ctx.pixCancelado != null && PAGOU.containsMatchIn(normalizeCommand(escrito))) return avisaDoPixADevolver(s, ctx)
         // A mensagem que ele deveria ter lido não saiu: o que digitou responde à tela velha. Manda de novo a de agora.
@@ -713,7 +713,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Aceita cartão?" não pode virar a rua da entrega; "Rua X, 120, ok?" pode.
         // "Pode entregar na portaria?" e "pode ser metade no pix e metade em dinheiro?" na observação são o próprio recado.
         val recado = parte == Parte.OBSERVACAO && (mexeNoPedido(normalizeCommand(escrito), loja) || repartePagamento(escrito) || (falaDeOutraHora(dito, loja) && !falaDeOutroDia(escrito) && (falaDeHora(escrito) || falaDeEncomenda(escrito))))
-        if ((parte == Parte.ENDERECO || parte == Parte.OBSERVACAO) && !recado && pergunta && escrito.none { it.isDigit() } && resposta != null) return if (queixa) pessoa(s, TextosDaCasa.PESSOA) else responde(resposta)
+        if ((parte == Parte.ENDERECO || parte == Parte.OBSERVACAO) && !recado && pergunta && escrito.none { it.isDigit() } && resposta != null) return if (queixa) pessoaSemAnotar(s, escrito) else responde(resposta)
         val a = responder(s.pedido, input.baloes, ctx.habitual, loja)
         if (a is Andamento.Confirmado && ctx.resumoParado) {
             // "1" de uma hora depois: ele leu uma previsão que já passou. O resumo de agora conta o tempo de novo, e o "1" seguinte fecha.
@@ -723,7 +723,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         }
         if (a is Andamento.Confirmado) return OrderDecision.GravarPedido(s.copy(pedido = a.pedido).semErros())
         // "Quero mais uma marmita, a de ontem me fez mal": o motor viu a ordem e não anotou. A queixa junto dela não pode sumir.
-        if (queixa && a.pedido.observacao == s.pedido.observacao) return pessoa(s, TextosDaCasa.PESSOA)
+        if (queixa && a.pedido.observacao == s.pedido.observacao) return pessoaSemAnotar(s, escrito)
         // "Aceita cartão?" no meio do pedido: responde e repete a pergunta de agora.
         // "Vou buscar" numa casa sem retirada já vem explicado pelo motor, e conta como não entendido.
         val semRetirada = a is Andamento.Falar && TextosDaCasa.SEM_RETIRADA in a.fala.avisos
@@ -999,10 +999,14 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         return pessoa(s.copy(pedido = pedido, alergiaEm = loja.agora.toEpochMilli()), (avisos + TextosDaCasa.ALERGIA).joinToString("\n\n"))
     }
 
+    /** Chama a casa e diz que a frase da observação não ficou no pedido: o "sem camarão" que veio nela sumiria sem ninguém contar. */
+    private fun pessoaSemAnotar(s: OrderConversationState, escrito: String): OrderDecision.Reply =
+        pessoa(s, if (escrito.trim() in s.pedido.observacao) TextosDaCasa.PESSOA else "$RECADO_NAO_ANOTADO ${TextosDaCasa.PESSOA.removePrefix("Certo! ")}")
+
     /** Quem passou mal, com o pedido em montagem: chama a casa e guarda a frase no recado, como a alergia. Com uma ordem junto não guarda: a casa resolve. */
     private fun passouMal(s: OrderConversationState, escrito: String, loja: LojaNoTurno): OrderDecision.Reply {
         val cardapio = loja.casa.cardapio
-        if (daUmaOrdem(s.pedido, escrito, cardapio)) return pessoa(s, TextosDaCasa.PESSOA)
+        if (daUmaOrdem(s.pedido, escrito, cardapio)) return pessoaSemAnotar(s, escrito)
         val (pedido, avisos) = guardaSaude(s, escrito, loja, RECADO_CORTADO) { trecho -> normalizeCommand(trecho).let { comidaFezMal(it, cardapio) || falaDeAlergia(it, cardapio) } }
         return pessoa(s.copy(pedido = pedido), (avisos + TextosDaCasa.PESSOA).joinToString("\n\n"))
     }
