@@ -3,6 +3,7 @@ package com.barberflow.app.messaging
 import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
+import android.os.SystemClock
 import com.barberflow.app.BarberFlowApplication
 import com.barberflow.app.adega.data.OrderEntity
 import com.barberflow.app.adega.data.OrderStore
@@ -12,6 +13,7 @@ import com.barberflow.app.testOrderEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -89,6 +91,34 @@ class AvisoRecuperavelTest : OwnerNoticeHarness() {
         manager.cancelAll()
         PedidoEsperando.recuperarAvisos(context, db, pedido.createdAt + min); PedidoEsperando.aoVoltar(context, db, pedido.createdAt + min)
         assertEquals(0, shadowOf(manager).allNotifications.size)
+    }
+
+    /** O Android soma até 75% ao que se pede: medido em 25/12 com 60 segundos, tocou aos 105. */
+    @Test fun `the alarm asks for 35 seconds so that it comes within about a minute`() {
+        AvisoRecuperavel.vaiGravar(context, "lento", clock)
+        assertEquals(35_000L, alarmesDoAviso().single().triggerAtMs - SystemClock.elapsedRealtime())
+    }
+
+    /** Celular lento: o alarme vence com o pedido ainda sendo gravado. Nada toca antes, e depois toca uma vez só. */
+    @Test fun `an alarm that comes before a slow save does not ring and does not repeat the notice`() = runBlocking {
+        AvisoRecuperavel.vaiGravar(context, "lento", clock)
+        PedidoEsperando.recuperarAvisos(context, db, clock + 35_000L); assertEquals(0, shadowOf(manager).allNotifications.size)
+        db.orders().insertOrder(testOrderEntity("lento", 93, createdAt = clock)); OwnerNoticeDelivery.deliver(context, db, OwnerNotice.OrderCreated("lento"))
+        assertTrue(toca("lento")); assertTrue("saiu: o alarme vai embora", alarmesDoAviso().isEmpty())
+        manager.cancelAll()
+        PedidoEsperando.recuperarAvisos(context, db, clock + min); assertEquals("alarme que já estava a caminho", 0, shadowOf(manager).allNotifications.size)
+    }
+
+    /** O robô travou entre gravar e avisar, o alarme avisou por ele, e ele avisa em seguida: por cima do que já está na bandeja não há som novo. */
+    @Test @Config(shadows = [BandejaQueAnota::class])
+    fun `a robot that warns after the alarm did puts no second ring`() = runBlocking {
+        val pedido = requireNotNull(confirma(Morre.ANTES_DE_AVISAR)); val etiqueta = "novo:${pedido.id}"; BandejaQueAnota.desdeAUltima()
+        PedidoEsperando.recuperarAvisos(context, db, pedido.createdAt + min); assertEquals(listOf("toca $etiqueta"), BandejaQueAnota.desdeAUltima())
+        OrderAlerts(context).calar(); BandejaQueAnota.desdeAUltima()
+        OwnerNoticeDelivery.deliver(context, db, OwnerNotice.OrderCreated(pedido.id))
+        assertTrue("não tira: só tirar e pôr faz som", "tira $etiqueta" !in BandejaQueAnota.desdeAUltima())
+        assertTrue(requireNotNull(orderPosted(etiqueta)).flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        assertFalse("quem encostou continua valendo", OrderAlerts.toques.tocando)
     }
 
     /** Morreu depois de postar e antes de riscar: o aviso ainda está na bandeja, então saiu. */

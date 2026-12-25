@@ -19,7 +19,8 @@ internal object AvisoRecuperavel {
     private const val TAG = "AvisoRecuperavel"
     const val ACTION = "com.robopedidos.app.action.AVISO_DE_PEDIDO"
     private const val REQUEST_CODE = 7125
-    private const val ESPERA_MS = 60_000L
+    /** O Android soma até 75% ao que se pede: 35 segundos dão até 61. Com 60, tocou aos 105 no Android 14, 15 e 16 (medido em 25/12). */
+    private const val ESPERA_MS = 35_000L
     /** Mais velho que isto não toca como pedido novo: fica devendo o toque. */
     private const val RECENTE_MS = 3_600_000L
 
