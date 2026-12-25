@@ -70,12 +70,29 @@ private fun outrasFormas(trechos: List<List<String>>, escolhido: Pagamento): Set
     if (duvida) emptyList() else palavras.indices.mapNotNull { i -> (formaEm(palavras, i) ?: OUTRA_PALAVRA_DE_PAGAR[palavras[i]] ?: Pagamento.DINHEIRO.takeIf { ehUmaNota(palavras, i) })?.takeIf { it != escolhido && !claramenteNao(palavras, i) } }
 }.toSet()
 
+private fun chegaOuRecebe(palavra: String?): Boolean = palavra.orEmpty().let { it.startsWith("cheg") || it.startsWith("receb") || it.startsWith("entreg") }
+/** Começa em [i] o "na porta", "ao receber", "na hora da entrega" ou "pro motoboy". */
+private fun ehComOEntregador(palavras: List<String>, i: Int): Boolean {
+    val depois = palavras.getOrNull(i + 1)
+    val quem = if (depois == "o" && palavras[i] in TROCOU_POR) palavras.getOrNull(i + 2) else depois.takeIf { palavras[i] == "pro" || palavras[i] == "ao" }
+    return (palavras[i] == "na" && (depois == "porta" || (depois == "hora" && chegaOuRecebe(palavras.getOrNull(i + 3))))) || (palavras[i] == "ao" && chegaOuRecebe(depois)) || quem in ENTREGADOR
+}
+private val ENTREGADOR = setOf("motoboy", "entregador", "motoqueiro", "boy")
+private val JA_FEZ = setOf("ja", "fiz", "fizemos", "feito", "foi")
+
+/** Quem ainda vai pagar. "Paguei" e "já fiz o pagamento" não são; "o pagamento é na entrega" é. */
+private fun aindaVaiPagar(palavras: List<String>, i: Int): Boolean =
+    dizQuandoPaga(palavras, i) && palavras[i] != "paguei" && (palavras[i] != "pagamento" || palavras.none { it in JA_FEZ })
+
 /**
  * "A Maria paga na entrega", "o resto na entrega": quem escolheu Pix paga antes, e aqui alguém paga na porta. "Posso pagar na entrega?" é
- * pergunta, e "pago no pix e me liga quando chegar" diz como ele paga.
+ * pergunta, "pago no pix e me liga quando chegar" diz como ele paga, e em "metade da salada na entrega" a metade é da comida.
  */
-private fun alguemPagaNaPorta(palavras: List<String>): Boolean = "posso" !in palavras && "podemos" !in palavras && palavras.indices.any { i ->
-    ehNaPorta(palavras, i) && (palavras.indices.any { dizQuandoPaga(palavras, it) } || (1..3).any { palavras.getOrNull(i - it) in PARTE_DA_CONTA })
+private fun alguemPagaNaPorta(palavras: List<String>): Boolean = palavras.indices.any { i ->
+    if (!ehNaPorta(palavras, i) && !ehComOEntregador(palavras, i)) return@any false
+    var j = i - 1
+    while (j >= 0 && (palavras[j] in LIGA || palavras[j] == "e")) j--
+    palavras.getOrNull(j) in PARTE_DA_CONTA || ("posso" !in palavras && "podemos" !in palavras && palavras.indices.any { aindaVaiPagar(palavras, it) })
 }
 
 private fun claramenteNao(palavras: List<String>, i: Int): Boolean {

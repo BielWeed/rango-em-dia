@@ -40,6 +40,8 @@ class PagamentoDivididoTest {
             "dessa vez em dinheiro" to PIX, "dessa vez no cartão" to PIX, "dessa vez dá pra pagar em dinheiro" to PIX, "passa uma vez no cartão e uma vez no pix" to PIX, "uma vez no pix e uma vez no cartão, troco pra 50" to DINHEIRO, "primeira vez no cartão" to DINHEIRO,
             "vou pagar em dinheiro ou cartão" to PIX, "pode ser em dinheiro ou cartão" to PIX, "pix ou dinheiro" to CARTAO, "pode ser no pix ou no cartão" to DINHEIRO,
             "a Maria paga na entrega" to PIX, "o resto na entrega" to PIX, "metade agora metade na entrega" to PIX, "o resto quando chegar" to PIX, "a Maria paga quando o motoboy chegar" to PIX, "a outra parte é na entrega" to PIX, "o João acerta na entrega" to PIX,
+            "a Maria paga na porta" to PIX, "a Maria paga ao receber" to PIX, "a Maria paga na hora da entrega" to PIX, "a Maria paga pro motoboy" to PIX, "a Maria paga pro entregador" to PIX, "a Maria paga para o motoboy" to PIX, "posso pagar metade agora e metade na entrega?" to PIX,
+            "o pagamento é na entrega" to PIX, "metade agora e o resto ao receber" to PIX, "metade no portão, o resto eu acerto na porta" to PIX,
             "a Maria paga com nota de 50" to PIX, "vou pagar com espécie" to PIX, "sem cebola vou pagar em dinheiro" to PIX,
         )) assertEquals("$escolhida: $dito", true, escolhida in pagamentoDividido(dito, escolhida))
     }
@@ -56,6 +58,7 @@ class PagamentoDivididoTest {
             "pix ou dinheiro?" to PIX, "pix ou dinheiro" to PIX, "pix ou dinheiro" to DINHEIRO, "pode ser no pix ou no cartão" to PIX, "pode ser no pix ou no cartão" to CARTAO, "vou pagar em dinheiro ou cartão" to DINHEIRO,
             "em vez de dinheiro vai no pix" to PIX, "no lugar do cartão, pix" to PIX, "ao invés de dinheiro pago no pix" to PIX,
             "posso pagar depois, na entrega?" to PIX, "posso pagar depois na entrega?" to PIX, "pago no pix e me liga quando chegar" to PIX, "já paguei, avisa quando chegar" to PIX, "metade frango metade carne e me liga quando chegar" to PIX, "deixar na portaria na entrega" to PIX,
+            "o resto da comida na entrega de baixo" to PIX, "metade da salada na entrega" to PIX, "na parte de cima quando chegar me liga" to PIX, "paguei me liga quando chegar" to PIX, "já fiz o pagamento me liga quando chegar" to PIX, "deixa na porta" to PIX, "entrega pro porteiro" to PIX, "avisa ao chegar" to PIX, "pago no pix e deixa na porta" to PIX,
             "a Maria paga na entrega" to DINHEIRO, "com nota de 50" to DINHEIRO, "vou pagar no pix" to PIX, "vou pagar no pix, por favor" to PIX, "metade frango metade carne, vou pagar no pix" to PIX, "metade frango metade carne pago no pix" to PIX, "o resto normal, pago no pix" to PIX, "pago no pix e o resto normal" to PIX,
             "cada um com seu talher, pago no pix" to PIX, "não vou pagar em dinheiro, vai ser no pix" to PIX, "escreve no cartão feliz aniversário, já paguei no pix" to PIX, "mandar cartão de aniversário, paguei no pix" to PIX, "não precisa de maquininha" to PIX, "sem dinheiro aqui, pago no pix" to PIX,
             "não tenho dinheiro, pago no cartão" to CARTAO, "cartão de crédito" to CARTAO, "vou passar no cartão, no débito" to CARTAO, "crédito ou débito" to CARTAO, "vou usar o cartão alelo" to CARTAO, "leva a maquininha" to CARTAO,
@@ -66,7 +69,7 @@ class PagamentoDivididoTest {
 
     @Test fun textoEnormeRespondeLogo() {
         val inicio = System.nanoTime()
-        for (pedaco in listOf("no pix ", "metade ", "a o de no ", "precisa de troco ", "e ", "2 no pix, ", "pix dinheiro ", "nao vou pagar no dinheiro ", "ou ", "cada um ")) for (escolhida in Pagamento.entries) pagamentoDividido(pedaco.repeat(4_000), escolhida)
+        for (pedaco in listOf("no pix ", "metade ", "a o de no ", "precisa de troco ", "e ", "2 no pix, ", "pix dinheiro ", "nao vou pagar no dinheiro ", "ou ", "cada um ", "metade e na entrega ", "na porta ", "e e e na entrega ")) for (escolhida in Pagamento.entries) pagamentoDividido(pedaco.repeat(4_000), escolhida)
         val ms = (System.nanoTime() - inicio) / 1_000_000; assertEquals("$ms ms", true, ms < 4_000)
     }
 
