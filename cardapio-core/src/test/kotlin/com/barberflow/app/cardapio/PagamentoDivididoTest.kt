@@ -75,8 +75,8 @@ class PagamentoDivididoTest {
 
     @Test fun textoEnormeRespondeLogo() {
         val inicio = System.nanoTime()
-        for (pedaco in listOf("no pix ", "metade ", "a o de no ", "precisa de troco ", "e ", "2 no pix, ", "pix dinheiro ", "nao vou pagar no dinheiro ", "ou ", "cada um ", "metade e na entrega ", "na porta ", "e e e na entrega ")) for (escolhida in Pagamento.entries) pagamentoDividido(pedaco.repeat(1_000), escolhida)
-        val ms = (System.nanoTime() - inicio) / 1_000_000; assertEquals("$ms ms", true, ms < 2_000)
+        for (pedaco in listOf("no pix ", "metade ", "a o de no ", "precisa de troco ", "e ", "2 no pix, ", "pix dinheiro ", "nao vou pagar no dinheiro ", "ou ", "cada um ", "metade e na entrega ", "na porta ", "e e e na entrega ")) for (escolhida in Pagamento.entries) pagamentoDividido(pedaco.repeat(4_000), escolhida)
+        val ms = (System.nanoTime() - inicio) / 1_000_000; assertEquals("$ms ms", true, ms < 4_000)
     }
 
     private companion object {

@@ -197,8 +197,9 @@ internal fun formasDitas(recado: String, escolhido: Pagamento?): FormasDitas {
 }
 
 private fun naoEDoPagamento(palavras: List<String>, i: Int): Boolean {
-    val depois = palavras.drop(i + 1)
-    return (depois.firstOrNull() == "nao" && depois.getOrNull(1) in PIX_QUE_FALHOU) || depois.firstOrNull { it != "de" && it != "do" } in CARTAO_DE_PAPEL
+    var j = i + 1
+    while (palavras.getOrNull(j).let { it == "de" || it == "do" }) j++
+    return (palavras.getOrNull(i + 1) == "nao" && palavras.getOrNull(i + 2) in PIX_QUE_FALHOU) || palavras.getOrNull(j) in CARTAO_DE_PAPEL
 }
 
 /** "Troco pra 100 em dinheiro", "nota de 50": o número é a nota, e não quantas marmitas. */
