@@ -218,8 +218,8 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         fun paraMudarOPedido(numero: Int) = "Para mudar o pedido, mande $numero."
         fun paraConfirmar(numero: Int) = "Para confirmar, mande $numero."
         fun paraMandarRecado(numero: Int) = "Para mandar um recado para a casa, mande $numero e escreva."
-        /** "Tenho crohn, nada cru" no lugar do endereço: nunca é recusado, e a conferência ensina a falar com a casa. */
-        fun pareceEndereco(escrito: String) = !ehFrase(escrito) || daUmLugar(escrito)
+        /** "Tenho crohn, já parei 2 vezes no hospital" no lugar do endereço: nunca é recusado, e a conferência ensina a falar com a casa. */
+        fun pareceEndereco(escrito: String) = !ehFrase(escrito) || (daUmLugar(escrito) && !contaDeAlguem(escrito))
         const val TROCO_RUIM = "Não entendi o valor. Mande só o número. Exemplo: 100"
     }
 }

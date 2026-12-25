@@ -76,6 +76,7 @@ import com.barberflow.app.cardapio.localizacao
 import com.barberflow.app.cardapio.reais
 import com.barberflow.app.cardapio.recebendo
 import com.barberflow.app.cardapio.reexibir
+import com.barberflow.app.cardapio.querFalarComGente
 import com.barberflow.app.cardapio.repetirUltimo
 import com.barberflow.app.cardapio.responder
 import com.barberflow.app.cardapio.semPendencia
@@ -1088,11 +1089,12 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         pessoa(s, if (escrito.trim() in s.pedido.observacao) TextosDaCasa.PESSOA else "$RECADO_NAO_ANOTADO ${TextosDaCasa.PESSOA.removePrefix("Certo! ")}")
 
     /**
-     * Ele escreveu que quer uma pessoa. No endereço, frase que dá um lugar é o endereço ("clínica Sorriso, procurar a atendente"). E pergunta que o
-     * robô sabe responder ("moça me responde, vocês aceitam cartão?") tem a resposta, se ele não pediu a pessoa com todas as letras.
+     * Ele escreveu que quer uma pessoa. No endereço, frase que dá um lugar é o endereço ("clínica Sorriso, falar com a gerente"), menos com
+     * "quero falar com um atendente, não acho o bairro". E pergunta que o robô sabe responder ("moça me responde,
+     * vocês aceitam cartão?") tem a resposta, se ele não pediu a pessoa com todas as letras.
      */
     private fun querGente(s: OrderConversationState, escrito: String, dito: String, loja: LojaNoTurno): Boolean = pedeGente(dito) &&
-        !(s.step == OrderStep.PEDIDO && s.pedido.parte == Parte.ENDERECO && daUmLugar(dito.replace("da casa", " "))) &&
+        !(s.step == OrderStep.PEDIDO && s.pedido.parte == Parte.ENDERECO && !querFalarComGente(dito) && daUmLugar(dito.replace("da casa", " "))) &&
         (pedeGenteComTodasAsLetras(dito) || !ehPergunta(escrito) || respostaDaCasa(dito, loja) == null)
 
     /** Na observação a frase também fica no papel: "sem cebola, e me liga por favor" traz um recado que a cozinha precisa ler. */

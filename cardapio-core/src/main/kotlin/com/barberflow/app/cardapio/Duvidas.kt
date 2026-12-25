@@ -133,7 +133,7 @@ private val PEDE_GENTE = Regex(
         "|\\b(chama|chamar|chame)( (a|o|uma?|por|com|de|falar|logo|ai|aqui)){0,3} ($ALGUEM|$QUEM_ATENDE)\\b" +
         "|\\b(cade|quero|qro|queria|preciso|prefiro)( (a|o|uma?|por|com|de|falar|logo|ai|aqui)){0,3} ($ALGUEM_QUE_EU_QUERO|$QUEM_ATENDE)\\b" +
         "|\\b(passa|passar|transfere|transferir)( (pra|para|pro|a|o|uma?|logo|ai)){0,3} ($ALGUEM_QUE_EU_QUERO|atendimento)\\b" +
-        "|\\b(quero|queria|preciso|gostaria de)( \\w+){0,2} reclam(ar|acao|acoes)\\b",
+        "|$QUERO_RECLAMAR",
 )
 /** Quer resposta de gente, sem dizer com todas as letras. Numa pergunta que o robô sabe responder ("me ajuda, quanto é a entrega?"), vale a resposta. */
 private val CHAMA_ATENCAO = Regex(
@@ -153,16 +153,20 @@ private val ME_CHAMA = Regex("\\bme (liga|ligue|chama)\\b")
 private val DA_ENTREGA = Regex(
     "\\b(porteir[oa]|portaria|recepc\\w*|entregador|motoboy|motoqueiro|interfone|campainha|portao|vizinh[oa]|cheg(ar|ando|arem|ada)|recebe|receber|deixa com|deixar com|pessoa so|loja de|casa da|qualquer (coisa|duvida))\\b",
 )
-/** O resto do recado da entrega. Aqui quem pede "quero falar com um atendente" com todas as letras ainda chama a casa. */
+/** O resto do recado da entrega. */
 private val JEITO_DE_ENTREGAR = Regex(
     "\\b(nao ach(ar|arem|ando)|(qualquer|der( algum| um)?) problema|buzin\\w*|palmas?|garagem|balcao|escritorio|salao|me liga que eu|ajuda(r)? a (subir|carregar|descer))\\b" +
         "|\\b(entreg\\w*|lev(a|ar)|procur(a|ar|e|em)|deix(a|ar)|ped(e|ir))( (com|pra|para|pro|por|a|ao|o)){1,2} (atendente|gerente|dono|dona|moc[ao])\\b(?! me (lig|cham|atend|respond))",
 )
-private val QUERO_FALAR_COM_GENTE = Regex("$QUERO_FALAR_COM((o|a|uma?|algum|alguma) )?(alguem|pessoa|gente|humano|atendentes?|$QUEM_ATENDE)\\b")
+private const val QUERO_RECLAMAR = "\\b(quero|queria|preciso|gostaria de)( \\w+){0,2} reclam(ar|acao|acoes)\\b"
+private val QUERO_FALAR_COM_GENTE = Regex("$QUERO_FALAR_COM((o|a|uma?|algum|alguma) )?(alguem|pessoa|gente|humano|atendentes?|$QUEM_ATENDE)\\b|$QUERO_RECLAMAR")
 
 /** Ele quer uma pessoa, em qualquer passo do pedido. Com número na frase pode ser endereço ou telefone, e segue o passo. [dito] sem acento. */
 fun pedeGente(dito: String): Boolean = dito.none { it.isDigit() } && (PEDE_GENTE.containsMatchIn(dito) || CHAMA_ATENCAO.containsMatchIn(dito) || meLiga(dito)) &&
-    !DA_ENTREGA.containsMatchIn(dito) && (QUERO_FALAR_COM_GENTE.containsMatchIn(dito) || !(JEITO_DE_ENTREGAR.containsMatchIn(dito) || seAcontecerMeLiga(dito)))
+    (querFalarComGente(dito) || !(DA_ENTREGA.containsMatchIn(dito) || JEITO_DE_ENTREGAR.containsMatchIn(dito) || seAcontecerMeLiga(dito)))
+
+/** "Quero falar com o dono, o motoboy foi grosso", "quero reclamar do entregador": vale mesmo citando a entrega ou um lugar. [dito] sem acento. */
+fun querFalarComGente(dito: String): Boolean = QUERO_FALAR_COM_GENTE.containsMatchIn(dito)
 
 /** "Quero falar com alguém", "atendente": não é só "moça, me responde". [dito] sem acento. */
 fun pedeGenteComTodasAsLetras(dito: String): Boolean = PEDE_GENTE.containsMatchIn(dito)
@@ -337,7 +341,7 @@ private val ALIMENTO = Regex(
 private val NAO_PODE_COMER = Regex("\\bnao (como|posso|pode|podemos)\\b")
 /** Basta a palavra: ninguém diz isto por gosto. */
 private val CONDICAO = Regex(
-    "\\b(urticaria\\w*|empol[aeo]\\w*|diabet\\w*|hipertens\\w*|pressao alta|problemas? (de|no|nos) (rim|rins)|doenca renal|restric(ao|oes) alimentar\\w*)\\b",
+    "\\b(urticaria\\w*|glote|empol[aeo]\\w*|diabet\\w*|hipertens\\w*|pressao alta|problemas? (de|no|nos) (rim|rins)|doenca renal|restric(ao|oes) alimentar\\w*)\\b",
 )
 private val PROIBIDO_PELO_MEDICO = Regex(
     "\\b(medic[oa]|doutora?|dra?)( \\w+){0,2} (proibi\\w*|cort(ou|aram)|tirou|(mandou|pediu|falou|disse)( (pra|para|que|eu|ele|ela)){0,2} (tirar|cortar|evitar|nao comer))\\b",

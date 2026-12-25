@@ -740,7 +740,8 @@ class ConversaDoRestauranteTest {
         "não quero responder número, quero falar com gente", "vocês podem me ligar?", "chama a moça que me atendeu ontem", "atendente por favor",
         "quero conversar com um funcionário", "por favor alguém me responde", "cansei desse robô", "me passa o contato do dono",
         "prefiro falar por telefone", "quero tirar uma dúvida com alguém", "transfere pro atendimento", "alguém da cozinha pode me responder?",
-        "pede pro gerente me ligar", "quero falar com alguém da casa",
+        "pede pro gerente me ligar", "quero falar com alguém da casa", "quero falar com o dono, o motoboy foi grosso", "quero reclamar do entregador",
+        "deixa eu falar com o dono, qualquer dúvida é com ele", "quero falar com um atendente, não acho o bairro", "quero falar com uma pessoa, moro na vila e não aparece",
     )
 
     /** O recado de sempre da entrega segue o passo, e quem quer uma pessoa chama a casa. A falha lista todas as erradas. */
@@ -767,7 +768,7 @@ class ConversaDoRestauranteTest {
 
     /** No endereço, quem dá um lugar deu o endereço, mesmo citando quem atende. */
     @Test fun lugarNoEnderecoEOEnderecoMesmoCitandoQuemAtende() {
-        for (rua in listOf("clínica sorriso, chamar a atendente", "Alameda das Rosas, falar com a gerente", "hospital, ala B, me liga", "salão da Rita, atendente Ana"))
+        for (rua in listOf("Clínica Sorriso, falar com a gerente", "clínica sorriso, chamar a atendente", "Alameda das Rosas, falar com a gerente", "hospital, ala B, me liga", "salão da Rita, atendente Ana"))
             assertEquals(rua, naEntrega().diz("1", "1", rua).s.pedido.endereco)
     }
 

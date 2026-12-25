@@ -913,6 +913,50 @@ class FechamentoTest {
         assertEquals(Parte.PAGAMENTO, confere("dona Rita do bar").diz("1").parte)
     }
 
+    /** Alergia com número, "hospital" ou "escola" não passa por endereço em silêncio: vai à casa ou ganha a linha. Endereço de verdade fica limpo. */
+    @Test fun alergiaComNumeroOuLugarGanhaALinhaEEnderecoNao() {
+        val erradas = ALERGIAS_COM_LUGAR.filter { TelasDoFechamento.pareceEndereco(it) && !falaDeRestricao(it) }.map { "sem a linha | $it" } + ENDERECOS_DE_VERDADE.filterNot { TelasDoFechamento.pareceEndereco(it) }.map { "linha à toa | $it" }
+        assertEquals("", erradas.joinToString("\n"))
+        assertTrue(falaDeRestricao("minha glote fecha, rua X 120"))
+        for (dito in listOf("o hospital me proibiu de comer camarão", "tenho crohn, já parei 2 vezes no hospital")) {
+            val p = marmitaPronta().faz("Fechar", "Entregar", "Centro").diz(dito); assertEquals(dito, Parte.CONFERE_ENDERECO, p.parte); assertEquals(dito, p.p.endereco)
+            assertTrue(p.texto, "Se isto é um recado ou alergia, mande *falar com a casa*." in p.texto); assertEquals(dito, Parte.PAGAMENTO, p.diz("1").parte)
+        }
+    }
+
+    private val ALERGIAS_COM_LUGAR = listOf(
+        "ovo dá choque nele, já foi 3 vezes pro hospital", "o hospital me proibiu de comer camarão", "não pode vir com amendoim de jeito nenhum, 1 grama mata",
+        "meu filho de 5 anos não se dá com ovo", "tenho crohn, já parei 2 vezes no hospital", "minha glote fecha, rua X 120",
+        "meu sobrinho parou na emergência 2 vezes por causa de amendoim", "abacaxi queima minha boca toda, já precisei de injeção 1 vez",
+        "o hospital deu uma lista: leite e ovo proibidos", "a professora da escola disse que ele fica roxo com kiwi",
+        "tenho 58 anos e triglicérides altíssimo, sem fritura", "meu marido infartou faz 20 dias, comida sem sal",
+        "ela tem síndrome do intestino irritável, cebola não, já sofreu 1 mês", "camarão pra mim é veneno, 1 só já basta",
+        "glúten 0 por favor, é doença mesmo", "tomo varfarina, 5 mg, couve não posso", "minha neta de 6 anos sufoca com castanha",
+        "saí da cirurgia ontem, dieta pastosa por 7 dias", "da última vez o mel fechou minha garganta, fui pro hospital",
+        "tenho enxaqueca forte com queijo, fico 2 dias de cama", "a clínica de alergia mandou evitar trigo",
+        "qualquer pedacinho de peixe e eu desmaio, 3 vezes já", "sou renal, faço hemodiálise 3x por semana, sem potássio",
+        "a criança tem 11 meses, sem mel por causa do botulismo", "lúpus, 15 anos já, alho me ataca",
+        "não coloca gergelim, da outra vez levei 2 injeções", "meu amigo aqui da frente não come porco, passa muito mal",
+        "intoxiquei com maionese, 3 dias de soro, não manda", "leite de vaca me dá falta de ar, uso bombinha desde os 9",
+        "meu filho é autista e engasga com pedaço grande, 7 anos", "tenho 1 epipen aqui mas não quero usar, nada de nozes",
+    )
+    private val ENDERECOS_DE_VERDADE = listOf(
+        "Rua do Peixe, 40", "Rua Camarão, 12", "Rua Pimenta Bueno, 250, apto 3", "casa da minha filha", "São Benedito, rua 8, quadra 3", "Quinze de Novembro, 340",
+        "fui eu que pedi ontem, mesmo endereço, casa 4", "fui eu que pedi semana passada, Rua Acre 12", "clínica médica Vida, Rua Sergipe 55", "farmácia Bom Remédio, Av Central 70",
+        "Rua Mandioca Brava, 21", "Rua do Arroz, 300, casa B", "Travessa Limoeiro, 8", "Rua Manoel Carneiro, 412",
+        "Rua Figueira, 17, portão de ferro", "Praça da Uva, 3, sobrado", "Rua Nossa Senhora das Dores, 90", "bairro Santa Luzia, rua 14, casa 2",
+        "Rua Sexta-feira Santa, 5", "Avenida Primeiro de Janeiro, 1800", "Rua Treze de Maio, 77, sobreloja",
+        "casa da minha avó, a azul da esquina", "casa do meu filho, Rua Tocantins 44", "é na casa da minha filha hoje, Rua Amapá 6",
+        "minha esposa recebe, Rua Roraima, 53", "a rua não tem placa, casa 10, muro branco", "sem complemento, Rua Belém 88",
+        "número 45 sem portão, perto do campo", "fui eu que pedi agora há pouco, é casa 7", "foi o mesmo da semana passada, Rua Alagoas 19",
+        "mesmo lugar de ontem, sala 4", "eu fico na recepção do hospital Santa Clara", "escola técnica, bloco D, falar com o Rui",
+        "creche Pequeno Príncipe, Rua Rondônia 2", "em frente à clínica veterinária, 210", "do lado da farmácia Santana, casa 5",
+        "em cima do restaurante Sabor, apto 1", "padaria Pão Quente, Rua Ipê 10", "açougue Boi Gordo, Av Norte 71",
+        "estou no ponto de ônibus da rua 9", "sou eu de novo, Rua Amazonas 14", "tenho cachorro bravo, casa 52, não entra",
+        "não pode parar na frente, estaciona na rua 6", "apto 804, torre Sul, Condomínio das Mangueiras", "loja 12 do shopping, segundo piso",
+        "chácara Recanto, 2 km depois do trevo", "Rua Engenheiro Farias, 640, ap 31, interfone 31",
+    )
+
     @Test fun avisoRepetidoDePrecoVemUmaVez() {
         fun tres() = marmitaPronta().faz("Pedir mais", "Marmita", "M,", "Bife", "1", "Pedir mais", "Marmita", "M,", "Frango", "2").also { assertEquals(3, it.p.montagem.carrinho.size) }
         fun CardapioDaCasa.maisCara(vararg tamanhos: String) = tamanhos.fold(this) { c, t -> c.opcao(t) { it.copy(precoCents = it.precoCents!! + 200) } }

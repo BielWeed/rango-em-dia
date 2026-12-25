@@ -813,6 +813,23 @@ private val PALAVRA_DE_ENDERECO = Regex(
 
 /** Tem número ou palavra de endereço: "Getúlio Vargas 45", "clínica Sorriso, procurar a atendente". */
 fun daUmLugar(escrito: String): Boolean = escrito.any { it.isDigit() } || PALAVRA_DE_ENDERECO.containsMatchIn(nomeSimples(escrito))
+
+/** O nome da rua ("Rua do Peixe") e a casa de alguém da família ("casa da minha filha"): não contam nada de ninguém. */
+private val NOME_DO_LUGAR = Regex(
+    "\\b(rua|r|avenida|av|travessa|tv|praca|ladeira|estrada|alameda|rodovia|beco|vila|bairro|jardim|jd|condominio|conjunto|edificio|residencial|sitio|chacara|fazenda|farmacia)[.]?( d[aeo]s?)?( [a-z]+){1,2}" +
+        "|\\bcasa d[aeo] (minha|meu|nossa|nosso) \\w+",
+)
+/** Fala de uma pessoa, do corpo dela ou do que ela não come. "Fui eu que pedi", "sou o Beto" e "tenho portão branco" são de quem dá o endereço. */
+private val CONTA_DE_ALGUEM = Regex(
+    "\\b(tenho(?! (o |um |uma )?(portao|campainha|interfone|cachorr))|temos|tive|sou(?! (o|a|do|da|eu|vizinh[oa])\\b)|somos(?! (o|a|do|da|no|na)\\b)|estou(?! (no|na|em|perto|aqui)\\b)|to com|fiz(?! (o |um )?(pedido|ontem|hoje))" +
+        "|fui(?! eu\\b)|foi(?! (eu|ontem|o mesmo)\\b)|saiu|sai (do|da) hospital|comer|come|comi|como(?! (chegar|referencia)\\b)|comida|nada de|nada cr\\w+|sem (?!(numero|saida|campainha|interfone|complemento|portao|porteiro|placa|cep|asfalto|elevador|nome)\\b)\\w{2,}" +
+        "|nao (pode|podem|posso|podemos)(?! (entrar|parar|estacionar|subir|descer|passar|buzinar)\\b)|proibi\\w*|restric\\w*|evit\\w*|mata|morr(e|em|er|eu|eria|endo)|pele|corpo|garganta|glote|crise|choque|internad[oa]|gravid\\w*" +
+        "|anos?|mes|meses|semanas?(?! passada)|dias|vezes|\\d vez|(uma|duas) vez|gramas?|remedio|(?<!clinica )medic\\w*|doenca|bebe|crianca|filh[oa]s?(?! (\\w+ )?(mora|recebe|atende|vai (estar|receber|atender|descer|buscar|pegar))\\b))\\b",
+)
+
+/** Tem comida ou fala de alguém, mesmo com número ou lugar: "o hospital me proibiu de comer camarão", "meu filho de 5 anos não se dá com ovo". */
+fun contaDeAlguem(escrito: String): Boolean = NOME_DO_LUGAR.replace(nomeSimples(escrito), " ").let { citaAlimento(it) || CONTA_DE_ALGUEM.containsMatchIn(it) }
+
 private fun String.comAlergia(escrito: String) = if (ehFrase(escrito)) "$this ${TextosDaCasa.SE_FOR_ALERGIA}" else this
 
 /** Na pergunta do endereço: quer a pergunta de antes. */
