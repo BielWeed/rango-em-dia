@@ -59,6 +59,7 @@ class DuvidasTest {
             "vende fiado?", "faz fiado?", "bota na conta", "poe na conta da firma", "marca ai na minha conta", "anota na conta pra mim", "pode por na conta?", "e na conta da empresa", "posso pagar no fim do mes?",
             "a firma paga so no final do mes, pode?", "posso pagar depois?", "posso pagar amanha?", "da pra pagar dia 5?", "posso pagar na sexta?", "pago semana que vem, pode ser?", "sexta eu te pago", "amanha eu acerto com voces",
             "posso pagar no pix amanha?", "posso pagar no cartao dia 10?", "depois eu pago, pode?", "posso pagar mais tarde?", "pagar depois de amanha, pode?",
+            "posso pagar sexta quando eu receber?", "pago dia 5 quando receber", "posso pagar amanha quando receber?", "pago semana que vem quando receber", "posso pagar depois de amanha, quando receber?", "pago mes que vem, quando eu receber",
         )) {
             assertTrue(d, falaDePagarDepois(d)); assertEquals(d, depois, respostaDaCasa(d, loja)); assertFalse(d, falaDeOutraHora(d, loja)); assertTrue(d, dizAlgoDoMenu(d)); assertFalse(d, respondidaPorInteiro(d, loja))
         }

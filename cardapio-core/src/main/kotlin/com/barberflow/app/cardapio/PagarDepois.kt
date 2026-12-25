@@ -10,11 +10,11 @@ private val DE_QUEM = setOf("firma", "empresa", "escritorio", "obra")
 private val ENTRE_O_DIA_E_PAGAR = setOf("eu", "a", "gente", "nos", "te", "que", "so", "vou", "vamos", "posso", "podemos", "o", "resto", "ai", "feira")
 private const val LONGE = 4
 
-/** Quando ele diz que vai pagar. "Depois que chegar" e "depois da entrega" são pagar na hora. */
-private fun ehDepois(t: List<String>, i: Int): Boolean = when (t[i]) {
-    "depois" -> t.getOrNull(i + 1).let { it == null || it !in setOf("que", "de", "da", "do", "das", "dos", "disso") } || t.getOrNull(i + 2) == "amanha"
+/** Quando ele diz que vai pagar. "Depois que chegar" e "depois da entrega" são pagar na hora. [naHora]: "depois, na entrega" também é. */
+private fun ehDepois(t: List<String>, i: Int, naHora: Boolean): Boolean = when (t[i]) {
+    "depois" -> !naHora && t.getOrNull(i + 1).let { it == null || it !in setOf("que", "de", "da", "do", "das", "dos", "disso") }
     "amanha" -> true
-    "mais" -> t.getOrNull(i + 1) == "tarde"
+    "mais" -> !naHora && t.getOrNull(i + 1) == "tarde"
     "semana", "mes" -> t.getOrNull(i + 1) == "que" && t.getOrNull(i + 2) == "vem"
     else -> ehDiaMarcado(t, i)
 }
@@ -23,20 +23,24 @@ private fun ehDepois(t: List<String>, i: Int): Boolean = when (t[i]) {
  * Quer pagar depois: fiado, na conta, no fim do mês, "pago sexta"? O cadastro só diz as formas de pagar, e "Aceitamos dinheiro" para quem
  * perguntou do fiado é um sim que ninguém deu. Quem sabe é a casa.
  */
-fun falaDePagarDepois(dito: String): Boolean = trechosDe(dito).let { trechos -> trechos.any { t ->
-    t.any { it == "fiado" || it == "fiada" } || naConta(t) || noFimDoMes(t) || trechos.none(::naEntrega) && t.indices.any { i -> t[i] in PAGA && t.getOrNull(i - 1) !in JA_PAGOU && pagaDepois(t, i) }
-} }
+fun falaDePagarDepois(dito: String): Boolean {
+    val trechos = trechosDe(dito)
+    val naHora = trechos.any(::naEntrega)
+    return trechos.any { t ->
+        t.any { it == "fiado" || it == "fiada" } || naConta(t) || noFimDoMes(t) || t.indices.any { i -> t[i] in PAGA && t.getOrNull(i - 1) !in JA_PAGOU && pagaDepois(t, i, naHora) }
+    }
+}
 
-/** "Pagar depois, na entrega", "quando o motoboy chegar", "agora ou depois?": é pagar na hora, como sempre. */
+/** "Pagar depois, na entrega", "quando o motoboy chegar", "agora ou depois?": é pagar na hora. Com dia dito não: "sexta, quando eu receber" é o salário. */
 private fun naEntrega(t: List<String>): Boolean = ("agora" in t && "ou" in t) || t.indices.any { i ->
     (t[i] == "na" && t.getOrNull(i + 1) == "entrega") ||
         (t[i] == "quando" && (i + 1..i + LONGE).any { n -> t.getOrNull(n).orEmpty().let { it.startsWith("cheg") || it.startsWith("receb") || it.startsWith("entreg") } })
 }
 
-private fun pagaDepois(t: List<String>, i: Int): Boolean {
-    val adiante = (i + 1..minOf(i + 1 + LONGE, t.lastIndex)).firstOrNull { ehDepois(t, it) }
+private fun pagaDepois(t: List<String>, i: Int, naHora: Boolean): Boolean {
+    val adiante = (i + 1..minOf(i + 1 + LONGE, t.lastIndex)).firstOrNull { ehDepois(t, it, naHora) }
     if (adiante != null && (i + 1 until adiante).none { t[it] == "e" || ehEntregar(t[it]) }) return true
-    val atras = (i - 1 downTo maxOf(i - 1 - LONGE, 0)).firstOrNull { ehDepois(t, it) } ?: return false
+    val atras = (i - 1 downTo maxOf(i - 1 - LONGE, 0)).firstOrNull { ehDepois(t, it, naHora) } ?: return false
     // De "dia 5" e "mais tarde", a segunda palavra ainda é do dia.
     val fim = when (t[atras]) { "dia", "mais" -> atras + 2; "semana", "mes" -> atras + 3; else -> atras + 1 }
     return (fim until i).all { t[it] in ENTRE_O_DIA_E_PAGAR }
