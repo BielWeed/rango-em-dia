@@ -31,7 +31,10 @@ private const val PEDIU_POR = "|por:"
 
 /**
  * As linhas que dizem por qual conversa um cliente pediu APAGAR. "Apagar tudo do aparelho" as conserva junto com as lápides, pelo mesmo
- * motivo: sem elas, uma cópia antiga restaurada depois apagaria pedido de outra pessoa. Só um id, uma conversa e uma hora; não são dado da casa.
+ * motivo: sem elas, uma cópia antiga restaurada depois apagaria pedido de outra pessoa.
+ *
+ * São dado pessoal disfarçado, guardado de propósito: o id da conversa é um embaralhamento sem segredo do identificador do WhatsApp, e
+ * quem tem o identificador refaz o mesmo id. Ficam só ele, o id do cadastro e a hora, para a cópia antiga não trazer de volta quem apagou.
  */
 internal const val PEDIU_APAGAR_SQL = "(substr(id, 1, 7) = 'erased:' AND instr(id, '|por:') > 0)"
 private val PEDIU = Regex("erased:(.+):\\d+\\|por:(.+)")
