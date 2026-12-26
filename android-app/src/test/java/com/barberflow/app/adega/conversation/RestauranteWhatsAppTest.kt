@@ -2418,8 +2418,8 @@ class RestauranteWhatsAppTest {
         seedCasaDaPraca()
         reachSummary(); assertEquals(SendResult.Sent, say("1"))
         suspend fun fotoE(fala: String, tipo: MediaKind) { avisos.clear(); now += 60_000L; processor().process(batch(event("📷 Foto", time = now - 300L, mediaKind = MediaKind.IMAGE), event(fala, time = now, mediaKind = tipo))) }
-        for ((fala, tipo) in listOf("📄 alergia.pdf" to MediaKind.DOCUMENT, "📄 comprovante.pdf" to MediaKind.DOCUMENT, "🎥 tira a cebola, por favor" to MediaKind.OTHER)) { fotoE(fala, tipo); assertFalse(fala, isWaitingForStoreNow(db, chat)) }
-        for ((fala, tipo) in listOf("📄 sou alérgica a camarão" to MediaKind.DOCUMENT, "🎥 minha filha comeu e passou mal" to MediaKind.OTHER)) {
+        for ((fala, tipo) in listOf("📄 alergia.pdf" to MediaKind.DOCUMENT, "📄 comprovante pix.pdf" to MediaKind.DOCUMENT, "application/pdf" to MediaKind.DOCUMENT, "🎥 tira a cebola, por favor" to MediaKind.OTHER)) { fotoE(fala, tipo); assertFalse(fala, isWaitingForStoreNow(db, chat)) }
+        for ((fala, tipo) in listOf("📄 sou alérgica a camarão" to MediaKind.DOCUMENT, "📄 tenho alergia, veja laudo.pdf" to MediaKind.DOCUMENT, "🎥 minha filha comeu e passou mal" to MediaKind.OTHER)) {
             fotoE(fala, tipo); assertTrue(fala, isWaitingForStoreNow(db, chat)); assertTrue(fala, avisos.any { it is OwnerNotice.StoreRequested })
             assertEquals(SendResult.Sent, say("0"))
         }
@@ -2431,7 +2431,7 @@ class RestauranteWhatsAppTest {
         seedCasaDaPraca()
         reachCart(); assertEquals(SendResult.Sent, say("falar com a casa"))
         say("📄 cardapio sem gluten.pdf", mediaKind = MediaKind.DOCUMENT); assertEquals("", pedido().observacao)
-        say("📄 sou alérgica a camarão", mediaKind = MediaKind.DOCUMENT); val anotada = pedido().observacao; assertTrue(anotada, "camarão" in anotada)
+        say("📄 sou alérgica a camarão, veja laudo.pdf", mediaKind = MediaKind.DOCUMENT); val anotada = pedido().observacao; assertEquals("sou alérgica a camarão, veja laudo.pdf", anotada)
         say("📄 segue o comprovante", mediaKind = MediaKind.DOCUMENT); say("🎥 Vídeo", mediaKind = MediaKind.OTHER); assertEquals(anotada, pedido().observacao)
     }
 

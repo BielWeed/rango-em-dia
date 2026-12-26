@@ -2956,6 +2956,7 @@ class ConversaDoRestauranteTest {
         val alergias = listOf(
             MediaKind.DOCUMENT to "📄 sou alérgica a camarão", MediaKind.DOCUMENT to "sou alérgica a camarão", MediaKind.DOCUMENT to "📄 laudo.pdf\nsou alérgica a camarão",
             MediaKind.OTHER to "🎥 sou alérgica a camarão", MediaKind.OTHER to "📹 sou alérgica a camarão", MediaKind.OTHER to "sou alérgica a camarão",
+            MediaKind.DOCUMENT to "📄 sou alérgica a camarão, veja laudo.pdf", MediaKind.OTHER to "🎥 sou alérgica a camarão video.mp4",
         )
         for ((tipo, texto) in alergias) {
             val p = naEntrega().manda(tipo, texto); chamouACasa(texto, p); assertTrue("$texto: ${p.fala}", TextosDaCasa.ALERGIA in p.fala.orEmpty())
@@ -2964,17 +2965,24 @@ class ConversaDoRestauranteTest {
         for (tipo in listOf(MediaKind.DOCUMENT, MediaKind.OTHER)) {
             val p = Papo("12:00").manda(tipo, "minha filha comeu e vomitou"); assertEquals(TextosDaCasa.PASSOU_MAL, p.fala); chamouACasa("$tipo", p)
         }
+        // Do nome do arquivo sai só a palavra colada na extensão: perder uma alergia é pior do que chamar a casa à toa.
+        for (texto in listOf("tenho alergia, veja laudo.pdf", "tenho alergia,laudo.pdf", "minha filha tem alergia a leite exame.pdf", "laudo.pdf tenho alergia")) chamouACasa(texto, Papo("12:00").manda(MediaKind.DOCUMENT, "📄 $texto"))
+        // Decisão, e não acaso: um nome de arquivo com espaços que fala de alergia chama a casa.
+        chamouACasa("nome com espaços", Papo("12:00").manda(MediaKind.DOCUMENT, "📄 Laudo de alergia da Bia.pdf"))
+        val videoDeQuemPassouMal = Papo("12:00").manda(MediaKind.OTHER, "🎥 minha filha passou mal, olha o video.mp4"); assertEquals(TextosDaCasa.PASSOU_MAL, videoDeQuemPassouMal.fala); chamouACasa("vídeo", videoDeQuemPassouMal)
+        // A palavra só sai da leitura: no papel da cozinha vai a legenda inteira.
+        for (texto in listOf("Laudo de alergia da Bia.pdf", "sou alérgica a camarão, veja laudo.pdf", "tenho alergia a leite.pdf")) assertEquals(texto, naEntrega().manda(MediaKind.DOCUMENT, "📄 $texto").s.pedido.observacao)
         // O resto fica como se a legenda não existisse.
         fun noPix() = depoisDoPedido().apply { abertos = abertos.map { it.copy(paymentMethod = PaymentMethod.PIX) } }
         val semSaude = listOf(
-            MediaKind.DOCUMENT to listOf("📄 alergia.pdf", "alergia.pdf", "📄 cardapio sem gluten.pdf", "📄 LAUDO ALERGIA.PDF", "📄 comprovante.pdf", "application/pdf", "📄 tira a cebola", "📄 quero cancelar", "📄 a chave tá dando erro"),
+            MediaKind.DOCUMENT to listOf("📄 alergia.pdf", "alergia.pdf", "📄 cardapio sem gluten.pdf", "📄 LAUDO ALERGIA.PDF", "📄 comprovante.pdf", "📄 comprovante pix.pdf", "📄 laudo.pdf", "📄 laudo alergia.pdf", "IMG-2026.jpg", "application/pdf", "📄 tira a cebola", "📄 quero cancelar", "📄 a chave tá dando erro"),
             MediaKind.OTHER to listOf("🎥 Vídeo", "🎥", "video/mp4", "GIF", "🎥 alergia.mp4", "🎥 tira a cebola", "🎥 veio errado", "👤 Bia Alérgica", "📊 Quem tem alergia a camarão?"),
         )
         for ((tipo, textos) in semSaude) for (texto in textos) for ((onde, papo) in listOf<Pair<String, () -> Papo>>("começo" to { Papo("12:00") }, "montando" to { naEntrega() }, "com Pix" to { noPix() })) {
             val com = papo().manda(tipo, texto); val sem = papo().manda(tipo)
             assertEquals("$onde $texto", listOf(sem.fala, sem.s.step, sem.d.effects, sem.s.pedido.observacao), listOf(com.fala, com.s.step, com.d.effects, com.s.pedido.observacao))
         }
-        assertEquals("o PDF continua sendo o comprovante", listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)), noPix().manda(MediaKind.DOCUMENT, "📄 comprovante.pdf").d.effects)
+        for (pdf in listOf("📄 comprovante.pdf", "📄 comprovante pix.pdf", "")) assertEquals("o PDF continua sendo o comprovante: $pdf", listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)), noPix().manda(MediaKind.DOCUMENT, pdf).d.effects)
         assertEquals(listOf(AttentionReason.PIX_RECEIPT, AttentionReason.HUMAN).map { OrderEffect.MarkAttention(it) }, noPix().manda(MediaKind.DOCUMENT, "📄 segue o pix, sou alérgica a camarão").d.effects)
         chamouACasa("vídeo nunca é comprovante", noPix().manda(MediaKind.OTHER, "🎥 sou alérgica a camarão"))
     }

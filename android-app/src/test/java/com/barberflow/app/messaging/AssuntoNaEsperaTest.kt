@@ -371,7 +371,8 @@ class AssuntoNaEsperaTest : OwnerNoticeHarness() {
         entregueEsperando(60)
         for (tipo in listOf(MediaKind.DOCUMENT, MediaKind.OTHER)) {
             assertEquals(listOf(AssuntoGrave.ALERGIA), assuntos("sou alérgica a camarão, quero cancelar", tipo)); assertEquals(listOf(AssuntoGrave.PASSOU_MAL), assuntos("minha filha passou mal", tipo))
-            for (fala in listOf("alergia.pdf", "cardapio sem gluten.pdf", "comprovante.pdf", "quero cancelar", "veio tudo errado", "devolve meu dinheiro", "a sacola rasgou no caminho", "Vídeo", "")) assertEquals("$tipo $fala", emptyList<AssuntoGrave>(), assuntos(fala, tipo))
+            assertEquals(listOf(AssuntoGrave.ALERGIA), assuntos("tenho alergia, veja laudo.pdf", tipo)); assertEquals(listOf(AssuntoGrave.PASSOU_MAL), assuntos("minha filha passou mal, olha o video.mp4", tipo))
+            for (fala in listOf("alergia.pdf", "LAUDO ALERGIA.PDF", "laudo alergia.pdf", "cardapio sem gluten.pdf", "comprovante pix.pdf", "quero cancelar", "veio tudo errado", "devolve meu dinheiro", "a sacola rasgou no caminho", "Vídeo", "")) assertEquals("$tipo $fala", emptyList<AssuntoGrave>(), assuntos(fala, tipo))
         }
         assertEquals(emptyList<AssuntoGrave>(), assuntos("📊 Quem tem alergia a camarão?", MediaKind.OTHER)); assertEquals(emptyList<AssuntoGrave>(), assuntos("sou alérgica a camarão", MediaKind.STICKER))
         diz("🎥 sou alérgica a camarão", depois = 4 * min, tipo = MediaKind.OTHER); assertTrue(titulos().toString(), "Lucas Teste falou de alergia" in titulos())

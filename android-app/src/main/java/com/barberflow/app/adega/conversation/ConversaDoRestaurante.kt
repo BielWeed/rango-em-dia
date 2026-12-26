@@ -191,9 +191,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // A chave do pedido gravado nunca segue adiante: com ela, o próximo pedido seria tomado por repetição deste e se perderia.
         val aoChegar = if (aberta.step == OrderStep.COMPLETE) aberta.copy(orderKey = novaChave(), pedido = Pedido(temLocalizacao = aberta.pedido.temLocalizacao)) else aberta
         // A legenda é texto do cliente: a alergia escrita nela vale como a escrita na conversa.
-        val legenda = legendaDeSaude(input.text, input.mediaKind)
-        if (legenda != null) {
-            val daLegenda = normalizeCommand(legenda)
+        val lida = legendaDeSaude(input.text, input.mediaKind)
+        if (lida != null) {
+            val legenda = semMarcaDeFoto(input.text)
+            val daLegenda = normalizeCommand(lida)
             // Alergia primeiro porque é ela que grava. Quem já passa mal lê do SAMU nos dois caminhos ([falaDeSaude]).
             val deAlergia = falaDeAlergia(daLegenda, loja.casa.cardapio)
             if (deAlergia || adoeceu(daLegenda, loja.casa.cardapio)) {
@@ -2279,11 +2280,12 @@ private const val TROCO_NAO_ANOTADO = "O troco não ficou anotado: confira antes
 /** A notificação traz a legenda com o ícone de foto na frente. */
 internal fun semMarcaDeFoto(texto: String): String = texto.trim().trimStart { !it.isLetterOrDigit() }
 
-private val NOME_DE_ARQUIVO = Regex(".*\\.(pdf|docx?|xlsx?|pptx?|odt|rtf|txt|csv|html?|xml|zip|rar|jpe?g|png|webp|heic|gif|mp4|mov|3gp|avi|mkv|webm)\\b", RegexOption.IGNORE_CASE)
+private val NOME_DE_ARQUIVO = Regex("[^\\s,;:]+\\.(pdf|docx?|xlsx?|pptx?|odt|rtf|txt|csv|html?|xml|zip|rar|jpe?g|png|webp|heic|gif|mp4|mov|3gp|avi|mkv|webm)\\b", RegexOption.IGNORE_CASE)
 
 /**
- * A legenda em que se procura saúde: a da foto, a do documento e a do vídeo. No documento e no vídeo nada além da saúde é lido. Nome de arquivo
- * não é fala ("alergia.pdf"), e enquete e contato, que chegam no mesmo tipo do vídeo, não têm legenda.
+ * O que se lê da legenda para saber se ela fala de saúde: a da foto, a do documento e a do vídeo. No documento e no vídeo nada além da saúde é
+ * lido. Do nome do arquivo sai só a palavra colada na extensão ("alergia.pdf"): em "tenho alergia, veja laudo.pdf" o resto é fala. Serve só para
+ * decidir: no papel vai a legenda inteira ([semMarcaDeFoto]). Enquete e contato, que chegam no mesmo tipo do vídeo, não têm legenda.
  */
 internal fun legendaDeSaude(texto: String, tipo: MediaKind): String? = when (tipo) {
     MediaKind.IMAGE_WITH_CAPTION -> semMarcaDeFoto(texto)

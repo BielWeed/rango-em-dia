@@ -335,13 +335,14 @@ class OrderTurnRunner(
      * ([alergiaNoPedido]). Não responde, não muda o passo, não conta erro e não estica o prazo do carrinho.
      */
     internal suspend fun anotaSemResponder(conversationId: String, clientId: String, texto: String, mediaKind: MediaKind, now: Long, timeoutMinutes: Int) {
-        val escrito = if (mediaKind == MediaKind.TEXT) texto.trim() else legendaDeSaude(texto, mediaKind) ?: return
+        val lido = if (mediaKind == MediaKind.TEXT) texto else legendaDeSaude(texto, mediaKind) ?: return
+        val escrito = if (mediaKind == MediaKind.TEXT) texto.trim() else semMarcaDeFoto(texto)
         // Documento e vídeo só entram pela saúde: "segue o comprovante" não completa a alergia de antes.
         val soSaude = mediaKind != MediaKind.TEXT && mediaKind != MediaKind.IMAGE_WITH_CAPTION
         val stored = sessions.load(conversationId) ?: return
         if (stored.clientId != clientId || now - stored.updatedAt > timeoutMinutes.toLong() * 60_000L) return
         // Sem o cardápio a conta é mais larga: só serve para não carregar a casa a cada "ok".
-        if ((stored.state.alergiaEm == null || soSaude) && !falaDeAlergia(normalizeCommand(escrito))) return
+        if ((stored.state.alergiaEm == null || soSaude) && !falaDeAlergia(normalizeCommand(lido))) return
         val loja = restaurante?.loja(clientId, now) ?: return
         val semPedidoNaCasa = OpenOrderPolicy.countingOpenOrders(orders.openOrdersForClient(clientId), now).isEmpty()
         val dita = alergiaNoPedido(stored.state, escrito, loja, semPedidoNaCasa)?.first
