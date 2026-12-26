@@ -1068,6 +1068,11 @@ class ConversaDoRestauranteTest {
         }
         assertEquals("sumiram ${sumiram.size}, só avisadas: $semPapel", "", sumiram.joinToString("\n"))
     }
+    @Test fun barrigaRoncandoNaoLeO192EBarrigaRuimLe() {
+        for (fala in listOf("minha barriga já tá roncando de novo", "meu estômago agradece essa delícia")) for (p in listOf(entregueHa(60), depoisDoPedido())) tenta { assertFalse("$fala | ${p.diz(fala).fala}", "192" in p.fala.orEmpty()) }
+        for (fala in listOf("a comida tava ótima mas minha barriga virou", "tô com fome mas minha barriga tá estranha")) tenta { assertTrue(fala, "192" in entregueHa(60).diz(fala).fala.orEmpty()) }
+        for (fala in listOf("tava uma delícia, mas minha barriga não gostou", "a comida é maravilhosa e minha barriga virou um nó")) tenta { assertEquals(fala, TextosDaCasa.PASSOU_MAL, entregueHa(60).diz(fala).fala) }
+    }
     @Test fun oRecadoGuardadoChegaACozinhaESoSaiQuandoDeve() {
         val fala = "minha avó só come coisa mole"
         val p = Papo("13:50").diz("oi", fala, "1", "1", "2", "1", "1", "pronto", "1", "1", "1", "Rua das Flores, 120", "1", "1")

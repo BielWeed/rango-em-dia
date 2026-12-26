@@ -187,6 +187,22 @@ fun passouMal(texto: String): Boolean {
 /** Basta a palavra do corpo: serve quando a casa já foi chamada, e o engano custa um toque ou uma linha a mais. */
 fun citaOCorpo(texto: String): Boolean = DERRUBA.replace(dito(texto), " ").let { grave(it) || LEVE.containsMatchIn(it) || CITA_O_ORGAO.containsMatchIn(it) }
 
+private const val FALA_BEM_DELA = "(?:ronc\\w*|vazi[oa]|chei[oa]|colad[oa]|agradec\\w*|feliz|content\\w*|satisfeit\\w*)"
+/** O elogio ou a fome colados à barriga: "minha barriga já tá roncando", "de barriga vazia". Entre os dois só cabe palavra que não diz nada. */
+private val BARRIGA_ELOGIADA = Regex("\\b$ORGAO (?:(?:esta|estou|estava|ja|aqui|ficou|muito|toda|todo|ate|hoje|agora|so|te|lhe|dele|dela|de novo) ){0,3}$FALA_BEM_DELA\\b|\\b$FALA_BEM_DELA (?:(?:a|o|de|minha|meu) )*$ORGAO\\b")
+/** Qualquer coisa que possa ser mal devolve o 192, mesmo no meio de um elogio. Na dúvida, ele sai. */
+private val PODE_SER_MAL = Regex(
+    "\\b(?:mas|porem|so que|nao|nem|nunca|nada|ninguem|sem|mal|pior\\w*|ruim|ruins|dor\\w*|doi|doe\\w*|estranh\\w*|esquisit\\w*|pesad\\w*|dur[oa]|trav\\w*|embrulh\\w*|revir\\w*|vir(?:ou|ando|ada)|remex\\w*|mexid\\w*|queim\\w*|ard\\w*|inch\\w*|estuf\\w*" +
+        "|gas|gases|sofr\\w*|reclam\\w*|banheiro|remedios?|medic\\w*|hospital|desde|depois|ontem|dias?|semanas?|noite toda|ate agora|preocup\\w*|socorro|ajuda|parou|para|parar|aguent\\w*|cuidado)\\b",
+)
+
+/** "Minha barriga tá roncando", "meu estômago agradece": cita o corpo só com fome ou elogio colado nele, e nada na frase parece mal. */
+fun barrigaDeQuemGostou(texto: String): Boolean {
+    val limpo = DERRUBA.replace(dito(texto), " ")
+    return !grave(limpo) && !LEVE.containsMatchIn(limpo) && !PODE_SER_MAL.containsMatchIn(limpo) && CITA_O_ORGAO.containsMatchIn(limpo) &&
+        !CITA_O_ORGAO.containsMatchIn(BARRIGA_ELOGIADA.replace(limpo, " "))
+}
+
 /** A mesma pergunta de [passouMal] para quem já espera a casa. */
 fun passouMalNaEspera(texto: String): Boolean = citaOCorpo(texto) || LUGAR.containsMatchIn(DERRUBA.replace(dito(texto), " "))
 

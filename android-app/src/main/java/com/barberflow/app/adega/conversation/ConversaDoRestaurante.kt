@@ -107,6 +107,7 @@ import com.barberflow.app.cardapio.repartePagamento
 import com.barberflow.app.cardapio.textoRecebido
 import com.barberflow.app.cardapio.PALAVRAS_DE_LIGACAO
 import com.barberflow.app.cardapio.citaComida
+import com.barberflow.app.cardapio.barrigaDeQuemGostou
 import com.barberflow.app.cardapio.citaOCorpo
 import com.barberflow.app.cardapio.esperaPronto
 import com.barberflow.app.cardapio.comoMarmita
@@ -156,7 +157,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      */
     private fun comOSamu(d: OrderDecision.Reply, input: OrderInput): OrderDecision.Reply {
         val texto = d.reply as? OrderReply.Texto ?: return d
-        if (d.next.step != OrderStep.HANDOFF || input.mediaKind != MediaKind.TEXT || !citaOCorpo(input.text) || contaOCostume(input.text)) return d
+        if (d.next.step != OrderStep.HANDOFF || input.mediaKind != MediaKind.TEXT || !citaOCorpo(input.text) || contaOCostume(input.text) || barrigaDeQuemGostou(input.text)) return d
         val corpo = when {
             texto.corpo == TextosDaCasa.PESSOA || texto.corpo.startsWith(TextosDaCasa.recado(null).substringBefore('.')) -> TextosDaCasa.PASSOU_MAL
             else -> texto.corpo.replace(TextosDaCasa.PESSOA.removePrefix("Certo! "), TextosDaCasa.PASSOU_MAL)
