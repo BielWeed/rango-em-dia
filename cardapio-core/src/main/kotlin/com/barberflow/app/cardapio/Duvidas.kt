@@ -161,6 +161,20 @@ private val JEITO_DE_ENTREGAR = Regex(
 private const val QUERO_RECLAMAR = "\\b(quero|queria|preciso|gostaria de)( \\w+){0,2} reclam(ar|acao|acoes)\\b"
 private val QUERO_FALAR_COM_GENTE = Regex("$QUERO_FALAR_COM((o|a|uma?|algum|alguma) )?(alguem|pessoa|gente|humano|atendentes?|$QUEM_ATENDE)\\b|$QUERO_RECLAMAR")
 
+private const val GENTIL = "(?:por favor|por gentileza|pf|pfv|pfvr|moc[ao]|gente|pessoal|amig[ao]|oi|ola|opa|bom dia|boa tarde|boa noite|obrigad[oa]|urgente|rapido|rapidinho|logo|agora|hoje)"
+private const val DAQUI = "(?:ai|aqui|(?:d[aeo]|n[ao]) (?:loja|casa|restaurante|lugar|ai|cozinha))"
+private const val ESTA_AI = "(?:ta|esta|estao|tao|se encontra|se encontram)(?: (?:$DAQUI|por ai|disponivel|livre|online))?"
+private const val CARGO = "(?:gerentes?|don[oa]s?|responsave(?:l|is)|vendedor(?:es|a)?|funcionari[oa]s?|proprietari[oa]s?|encarregad[oa]|chefe|patrao|patroa|cozinheir[oa])"
+/**
+ * Quem atende e mais nada, com gentileza ou perguntando se está: "o gerente, por favor", "o dono tá aí?". Uma palavra a mais ("o dono é meu amigo") já é
+ * outra coisa, e "dona" sem artigo pode ser o nome de alguém.
+ */
+private val SO_QUEM_ATENDE = Regex(
+    "\\W*(?:$GENTIL\\W+)*(?:o|a|os|as|algum|alguma|seu) $CARGO(?:\\W+$DAQUI)?(?:\\W+$ESTA_AI)?(?:\\W+$GENTIL)*\\W*" +
+        // Sem o artigo, "boa noite, gerente" pode só cumprimentar.
+        "|\\W*(?:gerente|responsavel|alguem)(?:\\W+$DAQUI)?\\W*|\\W*(?:$GENTIL\\W+)*(?:$CARGO|alguem)(?:\\W+$DAQUI)?\\W+(?:$ESTA_AI|por favor|por gentileza|pf|pfv)(?:\\W+$GENTIL)*\\W*",
+)
+
 /** "Socorro", "me acode", "ajuda urgente". "Maria do Socorro", a rua e o pronto-socorro não. */
 private val SOCORRO = Regex(
     "(?<!\\b(?:pronto|do|da|de|dona|a|o|e|sou|maria|rua|av|avenida|travessa|praca|beco|vila|bairro|santa|senhora|nome|residencial|condominio|edificio)[ -])\\bsocorr+o+\\b" +
@@ -175,7 +189,7 @@ private val SOCORRO_DE_BRINCADEIRA = Regex(
 fun pedeSocorro(dito: String): Boolean = SOCORRO.containsMatchIn(dito) && !SOCORRO_DE_BRINCADEIRA.containsMatchIn(dito)
 
 /** Ele quer uma pessoa, em qualquer passo do pedido. Com número na frase pode ser endereço ou telefone, e segue o passo. [dito] sem acento. */
-fun pedeGente(dito: String): Boolean = dito.none { it.isDigit() } && (PEDE_GENTE.containsMatchIn(dito) || CHAMA_ATENCAO.containsMatchIn(dito) || meLiga(dito) || pedeSocorro(dito)) &&
+fun pedeGente(dito: String): Boolean = dito.none { it.isDigit() } && (PEDE_GENTE.containsMatchIn(dito) || CHAMA_ATENCAO.containsMatchIn(dito) || SO_QUEM_ATENDE.matches(dito) || meLiga(dito) || pedeSocorro(dito)) &&
     (querFalarComGente(dito) || pedeSocorro(dito) || !(DA_ENTREGA.containsMatchIn(dito) || JEITO_DE_ENTREGAR.containsMatchIn(dito) || seAcontecerMeLiga(dito)))
 
 /** "Quero falar com o dono, o motoboy foi grosso", "quero reclamar do entregador": vale mesmo citando a entrega ou um lugar. [dito] sem acento. */

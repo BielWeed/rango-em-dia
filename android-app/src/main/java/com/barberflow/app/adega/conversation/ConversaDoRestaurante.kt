@@ -48,6 +48,7 @@ import com.barberflow.app.cardapio.falaDePromocao
 import com.barberflow.app.cardapio.fraseLimpa
 import com.barberflow.app.cardapio.pedidosEspeciais
 import com.barberflow.app.cardapio.falaDeRestricao
+import com.barberflow.app.cardapio.pedeCuidado
 import com.barberflow.app.cardapio.horarioDaCasa
 import com.barberflow.app.cardapio.menuEmPalavras
 import com.barberflow.app.cardapio.daUmLugar
@@ -1304,7 +1305,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      * falar com alguém" chega aqui só na observação, e lê do SAMU como em qualquer passo.
      */
     private fun chamaGente(s: OrderConversationState, escrito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
-        if (!naObservacao(s)) return pessoa(s, TextosDaCasa.PESSOA)
+        // Montando, a restrição dita junto ("chama o gerente, tenho crohn") também vai ao papel.
+        if (!naObservacao(s) && !(s.step == OrderStep.PEDIDO && pedeCuidado(normalizeCommand(escrito)))) return pessoa(s, TextosDaCasa.PESSOA)
         val fala = if (adoeceu(normalizeCommand(escrito), loja.casa.cardapio)) falaDeSaude(escrito, loja) else TextosDaCasa.PESSOA
         return if (falaDoPixDeOutro(escrito, ctx)) pessoaSemAnotar(s, escrito, fala).comOPixDoOutro(escrito, ctx) else passouMalNaObservacao(s, escrito, loja, fala)
     }
