@@ -117,9 +117,9 @@ object OperationalNotificationParser {
         "\uD83D\uDC7E gif", // 👾 GIF
     )
 
-    private val REACTION_MEDIA_PT = "(?:(?:uma?|sua|seu)\\s+)?(?:foto|imagem|v[ií]deo|mensagem\\s+de\\s+voz|[aá]udio|figurinha|sticker|gif|documento|arquivo|localiza[cç][aã]o|contato|enquete)"
-    private val REACTION_MEDIA_EN = "(?:(?:an?|your|the)\\s+)?(?:photo|image|video|voice\\s+message|audio|sticker|gif|document|file|location|contact|poll)"
-    private val REACTION_MEDIA_ES = "(?:(?:una?|tu)\\s+)?(?:foto|imagen|v[ií]deo|mensaje\\s+de\\s+voz|audio|sticker|gif|documento|archivo|ubicaci[oó]n|contacto|encuesta)"
+    private val REACTION_MEDIA_PT = "(?:(?:uma?|sua|seu)\\s+)?(?:foto|imagem|v[ií]deo|mensagem\\s+de\\s+voz|[aá]udio|figurinha|sticker|gif|documento|arquivo|localiza[cç][aã]o(?:\\s+em\\s+tempo\\s+real)?|contato|enquete|mensagem)"
+    private val REACTION_MEDIA_EN = "(?:(?:an?|your|the)\\s+)?(?:photo|image|video|voice\\s+message|audio|sticker|gif|document|file|(?:live\\s+)?location|contact|poll|message)"
+    private val REACTION_MEDIA_ES = "(?:(?:una?|tu)\\s+)?(?:foto|imagen|v[ií]deo|mensaje\\s+de\\s+voz|audio|sticker|gif|documento|archivo|ubicaci[oó]n(?:\\s+en\\s+tiempo\\s+real)?|contacto|encuesta|mensaje)"
 
     // Reação a texto (com ":" ou aspas) ou a mídia; o token capturado ainda passa em isReactionEmoji.
     private val REACTION_PATTERN = Regex(

@@ -856,6 +856,17 @@ class OperationalNotificationParserTest {
             "Reacted 👍 to a photo",
             "Reacciono con 👍 a una foto",
             "Reaccionó con 😂 a un video",
+            "Reagiu com 👍 à sua mensagem",
+            "Reagiu com 👍 a sua mensagem",
+            "Reagiu com 🙏 a uma mensagem",
+            "Reagiu com 👍 à sua mensagem de voz",
+            "Reagiu com 👍 à sua mensagem: \"Pedido confirmado\"",
+            "Reagiu com ❤️ à sua localização em tempo real",
+            "Reacted 👍 to your message",
+            "Reacted 👍 to your live location",
+            "Reaccionó con 👍 a tu mensaje",
+            "Reaccionó con 👍 a tu mensaje de voz",
+            "Reaccionó con 👍 a tu ubicación en tiempo real",
         )
         mediaReactions.forEachIndexed { idx, text ->
             val event = requireBatch(notification(listOf(message(text, 7000L + idx)))).events.single()
@@ -870,6 +881,12 @@ class OperationalNotificationParserTest {
             "Reagiu com alergia à sua foto",
             "Reagiu com 2 a uma foto",
             "Reagiu com 👍 a minha filha",
+            "Reagiu com camarão a sua mensagem",
+            "Reagiu com 2 a sua mensagem",
+            "Reagiu com alergia a uma localização em tempo real",
+            "Reagiu com 👍 a sua mensagem de ontem",
+            "Reacted badly to your message",
+            "Reacciono con alergia a tu mensaje",
         )
         allergyAndNonEmojiTexts.forEachIndexed { idx, text ->
             val event = requireBatch(notification(listOf(message(text, 7100L + idx)))).events.single()
