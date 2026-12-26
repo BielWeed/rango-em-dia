@@ -349,7 +349,7 @@ private val EM_VOLTA_DO_PAGAMENTO = Regex(
         "a gente (?:ja )?(?:pagou|fez|mandou|transferiu|depositou))(?!\\w)",
 )
 private val DE_QUEM_PAGOU = palavras(
-    "oi oie ola opa moca moco amigo amiga pessoal gente obg valeu vlw ok certo pronto olha viu ta esta ja agora eu e o a de do da no pelo via meu tudo " +
+    "oi oie ola opa moca moco amigo amiga pessoal gente obg valeu vlw ok certo pronto prontinho olha viu ta esta ja agora eu e o a de do da no pelo via meu tudo " +
         "paguei pagamos pago paga pagar transferi transferimos transferir depositei depositamos depositar acabei acabamos terminei consegui conseguimos " +
         "fiz fizemos fazer feito feita mandei mandamos mandar mandado mandada enviei enviamos enviar enviado enviada passei efetuei efetuado realizei realizado concluido finalizado foi segue " +
         "pix pagamento transferencia transf deposito ted comprovante comprovantes valor pedido",

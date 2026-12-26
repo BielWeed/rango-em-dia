@@ -98,6 +98,9 @@ object TextosDaCasa {
     /** [numero] `null`: há mais de um aberto, e não se sabe de qual ele fala. */
     fun recado(numero: Int?) = "Avisei a casa para ler sua mensagem${numero?.let { " sobre o pedido #$it" }.orEmpty()}.\n\nPara fazer outro pedido, mande 0."
 
+    /** A mensagem que o robô não reconheceu e não tem marca de recado: ninguém parou para ler, e ele sabe como chamar. A conversa segue. */
+    const val DEIXEI = "Deixei sua mensagem para a casa ler. Se precisa de resposta, mande *falar com a casa*."
+
     /** A conversa segue: o recado veio junto da compra. [numero] como em [recado]. */
     fun avisei(numero: Int?) = if (numero == null) "Avisei a casa para ler sua mensagem." else "Avisei a casa sobre o pedido #$numero."
 

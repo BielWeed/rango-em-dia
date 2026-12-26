@@ -231,6 +231,8 @@ class OrderConversationCoordinator(
             null
         }
 
+        val leuQueDeixei = runner.atendeRestaurante && turn.mediaKind == MediaKind.TEXT && leuQueDeixei(turn.conversationId, minOf(turn.chegouEm ?: turn.now, turn.now))
+
         // Mensagem apagada ou reação não responde nem cancela um prompt pendente.
         if (turn.mediaKind == MediaKind.DELETED || turn.mediaKind == MediaKind.REACTION) {
             return@withTransaction InboundTurnResult(
@@ -247,7 +249,7 @@ class OrderConversationCoordinator(
         if (pendingPrompt != null && stored != null &&
             pendingPrompt.deduplicationKey.startsWith(pendingPrompt.id + PIX_RECEIPT_MARKER) &&
             (turn.now - stored.updatedAt) in 0L..PIX_RECEIPT_SWALLOW_WINDOW_MS &&
-            !cutsThroughPixReceiptGuard(turn, stored.state) &&
+            !cutsThroughPixReceiptGuard(turn, stored.state, leuQueDeixei) &&
             pixReceiptOrderStillOpen(pendingPrompt.deduplicationKey.substringAfter(PIX_RECEIPT_MARKER))
         ) {
             // A foto do Pix e logo a localização: a resposta é a do comprovante, mas o entregador precisa saber do pino.
@@ -262,6 +264,9 @@ class OrderConversationCoordinator(
             }
             // A foto do Pix e logo um áudio: o robô não ouve, e o cliente só lê a resposta da foto. A casa precisa saber que há o que ouvir.
             val paraOuvir = runner.atendeRestaurante && (turn.mediaKind == MediaKind.AUDIO || turn.mediaKind == MediaKind.OTHER)
+            // "Arrasou hein" logo depois da foto do Pix: ele lê a resposta da foto, e a casa ainda tem o que ler.
+            val naBandeja = turn.mediaKind == MediaKind.TEXT && !escolheNoMenu(parseMenuNumber(turn.body)) && !soFalaDoPagamento(normalizeCommand(turn.body)) &&
+                runner.paraACasaPeloPedido(turn.clientId, stored.state, turn.body, turn.now, leuQueDeixei) == ParaACasa.NA_BANDEJA
             if (paraOuvir) db.adegaCustomers().markAttention(turn.conversationId, AttentionReason.MEDIA.name, turn.now)
             return@withTransaction InboundTurnResult(
                 duplicate = false,
@@ -269,6 +274,7 @@ class OrderConversationCoordinator(
                 outboxId = pendingPrompt.id,
                 unrecognizedInput = false,
                 olharPor = AttentionReason.MEDIA.takeIf { paraOuvir },
+                naBandeja = naBandeja,
             )
         }
 
@@ -427,7 +433,7 @@ class OrderConversationCoordinator(
             // (3) Entrada de texto não efetiva para o passo atual (incluindo opções numéricas de
             // ASK_AGE_18 e REVIEW enquanto o prompt ainda não saiu): mantém o prompt pendente sem contar erro.
             // Lista refeita ainda na fila: número NÃO escolhe item (vem da tela velha), então também é engolido aqui.
-            if (!juntou && !temPixAberto && !isEffectiveInputForStep(turn, state, turn.body, normalized, !perguntaPresa, pendingPrompt)) {
+            if (!juntou && !temPixAberto && !isEffectiveInputForStep(turn, state, turn.body, normalized, !perguntaPresa, pendingPrompt, leuQueDeixei)) {
                 return@withTransaction InboundTurnResult(
                     duplicate = false,
                     reply = null,
@@ -491,13 +497,22 @@ class OrderConversationCoordinator(
             // Balão que completa o anterior não é outro erro: só repassa ultimoErro quando o erro contaria no anti-laço.
             ultimoErro = turn.ultimoErro && enderecoJunto == null && numerosJuntos == null,
             menuPorLer = menu != null && !menuLido(menu, chegouEm),
+            leuQueDeixei = leuQueDeixei,
         )
         // O menu que ele ainda vai ler, ou que chegou logo depois do "2", já é a resposta: dois menus seguidos parecem defeito. Hora de envio no
         // futuro é relógio corrigido: ali sai outro menu, para ele nunca ficar sem resposta.
         val ficaOMenu = saida.antesDoMenu && stored != null && menu != null &&
             (if (menu.id == pendingPrompt?.id) menu.id !in menusDoLote else menu.state == OUTBOX_STATE_SENT && menu.nextAttemptAt in (chegouEm + 1)..turn.now)
         // Nada mudou na conversa: o que estava para sair (a fila já foi cancelada) sai igual, e o convite do Pix e o aviso continuam valendo.
-        val outcome = if (ficaOMenu) saida.copy(reply = pendingPrompt?.body, state = stored!!.state, aviso = avisoPreso) else saida
+        // "Deixei sua mensagem" não é resposta ao que ele tinha perguntado: vai embaixo da que ainda não saiu, uma vez só. E o "obrigado" que vem
+        // logo atrás não a cala. A chave Pix continua sozinha na mensagem dela, para ele copiar.
+        val comDeixei = pendingPrompt?.body?.let { if (TextosDaCasa.DEIXEI in it || ' ' !in it || it.none(Char::isLetter)) it else "$it\n\n${TextosDaCasa.DEIXEI}" }
+            ?.takeIf { saida.naBandeja || (saida.reply == null && TextosDaCasa.DEIXEI in pendingPrompt?.body.orEmpty() && saida.step == stored?.state?.step) }
+        val outcome = when {
+            ficaOMenu -> saida.copy(reply = pendingPrompt?.body, state = stored!!.state, aviso = avisoPreso)
+            comDeixei != null -> saida.copy(reply = comDeixei, aviso = avisoPreso)
+            else -> saida
+        }
 
         // Quem vai falar com uma pessoa, ou acabou de apagar os dados, não precisa mais dele. E a chave vai sozinha, para ele copiar.
         // "Ainda não foi enviado, mande 1 de novo" só vai com o resumo: em outra tela o 1 é outra coisa.
@@ -642,6 +657,7 @@ class OrderConversationCoordinator(
             unrecognizedInput = reply != null && outcome.unrecognizedInput && enderecoJunto == null && numerosJuntos == null,
             humanRequested = outcome.humanRequested,
             olharPor = outcome.olharPor,
+            naBandeja = outcome.naBandeja,
             apagou = outcome.apagou,
             orderCreatedId = outcome.createdOrderId,
             contagem = somaDaContagem(stored?.state?.takeUnless { timedOut }, finalState, outcome.createdOrderId != null),
@@ -654,7 +670,7 @@ class OrderConversationCoordinator(
      * atalho do menu valendo) ou loja ("loja"/"atendente", ou "4" com o atalho valendo). Mídia nunca fura, nem com legenda
      * que pareça comando, a não ser por saúde e pelos recados da foto, abaixo; "0"/"menu", "1" e "2" também não. As mesmas funções da máquina, para as duas nunca divergirem.
      */
-    private suspend fun cutsThroughPixReceiptGuard(turn: InboundTurn, state: OrderConversationState): Boolean {
+    private suspend fun cutsThroughPixReceiptGuard(turn: InboundTurn, state: OrderConversationState, leuQueDeixei: Boolean): Boolean {
         val normalized = normalizeCommand(turn.body)
         // Comprovante e logo outra foto, "olha, veio sem o refrigerante": a legenda é um recado, e não mais um comprovante.
         // A foto do erro do banco e logo "a chave tá dando erro": é queixa, e quem pede a chave de novo também espera resposta.
@@ -664,7 +680,7 @@ class OrderConversationCoordinator(
         if (isApagarCommand(normalized) || (runner.atendeRestaurante && (passaNaFrente(turn, normalized) || querMexerNoPedido(normalized) || pedeAChavePix(normalized) || chaveComErro(normalized)))) return true
         val number = parseMenuNumber(turn.body)
         // "Apto 32" logo depois da foto do Pix: a casa precisa ler antes de o entregador sair. "Já paguei" é do próprio comprovante, e espera.
-        if (!escolheNoMenu(number) && !soFalaDoPagamento(normalized) && runner.chamaACasaPeloPedido(turn.clientId, state, turn.body, turn.now)) return true
+        if (!escolheNoMenu(number) && !soFalaDoPagamento(normalized) && runner.paraACasaPeloPedido(turn.clientId, state, turn.body, turn.now, leuQueDeixei) == ParaACasa.COM_SOM) return true
         val menuNumbers = (number == 3 || number == 4) &&
             runner.shortcutsActiveFor(turn.clientId, state, turn.now)
         return isStatusRequest(normalized, menuNumbers, turn.body) || isHumanRequest(normalized, menuNumbers, turn.body)
@@ -703,14 +719,17 @@ class OrderConversationCoordinator(
         normalized: String,
         rebuiltReached: Boolean,
         pendente: OutboxEntity,
+        leuQueDeixei: Boolean,
     ): Boolean {
         if (comandoGeral(turn, normalized, text)) return true
+        // "Deixei sua mensagem" não pergunta nada: o balão seguinte vale o que valeria sozinho.
+        if (runner.atendeRestaurante && TextosDaCasa.DEIXEI in pendente.body && !escolheNoMenu(parseMenuNumber(text))) return true
         // Cancelar o pedido e dizer que pagou nunca somem atrás da resposta ao balão anterior: valem o que valeriam sozinhos.
         if (runner.atendeRestaurante && (state.step == OrderStep.PEDIDO || state.step == OrderStep.MAIN_MENU) && (avisaQuePagou(normalized) || cancelaOPedido(normalized))) return true
         // Casa fechada ou em pausa: "boa noite" e logo "meu pedido veio errado" não pode sumir atrás do aviso. "Seus dados foram apagados"
         // também deixa o passo em START, e essa o cliente precisa ler.
         if (state.step == OrderStep.START && runner.atendeRestaurante) {
-            suspend fun eDaCasa() = !escolheNoMenu(parseMenuNumber(text)) && runner.chamaACasaPeloPedido(turn.clientId, state, text, turn.now)
+            suspend fun eDaCasa() = !escolheNoMenu(parseMenuNumber(text)) && runner.paraACasaPeloPedido(turn.clientId, state, text, turn.now, leuQueDeixei) != null
             if (state.closedNoticeOutboxId == pendente.id) return temAssunto(normalized) || ehRecado(normalized) || eDaCasa()
             return pendente.deduplicationKey.startsWith(pendente.id + PIX_RECEIPT_MARKER) && eDaCasa()
         }
@@ -740,7 +759,7 @@ class OrderConversationCoordinator(
             OrderStep.MAIN_MENU -> (choice != null && rebuiltReached && choice in 1..(if (runner.atendeRestaurante) TextosDaCasa.OPCOES_DO_MENU else 4)) ||
                 (runner.atendeRestaurante && (naoPodeSumir(normalized) || (temAssunto(normalized) && TextosDaCasa.soMenu(runner.semANoticia(turn.clientId, turn.conversationId, pendente.body, turn.now))) ||
                     // "Oi" e logo "o número é 120", com pedido na casa: é dela, seja qual for a resposta que ainda está na fila.
-                    (!escolheNoMenu(choice) && runner.chamaACasaPeloPedido(turn.clientId, state, text, turn.now))))
+                    (!escolheNoMenu(choice) && runner.paraACasaPeloPedido(turn.clientId, state, text, turn.now, leuQueDeixei) != null)))
             OrderStep.CATEGORY -> choice != null && state.menu.getOrNull(choice - 1) != null
             OrderStep.PRODUCT,
             OrderStep.VARIANT,
@@ -828,9 +847,15 @@ class OrderConversationCoordinator(
     private suspend fun ultimoMenu(conversationId: String): OutboxEntity? =
         db.dao().outboxForConversation(conversationId, OUTBOX_HISTORY_LIMIT).firstOrNull { TextosDaCasa.trazOMenu(it.body) }
 
+    /** Ele leu "Deixei sua mensagem" há menos de [INSISTE_MS]? Balão que já vinha a caminho não é insistência. */
+    private suspend fun leuQueDeixei(conversationId: String, chegouEm: Long): Boolean =
+        db.dao().outboxForConversation(conversationId, OUTBOX_HISTORY_LIMIT).any { TextosDaCasa.DEIXEI in it.body && menuLido(it, chegouEm) && chegouEm - saidaDe(it) <= INSISTE_MS }
+
+    private fun saidaDe(linha: OutboxEntity): Long = if (linha.state == OUTBOX_STATE_SENT) linha.nextAttemptAt else linha.createdAt
+
     /** A mesma folga das perguntas do pedido. Sem a hora do envio (pode ter chegado), conta a hora em que a mensagem foi escrita. */
     private fun menuLido(menu: OutboxEntity, chegouEm: Long): Boolean =
-        menu.mayHaveArrived() && chegouEm >= (if (menu.state == OUTBOX_STATE_SENT) menu.nextAttemptAt else menu.createdAt) + BALAO_ATRASADO_MS
+        menu.mayHaveArrived() && chegouEm >= saidaDe(menu) + BALAO_ATRASADO_MS
 
     /**
      * O último resumo saiu há [RESUMO_PARADO_MS] ou mais, na hora em que ele respondeu? Só conta o envio certo: sem ele, o resumo já é mandado
@@ -882,6 +907,9 @@ class OrderConversationCoordinator(
         internal const val BALAO_ATRASADO_MS: Long = 2_000L
         /** Meia hora: quem foi buscar a carteira e voltou ainda fecha com um toque só. */
         internal const val RESUMO_PARADO_MS: Long = 30 * 60_000L
+
+        /** Quem leu que a mensagem ficou para a casa e escreve de novo neste tempo está insistindo. */
+        internal const val INSISTE_MS: Long = 30 * 60_000L
         internal const val REPLY_ID_PREFIX: String = "reply:"
         internal const val CONFIRMATION_DEDUP_PREFIX: String = "confirm:"
         internal const val CONFIRMATION_ORDER_MARKER: String = "|o:"

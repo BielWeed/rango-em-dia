@@ -352,6 +352,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val cortesia = votos || (ehCortesia(dito, comSim = acabouDeConfirmar) && !soEmojiDeQueixa(dito))
         // Pronto para retirar, "obrigado, já tô aqui" é de quem está no balcão.
         val elogio = agradeceOuElogia(escrito, dito, loja.casa.cardapio) && !(prontoParaRetirar(ctx) != null && juntasDizemAlgo(dito))
+        val festa = '?' !in escrito && FESTA.matches(dito)
+        // "Já peguei" de quem ia buscar a casa precisa saber. Na entrega, é só a notícia de que chegou.
+        fun jaEstaComigo(pedidos: List<Order>) = JA_ESTA_COMIGO.matches(dito) && pedidos.all { it.recebimento == Recebimento.ENTREGA }
         return when {
             // "Estou aguardando" no prazo é cortesia. Passada a hora prometida, é cobrança: calar deixaria o cliente esperando sozinho.
             ((AGUARDA.containsMatchIn(dito) || SO_NADA.containsMatchIn(dito)) && emAndamento(ctx).any { atrasado(it, loja) }) || cobraComUmaPalavra(s, dito, ctx, loja) -> false
@@ -360,12 +363,13 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             respondeAoRecado(s, ctx) && soObrigado(dito) -> true
             // Depois da entrega (até 4 horas) e sem montar outro pedido: agradecimento e elogio curto não trazem o menu de volta. A lista aqui é
             // mais curta que a da cortesia: a casa pode ter marcado "Entregue" por engano, e "estou aguardando" ou "👎" precisam de resposta.
-            parado && entregueSemOutro(s, ctx) != null -> votos || elogio
+            parado && entregueSemOutro(s, ctx) != null -> votos || elogio || festa || jaEstaComigo(listOfNotNull(entregueSemOutro(s, ctx)))
             // "Vou aguardar" depois de "foi cancelado" é de quem não entendeu: esse a casa lê.
             respondeAoRecado(s, ctx) -> cortesia
             // Com o entregador na rua, o elogio de quem acabou de receber também não pede resposta.
             parado && semCarrinho && aberto?.status == OrderStatus.OUT_FOR_DELIVERY && elogio -> true
-            else -> (cortesia || VOU_AGUARDAR.matches(dito) || (NADA_MAIS.matches(dito) && semCarrinho)) && (antes.step == OrderStep.COMPLETE || (parado && aberto != null))
+            parado && semCarrinho && aberto != null && emAndamento(ctx).all { it.status == OrderStatus.OUT_FOR_DELIVERY } && jaEstaComigo(emAndamento(ctx)) -> true
+            else -> (cortesia || festa || VOU_AGUARDAR.matches(dito) || (NADA_MAIS.matches(dito) && semCarrinho)) && (antes.step == OrderStep.COMPLETE || (parado && aberto != null))
         }
     }
 
@@ -471,13 +475,22 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                 cobraDinheiro(dito) || (aberto != null && CANCELAR.containsMatchIn(dito)) -> pessoa(s, TextosDaCasa.PESSOA)
             // Queixa do que chegou vence o nome do prato: "tinha um cabelo na marmita" não é outra marmita.
             (entregue != null || aberto != null) && queixaDoQueChegou(dito, loja.casa.cardapio) -> pessoa(s, TextosDaCasa.PESSOA)
+            // "Murcho", "fria" e mais nada: com a comida já entregue, é dela.
+            entregue != null && SO_O_DEFEITO.matches(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             entregue != null && corrigeOPrato(dito, loja) -> pessoa(s, TextosDaCasa.PESSOA)
             // "O entregador foi grosso" tem "entreg", mas não pergunta taxa.
             entregue != null && (queixaDoEntregador(dito) || naoQuerEJaPagou(dito)) -> pessoa(s, TextosDaCasa.PESSOA)
             // Ele ainda espera a comida: saber que foi cancelado vale mais do que "não entendi", a taxa ou o cardápio.
             aberto == null && ctx.cancelado != null && canceladoHaPouco(ctx.cancelado, ctx.now) && soPerguntaDoCancelado(dito) -> meuPedido(s, ctx, loja)
             aberto == null && ctx.cancelado != null && respondeAoCancelamento(s, dito, ctx.cancelado, ctx.now, loja) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
-            aberto == null -> if (entregue != null && (recadoDepoisDaEntrega(dito, loja) || ERA_OUTRA_CONTA.matches(dito))) pessoa(s, TextosDaCasa.PESSOA) else null
+            aberto == null -> when {
+                entregue == null -> null
+                ERA_OUTRA_CONTA.matches(dito) -> pessoa(s, TextosDaCasa.PESSOA)
+                !recadoDepoisDaEntrega(dito, loja) -> null
+                // Quem já recebeu a comida e conta algo é da casa, reconheça o robô ou não do que ele fala.
+                !temMotivoProprio(s, dito, ctx, loja) && soParaABandeja(escrito, dito, ctx, loja) && (soElogia(dito) || dito.split(CADA_FRASE).none { contaOQueHouve(comoMarmita(it, loja)) }) -> naBandeja(s)
+                else -> pessoa(s, TextosDaCasa.PESSOA)
+            }
             // Num pedido no Pix, quem confere o dinheiro é a casa. O robô diz a situação do pedido, e nunca que o pagamento caiu.
             // Só isso, e no prazo, a conversa segue, como na foto do comprovante. Repetir sem fim é com uma pessoa.
             noPix && !passou && soDizQuePagou(dito) && s.softErrorCount < MAX_DUVIDAS -> situacaoEPix(s, ctx, loja)
@@ -508,7 +521,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             // O robô diz que está pronto e ele continua esperando, ou "tô aqui esperando": pode estar no balcão.
             soPerguntaDoPedido(prato) && AINDA_SEM_NADA.containsMatchIn(dito) && (pronto != null || (paraBuscar != null && AQUI.containsMatchIn(dito))) ->
                 pessoa(s, TextosDaCasa.atrasado(situacao(pronto ?: requireNotNull(paraBuscar), loja)))
-            semCarrinho && perguntaOValor(dito) -> valorDoPedido(s, dito, ctx, loja)
+            // "Vou fazer o pix agora": o que falta a ele é a chave e o valor. Com um Pix a devolver, a frase pode ser daquele dinheiro.
+            semCarrinho && (perguntaOValor(dito) || (noPix && ctx.pixCancelado == null && VAI_FAZER_O_PIX.matches(dito))) -> valorDoPedido(s, dito, ctx, loja)
             // Antes do cadastro: a lista de bairros não responde quando a comida dele chega.
             semCarrinho && QUANDO_ENTREGA.matches(prato) -> meuPedido(s, ctx, loja)
             // "Já saiu? é apto 32": a situação responde a primeira parte, e a outra só a casa pode ler.
@@ -531,9 +545,36 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             eOutraCoisa(s, escrito, dito, ctx, loja) ->
                 if (!atende(s, loja) && perguntaDeHorario(dito, loja) && respostaDaCasa(dito, loja) == null) fechada(s.copy(closedNoticeUntil = null), ctx, loja) else null
             podeSerAResposta(s, dito, ctx, loja) -> avisaDoPixADevolver(s, ctx)
+            // A bandeja é a última parada: o que tem motivo próprio, ou marca de recado, já tocou.
+            passou || temMotivoProprio(s, dito, ctx, loja) -> recado(s, ctx)
+            soParaABandeja(escrito, dito, ctx, loja) -> naBandeja(s)
             else -> recado(s, ctx)
         }
     }
+
+    /**
+     * Uma das leituras que já existem manda isto à casa por um motivo dela: pede socorro ou uma pessoa, se queixa, fala do dinheiro ou de um
+     * alimento, corrige a quantidade, diz onde ou quando, ou responde. "Sim" sem pergunta do robô responde a quem perguntou: a casa. Com um pedido
+     * cancelado há pouco ou um Pix a devolver, tudo pode ser disso.
+     */
+    private fun temMotivoProprio(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): Boolean =
+        ctx.pixCancelado != null || ctx.cancelado?.let { canceladoHaPouco(it, ctx.now) } == true || DIZ_QUE_FEZ.matches(dito) ||
+            pedeGente(dito) || queixaOuPagamento(comoMarmita(dito, loja)) || DEFEITO.containsMatchIn(dito) || citaAlimento(dito) ||
+            juntasDizemAlgo(dito) || corrigeAQuantidade(s, dito) || dito.split(CADA_FRASE).any { corrigeAQuantidade(s, it.trim()) }
+
+    /** "Só uma", "é essa", "é pro moço": a frase inteira é do pedido feito. */
+    private fun corrigeAQuantidade(s: OrderConversationState, dito: String): Boolean {
+        val semSaudar = COMECA_SAUDANDO.replace(dito, ""); val semOi = VOCATIVO.replace(semSaudar, " ").trim()
+        return SO_A_QUANTIDADE.matches(semOi) || (s.step == OrderStep.COMPLETE && UMA.matches(semOi)) || E_PARA_ALGUEM.matches(semSaudar)
+    }
+
+    /**
+     * O robô não reconheceu nada na mensagem. Sem marca nenhuma de recado ([temSinalDeRecado]), a casa lê quando puder. Quem leu isso há pouco e
+     * escreve de novo está insistindo, e aí toca. Com o pedido atrasado, quem chama nem pergunta aqui.
+     */
+    private fun soParaABandeja(escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): Boolean =
+        !ctx.leuQueDeixei && !temSinalDeRecado(escrito, dito, loja.casa.cardapio)
+    private fun naBandeja(s: OrderConversationState): OrderDecision.Reply = s.diz(TextosDaCasa.DEIXEI, listOf(OrderEffect.DeixaNaBandeja))
 
     /** Todo pedido aberto passou da hora há mais de [RECADO_NO_ATRASO_MS]: a casa deve ter esquecido de marcar "Entregue". */
     private fun esquecido(ctx: OrderTurnContext, loja: LojaNoTurno): Boolean = emAndamento(ctx).all { atrasado(it, loja) && !atrasado(it, loja, ateHaPouco = true) }
@@ -570,7 +611,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun eOutraCoisa(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): Boolean {
         val semOi = VOCATIVO.replace(COMECA_SAUDANDO.replace(dito, ""), " ").trim()
         return when {
-            SO_A_QUANTIDADE.matches(semOi) || (s.step == OrderStep.COMPLETE && UMA.matches(semOi)) || E_PARA_ALGUEM.matches(COMECA_SAUDANDO.replace(dito, "")) -> false
+            corrigeAQuantidade(s, dito) -> false
             // "Só isso?" estranha o que pediu.
             '?' in dito && SEM_RECADO.matches(semOi) -> false
             // O 5 só é opção com o menu na tela.
@@ -1745,6 +1786,7 @@ private val PERGUNTA_PARA_COMPRAR = Regex(
 )
 private val DEFEITO_GRAVE = Regex("\\b(bich(o|inho)s?|cabelos?|insetos?|larvas?|moscas?|estragad[oa]s?)\\b")
 private const val DEFEITUOSA = "fri[oa]s?|azed[oa]s?|cru[as]?|queimad[oa]s?|murch[oa]s?|amassad[oa]s?|dur[oa]s?|ruim|ruins|vazi[oa]s?|revirad[oa]s?|vaz(ou|aram|ando|ad[oa]s?)|derramad[oa]s?"
+private val SO_O_DEFEITO = Regex("\\W*(?:(?:muito|bem|meio|tod[oa]|tudo) )?(?:$DEFEITUOSA)(?: demais)?\\W*")
 private const val HORRIVEL = "horrivel|horriveis|pessim[oa]s?|nojent[oa]s?"
 private val DEFEITO = Regex("${DEFEITO_GRAVE.pattern}|\\b($DEFEITUOSA|$HORRIVEL)\\b")
 /** O defeito dito sem "veio" nem "estava": "marmita azeda", "marmita sem gosto", "a marmita abriu na sacola", "muito ruim". */
@@ -2407,8 +2449,23 @@ private val EMOJI_DE_AGRADO = setOf(
     0x1F4AF, 0x1F525, 0x2705, 0x1F44C, 0x1F91D, 0x1F929, 0x1F924, 0x1F496, 0x1F495, 0x1F9E1, 0x1F49A, 0x1F499, 0x1F49C, 0x2B50, 0x1F389, 0x263A, 0x1F917,
 )
 /** Sozinhos são queixa, e nunca "ok": 👎 😡 😠 🤬 🤢 🤮 😤 😢 😞 😒 🙄 💩. O 😭 fica de fora, porque também é riso. */
-private val EMOJI_DE_QUEIXA = setOf(0x1F44E, 0x1F621, 0x1F620, 0x1F92C, 0x1F922, 0x1F92E, 0x1F624, 0x1F622, 0x1F61E, 0x1F612, 0x1F644, 0x1F4A9)
+internal val EMOJI_DE_QUEIXA = setOf(0x1F44E, 0x1F621, 0x1F620, 0x1F92C, 0x1F922, 0x1F92E, 0x1F624, 0x1F622, 0x1F61E, 0x1F612, 0x1F644, 0x1F4A9)
 private fun soEmojiDeQueixa(dito: String): Boolean = dito.none { it.isLetterOrDigit() } && dito.codePoints().anyMatch { it in EMOJI_DE_QUEIXA }
+private const val QUEM_GOSTOU = "((minha|meu) (mae|pai|filh[oa]|marido|esposa|mulher|namorad[oa]|familia|vo|avo)|a familia|todo mundo)"
+private const val FIM_DA_FESTA = "([\\s.,!]+(k{2,}|obrigad[oa]|obg|valeu|parabens))*[\\s.,!]*"
+/**
+ * Festa e elogio que não pedem resposta, só como a mensagem inteira. A lista não cresce: frase simpática fora dela vai para a bandeja sem som
+ * ([temSinalDeRecado]) e não custa nada.
+ */
+private val FESTA = Regex(
+    "[\\s.,!]*(eba+|oba+|uhu+l*|a+e{2,}|bjs?|beijos?( no coracao)?|tmj|tamo junto|gratidao|brigadao|fica com deus|sucesso (pra|para) (voces|vcs)|" +
+        "$QUEM_GOSTOU (amou|adorou|gostou)( muito| demais)?|gostei muito d[oa] (tempero|comida|feijao)|que capricho|(voces|vcs) (capricharam|arrasaram|sao demais)|" +
+        "melhor (marmita|comida|quentinha|feijao) (da cidade|que ja comi)|amo a comida de (voces|vcs)|lambi os dedos|igual comida de (mae|vo)|a (farofa|carne|comida) (e|tava|estava) (viciante|macia)|" +
+        "veio bem quentinh[oa]|vou indicar (pra|para) todo mundo|obg meu anjo|vlw irmao|valeu motoboy|(nossa )?que (cheiro bom|marmita linda)|nota (10|dez) pro atendimento)" + FIM_DA_FESTA,
+)
+private val JA_ESTA_COMIGO = Regex("[\\s.,!]*((ja )?recebid[oa]|recebi sim|chegou (sim|agorinha)|(ja )?peguei( aqui)?|(ja )?ta (na mao|comigo))" + FIM_DA_FESTA)
+/** A mensagem inteira, e para agora. "Vou fazer o pix amanhã" e "da metade" são com a casa. */
+private val VAI_FAZER_O_PIX = Regex("[\\s.,!]*((ok|ta|certo|beleza|blz)[\\s.,!]+)*((ja ja|ja|agora) )?((vou|to|estou) )?(fazer|fazendo|faco|mandar|mandando) o pix( agora| aqui| ja ja| ja)?[\\s.,!]*")
 /** Tom de pele, variação e junção: só acompanham o emoji. */
 private fun acompanhaEmoji(cp: Int) = cp == 0xFE0F || cp == 0x200D || cp in 0x1F3FB..0x1F3FF
 
@@ -2633,5 +2690,7 @@ private fun perguntaDeSaude(escrito: String, dito: String): Boolean = !AFIRMA_DE
  * (§5.5). Alergia, intolerância e celíaco não têm exceção; glúten e lactose podem ser o nome de um prato de [cardapio]. "Ovo me dá bolinhas na
  * pele" também é alergia, e vai para o papel como as outras.
  */
-internal fun falaDeAlergia(normalizado: String, cardapio: CardapioDaCasa? = null): Boolean =
-    ALERGIA_DITA.containsMatchIn(normalizado) || falaDeRestricao(normalizado, cardapio) || reageSempre(normalizado)
+internal fun falaDeAlergia(normalizado: String, cardapio: CardapioDaCasa? = null): Boolean = !NEGA_ALERGIA.matches(normalizado) &&
+    (ALERGIA_DITA.containsMatchIn(normalizado) || falaDeRestricao(normalizado, cardapio) || reageSempre(normalizado))
+/** Só a negação inteira: "não tenho alergia a nada, só a camarão" e "não tenho alergia mas meu filho tem" chamam. "Sem alergia" pode ser pedido. */
+private val NEGA_ALERGIA = Regex("[\\s.,!]*(eu |a gente |aqui )?(nao (tenho|temos)|ninguem (aqui )?tem) (nenhuma )?alergias?( a nada| alimentar| nenhuma| de nada)?([\\s.,!]+obrigad[oa])*[\\s.,!]*")

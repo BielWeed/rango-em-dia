@@ -34,6 +34,8 @@ data class InboundTurnResult(
     val humanRequested: Boolean = false,
     /** A casa precisa olhar esta conversa, sem o cliente ter pedido uma pessoa. */
     val olharPor: com.barberflow.app.adega.domain.AttentionReason? = null,
+    /** A mensagem ficou para a casa ler quando puder, sem som. */
+    val naBandeja: Boolean = false,
     val apagou: Boolean = false,
     /** Id do pedido que ESTA rodada acabou de gravar (nunca de um pedido já existente). */
     val orderCreatedId: String? = null,

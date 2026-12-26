@@ -35,6 +35,11 @@ internal class AvisoDeOlhar(context: Context) {
             montar(conversationId, ASSUNTO_IDS[assunto.ordinal], tituloDoAssunto(quem(nome), assunto), textoDoAssunto(pedido, eDinheiro && assunto != AssuntoGrave.DINHEIRO), if (pedido != null) MainTab.PEDIDOS else MainTab.CLIENTES, "assunto", silencioso)
         }
 
+    /** A mensagem sem marca de recado: nunca toca, um aviso por cliente, e com lugar próprio para não tomar o de outro. */
+    fun avisarMensagem(conversationId: String, nome: String, pedido: Int?): Boolean = postar(conversationId, MENSAGEM_ID) {
+        montar(conversationId, MENSAGEM_ID, "${quem(nome)} mandou uma mensagem", textoDaMensagem(pedido), if (pedido != null) MainTab.PEDIDOS else MainTab.CLIENTES, "mensagem", silencioso = true, naTelaBloqueada = MENSAGEM_PUBLICA)
+    }
+
     private fun quem(nome: String) = nome.trim().takeUnless { StoreRequestAlerts.isPlaceholderName(it) } ?: "Um cliente"
 
     private fun postar(conversationId: String, id: Int, aviso: () -> Notification): Boolean = try {
@@ -48,14 +53,14 @@ internal class AvisoDeOlhar(context: Context) {
         false
     }
 
-    private fun montar(conversationId: String, id: Int, titulo: String, texto: String, aba: MainTab, destino: String, silencioso: Boolean): Notification {
+    private fun montar(conversationId: String, id: Int, titulo: String, texto: String, aba: MainTab, destino: String, silencioso: Boolean, naTelaBloqueada: String = TITULO_PUBLICO): Notification {
         val abrir = PendingIntent.getActivity(
             context,
             id * 31 + conversationId.hashCode(),
             MainActivity.openTabIntent(context, aba, Uri.Builder().scheme("rangoemdia").authority(destino).appendPath(conversationId).build()),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val generico = versaoDaTelaBloqueada(context, StoreRequestAlerts.CHANNEL_ID, TITULO_PUBLICO)
+        val generico = versaoDaTelaBloqueada(context, StoreRequestAlerts.CHANNEL_ID, naTelaBloqueada)
         return avisoDoRango(context, StoreRequestAlerts.CHANNEL_ID, NotificationCompat.CATEGORY_MESSAGE)
             .setSmallIcon(R.drawable.ic_stat_robo)
             .setContentTitle(titulo)
@@ -79,6 +84,9 @@ internal class AvisoDeOlhar(context: Context) {
         const val PIX_ID = 7123
         /** Um por [AssuntoGrave], na ordem dele. */
         val ASSUNTO_IDS = listOf(7126, 7127, 7128, 7129, 7130, 7131)
+        const val MENSAGEM_ID = 7132
+        const val MENSAGEM_PUBLICA = "Um cliente mandou uma mensagem"
+        fun textoDaMensagem(pedido: Int?): String = (if (pedido != null) "Pedido #$pedido. " else "") + "Leia no WhatsApp quando puder. O robô continua atendendo."
         private fun idDe(motivo: AttentionReason) = when (motivo) { AttentionReason.HUMAN -> RECADO_ID; AttentionReason.PIX_RECEIPT -> PIX_ID; else -> NOTIFICATION_ID }
         const val TITULO_PUBLICO = "Um cliente precisa da casa"
 

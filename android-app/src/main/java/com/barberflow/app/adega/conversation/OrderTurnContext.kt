@@ -77,6 +77,8 @@ data class OrderTurnContext(
     val porContar: List<Order> = emptyList(),
     /** true quando mais um erro seguido fecha o limite anti-laço do processador: o restaurante já entrega à casa com DESISTI. */
     val ultimoErro: Boolean = false,
+    /** Restaurante: há pouco ele leu [com.barberflow.app.cardapio.TextosDaCasa.DEIXEI]. Quem insiste quer ser lido. */
+    val leuQueDeixei: Boolean = false,
 ) {
     val habitual: Habitual? get() = ultimo?.habitual
 }
@@ -87,6 +89,8 @@ sealed interface OrderEffect {
     data object ConfirmAge18 : OrderEffect
     data object MarkLgpdNoticeShown : OrderEffect
     data class MarkAttention(val reason: AttentionReason) : OrderEffect
+    /** A casa lê quando puder: aviso sem som, sem marca no cartão do pedido, e a conversa segue com o robô. */
+    data object DeixaNaBandeja : OrderEffect
     /** Marca o pino de localização no pedido de entrega ainda aberto, na mesma transação do turno. */
     data class MarkOrderLocationPin(val orderId: String) : OrderEffect
     data object EraseCustomer : OrderEffect
