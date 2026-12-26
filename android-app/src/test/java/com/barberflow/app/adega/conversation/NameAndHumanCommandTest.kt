@@ -55,6 +55,20 @@ class NameAndHumanCommandTest {
     }
 
     @Test
+    fun `status command takes the whole sentence only`() {
+        listOf("Status", "Meu pedido!", "Oi! Meu pedido", "bom dia, meu pedido por favor", "_meu pedido_", "quero ver o meu pedido").forEach {
+            assertTrue(it, isStatusCommand(normalizeCommand(it)))
+        }
+        // Mudança, cancelamento, queixa e texto riscado não são consulta: seguem para quem já cuidava deles.
+        listOf(
+            "manda meu pedido sem cebola", "mande meu pedido sem cebola", "meu pedido veio errado", "cancela meu pedido", "ver meu pedido e pedir outro",
+            "~meu pedido~", "oi", "mande", "oi, cadê meu pedido",
+        ).forEach {
+            assertFalse(it, isStatusCommand(normalizeCommand(it)))
+        }
+    }
+
+    @Test
     fun `the robot's own commands and menu words are never saved as the name`() {
         listOf(
             "Reiniciar", "Voltar", "Menu", "Fazer pedido", "Repetir último pedido", "Meu pedido", "Acompanhar pedido",

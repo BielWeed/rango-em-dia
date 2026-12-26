@@ -257,8 +257,15 @@ class P79CasaNovaConversaTest {
 
         p.s = confirmacao.next
         p.abertos = listOf(pedidoNovo)
-        p.diz("meu pedido")
-        assertTrue(p.fala.orEmpty(), "Recebido. A casa vai conferir." in p.fala.orEmpty())
+        for (frase in listOf(
+            "meu pedido", "oi, meu pedido", "boa tarde meu pedido", "meu pedido por favor", "meu pedido 🙏", "*meu pedido*", "mande *meu pedido*.",
+            "ver meu pedido", "como está meu pedido?",
+        )) {
+            p.s = confirmacao.next
+            p.diz(frase)
+            assertTrue("'$frase': ${p.fala}", "Recebido. A casa vai conferir." in p.fala.orEmpty())
+            assertTrue("'$frase' não cala o robô", p.s.step != OrderStep.HANDOFF)
+        }
 
         p.abertos = listOf(pedidoNovo.copy(status = OrderStatus.ACCEPTED, acceptedAt = p.agoraMs + 60_000L))
         p.diz("meu pedido")
