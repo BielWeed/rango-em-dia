@@ -180,6 +180,16 @@ class FechamentoTest {
         assertEquals("sem número também vale: chácara não tem", Parte.PAGAMENTO, c.faz("Está certo").parte)
     }
 
+    /** Sem o "_" o link abre outro lugar, e o cliente confere um endereço que ele não mandou. */
+    @Test fun linkNoEnderecoApareceInteiro() {
+        val link = "https://maps.app.goo.gl/aB_cD_9"
+        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro").diz("*Casa* _azul_ 12, $link"); assertEquals(Parte.CONFERE_ENDERECO, c.parte)
+        assertTrue(c.texto, "Casa azul 12, $link" in c.texto); assertEquals("*Casa* _azul_ 12, $link", c.p.endereco)
+        c.faz("Está certo", "Pix"); assertEquals(Parte.RESUMO, c.parte); assertTrue(c.texto, "Entrega: Casa azul 12, $link, Centro" in c.texto)
+        assertEquals("fora do link nada muda", "Frango com queijo", limpo(" *Frango* _com_ ~queijo~` "))
+        assertEquals("Peça em $link hoje", limpo("*Peça* em $link _hoje_"))
+    }
+
     @Test fun zeroNoEnderecoVoltaAoMenuSemPerderNada() {
         val c = marmitaPronta().faz("Fechar", "Entregar", "Centro").diz("0")
         assertTrue(c.a is Andamento.Menu)

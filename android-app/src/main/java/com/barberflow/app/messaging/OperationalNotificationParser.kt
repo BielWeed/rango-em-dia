@@ -71,9 +71,9 @@ object OperationalNotificationParser {
     private const val PREFIX_CONTACT = "\uD83D\uDC64"  // 👤 Contato
     private const val PREFIX_DELETED = "\uD83D\uDEAB"  // 🚫 Mensagem apagada
 
-    // Logradouro ou "nome, número": distingue endereço digitado pelo cliente com emoji 📍 do marcador de pino do WhatsApp.
+    // Logradouro, "nome, número" ou link do mapa: distingue endereço digitado pelo cliente com emoji 📍 do marcador de pino do WhatsApp.
     private val TYPED_LOCATION_ADDRESS = Regex(
-        """(?:^|[\s,(])(?:rua|r|av|avenida|travessa|tv|alameda|al|pra[cç]a|rodovia|rod|estrada|viela|beco|condom[ií]nio|cond|residencial|quadra|qd|lote|lt|bloco|bl)[.:]?\s+[\p{L}\p{N}]|\p{L},\s*(?:n[.ºo°]*\s*)?[0-9]""",
+        """(?:^|[\s,(])(?:rua|r|av|avenida|travessa|tv|alameda|al|pra[cç]a|rodovia|rod|estrada|viela|beco|condom[ií]nio|cond|residencial|quadra|qd|lote|lt|bloco|bl)[.:]?\s+[\p{L}\p{N}]|\p{L},\s*(?:n[.ºo°]*\s*)?[0-9]|https?://\S""",
         RegexOption.IGNORE_CASE,
     )
 

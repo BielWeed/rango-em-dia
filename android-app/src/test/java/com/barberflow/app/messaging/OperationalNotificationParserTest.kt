@@ -903,6 +903,9 @@ class OperationalNotificationParserTest {
             "📍 Condomínio Sol, Bl 2",
             "📍 Flores, nº 120",
             "📍 Praça da Matriz, 10",
+            "📍 https://maps.app.goo.gl/aB_cD",
+            "📍https://maps.app.goo.gl/aB_cD",
+            "📍 Minha casa https://maps.app.goo.gl/aB_cD",
         )
         typedAddresses.forEachIndexed { idx, text ->
             val event = requireBatch(notification(listOf(message(text, 7200L + idx, peer)))).events.single()
@@ -932,6 +935,7 @@ class OperationalNotificationParserTest {
         assertTrue(ownEcho.own)
         assertTrue(ownEcho.media)
         assertEquals(MediaKind.LOCATION, ownEcho.mediaKind)
+        assertEquals(MediaKind.LOCATION, requireBatch(notification(listOf(message("📍 https://maps.app.goo.gl/aB_cD", 7401L, self)))).events.single().mediaKind)
 
         // Contraexemplo: com mídia anexa real (mime/uri), nada muda.
         val withMedia = Notification.MessagingStyle.Message("📍 Rua das Flores, 120", 7500L, peer)

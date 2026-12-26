@@ -391,8 +391,13 @@ internal fun maiuscula(nome: String): String = nome.replaceFirstChar { it.upperc
 
 internal fun comTamanho(item: String, tamanho: String?): String = if (tamanho == null) item else "$item ${minuscula(tamanho)}"
 
-/** Nome digitado pela casa, sem os sinais que o WhatsApp usa para negrito e itálico. */
-internal fun limpo(nome: String): String = nome.filterNot { it in "*_~`" }.trim()
+private val LINK = Regex("https?://\\S+", RegexOption.IGNORE_CASE)
+
+/** Texto digitado, sem os sinais que o WhatsApp usa para negrito e itálico. O "_" de dentro de um link fica: sem ele o link abre outro lugar. */
+internal fun limpo(nome: String): String {
+    val links = LINK.findAll(nome).map { it.range }.toList()
+    return nome.filterIndexed { i, c -> c !in "*_~`" || (c == '_' && links.any { i in it }) }.trim()
+}
 
 /** 5100 → "R$ 51,00"; 123456 → "R$ 1.234,56". */
 fun reais(cents: Long): String {
