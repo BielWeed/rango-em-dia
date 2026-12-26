@@ -289,7 +289,7 @@ internal class Listas(private val casa: CasaNoTurno) {
     fun desenhar(m: Montagem): Desenho? = tela(m)?.let { it.copy(emoji = emoji(m)) }
 
     /** O do título. Na idade e no "10 vezes mesmo?", nenhum: são perguntas para ler com calma. */
-    private fun emoji(m: Montagem): String? = when (m.tela) {
+    private fun emoji(m: Montagem): String? = if (m.aConfirmar.isNotEmpty()) null else when (m.tela) {
         Tela.INICIO -> Estilo.CARDAPIO
         Tela.CATEGORIAS -> c.cardapios.firstOrNull { it.id == m.cardapioId }?.let { Estilo.daCategoria(it.nome) }
         Tela.ITENS -> if (atalho() == m.categoriaId) Estilo.CARDAPIO else daCategoria(m.categoriaId)
