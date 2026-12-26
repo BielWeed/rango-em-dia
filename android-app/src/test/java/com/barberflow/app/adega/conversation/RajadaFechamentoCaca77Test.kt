@@ -307,4 +307,38 @@ class RajadaFechamentoCaca77Test : RestauranteWhatsAppHarness() {
             assertEquals(SendResult.Sent, say("cancelar"))
         }
     }
+
+    @Test
+    fun `payment question in confere endereco still answers accepted payment methods`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachAddressPrompt()
+        assertEquals(SendResult.Sent, say("Rua das Flores, 120"))
+        assertEquals(Parte.CONFERE_ENDERECO, pedido().parte)
+        assertEquals(SendResult.Sent, say("aceita cartão"))
+        assertEquals(Parte.CONFERE_ENDERECO, pedido().parte)
+        assertEquals("Rua das Flores, 120", pedido().endereco)
+        assertEquals("", pedido().observacao)
+        assertTrue(fake.sent.last().second, "Aceitamos " in fake.sent.last().second)
+    }
+
+    @Test
+    fun `action in observation burst does not restore stale error count from before first balloon`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummaryInCash()
+        assertEquals(SendResult.Sent, say("2"))
+        assertEquals(Parte.OBSERVACAO, pedido().parte)
+        // Dois erros antes do primeiro balão válido ("sem cebola").
+        assertEquals(SendResult.Sent, say("123"))
+        assertEquals(SendResult.Sent, say("456"))
+        assertEquals(2, requireNotNull(RoomOrderSessionStore(db).load(chat)).state.invalidCount)
+        assertFalse(isWaitingForStoreNow(db, chat))
+
+        // Primeiro balão zera invalidCount; segundo balão ("troco pra 20" < R$ 40,00) conta apenas 1 erro, sem chamar a casa.
+        baloes("sem cebola", "troco pra 20")
+        assertFalse(isWaitingForStoreNow(db, chat))
+        assertEquals(Parte.OBSERVACAO, pedido().parte)
+        assertEquals("sem cebola", pedido().observacao)
+        assertEquals(1, requireNotNull(RoomOrderSessionStore(db).load(chat)).state.invalidCount)
+        assertTrue(fake.sent.last().second, "não cobre" in fake.sent.last().second)
+    }
 }

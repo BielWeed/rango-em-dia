@@ -416,7 +416,7 @@ class OrderConversationCoordinator(
                     val acao = !outraCoisa && (state.pedido.parte == Parte.RESUMO || state.pedido.parte == Parte.TROCO) &&
                         runner.ehAcaoNaObservacao(turn.clientId, state.pedido, pedaco, turn.now)
                     val junta = if (outraCoisa || acao) null else observacaoCom(balao.textos.joinToString(" "), pedaco)
-                    if (acao) numerosJuntos = balao.copy(pedido = state.pedido.copy(parte = Parte.OBSERVACAO), textos = listOf(pedaco))
+                    if (acao) numerosJuntos = balao.copy(pedido = state.pedido.copy(parte = Parte.OBSERVACAO), textos = listOf(pedaco), erros = state.invalidCount)
                     else if (junta != null && cabeNoRecado(balao.pedido, junta)) numerosJuntos = balao.copy(textos = listOf(junta))
                     // Juntos passariam do limite: o primeiro balão já está guardado e fica, e só este responde de novo.
                     else if (!outraCoisa && observacaoCom("x", pedaco) != null && state.pedido.parte == Parte.RESUMO) numerosJuntos = balao.copy(pedido = state.pedido.copy(parte = Parte.OBSERVACAO), textos = listOf(pedaco))

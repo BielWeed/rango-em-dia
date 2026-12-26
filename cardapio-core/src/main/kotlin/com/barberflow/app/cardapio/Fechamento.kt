@@ -435,7 +435,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                         else if (trocoNaConf) TelasDoFechamento.TROCO_NAO_ANOTADO
                         else if (pagarNaConf) if (p.pagamento == null) TelasDoFechamento.PAGAMENTO_DEPOIS_DO_ENDERECO else TelasDoFechamento.MUDE_PAGAMENTO_NO_RESUMO
                         else if (recado) TelasDoFechamento.paraMandarRecado(p.mostrados.indexOf("observacao") + 1).comAlergia(escrito) else if (bairro && perguntaNaListaDeBairros(escrito)) TextosDaCasa.NAO_SEI else if (bairro) fora.comAlergia(escrito).takeIf { bairroDoComeco(escrito) == null } else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""),
-                        duvida = !mudar && (fechar || mudarDados))
+                        duvida = !mudar && (fechar || mudarDados || trocoNaConf || pagarNaConf))
                 }
                 else -> naoEntendi(p, Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""))
             })

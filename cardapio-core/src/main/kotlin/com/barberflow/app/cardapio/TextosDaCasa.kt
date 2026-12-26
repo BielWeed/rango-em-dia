@@ -122,6 +122,13 @@ object TextosDaCasa {
         (if (noPix) "escolha *Pix* aqui: a chave vai depois de confirmar." else "escolha uma das formas aqui.") + " No resumo, mande *2* e escreva quem paga como."
     fun ensinaADividir(avisos: List<String>): Boolean = avisos.any { it.startsWith(PARA_DIVIDIR) }
 
+    /** Na conferência do endereço, o motor já explicou sobre troco ou pagamento: a resposta pronta das formas de pagamento não toma o lugar dele. */
+    fun avisoDaConferencia(avisos: List<String>): Boolean = avisos.any {
+        it == TelasDoFechamento.TROCO_NAO_ANOTADO ||
+            it == TelasDoFechamento.PAGAMENTO_DEPOIS_DO_ENDERECO ||
+            it == TelasDoFechamento.MUDE_PAGAMENTO_NO_RESUMO
+    }
+
     /** No lugar do "Não entendi" quando ele escreveu uma frase: quem contou uma alergia que o robô não reconheceu precisa saber como falar dela. */
     const val RECADO_OU_ALERGIA = "Não entendi. Se é um recado ou alergia, mande *falar com a casa*."
 

@@ -1045,8 +1045,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Aceita cartão?" no meio do pedido: responde e repete a pergunta de agora.
         // "Vou buscar" numa casa sem retirada já vem explicado pelo motor, e conta como não entendido.
         val semRetirada = a is Andamento.Falar && TextosDaCasa.SEM_RETIRADA in a.fala.avisos
-        // Na observação, o aviso do motor já explica ("R$ 1,00 não cobre"): a resposta pronta sobre pagamento não toma o lugar dele.
-        val explicado = semRetirada || (a is Andamento.Falar && !vale && TextosDaCasa.ensinaADividir(a.fala.avisos)) || (parte == Parte.OBSERVACAO && a is Andamento.Falar && a.fala.avisos.isNotEmpty())
+        // Na observação e na conferência do endereço, o aviso do motor já explica ("R$ 1,00 não cobre", troco/pagamento): a resposta pronta sobre pagamento não toma o lugar dele.
+        val explicado = semRetirada ||
+            (a is Andamento.Falar && !vale && TextosDaCasa.ensinaADividir(a.fala.avisos)) ||
+            (parte == Parte.CONFERE_ENDERECO && a is Andamento.Falar && TextosDaCasa.avisoDaConferencia(a.fala.avisos)) ||
+            (parte == Parte.OBSERVACAO && a is Andamento.Falar && a.fala.avisos.isNotEmpty())
         fun guardar(a: Andamento) = if (a is Andamento.Falar && parte != Parte.OBSERVACAO && !soCumprimenta(dito)) guardarAFrase(s.pedido, a, input.baloes, ctx.habitual, loja, TextosDaCasa.NAO_ANOTEI.takeIf { emAndamento(ctx).isEmpty() }) else a
         fun guardado(g: Andamento.Falar): OrderDecision {
             // O troco dito junto fica só no papel, e ele precisa saber. A frase guardada no endereço vem sem aviso nenhum.
