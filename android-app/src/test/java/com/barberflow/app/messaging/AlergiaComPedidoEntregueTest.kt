@@ -229,12 +229,14 @@ class AlergiaComPedidoEntregueTest : OwnerNoticeHarness() {
         val relatos = listOf(
             "alguém me ajuda, ele tá sem falar", "me ajuda, a menina tá estranha", "moça me responde, tá tudo gelado", "quero falar com alguém, tá sem o talher", "socorro, me ajuda",
             "me liga, a embalagem tava aberta", "quero falar com o gerente, foi uma vergonha", "preciso falar com alguém, nunca mais compro aí", "alguém me responde, tá um nojo", "chama o dono, isso é um absurdo",
-            "quero falar com alguém porque tá um nojo",
+            "quero falar com alguém porque tá um nojo", "quero falar com o dono isso é um absurdo", "me atende logo que ela tá gelada", "quero falar com alguém tá um nojo", "me liga a menina tá estranha",
+            "quero falar com uma pessoa vcs mandaram outra coisa",
         )
         // Uma conversa por frase: passados 10 minutos, o pedido de gente chama a casa de novo por conta própria.
         suspend fun naEspera(fala: String): List<List<AssuntoGrave>> { val outra = montando(Parte.MONTANDO, entregue = true); diz(outra, "quero falar com o dono"); assuntos(); diz(outra, fala, depois = min); return assuntos() }
         val mudos = relatos.filter { naEspera(it).singleOrNull().isNullOrEmpty() }
-        val aToa = listOf("me liga", "me liga urgente", "oi, me liga", "me liga, por favor", "liga pra mim, obrigada", "não quero falar com robô").filter { naEspera(it).isNotEmpty() }
+        val aToa = listOf("me liga", "me liga urgente", "oi, me liga", "me liga, por favor", "liga pra mim, obrigada", "não quero falar com robô", "oi me liga por favor", "quero falar com a dona do restaurante por favor", "me atende logo por favor", "quero falar com alguém aí da loja",
+            "alguém pode me ligar agora", "quero falar com um atendente humano", "me responde moça", "passa pro atendente", "quero falar com o seu João").filter { naEspera(it).isNotEmpty() }
         assertEquals("sem aviso: $mudos, à toa: $aToa", 0, mudos.size + aToa.size)
         for ((fala, assunto) in listOf("me liga, o rapaz deixou no vizinho" to AssuntoGrave.RECADO, "quero reclamar do entregador" to AssuntoGrave.QUEIXA)) assertEquals(fala, listOf(listOf(assunto)), naEspera(fala))
     }

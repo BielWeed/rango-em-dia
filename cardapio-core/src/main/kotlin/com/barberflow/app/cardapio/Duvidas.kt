@@ -181,6 +181,10 @@ fun pedeGente(dito: String): Boolean = dito.none { it.isDigit() } && (PEDE_GENTE
 /** "Quero falar com o dono, o motoboy foi grosso", "quero reclamar do entregador": vale mesmo citando a entrega ou um lugar. [dito] sem acento. */
 fun querFalarComGente(dito: String): Boolean = QUERO_FALAR_COM_GENTE.containsMatchIn(dito)
 
+private val FALAR_COM_QUEM = Regex("$QUERO_FALAR_COM((o|a|seu|sr|dona|uma?|alguma?) )*[a-z]+")
+/** O que sobra tirado o pedido de gente: de "me atende logo que ela tá gelada" fica "logo que ela tá gelada". [dito] sem acento. */
+fun semPedirGente(dito: String): String = listOf(FALAR_COM_QUEM, PEDE_GENTE, CHAMA_ATENCAO, ME_LIGA).fold(dito) { resto, regra -> regra.replace(resto, " ") }
+
 /** "Quero falar com alguém", "atendente": não é só "moça, me responde". [dito] sem acento. */
 fun pedeGenteComTodasAsLetras(dito: String): Boolean = PEDE_GENTE.containsMatchIn(dito)
 

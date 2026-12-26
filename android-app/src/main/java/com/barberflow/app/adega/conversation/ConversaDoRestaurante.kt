@@ -56,6 +56,7 @@ import com.barberflow.app.cardapio.mexeNoPedido
 import com.barberflow.app.cardapio.mudaOPedidoFeito
 import com.barberflow.app.cardapio.pedeAChavePix
 import com.barberflow.app.cardapio.pedeGente
+import com.barberflow.app.cardapio.semPedirGente
 import com.barberflow.app.cardapio.tiraPorAzia
 import com.barberflow.app.cardapio.pedeSocorro
 import com.barberflow.app.cardapio.pedeGenteComTodasAsLetras
@@ -2390,8 +2391,15 @@ internal fun complementoDeAlergia(s: OrderConversationState, escrito: String, ag
  */
 internal fun soPedeGente(dito: String): Boolean = pedeGente(dito) && !SOCORRO.containsMatchIn(dito) && dito.split(CADA_FRASE).flatMap { it.split(O_MOTIVO) }.all { trecho ->
     val resto = VOCATIVO.replace(POR_FAVOR.replace(trecho, " "), " ").trim()
-    !contaOQueHouve(trecho) && (PALAVRA_SOLTA.matches(resto) || pedeGente(trecho) || ehCortesia(resto) || SAUDACAO.matches(resto))
+    !contaOQueHouve(trecho) && (PALAVRA_SOLTA.matches(resto) || (pedeGente(trecho) && soSobraQuemPede(trecho)) || ehCortesia(resto) || SAUDACAO.matches(resto))
 }
+/** "Quero falar com o dono isso é um absurdo": sem vírgula, o motivo vem colado no pedido de gente. O que não é de quem só chama é relato. */
+private fun soSobraQuemPede(trecho: String): Boolean = semPedirGente(trecho).split(NAO_E_LETRA).all { it.isEmpty() || it in DE_QUEM_CHAMA || CORTESIA.matches(it) }
+private val DE_QUEM_CHAMA = (
+    "a o as os um uma com de do da dos das pra para pro por e eu me que so nao mas ou se favor pf pfv pfvr urgente urgencia logo agora ja hoje aqui ai la rapido rapidinho direto mesmo primeiro antes quero queria preciso posso pode " +
+        "poderia consegue alguem pessoa pessoas gente atendente humano dono dona gerente responsavel vendedor funcionario funcionaria atendimento moca moco pessoal povo loja restaurante casa voce voces vc vcs falar conversar ligar liga " +
+        "resolver chamar chama chame chamem passa passar passe transfere transferir coloca manda fala fale atender ajudar responder ajuda telefone celular numero whatsapp zap robo maquina verdade vivo algum alguma oi ola dia tarde noite boa possivel puder quando minuto minutinho seu senhor senhora ver vez tem"
+    ).split(' ').toSet()
 /** O que sobra do corte antes de "quero": "não quero falar com robô". */
 private val PALAVRA_SOLTA = Regex("(?:\\b(?:nao|eu|e|mas|so)\\b|\\W)*")
 private val SOCORRO = Regex("\\bsocorro\\b")
