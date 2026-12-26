@@ -3,6 +3,9 @@ package com.barberflow.app.messaging
 import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
+import android.content.Context
+import android.content.SharedPreferences
+import android.media.AudioManager
 import android.os.SystemClock
 import com.barberflow.app.BarberFlowApplication
 import com.barberflow.app.adega.data.OrderEntity
@@ -23,6 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import kotlin.concurrent.thread
 
 /** O Android matou o app entre gravar o pedido e avisar. Sem isto a casa só ficava sabendo quando o robô voltasse a ler. */
 @RunWith(RobolectricTestRunner::class)
@@ -119,6 +123,33 @@ class AvisoRecuperavelTest : OwnerNoticeHarness() {
         assertTrue("não tira: só tirar e pôr faz som", "tira $etiqueta" !in BandejaQueAnota.desdeAUltima())
         assertTrue(requireNotNull(orderPosted(etiqueta)).flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
         assertFalse("quem encostou continua valendo", OrderAlerts.toques.tocando)
+    }
+
+    /** Entrega o pedido "a", com o celular mudo, e roda [faz] no instante em que a linha [chave] dele muda no arquivo. */
+    private suspend fun entregaE(chave: String, faz: () -> Unit) {
+        context.getSystemService(AudioManager::class.java).ringerMode = AudioManager.RINGER_MODE_SILENT
+        AvisoRecuperavel.vaiGravar(context, "a", clock); db.orders().insertOrder(testOrderEntity("a", 94, createdAt = clock))
+        val marcas = context.getSharedPreferences("pedido_visto", Context.MODE_PRIVATE)
+        val ouve = SharedPreferences.OnSharedPreferenceChangeListener { _, mudou -> if (mudou == chave) faz() }
+        marcas.registerOnSharedPreferenceChangeListener(ouve)
+        try { OwnerNoticeDelivery.deliver(context, db, OwnerNotice.OrderCreated("a")) } finally { marcas.unregisterOnSharedPreferenceChangeListener(ouve) }
+    }
+
+    /** O app que morre logo depois de riscar não confere mais este pedido: o lembrete e o toque devido já têm de existir. */
+    @Test fun `the notice is crossed out only after the reminder and the owed ring are kept`() = runBlocking {
+        var aoRiscar: Pair<Int, Set<String>>? = null
+        entregaE("avisar:a") { aoRiscar = lembretesMarcados().size to PedidoVisto.devendo(context).keys }
+        assertEquals(1 to setOf("a"), aoRiscar)
+        assertTrue(PedidoVisto.porAvisar(context).isEmpty()); assertTrue(alarmesDoAviso().isEmpty())
+    }
+
+    @Test @Config(shadows = [BandejaQueAnota::class])
+    fun `the short alarm coming in the middle of the delivery puts no second ring`() = runBlocking {
+        BandejaQueAnota.desdeAUltima(); var conferiu = false
+        entregaE("devendo:a") { thread { runBlocking { PedidoEsperando.recuperarAvisos(context, db, clock + 35_000L) }; conferiu = true }.join(5_000) }
+        assertTrue("conferiu no meio da entrega", conferiu)
+        assertEquals("um aviso só", 1, BandejaQueAnota.desdeAUltima().count { it.endsWith(" novo:a") })
+        assertEquals(1, lembretesMarcados().size); assertTrue(PedidoVisto.porAvisar(context).isEmpty()); assertTrue(alarmesDoAviso().isEmpty())
     }
 
     /** Morreu depois de postar e antes de riscar: o aviso ainda está na bandeja, então saiu. */
