@@ -192,4 +192,9 @@ class SaudeTest {
         )
         nunca("tão boa que quase passei mal", "tava tão boa que passei mal", "que delícia, passei mal", "passei mal de tão gostoso", "que delícia, passei mal de tanto comer e não dormi de felicidade")
     }
+
+    @Test fun barrigaComFomeOuElogioNaoLeO192() {
+        for (fala in listOf("minha barriga já tá roncando de novo", "meu estômago agradece essa delícia", "a barriga dele ficou feliz", "com fome e de barriga vazia aqui", "meu bucho ficou satisfeito, amei")) assertTrue(fala, barrigaDeQuemGostou(fala))
+        for (fala in listOf("tava uma delícia, mas minha barriga não gostou", "minha barriga ronca sem parar desde ontem", "amei a comida, só meu estômago ficou estranho", "a comida é maravilhosa e minha barriga virou um nó", "estômago agradecendo nada, tô ruim")) assertFalse(fala, barrigaDeQuemGostou(fala))
+    }
 }

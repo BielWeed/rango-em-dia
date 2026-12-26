@@ -110,4 +110,31 @@ class GuardarAFraseTest {
         assertEquals(crohn to vai(crohn), recadoDoMenu(Pedido(), crohn, loja)?.let { (p, texto) -> p.observacao to texto })
         for (fala in listOf("tira a coca", "acho que vou cancelar", "tem batata?", "quero aquele", "ja paguei o outro")) assertEquals(fala, null, recadoDoMenu(Pedido(), fala, loja))
     }
+
+    /** Verbo de mudar com o tamanho, a quantidade ou o item: o papel contradiria a conta. */
+    @Test fun mudarTamanhoEQuantidadeEnsinaOCaminho() {
+        for (fala in listOf("aumenta pra duas marmitas", "muda a marmita pra M", "na verdade quero a grande", "coloca mais uma igual", "troca o suco por refrigerante")) {
+            val r = noResumo().guarda(fala); assertEquals(fala, "", r.p.observacao); assertEquals(fala, "Para mudar o pedido, mande 3. $seFor", r.avisos)
+            for ((onde, abre) in passos() - "lista" - "resumo") { val c = abre().guarda(fala); assertEquals("$onde | $fala", "", c.p.observacao); assertTrue("$onde | $fala | ${c.avisos}", "Para mudar o pedido, " in c.avisos) }
+        }
+        for (fala in listOf("aumenta o molho", "diminui a pimenta", "acrescenta um pouco de farofa", "troca a colher por garfo", "na verdade eu gosto bem passado")) for (onde in listOf("carrinho", "pagamento", "resumo")) { val c = passos().getValue(onde)().guarda(fala); assertEquals("$onde | $fala", fala, c.p.observacao); assertEquals("$onde | $fala", vai(fala), c.avisos) }
+    }
+
+    @Test fun preparoETalherVaoAoPapel() {
+        for (fala in listOf("coloca o arroz separado", "manda 2 garfos")) { val r = noResumo().guarda(fala); assertEquals(fala, fala, r.p.observacao); assertEquals(fala, vai(fala), r.avisos) }
+        for (fala in listOf("troca o bife, não como carne vermelha", "tira a linguiça, nada de porco", "muda o arroz, evito glúten")) assertEquals(fala, fala, noResumo().guarda(fala).p.observacao)
+    }
+
+    /** Com qualquer outra coisa junto, a frase vai, e ele lê que o tamanho ainda depende dele. */
+    @Test fun trocaComRestricaoVaiEEnsinaOCaminho() {
+        for (fala in listOf("na verdade quero a grande sem salada", "muda pra G sem leite", "na verdade são três marmitas, uma é da vó hipertensa", "aumenta pra 3 marmitas, uma é de quem opera amanhã")) {
+            val r = noResumo().guarda(fala); assertEquals(fala, fala, r.p.observacao); assertEquals(fala, vai(fala) + "\nPara mudar o pedido, mande 3.", r.avisos)
+        }
+    }
+
+    /** Quem acha que confirmou não pode ler que virou recado: o pedido ficaria parado. */
+    @Test fun quemAchaQueConfirmouLeComoConfirmar() {
+        for (fala in listOf("confirmado pode fazer", "pode preparar", "fechou então", "pode separar meu pedido, por favor", "tá certo, pode liberar", "isso, manda ver", "beleza, pode seguir")) { val r = noResumo().guarda(fala); assertEquals(fala, "", r.p.observacao); assertEquals(fala, "Para confirmar, mande 1.", r.avisos); assertEquals(fala, Parte.RESUMO, r.p.parte); assertTrue(fala, r.a !is Andamento.Confirmado) }
+        for (fala in listOf("pode fazer sem cebola", "manda bastante farofa", "pode preparar bem passado", "fecha bem a tampa", "pode mandar com o molho à parte")) assertEquals(fala, fala, noResumo().guarda(fala).p.observacao)
+    }
 }

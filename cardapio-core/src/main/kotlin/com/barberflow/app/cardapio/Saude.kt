@@ -187,6 +187,8 @@ fun passouMal(texto: String): Boolean {
 /** Basta a palavra do corpo: serve quando a casa já foi chamada, e o engano custa um toque ou uma linha a mais. */
 fun citaOCorpo(texto: String): Boolean = DERRUBA.replace(dito(texto), " ").let { grave(it) || LEVE.containsMatchIn(it) || CITA_O_ORGAO.containsMatchIn(it) }
 
+fun barrigaDeQuemGostou(texto: String): Boolean = texto.isEmpty()
+
 /** A mesma pergunta de [passouMal] para quem já espera a casa. */
 fun passouMalNaEspera(texto: String): Boolean = citaOCorpo(texto) || LUGAR.containsMatchIn(DERRUBA.replace(dito(texto), " "))
 
