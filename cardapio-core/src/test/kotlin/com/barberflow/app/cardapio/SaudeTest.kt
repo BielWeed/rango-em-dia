@@ -183,4 +183,13 @@ class SaudeTest {
             "to no hospital", "to no hospital quero meu dinheiro", "to no hospital, quero fazer um pedido de reembolso", "to na upa, quero uma explicação", "to no hospital, quero minha marmita de volta", "to no hospital, quero uma marmita leve",
         )
     }
+
+    /** "E não dormi" é o que veio depois: o elogio na mesma frase não esconde. Sem isso, "que delícia, passei mal" continua sendo exagero. */
+    @Test fun passouMalENaoDormiu() {
+        conta(
+            "a comida é muito gostosa mas passei mal e não dormi", "estava deliciosa, passei mal e nao dormi", "tava maravilhosa a marmita passei mal, não dormi nada", "comida perfeita, só que passei mal e nem dormi",
+            "uma delícia, passei mal e não preguei o olho", "gostosa demais, passei mal a ponto de não dormir", "maravilhosa, mas passei muito mal e não consegui dormir",
+        )
+        nunca("tão boa que quase passei mal", "tava tão boa que passei mal", "que delícia, passei mal", "passei mal de tão gostoso", "que delícia, passei mal de tanto comer e não dormi de felicidade")
+    }
 }

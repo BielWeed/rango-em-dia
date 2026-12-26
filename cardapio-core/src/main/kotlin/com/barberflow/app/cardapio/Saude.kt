@@ -91,6 +91,8 @@ private const val PASSOU_MESMO = "\\b(?:(?:pass?(?:ou|amos|aram)|(?:esta|estao|e
     "|(?:dess[ae]|dest[ae]) vez(?:\\W+\\w+){0,3}\\W+(?:$PASSOU|fiquei)(?: \\w+)? $MAL(?!$DE_TAO_BOM)" +
     "|hoje (?:eu )?(?:$PASSOU|fiquei)(?: \\w+)? $MAL(?!$DE_TAO_BOM)" +
     "|(?:$PASSOU|fiquei)(?: \\w+)? $MAL(?!$DE_TAO_BOM)(?:(?: \\w+){0,6} ontem| e (?:nao consegui|tive|fui|fiquei|faltei|perdi))" +
+    // A noite sem dormir é o que veio depois, com ou sem o "e". "Não dormi de felicidade" ainda é exagero.
+    "|(?:$PASSOU|fiquei)(?: \\w+)? $MAL(?!$DE_TAO_BOM)(?:\\W+\\w+){0,3}?\\W+(?:nao|nem|sem) (?:consegui )?(?:dorm\\w+|preguei o olho)(?!(?: \\w+){0,3} (?:vontade|ansiedade|felicidade|alegria|pensando|saudades?|fome))" +
     "|(?:$PASSOU|fiquei)(?: \\w+)? $MAL(?!$DE_TAO_BOM)(?: \\w+){0,3} (?:noite|madrugada|tarde (?:toda|inteira)|dia (?:todo|inteiro)|depois|ontem|horas)\\b)"
 
 /** Conta sempre: na espera e fora dela, em qualquer passo, com ou sem compra junto. */
