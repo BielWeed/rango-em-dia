@@ -345,7 +345,7 @@ ambar() {
   fi
   religa; sleep 3; igual "$(permissao)" "granted=true" "avisos religados no Android"; igual "$(liberada)" "sim" "bateria liberada de novo"
   instalacao; naovejo "$SEMAVISO" "tudo certo: o cartao dos avisos saiu"; retrata ambar3-cartao-certo24
-  tem_cor "Livre em segundo plano" $VERDE 200 "tudo certo: o circulo da bateria e verde" 40; sem_cor "Livre em segundo plano" $AMBAR "tudo certo: e nada de ambar nele" 40
+  tem_cor "Faltam 2 passos" $AMBAR 200 "bateria sem passos 2 e 3 segue ambar" 40; sem_cor "Faltam 2 passos" $VERDE "e nao ganha visto verde pela metade" 40
   rolaate "Funcionamento"; retrata ambar6-linha-certo24
   if grep -qF 'text="Tudo certo"' $X; then
     tem_cor "Funcionamento" $CERTO 20 "tudo certo: a palavra na linha Funcionamento e verde" 40; sem_cor "Funcionamento" $TITULO "tudo certo: e nada de ambar nela" 40
@@ -454,7 +454,7 @@ ULTIMO=$T0
 lembrete() {
   esperasom 7106 esperando $(maior $((ULTIMO+1)) $(($2-60))) $(($2+300)); nahora $2 $T0 "lembrete $1 do Jonas"
   if [ -z "$(visto $JONAS)" ]; then certo "ninguem abriu o pedido do Jonas"; else falhou "o pedido do Jonas ficou como visto sem ninguem abrir"; fi
-  nabandeja 7106 esperando "$(titulolembrete)" "O primeiro chegou há MIN min. Aceite ou recuse para o cliente saber." "o aviso conta quem espera, e ha quanto tempo"
+  nabandeja 7106 esperando "$(titulolembrete)" "O primeiro chegou há MIN min. Aceite ou recuse." "o aviso conta quem espera, e ha quanto tempo"
   ULTIMO=${SOM:-$2}; ULTIMO=${ULTIMO%.*}; echo "    quem toca: $(donodosom)"
 }
 maior() { if [ $1 -gt $2 ]; then echo $1; else echo $2; fi; }

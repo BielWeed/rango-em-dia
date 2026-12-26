@@ -4,7 +4,7 @@
 echo "=== A: hamburguer, nao na montagem, carrinho com dois itens"; quem 61 "Nina Teste"
 tem "Como você quer" "continua no hamburguer depois da atualizacao"; e "Colocar adicionais" Bacon Pronto; tem "Quer mudar mais alguma coisa" "pergunta se quer mudar mais"; d "não"; tem "Fechar pedido" "nao poe no carrinho"; tem "R\$ 27,00" "22+5 = 27"
 e "Pedir mais" Marmitas Bebidas Coca; if ult | grep -q "Quant"; then d "2 unidades"; fi; if ult | grep -q "Pronto"; then e Pronto; fi
-tem "E mais 1 item que já estava no pedido" "carrinho avisa do hamburguer"
+tem "Já no pedido: 1x X-Burger." "carrinho avisa do hamburguer"
 echo "=== B: total antes de pagar e dinheiro por escrito"; e "Fechar pedido" Entregar Centro; d "Rua do Teste, 45"; d "sim"
 tem "Total: R\$" "total no pagamento"; tem "com a entrega" "total inclui a entrega"; d "dinheiro"; tem "mande 3 para sem troco ou 4 para com troco" "dinheiro sozinho orienta"
 d "dinheiro com troco"; tem "Troco para quanto" "copiou a opcao com troco"; tem "Total: R\$" "total no troco"; d "voltar"; d "dinheiro sem troco"; tem "Confirmar" "chegou ao resumo"; tem "Dinheiro, sem troco" "resumo sem troco"
