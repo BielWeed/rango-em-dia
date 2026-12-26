@@ -254,7 +254,12 @@ object TextosDaCasa {
         }
         val avisos = when {
             loja.casa.parada && m.estado == EstadoDaCasa.ABERTA ->
-                listOf("Demos uma pausa nos pedidos." + (loja.voltaAs?.let { " Voltamos ${dia(it, loja).takeIf { d -> d != "hoje" }?.plus(" ").orEmpty()}às ${hora(it, loja.casa.fuso)}." } ?: " Voltamos em breve."))
+                listOf("Demos uma pausa nos pedidos." + (loja.voltaAs?.let {
+                    // Volta no mesmo dia da casa (ex.: 23h45 -> 0h10) sai sem "amanhã".
+                    val mesmoDia = diaDaCasa(it, loja.casa.fuso) == m.dia
+                    val quandoDia = if (mesmoDia) "" else dia(it, loja).takeIf { d -> d != "hoje" }?.plus(" ").orEmpty()
+                    " Voltamos ${quandoDia}às ${hora(it, loja.casa.fuso)}."
+                } ?: " Voltamos em breve."))
             quando == null -> listOf("Estamos fechados agora. Quando abrirmos, é só mandar uma mensagem.")
             else -> {
                 val janela = (listOfNotNull(abre) + m.aindaHoje).firstOrNull { it.aceitaEm(quando) }

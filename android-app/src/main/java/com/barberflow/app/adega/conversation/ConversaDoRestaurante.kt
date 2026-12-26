@@ -820,8 +820,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun nome(s: OrderConversationState, escrito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
         if (ctx.customer.nameConfirmed) return inicio(s, ctx, loja)
+        val dito = normalizeCommand(escrito)
+        // Voto ("Feliz ano novo!") repete a pergunta sem contar erro, mas nunca vira nome.
+        if (soVotos(dito)) return if (s.softErrorCount < MAX_DUVIDAS) s.diz(TextosDaCasa.QUAL_NOME).contandoDuvida(s) else naoEntendeu(s, ctx) { it.diz(TextosDaCasa.NOME_RUIM) }
         // Antes do nome: "onde fica" sem interrogação passaria por nome de gente.
-        duvida(s, escrito, normalizeCommand(escrito), loja)?.let { return duvidaSemNome(s, it, ctx, loja, boasVindas = false) }
+        duvida(s, escrito, dito, loja)?.let { return duvidaSemNome(s, it, ctx, loja, boasVindas = false) }
         val nome = parseOrderClientName(escrito) ?: return naoEntendeu(s, ctx) { it.diz(TextosDaCasa.NOME_RUIM) }
         val gravar = listOf(OrderEffect.ConfirmName(nome))
         // O nome só é gravado depois deste turno, mas já vale nele: senão a conversa pergunta de novo.
@@ -1117,7 +1120,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     /** O aviso de fechada já diz quando abre: a mesma linha duas vezes na mesma mensagem parece defeito. */
     private fun semHorario(resposta: String, loja: LojaNoTurno): String? {
-        val horario = horarioDaCasa(loja)?.lines().orEmpty().map(Estilo::semEnfeite).toSet()
+        val horario = (horarioDaCasa(loja)?.lines().orEmpty() + if (loja.casa.voltaMarcada) TextosDaCasa.fechada(loja, guardado = false).lines() else emptyList()).map(Estilo::semEnfeite).toSet()
         return resposta.lines().filterNot { Estilo.semEnfeite(it) in horario }.ifEmpty { null }?.joinToString("\n")
     }
 
@@ -2280,7 +2283,7 @@ internal fun ehCortesia(normalizado: String, comSim: Boolean = false): Boolean {
 /** "Feliz natal", "boas festas", "bom fim de semana". O nome da data sem o voto ("abrem no natal?") é pergunta. */
 private val VOTO = Regex(
     "\\b((um|uma|tenham?|desejo|desejamos) )*(feliz|bom|boas?|otim[oa]s?|excelente|prosper[oa]|abencoad[oa]|maravilhos[oa]) (e (feliz|prosper[oa]|abencoad[oa]) )?" +
-        "(natal|ano novo|ano|pascoa|festas|(fim|final) de (semana|ano)|fds|feriad(o|ao)|semana|virada|carnaval|domingo|sabado|segunda|terca|quarta|quinta|sexta|20\\d\\d|dia d[ao]s? (maes?|pais?|namorados|criancas))\\b|\\b(tenham? (um |uma )?|um |uma )(bom|boa|otim[oa]|excelente|abencoad[oa]) (dia|tarde|noite)\\b",
+        "(natal|ano novo|ano|reveillon|pascoa|festas|entradas|aniversario|passagem( d[eo] ano)?|(fim|final) de (semana|ano)|fds|feriad(o|ao)|semana|virada( d[eo] ano)?|carnaval|domingo|sabado|segunda|terca|quarta|quinta|sexta|20\\d\\d|dia d[ao]s? (maes?|pais?|namorados|criancas))\\b|\\b(tenham? (um |uma )?|um |uma )(bom|boa|otim[oa]|excelente|abencoad[oa]) (dia|tarde|noite)\\b",
 )
 /** "Bom apetite", "obrigada, bom almoço": a mensagem inteira. "Quero um bom almoço" compra. */
 private val BOA_REFEICAO = Regex("\\W*(((ok|ta|bom|certo|muito|obrigad[oa]|valeu|vlw)\\W+)*(bom|boa|otim[oa]) (apetite|almoco|jantar|janta|lanche|descanso)|bom trabalho)( (pra|para|a) (voces?|vcs?|todos))?( tambem)?(\\W+(obrigad[oa]|valeu|vlw))?[.! ]*")

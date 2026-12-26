@@ -357,6 +357,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         }
         if (showReturnDayDialog &&
             situacao != SituacaoNaTela.ABERTA &&
+            situacao != SituacaoNaTela.PAUSADA &&
             situacao != SituacaoNaTela.FORA_DO_HORARIO
         ) {
             showReturnDayDialog = false
@@ -861,6 +862,10 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                 },
                 OpcaoDialogoCasa("Fechar só hoje, até as 6h", preenchido = false) { fecharCasa(soHoje = true) },
                 OpcaoDialogoCasa("Fechar até eu abrir", preenchido = false) { fecharCasa(soHoje = false) },
+                OpcaoDialogoCasa("Escolher o dia da volta", preenchido = false) {
+                    showCloseDialog = false
+                    showReturnDayDialog = true
+                },
             ),
             habilitado = !host.busy,
             onCancelar = { showCloseDialog = false },

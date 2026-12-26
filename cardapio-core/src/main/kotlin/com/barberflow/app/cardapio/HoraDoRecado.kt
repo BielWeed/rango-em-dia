@@ -5,7 +5,7 @@ private val FIM_DO_TRECHO = Regex("[.,;!?()]")
 private const val NUMERO_POR_EXTENSO = "uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze"
 private val HORA_DITA = Regex(
     "\\b([01]?[0-9]|2[0-3]) ?(h|hs|hr|hrs|hora|horas)\\b|\\b([01]?[0-9]|2[0-3])(h|:)[0-5][0-9]\\b|\\b([0-9]{1,2}|$NUMERO_POR_EXTENSO) (em ponto|e meia)\\b|\\b($NUMERO_POR_EXTENSO) horas?\\b|" +
-        "\\b([0-9]{1,2}|$NUMERO_POR_EXTENSO) (da|de) (manha|tarde|noite)\\b|\\b(as|pras|ate) (sete|oito|nove|dez|onze|doze)$|\\bmeio dia\\b|\\bagendar\\b|\\bagendad[oa]\\b",
+        "\\b([0-9]{1,2}|$NUMERO_POR_EXTENSO) (da|de) (manha|tarde|noite)\\b|\\b(as|pras|ate) (sete|oito|nove|dez|onze|doze)$|\\b(meio dia|meia noite)\\b|\\bagendar\\b|\\bagendad[oa]\\b",
 )
 private val DIAS_SO_DIAS = setOf("sabado", "domingo")
 /** "A segunda marmita" é ordem, e "na segunda" é dia. */
@@ -14,7 +14,7 @@ private val DEPOIS_DO_DIA = setOf("feira", "as", "ao", "a", "de", "por", "pelo",
 private val ARTIGO = setOf("a", "as", "uma", "da", "cada")
 private val PARA = setOf("para", "pra", "pro", "pras")
 /** "Sexta-feira", "na segunda de manhã": a frase inteira é o dia. */
-private val SO_O_DIA = setOf("pra", "pro", "para", "vespera", "natal", "ano", "novo", "fim", "final", "depois", "do", "pode", "ser", "da", "marca", "marcar", "agenda", "melhor", "so", "e", "eh", "de", "cedo", "manha", "a", "tarde", "noite", "no", "na", "almoco", "ao", "meio", "dia", "feira", "que", "vem", "por", "favor", "proxima", "proximo")
+private val SO_O_DIA = setOf("pra", "pro", "para", "em", "ate", "vespera", "natal", "ano", "novo", "reveillon", "virada", "fim", "final", "depois", "do", "pode", "ser", "da", "marca", "marcar", "agenda", "melhor", "so", "e", "eh", "de", "cedo", "manha", "a", "tarde", "noite", "no", "na", "almoco", "ao", "meio", "dia", "feira", "que", "vem", "por", "favor", "proxima", "proximo")
 /** "O pagamento fica pra amanhã": o "pra" é do pagamento. */
 private val FICA = setOf("fica", "ficar", "ficou", "deixa", "deixo", "deixar", "vai", "ser", "sera", "so", "o", "a", "resto", "tudo")
 /** "Igual de sexta", "a mesma de sábado". */
@@ -57,7 +57,7 @@ private fun querParaEsseDia(t: List<String>, i: Int, querComida: Boolean, comHor
     val antes = t.getOrNull(i - 1)
     if (ehDoPagamento(t, i, comHora) || antes == "hoje" || t.getOrNull(i - 2) == "hoje" || t.drop(i + 1).take(3).any { it.startsWith("passad") }) return false
     if (antes in COMO_OUTRO || (antes in setOf("de", "do", "no", "na") && t.getOrNull(i - 2) in COMO_OUTRO + setOf("a", "o", "as", "os").filter { antes == "de" })) return false
-    val para = t.take(i).lastOrNull { it != "proxima" && it != "proximo" && it != "o" && it != "essa" && it != "esse" } in PARA
+    val para = t.take(i).lastOrNull { it != "proxima" && it != "proximo" && it != "o" && it != "a" && it != "essa" && it != "esse" } in PARA
     return para || querComida || t.withIndex().all { (n, p) -> n == i || p in SO_O_DIA || p.toIntOrNull() != null }
 }
 
@@ -66,7 +66,7 @@ private fun querParaEsseDia(t: List<String>, i: Int, querComida: Boolean, comHor
  * se fala de quando vão pagar ("a firma paga amanhã"). Dia da semana, data, feriado e "semana que vem" contam
  * depois de "pra", com hora, sozinhos, ou junto de entregar, buscar, "quero".
  */
-fun falaDeOutroDia(escrito: String): Boolean = trechosDe(escrito).any(::temOutroDia)
+fun falaDeOutroDia(escrito: String, loja: LojaNoTurno? = null): Boolean = trechosDe(escrito).any { temOutroDia(it, loja) }
 
 /** Pede a comida para outro dia, e não só conta de outro dia: "entregar amanhã" pede; "amanhã eu vou ao médico" e "recebi no sábado" contam. */
 internal fun pedeParaOutroDia(escrito: String): Boolean = trechosDe(escrito).any { t ->
@@ -75,53 +75,83 @@ internal fun pedeParaOutroDia(escrito: String): Boolean = trechosDe(escrito).any
 
 /** "É pra amanhã", "pra próxima sexta". Em "amanhã vou pro médico", o "pro" é do médico. */
 private fun diaPertoDe(t: List<String>, para: Int): Boolean =
-    (para + 1..minOf(para + 3, t.lastIndex)).any { t[it] == "amanha" || t[it] in setOf("semana", "mes", "feriado", "natal", "ano") || ehDiaMarcado(t, it) }
+    (para + 1..minOf(para + 3, t.lastIndex)).any { t[it] == "amanha" || t[it] in setOf("semana", "mes", "feriado", "natal", "ano", "reveillon", "virada") || ehDiaMarcado(t, it) }
 
-private fun temOutroDia(t: List<String>): Boolean {
-    val hora by lazy { temHora(t) }
+private fun temOutroDia(t: List<String>, loja: LojaNoTurno? = null): Boolean {
+    val hora by lazy { temHora(t, loja) }
     val querComida by lazy { t.any(::ehPedir) || HORA_DITA.containsMatchIn(t.joinToString(" ")) }
     return t.indices.any { i ->
         when {
             t[i] == "amanha" -> !ehDoPagamento(t, i) { hora }
             t[i] == "feriado" || ehFesta(t, i) -> "hoje" !in t && querParaEsseDia(t, i, querComida) { hora }
             t[i] == "semana" || t[i] == "mes" -> (ehOQueVem(t, i) || ehFimDeSemana(t, i)) && querParaEsseDia(t, i, querComida) { hora }
-            else -> ehDiaMarcado(t, i) && querParaEsseDia(t, i, querComida) { hora }
+            else -> ehDiaMarcado(t, i, loja) && querParaEsseDia(t, i, querComida) { hora }
         }
     }
 }
 
 private val CUMPRIMENTO = setOf("boas", "bom", "feliz", "otimo")
-/** "No Natal", "depois do ano novo". "Feliz Natal", "vou passar o Natal sozinha" e "ceia de Natal" não são dia. */
-private fun ehFesta(t: List<String>, i: Int): Boolean = (t[i] == "natal" || (t[i] == "ano" && t.getOrNull(i + 1) == "novo")) &&
-    t.getOrNull(i - 1).let { it in PARA || it == "no" || it == "ate" || (it == "o" && t.getOrNull(i - 2) in PARA) || (it in setOf("do", "de") && t.getOrNull(i - 2) in setOf("depois", "antes", "dia", "vespera")) } &&
-    t.indices.none { t[it] in CUMPRIMENTO && !(t[it] == "bom" && t.getOrNull(it + 1) == "dia") }
+/** "No Natal", "depois do ano novo", "pro réveillon", "pra virada do ano". "Feliz Natal", "vou passar o Natal sozinha" e "ceia de Natal" não são dia. */
+private fun ehFesta(t: List<String>, i: Int): Boolean =
+    (t[i] == "natal" || t[i] == "reveillon" || (t[i] == "ano" && t.getOrNull(i + 1) == "novo") || (t[i] == "virada" && t.getOrNull(i + 1) == "do" && t.getOrNull(i + 2) == "ano")) &&
+        t.getOrNull(i - 1).let {
+            it in PARA || it == "no" || it == "na" || it == "ate" ||
+                (it in setOf("o", "a") && t.getOrNull(i - 2) in PARA) ||
+                (it in setOf("do", "de", "da") && t.getOrNull(i - 2) in setOf("depois", "antes", "dia", "vespera"))
+        } &&
+        t.indices.none { t[it] in CUMPRIMENTO && !(t[it] == "bom" && t.getOrNull(it + 1) == "dia") }
 private fun ehOQueVem(t: List<String>, i: Int) = (t.getOrNull(i + 1) == "que" && t.getOrNull(i + 2) == "vem") || t.getOrNull(i - 1).orEmpty().startsWith("proxim")
 internal fun ehFimDeSemana(t: List<String>, i: Int) = t[i] == "semana" && t.getOrNull(i - 1) in setOf("de", "da") && t.getOrNull(i - 2) in setOf("fim", "final")
-/** "28/12", "28/12/26". "1/2 frango" é metade, e "apto 10/12" é lugar. */
-private fun ehData(t: List<String>, i: Int): Boolean {
-    val n = t[i].split('/').map { it.toIntOrNull() ?: return false }
+
+private val ANTES_DA_DATA = setOf("em", "para", "pra", "pro", "ate", "dia")
+private val COMIDA_DEPOIS_DE_FRACAO = Regex(
+    "^(?:marmit\\w*|quentinhas?|pizzas?|lanches?|hambur\\w*|burger\\w*|past(?:el|eis)|esfi(?:rr|h)as?|porc(?:ao|oes)|combos?|pratos?|comidas?|bebidas?|sobremesas?|bolos?|tortas?|doces?|sorvetes?|acais?|" +
+        "frango|carne|bife|peixe|calabresa|muss?arela|mucarela|portuguesa|marguerita|margherita|napolitana|toscana|baiana|queijos?|bacon|presunto|peperoni|pepperoni|catupiry|requeijao|cheddar|" +
+        "lombo|atum|palmito|brocolis|rucula|strogonoff|estrogonofe|costela|picanha|linguica|salsicha|chocolate|brigadeiro|prestigio|romeu|banana|morango|nutella|arroz|feijao|batatas?|salada|farofa|macarrao|feijoada|churrasco)$",
+)
+
+private fun palavraDeComida(palavra: String, loja: LojaNoTurno?): Boolean =
+    COMIDA_DEPOIS_DE_FRACAO.matches(palavra) || palavra in INGREDIENTES || citaAlimento(palavra) ||
+        (loja != null && (citaComida(palavra, loja) || loja.casa.cardapio.lista.any { nomeSimples(it.nome).split(' ').firstOrNull()?.takeIf { p -> p.length >= 3 && p !in PALAVRAS_DE_LIGACAO } == palavra }))
+
+/** "28/12", "28/12/26", "01/01", "em 4/1". "1/2 frango", "para 1/2 calabresa" e "apto 01/02" não são data. */
+private fun ehData(t: List<String>, i: Int, loja: LojaNoTurno? = null): Boolean {
+    val partes = t[i].split('/')
+    val n = partes.map { it.toIntOrNull() ?: return false }
     if (n.size !in 2..3 || n[0] !in 1..31 || n[1] !in 1..12) return false
-    return t.getOrNull(i - 1) !in LUGAR_COM_BARRA && (n.size == 3 || n[0] > 4 || n[1] > 4 || t.getOrNull(i - 1) == "dia")
+    val antes = t.getOrNull(i - 1)
+    if (antes in LUGAR_COM_BARRA) return false
+    if (n.size == 3 || n[0] > 4 || n[1] > 4) return true
+    if (partes[0].length == 2 && partes[0][0] == '0' && partes[1].length == 2 && partes[1][0] == '0') return true
+    val depois = t.getOrNull(i + 1).let { if (it == "de") t.getOrNull(i + 2) else it }
+    return antes in ANTES_DA_DATA && (depois == null || !palavraDeComida(depois, loja))
 }
+
+/** Datas reconhecidas por [ehData] no texto: mesma regra usada aqui e em `Duvidas.kt`. */
+internal fun datasNoTexto(escrito: String, loja: LojaNoTurno? = null): List<List<Int>> =
+    trechosDe(escrito).flatMap { t -> t.indices.filter { '/' in t[it] && ehData(t, it, loja) }.map { t[it].split('/').map(String::toInt) } }
+
+internal fun temData(escrito: String, loja: LojaNoTurno? = null): Boolean = datasNoTexto(escrito, loja).isNotEmpty()
 
 private val LUGAR_COM_BARRA = setOf("apto", "ap", "apartamento", "sala", "bloco", "casa", "lote", "quadra")
 
 /** "Sexta", "na segunda", "dia 28", "28/12". Logo depois de "entregar" ou "pago", "segunda" é o dia, siga o que seguir. */
-internal fun ehDiaMarcado(t: List<String>, i: Int): Boolean {
+internal fun ehDiaMarcado(t: List<String>, i: Int, loja: LojaNoTurno? = null): Boolean {
     val depois = t.getOrNull(i + 1)
     val lado = depois == "a" && t.getOrNull(i + 2).let { it == "esquerda" || it == "direita" }
     return t[i] in DIAS_SO_DIAS || (t[i] in DIAS_QUE_CONTAM && !lado && t.getOrNull(i - 1) !in ARTIGO && (depois == null || depois in DEPOIS_DO_DIA || depois[0].isDigit() || t.getOrNull(i - 1).orEmpty().let { ehEntregar(it) || ehPagar(it) })) ||
-        (t[i] == "dia" && t.getOrNull(i - 1) != "meio" && (depois == "primeiro" || depois?.trimEnd('o', 'º')?.toIntOrNull() in 1..31)) || ('/' in t[i] && ehData(t, i))
+        (t[i] == "dia" && t.getOrNull(i - 1) != "meio" && (depois == "primeiro" || depois?.trimEnd('o', 'º')?.toIntOrNull() in 1..31)) || ('/' in t[i] && ehData(t, i, loja))
 }
 
 /**
  * O recado marca hora? O robô anota e avisa que não marca: na dúvida ("o portão fecha 12h") sobra só um aviso. "Mais tarde" conta com "pra" ou
  * perto de querer a comida: "vou comer mais tarde" não é hora de entrega.
  */
-fun falaDeHora(escrito: String): Boolean = trechosDe(escrito).any(::temHora)
+fun falaDeHora(escrito: String, loja: LojaNoTurno? = null): Boolean = trechosDe(escrito).any { temHora(it, loja) }
 
-private fun temHora(t: List<String>): Boolean =
-    HORA_DITA.containsMatchIn(t.joinToString(" ")) || t.indices.any { i ->
+private fun temHora(t: List<String>, loja: LojaNoTurno? = null): Boolean {
+    val frase = t.joinToString(" ")
+    return HORA_DITA.containsMatchIn(frase) || praCeia(frase, loja) || t.indices.any { i ->
         val depois = t.getOrNull(i + 1)
         when (t[i]) {
             "mais" -> depois == "tarde" && (t.getOrNull(i - 1) in PARA || t.any(::ehPedir)) && !ehDoPagamento(t, i) { false }
@@ -130,6 +160,7 @@ private fun temHora(t: List<String>): Boolean =
             else -> false
         }
     }
+}
 
 /** "Entregar no setor de encomendas" é lugar, e não encomenda para outro dia. */
 fun falaDeEncomenda(escrito: String): Boolean = trechosDe(escrito).any { t -> t.any { it.startsWith("encomend") } }

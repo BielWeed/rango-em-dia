@@ -46,7 +46,7 @@ fun soSobreACasa(dito: String, loja: LojaNoTurno): Boolean {
     val semLugares = semNomes(dito, loja.bairros.filter { it.id != OUTRO_BAIRRO }.map { it.nome }.filterNot { nomeSimples(it).startsWith("outr") })
     if (ENDERECO_DA_ENTREGA.containsMatchIn(dito) && !ENDERECO_DA_CASA.containsMatchIn(dito)) return false
     // "Fecham às 22h?" é do horário. Número solto pode ser a casa dele, ou o troco.
-    return sobra(semLugares, DO_CADASTRO).all { perguntaDeHorario(dito, loja) && HORA_ESCRITA.matches(it) }
+    return sobra(semLugares, DO_CADASTRO).all { falaDeHorarioDaCasa(dito, loja) && HORA_ESCRITA.matches(it) }
 }
 /** "Qual o endereço da entrega?" e "onde vão entregar?" são sobre o pedido dele, e não o da casa. */
 private val ENDERECO_DA_ENTREGA = Regex(

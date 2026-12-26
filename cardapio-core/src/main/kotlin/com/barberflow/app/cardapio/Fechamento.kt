@@ -780,7 +780,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         MUDA_ENDERECO_OU_PAGAMENTO.find(nomeSimples(escrito)).let { it != null && !(MUDA_O_PAGAMENTO.containsMatchIn(it.value) && dizComoDivide(p, escrito)) } -> voltaAoResumo(p) { "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${telas.paraMudar(it)}" }
         // A frase do começo copiada aqui não muda o pedido: ele já foi montado, e o recado dela não pode se perder.
         nomeSimples(escrito) != nomeSimples(p.fraseDoComeco) && mudaOPedido(nomeSimples(escrito), loja.casa.cardapio, p.montagem.carrinho) -> voltaAoResumo(p) { "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${TelasDoFechamento.paraMudarOPedido(it.indexOf("itens") + 1)}" }
-        falaDeOutroDia(escrito) -> naoEntendi(p, "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${TextosDaCasa.OUTRA_HORA}")
+        falaDeOutroDia(escrito, loja) -> naoEntendi(p, "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${TextosDaCasa.OUTRA_HORA}")
         // "2 no pix e 2 em dinheiro, troco pra 100": o troco é de uma parte, e a conta sobre o total sairia errada. Vai tudo no recado.
         falaDeTroco(p, escrito) && !divideAConta(p, escrito) -> trocoNaObservacao(p, escrito)
         escrito.none { it.isLetter() } -> naoEntendi(p, TelasDoFechamento.OBSERVACAO_RUIM)
@@ -789,7 +789,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
     /** Também quando a próxima tela é a do troco: calar seria aceitar a hora. */
     private fun Andamento.avisandoAHora(escrito: String): Andamento =
-        if (this is Andamento.Falar && falaDeHora(escrito)) copy(fala = fala.copy(avisos = fala.avisos + TextosDaCasa.ANOTEI_SEM_HORA)) else this
+        if (this is Andamento.Falar && falaDeHora(escrito, loja)) copy(fala = fala.copy(avisos = fala.avisos + TextosDaCasa.ANOTEI_SEM_HORA)) else this
 
     /** O número dito cabe exato: o robô põe "; " entre as partes, e isso já sai da conta. */
     private fun naoCoube(p: Pedido, escrito: String): Andamento = naoEntendi(p, if (p.observacao.isEmpty()) TelasDoFechamento.RECADO_LONGO else TelasDoFechamento.pedacoNaoCoube(p.cabemMais(escrito)))

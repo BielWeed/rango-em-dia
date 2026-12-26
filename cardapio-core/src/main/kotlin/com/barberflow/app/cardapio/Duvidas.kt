@@ -1,5 +1,7 @@
 package com.barberflow.app.cardapio
 
+import java.time.LocalDate
+
 /** Uma opção do menu pedida em palavras. Montar o pedido continua sendo por número: isto só abre a porta certa. */
 enum class EmPalavras { PEDIR, REPETIR, PESSOA, RECADO }
 
@@ -245,6 +247,12 @@ fun falaDeVale(dito: String): Boolean = semHifen(dito).let { d -> VALE_PELO_NOME
 private val ENTREGA = Regex("\\b(taxas?|frete|entreg\\w+|bairros?|(pedido|valor) minimo|quanto tempo|demora\\w*)\\b")
 private val ONDE = Regex("\\b(onde (voces |vcs |vc |que )?(fica\\w*|e|sao)|(qual|passa) (e )?o endereco|endereco de voces|retira\\w*|buscar)\\b")
 private val HORARIO = Regex("\\b(que horas|horarios?|abert[oa]s?|fecham|fechad[oa]s|abre|abrem|(vao|vai|vamos|vcs|voces|ces|cs) (\\w+ )?abrir(?! (o |a )?port)|funciona\\w*)\\b")
+/** "Entrega depois da meia-noite?", "entregam até as 2h?". Exige tempo após até/depois/após para "entregar até o portão" não entrar. */
+private const val TEMPO_NA_ENTREGA =
+    "(?:meia[ -]noite|meio[ -]dia|madrugada|tarde|\\d{1,2} ?(?:h|hs|hrs?|horas?)|\\d{1,2}(?:h|:)\\d{2}|(?:uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)(?: horas?)?)"
+private val ENTREGA_ATE_HORA = Regex(
+    "\\bentreg\\w* (?:(?:aqui|hoje|ainda) )?(?:ate|depois|apos) (?:(?:a|as|da|das|o|os) )?$TEMPO_NA_ENTREGA\\b",
+)
 /**
  * "Esfirra aberta" e "pastel de queijo fechado" são o formato da comida, e "o pote de feijão chegou aberto" é queixa: não é a casa aberta ou fechada.
  * "Marmitex tá aberto?" e "a loja da marmita tá aberta?" perguntam da casa.
@@ -258,12 +266,13 @@ private val COMIDA_ABERTA = Regex(
 /** "Como funciona a marmita?" é do cardápio. "Como funciona o horário?" continua com a palavra "horário". */
 private val COMO_FUNCIONA = Regex("\\bcomo (e que )?funciona\\w*(?= (o|a|os|as) )")
 /** Feriados, datas e dias futuros: o robô nunca responde sim nem não sobre outro dia. */
-private val OUTRO_DIA = Regex("\\b(amanha|natal|ano[ -]novo|feriados?|vespera|dia (0?[1-9]|[12][0-9]|3[01]))\\b")
+private val OUTRO_DIA = Regex("\\b(amanha|natal|ano[ -]novo|reveillon|virada do ano|feriados?|vespera|dia (0?[1-9]|[12][0-9]|3[01]))\\b")
 private val DIA_DA_SEMANA = Regex("\\b(segundas?|tercas?|quartas?|quintas?|sextas?|sabados?|domingos?)\\b")
 
 private val OUTRA_HORA = Regex(
-    "\\b(meio dia|meio-dia|mais tarde|amanha|depois de amanha|encomend\\w*|agendar|agendad[oa]|(para|pra|pras|as|la pelas) (as )?[0-9]{1,2} ?(h|hs|hr|hrs|horas)|[0-9]{1,2}(h|:)[0-9]{2})\\b",
+    "\\b(meio dia|meio-dia|meia noite|meia-noite|mais tarde|amanha|depois de amanha|encomend\\w*|agendar|agendad[oa]|(para|pra|pras|as|la pelas) (as )?[0-9]{1,2} ?(h|hs|hr|hrs|horas)|[0-9]{1,2}(h|:)[0-9]{2}|(para|pra|pro) ((o|a) )?(reveillon|virada do ano))\\b",
 )
+private val PRA_CEIA = Regex("\\b(para|pra|pro) (a )?ceia\\b")
 private val COMECO_DE_PERGUNTA = Regex(
     "^(oi |ola |e )?((voces|voce|vcs|vc|ces) )?(aceitam?|trabalham? com|entregam|fazem entrega|qual (e )?(o |a )?(valor|taxa|preco|frete|horario)|quanto (e|fica|custa|ta)|(ate )?que horas|tem (taxa|maquininha))\\b",
 )
@@ -288,16 +297,29 @@ private fun quantasEPagar(dito: String, loja: LojaNoTurno): Boolean =
 /** Frase que afirma um pedido do cardápio (não é pergunta, e pede ou diz quantos): vence palavra solta de dúvida como "pix". */
 fun pedidoEmFrase(dito: String, loja: LojaNoTurno): Boolean =
     '?' !in dito && !ehPergunta(dito) && !QUER_SABER.containsMatchIn(dito) &&
-        (!QUER_PAGAR.containsMatchIn(dito) || quantasEPagar(dito, loja)) && !falaDeHorario(dito, loja) &&
+        (!QUER_PAGAR.containsMatchIn(dito) || quantasEPagar(dito, loja)) && !falaDeHorarioDaCasa(dito, loja) &&
         ((PEDIR_TALVEZ.containsMatchIn(dito) && citaOCardapio(dito, loja)) || (dizQuantos(dito, loja) && !NAO_E_COMPRA.containsMatchIn(dito)))
 
 /** Falou de hora ou de outro dia ao pedir. "Troco para 100" e "Rua 12, 340" não são hora. */
-fun falaDeOutraHora(dito: String, loja: LojaNoTurno? = null): Boolean = OUTRA_HORA.containsMatchIn(dito) && !falaDeHorario(dito, loja) &&
-    // "Posso pagar amanhã?" não pede a entrega para amanhã.
-    (!falaDePagarDepois(dito) || falaDeOutroDia(dito))
+fun falaDeOutraHora(dito: String, loja: LojaNoTurno? = null): Boolean =
+    (OUTRA_HORA.containsMatchIn(dito) || praCeia(dito, loja)) && !falaDeHorarioDaCasa(dito, loja) &&
+        // "Posso pagar amanhã?" não pede a entrega para amanhã.
+        (!falaDePagarDepois(dito) || falaDeOutroDia(dito))
 
-/** Pergunta de hora da casa. O nome do prato ou da categoria ("Esfirras abertas") sai da frase antes. */
-private fun falaDeHorario(dito: String, loja: LojaNoTurno?): Boolean {
+/** "Pra ceia", "para a ceia": prato ou categoria chamada "Ceia" no cardápio não conta. */
+internal fun praCeia(dito: String, loja: LojaNoTurno?): Boolean {
+    if (!PRA_CEIA.containsMatchIn(dito)) return false
+    val c = loja?.casa?.cardapio ?: return true
+    val nomes = c.itens.filter { it.ativo }.map { it.nome } + c.categorias.filter { it.ativa }.map { it.nome } + c.cardapios.filter { it.ativo }.map { it.nome }
+    return PRA_CEIA.containsMatchIn(semNomes(dito, nomes))
+}
+
+/** Pergunta de hora da casa (ou até que horas entrega). O nome do prato ou da categoria ("Esfirras abertas") sai da frase antes. */
+private fun falaDeHorario(dito: String, loja: LojaNoTurno?): Boolean =
+    ENTREGA_ATE_HORA.containsMatchIn(dito) || falaDeHorarioDaCasa(dito, loja)
+
+/** Só o horário da casa. "Quero 2 marmitas, entregar até 12h" compra, e "vão entregar até as 20h?" é do pedido dele. */
+internal fun falaDeHorarioDaCasa(dito: String, loja: LojaNoTurno?): Boolean {
     if (!HORARIO.containsMatchIn(dito)) return false
     var resto = COMIDA_ABERTA.replace(dito, " ")
     loja?.casa?.cardapio?.let { c ->
@@ -527,7 +549,7 @@ fun assuntoDaCasa(dito: String, loja: LojaNoTurno): Boolean =
 
 /** Fala de pedir, pagar, entregar, horário ou de chamar alguém: vale responder mesmo com o menu ainda saindo. */
 fun dizAlgoDoMenu(dito: String): Boolean = falaDeVale(dito) || falaDePagarDepois(dito) ||
-    (listOf(PEDIR_CLARO, PEDIR_TALVEZ, PEDE_REPETIR, PESSOA, ASSUNTO_DA_CASA, PAGAMENTO, ENTREGA, ONDE, HORARIO, OUTRA_HORA) + PROMOCOES).any { it.containsMatchIn(dito) } || falaDeMudanca(dito)
+    (listOf(PEDIR_CLARO, PEDIR_TALVEZ, PEDE_REPETIR, PESSOA, ASSUNTO_DA_CASA, PAGAMENTO, ENTREGA, ONDE, HORARIO, ENTREGA_ATE_HORA, OUTRA_HORA, PRA_CEIA) + PROMOCOES).any { it.containsMatchIn(dito) } || falaDeMudanca(dito)
 
 /**
  * O jeito de receber que [dito] pede para um pedido já feito. Vazio: não pede (pedido novo, pergunta de taxa ou de lugar, outra coisa). Os
@@ -623,7 +645,7 @@ fun colouALista(escrito: String, loja: LojaNoTurno): Boolean {
 
 /** "Marmita grande, frango, arroz. Cartão na entrega": o pedido vence a dúvida de pagamento e de taxa. "Entrega de marmita no Centro" não. */
 private fun pedidoComDuvida(dito: String, loja: LojaNoTurno): Boolean = escreveOPedido(dito, loja) && DESCREVE_BEM.containsMatchIn(semEducacao(dito)) &&
-    !QUER_PAGAR.containsMatchIn(dito) && !falaDeHorario(dito, loja)
+    !QUER_PAGAR.containsMatchIn(dito) && !falaDeHorarioDaCasa(dito, loja)
 
 /** "2 marmitas", "uma de calabresa": quantidade e o nome de um prato, categoria ou sabor. "As 2 marmitas" é o que já foi pedido. */
 internal fun dizQuantos(dito: String, loja: LojaNoTurno): Boolean {
@@ -757,6 +779,8 @@ fun horarioDaCasa(loja: LojaNoTurno): String? {
 
 private fun respostaDeHorario(dito: String, loja: LojaNoTurno): String? {
     if (!falaDeOutroDia(dito, loja)) return horarioDaCasa(loja)
+    // Com volta marcada pela casa, pergunta dentro do período fechado já tem resposta certa: a própria volta.
+    if (perguntaDentroDoFechamento(dito, loja)) return TextosDaCasa.fechada(loja, guardado = false)
     // Só antecipa o horário de hoje se a casa está aberta ou abre ainda hoje; parada ou fechada não promete hoje nem outro dia.
     val hoje = if (loja.casa.parada) null else horarioDeHoje(loja)
     return listOfNotNull(hoje, TextosDaCasa.OUTRO_DIA).joinToString("\n")
@@ -771,8 +795,71 @@ private fun horarioDeHoje(loja: LojaNoTurno): String? {
 }
 
 private fun falaDeOutroDia(dito: String, loja: LojaNoTurno): Boolean {
-    if (OUTRO_DIA.containsMatchIn(dito)) return true
+    if (OUTRO_DIA.containsMatchIn(dito) || temData(dito, loja)) return true
     if (!DIA_DA_SEMANA.containsMatchIn(dito)) return false
     // Um dia da semana que faz parte do nome de um item do cardápio não conta como pergunta sobre outro dia.
     return DIA_DA_SEMANA.containsMatchIn(semNomes(dito, loja.casa.cardapio.itens.filter { it.ativo }.map { it.nome }))
+}
+
+private val DATA_SEM_DIA = Regex("\\b(natal|ano[ -]novo|reveillon|virada do ano|feriados?|vespera)\\b")
+private val DEPOIS_DE_AMANHA = Regex("\\bdepois de amanha\\b")
+private val SO_AMANHA = Regex("(?<!\\bdepois de )\\bamanha\\b")
+private val DIA_DO_MES = Regex("\\bdia (0?[1-9]|[12][0-9]|3[01])\\b(?!/)")
+
+/**
+ * Com volta marcada, a pergunta sobre outro dia cai inteira dentro do período fechado (antes de [LojaNoTurno.voltaAs])?
+ * Feriado sem data, data além da volta ou texto incerto devolvem `false`, mantendo [TextosDaCasa.OUTRO_DIA].
+ */
+private fun perguntaDentroDoFechamento(dito: String, loja: LojaNoTurno): Boolean {
+    if (!loja.casa.parada || !loja.casa.voltaMarcada) return false
+    val volta = loja.voltaAs?.atZone(loja.casa.fuso)?.toLocalDate() ?: return false
+    val hoje = loja.agora.atZone(loja.casa.fuso).toLocalDate()
+    if (!hoje.isBefore(volta) || DATA_SEM_DIA.containsMatchIn(dito)) return false
+    val dias = mutableListOf<LocalDate>()
+    if (DEPOIS_DE_AMANHA.containsMatchIn(dito)) dias += hoje.plusDays(2)
+    if (SO_AMANHA.containsMatchIn(dito)) dias += hoje.plusDays(1)
+    for (m in DIA_DO_MES.findAll(dito)) {
+        val d = m.groupValues[1].toIntOrNull() ?: return false
+        dias += proximoDiaDoMes(hoje, d) ?: return false
+    }
+    for (data in datasNoTexto(dito, loja)) {
+        dias += dataDaBarra(hoje, data) ?: return false
+    }
+    val semItens = semNomes(dito, loja.casa.cardapio.itens.filter { it.ativo }.map { it.nome })
+    for (m in DIA_DA_SEMANA.findAll(semItens)) {
+        val iso = diaDaSemanaIso(m.value) ?: return false
+        val falta = ((iso - hoje.dayOfWeek.value) + 7) % 7
+        dias += hoje.plusDays(if (falta == 0) 7L else falta.toLong())
+    }
+    return dias.isNotEmpty() && dias.all { it.isBefore(volta) }
+}
+
+private fun proximoDiaDoMes(hoje: LocalDate, dia: Int): LocalDate? {
+    if (dia >= hoje.dayOfMonth && dia <= hoje.lengthOfMonth()) return hoje.withDayOfMonth(dia)
+    for (meses in 1L..2L) {
+        val base = hoje.withDayOfMonth(1).plusMonths(meses)
+        if (dia <= base.lengthOfMonth()) return base.withDayOfMonth(dia)
+    }
+    return null
+}
+
+private fun dataDaBarra(hoje: LocalDate, n: List<Int>): LocalDate? {
+    if (n.size == 3) {
+        val ano = if (n[2] < 100) 2000 + n[2] else n[2]
+        return runCatching { LocalDate.of(ano, n[1], n[0]) }.getOrNull()
+    }
+    val esteAno = runCatching { LocalDate.of(hoje.year, n[1], n[0]) }.getOrNull()
+    if (esteAno != null && !esteAno.isBefore(hoje)) return esteAno
+    return runCatching { LocalDate.of(hoje.year + 1, n[1], n[0]) }.getOrNull()
+}
+
+private fun diaDaSemanaIso(palavra: String): Int? = when (palavra.removeSuffix("s")) {
+    "segunda" -> 1
+    "terca" -> 2
+    "quarta" -> 3
+    "quinta" -> 4
+    "sexta" -> 5
+    "sabado" -> 6
+    "domingo" -> 7
+    else -> null
 }

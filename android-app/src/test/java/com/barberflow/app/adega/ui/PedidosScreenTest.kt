@@ -1046,10 +1046,10 @@ class PedidosScreenTest : ShellHarness() {
         activity.shows("Pedidos pausados", "Pausado até 22h10", "Voltar a receber")
         activity.doesNotShow("Pausar")
 
-        // A etiqueta oferece voltar antes de fechar: quem toca nela com pressa quase sempre quer receber de novo.
+        // A etiqueta oferece voltar antes de fechar (incluindo escolher o dia da volta).
         activity.click("Pedidos pausados")
-        activity.shows("O robô não está recebendo pedidos.", "Fechar só hoje, até as 6h", "Fechar até eu abrir", "Cancelar")
-        activity.doesNotShow("Fechar a casa?", "Escolher o dia da volta")
+        activity.shows("O robô não está recebendo pedidos.", "Fechar só hoje, até as 6h", "Fechar até eu abrir", "Escolher o dia da volta", "Cancelar")
+        activity.doesNotShow("Fechar a casa?")
         activity.click("Cancelar")
 
         activity.click("Voltar a receber")
