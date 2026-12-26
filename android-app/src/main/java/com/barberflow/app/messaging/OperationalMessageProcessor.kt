@@ -765,8 +765,9 @@ class OperationalMessageProcessor(
                 // não casar com o estado da conversa.
                 var confirmationsOnly = false
                 // O balão mais novo foi apagado (ou virou mídia), mas a resposta pendente de um balão que SOBROU na notificação
-                // ainda vale (a do último balão ou, se ele não criou linha própria, a de um anterior que o engoliu). Se a linha
-                // do último balão que sobrou já existe e não está PENDING, nada sai.
+                // ainda vale (a do último balão ou, se ele não criou linha própria, a de um anterior que o engoliu). É seguro
+                // porque qualquer balão posterior que mexeu na conversa cancela esta resposta (`cancelSupersededOutbox`). Se a
+                // linha do último balão que sobrou já existe e não está PENDING, nada sai.
                 var survivorRetry = false
                 if (latestInbound == null || latestInbound.timestamp != effectiveBinding.lastProcessedAt) {
                     // Balão de confirmação apagado (vira mídia/placeholder no mesmo segundo) ou substituído só por mídia.

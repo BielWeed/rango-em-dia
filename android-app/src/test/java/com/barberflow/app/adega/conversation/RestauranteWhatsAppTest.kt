@@ -85,65 +85,7 @@ import java.time.ZoneId
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
-class RestauranteWhatsAppTest {
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-    private val zone: ZoneId = ZoneId.of("America/Sao_Paulo")
-    private val baseClock: Long = LocalDate.of(2026, 12, 22)
-        .atTime(12, 0)
-        .atZone(zone)
-        .toInstant()
-        .toEpochMilli()
-    private val chat: String = "wa:" + "a".repeat(64)
-    private val otherChat: String = "wa:" + "b".repeat(64)
-
-    private lateinit var db: AppDatabase
-    private lateinit var bindings: ConversationBindings
-    private lateinit var fake: FakeMessagingAdapter
-    private var now: Long = 0L
-    private var eventSeq: Int = 0
-    private val avisos = mutableListOf<OwnerNotice>()
-
-    @Before
-    fun setUp() = runBlocking<Unit> {
-        context.deleteDatabase(DB_NAME)
-        db = Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME).build()
-        bindings = ConversationBindings(db)
-        fake = FakeMessagingAdapter()
-        now = baseClock
-        eventSeq = 0
-        db.dao().saveSettings(BotSettingsEntity(paused = true))
-        seedClient(chat, "c-lucas", "Lucas")
-    }
-
-    @After
-    fun tearDown() {
-        db.close()
-        context.deleteDatabase(DB_NAME)
-    }
-
-    private suspend fun seedClient(
-        conversationId: String,
-        clientId: String,
-        name: String,
-    ) {
-        val registeredAt = baseClock - 86_400_000L
-        db.dao().saveClient(
-            ClientEntity(
-                id = clientId,
-                name = name,
-                phone = "",
-                source = "whatsapp",
-                nameConfirmed = true,
-                age18ConfirmedAt = registeredAt,
-                lgpdNoticeShownAt = registeredAt,
-                createdAt = registeredAt,
-            ),
-        )
-        bindings.observe(conversationId, name, baseClock - 60_000L)
-        assertTrue(bindings.link(conversationId, clientId))
-        assertTrue(bindings.resume(conversationId, 0L))
-    }
+class RestauranteWhatsAppTest : RestauranteWhatsAppHarness() {
 
     /** Popula o catálogo da adega para provar que nenhum caminho do WhatsApp continua lendo dele. */
     private suspend fun seedAdegaCatalogNoBanco() {
@@ -156,114 +98,6 @@ class RestauranteWhatsAppTest {
         sample.categories.forEach { catalog.saveCategory(it) }
         sample.products.forEach { assertTrue(catalog.saveProduct(it)) }
         sample.variants.forEach { assertTrue(catalog.saveVariant(it)) }
-    }
-
-    /** Monta um cardápio próprio da casa (diferente da adega e do exemplo da Cantina da Vila), aberto 24 h. */
-    private suspend fun seedCasaDaPraca(
-        precoFeijoadaCents: Long = 3_500L,
-        taxaCentroCents: Long = 500L,
-        retiradaAtiva: Boolean = false,
-    ) {
-        val store = RoomStoreRepository(db)
-        store.saveSettings(
-            StoreSettings(
-                storeName = "Bistrô da Praça",
-                isOpen = true,
-                pixKey = "pix@bistrodapraca.exemplo",
-                acceptPix = true,
-                acceptCardOnDelivery = true,
-                acceptCash = true,
-            ),
-        )
-        store.saveNeighborhood(Neighborhood(id = "centro", name = "Centro", deliveryFeeCents = taxaCentroCents))
-        val cardapio = CardapioDaCasa(
-            cardapios = listOf(Cardapio(id = "almoco", nome = "Almoço", tipo = TipoCardapio.PRINCIPAL)),
-            categorias = listOf(Categoria(id = "pratos", cardapioId = "almoco", nome = "Pratos do dia")),
-            itens = listOf(Item(id = "feijoada", categoriaId = "pratos", nome = "Feijoada completa", precoCents = precoFeijoadaCents)),
-        )
-        val turnos = (1..7).map { Turno("almoco-$it", "almoco", it, 360, 360, 1_800) }
-        val casa = RoomCasaRepository(db)
-        assertEquals(ResultadoDaMudanca.Gravada, casa.mudar { _, _ -> cardapio to turnos })
-        if (retiradaAtiva) {
-            casa.mudarCasa { it.copy(entregaAtiva = true, retiradaAtiva = true, enderecoDaCasa = "Rua Central, 10") }
-        }
-    }
-
-    /** Processador padrão (sem injetar motor): exercita `ProductionOrderEngine` -> `roomOrderTurnRunner` -> `RoomLojaRepository`. */
-    private fun processor(
-        adapter: MessagingAdapter = fake,
-        at: () -> Long = { now },
-    ): OperationalMessageProcessor = OperationalMessageProcessor(
-        db = db,
-        adapter = adapter,
-        enabled = { true },
-        now = at,
-        onOwnerNotice = { avisos += it },
-    )
-
-    private fun event(
-        body: String,
-        id: String = "ev-${++eventSeq}",
-        time: Long = now,
-        own: Boolean = false,
-        mediaKind: MediaKind = MediaKind.TEXT,
-    ): OperationalEvent = OperationalEvent(
-        eventKey = id,
-        body = body,
-        timestamp = time,
-        own = own,
-        media = mediaKind != MediaKind.TEXT,
-        mediaKind = mediaKind,
-    )
-
-    private fun batch(
-        vararg events: OperationalEvent,
-        conversationId: String = chat,
-        label: String = "Lucas",
-    ): OperationalBatch = OperationalBatch(
-        identityHash = conversationId,
-        identitySource = OperationalIdentitySource.SHORTCUT,
-        displayLabel = label,
-        events = events.toList(),
-    )
-
-    private suspend fun say(
-        body: String,
-        conversationId: String = chat,
-        label: String = "Lucas",
-        mediaKind: MediaKind = MediaKind.TEXT,
-        stepMs: Long = 3_000L,
-    ): SendResult? {
-        now += stepMs
-        return processor().process(batch(event(body, time = now, mediaKind = mediaKind), conversationId = conversationId, label = label))
-    }
-
-    private suspend fun allOrders(): List<OrderWithItems> {
-        val store = OrderStore(db)
-        return store.ordersBetween(0L, Long.MAX_VALUE).map { requireNotNull(store.order(it.id)) }
-    }
-
-    private suspend fun reachCart(conversationId: String = chat, label: String = "Lucas") {
-        // Oi -> menu; 1 -> Feijoada completa; 1 -> carrinho (1x Feijoada completa, R$ 35,00)
-        assertEquals(SendResult.Sent, say("Oi", conversationId = conversationId, label = label))
-        assertEquals(SendResult.Sent, say("1", conversationId = conversationId, label = label))
-        assertEquals(SendResult.Sent, say("1", conversationId = conversationId, label = label))
-        val session = requireNotNull(RoomOrderSessionStore(db).load(conversationId))
-        assertEquals(OrderStep.PEDIDO, session.state.step)
-        assertEquals(1, session.state.pedido.montagem.carrinho.size)
-    }
-
-    private suspend fun reachSummary(conversationId: String = chat, label: String = "Lucas") {
-        val pedidosAntes = allOrders().size
-        reachCart(conversationId, label)
-        // 1 Fechar -> Bairro (retirada desligada); 1 Centro -> Endereço; Rua -> Confere; 1 Está certo -> Pagamento; 1 Pix -> Resumo
-        for (input in listOf("1", "1", "Rua das Flores, 120, portão azul", "1", "1")) {
-            assertEquals("passo '$input'", SendResult.Sent, say(input, conversationId = conversationId, label = label))
-        }
-        val session = requireNotNull(RoomOrderSessionStore(db).load(conversationId))
-        assertEquals(OrderStep.PEDIDO, session.state.step)
-        assertEquals(Parte.RESUMO, session.state.pedido.parte)
-        assertEquals("o resumo não grava pedido", pedidosAntes, allOrders().size)
     }
 
     // -------------------------------------------------------------------------
@@ -1765,12 +1599,6 @@ class RestauranteWhatsAppTest {
 
     // ---- Caça de 23/12: cliente apressado, que manda em pedaços e escreve o número do jeito dele
 
-    private suspend fun baloes(vararg falas: String) {
-        now += 60_000L
-        processor().process(batch(*falas.mapIndexed { i, fala -> event(fala, time = now - (falas.size - i) * 300L) }.toTypedArray()))
-    }
-    private suspend fun pedido() = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido
-
     @Test
     fun `o pedido escrito numa frase volta no resumo, entra na conta e nao chega a casa`() = runBlocking<Unit> {
         seedCasaDaPraca()
@@ -2497,10 +2325,6 @@ class RestauranteWhatsAppTest {
         baloes(nomes[0], nomes[1])
         val m = pedido().montagem
         assertEquals("os dois entraram: $nomes", 2, if (m.etapaId == etapa) m.marcados.size else requireNotNull(m.rascunho).escolhas.porEtapa[etapa]?.size)
-    }
-
-    companion object {
-        private const val DB_NAME: String = "restaurante-wa.db"
     }
 
     private val vale = "Sobre vale-refeição, mande *falar com a casa*."
