@@ -55,6 +55,8 @@ object TextosDaCasa {
     /** Quem escreve o pedido inteiro acha que ele foi anotado. O resumo sempre oferece a observação, na entrega e na retirada. */
     const val NAO_ANOTEI = "Ainda não anotei o que você escreveu: aqui o pedido é pelos números. Recado para a casa, como *sem cebola*, vai no fim, antes de confirmar."
 
+    const val FALTA_PEDIR = "Ainda não anotei a comida: aqui o pedido é pelos números."
+
     fun ola(nome: String) = "${Estilo.OLA} Olá, *${limpo(nome)}*!"
 
     /** [fala] sem o "Olá, Ana!" de cima: a notícia de um cancelamento entra no lugar dele. */

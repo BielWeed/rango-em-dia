@@ -1003,7 +1003,7 @@ class ConversaDoRestauranteTest {
             chamouACasa("$passo, alergia", alergia); assertTrue(alergia.fala, listOf(TextosDaCasa.ALERGIA, TextosDaCasa.PASSOU_MAL).any { it in alergia.fala!! }); assertTrue(passo, "alergia a leite" in alergia.s.pedido.observacao)
             val mal = abre().diz("passei muito mal, quero falar com alguém, quero meu dinheiro de volta"); chamouACasa("$passo, passou mal", mal); assertTrue(mal.fala, TextosDaCasa.PASSOU_MAL in mal.fala!!)
             for (fala in listOf("quero falar com alguém, quero meu dinheiro de volta, $recado", "quero falar com alguém, $recado", "quero meu dinheiro de volta, $recado")) {
-                val p = abre().diz(fala); chamouACasa("$passo, $fala", p); assertEquals("$passo, $fala", TextosDaCasa.PESSOA, p.fala); assertEquals("$passo, $fala", "", p.s.pedido.observacao)
+                val p = abre().diz(fala); chamouACasa("$passo, $fala", p); assertEquals("$passo, $fala", TextosDaCasa.PESSOA, p.fala); assertEquals("$passo, $fala", if ("dinheiro" in fala) "" else fala, p.s.pedido.observacao)
             }
             val linhas = opcoes(abre()); assertTrue("$passo: $linhas", linhas.size >= 3)
             for (linha in linhas.filter { "Confirmar" !in it }) {
@@ -1016,6 +1016,182 @@ class ConversaDoRestauranteTest {
         }
     }
 
+    /** No fim do trecho que fala de dinheiro. O texto do cliente nunca é cortado. */
+    private val MARCA = " (pagamento: a casa confere)"
+    /** Cada caso que falha entra na lista, e o teste conta todos no fim. */
+    private val falhou = mutableListOf<String>()
+    private fun tenta(caso: () -> Unit) { try { caso() } catch (e: Throwable) { falhou += e.message ?: "$e" } }
+    @org.junit.After fun contaOQueFalhou() = assertEquals("falharam ${falhou.size}", "", falhou.joinToString("\n"))
+
+    /** Os passos em que uma frase solta vai no recado. No endereço, ela aparece também na conferência. */
+    private fun ondeGuarda() = emCadaPasso() - listOf("observacao", "quantidade", "igual a ultima vez")
+    private fun guarda(falas: List<String>, onde: Map<String, () -> Papo> = ondeGuarda()) {
+        for ((passo, abre) in onde) for (fala in falas) tenta { val p = abre().diz(fala); assertEquals("$passo | $fala | ${p.fala}", fala, p.s.pedido.observacao) }
+    }
+    private fun naoGuarda(falas: List<String>, onde: Map<String, () -> Papo> = ondeGuarda()) {
+        for ((passo, abre) in onde) for (fala in falas) tenta { val p = abre().diz(fala); assertEquals("$passo | $fala", "", p.s.pedido.observacao); assertFalse("$passo | $fala | ${p.fala}", "Vai como recado" in p.fala!! || "Se era um recado" in p.fala!!) }
+    }
+
+    @Test fun soCumprimentoNaoVaiAoPapelEOQueVemComEleVai() {
+        naoGuarda(listOf("boa tarde minha gente", "feliz ano novo pra toda a equipe", "bom domingo pra vcs", "boa noite, obrigada viu", "um feliz natal pra todos aí"))
+        guarda(listOf("boa noite, feijão com pouco caldo", "bom dia, capricha na salada", "oi moça, hoje é aniversário da minha mãe", "boa tarde, o molho separado", "feliz natal, manda bastante guardanapo"))
+        val p = Papo("13:50").diz("oi", "boa tarde minha gente"); assertEquals("", p.s.pedido.observacao); assertEquals("no menu não conta como erro", 0, p.s.invalidCount)
+        // "Chefe" e "patrão" também são jeito de chamar: agradecer não toca.
+        for ((passo, abre) in ondeGuarda()) for (fala in listOf("obrigado chefe", "valeu patrão")) tenta { val q = abre().diz(fala); assertTrue("$passo | $fala", q.s.step != OrderStep.HANDOFF); assertEquals("$passo | $fala", "", q.s.pedido.observacao) }
+    }
+    @Test fun dinheiroNaoVaiAoPapelEDividirAComidaVai() {
+        naoGuarda(listOf("racha a conta em três", "quero parcelar isso", "me passa o pix aí", "vou acertar em dinheiro", "divide o valor em duas vezes"))
+        guarda(listOf("divide a marmita em dois potinhos", "o molho em duas vasilhas", "separa o feijão em outro copo", "corta o bife em quatro", "parte a carne em pedacinhos"), ondeGuarda() - listOf("bairro", "confere o endereco"))
+        guarda(listOf("divide em duas embalagens", "a chave do portão fica com o porteiro"), ondeGuarda().filterKeys { it in listOf("carrinho", "pagamento", "resumo") })
+        // A restrição vale mais que o dinheiro, com as palavras de quem não come.
+        for ((passo, abre) in ondeGuarda().filterKeys { it in listOf("carrinho", "pagamento", "resumo") }) for (fala in listOf("pago no pix, e não como carne vermelha", "vou pagar em dinheiro, nada de porco", "parcela pra mim, evito glúten", "no cartão, sou vegana", "minha sogra tem crohn e já paguei o pix")) tenta {
+            val p = abre().diz(fala); assertEquals("$passo | $fala | ${p.fala}", fala + MARCA, p.s.pedido.observacao)
+        }
+    }
+    @Test fun oCargoComGentilezaChamaACasaEQuemFalaDeleNao() {
+        val chama = listOf("a gerente está por aí", "bom dia, o responsável por favor", "o proprietário por gentileza", "alguém da loja, por favor", "o patrão se encontra")
+        for ((passo, abre) in ondeGuarda() + ("menu" to { Papo("13:50").diz("oi") })) for (fala in chama) tenta { val p = abre().diz(fala); chamouACasa("$passo | $fala", p); assertEquals("$passo | $fala", "", p.s.pedido.observacao) }
+        guarda(listOf("o dono é meu primo", "a gerente já me conhece", "o patrão gosta bem passado", "a dona do salão recebe pra mim", "alguém da família vai descer"), ondeGuarda() - listOf("bairro", "endereco", "confere o endereco", "receber"))
+        for (fala in listOf("o chefe tá aí?", "o gerente por favor", "o dono ta ai")) tenta { chamouACasa(fala, ondeGuarda().getValue("resumo")().diz(fala)) }
+        guarda(listOf("o dono é meu amigo"), ondeGuarda().filterKeys { it in listOf("carrinho", "pagamento", "resumo") })
+        // A restrição dita junto do pedido de gente vai também ao papel.
+        for (passo in listOf("carrinho", "pagamento", "resumo")) tenta { val p = ondeGuarda().getValue(passo)().diz("chama o dono, tenho doença renal"); chamouACasa(passo, p); assertEquals(passo, "chama o dono, tenho doença renal", p.s.pedido.observacao) }
+    }
+    /** O pior erro das regras acima: comer uma restrição. Ou vai ao papel, ou a casa é chamada e ele lê que não foi anotada. */
+    @Test fun restricaoComCumprimentoDinheiroGenteOuTrocaNuncaSome() {
+        val falas = listOf(
+            "boa noite, sou celíaca", "oi gente, meu neto tem refluxo", "feliz natal, minha avó só come papinha", "bom dia, nada de pimenta que me ataca a gastrite", "boa tarde, o vô é diabético",
+            "pago no pix, minha sogra tem crohn", "racha a conta em dois e nada de glúten pra mim", "vou pagar em dinheiro, meu pai não pode sal", "manda a chave, e é sem açúcar por causa do diabetes", "parcela em 2x, tenho intolerância a leite",
+            "o gerente por favor, meu filho é alérgico a ovo", "chama o dono, tenho doença renal", "me liga, minha mãe engasga com pedaço grande", "quero falar com alguém, sou transplantada", "moça me ajuda, meu bebê vai comer junto",
+            "na verdade são três marmitas, uma sem lactose", "troca a coca por suco, minha tia é hipertensa", "aumenta pra 3 marmitas, uma é de quem tem gota", "tira o refrigerante que meu marido fez bariátrica", "muda pra G sem leite",
+        )
+        val sumiram = mutableListOf<String>(); val semPapel = mutableListOf<String>()
+        for ((passo, abre) in emCadaPasso() - listOf("quantidade", "igual a ultima vez") + ("menu" to { Papo("13:50").diz("oi") })) for (fala in falas) {
+            val p = abre().diz(fala); if (fala in p.s.pedido.observacao || (passo == "menu" && p.s.step == OrderStep.HANDOFF)) continue
+            if (p.s.step == OrderStep.HANDOFF && "Não anotei" in p.fala!!) semPapel += "$passo | $fala" else sumiram += "$passo | $fala | ${p.s.step} | ${p.s.pedido.observacao} | ${p.fala}"
+        }
+        assertEquals("sumiram ${sumiram.size}, só avisadas: $semPapel", "", sumiram.joinToString("\n"))
+    }
+    @Test fun barrigaRoncandoNaoLeO192EBarrigaRuimLe() {
+        for (fala in listOf("minha barriga já tá roncando de novo", "meu estômago agradece essa delícia")) for (p in listOf(entregueHa(60), depoisDoPedido())) tenta { assertFalse("$fala | ${p.diz(fala).fala}", "192" in p.fala.orEmpty()) }
+        for (fala in listOf("a comida tava ótima mas minha barriga virou", "tô com fome mas minha barriga tá estranha")) tenta { assertTrue(fala, "192" in entregueHa(60).diz(fala).fala.orEmpty()) }
+        for (fala in listOf("tava uma delícia, mas minha barriga não gostou", "a comida é maravilhosa e minha barriga virou um nó")) tenta { assertEquals(fala, TextosDaCasa.PASSOU_MAL, entregueHa(60).diz(fala).fala) }
+    }
+    @Test fun queixaDePedidoAntigoNaoVaiParaUmPedidoQueNaoExiste() {
+        val queixas = listOf("não mandaram o talher", "chegou sem o refri", "veio sem guardanapo", "não mandaram o canudo", "a tampa do pote veio solta", "esqueceram o guardanapo", "o caldo entornou na sacola", "chegou tudo revirado")
+        for (fala in queixas) tenta {
+            for ((onde, p) in listOf("entregue há 5 h" to entregueHa(300).diz("oi"), "sem pedido" to Papo("13:50").diz("oi"))) {
+                p.diz(fala); assertEquals("$onde | $fala", "", p.s.pedido.observacao); assertFalse("$onde | $fala | ${p.fala}", "Vai como recado" in p.fala!!); assertTrue("$onde | $fala | ${p.fala}", "falar com a casa" in p.fala!! || p.s.step == OrderStep.HANDOFF)
+            }
+        }
+        // O que é do próximo pedido continua indo, e a restrição dita junto também.
+        for (fala in listOf("capricha no molho hoje", "meu sogro só come coisa mole", "arroz bem soltinho por favor", "dessa vez põe o molho separado", "da última vez veio com cebola, manda sem cebola")) tenta { val p = entregueHa(300).diz("oi", fala); assertEquals("$fala | ${p.fala}", fala, p.s.pedido.observacao) }
+        assertEquals("o obstetra falou pra evitar peixe cru", Papo("13:50").diz("oi", "o obstetra falou pra evitar peixe cru").s.pedido.observacao)
+        // Quem escolhe o tamanho da primeira marmita também tem o carrinho vazio.
+        val primeira = Papo("13:50").diz("oi", "1", "1"); assertTrue(primeira.s.pedido.montagem.carrinho.isEmpty()); assertEquals("tenho gastrite", primeira.diz("tenho gastrite").s.pedido.observacao)
+        val comItem = emCadaPasso().getValue("resumo")().diz("não mandaram o canudo"); assertTrue(comItem.fala, comItem.s.step == OrderStep.HANDOFF || comItem.s.pedido.observacao == "não mandaram o canudo")
+    }
+    @Test fun quemAchaQueConfirmouNaoConfirma() {
+        for (fala in listOf("confirmado pode fazer", "pode preparar", "fechou então", "ok", "bora", "tá certo", "manda ver")) tenta {
+            val p = ondeGuarda().getValue("resumo")().diz(fala); assertEquals("$fala | ${p.fala}", OrderStep.PEDIDO, p.s.step); assertEquals(fala, Parte.RESUMO, p.s.pedido.parte)
+            assertEquals(fala, "", p.s.pedido.observacao); assertTrue("$fala | ${p.fala}", "Para confirmar, mande 1." in p.fala!!)
+        }
+    }
+    /** No papel, a comida que ele escreveu apareceria sem a conta cobrar, e ele acharia que pediu. */
+    @Test fun pedidoEscritoNaoViraRecado() {
+        val passos = ondeGuarda().filterKeys { it !in listOf("bairro", "endereco", "confere o endereco") } + ("menu" to { Papo("13:50").diz("oi") }) + ("escolhendo o prato" to { Papo("13:50").diz("oi", "1") })
+        for ((passo, abre) in passos) for (fala in listOf("quero uma pequena de bife", "meia dúzia de marmitas pra galera aqui", "me vê três marmitas grandes de frango", "marmita grande de bife com ovo", "manda uma dúzia de guaraná pro pessoal")) tenta {
+            val p = abre().diz(fala); assertEquals("$passo | $fala | ${p.fala}", "", p.s.pedido.observacao); assertFalse("$passo | $fala | ${p.fala}", "Vai como recado" in p.fala!!)
+            assertTrue("$passo | $fala | ${p.fala}", listOf("Ainda não anotei", "Para mudar o pedido", "pelos números", "resumo").any { it in p.fala!! })
+        }
+        guarda(listOf("capricha no feijão", "manda bastante farofa", "as duas marmitas são pro vizinho", "o bife bem passado", "arroz só um tiquinho"), ondeGuarda().filterKeys { it in listOf("carrinho", "pagamento", "resumo") })
+        // Com restrição, vai ao papel e ele lê que a comida ainda não foi pedida.
+        for ((passo, abre) in passos) for (fala in listOf("uma pequena de bife pra minha vó que tem gastrite", "marmita grande de frango pra quem fez bariátrica", "me vê duas marmitas, minha avó opera amanhã")) tenta {
+            val p = abre().diz(fala); assertEquals("$passo | $fala | ${p.fala}", fala, p.s.pedido.observacao); assertTrue("$passo | $fala | ${p.fala}", TextosDaCasa.FALTA_PEDIR in p.fala!! || "Para mudar o pedido" in p.fala!!)
+        }
+    }
+    private fun noFechamento() = ondeGuarda().filterKeys { it in listOf("carrinho", "pagamento", "troco", "resumo") }
+    @Test fun dinheiroQueNaoBateuNaoViraRecadoNemPagamentoDividido() {
+        naoGuarda(listOf("traz a maquininha", "esqueceu a maquininha", "no picpay", "devolve minha grana", "me devolve", "quero o resto de volta", "debitou da minha conta", "o banco debitou e nada", "tiraram 30 da minha conta", "dei 100 e voltou 20", "era 40 e cobraram 50", "passou 50 e era 40",
+            "o motoboy veio sem maquininha", "quero reembolso", "cobraram a taxa e eu fui buscar", "meu banco bloqueou", "passaram 80 e era 60"), noFechamento())
+        for (fala in listOf("traz a maquininha", "esqueceu a maquininha", "vou dar uma de 100", "levo uma de 50", "leva a maquininha por favor", "te dou uma de cem")) tenta {
+            val p = ondeGuarda().getValue("troco")().diz(fala); assertEquals("$fala | ${p.fala}", Parte.TROCO, p.s.pedido.parte); assertEquals(fala, "", p.s.pedido.observacao)
+        }
+        guarda(listOf("a chave do portão tá com o vizinho", "devolvo o pote depois", "põe o molho no pote de vidro", "foi caprichado da outra vez, faz igual", "passa a carne no ponto pra mais"), noFechamento())
+    }
+    @Test fun restricaoJuntoDeDinheiroFazAsDuasCoisas() {
+        for ((passo, abre) in noFechamento() + ("menu" to { Papo("13:50").diz("oi") })) for (fala in listOf("sem cebola e já paguei", "já fiz o pix, minha filha não come pimenta", "sem lactose, o pagamento já foi")) tenta {
+            val p = abre().diz(fala); chamouACasa("$passo | $fala", p); assertEquals("$passo | $fala | ${p.fala}", fala + MARCA, p.s.pedido.observacao)
+        }
+        for ((fala, recado) in listOf("Sem cebola, troco pra 100" to "Sem cebola", "troco pra 100, sem pimenta" to "sem pimenta", "bem passado, troco pra 100" to "bem passado")) tenta {
+            val p = ondeGuarda().getValue("troco")().diz(fala); assertEquals("$fala | ${p.fala}", recado, p.s.pedido.observacao); assertEquals("$fala | ${p.fala}", Parte.RESUMO, p.s.pedido.parte)
+            assertEquals(fala, 10_000L, p.s.pedido.trocoCents); assertTrue("$fala | ${p.fala}", "Vai como recado" in p.fala!!)
+        }
+        // A maquininha no papel dividiria a conta, e a pergunta do troco sumiria.
+        for (fala in listOf("sem cebola e traz a maquininha", "tenho gastrite, leva a maquininha")) tenta {
+            val p = ondeGuarda().getValue("troco")().diz(fala); assertEquals("$fala | ${p.fala}", Parte.TROCO, p.s.pedido.parte); assertEquals(fala + MARCA, p.s.pedido.observacao); assertTrue(p.fala, "Troco" in p.fala!!)
+        }
+    }
+    @Test fun chaveQueFalhouChamaACasa() {
+        for ((passo, abre) in noFechamento()) for (fala in listOf("já mandei, manda a chave de novo", "manda a chave de novo que deu erro", "mandei pra chave errada", "a chave tá dando erro", "paguei e a chave sumiu, manda outra", "essa chave não vai")) tenta {
+            val p = abre().diz(fala); chamouACasa("$passo | $fala", p); assertEquals("$passo | $fala", "", p.s.pedido.observacao)
+        }
+        for ((passo, abre) in noFechamento()) for (fala in listOf("manda a chave de novo", "qual a chave?", "a chave do portão não abre direito, toca o interfone")) tenta { val p = abre().diz(fala); assertTrue("$passo | $fala | ${p.fala}", p.s.step == OrderStep.PEDIDO) }
+    }
+    private fun quemPedeEPassos() = ondeGuarda().filterKeys { it in listOf("carrinho", "lista", "pagamento", "troco", "resumo") } + ("menu" to { Papo("13:50").diz("oi") })
+    @Test fun quemSePresentaOuTemPressaNaoContaRestricao() {
+        for ((passo, abre) in quemPedeEPassos()) for (fala in listOf("oi, sou a Ana, quero 2 marmitas", "tenho fome, quero uma marmita", "quero uma marmita pra minha filha", "já paguei, tenho o comprovante", "já paguei, não posso esperar", "já fiz o pix, sou a Ana")) tenta {
+            val p = abre().diz(fala); assertEquals("$passo | $fala | ${p.fala}", "", p.s.pedido.observacao)
+        }
+        for (passo in listOf("carrinho", "pagamento", "troco", "resumo")) for (fala in listOf("já fiz o pix, sou a Ana", "já paguei, não posso esperar")) tenta { chamouACasa("$passo | $fala", ondeGuarda().getValue(passo)().diz(fala)) }
+        // As mesmas palavras, com restrição de verdade.
+        for ((passo, abre) in quemPedeEPassos()) for (fala in listOf("sou a Ana, tenho alergia a camarão", "sou celíaca", "não posso com pimenta")) tenta { val p = abre().diz(fala); assertTrue("$passo | $fala | ${p.fala}", fala in p.s.pedido.observacao) }
+    }
+    @Test fun trocarOBifeBemPassadoEnsinaOCaminho() {
+        for (passo in listOf("carrinho", "resumo")) tenta { val p = ondeGuarda().getValue(passo)().diz("troca o bife bem passado por frango"); assertEquals("$passo | ${p.fala}", "", p.s.pedido.observacao); assertTrue("$passo | ${p.fala}", "Para mudar o pedido" in p.fala!!) }
+    }
+    @Test fun jaFizOPedidoMandaAChaveContinuaNoPedido() {
+        for (passo in listOf("pagamento", "resumo")) for (fala in listOf("já fiz o pedido, me manda a chave", "já fiz o pedido, qual a chave pix?", "já mandei o endereço, manda a chave", "já enviei o endereço, pode mandar o qr code", "já fiz tudo, manda a chave")) tenta {
+            val so = ondeGuarda().getValue(passo)().diz("manda a chave"); val p = ondeGuarda().getValue(passo)().diz(fala); assertEquals("$passo | $fala", OrderStep.PEDIDO, p.s.step); assertEquals("$passo | $fala", so.fala, p.fala); assertEquals("$passo | $fala", "", p.s.pedido.observacao)
+        }
+        tenta { val p = ondeGuarda().getValue("resumo")().diz("a chave do condomínio não abre"); assertEquals(p.fala, "a chave do condomínio não abre", p.s.pedido.observacao) }
+    }
+    @Test fun trocoQueNaoCobreJuntoDeUmRecado() {
+        // Troco que não cobre a conta: o recado vai, e a pergunta volta com o aviso de sempre.
+        val so = ondeGuarda().getValue("troco")().diz("1"); val p = ondeGuarda().getValue("troco")().diz("sem cebola, troco pra 1")
+        assertEquals("sem cebola", p.s.pedido.observacao); assertEquals(Parte.TROCO, p.s.pedido.parte); assertEquals(null, p.s.pedido.trocoCents); assertTrue("${p.fala} | ${so.fala}", so.fala!!.lineSequence().first() in p.fala!!)
+    }
+    /** Cortar o dinheiro de dentro da frase já deixou o camarão fora do papel: a frase vai inteira, e a casa confere o pagamento. */
+    @Test fun aFraseComDinheiroVaiInteiraEComAMarca() {
+        val passos = noFechamento() + ("menu" to { Papo("13:50").diz("oi") })
+        val alimentos = mapOf("tenho alergia a amendoim e camarão pago no pix" to listOf("amendoim", "camarão"), "alergia a ovo e camarão troco pra 100" to listOf("ovo", "camarão"), "tenho alergia, já paguei pra tirar o camarão" to listOf("camarão"),
+            "não posso com leite e queijo já fiz o pix" to listOf("leite", "queijo"), "sem cebola, tomate e pimentão pago no pix" to listOf("cebola", "tomate", "pimentão"))
+        for ((passo, abre) in passos) for ((fala, todos) in alimentos) tenta {
+            val p = abre().diz(fala); val papel = p.s.pedido.observacao; assertTrue("$passo | $fala | $papel | ${p.fala}", todos.all { it in papel }); assertTrue("$passo | $fala | $papel", papel == fala + MARCA || (papel == "alergia a ovo e camarão" && "troco" in fala))
+        }
+        for ((passo, abre) in passos) for (fala in listOf("sem cebola traz a maquininha", "sou vegana traz a maquininha", "sou celíaca pago no cartão", "sou vegana já transferi", "não como cebola já depositei", "minha filha não come pimenta o pix já foi", "não como porco manda a chave",
+            "pago no pix minha sogra tem crohn", "minha filha não come pimenta e já pagou")) tenta { val p = abre().diz(fala); assertEquals("$passo | $fala | ${p.fala}", fala + MARCA, p.s.pedido.observacao) }
+        for ((passo, abre) in passos) for (fala in listOf("metade sem cebola", "as duas sem cebola, metade sem pimenta")) tenta { val p = abre().diz(fala); assertTrue("$passo | $fala | ${p.s.pedido.observacao} | ${p.fala}", p.s.pedido.observacao.startsWith(fala)) }
+        for ((passo, abre) in passos) for (fala in listOf("sem cebola", "minha sogra tem crohn", "sou celíaca")) tenta { assertEquals("$passo | $fala", fala, abre().diz(fala).s.pedido.observacao) }
+        // Quem paga não é quem come.
+        for ((passo, abre) in passos) for (fala in listOf("meu filho já pagou", "minha filha fez o pix", "meu filho já transferiu", "minha neta pagou agora", "meu filho vai pagar no cartão", "minha filha leva a maquininha")) tenta { val p = abre().diz(fala); assertEquals("$passo | $fala | ${p.fala}", "", p.s.pedido.observacao) }
+    }
+    @Test fun aMarcaNaoMudaComoSePagaEADivisaoDitaMuda() {
+        for (fala in listOf("sem cebola traz a maquininha", "sou vegana traz a maquininha", "sem cebola; traz a maquininha")) tenta {
+            val p = ondeGuarda().getValue("troco")().diz(fala); assertEquals(fala, fala.replace(";", ",") + MARCA, p.s.pedido.observacao); assertEquals("$fala | ${p.fala}", Parte.TROCO, p.s.pedido.parte); assertTrue(p.fala, "Troco" in p.fala!!)
+            assertFalse(fala, com.barberflow.app.cardapio.divideAConta(p.s.pedido))
+        }
+        // O complemento da alergia entra no mesmo trecho, e a marca fica no fim.
+        tenta { val p = ondeGuarda().getValue("troco")().diz("tenho alergia a ovo, traz a maquininha").diz("amendoim"); assertEquals("tenho alergia a ovo, traz a maquininha, amendoim" + MARCA, p.s.pedido.observacao); assertFalse(com.barberflow.app.cardapio.divideAConta(p.s.pedido)) }
+        for (passo in listOf("carrinho", "resumo")) tenta {
+            val fala = "sem cebola, metade no pix e metade em dinheiro"; val p = ondeGuarda().getValue(passo)().diz(fala)
+            assertEquals("$passo | ${p.fala}", fala + MARCA, p.s.pedido.observacao); assertTrue(passo, com.barberflow.app.cardapio.divideAConta(p.s.pedido))
+        }
+        // Fora da pergunta do troco, ele sabe que o valor não ficou anotado.
+        tenta { val p = ondeGuarda().getValue("carrinho")().diz("sem cebola, troco pra 100"); assertEquals("sem cebola, troco pra 100" + MARCA, p.s.pedido.observacao); assertTrue(p.fala, "troco não ficou anotado" in p.fala!!) }
+        tenta { val p = Papo("13:50").diz("oi", "da última vez veio sem pimenta, minha vó tem refluxo"); assertEquals(p.fala, "da última vez veio sem pimenta, minha vó tem refluxo", p.s.pedido.observacao) }
+        tenta { chamouACasa("foto", ondeGuarda().getValue("pagamento")().diz("já mandei a foto do pix, manda a chave de novo")) }
+    }
     @Test fun oRecadoGuardadoChegaACozinhaESoSaiQuandoDeve() {
         val fala = "minha avó só come coisa mole"
         val p = Papo("13:50").diz("oi", fala, "1", "1", "2", "1", "1", "pronto", "1", "1", "1", "Rua das Flores, 120", "1", "1")
