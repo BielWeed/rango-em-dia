@@ -492,11 +492,32 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         ) return null
         val (ehPreco, alvo) = extrairAlvo(escrito) ?: return null
         val listas = Listas(loja.casa)
+        if (!ehPreco && temNaProximaPergunta(p.montagem, listas, alvo)) return TEM_MAIS_A_FRENTE
+        if (casaComOpcaoDoItem(p.montagem, alvo)) return null
         val todosItens = loja.casa.cardapio.itens.map { textoSimples(it.nome) }.toSet()
-        val itens = acharUnico(alvo, listas.itensAVenda(p.montagem), { it.item.nome }, todosItens)
-        if (itens.size == 1) return listas.precoDe(p.montagem, itens.single())?.let { "${limpo(itens.single().item.nome)}: $it." }
-        if (itens.size > 1) return null
-        return if (!ehPreco && temNaProximaPergunta(p.montagem, listas, alvo)) TEM_MAIS_A_FRENTE else null
+        val item = acharUnico(alvo, listas.itensAVenda(p.montagem), { it.item.nome }, todosItens).singleOrNull() ?: return null
+        val nome = listas.categoriaADizer(item.item)?.let { "${limpo(item.item.nome)} ($it)" } ?: limpo(item.item.nome)
+        return listas.precoDe(p.montagem, item)?.let { "$nome: $it." }
+    }
+
+    /** Alvo que casa largamente com qualquer opção ligada do item em montagem (inclusive acabada): na dúvida, cala o preço de outro item. */
+    private fun casaComOpcaoDoItem(m: Montagem, alvo: String): Boolean {
+        val itemId = m.rascunho?.itemId ?: return false
+        val c = loja.casa.cardapio
+        val etapas = c.etapas.filter { it.itemId == itemId && it.ativa }.associateBy { it.id }
+        if (etapas.isEmpty()) return false
+        val daCasa = c.lista.associateBy { it.id }
+        fun semS(s: String) = s.removeSuffix("s").takeIf { it.length >= 3 } ?: s
+        return c.opcoes.any { op ->
+            val etapa = (if (op.ativa) etapas[op.etapaId] else null) ?: return@any false
+            val nome = daCasa[op.opcaoDaCasaId]?.nome?.let(::textoSimples)?.takeIf { it.length >= 3 } ?: return@any false
+            listOfNotNull(alvo, semPrefixoDeEtapa(alvo, etapa.nome)).any { a ->
+                listOfNotNull(nome, semPrefixoDeEtapa(nome, etapa.nome)).any { n ->
+                    val junto = n.replace(" ", "")
+                    semS(a) == semS(n) || n.startsWith("$a ") || n.startsWith("${semS(a)} ") || (junto.length >= 4 && semS(a) == semS(junto))
+                }
+            }
+        }
     }
 
     /** A opção perguntada em "tem X?" está numa pergunta mais à frente do mesmo item em montagem, com certeza de aparecer. */

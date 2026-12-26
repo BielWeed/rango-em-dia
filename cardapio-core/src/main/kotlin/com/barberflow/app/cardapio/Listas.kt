@@ -196,24 +196,29 @@ internal class Listas(private val casa: CasaNoTurno) {
         else visiveis(id).flatMap { itensDaCategoria(c, it.id, hoje) }
     }
 
-    /** O preço do item com [reais], ou "a partir de" quando varia por tamanho, sabor ou etapa obrigatória paga. */
+    /** O preço do item com [reais], somando o mínimo das etapas obrigatórias pagas; usa "a partir de" só quando as combinações variam de valor. */
     fun precoDe(m: Montagem, a: ItemAVenda): String? {
-        val precos = when (a.item.ondeFicaOPreco) {
-            OndeFicaOPreco.ITEM -> {
-                val base = a.item.precoCents ?: return null
-                if (base > 0L) listOf(base) else a.etapas.filter { it.etapa.tipo == TipoEtapa.ESCOLHA }.mapNotNull { e ->
-                    val min = e.limitePara(null).min.takeIf { it >= 1 } ?: return@mapNotNull null
-                    val ps = possiveis(m, e, null).mapNotNull { it.opcao.acrescimoEm(null) }.sorted()
-                    if (ps.size < min) null else ps.take(min).sum() to ps.takeLast(min).sum()
-                }.takeIf { it.isNotEmpty() }?.let { ls -> listOf(ls.sumOf { it.first }, ls.sumOf { it.second }) }.orEmpty()
+        fun obrigatorias(t: String?): Pair<Long, Long>? {
+            var lo = 0L; var hi = 0L
+            for (e in a.etapas.filter { it.etapa.tipo == TipoEtapa.ESCOLHA }) {
+                val l = e.limitePara(t).takeIf { it.min >= 1 } ?: continue
+                val ps = possiveis(m, e, t).mapNotNull { it.opcao.acrescimoEm(t) }.sorted()
+                if (ps.size < l.min) return null
+                lo += ps.take(l.min).sum(); hi += ps.takeLast(minOf(l.max, ps.size)).sum()
             }
-            OndeFicaOPreco.TAMANHO -> a.tamanho?.let { possiveis(m, it, null) }?.mapNotNull { it.opcao.precoCents }.orEmpty()
-            OndeFicaOPreco.SABORES -> a.etapas.firstOrNull { it.etapa.tipo == TipoEtapa.SABORES }?.let { s ->
-                val tamanhos: List<String?> = a.tamanho?.let { possiveis(m, it, null).map { t -> t.id } } ?: listOf(null)
-                tamanhos.flatMap { t -> possiveis(m, s, t).mapNotNull { it.opcao.principalEm(t) } }
-            }.orEmpty()
-        }.filter { it > 0L }
-        val min = precos.minOrNull() ?: return null
+            return lo to hi
+        }
+        val tamanhos: List<OpcaoAVenda?> = a.tamanho?.let { possiveis(m, it, null) } ?: listOf(null)
+        val precos = tamanhos.flatMap { t ->
+            val (lo, hi) = obrigatorias(t?.id) ?: return@flatMap emptyList()
+            val bases = when (a.item.ondeFicaOPreco) {
+                OndeFicaOPreco.ITEM -> listOfNotNull(a.item.precoCents)
+                OndeFicaOPreco.TAMANHO -> listOfNotNull(t?.opcao?.precoCents?.takeIf { it > 0L })
+                OndeFicaOPreco.SABORES -> a.etapas.firstOrNull { it.etapa.tipo == TipoEtapa.SABORES }?.let { s -> possiveis(m, s, t?.id).mapNotNull { it.opcao.principalEm(t?.id)?.takeIf { p -> p > 0L } } }.orEmpty()
+            }
+            bases.filter { it + lo > 0L }.flatMap { listOf(it + lo, it + hi) }
+        }
+        val min = precos.takeIf { it.isNotEmpty() && it.all(Cents::isValid) }?.minOrNull() ?: return null
         return if (precos.max() > min) "a partir de ${reais(min)}" else reais(min)
     }
 

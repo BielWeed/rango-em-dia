@@ -443,4 +443,288 @@ class PrecoNoMeioDoPedidoTest {
             assertFalse("não temos" in esvaziadoNoCarrinho.avisos.lowercase())
         }
     }
+
+    // ---- 9. Preço certo na montagem, categoria quando só um está à venda e combo com obrigatória paga (P84b)
+
+    private fun pizzaComEsfirras(): CardapioDaCasa = pizza().let { c ->
+        c.copy(
+            categorias = c.categorias + Categoria("esf", "c", "Esfirras", variosDeUmaVez = true, ordem = 1),
+            itens = c.itens + listOf(
+                Item("esf.calabresa", "esf", "Calabresa", precoCents = 600, ordem = 0),
+                Item("esf.frango", "esf", "Frango", precoCents = 700, ordem = 1),
+            ),
+        )
+    }
+
+    private fun hamburguerComPorcaoDeBacon(): CardapioDaCasa = hamburguer().let { c ->
+        c.copy(
+            categorias = c.categorias + Categoria("por", "c", "Porções", ordem = 1),
+            itens = c.itens + Item("por.bacon", "por", "Bacon", precoCents = 2_500, ordem = 0),
+        )
+    }
+
+    private fun comboComBebidaObrigatoria(bebida1: Long = 500, bebida2: Long = 1_200, limite: Limite = Limite(1, 1)) = CardapioDaCasa(
+        cardapios = listOf(Cardapio("c", "Combos")),
+        categorias = listOf(Categoria("cat", "c", "Combos")),
+        itens = listOf(
+            Item("combo", "cat", "Combo lanche", precoCents = 3_000, ordem = 0),
+            Item("agua", "cat", "Água", precoCents = 400, ordem = 1),
+        ),
+        etapas = listOf(Etapa("beb", "combo", TipoEtapa.ESCOLHA, "bebida", limite, ordem = 0)),
+        opcoes = listOf(
+            OpcaoDaEtapa("beb.refri", "beb", "refri", bebida1, ordem = 0),
+            OpcaoDaEtapa("beb.suco", "beb", "suco", bebida2, ordem = 1),
+        ),
+        lista = listOf(OpcaoDaCasa("refri", "Refrigerante"), OpcaoDaCasa("suco", "Suco")),
+    )
+
+    @Test fun saboresETamanhoDaPizzaNaoRespondemPrecoDeEsfihaComMesmoNome() {
+        for (frase in listOf("quanto é a calabresa?", "qual o valor da calabresa?", "quanto é a esfiha de calabresa?")) {
+            val noSabor = Fechando(pizzaComEsfirras()).comeca().faz("Pizzas", "Grande")
+            assertEquals("sab", noSabor.p.montagem.etapaId)
+            noSabor.guarda(frase)
+            assertEquals(frase, TextosDaCasa.NAO_SEI, noSabor.avisos)
+            assertFalse(frase, noSabor.falar.entendeu)
+            assertFalse("$frase não pode dizer preço errado: ${noSabor.avisos}", "R$" in noSabor.avisos)
+            assertTrue(noSabor.p.montagem.carrinho.isEmpty())
+            assertEquals("", noSabor.p.observacao)
+        }
+
+        for (frase in listOf("quanto é a calabresa?", "quanto é a esfiha de calabresa?")) {
+            val noTamanho = Fechando(pizzaComEsfirras()).comeca().faz("Pizzas")
+            assertEquals("tam", noTamanho.p.montagem.etapaId)
+            noTamanho.guarda(frase)
+            assertEquals(frase, TextosDaCasa.NAO_SEI, noTamanho.avisos)
+            assertFalse(frase, noTamanho.falar.entendeu)
+            assertFalse("$frase não pode dizer preço errado: ${noTamanho.avisos}", "R$" in noTamanho.avisos)
+        }
+
+        val temNoTamanho = Fechando(pizzaComEsfirras()).comeca().faz("Pizzas")
+        val rascunhoAntes = temNoTamanho.p.montagem.rascunho
+        assertEquals("tam", temNoTamanho.p.montagem.etapaId)
+        temNoTamanho.guarda("tem calabresa?")
+        assertEquals("Tem sim. Essa pergunta vem mais à frente.", temNoTamanho.avisos)
+        assertTrue(temNoTamanho.falar.entendeu)
+        assertTrue(temNoTamanho.falar.duvida)
+        assertEquals("tam", temNoTamanho.p.montagem.etapaId)
+        assertEquals(rascunhoAntes, temNoTamanho.p.montagem.rascunho)
+        assertTrue(temNoTamanho.p.montagem.carrinho.isEmpty())
+    }
+
+    @Test fun adicionaisEComoQuerDoXSaladaNaoRespondemPrecoDaPorcaoDeBacon() {
+        for (frase in listOf("quanto é o bacon?", "quanto é o adicional de bacon?")) {
+            val nosAdicionais = Fechando(hamburguerComPorcaoDeBacon()).comeca().faz("Lanches", "X-salada", "Colocar adicionais")
+            assertEquals("adi", nosAdicionais.p.montagem.etapaId)
+            nosAdicionais.guarda(frase)
+            assertEquals(frase, TextosDaCasa.NAO_SEI, nosAdicionais.avisos)
+            assertFalse(frase, nosAdicionais.falar.entendeu)
+            assertFalse("$frase não pode dizer preço da porção: ${nosAdicionais.avisos}", "R$" in nosAdicionais.avisos)
+        }
+
+        for (frase in listOf("quanto é o bacon?", "tem bacon?")) {
+            val noComoQuer = Fechando(hamburguerComPorcaoDeBacon()).comeca().faz("Lanches", "X-salada")
+            assertEquals(Tela.COMO_QUER, noComoQuer.p.montagem.tela)
+            noComoQuer.guarda(frase)
+            assertEquals(frase, TextosDaCasa.NAO_SEI, noComoQuer.avisos)
+            assertFalse(frase, noComoQuer.falar.entendeu)
+            assertFalse("$frase não pode dizer preço da porção: ${noComoQuer.avisos}", "R$" in noComoQuer.avisos)
+        }
+
+        val nosIngredientes = Fechando(hamburguerComPorcaoDeBacon()).comeca().faz("Lanches", "X-salada", "Tirar ingrediente")
+        assertEquals(Tela.INGREDIENTES, nosIngredientes.p.montagem.tela)
+        nosIngredientes.guarda("quanto é o bacon?")
+        assertEquals(TextosDaCasa.NAO_SEI, nosIngredientes.avisos)
+        assertFalse(nosIngredientes.falar.entendeu)
+
+        val noCarrinho = Fechando(hamburguerComPorcaoDeBacon()).comeca().faz("Lanches", "X-salada", "Quero assim mesmo").diz("quanto é o bacon?")
+        assertEquals("Bacon: R$ 25,00.", noCarrinho.avisos)
+        assertTrue(noCarrinho.falar.entendeu)
+        assertTrue(noCarrinho.falar.duvida)
+    }
+
+    @Test fun etapaPassadaComecoDoNomePrefixoDeEtapaEOpcaoAcabadaCalamOPreco() {
+        for (frase in listOf("quanto é a calabresa?", "tem calabresa?")) {
+            val naBorda = Fechando(pizzaComEsfirras()).comeca().faz("Pizzas", "Grande", "Calabresa")
+            assertEquals("bor", naBorda.p.montagem.etapaId)
+            naBorda.diz(frase)
+            assertEquals("etapa passada $frase", TextosDaCasa.NAO_SEI, naBorda.avisos)
+            assertFalse(naBorda.falar.entendeu)
+
+            val acabouNoTamanho = Fechando(pizzaComEsfirras().acabou("calabresa")).comeca().faz("Pizzas")
+            assertEquals("tam", acabouNoTamanho.p.montagem.etapaId)
+            acabouNoTamanho.diz(frase)
+            assertEquals("acabou no tamanho $frase", TextosDaCasa.NAO_SEI, acabouNoTamanho.avisos)
+            assertFalse(acabouNoTamanho.falar.entendeu)
+
+            val acabouNoSabor = Fechando(pizzaComEsfirras().acabou("calabresa")).comeca().faz("Pizzas", "Grande")
+            assertEquals("sab", acabouNoSabor.p.montagem.etapaId)
+            acabouNoSabor.diz(frase)
+            assertEquals("acabou no sabor $frase", TextosDaCasa.NAO_SEI, acabouNoSabor.avisos)
+            assertFalse(acabouNoSabor.falar.entendeu)
+        }
+
+        val comecoDoNome = Fechando(pizzaComEsfirras()).comeca().faz("Pizzas", "Grande").diz("quanto é o frango?")
+        assertEquals(TextosDaCasa.NAO_SEI, comecoDoNome.avisos)
+        assertFalse(comecoDoNome.falar.entendeu)
+
+        for (nomeBorda in listOf("Catupiry", "Borda de catupiry")) {
+            val comPorcaoCatupiry = pizzaComBorda(nomeBorda).let { c ->
+                c.copy(
+                    categorias = c.categorias + Categoria("por", "c", "Porções", ordem = 1),
+                    itens = c.itens + Item("por.catupiry", "por", "Catupiry", precoCents = 1_000),
+                )
+            }
+            for (frase in listOf("quanto é a borda de catupiry?", "quanto é o catupiry?")) {
+                val noSabor = Fechando(comPorcaoCatupiry).comeca().faz("Pizzas", "Grande").diz(frase)
+                assertEquals("$nomeBorda / $frase", TextosDaCasa.NAO_SEI, noSabor.avisos)
+                assertFalse(noSabor.falar.entendeu)
+            }
+            val temBorda = Fechando(comPorcaoCatupiry).comeca().faz("Pizzas", "Grande").diz("tem borda de catupiry?")
+            assertEquals(nomeBorda, "Tem sim. Essa pergunta vem mais à frente.", temBorda.avisos)
+            assertTrue(temBorda.falar.entendeu)
+        }
+
+        val baconAcabou = Fechando(hamburguerComPorcaoDeBacon().acabou("bacon")).comeca().faz("Lanches", "X-salada").diz("quanto é o bacon?")
+        assertEquals(TextosDaCasa.NAO_SEI, baconAcabou.avisos)
+        assertFalse(baconAcabou.falar.entendeu)
+
+        val baconDesligado = hamburguerComPorcaoDeBacon()
+            .opcao("adi.bacon") { it.copy(ativa = false) }
+            .opcao("adi.bacon2") { it.copy(ativa = false) }
+        val podeResponderDesligado = Fechando(baconDesligado).comeca().faz("Lanches", "X-salada").diz("quanto é o bacon?")
+        assertEquals("Bacon: R$ 25,00.", podeResponderDesligado.avisos)
+        assertTrue(podeResponderDesligado.falar.entendeu)
+    }
+
+    @Test fun temEQuantoECocaNoMeioDoAcaiContinuamRespondendo() {
+        for (frase in listOf("tem coca?", "quanto é a coca?")) {
+            val noTamanho = Fechando(acaiComCocaEmOutraCategoria()).comeca().faz("Açaí")
+            assertEquals("tam", noTamanho.p.montagem.etapaId)
+            noTamanho.guarda(frase)
+            assertEquals("tamanho $frase", "Coca: R$ 6,00.", noTamanho.avisos)
+            assertTrue(noTamanho.falar.entendeu)
+            assertTrue(noTamanho.falar.duvida)
+
+            val noAcompanhamento = Fechando(acaiComCocaEmOutraCategoria()).comeca().faz("Açaí", "500 ml")
+            assertEquals("aco", noAcompanhamento.p.montagem.etapaId)
+            noAcompanhamento.guarda(frase)
+            assertEquals("acompanhamento $frase", "Coca: R$ 6,00.", noAcompanhamento.avisos)
+            assertTrue(noAcompanhamento.falar.entendeu)
+            assertTrue(noAcompanhamento.falar.duvida)
+
+            val acompanhante = Fechando(acaiComCardapioDeBebidas("Coca-Cola")).comeca().faz("Açaí", "500 ml").guarda(frase)
+            assertEquals("acompanhante $frase", "Coca-Cola: R$ 6,50.", acompanhante.avisos)
+            assertTrue(acompanhante.falar.entendeu)
+            assertTrue(acompanhante.falar.duvida)
+        }
+    }
+
+    @Test fun mesmoNomeEmDuasCategoriasSemMontagemMostraCategoriaQuandoSoUmEstaAVenda() {
+        val base = CardapioDaCasa(
+            listOf(Cardapio("c", "Salgados")),
+            listOf(Categoria("pas", "c", "Pastéis", ordem = 0), Categoria("esf", "c", "Esfirras", ordem = 1)),
+            listOf(
+                Item("pc", "pas", "Carne", precoCents = 900, ordem = 0),
+                Item("pq", "pas", "Queijo", precoCents = 1_000, ordem = 1),
+                Item("ec", "esf", "Carne", precoCents = 700, ordem = 0),
+            ),
+        )
+        val doisNaLista = Fechando(base).comeca().diz("quanto custa a carne?")
+        assertEquals(TextosDaCasa.NAO_SEI, doisNaLista.avisos)
+        assertFalse(doisNaLista.falar.entendeu)
+
+        val doisNoCarrinho = Fechando(base).comeca().faz("Pastéis", "Queijo").diz("quanto custa a carne?")
+        assertEquals(TextosDaCasa.NAO_SEI, doisNoCarrinho.avisos)
+        assertFalse(doisNoCarrinho.falar.entendeu)
+
+        val esfirraAcabou = base.item("ec") { it.copy(acabou = Acabou(null)) }
+        val umNaLista = Fechando(esfirraAcabou).comeca().diz("quanto custa a carne?")
+        assertEquals("Carne (Pastéis): R$ 9,00.", umNaLista.avisos)
+        assertTrue(umNaLista.falar.entendeu)
+        assertTrue(umNaLista.falar.duvida)
+
+        for (frase in listOf("quanto custa a carne?", "tem carne?")) {
+            val umNoCarrinho = Fechando(esfirraAcabou).comeca().faz("Queijo").diz(frase)
+            assertEquals(frase, "Carne (Pastéis): R$ 9,00.", umNoCarrinho.avisos)
+            assertTrue(umNoCarrinho.falar.entendeu)
+        }
+
+        val esfirraForaDoDia = base.item("ec") { it.copy(dias = Dias(setOf(1))) }
+        assertEquals("Carne (Pastéis): R$ 9,00.", Fechando(esfirraForaDoDia).comeca().faz("Queijo").diz("quanto custa a carne?").avisos)
+
+        val esfirraNoite = base.copy(
+            cardapios = base.cardapios + Cardapio("n", "Noite", ordem = 1),
+            categorias = base.categorias.map { if (it.id == "esf") it.copy(cardapioId = "n") else it },
+        )
+        val turnos = listOf(Turno("c5", "c", 5, 360, 360, 1_800), Turno("n5", "n", 5, 1_080, 1_080, 1_380))
+        val aoMeioDia = Fechando(esfirraNoite, quando = "2026-12-25T12:00:00", turnos = turnos).comeca().faz("Queijo").diz("quanto custa a carne?")
+        assertEquals("Carne (Pastéis): R$ 9,00.", aoMeioDia.avisos)
+        assertTrue(aoMeioDia.falar.entendeu)
+
+        val esfirraDesligada = base.item("ec") { it.copy(ativo = false) }
+        assertEquals("Carne: R$ 9,00.", Fechando(esfirraDesligada).comeca().faz("Queijo").diz("quanto custa a carne?").avisos)
+    }
+
+    @Test fun comboComPrecoBaseEEtapaObrigatoriaPagaSomaOMinimoEBateComOCarrinho() {
+        val variado = comboComBebidaObrigatoria(500, 1_200)
+        val perguntado = Fechando(variado).comeca().faz("Água").diz("quanto é o combo lanche?")
+        val montado = Fechando(variado).comeca().faz("Combo lanche", "Refrigerante")
+        assertEquals(Tela.CARRINHO, montado.p.montagem.tela)
+        val linhaMaisBarata = montado.p.montagem.carrinho.single()
+        assertEquals(3_500L, linhaMaisBarata.unidadeCents)
+        assertEquals("Combo lanche: a partir de ${reais(linhaMaisBarata.unidadeCents)}.", perguntado.avisos)
+        assertTrue(perguntado.falar.entendeu)
+        assertTrue(perguntado.falar.duvida)
+
+        val fixo = comboComBebidaObrigatoria(500, 500)
+        val perguntadoFixo = Fechando(fixo).comeca().faz("Água").diz("quanto é o combo lanche?")
+        val linhaFixa = Fechando(fixo).comeca().faz("Combo lanche", "Refrigerante").p.montagem.carrinho.single()
+        assertEquals(3_500L, linhaFixa.unidadeCents)
+        assertEquals("Combo lanche: ${reais(linhaFixa.unidadeCents)}.", perguntadoFixo.avisos)
+        assertTrue(perguntadoFixo.falar.entendeu)
+
+        val ateDuas = comboComBebidaObrigatoria(500, 500, Limite(1, 2))
+        val perguntadoDuas = Fechando(ateDuas).comeca().faz("Água").diz("quanto é o combo lanche?")
+        assertEquals("Combo lanche: a partir de R$ 35,00.", perguntadoDuas.avisos)
+        assertTrue(perguntadoDuas.falar.entendeu)
+    }
+
+    @Test fun cadaItemAVendaSemPerguntaDizOMesmoPrecoDaLinhaDoCarrinho() {
+        val c = CardapioDaCasa(
+            cardapios = listOf(Cardapio("c", "Cardápio"), Cardapio("beb", "Bebidas", TipoCardapio.ACOMPANHANTE, ordem = 1)),
+            categorias = listOf(
+                Categoria("pra", "c", "Pratos", ordem = 0),
+                Categoria("esf", "c", "Esfirras", variosDeUmaVez = true, ordem = 1),
+                Categoria("bebs", "beb", "Bebidas", variosDeUmaVez = true, ordem = 0),
+            ),
+            itens = listOf(
+                Item("parmegiana", "pra", "Parmegiana", precoCents = 3_250, ordem = 0),
+                Item("bife", "pra", "Bife acebolado", precoCents = 2_800, ordem = 1),
+                Item("acabou", "pra", "Feijoada", precoCents = 3_500, acabou = Acabou(null), ordem = 2),
+                Item("esf.carne", "esf", "Esfirra de carne", precoCents = 700, ordem = 0),
+                Item("esf.queijo", "esf", "Esfirra de queijo", precoCents = 750, ordem = 1),
+                Item("esf.frango", "esf", "Esfirra de frango", precoCents = 690, ordem = 2),
+                Item("agua", "bebs", "Água", precoCents = 400, ordem = 0),
+                Item("coca", "bebs", "Coca-Cola", precoCents = 650, ordem = 1),
+                Item("suco", "bebs", "Suco natural", precoCents = 990, ordem = 2),
+            ),
+        )
+        val base = Fechando(c).comeca().faz("Pratos", "Parmegiana")
+        val listas = Listas(base.loja.casa)
+        val semPergunta = listas.itensAVenda(base.p.montagem).filter { it.etapas.isEmpty() }
+        assertEquals(8, semPergunta.size)
+
+        for (item in semPergunta) {
+            val cat = c.categorias.first { it.id == item.item.categoriaId }
+            val noCarrinho = if (cat.variosDeUmaVez) Fechando(c).comeca().faz(cat.nome, item.item.nome, "1")
+            else Fechando(c).comeca().faz(cat.nome, item.item.nome)
+            assertEquals(item.item.nome, Tela.CARRINHO, noCarrinho.p.montagem.tela)
+            val linha = noCarrinho.p.montagem.carrinho.single()
+
+            val resposta = Fechando(c).comeca().faz("Pratos", "Parmegiana").diz("quanto é ${item.item.nome}?")
+            assertTrue(item.item.nome, resposta.falar.entendeu)
+            assertEquals(item.item.nome, "${limpo(item.item.nome)}: ${reais(linha.totalCents)}.", resposta.avisos)
+            assertEquals(item.item.nome, reais(linha.totalCents), listas.precoDe(base.p.montagem, item))
+        }
+    }
 }
