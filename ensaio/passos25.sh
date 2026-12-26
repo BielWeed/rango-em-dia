@@ -190,8 +190,8 @@ cena "2: alergia no passo do endereco"
 chega 161 Noemi; itens; segue "Rua, número" Entregar; contaalergia "$GLOTE" Noemi
 d "0"; tem "guardados" "o 0 volta ao menu, com a Coca guardada"
 segue "Rua, número" Entregar; nao "glote" "o endereco e pedido de novo, e a frase nao virou rua"
-d "Rua do Ensaio, 24"; tem "Confira o endereço. Está certo?* / Rua do Ensaio, 24 / Centro" "o robo confere so a rua"
-segue "Confira seu pedido" Entregar; tem "Entrega: Rua do Ensaio, 24, Centro /" "o resumo tem a rua certa"; tem "Observação: $GLOTE /" "e a alergia"
+d "Rua do Ensaio, 24"; tem "Confira o endereço. Está certo?* /  / Rua do Ensaio, 24 / Centro" "o robo confere so a rua"
+segue "Confira seu pedido" Entregar; tem "📍 Entrega: Rua do Ensaio, 24, Centro /" "o resumo tem a rua certa"; tem "Observação: $GLOTE /" "e a alergia"
 confirma; NNOEMI=$NP; gravado deliveryAddress "Rua do Ensaio, 24" "o endereco gravado"; gravado observacao "$GLOTE" "a alergia foi gravada no pedido"
 
 PIMENTA="essa pimenta me mata, pode caprichar"
@@ -217,7 +217,7 @@ iguais() { quem 164 "Fatima Teste"; "$@"; FF=$(fala Fatima); quem 165 "Sergio Te
 chega 164 Fatima; CFATIMA=$CONV; contaalergia "sou celíaca" Fatima
 chega 165 Sergio; CSERGIO=$CONV
 MSG="o menu de quem contou e o de quem nao disse nada"; iguais d "0"
-case "$FF" in *"Olá, NOME!"*"1 Fazer pedido"*"5 Apagar meus dados"*) certo "e e o menu inteiro";; *) falhou "nao e o menu: $FF";; esac
+case "$FF" in *"👋 Olá, *NOME*!"*"*1*  🍽️ Fazer pedido"*"*5*  Apagar meus dados"*) certo "e e o menu inteiro";; *) falhou "nao e o menu: $FF";; esac
 MSG="o oi seguinte"; iguais d "oi"
 T=$(aviso "*" "$CFATIMA"); case "$T" in *[Pp]edido*|*onfirmad*) falhou "um aviso da Fatima fala de pedido: $T";; *) certo "nenhum aviso da Fatima fala de pedido (bandeja: ${T:-vazia})";; esac
 # "O pedido ainda nao foi confirmado" so sai quando o robo para no meio do pedido. A ultima resposta que cabe na hora faz isso: a conta das

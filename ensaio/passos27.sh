@@ -210,14 +210,14 @@ CINCO="meu filho de 5 anos não se dá com ovo"
 LINHA="Se isto é um recado ou alergia, mande *falar com a casa*."
 cena "1 [alergia]: alergia no lugar do endereco, com lugar e com numero"
 chega 170 Olivia; itens; segue "Rua, número" Entregar; DESDE=$(agora); d "$HOSPITAL"
-tem "Confira o endereço. Está certo?* / $HOSPITAL / Centro" "o robo pede para conferir"; tem "$LINHA" "e ensina a falar com a casa"
+tem "Confira o endereço. Está certo?* /  / $HOSPITAL / Centro" "o robo pede para conferir"; tem "$LINHA" "e ensina a falar com a casa"
 naochamou $DESDE
 NACONFERENCIA="Corrigir"; segue "Rua, número" Entregar; d "$CINCO"
-tem "Confira o endereço. Está certo?* / $CINCO / Centro" "com numero tambem confere"; tem "$LINHA" "e a linha vem tambem com numero"
+tem "Confira o endereço. Está certo?* /  / $CINCO / Centro" "com numero tambem confere"; tem "$LINHA" "e a linha vem tambem com numero"
 DESDE=$(agora); d "falar com a casa"; tem "$AVISEI" "a frase que o robo ensinou funciona"; chamou $DESDE Olivia
 d "0"; tem "guardados" "o 0 volta ao menu, com a Coca guardada"; segue "Rua, número" Entregar
-NACONFERENCIA="Está certo"; d "Rua do Ensaio, 27"; tem "Confira o endereço. Está certo?* / Rua do Ensaio, 27 / Centro" "o robo confere so a rua"; nao "recado ou alergia" "endereco de verdade nao ganha a linha"
-segue "Confira seu pedido" Entregar; tem "Entrega: Rua do Ensaio, 27, Centro /" "o resumo tem a rua certa"; nao "$CINCO" "e a frase nao ficou na entrega"
+NACONFERENCIA="Está certo"; d "Rua do Ensaio, 27"; tem "Confira o endereço. Está certo?* /  / Rua do Ensaio, 27 / Centro" "o robo confere so a rua"; nao "recado ou alergia" "endereco de verdade nao ganha a linha"
+segue "Confira seu pedido" Entregar; tem "📍 Entrega: Rua do Ensaio, 27, Centro /" "o resumo tem a rua certa"; nao "$CINCO" "e a frase nao ficou na entrega"
 confirma; gravado deliveryAddress "Rua do Ensaio, 27" "o endereco que a casa recebe"
 
 CROHN="tenho crohn, nada de verdura crua"
@@ -256,7 +256,7 @@ NP=$NYARA; recusa Yara; NP=$NNILO; recusa Nilo
 DEVOLVE="Se você já fez o Pix, responda aqui para a casa devolver o valor."
 cena "6 [recusa]: Pix recusado, oi, os numeros da marmita e pronto"
 quem 175 "Yara Teste"; CONV=$CYARA; DESDE=$(agora)
-d "oi"; tem "O pedido #$NYARA foi cancelado. / $DEVOLVE /  / " "o primeiro oi conta o cancelamento e o que fazer com o Pix"; tem "1 Fazer pedido" "em cima do menu"
+d "oi"; tem "O pedido #$NYARA foi cancelado. / $DEVOLVE /  / " "o primeiro oi conta o cancelamento e o que fazer com o Pix"; tem "*1*  Fazer pedido" "em cima do menu, que sai sem emoji"
 d "1"; tem "O que vai ser hoje" "o 1 abre a lista"; nao "foi cancelado" "e a noticia nao se repete"
 # Na casa de exemplo ha uma tela a mais que na do teste (Marmitas, Bebidas, Lanches): por isso um 1 a mais antes do tamanho.
 d "1"; d "1"; d "2"; d "1"; d "1"; tem "Montando: Marmita" "esta montando a marmita"; tem "Pronto, pode seguir" "a tela espera o pronto"
@@ -266,20 +266,20 @@ segue "Confira seu pedido" Retirar; nao "$DEVOLVE" "o resumo nao fala do Pix de 
 cena "7 [recusa]: cancelado ha pouco, e quero minhas 2 marmitas"
 quem 176 "Nilo Teste"; CONV=$CNILO; DESDE=$(agora); d "quero minhas 2 marmitas"
 tem "Avisei a casa para ler sua mensagem sobre o pedido #$NNILO. /  / Para fazer outro pedido, mande 0." "o robo diz de qual pedido avisou"; nao "O que vai ser hoje" "e nao abre a lista"; chamou $DESDE Nilo
-d "0"; tem "O pedido #$NNILO foi cancelado. /  / " "a noticia sai na resposta seguinte"; nao "$DEVOLVE" "em dinheiro nao ha Pix a devolver"; tem "1 Fazer pedido" "em cima do menu"
-DESDE=$(agora); d "quero uma marmita"; nao "visei a casa" "a compra inteira segue com o robo"; nao "foi cancelado" "a noticia nao se repete"; tem "0 Menu principal" "e vem a lista"; naotocou $DESDE
+d "0"; tem "O pedido #$NNILO foi cancelado. /  / " "a noticia sai na resposta seguinte"; nao "$DEVOLVE" "em dinheiro nao ha Pix a devolver"; tem "*1*  Fazer pedido" "em cima do menu, que sai sem emoji"
+DESDE=$(agora); d "quero uma marmita"; nao "visei a casa" "a compra inteira segue com o robo"; nao "foi cancelado" "a noticia nao se repete"; tem "*0*  Menu principal" "e vem a lista"; naotocou $DESDE
 
 NOTA="nota de 100, o resto no meu pix"
 cena "8 [recusa]: em dinheiro, o resto no meu pix nao traz a chave"
 chega 177 Renata; itens; segue "Rua, número" Entregar; d "Rua do Ensaio, 28"; segue "Confira seu pedido" Entregar; e "observação"; d "$NOTA"
-tem "Pagamento dividido, como está na observação. / Observação: $NOTA /" "o resumo guarda a frase inteira"; confirma; NRENATA=$NP
+tem "Pagamento dividido, como está na observação. /" "o resumo diz que o pagamento esta dividido"; tem "/ Observação: $NOTA /" "e guarda a frase inteira"; confirma; NRENATA=$NP
 tem "Recebemos seu pedido #$NRENATA." "o robo confirma"; nao "Chave Pix" "sem mandar a chave"; nao "$CHAVE" "nem a chave solta"; nao "comprovante" "nem pedir comprovante"
 gravado observacao "$NOTA" "a frase gravada no pedido"; gravado paymentMethod "CASH" "a forma escolhida"
 METADE="metade no pix e metade em dinheiro"
 cena "9 [recusa]: em dinheiro, metade no pix traz a chave, sem o total"
 # E o par da cena 8: sem ele, um robo que nunca manda a chave a quem escolheu dinheiro passaria.
 chega 178 Silvio; itens; segue "Confira seu pedido" Retirar; e "observação"; d "$METADE"; confirma; gravado observacao "$METADE" "a frase gravada no pedido"
-tem "*Chave Pix* / $CHAVE / " "a chave vem ao confirmar"; tem "Pagamento dividido: mande no Pix só a parte combinada. / Mande o comprovante nesta conversa." "sem dizer valor"; nao "Total do pedido" "nem o total"
+tem "*Chave Pix* /  / $CHAVE /  / " "a chave vem ao confirmar"; tem "Pagamento dividido: mande no Pix só a parte combinada. / Mande o comprovante nesta conversa." "sem dizer valor"; nao "Total do pedido" "nem o total"
 
 cena "a casa le os quatro pedidos e aceita"
 abre
