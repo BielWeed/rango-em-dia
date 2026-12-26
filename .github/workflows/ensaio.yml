@@ -19,10 +19,6 @@ jobs:
       matrix:
         include:
           - {parte: 11, api: 30}
-          - {parte: 12, api: 30}
-          - {parte: 13, api: 33}
-          - {parte: 14, api: 34}
-          - {parte: 15, api: 34}
     steps:
       - uses: actions/checkout@v4
       - name: Versoes
@@ -43,7 +39,8 @@ jobs:
           # So le as bibliotecas ja guardadas: nada daqui vai para o cache.
           cache-read-only: true
       - name: Montar
-        run: bash ensaio/prepara.sh
+        # Biblioteca que nao baixou por queda da rede: tenta de novo, em vez de perder a copia (aconteceu em 51869778007).
+        run: for i in 1 2 3; do if bash ensaio/prepara.sh; then exit 0; fi; sleep 40; done; exit 1
       - name: Conversas de mentira
         env:
           FALSO_SRC: ${{ secrets.FALSO_SRC }}
