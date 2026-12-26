@@ -253,7 +253,7 @@ private fun precoDoItem(
     opcoesPorEtapa: Map<String, List<OpcaoDaEtapa>>,
     listaPorId: Map<String, OpcaoDaCasa>,
 ): String = when (item.ondeFicaOPreco) {
-    OndeFicaOPreco.ITEM -> item.precoCents?.takeIf { it > 0L }?.let(::dinheiro) ?: "Coloque o preço"
+    OndeFicaOPreco.ITEM -> item.precoCents?.takeUnless { item.faltaOPreco(etapas) { id -> opcoesPorEtapa[id].orEmpty() } }?.let(::dinheiro) ?: "Coloque o preço"
     OndeFicaOPreco.TAMANHO -> {
         val tamanhos = etapas.firstOrNull { it.tipo == TipoEtapa.TAMANHO }
             ?.let { opcoesAtivas(opcoesPorEtapa, listaPorId, it.id) }.orEmpty()

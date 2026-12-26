@@ -138,7 +138,7 @@ private fun etapasDeHoje(c: CardapioDaCasa, itemId: String, dia: LocalDate): Lis
 private fun semPrecoPrincipal(aVenda: ItemAVenda): String? {
     val item = aVenda.item
     return when (item.ondeFicaOPreco) {
-        OndeFicaOPreco.ITEM -> if ((item.precoCents ?: 0L) == 0L) item.nome else null
+        OndeFicaOPreco.ITEM -> if (item.faltaOPreco(aVenda.etapas.map { it.etapa }) { id -> aVenda.etapas.first { it.etapa.id == id }.opcoes.map { it.opcao } }) item.nome else null
         OndeFicaOPreco.TAMANHO -> {
             val tamanho = aVenda.tamanho ?: return item.nome
             tamanho.opcoes.firstOrNull { (it.opcao.precoCents ?: 0L) == 0L }?.nome
@@ -148,6 +148,18 @@ private fun semPrecoPrincipal(aVenda: ItemAVenda): String? {
             val tamanhos = aVenda.tamanho?.opcoes?.map { it.id } ?: listOf(null)
             tamanhos.firstNotNullOfOrNull { t -> sabores.opcoesPara(t).firstOrNull { (it.opcao.principalEm(t) ?: 0L) == 0L } }?.nome
         }
+    }
+}
+
+/**
+ * O preço fixo do item está por preencher? R$ 0,00 também conta, menos quando uma pergunta obrigatória sempre cobra: "Monte seu açaí" a zero com o copo de
+ * R$ 12 ou R$ 16 nunca sai de graça. [opcoes]: as opções ligadas da etapa.
+ */
+internal fun Item.faltaOPreco(etapas: List<Etapa>, opcoes: (String) -> List<OpcaoDaEtapa>): Boolean {
+    val preco = precoCents ?: return true
+    return preco == 0L && etapas.none { e ->
+        e.ativa && e.tipo == TipoEtapa.ESCOLHA && (e.limitePorTamanho.values + e.limite).all { it.min >= 1 } &&
+            opcoes(e.id).flatMap { it.precoPorTamanho.values + listOfNotNull(it.precoCents) }.let { precos -> precos.isNotEmpty() && precos.all { it > 0L } }
     }
 }
 
