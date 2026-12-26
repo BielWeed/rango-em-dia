@@ -452,6 +452,20 @@ class DepoisDeConfirmarTest {
         assertTrue("${erradas.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
     }
 
+    /** O que o robô não reconhece e não traz marca de agrado chama a casa com som, nunca fica na bandeja sem som. */
+    @Test fun oQueORoboNaoEntendeSemAgradoToca() {
+        val serias = listOf(
+            "kancela", "me arrependi", "paçei mau", "zonza", "taquicardia", "procurar Jurandir",
+            "jurandir recebe", "oficina do beto", "vire à direita", "potao azul", "mofo", "amassou",
+        )
+        val erradas = mutableListOf<String>()
+        for ((nome, casa) in casas) for (lugar in lugares) for (estado in estados) for (fala in serias) {
+            val r = diz(fala, lugar, casa, listOf(pedido(casa, estado)))
+            if (!r.chamou || OrderEffect.DeixaNaBandeja in r.effects) erradas += "$fala [$nome $lugar $estado] ${r.effects} ${r.fala.take(60)}"
+        }
+        assertTrue("${erradas.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
+    }
+
     /** O que a casa precisa ler toca também com o pedido atrasado, e depois de entregue o relato não vai para a bandeja. */
     @Test fun oRecadoContinuaTocandoAtrasadoOuEntregue() {
         val erradas = mutableListOf<String>()

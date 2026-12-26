@@ -546,7 +546,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             eOutraCoisa(s, escrito, dito, ctx, loja) ->
                 if (!atende(s, loja) && perguntaDeHorario(dito, loja) && respostaDaCasa(dito, loja) == null) fechada(s.copy(closedNoticeUntil = null), ctx, loja) else null
             podeSerAResposta(s, dito, ctx, loja) -> avisaDoPixADevolver(s, ctx)
-            // A bandeja é a última parada: o que tem motivo próprio, ou marca de recado, já tocou.
+            // A bandeja é a última parada: só o que agrada sem marca de recado fica sem som; o resto toca.
             passou || temMotivoProprio(s, dito, ctx, loja) -> recado(s, ctx)
             soParaABandeja(escrito, dito, ctx, loja) -> naBandeja(s)
             else -> recado(s, ctx)
@@ -570,11 +570,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     }
 
     /**
-     * O robô não reconheceu nada na mensagem. Sem marca nenhuma de recado ([temSinalDeRecado]), a casa lê quando puder. Quem leu isso há pouco e
-     * escreve de novo está insistindo, e aí toca. Com o pedido atrasado, quem chama nem pergunta aqui.
+     * O robô não reconheceu nada na mensagem. Só vai para a bandeja sem som o que agrada sem marca de recado ([soAgrada]); o resto toca. Quem leu
+     * isso há pouco e escreve de novo está insistindo, e aí toca. Com o pedido atrasado, quem chama nem pergunta aqui.
      */
     private fun soParaABandeja(escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): Boolean =
-        !ctx.leuQueDeixei && !temSinalDeRecado(escrito, dito, loja.casa.cardapio)
+        !ctx.leuQueDeixei && soAgrada(escrito, dito, loja.casa.cardapio)
     private fun naBandeja(s: OrderConversationState): OrderDecision.Reply = s.diz(TextosDaCasa.DEIXEI, listOf(OrderEffect.DeixaNaBandeja))
 
     /** Todo pedido aberto passou da hora há mais de [RECADO_NO_ATRASO_MS]: a casa deve ter esquecido de marcar "Entregue". */
@@ -2466,8 +2466,8 @@ private fun soEmojiDeQueixa(dito: String): Boolean = dito.none { it.isLetterOrDi
 private const val QUEM_GOSTOU = "((minha|meu) (mae|pai|filh[oa]|marido|esposa|mulher|namorad[oa]|familia|vo|avo)|a familia|todo mundo)"
 private const val FIM_DA_FESTA = "([\\s.,!]+(k{2,}|obrigad[oa]|obg|valeu|parabens))*[\\s.,!]*"
 /**
- * Festa e elogio que não pedem resposta, só como a mensagem inteira. A lista não cresce: frase simpática fora dela vai para a bandeja sem som
- * ([temSinalDeRecado]) e não custa nada.
+ * Festa e elogio que não pedem resposta, só como a mensagem inteira. A lista não cresce: agrado fora dela vai para a bandeja sem som
+ * ([soAgrada]) e o que não se reconhece toca.
  */
 private val FESTA = Regex(
     "[\\s.,!]*(eba+|oba+|uhu+l*|a+e{2,}|bjs?|beijos?( no coracao)?|tmj|tamo junto|gratidao|brigadao|fica com deus|sucesso (pra|para) (voces|vcs)|" +
