@@ -14,6 +14,7 @@ import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.cardapio.Cardapio
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.Categoria
+import com.barberflow.app.cardapio.Estilo
 import com.barberflow.app.cardapio.Item
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.TextosDaCasa
@@ -152,7 +153,7 @@ class AlergiaComPedidoEntregueTest : OwnerNoticeHarness() {
         val conversa = abre(lugar); val naObservacao = lugar == "na observação"
         suspend fun paga() {
             segue(conversa, Parte.PAGAMENTO)
-            val tela = fake.sent.last().second; diz(conversa, requireNotNull(tela.lines().firstOrNull { forma.opcao in it && it.first().isDigit() }) { tela }.substringBefore(' ')); if (forma.troco != null) diz(conversa, "100")
+            val tela = fake.sent.last().second; diz(conversa, requireNotNull(tela.lines().map(Estilo::semEnfeite).firstOrNull { forma.opcao in it && it.first().isDigit() }) { tela }.substringBefore(' ')); if (forma.troco != null) diz(conversa, "100")
             assertEquals(fake.sent.last().second, Parte.RESUMO, estado(conversa).pedido.parte)
         }
         if (naObservacao) { paga(); diz(conversa, "2") }
