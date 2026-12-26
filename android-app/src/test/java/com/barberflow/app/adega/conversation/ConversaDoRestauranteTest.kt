@@ -1087,6 +1087,12 @@ class ConversaDoRestauranteTest {
         val primeira = Papo("13:50").diz("oi", "1", "1"); assertTrue(primeira.s.pedido.montagem.carrinho.isEmpty()); assertEquals("tenho gastrite", primeira.diz("tenho gastrite").s.pedido.observacao)
         val comItem = emCadaPasso().getValue("resumo")().diz("não mandaram o canudo"); assertTrue(comItem.fala, comItem.s.step == OrderStep.HANDOFF || comItem.s.pedido.observacao == "não mandaram o canudo")
     }
+    @Test fun quemAchaQueConfirmouNaoConfirma() {
+        for (fala in listOf("confirmado pode fazer", "pode preparar", "fechou então", "ok", "bora", "tá certo", "manda ver")) tenta {
+            val p = ondeGuarda().getValue("resumo")().diz(fala); assertEquals("$fala | ${p.fala}", OrderStep.PEDIDO, p.s.step); assertEquals(fala, Parte.RESUMO, p.s.pedido.parte)
+            assertEquals(fala, "", p.s.pedido.observacao); assertTrue("$fala | ${p.fala}", "Para confirmar, mande 1." in p.fala!!)
+        }
+    }
     @Test fun oRecadoGuardadoChegaACozinhaESoSaiQuandoDeve() {
         val fala = "minha avó só come coisa mole"
         val p = Papo("13:50").diz("oi", fala, "1", "1", "2", "1", "1", "pronto", "1", "1", "1", "Rua das Flores, 120", "1", "1")

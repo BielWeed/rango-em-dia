@@ -396,7 +396,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                     val dinheiro = p.parte == Parte.PAGAMENTO && semTroco > 0 && comTroco > 0 && nomeSimples(escrito).let { "dinheiro" in it || "troco" in it }
                     val recado = p.parte == Parte.RESUMO && (pareceRecado(escrito) || (divisao != null && !terminaEmPergunta(escrito)))
                     val mudar = p.parte == Parte.RESUMO && mudaOPedido(nomeSimples(escrito), loja.casa.cardapio, p.montagem.carrinho)
-                    val fechar = p.parte == Parte.RESUMO && QUER_FECHAR.matches(nomeSimples(escrito))
+                    val fechar = p.parte == Parte.RESUMO && achaQueFechou(nomeSimples(escrito))
                     naoEntendi(p, if (mudar) TelasDoFechamento.paraMudarOPedido(p.mostrados.indexOf("itens") + 1).comAlergia(escrito)
                         else if (fechar) TelasDoFechamento.paraConfirmar(p.mostrados.indexOf("confirmar") + 1) else if (recado) TelasDoFechamento.paraMandarRecado(p.mostrados.indexOf("observacao") + 1).comAlergia(escrito) else if (bairro && perguntaNaListaDeBairros(escrito)) TextosDaCasa.NAO_SEI else if (bairro) fora.comAlergia(escrito).takeIf { bairroDoComeco(escrito) == null } else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
                 }
@@ -544,7 +544,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val cuidado = pedeCuidado(TEM_COMO_PAGAR.replace(dito, " "))
         if (!ehFrase(escrito) || !(pareceRecado(escrito) || afirmaEPergunta(escrito) || (cuidado && !perguntaSemResposta(escrito) && !COMECA_PERGUNTANDO.containsMatchIn(dito)))) return false
         // Papel sujo é melhor que restrição perdida: "pago no pix, minha avó tem refluxo" vai inteira.
-        if (!cuidado && (falaSoDeDinheiro(escrito, dito) || pedeParaOutroDia(escrito) || QUER_FECHAR.matches(dito) || SO_O_SABOR.matches(dito))) return false
+        if (!cuidado && (falaSoDeDinheiro(escrito, dito) || pedeParaOutroDia(escrito) || achaQueFechou(dito) || SO_O_SABOR.matches(dito))) return false
         val doCardapio = doCardapio()
         if (palavras(dito).all { it in SO_ESCOLHA || it in doCardapio || it.all(Char::isDigit) }) return false
         return when (p.parte) {
@@ -1134,6 +1134,12 @@ private val QUER_FECHAR = Regex(
         "|ok|certinho|(ta|esta) certo|pode fazer|manda ver|bora|e isso|show" +
         "|(confirma|finaliza|finalizar|manda)( ai)?)( (sim|por favor|pf))?",
 )
+private const val JUNTO_DE_FECHAR = "(?:sim|ok|okay|entao|isso|beleza|blz|certo|joia|ja|ai|agora|(?:o |meu |o meu )?pedido|por favor|pf|pfv|moc[ao]|obrigad[oa]|valeu|e)"
+private val FECHOU_E_MAIS_NADA = Regex(
+    "(?:$JUNTO_DE_FECHAR[ ,.!]+){0,4}(?:(?:${QUER_FECHAR.pattern}|confirmad[oa]|fechad[oa]|pode(?:m)? (?:ja )?(?:preparar|separar|liberar|seguir|despachar|entregar|trazer|mandar ver)|prepara)(?:[ ,.!]+$JUNTO_DE_FECHAR){0,4}[ ,.!]*){1,3}",
+)
+/** "Confirmado, pode fazer", "fechou então": a frase inteira é de quem acha que já confirmou. "Pode fazer sem cebola" traz um recado. [dito] em [nomeSimples]. */
+private fun achaQueFechou(dito: String): Boolean = QUER_FECHAR.matches(dito) || (dito.length <= 80 && FECHOU_E_MAIS_NADA.matches(dito))
 
 private val QUER_DESISTIR = Regex("(eu )?((quero|queria|vou|preciso|pode|podem|gostaria de) )?(cancelar|cancela|desistir|desisto|desisti)( (o |meu |do )?pedido| tudo)?( por favor| pf| pfv)?")
 private val MUDA_ENDERECO_OU_PAGAMENTO = Regex(

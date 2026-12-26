@@ -131,4 +131,10 @@ class GuardarAFraseTest {
             val r = noResumo().guarda(fala); assertEquals(fala, fala, r.p.observacao); assertEquals(fala, vai(fala) + "\nPara mudar o pedido, mande 3.", r.avisos)
         }
     }
+
+    /** Quem acha que confirmou não pode ler que virou recado: o pedido ficaria parado. */
+    @Test fun quemAchaQueConfirmouLeComoConfirmar() {
+        for (fala in listOf("confirmado pode fazer", "pode preparar", "fechou então", "pode separar meu pedido, por favor", "tá certo, pode liberar", "isso, manda ver", "beleza, pode seguir")) { val r = noResumo().guarda(fala); assertEquals(fala, "", r.p.observacao); assertEquals(fala, "Para confirmar, mande 1.", r.avisos); assertEquals(fala, Parte.RESUMO, r.p.parte); assertTrue(fala, r.a !is Andamento.Confirmado) }
+        for (fala in listOf("pode fazer sem cebola", "manda bastante farofa", "pode preparar bem passado", "fecha bem a tampa", "pode mandar com o molho à parte")) assertEquals(fala, fala, noResumo().guarda(fala).p.observacao)
+    }
 }
