@@ -255,7 +255,7 @@ class RespostasComunsConversaTest {
     }
 
     @Test fun trocaPraDinheiroComSaudeOuComidaNoResumoContinuaIndoParaOPapel() {
-        for (fala in listOf("troca pra dinheiro, sem cebola", "muda pra pix, tenho gastrite", "troca pra dinheiro, bife bem passado")) {
+        for (fala in listOf("troca pra dinheiro, sem cebola", "muda pra pix, tenho lúpus", "troca pra dinheiro, bife bem passado")) {
             val p = noResumo().diz(fala)
             assertEquals(fala, Parte.RESUMO, p.s.pedido.parte)
             assertTrue("$fala -> ${p.s.pedido.observacao}", fala in p.s.pedido.observacao)
@@ -338,13 +338,13 @@ class RespostasComunsConversaTest {
 
     @Test fun noMenuRepetirComSaudeOuRestricaoMantemOCaminhoDeHojeAntesDoAviso() {
         val ultimo = ultimoDeMarmita()
-        for (fala in listOf("o mesmo de sempre, mas tenho alergia a camarão", "o mesmo de sempre, sem glúten")) {
+        for (fala in listOf("o mesmo de sempre, mas tenho alergia a camarão", "o mesmo de sempre, sem glúten", "o mesmo de sempre, mas tenho gastrite", "o mesmo de sempre, mas minha vó tem crohn")) {
             val p = Papo().apply { this.ultimo = ultimo }.diz("oi", fala)
             chamouACasa(fala, p)
             assertTrue(p.fala!!, TextosDaCasa.ALERGIA in p.fala!!)
             assertEquals(fala, fala, p.s.pedido.observacao)
         }
-        for (fala in listOf("o mesmo de sempre, mas tenho gastrite", "o mesmo de sempre, mas minha vó tem crohn")) {
+        for (fala in listOf("o mesmo de sempre, mas tenho lúpus", "o mesmo de sempre, mas minha vó tem anemia")) {
             val p = Papo().apply { this.ultimo = ultimo }.diz("oi", fala)
             assertEquals(fala, Parte.IGUAL, p.s.pedido.parte)
             assertEquals(fala, fala, p.s.pedido.observacao)

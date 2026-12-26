@@ -219,7 +219,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                     ).comADoUltimo(passo.observacao)
                 } else novo
                 // No pedido repetido, o cliente precisa ver o carrinho que mudou antes de seguir. Na conferência do resumo, vê o resumo.
-                if (passo.repetindo && mudou.isNotEmpty()) carrinho(limpo, mudou) else seguir(limpo.copy(veioDoRepetir = passo.repetindo), mudou, refeita = true)
+                if (passo.repetindo && mudou.isNotEmpty()) carrinho(limpo, mudou) else seguir(limpo.copy(veioDoRepetir = passo.repetindo), mudou, refeita = true, conferido = true)
             }
         }
     }
@@ -229,7 +229,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
      * acabou só descobria no resumo, depois de escrever tudo. Pausa não para ninguém aqui: ele recebe o aviso ao confirmar (§4.5, regra 9).
      */
     private fun fecharCarrinho(p: Pedido): Andamento = when (val passo = reconferir(p.montagem, loja.casa.copy(parada = loja.casa.momento.estado == EstadoDaCasa.FECHADA_PELA_CASA))) {
-        is Passo.Conferido -> seguir(p.copy(montagem = passo.montagem), passo.mudancas.map(Avisos::mudanca), refeita = passo.mudancas.isNotEmpty())
+        is Passo.Conferido -> seguir(p.copy(montagem = passo.montagem), passo.mudancas.map(Avisos::mudanca), refeita = passo.mudancas.isNotEmpty(), conferido = true)
         else -> daMontagem(p, passo)
     }
 
@@ -245,7 +245,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     private fun bairro(p: Pedido): Bairro? = loja.bairros.firstOrNull { it.id == p.bairroId }
 
     /** Tira o que não vale mais e vai para a primeira pergunta sem resposta, ou para o resumo. */
-    private fun seguir(p: Pedido, avisos: List<String> = emptyList(), refeita: Boolean = false): Andamento {
+    private fun seguir(p: Pedido, avisos: List<String> = emptyList(), refeita: Boolean = false, conferido: Boolean = false): Andamento {
         if (p.montagem.carrinho.isEmpty()) return daMontagem(p, comecar(p.montagem, loja.casa))
         if (jeitos.isEmpty() || loja.pagamentos.isEmpty()) return Andamento.ChamarPessoa(p)
         val subtotal = subtotal(p.montagem.carrinho) ?: return carrinho(p, avisos + Avisos.CHEIO)
@@ -291,6 +291,13 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (q.pagamento == null) {
             val unico = loja.pagamentos.singleOrNull()?.takeIf { it != Pagamento.DINHEIRO } ?: return pergunta(q.copy(parte = Parte.PAGAMENTO))
             q = q.copy(pagamento = unico, comTroco = false, trocoCents = null)
+        }
+        if (!conferido) {
+            val passo = reconferir(q.montagem, loja.casa.copy(parada = loja.casa.momento.estado == EstadoDaCasa.FECHADA_PELA_CASA))
+            if (passo !is Passo.Conferido) return daMontagem(p, passo).lida()
+            if (passo.mudancas.isNotEmpty() || passo.montagem.carrinho != q.montagem.carrinho) {
+                return seguir(p.copy(montagem = passo.montagem), avisos + passo.mudancas.map(Avisos::mudanca), refeita = refeita || passo.mudancas.isNotEmpty(), conferido = true)
+            }
         }
         // Troco só existe em dinheiro, e só quando sobra.
         if (q.pagamento != Pagamento.DINHEIRO || q.trocoCents == total) q = q.copy(comTroco = false, trocoCents = null)
@@ -1010,7 +1017,14 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         MUDA_ENDERECO_OU_PAGAMENTO.find(nomeSimples(escrito)).let { it != null && !(MUDA_O_PAGAMENTO.containsMatchIn(it.value) && dizComoDivide(p, escrito)) } -> voltaAoResumo(p) { "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${telas.paraMudar(it)}" }
         // A frase do começo copiada aqui não muda o pedido: ele já foi montado, e o recado dela não pode se perder.
         nomeSimples(escrito) != nomeSimples(p.fraseDoComeco) && mudaOPedido(nomeSimples(escrito), loja.casa.cardapio, p.montagem.carrinho) -> voltaAoResumo(p) { "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${TelasDoFechamento.paraMudarOPedido(it.indexOf("itens") + 1)}" }
-        falaDeOutroDia(escrito, loja) -> naoEntendi(p, "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${TextosDaCasa.OUTRA_HORA}")
+        falaDeOutroDia(escrito, loja) -> if (temRestricaoNaObservacao(escrito)) {
+            val papel = paraOPapel(escrito)
+            p.somado(papel)?.let { salvo ->
+                seguir(p.comRecado(salvo)).let { r ->
+                    if (r is Andamento.Falar) r.copy(fala = r.fala.copy(avisos = r.fala.avisos + "Anotei sua observação, mas não marco outro dia. ${TextosDaCasa.OUTRA_HORA}")) else r
+                }
+            } ?: naoCoube(p, papel)
+        } else naoEntendi(p, "${TelasDoFechamento.NAO_ANOTEI_RECADO} ${TextosDaCasa.OUTRA_HORA}")
         // "2 no pix e 2 em dinheiro, troco pra 100": o troco é de uma parte, e a conta sobre o total sairia errada. Vai tudo no recado.
         falaDeTroco(p, escrito) && !divideAConta(p, escrito) -> trocoNaObservacao(p, escrito)
         escrito.none { it.isLetter() } -> naoEntendi(p, TelasDoFechamento.OBSERVACAO_RUIM)
@@ -1051,10 +1065,25 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
      * com certeza; senão nada é gravado, e o resumo diz por onde mudar.
      */
     private fun trocoNaObservacao(p: Pedido, escrito: String): Andamento {
-        if (p.pagamento != Pagamento.DINHEIRO) return voltaAoResumo(p) { telas.naoTemTroco(p.pagamento, it) }
-        val (valor, resto) = if (nomeSimples(escrito) in SEM_TROCO_ESCRITO) null to "" else separaTroco(escrito) ?: return voltaAoResumo(p) { telas.paraOTroco(it) }
+        val restricao = temRestricaoNaObservacao(escrito)
+        if (p.pagamento != Pagamento.DINHEIRO) {
+            if (!restricao) return voltaAoResumo(p) { telas.naoTemTroco(p.pagamento, it) }
+            val papel = paraOPapel(escrito)
+            val salvo = p.somado(papel) ?: return naoCoube(p, papel)
+            return voltaAoResumo(p.comRecado(salvo)) { telas.naoTemTrocoComRecado(p.pagamento, it) }
+        }
+        val (valor, resto) = if (nomeSimples(escrito) in SEM_TROCO_ESCRITO) null to "" else separaTroco(escrito) ?: return if (restricao) {
+            val papel = paraOPapel(escrito)
+            val salvo = p.somado(papel) ?: return naoCoube(p, papel)
+            voltaAoResumo(p.comRecado(salvo)) { telas.paraOTrocoComRecado(it) }
+        } else voltaAoResumo(p) { telas.paraOTroco(it) }
         val total = totalDe(p) ?: return seguir(p, refeita = true)
-        if (valor != null && valor < total) return naoEntendi(p, telas.trocoNaoCobre(valor, total))
+        if (valor != null && valor < total) {
+            if (!restricao) return naoEntendi(p, telas.trocoNaoCobre(valor, total))
+            val papel = paraOPapel(escrito)
+            val salvo = p.somado(papel) ?: return naoCoube(p, papel)
+            return naoEntendi(p.comRecado(salvo), "${telas.trocoNaoCobre(valor, total)} Anotei sua observação, mas o troco não foi anotado.")
+        }
         if (resto.isNotEmpty() && nomeSimples(resto) !in SEM_RECADO && p.somado(resto) == null) return naoCoube(p, resto)
         // Troco alto demais também entra aqui: [seguir] mostra a conta e abre "Troco para quanto?", com o recado já guardado.
         val troca = valor != null && valor != total
@@ -1104,7 +1133,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val passo = reconferir(p.montagem, loja.casa)
         if (passo !is Passo.Conferido || passo.mudancas.isNotEmpty()) return daMontagem(p, passo).lida()
         val q = p.copy(montagem = passo.montagem)
-        val depois = seguir(q, refeita = true)
+        val depois = seguir(q, refeita = true, conferido = true)
         val igual = depois is Andamento.Falar && depois.pedido.parte == Parte.RESUMO && depois.pedido.visto == p.visto && depois.fala.avisos.isEmpty()
         return if (igual) Andamento.Confirmado(q, fechar(depois.pedido)) else depois
     }
@@ -1142,7 +1171,10 @@ fun ordemNoEndereco(escrito: String, loja: LojaNoTurno): Boolean =
 private fun LojaNoTurno.falaDeRetirar(nome: String): Boolean =
     PARA_RETIRAR.matches(nome) && (retirada != null || (temEntrega && SEM_O_OK.replace(nome, "") != "retiro"))
 
-private val FALA_DE_PAGAR = Regex("\\b(pix|cartao|cartoes|dinheiro|debito|credito|pag(o|a|ar|amento)|metade|troco|trocado|notas?|real|reais)\\b")
+private val FALA_DE_PAGAR = Regex(
+    "\\b(pix|cartao|cartoes|dinheiro|debito|credito|pag(o|a|ar|amento)|metade (?:d[ao] (?:conta|valor|total|pagamento)|agora|depois|n[ao] (?:entrega|porta|portao|ato|chegada|hora))|troco|trocado|notas?|real|reais)\\b",
+)
+private fun falaDePagar(dito: String): Boolean = FALA_DE_PAGAR.containsMatchIn(CARTAO_DE_PAPEL_REGEX.replace(dito, " "))
 private val FALA_DE_NOTA = Regex("\\b(nota|notas|real|reais|troco|trocado|moedas?|centavos)\\b")
 
 /** Duas palavras ou mais, fora os números: é frase, e não uma escolha mal digitada. */
@@ -1203,6 +1235,13 @@ private val PEDIDO_DE_MESA = Regex(
         " (?:talher(?:es)?|guardanapos?|garfos?|facas?|colher(?:es)?(?! de )|descartave(?:l|is)|canudos?|saches?|hashis?|sacolas?|sacolinhas?|palitos?|copos?(?! de ))\\b",
 )
 private val TROCO_SEM_ENDERECO = Regex("\\btroco (?:para|pra|de|p/) ?(?:r\\$ ?)?\\d")
+private val PEDIDO_DE_TROCO_NO_ENDERECO = Regex(
+    "\\btroco (?:para|pra|de|p/) ?(?:r\\$ ?)?\\d" +
+        "|(?<!\\bnao )(?<!\\bnem )(?<!\\bn )(?<!\\bnao precisa )(?<!\\bnao preciso )\\b(?:precis(?:o|a|ando|amos) de|lev(?:a|ar|e|em)|traz(?:er)?|trag(?:a|am)|mand(?:a|ar|e|em)|com) troco\\b",
+)
+
+/** Endereço real que também pede troco: avisa na conferência sem gravar troco na observação. "Rua do Troco, 50" não dispara. */
+internal fun mencionaTrocoNoEndereco(escrito: String): Boolean = PEDIDO_DE_TROCO_NO_ENDERECO.containsMatchIn(nomeSimples(escrito))
 
 /** Recado com número no passo do endereço (hora, espera ou utensílio de mesa), só quando não há indício de endereço. */
 internal fun recadoDeEntregaOuMesa(escrito: String): Boolean {
@@ -1296,8 +1335,13 @@ private val NAO_E_SAUDE = Regex(
         "|\\b(?:veio|vieram|chegou|chegaram|ta|tava|esta|estava|mandaram|entregaram)(?: \\w+){0,2} sem \\w+" +
         "|\\b(?:pra|para|pro|d[oa]) (?:(?:o|a|os|as) )?(?:meus?|minhas?|nossos?|nossas?) (?:filh[oa]s?|net[oa]s?|bebes?)(?=\\W*$| ?[,.;!]| (?:veio|chegou|ta|esta|estava|nao veio|nao chegou)\\b)",
 )
-/** "Minha sogra tem crohn" conta de alguém. "Tem marmita?" pergunta da casa. */
-private val ALGUEM_TEM = Regex("\\b(?:meus?|minhas?|noss[oa]s?) (?!(?:pedido|endereco|nome|numero|bairro|cartao|pix)\\b)\\w+ (?:\\w+ ){0,2}(?:tem|tinha|teve)\\b")
+/** "Minha sogra tem crohn" e "minha esposa tá com gota" contam de alguém. Objetos/lugares comuns e "Tem marmita?" ficam fora. */
+private val ALGUEM_TEM = Regex(
+    "\\b(?:meus?|minhas?|noss[oa]s?) (?!(?:pedido|endereco|nome|numero|bairro|cartao|pix|" +
+        "entrega|rua|avenida|casa|portao|porta|interfone|campainha|celular|telefone|" +
+        "marmita|marmitex|comida|pizza|lanche|bebida|prato|troco|dinheiro|nota|pagamento|" +
+        "maquininha|banco|app|aplicativo|internet|sinal|carro|moto|trabalho|servico|obra)s?\\b)\\w+ (?:\\w+ ){0,2}(?:tem|tinha|teve|(?:es)?ta(?:va)? com)\\b",
+)
 private val DEIXA_EM = Regex("\\bdeix(?:a|e|ar|em) (?:(?:la|ai) )?(?:n[ao]|com [oa]) (?!pix\\b|cartao|dinheiro|credito|debito|maquin|conta\\b)\\w+")
 /** "Chegou sem o refri" é [queixa] do que já veio, e não um jeito de preparar o próximo. Com outro trecho que ninguém entende ("minha vó tem refluxo"), a frase é da cozinha. */
 fun soFalaDoQueVeio(escrito: String, loja: LojaNoTurno, queixa: (String) -> Boolean): Boolean {
@@ -1332,6 +1376,8 @@ private fun cortadoComMarca(tudo: String): String {
 fun contaRestricao(dito: String): Boolean = pedeCuidado(SO_TIRA.replace(dito, " "))
 /** Restrição ou saúde contada de si ou de outra pessoa ("minha vó tem crohn"), fora "sem cebola". */
 fun contaSaudeOuRestricao(dito: String): Boolean = contaRestricao(dito) || ALGUEM_TEM.containsMatchIn(dito)
+/** Na observação, frase com restrição/saúde ou azia: nunca é descartada ao vir junto de troco ou outra data. */
+fun temRestricaoNaObservacao(escrito: String): Boolean = nomeSimples(escrito).let { contaSaudeOuRestricao(it) || tiraPorAzia(it) }
 private val SO_TIRA = Regex("\\bsem (?!(?:lactose|gluten|acucar|sal|leite|ovo|trigo|amendoim|camarao)\\b)\\w+")
 /** "Tenho só dinheiro" e "não posso pagar no pix" não são da saúde de ninguém. */
 private val TEM_COMO_PAGAR = Regex("\\b(?:tenho|temos|tive|sou|posso|pode|podem|podemos)(?: \\w+){0,2} (?:pix|dinheiro|cartao|troco|trocado|notas?|reais|pagar|parcelar|dividir|rachar|conta)\\b")
@@ -1355,7 +1401,7 @@ private val CHAVE_DE_ABRIR = Regex("\\b(?:portao|porta|portaria|porteiro|vizinh[
 private val FALHOU = Regex("\\b(?:erro|errad[oa]|errei|invalid[oa]|recusad[oa]|nao (?:\\w+ )?(?:funciona|funcionou|existe|deu|da|vai|foi|aceita|aceitou|encontra|encontrou|acha|achou|passa|passou|entra|entrou|pega|pegou|abre|abriu))\\b")
 /** "Já mandei", sem dizer o quê: junto da chave, é o dinheiro. */
 private val JA_MANDOU = Regex("\\bja (?:mandei|fiz|enviei|transferi|passei)\\b(?! (?:o|a|os|as|um|uma|meu|minha|tudo)\\b)")
-private fun falaSoDeDinheiro(escrito: String, dito: String): Boolean = FALA_DO_DINHEIRO.containsMatchIn(dito) || chaveQueFalhou(escrito) || FALA_DE_PAGAR.containsMatchIn(dito) || falaEmPagar(dito) || dizQuePagou(dito) || citaTroco(escrito) ||
+private fun falaSoDeDinheiro(escrito: String, dito: String): Boolean = FALA_DO_DINHEIRO.containsMatchIn(dito) || chaveQueFalhou(escrito) || falaDePagar(dito) || falaEmPagar(dito) || dizQuePagou(dito) || citaTroco(escrito) ||
     pedeAChavePix(escrito) || repartePagamento(escrito) || REPARTE_A_CONTA.containsMatchIn(dito)
 private fun semOPagamento(dito: String): String = listOf(FALA_DO_DINHEIRO, FALA_DE_PAGAR, REPARTE_A_CONTA, FALA_EM_PAGAR, VALOR_POR_EXTENSO).fold(PARENTE.replace(dito, " ")) { resto, fala -> fala.replace(resto, " ") }
 private const val QUANTAS_PEDE = "(?:uma?|dois|duas|tres|quatro|cinco|\\d{1,2}|outr[oa])"
@@ -1573,7 +1619,7 @@ fun Pedido.soComAAlergia(): Pedido {
     if (trechos.none(::falaDeSaude)) return Pedido()
     var emSaude = false
     val fica = trechos.filter { trecho ->
-        emSaude = falaDeSaude(trecho) || (trecho.length > MAX_TEXTO && citaAlimento(nomeSimples(trecho))) || (emSaude && continuaALista(trecho) && !FALA_DE_PAGAR.containsMatchIn(nomeSimples(trecho)))
+        emSaude = falaDeSaude(trecho) || (trecho.length > MAX_TEXTO && citaAlimento(nomeSimples(trecho))) || (emSaude && continuaALista(trecho) && !falaDePagar(nomeSimples(trecho)))
         emSaude
     }
     return Pedido(observacao = fica.joinToString("; "))

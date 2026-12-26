@@ -182,4 +182,18 @@ class OrderInputParsingTest {
         for (fala in listOf("promoção de hoje", "faz desconto", "tem cupom", "quais as promoções")) assertNull(fala, parseOrderClientName(fala))
         for (nome in listOf("Desirée", "Cupertino", "Promilda")) assertNotNull(nome, parseOrderClientName(nome))
     }
+
+    @Test fun frasesDeSaudeNaoPassamNoParseOrderClientName() {
+        for (fala in listOf(
+            "minha sogra tem crohn",
+            "sou alergica a camarao",
+            "minha esposa ta com gota",
+            "minha esposa tem gota",
+            "to no hospital, quero marmita sem sal",
+            "tenho gastrite",
+            "sem fermento",
+            "sou vegana",
+        )) assertNull(fala, parseOrderClientName(fala))
+        for (nome in listOf("Ana Paula", "Sem Hung", "Pedro Leite", "Mel")) assertEquals(nome, parseOrderClientName(nome))
+    }
 }

@@ -5,6 +5,7 @@ import com.barberflow.app.conversation.parseClientName
 import java.text.Normalizer
 import java.util.Locale
 import com.barberflow.app.cardapio.ehMenuPrincipal
+import com.barberflow.app.cardapio.ehPedidoNoLugarDoNome
 import com.barberflow.app.cardapio.numeroSozinho
 import com.barberflow.app.cardapio.semMarcaNasPontas
 
@@ -267,7 +268,7 @@ private val PERGUNTA_NO_LUGAR_DO_NOME = Regex(
         // "Tem coxinha", "Quanto custa", "Vocês entregam": palavras conferidas na Adega com os nomes do Censo (IBGE).
         "|^(tem|quanto|qual|traz|trazer|comprar|pegar|buscar|retirar|posso|mandar|estao|entregam|entregar|faz|fazem|vendem?|passam?|ficam?|ainda|ate|deixa|espera|voces?|vcs?|" +
         "valores|localizacao|atendimento|cartao|debito|credito|dinheiro|troco|frete|taxa|avenida|bairro|abrem?|funciona|desculpa|esqueci|eae|alguem|alo)\\b" +
-        "|^sem (lactose|gluten|acucar|sal|leite|carne|cebola|tomate|alface|pimenta|maionese|queijo|alho|molho|salada|feijao|arroz|talher|talheres|troco|gelo|milho|ovo|bacon|azeitona|picles)\\b",
+        "|^sem (lactose|gluten|acucar|sal|leite|carne|cebola|tomate|alface|pimenta|maionese|queijo|alho|molho|salada|feijao|arroz|talher|talheres|troco|gelo|milho|ovo|bacon|azeitona|picles|fermento)\\b",
 )
 
 /**
@@ -277,7 +278,7 @@ private val PERGUNTA_NO_LUGAR_DO_NOME = Regex(
 internal fun parseOrderClientName(text: String): String? {
     val parsed = parseClientName(text) ?: return null
     val normalized = normalizeCommand(parsed).trimStart { !it.isLetter() }
-    if (PERGUNTA_NO_LUGAR_DO_NOME.containsMatchIn(normalized) || ADEGA_REJECTED_NAME_PREFIXES.any { prefix ->
+    if (ehPedidoNoLugarDoNome(parsed) || PERGUNTA_NO_LUGAR_DO_NOME.containsMatchIn(normalized) || ADEGA_REJECTED_NAME_PREFIXES.any { prefix ->
             normalized == prefix ||
                 (normalized.startsWith(prefix) && !normalized[prefix.length].isLetter())
         }

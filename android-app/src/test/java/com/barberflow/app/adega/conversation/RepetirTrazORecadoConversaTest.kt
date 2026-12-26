@@ -39,7 +39,7 @@ class RepetirTrazORecadoConversaTest {
     private val aviso = "Trouxe também a observação do último pedido. Se mudou, mande *2* para completar ou apagar."
     private val mantive = "Mantive a observação que você já tinha escrito. Se mudou, mande *2* para completar ou apagar."
     private val camarao = "sou alérgica a camarão, tocar no 12"
-    private val naoReconhecida = "Tenho crohn, nada de verdura crua pra mim"
+    private val naoReconhecida = "Tenho lúpus, nada de verdura crua pra mim"
 
     private lateinit var db: AppDatabase
     private lateinit var store: OrderStore

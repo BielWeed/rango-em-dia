@@ -120,8 +120,8 @@ class AlergiaComPedidoEntregueTest : OwnerNoticeHarness() {
     /** Dois balões na mesma leva: o primeiro fica no recado, e o "1" não fecha um resumo que ele ainda não leu. */
     @Test fun `a phrase and a number in the same burst keep the phrase and do not confirm`() = runBlocking {
         val conversa = montando(Parte.RESUMO, entregue = false); val antes = allOrders().size
-        diz(conversa, "tenho gastrite", "1"); assertEquals(antes, allOrders().size); assertEquals("tenho gastrite", estado(conversa).pedido.observacao)
-        assertEquals("tenho gastrite", confirma(conversa))
+        diz(conversa, "tenho lúpus", "1"); assertEquals(antes, allOrders().size); assertEquals("tenho lúpus", estado(conversa).pedido.observacao)
+        assertEquals("tenho lúpus", confirma(conversa))
     }
 
     /** "Ovo me dá bolinhas na pele" é alergia contada pelo que faz: fica no pedido, soma o que vem depois e resiste ao "cancelar". */

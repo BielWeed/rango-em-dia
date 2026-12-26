@@ -44,7 +44,15 @@ private val VOLTA_PARA_ELA = palavrasDe("em no na com pra pro para")
 private val PAGA_AGORA = palavrasDe("pago paga pagar")
 private val ENTRE_A_FORMA_E_DE_VOLTA = palavrasDe("todo tudo inteiro do pix no na em cartao")
 private val PIX_QUE_FALHOU = palavrasDe("funciona funcionou caiu cai deu passa passou foi abre abriu entra entrou")
-private val CARTAO_DE_PAPEL = palavrasDe("aniversario visita presente natal fidelidade felicitacoes parabens")
+private val CARTAO_DE_PAPEL_PALAVRAS = palavrasDe("aniversario visita presente natal fidelidade felicitacoes parabens recado mensagem bilhete")
+private val LIGACAO_DO_CARTAO = palavrasDe("de do da pro pra para com")
+private val ANTES_DE_ESCREVER_CARTAO = palavrasDe("um uma o a no em")
+private val ESCREVE_CARTAO = palavrasDe("escreve escreva escrever escrevam escrevendo escrito escrita")
+/** "Cartão de feliz aniversário", "cartão de presente", "escreve um cartão": é papel, não maquininha. Compartilhada com [Fechamento.kt]. */
+internal val CARTAO_DE_PAPEL_REGEX = Regex(
+    "\\b(?:escrev(?:e|a|er|am|endo)|escrit[oa]) (?:(?:um|uma|o|a|no|em) ){0,2}cart(?:ao|oes)\\b" +
+        "|\\bcart(?:ao|oes) (?:(?:de|do|da|pro|pra|para|com) ){0,2}(?:feliz )?(?:aniversario|visita|presente|natal|fidelidade|felicitacoes|parabens|recado|mensagem|bilhete)\\b",
+)
 private val NUMERO_DITO = Regex("[0-9]{1,5}|uma?|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez")
 private val CADA_UM = Regex("\\bcada (um|uma|qual|pessoa)\\b")
 private val CENTAVOS = Regex("([0-9])[.,][0-9]{2}\\b")
@@ -333,8 +341,14 @@ internal fun formasDitas(recado: String, escolhido: Pagamento?): FormasDitas {
 
 private fun naoEDoPagamento(palavras: List<String>, i: Int): Boolean {
     var j = i + 1
-    while (palavras.getOrNull(j).let { it == "de" || it == "do" }) j++
-    return (palavras.getOrNull(i + 1) == "nao" && palavras.getOrNull(i + 2) in PIX_QUE_FALHOU) || palavras.getOrNull(j) in CARTAO_DE_PAPEL
+    while (palavras.getOrNull(j) in LIGACAO_DO_CARTAO) j++
+    if (palavras.getOrNull(j) == "feliz") j++
+    var k = i - 1
+    var pulos = 0
+    while (k >= 0 && pulos < 2 && palavras[k] in ANTES_DE_ESCREVER_CARTAO) { k--; pulos++ }
+    val escreve = (palavras[i] == "cartao" || palavras[i] == "cartoes") && palavras.getOrNull(k) in ESCREVE_CARTAO
+    return (palavras.getOrNull(i + 1) == "nao" && palavras.getOrNull(i + 2) in PIX_QUE_FALHOU) ||
+        palavras.getOrNull(j) in CARTAO_DE_PAPEL_PALAVRAS || escreve
 }
 
 /** "Troco pra 100 em dinheiro", "nota de 50": o número é a nota, e não quantas marmitas. */

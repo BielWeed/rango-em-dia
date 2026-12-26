@@ -441,4 +441,42 @@ class PedidoNoLugarDoNomeTest {
             for (frase in listOf("Oie", "Valores")) assertTrue(frase, perguntaNome(casa).diz(frase).d.effects.none { it is OrderEffect.ConfirmName })
         }
     }
+
+    @Test fun frasesDeSaudeERestricaoNuncaViramNomeNaPrimeiraMensagemNemEmAskName() {
+        val alergiasOuCondicoes = listOf(
+            "minha sogra tem crohn",
+            "sou alergica a camarao",
+            "minha esposa ta com gota",
+            "minha esposa tem gota",
+            "tenho gastrite",
+            "tenho colesterol alto",
+            "meu neto tem refluxo",
+            "nao posso comer fermento",
+        )
+        val outrasSaude = listOf(
+            "to no hospital, quero marmita sem sal",
+            "to no hospital",
+            "sou vegana",
+            "minha mae ta com anemia",
+            "sem fermento",
+        )
+        for ((rotulo, casa) in casas) {
+            for (frase in alergiasOuCondicoes) {
+                for ((onde, p) in listOf("1a msg" to Papo(casa).diz(frase), "ASK_NAME" to perguntaNome(casa).diz(frase))) {
+                    assertEquals("$rotulo / $onde / '$frase' vai para HANDOFF", OrderStep.HANDOFF, p.s.step)
+                    assertTrue("$rotulo / $onde / '$frase' não vira nome: ${p.d.effects}", p.d.effects.none { it is OrderEffect.ConfirmName })
+                    assertTrue("$rotulo / $onde / '$frase' guarda na observacao: ${p.s.pedido.observacao}", frase in p.s.pedido.observacao)
+                    assertTrue("$rotulo / $onde / '$frase' texto ALERGIA: ${p.fala}", TextosDaCasa.ALERGIA in p.fala.orEmpty())
+                }
+            }
+            for (frase in outrasSaude) {
+                for ((onde, p) in listOf("1a msg" to Papo(casa).diz(frase), "ASK_NAME" to perguntaNome(casa).diz(frase))) {
+                    assertTrue("$rotulo / $onde / '$frase' não vira nome: ${p.d.effects}", p.d.effects.none { it is OrderEffect.ConfirmName })
+                }
+            }
+            // Contraexemplo: pedido normal com fermento não vira alergia nem chama a casa.
+            val normal = Papo(casa, cliente = AdegaTestFixture.confirmedCustomer()).diz("pao com fermento")
+            assertTrue("$rotulo / pao com fermento não faz HANDOFF", normal.s.step != OrderStep.HANDOFF)
+        }
+    }
 }
