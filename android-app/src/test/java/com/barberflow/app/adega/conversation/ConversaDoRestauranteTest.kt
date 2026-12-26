@@ -365,6 +365,17 @@ class ConversaDoRestauranteTest {
         assertEquals("", naEntrega().diz("tem glúten?").s.pedido.observacao)
     }
 
+    /** Só a negação inteira. Com qualquer pessoa ou comida a mais, a casa lê. */
+    @Test fun quemNaoTemAlergiaANadaSegueComOPedido() {
+        for (fala in listOf("não tenho alergia a nada", "não tenho alergia", "a gente não temos alergia", "ninguém tem alergia", "ninguém aqui tem alergia, obrigada")) {
+            val p = noResumoDaEntrega().diz("2", fala)
+            assertEquals(fala, OrderStep.PEDIDO, p.s.step); assertEquals(fala, Parte.RESUMO, p.s.pedido.parte); assertEquals(fala, fala, p.s.pedido.observacao)
+        }
+        for (fala in listOf("não tenho alergia a nada, só a camarão", "não tenho alergia mas meu filho tem", "ninguém tem alergia, só minha mãe a ovo", "tenho alergia")) {
+            val p = noResumoDaEntrega().diz("2", fala); assertEquals(fala, OrderStep.HANDOFF, p.s.step); assertEquals(fala, fala, p.s.pedido.observacao)
+        }
+    }
+
     @Test fun marmitaQueFezMalChamaACasaENaoViraRecado() {
         val p = recemEntregue().diz("a marmita me fez mal")
         assertEquals(OrderStep.HANDOFF, p.s.step); assertEquals("", p.s.pedido.observacao)

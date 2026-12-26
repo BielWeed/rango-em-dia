@@ -2451,5 +2451,7 @@ private fun perguntaDeSaude(escrito: String, dito: String): Boolean = !AFIRMA_DE
  * (§5.5). Alergia, intolerância e celíaco não têm exceção; glúten e lactose podem ser o nome de um prato de [cardapio]. "Ovo me dá bolinhas na
  * pele" também é alergia, e vai para o papel como as outras.
  */
-internal fun falaDeAlergia(normalizado: String, cardapio: CardapioDaCasa? = null): Boolean =
-    ALERGIA_DITA.containsMatchIn(normalizado) || falaDeRestricao(normalizado, cardapio) || reageSempre(normalizado)
+internal fun falaDeAlergia(normalizado: String, cardapio: CardapioDaCasa? = null): Boolean = !NEGA_ALERGIA.matches(normalizado) &&
+    (ALERGIA_DITA.containsMatchIn(normalizado) || falaDeRestricao(normalizado, cardapio) || reageSempre(normalizado))
+/** Só a negação inteira: "não tenho alergia a nada, só a camarão" e "não tenho alergia mas meu filho tem" chamam. "Sem alergia" pode ser pedido. */
+private val NEGA_ALERGIA = Regex("[\\s.,!]*(eu |a gente |aqui )?(nao (tenho|temos)|ninguem (aqui )?tem) (nenhuma )?alergias?( a nada| alimentar| nenhuma| de nada)?([\\s.,!]+obrigad[oa])*[\\s.,!]*")
