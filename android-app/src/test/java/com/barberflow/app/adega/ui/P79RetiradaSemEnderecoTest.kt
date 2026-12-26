@@ -185,7 +185,9 @@ class P79RetiradaSemEnderecoTest : ShellHarness() {
 
         rotated.setText("Endereço da casa", "Rua das Palmeiras, 45")
         val rotatedAgain = recreateActivity()
-        rotatedAgain.shows("Rua das Palmeiras, 45", "Salvar")
+        rotatedAgain.shows("Salvar")
+        // O texto digitado mora no campo, e não entre os textos da tela.
+        assertTrue(roots(rotatedAgain).flatMap { it.walk().toList() }.any { it.config.getOrNull(SemanticsProperties.EditableText)?.text == "Rua das Palmeiras, 45" })
         rotatedAgain.click("Salvar")
 
         val casa = awaitDb({ db.restaurante().casa() }, { it?.retiradaAtiva == true && it.enderecoDaCasa == "Rua das Palmeiras, 45" })

@@ -260,6 +260,7 @@ class TestarRoboDialogTest {
         pausada: Boolean = false,
         fechadoNaMao: List<String> = emptyList(),
         fingeQueE: Instant? = null,
+        faltaLigar: List<String> = emptyList(),
     ): CasaParaTestar {
         val fuso = ZoneId.of("America/Sao_Paulo")
         val agora = Instant.parse("2026-12-25T15:00:00Z")
@@ -276,7 +277,16 @@ class TestarRoboDialogTest {
             semHorario = semHorario,
             pausada = pausada,
             fechadoNaMao = fechadoNaMao,
+            faltaLigar = faltaLigar,
         )
+    }
+
+    @Test
+    fun `shop without delivery nor payment still sells in the test`() {
+        val loja = casaBase().loja(Instant.parse("2026-12-25T15:00:00Z"))
+        assertTrue("retirada de mentira", loja.retirada != null)
+        assertTrue("alguma forma de pagar", loja.pagamentos.isNotEmpty())
+        assertEquals("Falta ligar a entrega ou a retirada", avisoCurtoDoTeste(casaBase(pausada = true, faltaLigar = listOf("a entrega ou a retirada", "um pagamento"))))
     }
 
     @Test

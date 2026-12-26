@@ -274,6 +274,14 @@ class RespostasComunsNaMontagemTest {
         assertEquals(listOf("tam.t1"), c.p.montagem.rascunho!!.escolhas.porEtapa["tam"])
     }
 
+    /** A casa pode não ter cadastrado o meio a meio e fazer mesmo assim: ele lê como perguntar. */
+    @Test fun meioAMeioForaDaListaEnsinaAFalarComACasa() {
+        for (fala in listOf("meia calabresa e meia portuguesa", "metade calabresa metade portuguesa")) {
+            val c = Fechando(marmita()).comeca().diz(fala)
+            assertTrue("$fala: ${c.avisos}", "*falar com a casa*" in c.avisos)
+        }
+    }
+
     @Test fun doisLNaoCasaComDoisLanchesENumeroSozinhoNaoMuda() {
         val lanches = CardapioDaCasa(
             listOf(Cardapio("c", "Lanches")), listOf(Categoria("cat", "c", "Lanches")),

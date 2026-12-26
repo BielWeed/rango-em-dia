@@ -34,6 +34,7 @@ import com.barberflow.app.cardapio.conferir
 import com.barberflow.app.cardapio.conferirTurnos
 import com.barberflow.app.cardapio.diaDaCasa
 import com.barberflow.app.cardapio.momento
+import com.barberflow.app.cardapio.temEntrega
 import com.barberflow.app.conversation.ConversationStyles
 import com.barberflow.app.data.AppDatabase
 import java.time.Duration
@@ -224,8 +225,10 @@ class RoomCasaRepository(private val db: AppDatabase) {
         val naHoraDoTeste = fingeQueE ?: agora
         val hoje = diaDaCasa(naHoraDoTeste, fuso)
         val fechados = comoEsta.cardapios.filter { it.ativo && it.fechado?.valeEm(hoje) == true }.map { it.nome.trim() }
+        val deVerdade = lojaDoTurno(casa, ajustes, bairros, cardapio, turnos, CasaAgora(), agora, fuso)
         CasaParaTestar(
             nome = ajustes.storeName,
+            faltaLigar = listOfNotNull("a entrega ou a retirada".takeIf { semJeitoDeReceber(deVerdade) }, "um pagamento".takeIf { deVerdade.pagamentos.isEmpty() }),
             fingeQueE = fingeQueE,
             fuso = fuso,
             ajustes = ajustes,
@@ -268,6 +271,8 @@ data class CasaParaTestar(
     val pausada: Boolean = false,
     /** O botão "Emojis nas mensagens" dos ajustes: o teste mostra o que o cliente vai ver. */
     val comEmojis: Boolean = true,
+    /** O que a casa ainda não ligou e sem o que o robô chama uma pessoa: no teste vende assim mesmo, e a tela avisa. */
+    val faltaLigar: List<String> = emptyList(),
 ) {
     fun loja(agora: Instant): LojaNoTurno = lojaNaHora(horaNoTeste(agora))
 
@@ -287,8 +292,16 @@ data class CasaParaTestar(
         estado = CasaAgora(),
         agora = hora,
         fuso = fuso,
-    )
+    ).let { loja ->
+        // Quem está montando o cardápio quer ver o robô vender: falta de entrega ou de pagamento vira retirada e dinheiro, só aqui.
+        loja.copy(
+            retirada = if (semJeitoDeReceber(loja)) Prazo(casa.retiradaMinMinutes, casa.retiradaMaxMinutes) else loja.retirada,
+            pagamentos = loja.pagamentos.ifEmpty { setOf(Pagamento.DINHEIRO) },
+        )
+    }
 }
+
+private fun semJeitoDeReceber(loja: LojaNoTurno): Boolean = loja.retirada == null && !loja.temEntrega
 
 internal fun lojaDoTurno(
     casa: RestauranteEntity,

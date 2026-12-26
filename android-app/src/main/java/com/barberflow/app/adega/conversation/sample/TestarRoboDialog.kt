@@ -138,6 +138,9 @@ private fun avisoDoTeste(casa: CasaParaTestar?): String {
     } + when {
         casa.fechadoNaMao.isEmpty() -> if (casa.pausada) " Os pedidos estão pausados: no teste o robô vende assim mesmo." else ""
         else -> " Você fechou ${casa.fechadoNaMao.joinToString(" e ")}: no teste o robô vende assim mesmo."
+    } + when {
+        casa.faltaLigar.isEmpty() -> ""
+        else -> " Falta ligar ${casa.faltaLigar.joinToString(" e ")} em Casa: no WhatsApp o robô chama você para anotar o pedido. No teste ele vende assim mesmo."
     }
     val fingida = casa.fingeQueE ?: return HOUSE_TEST_NOTICE_TEXT + falta
     val local = fingida.atZone(casa.fuso)
@@ -147,13 +150,14 @@ private fun avisoDoTeste(casa: CasaParaTestar?): String {
 
 /**
  * Uma linha curta com o problema mais grave quando o teclado está aberto; `null` quando não falta nada
- * (ou no cardápio de exemplo), caso em que a faixa continua escondida. Ordem: nome, horário, pausa, fechada.
+ * (ou no cardápio de exemplo), caso em que a faixa continua escondida. Ordem: nome, horário, entrega ou pagamento, pausa, fechada.
  */
 internal fun avisoCurtoDoTeste(casa: CasaParaTestar?): String? {
     if (casa == null) return null
     return when {
         casa.nome.isBlank() -> "Falta o nome da casa"
         casa.semHorario.isNotEmpty() -> "Falta colocar o horário"
+        casa.faltaLigar.isNotEmpty() -> "Falta ligar ${casa.faltaLigar.first()}"
         casa.pausada -> "No WhatsApp os pedidos estão pausados"
         casa.fechadoNaMao.isNotEmpty() -> "No WhatsApp a casa está fechada"
         else -> null

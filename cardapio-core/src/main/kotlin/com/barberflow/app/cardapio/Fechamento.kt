@@ -407,7 +407,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                 escolher(p, VOLTAR)
             } else if (p.parte == Parte.IGUAL && !riscado(escrito) && nomeSimples(escrito) in NAO) {
                 if (!p.veioDoRepetir && VOLTAR in p.mostrados) escolher(p, VOLTAR) else naoEntendi(p, telas.paraMudarNoIgual(p.mostrados), duvida = true)
-            } else when (val lida = lerEscolhas(if (p.parte == Parte.CONFERE_ENDERECO || p.parte == Parte.RESUMO) listOf(simOuNao(escrito, p.parte)) else baloes, p.mostrados.size, Limite(1, 1))) {
+            } else when (val lida = lerEscolhas(if (p.parte == Parte.CONFERE_ENDERECO || p.parte == Parte.RESUMO) listOf(simOuNao(escrito, p)) else baloes, p.mostrados.size, Limite(1, 1))) {
                 is Resposta.Numeros -> escolher(p, p.mostrados[lida.valores.single() - 1])
                 is Resposta.Ruim -> {
                     val dito = nomeSimples(escrito)
@@ -438,7 +438,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val dito = ditos.joinToString(" "); val pergunta = perguntaSemResposta(dito)
         val ensina = when {
             pergunta -> TextosDaCasa.NAO_SEI
-            a.pedido.parte == Parte.MONTANDO && a.pedido.montagem.tela !in NAO_E_LISTA_NA_MONTAGEM && !soComida(dito) && soItemForaDaLista(a.pedido, dito) -> NAO_ESTA_NA_LISTA
+            a.pedido.parte == Parte.MONTANDO && a.pedido.montagem.tela !in NAO_E_LISTA_NA_MONTAGEM && !soComida(dito) && soItemForaDaLista(a.pedido, dito) -> if (MEIO_A_MEIO.containsMatchIn(nomeSimples(dito))) MEIO_FORA_DA_LISTA else NAO_ESTA_NA_LISTA
             ehFrase(dito) -> TextosDaCasa.RECADO_OU_ALERGIA
             else -> return a
         }
@@ -796,10 +796,11 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         return loja.bairros.filter { b -> nomeSimples(b.nome).let { it == comeco || it == comeco.replace(NO_BAIRRO, "") } }.singleOrNull()
     }
 
-    /** "Está certo?" pede um "sim" escrito. Só a palavra sozinha: "sim, mas é casa 2" não confirma nada. No resumo, "não" não diz o que mudar. */
-    private fun simOuNao(escrito: String, parte: Parte): String = escrito.lowercase().trimEnd('.', '!').let { when {
-        it in SIM || (it in CONFIRMA && parte == Parte.RESUMO) || (parte == Parte.CONFERE_ENDERECO && it.replace('á', 'a') in CONFIRMA_ENDERECO) -> "1"
-        it == "não" || it == "nao" -> if (parte == Parte.CONFERE_ENDERECO) "2" else escrito
+    /** "Está certo?" pede um "sim" escrito. Só a palavra sozinha: "sim, mas é casa 2" não confirma nada. No resumo, "não" não diz o que mudar.
+     *  Com o robô pedindo para corrigir o endereço, "ok" e "blz" podem ser "tá, vou corrigir": não confirmam. */
+    private fun simOuNao(escrito: String, p: Pedido): String = escrito.lowercase().trimEnd('.', '!').let { when {
+        it in SIM || (it in CONFIRMA && p.parte == Parte.RESUMO) || (p.parte == Parte.CONFERE_ENDERECO && it.replace('á', 'a') in CONFIRMA_ENDERECO && (it !in SO_CONCORDA || telas.duvidaDoEndereco(p).isEmpty())) -> "1"
+        it == "não" || it == "nao" -> if (p.parte == Parte.CONFERE_ENDERECO) "2" else escrito
         else -> escrito
     } }
 
@@ -1559,6 +1560,9 @@ private fun temNegacaoNoPedaco(pedaco: String, naRetirada: Boolean): Boolean =
     nomeSimples(pedaco).let { if (naRetirada) it.replace(TIRAR_PREFIXO, "") else it }.let(TEM_NEGACAO::containsMatchIn)
 private val TAMANHO_LETRA = mapOf("pequena" to "p", "pequeno" to "p", "media" to "m", "medio" to "m", "grande" to "g")
 private const val NAO_ESTA_NA_LISTA = "Isso não está nesta lista. Escolha pelo número."
+/** Meio a meio que a casa não cadastrou: ela talvez faça, e só ela responde. */
+private const val MEIO_FORA_DA_LISTA = "Isso não está nesta lista. Escolha pelo número ou mande *falar com a casa*."
+private val MEIO_A_MEIO = Regex("\\b(?:mei[ao]|metade)\\b")
 private val NAO_E_LISTA_NA_MONTAGEM = setOf(Tela.QUANTAS, Tela.QUANTIDADE, Tela.IDADE)
 private val BEBIDA_ZERO = Regex("\\b(?:coca(?: cola)?|guarana|pepsi|fanta|sprite|refri\\w*|refrigerantes?|schweppes|tonica|suco|cha|cerveja|chopp?|h2oh?)(?: (?:lata|latinha|garrafa|pet))? zero\\b")
 private val X_LANCHE = Regex("\\bx ?(?:salada|bacon|tudo|egg|frango|calabresa|burgu?er|picanha|file|alcatra)\\b")
@@ -1583,6 +1587,7 @@ private val COMIDA_OU_SABOR = (
     ).split(' ').toSet()
 private val NAO = setOf("nao", "nao quero", "nao precisa", "nao obrigado", "nao obrigada", "nao, obrigado", "nao, obrigada")
 private val SIM = setOf("sim", "certo", "está certo", "esta certo", "isso")
+private val SO_CONCORDA = setOf("ok", "blz", "beleza")
 private val CONFIRMA_ENDERECO = setOf("ta certo", "tudo certo", "ta tudo certo", "esta tudo certo", "ok", "blz", "beleza", "isso mesmo", "certinho")
 private val CONFIRMA = setOf("confirmar", "confirmo", "confirma", "confirmado", "pode confirmar")
 

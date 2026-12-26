@@ -74,6 +74,20 @@ class RespostasComunsNoFechamentoTest {
         }
     }
 
+    /** "Faltou o número da casa? Mande 2 para corrigir." e ele responde "ok": é "tá, vou corrigir". */
+    @Test fun comOEnderecoEmDuvidaOkNaoConfirma() {
+        for (rua in listOf("Rua das Flores", "perto da praça")) {
+            val tela = marmitaPronta().faz("Fechar", "Entregar", "Centro", rua)
+            assertEquals(rua, Parte.CONFERE_ENDERECO, tela.parte)
+            for (fala in listOf("ok", "Ok.", "blz", "beleza")) {
+                val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", rua).diz(fala)
+                assertEquals("$rua | $fala", Parte.CONFERE_ENDERECO, c.parte)
+                assertFalse("$rua | $fala", c.p.enderecoConferido)
+            }
+            for (fala in listOf("1", "sim", "tá certo", "tudo certo")) assertEquals("$rua | $fala", Parte.PAGAMENTO, marmitaPronta().faz("Fechar", "Entregar", "Centro", rua).diz(fala).parte)
+        }
+    }
+
     @Test fun confereEnderecoNaoAceitaNegacaoOuCorrecaoComOk() {
         for (fala in listOf("ta certo nao", "tá certo não", "ok mas e o 45", "ok mas é o 45", "certo, casa 45", "ok?", "~ok~")) {
             val c = noConfereEndereco().diz(fala)

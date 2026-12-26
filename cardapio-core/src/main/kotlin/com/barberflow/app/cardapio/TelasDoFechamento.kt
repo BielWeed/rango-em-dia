@@ -29,8 +29,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
                 (if (loja.bairros.size > 1) listOf(Opcao("endereco:bairro", "Mudar o bairro")) else emptyList()),
             titulo = "Confira o endereço. Está certo?",
             corpo = listOf(limpo(p.endereco!!), bairro(p.bairroId)!!.let { Estilo.comPreco("${limpo(it.nome)}, ${taxa(it.taxaCents)}") }) +
-                (if (p.endereco.none { it.isDigit() } && !p.temLocalizacao) listOf("Faltou o número da casa? Mande 2 para corrigir.") else emptyList()) +
-                (if (pareceEndereco(p.endereco)) emptyList() else listOf(if (nomeSimples(p.endereco) in nomeSimples(p.observacao)) TextosDaCasa.ERA_RECADO else TextosDaCasa.NAO_PARECE_ENDERECO)) + "",
+                duvidaDoEndereco(p) + "",
         )
         Parte.PAGAMENTO -> pagamento(p)
         // A resposta é digitada: ensina a palavra que volta às formas de pagamento.
@@ -173,6 +172,12 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
             "mudar:pagamento" -> "Para mudar o pagamento, mande $n no resumo."
             else -> "Neste pedido não há endereço nem pagamento para mudar."
         }
+    }
+
+    /** O que o robô estranhou no endereço e pede para corrigir. Vazio: nada. */
+    fun duvidaDoEndereco(p: Pedido): List<String> = p.endereco.orEmpty().let { e ->
+        (if (e.none { it.isDigit() } && !p.temLocalizacao) listOf("Faltou o número da casa? Mande 2 para corrigir.") else emptyList()) +
+            (if (pareceEndereco(e)) emptyList() else listOf(if (nomeSimples(e) in nomeSimples(p.observacao)) TextosDaCasa.ERA_RECADO else TextosDaCasa.NAO_PARECE_ENDERECO))
     }
 
     /** "Não" em "Igual à última vez?" quando a tela não tem "Voltar": aponta os números que mudam o pedido. */
