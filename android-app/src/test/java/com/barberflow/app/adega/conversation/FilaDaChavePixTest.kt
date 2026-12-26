@@ -1003,7 +1003,7 @@ class FilaDaChavePixTest : RestauranteWhatsAppHarness() {
             }
         }
         assertEquals(SendResult.Sent, OutboxDispatcher(db, adapterClear, pauseGate = { false }, now = { now }).dispatch("reply:race-clear"))
-        assertEquals("SENT" to chave3, db.dao().outboxMessage("reply:race-clear")?.let { it.state to it.body })
+        assertEquals("CANCELLED" to chave3, db.dao().outboxMessage("reply:race-clear")?.let { it.state to it.body })
 
         now += 1_000L
         assertNull(processor().process(batch(event(chave3, id = "eco-race-3", time = now, own = true))))
@@ -1047,6 +1047,6 @@ class FilaDaChavePixTest : RestauranteWhatsAppHarness() {
         // 2) Linha CANCELLED já limpa pela LGPD (body = "") também nunca tem o corpo ressuscitado.
         db.dao().enqueue(OutboxEntity("reply:lgpd-canc", chat, "", "reply:lgpd-canc", state = "CANCELLED", attempts = 1, createdAt = now))
         assertEquals(1, db.dao().markOutboxDelivered("reply:lgpd-canc", textoSensivel, now + 1_000L))
-        assertEquals("SENT" to "", db.dao().outboxMessage("reply:lgpd-canc")?.let { it.state to it.body })
+        assertEquals("CANCELLED" to "", db.dao().outboxMessage("reply:lgpd-canc")?.let { it.state to it.body })
     }
 }

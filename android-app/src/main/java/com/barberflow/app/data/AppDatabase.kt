@@ -229,18 +229,19 @@ interface AppDao {
     @Query("UPDATE outbox SET state=:state WHERE id=:id AND state='UNCERTAIN'") suspend fun finishOutbox(id: String, state: String)
     /**
      * Grava a entrega efetiva de uma linha já reivindicada (`attempts > 0`) com o texto exato que saiu ao
-     * WhatsApp, mesmo se outra transação alterou ou cancelou a linha logo após o envio — sem nunca ressuscitar
-     * um corpo já limpo (`body = ''`) pelo apagamento LGPD em linha `SENT`/`CANCELLED`.
+     * WhatsApp, mesmo se outra transação alterou ou cancelou a linha logo após o envio — preservando o estado
+     * `CANCELLED` (para não desfazer cancelamento em voo) e sem nunca ressuscitar um corpo já limpo (`body = ''`)
+     * pelo apagamento LGPD em linha `SENT`/`CANCELLED`.
      */
     @Query(
-        "UPDATE outbox SET state='SENT', " +
+        "UPDATE outbox SET state=CASE WHEN state='UNCERTAIN' THEN 'SENT' ELSE state END, " +
             "body=CASE WHEN state IN ('SENT', 'CANCELLED') AND body='' THEN '' ELSE :body END, " +
             "nextAttemptAt=:sentAt " +
             "WHERE id=:id AND attempts>0 AND state IN ('UNCERTAIN', 'SENT', 'CANCELLED')",
     )
     suspend fun markOutboxDelivered(id: String, body: String, sentAt: Long): Int
-    /** Confirma a entrega de uma confirmação parceira embutida numa mensagem já enviada ao WhatsApp. */
-    @Query("UPDATE outbox SET state='SENT' WHERE id=:id AND attempts>0 AND state IN ('UNCERTAIN', 'SENT', 'CANCELLED')")
+    /** Confirma a entrega de uma confirmação parceira embutida numa mensagem já enviada ao WhatsApp, preservando `CANCELLED`. */
+    @Query("UPDATE outbox SET state=CASE WHEN state='UNCERTAIN' THEN 'SENT' ELSE state END WHERE id=:id AND attempts>0 AND state IN ('UNCERTAIN', 'SENT', 'CANCELLED')")
     suspend fun markPartnerDelivered(id: String): Int
     /** Depois de enviada, a linha não tem próxima tentativa: a coluna guarda a hora em que a mensagem saiu. */
     @Query("UPDATE outbox SET nextAttemptAt=:at WHERE id=:id AND state='SENT'") suspend fun markOutboxSentAt(id: String, at: Long)
