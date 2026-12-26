@@ -208,13 +208,14 @@ internal object OwnerNoticeDelivery {
         val alertas = OrderAlerts(context)
         val saiu = alertas.raise(aviso)
         if (kind == OrderNoticeKind.CREATED) {
-            if (saiu) PedidoVisto.tocou(context, listOf(orderId), mudo = celularMudo(context, OrderAlerts.CHANNEL_ID))
+            if (saiu) {
+                AvisoRecuperavel.resolvido(context, orderId)
+                PedidoVisto.tocou(context, listOf(orderId), mudo = celularMudo(context, OrderAlerts.CHANNEL_ID))
+            }
             val pedido = db.orders().order(orderId)
             // Respondido ou visto enquanto o aviso saía: quem respondeu não achou o que tirar da bandeja, e ele ficaria tocando. Só este sai: outro pode estar tocando.
             if (saiu) if (pedido?.status != OrderStatus.NEW.name || PedidoVisto.foiVisto(context, orderId)) tirarAtendidos(context, { db }, setOf(orderId))
             pedido?.let { PedidoEsperando.agendar(context, db, agora = it.createdAt) }
-            // Por último: riscado antes, o app que morresse aqui no meio deixava o pedido sem lembrete. Quem conferir no meio vê o aviso na bandeja e não toca.
-            if (saiu) AvisoRecuperavel.resolvido(context, orderId)
         }
     }
 

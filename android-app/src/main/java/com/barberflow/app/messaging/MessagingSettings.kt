@@ -85,19 +85,23 @@ class MessagingSettings(
         if (clearFullHourlyLimit && preferences.getInt(KEY_HOUR_COUNT, 0) >= MAX_HOURLY_REPLIES) {
             editor.remove(KEY_HOUR_COUNT).remove(KEY_HOUR_WINDOW)
         }
+        check(editor.commit())
+        // Pelo mesmo motivo, as conversas que erraram antes de religar não contam mais.
+        if (!value) ErrosSeguidos.zerar()
         // Transição pausado -> ligado: grava sinal de vida (se já houve algum) para que uma reconexão posterior
         // nunca abra janela de cegueira cobrindo o período em que o robô estava pausado. A janela de uma queda
         // ANTERIOR à pausa também some: se ficasse, a próxima reconexão (dentro de 60 min dela) a juntaria com a nova e
         // o início voltaria por cima da pausa, respondendo o que chegou enquanto a dona tinha o robô parado.
         // (O desfazer da pausa de manutenção NÃO entra aqui: ver restoreAfterFailedMaintenance.)
-        // Vai ANTES de `paused = false` e num commit, como na liberação do limite por hora: o processo que morre entre as duas deixa o
-        // robô pausado. Sem gravar isto não se liga o robô: falha como falha a gravação de `paused`.
         if (wasPaused && !value && preferences.getBoolean("operational", false)) {
-            check(RobotWatchState(appContext, now = now).markOwnerResumed(now()))
+            try {
+                val watch = RobotWatchState(appContext, now = now)
+                watch.clearBlindWindow()
+                if (watch.lastAliveAt > 0L) {
+                    watch.recordAlive(now(), force = true)
+                }
+            } catch (_: RuntimeException) { }
         }
-        check(editor.commit())
-        // Pelo mesmo motivo do `op_failures`, as conversas que erraram antes de religar não contam mais.
-        if (!value) ErrosSeguidos.zerar()
     }
     /**
      * `paused` como está gravado, SEM soltar uma pausa por limite vencida e sem a trava: não grava nada, então serve para o primeiro
