@@ -190,6 +190,51 @@ class CacaK2bTest : OwnerNoticeHarness() {
         reconnectAt2142AndProcess(m1)
     }
 
+    // ---------- a dona religando: a mesma ordem ----------
+
+    /** Uma queda às 21:00..21:05, a dona pausa às 21:06, e às 21:40 religa por um celular que falha como o teste mandar. */
+    private fun ownerPausesThenDiskFails(): FlakyContext {
+        val t0 = clock
+        t = t0
+        watch().recordAlive(t0, force = true)
+        t = t0 + 5 * minute
+        assertTrue(watch().onListenerConnectedHeartbeat(at = t))
+        t = t0 + 6 * minute
+        settings.setPausedFromOwner(true)
+        t = t0 + 40 * minute
+        return FlakyContext(context).also { settings = MessagingSettings(it, now = { t }) }
+    }
+
+    @Test fun `the process dies while the owner turns the robot on - the window is already gone from the disk and it is still paused`() {
+        val flaky = ownerPausesThenDiskFails()
+        flaky.safetyFails = true
+        assertTrue("a gravação de `paused` falhou", runCatching { settings.setPausedFromOwner(false) }.isFailure)
+        assertEquals("o disco ainda diz pausado", true, diskBoolean(sharedPrefsDiskText(safetyPrefs), "paused"))
+        val disk = sharedPrefsDiskText(context.getSharedPreferences("robot_watch", Context.MODE_PRIVATE))
+        assertEquals("o sinal de vida já está no disco", t, diskLong(disk, "listener_last_alive_at"))
+        assertEquals("a janela da queda já saiu do disco", 0L, diskLong(disk, "blind_window_from"))
+
+        flaky.safetyFails = false
+        settings.setPausedFromOwner(false)
+        assertFalse(settings.paused)
+        t += 10 * minute
+        assertTrue(watch().onListenerConnectedHeartbeat(at = t))
+        assertEquals("a janela nova nasce de quando ela religou", clock + 40 * minute, watch().blindFrom)
+    }
+
+    @Test fun `the watch file refuses the write - the owner cannot turn the robot on without it, and can once it writes`() {
+        val flaky = ownerPausesThenDiskFails()
+        flaky.watchFails = true
+        assertTrue("não liga calado", runCatching { settings.setPausedFromOwner(false) }.isFailure)
+        assertEquals("segue pausado no disco", true, diskBoolean(sharedPrefsDiskText(safetyPrefs), "paused"))
+        assertTrue(settings.paused)
+
+        flaky.watchFails = false
+        settings.setPausedFromOwner(false)
+        assertFalse(settings.paused)
+        assertEquals(t, watch().lastAliveAt)
+    }
+
     // ---------- o método novo: nunca recua, nunca inventa ----------
 
     @Test fun `caca K2b - releasing twice or with an older clock never lowers the barrier or the signal of life`() {
