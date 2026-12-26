@@ -540,12 +540,13 @@ class ConversaDoRestauranteTest {
             "quero que tire o ovo", "gostaria que não viesse camarão", "mandem sem nada de leite",
             "castanha, cancela se tiver", "leite, casa 2", "entrega às 19h, é a leite", "camarão da praça",
             "jiló, é pra ceia", "bacon, é pro réveillon", "shoyu, entrega meia-noite", "quiabo, pra virada do ano", "abóbora, é pra 01/01", "jiló, entrega amanhã",
+            "bacon, pago amanhã", "jiló, pago sexta", "bacon, casa 2", "quiabo, rua A 10",
         )
         for (antes in listOf("tenho alergia", "sou alérgica a camarão")) for (fala in falas) {
             val obs = naEntrega().diz(antes).esperando(fala).s.pedido.observacao
             assertTrue("$antes, $fala: $obs", fala in obs)
         }
-        for (fala in listOf("quero 2 marmitas", "manda duas cocas", "quero cancelar", "Rua A 10", "12")) {
+        for (fala in listOf("quero 2 marmitas", "manda duas cocas", "quero cancelar", "Rua A 10", "Rua A 10, casa 2", "pago amanhã, ok?", "obrigada, casa 2", "moça, cancela o pedido", "12")) {
             assertNull(fala, naEntrega().diz("tenho alergia").complemento(fala)); assertNull(fala, naEntrega().diz("sou alérgica a camarão").complemento(fala))
         }
     }
