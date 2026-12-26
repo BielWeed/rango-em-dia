@@ -1311,6 +1311,18 @@ class ConversaDoRestauranteTest {
         val p = Papo("13:50").diz("oi", "tô no hospital, quero uma $prato"); assertEquals(p.fala, OrderStep.PEDIDO, p.s.step); assertFalse(p.fala, chamou(p))
     }
 
+    /** "Tira a cebola que me dá azia" é um recado para a cozinha. Azia com alergia, com outro mal ou que já aconteceu continua chamando. */
+    @Test fun tirarOQueDaAziaVaiParaOPapelESegue() {
+        val erradas = listOf("tira a cebola que me dá azia", "sem pimentão que me dá azia", "tira o molho, me dá azia", "sem alho por favor porque me da azia", "não coloca cebola, dá azia no meu marido").mapNotNull { fala ->
+            val p = noResumoDaEntrega().diz("2", fala); if (p.s.pedido.parte == Parte.RESUMO && p.s.pedido.observacao == fala && p.d.effects.isEmpty() && fala in p.fala.orEmpty()) null else "$fala -> ${p.fala}"
+        } + listOf(
+            "tira a cebola que me dá azia e sou alérgica a camarão", "tira a cebola, tô com azia desde ontem", "tira a cebola, a de ontem me deu azia", "tira a cebola que me dá azia e falta de ar", "tira a cebola que me dá azia, passei mal",
+            "tira o camarão que me dá alergia", "tira a cebola que me dá coceira", "tira a cebola que me dá azia, e tinha um cabelo na comida",
+        ).filterNot { chamou(noResumoDaEntrega().diz("2", it)) }.map { "$it não chamou" }
+        assertEquals("", erradas.joinToString("\n") { it.replace("\n", " / ").take(250) })
+        assertTrue("fora da observação, a casa resolve", chamou(naEntrega().diz("tira a cebola que me dá azia")))
+    }
+
     /** Na observação, passar mal com dinheiro junto: o dinheiro não toma o lugar do 192. A frase não vai para o papel, onde mudaria o pagamento, e ele fica sabendo. */
     @Test fun naObservacaoPassarMalComDinheiroJuntoLeODoSamu() {
         val comDinheiro = listOf("passei mal com a de ontem, quero meu dinheiro de volta", "não quero mais nada, já paguei e tô vomitando", "passei mal, devolve meu pix", "passei mal, devolve o dinheiro do pix", "tô passando mal, pago em dinheiro")

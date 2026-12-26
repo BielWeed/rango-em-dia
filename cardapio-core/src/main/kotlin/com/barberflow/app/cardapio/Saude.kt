@@ -210,5 +210,14 @@ fun contaOCostume(texto: String): Boolean {
         (seComer || "nao consig" !in limpo)
 }
 
+private val AZIA_DE_COSTUME = Regex("\\b(?:(?:que|porque|pois) )?(?:(?:me|nos|lhe) )?(?:da|dao|causam?) (?:muita |uma )?azia\\b(?: (?:em mim|(?:no|na) (?:meu|minha) \\w+))?")
+private val TIRA_DO_PRATO = Regex("\\b(?:sem|(?:re)?tir(?:a|ar|e|em)|nao (?:coloc|pon|bot|mand)\\w*)\\b")
+
+/** "Tira a cebola que me dá azia": recado para a cozinha, e não alergia. Se aconteceu, ou se há outro mal na frase, não vale. */
+fun tiraPorAzia(texto: String): Boolean {
+    val limpo = dito(texto); val resto = AZIA_DE_COSTUME.replace(limpo, " ")
+    return resto != limpo && TIRA_DO_PRATO.containsMatchIn(resto) && !ACONTECEU.containsMatchIn(resto) && !passouMal(resto) && !passouMalNaEspera(resto)
+}
+
 /** O mal do corpo contado como costume: "ovo me dá bolinhas na pele". É alergia dita de outro jeito, e a cozinha precisa ler. */
 fun reageSempre(texto: String): Boolean = contaOCostume(texto) && passouMal(texto)

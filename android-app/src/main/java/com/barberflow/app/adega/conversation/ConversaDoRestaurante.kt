@@ -56,6 +56,7 @@ import com.barberflow.app.cardapio.mexeNoPedido
 import com.barberflow.app.cardapio.mudaOPedidoFeito
 import com.barberflow.app.cardapio.pedeAChavePix
 import com.barberflow.app.cardapio.pedeGente
+import com.barberflow.app.cardapio.tiraPorAzia
 import com.barberflow.app.cardapio.pedeSocorro
 import com.barberflow.app.cardapio.pedeGenteComTodasAsLetras
 import com.barberflow.app.cardapio.pagouEQuerOutro
@@ -247,9 +248,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (s.step == OrderStep.COMPLETE || noMenu || s.step == OrderStep.START) sobreOPedido(s, dito, aberto, ctx, loja, input.text)?.let { return it }
         return when {
             isApagarCommand(dito) || (noMenu && dito == "5") -> s.vai(OrderStep.LGPD_CONFIRM).diz(TextosDaCasa.APAGAR, segura = true)
-            falaDeAlergia(dito, cardapio) -> alergia(s, input.text, ctx, loja).comOPixDoOutro(input.text, ctx)
+            !soAzia(s, dito, cardapio) && falaDeAlergia(dito, cardapio) -> alergia(s, input.text, ctx, loja).comOPixDoOutro(input.text, ctx)
             // Na observação o recado também fica no pedido, e quem cuida é [noPedido]. No endereço, "tô na UPA 24h" é o lugar da entrega.
-            adoeceu(if (escreveOLugar(s)) "entregar $dito" else dito, cardapio) -> if (naObservacao(s)) noPedido(s, input, ctx, loja) else doente(s, input.text, loja).comOPixDoOutro(input.text, ctx)
+            !soAzia(s, dito, cardapio) && adoeceu(if (escreveOLugar(s)) "entregar $dito" else dito, cardapio) -> if (naObservacao(s)) noPedido(s, input, ctx, loja) else doente(s, input.text, loja).comOPixDoOutro(input.text, ctx)
             // Em qualquer passo e com qualquer pedido: quem já fez outro pedido depois do cancelado continua tendo o Pix a receber.
             // "Ele não trouxe troco ontem, manda troco pra 50": a casa é chamada, e ele sabe que o "pra 50" não ficou no pedido.
             cobraDinheiro(dito) -> pessoa(s, listOfNotNull(TROCO_NAO_ANOTADO.takeIf { s.pedido.montagem.carrinho.isNotEmpty() && TROCO_PRA_QUANTO.containsMatchIn(dito) }, TextosDaCasa.PESSOA).joinToString("\n\n"))
@@ -343,6 +344,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     /** Na observação, o que ele escreve já vai para a casa. No endereço, com número, "tem bicho solto no quintal" é a rua dele. */
     private fun escreveLivre(s: OrderConversationState, dito: String): Boolean = naObservacao(s) || (escreveOLugar(s) && dito.any { it.isDigit() })
+    /** Na observação, "tira a cebola que me dá azia" vai para o papel e o pedido segue. Com alergia ou bicho na frase, a casa é chamada. */
+    private fun soAzia(s: OrderConversationState, dito: String, cardapio: CardapioDaCasa): Boolean =
+        naObservacao(s) && tiraPorAzia(dito) && !ALERGIA_DITA.containsMatchIn(dito) && !falaDeRestricao(dito, cardapio) && !comidaFezMal(dito, cardapio)
     private fun naObservacao(s: OrderConversationState) = s.step == OrderStep.PEDIDO && s.pedido.parte == Parte.OBSERVACAO
     private fun escreveOLugar(s: OrderConversationState) = s.step == OrderStep.PEDIDO && (s.pedido.parte == Parte.ENDERECO || s.pedido.parte == Parte.BAIRRO)
 
@@ -838,7 +842,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val escrito = input.text
         // Na observação, quem conta que passou mal ou que achou um bicho também chama a casa, e o que escreveu fica no recado: "sem cebola, da última vez me fez mal".
         if (naObservacao(s)) {
-            val dito = normalizeCommand(escrito); val doente = adoeceu(dito, loja.casa.cardapio)
+            val dito = normalizeCommand(escrito); val doente = !soAzia(s, dito, loja.casa.cardapio) && adoeceu(dito, loja.casa.cardapio)
             if (doente || comidaFezMal(dito, loja.casa.cardapio)) {
                 val fala = if (doente) falaDeSaude(escrito, loja) else TextosDaCasa.PESSOA
                 // "Já paguei, e a de ontem me fez mal": a cozinha não tem o que fazer com ela, e leria que este já está pago. Citando comida, vai inteira.
