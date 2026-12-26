@@ -238,4 +238,12 @@ class AlergiaComPedidoEntregueTest : OwnerNoticeHarness() {
         assertEquals("sem aviso: $mudos, à toa: $aToa", 0, mudos.size + aToa.size)
         for ((fala, assunto) in listOf("me liga, o rapaz deixou no vizinho" to AssuntoGrave.RECADO, "quero reclamar do entregador" to AssuntoGrave.QUEIXA)) assertEquals(fala, listOf(listOf(assunto)), naEspera(fala))
     }
+
+    /** Com a casa já chamada, "socorro" avisa de novo, com pedido entregue ou não. */
+    @Test fun `a bare cry for help rings again during the wait`() = runBlocking {
+        val mudos = listOf(false, true).flatMap { entregue -> listOf("socorro", "me acode", "ajuda urgente").filter { fala ->
+            val conversa = montando(Parte.MONTANDO, entregue); diz(conversa, "quero falar com o dono"); diz(conversa, fala, depois = min); assuntos() != listOf(listOf(AssuntoGrave.RECADO))
+        }.map { "$it, entregue=$entregue" } }
+        assertEquals(emptyList<String>(), mudos)
+    }
 }

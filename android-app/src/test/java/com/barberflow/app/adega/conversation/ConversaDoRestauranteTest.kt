@@ -1282,6 +1282,26 @@ class ConversaDoRestauranteTest {
         assertEquals("", erradas.joinToString("\n") { it.replace("\n", " / ").take(260) })
     }
 
+    /** "Socorro" sozinho chama a casa onde ele estiver. Dito de brincadeira, no nome dela ou no da rua, não. */
+    @Test fun socorroChamaACasaEmTodoEstado() {
+        fun nome() = Papo("13:50", cliente = AdegaTestFixture.newCustomer()).diz("oi")
+        val lugares = emCadaPasso() + mapOf(
+            "começo" to { Papo("13:50") }, "nome" to ::nome, "menu" to { Papo("13:50").diz("oi") }, "fechada" to { Papo("23:30") }, "apagar" to { Papo("13:50").diz("oi", "5") }, "entregue" to { recemEntregue(OrderStep.COMPLETE, haMinutos = 60) },
+        )
+        val erradas = mutableListOf<String>()
+        for ((onde, abre) in lugares) for (fala in listOf("socorro", "SOCORRO!!!", "socorrooo", "socorro moça", "me acode", "ajuda urgente", "socorro, minha mãe caiu")) {
+            // "Socorro" é nome de gente: na pergunta do nome, sozinho, é a resposta.
+            if (onde == "nome" && fala == "socorro") continue
+            val p = abre().diz(fala); if (!chamou(p)) erradas += "$onde: $fala -> ${p.s.step}, ${p.fala}"
+        }
+        for ((onde, abre) in lugares) for (fala in listOf("socorro que delícia", "socorro que fome", "socorro kkkk", "socorro amei a marmita", "socorro manda 2 marmitas")) {
+            val p = abre(); if (onde == "entregue") continue; p.diz(fala); if (chamou(p)) erradas += "$onde: $fala chamou"
+        }
+        assertEquals(OrderStep.HANDOFF, nome().diz("socorro!").s.step); assertTrue(nome().diz("Socorro").s.step != OrderStep.HANDOFF); assertTrue(nome().diz("Socorro Lima").s.step != OrderStep.HANDOFF)
+        val rua = emCadaPasso().getValue("endereco")().diz("Rua do Socorro, 120"); assertEquals(rua.fala, Parte.CONFERE_ENDERECO, rua.s.pedido.parte)
+        assertEquals("", erradas.joinToString("\n") { it.replace("\n", " / ").take(200) })
+    }
+
     /** Na observação, passar mal com dinheiro junto: o dinheiro não toma o lugar do 192. A frase não vai para o papel, onde mudaria o pagamento, e ele fica sabendo. */
     @Test fun naObservacaoPassarMalComDinheiroJuntoLeODoSamu() {
         val comDinheiro = listOf("passei mal com a de ontem, quero meu dinheiro de volta", "não quero mais nada, já paguei e tô vomitando", "passei mal, devolve meu pix", "passei mal, devolve o dinheiro do pix", "tô passando mal, pago em dinheiro")

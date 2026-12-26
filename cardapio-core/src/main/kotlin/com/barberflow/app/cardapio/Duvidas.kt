@@ -161,9 +161,22 @@ private val JEITO_DE_ENTREGAR = Regex(
 private const val QUERO_RECLAMAR = "\\b(quero|queria|preciso|gostaria de)( \\w+){0,2} reclam(ar|acao|acoes)\\b"
 private val QUERO_FALAR_COM_GENTE = Regex("$QUERO_FALAR_COM((o|a|uma?|algum|alguma) )?(alguem|pessoa|gente|humano|atendentes?|$QUEM_ATENDE)\\b|$QUERO_RECLAMAR")
 
+/** "Socorro", "me acode", "ajuda urgente". "Maria do Socorro", a rua e o pronto-socorro não. */
+private val SOCORRO = Regex(
+    "(?<!\\b(?:pronto|do|da|de|dona|a|o|e|sou|maria|rua|av|avenida|travessa|praca|beco|vila|bairro|santa|senhora|nome|residencial|condominio|edificio)[ -])\\bsocorr+o+\\b" +
+        "|\\bme (acode|acuda|acudam|socorre|socorra|socorram)\\b|\\bajuda urgente\\b|\\burgente\\W+(me )?ajuda\\b",
+)
+/** "Socorro que delícia", "socorro, quero tudo": é jeito de falar de quem gostou ou vai comprar. */
+private val SOCORRO_DE_BRINCADEIRA = Regex(
+    "k{3,}|\\b(rs)+\\b|\\b(ha){2,}|[😂🤣😍🤤😋🥰]|\\b(delici\\w*|gostos\\w*|fome|amei|amo|ador\\w+|perfeit\\w*|maravilh\\w*|divin\\w*|top|saudades?|vontade|viciad\\w*|apaixonad\\w*|coisa boa|que bom|car[oa]|barat[oa]|cardapio|quanto|preco)\\b" +
+        "|\\b(quero|queria|manda|mande|mandem|me ve) (?!(alguem|ajuda|socorro|falar|gente|uma pessoa|(o |a )?(meu|minha))\\b)",
+)
+/** Pede socorro, sozinho ou com o que houve. [dito] sem acento. */
+fun pedeSocorro(dito: String): Boolean = SOCORRO.containsMatchIn(dito) && !SOCORRO_DE_BRINCADEIRA.containsMatchIn(dito)
+
 /** Ele quer uma pessoa, em qualquer passo do pedido. Com número na frase pode ser endereço ou telefone, e segue o passo. [dito] sem acento. */
-fun pedeGente(dito: String): Boolean = dito.none { it.isDigit() } && (PEDE_GENTE.containsMatchIn(dito) || CHAMA_ATENCAO.containsMatchIn(dito) || meLiga(dito)) &&
-    (querFalarComGente(dito) || !(DA_ENTREGA.containsMatchIn(dito) || JEITO_DE_ENTREGAR.containsMatchIn(dito) || seAcontecerMeLiga(dito)))
+fun pedeGente(dito: String): Boolean = dito.none { it.isDigit() } && (PEDE_GENTE.containsMatchIn(dito) || CHAMA_ATENCAO.containsMatchIn(dito) || meLiga(dito) || pedeSocorro(dito)) &&
+    (querFalarComGente(dito) || pedeSocorro(dito) || !(DA_ENTREGA.containsMatchIn(dito) || JEITO_DE_ENTREGAR.containsMatchIn(dito) || seAcontecerMeLiga(dito)))
 
 /** "Quero falar com o dono, o motoboy foi grosso", "quero reclamar do entregador": vale mesmo citando a entrega ou um lugar. [dito] sem acento. */
 fun querFalarComGente(dito: String): Boolean = QUERO_FALAR_COM_GENTE.containsMatchIn(dito)

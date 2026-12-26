@@ -56,6 +56,7 @@ import com.barberflow.app.cardapio.mexeNoPedido
 import com.barberflow.app.cardapio.mudaOPedidoFeito
 import com.barberflow.app.cardapio.pedeAChavePix
 import com.barberflow.app.cardapio.pedeGente
+import com.barberflow.app.cardapio.pedeSocorro
 import com.barberflow.app.cardapio.pedeGenteComTodasAsLetras
 import com.barberflow.app.cardapio.pagouEQuerOutro
 import com.barberflow.app.cardapio.pedeParaMandar
@@ -1233,9 +1234,16 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      * "quero falar com um atendente, não acho o bairro". E pergunta que o robô sabe responder ("moça me responde,
      * vocês aceitam cartão?") tem a resposta, se ele não pediu a pessoa com todas as letras.
      */
-    private fun querGente(s: OrderConversationState, escrito: String, dito: String, loja: LojaNoTurno): Boolean = pedeGente(dito) &&
+    private fun querGente(s: OrderConversationState, escrito: String, dito: String, loja: LojaNoTurno): Boolean = pedeGente(dito) && if (pedeSocorro(dito)) !socorroENome(s, dito, loja) else
         !(s.step == OrderStep.PEDIDO && s.pedido.parte == Parte.ENDERECO && !querFalarComGente(dito) && daUmLugar(dito.replace("da casa", " "))) &&
         (pedeGenteComTodasAsLetras(dito) || !ehPergunta(escrito) || respostaDaCasa(dito, loja) == null)
+
+    /** "Socorro" é nome de gente e de bairro: quando o robô acabou de perguntar isso, é a resposta. */
+    private fun socorroENome(s: OrderConversationState, dito: String, loja: LojaNoTurno): Boolean = when {
+        s.step == OrderStep.ASK_NAME -> SOCORRO_DE_NOME.matches(dito)
+        s.step == OrderStep.PEDIDO && s.pedido.parte == Parte.BAIRRO -> SOCORRO_DE_NOME.matches(dito) && loja.bairros.any { "socorro" in normalizeCommand(it.nome) }
+        else -> false
+    }
 
     /**
      * Na observação a frase também fica no papel: "sem cebola, e me liga por favor" traz um recado que a cozinha precisa ler. "Passei mal, quero
@@ -2347,6 +2355,8 @@ internal fun soPedeGente(dito: String): Boolean = pedeGente(dito) && !SOCORRO.co
 /** O que sobra do corte antes de "quero": "não quero falar com robô". */
 private val PALAVRA_SOLTA = Regex("(?:\\b(?:nao|eu|e|mas|so)\\b|\\W)*")
 private val SOCORRO = Regex("\\bsocorro\\b")
+/** "Socorro", "Socorro Lima", sem ponto nem pedido junto. */
+private val SOCORRO_DE_NOME = Regex("socorro( (?!(me|moc[oa]|gente|pessoal|alguem|por|pelo|aqui|meu|minha|ele|ela|urgente|rapido|agora)\\b|ajud|acod)[a-z]+){0,3}")
 private val POR_FAVOR = Regex("\\b(por favor|favor|pfv?r?|urgente|urgencia)\\b")
 /** "Me liga porque tá um nojo": sem vírgula, o motivo também é outro pedaço. */
 private val O_MOTIVO = Regex("\\b(?=(?:porque|pq|pois)\\b)")
