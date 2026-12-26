@@ -61,7 +61,7 @@ internal data class Desenho(
 
 /** Um emoji por ação do carrinho, do resumo e de mudança, para nenhuma opção da lista destoar sem ele. */
 private val EMOJI_DA_ACAO = mapOf(
-    FECHAR to Estilo.CERTO, PEDIR to Estilo.MAIS_UM, MUDAR_QUANTIDADE to Estilo.QUANTIDADE, TIRAR to Estilo.REMOVER, INGREDIENTE to Estilo.MENOS_UM, REPETIR to Estilo.DE_NOVO,
+    FECHAR to Estilo.CERTO, PEDIR to Estilo.MAIS_UM, MUDAR_QUANTIDADE to Estilo.QUANTIDADE, TIRAR to Estilo.REMOVER, REPETIR to Estilo.DE_NOVO,
     "confirmar" to Estilo.CERTO, "observacao" to Estilo.ESCREVER, "itens" to Estilo.CARRINHO, "mudar-entrega" to Estilo.DE_NOVO,
     "mudar:entrega" to Estilo.ENTREGA, "mudar:pagamento" to Estilo.PAGAR,
 )
@@ -594,7 +594,7 @@ internal class Listas(private val casa: CasaNoTurno) {
             m.carrinho.size <= COM_DETALHE -> m.carrinho.flatMap { noCarrinho(it, detalheCurto(it)) }
             else -> linhasDoCarrinho(m.carrinho).map { Estilo.comPreco(it.simples) }
         }
-        val ingrediente = if (comRetiraveis(m).isEmpty()) emptyList() else listOf(Opcao(INGREDIENTE, "Tirar ingrediente"))
+        val ingrediente = if (comRetiraveis(m).isEmpty()) emptyList() else listOf(Opcao(INGREDIENTE, "Tirar ingrediente", emoji = Estilo.MENOS_UM))
         val alvo = linhaParaRepetir(m)?.let(m.carrinho::getOrNull)
         val repetir = if (alvo?.retrato?.temEtapas == true) listOf(Opcao(REPETIR, "Repetir com mudança")) else emptyList()
         return Desenho(

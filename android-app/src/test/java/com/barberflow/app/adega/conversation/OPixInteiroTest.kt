@@ -71,7 +71,7 @@ class OPixInteiroTest {
             confere("pagamento", fala, noPagamento(), "$depois o pedido.", "💳 *Como vai pagar?*")
             confere("resumo no Pix", fala, noResumo("Pix"), "$depois. Para confirmar, mande 1.", "*1*  ✅ Confirmar")
             for ((forma, dito) in listOf("cartão" to "no cartão", "sem troco" to "em dinheiro"))
-                confere("resumo $forma", fala, noResumo(forma), "Este pedido está $dito. Para pagar no Pix, mande 4 e mude o pagamento. $depois.", "*4*  Mudar entrega ou pagamento")
+                confere("resumo $forma", fala, noResumo(forma), "Este pedido está $dito. Para pagar no Pix, mande 4 e mude o pagamento. $depois.", "*4*  🔁 Mudar entrega ou pagamento")
             confere("observação", fala, noResumo("Pix").diz("2", "sem cebola", "2"), "$depois. Para confirmar, mande 1.", "Observação: sem cebola", ficaNaParte = false)
             confere("observação, sem Pix", fala, noResumo("cartão", semPix = true).diz("2"), semPix, "*1*  ✅ Confirmar", ficaNaParte = false)
             confere("pagamento, sem Pix", fala, noPagamento(semPix = true), semPix, "💳 *Como vai pagar?*")

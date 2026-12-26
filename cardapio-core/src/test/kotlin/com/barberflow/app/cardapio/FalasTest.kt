@@ -44,7 +44,7 @@ class FalasTest {
     @Test fun sanduiche() {
         val c = Conversa(hamburguer()).comeca().escolhe("X-salada")
         assertEquals(
-            "🍔 *X-salada · R$ 25,00. Como você quer?*\n\n*1*  Quero assim mesmo\n*2*  Colocar adicionais\n_Bacon, Bacon em dobro, Ovo_\n*3*  Colocar bebida do combo\n_Chope, Suco_\n*4*  ➖ Tirar ingrediente\n_Tomate, Cebola_\n\n*5*  Voltar\n*0*  Menu principal",
+            "🍔 *X-salada · R$ 25,00. Como você quer?*\n\n*1*  Quero assim mesmo\n*2*  Colocar adicionais\n_Bacon, Bacon em dobro, Ovo_\n*3*  Colocar bebida do combo\n_Chope, Suco_\n*4*  Tirar ingrediente\n_Tomate, Cebola_\n\n*5*  Voltar\n*0*  Menu principal",
             c.texto,
         )
         assertEquals(

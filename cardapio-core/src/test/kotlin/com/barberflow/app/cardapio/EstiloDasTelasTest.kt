@@ -301,6 +301,10 @@ class EstiloDasTelasTest {
         assertFalse("➖" in Estilo.semEmoji(comIngrediente.texto))
         assertFalse("➖" in Estilo.naSaida(comIngrediente.texto, comEmojis = false))
 
+        val comoQuer = Conversa(hamburguer()).comeca().escolhe("X-salada")
+        assertTrue(comoQuer.texto, "\n*4*  Tirar ingrediente\n" in comoQuer.texto)
+        assertFalse(comoQuer.texto, "➖" in comoQuer.texto)
+
         val resumo = noResumo()
         assertTrue(
             resumo.texto,
