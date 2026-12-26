@@ -217,7 +217,7 @@ iguais() { quem 164 "Fatima Teste"; "$@"; FF=$(fala Fatima); quem 165 "Sergio Te
 chega 164 Fatima; CFATIMA=$CONV; contaalergia "sou celíaca" Fatima
 chega 165 Sergio; CSERGIO=$CONV
 MSG="o menu de quem contou e o de quem nao disse nada"; iguais d "0"
-case "$FF" in *"👋 Olá, *NOME*!"*"*1*  🍽️ Fazer pedido"*"*5*  Apagar meus dados"*) certo "e e o menu inteiro";; *) falhou "nao e o menu: $FF";; esac
+case "$FF" in *"👋 Olá, *NOME*!"*"*1*  🍽️ Fazer pedido"*"*5*  🔒 Apagar meus dados"*) certo "e e o menu inteiro";; *) falhou "nao e o menu: $FF";; esac
 MSG="o oi seguinte"; iguais d "oi"
 T=$(aviso "*" "$CFATIMA"); case "$T" in *[Pp]edido*|*onfirmad*) falhou "um aviso da Fatima fala de pedido: $T";; *) certo "nenhum aviso da Fatima fala de pedido (bandeja: ${T:-vazia})";; esac
 # "O pedido ainda nao foi confirmado" so sai quando o robo para no meio do pedido. A ultima resposta que cabe na hora faz isso: a conta das
