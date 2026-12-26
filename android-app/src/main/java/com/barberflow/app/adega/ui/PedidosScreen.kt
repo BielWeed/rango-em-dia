@@ -809,6 +809,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             mandarAoAceitar = mandarAoAceitar,
             onDismiss = { selectedOrderId = null },
             outroAberto = outrosAbertos[orderId],
+            temRecadoInicial = orderId in pedidosComRecado,
         )
     }
 

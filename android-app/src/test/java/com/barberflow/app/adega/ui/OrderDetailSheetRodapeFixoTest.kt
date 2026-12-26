@@ -472,4 +472,56 @@ class OrderDetailSheetRodapeFixoTest : ClientesSheetHarness() {
         val fechar = requireNotNull(botaoNaFolhaOrNull("Fechar")) { "esperava Fechar no corpo" }
         confereVisivelEInteiroNaFolha(fechar, "Fechar")
     }
+
+    @Test
+    fun `temRecadoInicial keeps notice and aceitar visible from frame one when database confirms message`() {
+        val idComRecado = "p-recado-inicial-1"
+        semearPedidoOitoItens(orderId = idComRecado, comRecado = true, numero = 91)
+        val liveComRecado = runBlocking { OrderStore(db).order(idComRecado)?.order }
+        mostrar(fontScale = 1f) {
+            OrderDetailSheet(
+                db = db,
+                host = hostAgora(),
+                orderId = idComRecado,
+                liveOrder = liveComRecado,
+                nowEpochMs = agora,
+                zone = zone,
+                mandarAoAceitar = false,
+                onDismiss = {},
+                temRecadoInicial = true,
+            )
+        }
+        // Já no primeiro quadro (antes do Room emitir bindings/handoffs) o aviso precisa estar lá, sem deslocar o botão depois.
+        assertTrue("esperava o aviso de recado já no primeiro quadro; textos=${texts()}", texts().any { it == ORDER_MESSAGE_NOTICE })
+        esperar("esperava os 8 itens carregados na folha") { texts().any { it.contains("Prato 08 completo") } }
+        repeat(4) { settle() }
+        assertTrue("o aviso precisa continuar visível quando o banco confirma o recado", texts().any { it == ORDER_MESSAGE_NOTICE })
+        confereVisivelEInteiroNaFolha(requireNotNull(botaoNaFolhaOrNull("Aceitar")) { "botão Aceitar ausente" }, "Aceitar")
+    }
+
+    @Test
+    fun `temRecadoInicial yields to database once loaded when there is no message`() {
+        val idSemRecado = "p-recado-inicial-2"
+        semearPedidoOitoItens(orderId = idSemRecado, comRecado = false, numero = 92)
+        val liveSemRecado = runBlocking { OrderStore(db).order(idSemRecado)?.order }
+        mostrar(fontScale = 1f) {
+            OrderDetailSheet(
+                db = db,
+                host = hostAgora(),
+                orderId = idSemRecado,
+                liveOrder = liveSemRecado,
+                nowEpochMs = agora,
+                zone = zone,
+                mandarAoAceitar = false,
+                onDismiss = {},
+                temRecadoInicial = true,
+            )
+        }
+        esperar("esperava o aviso sumir quando o banco emite sem recado") {
+            texts().any { it.startsWith("#92 ") } && texts().none { it == ORDER_MESSAGE_NOTICE }
+        }
+        repeat(4) { settle() }
+        assertTrue("aviso deve permanecer ausente após carga", texts().none { it == ORDER_MESSAGE_NOTICE })
+        confereVisivelEInteiroNaFolha(requireNotNull(botaoNaFolhaOrNull("Aceitar")) { "botão Aceitar ausente" }, "Aceitar")
+    }
 }

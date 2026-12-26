@@ -76,6 +76,7 @@ import com.barberflow.app.adega.domain.formasDivididas
 import com.barberflow.app.adega.domain.podeVoltarParaAFila
 import com.barberflow.app.conversas.BlockConfirmationDialog
 import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.data.HandoffRow
 import com.barberflow.app.data.MessagingBindingEntity
 import com.barberflow.app.messaging.ConversationBindings
 import com.barberflow.app.messaging.OrderAlerts
@@ -146,6 +147,7 @@ internal fun OrderDetailSheet(
     mandarAoAceitar: Boolean,
     onDismiss: () -> Unit,
     outroAberto: Int? = null,
+    temRecadoInicial: Boolean = false,
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
@@ -175,10 +177,14 @@ internal fun OrderDetailSheet(
     var acaoAlvoStatus by rememberSaveable(orderId) { mutableStateOf<String?>(null) }
     var falhaSeqAoIniciar by rememberSaveable(orderId) { mutableIntStateOf(0) }
     var commitSeqAoIniciar by rememberSaveable(orderId) { mutableIntStateOf(0) }
-    val allBindings by remember(db) {
+    val allBindingsOrNull: List<MessagingBindingEntity>? by remember(db) {
         safeDatabaseFlow({ db.dao().messagingBindings() })
-    }.collectAsState(initial = emptyList())
-    val handoffRows by remember(db) { safeDatabaseFlow({ db.dao().openOrderHandoffs() }) }.collectAsState(initial = emptyList())
+    }.collectAsState(initial = null)
+    val handoffRowsOrNull: List<HandoffRow>? by remember(db) {
+        safeDatabaseFlow({ db.dao().openOrderHandoffs() })
+    }.collectAsState(initial = null)
+    val allBindings = allBindingsOrNull.orEmpty()
+    val handoffRows = handoffRowsOrNull.orEmpty()
 
     LaunchedEffect(orderId, liveOrder, reloadTick) {
         val fetched = withContext(Dispatchers.IO) {
@@ -209,9 +215,12 @@ internal fun OrderDetailSheet(
     val orderBinding = remember(order, allBindings) {
         resolveOrderConversationBinding(order, allBindings)
     }
-    val temRecado = remember(order, orderBinding, handoffRows) {
+    val temRecado = remember(order, orderBinding, allBindingsOrNull, handoffRowsOrNull, temRecadoInicial) {
+        val bindings = allBindingsOrNull
+        val handoffs = handoffRowsOrNull
+        if (bindings == null || handoffs == null) return@remember temRecadoInicial
         val binding = orderBinding ?: return@remember false
-        pedidoTemRecadoSemResposta(order.createdAt, order.status, ultimoRecadoEm(binding, ultimosHandoffsPorConversa(handoffRows)), binding.pausedAt, binding.automationSince)
+        pedidoTemRecadoSemResposta(order.createdAt, order.status, ultimoRecadoEm(binding, ultimosHandoffsPorConversa(handoffs)), binding.pausedAt, binding.automationSince)
     }
     LaunchedEffect(order.status) {
         if (!order.status.isOpen) {
