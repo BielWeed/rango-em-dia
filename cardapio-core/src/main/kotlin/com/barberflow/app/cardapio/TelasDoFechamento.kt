@@ -254,6 +254,8 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         fun pareceEndereco(escrito: String) = if (!ehFrase(escrito)) !falaDeSaudeComNumero(escrito)
             else daUmLugar(escrito) && !contaDeAlguem(escrito) && !recadoDeEntregaOuMesa(escrito) && !trocoSemEndereco(escrito)
         const val TROCO_NAO_ANOTADO = "O troco ainda não foi anotado: você escolhe na hora do pagamento."
+        const val PAGAMENTO_DEPOIS_DO_ENDERECO = "Você escolhe o pagamento logo depois de confirmar o endereço."
+        const val MUDE_PAGAMENTO_NO_RESUMO = "Para mudar o pagamento, faça isso no resumo."
         const val TROCO_RUIM = "Não entendi o valor. Mande só o número. Exemplo: 100"
     }
 }

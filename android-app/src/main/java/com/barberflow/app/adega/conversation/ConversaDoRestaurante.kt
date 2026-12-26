@@ -1089,8 +1089,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val pergunteiDeVolta = a is Andamento.Falar && TextosDaCasa.NAO_SEI_ENDERECO in a.fala.avisos
         val continua = if (parte == Parte.ENDERECO) !entendeu && !semRetirada && !pergunteiDeVolta && escrito.length < MAX_TEXTO && normalizeCommand(escrito).let { !ehCortesia(it) && !SAUDACAO.matches(it) }
             // "Sem cebola" e logo "e manda talher": o resumo ainda está saindo, e o segundo é da mesma observação.
-            // O troco escrito ali também: o recado que vem no balão seguinte se junta a ele.
-            else if (parte == Parte.OBSERVACAO) a.pedido.observacao.let { it.isNotEmpty() && it != s.pedido.observacao } || a.pedido.trocoCents != s.pedido.trocoCents
+            // O troco escrito ali também: o recado ou correção de troco que vem no balão seguinte se junta a ele.
+            else if (parte == Parte.OBSERVACAO) a.pedido.observacao.let { it.isNotEmpty() && it != s.pedido.observacao } || a.pedido.trocoCents != s.pedido.trocoCents ||
+                (a is Andamento.Falar && a.entendeu && a.pedido.parte == Parte.RESUMO && s.pedido.pagamento == Pagamento.DINHEIRO && citaTroco(escrito) && a.fala.avisos.isEmpty())
             else respostaAberta(s.pedido, input.baloes, loja.casa.umPorVez, entendeu)
         return if (continua && r.next.step == OrderStep.PEDIDO) r.copy(next = r.next.copy(balao = BalaoAnterior(s.pedido, input.baloes, s.invalidCount))) else r
     }
