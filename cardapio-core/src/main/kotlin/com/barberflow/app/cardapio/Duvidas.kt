@@ -177,7 +177,7 @@ private val SO_QUEM_ATENDE = Regex(
 
 /** "Socorro", "me acode", "ajuda urgente". "Maria do Socorro", a rua e o pronto-socorro não. */
 private val SOCORRO = Regex(
-    "(?<!\\b(?:pronto|do|da|de|dona|a|o|e|sou|maria|rua|av|avenida|travessa|praca|beco|vila|bairro|santa|senhora|nome|residencial|condominio|edificio)[ -])\\bsocorr+o+\\b" +
+    "(?<!\\b(?:pronto|pra|para|com|do|da|de|dona|a|o|e|sou|maria|rua|av|avenida|travessa|praca|beco|vila|bairro|santa|senhora|nome|residencial|condominio|edificio)[ -])\\bsocorr+o+\\b" +
         "|\\bme (acode|acuda|acudam|socorre|socorra|socorram)\\b|\\bajuda urgente\\b|\\burgente\\W+(me )?ajuda\\b",
 )
 /** "Socorro que delícia", "socorro, quero tudo": é jeito de falar de quem gostou ou vai comprar. */
@@ -185,8 +185,14 @@ private val SOCORRO_DE_BRINCADEIRA = Regex(
     "k{3,}|\\b(rs)+\\b|\\b(ha){2,}|[😂🤣😍🤤😋🥰]|\\b(delici\\w*|gostos\\w*|fome|amei|amo|ador\\w+|perfeit\\w*|maravilh\\w*|divin\\w*|top|saudades?|vontade|viciad\\w*|apaixonad\\w*|coisa boa|que bom|car[oa]|barat[oa]|cardapio|quanto|preco)\\b" +
         "|\\b(quero|queria|manda|mande|mandem|me ve) (?!(alguem|ajuda|socorro|falar|gente|uma pessoa|(o |a )?(meu|minha))\\b)",
 )
+/** "Socorro Silva": o nome inteiro, sem pedido de ajuda nem o que houve. */
+private val SOCORRO_E_NOME = Regex(
+    "\\W*socorro(?: (?!(?:me|mae|pai|moc[oa]|gente|pessoal|alguem|por|pelo|aqui|meus?|minhas?|noss[oa]|el[ea]s?|urgente|rapido|agora|nao|deu|esta|tem|tudo|muito|ajud\\w*|acod\\w*|fogo|deus|senhor|senhora|dona|que|uma?|passa\\w*|estou" +
+        "|morr\\w*|doi|dor|doe\\w*|sangu\\w*|samu|bombeir\\w*|policia|atend\\w*|respond\\w*|chama\\w*|vem|preciso|quero|mal|\\w+(?:ou|iu|ando|endo|indo|aram|eram))\\b)[a-z]{3,}){1,2}\\W*",
+)
+
 /** Pede socorro, sozinho ou com o que houve. [dito] sem acento. */
-fun pedeSocorro(dito: String): Boolean = SOCORRO.containsMatchIn(dito) && !SOCORRO_DE_BRINCADEIRA.containsMatchIn(dito)
+fun pedeSocorro(dito: String): Boolean = SOCORRO.containsMatchIn(dito) && !SOCORRO_DE_BRINCADEIRA.containsMatchIn(dito) && !SOCORRO_E_NOME.matches(dito)
 
 /** Ele quer uma pessoa, em qualquer passo do pedido. Com número na frase pode ser endereço ou telefone, e segue o passo. [dito] sem acento. */
 fun pedeGente(dito: String): Boolean = dito.none { it.isDigit() } && (PEDE_GENTE.containsMatchIn(dito) || CHAMA_ATENCAO.containsMatchIn(dito) || SO_QUEM_ATENDE.matches(dito) || meLiga(dito) || pedeSocorro(dito)) &&
