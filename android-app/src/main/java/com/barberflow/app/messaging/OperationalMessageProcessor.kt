@@ -2050,7 +2050,7 @@ class OperationalMessageProcessor(
         val normalized = normalizeBody(body)
         if (normalized.isEmpty()) return false
         return db.dao().outboxForConversation(conversationId, ROBOT_ECHO_LOOKBACK).any { row ->
-            // A confirmation or reply cancelled while adapter.send is in flight leaves the row CANCELLED (attempts > 0)
+            // A confirmation cancelled while adapter.send is in flight leaves the row CANCELLED (attempts > 0)
             // even though the message already went out; recognize its own echo so the chat is not paused as human.
             val echoCandidate = row.state == "SENT" ||
                 row.state == "UNCERTAIN" ||
@@ -2058,9 +2058,7 @@ class OperationalMessageProcessor(
                 (row.state == "FAILED" && row.attempts > 0) ||
                 (row.state == "CANCELLED" &&
                     row.attempts > 0 &&
-                    (row.deduplicationKey.startsWith(CONFIRMATION_DEDUP_PREFIX) ||
-                        row.deduplicationKey.startsWith("reply:") ||
-                        HumanWaiting.isNotice(row.deduplicationKey)))
+                    (row.deduplicationKey.startsWith(CONFIRMATION_DEDUP_PREFIX) || HumanWaiting.isNotice(row.deduplicationKey)))
             echoCandidate && (
                 normalizeBody(row.body) == normalized ||
                     (row.body.length > MAX_OUTBOUND_BODY_LENGTH && normalizeBody(truncateOutboundBody(row.body)) == normalized)

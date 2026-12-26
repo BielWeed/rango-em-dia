@@ -229,12 +229,15 @@ interface AppDao {
     @Query("UPDATE outbox SET state=:state WHERE id=:id AND state='UNCERTAIN'") suspend fun finishOutbox(id: String, state: String)
     /**
      * Grava a entrega efetiva de uma linha já reivindicada (`attempts > 0`) com o texto exato que saiu ao
-     * WhatsApp, mesmo se outra transação alterou ou cancelou a linha logo após o envio — preservando o estado
-     * `CANCELLED` (para não desfazer cancelamento em voo) e sem nunca ressuscitar um corpo já limpo (`body = ''`)
-     * pelo apagamento LGPD em linha `SENT`/`CANCELLED`.
+     * WhatsApp, mesmo se outra transação alterou ou cancelou a linha logo após o envio — preservando `CANCELLED`
+     * em confirmações canceladas em voo, marcando `reply:` efetivamente entregue como `SENT` (quando não limpa
+     * pela LGPD) para reconhecimento do eco, e sem nunca ressuscitar um corpo já limpo (`body = ''`) pela LGPD.
      */
     @Query(
-        "UPDATE outbox SET state=CASE WHEN state='UNCERTAIN' THEN 'SENT' ELSE state END, " +
+        "UPDATE outbox SET state=CASE " +
+            "WHEN state='UNCERTAIN' THEN 'SENT' " +
+            "WHEN state='CANCELLED' AND deduplicationKey LIKE 'reply:%' AND body!='' THEN 'SENT' " +
+            "ELSE state END, " +
             "body=CASE WHEN state IN ('SENT', 'CANCELLED') AND body='' THEN '' ELSE :body END, " +
             "nextAttemptAt=:sentAt " +
             "WHERE id=:id AND attempts>0 AND state IN ('UNCERTAIN', 'SENT', 'CANCELLED')",
