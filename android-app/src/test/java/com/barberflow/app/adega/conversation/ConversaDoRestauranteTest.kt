@@ -1207,9 +1207,10 @@ class ConversaDoRestauranteTest {
         // Fora da pergunta do troco, ele sabe que o valor não ficou anotado.
         tenta { val p = ondeGuarda().getValue("carrinho")().diz("sem cebola, troco pra 100"); assertEquals("sem cebola, troco pra 100" + MARCA, p.s.pedido.observacao); assertTrue(p.fala, "troco não ficou anotado" in p.fala!!) }
         tenta { val p = Papo("13:50").diz("oi", "da última vez veio sem pimenta, minha vó tem refluxo"); assertEquals(p.fala, "da última vez veio sem pimenta, minha vó tem refluxo", p.s.pedido.observacao) }
+        for (fala in listOf("da última vez veio sem pimenta minha vó tem refluxo", "minha vó também tem crohn", "meu irmão mais novo tem lúpus")) tenta { assertEquals(fala, Papo("13:50").diz("oi", fala).s.pedido.observacao) }
         // A queixa do que já veio não vai ao papel do próximo.
         for (fala in listOf("veio sem talher", "chegou sem o refri", "da última vez veio frio")) tenta { assertEquals(fala, "", Papo("13:50").diz("oi", fala).s.pedido.observacao) }
-        for ((passo, abre) in noFechamento()) tenta { val fala = "já paguei, deixa na portaria"; val p = abre().diz(fala); assertEquals("$passo | ${p.fala}", fala + MARCA, p.s.pedido.observacao) }
+        for ((passo, abre) in noFechamento()) tenta { for (fala in listOf("já paguei, deixa na portaria", "já paguei, deixa na porta", "pago no pix, pode deixar com o vizinho")) { val p = abre().diz(fala); assertEquals("$passo | $fala | ${p.fala}", fala + MARCA, p.s.pedido.observacao) } }
         tenta { chamouACasa("foto", ondeGuarda().getValue("pagamento")().diz("já mandei a foto do pix, manda a chave de novo")) }
     }
     @Test fun oRecadoGuardadoChegaACozinhaESoSaiQuandoDeve() {

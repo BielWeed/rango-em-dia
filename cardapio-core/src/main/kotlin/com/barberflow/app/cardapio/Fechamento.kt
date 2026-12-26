@@ -517,6 +517,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         // "João: frango" e "rua das flores 120" não contam nada à cozinha.
         val semOLugar = NOME_DA_LISTA.replace(escrito, " ").split(PONTUACAO).filterNot { ehFrase(it) && TelasDoFechamento.pareceEndereco(it) && !FALA_DE_SI.containsMatchIn(nomeSimples(it)) && !pedeComida(nomeSimples(it), loja) }.joinToString(" ")
         val dito = nomeSimples(escrito); val paga = falaSoDeDinheiro(escrito, dito); val soPaga = paga && !pedeComida(dito, loja)
+        // "Já paguei, deixa na porta": as palavras são de pagamento, e o recado é de quem entrega.
+        if (paga && DEIXA_EM.containsMatchIn(dito)) return false
         return palavras(semOQueNaoESaude(nomeSimples(SOU_FULANO.replace(semOLugar, " "))).let { if (paga) semOPagamento(it) else it }).all {
             it.length <= 1 || it in SO_ESCOLHA || it.all(Char::isDigit) || (paga && it in DE_PAGAR) || (!soPaga && (it in DA_TROCA || it in DE_QUEM_PEDE || it in nomes || citaComida(it, loja) || citaAlimento(it)))
         }
@@ -1095,11 +1097,12 @@ private val NAO_E_SAUDE = Regex(
         "|\\b(?:pra|para|pro|d[oa]) (?:(?:o|a|os|as) )?(?:meus?|minhas?|nossos?|nossas?) (?:filh[oa]s?|net[oa]s?|bebes?)(?=\\W*$| ?[,.;!]| (?:veio|chegou|ta|esta|estava|nao veio|nao chegou)\\b)",
 )
 /** "Minha sogra tem crohn" conta de alguém. "Tem marmita?" pergunta da casa. */
-private val ALGUEM_TEM = Regex("\\b(?:meus?|minhas?|noss[oa]s?) (?!(?:pedido|endereco|nome|numero|bairro|cartao|pix)\\b)\\w+ (?:tem|tinha|teve)\\b")
+private val ALGUEM_TEM = Regex("\\b(?:meus?|minhas?|noss[oa]s?) (?!(?:pedido|endereco|nome|numero|bairro|cartao|pix)\\b)\\w+ (?:\\w+ ){0,2}(?:tem|tinha|teve)\\b")
+private val DEIXA_EM = Regex("\\bdeix(?:a|e|ar|em) (?:(?:la|ai) )?(?:n[ao]|com [oa]) (?!pix\\b|cartao|dinheiro|credito|debito|maquin|conta\\b)\\w+")
 /** "Chegou sem o refri" é [queixa] do que já veio, e não um jeito de preparar o próximo. Com outro trecho que ninguém entende ("minha vó tem refluxo"), a frase é da cozinha. */
 fun soFalaDoQueVeio(escrito: String, loja: LojaNoTurno, queixa: (String) -> Boolean): Boolean {
     val doQueVeio = { trecho: String -> VEIO_SEM.containsMatchIn(nomeSimples(trecho)) || queixa(trecho) }
-    return doQueVeio(escrito) && !pedeCuidado(nomeSimples(escrito)) && escrito.split(PONTUACAO).none { !doQueVeio(it) && !Fechador(loja, null).todasConhecidas(it) }
+    return doQueVeio(escrito) && !pedeCuidado(nomeSimples(escrito)) && !ALGUEM_TEM.containsMatchIn(nomeSimples(escrito)) && escrito.split(PONTUACAO).none { !doQueVeio(it) && !Fechador(loja, null).todasConhecidas(it) }
 }
 private val VEIO_SEM = Regex("\\b(?:veio|vieram|chegou|chegaram|mandaram|entregaram)(?: \\w+){0,2} sem \\w+")
 /** [SO_TIRA] no texto como ele escreveu, com acento e maiúscula. */
