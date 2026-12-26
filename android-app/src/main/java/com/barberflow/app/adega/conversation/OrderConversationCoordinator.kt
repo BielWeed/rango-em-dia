@@ -465,6 +465,12 @@ class OrderConversationCoordinator(
         val previousOrderKey = stored?.state?.orderKey
         // O aviso que ia em cima da pergunta anterior ainda não saiu: vai junto da resposta de agora, que toma o lugar daquela.
         val avisoPreso = stored?.state?.avisoNaFila?.takeIf { restaurante && !timedOut && pendingPrompt != null && stored.state.avisoOutboxId == pendingPrompt.id }
+        // Antes de cancelar a fila, guarda o que vai ser cancelado agora: se o turno calar de verdade, essas linhas voltam como estavam.
+        val superseded = if (restaurante && pendingPrompt != null) {
+            dao.supersededOutboxForConversation(turn.conversationId)
+        } else {
+            emptyList()
+        }
         dao.cancelSupersededOutbox(turn.conversationId)
         val saida = runner.executeWithSession(
             stored = when {
@@ -496,6 +502,45 @@ class OrderConversationCoordinator(
         // futuro é relógio corrigido: ali sai outro menu, para ele nunca ficar sem resposta.
         val ficaOMenu = saida.antesDoMenu && stored != null && menu != null &&
             (if (menu.id == pendingPrompt?.id) menu.id !in menusDoLote else menu.state == OUTBOX_STATE_SENT && menu.nextAttemptAt in (chegouEm + 1)..turn.now)
+        // Turno mudo de verdade: sem resposta, sem efeito algum e sem mudar o passo nem o pedido. Devolve a fila cancelada
+        // neste turno ao estado exato em que estava (tentativas e próxima hora intactas) e mantém o estado salvo da sessão.
+        val mudoDeVerdade = restaurante &&
+            stored != null &&
+            !timedOut &&
+            pendingPrompt != null &&
+            superseded.any { it.id == pendingPrompt.id } &&
+            enderecoJunto == null &&
+            numerosJuntos == null &&
+            !comecaDeNovo &&
+            !ficaOMenu &&
+            saida.reply == null &&
+            !saida.teveEfeito &&
+            !saida.humanRequested &&
+            saida.olharPor == null &&
+            !saida.apagou &&
+            saida.createdOrderId == null &&
+            !saida.unrecognizedInput &&
+            !saida.isConfirmation &&
+            !saida.closedNoticeIssued &&
+            !saida.menuRebuilt &&
+            saida.aviso == null &&
+            !saida.antesDoMenu &&
+            saida.state.step == stored.state.step &&
+            saida.state.pedido == stored.state.pedido &&
+            saida.state.closedNoticeOutboxId == stored.state.closedNoticeOutboxId &&
+            podeDevolverFila(turn, superseded)
+        if (mudoDeVerdade) {
+            for (loteIds in superseded.map { it.id }.chunked(500)) {
+                dao.restoreCancelledOutbox(turn.conversationId, loteIds)
+            }
+            return@withTransaction InboundTurnResult(
+                duplicate = false,
+                reply = null,
+                outboxId = pendingPrompt.id,
+                unrecognizedInput = false,
+                podeContinuar = stored.state.balao != null,
+            )
+        }
         // Nada mudou na conversa: o que estava para sair (a fila já foi cancelada) sai igual, e o convite do Pix e o aviso continuam valendo.
         val outcome = if (ficaOMenu) saida.copy(reply = pendingPrompt?.body, state = stored!!.state, aviso = avisoPreso) else saida
 
@@ -767,6 +812,23 @@ class OrderConversationCoordinator(
             OrderStep.CHANGE -> isBackCommand(normalized) || parseCashChange(text) != CashAnswer.Invalid
             OrderStep.START, OrderStep.HANDOFF, OrderStep.PEDIDO -> false
         }
+    }
+
+    /**
+     * Confere se as linhas canceladas neste turno ainda valem antes de devolvê-las à fila:
+     * nunca volta resposta anterior a um cancelamento de pedido, nem chave Pix sem pedido Pix aberto no prazo.
+     */
+    private suspend fun podeDevolverFila(turn: InboundTurn, superseded: List<OutboxEntity>): Boolean {
+        val maisAntiga = superseded.minOfOrNull { it.createdAt } ?: return false
+        if (db.orders().cancelledOrdersForClient(turn.clientId, maisAntiga).isNotEmpty()) return false
+        val chavePix = db.store().settings()?.pixKey?.trim().orEmpty()
+        if (chavePix.isNotEmpty() && superseded.any { chavePix in it.body }) {
+            val temPixAberto = db.orders().openOrdersForClient(turn.clientId).any {
+                turn.now - it.createdAt < OpenOrderPolicy.OPEN_ORDER_WINDOW_MS && it.toDomain().temParteNoPix
+            }
+            if (!temPixAberto) return false
+        }
+        return true
     }
 
     /**

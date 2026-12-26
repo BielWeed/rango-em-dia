@@ -110,6 +110,8 @@ data class OrderTurnOutcome(
      * `OrderConversationCoordinator.PIX_RECEIPT_SWALLOW_WINDOW_MS`).
      */
     val pixReceiptOrderId: String? = null,
+    /** O turno gravou pedido, alterou cadastro/pedido ou marcou aviso/atenção no banco. */
+    val teveEfeito: Boolean = false,
 )
 
 /**
@@ -285,6 +287,7 @@ class OrderTurnRunner(
                 // O comprovante nasce de um pedido aberto de `ctx.openOrders`; sem achá-lo pelo número, o número serve de marca.
                 ctx.openOrders.firstOrNull { it.orderNumber == numero }?.id ?: numero.toString()
             },
+            teveEfeito = decision !is OrderDecision.Reply || replyDecision.effects.isNotEmpty() || createdOrderId != null || erased,
         )
     }
 
