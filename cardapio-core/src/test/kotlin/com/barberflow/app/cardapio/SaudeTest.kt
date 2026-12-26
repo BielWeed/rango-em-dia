@@ -169,4 +169,27 @@ class SaudeTest {
             "falta de ar, tinha amendoim?", "socorro, sou alérgica a camarão, falta de ar", "não consigo respirar, sou alérgica a camarão", "me dá falta de ar agora, foi o ovo", "inchou minha boca, sou alérgico a ovo", "fico com falta de ar",
         )) { assertFalse(fala, contaOCostume(fala)); assertTrue(fala, passouMal(fala)) }
     }
+
+    /** Comprar de dentro do hospital não é passar mal. Qualquer coisa a mais na frase, e o 192 sai. */
+    @Test fun compraDeDentroDoHospital() {
+        soNaEspera(
+            "tô no hospital, quero uma marmita com frango", "tô no posto de saúde, quero fazer um pedido", "estou na upa, manda 2 marmitas", "to aqui no hospital, me ve uma feijoada", "to no hospital manda o cardapio",
+            "oi estou no hospital quero uma comida", "boa noite, tô na UPA com fome, quero 2 marmitas por favor",
+        )
+        conta(
+            "tô no hospital por causa da comida de vocês, quero uma marmita de volta", "tô no hospital, a comida de ontem me derrubou, quero uma marmita", "tô no hospital, a comida de vocês fez isso, quero uma comida",
+            "tô no hospital depois da comida de ontem, manda 2 marmitas", "to no hospital por conta da comida, manda 2 marmitas pra minha mãe", "to no hospital, a comida, quero uma marmita", "estou no hospital com meu filho, quero uma marmita",
+            "fui parar no hospital, quero uma marmita", "levei minha mãe na upa, manda 2 marmitas", "to no hospital vomitando, quero uma marmita", "to no hospital tomando soro, quero uma canja", "to no hospital desde ontem, quero uma marmita",
+            "to no hospital", "to no hospital quero meu dinheiro", "to no hospital, quero fazer um pedido de reembolso", "to na upa, quero uma explicação", "to no hospital, quero minha marmita de volta", "to no hospital, quero uma marmita leve",
+        )
+    }
+
+    /** "E não dormi" é o que veio depois: o elogio na mesma frase não esconde. Sem isso, "que delícia, passei mal" continua sendo exagero. */
+    @Test fun passouMalENaoDormiu() {
+        conta(
+            "a comida é muito gostosa mas passei mal e não dormi", "estava deliciosa, passei mal e nao dormi", "tava maravilhosa a marmita passei mal, não dormi nada", "comida perfeita, só que passei mal e nem dormi",
+            "uma delícia, passei mal e não preguei o olho", "gostosa demais, passei mal a ponto de não dormir", "maravilhosa, mas passei muito mal e não consegui dormir",
+        )
+        nunca("tão boa que quase passei mal", "tava tão boa que passei mal", "que delícia, passei mal", "passei mal de tão gostoso", "que delícia, passei mal de tanto comer e não dormi de felicidade")
+    }
 }

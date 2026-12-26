@@ -10,6 +10,7 @@ import com.barberflow.app.adega.domain.ResultadoDaGravacao
 import com.barberflow.app.adega.ui.OrderMessages
 import com.barberflow.app.cardapio.ALERGIA_DITA
 import com.barberflow.app.cardapio.CardapioDaCasa
+import com.barberflow.app.cardapio.Estilo
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Tela
 import com.barberflow.app.cardapio.falaDeRestricao
@@ -65,7 +66,7 @@ class RepetirTrazORecadoConversaTest {
     /** O começo do texto da opção, ou o que ele digitou. */
     private fun diz(vararg falas: String) = runBlocking {
         for (f in falas) {
-            val numero = fala.lines().firstOrNull { Regex("\\d+ .*").matches(it) && it.substringAfter(' ').startsWith(f) }?.substringBefore(' ')
+            val numero = fala.lines().map(Estilo::semEnfeite).firstOrNull { Regex("\\d+ .*").matches(it) && it.substringAfter(' ').startsWith(f) }?.substringBefore(' ')
             val loja = SampleRestaurante.loja(cardapio, Instant.ofEpochMilli(agora))
             val ctx = AdegaTestFixture.context(customer = AdegaTestFixture.confirmedCustomer(), now = agora).copy(loja = loja, ultimo = store.ultimoDoRestaurante("ana"))
             when (val d = conversa.responder(s, OrderInput(numero ?: f, MediaKind.TEXT), ctx)) {
@@ -98,7 +99,7 @@ class RepetirTrazORecadoConversaTest {
         jaPediu(recado)
         for (pede in listOf("Repetir o último", "o mesmo de sempre")) {
             comeca(); diz("oi", pede, "Sim"); assertEquals(Parte.RESUMO, s.pedido.parte)
-            assertTrue(fala, fala.startsWith("$aviso\n\n*Confira seu pedido*\n")); assertTrue(fala, "\nObservação: $recado\n" in fala); aCasaNaoFoiChamada()
+            assertTrue(fala, fala.startsWith("$aviso\n\n📋 *Confira seu pedido*")); assertTrue(fala, "\nObservação: $recado\n" in fala); aCasaNaoFoiChamada()
             println("--- RESUMO ($pede)\n$fala")
             diz("Confirmar"); aCasaNaoFoiChamada(); assertEquals(recado, ultimo().order.observacao)
             assertTrue(cozinha(), cozinha().endsWith("*OBS DO CLIENTE: $recado*")); println("--- COZINHA\n${cozinha()}")
@@ -110,7 +111,7 @@ class RepetirTrazORecadoConversaTest {
     /** O recado que volta com o Repetir também divide a conta: quem entrega não lê que não há o que cobrar. */
     @Test fun oRepetirTrazAContaDividida() {
         val recado = "a Maria paga na entrega"; jaPediu(recado); diz("oi", "Repetir o último", "Sim")
-        assertEquals(Parte.RESUMO, s.pedido.parte); assertTrue(fala, "Pagamento dividido, como está na observação.\nObservação: $recado" in fala)
+        assertEquals(Parte.RESUMO, s.pedido.parte); assertTrue(fala, "💳 Pagamento dividido, como está na observação.\n🕐 Previsão: 40 a 60 min\nObservação: $recado\n" in fala)
         diz("Confirmar"); assertEquals(recado, ultimo().order.observacao)
         val entregador = OrderMessages.courierText(ultimo(), false, SampleRestaurante.FUSO); assertFalse(entregador, "R$ 0,00" in entregador); assertTrue(entregador, recado in entregador)
     }
@@ -123,8 +124,8 @@ class RepetirTrazORecadoConversaTest {
     /** Largou o carrinho com o recado escrito, e o último pedido não tinha observação: o que ele disse chega à cozinha. */
     @Test fun oRecadoDoCarrinhoLargadoFicaMesmoSemOUltimoTer() {
         jaPediu(""); diz("oi", "Fazer pedido", "Marmita", "M,", "Frango", "1 2", "Pronto", "Fechar", "Sim", "2", naoReconhecida); assertEquals(fala, naoReconhecida, s.pedido.observacao)
-        diz("0", "Repetir o último", "Sim"); assertEquals(fala, Parte.RESUMO, s.pedido.parte); assertTrue("é o carrinho do último: $fala", "1x Marmita M: bife" in fala)
-        assertTrue(fala, fala.startsWith("$mantive\n\n*Confira seu pedido*\n")); assertTrue(fala, "\nObservação: $naoReconhecida\n" in fala); aCasaNaoFoiChamada(); println("--- MANTIVE\n$fala")
+        diz("0", "Repetir o último", "Sim"); assertEquals(fala, Parte.RESUMO, s.pedido.parte); assertTrue("é o carrinho do último: $fala", "*1x Marmita M*\n_Bife" in fala)
+        assertTrue(fala, fala.startsWith("$mantive\n\n📋 *Confira seu pedido*")); assertTrue(fala, "\nObservação: $naoReconhecida\n" in fala); aCasaNaoFoiChamada(); println("--- MANTIVE\n$fala")
         diz("Confirmar"); aCasaNaoFoiChamada(); assertEquals(naoReconhecida, ultimo().order.observacao); assertTrue(cozinha(), cozinha().endsWith("*OBS DO CLIENTE: $naoReconhecida*"))
     }
 

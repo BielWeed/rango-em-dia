@@ -32,7 +32,7 @@ private const val COM_DETALHE = 8
 private const val ESCOLHAS_A_VISTA = 15
 
 /** Uma opção numerada: o [token] fica no estado, o [texto] vai para o cliente. */
-internal data class Opcao(val token: String, val texto: String, val grupo: String? = null, val nome: String? = null) {
+internal data class Opcao(val token: String, val texto: String, val grupo: String? = null, val nome: String? = null, val emoji: String? = null) {
     /** Nome e preço, sem a descrição e sem a marca de escolhido. */
     val rotulo: String get() = texto.substringBefore('\n').removeSuffix(" ✓")
     /** O resumo do [rotulo] de item e de opção, para saber se a casa mudou o que ele leu. */
@@ -51,10 +51,18 @@ internal data class Desenho(
     val montando: List<String> = emptyList(),
     val lembrete: String? = null,
     val topo: String? = null,
+    val emoji: String? = null,
 ) {
-    fun fala(avisos: List<String>) =
-        Fala(avisos.filter { it.isNotEmpty() }.distinct(), titulo, corpo, opcoes.map { OpcaoDaFala(it.texto, it.grupo, it.token.startsWith("item:"), it.nome) }, extra, rodape, montando = montando, lembrete = lembrete, topo = topo)
+    fun fala(avisos: List<String>) = Fala(
+        avisos.filter { it.isNotEmpty() }.distinct(), titulo, corpo, opcoes.map { OpcaoDaFala(it.texto, it.grupo, it.token.startsWith("item:"), it.nome, it.emoji ?: EMOJI_DA_ACAO[it.token], it.token in NAVEGA && !it.texto.startsWith("Mudar ")) },
+        extra, rodape, montando = montando, lembrete = lembrete, topo = topo, emoji = emoji,
+    )
 }
+
+/** Só nas ações principais: emoji em toda opção não destaca nenhuma. */
+private val EMOJI_DA_ACAO = mapOf(FECHAR to Estilo.CERTO, PEDIR to Estilo.MAIS_UM, "confirmar" to Estilo.CERTO, "observacao" to Estilo.ESCREVER)
+/** Quem repete o último não tem de onde voltar: ali [VOLTAR] é "Mudar o pedido", uma escolha como as outras. */
+private val NAVEGA = setOf(MAIS, ANTES, VER_CARRINHO, VOLTAR)
 
 /** Escolha única: até [POR_PAGINA] opções por mensagem, e depois as de navegação. */
 internal fun paginado(pagina: Int, opcoes: List<Opcao>, fixas: List<Opcao>): Desenho {
@@ -194,7 +202,25 @@ internal class Listas(private val casa: CasaNoTurno) {
 
     // ---- Telas
 
-    fun desenhar(m: Montagem): Desenho? = when (m.tela) {
+    fun desenhar(m: Montagem): Desenho? = tela(m)?.let { it.copy(emoji = emoji(m)) }
+
+    /** O do título. Na idade e no "10 vezes mesmo?", nenhum: são perguntas para ler com calma. */
+    private fun emoji(m: Montagem): String? = when (m.tela) {
+        Tela.INICIO -> Estilo.CARDAPIO
+        Tela.CATEGORIAS -> c.cardapios.firstOrNull { it.id == m.cardapioId }?.let { Estilo.daCategoria(it.nome) }
+        Tela.ITENS -> if (atalho() == m.categoriaId) Estilo.CARDAPIO else daCategoria(m.categoriaId)
+        Tela.VARIOS, Tela.QUANTAS -> daCategoria(m.categoriaId)
+        Tela.CARRINHO, Tela.QUAL_LINHA -> Estilo.CARRINHO
+        Tela.IDADE -> null
+        Tela.COMO_QUER, Tela.ETAPA, Tela.QUANTIDADE, Tela.INGREDIENTES, Tela.QUAL_ETAPA -> {
+            val itemId = m.rascunho?.itemId ?: (m.linha ?: linhaParaRepetir(m))?.let(m.carrinho::getOrNull)?.itemId
+            daCategoria(c.itens.firstOrNull { it.id == itemId }?.categoriaId)
+        }
+    }
+
+    private fun daCategoria(id: String?): String? = c.categorias.firstOrNull { it.id == id }?.let { cat -> Estilo.daCategoria(cat.nome, c.cardapios.firstOrNull { it.id == cat.cardapioId }?.nome) }
+
+    private fun tela(m: Montagem): Desenho? = when (m.tela) {
         Tela.INICIO -> inicio(m)
         Tela.CATEGORIAS -> categorias(m)
         Tela.ITENS -> itens(m)
@@ -218,7 +244,8 @@ internal class Listas(private val casa: CasaNoTurno) {
 
     private fun entrada(token: String): Opcao {
         val id = token.substringAfter(':')
-        return Opcao(token, if (token.startsWith("cardapio:")) nomeCardapio(id) else c.categorias.first { it.id == id }.nome)
+        val doCardapio = token.startsWith("cardapio:")
+        return Opcao(token, if (doCardapio) nomeCardapio(id) else c.categorias.first { it.id == id }.nome, emoji = if (doCardapio) Estilo.daCategoria(nomeCardapio(id)) else daCategoria(id))
     }
 
     /** Só o que terá algo à venda. O turno da madrugada é do dia da casa de hoje, mas às 20h "hoje às 0h30" já teria passado. */
@@ -469,10 +496,10 @@ internal class Listas(private val casa: CasaNoTurno) {
         val destaque = m.destaque.mapNotNull(m.carrinho::getOrNull)
         val linhas = when {
             // Só o que acabou de entrar aparece inteiro. Sem dizer dos outros, o subtotal parece o preço dele, e a marmita, perdida.
-            destaque.isNotEmpty() -> destaque.flatMap { listOf("*${tituloDaLinha(it)}*") + listOfNotNull(detalheDaLinha(it)) } +
+            destaque.isNotEmpty() -> destaque.flatMap { noCarrinho(it, detalheDaLinha(it)) } +
                 (m.carrinho.size - destaque.size).let { if (it <= 0) emptyList() else if (it == 1) listOf("", "E mais 1 item que já estava no pedido.") else listOf("", "E mais $it itens que já estavam no pedido.") }
-            m.carrinho.size <= COM_DETALHE -> m.carrinho.flatMap { listOf("*${tituloDaLinha(it)}*") + listOfNotNull(detalheCurto(it)) }
-            else -> linhasDoCarrinho(m.carrinho)
+            m.carrinho.size <= COM_DETALHE -> m.carrinho.flatMap { noCarrinho(it, detalheCurto(it)) }
+            else -> linhasDoCarrinho(m.carrinho).map { Estilo.comPreco(it.simples) }
         }
         val ingrediente = if (comRetiraveis(m).isEmpty()) emptyList() else listOf(Opcao(INGREDIENTE, "Tirar ingrediente"))
         val alvo = linhaParaRepetir(m)?.let(m.carrinho::getOrNull)
@@ -480,7 +507,8 @@ internal class Listas(private val casa: CasaNoTurno) {
         return Desenho(
             opcoes = listOf(Opcao(FECHAR, "Fechar pedido"), Opcao(PEDIR, "Pedir mais"), Opcao(MUDAR_QUANTIDADE, "Mudar quantidade"), Opcao(TIRAR, "Tirar um item")) +
                 ingrediente + repetir,
-            corpo = linhas + listOf("", "*Subtotal: ${reais(total)}*"),
+            titulo = "Seu pedido até agora",
+            corpo = linhas + "" + Estilo.total("Subtotal", total),
         )
     }
 

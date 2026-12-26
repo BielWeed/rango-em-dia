@@ -114,6 +114,8 @@ class OrderInputParsingTest {
         assertEquals(0, parseMenuNumber("00"))
         assertEquals(0, parseMenuNumber("0️⃣0️⃣"))
         assertEquals(1, parseMenuNumber("1.."))
+        // Marca nas pontas não muda a leitura, qualquer que seja ela.
+        for (marcado in listOf("*1..*", "_1_", "*_1_*")) assertEquals(marcado, 1, parseMenuNumber(marcado))
         assertEquals(1, parseMenuNumber("1))"))
         assertEquals(12, parseMenuNumber("1️⃣2"))
     }
@@ -122,7 +124,7 @@ class OrderInputParsingTest {
     fun `parseMenuNumber rejects decimals, ranges, phrases and broken decorations`() {
         for (invalid in listOf(
             "1.5", "50.00", "1,5", "1-2", "-1", "12) ap 3", "quero 1", "*1", "1*",
-            "1--", "*1..*", "**1**", "bloco 0", "0 12", "1\uFE0F", "opção", "", "   ",
+            "1--", "**1**", "~1~", "2*3", "*2*3", "bloco 0", "0 12", "1\uFE0F", "opção", "", "   ",
         )) {
             assertNull("'$invalid' não pode ser número de menu", parseMenuNumber(invalid))
         }
@@ -130,7 +132,7 @@ class OrderInputParsingTest {
 
     @Test
     fun `parseQuantity accepts bold and keycap emojis`() {
-        assertEquals(3, parseQuantity("*3*"))
+        assertEquals(3, parseQuantity("*3*")); assertEquals(3, parseQuantity("_3_")); assertNull(parseQuantity("~3~"))
         assertEquals(12, parseQuantity("*12*"))
         assertEquals(1, parseQuantity("1️⃣"))
         assertEquals(3, parseQuantity("3\u20E3"))

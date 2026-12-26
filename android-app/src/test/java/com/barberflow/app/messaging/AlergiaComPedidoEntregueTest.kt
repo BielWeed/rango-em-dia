@@ -14,6 +14,7 @@ import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.cardapio.Cardapio
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.Categoria
+import com.barberflow.app.cardapio.Estilo
 import com.barberflow.app.cardapio.Item
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.TextosDaCasa
@@ -107,12 +108,20 @@ class AlergiaComPedidoEntregueTest : OwnerNoticeHarness() {
         }
     }
 
-    /** No endereço, a alergia que o robô não reconhece ganha a linha, e ter recebido outro pedido não muda isso. */
-    @Test fun `the address step teaches to call the house whether or not an order was delivered`() = runBlocking {
+    /** No endereço, a alergia que o robô não reconhece fica guardada, chega à cozinha, e ter recebido outro pedido não muda isso. */
+    @Test fun `the address step keeps the phrase whether or not an order was delivered`() = runBlocking {
         for (entregue in listOf(false, true)) {
             val conversa = montando(Parte.ENDERECO, entregue); val lido = diz(conversa, "o hospital me proibiu de comer camarão")
-            assertTrue(lido, TextosDaCasa.NAO_PARECE_ENDERECO in lido); assertEquals(emptyList<List<AssuntoGrave>>(), assuntos()); assertEquals(Parte.CONFERE_ENDERECO, estado(conversa).pedido.parte)
+            assertTrue(lido, "Se era um recado, ele já vai com o pedido." in lido); assertEquals(emptyList<List<AssuntoGrave>>(), assuntos()); assertEquals(Parte.CONFERE_ENDERECO, estado(conversa).pedido.parte)
+            diz(conversa, "2"); assertEquals("o hospital me proibiu de comer camarão", confirma(conversa))
         }
+    }
+
+    /** Dois balões na mesma leva: o primeiro fica no recado, e o "1" não fecha um resumo que ele ainda não leu. */
+    @Test fun `a phrase and a number in the same burst keep the phrase and do not confirm`() = runBlocking {
+        val conversa = montando(Parte.RESUMO, entregue = false); val antes = allOrders().size
+        diz(conversa, "tenho gastrite", "1"); assertEquals(antes, allOrders().size); assertEquals("tenho gastrite", estado(conversa).pedido.observacao)
+        assertEquals("tenho gastrite", confirma(conversa))
     }
 
     /** "Ovo me dá bolinhas na pele" é alergia contada pelo que faz: fica no pedido, soma o que vem depois e resiste ao "cancelar". */
@@ -152,7 +161,7 @@ class AlergiaComPedidoEntregueTest : OwnerNoticeHarness() {
         val conversa = abre(lugar); val naObservacao = lugar == "na observação"
         suspend fun paga() {
             segue(conversa, Parte.PAGAMENTO)
-            val tela = fake.sent.last().second; diz(conversa, requireNotNull(tela.lines().firstOrNull { forma.opcao in it && it.first().isDigit() }) { tela }.substringBefore(' ')); if (forma.troco != null) diz(conversa, "100")
+            val tela = fake.sent.last().second; diz(conversa, requireNotNull(tela.lines().map(Estilo::semEnfeite).firstOrNull { forma.opcao in it && it.first().isDigit() }) { tela }.substringBefore(' ')); if (forma.troco != null) diz(conversa, "100")
             assertEquals(fake.sent.last().second, Parte.RESUMO, estado(conversa).pedido.parte)
         }
         if (naObservacao) { paga(); diz(conversa, "2") }
@@ -220,7 +229,7 @@ class AlergiaComPedidoEntregueTest : OwnerNoticeHarness() {
             diz(conversa, "tenho alergia a leite", depois = min); assertEquals("$parte", listOf(listOf(AssuntoGrave.ALERGIA)), assuntos())
             diz(conversa, "ovo também", depois = 20_000L); assertEquals("$parte", listOf(listOf(AssuntoGrave.ALERGIA)), assuntos())
             // O relato que chega logo depois da alergia continua sendo relato.
-            diz(conversa, "a sacola rasgou no caminho", depois = 3 * min); assertEquals("$parte", listOf(listOf(AssuntoGrave.RECADO)), assuntos())
+            diz(conversa, "o rapaz deixou no vizinho", depois = 3 * min); assertEquals("$parte", listOf(listOf(AssuntoGrave.RECADO)), assuntos())
             assertTrue("$parte", "tenho alergia a leite, ovo também" in confirma(conversa))
         }
     }
@@ -229,13 +238,23 @@ class AlergiaComPedidoEntregueTest : OwnerNoticeHarness() {
         val relatos = listOf(
             "alguém me ajuda, ele tá sem falar", "me ajuda, a menina tá estranha", "moça me responde, tá tudo gelado", "quero falar com alguém, tá sem o talher", "socorro, me ajuda",
             "me liga, a embalagem tava aberta", "quero falar com o gerente, foi uma vergonha", "preciso falar com alguém, nunca mais compro aí", "alguém me responde, tá um nojo", "chama o dono, isso é um absurdo",
-            "quero falar com alguém porque tá um nojo",
+            "quero falar com alguém porque tá um nojo", "quero falar com o dono isso é um absurdo", "me atende logo que ela tá gelada", "quero falar com alguém tá um nojo", "me liga a menina tá estranha",
+            "quero falar com uma pessoa vcs mandaram outra coisa",
         )
         // Uma conversa por frase: passados 10 minutos, o pedido de gente chama a casa de novo por conta própria.
         suspend fun naEspera(fala: String): List<List<AssuntoGrave>> { val outra = montando(Parte.MONTANDO, entregue = true); diz(outra, "quero falar com o dono"); assuntos(); diz(outra, fala, depois = min); return assuntos() }
         val mudos = relatos.filter { naEspera(it).singleOrNull().isNullOrEmpty() }
-        val aToa = listOf("me liga", "me liga urgente", "oi, me liga", "me liga, por favor", "liga pra mim, obrigada", "não quero falar com robô").filter { naEspera(it).isNotEmpty() }
+        val aToa = listOf("me liga", "me liga urgente", "oi, me liga", "me liga, por favor", "liga pra mim, obrigada", "não quero falar com robô", "oi me liga por favor", "quero falar com a dona do restaurante por favor", "me atende logo por favor", "quero falar com alguém aí da loja",
+            "alguém pode me ligar agora", "quero falar com um atendente humano", "me responde moça", "passa pro atendente", "quero falar com o seu João").filter { naEspera(it).isNotEmpty() }
         assertEquals("sem aviso: $mudos, à toa: $aToa", 0, mudos.size + aToa.size)
         for ((fala, assunto) in listOf("me liga, o rapaz deixou no vizinho" to AssuntoGrave.RECADO, "quero reclamar do entregador" to AssuntoGrave.QUEIXA)) assertEquals(fala, listOf(listOf(assunto)), naEspera(fala))
+    }
+
+    /** Com a casa já chamada, "socorro" avisa de novo, com pedido entregue ou não. */
+    @Test fun `a bare cry for help rings again during the wait`() = runBlocking {
+        val mudos = listOf(false, true).flatMap { entregue -> listOf("socorro", "me acode", "ajuda urgente").filter { fala ->
+            val conversa = montando(Parte.MONTANDO, entregue); diz(conversa, "quero falar com o dono"); diz(conversa, fala, depois = min); assuntos() != listOf(listOf(AssuntoGrave.RECADO))
+        }.map { "$it, entregue=$entregue" } }
+        assertEquals(emptyList<String>(), mudos)
     }
 }

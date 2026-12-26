@@ -166,7 +166,7 @@ class TiposDeProdutoTest {
     /** Hot roll, esfirra especial, suco: a casa escreve o que vai dentro, e o cliente precisa ler antes de escolher. */
     @Test fun descricaoApareceNaListaDeVarios() {
         val c = esfirras().let { it.copy(itens = it.itens.mapIndexed { i, item -> if (i == 0) item.copy(descricao = "Com limão e pimenta") else item }) }
-        assertTrue(Conversa(c).comeca().texto.contains("\nCom limão e pimenta\n"))
+        assertTrue(Conversa(c).comeca().texto.contains("\n_Com limão e pimenta_\n"))
         val muitas = c.copy(itens = (1..MAX_VARIOS).map { c.itens.first().copy(id = "e$it", nome = "Esfirra $it", descricao = "x".repeat(240), ordem = it) })
         assertTrue("trinta descrições compridas não cabem no WhatsApp", Conversa(muitas).comeca().texto.length < MAX_MENSAGEM)
     }

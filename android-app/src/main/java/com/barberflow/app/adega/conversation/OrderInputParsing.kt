@@ -4,7 +4,9 @@ import com.barberflow.app.adega.domain.Cents
 import com.barberflow.app.conversation.parseClientName
 import java.text.Normalizer
 import java.util.Locale
+import com.barberflow.app.cardapio.ehMenuPrincipal
 import com.barberflow.app.cardapio.numeroSozinho
+import com.barberflow.app.cardapio.semMarcaNasPontas
 
 /** Resultado do parser de resposta no passo de troco em dinheiro (`CHANGE`). */
 sealed interface CashAnswer {
@@ -154,15 +156,6 @@ internal fun isMenuCommand(normalized: String, rawText: String = normalized): Bo
 internal fun isBackCommand(normalized: String): Boolean =
     stripCommandPunctuation(normalized) == "voltar"
 
-private fun unwrapBalancedAsterisks(text: String): String {
-    val trimmed = text.trim()
-    return if (trimmed.length >= 2 && trimmed.startsWith('*') && trimmed.endsWith('*')) {
-        trimmed.substring(1, trimmed.length - 1).trim()
-    } else {
-        trimmed
-    }
-}
-
 private fun parseDigitToken(token: String): String? = when {
     token == KEYCAP_TEN -> "10"
     ASCII_DIGITS_REGEX.matches(token) -> token
@@ -174,7 +167,7 @@ private fun parseDigitToken(token: String): String? = when {
  * O número de opção de menu, escrito como for ("1", "1.", "1️⃣", "opção 1"): a mesma leitura do pedido ([numeroSozinho]) e, além
  * dela, o que só o enfeite atrapalha ("*1*", "1-", "opção *1*").
  */
-internal fun parseMenuNumber(text: String): Int? = numeroSozinho(text) ?: numeroEnfeitado(text)
+internal fun parseMenuNumber(text: String): Int? = numeroSozinho(text) ?: numeroEnfeitado(text) ?: if (ehMenuPrincipal(text)) 0 else null
 
 /**
  * Interpreta a mensagem inteira como número de opção de menu: dígitos (`0`, `1`, `10`…), pontuação simples no fim
@@ -213,9 +206,9 @@ internal fun parsePlainMenuNumber(text: String): Int? {
     return trimmed.toIntOrNull()
 }
 
-/** Interpreta a quantidade digitada em `QUANTITY`: inteiro `>= 1` em dígitos puros, `*N*` ou emoji de tecla/`🔟`. */
+/** Interpreta a quantidade digitada em `QUANTITY`: inteiro `>= 1` em dígitos puros, `*N*`, `_N_` ou emoji de tecla/`🔟`. */
 internal fun parseQuantity(text: String): Int? {
-    val digits = parseDigitToken(unwrapBalancedAsterisks(text)) ?: return null
+    val digits = parseDigitToken(semMarcaNasPontas(text).trim()) ?: return null
     return digits.toIntOrNull()?.takeIf { it >= 1 }
 }
 

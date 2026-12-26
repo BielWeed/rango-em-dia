@@ -28,11 +28,15 @@ private fun eDevolucao(palavras: List<String>, i: Int): Boolean {
     while (j >= 0 && j >= i - 8 && (palavras[j] in ENTRE_DEVOLVE_E_A_FORMA || palavras[j].all(Char::isDigit))) j--
     val antes = palavras.getOrNull(j).orEmpty()
     if (DEVOLVE.matches(antes) || (antes == "volta" && palavras.getOrNull(j - 1) == "de")) return true
+    // "Coloca no pix de volta" e "a chave pix de volta que eu pago metade" são pagar com ela.
+    if (palavras.getOrNull(i - 1) in VOLTA_PARA_ELA || (palavras.any { it in PAGA_AGORA } && palavras.any { it in PARTE_DA_CONTA })) return false
     // Colado na forma: em "20 em dinheiro e quero o troco de volta", ele paga com ela.
     var k = i + 1
     while (k <= i + 3 && palavras.getOrNull(k) in ENTRE_A_FORMA_E_DE_VOLTA) k++
     return palavras.getOrNull(k) == "de" && palavras.getOrNull(k + 1) == "volta"
 }
+private val VOLTA_PARA_ELA = palavrasDe("em no na com pra pro para")
+private val PAGA_AGORA = palavrasDe("pago paga pagar")
 private val ENTRE_A_FORMA_E_DE_VOLTA = palavrasDe("todo tudo inteiro do pix")
 private val PIX_QUE_FALHOU = palavrasDe("funciona funcionou caiu cai deu passa passou foi abre abriu entra entrou")
 private val CARTAO_DE_PAPEL = palavrasDe("aniversario visita presente natal fidelidade felicitacoes parabens")

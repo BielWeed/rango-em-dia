@@ -3,10 +3,13 @@ package com.barberflow.app.cardapio
 import java.time.Instant
 import java.time.ZoneId
 
-/** [temDescricao]: o que vem depois da primeira linha é a descrição do item, que pode sair se a mensagem não couber. */
-data class OpcaoDaFala(val texto: String, val grupo: String? = null, val temDescricao: Boolean = false, val nome: String? = null)
+/**
+ * [temDescricao]: o que vem depois da primeira linha é a descrição do item, que pode sair se a mensagem não couber. [navega]: "Ver mais", "Voltar",
+ * "Ver carrinho", que ficam com o "0 Menu principal", separados das escolhas.
+ */
+data class OpcaoDaFala(val texto: String, val grupo: String? = null, val temDescricao: Boolean = false, val nome: String? = null, val emoji: String? = null, val navega: Boolean = false)
 
-/** Uma mensagem do robô, na ordem em que aparece. [rodape]: a linha "0 Menu principal". O `0` vale até onde ela não aparece. */
+/** Uma mensagem do robô, na ordem em que aparece e ainda sem enfeite: quem o põe é o [Estilo], em [texto]. [rodape]: a linha "0 Menu principal". O `0` vale até onde ela não aparece. */
 data class Fala(
     val avisos: List<String> = emptyList(),
     val titulo: String? = null,
@@ -22,6 +25,8 @@ data class Fala(
     val lembrete: String? = null,
     /** Em cima do título. Não é aviso: vem toda vez que a tela volta, não segura o "1" de quem confirma e não sai por falta de espaço. */
     val topo: String? = null,
+    /** O do título, ou o do item em "Montando", quando ele aparece. */
+    val emoji: String? = null,
 )
 
 /** O texto que vai para o WhatsApp, igual às telas aprovadas (`docs/design/2026-12-restaurante`). */
@@ -41,6 +46,14 @@ fun texto(fala: Fala): String {
     }
     return encurtado(enxuta)
 }
+
+/** As linhas de cada opção como saem na mensagem, com o nome já encurtado se foi preciso: o número dela e, embaixo, a descrição. */
+internal fun linhasEscritas(fala: Fala): Map<Int, List<String>> {
+    val linhas = texto(fala).lines(); val opcoes = LinkedHashMap<Int, List<String>>()
+    linhas.forEachIndexed { i, l -> LINHA_DE_OPCAO.find(l)?.let { n -> opcoes[n.groupValues[1].toInt()] = listOf(l) + linhas.drop(i + 1).takeWhile { it.startsWith("_") } } }
+    return opcoes
+}
+private val LINHA_DE_OPCAO = Regex("^\\*(\\d{1,3})\\)?\\*  ")
 
 /** Nome comprido demais em lista sem página: encurta os nomes, nunca o preço, e nunca some opção, "Voltar" nem "0 Menu principal". */
 private fun encurtado(fala: Fala): String {
@@ -64,28 +77,31 @@ private fun maisAvisos(quantas: Int): String = if (quantas == 1) "E mais 1 aviso
 /** Uma página tem 10 opções, mais a navegação: acima disto é lista sem página (sabores, vários de uma vez). */
 private const val LISTA_COMPRIDA = 14
 
-private fun montarTexto(fala: Fala, avisos: List<String>): String = buildList<String> {
-    fala.saudacao?.let { add(it) }
+/** Um bloco por assunto, com uma linha vazia entre eles: aviso, título, corpo, escolhas, ajuda e, por último, voltar e menu. */
+private fun montarTexto(fala: Fala, avisos: List<String>): String {
     // Lista comprida abre no fim, com letra grande: aviso lá em cima ninguém vê, e parece que o robô só repetiu a lista.
     val avisoEmbaixo = avisos.isNotEmpty() && fala.opcoes.size > LISTA_COMPRIDA
-    if (avisos.isNotEmpty() && !avisoEmbaixo) { addAll(avisos); add("") }
-    fala.topo?.let { add(it); add("") }
-    if (fala.montando.isNotEmpty()) { add("*${fala.montando.first()}*"); addAll(fala.montando.drop(1)); add("") }
-    fala.titulo?.let { add("*$it*") }
-    fala.lembrete?.let { add(it); add("") }
-    addAll(fala.corpo)
     // "1 300 ml" e "1 1 bola" se leem como um número só: ali a lista vira "1) 300 ml".
     val marca = if (fala.opcoes.any { it.texto.firstOrNull()?.isDigit() == true }) ")" else ""
-    var grupo: String? = null
-    fala.opcoes.forEachIndexed { i, opcao ->
-        if (opcao.grupo != grupo) opcao.grupo?.let { add("_${limpo(it)}_") }
-        grupo = opcao.grupo
-        add("${i + 1}$marca ${opcao.texto}")
+    val navega = fala.opcoes.takeLastWhile { it.navega }.size
+    fun opcoes(quais: IntRange) = buildList {
+        var grupo: String? = null
+        for (i in quais) {
+            val opcao = fala.opcoes[i]
+            if (opcao.grupo != grupo) opcao.grupo?.let { g -> Estilo.detalhe(g)?.let { add(it) } }
+            grupo = opcao.grupo
+            add(Estilo.opcao(i + 1, opcao.texto, opcao.emoji, marca))
+        }
     }
-    if (avisoEmbaixo) { add(""); addAll(avisos) }
-    if (fala.extra.isNotEmpty()) { add(""); addAll(fala.extra) }
-    if (fala.rodape) add("0$marca Menu principal")
-}.joinToString("\n")
+    val fim = opcoes(fala.opcoes.size - navega until fala.opcoes.size) + if (fala.rodape) listOf(Estilo.menuPrincipal(marca)) else emptyList()
+    val montando = fala.montando.firstOrNull()?.let { listOf(Estilo.titulo(it, fala.emoji)) + fala.montando.drop(1) }.orEmpty()
+    // Um emoji só: com "Montando" em cima, ele fica lá.
+    val titulo = fala.titulo?.let { Estilo.titulo(it, fala.emoji.takeIf { montando.isEmpty() }) }
+    return listOf(
+        listOfNotNull(fala.saudacao), if (avisoEmbaixo) emptyList() else avisos, listOfNotNull(fala.topo), montando, listOfNotNull(titulo), listOfNotNull(fala.lembrete),
+        fala.corpo, opcoes(0 until fala.opcoes.size - navega), if (avisoEmbaixo) avisos else emptyList(), fala.extra, fim,
+    ).map { bloco -> bloco.dropWhile { it.isEmpty() }.dropLastWhile { it.isEmpty() } }.filter { it.isNotEmpty() }.joinToString("\n\n") { it.joinToString("\n") }
+}
 
 /** Frases que vêm no topo da mensagem. Nenhuma culpa o cliente. */
 internal object Avisos {
@@ -239,10 +255,10 @@ internal fun tetoDasLinhas(resto: Fala): Int =
     minOf(TETO_LINHAS, MAX_MENSAGEM - FOLGA_DO_RESUMO - montarTexto(resto.copy(lembrete = null), emptyList()).length).coerceAtLeast(MAX_LINHAS * MIN_DETALHE)
 
 /** Procura por busca binária o maior tamanho de detalhe que cabe em [teto], sem degrau brusco; `null` = nem o mínimo cabe. */
-private fun maiorDetalheQueCabe(max: Int, teto: Int = TETO_LINHAS, montar: (Int) -> List<String>): List<String>? {
+private fun maiorDetalheQueCabe(max: Int, teto: Int = TETO_LINHAS, montar: (Int) -> List<LinhaDita>): List<LinhaDita>? {
     if (max <= 0) return null
     val min = minOf(MIN_DETALHE, max)
-    fun cabe(n: Int) = montar(n).sumOf { it.length + 1 } <= teto
+    fun cabe(n: Int) = montar(n).sumOf { it.ocupa } <= teto
     if (!cabe(min)) return null
     if (cabe(max)) return montar(max)
     var lo = min
@@ -254,9 +270,25 @@ private fun maiorDetalheQueCabe(max: Int, teto: Int = TETO_LINHAS, montar: (Int)
     return montar(lo)
 }
 
-private fun linhaInteira(l: LinhaDoCarrinho): String {
+/** O que o cliente pediu e o detalhe, ainda sem enfeite: "2x Marmita M" e "frango grelhado, arroz". */
+internal data class LinhaDita(val nome: String, val detalhe: String = "") {
+    val simples: String get() = if (detalhe.isEmpty()) nome else "$nome: $detalhe"
+    /** Com os sinais do negrito e do itálico, e a quebra da linha. */
+    val ocupa: Int get() = simples.length + if (detalhe.isEmpty()) 3 else 4
+}
+
+/** Até este tanto de linhas com detalhe, cada uma ganha a linha de baixo, em itálico. Com mais, a tela cresceria demais, e o WhatsApp esconde o fim. */
+internal const val DETALHE_EMBAIXO = 2
+
+/** O nome em negrito, e o detalhe em itálico embaixo. No pedido grande ele continua do lado. */
+internal fun escritas(linhas: List<LinhaDita>, embaixo: Boolean = linhas.count { it.detalhe.isNotEmpty() } <= DETALHE_EMBAIXO): List<String> = linhas.flatMap { l ->
+    val nome = "*${l.nome}*"
+    if (l.detalhe.isEmpty()) listOf(nome) else if (embaixo) listOfNotNull(nome, Estilo.detalhe(maiuscula(l.detalhe))) else listOf("$nome: ${l.detalhe}")
+}
+
+private fun linhaInteira(l: LinhaDoCarrinho): LinhaDita {
     val p = partes(l).joinToString(", ")
-    return if (p.isEmpty()) nomeNoResumo(l) else "${l.quantidade}x ${limpo(l.retrato.nomeEscrito)}: $p"
+    return if (p.isEmpty()) LinhaDita(nomeNoResumo(l)) else LinhaDita("${l.quantidade}x ${limpo(l.retrato.nomeEscrito)}", p)
 }
 
 private const val LINHAS_DO_REPETIDO = 6
@@ -266,9 +298,9 @@ private const val LINHA_DO_REPETIDO = 120
 internal fun linhasDoRepetido(linhas: List<LinhaDoCarrinho>): List<String> {
     val cabem = if (linhas.size > LINHAS_DO_REPETIDO) LINHAS_DO_REPETIDO - 1 else linhas.size
     val ditas = linhas.take(cabem).map { l ->
-        linhaInteira(l).takeIf { it.length <= LINHA_DO_REPETIDO }
-            ?: nomeNoResumo(l, 70).let { nome -> "$nome: ${cortado(partes(l, semPrimeiro = true).joinToString(", "), LINHA_DO_REPETIDO - nome.length - 2)}" }
-    }
+        linhaInteira(l).takeIf { it.simples.length <= LINHA_DO_REPETIDO }
+            ?: nomeNoResumo(l, 70).let { nome -> LinhaDita(nome, cortado(partes(l, semPrimeiro = true).joinToString(", "), LINHA_DO_REPETIDO - nome.length - 2)) }
+    }.let { escritas(it, embaixo = false) }
     return if (cabem == linhas.size) ditas else ditas + "e mais ${linhas.size - cabem} itens, que aparecem no resumo."
 }
 
@@ -276,28 +308,32 @@ internal fun linhasDoRepetido(linhas: List<LinhaDoCarrinho>): List<String> {
  * As linhas do resumo: "1x Marmita M: frango grelhado, arroz, feijão". Pedido enorme perde detalhe, nunca linha: a mensagem inteira
  * precisa caber no WhatsApp, e quando precisa cortar o "SEM ..." vem primeiro para não sumir.
  */
-internal fun linhasDoResumo(linhas: List<LinhaDoCarrinho>, teto: Int = TETO_LINHAS): List<String> {
+internal fun linhasDoResumo(linhas: List<LinhaDoCarrinho>, teto: Int = TETO_LINHAS): List<LinhaDita> {
     // Só os nomes já têm de caber: trinta nomes de 90 letras passam do que sobra ao lado de observação e endereço compridos.
-    val maxNome = minOf(90, teto / linhas.size.coerceAtLeast(1) - 1)
+    val maxNome = minOf(90, teto / linhas.size.coerceAtLeast(1) - 3)
     val inteiras = linhas.map(::linhaInteira)
-    if (inteiras.sumOf { it.length + 1 } <= teto) return inteiras
+    if (inteiras.sumOf { it.ocupa } <= teto) return inteiras
     val preparadas = linhas.map { l -> nomeNoResumo(l, maxNome) to partes(l, semPrimeiro = true).joinToString(", ") }
     val max = preparadas.maxOfOrNull { it.second.length } ?: 0
     return maiorDetalheQueCabe(max, teto) { detalhe ->
-        preparadas.map { (nome, p) -> if (p.isEmpty()) nome else "$nome: ${cortado(p, detalhe)}" }
-    } ?: preparadas.map { it.first }
+        preparadas.map { (nome, p) -> LinhaDita(nome, if (p.isEmpty()) "" else cortado(p, detalhe)) }
+    } ?: preparadas.map { LinhaDita(it.first) }
 }
 
 private fun nomeNoResumo(l: LinhaDoCarrinho, max: Int = 90): String = "${l.quantidade}x ".let { it + nomeCortado(l.retrato, max - it.length) }
 
 /** Carrinho grande sem destaque: mantém um detalhe curto (com o "SEM ..." primeiro) enquanto couber; só tira o detalhe se não couber. */
-internal fun linhasDoCarrinho(linhas: List<LinhaDoCarrinho>): List<String> {
+internal fun linhasDoCarrinho(linhas: List<LinhaDoCarrinho>): List<LinhaDita> {
     val preparadas = linhas.map { l -> tituloCortado(l, 110) to partes(l, semPrimeiro = true).joinToString(", ") }
     val max = minOf(160, preparadas.maxOfOrNull { it.second.length } ?: 0)
     return maiorDetalheQueCabe(max) { detalhe ->
-        preparadas.map { (titulo, p) -> if (p.isEmpty()) titulo else "$titulo: ${cortado(p, detalhe)}" }
-    } ?: preparadas.map { it.first }
+        preparadas.map { (titulo, p) -> LinhaDita(titulo, if (p.isEmpty()) "" else cortado(p, detalhe)) }
+    } ?: preparadas.map { LinhaDita(it.first) }
 }
+
+/** No carrinho: "*1x Marmita M* · R$ 22,00", e o [detalhe] em itálico embaixo. */
+internal fun noCarrinho(l: LinhaDoCarrinho, detalhe: String?): List<String> =
+    listOfNotNull("*${l.quantidade}x ${limpo(l.retrato.nomeEscrito)}* · ${reais(l.totalCents)}", detalhe?.let(Estilo::detalhe))
 
 /** Para as telas que mostram muitas linhas: a mensagem inteira precisa caber no WhatsApp. Ao cortar, o "SEM ..." vem primeiro. */
 internal fun detalheCurto(l: LinhaDoCarrinho): String? = detalheDaLinha(l)?.let { inteiro ->

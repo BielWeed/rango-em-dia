@@ -9,6 +9,7 @@ import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.OrderRules
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.temParteNoPix
+import com.barberflow.app.cardapio.Estilo
 import com.barberflow.app.cardapio.MAX_TEXTO
 import com.barberflow.app.cardapio.cabeNoRecado
 import com.barberflow.app.cardapio.Parte
@@ -517,10 +518,12 @@ class OrderConversationCoordinator(
         // "Ainda não foi enviado, mande 1 de novo" só vai com o resumo: em outra tela o 1 é outra coisa.
         val levaOResumo = outcome.menuRebuilt && fechaOPedido(outcome.state)
         val aindaVale = if (levaOResumo) avisoPreso else avisoPreso?.lines()?.filter { it != TextosDaCasa.AINDA_NAO_ENVIADO }?.joinToString("\n")?.ifBlank { null }
-        val leva = aindaVale?.takeIf { !soAChave && outcome.step != OrderStep.HANDOFF && !outcome.apagou && it !in outcome.reply.orEmpty() }
+        val leva = aindaVale?.takeIf { !soAChave && outcome.step != OrderStep.HANDOFF && !outcome.apagou && Estilo.semEnfeite(it) !in Estilo.semEnfeite(outcome.reply.orEmpty()) }
         // "Cadê?" e logo "manda a chave": ela toma o lugar da situação que não saiu, mas o "se já fez o Pix, responda aqui" é dinheiro dele e vai junto.
         val pixPreso = pendingPrompt?.body?.takeIf { chaveDoAberto && outcome.step != OrderStep.HANDOFF && !outcome.apagou }?.let(TextosDaCasa::pixADevolverEm)
         val reply = outcome.reply?.takeIf { it.isNotBlank() }?.let { r -> leva?.let { TextosDaCasa.semNoticiaRepetida(it, r) }?.let { "$it\n\n$r" } ?: r }?.let { r -> pixPreso?.takeIf { it !in r }?.let { TextosDaCasa.semNoticiaRepetida(it, r) }?.let { "$it\n\n$r" } ?: r }
+            // O que foi colado em cima pode ser sério, e a tela de baixo já vinha com emoji.
+            ?.let { if (restaurante && !ficaOMenu) Estilo.naSaida(it, withEmojis) else it }
         val outboxId = reply?.let { text ->
             val id = "$REPLY_ID_PREFIX${turn.eventId}"
             val deduplicationKey = when {

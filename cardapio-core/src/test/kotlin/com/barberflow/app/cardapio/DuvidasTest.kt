@@ -13,14 +13,14 @@ class DuvidasTest {
     private val loja = Fechando(marmita()).loja
 
     @Test fun comoPaga() {
-        for (d in listOf("aceita cartao?", "tem pix?", "quais as formas de pagamento", "tem troco pra 100?")) assertEquals(d, "Aceitamos Pix, cartão e dinheiro.", respostaDaCasa(d, loja))
-        assertEquals("Aceitamos Pix.", respostaDaCasa("aceita cartao?", loja.copy(pagamentos = setOf(Pagamento.PIX))))
+        for (d in listOf("aceita cartao?", "tem pix?", "quais as formas de pagamento", "tem troco pra 100?")) assertEquals(d, "💳 Aceitamos Pix, cartão e dinheiro.", respostaDaCasa(d, loja))
+        assertEquals("💳 Aceitamos Pix.", respostaDaCasa("aceita cartao?", loja.copy(pagamentos = setOf(Pagamento.PIX))))
         assertNull(respostaDaCasa("aceita cartao?", loja.copy(pagamentos = emptySet())))
     }
 
     private val vale = "Sobre vale-refeição, mande *falar com a casa*."
 
-    /** O cadastro não diz se a casa aceita vale: "Aceitamos cartão" para quem perguntou do Alelo é um sim que ninguém deu. */
+    /** O cadastro não diz se a casa aceita vale: "💳 Aceitamos cartão" para quem perguntou do Alelo é um sim que ninguém deu. */
     @Test fun valeRefeicaoNuncaRecebeAceitamos() {
         for (d in listOf(
             "aceita cartao alelo?", "passa cartao refeicao?", "posso pagar no vr?", "aceita vr?", "aceita va?", "aceita vale refeicao?", "aceita vale-refeicao?",
@@ -48,7 +48,7 @@ class DuvidasTest {
             "quero um suco de caju e pagar no cartao", "pagar no pix vale a pena?", "no cartao vale o mesmo preco?", "pode pagar, va com calma", "qual o valor?", "vale", "ticket", "pago quando o ben chegar",
             "aceita cartao?", "tem pix?", "va la", "rua vale do sol, 10", "aceito um caju", "passa um caju", "pago no pix, caju mesmo", "vou no pix vale?", "pago no dinheiro vale?", "dinheiro vale", "aceita pix vale o mesmo preco?",
         )) assertFalse(d, vale in respostaDaCasa(d, loja).orEmpty())
-        for (d in listOf("aceita cartao?", "suco de caju, aceita cartao?", "tem suco de caju? aceita cartao?", "pagar no pix vale a pena?", "o ben vai pagar no pix")) assertEquals(d, "Aceitamos Pix, cartão e dinheiro.", respostaDaCasa(d, loja))
+        for (d in listOf("aceita cartao?", "suco de caju, aceita cartao?", "tem suco de caju? aceita cartao?", "pagar no pix vale a pena?", "o ben vai pagar no pix")) assertEquals(d, "💳 Aceitamos Pix, cartão e dinheiro.", respostaDaCasa(d, loja))
     }
 
     /** Só a frase que é a compra inteira. Uma palavra a mais pode ser a queixa de quem foi recusado. */
@@ -81,7 +81,7 @@ class DuvidasTest {
 
     private val depois = "Sobre pagar depois, mande *falar com a casa*."
 
-    /** Fiado e conta da firma: "Aceitamos dinheiro" e "o pedido é para hoje" respondem outra coisa. */
+    /** Fiado e conta da firma: "💳 Aceitamos dinheiro" e "o pedido é para hoje" respondem outra coisa. */
     @Test fun pagarDepoisQuemSabeEACasa() {
         for (d in listOf(
             "vende fiado?", "faz fiado?", "bota na conta", "poe na conta da firma", "marca ai na minha conta", "anota na conta pra mim", "pode por na conta?", "e na conta da empresa", "posso pagar no fim do mes?",
@@ -101,7 +101,7 @@ class DuvidasTest {
             "ja paguei", "vou pagar no pix", "poe mais uma coca na conta", "fecha a conta", "quanto deu a conta?", "voces entregam ate o fim do mes?", "entregam no fim de semana?", "quanto voces pagam de salario?", "segunda sem cebola", "pagar a segunda marmita", "pagar a segunda marmita no pix", "pago no pix, chega depois de que horas?", "marca o endereco",
             "e depois?", "sexta voces abrem?", "metade no pix e metade em dinheiro", "depois de pagar quanto demora?",
         )) assertFalse(d, falaDePagarDepois(d))
-        assertEquals("Aceitamos Pix, cartão e dinheiro.", respostaDaCasa("posso pagar no cartao?", loja)); assertTrue(falaDeOutraHora("quero pra amanha e pago sexta", loja))
+        assertEquals("💳 Aceitamos Pix, cartão e dinheiro.", respostaDaCasa("posso pagar no cartao?", loja)); assertTrue(falaDeOutraHora("quero pra amanha e pago sexta", loja))
     }
 
     /** Com o pedido na casa, quem responde sobre vale é ela, como antes. */
@@ -112,19 +112,19 @@ class DuvidasTest {
 
     @Test fun ondeEntregaEPorQuanto() {
         val so = loja.copy(bairros = loja.bairros.take(2))
-        assertEquals("Entregamos em Centro (R$ 5,00) e Jardim América (R$ 6,00). Leva de 40 a 60 min.", respostaDaCasa("qual a taxa de entrega?", so))
-        assertEquals("Entregamos em Jardim América (R$ 6,00). Leva de 40 a 60 min.", respostaDaCasa("entrega no jardim america?", so))
+        assertEquals("🛵 Entregamos em Centro (R$ 5,00) e Jardim América (R$ 6,00). Leva de 40 a 60 min.", respostaDaCasa("qual a taxa de entrega?", so))
+        assertEquals("🛵 Entregamos em Jardim América (R$ 6,00). Leva de 40 a 60 min.", respostaDaCasa("entrega no jardim america?", so))
         val cidade = so.copy(bairros = so.bairros + Bairro(OUTRO_BAIRRO, "Outro bairro", 900), minimoCents = 2000)
-        assertEquals("Entregamos em Centro (R$ 5,00), Jardim América (R$ 6,00) e outros bairros, com taxa de R$ 9,00. Leva de 40 a 60 min. Pedido mínimo para entrega: R$ 20,00.", respostaDaCasa("voces entregam?", cidade))
-        assertEquals("Entregamos na cidade toda, sem taxa. Leva de 40 a 60 min.", respostaDaCasa("tem frete?", so.copy(bairros = listOf(Bairro(OUTRO_BAIRRO, "Outro bairro", 0)))))
+        assertEquals("🛵 Entregamos em Centro (R$ 5,00), Jardim América (R$ 6,00) e outros bairros, com taxa de R$ 9,00. Leva de 40 a 60 min. Pedido mínimo para entrega: R$ 20,00.", respostaDaCasa("voces entregam?", cidade))
+        assertEquals("🛵 Entregamos na cidade toda, sem taxa. Leva de 40 a 60 min.", respostaDaCasa("tem frete?", so.copy(bairros = listOf(Bairro(OUTRO_BAIRRO, "Outro bairro", 0)))))
         val muitos = so.copy(bairros = (1..9).map { Bairro("b$it", "Vila $it", 100L * it) })
-        assertEquals("Entregamos em 9 bairros, com taxa de R$ 1,00 a R$ 9,00. Você escolhe o seu ao fechar o pedido. Leva de 40 a 60 min.", respostaDaCasa("entrega em quais bairros", muitos))
+        assertEquals("🛵 Entregamos em 9 bairros, com taxa de R$ 1,00 a R$ 9,00. Você escolhe o seu ao fechar o pedido. Leva de 40 a 60 min.", respostaDaCasa("entrega em quais bairros", muitos))
         assertEquals("Não fazemos entrega. Dá para retirar na casa.", respostaDaCasa("faz entrega?", so.copy(entrega = null)))
         assertNull("casa sem bairro cadastrado", respostaDaCasa("faz entrega?", so.copy(bairros = emptyList())))
     }
 
     @Test fun ondeFicaEAteQueHoras() {
-        assertEquals("Ficamos em Rua do Mercado, 10. Para retirar, fica pronto em 20 a 30 min.", respostaDaCasa("onde fica?", loja))
+        assertEquals("🏠 Ficamos em Rua do Mercado, 10. Para retirar, fica pronto em 20 a 30 min.", respostaDaCasa("onde fica?", loja))
         assertNull(respostaDaCasa("onde fica?", loja.copy(enderecoDaCasa = "", retirada = null)))
         assertTrue(respostaDaCasa("ate que horas voces atendem?", loja)!!.contains(": agora, até as "))
     }
@@ -135,7 +135,7 @@ class DuvidasTest {
         // Sem escolha feita, o prazo da retirada vem na linha de baixo.
         assertTrue(entrega, entrega.lines().first().endsWith(" Hoje a entrega começa às 11h."))
         assertEquals("Para retirar, hoje fica pronto a partir das 11h.", entrega.lines().last())
-        assertEquals("Ficamos em Rua do Mercado, 10. Para retirar, hoje fica pronto a partir das 11h.", respostaDaCasa("onde fica?", cedo))
+        assertEquals("🏠 Ficamos em Rua do Mercado, 10. Para retirar, hoje fica pronto a partir das 11h.", respostaDaCasa("onde fica?", cedo))
     }
 
     @Test fun emPausaNaoDizQueEstaAberta() {
@@ -175,7 +175,7 @@ class DuvidasTest {
         for (d in listOf("quero fazer outro pedido", "quero outro pedido", "fazer um novo pedido sem cebola", "quero pedir uma marmita sem salada", "boa noite, gostaria de pedir", "queria pedir", "posso pedir?", "queria outro pedido sem cebola", "quero pedir para amanha uma marmita sem salada")) assertEquals(d, EmPalavras.PEDIR, menuEmPalavras(d, loja, temPedido = true))
         for (d in listOf("posso retirar o pedido?", "posso retirar a marmita ai?", "posso retirar a partir das 19h?", "posso retirar a noite?", "posso retirar a quentinha ai?", "tem troco pra 100?", "posso pagar no cartao?", "aceita cartao")) assertTrue(d, menuEmPalavras(d, loja, temPedido = true) != EmPalavras.RECADO)
         assertNull("tirar a cebola não é perguntar onde fica", respostaDaCasa("pode retirar a cebola?", loja))
-        for (d in listOf("posso retirar o pedido?", "posso retirar a partir das 19h?", "posso retirar a noite?", "posso retirar a quentinha ai?")) assertTrue(d, respostaDaCasa(d, loja)!!.startsWith("Ficamos em "))
+        for (d in listOf("posso retirar o pedido?", "posso retirar a partir das 19h?", "posso retirar a noite?", "posso retirar a quentinha ai?")) assertTrue(d, respostaDaCasa(d, loja)!!.startsWith("🏠 Ficamos em "))
         assertTrue(pedeParaMandar("manda talher por favor", loja)); for (d in listOf("manda uma marmita", "manda o cardapio", "gostaria de pedir", "tem refrigerante?")) assertFalse(d, pedeParaMandar(d, loja))
     }
 
@@ -195,7 +195,7 @@ class DuvidasTest {
 
     @Test fun bairroMaisCompridoVence() {
         val dois = loja.copy(bairros = listOf(Bairro("a", "São José", 500), Bairro("b", "São José Operário", 900)))
-        assertTrue(respostaDaCasa("entrega no sao jose operario?", dois)!!.startsWith("Entregamos em São José Operário (R$ 9,00)."))
+        assertTrue(respostaDaCasa("entrega no sao jose operario?", dois)!!.startsWith("🛵 Entregamos em São José Operário (R$ 9,00)."))
         // Dois bairros já gravados com o mesmo nome não se anulam: só nome mais comprido descarta o mais curto.
         val repetidos = loja.copy(bairros = listOf(Bairro("a", "Centro", 500), Bairro("b", "centro", 700), Bairro("c", "Jardim América", 600)))
         val resposta = respostaDaCasa("entrega no centro?", repetidos)!!
@@ -266,12 +266,12 @@ class DuvidasTest {
         for (semReceber in listOf(fechada, pausada)) {
             assertFalse(semReceber.recebendo)
             val taxa = respostaDaCasa("entrega no centro?", semReceber)!!
-            assertEquals("Entregamos em Centro (R$ 5,00).", taxa)
+            assertEquals("🛵 Entregamos em Centro (R$ 5,00).", taxa)
             assertFalse(taxa, "Leva de" in taxa || "min." in taxa)
             val minimo = respostaDaCasa("entrega no centro?", semReceber.copy(minimoCents = 2000))!!
-            assertEquals("Entregamos em Centro (R$ 5,00). Pedido mínimo para entrega: R$ 20,00.", minimo)
+            assertEquals("🛵 Entregamos em Centro (R$ 5,00). Pedido mínimo para entrega: R$ 20,00.", minimo)
             val local = respostaDaCasa("onde fica?", semReceber)!!
-            assertEquals("Ficamos em Rua do Mercado, 10. Dá para retirar na casa.", local)
+            assertEquals("🏠 Ficamos em Rua do Mercado, 10. Dá para retirar na casa.", local)
             assertFalse(local, "min." in local || "fica pronto" in local)
         }
         // Contraexemplo: com a casa recebendo, o prazo continua saindo normalmente.
@@ -328,13 +328,13 @@ class DuvidasTest {
             return LojaNoTurno(casa = casaNoTurno(cardapioMadrugada(comItem), listaTurnos, CasaAgora(), agora, SP), agora = agora)
         }
         val as20h = lojaEm("2026-12-31T20:00:00", comItem = true)
-        assertEquals("Madrugada: amanhã a partir das 0h30.", horarioDaCasa(as20h))
-        assertEquals("Madrugada: amanhã a partir das 0h30.", respostaDaCasa("que horas abre?", as20h))
+        assertEquals("🕐 Madrugada: amanhã a partir das 0h30.", horarioDaCasa(as20h))
+        assertEquals("🕐 Madrugada: amanhã a partir das 0h30.", respostaDaCasa("que horas abre?", as20h))
         assertEquals(listOf("Madrugada: amanhã a partir das 0h30"), Listas(as20h.casa).aindaHoje())
         assertNull("cardápio sem item à venda não é prometido", horarioDaCasa(lojaEm("2026-12-31T20:00:00", comItem = false)))
         // Contraexemplos: depois da meia-noite (00h10 de 01/01) já é "hoje"; turno no mesmo dia às 18h também é "hoje".
-        assertEquals("Madrugada: hoje a partir das 0h30.", horarioDaCasa(lojaEm("2027-01-01T00:10:00")))
-        assertEquals("Madrugada: hoje a partir das 18h.", horarioDaCasa(lojaEm("2026-12-31T15:00:00", listaTurnos = listOf(Turno("noite-4", "mad", 4, 1_080, 1_080, 1_380)))))
+        assertEquals("🕐 Madrugada: hoje a partir das 0h30.", horarioDaCasa(lojaEm("2027-01-01T00:10:00")))
+        assertEquals("🕐 Madrugada: hoje a partir das 18h.", horarioDaCasa(lojaEm("2026-12-31T15:00:00", listaTurnos = listOf(Turno("noite-4", "mad", 4, 1_080, 1_080, 1_380)))))
     }
 
     /** Pergunta de funcionamento sobre outro dia nunca responde sim nem não; antecipa hoje se aberta ou se ainda abre hoje. */
@@ -365,17 +365,17 @@ class DuvidasTest {
         for (p in perguntas) {
             assertFalse("não deve cair em OUTRA_HORA: $p", falaDeOutraHora(p))
             val rAberta = respostaDaCasa(p, aberta)!!
-            assertEquals(p, "Marmitas: agora, até as 14h.\n${TextosDaCasa.OUTRO_DIA}", rAberta)
+            assertEquals(p, "🕐 Marmitas: agora, até as 14h.\n${TextosDaCasa.OUTRO_DIA}", rAberta)
             assertFalse(p, simOuNao.containsMatchIn(rAberta))
-            assertEquals(p, "Marmitas: hoje a partir das 18h.\n${TextosDaCasa.OUTRO_DIA}", respostaDaCasa(p, abreHoje))
+            assertEquals(p, "🕐 Marmitas: hoje a partir das 18h.\n${TextosDaCasa.OUTRO_DIA}", respostaDaCasa(p, abreHoje))
             val rFechada = respostaDaCasa(p, fechada)!!
             assertEquals(p, TextosDaCasa.OUTRO_DIA, rFechada)
             assertFalse(p, simOuNao.containsMatchIn(rFechada))
             assertEquals("pausada não promete hoje: $p", TextosDaCasa.OUTRO_DIA, respostaDaCasa(p, pausada))
         }
         // Contraexemplos: pergunta sem outro dia fica igual; pedido pra outro dia segue em OUTRA_HORA.
-        assertEquals("Marmitas: agora, até as 14h.", respostaDaCasa("que horas abre?", aberta))
-        assertEquals("Marmitas: agora, até as 14h.", respostaDaCasa("bom dia, que horas abre?", aberta))
+        assertEquals("🕐 Marmitas: agora, até as 14h.", respostaDaCasa("que horas abre?", aberta))
+        assertEquals("🕐 Marmitas: agora, até as 14h.", respostaDaCasa("bom dia, que horas abre?", aberta))
         assertNull(respostaDaCasa("que horas abre?", fechada))
         for (outraHora in listOf("quero pra amanha", "encomendar pra ceia")) {
             assertNull(outraHora, respostaDaCasa(outraHora, aberta))
@@ -384,8 +384,8 @@ class DuvidasTest {
         // Dia da semana no nome de um item do cardápio não conta; o mesmo dia fora do nome do item continua contando.
         val comFeijoadaDeDomingo = c.copy(itens = c.itens + Item("feijoada-dom", "cat", "Feijoada de domingo", precoCents = 2_800))
         val lojaDomingo = lojaEm("2026-12-24T12:00:00", turnoAlmoco, cardapio = comFeijoadaDeDomingo)
-        assertEquals("Marmitas: agora, até as 14h.", respostaDaCasa("que horas abre? quero feijoada de domingo", lojaDomingo))
-        assertEquals("Marmitas: agora, até as 14h.\n${TextosDaCasa.OUTRO_DIA}", respostaDaCasa("funciona domingo?", lojaDomingo))
+        assertEquals("🕐 Marmitas: agora, até as 14h.", respostaDaCasa("que horas abre? quero feijoada de domingo", lojaDomingo))
+        assertEquals("🕐 Marmitas: agora, até as 14h.\n${TextosDaCasa.OUTRO_DIA}", respostaDaCasa("funciona domingo?", lojaDomingo))
     }
 
     /** Pedido inteiro numa mensagem não vira dúvida só por citar "pix"; perguntas e recados seguem iguais. */
@@ -452,17 +452,17 @@ class DuvidasTest {
     @Test fun casaSemRetiradaDizQueNaoTem() {
         val so = loja.copy(retirada = null)
         for (d in listOf("posso retirar ai?", "da pra buscar?", "tem retirada?")) assertEquals(d, "Não temos retirada, só entrega.", respostaDaCasa(d, so))
-        assertEquals("Não temos retirada, só entrega. Ficamos em Rua do Mercado, 10.", respostaDaCasa("onde posso retirar?", so))
-        assertEquals("Ficamos em Rua do Mercado, 10.", respostaDaCasa("onde fica?", so))
+        assertEquals("Não temos retirada, só entrega.\n🏠 Ficamos em Rua do Mercado, 10.", respostaDaCasa("onde posso retirar?", so))
+        assertEquals("🏠 Ficamos em Rua do Mercado, 10.", respostaDaCasa("onde fica?", so))
         // Sem entrega também, não se promete "só entrega".
-        assertEquals("Ficamos em Rua do Mercado, 10.", respostaDaCasa("posso retirar ai?", so.copy(entrega = null)))
-        assertEquals("Ficamos em Rua do Mercado, 10.", respostaDaCasa("posso retirar ai?", so.copy(bairros = emptyList())))
+        assertEquals("🏠 Ficamos em Rua do Mercado, 10.", respostaDaCasa("posso retirar ai?", so.copy(entrega = null)))
+        assertEquals("🏠 Ficamos em Rua do Mercado, 10.", respostaDaCasa("posso retirar ai?", so.copy(bairros = emptyList())))
     }
 
     @Test fun quantoTempoPraFicarPronto() {
         val q = "quanto tempo pra ficar pronto?"
         val dois = loja.copy(bairros = loja.bairros.take(2))
-        val daEntrega = "Entregamos em Centro (R$ 5,00) e Jardim América (R$ 6,00). Leva de 40 a 60 min."
+        val daEntrega = "🛵 Entregamos em Centro (R$ 5,00) e Jardim América (R$ 6,00). Leva de 40 a 60 min."
         val daRetirada = "Para retirar, fica pronto em 20 a 30 min."
         for (soBusca in listOf(dois.copy(entrega = null), dois.copy(bairros = emptyList()))) assertEquals(daRetirada, respostaDaCasa(q, soBusca))
         assertEquals("Não fazemos entrega. Dá para retirar na casa.", respostaDaCasa("voces entregam?", dois.copy(entrega = null)))
@@ -712,7 +712,7 @@ class DuvidasTest {
             assertNull(d, menuEmPalavras(d, loja))
         }
         val pix = respostaDaCasa("tem desconto no pix?", loja)!!
-        assertTrue(pix, pix.startsWith("Aceitamos ") && pix.endsWith("\n$linha"))
+        assertTrue(pix, pix.startsWith("💳 Aceitamos ") && pix.endsWith("\n$linha"))
         for (d in listOf("quero uma marmita", "tem combo?", "quero sem cebola", "o preco e o mesmo")) assertFalse(d, linha in respostaDaCasa(d, loja).orEmpty())
         // Com pedido junto, a linha acompanha o cardápio em vez de tomar o lugar dele.
         for (d in listOf(
@@ -743,7 +743,16 @@ class DuvidasTest {
     /** Embalagem aberta é queixa, e não pergunta de horário: na espera, a casa precisa saber. */
     @Test fun embalagemAbertaNaoPerguntaOHorario() {
         val loja = Fechando(marmita()).loja
-        for (d in listOf("a embalagem tava aberta", "me liga, a embalagem tava aberta", "a marmita veio aberta", "a sacola chegou toda aberta", "as tampas estavam abertas")) { assertFalse(d, perguntaDeHorario(d, loja)); assertNull(d, respostaDaCasa(d, loja)) }
-        for (d in listOf("voces estao abertos?", "a loja ta aberta", "ta aberto?", "tem marmita, ta aberto ai?")) assertTrue(d, perguntaDeHorario(d, loja))
+        for (d in listOf("a embalagem tava aberta", "me liga, a embalagem tava aberta", "a marmita veio aberta", "a sacola chegou toda aberta", "as tampas estavam abertas", "o pote de feijao chegou aberto", "a tampa do molho veio aberta",
+            "o copo de suco chegou aberto", "a caixa da pizza tava aberta", "a garrafa chegou aberta", "o refri veio aberto", "a sacola tava rasgada e aberta", "a marmita ta toda aberta", "a embalagem ta aberta")) { assertFalse(d, perguntaDeHorario(d, loja)); assertNull(d, respostaDaCasa(d, loja)) }
+        for (d in listOf("voces estao abertos?", "a loja ta aberta", "ta aberto?", "tem marmita, ta aberto ai?", "marmitex ta aberto?", "a loja da marmita ta aberta?", "a quentinha ta aberta hoje?", "a casa da marmita esta aberta?", "marmitex esta aberto", "a loja da marmita tava aberta ontem?")) assertTrue(d, perguntaDeHorario(d, loja))
+    }
+
+    @Test fun socorroEPedidoDeGente() {
+        for (d in listOf("socorro", "socorro!!!", "socorroooo", "socorro moca", "gente socorro", "me acode", "me acode aqui", "ajuda urgente", "socorro minha mae caiu", "socorro, alguem", "me socorre", "socorro, ta pegando fogo")) assertTrue(d, pedeGente(d))
+        for (d in listOf(
+            "socorro que delicia", "socorro que fome", "socorro kkkkk", "socorro quero comer tudo isso", "socorro amei a marmita", "gente socorro que coisa boa", "to morrendo de fome socorro", "rua nossa senhora do socorro",
+            "bairro do socorro", "sou a socorro", "aqui e a maria do socorro", "fica perto do pronto socorro", "socorro essa farofa e perfeita", "socorro manda uma marmita",
+        )) assertFalse(d, pedeGente(d))
     }
 }

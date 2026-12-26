@@ -20,6 +20,7 @@ import com.barberflow.app.adega.domain.StoreStatus
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
+import com.barberflow.app.cardapio.pedeSocorro
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.entende
@@ -27,6 +28,7 @@ import com.barberflow.app.cardapio.mexeNoPedido
 import com.barberflow.app.cardapio.ordemNoEndereco
 import com.barberflow.app.cardapio.passouMal
 import com.barberflow.app.cardapio.passouMalNaEspera
+import com.barberflow.app.cardapio.Estilo
 import com.barberflow.app.cardapio.respostaDaCasa
 
 /** Sessão de conversa persistida por conversa para retomar o estado entre turnos. */
@@ -267,7 +269,7 @@ class OrderTurnRunner(
             replyDecision.next
         }
 
-        val formattedReply = finalReply?.let { OrderReplyFormatter(withEmojis).format(it) }
+        val formattedReply = finalReply?.let { OrderReplyFormatter(withEmojis).format(it) }?.let { if (ctx.loja == null) it else Estilo.naSaida(it, withEmojis) }
         return OrderTurnOutcome(
             step = finalState.step,
             reply = formattedReply,
@@ -379,6 +381,8 @@ class OrderTurnRunner(
         val entregue = clientId != null && orders.lastOrderForClient(clientId)?.let { entregueHaPouco(it.order, now) } == true
         // Sem o cardápio a conta é mais larga: só serve para não carregar a casa a cada "ok".
         val largo = assuntosGraves(dito, entregue = entregue)
+        // Uma palavra só não passa por recado, e quem grita não pode ficar esperando calado.
+        if (esperando && largo.isEmpty() && pedeSocorro(dito)) return listOf(AssuntoGrave.RECADO)
         val loja = if (clientId == null || (largo.isEmpty() && !(esperando && entregue && ehRecado(dito)))) return largo else restaurante.loja(clientId, now)
         // [esperando]: quem já recebeu a comida e conta algo é da casa, mesmo que nenhuma regra reconheça do que ele fala. O chamado que abriu a
         // espera não conta assim: gastaria o toque da primeira queixa de verdade.

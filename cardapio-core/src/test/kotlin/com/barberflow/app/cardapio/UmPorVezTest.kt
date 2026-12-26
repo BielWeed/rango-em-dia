@@ -19,13 +19,12 @@ class UmPorVezTest {
         val c = naG().diz("1")
         assertEquals("mis", c.m.etapaId); assertTrue(c.carrinho.isEmpty())
         assertEquals(
-            "*Montando: Marmita G*\n✓ Bife acebolado\n\n*Pode escolher mais 1 mistura*\n1 Bife acebolado ✓\n2 Frango grelhado\n3 Pronto, pode seguir\n4 Escolher de novo\n5 Voltar\n\n" +
-                "Mande um número por vez.\n0 Menu principal",
+            "🍱 *Montando: Marmita G*\n✓ Bife acebolado\n\n*Pode escolher mais 1 mistura*\n\n*1*  Bife acebolado ✓\n*2*  Frango grelhado\n*3*  Pronto, pode seguir\n*4*  Escolher de novo\n\nMande um número por vez.\n\n*5*  Voltar\n*0*  Menu principal",
             c.texto,
         )
         c.diz("2"); assertEquals("encheu: segue sozinho", "aco", c.m.etapaId); assertEquals(listOf("mis.bife", "mis.frango"), c.m.rascunho!!.escolhas.porEtapa["mis"])
         assertTrue("o número que já vinha a caminho não responde à pergunta nova", c.refeita)
-        assertTrue(c.texto, c.texto.startsWith("*Montando: Marmita G*\n✓ Bife acebolado\n✓ Frango grelhado\n\n*Escolha até 3 acompanhamentos*\n"))
+        assertTrue(c.texto, c.texto.startsWith("🍱 *Montando: Marmita G*\n✓ Bife acebolado\n✓ Frango grelhado\n\n*Escolha até 3 acompanhamentos*\n"))
     }
 
     // ---- Mudar o que já estava escolhido (caça dos pedidos difíceis, 23/12)
@@ -36,7 +35,7 @@ class UmPorVezTest {
         (1..quantos).forEach { c.diz("$it") }; assertEquals(Tela.COMO_QUER, c.m.tela)
         val antes = c.m.rascunho!!.escolhas.porEtapa.values.flatten(); assertEquals(quantos, antes.size)
         c.diz(c.numero("Mudar"))
-        assertEquals(antes, c.m.marcados); assertTrue(c.texto, "*Está certo assim?*" in c.texto); assertEquals(quantos, c.opcoes.count { it.endsWith(" ✓") })
+        assertEquals(antes, c.m.marcados); assertTrue(c.texto, "*Está certo assim?*" in c.texto); for (l in c.texto.lines()) Regex("^\\*(\\d+)\\*  ").find(l)?.let { assertEquals("copiou \"$l\"", it.groupValues[1].toInt(), copiaDaTela(Pedido(montagem = c.m), l, null, Fechando(hamburguer()).loja)) }; assertEquals(quantos, c.opcoes.count { it.endsWith(" ✓") })
         c.pronto(); assertEquals(antes, c.m.rascunho!!.escolhas.porEtapa.values.flatten())
     }
 
@@ -148,7 +147,7 @@ class UmPorVezTest {
 
     @Test fun tudoJuntoSegueNaPrimeiraResposta() {
         val c = juntos(marmita()).escolhe("Marmita").diz("2").diz("2")
-        assertTrue(c.texto, c.texto.endsWith("5 Nenhum\n6 Voltar\n\nMande os números juntos, com espaço. Exemplo: 1 2 4\n0 Menu principal"))
+        assertTrue(c.texto, c.texto.endsWith("*5*  Nenhum\n\nMande os números juntos, com espaço. Exemplo: 1 2 4\n\n*6*  Voltar\n*0*  Menu principal"))
         c.diz("1 2"); assertEquals(Tela.CARRINHO, c.m.tela); assertEquals(listOf("aco.arroz", "aco.feijao"), c.carrinho.single().escolhas.porEtapa["aco"])
         val g = juntos(marmita()).escolhe("Marmita").diz("3").diz("1"); assertEquals("uma mistura só também vale", "aco", g.m.etapaId)
     }
@@ -250,7 +249,7 @@ class UmPorVezTest {
 
     @Test fun trocarSoOBairroGuardaARua() {
         val c = noEndereco().diz("Rua das Flores, 120").diz("3"); assertEquals(Parte.BAIRRO, c.parte)
-        c.faz("Jardim"); assertEquals(Parte.CONFERE_ENDERECO, c.parte); assertTrue(c.texto, c.texto.contains("Rua das Flores, 120\nJardim América, R$ 6,00"))
+        c.faz("Jardim"); assertEquals(Parte.CONFERE_ENDERECO, c.parte); assertTrue(c.texto, c.texto.contains("Rua das Flores, 120\nJardim América · R$ 6,00"))
         val f = c.faz("Está certo", "Pix", "Confirmar").fechado; assertEquals(2_800L, f.totalCents); assertEquals("Jardim América", f.bairro?.nome)
         assertEquals("um bairro só não oferece trocar", 2, marmitaPronta().casa { l -> l.copy(bairros = l.bairros.take(1)) }.faz("Fechar", "Entregar", "Centro").diz("Rua das Flores, 120").opcoes.size)
     }

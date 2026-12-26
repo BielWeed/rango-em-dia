@@ -27,7 +27,7 @@ class ChavePixTest {
     @Test fun noResumoDizComoConfirmarOuComoPassarParaOPix() {
         val pix = noResumo(); val antes = pix.p; pix.pede()
         assertEquals("$vemDepois Para confirmar, mande 1.", pix.avisos); assertEquals(antes, pix.p); assertTrue(pix.falar.entendeu)
-        assertTrue("o número é o da tela", pix.texto.contains("\n1 Confirmar\n"))
+        assertTrue("o número é o da tela", pix.texto.contains("\n*1*  ✅ Confirmar\n"))
         for ((opcao, dito) in listOf("Cartão" to "no cartão", "Dinheiro, sem" to "em dinheiro")) {
             val c = marmitaPronta().faz("Fechar", "Retirar", opcao).pede()
             assertEquals("Este pedido está $dito. Para pagar no Pix, mande 4 e mude o pagamento. $vemDepois", c.avisos)
@@ -39,7 +39,7 @@ class ChavePixTest {
 
     @Test fun noPagamentoRepeteAPerguntaSemEscolher() {
         val c = marmitaPronta().faz("Fechar", "Retirar"); val antes = c.p; c.pede()
-        assertEquals("A chave Pix vai na próxima mensagem, assim que você confirmar o pedido.", c.avisos); assertEquals(antes, c.p); assertTrue(c.texto, "*Como vai pagar?*" in c.texto)
+        assertEquals("A chave Pix vai na próxima mensagem, assim que você confirmar o pedido.", c.avisos); assertEquals(antes, c.p); assertTrue(c.texto, "💳 *Como vai pagar?*" in c.texto)
     }
 
     @Test fun naObservacaoVoltaAoResumoComORecadoDeAntes() {
@@ -49,8 +49,8 @@ class ChavePixTest {
 
     /** Quem tem outro pedido aberto no Pix pede a chave dele: ela vai na linha do pedido dela, e a pergunta de agora volta inteira. */
     @Test fun aChaveDoOutroPedidoVaiJuntoDaPerguntaDeAgora() {
-        assertEquals("*Chave Pix do pedido #14:* 12345678901", TextosDaCasa.chaveDoPedido(listOf(14), " 12345678901 "))
-        assertEquals("*Chave Pix dos pedidos #14, #15 e #16:* casa@exemplo.com", TextosDaCasa.chaveDoPedido(listOf(14, 15, 16), "casa@exemplo.com"))
+        assertEquals("💳 *Chave Pix do pedido #14:*\n\n12345678901", TextosDaCasa.chaveDoPedido(listOf(14), " 12345678901 "))
+        assertEquals("💳 *Chave Pix dos pedidos #14, #15 e #16:*\n\ncasa@exemplo.com", TextosDaCasa.chaveDoPedido(listOf(14, 15, 16), "casa@exemplo.com"))
         val aviso = TextosDaCasa.chaveDoPedido(listOf(14), "12345678901")
         for (partida in listOf(marmitaPronta().faz("Fechar", "Retirar", "Cartão"), marmitaPronta().faz("Fechar", "Retirar", "Dinheiro, sem"), marmitaPronta().faz("Fechar", "Retirar", "Dinheiro, com"))) {
             val parte = partida.parte; val antes = partida.p; val a = chavePix(partida.p, partida.habitual, partida.loja, aviso) as Andamento.Falar

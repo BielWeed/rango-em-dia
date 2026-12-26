@@ -119,7 +119,7 @@ class PagamentoDivididoTest {
     @Test fun devolucaoNaoEFormaDePagar() {
         val devolucao = listOf(
             "quero meu dinheiro de volta", "passei mal com a de ontem, quero meu dinheiro de volta", "devolve meu dinheiro", "devolve o dinheiro do pix", "devolve meu pix", "quero o pix de volta", "quero a devolução do pix",
-            "quero reembolso em dinheiro", "quero ser ressarcida do dinheiro", "faz o estorno do pix", "me devolve a grana", "quero meu dinheiro todo de volta no pix", "devolve o valor que eu paguei no pix", "quero de volta o dinheiro da marmita", "quero meu pix de volta", "estorna meu cartão",
+            "quero reembolso em dinheiro", "quero ser ressarcida do dinheiro", "faz o estorno do pix", "me devolve a grana", "quero meu dinheiro todo de volta no pix", "devolve o valor que eu paguei no pix", "quero de volta o dinheiro da marmita", "quero meu pix de volta", "estorna meu cartão", "me devolve no pix",
         )
         assertEquals("", devolucao.flatMap { fala -> Pagamento.entries.filter { pagamentoDividido(fala, it).isNotEmpty() }.map { "$it: $fala" } }.joinToString("\n"))
         val paga = listOf(
@@ -127,6 +127,8 @@ class PagamentoDivididoTest {
             "pago com grana" to PIX, "devolve a marmita errada e pago em dinheiro" to PIX, "me devolve o troco e pago no pix" to DINHEIRO, "pago em dinheiro quando estiver de volta" to PIX, "quero meu dinheiro de volta, hoje pago no cartão" to PIX,
             "quero o pix de volta e pago em dinheiro" to PIX, "pago em dinheiro, me traz 50 de volta" to PIX, "20 em dinheiro e quero o troco de volta" to PIX, "quero meu dinheiro de volta e a Maria paga em dinheiro" to PIX,
             "da outra vez pedi meu dinheiro de volta, agora metade no pix metade em dinheiro" to PIX,
+            // Voltar para aquela forma, ou a chave de volta, ainda é pagar com ela.
+            "quero pagar em dinheiro de volta" to PIX, "coloca no pix de volta" to DINHEIRO, "passa pro pix de volta" to DINHEIRO, "manda a chave pix de volta que eu pago metade" to DINHEIRO,
         )
         assertEquals("", paga.filter { (fala, escolhido) -> pagamentoDividido(fala, escolhido).isEmpty() }.joinToString("\n"))
     }

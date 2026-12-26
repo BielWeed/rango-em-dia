@@ -38,10 +38,12 @@ class MensagemNaBandejaTest : OwnerNoticeHarness() {
         val turnos = cardapio.cardapios.flatMap { c -> (1..7).map { Turno("${c.id}-$it", c.id, it, 360, 360, 1_800) } }
         assertEquals(ResultadoDaMudanca.Gravada, RoomCasaRepository(db).mudar { _, _ -> cardapio to turnos })
         agora = clock
+        // Já é cliente: o primeiro pedido ainda aberto não deixa fazer outro.
+        pedido(9, OrderStatus.DELIVERED, haMinutos = 3 * 24 * 60)
     }
 
     private suspend fun pedido(numero: Int = 14, status: OrderStatus = OrderStatus.ACCEPTED, haMinutos: Long = 10, forma: PaymentMethod = PaymentMethod.CASH) = db.orders().insertOrder(
-        testOrderEntity("o-$numero", numero, "client", status.name, createdAt = clock - haMinutos * min).copy(paymentMethod = forma.name, deliveredAt = (clock - 5 * min).takeIf { status == OrderStatus.DELIVERED }),
+        testOrderEntity("o-$numero", numero, "client", status.name, createdAt = clock - haMinutos * min).copy(paymentMethod = forma.name, deliveredAt = (clock - haMinutos * min / 2).takeIf { status == OrderStatus.DELIVERED }),
     )
 
     /** Os balões chegam juntos: o segundo encontra a resposta do primeiro ainda na fila. */
@@ -116,7 +118,7 @@ class MensagemNaBandejaTest : OwnerNoticeHarness() {
 
     /** Montando outro pedido, a frase é daquele pedido, e não da bandeja: uma mensagem nunca tem dois destinos. */
     @Test fun `while another order is being put together the phrase belongs to it`() = runBlocking {
-        pedido(9, OrderStatus.DELIVERED, haMinutos = 3_000); pedido(); diz("oi"); val lista = diz("1")
+        pedido(); diz("oi"); val lista = diz("1")
         val resposta = diz("arrasou hein"); assertFalse(resposta, espera()); assertTrue("$lista\n---\n$resposta", resposta.isNotEmpty() && TextosDaCasa.DEIXEI !in resposta); assertNull(naBandeja())
     }
 
