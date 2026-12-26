@@ -1302,6 +1302,15 @@ class ConversaDoRestauranteTest {
         assertEquals("", erradas.joinToString("\n") { it.replace("\n", " / ").take(200) })
     }
 
+    /** O nome do prato vira "comida" antes da regra de saúde: o pedido abre, e quem culpa o prato lê o 192. */
+    @Test fun compraDeDentroDoHospitalComONomeDoPrato() {
+        val cardapio = SampleRestaurante.cardapio("marmita"); val prato = cardapio.itens.first { it.ativo }.nome
+        val erradas = listOf("quero uma $prato", "me vê 2 $prato", "manda $prato").filter { adoeceu(normalizeCommand("tô no hospital, $it"), cardapio) } +
+            listOf("a $prato me derrubou, quero uma $prato", "por causa da $prato, manda uma $prato", "foi a $prato de ontem, quero uma $prato", "comi $prato, quero $prato").filterNot { adoeceu(normalizeCommand("tô no hospital, $it"), cardapio) }
+        assertEquals(emptyList<String>(), erradas)
+        val p = Papo("13:50").diz("oi", "tô no hospital, quero uma $prato"); assertEquals(p.fala, OrderStep.PEDIDO, p.s.step); assertFalse(p.fala, chamou(p))
+    }
+
     /** Na observação, passar mal com dinheiro junto: o dinheiro não toma o lugar do 192. A frase não vai para o papel, onde mudaria o pagamento, e ele fica sabendo. */
     @Test fun naObservacaoPassarMalComDinheiroJuntoLeODoSamu() {
         val comDinheiro = listOf("passei mal com a de ontem, quero meu dinheiro de volta", "não quero mais nada, já paguei e tô vomitando", "passei mal, devolve meu pix", "passei mal, devolve o dinheiro do pix", "tô passando mal, pago em dinheiro")
