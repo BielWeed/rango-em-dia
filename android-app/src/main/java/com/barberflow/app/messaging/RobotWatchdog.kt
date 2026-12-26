@@ -82,7 +82,7 @@ internal object RobotWatchdog {
     /** Marca o próximo alarme para daqui a ~10 minutos, substituindo qualquer um que já existisse (nunca ficam dois). */
     fun arm(context: Context) = armAt(context, SystemClock.elapsedRealtime() + INTERVAL_MS)
 
-    /** Armar e cancelar, um de cada vez: um cancelamento no meio deixaria a hora gravada sem alarme. */
+    /** Armar, conferir e cancelar, um de cada vez: um cancelamento no meio deixaria hora sem alarme, ou alarme sem robô. */
     @Synchronized
     private fun armAt(context: Context, at: Long) {
         val app = context.applicationContext
@@ -102,6 +102,7 @@ internal object RobotWatchdog {
      * o que troca o alarme por ele mesmo ou repõe o que sumiu. Não pergunta ao Android se ele existe: até o 14, "forçar
      * parada" apaga o alarme e deixa o PendingIntent. Só recomeça a contagem se a hora esperada não vale mais.
      */
+    @Synchronized
     fun ensureArmed(context: Context) {
         val app = context.applicationContext
         try {
