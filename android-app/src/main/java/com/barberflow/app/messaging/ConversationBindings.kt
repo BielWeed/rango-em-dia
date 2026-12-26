@@ -548,9 +548,15 @@ class ConversationBindings(
         // recusa vem antes de [permitted], para não gastar cota.
         val outboxSend = currentCoroutineContext()[OutboxSend]
         val outboxRow = outboxSend?.let { db.dao().outboxMessage(it.outboxId) }
+        val partnerRows = outboxSend?.partnerIds?.associateWith { db.dao().outboxMessage(it) }.orEmpty()
         val stillClaimed = outboxSend == null ||
-            (listOf(outboxRow) + outboxSend.partnerIds.map { db.dao().outboxMessage(it) })
+            (listOf(outboxRow) + partnerRows.values)
                 .all { it != null && it.conversationId == expected.conversationId && it.state == "UNCERTAIN" }
+        val bodyCurrent = outboxSend == null ||
+            ((outboxSend.expectedBody == null || outboxRow?.body == outboxSend.expectedBody) &&
+                outboxSend.expectedPartnerBodies.all { (partnerId, expectedPartnerBody) ->
+                    partnerRows[partnerId]?.body == expectedPartnerBody
+                })
         val current = get(expected.conversationId)
         val session = db.dao().conversation(expected.conversationId)
         // Esperando a loja só deixa passar o aviso/lembrete que está sendo enviado AGORA: a linha que o despachante reivindicou
@@ -559,7 +565,7 @@ class ConversationBindings(
         val waiting = current != null && isWaitingForStore(current, session)
         val legacyHuman = isLegacyHumanStep(session)
         val noticeInFlight = waiting && stillClaimed && outboxRow != null && HumanWaiting.isNotice(outboxRow.deduplicationKey)
-        if (!stillClaimed || current == null || current.blocked || current.paused || current.clientId == null || current.clientId != expected.clientId ||
+        if (!stillClaimed || !bodyCurrent || current == null || current.blocked || current.paused || current.clientId == null || current.clientId != expected.clientId ||
             current.automationSince != expected.automationSince || (waiting && !noticeInFlight) || legacyHuman ||
             clientLinkedElsewhere(expected.conversationId, current.clientId) || !permitted()) {
             SendResult.Unavailable("Vínculo ou autorização alterados")

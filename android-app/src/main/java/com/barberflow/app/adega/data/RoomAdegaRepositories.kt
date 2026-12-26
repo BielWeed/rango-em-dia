@@ -152,19 +152,44 @@ class RoomStoreRepository(private val db: AppDatabase) : StoreRepository {
             dao.upsertSettings(settings.toEntity(nextOrderNumber = current?.nextOrderNumber ?: 1))
             val oldKey = current?.pixKey?.trim().orEmpty()
             val newKey = settings.pixKey.trim()
-            if (oldKey.isEmpty() || newKey == oldKey) return@withTransaction
-            if (newKey.isEmpty()) dao.cancelPendingPixReplies(oldKey)
-            else if (dao.replacePendingPixKey(oldKey, newKey) > 0) syncPendingPixNotice(oldKey, newKey)
+            if (oldKey.isEmpty()) return@withTransaction
+            if (newKey.isEmpty()) {
+                dao.cancelPendingPixReplies(oldKey)
+                return@withTransaction
+            }
+            val change = PixSettingsChange(
+                oldKey = oldKey,
+                newKey = newKey,
+                oldHolder = current?.pixHolderName?.trim().orEmpty(),
+                newHolder = settings.pixHolderName.trim(),
+                oldStoreName = current?.storeName?.trim().orEmpty(),
+                newStoreName = settings.storeName.trim(),
+            )
+            if (!change.requiresQueueUpdate()) return@withTransaction
+            val rows = dao.activePixOutboxRows(oldKey)
+            var hasReply = false
+            for (row in rows) {
+                if (row.deduplicationKey.startsWith("reply:")) hasReply = true
+                val rewritten = rewritePixQueueText(row.body, change)
+                if (rewritten != row.body) {
+                    dao.updateActivePixOutboxBody(row.id, rewritten)
+                }
+            }
+            if (hasReply) syncPendingPixNotice(change)
         }
     }
 
-    private suspend fun syncPendingPixNotice(oldKey: String, newKey: String) {
-        for (menu in db.store().pendingPixReplyMenus(newKey)) {
+    private suspend fun syncPendingPixNotice(change: PixSettingsChange) {
+        for (menu in db.store().pendingPixReplyMenus(change.newKey)) {
             val json = runCatching { JSONObject(menu.itemsJson) }.getOrNull() ?: continue
             val id = json.opt("avisoOutboxId") as? String ?: continue
             val notice = json.opt("avisoNaFila") as? String ?: continue
-            if (oldKey in notice && db.dao().outboxMessage(id)?.let { it.state == "PENDING" && it.deduplicationKey.startsWith("reply:") } == true) {
-                db.menus().save(menu.copy(itemsJson = json.put("avisoNaFila", notice.replace(oldKey, newKey)).toString()))
+            val row = db.dao().outboxMessage(id)
+            if (row != null && (row.state == "PENDING" || row.state == "UNCERTAIN") && row.deduplicationKey.startsWith("reply:")) {
+                val updatedNotice = rewritePixQueueText(notice, change)
+                if (updatedNotice != notice) {
+                    db.menus().save(menu.copy(itemsJson = json.put("avisoNaFila", updatedNotice).toString()))
+                }
             }
         }
     }
