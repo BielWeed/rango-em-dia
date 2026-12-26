@@ -549,13 +549,11 @@ class SilencioNaoCancelaTest : RestauranteWhatsAppHarness() {
         now += 2_000L
         assertEquals(SendResult.Sent, processor().process(batch(stickerEvent("tot-e2", time = now))))
         assertEquals("CANCELLED", outbox("reply:tot-e1")?.state)
+        assertTrue("resumo repetido já avisa a mudança e mostra R$ 50,00: ${sentBodies().last()}", "mudou de R$ 35,00 para R$ 45,00" in sentBodies().last() && "R$ 50,00" in sentBodies().last())
+        assertFalse("resumo repetido não volta com R$ 40,00", "R$ 40,00" in sentBodies().last())
+        assertTrue("nada gravado com a figurinha", allOrders().isEmpty())
 
-        // O resumo repetido ainda é o que ele viu. O primeiro "1" não grava: avisa a mudança e mostra o total novo.
-        assertEquals(SendResult.Sent, say("1"))
-        assertTrue("nada gravado com o preço velho", allOrders().isEmpty())
-        assertTrue("avisa a mudança: ${sentBodies().last()}", "mudou de R$ 35,00 para R$ 45,00" in sentBodies().last() && "R$ 50,00" in sentBodies().last())
-
-        // Confirma o pedido de R$ 50,00, pergunta "quanto deu?" e manda "obrigado": só R$ 50,00 sai.
+        // Cliente já leu o total novo (R$ 50,00): ao mandar "1", confirma com o preço novo, nunca o velho.
         assertEquals(SendResult.Sent, say("1"))
         assertEquals(5_000L, allOrders().single().order.totalCents)
         fake.sent.clear()
