@@ -435,7 +435,13 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (a !is Andamento.Falar || a.entendeu) return a
         val naoEntendi = Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), "")
         if (naoEntendi !in a.fala.avisos) return a
-        val dito = ditos.joinToString(" "); val pergunta = perguntaSemResposta(dito)
+        val dito = ditos.joinToString(" ")
+        if (a.pedido.parte == Parte.MONTANDO && (terminaEmPergunta(dito) || ehPergunta(nomeSimples(dito)))) {
+            respostaDePrecoOuTem(a.pedido, dito)?.let { resposta ->
+                return a.copy(fala = a.fala.copy(avisos = a.fala.avisos.map { if (it == naoEntendi) resposta else it }), entendeu = true, duvida = true)
+            }
+        }
+        val pergunta = perguntaSemResposta(dito)
         val ensina = when {
             pergunta -> TextosDaCasa.NAO_SEI
             a.pedido.parte == Parte.MONTANDO && a.pedido.montagem.tela !in NAO_E_LISTA_NA_MONTAGEM && !soComida(dito) && soItemForaDaLista(a.pedido, dito) -> if (MEIO_A_MEIO.containsMatchIn(nomeSimples(dito))) MEIO_FORA_DA_LISTA else NAO_ESTA_NA_LISTA
@@ -474,6 +480,87 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val etapa = loja.casa.cardapio.etapas.firstOrNull { it.id == p.montagem.etapaId }?.let { nomeSimples(it.nome) } ?: return dito
         val comoChamam = listOf(etapa, etapa.removeSuffix("s"), etapa.removeSuffix("es"))
         return comoChamam.firstOrNull { dito.startsWith("$it de ") }?.let { dito.removePrefix("$it de ") } ?: dito
+    }
+
+    /** Responde preço de um item à venda agora ou confirma opção de pergunta futura do mesmo item, sem contar erro nem alterar o pedido. */
+    private fun respostaDePrecoOuTem(p: Pedido, escrito: String): String? {
+        val simples = nomeSimples(escrito)
+        if (respostaDaCasa(simples, loja, p.recebimento) != null || falaDeOutraHora(simples, loja) || pedeGente(simples) ||
+            falaDeRestricao(simples, loja.casa.cardapio) || pedeCuidado(simples) || ALGUEM_TEM.containsMatchIn(simples) ||
+            afirmaEPergunta(escrito) || passouMal(escrito) || perguntaOValor(simples) || contestaOValor(simples) ||
+            PEDE_NA_PERGUNTA.containsMatchIn(simples) || DO_TOTAL.containsMatchIn(simples)
+        ) return null
+        val (ehPreco, alvo) = extrairAlvo(escrito) ?: return null
+        val listas = Listas(loja.casa)
+        if (!ehPreco) temNaProximaPergunta(p.montagem, listas, alvo)?.let { return it }
+        if (casaComOpcaoDoItem(p.montagem, alvo)) return null
+        val todosItens = loja.casa.cardapio.itens.map { textoSimples(it.nome) }.toSet()
+        val aVenda = listas.itensAVenda(p.montagem).filter { p.montagem.maiorDeIdade != false || !it.item.alcool }
+        val item = acharUnico(alvo, aVenda, { it.item.nome }, todosItens).singleOrNull() ?: return null
+        val nome = listas.categoriaADizer(item.item)?.let { "${limpo(item.item.nome)} ($it)" } ?: limpo(item.item.nome)
+        return listas.precoDe(p.montagem, item)?.let { "$nome: $it." }
+    }
+
+    /** Alvo que casa largamente com qualquer opção ligada do item em montagem (inclusive acabada): na dúvida, cala o preço de outro item. */
+    private fun casaComOpcaoDoItem(m: Montagem, alvo: String): Boolean {
+        val itemId = m.rascunho?.itemId ?: return false
+        val c = loja.casa.cardapio
+        val etapas = c.etapas.filter { it.itemId == itemId && it.ativa }.associateBy { it.id }
+        if (etapas.isEmpty()) return false
+        val daCasa = c.lista.associateBy { it.id }
+        fun semS(s: String) = s.removeSuffix("s").takeIf { it.length >= 3 } ?: s
+        return c.opcoes.any { op ->
+            val etapa = (if (op.ativa) etapas[op.etapaId] else null) ?: return@any false
+            val nome = daCasa[op.opcaoDaCasaId]?.nome?.let(::textoSimples)?.takeIf { it.length >= 3 } ?: return@any false
+            listOfNotNull(alvo, semPrefixoDeEtapa(alvo, etapa.nome)).any { a ->
+                listOfNotNull(nome, semPrefixoDeEtapa(nome, etapa.nome)).any { n ->
+                    val junto = n.replace(" ", "")
+                    semS(a) == semS(n) || n.startsWith("$a ") || n.startsWith("${semS(a)} ") || (junto.length >= 4 && semS(a) == semS(junto))
+                }
+            }
+        }
+    }
+
+    /** A opção perguntada em "tem X?" está numa pergunta mais à frente do mesmo item em montagem, com certeza de aparecer. */
+    private fun temNaProximaPergunta(m: Montagem, listas: Listas, alvo: String): String? {
+        if (m.tela != Tela.ETAPA) return null
+        val r = m.rascunho ?: return null
+        val item = listas.itemDe(m, r) ?: return null
+        val atual = item.etapas.indexOfFirst { it.etapa.id == m.etapaId }.takeIf { it >= 0 } ?: return null
+        val tamanhoId = listas.tamanhoDe(item, r.escolhas)
+        val tamanhos: List<String?> = if (tamanhoId != null) listOf(tamanhoId) else item.tamanho?.let { listas.possiveis(m, it, null).map { t -> t.id } } ?: listOf(null)
+        val pronto = listas.perguntaComoQuer(m, r, item)
+        val futuras = item.etapas.drop(atual + 1).mapNotNull { e ->
+            if (pronto && listas.adicional(e)) return@mapNotNull null
+            val pedidas = r.escolhas.porEtapa[e.etapa.id]
+            val porTamanho = tamanhos.map { t ->
+                val ps = listas.possiveis(m, e, t)
+                val lim = listas.limite(e, t, ps)
+                if (pedidas == null && m.conferencia != null && e.etapa.id !in r.refazer && lim.min == 0) return@mapNotNull null
+                if (pedidas != null && listas.serve(pedidas, ps, lim)) return@mapNotNull null
+                if (ps.size < lim.min) return@mapNotNull null
+                ps
+            }
+            porTamanho.firstOrNull().orEmpty().filter { op -> porTamanho.all { ps -> ps.any { it.casa.id == op.casa.id } } }.takeIf { it.isNotEmpty() }?.let { e to it }
+        }
+        if (futuras.isEmpty()) return null
+        val c = loja.casa.cardapio
+        val daCasa = c.lista.associateBy { it.id }
+        fun todos(etapas: List<EtapaAVenda>): Set<String> = etapas.map { it.etapa.id }.toSet().let { ids ->
+            c.opcoes.filter { it.etapaId in ids }.mapNotNull { daCasa[it.opcaoDaCasaId]?.nome?.let(::textoSimples) }.toSet()
+        }
+        val direto = acharUnico(alvo, futuras.flatMap { it.second }, { it.nome }, todos(futuras.map { it.first })).distinctBy { it.casa.id }
+        if (direto.isNotEmpty()) return direto.singleOrNull()?.let { respostaTemMaisAFrente(it.nome, casaExato(alvo, it.nome)) }
+        val achadas = futuras.mapNotNull { (e, ops) -> semPrefixoDeEtapa(alvo, e.etapa.nome)?.let { Triple(e, ops, it) } }
+            .flatMap { (e, ops, resto) ->
+                val todosDaEtapa = todos(listOf(e)).flatMap { n -> listOfNotNull(n, semPrefixoDeEtapa(n, e.etapa.nome)) }.toSet()
+                acharUnico(resto, ops, { semPrefixoDeEtapa(textoSimples(it.nome), e.etapa.nome) ?: it.nome }, todosDaEtapa)
+                    .map { op -> Triple(op, resto, semPrefixoDeEtapa(textoSimples(op.nome), e.etapa.nome) ?: op.nome) }
+            }.groupBy { it.first.casa.id }
+        return achadas.values.singleOrNull()?.let { matches ->
+            val op = matches.first().first
+            respostaTemMaisAFrente(op.nome, matches.any { (_, resto, nomeNorm) -> casaExato(resto, nomeNorm) })
+        }
     }
 
     /** O nome de um bairro, ou "vou buscar" onde dá para retirar. */
@@ -1555,6 +1642,59 @@ internal fun semHifen(texto: String): String = texto.replace(HIFEN, " ").replace
 /** Como se compara o nome de uma opção com o que ele escreveu: sem hífen, sem vírgula e com as grafias de mussarela iguais. */
 private val MUSSARELA = Regex("\\bm[ou](?:ss|zz|c)arela\\b")
 private fun comoSeDiz(texto: String) = semHifen(nomeSimples(texto)).replace(",", "").replace(MUSSARELA, "mussarela")
+private const val TEM_MAIS_A_FRENTE = "Tem sim. Essa pergunta vem mais à frente."
+private val PERGUNTA_DE_PRECO = Regex("^(?:por )?(?:quanto (?:e|eh|ta|esta|tao|estao|custa|custam|sai|saem|fica)|qual (?:(?:e|eh) )?(?:(?:o|a) )?(?:valor|preco))\\b")
+private val PRECO_NO_FIM = Regex("\\b(?:(?:e|eh|ta|esta|tao|estao|custa|custam|sai|saem|fica) quanto|quanto (?:e|eh|ta|esta|tao|estao|custa|custam|sai|saem|fica))$")
+private val PERGUNTA_DE_TEM = Regex("^(?:(?:ai|aqui|hoje|ainda) )?(?:(?:voces|voce|vcs|vc|ces) )?(?:ainda )?tem (?!como\\b|que\\b|q\\b|de\\b)(?:(?:ai|aqui|hoje|agora) )?")
+private val PEDE_NA_PERGUNTA = Regex(
+    "\\b(?:me ve|vou querer|quero(?! saber\\b)|queria(?! saber\\b)|gostaria(?! de saber\\b)|mand(?:a|ar|e|em)|traz(?:er)?|traga|bot(?:a|ar|e)|p(?:oe|onha)|coloc(?:a|ar|ue)|adicion\\w*|acrescent\\w*|inclu\\w*|cancel\\w*)\\b",
+)
+private val DO_TOTAL = Regex("\\b(?:total|deu|ficou|pedido|conta|dando)\\b")
+private val ANTES_PERGUNTA_PRECO = Regex("^(?:(?:oi|oie|ola|opa|bom dia|boa tarde|boa noite|e(?: ai)?|moca|moco|amigo|amiga|pessoal|gente|desculpa|desculpe|entao|por favor|pf|pfv) ){0,3}(?:(?:quero|queria|gostaria de) saber (?:se )?)?")
+private val FIM_PERGUNTA_PRECO = Regex("(?: (?:ai|aqui|hoje|agora|por favor|pf|pfv|obrigado|obrigada|obg|valeu|vlw|moca|moco|amigo|amiga|pessoal|gente|viu|ne)){1,3}$")
+private val ARTIGO_DO_ITEM = Regex("^(?:de (?:um|uma|o|a)|o|a|os|as|um|uma|de|do|da|dos|das) ")
+internal fun textoSimples(texto: String): String = comoSeDiz(texto).replace(NAO_E_PALAVRA, " ").replace(ESPACOS, " ").trim()
+
+private fun extrairAlvo(escrito: String): Pair<Boolean, String>? {
+    val s = FIM_PERGUNTA_PRECO.replace(ANTES_PERGUNTA_PRECO.replace(textoSimples(escrito), ""), "").trim()
+    val (ehPreco, bruto) = PERGUNTA_DE_PRECO.find(s)?.let { true to s.substring(it.range.last + 1) }
+        ?: PRECO_NO_FIM.find(s)?.let { true to s.substring(0, it.range.first) }
+        ?: PERGUNTA_DE_TEM.find(s)?.let { false to s.substring(it.range.last + 1) }
+        ?: return null
+    val alvo = ARTIGO_DO_ITEM.replace(bruto.trim(), "").trim()
+    return if (alvo.length >= 3) ehPreco to alvo else null
+}
+
+private fun semPrefixoDeEtapa(alvo: String, nomeEtapa: String): String? =
+    listOf(nomeEtapa, noNumero(nomeEtapa, 1), noNumero(nomeEtapa, 2)).map(::textoSimples).flatMap { listOf(it, it.substringBefore(' ')) }.filter { it.length >= 3 }.distinct()
+        .firstOrNull { alvo.startsWith("$it ") }?.let { ARTIGO_DO_ITEM.replace(alvo.removePrefix("$it ").removePrefix("com "), "").trim() }?.takeIf { it.length >= 3 }
+
+private fun casaExato(alvo: String, nome: String): Boolean {
+    val n = textoSimples(nome)
+    if (alvo.length < 3 || n.length < 3) return false
+    val alvoSemS = alvo.removeSuffix("s")
+    val junto = n.replace(" ", "")
+    return alvo == n || alvoSemS == n || (junto.length >= 4 && (alvo == junto || alvoSemS == junto))
+}
+
+private fun respostaTemMaisAFrente(nome: String, exato: Boolean): String =
+    if (exato) TEM_MAIS_A_FRENTE else "Tem sim (${limpo(nome)}). Essa pergunta vem mais à frente."
+
+private fun <T> acharUnico(alvo: String, candidatos: List<T>, nome: (T) -> String, todosOsNomes: Set<String>): List<T> {
+    if (alvo.length < 3 || candidatos.isEmpty()) return emptyList()
+    val norm = candidatos.map { it to textoSimples(nome(it)) }.filter { it.second.length >= 3 }
+    val alvoSemS = alvo.removeSuffix("s")
+    val citados = norm.filter { (_, n) -> citado(alvo, n) || (alvoSemS.length >= 3 && citado(alvoSemS, n)) }
+    if (citados.isNotEmpty()) {
+        val maiores = citados.filter { (_, n) -> citados.none { (_, outro) -> outro.length > n.length && citado(outro, n) } }
+        return maiores.filter { (_, n) ->
+            val junto = n.replace(" ", "")
+            alvo == n || alvoSemS == n || (junto.length >= 4 && (alvo == junto || alvoSemS == junto))
+        }.map { it.first }
+    }
+    if (alvo in todosOsNomes || alvoSemS in todosOsNomes) return emptyList()
+    return norm.filter { (_, n) -> n.startsWith("$alvo ") || (alvoSemS.length >= 3 && n.startsWith("$alvoSemS ")) }.map { it.first }
+}
 private val SEPARA_NOMES = Regex("\\s*(?:,\\s*(?:e\\s+)?|\\+)\\s*|\\s+e\\s+", RegexOption.IGNORE_CASE)
 private val TIRAR_PREFIXO = Regex("^(?:sem|(?:pode )?(?:re)?tir(?:a|ar)) ")
 private val TEM_NEGACAO = Regex("\\b(?:sem|nao)\\b")
