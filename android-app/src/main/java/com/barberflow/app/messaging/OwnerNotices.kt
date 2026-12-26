@@ -419,7 +419,7 @@ internal class OrderAlerts(
     fun montarLembrete(quantos: Int, minutos: Long): Notification = montarParaPedidos(
         PedidoEsperando.TAG_AVISO,
         if (quantos == 1) "1 pedido esperando a casa" else "$quantos pedidos esperando a casa",
-        "O primeiro chegou há $minutos min. Aceite ou recuse para o cliente saber.",
+        "O primeiro chegou há $minutos min. Aceite ou recuse.",
     ).apply { flags = flags or Notification.FLAG_INSISTENT }
 
     private fun montarSemResposta(quantos: Int): Notification = montarParaPedidos(

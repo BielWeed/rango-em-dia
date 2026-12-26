@@ -165,7 +165,7 @@ internal const val REJECT_CANCEL_REASON = "Recusado pela casa"
 internal var pedidosNowEpochMs: () -> Long = System::currentTimeMillis
 
 internal fun statusMovedMessage(orderNumber: Int, to: OrderStatus, pickup: Boolean = false): String = when (to) {
-    OrderStatus.ACCEPTED -> "Pedido #$orderNumber aceito."
+    OrderStatus.ACCEPTED -> "Pedido #$orderNumber aceito. Para avisar o cliente, toque no pedido."
     OrderStatus.OUT_FOR_DELIVERY -> if (pickup) "Pedido #$orderNumber pronto para retirar." else "Pedido #$orderNumber saiu para entrega."
     OrderStatus.DELIVERED -> if (pickup) "Pedido #$orderNumber retirado." else "Pedido #$orderNumber entregue."
     OrderStatus.CANCELLED -> "Pedido #$orderNumber cancelado."

@@ -161,7 +161,7 @@ internal object OrderMessages {
         return blocks.joinToString("\n\n")
     }
 
-    /** "Avisar cliente" logo depois de aceitar: o robô prometeu que a casa ia conferir e avisar. Hora que já passou não se promete: pede desculpa. */
+    /** "Avisar cliente" depois de aceitar: opcional, quando a casa quiser mandar aviso pelo WhatsApp. Hora que já passou não se promete: pede desculpa. */
     fun customerAcceptedText(order: OrderWithItems, zone: ZoneId, now: Long, withEmojis: Boolean = true): String {
         val o = order.order
         val nome = firstNameOf(o.customerNameSnapshot).let { if (it.isEmpty()) "" else ", $it" }

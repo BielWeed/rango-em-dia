@@ -868,7 +868,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val promocao = TextosDaCasa.PROMOCAO.takeIf { emAndamento == null && palavras == EmPalavras.PEDIR && falaDePromocao(dito, loja) }
         val naoAnotei = naoAnotado(s, escrito, dito, ctx, loja)
         if (escolha == 1) return aplicar(s, fazerPedido(s.pedido, ctx.habitual, loja).avisando(outro).avisando(outraHora).avisando(depois).avisando(promocao).avisando(naoAnotei).let { if (ola == null) it else it.saudando(ola) }, ctx, loja, chegou = true)
-            .let { r -> if (naoAnotei == null) r else r.copy(aviso = naoAnotei) }
+            .let { r -> if (naoAnotei == null || r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = naoAnotei) }
         val ultimo = ctx.ultimo ?: return menu(s, ctx, loja, listOf(TextosDaCasa.SEM_ULTIMO))
         return aplicar(s, repetirUltimo(ultimo.linhas, ultimo.perdidas, s.pedido, ctx.habitual, loja, ultimo.observacao).avisando(outro), ctx, loja, chegou = true)
     }
@@ -1082,7 +1082,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             is Andamento.NadaAVenda ->
                 (if (loja.recebendo) menu(com, ctx, loja, a.avisos + TextosDaCasa.nadaAVenda(loja)) else fechada(com, ctx, loja, a.avisos.joinToString(" ").ifEmpty { null })).somando(efeitos)
             is Andamento.Parada -> fechada(com, ctx, loja).somando(efeitos)
-            is Andamento.ChamarPessoa -> pessoa(com, TextosDaCasa.SO_PESSOA)
+            is Andamento.ChamarPessoa -> pessoa(com, if (com.pedido.montagem.carrinho.isEmpty()) TextosDaCasa.PESSOA_ANOTA else TextosDaCasa.SO_PESSOA).somando(efeitos)
             is Andamento.Confirmado -> error("confirmação só sai de noPedido")
         }
     }

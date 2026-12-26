@@ -123,11 +123,11 @@ sealed interface Andamento {
     data class Confirmado(override val pedido: Pedido, val fechado: PedidoFechado) : Andamento
 }
 
-fun fazerPedido(p: Pedido, habitual: Habitual?, loja: LojaNoTurno): Andamento = Fechador(loja, habitual).run { daMontagem(p, comecar(p.montagem, loja.casa)) }
+fun fazerPedido(p: Pedido, habitual: Habitual?, loja: LojaNoTurno): Andamento = Fechador(loja, habitual).fazerPedido(p)
 
 /** [perdidas]: nomes das linhas gravadas que não abriram mais. [observacao]: a do último pedido, que vem inteira para este. */
 fun repetirUltimo(linhas: List<LinhaDoCarrinho>, perdidas: List<String>, p: Pedido, habitual: Habitual?, loja: LojaNoTurno, observacao: String = ""): Andamento =
-    Fechador(loja, habitual).run { daMontagem(p, repetir(linhas, p.montagem, loja.casa, perdidas, observacao)) }
+    Fechador(loja, habitual).repetirUltimo(linhas, perdidas, p, observacao)
 
 fun responder(p: Pedido, baloes: List<String>, habitual: Habitual?, loja: LojaNoTurno): Andamento = Fechador(loja, habitual).responder(p, baloes)
 
@@ -181,6 +181,17 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     private val telas = TelasDoFechamento(loja)
 
     // ---- A montagem por dentro do pedido
+
+    fun fazerPedido(p: Pedido): Andamento = semVenda(p, daMontagem(p, comecar(p.montagem, loja.casa)))
+
+    fun repetirUltimo(linhas: List<LinhaDoCarrinho>, perdidas: List<String>, p: Pedido, observacao: String): Andamento =
+        semVenda(p, daMontagem(p, repetir(linhas, p.montagem, loja.casa, perdidas, observacao)))
+
+    /** Casa aberta, com algo à venda, sem entrega/retirada ou sem pagamento: chama uma pessoa antes de abrir a lista. Carrinho começado segue como hoje. */
+    private fun semVenda(antes: Pedido, a: Andamento): Andamento =
+        if (antes.montagem.semPendencia().carrinho.isEmpty() && (jeitos.isEmpty() || loja.pagamentos.isEmpty()) && loja.recebendo && (a is Andamento.Falar || a is Andamento.ChamarPessoa)) {
+            Andamento.ChamarPessoa(antes.copy(montagem = antes.montagem.semPendencia(), parte = Parte.MONTANDO, mostrados = emptyList(), pagina = 0, veioDoRepetir = false))
+        } else a
 
     fun daMontagem(p: Pedido, passo: Passo): Andamento {
         val novo = p.copy(montagem = passo.montagem, parte = Parte.MONTANDO, mostrados = emptyList(), pagina = 0, veioDoRepetir = false)

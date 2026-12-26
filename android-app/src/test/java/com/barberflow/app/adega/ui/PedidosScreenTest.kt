@@ -438,7 +438,7 @@ class PedidosScreenTest : ShellHarness() {
             it?.order?.status == OrderStatus.ACCEPTED
         }
         assertEquals(OrderStatus.ACCEPTED, updated?.order?.status)
-        activity.shows("Pedido #1 aceito.", "EM PREPARO")
+        activity.shows("Pedido #1 aceito. Para avisar o cliente, toque no pedido.", "EM PREPARO")
     }
 
     @Test
@@ -524,7 +524,7 @@ class PedidosScreenTest : ShellHarness() {
         assertEquals(OrderStatus.ACCEPTED, stored?.order?.status)
         activity.doesNotShow(
             ORDER_ALREADY_CHANGED_MESSAGE,
-            "Pedido #1 aceito.",
+            "Pedido #1 aceito. Para avisar o cliente, toque no pedido.",
             "Não foi possível salvar. Seus dados anteriores foram preservados.",
         )
     }
