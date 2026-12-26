@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import androidx.room.Upsert
+import com.barberflow.app.conversation.ConversationMenuEntity
 import com.barberflow.app.data.ClientEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -130,6 +131,15 @@ interface StoreDao {
 
     @Upsert
     suspend fun upsertNeighborhood(value: NeighborhoodEntity)
+
+    @Query("UPDATE outbox SET body = replace(body, :oldKey, :newKey) WHERE state = 'PENDING' AND (deduplicationKey LIKE 'reply:%' OR deduplicationKey LIKE 'confirm:%') AND length(:oldKey) > 0 AND instr(body, :oldKey) > 0")
+    suspend fun replacePendingPixKey(oldKey: String, newKey: String): Int
+
+    @Query("UPDATE outbox SET state = 'CANCELLED' WHERE state = 'PENDING' AND deduplicationKey LIKE 'reply:%' AND length(:oldKey) > 0 AND instr(body, :oldKey) > 0")
+    suspend fun cancelPendingPixReplies(oldKey: String): Int
+
+    @Query("SELECT * FROM conversation_menus WHERE kind = 'ORDER_STATE' AND conversationId IN (SELECT conversationId FROM outbox WHERE state = 'PENDING' AND deduplicationKey LIKE 'reply:%' AND length(:pixKey) > 0 AND instr(body, :pixKey) > 0)")
+    suspend fun pendingPixReplyMenus(pixKey: String): List<ConversationMenuEntity>
 }
 
 @Dao

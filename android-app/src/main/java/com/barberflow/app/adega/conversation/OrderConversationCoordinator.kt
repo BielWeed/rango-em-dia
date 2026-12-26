@@ -816,10 +816,11 @@ class OrderConversationCoordinator(
 
     /**
      * Confere se as linhas canceladas neste turno ainda valem antes de devolvê-las à fila:
-     * nunca volta resposta anterior a um cancelamento de pedido, nem chave Pix sem pedido Pix aberto no prazo.
+     * nunca volta fila com mais de 10 min (ou relógio atrasado), anterior a cancelamento, nem chave Pix sem Pix aberto.
      */
     private suspend fun podeDevolverFila(turn: InboundTurn, superseded: List<OutboxEntity>): Boolean {
         val maisAntiga = superseded.minOfOrNull { it.createdAt } ?: return false
+        if (maisAntiga < 0L || turn.now < maisAntiga || turn.now - maisAntiga > FILA_DEVOLVIDA_MAX_IDADE_MS) return false
         if (db.orders().cancelledOrdersForClient(turn.clientId, maisAntiga).isNotEmpty()) return false
         val chavePix = db.store().settings()?.pixKey?.trim().orEmpty()
         if (chavePix.isNotEmpty() && superseded.any { chavePix in it.body }) {
@@ -942,6 +943,7 @@ class OrderConversationCoordinator(
 
     companion object {
         internal const val BALAO_ATRASADO_MS: Long = 2_000L
+        internal const val FILA_DEVOLVIDA_MAX_IDADE_MS: Long = 10 * 60_000L
         /** Meia hora: quem foi buscar a carteira e voltou ainda fecha com um toque só. */
         internal const val RESUMO_PARADO_MS: Long = 30 * 60_000L
         internal const val REPLY_ID_PREFIX: String = "reply:"

@@ -25,6 +25,7 @@ import com.barberflow.app.data.AppDatabase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import org.json.JSONObject
 import java.time.DateTimeException
 import java.time.ZoneId
 
@@ -147,8 +148,24 @@ class RoomStoreRepository(private val db: AppDatabase) : StoreRepository {
     override suspend fun saveSettings(settings: StoreSettings) {
         db.withTransaction {
             val dao = db.store()
-            val nextNumber = dao.settings()?.nextOrderNumber ?: 1
-            dao.upsertSettings(settings.toEntity(nextOrderNumber = nextNumber))
+            val current = dao.settings()
+            dao.upsertSettings(settings.toEntity(nextOrderNumber = current?.nextOrderNumber ?: 1))
+            val oldKey = current?.pixKey?.trim().orEmpty()
+            val newKey = settings.pixKey.trim()
+            if (oldKey.isEmpty() || newKey == oldKey) return@withTransaction
+            if (newKey.isEmpty()) dao.cancelPendingPixReplies(oldKey)
+            else if (dao.replacePendingPixKey(oldKey, newKey) > 0) syncPendingPixNotice(oldKey, newKey)
+        }
+    }
+
+    private suspend fun syncPendingPixNotice(oldKey: String, newKey: String) {
+        for (menu in db.store().pendingPixReplyMenus(newKey)) {
+            val json = runCatching { JSONObject(menu.itemsJson) }.getOrNull() ?: continue
+            val id = json.opt("avisoOutboxId") as? String ?: continue
+            val notice = json.opt("avisoNaFila") as? String ?: continue
+            if (oldKey in notice && db.dao().outboxMessage(id)?.let { it.state == "PENDING" && it.deduplicationKey.startsWith("reply:") } == true) {
+                db.menus().save(menu.copy(itemsJson = json.put("avisoNaFila", notice.replace(oldKey, newKey)).toString()))
+            }
         }
     }
 

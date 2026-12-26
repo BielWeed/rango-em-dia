@@ -1,0 +1,536 @@
+package com.barberflow.app.adega.conversation
+
+import com.barberflow.app.adega.data.OrderStore
+import com.barberflow.app.adega.data.RoomStoreRepository
+import com.barberflow.app.adega.domain.Order
+import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.PaymentMethod
+import com.barberflow.app.adega.domain.StatusChangeResult
+import com.barberflow.app.conversation.HumanWaiting
+import com.barberflow.app.data.OutboxEntity
+import com.barberflow.app.messaging.InboundTurn
+import com.barberflow.app.messaging.ManualNotifyEcho
+import com.barberflow.app.messaging.MediaKind
+import com.barberflow.app.messaging.OperationalEvent
+import com.barberflow.app.messaging.ReplyPacing
+import com.barberflow.app.messaging.SendResult
+import com.barberflow.app.testOrderEntity
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * P81: limite de idade na devolução de fila em turno mudo, atualização/cancelamento da fila ao trocar ou
+ * apagar a chave Pix da casa e interação entre P77, P80 e P81.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
+class FilaDaChavePixTest : RestauranteWhatsAppHarness() {
+
+    override val dbName: String = "fila-da-chave-pix.db"
+
+    private val pixAntiga = "pix@bistrodapraca.exemplo"
+    private val pixNova = "novo-pix@bistrodapraca.exemplo"
+
+    private suspend fun confirmarPedidoPix(
+        conversationId: String = chat,
+        label: String = "Lucas",
+    ): Order {
+        reachSummary(conversationId, label)
+        assertEquals(SendResult.Sent, say("1", conversationId = conversationId, label = label))
+        fake.sent.clear()
+        avisos.clear()
+        return allOrders().map { it.order }.maxBy { it.orderNumber }.also {
+            assertEquals(PaymentMethod.PIX, it.paymentMethod)
+        }
+    }
+
+    private suspend fun cancelarPedido(orderId: String) {
+        assertTrue(
+            OrderStore(db).moveStatus(orderId, OrderStatus.CANCELLED, now, "Acabou um item") is StatusChangeResult.Moved,
+        )
+    }
+
+    private suspend fun trocarChavePix(novaChave: String) {
+        val store = RoomStoreRepository(db)
+        store.saveSettings(store.settings().copy(pixKey = novaChave))
+    }
+
+    private suspend fun deixarNaFila(
+        body: String,
+        id: String = "ev-${++eventSeq}",
+        conversationId: String = chat,
+        label: String = "Lucas",
+    ): Pair<String, OperationalEvent> {
+        now += 3_000L
+        var valid = true
+        val ev = event(body, id = id, time = now)
+        val defer = ReplyPacing { valid = false }
+        processor(pacing = defer, snapshotCurrent = { valid })
+            .process(batch(ev, conversationId = conversationId, label = label))
+        val outboxId = "reply:$id"
+        assertEquals("PENDING", db.dao().outboxMessage(outboxId)?.state)
+        assertTrue(fake.sent.isEmpty())
+        return outboxId to ev
+    }
+
+    private suspend fun enviarComAcaoNaEspera(
+        body: String,
+        conversationId: String = chat,
+        label: String = "Lucas",
+        onWait: suspend (outboxId: String) -> Unit,
+    ): Pair<String, SendResult?> {
+        now += 3_000L
+        val evId = "ev-${++eventSeq}"
+        val outboxId = "reply:$evId"
+        val result = processor(
+            pacing = ReplyPacing { onWait(outboxId) },
+        ).process(batch(event(body, id = evId, time = now), conversationId = conversationId, label = label))
+        return outboxId to result
+    }
+
+    private fun stickerEvent(id: String, time: Long = now): OperationalEvent = event(
+        body = "🖼️ Figurinha",
+        id = id,
+        time = time,
+        mediaKind = MediaKind.STICKER,
+    )
+
+    // -------------------------------------------------------------------------
+    // 1. Resposta velha não volta
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun `fila com 9 minutos volta no obrigado e envia a resposta`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        confirmarPedidoPix()
+
+        val (outboxId, _) = deixarNaFila("manda a chave", id = "fila-9m-1")
+        assertEquals(OrderStep.COMPLETE, RoomOrderSessionStore(db).load(chat)?.state?.step)
+
+        now += 9L * 60_000L
+        val result = processor().process(batch(event("obrigado", id = "fila-9m-2", time = now)))
+
+        assertEquals(SendResult.Sent, result)
+        assertEquals("SENT", db.dao().outboxMessage(outboxId)?.state)
+        assertNull(db.dao().outboxMessage("reply:fila-9m-2"))
+        assertEquals(listOf(chat to pixAntiga), fake.sent)
+    }
+
+    @Test
+    fun `fila com 11 minutos nao volta no obrigado e comporta se como antes do P77`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        confirmarPedidoPix()
+
+        // Verificação direta no coordenador: exatamente o resultado anterior ao P77 (cancela pendente e cala).
+        val (outboxId1, _) = deixarNaFila("manda a chave", id = "fila-11m-coord-1")
+        assertEquals(OrderStep.COMPLETE, RoomOrderSessionStore(db).load(chat)?.state?.step)
+
+        now += 11L * 60_000L
+        val coord = OrderConversationCoordinator(db, roomOrderTurnRunner(db)) { false }
+        val turnResult = coord.process(
+            InboundTurn(
+                eventId = "fila-11m-coord-2",
+                conversationId = chat,
+                clientId = "c-lucas",
+                body = "obrigado",
+                mediaKind = MediaKind.TEXT,
+                now = now,
+            ),
+            preservePendingPrompt = true,
+        )
+
+        assertFalse(turnResult.duplicate)
+        assertNull(turnResult.reply)
+        assertNull(turnResult.outboxId)
+        assertFalse(turnResult.unrecognizedInput)
+        assertFalse(turnResult.humanRequested)
+        assertNull(turnResult.olharPor)
+        assertEquals("CANCELLED", db.dao().outboxMessage(outboxId1)?.state)
+        assertNull(db.dao().outboxMessage("reply:fila-11m-coord-2"))
+        assertTrue(db.dao().pendingOutboxForConversation(chat).isEmpty())
+        assertEquals(OrderStep.COMPLETE, RoomOrderSessionStore(db).load(chat)?.state?.step)
+
+        // Ponta a ponta no processador: com 11 min na fila, "obrigado" não devolve nem envia nada.
+        val (outboxId2, _) = deixarNaFila("quanto deu?", id = "fila-11m-proc-1")
+        assertEquals(OrderStep.COMPLETE, RoomOrderSessionStore(db).load(chat)?.state?.step)
+
+        now += 11L * 60_000L
+        val procResult = processor().process(batch(event("obrigado", id = "fila-11m-proc-2", time = now)))
+
+        assertNull(procResult)
+        assertTrue("nada deve sair após 11 minutos: ${fake.sent}", fake.sent.isEmpty())
+        assertEquals("CANCELLED", db.dao().outboxMessage(outboxId2)?.state)
+        assertNull(db.dao().outboxMessage("reply:fila-11m-proc-2"))
+    }
+
+    @Test
+    fun `fila de quanto demora com figurinha volta em 9 minutos e nao volta em 11 minutos`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        confirmarPedidoPix()
+
+        val (outbox9m, _) = deixarNaFila("quanto demora?", id = "dem-9m-1")
+        val corpo9m = requireNotNull(db.dao().outboxMessage(outbox9m)).body
+        assertTrue("deve trazer previsão: $corpo9m", "Previsão:" in corpo9m)
+        assertEquals(OrderStep.MAIN_MENU, RoomOrderSessionStore(db).load(chat)?.state?.step)
+
+        now += 9L * 60_000L
+        assertEquals(SendResult.Sent, processor().process(batch(stickerEvent("dem-9m-2", time = now))))
+        assertEquals("SENT", db.dao().outboxMessage(outbox9m)?.state)
+        assertEquals(listOf(chat to corpo9m), fake.sent)
+        fake.sent.clear()
+
+        val (outbox11m, _) = deixarNaFila("quanto demora?", id = "dem-11m-1")
+        assertTrue("Previsão:" in requireNotNull(db.dao().outboxMessage(outbox11m)).body)
+
+        now += 11L * 60_000L
+        assertNull(processor().process(batch(stickerEvent("dem-11m-2", time = now))))
+        assertTrue("previsão velha de 11 minutos não pode sair: ${fake.sent}", fake.sent.isEmpty())
+        assertEquals("CANCELLED", db.dao().outboxMessage(outbox11m)?.state)
+    }
+
+    @Test
+    fun `relogio atrasado com diferenca negativa nao trava nem devolve fila`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        confirmarPedidoPix()
+
+        val (outboxId, _) = deixarNaFila("manda a chave", id = "relogio-1")
+        val criadoEm = requireNotNull(db.dao().outboxMessage(outboxId)).createdAt
+
+        val coord = OrderConversationCoordinator(db, roomOrderTurnRunner(db)) { false }
+        val result = coord.process(
+            InboundTurn(
+                eventId = "relogio-2",
+                conversationId = chat,
+                clientId = "c-lucas",
+                body = "obrigado",
+                mediaKind = MediaKind.TEXT,
+                now = criadoEm - 60_000L,
+            ),
+            preservePendingPrompt = true,
+        )
+
+        assertFalse(result.duplicate)
+        assertNull(result.reply)
+        assertNull(result.outboxId)
+        assertFalse(result.unrecognizedInput)
+        assertEquals("CANCELLED", db.dao().outboxMessage(outboxId)?.state)
+        assertTrue(db.dao().pendingOutboxForConversation(chat).isEmpty())
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. A casa trocou a chave Pix com uma resposta na fila
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun `chave trocada com resposta na fila sai com a nova e eco nao pausa`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        confirmarPedidoPix()
+
+        val (outboxId, result) = enviarComAcaoNaEspera("manda a chave") { id ->
+            val pendente = requireNotNull(db.dao().outboxMessage(id))
+            assertEquals("PENDING", pendente.state)
+            assertEquals(pixAntiga, pendente.body)
+            trocarChavePix(pixNova)
+        }
+
+        assertEquals(SendResult.Sent, result)
+        assertEquals(listOf(chat to pixNova), fake.sent)
+        val enviada = requireNotNull(db.dao().outboxMessage(outboxId))
+        assertEquals("SENT", enviada.state)
+        assertEquals(pixNova, enviada.body)
+
+        // O eco do WhatsApp vem com a chave NOVA e precisa bater com o corpo salvo sem pausar o robô.
+        fake.sent.clear()
+        now += 1_000L
+        assertNull(processor().process(batch(event(pixNova, id = "eco-nova", time = now, own = true))))
+        assertFalse("eco da chave nova não pode pausar a conversa", requireNotNull(db.dao().messagingBinding(chat)).paused)
+
+        assertEquals(SendResult.Sent, say("quanto deu?"))
+        assertTrue(pixNova in fake.sent.single().second)
+        assertFalse(pixAntiga in fake.sent.single().second)
+    }
+
+    @Test
+    fun `chave trocada atualiza confirmacao pendente na fila`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary()
+        fake.sent.clear()
+
+        val (outboxId, result) = enviarComAcaoNaEspera("1") { id ->
+            val pendente = requireNotNull(db.dao().outboxMessage(id))
+            assertEquals("PENDING", pendente.state)
+            assertTrue("deve ser linha confirm: ${pendente.deduplicationKey}", pendente.deduplicationKey.startsWith("confirm:"))
+            assertTrue("confirmação inicial deve conter chave antiga: ${pendente.body}", pixAntiga in pendente.body)
+            trocarChavePix(pixNova)
+        }
+
+        assertEquals(SendResult.Sent, result)
+        assertEquals(1, fake.sent.size)
+        val textoEnviado = fake.sent.single().second
+        assertTrue("confirmação enviada deve trazer chave nova: $textoEnviado", pixNova in textoEnviado)
+        assertFalse("confirmação enviada não pode trazer chave antiga: $textoEnviado", pixAntiga in textoEnviado)
+
+        val finalRow = requireNotNull(db.dao().outboxMessage(outboxId))
+        assertEquals("SENT", finalRow.state)
+        assertTrue(pixNova in finalRow.body)
+        assertFalse(pixAntiga in finalRow.body)
+    }
+
+    @Test
+    fun `chave trocada e depois pedido cancelado nao deixa nada sair`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        val pedido = confirmarPedidoPix()
+
+        val (outboxId, result) = enviarComAcaoNaEspera("manda a chave") { id ->
+            trocarChavePix(pixNova)
+            assertEquals(pixNova, db.dao().outboxMessage(id)?.body)
+            cancelarPedido(pedido.id)
+        }
+
+        assertNull("após trocar a chave e cancelar o pedido, nada pode sair", result)
+        assertTrue(fake.sent.isEmpty())
+        assertEquals("CANCELLED", db.dao().outboxMessage(outboxId)?.state)
+    }
+
+    @Test
+    fun `chave trocada com coringas de LIKE substitui apenas correspondencia exata`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        trocarChavePix("loja_100%@bistro.exemplo")
+
+        db.dao().enqueue(
+            OutboxEntity("reply:parecida", chat, "lojaX100abc@bistro.exemplo", "reply:parecida", state = "PENDING", createdAt = now),
+        )
+        db.dao().enqueue(
+            OutboxEntity("reply:exata", chat, "Pague em loja_100%@bistro.exemplo", "reply:exata", state = "PENDING", createdAt = now),
+        )
+
+        trocarChavePix(pixNova)
+
+        assertEquals("lojaX100abc@bistro.exemplo", db.dao().outboxMessage("reply:parecida")?.body)
+        assertEquals("PENDING", db.dao().outboxMessage("reply:parecida")?.state)
+        assertEquals("Pague em $pixNova", db.dao().outboxMessage("reply:exata")?.body)
+        assertEquals("PENDING", db.dao().outboxMessage("reply:exata")?.state)
+    }
+
+    @Test
+    fun `chave igual com espaco em volta nao mexe na fila`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        val corpoReply = "Chave: $pixAntiga"
+        val corpoConfirm = "Pedido #1 recebido\n$pixAntiga"
+        db.dao().enqueue(OutboxEntity("reply:espacos", chat, corpoReply, "reply:espacos", state = "PENDING", createdAt = now))
+        db.dao().enqueue(OutboxEntity("reply:conf-espacos", chat, corpoConfirm, "confirm:ev-esp|o:ord-1", state = "PENDING", createdAt = now))
+
+        trocarChavePix("  $pixAntiga  ")
+        trocarChavePix(pixAntiga)
+
+        val r = requireNotNull(db.dao().outboxMessage("reply:espacos"))
+        val c = requireNotNull(db.dao().outboxMessage("reply:conf-espacos"))
+        assertEquals("PENDING", r.state)
+        assertEquals(corpoReply, r.body)
+        assertEquals("PENDING", c.state)
+        assertEquals(corpoConfirm, c.body)
+    }
+
+    @Test
+    fun `chave esvaziada cancela apenas reply pendente com a antiga e preserva confirm e outras linhas`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        val confirmBody = "Pedido #1 recebido\n$pixAntiga"
+        val rows = listOf(
+            OutboxEntity("reply:com-chave", chat, pixAntiga, "reply:com-chave", state = "PENDING", createdAt = now),
+            OutboxEntity("reply:sem-chave", chat, "Almoço até 15h", "reply:sem-chave", state = "PENDING", createdAt = now),
+            OutboxEntity("reply:conf-pix", chat, confirmBody, "confirm:ev-conf|o:ord-1", state = "PENDING", createdAt = now),
+            OutboxEntity("reply:handoff-pix", chat, "Avisei a casa ($pixAntiga)", HumanWaiting.handoffKey(chat, now, "ev-h"), state = "PENDING", createdAt = now),
+            OutboxEntity("reply:wait-pix", chat, "Lembrete ($pixAntiga)", HumanWaiting.waitKey(chat, now, "ev-w"), state = "PENDING", createdAt = now),
+        )
+        for (row in rows) db.dao().enqueue(row)
+
+        trocarChavePix("   ")
+
+        assertEquals("CANCELLED", db.dao().outboxMessage("reply:com-chave")?.state)
+        assertEquals("PENDING", db.dao().outboxMessage("reply:sem-chave")?.state)
+        assertEquals("PENDING", db.dao().outboxMessage("reply:conf-pix")?.state)
+        assertEquals(confirmBody, db.dao().outboxMessage("reply:conf-pix")?.body)
+        assertEquals("PENDING", db.dao().outboxMessage("reply:handoff-pix")?.state)
+        assertEquals("PENDING", db.dao().outboxMessage("reply:wait-pix")?.state)
+    }
+
+    @Test
+    fun `trocar ou esvaziar chave nunca mexe em SENT UNCERTAIN CANCELLED ou MANUAL_NOTIFY`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        db.dao().enqueue(OutboxEntity("reply:sent-1", chat, pixAntiga, "reply:sent-1", state = "SENT", createdAt = now))
+        db.dao().enqueue(OutboxEntity("reply:unc-1", chat, pixAntiga, "reply:unc-1", state = "UNCERTAIN", createdAt = now))
+        db.dao().enqueue(OutboxEntity("reply:canc-1", chat, pixAntiga, "reply:canc-1", state = "CANCELLED", createdAt = now))
+        val manual1 = ManualNotifyEcho.record(db, chat, "Chave manual: $pixAntiga", now = now)
+        db.dao().enqueue(OutboxEntity("reply:pend-1", chat, pixAntiga, "reply:pend-1", state = "PENDING", createdAt = now))
+
+        trocarChavePix(pixNova)
+
+        assertEquals("SENT" to pixAntiga, db.dao().outboxMessage("reply:sent-1")?.let { it.state to it.body })
+        assertEquals("UNCERTAIN" to pixAntiga, db.dao().outboxMessage("reply:unc-1")?.let { it.state to it.body })
+        assertEquals("CANCELLED" to pixAntiga, db.dao().outboxMessage("reply:canc-1")?.let { it.state to it.body })
+        assertEquals(ManualNotifyEcho.STATE to "Chave manual: $pixAntiga", db.dao().outboxMessage(manual1)?.let { it.state to it.body })
+        assertEquals("PENDING" to pixNova, db.dao().outboxMessage("reply:pend-1")?.let { it.state to it.body })
+
+        db.dao().enqueue(OutboxEntity("reply:sent-2", chat, pixNova, "reply:sent-2", state = "SENT", createdAt = now))
+        db.dao().enqueue(OutboxEntity("reply:unc-2", chat, pixNova, "reply:unc-2", state = "UNCERTAIN", createdAt = now))
+        db.dao().enqueue(OutboxEntity("reply:canc-2", chat, pixNova, "reply:canc-2", state = "CANCELLED", createdAt = now))
+        val manual2 = ManualNotifyEcho.record(db, chat, "Chave manual: $pixNova", now = now)
+
+        trocarChavePix("")
+
+        assertEquals("SENT" to pixNova, db.dao().outboxMessage("reply:sent-2")?.let { it.state to it.body })
+        assertEquals("UNCERTAIN" to pixNova, db.dao().outboxMessage("reply:unc-2")?.let { it.state to it.body })
+        assertEquals("CANCELLED" to pixNova, db.dao().outboxMessage("reply:canc-2")?.let { it.state to it.body })
+        assertEquals(ManualNotifyEcho.STATE to "Chave manual: $pixNova", db.dao().outboxMessage(manual2)?.let { it.state to it.body })
+        assertEquals("CANCELLED", db.dao().outboxMessage("reply:pend-1")?.state)
+    }
+
+    @Test
+    fun `salvar outra configuracao mantendo a chave nao toca a fila`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        db.dao().enqueue(OutboxEntity("reply:cfg-1", chat, pixAntiga, "reply:cfg-1", state = "PENDING", createdAt = now))
+        db.dao().enqueue(OutboxEntity("reply:cfg-2", chat, "Pedido #1\n$pixAntiga", "confirm:ev-cfg|o:ord-1", state = "PENDING", createdAt = now))
+
+        val store = RoomStoreRepository(db)
+        store.saveSettings(
+            store.settings().copy(
+                storeName = "Bistrô Renovado",
+                minOrderCents = 2_000L,
+                estimatedDeliveryMaxMinutes = 60,
+            ),
+        )
+
+        assertEquals("PENDING" to pixAntiga, db.dao().outboxMessage("reply:cfg-1")?.let { it.state to it.body })
+        assertEquals("PENDING" to "Pedido #1\n$pixAntiga", db.dao().outboxMessage("reply:cfg-2")?.let { it.state to it.body })
+    }
+
+    @Test
+    fun `troca de chave atualiza avisoNaFila na sessao e turno seguinte nao vaza chave antiga`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        db.orders().insertOrder(
+            testOrderEntity(
+                id = "ord-entregue",
+                orderNumber = 1,
+                clientId = "c-lucas",
+                status = "DELIVERED",
+                createdAt = now - 86_400_000L,
+            ),
+        )
+        db.orders().insertOrder(
+            testOrderEntity(
+                id = "ord-pix-aberto",
+                orderNumber = 2,
+                clientId = "c-lucas",
+                status = "NEW",
+                createdAt = now - 60_000L,
+            ).copy(paymentMethod = "PIX"),
+        )
+
+        reachCart()
+        assertEquals(SendResult.Sent, say("menu"))
+        fake.sent.clear()
+
+        val (outboxId, _) = deixarNaFila("manda a chave", id = "aviso-chave-1")
+        val sessaoAntes = requireNotNull(RoomOrderSessionStore(db).load(chat)).state
+        assertEquals(outboxId, sessaoAntes.avisoOutboxId)
+        assertNotNull(sessaoAntes.avisoNaFila)
+        assertTrue("avisoNaFila inicial deve trazer chave antiga", pixAntiga in sessaoAntes.avisoNaFila!!)
+
+        trocarChavePix(pixNova)
+
+        val sessaoDepois = requireNotNull(RoomOrderSessionStore(db).load(chat)).state
+        assertTrue("avisoNaFila atualizado deve trazer chave nova", pixNova in sessaoDepois.avisoNaFila.orEmpty())
+        assertFalse("avisoNaFila atualizado não pode manter chave antiga", pixAntiga in sessaoDepois.avisoNaFila.orEmpty())
+
+        // Cliente continua o pedido guardado antes de a resposta anterior sair: leva o aviso já com a chave NOVA.
+        assertEquals(SendResult.Sent, say("1"))
+        assertEquals(1, fake.sent.size)
+        val enviada = fake.sent.single().second
+        assertTrue("resposta seguinte deve entregar a chave nova: $enviada", pixNova in enviada)
+        assertFalse("resposta seguinte não pode vazar a chave antiga: $enviada", pixAntiga in enviada)
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. Os dois juntos
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun `manda a chave casa cancela na fila e cliente manda obrigado a chave nao sai`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        val pedido = confirmarPedidoPix()
+
+        val (outboxId, _) = deixarNaFila("manda a chave", id = "juntos-1")
+        cancelarPedido(pedido.id)
+        assertEquals("CANCELLED", db.dao().outboxMessage(outboxId)?.state)
+
+        now += 2_000L
+        val result = processor().process(batch(event("obrigado", id = "juntos-2", time = now)))
+
+        assertNull("com o pedido cancelado, obrigado não pode fazer a chave sair", result)
+        assertTrue(fake.sent.isEmpty())
+        assertEquals("CANCELLED", db.dao().outboxMessage(outboxId)?.state)
+        assertNull(db.dao().outboxMessage("reply:juntos-2"))
+    }
+
+    @Test
+    fun `chave trocada pedido cancelado e cliente manda obrigado nada sai`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        val pedido = confirmarPedidoPix()
+
+        val (outboxId, _) = deixarNaFila("manda a chave", id = "juntos-troca-1")
+        trocarChavePix(pixNova)
+        assertEquals(pixNova, db.dao().outboxMessage(outboxId)?.body)
+        cancelarPedido(pedido.id)
+        assertEquals("CANCELLED", db.dao().outboxMessage(outboxId)?.state)
+
+        now += 2_000L
+        val result = processor().process(batch(event("obrigado", id = "juntos-troca-2", time = now)))
+
+        assertNull(result)
+        assertTrue(fake.sent.isEmpty())
+        assertEquals("CANCELLED", db.dao().outboxMessage(outboxId)?.state)
+    }
+
+    @Test
+    fun `dois pedidos no Pix com um cancelado cancela confirmacao dele mas deixa a chave do outro sair`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        val pedido1 = confirmarPedidoPix()
+        db.orders().insertOrder(
+            testOrderEntity(
+                id = "ord-pix-2",
+                orderNumber = pedido1.orderNumber + 1,
+                clientId = "c-lucas",
+                status = "NEW",
+                createdAt = now - 60_000L,
+            ).copy(paymentMethod = "PIX"),
+        )
+        val confirmPedido1Id = "reply:conf-p1"
+        db.dao().enqueue(
+            OutboxEntity(
+                id = confirmPedido1Id,
+                conversationId = chat,
+                body = "Recebemos seu pedido #${pedido1.orderNumber}.\n\n$pixAntiga",
+                deduplicationKey = "confirm:conf-p1|o:${pedido1.id}",
+                state = "PENDING",
+                createdAt = now,
+            ),
+        )
+
+        val (chaveOutboxId, result) = enviarComAcaoNaEspera("manda a chave") {
+            cancelarPedido(pedido1.id)
+        }
+
+        assertEquals("CANCELLED", db.dao().outboxMessage(confirmPedido1Id)?.state)
+        assertEquals(SendResult.Sent, result)
+        assertEquals(listOf(chat to pixAntiga), fake.sent)
+        assertEquals("SENT", db.dao().outboxMessage(chaveOutboxId)?.state)
+    }
+}
