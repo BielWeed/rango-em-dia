@@ -1073,6 +1073,20 @@ class ConversaDoRestauranteTest {
         for (fala in listOf("a comida tava ótima mas minha barriga virou", "tô com fome mas minha barriga tá estranha")) tenta { assertTrue(fala, "192" in entregueHa(60).diz(fala).fala.orEmpty()) }
         for (fala in listOf("tava uma delícia, mas minha barriga não gostou", "a comida é maravilhosa e minha barriga virou um nó")) tenta { assertEquals(fala, TextosDaCasa.PASSOU_MAL, entregueHa(60).diz(fala).fala) }
     }
+    @Test fun queixaDePedidoAntigoNaoVaiParaUmPedidoQueNaoExiste() {
+        val queixas = listOf("não mandaram o talher", "não mandaram o canudo", "a tampa do pote veio solta", "esqueceram o guardanapo", "o caldo entornou na sacola", "chegou tudo revirado")
+        for (fala in queixas) tenta {
+            for ((onde, p) in listOf("entregue há 5 h" to entregueHa(300).diz("oi"), "sem pedido" to Papo("13:50").diz("oi"))) {
+                p.diz(fala); assertEquals("$onde | $fala", "", p.s.pedido.observacao); assertFalse("$onde | $fala | ${p.fala}", "Vai como recado" in p.fala!!); assertTrue("$onde | $fala | ${p.fala}", "falar com a casa" in p.fala!! || p.s.step == OrderStep.HANDOFF)
+            }
+        }
+        // O que é do próximo pedido continua indo, e a restrição dita junto também.
+        for (fala in listOf("capricha no molho hoje", "meu sogro só come coisa mole", "arroz bem soltinho por favor", "dessa vez põe o molho separado", "não mandaram o talher sem glúten, meu neto não pode")) tenta { val p = entregueHa(300).diz("oi", fala); assertEquals("$fala | ${p.fala}", fala, p.s.pedido.observacao) }
+        assertEquals("o obstetra falou pra evitar peixe cru", Papo("13:50").diz("oi", "o obstetra falou pra evitar peixe cru").s.pedido.observacao)
+        // Quem escolhe o tamanho da primeira marmita também tem o carrinho vazio.
+        val primeira = Papo("13:50").diz("oi", "1", "1"); assertTrue(primeira.s.pedido.montagem.carrinho.isEmpty()); assertEquals("tenho gastrite", primeira.diz("tenho gastrite").s.pedido.observacao)
+        val comItem = emCadaPasso().getValue("resumo")().diz("não mandaram o canudo"); assertTrue(comItem.fala, comItem.s.step == OrderStep.HANDOFF || comItem.s.pedido.observacao == "não mandaram o canudo")
+    }
     @Test fun oRecadoGuardadoChegaACozinhaESoSaiQuandoDeve() {
         val fala = "minha avó só come coisa mole"
         val p = Papo("13:50").diz("oi", fala, "1", "1", "2", "1", "1", "pronto", "1", "1", "1", "Rua das Flores, 120", "1", "1")

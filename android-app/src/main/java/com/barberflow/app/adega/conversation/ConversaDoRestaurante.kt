@@ -853,7 +853,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (escolha != 1 && escolha != 2 && podeSerAResposta(s, dito, ctx, loja)) return avisaDoPixADevolver(s, ctx)
         if (escolha != 1 && escolha != 2) {
             // Com um pedido na casa, entregue ou cancelado há pouco, a frase pode ser dele, e não do que ele ainda vai montar.
-            val guardou = if (emAndamento(ctx).isEmpty() && entregueSemOutro(s, ctx) == null && ctx.cancelado == null && ctx.pixCancelado == null && !soCumprimenta(dito)) recadoDoMenu(s.pedido, escrito, loja) else null
+            // "Não mandaram o talher" sem nada no carrinho é de um pedido que já acabou. A restrição dita junto continua valendo para o próximo.
+            val deOutro = s.pedido.montagem.carrinho.isEmpty() && queixaDoQueChegou(dito, loja.casa.cardapio) && !pedeCuidado(dito)
+            val guardou = if (emAndamento(ctx).isEmpty() && entregueSemOutro(s, ctx) == null && ctx.cancelado == null && ctx.pixCancelado == null && !soCumprimenta(dito) && !deOutro) recadoDoMenu(s.pedido, escrito, loja) else null
             val texto = guardou?.second ?: if (ehFrase(escrito)) TextosDaCasa.RECADO_OU_ALERGIA else NAO_ENTENDI_O_MENU
             return naoEntendeu(if (guardou == null) s else s.copy(pedido = guardou.first), ctx) { it.diz(TextosDaCasa.menu(ctx.customer.name, listOf(texto))).copy(aviso = guardou?.second) }
         }
