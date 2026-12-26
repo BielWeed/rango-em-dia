@@ -1953,8 +1953,8 @@ class OperationalMessageProcessor(
     private suspend fun recadoPorLer(conversationId: String, clientId: String?, agora: Long): OwnerNotice? {
         val aviso = db.dao().humanNoticeRows(conversationId).firstOrNull { it.deduplicationKey.startsWith("handoff:") }?.body
         val pedido = ultimoPedido(clientId, agora)
-        // A frase do aviso vem por último: antes dela pode vir o que o cliente precisa saber sobre o recado.
-        if (pedido == null && aviso?.endsWith(TextosDaCasa.ALERGIA) != true && aviso?.endsWith(TextosDaCasa.PASSOU_MAL) != true) return null
+        // Antes e depois da frase do aviso pode vir o que o cliente precisa saber sobre o recado.
+        if (pedido == null && aviso?.contains(TextosDaCasa.ALERGIA) != true && aviso?.contains(TextosDaCasa.PASSOU_MAL) != true) return null
         return OwnerNotice.PrecisaOlhar(conversationId, AttentionReason.HUMAN, agora, pedido?.orderNumber)
     }
 

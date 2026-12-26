@@ -2107,6 +2107,21 @@ class RestauranteWhatsAppTest {
         assertEquals(1, avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().count { it.motivo == AttentionReason.HUMAN })
     }
 
+    /** A dica de como escrever a restrição vem depois do 192: quem passou mal e manda "0" sem pedido nenhum continua devido à casa. */
+    @Test
+    fun `sickness warning with the writing tip after it is still owed to the house after zero`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        val casos = listOf("passei mal com a de ontem, quero meu dinheiro de volta" to true, "quero mais uma marmita, a de ontem me fez mal" to true, "atendente" to false)
+        for ((i, caso) in casos.withIndex()) {
+            val conversa = "wa:" + "$i".padStart(64, 'c'); seedClient(conversa, "c-$i", "Bia"); val (fala, avisa) = caso
+            reachSummary(conversa, "Bia"); if (avisa) say("2", conversa, "Bia"); say(fala, conversa, "Bia")
+            val lido = fake.sent.last().second; assertEquals(lido, avisa, lido.startsWith("Não anotei esse recado. ${TextosDaCasa.PASSOU_MAL}")); assertTrue("sem pedido nenhum", allOrders().isEmpty())
+            avisos.clear(); say("0", conversa, "Bia")
+            // Sem pedido e sem saúde, quem mandou "atendente" e depois "0" desistiu de falar.
+            assertEquals(fala, if (avisa) 1 else 0, avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().count { it.motivo == AttentionReason.HUMAN })
+        }
+    }
+
     @Test
     fun `location right after the pix receipt photo marks the order for the courier`() = runBlocking<Unit> {
         seedCasaDaPraca()
