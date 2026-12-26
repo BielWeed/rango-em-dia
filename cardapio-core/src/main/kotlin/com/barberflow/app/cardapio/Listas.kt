@@ -189,6 +189,34 @@ internal class Listas(private val casa: CasaNoTurno) {
         return primeiras + acompanhantes().map { "cardapio:$it" }
     }
 
+    /** Todos os itens à venda agora, pela mesma regra da lista que o cliente vê ([entradas], [visiveis] e [itensDaCategoria]). */
+    fun itensAVenda(m: Montagem): List<ItemAVenda> = entradas(m).flatMap { token ->
+        val id = token.substringAfter(':')
+        if (token.startsWith("categoria:")) itensDaCategoria(c, id, hoje)
+        else visiveis(id).flatMap { itensDaCategoria(c, it.id, hoje) }
+    }
+
+    /** O preço do item com [reais], ou "a partir de" quando varia por tamanho, sabor ou etapa obrigatória paga. */
+    fun precoDe(m: Montagem, a: ItemAVenda): String? {
+        val precos = when (a.item.ondeFicaOPreco) {
+            OndeFicaOPreco.ITEM -> {
+                val base = a.item.precoCents ?: return null
+                if (base > 0L) listOf(base) else a.etapas.filter { it.etapa.tipo == TipoEtapa.ESCOLHA }.mapNotNull { e ->
+                    val min = e.limitePara(null).min.takeIf { it >= 1 } ?: return@mapNotNull null
+                    val ps = possiveis(m, e, null).mapNotNull { it.opcao.acrescimoEm(null) }.sorted()
+                    if (ps.size < min) null else ps.take(min).sum() to ps.takeLast(min).sum()
+                }.takeIf { it.isNotEmpty() }?.let { ls -> listOf(ls.sumOf { it.first }, ls.sumOf { it.second }) }.orEmpty()
+            }
+            OndeFicaOPreco.TAMANHO -> a.tamanho?.let { possiveis(m, it, null) }?.mapNotNull { it.opcao.precoCents }.orEmpty()
+            OndeFicaOPreco.SABORES -> a.etapas.firstOrNull { it.etapa.tipo == TipoEtapa.SABORES }?.let { s ->
+                val tamanhos: List<String?> = a.tamanho?.let { possiveis(m, it, null).map { t -> t.id } } ?: listOf(null)
+                tamanhos.flatMap { t -> possiveis(m, s, t).mapNotNull { it.opcao.principalEm(t) } }
+            }.orEmpty()
+        }.filter { it > 0L }
+        val min = precos.minOrNull() ?: return null
+        return if (precos.max() > min) "a partir de ${reais(min)}" else reais(min)
+    }
+
     /** Um principal com uma categoria comum: o robô já lista os itens, sem perguntar a categoria. */
     fun atalho(): String? = principais().singleOrNull()
         ?.let { visiveis(it).singleOrNull() }?.takeIf { !it.variosDeUmaVez }?.id
