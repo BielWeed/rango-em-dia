@@ -609,10 +609,11 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
      */
     private fun enderecoQueEraRecado(a: Andamento.Falar): Andamento.Falar {
         val p = a.pedido; val frase = p.endereco ?: return a
-        if (!(pedeComida(nomeSimples(frase), loja) && contaAlgoAlem(frase)) && (TelasDoFechamento.pareceEndereco(frase) || (frase.any { it.isDigit() } && !FALA_DE_SI.containsMatchIn(nomeSimples(frase)) && !pedeComida(nomeSimples(frase), loja)))) return a
+        if (!(pedeComida(nomeSimples(frase), loja) && contaAlgoAlem(frase)) && TelasDoFechamento.pareceEndereco(frase)) return a
         if (ensinaOCaminho(p, frase) != null || !guardavel(p, frase)) return a
         val recado = p.somado(paraOPapel(frase)) ?: return a
-        return mostrar(p.comMaisUm(recado), a.fala.avisos, a.refeita) as? Andamento.Falar ?: a
+        val avisos = if (falaDeHora(frase, loja) && TextosDaCasa.OUTRA_HORA !in a.fala.avisos) a.fala.avisos + TextosDaCasa.OUTRA_HORA else a.fala.avisos
+        return mostrar(p.comMaisUm(recado), avisos, a.refeita) as? Andamento.Falar ?: a
     }
 
     /**
@@ -728,7 +729,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         return when (p.parte) {
             // "Santa Mônica" é o bairro que ele não achou na lista, e "tá errado o número" é da conferência.
             Parte.BAIRRO -> cuidado || pedeComida(dito, loja) || contaDeAlguem(escrito) || (dito.split(' ').size >= 4 && !daUmLugar(escrito) && !DIZ_ONDE.containsMatchIn(dito))
-            Parte.CONFERE_ENDERECO -> cuidado || pedeComida(dito, loja) || contaDeAlguem(escrito) || (!daUmLugar(escrito) && !DIZ_ONDE.containsMatchIn(dito))
+            Parte.CONFERE_ENDERECO -> cuidado || pedeComida(dito, loja) || contaDeAlguem(escrito) || recadoDeEntregaOuMesa(escrito) || (!daUmLugar(escrito) && !DIZ_ONDE.containsMatchIn(dito))
             Parte.RECEBER -> cuidado || contaDeAlguem(escrito) || !DIZ_ONDE.containsMatchIn(dito)
             // "Vou dar uma de 100" responde a pergunta do troco, mesmo que o robô não tenha lido o valor.
             Parte.TROCO -> cuidado || pedeComida(dito, loja) || (dito.none(Char::isDigit) && !VALOR_POR_EXTENSO.containsMatchIn(dito))
@@ -1163,8 +1164,36 @@ private val CONTA_DE_ALGUEM = Regex(
     "\\b(tenho(?! (o |um |uma )?(portao|campainha|interfone|cachorr))|temos|tive|sou(?! (o|a|do|da|eu|vizinh[oa])\\b)|somos(?! (o|a|do|da|no|na)\\b)|estou(?! (no|na|em|perto|aqui)\\b)|to com|fiz(?! (o |um )?(pedido|ontem|hoje))" +
         "|fui(?! eu\\b)|foi(?! (eu|ontem|o mesmo)\\b)|saiu|sai (do|da) hospital|comer|come|comi|como(?! (chegar|referencia)\\b)|comida|nada de|nada cr\\w+|sem (?!(numero|saida|campainha|interfone|complemento|portao|porteiro|placa|cep|asfalto|elevador|nome)\\b)\\w{2,}" +
         "|nao (pode|podem|posso|podemos)(?! (entrar|parar|estacionar|subir|descer|passar|buzinar)\\b)|proibi\\w*|restric\\w*|evit\\w*|mata|morr(e|em|er|eu|eria|endo)|pele|corpo|garganta|glote|crise|choque|internad[oa]|gravid\\w*" +
-        "|anos?|mes|meses|semanas?(?! passada)|dias|vezes|\\d vez|(uma|duas) vez|gramas?|remedio|(?<!clinica )medic\\w*|doenca|bebe|crianca|filh[oa]s?(?! (\\w+ )?(mora|recebe|atende|vai (estar|receber|atender|descer|buscar|pegar))\\b))\\b",
+        "|anos?|mes|meses|semanas?(?! passada)|(?:\\d{1,3}|uma?|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|quinze|vinte|trinta|alguns|poucos|muitos|varios|faz|ha|por|durante) dias?|vezes|\\d vez|(uma|duas) vez|gramas?|remedio|(?<!clinica )(?<!casa do )medic\\w*|doenca|bebe|crianca|filh[oa]s?(?! (\\w+ )?(mora|recebe|atende|vai (estar|receber|atender|descer|buscar|pegar))\\b)" +
+        "|operei|operad[oa]s?|bariatric\\w*|pos[- ]operatori\\w*|(?:fiz|fez|faco|sai da|apos|pos|depois da) cirurgi\\w*|tirei (?:a|o|um|uma) (?:vesicula|apendice|amigdalas?|siso|dente|utero|baco|pedra|tumor|cisto|polipo|nodulo)|vesicula|gestant\\w*|lactant\\w*|puerper\\w*|amamentand\\w*|pastos[oa]s?|dietas?" +
+        "|hipertens\\w*|pressao alta|diabet\\w*|colesterol|glicemi\\w*|insulina|triglicerid\\w*|gastrite|ulcera|refluxo|crohn|celiac\\w*|intoleran\\w*|alerg\\w*" +
+        "|(?:doutor[a]?|dra?\\.?|medic[oa]s?|nutricionist[as]?|obstetr[as]?|cardiologist[as]?|pediatr[as]?|endocrinologist[as]?|gastro(?:enterologist[as]?)?|hospital|clinica) (?:\\w+ ){0,2}(?:liber(?:ou|a|am|ado|ada)|autoriz(?:ou|a|am)|permit(?:iu|e|em)|recomend(?:ou|a|am)|orient(?:ou|a|am)|receit(?:ou|a|am)|prescrev(?:eu|e|em)|restring(?:iu|e|em)|cort(?:ou|a|am)|tir(?:ou|a|am)|proib(?:iu|e|em)|mand(?:ou|am)|pedi(?:u|ram)|fal(?:ou|am)|diss(?:e|eram))" +
+        "|(?:\\d{1,3}|uma?|dois|duas|tres|quatro|cinco|meia) (?:colher(?:es)?|pitadas?|xicaras?) de [a-z]{2,}|(?:pouco|pouca|menos|baixo|zero|nada de|cortar|tirar|evitar|controlar|reduzir) (?:o )?sal|sal (?:por dia|no maximo|reduzido|light))\\b",
 )
+
+private val HORA_DE_ENTREGA = Regex(
+    "\\b(?:depois|apos|antes|ate|a partir|partir|la pel[ao]s|so|somente|chego|chegamos|saio|sair|saiam|entreg\\w*|receb\\w*)(?: (?:a|as|da|das|de|o|os|eu|ai|aqui|ate|so|somente|sair|chegar|entregar|receber)){0,3}" +
+        " (?:(?:[01]?\\d|2[0-3])(?: ?(?:h|hs|hrs?|horas?)|[:h][0-5]\\d))\\b",
+)
+private val ESPERA_DO_ENTREGADOR = Regex(
+    "\\b(?:entregador|motoboy|motoqueiro|esper(?:a|ar|e|em|ando)|aguard(?:a|ar|e|em|ando)|vou descer|ja desco|desco|vou subir|subo)\\b[^.,;\\n]{0,30}" +
+        "\\b\\d{1,3} ?(?:min|mins|minuto|minutos|seg|segs|segundo|segundos)\\b" +
+        "|\\b\\d{1,3} ?(?:min|mins|minuto|minutos|seg|segs|segundo|segundos)\\b[^.,;\\n]{0,30}" +
+        "\\b(?:entregador|motoboy|motoqueiro|esper(?:a|ar|e|em|ando)|aguard(?:a|ar|e|em|ando)|descer|desco|subir|subo|portaria|porteir[oa])\\b",
+)
+private val PEDIDO_DE_MESA = Regex(
+    "\\b(?:mand(?:a|ar|e|em)|traz(?:er)?|trag(?:a|am)|coloc(?:a|ar|em)|coloque|poe|ponha|bot(?:a|ar|e|em)|envi(?:a|ar|e|em)|precis(?:o|a|amos)(?: de)?|quer(?:o|ia|emos))" +
+        " (?:mais |uns |umas |pelo menos |ai )?(?:\\d{1,2}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)" +
+        " (?:talher(?:es)?|guardanapos?|garfos?|facas?|colher(?:es)?|descartave(?:l|is)|canudos?|saches?|hashis?|sacolas?|sacolinhas?|palitos?|copos?(?! de ))\\b",
+)
+private val TROCO_SEM_ENDERECO = Regex("\\btroco (?:para|pra|de|p/) ?(?:r\\$ ?)?\\d")
+
+/** Recado com número no passo do endereço (hora, espera, utensílio de mesa ou troco), só quando não há palavra de endereço. */
+internal fun recadoDeEntregaOuMesa(escrito: String): Boolean {
+    val dito = nomeSimples(escrito)
+    if (dito.none(Char::isDigit) || PALAVRA_DE_ENDERECO.containsMatchIn(dito)) return false
+    return HORA_DE_ENTREGA.containsMatchIn(dito) || ESPERA_DO_ENTREGADOR.containsMatchIn(dito) || PEDIDO_DE_MESA.containsMatchIn(dito) || TROCO_SEM_ENDERECO.containsMatchIn(dito)
+}
 
 /** Tem comida ou fala de alguém, mesmo com número ou lugar: "o hospital me proibiu de comer camarão", "meu filho de 5 anos não se dá com ovo". */
 fun contaDeAlguem(escrito: String): Boolean = NOME_DO_LUGAR.replace(nomeSimples(escrito), " ").let { citaAlimento(it) || CONTA_DE_ALGUEM.containsMatchIn(it) }
