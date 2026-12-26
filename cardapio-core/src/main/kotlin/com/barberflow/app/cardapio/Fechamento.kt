@@ -1647,7 +1647,7 @@ private val PERGUNTA_DE_PRECO = Regex("^(?:por )?(?:quanto (?:e|eh|ta|esta|tao|e
 private val PRECO_NO_FIM = Regex("\\b(?:(?:e|eh|ta|esta|tao|estao|custa|custam|sai|saem|fica) quanto|quanto (?:e|eh|ta|esta|tao|estao|custa|custam|sai|saem|fica))$")
 private val PERGUNTA_DE_TEM = Regex("^(?:(?:ai|aqui|hoje|ainda) )?(?:(?:voces|voce|vcs|vc|ces) )?(?:ainda )?tem (?!como\\b|que\\b|q\\b|de\\b)(?:(?:ai|aqui|hoje|agora) )?")
 private val PEDE_NA_PERGUNTA = Regex(
-    "\\b(?:me ve|vou querer|quero(?! saber\\b)|queria(?! saber\\b)|gostaria(?! de saber\\b)|mand(?:a|ar|e|em)|traz(?:er)?|traga|bot(?:a|ar|e)|p(?:oe|onha)|coloc(?:a|ar|ue)|adicion\\w*|acrescent\\w*|inclu\\w*|cancel\\w*)\\b",
+    "\\b(?:me ve|vou querer|quero(?! saber\\b)|queria(?! saber\\b)|gostaria(?! de saber\\b)|mand(?:a|ar|e|em)|traz(?:er)?|traga|bot(?:a|ar|e)|p(?:oe|onha)|coloc(?:a|ar|ue)|adicion(?!a(?:l|is)\\b)\\w*|acrescent\\w*|inclu\\w*|cancel\\w*)\\b",
 )
 private val DO_TOTAL = Regex("\\b(?:total|deu|ficou|pedido|conta|dando)\\b")
 private val ANTES_PERGUNTA_PRECO = Regex("^(?:(?:oi|oie|ola|opa|bom dia|boa tarde|boa noite|e(?: ai)?|moca|moco|amigo|amiga|pessoal|gente|desculpa|desculpe|entao|por favor|pf|pfv) ){0,3}(?:(?:quero|queria|gostaria de) saber (?:se )?)?")
