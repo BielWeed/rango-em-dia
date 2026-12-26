@@ -182,17 +182,20 @@ private val SOCORRO = Regex(
 )
 /** "Socorro que delícia", "socorro, quero tudo": é jeito de falar de quem gostou ou vai comprar. */
 private val SOCORRO_DE_BRINCADEIRA = Regex(
-    "k{3,}|\\b(rs)+\\b|\\b(ha){2,}|[😂🤣😍🤤😋🥰]|\\b(delici\\w*|gostos\\w*|fome|amei|amo|ador\\w+|perfeit\\w*|maravilh\\w*|divin\\w*|top|saudades?|vontade|viciad\\w*|apaixonad\\w*|coisa boa|que bom|car[oa]|barat[oa]|cardapio|quanto|preco)\\b" +
-        "|\\b(quero|queria|manda|mande|mandem|me ve) (?!(alguem|ajuda|socorro|falar|gente|uma pessoa|(o |a )?(meu|minha))\\b)",
+    "k{3,}|\\b(rs)+\\b|\\b(ha){2,}|[😂🤣😍🤤😋🥰]|\\b(delici\\w*|gostos\\w*|fome|amei|amo|ador\\w+|perfeit\\w*|maravilh\\w*|divin\\w*|top|saudades?|vontade|viciad\\w*|apaixonad\\w*|coisa boa|que bom|(?:ta|esta|e|eh|muito|que|tao|mais) (?:car[oa]|barat[oa])|cardapio|quanto|preco)\\b" +
+        "|\\b(quero|queria|manda|mande|mandem|me ve) (?!(?:um |uma |o |a )?(?:medic\\w*|doutor\\w*|ambulancia|samu|policia|bombeir\\w*|viatura|resgate)\\b)(?!(alguem|ajuda|socorro|falar|gente|uma pessoa|(o |a )?(meu|minha))\\b)",
 )
-/** "Socorro Silva": o nome inteiro, sem pedido de ajuda nem o que houve. */
-private val SOCORRO_E_NOME = Regex(
-    "\\W*socorro(?: (?!(?:me|mae|pai|moc[oa]|gente|pessoal|alguem|por|pelo|aqui|meus?|minhas?|noss[oa]|el[ea]s?|urgente|rapido|agora|nao|deu|esta|tem|tudo|muito|ajud\\w*|acod\\w*|fogo|deus|senhor|senhora|dona|que|uma?|passa\\w*|estou" +
-        "|morr\\w*|doi|dor|doe\\w*|sangu\\w*|samu|bombeir\\w*|policia|atend\\w*|respond\\w*|chama\\w*|vem|preciso|quero|mal|\\w+(?:ou|iu|ando|endo|indo|aram|eram))\\b)[a-z]{3,}){1,2}\\W*",
+/** "Socorro Silva": o nome inteiro. Só com sobrenome conhecido: "socorro emergência" e qualquer outra palavra chamam a casa. */
+private const val SOBRENOME = "silva|santos|souza|sousa|oliveira|lima|pereira|ferreira|costa|alves|rodrigues|gomes|martins|araujo|ribeiro|barbosa|carvalho|almeida|lopes|soares|fernandes|vieira|rocha|dias|nascimento|moreira|nunes|marques|machado|mendes|freitas|cardoso|ramos|goncalves|teixeira|moura|batista"
+private val SOCORRO_E_NOME = Regex("\\W*socorro(?: (?:de |da |dos? )?(?:$SOBRENOME))+\\W*")
+/** Alguém e o que houve com ele: nunca é jeito de falar. "Minha mãe tá morrendo de fome" é. */
+private val ACONTECEU = Regex(
+    "\\b(?:mae|pai|filh[oa]s?|marido|espos[oa]|mulher|homem|crianca|bebe|vizinh[oa]|avo|vo|vovo|irma|irmao|amig[oa]|sogr[oa]|sobrinh[oa]|net[oa]|ti[oa]|prim[oa]|moc[oa]|menin[oa]|idos[oa]|el[ea]|alguem|eu)\\b(?: \\w+){0,4} " +
+        "(?:caiu|cai|desmai\\w*|engasg\\w*|convuls\\w*|sangr\\w*|enfart\\w*|infart\\w*|machuc\\w*|cortou|queim\\w*|afog\\w*|apagou|sumiu|bateu|passou mal|passando mal|nao (?:respira|acorda|responde|reage)|morr(?:eu|endo)(?! de (?:fome|rir|vontade|amor|saudade)))\\b",
 )
 
 /** Pede socorro, sozinho ou com o que houve. [dito] sem acento. */
-fun pedeSocorro(dito: String): Boolean = SOCORRO.containsMatchIn(dito) && !SOCORRO_DE_BRINCADEIRA.containsMatchIn(dito) && !SOCORRO_E_NOME.matches(dito)
+fun pedeSocorro(dito: String): Boolean = SOCORRO.containsMatchIn(dito) && (ACONTECEU.containsMatchIn(dito) || !SOCORRO_DE_BRINCADEIRA.containsMatchIn(dito)) && !SOCORRO_E_NOME.matches(dito)
 
 /** Ele quer uma pessoa, em qualquer passo do pedido. Com número na frase pode ser endereço ou telefone, e segue o passo. [dito] sem acento. */
 fun pedeGente(dito: String): Boolean = dito.none { it.isDigit() } && (PEDE_GENTE.containsMatchIn(dito) || CHAMA_ATENCAO.containsMatchIn(dito) || SO_QUEM_ATENDE.matches(dito) || meLiga(dito) || pedeSocorro(dito)) &&
