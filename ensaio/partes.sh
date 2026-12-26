@@ -1,7 +1,7 @@
-# Ramo so para o toque curto que atrasou no ensaio 51840856195, agora com o conserto. Onze celulares ao mesmo tempo: 1 a 6 repetem a sequencia
-# exata da falha (o 6 no Android 13); 7 a 11 fecham o app a forca em volta da hora do toque (o 10 no Android 13, o 11 no 11). Ver toque.sh.
-LISTA="passos10 passostoquea passostoqueb"
-QUANTAS=11
-da_parte() { case "$1" in [1-6]) echo "passos10 passostoquea";; 7|8|9|10|11) echo "passos10 passostoqueb";; esac; }
+# Ramo so para o toque curto que atrasou no ensaio 51840856195, agora com o conserto. As partes 1 a 10 rodaram em 51866432365. Aqui: a 11 de novo
+# (Android 11), e 12 a 15, que fecham o app a forca sem parar e olham o alarme do pedido e o do vigia (Android 11, 13, 14 e 14). Ver toque.sh.
+LISTA="passos10 passostoqueb passostoquec"
+PARTES="11 12 13 14 15"
+da_parte() { case "$1" in [1-6]) echo "passos10 passostoquea";; 7|8|9|10|11) echo "passos10 passostoqueb";; 12|13|14|15) echo "passos10 passostoquec";; esac; }
 # O que deixa o ensaio vermelho.
 RUIM='FALHOU|SEM RESPOSTA|NAO HA OPCAO|NAO APARECEU|SEM BOTAO|PAROU|PARE:|nao achei|SPOSTA'

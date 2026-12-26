@@ -7,7 +7,7 @@ ruim() { echo "[FALHOU] $*" >> $MAL; }
 trecho() { awk -v r="$2" '/^######## /{on=($2==r)} on' "$1"; }
 printf '%-6s %-10s %7s %7s %7s %7s %5s\n' parte roteiro certos falhas pulado quedas min > $T
 C=0; F=0; U=0
-for p in $(seq 1 $QUANTAS); do
+for p in $PARTES; do
   L="$1/ensaio-$p/tudo.log"; if [ ! -s "$L" ]; then ruim "a parte $p nao deixou log"; L=/dev/null; elif ! grep -q "^######## FIM" "$L"; then ruim "a parte $p nao chegou ao fim"; fi
   for r in $(da_parte $p); do
     X=$(trecho "$L" $r); if [ -z "$X" ]; then ruim "$r nao rodou na parte $p"; printf '%-6s %-10s %7s\n' $p $r "NAO RODOU" >> $T; continue; fi

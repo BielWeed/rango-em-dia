@@ -5,7 +5,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ensaio-toque
+  # Um grupo por envio: um envio novo nao derruba as copias que ainda correm.
+  group: ensaio-toque-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   # Cada parte monta os aplicativos dela: o repositorio e publico, e artefato ou cache deixaria o APK ao alcance de qualquer pessoa.
@@ -17,17 +18,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {parte: 1, api: 34}
-          - {parte: 2, api: 34}
-          - {parte: 3, api: 34}
-          - {parte: 4, api: 34}
-          - {parte: 5, api: 34}
-          - {parte: 6, api: 33}
-          - {parte: 7, api: 34}
-          - {parte: 8, api: 34}
-          - {parte: 9, api: 34}
-          - {parte: 10, api: 33}
           - {parte: 11, api: 30}
+          - {parte: 12, api: 30}
+          - {parte: 13, api: 33}
+          - {parte: 14, api: 34}
+          - {parte: 15, api: 34}
     steps:
       - uses: actions/checkout@v4
       - name: Versoes

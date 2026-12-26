@@ -17,11 +17,17 @@ marcas() {
 }
 registro() { numeros; echo "    registro do Android desde $(hora $1):"; python3 /tmp/ens/marcas.py registro /tmp/ens/android.log /tmp/ens/numeros.txt "$(TZ=America/Sao_Paulo date -d "@$1" '+%m-%d %H:%M:%S')"; }
 novopedido() { confirma; marcas "logo depois do pedido #$NP"; }
+# O Android 11 do simulado nao escreve notification_alert. Ali o toque e contado pelo aviso posto na bandeja que nao seja mudo (groupKey=silent).
+semsom() {
+  echo "    (este Android nao escreveu som nenhum: os toques passam a ser contados pelo aviso posto na bandeja)"
+  sh "settings get global zen_mode; settings get global mode_ringer; dumpsys audio | grep -A6 -E '^- STREAM_(RING|NOTIFICATION):'; dumpsys notification | grep -iE 'mDisableNotificationEffects|mSoundNotificationKey|mListenerHints'" | cut -c1-200 | sed 's/^/      /'
+  som() { python3 /tmp/ens/marcas.py semsom /tmp/ens/android.log "$2" "$3" "$1"; }
+}
 # Sem estas linhas o ensaio nao serve: para na hora, e diz o que veio.
 exige() {
   local f=""
   for i in 1 2 3; do marcas "conferencia das linhas, olhada $i"; f=$(grep "^SEM " /tmp/ens/marcas.txt); if [ -z "$f" ]; then break; fi; sleep 3; done
-  if [ -z "$(som 7106 "*" $1)" ]; then f="$f SEM som"; fi
+  if [ -z "$(som 7106 "*" $1)" ]; then semsom; if [ -z "$(som 7106 "*" $1)" ]; then f="$f SEM som"; fi; fi
   for x in am_proc_start notification_enqueue; do if ! grep "$x" /tmp/ens/android.log | grep -q "$P"; then f="$f SEM $x"; fi; done
   if [ -z "$f" ]; then certo "as linhas saem de verdade: marcas, alarme, sons e registro do Android"; return; fi
   echo "PAROU: o ensaio nao serve, estas linhas vieram vazias: $f"; sh ls -l $D/shared_prefs | grep pedido; head -c 1500 /tmp/ens/bruto.txt; grep -A6 "$P}" /tmp/ens/bruto.txt | head -40; wc -l /tmp/ens/android.log; tail -5 /tmp/ens/android.log; exit 1
@@ -81,7 +87,8 @@ cicloA() {
 }
 
 # alarme TITULO: escreve as marcas e guarda quantos alarmes do toque ha (NAL), a hora do primeiro no relogio dele, em ms (MS), e na do celular (EM), e o processo (PID).
-alarme() { marcas "$1"; read NAL MS EM PID < <(python3 /tmp/ens/marcas.py hora /tmp/ens/bruto.txt /tmp/ens/numeros.txt -); NAL=${NAL:-0}; MS=${MS:-0}; EM=${EM:-0}; PID=${PID:-0}; }
+# O mesmo do vigia em NVG, MSV e EMV.
+alarme() { local x; marcas "$1"; read NAL MS EM PID < <(python3 /tmp/ens/marcas.py hora /tmp/ens/bruto.txt /tmp/ens/numeros.txt PEDIDO_ESPERANDO); read NVG MSV EMV x < <(python3 /tmp/ens/marcas.py hora /tmp/ens/bruto.txt /tmp/ens/numeros.txt ROBOT_WATCHDOG_TICK); NVG=${NVG:-0}; MSV=${MSV:-0}; EMV=${EMV:-0}; NAL=${NAL:-0}; MS=${MS:-0}; EM=${EM:-0}; PID=${PID:-0}; }
 OUVINTE=$P/com.barberflow.app.messaging.WhatsAppNotificationService
 # Fechado de verdade: com o ouvinte ligado o Android religa o app em 80 ms, e fechar a forca nao o deixa fechado. Tres olhadas seguidas sem processo.
 fechadeverdade() {
@@ -130,18 +137,34 @@ conta() {
   fi
   marcas "fim da vez"; echo "    na bandeja (posto, tirado pelo app, primeiro): $(python3 /tmp/ens/marcas.py postos /tmp/ens/android.log /tmp/ens/numeros.txt "$(TZ=America/Sao_Paulo date -d "@$3" '+%m-%d %H:%M:%S')")"
 }
-OLHADAS=0; SUMIRAM=0
+OLHADAS=0; SUMIRAM=0; VIGIASUMIU=0
+# olhada NOME: fecha a forca e olha 12 s depois, sem abrir o app. O do pedido e o do vigia tem de estar la, um de cada, na mesma hora de antes (AP e AV,
+# em ms; EV, a do vigia na hora do celular). O vigia que venceu desde a ultima olhada recomeca a contagem: ali so vale existir.
+olhada() {
+  local dif vig; FECHOU=$(agora); sh am force-stop $P; sleep 12; alarme "fechado a forca as $(hora $FECHOU), 12 s depois, sem abrir o app"; OLHADAS=$((OLHADAS+1)); dif=$((MS-AP)); vig=$((MSV-AV))
+  if [ "$PID" = 0 ]; then echo "    (o ouvinte nao voltou em 12 s)"; fi
+  if [ $NAL = 1 ] && [ ${dif#-} -le 2000 ]; then certo "OLHADA $1, pedido: 1 alarme, na mesma hora ($dif ms)"; else SUMIRAM=$((SUMIRAM+1)); falhou "OLHADA $1, pedido: $NAL alarmes, $(if [ $NAL != 0 ]; then echo "a $dif ms do de antes"; else echo "sumiu"; fi)"; fi
+  if [ $NVG = 1 ] && [ ${vig#-} -le 2000 ]; then certo "OLHADA $1, vigia: 1 alarme, na mesma hora ($vig ms)"
+  elif [ $NVG = 1 ] && [ $EV -le $((FECHOU+13)) ]; then certo "OLHADA $1, vigia: 1 alarme, contagem nova (o de antes venceu)"
+  else VIGIASUMIU=$((VIGIASUMIU+1)); falhou "OLHADA $1, vigia: $NVG alarmes, $(if [ $NVG != 0 ]; then echo "a $vig ms do de antes"; else echo "sumiu"; fi)"; fi
+  AV=$MSV; EV=$EMV
+}
 cicloP() {
-  local c=$1 desde=$(agora) antes k dif
+  local c=$1 desde=$(agora) k
   cena "P, copia $N0, vez $c: fechado a forca 3 vezes antes da hora, sem abrir o app"
   if ! preparado 190; then registro $desde; return; fi
-  antes=$MS
-  for k in 96 66 36; do
-    dormeate $((DEVIDO-k)); FECHOU=$(agora); sh am force-stop $P; sleep 12; alarme "fechado a forca as $(hora $FECHOU), 12 s depois, sem abrir o app"; OLHADAS=$((OLHADAS+1)); dif=$((MS-antes))
-    if [ "$PID" = 0 ]; then echo "    (o ouvinte nao voltou em 12 s)"; fi
-    if [ $NAL = 1 ] && [ ${dif#-} -le 2000 ]; then certo "OLHADA $k s antes: 1 alarme, na mesma hora ($dif ms)"; else SUMIRAM=$((SUMIRAM+1)); falhou "OLHADA $k s antes: $NAL alarmes, $(if [ $NAL != 0 ]; then echo "a $dif ms do de antes"; else echo "sumiu"; fi)"; fi
-  done
+  AP=$MS; AV=$MSV; EV=$EMV
+  for k in 96 66 36; do dormeate $((DEVIDO-k)); olhada "$k s antes"; done
   conta "P copia $N0 vez $c" $DEVIDO $desde $((DEVIDO+120)) -5; registro $desde
+}
+# Muitas olhadas seguidas, para a corrida entre o Android apagar e o app remarcar aparecer: perto de 30 por toque.
+cicloC() {
+  local c=$1 desde=$(agora) k=0
+  cena "C, copia $N0, vez $c: fechado a forca sem parar ate 40 s antes da hora"
+  if ! preparado 590; then registro $desde; return; fi
+  AP=$MS; AV=$MSV; EV=$EMV
+  while [ $(agora) -lt $((DEVIDO-55)) ]; do k=$((k+1)); olhada "$c.$k"; done
+  conta "C copia $N0 vez $c" $DEVIDO $desde $((DEVIDO+120)) -5
 }
 # cicloV N SEGUNDOS: quanto tempo o toque fica vencido antes de o ouvinte voltar.
 cicloV() {
@@ -184,7 +207,11 @@ if [ -z "$SEMVIGIA" ]; then
 fi
 
 sh logcat -G 16M; sh svc power stayon true; sh input keyevent 224; casa; DESDE0=$(agora)
-if [ "$FAMILIA" = A ]; then
+if [ "$FAMILIA" = C ]; then
+  zera; quem 290 "Aurora Teste"; noresumo "Aurora" "Dinheiro, sem troco"; novopedido; vefolha "Aurora"; exige $DESDE0
+  q "update orders set createdAt=createdAt-3600000 where orderNumber=$NP"
+  c=1; while [ $(passou) -lt 2300 ]; do cicloC $c; c=$((c+1)); done
+elif [ "$FAMILIA" = A ]; then
   zera; c=1; while [ $(passou) -lt 2700 ]; do cicloA $c; c=$((c+1)); done
 else
   zera; quem 290 "Aurora Teste"; noresumo "Aurora" "Dinheiro, sem troco"; novopedido; vefolha "Aurora"; exige $DESDE0
@@ -194,8 +221,8 @@ else
     case $(( (c-1)%3 )) in 0) cicloP $c;; 1) cicloV $c ${GS[$((k%6))]};; 2) cicloN $c ${XS[$((b%10))]} ${TS[$((b%3))]} $((b%2*2)); k=$((k+1)); b=$((b+3));; esac
     c=$((c+1))
   done
-  echo "TOTAL olhadas sem abrir o app, copia $N0: $OLHADAS, alarme sumido ou fora da hora em $SUMIRAM; preparos invalidos: $INVALIDOS"
 fi
+echo "TOTAL olhadas sem abrir o app, copia $N0: $OLHADAS; sumido ou fora da hora: pedido $SUMIRAM, vigia $VIGIASUMIU; preparos invalidos: $INVALIDOS"
 sh input keyevent 224
 echo "TOTAL familia $FAMILIA copia $N0: $VEZES vezes, $RUINS com defeito"
 echo "=== fim ($(date +%H:%M), $(( $(passou)/60 )) minutos)"
