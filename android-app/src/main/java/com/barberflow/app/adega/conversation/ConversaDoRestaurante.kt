@@ -72,6 +72,7 @@ import com.barberflow.app.cardapio.pagouEQuerOutro
 import com.barberflow.app.cardapio.pedeParaMandar
 import com.barberflow.app.cardapio.pedidoEmFrase
 import com.barberflow.app.cardapio.perguntaDeHorario
+import com.barberflow.app.cardapio.perguntaDeRestricaoNoEndereco
 import com.barberflow.app.cardapio.poeParteNoPix
 import com.barberflow.app.cardapio.recadoDoMenu
 import com.barberflow.app.cardapio.recadoDoPedido
@@ -469,7 +470,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             ctx.pixCancelado != null && (PIX_DE_VOLTA.containsMatchIn(dito) || PAGOU.containsMatchIn(dito) || dizQuePagou(dito) || dinheiroQueSaiu(dito, loja)) ->
                 avisaDoPixADevolver(s, ctx)
             // Antes do "Meu pedido": "cadê meu pedido?" de um entregue não é consulta, é quem não recebeu.
-            entregue != null && (naoChegou(prato) || aindaEspera(prato) || (ESPERA_O_PRATO.containsMatchIn(prato) && !FALA_DE_COMPRA.containsMatchIn(dito))) && !cobraDinheiro(dito) && !falaDeAlergia(dito, loja.casa.cardapio) -> pessoa(s, TextosDaCasa.entregueNaoChegou(entregue.orderNumber))
+            entregue != null && (naoChegou(prato) || aindaEspera(prato) || perguntaChegadaDoEntregue(prato, dito) || (ESPERA_O_PRATO.containsMatchIn(prato) && !FALA_DE_COMPRA.containsMatchIn(dito))) && !cobraDinheiro(dito) && !falaDeAlergia(dito, loja.casa.cardapio) -> pessoa(s, TextosDaCasa.entregueNaoChegou(entregue.orderNumber))
             isApagarCommand(dito) || falaDeAlergia(dito, loja.casa.cardapio) || isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) || isMenuCommand(dito) -> null
             aberto != null && pedeCancelar(s, prato) -> pessoa(s, TextosDaCasa.pediuParaCancelar(emAndamento(ctx).singleOrNull()?.orderNumber, montando = s.pedido.montagem.carrinho.isNotEmpty()))
             // "Passei o endereço errado" com pedido aberto segue como recado do pedido, se a regra de mudança (abaixo) for pegá-lo; reclamação do que chegou ("veio errado") continua PESSOA.
@@ -1030,7 +1031,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (parte == Parte.OBSERVACAO && s.softErrorCount < MAX_DUVIDAS && falaDeOutroDia(escrito, loja) && !temRestricaoNaObservacao(escrito)) return responde("$RECADO_NAO_ANOTADO ${TextosDaCasa.OUTRA_HORA}")
         // "Aceita cartão?" não pode virar a rua da entrega; "Rua X, 120, ok?" pode.
         // "Pode entregar na portaria?" e "pode ser metade no pix e metade em dinheiro?" na observação são o próprio recado.
-        val recado = parte == Parte.OBSERVACAO && (mexeNoPedido(normalizeCommand(escrito), loja) || repartePagamento(escrito) || temRestricaoNaObservacao(escrito) || (falaDeOutraHora(dito, loja) && !falaDeOutroDia(escrito) && (falaDeHora(escrito) || falaDeEncomenda(escrito))))
+        // "Pode vir sem pimenta?" e "pode entregar sem cebola?" no passo do endereço vão ao papel sem sair da pergunta do endereço.
+        val restricaoNoEndereco = parte == Parte.ENDERECO && perguntaDeRestricaoNoEndereco(escrito)
+        val recado = restricaoNoEndereco || (parte == Parte.OBSERVACAO && (mexeNoPedido(normalizeCommand(escrito), loja) || repartePagamento(escrito) || temRestricaoNaObservacao(escrito) || (falaDeOutraHora(dito, loja) && !falaDeOutroDia(escrito) && (falaDeHora(escrito) || falaDeEncomenda(escrito)))))
         if ((parte == Parte.ENDERECO || parte == Parte.OBSERVACAO) && !recado && pergunta && escrito.none { it.isDigit() } && resposta != null) return if (queixa) pessoaSemAnotar(s, escrito) else responde(resposta)
         val a = responder(s.pedido, input.baloes, ctx.habitual, loja)
         if (a is Andamento.Confirmado && ctx.resumoParado) {
@@ -1060,6 +1063,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Pago no pix, minha sogra tem crohn": a resposta do pagamento não cala o resto.
         if (a is Andamento.Falar && !a.entendeu && !a.duvida && !pergunta && resposta != null && temParaOPapel(escrito, loja))
             guardar(a).let { if (it is Andamento.Falar && it.pedido.observacao != s.pedido.observacao) return guardado(it.copy(fala = it.fala.copy(avisos = it.fala.avisos.dropLast(1) + listOfNotNull(resposta, it.fala.avisos.lastOrNull()).joinToString("\n")))) }
+        if (a is Andamento.Falar && !a.entendeu && !a.duvida && restricaoNoEndereco)
+            guardar(a).let { if (it is Andamento.Falar && it.pedido.observacao != s.pedido.observacao) return guardado(it) }
         if (a is Andamento.Falar && (!a.entendeu || a.duvida) && resposta != null && !explicado) return responde(resposta)
         // "Requeijão?" não escolhe: conta no teto das dúvidas, e passado o teto vale como não entendido.
         if (a is Andamento.Falar && a.duvida) {
@@ -1745,6 +1750,26 @@ private fun naoChegou(normalizado: String): Boolean =
 private val AINDA_ESPERA = Regex("\\b(estou|to|tou|estamos|continuo|ainda) (ainda )?(aqui )?(esperando|aguardando)\\b")
 private fun aindaEspera(normalizado: String): Boolean = AINDA_ESPERA.containsMatchIn(normalizado) &&
     !PERGUNTA_DE_QUEM_VAI_COMPRAR.containsMatchIn(normalizado) && !PERGUNTA_DO_DIA.containsMatchIn(normalizado)
+/**
+ * Pergunta curta sobre a chegada/demora do pedido que a casa marcou "Entregue": "vai demorar?", "demora muito?", "tá chegando?", "vai chegar?".
+ * Só vale como mensagem inteira (com cortesia/vocativo e o prato), sem compra nova nem "quanto tempo demora?".
+ */
+private val PERGUNTA_CHEGADA_ENTREGUE = Regex(
+    "\\b(?:(?:ainda )?(?:vai |vao )?demorar?(?: (?:muito|demais|ainda|logo)){0,3}" +
+        "|(?:(?:ja )?(?:ta|tao|esta|estao|vai|vao) )?chegando(?: (?:logo|ja|ainda))?" +
+        "|(?:vai|vao) chegar(?: (?:logo|hoje|ainda))?" +
+        "|chega (?:logo|hoje|ainda hoje|ainda))\\b",
+)
+/** Com "?" depois de "Entregue": "chegou?", "já chegou?", "pronto?". Sem "?" é afirmação ("chegou!", "pronto"). */
+private val PERGUNTA_CHEGOU_OU_PRONTO = Regex("\\b(?:(?:ja )?chegou|pront[oa]s?)\\b")
+private fun soCompanhiaDaEspera(resto: String): Boolean =
+    DIZ_A_HORA.replace(resto, " ").split(NAO_E_LETRA).all { it.isEmpty() || it in COMPANHIA_DO_CADE || CORTESIA.matches(it) }
+private fun perguntaChegadaDoEntregue(prato: String, dito: String): Boolean {
+    if (PERGUNTA_DE_QUEM_VAI_COMPRAR.containsMatchIn(dito) || PERGUNTA_DO_DIA.containsMatchIn(dito) || COMPRA_DE_NOVO.containsMatchIn(dito)) return false
+    if (soPerguntaDoPedido(prato)) return true
+    if (PERGUNTA_CHEGADA_ENTREGUE.containsMatchIn(prato) && soCompanhiaDaEspera(PERGUNTA_CHEGADA_ENTREGUE.replace(prato, " "))) return true
+    return '?' in dito && PERGUNTA_CHEGOU_OU_PRONTO.containsMatchIn(prato) && soCompanhiaDaEspera(PERGUNTA_CHEGOU_OU_PRONTO.replace(prato, " "))
+}
 private val QUEIXA_DO_ENTREGADOR = Regex(
     "\\b(entregador|entregadora|motoboy|moto boy) (\\w+ ){0,3}(foi|estava|tava|era|deixou|largou|jogou|tratou|xingou|levou|esqueceu|entregou|nao|esta|ta)\\b",
 )
