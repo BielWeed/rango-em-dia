@@ -183,6 +183,14 @@ class PagamentoDivididoTest {
             assertTrue("do outro: $dito | $forma", pagamentoDividido("tenho alergia a ovo, $dito (pagamento: era do outro pedido)", forma).isEmpty())
         }
         assertTrue(pagamentoDividido("tenho alergia a ovo, a Maria paga no cartão (pagamento: a casa confere)", Pagamento.CARTAO).isEmpty())
+        for (quem in listOf("Maria", "minha mãe", "meu marido", "a firma", "o porteiro")) assertTrue(quem, pagamentoDividido("sem cebola, $quem paga no cartão (pagamento: a casa confere)", Pagamento.DINHEIRO).isNotEmpty())
+        // Comida, hora e taxa não são gente: a conta é inteira, e o troco continua valendo.
+        for (dito in listOf("sem cebola paga no cartão", "sem cebola vai pagar no cartão", "sem frango paga no cartão", "sem sal, frango paga no cartão", "sem cebola, quentinha paga no cartão", "sem cebola, hoje paga no cartão", "sem cebola, depois paga no cartão",
+            "sem cebola, sempre paga no cartão", "sem cebola, aqui paga no cartão", "sem cebola, o almoço paga no cartão", "sem cebola, a taxa paga no cartão", "sou vegana paga no cartão", "metade sem cebola, traz a maquininha", "metade sem cebola traz a maquininha"))
+            assertTrue(dito, pagamentoDividido("$dito (pagamento: a casa confere)", Pagamento.DINHEIRO).isEmpty())
+        // "O resto na maquininha" é uma parte da conta, com alergia ou com "sem cebola".
+        for (antes in listOf("tenho alergia a ovo", "sem cebola")) for (dito in listOf("10 em dinheiro e o resto na maquininha", "metade na maquininha", "10 em dinheiro e o resto passa na maquininha"))
+            assertTrue("$antes, $dito", pagamentoDividido("$antes, $dito (pagamento: a casa confere)", Pagamento.DINHEIRO).isNotEmpty())
         // O outro trecho continua valendo.
         assertTrue(pagamentoDividido("sem cebola traz a maquininha (pagamento: a casa confere); metade no pix e metade em dinheiro", Pagamento.DINHEIRO).isNotEmpty())
     }
