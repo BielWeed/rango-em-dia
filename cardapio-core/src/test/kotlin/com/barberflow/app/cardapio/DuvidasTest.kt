@@ -743,8 +743,9 @@ class DuvidasTest {
     /** Embalagem aberta é queixa, e não pergunta de horário: na espera, a casa precisa saber. */
     @Test fun embalagemAbertaNaoPerguntaOHorario() {
         val loja = Fechando(marmita()).loja
-        for (d in listOf("a embalagem tava aberta", "me liga, a embalagem tava aberta", "a marmita veio aberta", "a sacola chegou toda aberta", "as tampas estavam abertas")) { assertFalse(d, perguntaDeHorario(d, loja)); assertNull(d, respostaDaCasa(d, loja)) }
-        for (d in listOf("voces estao abertos?", "a loja ta aberta", "ta aberto?", "tem marmita, ta aberto ai?")) assertTrue(d, perguntaDeHorario(d, loja))
+        for (d in listOf("a embalagem tava aberta", "me liga, a embalagem tava aberta", "a marmita veio aberta", "a sacola chegou toda aberta", "as tampas estavam abertas", "o pote de feijao chegou aberto", "a tampa do molho veio aberta",
+            "o copo de suco chegou aberto", "a caixa da pizza tava aberta", "a garrafa chegou aberta", "o refri veio aberto", "a sacola tava rasgada e aberta", "a marmita ta toda aberta", "a embalagem ta aberta")) { assertFalse(d, perguntaDeHorario(d, loja)); assertNull(d, respostaDaCasa(d, loja)) }
+        for (d in listOf("voces estao abertos?", "a loja ta aberta", "ta aberto?", "tem marmita, ta aberto ai?", "marmitex ta aberto?", "a loja da marmita ta aberta?", "a quentinha ta aberta hoje?", "a casa da marmita esta aberta?", "marmitex esta aberto", "a loja da marmita tava aberta ontem?")) assertTrue(d, perguntaDeHorario(d, loja))
     }
 
     @Test fun socorroEPedidoDeGente() {
