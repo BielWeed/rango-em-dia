@@ -1162,7 +1162,7 @@ class OrderConversationCoordinatorTest {
         assertFalse(result.duplicate)
         assertEquals("reply:reg-open", result.outboxId)
         assertNotNull(result.reply)
-        assertTrue(result.reply!!.contains("Olá, Lucas!"))
+        assertTrue(result.reply!!.contains("👋 Olá, *Lucas*!"))
         assertFalse(result.unrecognizedInput)
         val outbox = requireNotNull(db.dao().outboxMessage("reply:reg-open"))
         assertEquals("PENDING", outbox.state)

@@ -5,6 +5,7 @@ import com.barberflow.app.adega.conversation.sample.InMemoryAdega
 import com.barberflow.app.adega.conversation.sample.LojaDeExemplo
 import com.barberflow.app.adega.conversation.sample.SampleRestaurante
 import com.barberflow.app.adega.domain.OrderWithItems
+import com.barberflow.app.cardapio.Estilo
 import com.barberflow.app.cardapio.MODELOS
 import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.reais
@@ -37,7 +38,7 @@ class ClienteAutomaticoTest {
 
         fun diz(texto: String, tipo: MediaKind = MediaKind.TEXT, espera: Long = 10_000): OrderTurnOutcome {
             agora += espera
-            val r = runBlocking { runner.run("c", "cli", OrderInput(texto, tipo), agora, withEmojis = false, timeoutMinutes = 120) }
+            val r = runBlocking { runner.run("c", "cli", OrderInput(texto, tipo), agora, withEmojis = true, timeoutMinutes = 120) }
             linhas += "> " + texto.ifEmpty { "($tipo)" }
             passo = r.step
             r.reply?.let { ultima = it; respostas++; linhas += it; confere(it) } ?: run { linhas += "(silêncio)" }
@@ -45,9 +46,8 @@ class ClienteAutomaticoTest {
             return r
         }
 
-        /** Os números da lista. O endereço que o próprio cliente escreveu ("120, casa 2") também pode começar com número. */
-        fun opcoes(): List<Int> = ultima.lines().let { l -> if ("Confira o endereço" in ultima) l.dropWhile { it != "1 Está certo" } else l }
-            .mapNotNull { Regex("^(\\d+)\\)? \\S.*").matchEntire(it)?.groupValues?.get(1)?.toInt() }.filter { it > 0 }
+        /** Os números da lista. O endereço que o próprio cliente escreveu ("120, casa 2") também pode começar com número, mas não em negrito. */
+        fun opcoes(): List<Int> = ultima.lines().mapNotNull { NUMERO_DA_OPCAO.find(it)?.groupValues?.get(1)?.toInt() }.filter { it > 0 }
 
         private fun problema(texto: String) { problemas += "$modelo/$semente: $texto" }
 
@@ -56,7 +56,10 @@ class ClienteAutomaticoTest {
             if (n.isNotEmpty() && n != (1..n.size).toList()) problema("numeração $n em: $fala")
             if (fala.isBlank()) problema("fala vazia")
             if (fala.length > 4_096) problema("fala com ${fala.length} letras")
-            for (ruim in listOf("null", "  ", " ,", ", .", "..", "\n\n\n", "loja", "adega", "R$ 0,00", "[", "{", "**")) if (ruim in fala) problema("'${ruim.replace("\n", "|")}' em: $fala")
+            // Os dois espaços são só os de "*1*  Marmitas".
+            if ("  " in fala.lines().joinToString("\n") { it.replace(NUMERO_DA_OPCAO, "") }) problema("espaço sobrando em: $fala")
+            fala.lines().firstOrNull { l -> l.count { it == '*' } % 2 != 0 || l.count { it == '_' } % 2 != 0 }?.let { problema("negrito ou itálico aberto em \"$it\", em: $fala") }
+            for (ruim in listOf("null", " ,", ", .", "..", "\n\n\n", "loja", "adega", "R$ 0,00", "[", "{", "**", "__")) if (ruim in fala) problema("'${ruim.replace("\n", "|")}' em: $fala")
             Regex("\\*Total: (R\\$ [0-9.,]+)").find(fala)?.let { totalVisto = it.groupValues[1].trimEnd(',', '*') }
         }
 
@@ -81,7 +84,7 @@ class ClienteAutomaticoTest {
                 "observação" in ultima -> "mandar talher"
                 "Quantas de cada" in ultima || "Quantos de cada" in ultima -> {
                     val l = ultima.lines(); val i = l.indexOfFirst { "de cada" in it }
-                    l[i + 1].split(", ").joinToString(" ") { "${r.nextInt(1, 4)}" }
+                    l.drop(i + 1).first { it.isNotBlank() }.split(", ").joinToString(" ") { "${r.nextInt(1, 4)}" }
                 }
                 "uant" in ultima -> "${r.nextInt(1, 4)}"
                 else -> "0"
@@ -94,6 +97,8 @@ class ClienteAutomaticoTest {
             "" to MediaKind.AUDIO, "" to MediaKind.IMAGE, "" to MediaKind.LOCATION, "" to MediaKind.STICKER,
         ).random(r)
     }
+
+    private companion object { val NUMERO_DA_OPCAO = Regex("^\\*(\\d+)\\)?\\*  ") }
 
     private fun rodar(erra: Int, conversas: Int, falas: Int): List<Papo> = MODELOS.flatMap { m ->
         (1..conversas).map { semente ->
@@ -134,7 +139,7 @@ class ClienteAutomaticoTest {
                 p.diz("oi")
                 repeat(40) {
                     if (p.memoria.allOrders().size > feitos) return p.respostas - antes
-                    fun n(texto: String) = p.ultima.lines().firstOrNull { Regex("\\d+\\)? .*").matches(it) && texto in it }?.substringBefore(' ')
+                    fun n(texto: String) = p.ultima.lines().map(Estilo::semEnfeite).firstOrNull { Regex("\\d+\\)? .*").matches(it) && texto in it }?.substringBefore(' ')
                     val resposta = if (p.opcoes().isEmpty()) p.respostaBoa(Random(1)) else n("Fechar pedido") ?: n("Está certo") ?: n("Pronto, pode seguir") ?: n("Quero assim mesmo") ?: n("Confirmar") ?: n("Tudo igual") ?: "1"
                     p.diz(resposta)
                 }

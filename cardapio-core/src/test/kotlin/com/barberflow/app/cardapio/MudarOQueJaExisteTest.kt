@@ -80,8 +80,8 @@ class MudarOQueJaExisteTest {
     }
 
     @Test fun boasVindasComONomeDeQualquerCasa() {
-        for ((nome, certo) in listOf("Restaurante do João" to "do Restaurante do João", "Cantina da Vila" to "da Cantina da Vila", "Espetinho do Zé" to "do Espetinho do Zé", "Açaí do Parque" to "do Açaí do Parque",
-            "Lanchonete Central" to "da Lanchonete Central", "Delícias da Ana" to "de Delícias da Ana", "O Rei do Pastel" to "de O Rei do Pastel", "" to "da casa"))
+        for ((nome, certo) in listOf("Restaurante do João" to "do *Restaurante do João*", "Cantina da Vila" to "da *Cantina da Vila*", "Espetinho do Zé" to "do *Espetinho do Zé*", "Açaí do Parque" to "do *Açaí do Parque*",
+            "Lanchonete Central" to "da *Lanchonete Central*", "Delícias da Ana" to "de *Delícias da Ana*", "O Rei do Pastel" to "de *O Rei do Pastel*", "" to "da casa"))
             assertTrue(nome, "atendimento automático $certo." in TextosDaCasa.boasVindas(nome))
     }
 
@@ -90,12 +90,12 @@ class MudarOQueJaExisteTest {
         assertTrue(loja.temEntrega)
         assertFalse(loja.copy(entrega = null).temEntrega); assertFalse(loja.copy(bairros = emptyList()).temEntrega)
         assertEquals(
-            "Olá! Aqui é o atendimento automático da casa.\n\nPor enquanto, os pedidos são só para retirar na casa. Usamos seu nome e telefone só para o seu pedido, e o endereço só se ele for para entrega, feita pela casa ou pelo entregador dela. Para apagar, use o número 5 do menu.\n\n*Qual é o seu nome?*",
+            "👋 *Olá! Que bom ter você aqui.*\nEste é o atendimento automático da casa.\n\n🔒 _Por enquanto, os pedidos são só para retirar na casa. Usamos seu nome e telefone só para o seu pedido, e o endereço só se ele for para entrega, feita pela casa ou pelo entregador dela. Para apagar, use o número 5 do menu._\n\n*Qual é o seu nome?*",
             TextosDaCasa.boasVindas("", temEntrega = false),
         )
         TextosDaCasa.boasVindas("", temEntrega = false, temRetirada = false).let { assertFalse(it, "retirar" in it); assertTrue(it, "endereço só se ele for para entrega" in it) }
         assertEquals(
-            "Olá! Aqui é o atendimento automático da casa.\n\nUsamos seu nome, endereço e telefone só para a entrega, feita pela casa ou pelo entregador dela. Para apagar, use o número 5 do menu.\n\n*Qual é o seu nome?*",
+            "👋 *Olá! Que bom ter você aqui.*\nEste é o atendimento automático da casa.\n\n🔒 _Usamos seu nome, endereço e telefone só para a entrega, feita pela casa ou pelo entregador dela. Para apagar, use o número 5 do menu._\n\n*Qual é o seu nome?*",
             TextosDaCasa.boasVindas(""),
         )
     }

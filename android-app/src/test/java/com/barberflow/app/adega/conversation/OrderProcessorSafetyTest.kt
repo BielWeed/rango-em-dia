@@ -1198,7 +1198,7 @@ class OrderProcessorSafetyTest {
         val closedResult = defaultProc.process(batch(event("default-closed", "oi", time = clock - 1_000L)))
         assertEquals(SendResult.Sent, closedResult)
         assertEquals(1, fake.sent.size)
-        assertTrue("Sem cardápio da casa deve responder como casa fechada: ${fake.sent.single().second}", fake.sent.single().second.startsWith("Estamos fechados agora."))
+        assertTrue("Sem cardápio da casa deve responder como casa fechada: ${fake.sent.single().second}", fake.sent.single().second.startsWith("🕐 Estamos fechados agora."))
 
         // Com cardápio montado na casa, o processador padrão atende pela conversa do restaurante.
         val cardapio = SampleRestaurante.cardapio("marmita")
@@ -1211,8 +1211,8 @@ class OrderProcessorSafetyTest {
         assertEquals(SendResult.Sent, result)
         assertEquals(2, fake.sent.size)
         val reply = fake.sent.last().second
-        assertTrue("Esperava abertura do restaurante: $reply", reply.contains("Olá, Lucas!"))
-        assertTrue("Esperava menu do restaurante: $reply", reply.contains("1 Fazer pedido"))
+        assertTrue("Esperava abertura do restaurante: $reply", reply.contains("Olá, *Lucas*!"))
+        assertTrue("Esperava menu do restaurante: $reply", reply.contains("*1*  🍽️ Fazer pedido"))
         assertFalse("Não pode usar o menu da adega: $reply", reply.contains("1️⃣ *Fazer pedido*"))
         assertEquals(OrderStep.MAIN_MENU, RoomOrderSessionStore(db).load(chat)?.state?.step)
     }

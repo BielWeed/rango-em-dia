@@ -19,17 +19,17 @@ class ClienteComPressaTest {
     }
 
     @Test fun totalApareceAntesDePagar() {
-        assertTrue("Total: R$ 22,00\n" in noPagamento().texto)
+        assertTrue("*Total: R$ 22,00*\n" in noPagamento().texto)
         val entrega = marmitaPronta().faz("Fechar", "Entregar", "Centro").diz("Rua das Flores, 120").diz("1")
-        assertTrue(entrega.texto, "Total: R$ 27,00, com a entrega\n" in entrega.texto)
-        assertTrue("Total: R$ 27,00, com a entrega\n" in entrega.diz("4").texto)
+        assertTrue(entrega.texto, "*Total: R$ 27,00*\n_com a entrega_\n" in entrega.texto)
+        assertTrue("*Total: R$ 27,00*\n_com a entrega_\n" in entrega.diz("4").texto)
     }
 
     /** O exemplo do troco cobre o total que está logo acima dele. */
     @Test fun exemploDoTrocoCobreOTotal() {
         assertTrue("Exemplo: 100." in noPagamento().diz("4").texto)
         val caro = marmitaPronta().faz("Mudar quantidade").diz("5").faz("Fechar", "Retirar").diz("4")
-        assertTrue(caro.texto, "Total: R$ 110,00\nExemplo: 200." in caro.texto)
+        assertTrue(caro.texto, "*Total: R$ 110,00*\n\nExemplo: 200." in caro.texto)
         assertEquals("Em dinheiro: mande 3 para sem troco ou 4 para com troco.", noPagamento().diz("com troco para 100").avisos)
     }
 
@@ -53,7 +53,7 @@ class ClienteComPressaTest {
         val c = Conversa(marmita().comBebidas()).comeca().escolhe("Marmita").escolhe("M,").escolhe("Frango").escolhe("Arroz")
         assertFalse(c.texto, "já estava" in c.texto)
         c.escolhe("Pedir mais").escolhe("Bebidas").escolhe("Refrigerante"); if (c.m.tela == Tela.QUANTAS) c.diz("1")
-        assertTrue(c.texto, "*Refrigerante lata, R$ 6,00*\n\nE mais 1 item que já estava no pedido.\n\n*Subtotal: R$ 28,00*" in c.texto)
+        assertTrue(c.texto, "🛒 *Seu pedido até agora*\n\n*1x Refrigerante lata* · R$ 6,00\n\nE mais 1 item que já estava no pedido.\n\n*Subtotal: R$ 28,00*" in c.texto)
     }
 
     @Test fun erroEmDuasQuantidadesPedeOsNumerosJuntos() {
@@ -67,6 +67,6 @@ class ClienteComPressaTest {
     @Test fun avisoFicaEmbaixoEmListaComprida() {
         fun fala(opcoes: Int) = texto(Fala(avisos = listOf("AVISO"), titulo = "Sabores", opcoes = (1..opcoes).map { OpcaoDaFala("Sabor $it") }, extra = listOf("Mande um número por vez.")))
         assertTrue(fala(10).startsWith("AVISO\n\n*Sabores*"))
-        assertTrue(fala(20), fala(20).endsWith("20 Sabor 20\n\nAVISO\n\nMande um número por vez.\n0 Menu principal"))
+        assertTrue(fala(20), fala(20).endsWith("*20*  Sabor 20\n\nAVISO\n\nMande um número por vez.\n\n*0*  Menu principal"))
     }
 }

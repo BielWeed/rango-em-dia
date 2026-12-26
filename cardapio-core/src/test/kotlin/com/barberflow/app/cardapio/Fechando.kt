@@ -48,3 +48,8 @@ internal fun marmitaPronta(c: CardapioDaCasa = marmita()) = Fechando(c).comeca()
 
 /** Até o resumo: entrega no Centro, no Pix. R$ 27,00. */
 internal fun noResumo(c: CardapioDaCasa = marmita()) = marmitaPronta(c).faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120, portão azul", "Está certo", "Pix")
+
+/** As linhas do resumo e do carrinho sem o enfeite, que quem põe é o [Estilo]. */
+internal fun resumoSimples(linhas: List<LinhaDoCarrinho>) = linhasDoResumo(linhas).map { it.simples }
+internal fun resumoSimples(linhas: List<LinhaDoCarrinho>, teto: Int) = linhasDoResumo(linhas, teto).map { it.simples }
+internal fun carrinhoSimples(linhas: List<LinhaDoCarrinho>) = linhasDoCarrinho(linhas).map { it.simples }

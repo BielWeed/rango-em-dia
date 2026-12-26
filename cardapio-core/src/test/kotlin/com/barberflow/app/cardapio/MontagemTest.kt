@@ -108,8 +108,8 @@ class MontagemTest {
         for (umPorVez in listOf(true, false)) {
             val c = Conversa(base, umPorVez = umPorVez).comeca()
             assertEquals(Tela.VARIOS, c.m.tela); assertEquals(c.m.mostrados.size, c.opcoes.size)
-            assertTrue("${c.texto.length}", c.texto.length <= MAX_MENSAGEM); assertTrue(c.texto, c.texto.endsWith("0 Menu principal"))
-            (1..MAX_VARIOS).forEach { assertTrue("$it", Regex("(?m)^$it\\)? .*, R\\$ ${it * 10},00$").containsMatchIn(c.texto)) }
+            assertTrue("${c.texto.length}", c.texto.length <= MAX_MENSAGEM); assertTrue(c.texto, c.texto.endsWith("*0*  Menu principal"))
+            (1..MAX_VARIOS).forEach { assertTrue("$it", Regex("(?m)^\\*$it\\*  .* · R\\$ ${it * 10},00$").containsMatchIn(c.texto)) }
         }
     }
 

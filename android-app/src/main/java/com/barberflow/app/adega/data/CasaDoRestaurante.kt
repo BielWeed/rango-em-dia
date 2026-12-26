@@ -34,6 +34,7 @@ import com.barberflow.app.cardapio.conferir
 import com.barberflow.app.cardapio.conferirTurnos
 import com.barberflow.app.cardapio.diaDaCasa
 import com.barberflow.app.cardapio.momento
+import com.barberflow.app.conversation.ConversationStyles
 import com.barberflow.app.data.AppDatabase
 import java.time.Duration
 import java.time.Instant
@@ -236,6 +237,7 @@ class RoomCasaRepository(private val db: AppDatabase) {
             semHorario = semHorario.map { it.nome.trim() },
             fechadoNaMao = if (casa.casaAgora().fechada?.valeAte(hoje) == true) listOf("a casa") else fechados,
             pausada = when (val pausa = casa.casaAgora().pausa) { null -> false; Pausa.AteEuVoltar -> true; is Pausa.Ate -> pausa.quando.isAfter(naHoraDoTeste) },
+            comEmojis = db.dao().conversationPreferences()?.let { ConversationStyles.usesDecorativeEmojis(it.stylePresetId) } ?: true,
         )
     }
 
@@ -264,6 +266,8 @@ data class CasaParaTestar(
     val fechadoNaMao: List<String> = emptyList(),
     /** Pedidos pausados na casa de verdade: no teste vende assim mesmo, e a tela avisa. */
     val pausada: Boolean = false,
+    /** O botão "Emojis nas mensagens" dos ajustes: o teste mostra o que o cliente vai ver. */
+    val comEmojis: Boolean = true,
 ) {
     fun loja(agora: Instant): LojaNoTurno = lojaNaHora(horaNoTeste(agora))
 

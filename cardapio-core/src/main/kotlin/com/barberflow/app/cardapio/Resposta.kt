@@ -36,8 +36,18 @@ private val PALAVRAS_NENHUM = setOf("nenhum", "nenhuma", "pronto")
 /** Numa lista, "o 2", "a opção 2" e "quero o número 2" também são o 2. Na quantidade, não: "quero 2" é quanto, e não qual. */
 private val QUAL_NUMERO = Regex("^\\s*((eu )?quero )?(([oa]\\s+)?(op[cç][aã]o|n[uú]mero|n[º°.])\\s*|([oa]\\s+)?n\\s+|[oa]\\s+)(?=[0-9])", RegexOption.IGNORE_CASE)
 
+/**
+ * "*1*", "_sim_" e "~100~" valem sem a marca: na tela o número vai em negrito, e quem o copia sozinho traz o negrito junto. Só a marca que abre na
+ * primeira letra e fecha na última: "2*3" fica como está, e "*2*  Filé" também, que é a linha copiada ([numeroDaCopia]).
+ */
+fun semMarcaNasPontas(texto: String): String {
+    var t = texto.trim()
+    while (t.length > 2 && t.first() in "*_~" && t.last() == t.first() && t.first() !in t.substring(1, t.length - 1)) t = t.substring(1, t.length - 1).trim().ifEmpty { return texto }
+    return if (t.length == texto.trim().length) texto else t
+}
+
 private fun lerNumeros(baloes: List<String>, nenhum: Int? = null, prefixo: Regex = ANTES_DO_NUMERO): List<Int>? {
-    val texto = baloes.joinToString("\n") { it.replace(EMOJI_NUMERO, "$1").replace(EMOJI_DEZ, " 10 ").replace(FIM, "").replace(prefixo, "") }
+    val texto = baloes.joinToString("\n") { semMarcaNasPontas(it).replace(EMOJI_NUMERO, "$1").replace(EMOJI_DEZ, " 10 ").replace(FIM, "").replace(prefixo, "") }
     val partes = texto.lowercase().split(SEPARADOR).filter { it.isNotEmpty() && it != "e" }
     if (partes.isEmpty()) return null
     return partes.map { parte ->

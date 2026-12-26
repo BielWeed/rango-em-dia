@@ -93,6 +93,8 @@ import com.barberflow.app.cardapio.semPendencia
 import com.barberflow.app.cardapio.soVaiBuscar
 import com.barberflow.app.cardapio.temEntrega
 import com.barberflow.app.cardapio.texto
+import com.barberflow.app.cardapio.Estilo
+import com.barberflow.app.cardapio.copiaDaTela
 import com.barberflow.app.cardapio.divideAConta
 import com.barberflow.app.cardapio.divideEstePedido
 import com.barberflow.app.cardapio.repartePagamento
@@ -110,6 +112,7 @@ import com.barberflow.app.cardapio.pedeOutroPedido
 import com.barberflow.app.cardapio.perguntaOValor
 import com.barberflow.app.cardapio.outroPedidoComRecado
 import com.barberflow.app.cardapio.respondidaPorInteiro
+import com.barberflow.app.cardapio.semMarcaNasPontas
 import com.barberflow.app.cardapio.soDizQuePagou
 import com.barberflow.app.cardapio.soComAAlergia
 import com.barberflow.app.cardapio.soSobreACasa
@@ -153,7 +156,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (falaDeAlergiaOuDoenca(input, ctx)) return d
         if (chamou && !(input.mediaKind == MediaKind.TEXT && DIZ_QUE_ESPERA.containsMatchIn(normalizeCommand(input.text)))) return d
         val noticia = noticia(ctx, corpo, comDevolucao = !chamou) ?: return d
-        return d.copy(reply = texto.copy(corpo = "$noticia\n\n${corpo.removePrefix(TextosDaCasa.ola(ctx.customer.name) + "\n")}"))
+        return d.copy(reply = texto.copy(corpo = "$noticia\n\n${TextosDaCasa.semOla(corpo, ctx.customer.name)}"))
     }
 
     /** Alergia, "passei mal", ou comida com bicho: nada vai em cima da resposta. Toda fala de saúde nova entra aqui. */
@@ -179,7 +182,22 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         return if (!s.naConta && oferecendo && emAndamento(ctx).isEmpty() && atende(s, requireNotNull(ctx.loja))) s.copy(naConta = true) else s
     }
 
-    private fun turno(antes: OrderConversationState, input: OrderInput, ctx: OrderTurnContext): OrderDecision {
+    /** Quem copia a linha da opção e manda de volta escolheu aquela opção: daqui em diante vale o número. */
+    private fun semCopia(s: OrderConversationState, input: OrderInput, ctx: OrderTurnContext, loja: LojaNoTurno): OrderInput {
+        // Só o que tem letra e cabe numa opção: o número sozinho segue como sempre. Dois balões não são uma linha copiada.
+        if (input.mediaKind != MediaKind.TEXT || input.baloes.size > 1 || ctx.timedOut || ctx.screenUndelivered || input.text.length > MAX_COPIA || input.text.none { it.isLetter() }) return input
+        val numero = when (s.step) {
+            OrderStep.MAIN_MENU -> TextosDaCasa.copiaDoMenu(input.text)
+            OrderStep.LGPD_CONFIRM -> TextosDaCasa.copiaDeApagar(input.text)
+            OrderStep.PEDIDO -> copiaDaTela(s.pedido, input.text, ctx.habitual, loja)
+            else -> null
+        } ?: return input
+        return input.copy(text = "$numero", baloes = listOf("$numero"))
+    }
+
+    private fun turno(antes: OrderConversationState, recebido: OrderInput, ctx: OrderTurnContext): OrderDecision {
+        val semMarca = if (recebido.mediaKind != MediaKind.TEXT) recebido else recebido.copy(text = semMarcaNasPontas(recebido.text), baloes = recebido.baloes.map(::semMarcaNasPontas))
+        val input = semCopia(antes, semMarca, ctx, requireNotNull(ctx.loja) { "conversa do restaurante sem a casa" })
         val loja = requireNotNull(ctx.loja) { "conversa do restaurante sem a casa" }
         if (antes.step == OrderStep.HANDOFF) return OrderDecision.Reply(antes, reply = null)
         if (input.mediaKind == MediaKind.DELETED || input.mediaKind == MediaKind.REACTION) return OrderDecision.Reply(antes, reply = null)
@@ -1063,12 +1081,12 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     /** Dúvida com a casa fechada: manda resposta + aviso uma vez, e na segunda só a resposta (com teto). */
     private fun duvidaFechada(s: OrderConversationState, resposta: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply =
         if (avisoFechadaCalado(s, ctx, loja)) s.copy(pedido = s.pedido.guardado()).vai(OrderStep.START).diz(resposta).contandoDuvida(s)
-        else fechada(s, ctx, loja, semHorario(resposta, loja)?.plus("\n")).contandoDuvida(s).copy(aviso = resposta)
+        else fechada(s, ctx, loja, semHorario(resposta, loja)).contandoDuvida(s).copy(aviso = resposta)
 
     /** O aviso de fechada já diz quando abre: a mesma linha duas vezes na mesma mensagem parece defeito. */
     private fun semHorario(resposta: String, loja: LojaNoTurno): String? {
-        val horario = horarioDaCasa(loja)?.lines().orEmpty().toSet()
-        return resposta.lines().filterNot { it in horario }.ifEmpty { null }?.joinToString("\n")
+        val horario = horarioDaCasa(loja)?.lines().orEmpty().map(Estilo::semEnfeite).toSet()
+        return resposta.lines().filterNot { Estilo.semEnfeite(it) in horario }.ifEmpty { null }?.joinToString("\n")
     }
 
     /** Dúvida antes do nome: com a casa fechada junta o aviso único de fechada e segue pedindo o nome. */
@@ -1076,7 +1094,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val avisarFechada = !atende(s, loja) && !avisoFechadaCalado(s, ctx, loja)
         val texto = if (avisarFechada) listOfNotNull(semHorario(resposta, loja), TextosDaCasa.fechada(loja, guardado = false)).joinToString("\n\n") else resposta
         val base = if (boasVindas) pergunta(s, ctx, texto).contandoDuvida(s)
-            else s.diz("$texto\n\n*Qual é o seu nome?*").contandoDuvida(s).copy(aviso = resposta)
+            else s.diz("$texto\n\n${TextosDaCasa.QUAL_NOME}").contandoDuvida(s).copy(aviso = resposta)
         return if (avisarFechada) base.comAvisoDeFechada(loja) else base
     }
 
@@ -1129,7 +1147,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         return when (s.step) {
             // No meio de algo, a pergunta continua valendo: a conversa não anda.
             OrderStep.PEDIDO, OrderStep.LGPD_CONFIRM -> OrderDecision.Reply(limpo, OrderReply.Texto((linhas + CONTINUE).joinToString("\n\n")), aviso = linhas.joinToString("\n\n"))
-            OrderStep.ASK_NAME -> OrderDecision.Reply(limpo, OrderReply.Texto((linhas + "*Qual é o seu nome?*").joinToString("\n\n")))
+            OrderStep.ASK_NAME -> OrderDecision.Reply(limpo, OrderReply.Texto((linhas + TextosDaCasa.QUAL_NOME).joinToString("\n\n")))
             else -> when {
                 !ctx.customer.nameConfirmed -> pergunta(s, ctx)
                 // "Estamos fechados" logo abaixo da situação faria parecer que o pedido dele também parou.
@@ -1137,7 +1155,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                     .diz(linhas.joinToString("\n\n") + "\n\n" + TextosDaCasa.pedidoContinua(loja, paraRetirar = prontoParaRetirar(ctx) != null, guardado = s.pedido.montagem.carrinho.isNotEmpty()))
                     // Marca o aviso para o balão seguinte não sumir atrás dele. Não abre a hora de silêncio: aqui não vai quando a casa volta.
                     .copy(closedNoticeIssued = true)
-                !atende(s, loja) -> fechada(s, ctx, loja, linhas.joinToString("\n\n") + "\n")
+                !atende(s, loja) -> fechada(s, ctx, loja, linhas.joinToString("\n\n"))
                 else -> menu(limpo, ctx, loja, listOf(linhas.joinToString("\n\n")))
             }
         }
@@ -1181,10 +1199,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val como = if (o.formasDivididas.isNotEmpty()) "pagamento dividido" else when (o.paymentMethod) { PaymentMethod.PIX -> "Pix"; PaymentMethod.CARD -> "cartão"; PaymentMethod.CASH -> "dinheiro" }
         val quando = when {
             atrasado(o, loja) -> "\nPassou da hora prevista."
-            o.previsaoAte != null && aCasaDeve(o) -> "\nPrevisão: ${faixa(o.previsaoDe?.let(Instant::ofEpochMilli), Instant.ofEpochMilli(o.previsaoAte), loja.casa.fuso)}."
+            o.previsaoAte != null && aCasaDeve(o) -> "\n${Estilo.HORA} Previsão: ${faixa(o.previsaoDe?.let(Instant::ofEpochMilli), Instant.ofEpochMilli(o.previsaoAte), loja.casa.fuso)}."
             else -> ""
         }
-        return "*Pedido #${o.orderNumber}*\n$onde$quando\nTotal: ${reais(o.totalCents)}, $como"
+        return Estilo.titulo("Pedido #${o.orderNumber}", Estilo.PEDIDO) + "\n$onde$quando\n*Total: ${reais(o.totalCents)}*, $como"
     }
 
     /** Sempre HUMAN, inclusive quando o robô desiste: é a espera que aceita o "0", lembra o cliente e acaba sozinha. */
@@ -1382,7 +1400,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun comAviso(s: OrderConversationState, aviso: String, ctx: OrderTurnContext, loja: LojaNoTurno, pedido: () -> Andamento): OrderDecision.Reply = when (s.step) {
         OrderStep.PEDIDO -> aplicar(s, pedido(), ctx, loja, chegou = ctx.screenUndelivered)
         OrderStep.LGPD_CONFIRM -> s.diz("$aviso\n\n${TextosDaCasa.APAGAR}", segura = ctx.screenUndelivered)
-        OrderStep.ASK_NAME -> s.diz("$aviso\n\n*Qual é o seu nome?*")
+        OrderStep.ASK_NAME -> s.diz("$aviso\n\n${TextosDaCasa.QUAL_NOME}")
         else -> menu(s, ctx, loja, listOf(aviso))
     }
 
@@ -1417,6 +1435,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         const val MAX_DUVIDAS = 5
         const val MAX_DUVIDA_CARACTERES = 160
         const val MAX_DUVIDA_LINHAS = 6
+        const val MAX_COPIA = 400
         const val NAO_ENTENDI_O_MENU = "Não entendi. Responda só com o número."
         const val CONTINUE = "Para continuar, responda à última pergunta."
         const val FALTA_CONFIRMAR = "Falta confirmar o pedido: mande 1."

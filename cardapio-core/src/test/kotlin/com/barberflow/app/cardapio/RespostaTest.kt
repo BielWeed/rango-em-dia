@@ -25,9 +25,9 @@ class RespostaTest {
     }
 
     @Test fun umNumeroSozinhoEscritoDeQualquerJeito() {
-        for (texto in listOf("1", " 1 ", "1.", "1)", "1!", "1\uFE0F\u20E3", "opção 1")) assertEquals(texto, 1, numeroSozinho(texto))
+        for (texto in listOf("1", " 1 ", "1.", "1)", "1!", "1\uFE0F\u20E3", "opção 1", "*1*", "_1_", "~1~", " *1* ", "*_1_*", "*1.*", "*1\uFE0F\u20E3*")) assertEquals(texto, 1, numeroSozinho(texto))
         for (texto in listOf("0", "0.", "0)", "0\uFE0F\u20E3")) assertEquals(texto, 0, numeroSozinho(texto))
-        for (texto in listOf("", "1 2", "1/2", "1x", "2 marmitas", "um", "-1", "10h")) assertEquals(texto, null, numeroSozinho(texto))
+        for (texto in listOf("", "1 2", "1/2", "1x", "2 marmitas", "um", "-1", "10h", "2*3", "*2*3", "*2*3*", "1*", "**", "*")) assertEquals(texto, null, numeroSozinho(texto))
         for (texto in listOf("1.", "sim", "Sim!", "confirmar", "Pode confirmar")) assertEquals(texto, true, confirmaOResumo(texto))
         for (texto in listOf("2", "não", "sim, mas é casa 2")) assertEquals(texto, false, confirmaOResumo(texto))
     }

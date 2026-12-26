@@ -27,6 +27,7 @@ import com.barberflow.app.cardapio.mexeNoPedido
 import com.barberflow.app.cardapio.ordemNoEndereco
 import com.barberflow.app.cardapio.passouMal
 import com.barberflow.app.cardapio.passouMalNaEspera
+import com.barberflow.app.cardapio.Estilo
 import com.barberflow.app.cardapio.respostaDaCasa
 
 /** Sessão de conversa persistida por conversa para retomar o estado entre turnos. */
@@ -260,7 +261,7 @@ class OrderTurnRunner(
             replyDecision.next
         }
 
-        val formattedReply = finalReply?.let { OrderReplyFormatter(withEmojis).format(it) }
+        val formattedReply = finalReply?.let { OrderReplyFormatter(withEmojis).format(it) }?.let { if (ctx.loja == null) it else Estilo.naSaida(it, withEmojis) }
         return OrderTurnOutcome(
             step = finalState.step,
             reply = formattedReply,

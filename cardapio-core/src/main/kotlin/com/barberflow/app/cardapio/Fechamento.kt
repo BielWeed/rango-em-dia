@@ -133,6 +133,9 @@ fun responder(p: Pedido, baloes: List<String>, habitual: Habitual?, loja: LojaNo
 
 fun reexibir(p: Pedido, habitual: Habitual?, loja: LojaNoTurno): Andamento = Fechador(loja, habitual).reexibir(p)
 
+/** O número da linha que ele copiou da tela de agora ([numeroDaCopia]). `null`: não é cópia, e a mensagem segue como veio. */
+fun copiaDaTela(p: Pedido, escrito: String, habitual: Habitual?, loja: LojaNoTurno): Int? = Fechador(loja, habitual).copiaDaTela(p, escrito)
+
 /** O cliente mandou a localização pelo WhatsApp, em qualquer momento. */
 fun localizacao(p: Pedido, habitual: Habitual?, loja: LojaNoTurno): Andamento = Fechador(loja, habitual).localizacao(p)
 
@@ -456,6 +459,22 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         return a.copy(fala = a.fala.copy(avisos = listOf("${TelasDoFechamento.ITENS_IGUAIS} $como") + a.fala.avisos))
     }
 
+    fun copiaDaTela(p: Pedido, escrito: String): Int? {
+        // Idade e "10 vezes mesmo?" vêm sempre como refeitas, para ninguém responder sem ler. Quem copiou a linha leu.
+        val (tokens, fala) = telaDeAgora(p, valeRefeita = true) ?: return null
+        // "2 bebidas" com Bebidas no 2: na montagem, toda linha com nome do cardápio (item, opção, categoria, cardápio, etapa) pode ser quantidade.
+        val escritas by lazy(LazyThreadSafetyMode.NONE) { linhasEscritas(fala) }
+        return numeroDaCopia(escrito, fala.opcoes.map { it.texto }) { i -> if (p.parte == Parte.MONTANDO && ':' in tokens[i]) escritas[i + 1].orEmpty() else null }
+    }
+
+    /** O que ele tem na frente. `null`: a casa mudou, e a lista de agora não é a que ele leu. */
+    private fun telaDeAgora(p: Pedido, valeRefeita: Boolean = false): Pair<List<String>, Fala>? {
+        // Mudar o preço do bife não atrapalha quem escreveu "frango". Se mudou o que ele escolheu, quem avisa é a resposta pelo número.
+        val agora = reexibir(p.copy(montagem = p.montagem.copy(lidos = emptyList()))) as? Andamento.Falar ?: return null
+        val mesmaLista = agora.pedido.parte == p.parte && agora.pedido.mostrados == p.mostrados && agora.pedido.montagem.mostrados == p.montagem.mostrados
+        return if ((agora.refeita && !valeRefeita) || !mesmaLista) null else (if (p.parte == Parte.MONTANDO) p.montagem.mostrados else p.mostrados) to agora.fala
+    }
+
     /**
      * Quem escreve "calabresa", "pix" ou "pronto" escolheu o que está na lista que acabou de ler. Vale o nome inteiro, ou o começo dele, e só
      * quando uma opção só combina: na dúvida, a mensagem segue como veio e o robô pede o número. Idade, endereço e resumo ficam de fora.
@@ -469,13 +488,10 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     private fun doNome(p: Pedido, balao: String): String? {
         val escrito = nomeSimples(balao)
         if (escrito.none { it.isLetter() } || p.parte in SO_NUMERO || (p.parte == Parte.MONTANDO && p.montagem.tela == Tela.IDADE)) return null
-        // Mudar o preço do bife não atrapalha quem escreveu "frango". Se mudou o que ele escolheu, quem avisa é a resposta pelo número.
-        val agora = reexibir(p.copy(montagem = p.montagem.copy(lidos = emptyList()))) as? Andamento.Falar ?: return null
-        val mesmaLista = agora.pedido.parte == p.parte && agora.pedido.mostrados == p.mostrados && agora.pedido.montagem.mostrados == p.montagem.mostrados
-        if (agora.refeita || !mesmaLista) return null
+        val (_, fala) = telaDeAgora(p) ?: return null
         // O nome que a casa cadastrou vale inteiro: "calabresa" não é a "Calabresa, cebola e azeitona". Só onde o robô acrescenta algo depois
         // do nome ("G, até 2 misturas", bairro e taxa, "Dinheiro, sem troco") ele acaba na vírgula.
-        val nomes = agora.fala.opcoes.map { comoSeDiz(it.nome ?: it.texto.substringBefore(", ").removeSuffix(SO_SOZINHO).removeSuffix(" ✓")) }
+        val nomes = fala.opcoes.map { comoSeDiz(it.nome ?: it.texto.substringBefore(", ").removeSuffix(SO_SOZINHO).removeSuffix(" ✓")) }
         val temOutraPagina = (if (p.parte == Parte.MONTANDO) p.montagem.mostrados else p.mostrados).any { it == MAIS || it == ANTES }
         // "Abertas" sozinho, na lista de categorias, é "Esfirras abertas". Com "?" é pergunta de horário.
         if (p.parte == Parte.MONTANDO && escrito in ABERTA_OU_FECHADA && '?' !in balao) {
@@ -484,10 +500,10 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                 .singleOrNull()?.let { return "${it + 1}" }
         }
         // Só o preço sai: "Dinheiro, sem troco" e "Cebola, na calabresa" perdem o sentido cortados na vírgula.
-        val cheios = agora.fala.opcoes.map { o -> comoSeDiz(o.texto.lineSequence().first().substringBefore(", R$").substringBefore(", + R$").removeSuffix(" ✓")) }
+        val cheios = fala.opcoes.map { o -> comoSeDiz(o.texto.lineSequence().first().substringBefore(", R$").substringBefore(", + R$").removeSuffix(" ✓")) }
         cheios.indices.filter { cheios[it] == comoSeDiz(escrito) }.singleOrNull()?.let { return "${it + 1}" }
         jeitoDeDizer(p.parte, escrito)?.let { comeco -> cheios.indices.filter { cheios[it].startsWith(comeco) }.singleOrNull()?.let { return "${it + 1}" } }
-        if (p.parte == Parte.MONTANDO) simOuNaoNaMontagem(p.montagem.mostrados, agora.fala.titulo.orEmpty(), escrito)?.let { return it }
+        if (p.parte == Parte.MONTANDO) simOuNaoNaMontagem(p.montagem.mostrados, fala.titulo.orEmpty(), escrito)?.let { return it }
         // "Quero calabresa", "me vê a grande": o que vale é o nome. Primeiro como veio, porque "A moda da casa" também começa com "a".
         // Na lista do que tirar, "quero cebola" é o contrário de escolher a cebola.
         val semVerbo = if (p.parte == Parte.MONTANDO && (p.montagem.tela == Tela.INGREDIENTES || p.montagem.acao != null)) escrito else escrito.replace(QUERO, "")
@@ -1168,7 +1184,7 @@ private val CONFIRMA = setOf("confirmar", "confirmo", "confirma", "confirmado", 
 
 /** O que fecha o pedido no resumo: "1" de qualquer jeito, "sim", "confirmar". Mandado duas vezes, o segundo não pode virar recado para a casa. */
 fun confirmaOResumo(texto: String): Boolean =
-    numeroSozinho(texto) == 1 || texto.replace(ESPACOS, " ").trim().lowercase().trimEnd('.', '!').let { it in SIM || it in CONFIRMA }
+    numeroSozinho(texto) == 1 || numeroDaCopia(texto, listOf("Confirmar")) == 1 || texto.replace(ESPACOS, " ").trim().lowercase().trimEnd('.', '!').let { it in SIM || it in CONFIRMA }
 
 private val NO_BAIRRO = Regex("^(e )?((no|na|em) )?(o )?(bairro )?((do|da|de) )?")
 /** Só antes de "no" ou "na": "perto do centro" não é o Centro. */

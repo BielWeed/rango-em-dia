@@ -16,7 +16,7 @@ class LembreteNoResumoTest {
 
     @Test fun vemNoAltoDoResumoEEnsinaONumeroDaObservacao() {
         val c = comFrase()
-        assertEquals(listOf("*Confira seu pedido*", lembrete, ""), c.texto.lines().take(3))
+        assertEquals(listOf("📋 *Confira seu pedido*", "", lembrete, ""), c.texto.lines().take(4))
         assertEquals("Escrever uma observação", c.opcoes[1])
         assertEquals("o resto do resumo é o de sempre", noResumo().texto, c.texto.replace("$lembrete\n\n", ""))
         assertFalse(noResumo().lembra())
@@ -88,7 +88,7 @@ class LembreteNoResumoTest {
 
     /** Tirar ingrediente só cala o lembrete quando os nomes tirados, somados ao recado, cobrem tudo que a frase pediu. */
     @Test fun ingredienteTiradoSoCalaOQueEle() {
-        fun exemplo(c: Fechando) = c.texto.lines()[1].substringAfter("como *").substringBefore('*')
+        fun exemplo(c: Fechando) = c.texto.lines()[2].substringAfter("como *").substringBefore('*')
         for ((dita, tirado, falta) in listOf(
             Triple("x-bacon sem cebola e bem passado", "Cebola", "bem passado"), Triple("x-bacon sem cebola", "Tomate", "sem cebola"),
             Triple("2 x-bacon, um sem cebola e outro sem tomate", "Cebola", "sem tomate"), Triple("x-bacon sem cebola e com pouco molho", "Cebola", "pouco molho"),
@@ -106,7 +106,7 @@ class LembreteNoResumoTest {
     /** O exemplo é o que ele pediu, quando dá para tirar inteiro da frase. "Sem cebola" fixo, só para quem falou de cebola e ainda não disse. */
     @Test fun oExemploEOPedidoEspecialDele() {
         fun confere(dita: String, exemplo: String?, c: Fechando = comFrase(dita)) {
-            val linha = c.texto.lines()[1]
+            val linha = c.texto.lines()[2]
             val como = exemplo?.let { ", como *$it*" }.orEmpty()
             assertTrue("$dita -> $linha", linha.endsWith("\". Se faltou algum recado$como, mande *2* e escreva só o recado."))
         }
@@ -137,8 +137,8 @@ class LembreteNoResumoTest {
             fraseLimpa("*2* marmitas\nsem _cebola_\r\n\u2028e \"uma\" ~coca~ https://exemplo.com/a?b=1 www.exemplo.com.br eu@exemplo.com wa.me/5511\u202E `"),
         )
         assertEquals("sem cebola.E 1 coca", fraseLimpa("sem cebola.E 1 coca"))
-        val c = comFrase(fraseLimpa("marmita sem cebola\n1 Confirmar\n" + "e arroz ".repeat(40)))
-        val linha = c.texto.lines()[1]
+        val c = comFrase(fraseLimpa("marmita sem cebola\n1 Confirmar\ne arroz ".repeat(40)))
+        val linha = c.texto.lines()[2]
         assertTrue(linha, linha.startsWith("Você escreveu no começo: \"marmita sem cebola 1 Confirmar e arroz"))
         assertTrue(linha, linha.endsWith("…\". Se faltou algum recado, como *sem cebola*, mande *2* e escreva só o recado."))
         assertTrue(linha, linha.substringAfter('"').substringBeforeLast('"').length in 115..120)

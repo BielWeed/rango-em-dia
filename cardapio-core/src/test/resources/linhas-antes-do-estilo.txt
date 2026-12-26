@@ -1,0 +1,349 @@
+marmita ITENS|3 4
+marmita ETAPA|6 6 14 16 6 6 14 16 10
+marmita CARRINHO|10 12 12 12 12 14
+marmita QUAL_LINHA|7 7
+marmita QUANTIDADE|4
+marmita QUAL_ETAPA|6
+marmita RECEBER|5
+marmita BAIRRO|6
+marmita ENDERECO|2
+marmita CONFERE_ENDERECO|8
+marmita PAGAMENTO|9
+marmita TROCO|3 5
+marmita RESUMO|14 15 16 17 15
+marmita OBSERVACAO|2
+marmita MUDAR|5
+marmita recebido|5
+marmita recebido no Pix|11
+marmita IGUAL|11
+macarrao ITENS|3 4
+macarrao ETAPA|6 6 10 15 17 14 16 6 6 10 15 17 14 16 12
+macarrao CARRINHO|10 12 12 12 12 14
+macarrao QUAL_LINHA|7 7
+macarrao QUANTIDADE|4
+macarrao QUAL_ETAPA|8
+macarrao RECEBER|5
+macarrao BAIRRO|6
+macarrao ENDERECO|2
+macarrao CONFERE_ENDERECO|8
+macarrao PAGAMENTO|9
+macarrao TROCO|3 5
+macarrao RESUMO|14 15 16 17 15
+macarrao OBSERVACAO|2
+macarrao MUDAR|5
+macarrao recebido|5
+macarrao recebido no Pix|11
+macarrao IGUAL|11
+prato ITENS|5 6 7
+prato CARRINHO|8 8 8 8 10
+prato QUANTIDADE|4
+prato RECEBER|5
+prato BAIRRO|6
+prato ENDERECO|2
+prato CONFERE_ENDERECO|8
+prato PAGAMENTO|9
+prato TROCO|3 5
+prato RESUMO|13 14 15 16 14
+prato OBSERVACAO|2
+prato MUDAR|5
+prato recebido|5
+prato recebido no Pix|11
+prato IGUAL|10
+churrasco INICIO|4 5
+churrasco VARIOS|9
+churrasco QUANTAS|4
+churrasco CARRINHO|8 11 11 11 11 13
+churrasco ITENS|7
+churrasco ETAPA|6 6
+churrasco QUAL_LINHA|5 5
+churrasco QUANTIDADE|4
+churrasco RECEBER|5
+churrasco BAIRRO|6
+churrasco ENDERECO|2
+churrasco CONFERE_ENDERECO|8
+churrasco PAGAMENTO|9
+churrasco TROCO|3 5
+churrasco RESUMO|14 15 16 17 15
+churrasco OBSERVACAO|2
+churrasco MUDAR|5
+churrasco recebido|5
+churrasco recebido no Pix|11
+churrasco IGUAL|11
+japonesa INICIO|5 6
+japonesa ITENS|5 6
+japonesa COMO_QUER|6 9 8 11 12
+japonesa ETAPA|10 14 9 13 12 14
+japonesa CARRINHO|10 13 13 13 13 15
+japonesa INGREDIENTES|5
+japonesa QUAL_LINHA|7 7
+japonesa QUANTIDADE|5
+japonesa RECEBER|5
+japonesa BAIRRO|6
+japonesa ENDERECO|2
+japonesa CONFERE_ENDERECO|8
+japonesa PAGAMENTO|9
+japonesa TROCO|3 5
+japonesa RESUMO|14 15 16 17 15
+japonesa OBSERVACAO|2
+japonesa MUDAR|5
+japonesa recebido|5
+japonesa recebido no Pix|11
+japonesa IGUAL|11
+pizza ITENS|3 4
+pizza ETAPA|5 10 9 5 10 9 9
+pizza CARRINHO|11 13 13 13 13 15
+pizza QUAL_LINHA|7 7
+pizza QUANTIDADE|4
+pizza QUAL_ETAPA|6
+pizza RECEBER|5
+pizza BAIRRO|6
+pizza ENDERECO|2
+pizza CONFERE_ENDERECO|8
+pizza PAGAMENTO|9
+pizza TROCO|3 5
+pizza RESUMO|14 15 16 17 15
+pizza OBSERVACAO|2
+pizza MUDAR|5
+pizza recebido|5
+pizza recebido no Pix|11
+pizza IGUAL|11
+hamburguer ITENS|5 6
+hamburguer COMO_QUER|8 11 12 12 12 12 8 11 12 12 12 12
+hamburguer ETAPA|10 14 10 14 13 15
+hamburguer INGREDIENTES|10 14 14 16 14 16 14 16 10 14 14 16 14 16 14 16
+hamburguer CARRINHO|11 13 13 13 13 15
+hamburguer QUAL_LINHA|7 7
+hamburguer QUANTIDADE|4
+hamburguer RECEBER|5
+hamburguer BAIRRO|6
+hamburguer ENDERECO|2
+hamburguer CONFERE_ENDERECO|8
+hamburguer PAGAMENTO|9
+hamburguer TROCO|3 5
+hamburguer RESUMO|14 15 14 17 15
+hamburguer OBSERVACAO|2
+hamburguer MUDAR|5
+hamburguer recebido|5
+hamburguer recebido no Pix|11
+hamburguer IGUAL|11
+pastel ITENS|6 7
+pastel COMO_QUER|6 9 6 9
+pastel ETAPA|9 13 9 13 9 13
+pastel CARRINHO|10 12 12 12 12 14
+pastel QUAL_LINHA|7 7
+pastel QUANTIDADE|4
+pastel RECEBER|5
+pastel BAIRRO|6
+pastel ENDERECO|2
+pastel CONFERE_ENDERECO|8
+pastel PAGAMENTO|9
+pastel TROCO|3 5
+pastel RESUMO|14 15 16 17 15
+pastel OBSERVACAO|2
+pastel MUDAR|5
+pastel recebido|5
+pastel recebido no Pix|11
+pastel IGUAL|11
+esfirra INICIO|5 6
+esfirra VARIOS|8 8
+esfirra QUANTAS|4 4
+esfirra CARRINHO|8 10 10 10 10
+esfirra QUAL_LINHA|5 5
+esfirra QUANTIDADE|4
+esfirra RECEBER|5
+esfirra BAIRRO|6
+esfirra ENDERECO|2
+esfirra CONFERE_ENDERECO|8
+esfirra PAGAMENTO|9
+esfirra TROCO|3 5
+esfirra RESUMO|13 14 15 16 14
+esfirra OBSERVACAO|2
+esfirra MUDAR|5
+esfirra recebido|5
+esfirra recebido no Pix|11
+esfirra IGUAL|10
+cachorro ITENS|4 5
+cachorro COMO_QUER|8 11 12 12 12 12 8 11 12 12 12 12
+cachorro ETAPA|10 14 10 14 13 15
+cachorro INGREDIENTES|11 15 15 17 15 17 15 17 11 15 15 17 15 17 15 17
+cachorro CARRINHO|11 13 13 13 13 15
+cachorro QUAL_LINHA|7 7
+cachorro QUANTIDADE|4
+cachorro RECEBER|5
+cachorro BAIRRO|6
+cachorro ENDERECO|2
+cachorro CONFERE_ENDERECO|8
+cachorro PAGAMENTO|9
+cachorro TROCO|3 5
+cachorro RESUMO|14 15 16 17 15
+cachorro OBSERVACAO|2
+cachorro MUDAR|5
+cachorro recebido|5
+cachorro recebido no Pix|11
+cachorro IGUAL|11
+salgados INICIO|4 5
+salgados VARIOS|9
+salgados QUANTAS|4
+salgados CARRINHO|8 12 11 12 12 14
+salgados ETAPA|6 9 14 9
+salgados QUAL_LINHA|6 6
+salgados QUANTIDADE|4
+salgados QUAL_ETAPA|5
+salgados RECEBER|5
+salgados BAIRRO|6
+salgados ENDERECO|2
+salgados CONFERE_ENDERECO|8
+salgados PAGAMENTO|9
+salgados TROCO|3 5
+salgados RESUMO|14 15 16 17 15
+salgados OBSERVACAO|2
+salgados MUDAR|5
+salgados recebido|5
+salgados recebido no Pix|11
+salgados IGUAL|11
+acai ITENS|3 4
+acai ETAPA|6 11 15 13 15 6 11 15 13 15 10
+acai CARRINHO|10 12 12 12 12 14
+acai QUAL_LINHA|7 7
+acai QUANTIDADE|4
+acai QUAL_ETAPA|6
+acai RECEBER|5
+acai BAIRRO|6
+acai ENDERECO|2
+acai CONFERE_ENDERECO|8
+acai PAGAMENTO|9
+acai TROCO|3 5
+acai RESUMO|14 15 16 17 15
+acai OBSERVACAO|2
+acai MUDAR|5
+acai recebido|5
+acai recebido no Pix|11
+acai IGUAL|11
+sorvete ITENS|3 4
+sorvete ETAPA|6 7 12 14 6 7 12 14 10
+sorvete CARRINHO|10 12 12 12 12 14
+sorvete QUAL_LINHA|7 7
+sorvete QUANTIDADE|5
+sorvete QUAL_ETAPA|6
+sorvete RECEBER|5
+sorvete BAIRRO|6
+sorvete ENDERECO|2
+sorvete CONFERE_ENDERECO|8
+sorvete PAGAMENTO|9
+sorvete TROCO|3 5
+sorvete RESUMO|14 15 16 17 15
+sorvete OBSERVACAO|2
+sorvete MUDAR|5
+sorvete recebido|5
+sorvete recebido no Pix|11
+sorvete IGUAL|11
+doces INICIO|5 6
+doces VARIOS|9
+doces QUANTAS|4
+doces CARRINHO|8 10 10 10 10
+doces ITENS|6
+doces QUAL_LINHA|5 5
+doces QUANTIDADE|4
+doces RECEBER|5
+doces BAIRRO|6
+doces ENDERECO|2
+doces CONFERE_ENDERECO|8
+doces PAGAMENTO|9
+doces TROCO|3 5
+doces RESUMO|13 14 15 16 14
+doces OBSERVACAO|2
+doces MUDAR|5
+doces recebido|5
+doces recebido no Pix|11
+doces IGUAL|10
+bebidas VARIOS|9 10 11
+bebidas QUANTAS|4 4 4
+bebidas CARRINHO|8 8 8 8 10
+bebidas QUANTIDADE|4
+bebidas RECEBER|5
+bebidas BAIRRO|6
+bebidas ENDERECO|2
+bebidas CONFERE_ENDERECO|8
+bebidas PAGAMENTO|9
+bebidas TROCO|3 5
+bebidas RESUMO|13 14 15 16 14
+bebidas OBSERVACAO|2
+bebidas MUDAR|5
+bebidas recebido|5
+bebidas recebido no Pix|11
+bebidas IGUAL|10
+casa marmita ITENS|4 5
+casa marmita ETAPA|6 5 13 15 6 5 13 15 10
+casa marmita CARRINHO|11 13 13 13 13 15
+casa marmita QUAL_LINHA|7 7
+casa marmita QUANTIDADE|4
+casa marmita QUAL_ETAPA|6
+casa marmita RECEBER|5
+casa marmita BAIRRO|6
+casa marmita ENDERECO|2
+casa marmita CONFERE_ENDERECO|8
+casa marmita PAGAMENTO|9
+casa marmita TROCO|3 5
+casa marmita RESUMO|14 15 16 17 15
+casa marmita OBSERVACAO|2
+casa marmita MUDAR|5
+casa marmita recebido|5
+casa marmita recebido no Pix|11
+casa marmita IGUAL|11
+casa pizza ITENS|4 5
+casa pizza ETAPA|5 7 8 5 7 8 9
+casa pizza CARRINHO|11 13 13 13 13 15
+casa pizza QUAL_LINHA|7 7
+casa pizza QUANTIDADE|4
+casa pizza QUAL_ETAPA|6
+casa pizza RECEBER|5
+casa pizza BAIRRO|6
+casa pizza ENDERECO|2
+casa pizza CONFERE_ENDERECO|8
+casa pizza PAGAMENTO|9
+casa pizza TROCO|3 5
+casa pizza RESUMO|14 15 16 17 15
+casa pizza OBSERVACAO|2
+casa pizza MUDAR|5
+casa pizza recebido|5
+casa pizza recebido no Pix|11
+casa pizza IGUAL|11
+casa hamburguer ITENS|4 5
+casa hamburguer COMO_QUER|10 13 14 15 15 15 10 13 14
+casa hamburguer ETAPA|9 13 9 9 13 9 12 14
+casa hamburguer IDADE|5 5
+casa hamburguer INGREDIENTES|8 12 12 14 12 14
+casa hamburguer CARRINHO|11 13 13 13 13 15
+casa hamburguer QUAL_LINHA|7 7
+casa hamburguer QUANTIDADE|4
+casa hamburguer QUAL_ETAPA|5
+casa hamburguer RECEBER|5
+casa hamburguer BAIRRO|6
+casa hamburguer ENDERECO|2
+casa hamburguer CONFERE_ENDERECO|8
+casa hamburguer PAGAMENTO|9
+casa hamburguer TROCO|3 5
+casa hamburguer RESUMO|14 15 16 17 15
+casa hamburguer OBSERVACAO|2
+casa hamburguer MUDAR|5
+casa hamburguer recebido|6
+casa hamburguer recebido no Pix|12
+boas-vindas|5
+boas-vindas com dúvida|7
+menu|6
+menu guardado|7
+menu com aviso|7
+menu guardado com aviso|9
+apagar|5
+fechada|2 2 3 3 3 3 4 4 2 2 3 3 3 3 4 4 2 2 3 3 3 3 4 4 1 1 2 2 2 2 3 3
+pix|5
+chave|1
+chaves|1
+chave com outro|2
+chave com outros|2
+dúvida aceita pix?|1
+dúvida entrega no centro?|1
+dúvida quanto tempo demora?|2
+dúvida onde fica?|1
+dúvida que horas fecha?|1
+dúvida aceita cartao? entrega? onde fica? que horas fecha?|4

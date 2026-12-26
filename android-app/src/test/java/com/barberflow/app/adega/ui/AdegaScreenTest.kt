@@ -153,7 +153,7 @@ class AdegaScreenTest : ShellHarness() {
             "Desligado",
             "CASA E MENSAGENS",
             "Nome da casa",
-            "Emojis nos avisos do pedido",
+            "Emojis nas mensagens",
         )
         assertEquals(ToggleableState.On, activity.toggleState("Fazer entrega"))
         assertEquals(ToggleableState.Off, activity.toggleState("Retirada na casa"))
@@ -358,17 +358,17 @@ class AdegaScreenTest : ShellHarness() {
     @Test
     fun `emoji switch writes enxuto preset`() {
         val activity = launchAdega()
-        activity.shows("Emojis nos avisos do pedido")
+        activity.shows("Emojis nas mensagens")
 
-        activity.click("Emojis nos avisos do pedido")
+        activity.click("Emojis nas mensagens")
         val disabled = awaitDb(
             { db.dao().conversationPreferences() },
             { it != null && it.stylePresetId == "ENXUTO" },
         )
         assertEquals("ENXUTO", disabled?.stylePresetId)
 
-        activity.awaitEnabled("Emojis nos avisos do pedido")
-        activity.click("Emojis nos avisos do pedido")
+        activity.awaitEnabled("Emojis nas mensagens")
+        activity.click("Emojis nas mensagens")
         val enabled = awaitDb(
             { db.dao().conversationPreferences() },
             { it != null && it.stylePresetId == "PADRAO" },

@@ -1,6 +1,7 @@
 package com.barberflow.app.conversation
 
 import com.barberflow.app.adega.conversation.parseMenuNumber
+import com.barberflow.app.cardapio.Estilo
 import com.barberflow.app.data.OutboxEntity
 import com.barberflow.app.data.mayHaveArrived
 
@@ -52,7 +53,7 @@ object HumanWaiting {
 
     /** A confirmação do pedido, uma linha em branco e o aviso da loja: uma mensagem só. Não começa por marcador do WhatsApp. */
     fun withOrderConfirmations(confirmationTexts: List<String>, noticeText: String): String =
-        (confirmationTexts + noticeText).joinToString("\n\n")
+        Estilo.naSaida((confirmationTexts + noticeText).joinToString("\n\n"))
 
     /** Só o 0 sozinho devolve ao robô, escrito como for: "0", "0.", "0)", "*0*", "opção 0", "0️⃣". A mesma leitura do menu. */
     fun isReturnCommand(body: String): Boolean = parseMenuNumber(body) == 0

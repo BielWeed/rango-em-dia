@@ -28,8 +28,7 @@ class QuantasVezesTest {
         assertTrue("a pergunta não é \"não entendi\"", c.passo is Passo.Mostrar); assertTrue("o 10 de antes não confirma", c.refeita)
         assertEquals(emptyList<String>(), c.m.mostrados)
         assertEquals(
-            "*10 mini coxinhas*: 10 vezes mesmo?\n\nDá R$ 120,00.\nCada vez é: *10 mini coxinhas*, R$ 12,00.\n" +
-                "Se é isso, mande *10* de novo. Se não, mande quantas vezes você quer, ou *voltar*.\n0 Menu principal",
+            "*10 mini coxinhas*: 10 vezes mesmo?\n\nDá R$ 120,00.\nCada vez é: *10 mini coxinhas*, R$ 12,00.\nSe é isso, mande *10* de novo. Se não, mande quantas vezes você quer, ou *voltar*.\n\n*0*  Menu principal",
             c.texto,
         )
         for (dito in listOf("10", "sim", "Sim!", "sim, 10", "10 vezes", "sim 10x")) {
@@ -112,8 +111,7 @@ class QuantasVezesTest {
         val c = dois().diz("10 3")
         assertTrue(c.perguntou()); assertEquals(listOf(10, 3), c.m.aConfirmar); assertTrue(c.refeita)
         assertEquals(
-            "*São essas quantidades mesmo?*\n\n*10 mini coxinhas*: 10 vezes, R$ 120,00\n*Refrigerante lata*: 3 vezes, R$ 18,00\nCada vez é a porção inteira.\n" +
-                "Se é isso, mande *10 3* de novo. Se não, mande as quantidades certas, na mesma ordem, ou *voltar*.\n0 Menu principal",
+            "*São essas quantidades mesmo?*\n\n*10 mini coxinhas*: 10 vezes, R$ 120,00\n*Refrigerante lata*: 3 vezes, R$ 18,00\nCada vez é a porção inteira.\nSe é isso, mande *10 3* de novo. Se não, mande as quantidades certas, na mesma ordem, ou *voltar*.\n\n*0*  Menu principal",
             c.texto,
         )
         for (dito in listOf("10 3", "sim", "sim, 10 3")) assertEquals(dito, listOf(10, 3), dois().diz("10 3").diz(dito).levou())
@@ -139,8 +137,7 @@ class QuantasVezesTest {
         val c = naQuantidade("2").diz("10")
         assertEquals(listOf(2), c.levou()); assertEquals(listOf(10), c.m.aConfirmar); assertTrue(c.refeita)
         assertEquals(
-            "*10 mini coxinhas*: 10 vezes mesmo?\n\nDá R$ 120,00.\nCada vez é: *10 mini coxinhas*, R$ 12,00.\n" +
-                "Se é isso, mande *10* de novo. Se não, mande quantas vezes você quer, ou *voltar*.\n0 Menu principal",
+            "*10 mini coxinhas*: 10 vezes mesmo?\n\nDá R$ 120,00.\nCada vez é: *10 mini coxinhas*, R$ 12,00.\nSe é isso, mande *10* de novo. Se não, mande quantas vezes você quer, ou *voltar*.\n\n*0*  Menu principal",
             c.texto,
         )
         assertEquals(listOf(10), c.diz("10").levou()); assertEquals(Tela.CARRINHO, c.m.tela)
@@ -214,14 +211,14 @@ class QuantasVezesTest {
         assertEquals(listOf(10), quantas("10 mini coxinhas").diz("10").m.aConfirmar)
     }
 
-    /** Neste robô, número no começo da linha é opção da lista: nestas telas, só o rodapé "0 Menu principal" pode. */
+    /** Neste robô, número no começo da linha é opção da lista: nestas telas, só o rodapé "*0*  Menu principal" pode. */
     @Test fun nenhumaLinhaDessasTelasComecaComNumero() {
         var vistas = 0
         fun confere(c: Conversa) {
             // O carrinho tem opções numeradas de verdade; só as telas de quantidade não têm nenhuma.
             if (c.m.tela != Tela.QUANTAS && c.m.tela != Tela.QUANTIDADE) return
             vistas++
-            assertEquals(c.texto, emptyList<String>(), c.texto.lines().filter { it != "0 Menu principal" && it.firstOrNull()?.isDigit() == true })
+            assertEquals(c.texto, emptyList<String>(), c.texto.lines().filter { it != "*0*  Menu principal" && it.firstOrNull()?.isDigit() == true })
         }
         for (nome in listOf("10 mini coxinhas", "15 Quatro queijos", "12 Calabresa", "Hot roll, 8 unidades")) {
             for (ditos in listOf(listOf(), listOf("99"), listOf("99", "hein"), listOf("99", "não"), listOf("99", "150"), listOf("99", "1 2"), listOf("hein"), listOf("150"))) {

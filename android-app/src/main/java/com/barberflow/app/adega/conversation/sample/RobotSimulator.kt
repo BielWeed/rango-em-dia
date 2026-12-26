@@ -115,7 +115,7 @@ class RobotSimulator(
                 clientId = currentSession.clientId,
                 input = input,
                 now = now,
-                withEmojis = false,
+                withEmojis = casa?.comEmojis ?: true,
                 timeoutMinutes = TIMEOUT_MINUTES,
                 // Como no WhatsApp de verdade: o aviso de casa fechada sai uma vez por hora, não a cada mensagem.
                 closedNoticeDelivered = currentSession.avisouFechada,

@@ -664,7 +664,7 @@ fun respostaDaCasa(dito: String, loja: LojaNoTurno, recebimento: Recebimento? = 
 
 private fun pagamentos(loja: LojaNoTurno): String? = loja.pagamentos.sorted()
     .map { when (it) { Pagamento.PIX -> "Pix"; Pagamento.CARTAO -> "cartão"; Pagamento.DINHEIRO -> "dinheiro" } }
-    .ifEmpty { null }?.let { "Aceitamos ${emLista(it)}." }
+    .ifEmpty { null }?.let { Estilo.comEmoji(Estilo.PAGAR, "Aceitamos ${emLista(it)}.") }
 
 /** [recebimento]: o que ele já escolheu no pedido em montagem. Só muda a resposta de "quanto tempo?", que não fala em entrega. */
 private fun entrega(dito: String, loja: LojaNoTurno, recebimento: Recebimento?): String? {
@@ -699,7 +699,7 @@ private fun prazoDaEntrega(dito: String, loja: LojaNoTurno): String? {
     val minimo = if (loja.minimoCents > 0) " Pedido mínimo para entrega: ${reais(loja.minimoCents)}." else ""
     // Casa sem receber não promete prazo de entrega.
     val leva = if (!loja.recebendo) "" else " " + (comeca(loja, prazo)?.let { "Hoje a entrega começa às $it." } ?: "Leva de ${prazo.minMin} a ${prazo.maxMin} min.")
-    return "$lugares$leva$minimo"
+    return Estilo.comEmoji(Estilo.ENTREGA, "$lugares$leva$minimo")
 }
 
 /** A casa já aceita pedido, mas ainda não entrega: "40 a 60 min" seria promessa falsa. `null`: o prazo normal vale. */
@@ -710,9 +710,9 @@ private fun comTaxa(b: Bairro) = "${limpo(b.nome)} (${taxa(b.taxaCents).removePr
 private fun taxa(cents: Long) = if (cents == 0L) "sem taxa" else "com taxa de ${reais(cents)}"
 
 private fun onde(dito: String, loja: LojaNoTurno): String? {
-    val lugar = limpo(loja.enderecoDaCasa).takeIf { it.isNotEmpty() }?.let { "Ficamos em $it." }
+    val lugar = limpo(loja.enderecoDaCasa).takeIf { it.isNotEmpty() }?.let { Estilo.comEmoji(Estilo.ONDE, "Ficamos em $it.") }
     if (loja.retirada == null && loja.temEntrega && FALA_DE_BUSCAR.containsMatchIn(dito))
-        return listOfNotNull(TextosDaCasa.SEM_RETIRADA, lugar.takeIf { PERGUNTA_ONDE.containsMatchIn(dito) }).joinToString(" ")
+        return listOfNotNull(TextosDaCasa.SEM_RETIRADA, lugar.takeIf { PERGUNTA_ONDE.containsMatchIn(dito) }).joinToString("\n")
     return listOfNotNull(lugar, retirada(loja)).ifEmpty { null }?.joinToString(" ")
 }
 
@@ -743,7 +743,7 @@ private fun horarioDeHoje(loja: LojaNoTurno): String? {
     fun nome(j: Janela) = limpo(loja.casa.cardapio.cardapios.firstOrNull { it.id == j.cardapioId }?.nome.orEmpty())
     // Reusa Listas.aindaHoje para manter a mesma regra da madrugada ("amanhã") e só anunciar cardápio com item à venda.
     return (m.valendo.map { "${nome(it)}: agora, até as ${hora(it.aceitaAte, loja.casa.fuso)}." } +
-        Listas(loja.casa).aindaHoje().map { "$it." }).ifEmpty { null }?.joinToString("\n")
+        Listas(loja.casa).aindaHoje().map { "$it." }).ifEmpty { null }?.joinToString("\n")?.let { Estilo.comEmoji(Estilo.HORA, it) }
 }
 
 private fun falaDeOutroDia(dito: String, loja: LojaNoTurno): Boolean {
