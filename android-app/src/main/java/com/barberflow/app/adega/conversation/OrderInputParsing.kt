@@ -264,6 +264,9 @@ private fun parseMoneyTokenToCents(token: String): Long? {
 /** Pergunta ou pedido de ver o cardápio na hora do nome. "Sem Hung" é gente: "sem" só recusa com ingrediente ou restrição depois. */
 private val PERGUNTA_NO_LUGAR_DO_NOME = Regex(
     "\\b(cardapio|sabores|promocao|promocoes|desconto|cupom)\\b|^(me manda|manda|ver|quais|quantos|quantas|o que|serve|vem)\\b" +
+        // "Tem coxinha", "Quanto custa", "Vocês entregam": palavras conferidas na Adega com os nomes do Censo (IBGE).
+        "|^(tem|quanto|qual|traz|trazer|comprar|pegar|buscar|retirar|posso|mandar|estao|entregam|entregar|faz|fazem|vendem?|passam?|ficam?|ainda|ate|deixa|espera|voces?|vcs?|" +
+        "valores|localizacao|atendimento|cartao|debito|credito|dinheiro|troco|frete|taxa|avenida|bairro|abrem?|funciona|desculpa|esqueci|eae|alguem|alo)\\b" +
         "|^sem (lactose|gluten|acucar|sal|leite|carne|cebola|tomate|alface|pimenta|maionese|queijo|alho|molho|salada|feijao|arroz|talher|talheres|troco|gelo|milho|ovo|bacon|azeitona|picles)\\b",
 )
 

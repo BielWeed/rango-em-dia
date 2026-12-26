@@ -425,4 +425,18 @@ class PedidoNoLugarDoNomeTest {
             }
         }
     }
+
+    /** "Tem marmita" e "Vocês entregam" ainda recebem resposta quando o robô sabe; o que não pode é virar o nome. */
+    @Test fun perguntaOuPedidoSemInterrogacaoNuncaViraNome() {
+        for ((rotulo, casa) in casas) {
+            for (frase in listOf(
+                "Tem coxinha", "Tem marmita hoje", "Quanto custa", "Quanto ta a marmita", "Qual o valor", "Vocês entregam", "Vcs fazem entrega", "Fazem marmita fit",
+                "Entregam no centro", "Traz uma pra mim", "Posso pagar no pix", "Dinheiro", "Cartão", "Buscar", "Ainda tem", "Alô", "Desculpa", "Alguém", "Abrem hoje", "Fica aonde",
+            )) {
+                val p = perguntaNome(casa).diz(frase)
+                assertTrue("$rotulo / '$frase' virou nome: ${p.d.effects}", p.d.effects.none { it is OrderEffect.ConfirmName })
+            }
+            for (nome in listOf("Alonso", "Valéria", "Temístocles", "Avelino", "Bairon", "Fabrem", "Atenor")) assertAceitoComoNome(rotulo, casa, nome)
+        }
+    }
 }
