@@ -184,7 +184,6 @@ internal fun OrderDetailSheet(
         safeDatabaseFlow({ db.dao().openOrderHandoffs() })
     }.collectAsState(initial = null)
     val allBindings = allBindingsOrNull.orEmpty()
-    val handoffRows = handoffRowsOrNull.orEmpty()
 
     LaunchedEffect(orderId, liveOrder, reloadTick) {
         val fetched = withContext(Dispatchers.IO) {

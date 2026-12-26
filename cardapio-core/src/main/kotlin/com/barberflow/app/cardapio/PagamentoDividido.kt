@@ -282,6 +282,8 @@ private fun outroPaga(trecho: String): Boolean = OUTRO_PAGA.findAll(nomeSimples(
 private fun restoNaMaquininha(trecho: String): Boolean = trechosDoPagamento(trecho, null).any { t -> t.indices.any { i ->
     t[i] in OUTRA_PALAVRA_DE_PAGAR && (i - 1 downTo 0).firstOrNull { t[it] !in LIGA }.let { it != null && t[it] in PARTE_DA_CONTA && !ehDaComida(t, it) }
 } }
+// Mantem esta regex separada de Saude.kt: passouMal() aplica DERRUBA/ELOGIO para evitar alarme 192 falso,
+// o que calaria casos reais como "passei mal de comer camarao" ou "passei mal com a maionese deliciosa".
 private val PASSOU_MAL = Regex("\\b(?:pass(?:ei|ou|amos|aram)(?: (?:muito|bem))? mal|(?:fez|fizeram)(?: (?:muito|bem))? mal)\\b")
 /** Com alergia ou mal-estar na frase a casa já é chamada: dividir na dúvida não custa outra ligação, e não dividir pode cobrar errado. */
 private fun chamaPelaSaude(trecho: String): Boolean = falaDeSaude(trecho) || PASSOU_MAL.containsMatchIn(nomeSimples(trecho)) || passouMal(trecho)

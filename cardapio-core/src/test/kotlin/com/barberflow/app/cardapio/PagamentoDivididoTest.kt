@@ -186,7 +186,7 @@ class PagamentoDivididoTest {
         for (quem in listOf("Maria", "minha mãe", "meu marido", "a firma", "o porteiro")) assertTrue(quem, pagamentoDividido("sem cebola, $quem paga no cartão (pagamento: a casa confere)", Pagamento.DINHEIRO).isNotEmpty())
         // Com alergia a casa já é chamada: a conta sai como sairia sem a marca. A lista de jeitos de dividir não tem fim, e errar aqui cobra errado.
         for (antes in listOf(
-            "tenho alergia a ovo", "não posso com lactose", "passei mal com o ovo", "o camarão me deu enjoo", "tive intoxicação com o ovo", "o frango me deu dor de barriga", "engasguei com o peixe",
+            "tenho alergia a ovo", "não posso com lactose", "passei mal com o ovo", "meu filho passou mal de comer camarão", "passei mal com a maionese deliciosa", "o camarão me deu enjoo", "tive intoxicação com o ovo", "o frango me deu dor de barriga", "engasguei com o peixe",
         )) for (forma in Pagamento.entries) for (dito in listOf(
             "10 em dinheiro e 17 na maquininha", "20 no picpay e 7 em dinheiro", "10 em dinheiro e 17 por transferência", "10 em dinheiro e o resto no alelo", "10 em dinheiro e 17 no vr", "o resto no vale refeição",
             "uma na maquininha e a outra em dinheiro", "a minha em dinheiro e a da Maria na maquininha", "dinheiro e maquininha", "17 na maquininha", "traz a maquininha pro resto", "traz a maquininha que a Maria vai passar o dela",

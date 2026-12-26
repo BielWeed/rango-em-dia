@@ -491,12 +491,16 @@ class OrderDetailSheetRodapeFixoTest : ClientesSheetHarness() {
                 temRecadoInicial = true,
             )
         }
-        // Já no primeiro quadro (antes do Room emitir bindings/handoffs) o aviso precisa estar lá, sem deslocar o botão depois.
-        assertTrue("esperava o aviso de recado já no primeiro quadro; textos=${texts()}", texts().any { it == ORDER_MESSAGE_NOTICE })
+        // Aviso precisa estar presente logo após montar a folha (sem depender da espera dos 8 itens).
+        // Nota: mostrar() roda settle(), então este teste confere presença inicial e permanência após o Room emitir.
+        assertTrue("esperava o aviso de recado logo após abrir a folha; textos=${texts()}", texts().any { it == ORDER_MESSAGE_NOTICE })
+        val topoInicial = requireNotNull(botaoNaFolhaOrNull("Aceitar")) { "botão Aceitar ausente" }.boundsInRoot.top
         esperar("esperava os 8 itens carregados na folha") { texts().any { it.contains("Prato 08 completo") } }
         repeat(4) { settle() }
         assertTrue("o aviso precisa continuar visível quando o banco confirma o recado", texts().any { it == ORDER_MESSAGE_NOTICE })
-        confereVisivelEInteiroNaFolha(requireNotNull(botaoNaFolhaOrNull("Aceitar")) { "botão Aceitar ausente" }, "Aceitar")
+        val aceitarFinal = requireNotNull(botaoNaFolhaOrNull("Aceitar")) { "botão Aceitar ausente" }
+        confereVisivelEInteiroNaFolha(aceitarFinal, "Aceitar")
+        assertEquals("o botão Aceitar não deve se deslocar após o banco confirmar o recado", topoInicial, aceitarFinal.boundsInRoot.top, 0.5f)
     }
 
     @Test
