@@ -207,25 +207,27 @@ AVISEI="Certo! Já avisei a casa. Alguém vai responder por aqui."
 
 HOSPITAL="o hospital me proibiu de comer camarão"
 CINCO="meu filho de 5 anos não se dá com ovo"
-LINHA="Se isto é um recado ou alergia, mande *falar com a casa*."
+# [anotados-25] 964c049  TextosDaCasa.vaiComoRecado e ERA_RECADO: a frase que o robo nao entende vai no recado do pedido, e o cliente le isso.
+LINHA="Se era um recado, ele já vai com o pedido. Mande 2 e escreva o endereço."
+VAI='. Se for alergia ou precisar de resposta, mande *falar com a casa*.'
 cena "1 [alergia]: alergia no lugar do endereco, com lugar e com numero"
 chega 170 Olivia; itens; segue "Rua, número" Entregar; DESDE=$(agora); d "$HOSPITAL"
-tem "Confira o endereço. Está certo?* /  / $HOSPITAL / Centro" "o robo pede para conferir"; tem "$LINHA" "e ensina a falar com a casa"
+tem "Confira o endereço. Está certo?* /  / $HOSPITAL / Centro" "o robo pede para conferir"; tem "$LINHA" "e diz que a frase ja vai com o pedido"
 naochamou $DESDE
 NACONFERENCIA="Corrigir"; segue "Rua, número" Entregar; d "$CINCO"
 tem "Confira o endereço. Está certo?* /  / $CINCO / Centro" "com numero tambem confere"; tem "$LINHA" "e a linha vem tambem com numero"
 DESDE=$(agora); d "falar com a casa"; tem "$AVISEI" "a frase que o robo ensinou funciona"; chamou $DESDE Olivia
 d "0"; tem "guardados" "o 0 volta ao menu, com a Coca guardada"; segue "Rua, número" Entregar
-NACONFERENCIA="Está certo"; d "Rua do Ensaio, 27"; tem "Confira o endereço. Está certo?* /  / Rua do Ensaio, 27 / Centro" "o robo confere so a rua"; nao "recado ou alergia" "endereco de verdade nao ganha a linha"
-segue "Confira seu pedido" Entregar; tem "📍 Entrega: Rua do Ensaio, 27, Centro /" "o resumo tem a rua certa"; nao "$CINCO" "e a frase nao ficou na entrega"
-confirma; gravado deliveryAddress "Rua do Ensaio, 27" "o endereco que a casa recebe"
+NACONFERENCIA="Está certo"; d "Rua do Ensaio, 27"; tem "Confira o endereço. Está certo?* /  / Rua do Ensaio, 27 / Centro" "o robo confere so a rua"; nao "$LINHA" "endereco de verdade nao ganha a linha"
+segue "Confira seu pedido" Entregar; tem "📍 Entrega: Rua do Ensaio, 27, Centro /" "o resumo tem a rua certa"; nao "Entrega: $CINCO" "e a frase nao ficou na entrega"; tem "Observação: $HOSPITAL; $CINCO /" "as duas frases estao na observacao"
+confirma; gravado deliveryAddress "Rua do Ensaio, 27" "o endereco que a casa recebe"; gravado observacao "$HOSPITAL; $CINCO" "e as duas frases gravadas no pedido"
 
 CROHN="tenho crohn, nada de verdura crua"
 cena "2 [alergia]: alergia no meio do pedido, com o carrinho aberto"
 chega 171 Breno; itens; DESDE=$(agora); d "$CROHN"
-tem "Não entendi. Se é um recado ou alergia, mande *falar com a casa*." "a que o robo nao reconhece ganha a linha"; tem "Fechar pedido" "e o carrinho continua na tela"; naochamou $DESDE
+tem "Vai como recado junto com o seu pedido: \"$CROHN\" / Ele não muda os itens nem o preço$VAI" "a que o robo nao reconhece vai no recado, e ele le isso"; tem "Fechar pedido" "e o carrinho continua na tela"; naochamou $DESDE
 contaalergia "$CAMARAO" Breno; d "0"; tem "guardados" "o 0 volta ao menu, com a Coca guardada"
-segue "Confira seu pedido" Retirar; tem "Observação: $CAMARAO /" "a alergia reconhecida esta no resumo"; confirma; NBRENO=$NP; gravado observacao "$CAMARAO" "a alergia gravada no pedido"
+segue "Confira seu pedido" Retirar; tem "Observação: $CROHN; $CAMARAO /" "as duas estao no resumo"; confirma; NBRENO=$NP; gravado observacao "$CROHN; $CAMARAO" "as duas gravadas no pedido"
 
 GENTE="tenho crohn, nada cru, quero falar com uma pessoa"
 cena "3 [alergia]: na observacao, alergia que o robo nao reconhece e pedido de uma pessoa"
@@ -283,7 +285,7 @@ tem "*Chave Pix* /  / $CHAVE /  / " "a chave vem ao confirmar"; tem "Pagamento d
 
 cena "a casa le os quatro pedidos e aceita"
 abre
-NP=$NBRENO; leeaceita Breno "Observação do cliente / $CAMARAO"
+NP=$NBRENO; leeaceita Breno "Observação do cliente / $CROHN; $CAMARAO"
 NP=$NCLARA; leeaceita Clara "Observação do cliente / $GENTE"
 NP=$NYARA2; leeaceita Yara "1× Marmita"
 NP=$NRENATA; leeaceita Renata "Observação do cliente / $NOTA" "Pagamento dividido"
