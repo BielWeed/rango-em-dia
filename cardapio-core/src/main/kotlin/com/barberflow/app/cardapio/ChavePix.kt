@@ -19,12 +19,18 @@ private val SEPARA = Regex("[^a-z0-9]+")
 
 /** Ele só está pedindo a chave Pix da casa? */
 fun pedeAChavePix(texto: String): Boolean {
-    val palavras = palavrasDe(texto)
+    val palavras = palavrasDe(semOQueJaFez(texto))
     val frase = palavras.joinToString(" ")
     // "Recebi a chave" e "a chave chegou" não pedem nada.
     if (CHEGOU_OU_NAO.containsMatchIn(frase) && "nao" !in palavras) return false
     return if (dizChavePix(palavras)) palavras.all { it in PEDE_E_ENFEITA || it in DO_PAGAMENTO } else PEDE_O_PIX.containsMatchIn(frase) && palavras.all { it == "pix" || it in PEDE_E_ENFEITA || it == "numero" }
 }
+
+/** "Já fiz o pedido, me manda a chave" só pede a chave: o que ele fez antes não é pagamento. */
+internal fun semOQueJaFez(texto: String): String = O_QUE_JA_FEZ.replace(nomeSimples(texto), " ")
+private val O_QUE_JA_FEZ = Regex(
+    "\\b(?:eu )?(?:ja )?(?:fiz|fizemos|mandei|mandamos|enviei|enviamos|passei|preenchi|confirmei|terminei|escolhi|coloquei|informei) (?:(?:o|a|os|as|meu|minha|todo|toda|todos) )*(?:pedidos?|endereco|nome|mensagem|localizacao|recado|observacao|cadastro|foto|itens|bairro|tudo)\\b",
+)
 
 /** A frase diz "chave", "qr" ou "copia e cola"? "Manda o pix", sem nada disso, também pode ser "devolva o meu Pix". */
 fun dizChavePix(texto: String): Boolean = dizChavePix(palavrasDe(texto))

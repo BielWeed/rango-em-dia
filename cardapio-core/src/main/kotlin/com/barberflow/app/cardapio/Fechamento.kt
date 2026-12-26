@@ -1063,12 +1063,14 @@ private val FALA_DO_DINHEIRO = Regex(
         "|\\b(?:dei|deram|voltou|voltaram|passou|passaram|tiraram|tirou|sairam|saiu|era|eram|foi) (?:r\\$ ?)?\\d{2,}(?:[.,]\\d{2})?(?= (?:reais|real|contos?|pila|e|mas|d[ao])\\b|[ ,.;!]*$)",
 )
 /** "A chave tá dando erro", "mandei pra chave errada", "já mandei, manda a chave de novo": pagamento feito, ou que falhou. "A chave do portão" é da entrega. */
-fun chaveQueFalhou(texto: String): Boolean = nomeSimples(texto).let {
-    dizChavePix(texto) && !CHAVE_DE_ABRIR.containsMatchIn(it) && (FALHOU.containsMatchIn(it) || JA_MANDOU.containsMatchIn(it))
+fun chaveQueFalhou(texto: String): Boolean = semOQueJaFez(texto).let {
+    dizChavePix(texto) && !CHAVE_DE_ABRIR.containsMatchIn(it) && (FALHOU.containsMatchIn(it) || (PEDE_OUTRA.containsMatchIn(it) && (dizQuePagou(it) || JA_MANDOU.containsMatchIn(it))))
 }
-private val CHAVE_DE_ABRIR = Regex("\\b(?:portao|porta|portaria|porteiro|vizinh[oa]|casa|predio|cadeado|carro|moto|interfone)\\b")
+private val PEDE_OUTRA = Regex("\\b(?:manda|mande|mandar|passa|passe|passar|envia|envie|enviar|qual|cade|outra|sumiu|de novo|novamente)\\b")
+private val CHAVE_DE_ABRIR = Regex("\\b(?:portao|porta|portaria|porteiro|vizinh[oa]|casa|predio|condominio|sindic[oa]|zelador\\w*|caixinha|cadeado|carro|moto|interfone)\\b")
 private val FALHOU = Regex("\\b(?:erro|errad[oa]|errei|invalid[oa]|recusad[oa]|nao (?:\\w+ )?(?:funciona|funcionou|existe|deu|da|vai|foi|aceita|aceitou|encontra|encontrou|acha|achou|passa|passou|entra|entrou|pega|pegou|abre|abriu))\\b")
-private val JA_MANDOU = Regex("\\bja (?:\\w+ )?(?:mandei|fiz|paguei|enviei|transferi|passei)\\b|\\b(?:mandei|paguei|transferi|enviei)\\b")
+/** "Já mandei", sem dizer o quê: junto da chave, é o dinheiro. */
+private val JA_MANDOU = Regex("\\bja (?:mandei|fiz|enviei|transferi|passei)\\b(?! (?:o|a|os|as|um|uma|meu|minha|tudo)\\b)")
 private fun falaSoDeDinheiro(escrito: String, dito: String): Boolean = FALA_DO_DINHEIRO.containsMatchIn(dito) || chaveQueFalhou(escrito) || FALA_DE_PAGAR.containsMatchIn(dito) || falaEmPagar(dito) || dizQuePagou(dito) || citaTroco(escrito) ||
     pedeAChavePix(escrito) || repartePagamento(escrito) || REPARTE_A_CONTA.containsMatchIn(dito)
 private const val QUANTAS_PEDE = "(?:uma?|dois|duas|tres|quatro|cinco|\\d{1,2}|outr[oa])"
