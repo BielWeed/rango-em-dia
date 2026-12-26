@@ -2560,6 +2560,34 @@ class ConversaDoRestauranteTest {
         vazio.diz("4"); assertTrue(vazio.fala, vazio.s.pedido.montagem.carrinho.isEmpty()); assertEquals("", guardada(vazio))
     }
 
+    /** O emoji de queixa sozinho era calado como um "ok", com o pedido aberto, atrasado ou cancelado. */
+    @Test fun emojiDeQueixaSozinhoNuncaECalado() {
+        val queixas = listOf("👎", "👎🏽", "😡", "😠", "🤬", "🤢", "🤮", "😤", "😢", "😞", "😒", "🙄", "💩", "😡😡😡", "👍😡")
+        val seguemCalados = listOf("👍", "🙏", "😂", "🥳", "🍕", "😭", "👍🏽", "❤️")
+        for (passo in passosComPedidoFeito) for (status in listOf(OrderStatus.NEW, OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY)) for (ate in listOf("12:30", "11:50")) {
+            for (fala in queixas) comPromessa(passo, ate, status).diz(fala).let { assertEquals("$passo $status $ate $fala", TextosDaCasa.recado(14), it.fala); chamouACasa("$passo $status $ate $fala", it) }
+            for (fala in seguemCalados) comPromessa(passo, ate, status).diz(fala).let { assertNull("$passo $status $ate $fala: ${it.fala}", it.fala); assertTrue(fala, it.d.effects.isEmpty()) }
+        }
+        fun cancelou(passo: OrderStep, pagamento: PaymentMethod) = canceladoPelaCasa(pagamento).apply { s = OrderConversationState(step = passo, orderKey = "k0") }
+        for (passo in listOf(OrderStep.START, OrderStep.COMPLETE)) {
+            for (fala in queixas) for (pagamento in PaymentMethod.entries) chamouACasa("cancelado $passo $pagamento $fala", cancelou(passo, pagamento).diz(fala))
+            for (fala in seguemCalados) cancelou(passo, PaymentMethod.CASH).diz(fala).let { assertNull("cancelado $passo $fala: ${it.fala}", it.fala); assertTrue(fala, it.d.effects.isEmpty()) }
+        }
+        cancelou(OrderStep.MAIN_MENU, PaymentMethod.CASH).diz("😡").let { assertTrue(it.fala, "1 Fazer pedido" in it.fala.orEmpty()) }
+        // Na espera a casa já foi chamada, e o robô segue quieto.
+        val espera = comPromessa(OrderStep.HANDOFF, "11:50").diz("😡"); assertNull(espera.fala); assertTrue(espera.d.effects.isEmpty())
+    }
+
+    /** No endereço o emoji nunca vira a rua: o de queixa recebe o aviso do endereço curto, e o "👍" só a pergunta de novo, como antes. */
+    @Test fun emojiDeQueixaNoEnderecoNaoViraARua() {
+        for (fala in listOf("😡", "👍")) {
+            val p = naEntrega().diz("1", "1"); assertEquals(Parte.ENDERECO, p.s.pedido.parte); p.diz(fala)
+            assertEquals(fala, Parte.ENDERECO, p.s.pedido.parte); assertNull(fala, p.s.balao); assertNull(fala, p.s.pedido.endereco)
+            assertEquals("$fala: ${p.fala}", fala == "😡", "Preciso do endereço completo" in p.fala.orEmpty())
+            p.diz("Rua das Flores, 120"); assertEquals(fala, "Rua das Flores, 120", p.s.pedido.endereco)
+        }
+    }
+
     /** Pedido feito às 11h30, prometido para entre [de] e [ate], visto ao meio-dia. */
     private fun comPromessa(passo: OrderStep, ate: String, status: OrderStatus = OrderStatus.ACCEPTED, recebimento: Recebimento = Recebimento.ENTREGA, de: String = "11:40") =
         pedidoFeito(passo, recebimento).apply {

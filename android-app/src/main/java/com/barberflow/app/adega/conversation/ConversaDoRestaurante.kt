@@ -297,7 +297,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val aberto = emAndamento(ctx).firstOrNull()
         val parado = s.step == OrderStep.START || s.step == OrderStep.MAIN_MENU || s.step == OrderStep.COMPLETE
         val semCarrinho = s.pedido.montagem.carrinho.isEmpty()
-        val cortesia = votos || ehCortesia(dito, comSim = acabouDeConfirmar)
+        val cortesia = votos || (ehCortesia(dito, comSim = acabouDeConfirmar) && !soEmojiDeQueixa(dito))
         // Pronto para retirar, "obrigado, já tô aqui" é de quem está no balcão.
         val elogio = agradeceOuElogia(escrito, dito, loja.casa.cardapio) && !(prontoParaRetirar(ctx) != null && juntasDizemAlgo(dito))
         return when {
@@ -522,7 +522,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             s.step != OrderStep.MAIN_MENU && '5' in dito && SO_A_OPCAO.matches(semOi) -> false
             // Antes do elogio: "ok, de noite" também passa por ele.
             juntasDizemAlgo(dito) -> false
-            soLigamOuAgradecem(semOi) -> true
+            soLigamOuAgradecem(semOi) -> !soEmojiDeQueixa(semOi)
             // "Pedi 2, chegaram 2" na tela do pedido que ainda não saiu: a casa precisa saber que ele diz que chegou.
             agradeceOuElogia(escrito, dito, loja.casa.cardapio) -> s.step != OrderStep.COMPLETE || contaCerta(dito) == null
             SO_A_OPCAO.matches(semOi) || (s.step != OrderStep.COMPLETE && SO_A_OPCAO_COM_N.matches(semOi)) || NAO_OBRIGADO.matches(semOi) || SEM_RECADO.matches(semOi) || soSeApresenta(dito) -> true
@@ -642,7 +642,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Só números, do tamanho de um CPF ou celular, é a chave dele para receber o Pix de volta.
         val chave = cancelado.temParteNoPix && dito.count { it.isDigit() } >= 10
         if (s.step == OrderStep.MAIN_MENU) return recente && s.pedido.montagem.carrinho.isEmpty() && falaDaComidaRecusada(dito, loja)
-        return recente && (chave || dito.any { it.isLetter() }) && !SAUDACAO.matches(dito)
+        return recente && (chave || dito.any { it.isLetter() } || soEmojiDeQueixa(dito)) && !SAUDACAO.matches(dito)
     }
 
     /**
@@ -886,7 +886,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             }?.let { if (parte == Parte.RESUMO) it + CONTINUA_NO_RESUMO else it }
         fun responde(r: String) = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(r), ctx, loja).contandoDuvida(s).copy(aviso = r.removeSuffix(CONTINUA_NO_RESUMO))
         // "Obrigada" depois de escolher o bairro não é a rua: a pergunta volta, com o mesmo teto das dúvidas.
-        if (parte == Parte.ENDERECO && ehCortesia(normalizeCommand(escrito)) && s.softErrorCount < MAX_DUVIDAS) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja).contandoDuvida(s)
+        if (parte == Parte.ENDERECO && ehCortesia(dito) && !soEmojiDeQueixa(dito) && s.softErrorCount < MAX_DUVIDAS) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja).contandoDuvida(s)
         // "Entregar amanhã às 19h" na observação: a cozinha prepararia hoje. A hora de hoje o motor anota, e avisa que não marca.
         if (parte == Parte.OBSERVACAO && s.softErrorCount < MAX_DUVIDAS && falaDeOutroDia(escrito)) return responde("$RECADO_NAO_ANOTADO ${TextosDaCasa.OUTRA_HORA}")
         // "Aceita cartão?" não pode virar a rua da entrega; "Rua X, 120, ok?" pode.
@@ -2231,6 +2231,9 @@ private val EMOJI_DE_AGRADO = setOf(
     0x1F44D, 0x1F64F, 0x2764, 0x2763, 0x1F60D, 0x1F60B, 0x1F44F, 0x1F64C, 0x1F60A, 0x1F601, 0x1F603, 0x1F604, 0x1F600, 0x1F970, 0x1F618,
     0x1F4AF, 0x1F525, 0x2705, 0x1F44C, 0x1F91D, 0x1F929, 0x1F924, 0x1F496, 0x1F495, 0x1F9E1, 0x1F49A, 0x1F499, 0x1F49C, 0x2B50, 0x1F389, 0x263A, 0x1F917,
 )
+/** Sozinhos são queixa, e nunca "ok": 👎 😡 😠 🤬 🤢 🤮 😤 😢 😞 😒 🙄 💩. O 😭 fica de fora, porque também é riso. */
+private val EMOJI_DE_QUEIXA = setOf(0x1F44E, 0x1F621, 0x1F620, 0x1F92C, 0x1F922, 0x1F92E, 0x1F624, 0x1F622, 0x1F61E, 0x1F612, 0x1F644, 0x1F4A9)
+private fun soEmojiDeQueixa(dito: String): Boolean = dito.none { it.isLetterOrDigit() } && dito.codePoints().anyMatch { it in EMOJI_DE_QUEIXA }
 /** Tom de pele, variação e junção: só acompanham o emoji. */
 private fun acompanhaEmoji(cp: Int) = cp == 0xFE0F || cp == 0x200D || cp in 0x1F3FB..0x1F3FF
 
