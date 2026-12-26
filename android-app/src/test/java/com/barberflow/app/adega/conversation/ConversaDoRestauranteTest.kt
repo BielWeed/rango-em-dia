@@ -876,15 +876,48 @@ class ConversaDoRestauranteTest {
         assertEquals("Rua Nova, 10, chama a gerente", naEntrega().diz("1", "1", "Rua Nova, 10, chama a gerente").s.pedido.endereco)
     }
 
-    /** O que o robô não reconhece ganha a linha que ensina a falar com a casa, e a frase ensinada funciona. */
-    @Test fun alergiaQueORoboNaoReconheceGanhaALinhaEmQualquerPasso() {
-        val fala = "tenho crohn, nada de verdura crua"; val linhas = listOf("Se é um recado ou alergia, mande *falar com a casa*.", "Se for alergia, mande *falar com a casa*.", "Se isto é um recado ou alergia, mande *falar com a casa*.")
+    /** O que o robô não reconhece vai no recado do pedido em qualquer passo, ele lê isso, e a frase ensinada chama a casa. */
+    @Test fun oQueORoboNaoReconheceVaiNoRecadoEmQualquerPasso() {
+        val fala = "tenho crohn, nada de verdura crua"; val vai = "Vai como recado junto com o seu pedido: \"$fala\""
         for ((passo, abre) in emCadaPasso() - "observacao" + ("menu" to { Papo("12:00").diz("oi") })) {
-            val p = abre().diz(fala); assertTrue("$passo: ${p.fala}", linhas.any { it in p.fala!! }); assertTrue(passo, p.s.step != OrderStep.HANDOFF)
-            if (passo != "endereco") assertEquals("$passo conta como não entendida", 1, p.s.invalidCount)
-            chamouACasa(passo, p.diz("falar com a casa"))
+            val p = abre().diz(fala); assertEquals(passo, fala, p.s.pedido.observacao); assertTrue(passo, p.s.step != OrderStep.HANDOFF)
+            assertTrue("$passo: ${p.fala}", (if (passo == "endereco") "Se era um recado, ele já vai com o pedido." else vai) in p.fala!!)
+            if (passo != "endereco") { assertEquals("$passo conta como não entendida", 1, p.s.invalidCount); assertTrue("se a tela não sair, a próxima conta", vai in p.d.aviso!!) }
+            chamouACasa(passo, p.diz("falar com a casa")); assertEquals("$passo: chamar a casa não apaga", fala, p.s.pedido.observacao)
         }
         for (passo in listOf("carrinho", "bairro", "pagamento", "resumo")) chamouACasa("três seguidas, $passo", emCadaPasso().getValue(passo)().diz(fala, "quero aquele la", fala))
+    }
+
+    @Test fun oRecadoGuardadoChegaACozinhaESoSaiQuandoDeve() {
+        val fala = "minha avó só come coisa mole"
+        val p = Papo("13:50").diz("oi", fala, "1", "1", "2", "1", "1", "pronto", "1", "1", "1", "Rua das Flores, 120", "1", "1")
+        assertEquals(p.fala, Parte.RESUMO, p.s.pedido.parte); assertTrue(p.fala, "\nObservação: $fala\n" in p.fala!!); assertEquals(fala, p.confirma().observacao)
+        // "0" e voltar não mexem nele. Cancelar antes de confirmar leva o comum e deixa a alergia.
+        val volta = noResumoDaEntrega().diz(fala, "0"); assertEquals(fala, volta.s.pedido.observacao)
+        val cancela = noResumoDaEntrega().diz(fala, "cancelar"); assertEquals("", cancela.s.pedido.observacao)
+        val comAlergia = noResumoDaEntrega().diz(fala, "tenho alergia a leite").volta().diz("oi", "1", "cancelar"); assertEquals("tenho alergia a leite", comAlergia.s.pedido.observacao)
+        // Duas horas parado, com e sem item no carrinho.
+        for (parado in listOf(noResumoDaEntrega().diz(fala), Papo("13:50").diz("oi", fala))) { assertEquals(fala, parado.s.pedido.observacao); parado.venceu = true; parado.diz("oi"); assertEquals("", parado.s.pedido.observacao) }
+        assertEquals("ele pode tirar", "", noResumoDaEntrega().diz(fala, "2", "1").s.pedido.observacao)
+    }
+
+    /** O "1" que chega antes do resumo com a observação sair não confirma. */
+    @Test fun oUmNaoConfirmaAntesDeEleLerOResumoNovo() {
+        val p = noResumoDaEntrega().diz("tenho gastrite"); assertTrue(p.d.menuRebuilt); p.naoSaiu = true
+        p.diz("1"); assertEquals(Parte.RESUMO, p.s.pedido.parte); assertEquals(OrderStep.PEDIDO, p.s.step); assertEquals("tenho gastrite", p.s.pedido.observacao)
+        p.naoSaiu = false; assertEquals("tenho gastrite", p.confirma().observacao)
+    }
+
+    /** Com pedido na casa ou entregue há pouco, a frase no menu pode ser dele: não entra calada no próximo. */
+    @Test fun noMenuComOutroPedidoAFraseNaoEntraNoProximo() {
+        val p = depoisDoPedido().diz("0", "minha avó só come coisa mole"); assertEquals("", p.s.pedido.observacao)
+    }
+
+    @Test fun reconhecidaContinuaChamandoEVaiAoPapelENaoViraRua() {
+        for (fala in listOf("se tiver amendoim ele morre, serio", "alguma coisa ai tem soja? me faz muito mal")) for (passo in listOf("carrinho", "endereco", "resumo")) {
+            val p = emCadaPasso().getValue(passo)(); val rua = p.s.pedido.endereco; chamouACasa("$passo | $fala", p.diz(fala)); assertEquals("$passo | $fala", fala, p.s.pedido.observacao); assertEquals(rua, p.s.pedido.endereco)
+        }
+        for (fala in listOf("tira a coca", "ja paguei o outro", "sim, pode mandar")) for (passo in listOf("carrinho", "endereco", "pagamento", "resumo")) assertEquals("$passo | $fala", "", emCadaPasso().getValue(passo)().diz(fala).s.pedido.observacao)
     }
 
     /** Quem conta a alergia antes de escolher a comida não pode mandar um pedido sem ela. */

@@ -422,7 +422,7 @@ class RecadoCertoTest {
     @Test fun querMudarOPedidoNoResumoEnsinaO3() {
         for (fala in listOf("quero mais uma coca", "adiciona uma coca", "tira a marmita", "quero 2 marmitas", "quero mudar o pedido")) {
             val c = noResumo().diz(fala)
-            assertEquals(fala, Parte.RESUMO, c.parte); assertEquals(fala, "Para mudar o pedido, mande 3.", c.avisos); assertEquals(fala, 1, c.p.montagem.carrinho.size)
+            assertEquals(fala, Parte.RESUMO, c.parte); assertEquals(fala, "Para mudar o pedido, mande 3. Se for alergia, mande *falar com a casa*.", c.avisos); assertEquals(fala, 1, c.p.montagem.carrinho.size)
         }
         for (fala in listOf("quero mais uma coca", "adiciona uma coca")) {
             val c = escrevendo().diz(fala)

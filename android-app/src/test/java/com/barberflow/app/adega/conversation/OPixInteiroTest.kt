@@ -111,7 +111,7 @@ class OPixInteiroTest {
     @Test fun outraChaveContinuaSendoRecado() {
         val p = noResumo("Pix").diz("2", "a chave do portão está com o porteiro"); assertEquals("a chave do portão está com o porteiro", p.s.pedido.observacao)
         val junto = noResumo("Pix").diz("2", "sem cebola e manda a chave do cadeado"); assertEquals("sem cebola e manda a chave do cadeado", junto.s.pedido.observacao)
-        val noResumo = noResumo("Pix").diz("a chave do portão está com o porteiro"); assertTrue(noResumo.fala, "Para mandar um recado para a casa, mande 2 e escreva." in noResumo.fala!!)
+        val noResumo = noResumo("Pix").diz("a chave do portão está com o porteiro"); assertEquals("a chave do portão está com o porteiro", noResumo.s.pedido.observacao)
         for (fala in listOf("pix", "no pix")) assertEquals(fala, Pagamento.PIX, noPagamento().diz(fala).s.pedido.pagamento)
     }
 

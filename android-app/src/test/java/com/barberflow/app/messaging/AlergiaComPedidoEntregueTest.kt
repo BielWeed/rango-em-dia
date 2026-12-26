@@ -107,12 +107,20 @@ class AlergiaComPedidoEntregueTest : OwnerNoticeHarness() {
         }
     }
 
-    /** No endereço, a alergia que o robô não reconhece ganha a linha, e ter recebido outro pedido não muda isso. */
-    @Test fun `the address step teaches to call the house whether or not an order was delivered`() = runBlocking {
+    /** No endereço, a alergia que o robô não reconhece fica guardada, chega à cozinha, e ter recebido outro pedido não muda isso. */
+    @Test fun `the address step keeps the phrase whether or not an order was delivered`() = runBlocking {
         for (entregue in listOf(false, true)) {
             val conversa = montando(Parte.ENDERECO, entregue); val lido = diz(conversa, "o hospital me proibiu de comer camarão")
-            assertTrue(lido, TextosDaCasa.NAO_PARECE_ENDERECO in lido); assertEquals(emptyList<List<AssuntoGrave>>(), assuntos()); assertEquals(Parte.CONFERE_ENDERECO, estado(conversa).pedido.parte)
+            assertTrue(lido, "Se era um recado, ele já vai com o pedido." in lido); assertEquals(emptyList<List<AssuntoGrave>>(), assuntos()); assertEquals(Parte.CONFERE_ENDERECO, estado(conversa).pedido.parte)
+            diz(conversa, "2"); assertEquals("o hospital me proibiu de comer camarão", confirma(conversa))
         }
+    }
+
+    /** Dois balões na mesma leva: o primeiro fica no recado, e o "1" não fecha um resumo que ele ainda não leu. */
+    @Test fun `a phrase and a number in the same burst keep the phrase and do not confirm`() = runBlocking {
+        val conversa = montando(Parte.RESUMO, entregue = false); val antes = allOrders().size
+        diz(conversa, "tenho gastrite", "1"); assertEquals(antes, allOrders().size); assertEquals("tenho gastrite", estado(conversa).pedido.observacao)
+        assertEquals("tenho gastrite", confirma(conversa))
     }
 
     /** "Ovo me dá bolinhas na pele" é alergia contada pelo que faz: fica no pedido, soma o que vem depois e resiste ao "cancelar". */

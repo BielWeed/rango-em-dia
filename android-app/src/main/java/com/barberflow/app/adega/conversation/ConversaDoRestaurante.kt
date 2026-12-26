@@ -65,6 +65,7 @@ import com.barberflow.app.cardapio.pedeParaMandar
 import com.barberflow.app.cardapio.pedidoEmFrase
 import com.barberflow.app.cardapio.perguntaDeHorario
 import com.barberflow.app.cardapio.poeParteNoPix
+import com.barberflow.app.cardapio.recadoDoMenu
 import com.barberflow.app.cardapio.recadoDoPedido
 import com.barberflow.app.cardapio.recebimentoFalado
 import com.barberflow.app.cardapio.respostaDaCasa
@@ -82,6 +83,7 @@ import com.barberflow.app.cardapio.acabou
 import com.barberflow.app.cardapio.aindaFecha
 import com.barberflow.app.cardapio.fazerPedido
 import com.barberflow.app.cardapio.faixa
+import com.barberflow.app.cardapio.guardarAFrase
 import com.barberflow.app.cardapio.localizacao
 import com.barberflow.app.cardapio.reais
 import com.barberflow.app.cardapio.recebendo
@@ -812,7 +814,12 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val escolha = when (palavras) { EmPalavras.PEDIR -> 1; EmPalavras.REPETIR -> 2; else -> parseMenuNumber(dito) }
         if (escolha != 1 && escolha != 2) duvida(s, escrito, dito, loja)?.let { return menu(s, ctx, loja, listOf(it)).contandoDuvida(s) }
         if (escolha != 1 && escolha != 2 && podeSerAResposta(s, dito, ctx, loja)) return avisaDoPixADevolver(s, ctx)
-        if (escolha != 1 && escolha != 2) return naoEntendeu(s, ctx) { it.diz(TextosDaCasa.menu(ctx.customer.name, listOf(if (ehFrase(escrito)) TextosDaCasa.RECADO_OU_ALERGIA else NAO_ENTENDI_O_MENU))) }
+        if (escolha != 1 && escolha != 2) {
+            // Com um pedido na casa, entregue ou cancelado há pouco, a frase pode ser dele, e não do que ele ainda vai montar.
+            val guardou = if (emAndamento(ctx).isEmpty() && entregueSemOutro(s, ctx) == null && ctx.cancelado == null && ctx.pixCancelado == null) recadoDoMenu(s.pedido, escrito, loja) else null
+            val texto = guardou?.second ?: if (ehFrase(escrito)) TextosDaCasa.RECADO_OU_ALERGIA else NAO_ENTENDI_O_MENU
+            return naoEntendeu(if (guardou == null) s else s.copy(pedido = guardou.first), ctx) { it.diz(TextosDaCasa.menu(ctx.customer.name, listOf(texto))).copy(aviso = guardou?.second) }
+        }
         // Número novo com pedido em andamento não monta outro. Quem é conhecido pode, e fica sabendo que são dois.
         limite(ctx)?.let { return menu(s, ctx, loja, listOf(TextosDaCasa.limite(it.orderNumber))) }
         // Só o número é ambíguo: quem escreve "repetir o último" é atendido na hora. A frase é só deste menu, e não acompanha a resposta seguinte.
@@ -934,6 +941,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             val r = aplicar(s, a.copy(fala = a.fala.copy(avisos = a.fala.avisos.dropLast(1) + naoAnotei), entendeu = primeira), ctx, loja)
             return (if (primeira) r.contandoDuvida(s) else r).copy(aviso = naoAnotei)
         }
+        // Ninguém entendeu a frase: ela vai no recado do pedido, e ele lê isso agora.
+        val guardou = if (a is Andamento.Falar && parte != Parte.OBSERVACAO) guardarAFrase(s.pedido, a, input.baloes, ctx.habitual, loja) else a
+        if (guardou is Andamento.Falar && guardou != a) return aplicar(s, guardou, ctx, loja).let { if (guardou.entendeu || it.next.step != OrderStep.PEDIDO) it else it.copy(aviso = guardou.fala.avisos.last()) }
         val r = aplicar(s, a, ctx, loja)
         // "1" e logo "3", ou "Av 7" e logo "120": se o próximo balão chegar antes desta resposta sair, os dois são uma resposta só.
         val entendeu = a !is Andamento.Falar || a.entendeu
