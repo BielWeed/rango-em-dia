@@ -15,6 +15,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import com.barberflow.app.adega.conversation.sample.TestarRoboDialog
+import com.barberflow.app.adega.conversation.sample.TestarRoboDialogComRelogio
+import com.barberflow.app.adega.conversation.sample.avisoCurtoDoTeste
 import com.barberflow.app.adega.data.CasaParaTestar
 import com.barberflow.app.adega.data.RestauranteEntity
 import com.barberflow.app.adega.domain.StoreSettings
@@ -22,7 +24,9 @@ import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.ui.FreshSandboxRunner
 import com.barberflow.app.ui.theme.BarberTheme
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,15 +44,21 @@ class TestarRoboDialogTestActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val casa = casaParaTeste
+        val teclado = tecladoAbertoParaTeste
         setContent {
             BarberTheme {
-                TestarRoboDialog(casa = casa, onDismiss = {})
+                if (teclado == null) {
+                    TestarRoboDialog(casa = casa, onDismiss = {})
+                } else {
+                    TestarRoboDialogComRelogio(casa = casa, tecladoAberto = teclado, onDismiss = {})
+                }
             }
         }
     }
 
     companion object {
         var casaParaTeste: CasaParaTestar? = null
+        var tecladoAbertoParaTeste: Boolean? = null
     }
 }
 
@@ -62,10 +72,15 @@ class TestarRoboDialogTest {
         controller?.let { runCatching { it.pause().stop().destroy() } }
         controller = null
         TestarRoboDialogTestActivity.casaParaTeste = null
+        TestarRoboDialogTestActivity.tecladoAbertoParaTeste = null
     }
 
-    private fun launch(casa: CasaParaTestar? = null): TestarRoboDialogTestActivity {
+    private fun launch(
+        casa: CasaParaTestar? = null,
+        tecladoAberto: Boolean? = null,
+    ): TestarRoboDialogTestActivity {
         TestarRoboDialogTestActivity.casaParaTeste = casa
+        TestarRoboDialogTestActivity.tecladoAbertoParaTeste = tecladoAberto
         val started = Robolectric.buildActivity(TestarRoboDialogTestActivity::class.java).setup()
         controller = started
         settle()
@@ -237,5 +252,100 @@ class TestarRoboDialogTest {
             ),
         )
         assertFalse("não menciona casa fechada; textos: $textos", textos.any { it.contains("fora do horário") })
+    }
+
+    private fun casaBase(
+        nome: String = "Casa da Praça",
+        semHorario: List<String> = emptyList(),
+        pausada: Boolean = false,
+        fechadoNaMao: List<String> = emptyList(),
+        fingeQueE: Instant? = null,
+    ): CasaParaTestar {
+        val fuso = ZoneId.of("America/Sao_Paulo")
+        val agora = Instant.parse("2026-12-25T15:00:00Z")
+        return CasaParaTestar(
+            nome = nome,
+            fingeQueE = fingeQueE,
+            fuso = fuso,
+            ajustes = StoreSettings(storeName = nome.trim()),
+            casa = RestauranteEntity(),
+            bairros = emptyList(),
+            cardapio = CardapioDaCasa(),
+            turnos = emptyList(),
+            fotografadaEm = agora,
+            semHorario = semHorario,
+            pausada = pausada,
+            fechadoNaMao = fechadoNaMao,
+        )
+    }
+
+    @Test
+    fun `short notice picks the exact accented line in priority order name then hours then paused then closed`() {
+        // Todos os 4 juntos: nome vem primeiro.
+        assertEquals(
+            "Falta o nome da casa",
+            avisoCurtoDoTeste(casaBase(nome = " ", semHorario = listOf("Almoço"), pausada = true, fechadoNaMao = listOf("a casa"))),
+        )
+        // Sem horário, pausada e fechada: horário vem primeiro.
+        assertEquals(
+            "Falta colocar o horário",
+            avisoCurtoDoTeste(casaBase(semHorario = listOf("Almoço"), pausada = true, fechadoNaMao = listOf("a casa"))),
+        )
+        // Pausada e fechada: pausa vem antes de fechada.
+        assertEquals(
+            "No WhatsApp os pedidos estão pausados",
+            avisoCurtoDoTeste(casaBase(pausada = true, fechadoNaMao = listOf("a casa"))),
+        )
+        // Só fechada na mão.
+        assertEquals(
+            "No WhatsApp a casa está fechada",
+            avisoCurtoDoTeste(casaBase(fechadoNaMao = listOf("a casa"))),
+        )
+    }
+
+    @Test
+    fun `short notice is null when nothing is missing or in sample mode`() {
+        assertNull(avisoCurtoDoTeste(null))
+        assertNull(avisoCurtoDoTeste(casaBase()))
+        // Fora do horário normal (com horário cadastrado) não entra nos 4 avisos de pendência.
+        assertNull(avisoCurtoDoTeste(casaBase(fingeQueE = Instant.parse("2026-12-24T14:00:00Z"))))
+    }
+
+    @Test(timeout = 30_000)
+    fun `with keyboard open shows one short warning line when something is missing and hides full notice`() {
+        val casa = casaBase(semHorario = listOf("Almoço"), pausada = true, fechadoNaMao = listOf("a casa"))
+        val activity = launch(casa = casa, tecladoAberto = true)
+        val textos = allTexts(activity)
+
+        assertTrue("linha curta com o problema mais grave; textos: $textos", textos.contains("Falta colocar o horário"))
+        assertFalse(
+            "com teclado aberto não mostra o aviso longo inteiro; textos: $textos",
+            textos.any { it.contains("Conversa de teste com o seu cardápio") },
+        )
+        assertFalse("mostra só uma linha, sem empilhar os outros avisos; textos: $textos", textos.contains("No WhatsApp os pedidos estão pausados"))
+    }
+
+    @Test(timeout = 30_000)
+    fun `with keyboard open hides the notice bar when nothing is missing in house mode`() {
+        val casaPronta = launch(casa = casaBase(), tecladoAberto = true)
+        val textosCasa = allTexts(casaPronta)
+        assertFalse(
+            "sem pendência a faixa continua escondida com o teclado aberto; textos: $textosCasa",
+            textosCasa.any {
+                it.contains("Conversa de teste") ||
+                    it.contains("Falta") ||
+                    it.contains("No WhatsApp")
+            },
+        )
+    }
+
+    @Test(timeout = 30_000)
+    fun `with keyboard open hides the notice bar and model chips in sample mode`() {
+        val exemplo = launch(casa = null, tecladoAberto = true)
+        val textosExemplo = allTexts(exemplo)
+        assertFalse(
+            "no modo exemplo a faixa de aviso e os chips seguem escondidos com o teclado aberto; textos: $textosExemplo",
+            textosExemplo.any { it.contains("Conversa de teste") || it == "Marmita" || it == "Pizza" },
+        )
     }
 }

@@ -6,8 +6,9 @@ enum class EtapaInstalacao { ATIVACAO, ROBO, BATERIA }
 /**
  * Devolve as etapas ainda pendentes na ordem ATIVACAO -> ROBO -> BATERIA.
  *
- * `roboPronto` equivale a termo aceito && notificações liberadas && serviço conectado && WhatsApp Business.
- * `bateriaLivre == null` (ainda desconhecida ou sem leitura) conta como pendente.
+ * `roboPronto` equivale a termo aceito && notificações liberadas && serviço conectado && WhatsApp Business
+ * && casa com nome && robô ligado ao menos uma vez.
+ * `bateriaLivre == null` (ainda desconhecida ou sem leitura) e `bateriaPassosExtrasPendentes > 0` contam como pendente.
  * Quando [androidSuportado] é `false` (Android anterior ao 9), a etapa [EtapaInstalacao.ROBO] não entra
  * nas pendentes porque o guia do robô não pode ser concluído nesse aparelho.
  */
@@ -16,10 +17,11 @@ fun etapasPendentes(
     roboPronto: Boolean,
     bateriaLivre: Boolean?,
     androidSuportado: Boolean = true,
+    bateriaPassosExtrasPendentes: Int = 0,
 ): List<EtapaInstalacao> = buildList(3) {
     if (!licensed) add(EtapaInstalacao.ATIVACAO)
     if (androidSuportado && !roboPronto) add(EtapaInstalacao.ROBO)
-    if (bateriaLivre != true) add(EtapaInstalacao.BATERIA)
+    if (bateriaLivre != true || bateriaPassosExtrasPendentes > 0) add(EtapaInstalacao.BATERIA)
 }
 
 /** Primeira etapa pendente diferente de [atual], ou `null` quando não há próxima. */

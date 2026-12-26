@@ -561,4 +561,15 @@ class TelaDoItemTest {
         assertNotNull(exemploDaConta(feijoada, "marmita", quarta))
         assertNotNull(exemploDaConta(feijoada, "marmita", quarta.plusDays(1)))
     }
+
+    @Test fun itemFixoAZeroDizFaltaColocarEnquantoAdicionalAZeroSegueSemAlerta() {
+        val xisZero = hamburguer().item("xis") { it.copy(precoCents = 0L) }
+        assertEquals("No item, falta colocar", ondeFicaOPreco(xisZero, "xis"))
+        assertNull(exemploDaConta(xisZero, "xis", SEXTA))
+
+        val baconGratis = hamburguer().opcao("adi.bacon") { it.copy(precoCents = 0L) }
+        assertEquals("No item, R$ 25,00", ondeFicaOPreco(baconGratis, "xis"))
+        assertNull(linhasDasEtapas(baconGratis, "xis").first { it.etapaId == "adi" }.alerta)
+        assertNotNull(exemploDaConta(baconGratis, "xis", SEXTA))
+    }
 }

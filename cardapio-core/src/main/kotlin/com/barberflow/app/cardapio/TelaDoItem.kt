@@ -176,7 +176,8 @@ fun ondeFicaOPreco(c: CardapioDaCasa, itemId: String): String {
     val item = c.itens.firstOrNull { it.id == itemId } ?: return ""
     val temTamanho = c.etapas.any { it.itemId == itemId && it.ativa && it.tipo == TipoEtapa.TAMANHO }
     return when (item.ondeFicaOPreco) {
-        OndeFicaOPreco.ITEM -> item.precoCents?.let { "No item, ${reais(it)}" } ?: "No item, falta colocar"
+        OndeFicaOPreco.ITEM -> item.precoCents?.takeUnless { item.faltaOPreco(c.etapas.filter { it.itemId == itemId }) { id -> c.opcoes.filter { it.etapaId == id && it.ativa } } }
+            ?.let { "No item, ${reais(it)}" } ?: "No item, falta colocar"
         OndeFicaOPreco.TAMANHO -> "No tamanho"
         OndeFicaOPreco.SABORES -> if (temTamanho) "Nos sabores, por tamanho" else "Nos sabores"
     }

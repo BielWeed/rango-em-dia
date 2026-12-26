@@ -433,7 +433,10 @@ class ActivationPanelScreenTest {
             val expired = keys.trialToken(deviceId, trialStart.minus(Duration.ofDays(10)), trialStart.minus(Duration.ofDays(3)))
             setText(activity, "Código de ativação", expired)
             click(activity, "Ativar")
-            awaitText(activity, "Este código de teste já venceu. Peça um novo para quem te vendeu.")
+            awaitText(
+                activity,
+                "Por esta data, o código já venceu. Confira a data do celular. Se ela estiver certa, peça um novo para quem te vendeu.",
+            )
             assertFalse(activation.view().automationAllowed)
             assertNull("nada foi guardado", activation.view().plan)
         }
@@ -549,7 +552,7 @@ class ActivationPanelScreenTest {
             val activity = launch()
             awaitLoaded(activity)
 
-            // 1) Código pago vencido: recusado e nada gravado.
+            // 1) Código pago vencido antes da primeira licença: pede para conferir a data e nada é gravado.
             val expiredPaid = keys.paidToken(
                 deviceId,
                 paidStart.minus(Duration.ofDays(40)),
@@ -557,7 +560,10 @@ class ActivationPanelScreenTest {
             )
             setText(activity, "Código de ativação", expiredPaid)
             click(activity, "Ativar")
-            awaitText(activity, "Este código já venceu. Peça um novo para quem te vendeu.")
+            awaitText(
+                activity,
+                "Por esta data, o código já venceu. Confira a data do celular. Se ela estiver certa, peça um novo para quem te vendeu.",
+            )
             assertFalse(activation.view().automationAllowed)
             assertNull(activation.view().plan)
 
@@ -567,6 +573,12 @@ class ActivationPanelScreenTest {
             click(activity, "Ativar")
             val activeTexts = awaitText(activity, "Pronto! Plano pago ativado até sábado, 18/04.")
             assertTrue(activeTexts.any { it == "Plano pago até sábado, 18/04" })
+            assertTrue(activation.view().paidActive)
+
+            // 2b) Já com licença guardada e relógio confirmado, código pago vencido volta à frase padrão.
+            setText(activity, "Código de ativação", expiredPaid)
+            click(activity, "Ativar")
+            awaitText(activity, "Este código já venceu. Peça um novo para quem te vendeu.")
             assertTrue(activation.view().paidActive)
 
             // 3) Código de teste por cima de pago: recusado com a frase aprovada.

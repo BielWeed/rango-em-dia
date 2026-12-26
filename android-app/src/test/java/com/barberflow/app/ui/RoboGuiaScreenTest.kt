@@ -19,6 +19,9 @@ import com.barberflow.app.activation.TestKeys
 import com.barberflow.app.cardapio.hora
 import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
+import com.barberflow.app.instalacao.KEY_PASSO2_FEITO
+import com.barberflow.app.instalacao.KEY_PASSO3_FEITO
+import com.barberflow.app.instalacao.PREFS_BATERIA
 import com.barberflow.app.instalacao.WHATSAPP_BUSINESS_MARKET_URI
 import com.barberflow.app.instalacao.WHATSAPP_BUSINESS_PACKAGE
 import com.barberflow.app.instalacao.WHATSAPP_BUSINESS_PLAY_WEB_URI
@@ -311,6 +314,11 @@ class RoboGuiaScreenTest : ShellHarness() {
             )
             shadowOf(context.getSystemService(PowerManager::class.java))
                 .setIgnoringBatteryOptimizations(context.packageName, true)
+            context.getSharedPreferences(PREFS_BATERIA, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_PASSO2_FEITO, true)
+                .putBoolean(KEY_PASSO3_FEITO, true)
+                .commit()
 
             cadastrarLoja()
 

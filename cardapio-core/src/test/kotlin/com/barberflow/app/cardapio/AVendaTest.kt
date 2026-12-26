@@ -107,9 +107,36 @@ class AVendaTest {
         assertEquals(listOf("Calabresa", "Portuguesa", "Da casa", "Frango com catupiry"), c.vende("pizza").nomes("sab"))
     }
 
-    @Test fun precoZeroNaoEhPrecoVazio() {
-        assertEquals(0L, esfirras().item("carne") { it.copy(precoCents = 0) }.vende("carne").item.precoCents)
+    @Test fun itemDePrecoFixoAZeroContaComoSemPreco() {
+        sumiu(MotivoSumiu.SEM_PRECO, "Carne", esfirras().item("carne") { it.copy(precoCents = 0) }, "carne")
         sumiu(MotivoSumiu.SEM_PRECO, "Carne", esfirras().item("carne") { it.copy(precoCents = null) }, "carne")
+    }
+
+    /** "Monte seu açaí" a R$ 0,00, com o copo obrigatório de R$ 12 ou R$ 16, nunca sai de graça: continua à venda. */
+    @Test fun itemAZeroComEscolhaObrigatoriaPagaContinuaAVenda() {
+        val aZero = hamburguer().item("xis") { it.copy(precoCents = 0) }.etapa("ponto") { it.copy(ativa = true) }
+        // "Ponto da carne" é obrigatório e grátis; os adicionais são pagos, mas ninguém é obrigado a pôr.
+        sumiu(MotivoSumiu.SEM_PRECO, "X-salada", aZero, "xis")
+        assertEquals("No item, falta colocar", ondeFicaOPreco(aZero, "xis"))
+        val pago = aZero.opcao("ponto.mal") { it.copy(precoCents = 1_600) }
+        assertEquals("X-salada", pago.vende("xis").item.nome)
+        assertTrue(ondeFicaOPreco(pago, "xis"), "0,00" in ondeFicaOPreco(pago, "xis"))
+        sumiu(MotivoSumiu.SEM_PRECO, "X-salada", pago.etapa("ponto") { it.copy(limite = Limite(0, 1)) }, "xis")
+        sumiu(MotivoSumiu.SEM_PRECO, "X-salada", pago.item("xis") { it.copy(precoCents = null) }, "xis")
+    }
+
+    @Test fun adicionalBordaEComplementoAZeroContinuamValendo() {
+        val lanche = hamburguer().opcao("adi.bacon") { it.copy(precoCents = 0L) }
+        assertTrue("Bacon" in lanche.vende("xis").nomes("adi"))
+
+        val pizzaComBordaGratis = pizza().opcao("bor.cheddar") {
+            it.copy(precoPorTamanho = mapOf("tam.broto" to 0L, "tam.grande" to 0L))
+        }
+        assertEquals(listOf("Cheddar"), pizzaComBordaGratis.vende("pizza").nomes("bor", "tam.broto"))
+        assertEquals(listOf("Cheddar"), pizzaComBordaGratis.vende("pizza").nomes("bor", "tam.grande"))
+
+        // Acompanhamentos da marmita já nascem a R$ 0,00 e seguem aparecendo.
+        assertEquals(listOf("Arroz", "Feijão", "Macarrão", "Salada"), marmita().vende("marmita").nomes("aco"))
     }
 
     @Test fun motivosDoProprioItem() {

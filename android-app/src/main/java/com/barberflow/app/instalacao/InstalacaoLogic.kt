@@ -241,7 +241,7 @@ fun summarizeInstallation(
             status = InstallStatus.ATTENTION,
             title = "Atenção",
             detail = "A bateria está com restrição e pode parar o robô em segundo plano.",
-            actionDestination = Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO),
+            actionDestination = Destination.Bateria,
         )
     }
 
@@ -249,8 +249,8 @@ fun summarizeInstallation(
         return InstallSummary(
             status = InstallStatus.ATTENTION,
             title = "Atenção",
-            detail = "Não foi possível conferir a bateria. Veja em Funcionamento.",
-            actionDestination = Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO),
+            detail = "Não foi possível conferir a bateria. Toque para ver.",
+            actionDestination = Destination.Bateria,
         )
     }
 
@@ -302,6 +302,7 @@ fun buildChecklistItems(
     batteryRestricted: Boolean?,
     diagnosticFailed: Boolean = false,
     zone: ZoneId = DEFAULT_STORE_ZONE,
+    batteryExtraStepsPending: Int = 0,
 ): List<ChecklistItem> = listOf(
     ChecklistItem(
         id = "licensed",
@@ -329,19 +330,20 @@ fun buildChecklistItems(
     ChecklistItem(
         id = CHECKLIST_BATTERY_ID,
         title = when {
-            batteryRestricted == false -> "Bateria sem restrição"
-            batteryRestricted == true || diagnosticFailed -> "Liberar a bateria"
+            batteryRestricted == false && batteryExtraStepsPending <= 0 -> "Bateria sem restrição"
+            batteryRestricted == false || batteryRestricted == true || diagnosticFailed -> "Liberar a bateria"
             else -> "Bateria do aparelho"
         },
         subtitle = when {
-            batteryRestricted == false -> "Livre em segundo plano"
+            batteryRestricted == false && batteryExtraStepsPending <= 0 -> "Livre em segundo plano"
+            batteryRestricted == false -> if (batteryExtraStepsPending == 1) "Falta 1 passo" else "Faltam $batteryExtraStepsPending passos"
             batteryRestricted == true -> "Otimização ativa · pode pausar"
             diagnosticFailed -> "Não foi possível conferir"
             else -> "Conferindo otimização de bateria…"
         },
         state = when {
-            batteryRestricted == false -> CheckState.OK
-            batteryRestricted == true || diagnosticFailed -> CheckState.PENDING
+            batteryRestricted == false && batteryExtraStepsPending <= 0 -> CheckState.OK
+            batteryRestricted == false || batteryRestricted == true || diagnosticFailed -> CheckState.PENDING
             else -> CheckState.CHECKING
         },
         target = Destination.Bateria,

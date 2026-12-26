@@ -59,6 +59,20 @@ class MessagingSettings(
     internal val ownerTurnedOffAt: Long?
         get() = if (preferences.contains(KEY_OWNER_OFF_AT)) preferences.getLong(KEY_OWNER_OFF_AT, 0L) else null
 
+    /**
+     * Indica se o robô já foi ligado ao menos uma vez desde a instalação ou limpeza, sem criar gravação nova:
+     * ligar grava `paused = false` e `op_failures = 0`; desligar pela dona grava `KEY_OWNER_OFF_AT`; pausas
+     * automáticas gravam `KEY_FAILURE_PAUSED` ou `KEY_HOURLY_LIMIT_PAUSED`.
+     */
+    internal val wasEverTurnedOn: Boolean
+        get() = synchronized(operationalLock) {
+            !preferences.getBoolean("paused", true) ||
+                ownerTurnedOffAt != null ||
+                isPausedForFailures() ||
+                isPausedForGlobalHourlyLimit() ||
+                preferences.contains("op_failures")
+        }
+
     private fun writePaused(
         value: Boolean,
         clearFullHourlyLimit: Boolean,
@@ -483,7 +497,7 @@ class MessagingSettings(
             hourlyResumeAt = if (preferences.contains(KEY_HOURLY_LIMIT_RESUME_AT)) preferences.getLong(KEY_HOURLY_LIMIT_RESUME_AT, -1L) else null,
             alertSignal = preferences.getString(KEY_ALERT_SIGNAL, null),
             failurePaused = preferences.getBoolean(KEY_FAILURE_PAUSED, false),
-            failures = preferences.getInt("op_failures", 0),
+            failures = if (preferences.contains("op_failures")) preferences.getInt("op_failures", 0) else null,
             ownerOffAt = ownerTurnedOffAt,
         )
         try {
@@ -509,7 +523,7 @@ class MessagingSettings(
         val hourlyResumeAt: Long?,
         val alertSignal: String?,
         val failurePaused: Boolean,
-        val failures: Int,
+        val failures: Int?,
         val ownerOffAt: Long?,
     )
 
@@ -526,7 +540,7 @@ class MessagingSettings(
         val editor = preferences.edit()
             .remove(KEY_MAINTENANCE_PAUSE)
             .putBoolean("paused", before.paused)
-            .putInt("op_failures", before.failures)
+        if (before.failures != null) editor.putInt("op_failures", before.failures) else editor.remove("op_failures")
         if (before.hourlyPaused != null) editor.putBoolean(KEY_HOURLY_LIMIT_PAUSED, before.hourlyPaused) else editor.remove(KEY_HOURLY_LIMIT_PAUSED)
         if (before.hourlyResumeAt != null) editor.putLong(KEY_HOURLY_LIMIT_RESUME_AT, before.hourlyResumeAt) else editor.remove(KEY_HOURLY_LIMIT_RESUME_AT)
         if (before.alertSignal != null) editor.putString(KEY_ALERT_SIGNAL, before.alertSignal) else editor.remove(KEY_ALERT_SIGNAL)

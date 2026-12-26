@@ -165,12 +165,13 @@ internal fun InstalacaoScreen(
             faltaNaCasa = faltaNaCasa,
         )
     }
-    val checklist = remember(robot, health.batteryRestricted, health.failed, data.zone) {
+    val checklist = remember(robot, health.batteryRestricted, health.batteryExtraStepsPending, health.failed, data.zone) {
         buildChecklistItems(
             robot = robot,
             batteryRestricted = health.batteryRestricted,
             diagnosticFailed = health.failed,
             zone = data.zone,
+            batteryExtraStepsPending = health.batteryExtraStepsPending,
         )
     }
     val pendentes = remember(robot, health) {
@@ -182,9 +183,12 @@ internal fun InstalacaoScreen(
                 roboPronto = robot.operationalConsent &&
                     robot.notificationPermission &&
                     robot.listenerConnected &&
-                    robot.whatsappBusinessInstalled,
+                    robot.whatsappBusinessInstalled &&
+                    robot.storeRegistered &&
+                    robot.everTurnedOn,
                 bateriaLivre = health.batteryRestricted?.not(),
                 androidSuportado = robot.androidSupported,
+                bateriaPassosExtrasPendentes = health.batteryExtraStepsPending,
             )
         }
     }

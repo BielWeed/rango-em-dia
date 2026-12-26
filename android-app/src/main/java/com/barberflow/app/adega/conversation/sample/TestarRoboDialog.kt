@@ -146,6 +146,21 @@ private fun avisoDoTeste(casa: CasaParaTestar?): String {
 }
 
 /**
+ * Uma linha curta com o problema mais grave quando o teclado está aberto; `null` quando não falta nada
+ * (ou no cardápio de exemplo), caso em que a faixa continua escondida. Ordem: nome, horário, pausa, fechada.
+ */
+internal fun avisoCurtoDoTeste(casa: CasaParaTestar?): String? {
+    if (casa == null) return null
+    return when {
+        casa.nome.isBlank() -> "Falta o nome da casa"
+        casa.semHorario.isNotEmpty() -> "Falta colocar o horário"
+        casa.pausada -> "No WhatsApp os pedidos estão pausados"
+        casa.fechadoNaMao.isNotEmpty() -> "No WhatsApp a casa está fechada"
+        else -> null
+    }
+}
+
+/**
  * Tela cheia "Testar o robô" em estilo WhatsApp, ligada ao [RobotSimulator] em memória
  * com o cardápio da casa ([casa]) ou com os cardápios de exemplo da Cantina da Vila.
  * Nunca grava no banco nem envia mensagens reais.
@@ -164,6 +179,7 @@ fun TestarRoboDialog(
 internal fun TestarRoboDialogComRelogio(
     casa: CasaParaTestar? = null,
     clock: () -> Long = System::currentTimeMillis,
+    tecladoAberto: Boolean? = null,
     onDismiss: () -> Unit,
 ) {
     val simulator = remember(casa) { RobotSimulator(clock = clock, casa = casa) }
@@ -186,6 +202,9 @@ internal fun TestarRoboDialogComRelogio(
     val avisoTexto = remember(casa) {
         avisoDoTeste(casa)
     }
+    val avisoCurto = remember(casa) {
+        avisoCurtoDoTeste(casa)
+    }
 
     LaunchedEffect(bubbles.size, scrollState.maxValue) {
         if (bubbles.isEmpty()) {
@@ -207,10 +226,12 @@ internal fun TestarRoboDialogComRelogio(
         onDismissRequest = onDismiss,
         iconesEscurosNaBarraDeStatus = false,
     ) {
-        // Com o teclado aberto só ficam o cabeçalho, a conversa e o campo: num celular comum o resto não deixaria ler a resposta.
+        // Com o teclado aberto só ficam o cabeçalho, a conversa e o campo (mais 1 linha curta se faltar algo na casa).
         val teclado = WindowInsets.ime
         val densidade = LocalDensity.current
-        val digitando by remember(teclado, densidade) { derivedStateOf { teclado.getBottom(densidade) > 0 } }
+        val digitando by remember(teclado, densidade, tecladoAberto) {
+            derivedStateOf { tecladoAberto ?: (teclado.getBottom(densidade) > 0) }
+        }
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = SimulatorChatWallpaper,
@@ -291,15 +312,16 @@ internal fun TestarRoboDialogComRelogio(
                     }
                 }
 
-                if (!digitando) {
-                    // Aviso fixo no topo da conversa de teste
+                val faixaAviso = if (digitando) avisoCurto else avisoTexto
+                if (faixaAviso != null) {
+                    // Aviso fixo no topo da conversa de teste (com o teclado aberto, só 1 linha curta quando falta algo)
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         color = SimulatorNoticeBackground,
                         shadowElevation = 0.5.dp,
                     ) {
                         Text(
-                            text = avisoTexto,
+                            text = faixaAviso,
                             style = MaterialTheme.typography.bodySmall.copy(
                                 fontSize = 12.sp,
                                 lineHeight = 16.sp,
@@ -307,37 +329,39 @@ internal fun TestarRoboDialogComRelogio(
                             ),
                             color = SimulatorNoticeText,
                             textAlign = TextAlign.Center,
+                            maxLines = if (digitando) 1 else Int.MAX_VALUE,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .ladosLivres()
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                                .padding(horizontal = 14.dp, vertical = if (digitando) 6.dp else 8.dp),
                         )
                     }
+                }
 
-                    if (casa == null) {
-                        // Qual dos 15 cardápios de exemplo está em teste
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surface)
-                                .ladosLivres()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            MODELOS.forEach { modelo ->
-                                FilterChip(
-                                    selected = modelo.id == modeloId,
-                                    onClick = {
-                                        if (modelo.id != modeloId) {
-                                            modeloId = modelo.id
-                                            simulator.trocarModelo(modelo.id)
-                                        }
-                                    },
-                                    label = { Text(modelo.nome, maxLines = 1, softWrap = false) },
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                )
-                            }
+                if (!digitando && casa == null) {
+                    // Qual dos 15 cardápios de exemplo está em teste
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surface)
+                            .ladosLivres()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MODELOS.forEach { modelo ->
+                            FilterChip(
+                                selected = modelo.id == modeloId,
+                                onClick = {
+                                    if (modelo.id != modeloId) {
+                                        modeloId = modelo.id
+                                        simulator.trocarModelo(modelo.id)
+                                    }
+                                },
+                                label = { Text(modelo.nome, maxLines = 1, softWrap = false) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            )
                         }
                     }
                 }

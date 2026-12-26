@@ -92,9 +92,10 @@ fun BateriaScreen(
     val marca = remember(manufacturer) { marcaDe(manufacturer) }
     val nomeMarca = remember(manufacturer) { nomeDaMarca(manufacturer) }
 
+    val passosIniciais = remember(context) { lerPassosExtrasBateria(context) }
     var bateriaLivre by remember { mutableStateOf(lerBateriaLivre(context)) }
-    var passo2Feito by remember { mutableStateOf(prefs.getBoolean(KEY_PASSO2_FEITO, false)) }
-    var passo3Feito by remember { mutableStateOf(prefs.getBoolean(KEY_PASSO3_FEITO, false)) }
+    var passo2Feito by remember { mutableStateOf(passosIniciais.passo2Feito) }
+    var passo3Feito by remember { mutableStateOf(passosIniciais.passo3Feito) }
     var aguardandoVoltaPasso2 by rememberSaveable { mutableStateOf(false) }
     var podeConfirmarPasso2 by rememberSaveable { mutableStateOf(false) }
     var telaAbertaPasso2Name by rememberSaveable { mutableStateOf<String?>(null) }
@@ -132,6 +133,9 @@ fun BateriaScreen(
                 if (livre == true) {
                     erroPasso1 = null
                 }
+                val passosExtras = lerPassosExtrasBateria(context)
+                passo2Feito = passosExtras.passo2Feito
+                passo3Feito = passosExtras.passo3Feito
                 aplicarEstadoPasso2(aoVoltarNoPasso2(lerEstadoPasso2()))
             }
         }
@@ -450,6 +454,16 @@ private fun DeviceBrandChip(brandName: String) {
             }
         }
     }
+}
+
+/** Lê as duas marcações manuais do guia de bateria (passos 2 e 3) em um único lugar. */
+internal fun lerPassosExtrasBateria(context: Context): PassosExtrasBateria {
+    val prefs = (context.applicationContext ?: context)
+        .getSharedPreferences(PREFS_BATERIA, Context.MODE_PRIVATE)
+    return PassosExtrasBateria(
+        passo2Feito = prefs.getBoolean(KEY_PASSO2_FEITO, false),
+        passo3Feito = prefs.getBoolean(KEY_PASSO3_FEITO, false),
+    )
 }
 
 private fun lerBateriaLivre(context: Context): Boolean? = try {

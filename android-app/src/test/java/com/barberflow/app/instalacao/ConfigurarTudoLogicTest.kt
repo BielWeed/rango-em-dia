@@ -149,4 +149,36 @@ class ConfigurarTudoLogicTest {
         assertEquals("Próximo passo: liberar a bateria", rotuloBotaoFinal(EtapaInstalacao.BATERIA))
         assertEquals("Voltar para a Instalação", rotuloBotaoFinal(null))
     }
+
+    @Test
+    fun `etapasPendentes keeps BATERIA pending when step 1 is done but extra battery steps remain`() {
+        assertEquals(
+            listOf(EtapaInstalacao.BATERIA),
+            etapasPendentes(licensed = true, roboPronto = true, bateriaLivre = true, bateriaPassosExtrasPendentes = 2),
+        )
+        assertEquals(
+            listOf(EtapaInstalacao.BATERIA),
+            etapasPendentes(licensed = true, roboPronto = true, bateriaLivre = true, bateriaPassosExtrasPendentes = 1),
+        )
+        assertEquals(
+            listOf(EtapaInstalacao.ROBO, EtapaInstalacao.BATERIA),
+            etapasPendentes(licensed = true, roboPronto = false, bateriaLivre = true, bateriaPassosExtrasPendentes = 1),
+        )
+    }
+
+    @Test
+    fun `etapasPendentes drops BATERIA once step 1 and extra steps are done without changing other steps`() {
+        assertEquals(
+            emptyList<EtapaInstalacao>(),
+            etapasPendentes(licensed = true, roboPronto = true, bateriaLivre = true, bateriaPassosExtrasPendentes = 0),
+        )
+        assertEquals(
+            listOf(EtapaInstalacao.ATIVACAO),
+            etapasPendentes(licensed = false, roboPronto = true, bateriaLivre = true, bateriaPassosExtrasPendentes = 0),
+        )
+        assertEquals(
+            listOf(EtapaInstalacao.BATERIA),
+            etapasPendentes(licensed = true, roboPronto = true, bateriaLivre = false, bateriaPassosExtrasPendentes = 0),
+        )
+    }
 }

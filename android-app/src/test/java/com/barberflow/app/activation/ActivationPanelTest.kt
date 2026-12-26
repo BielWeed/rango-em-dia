@@ -172,14 +172,51 @@ class ActivationPanelTest {
         val asked = "Por esta data, o código já venceu. Confira a data do celular. Se ela estiver certa, peça um novo para quem te vendeu."
         assertEquals(asked, activationMessage(ActivationResult.PAID_EXPIRED, paidDoubt))
         assertEquals(asked, activationMessage(ActivationResult.TRIAL_EXPIRED, trialDoubt))
-        // Controles: vencido de verdade e nunca ativado seguem com a frase de sempre.
-        for (view in listOf(paidOver, neverActivated)) {
+        // Antes da primeira licença guardada o relógio ainda não foi confirmado: também pede para conferir a data.
+        assertEquals(asked, activationMessage(ActivationResult.PAID_EXPIRED, neverActivated))
+        assertEquals(asked, activationMessage(ActivationResult.TRIAL_EXPIRED, neverActivated))
+        // Controles: com licença já guardada e relógio confirmado segue a frase de sempre.
+        val trialOver = paidOver.copy(problem = ActivationProblem.TRIAL_EXPIRED, plan = ActivationPlan.TRIAL)
+        for (view in listOf(paidOver, trialOver)) {
             assertEquals("Este código já venceu. Peça um novo para quem te vendeu.", activationMessage(ActivationResult.PAID_EXPIRED, view))
             assertEquals(
                 "Este código de teste já venceu. Peça um novo para quem te vendeu.",
                 activationMessage(ActivationResult.TRIAL_EXPIRED, view),
             )
         }
+    }
+
+    @Test fun `first activation without stored license uses clock doubt message for expired trial and paid codes`() {
+        val asked = "Por esta data, o código já venceu. Confira a data do celular. Se ela estiver certa, peça um novo para quem te vendeu."
+        val storedCorrupted = ActivationView(true, "ABCD", activated = false, problem = ActivationProblem.INVALID_CODE, plan = null)
+        for (view in listOf(neverActivated, storedCorrupted)) {
+            assertEquals(asked, activationMessage(ActivationResult.TRIAL_EXPIRED, view))
+            assertEquals(asked, activationMessage(ActivationResult.PAID_EXPIRED, view))
+        }
+    }
+
+    @Test fun `stored license with confirmed clock keeps standard expired message and other results stay unchanged`() {
+        val activePaid = paidOver.copy(activated = true, problem = null)
+        val activeTrial = activePaid.copy(plan = ActivationPlan.TRIAL)
+        for (view in listOf(paidOver, activePaid, activeTrial)) {
+            assertEquals(
+                "Este código de teste já venceu. Peça um novo para quem te vendeu.",
+                activationMessage(ActivationResult.TRIAL_EXPIRED, view),
+            )
+            assertEquals(
+                "Este código já venceu. Peça um novo para quem te vendeu.",
+                activationMessage(ActivationResult.PAID_EXPIRED, view),
+            )
+        }
+        // Outros resultados nunca viram dúvida de data, mesmo sem licença guardada.
+        assertEquals(
+            "Código inválido. Confira se copiou o código inteiro.",
+            activationMessage(ActivationResult.INVALID_CODE, neverActivated),
+        )
+        assertEquals(
+            "Este código é de outro aparelho. Mande o código deste aparelho para quem te vendeu.",
+            activationMessage(ActivationResult.WRONG_DEVICE, neverActivated),
+        )
     }
 
     @Test fun `a trial code over an ended paid plan says it ended, unless the date is unconfirmed`() {

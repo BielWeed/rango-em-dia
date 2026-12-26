@@ -632,7 +632,7 @@ internal fun OperationalApp(
                         MainTab.ADEGA -> AdegaScreen(db, data, host)
                     } }
                     Destination.Bateria -> {
-                        val etapasPendentes = rememberEtapasPendentes()
+                        val etapasPendentes = rememberEtapasPendentes(db)
                         BateriaScreen(
                             onBack = { nav.onBack()?.let(go) },
                             etapasPendentes = etapasPendentes,
@@ -640,7 +640,7 @@ internal fun OperationalApp(
                         )
                     }
                     Destination.RoboGuia -> {
-                        val etapasPendentes = rememberEtapasPendentes()
+                        val etapasPendentes = rememberEtapasPendentes(db)
                         RoboGuiaScreen(
                             db = db,
                             onBack = { nav.onBack()?.let(go) },
@@ -654,7 +654,7 @@ internal fun OperationalApp(
                     }
                     Destination.Instalacao -> InstalacaoScreen(db, data, host, onBack = { nav.onBack()?.let(go) }, onOpen = { navigate(Destination.InstalacaoItem(it)) })
                     is Destination.InstalacaoItem -> {
-                        val etapasPendentes = if (destination.item == InstallItem.ATIVACAO) rememberEtapasPendentes() else emptyList()
+                        val etapasPendentes = if (destination.item == InstallItem.ATIVACAO) rememberEtapasPendentes(db) else emptyList()
                         InstalacaoItemScreen(
                             item = destination.item, db = db, data = data, host = host, copia = copia,
                             onBack = { if (!backBlocked) nav.onBack()?.let(go) },
