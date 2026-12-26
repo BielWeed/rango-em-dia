@@ -109,8 +109,8 @@ object OperationalNotificationParser {
         "apagou esta mensagem",
     )
 
-    // O WhatsApp varia a frase ("apagada pelo admin Bia"), então basta falar de apagar.
-    private val SPEAKS_OF_DELETING = Regex("""\b(?:apagad\w*|deleted|eliminad\w*|eliminaste)\b""")
+    // O WhatsApp varia a frase ("apagada pelo admin Bia", "Bia apagou esta mensagem"), então basta falar de apagar.
+    private val SPEAKS_OF_DELETING = Regex("""\b(?:apagad\w*|apagou|deleted|eliminad\w*|eliminaste)\b""")
 
     private val NON_TEXT_EXACT_BODIES = DELETED_EXACT_BODIES + setOf(
         "gif",

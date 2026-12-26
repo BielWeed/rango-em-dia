@@ -803,6 +803,7 @@ class OperationalNotificationParserTest {
 
         val deleted = listOf(
             "🚫", "🚫 ", "🚫 Mensagem apagada", "🚫 Esta mensagem foi apagada.", "🚫 Esta mensagem foi apagada pelo admin Bia", "🚫 Você apagou esta mensagem",
+            "🚫 Você apagou esta mensagem para todos", "🚫 Bia apagou esta mensagem",
             "🚫 This message was deleted by admin Bia", "🚫 Se eliminó este mensaje", "🚫 Eliminaste este mensaje", "🚫 Esta mensagem foi eliminada pelo admin Bia",
         )
         deleted.forEachIndexed { idx, text ->
