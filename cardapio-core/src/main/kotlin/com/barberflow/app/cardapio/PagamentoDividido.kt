@@ -346,4 +346,4 @@ private fun trocoDeAlguem(palavras: List<String>): Boolean {
 }
 /** Frase só destas não diz nada à cozinha. No singular, como as de [soComida]. */
 internal val DE_PAGAR: Set<String> = (PALAVRA_DE_PAGAR.keys + LIGA + PARTE_DA_CONTA + E_OUTRA_COISA + ENTRE_DEVOLVE_E_A_FORMA + POE_NELA + E_DELE + PIX_QUE_FALHOU + OUTRA_PALAVRA_DE_PAGAR.keys + ENTRE_NAO_E_A_FORMA + ENTREGADOR + NA_PORTA + JA_FEZ + DEU_ERRO + REAIS + FIZ_O_PIX +
-    palavrasDe("chave novo errada dando vezes te dou levo cem fez agorinha esqueceu bloqueou veio taxa fui buscar endereco")).map { it.removeSuffix("s") }.toSet()
+    palavrasDe("chave novo errada dando vezes te dou levo fez agorinha esqueceu bloqueou veio taxa fui buscar endereco")).map { it.removeSuffix("s") }.toSet()
