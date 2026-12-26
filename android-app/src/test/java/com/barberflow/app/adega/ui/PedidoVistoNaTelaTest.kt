@@ -135,10 +135,10 @@ class PedidoVistoNaTelaTest : ShellHarness() {
     private fun ShellTestActivity.nomes() = requireNotNull(findRoot(window.decorView)).semanticsOwner.unmergedRootSemanticsNode.walk()
         .filter { no -> no.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text?.startsWith("Cliente ") == true }.toList()
 
-    /** A altura do título é copiada do cartão: mudou o cartão, isto acusa. Com letra grande e a etiqueta de cliente novo, que aumenta a linha. */
+    /** A altura do título é copiada do cartão: mudou o cartão, isto acusa. Abaixo de 1,3x a etiqueta de cliente novo aumenta a linha; a partir daí desce para as etiquetas de baixo. */
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) fun `the title height matches the card that is drawn`() {
         chega("a"); runBlocking { db.orders().updateOrder(requireNotNull(db.orders().order("a")).copy(isNewCustomer = true)) }
-        for (letra in listOf(1f, 1.3f, 2f)) {
+        for (letra in listOf(1f, 1.2f, 1.3f, 2f)) {
             ShellTestActivity.fontScale = letra; val tela = relaunch(null); tela.shows("Cliente a", "CLIENTE NOVO")
             val nome = tela.nomes().first { it.config[SemanticsProperties.Text].single().text == "Cliente a" }
             val cartao = generateSequence(nome) { it.parent }.first { it.config.contains(SemanticsActions.OnClick) }

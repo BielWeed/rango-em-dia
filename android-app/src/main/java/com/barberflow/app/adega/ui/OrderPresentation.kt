@@ -127,6 +127,8 @@ internal data class OrderCardModel(
     /** "Prometido até 12:25" até sair; na rua, só depois da hora: "Prometido até 12h25. Já chegou?". */
     val promise: String? = null,
     val late: Boolean = false,
+    /** Cada "SEM ..." do pedido; quando há mais de um item, leva a quantidade e o nome dele na frente ("1× Yakisoba: SEM camarão"). */
+    val trocas: List<String> = emptyList(),
 ) {
     /** Texto da etiqueta; "OUTRO PEDIDO ABERTO" leva o número do outro pedido ("OUTRO PEDIDO ABERTO: #12"). */
     fun badgeText(badge: OrderBadge): String =
@@ -250,6 +252,10 @@ internal fun orderCardModel(
     val jaChegou = o.previsaoAte?.takeIf { o.status == OrderStatus.OUT_FOR_DELIVERY && !o.isPickup && nowEpochMs > it }
         ?.let { "Prometido até ${hora(Instant.ofEpochMilli(it), zone)}. Já chegou?" }
 
+    val trocas = order.items.flatMap { item ->
+        trocasEscritas(item).map { if (order.items.size > 1) "${item.quantity}× ${nomeEscrito(item)}: $it" else it }
+    }
+
     return OrderCardModel(
         orderId = o.id,
         header = header,
@@ -269,6 +275,7 @@ internal fun orderCardModel(
             (if (late) "ATRASADO: prometido " else "Prometido ") + (if (from == null) "até " else "entre ${formatClockTime(from, zone)} e ") + formatClockTime(it, zone)
         } ?: jaChegou,
         late = late,
+        trocas = trocas,
     )
 }
 
@@ -533,6 +540,15 @@ internal fun nomeEscrito(item: OrderItem): String =
 /** As escolhas do item, escritas agora a partir da linha gravada: o pedido antigo sai como o novo. A linha que não abre fica com o texto da época. */
 internal fun detalheEscrito(item: OrderItem): String =
     (PedidoCodec.decodeLinha(item.detailsJson)?.let { detalheDaLinha(it).orEmpty() } ?: item.variantLabelSnapshot).trim()
+
+/** Cada "SEM ..." do item, sem repetir. Na pizza dividida diz de qual metade: "1/2 Calabresa SEM cebola". */
+private fun trocasEscritas(item: OrderItem): List<String> {
+    var metade: String? = null
+    return PedidoCodec.decodeLinha(item.detailsJson)?.let(::preparoDaLinha).orEmpty().mapNotNull { parte ->
+        if (!parte.troca) { metade = parte.texto.takeIf { it.startsWith("1/") }; return@mapNotNull null }
+        if (parte.texto.endsWith(" em tudo")) parte.texto else listOfNotNull(metade, parte.texto).joinToString(" ")
+    }.distinct()
+}
 
 private fun formatCardItemLine(item: OrderItem): String = buildString {
     val product = item.productNameSnapshot.trim()

@@ -37,12 +37,14 @@ internal fun comTituloAVista(cartoes: List<CartaoNaLista>, inicio: Int, fim: Int
 
 /**
  * Do topo do NewOrderCard ao fim do nome do cliente, com a letra que a casa escolheu. Cópia das alturas de lá: a margem, a linha do número
- * (que cresce com a etiqueta de cliente novo), o espaço e o nome. O Compose estica a linha na proporção da letra dela, e o Android 14 aumenta
- * menos a letra que já é grande: por isso a altura sai da letra.
+ * (que abaixo de [ESCALA_EMPILHAR_PEDIDO_NOVO] cresce com a etiqueta de cliente novo; a partir daí ela desce para as etiquetas de baixo), o
+ * espaço e o nome. O Compose estica a linha na proporção da letra dela, e o Android 14 aumenta menos a letra que já é grande: por isso a altura
+ * sai da letra.
  */
 internal fun Density.fimDoTitulo(): Int {
     fun linha(letra: Int, altura: Int) = ceil(letra.sp.toPx() * altura / letra).toInt()
-    return 24.dp.roundToPx() + maxOf(linha(13, 18), 8.dp.roundToPx() + linha(11, 16)) + linha(16, 22)
+    val topo = if (fontScale >= ESCALA_EMPILHAR_PEDIDO_NOVO) linha(13, 18) else maxOf(linha(13, 18), 8.dp.roundToPx() + linha(11, 16))
+    return 24.dp.roundToPx() + topo + linha(16, 22)
 }
 
 /**

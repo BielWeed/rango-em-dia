@@ -10,12 +10,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.barberflow.app.screens.CopiaActions
+import com.barberflow.app.ui.DialogoConfirmarApagar
 import com.barberflow.app.ui.theme.BarberColors
 
 /**
@@ -137,33 +135,13 @@ internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
 
     val restoreUri = actions.restoreUri
     if (restoreUri != null) {
-        AlertDialog(
-            onDismissRequest = { if (!busy) actions.onRestoreDismiss() },
-            title = { Text("Restaurar substitui os dados atuais da casa. Continuar?") },
-            text = {
-                Text(
-                    text = "Os clientes, o cardápio, os bairros, os pedidos e as configurações da casa deste celular serão substituídos pelo arquivo escolhido: o que não estiver nele será apagado. As conversas em andamento serão limpas, e clientes que pediram exclusão continuam excluídos. O jeito de falar do robô e o pagamento vêm da cópia, e o robô fica desligado: para voltar a responder, passe de novo por “Ligar o robô”. O arquivo deve ser uma cópia do Rango em Dia de até 25 MB.",
-                    modifier = Modifier
-                        .heightIn(max = 320.dp)
-                        .verticalScroll(rememberScrollState()),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !busy,
-                    onClick = { actions.onRestoreConfirm(restoreUri) },
-                ) {
-                    Text("Restaurar")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = !busy,
-                    onClick = actions.onRestoreDismiss,
-                ) {
-                    Text("Cancelar")
-                }
-            },
+        DialogoConfirmarApagar(
+            titulo = "Restaurar substitui os dados atuais da casa. Continuar?",
+            texto = "Os clientes, o cardápio, os bairros, os pedidos e as configurações da casa deste celular serão substituídos pelo arquivo escolhido: o que não estiver nele será apagado. As conversas em andamento serão limpas, e clientes que pediram exclusão continuam excluídos. O jeito de falar do robô e o pagamento vêm da cópia, e o robô fica desligado: para voltar a responder, passe de novo por “Ligar o robô”. O arquivo deve ser uma cópia do Rango em Dia de até 25 MB.",
+            botao = "Restaurar",
+            habilitado = !busy,
+            onCancelar = actions.onRestoreDismiss,
+            onConfirmar = { actions.onRestoreConfirm(restoreUri) },
         )
     }
 
@@ -203,29 +181,15 @@ internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
     }
 
     if (eraseDialog) {
-        AlertDialog(
-            onDismissRequest = { if (!busy) eraseDialog = false },
-            title = { Text("Apagar dados deste aparelho?") },
-            text = {
-                Text("Clientes, cardápio, bairros, pedidos e configurações da casa serão apagados deste aparelho. Clientes que pediram exclusão continuam excluídos. Faça uma cópia antes se precisar guardar.")
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !busy,
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    onClick = {
-                        eraseDialog = false
-                        actions.onEraseConfirmed()
-                    },
-                ) { Text("Apagar dados") }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = !busy,
-                    onClick = { eraseDialog = false },
-                ) {
-                    Text("Cancelar")
-                }
+        DialogoConfirmarApagar(
+            titulo = "Apagar dados deste aparelho?",
+            texto = "Clientes, cardápio, bairros, pedidos e configurações da casa serão apagados deste aparelho. Clientes que pediram exclusão continuam excluídos. Faça uma cópia antes se precisar guardar.",
+            botao = "Apagar dados",
+            habilitado = !busy,
+            onCancelar = { eraseDialog = false },
+            onConfirmar = {
+                eraseDialog = false
+                actions.onEraseConfirmed()
             },
         )
     }

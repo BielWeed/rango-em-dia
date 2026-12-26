@@ -160,6 +160,8 @@ private val PaymentChipBg = Color(0xFFF2EFEA)
 
 internal const val ORDER_ALREADY_CHANGED_MESSAGE = "Este pedido já mudou. Veja a lista."
 internal const val REJECT_CANCEL_REASON = "Recusado pela casa"
+/** A partir desta letra o NewOrderCard passa "CLIENTE NOVO" para as etiquetas de baixo e empilha o rodapé; espelhado em fimDoTitulo. */
+internal const val ESCALA_EMPILHAR_PEDIDO_NOVO = 1.3f
 
 @Volatile
 internal var pedidosNowEpochMs: () -> Long = System::currentTimeMillis
@@ -1871,7 +1873,7 @@ private fun NewOrderCard(
 ) {
     val isNewCustomer = OrderBadge.NEW_CUSTOMER in card.badges
     val detailBadges = card.badges.filter { it != OrderBadge.NEW_CUSTOMER }
-    val empilhar = LocalDensity.current.fontScale >= 1.3f
+    val empilhar = LocalDensity.current.fontScale >= ESCALA_EMPILHAR_PEDIDO_NOVO
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -1900,11 +1902,11 @@ private fun NewOrderCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .weight(1f)
-                            .padding(end = 8.dp),
+                            .padding(end = if (isNewCustomer && !empilhar) 8.dp else 0.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (isNewCustomer) {
+                    if (isNewCustomer && !empilhar) {
                         SmallPillChip(
                             text = OrderBadge.NEW_CUSTOMER.text,
                             containerColor = SoftPinkBg,
@@ -1946,6 +1948,13 @@ private fun NewOrderCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    if (isNewCustomer && empilhar) {
+                        SmallPillChip(
+                            text = OrderBadge.NEW_CUSTOMER.text,
+                            containerColor = SoftPinkBg,
+                            contentColor = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     detailBadges.forEach { badge ->
                         val (bg, fg) = when (badge) {
                             OrderBadge.PICKUP -> MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.onPrimary
@@ -2014,11 +2023,13 @@ private fun NewOrderCard(
                 }
             }
 
+            val measurer = rememberTextMeasurer()
+            val estiloTotal = MaterialTheme.typography.titleLarge
+            val estiloRecusar = MaterialTheme.typography.labelLarge
+            val estiloAceitar = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+            val rotuloAceitar = rotuloDeAceitar(mandarAoAceitar)
+
             if (empilhar) {
-                val measurer = rememberTextMeasurer()
-                val estiloRecusar = MaterialTheme.typography.labelLarge
-                val estiloAceitar = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-                val rotuloAceitar = rotuloDeAceitar(mandarAoAceitar)
                 // Letra grande: total na linha de cima e botões abaixo. Até 1,5x ficam lado a lado se couberem; acima disso empilham sempre.
                 Column(
                     modifier = Modifier
@@ -2028,7 +2039,7 @@ private fun NewOrderCard(
                 ) {
                     Text(
                         text = card.totalText,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = estiloTotal,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -2061,34 +2072,63 @@ private fun NewOrderCard(
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(card.totalText, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+                    Text(card.totalText, style = estiloTotal, color = MaterialTheme.colorScheme.onSurface)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         botaoRecusar(Modifier)
                         botaoAceitar(Modifier.weight(1f))
                     }
                 }
             } else {
-                Row(
+                // Tela estreita ou total alto: se os três não couberem inteiros lado a lado, o total sobe e os botões dividem a largura.
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = card.totalText,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        botaoRecusar(Modifier)
-                        botaoAceitar(Modifier)
+                    val precisaTotal = with(density) { measurer.measure(card.totalText, estiloTotal).size.width.toDp() }
+                    val precisaRecusar = with(density) { measurer.measure("Recusar", estiloRecusar).size.width.toDp() } + 30.dp
+                    val precisaAceitar = with(density) { measurer.measure(rotuloAceitar, estiloAceitar).size.width.toDp() } + 34.dp
+                    if (precisaTotal + 8.dp + precisaRecusar + 8.dp + precisaAceitar <= maxWidth) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = card.totalText,
+                                style = estiloTotal,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                botaoRecusar(Modifier)
+                                botaoAceitar(Modifier)
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = card.totalText,
+                                style = estiloTotal,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                botaoRecusar(Modifier.weight(1f))
+                                botaoAceitar(Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }
@@ -2146,8 +2186,6 @@ private fun CompactOrderCard(
                         fontWeight = FontWeight.SemiBold,
                     ),
                     color = headerColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2180,6 +2218,17 @@ private fun CompactOrderCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+                // O que o cliente mandou tirar fica fora da linha resumida de duas linhas para nunca sumir no corte.
+                if (order.status.isOpen && card.trocas.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        card.trocas.forEach { troca ->
+                            SmallPillChip(text = troca, containerColor = SoftWarningBg, contentColor = SoftWarningText)
+                        }
+                    }
                 }
                 if (comoSai.isNotBlank()) {
                     Text(text = comoSai, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
@@ -2268,8 +2317,6 @@ private fun SmallPillChip(
                 fontWeight = FontWeight.SemiBold,
             ),
             color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }
