@@ -748,6 +748,10 @@ class DuvidasTest {
         for (d in listOf("voces estao abertos?", "a loja ta aberta", "ta aberto?", "tem marmita, ta aberto ai?", "marmitex ta aberto?", "a loja da marmita ta aberta?", "a quentinha ta aberta hoje?", "a casa da marmita esta aberta?", "marmitex esta aberto", "a loja da marmita tava aberta ontem?")) assertTrue(d, perguntaDeHorario(d, loja))
     }
 
+    @Test fun socorroQueENomeNaoChamaACasa() {
+        for (d in listOf("entrega pra socorro", "socorro silva", "socorro de oliveira", "socorro batista ramos", "fala com socorro na portaria", "e para socorro")) assertFalse(d, pedeSocorro(d))
+        for (d in listOf("socorro", "socorro!", "socorro me ajuda", "socorro minha vo desmaiou", "socorro deu tudo errado", "socorro ta queimando", "socorro ele engasgou", "socorro emergencia", "socorro medico", "socorro incendio", "socorro vizinha", "socorro acidente na porta", "cara, socorro, minha mae caiu", "socorro, manda um medico", "gente socorro meu irmao desmaiou aqui", "socorro manda a ambulancia")) assertTrue(d, pedeSocorro(d))
+    }
     @Test fun socorroEPedidoDeGente() {
         for (d in listOf("socorro", "socorro!!!", "socorroooo", "socorro moca", "gente socorro", "me acode", "me acode aqui", "ajuda urgente", "socorro minha mae caiu", "socorro, alguem", "me socorre", "socorro, ta pegando fogo")) assertTrue(d, pedeGente(d))
         for (d in listOf(

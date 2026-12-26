@@ -170,7 +170,7 @@ class AlergiaComPedidoEntregueTest : OwnerNoticeHarness() {
         val resumo = fake.sent.last().second; ultimoResumo = resumo; val feitos = allOrders().map { it.order.id }; val recebido = diz(conversa, "1"); val o = allOrders().map { it.order }.single { it.id !in feitos }
         val texto = if (papel.isEmpty()) listOf(NAO_ANOTEI) else listOf(TextosDaCasa.PASSOU_MAL, TextosDaCasa.ALERGIA)
         val certo = lido in texto && chamado.size == 1 && (papel.isNotEmpty() || chamado.single().containsAll(listOf(AssuntoGrave.PASSOU_MAL, AssuntoGrave.DINHEIRO))) && (podeDividir || "dividido" !in resumo + recebido) &&
-            (if (papel.isEmpty()) "Observação:" !in resumo else "Observação: $papel\n" in resumo) && o.observacao == papel && o.paymentMethod.name == forma.gravada && (podeDividir || o.cashChangeForCents == forma.troco) && o.totalCents == 4_000L &&
+            (if (papel.isEmpty()) "Observação:" !in resumo else listOf("$papel\n", "$papel (pagamento: a casa confere)\n").any { "Observação: $it" in resumo }) && o.observacao.removeSuffix(" (pagamento: a casa confere)") == papel && o.paymentMethod.name == forma.gravada && (podeDividir || o.cashChangeForCents == forma.troco) && o.totalCents == 4_000L &&
             (podeDividir || forma.gravada != "PIX" || "Bistrô da Praça, R$ 40,00" in recebido)
         return if (certo) null else "$lugar, ${forma.opcao}, $fala: $chamado | $lido | $resumo | ${o.paymentMethod} ${o.cashChangeForCents} '${o.observacao}' | $recebido".replace("\n", " / ").take(700)
     }
@@ -203,9 +203,9 @@ class AlergiaComPedidoEntregueTest : OwnerNoticeHarness() {
             "da última vez passei mal com o camarão, pago no pix sem camarão", "passei mal com o camarão, já paguei e sem bacon", "leite me faz mal, já fiz o pix sem bacon por favor", "passei mal ontem, sem bacon, já paguei",
         )
         assertEquals("", lugares.flatMap { lugar -> formas.flatMap { forma -> falas.mapNotNull { confirmaDepoisDe(it, lugar, forma, papel = it, podeDividir = true) } } }.joinToString("\n"))
-        // Uma parte em dinheiro num pedido no Pix é pagamento de verdade: a casa lê a frase inteira e o "dividido".
+        // Uma parte em dinheiro num pedido no Pix é pagamento de verdade: a casa lê a frase inteira e o "dividido". Sem dizer quanto, fora da observação, quem resolve é a marca.
         val emParte = listOf("sem cebola que me faz mal, R$ 20 em dinheiro", "passei mal com o ovo, quero meu dinheiro de volta e a Maria paga em dinheiro", "passei mal com o ovo, pago em dinheiro, me traz 50 de volta")
-        for (lugar in lugares) for (fala in emParte) { assertEquals(null, confirmaDepoisDe(fala, lugar, formas.first(), papel = fala, podeDividir = true)); assertTrue("$lugar: $ultimoResumo", "dividido" in ultimoResumo) }
+        for (lugar in lugares) for (fala in emParte) { assertEquals(null, confirmaDepoisDe(fala, lugar, formas.first(), papel = fala, podeDividir = true)); assertEquals("$lugar: $ultimoResumo", lugar == "na observação" || fala == emParte.first(), "dividido" in ultimoResumo) }
     }
 
     /** O jeito que o robô ensina grava na espera, com e sem comida no carrinho. */

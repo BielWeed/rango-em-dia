@@ -3902,6 +3902,19 @@ class RestauranteWhatsAppTest {
         assertTrue(ultima("1").startsWith("Apagamos seu nome")); naoFalaDePedidoNenhum(14)
     }
 
+    /** Restrição e divisão na mesma frase, dita no carrinho: quem entrega não lê o total nem R$ 0,00. */
+    @Test
+    fun `a split said along with a restriction reaches the courier as split`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        for ((forma, recado) in listOf("Dinheiro, sem troco" to "sem cebola, a minha no pix e a da Maria em dinheiro", "Pix" to "sem cebola, 20 no pix e o resto na entrega")) {
+            reachCart(); say(recado); assertEquals("$recado (pagamento: a casa confere)", pedido().observacao)
+            for (input in listOf("1", "1", "Rua das Flores, 120, portão azul", "1")) if (pedido().parte != Parte.PAGAMENTO) say(input)
+            val opcao = fake.sent.last().second.lines().map(Estilo::semEnfeite).first { it.endsWith(forma) }.substringBefore(' '); say(opcao); assertEquals(Parte.RESUMO, pedido().parte); say("1")
+            val texto = OrderMessages.courierText(allOrders().maxBy { it.order.createdAt }, withEmojis = false, zone = com.barberflow.app.adega.conversation.sample.SampleRestaurante.FUSO)
+            assertTrue("$forma: $texto", "PAGAMENTO DIVIDIDO. Confirme com a casa quanto cobrar." in texto); assertFalse(texto, "R$ 0,00" in texto); now += 60_000L
+        }
+    }
+
     /** O pedido da firma: ela aprende a dividir, a chave sai sem o total como valor, e a alergia dita junto não faz conta de troco. */
     @Test
     fun `split payment is taught, kept whole and never charged in full on pix`() = runBlocking<Unit> {
@@ -3924,7 +3937,7 @@ class RestauranteWhatsAppTest {
         for (input in listOf("1", "1", "Rua das Flores, 120, portão azul", "1")) say(input)
         val dinheiro = fake.sent.last().second.lines().map(Estilo::semEnfeite).first { it.endsWith("Dinheiro, sem troco") }.substringBefore(' '); say(dinheiro); assertEquals(Parte.RESUMO, pedido().parte)
         val fala = "tenho alergia a leite, 2 no pix e 2 em dinheiro, troco pra 100"; say(fala)
-        assertEquals(fala, pedido().observacao); assertEquals(null, pedido().trocoCents); assertFalse(fake.sent.last().second, "troco não ficou" in fake.sent.last().second)
+        assertEquals("$fala (pagamento: a casa confere)", pedido().observacao); assertEquals(null, pedido().trocoCents); assertFalse(fake.sent.last().second, "troco não ficou" in fake.sent.last().second)
     }
 
     /** Escolheu dinheiro e pôs parte no Pix: a chave vem ao confirmar, sem o total. */

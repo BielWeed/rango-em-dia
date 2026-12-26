@@ -810,12 +810,12 @@ class OPixInteiroTest {
         for (naObservacao in listOf(false, true)) for (fala in falas) {
             val novo = noPagamento().diz("4", "100").apply { assertEquals(fala, Parte.RESUMO, s.pedido.parte); if (naObservacao) diz("2") }
             val p = comPix(novo).diz(fala); val nome = "$fala, obs=$naObservacao: ${p.fala}"
-            assertEquals(nome, OrderStep.HANDOFF, p.s.step); assertEquals(nome, fala, p.s.pedido.observacao); assertEquals("sem dividir, e com o troco do novo: $nome", 10_000L, p.s.pedido.trocoDoPedido)
+            assertEquals(nome, OrderStep.HANDOFF, p.s.step); assertEquals(nome, if (naObservacao) fala else "$fala (pagamento: a casa confere)", p.s.pedido.observacao); assertEquals("sem dividir, e com o troco do novo: $nome", 10_000L, p.s.pedido.trocoDoPedido)
             assertTrue(nome, p.d.effects.containsAll(avisaDoPix + OrderEffect.MarkAttention(AttentionReason.HUMAN))); assertTrue(nome, p.fala!!.endsWith(TextosDaCasa.ALERGIA))
         }
         // Parte da conta divide, e sem outro Pix a casa só é chamada.
-        val parte = comPix(noPagamento().diz("4", "100")).diz("já mandei 20 no pix, sou alérgica a camarão"); assertEquals("já mandei 20 no pix, sou alérgica a camarão", parte.s.pedido.observacao); assertEquals(null, parte.s.pedido.trocoDoPedido)
-        val semOutro = noPagamento().diz("4", "100").diz("já paguei, sou alérgica a camarão"); assertEquals("já paguei, sou alérgica a camarão", semOutro.s.pedido.observacao); assertFalse(avisaDoPix.single() in semOutro.d.effects)
+        val parte = comPix(noPagamento().diz("4", "100")).diz("já mandei 20 no pix, sou alérgica a camarão"); assertEquals("já mandei 20 no pix, sou alérgica a camarão (pagamento: a casa confere)", parte.s.pedido.observacao); assertEquals(null, parte.s.pedido.trocoDoPedido)
+        val semOutro = noPagamento().diz("4", "100").diz("já paguei, sou alérgica a camarão"); assertEquals("já paguei, sou alérgica a camarão (pagamento: a casa confere)", semOutro.s.pedido.observacao); assertFalse(avisaDoPix.single() in semOutro.d.effects)
     }
 
     /** Fora da observação também: a queixa saía sem o aviso do Pix. */
