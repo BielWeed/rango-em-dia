@@ -844,6 +844,63 @@ private fun CartaoEtapa(
     onClick: () -> Unit,
 ) {
     val cores = MaterialTheme.colorScheme
+    val empilharCabecalho = LocalDensity.current.fontScale >= 1.3f
+    val numero: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .sizeIn(minWidth = 32.dp, minHeight = 32.dp)
+                .clip(CircleShape)
+                .background(cores.primaryContainer)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = linha.numero.toString(),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = cores.onPrimaryContainer,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+    val conteudo: @Composable (Modifier) -> Unit = { mod ->
+        Column(
+            modifier = mod,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = linha.nome,
+                style = MaterialTheme.typography.titleMedium,
+                color = cores.onSurface,
+            )
+            Text(
+                text = linha.opcoes,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cores.onSurface,
+            )
+            val alerta = linha.alerta
+            if (alerta != null) {
+                Text(
+                    text = alerta,
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                    color = cores.error,
+                )
+            } else {
+                Text(
+                    text = linha.regra,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cores.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    val seta: @Composable () -> Unit = {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = cores.onSurfaceVariant,
+        )
+    }
     // Surface clicável funde os textos filhos para o leitor de tela ler número, nome, opções e regra juntos.
     Surface(
         onClick = onClick,
@@ -856,61 +913,35 @@ private fun CartaoEtapa(
             .fillMaxWidth()
             .heightIn(min = 56.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .sizeIn(minWidth = 32.dp, minHeight = 32.dp)
-                    .clip(CircleShape)
-                    .background(cores.primaryContainer)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = linha.numero.toString(),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = cores.onPrimaryContainer,
-                )
-            }
+        if (empilharCabecalho) {
             Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = linha.nome,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = cores.onSurface,
-                )
-                Text(
-                    text = linha.opcoes,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cores.onSurface,
-                )
-                val alerta = linha.alerta
-                if (alerta != null) {
-                    Text(
-                        text = alerta,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                        color = cores.error,
-                    )
-                } else {
-                    Text(
-                        text = linha.regra,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cores.onSurfaceVariant,
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    numero()
+                    seta()
                 }
+                conteudo(Modifier.fillMaxWidth())
             }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = cores.onSurfaceVariant,
-            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                numero()
+                conteudo(Modifier.weight(1f))
+                seta()
+            }
         }
     }
 }

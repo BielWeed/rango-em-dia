@@ -64,7 +64,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barberflow.app.adega.data.RestauranteEntity
@@ -485,8 +484,6 @@ internal fun AdegaNeighborhoodsSheet(
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
                                         text = subtitle,

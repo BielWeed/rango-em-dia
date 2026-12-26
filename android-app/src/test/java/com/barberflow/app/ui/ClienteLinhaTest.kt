@@ -173,15 +173,15 @@ class ClienteLinhaTest : ClientesHarness() {
     }
 
     @Test
-    fun `a very long name keeps the date inside the row and is cut with an ellipsis`() {
+    fun `a very long name moves the date below and stays readable without ellipsis`() {
         val longo = linha("Distribuidora de Gelo e Bebidas do Triângulo Mineiro Ltda", "DL", "(34) 99258-6610", data = "Pedido 14 out")
         mostrarLinhas(longo)
         val caixa = caixaDa(longo.nome)
         val nome = unmergedTextInside(longo.nome, caixa)
         val data = unmergedTextInside("Pedido 14 out", caixa).boundsInRoot
-        assertEquals(1, linhasDe(nome).lineCount)
-        assertTrue("a data não pode ser empurrada para fora: $data em $caixa", data.right <= caixa.right && data.left >= caixa.left)
-        assertTrue("o nome não invade a data: ${nome.boundsInRoot} x $data", nome.boundsInRoot.right <= data.left)
+        assertTrue("o nome longo deve aparecer inteiro sem reticências", !linhasDe(nome).hasVisualOverflow)
+        assertTrue("a data não pode ser empurrada para fora: $data em $caixa", data.right <= caixa.right && data.left >= caixa.left && data.bottom <= caixa.bottom)
+        assertTrue("a data deve descer abaixo do nome: ${nome.boundsInRoot} x $data", data.top >= nome.boundsInRoot.bottom - 1f)
     }
 
     @Test

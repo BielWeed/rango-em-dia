@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
@@ -98,6 +99,11 @@ fun AppShell(
                         )
                     }
                     if (destination is Destination.Tab) {
+                        val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                        // Em 320–360 dp com 4 abas fixas, cada item tem ~72–82 dp; sem teto, fonte 2.0x parte
+                        // "Pedidos", "Cardápio" e "Clientes" ao meio. Limitar só o rótulo da barra inferior em ~1.3x
+                        // mantém todas as abas legíveis em uma linha sem perder contentDescription nem toque ≥ 48 dp.
+                        val labelFontSize = minOf(12f, 12f * 1.3f / fontScale).sp
                         NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                             MainTab.entries.forEach { tab ->
                                 val selected = destination.tab == tab
@@ -117,9 +123,17 @@ fun AppShell(
                                         // A barra não lê o ícone em voz alta: o número vai no nome da aba.
                                         val dito = if (pedidosNovos == 1) "1 pedido novo" else "$pedidosNovos pedidos novos"
                                         val fala = if (tab == MainTab.PEDIDOS && pedidosNovos > 0) Modifier.semantics { contentDescription = "${tab.label}, $dito" } else Modifier
-                                        Text(tab.label, fala, style = MaterialTheme.typography.labelMedium.copy(
-                                            letterSpacing = 0.sp, fontSize = 12.sp,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium))
+                                        Text(
+                                            text = tab.label,
+                                            modifier = fala,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                letterSpacing = 0.sp,
+                                                fontSize = labelFontSize,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            ),
+                                        )
                                     },
                                 )
                             }

@@ -6,6 +6,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -63,6 +65,7 @@ import com.barberflow.app.adega.data.CasaParaTestar
 import com.barberflow.app.cardapio.MODELOS
 import com.barberflow.app.instalacao.GuiaButtonShape
 import com.barberflow.app.mensagens.parseWhatsAppMarkdown
+import com.barberflow.app.ui.AoLadoOuEmbaixo
 import com.barberflow.app.ui.TelaCheiaDialog
 import com.barberflow.app.ui.ladosLivres
 import com.barberflow.app.ui.safeBottomBarPadding
@@ -179,6 +182,7 @@ fun TestarRoboDialog(
     onDismiss = onDismiss,
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TestarRoboDialogComRelogio(
     casa: CasaParaTestar? = null,
@@ -247,73 +251,80 @@ internal fun TestarRoboDialogComRelogio(
                     color = SimulatorHeaderGreen,
                     shadowElevation = 2.dp,
                 ) {
-                    Row(
+                    AoLadoOuEmbaixo(
+                        principal = {
+                            Row(
+                                modifier = Modifier.padding(end = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
+                                        .clip(CircleShape)
+                                        .background(SimulatorAvatarBackground)
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = avatarTexto,
+                                        color = Color.White,
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                                ) {
+                                    Text(
+                                        text = "Testar o robô",
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontSize = 16.sp,
+                                            lineHeight = 20.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                        color = Color.White,
+                                        modifier = Modifier.semantics { heading() },
+                                    )
+                                    Text(
+                                        text = subtitulo,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontSize = 12.sp,
+                                            lineHeight = 16.sp,
+                                        ),
+                                        color = SimulatorHeaderSubtitle,
+                                    )
+                                }
+                            }
+                        },
+                        lateral = {
+                            TextButton(
+                                onClick = onDismiss,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text(
+                                    text = "Fechar",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .statusBarsPadding()
                             .ladosLivres()
                             .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(SimulatorAvatarBackground),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = avatarTexto,
-                                color = Color.White,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(1.dp),
-                        ) {
-                            Text(
-                                text = "Testar o robô",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontSize = 16.sp,
-                                    lineHeight = 20.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.semantics { heading() },
-                            )
-                            Text(
-                                text = subtitulo,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp,
-                                ),
-                                color = SimulatorHeaderSubtitle,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        TextButton(
-                            onClick = onDismiss,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(
-                                text = "Fechar",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = Color.White,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-                    }
+                        vaoEmbaixo = 4.dp,
+                    )
                 }
 
                 val faixaAviso = if (digitando) avisoCurto else avisoTexto
@@ -470,12 +481,10 @@ internal fun TestarRoboDialogComRelogio(
                                     }
                                 }
 
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     SimulatorMediaButton(
                                         label = "📍 Localização",
@@ -492,47 +501,47 @@ internal fun TestarRoboDialogComRelogio(
                                 }
                             }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                OutlinedTextField(
-                                    value = inputText,
-                                    onValueChange = { inputText = it },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp),
-                                    placeholder = {
-                                        Text(
-                                            text = "Digite sua mensagem",
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(12.dp),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                                    keyboardActions = KeyboardActions(onSend = { submitDraft() }),
-                                )
-                                Button(
-                                    onClick = { submitDraft() },
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                    shape = GuiaButtonShape,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                ) {
-                                    Text(
-                                        text = "Enviar",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
-                                        maxLines = 1,
-                                        softWrap = false,
+                            AoLadoOuEmbaixo(
+                                principal = {
+                                    OutlinedTextField(
+                                        value = inputText,
+                                        onValueChange = { inputText = it },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(end = 8.dp)
+                                            .heightIn(min = 48.dp),
+                                        placeholder = {
+                                            Text(text = "Digite sua mensagem")
+                                        },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(12.dp),
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                        keyboardActions = KeyboardActions(onSend = { submitDraft() }),
                                     )
-                                }
-                            }
+                                },
+                                lateral = {
+                                    Button(
+                                        onClick = { submitDraft() },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                        shape = GuiaButtonShape,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                    ) {
+                                        Text(
+                                            text = "Enviar",
+                                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                sempreAoLado = densidade.fontScale <= 1f,
+                                vaoEmbaixo = 8.dp,
+                            )
                         }
                     }
                 }
@@ -560,8 +569,6 @@ private fun SimulatorMediaButton(
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            softWrap = false,
         )
     }
 }

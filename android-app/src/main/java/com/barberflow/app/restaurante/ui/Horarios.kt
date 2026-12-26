@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -62,6 +63,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1142,15 +1144,25 @@ private fun DialogoRelogio(
                         Text("Pronto", style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                if (LocalDensity.current.fontScale > 1.5f) {
-                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pronto(Modifier.fillMaxWidth())
-                        cancelar(Modifier.fillMaxWidth())
-                    }
-                } else {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        cancelar(Modifier.weight(1f))
-                        pronto(Modifier.weight(1f))
+                val densidade = LocalDensity.current
+                val medidor = rememberTextMeasurer()
+                val estiloBotao = MaterialTheme.typography.labelLarge
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val larguraMetade = with(densidade) { ((maxWidth - 8.dp) / 2).roundToPx() }
+                    val margemBotao = with(densidade) { 48.dp.roundToPx() }
+                    val empilhar = densidade.fontScale >= 1.25f ||
+                        medidor.measure("Cancelar", estiloBotao).size.width + margemBotao > larguraMetade ||
+                        medidor.measure("Pronto", estiloBotao).size.width + margemBotao > larguraMetade
+                    if (empilhar) {
+                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pronto(Modifier.fillMaxWidth())
+                            cancelar(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            cancelar(Modifier.weight(1f))
+                            pronto(Modifier.weight(1f))
+                        }
                     }
                 }
             }

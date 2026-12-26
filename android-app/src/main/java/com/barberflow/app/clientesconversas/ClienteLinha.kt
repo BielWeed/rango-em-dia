@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -60,8 +61,9 @@ internal fun ConversaIcone.imageVector(): ImageVector = when (this) {
 /** Acima desta escala de letra (2x é a maior do Android) a data desce para uma linha própria, para nunca cortar o nome. */
 private const val ESCALA_DATA_EMBAIXO = 1.6f
 
-/** Tudo que a linha gasta de largura fora da coluna do nome: margens 16 + 14, avatar 40, vãos 16 + 8 e a seta 18. */
-private val FORA_DA_COLUNA = 112.dp
+/** Tudo que a linha gasta de largura fora da coluna do nome e do avatar: margens 16 + 14, vãos 16 + 8 e a seta 18. */
+private val FORA_DA_COLUNA_SEM_AVATAR = 72.dp
+private val AVATAR_MIN = 40.dp
 
 private val LINHA_NOME = 20.sp
 private val LINHA_PEQUENA = 17.sp
@@ -86,19 +88,25 @@ internal fun ClienteLinha(
     val densidade = LocalDensity.current
     val estiloDoNome = MaterialTheme.typography.titleMedium.copy(lineHeight = LINHA_NOME)
     val estiloDaData = estiloDaData(linha)
+    val estiloDoAvatar = estiloDoAvatar()
     val medidor = rememberTextMeasurer()
-    // Quem não é cliente é identificado só pelo telefone: ele nunca pode sair cortado.
-    val ehTelefone = linha.nome.none { it.isLetter() }
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val coluna = with(densidade) { (maxWidth - FORA_DA_COLUNA).roundToPx() }
+        val avatarMinPx = with(densidade) { AVATAR_MIN.roundToPx() }
+        val larguraAvatarPx = if (linha.iniciais != null) {
+            maxOf(
+                avatarMinPx,
+                medidor.measure(linha.iniciais, estiloDoAvatar).size.width + with(densidade) { 12.dp.roundToPx() },
+            )
+        } else {
+            avatarMinPx
+        }
+        val coluna = with(densidade) { maxWidth.roundToPx() - FORA_DA_COLUNA_SEM_AVATAR.roundToPx() } - larguraAvatarPx
+        // Sempre que o nome + data não couberem lado a lado (inclusive em 1.0x), a data desce para não cortar o nome.
         val dataEmbaixo = linha.data != null && (
             densidade.fontScale >= ESCALA_DATA_EMBAIXO ||
-                (
-                    (densidade.fontScale > 1f || ehTelefone) &&
-                        medidor.measure(linha.nome, estiloDoNome).size.width +
-                        medidor.measure(linha.data, estiloDaData).size.width +
-                        with(densidade) { 12.dp.roundToPx() } > coluna
-                    )
+                medidor.measure(linha.nome, estiloDoNome).size.width +
+                medidor.measure(linha.data, estiloDaData).size.width +
+                with(densidade) { 12.dp.roundToPx() } > coluna
             )
         // Embaixo de "Volta sozinho às 10:06" uma hora solta confunde: ali ela diz o que é.
         val data = if (dataEmbaixo && linha.terceiraLinha != null) linha.data?.let(ClientesTextos::ultimaMensagem) else linha.data
@@ -120,12 +128,8 @@ internal fun ClienteLinha(
                         text = linha.nome,
                         style = estiloDoNome,
                         color = cores.onSurface,
-                        maxLines = when {
-                            !dataEmbaixo -> 1
-                            ehTelefone -> Int.MAX_VALUE
-                            else -> 2
-                        },
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = if (dataEmbaixo || linha.data == null) Int.MAX_VALUE else 1,
+                        overflow = if (dataEmbaixo || linha.data == null) TextOverflow.Clip else TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
                     if (!dataEmbaixo && data != null) {
@@ -214,6 +218,10 @@ private fun Selo(texto: String, icone: ConversaIcone?) {
 }
 
 @Composable
+private fun estiloDoAvatar(): TextStyle =
+    MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold)
+
+@Composable
 private fun Avatar(linha: ClienteLinhaModelo) {
     val cores = MaterialTheme.colorScheme
     val fundo: Color = if (linha.dataDeHoje) cores.primaryContainer else cores.surfaceVariant
@@ -223,13 +231,17 @@ private fun Avatar(linha: ClienteLinhaModelo) {
         else -> cores.onSurfaceVariant
     }
     Box(
-        modifier = Modifier.size(40.dp).clip(CircleShape).background(fundo),
+        modifier = Modifier
+            .sizeIn(minWidth = AVATAR_MIN, minHeight = AVATAR_MIN)
+            .clip(CircleShape)
+            .background(fundo)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (linha.iniciais != null) {
             Text(
                 text = linha.iniciais,
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                style = estiloDoAvatar(),
                 color = tom,
                 maxLines = 1,
                 softWrap = false,

@@ -1909,8 +1909,6 @@ private fun NewOrderCard(
                         modifier = Modifier
                             .weight(1f)
                             .padding(end = if (isNewCustomer && !empilhar) 8.dp else 0.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                     if (isNewCustomer && !empilhar) {
                         SmallPillChip(
@@ -2193,29 +2191,27 @@ private fun CompactOrderCard(
                     ),
                     color = headerColor,
                 )
-                Row(
+                AoLadoOuEmbaixo(
+                    principal = {
+                        Text(
+                            text = card.customerName,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                    },
+                    lateral = {
+                        Text(
+                            text = card.totalText,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = card.customerName,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = card.totalText,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
+                    vaoEmbaixo = 2.dp,
+                )
                 if (itens.isNotBlank()) {
                     Text(
                         text = itens,

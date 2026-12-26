@@ -61,7 +61,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -605,44 +604,46 @@ internal fun OrderDetailSheet(
                     val itemCount = currentOrder.items.size
                     sheet.lines.forEachIndexed { index, (label, amount) ->
                         val isItemLine = index < itemCount
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (isItemLine) FontWeight.SemiBold else FontWeight.Normal),
-                                    color = if (isItemLine) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                sheet.details.getOrNull(index).orEmpty().forEach { parte ->
-                                    if (parte.troca) {
-                                        Surface(shape = RoundedCornerShape(8.dp), color = SheetWarningBg, modifier = Modifier.padding(vertical = 2.dp)) {
-                                            Text(
-                                                text = parte.texto,
-                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                                color = SheetWarningText,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                            )
+                        AoLadoOuEmbaixo(
+                            principal = {
+                                Column(modifier = Modifier.padding(end = 12.dp)) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (isItemLine) FontWeight.SemiBold else FontWeight.Normal),
+                                        color = if (isItemLine) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    sheet.details.getOrNull(index).orEmpty().forEach { parte ->
+                                        if (parte.troca) {
+                                            Surface(shape = RoundedCornerShape(8.dp), color = SheetWarningBg, modifier = Modifier.padding(vertical = 2.dp)) {
+                                                Text(
+                                                    text = parte.texto,
+                                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = SheetWarningText,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                )
+                                            }
+                                        } else {
+                                            Text(parte.texto, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                                         }
-                                    } else {
-                                        Text(parte.texto, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                                     }
                                 }
-                            }
-                            Text(
-                                text = amount,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (isItemLine) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
+                            },
+                            lateral = {
+                                Text(
+                                    text = amount,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (isItemLine) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            vaoEmbaixo = 2.dp,
+                        )
                     }
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 2.dp),
@@ -1181,30 +1182,13 @@ private fun AvisoAmareloDaFolha(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OrderStepsStrip(steps: List<Pair<String, StepState>>) {
-    val largeFont = LocalDensity.current.fontScale > 1.3f
-    if (largeFont) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            steps.forEach { (label, state) ->
-                OrderStepPill(label = label, state = state)
-            }
-        }
-    } else {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            steps.forEach { (label, state) ->
-                OrderStepPill(
-                    label = label,
-                    state = state,
-                    // Largura pelo tamanho da palavra: partes iguais cortavam "Em preparo" em celular comum.
-                    modifier = Modifier.weight(label.length + 4f),
-                )
-            }
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        steps.forEach { (label, state) ->
+            OrderStepPill(label = label, state = state)
         }
     }
 }
@@ -1245,8 +1229,6 @@ private fun OrderStepPill(
             ),
             color = textColor,
             textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
         )
     }

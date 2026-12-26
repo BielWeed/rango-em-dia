@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -39,7 +39,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barberflow.app.adega.data.Guardado
@@ -376,7 +375,7 @@ private fun OnboardingStepRow(
     ) {
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .sizeIn(minWidth = 28.dp, minHeight = 28.dp)
                 .clip(CircleShape)
                 .let { base ->
                     if (step.done) {
@@ -386,7 +385,8 @@ private fun OnboardingStepRow(
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                     }
-                },
+                }
+                .padding(horizontal = 4.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -413,15 +413,11 @@ private fun OnboardingStepRow(
                     fontWeight = if (step.done) FontWeight.Medium else FontWeight.Bold,
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = step.subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (step.done) BarberColors.OkText else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.width(8.dp))
