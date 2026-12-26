@@ -84,7 +84,7 @@ class EntregueCuidado26Test {
         }
     }
 
-    @Test fun frasesPurasDePagamentoContinuamForaDoPapel() {
+    @Test fun frasesPurasDePagamentoECortesiaComPoucoContinuamForaDoPapel() {
         val loja = marmitaPronta().loja
         val puras = listOf(
             "pago no pix",
@@ -101,6 +101,16 @@ class EntregueCuidado26Test {
             "minha filha fez o pix",
             "meu filho vai pagar no cartão",
             "minha filha leva a maquininha",
+            // Contraexemplos da revisão (bloqueios #1 e #2):
+            "vou pagar um pouco no pix e um pouco no dinheiro",
+            "espera um pouco",
+            "espera um pouquinho",
+            "vou pagar daqui a pouco",
+            "o pix deu problema",
+            "meu cartao deu problema",
+            "pago na porta",
+            "vou pagar na porta",
+            "vou pagar no cartao novo",
         )
         for (fala in puras) {
             assertFalse("pedeCuidado deve ser false: $fala", pedeCuidado(nomeSimples(fala)))
@@ -199,8 +209,18 @@ class EntregueCuidado26Test {
             "pode tirar a coca?",
             "pode tirar a marmita?",
             "moça, dá pra vir menos?",
+            // Contraexemplos da revisão (bloqueio #3): retirada no local, taxa/frete, dúvida e entrega.
+            "pode retirar aí?",
+            "dá pra retirar no local?",
+            "tem como retirar na loja?",
+            "pode retirar o pedido?",
+            "dá pra tirar a taxa?",
+            "pode tirar o frete?",
+            "pode tirar uma dúvida?",
+            "pode ser sem entrega?",
         )
         for (fala in naoRestricao) {
+            assertFalse("$fala: não é perguntaDeRestricaoNoEndereco", perguntaDeRestricaoNoEndereco(fala) && !fala.contains("coca") && !fala.contains("marmita"))
             val c = noEndereco().guarda(fala)
             assertEquals("$fala: fica no ENDERECO", Parte.ENDERECO, c.parte)
             assertNull("$fala: nao vira rua", c.p.endereco)

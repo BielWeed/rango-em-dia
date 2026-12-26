@@ -229,6 +229,7 @@ class EntregueCuidado26ConversaTest {
             "pago no cartao, o endereco e novo",
             "pago no pix, meu filho tem problema",
             "ja paguei, estou na porta",
+            "ja paguei, espera na porta",
         )
         for ((passo, abre) in noFechamento() + ("menu" to { Papo("13:50").diz("oi") })) {
             for (fala in operacionais) {
@@ -240,7 +241,22 @@ class EntregueCuidado26ConversaTest {
                 assertTrue("$passo | $bebe deve chamar a casa", p.chamou)
                 assertEquals("$passo | $bebe | ${p.fala}", bebe + marca, p.s.pedido.observacao)
             }
-            for (pura in listOf("pago no pix", "vou pagar no cartao", "ja paguei", "meu filho já pagou", "cobraram a taxa e eu fui buscar")) {
+            for (pura in listOf(
+                "pago no pix",
+                "vou pagar no cartao",
+                "ja paguei",
+                "meu filho já pagou",
+                "cobraram a taxa e eu fui buscar",
+                "vou pagar um pouco no pix e um pouco no dinheiro",
+                "espera um pouco",
+                "espera um pouquinho",
+                "vou pagar daqui a pouco",
+                "o pix deu problema",
+                "meu cartao deu problema",
+                "pago na porta",
+                "vou pagar na porta",
+                "vou pagar no cartao novo",
+            )) {
                 val p = abre().diz(pura)
                 assertEquals("$passo | $pura não deve sujar papel", "", p.s.pedido.observacao)
             }
@@ -278,7 +294,17 @@ class EntregueCuidado26ConversaTest {
     }
 
     @Test fun duvidasReaisSobreEntregaNoPassoDoEnderecoContinuamSemSujarObservacao() {
-        for (duvida in listOf("voces entregam no centro?", "qual a taxa?")) {
+        for (duvida in listOf(
+            "voces entregam no centro?",
+            "qual a taxa?",
+            "pode retirar aí?",
+            "dá pra retirar no local?",
+            "tem como retirar na loja?",
+            "dá pra tirar a taxa?",
+            "pode tirar o frete?",
+            "pode tirar uma dúvida?",
+            "pode ser sem entrega?",
+        )) {
             val p = naEntrega().diz("1", "1").diz(duvida)
             assertEquals("$duvida: fica em PEDIDO", OrderStep.PEDIDO, p.s.step)
             assertEquals("$duvida: mantém passo ENDERECO", Parte.ENDERECO, p.s.pedido.parte)

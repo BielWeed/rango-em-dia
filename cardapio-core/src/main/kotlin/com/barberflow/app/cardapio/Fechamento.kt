@@ -636,11 +636,11 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     /** Sem contar as de pagamento, quando fala de dinheiro: aí, "bem passado" e "não quero cebola" já são da cozinha. */
     fun todasConhecidas(escrito: String): Boolean {
         val nomes = doCardapio()
+        // "João: frango" e "rua das flores 120" não contam nada à cozinha.
+        val semOLugar = NOME_DA_LISTA.replace(escrito, " ").split(PONTUACAO).filterNot { ehFrase(it) && TelasDoFechamento.pareceEndereco(it) && !FALA_DE_SI.containsMatchIn(nomeSimples(it)) && !pedeComida(nomeSimples(it), loja) }.joinToString(" ")
         val dito = nomeSimples(escrito); val paga = falaSoDeDinheiro(escrito, dito); val soPaga = paga && !pedeComida(dito, loja)
-        // "João: frango" e "rua das flores 120" não contam nada à cozinha. Sem número junto de pagamento ("espera na porta"), ainda é recado.
-        val semOLugar = NOME_DA_LISTA.replace(escrito, " ").split(PONTUACAO).filterNot { !(paga && it.none(Char::isDigit)) && ehFrase(it) && TelasDoFechamento.pareceEndereco(it) && !FALA_DE_SI.containsMatchIn(nomeSimples(it)) && !pedeComida(nomeSimples(it), loja) }.joinToString(" ")
-        // "Já paguei, deixa na porta": as palavras são de pagamento, e o recado é de quem entrega.
-        if (paga && DEIXA_EM.containsMatchIn(dito)) return false
+        // "Já paguei, deixa na porta", "estou na porta", "manda pouco": as palavras são de pagamento/escolha, mas o recado é operacional/cozinha.
+        if (paga && (DEIXA_EM.containsMatchIn(dito) || MANDA_POUCO.containsMatchIn(dito) || NA_PORTA_OPERACIONAL.containsMatchIn(dito))) return false
         return palavras(semOQueNaoESaude(nomeSimples(SOU_FULANO.replace(semOLugar, " "))).let { if (paga) semOPagamento(it) else it }).all {
             it.length <= 1 || it in SO_ESCOLHA || it.all(Char::isDigit) || (paga && it in DE_PAGAR) || (!soPaga && (it in DA_TROCA || it in DE_QUEM_PEDE || it in nomes || citaComida(it, loja) || citaAlimento(it)))
         }
@@ -1341,18 +1341,26 @@ private fun perguntaNoEndereco(escrito: String): Boolean = escrito.none { it.isD
         ehPerguntaSemInterrogacao(it) || (terminaEmPergunta(escrito) && !daUmLugar(escrito))
 }
 
+/** Palavras que não são ingrediente nem restrição alimentar: bloqueiam falsos positivos em "sem X" e "tirar/retirar X". */
+private const val NAO_INGREDIENTE =
+    "mais|problemas?|pressa|querer|duvidas?|falta|troco|juros|taxa|taxas|frete|entrega|entregas|retirada|retiradas|pedido|pedidos|" +
+        "endereco|numero|chave|pix|cartao|cartoes|dinheiro|credito|debito|pagamento|valor|preco|desconto|promocao|cupom|" +
+        "campainha|interfone|portao|porteiro|portaria|elevador|placa|complemento|cep|asfalto|nome|sinal|nota|recibo|comprovante|" +
+        "ai|la|aqui|na|no|nas|nos|em|com|de|do|da|dos|das|pra|pro|para|hoje|agora|depois|antes|logo|ja|mesa|local|loja|casa|balcao|" +
+        "os|as|um|uma|uns|umas|todo|toda|muito|muita|meus?|minhas?|ess[ea]s?|est[ea]s?"
+
 /**
  * No passo do endereço, pergunta que pede para tirar/evitar ingrediente ou expressa restrição ("pode vir sem pimenta?",
  * "dá pra mandar sem cebola?", "pode tirar o alho?"): não pode cair no "não sei" e sumir. Perguntas sobre taxa, bairro,
- * entrega sem número ou cardápio ("tem alguma coisa sem molho?") ficam fora.
+ * retirada no local, dúvida ou cardápio ("tem alguma coisa sem molho?") ficam fora.
  */
 private val PEDE_SEM_OU_TIRAR = Regex(
     "\\b(?:podem?|poderiam?|da (?:pra|para)|tem como|conseguem?|teria como) " +
         "(?:(?:me |nos )?(?:vir|mandar|fazer|preparar|ser|colocar|botar|por|entregar|enviar|trazer|deixar) )?" +
-        "(?:sem (?:(?:o|a|os|as) )?(?!(?:mais|problemas?|pressa|querer|duvidas?|falta|troco|juros|taxa|frete|fome|numero|chave|pix|campainha|interfone|portao|porteiro|elevador|placa|complemento|cep|asfalto|nome)\\b)[a-z]{2,}" +
-        "|(?:(?:re)?tirar|nao (?:colocar|botar|por|mandar|usar)) (?:(?:o|a|os|as|um|uma|todo|toda|muito|muita) )?[a-z]{2,}" +
+        "(?:sem (?:(?:o|a|os|as) )?(?!(?:$NAO_INGREDIENTE)\\b)[a-z]{2,}" +
+        "|(?:(?:re)?tirar|nao (?:colocar|botar|por|mandar|usar)) (?:(?:o|a|os|as|um|uma|uns|umas|todo|toda|muito|muita|meus?|minhas?|ess[ea]s?|est[ea]s?) )?(?!(?:$NAO_INGREDIENTE)\\b)[a-z]{2,}" +
         "|(?:com )?pouc[oa] (?:sal|sodio|oleo|gordura|pimenta|tempero|alho|cebola|molho|acucar))" +
-        "|\\bsem (?:(?:o|a|os|as) )?(?!(?:mais|problemas?|pressa|querer|duvidas?|falta|troco|juros|taxa|frete|fome|numero|chave|pix|campainha|interfone|portao|porteiro|elevador|placa|complemento|cep|asfalto|nome)\\b)[a-z]{2,}(?: (?:e|ou) [a-z]{2,}){0,2} (?:pode|da|tem como)\\b",
+        "|\\bsem (?:(?:o|a|os|as) )?(?!(?:$NAO_INGREDIENTE)\\b)[a-z]{2,}(?: (?:e|ou) (?!(?:$NAO_INGREDIENTE)\\b)[a-z]{2,}){0,2} (?:pode|da|tem como)\\b",
 )
 
 fun perguntaDeRestricaoNoEndereco(escrito: String): Boolean {
@@ -1405,6 +1413,14 @@ private val ALGUEM_TEM = Regex(
         "maquininha|banco|app|aplicativo|internet|sinal|carro|moto|trabalho|servico|obra)s?\\b)\\w+ (?:\\w+ ){0,2}(?:tem|tinha|teve|(?:es)?ta(?:va)? com)\\b",
 )
 private val DEIXA_EM = Regex("\\bdeix(?:a|e|ar|em) (?:(?:la|ai) )?(?:n[ao]|com [oa]) (?!pix\\b|cartao|dinheiro|credito|debito|maquin|conta\\b)\\w+")
+/** "Pago em dinheiro, manda pouco": instrução de quantidade para a cozinha, diferente de "espera um pouco" ou "pago um pouco no pix". */
+private val MANDA_POUCO = Regex(
+    "\\b(?:mand(?:a|ar|e|em)|coloc(?:a|ar|ue|uem)|po(?:e|r|nha|nham)|bot(?:a|ar|e|em)|traz(?:er)?|trag(?:a|am)) (?:um )?pou(?:co|ca|cos|cas|quinh[oa]s?)\\b",
+)
+/** "Já paguei, estou na porta", "espera na porta": aviso operacional na porta, diferente de "pago na porta". */
+private val NA_PORTA_OPERACIONAL = Regex(
+    "\\b(?:estou|to|tou|esper(?:a|ando|e|em)|aguard(?:o|ando|a|e|em)|cheguei|fica|fico|chama|toca) (?:(?:la|ai|aqui) )?na porta\\b",
+)
 /** "Chegou sem o refri" é [queixa] do que já veio, e não um jeito de preparar o próximo. Com outro trecho que ninguém entende ("minha vó tem refluxo"), a frase é da cozinha. */
 fun soFalaDoQueVeio(escrito: String, loja: LojaNoTurno, queixa: (String) -> Boolean): Boolean {
     val doQueVeio = { trecho: String -> VEIO_SEM.containsMatchIn(nomeSimples(trecho)) || queixa(trecho) }
@@ -1465,8 +1481,8 @@ private val FALHOU = Regex("\\b(?:erro|errad[oa]|errei|invalid[oa]|recusad[oa]|n
 private val JA_MANDOU = Regex("\\bja (?:mandei|fiz|enviei|transferi|passei)\\b(?! (?:o|a|os|as|um|uma|meu|minha|tudo)\\b)")
 private fun falaSoDeDinheiro(escrito: String, dito: String): Boolean = FALA_DO_DINHEIRO.containsMatchIn(dito) || chaveQueFalhou(escrito) || falaDePagar(dito) || falaEmPagar(dito) || dizQuePagou(dito) || citaTroco(escrito) ||
     pedeAChavePix(escrito) || repartePagamento(escrito) || REPARTE_A_CONTA.containsMatchIn(dito)
-/** Expressões fixas de erro/cobrança de pagamento ("manda a chave de novo", "cobraram a taxa e eu fui buscar") que não são recado. */
-private val SEM_RECADO_NO_PAGAMENTO = Regex("\\b(?:de novo|fui buscar)\\b")
+/** Expressões fixas de pagamento ("manda a chave de novo", "cobraram a taxa e eu fui buscar", "vou pagar daqui a pouco") que não são recado. */
+private val SEM_RECADO_NO_PAGAMENTO = Regex("\\b(?:de novo|fui buscar|daqui a pouco)\\b")
 private fun semOPagamento(dito: String): String = listOf(FALA_DO_DINHEIRO, FALA_DE_PAGAR, REPARTE_A_CONTA, FALA_EM_PAGAR, VALOR_POR_EXTENSO, SEM_RECADO_NO_PAGAMENTO).fold(PARENTE.replace(dito, " ")) { resto, fala -> fala.replace(resto, " ") }
 private const val QUANTAS_PEDE = "(?:uma?|dois|duas|tres|quatro|cinco|\\d{1,2}|outr[oa])"
 private val UMAS_QUANTAS = Regex("\\b(?:dois|duas|tres|quatro|cinco|\\d{1,2})\\b")
@@ -1504,7 +1520,7 @@ private val SO_ESCOLHA = (
         "primeiro primeira segundo segunda terceiro terceira ultimo ultima cima baixo meio mesmo mesma outro outra mais menos so pode podem ser pra para pro por favor pf pfv mim eu me e ou que q numero opcao item " +
         "entao ta to bom boa bem tudo td certo certa beleza blz oi oie ola opa dia tarde noite nada sei qual igual vez seguir segue continuar proximo proxima voltar volta sair menu pronto fechar fecha confirma confirmar " +
         "confirmo mandar manda enviar envia pedido meu minha finalizar finaliza obrigado obrigada valeu vlw ja agora calma espera perai pera moca moco viu ne gente amigo amiga p m g gg pequeno pequena medio media grande " +
-        "minuto minutinho sempre ontem hoje kkk kkkk rs rsrs"
+        "minuto minutinho pouco pouquinho sempre ontem hoje kkk kkkk rs rsrs"
     ).split(' ').map { if (it.endsWith("oes")) it.dropLast(3) + "ao" else it.removeSuffix("s") }.toSet()
 private val SO_RESPOSTA = setOf(
     "oi", "ola", "opa", "bom", "boa", "dia", "tarde", "noite", "ok", "okay", "obrigado", "obrigada", "obg", "brigado", "brigada", "valeu", "vlw", "blz",
