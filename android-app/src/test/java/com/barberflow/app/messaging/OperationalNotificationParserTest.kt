@@ -791,6 +791,34 @@ class OperationalNotificationParserTest {
         }
     }
 
+    /** Quem começa o recado com 🚫 escreveu texto: antes a alergia sumia como mensagem apagada. */
+    @Test fun `client text starting with the forbidden sign is TEXT while deleted markers and own messages stay DELETED`() {
+        val typed = listOf("🚫 sem camarão, tenho alergia", "🚫\uFE0F sem camarão", "🚫camarão", "🚫 Não posso comer amendoim.", "🚫 1")
+        typed.forEachIndexed { idx, text ->
+            val event = requireBatch(notification(listOf(message(text, 6200L + idx)))).events.single()
+            assertFalse("Recado '$text' não pode virar mídia", event.media)
+            assertEquals("Recado '$text' deve ser TEXT", MediaKind.TEXT, event.mediaKind)
+            assertEquals(text, event.body)
+        }
+
+        val deleted = listOf(
+            "🚫", "🚫 ", "🚫 Mensagem apagada", "🚫 Esta mensagem foi apagada.", "🚫 Esta mensagem foi apagada pelo admin Bia", "🚫 Você apagou esta mensagem",
+            "🚫 This message was deleted by admin Bia", "🚫 Se eliminó este mensaje", "🚫 Eliminaste este mensaje", "🚫 Esta mensagem foi eliminada pelo admin Bia",
+        )
+        deleted.forEachIndexed { idx, text ->
+            val event = requireBatch(notification(listOf(message(text, 6300L + idx)))).events.single()
+            assertTrue("'$text' deve continuar sendo mídia", event.media)
+            assertEquals("'$text' deve continuar DELETED", MediaKind.DELETED, event.mediaKind)
+        }
+
+        val own = requireBatch(notification(listOf(message("🚫 sem camarão hoje", 6400L, self)))).events.single()
+        assertTrue(own.own)
+        assertEquals("mensagem da casa fica como estava", MediaKind.DELETED, own.mediaKind)
+
+        val photo = message("🚫 sem camarão", 6500L).setData("image/jpeg", Uri.parse("content://com.whatsapp.w4b/media/300"))
+        assertEquals("legenda de foto é legenda", MediaKind.IMAGE_WITH_CAPTION, requireBatch(notification(listOf(photo))).events.single().mediaKind)
+    }
+
     @Test fun `blank or invisible-space client message is skipped without dropping siblings while blank own fails closed`() {
         // Mensagem só com espaço invisível do cliente sozinha devolve null (lote vazio).
         assertNull(parse(notification(listOf(message("\u3000", 1000, peer)))))

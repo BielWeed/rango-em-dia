@@ -109,6 +109,9 @@ object OperationalNotificationParser {
         "apagou esta mensagem",
     )
 
+    // O WhatsApp varia a frase ("apagada pelo admin Bia"), então basta falar de apagar.
+    private val SPEAKS_OF_DELETING = Regex("""\b(?:apagad\w*|deleted|eliminad\w*|eliminaste)\b""")
+
     private val NON_TEXT_EXACT_BODIES = DELETED_EXACT_BODIES + setOf(
         "gif",
         "\uD83D\uDC7E gif", // 👾 GIF
@@ -255,11 +258,18 @@ object OperationalNotificationParser {
         return rest.isNotEmpty() && TYPED_LOCATION_ADDRESS.containsMatchIn(rest)
     }
 
+    /** "🚫 sem camarão, tenho alergia" é do cliente. Só é mensagem apagada o 🚫 sozinho ou seguido de uma frase que fala de apagar. */
+    private fun isTypedForbiddenSign(trimmed: String): Boolean {
+        if (!trimmed.startsWith(PREFIX_DELETED)) return false
+        val rest = trimNonText(trimmed.removePrefix(PREFIX_DELETED)).replace("\uFE0F", "").trimEnd('.').lowercase(Locale.ROOT)
+        return rest.isNotEmpty() && rest !in DELETED_EXACT_BODIES && !SPEAKS_OF_DELETING.containsMatchIn(rest)
+    }
+
     private fun isNonTextBody(body: String, own: Boolean): Boolean {
         val trimmed = trimNonText(body)
         if (trimmed.isEmpty()) return false
         // Nunca mexer na mensagem da própria casa (own), para preservar a detecção de eco do robô.
-        if (!own && isTypedLocationAddress(trimmed)) return false
+        if (!own && (isTypedLocationAddress(trimmed) || isTypedForbiddenSign(trimmed))) return false
         if (NON_TEXT_PREFIXES.any { trimmed.startsWith(it) }) return true
         val normalized = trimmed.replace("\uFE0F", "").trimEnd('.').lowercase(Locale.ROOT)
         return normalized in NON_TEXT_EXACT_BODIES || isReactionBody(normalized)
@@ -269,7 +279,7 @@ object OperationalNotificationParser {
         if (!media) return MediaKind.TEXT
         val trimmed = trimNonText(body)
         val normalizedExact = trimmed.replace("\uFE0F", "").trimEnd('.').lowercase(Locale.ROOT)
-        if (trimmed.startsWith(PREFIX_DELETED) || normalizedExact in DELETED_EXACT_BODIES) {
+        if ((trimmed.startsWith(PREFIX_DELETED) && (own || !isTypedForbiddenSign(trimmed))) || normalizedExact in DELETED_EXACT_BODIES) {
             return MediaKind.DELETED
         }
         if (!hasMediaData && isReactionBody(normalizedExact)) {
