@@ -100,7 +100,12 @@ class P74ConversaReveillonTest {
         }
 
         fun ateObservacao(): Papo {
-            diz("oi", "1", "1", "1", "1", "Rua das Flores, 120, portão azul", "1", "1", "2")
+            diz("oi", "1", "1")
+            var passos = 0
+            while (s.pedido.parte != Parte.ENDERECO) { assertTrue(fala, passos++ < 8); diz("1") }
+            diz("Rua das Flores, 120, portão azul")
+            while (s.pedido.parte != Parte.RESUMO) { assertTrue(fala, passos++ < 14); diz("1") }
+            diz("2")
             assertEquals(Parte.OBSERVACAO, s.pedido.parte)
             return this
         }

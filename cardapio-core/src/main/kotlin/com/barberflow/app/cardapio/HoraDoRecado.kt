@@ -103,10 +103,10 @@ private fun ehFesta(t: List<String>, i: Int): Boolean =
 private fun ehOQueVem(t: List<String>, i: Int) = (t.getOrNull(i + 1) == "que" && t.getOrNull(i + 2) == "vem") || t.getOrNull(i - 1).orEmpty().startsWith("proxim")
 internal fun ehFimDeSemana(t: List<String>, i: Int) = t[i] == "semana" && t.getOrNull(i - 1) in setOf("de", "da") && t.getOrNull(i - 2) in setOf("fim", "final")
 
-private val ANTES_DA_DATA = setOf("em", "para", "pra", "pro", "ate", "dia")
+private val ANTES_DA_DATA = setOf("em", "para", "pra", "pro", "ate")
 /** O que vem depois de uma data: a hora, a parte do dia, a gentileza. Outra palavra faz de "1/2" ou "2/3" uma quantidade. */
 private val DEPOIS_DA_DATA = setOf("as", "ate", "cedo", "meio", "depois", "antes", "por", "pf", "pfv", "pfvr", "ok", "ta", "viu", "obrigado", "obrigada")
-private val PARTE_DO_DIA = setOf("manha", "tarde", "noite")
+private val PARTE_DO_DIA = setOf("manha", "tarde", "noite", "almoco", "jantar", "janta")
 
 /** "28/12", "28/12/26", "01/01", "em 4/1". "1/2 frango", "talher para 2/3 pessoas", "em 1/2 hora" e "apto 01/02" não são data. */
 private fun ehData(t: List<String>, i: Int): Boolean {
@@ -117,8 +117,10 @@ private fun ehData(t: List<String>, i: Int): Boolean {
     if (antes in LUGAR_COM_BARRA) return false
     if (n.size == 3 || n[0] > 4 || n[1] > 4) return true
     if (partes[0].length == 2 && partes[0][0] == '0' && partes[1].length == 2 && partes[1][0] == '0') return true
+    // "Dia 4/1 no almoço" é data com qualquer palavra depois. Em "bom dia 1/2 calabresa" o dia é do cumprimento.
+    if (antes == "dia" && t.getOrNull(i - 2) != "bom") return true
     val depois = t.getOrNull(i + 1)
-    return antes in ANTES_DA_DATA && (depois == null || depois in DEPOIS_DA_DATA || (depois in setOf("de", "a") && t.getOrNull(i + 2) in PARTE_DO_DIA))
+    return antes in ANTES_DA_DATA && (depois == null || depois in DEPOIS_DA_DATA || (depois in setOf("de", "a", "no", "na") && t.getOrNull(i + 2) in PARTE_DO_DIA))
 }
 
 /** Datas reconhecidas por [ehData] no texto: mesma regra usada aqui e em `Duvidas.kt`. */
