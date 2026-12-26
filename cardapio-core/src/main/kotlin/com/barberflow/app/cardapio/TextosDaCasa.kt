@@ -34,7 +34,7 @@ object TextosDaCasa {
     private val OPCOES_DE_APAGAR = listOf("Sim, apagar", "Não")
     val APAGAR = "*Apagar seus dados?*\n\nVamos apagar seu nome, telefone e endereço do cadastro desta conversa. Os pedidos ficam no histórico da casa sem o seu nome.\n\n" +
         OPCOES_DE_APAGAR.mapIndexed { i, o -> Estilo.opcao(i + 1, o) }.joinToString("\n") + "\n\n" + Estilo.menuPrincipal()
-    private val DO_MENU = listOf("Fazer pedido" to Estilo.CARDAPIO, "Repetir o último" to Estilo.DE_NOVO, "Meu pedido" to Estilo.PEDIDO, "Falar com a casa" to Estilo.CONVERSA, "Apagar meus dados" to null)
+    private val DO_MENU = listOf("Fazer pedido" to Estilo.CARDAPIO, "Repetir o último" to Estilo.DE_NOVO, "Meu pedido" to Estilo.PEDIDO, "Falar com a casa" to Estilo.CONVERSA, "Apagar meus dados" to Estilo.PRIVACIDADE)
     private val MENU = DO_MENU.mapIndexed { i, (texto, emoji) -> Estilo.opcao(i + 1, texto, emoji) }.joinToString("\n")
     private val MENU_SEM_ENFEITE = Estilo.semEnfeite(MENU)
 

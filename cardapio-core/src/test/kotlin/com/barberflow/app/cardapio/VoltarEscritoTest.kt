@@ -15,14 +15,14 @@ class VoltarEscritoTest {
         // Quantas unidades (1 item sem contagem de peças)
         val um = Conversa(esfirras()).comeca().escolhe("Carne")
         assertEquals(Tela.QUANTAS, um.m.tela)
-        assertEquals("*Carne: quantas unidades?*\n\nMande um número de 1 a $QUANTIDADE_MAXIMA, ou *voltar*.\n\n*0*  Menu principal", um.texto)
+        assertEquals("🥟 *Carne: quantas unidades?*\n\nMande um número de 1 a $QUANTIDADE_MAXIMA, ou *voltar*.\n\n*0*  Menu principal", um.texto)
 
         // Quantas vezes (1 item cujo nome já conta peças)
         val sushi = esfirras().item("carne") { it.copy(nome = "Sushi, 4 unidades", precoCents = 1_800) }
         val porcao = Conversa(sushi).comeca().escolhe("Sushi")
         assertEquals(Tela.QUANTAS, porcao.m.tela)
         assertEquals(
-            "*Sushi, 4 unidades: quantas vezes?*\n\nCada vez é: *Sushi, 4 unidades*, R$ 18,00.\nMande um número de 1 a $QUANTIDADE_MAXIMA, ou *voltar*.\n\n*0*  Menu principal",
+            "🥟 *Sushi, 4 unidades: quantas vezes?*\n\nCada vez é: *Sushi, 4 unidades*, R$ 18,00.\nMande um número de 1 a $QUANTIDADE_MAXIMA, ou *voltar*.\n\n*0*  Menu principal",
             porcao.texto,
         )
 
@@ -34,7 +34,7 @@ class VoltarEscritoTest {
         // Quantas de cada (2+ itens)
         val varios = Conversa(esfirras()).comeca().escolhe("Carne", "Queijo")
         assertEquals(Tela.QUANTAS, varios.m.tela)
-        assertEquals("*Quantas de cada, nesta ordem?*\n\nCarne, Queijo\n\nExemplo: 3 2. Ou mande *voltar*.\n\n*0*  Menu principal", varios.texto)
+        assertEquals("🥟 *Quantas de cada, nesta ordem?*\n\nCarne, Queijo\n\nExemplo: 3 2. Ou mande *voltar*.\n\n*0*  Menu principal", varios.texto)
 
         // Troco
         val troco = marmitaPronta().faz("Fechar", "Retirar", "Dinheiro, com")

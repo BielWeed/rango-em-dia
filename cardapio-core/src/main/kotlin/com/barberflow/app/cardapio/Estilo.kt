@@ -5,7 +5,7 @@ package com.barberflow.app.cardapio
  * emoji e linha vazia: quem lê o texto da tela (o nome da opção, o preço, a pergunta) nunca esbarra neles.
  *
  * Pouco enfeite: um emoji no título e nas linhas que ajudam a achar. Só os que o Android 8 mostra (Emoji 5.0), sem cor de pele nem bandeira.
- * Mensagem séria (192, alergia, cancelamento, casa chamada, "não entendi") sai sem nenhum: veja [naSaida].
+ * Mensagem séria (192, alergia, cancelamento, casa chamada, recado ou alergia) sai sem nenhum: veja [naSaida].
  */
 object Estilo {
     const val OLA = "👋"
@@ -31,16 +31,30 @@ object Estilo {
 
     /** A primeira palavra do nome da categoria, no singular e sem acento. O cadastro não guarda o tipo do produto: na dúvida, sem emoji, porque errado é pior que nenhum. */
     private val PRATO = listOf(
-        "🍱" to "marmita marmitex quentinha", "🍕" to "pizza", "🍔" to "hamburguer burger burguer", "🌭" to "hot cachorro", "🍝" to "macarrao massa espaguete",
-        "🍣" to "sushi temaki", "🍖" to "churrasco", "🍟" to "batata", "🥗" to "salada", "🍲" to "sopa caldo", "🥤" to "bebida refrigerante refri suco",
-        "🍺" to "cerveja chope", "🍷" to "vinho", "☕" to "cafe", "🍧" to "acai doce sobremesa", "🍦" to "sorvete", "🍰" to "bolo torta",
+        "🍱" to "marmita marmitex quentinha prato refeicao refeicoes executivo comercial almoco janta jantar pf",
+        "🍕" to "pizza",
+        "🍔" to "hamburguer burger burguer lanche sanduiche artesanal smash",
+        "🌭" to "hot cachorro",
+        "🥟" to "pastel pasteis esfirra esfiha salgado salgadinho coxinha empada kibe quibe",
+        "🍝" to "macarrao massa espaguete lasanha nhoque panqueca",
+        "🍣" to "sushi temaki japonesa japones japa sashimi combinado poke yakisoba",
+        "🍖" to "churrasco espetinho espeto carne picanha costela assado grelhado",
+        "🍟" to "batata porcao porcoes petisco fritas acompanhamento",
+        "🥗" to "salada fit saudavel leve bowl",
+        "🍲" to "sopa caldo canja feijoada",
+        "🥤" to "bebida refrigerante refri suco agua vitamina cha",
+        "🍺" to "cerveja chope chopp",
+        "🍷" to "vinho drink drinque coquetel",
+        "☕" to "cafe cafeteria cappuccino",
+        "🍨" to "acai sorvete picole gelado milkshake",
+        "🍰" to "sobremesa doce bolo torta pudim brownie brigadeiro docinho confeitaria mousse",
     ).flatMap { (emoji, nomes) -> nomes.split(' ').map { it to emoji } }.toMap()
 
     private val DA_CASA = setOf(OLA, PRAZER, PRIVACIDADE, CARDAPIO, CARRINHO, CONFIRA, CERTO, MAIS_UM, ESCREVER, DE_NOVO, PEDIDO, CONVERSA, LUGAR, ONDE, PAGAR, DINHEIRO, HORA, ENTREGA)
     /** Todos os que o robô usa. Outro emoji no texto é do nome que a casa cadastrou, ou do que o cliente escreveu. */
     val EMOJIS: Set<String> = DA_CASA + PRATO.values
 
-    /** "Pizzas", "Mini pizzas", "Pizzas doces": 🍕. "Pizzas e bebidas", "Combo pizza", "Lanches": nenhum. */
+    /** "Pizzas", "Mini pizzas", "Pizzas doces": 🍕. "Pizzas e bebidas", "Combo pizza", "Combos": nenhum. */
     fun daCategoria(nome: String, cardapio: String? = null): String? {
         val palavras = semHifen(nomeSimples(nome)).split(NAO_E_LETRA_NEM_NUMERO).filter { it.isNotEmpty() }
         val nomes = palavras.dropWhile { it in ANTES_DO_PRATO }
@@ -49,11 +63,11 @@ object Estilo {
         if (primeira.removeSuffix("s") == "doce" && cardapio != null) prato(cardapio)?.let { return it }
         val emoji = prato(primeira) ?: return null
         val juntaOutro = nomes.any { it == "e" } || JUNTA.containsMatchIn(nome)
-        return emoji.takeIf { !juntaOutro || nomes.drop(1).filter { it != "e" }.all { prato(it) == emoji } }
+        return emoji.takeIf { !juntaOutro || nomes.drop(1).filter { it != "e" && it !in ANTES_DO_PRATO }.all { prato(it) == emoji } }
     }
 
     private fun prato(nome: String): String? = nomeSimples(nome).substringBefore(' ').let { p -> PRATO[p] ?: PRATO[p.removeSuffix("s")] ?: PRATO[p.removeSuffix("es")] }
-    private val ANTES_DO_PRATO = setOf("mini", "nossa", "nossas", "nosso", "nossos", "as", "os", "super")
+    private val ANTES_DO_PRATO = setOf("mini", "nossa", "nossas", "nosso", "nossos", "as", "os", "super", "comida")
     private val NAO_E_LETRA_NEM_NUMERO = Regex("[^a-z0-9]+")
     private val JUNTA = Regex("[,/&+]")
 
@@ -95,7 +109,7 @@ object Estilo {
     fun ehSeria(texto: String): Boolean = SERIA.containsMatchIn(texto)
     private val SERIA = Regex(
         "192 \\(SAMU\\)|sobre alergia ou restrição|A alergia não coube|recado ou alergia, mande|Se for alergia, mande|Apagar seus dados|Apagamos seu nome" +
-            "|Não entendi|Não consegui entender|Essa eu não sei responder|[Aa]visei a casa|(?:preciso de|é) uma pessoa da casa|já foi avisada" +
+            "|[Aa]visei a casa|(?:preciso de|é) uma pessoa da casa|já foi avisada" +
             "|foi cancelado|cancelei|esvaziei o pedido|casa devolver o valor|Passou da hora prevista" +
             // A frase guardada no recado: pode ser uma doença que o robô não conhece.
             "|Se for alergia ou precisar de resposta|Se era um recado, ele já vai|Não anotei esse recado\\. Mande|Para cancelar o pedido, mande",

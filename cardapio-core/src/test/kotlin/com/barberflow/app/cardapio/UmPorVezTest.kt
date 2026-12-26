@@ -163,7 +163,7 @@ class UmPorVezTest {
         val c = juntos(hamburguer()).escolhe("X-salada").escolhe("Colocar adicionais").diz("1 3"); assertEquals(Tela.COMO_QUER, c.m.tela)
         c.escolhe("Tirar ingrediente"); assertTrue(c.texto, c.texto.contains("Pode mandar mais de um, com espaço. Exemplo: 1 2"))
         c.diz("1 2").diz("1"); assertEquals("Com bacon e ovo a mais. SEM tomate, SEM cebola.", detalheDaLinha(c.carrinho.single()))
-        val e = juntos(esfirras()); assertTrue(e.texto, e.texto.startsWith("*Esfirras: escolha uma ou mais*")); assertTrue(e.texto, e.texto.contains("Exemplo: 1 3"))
+        val e = juntos(esfirras()); assertTrue(e.texto, e.texto.startsWith("🥟 *Esfirras: escolha uma ou mais*")); assertTrue(e.texto, e.texto.contains("Exemplo: 1 3"))
     }
 
     /** Achado da revisão: quem tirava o tomate pelo carrinho recebia a cebola de volta. */

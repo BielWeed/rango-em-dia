@@ -65,7 +65,7 @@ class RobotSimulatorTest {
     @Test fun clienteConhecidoERepetir() {
         val p = papo().diz("oi", "Ana", "Marmita", "M,", "Frango", "1 2 4", "Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Pix", "Confirmar")
         p.respostas = 0
-        assertEquals("👋 Olá, *Ana*!\n\n*1*  🍽️ Fazer pedido\n*2*  🔁 Repetir o último\n*3*  📦 Meu pedido\n*4*  💬 Falar com a casa\n*5*  Apagar meus dados", p.diz("boa noite").fala)
+        assertEquals("👋 Olá, *Ana*!\n\n*1*  🍽️ Fazer pedido\n*2*  🔁 Repetir o último\n*3*  📦 Meu pedido\n*4*  💬 Falar com a casa\n*5*  🔒 Apagar meus dados", p.diz("boa noite").fala)
         p.diz("Fazer pedido"); assertTrue(p.fala, p.fala.startsWith("Você já tem o pedido #1 em andamento. Este será outro pedido, separado. Para acrescentar algo no #1, mande *falar com a casa*.\n\n🍽️ *O que vai ser hoje?*"))
         p.diz("Marmita", "G,", "1 2", "1", "Fechar")
         assertTrue(p.fala, p.fala.startsWith("🔁 *Igual à última vez?*\n\n📍 Entregar: Rua das Flores, 120, Centro · R$ 5,00\n💳 Pagar: Pix\n"))

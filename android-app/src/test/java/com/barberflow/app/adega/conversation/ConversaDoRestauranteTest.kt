@@ -270,7 +270,7 @@ class ConversaDoRestauranteTest {
     @Test fun nomeComNadaAVendaNaoPerguntaDeNovo() {
         val vazio = SampleRestaurante.cardapio("marmita").let { c -> c.copy(itens = c.itens.map { it.copy(ativo = false) }) }
         val p = Papo("12:00", vazio, AdegaTestFixture.newCustomer()).diz("oi", "Ana Paula")
-        assertEquals("Prazer, *Ana Paula*! 😊\nNão temos nada à venda agora.\n\n*1*  🍽️ Fazer pedido\n*2*  🔁 Repetir o último\n*3*  📦 Meu pedido\n*4*  💬 Falar com a casa\n*5*  Apagar meus dados", p.fala)
+        assertEquals("Prazer, *Ana Paula*! 😊\nNão temos nada à venda agora.\n\n*1*  🍽️ Fazer pedido\n*2*  🔁 Repetir o último\n*3*  📦 Meu pedido\n*4*  💬 Falar com a casa\n*5*  🔒 Apagar meus dados", p.fala)
         assertEquals(OrderStep.MAIN_MENU, p.s.step); assertEquals(listOf(OrderEffect.ConfirmName("Ana Paula")), p.d.effects)
     }
 

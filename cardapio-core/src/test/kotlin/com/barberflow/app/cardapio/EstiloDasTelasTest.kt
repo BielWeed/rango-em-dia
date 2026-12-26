@@ -31,18 +31,20 @@ class EstiloDasTelasTest {
         confere("emoji que o Android 8 não mostra", Estilo.EMOJIS.filter { e -> ate2017.none { e.codePointAt(0) in it } })
     }
 
-    /** O texto da mensagem séria não muda: sem emoji antes, sem emoji depois. */
+    /** O texto da mensagem séria não muda: sem emoji antes, sem emoji depois. Aviso leve de "não entendi" mantém os emojis da tela embaixo. */
     @Test fun mensagemSeriaSaiSemEmoji() {
         val t = TextosDaCasa; val tela = telas.getValue("casa marmita CARRINHO 1").texto; assertTrue(tela, Regex(emoji).containsMatchIn(tela))
         val serias = listOf(
-            t.PASSOU_MAL, t.ALERGIA, t.PESSOA, t.DESISTI, t.SO_PESSOA, t.PESSOA_ANOTA, t.MIDIA, t.RECADO_OU_ALERGIA, t.SE_FOR_ALERGIA, t.NAO_PARECE_ENDERECO, t.NAO_SEI, t.NAO_SEI_ENDERECO, t.NOME_RUIM,
+            t.PASSOU_MAL, t.ALERGIA, t.PESSOA, t.DESISTI, t.SO_PESSOA, t.PESSOA_ANOTA, t.MIDIA, t.RECADO_OU_ALERGIA, t.SE_FOR_ALERGIA, t.NAO_PARECE_ENDERECO,
             t.APAGAR, t.PIX_A_DEVOLVER, t.CASA_CONFERE_O_PIX, t.cancelado(5), t.esvaziei(null), t.esvaziei(5), t.recado(5), t.recado(null), t.avisei(5), t.pediuParaCancelar(5), t.entregueNaoChegou(5),
-            t.atrasado("📦 *Pedido #5*\nEm preparo.\nPassou da hora prevista."), t.imagemDoCancelado(5), t.comprovante(5), t.avisouDoPix(5, false), t.vaiComoRecado("tenho crohn"), t.ERA_RECADO, t.RECADO_CHEIO, t.PARA_CANCELAR, Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""), TelasDoFechamento.TROCO_RUIM,
+            t.atrasado("📦 *Pedido #5*\nEm preparo.\nPassou da hora prevista."), t.imagemDoCancelado(5), t.comprovante(5), t.avisouDoPix(5, false), t.vaiComoRecado("tenho crohn"), t.ERA_RECADO, t.RECADO_CHEIO, t.PARA_CANCELAR,
         )
+        val leves = listOf(Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""), TelasDoFechamento.TROCO_RUIM, t.NOME_RUIM, t.NAO_SEI, t.NAO_SEI_ENDERECO)
         confere("séria com emoji, sozinha", serias.map { Estilo.naSaida(it) }.filter { Regex(emoji).containsMatchIn(it) })
         confere("séria com emoji na tela de baixo", serias.map { Estilo.naSaida("$it\n\n$tela") }.filter { Regex(emoji).containsMatchIn(it) })
         confere("o texto sério mudou", serias.filter { "📦" !in it && Estilo.naSaida(it) != it })
-        confere("a tela de sempre perdeu o emoji", telas.values.map { it.texto }.filter { !it.contains("Não entendi") && !it.startsWith("*Apagar") && Estilo.naSaida(it) != it })
+        confere("aviso leve raspou o emoji da tela de baixo", leves.filter { Estilo.ehSeria(it) || Estilo.naSaida("$it\n\n$tela") != "$it\n\n$tela" })
+        confere("a tela de sempre perdeu o emoji", telas.values.map { it.texto }.filter { !it.contains("recado ou alergia") && !it.startsWith("*Apagar") && Estilo.naSaida(it) != it })
         assertTrue("a pergunta da alergia no pé da tela não é séria", !Estilo.ehSeria("Contém glúten. Tem alergia? Fale com a casa antes de pedir."))
     }
 
@@ -108,13 +110,26 @@ class EstiloDasTelasTest {
     /** O tipo do produto não é gravado: o emoji sai do nome da categoria, e na dúvida não sai. */
     @Test fun emojiDaCategoria() {
         val certos = mapOf(
-            "Marmitas" to "🍱", "Marmitex" to "🍱", "Pizzas" to "🍕", "Mini pizzas" to "🍕", "Pizzas doces" to "🍕", "Hambúrgueres" to "🍔", "Burgers" to "🍔", "Bebidas" to "🥤", "Refrigerantes" to "🥤", "Sucos" to "🥤",
-            "Cervejas" to "🍺", "Açaí" to "🍧", "Doces" to "🍧", "Sobremesas" to "🍧", "Sorvetes" to "🍦", "Bolos" to "🍰", "Tortas" to "🍰", "Hot dog" to "🌭", "Cachorro-quente" to "🌭", "Macarrão" to "🍝", "Sushi" to "🍣", "Saladas" to "🥗",
-            "Pizzas e bebidas" to null, "Marmitas, pizzas" to null, "Doces e bolos" to null, "Pizzas/Esfirras" to null, "Lanches" to null, "Combos" to null, "Combo pizza" to null, "Pastéis" to null, "Esfirras" to null, "Porções" to null, "Salgados" to null,
-            "Outro" to null, "" to null, "Promoção da pizza" to null, "Pizzaria" to null, "Bebida e refrigerante" to "🥤",
+            // As 9 categorias do print real do WhatsApp
+            "Sushi e comida japonesa" to "🍣", "Marmitas e pratos" to "🍱", "Hambúrgueres e lanches" to "🍔", "Pastéis, esfirras e salgados" to "🥟",
+            "Churrasco e espetinhos" to "🍖", "Açaí e sorvetes" to "🍨", "Doces e bolos" to "🍰", "Pizzas" to "🍕", "Bebidas" to "🥤",
+            // Os 15+ modelos de Modelos.kt e suas variações
+            "Marmita" to "🍱", "Marmitas" to "🍱", "Marmitex" to "🍱", "Prato pronto" to "🍱", "Pratos" to "🍱", "Refeições" to "🍱",
+            "Macarrão" to "🍝", "Lasanha" to "🍝", "Espetinho e churrasco" to "🍖", "Churrasco" to "🍖", "Espetinhos" to "🍖", "Carne por peso" to "🍖",
+            "Sushi" to "🍣", "Comida japonesa" to "🍣", "Combinados" to "🍣", "Temakis" to "🍣", "Pizza" to "🍕", "Mini pizzas" to "🍕", "Pizzas doces" to "🍕",
+            "Hambúrguer e lanche" to "🍔", "Hambúrgueres" to "🍔", "Burgers" to "🍔", "Lanches" to "🍔",
+            "Pastel" to "🥟", "Pastéis" to "🥟", "Esfirra" to "🥟", "Esfirras" to "🥟", "Salgados" to "🥟",
+            "Cachorro-quente" to "🌭", "Hot dog" to "🌭", "Açaí" to "🍨", "Sorvete" to "🍨", "Sorvetes" to "🍨",
+            "Doces" to "🍰", "Sobremesas" to "🍰", "Bolos" to "🍰", "Tortas" to "🍰",
+            "Refrigerantes" to "🥤", "Sucos" to "🥤", "Bebida e refrigerante" to "🥤",
+            "Cervejas" to "🍺", "Vinhos" to "🍷", "Cafés" to "☕", "Batatas" to "🍟", "Porções" to "🍟", "Saladas" to "🥗", "Sopas" to "🍲",
+            // Misturas de grupos diferentes e nomes genéricos continuam sem emoji
+            "Pizzas e bebidas" to null, "Marmitas, pizzas" to null, "Pizzas/Esfirras" to null, "Doces e bebidas" to null,
+            "Combos" to null, "Combo pizza" to null, "Outro" to null, "" to null, "Comida" to null, "Promoção da pizza" to null, "Pizzaria" to null,
         )
         confere("emoji da categoria", certos.mapNotNull { (nome, e) -> Estilo.daCategoria(nome).let { if (it == e) null else "$nome: esperado $e, saiu $it" } })
-        assertEquals("doces no cardápio de pizzas", "🍕", Estilo.daCategoria("Doces", "Pizzas")); assertEquals("🍧", Estilo.daCategoria("Doces", "Sobremesas"))
+        confere("modelo sem emoji", MODELOS.filter { it.id != "outro" && Estilo.daCategoria(it.nome) == null }.map { it.nome })
+        assertEquals("doces no cardápio de pizzas", "🍕", Estilo.daCategoria("Doces", "Pizzas")); assertEquals("🍰", Estilo.daCategoria("Doces", "Sobremesas"))
     }
 
     // ---- A linha copiada de volta

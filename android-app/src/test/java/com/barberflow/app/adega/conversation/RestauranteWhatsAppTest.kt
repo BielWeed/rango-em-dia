@@ -3466,7 +3466,7 @@ class RestauranteWhatsAppTest : RestauranteWhatsAppHarness() {
         assertEquals(SendResult.Sent, say("1")); assertEquals(Parte.RESUMO, pedido().parte)
     }
 
-    private val menuDoLucas = "*1*  🍽️ Fazer pedido\n*2*  🔁 Repetir o último\n*3*  📦 Meu pedido\n*4*  💬 Falar com a casa\n*5*  Apagar meus dados"
+    private val menuDoLucas = "*1*  🍽️ Fazer pedido\n*2*  🔁 Repetir o último\n*3*  📦 Meu pedido\n*4*  💬 Falar com a casa\n*5*  🔒 Apagar meus dados"
     /** O menu embaixo de um cancelamento ou de um Pix a devolver: o mesmo, sem emoji. */
     private val menuSerio = Estilo.semEmoji(menuDoLucas)
     private val aindaNada = "Ainda não anotei nada. Escolha pelo número daqui:"
