@@ -943,6 +943,7 @@ private fun soQuantidadeEItem(dito: String, cardapio: CardapioDaCasa): Boolean {
 }
 private val QUER_FECHAR = Regex(
     "((sim|ok|entao|isso)[,.!]? )?(pode (mandar|fechar|enviar|confirmar|finalizar)|isso mesmo|isso ai|tudo certo|(ta|esta) tudo certo|perfeito|fechado|fechou|correto" +
+        "|ok|certinho|(ta|esta) certo|pode fazer|manda ver|bora|e isso|show" +
         "|(confirma|finaliza|finalizar|manda)( ai)?)( (sim|por favor|pf))?",
 )
 
