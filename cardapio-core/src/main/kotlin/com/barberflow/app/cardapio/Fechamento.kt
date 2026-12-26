@@ -463,7 +463,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         // Idade e "10 vezes mesmo?" vêm sempre como refeitas, para ninguém responder sem ler. Quem copiou a linha leu.
         val (tokens, fala) = telaDeAgora(p, valeRefeita = true) ?: return null
         // "2 bebidas" com Bebidas no 2: na montagem, toda linha com nome do cardápio (item, opção, categoria, cardápio, etapa) pode ser quantidade.
-        return numeroDaCopia(escrito, fala.opcoes.map { it.texto }) { p.parte == Parte.MONTANDO && ':' in tokens[it] }
+        val escritas by lazy(LazyThreadSafetyMode.NONE) { linhasEscritas(fala) }
+        return numeroDaCopia(escrito, fala.opcoes.map { it.texto }) { i -> if (p.parte == Parte.MONTANDO && ':' in tokens[i]) escritas[i + 1].orEmpty() else null }
     }
 
     /** O que ele tem na frente. `null`: a casa mudou, e a lista de agora não é a que ele leu. */

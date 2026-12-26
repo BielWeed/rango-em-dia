@@ -118,6 +118,25 @@ class ConversaDoRestauranteTest {
         )
     }
 
+    /** O carinho no fim da frase não é o enfeite da linha: "2 coca 😊" entrava como uma Coca, calado. */
+    @Test fun duasCocasComEmojiNaoViramUma() {
+        val principal = SampleRestaurante.cardapio("marmita").cardapios.first { it.tipo == TipoCardapio.PRINCIPAL }
+        val comPreco = CardapioDaCasa(listOf(principal), listOf(Categoria("beb", principal.id, "Bebidas")), listOf("Água", "Coca", "Filé").mapIndexed { i, n -> Item("i$i", "beb", n, precoCents = 500, ordem = i) })
+        // Categoria de um item só: a escolha já põe um no carrinho.
+        val semPreco = CardapioDaCasa(listOf(principal), listOf("Água", "Coca", "Filé").mapIndexed { i, n -> Categoria("c$i", principal.id, n, ordem = i) }, listOf("Água", "Coca", "Filé").mapIndexed { i, n -> Item("i$i", "c$i", n, precoCents = 500) })
+        val copias = mapOf(comPreco to listOf("*2*  Coca · R$ 5,00", "2  Coca · R$ 5,00", "2 Coca · R$ 5,00", "*2* Coca · R$ 5,00"), semPreco to listOf("*2*  Coca", "2  Coca", "*2* Coca"))
+        val erradas = ArrayList<String>()
+        for ((carta, certas) in copias) {
+            val lista = Papo("12:00", carta).diz("oi", "1"); assertTrue(lista.fala!!, certas[0] in lista.fala!!.lines())
+            erradas += (enfeitadas("2 coca") + enfeitadas("2 Coca") + "2 coca" + "2 Coca" + "*2 cocas*" + "2 Coca · R$ 10,00" + "2 coca, R$ 5,00").mapNotNull { f ->
+                Papo("12:00", carta).diz("oi", "1", f).s.pedido.montagem.let { m -> if (m.carrinho.isEmpty() && m.mostrados == lista.s.pedido.montagem.mostrados) null else "$f: ${m.carrinho.map { "${it.quantidade}x ${it.retrato.nome}" }}" }
+            }
+            for (f in certas) assertEquals(f, Papo("12:00", carta).diz("oi", "1", "2").fala, Papo("12:00", carta).diz("oi", "1", f).fala)
+        }
+        assertEquals("escolheram calado", emptyList<String>(), erradas)
+    }
+    private fun enfeitadas(fala: String) = listOf("$fala 😊", "$fala 🥤", "$fala 🍕", "$fala🥤", "🍕 $fala", "🥤 $fala", "$fala R$ 10", "*$fala*", "*$fala* 😊")
+
     /** "2 bebidas", com Bebidas no 2, pode ser duas: escolher calado faria o cliente achar que anotou. A linha copiada, com o enfeite dela, escolhe. */
     @Test fun duasBebidasNaoEscolhemAOpcaoDois() {
         val base = SampleRestaurante.cardapio("marmita"); val principal = base.cardapios.first { it.tipo == TipoCardapio.PRINCIPAL }
@@ -130,6 +149,7 @@ class ConversaDoRestauranteTest {
             val lista = naLista(); assertTrue(lista.fala!!, copia in lista.fala!!.lines())
             val dito = naLista().diz(fala)
             assertTrue(dito.fala!!, dito.fala!!.startsWith(TextosDaCasa.NAO_ANOTEI)); assertEquals(fala, lista.s.pedido.montagem.mostrados, dito.s.pedido.montagem.mostrados)
+            for (f in enfeitadas(fala)) naLista().diz(f).let { assertEquals(f, lista.s.pedido.montagem.mostrados, it.s.pedido.montagem.mostrados); assertTrue(f, it.s.pedido.montagem.carrinho.isEmpty()) }
             val escolhido = naLista().diz(copia); assertEquals(copia, naLista().diz(copia.substring(1, 2)).fala, escolhido.fala); assertTrue(escolhido.fala!!, escolhido.s.pedido.montagem.mostrados != lista.s.pedido.montagem.mostrados)
         }
     }

@@ -47,6 +47,14 @@ fun texto(fala: Fala): String {
     return encurtado(enxuta)
 }
 
+/** As linhas de cada opção como saem na mensagem, com o nome já encurtado se foi preciso: o número dela e, embaixo, a descrição. */
+internal fun linhasEscritas(fala: Fala): Map<Int, List<String>> {
+    val linhas = texto(fala).lines(); val opcoes = LinkedHashMap<Int, List<String>>()
+    linhas.forEachIndexed { i, l -> LINHA_DE_OPCAO.find(l)?.let { n -> opcoes[n.groupValues[1].toInt()] = listOf(l) + linhas.drop(i + 1).takeWhile { it.startsWith("_") } } }
+    return opcoes
+}
+private val LINHA_DE_OPCAO = Regex("^\\*(\\d{1,3})\\)?\\*  ")
+
 /** Nome comprido demais em lista sem página: encurta os nomes, nunca o preço, e nunca some opção, "Voltar" nem "0 Menu principal". */
 private fun encurtado(fala: Fala): String {
     fun com(muda: (String) -> String) = montarTexto(fala.copy(opcoes = fala.opcoes.map { it.copy(texto = muda(it.texto)) }), emptyList())

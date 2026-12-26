@@ -111,10 +111,10 @@ object Estilo {
 
 /**
  * O cliente copiou a linha da opção e mandou de volta: "*1*  🍱 Marmitas", "1 Marmitas" ou "🍱 Marmitas · R$ 22,00". Vale quando o número e o
- * texto são os da mesma opção. "2 Coca" com a Coca no 2 pode ser duas ("1 Coca" no 1 dá no mesmo): em [contavel], só com sinal de cópia (negrito, emoji, preço, dois
- * espaços). [opcoes]: as linhas da tela, na ordem. `null` = não é cópia.
+ * texto são os da mesma opção. [opcoes]: as linhas da tela, na ordem, sem enfeite. [escrita]: as linhas como o robô as escreveu, nas opções em que
+ * o número pode ser quantidade ("2 Coca" são duas): nessas, número e nome juntos só valem iguais ao que ele escreveu ([ehALinhaEscrita]). `null` = não é cópia.
  */
-internal fun numeroDaCopia(escrito: String, opcoes: List<String>, contavel: (Int) -> Boolean = { false }): Int? {
+internal fun numeroDaCopia(escrito: String, opcoes: List<String>, escrita: (Int) -> List<String>? = { null }): Int? {
     fun simples(t: String) = nomeSimples(Estilo.semEnfeite(DESENHO.replace(t, " ")).replace("\n", " ")).replace(DEPOIS_DO_NUMERO, "$1 ")
     val dito = simples(escrito)
     // "*1*": só o número, com o negrito que veio junto na cópia.
@@ -123,9 +123,30 @@ internal fun numeroDaCopia(escrito: String, opcoes: List<String>, contavel: (Int
     val copiado = SINAL_DE_COPIA.containsMatchIn(escrito.trim()) || Estilo.semEmoji(escrito) != escrito
     return opcoes.indices.filter { i ->
         val inteira = simples(opcoes[i]); val primeira = simples(opcoes[i].lines().first())
-        dito == "${i + 1} $primeira" || dito == "${i + 1} $inteira" || (copiado && (dito == primeira || dito == inteira))
-    }.singleOrNull()?.takeIf { copiado || it == 0 || !contavel(it) }?.plus(1)
+        val linhas = escrita(i)
+        (copiado && (dito == primeira || dito == inteira)) || if (linhas != null) ehALinhaEscrita(escrito, linhas) else dito == "${i + 1} $primeira" || dito == "${i + 1} $inteira"
+    }.singleOrNull()?.plus(1)
 }
+
+/**
+ * Igual à linha que o robô escreveu, inteira ou só o começo dela, com os emojis ligados ou desligados: fora só o negrito e o itálico, que o WhatsApp
+ * às vezes não copia. "2 coca 😊" é carinho do cliente, e não enfeite nosso. Um espaço só, em vez dos dois, vale quando outra coisa prova a
+ * cópia: o negrito no número, o emoji no lugar dele ou o preço.
+ */
+private fun ehALinhaEscrita(escrito: String, linhas: List<String>): Boolean {
+    fun semMarca(t: String) = t.lines().joinToString("\n") { l -> l.filterNot { it == '*' || it == '_' || it == '\uFE0F' }.trim() }.trim()
+    fun umEspaco(t: String) = t.replace(MAIS_DE_UM_ESPACO, " ")
+    val dito = semMarca(escrito); val negrito = NUMERO_EM_NEGRITO.containsMatchIn(escrito.trim())
+    return linhas.indices.any { ate ->
+        val nossa = linhas.take(ate + 1).joinToString("\n")
+        listOf(nossa, Estilo.semEmoji(nossa)).any { t ->
+            val nome = t.replace(NUMERO_EM_NEGRITO, "").trim(); val provado = negrito || " · " in nome.lines().first() || DESENHO.find(nome)?.range?.first == 0
+            dito == semMarca(t) || (provado && umEspaco(dito) == umEspaco(semMarca(t)))
+        }
+    }
+}
+private val NUMERO_EM_NEGRITO = Regex("^\\*\\d{1,2}\\)?\\*")
+private val MAIS_DE_UM_ESPACO = Regex("[ \\u00A0\\u202F]+")
 
 /** "*0*  Menu principal", copiado de qualquer tela. Roda em toda mensagem: a que não tem "menu" sai logo. */
 fun ehMenuPrincipal(escrito: String): Boolean = escrito.length <= 40 && escrito.contains("menu", ignoreCase = true) && nomeSimples(Estilo.semEnfeite(escrito)).replace(DEPOIS_DO_NUMERO, "$1 ") == "0 menu principal"

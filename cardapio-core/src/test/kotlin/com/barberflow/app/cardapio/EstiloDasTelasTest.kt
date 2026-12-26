@@ -121,16 +121,25 @@ class EstiloDasTelasTest {
 
     /** O cliente copia a linha da opção, com o enfeite, sem ele, ou só o nome com o emoji, e manda: vale o número dela. */
     @Test fun aLinhaCopiadaDeCadaOpcaoVale() {
-        val erros = ArrayList<String>(); var linhas = 0
+        val erros = ArrayList<String>(); var linhas = 0; var digitadas = 0
         for ((nome, t) in telas) {
             val c = t.pedido ?: continue; if (t.opcoes.isEmpty()) continue
             val naTela = Regex("^\\*(\\d+)\\)?\\*  .+$")
-            for (l in t.texto.lines().filter { naTela.matches(it) }) {
-                val n = naTela.find(l)!!.groupValues[1].toInt()
-                for (copia in listOf(l, l.replace("*", ""), "  $l ")) { linhas++; val lido = copiaDaTela(t.estado!!, copia, t.habitual, c.loja); if (lido != n) erros += "$nome: \"$copia\" lido como $lido" }
+            fun le(copia: String) = copiaDaTela(t.estado!!, copia, t.habitual, c.loja)
+            // Com os emojis e com eles desligados, é a mesma tela.
+            for (tela in listOf(t.texto, Estilo.naSaida(t.texto, comEmojis = false)).map { it.lines() }) tela.forEachIndexed { i, l ->
+                val n = naTela.find(l)?.groupValues?.get(1)?.toInt() ?: return@forEachIndexed
+                val inteira = (listOf(l) + tela.drop(i + 1).takeWhile { it.startsWith("_") }).joinToString("\n")
+                for (copia in listOf(l, inteira, l.replace("*", ""), inteira.replace("*", "").replace("_", ""), "  $l ").distinct()) { linhas++; val lido = le(copia); if (lido != n) erros += "$nome: \"$copia\" lido como $lido" }
+            }
+            // E o que o cliente digita, com número, nome e um carinho, nunca é cópia.
+            if (t.estado!!.parte == Parte.MONTANDO) t.estado.montagem.mostrados.forEachIndexed { i, token ->
+                if (':' !in token) return@forEachIndexed
+                val dito = "${i + 1} ${t.opcoes[i].lines().first().substringBefore(", R$").substringBefore(", + R$").removeSuffix(" ✓")}"
+                for (f in listOf(dito, "$dito 😊", "$dito 🥤", "$dito🍕", "🍕 $dito", "🍕$dito", "*$dito*", "$dito R$ 10", "${dito.lowercase()} 😊")) { digitadas++; le(f)?.let { erros += "$nome: digitou \"$f\", lido como $it" } }
             }
         }
-        confere("linha copiada que não valeu", erros); assertTrue("$linhas", linhas > 3_000)
+        confere("linha copiada", erros); assertTrue("$linhas $digitadas", linhas > 6_000 && digitadas > 3_000)
     }
 
     @Test fun aCopiaSoValeQuandoNumeroETextoSaoDaMesmaOpcao() {
@@ -139,12 +148,16 @@ class EstiloDasTelasTest {
             assertEquals(escrito, n, numeroDaCopia(escrito, categorias))
         for (escrito in listOf("2 Marmitas", "1 marmita de frango", "Marmitas", "1", "4 Pizzas", "quero 1 Marmitas", "*9*", "1 Marmitas 2 Pizzas", "")) assertNull(escrito, numeroDaCopia(escrito, categorias))
         val itens = listOf("Água, R$ 4,00", "Coca-Cola, R$ 6,00\nLata gelada")
-        assertNull("\"2 coca-cola\" pode ser duas", numeroDaCopia("2 coca-cola, R$ 9,00", itens) ); assertNull(numeroDaCopia("2 Coca-Cola", listOf("Água", "Coca-Cola")) { true })
-        assertEquals("uma água, ou a opção 1: dá no mesmo", 1, numeroDaCopia("1 Água", listOf("Água", "Coca-Cola")) { true })
-        for (copia in listOf("*2*  Coca-Cola · R$ 6,00", "2 Coca-Cola, R$ 6,00", "Coca-Cola · R$ 6,00", "*2*  Coca-Cola · R$ 6,00\n_Lata gelada_")) assertEquals(copia, 2, numeroDaCopia(copia, itens) { true })
+        fun naLista(escrito: String, lista: List<String>, marca: String = "", emoji: String? = null) = numeroDaCopia(escrito, lista) { Estilo.opcao(it + 1, lista[it], emoji, marca).lines() }
+        for (f in listOf("2 Coca-Cola", "2 coca-cola, R$ 9,00", "2 Coca-Cola, R$ 6,00", "2 Coca-Cola 😊", "2 Coca-Cola 🥤", "🥤 2 Coca-Cola", "*2 Coca-Cola*", "2 Coca-Cola · R$ 9,00", "1 Água", "1 água 😊")) assertNull(f, naLista(f, itens))
+        for (copia in listOf("*2*  Coca-Cola · R$ 6,00", "2 Coca-Cola · R$ 6,00", "Coca-Cola · R$ 6,00", "*2*  Coca-Cola · R$ 6,00\n_Lata gelada_", "2  Coca-Cola · R$ 6,00\nLata gelada")) assertEquals(copia, 2, naLista(copia, itens))
+        // Sem emoji nem preço, só o negrito do número ou os dois espaços do robô provam a cópia.
+        for (copia in listOf("*2*  Filé", "*2* Filé", "2  Filé")) assertEquals(copia, 2, naLista(copia, listOf("Frango", "Filé")))
+        for (f in listOf("2 Filé", "2  Filé 😊", "2  filé", "*2 Filé*")) assertNull(f, naLista(f, listOf("Frango", "Filé")))
+        assertEquals(2, naLista("2 🥤 Bebidas", listOf("Pizzas", "Bebidas"), emoji = "🥤")); assertNull(naLista("2 Bebidas 🥤", listOf("Pizzas", "Bebidas"), emoji = "🥤")); assertEquals("com os emojis desligados", 2, naLista("2  Bebidas", listOf("Pizzas", "Bebidas"), emoji = "🥤"))
         // O nome que começa por número: "1) 10 mini coxinhas" não pode virar dez, nem onze.
         val coxinhas = listOf("10 mini coxinhas, R$ 12,00", "25 mini coxinhas, R$ 25,00")
-        assertEquals(1, numeroDaCopia("*1)*  10 mini coxinhas · R$ 12,00", coxinhas) { true }); assertEquals(2, numeroDaCopia("2) 25 mini coxinhas, R$ 25,00", coxinhas) { true }); assertNull(numeroDaCopia("10 mini coxinhas", coxinhas) { true })
+        assertEquals(1, naLista("*1)*  10 mini coxinhas · R$ 12,00", coxinhas, ")")); assertEquals(2, naLista("2) 25 mini coxinhas · R$ 25,00", coxinhas, ")")); assertNull(naLista("10 mini coxinhas", coxinhas, ")"))
     }
 
     /** "2 bebidas", com Bebidas no 2, pode ser duas bebidas: escolher calado faria o cliente achar que anotou as duas. O mesmo em toda linha que sai do cardápio. */
