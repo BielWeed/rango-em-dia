@@ -63,7 +63,7 @@ object Estilo {
         if (primeira.removeSuffix("s") == "doce" && cardapio != null) prato(cardapio)?.let { return it }
         val emoji = prato(primeira) ?: return null
         val juntaOutro = nomes.any { it == "e" } || JUNTA.containsMatchIn(nome)
-        return emoji.takeIf { !juntaOutro || nomes.drop(1).filter { it != "e" && it !in ANTES_DO_PRATO }.all { prato(it) == emoji } }
+        return emoji.takeIf { !juntaOutro || nomes.drop(1).filter { it != "e" && it !in ANTES_DO_PRATO }.let { r -> r.isNotEmpty() && r.all { prato(it) == emoji } } }
     }
 
     private fun prato(nome: String): String? = nomeSimples(nome).substringBefore(' ').let { p -> PRATO[p] ?: PRATO[p.removeSuffix("s")] ?: PRATO[p.removeSuffix("es")] }

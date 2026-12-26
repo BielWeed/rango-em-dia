@@ -124,7 +124,7 @@ class EstiloDasTelasTest {
             "Refrigerantes" to "🥤", "Sucos" to "🥤", "Bebida e refrigerante" to "🥤",
             "Cervejas" to "🍺", "Vinhos" to "🍷", "Cafés" to "☕", "Batatas" to "🍟", "Porções" to "🍟", "Saladas" to "🥗", "Sopas" to "🍲",
             // Misturas de grupos diferentes e nomes genéricos continuam sem emoji
-            "Pizzas e bebidas" to null, "Marmitas, pizzas" to null, "Pizzas/Esfirras" to null, "Doces e bebidas" to null,
+            "Pizzas e bebidas" to null, "Marmitas, pizzas" to null, "Pizzas/Esfirras" to null, "Doces e bebidas" to null, "Bebidas e comida" to null,
             "Combos" to null, "Combo pizza" to null, "Outro" to null, "" to null, "Comida" to null, "Promoção da pizza" to null, "Pizzaria" to null,
         )
         confere("emoji da categoria", certos.mapNotNull { (nome, e) -> Estilo.daCategoria(nome).let { if (it == e) null else "$nome: esperado $e, saiu $it" } })
