@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.barberflow.app.BuildConfig
 import com.barberflow.app.activation.ActivationRuntime
+import com.barberflow.app.adega.data.storeRegistered
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.diagnostics.DiagnosticOutboxCounts
 import com.barberflow.app.diagnostics.DiagnosticReport
@@ -80,6 +81,7 @@ private val INSTALACAO_LOCALE: Locale = Locale.forLanguageTag("pt-BR")
 internal data class InstallationHealth(
     val outbox: DiagnosticOutboxCounts? = null,
     val batteryRestricted: Boolean? = null,
+    val batteryExtraStepsPending: Int = 0,
     val failed: Boolean = false,
     val dismissedConfirmations: Int = 0,
 )
@@ -105,9 +107,11 @@ internal suspend fun readInstallationHealth(context: Context, db: AppDatabase): 
         val report = DiagnosticReport.capture(db, safety)
         val powerManager = context.getSystemService(PowerManager::class.java)
         val unrestrictedBattery = powerManager?.isIgnoringBatteryOptimizations(context.packageName)
+        val batteryExtraStepsPending = lerPassosExtrasBateria(context).pendentes
         InstallationHealth(
             outbox = report.outbox,
             batteryRestricted = unrestrictedBattery?.not(),
+            batteryExtraStepsPending = batteryExtraStepsPending,
             failed = false,
             dismissedConfirmations = settings.dismissedConfirmationWarnings.size,
         )
@@ -117,28 +121,33 @@ internal suspend fun readInstallationHealth(context: Context, db: AppDatabase): 
  * Lê as etapas ainda pendentes da configuração (ativação, robô e bateria) fora da thread principal,
  * usando exatamente as mesmas fontes da Instalação para as telas nunca discordarem.
  */
-internal suspend fun readEtapasPendentes(context: Context): List<EtapaInstalacao> =
+internal suspend fun readEtapasPendentes(context: Context, db: AppDatabase): List<EtapaInstalacao> =
     withContext(Dispatchers.IO) {
         val settings = MessagingSettings(context)
         val activation = ActivationRuntime.get(context).also { it.initialize() }
         val licensed = activation.view().automationAllowed
         val notificationPermission = NotificationManagerCompat.getEnabledListenerPackages(context)
             .contains(context.packageName)
+        val lojaCadastrada = storeRegistered(db)
         val roboPronto = settings.operationalEnabled &&
             notificationPermission &&
             settings.listenerConnected &&
-            isWhatsAppBusinessInstalled(context)
+            isWhatsAppBusinessInstalled(context) &&
+            lojaCadastrada &&
+            settings.wasEverTurnedOn
         val bateriaLivre = try {
             context.getSystemService(PowerManager::class.java)
                 ?.isIgnoringBatteryOptimizations(context.packageName)
         } catch (_: Exception) {
             null
         }
+        val passosExtrasPendentes = lerPassosExtrasBateria(context).pendentes
         etapasPendentes(
             licensed = licensed,
             roboPronto = roboPronto,
             bateriaLivre = bateriaLivre,
             androidSuportado = isAndroidSupportedForRobot(),
+            bateriaPassosExtrasPendentes = passosExtrasPendentes,
         )
     }
 
@@ -148,15 +157,15 @@ internal suspend fun readEtapasPendentes(context: Context): List<EtapaInstalacao
  * Começa em `null` (carregando) até a primeira leitura terminar, evitando trocar o rótulo do botão final na tela.
  */
 @Composable
-internal fun rememberEtapasPendentes(): List<EtapaInstalacao>? {
+internal fun rememberEtapasPendentes(db: AppDatabase): List<EtapaInstalacao>? {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    var pendentes by remember { mutableStateOf<List<EtapaInstalacao>?>(null) }
-    LaunchedEffect(context, owner) {
+    var pendentes by remember(db) { mutableStateOf<List<EtapaInstalacao>?>(null) }
+    LaunchedEffect(context, owner, db) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 pendentes = try {
-                    readEtapasPendentes(context)
+                    readEtapasPendentes(context, db)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {

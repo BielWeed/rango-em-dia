@@ -112,6 +112,8 @@ data class RobotStatus(
     val pausedForFailures: Boolean = false,
     /** Quando a dona desligou o robô (`null`: não foi ela). Só escolhe a cor da faixa de Pedidos. */
     val ownerTurnedOffAt: Long? = null,
+    /** Já foi ligado ao menos uma vez desde a instalação ou limpeza; usado para manter a etapa ROBO pendente até o 1º ligar. */
+    val everTurnedOn: Boolean = !paused || ownerTurnedOffAt != null || pausedForFailures || hourlyLimitResumeAt != null,
 ) {
     internal val licenseEnded: LicenseEnded?
         get() = whyLicenseEnded(trialExpired, paidExpired, expiredByUnconfirmedClock)
@@ -274,8 +276,12 @@ suspend fun readRobotStatus(
     // lido, a tela não diz "respondendo" nem manda cadastrar quem já cadastrou.
     val lojaCadastrada = storeRegistered(db)
     val alertsState = RobotAlerts.alertsState(context)
-    val (paused, hourlyLimitResumeAt, motivoDaParada) = settings.underOperationalLock {
-        Triple(settings.paused, settings.hourlyLimitResumeAt(), settings.pausedForFailures() to settings.ownerTurnedOffAt)
+    val (paused, hourlyLimitResumeAt, parada) = settings.underOperationalLock {
+        Triple(
+            settings.paused,
+            settings.hourlyLimitResumeAt(),
+            Triple(settings.pausedForFailures(), settings.ownerTurnedOffAt, settings.wasEverTurnedOn),
+        )
     }
     RobotStatus(
         licensed = licensed,
@@ -300,8 +306,9 @@ suspend fun readRobotStatus(
         alertsState = alertsState,
         hourlyLimitResumeAt = hourlyLimitResumeAt,
         expiredByUnconfirmedClock = view.expiredByUnconfirmedClock,
-        pausedForFailures = motivoDaParada.first,
-        ownerTurnedOffAt = motivoDaParada.second,
+        pausedForFailures = parada.first,
+        ownerTurnedOffAt = parada.second,
+        everTurnedOn = parada.third,
     )
 }
 

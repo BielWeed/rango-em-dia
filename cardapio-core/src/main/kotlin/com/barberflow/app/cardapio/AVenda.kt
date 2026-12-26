@@ -132,13 +132,13 @@ private fun etapasDeHoje(c: CardapioDaCasa, itemId: String, dia: LocalDate): Lis
 }
 
 /**
- * Nome da peça à venda cujo preço principal ninguém preencheu; `null` = está tudo preenchido. Tamanho ou sabor a R$ 0,00 conta como
- * vazio: quem não vende a P digita 0 para o aviso sumir, e o cliente levaria a marmita de graça.
+ * Nome da peça à venda cujo preço principal ninguém preencheu; `null` = está tudo preenchido. Item, tamanho ou sabor a R$ 0,00
+ * conta como vazio: quem digita 0 para o aviso sumir deixaria o cliente levar o produto de graça.
  */
 private fun semPrecoPrincipal(aVenda: ItemAVenda): String? {
     val item = aVenda.item
     return when (item.ondeFicaOPreco) {
-        OndeFicaOPreco.ITEM -> if (item.precoCents == null) item.nome else null
+        OndeFicaOPreco.ITEM -> if ((item.precoCents ?: 0L) == 0L) item.nome else null
         OndeFicaOPreco.TAMANHO -> {
             val tamanho = aVenda.tamanho ?: return item.nome
             tamanho.opcoes.firstOrNull { (it.opcao.precoCents ?: 0L) == 0L }?.nome

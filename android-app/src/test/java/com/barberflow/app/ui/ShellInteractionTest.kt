@@ -387,7 +387,8 @@ class ShellInteractionTest : ShellHarness() {
             fresh.shows("Ativação", "Código deste aparelho")
             fresh.doesNotShow(*barLabels.toTypedArray())
 
-            // 2) Ativação e robô prontos, só bateria pendente: "Continuar configuração · falta 1" abre a Bateria.
+            // 2) Ativação, permissões, WhatsApp Business e nome da casa prontos, mas robô NUNCA ligado:
+            // ROBO e BATERIA seguem pendentes ("faltam 2"), e o botão leva ao guia do robô.
             Settings.Secure.putString(context.contentResolver, Settings.Secure.ANDROID_ID, "0123456789abcdef")
             keysDir = File(context.cacheDir, "test-keys-${System.nanoTime()}").apply { mkdirs() }
             val keys = TestKeys(keysDir)
@@ -413,35 +414,32 @@ class ShellInteractionTest : ShellHarness() {
             // aqui a permissão já está dada, para esta cena seguir testando só o fluxo de ligar.
             shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
 
-            val onlyBattery = relaunch(AppNavigationState().navigate(Destination.Instalacao))
-            onlyBattery.shows(
+            val robotNeverStarted = relaunch(AppNavigationState().navigate(Destination.Instalacao))
+            robotNeverStarted.shows(
                 "Aparelho ativado",
                 "Robô pronto para ligar",
                 "Notificações liberadas, serviço conectado e termo aceito",
                 "Liberar a bateria",
-                "Continuar configuração · falta 1",
+                "Continuar configuração · faltam 2",
             )
-            onlyBattery.doesNotShow(
+            robotNeverStarted.doesNotShow(
                 "Configurar tudo",
-                "Continuar configuração · faltam 1",
+                "Continuar configuração · falta 1",
                 "Notificações liberadas",
                 "Serviço conectado",
                 "Termo aceito",
             )
-            onlyBattery.click("Continuar configuração · falta 1")
-            onlyBattery.shows("Deixar o robô", "Passo 1 de 3", "Liberar a bateria")
-            onlyBattery.doesNotShow(*barLabels.toTypedArray())
+            robotNeverStarted.click("Continuar configuração · faltam 2")
+            robotNeverStarted.shows("Falta só ligar o robô.", "Ligar o robô agora")
+            robotNeverStarted.doesNotShow("Pronto! O robô está respondendo seus clientes.")
 
-            // Fim da Ativação e do RoboGuia oferecem "Próximo passo: liberar a bateria" quando só a bateria falta.
-            val fromActivation = relaunch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.ATIVACAO)))
-            fromActivation.shows("Ativado neste aparelho ✓", "Próximo passo: liberar a bateria")
-            fromActivation.click("Próximo passo: liberar a bateria")
-            fromActivation.shows("Deixar o robô", "Passo 1 de 3")
+            // Com robô nunca ligado, a Ativação oferece "Próximo passo: ligar o robô".
+            val fromActivationBeforeRobot = relaunch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.ATIVACAO)))
+            fromActivationBeforeRobot.shows("Ativado neste aparelho ✓", "Próximo passo: ligar o robô")
 
-            // Com os 3 passos prontos mas robô pausado (paused == true), o guia pede para ligar antes de dizer pronto.
+            // Ao ligar o robô pela primeira vez no guia, sobra só a bateria.
             val fromRobot = relaunch(AppNavigationState().navigate(Destination.RoboGuia))
             fromRobot.shows("Falta só ligar o robô.", "Ligar o robô agora")
-            fromRobot.doesNotShow("Pronto! O robô está respondendo seus clientes.")
             fromRobot.click("Ligar o robô agora")
             // Banco vazio: o robô liga, mas a casa ainda não escolheu o que vende.
             fromRobot.shows("Robô ligado. Falta um passo para vender.", "Próximo passo: liberar a bateria")
@@ -449,9 +447,37 @@ class ShellInteractionTest : ShellHarness() {
             fromRobot.click("Próximo passo: liberar a bateria")
             fromRobot.shows("Deixar o robô", "Passo 1 de 3")
 
-            // 3) Tudo pronto (bateria livre também): o botão desaparece e o fim da Bateria volta para a Instalação.
+            // Agora só a bateria falta: "Continuar configuração · falta 1" abre a Bateria e a Ativação aponta para ela.
+            val onlyBattery = relaunch(AppNavigationState().navigate(Destination.Instalacao))
+            onlyBattery.shows(
+                "Aparelho ativado",
+                "Robô ligado",
+                "Liberar a bateria",
+                "Continuar configuração · falta 1",
+            )
+            onlyBattery.doesNotShow("Configurar tudo", "Continuar configuração · faltam 2")
+            onlyBattery.click("Continuar configuração · falta 1")
+            onlyBattery.shows("Deixar o robô", "Passo 1 de 3", "Liberar a bateria")
+            onlyBattery.doesNotShow(*barLabels.toTypedArray())
+
+            val fromActivation = relaunch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.ATIVACAO)))
+            fromActivation.shows("Ativado neste aparelho ✓", "Próximo passo: liberar a bateria")
+            fromActivation.click("Próximo passo: liberar a bateria")
+            fromActivation.shows("Deixar o robô", "Passo 1 de 3")
+
+            // 3) Só o passo 1 da bateria feito (passos 2 e 3 pendentes): ainda falta a bateria ("Faltam 2 passos").
             val powerManager = context.getSystemService(PowerManager::class.java)
             shadowOf(powerManager).setIgnoringBatteryOptimizations(context.packageName, true)
+            val halfBattery = relaunch(AppNavigationState().navigate(Destination.Instalacao))
+            halfBattery.shows("Liberar a bateria", "Faltam 2 passos", "Continuar configuração · falta 1")
+            halfBattery.doesNotShow("Bateria sem restrição")
+
+            // Com passos 2 e 3 feitos também: o botão desaparece e o fim da Bateria volta para a Instalação.
+            context.getSharedPreferences(PREFS_BATERIA, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_PASSO2_FEITO, true)
+                .putBoolean(KEY_PASSO3_FEITO, true)
+                .commit()
 
             val allReady = relaunch(AppNavigationState().navigate(Destination.Instalacao))
             allReady.shows(
@@ -459,6 +485,7 @@ class ShellInteractionTest : ShellHarness() {
                 "Robô ligado",
                 "Notificações liberadas, serviço conectado e termo aceito",
                 "Bateria sem restrição",
+                "Livre em segundo plano",
             )
             allReady.doesNotShow(
                 "Configurar tudo",
@@ -471,11 +498,6 @@ class ShellInteractionTest : ShellHarness() {
                 "Termo aceito",
             )
 
-            context.getSharedPreferences(PREFS_BATERIA, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(KEY_PASSO2_FEITO, true)
-                .putBoolean(KEY_PASSO3_FEITO, true)
-                .commit()
             val doneBattery = relaunch(AppNavigationState().navigate(Destination.Bateria))
             doneBattery.shows("Tudo certo.", "Voltar para a Instalação")
             doneBattery.click("Voltar para a Instalação")
@@ -483,6 +505,119 @@ class ShellInteractionTest : ShellHarness() {
         } finally {
             ActivationRuntime.resetForTest()
             com.barberflow.app.messaging.MessagingSettings(context).setListenerConnected(false)
+            context.getSharedPreferences(PREFS_BATERIA, Context.MODE_PRIVATE).edit().clear().commit()
+            keysDir?.deleteRecursively()
+        }
+    }
+
+    @Test fun `tapping battery restriction alert card in Instalacao opens Bateria instead of Funcionamento`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val settings = com.barberflow.app.messaging.MessagingSettings(context)
+        var keysDir: File? = null
+        try {
+            Settings.Secure.putString(context.contentResolver, Settings.Secure.ANDROID_ID, "0123456789abcdef")
+            keysDir = File(context.cacheDir, "test-keys-bat-alert-${System.nanoTime()}").apply { mkdirs() }
+            val keys = TestKeys(keysDir)
+            val deviceId = DeviceCode.deviceIdFor("0123456789abcdef", context.packageName)
+            val activationController = ActivationRuntime.newController(context, keys.verifier)
+            runBlocking {
+                activationController.initialize()
+                assertEquals(ActivationResult.ACTIVATED, activationController.activate(keys.issuer().issue(deviceId)))
+            }
+            ActivationRuntime.setForTest(activationController)
+            Settings.Secure.putString(
+                context.contentResolver,
+                "enabled_notification_listeners",
+                "${context.packageName}/com.barberflow.app.messaging.WhatsAppNotificationService",
+            )
+            installFakeWhatsAppBusiness(context)
+            settings.operationalEnabled = true
+            settings.paused = false
+            settings.setListenerConnected(true)
+            cadastrarLoja()
+            shadowOf(context.getSystemService(PowerManager::class.java))
+                .setIgnoringBatteryOptimizations(context.packageName, false)
+
+            val activity = launch(AppNavigationState().navigate(Destination.Instalacao))
+            val aviso = "A bateria está com restrição e pode parar o robô em segundo plano."
+            activity.shows(aviso)
+            activity.click(aviso)
+            activity.shows("Deixar o robô", "Passo 1 de 3", "Liberar a bateria")
+            activity.doesNotShow("Como está o robô", "Horário da casa")
+        } finally {
+            ActivationRuntime.resetForTest()
+            settings.setListenerConnected(false)
+            settings.clearLocalData()
+            keysDir?.deleteRecursively()
+        }
+    }
+
+    @Test fun `Continuar configuracao stays until store has name and robot is turned on once, and never returns after turning off`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val settings = com.barberflow.app.messaging.MessagingSettings(context)
+        var keysDir: File? = null
+        try {
+            Settings.Secure.putString(context.contentResolver, Settings.Secure.ANDROID_ID, "0123456789abcdef")
+            keysDir = File(context.cacheDir, "test-keys-robo-once-${System.nanoTime()}").apply { mkdirs() }
+            val keys = TestKeys(keysDir)
+            val deviceId = DeviceCode.deviceIdFor("0123456789abcdef", context.packageName)
+            val activationController = ActivationRuntime.newController(context, keys.verifier)
+            runBlocking {
+                activationController.initialize()
+                assertEquals(ActivationResult.ACTIVATED, activationController.activate(keys.issuer().issue(deviceId)))
+            }
+            ActivationRuntime.setForTest(activationController)
+            Settings.Secure.putString(
+                context.contentResolver,
+                "enabled_notification_listeners",
+                "${context.packageName}/com.barberflow.app.messaging.WhatsAppNotificationService",
+            )
+            installFakeWhatsAppBusiness(context)
+            shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+            shadowOf(context.getSystemService(PowerManager::class.java))
+                .setIgnoringBatteryOptimizations(context.packageName, true)
+            context.getSharedPreferences(PREFS_BATERIA, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_PASSO2_FEITO, true)
+                .putBoolean(KEY_PASSO3_FEITO, true)
+                .commit()
+            settings.operationalEnabled = true
+            settings.setListenerConnected(true)
+
+            // Sem nome da casa e nunca ligado: botão aparece.
+            val noName = launch(AppNavigationState().navigate(Destination.Instalacao))
+            noName.shows("Continuar configuração · falta 1")
+
+            // Com nome da casa, mas nunca ligado: botão continua.
+            cadastrarLoja()
+            val withNameNeverOn = relaunch(AppNavigationState().navigate(Destination.Instalacao))
+            withNameNeverOn.shows("Continuar configuração · falta 1")
+
+            // Liga na chave da Instalação: botão some.
+            val switchOn = roots(withNameNeverOn).flatMap { it.walk().toList() }
+                .single { it.config.contains(SemanticsProperties.ToggleableState) }
+            switchOn.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!.invoke()
+            settle()
+            withNameNeverOn.shows("Robô ligado")
+            withNameNeverOn.doesNotShow("Continuar configuração · falta 1", "Configurar tudo")
+
+            // Desliga de propósito na chave: botão NÃO volta.
+            val switchOff = roots(withNameNeverOn).flatMap { it.walk().toList() }
+                .single { it.config.contains(SemanticsProperties.ToggleableState) }
+            switchOff.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!.invoke()
+            settle()
+            withNameNeverOn.shows("Desligado · toque para ligar o robô")
+            var tentativas = 0
+            while (!settings.paused && tentativas++ < 80) { Thread.sleep(25); settle() }
+            assertTrue(settings.paused)
+            val afterTurnOff = relaunch(AppNavigationState().navigate(Destination.Instalacao))
+            afterTurnOff.shows("Desligado · toque para ligar o robô")
+            afterTurnOff.doesNotShow("Continuar configuração · falta 1", "Configurar tudo")
+        } finally {
+            ActivationRuntime.resetForTest()
+            settings.setListenerConnected(false)
+            settings.clearLocalData()
+            context.getSharedPreferences(PREFS_BATERIA, Context.MODE_PRIVATE).edit().clear().commit()
             keysDir?.deleteRecursively()
         }
     }

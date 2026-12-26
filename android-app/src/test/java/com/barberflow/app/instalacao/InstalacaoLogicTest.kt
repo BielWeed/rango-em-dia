@@ -257,15 +257,20 @@ class InstalacaoLogicTest {
     }
 
     @Test
-    fun `restricted or unknown battery prevents tudo certo`() {
+    fun `restricted or unknown battery prevents tudo certo and opens Bateria`() {
         val restricted = summarizeInstallation(
             robot = activeRobot,
             outbox = cleanOutbox,
             batteryRestricted = true,
         )
         assertEquals(InstallStatus.ATTENTION, restricted.status)
-        assertEquals(InstallItem.FUNCIONAMENTO, restricted.actionItem)
-        assertTrue(restricted.detail.contains("bateria"))
+        assertEquals(Destination.Bateria, restricted.actionDestination)
+        assertNull(restricted.actionItem)
+        assertEquals(
+            "A bateria está com restrição e pode parar o robô em segundo plano.",
+            restricted.detail,
+        )
+        assertTrue(shouldShowSummaryCard(restricted))
 
         val unknownBattery = summarizeInstallation(
             robot = activeRobot,
@@ -273,7 +278,10 @@ class InstalacaoLogicTest {
             batteryRestricted = null,
         )
         assertEquals(InstallStatus.ATTENTION, unknownBattery.status)
-        assertEquals(InstallItem.FUNCIONAMENTO, unknownBattery.actionItem)
+        assertEquals(Destination.Bateria, unknownBattery.actionDestination)
+        assertNull(unknownBattery.actionItem)
+        assertEquals("Não foi possível conferir a bateria. Toque para ver.", unknownBattery.detail)
+        assertTrue(shouldShowSummaryCard(unknownBattery))
     }
 
     @Test
@@ -863,5 +871,73 @@ class InstalacaoLogicTest {
         val semAtivacao = semLoja.copy(licensed = false)
         assertEquals(InstallItem.ATIVACAO, summarizeInstallation(semAtivacao, cleanOutbox, false).actionItem)
         assertEquals(Destination.InstalacaoItem(InstallItem.ATIVACAO), evaluateRobotSwitch(semAtivacao).fixDestination)
+    }
+
+    @Test
+    fun `battery checklist stays pending with remaining count when step 1 is done and steps 2 or 3 remain`() {
+        val missingTwo = buildChecklistItems(
+            robot = activeRobot,
+            batteryRestricted = false,
+            batteryExtraStepsPending = 2,
+        )[2]
+        assertEquals(CHECKLIST_BATTERY_ID, missingTwo.id)
+        assertEquals("Liberar a bateria", missingTwo.title)
+        assertEquals("Faltam 2 passos", missingTwo.subtitle)
+        assertEquals(CheckState.PENDING, missingTwo.state)
+        assertEquals(Destination.Bateria, missingTwo.target)
+
+        val missingOne = buildChecklistItems(
+            robot = activeRobot,
+            batteryRestricted = false,
+            batteryExtraStepsPending = 1,
+        )[2]
+        assertEquals("Liberar a bateria", missingOne.title)
+        assertEquals("Falta 1 passo", missingOne.subtitle)
+        assertEquals(CheckState.PENDING, missingOne.state)
+
+        val allDone = buildChecklistItems(
+            robot = activeRobot,
+            batteryRestricted = false,
+            batteryExtraStepsPending = 0,
+        )[2]
+        assertEquals("Bateria sem restrição", allDone.title)
+        assertEquals("Livre em segundo plano", allDone.subtitle)
+        assertEquals(CheckState.OK, allDone.state)
+    }
+
+    @Test
+    fun `battery checklist keeps restriction copy when step 1 is not done and summary ignores extra battery steps`() {
+        val restricted = buildChecklistItems(
+            robot = activeRobot,
+            batteryRestricted = true,
+            batteryExtraStepsPending = 2,
+        )[2]
+        assertEquals("Liberar a bateria", restricted.title)
+        assertEquals("Otimização ativa · pode pausar", restricted.subtitle)
+        assertEquals(CheckState.PENDING, restricted.state)
+
+        // O alerta do topo (summary) continua olhando só a restrição do passo 1.
+        val summary = summarizeInstallation(
+            robot = activeRobot,
+            outbox = cleanOutbox,
+            batteryRestricted = false,
+        )
+        assertEquals(InstallStatus.OK, summary.status)
+        assertEquals("Tudo certo", summary.title)
+    }
+
+    @Test
+    fun `non battery summary alerts still point to Funcionamento`() {
+        val cases = listOf(
+            summarizeInstallation(activeRobot, cleanOutbox.copy(uncertain = 1L), batteryRestricted = false),
+            summarizeInstallation(activeRobot, cleanOutbox.copy(unknown = 1L), batteryRestricted = false),
+            summarizeInstallation(activeRobot, cleanOutbox, batteryRestricted = false, dismissedConfirmations = 1),
+            summarizeInstallation(activeRobot, null, batteryRestricted = null, diagnosticFailed = true),
+            summarizeInstallation(activeRobot.copy(alertsEnabled = false), cleanOutbox, batteryRestricted = false),
+            summarizeInstallation(activeRobot, cleanOutbox, batteryRestricted = false),
+        )
+        cases.forEach { summary ->
+            assertEquals(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO), summary.actionDestination)
+        }
     }
 }

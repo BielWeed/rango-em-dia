@@ -55,6 +55,9 @@ private const val CLOCK_DOUBT_CODE_MESSAGE =
     "Por esta data, o código já venceu. Confira a data do celular. " +
         "Se ela estiver certa, peça um novo para quem te vendeu."
 
+private fun mayBeClockDoubt(view: ActivationView?): Boolean =
+    view != null && (view.expiredByUnconfirmedClock || view.plan == null)
+
 /** Texto mostrado depois de tentar ativar. Função pura: os textos são congelados em teste. */
 internal fun activationMessage(result: ActivationResult, view: ActivationView? = null): String = when (result) {
     ActivationResult.ACTIVATED -> "Pronto! Rango em Dia ativado neste aparelho."
@@ -63,12 +66,12 @@ internal fun activationMessage(result: ActivationResult, view: ActivationView? =
     ActivationResult.NO_DEVICE_ID -> "Não foi possível ler o código deste aparelho."
     ActivationResult.STORAGE -> "Não foi possível salvar. Tente de novo."
     ActivationResult.TRIAL_EXPIRED ->
-        if (view?.expiredByUnconfirmedClock == true) CLOCK_DOUBT_CODE_MESSAGE
+        if (mayBeClockDoubt(view)) CLOCK_DOUBT_CODE_MESSAGE
         else "Este código de teste já venceu. Peça um novo para quem te vendeu."
     ActivationResult.ALREADY_PERMANENT -> "Este aparelho já está ativado para sempre; o código de teste não é necessário."
     ActivationResult.TRIAL_NOT_NEWER -> "Este aparelho já tem um teste grátis que dura o mesmo tempo ou mais. Nada foi mudado."
     ActivationResult.PAID_EXPIRED ->
-        if (view?.expiredByUnconfirmedClock == true) CLOCK_DOUBT_CODE_MESSAGE
+        if (mayBeClockDoubt(view)) CLOCK_DOUBT_CODE_MESSAGE
         else "Este código já venceu. Peça um novo para quem te vendeu."
     ActivationResult.PAID_NOT_NEWER -> "Este aparelho já tem um plano pago que dura o mesmo tempo ou mais. Nada foi mudado."
     ActivationResult.ALREADY_PAID ->

@@ -377,4 +377,51 @@ class TelaDoCardapioTest {
         assertEquals(c.itens.size, todasAsLinhas.size)
         assertEquals("adicional pago sem preço diz que não aparece; arroz sem custo não diz nada", setOf(null, "Não aparece: falta o preço"), alertas)
     }
+
+    @Test fun itemTamanhoESaborAZeroDizemQueFaltaPrecoNaListaENaContagem() {
+        val esfirraZero = esfirras()
+            .item("carne") { it.copy(precoCents = 0L) }
+            .item("queijo") { it.copy(precoCents = 0L) }
+            .item("frango") { it.copy(precoCents = 0L) }
+        val turnos = listOf(Turno("s", "c", 5, 600, 660, 840))
+        val linhaCarne = linhasDosItens(esfirraZero, "c", SEXTA).first { it.itemId == "carne" }
+        assertEquals("Coloque o preço", linhaCarne.preco)
+        assertEquals("Não aparece: falta o preço", linhaCarne.alerta)
+        assertEquals("Coloque o preço dos produtos", oQueFaltaNoCardapio(esfirraZero, turnos, SEXTA))
+
+        val tamPZero = marmita().opcao("tam.p") { it.copy(precoCents = 0L) }.semOpcao("tam.g")
+        val linhaTam = linhasDosItens(tamPZero, "c", SEXTA).single()
+        assertEquals("P sem preço · M R$ 22", linhaTam.preco)
+        assertEquals("Não aparece: falta o preço", linhaTam.alerta)
+
+        val todosTamZero = marmita()
+            .opcao("tam.p") { it.copy(precoCents = 0L) }
+            .opcao("tam.m") { it.copy(precoCents = 0L) }
+            .opcao("tam.g") { it.copy(precoCents = 0L) }
+        assertEquals("Coloque o preço", linhasDosItens(todosTamZero, "c", SEXTA).single().preco)
+
+        val saboresGrandeZero = pizza().copy(
+            opcoes = pizza().opcoes.map { op ->
+                if (op.etapaId == "sab") op.copy(precoPorTamanho = op.precoPorTamanho + ("tam.grande" to 0L)) else op
+            },
+        )
+        assertEquals("Broto R$ 28 a R$ 39 · Grande sem preço", linhasDosItens(saboresGrandeZero, "c", SEXTA).single().preco)
+    }
+
+    @Test fun adicionalBordaEComplementoAZeroNaoViramFaltaDePrecoNoCardapio() {
+        val turnos = listOf(Turno("s", "c", 5, 600, 660, 840))
+        val lancheGratis = hamburguer().opcao("adi.bacon") { it.copy(precoCents = 0L) }
+        val linhaLanche = linhasDosItens(lancheGratis, "c", SEXTA).single()
+        assertEquals("R$ 25", linhaLanche.preco)
+        assertNull(linhaLanche.alerta)
+        assertNull(oQueTemHoje(lancheGratis, "c", SEXTA).single { it.opcaoDaCasaId == "bacon" }.alerta)
+        assertNull(oQueFaltaNoCardapio(lancheGratis, turnos, SEXTA))
+
+        val pizzaBordaGratis = pizza().opcao("bor.cheddar") {
+            it.copy(precoPorTamanho = mapOf("tam.broto" to 0L, "tam.grande" to 0L))
+        }
+        assertNull(linhasDosItens(pizzaBordaGratis, "c", SEXTA).single().alerta)
+        assertNull(oQueTemHoje(pizzaBordaGratis, "c", SEXTA).single { it.opcaoDaCasaId == "cheddar" }.alerta)
+        assertNull(oQueFaltaNoCardapio(pizzaBordaGratis, turnos, SEXTA))
+    }
 }

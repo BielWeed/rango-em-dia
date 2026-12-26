@@ -253,16 +253,16 @@ private fun precoDoItem(
     opcoesPorEtapa: Map<String, List<OpcaoDaEtapa>>,
     listaPorId: Map<String, OpcaoDaCasa>,
 ): String = when (item.ondeFicaOPreco) {
-    OndeFicaOPreco.ITEM -> item.precoCents?.let(::dinheiro) ?: "Coloque o preço"
+    OndeFicaOPreco.ITEM -> item.precoCents?.takeIf { it > 0L }?.let(::dinheiro) ?: "Coloque o preço"
     OndeFicaOPreco.TAMANHO -> {
         val tamanhos = etapas.firstOrNull { it.tipo == TipoEtapa.TAMANHO }
             ?.let { opcoesAtivas(opcoesPorEtapa, listaPorId, it.id) }.orEmpty()
-        if (tamanhos.isEmpty() || tamanhos.all { it.first.precoCents == null }) {
+        if (tamanhos.isEmpty() || tamanhos.all { (it.first.precoCents ?: 0L) == 0L }) {
             "Coloque o preço"
         } else {
             tamanhos.joinToString(" · ") { (op, casa) ->
                 val nome = limpo(casa.nome)
-                op.precoCents?.let { "$nome ${dinheiro(it)}" } ?: "$nome sem preço"
+                op.precoCents?.takeIf { it > 0L }?.let { "$nome ${dinheiro(it)}" } ?: "$nome sem preço"
             }
         }
     }
@@ -275,11 +275,11 @@ private fun precoDoItem(
             val tamanhos = etapas.firstOrNull { it.tipo == TipoEtapa.TAMANHO }
                 ?.let { opcoesAtivas(opcoesPorEtapa, listaPorId, it.id) }.orEmpty()
             if (tamanhos.isEmpty()) {
-                val valores = sabores.mapNotNull { it.first.principalEm(null) }
+                val valores = sabores.mapNotNull { it.first.principalEm(null)?.takeIf { v -> v > 0L } }
                 if (valores.isEmpty()) "Coloque o preço" else faixaDePreco(valores)
             } else {
                 val porTamanho = tamanhos.map { (tam, casa) ->
-                    limpo(casa.nome) to sabores.mapNotNull { it.first.principalEm(tam.id) }
+                    limpo(casa.nome) to sabores.mapNotNull { it.first.principalEm(tam.id)?.takeIf { v -> v > 0L } }
                 }
                 if (porTamanho.all { it.second.isEmpty() }) {
                     "Coloque o preço"

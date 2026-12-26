@@ -31,6 +31,16 @@ data class EstadoPasso2(
     val erro: String? = null,
 )
 
+/** Estado salvo das duas marcações manuais do guia de bateria (passos 2 e 3). */
+data class PassosExtrasBateria(
+    val passo2Feito: Boolean = false,
+    val passo3Feito: Boolean = false,
+) {
+    /** Quantos dos passos 2 e 3 ainda faltam (a tela exibe os dois em todas as marcas). */
+    val pendentes: Int
+        get() = (if (passo2Feito) 0 else 1) + (if (passo3Feito) 0 else 1)
+}
+
 /** Estado dos 3 passos do guia. `bateriaLivre == null` conta como não feito. */
 data class EstadoGuia(
     val bateriaLivre: Boolean?,

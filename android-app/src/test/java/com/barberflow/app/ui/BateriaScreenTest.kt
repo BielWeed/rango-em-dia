@@ -3,6 +3,8 @@ package com.barberflow.app.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -11,11 +13,18 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.test.core.app.ApplicationProvider
+import com.barberflow.app.activation.ActivationController
+import com.barberflow.app.activation.ActivationRuntime
+import com.barberflow.app.activation.MemoryActivationStore
+import com.barberflow.app.activation.MemoryClockStore
+import com.barberflow.app.activation.TestKeys
 import com.barberflow.app.data.DataMaintenanceLock
 import com.barberflow.app.data.OutboxEntity
 import com.barberflow.app.instalacao.ERRO_ABRIR_AJUSTE_BATERIA
 import com.barberflow.app.instalacao.KEY_PASSO2_FEITO
+import com.barberflow.app.instalacao.KEY_PASSO3_FEITO
 import com.barberflow.app.instalacao.PREFS_BATERIA
+import com.barberflow.app.instalacao.WHATSAPP_BUSINESS_PACKAGE
 import com.barberflow.app.instalacao.bateriaManufacturerProvider
 import com.barberflow.app.instalacao.directBatteryExemptionEnabled
 import com.barberflow.app.instalacao.intentsLiberacaoBateria
@@ -24,6 +33,8 @@ import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.ui.shell.AppNavigationState
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
+import com.barberflow.licensing.DeviceCode
+import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -320,6 +331,74 @@ class BateriaScreenTest : ShellHarness() {
             activity.doesNotShow("Já conferi", warning)
         } finally {
             settings.clearLocalData()
+        }
+    }
+
+    @Test
+    fun `Instalacao updates battery step count after Ja fiz on steps 2 and 3`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val previousLauncher = settingsActivityLauncher
+        val settings = MessagingSettings(context)
+        var keysDir: File? = null
+        try {
+            context.getSharedPreferences(PREFS_BATERIA, Context.MODE_PRIVATE).edit().clear().commit()
+            Settings.Secure.putString(context.contentResolver, Settings.Secure.ANDROID_ID, "0123456789abcdef")
+            keysDir = File(context.cacheDir, "test-keys-bateria-${System.nanoTime()}").apply { mkdirs() }
+            val keys = TestKeys(keysDir)
+            val deviceId = DeviceCode.deviceIdFor("0123456789abcdef", context.packageName)
+            ActivationRuntime.setForTest(
+                ActivationController(MemoryActivationStore(keys.issuer().issue(deviceId)), keys.verifier, { deviceId }, MemoryClockStore()),
+            )
+            Settings.Secure.putString(
+                context.contentResolver,
+                "enabled_notification_listeners",
+                "${context.packageName}/com.barberflow.app.messaging.WhatsAppNotificationService",
+            )
+            shadowOf(context.packageManager).installPackage(
+                PackageInfo().apply {
+                    packageName = WHATSAPP_BUSINESS_PACKAGE
+                    applicationInfo = ApplicationInfo().apply { packageName = WHATSAPP_BUSINESS_PACKAGE }
+                },
+            )
+            settings.operationalEnabled = true
+            settings.paused = false
+            settings.setListenerConnected(true)
+            cadastrarLoja()
+            shadowOf(context.getSystemService(PowerManager::class.java))
+                .setIgnoringBatteryOptimizations(context.packageName, true)
+            settingsActivityLauncher = { _, _ -> throw SecurityException("bloqueado pela ROM") }
+
+            // Passo 1 feito, passos 2 e 3 pendentes: mostra "Liberar a bateria" / "Faltam 2 passos" e mantém o botão.
+            val activity = launch(AppNavigationState().navigate(Destination.Instalacao))
+            activity.shows("Liberar a bateria", "Faltam 2 passos", "Continuar configuração · falta 1")
+            activity.doesNotShow("Bateria sem restrição", "Livre em segundo plano")
+
+            // Entra no guia, faz o passo 2 e volta para a Instalação -> "Falta 1 passo".
+            activity.click("Liberar a bateria")
+            activity.shows("Passo 2 de 3", "Abrir ajuste")
+            activity.click("Abrir ajuste")
+            activity.click("Já fiz")
+            assertTrue(context.getSharedPreferences(PREFS_BATERIA, Context.MODE_PRIVATE).getBoolean(KEY_PASSO2_FEITO, false))
+            activity.onBackPressedDispatcher.onBackPressed(); settle()
+            activity.shows("Liberar a bateria", "Falta 1 passo", "Continuar configuração · falta 1")
+            activity.doesNotShow("Faltam 2 passos", "Bateria sem restrição")
+
+            // Entra no guia, faz o passo 3 e volta para a Instalação -> "Bateria sem restrição" e botão some.
+            activity.click("Liberar a bateria")
+            activity.shows("Passo 3 de 3", "Já fiz")
+            activity.click("Já fiz")
+            assertTrue(context.getSharedPreferences(PREFS_BATERIA, Context.MODE_PRIVATE).getBoolean(KEY_PASSO3_FEITO, false))
+            activity.shows("Tudo certo.", "Voltar para a Instalação")
+            activity.click("Voltar para a Instalação")
+            activity.shows("Bateria sem restrição", "Livre em segundo plano")
+            activity.doesNotShow("Falta 1 passo", "Faltam 2 passos", "Continuar configuração · falta 1", "Configurar tudo")
+        } finally {
+            settingsActivityLauncher = previousLauncher
+            ActivationRuntime.resetForTest()
+            settings.setListenerConnected(false)
+            settings.clearLocalData()
+            context.getSharedPreferences(PREFS_BATERIA, Context.MODE_PRIVATE).edit().clear().commit()
+            keysDir?.deleteRecursively()
         }
     }
 }
