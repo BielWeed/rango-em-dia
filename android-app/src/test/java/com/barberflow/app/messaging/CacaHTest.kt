@@ -3,8 +3,11 @@ package com.barberflow.app.messaging
 import android.Manifest
 import androidx.sqlite.db.SimpleSQLiteQuery
 import com.barberflow.app.RestoreCompletion
+import com.barberflow.app.adega.conversation.RoomOrderSessionStore
+import com.barberflow.app.adega.conversation.sample.SampleCatalog
 import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.StatusChangeResult
 import com.barberflow.app.eraseAllLocalData
 import com.barberflow.app.restoreThenClearPreferences
@@ -414,6 +417,229 @@ class CacaHTest : OwnerNoticeHarness() {
         t += 1_000L
         proc().process(batch(chat, e1, e2Deleted))
         assertEquals("a confirmação não se repete", 1, sent().size)
+        assertEquals(1, allOrders().size)
+    }
+
+    @Test fun `caca H7 - three bubble burst - deleting the third bubble while waiting still delivers the reply of the first`() = runBlocking {
+        t = clock
+        var valid = true
+        val defer = ReplyPacing { valid = false }
+        val e1 = event("h7c-e1", "Oi", t)
+        proc(pacing = defer, snapshotCurrent = { valid }).process(batch(chat, e1))
+        assertEquals("PENDING", db.dao().outboxMessage("reply:h7c-e1")?.state)
+
+        t += 2_000L
+        valid = true
+        val e2 = event("h7c-e2", "Tudo bem?", t)
+        proc(pacing = defer, snapshotCurrent = { valid }).process(batch(chat, e1, e2))
+        assertEquals("PENDING", db.dao().outboxMessage("reply:h7c-e1")?.state)
+        assertNull(db.dao().outboxMessage("reply:h7c-e2"))
+
+        t += 2_000L
+        valid = true
+        val e3 = event("h7c-e3", "Quero uma gelada", t)
+        proc(pacing = defer, snapshotCurrent = { valid }).process(batch(chat, e1, e2, e3))
+        assertEquals("PENDING", db.dao().outboxMessage("reply:h7c-e1")?.state)
+        assertNull(db.dao().outboxMessage("reply:h7c-e2"))
+        assertNull(db.dao().outboxMessage("reply:h7c-e3"))
+        assertEquals(e3.timestamp, binding().lastProcessedAt)
+        assertTrue(sent().isEmpty())
+
+        t += 1_000L
+        val e3Deleted = OperationalEvent("h7c-e3-del", "🚫 Mensagem apagada", e3.timestamp, own = false, media = true, mediaKind = MediaKind.DELETED, mediaFromBodyOnly = true)
+        val result = proc().process(batch(chat, e1, e2, e3Deleted))
+        assertEquals("a resposta do 1º balão tem que sair: ${db.dao().outboxMessage("reply:h7c-e1")?.state}", SendResult.Sent, result)
+        assertEquals("SENT", db.dao().outboxMessage("reply:h7c-e1")?.state)
+        assertEquals(1, sent().size)
+
+        // O mesmo lote volta: a resposta não se repete.
+        t += 1_000L
+        assertNull(proc().process(batch(chat, e1, e2, e3Deleted)))
+        assertEquals(1, sent().size)
+    }
+
+    @Test fun `caca H7 - triple tap - deleting the third repeated option while waiting still delivers the reply of the first`() = runBlocking {
+        t = clock
+        assertEquals(SendResult.Sent, proc().process(batch(chat, event("h7d-open", "oi", t))))
+        fake.sent.clear()
+
+        var valid = true
+        val defer = ReplyPacing { valid = false }
+        t += 2_000L
+        val e1 = event("h7d-e1", "1", t)
+        proc(pacing = defer, snapshotCurrent = { valid }).process(batch(chat, e1))
+        assertEquals("PENDING", db.dao().outboxMessage("reply:h7d-e1")?.state)
+
+        t += 2_000L
+        valid = true
+        val e2 = event("h7d-e2", "1", t)
+        proc(pacing = defer, snapshotCurrent = { valid }).process(batch(chat, e1, e2))
+        assertEquals("PENDING", db.dao().outboxMessage("reply:h7d-e1")?.state)
+        assertNull(db.dao().outboxMessage("reply:h7d-e2"))
+
+        t += 2_000L
+        valid = true
+        val e3 = event("h7d-e3", "1", t)
+        proc(pacing = defer, snapshotCurrent = { valid }).process(batch(chat, e1, e2, e3))
+        assertEquals("PENDING", db.dao().outboxMessage("reply:h7d-e1")?.state)
+        assertNull(db.dao().outboxMessage("reply:h7d-e2"))
+        assertNull(db.dao().outboxMessage("reply:h7d-e3"))
+        assertEquals(e3.timestamp, binding().lastProcessedAt)
+        assertTrue(sent().isEmpty())
+
+        t += 1_000L
+        val e3Deleted = OperationalEvent("h7d-e3-del", "🚫 Mensagem apagada", e3.timestamp, own = false, media = true, mediaKind = MediaKind.DELETED, mediaFromBodyOnly = true)
+        val result = proc().process(batch(chat, e1, e2, e3Deleted))
+        assertEquals("a resposta do 1º balão tem que sair: ${db.dao().outboxMessage("reply:h7d-e1")?.state}", SendResult.Sent, result)
+        assertEquals("SENT", db.dao().outboxMessage("reply:h7d-e1")?.state)
+        assertEquals(1, sent().size)
+
+        // O mesmo lote volta: a resposta não se repete.
+        t += 1_000L
+        assertNull(proc().process(batch(chat, e1, e2, e3Deleted)))
+        assertEquals(1, sent().size)
+    }
+
+    @Test fun `caca H7 control - three bubble burst - deleting the third bubble after the first reply was sent sends nothing`() = runBlocking {
+        t = clock
+        val e1 = event("h7e-e1", "Oi", t)
+        val e2 = event("h7e-e2", "Tudo bem?", t + 1_000L)
+        val e3 = event("h7e-e3", "Quero uma gelada", t + 2_000L)
+        t += 2_000L
+        assertEquals(SendResult.Sent, proc().process(batch(chat, e1, e2, e3)))
+        assertEquals("SENT", db.dao().outboxMessage("reply:h7e-e1")?.state)
+        assertNull(db.dao().outboxMessage("reply:h7e-e2"))
+        assertNull(db.dao().outboxMessage("reply:h7e-e3"))
+        assertEquals(e3.timestamp, binding().lastProcessedAt)
+        assertEquals(1, sent().size)
+
+        t += 1_000L
+        val e3Deleted = OperationalEvent("h7e-e3-del", "🚫 Mensagem apagada", e3.timestamp, own = false, media = true, mediaKind = MediaKind.DELETED, mediaFromBodyOnly = true)
+        assertNull(proc().process(batch(chat, e1, e2, e3Deleted)))
+        assertEquals(1, sent().size)
+    }
+
+    @Test fun `caca H7 control - three bubble burst - deleting all bubbles while waiting sends nothing`() = runBlocking {
+        t = clock
+        var valid = true
+        val defer = ReplyPacing { valid = false }
+        val e1 = event("h7f-e1", "Oi", t)
+        val e2 = event("h7f-e2", "Tudo bem?", t + 1_000L)
+        val e3 = event("h7f-e3", "Quero uma gelada", t + 2_000L)
+        t += 2_000L
+        proc(pacing = defer, snapshotCurrent = { valid }).process(batch(chat, e1, e2, e3))
+        assertEquals("PENDING", db.dao().outboxMessage("reply:h7f-e1")?.state)
+        assertEquals(e3.timestamp, binding().lastProcessedAt)
+        assertTrue(sent().isEmpty())
+
+        t += 1_000L
+        val e1Deleted = OperationalEvent("h7f-e1-del", "🚫 Mensagem apagada", e1.timestamp, own = false, media = true, mediaKind = MediaKind.DELETED, mediaFromBodyOnly = true)
+        val e2Deleted = OperationalEvent("h7f-e2-del", "🚫 Mensagem apagada", e2.timestamp, own = false, media = true, mediaKind = MediaKind.DELETED, mediaFromBodyOnly = true)
+        val e3Deleted = OperationalEvent("h7f-e3-del", "🚫 Mensagem apagada", e3.timestamp, own = false, media = true, mediaKind = MediaKind.DELETED, mediaFromBodyOnly = true)
+        assertNull(proc().process(batch(chat, e1Deleted, e2Deleted, e3Deleted)))
+        assertTrue(sent().isEmpty())
+    }
+
+    @Test fun `caca H7 - client in the cart sends three bubbles and deletes the third - the reply goes out once and cart items do not double`() = runBlocking {
+        say(chat, *untilReview.take(6).toTypedArray())
+        assertEquals("CART", db.dao().conversation(chat)?.step)
+        val cartBefore = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.cart
+        assertEquals(1, cartBefore.size)
+        assertEquals(1, cartBefore.single().quantity)
+        fake.sent.clear()
+        t = clock + 60_000L
+
+        var valid = true
+        val defer = ReplyPacing { valid = false }
+        val e1 = event("h7g-e1", "1", t)
+        proc(pacing = defer, snapshotCurrent = { valid }).process(batch(chat, e1))
+        assertEquals("PENDING", db.dao().outboxMessage("reply:h7g-e1")?.state)
+
+        t += 2_000L
+        valid = true
+        val e2 = event("h7g-e2", "1", t)
+        proc(pacing = defer, snapshotCurrent = { valid }).process(batch(chat, e1, e2))
+        assertEquals("PENDING", db.dao().outboxMessage("reply:h7g-e1")?.state)
+        assertNull(db.dao().outboxMessage("reply:h7g-e2"))
+
+        t += 2_000L
+        valid = true
+        val e3 = event("h7g-e3", "1", t)
+        proc(pacing = defer, snapshotCurrent = { valid }).process(batch(chat, e1, e2, e3))
+        assertEquals("PENDING", db.dao().outboxMessage("reply:h7g-e1")?.state)
+        assertNull(db.dao().outboxMessage("reply:h7g-e2"))
+        assertNull(db.dao().outboxMessage("reply:h7g-e3"))
+        assertEquals(e3.timestamp, binding().lastProcessedAt)
+        assertTrue(sent().isEmpty())
+
+        t += 1_000L
+        val e3Deleted = OperationalEvent("h7g-e3-del", "🚫 Mensagem apagada", e3.timestamp, own = false, media = true, mediaKind = MediaKind.DELETED, mediaFromBodyOnly = true)
+        val result = proc().process(batch(chat, e1, e2, e3Deleted))
+        assertEquals("a resposta do 1º balão tem que sair: ${db.dao().outboxMessage("reply:h7g-e1")?.state}", SendResult.Sent, result)
+        assertEquals("SENT", db.dao().outboxMessage("reply:h7g-e1")?.state)
+        assertEquals(1, sent().size)
+        val cartAfter = requireNotNull(RoomOrderSessionStore(db).load(chat)).state.cart
+        assertEquals("os itens do carrinho não dobram", cartBefore, cartAfter)
+        assertEquals(1, cartAfter.size)
+        assertEquals(1, cartAfter.single().quantity)
+
+        // O mesmo lote volta: a resposta não se repete e o carrinho segue igual.
+        t += 1_000L
+        assertNull(proc().process(batch(chat, e1, e2, e3Deleted)))
+        assertEquals(1, sent().size)
+        assertEquals(cartBefore, requireNotNull(RoomOrderSessionStore(db).load(chat)).state.cart)
+    }
+
+    @Test fun `caca H7 - pix review confirmation pending - deleting the third bubble delivers the pix key at most once and creates a single order`() = runBlocking {
+        say(chat, *(untilReview.take(9) + "1").toTypedArray())
+        assertEquals("REVIEW", db.dao().conversation(chat)?.step)
+        assertEquals(PaymentMethod.PIX, RoomOrderSessionStore(db).load(chat)?.state?.paymentMethod)
+        fake.sent.clear()
+        t = clock + 60_000L
+
+        val pixKey = SampleCatalog.adegaDoZe().settings.pixKey
+        var valid = true
+        val defer = ReplyPacing { valid = false }
+        val e1 = event("h7h-e1", "1", t)
+        proc(pacing = defer, snapshotCurrent = { valid }).process(batch(chat, e1))
+        val outbox1 = db.dao().outboxMessage("reply:h7h-e1")
+        assertEquals("PENDING", outbox1?.state)
+        assertTrue("a confirmação pendente traz a chave Pix: ${outbox1?.body}", outbox1?.body?.contains(pixKey) == true)
+        assertEquals("o pedido é um só", 1, allOrders().size)
+
+        t += 2_000L
+        valid = true
+        val e2 = event("h7h-e2", "1", t)
+        proc(pacing = defer, snapshotCurrent = { valid }).process(batch(chat, e1, e2))
+        assertEquals("PENDING", db.dao().outboxMessage("reply:h7h-e1")?.state)
+        assertNull(db.dao().outboxMessage("reply:h7h-e2"))
+        assertEquals(1, allOrders().size)
+
+        t += 2_000L
+        valid = true
+        val e3 = event("h7h-e3", "1", t)
+        proc(pacing = defer, snapshotCurrent = { valid }).process(batch(chat, e1, e2, e3))
+        assertEquals("PENDING", db.dao().outboxMessage("reply:h7h-e1")?.state)
+        assertNull(db.dao().outboxMessage("reply:h7h-e2"))
+        assertNull(db.dao().outboxMessage("reply:h7h-e3"))
+        assertEquals(e3.timestamp, binding().lastProcessedAt)
+        assertEquals(1, allOrders().size)
+        assertTrue(sent().isEmpty())
+
+        t += 1_000L
+        val e3Deleted = OperationalEvent("h7h-e3-del", "🚫 Mensagem apagada", e3.timestamp, own = false, media = true, mediaKind = MediaKind.DELETED, mediaFromBodyOnly = true)
+        val result = proc().process(batch(chat, e1, e2, e3Deleted))
+        assertEquals("a confirmação com a chave Pix tem que sair: ${db.dao().outboxMessage("reply:h7h-e1")?.state}", SendResult.Sent, result)
+        assertEquals("SENT", db.dao().outboxMessage("reply:h7h-e1")?.state)
+        assertEquals(1, sent().size)
+        assertEquals("sai no máximo uma mensagem com a chave Pix: ${sent()}", 1, sent().count { pixKey in it })
+        assertEquals("o pedido continua um só", 1, allOrders().size)
+
+        // O mesmo lote volta: a mensagem com a chave não se repete e não nasce outro pedido.
+        t += 1_000L
+        assertNull(proc().process(batch(chat, e1, e2, e3Deleted)))
+        assertEquals(1, sent().size)
+        assertEquals(1, sent().count { pixKey in it })
         assertEquals(1, allOrders().size)
     }
 
