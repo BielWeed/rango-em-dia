@@ -463,6 +463,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                 cobraDinheiro(dito) || (aberto != null && CANCELAR.containsMatchIn(dito)) -> pessoa(s, TextosDaCasa.PESSOA)
             // Queixa do que chegou vence o nome do prato: "tinha um cabelo na marmita" não é outra marmita.
             (entregue != null || aberto != null) && queixaDoQueChegou(dito, loja.casa.cardapio) -> pessoa(s, TextosDaCasa.PESSOA)
+            // "Murcho", "fria" e mais nada: com a comida já entregue, é dela.
+            entregue != null && SO_O_DEFEITO.matches(dito) -> pessoa(s, TextosDaCasa.PESSOA)
             entregue != null && corrigeOPrato(dito, loja) -> pessoa(s, TextosDaCasa.PESSOA)
             // "O entregador foi grosso" tem "entreg", mas não pergunta taxa.
             entregue != null && (queixaDoEntregador(dito) || naoQuerEJaPagou(dito)) -> pessoa(s, TextosDaCasa.PESSOA)
@@ -1725,6 +1727,7 @@ private val PERGUNTA_PARA_COMPRAR = Regex(
 )
 private val DEFEITO_GRAVE = Regex("\\b(bich(o|inho)s?|cabelos?|insetos?|larvas?|moscas?|estragad[oa]s?)\\b")
 private const val DEFEITUOSA = "fri[oa]s?|azed[oa]s?|cru[as]?|queimad[oa]s?|murch[oa]s?|amassad[oa]s?|dur[oa]s?|ruim|ruins|vazi[oa]s?|revirad[oa]s?|vaz(ou|aram|ando|ad[oa]s?)|derramad[oa]s?"
+private val SO_O_DEFEITO = Regex("\\W*(?:(?:muito|bem|meio|tod[oa]|tudo) )?(?:$DEFEITUOSA)(?: demais)?\\W*")
 private const val HORRIVEL = "horrivel|horriveis|pessim[oa]s?|nojent[oa]s?"
 private val DEFEITO = Regex("${DEFEITO_GRAVE.pattern}|\\b($DEFEITUOSA|$HORRIVEL)\\b")
 /** O defeito dito sem "veio" nem "estava": "marmita azeda", "marmita sem gosto", "a marmita abriu na sacola", "muito ruim". */

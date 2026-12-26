@@ -470,7 +470,7 @@ class DepoisDeConfirmarTest {
         for ((nome, casa) in casas) for (lugar in lugares) for (estado in estados) for (fala in motivos) {
             diz(fala, lugar, casa, listOf(pedido(casa, estado))).let { if (!it.chamou) erradas += "$fala [$nome $lugar $estado] ${it.fala.take(60)}" }
         }
-        for (lugar in lugares) for (fala in listOf("me acode", "x-tudo amassado", "murcho", "égua, vocês são é o bicho")) diz(fala, lugar, abertos = emptyList(), entregue = entregueHaPouco()).let { if (!it.chamou) erradas += "$fala [entregue $lugar] ${it.fala.take(60)}" }
+        for (lugar in lugares) for (fala in listOf("me acode", "x-tudo amassado", "murcho", "Fria!", "toda queimada", "duro demais", "égua, vocês são é o bicho")) diz(fala, lugar, abertos = emptyList(), entregue = entregueHaPouco()).let { if (!it.chamou) erradas += "$fala [entregue $lugar] ${it.fala.take(60)}" }
         assertTrue("${erradas.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
     }
 
