@@ -437,6 +437,8 @@ class PedidoNoLugarDoNomeTest {
                 assertTrue("$rotulo / '$frase' virou nome: ${p.d.effects}", p.d.effects.none { it is OrderEffect.ConfirmName })
             }
             for (nome in listOf("Alonso", "Valéria", "Temístocles", "Avelino", "Bairon", "Fabrem", "Atenor")) assertAceitoComoNome(rotulo, casa, nome)
+            for (nome in listOf("Ana D\u2019Ávila", "Ana D\u00B4Ávila", "Ana D'Ávila")) assertAceitoComoNome(rotulo, casa, nome, "Ana D'ávila")
+            for (frase in listOf("Oie", "Valores")) assertTrue(frase, perguntaNome(casa).diz(frase).d.effects.none { it is OrderEffect.ConfirmName })
         }
     }
 }
