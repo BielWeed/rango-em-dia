@@ -132,6 +132,9 @@ fun citaComida(dito: String, loja: LojaNoTurno): Boolean = semHifen(dito).let {
     COMIDA_CITADA.containsMatchIn(it) || SABOR_CITADO.containsMatchIn(it) || semUmDestes(it, pratosDaCasa(loja)) != it
 }
 
+/** Nome de prato, bebida ou categoria da casa. O sabor sozinho ("o feijão") fica de fora: tirar o feijão é recado, e tirar a coca não é. */
+internal fun citaPrato(dito: String, loja: LojaNoTurno): Boolean = semHifen(dito).let { COMIDA_CITADA.containsMatchIn(it) || semUmDestes(it, pratosDaCasa(loja)) != it }
+
 private val DE_COMPRA = palavras(
     "tem teria vende vendem vendendo fazem faz serve servem trabalham custa custam preco precos valor valores quanto quantas quantos quais qual como sabor sabores tamanho tamanhos opcao opcoes " +
         "cardapio menu comer comprar pedir encomendar quero queria gostaria querer mais outra outro outras outros me ve manda mande mandem mandar anota anotar separa vem vou vao vai dar da pessoa pessoas " +

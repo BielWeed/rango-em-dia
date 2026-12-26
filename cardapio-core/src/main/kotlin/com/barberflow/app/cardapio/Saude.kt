@@ -62,9 +62,10 @@ private const val DA_BOCA = "(?:boca|lingua|gengiva|garganta|labios?)"
 private const val MENOS_A_PELE = "$DA_BOCA|rosto|cara|olhos?|corpo|bracos?|maos?|pescoco"
 private const val CORPO = "(?:$MENOS_A_PELE|pele)"
 
-private const val COMIDA_DAQUI = "(?:marmit\\w*|quentinhas?|comidas?|pizzas?|lanches?|almoco|janta|jantar|pratos?|arroz|feijao|feijoada|carnes?|frango|bifes?|peixes?|camarao|saladas?|batatas?|ovos?|macarrao|macarronada|lasanha|estrogonofe|strogonoff" +
+private const val DO_PRATO = "marmit\\w*|quentinhas?|comidas?|pizzas?|lanches?|almoco|janta|jantar|pratos?|arroz|feijao|feijoada|carnes?|frango|bifes?|peixes?|camarao|saladas?|batatas?|ovos?|macarrao|macarronada|lasanha|estrogonofe|strogonoff" +
     "|linguicas?|calabresas?|maionese|molhos?|hamburguer\\w*|hot ?dog|cachorro quente|x[ -]\\w+|pastel|pasteis|coxinhas?|salgad\\w*|churrasco|espetinhos?|sushi|temaki|bolos?|doces?|mistura|farofa|sopas?|canja|caldos?|bebidas?|sucos?|refris?" +
-    "|refrigerantes?|acai|sorvetes?|pedidos?|entrega|que (?:pedi|comi|veio|chegou|mandaram))"
+    "|refrigerantes?|acai|sorvetes?"
+private const val COMIDA_DAQUI = "(?:$DO_PRATO|pedidos?|entrega|que (?:pedi|comi|veio|chegou|mandaram))"
 
 const val PALAVRA_DE_DINHEIRO = "\\b(?:dinheiro|valor|grana|pix|estorn\\w*|reembols\\w*|reais|troco|cartao|pag\\w+|cobr\\w+)\\b"
 
@@ -90,6 +91,8 @@ private const val PASSOU_MESMO = "\\b(?:(?:pass?(?:ou|amos|aram)|(?:esta|estao|e
     "|(?:dess[ae]|dest[ae]) vez(?:\\W+\\w+){0,3}\\W+(?:$PASSOU|fiquei)(?: \\w+)? $MAL(?!$DE_TAO_BOM)" +
     "|hoje (?:eu )?(?:$PASSOU|fiquei)(?: \\w+)? $MAL(?!$DE_TAO_BOM)" +
     "|(?:$PASSOU|fiquei)(?: \\w+)? $MAL(?!$DE_TAO_BOM)(?:(?: \\w+){0,6} ontem| e (?:nao consegui|tive|fui|fiquei|faltei|perdi))" +
+    // A noite sem dormir é o que veio depois, com ou sem o "e". "Não dormi de felicidade" ainda é exagero.
+    "|(?:$PASSOU|fiquei)(?: \\w+)? $MAL(?!$DE_TAO_BOM)(?:\\W+\\w+){0,3}?\\W+(?:nao|nem|sem) (?:consegui )?(?:dorm\\w+|preguei o olho)(?!(?: \\w+){0,3} (?:vontade|ansiedade|felicidade|alegria|pensando|saudades?|fome))" +
     "|(?:$PASSOU|fiquei)(?: \\w+)? $MAL(?!$DE_TAO_BOM)(?: \\w+){0,3} (?:noite|madrugada|tarde (?:toda|inteira)|dia (?:todo|inteiro)|depois|ontem|horas)\\b)"
 
 /** Conta sempre: na espera e fora dela, em qualquer passo, com ou sem compra junto. */
@@ -155,6 +158,19 @@ private val FOI_PARA_LA = Regex(
 )
 private val ENTREGA_LA = Regex("(?<!taxa de )(?<!taxa da )\\b(?:entreg(?:a|ar|am|ue|uem)|deix(?:a|ar|e|em)|trabalh\\w+|plantao|recepcao|portaria|quarto|leito|visitar|buscar|cuidar|acompanhar|ficar com)\\b")
 
+/**
+ * "Tô no hospital, quero uma marmita": compra de quem trabalha ou acompanha alguém lá. Só vale se a frase inteira é o lugar, a compra e cortesia: "a comida",
+ * "desde ontem", "com meu filho" ou qualquer outra palavra pode ser de quem passou mal, e na dúvida ele lê o 192.
+ */
+private val ESTOU_LA = Regex("\\b(?:estou|estamos)(?: (?:aqui|agora|ainda|ja))* (?:no|na|num|numa|em)(?: uma?)? (?:hospital|upa|ps|posto de saude|pronto[ -]?socorro|emergencia)\\b")
+private val COMPRA_DE_LA = Regex(
+    "\\b(?:quero|queria|gostaria de|vou querer|mand(?:a|ar|e|em)|me ve|ve pra mim)(?: (?:pedir|comprar|mais|uma?|o|os|as|a|\\d+|dois|duas|tres)\\b)* (?:(?:$DO_PRATO)(?: (?:de|com|sem) (?!volta\\b|meu\\b|minha\\b)\\w+)*|cardapio|menu)\\b" +
+        "|\\b(?:(?:quero|queria|vou|gostaria de) )?(?:fazer|faz) (?:um |outro )?pedido\\b",
+)
+private val JUNTO_DA_COMPRA = "oi ola opa bom boa dia tarde noite moca moco gente por favor pf pfv eu aqui agora hoje e ai entao obrigada obrigado estou com muita fome trabalhando".split(' ').toSet()
+private fun soCompraDeLa(limpo: String): Boolean = ESTOU_LA.containsMatchIn(limpo) && COMPRA_DE_LA.containsMatchIn(limpo) &&
+    PALAVRA.findAll(COMPRA_DE_LA.replace(ESTOU_LA.replace(limpo, " "), " ")).all { it.value in JUNTO_DA_COMPRA }
+
 private fun grave(limpo: String): Boolean = GRAVE.containsMatchIn(limpo) || limpo.split(FRASE).any { PASSOU_MAL.containsMatchIn(it) && !ELOGIO.containsMatchIn(it) }
 
 /**
@@ -163,13 +179,16 @@ private fun grave(limpo: String): Boolean = GRAVE.containsMatchIn(limpo) || limp
  */
 fun passouMal(texto: String): Boolean {
     val limpo = DERRUBA.replace(dito(texto), " ")
-    if (grave(limpo) || (FOI_PARA_LA.containsMatchIn(limpo) && !ENTREGA_LA.containsMatchIn(limpo)) || LEVE_SERIO.containsMatchIn(limpo)) return true
+    if (grave(limpo) || (FOI_PARA_LA.containsMatchIn(limpo) && !ENTREGA_LA.containsMatchIn(limpo) && !soCompraDeLa(limpo)) || LEVE_SERIO.containsMatchIn(limpo)) return true
     val leve = LEVE.containsMatchIn(limpo)
     return (leve && !PEDE_COMIDA.containsMatchIn(limpo)) || ((leve || CITA_O_ORGAO.containsMatchIn(limpo)) && COMIDA_CULPADA.containsMatchIn(limpo))
 }
 
-/** A mesma pergunta para quem já espera a casa: ali o engano custa um toque, e basta a palavra. */
-fun passouMalNaEspera(texto: String): Boolean = DERRUBA.replace(dito(texto), " ").let { grave(it) || LEVE.containsMatchIn(it) || CITA_O_ORGAO.containsMatchIn(it) || LUGAR.containsMatchIn(it) }
+/** Basta a palavra do corpo: serve quando a casa já foi chamada, e o engano custa um toque ou uma linha a mais. */
+fun citaOCorpo(texto: String): Boolean = DERRUBA.replace(dito(texto), " ").let { grave(it) || LEVE.containsMatchIn(it) || CITA_O_ORGAO.containsMatchIn(it) }
+
+/** A mesma pergunta de [passouMal] para quem já espera a casa. */
+fun passouMalNaEspera(texto: String): Boolean = citaOCorpo(texto) || LUGAR.containsMatchIn(DERRUBA.replace(dito(texto), " "))
 
 /** Diz o que a comida faz nele sempre: "fica", "me dá", "se comer". */
 private val DE_COSTUME = Regex(
@@ -192,6 +211,15 @@ fun contaOCostume(texto: String): Boolean {
     return (citaAlimento(limpo) || seComer) && DE_COSTUME.containsMatchIn(limpo) && !ACONTECEU.containsMatchIn(limpo) &&
         // "Camarão me ataca, não consigo respirar" é agora. "Se comer camarão não consigo respirar" é sempre.
         (seComer || "nao consig" !in limpo)
+}
+
+private val AZIA_DE_COSTUME = Regex("\\b(?:(?:que|porque|pois) )?(?:(?:me|nos|lhe) )?(?:da|dao|causam?) (?:muita |uma )?azia\\b(?: (?:em mim|(?:no|na) (?:meu|minha) \\w+))?")
+private val TIRA_DO_PRATO = Regex("\\b(?:sem|(?:re)?tir(?:a|ar|e|em)|nao (?:coloc|pon|bot|mand)\\w*)\\b")
+
+/** "Tira a cebola que me dá azia": recado para a cozinha, e não alergia. Se aconteceu, ou se há outro mal na frase, não vale. */
+fun tiraPorAzia(texto: String): Boolean {
+    val limpo = dito(texto); val resto = AZIA_DE_COSTUME.replace(limpo, " ")
+    return resto != limpo && TIRA_DO_PRATO.containsMatchIn(resto) && !ACONTECEU.containsMatchIn(resto) && !passouMal(resto) && !passouMalNaEspera(resto)
 }
 
 /** O mal do corpo contado como costume: "ovo me dá bolinhas na pele". É alergia dita de outro jeito, e a cozinha precisa ler. */

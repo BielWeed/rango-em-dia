@@ -136,6 +136,16 @@ fun reexibir(p: Pedido, habitual: Habitual?, loja: LojaNoTurno): Andamento = Fec
 /** O número da linha que ele copiou da tela de agora ([numeroDaCopia]). `null`: não é cópia, e a mensagem segue como veio. */
 fun copiaDaTela(p: Pedido, escrito: String, habitual: Habitual?, loja: LojaNoTurno): Int? = Fechador(loja, habitual).copiaDaTela(p, escrito)
 
+/**
+ * A frase que nenhuma pergunta entendeu vai no recado do pedido, e o cliente lê isso na hora e de novo no resumo: o robô não precisa conhecer a doença
+ * para a cozinha saber dela (decisão da caça 68). [a] é o que [responder] devolveu para [antes]. Só entra no lugar da linha que manda falar com a
+ * casa: o aviso que ensina outra coisa continua como está, e a frase continua contando como não entendida.
+ */
+fun guardarAFrase(antes: Pedido, a: Andamento.Falar, ditos: List<String>, habitual: Habitual?, loja: LojaNoTurno): Andamento.Falar = Fechador(loja, habitual).guardarAFrase(antes, a, ditos)
+
+/** O mesmo no menu, antes de ele abrir a lista: o pedido com o recado e o que ele lê. `null`: não é recado. */
+fun recadoDoMenu(p: Pedido, escrito: String, loja: LojaNoTurno): Pair<Pedido, String>? = Fechador(loja, null).recadoDoMenu(p, escrito)
+
 /** O cliente mandou a localização pelo WhatsApp, em qualquer momento. */
 fun localizacao(p: Pedido, habitual: Habitual?, loja: LojaNoTurno): Andamento = Fechador(loja, habitual).localizacao(p)
 
@@ -387,7 +397,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
                     val recado = p.parte == Parte.RESUMO && (pareceRecado(escrito) || (divisao != null && !terminaEmPergunta(escrito)))
                     val mudar = p.parte == Parte.RESUMO && mudaOPedido(nomeSimples(escrito), loja.casa.cardapio, p.montagem.carrinho)
                     val fechar = p.parte == Parte.RESUMO && QUER_FECHAR.matches(nomeSimples(escrito))
-                    naoEntendi(p, if (mudar) TelasDoFechamento.paraMudarOPedido(p.mostrados.indexOf("itens") + 1)
+                    naoEntendi(p, if (mudar) TelasDoFechamento.paraMudarOPedido(p.mostrados.indexOf("itens") + 1).comAlergia(escrito)
                         else if (fechar) TelasDoFechamento.paraConfirmar(p.mostrados.indexOf("confirmar") + 1) else if (recado) TelasDoFechamento.paraMandarRecado(p.mostrados.indexOf("observacao") + 1).comAlergia(escrito) else if (bairro && perguntaNaListaDeBairros(escrito)) TextosDaCasa.NAO_SEI else if (bairro) fora.comAlergia(escrito).takeIf { bairroDoComeco(escrito) == null } else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
                 }
                 else -> naoEntendi(p, Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""))
@@ -446,6 +456,91 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (Recebimento.RETIRADA in jeitos) escolher(p, "receber:${Recebimento.RETIRADA.name}") else naoEntendi(p, TextosDaCasa.SEM_RETIRADA)
 
     /** "Vou buscar, 2 marmitas": o primeiro trecho é a retirada e o resto é só quantidade e item. */
+    fun guardarAFrase(antes: Pedido, a: Andamento.Falar, ditos: List<String>): Andamento.Falar {
+        val p = a.pedido
+        if (a.entendeu) return if (antes.parte == Parte.ENDERECO && p.parte == Parte.CONFERE_ENDERECO && ditos.none(::pareceLinhaDeOpcao)) enderecoQueEraRecado(a) else a
+        val aviso = a.fala.avisos.lastOrNull()
+        if (aviso == null || !(aviso in SO_FALANDO_COM_A_CASA || aviso.endsWith(TextosDaCasa.SE_FOR_ALERGIA))) return a
+        // "Tenho gastrite" e logo "1": o número não é do recado, e também não escolhe nada antes de ele ler a tela nova.
+        val comLetra = ditos.filter { balao -> balao.any { it.isLetter() } }; val escrito = comLetra.emUmaLinha()
+        if (p.parte == Parte.ENDERECO && TelasDoFechamento.pareceEndereco(escrito)) return a
+        val (novo, texto) = (if (terminaEmPergunta(escrito)) null else ensinaOCaminho(p, escrito)?.let { p to it }) ?: guardando(p, comLetra.filterNot(::pareceLinhaDeOpcao).emUmaLinha()) ?: return a
+        if (novo.parte == Parte.MONTANDO) return a.copy(pedido = novo, fala = a.fala.copy(avisos = a.fala.avisos.dropLast(1) + texto))
+        return naoEntendi(novo, texto) as? Andamento.Falar ?: a
+    }
+
+    fun recadoDoMenu(p: Pedido, escrito: String): Pair<Pedido, String>? = if (pareceLinhaDeOpcao(escrito) || ensinaOCaminho(p, escrito) != null) null else guardando(p, escrito)
+    private fun List<String>.emUmaLinha() = joinToString(" ").replace(ESPACOS, " ").trim()
+
+    /**
+     * No endereço a frase nunca é recusada: fica guardada, e a conferência aparece do mesmo jeito. Aperte ele 1, 2 ou nada, ela está no recado. Com
+     * número pode ser rua ("Tiradentes 450"): só entra se ele fala de si ou nega alguma coisa.
+     */
+    private fun enderecoQueEraRecado(a: Andamento.Falar): Andamento.Falar {
+        val p = a.pedido; val frase = p.endereco ?: return a
+        if (TelasDoFechamento.pareceEndereco(frase) || (frase.any { it.isDigit() } && !FALA_DE_SI.containsMatchIn(nomeSimples(frase)))) return a
+        if (ensinaOCaminho(p, frase) != null || !guardavel(p, frase)) return a
+        val recado = p.somado(frase) ?: return a
+        return mostrar(p.comMaisUm(recado), a.fala.avisos, a.refeita) as? Andamento.Falar ?: a
+    }
+
+    private fun guardando(p: Pedido, escrito: String): Pair<Pedido, String>? {
+        if (!guardavel(p, escrito)) return null
+        val recado = p.somado(escrito) ?: return p to TextosDaCasa.RECADO_CHEIO
+        return p.comMaisUm(recado) to TextosDaCasa.vaiComoRecado(escrito)
+    }
+
+    /** O que veio de "Repetir" continua avisado no resumo: aqui ele só leu a frase de agora. */
+    private fun Pedido.comMaisUm(recado: String) =
+        if (observacao.isNotEmpty() && observacao == observacaoTrazida) copy(observacao = recado, observacaoTrazida = recado) else comRecado(recado)
+
+    /**
+     * Trocar item e cancelar não viram recado: o papel diria "tira a coca", e a conta cobraria a coca. Quem fala da saúde de alguém na mesma frase não
+     * passa por aqui.
+     */
+    private fun ensinaOCaminho(p: Pedido, escrito: String): String? {
+        val dito = nomeSimples(escrito)
+        if (SAUDE_DE_ALGUEM.containsMatchIn(dito)) return null
+        if (trocaItem(dito, p)) return "${ondeMudar(p, dito)} ${TextosDaCasa.SE_FOR_ALERGIA}"
+        return TextosDaCasa.PARA_CANCELAR.takeIf { QUER_PARAR.containsMatchIn(dito) && !citaAlimento(dito) }
+    }
+
+    private fun trocaItem(dito: String, p: Pedido): Boolean {
+        if (mudaOPedido(dito, loja.casa.cardapio, p.montagem.carrinho)) return true
+        fun qual(resto: String) = citaPrato(resto, loja) || TAMANHO_OU_ORDEM.containsMatchIn(resto)
+        fun sabor(resto: String) = qual(resto) || citaComida(resto, loja)
+        val poe = PEDE_MAIS_UM.findAll(dito).any { m -> dito.substring(m.range.last + 1).split(' ').take(3).joinToString(" ").let { sabor(it) && !MEDIDA_DE_COZINHA.containsMatchIn(it) } }
+        val tira = TIRA_UM.findAll(dito).any { m -> qual(dito.substring(m.range.last + 1).split(' ').take(3).joinToString(" ")) }
+        return poe || tira || (TROCA_UM.containsMatchIn(dito) && (sabor(dito) || citaAlimento(dito) || UMAS_QUANTAS.containsMatchIn(dito)))
+    }
+
+    /** No resumo e no carrinho há um número para isso. Nas outras perguntas, o resumo é o lugar. */
+    private fun ondeMudar(p: Pedido, dito: String): String {
+        val n = when {
+            p.parte == Parte.RESUMO -> p.mostrados.indexOf("itens") + 1
+            p.parte == Parte.MONTANDO && p.montagem.tela == Tela.CARRINHO -> p.montagem.mostrados.indexOf(if (TIRA_UM.containsMatchIn(dito) || TROCA_UM.containsMatchIn(dito)) TIRAR else PEDIR) + 1
+            else -> 0
+        }
+        return if (n > 0) TelasDoFechamento.paraMudarOPedido(n) else TelasDoFechamento.MUDE_NO_RESUMO
+    }
+
+    /** Frase com conteúdo, e nada do que tem outro caminho: pergunta pura, dinheiro, outro dia, escolha mal digitada, nome de item. */
+    private fun guardavel(p: Pedido, escrito: String): Boolean {
+        val dito = nomeSimples(escrito)
+        if (!ehFrase(escrito) || !(pareceRecado(escrito) || afirmaEPergunta(escrito))) return false
+        if (FALA_DE_PAGAR.containsMatchIn(dito) || falaEmPagar(dito) || dizQuePagou(dito) || citaTroco(escrito) || pedeParaOutroDia(escrito) || QUER_FECHAR.matches(dito) || SO_O_SABOR.matches(dito)) return false
+        val doCardapio = loja.casa.cardapio.let { c -> (c.itens.map { it.nome } + c.categorias.map { it.nome } + c.lista.map { it.nome } + SEMPRE_ITEM).flatMap { palavras(nomeSimples(it)) } }.toSet() - NEGA
+        if (palavras(dito).all { it in SO_ESCOLHA || it in doCardapio || it.all(Char::isDigit) }) return false
+        return when (p.parte) {
+            // "Santa Mônica" é o bairro que ele não achou na lista, e "tá errado o número" é da conferência.
+            Parte.BAIRRO -> contaDeAlguem(escrito) || (dito.split(' ').size >= 4 && !daUmLugar(escrito) && !DIZ_ONDE.containsMatchIn(dito))
+            Parte.CONFERE_ENDERECO -> contaDeAlguem(escrito) || (!daUmLugar(escrito) && !DIZ_ONDE.containsMatchIn(dito))
+            Parte.RECEBER -> contaDeAlguem(escrito) || !DIZ_ONDE.containsMatchIn(dito)
+            Parte.TROCO -> !VALOR_POR_EXTENSO.containsMatchIn(dito)
+            else -> true
+        }
+    }
+
     private fun retiradaComItem(escrito: String): Boolean = nomeSimples(escrito).let { dito ->
         FIM_DE_TRECHO.findAll(dito).any { loja.falaDeRetirar(dito.substring(0, it.range.first)) && soQuantidadeEItem(dito.substring(it.range.last + 1), loja.casa.cardapio) }
     }
@@ -888,11 +983,45 @@ private fun pareceRecado(escrito: String): Boolean {
         !dito.split(' ').all { it.trim(',', '.', '!') in SO_RESPOSTA } && !NAO_E_RECADO.containsMatchIn(dito) && !MUDA_ENDERECO_OU_PAGAMENTO.containsMatchIn(dito)
 }
 
+/** "Minha sogra não pode açúcar, qual não tem?": a pergunta fica sem resposta, mas a afirmação é da cozinha. "Tem glúten?" é pergunta pura. */
+private fun afirmaEPergunta(escrito: String): Boolean = TRECHO_DITO.findAll(escrito).map { it.value.trim() }.any { ehFrase(it) && pareceRecado(it) && contaDeAlguem(it) }
+private val TRECHO_DITO = Regex("[^?.!,;\\n]+\\??")
+
+/** As linhas que hoje só mandam falar com a casa. */
+private val SO_FALANDO_COM_A_CASA = setOf(TextosDaCasa.RECADO_OU_ALERGIA, TextosDaCasa.NAO_SEI, TextosDaCasa.NAO_SEI_ENDERECO, TelasDoFechamento.TEXTO_LONGO)
+
+private val FALA_DE_SI = Regex("\\b(meus?|minhas?|tenho|sou|estou|to|nao|sem|nada)\\b")
+private val SAUDE_DE_ALGUEM = Regex(
+    "\\b(tenho(?! (que|de)\\b)|temos(?! que\\b)|sou|somos|tive|(nao|n) (pode|podem|posso|podemos)|por causa|medic[oa]s?|remedios?|doencas?|operad[oa]|operei|gravid\\w*|internad[oa]|alerg\\w*|(faz|fazem|fez) mal|hospital)\\b",
+)
+private const val QUANTAS_PEDE = "(?:uma?|dois|duas|tres|quatro|cinco|\\d{1,2}|outr[oa])"
+private val UMAS_QUANTAS = Regex("\\b(?:dois|duas|tres|quatro|cinco|\\d{1,2})\\b")
+private val TAMANHO_OU_ORDEM = Regex("\\b(grandes?|pequen[oa]s?|medi[oa]s?|primeir[oa]|segund[oa]|terceir[oa]|ultim[oa]|outr[oa])\\b")
+private val PEDE_MAIS_UM = Regex("\\b(?:poe|ponha|bota|bote|coloca|coloque|acrescent\\w+|adicion\\w+|inclu\\w+|som[ae]|aument\\w+|mand[ae]|traz|traga|quero|queria|vou querer|mais|faltou)(?: (?:mais|tambem|ai))* $QUANTAS_PEDE (?:(?:mais|outr[oa]) )?")
+private val MEDIDA_DE_COZINHA = Regex("\\b(pouc[oa]|pouquinho|colher\\w*|pedac\\w*|fatia\\w*|pitada|sache\\w*|copos?|talher\\w*)\\b")
+private val TIRA_UM = Regex("\\b(?:(?:re)?tir(?:a|ar|e|em)|remov(?:e|er|a|am)|esquec(?:e|er|a)|cancel(?:a|ar|e|em)|apag(?:a|ar|ue)|exclu(?:i|ir|a)|nao quero(?: mais)?|menos|deixa so|fica so|so quero|quero so) (?:mais )?(?:os?|as?|uma?|ess[ae]s?|aquel[ae]s?|\\d{1,2}) ")
+private val TROCA_UM = Regex("\\b(?:troc(?:a|ar|ando|aria|ue|uem)|substitu\\w+|mud(?:a|ar|e|em) (?:pra|para|por)|em vez d[eao]|ao inves d[eao]|no lugar d[eao]|na verdade (?:eu )?(?:quero|queria|era|e)|me enganei|errei|escolhi errado|era pra ser)\\b")
+private val QUER_PARAR = Regex(
+    "\\b(?:cancel|desist)\\w*|\\b(?:apag|esquec|limp|zer|exclu)\\w* (?:tudo|(?:o |meu )?(?:pedido|carrinho))\\b|^(?:nao|n) (?:quero|vou querer) mais(?: nada| pedir| (?:o )?pedido)?\\W*$|\\bcomecar (?:tudo )?de novo\\b",
+)
+/** "Quero pizza" e logo "de calabresa": é o resto da escolha, e não um recado. Sem "da", que pode ser "dá gastura". */
+private val SO_O_SABOR = Regex("(de|do|dos|das) [^ ]+")
+private val DIZ_ONDE = Regex("\\b(mor[aoe]\\w*|fic[ao]|ficamos|entreg\\w*|busc\\w*|retir\\w*|lev(?:a|ar|em)|bairro|endereco|numero|complemento|errad[oa]|cert[oa]|corrig\\w*|falt\\w*)\\b")
+private val VALOR_POR_EXTENSO = Regex("\\b(cinco|dez|vinte|trinta|quarenta|cinquenta|cem|cento|duzentos|contos?|pilas?|exato|certinho)\\b")
+private val NEGA = setOf("sem", "nao", "zero", "livre")
+/** Palavras que só escolhem, cumprimentam ou respondem. Frase feita só delas não conta nada: "quero aquele", "pode ser esse mesmo", "só um minuto". */
+private val SO_ESCOLHA = (
+    "sim nao n s ok okay quero queria querer vou esse essa este esta isso isto aquele aquela aquilo ai la aqui de do da dos das o a os as um uma uns umas dois duas tres quatro cinco seis sete oito nove dez " +
+        "primeiro primeira segundo segunda terceiro terceira ultimo ultima cima baixo meio mesmo mesma outro outra mais menos so pode podem ser pra para pro por favor pf pfv mim eu me e ou que q numero opcao item " +
+        "entao ta to bom boa bem tudo td certo certa beleza blz oi oie ola opa dia tarde noite nada sei qual igual vez seguir segue continuar proximo proxima voltar volta sair menu pronto fechar fecha confirma confirmar " +
+        "confirmo mandar manda enviar envia pedido meu minha finalizar finaliza obrigado obrigada valeu vlw ja agora calma espera perai pera moca moco viu ne gente amigo amiga p m g gg pequeno pequena medio media grande " +
+        "minuto minutinho pouco pouquinho sempre ontem hoje kkk kkkk rs rsrs"
+    ).split(' ').map { if (it.endsWith("oes")) it.dropLast(3) + "ao" else it.removeSuffix("s") }.toSet()
 private val SO_RESPOSTA = setOf(
     "oi", "ola", "opa", "bom", "boa", "dia", "tarde", "noite", "ok", "okay", "obrigado", "obrigada", "obg", "brigado", "brigada", "valeu", "vlw", "blz",
     "beleza", "certo", "ta", "show", "joia", "pronto", "isso", "sim", "nao", "muito", "voltar", "volta",
 )
-private val NAO_E_RECADO = Regex("\\b(cancel\\w*|desist\\w*|pix|dinheiro|cartao|credito|debito)\\b|^(quanto|qual|quais|que horas|onde|como|demora|vai demorar|cade|tem|voces|vcs)\\b")
+private val NAO_E_RECADO = Regex("\\b(cancel\\w*|desist\\w*|pix|dinheiro|cartao|credito|debito)\\b|^(quanto|qual|quais|que horas|onde|como|demora|vai demorar|cade|tem(?! (que|q|de) )|voces|vcs)\\b")
 
 /** "Quero mais uma coca" como recado não entra na conta: é a tela de mudar o pedido. Vale o que vem depois da quantidade. */
 private val PEDE_MAIS = Regex(

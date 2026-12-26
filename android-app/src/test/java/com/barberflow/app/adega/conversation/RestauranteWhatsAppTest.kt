@@ -3552,7 +3552,7 @@ class RestauranteWhatsAppTest {
         reachCart(); repeat(4) { if (pedido().parte != Parte.RESUMO) say("1") }; assertEquals(Parte.RESUMO, pedido().parte); say("1")
         assertEquals(2, allOrders().size); val outro = allOrders().maxBy { it.order.orderNumber }.order
         assertTrue(OrderStore(db).moveStatus(outro.id, OrderStatus.CANCELLED, now) is StatusChangeResult.Moved); now += 60_000L
-        confere("cancelado há 1 min", true, "por que cancelaram meu pedido"); now += 3 * 3_600_000L; confere("cancelado há 3 h", false, "a sacola rasgou no caminho")
+        confere("cancelado há 1 min", true, "por que cancelaram meu pedido"); now += 3 * 3_600_000L; confere("cancelado há 3 h", false, "o rapaz deixou no vizinho")
         assertEquals(emptyList<String>(), erros)
     }
 
@@ -3575,7 +3575,7 @@ class RestauranteWhatsAppTest {
         assertEquals(emptyList<String>(), erros)
     }
 
-    /** O segundo balão chega com a pergunta ainda na fila: quem passou mal nunca some, com ou sem dia, e o recado do primeiro fica no pedido. */
+    /** O segundo balão chega com a pergunta ainda na fila: quem passou mal nunca some, com ou sem dia, e o recado do primeiro fica no pedido, junto do que ele contou. */
     @Test
     fun `being sick in the second balloon calls the house while the question is still in the queue`() = runBlocking<Unit> {
         seedCasaDaPraca()
@@ -3591,7 +3591,7 @@ class RestauranteWhatsAppTest {
                 processor().process(batch(event(primeiro, id = "$n-a", time = now - 300L), event(grave, id = "$n-b", time = now), conversationId = id, label = "Bia"))
                 val pedido = requireNotNull(RoomOrderSessionStore(db).load(id)).state.pedido
                 val certo = fake.sent.last().second.endsWith(TextosDaCasa.PASSOU_MAL) && isWaitingForStoreNow(db, id) && avisos.count { it is OwnerNotice.StoreRequested } == 1 &&
-                    pedido.montagem.carrinho.size == 1 && (primeiro != "sem cebola" || pedido.observacao == "sem cebola")
+                    pedido.montagem.carrinho.size == 1 && pedido.observacao == (if (primeiro == "sem cebola") "sem cebola; $grave" else grave)
                 if (!certo) erros += "$onde, $grave: ${fake.sent.last().second.take(60)} | espera=${isWaitingForStoreNow(db, id)} | recado=${pedido.observacao}"
             }
         assertEquals(emptyList<String>(), erros)

@@ -119,6 +119,15 @@ object TextosDaCasa {
     /** Depois do aviso da tela que já ensina outra coisa: o recado no resumo e o bairro que não está na lista. */
     const val SE_FOR_ALERGIA = "Se for alergia, mande *falar com a casa*."
 
+    /** A frase que o robô não entendeu e guardou. Nunca diz que a casa já leu: quem tem alergia ainda precisa falar com ela. */
+    fun vaiComoRecado(frase: String): String = "Vai como recado junto com o seu pedido: \"${limpo(frase)}\"\n" +
+        "Ele não muda os itens nem o preço. Se for alergia ou precisar de resposta, mande *falar com a casa*."
+
+    /** A mesma frase escrita no lugar do endereço: já está guardada, qualquer que seja a resposta à conferência. */
+    const val ERA_RECADO = "Se era um recado, ele já vai com o pedido. Mande 2 e escreva o endereço."
+    const val RECADO_CHEIO = "Não anotei esse recado. Mande *falar com a casa*."
+    const val PARA_CANCELAR = "Para cancelar o pedido, mande *cancelar*."
+
     /** Na conferência do endereço que não parece endereço. */
     const val NAO_PARECE_ENDERECO = "Se isto é um recado ou alergia, mande *falar com a casa*."
 

@@ -30,7 +30,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
             titulo = "Confira o endereço. Está certo?",
             corpo = listOf(limpo(p.endereco!!), bairro(p.bairroId)!!.let { Estilo.comPreco("${limpo(it.nome)}, ${taxa(it.taxaCents)}") }) +
                 (if (p.endereco.none { it.isDigit() } && !p.temLocalizacao) listOf("Faltou o número da casa? Mande 2 para corrigir.") else emptyList()) +
-                (if (pareceEndereco(p.endereco)) emptyList() else listOf(TextosDaCasa.NAO_PARECE_ENDERECO)) + "",
+                (if (pareceEndereco(p.endereco)) emptyList() else listOf(if (nomeSimples(p.endereco) in nomeSimples(p.observacao)) TextosDaCasa.ERA_RECADO else TextosDaCasa.NAO_PARECE_ENDERECO)) + "",
         )
         Parte.PAGAMENTO -> pagamento(p)
         // A resposta é digitada: ensina a palavra que volta às formas de pagamento.

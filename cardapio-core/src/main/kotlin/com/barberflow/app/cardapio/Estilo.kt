@@ -96,7 +96,9 @@ object Estilo {
     private val SERIA = Regex(
         "192 \\(SAMU\\)|sobre alergia ou restrição|A alergia não coube|recado ou alergia, mande|Se for alergia, mande|Apagar seus dados|Apagamos seu nome" +
             "|Não entendi|Não consegui entender|Essa eu não sei responder|[Aa]visei a casa|preciso de uma pessoa da casa|já foi avisada" +
-            "|foi cancelado|cancelei|esvaziei o pedido|casa devolver o valor|Passou da hora prevista",
+            "|foi cancelado|cancelei|esvaziei o pedido|casa devolver o valor|Passou da hora prevista" +
+            // A frase guardada no recado: pode ser uma doença que o robô não conhece.
+            "|Se for alergia ou precisar de resposta|Se era um recado, ele já vai|Não anotei esse recado\\. Mande|Para cancelar o pedido, mande",
     )
 
     /** Tira só os do robô, e só onde ele os põe: no começo da linha, depois do número da opção e no fim. O nome da casa pode ter o dele. */
@@ -147,6 +149,13 @@ private fun ehALinhaEscrita(escrito: String, linhas: List<String>): Boolean {
 }
 private val NUMERO_EM_NEGRITO = Regex("^\\*\\d{1,2}\\)?\\*")
 private val MAIS_DE_UM_ESPACO = Regex("[ \\u00A0\\u202F]+")
+
+/**
+ * "*4*  Mudar entrega" ou "2  📝 Escrever uma observação": tem a cara de uma linha de opção nossa, mesmo que a tela dela já tenha passado. Não
+ * escolhe nada ([numeroDaCopia] é que escolhe), só não é recado para a cozinha.
+ */
+internal fun pareceLinhaDeOpcao(escrito: String): Boolean = LINHA_DE_OPCAO.containsMatchIn(escrito.trim())
+private val LINHA_DE_OPCAO = Regex("^(?:\\*\\d{1,2}\\)?\\*|\\d{1,2}\\)?(?: {2}| (?=" + Estilo.EMOJIS.joinToString("|", transform = Regex::escape) + "))) *\\S")
 
 /** "*0*  Menu principal", copiado de qualquer tela. Roda em toda mensagem: a que não tem "menu" sai logo. */
 fun ehMenuPrincipal(escrito: String): Boolean = escrito.length <= 40 && escrito.contains("menu", ignoreCase = true) && nomeSimples(Estilo.semEnfeite(escrito)).replace(DEPOIS_DO_NUMERO, "$1 ") == "0 menu principal"
