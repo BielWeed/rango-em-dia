@@ -968,7 +968,7 @@ class ConversaDoRestauranteTest {
 
     /** Na observação, a casa é chamada e a frase fica no papel: volta com 0, confirma, e a cozinha lê. */
     @Test fun pedirGenteNaObservacaoNaoPerdeORecado() {
-        for (fala in listOf("sem cebola, e me liga por favor", "tenho crohn, nada cru, quero falar com uma pessoa", "caprichar no arroz e quero falar com alguém")) {
+        for (fala in listOf("sem cebola, e me liga por favor", "tenho lúpus, nada cru, quero falar com uma pessoa", "caprichar no arroz e quero falar com alguém")) {
             val p = noResumoDaEntrega().diz("2", fala); chamouACasa(fala, p); assertEquals(fala, fala, p.s.pedido.observacao); assertEquals(fala, TextosDaCasa.PESSOA, p.fala)
             p.volta().diz("oi", "1"); for (vez in 1..6) if (p.s.pedido.parte != Parte.RESUMO) p.diz("1")
             assertEquals(p.fala, Parte.RESUMO, p.s.pedido.parte); assertTrue(p.fala, "\nObservação: $fala\n" in p.fala!!); assertEquals(fala, p.confirma().observacao)
@@ -998,7 +998,7 @@ class ConversaDoRestauranteTest {
 
     /** O que o robô não reconhece vai no recado do pedido em qualquer passo, ele lê isso, e a frase ensinada chama a casa. */
     @Test fun oQueORoboNaoReconheceVaiNoRecadoEmQualquerPasso() {
-        val fala = "tenho crohn, nada de verdura crua"; val vai = "Vai como recado junto com o seu pedido: \"$fala\""
+        val fala = "tenho lúpus, nada de verdura crua"; val vai = "Vai como recado junto com o seu pedido: \"$fala\""
         for ((passo, abre) in emCadaPasso() - "observacao" + ("menu" to { Papo("12:00").diz("oi") })) {
             val p = abre().diz(fala); assertEquals(passo, fala, p.s.pedido.observacao); assertTrue(passo, p.s.step != OrderStep.HANDOFF)
             assertTrue("$passo: ${p.fala}", (if (passo == "endereco") "Se era um recado, ele já vai com o pedido." else vai) in p.fala!!)
@@ -1123,13 +1123,13 @@ class ConversaDoRestauranteTest {
         }
         guarda(listOf("capricha no feijão", "manda bastante farofa", "as duas marmitas são pro vizinho", "o bife bem passado", "arroz só um tiquinho"), ondeGuarda().filterKeys { it in listOf("carrinho", "pagamento", "resumo") })
         // Com restrição, vai ao papel e ele lê que a comida ainda não foi pedida.
-        for ((passo, abre) in passos) for (fala in listOf("uma pequena de bife pra minha vó que tem gastrite", "marmita grande de frango pra quem fez bariátrica", "me vê duas marmitas, minha avó opera amanhã")) tenta {
+        for ((passo, abre) in passos) for (fala in listOf("uma pequena de bife pra minha vó que tem lúpus", "marmita grande de frango pra quem fez bariátrica", "me vê duas marmitas, minha avó opera amanhã")) tenta {
             val p = abre().diz(fala); assertEquals("$passo | $fala | ${p.fala}", fala, p.s.pedido.observacao); assertTrue("$passo | $fala | ${p.fala}", TextosDaCasa.FALTA_PEDIR in p.fala!! || "Para mudar o pedido" in p.fala!!)
         }
     }
     /** "Rua das Flores, 120, sem cebola, troco pra 100" derrubava o turno: a casa era chamada, e o pedido parava. */
     @Test fun restricaoETrocoNoEnderecoNaoDerrubamAConversa() {
-        for (fala in listOf("Rua das Flores, 120, sem cebola, troco pra 100", "sem cebola, troco pra 100", "Rua das Flores, 120, tenho gastrite, troco pra 100", "nada de porco, troco pra 100")) tenta {
+        for (fala in listOf("Rua das Flores, 120, sem cebola, troco pra 100", "sem cebola, troco pra 100", "Rua das Flores, 120, tenho lúpus, troco pra 100", "nada de porco, troco pra 100")) tenta {
             val p = emCadaPasso().getValue("endereco")().diz(fala)
             assertEquals("$fala | ${p.fala}", Parte.CONFERE_ENDERECO, p.s.pedido.parte); assertEquals(fala + MARCA, p.s.pedido.observacao); assertTrue(p.fala, "troco não ficou anotado" in p.fala!!)
         }
@@ -1168,7 +1168,7 @@ class ConversaDoRestauranteTest {
             assertEquals(fala, 10_000L, p.s.pedido.trocoCents); assertTrue("$fala | ${p.fala}", "Vai como recado" in p.fala!!)
         }
         // A maquininha no papel dividiria a conta, e a pergunta do troco sumiria.
-        for (fala in listOf("sem cebola e traz a maquininha", "tenho gastrite, leva a maquininha")) tenta {
+        for (fala in listOf("sem cebola e traz a maquininha", "tenho lúpus, leva a maquininha")) tenta {
             val p = ondeGuarda().getValue("troco")().diz(fala); assertEquals("$fala | ${p.fala}", Parte.TROCO, p.s.pedido.parte); assertEquals(fala + MARCA, p.s.pedido.observacao); assertTrue(p.fala, "Troco" in p.fala!!)
         }
     }
@@ -1251,9 +1251,9 @@ class ConversaDoRestauranteTest {
 
     /** O "1" que chega antes do resumo com a observação sair não confirma. */
     @Test fun oUmNaoConfirmaAntesDeEleLerOResumoNovo() {
-        val p = noResumoDaEntrega().diz("tenho gastrite"); assertTrue(p.d.menuRebuilt); p.naoSaiu = true
-        p.diz("1"); assertEquals(Parte.RESUMO, p.s.pedido.parte); assertEquals(OrderStep.PEDIDO, p.s.step); assertEquals("tenho gastrite", p.s.pedido.observacao)
-        p.naoSaiu = false; assertEquals("tenho gastrite", p.confirma().observacao)
+        val p = noResumoDaEntrega().diz("tenho lúpus"); assertTrue(p.d.menuRebuilt); p.naoSaiu = true
+        p.diz("1"); assertEquals(Parte.RESUMO, p.s.pedido.parte); assertEquals(OrderStep.PEDIDO, p.s.step); assertEquals("tenho lúpus", p.s.pedido.observacao)
+        p.naoSaiu = false; assertEquals("tenho lúpus", p.confirma().observacao)
     }
 
     /** Com pedido na casa ou entregue há pouco, a frase no menu pode ser dele: não entra calada no próximo. */
@@ -3456,5 +3456,32 @@ class ConversaDoRestauranteTest {
     @Test fun legendaDeQuemPassouMal() {
         val p = Papo("12:00").legenda("📷 minha filha comeu e vomitou"); assertEquals(TextosDaCasa.PASSOU_MAL, p.fala); chamouACasa("legenda", p)
         val pix = depoisDoPedido().legenda("📷 passei mal com a marmita"); assertEquals(TextosDaCasa.PASSOU_MAL, pix.fala); assertEquals(OrderStep.HANDOFF, pix.s.step)
+    }
+
+    @Test fun observacaoComAziaETrocoOuOutroDiaGuardaRestricaoEAvisa() {
+        val comTroco = noResumoDaEntrega().diz("2", "tira a cebola que me da azia, troco pra 50")
+        assertEquals(OrderStep.PEDIDO, comTroco.s.step)
+        assertEquals(Parte.RESUMO, comTroco.s.pedido.parte)
+        assertEquals("tira a cebola que me da azia, troco pra 50$MARCA", comTroco.s.pedido.observacao)
+        assertTrue(comTroco.fala.orEmpty(), "não tem troco" in comTroco.fala.orEmpty())
+
+        val outroDia = noResumoDaEntrega().diz("2", "tira a cebola que me da azia, entrega amanha")
+        assertEquals(OrderStep.PEDIDO, outroDia.s.step)
+        assertEquals(Parte.RESUMO, outroDia.s.pedido.parte)
+        assertEquals("tira a cebola que me da azia, entrega amanha", outroDia.s.pedido.observacao)
+        assertTrue(outroDia.fala.orEmpty(), TextosDaCasa.OUTRA_HORA in outroDia.fala.orEmpty())
+    }
+
+    @Test fun figurinhaNoResumoReconferidoMostraPrecoNovoNaHora() {
+        val p = noResumoDaEntrega()
+        assertEquals(Parte.RESUMO, p.s.pedido.parte)
+        val antesTotal = p.s.pedido.visto!!.totalCents
+        p.cardapio = p.cardapio.copy(opcoes = p.cardapio.opcoes.map { if (it.precoCents == 2_200L) it.copy(precoCents = 2_500L) else it })
+        p.manda(MediaKind.STICKER)
+        assertEquals(OrderStep.PEDIDO, p.s.step)
+        assertEquals(Parte.RESUMO, p.s.pedido.parte)
+        assertEquals(antesTotal + 300L, p.s.pedido.visto!!.totalCents)
+        assertTrue(p.fala.orEmpty(), "mudou de R$ 22,00 para R$ 25,00" in p.fala.orEmpty())
+        assertTrue(p.fala.orEmpty(), TextosDaCasa.FIGURINHA in p.fala.orEmpty())
     }
 }

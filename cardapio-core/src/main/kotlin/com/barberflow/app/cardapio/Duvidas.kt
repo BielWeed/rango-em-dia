@@ -401,7 +401,7 @@ private val RESTRICAO = Regex("\\b(gluten|glutem|lactose)\\b|\\bcontamina\\w*|\\
  * comida cabem cinco palavras ("nem encostar em"), menos outro verbo: "não posso buscar o peixe" e "não pode faltar queijo" são recado.
  */
 private const val FAZ_ADOECER =
-    "(leite|ovos?|camarao|camaroes|amendoim|castanhas?|nozes|gergelim|frutos do mar|peixes?|mariscos?|crustaceos?|soja|trigo|queijo|corantes?|sal|gordura|acucar|gluten|glutem|lactose)"
+    "(leite|ovos?|camarao|camaroes|amendoim|castanhas?|nozes|gergelim|frutos do mar|peixes?|mariscos?|crustaceos?|soja|trigo|queijo|corantes?|sal|gordura|acucar|gluten|glutem|lactose|fermento)"
 private const val COMER = "comer|ter|consumir|ingerir|tomar|beber|almocar|jantar|engolir|encostar|chegar perto|provar|sentir|cheirar|misturar|abusar|exagerar|qualquer|sequer"
 private const val OUTRO_VERBO = "vim|vem|manda|falta|esquece|busca|tira|coloca|bota|por|poe|troca|deixa|paga|faz|da|hoje|agora"
 private val NAO_PODE_ALIMENTO = Regex("\\b(nao|n|num) (posso|pode|podem|podemos)( (?!($OUTRO_VERBO)\\b)((?=($COMER)\\b)|(?!\\w*[aei]r\\b))\\w+){0,5} $FAZ_ADOECER\\b")
@@ -411,12 +411,12 @@ private val PASSA_MAL = Regex("\\b(passo|passa|passam|passamos|fico|fica)( (muit
 private val ALIMENTO = Regex(
     "\\b(leite|lactose|gluten|glutem|queijo|iogurte|manteiga|creme de leite|ovos?|camarao|camaroes|amendoim|castanhas?|nozes|frutos do mar|" +
         "peixes?|soja|trigo|mariscos?|acucar|pimenta|pimentao|cebola|alho|tomate|carne|porco|frango|molho|maionese|gordura|fritura|corante|conservante|glutamato|chocolate|mel|" +
-        "abacaxi|banana|kiwi|morango|milho|feijao|coentro|linguica|berinjela|salsicha|azeitona|gergelim|crustaceos?|caranguejos?|siris?|lagostas?|lulas?|polvos?|mostarda|aipo)\\b",
+        "abacaxi|banana|kiwi|morango|milho|feijao|coentro|linguica|berinjela|salsicha|azeitona|gergelim|crustaceos?|caranguejos?|siris?|lagostas?|lulas?|polvos?|mostarda|aipo|fermento)\\b",
 )
 private val NAO_PODE_COMER = Regex("\\bnao (como|posso|pode|podemos)\\b")
-/** Basta a palavra: ninguém diz isto por gosto. */
+/** Basta a palavra: ninguém diz isto por gosto. "Uma gota de pimenta" e "gota de limão" ficam de fora. */
 private val CONDICAO = Regex(
-    "\\b(urticaria\\w*|glote|empol[aeo]\\w*|diabet\\w*|hipertens\\w*|pressao alta|problemas? (de|no|nos) (rim|rins)|doenca renal|restric(ao|oes) alimentar\\w*)\\b",
+    "\\b(urticaria\\w*|glote|empol[aeo]\\w*|diabet\\w*|hipertens\\w*|pressao alta|problemas? (de|no|nos) (rim|rins)|doenca renal|restric(ao|oes) alimentar\\w*|crohn|gastrite|colesterol|refluxo|(?<!uma )(?<!nenhuma )(?<!alguma )(?<!meia )(?<!sem )gota(?! (?:de|do|da)\\b))\\b",
 )
 private val PROIBIDO_PELO_MEDICO = Regex(
     "\\b(medic[oa]|doutora?|dra?)( \\w+){0,2} (proibi\\w*|cort(ou|aram)|tirou|(mandou|pediu|falou|disse)( (pra|para|que|eu|ele|ela)){0,2} (tirar|cortar|evitar|nao comer))\\b",
@@ -642,7 +642,17 @@ private fun nomesDoPedido(loja: LojaNoTurno): List<String> {
  * "Uma pizza", "Calabresa grande", "Já sou cliente": respondeu à pergunta do nome com o que quer, e o cadastro ficaria com esse nome. Só o COMEÇO
  * conta: "Pedro Leite" e "Maria Beleza" são gente. [nome] já vem sem "me chamo" e "sou o".
  */
-fun ehPedidoNoLugarDoNome(nome: String): Boolean = NAO_E_NOME.containsMatchIn(semHifen(nomeSimples(nome)))
+fun ehPedidoNoLugarDoNome(nome: String): Boolean = semHifen(nomeSimples(nome)).let { dito ->
+    NAO_E_NOME.containsMatchIn(dito) || ALERGIA_DITA.containsMatchIn(dito) || falaDeRestricao(dito) || SAUDE_NO_LUGAR_DO_NOME.containsMatchIn(dito)
+}
+
+/** Saúde ou restrição dita no lugar do nome ("minha sogra tem lúpus", "sou vegana", "tô no hospital", "sem fermento"). */
+private val SAUDE_NO_LUGAR_DO_NOME = Regex(
+    "\\b(?:meus?|minhas?|noss[oa]s?) \\w+(?: \\w+){0,2} (?:tem|tinha|teve|(?:es)?ta(?:va)? com)\\b" +
+        "|^(?:tenho|temos|tive|nada de) \\S|^(?:estou|to|tou) (?:com|no|na|em|passando|mal|gravid|internad|operad|alergic|celiac|diabet|hipertens|de dieta)\\b" +
+        "|^sem (?:lactose|gluten|glutem|acucar|sal|leite|carne|porco|cebola|tomate|alface|pimenta|maionese|queijo|alho|molho|salada|feijao|arroz|talher|talheres|troco|gelo|milho|ovo|bacon|azeitona|picles|fermento|trigo|soja|camarao|amendoim|peixe|gordura|fritura|tempero)\\b" +
+        "|\\b(?:hospital|vegan[oa]s?|vegetarian[oa]s?|gravid[oa]s?|gestantes?|bariatric[oa]s?|transplantad[oa]s?|operad[oa]s?|internad[oa]s?|cirurgia|dieta|lupus|anemia|autis\\w*|enxaqueca)\\b",
+)
 
 /** O nome é o de um prato ou sabor desta casa. "Dona Maria" e "Margarida" também são gente: quem repete a resposta é aceito. */
 fun ehNomeDoCardapio(nome: String, loja: LojaNoTurno): Boolean =

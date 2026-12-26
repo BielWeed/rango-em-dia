@@ -12,7 +12,7 @@ class RepetirTrazORecadoTest {
     private val cortou = "Trouxe também a observação do último pedido, mas não coube tudo. Confira e, se faltar algo, mande *2* para apagar e escrever de novo."
     private val camarao = "sou alérgica a camarão, tocar no 12"
     /** O robô não reconhece esta como saúde, e é por isso que a observação vem inteira. */
-    private val naoReconhecida = "Tenho crohn, nada de verdura crua pra mim"
+    private val naoReconhecida = "Tenho lúpus, nada de verdura crua pra mim"
     private val linhas = marmitaPronta().p.montagem.carrinho
     private val ateOResumo = arrayOf("Entregar", "Centro", "Rua das Flores, 120, portão azul", "Está certo", "Pix")
 

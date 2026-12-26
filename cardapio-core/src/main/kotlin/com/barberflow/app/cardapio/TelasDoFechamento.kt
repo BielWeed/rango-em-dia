@@ -177,7 +177,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
     /** O que o robô estranhou no endereço e pede para corrigir. Vazio: nada. */
     fun duvidaDoEndereco(p: Pedido): List<String> = p.endereco.orEmpty().let { e ->
         (if (e.none { it.isDigit() } && !p.temLocalizacao) listOf("Não vi o número da casa. Mande 2 para corrigir.") else emptyList()) +
-            (if (pareceEndereco(e)) emptyList() else listOf(if (nomeSimples(e) in nomeSimples(p.observacao)) TextosDaCasa.ERA_RECADO else TextosDaCasa.NAO_PARECE_ENDERECO))
+            (if (pareceEndereco(e)) (if (mencionaTrocoNoEndereco(e)) listOf(TROCO_NAO_ANOTADO) else emptyList()) else listOf(if (nomeSimples(e) in nomeSimples(p.observacao)) TextosDaCasa.ERA_RECADO else TextosDaCasa.NAO_PARECE_ENDERECO))
     }
 
     /** "Não" em "Igual à última vez?" quando a tela não tem "Voltar": aponta os números que mudam o pedido. */
@@ -200,11 +200,20 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
 
     fun paraOTroco(mostrados: List<String>) = "Não anotei esse recado. Para o troco, mande ${opcaoDeMudar(mostrados)} no resumo."
 
+    fun paraOTrocoComRecado(mostrados: List<String>) = "Anotei sua observação, mas o troco não foi anotado. Para o troco, mande ${opcaoDeMudar(mostrados)} no resumo."
+
     fun naoTemTroco(pagamento: Pagamento?, mostrados: List<String>): String {
         val n = opcaoDeMudar(mostrados)
         val como = if (pagamento == Pagamento.PIX) "Pix" else "cartão"
         val mudar = if (mostrados.getOrNull(n - 1).let { it == "mudar-entrega" || it == "mudar:pagamento" }) " Para mudar o pagamento, mande $n no resumo." else ""
         return "O pagamento escolhido ($como) não tem troco, e o recado não foi anotado.$mudar"
+    }
+
+    fun naoTemTrocoComRecado(pagamento: Pagamento?, mostrados: List<String>): String {
+        val n = opcaoDeMudar(mostrados)
+        val como = if (pagamento == Pagamento.PIX) "Pix" else "cartão"
+        val mudar = if (mostrados.getOrNull(n - 1).let { it == "mudar-entrega" || it == "mudar:pagamento" }) " Para mudar o pagamento, mande $n no resumo." else ""
+        return "Anotei sua observação, mas o pagamento escolhido ($como) não tem troco.$mudar"
     }
 
     private fun opcaoDeMudar(mostrados: List<String>) = mostrados.indexOfFirst { it == "mudar-entrega" || it.startsWith("mudar:") } + 1
@@ -244,6 +253,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         /** "Tenho crohn, já parei 2 vezes no hospital" no lugar do endereço: nunca é recusado, e a conferência ensina a falar com a casa. */
         fun pareceEndereco(escrito: String) = if (!ehFrase(escrito)) !falaDeSaudeComNumero(escrito)
             else daUmLugar(escrito) && !contaDeAlguem(escrito) && !recadoDeEntregaOuMesa(escrito) && !trocoSemEndereco(escrito)
+        const val TROCO_NAO_ANOTADO = "O troco ainda não foi anotado: você escolhe na hora do pagamento."
         const val TROCO_RUIM = "Não entendi o valor. Mande só o número. Exemplo: 100"
     }
 }

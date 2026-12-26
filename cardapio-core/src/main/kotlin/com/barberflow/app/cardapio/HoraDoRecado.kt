@@ -104,22 +104,31 @@ private fun ehOQueVem(t: List<String>, i: Int) = (t.getOrNull(i + 1) == "que" &&
 internal fun ehFimDeSemana(t: List<String>, i: Int) = t[i] == "semana" && t.getOrNull(i - 1) in setOf("de", "da") && t.getOrNull(i - 2) in setOf("fim", "final")
 
 private val ANTES_DA_DATA = setOf("em", "para", "pra", "pro", "ate")
+private val PARA_QUANTIDADE = setOf("para", "pra")
+private val UTENSILIO_OU_PESSOA = setOf(
+    "talher", "talheres", "garfo", "garfos", "colher", "colheres", "prato", "pratos",
+    "copo", "copos", "guardanapo", "guardanapos", "hashi", "hashis", "pessoa", "pessoas",
+)
+private val ADJETIVO_UTENSILIO = setOf("descartavel", "descartaveis", "extra", "extras")
 /** O que vem depois de uma data: a hora, a parte do dia, a gentileza. Outra palavra faz de "1/2" ou "2/3" uma quantidade. */
 private val DEPOIS_DA_DATA = setOf("as", "ate", "cedo", "meio", "depois", "antes", "por", "pf", "pfv", "pfvr", "ok", "ta", "viu", "obrigado", "obrigada")
 private val PARTE_DO_DIA = setOf("manha", "tarde", "noite", "almoco", "jantar", "janta")
 
-/** "28/12", "28/12/26", "01/01", "em 4/1". "1/2 frango", "talher para 2/3 pessoas", "em 1/2 hora" e "apto 01/02" não são data. */
+/** "28/12", "28/12/26", "01/01", "em 4/1". "1/2 frango", "talher para 2/3", "em 1/2 hora" e "apto 01/02" não são data. */
 private fun ehData(t: List<String>, i: Int): Boolean {
     val partes = t[i].split('/')
     val n = partes.map { it.toIntOrNull() ?: return false }
     if (n.size !in 2..3 || n[0] !in 1..31 || n[1] !in 1..12) return false
     val antes = t.getOrNull(i - 1)
     if (antes in LUGAR_COM_BARRA) return false
+    val depois = t.getOrNull(i + 1)
+    val temParteDoDia = depois == "as" || (depois in setOf("de", "a", "no", "na") && t.getOrNull(i + 2) in PARTE_DO_DIA)
+    val antesDoPara = t.getOrNull(i - 2).let { if (it in ADJETIVO_UTENSILIO) t.getOrNull(i - 3) else it }
+    if (n.size == 2 && n[0] < n[1] && n[1] - n[0] <= 2 && n[0] <= 6 && partes.none { it.length == 2 && it[0] == '0' } && antes in PARA_QUANTIDADE && antesDoPara in UTENSILIO_OU_PESSOA && !temParteDoDia) return false
     if (n.size == 3 || n[0] > 4 || n[1] > 4) return true
     if (partes[0].length == 2 && partes[0][0] == '0' && partes[1].length == 2 && partes[1][0] == '0') return true
     // "Dia 4/1 no almoço" é data com qualquer palavra depois. Em "bom dia 1/2 calabresa" e "ao meio-dia 1/2 calabresa" o dia é outro.
     if (antes == "dia" && t.getOrNull(i - 2) !in setOf("bom", "meio")) return true
-    val depois = t.getOrNull(i + 1)
     return antes in ANTES_DA_DATA && (depois == null || depois in DEPOIS_DA_DATA || (depois in setOf("de", "a", "no", "na") && t.getOrNull(i + 2) in PARTE_DO_DIA))
 }
 
