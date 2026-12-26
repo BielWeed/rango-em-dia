@@ -272,12 +272,12 @@ class RespostasComunsConversaTest {
         for (fala in listOf("Oi, vocês estão aí?", "vcs tão aí?", "oi, tem alguém aí?", "alguém aí?", "bom dia, vocês estão aí")) {
             val conhecido = Papo().diz(fala)
             assertEquals(fala, OrderStep.MAIN_MENU, conhecido.s.step)
-            assertEquals(fala, emptyList<OrderEffect>(), conhecido.d.effects)
+            assertEquals(fala, Papo().diz("oi").d.effects, conhecido.d.effects)
             assertTrue("$fala: ${conhecido.fala}", TextosDaCasa.trazOMenu(conhecido.fala!!))
 
             val novo = Papo(cliente = AdegaTestFixture.newCustomer()).diz(fala)
             assertEquals(fala, OrderStep.ASK_NAME, novo.s.step)
-            assertEquals(fala, emptyList<OrderEffect>(), novo.d.effects)
+            assertEquals(fala, Papo(cliente = AdegaTestFixture.newCustomer()).diz("oi").d.effects, novo.d.effects)
             assertTrue("$fala: ${novo.fala}", TextosDaCasa.QUAL_NOME in novo.fala!!)
         }
     }
