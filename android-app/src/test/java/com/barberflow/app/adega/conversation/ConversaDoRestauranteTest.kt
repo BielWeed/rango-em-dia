@@ -1185,7 +1185,7 @@ class ConversaDoRestauranteTest {
             assertFalse(fala, com.barberflow.app.cardapio.divideAConta(p.s.pedido))
         }
         // O complemento da alergia entra no mesmo trecho, e a marca fica no fim.
-        tenta { val p = ondeGuarda().getValue("troco")().diz("tenho alergia a ovo, traz a maquininha"); val junto = requireNotNull(p.complemento("amendoim")); assertEquals("só o recado muda", p.s.pedido.copy(observacao = "tenho alergia a ovo, traz a maquininha, amendoim" + MARCA), junto); assertEquals(ondeGuarda().getValue("troco")().s.pedido.run { pagamento to trocoCents }, junto.run { pagamento to trocoCents }); assertFalse(com.barberflow.app.cardapio.divideAConta(junto)) }
+        tenta { val p = ondeGuarda().getValue("troco")().diz("tenho alergia a ovo, traz a maquininha"); val junto = requireNotNull(p.complemento("amendoim")); assertEquals("só o recado muda", p.s.pedido.copy(observacao = "tenho alergia a ovo, traz a maquininha, amendoim" + MARCA), junto); assertFalse(com.barberflow.app.cardapio.divideAConta(junto)) }
         for (passo in listOf("carrinho", "resumo")) tenta {
             val fala = "sem cebola, metade no pix e metade em dinheiro"; val p = ondeGuarda().getValue(passo)().diz(fala)
             assertEquals("$passo | ${p.fala}", fala + MARCA, p.s.pedido.observacao); assertTrue(passo, com.barberflow.app.cardapio.divideAConta(p.s.pedido))

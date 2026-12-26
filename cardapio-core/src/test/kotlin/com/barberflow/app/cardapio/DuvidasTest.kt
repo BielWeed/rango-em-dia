@@ -678,6 +678,14 @@ class DuvidasTest {
                 assertTrue("$qual, '$repete': $menor ms", menor < 2_000)
             }
         }
+        // "Pede comida?" monta a regra com os mesmos nomes. A frase para em 160 letras, e o fim que não casa obriga a tentar tudo.
+        for ((qual, casa) in listOf("quase iguais" to cardapio { "$comprido${1000 + it}" }, "uma letra" to cardapio { "a ".repeat(38) + (1000 + it) })) {
+            for (repete in listOf("2 bolo ", "quero a ", "a ", "bolo de ", "1 pequena de ")) {
+                val texto = repete.repeat(150 / repete.length) + "xyz"
+                val menor = (1..2).minOf { val inicio = System.nanoTime(); pedeComida(texto, casa); (System.nanoTime() - inicio) / 1_000_000 }
+                assertTrue("pedeComida, $qual, '$repete': $menor ms", menor < 1_000)
+            }
+        }
         assertFalse("o nome repetido no cardápio ainda sai da frase", falaDeRestricao("2 bolos para diabeticos", cardapio { "Bolo para diabético" }))
     }
 
