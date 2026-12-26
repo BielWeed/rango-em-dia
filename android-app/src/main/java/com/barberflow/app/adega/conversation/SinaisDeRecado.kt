@@ -123,7 +123,7 @@ private val SEPARADOR_DE_TRECHO = Regex("[,;.!\\n]+")
 private val NEUTRAS = setOf(
     "que", "o", "a", "de", "do", "da", "voces", "vcs", "vc", "hein", "demais", "muito", "mesmo", "e", "eh", "os", "as", "no", "na", "com",
     "esse", "essa", "tudo", "todos", "sempre", "gente", "galera", "pessoal", "equipe", "time", "moca", "moco", "negocio", "povo", "viu", "ne",
-    "bom", "boa", "um", "uma", "meu", "minha", "caraca", "eita", "sao", "pra", "para", "como", "cozinheira", "linha", "regiao", "cheirinho",
+    "bom", "boa", "um", "uma", "meu", "minha", "caraca", "eita", "sao", "pra", "para", "como", "cozinheira", "linha", "regiao", "cheirinho", "flor", "flores", "deus",
 )
 /** 😍 🥰 😘 ❤ (e outras cores de coração) 👏 🙌 🔥 😋 🤤 💪 🎉 🥳 😊 😁 🤩 💯. 👍 e 🙏 ficam de fora. */
 private val EMOJI_AGRADO = setOf(
