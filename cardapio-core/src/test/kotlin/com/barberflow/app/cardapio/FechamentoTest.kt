@@ -175,8 +175,8 @@ class FechamentoTest {
             c.diz(ruim); assertEquals(ruim, Parte.ENDERECO, c.parte); assertFalse(c.falar.entendeu); assertTrue(c.avisos.isNotEmpty())
         }
         c.diz("Rua das Flores,", "120", "portão\nazul")
-        assertEquals("Rua das Flores, 120 portão azul", c.p.endereco); assertFalse("Faltou o número" in c.texto)
-        c.faz("Corrigir").diz("Rua das Flores, portão azul"); assertTrue(c.texto, "Faltou o número da casa? Mande 2 para corrigir." in c.texto)
+        assertEquals("Rua das Flores, 120 portão azul", c.p.endereco); assertFalse("Não vi o número" in c.texto)
+        c.faz("Corrigir").diz("Rua das Flores, portão azul"); assertTrue(c.texto, "Não vi o número da casa. Mande 2 para corrigir." in c.texto)
         assertEquals("sem número também vale: chácara não tem", Parte.PAGAMENTO, c.faz("Está certo").parte)
     }
 
@@ -912,7 +912,7 @@ class FechamentoTest {
         val linha = "Se isto é um recado ou alergia, mande *falar com a casa*."
         fun confere(dito: String) = marmitaPronta().faz("Fechar", "Entregar", "Centro").diz(dito).also { assertEquals(dito, Parte.CONFERE_ENDERECO, it.parte); assertEquals(dito, it.p.endereco) }
         assertEquals(
-            "🏠 *Confira o endereço. Está certo?*\n\ntenho crohn, nada de verdura crua\nCentro · R$ 5,00\nFaltou o número da casa? Mande 2 para corrigir.\n$linha\n\n*1*  Está certo\n*2*  Corrigir o endereço\n*3*  Mudar o bairro\n\n*0*  Menu principal",
+            "🏠 *Confira o endereço. Está certo?*\n\ntenho crohn, nada de verdura crua\nCentro · R$ 5,00\nNão vi o número da casa. Mande 2 para corrigir.\n$linha\n\n*1*  Está certo\n*2*  Corrigir o endereço\n*3*  Mudar o bairro\n\n*0*  Menu principal",
             confere("tenho crohn, nada de verdura crua").texto,
         )
         for (dito in listOf("cebola me ataca a enxaqueca forte, tira de tudo", "dona Rita do bar")) assertTrue(dito, linha in confere(dito).texto)

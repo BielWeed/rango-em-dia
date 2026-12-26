@@ -74,7 +74,7 @@ class RespostasComunsNoFechamentoTest {
         }
     }
 
-    /** "Faltou o número da casa? Mande 2 para corrigir." e ele responde "ok": é "tá, vou corrigir". */
+    /** "Não vi o número da casa. Mande 2 para corrigir." e ele responde "ok": é "tá, vou corrigir". */
     @Test fun comOEnderecoEmDuvidaOkNaoConfirma() {
         for (rua in listOf("Rua das Flores", "perto da praça")) {
             val tela = marmitaPronta().faz("Fechar", "Entregar", "Centro", rua)

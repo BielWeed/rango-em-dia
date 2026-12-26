@@ -348,6 +348,14 @@ class RespostasComunsNaMontagemTest {
 
     // ---- 5. Pergunta que o robô não sabe não derruba o pedido
 
+    @Test fun aloNaoEPergunta() {
+        for (fala in listOf("alô?", "Alô", "oi?", "ei!", "e aí?")) {
+            val c = Fechando(marmita()).comeca().diz(fala)
+            assertFalse(fala, c.falar.duvida)
+            assertFalse("$fala: ${c.avisos}", TextosDaCasa.NAO_SEI in c.avisos)
+        }
+    }
+
     @Test fun perguntaSemRespostaMarcaDuvidaEMantemTexto() {
         for (dito in listOf("tem borda de catupiry?", "quanto ta o x bacon?", "serve quantas pessoas?")) {
             val c = saboresGrande().guarda(dito)

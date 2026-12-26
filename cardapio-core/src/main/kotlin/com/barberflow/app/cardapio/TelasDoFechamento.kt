@@ -176,7 +176,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
 
     /** O que o robô estranhou no endereço e pede para corrigir. Vazio: nada. */
     fun duvidaDoEndereco(p: Pedido): List<String> = p.endereco.orEmpty().let { e ->
-        (if (e.none { it.isDigit() } && !p.temLocalizacao) listOf("Faltou o número da casa? Mande 2 para corrigir.") else emptyList()) +
+        (if (e.none { it.isDigit() } && !p.temLocalizacao) listOf("Não vi o número da casa. Mande 2 para corrigir.") else emptyList()) +
             (if (pareceEndereco(e)) emptyList() else listOf(if (nomeSimples(e) in nomeSimples(p.observacao)) TextosDaCasa.ERA_RECADO else TextosDaCasa.NAO_PARECE_ENDERECO))
     }
 

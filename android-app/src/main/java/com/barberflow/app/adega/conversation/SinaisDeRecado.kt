@@ -12,14 +12,10 @@ internal fun soAgrada(escrito: String, normalizado: String, cardapio: CardapioDa
     if (emojis.any { it !in EMOJI_AGRADO }) return false
     val base = LETRA_ESTICADA.replace(normalizado, "$1")
     if (emojis.isEmpty() && !VOTO_DE_BOM_DIA.containsMatchIn(base) && !AGRADO.containsMatchIn(base)) return false
-    var desconhecidas = 0
     for (trecho in base.split(SEPARADOR_DE_TRECHO)) {
         val semAgrado = AGRADO.replace(VOTO_DE_BOM_DIA.replace(trecho, " "), " ")
-        val sobras = semAgrado.split(FORA_DE_PALAVRA).count { it.isNotEmpty() && it !in NEUTRAS }
-        if (sobras == 0) continue
-        if (semAgrado == trecho) return false
-        desconhecidas += sobras
-        if (desconhecidas > 1) return false
+        // Uma palavra que ele não conhece basta para tocar: em "kancela obrigada" é ela que importa.
+        if (semAgrado.split(FORA_DE_PALAVRA).any { it.isNotEmpty() && it !in NEUTRAS }) return false
     }
     return true
 }
@@ -121,13 +117,13 @@ private val SINAIS = listOf(
 private val AGRADO = Regex(
     "\\b(?:arras(?:ou|aram|ando)|sucesso|top(?:zeira|per)?|feras?|(?:sou|muito|virei) fa|(?:o|a|os|as) melhor(?:es)?|profissiona(?:l|is)|parabens|show|" +
         "maravilha|maravilhos[oa]s?|perfeit[oa]s?|excelentes?|otim[oa]s?|delicia|delicios[oa]s?|felicidades?|saudades?|prosper(?:e|em|ar|idade)|(?:deus (?:te |os |vos )?)?abenco\\w*|" +
-        "amei|amamos|adorei|adoramos|legal demais|bom demais|boa sorte|valeu|obrigad[oa]s?|tmj|tamo junto|nois|partiu comer|ai sim|arretad[oa]s?)\\b",
+        "amo|amei|amamos|recomendo|mandaram bem|capricharam|lind[oa]s?|fantastic[oa]s?|espetaculo|adorei|adoramos|legal demais|bom demais|boa sorte|valeu|obrigad[oa]s?|tmj|tamo junto|nois|partiu comer|ai sim|arretad[oa]s?)\\b",
 )
 private val SEPARADOR_DE_TRECHO = Regex("[,;.!\\n]+")
 private val NEUTRAS = setOf(
     "que", "o", "a", "de", "do", "da", "voces", "vcs", "vc", "hein", "demais", "muito", "mesmo", "e", "eh", "os", "as", "no", "na", "com",
     "esse", "essa", "tudo", "todos", "sempre", "gente", "galera", "pessoal", "equipe", "time", "moca", "moco", "negocio", "povo", "viu", "ne",
-    "bom", "boa", "um", "uma", "meu", "minha", "caraca", "eita",
+    "bom", "boa", "um", "uma", "meu", "minha", "caraca", "eita", "sao", "pra", "para", "como", "cozinheira", "linha", "regiao", "cheirinho",
 )
 /** 😍 🥰 😘 ❤ (e outras cores de coração) 👏 🙌 🔥 😋 🤤 💪 🎉 🥳 😊 😁 🤩 💯. 👍 e 🙏 ficam de fora. */
 private val EMOJI_AGRADO = setOf(

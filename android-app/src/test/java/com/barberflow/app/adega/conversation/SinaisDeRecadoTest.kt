@@ -45,7 +45,7 @@ class SinaisDeRecadoTest {
 
     /** Só elogio, saudação ou emoji de agrado sem sinal de recado fica sem som; palavra ambígua e 👍/🙏 tocam. */
     @Test fun fraseSimpaticaFicaCaladaEAmbiguaToca() {
-        assertEquals(emptyList<String>(), (simpaticas + listOf("❤️", "💙", "🔥", "🥳", "👏🏽", "vocês são os melhores", "virei fã de vocês", "deus abençoe")).filterNot { agrada(it) })
+        assertEquals(emptyList<String>(), (simpaticas + listOf("❤️", "💙", "🔥", "🥳", "👏🏽", "vocês são os melhores", "virei fã de vocês", "deus abençoe", "amo vocês", "recomendo", "mandaram bem", "capricharam hein", "lindos", "fantástico")).filterNot { agrada(it) })
         assertEquals(emptyList<String>(), listOf("👍", "🙏", "firmeza", "beleza", "ok", "certo", "forte", "quente", "pesado", "louco", "nota dez", "caraca", "eita que").filter { agrada(it) })
     }
 
@@ -54,6 +54,8 @@ class SinaisDeRecadoTest {
         emptyList<String>(),
         listOf(
             "arrasou, mas faltou o suco", "parabéns, jurandir recebe na oficina", "obrigada, kancela",
+            "kancela obrigada", "boa noite kancela", "suspende obrigada", "arrependi obrigada", "zonza obrigada", "gastrite obrigada", "crohn obrigada", "boa noite taquicardia",
+            "guarita valeu", "enfermeira obrigada", "boa noite incompleto", "que maravilha incompleto", "amei mofado", "show de horrores", "parabéns incompetentes",
             "top, vire à direita", "amei 😡", "arrasou hein jurandir recebe", "xablau", "jurandir",
         ).filter { agrada(it) },
     )

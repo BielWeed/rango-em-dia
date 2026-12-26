@@ -1099,8 +1099,10 @@ private val COMECO_SEM_RESPOSTA = Regex("^(serve|vem|leva|quantos|quantas|qual|q
 /** No endereço, "vem" e "leva" também começam nome de rua: sem "?", só com a segunda palavra de pergunta junto. */
 private val PERGUNTA_CLARA = Regex("^(o que vem|(serve|vem|leva) (com|quant[oa]s?)|(quantos|quantas) [a-z]+|(qual|quais) (e|eh|sao|a|o|as|os))\\b")
 
+/** "Alô?" chama, e não pergunta: segue contando como não entendido, e insistindo a casa é avisada. */
+private val SO_CHAMA = Regex("^(?:alo+|oi+|ola|opa|ei+|e ai)[?!. ]*$")
 private fun perguntaSemResposta(escrito: String): Boolean =
-    escrito.any { it.isLetter() } && (terminaEmPergunta(escrito) || COMECO_SEM_RESPOSTA.containsMatchIn(nomeSimples(escrito)))
+    escrito.any { it.isLetter() } && !SO_CHAMA.matches(nomeSimples(escrito)) && (terminaEmPergunta(escrito) || COMECO_SEM_RESPOSTA.containsMatchIn(nomeSimples(escrito)))
 
 private val COMECO_TEM_OU_FAZ = Regex("^(tem como|tem|faz|fazem|a partir de quanto)\\b")
 /** Com "tem" ou "faz" na frente, uma destas já diz que é pergunta, mesmo sem "?". */
