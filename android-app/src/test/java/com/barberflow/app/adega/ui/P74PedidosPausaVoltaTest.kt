@@ -93,7 +93,7 @@ class P74PedidosPausaVoltaTest : ShellHarness() {
         runBlocking { RoomCasaRepository(db).pausar(pausaAte1400) }
 
         val activity = launch(null)
-        activity.shows("Pedidos pausados", "Pausado até 14h")
+        activity.shows("Pedidos pausados", "Pausado, volta amanhã às 11h")
 
         activity.click("Pedidos pausados")
         activity.shows(
