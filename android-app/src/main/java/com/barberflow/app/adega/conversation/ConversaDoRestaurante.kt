@@ -2327,7 +2327,7 @@ internal fun soVotos(normalizado: String): Boolean {
 
 private val UM_OI = Regex("\\b(oi+|ola|opa|e ai|(bom|boa) (dia|tarde|noite)|(tudo|td) (bem|bom|certo|joia)|como (vai|vao|esta|estao))\\b")
 /** A quem ele fala, e o que se diz só para ser gentil. */
-private val VOCATIVO = (
+private val CHAMA_POR = (
     "moca moco gente pessoal povo galera turma amigo amiga amigos amigas querido querida queridos lindo linda amor bem flor chefe chefia patrao patroa irmao mano mana vizinho vizinha sumido sumida rapaz menino menina " +
         "senhor senhora senhores dona seu meu minha meus minhas voce voces vc vcs ai aqui por ne viu hein hoje novo nova e a o as os da do"
     ).split(' ').toSet()
@@ -2339,7 +2339,7 @@ private val VOCATIVO = (
 internal fun soCumprimenta(normalizado: String): Boolean {
     if (listOf(UM_OI, VOTO, RETRIBUI, AGRADECE).none { it.containsMatchIn(normalizado) } || pedeGente(normalizado)) return false
     return listOf(RETRIBUI, VOTO, UM_OI, A_QUEM).fold(normalizado) { resto, regra -> regra.replace(resto, " ") }.split(NAO_E_LETRA)
-        .all { it.isEmpty() || it in VOCATIVO || it in JUNTO_DO_VOTO || CORTESIA.matches(it) || RISADA.matches(it) }
+        .all { it.isEmpty() || it in CHAMA_POR || it in JUNTO_DO_VOTO || CORTESIA.matches(it) || RISADA.matches(it) }
 }
 
 private const val MAX_PALAVRAS_ELOGIO = 8
