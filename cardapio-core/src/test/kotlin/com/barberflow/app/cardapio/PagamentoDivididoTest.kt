@@ -169,12 +169,20 @@ class PagamentoDivididoTest {
     @Test fun oTrechoQueACasaConfereNaoDivideAConta() {
         for (marca in listOf("(pagamento: a casa confere)", "(pagamento: era do outro pedido)")) for (forma in Pagamento.entries) {
             for (dito in listOf("sem cebola traz a maquininha", "sou vegana, já transferi", "tenho alergia a ovo, pago no cartão")) for (depois in listOf("", ", amendoim", "; bem passado")) assertTrue("$dito $marca$depois | $forma", pagamentoDividido("$dito $marca$depois", forma).isEmpty())
-            for (dito in listOf("passei mal com o ovo, quero meu dinheiro de volta e a Maria paga em dinheiro", "passei mal com o ovo, pago em dinheiro, me traz 50 de volta")) assertTrue("$dito $marca | $forma", pagamentoDividido("$dito $marca", forma).isEmpty())
+            for (dito in listOf("tenho alergia a ovo, a gente paga no cartão", "tenho alergia a ovo, a marmita já tá paga no cartão", "passei mal com o ovo, pago em dinheiro, me traz 50 de volta")) assertTrue("$dito $marca | $forma", pagamentoDividido("$dito $marca", forma).isEmpty())
             // Quem diz como divide continua dividido, com e sem a marca. "Na entrega" só é outra forma para quem escolheu Pix.
             for (dito in listOf("metade no pix e metade em dinheiro", "a minha no pix e a da Maria em dinheiro", "uma no pix e a outra em dinheiro", "20 no pix e o resto na entrega", "metade agora e o resto na entrega", "cada um paga a sua"))
                 assertEquals("$dito $marca | $forma", pagamentoDividido("sem cebola, $dito", forma), pagamentoDividido("sem cebola, $dito $marca", forma))
             for (dito in listOf("metade no pix e metade em dinheiro", "a minha no pix e a da Maria em dinheiro", "20 no pix e o resto na entrega", "metade agora e o resto na entrega", "cada um paga a sua")) assertTrue(dito, pagamentoDividido("sem cebola, $dito $marca", Pagamento.PIX).isNotEmpty())
         }
+        // Outra pessoa paga: divide como sem a alergia, e o entregador leva a maquininha. O do pedido passado não vale para este.
+        for ((dito, formas) in listOf("a Maria paga em dinheiro" to listOf(Pagamento.PIX, Pagamento.CARTAO), "a Maria paga no cartão" to listOf(Pagamento.PIX, Pagamento.DINHEIRO), "a Maria paga a dela no pix" to listOf(Pagamento.CARTAO, Pagamento.DINHEIRO),
+            "minha mãe paga a dela no cartão" to listOf(Pagamento.PIX, Pagamento.DINHEIRO), "os outros pagam em dinheiro" to listOf(Pagamento.PIX, Pagamento.CARTAO), "meu colega paga a dele na porta" to listOf(Pagamento.PIX),
+            "quero meu dinheiro de volta e a Maria paga em dinheiro" to listOf(Pagamento.PIX))) for (forma in formas) {
+            assertTrue("$dito | $forma", pagamentoDividido("tenho alergia a ovo, $dito (pagamento: a casa confere)", forma).isNotEmpty())
+            assertTrue("do outro: $dito | $forma", pagamentoDividido("tenho alergia a ovo, $dito (pagamento: era do outro pedido)", forma).isEmpty())
+        }
+        assertTrue(pagamentoDividido("tenho alergia a ovo, a Maria paga no cartão (pagamento: a casa confere)", Pagamento.CARTAO).isEmpty())
         // O outro trecho continua valendo.
         assertTrue(pagamentoDividido("sem cebola traz a maquininha (pagamento: a casa confere); metade no pix e metade em dinheiro", Pagamento.DINHEIRO).isNotEmpty())
     }
