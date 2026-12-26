@@ -118,6 +118,7 @@ object Estilo {
  */
 internal fun numeroDaCopia(escrito: String, opcoes: List<String>, escrita: (Int) -> List<String>? = { null }): Int? {
     fun simples(t: String) = nomeSimples(Estilo.semEnfeite(DESENHO.replace(t, " ")).replace("\n", " ")).replace(DEPOIS_DO_NUMERO, "$1 ")
+    if (riscado(escrito)) return null
     val dito = simples(escrito)
     // "*1*": só o número, com o negrito que veio junto na cópia.
     if ('*' in escrito) dito.toIntOrNull()?.takeIf { it in 0..opcoes.size }?.let { return it }

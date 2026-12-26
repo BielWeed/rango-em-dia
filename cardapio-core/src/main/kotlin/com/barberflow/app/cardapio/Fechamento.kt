@@ -582,7 +582,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
     private fun doNome(p: Pedido, balao: String): String? {
         val escrito = nomeSimples(balao)
-        if (escrito.none { it.isLetter() } || p.parte in SO_NUMERO || (p.parte == Parte.MONTANDO && p.montagem.tela == Tela.IDADE)) return null
+        if (escrito.none { it.isLetter() } || riscado(balao) || p.parte in SO_NUMERO || (p.parte == Parte.MONTANDO && p.montagem.tela == Tela.IDADE)) return null
         val (_, fala) = telaDeAgora(p) ?: return null
         // O nome que a casa cadastrou vale inteiro: "calabresa" não é a "Calabresa, cebola e azeitona". Só onde o robô acrescenta algo depois
         // do nome ("G, até 2 misturas", bairro e taxa, "Dinheiro, sem troco") ele acaba na vírgula.

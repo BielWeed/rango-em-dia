@@ -150,7 +150,7 @@ class ConversaDoRestauranteTest {
         for ((onde, caso) in casos) {
             val (caminho, falas) = caso; fun la() = Papo("12:00").diz(*caminho.toTypedArray())
             val s = la().s; assertEquals(onde, if (s.step != OrderStep.PEDIDO) "${s.step}" else if (s.pedido.parte == Parte.MONTANDO) "${s.pedido.montagem.tela}" else "${s.pedido.parte}")
-            for (f in falas) for (marcada in listOf("*$f*", "_${f}_", "~$f~", "*_${f}_*", " *$f* ")) {
+            for (f in falas) for (marcada in listOf("*$f*", "_${f}_", "*_${f}_*", " *$f* ")) {
                 if (onde == "RESUMO" && f in listOf("1", "sim", "confirmar")) { if (runCatching { la().confirma(marcada) }.getOrNull()?.montagem?.carrinho != la().confirma().montagem.carrinho) erros += "$onde: $marcada não confirmou"; continue }
                 val certo = la().diz(f); val veio = la().diz(marcada)
                 if (veio.d.reply != certo.d.reply || veio.s.pedido != certo.s.pedido || veio.s.step != certo.s.step) erros += "$onde: \"$marcada\" veio ${veio.fala?.take(80)}"
@@ -158,6 +158,25 @@ class ConversaDoRestauranteTest {
             for (f in listOf("2*3", "*2*3", "1*")) la().diz(f).let { if (it.s.pedido.montagem.carrinho != s.pedido.montagem.carrinho || (onde == "QUANTAS" && it.s.pedido.montagem.tela != Tela.QUANTAS)) erros += "$onde: \"$f\" virou número" }
         }
         assertTrue("${erros.size}:\n" + erros.joinToString("\n").replace("\n\n", "\n"), erros.isEmpty())
+    }
+
+    /** Riscado pode querer dizer "desisti", e o robô nunca escreve riscado: "~sim~" não confirma, "~1~" não escolhe, "~100~" não é troco. Ele pergunta de novo. */
+    @Test fun oRiscadoNaoValeEmTelaNenhuma() {
+        val passos = emCadaPasso(); val menu = "menu" to { Papo("13:50").diz("oi") }; val erros = ArrayList<String>()
+        val falas = mapOf(
+            "lista" to listOf("~1~"), "carrinho" to listOf("~1~"), "quantidade" to listOf("~2~"), "receber" to listOf("~1~", "~Entregar~"), "bairro" to listOf("~1~"), "confere o endereco" to listOf("~1~", "~sim~", "~não~"),
+            "pagamento" to listOf("~1~", "~pix~"), "troco" to listOf("~100~", "~R$ 100~", "~sem troco~"), "resumo" to listOf("~1~", "~sim~", "~confirmar~", "~1  ✅ Confirmar~", "*~sim~*"), "menu" to listOf("~1~"),
+        )
+        for ((onde, abre) in passos + menu) for (f in falas[onde].orEmpty()) {
+            val antes = abre().s; val p = runCatching { abre().diz(f) }.getOrNull()
+            if (p == null) { erros += "$onde: \"$f\" gravou o pedido"; continue }
+            fun oQueEscolheu(s: OrderConversationState) = s.pedido.run { listOf(s.step, parte, montagem.tela, montagem.carrinho, recebimento, bairroId, enderecoConferido, pagamento, comTroco, trocoCents, observacao) }
+            if (oQueEscolheu(p.s) != oQueEscolheu(antes)) erros += "$onde: \"$f\" valeu: ${p.fala?.take(80)}"
+            if (p.fala.isNullOrBlank()) erros += "$onde: \"$f\" ficou sem resposta"
+        }
+        assertEquals("", erros.joinToString("\n"))
+        // Quem conta uma alergia riscada continua sendo ouvido.
+        val p = noResumoDaEntrega().diz("~tenho alergia a leite~"); chamouACasa("alergia riscada", p); assertTrue(p.fala, TextosDaCasa.ALERGIA in p.fala!!)
     }
 
     /** "2 bebidas", com Bebidas no 2, pode ser duas: escolher calado faria o cliente achar que anotou. A linha copiada, com o enfeite dela, escolhe. */

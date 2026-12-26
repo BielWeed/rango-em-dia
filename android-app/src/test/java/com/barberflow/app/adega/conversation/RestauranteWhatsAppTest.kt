@@ -686,7 +686,7 @@ class RestauranteWhatsAppTest {
     @Test
     fun `confirming with the number copied in bold and then typed makes one order`() = runBlocking<Unit> {
         seedCasaDaPraca(); val erros = ArrayList<String>()
-        for ((i, rajada) in listOf(listOf("*1*", "1"), listOf("1", "*1*"), listOf("_1_", "1"), listOf("~1~", "1"), listOf("*sim*", "sim"), listOf("*1*")).withIndex()) {
+        for ((i, rajada) in listOf(listOf("*1*", "1"), listOf("1", "*1*"), listOf("_1_", "1"), listOf("1", "*sim*"), listOf("*sim*", "sim"), listOf("*1*")).withIndex()) {
             val conversa = "wa:" + "$i".repeat(64); seedClient(conversa, "c-$i", "Maria"); reachSummary(conversa, "Maria")
             val pedidos = allOrders().size; val antes = fake.sent.size
             now += 3_000L
@@ -695,6 +695,20 @@ class RestauranteWhatsAppTest {
             if (allOrders().size != pedidos + 1 || saiu.size != 1 || "*Recebemos seu pedido #" !in saiu[0]) erros += "$rajada: ${allOrders().size - pedidos} pedidos, ${saiu.map { it.take(60) }}"
         }
         assertTrue(erros.joinToString("\n"), erros.isEmpty())
+    }
+
+    /** Riscado pode ser "desisti": nada é gravado, ele lê o resumo de novo, e o "1" que vem depois confirma. */
+    @Test
+    fun `a struck through yes on the summary does not record the order`() = runBlocking<Unit> {
+        seedCasaDaPraca(); reachSummary()
+        for (riscado in listOf("~sim~", "~1~")) {
+            val antes = fake.sent.size; now += 60_000L
+            processor().process(batch(event(riscado, time = now)))
+            assertEquals(riscado, 0, allOrders().size); assertEquals(riscado, antes + 1, fake.sent.size)
+            assertEquals(riscado, Parte.RESUMO, requireNotNull(RoomOrderSessionStore(db).load(chat)).state.pedido.parte)
+        }
+        now += 60_000L; processor().process(batch(event("1", time = now)))
+        assertEquals(1, allOrders().size); assertTrue(fake.sent.last().second, "*Recebemos seu pedido #" in fake.sent.last().second)
     }
 
     @Test

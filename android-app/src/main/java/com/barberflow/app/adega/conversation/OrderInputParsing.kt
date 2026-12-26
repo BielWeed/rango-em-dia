@@ -206,7 +206,7 @@ internal fun parsePlainMenuNumber(text: String): Int? {
     return trimmed.toIntOrNull()
 }
 
-/** Interpreta a quantidade digitada em `QUANTITY`: inteiro `>= 1` em dígitos puros, `*N*`, `_N_`, `~N~` ou emoji de tecla/`🔟`. */
+/** Interpreta a quantidade digitada em `QUANTITY`: inteiro `>= 1` em dígitos puros, `*N*`, `_N_` ou emoji de tecla/`🔟`. */
 internal fun parseQuantity(text: String): Int? {
     val digits = parseDigitToken(semMarcaNasPontas(text).trim()) ?: return null
     return digits.toIntOrNull()?.takeIf { it >= 1 }
