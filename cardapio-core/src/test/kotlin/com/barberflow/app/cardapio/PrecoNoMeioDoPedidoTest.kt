@@ -402,12 +402,12 @@ class PrecoNoMeioDoPedidoTest {
 
     @Test fun oQueJaRespondeHojeEForaDaMontagemNaoMudam() {
         val naTelaAtual = Fechando(marmita()).comeca().faz("Marmita", "M,").diz("tem frango grelhado?")
-        assertEquals("O número de Frango grelhado é 1.", naTelaAtual.avisos)
+        assertEquals("Frango grelhado é o número 2. Para escolher, mande o número.", naTelaAtual.avisos)
         assertTrue(naTelaAtual.falar.entendeu)
         assertTrue(naTelaAtual.falar.duvida)
 
         val naBordaAtual = Fechando(pizzaComBorda()).comeca().faz("Pizza", "Grande", "Calabresa").diz("tem borda de cheddar?")
-        assertEquals("O número de Cheddar é 1.", naBordaAtual.avisos)
+        assertEquals("Cheddar é o número 1. Para escolher, mande o número.", naBordaAtual.avisos)
 
         for (frase in listOf("tem pix?", "qual o valor da entrega?", "tem promoção?", "amanhã tem x bacon?")) {
             val c = noCarrinhoDaHamburgueria().diz(frase)

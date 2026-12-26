@@ -527,7 +527,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val direto = acharUnico(alvo, futuras.flatMap { it.second }, { it.nome }, todos(futuras.map { it.first })).distinctBy { it.casa.id }
         if (direto.isNotEmpty()) return direto.size == 1
         val achadas = futuras.mapNotNull { (e, ops) -> semPrefixoDeEtapa(alvo, e.etapa.nome)?.let { Triple(e, ops, it) } }
-            .flatMap { (e, ops, resto) -> acharUnico(resto, ops, { it.nome }, todos(listOf(e))) }.distinctBy { it.casa.id }
+            .flatMap { (e, ops, resto) -> acharUnico(resto, ops, { semPrefixoDeEtapa(textoSimples(it.nome), e.etapa.nome) ?: it.nome }, todos(listOf(e))) }.distinctBy { it.casa.id }
         return achadas.size == 1
     }
 
