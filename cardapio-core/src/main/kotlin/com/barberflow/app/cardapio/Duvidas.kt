@@ -767,14 +767,15 @@ private fun entrega(dito: String, loja: LojaNoTurno, recebimento: Recebimento?):
     val soPrazo = PRAZO.containsMatchIn(dito) && !FALA_DE_ENTREGA.containsMatchIn(dito)
     // Quem pergunta de buscar já lê o prazo da retirada em [onde]: aqui seria a mesma linha duas vezes.
     val jaDito = ONDE.containsMatchIn(dito)
-    if (soPrazo && loja.retirada != null && (recebimento == Recebimento.RETIRADA || !loja.temEntrega)) return if (jaDito) null else retirada(loja)
+    if (soPrazo && loja.retirada != null && (recebimento == Recebimento.RETIRADA || !loja.temEntrega))
+        return if (jaDito) null else retirada(loja)?.let { Estilo.comEmoji(Estilo.ONDE, it) }
     val daEntrega = prazoDaEntrega(dito, loja) ?: return null
     val junto = soPrazo && recebimento == null && !jaDito && loja.temEntrega && loja.recebendo
-    return listOfNotNull(daEntrega, if (junto) retirada(loja) else null).joinToString("\n")
+    return listOfNotNull(daEntrega, if (junto) retirada(loja)?.let { Estilo.comEmoji(Estilo.ONDE, it) } else null).joinToString("\n")
 }
 
 private fun prazoDaEntrega(dito: String, loja: LojaNoTurno): String? {
-    val prazo = loja.entrega ?: return if (loja.retirada != null) "Não fazemos entrega. Dá para retirar na casa." else null
+    val prazo = loja.entrega ?: return if (loja.retirada != null) Estilo.comEmoji(Estilo.ONDE, "Não fazemos entrega. Dá para retirar na casa.") else null
     val outros = loja.bairros.firstOrNull { it.id == OUTRO_BAIRRO }
     val doNome = loja.bairros.filter { it.id != OUTRO_BAIRRO }
     if (loja.bairros.isEmpty()) return null
@@ -809,7 +810,13 @@ private fun onde(dito: String, loja: LojaNoTurno): String? {
     val lugar = limpo(loja.enderecoDaCasa).takeIf { it.isNotEmpty() }?.let { Estilo.comEmoji(Estilo.ONDE, "Ficamos em $it.") }
     if (loja.retirada == null && loja.temEntrega && FALA_DE_BUSCAR.containsMatchIn(dito))
         return listOfNotNull(TextosDaCasa.SEM_RETIRADA, lugar.takeIf { PERGUNTA_ONDE.containsMatchIn(dito) }).joinToString("\n")
-    return listOfNotNull(lugar, retirada(loja)).ifEmpty { null }?.joinToString(" ")
+    val ret = retirada(loja)
+    return when {
+        lugar != null && ret != null -> "$lugar $ret"
+        lugar != null -> lugar
+        ret != null -> Estilo.comEmoji(Estilo.ONDE, ret)
+        else -> null
+    }
 }
 
 /** Casa sem receber não promete prazo de retirada. */

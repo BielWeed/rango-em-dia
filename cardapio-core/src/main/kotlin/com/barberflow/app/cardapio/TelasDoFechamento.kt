@@ -214,7 +214,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
     companion object {
         private val EMOJI_DA_PARTE = mapOf(
             Parte.IGUAL to Estilo.DE_NOVO, Parte.RECEBER to Estilo.ENTREGA, Parte.BAIRRO to Estilo.ONDE, Parte.ENDERECO to Estilo.ONDE, Parte.CONFERE_ENDERECO to Estilo.ONDE,
-            Parte.PAGAMENTO to Estilo.PAGAR, Parte.TROCO to Estilo.DINHEIRO, Parte.OBSERVACAO to Estilo.ESCREVER, Parte.RESUMO to Estilo.CONFIRA,
+            Parte.PAGAMENTO to Estilo.PAGAR, Parte.TROCO to Estilo.DINHEIRO, Parte.OBSERVACAO to Estilo.ESCREVER, Parte.MUDAR to Estilo.DE_NOVO, Parte.RESUMO to Estilo.CONFIRA,
         )
 
         const val SEM_BAIRRO = "A casa não está mais entregando nesse bairro."

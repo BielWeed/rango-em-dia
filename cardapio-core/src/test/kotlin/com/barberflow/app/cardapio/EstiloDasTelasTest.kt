@@ -118,18 +118,26 @@ class EstiloDasTelasTest {
             "Macarrão" to "🍝", "Lasanha" to "🍝", "Espetinho e churrasco" to "🍖", "Churrasco" to "🍖", "Espetinhos" to "🍖", "Carne por peso" to "🍖",
             "Sushi" to "🍣", "Comida japonesa" to "🍣", "Combinados" to "🍣", "Temakis" to "🍣", "Pizza" to "🍕", "Mini pizzas" to "🍕", "Pizzas doces" to "🍕",
             "Hambúrguer e lanche" to "🍔", "Hambúrgueres" to "🍔", "Burgers" to "🍔", "Lanches" to "🍔",
-            "Pastel" to "🥟", "Pastéis" to "🥟", "Esfirra" to "🥟", "Esfirras" to "🥟", "Salgados" to "🥟",
+            "Pastel" to "🥟", "Pastéis" to "🥟", "Esfirra" to "🥟", "Esfirras" to "🥟", "Salgados" to "🥟", "Cento de salgados" to "🥟",
             "Cachorro-quente" to "🌭", "Hot dog" to "🌭", "Açaí" to "🍨", "Sorvete" to "🍨", "Sorvetes" to "🍨",
             "Doces" to "🍰", "Sobremesas" to "🍰", "Bolos" to "🍰", "Tortas" to "🍰",
             "Refrigerantes" to "🥤", "Sucos" to "🥤", "Bebida e refrigerante" to "🥤",
             "Cervejas" to "🍺", "Vinhos" to "🍷", "Cafés" to "☕", "Batatas" to "🍟", "Porções" to "🍟", "Saladas" to "🥗", "Sopas" to "🍲",
             // Misturas de grupos diferentes e nomes genéricos continuam sem emoji
             "Pizzas e bebidas" to null, "Marmitas, pizzas" to null, "Pizzas/Esfirras" to null, "Doces e bebidas" to null, "Bebidas e comida" to null,
-            "Combos" to null, "Combo pizza" to null, "Outro" to null, "" to null, "Comida" to null, "Promoção da pizza" to null, "Pizzaria" to null,
+            "Peças avulsas" to null, "Caixas" to null, "Combos" to null, "Combo pizza" to null, "Outro" to null, "" to null, "Comida" to null, "Promoção da pizza" to null, "Pizzaria" to null,
         )
         confere("emoji da categoria", certos.mapNotNull { (nome, e) -> Estilo.daCategoria(nome).let { if (it == e) null else "$nome: esperado $e, saiu $it" } })
         confere("modelo sem emoji", MODELOS.filter { it.id != "outro" && Estilo.daCategoria(it.nome) == null }.map { it.nome })
+        val subcategoriasSemEmoji = MODELOS.filter { it.id != "outro" }.flatMap { m ->
+            var n = 0; val casa = montar(setOf(m.id)) { "id${n++}" }
+            val cardapios = casa.cardapios.associate { it.id to it.nome }
+            casa.categorias.filter { Estilo.daCategoria(it.nome, cardapios[it.cardapioId]) == null }.map { "${m.id}/${it.nome}" }
+        }
+        confere("subcategoria de modelo sem emoji", subcategoriasSemEmoji)
         assertEquals("doces no cardápio de pizzas", "🍕", Estilo.daCategoria("Doces", "Pizzas")); assertEquals("🍰", Estilo.daCategoria("Doces", "Sobremesas"))
+        assertEquals("🍣", Estilo.daCategoria("Peças avulsas", "Comida japonesa")); assertEquals("🍰", Estilo.daCategoria("Caixas", "Doces e bolos"))
+        assertTrue(telas.getValue("casa marmita MUDAR 1").texto.startsWith("🔁 *O que quer mudar?*"))
     }
 
     // ---- A linha copiada de volta

@@ -119,12 +119,13 @@ class DuvidasTest {
         assertEquals("🛵 Entregamos na cidade toda, sem taxa. Leva de 40 a 60 min.", respostaDaCasa("tem frete?", so.copy(bairros = listOf(Bairro(OUTRO_BAIRRO, "Outro bairro", 0)))))
         val muitos = so.copy(bairros = (1..9).map { Bairro("b$it", "Vila $it", 100L * it) })
         assertEquals("🛵 Entregamos em 9 bairros, com taxa de R$ 1,00 a R$ 9,00. Você escolhe o seu ao fechar o pedido. Leva de 40 a 60 min.", respostaDaCasa("entrega em quais bairros", muitos))
-        assertEquals("Não fazemos entrega. Dá para retirar na casa.", respostaDaCasa("faz entrega?", so.copy(entrega = null)))
+        assertEquals("🏠 Não fazemos entrega. Dá para retirar na casa.", respostaDaCasa("faz entrega?", so.copy(entrega = null)))
         assertNull("casa sem bairro cadastrado", respostaDaCasa("faz entrega?", so.copy(bairros = emptyList())))
     }
 
     @Test fun ondeFicaEAteQueHoras() {
         assertEquals("🏠 Ficamos em Rua do Mercado, 10. Para retirar, fica pronto em 20 a 30 min.", respostaDaCasa("onde fica?", loja))
+        assertEquals("🏠 Para retirar, fica pronto em 20 a 30 min.", respostaDaCasa("onde fica?", loja.copy(enderecoDaCasa = "")))
         assertNull(respostaDaCasa("onde fica?", loja.copy(enderecoDaCasa = "", retirada = null)))
         assertTrue(respostaDaCasa("ate que horas voces atendem?", loja)!!.contains(": agora, até as "))
     }
@@ -134,7 +135,7 @@ class DuvidasTest {
         val entrega = respostaDaCasa("quanto tempo demora?", cedo)!!
         // Sem escolha feita, o prazo da retirada vem na linha de baixo.
         assertTrue(entrega, entrega.lines().first().endsWith(" Hoje a entrega começa às 11h."))
-        assertEquals("Para retirar, hoje fica pronto a partir das 11h.", entrega.lines().last())
+        assertEquals("🏠 Para retirar, hoje fica pronto a partir das 11h.", entrega.lines().last())
         assertEquals("🏠 Ficamos em Rua do Mercado, 10. Para retirar, hoje fica pronto a partir das 11h.", respostaDaCasa("onde fica?", cedo))
     }
 
@@ -463,17 +464,17 @@ class DuvidasTest {
         val q = "quanto tempo pra ficar pronto?"
         val dois = loja.copy(bairros = loja.bairros.take(2))
         val daEntrega = "🛵 Entregamos em Centro (R$ 5,00) e Jardim América (R$ 6,00). Leva de 40 a 60 min."
-        val daRetirada = "Para retirar, fica pronto em 20 a 30 min."
+        val daRetirada = "🏠 Para retirar, fica pronto em 20 a 30 min."
         for (soBusca in listOf(dois.copy(entrega = null), dois.copy(bairros = emptyList()))) assertEquals(daRetirada, respostaDaCasa(q, soBusca))
-        assertEquals("Não fazemos entrega. Dá para retirar na casa.", respostaDaCasa("voces entregam?", dois.copy(entrega = null)))
+        assertEquals("🏠 Não fazemos entrega. Dá para retirar na casa.", respostaDaCasa("voces entregam?", dois.copy(entrega = null)))
         assertEquals("$daEntrega\n$daRetirada", respostaDaCasa(q, dois))
         assertEquals(daRetirada, respostaDaCasa(q, dois, Recebimento.RETIRADA))
         assertEquals(daEntrega, respostaDaCasa(q, dois, Recebimento.ENTREGA))
         assertEquals("quem pergunta da entrega recebe a entrega", daEntrega, respostaDaCasa("qual a taxa de entrega?", dois, Recebimento.RETIRADA))
         assertEquals("quem pergunta de buscar não lê o prazo duas vezes", 1, respostaDaCasa("quanto tempo pra retirar?", dois)!!.split("fica pronto").size - 1)
         val pausada = dois.copy(casa = dois.casa.copy(parada = true))
-        assertEquals("Dá para retirar na casa.", respostaDaCasa(q, pausada.copy(entrega = null)))
-        assertEquals("Dá para retirar na casa.", respostaDaCasa(q, pausada, Recebimento.RETIRADA))
+        assertEquals("🏠 Dá para retirar na casa.", respostaDaCasa(q, pausada.copy(entrega = null)))
+        assertEquals("🏠 Dá para retirar na casa.", respostaDaCasa(q, pausada, Recebimento.RETIRADA))
         assertFalse(respostaDaCasa(q, pausada)!!, "min." in respostaDaCasa(q, pausada)!!)
     }
 

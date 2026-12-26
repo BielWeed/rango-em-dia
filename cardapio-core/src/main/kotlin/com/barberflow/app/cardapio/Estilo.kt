@@ -59,15 +59,16 @@ object Estilo {
         val palavras = semHifen(nomeSimples(nome)).split(NAO_E_LETRA_NEM_NUMERO).filter { it.isNotEmpty() }
         val nomes = palavras.dropWhile { it in ANTES_DO_PRATO }
         val primeira = nomes.firstOrNull() ?: return null
-        // "Doces" num cardápio de pizzas são as pizzas doces.
-        if (primeira.removeSuffix("s") == "doce" && cardapio != null) prato(cardapio)?.let { return it }
-        val emoji = prato(primeira) ?: return null
         val juntaOutro = nomes.any { it == "e" } || JUNTA.containsMatchIn(nome)
+        // "Doces" num cardápio de pizzas são as pizzas doces; "Peças avulsas" e "Caixas" herdam do cardápio pai.
+        if (!juntaOutro && primeira.removeSuffix("s") in HERDA_DO_CARDAPIO && cardapio != null) daCategoria(cardapio, null)?.let { return it }
+        val emoji = prato(primeira) ?: return null
         return emoji.takeIf { !juntaOutro || nomes.drop(1).filter { it != "e" && it !in ANTES_DO_PRATO }.let { r -> r.isNotEmpty() && r.all { prato(it) == emoji } } }
     }
 
     private fun prato(nome: String): String? = nomeSimples(nome).substringBefore(' ').let { p -> PRATO[p] ?: PRATO[p.removeSuffix("s")] ?: PRATO[p.removeSuffix("es")] }
-    private val ANTES_DO_PRATO = setOf("mini", "nossa", "nossas", "nosso", "nossos", "as", "os", "super", "comida")
+    private val HERDA_DO_CARDAPIO = setOf("doce", "peca", "caixa")
+    private val ANTES_DO_PRATO = setOf("mini", "nossa", "nossas", "nosso", "nossos", "as", "os", "super", "comida", "cento", "de")
     private val NAO_E_LETRA_NEM_NUMERO = Regex("[^a-z0-9]+")
     private val JUNTA = Regex("[,/&+]")
 
