@@ -527,6 +527,7 @@ class ConversaDoRestauranteTest {
         val fechada = naEntrega().diz("sou alérgica a camarão")
         for (fala in listOf(
             "quero 2 marmitas", "manda duas cocas", "me vê um suco", "Rua A 10", "casa 2", "avenida Brasil",
+            "entrega amanhã às 19h", "pra ceia", "pro réveillon", "entregar depois da meia-noite",
             "kkkk", "rsrs", "quero cancelar", "cancelar", "menu", "voltar", "falar com a casa", "obrigada", "de nada", "ok", "0", "3",
         )) {
             assertNull(fala, aberta.complemento(fala)); assertNull(fala, fechada.complemento(fala))
@@ -538,6 +539,7 @@ class ConversaDoRestauranteTest {
             "quero sem camarão", "manda sem camarão", "vou querer sem camarão", "queria sem leite", "traz sem amendoim", "me vê sem ovo",
             "quero que tire o ovo", "gostaria que não viesse camarão", "mandem sem nada de leite",
             "castanha, cancela se tiver", "leite, casa 2", "entrega às 19h, é a leite", "camarão da praça",
+            "jiló, é pra ceia", "bacon, é pro réveillon", "shoyu, entrega meia-noite", "quiabo, pra virada do ano", "abóbora, é pra 01/01", "jiló, entrega amanhã",
         )
         for (antes in listOf("tenho alergia", "sou alérgica a camarão")) for (fala in falas) {
             val obs = naEntrega().diz(antes).esperando(fala).s.pedido.observacao

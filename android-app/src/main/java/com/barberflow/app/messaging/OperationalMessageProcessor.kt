@@ -520,7 +520,7 @@ class OperationalMessageProcessor(
                 outboxOwnCutoff,
             )
             // Registra lote sem responder: preserva fala do dono e alergia/saúde no pedido guardado.
-            suspend fun registrarSemResponder(binding: ConversationBinding?, pausarSeDono: Boolean = true): Pair<Boolean, Boolean> {
+            suspend fun registrarSemResponder(binding: ConversationBinding?, pausarSeDono: Boolean = true, avisaSaude: Boolean = false): Pair<Boolean, Boolean> {
                 var ownSeen = false
                 var ownSpeechAt = 0L
                 var newInbound = false
@@ -536,6 +536,10 @@ class OperationalMessageProcessor(
                         } else if (routable(event)) {
                             newInbound = true
                             anotaCalado(binding, event)
+                            if (avisaSaude) {
+                                val saude = assuntosDe(event, binding?.clientId, esperando = true).filter { it == AssuntoGrave.ALERGIA || it == AssuntoGrave.PASSOU_MAL }
+                                if (saude.isNotEmpty()) ownerNotices += OwnerNotice.AssuntoNaEspera(batch.identityHash, saude, currentTime, pedidoSemDuvida(binding?.clientId))
+                            }
                         }
                     }
                 }
@@ -1010,7 +1014,8 @@ class OperationalMessageProcessor(
                 OperationalQuotaResult.GLOBAL_HOURLY_LIMIT -> {
                     if (!snapshotCurrent()) throw StaleBatchException()
                     cancelAllPending()
-                    registrarSemResponder(initialBinding)
+                    // Ninguém respondeu esta mensagem: alergia e "passei mal" avisam a casa mesmo sem pedido em montagem.
+                    registrarSemResponder(initialBinding, avisaSaude = true)
                     return@withTransaction TransactionOutcome.GlobalQuotaPaused
                 }
                 OperationalQuotaResult.REJECTED ->

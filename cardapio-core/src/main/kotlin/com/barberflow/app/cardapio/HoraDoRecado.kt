@@ -85,7 +85,7 @@ private fun temOutroDia(t: List<String>, loja: LojaNoTurno? = null): Boolean {
             t[i] == "amanha" -> !ehDoPagamento(t, i) { hora }
             t[i] == "feriado" || ehFesta(t, i) -> "hoje" !in t && querParaEsseDia(t, i, querComida) { hora }
             t[i] == "semana" || t[i] == "mes" -> (ehOQueVem(t, i) || ehFimDeSemana(t, i)) && querParaEsseDia(t, i, querComida) { hora }
-            else -> ehDiaMarcado(t, i, loja) && querParaEsseDia(t, i, querComida) { hora }
+            else -> ehDiaMarcado(t, i) && querParaEsseDia(t, i, querComida) { hora }
         }
     }
 }
@@ -104,18 +104,12 @@ private fun ehOQueVem(t: List<String>, i: Int) = (t.getOrNull(i + 1) == "que" &&
 internal fun ehFimDeSemana(t: List<String>, i: Int) = t[i] == "semana" && t.getOrNull(i - 1) in setOf("de", "da") && t.getOrNull(i - 2) in setOf("fim", "final")
 
 private val ANTES_DA_DATA = setOf("em", "para", "pra", "pro", "ate", "dia")
-private val COMIDA_DEPOIS_DE_FRACAO = Regex(
-    "^(?:marmit\\w*|quentinhas?|pizzas?|lanches?|hambur\\w*|burger\\w*|past(?:el|eis)|esfi(?:rr|h)as?|porc(?:ao|oes)|combos?|pratos?|comidas?|bebidas?|sobremesas?|bolos?|tortas?|doces?|sorvetes?|acais?|" +
-        "frango|carne|bife|peixe|calabresa|muss?arela|mucarela|portuguesa|marguerita|margherita|napolitana|toscana|baiana|queijos?|bacon|presunto|peperoni|pepperoni|catupiry|requeijao|cheddar|" +
-        "lombo|atum|palmito|brocolis|rucula|strogonoff|estrogonofe|costela|picanha|linguica|salsicha|chocolate|brigadeiro|prestigio|romeu|banana|morango|nutella|arroz|feijao|batatas?|salada|farofa|macarrao|feijoada|churrasco)$",
-)
+/** O que vem depois de uma data: a hora, a parte do dia, a gentileza. Outra palavra faz de "1/2" ou "2/3" uma quantidade. */
+private val DEPOIS_DA_DATA = setOf("as", "ate", "cedo", "meio", "depois", "antes", "por", "pf", "pfv", "pfvr", "ok", "ta", "viu", "obrigado", "obrigada")
+private val PARTE_DO_DIA = setOf("manha", "tarde", "noite")
 
-private fun palavraDeComida(palavra: String, loja: LojaNoTurno?): Boolean =
-    COMIDA_DEPOIS_DE_FRACAO.matches(palavra) || palavra in INGREDIENTES || citaAlimento(palavra) ||
-        (loja != null && (citaComida(palavra, loja) || loja.casa.cardapio.lista.any { nomeSimples(it.nome).split(' ').firstOrNull()?.takeIf { p -> p.length >= 3 && p !in PALAVRAS_DE_LIGACAO } == palavra }))
-
-/** "28/12", "28/12/26", "01/01", "em 4/1". "1/2 frango", "para 1/2 calabresa" e "apto 01/02" não são data. */
-private fun ehData(t: List<String>, i: Int, loja: LojaNoTurno? = null): Boolean {
+/** "28/12", "28/12/26", "01/01", "em 4/1". "1/2 frango", "talher para 2/3 pessoas", "em 1/2 hora" e "apto 01/02" não são data. */
+private fun ehData(t: List<String>, i: Int): Boolean {
     val partes = t[i].split('/')
     val n = partes.map { it.toIntOrNull() ?: return false }
     if (n.size !in 2..3 || n[0] !in 1..31 || n[1] !in 1..12) return false
@@ -123,24 +117,24 @@ private fun ehData(t: List<String>, i: Int, loja: LojaNoTurno? = null): Boolean 
     if (antes in LUGAR_COM_BARRA) return false
     if (n.size == 3 || n[0] > 4 || n[1] > 4) return true
     if (partes[0].length == 2 && partes[0][0] == '0' && partes[1].length == 2 && partes[1][0] == '0') return true
-    val depois = t.getOrNull(i + 1).let { if (it == "de") t.getOrNull(i + 2) else it }
-    return antes in ANTES_DA_DATA && (depois == null || !palavraDeComida(depois, loja))
+    val depois = t.getOrNull(i + 1)
+    return antes in ANTES_DA_DATA && (depois == null || depois in DEPOIS_DA_DATA || (depois in setOf("de", "a") && t.getOrNull(i + 2) in PARTE_DO_DIA))
 }
 
 /** Datas reconhecidas por [ehData] no texto: mesma regra usada aqui e em `Duvidas.kt`. */
-internal fun datasNoTexto(escrito: String, loja: LojaNoTurno? = null): List<List<Int>> =
-    trechosDe(escrito).flatMap { t -> t.indices.filter { '/' in t[it] && ehData(t, it, loja) }.map { t[it].split('/').map(String::toInt) } }
+internal fun datasNoTexto(escrito: String): List<List<Int>> =
+    trechosDe(escrito).flatMap { t -> t.indices.filter { '/' in t[it] && ehData(t, it) }.map { t[it].split('/').map(String::toInt) } }
 
-internal fun temData(escrito: String, loja: LojaNoTurno? = null): Boolean = datasNoTexto(escrito, loja).isNotEmpty()
+internal fun temData(escrito: String): Boolean = datasNoTexto(escrito).isNotEmpty()
 
-private val LUGAR_COM_BARRA = setOf("apto", "ap", "apartamento", "sala", "bloco", "casa", "lote", "quadra")
+private val LUGAR_COM_BARRA = setOf("apto", "ap", "apartamento", "sala", "bloco", "casa", "lote", "quadra", "torre", "unidade", "conjunto", "galpao")
 
 /** "Sexta", "na segunda", "dia 28", "28/12". Logo depois de "entregar" ou "pago", "segunda" é o dia, siga o que seguir. */
-internal fun ehDiaMarcado(t: List<String>, i: Int, loja: LojaNoTurno? = null): Boolean {
+internal fun ehDiaMarcado(t: List<String>, i: Int): Boolean {
     val depois = t.getOrNull(i + 1)
     val lado = depois == "a" && t.getOrNull(i + 2).let { it == "esquerda" || it == "direita" }
     return t[i] in DIAS_SO_DIAS || (t[i] in DIAS_QUE_CONTAM && !lado && t.getOrNull(i - 1) !in ARTIGO && (depois == null || depois in DEPOIS_DO_DIA || depois[0].isDigit() || t.getOrNull(i - 1).orEmpty().let { ehEntregar(it) || ehPagar(it) })) ||
-        (t[i] == "dia" && t.getOrNull(i - 1) != "meio" && (depois == "primeiro" || depois?.trimEnd('o', 'º')?.toIntOrNull() in 1..31)) || ('/' in t[i] && ehData(t, i, loja))
+        (t[i] == "dia" && t.getOrNull(i - 1) != "meio" && (depois == "primeiro" || depois?.trimEnd('o', 'º')?.toIntOrNull() in 1..31)) || ('/' in t[i] && ehData(t, i))
 }
 
 /**

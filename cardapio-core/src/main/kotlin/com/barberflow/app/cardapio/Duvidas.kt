@@ -266,7 +266,7 @@ private val COMIDA_ABERTA = Regex(
 /** "Como funciona a marmita?" é do cardápio. "Como funciona o horário?" continua com a palavra "horário". */
 private val COMO_FUNCIONA = Regex("\\bcomo (e que )?funciona\\w*(?= (o|a|os|as) )")
 /** Feriados, datas e dias futuros: o robô nunca responde sim nem não sobre outro dia. */
-private val OUTRO_DIA = Regex("\\b(amanha|natal|ano[ -]novo|reveillon|virada do ano|feriados?|vespera|dia (0?[1-9]|[12][0-9]|3[01]))\\b")
+private val OUTRO_DIA = Regex("\\b(amanha|natal|ano[ -]novo|reveillon|virada do ano|feriados?|vespera|dia (primeiro|0?[1-9]|[12][0-9]|3[01]))\\b")
 private val DIA_DA_SEMANA = Regex("\\b(segundas?|tercas?|quartas?|quintas?|sextas?|sabados?|domingos?)\\b")
 
 private val OUTRA_HORA = Regex(
@@ -795,7 +795,7 @@ private fun horarioDeHoje(loja: LojaNoTurno): String? {
 }
 
 private fun falaDeOutroDia(dito: String, loja: LojaNoTurno): Boolean {
-    if (OUTRO_DIA.containsMatchIn(dito) || temData(dito, loja)) return true
+    if (OUTRO_DIA.containsMatchIn(dito) || temData(dito)) return true
     if (!DIA_DA_SEMANA.containsMatchIn(dito)) return false
     // Um dia da semana que faz parte do nome de um item do cardápio não conta como pergunta sobre outro dia.
     return DIA_DA_SEMANA.containsMatchIn(semNomes(dito, loja.casa.cardapio.itens.filter { it.ativo }.map { it.nome }))
@@ -804,7 +804,7 @@ private fun falaDeOutroDia(dito: String, loja: LojaNoTurno): Boolean {
 private val DATA_SEM_DIA = Regex("\\b(natal|ano[ -]novo|reveillon|virada do ano|feriados?|vespera)\\b")
 private val DEPOIS_DE_AMANHA = Regex("\\bdepois de amanha\\b")
 private val SO_AMANHA = Regex("(?<!\\bdepois de )\\bamanha\\b")
-private val DIA_DO_MES = Regex("\\bdia (0?[1-9]|[12][0-9]|3[01])\\b(?!/)")
+private val DIA_DO_MES = Regex("\\bdia (primeiro|0?[1-9]|[12][0-9]|3[01])\\b(?!/)")
 
 /**
  * Com volta marcada, a pergunta sobre outro dia cai inteira dentro do período fechado (antes de [LojaNoTurno.voltaAs])?
@@ -819,14 +819,16 @@ private fun perguntaDentroDoFechamento(dito: String, loja: LojaNoTurno): Boolean
     if (DEPOIS_DE_AMANHA.containsMatchIn(dito)) dias += hoje.plusDays(2)
     if (SO_AMANHA.containsMatchIn(dito)) dias += hoje.plusDays(1)
     for (m in DIA_DO_MES.findAll(dito)) {
-        val d = m.groupValues[1].toIntOrNull() ?: return false
+        val d = if (m.groupValues[1] == "primeiro") 1 else m.groupValues[1].toIntOrNull() ?: return false
         dias += proximoDiaDoMes(hoje, d) ?: return false
     }
-    for (data in datasNoTexto(dito, loja)) {
+    for (data in datasNoTexto(dito)) {
         dias += dataDaBarra(hoje, data) ?: return false
     }
     val semItens = semNomes(dito, loja.casa.cardapio.itens.filter { it.ativo }.map { it.nome })
     for (m in DIA_DA_SEMANA.findAll(semItens)) {
+        // "Abrem aos domingos?" pergunta do costume, e não deste domingo.
+        if (m.value.endsWith("s")) return false
         val iso = diaDaSemanaIso(m.value) ?: return false
         val falta = ((iso - hoje.dayOfWeek.value) + 7) % 7
         dias += hoje.plusDays(if (falta == 0) 7L else falta.toLong())
@@ -853,7 +855,7 @@ private fun dataDaBarra(hoje: LocalDate, n: List<Int>): LocalDate? {
     return runCatching { LocalDate.of(hoje.year + 1, n[1], n[0]) }.getOrNull()
 }
 
-private fun diaDaSemanaIso(palavra: String): Int? = when (palavra.removeSuffix("s")) {
+private fun diaDaSemanaIso(palavra: String): Int? = when (palavra) {
     "segunda" -> 1
     "terca" -> 2
     "quarta" -> 3

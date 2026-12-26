@@ -161,6 +161,20 @@ class P74ReveillonTest {
         assertFalse(perguntaDeHorario("voces entregam no Centro?", pizzaria))
     }
 
+    /** Fração é quantidade: só vira data sozinha ou seguida de hora. */
+    @Test fun fracaoDepoisDeParaNaoEData() {
+        for (frase in listOf(
+            "talher para 2/3 pessoas", "sem pimenta para 2/3 crianças", "vou buscar em 1/2 hora", "entregar em 1/2 hora", "quero que corte em 2/3 partes",
+            "para 1/2 pantaneira e 1/2 calabresa", "pra 1/2 quatro queijos", "para 1/2 e 1/2", "para 1/2 bem assada", "entregar na torre 01/02",
+        )) assertFalse(frase, falaDeOutroDia(frase))
+        for (frase in listOf("para 4/1", "para 4/1 as 12h", "entregar em 2/1 de manhã", "entregar em 1/1 por favor", "para 04/01")) assertTrue(frase, falaDeOutroDia(frase))
+    }
+
+    @Test fun diaPrimeiroEOutroDiaECostumeNaoRecebeAVolta() {
+        val c = marmita()
+        assertTrue(TextosDaCasa.OUTRO_DIA in respostaDaCasa("voces abrem dia primeiro?", loja(c, turnosMarmitaSegASex(c), "2026-12-31T12:00:00"))!!)
+    }
+
     /** A hora da entrega dentro de uma compra ou do pedido já feito não é pergunta do horário da casa. */
     @Test fun horaDaEntregaNaoTiraACompraNemRespondePeloPedidoDele() {
         val c = marmita()

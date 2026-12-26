@@ -939,7 +939,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Obrigada" depois de escolher o bairro não é a rua: a pergunta volta, com o mesmo teto das dúvidas.
         if (parte == Parte.ENDERECO && ehCortesia(dito) && !soEmojiDeQueixa(dito) && s.softErrorCount < MAX_DUVIDAS) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja).contandoDuvida(s)
         // "Entregar amanhã às 19h" na observação: a cozinha prepararia hoje. A hora de hoje o motor anota, e avisa que não marca.
-        if (parte == Parte.OBSERVACAO && s.softErrorCount < MAX_DUVIDAS && falaDeOutroDia(escrito)) return responde("$RECADO_NAO_ANOTADO ${TextosDaCasa.OUTRA_HORA}")
+        if (parte == Parte.OBSERVACAO && s.softErrorCount < MAX_DUVIDAS && falaDeOutroDia(escrito, loja)) return responde("$RECADO_NAO_ANOTADO ${TextosDaCasa.OUTRA_HORA}")
         // "Aceita cartão?" não pode virar a rua da entrega; "Rua X, 120, ok?" pode.
         // "Pode entregar na portaria?" e "pode ser metade no pix e metade em dinheiro?" na observação são o próprio recado.
         val recado = parte == Parte.OBSERVACAO && (mexeNoPedido(normalizeCommand(escrito), loja) || repartePagamento(escrito) || (falaDeOutraHora(dito, loja) && !falaDeOutroDia(escrito) && (falaDeHora(escrito) || falaDeEncomenda(escrito))))
@@ -2440,7 +2440,7 @@ internal fun complementoDeAlergia(s: OrderConversationState, escrito: String, ag
     val pedindo = (PEDE_DO_CARDAPIO.containsMatchIn(dito) && !citaAlimento(dito) || comecando) && !TIRA_ALGO.containsMatchIn(dito)
     val outraCoisa = ehCortesia(dito, comSim = true) || isMenuCommand(dito) || pedindo
     // Endereço, cancelamento, hora marcada e chamado só deixam de fora quem não cita comida: "leite, casa 2" é alergia.
-    val semComida = !citaAlimento(dito) && ((dito.length <= CURTA && (falaDeOutraHora(dito) || falaDePagarDepois(dito) || observacaoCom("x", escrito) == null)) || desiste(dito) || isApagarCommand(dito) ||
+    val semComida = !citaAlimento(dito) && ((dito.length <= CURTA && ((falaDeOutraHora(dito) && soMarcaHora(dito)) || falaDePagarDepois(dito) || observacaoCom("x", escrito) == null)) || desiste(dito) || isApagarCommand(dito) ||
         isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) || NAO_COMPLETA.containsMatchIn(dito))
     if ((outraCoisa || semComida) && !ENTRA_MESMO_ASSIM.containsMatchIn(dito) && !saude(escrito)) return null
     // Junta ao último trecho de saúde. Recado já cortado, ou sem lugar: entra como trecho próprio, na frente.
@@ -2454,6 +2454,14 @@ internal fun complementoDeAlergia(s: OrderConversationState, escrito: String, ag
     }
     return comAlergia(s.pedido, escrito, saude, complemento = true)
 }
+
+/** "Entrega amanhã às 19h", "é pra ceia": só o dia e a hora. Sobrou palavra ("jiló, é pra ceia"), pode ser o alimento, e ela vai ao papel. */
+private fun soMarcaHora(dito: String): Boolean = dito.split(NAO_E_LETRA).filter { it.isNotEmpty() }.all { it in MARCA_HORA || it[0].isDigit() }
+private val MARCA_HORA = (
+    "a o as os e eh de do da das no na em pra pro pras para por ate la pelas depois antes hoje amanha mais cedo tarde manha noite meia meio dia hora horas h hs hr hrs min " +
+        "ceia natal reveillon virada ano novo semana que vem proxima proximo segunda terca quarta quinta sexta feira sabado domingo " +
+        "eu vou quero queria pode podem ser entrega entregar entreguem entregam entregue manda mandar mandem busco buscar passo pego pegar encomenda encomendar agendar agendado agendada marcar favor ok obrigado obrigada"
+    ).split(' ').toSet()
 
 /**
  * "Me liga", "oi, quero falar com o dono, por favor", com a casa já chamada: não traz nada novo. Cada pedaço da frase tem de ser pedido de gente,

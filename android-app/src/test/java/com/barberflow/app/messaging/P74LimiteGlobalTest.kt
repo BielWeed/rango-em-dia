@@ -8,6 +8,7 @@ import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.data.ResultadoDaMudanca
 import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
+import com.barberflow.app.adega.domain.AssuntoGrave
 import com.barberflow.app.adega.domain.Neighborhood
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.StoreSettings
@@ -102,6 +103,9 @@ class P74LimiteGlobalTest {
         context.deleteDatabase(DB_NAME)
     }
 
+    private val avisos = mutableListOf<OwnerNotice>()
+    private fun assuntos() = avisos.filterIsInstance<OwnerNotice.AssuntoNaEspera>().flatMap { it.assuntos }
+
     private fun event(body: String, own: Boolean = false, id: String = "ev-${++eventSeq}", time: Long = now) =
         OperationalEvent(eventKey = id, body = body, timestamp = time, own = own, media = false, mediaKind = MediaKind.TEXT)
 
@@ -116,7 +120,7 @@ class P74LimiteGlobalTest {
         }
         val result = OperationalMessageProcessor(
             db = db, adapter = adapter, enabled = allowed, now = { now }, onDispatch = { expected = it },
-            settings = settings, replyPacing = ReplyPacing.None,
+            settings = settings, replyPacing = ReplyPacing.None, onOwnerNotice = { avisos += it },
         ).process(OperationalBatch(chat, OperationalIdentitySource.SHORTCUT, label, events.toList()))
         if (result != null) settings.recordOperationalResult(result)
         return result
@@ -159,7 +163,7 @@ class P74LimiteGlobalTest {
 
         // Sem mensagem nova ao cliente, teto global continua pausando, mas a alergia foi anotada no pedido guardado.
         assertEquals(enviadasAntes, fake.sent.size)
-        assertTrue(settings.isPausedForGlobalHourlyLimit())
+        assertTrue(settings.pausedOnlyForHourlyLimit())
         assertTrue(allOrders().isEmpty())
         val obs = requireNotNull(RoomOrderSessionStore(db).load(chatLucas)).state.pedido.observacao
         assertTrue("alergia deveria ficar guardada no pedido; observacao='$obs'", "amendoim" in obs.lowercase())
@@ -171,7 +175,7 @@ class P74LimiteGlobalTest {
         assertTrue("amendoim" in requireNotNull(RoomOrderSessionStore(db).load(chatLucas)).state.pedido.observacao.lowercase())
     }
 
-    // Caso que quebrava hoje: fala do dono com o teto estourado não pode se perder
+    // Caso parecido que NÃO pode mudar: fala do dono durante a pausa do teto pausa a conversa dele
     @Test
     fun falaDoDonoNoTetoGlobalPausaConversaSemEnviarMensagemNova() = runBlocking<Unit> {
         reachSummary(chatLucas, "Lucas")
@@ -180,7 +184,7 @@ class P74LimiteGlobalTest {
 
         // Primeiro estoura o teto com Maria (sem fala do dono) e depois o dono fala na conversa de Lucas durante a pausa.
         assertNull(sendBatch(chatMaria, "Maria", event("Oi", time = now)))
-        assertTrue(settings.isPausedForGlobalHourlyLimit())
+        assertTrue(settings.pausedOnlyForHourlyLimit())
         assertEquals(enviadasAntes, fake.sent.size)
 
         now = ZonedDateTime.of(2026, 12, 31, 23, 40, 0, 0, zone).toInstant().toEpochMilli()
@@ -204,7 +208,7 @@ class P74LimiteGlobalTest {
 
         assertNull(sendBatch(chatLucas, "Lucas", event("1", time = now)))
         assertEquals(enviadasAntes, fake.sent.size)
-        assertTrue(settings.isPausedForGlobalHourlyLimit())
+        assertTrue(settings.pausedOnlyForHourlyLimit())
         assertTrue("pedido não pode ser gravado sem resposta", allOrders().isEmpty())
     }
 
@@ -215,7 +219,7 @@ class P74LimiteGlobalTest {
         fillGlobalHourlyTo(MessagingSettings.MAX_HOURLY_REPLIES - 1)
 
         assertEquals(SendResult.Sent, sendBatch(chatLucas, "Lucas", event("1", time = now)))
-        assertFalse(settings.isPausedForGlobalHourlyLimit())
+        assertFalse(settings.pausedOnlyForHourlyLimit())
         assertEquals(1, allOrders().size)
     }
 
@@ -229,7 +233,7 @@ class P74LimiteGlobalTest {
 
         // Lucas dispara a pausa global às 23h20.
         assertNull(sendBatch(chatLucas, "Lucas", event("1", time = now)))
-        assertTrue(settings.isPausedForGlobalHourlyLimit())
+        assertTrue(settings.pausedOnlyForHourlyLimit())
 
         // Maria envia intolerância às 23h25 já durante a pausa: não responde, mas anota no pedido dela.
         now += 5 * MessagingSettings.MINUTE_WINDOW_MS
@@ -237,6 +241,26 @@ class P74LimiteGlobalTest {
         assertEquals(enviadasAntes, fake.sent.size)
         val obsMaria = requireNotNull(RoomOrderSessionStore(db).load(chatMaria)).state.pedido.observacao
         assertTrue("esperava lactose anotada; observacao='$obsMaria'", "lactose" in obsMaria.lowercase())
+    }
+
+    // Quem passou mal na hora em que o teto estoura, sem pedido em montagem: ninguém respondeu, então a casa é avisada.
+    @Test
+    fun passouMalNoLoteQueEstouraOTetoAvisaACasa() = runBlocking<Unit> {
+        fillGlobalHourlyTo(MessagingSettings.MAX_HOURLY_REPLIES)
+        avisos.clear()
+        assertNull(sendBatch(chatMaria, "Maria", event("passei mal com a comida de ontem", time = now)))
+        assertTrue(settings.pausedOnlyForHourlyLimit())
+        assertTrue(fake.sent.isEmpty())
+        assertEquals(listOf(AssuntoGrave.PASSOU_MAL), assuntos())
+    }
+
+    @Test
+    fun conversaComumNoLoteQueEstouraOTetoNaoAvisaDeSaude() = runBlocking<Unit> {
+        fillGlobalHourlyTo(MessagingSettings.MAX_HOURLY_REPLIES)
+        avisos.clear()
+        assertNull(sendBatch(chatMaria, "Maria", event("oi, boa noite", time = now)))
+        assertTrue(settings.pausedOnlyForHourlyLimit())
+        assertTrue(assuntos().isEmpty())
     }
 
     companion object {
