@@ -165,4 +165,13 @@ class PagamentoDivididoTest {
         for (fala in listOf("quero os 20 no cartão de volta", "os 20 em espécie de volta", "manda meu dinheiro no pix de volta", "os 15 reais no pix de volta", "quero o valor no cartão de volta")) for (forma in Pagamento.entries) assertTrue("$fala | $forma", pagamentoDividido(fala, forma).isEmpty())
         for (fala in listOf("coloca no pix de volta", "muda pro cartão de volta", "passa no cartão de volta")) assertTrue(fala, pagamentoDividido(fala, Pagamento.DINHEIRO).isNotEmpty())
     }
+
+    @Test fun oTrechoQueACasaConfereNaoDivideAConta() {
+        for (marca in listOf("(pagamento: a casa confere)", "(pagamento: era do outro pedido)")) for (forma in Pagamento.entries) {
+            for (dito in listOf("sem cebola traz a maquininha", "sou vegana, já transferi", "tenho alergia a ovo, pago no cartão")) for (depois in listOf("", ", amendoim", "; bem passado")) assertTrue("$dito $marca$depois | $forma", pagamentoDividido("$dito $marca$depois", forma).isEmpty())
+            assertTrue("$marca | $forma", pagamentoDividido("sem cebola, metade no pix e metade em dinheiro $marca", forma).isNotEmpty())
+        }
+        // O outro trecho continua valendo.
+        assertTrue(pagamentoDividido("sem cebola traz a maquininha (pagamento: a casa confere); metade no pix e metade em dinheiro", Pagamento.DINHEIRO).isNotEmpty())
+    }
 }

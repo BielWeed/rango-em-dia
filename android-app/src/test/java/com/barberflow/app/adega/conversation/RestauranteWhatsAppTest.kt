@@ -3924,7 +3924,7 @@ class RestauranteWhatsAppTest {
         for (input in listOf("1", "1", "Rua das Flores, 120, portão azul", "1")) say(input)
         val dinheiro = fake.sent.last().second.lines().map(Estilo::semEnfeite).first { it.endsWith("Dinheiro, sem troco") }.substringBefore(' '); say(dinheiro); assertEquals(Parte.RESUMO, pedido().parte)
         val fala = "tenho alergia a leite, 2 no pix e 2 em dinheiro, troco pra 100"; say(fala)
-        assertEquals(fala, pedido().observacao); assertEquals(null, pedido().trocoCents); assertFalse(fake.sent.last().second, "troco não ficou" in fake.sent.last().second)
+        assertEquals("$fala (pagamento: a casa confere)", pedido().observacao); assertEquals(null, pedido().trocoCents); assertFalse(fake.sent.last().second, "troco não ficou" in fake.sent.last().second)
     }
 
     /** Escolheu dinheiro e pôs parte no Pix: a chave vem ao confirmar, sem o total. */

@@ -197,4 +197,18 @@ class RepetirTrazORecadoTest {
         val curto = noResumoCom(camarao); curto.p = curto.p.copy(fraseDoComeco = "2 marmitas sem cebola"); curto.deNovo()
         assertTrue(curto.texto, curto.texto.startsWith("$aviso\n\n📋 *Confira seu pedido*\n\nVocê escreveu no começo: "))
     }
+
+    /** O "já paguei" do pedido passado não é deste, e a mesma frase não entra duas vezes. */
+    @Test fun aMarcaDoPagamentoDoPedidoPassadoDizQueEraDoOutro() {
+        val antigo = "sem cebola e já paguei (pagamento: a casa confere)"; val era = "sem cebola e já paguei (pagamento: era do outro pedido)"
+        assertEquals(era, repetido(antigo).p.observacao); assertEquals("repetir de novo não dobra", era, repetido(antigo).repete(linhas, recado = antigo).p.observacao)
+        assertEquals("a de agora fica", antigo, repetido(antigo, agora = antigo).p.observacao)
+    }
+    /** Recado comprido é cortado, e a marca do dinheiro nunca é o que fica de fora. */
+    @Test fun oCorteNaoLevaAMarcaDoPagamento() {
+        val marca = "(pagamento: a casa confere)"; val alergia = "tenho alergia a " + (1..80).joinToString(", ") { "fruta$it" }
+        for (p in listOf(comAlergia(Pedido(observacao = "sem cebola e já paguei $marca"), alergia, { "alergia" in it }), comAlergia(Pedido(observacao = "bem passado"), "$alergia, já paguei $marca", { "alergia" in it }))) {
+            val obs = p.first.observacao; assertTrue(obs, marca in obs && obs.length <= MAX_SAUDE && obs.endsWith(ALERGIA_INCOMPLETA) && "fruta1," in obs); assertEquals(obs, 1, Regex(Regex.escape(marca)).findAll(obs).count())
+        }
+    }
 }

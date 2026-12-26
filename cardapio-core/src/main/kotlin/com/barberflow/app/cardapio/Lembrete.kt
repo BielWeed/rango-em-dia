@@ -126,7 +126,7 @@ private val OUTRO_JEITO_DE_DIZER_SEM = Regex("\\b((re)?tira[rm]?|(alergi[ac]\\w*
 
 /** O que a frase pediu e nem o recado nem os ingredientes já tirados dizem. Na dúvida, falta. */
 private fun oQueFalta(frase: String, recado: String, tirados: List<String>): Set<String> =
-    pedidosEspeciais(frase) - pedidosEspeciais(nomeSimples(recado).replace(OUTRO_JEITO_DE_DIZER_SEM, "sem")).filterNot { it.endsWith("?") }.toSet() - tirados.toSet()
+    pedidosEspeciais(frase) - pedidosEspeciais(nomeSimples(MARCA_DO_PAGAMENTO.replace(recado, "")).replace(OUTRO_JEITO_DE_DIZER_SEM, "sem")).filterNot { it.endsWith("?") }.toSet() - tirados.toSet()
 
 private val ENTRE_PALAVRAS = Regex("[\\s\\p{Z}\\p{Cc}]+")
 /** Fins de endereço que o WhatsApp transforma em link. */

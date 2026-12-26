@@ -29,7 +29,7 @@ fun pedeAChavePix(texto: String): Boolean {
 /** "Já fiz o pedido, me manda a chave" só pede a chave: o que ele fez antes não é pagamento. */
 internal fun semOQueJaFez(texto: String): String = O_QUE_JA_FEZ.replace(nomeSimples(texto), " ")
 private val O_QUE_JA_FEZ = Regex(
-    "\\b(?:eu )?(?:ja )?(?:fiz|fizemos|mandei|mandamos|enviei|enviamos|passei|preenchi|confirmei|terminei|escolhi|coloquei|informei) (?:(?:o|a|os|as|meu|minha|todo|toda|todos) )*(?:pedidos?|endereco|nome|mensagem|localizacao|recado|observacao|cadastro|foto|itens|bairro|tudo)\\b",
+    "\\b(?:eu )?(?:ja )?(?:fiz|fizemos|mandei|mandamos|enviei|enviamos|passei|preenchi|confirmei|terminei|escolhi|coloquei|informei) (?:(?:o|a|os|as|meu|minha|todo|toda|todos) )*(?:pedidos?|endereco|nome|mensagem|localizacao|recado|observacao|cadastro|itens|bairro|tudo)\\b",
 )
 
 /** A frase diz "chave", "qr" ou "copia e cola"? "Manda o pix", sem nada disso, também pode ser "devolva o meu Pix". */

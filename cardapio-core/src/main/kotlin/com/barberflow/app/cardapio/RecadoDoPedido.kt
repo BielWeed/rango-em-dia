@@ -368,4 +368,4 @@ private val O_COMPROVANTE = Regex("^(?!.*\\b(chave|qual|onde|como|precis\\w*)\\b
 
 /** A frase cita pagamento? Junto de "já saiu?", num pedido no Pix, a casa também lê. */
 fun falaEmPagar(dito: String): Boolean = FALA_EM_PAGAR.containsMatchIn(dito)
-private val FALA_EM_PAGAR = Regex("\\b(pix|pag\\w*|transf\\w*|deposit\\w*|comprovantes?)\\b")
+internal val FALA_EM_PAGAR = Regex("\\b(pix|pag\\w*|transf\\w*|deposit\\w*|comprovantes?)\\b")

@@ -49,7 +49,8 @@ import com.barberflow.app.cardapio.falaDePromocao
 import com.barberflow.app.cardapio.fraseLimpa
 import com.barberflow.app.cardapio.pedidosEspeciais
 import com.barberflow.app.cardapio.falaDeRestricao
-import com.barberflow.app.cardapio.oQueVaiAoPapel
+import com.barberflow.app.cardapio.PAGAMENTO_A_CONFERIR
+import com.barberflow.app.cardapio.paraOPapel
 import com.barberflow.app.cardapio.pedeCuidado
 import com.barberflow.app.cardapio.pedidoComRecado
 import com.barberflow.app.cardapio.horarioDaCasa
@@ -857,7 +858,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (palavras == EmPalavras.PESSOA) return pessoa(s, TextosDaCasa.PESSOA)
         val escolha = when (palavras) { EmPalavras.PEDIR -> 1; EmPalavras.REPETIR -> 2; else -> parseMenuNumber(dito) }
         // "Pago no pix, minha sogra tem crohn": a resposta do pagamento não cala o resto.
-        val sozinho = emAndamento(ctx).isEmpty() && entregueSemOutro(s, ctx) == null && ctx.cancelado == null && ctx.pixCancelado == null
+        val sozinho = semOutroPedido(s, ctx)
         if (escolha != 1 && escolha != 2 && sozinho) pagouEContaRestricao(s, escrito, dito, ctx, loja)?.let { return it }
         if (escolha != 1 && escolha != 2 && sozinho && !ehPergunta(escrito) && temParaOPapel(escrito, loja)) recadoDoMenu(s.pedido, escrito, loja)?.takeIf { it.first != s.pedido }?.let { (pedido, vai) ->
             duvida(s, escrito, dito, loja)?.let { return menu(s.copy(pedido = pedido), ctx, loja, listOf(it, vai)).contandoDuvida(s).copy(aviso = vai) }
@@ -867,8 +868,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (escolha != 1 && escolha != 2) {
             // Com um pedido na casa, entregue ou cancelado há pouco, a frase pode ser dele, e não do que ele ainda vai montar.
             // "Não mandaram o talher" sem nada no carrinho é de um pedido que já acabou. A restrição dita junto continua valendo para o próximo.
-            val deOutro = s.pedido.montagem.carrinho.isEmpty() && ((queixaDoQueChegou(dito, loja.casa.cardapio) && !pedeCuidado(dito)) || soVeioSem(dito))
-            val guardou = if (emAndamento(ctx).isEmpty() && entregueSemOutro(s, ctx) == null && ctx.cancelado == null && ctx.pixCancelado == null && !soCumprimenta(dito) && !deOutro) recadoDoMenu(s.pedido, escrito, loja) else null
+            val deOutro = s.pedido.montagem.carrinho.isEmpty() && ((queixaDoQueChegou(dito, loja.casa.cardapio) && !pedeCuidado(dito)) || soVeioSem(escrito, loja))
+            val guardou = if (sozinho && !soCumprimenta(dito) && !deOutro) recadoDoMenu(s.pedido, escrito, loja) else null
             val texto = guardou?.second ?: if (ehFrase(escrito)) TextosDaCasa.RECADO_OU_ALERGIA else NAO_ENTENDI_O_MENU
             return naoEntendeu(if (guardou == null) s else s.copy(pedido = guardou.first), ctx) { it.diz(TextosDaCasa.menu(ctx.customer.name, listOf(texto))).copy(aviso = guardou?.second) }
         }
@@ -987,8 +988,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val explicado = semRetirada || (a is Andamento.Falar && !vale && TextosDaCasa.ensinaADividir(a.fala.avisos)) || (parte == Parte.OBSERVACAO && a is Andamento.Falar && a.fala.avisos.isNotEmpty())
         fun guardar(a: Andamento) = if (a is Andamento.Falar && parte != Parte.OBSERVACAO && !soCumprimenta(dito)) guardarAFrase(s.pedido, a, input.baloes, ctx.habitual, loja, TextosDaCasa.NAO_ANOTEI.takeIf { emAndamento(ctx).isEmpty() }) else a
         fun guardado(g: Andamento.Falar): OrderDecision {
-            // O troco dito junto fica fora do papel, e ele precisa saber.
-            val semTroco = citaTroco(escrito) && parte != Parte.TROCO && g.pedido.observacao != s.pedido.observacao && !citaTroco(g.pedido.observacao)
+            // O troco dito junto fica só no papel, e ele precisa saber.
+            val semTroco = citaTroco(escrito) && parte != Parte.TROCO && g.pedido.observacao != s.pedido.observacao
             val fala = if (semTroco) g.copy(fala = g.fala.copy(avisos = g.fala.avisos.dropLast(1) + "${g.fala.avisos.last()}\n$TROCO_NAO_ANOTADO")) else g
             return aplicar(s, fala, ctx, loja).let { if (fala.entendeu || it.next.step != OrderStep.PEDIDO) it else it.copy(aviso = fala.fala.avisos.last()) }
         }
@@ -1033,7 +1034,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         return if (continua && r.next.step == OrderStep.PEDIDO) r.copy(next = r.next.copy(balao = BalaoAnterior(s.pedido, input.baloes, s.invalidCount))) else r
     }
 
-    /** "Sem cebola e já paguei": só a restrição vai ao papel, e quem confere o dinheiro é a casa. */
+    /** Nenhum pedido na casa, entregue, cancelado ou com Pix a devolver: a frase só pode ser do próximo. */
+    private fun semOutroPedido(s: OrderConversationState, ctx: OrderTurnContext) = emAndamento(ctx).isEmpty() && entregueSemOutro(s, ctx) == null && ctx.cancelado == null && ctx.pixCancelado == null
+
+    /** "Sem cebola e já paguei": vai ao papel, e quem confere o dinheiro é a casa. */
     private fun pagouEContaRestricao(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? {
         if (!avisaQuePagou(dito) || !pedeCuidado(dito)) return null
         return passouMalNaObservacao(s, escrito, loja, TextosDaCasa.PESSOA).comOPixDoOutro(escrito, ctx)
@@ -1352,7 +1356,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      */
     private fun chamaGente(s: OrderConversationState, escrito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
         // Montando, a restrição dita junto ("chama o gerente, tenho crohn") também vai ao papel.
-        if (!naObservacao(s) && !((s.step == OrderStep.PEDIDO || ((s.step == OrderStep.MAIN_MENU || s.step == OrderStep.START) && emAndamento(ctx).isEmpty() && entregueSemOutro(s, ctx) == null)) && pedeCuidado(normalizeCommand(escrito)))) return pessoa(s, TextosDaCasa.PESSOA)
+        if (!naObservacao(s) && !((s.step == OrderStep.PEDIDO || ((s.step == OrderStep.MAIN_MENU || s.step == OrderStep.START) && semOutroPedido(s, ctx))) && pedeCuidado(normalizeCommand(escrito)))) return pessoa(s, TextosDaCasa.PESSOA)
         val fala = if (adoeceu(normalizeCommand(escrito), loja.casa.cardapio)) falaDeSaude(escrito, loja) else TextosDaCasa.PESSOA
         return if (falaDoPixDeOutro(escrito, ctx)) pessoaSemAnotar(s, escrito, fala).comOPixDoOutro(escrito, ctx) else passouMalNaObservacao(s, escrito, loja, fala)
     }
@@ -1360,7 +1364,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     /** Quem passou mal, ou achou um bicho na comida, com o pedido em montagem: chama a casa e guarda a frase no recado, como a alergia. Com uma ordem junto não guarda: a casa resolve. */
     private fun passouMalNaObservacao(s: OrderConversationState, escrito: String, loja: LojaNoTurno, fala: String): OrderDecision.Reply {
         val cardapio = loja.casa.cardapio
-        if (daUmaOrdem(s.pedido, semODinheiro(s, escrito, loja) { false }, cardapio)) return pessoaSemAnotar(s, escrito, fala)
+        if (daUmaOrdem(s.pedido, escrito, cardapio)) return pessoaSemAnotar(s, escrito, fala)
         val (pedido, avisos) = guardaSaude(s, escrito, loja, RECADO_CORTADO) { trecho -> normalizeCommand(trecho).let { adoeceu(it, cardapio) || comidaFezMal(it, cardapio) || falaDeAlergia(it, cardapio) } }
         return pessoa(s.copy(pedido = pedido), (avisos + fala).joinToString("\n\n"))
     }
@@ -2478,14 +2482,10 @@ internal fun alergiaNoPedido(s: OrderConversationState, escrito: String, loja: L
 }
 
 
-/** O "já paguei" dito junto não vai ao papel ([oQueVaiAoPapel]). Na pergunta da observação a frase vai como ele escreveu, e a de saúde nunca perde a restrição. */
-private fun semODinheiro(s: OrderConversationState, escrito: String, loja: LojaNoTurno, ehDeSaude: (String) -> Boolean): String =
-    if (s.step == OrderStep.PEDIDO && s.pedido.parte == Parte.OBSERVACAO) escrito else oQueVaiAoPapel(escrito, loja)?.takeIf { !ehDeSaude(escrito) || ehDeSaude(it) } ?: escrito
-
 /** A frase de saúde entra no recado do pedido, com o troco da mesma frase quando dá para separar. [naoCoube]: o aviso quando ela mesma foi cortada. */
 private fun guardaSaude(s: OrderConversationState, escrito: String, loja: LojaNoTurno, naoCoube: String, ehDeSaude: (String) -> Boolean): Pair<Pedido, List<String>> {
     val troco = if (citaTroco(escrito)) trocoJuntoDe(s.pedido, escrito, loja) else null
-    val (pedido, corte) = comAlergia(troco?.first ?: s.pedido, semODinheiro(s, troco?.second ?: escrito, loja, ehDeSaude), ehDeSaude)
+    val (pedido, corte) = comAlergia(troco?.first ?: s.pedido, (troco?.second ?: escrito).let { if (s.step == OrderStep.PEDIDO && s.pedido.parte == Parte.OBSERVACAO) it else paraOPapel(it) }, ehDeSaude)
     val cortado = when (corte) { Corte.NADA -> null; Corte.RECADO -> RECADO_CORTADO; Corte.ALERGIA -> naoCoube }
     return pedido to listOfNotNull(cortado, TROCO_NAO_ANOTADO.takeIf { citaTroco(escrito) && troco == null && !divideAConta(s.pedido, escrito) })
 }
@@ -2515,11 +2515,12 @@ internal fun complementoDeAlergia(s: OrderConversationState, escrito: String, ag
     val trechos = antes.split("; ")
     val i = trechos.indexOfLast(saude)
     if (ALERGIA_INCOMPLETA !in antes && i >= 0 && escrito.trim().length <= MAX_TEXTO) {
-        val ligado = "${trechos[i]}${if (LIGA_AO_ANTERIOR.containsMatchIn(dito)) " " else ", "}${escrito.trim()}"
+        // A marca do pagamento fica no fim do trecho.
+        val ligado = "${trechos[i].replace(" $PAGAMENTO_A_CONFERIR", "")}${if (LIGA_AO_ANTERIOR.containsMatchIn(dito)) " " else ", "}${escrito.trim()}".let { if (PAGAMENTO_A_CONFERIR in trechos[i]) "$it $PAGAMENTO_A_CONFERIR" else paraOPapel(it) }
         val junto = trechos.mapIndexed { n, t -> if (n == i) ligado else t }.joinToString("; ")
         if (junto.length <= MAX_SAUDE) return s.pedido.copy(observacao = junto) to Corte.NADA
     }
-    return comAlergia(s.pedido, escrito, saude, complemento = true)
+    return comAlergia(s.pedido, paraOPapel(escrito), saude, complemento = true)
 }
 
 /**

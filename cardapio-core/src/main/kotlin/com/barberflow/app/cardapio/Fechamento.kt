@@ -491,7 +491,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val p = a.pedido; val frase = p.endereco ?: return a
         if (!(pedeComida(nomeSimples(frase), loja) && contaAlgoAlem(frase)) && (TelasDoFechamento.pareceEndereco(frase) || (frase.any { it.isDigit() } && !FALA_DE_SI.containsMatchIn(nomeSimples(frase)) && !pedeComida(nomeSimples(frase), loja)))) return a
         if (ensinaOCaminho(p, frase) != null || !guardavel(p, frase)) return a
-        val recado = p.somado(oQueVaiAoPapel(frase, loja) ?: frase) ?: return a
+        val recado = p.somado(paraOPapel(frase)) ?: return a
         return mostrar(p.comMaisUm(recado), a.fala.avisos, a.refeita) as? Andamento.Falar ?: a
     }
 
@@ -499,22 +499,24 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
      * Pede comida, e todas as palavras são de comida, quantidade, tamanho, dinheiro ou gentileza. Uma palavra desconhecida ("pra minha vó que tem
      * gastrite") conta alguma coisa: a frase vai ao papel, e ele lê que falta pedir a comida.
      */
-    private fun soComida(escrito: String): Boolean = semDinheiro(escrito).let { pedeComida(nomeSimples(it), loja) && todasConhecidas(it) }
+    private fun soComida(escrito: String): Boolean = pedeComida(nomeSimples(escrito), loja) && todasConhecidas(escrito)
+    /** Sem contar as de pagamento, quando fala de dinheiro: aí, "bem passado" e "não quero cebola" já são da cozinha. */
     fun todasConhecidas(escrito: String): Boolean {
         val nomes = doCardapio()
         // "João: frango" e "rua das flores 120" não contam nada à cozinha.
         val semOLugar = NOME_DA_LISTA.replace(escrito, " ").split(PONTUACAO).filterNot { ehFrase(it) && TelasDoFechamento.pareceEndereco(it) && !FALA_DE_SI.containsMatchIn(nomeSimples(it)) && !pedeComida(nomeSimples(it), loja) }.joinToString(" ")
-        return palavras(semOQueNaoESaude(nomeSimples(SOU_FULANO.replace(semOLugar, " ")))).all {
-            it.length <= 1 || it in SO_ESCOLHA || it in DA_TROCA || it in DE_QUEM_PEDE || it in nomes || it.all(Char::isDigit) || citaComida(it, loja) || citaAlimento(it)
+        val dito = nomeSimples(escrito); val paga = falaSoDeDinheiro(escrito, dito); val soPaga = paga && !pedeComida(dito, loja)
+        return palavras(semOQueNaoESaude(nomeSimples(SOU_FULANO.replace(semOLugar, " "))).let { if (paga) semOPagamento(it) else it }).all {
+            it.length <= 1 || it in SO_ESCOLHA || it.all(Char::isDigit) || (paga && it in DE_PAGAR) || (!soPaga && (it in DA_TROCA || it in DE_QUEM_PEDE || it in nomes || citaComida(it, loja) || citaAlimento(it)))
         }
     }
 
     /** Fora do pedido escrito: um trecho separado por vírgula que não é de comida nem de dinheiro ("..., uma é de quem tem gota"). */
     fun contaAlgoAlem(escrito: String): Boolean = contaRestricao(nomeSimples(escrito)) || (if (!pedeComida(nomeSimples(escrito), loja)) pedeCuidado(nomeSimples(escrito)) else
-        semDinheiro(escrito).split(PONTUACAO).any { ehFrase(it) && it.trim().split(' ').size >= 3 && !todasConhecidas(it) })
+        escrito.split(PONTUACAO).any { ehFrase(it) && it.trim().split(' ').size >= 3 && !todasConhecidas(it) })
 
     /** O pedido escrito traz mais do que comida e "sem cebola", que ele já lê de novo no resumo. */
-    fun pedidoComRecado(escrito: String): Boolean = contaRestricao(nomeSimples(escrito)) || !todasConhecidas(TIRA_ESCRITO.replace(semDinheiro(escrito), " "))
+    fun pedidoComRecado(escrito: String): Boolean = contaRestricao(nomeSimples(escrito)) || !todasConhecidas(TIRA_ESCRITO.replace(escrito, " "))
 
     /** Sem restrição nem saúde. Com item no carrinho, "mais uma coca" já tem o caminho certo para ler: o de mudar o pedido. */
     private fun soPedeComida(p: Pedido, escrito: String): Boolean = nomeSimples(escrito).let {
@@ -527,22 +529,21 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val (valor, resto) = separaTroco(escrito) ?: return null
         val total = totalDe(p) ?: return null
         if (resto.isEmpty() || !(pedeCuidado(nomeSimples(resto)) || guardavel(p, resto))) return null
-        val vai = TextosDaCasa.vaiComoRecado(resto)
-        val q = p.comMaisUm(p.somado(resto) ?: return null)
+        val vai = TextosDaCasa.vaiComoRecado(paraOPapel(resto))
+        val q = p.comMaisUm(p.somado(paraOPapel(resto)) ?: return null)
         val ruim = if (valor == null) null else if (valor < total) telas.trocoNaoCobre(valor, total) else if (trocoAlto(valor, total)) telas.trocoAlto(valor, total) else null
         if (ruim != null) return naoEntendi(q, "$vai\n$ruim") as? Andamento.Falar
         val troca = valor != null && valor != total
         return (seguir(q.copy(comTroco = troca, trocoCents = valor.takeIf { troca })) as? Andamento.Falar)?.let { it.copy(fala = it.fala.copy(avisos = it.fala.avisos + vai)) }
     }
 
-    private fun guardando(p: Pedido, dita: String): Pair<Pedido, String>? {
-        if (!guardavel(p, dita)) return null
-        val escrito = oQueVaiAoPapel(dita, loja) ?: return null
-        val recado = p.somado(escrito) ?: return p to TextosDaCasa.RECADO_CHEIO
+    private fun guardando(p: Pedido, escrito: String): Pair<Pedido, String>? {
+        if (!guardavel(p, escrito)) return null
+        val recado = p.somado(paraOPapel(escrito)) ?: return p to TextosDaCasa.RECADO_CHEIO
         // "Muda pra G, sem leite": o recado vai, e o tamanho ainda depende dele.
         val troca = if (p.montagem.carrinho.isNotEmpty() && trocaItem(nomeSimples(escrito), p)) "\n" + ondeMudar(p, nomeSimples(escrito))
             else if (pedeComida(nomeSimples(escrito), loja)) "\n" + TextosDaCasa.FALTA_PEDIR else ""
-        return p.comMaisUm(recado) to TextosDaCasa.vaiComoRecado(escrito) + troca
+        return p.comMaisUm(recado) to TextosDaCasa.vaiComoRecado(paraOPapel(escrito)) + troca
     }
 
     /** O que veio de "Repetir" continua avisado no resumo: aqui ele só leu a frase de agora. */
@@ -592,11 +593,10 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
     /** Frase com conteúdo, e nada do que tem outro caminho: pergunta pura, dinheiro, outro dia, escolha mal digitada, nome de item. */
     private fun guardavel(p: Pedido, escrito: String): Boolean {
-        val papel = oQueVaiAoPapel(escrito, loja) ?: return false
-        if (papel != escrito) return guardavel(p, papel)
-        val dito = nomeSimples(escrito)
+        val dito = nomeSimples(escrito); val dinheiro = falaSoDeDinheiro(escrito, dito)
+        if (dinheiro && !temParaOPapel(escrito, loja)) return false
         val cuidado = pedeCuidado(dito)
-        if (!ehFrase(escrito) || !(pareceRecado(escrito) || afirmaEPergunta(escrito) || (cuidado && !perguntaSemResposta(escrito) && !COMECA_PERGUNTANDO.containsMatchIn(dito)))) return false
+        if (!ehFrase(escrito) || !(pareceRecado(escrito) || afirmaEPergunta(escrito) || ((cuidado || dinheiro) && !perguntaSemResposta(escrito) && !COMECA_PERGUNTANDO.containsMatchIn(dito)))) return false
         // Papel sujo é melhor que restrição perdida.
         if (!cuidado && (pedeParaOutroDia(escrito) || achaQueFechou(dito) || SO_O_SABOR.matches(dito))) return false
         if (!cuidado && soComida(escrito)) return false
@@ -1072,7 +1072,9 @@ private val CUIDADO = Regex(
         "|\\b(?:mastig|engol|engasg)\\w*|\\b(?:nao|n|so|ninguem) (?:(?:me|se) )?(?:come|comem|como|comemos|toma|tomam|tolera|digere|aguenta)\\b|\\b(?:evit|proib|vegan|vegetarian|cirurgi)\\w*|\\b(?:opera|operou|operar|dieta|pressao)\\b|\\bnada d[eao] (?!(?:mais|pix|troco|dinheiro|cartao|notas?)\\b)|\\bzero (?:acucar|lactose|gluten|sal)\\b",
 )
 /** Restrição, saúde, bicho, criança, "não posso" ou "sem": a frase vai ao papel mesmo que também cumprimente, pague ou troque um item. [dito] em [nomeSimples]. */
-fun pedeCuidado(dito: String): Boolean = ALERGIA_DITA.containsMatchIn(dito) || falaDeRestricao(dito) || semOQueNaoESaude(dito).let { SAUDE_DE_ALGUEM.containsMatchIn(it) || CUIDADO.containsMatchIn(it) }
+fun pedeCuidado(dito: String): Boolean = ALERGIA_DITA.containsMatchIn(dito) || falaDeRestricao(dito) || semOQueNaoESaude(if (falaSoDeDinheiro(dito, dito)) PARENTE.replace(dito, " ") else dito).let { SAUDE_DE_ALGUEM.containsMatchIn(it) || CUIDADO.containsMatchIn(it) }
+/** "Meu filho já pagou" é de quem paga, e não de quem come. */
+private val PARENTE = Regex("\\b(?:meus?|minhas?) (?:filh[oa]s?|net[oa]s?|bebes?)\\b")
 private fun semOQueNaoESaude(dito: String): String = NAO_E_SAUDE.replace(TEM_COMO_PAGAR.replace(dito, " "), " ")
 /** "Sou a Ana", "tenho pressa", "não posso esperar", "veio sem talher", "pra minha filha" e mais nada: as mesmas palavras de uma restrição, sem nenhuma. */
 private val NAO_E_SAUDE = Regex(
@@ -1082,7 +1084,8 @@ private val NAO_E_SAUDE = Regex(
         "|\\b(?:pra|para|pro|d[oa]) (?:(?:o|a|os|as) )?(?:meus?|minhas?|nossos?|nossas?) (?:filh[oa]s?|net[oa]s?|bebes?)(?=\\W*$| ?[,.;!]| (?:veio|chegou|ta|esta|estava|nao veio|nao chegou)\\b)",
 )
 /** "Chegou sem o refri" é queixa do que já veio, e não um jeito de preparar o próximo. */
-fun soVeioSem(dito: String): Boolean = VEIO_SEM.containsMatchIn(dito) && !pedeCuidado(dito)
+fun soVeioSem(escrito: String, loja: LojaNoTurno): Boolean = nomeSimples(escrito).let { VEIO_SEM.containsMatchIn(it) && !pedeCuidado(it) } &&
+    escrito.split(PONTUACAO).none { !VEIO_SEM.containsMatchIn(nomeSimples(it)) && !Fechador(loja, null).todasConhecidas(it) }
 private val VEIO_SEM = Regex("\\b(?:veio|vieram|chegou|chegaram|mandaram|entregaram)(?: \\w+){0,2} sem \\w+")
 /** [SO_TIRA] no texto como ele escreveu, com acento e maiúscula. */
 private val TIRA_ESCRITO = Regex("\\bsem \\p{L}+", RegexOption.IGNORE_CASE)
@@ -1091,34 +1094,24 @@ private val PONTUACAO = Regex("[.,;!\n]+")
 /** Com maiúscula é nome: "sou a Ana". "Sou a hipertensa do 302" continua contando alguma coisa. */
 private val SOU_FULANO = Regex("\\b[Ss]ou (?:o |a )?\\p{Lu}\\p{L}+")
 
-/**
- * O que desta frase vai ao papel: tudo, menos o que é de dinheiro. "Sem cebola e já paguei" deixa só "Sem cebola", porque a cozinha leria que este pedido
- * está pago, e "traz a maquininha" dividiria a conta. `null`: nada, era só dinheiro. Trecho que junta restrição e dinheiro fica inteiro, sem o "já paguei".
- */
-fun oQueVaiAoPapel(escrito: String, loja: LojaNoTurno): String? {
-    if (!falaSoDeDinheiro(escrito, nomeSimples(escrito))) return escrito
-    val fechador = Fechador(loja, null)
-    return semDinheiro(escrito).takeIf { resto -> resto.split(ENTRE_ORACOES).any { pedeCuidado(nomeSimples(it)) || (ehFrase(it) && !fechador.todasConhecidas(it)) } }
+/** No fim do trecho que também fala de dinheiro: a cozinha não conclui que está pago, e a casa sabe que tem de olhar. O texto dele nunca é cortado. */
+const val PAGAMENTO_A_CONFERIR = "(pagamento: a casa confere)"
+private const val PAGAMENTO_DO_OUTRO = "(pagamento: era do outro pedido)"
+internal val MARCA_DO_PAGAMENTO = Regex(" ?\\((?:pagamento: a casa confere|pagamento: era do outro pedido)\\)")
+/** A frase inteira, com a marca se fala de dinheiro. O "; " dele vira ", ": a marca vale para o trecho, e a frase é um só. */
+fun paraOPapel(escrito: String): String =
+    if (PAGAMENTO_A_CONFERIR in escrito || !falaSoDeDinheiro(escrito, nomeSimples(escrito))) escrito else "${escrito.replace(PONTO_E_VIRGULA, ", ")} $PAGAMENTO_A_CONFERIR"
+private val PONTO_E_VIRGULA = Regex(" ?; ?")
+/** Fala de dinheiro ou de restrição, e a cozinha precisa ler: a resposta pronta do pagamento não pode calar isso. */
+fun temParaOPapel(escrito: String, loja: LojaNoTurno): Boolean = nomeSimples(escrito).let { pedeCuidado(it) || (falaSoDeDinheiro(escrito, it) && !Fechador(loja, null).todasConhecidas(escrito)) }
+/** O que cabe junto de [ALERGIA_INCOMPLETA]. A marca do dinheiro nunca fica de fora: o recado cortado vira um trecho só, com ela no fim. */
+private fun cortadoComMarca(tudo: String): String {
+    val marca = if (PAGAMENTO_A_CONFERIR in tudo) " $PAGAMENTO_A_CONFERIR" else MARCA_DO_PAGAMENTO.find(tudo)?.value.orEmpty()
+    val texto = if (marca.isEmpty()) tudo else MARCA_DO_PAGAMENTO.replace(tudo, "").replace("; ", ", ")
+    return texto.take(MAX_SAUDE - ALERGIA_INCOMPLETA.length - 1 - marca.length).trimEnd(' ', ';', ',') + marca
 }
-/** A frase tem dinheiro ou restrição, e um trecho dela é para a cozinha: a resposta pronta do pagamento não pode calar esse trecho. */
-fun temParaOPapel(escrito: String, loja: LojaNoTurno): Boolean = pedeCuidado(nomeSimples(escrito)) || oQueVaiAoPapel(escrito, loja).let { it != null && it != escrito }
-private fun semDinheiro(escrito: String): String {
-    if (!falaSoDeDinheiro(escrito, nomeSimples(escrito))) return escrito
-    val entre = ENTRE_ORACOES.findAll(escrito).map { it.value }.toList()
-    val fica = StringBuilder()
-    escrito.split(ENTRE_ORACOES).forEachIndexed { i, trecho ->
-        val dinheiro = falaSoDeDinheiro(trecho, nomeSimples(trecho))
-        val parte = if (dinheiro) trecho.takeIf { pedeCuidado(nomeSimples(it)) }?.let { PAGAMENTO_DITO.replace(it, "") }.orEmpty() else trecho
-        if (parte.any { it.isLetter() }) { if (fica.isNotEmpty()) fica.append(entre[i - 1]); fica.append(if (fica.isEmpty()) parte.trim() else parte.trimEnd()) }
-    }
-    return fica.toString().replace(Regex(" {2,}"), " ").trim()
-}
-private val PAGAMENTO_DITO = Regex(
-    "\\b(?:eu )?(?:j[aá] )?(?:paguei|pagamos|(?:fiz|mandei|enviei) (?:o )?(?:pix|pagamento|comprovante|dinheiro)|(?:t[aá]|est[aá]) pago)(?: (?:no|em|com|pelo) (?:pix|dinheiro|cart[aã]o))?", RegexOption.IGNORE_CASE,
-)
 /** Restrição ou saúde além de "sem cebola" e "sem salada", que quem pede por escrito já lê no resumo. */
 fun contaRestricao(dito: String): Boolean = pedeCuidado(SO_TIRA.replace(dito, " "))
-private val ENTRE_ORACOES = Regex("[.,;!\n]+| (?:e|mas) | (?=sem (?!troco|juros|taxa))", RegexOption.IGNORE_CASE)
 private val SO_TIRA = Regex("\\bsem (?!(?:lactose|gluten|acucar|sal|leite|ovo|trigo|amendoim|camarao)\\b)\\w+")
 /** "Tenho só dinheiro" e "não posso pagar no pix" não são da saúde de ninguém. */
 private val TEM_COMO_PAGAR = Regex("\\b(?:tenho|temos|tive|sou|posso|pode|podem|podemos)(?: \\w+){0,2} (?:pix|dinheiro|cartao|troco|trocado|notas?|reais|pagar|parcelar|dividir|rachar|conta)\\b")
@@ -1144,6 +1137,7 @@ private val FALHOU = Regex("\\b(?:erro|errad[oa]|errei|invalid[oa]|recusad[oa]|n
 private val JA_MANDOU = Regex("\\bja (?:mandei|fiz|enviei|transferi|passei)\\b(?! (?:o|a|os|as|um|uma|meu|minha|tudo)\\b)")
 private fun falaSoDeDinheiro(escrito: String, dito: String): Boolean = FALA_DO_DINHEIRO.containsMatchIn(dito) || chaveQueFalhou(escrito) || FALA_DE_PAGAR.containsMatchIn(dito) || falaEmPagar(dito) || dizQuePagou(dito) || citaTroco(escrito) ||
     pedeAChavePix(escrito) || repartePagamento(escrito) || REPARTE_A_CONTA.containsMatchIn(dito)
+private fun semOPagamento(dito: String): String = listOf(FALA_DO_DINHEIRO, FALA_DE_PAGAR, REPARTE_A_CONTA, FALA_EM_PAGAR).fold(PARENTE.replace(dito, " ")) { resto, fala -> fala.replace(resto, " ") }
 private const val QUANTAS_PEDE = "(?:uma?|dois|duas|tres|quatro|cinco|\\d{1,2}|outr[oa])"
 private val UMAS_QUANTAS = Regex("\\b(?:dois|duas|tres|quatro|cinco|\\d{1,2})\\b")
 private val TAMANHO_OU_ORDEM = Regex("\\b(grandes?|pequen[oa]s?|medi[oa]s?|primeir[oa]|segund[oa]|terceir[oa]|ultim[oa]|outr[oa])\\b")
@@ -1398,7 +1392,7 @@ fun comAlergia(p: Pedido, texto: String, ehDeSaude: (String) -> Boolean, complem
     }
     val tudo = emOrdem.filter { it.isNotEmpty() }.joinToString("; ")
     if (!marcada && tudo.length <= MAX_SAUDE) return p.copy(observacao = tudo) to Corte.NADA
-    val cabe = tudo.take(MAX_SAUDE - ALERGIA_INCOMPLETA.length - 1).trimEnd(' ', ';', ',')
+    val cabe = cortadoComMarca(tudo)
     return p.copy(observacao = "$cabe $ALERGIA_INCOMPLETA") to if (saude.length > cabe.length) Corte.ALERGIA else Corte.RECADO
 }
 
@@ -1407,12 +1401,13 @@ fun comAlergia(p: Pedido, texto: String, ehDeSaude: (String) -> Boolean, complem
  * confere é o cliente, no resumo. Só quando as duas não cabem é que o que fala de saúde e o que ele escreveu agora vão na frente, com o corte
  * marcado; repetir de novo não refaz esse corte. Sem observação no último pedido, a desta conversa fica como está, e o resumo diz isso.
  */
-private fun Pedido.comADoUltimo(antiga: String): Pedido {
+private fun Pedido.comADoUltimo(doUltimo: String): Pedido {
+    val antiga = doUltimo.replace(PAGAMENTO_A_CONFERIR, PAGAMENTO_DO_OUTRO)
     val veioJunto = observacao == observacaoTrazida
     if (antiga.isBlank()) return if (observacao.isBlank() || veioJunto) this else copy(observacaoTrazida = observacao, comoVeio = ComoVeio.DESTA_CONVERSA)
     if (observacao.isNotBlank() && veioJunto && comoVeio == ComoVeio.DO_ULTIMO_CORTADA) return this
     fun trechos(recado: String) = semMarca(recado).split("; ").filter { it.isNotBlank() }
-    fun chave(trecho: String) = nomeSimples(trecho).ifEmpty { trecho }
+    fun chave(trecho: String) = nomeSimples(MARCA_DO_PAGAMENTO.replace(trecho, "")).ifEmpty { trecho }
     val ditos = trechos(observacao).map(::chave).toSet()
     fun falta(recado: String) = trechos(recado).filter { chave(it) !in ditos }.joinToString("; ")
     fun juntos(vararg partes: String) = partes.map { it.trimEnd(' ', ';', ',') }.filter { it.isNotEmpty() }.joinToString("; ")
@@ -1422,7 +1417,7 @@ private fun Pedido.comADoUltimo(antiga: String): Pedido {
     if (tudo.length <= MAX_SAUDE) return copy(observacao = tudo, observacaoTrazida = tudo, comoVeio = ComoVeio.DO_ULTIMO)
     val (saudeDeAgora, restoDeAgora) = apartaSaude(semMarca(observacao), ::falaDeSaude)
     val (saudeAntiga, restoAntigo) = apartaSaude(semMarca(antiga), ::falaDeSaude)
-    val cabe = juntos(saudeDeAgora, falta(saudeAntiga), restoDeAgora, falta(restoAntigo)).take(MAX_SAUDE - ALERGIA_INCOMPLETA.length - 1).trimEnd(' ', ';', ',')
+    val cabe = cortadoComMarca(juntos(saudeDeAgora, falta(saudeAntiga), restoDeAgora, falta(restoAntigo)))
     return copy(observacao = "$cabe $ALERGIA_INCOMPLETA", observacaoTrazida = "$cabe $ALERGIA_INCOMPLETA", comoVeio = ComoVeio.DO_ULTIMO_CORTADA)
 }
 

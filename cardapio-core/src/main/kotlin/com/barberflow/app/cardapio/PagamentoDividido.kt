@@ -206,8 +206,8 @@ fun pagamentoDividido(recado: String, escolhido: Pagamento?): Set<Pagamento> {
     val ditas = formasDitas(recado, escolhido).formas
     if (escolhido == null) return ditas
     // O vale passa na maquininha: só para quem escolheu cartão ele não é outra forma.
-    val vale = if (escolhido != Pagamento.CARTAO && falaDeVale(nomeSimples(recado))) setOf(Pagamento.CARTAO) else emptySet()
-    val trechos = trechosDoPagamento(recado)
+    val vale = if (escolhido != Pagamento.CARTAO && falaDeVale(nomeSimples(semOQueACasaConfere(recado, escolhido)))) setOf(Pagamento.CARTAO) else emptySet()
+    val trechos = trechosDoPagamento(recado, escolhido)
     val outras = outrasFormas(trechos, escolhido) + vale
     // A escolhida entra sempre: quem escolheu Pix já recebeu a chave, e o banco precisa ser conferido.
     return if (ditas.isEmpty() && outras.isEmpty() && !naPorta(trechos, escolhido)) emptySet() else ditas + outras + escolhido
@@ -222,7 +222,7 @@ private fun naPorta(trechos: List<List<String>>, escolhido: Pagamento): Boolean 
  */
 fun divideEstePedido(escrito: String, escolhido: Pagamento?): Boolean {
     if (escolhido == null || pagamentoDividido(escrito, escolhido).isEmpty()) return false
-    val trechos = trechosDoPagamento(escrito)
+    val trechos = trechosDoPagamento(escrito, escolhido)
     return temParteDaConta(trechos) || naPorta(trechos, escolhido) ||
         pagamentoDividido(trechos.filterNot { t -> t.any { it in FIZ_O_PIX } }.joinToString(", ") { it.joinToString(" ") }, escolhido).isNotEmpty()
 }
@@ -234,7 +234,7 @@ fun divideEstePedido(escrito: String, escolhido: Pagamento?): Boolean {
  */
 fun poeParteNoPix(recado: String, escolhido: Pagamento): Boolean {
     if (escolhido == Pagamento.PIX || Pagamento.PIX !in pagamentoDividido(recado, escolhido) || !divideEstePedido(recado, escolhido)) return false
-    val trechos = trechosDoPagamento(recado)
+    val trechos = trechosDoPagamento(recado, escolhido)
     val temParte = temParteDaConta(trechos)
     return trechos.any { t ->
         t.none { it != "ja" && it in FIZ_O_PIX } && !NAO_VEM_POR_PIX.containsMatchIn(CARTAO_QUE_FALHOU.replace(t.joinToString(" "), " ")) && t.indices.any { i ->
@@ -274,8 +274,11 @@ fun divideAConta(p: Pedido, escrito: String = ""): Boolean = pagamentoDividido("
 /** O troco que vale para o pedido inteiro. Com a conta dividida, ele espera guardado: apagar o recado o devolve. */
 val Pedido.trocoDoPedido: Long? get() = trocoCents.takeIf { !divideAConta(this) }
 
-private fun trechosDoPagamento(recado: String): List<List<String>> =
-    CENTAVOS.replace(CADA_UM.replace(nomeSimples(recado), "cadaum"), "$1").replace("/", " ou ").split(FIM_DO_TRECHO).map { t -> t.split(ENTRE_PALAVRAS).filter { it.isNotEmpty() } }
+/** O trecho com a marca não muda como se paga, a não ser que ele mesmo diga como divide. */
+private fun semOQueACasaConfere(recado: String, escolhido: Pagamento?): String = if (!MARCA_DO_PAGAMENTO.containsMatchIn(recado)) recado else
+    recado.split("; ").mapNotNull { t -> MARCA_DO_PAGAMENTO.replace(t, "").takeIf { it == t || formasDitas(it, escolhido).comParte } }.joinToString("; ")
+private fun trechosDoPagamento(recado: String, escolhido: Pagamento?): List<List<String>> =
+    CENTAVOS.replace(CADA_UM.replace(nomeSimples(semOQueACasaConfere(recado, escolhido)), "cadaum"), "$1").replace("/", " ou ").split(FIM_DO_TRECHO).map { t -> t.split(ENTRE_PALAVRAS).filter { it.isNotEmpty() } }
 
 /** "Cada um paga a sua": sem dizer a forma, a conta já é de cada pessoa. */
 private fun cadaUmPaga(palavras: List<String>): Boolean = palavras.indices.any { i -> palavras[i] == "cadaum" && (i + 1..i + 2).any { palavras.getOrNull(it).orEmpty().startsWith("pag") } }
@@ -285,7 +288,7 @@ internal fun formasDitas(recado: String, escolhido: Pagamento?): FormasDitas {
     val pagas = mutableListOf<String>()
     var comParte = false
     var deAlguem = false
-    val trechos = trechosDoPagamento(recado)
+    val trechos = trechosDoPagamento(recado, escolhido)
     val temParte = temParteDaConta(trechos)
     for (palavras in trechos) {
         if (trocoDeAlguem(palavras) || cadaUmPaga(palavras)) deAlguem = true
@@ -341,3 +344,6 @@ private fun trocoDeAlguem(palavras: List<String>): Boolean {
     return temValor && depois.isNotEmpty() && (para == "pro" || para == "para" || para == "pra") &&
         depois.dropWhile { it == "o" || it == "a" }.let { quem -> quem.size == 1 && quem.single() !in NAO_E_ALGUEM && (para == "pro" || quem.size < depois.size) }
 }
+/** Frase só destas não diz nada à cozinha. No singular, como as de [soComida]. */
+internal val DE_PAGAR: Set<String> = (PALAVRA_DE_PAGAR.keys + LIGA + PARTE_DA_CONTA + E_OUTRA_COISA + ENTRE_DEVOLVE_E_A_FORMA + POE_NELA + E_DELE + PIX_QUE_FALHOU + OUTRA_PALAVRA_DE_PAGAR.keys + ENTRE_NAO_E_A_FORMA + ENTREGADOR + NA_PORTA + JA_FEZ + DEU_ERRO + REAIS + FIZ_O_PIX +
+    palavrasDe("chave novo errada dando vezes te dou levo cem fez agorinha esqueceu bloqueou veio taxa fui buscar endereco")).map { it.removeSuffix("s") }.toSet()
