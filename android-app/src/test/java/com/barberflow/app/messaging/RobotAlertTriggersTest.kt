@@ -411,7 +411,8 @@ class RobotAlertTriggersTest {
             service.onListenerConnected()
 
             val deadline = System.currentTimeMillis() + 10_000L
-            while (posted()?.bigText() != RobotAlerts.TEXT_FALHAS) {
+            // O aviso aparece antes de o app anotar que avisou: espera os dois.
+            while (posted()?.bigText() != RobotAlerts.TEXT_FALHAS || RobotWatchState(context).activeAlertKind != "FALHAS") {
                 check(System.currentTimeMillis() < deadline) { "o erro fatal durante a pausa da hora ficou sem aviso" }
                 Thread.sleep(10)
             }
