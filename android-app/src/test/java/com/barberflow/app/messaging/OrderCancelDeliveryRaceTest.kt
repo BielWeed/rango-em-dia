@@ -61,10 +61,13 @@ class OrderCancelDeliveryRaceTest : OwnerNoticeHarness() {
     }
 
     /** Faz [midFlight] com a linha já reservada, só no PRIMEIRO envio; depois entrega pela porta de verdade. */
-    private fun racing(midFlight: suspend () -> Unit) = object : MessagingAdapter {
+    private fun racing(midFlight: suspend () -> Unit) = racingWithBody { midFlight() }
+
+    /** Como [racing], recebendo o texto efetivo (`body`) entregue ao adaptador. */
+    private fun racingWithBody(midFlight: suspend (String) -> Unit) = object : MessagingAdapter {
         override suspend fun send(conversationId: String, body: String): SendResult {
             sendCalls++
-            if (sendCalls == 1) midFlight()
+            if (sendCalls == 1) midFlight(body)
             return gated.send(conversationId, body)
         }
     }
@@ -207,11 +210,11 @@ class OrderCancelDeliveryRaceTest : OwnerNoticeHarness() {
         val events = batch(chat, event("c1", "1", t - 2), event("c2", "atendente", t - 1), event("c3", "0", t))
         var menu = ""
 
-        val result = proc(adapter = racing {
+        val result = proc(adapter = racingWithBody { combined ->
             assertEquals("UNCERTAIN", row("reply:c1").state)
-            val combined = row("reply:c3").body
             assertTrue("o envio é o combinado", combined.startsWith(row("reply:c1").body + "\n\n"))
             menu = combined.removePrefix(row("reply:c1").body + "\n\n")
+            assertEquals("o banco mantém o menu puro antes da entrega", menu, row("reply:c3").body)
             cancelOrder()
         }).process(events)
 
