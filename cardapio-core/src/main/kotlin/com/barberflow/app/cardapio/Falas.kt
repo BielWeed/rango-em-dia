@@ -211,24 +211,38 @@ fun preparoDaLinha(l: LinhaDoCarrinho): List<ParteDoPreparo> {
 }
 
 /**
- * Cada "SEM ..." da linha, sozinho e dizendo de onde sai: "1/2 Calabresa SEM cebola" · "SEM cebola em x-burger" · "SEM azeitona em tudo".
- * Quem decide é o dono do ingrediente, nunca o texto: uma opção pode se chamar "1/2 porção de fritas".
+ * Cada "SEM ..." da linha, sozinho e dizendo de onde sai: "1/2 Calabresa SEM cebola" · "SEM cebola em X-burger" · "SEM azeitona em tudo".
+ * Quem decide é o dono do ingrediente, nunca o texto: uma opção pode se chamar "1/2 porção de fritas". Resposta que não se explica leva a pergunta
+ * ("em vinagrete: sim"), e a mesma opção em duas perguntas também ("em X-burger (lanche 2)").
  */
 fun trocasDaLinha(l: LinhaDoCarrinho): List<String> {
     val detalhes = l.retrato.detalhes.filter { it.jeito != Jeito.TAMANHO }
     val dividida = detalhes.any { it.jeito == Jeito.METADES && it.opcoes.size > 1 }
-    val varias = detalhes.sumOf { it.opcoes.size } > 1
+    val escolhidas = detalhes.flatMap { d -> d.opcoes.map { d to it } }
+    val rotulos = rotulosDe(escolhidas)
     return l.sem.flatMap { r ->
         val dono = r.chave.substringBefore('/')
         val sem = "SEM ${minuscula(limpo(r.nome))}"
-        val onde = detalhes.flatMap { d -> d.opcoes.filter { it.id == dono }.map { d to it } }
+        val onde = escolhidas.indices.filter { escolhidas[it].second.id == dono }
         when {
             onde.isEmpty() -> listOf(if (dividida) "$sem em tudo" else sem)
-            else -> onde.map { (d, o) ->
-                if (d.jeito == Jeito.METADES && d.opcoes.size > 1) "1/${d.opcoes.size} ${maiuscula(limpo(o.nome))} $sem" else if (varias) "$sem em ${minuscula(limpo(o.nome))}" else sem
+            else -> onde.map { i ->
+                val (d, o) = escolhidas[i]
+                if (d.jeito == Jeito.METADES && d.opcoes.size > 1) "1/${d.opcoes.size} ${maiuscula(limpo(o.nome))} $sem" else if (escolhidas.size > 1) "$sem em ${rotulos[i]}" else sem
             }
         }
     }.distinct()
+}
+
+/** Um nome para cada escolha da linha, sem dois iguais: o da opção, com a pergunta quando ele não basta e a ordem quando nem ela separa. */
+private fun rotulosDe(escolhidas: List<Pair<DetalheDaEtapa, OpcaoEscolhida>>): List<String> {
+    fun igualA(todos: List<String>, i: Int) = todos.indices.filter { nomeSimples(todos[it]) == nomeSimples(todos[i]) }
+    val nomes = escolhidas.map { minuscula(limpo(it.second.nome)) }
+    val comPergunta = escolhidas.mapIndexed { i, (d, _) ->
+        val pergunta = minuscula(nomeDaPergunta(d))
+        if (NAO_SE_EXPLICA.matches(nomeSimples(nomes[i]))) "$pergunta: ${nomes[i]}" else if (igualA(nomes, i).size > 1) "${nomes[i]} ($pergunta)" else nomes[i]
+    }
+    return comPergunta.mapIndexed { i, n -> igualA(comPergunta, i).let { if (it.size > 1) "$n (${it.indexOf(i) + 1}º)" else n } }
 }
 
 /** "Borda de requeijão" na pergunta "borda" já diz tudo: "Borda: borda de requeijão" repete. */
