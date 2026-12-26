@@ -16,6 +16,7 @@ import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.OutboxEntity
 import androidx.room.withTransaction
 import com.barberflow.app.contatos.apagarMarcasDoMarcador
+import com.barberflow.app.conversation.DELIVERY_BLOCKED_REASON
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.conversation.OutboxSend
 import kotlinx.coroutines.NonCancellable
@@ -553,7 +554,7 @@ class ConversationBindings(
             (listOf(outboxRow) + partnerRows.values)
                 .all { it != null && it.conversationId == expected.conversationId && it.state == "UNCERTAIN" }
         val bodyCurrent = outboxSend == null ||
-            ((outboxSend.expectedBody == null || outboxRow?.body == outboxSend.expectedBody) &&
+            ((outboxSend.expectedMainBody == null || outboxRow?.body == outboxSend.expectedMainBody) &&
                 outboxSend.expectedPartnerBodies.all { (partnerId, expectedPartnerBody) ->
                     partnerRows[partnerId]?.body == expectedPartnerBody
                 })
@@ -568,8 +569,20 @@ class ConversationBindings(
         if (!stillClaimed || !bodyCurrent || current == null || current.blocked || current.paused || current.clientId == null || current.clientId != expected.clientId ||
             current.automationSince != expected.automationSince || (waiting && !noticeInFlight) || legacyHuman ||
             clientLinkedElsewhere(expected.conversationId, current.clientId) || !permitted()) {
-            SendResult.Unavailable("Vínculo ou autorização alterados")
-        } else effect()
+            SendResult.Unavailable(DELIVERY_BLOCKED_REASON)
+        } else {
+            val delivery = effect()
+            if (delivery == SendResult.Sent && outboxSend != null) {
+                val deliveredBody = outboxSend.deliveredBody ?: outboxRow?.body
+                if (deliveredBody != null) {
+                    db.dao().markOutboxDelivered(outboxSend.outboxId, deliveredBody, outboxRow?.nextAttemptAt ?: 0L)
+                }
+                for (partnerId in outboxSend.partnerIds) {
+                    db.dao().markPartnerDelivered(partnerId)
+                }
+            }
+            delivery
+        }
     }
     suspend fun unlink(id: String): Boolean = unlinkInTransaction(id).also { if (it) onLeftWaiting(id) }
     private suspend fun unlinkInTransaction(id: String): Boolean = db.withTransaction {

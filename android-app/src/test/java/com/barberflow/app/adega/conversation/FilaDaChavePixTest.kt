@@ -854,4 +854,166 @@ class FilaDaChavePixTest : RestauranteWhatsAppHarness() {
         assertEquals("UNCERTAIN", db.dao().outboxMessage("reply:unc-parecida-2")?.state)
         assertEquals("CANCELLED", db.dao().outboxMessage("reply:unc-exata")?.state)
     }
+
+    @Test
+    fun `envio combinado de menu com confirmacao nao duplica confirmacao quando Pix muda antes de deliverIfCurrent`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        trocarPix(pixAntiga, "João da Silva")
+        confirmarPedidoPix()
+
+        val menuBody = "👋 Olá, *Lucas*!\n\n*1*  🍽️ Fazer pedido"
+        val confirmBody = listOf(
+            "✅ *Recebemos seu pedido #1.*",
+            "",
+            "💳 *Chave Pix*",
+            "",
+            pixAntiga,
+            "",
+            "Para copiar só a chave, mande *chave*.",
+            "João da Silva, R$ 40,00",
+            "Mande o comprovante nesta conversa.",
+        ).joinToString("\n")
+        db.dao().enqueue(OutboxEntity("reply:menu-comb-1", chat, menuBody, "reply:menu-comb-1", state = "PENDING", createdAt = now))
+        db.dao().enqueue(OutboxEntity("reply:conf-comb-1", chat, confirmBody, "confirm:comb-1|o:ord-1", state = "PENDING", createdAt = now))
+
+        val bindingEsperado = requireNotNull(bindings.get(chat))
+        var trocou = false
+        val entregues = mutableListOf<String>()
+        val adapter = object : MessagingAdapter {
+            override suspend fun send(conversationId: String, body: String): SendResult {
+                if (!trocou) {
+                    trocou = true
+                    // Antes da entrega efetiva, o menu no banco não pode estar contaminado com a chave do confirm:.
+                    assertEquals(menuBody, db.dao().outboxMessage("reply:menu-comb-1")?.body)
+                    trocarPix(pixNova, "Maria Souza")
+                }
+                return bindings.deliverIfCurrent(bindingEsperado, { true }) {
+                    entregues += body
+                    SendResult.Sent
+                }
+            }
+        }
+        val dispatcher = OutboxDispatcher(db, adapter, pauseGate = { false }, retryUnavailable = true, now = { now })
+
+        assertEquals(SendResult.Sent, dispatcher.dispatch("reply:menu-comb-1", withConfirmations = listOf("reply:conf-comb-1")))
+        assertEquals("só o envio atualizado pode sair", 1, entregues.size)
+        val enviado = entregues.single()
+        assertEquals("confirmação não pode sair duplicada: $enviado", 1, enviado.split("Recebemos seu pedido #1.").size - 1)
+        assertEquals("chave nova deve aparecer uma única vez: $enviado", 1, enviado.split(pixNova).size - 1)
+        assertTrue("\nMaria Souza, R$ 40,00\n" in enviado)
+        assertTrue(menuBody in enviado)
+        assertFalse(pixAntiga in enviado)
+        assertFalse("João da Silva" in enviado)
+        assertEquals("SENT", db.dao().outboxMessage("reply:menu-comb-1")?.state)
+        assertEquals(enviado, db.dao().outboxMessage("reply:menu-comb-1")?.body)
+        assertEquals("SENT", db.dao().outboxMessage("reply:conf-comb-1")?.state)
+    }
+
+    @Test
+    fun `envio combinado de menu com confirmacao nao cancela menu nem mata confirmacao quando chave e apagada antes de deliverIfCurrent`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        trocarPix(pixAntiga, "João da Silva")
+        confirmarPedidoPix()
+
+        val menuBody = "👋 Olá, *Lucas*!\n\n*1*  🍽️ Fazer pedido"
+        val confirmBody = listOf(
+            "✅ *Recebemos seu pedido #1.*",
+            "",
+            "💳 *Chave Pix*",
+            "",
+            pixAntiga,
+            "",
+            "Para copiar só a chave, mande *chave*.",
+            "João da Silva, R$ 40,00",
+            "Mande o comprovante nesta conversa.",
+        ).joinToString("\n")
+        db.dao().enqueue(OutboxEntity("reply:menu-comb-2", chat, menuBody, "reply:menu-comb-2", state = "PENDING", createdAt = now))
+        db.dao().enqueue(OutboxEntity("reply:conf-comb-2", chat, confirmBody, "confirm:comb-2|o:ord-2", state = "PENDING", createdAt = now))
+
+        val bindingEsperado = requireNotNull(bindings.get(chat))
+        var apagou = false
+        val entregues = mutableListOf<String>()
+        val adapter = object : MessagingAdapter {
+            override suspend fun send(conversationId: String, body: String): SendResult {
+                if (!apagou) {
+                    apagou = true
+                    assertEquals(menuBody, db.dao().outboxMessage("reply:menu-comb-2")?.body)
+                    trocarChavePix("")
+                    assertEquals("menu sem chave não pode ser cancelado por confirm: embutido", "UNCERTAIN", db.dao().outboxMessage("reply:menu-comb-2")?.state)
+                    assertEquals("UNCERTAIN", db.dao().outboxMessage("reply:conf-comb-2")?.state)
+                }
+                return bindings.deliverIfCurrent(bindingEsperado, { true }) {
+                    entregues += body
+                    SendResult.Sent
+                }
+            }
+        }
+        val dispatcher = OutboxDispatcher(db, adapter, pauseGate = { false }, retryUnavailable = true, now = { now })
+
+        assertEquals(SendResult.Sent, dispatcher.dispatch("reply:menu-comb-2", withConfirmations = listOf("reply:conf-comb-2")))
+        assertEquals(1, entregues.size)
+        assertEquals("SENT", db.dao().outboxMessage("reply:menu-comb-2")?.state)
+        assertEquals("SENT", db.dao().outboxMessage("reply:conf-comb-2")?.state)
+    }
+
+    @Test
+    fun `corrida apos effect retornar Sent preserva texto efetivamente enviado e eco nao pausa conversa`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        confirmarPedidoPix()
+        val bindingEsperado = requireNotNull(bindings.get(chat))
+
+        // 1) Com deliverIfCurrent: saveSettings troca chave logo após deliverIfCurrent retornar Sent.
+        db.dao().enqueue(OutboxEntity("reply:race-deliver", chat, pixAntiga, "reply:race-deliver", state = "PENDING", createdAt = now))
+        val adapterDeliver = object : MessagingAdapter {
+            override suspend fun send(conversationId: String, body: String): SendResult {
+                val res = bindings.deliverIfCurrent(bindingEsperado, { true }) { SendResult.Sent }
+                trocarPix(pixNova, "Maria Souza")
+                return res
+            }
+        }
+        assertEquals(SendResult.Sent, OutboxDispatcher(db, adapterDeliver, pauseGate = { false }, now = { now }).dispatch("reply:race-deliver"))
+        assertEquals("SENT" to pixAntiga, db.dao().outboxMessage("reply:race-deliver")?.let { it.state to it.body })
+
+        now += 1_000L
+        assertNull(processor().process(batch(event(pixAntiga, id = "eco-race-1", time = now, own = true))))
+        assertFalse("eco da chave efetivamente enviada não pode pausar", requireNotNull(db.dao().messagingBinding(chat)).paused)
+
+        // 2) Sem deliverIfCurrent: saveSettings troca chave e depois apaga chave entre o envio real e finishOutbox.
+        val chave3 = "terceira@banco.exemplo"
+        db.dao().enqueue(OutboxEntity("reply:race-swap", chat, pixNova, "reply:race-swap", state = "PENDING", createdAt = now))
+        val adapterSwap = object : MessagingAdapter {
+            override suspend fun send(conversationId: String, body: String): SendResult {
+                trocarPix(chave3, "Carlos")
+                return SendResult.Sent
+            }
+        }
+        assertEquals(SendResult.Sent, OutboxDispatcher(db, adapterSwap, pauseGate = { false }, now = { now }).dispatch("reply:race-swap"))
+        assertEquals("SENT" to pixNova, db.dao().outboxMessage("reply:race-swap")?.let { it.state to it.body })
+
+        now += 1_000L
+        assertNull(processor().process(batch(event(pixNova, id = "eco-race-2", time = now, own = true))))
+        assertFalse("eco após troca pós-envio não pode pausar", requireNotNull(db.dao().messagingBinding(chat)).paused)
+
+        db.dao().enqueue(OutboxEntity("reply:race-clear", chat, chave3, "reply:race-clear", state = "PENDING", createdAt = now))
+        val adapterClear = object : MessagingAdapter {
+            override suspend fun send(conversationId: String, body: String): SendResult {
+                trocarChavePix("")
+                assertEquals("CANCELLED", db.dao().outboxMessage("reply:race-clear")?.state)
+                return SendResult.Sent
+            }
+        }
+        assertEquals(SendResult.Sent, OutboxDispatcher(db, adapterClear, pauseGate = { false }, now = { now }).dispatch("reply:race-clear"))
+        assertEquals("SENT" to chave3, db.dao().outboxMessage("reply:race-clear")?.let { it.state to it.body })
+
+        now += 1_000L
+        assertNull(processor().process(batch(event(chave3, id = "eco-race-3", time = now, own = true))))
+        assertFalse("eco após apagamento pós-envio não pode pausar", requireNotNull(db.dao().messagingBinding(chat)).paused)
+
+        // 3) Proteção em profundidade em isRobotEcho: crash após envio + cancelamento deixou reply: CANCELLED com attempts > 0.
+        val chaveCrash = "quarta@banco.exemplo"
+        db.dao().enqueue(OutboxEntity("reply:crash-eco", chat, chaveCrash, "reply:crash-eco", state = "CANCELLED", attempts = 1, createdAt = now))
+        now += 1_000L
+        assertNull(processor().process(batch(event(chaveCrash, id = "eco-race-4", time = now, own = true))))
+        assertFalse("eco de reply cancelada após tentativa já iniciada não pode pausar", requireNotNull(db.dao().messagingBinding(chat)).paused)
+    }
 }
