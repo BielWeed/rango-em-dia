@@ -2440,8 +2440,9 @@ internal fun complementoDeAlergia(s: OrderConversationState, escrito: String, ag
     val pedindo = (PEDE_DO_CARDAPIO.containsMatchIn(dito) && !citaAlimento(dito) || comecando) && !TIRA_ALGO.containsMatchIn(dito)
     val outraCoisa = ehCortesia(dito, comSim = true) || isMenuCommand(dito) || pedindo
     // Endereço, cancelamento, hora marcada e chamado só deixam de fora quem não cita comida: "leite, casa 2" é alergia.
-    val semComida = !citaAlimento(dito) && ((dito.length <= CURTA && ((falaDeOutraHora(dito) && soMarcaHora(dito)) || falaDePagarDepois(dito) || (observacaoCom("x", escrito) == null && !(falaDeOutroDia(escrito) && !soMarcaHora(dito))))) || desiste(dito) || isApagarCommand(dito) ||
-        isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) || NAO_COMPLETA.containsMatchIn(dito))
+    val outroAssunto = !comecaPorOutraCoisa(dito)
+    val semComida = !citaAlimento(dito) && ((outroAssunto && dito.length <= CURTA && ((falaDeOutraHora(dito) && soMarcaHora(dito)) || falaDePagarDepois(dito) || (observacaoCom("x", escrito) == null && !(falaDeOutroDia(escrito) && !soMarcaHora(dito))))) || desiste(dito) || isApagarCommand(dito) ||
+        isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) || (outroAssunto && NAO_COMPLETA.containsMatchIn(dito)))
     if ((outraCoisa || semComida) && !ENTRA_MESMO_ASSIM.containsMatchIn(dito) && !saude(escrito)) return null
     // Junta ao último trecho de saúde. Recado já cortado, ou sem lugar: entra como trecho próprio, na frente.
     val antes = s.pedido.observacao
@@ -2453,6 +2454,14 @@ internal fun complementoDeAlergia(s: OrderConversationState, escrito: String, ag
         if (junto.length <= MAX_SAUDE) return s.pedido.copy(observacao = junto) to Corte.NADA
     }
     return comAlergia(s.pedido, escrito, saude, complemento = true)
+}
+
+/**
+ * "Bacon, pago amanhã", "quiabo, rua A 10": o que vem antes da vírgula não é hora, pagamento, rua nem gentileza, então pode ser o alimento que falta, e a
+ * frase inteira vai ao papel. Cancelamento fica de fora: "moça, cancela o pedido" tem de cancelar.
+ */
+private fun comecaPorOutraCoisa(dito: String): Boolean = dito.substringBefore(',', "").trim().let {
+    it.any(Char::isLetter) && "cancel" !in dito && !soMarcaHora(it) && !falaDePagarDepois(it) && !NAO_COMPLETA.containsMatchIn(it) && !ehCortesia(it, comSim = true)
 }
 
 /** "Entrega amanhã às 19h", "é pra ceia": só o dia e a hora. Sobrou palavra ("jiló, é pra ceia"), pode ser o alimento, e ela vai ao papel. */
