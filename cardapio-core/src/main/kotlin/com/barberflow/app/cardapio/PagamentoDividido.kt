@@ -28,16 +28,21 @@ private fun eDevolucao(palavras: List<String>, i: Int): Boolean {
     while (j >= 0 && j >= i - 8 && (palavras[j] in ENTRE_DEVOLVE_E_A_FORMA || palavras[j].all(Char::isDigit))) j--
     val antes = palavras.getOrNull(j).orEmpty()
     if (DEVOLVE.matches(antes) || (antes == "volta" && palavras.getOrNull(j - 1) == "de")) return true
-    // "Coloca no pix de volta" e "a chave pix de volta que eu pago metade" são pagar com ela.
-    if (palavras.getOrNull(i - 1) in VOLTA_PARA_ELA || (palavras.any { it in PAGA_AGORA } && palavras.any { it in PARTE_DA_CONTA })) return false
     // Colado na forma: em "20 em dinheiro e quero o troco de volta", ele paga com ela.
     var k = i + 1
     while (k <= i + 3 && palavras.getOrNull(k) in ENTRE_A_FORMA_E_DE_VOLTA) k++
-    return palavras.getOrNull(k) == "de" && palavras.getOrNull(k + 1) == "volta"
+    if (palavras.getOrNull(k) != "de" || palavras.getOrNull(k + 1) != "volta") return false
+    // "A chave pix de volta que eu pago metade" é pagar com ela.
+    if (palavras.any { it in PAGA_AGORA } && palavras.any { it in PARTE_DA_CONTA }) return false
+    // "Coloca no pix de volta" também. "Quero os 20 no cartão de volta" pede o que é dele: diz quanto, ou não diz que vai pagar.
+    val ate = palavras.subList(maxOf(0, i - 12), i)
+    return palavras.getOrNull(i - 1) !in VOLTA_PARA_ELA || ate.none { it in POE_NELA } || ate.any { it in E_DELE || it.all(Char::isDigit) }
 }
+private val POE_NELA = palavrasDe("pago paga pagar pagamento passo passa passar poe por ponha coloca colocar coloque bota botar bote muda mudar mude troca trocar troque deixa deixar volto voltar")
+private val E_DELE = palavrasDe("meu meus minha minhas nosso nossa")
 private val VOLTA_PARA_ELA = palavrasDe("em no na com pra pro para")
 private val PAGA_AGORA = palavrasDe("pago paga pagar")
-private val ENTRE_A_FORMA_E_DE_VOLTA = palavrasDe("todo tudo inteiro do pix")
+private val ENTRE_A_FORMA_E_DE_VOLTA = palavrasDe("todo tudo inteiro do pix no na em cartao")
 private val PIX_QUE_FALHOU = palavrasDe("funciona funcionou caiu cai deu passa passou foi abre abriu entra entrou")
 private val CARTAO_DE_PAPEL = palavrasDe("aniversario visita presente natal fidelidade felicitacoes parabens")
 private val NUMERO_DITO = Regex("[0-9]{1,5}|uma?|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez")

@@ -160,4 +160,9 @@ class PagamentoDivididoTest {
         val faltou = comChave.filterNot { poeParteNoPix(it, DINHEIRO) }.map { "a chave faltou: $it" }
         assertEquals("", (saiu + faltou).joinToString("\n"))
     }
+
+    @Test fun deVoltaEDinheiroDeleENaoPagamento() {
+        for (fala in listOf("quero os 20 no cartão de volta", "os 20 em espécie de volta", "manda meu dinheiro no pix de volta", "os 15 reais no pix de volta", "quero o valor no cartão de volta")) for (forma in Pagamento.entries) assertTrue("$fala | $forma", pagamentoDividido(fala, forma).isEmpty())
+        for (fala in listOf("coloca no pix de volta", "muda pro cartão de volta", "passa no cartão de volta")) assertTrue(fala, pagamentoDividido(fala, Pagamento.DINHEIRO).isNotEmpty())
+    }
 }
