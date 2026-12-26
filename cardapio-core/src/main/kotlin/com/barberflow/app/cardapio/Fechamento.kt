@@ -162,6 +162,7 @@ fun entende(p: Pedido, texto: String, loja: LojaNoTurno? = null): Boolean {
     // "Arroz" e logo "feijão": o segundo também escolhe, como "1" e logo "2" escolheriam. "Centroo" e logo "Centro": a correção vale.
     if (loja != null && p.parte != Parte.IGUAL) Fechador(loja, null).let { f ->
         if (p.parte == Parte.BAIRRO && f.respondeOBairro(texto)) return true
+        if (p.parte == Parte.PAGAMENTO && f.trocoNoPagamento(p, texto) != null) return true
         f.peloNome(p, listOf(texto)).let { if (it != listOf(texto)) return entende(p, it.single()) }
     }
     val lida = when {
@@ -334,9 +335,9 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         return if (novo is Andamento.Falar) novo.copy(refeita = novo.refeita || novo.pedido.parte != p.parte || novo.pedido.mostrados != p.mostrados || novo.pedido.visto != p.visto) else novo
     }
 
-    private fun naoEntendi(p: Pedido, aviso: String?): Andamento {
+    private fun naoEntendi(p: Pedido, aviso: String?, duvida: Boolean = false): Andamento {
         val novo = reexibir(p)
-        return if (novo is Andamento.Falar) novo.copy(fala = novo.fala.copy(avisos = novo.fala.avisos + listOfNotNull(aviso)), entendeu = false) else novo
+        return if (novo is Andamento.Falar) novo.copy(fala = novo.fala.copy(avisos = novo.fala.avisos + listOfNotNull(aviso)), entendeu = false, duvida = duvida) else novo
     }
 
     fun localizacao(p: Pedido): Andamento = soNaPrimeira(p, ::comOPino)
@@ -382,6 +383,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         // "Pix" e logo "dinheiro" é correção, e "aceita pix e cartão?" é pergunta: só vale a frase que divide mesmo.
         val divisao = formasDitas(escrito, null).takeIf { it.comParte || (it.formas.isNotEmpty() && baloes.size == 1 && !terminaEmPergunta(escrito)) }
         if (p.parte == Parte.PAGAMENTO && divisao != null) return naoEntendi(p, TextosDaCasa.paraDividir(Pagamento.PIX in divisao.formas && Pagamento.PIX in loja.pagamentos))
+        if (p.parte == Parte.PAGAMENTO && baloes.size == 1 && !riscado(escrito) && !terminaEmPergunta(escrito) && !divideAConta(p, escrito))
+            trocoNoPagamento(p, escrito)?.let { return if (Pagamento.DINHEIRO !in loja.pagamentos) escolher(p, "pagar:DINHEIRO+troco") else troco(p.copy(pagamento = Pagamento.DINHEIRO, comTroco = true, trocoCents = null), it) }
         return when (p.parte) {
             Parte.ENDERECO -> when {
                 querRetirar(escrito) -> retirar(p)
@@ -402,18 +405,25 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             // Confira o endereço e o resumo não têm "Voltar" numerado, mas aceitam a palavra escrita para desfazer o passo.
             else -> ensinaACasa(ditos = ditos, a = if ((VOLTAR in p.mostrados || p.parte in FECHAMENTO_COM_VOLTA_ESCRITA) && nomeSimples(escrito) in VOLTA_A_LISTA) {
                 escolher(p, VOLTAR)
+            } else if (p.parte == Parte.IGUAL && !riscado(escrito) && nomeSimples(escrito) in NAO) {
+                if (!p.veioDoRepetir && VOLTAR in p.mostrados) escolher(p, VOLTAR) else naoEntendi(p, telas.paraMudarNoIgual(p.mostrados), duvida = true)
             } else when (val lida = lerEscolhas(if (p.parte == Parte.CONFERE_ENDERECO || p.parte == Parte.RESUMO) listOf(simOuNao(escrito, p.parte)) else baloes, p.mostrados.size, Limite(1, 1))) {
                 is Resposta.Numeros -> escolher(p, p.mostrados[lida.valores.single() - 1])
                 is Resposta.Ruim -> {
+                    val dito = nomeSimples(escrito)
                     val bairro = p.parte == Parte.BAIRRO && escrito.any { it.isLetter() }
                     val fora = if (loja.bairros.any { it.id == OUTRO_BAIRRO }) TelasDoFechamento.BAIRRO_NA_LISTA else TelasDoFechamento.BAIRRO_FORA
                     val semTroco = p.mostrados.indexOf("pagar:DINHEIRO") + 1; val comTroco = p.mostrados.indexOf("pagar:DINHEIRO+troco") + 1
-                    val dinheiro = p.parte == Parte.PAGAMENTO && semTroco > 0 && comTroco > 0 && nomeSimples(escrito).let { "dinheiro" in it || "troco" in it }
+                    val dinheiro = p.parte == Parte.PAGAMENTO && semTroco > 0 && comTroco > 0 && ("dinheiro" in dito || "troco" in dito)
                     val recado = p.parte == Parte.RESUMO && (pareceRecado(escrito) || (divisao != null && !terminaEmPergunta(escrito)))
-                    val mudar = p.parte == Parte.RESUMO && mudaOPedido(nomeSimples(escrito), loja.casa.cardapio, p.montagem.carrinho)
-                    val fechar = p.parte == Parte.RESUMO && achaQueFechou(nomeSimples(escrito))
+                    val mudar = p.parte == Parte.RESUMO && mudaOPedido(dito, loja.casa.cardapio, p.montagem.carrinho)
+                    val mudarDados = p.parte == Parte.RESUMO && (MUDA_ENDERECO_OU_PAGAMENTO.containsMatchIn(dito) || VOU_PAGAR_COM.matches(dito)) &&
+                        !pedeCuidado(dito) && !citaAlimento(dito) && !citaComida(dito, loja) && !contaDeAlguem(escrito) && !ALGUEM_TEM.containsMatchIn(dito) && divisao == null
+                    val fechar = p.parte == Parte.RESUMO && achaQueFechou(dito)
                     naoEntendi(p, if (mudar) TelasDoFechamento.paraMudarOPedido(p.mostrados.indexOf("itens") + 1).comAlergia(escrito)
-                        else if (fechar) TelasDoFechamento.paraConfirmar(p.mostrados.indexOf("confirmar") + 1) else if (recado) TelasDoFechamento.paraMandarRecado(p.mostrados.indexOf("observacao") + 1).comAlergia(escrito) else if (bairro && perguntaNaListaDeBairros(escrito)) TextosDaCasa.NAO_SEI else if (bairro) fora.comAlergia(escrito).takeIf { bairroDoComeco(escrito) == null } else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""))
+                        else if (fechar) TelasDoFechamento.paraConfirmar(p.mostrados.indexOf("confirmar") + 1) else if (mudarDados) telas.paraMudar(p.mostrados)
+                        else if (recado) TelasDoFechamento.paraMandarRecado(p.mostrados.indexOf("observacao") + 1).comAlergia(escrito) else if (bairro && perguntaNaListaDeBairros(escrito)) TextosDaCasa.NAO_SEI else if (bairro) fora.comAlergia(escrito).takeIf { bairroDoComeco(escrito) == null } else if (dinheiro) "Em dinheiro: mande $semTroco para sem troco ou $comTroco para com troco." else Avisos.motivo(lida.motivo, Limite(1, 1), ""),
+                        duvida = !mudar && (fechar || mudarDados))
                 }
                 else -> naoEntendi(p, Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""))
             })
@@ -464,6 +474,11 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     fun respondeOBairro(escrito: String): Boolean =
         escrito.any { it.isLetter() } && (bairroPeloNome(escrito) != null || querRetirar(escrito))
 
+    /** "Troco pra 50" ou "dinheiro, troco para 100" na tela de pagamento: devolve o texto do valor quando há um valor só. */
+    fun trocoNoPagamento(p: Pedido, escrito: String): String? =
+        if ("pagar:DINHEIRO+troco" !in p.mostrados) null
+        else TROCO_NO_PAGAMENTO.matchEntire(escrito.trim())?.groupValues?.get(1)?.takeIf { lerDinheiro(it) != null }
+
     /** "Vou buscar" no lugar do bairro ou da rua. Numa casa sem retirada também não é nem um nem outro. */
     private fun querRetirar(escrito: String) = loja.falaDeRetirar(nomeSimples(escrito))
 
@@ -474,6 +489,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     fun guardarAFrase(antes: Pedido, a: Andamento.Falar, ditos: List<String>, naoAnotei: String?): Andamento.Falar {
         val p = a.pedido
         if (a.entendeu) return if (antes.parte == Parte.ENDERECO && p.parte == Parte.CONFERE_ENDERECO && ditos.none(::pareceLinhaDeOpcao)) enderecoQueEraRecado(a) else a
+        if (a.duvida) return a
         val aviso = a.fala.avisos.lastOrNull()
         val semResposta = aviso != null && (aviso in SO_FALANDO_COM_A_CASA || aviso.endsWith(TextosDaCasa.SE_FOR_ALERGIA))
         if (p.parte == Parte.TROCO) trocoComRecado(p, ditos.emUmaLinha())?.let { return it }
@@ -683,7 +699,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         // Só o preço sai: "Dinheiro, sem troco" e "Cebola, na calabresa" perdem o sentido cortados na vírgula.
         val cheios = fala.opcoes.map { o -> comoSeDiz(o.texto.lineSequence().first().substringBefore(", R$").substringBefore(", + R$").removeSuffix(" ✓")) }
         cheios.indices.filter { cheios[it] == comoSeDiz(escrito) }.singleOrNull()?.let { return "${it + 1}" }
-        jeitoDeDizer(p.parte, escrito)?.let { comeco -> cheios.indices.filter { cheios[it].startsWith(comeco) }.singleOrNull()?.let { return "${it + 1}" } }
+        if (p.parte == Parte.MONTANDO || !terminaEmPergunta(balao)) jeitoDeDizer(p.parte, escrito)?.let { comeco -> cheios.indices.filter { cheios[it].startsWith(comeco) }.singleOrNull()?.let { return "${it + 1}" } }
         if (p.parte == Parte.MONTANDO) simOuNaoNaMontagem(p.montagem.mostrados, fala.titulo.orEmpty(), escrito)?.let { return it }
         // "Quero calabresa", "me vê a grande": o que vale é o nome. Primeiro como veio, porque "A moda da casa" também começa com "a".
         // Na lista do que tirar, "quero cebola" é o contrário de escolher a cebola.
@@ -742,12 +758,11 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     }
 
     /** "Está certo?" pede um "sim" escrito. Só a palavra sozinha: "sim, mas é casa 2" não confirma nada. No resumo, "não" não diz o que mudar. */
-    private fun simOuNao(escrito: String, parte: Parte): String = when (escrito.lowercase().trimEnd('.', '!')) {
-        in SIM -> "1"
-        in CONFIRMA -> if (parte == Parte.RESUMO) "1" else escrito
-        "não", "nao" -> if (parte == Parte.CONFERE_ENDERECO) "2" else escrito
+    private fun simOuNao(escrito: String, parte: Parte): String = escrito.lowercase().trimEnd('.', '!').let { when {
+        it in SIM || (it in CONFIRMA && parte == Parte.RESUMO) || (parte == Parte.CONFERE_ENDERECO && it.replace('á', 'a') in CONFIRMA_ENDERECO) -> "1"
+        it == "não" || it == "nao" -> if (parte == Parte.CONFERE_ENDERECO) "2" else escrito
         else -> escrito
-    }
+    } }
 
     private fun escolher(p: Pedido, token: String): Andamento {
         val id = token.substringAfter(':')
@@ -1059,7 +1074,8 @@ private fun perguntaNaListaDeBairros(escrito: String): Boolean = nomeSimples(esc
 /** Com número é endereço: "Rua das Flores, sem número, ok?" e "Qual a Graça, 10" continuam sendo a rua. */
 private fun perguntaNoEndereco(escrito: String): Boolean = escrito.none { it.isDigit() } && nomeSimples(escrito).let {
     COMECO_SEM_RESPOSTA.containsMatchIn(it) && (terminaEmPergunta(escrito) || PERGUNTA_CLARA.containsMatchIn(it)) ||
-        COMECO_TEM_OU_FAZ.containsMatchIn(it) && (terminaEmPergunta(escrito) || PALAVRA_DE_VANTAGEM.containsMatchIn(it))
+        COMECO_TEM_OU_FAZ.containsMatchIn(it) && (terminaEmPergunta(escrito) || PALAVRA_DE_VANTAGEM.containsMatchIn(it)) ||
+        ehPerguntaSemInterrogacao(it) || (terminaEmPergunta(escrito) && !daUmLugar(escrito))
 }
 
 /** No resumo: palavras que não são resposta curta, pergunta, pagamento nem ordem sobre o pedido são um recado no lugar errado. */
@@ -1130,6 +1146,8 @@ private fun cortadoComMarca(tudo: String): String {
 }
 /** Restrição ou saúde além de "sem cebola" e "sem salada", que quem pede por escrito já lê no resumo. */
 fun contaRestricao(dito: String): Boolean = pedeCuidado(SO_TIRA.replace(dito, " "))
+/** Restrição ou saúde contada de si ou de outra pessoa ("minha vó tem crohn"), fora "sem cebola". */
+fun contaSaudeOuRestricao(dito: String): Boolean = contaRestricao(dito) || ALGUEM_TEM.containsMatchIn(dito)
 private val SO_TIRA = Regex("\\bsem (?!(?:lactose|gluten|acucar|sal|leite|ovo|trigo|amendoim|camarao)\\b)\\w+")
 /** "Tenho só dinheiro" e "não posso pagar no pix" não são da saúde de ninguém. */
 private val TEM_COMO_PAGAR = Regex("\\b(?:tenho|temos|tive|sou|posso|pode|podem|podemos)(?: \\w+){0,2} (?:pix|dinheiro|cartao|troco|trocado|notas?|reais|pagar|parcelar|dividir|rachar|conta)\\b")
@@ -1267,7 +1285,7 @@ private fun soQuantidadeEItem(dito: String, cardapio: CardapioDaCasa): Boolean {
 }
 private val QUER_FECHAR = Regex(
     "((sim|ok|entao|isso)[,.!]? )?(pode (mandar|fechar|enviar|confirmar|finalizar)|isso mesmo|isso ai|tudo certo|(ta|esta) tudo certo|perfeito|fechado|fechou|correto" +
-        "|ok|certinho|(ta|esta) certo|pode fazer|manda ver|bora|e isso|show" +
+        "|ok|blz|beleza|pode ser|certinho|(ta|esta) certo|pode fazer|manda ver|bora|e isso|show" +
         "|(confirma|finaliza|finalizar|manda)( ai)?)( (sim|por favor|pf))?",
 )
 private const val JUNTO_DE_FECHAR = "(?:sim|ok|okay|entao|isso|beleza|blz|certo|joia|ja|ai|agora|(?:o |meu |o meu )?pedido|por favor|pf|pfv|moc[ao]|obrigad[oa]|valeu|e)"
@@ -1496,6 +1514,7 @@ internal fun semHifen(texto: String): String = texto.replace(HIFEN, " ").replace
 private fun comoSeDiz(texto: String) = semHifen(nomeSimples(texto)).replace(",", "")
 private val NAO = setOf("nao", "nao quero", "nao precisa", "nao obrigado", "nao obrigada", "nao, obrigado", "nao, obrigada")
 private val SIM = setOf("sim", "certo", "está certo", "esta certo", "isso")
+private val CONFIRMA_ENDERECO = setOf("ta certo", "tudo certo", "ta tudo certo", "esta tudo certo", "ok", "blz", "beleza", "isso mesmo", "certinho")
 private val CONFIRMA = setOf("confirmar", "confirmo", "confirma", "confirmado", "pode confirmar")
 
 /** O que fecha o pedido no resumo: "1" de qualquer jeito, "sim", "confirmar". Mandado duas vezes, o segundo não pode virar recado para a casa. */
@@ -1525,6 +1544,8 @@ internal val PARA_RETIRAR = Regex(
 /** A frase inteira é "vou buscar". */
 fun pedeParaBuscar(texto: String): Boolean = PARA_RETIRAR.matches(nomeSimples(texto))
 private val NO_CARTAO = Regex("(vai ser |vou pagar )?((no|em|de|com) )?(cartao|credito|debito|(cartao|maquininha) (de|no) (credito|debito))")
+private val NO_PIX = Regex("((vai ser|vou pagar|pago|quero pagar|pode ser) )?((no|por|pelo) )?pix")
+private val TROCO_NO_PAGAMENTO = Regex("^(?:(?:em |no )?dinheiro(?:[,.:] ?| (?:e )?)(?:com )?)?troco (?:para|pra|p/) ?(.+)$", RegexOption.IGNORE_CASE)
 
 /** "Entrega", "vou buscar", "no débito": a mesma opção com outra palavra. Pergunta ("tem entrega?") não entra aqui. */
 private fun jeitoDeDizer(parte: Parte, escrito: String): String? = when {
@@ -1532,7 +1553,7 @@ private fun jeitoDeDizer(parte: Parte, escrito: String): String? = when {
     parte == Parte.RECEBER && PARA_ENTREGAR.matches(escrito) -> "entregar"
     parte == Parte.RECEBER && PARA_RETIRAR.matches(escrito) -> "retirar"
     parte == Parte.PAGAMENTO && NO_CARTAO.matches(escrito) -> "cartao"
-    parte == Parte.PAGAMENTO && escrito in setOf("no pix", "por pix", "pelo pix") -> "pix"
+    parte == Parte.PAGAMENTO && NO_PIX.matches(escrito) -> "pix"
     parte == Parte.PAGAMENTO && escrito in setOf("sem troco", "dinheiro trocado", "em dinheiro sem troco") -> "dinheiro sem troco"
     parte == Parte.PAGAMENTO && escrito in setOf("com troco", "em dinheiro com troco") -> "dinheiro com troco"
     else -> null

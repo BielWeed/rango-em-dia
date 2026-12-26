@@ -330,8 +330,11 @@ class RecadoCertoTest {
             assertEquals(fala, "Para mandar um recado para a casa, mande 2 e escreva." + (if (' ' in fala) " Se for alergia, mande *falar com a casa*." else ""), c.avisos)
         }
         for (fala in listOf("não", "oi", "obrigado", "dinheiro")) assertEquals(fala, "Não entendi. Responda só com o número.", noResumo().diz(fala).avisos)
-        for (fala in listOf("muda pra pix", "bom dia", "quero cancelar", "quanto tempo demora"))
+        for (fala in listOf("bom dia", "quero cancelar", "quanto tempo demora"))
             assertEquals(fala, "Não entendi. Se é um recado ou alergia, mande *falar com a casa*.", noResumo().diz(fala).avisos)
+        noResumo().diz("muda pra pix").let { c ->
+            assertEquals("Para mudar o endereço ou o pagamento, mande 4 no resumo.", c.avisos); assertTrue(c.falar.duvida)
+        }
     }
 
     // ---- Alergia: fica no recado, na frente quando não cabe
