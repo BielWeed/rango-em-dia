@@ -1016,4 +1016,37 @@ class FilaDaChavePixTest : RestauranteWhatsAppHarness() {
         assertNull(processor().process(batch(event(chaveCrash, id = "eco-race-4", time = now, own = true))))
         assertFalse("eco de reply cancelada após tentativa já iniciada não pode pausar", requireNotNull(db.dao().messagingBinding(chat)).paused)
     }
+
+    @Test
+    fun `markOutboxDelivered nao ressuscita body apagado pela LGPD entre deliverIfCurrent e OutboxDispatcher`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        confirmarPedidoPix()
+        val bindingEsperado = requireNotNull(bindings.get(chat))
+
+        // 1) Linha entregue em deliverIfCurrent e limpa por clearFinishedOutboxBodiesForClient antes do fim do OutboxDispatcher.
+        val textoSensivel = "Olá, Lucas! Chave Pix: $pixAntiga"
+        db.dao().enqueue(OutboxEntity("reply:lgpd-race", chat, textoSensivel, "reply:lgpd-race", state = "PENDING", createdAt = now))
+        val adapter = object : MessagingAdapter {
+            override suspend fun send(conversationId: String, body: String): SendResult {
+                val res = bindings.deliverIfCurrent(bindingEsperado, { true }) { SendResult.Sent }
+                assertEquals("SENT", db.dao().outboxMessage("reply:lgpd-race")?.state)
+                assertEquals(now, db.dao().outboxMessage("reply:lgpd-race")?.nextAttemptAt)
+                // LGPD apaga o corpo da linha SENT antes de OutboxDispatcher chamar markOutboxDelivered.
+                db.adegaCustomers().clearFinishedOutboxBodiesForClient("c-lucas")
+                assertEquals("", db.dao().outboxMessage("reply:lgpd-race")?.body)
+                return res
+            }
+        }
+        assertEquals(SendResult.Sent, OutboxDispatcher(db, adapter, pauseGate = { false }, now = { now + 500L }).dispatch("reply:lgpd-race"))
+
+        val finalRow = requireNotNull(db.dao().outboxMessage("reply:lgpd-race"))
+        assertEquals("SENT", finalRow.state)
+        assertEquals("markOutboxDelivered não pode ressuscitar corpo apagado pela LGPD", "", finalRow.body)
+        assertEquals(now + 500L, finalRow.nextAttemptAt)
+
+        // 2) Linha CANCELLED já limpa pela LGPD (body = "") também nunca tem o corpo ressuscitado.
+        db.dao().enqueue(OutboxEntity("reply:lgpd-canc", chat, "", "reply:lgpd-canc", state = "CANCELLED", attempts = 1, createdAt = now))
+        assertEquals(1, db.dao().markOutboxDelivered("reply:lgpd-canc", textoSensivel, now + 1_000L))
+        assertEquals("SENT" to "", db.dao().outboxMessage("reply:lgpd-canc")?.let { it.state to it.body })
+    }
 }

@@ -575,7 +575,11 @@ class ConversationBindings(
             if (delivery == SendResult.Sent && outboxSend != null) {
                 val deliveredBody = outboxSend.deliveredBody ?: outboxRow?.body
                 if (deliveredBody != null) {
-                    db.dao().markOutboxDelivered(outboxSend.outboxId, deliveredBody, outboxRow?.nextAttemptAt ?: 0L)
+                    db.dao().markOutboxDelivered(
+                        outboxSend.outboxId,
+                        deliveredBody,
+                        outboxRow?.let { maxOf(it.nextAttemptAt, it.createdAt) } ?: 0L,
+                    )
                 }
                 for (partnerId in outboxSend.partnerIds) {
                     db.dao().markPartnerDelivered(partnerId)
