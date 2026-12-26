@@ -50,6 +50,38 @@ class EnderecoComNumeroTest {
             "tive infarto semana passada",
             "no máximo 1 xícara de arroz",
             "só meia xícara de café",
+            // Regressoes pegas na revisao (sem virgula apos numero/logradouro) e ANOTADO 4:
+            "Rua 7 leite mata",
+            "Rua 7 1 grama mata",
+            "Rua X 100 5 dias de soro",
+            "Vila Nova 10 gluten zero",
+            "Avenida 15 lactose 0",
+            "Rua das Flores bebe 11 meses",
+            "Rua X 10 porco nem pensar",
+            "Rua X 120 bebe",
+            "Rua X 120 amendoim",
+            "Rua X 120 camarao",
+            "Rua X 120 crohn",
+            "Rua X 120 celiaca",
+            "Rua X 120 gastrite",
+            "Rua X 120 refluxo",
+            "Rua X 120 ulcera",
+            "Rua X 20 operada ontem",
+            "R 100 glicose 300",
+            "R 100 dialise 3x",
+            "Rua das Flores 120 so pastoso",
+            "Rua 10 zero sodio",
+            "Rua X 10 2g de sal",
+            "Av. Brasil 100 celiaca",
+            "Bairro Centro bariatrica",
+            "Av. Brasil 1000 amamentando",
+            "Rua X pressao 16 por 10",
+            "farmacia remedio pressao 16/10",
+            "farmacia cortou o sal",
+            "3 dias com febre",
+            "2 dias com vomito",
+            "4 dias com diarreia",
+            "5 dias de pos parto",
         )
         for (fala in frases) {
             assertFalse("pareceEndereco | $fala", TelasDoFechamento.pareceEndereco(fala))
@@ -84,6 +116,9 @@ class EnderecoComNumeroTest {
             "antes das 12h",
             "lá pelas 19h30",
             "entregar até as 19h",
+            "portaria só recebe até as 19h",
+            "na verdade, 19:30, só depois das 20h",
+            "e ai, 19:00, só recebo depois das 19h",
         )
         for (fala in horarios) {
             assertFalse("pareceEndereco | $fala", TelasDoFechamento.pareceEndereco(fala))
@@ -110,6 +145,9 @@ class EnderecoComNumeroTest {
             "coloque 3 colheres",
             "preciso de 4 copos descartaveis",
             "manda 2 saches",
+            "portaria aguarda 2 min",
+            "porteiro espera 3 min que eu desço",
+            "porteiro manda 2 guardanapos",
         )
         for (fala in esperaEMesa) {
             assertFalse("pareceEndereco | $fala", TelasDoFechamento.pareceEndereco(fala))
@@ -136,6 +174,9 @@ class EnderecoComNumeroTest {
         assertFalse(recadoDeEntregaOuMesa("manda 2 copos de suco"))
         assertFalse(recadoDeEntregaOuMesa("manda 2 colheres de arroz"))
         assertFalse(contaDeAlguem("quero uma xicara de cafe"))
+        // HH:MM depois de virgula nao e "<rua>, <numero>".
+        assertFalse(temIndicioDeEndereco(nomeSimples("urgente, 19:30, entregar só depois")))
+        assertFalse(recadoDeEntregaOuMesa("urgente, 19:30, entregar só depois"))
     }
 
     @Test fun trocoEMaquinaNaoVaoAoPapelMasAvisamNaConferencia() {
