@@ -2,6 +2,7 @@ package com.barberflow.app.cardapio
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -479,7 +480,7 @@ class PrecoNoMeioDoPedidoTest {
     )
 
     @Test fun saboresETamanhoDaPizzaNaoRespondemPrecoDeEsfihaComMesmoNome() {
-        for (frase in listOf("quanto é a calabresa?", "qual o valor da calabresa?", "quanto é a esfiha de calabresa?")) {
+        for (frase in listOf("quanto é a calabresa?", "qual o valor da calabresa?", "quanto é o sabor calabresa?")) {
             val noSabor = Fechando(pizzaComEsfirras()).comeca().faz("Pizzas", "Grande")
             assertEquals("sab", noSabor.p.montagem.etapaId)
             noSabor.guarda(frase)
@@ -490,7 +491,7 @@ class PrecoNoMeioDoPedidoTest {
             assertEquals("", noSabor.p.observacao)
         }
 
-        for (frase in listOf("quanto é a calabresa?", "quanto é a esfiha de calabresa?")) {
+        for (frase in listOf("quanto é a calabresa?", "quanto é o sabor calabresa?")) {
             val noTamanho = Fechando(pizzaComEsfirras()).comeca().faz("Pizzas")
             assertEquals("tam", noTamanho.p.montagem.etapaId)
             noTamanho.guarda(frase)
@@ -498,6 +499,12 @@ class PrecoNoMeioDoPedidoTest {
             assertFalse(frase, noTamanho.falar.entendeu)
             assertFalse("$frase não pode dizer preço errado: ${noTamanho.avisos}", "R$" in noTamanho.avisos)
         }
+
+        // Prova positiva: fora da montagem da pizza, casaComOpcaoDoItem não age e o mesmo item responde preço.
+        val noCarrinho = Fechando(pizzaComEsfirras()).comeca().faz("Pizzas", "Grande", "Calabresa", "Nenhum").diz("quanto é a calabresa?")
+        assertEquals("Calabresa: R$ 6,00.", noCarrinho.avisos)
+        assertTrue(noCarrinho.falar.entendeu)
+        assertTrue(noCarrinho.falar.duvida)
 
         val temNoTamanho = Fechando(pizzaComEsfirras()).comeca().faz("Pizzas")
         val rascunhoAntes = temNoTamanho.p.montagem.rascunho
@@ -726,5 +733,357 @@ class PrecoNoMeioDoPedidoTest {
             assertEquals(item.item.nome, "${limpo(item.item.nome)}: ${reais(linha.totalCents)}.", resposta.avisos)
             assertEquals(item.item.nome, reais(linha.totalCents), listas.precoDe(base.p.montagem, item))
         }
+    }
+
+    // ---- 10. Revisão de risco alto do P84b
+
+    private fun pizzaSaboresSemTamanho(limite: Limite, vararg sabores: Triple<String, Long, Boolean>): CardapioDaCasa = CardapioDaCasa(
+        cardapios = listOf(Cardapio("c", "Pizzas")),
+        categorias = listOf(Categoria("cat", "c", "Pizzas")),
+        itens = listOf(
+            Item("pizza", "cat", "Pizza", ondeFicaOPreco = OndeFicaOPreco.SABORES, ordem = 0),
+            Item("agua", "cat", "Água", precoCents = 400, ordem = 1),
+        ),
+        etapas = listOf(Etapa("sab", "pizza", TipoEtapa.SABORES, "sabores", limite, ordem = 0)),
+        opcoes = sabores.mapIndexed { i, (nome, preco, naoMistura) ->
+            OpcaoDaEtapa("sab.$i", "sab", "s$i", precoCents = preco, naoMistura = naoMistura, ordem = i)
+        },
+        lista = sabores.mapIndexed { i, (nome, _, _) -> OpcaoDaCasa("s$i", nome) },
+    )
+
+    @Test fun precoDeSaboresRespeitaLimiteMinimoArredondamentoENaoMistura() {
+        val doisExatos = pizzaSaboresSemTamanho(Limite(2, 2), Triple("Calabresa", 4_000L, false), Triple("Frango", 5_000L, false))
+        val listasDois = Listas(Fechando(doisExatos).loja.casa)
+        val itemDois = doisExatos.vende("pizza")
+        val contaDois = (calcular(itemDois, Escolhas(mapOf("sab" to listOf("sab.0", "sab.1")))) as ResultadoDaConta.Ok).preco.unidadeCents
+        assertEquals(4_500L, contaDois)
+        assertEquals("R$ 45,00", listasDois.precoDe(Montagem(), itemDois))
+        val respostaDois = Fechando(doisExatos).comeca().faz("Água").diz("quanto é a pizza?")
+        assertEquals("Pizza: R$ 45,00.", respostaDois.avisos)
+        assertTrue(respostaDois.falar.entendeu)
+
+        val tresEscolhaDois = pizzaSaboresSemTamanho(
+            Limite(2, 2),
+            Triple("Calabresa", 4_000L, false),
+            Triple("Frango", 5_000L, false),
+            Triple("Portuguesa", 6_000L, false),
+        )
+        val listasTres = Listas(Fechando(tresEscolhaDois).loja.casa)
+        val itemTres = tresEscolhaDois.vende("pizza")
+        assertEquals(4_500L, (calcular(itemTres, Escolhas(mapOf("sab" to listOf("sab.0", "sab.1")))) as ResultadoDaConta.Ok).preco.unidadeCents)
+        assertEquals(5_500L, (calcular(itemTres, Escolhas(mapOf("sab" to listOf("sab.1", "sab.2")))) as ResultadoDaConta.Ok).preco.unidadeCents)
+        assertEquals("a partir de R$ 45,00", listasTres.precoDe(Montagem(), itemTres))
+        assertEquals("Pizza: a partir de R$ 45,00.", Fechando(tresEscolhaDois).comeca().faz("Água").diz("quanto é a pizza?").avisos)
+
+        val doisAteTres = pizzaSaboresSemTamanho(
+            Limite(2, 3),
+            Triple("Calabresa", 4_000L, false),
+            Triple("Frango", 5_000L, false),
+            Triple("Portuguesa", 6_000L, false),
+        )
+        assertEquals("a partir de R$ 45,00", Listas(Fechando(doisAteTres).loja.casa).precoDe(Montagem(), doisAteTres.vende("pizza")))
+
+        val somaImpar = pizzaSaboresSemTamanho(Limite(2, 2), Triple("Calabresa", 4_001L, false), Triple("Frango", 4_002L, false))
+        val itemImpar = somaImpar.vende("pizza")
+        assertEquals(4_001L, (calcular(itemImpar, Escolhas(mapOf("sab" to listOf("sab.0", "sab.1")))) as ResultadoDaConta.Ok).preco.unidadeCents)
+        assertEquals("R$ 40,01", Listas(Fechando(somaImpar).loja.casa).precoDe(Montagem(), itemImpar))
+
+        val umOuDoisComSoSozinho = pizzaSaboresSemTamanho(
+            Limite(1, 2),
+            Triple("Calabresa", 4_000L, false),
+            Triple("Frango", 5_000L, false),
+            Triple("Da casa", 7_000L, true),
+        )
+        assertEquals("a partir de R$ 40,00", Listas(Fechando(umOuDoisComSoSozinho).loja.casa).precoDe(Montagem(), umOuDoisComSoSozinho.vende("pizza")))
+
+        val porTamanho = CardapioDaCasa(
+            cardapios = listOf(Cardapio("c", "Pizzas")),
+            categorias = listOf(Categoria("cat", "c", "Pizzas")),
+            itens = listOf(Item("pizza", "cat", "Pizza", ondeFicaOPreco = OndeFicaOPreco.SABORES)),
+            etapas = listOf(
+                Etapa("tam", "pizza", TipoEtapa.TAMANHO, "tamanho", Limite(1, 1), ordem = 0),
+                Etapa("sab", "pizza", TipoEtapa.SABORES, "sabores", Limite(1, 1), mapOf("tam.g" to Limite(2, 2)), ordem = 1),
+            ),
+            opcoes = listOf(
+                OpcaoDaEtapa("tam.p", "tam", "p", ordem = 0),
+                OpcaoDaEtapa("tam.g", "tam", "g", ordem = 1),
+                OpcaoDaEtapa("sab.cal", "sab", "cal", precoPorTamanho = mapOf("tam.p" to 5_000L, "tam.g" to 4_000L)),
+                OpcaoDaEtapa("sab.fra", "sab", "fra", precoPorTamanho = mapOf("tam.p" to 6_000L, "tam.g" to 5_000L)),
+            ),
+            lista = listOf(OpcaoDaCasa("p", "P"), OpcaoDaCasa("g", "G"), OpcaoDaCasa("cal", "Calabresa"), OpcaoDaCasa("fra", "Frango")),
+        )
+        assertEquals("a partir de R$ 45,00", Listas(Fechando(porTamanho).loja.casa).precoDe(Montagem(), porTamanho.vende("pizza")))
+
+        val baseNegativa = comboComBebidaObrigatoria(500L, 500L).item("combo") { it.copy(precoCents = -100L) }
+        assertNull(Listas(Fechando(baseNegativa).loja.casa).precoDe(Montagem(), baseNegativa.vende("combo")))
+
+        val acrescimoNegativo = comboComBebidaObrigatoria(-100L, 500L)
+        assertNull(Listas(Fechando(acrescimoNegativo).loja.casa).precoDe(Montagem(), acrescimoNegativo.vende("combo")))
+
+        val estouroTeto = comboComBebidaObrigatoria(500L, Cents.MAX, Limite(1, 2))
+        assertNull(Listas(Fechando(estouroTeto).loja.casa).precoDe(Montagem(), estouroTeto.vende("combo")))
+    }
+
+    @Test fun precoDeEtapaObrigatoriaComMinDoisDuasEtapasEPrecoPorTamanho() {
+        val minDois = comboComBebidaObrigatoria(500L, 1_200L, Limite(2, 2)).let { c ->
+            c.copy(
+                lista = c.lista + OpcaoDaCasa("cha", "Chá"),
+                opcoes = c.opcoes + OpcaoDaEtapa("beb.cha", "beb", "cha", 800L, ordem = 2),
+            )
+        }
+        val itemMinDois = minDois.vende("combo")
+        assertEquals(4_300L, (calcular(itemMinDois, Escolhas(mapOf("beb" to listOf("beb.refri", "beb.cha")))) as ResultadoDaConta.Ok).preco.unidadeCents)
+        assertEquals("a partir de R$ 43,00", Listas(Fechando(minDois).loja.casa).precoDe(Montagem(), itemMinDois))
+
+        val duasEtapas = comboComBebidaObrigatoria(500L, 1_000L).let { c ->
+            c.copy(
+                etapas = c.etapas + Etapa("sob", "combo", TipoEtapa.ESCOLHA, "sobremesa", Limite(1, 1), ordem = 1),
+                opcoes = c.opcoes + OpcaoDaEtapa("sob.pudim", "sob", "pudim", 300L, ordem = 0),
+                lista = c.lista + OpcaoDaCasa("pudim", "Pudim"),
+            )
+        }
+        val itemDuas = duasEtapas.vende("combo")
+        assertEquals(3_800L, (calcular(itemDuas, Escolhas(mapOf("beb" to listOf("beb.refri"), "sob" to listOf("sob.pudim")))) as ResultadoDaConta.Ok).preco.unidadeCents)
+        assertEquals("a partir de R$ 38,00", Listas(Fechando(duasEtapas).loja.casa).precoDe(Montagem(), itemDuas))
+
+        val porTamanhoVariado = CardapioDaCasa(
+            cardapios = listOf(Cardapio("c", "Combos")),
+            categorias = listOf(Categoria("cat", "c", "Combos")),
+            itens = listOf(Item("combo", "cat", "Combo", ondeFicaOPreco = OndeFicaOPreco.ITEM, precoCents = 2_000L)),
+            etapas = listOf(
+                Etapa("tam", "combo", TipoEtapa.TAMANHO, "tamanho", Limite(1, 1), ordem = 0),
+                Etapa("beb", "combo", TipoEtapa.ESCOLHA, "bebida", Limite(1, 1), ordem = 1),
+            ),
+            opcoes = listOf(
+                OpcaoDaEtapa("tam.p", "tam", "p", ordem = 0),
+                OpcaoDaEtapa("tam.g", "tam", "g", ordem = 1),
+                OpcaoDaEtapa("beb.a", "beb", "a", precoPorTamanho = mapOf("tam.p" to 400L, "tam.g" to 800L)),
+                OpcaoDaEtapa("beb.b", "beb", "b", precoPorTamanho = mapOf("tam.p" to 600L, "tam.g" to 1_000L)),
+            ),
+            lista = listOf(OpcaoDaCasa("p", "P"), OpcaoDaCasa("g", "G"), OpcaoDaCasa("a", "Refri"), OpcaoDaCasa("b", "Suco")),
+        )
+        val itemTam = porTamanhoVariado.vende("combo")
+        assertEquals(2_400L, (calcular(itemTam, Escolhas(mapOf("tam" to listOf("tam.p"), "beb" to listOf("beb.a")))) as ResultadoDaConta.Ok).preco.unidadeCents)
+        assertEquals("a partir de R$ 24,00", Listas(Fechando(porTamanhoVariado).loja.casa).precoDe(Montagem(), itemTam))
+
+        val porTamanhoFixo = porTamanhoVariado.copy(
+            opcoes = porTamanhoVariado.opcoes.filterNot { it.id == "beb.b" }.map {
+                if (it.id == "beb.a") it.copy(precoPorTamanho = mapOf("tam.p" to 400L, "tam.g" to 400L)) else it
+            },
+        )
+        assertEquals("R$ 24,00", Listas(Fechando(porTamanhoFixo).loja.casa).precoDe(Montagem(), porTamanhoFixo.vende("combo")))
+    }
+
+    @Test fun conferenciaRespeitaLimitePorTamanhoNaProximaPergunta() {
+        val opcionalNoBroto = pizzaComBorda("Catupiry").etapa("bor") {
+            it.copy(limite = Limite(1, 1), limitePorTamanho = mapOf("tam.broto" to Limite(0, 1)))
+        }
+        val broto = Fechando(opcionalNoBroto).comeca().faz("Pizza", "Broto")
+        broto.p = broto.p.copy(montagem = broto.p.montagem.copy(conferencia = EmConferencia(emptyList(), emptyList(), repetindo = false, idadeAntes = null)))
+        broto.diz("tem borda de catupiry?")
+        assertEquals(TextosDaCasa.NAO_SEI, broto.avisos)
+        assertFalse(broto.falar.entendeu)
+
+        val grande = Fechando(opcionalNoBroto).comeca().faz("Pizza", "Grande")
+        grande.p = grande.p.copy(montagem = grande.p.montagem.copy(conferencia = EmConferencia(emptyList(), emptyList(), repetindo = false, idadeAntes = null)))
+        grande.diz("tem borda de catupiry?")
+        assertEquals("Tem sim. Essa pergunta vem mais à frente.", grande.avisos)
+        assertTrue(grande.falar.entendeu)
+
+        val semTamanho = Fechando(opcionalNoBroto).comeca().faz("Pizza")
+        semTamanho.p = semTamanho.p.copy(montagem = semTamanho.p.montagem.copy(conferencia = EmConferencia(emptyList(), emptyList(), repetindo = false, idadeAntes = null)))
+        semTamanho.diz("tem borda de catupiry?")
+        assertEquals(TextosDaCasa.NAO_SEI, semTamanho.avisos)
+        assertFalse(semTamanho.falar.entendeu)
+
+        val obrigatoriaNaGrande = pizzaComBorda("Catupiry").etapa("bor") {
+            it.copy(limite = Limite(0, 1), limitePorTamanho = mapOf("tam.grande" to Limite(1, 1)))
+        }
+        val grandeObrig = Fechando(obrigatoriaNaGrande).comeca().faz("Pizza", "Grande")
+        grandeObrig.p = grandeObrig.p.copy(montagem = grandeObrig.p.montagem.copy(conferencia = EmConferencia(emptyList(), emptyList(), repetindo = false, idadeAntes = null)))
+        grandeObrig.diz("tem borda de catupiry?")
+        assertEquals("Tem sim. Essa pergunta vem mais à frente.", grandeObrig.avisos)
+        assertTrue(grandeObrig.falar.entendeu)
+
+        val brotoOpcional = Fechando(obrigatoriaNaGrande).comeca().faz("Pizza", "Broto")
+        brotoOpcional.p = brotoOpcional.p.copy(montagem = brotoOpcional.p.montagem.copy(conferencia = EmConferencia(emptyList(), emptyList(), repetindo = false, idadeAntes = null)))
+        brotoOpcional.diz("tem borda de catupiry?")
+        assertEquals(TextosDaCasa.NAO_SEI, brotoOpcional.avisos)
+        assertFalse(brotoOpcional.falar.entendeu)
+    }
+
+    @Test fun bordaAcabadaOuDesligadaComVarianteDisponivelNaoConfirma() {
+        val base = pizzaComBorda("Borda de catupiry").let { c ->
+            c.copy(
+                lista = c.lista + OpcaoDaCasa("catupirybacon", "Borda de catupiry com bacon"),
+                opcoes = c.opcoes + OpcaoDaEtapa(
+                    "bor.catupirybacon", "bor", "catupirybacon",
+                    precoPorTamanho = mapOf("tam.broto" to 500L, "tam.grande" to 900L), ordem = 2,
+                ),
+            )
+        }
+        for (frase in listOf("tem borda de catupiry?", "tem bordas de catupiry?")) {
+            val acabada = Fechando(base.acabou("catupiry")).comeca().faz("Pizza", "Grande").diz(frase)
+            assertEquals(frase, TextosDaCasa.NAO_SEI, acabada.avisos)
+            assertFalse(frase, acabada.falar.entendeu)
+        }
+
+        val desligada = Fechando(base.opcao("bor.catupiry") { it.copy(ativa = false) }).comeca().faz("Pizza", "Grande").diz("tem borda de catupiry?")
+        assertEquals(TextosDaCasa.NAO_SEI, desligada.avisos)
+        assertFalse(desligada.falar.entendeu)
+
+        val variante = Fechando(base.acabou("catupiry")).comeca().faz("Pizza", "Grande").diz("tem borda de catupiry com bacon?")
+        assertEquals("Tem sim. Essa pergunta vem mais à frente.", variante.avisos)
+        assertTrue(variante.falar.entendeu)
+    }
+
+    @Test fun prefixoNaProximaPerguntaMostraONomeInteiroDaOpcao() {
+        val comboCocaZero = CardapioDaCasa(
+            cardapios = listOf(Cardapio("c", "Combos")),
+            categorias = listOf(Categoria("cat", "c", "Combos")),
+            itens = listOf(Item("combo", "cat", "Combo lanche", precoCents = 3_000L)),
+            etapas = listOf(
+                Etapa("lan", "combo", TipoEtapa.ESCOLHA, "lanche", Limite(1, 1), ordem = 0),
+                Etapa("beb", "combo", TipoEtapa.ESCOLHA, "bebida", Limite(1, 1), ordem = 1),
+            ),
+            opcoes = listOf(
+                OpcaoDaEtapa("lan.x", "lan", "x", 0L, ordem = 0),
+                OpcaoDaEtapa("beb.cz", "beb", "cz", 0L, ordem = 0),
+            ),
+            lista = listOf(OpcaoDaCasa("x", "X-Burger"), OpcaoDaCasa("cz", "Coca zero")),
+        )
+        val coca = Fechando(comboCocaZero).comeca().faz("Combo lanche").diz("tem coca?")
+        assertEquals("Tem sim (Coca zero). Essa pergunta vem mais à frente.", coca.avisos)
+        assertTrue(coca.falar.entendeu)
+        assertTrue(coca.falar.duvida)
+
+        val cocaExata = Fechando(comboCocaZero).comeca().faz("Combo lanche").diz("tem coca zero?")
+        assertEquals("Tem sim. Essa pergunta vem mais à frente.", cocaExata.avisos)
+        assertTrue(cocaExata.falar.entendeu)
+
+        val frango = Fechando(pizza()).comeca().faz("Pizza").diz("tem frango?")
+        assertEquals("Tem sim (Frango com catupiry). Essa pergunta vem mais à frente.", frango.avisos)
+        assertTrue(frango.falar.entendeu)
+        assertTrue(frango.falar.duvida)
+
+        val frangoExato = Fechando(pizza()).comeca().faz("Pizza").diz("tem frango com catupiry?")
+        assertEquals("Tem sim. Essa pergunta vem mais à frente.", frangoExato.avisos)
+        assertTrue(frangoExato.falar.entendeu)
+    }
+
+    @Test fun menorDeIdadeNaoVeCervejaNemPrecoComBebidaAlcoolica() {
+        val menor = Fechando(marmita().comBebidas()).comeca().faz("Marmita", "M,", "Frango", "1 2 4")
+        menor.p = menor.p.copy(montagem = menor.p.montagem.copy(maiorDeIdade = false))
+        for (frase in listOf("tem cerveja?", "quanto custa a cerveja 600 ml?")) {
+            menor.diz(frase)
+            assertEquals(frase, TextosDaCasa.NAO_SEI, menor.avisos)
+            assertFalse(frase, menor.falar.entendeu)
+        }
+        menor.diz("tem refrigerante lata?")
+        assertEquals("Refrigerante lata: R$ 6,00.", menor.avisos)
+        assertTrue(menor.falar.entendeu)
+        assertTrue(Listas(menor.loja.casa).itensAVenda(menor.p.montagem).any { it.item.id == "cerveja" })
+
+        val comSemAlcool = marmita().comBebidas().let { c ->
+            c.copy(itens = c.itens.map { if (it.id == "cerveja") it.copy(nome = "Cerveja") else it } +
+                Item("cervejasem", "bebidas", "Cerveja sem álcool", precoCents = 800L, ordem = 3))
+        }
+        val menorHom = Fechando(comSemAlcool).comeca().faz("Marmita", "M,", "Frango", "1 2 4")
+        menorHom.p = menorHom.p.copy(montagem = menorHom.p.montagem.copy(maiorDeIdade = false))
+        menorHom.diz("tem cerveja?")
+        assertEquals(TextosDaCasa.NAO_SEI, menorHom.avisos)
+        assertFalse(menorHom.falar.entendeu)
+        menorHom.diz("tem cerveja sem álcool?")
+        assertEquals("Cerveja sem álcool: R$ 8,00.", menorHom.avisos)
+        assertTrue(menorHom.falar.entendeu)
+
+        val comboComChope = comboComBebidaObrigatoria(500L, 1_200L).let { c ->
+            c.copy(lista = c.lista.map { if (it.id == "refri") it.copy(nome = "Chope", alcool = true) else it })
+        }
+        val adulto = Fechando(comboComChope).comeca().faz("Água").diz("quanto é o combo lanche?")
+        assertEquals("Combo lanche: a partir de R$ 35,00.", adulto.avisos)
+
+        val menorCombo = Fechando(comboComChope).comeca().faz("Água")
+        menorCombo.p = menorCombo.p.copy(montagem = menorCombo.p.montagem.copy(maiorDeIdade = false))
+        menorCombo.diz("quanto é o combo lanche?")
+        assertEquals("Combo lanche: R$ 42,00.", menorCombo.avisos)
+        assertTrue(menorCombo.falar.entendeu)
+
+        val comboSoAlcool = comboComChope.copy(
+            opcoes = comboComChope.opcoes.filter { it.id == "beb.refri" },
+        )
+        assertNull(Listas(Fechando(comboSoAlcool).loja.casa).precoDe(Montagem(maiorDeIdade = false), comboSoAlcool.vende("combo")))
+    }
+
+    @Test fun homonimoMussarelaEMucarelaMostraCategoriaQuandoSoUmEstaAVenda() {
+        val base = CardapioDaCasa(
+            listOf(Cardapio("c", "Salgados")),
+            listOf(Categoria("pas", "c", "Pastéis", ordem = 0), Categoria("esf", "c", "Esfirras", ordem = 1)),
+            listOf(
+                Item("pm", "pas", "Mussarela", precoCents = 900, ordem = 0),
+                Item("pq", "pas", "Queijo", precoCents = 1_000, ordem = 1),
+                Item("em", "esf", "Muçarela", precoCents = 700, ordem = 0),
+            ),
+        )
+        val esfirraAcabou = base.item("em") { it.copy(acabou = Acabou(null)) }
+        for (frase in listOf("quanto custa a mussarela?", "quanto custa a muçarela?")) {
+            val c = Fechando(esfirraAcabou).comeca().faz("Queijo").diz(frase)
+            assertEquals(frase, "Mussarela (Pastéis): R$ 9,00.", c.avisos)
+            assertTrue(c.falar.entendeu)
+            assertTrue(c.falar.duvida)
+        }
+
+        val hifen = CardapioDaCasa(
+            listOf(Cardapio("c", "Lanches")),
+            listOf(Categoria("lan", "c", "Lanches", ordem = 0), Categoria("esp", "c", "Especiais", ordem = 1)),
+            listOf(
+                Item("xb1", "lan", "X-Bacon", precoCents = 3_000, ordem = 0),
+                Item("xs", "lan", "X-Salada", precoCents = 2_500, ordem = 1),
+                Item("xb2", "esp", "X Bacon", precoCents = 3_400, ordem = 0),
+            ),
+        ).item("xb2") { it.copy(acabou = Acabou(null)) }
+        val resHifen = Fechando(hifen).comeca().faz("X-Salada").diz("quanto custa o x bacon?")
+        assertEquals("X-Bacon (Lanches): R$ 30,00.", resHifen.avisos)
+        assertTrue(resHifen.falar.entendeu)
+    }
+
+    @Test fun pluralNoPrefixoDeEtapaFuncionaEmTemMaisAFrente() {
+        for (nomeBorda in listOf("Catupiry", "Borda de catupiry")) {
+            for (frase in listOf("tem bordas de catupiry?", "tem bordas com catupiry?")) {
+                val c = Fechando(pizzaComBorda(nomeBorda)).comeca().faz("Pizza", "Grande").diz(frase)
+                assertEquals("$nomeBorda / $frase", "Tem sim. Essa pergunta vem mais à frente.", c.avisos)
+                assertTrue("$nomeBorda / $frase", c.falar.entendeu)
+                assertTrue("$nomeBorda / $frase", c.falar.duvida)
+            }
+        }
+
+        val comboComAdicionalSingular = CardapioDaCasa(
+            cardapios = listOf(Cardapio("c", "Lanches")),
+            categorias = listOf(Categoria("cat", "c", "Lanches"), Categoria("por", "c", "Porções", ordem = 1)),
+            itens = listOf(
+                Item("lanche", "cat", "X-Burger", precoCents = 2_500L),
+                Item("por.bacon", "por", "Bacon", precoCents = 2_000L),
+            ),
+            etapas = listOf(
+                Etapa("pao", "lanche", TipoEtapa.ESCOLHA, "pão", Limite(1, 1), ordem = 0),
+                Etapa("adi", "lanche", TipoEtapa.ESCOLHA, "adicional", Limite(1, 1), ordem = 1),
+            ),
+            opcoes = listOf(
+                OpcaoDaEtapa("pao.b", "pao", "brioche", 0L),
+                OpcaoDaEtapa("adi.bacon", "adi", "bacon", 500L),
+            ),
+            lista = listOf(OpcaoDaCasa("brioche", "Brioche"), OpcaoDaCasa("bacon", "Bacon")),
+        )
+        val pluralTem = Fechando(comboComAdicionalSingular).comeca().faz("Lanches", "X-Burger").diz("tem adicionais de bacon?")
+        assertEquals("Tem sim. Essa pergunta vem mais à frente.", pluralTem.avisos)
+        assertTrue(pluralTem.falar.entendeu)
+
+        val pluralCala = Fechando(comboComAdicionalSingular).comeca().faz("Lanches", "X-Burger").diz("quanto custam os adicionais de bacon?")
+        assertEquals(TextosDaCasa.NAO_SEI, pluralCala.avisos)
+        assertFalse(pluralCala.falar.entendeu)
+
+        val porcaoNoCarrinho = Fechando(comboComAdicionalSingular).comeca().faz("Lanches", "X-Burger", "Brioche", "Bacon").diz("quanto é o bacon?")
+        assertEquals("Bacon: R$ 20,00.", porcaoNoCarrinho.avisos)
+        assertTrue(porcaoNoCarrinho.falar.entendeu)
     }
 }

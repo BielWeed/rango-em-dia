@@ -92,7 +92,7 @@ internal class Listas(private val casa: CasaNoTurno) {
     private fun daCasa(opcaoId: String) = c.opcoes.firstOrNull { it.id == opcaoId }?.let { o -> c.lista.firstOrNull { it.id == o.opcaoDaCasaId } }
 
     /** Sem acento, maiúscula nem enfeite: a casa escreve o mesmo nome de vários jeitos. */
-    private fun chave(nome: String) = nomeSimples(limpo(nome)).ifEmpty { limpo(nome) }
+    private fun chave(nome: String) = textoSimples(limpo(nome)).ifEmpty { limpo(nome) }
 
     /** Em que categorias cada nome aparece, no que está ligado na casa em qualquer cardápio e dia. Duas de mesmo nome são uma. */
     private val categoriasDoNome: Map<String, Set<String>> by lazy {
@@ -198,28 +198,79 @@ internal class Listas(private val casa: CasaNoTurno) {
 
     /** O preço do item com [reais], somando o mínimo das etapas obrigatórias pagas; usa "a partir de" só quando as combinações variam de valor. */
     fun precoDe(m: Montagem, a: ItemAVenda): String? {
-        fun obrigatorias(t: String?): Pair<Long, Long>? {
-            var lo = 0L; var hi = 0L
-            for (e in a.etapas.filter { it.etapa.tipo == TipoEtapa.ESCOLHA }) {
-                val l = e.limitePara(t).takeIf { it.min >= 1 } ?: continue
-                val ps = possiveis(m, e, t).mapNotNull { it.opcao.acrescimoEm(t) }.sorted()
-                if (ps.size < l.min) return null
-                lo += ps.take(l.min).sum(); hi += ps.takeLast(minOf(l.max, ps.size)).sum()
-            }
-            return lo to hi
+        fun somaValida(valores: List<Long>): Long? = valores.fold(0L) { acc, v ->
+            if (!Cents.isValid(v) || v > Cents.MAX - acc) return null
+            acc + v
         }
+        fun soma(x: Long, y: Long): Long? = if (Cents.isValid(x) && Cents.isValid(y) && y <= Cents.MAX - x) x + y else null
+
         val tamanhos: List<OpcaoAVenda?> = a.tamanho?.let { possiveis(m, it, null) } ?: listOf(null)
-        val precos = tamanhos.flatMap { t ->
-            val (lo, hi) = obrigatorias(t?.id) ?: return@flatMap emptyList()
-            val bases = when (a.item.ondeFicaOPreco) {
-                OndeFicaOPreco.ITEM -> listOfNotNull(a.item.precoCents)
-                OndeFicaOPreco.TAMANHO -> listOfNotNull(t?.opcao?.precoCents?.takeIf { it > 0L })
-                OndeFicaOPreco.SABORES -> a.etapas.firstOrNull { it.etapa.tipo == TipoEtapa.SABORES }?.let { s -> possiveis(m, s, t?.id).mapNotNull { it.opcao.principalEm(t?.id)?.takeIf { p -> p > 0L } } }.orEmpty()
+        var menor = Long.MAX_VALUE
+        var maior = Long.MIN_VALUE
+        var achou = false
+        for (t in tamanhos) {
+            val tid = t?.id
+            var lo = 0L
+            var hi = 0L
+            var serve = true
+            for (e in a.etapas.filter { it.etapa.tipo == TipoEtapa.ESCOLHA }) {
+                val psOp = possiveis(m, e, tid)
+                val l = limite(e, tid, psOp).takeIf { it.min >= 1 } ?: continue
+                val ps = psOp.mapNotNull { it.opcao.acrescimoEm(tid) }.sorted()
+                if (ps.any { !Cents.isValid(it) }) return null
+                if (ps.size < l.min) { serve = false; break }
+                val sLo = somaValida(ps.take(l.min)) ?: return null
+                val sHi = somaValida(ps.takeLast(minOf(l.max, ps.size))) ?: return null
+                lo = soma(lo, sLo) ?: return null
+                hi = soma(hi, sHi) ?: return null
             }
-            bases.filter { it + lo > 0L }.flatMap { listOf(it + lo, it + hi) }
+            if (!serve) continue
+            // Etapa SABORES obrigatória (mesmo com preço no item/tamanho): sem sabores suficientes para o menor de 18, o tamanho não vale.
+            val sabores = a.etapas.firstOrNull { it.etapa.tipo == TipoEtapa.SABORES }
+            if (a.item.ondeFicaOPreco != OndeFicaOPreco.SABORES && sabores != null) {
+                val psS = possiveis(m, sabores, tid)
+                val lS = limite(sabores, tid, psS)
+                val kS = maxOf(1, lS.min)
+                val elegS = if (kS > 1) psS.filter { !it.opcao.naoMistura } else psS
+                if (lS.min > 0 && (kS > lS.max || elegS.size < kS)) continue
+            }
+            val bases: List<Long> = when (a.item.ondeFicaOPreco) {
+                OndeFicaOPreco.ITEM -> {
+                    val p = a.item.precoCents ?: return null
+                    if (!Cents.isValid(p)) return null
+                    listOf(p)
+                }
+                OndeFicaOPreco.TAMANHO -> {
+                    val p = t?.opcao?.precoCents ?: return null
+                    if (p <= 0L || !Cents.isValid(p)) return null
+                    listOf(p)
+                }
+                OndeFicaOPreco.SABORES -> {
+                    val s = sabores ?: return null
+                    val psOp = possiveis(m, s, tid)
+                    val l = limite(s, tid, psOp)
+                    val k = maxOf(1, l.min)
+                    if (k > l.max) continue
+                    val elegiveis = if (k > 1) psOp.filter { !it.opcao.naoMistura } else psOp
+                    if (elegiveis.size < k) continue
+                    val ps = elegiveis.map { it.opcao.principalEm(tid) ?: return null }.sorted()
+                    if (ps.any { it <= 0L || !Cents.isValid(it) }) return null
+                    // Com ps ordenado, a menor e a maior média inteira em k..l.max ocorrem em k (k menores e k maiores).
+                    val minBase = Cents.sum(ps.take(k)) / k
+                    val maxBase = Cents.sum(ps.takeLast(k)) / k
+                    if (minBase == maxBase) listOf(minBase) else listOf(minBase, maxBase)
+                }
+            }
+            for (b in bases) {
+                val vLo = soma(b, lo) ?: return null
+                val vHi = soma(b, hi) ?: return null
+                if (vLo <= 0L) continue
+                menor = minOf(menor, vLo)
+                maior = maxOf(maior, vHi)
+                achou = true
+            }
         }
-        val min = precos.takeIf { it.isNotEmpty() && it.all(Cents::isValid) }?.minOrNull() ?: return null
-        return if (precos.max() > min) "a partir de ${reais(min)}" else reais(min)
+        return if (!achou) null else if (maior > menor) "a partir de ${reais(menor)}" else reais(menor)
     }
 
     /** Um principal com uma categoria comum: o robô já lista os itens, sem perguntar a categoria. */
