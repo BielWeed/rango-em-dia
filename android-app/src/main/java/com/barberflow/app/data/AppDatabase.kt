@@ -227,6 +227,21 @@ interface AppDao {
     @Query("UPDATE outbox SET deduplicationKey=:key WHERE id=:id AND state='UNCERTAIN'") suspend fun rekeyClaimedOutbox(id: String, key: String): Int
     @Query("UPDATE outbox SET state='PENDING', nextAttemptAt=:next WHERE id=:id AND state='UNCERTAIN' AND attempts<3") suspend fun retryOutbox(id: String, next: Long): Int
     @Query("UPDATE outbox SET state=:state WHERE id=:id AND state='UNCERTAIN'") suspend fun finishOutbox(id: String, state: String)
+    /**
+     * Grava a entrega efetiva de uma linha já reivindicada (`attempts > 0`) com o texto exato que saiu ao
+     * WhatsApp, mesmo se outra transação alterou ou cancelou a linha logo após o envio — sem nunca ressuscitar
+     * um corpo já limpo (`body = ''`) pelo apagamento LGPD em linha `SENT`/`CANCELLED`.
+     */
+    @Query(
+        "UPDATE outbox SET state='SENT', " +
+            "body=CASE WHEN state IN ('SENT', 'CANCELLED') AND body='' THEN '' ELSE :body END, " +
+            "nextAttemptAt=:sentAt " +
+            "WHERE id=:id AND attempts>0 AND state IN ('UNCERTAIN', 'SENT', 'CANCELLED')",
+    )
+    suspend fun markOutboxDelivered(id: String, body: String, sentAt: Long): Int
+    /** Confirma a entrega de uma confirmação parceira embutida numa mensagem já enviada ao WhatsApp. */
+    @Query("UPDATE outbox SET state='SENT' WHERE id=:id AND attempts>0 AND state IN ('UNCERTAIN', 'SENT', 'CANCELLED')")
+    suspend fun markPartnerDelivered(id: String): Int
     /** Depois de enviada, a linha não tem próxima tentativa: a coluna guarda a hora em que a mensagem saiu. */
     @Query("UPDATE outbox SET nextAttemptAt=:at WHERE id=:id AND state='SENT'") suspend fun markOutboxSentAt(id: String, at: Long)
     @Query("UPDATE outbox SET state='FAILED', nextAttemptAt=$OUTBOX_ACKNOWLEDGED_UNCERTAIN WHERE state='UNCERTAIN'")

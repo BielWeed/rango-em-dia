@@ -16,6 +16,7 @@ import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.OutboxEntity
 import androidx.room.withTransaction
 import com.barberflow.app.contatos.apagarMarcasDoMarcador
+import com.barberflow.app.conversation.DELIVERY_BLOCKED_REASON
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.conversation.OutboxSend
 import kotlinx.coroutines.NonCancellable
@@ -548,9 +549,15 @@ class ConversationBindings(
         // recusa vem antes de [permitted], para não gastar cota.
         val outboxSend = currentCoroutineContext()[OutboxSend]
         val outboxRow = outboxSend?.let { db.dao().outboxMessage(it.outboxId) }
+        val partnerRows = outboxSend?.partnerIds?.associateWith { db.dao().outboxMessage(it) }.orEmpty()
         val stillClaimed = outboxSend == null ||
-            (listOf(outboxRow) + outboxSend.partnerIds.map { db.dao().outboxMessage(it) })
+            (listOf(outboxRow) + partnerRows.values)
                 .all { it != null && it.conversationId == expected.conversationId && it.state == "UNCERTAIN" }
+        val bodyCurrent = outboxSend == null ||
+            ((outboxSend.expectedMainBody == null || outboxRow?.body == outboxSend.expectedMainBody) &&
+                outboxSend.expectedPartnerBodies.all { (partnerId, expectedPartnerBody) ->
+                    partnerRows[partnerId]?.body == expectedPartnerBody
+                })
         val current = get(expected.conversationId)
         val session = db.dao().conversation(expected.conversationId)
         // Esperando a loja só deixa passar o aviso/lembrete que está sendo enviado AGORA: a linha que o despachante reivindicou
@@ -559,11 +566,27 @@ class ConversationBindings(
         val waiting = current != null && isWaitingForStore(current, session)
         val legacyHuman = isLegacyHumanStep(session)
         val noticeInFlight = waiting && stillClaimed && outboxRow != null && HumanWaiting.isNotice(outboxRow.deduplicationKey)
-        if (!stillClaimed || current == null || current.blocked || current.paused || current.clientId == null || current.clientId != expected.clientId ||
+        if (!stillClaimed || !bodyCurrent || current == null || current.blocked || current.paused || current.clientId == null || current.clientId != expected.clientId ||
             current.automationSince != expected.automationSince || (waiting && !noticeInFlight) || legacyHuman ||
             clientLinkedElsewhere(expected.conversationId, current.clientId) || !permitted()) {
-            SendResult.Unavailable("Vínculo ou autorização alterados")
-        } else effect()
+            SendResult.Unavailable(DELIVERY_BLOCKED_REASON)
+        } else {
+            val delivery = effect()
+            if (delivery == SendResult.Sent && outboxSend != null) {
+                val deliveredBody = outboxSend.deliveredBody ?: outboxRow?.body
+                if (deliveredBody != null) {
+                    db.dao().markOutboxDelivered(
+                        outboxSend.outboxId,
+                        deliveredBody,
+                        outboxRow?.let { maxOf(it.nextAttemptAt, it.createdAt) } ?: 0L,
+                    )
+                }
+                for (partnerId in outboxSend.partnerIds) {
+                    db.dao().markPartnerDelivered(partnerId)
+                }
+            }
+            delivery
+        }
     }
     suspend fun unlink(id: String): Boolean = unlinkInTransaction(id).also { if (it) onLeftWaiting(id) }
     private suspend fun unlinkInTransaction(id: String): Boolean = db.withTransaction {
