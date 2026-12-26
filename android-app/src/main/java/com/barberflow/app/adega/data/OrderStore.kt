@@ -349,6 +349,17 @@ class OrderStore(
         if (to == OrderStatus.CANCELLED) {
             if (originalClientId != null) {
                 ordersDao.cancelConfirmationsForOrder(originalClientId, orderId)
+                val pixKey = db.store().settings()?.pixKey?.trim().orEmpty()
+                if (pixKey.isNotEmpty()) {
+                    val hasOtherOpenPixOrder = ordersDao.openOrdersForClient(originalClientId)
+                        .asSequence()
+                        .filter { it.id != orderId }
+                        .map { it.toDomain() }
+                        .any { OpenOrderPolicy.counts(it, now) && it.temParteNoPix }
+                    if (!hasOtherOpenPixOrder) {
+                        ordersDao.cancelPendingPixRepliesForClient(originalClientId, pixKey)
+                    }
+                }
             }
             val qtyByVariant = LinkedHashMap<String, Int>()
             for (item in ordersDao.items(orderId)) {

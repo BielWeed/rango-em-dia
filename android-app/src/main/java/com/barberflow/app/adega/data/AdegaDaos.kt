@@ -230,6 +230,22 @@ interface OrderDao {
     )
     suspend fun cancelConfirmationsForOrder(clientId: String, orderId: String): Int
 
+    /**
+     * Cancela respostas `reply:` ainda na fila (`PENDING`) das conversas deste cliente cujo texto traz a chave Pix
+     * exata da casa (`instr`, sem coringas de `LIKE`). Nunca mexe em linha já enviada, incerta (`UNCERTAIN`),
+     * `confirm:`, `handoff:` nem `wait:`.
+     */
+    @Query(
+        "UPDATE outbox SET state='CANCELLED' " +
+            "WHERE state = 'PENDING' " +
+            "AND deduplicationKey LIKE 'reply:%' " +
+            "AND length(:pixKey) > 0 " +
+            "AND instr(body, :pixKey) > 0 " +
+            "AND (conversationId IN (SELECT conversationId FROM messaging_bindings WHERE clientId = :clientId) " +
+            "OR conversationId IN (SELECT conversationId FROM conversation_sessions WHERE clientId = :clientId))",
+    )
+    suspend fun cancelPendingPixRepliesForClient(clientId: String, pixKey: String): Int
+
     @Query("SELECT * FROM order_events WHERE orderId = :orderId ORDER BY occurredAt, id")
     suspend fun eventsForOrder(orderId: String): List<OrderEventEntity>
 
