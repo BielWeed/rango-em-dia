@@ -276,15 +276,18 @@ val Pedido.trocoDoPedido: Long? get() = trocoCents.takeIf { !divideAConta(this) 
 
 /** "A Maria paga no cartão": quem paga é outra pessoa, e o entregador precisa da maquininha. "A gente paga", "já está paga" e "sem cebola paga no cartão" não. */
 private val OUTRO_PAGA = Regex("(?<!\\bsem )\\b(?!(?:eu|nos|gente|quem|que|como|onde|quando|quanto|so|se|ja|nao|esta|ta|tava|e|eh|foi|fica|voces?|vcs?|conta|casa|loja|pedido|marmitas?|marmitex|quentinhas?|" +
-    "almoco|janta|jantar|lanche|pizzas?|arroz|batata|salada|bacon|vegan[oa]|vegetarian[oa]|taxa|frete|entrega|valor|total|hoje|amanha|agora|depois|sempre|aqui|la|ai|tambem|entao|tudo) )([a-z]+) (?:paga|pagam|vai pagar|vao pagar)\\b")
+    "almoco|janta|jantar|lanche|pizzas?|arroz|batata|salada|bacon|vegan[oa]|vegetarian[oa]|taxa|frete|entrega|valor|total|hoje|amanha|agora|depois|sempre|aqui|la|ai|tambem|entao|tudo) )([a-z]+) (?:tambem )?(?:paga|pagam|vai pagar|vao pagar)\\b")
 private fun outroPaga(trecho: String): Boolean = OUTRO_PAGA.findAll(nomeSimples(trecho)).any { !citaAlimento(it.groupValues[1]) }
 /** "10 em dinheiro e o resto na maquininha". Em "metade sem cebola, traz a maquininha" a metade é da comida. */
 private fun restoNaMaquininha(trecho: String): Boolean = trechosDoPagamento(trecho, null).any { t -> t.indices.any { i ->
     t[i] in OUTRA_PALAVRA_DE_PAGAR && (i - 1 downTo 0).firstOrNull { t[it] !in LIGA }.let { it != null && t[it] in PARTE_DA_CONTA && !ehDaComida(t, it) }
 } }
-/** O trecho com a marca não muda como se paga, a não ser que ele mesmo diga como divide, ou que outra pessoa paga. */
+private val PASSOU_MAL = Regex("\\b(?:pass(?:ei|ou|amos|aram)(?: (?:muito|bem))? mal|(?:fez|fizeram)(?: (?:muito|bem))? mal)\\b")
+/** Com alergia ou mal-estar na frase a casa já é chamada: dividir na dúvida não custa outra ligação, e não dividir pode cobrar errado. */
+private fun chamaPelaSaude(trecho: String): Boolean = falaDeSaude(trecho) || PASSOU_MAL.containsMatchIn(nomeSimples(trecho))
+/** O trecho com a marca não muda como se paga, a não ser que ele mesmo diga como divide, que outra pessoa paga ou que fale de saúde. */
 private fun semOQueACasaConfere(recado: String, escolhido: Pagamento?): String = if (!MARCA_DO_PAGAMENTO.containsMatchIn(recado)) recado else
-    recado.split("; ").mapNotNull { t -> MARCA_DO_PAGAMENTO.replace(t, "").takeIf { it == t || formasDitas(it, escolhido).formas.isNotEmpty() || (escolhido == Pagamento.PIX && parteNaPorta(it)) || restoNaMaquininha(it) || ("a casa confere" in t && outroPaga(it)) } }.joinToString("; ")
+    recado.split("; ").mapNotNull { t -> MARCA_DO_PAGAMENTO.replace(t, "").takeIf { it == t || formasDitas(it, escolhido).formas.isNotEmpty() || (escolhido == Pagamento.PIX && parteNaPorta(it)) || restoNaMaquininha(it) || ("a casa confere" in t && (chamaPelaSaude(it) || outroPaga(it))) } }.joinToString("; ")
 /** "20 no pix e o resto na entrega": uma parte ou um valor fica para a porta. */
 private fun parteNaPorta(trecho: String): Boolean = trechosDoPagamento(trecho, null).any { t -> t.indices.any { i -> comEleSePaga(t, i) { false } } }
 private fun trechosDoPagamento(recado: String, escolhido: Pagamento?): List<List<String>> =

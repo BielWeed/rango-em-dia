@@ -168,8 +168,8 @@ class PagamentoDivididoTest {
 
     @Test fun oTrechoQueACasaConfereNaoDivideAConta() {
         for (marca in listOf("(pagamento: a casa confere)", "(pagamento: era do outro pedido)")) for (forma in Pagamento.entries) {
-            for (dito in listOf("sem cebola traz a maquininha", "sou vegana, já transferi", "tenho alergia a ovo, pago no cartão")) for (depois in listOf("", ", amendoim", "; bem passado")) assertTrue("$dito $marca$depois | $forma", pagamentoDividido("$dito $marca$depois", forma).isEmpty())
-            for (dito in listOf("tenho alergia a ovo, a gente paga no cartão", "tenho alergia a ovo, a marmita já tá paga no cartão", "passei mal com o ovo, pago em dinheiro, me traz 50 de volta")) assertTrue("$dito $marca | $forma", pagamentoDividido("$dito $marca", forma).isEmpty())
+            for (dito in listOf("sem cebola traz a maquininha", "sou vegana, já transferi", "sem cebola, pago no cartão")) for (depois in listOf("", ", amendoim", "; bem passado")) assertTrue("$dito $marca$depois | $forma", pagamentoDividido("$dito $marca$depois", forma).isEmpty())
+            for (dito in listOf("sem cebola, a gente paga no cartão", "sem cebola, a marmita já tá paga no cartão")) assertTrue("$dito $marca | $forma", pagamentoDividido("$dito $marca", forma).isEmpty())
             // Quem diz como divide continua dividido, com e sem a marca. "Na entrega" só é outra forma para quem escolheu Pix.
             for (dito in listOf("metade no pix e metade em dinheiro", "a minha no pix e a da Maria em dinheiro", "uma no pix e a outra em dinheiro", "20 no pix e o resto na entrega", "metade agora e o resto na entrega", "cada um paga a sua"))
                 assertEquals("$dito $marca | $forma", pagamentoDividido("sem cebola, $dito", forma), pagamentoDividido("sem cebola, $dito $marca", forma))
@@ -184,6 +184,19 @@ class PagamentoDivididoTest {
         }
         assertTrue(pagamentoDividido("tenho alergia a ovo, a Maria paga no cartão (pagamento: a casa confere)", Pagamento.CARTAO).isEmpty())
         for (quem in listOf("Maria", "minha mãe", "meu marido", "a firma", "o porteiro")) assertTrue(quem, pagamentoDividido("sem cebola, $quem paga no cartão (pagamento: a casa confere)", Pagamento.DINHEIRO).isNotEmpty())
+        // Com alergia a casa já é chamada: a conta sai como sairia sem a marca. A lista de jeitos de dividir não tem fim, e errar aqui cobra errado.
+        for (antes in listOf("tenho alergia a ovo", "não posso com lactose", "passei mal com o ovo")) for (forma in Pagamento.entries) for (dito in listOf(
+            "10 em dinheiro e 17 na maquininha", "20 no picpay e 7 em dinheiro", "10 em dinheiro e 17 por transferência", "10 em dinheiro e o resto no alelo", "10 em dinheiro e 17 no vr", "o resto no vale refeição",
+            "uma na maquininha e a outra em dinheiro", "a minha em dinheiro e a da Maria na maquininha", "dinheiro e maquininha", "17 na maquininha", "traz a maquininha pro resto", "traz a maquininha que a Maria vai passar o dela",
+            "a Maria também paga no cartão", "a Maria só paga no cartão", "a Maria acerta no cartão", "minha mãe passa o cartão", "minha mãe é quem paga no cartão", "a dela é no cartão", "a da Maria é no pix", "o dono da casa paga no cartão",
+            "pago no cartão", "a gente paga no cartão", "já paguei", "pago em dinheiro, me traz 50 de volta",
+        )) {
+            val sem = pagamentoDividido("$antes, $dito", forma)
+            assertEquals("$antes, $dito | $forma", sem, pagamentoDividido("$antes, $dito (pagamento: a casa confere)", forma))
+            if (forma == Pagamento.DINHEIRO && dito == "10 em dinheiro e 17 na maquininha") assertTrue(antes, sem.isNotEmpty())
+        }
+        for (dito in listOf("10 em dinheiro e 17 na maquininha", "a Maria também paga no cartão", "pago no cartão")) assertTrue(dito, pagamentoDividido("tenho alergia a ovo, $dito (pagamento: era do outro pedido)", Pagamento.DINHEIRO).isEmpty())
+        assertTrue(pagamentoDividido("sem cebola, a Maria também paga no cartão (pagamento: a casa confere)", Pagamento.PIX).isNotEmpty())
         // Comida, hora e taxa não são gente: a conta é inteira, e o troco continua valendo.
         for (dito in listOf("sem cebola paga no cartão", "sem cebola vai pagar no cartão", "sem frango paga no cartão", "sem sal, frango paga no cartão", "sem cebola, quentinha paga no cartão", "sem cebola, hoje paga no cartão", "sem cebola, depois paga no cartão",
             "sem cebola, sempre paga no cartão", "sem cebola, aqui paga no cartão", "sem cebola, o almoço paga no cartão", "sem cebola, a taxa paga no cartão", "sou vegana paga no cartão", "metade sem cebola, traz a maquininha", "metade sem cebola traz a maquininha"))

@@ -1344,7 +1344,7 @@ val ALERGIA_DITA = Regex("\\b(h?al(er|e|r|re|el|err)[gj][iu][aoc]\\w*|intoleran\
 
 private fun semMarca(recado: String): String = recado.replace(ALERGIA_INCOMPLETA, "").trimEnd(' ', ';', ',')
 
-private fun falaDeSaude(trecho: String): Boolean = nomeSimples(semMarca(trecho)).let { ALERGIA_DITA.containsMatchIn(it) || falaDeRestricao(it) || reageSempre(it) }
+internal fun falaDeSaude(trecho: String): Boolean = nomeSimples(semMarca(trecho)).let { ALERGIA_DITA.containsMatchIn(it) || falaDeRestricao(it) || reageSempre(it) }
 
 /**
  * O pedido novo de quem cancelou: os recados saem, e a alergia fica para o próximo. O trecho que fala dela fica inteiro, com a continuação
