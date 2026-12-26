@@ -285,8 +285,8 @@ class AssuntoNaEsperaTest : OwnerNoticeHarness() {
         entregueEsperando(60)
         confere(1, "o rapaz deixou no vizinho e ele viajou", 4 * min)
         val texto = naBandeja("Lucas Teste escreveu sobre o pedido")?.bigText(); if (texto?.startsWith("Pedido #14. ") != true || "Lucas Teste reclamou do pedido" in titulos()) erros += "bandeja: ${titulos()} $texto"
-        confere(0, "a sacola rasgou no caminho", 4 * min)
-        confere(1, "a sacola rasgou no caminho", 28 * min)
+        confere(0, "o rapaz deixou no vizinho", 4 * min)
+        confere(1, "o rapaz deixou no vizinho", 28 * min)
         assertEquals(emptyList<String>(), erros)
     }
 
@@ -294,7 +294,7 @@ class AssuntoNaEsperaTest : OwnerNoticeHarness() {
     @Test fun `the call that opened the wait does not spend the ring of the first account`() {
         val erros = mutableListOf<String>()
         pedido(14, OrderStatus.DELIVERED, haMinutos = 100)
-        for (abre in listOf("falar com a casa", "quero falar com alguém", "a sacola rasgou no caminho")) {
+        for (abre in listOf("falar com a casa", "quero falar com alguém", "o rapaz deixou no vizinho")) {
             agora += 40 * min; runBlocking { db.orders().updateOrder(requireNotNull(db.orders().order("p14")).copy(deliveredAt = agora - 30 * min)) }
             if (diz(abre).toques() != 1 || !esperando()) erros += "não chamou: $abre"
             if (diz("o rapaz deixou no vizinho", depois = 4 * min).toques() != 1) erros += "calou o relato depois de: $abre"
@@ -305,7 +305,7 @@ class AssuntoNaEsperaTest : OwnerNoticeHarness() {
     }
 
     @Test fun `accounts that no rule knows ring, praise and a new order do not`() {
-        val relatos = listOf("minha língua tá esquisita", "a sacola rasgou no caminho", "o menino da entrega largou na chuva", "ninguém dormiu aqui em casa", "a comida tava boa mas o suco derramou", "adorei, só que o rapaz bateu no portão", "obrigada, minha sogra achou esquisito")
+        val relatos = listOf("minha língua tá esquisita", "o rapaz deixou no vizinho", "o menino da entrega largou na chuva", "ninguém dormiu aqui em casa", "a comida tava boa mas o gato subiu na mesa", "adorei, só que o rapaz bateu no portão", "obrigada, minha sogra achou esquisito")
         val naoTocam = listOf(
             "veio com carinho, obrigada", "veio bem quentinha", "a comida estava ótima", "chegou certinho, obrigada", "adorei a marmita", "meu filho comeu a marmita toda", "vocês são demais", "parabéns pelo tempero",
             "quero outra marmita", "que horas vocês abrem amanhã?", "aceita cartão", "obrigada", "👍", "ok, obrigada",
@@ -349,7 +349,7 @@ class AssuntoNaEsperaTest : OwnerNoticeHarness() {
     }
 
     @Test fun `with the order still at the house an account no rule knows does not ring`() {
-        chamaPeloTalher(); assertEquals(emptyList<AssuntoGrave>(), assuntos("a sacola rasgou no caminho"))
+        chamaPeloTalher(); assertEquals(emptyList<AssuntoGrave>(), assuntos("o rapaz deixou no vizinho"))
     }
 
     private fun assuntos(fala: String) = runBlocking { ProductionOrderEngine.assuntosGraves(db, "client", fala, MediaKind.TEXT, agora, esperando = true) }

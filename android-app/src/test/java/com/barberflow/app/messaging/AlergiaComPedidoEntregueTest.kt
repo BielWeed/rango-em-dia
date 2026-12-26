@@ -220,7 +220,7 @@ class AlergiaComPedidoEntregueTest : OwnerNoticeHarness() {
             diz(conversa, "tenho alergia a leite", depois = min); assertEquals("$parte", listOf(listOf(AssuntoGrave.ALERGIA)), assuntos())
             diz(conversa, "ovo também", depois = 20_000L); assertEquals("$parte", listOf(listOf(AssuntoGrave.ALERGIA)), assuntos())
             // O relato que chega logo depois da alergia continua sendo relato.
-            diz(conversa, "a sacola rasgou no caminho", depois = 3 * min); assertEquals("$parte", listOf(listOf(AssuntoGrave.RECADO)), assuntos())
+            diz(conversa, "o rapaz deixou no vizinho", depois = 3 * min); assertEquals("$parte", listOf(listOf(AssuntoGrave.RECADO)), assuntos())
             assertTrue("$parte", "tenho alergia a leite, ovo também" in confirma(conversa))
         }
     }

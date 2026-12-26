@@ -1701,6 +1701,42 @@ private fun chegouComDefeito(trecho: String, defeito: Regex, pede: Boolean, quer
     RECEBEU.containsMatchIn(trecho) || ESTAVA_COM_DEFEITO.containsMatchIn(trecho) || (comida && (ESTAVA.containsMatchIn(trecho) || !pede || querOutra))
 }
 
+/*
+ * Queixa da entrega dita sem "veio" nem "estava": "a sacola rasgou no caminho", "tá sem o talher", "tudo gelado". O que só conta um estado ("tá sem",
+ * "tudo misturado", "só tem arroz") também se diz pedindo ou perguntando, e aí não vale.
+ */
+private const val TALHERES = "talher(?:es)?|garfos?|facas?|colher(?:es)?|canudos?|guardanapos?"
+private const val QUE_VEM = "$COMIDA|$BEBIDAS|pedidos?|marmitex|molhos?|caldos?|sopas?|sobremesas?|feijoada|embalage(?:m|ns)|sacolas?|sacos?|tampas?|potes?|potinhos?|caixas?|caixinhas?|copos?|garrafas?|lacres?"
+private const val DE_QUE = "(?: d[aeo]s? \\w+)?"
+private const val FICOU = "(?:ta|tao|tava|tavam|esta|estao|estava|estavam|chegou|chegaram|veio|vieram|ficou|ficaram) (?:(?:muito|bem|meio|tod[oa]s?|tudo|super|um pouco) )*"
+private const val ESTRAGO = "rasgad|furad|quebrad|solt|virad|revirad|misturad|grudad|empapad|congelad|desmontad|desmanchad|melad|molhad|encharcad|entornad|estourad|derramad"
+private val ESTRAGOU_NA_ENTREGA = Regex(
+    "\\b(?:$QUE_VEM)$DE_QUE (?:\\w+ )?(?:(?:rasg|fur|vaz|entorn|derram|grud|solt|desmont|desmanch|amass|estour)(?:ou|aram)|escorr(?:eu|eram)|derret(?:eu|eram))\\b" +
+        // "O suco virou o preferido da casa", "quebrou a dieta", "abriu meu apetite" são outra coisa.
+        "|\\b(?:$QUE_VEM)$DE_QUE (?:\\w+ )?(?:vir(?:ou|aram)|quebr(?:ou|aram)|abri(?:u|ram))\\b(?! (?:os?|as?|uma?|meu|minha|nosso|nossa)\\b)" +
+        "|\\b(?:$QUE_VEM)$DE_QUE $FICOU(?:$ESTRAGO|sec)[oa]s?\\b" +
+        "|\\b(?!saladas?\\b)(?:$COMIDA|caldos?|sopas?|feijoada)$DE_QUE ${FICOU}gelad[oa]s?\\b|\\b(?!cha\\b)(?:$BEBIDAS)$DE_QUE ${FICOU}quentes?\\b" +
+        "|\\b(?:embalage(?:m|ns)|sacolas?|tampas?|potes?|potinhos?|copos?|garrafas?|caixas?|marmit(?:as?|ex)|quentinhas?)$DE_QUE (?:tava|tavam|estava|estavam|chegou|chegaram) (?:tod[oa]s? |meio )?abert[oa]s?\\b" +
+        "|\\b(?:nao|nem) (?:me )?(?:mand(?:ou|aram)|coloc(?:ou|aram)|puseram|bot(?:ou|aram)|troux(?:e|eram)|envi(?:ou|aram))(?: \\w+){0,4}? (?:$TALHERES|$QUE_VEM)\\b" +
+        "|\\b(?:mandaram|trouxeram|colocaram|chegou) (?!certin|rapid|direit|tudo)(?:\\w+ ){1,4}?(?:e|mas|so que|sendo que) (?:eu )?(?:tinha )?(?:pedi|pedido|pedimos)\\b(?! (?:outr|mais|de novo|hoje|ontem|pra|para))" +
+        "|\\b(?:pedi|pedimos) (?!ontem|hoje|outr)(?:\\w+ ){1,4}?(?:e|mas) (?:me )?(?:mandaram|trouxeram|colocaram) (?!certin|rapid|direit|tudo|bem)" +
+        "|\\b(?:amass|rasg|fur|derram|entorn)(?:ou|aram) (?:(?:tod[oa]|os?|as?|meus?|minhas?) )*(?:$QUE_VEM)\\b|\\besquec(?:eu|eram) (?:de (?:mandar|colocar|por) )?(?:(?:d?[oa]s?|meus?|minhas?) )*(?:$TALHERES|$QUE_VEM)\\b" +
+        "|\\bpedi sem (\\w+)\\b.{0,25}\\b(?:veio|vieram|mandaram|colocaram) (?:com )?\\1\\b|\\b(?:$BEBIDAS) (?:chegou|veio|ta|tava|esta|estava) (?:\\w+ )?sem gas\\b" +
+        "|(?<!me )\\bderrub(?:ou|aram)(?: \\w+){0,2} (?:$QUE_VEM|tudo)\\b|\\bdeix(?:ou|aram) cair\\b" +
+        "|\\bsem (?:sal|tempero|gosto|sabor) nenhum\\b|\\b(?:$COMIDA) (?:\\w+ )?sem graca\\b|\\b(?:$COMIDA) (?:\\w+ )?(?:sec|salgad)[oa]s? demais\\b|\\bpouc[oa]s? (?:$COMIDA) .{0,20}\\b(?:dessa vez|hein|veio|mandaram)\\b" +
+        "|\\bnunca mais (?:eu )?(?:vou )?(?:compro|comprar|peco|pedir|piso|volto|voltar)\\b(?!.{0,40}\\boutr[oa]s? )" +
+        "|\\bnojeira\\b|\\b(?:um|que) nojo\\b|\\b(?:porcaria|descaso|palhacada|falta de respeito|decepcao)\\b|\\bdecepcion\\w+|\\b(?:um|que) absurdo\\b(?! de)|\\b(?:foi|e) uma vergonha\\b",
+)
+private val ESTADO_DA_ENTREGA = Regex(
+    "\\b(?:ta|tao|tava|esta|estava) (?:tudo )?sem (?:(?:os?|as?|meu|minha|nenhuma?) )?(?:$TALHERES|$QUE_VEM|sal|tempero|gosto|sabor|graca)\\b" +
+        "|\\b(?:ta|tava|esta|estava|veio|chegou|ficou) tudo (?:$ESTRAGO|gelad)[oa]s?\\b|^\\W*(?:moc[oa]\\W+)?tudo (?:$ESTRAGO|gelad|fri)[oa]s?\\W*$" +
+        "|\\b(?:so|somente|apenas) (?:tem|tinha) (?:\\w+ )?(?:arroz|feijao|macarrao|salada|farofa|batata|pure|osso|gordura)\\b",
+)
+private val PEDE_OU_PERGUNTA_ASSIM = Regex("\\b(?:pode|podem|poderia|se|pra|para|quero|queria|prefiro|gosto|manda|mande|mandem|voces?|vcs?|hoje|em casa|minha casa)\\b")
+/** "Que absurdo" sozinho não diz do que fala: no atraso quem responde é [UMA_PALAVRA_DE_COBRANCA]. */
+private fun queixaDaEntrega(frase: String): Boolean = (ESTRAGOU_NA_ENTREGA.containsMatchIn(frase) && !UMA_PALAVRA_DE_COBRANCA.matches(frase)) ||
+    ('?' !in frase && frase.split(TRECHO).any { ESTADO_DA_ENTREGA.containsMatchIn(it) && !PEDE_OU_PERGUNTA_ASSIM.containsMatchIn(it) })
+
 /** Bicho, cabelo ou comida estragada. Quem passou mal é com [adoeceu]. É com a casa em qualquer momento, com pedido no robô ou não. */
 internal fun comidaFezMal(normalizado: String, cardapio: CardapioDaCasa? = null): Boolean {
     val semNomes = NAO_E_BICHO.replace(semPratos(normalizado, cardapio, DEFEITO_GRAVE), " ")
@@ -1716,7 +1752,7 @@ internal fun adoeceu(normalizado: String, cardapio: CardapioDaCasa? = null): Boo
 /** Para quem já tem pedido: o começo de uma queixa do que chegou ("veio…", "achei…", "passei mal"), ou a comida que não prestou ("marmita azeda"). */
 internal fun queixaDoQueChegou(normalizado: String, cardapio: CardapioDaCasa? = null): Boolean {
     if (contaCerta(normalizado) != null) return false
-    if (QUEIXA.containsMatchIn(NAO_E_QUEIXA.replace(normalizado, " ")) || comidaFezMal(normalizado, cardapio) || adoeceu(normalizado, cardapio)) return true
+    if (QUEIXA.containsMatchIn(NAO_E_QUEIXA.replace(normalizado, " ")) || comidaFezMal(normalizado, cardapio) || adoeceu(normalizado, cardapio) || queixaDaEntrega(comoComida(normalizado, cardapio))) return true
     val doPrato = NAO_E_RUIM.replace(comoComida(NAO_E_BICHO.replace(semPratos(normalizado, cardapio, DEFEITO), " "), cardapio), " ")
     if (CHEGA_ASSIM.containsMatchIn(doPrato) && TODA_VEZ.containsMatchIn(doPrato)) return true
     val frase = CHEGA_ASSIM_PERGUNTANDO.replace(doPrato, " ")

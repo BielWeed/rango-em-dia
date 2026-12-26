@@ -3513,7 +3513,7 @@ class RestauranteWhatsAppTest {
         reachCart(); repeat(4) { if (pedido().parte != Parte.RESUMO) say("1") }; assertEquals(Parte.RESUMO, pedido().parte); say("1")
         assertEquals(2, allOrders().size); val outro = allOrders().maxBy { it.order.orderNumber }.order
         assertTrue(OrderStore(db).moveStatus(outro.id, OrderStatus.CANCELLED, now) is StatusChangeResult.Moved); now += 60_000L
-        confere("cancelado há 1 min", true, "por que cancelaram meu pedido"); now += 3 * 3_600_000L; confere("cancelado há 3 h", false, "a sacola rasgou no caminho")
+        confere("cancelado há 1 min", true, "por que cancelaram meu pedido"); now += 3 * 3_600_000L; confere("cancelado há 3 h", false, "o rapaz deixou no vizinho")
         assertEquals(emptyList<String>(), erros)
     }
 

@@ -73,4 +73,38 @@ class AssuntosGravesTest {
             "veio certinho, obrigada", "a comida estava ótima", "quero uma marmita", "", "1",
         )) assertEquals(fala, emptyList<AssuntoGrave>(), de(fala))
     }
+
+    /** Queixa de entrega como o cliente escreve. O que cair fora vira relato, e um relato de antes calaria o toque. */
+    @Test fun queixaDeEntregaDitaDeQualquerJeito() {
+        val queixas = listOf(
+            "a sacola rasgou no caminho", "ta sem o talher", "faltou o canudo", "veio amassado", "tudo gelado", "moça a marmita chegou toda virada", "o molho vazou na sacola inteira",
+            "não mandaram o garfo", "cadê o refri que eu pedi??", "a tampa abriu e derramou tudo", "o feijão entornou dentro da sacola", "meu arroz ta empapado", "a carne ta dura demais",
+            "ta faltando a sobremesa", "esqueceram meu suco", "esse não é o meu pedido", "mandaram frango e eu pedi carne", "o pedido veio trocado com o de outra pessoa", "a batata chegou murcha",
+            "tá tudo misturado, uma nojeira", "a salada ta passada", "comida sem sal nenhum", "pouca comida dessa vez hein", "a marmita veio pela metade", "o refri chegou quente",
+            "o potinho do molho quebrou", "a embalagem chegou aberta e vazando", "não veio guardanapo", "só tem arroz aqui", "cadê a carne da minha marmita", "a pizza ta grudada na tampa",
+            "o motoboy derrubou a comida", "o entregador foi super grosso comigo", "demorou 2 horas e chegou frio", "q comida horrível", "nunca mais peço aí", "a sopa derramou no saco todo",
+            "a caixa ta toda amassada", "o lanche veio desmontado", "ovo ta cru por dentro", "o saco furou e pingou no carro", "veio sem garfo e faca", "nao colocaram a colher",
+            "o caldo escorreu tudo", "a coca tava quente", "faltou metade do meu pedido", "ta tudo revirado aqui dentro", "o arroz grudou todo", "mandaram a marmita errada", "frango seco demais",
+            "o copo do suco virou", "nem mandaram o troco nem o guardanapo", "a tampa tava solta", "cheguei em casa e a comida ta congelada", "que marmita sem graça",
+        )
+        val inocentes = listOf(
+            "chegou aqui, obrigada", "pode deixar a sacola no portão", "não precisa mandar talher", "da próxima vez manda sem canudo", "a comida tava uma delícia", "vocês entregam amanhã também?",
+            "o entregador foi muito educado", "quero o refri bem gelado", "recebi certinho", "meu marido amou a carne", "manda um abraço pro cozinheiro", "já guardei um pouco pra janta",
+            "tem marmita fria pra levar?", "a caixinha de vocês é linda", "adorei a embalagem nova", "amanhã peço de novo", "a sacola é reciclável né", "o molho é apimentado?",
+            "deixei a gorjeta com o motoboy", "comi tudo rapidinho", "vou esquentar mais tarde", "a sobremesa é por conta da casa?", "minha filha adorou o suco", "faz marmita sem sal?",
+            "tava com muita fome", "o porteiro já me entregou", "que horas abre amanhã", "vocês tem talher de madeira?", "a carne tava macia demais", "o feijão de vocês é igual da minha vó",
+            "abri agora e tá cheirando muito bem", "veio até um docinho, amei", "dividi com minha irmã", "sobrou até pro cachorro", "pode misturar o arroz com o feijão", "gosto da salada separada",
+            "aqui tá um gelo hoje", "a chuva tá forte aí?", "valeu pessoal, bom trabalho", "o preço continua o mesmo?", "pode vir sem garfo e faca", "guardei a sacola pra reciclar",
+            "a coca pode ser quente mesmo", "o suco virou o preferido aqui de casa", "tampa bem a marmita por favor", "manda o caldo separado", "hoje to sem tempo de cozinhar",
+            "ta sem movimento hoje ai?", "minha geladeira quebrou por isso to pedindo", "a colher de pau de voces é bonita", "frango seco ou com molho?", "aqui ta tudo certo", "o tempo virou aqui",
+            "quebrei a dieta com gosto", "meu carro furou o pneu", "pode mandar sem talher, por favor", "não precisa de canudo", "a feijoada é só no sábado?", "vocês mandam talher?",
+            "o suco pode vir bem gelado", "quero uma coca gelada", "tem marmita com pouco arroz?", "quebrou meu interfone, me liga quando chegar", "a tampa do meu portão tá quebrada, cuidado",
+            "abriu vaga aí de entregador?", "minha rua tá molhada, cuidado", "o frango vem com molho?", "a marmita vem com salada?", "não coloca molho", "manda o molho separado",
+            "o saco de lixo tá na frente do portão", "virei cliente, a comida de vocês é top", "o bife pode ser bem passado", "hoje só tem marmita grande?",
+            "chegou tudo certinho e quentinho, obrigada",
+        )
+        val perdidas = queixas.filter { QUEIXA !in de(it) }; val aToa = inocentes.filter { QUEIXA in de(it) }
+        // Estes dois já eram queixa antes: tocar por um elogio custa menos que calar uma reclamação.
+        assertEquals("perdidas: $perdidas, à toa: $aToa", listOf(emptyList<String>(), listOf("o entregador foi muito educado", "veio até um docinho, amei")), listOf(perdidas, aToa))
+    }
 }
