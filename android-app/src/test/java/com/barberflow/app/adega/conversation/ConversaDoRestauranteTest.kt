@@ -1128,6 +1128,12 @@ class ConversaDoRestauranteTest {
             val p = ondeGuarda().getValue("troco")().diz(fala); assertEquals("$fala | ${p.fala}", Parte.TROCO, p.s.pedido.parte); assertTrue("$fala | ${p.s.pedido.observacao}", p.s.pedido.observacao == fala.split(" e ", ",").first())
         }
     }
+    @Test fun chaveQueFalhouChamaACasa() {
+        for ((passo, abre) in noFechamento()) for (fala in listOf("já mandei, manda a chave de novo", "manda a chave de novo que deu erro", "mandei pra chave errada", "a chave tá dando erro", "paguei e a chave sumiu, manda outra", "essa chave não vai")) tenta {
+            val p = abre().diz(fala); chamouACasa("$passo | $fala", p); assertEquals("$passo | $fala", "", p.s.pedido.observacao)
+        }
+        for ((passo, abre) in noFechamento()) for (fala in listOf("manda a chave de novo", "qual a chave?", "a chave do portão não abre direito, toca o interfone")) tenta { val p = abre().diz(fala); assertTrue("$passo | $fala | ${p.fala}", p.s.step == OrderStep.PEDIDO) }
+    }
     @Test fun oRecadoGuardadoChegaACozinhaESoSaiQuandoDeve() {
         val fala = "minha avó só come coisa mole"
         val p = Papo("13:50").diz("oi", fala, "1", "1", "2", "1", "1", "pronto", "1", "1", "1", "Rua das Flores, 120", "1", "1")

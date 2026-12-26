@@ -109,6 +109,7 @@ import com.barberflow.app.cardapio.textoRecebido
 import com.barberflow.app.cardapio.PALAVRAS_DE_LIGACAO
 import com.barberflow.app.cardapio.citaComida
 import com.barberflow.app.cardapio.barrigaDeQuemGostou
+import com.barberflow.app.cardapio.chaveQueFalhou
 import com.barberflow.app.cardapio.citaOCorpo
 import com.barberflow.app.cardapio.esperaPronto
 import com.barberflow.app.cardapio.comoMarmita
@@ -914,6 +915,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // a casa fechou), a casa é chamada: "o pedido é para hoje" não responde a quem reclama.
         val queixa = s.pedido.parte == Parte.OBSERVACAO && queixaDeOutroPedido(normalizeCommand(escrito))
         if (queixa && (falaDeOutroDia(escrito) || ctx.screenUndelivered || loja.acabou(s.pedido))) return pessoaSemAnotar(s, escrito).comOPixDoOutro(escrito, ctx)
+        // "Já mandei, manda a chave de novo", "a chave deu erro": o dinheiro saiu, ou não conseguiu sair, e só a casa resolve.
+        if (chaveQueFalhou(escrito)) {
+            val r = if (pedeCuidado(normalizeCommand(escrito))) passouMalNaObservacao(s, escrito, loja, TextosDaCasa.PESSOA) else if (naObservacao(s)) pessoaSemAnotar(s, escrito) else pessoa(s, TextosDaCasa.PESSOA)
+            return r.comOPixDoOutro(escrito, ctx)
+        }
         // "Sem cebola e já paguei": a restrição vai ao papel, e quem confere o dinheiro é a casa.
         if (s.pedido.parte != Parte.OBSERVACAO && normalizeCommand(escrito).let { avisaQuePagou(it) && pedeCuidado(it) } && !(escreveOLugar(s) && escrito.any { it.isDigit() }))
             return passouMalNaObservacao(s, escrito, loja, TextosDaCasa.PESSOA).comOPixDoOutro(escrito, ctx)
