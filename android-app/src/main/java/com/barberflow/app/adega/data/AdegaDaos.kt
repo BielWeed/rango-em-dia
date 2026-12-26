@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import androidx.room.Upsert
+import com.barberflow.app.conversation.ConversationMenuEntity
 import com.barberflow.app.data.ClientEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -130,6 +131,15 @@ interface StoreDao {
 
     @Upsert
     suspend fun upsertNeighborhood(value: NeighborhoodEntity)
+
+    @Query("UPDATE outbox SET body = replace(body, :oldKey, :newKey) WHERE state = 'PENDING' AND (deduplicationKey LIKE 'reply:%' OR deduplicationKey LIKE 'confirm:%') AND length(:oldKey) > 0 AND instr(body, :oldKey) > 0")
+    suspend fun replacePendingPixKey(oldKey: String, newKey: String): Int
+
+    @Query("UPDATE outbox SET state = 'CANCELLED' WHERE state = 'PENDING' AND deduplicationKey LIKE 'reply:%' AND length(:oldKey) > 0 AND instr(body, :oldKey) > 0")
+    suspend fun cancelPendingPixReplies(oldKey: String): Int
+
+    @Query("SELECT * FROM conversation_menus WHERE kind = 'ORDER_STATE' AND conversationId IN (SELECT conversationId FROM outbox WHERE state = 'PENDING' AND deduplicationKey LIKE 'reply:%' AND length(:pixKey) > 0 AND instr(body, :pixKey) > 0)")
+    suspend fun pendingPixReplyMenus(pixKey: String): List<ConversationMenuEntity>
 }
 
 @Dao
@@ -229,6 +239,22 @@ interface OrderDao {
             "OR conversationId IN (SELECT conversationId FROM conversation_sessions WHERE clientId = :clientId))",
     )
     suspend fun cancelConfirmationsForOrder(clientId: String, orderId: String): Int
+
+    /**
+     * Cancela respostas `reply:` ainda na fila (`PENDING`) das conversas deste cliente cujo texto traz a chave Pix
+     * exata da casa (`instr`, sem coringas de `LIKE`). Nunca mexe em linha já enviada, incerta (`UNCERTAIN`),
+     * `confirm:`, `handoff:` nem `wait:`.
+     */
+    @Query(
+        "UPDATE outbox SET state='CANCELLED' " +
+            "WHERE state = 'PENDING' " +
+            "AND deduplicationKey LIKE 'reply:%' " +
+            "AND length(:pixKey) > 0 " +
+            "AND instr(body, :pixKey) > 0 " +
+            "AND (conversationId IN (SELECT conversationId FROM messaging_bindings WHERE clientId = :clientId) " +
+            "OR conversationId IN (SELECT conversationId FROM conversation_sessions WHERE clientId = :clientId))",
+    )
+    suspend fun cancelPendingPixRepliesForClient(clientId: String, pixKey: String): Int
 
     @Query("SELECT * FROM order_events WHERE orderId = :orderId ORDER BY occurredAt, id")
     suspend fun eventsForOrder(orderId: String): List<OrderEventEntity>

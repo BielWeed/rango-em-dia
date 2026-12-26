@@ -189,7 +189,11 @@ interface AppDao {
     @Query("SELECT * FROM outbox WHERE conversationId=:id AND state='PENDING' ORDER BY rowid LIMIT 100") suspend fun pendingOutboxForConversation(id: String): List<OutboxEntity>
     @Query("SELECT * FROM outbox WHERE conversationId=:id AND state='PENDING' AND deduplicationKey LIKE 'confirm:%' ORDER BY rowid") suspend fun pendingConfirmations(id: String): List<OutboxEntity>
     @Query("SELECT DISTINCT conversationId FROM outbox WHERE state='PENDING' AND deduplicationKey LIKE 'confirm:%'") suspend fun conversationsWithPendingConfirmations(): List<String>
+    /** Linhas que [cancelSupersededOutbox] vai cancelar neste turno (mesmas condições, antes de cancelar). */
+    @Query("SELECT * FROM outbox WHERE conversationId=:id AND state='PENDING' AND deduplicationKey NOT LIKE 'confirm:%' ORDER BY rowid") suspend fun supersededOutboxForConversation(id: String): List<OutboxEntity>
     @Query("UPDATE outbox SET state='CANCELLED' WHERE conversationId=:id AND state='PENDING' AND deduplicationKey NOT LIKE 'confirm:%'") suspend fun cancelSupersededOutbox(id: String)
+    /** Devolve à fila as linhas canceladas por este turno quando o turno calou de verdade, preservando tentativas e próxima hora. */
+    @Query("UPDATE outbox SET state='PENDING' WHERE conversationId=:conversationId AND state='CANCELLED' AND id IN (:ids)") suspend fun restoreCancelledOutbox(conversationId: String, ids: List<String>): Int
     @Query("UPDATE outbox SET state='CANCELLED' WHERE id=:id AND state='PENDING'") suspend fun cancelOutboxById(id: String): Int
     /** O texto que de fato foi entregue ao WhatsApp numa linha reivindicada (o aviso que leva a confirmação do pedido junto). */
     @Query("UPDATE outbox SET body=:body WHERE id=:id AND state='UNCERTAIN'") suspend fun setClaimedOutboxBody(id: String, body: String): Int
