@@ -63,7 +63,7 @@ class MensagemApagadaRestauranteTest : RestauranteWhatsAppHarness() {
         assertEquals(1, allOrders().size)
         assertEquals(PaymentMethod.PIX, allOrders().single().order.paymentMethod)
 
-        // Volta ao menu principal com o pedido #1 no Pix ainda aberto (em COMPLETE o texto seguinte não é engolido; ver teste abaixo).
+        // Volta ao menu principal com o pedido #1 no Pix ainda aberto (em COMPLETE a chave também sai; ver teste abaixo).
         assertEquals(SendResult.Sent, say("oi"))
         assertEquals(OrderStep.MAIN_MENU, stepAtual())
         fake.sent.clear()
@@ -119,12 +119,12 @@ class MensagemApagadaRestauranteTest : RestauranteWhatsAppHarness() {
     }
 
     /**
-     * Caso 1 logo após confirmar (ainda em `OrderStep.COMPLETE`): `isEffectiveInputForStep` devolve `true`
-     * para `COMPLETE` (`OrderConversationCoordinator.kt:730-731`), então nenhum balão de texto seguinte é
-     * engolido — o segundo balão passa por `cancelSupersededOutbox`, cancela a chave pendente e cala.
+     * Caso 1 logo após confirmar (ainda em `OrderStep.COMPLETE`): "obrigado" passa por `cancelSupersededOutbox`,
+     * mas o turno cala de verdade e devolve a chave pendente à fila. Quando o segundo balão é apagado,
+     * a chave sai uma única vez pelo ramo de sobrevivente (`survivorRetry`).
      */
     @Test
-    fun `chave logo apos confirmar o pedido em complete e cancelada pelo segundo balao de texto`() = runBlocking<Unit> {
+    fun `chave logo apos confirmar o pedido em complete sai mesmo com segundo balao de silencio apagado`() = runBlocking<Unit> {
         seedCasaDaPraca()
         reachSummary()
         assertEquals(SendResult.Sent, say("1"))
@@ -142,21 +142,27 @@ class MensagemApagadaRestauranteTest : RestauranteWhatsAppHarness() {
         assertTrue(outbox1.deduplicationKey.startsWith("reply:"))
         assertEquals(OrderStep.COMPLETE, stepAtual())
 
-        // Em COMPLETE, "obrigado" não é engolido: cancela `reply:comp-e1` e cala sem criar linha nova.
+        // Em COMPLETE, "obrigado" cala de verdade: não cancela a chave pendente e não cria linha nova.
         now += 2_000L
         valid = true
         val e2 = event("obrigado", id = "comp-e2", time = now)
         processor(pacing = defer, snapshotCurrent = { valid }).process(batch(e1, e2))
-        assertEquals("CANCELLED", outbox("reply:comp-e1")?.state)
+        assertEquals("PENDING", outbox("reply:comp-e1")?.state)
         assertNull(outbox("reply:comp-e2"))
         assertEquals(e2.timestamp, binding().lastProcessedAt)
         assertTrue(sentBodies().isEmpty())
 
         now += 1_000L
         val e2Deleted = deletedEvent("comp-e2-del", e2.timestamp)
+        assertEquals(SendResult.Sent, processor().process(batch(e1, e2Deleted)))
+        assertEquals("SENT", outbox("reply:comp-e1")?.state)
+        assertEquals(listOf("pix@bistrodapraca.exemplo"), sentBodies())
+        assertEquals(1, allOrders().size)
+
+        // O mesmo lote de novo: a chave não sai duas vezes.
+        now += 1_000L
         assertNull(processor().process(batch(e1, e2Deleted)))
-        assertEquals("CANCELLED", outbox("reply:comp-e1")?.state)
-        assertTrue(sentBodies().isEmpty())
+        assertEquals(listOf("pix@bistrodapraca.exemplo"), sentBodies())
     }
 
     /**
