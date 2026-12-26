@@ -57,6 +57,9 @@ sealed interface OwnerNotice {
         val escrito: Boolean = false,
     ) : OwnerNotice
 
+    /** O robô não reconheceu a mensagem, e ela não tem marca de recado: a casa lê quando puder. Nunca toca. */
+    data class DeixouMensagem(val conversationId: String, val at: Long) : OwnerNotice
+
     /**
      * O robô errou nesta conversa e a entregou à casa ([ErroNaConversa]). [deNovo]: segunda vez em 24 horas.
      * [lembrete]: o cliente voltou a escrever na mesma espera.
@@ -112,6 +115,7 @@ internal object OwnerNoticeDelivery {
                     MessagingSettings(context).esquecerNomes(notice.nomes)
                 }
                 is OwnerNotice.PrecisaOlhar -> deliverOlhar(context, db, notice)
+                is OwnerNotice.DeixouMensagem -> deliverMensagem(context, db, notice)
                 is OwnerNotice.RoboParou -> deliverRoboParou(context, db, notice)
                 is OwnerNotice.Contagem -> RobotDiary(context).recordContagem(notice.soma)
                 is OwnerNotice.OrderCreated -> deliverOrder(context, db, notice.orderId, OrderNoticeKind.CREATED)
@@ -143,6 +147,7 @@ internal object OwnerNoticeDelivery {
         val pedido = client?.let { OpenOrderPolicy.latestCounting(store.openOrdersForClient(it.id), at)?.orderNumber }
         val pixCancelados = client?.let { store.pixCancelados(it.id, at - CANCELADO_AINDA_EH_ASSUNTO_MS) }.orEmpty().map { it.orderNumber }
         val posted = StoreRequestAlerts(context).raise(conversationId, safeConversationName(binding, client), silent = !rings, pedido = pedido, pixCancelados = pixCancelados)
+        if (posted) StoreRequestAlerts(context).tirarMensagem(conversationId)
         if (posted && rings) {
             if (generico) throttle.record(conversationId, at)
             // "Quero cancelar" que chamou a casa já é o toque de cancelar.
@@ -164,6 +169,17 @@ internal object OwnerNoticeDelivery {
         val toca = notice.assuntos.firstOrNull { throttle.podeTocar(notice.conversationId, it, notice.at, mudo) }
         val saiu = AvisoDeOlhar(context).avisarAssunto(notice.conversationId, nome, toca ?: notice.assuntos.first(), silencioso = toca == null, pedido = notice.pedido, eDinheiro = AssuntoGrave.DINHEIRO in notice.assuntos)
         if (saiu && toca != null) throttle.tocou(notice.conversationId, toca, notice.at, mudo)
+    }
+
+    private suspend fun deliverMensagem(context: Context, db: AppDatabase, notice: OwnerNotice.DeixouMensagem) {
+        val binding = db.dao().messagingBinding(notice.conversationId) ?: return
+        // O balão seguinte já chamou a casa, ou ela assumiu a conversa: o robô não continua atendendo.
+        if (binding.blocked || binding.paused || isWaitingForStore(binding, db.dao().conversation(notice.conversationId))) return
+        val nome = safeConversationName(binding, binding.clientId?.let { db.dao().client(it) })
+        val abertos = binding.clientId?.let { OpenOrderPolicy.countingOpenOrders(OrderStore(db).openOrdersForClient(it), notice.at) }.orEmpty()
+        // Com dois abertos o robô não sabe de qual ele fala, e não diz.
+        val pedido = if (abertos.isEmpty()) binding.clientId?.let { db.orders().newestOrderForClient(it) }?.orderNumber else abertos.singleOrNull()?.orderNumber
+        AvisoDeOlhar(context).avisarMensagem(notice.conversationId, nome, pedido)
     }
 
     private suspend fun deliverOlhar(context: Context, db: AppDatabase, notice: OwnerNotice.PrecisaOlhar) {
@@ -188,7 +204,9 @@ internal object OwnerNoticeDelivery {
         val pedido = if (!pix) notice.pedido
             else noPix.singleOrNull()?.orderNumber?.takeIf { binding.clientId?.let { id -> store.lastCancelledPixOrder(id, notice.at - CANCELADO_AINDA_EH_ASSUNTO_MS) } == null }
         val saiu = noPix.isNotEmpty() && noPix.all { it.status == OrderStatus.OUT_FOR_DELIVERY }
-        if (AvisoDeOlhar(context).avisar(notice.conversationId, nome, notice.motivo, silencioso = !toca, pedido = pedido, saiu = saiu, escrito = notice.escrito) && toca) throttle.record(chave, notice.at)
+        val posto = AvisoDeOlhar(context).avisar(notice.conversationId, nome, notice.motivo, silencioso = !toca, pedido = pedido, saiu = saiu, escrito = notice.escrito)
+        if (posto && toca) throttle.record(chave, notice.at)
+        if (posto && (notice.motivo == AttentionReason.LOOP || notice.motivo == AttentionReason.QUOTA)) StoreRequestAlerts(context).tirarMensagem(notice.conversationId)
     }
 
     /** O erro sempre toca: o cliente acabou de ler que a casa vai continuar. O lembrete dele segue o limite de 30 min do "quer falar com a casa". */
@@ -200,7 +218,9 @@ internal object OwnerNoticeDelivery {
         val nome = safeConversationName(binding, binding.clientId?.let { db.dao().client(it) })
         val throttle = StoreRequestThrottle(context)
         val toca = !notice.lembrete || throttle.allows(notice.conversationId, notice.at)
-        if (StoreRequestAlerts(context).raiseRoboParou(notice, nome, silencioso = !toca) && toca) throttle.record(notice.conversationId, notice.at)
+        val posto = StoreRequestAlerts(context).raiseRoboParou(notice, nome, silencioso = !toca)
+        if (posto && toca) throttle.record(notice.conversationId, notice.at)
+        if (posto) StoreRequestAlerts(context).tirarMensagem(notice.conversationId)
     }
 
     private suspend fun deliverOrder(context: Context, db: AppDatabase, orderId: String, kind: OrderNoticeKind) {
@@ -292,6 +312,7 @@ internal object OwnerNoticeDelivery {
                     active.id == AvisoDeOlhar.NOTIFICATION_ID ||
                     active.id == AvisoDeOlhar.RECADO_ID ||
                     active.id == AvisoDeOlhar.PIX_ID ||
+                    active.id == AvisoDeOlhar.MENSAGEM_ID ||
                     active.id in AvisoDeOlhar.ASSUNTO_IDS ||
                     active.id == OrderAlerts.NOTIFICATION_ID ||
                     active.id == BlindWindowNotice.NOTIFICATION_ID

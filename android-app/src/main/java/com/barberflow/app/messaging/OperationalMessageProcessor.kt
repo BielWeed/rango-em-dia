@@ -1138,6 +1138,7 @@ class OperationalMessageProcessor(
                         val jaAvisa = motivo == AttentionReason.HUMAN && ownerNotices.any { it is OwnerNotice.PrecisaOlhar && it.motivo == motivo && it.pedido == pedido }
                         if (!jaAvisa) ownerNotices += OwnerNotice.PrecisaOlhar(batch.identityHash, motivo, currentTime, pedido, escrito = event.mediaKind == MediaKind.TEXT)
                     }
+                    if (result.naBandeja) OwnerNotice.DeixouMensagem(batch.identityHash, currentTime).let { if (ownerNotices.none { a -> a is OwnerNotice.DeixouMensagem }) ownerNotices += it }
                     result.orderCreatedId?.let { antesDeGravarPedido(it, currentTime); ownerNotices += OwnerNotice.OrderCreated(it) }
                     result.contagem?.let { ownerNotices += OwnerNotice.Contagem(it) }
                     // O resto deste lote era do cadastro que acabou de ser apagado: seguir cancelaria "Seus dados foram apagados".

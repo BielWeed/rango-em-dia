@@ -71,7 +71,7 @@ class MedidorDaConversaTest : OwnerNoticeHarness() {
         return Medida(
             casa = if (estado == Estado.ESPERA) naEspera.isNotEmpty() else chamou.isNotEmpty(),
             assuntos = (naEspera + chamou.flatMap { it.assuntos }).distinct(),
-            olhar = avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo.name }, leuSamu = "192" in lido, lido = lido,
+            olhar = avisos.filterIsInstance<OwnerNotice.PrecisaOlhar>().map { it.motivo.name } + avisos.filterIsInstance<OwnerNotice.DeixouMensagem>().map { "BANDEJA" }, leuSamu = "192" in lido, lido = lido,
         )
     }
 

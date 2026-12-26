@@ -427,7 +427,14 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             // Ele ainda espera a comida: saber que foi cancelado vale mais do que "não entendi", a taxa ou o cardápio.
             aberto == null && ctx.cancelado != null && canceladoHaPouco(ctx.cancelado, ctx.now) && soPerguntaDoCancelado(dito) -> meuPedido(s, ctx, loja)
             aberto == null && ctx.cancelado != null && respondeAoCancelamento(s, dito, ctx.cancelado, ctx.now, loja) -> pessoa(s, TextosDaCasa.recado(ctx.cancelado.orderNumber))
-            aberto == null -> if (entregue != null && (recadoDepoisDaEntrega(dito, loja) || ERA_OUTRA_CONTA.matches(dito))) pessoa(s, TextosDaCasa.PESSOA) else null
+            aberto == null -> when {
+                entregue == null -> null
+                ERA_OUTRA_CONTA.matches(dito) -> pessoa(s, TextosDaCasa.PESSOA)
+                !recadoDepoisDaEntrega(dito, loja) -> null
+                // Quem já recebeu a comida e conta algo é da casa, reconheça o robô ou não do que ele fala.
+                soParaABandeja(escrito, dito, ctx, loja) && (soElogia(dito) || dito.split(CADA_FRASE).none { contaOQueHouve(comoMarmita(it, loja)) }) -> naBandeja(s)
+                else -> pessoa(s, TextosDaCasa.PESSOA)
+            }
             // Num pedido no Pix, quem confere o dinheiro é a casa. O robô diz a situação do pedido, e nunca que o pagamento caiu.
             // Só isso, e no prazo, a conversa segue, como na foto do comprovante. Repetir sem fim é com uma pessoa.
             noPix && !passou && soDizQuePagou(dito) && s.softErrorCount < MAX_DUVIDAS -> situacaoEPix(s, ctx, loja)
@@ -482,9 +489,18 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             eOutraCoisa(s, escrito, dito, ctx, loja) ->
                 if (!atende(s, loja) && perguntaDeHorario(dito, loja) && respostaDaCasa(dito, loja) == null) fechada(s.copy(closedNoticeUntil = null), ctx, loja) else null
             podeSerAResposta(s, dito, ctx, loja) -> avisaDoPixADevolver(s, ctx)
+            !passou && soParaABandeja(escrito, dito, ctx, loja) -> naBandeja(s)
             else -> recado(s, ctx)
         }
     }
+
+    /**
+     * O robô não reconheceu nada na mensagem. Sem marca nenhuma de recado ([temSinalDeRecado]), a casa lê quando puder. Quem leu isso há pouco e
+     * escreve de novo está insistindo, e aí toca. Com o pedido atrasado, quem chama nem pergunta aqui.
+     */
+    private fun soParaABandeja(escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): Boolean =
+        !ctx.leuQueDeixei && !temSinalDeRecado(escrito, dito, loja.casa.cardapio)
+    private fun naBandeja(s: OrderConversationState): OrderDecision.Reply = s.diz(TextosDaCasa.DEIXEI, listOf(OrderEffect.DeixaNaBandeja))
 
     /** Todo pedido aberto passou da hora há mais de [RECADO_NO_ATRASO_MS]: a casa deve ter esquecido de marcar "Entregue". */
     private fun esquecido(ctx: OrderTurnContext, loja: LojaNoTurno): Boolean = emAndamento(ctx).all { atrasado(it, loja) && !atrasado(it, loja, ateHaPouco = true) }
@@ -2238,7 +2254,7 @@ private val EMOJI_DE_AGRADO = setOf(
     0x1F4AF, 0x1F525, 0x2705, 0x1F44C, 0x1F91D, 0x1F929, 0x1F924, 0x1F496, 0x1F495, 0x1F9E1, 0x1F49A, 0x1F499, 0x1F49C, 0x2B50, 0x1F389, 0x263A, 0x1F917,
 )
 /** Sozinhos são queixa, e nunca "ok": 👎 😡 😠 🤬 🤢 🤮 😤 😢 😞 😒 🙄 💩. O 😭 fica de fora, porque também é riso. */
-private val EMOJI_DE_QUEIXA = setOf(0x1F44E, 0x1F621, 0x1F620, 0x1F92C, 0x1F922, 0x1F92E, 0x1F624, 0x1F622, 0x1F61E, 0x1F612, 0x1F644, 0x1F4A9)
+internal val EMOJI_DE_QUEIXA = setOf(0x1F44E, 0x1F621, 0x1F620, 0x1F92C, 0x1F922, 0x1F92E, 0x1F624, 0x1F622, 0x1F61E, 0x1F612, 0x1F644, 0x1F4A9)
 private fun soEmojiDeQueixa(dito: String): Boolean = dito.none { it.isLetterOrDigit() } && dito.codePoints().anyMatch { it in EMOJI_DE_QUEIXA }
 private const val QUEM_GOSTOU = "((minha|meu) (mae|pai|filh[oa]|marido|esposa|mulher|namorad[oa]|familia|vo|avo)|a familia|todo mundo)"
 private const val FIM_DA_FESTA = "([\\s.,!]+(k{2,}|obrigad[oa]|obg|valeu|parabens))*[\\s.,!]*"

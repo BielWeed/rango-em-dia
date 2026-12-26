@@ -76,15 +76,15 @@ class DepoisDeConfirmarTest {
             .copy(recebimento = Recebimento.ENTREGA, previsaoDe = agora, previsaoAte = agora + 40 * 60_000L)
     }
 
-    private fun diz(fala: String, lugar: OrderStep, casa: Casa = Casa(), abertos: List<Order> = listOf(pedido(casa)), novo: Boolean = false, entregue: Order? = null, ultimo: UltimoPedido? = null) =
-        diz(fala, OrderConversationState(step = lugar, orderKey = "k0"), casa, abertos, novo, entregue, ultimo)
+    private fun diz(fala: String, lugar: OrderStep, casa: Casa = Casa(), abertos: List<Order> = listOf(pedido(casa)), novo: Boolean = false, entregue: Order? = null, ultimo: UltimoPedido? = null, leu: Boolean = false) =
+        diz(fala, OrderConversationState(step = lugar, orderKey = "k0"), casa, abertos, novo, entregue, ultimo, leu)
 
-    private fun diz(fala: String, estado: OrderConversationState, casa: Casa = Casa(), abertos: List<Order> = listOf(pedido(casa)), novo: Boolean = false, entregue: Order? = null, ultimo: UltimoPedido? = null): OrderDecision.Reply {
+    private fun diz(fala: String, estado: OrderConversationState, casa: Casa = Casa(), abertos: List<Order> = listOf(pedido(casa)), novo: Boolean = false, entregue: Order? = null, ultimo: UltimoPedido? = null, leu: Boolean = false): OrderDecision.Reply {
         val cardapio = SampleRestaurante.cardapio(casa.modelo)
         val agora = em(casa.hora)
         val turnos = cardapio.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }.flatMap { c -> (1..7).map { Turno("${c.id}-$it", c.id, it, 660, 660, 840) } }
         val loja = SampleRestaurante.loja(cardapio, agora).copy(casa = casaNoTurno(cardapio, turnos, casa.agora, agora, SampleRestaurante.FUSO))
-        val ctx = AdegaTestFixture.context(openOrders = abertos, isNewCustomer = novo, now = agora.toEpochMilli(), lastOrder = entregue?.let { OrderWithItems(it, emptyList()) }).copy(loja = loja, ultimo = ultimo)
+        val ctx = AdegaTestFixture.context(openOrders = abertos, isNewCustomer = novo, now = agora.toEpochMilli(), lastOrder = entregue?.let { OrderWithItems(it, emptyList()) }).copy(loja = loja, ultimo = ultimo, leuQueDeixei = leu)
         return ConversaDoRestaurante { "k1" }.responder(estado, OrderInput(fala, MediaKind.TEXT), ctx) as OrderDecision.Reply
     }
 
@@ -430,6 +430,38 @@ class DepoisDeConfirmarTest {
     private fun entregueHaPouco(casa: Casa = Casa(), recebimento: Recebimento = Recebimento.ENTREGA) =
         pedido(casa, OrderStatus.DELIVERED, haMinutos = 60).copy(deliveredAt = em(casa.hora).toEpochMilli() - 600_000L, recebimento = recebimento)
     private fun calou(r: OrderDecision.Reply) = r.reply == null && r.effects.isEmpty() && r.next.step != OrderStep.HANDOFF
+
+    private fun atrasado(casa: Casa = Casa()) = pedido(casa).copy(previsaoAte = em(casa.hora).toEpochMilli() - 600_000L)
+    private val semMarca = listOf("arrasou hein", "caraca que felicidade", "que Deus prospere o negócio de vocês", "partiu comer", "aí sim", "égua, vocês são é o bicho", "saudade de vocês", "que povo arretado de bom")
+    private fun soNaBandeja(r: OrderDecision.Reply, lugar: OrderStep) = r.fala == TextosDaCasa.DEIXEI && r.effects == listOf(OrderEffect.DeixaNaBandeja) && r.next.step == lugar
+
+    /** Nada reconhecido e nenhuma marca de recado: a casa lê quando puder, e o robô continua. Com o pedido atrasado, ou insistindo, chama. */
+    @Test fun oQueNaoTemMarcaDeRecadoFicaNaBandejaEORoboContinua() {
+        val erradas = mutableListOf<String>()
+        for ((nome, casa) in casas) for (lugar in lugares) for (fala in semMarca) {
+            for (estado in estados) {
+                if (!soNaBandeja(diz(fala, lugar, casa, listOf(pedido(casa, estado))), lugar)) erradas += "$fala [$nome $lugar $estado]"
+                if (!diz(fala, lugar, casa, listOf(pedido(casa, estado)), leu = true).chamou) erradas += "$fala [insistiu $nome $lugar $estado]"
+            }
+            if (!diz(fala, lugar, casa, listOf(atrasado(casa))).chamou) erradas += "$fala [atrasado $nome $lugar]"
+        }
+        for (lugar in lugares) {
+            val r = diz("arrasou hein", lugar, abertos = emptyList(), entregue = entregueHaPouco()); if (!soNaBandeja(r, lugar)) erradas += "entregue $lugar ${r.fala}"
+            if (!diz("arrasou hein", lugar, abertos = emptyList(), entregue = entregueHaPouco(), leu = true).chamou) erradas += "entregue, insistiu $lugar"
+        }
+        assertTrue("${erradas.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
+    }
+
+    /** O que a casa precisa ler toca também com o pedido atrasado, e depois de entregue o relato não vai para a bandeja. */
+    @Test fun oRecadoContinuaTocandoAtrasadoOuEntregue() {
+        val erradas = mutableListOf<String>()
+        for (lugar in lugares) for (fala in recados) diz(fala, lugar, abertos = listOf(atrasado())).let { if (!it.chamou) erradas += "$fala [$lugar] ${it.fala.take(60)}" }
+        assertTrue("${erradas.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
+        val serias = listOf("o número é 120", "sem cebola tá?", "o portão é o azul", "mudei de ideia", "fechado", "o motoboy passou direto", "bateria acabando", "alagou tudo", "👎", "😡", "arrasou hein 😡", "naaaaao", "https://maps.app.goo.gl/AbCdEf", "azia que tá queimando tudo")
+        for (lugar in lugares) for (fala in serias) assertTrue("$lugar $fala", diz(fala, lugar).chamou)
+        for (lugar in lugares) for (fala in listOf("a sacola rasgou no caminho", "o rapaz deixou no vizinho", "que dor de barriga", "falta de ar", "intoxicação braba", "ele surtou", "fulano estragou tudo"))
+            assertTrue("entregue: $lugar $fala", diz(fala, lugar, abertos = emptyList(), entregue = entregueHaPouco()).chamou)
+    }
 
     /** Festa conhecida, só como a mensagem inteira. Atrasado também: quem elogia não está cobrando. */
     @Test fun festaDeQuemGostouNaoPedeResposta() {
