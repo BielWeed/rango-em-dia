@@ -831,9 +831,10 @@ class OrderPresentationTest {
         )
 
         // A quantidade da etiqueta é a do item.
+        val tres = yakisobaSemCamarao.run { copy(quantity = 3, lineTotalCents = unitPriceCents * 3, depositLineTotalCents = depositLineTotalCents * 3) }
         assertEquals(
             listOf("3× Yakisoba: SEM camarão"),
-            orderCardModel(base.copy(items = listOf(marmita, yakisobaSemCamarao.copy(quantity = 3))), now, zone).trocas,
+            orderCardModel(base.copy(items = listOf(marmita, tres)), now, zone).trocas,
         )
 
         // Linha com JSON estragado é ignorada sem falhar.
