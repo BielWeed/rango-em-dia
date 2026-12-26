@@ -1115,6 +1115,19 @@ class ConversaDoRestauranteTest {
         }
         guarda(listOf("a chave do portão tá com o vizinho", "devolvo o pote depois", "põe o molho no pote de vidro", "foi caprichado da outra vez, faz igual", "passa a carne no ponto pra mais"), noFechamento())
     }
+    @Test fun restricaoJuntoDeDinheiroFazAsDuasCoisas() {
+        for ((passo, abre) in noFechamento()) for (fala in listOf("sem cebola e já paguei", "já fiz o pix, minha filha não come pimenta", "sem lactose, o pagamento já foi")) tenta {
+            val p = abre().diz(fala); chamouACasa("$passo | $fala", p); assertEquals("$passo | $fala | ${p.fala}", fala, p.s.pedido.observacao)
+        }
+        for ((fala, recado) in listOf("Sem cebola, troco pra 100" to "Sem cebola", "troco pra 100, sem pimenta" to "sem pimenta", "não posso com leite, troco pra 100" to "não posso com leite")) tenta {
+            val p = ondeGuarda().getValue("troco")().diz(fala); assertEquals("$fala | ${p.fala}", recado, p.s.pedido.observacao); assertEquals("$fala | ${p.fala}", Parte.RESUMO, p.s.pedido.parte)
+            assertEquals(fala, 10_000L, p.s.pedido.trocoCents); assertTrue("$fala | ${p.fala}", "Vai como recado" in p.fala!!)
+        }
+        // A maquininha no papel dividiria a conta, e a pergunta do troco sumiria.
+        for (fala in listOf("sem cebola e traz a maquininha", "tenho gastrite, leva a maquininha")) tenta {
+            val p = ondeGuarda().getValue("troco")().diz(fala); assertEquals("$fala | ${p.fala}", Parte.TROCO, p.s.pedido.parte); assertTrue("$fala | ${p.s.pedido.observacao}", p.s.pedido.observacao == fala.split(" e ", ",").first())
+        }
+    }
     @Test fun oRecadoGuardadoChegaACozinhaESoSaiQuandoDeve() {
         val fala = "minha avó só come coisa mole"
         val p = Papo("13:50").diz("oi", fala, "1", "1", "2", "1", "1", "pronto", "1", "1", "1", "Rua das Flores, 120", "1", "1")

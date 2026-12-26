@@ -466,6 +466,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val comLetra = ditos.filter { balao -> balao.any { it.isLetter() } }; val escrito = comLetra.emUmaLinha()
         if (p.parte == Parte.ENDERECO && TelasDoFechamento.pareceEndereco(escrito)) return a
         if (naoAnotei != null && !terminaEmPergunta(escrito) && soPedeComida(p, escrito)) return a.copy(fala = a.fala.copy(avisos = a.fala.avisos.dropLast(1) + naoAnotei))
+        if (p.parte == Parte.TROCO) trocoComRecado(p, escrito)?.let { return it }
         val (novo, texto) = (if (terminaEmPergunta(escrito)) null else ensinaOCaminho(p, escrito)?.let { p to it }) ?: guardando(p, comLetra.filterNot(::pareceLinhaDeOpcao).emUmaLinha())
             ?: ensinaATrocar(p, escrito).takeUnless { terminaEmPergunta(escrito) }?.let { p to it } ?: return a
         if (novo.parte == Parte.MONTANDO) return a.copy(pedido = novo, fala = a.fala.copy(avisos = a.fala.avisos.dropLast(1) + texto))
@@ -496,8 +497,20 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         !pedeCuidado(it) && (p.montagem.carrinho.isEmpty() || !trocaItem(it, p)) && (soComida(escrito) || (p.montagem.carrinho.isEmpty() && OUTRA_IGUAL.containsMatchIn(it)))
     }
 
-    private fun guardando(p: Pedido, escrito: String): Pair<Pedido, String>? {
-        if (!guardavel(p, escrito)) return null
+    /** "Sem cebola, troco pra 100": o recado vai ao papel, e o troco responde a pergunta. */
+    private fun trocoComRecado(p: Pedido, escrito: String): Andamento.Falar? {
+        val (comTroco, resto) = trocoJunto(p, escrito) ?: return null
+        if (resto.isEmpty() || !(pedeCuidado(nomeSimples(resto)) || guardavel(p, resto))) return null
+        val recado = comTroco.somado(resto) ?: return null
+        return (seguir(comTroco.comMaisUm(recado)) as? Andamento.Falar)?.let { it.copy(fala = it.fala.copy(avisos = it.fala.avisos + TextosDaCasa.vaiComoRecado(resto))) }
+    }
+
+    private fun guardando(p: Pedido, dita: String): Pair<Pedido, String>? {
+        if (!guardavel(p, dita)) return null
+        // Outra forma de pagar no papel dividiria a conta, e a pergunta do troco sumiria: vai só o trecho da restrição.
+        val escrito = if (p.parte == Parte.TROCO && divideAConta(p, dita) && !divideAConta(p))
+            dita.split(ENTRE_ORACOES).filter { pedeCuidado(TEM_COMO_PAGAR.replace(nomeSimples(it), " ")) && !divideAConta(p, it) }.joinToString(", ") { it.trim() }.ifEmpty { return null }
+        else dita
         val recado = p.somado(escrito) ?: return p to TextosDaCasa.RECADO_CHEIO
         // "Muda pra G, sem leite": o recado vai, e o tamanho ainda depende dele.
         val troca = if (p.montagem.carrinho.isNotEmpty() && trocaItem(nomeSimples(escrito), p)) "\n" + ondeMudar(p, nomeSimples(escrito))
@@ -1033,6 +1046,7 @@ private val CUIDADO = Regex(
 fun pedeCuidado(dito: String): Boolean = SAUDE_DE_ALGUEM.containsMatchIn(dito) || CUIDADO.containsMatchIn(dito) || ALERGIA_DITA.containsMatchIn(dito) || falaDeRestricao(dito)
 /** Restrição ou saúde além de "sem cebola" e "sem salada", que quem pede por escrito já lê no resumo. */
 fun contaRestricao(dito: String): Boolean = pedeCuidado(SO_TIRA.replace(dito, " "))
+private val ENTRE_ORACOES = Regex("[.,;!\\n]+| (?:e|mas) ", RegexOption.IGNORE_CASE)
 private val ENTRE_TRECHOS = Regex("[.,;!\n]+")
 private val SO_TIRA = Regex("\\bsem (?!(?:lactose|gluten|acucar|sal|leite|ovo|trigo|amendoim|camarao)\\b)\\w+")
 /** "Tenho só dinheiro" e "não posso pagar no pix" não são da saúde de ninguém. */

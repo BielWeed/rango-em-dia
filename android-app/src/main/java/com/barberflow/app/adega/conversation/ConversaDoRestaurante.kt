@@ -914,6 +914,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // a casa fechou), a casa é chamada: "o pedido é para hoje" não responde a quem reclama.
         val queixa = s.pedido.parte == Parte.OBSERVACAO && queixaDeOutroPedido(normalizeCommand(escrito))
         if (queixa && (falaDeOutroDia(escrito) || ctx.screenUndelivered || loja.acabou(s.pedido))) return pessoaSemAnotar(s, escrito).comOPixDoOutro(escrito, ctx)
+        // "Sem cebola e já paguei": a restrição vai ao papel, e quem confere o dinheiro é a casa.
+        if (s.pedido.parte != Parte.OBSERVACAO && normalizeCommand(escrito).let { avisaQuePagou(it) && pedeCuidado(it) } && !(escreveOLugar(s) && escrito.any { it.isDigit() }))
+            return passouMalNaObservacao(s, escrito, loja, TextosDaCasa.PESSOA).comOPixDoOutro(escrito, ctx)
         // Este pedido ainda não foi confirmado: quem já pagou está falando do Pix que a casa cancelou.
         if (ctx.pixCancelado != null && normalizeCommand(escrito).let { PAGOU.containsMatchIn(it) || avisaQuePagou(it) || DINHEIRO_QUE_SAIU.containsMatchIn(it) }) return avisaDoPixADevolver(s, ctx)
         pagouOOutro(s, normalizeCommand(escrito), ctx, loja, input)?.let { return it }
