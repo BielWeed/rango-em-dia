@@ -111,6 +111,7 @@ import com.barberflow.app.cardapio.pedeOutroPedido
 import com.barberflow.app.cardapio.perguntaOValor
 import com.barberflow.app.cardapio.outroPedidoComRecado
 import com.barberflow.app.cardapio.respondidaPorInteiro
+import com.barberflow.app.cardapio.semMarcaNasPontas
 import com.barberflow.app.cardapio.soDizQuePagou
 import com.barberflow.app.cardapio.soComAAlergia
 import com.barberflow.app.cardapio.soSobreACasa
@@ -194,7 +195,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     }
 
     private fun turno(antes: OrderConversationState, recebido: OrderInput, ctx: OrderTurnContext): OrderDecision {
-        val input = semCopia(antes, recebido, ctx, requireNotNull(ctx.loja) { "conversa do restaurante sem a casa" })
+        val semMarca = if (recebido.mediaKind != MediaKind.TEXT) recebido else recebido.copy(text = semMarcaNasPontas(recebido.text), baloes = recebido.baloes.map(::semMarcaNasPontas))
+        val input = semCopia(antes, semMarca, ctx, requireNotNull(ctx.loja) { "conversa do restaurante sem a casa" })
         val loja = requireNotNull(ctx.loja) { "conversa do restaurante sem a casa" }
         if (antes.step == OrderStep.HANDOFF) return OrderDecision.Reply(antes, reply = null)
         if (input.mediaKind == MediaKind.DELETED || input.mediaKind == MediaKind.REACTION) return OrderDecision.Reply(antes, reply = null)

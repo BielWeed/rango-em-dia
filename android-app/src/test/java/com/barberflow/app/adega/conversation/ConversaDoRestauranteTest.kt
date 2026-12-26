@@ -137,6 +137,27 @@ class ConversaDoRestauranteTest {
     }
     private fun enfeitadas(fala: String) = listOf("$fala 😊", "$fala 🥤", "$fala 🍕", "$fala🥤", "🍕 $fala", "🥤 $fala", "$fala R$ 10", "*$fala*", "*$fala* 😊")
 
+    /** Na tela o número vai em negrito, e quem copia só ele manda "*1*". Marca nas pontas não muda resposta nenhuma; no meio, "2*3" não é número. */
+    @Test fun aMarcaNasPontasNaoMudaAResposta() {
+        val ateEndereco = listOf("oi", "1", "1", "2", "1", "1", "pronto", "1", "1", "1", "Rua das Flores, 120"); val erros = ArrayList<String>()
+        val casos = mapOf(
+            "MAIN_MENU" to (listOf("oi") to listOf("1", "4")), "ITENS" to (listOf("oi", "1") to listOf("1", "2", "10", "0")), "VARIOS" to (listOf("oi", "1", "2") to listOf("1", "2", "10")),
+            "QUANTAS" to (listOf("oi", "1", "2", "1") to listOf("1", "2", "10")), "CONFERE_ENDERECO" to (ateEndereco to listOf("1", "2", "sim", "não", "voltar")),
+            "PAGAMENTO" to (ateEndereco + "1" to listOf("1", "2")), "TROCO" to (ateEndereco + "1" + "4" to listOf("100", "100,00", "R$ 100", "sem troco")), "RESUMO" to (ateEndereco + "1" + "1" to listOf("1", "2", "sim", "confirmar", "10")),
+        )
+        for ((onde, caso) in casos) {
+            val (caminho, falas) = caso; fun la() = Papo("12:00").diz(*caminho.toTypedArray())
+            val s = la().s; assertEquals(onde, if (s.step != OrderStep.PEDIDO) "${s.step}" else if (s.pedido.parte == Parte.MONTANDO) "${s.pedido.montagem.tela}" else "${s.pedido.parte}")
+            for (f in falas) for (marcada in listOf("*$f*", "_${f}_", "~$f~", "*_${f}_*", " *$f* ")) {
+                if (onde == "RESUMO" && f in listOf("1", "sim", "confirmar")) { if (runCatching { la().confirma(marcada) }.getOrNull()?.montagem?.carrinho != la().confirma().montagem.carrinho) erros += "$onde: $marcada não confirmou"; continue }
+                val certo = la().diz(f); val veio = la().diz(marcada)
+                if (veio.d.reply != certo.d.reply || veio.s.pedido != certo.s.pedido || veio.s.step != certo.s.step) erros += "$onde: \"$marcada\" veio ${veio.fala?.take(80)}"
+            }
+            for (f in listOf("2*3", "*2*3", "1*")) la().diz(f).let { if (it.s.pedido.montagem.carrinho != s.pedido.montagem.carrinho || (onde == "QUANTAS" && it.s.pedido.montagem.tela != Tela.QUANTAS)) erros += "$onde: \"$f\" virou número" }
+        }
+        assertTrue("${erros.size}:\n" + erros.joinToString("\n").replace("\n\n", "\n"), erros.isEmpty())
+    }
+
     /** "2 bebidas", com Bebidas no 2, pode ser duas: escolher calado faria o cliente achar que anotou. A linha copiada, com o enfeite dela, escolhe. */
     @Test fun duasBebidasNaoEscolhemAOpcaoDois() {
         val base = SampleRestaurante.cardapio("marmita"); val principal = base.cardapios.first { it.tipo == TipoCardapio.PRINCIPAL }

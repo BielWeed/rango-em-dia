@@ -6,6 +6,7 @@ import java.text.Normalizer
 import java.util.Locale
 import com.barberflow.app.cardapio.ehMenuPrincipal
 import com.barberflow.app.cardapio.numeroSozinho
+import com.barberflow.app.cardapio.semMarcaNasPontas
 
 /** Resultado do parser de resposta no passo de troco em dinheiro (`CHANGE`). */
 sealed interface CashAnswer {
@@ -155,15 +156,6 @@ internal fun isMenuCommand(normalized: String, rawText: String = normalized): Bo
 internal fun isBackCommand(normalized: String): Boolean =
     stripCommandPunctuation(normalized) == "voltar"
 
-private fun unwrapBalancedAsterisks(text: String): String {
-    val trimmed = text.trim()
-    return if (trimmed.length >= 2 && trimmed.startsWith('*') && trimmed.endsWith('*')) {
-        trimmed.substring(1, trimmed.length - 1).trim()
-    } else {
-        trimmed
-    }
-}
-
 private fun parseDigitToken(token: String): String? = when {
     token == KEYCAP_TEN -> "10"
     ASCII_DIGITS_REGEX.matches(token) -> token
@@ -214,9 +206,9 @@ internal fun parsePlainMenuNumber(text: String): Int? {
     return trimmed.toIntOrNull()
 }
 
-/** Interpreta a quantidade digitada em `QUANTITY`: inteiro `>= 1` em dígitos puros, `*N*` ou emoji de tecla/`🔟`. */
+/** Interpreta a quantidade digitada em `QUANTITY`: inteiro `>= 1` em dígitos puros, `*N*`, `_N_`, `~N~` ou emoji de tecla/`🔟`. */
 internal fun parseQuantity(text: String): Int? {
-    val digits = parseDigitToken(unwrapBalancedAsterisks(text)) ?: return null
+    val digits = parseDigitToken(semMarcaNasPontas(text).trim()) ?: return null
     return digits.toIntOrNull()?.takeIf { it >= 1 }
 }
 

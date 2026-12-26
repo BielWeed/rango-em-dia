@@ -682,6 +682,21 @@ class RestauranteWhatsAppTest {
         assertEquals(Parte.CONFERE_ENDERECO, comEndereco.parte)
     }
 
+    /** "*1*" e "1" são a mesma resposta: a segunda é descartada, e por isso a primeira tem de ser entendida, senão o pedido some. */
+    @Test
+    fun `confirming with the number copied in bold and then typed makes one order`() = runBlocking<Unit> {
+        seedCasaDaPraca(); val erros = ArrayList<String>()
+        for ((i, rajada) in listOf(listOf("*1*", "1"), listOf("1", "*1*"), listOf("_1_", "1"), listOf("~1~", "1"), listOf("*sim*", "sim"), listOf("*1*")).withIndex()) {
+            val conversa = "wa:" + "$i".repeat(64); seedClient(conversa, "c-$i", "Maria"); reachSummary(conversa, "Maria")
+            val pedidos = allOrders().size; val antes = fake.sent.size
+            now += 3_000L
+            processor().process(batch(*rajada.mapIndexed { n, f -> event(f, time = now - (rajada.size - n) * 400L) }.toTypedArray(), conversationId = conversa, label = "Maria"))
+            val saiu = fake.sent.drop(antes).map { it.second }
+            if (allOrders().size != pedidos + 1 || saiu.size != 1 || "*Recebemos seu pedido #" !in saiu[0]) erros += "$rajada: ${allOrders().size - pedidos} pedidos, ${saiu.map { it.take(60) }}"
+        }
+        assertTrue(erros.joinToString("\n"), erros.isEmpty())
+    }
+
     @Test
     fun `confirming with 1 and then the same answer written another way sends only the confirmation`() = runBlocking<Unit> {
         seedCasaDaPraca()
