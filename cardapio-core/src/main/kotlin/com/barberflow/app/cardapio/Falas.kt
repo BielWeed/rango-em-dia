@@ -210,6 +210,27 @@ fun preparoDaLinha(l: LinhaDoCarrinho): List<ParteDoPreparo> {
     } + semDe("item").map { if (dividida) it.copy(texto = "${it.texto} em tudo") else it }
 }
 
+/**
+ * Cada "SEM ..." da linha, sozinho e dizendo de onde sai: "1/2 Calabresa SEM cebola" · "SEM cebola em x-burger" · "SEM azeitona em tudo".
+ * Quem decide é o dono do ingrediente, nunca o texto: uma opção pode se chamar "1/2 porção de fritas".
+ */
+fun trocasDaLinha(l: LinhaDoCarrinho): List<String> {
+    val detalhes = l.retrato.detalhes.filter { it.jeito != Jeito.TAMANHO }
+    val dividida = detalhes.any { it.jeito == Jeito.METADES && it.opcoes.size > 1 }
+    val varias = detalhes.sumOf { it.opcoes.size } > 1
+    return l.sem.flatMap { r ->
+        val dono = r.chave.substringBefore('/')
+        val sem = "SEM ${minuscula(limpo(r.nome))}"
+        val onde = detalhes.flatMap { d -> d.opcoes.filter { it.id == dono }.map { d to it } }
+        when {
+            onde.isEmpty() -> listOf(if (dividida) "$sem em tudo" else sem)
+            else -> onde.map { (d, o) ->
+                if (d.jeito == Jeito.METADES && d.opcoes.size > 1) "1/${d.opcoes.size} ${maiuscula(limpo(o.nome))} $sem" else if (varias) "$sem em ${minuscula(limpo(o.nome))}" else sem
+            }
+        }
+    }.distinct()
+}
+
 /** "Borda de requeijão" na pergunta "borda" já diz tudo: "Borda: borda de requeijão" repete. */
 private fun jaDizAEtapa(d: DetalheDaEtapa) = d.opcoes.isNotEmpty() && d.opcoes.all { minuscula(limpo(it.nome)).startsWith(minuscula(nomeDaPergunta(d))) }
 

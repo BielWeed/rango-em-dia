@@ -78,6 +78,37 @@ class FalasTest {
         assertEquals("o tamanho já está no nome", listOf("Frango grelhado", "Arroz, feijão, salada"), preparoDaLinha(marmita).map { it.texto })
     }
 
+    /** A etiqueta do cartão sai sozinha: tem de dizer de onde sai o ingrediente, pelo dono dele, e não pelo nome da opção. */
+    @Test fun aTrocaSozinhaDizDeOndeSai() {
+        fun linha(sem: Set<String>, vararg detalhes: DetalheDaEtapa) = LinhaDoCarrinho(
+            itemId = "i", cardapioId = "c", escolhas = Escolhas(semIngredientes = sem), quantidade = 2, unidadeCents = 2_000L,
+            retrato = Retrato(
+                nome = "Combo", detalhes = detalhes.toList(), alcool = false, temEtapas = true,
+                retiraveis = listOf(Retiravel("item/ceb", "Cebola", null)) + detalhes.flatMap { d -> d.opcoes.map { Retiravel("${it.id}/ceb", "Cebola", it.nome) } },
+            ),
+        )
+        fun etapa(id: String, jeito: Jeito, vararg opcoes: Pair<String, String>) = DetalheDaEtapa(id, id, jeito, opcoes.map { OpcaoEscolhida(it.first, it.second) })
+
+        val fritas = etapa("acompanhamento", Jeito.LISTA, "fr" to "1/2 porção de fritas")
+        assertEquals("a cebola é do lanche, não da batata", listOf("SEM cebola"), trocasDaLinha(linha(setOf("item/ceb"), fritas)))
+
+        val um = etapa("lanche 1", Jeito.LISTA, "xb" to "X-burger")
+        val dois = etapa("lanche 2", Jeito.LISTA, "xs" to "X-salada")
+        assertEquals(listOf("SEM cebola em x-burger"), trocasDaLinha(linha(setOf("xb/ceb"), um, dois)))
+        assertEquals(listOf("SEM cebola em x-salada"), trocasDaLinha(linha(setOf("xs/ceb"), um, dois)))
+        assertEquals(listOf("SEM cebola em x-burger", "SEM cebola em x-salada"), trocasDaLinha(linha(setOf("xb/ceb", "xs/ceb"), um, dois)))
+        assertEquals("uma opção só não precisa dizer qual", listOf("SEM cebola"), trocasDaLinha(linha(setOf("xb/ceb"), um)))
+
+        val sabores = etapa("sabores", Jeito.METADES, "ca" to "Calabresa", "fc" to "Frango")
+        val borda = etapa("borda", Jeito.COM_NOME, "ch" to "Cheddar")
+        assertEquals(listOf("1/2 Frango SEM cebola"), trocasDaLinha(linha(setOf("fc/ceb"), sabores, borda)))
+        assertEquals(listOf("SEM cebola em tudo"), trocasDaLinha(linha(setOf("item/ceb"), sabores, borda)))
+        assertEquals(emptyList<String>(), trocasDaLinha(linha(emptySet(), sabores, borda)))
+
+        val tamanho = etapa("tamanho", Jeito.TAMANHO, "g" to "Grande")
+        assertEquals("nada que o cliente tirou some da etiqueta", listOf("SEM cebola"), trocasDaLinha(linha(setOf("g/ceb"), tamanho, um)))
+    }
+
     @Test fun conversaDasEsfirras() {
         val c = Conversa(esfirras()).comeca()
         assertEquals("*Esfirras: qual vai ser?*\n\n*1*  Carne · R$ 7,00\n*2*  Frango · R$ 7,00\n*3*  Queijo · R$ 7,50\n\nMande um número por vez. Depois dá para pedir mais.\n\n*0*  Menu principal", c.texto)

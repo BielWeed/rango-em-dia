@@ -23,6 +23,7 @@ import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.detalheDaLinha
 import com.barberflow.app.cardapio.hora
 import com.barberflow.app.cardapio.preparoDaLinha
+import com.barberflow.app.cardapio.trocasDaLinha
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.data.HandoffRow
 import com.barberflow.app.data.MessagingBindingEntity
@@ -253,7 +254,7 @@ internal fun orderCardModel(
         ?.let { "Prometido até ${hora(Instant.ofEpochMilli(it), zone)}. Já chegou?" }
 
     val trocas = order.items.flatMap { item ->
-        trocasEscritas(item).map { if (order.items.size > 1) "${item.quantity}× ${nomeEscrito(item)}: $it" else it }
+        PedidoCodec.decodeLinha(item.detailsJson)?.let(::trocasDaLinha).orEmpty().map { if (order.items.size > 1) "${item.quantity}× ${nomeEscrito(item)}: $it" else it }
     }
 
     return OrderCardModel(
@@ -540,15 +541,6 @@ internal fun nomeEscrito(item: OrderItem): String =
 /** As escolhas do item, escritas agora a partir da linha gravada: o pedido antigo sai como o novo. A linha que não abre fica com o texto da época. */
 internal fun detalheEscrito(item: OrderItem): String =
     (PedidoCodec.decodeLinha(item.detailsJson)?.let { detalheDaLinha(it).orEmpty() } ?: item.variantLabelSnapshot).trim()
-
-/** Cada "SEM ..." do item, sem repetir. Na pizza dividida diz de qual metade: "1/2 Calabresa SEM cebola". */
-private fun trocasEscritas(item: OrderItem): List<String> {
-    var metade: String? = null
-    return PedidoCodec.decodeLinha(item.detailsJson)?.let(::preparoDaLinha).orEmpty().mapNotNull { parte ->
-        if (!parte.troca) { metade = parte.texto.takeIf { it.startsWith("1/") }; return@mapNotNull null }
-        if (parte.texto.endsWith(" em tudo")) parte.texto else listOfNotNull(metade, parte.texto).joinToString(" ")
-    }.distinct()
-}
 
 private fun formatCardItemLine(item: OrderItem): String = buildString {
     val product = item.productNameSnapshot.trim()

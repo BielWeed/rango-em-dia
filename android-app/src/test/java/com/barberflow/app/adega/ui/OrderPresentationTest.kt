@@ -830,6 +830,12 @@ class OrderPresentationTest {
             orderCardModel(base.copy(items = listOf(pizza)), now, zone).trocas,
         )
 
+        // A quantidade da etiqueta é a do item.
+        assertEquals(
+            listOf("3× Yakisoba: SEM camarão"),
+            orderCardModel(base.copy(items = listOf(marmita, yakisobaSemCamarao.copy(quantity = 3))), now, zone).trocas,
+        )
+
         // Linha com JSON estragado é ignorada sem falhar.
         val quebrado = base.items[1].copy(id = "i5", detailsJson = "{nao-abre")
         assertEquals(emptyList<String>(), orderCardModel(base.copy(items = listOf(quebrado)), now, zone).trocas)
