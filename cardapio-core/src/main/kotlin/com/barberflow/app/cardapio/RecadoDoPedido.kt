@@ -127,6 +127,28 @@ fun compraInteira(dito: String, loja: LojaNoTurno): Boolean {
     return compra.matches(frase)
 }
 
+private const val QUANTAS_COMIDAS = "(?:$TANTAS|\\d+|(?:meia |uma )?duzias?|(?:um )?par|mais)"
+/** "As 2 marmitas são pro vizinho" e "uma marmita vai pra portaria" contam o que fazer com a que já está pedida. */
+private val JA_PEDIDA = Regex("\\b(?:sao|vai|vao|ficam?|estao|vem|precisa\\w*|d?el[ae]s?|e (?:pra|pro|para|do|da))\\b")
+/** O jeito de preparar e o que vai na mesa são da cozinha: "um pouco de arroz", "o bife bem passado", "corta em 4 pedaços". */
+private val DA_COZINHA = Regex("\\b(?:pouc\\w*|pouquinh\\w*|separad\\w*|(?:por|em) cima|por baixo|a parte|picad\\w*|cortad\\w*|cort[ae]|divid\\w+|pedac\\w*|garfos?|facas?|colher\\w*|talher\\w*|guardanapos?|copos?|pot(?:e|inho)s?)\\b")
+
+/**
+ * Pede comida, com quantas, o tamanho ou "quero" antes dela, ou começando pelo prato: "meia dúzia de x burguer pra galera", "uma pequena de bife",
+ * "marmita grande de bife". No papel ela apareceria sem a conta cobrar. "Capricha no feijão" e "manda bastante farofa" não pedem outra comida.
+ */
+fun pedeComida(dito: String, loja: LojaNoTurno): Boolean {
+    val frase = semEducacao(semHifen(dito)).trim(' ', '.', '!')
+    val quer = PEDE_COMPRANDO.containsMatchIn(frase)
+    if (frase.length > COMPRA_MAIS_LONGA || DA_COZINHA.containsMatchIn(frase) || (!quer && JA_PEDIDA.containsMatchIn(frase))) return false
+    val prato = "(?:${umDestes(pratosDaCasa(loja)).ifEmpty { "marmita" }}|${COMIDA_CITADA.pattern}|x ?burg\\w*)(?![a-z0-9])"
+    val comida = "(?:$prato|(?:${umDestes(emTodasAsFormas(loja.casa.cardapio.lista.map { semHifen(nomeSimples(it.nome)) }) + INGREDIENTES)}|${SABOR_CITADO.pattern})(?![a-z0-9]))"
+    val tamanho = "(?:$TAMANHO_SO)(?![a-z0-9])"
+    return Regex("(?<!\\b(?:as|os|das|dos|nas|nos|essas|esses|minhas|meus) )\\b$QUANTAS_COMIDAS (?:de )?(?:$tamanho|(?:lata|garrafa)s?(?: de)?|(?:$tamanho )?$comida|de cada)").containsMatchIn(frase) ||
+        Regex("\\b$QUERO_COMPRAR (?:(?:so|ai|mais) )*(?:(?:a|o) )?(?:$tamanho (?:de |com |meio |e )?|(?:$tamanho )?$prato)").containsMatchIn(frase) ||
+        Regex("^(?:$prato (?:$tamanho|de |com |mei[ao] |\\d|$comida)|$tamanho (?:de |com )$comida)").containsMatchIn(frase)
+}
+
 /** Fala de prato, bebida ou sabor, comprando ou não. */
 fun citaComida(dito: String, loja: LojaNoTurno): Boolean = semHifen(dito).let {
     COMIDA_CITADA.containsMatchIn(it) || SABOR_CITADO.containsMatchIn(it) || semUmDestes(it, pratosDaCasa(loja)) != it

@@ -141,7 +141,8 @@ fun copiaDaTela(p: Pedido, escrito: String, habitual: Habitual?, loja: LojaNoTur
  * para a cozinha saber dela (decisão da caça 68). [a] é o que [responder] devolveu para [antes]. Só entra no lugar da linha que manda falar com a
  * casa: o aviso que ensina outra coisa continua como está, e a frase continua contando como não entendida.
  */
-fun guardarAFrase(antes: Pedido, a: Andamento.Falar, ditos: List<String>, habitual: Habitual?, loja: LojaNoTurno): Andamento.Falar = Fechador(loja, habitual).guardarAFrase(antes, a, ditos)
+fun guardarAFrase(antes: Pedido, a: Andamento.Falar, ditos: List<String>, habitual: Habitual?, loja: LojaNoTurno, naoAnotei: String? = TextosDaCasa.NAO_ANOTEI): Andamento.Falar =
+    Fechador(loja, habitual).guardarAFrase(antes, a, ditos, naoAnotei)
 
 /** O mesmo no menu, antes de ele abrir a lista: o pedido com o recado e o que ele lê. `null`: não é recado. */
 fun recadoDoMenu(p: Pedido, escrito: String, loja: LojaNoTurno): Pair<Pedido, String>? = Fechador(loja, null).recadoDoMenu(p, escrito)
@@ -455,8 +456,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     private fun retirar(p: Pedido): Andamento =
         if (Recebimento.RETIRADA in jeitos) escolher(p, "receber:${Recebimento.RETIRADA.name}") else naoEntendi(p, TextosDaCasa.SEM_RETIRADA)
 
-    /** "Vou buscar, 2 marmitas": o primeiro trecho é a retirada e o resto é só quantidade e item. */
-    fun guardarAFrase(antes: Pedido, a: Andamento.Falar, ditos: List<String>): Andamento.Falar {
+    /** [naoAnotei]: o que dizer a quem escreveu a comida em vez de escolher. `null`: há um pedido na casa, e a frase pode ser dele. */
+    fun guardarAFrase(antes: Pedido, a: Andamento.Falar, ditos: List<String>, naoAnotei: String?): Andamento.Falar {
         val p = a.pedido
         if (a.entendeu) return if (antes.parte == Parte.ENDERECO && p.parte == Parte.CONFERE_ENDERECO && ditos.none(::pareceLinhaDeOpcao)) enderecoQueEraRecado(a) else a
         val aviso = a.fala.avisos.lastOrNull()
@@ -464,13 +465,14 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         // "Tenho gastrite" e logo "1": o número não é do recado, e também não escolhe nada antes de ele ler a tela nova.
         val comLetra = ditos.filter { balao -> balao.any { it.isLetter() } }; val escrito = comLetra.emUmaLinha()
         if (p.parte == Parte.ENDERECO && TelasDoFechamento.pareceEndereco(escrito)) return a
+        if (naoAnotei != null && !terminaEmPergunta(escrito) && soPedeComida(p, escrito)) return a.copy(fala = a.fala.copy(avisos = a.fala.avisos.dropLast(1) + naoAnotei))
         val (novo, texto) = (if (terminaEmPergunta(escrito)) null else ensinaOCaminho(p, escrito)?.let { p to it }) ?: guardando(p, comLetra.filterNot(::pareceLinhaDeOpcao).emUmaLinha())
             ?: ensinaATrocar(p, escrito).takeUnless { terminaEmPergunta(escrito) }?.let { p to it } ?: return a
         if (novo.parte == Parte.MONTANDO) return a.copy(pedido = novo, fala = a.fala.copy(avisos = a.fala.avisos.dropLast(1) + texto))
         return naoEntendi(novo, texto) as? Andamento.Falar ?: a
     }
 
-    fun recadoDoMenu(p: Pedido, escrito: String): Pair<Pedido, String>? = if (pareceLinhaDeOpcao(escrito) || ensinaOCaminho(p, escrito) != null) null else guardando(p, escrito)
+    fun recadoDoMenu(p: Pedido, escrito: String): Pair<Pedido, String>? = if (!terminaEmPergunta(escrito) && soPedeComida(p, escrito)) p to TextosDaCasa.NAO_ANOTEI else if (pareceLinhaDeOpcao(escrito) || ensinaOCaminho(p, escrito) != null) null else guardando(p, escrito)
     private fun List<String>.emUmaLinha() = joinToString(" ").replace(ESPACOS, " ").trim()
 
     /**
@@ -485,11 +487,21 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         return mostrar(p.comMaisUm(recado), a.fala.avisos, a.refeita) as? Andamento.Falar ?: a
     }
 
+    /** "Quero 3 marmitas, uma é de quem opera amanhã": o trecho que não é de comida nem de dinheiro conta alguma coisa, e a cozinha precisa ler. */
+    private fun soComida(escrito: String): Boolean = pedeComida(nomeSimples(escrito), loja) && escrito.split(ENTRE_TRECHOS).map { semEducacao(nomeSimples(it)).trim() }
+        .none { it.split(' ').size >= 3 && !citaComida(it, loja) && !FALA_DE_PAGAR.containsMatchIn(it) && !falaEmPagar(it) && !TEM_COMO_PAGAR.containsMatchIn(it) }
+
+    /** Sem restrição nem saúde. Com item no carrinho, "mais uma coca" já tem o caminho certo para ler: o de mudar o pedido. */
+    private fun soPedeComida(p: Pedido, escrito: String): Boolean = nomeSimples(escrito).let {
+        !pedeCuidado(it) && (p.montagem.carrinho.isEmpty() || !trocaItem(it, p)) && (soComida(escrito) || (p.montagem.carrinho.isEmpty() && OUTRA_IGUAL.containsMatchIn(it)))
+    }
+
     private fun guardando(p: Pedido, escrito: String): Pair<Pedido, String>? {
         if (!guardavel(p, escrito)) return null
         val recado = p.somado(escrito) ?: return p to TextosDaCasa.RECADO_CHEIO
         // "Muda pra G, sem leite": o recado vai, e o tamanho ainda depende dele.
-        val troca = if (p.montagem.carrinho.isNotEmpty() && trocaItem(nomeSimples(escrito), p)) "\n" + ondeMudar(p, nomeSimples(escrito)) else ""
+        val troca = if (p.montagem.carrinho.isNotEmpty() && trocaItem(nomeSimples(escrito), p)) "\n" + ondeMudar(p, nomeSimples(escrito))
+            else if (pedeComida(nomeSimples(escrito), loja)) "\n" + TextosDaCasa.FALTA_PEDIR else ""
         return p.comMaisUm(recado) to TextosDaCasa.vaiComoRecado(escrito) + troca
     }
 
@@ -545,6 +557,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (!ehFrase(escrito) || !(pareceRecado(escrito) || afirmaEPergunta(escrito) || (cuidado && !perguntaSemResposta(escrito) && !COMECA_PERGUNTANDO.containsMatchIn(dito)))) return false
         // Papel sujo é melhor que restrição perdida: "pago no pix, minha avó tem refluxo" vai inteira.
         if (!cuidado && (falaSoDeDinheiro(escrito, dito) || pedeParaOutroDia(escrito) || achaQueFechou(dito) || SO_O_SABOR.matches(dito))) return false
+        if (!cuidado && soComida(escrito)) return false
         val doCardapio = doCardapio()
         if (palavras(dito).all { it in SO_ESCOLHA || it in doCardapio || it.all(Char::isDigit) }) return false
         return when (p.parte) {
@@ -557,6 +570,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         }
     }
 
+    /** "Vou buscar, 2 marmitas": o primeiro trecho é a retirada e o resto é só quantidade e item. */
     private fun retiradaComItem(escrito: String): Boolean = nomeSimples(escrito).let { dito ->
         FIM_DE_TRECHO.findAll(dito).any { loja.falaDeRetirar(dito.substring(0, it.range.first)) && soQuantidadeEItem(dito.substring(it.range.last + 1), loja.casa.cardapio) }
     }
@@ -1016,6 +1030,10 @@ private val CUIDADO = Regex(
 )
 /** Restrição, saúde, bicho, criança, "não posso" ou "sem": a frase vai ao papel mesmo que também cumprimente, pague ou troque um item. [dito] em [nomeSimples]. */
 fun pedeCuidado(dito: String): Boolean = SAUDE_DE_ALGUEM.containsMatchIn(dito) || CUIDADO.containsMatchIn(dito) || ALERGIA_DITA.containsMatchIn(dito) || falaDeRestricao(dito)
+/** Restrição ou saúde além de "sem cebola" e "sem salada", que quem pede por escrito já lê no resumo. */
+fun contaRestricao(dito: String): Boolean = pedeCuidado(SO_TIRA.replace(dito, " "))
+private val ENTRE_TRECHOS = Regex("[.,;!\n]+")
+private val SO_TIRA = Regex("\\bsem (?!(?:lactose|gluten|acucar|sal|leite|ovo|trigo|amendoim|camarao)\\b)\\w+")
 /** "Tenho só dinheiro" e "não posso pagar no pix" não são da saúde de ninguém. */
 private val TEM_COMO_PAGAR = Regex("\\b(?:tenho|temos|tive|sou|posso|pode|podem|podemos)(?: \\w+){0,2} (?:pix|dinheiro|cartao|troco|trocado|notas?|reais|pagar|parcelar|dividir|rachar|conta)\\b")
 /** Reparte a conta, sem dizer a forma: "racha a conta", "parcela em 3x". Sem dizer que é a conta ("divide em duas embalagens"), é da cozinha. */

@@ -27,6 +27,7 @@ import com.barberflow.app.cardapio.falaDeVale
 import com.barberflow.app.cardapio.dizChavePix
 import com.barberflow.app.cardapio.colouALista
 import com.barberflow.app.cardapio.contaOCostume
+import com.barberflow.app.cardapio.contaRestricao
 import com.barberflow.app.cardapio.contaOQueFazMal
 import com.barberflow.app.cardapio.escreveOPedido
 import com.barberflow.app.cardapio.falaDeMudanca
@@ -868,6 +869,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val depois = TextosDaCasa.PAGAR_DEPOIS.takeIf { falaDePagarDepois(dito) }
         val promocao = TextosDaCasa.PROMOCAO.takeIf { emAndamento == null && palavras == EmPalavras.PEDIR && falaDePromocao(dito, loja) }
         val naoAnotei = naoAnotado(s, escrito, dito, ctx, loja)
+        // "Quero uma marmita, tenho crohn": a restrição vai ao papel desde já, e ele lê que a comida ainda não foi anotada.
+        val restricao = if (naoAnotei != null && escolha == 1 && contaRestricao(dito)) recadoDoMenu(s.pedido, escrito, loja) else null
+        if (restricao != null) return aplicar(s, fazerPedido(restricao.first, ctx.habitual, loja).avisando(outro).avisando(outraHora).avisando(restricao.second).let { if (ola == null) it else it.saudando(ola) }, ctx, loja, chegou = true)
+            .copy(aviso = restricao.second)
         if (escolha == 1) return aplicar(s, fazerPedido(s.pedido, ctx.habitual, loja).avisando(outro).avisando(outraHora).avisando(depois).avisando(promocao).avisando(naoAnotei).let { if (ola == null) it else it.saudando(ola) }, ctx, loja, chegou = true)
             .let { r -> if (naoAnotei == null) r else r.copy(aviso = naoAnotei) }
         val ultimo = ctx.ultimo ?: return menu(s, ctx, loja, listOf(TextosDaCasa.SEM_ULTIMO))
@@ -974,14 +979,14 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             return aplicar(s, tela.avisando(FALTA_CONFIRMAR.takeIf { tela is Andamento.Falar && tela.pedido.parte == Parte.RESUMO }), ctx, loja).contandoDuvida(s)
         }
         // Escreveu o pedido na lista aberta: diz que não anotou. A primeira vez não é erro; insistindo, conta como não entendido.
-        val naoAnotei = if (a is Andamento.Falar && !a.entendeu && parte == Parte.MONTANDO && s.pedido.montagem.tela !in NAO_E_LISTA) naoAnotado(s, escrito, dito, ctx, loja) else null
+        val naoAnotei = if (a is Andamento.Falar && !a.entendeu && parte == Parte.MONTANDO && s.pedido.montagem.tela !in NAO_E_LISTA && !contaRestricao(dito)) naoAnotado(s, escrito, dito, ctx, loja) else null
         if (a is Andamento.Falar && naoAnotei != null) {
             val primeira = s.softErrorCount == 0
             val r = aplicar(s, a.copy(fala = a.fala.copy(avisos = a.fala.avisos.dropLast(1) + naoAnotei), entendeu = primeira), ctx, loja)
             return (if (primeira) r.contandoDuvida(s) else r).copy(aviso = naoAnotei)
         }
         // Ninguém entendeu a frase: ela vai no recado do pedido, e ele lê isso agora.
-        val guardou = if (a is Andamento.Falar && parte != Parte.OBSERVACAO && !soCumprimenta(dito)) guardarAFrase(s.pedido, a, input.baloes, ctx.habitual, loja) else a
+        val guardou = if (a is Andamento.Falar && parte != Parte.OBSERVACAO && !soCumprimenta(dito)) guardarAFrase(s.pedido, a, input.baloes, ctx.habitual, loja, TextosDaCasa.NAO_ANOTEI.takeIf { emAndamento(ctx).isEmpty() }) else a
         if (guardou is Andamento.Falar && guardou != a) return aplicar(s, guardou, ctx, loja).let { if (guardou.entendeu || it.next.step != OrderStep.PEDIDO) it else it.copy(aviso = guardou.fala.avisos.last()) }
         val r = aplicar(s, a, ctx, loja)
         // "1" e logo "3", ou "Av 7" e logo "120": se o próximo balão chegar antes desta resposta sair, os dois são uma resposta só.

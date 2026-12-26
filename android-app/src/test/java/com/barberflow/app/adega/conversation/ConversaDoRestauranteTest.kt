@@ -1093,6 +1093,19 @@ class ConversaDoRestauranteTest {
             assertEquals(fala, "", p.s.pedido.observacao); assertTrue("$fala | ${p.fala}", "Para confirmar, mande 1." in p.fala!!)
         }
     }
+    /** No papel, a comida que ele escreveu apareceria sem a conta cobrar, e ele acharia que pediu. */
+    @Test fun pedidoEscritoNaoViraRecado() {
+        val passos = ondeGuarda().filterKeys { it !in listOf("bairro", "endereco", "confere o endereco") } + ("menu" to { Papo("13:50").diz("oi") }) + ("escolhendo o prato" to { Papo("13:50").diz("oi", "1") })
+        for ((passo, abre) in passos) for (fala in listOf("quero uma pequena de bife", "meia dúzia de marmitas pra galera aqui", "me vê três marmitas grandes de frango", "marmita grande de bife com ovo", "manda uma dúzia de guaraná pro pessoal da obra")) tenta {
+            val p = abre().diz(fala); assertEquals("$passo | $fala | ${p.fala}", "", p.s.pedido.observacao); assertFalse("$passo | $fala | ${p.fala}", "Vai como recado" in p.fala!!)
+            assertTrue("$passo | $fala | ${p.fala}", listOf("Ainda não anotei", "Para mudar o pedido", "pelos números", "resumo").any { it in p.fala!! })
+        }
+        guarda(listOf("capricha no feijão", "manda bastante farofa", "as duas marmitas são pro vizinho", "o bife bem passado", "um pouco de arroz só"), ondeGuarda().filterKeys { it in listOf("carrinho", "pagamento", "resumo") })
+        // Com restrição, vai ao papel e ele lê que a comida ainda não foi pedida.
+        for ((passo, abre) in passos) for (fala in listOf("quero uma marmita, tenho doença renal", "me vê duas marmitas, minha avó opera amanhã e não pode sal")) tenta {
+            val p = abre().diz(fala); assertEquals("$passo | $fala | ${p.fala}", fala, p.s.pedido.observacao); assertTrue("$passo | $fala | ${p.fala}", TextosDaCasa.FALTA_PEDIR in p.fala!! || "Para mudar o pedido" in p.fala!!)
+        }
+    }
     @Test fun oRecadoGuardadoChegaACozinhaESoSaiQuandoDeve() {
         val fala = "minha avó só come coisa mole"
         val p = Papo("13:50").diz("oi", fala, "1", "1", "2", "1", "1", "pronto", "1", "1", "1", "Rua das Flores, 120", "1", "1")
