@@ -187,12 +187,12 @@ class PedidoGrandeTest {
         // Repetir com mudança deve abrir QUAL_ETAPA dizendo "Marmita M" e copiar a M.
         c.escolhe("Repetir com mudança")
         assertEquals(Tela.QUAL_ETAPA, c.m.tela)
-        assertEquals("Marmita M: o que quer mudar?", c.fala.titulo)
+        assertEquals("Mais um: Marmita M (o primeiro continua). O que quer mudar?", c.fala.titulo)
 
         // Voltar da 1ª etapa de volta para QUAL_ETAPA preserva o item que estava sendo repetido.
         c.escolhe("Mistura").diz("voltar")
         assertEquals(Tela.QUAL_ETAPA, c.m.tela)
-        assertEquals("Marmita M: o que quer mudar?", c.fala.titulo)
+        assertEquals("Mais um: Marmita M (o primeiro continua). O que quer mudar?", c.fala.titulo)
 
         c.escolhe("Mistura").escolhe("Frango")
         assertEquals(Tela.CARRINHO, c.m.tela)
@@ -211,7 +211,7 @@ class PedidoGrandeTest {
             .escolhe("Pedir mais").escolhe("Ver carrinho")
         assertTrue(semDestaque.m.destaque.isEmpty())
         semDestaque.escolhe("Repetir com mudança")
-        assertEquals("Marmita G: o que quer mudar?", semDestaque.fala.titulo)
+        assertEquals("Mais um: Marmita G (o primeiro continua). O que quer mudar?", semDestaque.fala.titulo)
         semDestaque.escolhe("Acompanhamentos").escolhe("Arroz")
         assertEquals("Marmita G", semDestaque.carrinho[2].retrato.nome)
         assertEquals(2_700L, semDestaque.carrinho[2].unidadeCents)
@@ -225,13 +225,13 @@ class PedidoGrandeTest {
         assertEquals(listOf(0), comBebida.m.destaque)
         assertTrue("destaque é a Marmita M (com etapas)", "Repetir com mudança" in comBebida.opcoes)
         comBebida.escolhe("Repetir com mudança")
-        assertEquals("Marmita M: o que quer mudar?", comBebida.fala.titulo)
+        assertEquals("Mais um: Marmita M (o primeiro continua). O que quer mudar?", comBebida.fala.titulo)
 
         // Estado gravado antes desta versão em QUAL_ETAPA (com linha = null) continua abrindo e escolhendo a última.
         val legado = Conversa(marmita()).apply {
             m = semDestaque.m.copy(tela = Tela.QUAL_ETAPA, linha = null, destaque = emptyList(), carrinho = semDestaque.carrinho.take(2))
         }.deNovo()
-        assertEquals("Marmita G: o que quer mudar?", legado.fala.titulo)
+        assertEquals("Mais um: Marmita G (o primeiro continua). O que quer mudar?", legado.fala.titulo)
     }
 
     // ---- E: Listas.quantas com 2+ itens avisa quando algum nome já conta peças (CONTAGEM)

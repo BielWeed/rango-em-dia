@@ -51,9 +51,9 @@ class ClienteComPressaTest {
 
     @Test fun carrinhoDizQueORestoContinuaLa() {
         val c = Conversa(marmita().comBebidas()).comeca().escolhe("Marmita").escolhe("M,").escolhe("Frango").escolhe("Arroz")
-        assertFalse(c.texto, "já estava" in c.texto)
+        assertFalse(c.texto, "Já no pedido:" in c.texto)
         c.escolhe("Pedir mais").escolhe("Bebidas").escolhe("Refrigerante"); if (c.m.tela == Tela.QUANTAS) c.diz("1")
-        assertTrue(c.texto, "🛒 *Seu pedido até agora*\n\n*1x Refrigerante lata* · R$ 6,00\n\nE mais 1 item que já estava no pedido.\n\n*Subtotal: R$ 28,00*" in c.texto)
+        assertTrue(c.texto, "🛒 *Seu pedido até agora*\n\n*1x Refrigerante lata* · R$ 6,00\n\nJá no pedido: 1x Marmita M.\n\n*Subtotal: R$ 28,00*" in c.texto)
     }
 
     @Test fun erroEmDuasQuantidadesPedeOsNumerosJuntos() {
