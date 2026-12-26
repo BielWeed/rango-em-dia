@@ -3,9 +3,30 @@ package com.barberflow.app.adega.conversation
 import com.barberflow.app.cardapio.CardapioDaCasa
 
 /**
- * A mensagem que o robô não reconheceu, de quem já tem pedido: há nela alguma marca de recado? Basta uma para a casa ser chamada com som, e na
- * dúvida há. Procura marcas porque elas são poucas e se repetem (número, "sem", portão, mãe, manda); frase simpática não tem fim. Quem chama já
- * tirou da frente a saúde, o dinheiro, a queixa, o cancelamento e a mudança.
+ * A mensagem que o robô não reconheceu, de quem já tem pedido: só vai para a bandeja sem som quando claramente agrada (marca de agrado,
+ * saudação ou emoji de agrado, com no máximo uma palavra desconhecida) e não tem nenhuma marca de recado ([temSinalDeRecado]). O resto toca.
+ */
+internal fun soAgrada(escrito: String, normalizado: String, cardapio: CardapioDaCasa): Boolean {
+    if (temSinalDeRecado(escrito, normalizado, cardapio)) return false
+    val emojis = escrito.codePoints().toArray().filter { it >= 0x2100 && !Character.isLetterOrDigit(it) && it != 0xFE0F && it != 0x200D && it !in 0x1F3FB..0x1F3FF }
+    if (emojis.any { it !in EMOJI_AGRADO }) return false
+    val base = LETRA_ESTICADA.replace(normalizado, "$1")
+    if (emojis.isEmpty() && !VOTO_DE_BOM_DIA.containsMatchIn(base) && !AGRADO.containsMatchIn(base)) return false
+    var desconhecidas = 0
+    for (trecho in base.split(SEPARADOR_DE_TRECHO)) {
+        val semAgrado = AGRADO.replace(VOTO_DE_BOM_DIA.replace(trecho, " "), " ")
+        val sobras = semAgrado.split(FORA_DE_PALAVRA).count { it.isNotEmpty() && it !in NEUTRAS }
+        if (sobras == 0) continue
+        if (semAgrado == trecho) return false
+        desconhecidas += sobras
+        if (desconhecidas > 1) return false
+    }
+    return true
+}
+
+/**
+ * Há na mensagem alguma marca de recado (número, "sem", portão, mãe, manda, item do cardápio)? Basta uma para impedir a bandeja sem som.
+ * Quem chama já tirou da frente a saúde, o dinheiro, a queixa, o cancelamento e a mudança.
  */
 internal fun temSinalDeRecado(escrito: String, normalizado: String, cardapio: CardapioDaCasa): Boolean {
     val dito = VOTO_DE_BOM_DIA.replace(normalizado, " ")
@@ -96,4 +117,21 @@ private val DO_CORPO = Regex(
 )
 private val SINAIS = listOf(
     QUANTIDADE, DIZ_QUE_NAO, LUGAR, QUEM_RECEBE, ORDEM, MAIS_ORDEM, CONTA_DELE, QUANDO, DINHEIRO, COMIDA_PEDIDA, ACOMPANHA_A_COMIDA, PALAVRA_SOLTA_SERIA, SEM_CONTATO, IMPREVISTO, DO_CORPO,
+)
+private val AGRADO = Regex(
+    "\\b(?:arras(?:ou|aram|ando)|sucesso|top(?:zeira|per)?|feras?|(?:sou|muito|virei) fa|(?:o|a|os|as) melhor(?:es)?|profissiona(?:l|is)|parabens|show|" +
+        "maravilha|maravilhos[oa]s?|perfeit[oa]s?|excelentes?|otim[oa]s?|delicia|delicios[oa]s?|felicidades?|saudades?|prosper(?:e|em|ar|idade)|(?:deus (?:te |os |vos )?)?abenco\\w*|" +
+        "amei|amamos|adorei|adoramos|legal demais|bom demais|boa sorte|valeu|obrigad[oa]s?|tmj|tamo junto|nois|partiu comer|ai sim|arretad[oa]s?)\\b",
+)
+private val SEPARADOR_DE_TRECHO = Regex("[,;.!\\n]+")
+private val NEUTRAS = setOf(
+    "que", "o", "a", "de", "do", "da", "voces", "vcs", "vc", "hein", "demais", "muito", "mesmo", "e", "eh", "os", "as", "no", "na", "com",
+    "esse", "essa", "tudo", "todos", "sempre", "gente", "galera", "pessoal", "equipe", "time", "moca", "moco", "negocio", "povo", "viu", "ne",
+    "bom", "boa", "um", "uma", "meu", "minha", "caraca", "eita",
+)
+/** 😍 🥰 😘 ❤ (e outras cores de coração) 👏 🙌 🔥 😋 🤤 💪 🎉 🥳 😊 😁 🤩 💯. 👍 e 🙏 ficam de fora. */
+private val EMOJI_AGRADO = setOf(
+    0x1F60D, 0x1F970, 0x1F618, 0x2764, 0x2763, 0x1F9E1, 0x1F49B, 0x1F49A, 0x1F499, 0x1F49C, 0x1F90E, 0x1F5A4, 0x1F90D,
+    0x1FA77, 0x1FA75, 0x1FA76, 0x1F496, 0x1F495, 0x1F497, 0x1F493, 0x1F49E, 0x1F498, 0x1F49D,
+    0x1F44F, 0x1F64C, 0x1F525, 0x1F60B, 0x1F924, 0x1F4AA, 0x1F389, 0x1F973, 0x1F60A, 0x1F601, 0x1F929, 0x1F4AF,
 )

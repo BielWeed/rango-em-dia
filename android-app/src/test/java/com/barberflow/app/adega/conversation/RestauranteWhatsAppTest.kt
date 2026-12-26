@@ -1167,10 +1167,10 @@ class RestauranteWhatsAppTest : RestauranteWhatsAppHarness() {
         assertEquals(SendResult.Sent, say("1"))
         assertEquals(SendResult.Sent, say("📷 Foto", mediaKind = MediaKind.IMAGE))
         assertEquals(listOf(AttentionReason.MEDIA, AttentionReason.PIX_RECEIPT), motivos())
-        // Com pedido na casa, a palavra sem marca de recado fica na bandeja, sem som, e a insistência chama a casa.
-        say("0"); say("abacate")
+        // Com pedido na casa, agrado sem marca de recado fica na bandeja, sem som, e a insistência chama a casa.
+        say("0"); say("arrasou hein")
         assertEquals(TextosDaCasa.DEIXEI, fake.sent.last().second); assertTrue("a casa tem o que ler", avisos.last() is OwnerNotice.DeixouMensagem)
-        say("abacate")
+        say("arrasou hein")
         assertEquals(TextosDaCasa.recado(1), fake.sent.last().second); assertTrue("a casa foi chamada", avisos.last() is OwnerNotice.StoreRequested)
         // Sem pedido, só no terceiro erro.
         seedClient(otherChat, "c-bia", "Bia")
@@ -1947,10 +1947,10 @@ class RestauranteWhatsAppTest : RestauranteWhatsAppHarness() {
         assertEquals(1, porLer().single().pedido); assertTrue("vem depois de tirar o aviso de espera", avisos.indexOfLast { it is OwnerNotice.LeftWaiting } < avisos.indexOf(porLer().single()))
         // Os dois balões no mesmo lote: antes, o aviso nem nascia.
         avisos.clear(); baloes("tira o arroz também", "0"); assertEquals(1, porLer().single().pedido); assertTrue(avisos.none { it is OwnerNotice.StoreRequested })
-        // O robô não entendeu, o cliente explicou com ele já calado e mandou o 0: também ficou por ler.
-        avisos.clear(); assertEquals("o cliente nunca fica sem resposta", SendResult.Sent, say("qwe"))
-        assertEquals("sem marca de recado, só na bandeja", TextosDaCasa.DEIXEI, fake.sent.last().second); assertTrue(avisos.none { it is OwnerNotice.StoreRequested })
-        assertEquals("insistiu", SendResult.Sent, say("qwe"))
+        // O robô não entendeu o agrado, deixou na bandeja e, na insistência, chamou a casa; o cliente explicou e mandou o 0: também ficou por ler.
+        avisos.clear(); assertEquals("o cliente nunca fica sem resposta", SendResult.Sent, say("arrasou hein"))
+        assertEquals("agrado sem marca de recado, só na bandeja", TextosDaCasa.DEIXEI, fake.sent.last().second); assertTrue(avisos.none { it is OwnerNotice.StoreRequested })
+        assertEquals("insistiu", SendResult.Sent, say("arrasou hein"))
         assertEquals(TextosDaCasa.recado(1), fake.sent.last().second); assertTrue("e o celular da casa toca", avisos.any { it is OwnerNotice.StoreRequested })
         assertTrue(isWaitingForStoreNow(db, chat)); say("o meu veio sem o refrigerante"); avisos.clear(); say("0"); assertEquals(1, porLer().single().pedido)
         // Alergia avisa mesmo sem pedido; "atendente" sem pedido nenhum é desistência.
