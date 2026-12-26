@@ -329,7 +329,7 @@ class RecadoCertoTest {
             assertEquals(fala, Parte.RESUMO, c.parte); assertFalse(fala, c.falar.entendeu); assertEquals(fala, "", c.p.observacao)
             assertEquals(fala, "Para mandar um recado para a casa, mande 2 e escreva." + (if (' ' in fala) " Se for alergia, mande *falar com a casa*." else ""), c.avisos)
         }
-        for (fala in listOf("não", "oi", "ok", "obrigado", "dinheiro")) assertEquals(fala, "Não entendi. Responda só com o número.", noResumo().diz(fala).avisos)
+        for (fala in listOf("não", "oi", "obrigado", "dinheiro")) assertEquals(fala, "Não entendi. Responda só com o número.", noResumo().diz(fala).avisos)
         for (fala in listOf("muda pra pix", "bom dia", "quero cancelar", "quanto tempo demora"))
             assertEquals(fala, "Não entendi. Se é um recado ou alergia, mande *falar com a casa*.", noResumo().diz(fala).avisos)
     }
@@ -432,10 +432,12 @@ class RecadoCertoTest {
     }
 
     @Test fun querFecharEscritoEnsinaO1SemConfirmar() {
-        for (fala in listOf("pode mandar", "pode fechar", "isso mesmo", "tudo certo", "perfeito", "sim, pode mandar", "confirma aí", "correto", "finaliza")) {
+        for (fala in listOf("pode mandar", "pode fechar", "isso mesmo", "tudo certo", "perfeito", "sim, pode mandar", "confirma aí", "correto", "finaliza",
+            "ok", "Ok!", "certinho", "tá certo", "pode fazer", "manda ver", "bora", "é isso", "show", "ok, pode mandar")) {
             val c = noResumo().diz(fala)
             assertEquals(fala, Parte.RESUMO, c.parte); assertEquals(fala, "Para confirmar, mande 1.", c.avisos); assertFalse(fala, c.a is Andamento.Confirmado)
         }
+        for (fala in listOf("ok, sem cebola", "manda ver se tem coca", "certinho, mas tira a salada")) assertFalse(fala, "Para confirmar" in noResumo().diz(fala).avisos)
     }
 
     // ---- Revisão: outras formas de dizer que vem buscar, e o troco junto
