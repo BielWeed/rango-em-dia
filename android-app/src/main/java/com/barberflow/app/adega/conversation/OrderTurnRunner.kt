@@ -23,7 +23,9 @@ import java.util.UUID
 import com.barberflow.app.cardapio.pedeSocorro
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.Pedido
+import com.barberflow.app.cardapio.acaoNaObservacao
 import com.barberflow.app.cardapio.entende
+import com.barberflow.app.cardapio.foraDoEndereco
 import com.barberflow.app.cardapio.mexeNoPedido
 import com.barberflow.app.cardapio.ordemNoEndereco
 import com.barberflow.app.cardapio.passouMal
@@ -416,6 +418,14 @@ class OrderTurnRunner(
     /** "Voltar", "mudar bairro" ou "vou buscar" logo depois da rua: é ordem sobre o endereço, e não pedaço dele. */
     internal suspend fun mandaNoEndereco(clientId: String, texto: String, now: Long): Boolean =
         restaurante?.loja(clientId, now)?.let { ordemNoEndereco(texto, it) } == true
+
+    /** Na observação em rajada: o segundo balão muda o pedido, o pagamento ou o troco, e não completa o texto do primeiro. */
+    internal suspend fun ehAcaoNaObservacao(clientId: String, pedido: Pedido, texto: String, now: Long): Boolean =
+        restaurante?.loja(clientId, now)?.let { acaoNaObservacao(pedido, texto, it) } == true
+
+    /** Logo após um endereço completo com número: o segundo balão é recado de cozinha, troco, pagamento ou item extra, e não complemento da rua. */
+    internal suspend fun ehForaDoEndereco(clientId: String, pedido: Pedido, texto: String, now: Long): Boolean =
+        restaurante?.loja(clientId, now)?.let { foraDoEndereco(pedido, texto, it) } == true
 
     internal suspend fun saveSession(
         conversationId: String,

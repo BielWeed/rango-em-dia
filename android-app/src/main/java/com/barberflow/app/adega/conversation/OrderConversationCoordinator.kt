@@ -279,6 +279,7 @@ class OrderConversationCoordinator(
         }
 
         var enderecoJunto: String? = null
+        var foraDoEndereco = false
         var numerosJuntos: BalaoAnterior? = null
         var comecaDeNovo = false
 
@@ -388,6 +389,7 @@ class OrderConversationCoordinator(
                 enderecoJunto = when {
                     runner.mandaNoEndereco(turn.clientId, complemento, turn.now) -> complemento
                     ehCortesia(normalized) || runner.perguntaDaCasa(turn.clientId, complemento, turn.now) -> null
+                    runner.ehForaDoEndereco(turn.clientId, state.pedido, complemento, turn.now) -> { foraDoEndereco = true; null }
                     else -> junto
                 }
             }
@@ -409,8 +411,13 @@ class OrderConversationCoordinator(
                 } else if (balao.pedido.parte == Parte.OBSERVACAO) {
                     // "Sem cebola" e logo "manda a chave": o segundo é pergunta, e não pode ir para o papel da cozinha.
                     val outraCoisa = ehCortesia(normalized, comSim = true) || pedeAChavePix(pedaco) || runner.perguntaDaCasa(turn.clientId, pedaco, turn.now)
-                    val junta = if (outraCoisa) null else observacaoCom(balao.textos.joinToString(" "), pedaco)
-                    if (junta != null && cabeNoRecado(balao.pedido, junta)) numerosJuntos = balao.copy(textos = listOf(junta))
+                    // "Sem cebola" e logo "quero mais uma marmita" / "vou pagar no cartão" / "muda pra pix" / "troco pra 50":
+                    // o segundo é ação própria sobre o pedido ou o troco, e roda sobre o pedido já salvo sem perder o primeiro balão.
+                    val acao = !outraCoisa && (state.pedido.parte == Parte.RESUMO || state.pedido.parte == Parte.TROCO) &&
+                        runner.ehAcaoNaObservacao(turn.clientId, state.pedido, pedaco, turn.now)
+                    val junta = if (outraCoisa || acao) null else observacaoCom(balao.textos.joinToString(" "), pedaco)
+                    if (acao) numerosJuntos = balao.copy(pedido = state.pedido.copy(parte = Parte.OBSERVACAO), textos = listOf(pedaco), erros = state.invalidCount)
+                    else if (junta != null && cabeNoRecado(balao.pedido, junta)) numerosJuntos = balao.copy(textos = listOf(junta))
                     // Juntos passariam do limite: o primeiro balão já está guardado e fica, e só este responde de novo.
                     else if (!outraCoisa && observacaoCom("x", pedaco) != null && state.pedido.parte == Parte.RESUMO) numerosJuntos = balao.copy(pedido = state.pedido.copy(parte = Parte.OBSERVACAO), textos = listOf(pedaco))
                 } else if (cabeNaResposta(balao.pedido, balao.textos, pedaco)) {
@@ -433,7 +440,7 @@ class OrderConversationCoordinator(
             // (3) Entrada de texto não efetiva para o passo atual (incluindo opções numéricas de
             // ASK_AGE_18 e REVIEW enquanto o prompt ainda não saiu): mantém o prompt pendente sem contar erro.
             // Lista refeita ainda na fila: número NÃO escolhe item (vem da tela velha), então também é engolido aqui.
-            if (!juntou && !temPixAberto && !isEffectiveInputForStep(turn, state, turn.body, normalized, !perguntaPresa, pendingPrompt, leuQueDeixei)) {
+            if (!juntou && !foraDoEndereco && !temPixAberto && !isEffectiveInputForStep(turn, state, turn.body, normalized, !perguntaPresa, pendingPrompt, leuQueDeixei)) {
                 return@withTransaction InboundTurnResult(
                     duplicate = false,
                     reply = null,
@@ -464,7 +471,7 @@ class OrderConversationCoordinator(
                     .any { it.id == id && it.mayHaveArrived() }
             }
         // Pergunta que não saiu (ou tela, na adega): o que ele mandou responde à tela velha. Balão que completa o anterior não responde a ela.
-        val telaPresa = if (restaurante) perguntaPresa && enderecoJunto == null && numerosJuntos == null else screen != Screen.REACHED
+        val telaPresa = if (restaurante) perguntaPresa && enderecoJunto == null && numerosJuntos == null && !foraDoEndereco else screen != Screen.REACHED
         // "Oi" e logo "2": conferido antes de cancelar a fila (abaixo).
         val chegouEm = minOf(turn.chegouEm ?: turn.now, turn.now)
         val menu = if (restaurante && stored != null && !timedOut && stored.state.step == OrderStep.MAIN_MENU && turn.mediaKind == MediaKind.TEXT) ultimoMenu(turn.conversationId) else null
