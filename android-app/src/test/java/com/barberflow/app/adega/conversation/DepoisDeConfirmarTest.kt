@@ -427,6 +427,55 @@ class DepoisDeConfirmarTest {
         }
     }
 
+    private fun entregueHaPouco(casa: Casa = Casa(), recebimento: Recebimento = Recebimento.ENTREGA) =
+        pedido(casa, OrderStatus.DELIVERED, haMinutos = 60).copy(deliveredAt = em(casa.hora).toEpochMilli() - 600_000L, recebimento = recebimento)
+    private fun calou(r: OrderDecision.Reply) = r.reply == null && r.effects.isEmpty() && r.next.step != OrderStep.HANDOFF
+
+    /** Festa conhecida, só como a mensagem inteira. Atrasado também: quem elogia não está cobrando. */
+    @Test fun festaDeQuemGostouNaoPedeResposta() {
+        val festas = listOf("eba", "ebaaa!", "oba", "uhuul", "aeee", "bjs", "beijos", "beijo no coração", "tmj", "tamo junto", "gratidão", "brigadão", "fica com deus", "sucesso pra vocês", "minha filha amou", "meu marido adorou demais", "todo mundo gostou muito",
+            "minha mãe amou, obrigada!", "gostei muito do tempero", "que capricho", "vocês arrasaram", "melhor marmita da cidade", "amo a comida de vocês", "lambi os dedos kkk", "a farofa tava viciante", "veio bem quentinha", "vou indicar pra todo mundo", "obg meu anjo", "valeu motoboy", "nossa que cheiro bom", "nota 10 pro atendimento")
+        val erradas = mutableListOf<String>()
+        for ((nome, casa) in casas) for (lugar in lugares) for (fala in festas) {
+            for (estado in estados) if (!calou(diz(fala, lugar, casa, listOf(pedido(casa, estado))))) erradas += "$fala [$nome $lugar $estado]"
+            if (!calou(diz(fala, lugar, casa, emptyList(), entregue = entregueHaPouco(casa)))) erradas += "$fala [$nome $lugar entregue]"
+        }
+        assertTrue("${erradas.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
+        for (fala in festas) assertTrue("atrasado: $fala", calou(diz(fala, OrderStep.COMPLETE, abertos = listOf(pedido(Casa()).copy(previsaoAte = em("11:50").toEpochMilli())))))
+        for (lugar in lugares) for (fala in listOf("minha filha amou, mas veio frio", "beijos, tira a cebola", "vocês arrasaram, cadê a coca?", "fechado", "mandei errado", "foi meu filho que digitou", "era pra outra pessoa"))
+            assertFalse("$lugar $fala", calou(diz(fala, lugar)))
+    }
+
+    /** "Recebido" só é notícia boa quando a comida já saiu para a casa dele. */
+    @Test fun recebidoComAEntregaNaRuaNaoPedeResposta() {
+        val falas = listOf("recebido", "já recebido", "recebi sim", "chegou sim", "chegou agorinha, obrigada", "já peguei", "peguei aqui", "tá na mão", "já tá comigo")
+        fun retira(estado: OrderStatus) = pedido(Casa(), estado).copy(recebimento = Recebimento.RETIRADA)
+        for (lugar in lugares) for (fala in falas) {
+            assertTrue("$lugar $fala", calou(diz(fala, lugar, abertos = listOf(pedido(Casa(), OrderStatus.OUT_FOR_DELIVERY)))))
+            assertTrue("$lugar entregue $fala", calou(diz(fala, lugar, abertos = emptyList(), entregue = entregueHaPouco())))
+        }
+        for (lugar in lugares) for (fala in listOf("já peguei", "tá na mão", "já tá comigo")) {
+            assertFalse("na cozinha: $fala", calou(diz(fala, lugar, abertos = listOf(pedido(Casa(), OrderStatus.ACCEPTED)))))
+            assertFalse("era para buscar: $fala", calou(diz(fala, lugar, abertos = listOf(retira(OrderStatus.OUT_FOR_DELIVERY)))))
+            assertFalse("um saiu e o outro não: $fala", calou(diz(fala, lugar, abertos = listOf(pedido(Casa(), OrderStatus.OUT_FOR_DELIVERY), pedido(Casa(), numero = 15)))))
+            assertFalse("com mais alguma coisa: $fala", calou(diz("$fala, faltou a coca", lugar, abertos = listOf(pedido(Casa(), OrderStatus.OUT_FOR_DELIVERY)))))
+        }
+    }
+
+    /** "Vou fazer o pix agora" parava o robô, e o cliente ficava sem a chave que ia usar. */
+    @Test fun quemVaiFazerOPixAgoraRecebeAChaveEOValor() {
+        val pix = pedido(Casa(), pagamento = PaymentMethod.PIX)
+        for (lugar in lugares) {
+            for (fala in listOf("vou fazer o pix agora", "já já faço o pix", "tô fazendo o pix", "ok, vou fazer o pix", "vou mandar o pix", "agora faço o pix")) {
+                val r = diz(fala, lugar, abertos = listOf(pix)); assertTrue("$lugar $fala: ${r.fala}", r.fala.startsWith("*Pix do pedido #14*\n") && r.effects.isEmpty() && r.next.step == lugar)
+                assertTrue("dois no Pix: $fala", diz(fala, lugar, abertos = listOf(pix, pix.copy(id = "b", orderNumber = 15))).chamou)
+                assertTrue("sem Pix aberto: $fala", diz(fala, lugar).chamou)
+            }
+            for (fala in listOf("vou fazer o pix amanhã", "vou fazer o pix da metade", "vou fazer o pix no nome da minha mãe", "não consigo fazer o pix")) assertTrue("$lugar $fala", diz(fala, lugar, abertos = listOf(pix)).chamou)
+            for (fala in listOf("prontinho, pix feito, obrigada", "prontinho, já paguei")) assertTrue("$lugar $fala", diz(fala, lugar, abertos = listOf(pix)).avisouDoPix)
+        }
+    }
+
     /** Cobrança em dobro ou suspeita de golpe: direto com a casa, sem a situação do pedido por cima. */
     @Test fun queixaDeCobrancaVaiDiretoParaACasa() {
         val dobrado = listOf("paguei", "já paguei", "pagamos", "eu paguei").flatMap { p -> listOf("dobrado", "em dobro", "duplicado", "duas vezes", "2x", "o pix duas vezes", "a mais", "o dobro").map { "$p $it" } }

@@ -301,6 +301,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val cortesia = votos || (ehCortesia(dito, comSim = acabouDeConfirmar) && !soEmojiDeQueixa(dito))
         // Pronto para retirar, "obrigado, já tô aqui" é de quem está no balcão.
         val elogio = agradeceOuElogia(escrito, dito, loja.casa.cardapio) && !(prontoParaRetirar(ctx) != null && juntasDizemAlgo(dito))
+        val festa = '?' !in escrito && FESTA.matches(dito)
+        // "Já peguei" de quem ia buscar a casa precisa saber. Na entrega, é só a notícia de que chegou.
+        fun jaEstaComigo(pedidos: List<Order>) = JA_ESTA_COMIGO.matches(dito) && pedidos.all { it.recebimento == Recebimento.ENTREGA }
         return when {
             // "Estou aguardando" no prazo é cortesia. Passada a hora prometida, é cobrança: calar deixaria o cliente esperando sozinho.
             ((AGUARDA.containsMatchIn(dito) || SO_NADA.containsMatchIn(dito)) && emAndamento(ctx).any { atrasado(it, loja) }) || cobraComUmaPalavra(s, dito, ctx, loja) -> false
@@ -309,12 +312,13 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             respondeAoRecado(s, ctx) && soObrigado(dito) -> true
             // Depois da entrega (até 4 horas) e sem montar outro pedido: agradecimento e elogio curto não trazem o menu de volta. A lista aqui é
             // mais curta que a da cortesia: a casa pode ter marcado "Entregue" por engano, e "estou aguardando" ou "👎" precisam de resposta.
-            parado && entregueSemOutro(s, ctx) != null -> votos || elogio
+            parado && entregueSemOutro(s, ctx) != null -> votos || elogio || festa || jaEstaComigo(listOfNotNull(entregueSemOutro(s, ctx)))
             // "Vou aguardar" depois de "foi cancelado" é de quem não entendeu: esse a casa lê.
             respondeAoRecado(s, ctx) -> cortesia
             // Com o entregador na rua, o elogio de quem acabou de receber também não pede resposta.
             parado && semCarrinho && aberto?.status == OrderStatus.OUT_FOR_DELIVERY && elogio -> true
-            else -> (cortesia || VOU_AGUARDAR.matches(dito) || (NADA_MAIS.matches(dito) && semCarrinho)) && (antes.step == OrderStep.COMPLETE || (parado && aberto != null))
+            parado && semCarrinho && aberto != null && emAndamento(ctx).all { it.status == OrderStatus.OUT_FOR_DELIVERY } && jaEstaComigo(emAndamento(ctx)) -> true
+            else -> (cortesia || festa || VOU_AGUARDAR.matches(dito) || (NADA_MAIS.matches(dito) && semCarrinho)) && (antes.step == OrderStep.COMPLETE || (parado && aberto != null))
         }
     }
 
@@ -454,7 +458,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             // O robô diz que está pronto e ele continua esperando, ou "tô aqui esperando": pode estar no balcão.
             soPerguntaDoPedido(prato) && AINDA_SEM_NADA.containsMatchIn(dito) && (pronto != null || (paraBuscar != null && AQUI.containsMatchIn(dito))) ->
                 pessoa(s, TextosDaCasa.atrasado(situacao(pronto ?: requireNotNull(paraBuscar), loja)))
-            semCarrinho && perguntaOValor(dito) -> valorDoPedido(s, dito, ctx, loja)
+            // "Vou fazer o pix agora": o que falta a ele é a chave e o valor. Com um Pix a devolver, a frase pode ser daquele dinheiro.
+            semCarrinho && (perguntaOValor(dito) || (noPix && ctx.pixCancelado == null && VAI_FAZER_O_PIX.matches(dito))) -> valorDoPedido(s, dito, ctx, loja)
             // Antes do cadastro: a lista de bairros não responde quando a comida dele chega.
             semCarrinho && QUANDO_ENTREGA.matches(prato) -> meuPedido(s, ctx, loja)
             // "Já saiu? é apto 32": a situação responde a primeira parte, e a outra só a casa pode ler.
@@ -2235,6 +2240,21 @@ private val EMOJI_DE_AGRADO = setOf(
 /** Sozinhos são queixa, e nunca "ok": 👎 😡 😠 🤬 🤢 🤮 😤 😢 😞 😒 🙄 💩. O 😭 fica de fora, porque também é riso. */
 private val EMOJI_DE_QUEIXA = setOf(0x1F44E, 0x1F621, 0x1F620, 0x1F92C, 0x1F922, 0x1F92E, 0x1F624, 0x1F622, 0x1F61E, 0x1F612, 0x1F644, 0x1F4A9)
 private fun soEmojiDeQueixa(dito: String): Boolean = dito.none { it.isLetterOrDigit() } && dito.codePoints().anyMatch { it in EMOJI_DE_QUEIXA }
+private const val QUEM_GOSTOU = "((minha|meu) (mae|pai|filh[oa]|marido|esposa|mulher|namorad[oa]|familia|vo|avo)|a familia|todo mundo)"
+private const val FIM_DA_FESTA = "([\\s.,!]+(k{2,}|obrigad[oa]|obg|valeu|parabens))*[\\s.,!]*"
+/**
+ * Festa e elogio que não pedem resposta, só como a mensagem inteira. A lista não cresce: frase simpática fora dela vai para a bandeja sem som
+ * ([temSinalDeRecado]) e não custa nada.
+ */
+private val FESTA = Regex(
+    "[\\s.,!]*(eba+|oba+|uhu+l*|a+e{2,}|bjs?|beijos?( no coracao)?|tmj|tamo junto|gratidao|brigadao|fica com deus|sucesso (pra|para) (voces|vcs)|" +
+        "$QUEM_GOSTOU (amou|adorou|gostou)( muito| demais)?|gostei muito d[oa] (tempero|comida|feijao)|que capricho|(voces|vcs) (capricharam|arrasaram|sao demais)|" +
+        "melhor (marmita|comida|quentinha|feijao) (da cidade|que ja comi)|amo a comida de (voces|vcs)|lambi os dedos|igual comida de (mae|vo)|a (farofa|carne|comida) (e|tava|estava) (viciante|macia)|" +
+        "veio bem quentinh[oa]|vou indicar (pra|para) todo mundo|obg meu anjo|vlw irmao|valeu motoboy|(nossa )?que (cheiro bom|marmita linda)|nota (10|dez) pro atendimento)" + FIM_DA_FESTA,
+)
+private val JA_ESTA_COMIGO = Regex("[\\s.,!]*((ja )?recebid[oa]|recebi sim|chegou (sim|agorinha)|(ja )?peguei( aqui)?|(ja )?ta (na mao|comigo))" + FIM_DA_FESTA)
+/** A mensagem inteira, e para agora. "Vou fazer o pix amanhã" e "da metade" são com a casa. */
+private val VAI_FAZER_O_PIX = Regex("[\\s.,!]*((ok|ta|certo|beleza|blz)[\\s.,!]+)*((ja ja|ja|agora) )?((vou|to|estou) )?(fazer|fazendo|faco|mandar|mandando) o pix( agora| aqui| ja ja| ja)?[\\s.,!]*")
 /** Tom de pele, variação e junção: só acompanham o emoji. */
 private fun acompanhaEmoji(cp: Int) = cp == 0xFE0F || cp == 0x200D || cp in 0x1F3FB..0x1F3FF
 
