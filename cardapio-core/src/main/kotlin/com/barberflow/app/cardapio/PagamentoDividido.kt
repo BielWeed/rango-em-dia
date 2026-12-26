@@ -282,8 +282,9 @@ private fun outroPaga(trecho: String): Boolean = OUTRO_PAGA.findAll(nomeSimples(
 private fun restoNaMaquininha(trecho: String): Boolean = trechosDoPagamento(trecho, null).any { t -> t.indices.any { i ->
     t[i] in OUTRA_PALAVRA_DE_PAGAR && (i - 1 downTo 0).firstOrNull { t[it] !in LIGA }.let { it != null && t[it] in PARTE_DA_CONTA && !ehDaComida(t, it) }
 } }
+private val PASSOU_MAL = Regex("\\b(?:pass(?:ei|ou|amos|aram)(?: (?:muito|bem))? mal|(?:fez|fizeram)(?: (?:muito|bem))? mal)\\b")
 /** Com alergia ou mal-estar na frase a casa já é chamada: dividir na dúvida não custa outra ligação, e não dividir pode cobrar errado. */
-private fun chamaPelaSaude(trecho: String): Boolean = falaDeSaude(trecho) || passouMal(trecho)
+private fun chamaPelaSaude(trecho: String): Boolean = falaDeSaude(trecho) || PASSOU_MAL.containsMatchIn(nomeSimples(trecho)) || passouMal(trecho)
 /** O trecho com a marca não muda como se paga, a não ser que ele mesmo diga como divide, que outra pessoa paga ou que fale de saúde. */
 private fun semOQueACasaConfere(recado: String, escolhido: Pagamento?): String = if (!MARCA_DO_PAGAMENTO.containsMatchIn(recado)) recado else
     recado.split("; ").mapNotNull { t -> MARCA_DO_PAGAMENTO.replace(t, "").takeIf { it == t || formasDitas(it, escolhido).formas.isNotEmpty() || (escolhido == Pagamento.PIX && parteNaPorta(it)) || restoNaMaquininha(it) || ("a casa confere" in t && (chamaPelaSaude(it) || outroPaga(it))) } }.joinToString("; ")
