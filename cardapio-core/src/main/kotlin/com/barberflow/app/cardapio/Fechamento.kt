@@ -430,13 +430,19 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         }
     }
 
-    /** No lugar do "Não entendi": a pergunta que o robô não sabe e a frase que ele não leu dizem como falar com a casa. Continua contando como não entendido. */
+    /** No lugar do "Não entendi": a pergunta que o robô não sabe, o item fora da lista e a frase que ele não leu. Pergunta pura não conta erro enquanto houver folga. */
     private fun ensinaACasa(a: Andamento, ditos: List<String>): Andamento {
         if (a !is Andamento.Falar || a.entendeu) return a
-        val dito = ditos.joinToString(" ")
-        val ensina = if (perguntaSemResposta(dito)) TextosDaCasa.NAO_SEI else if (ehFrase(dito)) TextosDaCasa.RECADO_OU_ALERGIA else return a
         val naoEntendi = Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), "")
-        return a.copy(fala = a.fala.copy(avisos = a.fala.avisos.map { if (it == naoEntendi) ensina else it }))
+        if (naoEntendi !in a.fala.avisos) return a
+        val dito = ditos.joinToString(" "); val pergunta = perguntaSemResposta(dito)
+        val ensina = when {
+            pergunta -> TextosDaCasa.NAO_SEI
+            a.pedido.parte == Parte.MONTANDO && a.pedido.montagem.tela !in NAO_E_LISTA_NA_MONTAGEM && !soComida(dito) && soItemForaDaLista(a.pedido, dito) -> NAO_ESTA_NA_LISTA
+            ehFrase(dito) -> TextosDaCasa.RECADO_OU_ALERGIA
+            else -> return a
+        }
+        return a.copy(fala = a.fala.copy(avisos = a.fala.avisos.map { if (it == naoEntendi) ensina else it }), duvida = a.duvida || (pergunta && !afirmaEPergunta(dito)))
     }
 
     /**
@@ -629,6 +635,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         // Papel sujo é melhor que restrição perdida.
         if (!cuidado && (pedeParaOutroDia(escrito) || achaQueFechou(dito) || SO_O_SABOR.matches(dito))) return false
         if (!cuidado && soComida(escrito)) return false
+        if (!cuidado && p.parte == Parte.MONTANDO && soItemForaDaLista(p, escrito)) return false
         val doCardapio = doCardapio()
         if (palavras(dito).all { it in SO_ESCOLHA || it in doCardapio || it.all(Char::isDigit) }) return false
         return when (p.parte) {
@@ -640,6 +647,18 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             Parte.TROCO -> cuidado || pedeComida(dito, loja) || (dito.none(Char::isDigit) && !VALOR_POR_EXTENSO.containsMatchIn(dito))
             else -> true
         }
+    }
+
+    /** Na montagem, frase feita só de comida, bebida, embalagem, tamanho e escolha não vira recado no papel. Na dúvida, vai. */
+    private fun soItemForaDaLista(p: Pedido, escrito: String): Boolean {
+        val dito = nomeSimples(escrito)
+        if (!ehFrase(escrito) || perguntaSemResposta(escrito) || pedeCuidado(dito) || contaDeAlguem(escrito) || ALGUEM_TEM.containsMatchIn(dito)) return false
+        if (DO_PREPARO.containsMatchIn(dito) || PREPARO_OU_ENTREGA.containsMatchIn(dito) || DEIXA_EM.containsMatchIn(dito) || falaSoDeDinheiro(escrito, dito)) return false
+        if (p.montagem.carrinho.isNotEmpty() && trocaItem(dito, p)) return false
+        val tokens = AGUA_COM_GAS.replace(X_LANCHE.replace(BEBIDA_ZERO.replace(comoSeDiz(escrito), "coca"), "lanche"), "agua").split(NAO_E_PALAVRA).filter(String::isNotEmpty)
+        val doCardapio = doCardapio()
+        val ehComida = { t: String -> t != "sal" && (t in doCardapio || t.removeSuffix("s") in doCardapio || t in COMIDA_OU_SABOR || t.removeSuffix("s") in COMIDA_OU_SABOR || citaComida(t, loja)) }
+        return tokens.any(ehComida) && tokens.all { ehComida(it) || it in SO_ESCOLHA_FORA || it.removeSuffix("s") in SO_ESCOLHA_FORA || MEDIDA_ITEM.matches(it) }
     }
 
     /** "Vou buscar, 2 marmitas": o primeiro trecho é a retirada e o resto é só quantidade e item. */
@@ -679,13 +698,22 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
      * estar na página que ele não viu.
      */
     fun peloNome(p: Pedido, baloes: List<String>): List<String> {
-        return doNome(p, baloes.singleOrNull() ?: return baloes)?.let { listOf(it) } ?: baloes
+        val balao = baloes.singleOrNull() ?: return baloes
+        if (balao.none(Char::isLetter) || riscado(balao) || p.parte in SO_NUMERO || (p.parte == Parte.MONTANDO && p.montagem.tela == Tela.IDADE)) return baloes
+        val tela = telaDeAgora(p) ?: return baloes
+        doNome(p, balao, tela)?.let { return listOf(it) }
+        if (p.parte != Parte.MONTANDO || p.montagem.limite.max <= 1 || terminaEmPergunta(balao)) return baloes
+        val partes = balao.trim().split(SEPARA_NOMES).map(String::trim)
+        if (partes.size < 2 || partes.any { it.isEmpty() || temNegacaoNoPedaco(it, p.montagem.tela == Tela.INGREDIENTES) }) return baloes
+        val numeros = partes.map { doNome(p, it, tela)?.toIntOrNull() ?: return baloes }
+        if (numeros.distinct().size != numeros.size || numeros.any { p.montagem.mostrados.getOrNull(it - 1)?.contains(':') != true }) return baloes
+        return listOf(numeros.joinToString(" "))
     }
 
-    private fun doNome(p: Pedido, balao: String): String? {
+    private fun doNome(p: Pedido, balao: String, telaAtual: Pair<List<String>, Fala>? = null): String? {
         val escrito = nomeSimples(balao)
         if (escrito.none { it.isLetter() } || riscado(balao) || p.parte in SO_NUMERO || (p.parte == Parte.MONTANDO && p.montagem.tela == Tela.IDADE)) return null
-        val (_, fala) = telaDeAgora(p) ?: return null
+        val (_, fala) = telaAtual ?: telaDeAgora(p) ?: return null
         // O nome que a casa cadastrou vale inteiro: "calabresa" não é a "Calabresa, cebola e azeitona". Só onde o robô acrescenta algo depois
         // do nome ("G, até 2 misturas", bairro e taxa, "Dinheiro, sem troco") ele acaba na vírgula.
         val nomes = fala.opcoes.map { comoSeDiz(it.nome ?: it.texto.substringBefore(", ").removeSuffix(SO_SOZINHO).removeSuffix(" ✓")) }
@@ -702,17 +730,28 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (p.parte == Parte.MONTANDO || !terminaEmPergunta(balao)) jeitoDeDizer(p.parte, escrito)?.let { comeco -> cheios.indices.filter { cheios[it].startsWith(comeco) }.singleOrNull()?.let { return "${it + 1}" } }
         if (p.parte == Parte.MONTANDO) simOuNaoNaMontagem(p.montagem.mostrados, fala.titulo.orEmpty(), escrito)?.let { return it }
         // "Quero calabresa", "me vê a grande": o que vale é o nome. Primeiro como veio, porque "A moda da casa" também começa com "a".
-        // Na lista do que tirar, "quero cebola" é o contrário de escolher a cebola.
-        val semVerbo = if (p.parte == Parte.MONTANDO && (p.montagem.tela == Tela.INGREDIENTES || p.montagem.acao != null)) escrito else escrito.replace(QUERO, "")
+        // Na lista do que tirar, "quero cebola" é o contrário de escolher a cebola; "sem cebola" e "tira a cebola" escolhem.
+        val semVerbo = when {
+            p.parte == Parte.MONTANDO && p.montagem.tela == Tela.INGREDIENTES -> escrito.replace(TIRAR_PREFIXO, "")
+            p.parte == Parte.MONTANDO && p.montagem.acao != null -> escrito
+            else -> escrito.replace(QUERO, "")
+        }
         val ditos = listOf(escrito, semVerbo, semVerbo.replace(ARTIGO, "")).map(::comoSeDiz).distinct()
+        if (p.parte == Parte.MONTANDO && p.montagem.tela == Tela.INGREDIENTES) {
+            for (nome in ditos) cheios.indices.filter { cheios[it] == nome }.singleOrNull()?.let { return "${it + 1}" }
+        }
         for (nome in ditos) {
             val soInteiro = nome.length < 3 || p.parte == Parte.BAIRRO || temOutraPagina
             val achados = nomes.indices.filter { nomes[it] == nome }.ifEmpty { if (soInteiro) emptyList() else nomes.indices.filter { nomes[it].startsWith("$nome ") } }
             if (achados.isNotEmpty()) return achados.singleOrNull()?.let { "${it + 1}" }
         }
-        // Escrito junto, "xtudo": só com quatro letras ou mais e uma única opção que combine.
-        for (junto in ditos.map { it.replace(" ", "") }.filter { d -> d.count { it.isLetter() } >= 4 }) {
+        // Escrito junto, "xtudo" ou "500ml": quatro letras ou dígito com letra, e uma única opção igual.
+        for (junto in ditos.map { it.replace(" ", "") }.filter { d -> d.count { it.isLetter() } >= 4 || (d.any(Char::isDigit) && d.any(Char::isLetter)) }) {
             nomes.indices.filter { nomes[it].replace(" ", "") == junto }.singleOrNull()?.let { return "${it + 1}" }
+        }
+        // Tamanho cadastrado só pela letra (P, M, G): "pequena", "média", "grande" (e masculino) casam quando a opção é exatamente a letra.
+        if (p.parte == Parte.MONTANDO) {
+            for (nome in ditos) TAMANHO_LETRA[nome]?.let { letra -> nomes.indices.filter { nomes[it] == letra }.singleOrNull()?.let { return "${it + 1}" } }
         }
         return null
     }
@@ -1510,8 +1549,38 @@ private val HIFEN = Regex("[-\\u2010-\\u2015]")
 /** Hífen vale espaço: "X-Tudo" e "x tudo" são o mesmo. */
 internal fun semHifen(texto: String): String = texto.replace(HIFEN, " ").replace(ESPACOS, " ").trim()
 
-/** Como se compara o nome de uma opção com o que ele escreveu: sem hífen e sem vírgula. */
-private fun comoSeDiz(texto: String) = semHifen(nomeSimples(texto)).replace(",", "")
+/** Como se compara o nome de uma opção com o que ele escreveu: sem hífen, sem vírgula e com as grafias de mussarela iguais. */
+private val MUSSARELA = Regex("\\bm[ou](?:ss|zz|c)arela\\b")
+private fun comoSeDiz(texto: String) = semHifen(nomeSimples(texto)).replace(",", "").replace(MUSSARELA, "mussarela")
+private val SEPARA_NOMES = Regex("\\s*(?:,\\s*(?:e\\s+)?|\\+)\\s*|\\s+e\\s+", RegexOption.IGNORE_CASE)
+private val TIRAR_PREFIXO = Regex("^(?:sem|(?:pode )?(?:re)?tir(?:a|ar)) ")
+private val TEM_NEGACAO = Regex("\\b(?:sem|nao)\\b")
+private fun temNegacaoNoPedaco(pedaco: String, naRetirada: Boolean): Boolean =
+    nomeSimples(pedaco).let { if (naRetirada) it.replace(TIRAR_PREFIXO, "") else it }.let(TEM_NEGACAO::containsMatchIn)
+private val TAMANHO_LETRA = mapOf("pequena" to "p", "pequeno" to "p", "media" to "m", "medio" to "m", "grande" to "g")
+private const val NAO_ESTA_NA_LISTA = "Isso não está nesta lista. Escolha pelo número."
+private val NAO_E_LISTA_NA_MONTAGEM = setOf(Tela.QUANTAS, Tela.QUANTIDADE, Tela.IDADE)
+private val BEBIDA_ZERO = Regex("\\b(?:coca(?: cola)?|guarana|pepsi|fanta|sprite|refri\\w*|refrigerantes?|schweppes|tonica|suco|cha|cerveja|chopp?|h2oh?)(?: (?:lata|latinha|garrafa|pet))? zero\\b")
+private val X_LANCHE = Regex("\\bx ?(?:salada|bacon|tudo|egg|frango|calabresa|burgu?er|picanha|file|alcatra)\\b")
+private val AGUA_COM_GAS = Regex("\\bagua com gas\\b")
+private val MEDIDA_ITEM = Regex("^\\d+(?:ml|mls|l|lt|lts|g|gr|kg)?$")
+private val PREPARO_OU_ENTREGA = Regex(
+    "\\b(?:passad[oa]s?|ponto|cru[oa]?s?|gelad[oa]s?|quentes?|fri[oa]s?|morn[oa]s?|caprich\\w*|gelo|saches?|ketchup|maionese|mostarda|pimenta|sal|temper\\w*|molhos?|" +
+        "portaria|porteir[oa]|interfone|campainha|portao|lig(?:a|ar|ue)|entreg\\w*|toca|tocar|avisa|avisar|tira|tirar|retira|retirar|nao|sem)\\b",
+)
+private val SO_ESCOLHA_FORA = (
+    "o a os as um uma uns umas de do da dos das e ou com quero queria vou querer pode ser me ve por favor pf pfv sabor sabores meio meia metade inteira inteiro " +
+        "dois duas tres quatro cinco seis sete oito nove dez lata latinha garrafa pet long neck litro lt l ml g gr kg copo pote caixa combo porcao porcoes " +
+        "broto brotinho pequena pequeno media medio grande gigante familia p m g gg mini normal tradicional dupla duplo triplo"
+    ).split(' ').toSet()
+private val COMIDA_OU_SABOR = (
+    "mussarela calabresa portuguesa marguerita margherita napolitana pepperoni peperoni catupiry requeijao cheddar gorgonzola provolone parmesao presunto lombo lombinho " +
+        "peru milho palmito azeitona rucula tomate atum sardinha camarao bacalhau picanha alcatra maminha costela cupim contrafile file mignon parmegiana strogonoff estrogonofe " +
+        "tilapia salmao linguica toscana salsicha bisteca pernil tropeiro tutu farofa pure lasanha nhoque canelone panqueca omelete salada vinagrete mandioca aipim polenta " +
+        "brocolis escarola champignon cogumelo abobrinha berinjela baiana mexicana brigadeiro beijinho prestigio nutella ninho leite condensado pacoca granola banana canela kiwi manga " +
+        "uva laranja maracuja abacaxi acerola goiaba caju pessego melancia cupuacu tapioca borda calzone pudim mousse brownie churros pepsi sprite soda sukita schweppes tonica " +
+        "heineken brahma skol antarctica budweiser stella corona amstel original bohemia itaipava spaten petra chopp chope vinho energetico milkshake shake cafe cappuccino kuat"
+    ).split(' ').toSet()
 private val NAO = setOf("nao", "nao quero", "nao precisa", "nao obrigado", "nao obrigada", "nao, obrigado", "nao, obrigada")
 private val SIM = setOf("sim", "certo", "está certo", "esta certo", "isso")
 private val CONFIRMA_ENDERECO = setOf("ta certo", "tudo certo", "ta tudo certo", "esta tudo certo", "ok", "blz", "beleza", "isso mesmo", "certinho")
@@ -1530,7 +1599,7 @@ private val DESDIZ = Regex("nao|(nao (e|eh|quero)|ou) .*")
 private val CORRIGE = Regex("\\b(mas|na verdade|digo|quer dizer|errei|bairro)\\b")
 private val OUTRO_ASSUNTO = Regex("\\b(buscar|busco|retirar|retiro|retirada|falar com|atendente)\\b")
 private val QUERO = Regex("^(eu )?(quero|queria|vou querer|vou de|pode ser|me ve|manda|coloca|bota) ")
-private val ARTIGO = Regex("^(o|a|um|uma|de) ")
+private val ARTIGO = Regex("^(o|a|os|as|um|uma|de) ")
 private val PARA_ENTREGAR = Regex("(e |eh )?((para|pra) )?(entrega|entregar|entregue)")
 /** "Ok, vou buscar" e "pode ser retirada": a concordância na frente não muda o pedido de retirada. */
 private const val CONCORDA_ANTES = "(?:(?:ok|okay|ta|sim|entao|beleza|pode ser)[,.!]? )*"

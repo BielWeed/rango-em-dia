@@ -389,8 +389,9 @@ class FechamentoTest {
     @Test fun nomeDaOpcaoNaMontagem() {
         val c = marmitaPronta().diz("pedir mais").diz("marmita").diz("m").diz("frango")
         assertTrue(c.texto, c.texto.startsWith("🍱 *Montando: Marmita M*\n✓ Frango grelhado"))
-        c.diz("feijao"); assertTrue(c.texto, "✓ Feijão" in c.texto); c.diz("arroz e salada"); assertFalse("duas coisas numa frase não se adivinha", c.falar.entendeu)
-        assertEquals(2, c.diz("pronto").p.montagem.carrinho.size)
+        c.diz("feijao"); assertTrue(c.texto, "✓ Feijão" in c.texto)
+        c.diz("arroz e mandioca"); assertFalse("nome fora da lista não se adivinha", c.falar.entendeu)
+        assertEquals(2, c.diz("arroz e salada").p.montagem.carrinho.size)
     }
 
     @Test fun simConfirmaOResumo() {

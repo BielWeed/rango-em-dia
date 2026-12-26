@@ -494,10 +494,15 @@ internal class Listas(private val casa: CasaNoTurno) {
     private fun carrinho(m: Montagem): Desenho? {
         val total = subtotal(m.carrinho.ifEmpty { return null }) ?: return null
         val destaque = m.destaque.mapNotNull(m.carrinho::getOrNull)
+        val outros = m.carrinho.filterIndexed { i, _ -> i !in m.destaque }
         val linhas = when {
             // Só o que acabou de entrar aparece inteiro. Sem dizer dos outros, o subtotal parece o preço dele, e a marmita, perdida.
-            destaque.isNotEmpty() -> destaque.flatMap { noCarrinho(it, detalheDaLinha(it)) } +
-                (m.carrinho.size - destaque.size).let { if (it <= 0) emptyList() else if (it == 1) listOf("", "E mais 1 item que já estava no pedido.") else listOf("", "E mais $it itens que já estavam no pedido.") }
+            destaque.isNotEmpty() -> destaque.flatMap { noCarrinho(it, detalheDaLinha(it)) } + when {
+                outros.isEmpty() -> emptyList()
+                m.carrinho.size <= 3 -> listOf("", "Já no pedido: ${emLista(outros.map { "${it.quantidade}x ${limpo(it.retrato.nomeEscrito)}" })}.")
+                outros.size == 1 -> listOf("", "E mais 1 item que já estava no pedido.")
+                else -> listOf("", "E mais ${outros.size} itens que já estavam no pedido.")
+            }
             m.carrinho.size <= COM_DETALHE -> m.carrinho.flatMap { noCarrinho(it, detalheCurto(it)) }
             else -> linhasDoCarrinho(m.carrinho).map { Estilo.comPreco(it.simples) }
         }
@@ -552,7 +557,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         val etapas = etapasParaRepetir(m).ifEmpty { return null }
         return Desenho(
             etapas.map { Opcao("etapa:${it.etapa.id}", maiuscula(limpo(it.etapa.nome))) } + verCarrinho(m),
-            titulo = "${limpo(alvo.retrato.nomeEscrito)}: o que quer mudar?",
+            titulo = "Mais um: ${limpo(alvo.retrato.nomeEscrito)} (o primeiro continua). O que quer mudar?",
         )
     }
 }

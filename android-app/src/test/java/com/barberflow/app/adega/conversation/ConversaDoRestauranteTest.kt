@@ -2498,10 +2498,20 @@ class ConversaDoRestauranteTest {
         }
     }
 
-    @Test fun perguntaNaMontagemContaENaTerceiraChamaACasa() {
+    @Test fun perguntaNaMontagemRespeitaFolgaDeDuvidasEDepoisChamaACasa() {
         val p = Papo("12:00").diz("oi", "1", "1")
-        repeat(2) { p.diz("serve quantas pessoas?"); assertTrue(p.fala, "Essa eu não sei responder." in p.fala!!); assertEquals(OrderStep.PEDIDO, p.s.step) }
-        p.diz("serve quantas pessoas?"); chamouACasa("terceira", p)
+        repeat(5) {
+            p.diz("serve quantas pessoas?")
+            assertTrue(p.fala, "Essa eu não sei responder." in p.fala!!)
+            assertEquals(OrderStep.PEDIDO, p.s.step)
+            assertEquals(0, p.s.invalidCount)
+        }
+        repeat(2) {
+            p.diz("serve quantas pessoas?")
+            assertTrue(p.fala, "Essa eu não sei responder." in p.fala!!)
+            assertEquals(OrderStep.PEDIDO, p.s.step)
+        }
+        p.diz("serve quantas pessoas?"); chamouACasa("depois da folga", p)
     }
 
     @Test fun perguntaDePromocaoRespondeERepeteATelaSemContarErro() {
