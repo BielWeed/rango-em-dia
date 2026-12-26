@@ -42,6 +42,8 @@ import com.barberflow.app.cardapio.trocoJuntoDe
 import com.barberflow.app.cardapio.falaDeEncomenda
 import com.barberflow.app.cardapio.falaDeHora
 import com.barberflow.app.cardapio.falaDeOutraHora
+import com.barberflow.app.cardapio.ehNomeDoCardapio
+import com.barberflow.app.cardapio.ehPedidoNoLugarDoNome
 import com.barberflow.app.cardapio.falaDeOutroDia
 import com.barberflow.app.cardapio.falaDePagarDepois
 import com.barberflow.app.cardapio.falaDePromocao
@@ -825,7 +827,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (soVotos(dito)) return if (s.softErrorCount < MAX_DUVIDAS) s.diz(TextosDaCasa.QUAL_NOME).contandoDuvida(s) else naoEntendeu(s, ctx) { it.diz(TextosDaCasa.NOME_RUIM) }
         // Antes do nome: "onde fica" sem interrogação passaria por nome de gente.
         duvida(s, escrito, dito, loja)?.let { return duvidaSemNome(s, it, ctx, loja, boasVindas = false) }
-        val nome = parseOrderClientName(escrito) ?: return naoEntendeu(s, ctx) { it.diz(TextosDaCasa.NOME_RUIM) }
+        // O prato com nome de gente só é recusado na primeira vez: quem repete se chama assim mesmo.
+        val nome = parseOrderClientName(escrito)?.takeUnless { ehPedidoNoLugarDoNome(it) || (s.invalidCount == 0 && ehNomeDoCardapio(it, loja)) }
+            ?: return naoEntendeu(s, ctx) { it.diz(TextosDaCasa.NOME_RUIM) }
         val gravar = listOf(OrderEffect.ConfirmName(nome))
         // O nome só é gravado depois deste turno, mas já vale nele: senão a conversa pergunta de novo.
         val conhecido = ctx.copy(customer = ctx.customer.copy(name = nome, nameConfirmed = true))
