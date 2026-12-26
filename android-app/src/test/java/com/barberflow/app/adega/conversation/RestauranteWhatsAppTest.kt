@@ -3561,7 +3561,7 @@ class RestauranteWhatsAppTest {
         suspend fun confere(quando: String, casa: Boolean, vararg falas: String) { for (fala in falas) if (oiE(fala) != casa) erros += "$quando, $fala: a casa ${if (casa) "não " else ""}foi chamada | ${fake.sent.last().second.take(120)}" }
         confere("entregue há 10 min", true, "não mandaram o talher", "o rapaz deixou no vizinho", "ele levou meu troco")
         confere("entregue há 10 min", false, "quero uma marmita", "aceita cartão?", "obrigada")
-        now += 5 * 3_600_000L; confere("entregue há 5 h", false, "não mandaram o talher"); if ("*1*  🍽️ Fazer pedido" !in fake.sent.last().second) erros += "sem o menu: ${fake.sent.last().second.take(200)}"
+        now += 5 * 3_600_000L; confere("entregue há 5 h", false, "não mandaram o talher"); if ("*1*  Fazer pedido" !in fake.sent.last().second) erros += "sem o menu: ${fake.sent.last().second.take(200)}"
         // Quem já pediu ouve "igual à última vez?", e o caminho até o resumo é mais curto.
         reachCart(); repeat(4) { if (pedido().parte != Parte.RESUMO) say("1") }; assertEquals(Parte.RESUMO, pedido().parte); say("1")
         assertEquals(2, allOrders().size); val outro = allOrders().maxBy { it.order.orderNumber }.order
