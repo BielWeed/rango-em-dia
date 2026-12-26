@@ -2412,6 +2412,29 @@ class RestauranteWhatsAppTest {
         assertTrue(isWaitingForStoreNow(db, chat)); assertTrue(avisos.any { it is OwnerNotice.StoreRequested })
     }
 
+    /** O comprovante e logo um PDF ou um vídeo com a alergia na legenda: a resposta da foto ainda não saiu, e a alergia sumia. Outro assunto espera, como antes. */
+    @Test
+    fun `document or video with an allergy right after the pix receipt is not swallowed`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); assertEquals(SendResult.Sent, say("1"))
+        suspend fun fotoE(fala: String, tipo: MediaKind) { avisos.clear(); now += 60_000L; processor().process(batch(event("📷 Foto", time = now - 300L, mediaKind = MediaKind.IMAGE), event(fala, time = now, mediaKind = tipo))) }
+        for ((fala, tipo) in listOf("📄 alergia.pdf" to MediaKind.DOCUMENT, "📄 comprovante.pdf" to MediaKind.DOCUMENT, "🎥 tira a cebola, por favor" to MediaKind.OTHER)) { fotoE(fala, tipo); assertFalse(fala, isWaitingForStoreNow(db, chat)) }
+        for ((fala, tipo) in listOf("📄 sou alérgica a camarão" to MediaKind.DOCUMENT, "🎥 minha filha comeu e passou mal" to MediaKind.OTHER)) {
+            fotoE(fala, tipo); assertTrue(fala, isWaitingForStoreNow(db, chat)); assertTrue(fala, avisos.any { it is OwnerNotice.StoreRequested })
+            assertEquals(SendResult.Sent, say("0"))
+        }
+    }
+
+    /** Com o robô calado, a alergia da legenda entra no pedido guardado. "Segue o comprovante" logo depois não é pedaço dela. */
+    @Test
+    fun `allergy in a document caption while waiting goes into the saved order`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachCart(); assertEquals(SendResult.Sent, say("falar com a casa"))
+        say("📄 cardapio sem gluten.pdf", mediaKind = MediaKind.DOCUMENT); assertEquals("", pedido().observacao)
+        say("📄 sou alérgica a camarão", mediaKind = MediaKind.DOCUMENT); val anotada = pedido().observacao; assertTrue(anotada, "camarão" in anotada)
+        say("📄 segue o comprovante", mediaKind = MediaKind.DOCUMENT); say("🎥 Vídeo", mediaKind = MediaKind.OTHER); assertEquals(anotada, pedido().observacao)
+    }
+
     /** Apagou os dados: o nome não pode continuar no aviso da bandeja nem na lista de confirmações que não saíram. */
     @Test
     fun `erasing the data takes the name out of every notice kept on the phone`() = runBlocking<Unit> {

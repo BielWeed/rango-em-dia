@@ -649,14 +649,15 @@ class OrderConversationCoordinator(
     /**
      * O texto fura a guarda do comprovante pendente? Só `TEXT` que seja APAGAR, status ("status"/"meu pedido", ou "3" com o
      * atalho do menu valendo) ou loja ("loja"/"atendente", ou "4" com o atalho valendo). Mídia nunca fura, nem com legenda
-     * que pareça comando; "0"/"menu", "1" e "2" também não. As mesmas funções da máquina, para as duas nunca divergirem.
+     * que pareça comando, a não ser por saúde e pelos recados da foto, abaixo; "0"/"menu", "1" e "2" também não. As mesmas funções da máquina, para as duas nunca divergirem.
      */
     private suspend fun cutsThroughPixReceiptGuard(turn: InboundTurn, state: OrderConversationState): Boolean {
         val normalized = normalizeCommand(turn.body)
         // Comprovante e logo outra foto, "olha, veio sem o refrigerante": a legenda é um recado, e não mais um comprovante.
         // A foto do erro do banco e logo "a chave tá dando erro": é queixa, e quem pede a chave de novo também espera resposta.
         if (turn.mediaKind == MediaKind.IMAGE_WITH_CAPTION) return runner.atendeRestaurante && (querMexerNoPedido(normalized) || falaDeAlergia(normalized) || chaveComErro(normalizeCommand(semMarcaDeFoto(turn.body))))
-        if (turn.mediaKind != MediaKind.TEXT) return false
+        if (turn.mediaKind != MediaKind.TEXT) return runner.atendeRestaurante &&
+            legendaDeSaude(turn.body, turn.mediaKind)?.let(::normalizeCommand)?.let { falaDeAlergia(it) || runner.adoeceu(turn.clientId, it, turn.now) } == true
         if (isApagarCommand(normalized) || (runner.atendeRestaurante && (passaNaFrente(turn, normalized) || querMexerNoPedido(normalized) || pedeAChavePix(normalized) || chaveComErro(normalized)))) return true
         val number = parseMenuNumber(turn.body)
         // "Apto 32" logo depois da foto do Pix: a casa precisa ler antes de o entregador sair. "Já paguei" é do próprio comprovante, e espera.

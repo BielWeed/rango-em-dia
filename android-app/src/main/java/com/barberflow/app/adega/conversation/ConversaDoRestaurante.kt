@@ -191,18 +191,18 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // A chave do pedido gravado nunca segue adiante: com ela, o próximo pedido seria tomado por repetição deste e se perderia.
         val aoChegar = if (aberta.step == OrderStep.COMPLETE) aberta.copy(orderKey = novaChave(), pedido = Pedido(temLocalizacao = aberta.pedido.temLocalizacao)) else aberta
         // A legenda é texto do cliente: a alergia escrita nela vale como a escrita na conversa.
-        if (input.mediaKind == MediaKind.IMAGE_WITH_CAPTION) {
-            val legenda = semMarcaDeFoto(input.text)
+        val legenda = legendaDeSaude(input.text, input.mediaKind)
+        if (legenda != null) {
             val daLegenda = normalizeCommand(legenda)
             // Alergia primeiro porque é ela que grava. Quem já passa mal lê do SAMU nos dois caminhos ([falaDeSaude]).
             val deAlergia = falaDeAlergia(daLegenda, loja.casa.cardapio)
             if (deAlergia || adoeceu(daLegenda, loja.casa.cardapio)) {
                 val r = if (deAlergia) alergia(aoChegar, legenda, ctx, loja) else doente(aoChegar, legenda, loja)
                 // Continua podendo ser o comprovante: quem confere o Pix precisa saber que chegou foto.
-                return if (pixDoComprovante(aoChegar, ctx) != null) r.somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT))) else r.comOPixDoOutro(legenda, ctx)
+                return if (input.mediaKind in COMPROVANTES && pixDoComprovante(aoChegar, ctx) != null) r.somando(listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT))) else r.comOPixDoOutro(legenda, ctx)
             }
             // A foto é da tela de erro do banco, e não um comprovante.
-            if (chaveComErro(daLegenda) && outroPix(ctx)) return pessoa(aoChegar, recadoDoPix(ctx))
+            if (input.mediaKind == MediaKind.IMAGE_WITH_CAPTION && chaveComErro(daLegenda) && outroPix(ctx)) return pessoa(aoChegar, recadoDoPix(ctx))
         }
         if (input.mediaKind != MediaKind.TEXT) return midia(aoChegar, input, ctx, loja)
 
@@ -2278,6 +2278,19 @@ private const val TROCO_NAO_ANOTADO = "O troco não ficou anotado: confira antes
 
 /** A notificação traz a legenda com o ícone de foto na frente. */
 internal fun semMarcaDeFoto(texto: String): String = texto.trim().trimStart { !it.isLetterOrDigit() }
+
+private val NOME_DE_ARQUIVO = Regex(".*\\.(pdf|docx?|xlsx?|pptx?|odt|rtf|txt|csv|html?|xml|zip|rar|jpe?g|png|webp|heic|gif|mp4|mov|3gp|avi|mkv|webm)\\b", RegexOption.IGNORE_CASE)
+
+/**
+ * A legenda em que se procura saúde: a da foto, a do documento e a do vídeo. No documento e no vídeo nada além da saúde é lido. Nome de arquivo
+ * não é fala ("alergia.pdf"), e enquete e contato, que chegam no mesmo tipo do vídeo, não têm legenda.
+ */
+internal fun legendaDeSaude(texto: String, tipo: MediaKind): String? = when (tipo) {
+    MediaKind.IMAGE_WITH_CAPTION -> semMarcaDeFoto(texto)
+    MediaKind.DOCUMENT, MediaKind.OTHER -> texto.takeUnless { t -> t.takeWhile { !it.isLetterOrDigit() }.let { "\uD83D\uDC64" in it || "\uD83D\uDCCA" in it } }
+        ?.let { semMarcaDeFoto(NOME_DE_ARQUIVO.replace(it, " ")) }
+    else -> null
+}
 
 /**
  * A regra única da alergia: afirmação dita com o pedido em montagem entra no recado dele, que a cozinha e o entregador leem. Quem volta

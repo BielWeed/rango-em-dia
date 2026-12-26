@@ -335,12 +335,13 @@ class OrderTurnRunner(
      * ([alergiaNoPedido]). Não responde, não muda o passo, não conta erro e não estica o prazo do carrinho.
      */
     internal suspend fun anotaSemResponder(conversationId: String, clientId: String, texto: String, mediaKind: MediaKind, now: Long, timeoutMinutes: Int) {
-        if (mediaKind != MediaKind.TEXT && mediaKind != MediaKind.IMAGE_WITH_CAPTION) return
-        val escrito = if (mediaKind == MediaKind.TEXT) texto.trim() else semMarcaDeFoto(texto)
+        val escrito = if (mediaKind == MediaKind.TEXT) texto.trim() else legendaDeSaude(texto, mediaKind) ?: return
+        // Documento e vídeo só entram pela saúde: "segue o comprovante" não completa a alergia de antes.
+        val soSaude = mediaKind != MediaKind.TEXT && mediaKind != MediaKind.IMAGE_WITH_CAPTION
         val stored = sessions.load(conversationId) ?: return
         if (stored.clientId != clientId || now - stored.updatedAt > timeoutMinutes.toLong() * 60_000L) return
         // Sem o cardápio a conta é mais larga: só serve para não carregar a casa a cada "ok".
-        if (stored.state.alergiaEm == null && !falaDeAlergia(normalizeCommand(escrito))) return
+        if ((stored.state.alergiaEm == null || soSaude) && !falaDeAlergia(normalizeCommand(escrito))) return
         val loja = restaurante?.loja(clientId, now) ?: return
         val semPedidoNaCasa = OpenOrderPolicy.countingOpenOrders(orders.openOrdersForClient(clientId), now).isEmpty()
         val dita = alergiaNoPedido(stored.state, escrito, loja, semPedidoNaCasa)?.first
@@ -361,7 +362,10 @@ class OrderTurnRunner(
 
     /** Os assuntos graves do texto ou da legenda ([com.barberflow.app.adega.conversation.assuntosGraves]). A conversa antiga, da adega, não tem. */
     internal suspend fun assuntosGraves(clientId: String?, texto: String, mediaKind: MediaKind, now: Long, esperando: Boolean = false, conversationId: String? = null): List<AssuntoGrave> {
-        if (restaurante == null || (mediaKind != MediaKind.TEXT && mediaKind != MediaKind.IMAGE_WITH_CAPTION)) return emptyList()
+        if (restaurante == null) return emptyList()
+        // Documento e vídeo: só a saúde da legenda.
+        if (mediaKind != MediaKind.TEXT && mediaKind != MediaKind.IMAGE_WITH_CAPTION)
+            return legendaDeSaude(texto, mediaKind)?.let { assuntosGraves(clientId, it, MediaKind.TEXT, now) }.orEmpty().filter { it == AssuntoGrave.ALERGIA || it == AssuntoGrave.PASSOU_MAL }
         val dito = normalizeCommand(if (mediaKind == MediaKind.TEXT) texto else semMarcaDeFoto(texto))
         val entregue = clientId != null && orders.lastOrderForClient(clientId)?.let { entregueHaPouco(it.order, now) } == true
         // Sem o cardápio a conta é mais larga: só serve para não carregar a casa a cada "ok".

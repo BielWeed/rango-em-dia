@@ -365,6 +365,18 @@ class AssuntoNaEsperaTest : OwnerNoticeHarness() {
         assertTrue(titulos().toString(), "Lucas Teste falou de alergia" in titulos())
     }
 
+    /** Do documento e do vídeo só a saúde conta. Nome de arquivo, enquete e outro assunto seguem como antes. */
+    @Test fun `the caption of a document or a video counts only for health`() {
+        fun assuntos(fala: String, tipo: MediaKind) = runBlocking { ProductionOrderEngine.assuntosGraves(db, "client", fala, tipo, agora, esperando = true) }
+        entregueEsperando(60)
+        for (tipo in listOf(MediaKind.DOCUMENT, MediaKind.OTHER)) {
+            assertEquals(listOf(AssuntoGrave.ALERGIA), assuntos("sou alérgica a camarão, quero cancelar", tipo)); assertEquals(listOf(AssuntoGrave.PASSOU_MAL), assuntos("minha filha passou mal", tipo))
+            for (fala in listOf("alergia.pdf", "cardapio sem gluten.pdf", "comprovante.pdf", "quero cancelar", "veio tudo errado", "devolve meu dinheiro", "a sacola rasgou no caminho", "Vídeo", "")) assertEquals("$tipo $fala", emptyList<AssuntoGrave>(), assuntos(fala, tipo))
+        }
+        assertEquals(emptyList<AssuntoGrave>(), assuntos("📊 Quem tem alergia a camarão?", MediaKind.OTHER)); assertEquals(emptyList<AssuntoGrave>(), assuntos("sou alérgica a camarão", MediaKind.STICKER))
+        diz("🎥 sou alérgica a camarão", depois = 4 * min, tipo = MediaKind.OTHER); assertTrue(titulos().toString(), "Lucas Teste falou de alergia" in titulos())
+    }
+
     /** Devolvida pela casa, some tudo e a conta recomeça. O "0" do cliente não apaga o que a casa ainda não leu. */
     @Test fun `the house giving back clears it and the client zero does not`() {
         pedido(14); diz("manda talher"); diz("quero cancelar", depois = 4 * min); diz("0", depois = 10 * seg)

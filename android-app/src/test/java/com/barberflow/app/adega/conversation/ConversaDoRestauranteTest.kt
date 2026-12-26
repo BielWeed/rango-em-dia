@@ -83,7 +83,7 @@ class ConversaDoRestauranteTest {
         fun confirma(): Pedido = (conversa.responder(s, OrderInput("1", MediaKind.TEXT), ctx()) as OrderDecision.GravarPedido).state.pedido
         fun anota(texto: String): Pedido? = alergiaNoPedido(s, texto, requireNotNull(ctx().loja), semPedidoNaCasa = abertos.isEmpty())?.first
         fun complemento(texto: String, depois: Int = 0): Pedido? = complementoDeAlergia(s, texto, requireNotNull(ctx().loja).agora.toEpochMilli() + depois * 60_000L)?.first
-        fun manda(tipo: MediaKind) = vai(OrderInput("", tipo))
+        fun manda(tipo: MediaKind, texto: String = "") = vai(OrderInput(texto, tipo))
         fun legenda(texto: String) = vai(OrderInput(texto, MediaKind.IMAGE_WITH_CAPTION))
         private fun vai(i: OrderInput): Papo { d = conversa.responder(s, i, ctx()) as OrderDecision.Reply; s = d.next; return this }
     }
@@ -2949,6 +2949,34 @@ class ConversaDoRestauranteTest {
         fun rua() = naEntrega().diz("1", "1").also { assertEquals(Parte.ENDERECO, it.s.pedido.parte) }
         for (fala in listOf("a marmita de 2 dias atrás me fez mal", "passei mal às 3 da manhã")) { val p = rua().diz(fala); assertEquals(fala, TextosDaCasa.PASSOU_MAL, p.fala); chamouACasa(fala, p); assertNull(fala, p.s.pedido.endereco) }
         for (fala in listOf("tô na UPA 24h, recepção", "tô na UPA, recepção", "hospital santa casa, 120")) { val p = rua().diz(fala); assertTrue("$fala: ${p.fala}", p.d.effects.isEmpty()); assertTrue(fala, p.fala != TextosDaCasa.PASSOU_MAL) }
+    }
+
+    /** A legenda do documento e do vídeo sumia inteira. Dela só a saúde é lida, e nome de arquivo não é fala. */
+    @Test fun legendaDeDocumentoEDeVideoValeSoPelaSaude() {
+        val alergias = listOf(
+            MediaKind.DOCUMENT to "📄 sou alérgica a camarão", MediaKind.DOCUMENT to "sou alérgica a camarão", MediaKind.DOCUMENT to "📄 laudo.pdf\nsou alérgica a camarão",
+            MediaKind.OTHER to "🎥 sou alérgica a camarão", MediaKind.OTHER to "📹 sou alérgica a camarão", MediaKind.OTHER to "sou alérgica a camarão",
+        )
+        for ((tipo, texto) in alergias) {
+            val p = naEntrega().manda(tipo, texto); chamouACasa(texto, p); assertTrue("$texto: ${p.fala}", TextosDaCasa.ALERGIA in p.fala.orEmpty())
+            assertTrue("$texto: ${p.s.pedido.observacao}", "camarão" in p.s.pedido.observacao)
+        }
+        for (tipo in listOf(MediaKind.DOCUMENT, MediaKind.OTHER)) {
+            val p = Papo("12:00").manda(tipo, "minha filha comeu e vomitou"); assertEquals(TextosDaCasa.PASSOU_MAL, p.fala); chamouACasa("$tipo", p)
+        }
+        // O resto fica como se a legenda não existisse.
+        fun noPix() = depoisDoPedido().apply { abertos = abertos.map { it.copy(paymentMethod = PaymentMethod.PIX) } }
+        val semSaude = listOf(
+            MediaKind.DOCUMENT to listOf("📄 alergia.pdf", "alergia.pdf", "📄 cardapio sem gluten.pdf", "📄 LAUDO ALERGIA.PDF", "📄 comprovante.pdf", "application/pdf", "📄 tira a cebola", "📄 quero cancelar", "📄 a chave tá dando erro"),
+            MediaKind.OTHER to listOf("🎥 Vídeo", "🎥", "video/mp4", "GIF", "🎥 alergia.mp4", "🎥 tira a cebola", "🎥 veio errado", "👤 Bia Alérgica", "📊 Quem tem alergia a camarão?"),
+        )
+        for ((tipo, textos) in semSaude) for (texto in textos) for ((onde, papo) in listOf<Pair<String, () -> Papo>>("começo" to { Papo("12:00") }, "montando" to { naEntrega() }, "com Pix" to { noPix() })) {
+            val com = papo().manda(tipo, texto); val sem = papo().manda(tipo)
+            assertEquals("$onde $texto", listOf(sem.fala, sem.s.step, sem.d.effects, sem.s.pedido.observacao), listOf(com.fala, com.s.step, com.d.effects, com.s.pedido.observacao))
+        }
+        assertEquals("o PDF continua sendo o comprovante", listOf(OrderEffect.MarkAttention(AttentionReason.PIX_RECEIPT)), noPix().manda(MediaKind.DOCUMENT, "📄 comprovante.pdf").d.effects)
+        assertEquals(listOf(AttentionReason.PIX_RECEIPT, AttentionReason.HUMAN).map { OrderEffect.MarkAttention(it) }, noPix().manda(MediaKind.DOCUMENT, "📄 segue o pix, sou alérgica a camarão").d.effects)
+        chamouACasa("vídeo nunca é comprovante", noPix().manda(MediaKind.OTHER, "🎥 sou alérgica a camarão"))
     }
 
     @Test fun legendaDeQuemPassouMal() {
