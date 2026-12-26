@@ -84,6 +84,7 @@ import com.barberflow.app.messaging.StoreRequestAlerts
 import com.barberflow.app.messaging.recordUnsentConfirmationWarning
 import com.barberflow.app.safeDatabaseFlow
 import com.barberflow.app.screens.ScreenHost
+import com.barberflow.app.ui.AoLadoOuEmbaixo
 import com.barberflow.app.ui.FeedbackNotice
 import com.barberflow.app.ui.FolhaSemVoltarProprio
 import com.barberflow.app.ui.VoltarDaFolha
@@ -639,24 +640,25 @@ internal fun OrderDetailSheet(
                         modifier = Modifier.padding(vertical = 2.dp),
                         color = MaterialTheme.colorScheme.outlineVariant,
                     )
-                    Row(
+                    AoLadoOuEmbaixo(
+                        principal = {
+                            Text(
+                                text = "Total",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(end = 12.dp),
+                            )
+                        },
+                        lateral = {
+                            Text(
+                                text = sheet.totalText,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        },
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Total",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = sheet.totalText,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
+                        vaoEmbaixo = 2.dp,
+                    )
                 }
             }
 
@@ -779,17 +781,14 @@ internal fun OrderDetailSheet(
                 }
             }
 
-            // Botões secundários lado a lado: "Mandar ao entregador" e "Avisar cliente".
+            // Botões secundários: lado a lado na letra comum; a partir de 1,5x ficam um embaixo do outro com a largura toda.
             // "Avisar cliente" em preparo diz que foi aceito e a previsão; depois, que saiu ou está pronto.
             val showSecondaryActions =
                 order.status == OrderStatus.ACCEPTED || order.status == OrderStatus.OUT_FOR_DELIVERY
             if (showSecondaryActions) {
                 sheet.locationReminder?.let { AvisoAmareloDaFolha(it) }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (!order.isPickup) OutlinedButton(
+                val botaoEntregador: @Composable (Modifier) -> Unit = { mod ->
+                    OutlinedButton(
                         onClick = {
                             clearNotice()
                             startPendingAction(acao = "share", closeOnSuccess = false)
@@ -818,9 +817,7 @@ internal fun OrderDetailSheet(
                             }
                         },
                         enabled = !host.busy,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp),
+                        modifier = mod.heightIn(min = 48.dp),
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         colors = ButtonDefaults.outlinedButtonColors(
@@ -832,13 +829,27 @@ internal fun OrderDetailSheet(
                             text = "Mandar ao entregador",
                             style = MaterialTheme.typography.labelLarge,
                             textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-
-                    BotaoAvisarCliente(habilitado = !host.busy, modifier = Modifier.weight(1f)) {
-                        avisarCliente { full -> notifyCustomerDetailed(context = context, db = db, order = full, withEmojis = readOrderMessagesUseEmojis(db)) }
+                }
+                val aoAvisarCliente: () -> Unit = {
+                    avisarCliente { full -> notifyCustomerDetailed(context = context, db = db, order = full, withEmojis = readOrderMessagesUseEmojis(db)) }
+                }
+                if (density.fontScale >= 1.5f) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (!order.isPickup) botaoEntregador(Modifier.fillMaxWidth())
+                        BotaoAvisarCliente(habilitado = !host.busy, modifier = Modifier.fillMaxWidth(), onClick = aoAvisarCliente)
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (!order.isPickup) botaoEntregador(Modifier.weight(1f))
+                        BotaoAvisarCliente(habilitado = !host.busy, modifier = Modifier.weight(1f), onClick = aoAvisarCliente)
                     }
                 }
             }
@@ -1252,8 +1263,6 @@ private fun BotaoAvisarCliente(habilitado: Boolean, modifier: Modifier, onClick:
             text = "Avisar cliente",
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
             textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

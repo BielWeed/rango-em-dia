@@ -113,6 +113,7 @@ import com.barberflow.app.cardapio.ondeFicaOPreco
 import com.barberflow.app.cardapio.precoEm
 import com.barberflow.app.cardapio.situacao
 import com.barberflow.app.cardapio.textoDosDias
+import com.barberflow.app.ui.DialogoConfirmarApagar
 import com.barberflow.app.ui.ladosLivres
 import com.barberflow.app.ui.safeBottomBarPadding
 import java.time.LocalDate
@@ -1999,56 +2000,6 @@ internal fun DialogoDiasDoItem(
                 .heightIn(min = 48.dp),
         ) {
             Text("Pronto", style = MaterialTheme.typography.titleMedium)
-        }
-        TextButton(
-            onClick = onCancelar,
-            colors = ButtonDefaults.textButtonColors(contentColor = cores.onSurfaceVariant),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
-        ) {
-            Text("Cancelar", style = MaterialTheme.typography.labelLarge)
-        }
-    }
-}
-
-@Composable
-internal fun DialogoConfirmarApagar(
-    titulo: String,
-    texto: String,
-    botao: String,
-    habilitado: Boolean,
-    onCancelar: () -> Unit,
-    onConfirmar: () -> Unit,
-) {
-    val cores = MaterialTheme.colorScheme
-    DialogoBase(onDismissRequest = onCancelar) {
-        Text(
-            text = titulo,
-            style = MaterialTheme.typography.titleLarge,
-            color = cores.onSurface,
-            modifier = Modifier.semantics { heading() },
-        )
-        Text(
-            text = texto,
-            style = MaterialTheme.typography.bodyMedium,
-            color = cores.onSurfaceVariant,
-        )
-        Button(
-            onClick = onConfirmar,
-            enabled = habilitado,
-            shape = MaterialTheme.shapes.medium,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = cores.error,
-                contentColor = cores.onError,
-                disabledContainerColor = cores.surfaceVariant,
-                disabledContentColor = cores.onSurfaceVariant,
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
-        ) {
-            Text(botao, style = MaterialTheme.typography.titleMedium)
         }
         TextButton(
             onClick = onCancelar,

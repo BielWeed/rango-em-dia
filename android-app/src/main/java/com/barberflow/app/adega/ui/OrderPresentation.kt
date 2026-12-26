@@ -23,6 +23,7 @@ import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.detalheDaLinha
 import com.barberflow.app.cardapio.hora
 import com.barberflow.app.cardapio.preparoDaLinha
+import com.barberflow.app.cardapio.trocasDaLinha
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.data.HandoffRow
 import com.barberflow.app.data.MessagingBindingEntity
@@ -127,6 +128,8 @@ internal data class OrderCardModel(
     /** "Prometido até 12:25" até sair; na rua, só depois da hora: "Prometido até 12h25. Já chegou?". */
     val promise: String? = null,
     val late: Boolean = false,
+    /** Cada "SEM ..." do pedido; quando há mais de um item, leva a quantidade e o nome dele na frente ("1× Yakisoba: SEM camarão"). */
+    val trocas: List<String> = emptyList(),
 ) {
     /** Texto da etiqueta; "OUTRO PEDIDO ABERTO" leva o número do outro pedido ("OUTRO PEDIDO ABERTO: #12"). */
     fun badgeText(badge: OrderBadge): String =
@@ -250,6 +253,10 @@ internal fun orderCardModel(
     val jaChegou = o.previsaoAte?.takeIf { o.status == OrderStatus.OUT_FOR_DELIVERY && !o.isPickup && nowEpochMs > it }
         ?.let { "Prometido até ${hora(Instant.ofEpochMilli(it), zone)}. Já chegou?" }
 
+    val trocas = order.items.flatMap { item ->
+        PedidoCodec.decodeLinha(item.detailsJson)?.let(::trocasDaLinha).orEmpty().map { if (order.items.size > 1) "${item.quantity}× ${nomeEscrito(item)}: $it" else it }
+    }
+
     return OrderCardModel(
         orderId = o.id,
         header = header,
@@ -269,6 +276,7 @@ internal fun orderCardModel(
             (if (late) "ATRASADO: prometido " else "Prometido ") + (if (from == null) "até " else "entre ${formatClockTime(from, zone)} e ") + formatClockTime(it, zone)
         } ?: jaChegou,
         late = late,
+        trocas = trocas,
     )
 }
 

@@ -14,13 +14,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,6 +43,7 @@ import com.barberflow.app.data.SaidaDoDano
 import com.barberflow.app.instalacao.GuiaPrimaryStepButton
 import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.clearLocalDataAndStopRobotExtras
+import com.barberflow.app.ui.DialogoConfirmarApagar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -300,27 +299,22 @@ internal fun DadosDanificadosTela(
         } else {
             "Os pedidos, o cardápio, os clientes, as configurações da casa e os contatos bloqueados começam vazios. Se já houver espaço livre, o arquivo danificado será guardado antes."
         }
-        AlertDialog(
-            onDismissRequest = { if (!ocupado) confirmar = false },
-            title = { Text("Começar do zero?") },
-            text = { Text(textoConfirmacao) },
-            confirmButton = {
-                TextButton(
-                    enabled = !ocupado,
-                    onClick = {
-                        confirmar = false
-                        sair(
-                            trabalho = { zerar(context) },
-                            tituloLimpeza = "Dados apagados",
-                            textoLimpeza = TEXTO_LIMPEZA_PENDENTE_ZERAR,
-                            falha = { "Não deu para começar do zero. Tente de novo." },
-                        )
-                    },
-                ) { Text("Sim, começar do zero") }
+        DialogoConfirmarApagar(
+            titulo = "Começar do zero?",
+            texto = textoConfirmacao,
+            botao = "Sim, começar do zero",
+            habilitado = !ocupado,
+            onCancelar = { confirmar = false },
+            onConfirmar = {
+                confirmar = false
+                sair(
+                    trabalho = { zerar(context) },
+                    tituloLimpeza = "Dados apagados",
+                    textoLimpeza = TEXTO_LIMPEZA_PENDENTE_ZERAR,
+                    falha = { "Não deu para começar do zero. Tente de novo." },
+                )
             },
-            dismissButton = {
-                TextButton(enabled = !ocupado, onClick = { confirmar = false }) { Text("Voltar") }
-            },
+            cancelar = "Voltar",
         )
     }
 }

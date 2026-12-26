@@ -1,5 +1,6 @@
 package com.barberflow.app.adega.ui
 
+import com.barberflow.app.adega.conversation.PedidoCodec
 import com.barberflow.app.adega.domain.CashierDay
 import com.barberflow.app.adega.domain.TaxasDeEntrega
 import com.barberflow.app.adega.domain.diaDeVenda
@@ -9,7 +10,14 @@ import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.OrderWithItems
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.cardapio.DetalheDaEtapa
+import com.barberflow.app.cardapio.Escolhas
+import com.barberflow.app.cardapio.Jeito
+import com.barberflow.app.cardapio.LinhaDoCarrinho
+import com.barberflow.app.cardapio.OpcaoEscolhida
 import com.barberflow.app.cardapio.Recebimento
+import com.barberflow.app.cardapio.Retiravel
+import com.barberflow.app.cardapio.Retrato
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.data.HandoffRow
 import com.barberflow.app.data.MessagingBindingEntity
@@ -729,5 +737,108 @@ class OrderPresentationTest {
             HandoffRow(chat, HumanWaiting.handoffKey(outroChat, 30_000L, "e4")),
         )
         assertEquals(emptySet<String>(), pedidosComRecadoSemResposta(listOf(p1, p2), listOf(binding), naoHandoff))
+    }
+
+    @Test
+    fun `card model extracts sem swaps with quantity and item name on multi-item orders`() {
+        val base = pngOrder24(status = OrderStatus.ACCEPTED)
+        val now = epochMs(thursday, 21, 40)
+
+        fun itemRestaurante(
+            id: String,
+            nome: String,
+            categoria: String? = null,
+            sem: List<Pair<String, String>> = emptyList(),
+            detalhes: List<DetalheDaEtapa> = emptyList(),
+        ): OrderItem {
+            val retiraveis = sem.map { (chave, ing) -> Retiravel(chave, ing, null) }
+            val linha = LinhaDoCarrinho(
+                itemId = id,
+                cardapioId = "c1",
+                escolhas = Escolhas(semIngredientes = sem.map { it.first }.toSet()),
+                quantidade = 1,
+                unidadeCents = 1_400L,
+                retrato = Retrato(
+                    nome = nome,
+                    detalhes = detalhes,
+                    retiraveis = retiraveis,
+                    alcool = false,
+                    temEtapas = detalhes.isNotEmpty(),
+                    categoria = categoria,
+                ),
+            )
+            return base.items[1].copy(
+                id = id,
+                productNameSnapshot = nome,
+                variantLabelSnapshot = "",
+                detailsJson = PedidoCodec.encodeLinha(linha),
+            )
+        }
+
+        // Valor padrão do campo novo em OrderCardModel é lista vazia.
+        val semTrocasPadrao = OrderCardModel(
+            orderId = "o1",
+            header = "#1 · 21:38",
+            statusLabel = "EM PREPARO",
+            customerName = "Ana",
+            itemLines = emptyList(),
+            addressLine = "",
+            paymentChip = "Pix",
+            badges = emptyList(),
+            totalText = "R$ 14,00",
+            actions = emptyList(),
+        )
+        assertEquals(emptyList<String>(), semTrocasPadrao.trocas)
+        assertEquals(emptyList<String>(), orderCardModel(base, now, zone).trocas)
+
+        // Pedido com 1 item: pílula leva só "SEM ..." (sem prefixo do nome do item).
+        val yakisobaSemCamarao = itemRestaurante("i1", "Yakisoba", sem = listOf("item/cam" to "Camarão"))
+        assertEquals(
+            listOf("SEM camarão"),
+            orderCardModel(base.copy(items = listOf(yakisobaSemCamarao)), now, zone).trocas,
+        )
+
+        // Pedido com mais de um item: leva a quantidade e o nome do item na frente, e cada item fala por si.
+        val marmita = itemRestaurante(
+            "i0",
+            "Marmita M",
+            detalhes = listOf(DetalheDaEtapa("e1", "Mistura", Jeito.LISTA, listOf(OpcaoEscolhida("o1", "Frango")))),
+        )
+        val yakisobaRepetido = itemRestaurante("i2", "Yakisoba", sem = listOf("item/cam" to "Camarão", "item/ceb" to "Cebola"))
+        assertEquals(
+            listOf("1× Yakisoba: SEM camarão", "1× Yakisoba: SEM camarão", "1× Yakisoba: SEM cebola"),
+            orderCardModel(base.copy(items = listOf(marmita, yakisobaSemCamarao, yakisobaRepetido)), now, zone).trocas,
+        )
+
+        // Nome repetido com categoria: o prefixo usa nomeEscrito para diferenciar os itens.
+        val pastelCarne = itemRestaurante("i3", "Carne", categoria = "Pastéis", sem = listOf("item/az" to "Azeitona"))
+        val esfirraCarne = itemRestaurante("i4", "Carne", categoria = "Esfirras")
+        assertEquals(
+            listOf("1× Carne (Pastéis): SEM azeitona"),
+            orderCardModel(base.copy(items = listOf(pastelCarne, esfirraCarne)), now, zone).trocas,
+        )
+
+        // Pizza dividida: a pílula diz de qual metade sai, e o que sai da pizza inteira não parece da última metade.
+        val pizza = itemRestaurante(
+            "i6",
+            "Pizza G",
+            sem = listOf("cal/ceb" to "Cebola", "item/az" to "Azeitona"),
+            detalhes = listOf(DetalheDaEtapa("e2", "Sabores", Jeito.METADES, listOf(OpcaoEscolhida("cal", "Calabresa"), OpcaoEscolhida("fra", "Frango")))),
+        )
+        assertEquals(
+            listOf("1/2 Calabresa SEM cebola", "SEM azeitona em tudo"),
+            orderCardModel(base.copy(items = listOf(pizza)), now, zone).trocas,
+        )
+
+        // A quantidade da etiqueta é a do item.
+        val tres = yakisobaSemCamarao.run { copy(quantity = 3, lineTotalCents = unitPriceCents * 3, depositLineTotalCents = depositLineTotalCents * 3) }
+        assertEquals(
+            listOf("3× Yakisoba: SEM camarão"),
+            orderCardModel(base.copy(items = listOf(marmita, tres)), now, zone).trocas,
+        )
+
+        // Linha com JSON estragado é ignorada sem falhar.
+        val quebrado = base.items[1].copy(id = "i5", detailsJson = "{nao-abre")
+        assertEquals(emptyList<String>(), orderCardModel(base.copy(items = listOf(quebrado)), now, zone).trocas)
     }
 }

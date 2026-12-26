@@ -91,6 +91,7 @@ import com.barberflow.app.cardapio.oQueTemHoje
 import com.barberflow.app.cardapio.podeAcompanhar
 import com.barberflow.app.cardapio.topoDoCardapio
 import com.barberflow.app.ui.AoLadoOuEmbaixo
+import com.barberflow.app.ui.DialogoConfirmarApagar
 import com.barberflow.app.ui.ladosLivres
 import com.barberflow.app.ui.shell.TabHeader
 import com.barberflow.app.ui.theme.BarberColors
