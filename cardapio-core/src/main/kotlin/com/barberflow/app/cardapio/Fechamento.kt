@@ -639,8 +639,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         // "João: frango" e "rua das flores 120" não contam nada à cozinha.
         val semOLugar = NOME_DA_LISTA.replace(escrito, " ").split(PONTUACAO).filterNot { ehFrase(it) && TelasDoFechamento.pareceEndereco(it) && !FALA_DE_SI.containsMatchIn(nomeSimples(it)) && !pedeComida(nomeSimples(it), loja) }.joinToString(" ")
         val dito = nomeSimples(escrito); val paga = falaSoDeDinheiro(escrito, dito); val soPaga = paga && !pedeComida(dito, loja)
-        // "Já paguei, deixa na porta": as palavras são de pagamento, e o recado é de quem entrega.
-        if (paga && DEIXA_EM.containsMatchIn(dito)) return false
+        // "Já paguei, deixa na porta", "estou na porta", "manda pouco": as palavras são de pagamento/escolha, mas o recado é operacional/cozinha.
+        if (paga && (DEIXA_EM.containsMatchIn(dito) || MANDA_POUCO.containsMatchIn(dito) || NA_PORTA_OPERACIONAL.containsMatchIn(dito))) return false
         return palavras(semOQueNaoESaude(nomeSimples(SOU_FULANO.replace(semOLugar, " "))).let { if (paga) semOPagamento(it) else it }).all {
             it.length <= 1 || it in SO_ESCOLHA || it.all(Char::isDigit) || (paga && it in DE_PAGAR) || (!soPaga && (it in DA_TROCA || it in DE_QUEM_PEDE || it in nomes || citaComida(it, loja) || citaAlimento(it)))
         }
@@ -732,17 +732,19 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (dinheiro && !temParaOPapel(escrito, loja)) return false
         val cuidado = pedeCuidado(dito)
         val saudeNum = p.parte == Parte.CONFERE_ENDERECO && falaDeSaudeComNumero(escrito)
-        if ((!ehFrase(escrito) && !saudeNum) || !(pareceRecado(escrito) || saudeNum || afirmaEPergunta(escrito) || ((cuidado || dinheiro) && !perguntaSemResposta(escrito) && !COMECA_PERGUNTANDO.containsMatchIn(dito)))) return false
+        val restricaoNoEndereco = ((p.parte == Parte.ENDERECO && perguntaDeRestricaoNoEndereco(escrito)) ||
+            (p.parte == Parte.CONFERE_ENDERECO && PEDE_SEM_OU_TIRAR.containsMatchIn(dito))) && !trocaItem(dito, p)
+        if ((!ehFrase(escrito) && !saudeNum) || !(pareceRecado(escrito) || saudeNum || restricaoNoEndereco || afirmaEPergunta(escrito) || ((cuidado || dinheiro) && !perguntaSemResposta(escrito) && !COMECA_PERGUNTANDO.containsMatchIn(dito)))) return false
         // Papel sujo é melhor que restrição perdida.
-        if (!cuidado && (pedeParaOutroDia(escrito) || achaQueFechou(dito) || SO_O_SABOR.matches(dito))) return false
-        if (!cuidado && soComida(escrito)) return false
+        if (!cuidado && !restricaoNoEndereco && (pedeParaOutroDia(escrito) || achaQueFechou(dito) || SO_O_SABOR.matches(dito))) return false
+        if (!cuidado && !restricaoNoEndereco && soComida(escrito)) return false
         if (!cuidado && p.parte == Parte.MONTANDO && soItemForaDaLista(p, escrito)) return false
         val doCardapio = doCardapio()
         if (palavras(dito).all { it in SO_ESCOLHA || it in doCardapio || it.all(Char::isDigit) }) return false
         return when (p.parte) {
             // "Santa Mônica" é o bairro que ele não achou na lista, e "tá errado o número" é da conferência.
             Parte.BAIRRO -> cuidado || pedeComida(dito, loja) || contaDeAlguem(escrito) || (dito.split(' ').size >= 4 && !daUmLugar(escrito) && !DIZ_ONDE.containsMatchIn(dito))
-            Parte.CONFERE_ENDERECO -> cuidado || pedeComida(dito, loja) || contaDeAlguem(escrito) || recadoDeEntregaOuMesa(escrito) || (!daUmLugar(escrito) && !DIZ_ONDE.containsMatchIn(dito))
+            Parte.CONFERE_ENDERECO -> cuidado || restricaoNoEndereco || pedeComida(dito, loja) || contaDeAlguem(escrito) || recadoDeEntregaOuMesa(escrito) || (!daUmLugar(escrito) && !DIZ_ONDE.containsMatchIn(dito))
             Parte.RECEBER -> cuidado || contaDeAlguem(escrito) || !DIZ_ONDE.containsMatchIn(dito)
             // "Vou dar uma de 100" responde a pergunta do troco, mesmo que o robô não tenha lido o valor.
             Parte.TROCO -> cuidado || pedeComida(dito, loja) || (dito.none(Char::isDigit) && !VALOR_POR_EXTENSO.containsMatchIn(dito))
@@ -1339,6 +1341,34 @@ private fun perguntaNoEndereco(escrito: String): Boolean = escrito.none { it.isD
         ehPerguntaSemInterrogacao(it) || (terminaEmPergunta(escrito) && !daUmLugar(escrito))
 }
 
+/** Palavras que não são ingrediente nem restrição alimentar: bloqueiam falsos positivos em "sem X" e "tirar/retirar X". */
+private const val NAO_INGREDIENTE =
+    "mais|problemas?|pressa|querer|duvidas?|falta|troco|juros|taxa|taxas|frete|entrega|entregas|retirada|retiradas|pedido|pedidos|" +
+        "endereco|numero|chave|pix|cartao|cartoes|dinheiro|credito|debito|pagamento|valor|preco|desconto|promocao|cupom|" +
+        "campainha|interfone|portao|porteiro|portaria|elevador|placa|complemento|cep|asfalto|nome|sinal|nota|recibo|comprovante|" +
+        "ai|la|aqui|na|no|nas|nos|em|com|de|do|da|dos|das|pra|pro|para|hoje|agora|depois|antes|logo|ja|mesa|local|loja|casa|balcao|" +
+        "os|as|um|uma|uns|umas|todo|toda|muito|muita|meus?|minhas?|ess[ea]s?|est[ea]s?"
+
+/**
+ * No passo do endereço, pergunta que pede para tirar/evitar ingrediente ou expressa restrição ("pode vir sem pimenta?",
+ * "dá pra mandar sem cebola?", "pode tirar o alho?"): não pode cair no "não sei" e sumir. Perguntas sobre taxa, bairro,
+ * retirada no local, dúvida ou cardápio ("tem alguma coisa sem molho?") ficam fora.
+ */
+private val PEDE_SEM_OU_TIRAR = Regex(
+    "\\b(?:podem?|poderiam?|da (?:pra|para)|tem como|conseguem?|teria como) " +
+        "(?:(?:me |nos )?(?:vir|mandar|fazer|preparar|ser|colocar|botar|por|entregar|enviar|trazer|deixar) )?" +
+        "(?:sem (?:(?:o|a|os|as) )?(?!(?:$NAO_INGREDIENTE)\\b)[a-z]{2,}" +
+        "|(?:(?:re)?tirar|nao (?:colocar|botar|por|mandar|usar)) (?:(?:o|a|os|as|um|uma|uns|umas|todo|toda|muito|muita|meus?|minhas?|ess[ea]s?|est[ea]s?) )?(?!(?:$NAO_INGREDIENTE)\\b)[a-z]{2,}" +
+        "|(?:com )?pouc[oa] (?:sal|sodio|oleo|gordura|pimenta|tempero|alho|cebola|molho|acucar))" +
+        "|\\bsem (?:(?:o|a|os|as) )?(?!(?:$NAO_INGREDIENTE)\\b)[a-z]{2,}(?: (?:e|ou) (?!(?:$NAO_INGREDIENTE)\\b)[a-z]{2,}){0,2} (?:pode|da|tem como)\\b",
+)
+
+fun perguntaDeRestricaoNoEndereco(escrito: String): Boolean {
+    if (escrito.any(Char::isDigit) || TelasDoFechamento.pareceEndereco(escrito)) return false
+    val dito = nomeSimples(escrito)
+    return PEDE_SEM_OU_TIRAR.containsMatchIn(dito) || contaRestricao(dito) || ALGUEM_TEM.containsMatchIn(dito)
+}
+
 /** No resumo: palavras que não são resposta curta, pergunta, pagamento nem ordem sobre o pedido são um recado no lugar errado. */
 private fun pareceRecado(escrito: String): Boolean {
     val dito = nomeSimples(escrito)
@@ -1363,15 +1393,17 @@ private val CUIDADO = Regex(
 )
 /** Restrição, saúde, bicho, criança, "não posso" ou "sem": a frase vai ao papel mesmo que também cumprimente, pague ou troque um item. [dito] em [nomeSimples]. */
 fun pedeCuidado(dito: String): Boolean = ALERGIA_DITA.containsMatchIn(dito) || falaDeRestricao(dito) || semOQueNaoESaude(if (falaSoDeDinheiro(dito, dito)) PARENTE.replace(dito, " ") else dito).let { SAUDE_DE_ALGUEM.containsMatchIn(it) || CUIDADO.containsMatchIn(it) }
-/** "Meu filho já pagou" é de quem paga, e não de quem come. */
-private val PARENTE = Regex("\\b(?:meus?|minhas?) (?:filh[oa]s?|net[oa]s?|bebes?)\\b")
+/** "Meu filho já pagou", "minha filha leva a maquininha": só quando o parente é quem paga, e não quem come ou tem problema. */
+private val PARENTE = Regex(
+    "\\b(?:meus?|minhas?) (?:filh[oa]s?|net[oa]s?)(?= (?:(?:ja|vai|vao|esta|ta|que|tambem|so) ){0,2}(?:pag(?:ou|a|am|ar|ando)|fez|fizeram|faz(?:em)?|mand(?:ou|a|am)|envi(?:ou|a|am)|transferi(?:u|ram|r)?|pass(?:ou|a|am)|acert(?:ou|a|am)|lev(?:a|am|ou)|traz(?:em)?|trouxe|tem (?:pix|dinheiro|cartao|troco)))",
+)
 private fun semOQueNaoESaude(dito: String): String = NAO_E_SAUDE.replace(TEM_COMO_PAGAR.replace(dito, " "), " ")
 /** "Sou a Ana", "tenho pressa", "não posso esperar", "veio sem talher", "pra minha filha" e mais nada: as mesmas palavras de uma restrição, sem nenhuma. */
 private val NAO_E_SAUDE = Regex(
     "\\bsou (?=(?:o|a|eu|d[aeo]|aqui)\\b)|\\b(?:tenho|temos|tive) (?:(?:(?:o|os|um|uma|muita|so|mais) )*(?:fome|pressa|comprovantes?|duvidas?|pergunta|certeza|vontade|preferencia)\\b)" +
         "|\\b(?:nao|n) (?:posso|podemos|pode) (?:(?:esperar|sair|ir|demorar|atrasar|atender|descer|buscar|falar|receber|ficar)\\b)" +
         "|\\b(?:veio|vieram|chegou|chegaram|ta|tava|esta|estava|mandaram|entregaram)(?: \\w+){0,2} sem \\w+" +
-        "|\\b(?:pra|para|pro|d[oa]) (?:(?:o|a|os|as) )?(?:meus?|minhas?|nossos?|nossas?) (?:filh[oa]s?|net[oa]s?|bebes?)(?=\\W*$| ?[,.;!]| (?:veio|chegou|ta|esta|estava|nao veio|nao chegou)\\b)",
+        "|\\b(?:pra|para|pro|d[oa]) (?:(?:o|a|os|as) )?(?:meus?|minhas?|nossos?|nossas?) (?:filh[oa]s?|net[oa]s?)(?=\\W*$| ?[,.;!]| (?:veio|chegou|ta|esta|estava|nao veio|nao chegou)\\b)",
 )
 /** "Minha sogra tem crohn" e "minha esposa tá com gota" contam de alguém. Objetos/lugares comuns e "Tem marmita?" ficam fora. */
 private val ALGUEM_TEM = Regex(
@@ -1381,6 +1413,14 @@ private val ALGUEM_TEM = Regex(
         "maquininha|banco|app|aplicativo|internet|sinal|carro|moto|trabalho|servico|obra)s?\\b)\\w+ (?:\\w+ ){0,2}(?:tem|tinha|teve|(?:es)?ta(?:va)? com)\\b",
 )
 private val DEIXA_EM = Regex("\\bdeix(?:a|e|ar|em) (?:(?:la|ai) )?(?:n[ao]|com [oa]) (?!pix\\b|cartao|dinheiro|credito|debito|maquin|conta\\b)\\w+")
+/** "Pago em dinheiro, manda pouco": instrução de quantidade para a cozinha, diferente de "espera um pouco" ou "pago um pouco no pix". */
+private val MANDA_POUCO = Regex(
+    "\\b(?:mand(?:a|ar|e|em)|coloc(?:a|ar|ue|uem)|po(?:e|r|nha|nham)|bot(?:a|ar|e|em)|traz(?:er)?|trag(?:a|am)) (?:um )?pou(?:co|ca|cos|cas|quinh[oa]s?)\\b",
+)
+/** "Já paguei, estou na porta", "espera na porta": aviso operacional na porta, diferente de "pago na porta". */
+private val NA_PORTA_OPERACIONAL = Regex(
+    "\\b(?:estou|to|tou|esper(?:a|ando|e|em)|aguard(?:o|ando|a|e|em)|cheguei|fica|fico|chama|toca) (?:(?:la|ai|aqui) )?na porta\\b",
+)
 /** "Chegou sem o refri" é [queixa] do que já veio, e não um jeito de preparar o próximo. Com outro trecho que ninguém entende ("minha vó tem refluxo"), a frase é da cozinha. */
 fun soFalaDoQueVeio(escrito: String, loja: LojaNoTurno, queixa: (String) -> Boolean): Boolean {
     val doQueVeio = { trecho: String -> VEIO_SEM.containsMatchIn(nomeSimples(trecho)) || queixa(trecho) }
@@ -1441,7 +1481,9 @@ private val FALHOU = Regex("\\b(?:erro|errad[oa]|errei|invalid[oa]|recusad[oa]|n
 private val JA_MANDOU = Regex("\\bja (?:mandei|fiz|enviei|transferi|passei)\\b(?! (?:o|a|os|as|um|uma|meu|minha|tudo)\\b)")
 private fun falaSoDeDinheiro(escrito: String, dito: String): Boolean = FALA_DO_DINHEIRO.containsMatchIn(dito) || chaveQueFalhou(escrito) || falaDePagar(dito) || falaEmPagar(dito) || dizQuePagou(dito) || citaTroco(escrito) ||
     pedeAChavePix(escrito) || repartePagamento(escrito) || REPARTE_A_CONTA.containsMatchIn(dito)
-private fun semOPagamento(dito: String): String = listOf(FALA_DO_DINHEIRO, FALA_DE_PAGAR, REPARTE_A_CONTA, FALA_EM_PAGAR, VALOR_POR_EXTENSO).fold(PARENTE.replace(dito, " ")) { resto, fala -> fala.replace(resto, " ") }
+/** Expressões fixas de pagamento ("manda a chave de novo", "cobraram a taxa e eu fui buscar", "vou pagar daqui a pouco") que não são recado. */
+private val SEM_RECADO_NO_PAGAMENTO = Regex("\\b(?:de novo|fui buscar|daqui a pouco)\\b")
+private fun semOPagamento(dito: String): String = listOf(FALA_DO_DINHEIRO, FALA_DE_PAGAR, REPARTE_A_CONTA, FALA_EM_PAGAR, VALOR_POR_EXTENSO, SEM_RECADO_NO_PAGAMENTO).fold(PARENTE.replace(dito, " ")) { resto, fala -> fala.replace(resto, " ") }
 private const val QUANTAS_PEDE = "(?:uma?|dois|duas|tres|quatro|cinco|\\d{1,2}|outr[oa])"
 private val UMAS_QUANTAS = Regex("\\b(?:dois|duas|tres|quatro|cinco|\\d{1,2})\\b")
 private val TAMANHO_OU_ORDEM = Regex("\\b(grandes?|pequen[oa]s?|medi[oa]s?|primeir[oa]|segund[oa]|terceir[oa]|ultim[oa]|outr[oa])\\b")
