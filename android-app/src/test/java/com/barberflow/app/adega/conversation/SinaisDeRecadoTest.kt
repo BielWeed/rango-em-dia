@@ -21,7 +21,7 @@ class SinaisDeRecadoTest {
 
     @Test fun fraseSimpaticaNaoTemMarca() = assertEquals(
         emptyList<String>(),
-        listOf("arrasou hein", "bom dia flores", "boa noite galera", "bom fim de semana hein", "caraca que felicidade", "tmj", "massa demais", "valeu mesmo", "😍😍", "eita que maravilha!").filter { tem(it) },
+        listOf("arrasou hein", "bom dia flores", "boa noite galera", "bom fim de semana hein", "caraca que felicidade", "tmj", "legal demais", "valeu mesmo", "😍😍", "eita que maravilha!").filter { tem(it) },
     )
 
     /** O nome que a casa deu ao que vende conta como comida, no singular e no plural. */

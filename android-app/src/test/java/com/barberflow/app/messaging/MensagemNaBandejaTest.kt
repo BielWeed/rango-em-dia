@@ -59,7 +59,7 @@ class MensagemNaBandejaTest : OwnerNoticeHarness() {
     private suspend fun marca() = db.dao().messagingBinding(chat)?.attentionReason
 
     @Test fun `a message with no mark of a note waits in the tray without sound and the robot goes on`() = runBlocking {
-        pedido()
+        pedido(); diz("oi")
         assertEquals(TextosDaCasa.DEIXEI, diz("arrasou hein"))
         val aviso = requireNotNull(naBandeja())
         assertEquals("Lucas Teste mandou uma mensagem", aviso.title()); assertEquals("Pedido #14. Leia no WhatsApp quando puder. O robô continua atendendo.", aviso.bigText())
@@ -102,7 +102,7 @@ class MensagemNaBandejaTest : OwnerNoticeHarness() {
 
     @Test fun `right after the pix photo the client reads the photo answer and the house still has it to read`() = runBlocking {
         pedido(forma = PaymentMethod.PIX)
-        val lido = diz("", "arrasou hein", tipo = MediaKind.IMAGE); assertFalse(lido, TextosDaCasa.DEIXEI in lido); assertTrue(lido, lido.isNotEmpty())
+        val lido = diz("📷 Foto", "arrasou hein", tipo = MediaKind.IMAGE); assertFalse(lido, TextosDaCasa.DEIXEI in lido); assertTrue(lido, lido.isNotEmpty())
         assertNotNull(naBandeja()); assertNotNull(shadowOf(manager).getNotification(chat, AvisoDeOlhar.PIX_ID)); assertEquals(AttentionReason.PIX_RECEIPT.name, marca())
     }
 
