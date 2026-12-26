@@ -937,6 +937,14 @@ class ConversaDoRestauranteTest {
     }
     private fun entregueHa(minutos: Long) = Papo("12:00").apply { entregue = AdegaTestFixture.sampleOrder(orderNumber = 31, status = OrderStatus.DELIVERED, createdAt = MEIO_DIA - 9_000_000L).copy(deliveredAt = MEIO_DIA - minutos * 60_000L) }
 
+    /** "Sem cebola" que veio na frase do dinheiro não ficou no pedido, e ele precisa saber. */
+    @Test fun dinheiroDeVoltaNaObservacaoDizQueNaoAnotou() {
+        for (fala in listOf("sem cebola, quero meu dinheiro de volta", "bem passado, e cadê meu troco de ontem que não voltou")) {
+            val p = emCadaPasso().getValue("observacao")().diz(fala); chamouACasa(fala, p); assertEquals(fala, "", p.s.pedido.observacao); assertTrue("$fala: ${p.fala}", p.fala!!.startsWith("Não anotei esse recado. Já avisei a casa."))
+        }
+        assertEquals(TextosDaCasa.PESSOA, emCadaPasso().getValue("resumo")().diz("quero meu dinheiro de volta").fala)
+    }
+
     @Test fun reconhecidaContinuaChamandoEVaiAoPapelENaoViraRua() {
         for (fala in listOf("se tiver amendoim ele morre, serio", "alguma coisa ai tem soja? me faz muito mal")) for (passo in listOf("carrinho", "endereco", "resumo")) {
             val p = emCadaPasso().getValue(passo)(); val rua = p.s.pedido.endereco; chamouACasa("$passo | $fala", p.diz(fala)); assertEquals("$passo | $fala", fala, p.s.pedido.observacao); assertEquals(rua, p.s.pedido.endereco)

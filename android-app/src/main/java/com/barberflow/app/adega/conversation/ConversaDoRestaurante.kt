@@ -271,7 +271,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             !soAzia(s, dito, cardapio) && adoeceu(if (escreveOLugar(s)) "entregar $dito" else dito, cardapio) -> if (naObservacao(s)) noPedido(s, input, ctx, loja) else doente(s, input.text, loja).comOPixDoOutro(input.text, ctx)
             // Em qualquer passo e com qualquer pedido: quem já fez outro pedido depois do cancelado continua tendo o Pix a receber.
             // "Ele não trouxe troco ontem, manda troco pra 50": a casa é chamada, e ele sabe que o "pra 50" não ficou no pedido.
-            cobraDinheiro(dito) -> pessoa(s, listOfNotNull(TROCO_NAO_ANOTADO.takeIf { s.pedido.montagem.carrinho.isNotEmpty() && TROCO_PRA_QUANTO.containsMatchIn(dito) }, TextosDaCasa.PESSOA).joinToString("\n\n"))
+            // Na observação, o "sem cebola" que veio junto não ficou no pedido, e ele precisa saber.
+            cobraDinheiro(dito) -> if (naObservacao(s) && !TROCO_PRA_QUANTO.containsMatchIn(dito)) pessoaSemAnotar(s, input.text) else pessoa(s, listOfNotNull(TROCO_NAO_ANOTADO.takeIf { s.pedido.montagem.carrinho.isNotEmpty() && TROCO_PRA_QUANTO.containsMatchIn(dito) }, TextosDaCasa.PESSOA).joinToString("\n\n"))
             // Bicho, cabelo, comida estragada: não depende de haver pedido no robô.
             !escreveLivre(s, dito) && comidaFezMal(dito, cardapio) -> pessoa(s, TextosDaCasa.PESSOA)
             isStatusRequest(dito, noMenu) -> meuPedido(s, ctx, loja)
