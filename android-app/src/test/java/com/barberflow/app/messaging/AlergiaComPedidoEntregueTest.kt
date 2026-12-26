@@ -203,9 +203,9 @@ class AlergiaComPedidoEntregueTest : OwnerNoticeHarness() {
             "da última vez passei mal com o camarão, pago no pix sem camarão", "passei mal com o camarão, já paguei e sem bacon", "leite me faz mal, já fiz o pix sem bacon por favor", "passei mal ontem, sem bacon, já paguei",
         )
         assertEquals("", lugares.flatMap { lugar -> formas.flatMap { forma -> falas.mapNotNull { confirmaDepoisDe(it, lugar, forma, papel = it, podeDividir = true) } } }.joinToString("\n"))
-        // Uma parte em dinheiro num pedido no Pix é pagamento de verdade: a casa lê a frase inteira e o "dividido". Sem dizer quanto, fora da observação, quem resolve é a marca.
+        // Uma parte em dinheiro num pedido no Pix é pagamento de verdade: a casa lê a frase inteira e o "dividido". Sem dizer quanto nem que outra pessoa paga, fora da observação, quem resolve é a marca.
         val emParte = listOf("sem cebola que me faz mal, R$ 20 em dinheiro", "passei mal com o ovo, quero meu dinheiro de volta e a Maria paga em dinheiro", "passei mal com o ovo, pago em dinheiro, me traz 50 de volta")
-        for (lugar in lugares) for (fala in emParte) { assertEquals(null, confirmaDepoisDe(fala, lugar, formas.first(), papel = fala, podeDividir = true)); assertEquals("$lugar: $ultimoResumo", lugar == "na observação" || fala == emParte.first(), "dividido" in ultimoResumo) }
+        for (lugar in lugares) for (fala in emParte) { assertEquals(null, confirmaDepoisDe(fala, lugar, formas.first(), papel = fala, podeDividir = true)); assertEquals("$lugar: $ultimoResumo", lugar == "na observação" || fala != emParte.last(), "dividido" in ultimoResumo) }
     }
 
     /** O jeito que o robô ensina grava na espera, com e sem comida no carrinho. */

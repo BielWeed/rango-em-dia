@@ -274,9 +274,11 @@ fun divideAConta(p: Pedido, escrito: String = ""): Boolean = pagamentoDividido("
 /** O troco que vale para o pedido inteiro. Com a conta dividida, ele espera guardado: apagar o recado o devolve. */
 val Pedido.trocoDoPedido: Long? get() = trocoCents.takeIf { !divideAConta(this) }
 
-/** O trecho com a marca não muda como se paga, a não ser que ele mesmo diga como divide. */
+/** "A Maria paga no cartão": quem paga é outra pessoa, e o entregador precisa da maquininha. "A gente paga" e "já está paga" não. */
+private val OUTRO_PAGA = Regex("\\b(?!(?:eu|nos|gente|quem|que|como|onde|quando|quanto|so|se|ja|nao|esta|ta|tava|e|eh|foi|fica|voces?|vcs?|conta|casa|loja|pedido|marmitas?) )[a-z]+ (?:paga|pagam|vai pagar|vao pagar)\\b")
+/** O trecho com a marca não muda como se paga, a não ser que ele mesmo diga como divide, ou que outra pessoa paga. */
 private fun semOQueACasaConfere(recado: String, escolhido: Pagamento?): String = if (!MARCA_DO_PAGAMENTO.containsMatchIn(recado)) recado else
-    recado.split("; ").mapNotNull { t -> MARCA_DO_PAGAMENTO.replace(t, "").takeIf { it == t || formasDitas(it, escolhido).formas.isNotEmpty() || (escolhido == Pagamento.PIX && parteNaPorta(it)) } }.joinToString("; ")
+    recado.split("; ").mapNotNull { t -> MARCA_DO_PAGAMENTO.replace(t, "").takeIf { it == t || formasDitas(it, escolhido).formas.isNotEmpty() || (escolhido == Pagamento.PIX && parteNaPorta(it)) || ("a casa confere" in t && OUTRO_PAGA.containsMatchIn(nomeSimples(it))) } }.joinToString("; ")
 /** "20 no pix e o resto na entrega": uma parte ou um valor fica para a porta. */
 private fun parteNaPorta(trecho: String): Boolean = trechosDoPagamento(trecho, null).any { t -> t.indices.any { i -> comEleSePaga(t, i) { false } } }
 private fun trechosDoPagamento(recado: String, escolhido: Pagamento?): List<List<String>> =
