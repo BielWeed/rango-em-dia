@@ -1906,6 +1906,8 @@ private fun NewOrderCard(
                         text = card.header,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .weight(1f)
                             .padding(end = if (isNewCustomer && !empilhar) 8.dp else 0.dp),

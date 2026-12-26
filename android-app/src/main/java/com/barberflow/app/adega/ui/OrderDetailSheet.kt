@@ -44,7 +44,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -556,7 +555,7 @@ internal fun OrderDetailSheet(
                         )
                     }
 
-                    // Quatro pílulas de etapa lado a lado (quebram em FlowRow com fonte muito grande).
+                    // Quatro pílulas de etapa em FlowRow (nunca cortam nem em 320dp).
                     OrderStepsStrip(steps = sheet.steps)
 
             if (order.status == OrderStatus.CANCELLED) {

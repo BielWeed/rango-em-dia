@@ -101,9 +101,9 @@ fun AppShell(
                     if (destination is Destination.Tab) {
                         val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
                         // Em 320–360 dp com 4 abas fixas, cada item tem ~72–82 dp; sem teto, fonte 2.0x parte
-                        // "Pedidos", "Cardápio" e "Clientes" ao meio. Limitar só o rótulo da barra inferior em ~1.3x
-                        // mantém todas as abas legíveis em uma linha sem perder contentDescription nem toque ≥ 48 dp.
-                        val labelFontSize = minOf(12f, 12f * 1.3f / fontScale).sp
+                        // "Pedidos", "Cardápio" e "Clientes" ao meio. Limitar só o rótulo da barra inferior em ~1.2x
+                        // mantém todas as abas legíveis em uma linha (inclusive fontes mais largas) sem perder toque ≥ 48 dp.
+                        val labelFontSize = minOf(12f, 12f * 1.2f / fontScale).sp
                         NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                             MainTab.entries.forEach { tab ->
                                 val selected = destination.tab == tab
