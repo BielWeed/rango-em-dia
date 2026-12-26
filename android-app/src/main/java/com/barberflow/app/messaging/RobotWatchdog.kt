@@ -52,6 +52,8 @@ internal object RobotWatchdog {
     const val INTERVAL_MS = 10 * 60_000L
     /** Um carimbo do próximo alarme mais distante que isto só pode vir de um relógio que andou para trás. */
     private const val MAX_AHEAD_MS = 2 * INTERVAL_MS
+    /** Rodada que venceu com o app fechado: um minuto, para não rodar junto com a que o Android talvez esteja entregando agora. */
+    private const val SOON_MS = 60_000L
     private const val REQUEST_CODE = 7103
     private const val TAG = "RobotWatchdog"
 
@@ -66,6 +68,9 @@ internal object RobotWatchdog {
     /** Costura de teste opcional para apontar um banco em memória na checagem de casa fechada. */
     @Volatile internal var casaFechadaDatabaseProvider: ((Context) -> AppDatabase?)? = null
 
+    /** Hora (relógio do alarme) do que foi armado neste processo; 0 = nada. Só na memória: fechar o app à força apaga o alarme. */
+    @Volatile private var armedFor = 0L
+
     private fun pendingIntent(context: Context, flags: Int): PendingIntent? =
         PendingIntent.getBroadcast(
             context,
@@ -75,40 +80,56 @@ internal object RobotWatchdog {
         )
 
     /** Marca o próximo alarme para daqui a ~10 minutos, substituindo qualquer um que já existisse (nunca ficam dois). */
-    fun arm(context: Context) {
+    fun arm(context: Context) = armAt(context, SystemClock.elapsedRealtime() + INTERVAL_MS)
+
+    /** Armar, conferir e cancelar, um de cada vez: um cancelamento no meio deixaria hora sem alarme, ou alarme sem robô. */
+    @Synchronized
+    private fun armAt(context: Context, at: Long) {
         val app = context.applicationContext
         try {
             val alarms = app.getSystemService(AlarmManager::class.java) ?: return
             val pending = pendingIntent(app, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
-            alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + INTERVAL_MS, pending)
-            RobotWatchState(app).nextTickAt = System.currentTimeMillis() + INTERVAL_MS
+            alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pending)
+            armedFor = at
+            RobotWatchState(app).nextTickAt = System.currentTimeMillis() + at - SystemClock.elapsedRealtime()
         } catch (error: Exception) {
             Log.w(TAG, "não consegui armar o vigia: ${error.javaClass.simpleName}")
         }
     }
 
     /**
-     * Garante que há um alarme marcado, sem empurrá-lo para depois a cada abertura do app. Só arma se não existe
-     * (celular reiniciado, "forçar parada") ou se o horário esperado já passou há muito (alarme perdido).
+     * Garante que há um alarme marcado, sem empurrá-lo para depois a cada abertura do app: marca de novo na mesma hora,
+     * o que troca o alarme por ele mesmo ou repõe o que sumiu. Não pergunta ao Android se ele existe: até o 14, "forçar
+     * parada" apaga o alarme e deixa o PendingIntent. Só recomeça a contagem se a hora esperada não vale mais.
      */
+    @Synchronized
     fun ensureArmed(context: Context) {
         val app = context.applicationContext
         try {
             if (!MessagingSettings(app).operationalEnabled) return
-            val missing = pendingIntent(app, PendingIntent.FLAG_NO_CREATE) == null
             val now = System.currentTimeMillis()
             val next = RobotWatchState(app).nextTickAt
-            // Carimbo zerado (alarme já disparou ou nunca foi gravado), atrasado há muito (alarme perdido) OU marcado
-            // para muito longe no futuro (relógio andou para trás): esperar o relógio alcançar deixaria o robô sem vigia.
-            val overdue = next <= 0L || now > next + INTERVAL_MS || next - now > MAX_AHEAD_MS
-            if (missing || overdue) arm(app)
+            val elapsed = SystemClock.elapsedRealtime()
+            when {
+                // Carimbo zerado (alarme já disparou ou nunca foi gravado) OU marcado para muito longe no futuro (relógio
+                // andou para trás): esperar o relógio alcançar deixaria o robô sem vigia.
+                next <= 0L || next - now > MAX_AHEAD_MS -> arm(app)
+                // Processo novo: a contagem inteira de novo, a cada um, nunca deixaria o vigia chegar.
+                armedFor == 0L -> armAt(app, elapsed + if (next > now) minOf(next - now, INTERVAL_MS) else SOON_MS)
+                // Atrasado há muito: alarme perdido.
+                now > next + INTERVAL_MS -> arm(app)
+                armedFor > elapsed -> armAt(app, armedFor)
+                // Senão, venceu há pouco neste processo: o Android ainda entrega.
+            }
         } catch (error: Exception) {
             Log.w(TAG, "não consegui conferir o vigia: ${error.javaClass.simpleName}")
         }
     }
 
+    @Synchronized
     fun cancel(context: Context) {
         val app = context.applicationContext
+        armedFor = 0L
         try {
             val pending = pendingIntent(app, PendingIntent.FLAG_NO_CREATE)
             if (pending != null) {

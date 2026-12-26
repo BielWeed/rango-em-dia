@@ -158,6 +158,11 @@ class SharedPrefsUpdateCheckStore(context: Context) : UpdateCheckTimestampStore 
         editor.apply()
     }
 
+    /** Hora do próximo alarme de atualização, no relógio do próprio alarme (o que conta desde que o celular ligou). 0 = nenhum. */
+    fun readNextAlarmAt(): Long = prefs.getLong(KEY_NEXT_ALARM_AT, 0L)
+
+    fun writeNextAlarmAt(elapsedMs: Long) = prefs.edit().putLong(KEY_NEXT_ALARM_AT, elapsedMs).apply()
+
     /** Último `versionCode` para o qual uma notificação de nova versão foi entregue ao sistema. */
     fun readLastNotifiedVersionCode(): Int = prefs.getInt(KEY_LAST_NOTIFIED_VERSION_CODE, 0)
 
@@ -201,6 +206,7 @@ class SharedPrefsUpdateCheckStore(context: Context) : UpdateCheckTimestampStore 
         internal const val KEY_LAST_BACKGROUND_CHECK_MS: String = "last_background_check_ms"
         internal const val KEY_LAST_BACKGROUND_SUCCESS_MS: String = "last_background_success_ms"
         internal const val KEY_LAST_BACKGROUND_FAILURE_MS: String = "last_background_failure_ms"
+        internal const val KEY_NEXT_ALARM_AT: String = "next_alarm_elapsed_ms"
         internal const val KEY_LAST_NOTIFIED_VERSION_CODE: String = "last_notified_version_code"
         internal const val KEY_LAST_NOTIFIED_MANIFEST_ISSUED_AT: String = "last_notified_manifest_issued_at"
         internal const val KEY_NOTIFICATION_CLEARED: String = "update_notification_cleared"

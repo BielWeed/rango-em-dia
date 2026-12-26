@@ -33,6 +33,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
+import org.robolectric.util.ReflectionHelpers
 
 /** O vigia (spec C): funciona com ou sem o modo "robô ligado", só religa o que está desconectado e avisa na segunda vez. */
 @RunWith(RobolectricTestRunner::class)
@@ -138,6 +139,91 @@ class RobotWatchdogTest {
         RobotWatchdog.arm(context)
         RobotWatchdog.cancel(context)
         assertTrue(alarms().isEmpty())
+    }
+
+    /** Até o Android 14, "forçar parada" apaga o alarme e deixa o PendingIntent; o processo seguinte nasce sem nada na memória. */
+    private fun newProcess() = ReflectionHelpers.setStaticField(RobotWatchdog::class.java, "armedFor", 0L)
+    private fun forceStop() {
+        val pending = requireNotNull(alarms().single().operation)
+        alarmManager.cancel(pending)
+        newProcess()
+        assertTrue(alarms().isEmpty())
+        assertFalse("o PendingIntent ficou", shadowOf(pending).isCanceled)
+    }
+    private fun dueIn() = alarms().single().triggerAtTime - SystemClock.elapsedRealtime()
+
+    @Test fun `after a force stop the watchdog is armed again for the time it already had`() {
+        RobotWatchdog.arm(context)
+        RobotWatchState(context).nextTickAt = System.currentTimeMillis() + 4 * 60_000L
+        forceStop()
+        RobotWatchdog.ensureArmed(context)
+        assertEquals("o vigia voltou a ter alarme", 1, alarms().size)
+        assertTrue("na hora que já tinha, não daqui a 10 min: ${dueIn()}", dueIn() in 3 * 60_000L..4 * 60_000L)
+
+        val first = alarms().single().triggerAtTime
+        alarmManager.cancel(alarms().single().operation!!)
+        RobotWatchdog.ensureArmed(context)
+        assertEquals("apagado logo depois de voltar: repõe na mesma hora", first, alarms().single().triggerAtTime)
+    }
+
+    @Test fun `a round that came due while force stopped runs within a minute, however many times the process is born`() {
+        for (late in listOf(2 * 60_000L, 3 * 3_600_000L)) {
+            RobotWatchdog.arm(context)
+            RobotWatchState(context).nextTickAt = System.currentTimeMillis() - late
+            forceStop()
+            RobotWatchdog.ensureArmed(context)
+            assertEquals("venceu há ${late / 60_000L} min", 60_000L, dueIn())
+        }
+
+        repeat(3) {
+            RobotWatchState(context).nextTickAt -= 15_000L // passaram 15 segundos
+            newProcess()
+            RobotWatchdog.ensureArmed(context)
+            assertEquals("um alarme só", 1, alarms().size)
+        }
+        assertTrue("processo novo não empurra a rodada: ${dueIn()}", dueIn() in 1L..15_000L)
+    }
+
+    /** Passa o tempo nos dois relógios, mesmo que nos testes só o do alarme ande. */
+    private fun passes(ms: Long) {
+        val before = System.currentTimeMillis()
+        SystemClock.sleep(ms)
+        RobotWatchState(context).nextTickAt -= ms - (System.currentTimeMillis() - before)
+    }
+
+    @Test fun `a cancelled alarm is not waited for even if its time was kept`() {
+        RobotWatchdog.arm(context)
+        RobotWatchdog.cancel(context)
+        SystemClock.sleep(12 * 60_000L)
+        RobotWatchState(context).nextTickAt = System.currentTimeMillis() - 2 * 60_000L
+        RobotWatchdog.ensureArmed(context)
+        assertEquals("sem alarme de pé, marca outro", 60_000L, dueIn())
+    }
+
+    @Test fun `on a phone that kills the app all the time the watchdog still fires at its original time`() {
+        for (erased in listOf(false, true)) {
+            RobotWatchdog.arm(context)
+            val original = alarms().single().triggerAtTime
+            repeat(9) {
+                passes(60_000L)
+                if (erased) forceStop() else newProcess()
+                RobotWatchdog.ensureArmed(context)
+                val shift = alarms().single().triggerAtTime - original
+                assertTrue("processo novo empurrou o vigia em $shift ms", shift in -5_000L..5_000L)
+            }
+            passes(66_000L)
+            assertTrue("chegou a hora", alarms().single().triggerAtTime <= SystemClock.elapsedRealtime())
+        }
+    }
+
+    @Test fun `a kept time that makes no sense never leaves the watchdog further than ten minutes`() {
+        for (ahead in listOf(19 * 60_000L, 3 * 3_600_000L)) {
+            RobotWatchdog.arm(context)
+            RobotWatchState(context).nextTickAt = System.currentTimeMillis() + ahead
+            forceStop()
+            RobotWatchdog.ensureArmed(context)
+            assertEquals("relógio mexido: guardava ${ahead / 60_000L} min", RobotWatchdog.INTERVAL_MS, dueIn())
+        }
     }
 
     // ---------- a rodada ----------
