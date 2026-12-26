@@ -170,7 +170,7 @@ class SilencioNaoCancelaTest : RestauranteWhatsAppHarness() {
 
         // Um turno mudo no coordenador devolve a linha intacta: mesmo estado, tentativas e hora.
         now += 2_000L
-        val coordinator = OrderConversationCoordinator(db, roomOrderTurnRunner(db))
+        val coordinator = OrderConversationCoordinator(db, roomOrderTurnRunner(db)) { false }
         val resultado = coordinator.process(
             InboundTurn(
                 eventId = "tent-e2",
