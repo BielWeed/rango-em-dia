@@ -276,7 +276,9 @@ val Pedido.trocoDoPedido: Long? get() = trocoCents.takeIf { !divideAConta(this) 
 
 /** O trecho com a marca não muda como se paga, a não ser que ele mesmo diga como divide. */
 private fun semOQueACasaConfere(recado: String, escolhido: Pagamento?): String = if (!MARCA_DO_PAGAMENTO.containsMatchIn(recado)) recado else
-    recado.split("; ").mapNotNull { t -> MARCA_DO_PAGAMENTO.replace(t, "").takeIf { it == t || formasDitas(it, escolhido).comParte } }.joinToString("; ")
+    recado.split("; ").mapNotNull { t -> MARCA_DO_PAGAMENTO.replace(t, "").takeIf { it == t || formasDitas(it, escolhido).formas.isNotEmpty() || (escolhido == Pagamento.PIX && parteNaPorta(it)) } }.joinToString("; ")
+/** "20 no pix e o resto na entrega": uma parte ou um valor fica para a porta. */
+private fun parteNaPorta(trecho: String): Boolean = trechosDoPagamento(trecho, null).any { t -> t.indices.any { i -> comEleSePaga(t, i) { false } } }
 private fun trechosDoPagamento(recado: String, escolhido: Pagamento?): List<List<String>> =
     CENTAVOS.replace(CADA_UM.replace(nomeSimples(semOQueACasaConfere(recado, escolhido)), "cadaum"), "$1").replace("/", " ou ").split(FIM_DO_TRECHO).map { t -> t.split(ENTRE_PALAVRAS).filter { it.isNotEmpty() } }
 
@@ -346,4 +348,4 @@ private fun trocoDeAlguem(palavras: List<String>): Boolean {
 }
 /** Frase só destas não diz nada à cozinha. No singular, como as de [soComida]. */
 internal val DE_PAGAR: Set<String> = (PALAVRA_DE_PAGAR.keys + LIGA + PARTE_DA_CONTA + E_OUTRA_COISA + ENTRE_DEVOLVE_E_A_FORMA + POE_NELA + E_DELE + PIX_QUE_FALHOU + OUTRA_PALAVRA_DE_PAGAR.keys + ENTRE_NAO_E_A_FORMA + ENTREGADOR + NA_PORTA + JA_FEZ + DEU_ERRO + REAIS + FIZ_O_PIX +
-    palavrasDe("chave novo errada dando vezes te dou levo fez agorinha esqueceu bloqueou veio taxa fui buscar endereco")).map { it.removeSuffix("s") }.toSet()
+    palavrasDe("chave novo errada dando vezes te dou levo fez agorinha esqueceu bloqueou veio taxa fui buscar endereco sem saber se aceita aceitam") - "portaria").map { it.removeSuffix("s") }.toSet()

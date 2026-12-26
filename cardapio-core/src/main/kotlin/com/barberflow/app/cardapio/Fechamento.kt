@@ -512,7 +512,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     }
 
     /** Fora do pedido escrito: um trecho separado por vírgula que não é de comida nem de dinheiro ("..., uma é de quem tem gota"). */
-    fun contaAlgoAlem(escrito: String): Boolean = contaRestricao(nomeSimples(escrito)) || (if (!pedeComida(nomeSimples(escrito), loja)) pedeCuidado(nomeSimples(escrito)) else
+    fun contaAlgoAlem(escrito: String): Boolean = contaRestricao(nomeSimples(escrito)) || (if (!pedeComida(nomeSimples(escrito), loja)) pedeCuidado(nomeSimples(escrito)) || (ALGUEM_TEM.containsMatchIn(nomeSimples(escrito)) && !todasConhecidas(escrito)) else
         escrito.split(PONTUACAO).any { ehFrase(it) && it.trim().split(' ').size >= 3 && !todasConhecidas(it) })
 
     /** O pedido escrito traz mais do que comida e "sem cebola", que ele já lê de novo no resumo. */
@@ -1083,9 +1083,13 @@ private val NAO_E_SAUDE = Regex(
         "|\\b(?:veio|vieram|chegou|chegaram|ta|tava|esta|estava|mandaram|entregaram)(?: \\w+){0,2} sem \\w+" +
         "|\\b(?:pra|para|pro|d[oa]) (?:(?:o|a|os|as) )?(?:meus?|minhas?|nossos?|nossas?) (?:filh[oa]s?|net[oa]s?|bebes?)(?=\\W*$| ?[,.;!]| (?:veio|chegou|ta|esta|estava|nao veio|nao chegou)\\b)",
 )
-/** "Chegou sem o refri" é queixa do que já veio, e não um jeito de preparar o próximo. */
-fun soVeioSem(escrito: String, loja: LojaNoTurno): Boolean = nomeSimples(escrito).let { VEIO_SEM.containsMatchIn(it) && !pedeCuidado(it) } &&
-    escrito.split(PONTUACAO).none { !VEIO_SEM.containsMatchIn(nomeSimples(it)) && !Fechador(loja, null).todasConhecidas(it) }
+/** "Minha sogra tem crohn" conta de alguém. "Tem marmita?" pergunta da casa. */
+private val ALGUEM_TEM = Regex("\\b(?:meus?|minhas?|noss[oa]s?) (?!(?:pedido|endereco|nome|numero|bairro|cartao|pix)\\b)\\w+ (?:tem|tinha|teve)\\b")
+/** "Chegou sem o refri" é [queixa] do que já veio, e não um jeito de preparar o próximo. Com outro trecho que ninguém entende ("minha vó tem refluxo"), a frase é da cozinha. */
+fun soFalaDoQueVeio(escrito: String, loja: LojaNoTurno, queixa: (String) -> Boolean): Boolean {
+    val doQueVeio = { trecho: String -> VEIO_SEM.containsMatchIn(nomeSimples(trecho)) || queixa(trecho) }
+    return doQueVeio(escrito) && !pedeCuidado(nomeSimples(escrito)) && escrito.split(PONTUACAO).none { !doQueVeio(it) && !Fechador(loja, null).todasConhecidas(it) }
+}
 private val VEIO_SEM = Regex("\\b(?:veio|vieram|chegou|chegaram|mandaram|entregaram)(?: \\w+){0,2} sem \\w+")
 /** [SO_TIRA] no texto como ele escreveu, com acento e maiúscula. */
 private val TIRA_ESCRITO = Regex("\\bsem \\p{L}+", RegexOption.IGNORE_CASE)
@@ -1393,7 +1397,7 @@ fun comAlergia(p: Pedido, texto: String, ehDeSaude: (String) -> Boolean, complem
     val tudo = emOrdem.filter { it.isNotEmpty() }.joinToString("; ")
     if (!marcada && tudo.length <= MAX_SAUDE) return p.copy(observacao = tudo) to Corte.NADA
     val cabe = cortadoComMarca(tudo)
-    return p.copy(observacao = "$cabe $ALERGIA_INCOMPLETA") to if (saude.length > cabe.length) Corte.ALERGIA else Corte.RECADO
+    return p.copy(observacao = "$cabe $ALERGIA_INCOMPLETA") to if (MARCA_DO_PAGAMENTO.replace(saude, "").length > MARCA_DO_PAGAMENTO.replace(cabe, "").length) Corte.ALERGIA else Corte.RECADO
 }
 
 /**

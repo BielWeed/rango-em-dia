@@ -211,4 +211,11 @@ class RepetirTrazORecadoTest {
             val obs = p.first.observacao; assertTrue(obs, marca in obs && obs.length <= MAX_SAUDE && obs.endsWith(ALERGIA_INCOMPLETA) && "fruta1," in obs); assertEquals(obs, 1, Regex(Regex.escape(marca)).findAll(obs).count())
         }
     }
+
+    /** A marca conta no tamanho, mas não esconde que faltou alergia. */
+    @Test fun alergiaCortadaPelaMarcaEAvisadaComoAlergia() {
+        val marca = "(pagamento: a casa confere)"; val dita = "tenho alergia a " + "a".repeat(539)
+        val (p, corte) = comAlergia(Pedido(observacao = "x".repeat(200) + " $marca"), dita, { "alergia" in it })
+        assertFalse(p.observacao, dita in p.observacao); assertEquals(Corte.ALERGIA, corte)
+    }
 }
