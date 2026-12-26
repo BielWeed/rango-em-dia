@@ -280,6 +280,12 @@ class P74ConversaReveillonTest {
         assertEquals(0, p.s.invalidCount)
         assertTrue(p.d.effects.none { it is OrderEffect.ConfirmName })
 
+        for (voto in listOf("Boas entradas!", "Boa virada de ano pra vocês", "Feliz aniversário", "Boa passagem de ano")) {
+            val outro = Papo("2026-12-31T23:51:00-03:00", c, turnos, cliente = AdegaTestFixture.newCustomer()).diz("oi", voto)
+            assertEquals(voto, OrderStep.ASK_NAME, outro.s.step)
+            assertTrue(voto, outro.d.effects.none { it is OrderEffect.ConfirmName })
+        }
+
         p.diz("É pro réveillon")
         assertEquals(OrderStep.ASK_NAME, p.s.step)
         assertTrue(p.d.effects.none { it is OrderEffect.ConfirmName })
