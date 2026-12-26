@@ -218,7 +218,7 @@ internal class Listas(private val casa: CasaNoTurno) {
                 val l = limite(e, tid, psOp).takeIf { it.min >= 1 } ?: continue
                 val ps = psOp.mapNotNull { it.opcao.acrescimoEm(tid) }.sorted()
                 if (ps.any { !Cents.isValid(it) }) return null
-                if (ps.size < l.min) { serve = false; break }
+                if (l.min > l.max || ps.size < l.min) { serve = false; break }
                 val sLo = somaValida(ps.take(l.min)) ?: return null
                 val sHi = somaValida(ps.takeLast(minOf(l.max, ps.size))) ?: return null
                 lo = soma(lo, sLo) ?: return null

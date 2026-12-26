@@ -984,17 +984,17 @@ class PrecoNoMeioDoPedidoTest {
         assertTrue(menor.falar.entendeu)
         assertTrue(Listas(menor.loja.casa).itensAVenda(menor.p.montagem).any { it.item.id == "cerveja" })
 
-        val comSemAlcool = marmita().comBebidas().let { c ->
+        val comZero = marmita().comBebidas().let { c ->
             c.copy(itens = c.itens.map { if (it.id == "cerveja") it.copy(nome = "Cerveja") else it } +
-                Item("cervejasem", "bebidas", "Cerveja sem álcool", precoCents = 800L, ordem = 3))
+                Item("cervejazero", "bebidas", "Cerveja zero", precoCents = 800L, ordem = 3))
         }
-        val menorHom = Fechando(comSemAlcool).comeca().faz("Marmita", "M,", "Frango", "1 2 4")
+        val menorHom = Fechando(comZero).comeca().faz("Marmita", "M,", "Frango", "1 2 4")
         menorHom.p = menorHom.p.copy(montagem = menorHom.p.montagem.copy(maiorDeIdade = false))
         menorHom.diz("tem cerveja?")
         assertEquals(TextosDaCasa.NAO_SEI, menorHom.avisos)
         assertFalse(menorHom.falar.entendeu)
-        menorHom.diz("tem cerveja sem álcool?")
-        assertEquals("Cerveja sem álcool: R$ 8,00.", menorHom.avisos)
+        menorHom.diz("tem cerveja zero?")
+        assertEquals("Cerveja zero: R$ 8,00.", menorHom.avisos)
         assertTrue(menorHom.falar.entendeu)
 
         val comboComChope = comboComBebidaObrigatoria(500L, 1_200L).let { c ->
