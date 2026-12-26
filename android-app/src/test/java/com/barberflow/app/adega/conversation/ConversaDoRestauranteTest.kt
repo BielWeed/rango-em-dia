@@ -1053,6 +1053,21 @@ class ConversaDoRestauranteTest {
         // A restrição dita junto do pedido de gente vai também ao papel.
         for (passo in listOf("carrinho", "pagamento", "resumo")) tenta { val p = ondeGuarda().getValue(passo)().diz("chama o dono, tenho doença renal"); chamouACasa(passo, p); assertEquals(passo, "chama o dono, tenho doença renal", p.s.pedido.observacao) }
     }
+    /** O pior erro das regras acima: comer uma restrição. Ou vai ao papel, ou a casa é chamada e ele lê que não foi anotada. */
+    @Test fun restricaoComCumprimentoDinheiroGenteOuTrocaNuncaSome() {
+        val falas = listOf(
+            "boa noite, sou celíaca", "oi gente, meu neto tem refluxo", "feliz natal, minha avó só come papinha", "bom dia, nada de pimenta que me ataca a gastrite", "boa tarde, o vô é diabético",
+            "pago no pix, minha sogra tem crohn", "racha a conta em dois e nada de glúten pra mim", "vou pagar em dinheiro, meu pai não pode sal", "manda a chave, e é sem açúcar por causa do diabetes", "parcela em 2x, tenho intolerância a leite",
+            "o gerente por favor, meu filho é alérgico a ovo", "chama o dono, tenho doença renal", "me liga, minha mãe engasga com pedaço grande", "quero falar com alguém, sou transplantada", "moça me ajuda, meu bebê vai comer junto",
+            "na verdade são três marmitas, uma sem lactose", "troca a coca por suco, minha tia é hipertensa", "aumenta pra 3 marmitas, uma é de quem tem gota", "tira o refrigerante que meu marido fez bariátrica", "muda pra G sem leite",
+        )
+        val sumiram = mutableListOf<String>(); val semPapel = mutableListOf<String>()
+        for ((passo, abre) in emCadaPasso() - listOf("quantidade", "igual a ultima vez") + ("menu" to { Papo("13:50").diz("oi") })) for (fala in falas) {
+            val p = abre().diz(fala); if (fala in p.s.pedido.observacao) continue
+            if (p.s.step == OrderStep.HANDOFF && "Não anotei" in p.fala!!) semPapel += "$passo | $fala" else sumiram += "$passo | $fala | ${p.s.step} | ${p.s.pedido.observacao} | ${p.fala}"
+        }
+        assertEquals("sumiram ${sumiram.size}, só avisadas: $semPapel", "", sumiram.joinToString("\n"))
+    }
     @Test fun oRecadoGuardadoChegaACozinhaESoSaiQuandoDeve() {
         val fala = "minha avó só come coisa mole"
         val p = Papo("13:50").diz("oi", fala, "1", "1", "2", "1", "1", "pronto", "1", "1", "1", "Rua das Flores, 120", "1", "1")

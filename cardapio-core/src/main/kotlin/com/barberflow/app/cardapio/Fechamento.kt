@@ -464,7 +464,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         // "Tenho gastrite" e logo "1": o número não é do recado, e também não escolhe nada antes de ele ler a tela nova.
         val comLetra = ditos.filter { balao -> balao.any { it.isLetter() } }; val escrito = comLetra.emUmaLinha()
         if (p.parte == Parte.ENDERECO && TelasDoFechamento.pareceEndereco(escrito)) return a
-        val (novo, texto) = (if (terminaEmPergunta(escrito)) null else ensinaOCaminho(p, escrito)?.let { p to it }) ?: guardando(p, comLetra.filterNot(::pareceLinhaDeOpcao).emUmaLinha()) ?: return a
+        val (novo, texto) = (if (terminaEmPergunta(escrito)) null else ensinaOCaminho(p, escrito)?.let { p to it }) ?: guardando(p, comLetra.filterNot(::pareceLinhaDeOpcao).emUmaLinha())
+            ?: ensinaATrocar(p, escrito).takeUnless { terminaEmPergunta(escrito) }?.let { p to it } ?: return a
         if (novo.parte == Parte.MONTANDO) return a.copy(pedido = novo, fala = a.fala.copy(avisos = a.fala.avisos.dropLast(1) + texto))
         return naoEntendi(novo, texto) as? Andamento.Falar ?: a
     }
@@ -487,7 +488,9 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     private fun guardando(p: Pedido, escrito: String): Pair<Pedido, String>? {
         if (!guardavel(p, escrito)) return null
         val recado = p.somado(escrito) ?: return p to TextosDaCasa.RECADO_CHEIO
-        return p.comMaisUm(recado) to TextosDaCasa.vaiComoRecado(escrito)
+        // "Muda pra G, sem leite": o recado vai, e o tamanho ainda depende dele.
+        val troca = if (p.montagem.carrinho.isNotEmpty() && trocaItem(nomeSimples(escrito), p)) "\n" + ondeMudar(p, nomeSimples(escrito)) else ""
+        return p.comMaisUm(recado) to TextosDaCasa.vaiComoRecado(escrito) + troca
     }
 
     /** O que veio de "Repetir" continua avisado no resumo: aqui ele só leu a frase de agora. */
@@ -495,23 +498,34 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (observacao.isNotEmpty() && observacao == observacaoTrazida) copy(observacao = recado, observacaoTrazida = recado) else comRecado(recado)
 
     /**
-     * Trocar item e cancelar não viram recado: o papel diria "tira a coca", e a conta cobraria a coca. Quem fala da saúde de alguém na mesma frase não
-     * passa por aqui.
+     * Trocar item e cancelar não viram recado: o papel diria "tira a coca", e a conta cobraria a coca. Só quando a frase inteira é isso: com qualquer
+     * outra coisa junto ("troca o suco por água, minha tia é hipertensa") ela vai ao papel, e ele lê também por onde trocar.
      */
     private fun ensinaOCaminho(p: Pedido, escrito: String): String? {
         val dito = nomeSimples(escrito)
-        if (SAUDE_DE_ALGUEM.containsMatchIn(dito)) return null
-        if (trocaItem(dito, p)) return "${ondeMudar(p, dito)} ${TextosDaCasa.SE_FOR_ALERGIA}"
+        if (pedeCuidado(dito)) return null
+        if (trocaItem(dito, p)) return if (soTroca(dito)) ensinaATrocar(p, escrito) else null
         return TextosDaCasa.PARA_CANCELAR.takeIf { QUER_PARAR.containsMatchIn(dito) && !citaAlimento(dito) }
     }
 
+    private fun ensinaATrocar(p: Pedido, escrito: String): String? = nomeSimples(escrito).let { if (trocaItem(it, p)) "${ondeMudar(p, it)} ${TextosDaCasa.SE_FOR_ALERGIA}" else null }
+
+    /** Nada na frase além da troca, do que se troca e de gentileza. */
+    private fun soTroca(dito: String): Boolean = doCardapio().let { nomes -> palavras(dito).all { it in SO_ESCOLHA || it in DA_TROCA || it in nomes || it.all(Char::isDigit) || citaComida(it, loja) || citaAlimento(it) } }
+    private fun doCardapio(): Set<String> =
+        loja.casa.cardapio.let { c -> (c.itens.map { it.nome } + c.categorias.map { it.nome } + c.lista.map { it.nome } + SEMPRE_ITEM).flatMap { palavras(nomeSimples(it)) } }.toSet() - NEGA
+
     private fun trocaItem(dito: String, p: Pedido): Boolean {
         if (mudaOPedido(dito, loja.casa.cardapio, p.montagem.carrinho)) return true
+        // "Coloca o arroz separado", "manda 2 garfos": o jeito de preparar e o talher são da cozinha.
+        if (DO_PREPARO.containsMatchIn(dito)) return false
         fun qual(resto: String) = citaPrato(resto, loja) || TAMANHO_OU_ORDEM.containsMatchIn(resto)
         fun sabor(resto: String) = qual(resto) || citaComida(resto, loja)
         val poe = PEDE_MAIS_UM.findAll(dito).any { m -> dito.substring(m.range.last + 1).split(' ').take(3).joinToString(" ").let { sabor(it) && !MEDIDA_DE_COZINHA.containsMatchIn(it) } }
         val tira = TIRA_UM.findAll(dito).any { m -> qual(dito.substring(m.range.last + 1).split(' ').take(3).joinToString(" ")) }
-        return poe || tira || (TROCA_UM.containsMatchIn(dito) && (sabor(dito) || citaAlimento(dito) || UMAS_QUANTAS.containsMatchIn(dito)))
+        // Mudar ou acrescentar, com o tamanho, a quantidade ou o item: "muda pra G", "na verdade são três", "aumenta pra 3". "Aumenta o molho" é da cozinha.
+        val quanto = (qual(dito) || TAMANHO_DITO.containsMatchIn(dito) || UMAS_QUANTAS.containsMatchIn(dito)) && !MEDIDA_DE_COZINHA.containsMatchIn(dito)
+        return poe || tira || OUTRA_IGUAL.containsMatchIn(dito) || (quanto && MUDA_O_TANTO.containsMatchIn(dito)) || (TROCA_UM.containsMatchIn(dito) && (sabor(dito) || citaAlimento(dito) || UMAS_QUANTAS.containsMatchIn(dito)))
     }
 
     /** No resumo e no carrinho há um número para isso. Nas outras perguntas, o resumo é o lugar. */
@@ -531,7 +545,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (!ehFrase(escrito) || !(pareceRecado(escrito) || afirmaEPergunta(escrito) || (cuidado && !perguntaSemResposta(escrito) && !COMECA_PERGUNTANDO.containsMatchIn(dito)))) return false
         // Papel sujo é melhor que restrição perdida: "pago no pix, minha avó tem refluxo" vai inteira.
         if (!cuidado && (falaSoDeDinheiro(escrito, dito) || pedeParaOutroDia(escrito) || QUER_FECHAR.matches(dito) || SO_O_SABOR.matches(dito))) return false
-        val doCardapio = loja.casa.cardapio.let { c -> (c.itens.map { it.nome } + c.categorias.map { it.nome } + c.lista.map { it.nome } + SEMPRE_ITEM).flatMap { palavras(nomeSimples(it)) } }.toSet() - NEGA
+        val doCardapio = doCardapio()
         if (palavras(dito).all { it in SO_ESCOLHA || it in doCardapio || it.all(Char::isDigit) }) return false
         return when (p.parte) {
             // "Santa Mônica" é o bairro que ele não achou na lista, e "tá errado o número" é da conferência.
@@ -1018,6 +1032,16 @@ private val PEDE_MAIS_UM = Regex("\\b(?:poe|ponha|bota|bote|coloca|coloque|acres
 private val MEDIDA_DE_COZINHA = Regex("\\b(pouc[oa]|pouquinho|colher\\w*|pedac\\w*|fatia\\w*|pitada|sache\\w*|copos?|talher\\w*)\\b")
 private val TIRA_UM = Regex("\\b(?:(?:re)?tir(?:a|ar|e|em)|remov(?:e|er|a|am)|esquec(?:e|er|a)|cancel(?:a|ar|e|em)|apag(?:a|ar|ue)|exclu(?:i|ir|a)|nao quero(?: mais)?|menos|deixa so|fica so|so quero|quero so) (?:mais )?(?:os?|as?|uma?|ess[ae]s?|aquel[ae]s?|\\d{1,2}) ")
 private val TROCA_UM = Regex("\\b(?:troc(?:a|ar|ando|aria|ue|uem)|substitu\\w+|mud(?:a|ar|e|em) (?:pra|para|por)|em vez d[eao]|ao inves d[eao]|no lugar d[eao]|na verdade (?:eu )?(?:quero|queria|era|e)|me enganei|errei|escolhi errado|era pra ser)\\b")
+private val TAMANHO_DITO = Regex("\\btamanhos?\\b|\\b(?:pra|para|pro|o|a|os|as|e|eh|um|uma|duas|dois|tres|quatro|\\d+) (?:p|m|g|gg)\\b")
+private val DO_PREPARO = Regex("\\b(?:pouc\\w*|pouquinh\\w*|bastante|separad\\w*|(?:por|em) cima|por baixo|a parte|bem|picad\\w*|picadinh\\w*|cortad\\w*|garfos?|facas?|colher(?:es)?|talher(?:es)?|guardanapos?|canudos?|palitos?)\\b")
+private val MUDA_O_TANTO = Regex("\\b(?:mud(?:a|ar|e|em|ando|aria)|troc(?:a|ar|ando|aria|ue|uem)|alter(?:a|ar|e|em)|pass(?:a|ar|e) (?:pra|para|pro)|aument\\w+|diminu\\w+|acrescent\\w+|adicion\\w+|na verdade)\\b")
+private val OUTRA_IGUAL = Regex("\\b(?:poe|ponha|bota|bote|coloca|coloque|mand[ae]|traz|traga|quero|queria|inclu\\w+|faz|faca|mais)(?: mais)? (?:outr[oa]s?|uma?|duas|dois|tres|\\d+) (?:igual|iguais|dess[ae]s?|dest[ae]s?|d[ao] mesm[ao]|repetid[ao]s?)\\b")
+/** As palavras de quem troca, no singular de [palavras]. */
+private val DA_TROCA = (
+    "troca trocar troque trocando trocaria muda mudar mude mudando mudaria altera alterar altere substitui substituir passa passar passe aumenta aumentar aumente aumentando diminui diminuir diminua acrescenta acrescentar acrescente " +
+        "adiciona adicionar adicione inclui incluir inclua coloca colocar coloque bota botar bote poe por ponha traz traga soma some tira tirar tire retira retirar retire remove remover esquece esquecer cancela cancelar apaga apagar exclui excluir deixa deixar " +
+        "fica ficar faz faca vez inves lugar verdade era eram ser sao somos errei enganei escolhi errado pelo pela com tamanho igual iguais desse dessa deste desta essa repetida repetido ao aos no na em tambem eh gostaria unidade"
+    ).split(' ').map { if (it.endsWith("oes")) it.dropLast(3) + "ao" else it.removeSuffix("s") }.toSet()
 private val QUER_PARAR = Regex(
     "\\b(?:cancel|desist)\\w*|\\b(?:apag|esquec|limp|zer|exclu)\\w* (?:tudo|(?:o |meu )?(?:pedido|carrinho))\\b|^(?:nao|n) (?:quero|vou querer) mais(?: nada| pedir| (?:o )?pedido)?\\W*$|\\bcomecar (?:tudo )?de novo\\b",
 )
