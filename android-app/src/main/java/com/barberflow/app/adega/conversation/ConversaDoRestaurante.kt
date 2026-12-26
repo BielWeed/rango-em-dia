@@ -28,6 +28,7 @@ import com.barberflow.app.cardapio.dizChavePix
 import com.barberflow.app.cardapio.colouALista
 import com.barberflow.app.cardapio.contaOCostume
 import com.barberflow.app.cardapio.contaAlgoAlem
+import com.barberflow.app.cardapio.contaSaudeOuRestricao
 import com.barberflow.app.cardapio.contaOQueFazMal
 import com.barberflow.app.cardapio.escreveOPedido
 import com.barberflow.app.cardapio.falaDeMudanca
@@ -308,7 +309,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             !escreveLivre(s, dito) && comidaFezMal(dito, cardapio) -> pessoa(s, TextosDaCasa.PESSOA)
             isStatusRequest(dito, noMenu) -> meuPedido(s, ctx, loja)
             isHumanRequest(dito, noMenu) || pedeCasa(dito) -> pessoa(s, TextosDaCasa.PESSOA)
-            querGente(s, input.text, dito, loja) -> chamaGente(s, input.text, ctx, loja)
+            querGente(s, input.text, dito, loja) && !soEstaoAiNoComeco(s, dito, ctx, loja) -> chamaGente(s, input.text, ctx, loja)
             // Vaga, nota fiscal, fornecedor: já na primeira mensagem e com a casa fechada, porque quem escreve isso não quer cardápio.
             s.step != OrderStep.PEDIDO && s.step != OrderStep.LGPD_CONFIRM && assuntoDaCasa(dito, loja) -> pessoa(s, TextosDaCasa.PESSOA)
             isMenuCommand(dito) -> menu(s.copy(pedido = s.pedido.deVoltaAoMenu()), ctx, loja)
@@ -937,8 +938,19 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (escolha == 1) return aplicar(s, fazerPedido(guardado?.first ?: s.pedido, ctx.habitual, loja).avisando(outro).avisando(outraHora).avisando(depois).avisando(promocao).avisando(naoAnotei).let { if (ola == null) it else it.saudando(ola) }, ctx, loja, chegou = true)
             .let { r -> if (naoAnotei == null || r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = naoAnotei) }
         val ultimo = ctx.ultimo ?: return menu(s, ctx, loja, listOf(TextosDaCasa.SEM_ULTIMO))
-        return aplicar(s, repetirUltimo(ultimo.linhas, ultimo.perdidas, s.pedido, ctx.habitual, loja, ultimo.observacao).avisando(outro), ctx, loja, chegou = true)
+        val saude = if (livre && palavras == EmPalavras.REPETIR && !ehPergunta(escrito) && contaSaudeOuRestricao(dito)) recadoDoMenu(s.pedido, escrito, loja)?.takeIf { it.first != s.pedido } else null
+        val repetido = repetirUltimo(ultimo.linhas, ultimo.perdidas, saude?.first ?: s.pedido, ctx.habitual, loja, ultimo.observacao)
+        val aviso = saude?.second ?: TextosDaCasa.REPETIR_SEM_MUDANCA.takeIf {
+            palavras == EmPalavras.REPETIR && REPETIR_COM_MUDANCA.containsMatchIn(dito) && repetido is Andamento.Falar && repetido.pedido.parte == Parte.IGUAL
+        }
+        return aplicar(s, repetido.avisando(aviso).avisando(outro), ctx, loja, chegou = true).let { r -> if (aviso == null || r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = aviso) }
     }
+
+    /** Primeira mensagem limpa da conversa: "Oi, vocês estão aí?" abre as boas-vindas ou o menu em vez de chamar a casa. */
+    private fun soEstaoAiNoComeco(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): Boolean =
+        s.step == OrderStep.START && atende(s, loja) && s.pedido.montagem.carrinho.isEmpty() && emAndamento(ctx).isEmpty() &&
+            entregueSemOutro(s, ctx) == null && listOfNotNull(ctx.cancelado, ctx.ultimoCancelado, ctx.pixCancelado).none { canceladoHaPouco(it, ctx.now) } &&
+            SO_ESTAO_AI.matches(dito.trim())
 
     private fun abertosNoPix(ctx: OrderTurnContext) = emAndamento(ctx).filter { it.temParteNoPix }
     private fun outroPix(ctx: OrderTurnContext) = abertosNoPix(ctx).isNotEmpty()
@@ -2694,3 +2706,8 @@ internal fun falaDeAlergia(normalizado: String, cardapio: CardapioDaCasa? = null
     (ALERGIA_DITA.containsMatchIn(normalizado) || falaDeRestricao(normalizado, cardapio) || reageSempre(normalizado))
 /** Só a negação inteira: "não tenho alergia a nada, só a camarão" e "não tenho alergia mas meu filho tem" chamam. "Sem alergia" pode ser pedido. */
 private val NEGA_ALERGIA = Regex("[\\s.,!]*(eu |a gente |aqui )?(nao (tenho|temos)|ninguem (aqui )?tem) (nenhuma )?alergias?( a nada| alimentar| nenhuma| de nada)?([\\s.,!]+obrigad[oa])*[\\s.,!]*")
+
+/** Saudação mais "vocês estão aí?" / "tem alguém aí?" como frase inteira. */
+private val SO_ESTAO_AI = Regex("^(?:(?:oi|oii|oiii|oie|ola|opa|ei|alo|bom dia|boa tarde|boa noite|e ai|tudo bem|td bem|tudo bom|tudo certo|td certo|moc[ao]|pessoal|gente)[,.;!?]? ){0,3}(?:(?:vcs|voces) (?:tao|estao)|(?:tem )?alguem) ai[?!. ]*$")
+/** No menu, pedido de repetir que já traz uma mudança ("mas", "só que", "sem X", "tira X", "pra retirar", "troca"). */
+private val REPETIR_COM_MUDANCA = Regex("\\b(?:mas|so que|sem (?!(?:pressa|problemas?|duvidas?)\\b)[a-z]+|tir(?:a|ar|e) [a-z]+|(?:pra|para|p/) retirar|retirada|vou buscar|troc(?:a|ar|ue)|mud(?:a|ar|e))\\b")

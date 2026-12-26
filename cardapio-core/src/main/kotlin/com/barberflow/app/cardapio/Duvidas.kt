@@ -299,9 +299,14 @@ private val PRA_CEIA = Regex("\\b(para|pra|pro) (a )?ceia\\b")
 private val COMECO_DE_PERGUNTA = Regex(
     "^(oi |ola |e )?((voces|voce|vcs|vc|ces) )?(aceitam?|trabalham? com|entregam|fazem entrega|qual (e )?(o |a )?(valor|taxa|preco|frete|horario)|quanto (e|fica|custa|ta)|(ate )?que horas|tem (taxa|maquininha))\\b",
 )
+private const val ANTES_DA_PERGUNTA = "(?:(?:oi|oii|oie|ola|opa|bom dia|boa tarde|boa noite|e ai|tudo bem|td bem|tudo bom|moc[ao]|gente|pessoal|por favor|pf|pfv|desculp[ae]|entao|ei)[,.;!?]? ){0,3}"
+private const val DEPOIS_DA_PERGUNTA = "(?:[,.;!]? (?:ai|aqui|hoje|agora|moc[ao]|gente|pessoal|por favor|pf|pfv|obrigad[oa]|obg|valeu|vlw)){0,3}[.! ]*"
+private val PERGUNTA_INTEIRA = Regex("^$ANTES_DA_PERGUNTA(?:quanto tempo demora|demora muito|onde (?:(?:voces|vcs) ficam|fica)|qual (?:e |eh )?o endereco de (?:voces|vcs)|(?:voces|vcs) (?:estao|tao) abertos?)$DEPOIS_DA_PERGUNTA$")
+
+internal fun ehPerguntaSemInterrogacao(dito: String): Boolean = COMECO_DE_PERGUNTA.containsMatchIn(dito) || PERGUNTA_INTEIRA.matches(dito.trim())
 
 /** No WhatsApp quase ninguém põe o "?": "vcs aceitam cartao" também é pergunta. [dito] já vem minúsculo e sem acento. */
-fun ehPergunta(dito: String): Boolean = dito.trim().endsWith('?') || COMECO_DE_PERGUNTA.containsMatchIn(dito)
+fun ehPergunta(dito: String): Boolean = dito.trim().endsWith('?') || ehPerguntaSemInterrogacao(dito)
 
 /** "Quero saber a taxa da pizza" pede uma resposta, e não a pizza: na dúvida, vale a resposta pronta. */
 private val QUER_SABER = Regex("\\b(saber|ver|quanto|aceita\\w*|tem|posso|qual|quais|como|da (pra|para)|taxas?|frete|valor(es)?|precos?|chave)\\b")

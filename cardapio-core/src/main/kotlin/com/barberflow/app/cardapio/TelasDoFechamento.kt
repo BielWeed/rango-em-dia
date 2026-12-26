@@ -175,6 +175,13 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         }
     }
 
+    /** "Não" em "Igual à última vez?" quando a tela não tem "Voltar": aponta os números que mudam o pedido. */
+    fun paraMudarNoIgual(mostrados: List<String>): String = mostrados.mapIndexedNotNull { i, t ->
+        when (t) { "igual:entrega" -> "${i + 1} para entrega"; "igual:pagamento" -> "${i + 1} para pagamento"; VOLTAR -> "${i + 1} para o pedido"; else -> null }
+    }.let { p ->
+        when (p.size) { 0 -> "Para mudar, escolha pelo número."; 1 -> "Para mudar, mande ${p.single()}."; else -> "Para mudar, mande ${p.dropLast(1).joinToString(", ")} ou ${p.last()}." }
+    }
+
     fun chavePix(p: Pedido): String {
         if (Pagamento.PIX !in loja.pagamentos) return naoAceitaMais(Pagamento.PIX)
         // Ainda no endereço, sem ter escolhido o Pix: a chave só vem se ele escolher.

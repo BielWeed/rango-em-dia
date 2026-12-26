@@ -26,6 +26,8 @@ object TextosDaCasa {
     const val OUTRO_DIA = "Sobre outros dias, mande *falar com a casa*."
     const val SEM_RETIRADA = "Não temos retirada, só entrega."
     const val SEM_ULTIMO = "Ainda não tenho um pedido seu para repetir."
+    /** No menu, pediu Repetir já dizendo uma mudança: a tela seguinte veio igual ao último pedido. */
+    const val REPETIR_SEM_MUDANCA = "O pedido veio igual ao da última vez, e a mudança ainda não foi feita. Escolha abaixo o que mudar."
     const val SEM_PEDIDO = "Você não tem pedido em andamento."
     const val NAO_APAGUEI = "Pronto, não apaguei nada."
     const val QUAL_NOME = "*Qual é o seu nome?*"
