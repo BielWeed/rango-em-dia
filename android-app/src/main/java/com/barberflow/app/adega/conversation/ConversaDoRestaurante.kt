@@ -838,7 +838,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (!atende(s, loja) && soPodeSerAResposta(s, escrito, dito, ctx, loja)) return avisaDoPixADevolver(s, ctx)
         if (!atende(s, loja)) return duvida(s, escrito, dito, loja)?.let { duvidaFechada(s, it, ctx, loja) } ?: fechada(s, ctx, loja)
         // "Boa tarde" ou "obrigada" com o menu já na tela não é erro: mostra o menu de novo, com o mesmo teto das dúvidas.
-        if ((SAUDACAO.matches(dito) || soAgradece(dito)) && s.softErrorCount < MAX_DUVIDAS) return menu(s, ctx, loja).contandoDuvida(s)
+        if ((SAUDACAO.matches(dito) || soAgradece(dito) || soCumprimenta(dito)) && s.softErrorCount < MAX_DUVIDAS) return menu(s, ctx, loja).contandoDuvida(s)
         val emAndamento = OpenOrderPolicy.latestCounting(ctx.openOrders, ctx.now)
         // "Quero fazer mais um pedido" com o menu na tela é a opção 1, e não recado.
         val continua = s.pedido.montagem.carrinho.isNotEmpty() && CONTINUAR.matches(dito)
@@ -851,7 +851,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (escolha != 1 && escolha != 2 && podeSerAResposta(s, dito, ctx, loja)) return avisaDoPixADevolver(s, ctx)
         if (escolha != 1 && escolha != 2) {
             // Com um pedido na casa, entregue ou cancelado há pouco, a frase pode ser dele, e não do que ele ainda vai montar.
-            val guardou = if (emAndamento(ctx).isEmpty() && entregueSemOutro(s, ctx) == null && ctx.cancelado == null && ctx.pixCancelado == null) recadoDoMenu(s.pedido, escrito, loja) else null
+            val guardou = if (emAndamento(ctx).isEmpty() && entregueSemOutro(s, ctx) == null && ctx.cancelado == null && ctx.pixCancelado == null && !soCumprimenta(dito)) recadoDoMenu(s.pedido, escrito, loja) else null
             val texto = guardou?.second ?: if (ehFrase(escrito)) TextosDaCasa.RECADO_OU_ALERGIA else NAO_ENTENDI_O_MENU
             return naoEntendeu(if (guardou == null) s else s.copy(pedido = guardou.first), ctx) { it.diz(TextosDaCasa.menu(ctx.customer.name, listOf(texto))).copy(aviso = guardou?.second) }
         }
@@ -977,7 +977,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             return (if (primeira) r.contandoDuvida(s) else r).copy(aviso = naoAnotei)
         }
         // Ninguém entendeu a frase: ela vai no recado do pedido, e ele lê isso agora.
-        val guardou = if (a is Andamento.Falar && parte != Parte.OBSERVACAO) guardarAFrase(s.pedido, a, input.baloes, ctx.habitual, loja) else a
+        val guardou = if (a is Andamento.Falar && parte != Parte.OBSERVACAO && !soCumprimenta(dito)) guardarAFrase(s.pedido, a, input.baloes, ctx.habitual, loja) else a
         if (guardou is Andamento.Falar && guardou != a) return aplicar(s, guardou, ctx, loja).let { if (guardou.entendeu || it.next.step != OrderStep.PEDIDO) it else it.copy(aviso = guardou.fala.avisos.last()) }
         val r = aplicar(s, a, ctx, loja)
         // "1" e logo "3", ou "Av 7" e logo "120": se o próximo balão chegar antes desta resposta sair, os dois são uma resposta só.
@@ -2304,6 +2304,23 @@ internal fun soVotos(normalizado: String): Boolean {
     if ('?' in normalizado || !(VOTO.containsMatchIn(normalizado) || RETRIBUI.containsMatchIn(normalizado))) return false
     val resto = A_QUEM.replace(RETRIBUI.replace(VOTO.replace(normalizado, " "), " "), " ").replace(Regex("\\s+"), " ").trim()
     return resto.none { it.isLetterOrDigit() } || ehCortesia(resto) || resto.split(NAO_E_LETRA).all { it.isEmpty() || it in JUNTO_DO_VOTO || CORTESIA.matches(it) }
+}
+
+private val UM_OI = Regex("\\b(oi+|ola|opa|e ai|(bom|boa) (dia|tarde|noite)|(tudo|td) (bem|bom|certo|joia)|como (vai|vao|esta|estao))\\b")
+/** A quem ele fala, e o que se diz só para ser gentil. */
+private val VOCATIVO = (
+    "moca moco gente pessoal povo galera turma amigo amiga amigos amigas querido querida queridos lindo linda amor bem flor chefe chefia patrao patroa irmao mano mana vizinho vizinha sumido sumida rapaz menino menina " +
+        "senhor senhora senhores dona seu meu minha meus minhas voce voces vc vcs ai aqui por ne viu hein hoje novo nova e a o as os da do"
+    ).split(' ').toSet()
+
+/**
+ * A frase inteira é cumprimento, voto de festa ou agradecimento, a quem ele fala e gentileza: "boa noite, minha querida", "feliz natal aí pra vocês",
+ * "obrigado, chefe". Uma palavra que não seja disso ("boa noite, sou celíaca") já conta alguma coisa.
+ */
+internal fun soCumprimenta(normalizado: String): Boolean {
+    if (listOf(UM_OI, VOTO, RETRIBUI, AGRADECE).none { it.containsMatchIn(normalizado) } || pedeGente(normalizado)) return false
+    return listOf(RETRIBUI, VOTO, UM_OI, A_QUEM).fold(normalizado) { resto, regra -> regra.replace(resto, " ") }.split(NAO_E_LETRA)
+        .all { it.isEmpty() || it in VOCATIVO || it in JUNTO_DO_VOTO || CORTESIA.matches(it) || RISADA.matches(it) }
 }
 
 private const val MAX_PALAVRAS_ELOGIO = 8

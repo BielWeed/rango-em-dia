@@ -1016,6 +1016,27 @@ class ConversaDoRestauranteTest {
         }
     }
 
+    /** Cada caso que falha entra na lista, e o teste conta todos no fim. */
+    private val falhou = mutableListOf<String>()
+    private fun tenta(caso: () -> Unit) { try { caso() } catch (e: Throwable) { falhou += e.message ?: "$e" } }
+    @org.junit.After fun contaOQueFalhou() = assertEquals("falharam ${falhou.size}", "", falhou.joinToString("\n"))
+
+    /** Os passos em que uma frase solta vai no recado. No endereço, ela aparece também na conferência. */
+    private fun ondeGuarda() = emCadaPasso() - listOf("observacao", "quantidade", "igual a ultima vez")
+    private fun guarda(falas: List<String>, onde: Map<String, () -> Papo> = ondeGuarda()) {
+        for ((passo, abre) in onde) for (fala in falas) tenta { val p = abre().diz(fala); assertEquals("$passo | $fala | ${p.fala}", fala, p.s.pedido.observacao) }
+    }
+    private fun naoGuarda(falas: List<String>, onde: Map<String, () -> Papo> = ondeGuarda()) {
+        for ((passo, abre) in onde) for (fala in falas) tenta { val p = abre().diz(fala); assertEquals("$passo | $fala", "", p.s.pedido.observacao); assertFalse("$passo | $fala | ${p.fala}", "Vai como recado" in p.fala!! || "Se era um recado" in p.fala!!) }
+    }
+
+    @Test fun soCumprimentoNaoVaiAoPapelEOQueVemComEleVai() {
+        naoGuarda(listOf("boa tarde minha gente", "feliz ano novo pra toda a equipe", "bom domingo pra vcs", "boa noite, obrigada viu", "um feliz natal pra todos aí"))
+        guarda(listOf("boa noite, feijão com pouco caldo", "bom dia, capricha na salada", "oi moça, hoje é aniversário da minha mãe", "boa tarde, o molho separado", "feliz natal, manda bastante guardanapo"))
+        val p = Papo("13:50").diz("oi", "boa tarde minha gente"); assertEquals("", p.s.pedido.observacao); assertEquals("no menu não conta como erro", 0, p.s.invalidCount)
+        // "Chefe" e "patrão" também são jeito de chamar: agradecer não toca.
+        for ((passo, abre) in ondeGuarda()) for (fala in listOf("obrigado chefe", "valeu patrão")) tenta { val q = abre().diz(fala); assertTrue("$passo | $fala", q.s.step != OrderStep.HANDOFF); assertEquals("$passo | $fala", "", q.s.pedido.observacao) }
+    }
     @Test fun oRecadoGuardadoChegaACozinhaESoSaiQuandoDeve() {
         val fala = "minha avó só come coisa mole"
         val p = Papo("13:50").diz("oi", fala, "1", "1", "2", "1", "1", "pronto", "1", "1", "1", "Rua das Flores, 120", "1", "1")
