@@ -228,7 +228,7 @@ class ChavePixCanceladaTest : RestauranteWhatsAppHarness() {
         seedCasaDaPraca()
         val pedido = confirmarPedidoPix()
 
-        val (outboxId, result) = enviarComCancelamentoNaEspera("até que horas?", pedido.id) { id ->
+        val (outboxId, result) = enviarComCancelamentoNaEspera("vocês fecham que horas?", pedido.id) { id ->
             val pendente = requireNotNull(db.dao().outboxMessage(id))
             assertEquals("PENDING", pendente.state)
             assertEquals(id, pendente.deduplicationKey)

@@ -570,7 +570,7 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
         val textosTopo = textosDaJanelaDoTopo()
         assertTrue(
             "aviso do cardápio da casa apareceu; textos: $textosTopo",
-            textosTopo.contains("Conversa de teste com o seu cardápio. Nada aqui vira pedido de verdade."),
+            textosTopo.any { it.startsWith("Conversa de teste com o seu cardápio. Nada aqui vira pedido de verdade.") && it.contains("Falta ligar a entrega ou a retirada em Casa") },
         )
         assertFalse("aviso antigo de exemplo não aparece", texts().contains("O teste ainda usa o cardápio de exemplo."))
         assertFalse("modelos de exemplo não aparecem no modo casa", textosTopo.contains("Marmita"))

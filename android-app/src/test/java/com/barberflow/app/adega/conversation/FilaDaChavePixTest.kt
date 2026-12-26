@@ -37,7 +37,8 @@ class FilaDaChavePixTest : RestauranteWhatsAppHarness() {
     override val dbName: String = "fila-da-chave-pix.db"
 
     private val pixAntiga = "pix@bistrodapraca.exemplo"
-    private val pixNova = "novo-pix@bistrodapraca.exemplo"
+    /** Não pode conter a antiga: os testes procuram uma e outra no texto. */
+    private val pixNova = "caixa@outrobanco.exemplo"
 
     private suspend fun confirmarPedidoPix(
         conversationId: String = chat,
