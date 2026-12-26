@@ -830,8 +830,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun nome(s: OrderConversationState, escrito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
         if (ctx.customer.nameConfirmed) return inicio(s, ctx, loja)
+        val dito = normalizeCommand(escrito)
+        // Voto ("Feliz ano novo!") repete a pergunta sem contar erro, mas nunca vira nome.
+        if (soVotos(dito)) return if (s.softErrorCount < MAX_DUVIDAS) s.diz(TextosDaCasa.QUAL_NOME).contandoDuvida(s) else naoEntendeu(s, ctx) { it.diz(TextosDaCasa.NOME_RUIM) }
         // Antes do nome: "onde fica" sem interrogação passaria por nome de gente.
-        duvida(s, escrito, normalizeCommand(escrito), loja)?.let { return duvidaSemNome(s, it, ctx, loja, boasVindas = false) }
+        duvida(s, escrito, dito, loja)?.let { return duvidaSemNome(s, it, ctx, loja, boasVindas = false) }
         val nome = parseOrderClientName(escrito) ?: return naoEntendeu(s, ctx) { it.diz(TextosDaCasa.NOME_RUIM) }
         val gravar = listOf(OrderEffect.ConfirmName(nome))
         // O nome só é gravado depois deste turno, mas já vale nele: senão a conversa pergunta de novo.
@@ -887,7 +890,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val guardado = if (livre && escolha == 1 && palavras != null && !ehPergunta(escrito) && (if (escreveu != null) pedidoComRecado(escrito, loja) else contaAlgoAlem(escrito, loja))) recadoDoMenu(s.pedido, escrito, loja)?.takeIf { it.first != s.pedido } else null
         val naoAnotei = guardado?.second ?: escreveu
         if (escolha == 1) return aplicar(s, fazerPedido(guardado?.first ?: s.pedido, ctx.habitual, loja).avisando(outro).avisando(outraHora).avisando(depois).avisando(promocao).avisando(naoAnotei).let { if (ola == null) it else it.saudando(ola) }, ctx, loja, chegou = true)
-            .let { r -> if (naoAnotei == null) r else r.copy(aviso = naoAnotei) }
+            .let { r -> if (naoAnotei == null || r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = naoAnotei) }
         val ultimo = ctx.ultimo ?: return menu(s, ctx, loja, listOf(TextosDaCasa.SEM_ULTIMO))
         return aplicar(s, repetirUltimo(ultimo.linhas, ultimo.perdidas, s.pedido, ctx.habitual, loja, ultimo.observacao).avisando(outro), ctx, loja, chegou = true)
     }
@@ -966,7 +969,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Obrigada" depois de escolher o bairro não é a rua: a pergunta volta, com o mesmo teto das dúvidas.
         if (parte == Parte.ENDERECO && ehCortesia(dito) && !soEmojiDeQueixa(dito) && s.softErrorCount < MAX_DUVIDAS) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja).contandoDuvida(s)
         // "Entregar amanhã às 19h" na observação: a cozinha prepararia hoje. A hora de hoje o motor anota, e avisa que não marca.
-        if (parte == Parte.OBSERVACAO && s.softErrorCount < MAX_DUVIDAS && falaDeOutroDia(escrito)) return responde("$RECADO_NAO_ANOTADO ${TextosDaCasa.OUTRA_HORA}")
+        if (parte == Parte.OBSERVACAO && s.softErrorCount < MAX_DUVIDAS && falaDeOutroDia(escrito, loja)) return responde("$RECADO_NAO_ANOTADO ${TextosDaCasa.OUTRA_HORA}")
         // "Aceita cartão?" não pode virar a rua da entrega; "Rua X, 120, ok?" pode.
         // "Pode entregar na portaria?" e "pode ser metade no pix e metade em dinheiro?" na observação são o próprio recado.
         val recado = parte == Parte.OBSERVACAO && (mexeNoPedido(normalizeCommand(escrito), loja) || repartePagamento(escrito) || (falaDeOutraHora(dito, loja) && !falaDeOutroDia(escrito) && (falaDeHora(escrito) || falaDeEncomenda(escrito))))
@@ -1130,7 +1133,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             is Andamento.NadaAVenda ->
                 (if (loja.recebendo) menu(com, ctx, loja, a.avisos + TextosDaCasa.nadaAVenda(loja)) else fechada(com, ctx, loja, a.avisos.joinToString(" ").ifEmpty { null })).somando(efeitos)
             is Andamento.Parada -> fechada(com, ctx, loja).somando(efeitos)
-            is Andamento.ChamarPessoa -> pessoa(com, TextosDaCasa.SO_PESSOA)
+            is Andamento.ChamarPessoa -> pessoa(com, if (com.pedido.montagem.carrinho.isEmpty()) TextosDaCasa.PESSOA_ANOTA else TextosDaCasa.SO_PESSOA).somando(efeitos)
             is Andamento.Confirmado -> error("confirmação só sai de noPedido")
         }
     }
@@ -1168,7 +1171,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     /** O aviso de fechada já diz quando abre: a mesma linha duas vezes na mesma mensagem parece defeito. */
     private fun semHorario(resposta: String, loja: LojaNoTurno): String? {
-        val horario = horarioDaCasa(loja)?.lines().orEmpty().map(Estilo::semEnfeite).toSet()
+        val horario = (horarioDaCasa(loja)?.lines().orEmpty() + if (loja.casa.voltaMarcada) TextosDaCasa.fechada(loja, guardado = false).lines() else emptyList()).map(Estilo::semEnfeite).toSet()
         return resposta.lines().filterNot { Estilo.semEnfeite(it) in horario }.ifEmpty { null }?.joinToString("\n")
     }
 
@@ -2332,7 +2335,7 @@ internal fun ehCortesia(normalizado: String, comSim: Boolean = false): Boolean {
 /** "Feliz natal", "boas festas", "bom fim de semana". O nome da data sem o voto ("abrem no natal?") é pergunta. */
 private val VOTO = Regex(
     "\\b((um|uma|tenham?|desejo|desejamos) )*(feliz|bom|boas?|otim[oa]s?|excelente|prosper[oa]|abencoad[oa]|maravilhos[oa]) (e (feliz|prosper[oa]|abencoad[oa]) )?" +
-        "(natal|ano novo|ano|pascoa|festas|(fim|final) de (semana|ano)|fds|feriad(o|ao)|semana|virada|carnaval|domingo|sabado|segunda|terca|quarta|quinta|sexta|20\\d\\d|dia d[ao]s? (maes?|pais?|namorados|criancas))\\b|\\b(tenham? (um |uma )?|um |uma )(bom|boa|otim[oa]|excelente|abencoad[oa]) (dia|tarde|noite)\\b",
+        "(natal|ano novo|ano|reveillon|pascoa|festas|entradas|aniversario|passagem( d[eo] ano)?|(fim|final) de (semana|ano)|fds|feriad(o|ao)|semana|virada( d[eo] ano)?|carnaval|domingo|sabado|segunda|terca|quarta|quinta|sexta|20\\d\\d|dia d[ao]s? (maes?|pais?|namorados|criancas))\\b|\\b(tenham? (um |uma )?|um |uma )(bom|boa|otim[oa]|excelente|abencoad[oa]) (dia|tarde|noite)\\b",
 )
 /** "Bom apetite", "obrigada, bom almoço": a mensagem inteira. "Quero um bom almoço" compra. */
 private val BOA_REFEICAO = Regex("\\W*(((ok|ta|bom|certo|muito|obrigad[oa]|valeu|vlw)\\W+)*(bom|boa|otim[oa]) (apetite|almoco|jantar|janta|lanche|descanso)|bom trabalho)( (pra|para|a) (voces?|vcs?|todos))?( tambem)?(\\W+(obrigad[oa]|valeu|vlw))?[.! ]*")
@@ -2507,8 +2510,9 @@ internal fun complementoDeAlergia(s: OrderConversationState, escrito: String, ag
     val pedindo = (PEDE_DO_CARDAPIO.containsMatchIn(dito) && !citaAlimento(dito) || comecando) && !TIRA_ALGO.containsMatchIn(dito)
     val outraCoisa = ehCortesia(dito, comSim = true) || isMenuCommand(dito) || pedindo
     // Endereço, cancelamento, hora marcada e chamado só deixam de fora quem não cita comida: "leite, casa 2" é alergia.
-    val semComida = !citaAlimento(dito) && ((dito.length <= CURTA && (falaDeOutraHora(dito) || falaDePagarDepois(dito) || observacaoCom("x", escrito) == null)) || desiste(dito) || isApagarCommand(dito) ||
-        isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) || NAO_COMPLETA.containsMatchIn(dito))
+    val outroAssunto = !comecaPorOutraCoisa(dito)
+    val semComida = !citaAlimento(dito) && ((outroAssunto && dito.length <= CURTA && ((falaDeOutraHora(dito) && soMarcaHora(dito)) || falaDePagarDepois(dito) || (observacaoCom("x", escrito) == null && !(falaDeOutroDia(escrito) && !soMarcaHora(dito))))) || desiste(dito) || isApagarCommand(dito) ||
+        isStatusRequest(dito, false) || isHumanRequest(dito, false) || pedeCasa(dito) || (outroAssunto && NAO_COMPLETA.containsMatchIn(dito)))
     if ((outraCoisa || semComida) && !ENTRA_MESMO_ASSIM.containsMatchIn(dito) && !saude(escrito)) return null
     // Junta ao último trecho de saúde. Recado já cortado, ou sem lugar: entra como trecho próprio, na frente.
     val antes = s.pedido.observacao
@@ -2522,6 +2526,22 @@ internal fun complementoDeAlergia(s: OrderConversationState, escrito: String, ag
     }
     return comAlergia(s.pedido, paraOPapel(escrito), saude, complemento = true)
 }
+
+/**
+ * "Bacon, pago amanhã", "quiabo, rua A 10": o que vem antes da vírgula não é hora, pagamento, rua nem gentileza, então pode ser o alimento que falta, e a
+ * frase inteira vai ao papel. Cancelamento fica de fora: "moça, cancela o pedido" tem de cancelar.
+ */
+private fun comecaPorOutraCoisa(dito: String): Boolean = dito.substringBefore(',', "").trim().let {
+    it.any(Char::isLetter) && "cancel" !in dito && !soMarcaHora(it) && !falaDePagarDepois(it) && !NAO_COMPLETA.containsMatchIn(it) && !ehCortesia(it, comSim = true)
+}
+
+/** "Entrega amanhã às 19h", "é pra ceia": só o dia e a hora. Sobrou palavra ("jiló, é pra ceia"), pode ser o alimento, e ela vai ao papel. */
+private fun soMarcaHora(dito: String): Boolean = dito.split(NAO_E_LETRA).filter { it.isNotEmpty() }.all { it in MARCA_HORA || it[0].isDigit() }
+private val MARCA_HORA = (
+    "a o as os e eh de do da das no na em pra pro pras para por ate la pelas depois antes hoje amanha mais cedo tarde manha noite meia meio dia hora horas h hs hr hrs min " +
+        "ceia natal reveillon virada ano novo semana que vem proxima proximo segunda terca quarta quinta sexta feira sabado domingo " +
+        "eu vou quero queria pode podem ser entrega entregar entreguem entregam entregue manda mandar mandem busco buscar passo pego pegar encomenda encomendar agendar agendado agendada marcar favor ok obrigado obrigada"
+    ).split(' ').toSet()
 
 /**
  * "Me liga", "oi, quero falar com o dono, por favor", com a casa já chamada: não traz nada novo. Cada pedaço da frase tem de ser pedido de gente,

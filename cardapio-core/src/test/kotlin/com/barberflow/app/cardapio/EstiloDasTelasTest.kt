@@ -35,7 +35,7 @@ class EstiloDasTelasTest {
     @Test fun mensagemSeriaSaiSemEmoji() {
         val t = TextosDaCasa; val tela = telas.getValue("casa marmita CARRINHO 1").texto; assertTrue(tela, Regex(emoji).containsMatchIn(tela))
         val serias = listOf(
-            t.PASSOU_MAL, t.ALERGIA, t.PESSOA, t.DESISTI, t.SO_PESSOA, t.MIDIA, t.RECADO_OU_ALERGIA, t.SE_FOR_ALERGIA, t.NAO_PARECE_ENDERECO, t.NAO_SEI, t.NAO_SEI_ENDERECO, t.NOME_RUIM,
+            t.PASSOU_MAL, t.ALERGIA, t.PESSOA, t.DESISTI, t.SO_PESSOA, t.PESSOA_ANOTA, t.MIDIA, t.RECADO_OU_ALERGIA, t.SE_FOR_ALERGIA, t.NAO_PARECE_ENDERECO, t.NAO_SEI, t.NAO_SEI_ENDERECO, t.NOME_RUIM,
             t.APAGAR, t.PIX_A_DEVOLVER, t.CASA_CONFERE_O_PIX, t.cancelado(5), t.esvaziei(null), t.esvaziei(5), t.recado(5), t.recado(null), t.avisei(5), t.pediuParaCancelar(5), t.entregueNaoChegou(5),
             t.atrasado("📦 *Pedido #5*\nEm preparo.\nPassou da hora prevista."), t.imagemDoCancelado(5), t.comprovante(5), t.avisouDoPix(5, false), t.vaiComoRecado("tenho crohn"), t.ERA_RECADO, t.RECADO_CHEIO, t.PARA_CANCELAR, Avisos.motivo(MotivoRuim.NAO_ENTENDI, Limite(1, 1), ""), TelasDoFechamento.TROCO_RUIM,
         )

@@ -438,7 +438,7 @@ class PedidosScreenTest : ShellHarness() {
             it?.order?.status == OrderStatus.ACCEPTED
         }
         assertEquals(OrderStatus.ACCEPTED, updated?.order?.status)
-        activity.shows("Pedido #1 aceito.", "EM PREPARO")
+        activity.shows("Pedido #1 aceito. Para avisar o cliente, toque no pedido.", "EM PREPARO")
     }
 
     @Test
@@ -524,7 +524,7 @@ class PedidosScreenTest : ShellHarness() {
         assertEquals(OrderStatus.ACCEPTED, stored?.order?.status)
         activity.doesNotShow(
             ORDER_ALREADY_CHANGED_MESSAGE,
-            "Pedido #1 aceito.",
+            "Pedido #1 aceito. Para avisar o cliente, toque no pedido.",
             "Não foi possível salvar. Seus dados anteriores foram preservados.",
         )
     }
@@ -1046,10 +1046,10 @@ class PedidosScreenTest : ShellHarness() {
         activity.shows("Pedidos pausados", "Pausado até 22h10", "Voltar a receber")
         activity.doesNotShow("Pausar")
 
-        // A etiqueta oferece voltar antes de fechar: quem toca nela com pressa quase sempre quer receber de novo.
+        // A etiqueta oferece voltar antes de fechar (incluindo escolher o dia da volta).
         activity.click("Pedidos pausados")
-        activity.shows("O robô não está recebendo pedidos.", "Fechar só hoje, até as 6h", "Fechar até eu abrir", "Cancelar")
-        activity.doesNotShow("Fechar a casa?", "Escolher o dia da volta")
+        activity.shows("O robô não está recebendo pedidos.", "Fechar só hoje, até as 6h", "Fechar até eu abrir", "Escolher o dia da volta", "Cancelar")
+        activity.doesNotShow("Fechar a casa?")
         activity.click("Cancelar")
 
         activity.click("Voltar a receber")

@@ -1886,6 +1886,7 @@ internal fun AdegaKitchenPhoneSheet(
 @Composable
 internal fun AdegaHouseAddressSheet(
     address: String,
+    activateOnSave: Boolean = false,
     busy: Boolean,
     onSaveCasa: (
         successMessage: String,
@@ -1947,15 +1948,23 @@ internal fun AdegaHouseAddressSheet(
             enabled = !busy,
             onClick = {
                 val trimmed = addressText.trim()
-                if (trimmed.length > 200) {
+                if (activateOnSave && trimmed.isEmpty()) {
+                    addressError = "Escreva o endereço para ligar a retirada."
+                    sheetError = null
+                } else if (trimmed.length > 200) {
                     addressError = "Use no máximo 200 caracteres."
                     sheetError = null
                 } else {
                     addressError = null
                     sheetError = null
                     tracker.arm()
+                    val successMessage = when {
+                        activateOnSave -> "Endereço salvo. Retirada na casa ativada."
+                        trimmed.isEmpty() -> "Endereço da casa removido."
+                        else -> "Endereço da casa salvo."
+                    }
                     onSaveCasa(
-                        if (trimmed.isEmpty()) "Endereço da casa removido." else "Endereço da casa salvo.",
+                        successMessage,
                         {
                             tracker.clear()
                             sheetError = it
@@ -1964,7 +1973,12 @@ internal fun AdegaHouseAddressSheet(
                             tracker.clear()
                             onDismiss()
                         },
-                    ) { current -> current.copy(enderecoDaCasa = trimmed) }
+                    ) { current ->
+                        current.copy(
+                            enderecoDaCasa = trimmed,
+                            retiradaAtiva = if (activateOnSave) true else current.retiradaAtiva,
+                        )
+                    }
                 }
             },
         )

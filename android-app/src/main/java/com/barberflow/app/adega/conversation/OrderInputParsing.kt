@@ -43,6 +43,11 @@ private val STATUS_COMMANDS = setOf(
     "cade meu pedido",
 )
 
+/** O robô manda escrever "*meu pedido*": quem cumprimenta, copia o "mande" ou agradece junto pediu a mesma coisa. Só a frase inteira vale. */
+private val STATUS_REQUEST = Regex(
+    "(?:(?:oi|ola|opa|bom dia|boa tarde|boa noite)[ ,.!]+)?(?:mande |(?:quero |queria )?ver |como (?:esta|ta) )?(?:o )?meu pedido(?:[ ,]+(?:por favor|pfv?))?",
+)
+
 private val HUMAN_COMMANDS = setOf(
     "loja",
     "atendente",
@@ -141,11 +146,13 @@ internal fun isApagarCommand(normalized: String): Boolean =
     stripCommandPunctuation(normalized) in APAGAR_COMMANDS
 
 internal fun isStatusCommand(normalized: String): Boolean =
-    stripCommandPunctuation(normalized) in STATUS_COMMANDS
+    stripCommandPunctuation(normalized) in STATUS_COMMANDS ||
+        // Riscado (~) não pede nada, como no resto da conversa.
+        STATUS_REQUEST.matches(normalized.filterNot { it == '*' || it == '_' }.trim { !it.isLetterOrDigit() && it != '~' })
 
 /**
  * "Atendente!", "*loja*", "atendente 🙏" e "¡Atendente!" são o mesmo pedido de uma pessoa: tira tudo o que não é letra nem
- * dígito das duas pontas (só aqui; os outros comandos seguem com a pontuação final de [stripCommandPunctuation]).
+ * dígito das duas pontas (como no "meu pedido"; os outros comandos seguem com a pontuação final de [stripCommandPunctuation]).
  */
 internal fun isHumanCommand(normalized: String): Boolean =
     normalized.trim { !it.isLetterOrDigit() } in HUMAN_COMMANDS

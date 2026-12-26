@@ -55,7 +55,7 @@ class RobotSimulatorTest {
         assertTrue(p.fala, p.fala.startsWith("📋 *Confira seu pedido*\n\n*1x Marmita M*")); assertTrue(p.fala, p.fala.contains("*Total: R$ 27,00*\n_com a entrega de "))
         p.diz("Confirmar")
         assertEquals(
-            "✅ *Recebemos seu pedido #1.*\nA casa vai conferir e avisar por aqui.\n\n💳 *Chave Pix*\n\npix@cantinadavila.exemplo\n\nPara copiar só a chave, mande *chave*.\nCantina da Vila, R$ 27,00\nMande o comprovante nesta conversa.\n\nNÃO É DOCUMENTO FISCAL",
+            "✅ *Recebemos seu pedido #1.*\nA casa vai conferir. Para saber como está, mande *meu pedido*.\n\n💳 *Chave Pix*\n\npix@cantinadavila.exemplo\n\nPara copiar só a chave, mande *chave*.\nCantina da Vila, R$ 27,00\nMande o comprovante nesta conversa.\n\nNÃO É DOCUMENTO FISCAL",
             p.fala.replace(Regex("🕐 Previsão: entre 12h[0-9]* e 13h[0-9]*\\.\n"), ""),
         )
         assertTrue(p.fala, "\n🕐 Previsão: entre 12h" in p.fala)

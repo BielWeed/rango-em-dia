@@ -95,7 +95,7 @@ object Estilo {
     fun ehSeria(texto: String): Boolean = SERIA.containsMatchIn(texto)
     private val SERIA = Regex(
         "192 \\(SAMU\\)|sobre alergia ou restrição|A alergia não coube|recado ou alergia, mande|Se for alergia, mande|Apagar seus dados|Apagamos seu nome" +
-            "|Não entendi|Não consegui entender|Essa eu não sei responder|[Aa]visei a casa|preciso de uma pessoa da casa|já foi avisada" +
+            "|Não entendi|Não consegui entender|Essa eu não sei responder|[Aa]visei a casa|(?:preciso de|é) uma pessoa da casa|já foi avisada" +
             "|foi cancelado|cancelei|esvaziei o pedido|casa devolver o valor|Passou da hora prevista" +
             // A frase guardada no recado: pode ser uma doença que o robô não conhece.
             "|Se for alergia ou precisar de resposta|Se era um recado, ele já vai|Não anotei esse recado\\. Mande|Para cancelar o pedido, mande",

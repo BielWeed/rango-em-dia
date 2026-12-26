@@ -361,15 +361,15 @@ class RotationSaveDefectsTest : ShellHarness() {
 
             assertTrue(
                 "aviso de aceite precisa aparecer na tela recriada",
-                awaitCondition { texts(rotated).any { it == "Pedido #1 aceito." } },
+                awaitCondition { texts(rotated).any { it == "Pedido #1 aceito. Para avisar o cliente, toque no pedido." } },
             )
-            assertEquals("aviso precisa aparecer uma única vez", 1, countExactText(rotated, "Pedido #1 aceito."))
+            assertEquals("aviso precisa aparecer uma única vez", 1, countExactText(rotated, "Pedido #1 aceito. Para avisar o cliente, toque no pedido."))
 
-            rotated.click("Pedido #1 aceito.")
-            rotated.doesNotShow("Pedido #1 aceito.")
+            rotated.click("Pedido #1 aceito. Para avisar o cliente, toque no pedido.")
+            rotated.doesNotShow("Pedido #1 aceito. Para avisar o cliente, toque no pedido.")
             val rotatedAgain = recreateActivity()
             rotatedAgain.shows("Ana Paula", "EM PREPARO")
-            rotatedAgain.doesNotShow("Pedido #1 aceito.")
+            rotatedAgain.doesNotShow("Pedido #1 aceito. Para avisar o cliente, toque no pedido.")
         } finally {
             soltar.countDown()
         }
@@ -413,13 +413,13 @@ class RotationSaveDefectsTest : ShellHarness() {
                 "folha do pedido precisa atualizar para Saiu para entrega e mostrar o aviso interno",
                 awaitCondition {
                     val on = texts(rotated)
-                    on.any { it == "Saiu para entrega" } && on.any { it == "Pedido #1 aceito." }
+                    on.any { it == "Saiu para entrega" } && on.any { it == "Pedido #1 aceito. Para avisar o cliente, toque no pedido." }
                 },
             )
             assertEquals(
                 "aviso de aceite na folha não pode duplicar no aviso geral atrás dela",
                 1,
-                countExactText(rotated, "Pedido #1 aceito."),
+                countExactText(rotated, "Pedido #1 aceito. Para avisar o cliente, toque no pedido."),
             )
         } finally {
             soltar.countDown()

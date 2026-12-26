@@ -253,7 +253,7 @@ fun textoRecebido(numero: Int, f: PedidoFechado, loja: LojaNoTurno): String = te
 /** [parteNoPix]: escolheu dinheiro ou cartão e pôs uma parte no Pix ([poeParteNoPix]). Sem a chave aqui, ele teria de pedir. */
 fun textoRecebido(numero: Int, conferirIdade: Boolean, recebimento: Recebimento, pagamento: Pagamento, totalCents: Long, previsaoDe: Instant?, previsaoAte: Instant?, loja: LojaNoTurno, dividido: Boolean = false, parteNoPix: Boolean = false): String = buildList<String> {
     add(Estilo.titulo("Recebemos seu pedido #$numero.", Estilo.CERTO))
-    add("A casa vai conferir e avisar por aqui.")
+    add("A casa vai conferir. Para saber como está, mande *meu pedido*.")
     // A promessa gravada: se o prazo mudou depois do resumo, é aqui que o cliente fica sabendo.
     previsaoAte?.let { add(Estilo.comEmoji(Estilo.HORA, "Previsão: ${faixa(previsaoDe, it, loja.casa.fuso)}.")) }
     if (conferirIdade) add("Tenha um documento com foto na ${if (recebimento == Recebimento.ENTREGA) "entrega" else "retirada"}.")

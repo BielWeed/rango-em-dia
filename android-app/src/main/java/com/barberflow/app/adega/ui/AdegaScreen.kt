@@ -239,12 +239,14 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
 
     var activeSheetName by rememberSaveable { mutableStateOf<String?>(null) }
     var pixActivateOnSave by rememberSaveable { mutableStateOf(false) }
+    var retiradaActivateOnSave by rememberSaveable { mutableStateOf(false) }
     val activeSheet = activeSheetName?.let { name ->
         AdegaSheet.entries.firstOrNull { it.name == name }
     }
     val closeSheet: () -> Unit = {
         activeSheetName = null
         pixActivateOnSave = false
+        retiradaActivateOnSave = false
     }
 
     fun saveSettingsDirect(
@@ -461,23 +463,48 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                         checked = casa.retiradaAtiva,
                         enabled = enabled,
                         onCheckedChange = { checked ->
-                            host.execute {
-                                var aviso: String? = null
-                                finishDespiteRotation {
-                                    casaRepo.mudarCasa { current ->
-                                        val next = current.copy(retiradaAtiva = checked)
-                                        aviso = when {
-                                            !next.entregaAtiva && !next.retiradaAtiva ->
-                                                SEM_ENTREGA_NEM_RETIRADA_NOTICE
-                                            checked && next.enderecoDaCasa.isBlank() ->
-                                                RETIRADA_SEM_ENDERECO_NOTICE
-                                            else -> null
+                            if (checked) {
+                                if (casa.enderecoDaCasa.isBlank()) {
+                                    retiradaActivateOnSave = true
+                                    activeSheetName = AdegaSheet.HOUSE_ADDRESS.name
+                                } else {
+                                    host.execute {
+                                        var saved = false
+                                        finishDespiteRotation {
+                                            casaRepo.mudarCasa { current ->
+                                                if (current.enderecoDaCasa.isBlank()) {
+                                                    current
+                                                } else {
+                                                    saved = true
+                                                    current.copy(retiradaAtiva = true)
+                                                }
+                                            }
                                         }
-                                        next
+                                        if (!saved) {
+                                            // Nada foi gravado: se a tela girou, a retirada continua desligada e o toque se repete.
+                                            updateScreenAfterSave {
+                                                retiradaActivateOnSave = true
+                                                activeSheetName = AdegaSheet.HOUSE_ADDRESS.name
+                                            }
+                                            ""
+                                        } else {
+                                            "Retirada na casa ativada."
+                                        }
                                     }
                                 }
-                                aviso?.let { throw FeedbackNotice(it) }
-                                if (checked) "Retirada na casa ativada." else "Retirada na casa desativada."
+                            } else {
+                                host.execute {
+                                    var aviso: String? = null
+                                    finishDespiteRotation {
+                                        casaRepo.mudarCasa { current ->
+                                            val next = current.copy(retiradaAtiva = false)
+                                            aviso = SEM_ENTREGA_NEM_RETIRADA_NOTICE.takeIf { !next.entregaAtiva && !next.retiradaAtiva }
+                                            next
+                                        }
+                                    }
+                                    aviso?.let { throw FeedbackNotice(it) }
+                                    "Retirada na casa desativada."
+                                }
                             }
                         },
                     )
@@ -493,7 +520,10 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                         title = "Endereço da casa",
                         value = houseAddressText,
                         enabled = enabled,
-                        onClick = { activeSheetName = AdegaSheet.HOUSE_ADDRESS.name },
+                        onClick = {
+                            retiradaActivateOnSave = false
+                            activeSheetName = AdegaSheet.HOUSE_ADDRESS.name
+                        },
                     )
                 }
 
@@ -721,6 +751,7 @@ internal fun AdegaScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             )
             AdegaSheet.HOUSE_ADDRESS -> AdegaHouseAddressSheet(
                 address = casa.enderecoDaCasa,
+                activateOnSave = retiradaActivateOnSave,
                 busy = host.busy,
                 onSaveCasa = saveCasaFromSheet,
                 onDismiss = closeSheet,

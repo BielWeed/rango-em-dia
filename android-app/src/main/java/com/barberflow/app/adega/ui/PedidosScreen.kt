@@ -167,7 +167,7 @@ internal const val ESCALA_EMPILHAR_PEDIDO_NOVO = 1.3f
 internal var pedidosNowEpochMs: () -> Long = System::currentTimeMillis
 
 internal fun statusMovedMessage(orderNumber: Int, to: OrderStatus, pickup: Boolean = false): String = when (to) {
-    OrderStatus.ACCEPTED -> "Pedido #$orderNumber aceito."
+    OrderStatus.ACCEPTED -> "Pedido #$orderNumber aceito. Para avisar o cliente, toque no pedido."
     OrderStatus.OUT_FOR_DELIVERY -> if (pickup) "Pedido #$orderNumber pronto para retirar." else "Pedido #$orderNumber saiu para entrega."
     OrderStatus.DELIVERED -> if (pickup) "Pedido #$orderNumber retirado." else "Pedido #$orderNumber entregue."
     OrderStatus.CANCELLED -> "Pedido #$orderNumber cancelado."
@@ -359,6 +359,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
         }
         if (showReturnDayDialog &&
             situacao != SituacaoNaTela.ABERTA &&
+            situacao != SituacaoNaTela.PAUSADA &&
             situacao != SituacaoNaTela.FORA_DO_HORARIO
         ) {
             showReturnDayDialog = false
@@ -863,6 +864,10 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                 },
                 OpcaoDialogoCasa("Fechar só hoje, até as 6h", preenchido = false) { fecharCasa(soHoje = true) },
                 OpcaoDialogoCasa("Fechar até eu abrir", preenchido = false) { fecharCasa(soHoje = false) },
+                OpcaoDialogoCasa("Escolher o dia da volta", preenchido = false) {
+                    showCloseDialog = false
+                    showReturnDayDialog = true
+                },
             ),
             habilitado = !host.busy,
             onCancelar = { showCloseDialog = false },

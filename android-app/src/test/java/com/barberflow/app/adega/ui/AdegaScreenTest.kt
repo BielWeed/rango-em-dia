@@ -587,7 +587,7 @@ class AdegaScreenTest : ShellHarness() {
     }
 
     @Test
-    fun `enabling pickup appears in RoomLojaRepository and warns without address`() {
+    fun `enabling pickup without address asks for address and activates both on save`() {
         val now = 1_797_540_000_000L
         val lojaRepo = RoomLojaRepository(db)
         assertNull(runBlocking { lojaRepo.loja("cli-1", now).retirada })
@@ -596,16 +596,14 @@ class AdegaScreenTest : ShellHarness() {
         activity.shows("Retirada na casa")
         activity.click("Retirada na casa")
 
-        activity.shows("Coloque o endereço da casa para quem vai retirar.")
-        val retirada = awaitDb({ lojaRepo.loja("cli-1", now).retirada }, { it != null })
-        assertEquals(Prazo(20, 30), retirada)
+        activity.shows("O robô manda este endereço para quem escolher retirar na casa.")
+        assertNull(runBlocking { lojaRepo.loja("cli-1", now).retirada })
 
-        activity.awaitEnabled("Endereço da casa")
-        activity.click("Endereço da casa")
         activity.setText("Endereço da casa", "A".repeat(201))
         activity.click("Salvar")
         activity.shows("Use no máximo 200 caracteres.")
         assertEquals("", runBlocking { lojaRepo.loja("cli-1", now).enderecoDaCasa })
+        assertNull(runBlocking { lojaRepo.loja("cli-1", now).retirada })
 
         activity.setText("Endereço da casa", "Rua do Mercado, 120, Centro")
         activity.click("Salvar")
@@ -614,7 +612,8 @@ class AdegaScreenTest : ShellHarness() {
             { it == "Rua do Mercado, 120, Centro" },
         )
         assertEquals("Rua do Mercado, 120, Centro", savedAddress)
-        activity.shows("Rua do Mercado, 120, Centro")
+        assertEquals(Prazo(20, 30), runBlocking { lojaRepo.loja("cli-1", now).retirada })
+        activity.shows("Endereço salvo. Retirada na casa ativada.", "Rua do Mercado, 120, Centro")
     }
 
     @Test

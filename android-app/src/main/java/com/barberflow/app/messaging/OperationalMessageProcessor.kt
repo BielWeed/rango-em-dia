@@ -519,9 +519,8 @@ class OperationalMessageProcessor(
                 resumedBinding?.let { effectiveOwnClockMark(it.automationSince, currentTime) } ?: 0L,
                 outboxOwnCutoff,
             )
-            if (initialBinding == null || initialBinding.paused || missingLinkedClient || duplicateLinkedClient || disabled) {
-                if (!snapshotCurrent()) throw StaleBatchException()
-                cancelAllPending()
+            // Registra lote sem responder: preserva fala do dono e alergia/saúde no pedido guardado.
+            suspend fun registrarSemResponder(binding: ConversationBinding?, pausarSeDono: Boolean = true, avisaSaude: Boolean = false): Pair<Boolean, Boolean> {
                 var ownSeen = false
                 var ownSpeechAt = 0L
                 var newInbound = false
@@ -536,26 +535,37 @@ class OperationalMessageProcessor(
                             }
                         } else if (routable(event)) {
                             newInbound = true
-                            anotaCalado(initialBinding, event)
+                            anotaCalado(binding, event)
+                            if (avisaSaude) {
+                                val saude = assuntosDe(event, binding?.clientId, esperando = true).filter { it == AssuntoGrave.ALERGIA || it == AssuntoGrave.PASSOU_MAL }
+                                if (saude.isNotEmpty()) ownerNotices += OwnerNotice.AssuntoNaEspera(batch.identityHash, saude, currentTime, pedidoSemDuvida(binding?.clientId))
+                            }
                         }
                     }
                 }
-                if (initialBinding != null) {
-                    when {
-                        // Cliente ligado a outra conversa: nunca volta sozinho (o outro veria os pedidos deste), nem com fala
-                        // do dono: vem ANTES de ownSeen para a fala não gravar hora.
-                        duplicateLinkedClient -> bindings.pause(batch.identityHash, now = 0L)
-                        ownSeen -> bindings.pause(
+                if (ownSeen && pausarSeDono) {
+                    if (binding != null) {
+                        bindings.pause(
                             batch.identityHash,
                             // A pausa de ANTES de puxar as marcas: a fala nova conta da hora dela, não de agora.
                             now = ownPauseAt(ownSpeechAt, currentTime, resumedBinding?.pausedAt ?: 0L),
                         )
+                    } else {
+                        // Sem vínculo ainda (robô desligado/pausado não registra contato novo) mas o dono falou: o evento acabou de ir
+                        // para inbound_events e não volta; sem o vínculo já pausado o robô responderia na próxima mensagem.
+                        dao.saveMessagingBinding(ownerPausedBinding(batch.identityHash, batch.displayLabel, ownSpeechAt, currentTime))
                     }
                 }
-                // Sem vínculo ainda (robô desligado/pausado não registra contato novo) mas o dono falou: o evento acabou de ir
-                // para inbound_events e não volta; sem o vínculo já pausado o robô responderia na próxima mensagem.
-                if (ownSeen && initialBinding == null) {
-                    dao.saveMessagingBinding(ownerPausedBinding(batch.identityHash, batch.displayLabel, ownSpeechAt, currentTime))
+                return ownSeen to newInbound
+            }
+            if (initialBinding == null || initialBinding.paused || missingLinkedClient || duplicateLinkedClient || disabled) {
+                if (!snapshotCurrent()) throw StaleBatchException()
+                cancelAllPending()
+                // Cliente ligado a outra conversa: nunca volta sozinho (o outro veria os pedidos deste), nem com fala
+                // do dono: a pausa fixa vem ANTES de ownSeen para a fala não gravar hora.
+                val (ownSeen, newInbound) = registrarSemResponder(initialBinding, pausarSeDono = !duplicateLinkedClient)
+                if (initialBinding != null && duplicateLinkedClient) {
+                    bindings.pause(batch.identityHash, now = 0L)
                 }
                 val silenceReason = when {
                     duplicateLinkedClient && (newInbound || (initialBinding != null && !initialBinding.paused)) ->
@@ -1004,7 +1014,8 @@ class OperationalMessageProcessor(
                 OperationalQuotaResult.GLOBAL_HOURLY_LIMIT -> {
                     if (!snapshotCurrent()) throw StaleBatchException()
                     cancelAllPending()
-                    for (event in events) dao.insertEvent(InboundEventEntity(event.eventKey, currentTime))
+                    // Ninguém respondeu esta mensagem: alergia e "passei mal" avisam a casa mesmo sem pedido em montagem.
+                    registrarSemResponder(initialBinding, avisaSaude = true)
                     return@withTransaction TransactionOutcome.GlobalQuotaPaused
                 }
                 OperationalQuotaResult.REJECTED ->

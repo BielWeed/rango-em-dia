@@ -15,6 +15,7 @@ object TextosDaCasa {
     const val PASSOU_MAL = "Já avisei a casa. Se alguém estiver passando mal agora, ligue 192 (SAMU).\n\nPara voltar ao atendimento automático, mande 0."
     const val DESISTI = "Não consegui entender. Já avisei a casa, e alguém vai continuar por aqui.\n\nPara tentar de novo com o atendimento automático, mande 0."
     const val SO_PESSOA = "Para fechar este pedido, preciso de uma pessoa da casa. Já avisei, e seu pedido está guardado.\n\nPara voltar a ele, mande 0."
+    const val PESSOA_ANOTA = "Quem anota seu pedido agora é uma pessoa da casa. Já avisei, e alguém vai responder por aqui.\n\nSe quiser, já escreva o que você quer.\n\nPara voltar ao atendimento automático, mande 0."
     const val MIDIA = "Por aqui não consigo ouvir áudio nem ver foto, mas já avisei a casa."
     const val FIGURINHA = "Aqui é o atendimento automático, e não entendo figurinha."
     /** Quem escreve "para meio-dia" ou "amanhã" não pode achar que a hora foi anotada. */
@@ -257,7 +258,12 @@ object TextosDaCasa {
         }
         val avisos = when {
             loja.casa.parada && m.estado == EstadoDaCasa.ABERTA ->
-                listOf("Demos uma pausa nos pedidos." + (loja.voltaAs?.let { " Voltamos ${dia(it, loja).takeIf { d -> d != "hoje" }?.plus(" ").orEmpty()}às ${hora(it, loja.casa.fuso)}." } ?: " Voltamos em breve."))
+                listOf("Demos uma pausa nos pedidos." + (loja.voltaAs?.let {
+                    // Volta no mesmo dia da casa (ex.: 23h45 -> 0h10) sai sem "amanhã".
+                    val mesmoDia = diaDaCasa(it, loja.casa.fuso) == m.dia
+                    val quandoDia = if (mesmoDia) "" else dia(it, loja).takeIf { d -> d != "hoje" }?.plus(" ").orEmpty()
+                    " Voltamos ${quandoDia}às ${hora(it, loja.casa.fuso)}."
+                } ?: " Voltamos em breve."))
             quando == null -> listOf("Estamos fechados agora. Quando abrirmos, é só mandar uma mensagem.")
             else -> {
                 val janela = (listOfNotNull(abre) + m.aindaHoje).firstOrNull { it.aceitaEm(quando) }
