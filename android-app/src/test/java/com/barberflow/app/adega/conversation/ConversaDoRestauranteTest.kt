@@ -1113,6 +1113,29 @@ class ConversaDoRestauranteTest {
             val p = abre().diz(fala); assertEquals("$passo | $fala | ${p.fala}", fala, p.s.pedido.observacao); assertTrue("$passo | $fala | ${p.fala}", TextosDaCasa.FALTA_PEDIR in p.fala!! || "Para mudar o pedido" in p.fala!!)
         }
     }
+    /** "Rua das Flores, 120, sem cebola, troco pra 100" derrubava o turno: a casa era chamada, e o pedido parava. */
+    @Test fun restricaoETrocoNoEnderecoNaoDerrubamAConversa() {
+        for (fala in listOf("Rua das Flores, 120, sem cebola, troco pra 100", "sem cebola, troco pra 100", "Rua das Flores, 120, tenho gastrite, troco pra 100", "nada de porco, troco pra 100")) tenta {
+            val p = emCadaPasso().getValue("endereco")().diz(fala)
+            assertEquals("$fala | ${p.fala}", Parte.CONFERE_ENDERECO, p.s.pedido.parte); assertEquals(fala + MARCA, p.s.pedido.observacao); assertTrue(p.fala, "troco não ficou anotado" in p.fala!!)
+        }
+    }
+
+    /** Nenhum passo pode cair, seja o que for que ele escreva junto. */
+    @Test fun nenhumPassoCaiComRestricaoEDinheiroJuntos() {
+        val comeco = listOf("", "Rua das Flores, 120, ", "2 marmitas ", "bom dia, ", "da última vez veio frio, ")
+        val restricao = listOf("sem cebola", "tenho gastrite", "minha sogra tem crohn", "sou alérgica a camarão", "nada de porco", "passei mal")
+        val fim = listOf("", ", troco pra 100", ", preciso de troco", ", já paguei", ", metade no pix e metade em dinheiro", ", manda a chave", ", entrega amanhã", ", vou buscar", "?", ", cancela", ", quero falar com alguém")
+        for ((passo, abre) in emCadaPasso()) {
+            // Abre uma vez só por passo: a conversa volta ao mesmo ponto antes de cada frase.
+            val p = abre(); val ali = p.s
+            for (c in comeco) for (r in restricao) for (f in fim) {
+                val fala = c + r + f; p.s = ali
+                try { assertTrue("$passo | $fala | sem resposta", !p.diz(fala).fala.isNullOrBlank()) } catch (e: Throwable) { falhou += "$passo | $fala | $e" }
+            }
+        }
+    }
+
     private fun noFechamento() = ondeGuarda().filterKeys { it in listOf("carrinho", "pagamento", "troco", "resumo") }
     @Test fun dinheiroQueNaoBateuNaoViraRecadoNemPagamentoDividido() {
         naoGuarda(listOf("traz a maquininha", "esqueceu a maquininha", "no picpay", "devolve minha grana", "me devolve", "quero o resto de volta", "debitou da minha conta", "o banco debitou e nada", "tiraram 30 da minha conta", "dei 100 e voltou 20", "era 40 e cobraram 50", "passou 50 e era 40",

@@ -988,14 +988,14 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val explicado = semRetirada || (a is Andamento.Falar && !vale && TextosDaCasa.ensinaADividir(a.fala.avisos)) || (parte == Parte.OBSERVACAO && a is Andamento.Falar && a.fala.avisos.isNotEmpty())
         fun guardar(a: Andamento) = if (a is Andamento.Falar && parte != Parte.OBSERVACAO && !soCumprimenta(dito)) guardarAFrase(s.pedido, a, input.baloes, ctx.habitual, loja, TextosDaCasa.NAO_ANOTEI.takeIf { emAndamento(ctx).isEmpty() }) else a
         fun guardado(g: Andamento.Falar): OrderDecision {
-            // O troco dito junto fica só no papel, e ele precisa saber.
+            // O troco dito junto fica só no papel, e ele precisa saber. A frase guardada no endereço vem sem aviso nenhum.
             val semTroco = citaTroco(escrito) && parte != Parte.TROCO && g.pedido.observacao != s.pedido.observacao
-            val fala = if (semTroco) g.copy(fala = g.fala.copy(avisos = g.fala.avisos.dropLast(1) + "${g.fala.avisos.last()}\n$TROCO_NAO_ANOTADO")) else g
-            return aplicar(s, fala, ctx, loja).let { if (fala.entendeu || it.next.step != OrderStep.PEDIDO) it else it.copy(aviso = fala.fala.avisos.last()) }
+            val fala = if (semTroco) g.copy(fala = g.fala.copy(avisos = g.fala.avisos.dropLast(1) + listOfNotNull(g.fala.avisos.lastOrNull(), TROCO_NAO_ANOTADO).joinToString("\n"))) else g
+            return aplicar(s, fala, ctx, loja).let { if (fala.entendeu || it.next.step != OrderStep.PEDIDO) it else it.copy(aviso = fala.fala.avisos.lastOrNull()) }
         }
         // "Pago no pix, minha sogra tem crohn": a resposta do pagamento não cala o resto.
         if (a is Andamento.Falar && !a.entendeu && !a.duvida && !pergunta && resposta != null && temParaOPapel(escrito, loja))
-            guardar(a).let { if (it is Andamento.Falar && it.pedido.observacao != s.pedido.observacao) return guardado(it.copy(fala = it.fala.copy(avisos = it.fala.avisos.dropLast(1) + "$resposta\n${it.fala.avisos.last()}"))) }
+            guardar(a).let { if (it is Andamento.Falar && it.pedido.observacao != s.pedido.observacao) return guardado(it.copy(fala = it.fala.copy(avisos = it.fala.avisos.dropLast(1) + listOfNotNull(resposta, it.fala.avisos.lastOrNull()).joinToString("\n")))) }
         if (a is Andamento.Falar && (!a.entendeu || a.duvida) && resposta != null && !explicado) return responde(resposta)
         // "Requeijão?" não escolhe: conta no teto das dúvidas, e passado o teto vale como não entendido.
         if (a is Andamento.Falar && a.duvida) {
