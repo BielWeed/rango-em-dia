@@ -31,7 +31,7 @@ class FalasDoFechamentoTest {
         )
         assertEquals("💳 *Como vai pagar?*\n\n*Total: R$ 27,00*\n_com a entrega_\n\n*1*  Pix\n*2*  Cartão na entrega\n*3*  Dinheiro, sem troco\n*4*  Dinheiro, com troco\n\n*5*  Voltar\n*0*  Menu principal", c.diz("1").texto)
         assertEquals(
-            "📋 *Confira seu pedido*\n\n*1x Marmita M*\n_Frango grelhado, arroz, feijão, salada_\n\n📍 Rua das Flores, 120, portão azul, Centro\n💳 Pix\n🕐 Previsão: 40 a 60 min\n\n" +
+            "📋 *Confira seu pedido*\n\n*1x Marmita M*\n_Frango grelhado, arroz, feijão, salada_\n\n📍 Entrega: Rua das Flores, 120, portão azul, Centro\n💳 Pix\n🕐 Previsão: 40 a 60 min\n\n" +
                 "*Total: R$ 27,00*\n_com a entrega de R$ 5,00_\n\n$opcoesDoResumo",
             c.diz("1").texto,
         )
@@ -52,7 +52,7 @@ class FalasDoFechamentoTest {
         assertEquals("💵 *Troco para quanto?*\n\n*Total: R$ 73,00*\n_com a entrega_\n\nExemplo: 100. Ou mande *voltar*.", c.diz("1").texto)
         val resumo = c.diz("100").texto
         assertTrue(resumo, resumo.startsWith("📋 *Confira seu pedido*\n\n*1x Pizza grande*\n_Metade calabresa SEM cebola, metade frango com catupiry_"))
-        assertTrue(resumo, resumo.endsWith("*1x Cerveja 600 ml*\n\n📍 Rua Ipê, 45, casa 2, Jardim América\n💵 Dinheiro, troco para R$ 100,00\n🕐 Previsão: 40 a 60 min\n\n*Total: R$ 73,00*\n_com a entrega de R$ 6,00_\n\n$opcoesDoResumo"))
+        assertTrue(resumo, resumo.endsWith("*1x Cerveja 600 ml*\n\n📍 Entrega: Rua Ipê, 45, casa 2, Jardim América\n💵 Dinheiro, troco para R$ 100,00\n🕐 Previsão: 40 a 60 min\n\n*Total: R$ 73,00*\n_com a entrega de R$ 6,00_\n\n$opcoesDoResumo"))
         assertEquals("📝 *Escreva sua observação.*\n\nEla não muda o preço. Mudou de ideia? Mande *voltar*.", c.diz("2").texto)
         assertTrue(c.diz("cortar em 12 pedaços").texto.contains("\nObservação: cortar em 12 pedaços\n\n*Total: R$ 73,00*"))
         assertEquals(

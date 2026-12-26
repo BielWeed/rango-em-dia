@@ -59,16 +59,18 @@ object Estilo {
 
     // ---- As peças
 
-    /** "🛒 *Seu pedido até agora*". */
-    fun titulo(texto: String, emoji: String? = null): String = comEmoji(emoji, "*${comPreco(limpo(texto))}*")
+    /** "🛒 *Seu pedido até agora*". O nome que a casa já cadastrou com emoji não ganha outro, aqui e em [opcao]. */
+    fun titulo(texto: String, emoji: String? = null): String = comEmoji(emoji.takeUnless { temDesenho(texto) }, "*${comPreco(limpo(texto))}*")
 
     fun comEmoji(emoji: String?, texto: String): String = if (emoji == null) texto else "$emoji $texto"
 
     /** "*1*  🍱 Marmitas", e embaixo a descrição em itálico. [marca]: ")" na lista em que um nome começa por número ("10 mini coxinhas"). */
     fun opcao(numero: Int, texto: String, emoji: String? = null, marca: String = ""): String {
         val linhas = texto.lines()
-        return (listOf("*$numero$marca*  " + comEmoji(emoji, comPreco(limpo(linhas.first())))) + linhas.drop(1).mapNotNull(::detalhe)).joinToString("\n")
+        return (listOf("*$numero$marca*  " + comEmoji(emoji.takeUnless { temDesenho(linhas.first()) }, comPreco(limpo(linhas.first())))) + linhas.drop(1).mapNotNull(::detalhe)).joinToString("\n")
     }
+
+    private fun temDesenho(texto: String): Boolean = DESENHO.containsMatchIn(texto)
 
     fun menuPrincipal(marca: String = ""): String = opcao(0, "Menu principal", marca = marca)
 
@@ -113,7 +115,7 @@ object Estilo {
  * espaços). [opcoes]: as linhas da tela, na ordem. `null` = não é cópia.
  */
 internal fun numeroDaCopia(escrito: String, opcoes: List<String>, contavel: (Int) -> Boolean = { false }): Int? {
-    fun simples(t: String) = nomeSimples(Estilo.semEnfeite(t).replace("\n", " ")).replace(DEPOIS_DO_NUMERO, "$1 ")
+    fun simples(t: String) = nomeSimples(Estilo.semEnfeite(DESENHO.replace(t, " ")).replace("\n", " ")).replace(DEPOIS_DO_NUMERO, "$1 ")
     val dito = simples(escrito)
     // "*1*": só o número, com o negrito que veio junto na cópia.
     if ('*' in escrito) dito.toIntOrNull()?.takeIf { it in 0..opcoes.size }?.let { return it }
@@ -127,6 +129,9 @@ internal fun numeroDaCopia(escrito: String, opcoes: List<String>, contavel: (Int
 
 /** "*0*  Menu principal", copiado de qualquer tela. Roda em toda mensagem: a que não tem "menu" sai logo. */
 fun ehMenuPrincipal(escrito: String): Boolean = escrito.length <= 40 && escrito.contains("menu", ignoreCase = true) && nomeSimples(Estilo.semEnfeite(escrito)).replace(DEPOIS_DO_NUMERO, "$1 ") == "0 menu principal"
+
+/** Qualquer emoji, os do robô e os que a casa pôs no nome. */
+private val DESENHO = Regex("[\\x{1F000}-\\x{1FAFF}\\x{2300}-\\x{23FF}\\x{2600}-\\x{27BF}\\x{2B00}-\\x{2BFF}\\x{FE0F}\\x{200D}]")
 
 /** "1) Marmitas" e "1. Marmitas". */
 private val DEPOIS_DO_NUMERO = Regex("^(\\d{1,2})[.)-] ")

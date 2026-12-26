@@ -147,6 +147,50 @@ class EstiloDasTelasTest {
         assertEquals(1, numeroDaCopia("*1)*  10 mini coxinhas · R$ 12,00", coxinhas) { true }); assertEquals(2, numeroDaCopia("2) 25 mini coxinhas, R$ 25,00", coxinhas) { true }); assertNull(numeroDaCopia("10 mini coxinhas", coxinhas) { true })
     }
 
+    /** "2 bebidas", com Bebidas no 2, pode ser duas bebidas: escolher calado faria o cliente achar que anotou as duas. O mesmo em toda linha que sai do cardápio. */
+    @Test fun numeroENomeDoCardapioPodeSerQuantidade() {
+        val umaCarta = CardapioDaCasa(
+            listOf(Cardapio("c", "Comida")), listOf("Pizzas", "Marmitas", "Bebidas").mapIndexed { i, n -> Categoria("cat$i", "c", n, ordem = i) },
+            (0..2).flatMap { c -> (1..2).map { Item("i$c$it", "cat$c", "Prato $c$it", precoCents = 1_000L * it) } },
+        )
+        val tipos = LinkedHashSet<String>()
+        for ((carta, falas) in listOf(umaCarta to listOf("2 marmitas", "3 bebidas"), marmita().comBebidas() to listOf("2 bebidas"))) {
+            val c = Fechando(carta).comeca(); tipos += c.p.montagem.mostrados.map { it.substringBefore(':') }
+            for (f in falas) assertNull(f, copiaDaTela(c.p, f, null, c.loja))
+            for (l in c.texto.lines().filter { it.startsWith("*2*") }) assertEquals(l, 2, copiaDaTela(c.p, l, null, c.loja))
+        }
+        assertTrue("$tipos", tipos.containsAll(listOf("categoria", "cardapio")))
+        var vistas = 0
+        confere("número e nome do cardápio lidos como cópia", telas.values.filter { it.estado?.parte == Parte.MONTANDO }.flatMap { t ->
+            t.estado!!.montagem.mostrados.mapIndexedNotNull { i, token ->
+                val dito = "${i + 1} ${t.opcoes.getOrNull(i)?.lines()?.first()}"
+                if (i == 0 || ':' !in token || "R$" in dito) null else { vistas++; copiaDaTela(t.estado, dito, t.habitual, t.pedido!!.loja)?.let { "$token: $dito" } }
+            }
+        }); assertTrue("$vistas", vistas > 100)
+    }
+
+    /** A casa que já pôs emoji no nome não ganha outro, nem na opção nem no título, e a linha copiada continua valendo. */
+    @Test fun nomeComEmojiNaoGanhaOutro() {
+        val base = pizza().comBebidas()
+        val casa = base.copy(
+            cardapios = base.cardapios.map { if (it.id == "beb") it.copy(nome = "Bebidas 🥤") else it.copy(nome = "🍕 Pizzas") }, categorias = base.categorias.map { if (it.id == "bebidas") it.copy(nome = "Bebidas 🥤") else it.copy(nome = "🍕 Pizzas") } + Categoria("past", "beb", "🥟 Pastéis") + Categoria("esfs", base.categorias.first().cardapioId, "Esfirras", ordem = 5),
+            itens = base.itens.map { it.copy(nome = if (it.categoriaId == "bebidas") "🍺 ${it.nome}" else "Pizza 🍕") } + listOf(Item("esf", "esfs", "Esfirra", precoCents = 700), Item("p1", "past", "Pastel de queijo 🧀", precoCents = 900), Item("p2", "past", "🥟 Pastel de carne", precoCents = 900)),
+        )
+        val desenho = Regex("[\\x{1F000}-\\x{1FAFF}\\u2600-\\u26FF]"); val erros = ArrayList<String>(); val tudo = StringBuilder()
+        for (caminho in listOf(listOf(), listOf("1"), listOf("1", "2"), listOf("3"), listOf("3", "1"), listOf("3", "2"), listOf("3", "1", "1"))) {
+            val c = Fechando(casa).comeca(); caminho.forEach { c.diz(it) }; tudo.append(c.texto).append('\n')
+            for (l in c.texto.lines()) if (desenho.findAll(l).count() > 1) erros += "dois em \"$l\""
+            c.p.montagem.mostrados.indices.forEach { i -> c.texto.lines().filter { it.startsWith("*${i + 1}*") }.forEach { l -> copiaDaTela(c.p, l, null, c.loja).let { if (it != i + 1) erros += "\"$l\" lido como $it" } } }
+        }
+        confere("nome com emoji", erros + listOf("*1*  🍕 Pizzas", "Bebidas 🥤", "🥟 Pastéis").filter { it !in tudo }.map { "não apareceu: $it\n$tudo" })
+    }
+
+    /** Sem o 📍, só o endereço numa linha não diz o que é. */
+    @Test fun oResumoDizEntregaComOuSemEmoji() {
+        val t = telas.getValue("casa marmita RESUMO 1").texto
+        assertTrue(t, "\n📍 Entrega: Rua das Flores, 120, portão azul, Centro\n" in t); assertTrue("\nEntrega: Rua das Flores, 120, portão azul, Centro\n" in Estilo.naSaida(t, comEmojis = false))
+    }
+
     @Test fun oMenuEApagarTambemAceitamACopia() {
         for ((nome, ler) in mapOf<String, (String) -> Int?>("menu 1" to TextosDaCasa::copiaDoMenu, "apagar 1" to TextosDaCasa::copiaDeApagar)) for (l in telas.getValue(nome).texto.lines()) {
             val n = Regex("^\\*(\\d)\\*").find(l)?.groupValues?.get(1)?.toInt() ?: continue

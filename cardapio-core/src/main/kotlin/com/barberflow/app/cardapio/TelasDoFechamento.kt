@@ -96,7 +96,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         val visto = p.visto!!
         val b = bairro(p.bairroId)
         val onde = when (p.recebimento!!) {
-            Recebimento.ENTREGA -> "${limpo(p.endereco!!)}, ${limpo(b!!.nome)}"
+            Recebimento.ENTREGA -> "Entrega: ${limpo(p.endereco!!)}, ${limpo(b!!.nome)}"
             Recebimento.RETIRADA -> if (loja.enderecoDaCasa.isBlank()) "Retirar no local" else "Retirar em: ${limpo(loja.enderecoDaCasa)}"
         }
         val como = if (divideAConta(p)) "Pagamento dividido, como está na observação." else when (p.pagamento!!) {

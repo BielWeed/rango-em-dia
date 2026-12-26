@@ -118,6 +118,22 @@ class ConversaDoRestauranteTest {
         )
     }
 
+    /** "2 bebidas", com Bebidas no 2, pode ser duas: escolher calado faria o cliente achar que anotou. A linha copiada, com o enfeite dela, escolhe. */
+    @Test fun duasBebidasNaoEscolhemAOpcaoDois() {
+        val base = SampleRestaurante.cardapio("marmita"); val principal = base.cardapios.first { it.tipo == TipoCardapio.PRINCIPAL }
+        val tres = CardapioDaCasa(
+            listOf(principal), listOf("Pizzas", "Marmitas", "Bebidas").mapIndexed { i, n -> Categoria("cat$i", principal.id, n, ordem = i) },
+            (0..2).flatMap { c -> (1..2).map { Item("i$c$it", "cat$c", "Prato $c$it", precoCents = 1_000L * it) } },
+        )
+        for ((carta, fala, copia) in listOf(Triple(base, "2 bebidas", "*2*  🥤 Bebidas"), Triple(tres, "2 marmitas", "*2*  🍱 Marmitas"), Triple(tres, "3 bebidas", "*3*  🥤 Bebidas"))) {
+            fun naLista() = Papo("12:00", carta).diz("oi", "1")
+            val lista = naLista(); assertTrue(lista.fala!!, copia in lista.fala!!.lines())
+            val dito = naLista().diz(fala)
+            assertTrue(dito.fala!!, dito.fala!!.startsWith(TextosDaCasa.NAO_ANOTEI)); assertEquals(fala, lista.s.pedido.montagem.mostrados, dito.s.pedido.montagem.mostrados)
+            val escolhido = naLista().diz(copia); assertEquals(copia, naLista().diz(copia.substring(1, 2)).fala, escolhido.fala); assertTrue(escolhido.fala!!, escolhido.s.pedido.montagem.mostrados != lista.s.pedido.montagem.mostrados)
+        }
+    }
+
     /**
      * O cliente segura a linha da opção, copia e manda. Do menu ao resumo, em cada tela, com o enfeite ou sem ele, a conversa fica igual a quem
      * mandou só o número.

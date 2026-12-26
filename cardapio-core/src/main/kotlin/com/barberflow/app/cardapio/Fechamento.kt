@@ -462,7 +462,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     fun copiaDaTela(p: Pedido, escrito: String): Int? {
         // Idade e "10 vezes mesmo?" vêm sempre como refeitas, para ninguém responder sem ler. Quem copiou a linha leu.
         val (tokens, fala) = telaDeAgora(p, valeRefeita = true) ?: return null
-        return numeroDaCopia(escrito, fala.opcoes.map { it.texto }) { tokens[it].startsWith("item:") || tokens[it].startsWith("opcao:") }
+        // "2 bebidas" com Bebidas no 2: na montagem, toda linha com nome do cardápio (item, opção, categoria, cardápio, etapa) pode ser quantidade.
+        return numeroDaCopia(escrito, fala.opcoes.map { it.texto }) { p.parte == Parte.MONTANDO && ':' in tokens[it] }
     }
 
     /** O que ele tem na frente. `null`: a casa mudou, e a lista de agora não é a que ele leu. */
