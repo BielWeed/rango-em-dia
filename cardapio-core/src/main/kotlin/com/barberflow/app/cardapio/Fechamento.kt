@@ -612,7 +612,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (!(pedeComida(nomeSimples(frase), loja) && contaAlgoAlem(frase)) && TelasDoFechamento.pareceEndereco(frase)) return a
         if (ensinaOCaminho(p, frase) != null || !guardavel(p, frase)) return a
         val recado = p.somado(paraOPapel(frase)) ?: return a
-        val avisos = if (falaDeHora(frase, loja) && TextosDaCasa.OUTRA_HORA !in a.fala.avisos) a.fala.avisos + TextosDaCasa.OUTRA_HORA else a.fala.avisos
+        val avisos = if (HORA_DE_ENTREGA.containsMatchIn(nomeSimples(frase)) && falaDeHora(frase, loja) && TextosDaCasa.ANOTEI_SEM_HORA !in a.fala.avisos) a.fala.avisos + TextosDaCasa.ANOTEI_SEM_HORA else a.fala.avisos
         return mostrar(p.comMaisUm(recado), avisos, a.refeita) as? Andamento.Falar ?: a
     }
 
@@ -719,7 +719,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val dito = nomeSimples(escrito); val dinheiro = falaSoDeDinheiro(escrito, dito)
         if (dinheiro && !temParaOPapel(escrito, loja)) return false
         val cuidado = pedeCuidado(dito)
-        if (!ehFrase(escrito) || !(pareceRecado(escrito) || afirmaEPergunta(escrito) || ((cuidado || dinheiro) && !perguntaSemResposta(escrito) && !COMECA_PERGUNTANDO.containsMatchIn(dito)))) return false
+        val saudeNum = p.parte == Parte.CONFERE_ENDERECO && falaDeSaudeComNumero(escrito)
+        if ((!ehFrase(escrito) && !saudeNum) || !(pareceRecado(escrito) || saudeNum || afirmaEPergunta(escrito) || ((cuidado || dinheiro) && !perguntaSemResposta(escrito) && !COMECA_PERGUNTANDO.containsMatchIn(dito)))) return false
         // Papel sujo é melhor que restrição perdida.
         if (!cuidado && (pedeParaOutroDia(escrito) || achaQueFechou(dito) || SO_O_SABOR.matches(dito))) return false
         if (!cuidado && soComida(escrito)) return false
@@ -1147,7 +1148,7 @@ private val FALA_DE_NOTA = Regex("\\b(nota|notas|real|reais|troco|trocado|moedas
 /** Duas palavras ou mais, fora os números: é frase, e não uma escolha mal digitada. */
 fun ehFrase(escrito: String): Boolean = nomeSimples(escrito).split(' ').count { palavra -> palavra.any { it.isLetter() } } >= 2
 private val PALAVRA_DE_ENDERECO = Regex(
-    "\\b(rua|r|avenida|av|travessa|tv|praca|ladeira|estrada|casa|apto|ap|apt|apartamento|bloco|bl|quadra|qd|lote|lt|condominio|cond|residencial|predio|jardim|jd|vila|bairro|sitio|chacara" +
+    "\\b(rua|r(?!\\$)|avenida|av|travessa|tv|praca|ladeira|estrada|casa|apto|ap|apt|apartamento|bloco|bl|quadra|qd|lote|lt|condominio|cond|residencial|predio|jardim|jd|vila|bairro|sitio|chacara" +
         "|fundos|esquina|portao|porta|perto|lado|frente|alameda|rodovia|beco|edificio|fazenda|conjunto|hospital|escola|salao|clinica)\\b",
 )
 
@@ -1156,20 +1157,35 @@ fun daUmLugar(escrito: String): Boolean = escrito.any { it.isDigit() } || PALAVR
 
 /** O nome da rua ("Rua do Peixe") e a casa de alguém da família ("casa da minha filha"): não contam nada de ninguém. */
 private val NOME_DO_LUGAR = Regex(
-    "\\b(rua|r|avenida|av|travessa|tv|praca|ladeira|estrada|alameda|rodovia|beco|vila|bairro|jardim|jd|condominio|conjunto|edificio|residencial|sitio|chacara|fazenda|farmacia)[.]?( d[aeo]s?)?( [a-z]+){1,2}" +
-        "|\\bcasa d[aeo] (minha|meu|nossa|nosso) \\w+",
+    "\\b(?:rua|r(?!\\$)|avenida|av|travessa|tv|praca|ladeira|estrada|alameda|rodovia|beco|vila|bairro|jardim|jd|condominio|conjunto|edificio|ed|residencial|sitio|chacara|fazenda|farmacia)[.]?(?: d[aeo]s?)?(?: (?:dr|dra|prof|pe|sao|santa|santo|dom|dona|pres|presidente)[.]?)?(?: (?!sem\\b|nao\\b|com\\b|tenho\\b|estou\\b|sou\\b|operei\\b|fiz\\b|fui\\b|foi\\b|proib(?:iu|e|em|id[oa]s?)\\b|liber(?:ou|a|am|ado|ada)\\b|mand(?:ou|a|am)\\b|pedi(?:u|ram)\\b|tirei\\b|alerg\\w*|intoleran\\w*|diabet\\w*|hipertens\\w*|infart\\w*|enfart\\w*|stent\\w*|gestant\\w*|me\\b|meu\\b|minha\\b)[a-z0-9]+){1,4}" +
+        "|\\bcasa d[aeo] (?:minha|meu|nossa|nosso) \\w+",
 )
 /** Fala de uma pessoa, do corpo dela ou do que ela não come. "Fui eu que pedi", "sou o Beto" e "tenho portão branco" são de quem dá o endereço. */
 private val CONTA_DE_ALGUEM = Regex(
     "\\b(tenho(?! (o |um |uma )?(portao|campainha|interfone|cachorr))|temos|tive|sou(?! (o|a|do|da|eu|vizinh[oa])\\b)|somos(?! (o|a|do|da|no|na)\\b)|estou(?! (no|na|em|perto|aqui)\\b)|to com|fiz(?! (o |um )?(pedido|ontem|hoje))" +
         "|fui(?! eu\\b)|foi(?! (eu|ontem|o mesmo)\\b)|saiu|sai (do|da) hospital|comer|come|comi|como(?! (chegar|referencia)\\b)|comida|nada de|nada cr\\w+|sem (?!(numero|saida|campainha|interfone|complemento|portao|porteiro|placa|cep|asfalto|elevador|nome)\\b)\\w{2,}" +
         "|nao (pode|podem|posso|podemos)(?! (entrar|parar|estacionar|subir|descer|passar|buzinar)\\b)|proibi\\w*|restric\\w*|evit\\w*|mata|morr(e|em|er|eu|eria|endo)|pele|corpo|garganta|glote|crise|choque|internad[oa]|gravid\\w*" +
-        "|anos?|mes|meses|semanas?(?! passada)|(?:\\d{1,3}|uma?|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|quinze|vinte|trinta|alguns|poucos|muitos|varios|faz|ha|por|durante) dias?|vezes|\\d vez|(uma|duas) vez|gramas?|remedio|(?<!clinica )(?<!casa do )medic\\w*|doenca|bebe|crianca|filh[oa]s?(?! (\\w+ )?(mora|recebe|atende|vai (estar|receber|atender|descer|buscar|pegar))\\b)" +
-        "|operei|operad[oa]s?|bariatric\\w*|pos[- ]operatori\\w*|(?:fiz|fez|faco|sai da|apos|pos|depois da) cirurgi\\w*|tirei (?:a|o|um|uma) (?:vesicula|apendice|amigdalas?|siso|dente|utero|baco|pedra|tumor|cisto|polipo|nodulo)|vesicula|gestant\\w*|lactant\\w*|puerper\\w*|amamentand\\w*|pastos[oa]s?|dietas?" +
-        "|hipertens\\w*|pressao alta|diabet\\w*|colesterol|glicemi\\w*|insulina|triglicerid\\w*|gastrite|ulcera|refluxo|crohn|celiac\\w*|intoleran\\w*|alerg\\w*" +
-        "|(?:doutor[a]?|dra?\\.?|medic[oa]s?|nutricionist[as]?|obstetr[as]?|cardiologist[as]?|pediatr[as]?|endocrinologist[as]?|gastro(?:enterologist[as]?)?|hospital|clinica) (?:\\w+ ){0,2}(?:liber(?:ou|a|am|ado|ada)|autoriz(?:ou|a|am)|permit(?:iu|e|em)|recomend(?:ou|a|am)|orient(?:ou|a|am)|receit(?:ou|a|am)|prescrev(?:eu|e|em)|restring(?:iu|e|em)|cort(?:ou|a|am)|tir(?:ou|a|am)|proib(?:iu|e|em)|mand(?:ou|am)|pedi(?:u|ram)|fal(?:ou|am)|diss(?:e|eram))" +
-        "|(?:\\d{1,3}|uma?|dois|duas|tres|quatro|cinco|meia) (?:colher(?:es)?|pitadas?|xicaras?) de [a-z]{2,}|(?:pouco|pouca|menos|baixo|zero|nada de|cortar|tirar|evitar|controlar|reduzir) (?:o )?sal|sal (?:por dia|no maximo|reduzido|light))\\b",
+        "|anos?|mes|meses|semanas?(?! (?:passada|atras d[ao]|depois d[ao]|antes d[ao]|perto d[ao]|proximo d[ao])\\b)|(?:faz|ha|por|durante|fico|fica|fiquei|ficou|depois de|apos|desde) (?:\\d{1,3}|uma?|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|quinze|vinte|trinta|alguns|poucos|muitos|varios) dias?|(?:faz|ha|por|durante) dias?|(?:\\d{1,3}|uma?|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez) dias? de (?:soro|cama|hospital|dieta|repouso|febre|jejum|liquido|pastoso|antibiotico|remedio|recuperacao|internacao)" +
+        "|vezes|\\d vez|(uma|duas) vez|gramas?|remedio|(?<!clinica )(?<!centro )(?<!posto )(?<!instituto )(?<!consultorio do )(?<!consultorio da )(?<!casa do )(?<!casa da )(?<!apto do )(?<!apto da )(?<!ap do )(?<!ap da )(?<!apt do )(?<!apt da )(?<!apartamento do )(?<!apartamento da )(?<!sala do )(?<!sala da )(?<!recepcao do )(?<!recepcao da )(?<!falar com o )(?<!falar com a )(?<!dr\\. )(?<!dra\\. )(?<!dr )(?<!dra )medic(?:[oa]s?|ament\\w*|ac\\w*)?(?! (?:de plantao)\\b)|doenca|bebe|crianca|filh[oa]s?(?! (\\w+ )?(mora|recebe|atende|vai (estar|receber|atender|descer|buscar|pegar))\\b)" +
+        "|operei|operad[oa]s?|bariatric\\w*|pos[- ]operatori\\w*|(?:fiz|fez|faco|sai da|apos|pos|depois da) cirurgi\\w*|extrac(?:ao|oes) (?:de |do |da )?(?:\\d{1,2} |uma? |dois |duas )?(?:sisos?|dentes?|amigdalas?|vesicula|apendice)|tirei (?:a|o|um|uma|\\d{1,2}|dois|duas|tres|quatro) (?:vesicula|apendice|amigdalas?|sisos?|dentes?|utero|baco|pedras?|tumores?|cistos?|polipos?|nodulos?)|vesicula" +
+        "|gestant\\w*|lactant\\w*|puerper\\w*|amamentand\\w*|pastos[oa]s?|(?<!loja )(?<!loja de )(?<!emporio )(?<!mercado )(?<!farmacia )(?<!casa da )(?<!casa do )(?<!casa de )dietas?" +
+        "|hipertens\\w*|pressao (?:alta|baixa|\\d{1,2} ?(?:por|x|/) ?\\d{1,2})|diabet\\w*|colesterol|glic(?:emi\\w*|ose (?:alta|baixa|(?:de |em |a )?\\d{2,3}))|insulina|triglicerid\\w*|gastrite|ulcera|refluxo|crohn|celiac\\w*|intoleran\\w*|alerg\\w*" +
+        "|(?<!clinica )(?<!centro )(?<!instituto )renal|(?<!clinica de )(?<!centro de )(?<!hospital de )(?<!instituto de )(?:hemo)?dialise|infart\\w*|enfart\\w*|avc|stent\\w*|angioplasti\\w*|cateterism\\w*|ponte de safena|marcapasso" +
+        "|(?:doutor[a]?|dra?\\.?|medic[oa]s?|nutricionist[as]?|obstetr[as]?|cardiologist[as]?|pediatr[as]?|endocrinologist[as]?|gastro(?:enterologist[as]?)?|hospital|clinica) (?:\\w+ ){0,2}(?:liber(?:ou|a|am|ado|ada)|autoriz(?:ou|a|am)|permit(?:iu|e|em)|recomend(?:ou|a|am)|orient(?:ou|a|am)|receit(?:ou|a|am)|prescrev(?:eu|e|em)|restring(?:iu|e|em)|cort(?:ou|a|am)|tir(?:ou|a|am)|proib(?:iu|e|em)|(?:mand(?:ou|am)|pedi(?:u|ram)|fal(?:ou|am)|diss(?:e|eram))(?! (?:(?:pra|para) )?(?:entregar|deixar|trazer|mandar|levar|buzinar|tocar|ligar|passar|colocar na portaria|subir|descer)\\b))" +
+        "|(?:(?:so|somente|apenas|ate|no maximo) )?(?:\\d{1,3}|uma?|dois|duas|tres|quatro|cinco|meia) (?:colher(?:zinha|inhas?|es)?|pitadas?)(?: rasas?)? de [a-z]{2,}" +
+        "|(?:so|somente|apenas|ate|maximo|no maximo|liberou|libera|permitiu|limite de) (?:\\d{1,3}|uma?|dois|duas|tres|quatro|cinco|meia) xicaras? de [a-z]{2,}|meia xicara de [a-z]{2,}" +
+        "|(?:(?:maximo|limite|so|somente|ate|menos de|no maximo) )?\\d{1,4}(?:[.,]\\d{1,2})? ?(?:mg|gr?|gramas?|ml|litros?|l) (?:de )?(?:sal|sodio|acucar|gordura|oleo|liquidos?|proteinas?|potassio|fosforo|carboidratos?)|(?:maximo|limite|so|somente|ate|menos de|no maximo) \\d{1,4}(?:[.,]\\d{1,2})? ?(?:ml|litros?|l) (?:de )?agua" +
+        "|(?<!loja )(?<!loja de )(?<!emporio )(?<!mercado )(?<!farmacia )(?:pouco|pouca|menos|baixo|zero|nada de|maximo|limite|cortar|tirar|evitar|controlar|reduzir) (?:o )?(?:sal|sodio)|(?:sal|sodio) (?:por dia|no maximo|reduzido|light))\\b",
 )
+
+private val LUGAR_DE_ENDERECO = Regex("\\b(?:loteamento|setor|parque|torre|shopping|sala|loja|ed\\.?|km)\\b")
+private val COMECA_COM_ENDERECO = Regex(
+    "^\\s*(?:(?:loteamento|setor|parque|torre|shopping|sala|loja|ed\\.?|km|portaria|porteir[oa])\\b" +
+        "|(?!esper(?:a|ar|e|em|ando)\\b|aguard(?:a|ar|e|em|ando)\\b|mand(?:a|ar|e|em)\\b|traz(?:er)?\\b|trag(?:a|am)\\b|coloc(?:a|ar|em)\\b|coloque\\b|poe\\b|ponha\\b|bot(?:a|ar|e|em)\\b|envi(?:a|ar|e|em)\\b|precis(?:o|a|amos)\\b|quer(?:o|ia|emos)\\b|so\\b|somente\\b|depois\\b|apos\\b|antes\\b|ate\\b|a partir\\b|partir\\b|chego\\b|chegamos\\b|saio\\b|sair\\b|saiam\\b|entreg\\w*\\b|receb\\w*\\b|troco\\b|nao\\b|o entregador\\b|entregador\\b|motoboy\\b|motoqueiro\\b|vou\\b|ja\\b|oi\\b|ola\\b|opa\\b|entao\\b|bom\\b|boa\\b|por\\b|pf\\b|pfv\\b|pfvr\\b|desculp\\w*\\b|obrigad\\w*\\b)" +
+        "[a-z]+(?: [a-z0-9.]+){0,4},\\s*(?:n[°ºo.]?\\s*)?\\d+[a-z]?\\b(?!\\s*(?:min|mins|minuto|minutos|seg|segs|segundo|segundos|h|hs|hrs?|horas?|guardanapos?|garfos?|facas?|colher(?:es)?|talher(?:es)?|canudos?|saches?|copos?|hashis?|sacolas?|sacolinhas?|palitos?|descartave(?:l|is))\\b))",
+)
+private fun temIndicioDeEndereco(dito: String): Boolean =
+    PALAVRA_DE_ENDERECO.containsMatchIn(dito) || LUGAR_DE_ENDERECO.containsMatchIn(dito) || COMECA_COM_ENDERECO.containsMatchIn(dito)
 
 private val HORA_DE_ENTREGA = Regex(
     "\\b(?:depois|apos|antes|ate|a partir|partir|la pel[ao]s|so|somente|chego|chegamos|saio|sair|saiam|entreg\\w*|receb\\w*)(?: (?:a|as|da|das|de|o|os|eu|ai|aqui|ate|so|somente|sair|chegar|entregar|receber)){0,3}" +
@@ -1184,16 +1200,26 @@ private val ESPERA_DO_ENTREGADOR = Regex(
 private val PEDIDO_DE_MESA = Regex(
     "\\b(?:mand(?:a|ar|e|em)|traz(?:er)?|trag(?:a|am)|coloc(?:a|ar|em)|coloque|poe|ponha|bot(?:a|ar|e|em)|envi(?:a|ar|e|em)|precis(?:o|a|amos)(?: de)?|quer(?:o|ia|emos))" +
         " (?:mais |uns |umas |pelo menos |ai )?(?:\\d{1,2}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)" +
-        " (?:talher(?:es)?|guardanapos?|garfos?|facas?|colher(?:es)?|descartave(?:l|is)|canudos?|saches?|hashis?|sacolas?|sacolinhas?|palitos?|copos?(?! de ))\\b",
+        " (?:talher(?:es)?|guardanapos?|garfos?|facas?|colher(?:es)?(?! de )|descartave(?:l|is)|canudos?|saches?|hashis?|sacolas?|sacolinhas?|palitos?|copos?(?! de ))\\b",
 )
 private val TROCO_SEM_ENDERECO = Regex("\\btroco (?:para|pra|de|p/) ?(?:r\\$ ?)?\\d")
 
-/** Recado com número no passo do endereço (hora, espera, utensílio de mesa ou troco), só quando não há palavra de endereço. */
+/** Recado com número no passo do endereço (hora, espera ou utensílio de mesa), só quando não há indício de endereço. */
 internal fun recadoDeEntregaOuMesa(escrito: String): Boolean {
     val dito = nomeSimples(escrito)
-    if (dito.none(Char::isDigit) || PALAVRA_DE_ENDERECO.containsMatchIn(dito)) return false
-    return HORA_DE_ENTREGA.containsMatchIn(dito) || ESPERA_DO_ENTREGADOR.containsMatchIn(dito) || PEDIDO_DE_MESA.containsMatchIn(dito) || TROCO_SEM_ENDERECO.containsMatchIn(dito)
+    if (dito.none(Char::isDigit) || temIndicioDeEndereco(dito)) return false
+    return HORA_DE_ENTREGA.containsMatchIn(dito) || ESPERA_DO_ENTREGADOR.containsMatchIn(dito) || PEDIDO_DE_MESA.containsMatchIn(dito)
 }
+
+/** Troco com número sem indício de endereço: avisa na conferência sem habilitar o papel (dinheiro segue barrado em [guardavel]). */
+internal fun trocoSemEndereco(escrito: String): Boolean {
+    val dito = nomeSimples(escrito)
+    return dito.any(Char::isDigit) && !temIndicioDeEndereco(dito) && TROCO_SEM_ENDERECO.containsMatchIn(dito)
+}
+
+/** Saúde ou restrição com número, mesmo sem duas palavras com letra ("glicose 300", "pressao 16/10"). */
+internal fun falaDeSaudeComNumero(escrito: String): Boolean =
+    escrito.any(Char::isDigit) && CONTA_DE_ALGUEM.containsMatchIn(NOME_DO_LUGAR.replace(nomeSimples(escrito), " "))
 
 /** Tem comida ou fala de alguém, mesmo com número ou lugar: "o hospital me proibiu de comer camarão", "meu filho de 5 anos não se dá com ovo". */
 fun contaDeAlguem(escrito: String): Boolean = NOME_DO_LUGAR.replace(nomeSimples(escrito), " ").let { citaAlimento(it) || CONTA_DE_ALGUEM.containsMatchIn(it) }

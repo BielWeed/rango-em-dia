@@ -28,6 +28,28 @@ class EnderecoComNumeroTest {
             "ovo dá choque nele, já foi 3 vezes pro hospital",
             "saí da cirurgia ontem, dieta pastosa por 7 dias",
             "lúpus, 15 anos já, alho me ataca",
+            "maximo 2g de sodio",
+            "baixo sodio, 500mg",
+            "zero sodio",
+            "so 2g de sal",
+            "2g de sal",
+            "0,5g de sal",
+            "pressao 16 por 10",
+            "pressao 18x12",
+            "pressao 16/10",
+            "glicose 300",
+            "glicemia 250",
+            "renal, so 500ml de liquido",
+            "dialise 3x",
+            "coloquei 3 stents",
+            "extracao de 2 sisos",
+            "tirei 2 dentes",
+            "só 1 colherzinha de sal",
+            "2 colheres rasas de arroz",
+            "infartei semana passada",
+            "tive infarto semana passada",
+            "no máximo 1 xícara de arroz",
+            "só meia xícara de café",
         )
         for (fala in frases) {
             assertFalse("pareceEndereco | $fala", TelasDoFechamento.pareceEndereco(fala))
@@ -43,6 +65,14 @@ class EnderecoComNumeroTest {
             assertEquals(fala, fala, corrigido.p.observacao)
             assertEquals(fala, Parte.PAGAMENTO, corrigido.faz("Está certo").parte)
         }
+
+        // Hora de cirurgia não é pedido de horário de entrega.
+        val cirurgia = noEndereco().guarda("fiz cirurgia às 10h, dieta pastosa")
+        assertFalse(TelasDoFechamento.pareceEndereco("fiz cirurgia às 10h, dieta pastosa"))
+        assertTrue(contaDeAlguem("fiz cirurgia às 10h, dieta pastosa"))
+        assertEquals("fiz cirurgia às 10h, dieta pastosa", cirurgia.p.observacao)
+        assertFalse(cirurgia.avisos, TextosDaCasa.ANOTEI_SEM_HORA in cirurgia.avisos)
+        assertFalse(cirurgia.avisos, TextosDaCasa.OUTRA_HORA in cirurgia.avisos)
     }
 
     @Test fun recadoDeHorarioEsperaEMesaComNumeroVaiAoPapel() {
@@ -58,12 +88,14 @@ class EnderecoComNumeroTest {
         for (fala in horarios) {
             assertFalse("pareceEndereco | $fala", TelasDoFechamento.pareceEndereco(fala))
             assertFalse("contaDeAlguem | $fala", contaDeAlguem(fala))
+            assertTrue("recadoDeEntregaOuMesa | $fala", recadoDeEntregaOuMesa(fala))
             val c = noEndereco().guarda(fala)
             assertEquals(fala, Parte.CONFERE_ENDERECO, c.parte)
             assertEquals(fala, fala, c.p.observacao)
             assertTrue(fala, c.falar.entendeu)
             assertTrue(c.texto, TextosDaCasa.ERA_RECADO in c.texto)
-            assertTrue(c.avisos, TextosDaCasa.OUTRA_HORA in c.avisos)
+            assertTrue(c.avisos, TextosDaCasa.ANOTEI_SEM_HORA in c.avisos)
+            assertFalse(c.avisos, TextosDaCasa.OUTRA_HORA in c.avisos)
             assertFalse(c.texto, TextosDaCasa.NAO_PARECE_ENDERECO in c.texto)
         }
 
@@ -82,27 +114,43 @@ class EnderecoComNumeroTest {
         for (fala in esperaEMesa) {
             assertFalse("pareceEndereco | $fala", TelasDoFechamento.pareceEndereco(fala))
             assertFalse("contaDeAlguem | $fala", contaDeAlguem(fala))
+            assertTrue("recadoDeEntregaOuMesa | $fala", recadoDeEntregaOuMesa(fala))
             val c = noEndereco().guarda(fala)
             assertEquals(fala, Parte.CONFERE_ENDERECO, c.parte)
             assertEquals(fala, fala, c.p.observacao)
             assertTrue(fala, c.falar.entendeu)
             assertTrue(c.texto, TextosDaCasa.ERA_RECADO in c.texto)
-            assertFalse(c.avisos, TextosDaCasa.OUTRA_HORA in c.avisos)
+            assertFalse(c.avisos, TextosDaCasa.ANOTEI_SEM_HORA in c.avisos)
             assertFalse(c.texto, TextosDaCasa.NAO_PARECE_ENDERECO in c.texto)
         }
 
+        // "R$" não pode ser confundido com abreviação de rua ("r").
+        for (fala in listOf("manda 4 guardanapos, tenho R$ 50", "espera 2 min, vou pagar R$ 100", "só sair depois das 19h, pago R$ 50")) {
+            assertTrue("recadoDeEntregaOuMesa | $fala", recadoDeEntregaOuMesa(fala))
+            assertFalse("pareceEndereco | $fala", TelasDoFechamento.pareceEndereco(fala))
+            val c = noEndereco().guarda(fala)
+            assertTrue(fala, c.p.observacao.startsWith(fala))
+            assertTrue(c.texto, TextosDaCasa.ERA_RECADO in c.texto)
+        }
+
         assertFalse(recadoDeEntregaOuMesa("manda 2 copos de suco"))
+        assertFalse(recadoDeEntregaOuMesa("manda 2 colheres de arroz"))
+        assertFalse(contaDeAlguem("quero uma xicara de cafe"))
     }
 
     @Test fun trocoEMaquinaNaoVaoAoPapelMasAvisamNaConferencia() {
-        for (fala in listOf("nao esquece o troco de 50", "troco pra 100", "traz a maquina de cartao")) {
+        for (fala in listOf("nao esquece o troco de 50", "troco pra 100", "troco pra R$ 100", "traz a maquina de cartao")) {
             assertFalse("pareceEndereco | $fala", TelasDoFechamento.pareceEndereco(fala))
+            assertFalse("recadoDeEntregaOuMesa | $fala", recadoDeEntregaOuMesa(fala))
             val c = noEndereco().guarda(fala)
             assertEquals(fala, Parte.CONFERE_ENDERECO, c.parte)
             assertEquals(fala, "", c.p.observacao)
             assertTrue(c.texto, TextosDaCasa.NAO_PARECE_ENDERECO in c.texto)
             assertFalse(c.texto, TextosDaCasa.ERA_RECADO in c.texto)
         }
+        assertTrue(trocoSemEndereco("nao esquece o troco de 50"))
+        assertTrue(trocoSemEndereco("troco pra R$ 100"))
+        assertFalse(trocoSemEndereco("Sete de Setembro, 45, troco pra 100"))
     }
 
     @Test fun enderecosReaisBrasileirosNuncaViramRecado() {
@@ -152,11 +200,61 @@ class EnderecoComNumeroTest {
             "Rua 2 de Julho, 100, casa 1",
             "Loteamento Vila Nova, Q 4 L 8",
             "Setor Oeste, Rua 12, Casa 5",
+            // Contraexemplos 3a do revisor (endereços sem Rua/Av ou com portaria/setor/parque/shopping/sala/loja)
+            "Centro, 200, espera 2 min na portaria",
+            "Centro, 200, entregar até 19h",
+            "Sete de Setembro, 45, só sair depois das 19h",
+            "Sete de Setembro, 45, manda 2 guardanapos",
+            "Sete de Setembro, 45, troco pra 100",
+            "Dom Pedro II, 300, aguarda 3 min na portaria",
+            "Loteamento Boa Esperança, 12, manda 2 guardanapos",
+            "Setor Oeste, 12, só depois das 19h",
+            "Setor Sul, 10, espera 2 min",
+            "Parque das Nações, 50, espera 2 min",
+            "Shopping Center, loja 12, entregar até as 20h",
+            "São José, 10, sala 2, aguarda 2 min",
+            "Getúlio Vargas, 45, recebo até 19h",
+            "Presidente Vargas, 500, esperar 3 min",
+            "Duque de Caxias, 50, manda 4 guardanapos",
+            "Barra Funda, 50, mandar 2 guardanapos",
+            "Moema, 300, traz 2 garfos",
+            "Pinheiros, 100, preciso de 2 colheres",
+            // Contraexemplos 3b do revisor (Dias, Médico/Médici, semanas atras, Dr./clínica entregando, loja Dieta/Baixo Sal)
+            "Rua 10 Dias, 5",
+            "Av. 15 Dias, 100",
+            "Rua Dr. 10 Dias, 5",
+            "Travessa 2 Dias, 3",
+            "Rua 30 Dias, 8",
+            "Sete Dias, 50",
+            "Rua das Flores, 120, perto da praça 7 dias",
+            "Rua do Hospital, 30, casa da médica",
+            "Rua das Flores, 120, consultório do médico",
+            "Av. Central, 50, centro médico",
+            "Centro Médico Paulista, 100",
+            "Ed. Centro Médico, 50, sala 3",
+            "Av. Getúlio Vargas, 10, apto do médico",
+            "Av. Brasil, 500, sala da médica",
+            "Rua das Flores, 120, posto médico",
+            "Av. Emílio Garrastazu Médici, 100",
+            "Presidente Médici, 100",
+            "R. Dr. Médico Silva, 10",
+            "Av. Dra. Ana Médica, 50",
+            "R. Dr. Marcos Médici, 40",
+            "Jardim das Flores, casa 3, 2 semanas atras da escola",
+            "Dr. José pediu pra entregar no portão, 88",
+            "Rua das Flores, 120, clínica mandou deixar no portão",
+            "Rua do Café, 10, loja Dieta Natural",
+            "Rua 15 de Novembro, 200, atrás da loja de dieta",
+            "Av. Paulista, 1000, loja Baixo Sal",
+            "Rua das Flores, 120, falar com a médica",
+            "Rua das Flores, 120, médico de plantão",
+            "instituto médico, 100",
         )
         for (rua in enderecos) {
             assertTrue("pareceEndereco | $rua", TelasDoFechamento.pareceEndereco(rua))
             assertFalse("contaDeAlguem | $rua", contaDeAlguem(rua))
             assertFalse("recadoDeEntregaOuMesa | $rua", recadoDeEntregaOuMesa(rua))
+            assertFalse("trocoSemEndereco | $rua", trocoSemEndereco(rua))
             val c = noEndereco().guarda(rua)
             assertEquals(rua, Parte.CONFERE_ENDERECO, c.parte)
             assertEquals(rua, rua, c.p.endereco)
@@ -165,14 +263,23 @@ class EnderecoComNumeroTest {
             assertFalse(c.texto, TextosDaCasa.NAO_PARECE_ENDERECO in c.texto)
             assertEquals(rua, Parte.PAGAMENTO, c.faz("Está certo").parte)
         }
+        // Referências sem número continuam sem falso positivo de contaDeAlguem.
+        for (ref in listOf("instituto médico", "falar com a médica", "médico de plantão")) {
+            assertFalse("contaDeAlguem | $ref", contaDeAlguem(ref))
+        }
+        // Um token + número com nome de comida (sem contexto de saúde) ou palavra só continua endereço.
+        for (curto in listOf("Centro", "Camarão", "Peixe 12", "Camarão 5")) {
+            assertTrue("pareceEndereco | $curto", TelasDoFechamento.pareceEndereco(curto))
+        }
     }
 
     @Test(timeout = 5_000) fun textoRepetidoNoEnderecoNaoPrendeORobo() {
-        for (pedaco in listOf("doutor joao ", "espera ", "depois das ", "2 min ", "manda 4 ", "10 dias ")) {
+        for (pedaco in listOf("doutor joao ", "espera ", "depois das ", "2 min ", "manda 4 ", "10 dias ", "rua a ")) {
             val texto = pedaco.repeat(200)
             TelasDoFechamento.pareceEndereco(texto)
             contaDeAlguem(texto)
             recadoDeEntregaOuMesa(texto)
+            trocoSemEndereco(texto)
         }
     }
 }
