@@ -166,7 +166,7 @@ class P74ReveillonTest {
         for (frase in listOf(
             "talher para 2/3 pessoas", "sem pimenta para 2/3 crianças", "vou buscar em 1/2 hora", "entregar em 1/2 hora", "quero que corte em 2/3 partes",
             "para 1/2 pantaneira e 1/2 calabresa", "pra 1/2 quatro queijos", "para 1/2 e 1/2", "para 1/2 bem assada", "entregar na torre 01/02",
-            "bom dia 1/2 calabresa e 1/2 frango", "bom dia, 2/3 marmitas",
+            "bom dia 1/2 calabresa e 1/2 frango", "bom dia, 2/3 marmitas", "entregar ao meio-dia 1/2 calabresa",
         )) assertFalse(frase, falaDeOutroDia(frase))
         for (frase in listOf(
             "entregar dia 4/1 no almoço", "entregar dia 2/2 no almoço", "quero pro dia 3/4 na hora do almoço", "entregar dia 4/1 ao meio-dia", "entregar dia 4/1",

@@ -117,8 +117,8 @@ private fun ehData(t: List<String>, i: Int): Boolean {
     if (antes in LUGAR_COM_BARRA) return false
     if (n.size == 3 || n[0] > 4 || n[1] > 4) return true
     if (partes[0].length == 2 && partes[0][0] == '0' && partes[1].length == 2 && partes[1][0] == '0') return true
-    // "Dia 4/1 no almoço" é data com qualquer palavra depois. Em "bom dia 1/2 calabresa" o dia é do cumprimento.
-    if (antes == "dia" && t.getOrNull(i - 2) != "bom") return true
+    // "Dia 4/1 no almoço" é data com qualquer palavra depois. Em "bom dia 1/2 calabresa" e "ao meio-dia 1/2 calabresa" o dia é outro.
+    if (antes == "dia" && t.getOrNull(i - 2) !in setOf("bom", "meio")) return true
     val depois = t.getOrNull(i + 1)
     return antes in ANTES_DA_DATA && (depois == null || depois in DEPOIS_DA_DATA || (depois in setOf("de", "a", "no", "na") && t.getOrNull(i + 2) in PARTE_DO_DIA))
 }
